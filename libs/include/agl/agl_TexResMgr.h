@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include <atomic>
 #include <limits>
 #include <new>
@@ -556,16 +557,16 @@ void ResolveTextureName(const TextureNameResolverCall& call, sead::BufferedSafeS
 /// Sends a message to a thread of the engine (sead::Thread::sendMessage)
 void SendThreadMessage(void* pThread, s32 message, s32 blockType);
 /// sead::ExpHeap::create(size, name, parent, alignment, direction, lock)
-sead::Heap* CreateExpHeap(u64 size, const sead::SafeString& name, sead::Heap* pParent, s32 alignment, s32 direction, bool lock);
+GUEST_CALL(sead_exp_heap_create) sead::Heap* CreateExpHeap(u64 size, const sead::SafeString& name, sead::Heap* pParent, s32 alignment, s32 direction, bool lock);
 /// sead::Heap's tryAlloc of the heap (the thread's current heap for null): null when it is full
 void* TryAllocate(sead::Heap* pHeap, u64 size, s32 alignment);
 /// sead's operator new on a heap
-void* AllocateObject(u64 size, sead::Heap* pHeap, s32 alignment);
+GUEST_CALL(heap_alloc_ptr) void* AllocateObject(u64 size, sead::Heap* pHeap, s32 alignment);
 /// sead::Thread's constructor (thread_sead_construct)
-void ConstructThread(void* pThread, const sead::SafeString& name, sead::Heap* pHeap, s32 priority, s32 blockType, s64 quitMessage,
+GUEST_CALL(thread_sead_construct) void ConstructThread(void* pThread, const sead::SafeString& name, sead::Heap* pHeap, s32 priority, s32 blockType, s64 quitMessage,
                      s32 stackSize, s32 messageQueueSize);
 /// sead::Thread::setAffinity
-void SetThreadAffinity(void* pThread, const u32& cores);
+GUEST_CALL(sead_thread_set_affinity) void SetThreadAffinity(void* pThread, const u32& cores);
 /// sead::Thread::start (its virtual function 5)
 void StartThread(void* pThread);
 /// sead::Heap::adjust (its virtual function 5)

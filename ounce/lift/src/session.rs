@@ -37,15 +37,15 @@ pub fn dump_exefs(game: &Game) -> Result<PathBuf, String> {
     Ok(ounce_core::config::Config::load()?.dump(&game.name)?.join("exefs"))
 }
 
-/// the C texts of the game (the runtime's and the patches': Game::sources; then its image header, Game::image_symbols),
-/// as the scan reads them
+/// the C texts of the game (the runtime's and the patches': Game::sources; then its image header, Game::image_symbols,
+/// and the boundary's inventory, Game::boundary), as the scan reads them
 pub fn host_texts(root: &Path, game: &Game) -> Result<Vec<(String, String)>, String> {
     let mut texts = Vec::new();
     for p in game.sources(root)? {
         let b = std::fs::read(&p).map_err(|e| format!("patch declarations: {}: {e}", p.display()))?;
         texts.push((crate::game::shown(root, &p), String::from_utf8_lossy(&b).into_owned()));
     }
-    if let Some(p) = &game.image_symbols {
+    for p in game.image_symbols.iter().chain(&game.boundary) {
         let b = std::fs::read(p).map_err(|e| format!("patch declarations: {}: {e}", p.display()))?;
         texts.push((crate::game::shown(root, p), String::from_utf8_lossy(&b).into_owned()));
     }
@@ -207,6 +207,7 @@ impl Base {
             icon: None,
             patches: Vec::new(),
             image_symbols: None,
+            boundary: None,
             local_continuations: Vec::new(),
             assets: Default::default(),
         };
@@ -432,7 +433,11 @@ impl Base {
             } else if let Some(l) = self.labels.get(&f.addr).filter(|l| format!("f_{l}") != f.name) {
                 errs.push((f.at.clone(), format!("IMAGE_FN {} at {:#x}: the label file names it {l}: f_{l}", f.name, f.addr)));
             } else {
-                n.fns.entry(f.addr).or_default().push(f.name.clone());
+                // (a function the image header names and the boundary calls: one name)
+                let names = n.fns.entry(f.addr).or_default();
+                if !names.contains(&f.name) {
+                    names.push(f.name.clone());
+                }
             }
         }
         for g in ps.guest_fns.iter().filter(|g| g.addr.is_some()) {
@@ -454,7 +459,7 @@ impl Base {
         for g in &ps.game_fns {
             let a = g.addr.unwrap();
             if lifted(a) {
-                n.checks.push((g.at.clone(), format!("GAME_FN {} (f_{a:08x})", g.name), a, g.clone()));
+                n.checks.push((g.at.clone(), format!("{} {} (f_{a:08x})", g.kind, g.name), a, g.clone()));
             }
         }
         let vt_of = |ty: &str| ps.vtables.iter().find(|v| ty.strip_prefix("const ").unwrap_or(ty) == format!("{}Vt", v.name));
@@ -629,13 +634,15 @@ mod tests {
     }
 
     #[test]
-    fn game_fns_against_the_summaries() {
-        let b = base(&[("g/i.h", "GAME_FN(0x80001000, x0, f_t_get, x0);")]);
+    fn guest_calls_against_the_summaries() {
+        let inv = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\nguest_call\tt_get\t0x80001000\tx0\tx0\t0\tT::Get\tvoid *(void *)\tt.h:1\n";
+        let b = base(&[("g/i.h", "IMAGE_FN(0x80001000, f_t_get);"), ("g/boundary.tsv", inv)]);
         let (n, errs) = b.image_names(&b.ps);
         assert!(errs.is_empty(), "{errs:?}");
+        // (the image header's name and the boundary's: one)
         assert_eq!(n.fns[&F], vec!["f_t_get".to_string()]);
         let errs = guest_check(&n, &|_| Some((0, true, 0b11)));
-        assert!(errs[0].contains("GAME_FN f_t_get") && errs[0].contains("does not write x0 on every path"), "{errs:?}");
+        assert!(errs[0].contains("GUEST_CALL f_t_get") && errs[0].contains("does not write x0 on every path"), "{errs:?}");
         assert!(errs[1].contains("reads x1, which is no operand"), "{errs:?}");
     }
 

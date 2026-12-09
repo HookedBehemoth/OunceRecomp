@@ -1,0 +1,894 @@
+//! The typed boundary between libs and the game, from the C++ declarations themselves (docs/boundary.md).
+//!
+//! libs and hrhost declare what they call of the game as ordinary C++ functions with an annotation
+//! (libs/include/engine/engine_Boundary.h):
+//!
+//! ```text
+//! GUEST_CALL(color_copy_first_draw) void DrawColorCopyFirst(void* pObject, agl::DrawHolder& holder, void* pView);
+//! ```
+//!
+//! `ounce tool boundary` reads every such declaration with clang's libraries in this process
+//! (src/boundary_shim.cpp), with the flags the build compiles hrhost with, and writes
+//! - the bodies (--cpp): each sets the registers and stack words AAPCS64 gives its arguments, calls the game's function
+//!   f_<label> through hrhost::GuestCall (hrhost/guest_call.h), and reads the result where AAPCS64 returns it;
+//! - the inventory (--inventory): a row a declaration, its label, address, registers and C++ signature. The lift reads it
+//!   (game.toml `boundary`): it names f_<label> at the label's address and checks the registers against the
+//!   function's summary; tools/boundary/census.py counts it.
+//!
+//! Meson runs it (hrhost/meson.build) with a depfile: the headers the parse read and the folders scanned.
+
+use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+extern "C" {
+    fn hk_boundary_scan(argv: *const *const c_char, argc: c_int, err: *mut *mut c_char) -> *mut c_char;
+    fn hk_free(p: *mut c_void);
+}
+
+/// the annotations' kinds (hookshot.<kind>:<label>)
+const KINDS: [&str; 1] = ["guest_call"];
+
+// ---- AAPCS64: the Procedure Call Standard for the Arm 64-bit Architecture (2023Q3), 6.8 "Parameter passing" and 6.9
+// "Result return"
+
+/// The class of a type, what stages B and C decide by
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// integral, enum, bool, pointer, reference: a general register
+    Int,
+    /// float or double: a floating-point register
+    Fp,
+    /// a homogeneous floating-point aggregate: count members of elem bytes (1 to 4 floats, or doubles)
+    Hfa,
+    /// any other aggregate, or a 16-byte integer
+    Composite,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shape {
+    pub kind: Kind,
+    pub size: u32,
+    pub align: u32,
+    pub elem: u32,
+    pub count: u32,
+}
+
+impl Shape {
+    pub const fn int(size: u32) -> Shape {
+        Shape { kind: Kind::Int, size, align: size, elem: 0, count: 0 }
+    }
+    #[cfg(test)]
+    pub const fn fp(size: u32) -> Shape {
+        Shape { kind: Kind::Fp, size, align: size, elem: 0, count: 0 }
+    }
+    #[cfg(test)]
+    pub const fn hfa(elem: u32, count: u32) -> Shape {
+        Shape { kind: Kind::Hfa, size: elem * count, align: elem, elem, count }
+    }
+    #[cfg(test)]
+    pub const fn composite(size: u32, align: u32) -> Shape {
+        Shape { kind: Kind::Composite, size, align, elem: 0, count: 0 }
+    }
+}
+
+/// Where one argument goes
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// a general register (w when at most 4 bytes)
+    X(u32),
+    /// a floating-point register
+    V(u32),
+    /// count floating-point registers from the first, a member each
+    Hfa(u32, u32),
+    /// count general registers from the first, the bytes in order
+    Words(u32, u32),
+    /// a copy the caller makes of a composite larger than 16 bytes: its address in a general register
+    CopyX(u32),
+    /// the same, its address on the stack at the offset
+    CopyStack(u32),
+    /// on the stack at the offset
+    Stack(u32),
+}
+
+fn round_up(n: u32, a: u32) -> u32 {
+    n.div_ceil(a) * a
+}
+
+/// Stage C, for the arguments in order: their places, and the bytes of stack they take (a multiple of 16)
+pub fn place_arguments(shapes: &[Shape]) -> (Vec<Place>, u32) {
+    let (mut ngrn, mut nsrn, mut nsaa) = (0u32, 0u32, 0u32);
+    let mut stack = |size: u32, align: u32| {
+        nsaa = round_up(nsaa, align.max(8));
+        let at = nsaa;
+        nsaa += round_up(size, 8);
+        at
+    };
+    let mut out = Vec::new();
+    for s in shapes {
+        let p = match s.kind {
+            // (B.4: a copy in memory, passed by its address as a pointer would be)
+            Kind::Composite if s.size > 16 => {
+                if ngrn < 8 {
+                    ngrn += 1;
+                    Place::CopyX(ngrn - 1)
+                } else {
+                    Place::CopyStack(stack(8, 8))
+                }
+            }
+            Kind::Fp if nsrn < 8 => {
+                nsrn += 1;
+                Place::V(nsrn - 1)
+            }
+            Kind::Fp => Place::Stack(stack(s.size, s.align)),
+            Kind::Hfa if nsrn + s.count <= 8 => {
+                nsrn += s.count;
+                Place::Hfa(nsrn - s.count, s.count)
+            }
+            Kind::Hfa => {
+                nsrn = 8; // (C.3: no later floating-point argument takes a register)
+                Place::Stack(stack(s.size, s.align))
+            }
+            Kind::Int if ngrn < 8 => {
+                ngrn += 1;
+                Place::X(ngrn - 1)
+            }
+            Kind::Int => Place::Stack(stack(8, 8)),
+            Kind::Composite => {
+                let words = round_up(s.size, 8) / 8;
+                if s.align == 16 {
+                    ngrn = round_up(ngrn, 2); // (C.9: an even register for a quad-word aligned argument)
+                }
+                if ngrn + words <= 8 {
+                    ngrn += words;
+                    Place::Words(ngrn - words, words)
+                } else {
+                    ngrn = 8; // (C.13)
+                    Place::Stack(stack(s.size, s.align))
+                }
+            }
+        };
+        out.push(p);
+    }
+    (out, round_up(nsaa, 16))
+}
+
+/// The registers of an argument's place, as the lift names them
+pub fn place_registers(p: Place, s: &Shape) -> Vec<String> {
+    let v = |n: u32, size: u32| format!("{}{n}", if size == 4 { 's' } else { 'd' });
+    match p {
+        Place::X(n) => vec![format!("{}{n}", if s.size > 4 { 'x' } else { 'w' })],
+        Place::CopyX(n) => vec![format!("x{n}")],
+        Place::V(n) => vec![v(n, s.size)],
+        Place::Hfa(n, c) => (n..n + c).map(|r| v(r, s.elem)).collect(),
+        Place::Words(n, c) => (n..n + c).map(|r| format!("x{r}")).collect(),
+        Place::CopyStack(_) | Place::Stack(_) => Vec::new(),
+    }
+}
+
+/// The result's registers as the lift names them ("none" for void), and whether it is returned in memory at x8
+pub fn result_registers(s: Option<&Shape>) -> (String, bool) {
+    let Some(s) = s else { return ("none".into(), false) };
+    let range = |l: char, c: u32| if c == 1 { format!("{l}0") } else { format!("{l}0_{l}{}", c - 1) };
+    match s.kind {
+        Kind::Int => ((if s.size > 4 { "x0" } else { "w0" }).into(), false),
+        Kind::Fp => ((if s.size == 4 { "s0" } else { "d0" }).into(), false),
+        Kind::Hfa => (range(if s.elem == 4 { 's' } else { 'd' }, s.count), false),
+        Kind::Composite if s.size <= 16 => (range('x', round_up(s.size, 8) / 8), false),
+        Kind::Composite => ("none".into(), true),
+    }
+}
+
+// ---- the declarations
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Method {
+    /// a function, or a static member function
+    None,
+    /// a member function, the object first (x0)
+    Plain,
+    Const,
+}
+
+#[derive(Clone, Debug)]
+pub struct Decl {
+    pub kind: String,
+    pub label: String,
+    /// the qualified name
+    pub symbol: String,
+    /// file:line, from the checkout
+    pub at: String,
+    pub file: PathBuf,
+    pub method: Method,
+    pub noexcept: bool,
+    /// (canonical type, its class)
+    pub params: Vec<(String, Shape)>,
+    /// the canonical type, or None for void
+    pub result: Option<(String, Shape)>,
+    pub places: Vec<Place>,
+    pub stack: u32,
+    pub result_regs: String,
+    pub indirect: bool,
+    pub address: u64,
+}
+
+impl Decl {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(kind: &str, label: &str, symbol: &str, at: String, file: PathBuf, method: Method, params: Vec<(String, Shape)>, result: Option<(String, Shape)>) -> Decl {
+        let this = (method != Method::None).then_some(Shape::int(8));
+        let shapes: Vec<Shape> = this.into_iter().chain(params.iter().map(|p| p.1)).collect();
+        let (mut places, stack) = place_arguments(&shapes);
+        if method != Method::None {
+            places.remove(0);
+        }
+        let (result_regs, indirect) = result_registers(result.as_ref().map(|r| &r.1));
+        Decl { kind: kind.into(), label: label.into(), symbol: symbol.into(), at, file, method, noexcept: false, params, result, places, stack, result_regs, indirect, address: 0 }
+    }
+
+    /// the argument registers in order, x8 last when the result is returned in memory
+    pub fn registers(&self) -> Vec<String> {
+        let mut r: Vec<String> = if self.method != Method::None { vec!["x0".into()] } else { Vec::new() };
+        for (p, (_, s)) in self.places.iter().zip(&self.params) {
+            r.extend(place_registers(*p, s));
+        }
+        if self.indirect {
+            r.push("x8".into());
+        }
+        r
+    }
+
+    pub fn signature(&self) -> String {
+        let ps: Vec<&str> = self.params.iter().map(|p| p.0.as_str()).collect();
+        format!("{}({}){}", self.result.as_ref().map_or("void", |r| r.0.as_str()), ps.join(", "), if self.method == Method::Const { " const" } else { "" })
+    }
+
+    /// the lifted function's name the body calls
+    pub fn function(&self) -> String {
+        format!("f_{}", self.label)
+    }
+}
+
+fn is_address_label(l: &str) -> bool {
+    l.len() == 10 && l.starts_with("f_") && l[2..].chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+}
+
+fn shape_of(cols: &[&str], what: &str) -> Result<Shape, String> {
+    if cols.first() == Some(&"refused") {
+        return Err(format!("{what}: {}", cols.get(1).unwrap_or(&"")));
+    }
+    let n = |k: usize| cols.get(k).and_then(|s| s.parse::<u32>().ok()).ok_or_else(|| format!("{what}: the scan's row {cols:?}"));
+    let kind = match cols[0] {
+        "int" => Kind::Int,
+        "fp" => Kind::Fp,
+        "hfa" => Kind::Hfa,
+        "composite" => Kind::Composite,
+        k => return Err(format!("{what}: the scan's kind {k}")),
+    };
+    Ok(Shape { kind, size: n(1)?, align: n(2)?, elem: n(3)?, count: n(4)? })
+}
+
+fn shown(p: &Path, root: &Path) -> String {
+    let p = p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    p.strip_prefix(root).map_or_else(|_| p.display().to_string(), |r| r.display().to_string())
+}
+
+/// The scan's lines (boundary_shim.cpp) -> the declarations
+pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
+    struct Raw<'a> {
+        cols: Vec<&'a str>,
+        params: Vec<(String, Shape)>,
+        result: Option<(String, Shape)>,
+    }
+    let mut raws: Vec<Raw> = Vec::new();
+    let mut errs = Vec::new();
+    for line in text.lines() {
+        let cols: Vec<&str> = line.split('\t').collect();
+        match cols[0] {
+            "decl" if cols.len() == 9 => raws.push(Raw { cols, params: Vec::new(), result: None }),
+            "param" | "result" if cols.len() >= 3 => {
+                let Some(r) = raws.last_mut() else { return Err(format!("the scan: {line}")) };
+                let what = format!(
+                    "{}:{}: {}: {}",
+                    shown(Path::new(r.cols[3]), root),
+                    r.cols[4],
+                    r.cols[2],
+                    if cols[0] == "param" { format!("parameter {}", r.params.len() + 1) } else { "the result".into() }
+                );
+                if cols[0] == "result" && cols[1] == "void" {
+                    continue;
+                }
+                if cols[1].contains("(anonymous") {
+                    errs.push(format!("{what}: {} is a type of an anonymous namespace", cols[1]));
+                    continue;
+                }
+                match shape_of(&cols[2..], &what) {
+                    Ok(s) if cols[0] == "param" => r.params.push((cols[1].to_string(), s)),
+                    Ok(s) => r.result = Some((cols[1].to_string(), s)),
+                    Err(e) => errs.push(e),
+                }
+            }
+            _ => return Err(format!("the scan: {line}")),
+        }
+    }
+    let mut out = Vec::new();
+    for r in raws {
+        let c = &r.cols;
+        let file = PathBuf::from(c[3]);
+        let at = format!("{}:{}", shown(&file, root), c[4]);
+        let (kind, label) = c[1].trim_start_matches("hookshot.").split_once(':').unwrap_or((c[1], ""));
+        let what = format!("{at}: {}", c[2]);
+        if !KINDS.contains(&kind) {
+            errs.push(format!("{what}: hookshot.{kind}: no such annotation ({})", KINDS.join(", ")));
+            continue;
+        }
+        if label.is_empty() || !label.chars().all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_') {
+            errs.push(format!("{what}: {kind}'s label {label:?}: a label of the label file, or f_<address>"));
+            continue;
+        }
+        if !matches!(file.extension().and_then(|e| e.to_str()), Some("h" | "hpp")) {
+            errs.push(format!("{what}: stands in a header: its body is defined in another file"));
+            continue;
+        }
+        let method = match c[5] {
+            "-" => Method::None,
+            "plain" => Method::Plain,
+            "const" => Method::Const,
+            "virtual" => {
+                errs.push(format!("{what}: a virtual function: {kind} calls one function by its label"));
+                continue;
+            }
+            m => {
+                errs.push(format!("{what}: a member function the boundary does not call ({m})"));
+                continue;
+            }
+        };
+        if c[2].contains("(anonymous") || c[6] == "1" || c[8] == "1" {
+            errs.push(format!("{what}: in an anonymous namespace, variadic or a template: not a function of one signature the body can define"));
+            continue;
+        }
+        let mut d = Decl::new(kind, label, c[2], at, file, method, r.params, r.result);
+        d.noexcept = c[7] == "1";
+        out.push(d);
+    }
+    if errs.is_empty() {
+        Ok(out)
+    } else {
+        Err(errs.join("\n  "))
+    }
+}
+
+/// Each declaration's address by its label (f_<address> stands for itself; without labels, 0); one label, one set of
+/// registers
+pub fn resolve(decls: &mut [Decl], labels: Option<&std::collections::HashMap<String, u64>>) -> Result<(), String> {
+    let mut errs = Vec::new();
+    for d in decls.iter_mut() {
+        if is_address_label(&d.label) {
+            errs.push(format!("{}: {}: {} is an address: label the function in the label file (tools/re)", d.at, d.symbol, d.label));
+        } else if let Some(l) = labels {
+            match l.get(&d.label) {
+                Some(a) => d.address = *a,
+                None => errs.push(format!("{}: {}: no label {} in the label file", d.at, d.symbol, d.label)),
+            }
+        }
+    }
+    for (i, d) in decls.iter().enumerate() {
+        if let Some(o) = decls[..i].iter().find(|o| o.label == d.label) {
+            if (o.registers(), &o.result_regs, o.stack) != (d.registers(), &d.result_regs, d.stack) {
+                errs.push(format!(
+                    "{}: {} calls {} with {} -> {}; {} ({}) with {} -> {}",
+                    d.at,
+                    d.symbol,
+                    d.label,
+                    d.registers().join(", "),
+                    d.result_regs,
+                    o.symbol,
+                    o.at,
+                    o.registers().join(", "),
+                    o.result_regs
+                ));
+            }
+        }
+    }
+    if errs.is_empty() {
+        Ok(())
+    } else {
+        Err(errs.join("\n  "))
+    }
+}
+
+/// a label file's {label: address}
+pub fn read_labels(text: &str) -> std::collections::HashMap<String, u64> {
+    let mut m = std::collections::HashMap::new();
+    for line in text.lines() {
+        let w: Vec<&str> = line.split('#').next().unwrap_or("").split_whitespace().collect();
+        if let [a, l, ..] = w[..] {
+            if let Ok(a) = u64::from_str_radix(a.trim_start_matches("0x"), 16) {
+                m.insert(l.to_string(), a);
+            }
+        }
+    }
+    m
+}
+
+// ---- the outputs
+
+/// One declaration's definition
+pub fn body(d: &Decl) -> String {
+    let ti = |t: &str| format!("std::type_identity_t<{t}>");
+    let params: Vec<String> = d.params.iter().enumerate().map(|(i, (t, _))| format!("{} a{i}", ti(t))).collect();
+    let quals = format!("{}{}", if d.method == Method::Const { " const" } else { "" }, if d.noexcept { " noexcept" } else { "" });
+    let regs = d.registers();
+    let mut s = String::new();
+    let _ = writeln!(
+        s,
+        "// {}: {}{} -> {}{} ({})",
+        d.label,
+        if regs.is_empty() { "no registers".into() } else { regs.join(", ") },
+        if d.stack > 0 { format!(", {} bytes of stack", d.stack) } else { String::new() },
+        d.result_regs,
+        if d.indirect { " (in memory at x8)" } else { "" },
+        d.at
+    );
+    let _ = writeln!(s, "auto {}({}){quals} -> {} {{", d.symbol, params.join(", "), ti(d.result.as_ref().map_or("void", |r| r.0.as_str())));
+    let _ = writeln!(s, "    hrhost::GuestCall<{}> call(\"{}\");", d.stack, d.label);
+    if d.method != Method::None {
+        let _ = writeln!(s, "    call.Whole(0, this);");
+    }
+    for (i, (p, (t, sh))) in d.places.iter().zip(&d.params).enumerate() {
+        // (a reference is passed as the address of what it names)
+        let value = if sh.kind == Kind::Int && t.contains('&') { format!("&a{i}") } else { format!("a{i}") };
+        if matches!(sh.kind, Kind::Composite | Kind::Hfa) {
+            let _ = writeln!(
+                s,
+                "    static_assert(sizeof(a{i}) == {} && alignof({t}) == {} && hrhost::IsPlain<{t}>, \"{}: parameter {} is not what the boundary was made for\");",
+                sh.size,
+                sh.align,
+                d.label,
+                i + 1
+            );
+        }
+        let _ = match *p {
+            Place::X(r) => writeln!(s, "    call.Whole({r}, {value});"),
+            Place::V(r) => writeln!(s, "    call.Fraction({r}, {value});"),
+            Place::Hfa(r, c) => writeln!(s, "    call.Fractions({r}, {c}, {}, {value});", sh.elem),
+            Place::Words(r, _) => writeln!(s, "    call.Words({r}, {value});"),
+            Place::CopyX(r) => writeln!(s, "    {} copy{i} = a{i};\n    call.Whole({r}, &copy{i});", ti(t)),
+            Place::CopyStack(o) => writeln!(s, "    {} copy{i} = a{i};\n    call.Stack({o}, &copy{i});", ti(t)),
+            Place::Stack(o) => writeln!(s, "    call.Stack({o}, {value});"),
+        };
+    }
+    let f = d.function();
+    match &d.result {
+        None => {
+            let _ = writeln!(s, "    call.Run({f});");
+        }
+        Some((r, sh)) => {
+            if matches!(sh.kind, Kind::Composite | Kind::Hfa) {
+                let _ = writeln!(s, "    static_assert(sizeof({r}) == {} && hrhost::IsPlain<{r}>, \"{}: the result is not what the boundary was made for\");", sh.size, d.label);
+            }
+            if d.indirect {
+                let _ = writeln!(s, "    hrhost::ResultMemory<{r}> result;\n    call.Whole(8, result.Get());\n    call.Run({f});\n    return result.Take();");
+            } else {
+                let read = match sh.kind {
+                    Kind::Int => format!("ResultWhole<{r}>()"),
+                    Kind::Fp => format!("ResultFraction<{r}>()"),
+                    Kind::Hfa => format!("ResultFractions<{r}>({}, {})", sh.count, sh.elem),
+                    Kind::Composite => format!("ResultWords<{r}>()"),
+                };
+                let _ = writeln!(s, "    call.Run({f});\n    return call.{read};");
+            }
+        }
+    }
+    s.push_str("}\n");
+    s
+}
+
+/// The bodies' file
+pub fn cpp(decls: &[Decl]) -> String {
+    let mut heads: Vec<String> = decls.iter().map(|d| d.file.display().to_string()).collect();
+    heads.sort();
+    heads.dedup();
+    let mut fns: Vec<String> = decls.iter().map(Decl::function).collect();
+    fns.sort();
+    fns.dedup();
+    let mut s = String::from(
+        "// Written by ounce tool boundary (ounce/builder/src/boundary.rs) from the GUEST_CALL declarations: do not edit\n#include \"guest_call.h\"\n\n#include <type_traits>\n\n",
+    );
+    for h in &heads {
+        let _ = writeln!(s, "#include \"{h}\"");
+    }
+    s.push('\n');
+    for f in &fns {
+        let _ = writeln!(s, "HRHOST_GAME_FN void {f}(struct GuestContext *);");
+    }
+    let mut sorted: Vec<&Decl> = decls.iter().collect();
+    sorted.sort_by(|a, b| (&a.symbol, &a.at).cmp(&(&b.symbol, &b.at)));
+    for d in sorted {
+        s.push('\n');
+        s.push_str(&body(d));
+    }
+    s
+}
+
+/// The inventory's header line
+pub const INVENTORY_HEADER: &str = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared";
+
+pub fn inventory(decls: &[Decl]) -> String {
+    let mut sorted: Vec<&Decl> = decls.iter().collect();
+    sorted.sort_by(|a, b| (&a.label, &a.symbol).cmp(&(&b.label, &b.symbol)));
+    let mut s = format!("# The boundary between libs and the game, written by ounce tool boundary from the declarations (docs/boundary.md): do not edit\n{INVENTORY_HEADER}\n");
+    for d in sorted {
+        let regs = d.registers();
+        let _ = writeln!(
+            s,
+            "{}\t{}\t0x{:08x}\t{}{}\t{}\t{}\t{}\t{}\t{}",
+            d.kind,
+            d.label,
+            d.address,
+            d.result_regs,
+            if d.indirect { " x8" } else { "" },
+            if regs.is_empty() { "-".into() } else { regs.join(",") },
+            d.stack,
+            d.symbol,
+            d.signature(),
+            d.at
+        );
+    }
+    s
+}
+
+// ---- the scan
+
+/// a shell command line's words (meson's compile_commands.json "command": quoting as POSIX sh)
+fn shell_words(s: &str) -> Vec<String> {
+    let (mut out, mut cur, mut any) = (Vec::new(), String::new(), false);
+    let mut it = s.chars();
+    while let Some(c) = it.next() {
+        match c {
+            '\'' => {
+                any = true;
+                for c in it.by_ref() {
+                    if c == '\'' {
+                        break;
+                    }
+                    cur.push(c);
+                }
+            }
+            '"' => {
+                any = true;
+                while let Some(c) = it.next() {
+                    match c {
+                        '"' => break,
+                        '\\' => cur.extend(it.next()),
+                        c => cur.push(c),
+                    }
+                }
+            }
+            '\\' => {
+                any = true;
+                cur.extend(it.next());
+            }
+            c if c.is_whitespace() => {
+                if any || !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+                any = false;
+            }
+            c => cur.push(c),
+        }
+    }
+    if any || !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+/// The flags the build compiles source with (compile_commands.json), paths made absolute; without the input, the
+/// output and the dependency file
+pub fn compile_args(compdb: &Path, source: &Path) -> Result<Vec<String>, String> {
+    let text = std::fs::read_to_string(compdb).map_err(|e| format!("{}: {e}", compdb.display()))?;
+    let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", compdb.display()))?;
+    let want = source.canonicalize().map_err(|e| format!("{}: {e}", source.display()))?;
+    for e in v.as_array().into_iter().flatten() {
+        let dir = PathBuf::from(e["directory"].as_str().unwrap_or("."));
+        let f = dir.join(e["file"].as_str().unwrap_or(""));
+        if f.canonicalize().ok().as_deref() != Some(want.as_path()) {
+            continue;
+        }
+        let args: Vec<String> = match e["arguments"].as_array() {
+            Some(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
+            None => shell_words(e["command"].as_str().unwrap_or("")),
+        };
+        let abs = |p: &str| dir.join(p).to_string_lossy().into_owned();
+        let mut out = Vec::new();
+        let mut it = args.into_iter().skip(1);
+        while let Some(a) = it.next() {
+            match a.as_str() {
+                "-o" | "-MQ" | "-MF" | "-MT" => {
+                    it.next();
+                }
+                "-c" | "-MD" | "-MMD" => {}
+                "-I" | "-isystem" => {
+                    let p = it.next().unwrap_or_default();
+                    out.extend([a.clone(), abs(&p)]);
+                }
+                a if a.starts_with("-fdiagnostics-color") => {}
+                a if a.starts_with("-I") => out.push(format!("-I{}", abs(&a[2..]))),
+                a if dir.join(a).canonicalize().ok().as_deref() == Some(want.as_path()) => {}
+                a => out.push(a.to_string()),
+            }
+        }
+        return Ok(out);
+    }
+    Err(format!("{}: no entry for {}", compdb.display(), source.display()))
+}
+
+/// The headers under the folders that hold an annotation (by their text, GUEST_CALL( ), but the macros' own, each with
+/// its shard: the folder below the scanned one that holds it (libs/include/gsys/... is gsys), or the scanned folder's
+/// name
+fn annotated_headers(dirs: &[PathBuf]) -> Vec<(String, PathBuf)> {
+    fn walk(d: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(d) else { return };
+        let mut es: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
+        es.sort();
+        for p in es {
+            if p.is_dir() {
+                walk(&p, out);
+            } else if matches!(p.extension().and_then(|e| e.to_str()), Some("h" | "hpp"))
+                && p.file_name().is_some_and(|n| n != "engine_Boundary.h")
+                && std::fs::read_to_string(&p).is_ok_and(|t| t.contains("GUEST_CALL("))
+            {
+                out.push(p);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for d in dirs {
+        let mut found = Vec::new();
+        walk(d, &mut found);
+        for p in found {
+            let rel = p.strip_prefix(d).unwrap_or(&p);
+            let shard = match rel.components().count() {
+                1 => d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                _ => rel.components().next().unwrap().as_os_str().to_string_lossy().into_owned(),
+            };
+            out.push((shard, p));
+        }
+    }
+    out
+}
+
+/// clang's parse of the headers, in this process: the scan's lines
+fn scan(args: &[String]) -> Result<String, String> {
+    let a: Vec<CString> = std::iter::once("clang").chain(args.iter().map(String::as_str)).map(|s| CString::new(s).unwrap()).collect();
+    let argv: Vec<*const c_char> = a.iter().map(|s| s.as_ptr()).collect();
+    let mut err = std::ptr::null_mut();
+    let p = unsafe { hk_boundary_scan(argv.as_ptr(), argv.len() as c_int, &mut err) };
+    if p.is_null() {
+        let e = unsafe { CStr::from_ptr(err) }.to_string_lossy().into_owned();
+        unsafe { hk_free(err as *mut c_void) };
+        return Err(e);
+    }
+    let s = unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned();
+    unsafe { hk_free(p as *mut c_void) };
+    Ok(s)
+}
+
+fn write_if_changed(p: &Path, text: &str) -> Result<(), String> {
+    if std::fs::read_to_string(p).is_ok_and(|t| t == text) {
+        return Ok(());
+    }
+    if let Some(d) = p.parent() {
+        std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+    }
+    let tmp = p.with_extension(format!("tmp{}", std::process::id()));
+    std::fs::write(&tmp, text).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, p).map_err(|e| format!("{}: {e}", p.display()))
+}
+
+pub const USAGE: &str = "tool boundary --compdb <compile_commands.json> --flags-of <source> --scan <dir>... --shards <name,...> --out-dir <dir> [--labels <labels.txt>] [--inventory <out.tsv>] [--depfile <out.d>] [--root <checkout>]";
+
+/// `ounce tool boundary ...`: the headers are parsed a shard at a time (a translation unit each, as the bodies are
+/// compiled: libs holds headers no one source includes together), the bodies of shard <name> written to
+/// <out-dir>/guest_calls_<name>.cpp
+pub fn command(args: &[String], resource_dir: &Path) -> Result<(), String> {
+    let (mut compdb, mut flags_of, mut scans, mut labels, mut out_dir, mut inv, mut depfile) = (None, None, Vec::new(), None, None, None, None);
+    let (mut shards, mut root) = (Vec::<String>::new(), PathBuf::from("."));
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let mut val = || it.next().map(PathBuf::from).ok_or_else(|| format!("{a} wants a value ({USAGE})"));
+        match a.as_str() {
+            "--compdb" => compdb = Some(val()?),
+            "--flags-of" => flags_of = Some(val()?),
+            "--scan" => scans.push(val()?),
+            "--labels" => labels = Some(val()?),
+            "--out-dir" => out_dir = Some(val()?),
+            "--shards" => shards = val()?.to_string_lossy().split(',').filter(|s| !s.is_empty()).map(String::from).collect(),
+            "--inventory" => inv = Some(val()?),
+            "--depfile" => depfile = Some(val()?),
+            "--root" => root = val()?,
+            _ => return Err(format!("boundary: what is {a}? ({USAGE})")),
+        }
+    }
+    let (Some(compdb), Some(flags_of), Some(out_dir)) = (compdb, flags_of, out_dir) else { return Err(USAGE.into()) };
+    let root = root.canonicalize().map_err(|e| format!("{}: {e}", root.display()))?;
+    let flags = compile_args(&compdb, &flags_of)?;
+    let headers = annotated_headers(&scans);
+    if let Some((s, h)) = headers.iter().find(|(s, _)| !shards.contains(s)) {
+        return Err(format!("boundary: {} declares a GUEST_CALL in {s}, which is no shard of the build's (--shards {}): add it to the build's list", shown(h, &root), shards.join(",")));
+    }
+    let mut decls = Vec::new();
+    let mut deps_text = String::new();
+    for shard in &shards {
+        let unit = out_dir.join(format!("guest_calls_{shard}.scan.cpp"));
+        let deps = out_dir.join(format!("guest_calls_{shard}.scan.d"));
+        let mut text = String::new();
+        for (_, h) in headers.iter().filter(|(s, _)| s == shard) {
+            let _ = writeln!(text, "#include \"{}\"", h.canonicalize().unwrap_or(h.clone()).display());
+        }
+        write_if_changed(&unit, &text)?;
+        let mut a: Vec<String> = vec!["-fsyntax-only".into(), "-xc++".into(), "-Wno-everything".into(), "-resource-dir".into(), resource_dir.display().to_string()];
+        a.extend(flags.iter().cloned());
+        a.extend(["-MD".into(), "-MF".into(), deps.display().to_string(), "-MT".into(), "x".into()]);
+        a.push(unit.display().to_string());
+        let lines = scan(&a).map_err(|e| format!("boundary: the shard {shard}: {e}"))?;
+        let mut ds = parse_scan(&lines, &root).map_err(|e| format!("boundary:\n  {e}"))?;
+        // (a shard's own headers' declarations: a header of another folder it includes is that folder's)
+        let own: Vec<PathBuf> = headers.iter().filter(|(s, _)| s == shard).map(|(_, h)| h.canonicalize().unwrap_or(h.clone())).collect();
+        ds.retain(|d| {
+            let f = if d.file.is_absolute() { d.file.clone() } else { root.join(&d.file) };
+            own.contains(&f.canonicalize().unwrap_or(f))
+        });
+        // (each shard's bodies in its own file: one function's body once)
+        if let Some(d) = ds.iter().find(|d| decls.iter().any(|o: &(String, Decl)| o.1.symbol == d.symbol && o.1.signature() == d.signature())) {
+            return Err(format!("boundary: {} ({}) is declared in two shards", d.symbol, d.at));
+        }
+        decls.extend(ds.drain(..).map(|d| (shard.clone(), d)));
+        let t = std::fs::read_to_string(&deps).unwrap_or_default();
+        deps_text.push_str(t.split_once(':').map_or("", |x| x.1).replace("\\\n", " ").trim());
+        deps_text.push(' ');
+    }
+    let mut all: Vec<Decl> = decls.iter().map(|d| d.1.clone()).collect();
+    let table = match &labels {
+        Some(l) => Some(read_labels(&std::fs::read_to_string(l).map_err(|e| format!("{}: {e}", l.display()))?)),
+        None => None,
+    };
+    resolve(&mut all, table.as_ref()).map_err(|e| format!("boundary:\n  {e}"))?;
+    // (written every run: an output older than a header it read would be run again each build)
+    let mut first = None;
+    for shard in &shards {
+        let mine: Vec<Decl> = decls.iter().zip(&all).filter(|(d, _)| &d.0 == shard).map(|(_, a)| a.clone()).collect();
+        let p = out_dir.join(format!("guest_calls_{shard}.cpp"));
+        std::fs::write(&p, cpp(&mine)).map_err(|e| format!("{}: {e}", p.display()))?;
+        first.get_or_insert(p);
+    }
+    if let Some(p) = &inv {
+        write_if_changed(p, &inventory(&all))?;
+    }
+    if let (Some(d), Some(first)) = (&depfile, &first) {
+        // (the headers the parses read; the folders scanned (a header added to one), the labels and this program)
+        fn dirs(d: &Path, out: &mut Vec<PathBuf>) {
+            out.push(d.to_path_buf());
+            if let Ok(rd) = std::fs::read_dir(d) {
+                for e in rd.flatten() {
+                    if e.path().is_dir() {
+                        dirs(&e.path(), out);
+                    }
+                }
+            }
+        }
+        let mut files: Vec<String> = deps_text.split_whitespace().filter(|f| !f.ends_with(".scan.cpp")).map(String::from).collect();
+        let mut extra: Vec<PathBuf> = Vec::new();
+        for s in &scans {
+            dirs(s, &mut extra);
+        }
+        extra.extend(labels.iter().cloned());
+        extra.extend(std::env::current_exe().ok());
+        files.extend(extra.iter().map(|e| e.display().to_string().replace(' ', "\\ ")));
+        files.sort();
+        files.dedup();
+        std::fs::write(d, format!("{}: {}\n", first.display(), files.join(" \\\n  "))).map_err(|e| format!("{}: {e}", d.display()))?;
+    }
+    println!("boundary: {} declarations in {} headers, {} shards", all.len(), headers.len(), shards.len());
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn regs(params: &[Shape], method: Method, result: Option<Shape>) -> (Vec<String>, String, u32) {
+        let d = Decl::new("guest_call", "t", "t", String::new(), PathBuf::new(), method, params.iter().map(|s| (String::new(), *s)).collect(), result.map(|s| (String::new(), s)));
+        let mut r = d.result_regs.clone();
+        if d.indirect {
+            r.push_str(" x8");
+        }
+        (d.registers(), r, d.stack)
+    }
+
+    #[test]
+    fn whole_numbers_and_fractions_count_apart() {
+        let (r, res, st) = regs(&[Shape::int(8), Shape::fp(4), Shape::int(4), Shape::fp(8), Shape::int(1)], Method::None, Some(Shape::int(4)));
+        assert_eq!(r, ["x0", "s0", "w1", "d1", "w2"]);
+        assert_eq!((res.as_str(), st), ("w0", 0));
+        // (a member function: the object in x0)
+        let (r, res, _) = regs(&[Shape::fp(4), Shape::fp(4)], Method::Const, Some(Shape::fp(4)));
+        assert_eq!(r, ["x0", "s0", "s1"]);
+        assert_eq!(res, "s0");
+    }
+
+    #[test]
+    fn homogeneous_aggregates_take_consecutive_registers() {
+        // (a 3-float vector in s0-s2, a float in s3, 4 doubles in d4-d7; the float after them on the stack)
+        let (r, res, st) = regs(&[Shape::hfa(4, 3), Shape::fp(4), Shape::hfa(8, 4), Shape::fp(4)], Method::None, Some(Shape::hfa(4, 3)));
+        assert_eq!(r, ["s0", "s1", "s2", "s3", "d4", "d5", "d6", "d7"]);
+        assert_eq!((res.as_str(), st), ("s0_s2", 16));
+        let (p, st) = place_arguments(&[Shape::hfa(4, 4), Shape::hfa(4, 4), Shape::fp(4)]);
+        assert_eq!(p, [Place::Hfa(0, 4), Place::Hfa(4, 4), Place::Stack(0)]);
+        assert_eq!(st, 16);
+        // (C.3: once an aggregate went to the stack, no later floating-point argument takes a register)
+        let (p, _) = place_arguments(&[Shape::hfa(4, 3), Shape::hfa(4, 3), Shape::hfa(4, 3), Shape::fp(4)]);
+        assert_eq!(p, [Place::Hfa(0, 3), Place::Hfa(3, 3), Place::Stack(0), Place::Stack(16)]);
+        assert_eq!(result_registers(Some(&Shape::hfa(8, 4))).0, "d0_d3");
+    }
+
+    #[test]
+    fn large_composites_go_by_reference_and_return_through_x8() {
+        // (24 bytes: a copy's address in x1; a 16-byte one in two registers, a 12-byte one rounds up to two)
+        let (r, res, _) = regs(&[Shape::int(8), Shape::composite(24, 8), Shape::composite(16, 8), Shape::composite(12, 4)], Method::None, Some(Shape::composite(32, 8)));
+        assert_eq!(r, ["x0", "x1", "x2", "x3", "x4", "x5", "x8"]);
+        assert_eq!(res, "none x8");
+        assert_eq!(result_registers(Some(&Shape::composite(16, 8))).0, "x0_x1");
+        assert_eq!(result_registers(Some(&Shape::composite(8, 4))).0, "x0");
+        // (a quad-word aligned one starts at an even register)
+        let (p, _) = place_arguments(&[Shape::int(8), Shape::composite(16, 16)]);
+        assert_eq!(p, [Place::X(0), Place::Words(2, 2)]);
+    }
+
+    #[test]
+    fn arguments_past_the_registers_go_on_the_stack() {
+        let mut ps = vec![Shape::int(8); 8];
+        ps.extend([Shape::int(4), Shape::fp(8), Shape::composite(12, 4), Shape::composite(16, 16), Shape::composite(40, 8)]);
+        let (p, st) = place_arguments(&ps);
+        assert_eq!(&p[8..], [Place::Stack(0), Place::V(0), Place::Stack(8), Place::Stack(32), Place::CopyStack(48)]);
+        assert_eq!(st, 64);
+        // (a composite that does not fit the registers left takes none, and none after it does)
+        let mut ps = vec![Shape::int(8); 7];
+        ps.extend([Shape::composite(16, 8), Shape::int(8)]);
+        let (p, _) = place_arguments(&ps);
+        assert_eq!(&p[7..], [Place::Stack(0), Place::Stack(16)]);
+        let mut fs = vec![Shape::fp(4); 9];
+        fs.push(Shape::fp(8));
+        let (p, st) = place_arguments(&fs);
+        assert_eq!(&p[8..], [Place::Stack(0), Place::Stack(8)]);
+        assert_eq!(st, 16);
+    }
+
+    #[test]
+    fn scan_lines_and_labels() {
+        let root = Path::new("/r");
+        let text = "decl\thookshot.guest_call:t_get\tgsys::Get\t/r/libs/include/a.h\t12\tconst\t0\t0\t0\nparam\tfloat\tfp\t4\t4\t0\t0\nparam\tagl::DrawHolder &\tint\t8\t8\t0\t0\nresult\tbool\tint\t1\t1\t0\t0\n";
+        let mut d = parse_scan(text, root).unwrap();
+        assert_eq!(d[0].at, "libs/include/a.h:12");
+        assert_eq!(d[0].registers(), ["x0", "s0", "x1"]);
+        assert_eq!(d[0].signature(), "bool(float, agl::DrawHolder &) const");
+        let labels = read_labels("# x\n80001000 t_get  # note\n");
+        resolve(&mut d, Some(&labels)).unwrap();
+        assert_eq!(d[0].address, 0x8000_1000);
+        assert!(inventory(&d).contains("guest_call\tt_get\t0x80001000\tw0\tx0,s0,x1\t0\tgsys::Get\tbool(float, agl::DrawHolder &) const\tlibs/include/a.h:12"));
+        let b = body(&d[0]);
+        assert!(b.contains("auto gsys::Get(std::type_identity_t<float> a0, std::type_identity_t<agl::DrawHolder &> a1) const -> std::type_identity_t<bool> {"), "{b}");
+        assert!(b.contains("call.Whole(0, this);\n    call.Fraction(0, a0);\n    call.Whole(1, &a1);\n    call.Run(f_t_get);\n    return call.ResultWhole<bool>();"), "{b}");
+        let e = parse_scan(&text.replace("const\t0", "virtual\t0"), root).unwrap_err();
+        assert!(e.contains("a virtual function"), "{e}");
+        let e = parse_scan(&text.replace("param\tfloat\tfp\t4\t4\t0\t0", "param\tlong double\trefused\tits size differs"), root).unwrap_err();
+        assert!(e.contains("parameter 1: its size differs"), "{e}");
+        let mut two = parse_scan(&format!("{text}{}", text.replace("gsys::Get", "gsys::Other").replace("param\tfloat\tfp\t4\t4\t0\t0\n", "")), root).unwrap();
+        assert!(resolve(&mut two, Some(&labels)).unwrap_err().contains("calls t_get with x0, x1 -> w0; gsys::Get"));
+        let mut raw = parse_scan(&text.replace("guest_call:t_get", "guest_call:f_80001000"), root).unwrap();
+        assert!(resolve(&mut raw, Some(&labels)).unwrap_err().contains("f_80001000 is an address"));
+        let mut missing = parse_scan(&text.replace("guest_call:t_get", "guest_call:t_put"), root).unwrap();
+        assert!(resolve(&mut missing, Some(&labels)).unwrap_err().contains("no label t_put in the label file"));
+        assert_eq!(shell_words("clang++ -I'a b' \"-DX=\\\"y\\\"\" -c f.cpp"), ["clang++", "-Ia b", "-DX=\"y\"", "-c", "f.cpp"]);
+    }
+}

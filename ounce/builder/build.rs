@@ -16,6 +16,7 @@ fn main() {
     println!("cargo:rerun-if-changed=src/llvm_shim.cpp");
     println!("cargo:rerun-if-changed=src/lld_shim.cpp");
     println!("cargo:rerun-if-changed=src/clang_shim.cpp");
+    println!("cargo:rerun-if-changed=src/boundary_shim.cpp");
     println!("cargo:rerun-if-env-changed=LLVM_CONFIG");
     println!("cargo:rerun-if-env-changed=LLVM_STATIC_DIR");
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
@@ -31,7 +32,7 @@ fn main() {
     let mut b = cc::Build::new();
     b.cpp(true).file("src/llvm_shim.cpp").file("src/lld_shim.cpp").warnings(false);
     if clang {
-        b.file("src/clang_shim.cpp");
+        b.file("src/clang_shim.cpp").file("src/boundary_shim.cpp");
         // (the system clang's resource headers: the same version as its libclang-cpp)
         let res = std::path::PathBuf::from(llvm_config(&["--libdir"])).join("clang").join(major.to_string());
         println!("cargo:rustc-env=HK_CLANG_RESOURCE_DIR={}", res.display());
@@ -82,7 +83,7 @@ fn static_llvm() {
     b.cpp(true).file("src/llvm_shim.cpp").file("src/lld_shim.cpp").warnings(false).cargo_metadata(false);
     if clang {
         // (no resource headers named: a release has its own beside the executable, main.rs resource_dir)
-        b.file("src/clang_shim.cpp");
+        b.file("src/clang_shim.cpp").file("src/boundary_shim.cpp");
     }
     for f in run(&["--cxxflags"]).split_whitespace() {
         b.flag(f);
@@ -133,7 +134,7 @@ fn windows() {
     let mut b = cc::Build::new();
     b.cpp(true).file("src/llvm_shim.cpp").file("src/lld_shim.cpp").warnings(false).static_crt(true);
     if clang {
-        b.file("src/clang_shim.cpp");
+        b.file("src/clang_shim.cpp").file("src/boundary_shim.cpp");
         let res = libdir.join("clang").join(major.to_string());
         println!("cargo:rustc-env=HK_CLANG_RESOURCE_DIR={}", res.display());
     }

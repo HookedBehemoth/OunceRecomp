@@ -1,13 +1,13 @@
 # Game functions libs still calls in a frame
 
-Which game functions libs can still call while it draws, and what each one does. The list itself is the `GAME_FN` lines of
-`games/oot/patches/image_symbols.h`; libs declares each as a plain function and `hrhost/game_*.cpp` defines it with a call
-into the game (`hrhost/game_call.h`). `hrhost/spine_calls.cpp` logs how often each one ran (`frame spine: call back`
-lines, presents 600 to 800). Porting one moves its definition into libs and removes its `GAME_FN` line.
+Which game functions libs can still call while it draws, and what each one does. The list itself is the inventory
+`games/oot/boundary.tsv`; libs declares each with `GUEST_CALL` and the build writes its call into the game
+([the typed boundary](../../boundary.md)). `hrhost/spine_calls.cpp` logs how often each one ran (`frame spine: call back`
+lines, presents 600 to 800). Porting one moves its definition into libs and removes its inventory row.
 
 The tables below hold the draw-related ones. Their counts a frame are from older logs: Hyrule Field (walking) and the Deku
 Tree from an earlier build, the market, Kokiri and the pause menu from l92_walk, l92_kk and l92_menu. "–": not called in
-that log; many of these are debug draws, other modes of the game, or other scenes. The other `GAME_FN` lines lead back to
+that log; many of these are debug draws, other modes of the game, or other scenes. The other rows lead back to
 our code, are helpers, or are game logic that stays (`resource_handle_*`, `actor_model_list`, `light_actor_restart`).
 
 - "With its callees" follows direct calls only and stops at functions we replaced. Calls through tables or objects are not

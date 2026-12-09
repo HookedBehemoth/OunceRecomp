@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include <atomic>
 #include <cstddef>
 
@@ -1299,10 +1300,10 @@ void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit);
 
 /// The calling thread's object of the table made (a free node, or a tree's own made) and put in the tree, kept in the
 /// TLS slot when caches (f_80dbd050)
-void* MakeThreadContext(ThreadContextTable* pTable, uintptr_t thread, bool caches);
+GUEST_CALL(thread_context_make) void* MakeThreadContext(ThreadContextTable* pTable, uintptr_t thread, bool caches);
 /// The job taken off its queue (pQueue, its own) when queued; with waits a running one waited for; 0 no job, 4 another
 /// queue's, 5 settled, 1 taken off, 2 running, 3 waited (f_80b24b10)
-s32 CancelJob(engine::JobQueue* pQueue, engine::Job* pJob, bool waits);
+GUEST_CALL(job_queue_cancel) s32 CancelJob(engine::JobQueue* pQueue, engine::Job* pJob, bool waits);
 /// The calling thread's pack (a Handle of the table) let go when it is ready (f_801b2640)
 void ReleaseThreadPack(ThreadContextTable* const* ppPacks);
 /// The second job group's function: the message's unit (its tag) runs its second job (f_836db430)
@@ -1330,9 +1331,9 @@ BinaryResource* CastBinaryResource(Resource* pResource);
 /// or null
 BinaryResource* CastUnitResource(Resource* pResource);
 /// sead::ExpHeap::create (f_809df710): (size, name, parent, alignment, direction, lock)
-void* MakeExpHeap(u64 size, const sead::SafeString* pName, void* pParent, s32 alignment, s32 direction, bool enableLock);
+GUEST_CALL(sead_exp_heap_create_b) void* MakeExpHeap(u64 size, const sead::SafeString* pName, void* pParent, s32 alignment, s32 direction, bool enableLock);
 /// sead::FrameHeap::create's (f_809e00b0): (size, name, parent, alignment, direction, lock)
-void* MakeFrameHeap(u64 size, const sead::SafeString* pName, void* pParent, s32 alignment, s32 direction, bool enableLock);
+GUEST_CALL(sead_frame_heap_create_b) void* MakeFrameHeap(u64 size, const sead::SafeString* pName, void* pParent, s32 alignment, s32 direction, bool enableLock);
 /// The heap as a PagedHeap (its class check, virtual function +0x10, against the class's description)
 PagedHeap* CastPagedHeap(void* pHeap);
 /// The cast a source's cache clear and allocator release make (their own guarded description, its table the paged heap
@@ -1344,13 +1345,13 @@ u64 GetAllocatorSize(void* pAllocator);
 /// The pack's unit taken by the handle (a shared load) and its resource as a pack's, or null (f_80c7b180)
 Resource* LoadPackResource(Handle& handle, const sead::SafeString& path, const LoadArg* pArg, s32* pStatus);
 /// The queued job moved to the priority's place in its queue (f_8071de80)
-void MoveJob(engine::JobQueue* pQueue, engine::Job* pJob, u8 priority);
+GUEST_CALL(job_queue_move_job) void MoveJob(engine::JobQueue* pQueue, engine::Job* pJob, u8 priority);
 /// Whether the path is left out of the pack (f_836decd0)
-void CheckPackSkip(void* pUnk50, PackSkip* pSkip, const sead::SafeString* pPath);
+GUEST_CALL(res_pack_skip_check) void CheckPackSkip(void* pUnk50, PackSkip* pSkip, const sead::SafeString* pPath);
 /// The pack's name (f_836d7e80); false: none
-bool GetPackName(sead::SafeString* pName, const Handle* pPack);
+GUEST_CALL(res_pack_name_get) bool GetPackName(sead::SafeString* pName, const Handle* pPack);
 /// The path of the file in the pack (f_836dcb50)
-void MakePackPath(ResourceMgr* pMgr, PathBuffer* pPath, const sead::SafeString* pPackName);
+GUEST_CALL(res_pack_path_make) void MakePackPath(ResourceMgr* pMgr, PathBuffer* pPath, const sead::SafeString* pPackName);
 /// The factory as the resource factory class (its virtual function +0x10, the class's description), or null
 const ResourceFactory* CastFactory(const void* pFactory);
 /// The resource as a pack's resource (its virtual function 0, the class's description), or null

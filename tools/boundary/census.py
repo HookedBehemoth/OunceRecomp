@@ -33,6 +33,8 @@ USES = [
 ]
 PATCHES = "games/oot/patches"
 IMAGE_SYMBOLS = f"{PATCHES}/image_symbols.h"
+# (the game functions libs and hrhost call by a GUEST_CALL declaration: the inventory ounce tool boundary writes)
+BOUNDARY = "games/oot/boundary.tsv"
 CALL_LIST = "libs/include/engine/engine_CallList.h"
 CALLS = "libs/include/engine/engine_Calls.h"
 HR_HOST = "hrhost/hr_host.h"
@@ -71,10 +73,17 @@ def count(repo):
 
     read = lambda rel: strip((repo / rel).read_text(encoding="utf-8")) if (repo / rel).exists() else ""
     image = read(IMAGE_SYMBOLS)
-    for kind in ("GAME_FN", "IMAGE_FN", "IMAGE_DATA", "IMAGE_ALIAS"):
+    for kind in ("IMAGE_FN", "IMAGE_DATA", "IMAGE_ALIAS"):
         out[kind.lower(), "image_symbols"] = len(re.findall(rf"^\s*{kind}\(", image, re.M))
-    by_address = collections.Counter(re.findall(r"^\s*(?:GAME_FN|IMAGE_FN|IMAGE_DATA|IMAGE_ALIAS)\((0x[0-9a-fA-F]+)", image, re.M))
+    by_address = collections.Counter(re.findall(r"^\s*(?:IMAGE_FN|IMAGE_DATA|IMAGE_ALIAS)\((0x[0-9a-fA-F]+)", image, re.M))
     out["extra_name", "image_symbols"] = sum(n - 1 for n in by_address.values())
+    # (a guest call per subsystem of the header that declares it: its declared column, file:line)
+    inventory = repo / BOUNDARY
+    if inventory.exists():
+        for line in inventory.read_text(encoding="utf-8").splitlines():
+            cols = line.split("\t")
+            if cols[0] == "guest_call" and len(cols) == 9:
+                out["guest_call", subsystem(cols[8].rsplit(":", 1)[0])] += 1
 
     call_list = read(CALL_LIST)
     for kind in ("ENGINE_CALL", "ENGINE_SLOT", "ENGINE_DATA", "ENGINE_PLACE", "ENGINE_ADDRESS"):

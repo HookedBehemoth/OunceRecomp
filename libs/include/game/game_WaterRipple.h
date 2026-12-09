@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_Parameter.h"
 #include "gsys/gsys_Water.h"
 #include "nn/types.h"
@@ -86,7 +87,7 @@ static_assert(NN_OFFSETOF(AtkRippleTracker, pParamHolder) == 0x20);
 static_assert(NN_OFFSETOF(AtkRippleTracker, segments) == 0x120);
 
 /// Engine helpers implemented by hrhost
-ColliderGroup* FindColliderGroup(ColliderComponent& component, const char* pName);
+GUEST_CALL(phys_collider_group_find) ColliderGroup* FindColliderGroup(ColliderComponent& component, const char* pName);
 f32 GetAtkFluidVelocityScale(const AtkRippleParam& param);
 const void* GetDefaultBoxRadiusCode();
 gsys::RmScene* GetCurrentScene();

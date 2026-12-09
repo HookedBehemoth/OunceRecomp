@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include <cstddef>
 
 #include "nn/types.h"
@@ -43,8 +44,8 @@ private:
 /// sead::Heap's tryAlloc (its virtual +0x30): null when it is full
 void* TryAlloc(Heap* pHeap, usize size, s32 alignment);
 /// The game's aligned_alloc (what sead allocates with before the heap manager is made)
-void* AlignedAlloc(s64 alignment, usize size);
+GUEST_CALL(heap_aligned_alloc) void* AlignedAlloc(s64 alignment, usize size);
 /// The game's operator delete[]: the block back to the heap that holds it
-void DeleteArray(void* pMemory);
+GUEST_CALL(heap_operator_delete_array) void DeleteArray(void* pMemory);
 
 }  // namespace sead

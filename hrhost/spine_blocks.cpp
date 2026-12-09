@@ -16,6 +16,7 @@
 #include "engine/engine_Calls.h"
 #include "game/game_WaterRipple.h"
 #include "game_call.h"
+#include "game_functions.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_Fluid.h"
 #include "gsys/gsys_HeightMap.h"
@@ -148,11 +149,8 @@ SPINE_ENTRY void hr_host_spine_atk_ripple_update(void* tracker) {
 }
 
 namespace game {
-ColliderGroup* FindColliderGroup(ColliderComponent& component, const char* pName) {
-    return hrhost::CallGame<ColliderGroup*>(GAME_FUNCTION(phys_collider_group_find), &component, pName);
-}
 f32 GetAtkFluidVelocityScale(const AtkRippleParam& param) {
-    const auto* pScale = hrhost::CallGame<const f32*>(GAME_FUNCTION(player_atk_ripple_velocity_scale), &param);
+    const f32* pScale = hrhost::guest::GetAtkRippleVelocityScale(param);
     return pScale != nullptr ? *pScale : 0.0f;
 }
 const void* GetDefaultBoxRadiusCode() { return reinterpret_cast<const void*>(f_phys_box_shape_default_radius); }

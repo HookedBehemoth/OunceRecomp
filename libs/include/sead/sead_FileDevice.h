@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include <cstddef>
 
 #include "nn/types.h"
@@ -77,7 +78,7 @@ public:
     /// Its virtual +0xb8: the open file's size
     bool DoGetFileSize(u32* pSize, FileHandle* pHandle);
     /// FileDevice::tryClose (f_80108c90)
-    bool TryClose(FileHandle* pHandle);
+    GUEST_CALL(sead_file_device_try_close) bool TryClose(FileHandle* pHandle);
 
     const void* pVirtuals;
     FileDeviceListNode listNode;  // +0x08: in the manager's list

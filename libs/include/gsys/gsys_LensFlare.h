@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DrawRecord.h"
@@ -193,7 +194,7 @@ struct LensFlare {
               const LensFlareOcclusion& hidden);
 
 private:
-    const Parameters& GetParameters() const;   // lens_flare_parameters
+    GUEST_CALL(lens_flare_parameters) const Parameters& GetParameters() const;
     void DrawItem(agl::DrawHolder& holder, u32 view, const Parameters& parameters, const Item& item,
                   const LensFlareOcclusion& hidden, s32& blend);
     Texture* GetTexture(s32 index) const { return index < 0 ? nullptr : pSystem->ppTextures[index]; }

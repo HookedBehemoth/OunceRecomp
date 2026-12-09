@@ -22,8 +22,8 @@ How each part works is in the [reference pages](docs/README.md).
 - Engine objects are typed structs; check their layouts with `static_assert` on size and offsets.
 - Name types, members and functions by meaning.
 - Engine functions that are not ported are plain declared functions or virtual functions on the typed objects. In
-  the game a declared function is defined by `hrhost/`, which calls the game's code with `GAME_FUNCTION`
-  (`hrhost/game_call.h`, the addresses in `games/oot/patches/image_symbols.h`), or by the executable itself; a
+  the game a declared function is the game's own when it is a `GUEST_CALL` declaration (its body generated:
+  [the typed boundary](../docs/boundary.md)), or is defined by `hrhost/` or the executable itself; a
   virtual function of a class that is not ported is called with `engine::CallVirtual`
   (`include/engine/engine_Virtual.h`). In tests they bind to fakes.
 - Not allowed, and checked by `libs/tools/lint.py`: hook or delegate structs (`*Hooks`, `*Delegate`), AArch64

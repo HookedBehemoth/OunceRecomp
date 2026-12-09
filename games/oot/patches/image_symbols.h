@@ -76,9 +76,9 @@ IMAGE_FN(0x83acbdb0, f_stub_nothing_d);
 IMAGE_FN(0x812c3d60, f_gfx_shader_binary_pool_init);
 IMAGE_FN(0x812c42c0, f_gfx_shader_initialize);
 IMAGE_FN(0x812c4f00, f_gfx_shader_finalize);
-GAME_FN(0x80798920, none, f_gfx_texture_initialize, x0, x1, x2, x3, x4, w5);   /* (also agl_TextureData.cpp) */
+IMAGE_FN(0x80798920, f_gfx_texture_initialize);   /* (libs calls it too: agl_TextureData.h InitializeGfxTexture) */
 IMAGE_FN(0x807988f0, f_texview_info_default);
-GAME_FN(0x80798a20, none, f_gfx_texture_view_initialize, x0, x1, x2);   /* (also agl_TextureData.cpp) */
+IMAGE_FN(0x80798a20, f_gfx_texture_view_initialize);   /* (libs calls it too: agl_TextureData.h InitializeGfxTextureView) */
 IMAGE_FN(0x8079c480, f_texdata_finalize_texture);
 IMAGE_FN(0x8079c470, f_texdata_finalize_view);
 IMAGE_FN(0x802dc200, f_event_copy_link);           /* game::ProcLink::CopyFrom */
@@ -99,99 +99,6 @@ IMAGE_FN(0x836d50b0, f_model_effect_model_release);
 IMAGE_FN(0x828a6360, f_math_matrix34_slerp);       /* gsys' blur module */
 
 /* ---- functions that the module calls (hrhost/game_*.cpp) */
-GAME_FN(0x815020a0, none, f_smaa_graphics, x0, x1, x2);
-GAME_FN(0x81502210, none, f_ndsr_network_run_kind1, x0, x1, x2);
-GAME_FN(0x815022c0, none, f_ndsr_network_run_kind2, x0, x1, x2);
-GAME_FN(0x80271a60, none, f_ndsr_network_run_kind3, x0, x1, x2);
-GAME_FN(0x83621ef0, none, f_smaa_draw, x0, x1, w2, x3, x4, x5);
-GAME_FN(0x8356dd10, x0, f_lens_flare_parameters, x0);
-GAME_FN(0x802b9490, none, f_sky_model_draw, x0, x1, x2, x3, w4);
-GAME_FN(0x80291850, none, f_sky_bake_on_demand_gate, x0, x1, w2);
-GAME_FN(0x831fa8f0, none, f_volume_fog_draw, x0, x1, x2, w3);
-GAME_FN(0x80ea3470, none, f_ndsr_stage_settings, x0);
-GAME_FN(0x80697e10, none, f_color_copy_first_draw, x0, x1, x2);
-GAME_FN(0x80698290, none, f_color_copy_layers_draw, x0, x1, x2);
-GAME_FN(0x80697ce0, none, f_color_copy_last_draw, x0, x1, x2);
-GAME_FN(0x831fb660, none, f_color_copy_textures_draw, x0, x1, w2, x3);
-GAME_FN(0x831e4fe0, none, f_color_copy_result_draw, x0, x1, w2, x3);
-GAME_FN(0x80697fd0, none, f_color_copy_middle_draw, x0, x1, w2, x3);
-GAME_FN(0x80697170, none, f_color_copy_texture_part_draw, x0, x1, w2, x3);
-GAME_FN(0x831f7f00, none, f_color_copy_optional_draw, x0, x1, w2, x3);
-GAME_FN(0x80696dd0, none, f_color_copy_end_draw, x0, x1, w2, x3);
-GAME_FN(0x806986e0, none, f_color_copy_draw, x0, x1, w2, x3, x4);
-GAME_FN(0x80696910, none, f_color_copy_second_draw, x0, x1, w2, x3, x4, x5);
-GAME_FN(0x80290cc0, none, f_prepare_requests, x0, x1);
-GAME_FN(0x80291950, none, f_pass_end_view_images, x0, x1, w2, x3, x4, x5);
-GAME_FN(0x835bc620, none, f_probe_objects_draw, x0, x1, w2, w3);
-GAME_FN(0x801b1a30, x0, f_bake_light_lists, x0);
-GAME_FN(0x834c2630, none, f_volume_mask_camera_set, s0, s1, x0, w1, x2, x3);
-GAME_FN(0x834c1e80, none, f_volume_mask_models_draw, x0, x1, w2);
-GAME_FN(0x834c47d0, none, f_volume_mask_draw, x0, x1, w2, x3);
-GAME_FN(0x83af0640, x0, f_actor_model_list, x0);
-GAME_FN(0x807e5bb0, none, f_model_list_point_calc, x0, x1);
-GAME_FN(0x836cd3e0, none, f_snapshot_request_repeat, x0);
-GAME_FN(0x836ccd80, none, f_snapshot_request_move, x0, x1);
-GAME_FN(0x83613830, w0, f_vfx_view_has_method, x0, w1);
-GAME_FN(0x835397a0, none, f_layer_list_submit, x0, w1, w2, w3);
-GAME_FN(0x834bb8a0, none, f_draw_holder_wait, x0);
-GAME_FN(0x834bb6b0, none, f_draw_holder_finish, x0);
-GAME_FN(0x83563500, none, f_layer_display_restart, x0);
-GAME_FN(0x835632e0, none, f_layer_display_draw, x0, x1);
-GAME_FN(0x802abb40, none, f_layer_display_lists_end, x0);
-GAME_FN(0x83562810, none, f_layer_debug_draw, x0, x1);
-GAME_FN(0x835a2090, none, f_layer_dither_draw, x0, x1, w2, x3, x4);
-GAME_FN(0x835a00b0, none, f_layer_capture_draw, x0, x1, x2, x3);
-GAME_FN(0x8093aea0, none, f_layer_capture_begin, x0, x1, x2);
-GAME_FN(0x8354c700, none, f_output_object_draw, x0, x1, w2, x3);
-GAME_FN(0x83539e90, none, f_blit_overlay, x0, x1, x2);
-GAME_FN(0x8353a610, none, f_program_shaders_select, x0);
-GAME_FN(0x8093dc50, none, f_gpu_memory_release, x0);
-GAME_FN(0x80c49380, none, f_dta_pool_record_create, x0, w1, w2, w3, w4, x5, w6, x7);
-GAME_FN(0x83558ab0, none, f_dta_check_leaks, x0);
-GAME_FN(0x8006e970, none, f_profiler_begin, x0, x1, w2);
-GAME_FN(0x8351dda0, none, f_shadow_reduced_allocate, x0, x1, x2, w3);
-GAME_FN(0x8351dd30, none, f_shadow_reduced_release, x0);
-GAME_FN(0x835a5a20, none, f_object3100_view_end, x0, w1);
-GAME_FN(0x8360c0a0, none, f_reflection_view_end, x0, w1);
-GAME_FN(0x834c2000, none, f_view_item_object90_end, x0, w1);
-GAME_FN(0x802731c0, none, f_view_targets_free, x0, w1, w2);
-GAME_FN(0x80273120, none, f_view_targets_free_at_effects, x0, x1);
-GAME_FN(0x83579320, none, f_view_helper_object78_draw, x0, x1, w2, x3, x4);
-GAME_FN(0x836143e0, none, f_debug_values_make, x0, x1, x2);
-GAME_FN(0x835725b0, none, f_debug_object_draw_a, x0, x1, w2, x3);
-GAME_FN(0x80273630, none, f_post60_view_end, x0, w1, w2);
-GAME_FN(0x8351d360, none, f_reduced_depth_draw, x0, x1, w2, w3);
-GAME_FN(0x80a252c0, none, f_frame_filter_draw, x0, x1, w2, x3);
-GAME_FN(0x8006ff50, none, f_view_turn_copy, x0, x1, w2, x3, x4);
-GAME_FN(0x800700a0, none, f_debug_view_write, x0, x1, x2);
-GAME_FN(0x806dc370, none, f_debug_view_flip, x0, x1);
-GAME_FN(0x80084de0, none, f_render_job_record, x0, x1, x2, x3, x4, x5, x6);
-GAME_FN(0x836273f0, none, f_render_job_report, x0, x1);
-GAME_FN(0x834bd0e0, none, f_grid_occluder_draw, x0, x1, x2, x3);
-GAME_FN(0x836189c0, none, f_pass_view_items, x0, x1, x2, x3, x4);
-GAME_FN(0x83618cb0, none, f_pass_view_items_light, x0, x1, w2, x3, x4, x5);
-GAME_FN(0x8360daf0, w0, f_pass_deferred_shading_begin, x0, x1, x2);
-GAME_FN(0x8360dbe0, none, f_pass_deferred_shading_end, x0, x1, x2);
-GAME_FN(0x836d39c0, none, f_vfx_compute_after, x0, x1, x2, x3, w4);
-GAME_FN(0x80664210, none, f_gsys_vfx_compute, x0, x1, x2, x3, w4);
-GAME_FN(0x8067d890, none, f_pass_occlusion_grid_gather, x0, x1);
-GAME_FN(0x835b4280, none, f_gbuffer_depth_resolve, x0, x1, w2, w3);
-GAME_FN(0x8067c9a0, none, f_linear_depth_steps, x0, x1, w2, x3);
-GAME_FN(0x8360d6e0, w0, f_pass_pre_deferred_begin, x0, x1, x2, x3);
-GAME_FN(0x8360d7b0, none, f_pass_pre_deferred_bind, x0, x1, x2, x3);
-GAME_FN(0x836c3670, none, f_shading_set_bind, x0, x1, w2);
-GAME_FN(0x836c36f0, none, f_shading_set_bind_cleared, x0, x1, w2);
-GAME_FN(0x8360d820, none, f_pass_before_xlu, x0, x1, x2);
-GAME_FN(0x835666b0, none, f_shadow_cascade_debug_draw, x0, x1, x2, x3, x4);
-GAME_FN(0x835698a0, none, f_shadow_target_debug_draw, x0, x1, w2, x3, x4, x5);
-GAME_FN(0x8086e790, none, f_pass_cubemap_filter_caller, x0, x1);
-GAME_FN(0x808a9970, none, f_env_cube_entry_release, x0, w1);
-GAME_FN(0x82e3e830, none, f_light_actor_restart, x0);
-GAME_FN(0x831e9600, none, f_vfx_light_pools_report, x0);
-GAME_FN(0x811417c0, none, f_fluid_area_calc, x0);
-GAME_FN(0x80e0ed90, none, f_fluid_area_unregister, x0);
-GAME_FN(0x80c4f3f0, none, f_local_shadow_memory_remake, x0, x1, x2, w3);
-GAME_FN(0x831e6360, none, f_local_shadow_handle_write, x0);
 
 /* ---- engine slots and objects (libs/include/engine/engine_CallList.h) ---- */
 IMAGE_ALIAS(0x84eb7dd8, gsys::s_pFoliageLodSwitch);
@@ -416,11 +323,8 @@ IMAGE_ALIAS(0x84ea18c0, engine::pCubeFaceBasis);
 IMAGE_DATA(0x84ea1ba8, void *, hr_pPrimitiveTextures);
 IMAGE_ALIAS(0x84c16a00, engine::pDrawTreeTagValue);
 IMAGE_FN(0x80a475c0, f_phys_box_shape_default_radius);
-GAME_FN(0x806d1e30, x0, f_phys_collider_group_find, x0, x1);
-GAME_FN(0x82dc8d90, x0, f_player_atk_ripple_velocity_scale, x0);
 
 /* the texture manager (hrhost/game_texture.cpp, libs/src/agl/agl_TextureRequest.cpp; work/handover/texture-manager.md) */
-GAME_FN(0x80dbd050, x0, f_thread_context_make, x0, x1, w2);
 IMAGE_DATA(0x84ea2fc0, uint64_t, g_pool_job_class);            /* a pool job's class description (GOT slot 0x84cb6038) */
 IMAGE_DATA(0x84ea2fc8, uint64_t, g_pool_job_class_guard);      /* its guard (GOT slot 0x84cb6040) */
 IMAGE_DATA(0x84c37698, const uint8_t[], g_pool_job_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84cb6048) */
@@ -430,7 +334,6 @@ IMAGE_ALIAS(0x84c37c88, engine::s_JobDoneResultVirtuals);   /* its answer's tabl
 IMAGE_ALIAS(0x84c37660, engine::res::s_LoadJobArgVirtuals);   /* the manager's load job description's table */
 IMAGE_ALIAS(0x84ea2fe0, engine::res::s_pResourceMgr);         /* the resource system's manager* (GOT slot 0x84ca34c0) */
 IMAGE_ALIAS(0x84ea2f18, engine::res::s_pResourceListener);    /* its listener* (also the manager's +0x40; GOT slot 0x84cb5fa8) */
-GAME_FN(0x811552e0, none, f_texres_note_requested_path, x0);
 IMAGE_ALIAS(0x84ea17e8, agl::s_pTextureDataMgr);              /* the TextureDataMgr* (GOT slot 0x84ca9bf0) */
 IMAGE_ALIAS(0x84b38d20, engine::res::s_FileLoadArgVirtuals);  /* a file load argument's table (GOT slot 0x84ca2af8, + 0x10) */
 IMAGE_ALIAS(0x84eb0dd0, agl::s_TextureLoadTarget);            /* its +0x30 */
@@ -465,31 +368,16 @@ IMAGE_FN(0x801b9180, f_resource_load_group_tell);      /* the manager's member g
 IMAGE_FN(0x836db800, f_resource_mgr_run_load_job);     /* its members (group +0x360, +0x320, +0x478, +0x380) */
 IMAGE_FN(0x836db580, f_resource_mgr_clear_caches);
 IMAGE_FN(0x801adae0, f_resource_mgr_count_queued);
-GAME_FN(0x801bfc10, w0, f_resource_mgr_update, x0);
+IMAGE_FN(0x801bfc10, f_resource_mgr_update);
 IMAGE_FN(0x801b6840, f_resource_mgr_prepare_unit_load);   /* the units' load jobs' group function (libs' PrepareUnitLoad) */
-GAME_FN(0x809df710, x0, f_sead_exp_heap_create_b, x0, x1, x2, w3, w4, w5);
-GAME_FN(0x809e00b0, x0, f_sead_frame_heap_create_b, x0, x1, x2, w3, w4, w5);
 IMAGE_FN(0x83badcb0, f_resource_listener_find_source);   /* the listener's own FindSource (its virtual +0x70) */
 IMAGE_ALIAS(0x84c37a08, engine::res::s_UnitFileSizeCallVirtuals);   /* the units' path calls' tables (UnitPathCall) */
 IMAGE_ALIAS(0x84c37a40, engine::res::s_UnitLoadCallVirtuals);
 IMAGE_ALIAS(0x84c37a78, engine::res::s_UnitFindCallVirtuals);
 IMAGE_DATA(0x84e41150, uint64_t, g_unit_resource_class);         /* the class the units' make and read cast their resource to (GOT slot 0x84ca2ab0) */
 IMAGE_DATA(0x84e41158, uint64_t, g_unit_resource_class_guard);   /* its guard (GOT slot 0x84ca2ab8); its table (GOT slot 0x84ca2ac0) the pack resource class's */
-GAME_FN(0x801b2a00, w0, f_resource_unit_release_run, x0, x1);
-GAME_FN(0x80b24b10, w0, f_job_queue_cancel, x0, x1, w2);
-GAME_FN(0x836decd0, none, f_res_pack_skip_check, x0, x1, x2);
+IMAGE_FN(0x801b2a00, f_resource_unit_release_run);
 /* sead's files, heaps and zstd as the zstd decompressor's load calls them (libs/src/sead/sead_ZstdDecompressor.cpp) */
-GAME_FN(0x80108c90, w0, f_sead_file_device_try_close, x0, x1);
-GAME_FN(0x8005eca0, x0, f_heap_aligned_alloc, x0, x1);
-GAME_FN(0x8021f7c0, none, f_heap_operator_delete_array, x0);
-GAME_FN(0x83488d20, x0, f_heap_operator_new_array_heap_nothrow, x0, x1, w2);
-GAME_FN(0x80109790, x0, f_zstd_get_frame_header, x0, x1, x2, w3);
-GAME_FN(0x834ac540, x0, f_zstd_ddict_lookup, x0, w1);
-GAME_FN(0x8010b380, x0, f_zstd_decompress_multi_frame, x0, x1, x2, x3, x4, x5, x6, x7);
-GAME_FN(0x80d5ba00, w0, f_zstd_get_error_code, x0);
-GAME_FN(0x836d7e80, w0, f_res_pack_name_get, x0, x1);
-GAME_FN(0x836dcb50, none, f_res_pack_path_make, x0, x1, x2);
-GAME_FN(0x8071de80, none, f_job_queue_move_job, x0, x1, w2);
 IMAGE_DATA(0x84e41110, uint64_t, g_resource_factory_class);        /* the resource factory class's description (GOT slot 0x84ca2a40) */
 IMAGE_DATA(0x84e41118, uint64_t, g_resource_factory_class_guard);  /* its guard (GOT slot 0x84ca2a48) */
 IMAGE_DATA(0x84b38b78, const uint8_t[], g_resource_factory_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84ca2a50) */
@@ -505,10 +393,6 @@ IMAGE_ALIAS(0x84c373d8, engine::res::s_ClearCachesTagVirtuals);    /* the cache 
 IMAGE_ALIAS(0x83cfdd43, engine::res::s_EmptyPath);                 /* an empty string */
 IMAGE_ALIAS(0x84ea3028, engine::res::s_UnitTreeMutex);             /* the units' trees' lock (recursive) */
 IMAGE_ALIAS(0x84ea3048, engine::res::s_UnitHeapMutex);             /* the lock of the units' kinds and heaps */
-GAME_FN(0x809df700, x0, f_sead_exp_heap_create, x0, x1, x2, w3, w4, w5);
-GAME_FN(0x8005ebe0, x0, f_heap_alloc_ptr, x0, x1, w2);
-GAME_FN(0x8069dbe0, none, f_thread_sead_construct, x0, x1, x2, w3, w4, x5, w6, w7);
-GAME_FN(0x80ed84a0, none, f_sead_thread_set_affinity, x0, x1);
 IMAGE_ALIAS(0x84c797e0, agl::s_RetryThreadCallVirtuals);   /* texres_init's +0x258 member call table */
 IMAGE_ALIAS(0x84c188d0, agl::s_DelegateThreadVirtuals);    /* sead::DelegateThread's table (f_8069db80) */
 IMAGE_ALIAS(0x84c79830, agl::s_TexResOwnerVirtuals);       /* the manager's owner (+0x288) */
@@ -523,15 +407,3 @@ IMAGE_FN(0x83ad18e0, f_texres_retry_thread);                  /* the texture man
 IMAGE_ALIAS(0x84c1fcb8, agl::s_CompactibleHeapVirtuals);      /* its table (texheap_compactible_create) */
 IMAGE_ALIAS(0x84c17bd0, agl::s_HeapBaseVirtuals);             /* its base's table (texheap_construct, texheap_destroy) */
 IMAGE_DATA(0x84ea14a4, uint32_t, g_texture_pool_page);        /* the memory pools' page (agl_texture_heap_create, texdata_replace_start) */
-GAME_FN(0x80c4bd70, none, f_agl_memory_pool_construct, x0);
-GAME_FN(0x80b5b7a0, none, f_agl_memory_pool_destruct, x0);
-GAME_FN(0x80f6c9d0, none, f_agl_memory_pool_create, x0, x1, x2, x3, w4);
-GAME_FN(0x80f6cf10, none, f_agl_memory_pool_bind_context, x0, x1);
-GAME_FN(0x80941b20, none, f_gfx_memory_pool_finalize_b, x0);
-GAME_FN(0x80fb4290, none, f_sead_disposer_construct, x0, x1, w2);
-GAME_FN(0x80ed9bf0, none, f_sead_disposer_destruct, x0);
-GAME_FN(0x80f6cc40, none, f_texheap_mover_construct, x0, x1, w2);
-GAME_FN(0x80f6d4f0, none, f_texheap_mover_set_work, x0, x1, x2);
-GAME_FN(0x80941b40, none, f_texheap_mover_destruct, x0);
-GAME_FN(0x807da480, w0, f_texheap_compaction_worker, x0, w1, w2, w3, w4, w5);
-GAME_FN(0x8021dea0, none, f_heap_operator_delete_size, x0, x1);

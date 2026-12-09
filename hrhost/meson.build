@@ -10,8 +10,27 @@
 hrhost_cpp_args = cxx_include_args + target_args + ['-D_GNU_SOURCE', '-std=c++20', '-O2', '-g', '-DNDEBUG', '-Wall', '-Wextra',
                                  '-Wno-unused-parameter', '-Wno-missing-field-initializers', '-Wno-invalid-offsetof',
                                  '-fvisibility=hidden', '-ffunction-sections', '-fdata-sections']
-hrhost_sources = files('spine.cpp', 'spine_draw.cpp', 'spine_depth.cpp', 'spine_foliage.cpp', 'spine_blocks.cpp', 'spine_submit.cpp', 'spine_system.cpp', 'spine_calls.cpp', 'game_post_effects.cpp', 'game_layer3d.cpp', 'game_layer.cpp', 'game_scene.cpp', 'game_system.cpp', 'game_texture.cpp', 'game_resource.cpp')
+hrhost_sources = files('spine.cpp', 'spine_draw.cpp', 'spine_depth.cpp', 'spine_foliage.cpp', 'spine_blocks.cpp', 'spine_submit.cpp', 'spine_system.cpp', 'spine_calls.cpp', 'game_post_effects.cpp', 'game_system.cpp', 'game_texture.cpp', 'game_resource.cpp')
 hrhost_incs = include_directories('.', '../runtime', '../games/oot/patches')
+# The bodies of the GUEST_CALL declarations of libs and hrhost (guest_call.h; docs/boundary.md), and the boundary's
+# inventory, games/oot/boundary.tsv, which the lift reads: rewritten in the checkout when it changes (commit it with the
+# declarations that changed it)
+# (a translation unit a shard: the folders of libs/include that declare one, and hrhost's own; the tool names a
+# declaration in another folder)
+boundary_shards = ['agl', 'engine', 'game', 'gsys', 'sead', 'hrhost']
+guest_call_outputs = []
+foreach s : boundary_shards
+  guest_call_outputs += 'guest_calls_' + s + '.cpp'
+endforeach
+guest_calls = custom_target('guest_calls',
+  output: guest_call_outputs,
+  depfile: 'guest_calls.d',
+  command: [ounce_prog, 'tool', 'boundary', '--compdb', meson.project_build_root() / 'compile_commands.json',
+            '--flags-of', meson.current_source_dir() / 'spine.cpp', '--scan', root / 'libs/include', '--scan', meson.current_source_dir(),
+            '--shards', ','.join(boundary_shards), '--out-dir', '@OUTDIR@',
+            '--labels', root / 'games/oot/labels.txt', '--inventory', root / 'games/oot/boundary.tsv',
+            '--depfile', '@DEPFILE@', '--root', root])
+hrhost_sources += guest_calls
 
 hrhost_lib = static_library('hrhost', hrhost_sources,
   cpp_args: hrhost_cpp_args + ['-DHR_HOST_STATIC'],

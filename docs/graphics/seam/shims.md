@@ -10,8 +10,8 @@ address in a game object's table and calls it, instead of writing `object.Draw()
   from their file name. Game functions get it from their own name.
 - **A table** is a class's list of virtual functions (vtable). **A hook** is our patch that runs in place of a game function.
   **A cast** asks an object whether it is of some class.
-- "Call list" in the kinds is what libs still calls in the game: the `GAME_FN` lines of
-  `games/oot/patches/image_symbols.h` and `libs/include/engine/engine_CallList.h` (functions), the names given to
+- "Call list" in the kinds is what libs still calls in the game: the inventory
+  `games/oot/boundary.tsv` (`GUEST_CALL`) and `libs/include/engine/engine_CallList.h` (functions), the names given to
   `engine::CallVirtual` (virtual functions), and the executable's functions in `hrhost/hr_host.h`
   (`HR_HOST_EXE_IMPORTS`, system).
 - Most trees can become plain C++. Three need a table the game can call: layers, models and the environment. The 2D user

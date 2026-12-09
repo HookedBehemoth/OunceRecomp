@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawHolder.h"
 #include "gsys/gsys_DisplaySettings.h"
 #include "nn/util/util_IntrusiveList.h"
@@ -168,6 +169,6 @@ void RestartResolution(RmScene& scene);
 void UpdateScene(RmScene& scene, bool isPaused);
 
 /// The upscaling networks' settings for the scene's sizes (ndsr_stage_settings)
-void UpdateUpscaleSettings(RmScene& scene);
+GUEST_CALL(ndsr_stage_settings) void UpdateUpscaleSettings(RmScene& scene);
 
 }  // namespace gsys

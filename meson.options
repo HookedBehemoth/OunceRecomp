@@ -12,6 +12,8 @@ option('libcxx', type: 'string', value: '',
   description: 'A static libc++ install (include/c++/v1, lib/libc++.a, lib/libc++abi.a) the renderer is built with instead of the compiler\'s libstdc++; a release\'s, ounce tool static-llvm makes it')
 option('exe', type: 'string', value: '',
   description: 'The game executable whose exports the renderer\'s undefined symbols are checked against; empty: the export patterns only')
+option('ounce', type: 'string', value: '',
+  description: 'The ounce program whose tool boundary writes the GUEST_CALL bodies (docs/boundary.md); empty: the checkout\'s ounce/target/release/ounce')
 option('module_symbols', type: 'boolean', value: false,
   description: 'Keep the debug symbols in hookshot_hrhost.so (hrhost/): a developer\'s build')
 option('zoo', type: 'boolean', value: false, deprecated: 'module_symbols',

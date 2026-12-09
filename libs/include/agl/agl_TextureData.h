@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include <atomic>
 
 #include "agl/agl_TexData.h"
@@ -416,9 +417,9 @@ void NotifyTextureUser(const TextureListener& listener, TexData& texture);
 /// A Replace's owner told that it is done (its function 0: the key's hash, the description, whether it was copied)
 void NotifyReplaceOwner(void* pOwner, const u32& hash, TexData& texture, bool finished);
 /// nn::gfx::Texture's Initialize from a texture's info (gfx_texture_initialize)
-void InitializeGfxTexture(nn::gfx::Texture& texture, void* pDevice, const void* pInfo, void* pPool, s64 offset, u32 size);
+GUEST_CALL(gfx_texture_initialize) void InitializeGfxTexture(nn::gfx::Texture& texture, void* pDevice, const void* pInfo, void* pPool, s64 offset, u32 size);
 /// nn::gfx::TextureView's Initialize (gfx_texture_view_initialize)
-void InitializeGfxTextureView(nn::gfx::TextureView& view, void* pDevice, const void* pViewInfo);
+GUEST_CALL(gfx_texture_view_initialize) void InitializeGfxTextureView(nn::gfx::TextureView& view, void* pDevice, const void* pViewInfo);
 /// The pool context's objects made, and its pool over the memory (f_80450a30, agl's memory pool and f_80f6cf10)
 void ConstructPoolContext(TexturePoolContext& pool);
 void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory);
@@ -430,20 +431,20 @@ void DestroyHeap(sead::Heap* pHeap);
 /// The thread object's quit (its function 8) and deletion (function 1)
 void DestroyThread(void* pThread);
 /// The compaction's mover made (f_80f6cc40), its work area given (f_80f6d4f0), and its destruction (f_80941b40)
-void ConstructHeapMover(HeapMover& mover, sead::Heap* pHeap, s32 jobCount);
-void SetHeapMoverWork(HeapMover& mover, u64 address, u64 size);
-void DestroyHeapMover(HeapMover& mover);
+GUEST_CALL(texheap_mover_construct) void ConstructHeapMover(HeapMover& mover, sead::Heap* pHeap, s32 jobCount);
+GUEST_CALL(texheap_mover_set_work) void SetHeapMoverWork(HeapMover& mover, u64 address, u64 size);
+GUEST_CALL(texheap_mover_destruct) void DestroyHeapMover(HeapMover& mover);
 /// A step of the heap's compaction (texheap_compaction_worker)
 void RunCompaction(CompactibleHeap& heap, u8 mode);
 /// The game's operator delete (of an object made in a sead heap)
-void DeleteObject(void* pObject, u64 size);
+GUEST_CALL(heap_operator_delete_size) void DeleteObject(void* pObject, u64 size);
 /// The memory pools' page: the granularity of a pool's size and of a Replace's alignment
 u64 GetPoolPageSize();
 /// The pool context's objects destroyed (after FinalizePoolContext)
 void DestroyPoolContext(TexturePoolContext& pool);
 /// sead::IDisposer's construction for the manager's holder, and its destruction
 void ConstructDisposer(void* pDisposer, sead::Heap* pHeap);
-void DestroyDisposer(void* pDisposer);
+GUEST_CALL(sead_disposer_destruct) void DestroyDisposer(void* pDisposer);
 
 // (the engine's: the manager's holder's global, the holder's table, sead's member delegate table)
 __attribute__((weak)) extern void* s_pTextureDataMgrHolder;

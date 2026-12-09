@@ -84,7 +84,8 @@ __attribute__((noinline)) static void call_stack_give(uint64_t top) {
    thread's context, transparent to the lifted caller: the registers the stub set and the others as they were, SP a stack
    of the call's own (or the stub's) and LR 0; afterwards every register (x0-x30, SP, NZCV, V0-V31) as it was, so the
    lifted code keeps its values as SSA values across it */
-void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_t fn, const HosGuestArgs *a, HosGuestRet *r) {
+static void guest_run(const char *who, int own_sp, uint64_t sp, uint64_t fn, const HosGuestArgs *a, const void *args,
+                      uint32_t args_size, HosGuestRet *r) {
     Ctx *c = hos_ctx();
     if (!c) hos_fatal(NULL, "%s: a guest call on a host thread (it has no guest context)", who);
     uint64_t x[32], v[32][2];
@@ -97,15 +98,31 @@ void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_t fn, const H
         if (a->vs >> i & 1) memcpy(c->vreg[i], a->v[i], 16);
     const uint64_t stack = own_sp ? 0 : call_stack_take();
     c->x[31] = own_sp ? sp : stack, c->x[30] = 0;
+    /* (the stack arguments at the callee's SP, below the stack's room: AAPCS64's NSAA counts up from SP) */
+    if (args_size) {
+        c->x[31] -= args_size;
+        memcpy((void *)(uintptr_t)c->x[31], args, args_size);
+    }
     /* (every code pointer is a host function: one below 4 GB is a guest address, never handed to the game) */
     if (!(fn >> 32)) hos_fatal(c, "%s: %#llx is no host function", who, (unsigned long long)fn);
     ((A64Fn)(uintptr_t)fn)(c);
     if (stack) call_stack_give(stack);
     r->x0 = c->x[0];
+    r->x1 = c->x[1];
     memcpy(r->v, c->vreg, sizeof r->v);
     memcpy(c->x, x, sizeof x);
     memcpy(c->vreg, v, sizeof v);
     c->n = f[0], c->z = f[1], c->c = f[2], c->v = f[3];
+}
+
+void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_t fn, const HosGuestArgs *a, HosGuestRet *r) {
+    guest_run(who, own_sp, sp, fn, a, NULL, 0, r);
+}
+
+/* A call of a GUEST_CALL declaration (hrhost/guest_call.h): stack_size bytes of stack arguments, a multiple of 16 */
+void hos_guest_call(const char *who, uint64_t fn, const HosGuestArgs *a, const void *stack, uint32_t stack_size, HosGuestRet *r) {
+    if (stack_size & 15 || stack_size > CALL_STACK_SIZE / 2) hos_fatal(hos_ctx(), "%s: %u bytes of stack arguments", who, stack_size);
+    guest_run(who, 0, 0, fn, a, stack, stack_size, r);
 }
 
 /* hostcall.stats: at exit, how often each NVN proc ran (the NVN surface a game really uses), and the last ones */

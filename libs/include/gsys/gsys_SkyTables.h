@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawHolder.h"
 #include "gsys/gsys_Env.h"
 
@@ -9,7 +10,7 @@ namespace gsys {
 void DrawSkyTables(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
 
 /// The sky's baked textures, when they are asked for (sky_bake_on_demand_gate)
-void BakeSkyOnDemand(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
+GUEST_CALL(sky_bake_on_demand_gate) void BakeSkyOnDemand(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
 
 /// The sky as a model (sky_model_draw). pDraw: the object that draws it
 void DrawSkyModel(void* pDraw, agl::DrawHolder& holder, const void* pMatrix, void* pModel);

@@ -91,8 +91,8 @@ A layer is recorded only when (h`[layer+0x88]` & 3) == 3, with bit 4 clear and h
 - **NVN:** `libs/include/nvn/nvn_ProcList.h`, one line per entry (`NVN_FLOAT_PROC_LIST` for those with floats). Each
   entry fills a register block and calls the renderer's function (`hr_nvn_*` in `frame_spine.c`). No game code is in
   between.
-- **The game:** what libs still needs from the game, `hrhost/game_*.cpp` defines, with `GAME_FUNCTION` and
-  `hrhost::CallGame` (`hrhost/game_call.h`; addresses and registers in `games/oot/patches/image_symbols.h`). A few more
+- **The game:** what libs still needs from the game, `GUEST_CALL` declarations whose bodies the build writes
+  ([the typed boundary](../../boundary.md); the list is `games/oot/boundary.tsv`). A few more
   are in `libs/include/engine/engine_CallList.h` (`hr_engine_*` in `frame_spine.c`, with a `GUEST_FN`).
 - **Start check:** when g_84ca2dd8 is not 0, the game writes NVN command memory itself, which libs does not do: the game
   stops (`frame_spine_init`).

@@ -33,6 +33,9 @@ patches = [
 # the header of the image's names (IMAGE_DATA, IMAGE_FN, GUEST_VTABLE: runtime/patch.h), beside this file: the lift
 # defines each at its address
 image_symbols = "patches/image_symbols.h"
+# the boundary's inventory: the GUEST_CALL declarations of libs and hrhost (docs/boundary.md), which the build writes
+# (ounce tool boundary); the lift names each function f_<label> and checks its registers against the function
+boundary = "boundary.tsv"
 
 # the main module's build id and the SHA-256 of exefs/main: another dump stops the lift and the build
 [identity]

@@ -66,11 +66,14 @@
 800672e0 pass_mip_chain_compute           # work/assets/native/engine-frame.md, nx2/lift2/probes.py (WHOLE_SITES): the async-compute interaction wave sim (water ripples; called in the Deku Tree web room too), (int)step x substeps (+76) dispatches a frame, its mip chain by compute, 2 barriers per level; docs/graphics/water.md "The gate": the water surface sim's chain: reset (bit 0) once, then n = [res+0x4c] x per-core scale substeps (TYPE 2 first, then TYPE 1; bit 2: 4 / 3), each 32x32 with Velocity/Height = current and OutImage1/2 = other, the selects flipped; then TYPE 5 writes the RGBA16F +0x428 (id872)
 8006cd60 layer_list_record_post           # runtime/render_lists.c: agl::lyr layer list recording job ("Post"), begins at 0x8006d258
 8006e160 layer_item_step                  # docs/direct/jobs.md, docs/direct/frame-loop.md: one step of a layer by kind (0, 1, 2 decals, 4 opaque/xlu, 5 scene layers, 7 post, 9)
+8006e970 profiler_begin                   # libs/include/agl/agl_GameLayer.h: agl::BeginProfiler, which libs calls (its GUEST_CALL); the game's own
 8006ec60 pass_pause_texture               # games/oot/patches/oot_probes.c (widescreen): allocates render targets (dta_alloc/dta_free), sets viewports and renders with an inlined projection update (0x8006f1e8); names "pause texture": the pause background capture # ? was dta_arena_stats (work/assets/native/cores.md), which the decompile does not show
 8006f8b0 layer_3d_delegate_invoke         # docs/graphics/injection.md "The three roots of 3D recording": the invoke of the delegate vtable 0x84c2bb18: calls the bound member function, layer_3d_draw_method inlined
 8006f9c0 layer_decals_static_shadow       # work/assets/native/engine-layers.md 6.1: raises hook +0x50 (decals, static shadow)
 8006fc90 cull_geometry_draw_view          # docs/direct/pool-users.md: GeometryCullingMgr: one view's units as a DrawArrays of points (count +0x90), the view's address array bound as storage (ubo_object_bind), program at [[g_84cb5a18]+0x40]+0xb80
 8006fe10 layer_step_kind0                 # docs/direct/frame-loop.md: layer_item_step's handler for step kind 0
+8006ff50 view_turn_copy                   # libs/include/gsys/gsys_GameLayer3D.h: gsys::CopyTurnedView, which libs calls (its GUEST_CALL); the game's own
+800700a0 debug_view_write                 # libs/include/gsys/gsys_GameLayer3D.h: gsys::WriteDebugView, which libs calls (its GUEST_CALL); the game's own
 80070350 layer_scene_layers               # work/assets/native/engine-layers.md 6.1: raises hook +0x60 (scene layers)
 80070b20 job_graph_run_and_join           # work/assets/native/engine-jobs.md: main thread runs its share, then waits for every worker
 80070d30 job_graph_kick                   # work/assets/native/engine-jobs.md: virtual, vtable 0x84c85738
@@ -377,9 +380,11 @@
 8028f870 sun_shadow_cascade_end          # hr/port/shadow/sun_shadow_cascades.h: (F+0x398, holder, k) pops the holder's target stack, barrier if +0x5f8, after the last layer F+0x570 = F+0x580
 8028f980 pass_sun_shadow_cascade          # work/assets/native/engine-frame.md: sun shadow cascades
 8028ffc0 agl_quad_texture_draw            # hr/port/terrain/normalmap_draw.h: (ctx, program, {view, viewport, scale, x4, level}) {w, h, 1/w, 1/h} and the quad matrix blocks, the view's texture and sampler, the shape's vertex arrays and draw
+80290cc0 prepare_requests                 # libs/include/gsys/gsys_GameScene.h: gsys::PrepareRequests, which libs calls (its GUEST_CALL); the game's own
 80290f20 cull_pass_calls_a                # games/oot/patches/cull_lists.c: pass_vegetation_compute's first culling call (per item of a list), on its compute context
 802910a0 pass_vegetation_compute          # work/assets/native/engine-layers.md, work/assets/native/engine-frame.md: vegetation compute (SsboMeshPlacement), GPU culling
 80291850 sky_bake_on_demand_gate          # hr/renderer.cpp; open bits in docs/graphics/sky.md: before each pass_sky_lut: when [sky+0xbc0] bits 0-2 and bit 16 or 18 are set and the set is on, runs sky_bake_on_demand under the sky mutex (+0xba0) and clears bit 16
+80291950 pass_end_view_images             # libs/include/gsys/gsys_GameScene.h: gsys::DrawEndViewImages, which libs calls (its GUEST_CALL); the game's own
 80291ab0 exposure_record_pass             # zoo/main.cpp: from pass_vegetation_compute: binds the exposure object's light block (+0x150, uniform) and record (+0xc0, storage, 0x80291b30), one 1x1x1 dispatch of sky_analyze (499dbfd0) that adds the sky SH into the record's +0x30..+0x6c
 80291c60 noise_gen_holder_render         # hr/renderer.cpp: from pass_vegetation_compute: renders each of the three noise generators whose dirty word +0x218 != 0 (vtable +0x70), clears it, copies the texture into the slot (f_80939bd0)
 80291fc0 pass_camera_alpha                 # hr/port/render/camera_alpha.h: the active camera alpha renderer (W4, X = [ctx+0xaf8]): every frame its compute "active_camera_alpha_renderer_cs" on the view block and X+0x90; with X+0x28 bit 1 and both item lists, 80x45-class "Color" / "Depth" targets: the depth items, then the colour items
@@ -907,6 +912,7 @@
 806d2530 phys_cct_change_position         # docs/parked-patches.md: OneShotPhysicsCctChangePosition (vtable 0x84c54f10 +0xe8)
 806db9c0 g3d_res_unbind_textures          # libs/src/agl/agl_TextureRollback.cpp TexResMgr::Rollback (replaced: frame_spine_textures.c): releases a file's bound textures; bound unsigned (f_806db8e0/f_806db960 pass -1: all)
 806dc280 layer_step_kind1                 # docs/direct/frame-loop.md: layer_item_step's handler for step kind 1
+806dc370 debug_view_flip                  # libs/include/gsys/gsys_GameLayer3D.h: gsys::FlipDebugView, which libs calls (its GUEST_CALL); the game's own
 806dc520 ubo_view_camera_write            # work/assets/native/alloc-transfer.md, work/assets/native/uniform-buffers.md: view (camera) pools: memcpys 8.4 KB a frame; the parked camera jitter's three sites (docs/parked-patches.md)
 80701fa0 depth_pick_commands_drain        # docs/graphics/injection.md "What hr must answer": drains the pick object's command ring +0x150 (cells +0x158, positions +0x160 / +0x168); kind 2 unlinks an item
 80706610 gpu_result_block_b_read_all      # docs/graphics/injection.md "GPU results the CPU reads" row 10: under each object's mutex (+0x28), gpu_result_block_b_read for every pending item of the three objects at [x0+8], +0x10, +0x18, view w1; flips the copy byte +0x155
@@ -1099,8 +1105,10 @@
 8090ea70 agl_vertex_pack                  # hr/renderer.cpp (the fullscreen triangle): packs a vertex's attributes into the stream by its format (agl_primitive_shape_fullscreen_triangle: 8 halves a vertex); ? the other 46 callers not read
 80911e10 cubemap_unit_pool_init           # docs/graphics/ambient-probe.md STOPGAP(cube-near-far): the cubemap_unit pool at mgr+0x848 (stride 0x2db0) from agl CubeMapMgrParam; unit defaults near 0.1 / far 1000
 80939bd0 texture_copy_levels              # hr/port/terrain/normalmap_draw.h: every common level and layer of src into dst via f_80939d90
+8093aea0 layer_capture_begin              # libs/include/agl/agl_GameLayer.h: agl::BeginLayerCapture, which libs calls (its GUEST_CALL); the game's own
 8093b0d0 sky_lut_textures_create          # hr/sky.h, sky.cpp: the sky LUT set's textures through nvnTextureBuilder (no packaged layout: the driver's automatic block-linear layout, runtime/nvn_layout.c)
 8093d130 gpu_storage_cpu_flush            # games/oot/patches/tex_cpu.c: (obj, off, size): nvnMemoryPoolFlushMappedRange of a CPU_CACHED pool's range after a CPU write into a texture's or buffer's storage
+8093dc50 gpu_memory_release               # libs/include/agl/agl_GameLayer.h: agl::ReleaseGpuMemory, which libs calls (its GUEST_CALL); the game's own
 8093e7c0 tera_unit_textures_init          # games/oot/patches/tex_cpu.c: 1x1 format 0x25 textures by dta_alloc_b, cleared with memset at 0x8093ea3c # ?
 80941b20 gfx_memory_pool_finalize_b       # docs/direct/texture-streaming.md: finalizes a Replace request's pool # ? role from the call only
 80942d20 tera_drawer_material_slots       # libs/include/tera/tera_GroundDraw.h: U+0x1264: the material dictionary indices of OpaqueNear..ZOnlyDeformable (-1 absent) # ?: the sampler indices at U+0x1284 too
@@ -1176,6 +1184,7 @@
 809f1bf0 texture_mip_level_draw_2d        # hr/port/terrain/normalmap_draw.h: type 1's level of texture_mip_chain_draw: agl_common "texture" variation 2, uMipLevel = s0, then agl_quad_texture_draw
 809f1e10 tera_normalmap_resource_draw     # docs/graphics/terrain.md STOPGAP(terrain-normal-k): NormalMapResource vfunc +0x40: the first ready input of the list, tera_normalmap_draw with s = this +8
 809f1e80 tera_normalmap_draw              # docs/graphics/terrain.md STOPGAP(terrain-normal-k): draws gen_normalmap; cTextureInfo (block 4) = {0, N, 1/(s N), 0}, N = input +0x40 width, s = the float arg; hr/port/terrain/normalmap_draw.cpp: the six blocks (1 = {r, r, (1-r)/2, (1-r)/2}, r = output +0x40 / input +0x40) and their slots
+80a252c0 frame_filter_draw                # libs/include/gsys/gsys_GameLayer3D.h: gsys::DrawFrameFilter, which libs calls (its GUEST_CALL); the game's own
 80a31e80 tera_scene_ctor                  # docs/graphics/terrain.md STOPGAP(terrain-normal-k): the tera scene's constructor: +0x20..+0x2c = 1.0 (+0x2c the normal map scale)
 80a33220 tera_descriptor_size_update # a texture's gpu, cpu and extra {align, size}: Descriptor::UpdateTextureSize (tera_TileUpload.cpp)
 80a33690 tera_node_table_fill             # hr/port/terrain/node_ids.cpp: scene +0x58[id < +0x50 ? id : 0] = node, the subtree
@@ -1301,6 +1310,7 @@
 80c4e880 probe_storage_records_write      # docs/graphics/light-probes.md "Open questions": writes a DataElement's records (its vfunc +0x88, bake_records_fill) at block + [sub+0x28]*0x20, then flushes them
 80c4e9f0 bake_records_release             # docs/graphics/light-probes.md "Open questions": a bake slot's vtable +0x18: releases the slot's resource # ?
 80c4ee30 bake_records_textures_request    # docs/graphics/light-probes.md "Open questions": requests a registered bkres's TextureNames by name and builds the record handles # ?
+80c4f3f0 local_shadow_memory_remake       # libs/include/gsys/gsys_GameScene.h: gsys::RemakeLocalShadowMemory, which libs calls (its GUEST_CALL); the game's own
 80c4fd10 agl_gpu_timestamp_array          # work/assets/native/engine-layers.md: agl::perf::GPUTimeStampArray
 80c51a00 lyr_hook_alloc                   # work/assets/native/engine-layers.md 6.1: the hook vtable's slot 2: allocates
 80c53800 agl_render_dl_buffer             # work/assets/native/engine-layers.md: agl::lyr::RenderDLBuffer (the jobs' command memory)
@@ -2009,6 +2019,7 @@
 82e0b9d0 duplicated_model_setup           # docs/graphics/injection.md "Who clears view bit 0": the DuplicatedModel component's method ("%s_Child%d" children); clears bit 0 of w[mu+8] on every unit of the actor's model (0x82e0c574..0x82e0c588) unless param +0x60 == 1 and the child count w[comp+0x20] >= 1
 82e16c80 player_equip_load_slot           # docs/graphics/run-requests.md "Start states": (equip owner, slot): reads PlayerStatus.Equip<slot> (8 = EquipArmor) and equips it; slots 8-10 skipped on [owner+0x13a0] bit 11 # ? the bit is child
 82e3d280 model_draw_state_visible_set     # docs/graphics/injection.md "Who clears view bit 0": (D, b) D+0xe5 = b & 1, D+0x120 |= 0x800 on a change
+82e3e830 light_actor_restart              # libs/include/gsys/gsys_GameScene.h: gsys::RestartLightActor, which libs calls (its GUEST_CALL); the game's own
 82e73160 local_depth_shadow_component_setup # hr/port/shadow/local_shadow_sources.h: game::gfx::LocalDepthShadowParam into the light's words and L+0x5f8 bits (Length, AabbSizeOffset, IsDirBelow, ...)
 82e78ec0 model_component_models_build     # libs/docs/gsys-culling.md: the model component (vtable 0x84b6cd00): models and instances from the actor's placement records
 82e7a9d0 model_component_visibility_apply # docs/graphics/injection.md "What makes a model draw": (comp, shown) when comp+0xa0 bit 3: instance entries' +0x86 bit 0, ModelUnit entries' w[mu+8] = -shown
@@ -2057,8 +2068,10 @@
 831e4fe0 color_copy_result_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 831e5d50 draw_bias_per_shape              # docs/graphics/shadows.md "The depth bias": pass_local_shadow's polygon delegate (this = LDS): shape entry h[+8] bit 7 -> (LDS+0xb54, +0xb58), else the view table's m=1 slot; then polygon_state_apply
 831e5dd0 render_light_visibility_buffer   # makes a light (0x870 bytes; type names from "Player") with, for types 0 and 1, the 0x40 counter block at +0x720 (+0x5f8 bit 14 set) that light_visibility_pass adds to and render_light_visibility_readback reads
+831e6360 local_shadow_handle_write        # libs/include/gsys/gsys_GameScene.h: gsys::WriteLocalShadowHandle, which libs calls (its GUEST_CALL); the game's own
 831e6570 model_list_env_record_apply      # libs/src/gsys/gsys_ModelList.cpp ApplyEnvRecord: (record, list)
 831e65d0 light_caster_list_bounds         # hr/port/shadow/local_shadow_sources.cpp: (L, caster list): per model of [list+0x28] (count +0x20) the world-bounds update, then its AABB or sphere into L+0x650..+0x664
+831e9600 vfx_light_pools_report           # libs/include/gsys/gsys_GameScene.h: gsys::ReportVfxLightPools, which libs calls (its GUEST_CALL); the game's own
 831eb120 light_shadow_params_write # docs/graphics/shadows.md "Local depth shadows": L+0x844..+0x860 (inlined copy at 0x8034bb40)
 831ee700 texres_lod_ignore_low_handheld   # docs/direct/texture-streaming.md: lod_ignore_low_resolutions_for_handheld (INFERRED)
 831eebe0 sinit_opt_name_inner_material    # hr/model.cpp: static init of the option name o_inner_material
@@ -2183,6 +2196,7 @@
 834ac110 zstd_xxh64_update                # work/assets/zstd.md: inferred
 834ac2a0 zstd_xxh64_digest                # work/assets/zstd.md: inferred
 834ac540 zstd_ddict_lookup                # work/assets/zstd.md: (decompressor, dictID) -> DDict, binary tree
+834bb6b0 draw_holder_finish               # libs/include/agl/agl_GameLayer.h: agl::FinishHolder, which libs calls (its GUEST_CALL); the game's own
 834bb770 cull_pass_mark                   # hr/port/foliage/cull_dispatch.h: (cmd, on) around cull_pass_calls_a when C+0x138 bit 7: sets cmd+0x183, calls [g_84cad8d8](cmd+0x188, n) unless [g_84ca2dd8] # ?
 834bb830 gfx_immediate_begin              # runtime/render_lists.c: locks the shared immediate command buffer (global+0x500, mutex +0x4e0) and begins it through agl_cmdbuf_begin
 834bb8a0 draw_holder_wait  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
@@ -2214,6 +2228,8 @@
 8351c280 sys_abort_budget                 # games/oot/patches/oot_probes.c: aborts below zero budget
 8351cef0 ubo_object_invalidate            # docs/graphics/injection.md "GPU results the CPU reads": nvnMemoryPoolInvalidateMappedRange of one element (w1) of a ubo object's current copy, when its pool is CPU_CACHED; callers depth_grid_result_read, f_806dc370, f_807ce630, f_8353f4c0, f_83572370
 8351d360 reduced_depth_draw  # named by its place in libs (gsys_Layer3DEffects.cpp)
+8351dd30 shadow_reduced_release           # libs/include/agl/agl_GameLayer.h: agl::ReleaseReducedShadow, which libs calls (its GUEST_CALL); the game's own
+8351dda0 shadow_reduced_allocate          # libs/include/agl/agl_GameLayer.h: agl::AllocateReducedShadow, which libs calls (its GUEST_CALL); the game's own
 83536f30 texdata_replace_brti_copy        # docs/direct/texture-streaming.md: copies the new BRTI head into td+0x58
 83537290 texdata_shutdown                 # docs/direct/texture-streaming.md
 83537580 texdata_replace_thread           # docs/direct/texture-streaming.md: aglTextureDataMgr::Replace thread handler
@@ -2256,19 +2272,23 @@
 83550fc0 dof_level_draw  # named by its place in libs (gsys_DofFinal.cpp)
 83551120 dof_upsample_set  # named by its place in libs (gsys_DofFinal.cpp)
 835553c0 blit_debug  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
+83558ab0 dta_check_leaks                  # libs/include/agl/agl_GameLayer.h: agl::CheckTextureLeaks, which libs calls (its GUEST_CALL); the game's own
 835592b0 movie_color_constants            # docs/direct/movie-player.md: the colour constants for a colour space (1..4) # ?
 83559360 movie_planes_draw                # docs/direct/movie-player.md: the plain draw: program 0 or 2 of a shader archive, colour constants, the UV and Y plane textures, the full-screen draw
 835598a0 blit_convert  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
+83562810 layer_debug_draw                 # libs/include/agl/agl_GameLayer.h: agl::DrawLayerDebug, which libs calls (its GUEST_CALL); the game's own
 835632e0 layer_display_draw  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
 83563500 layer_display_restart  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
 83566020 sun_shadow_bodies_clip           # hr/port/shadow/sun_shadow_view_update.cpp: every cascade record's body clipped by the negated plane (f_83566660 inlined, then f_835671e0)
 83566090 record_box_merge                 # hr/port/shadow/cascade_record_fit.cpp: a box merged into the record's boxes[6 + k]
+835666b0 shadow_cascade_debug_draw        # libs/include/gsys/gsys_GameLayer3D.h: gsys::DrawCascadeDebug, which libs calls (its GUEST_CALL); the game's own
 83566c90 shadow_body_clip_frustum         # hr/port/shadow/cascade_record_fit.cpp: the unit cube through a 4x4's inverse, then shadow_body_clip_box_projected
 83566d00 shadow_body_clip_box_projected   # hr/port/shadow/cascade_record_fit.cpp: a box's corners through a 4x4 with the divide, then shadow_body_clip_faces
 83566e20 shadow_body_clip_box_affine      # hr/port/shadow/cascade_record_fit.cpp: a box's corners through a 3x4, then shadow_body_clip_faces
 83566fc0 shadow_body_clip_faces           # hr/port/shadow/cascade_record_fit.cpp: the body clipped by the masked faces of an 8-corner box (each face plane oriented away from the centre)
 83568010 pass_shadow_reduce_depth         # docs/direct/render-targets.md, work/assets/native/rt-alloc.md sites: "shadow_map_reduce_depth"
 835688b0 sun_shadow_vsm_pass              # hr/port/shadow/sun_shadow_vsm_pass.cpp (whole): sun_shadow_cascades_finish: the cascades' depth array into the RG32F "vsm" target per layer (agl_technique_shdw "vsm": moments, blur into "vsm_temp", blur back); T+0x1d8 = its view
+835698a0 shadow_target_debug_draw         # libs/include/gsys/gsys_GameLayer3D.h: gsys::DrawShadowTargetDebug, which libs calls (its GUEST_CALL); the game's own
 8356a8f0 sun_shadow_cascade_light_basis_type2 # hr/port/shadow/cascade_light_basis.cpp (whole): sun_shadow_cascade_light_basis for kType2 with up = [x3] ([g_84c9e680]: (0,0,1))
 8356aa20 math_view_forward_dir            # hr/port/shadow/cascade_light_basis.cpp neg_unit (whole): -unit(a 3x4 view's row 2)
 8356aad0 math_up_choose                   # hr/port/shadow/cascade_light_basis.cpp up_choose (whole): up, or (0,1,0) / (0,0,1) when |dir x up| < 2^-23
@@ -2285,11 +2305,13 @@
 835867c0 config_render_visit_params       # the heavy-functions analysis (agent/heavy-funcs): the render pipeline's settings visited field by field through an archive's vtable (CreateLightMap ... CreateDlss, CreateNdsr, DepthShadow*, ViewFrustumCluster*: 337 fields, each with a guarded static) (role)
 8359f530 draw_shape_lod                  # hr/port/render/shape_lod_draw.h: (SR, job, lod, instances) the LOD mesh's submeshes, or mesh tasks by SR+0x69f
 8359f710 shape_has_sampler            # libs/src/gsys/gsys_ModelTextures.cpp HasSampler
+835a00b0 layer_capture_draw               # libs/include/agl/agl_GameLayer.h: agl::DrawLayerCapture, which libs calls (its GUEST_CALL); the game's own
 835a0a30 agl_multi_filter_reduce_init     # docs/graphics/shadows.md "The shadow mask's target and view swizzle": "MultiFilterReduce", the same swizzle
 835a0ea0 agl_multi_filter_expand_init     # docs/graphics/shadows.md "The shadow mask's target and view swizzle": "MultiFilterExpand", the same swizzle
 835a1520 agl_multi_filter_color_drift_init # docs/graphics/shadows.md "The shadow mask's target and view swizzle": "MultiFilterColorDrift", the same swizzle
 835a17d0 agl_multi_filter_trimming_init   # docs/graphics/shadows.md "The shadow mask's target and view swizzle": "MultiFilterTrimming", the same swizzle
 835a1ae0 agl_multi_filter_hdr_compose_init # docs/graphics/shadows.md "The shadow mask's target and view swizzle": "MultiFilterHDRCompose", the same swizzle
+835a2090 layer_dither_draw                # libs/include/agl/agl_GameLayer.h: agl::DrawLayerDither, which libs calls (its GUEST_CALL); the game's own
 835a5a20 object3100_view_end  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 835afb50 model_list_point_prepare       # libs/src/gsys/gsys_ModelList.cpp PrepareModelPoint
 835afcb0 group_calc_job                  # docs/graphics/injection.md "Where a pose crosses the seam": per group with g+0x241 bit 2: anim apply (g+0x243 bit 0), f_802d0ca0 (bit 1), per node (bit 2)
@@ -2297,6 +2319,7 @@
 835b2190 cull_instance_lod_nibble_store   # hr/port/cull_visible.cpp: (I, lod, view) the view's LOD into the nibble of [I+0x6c] at (parity<<4)+4·view, sets I+0x86 bit 5 on a change
 835b21f0 cull_instance_lod_flush          # hr/port/ccs_view_cull_variants.h: (I) when I+0x86 bit 5, I+0x6c into the instance's GPU buffer slot (hooked); the per-view instance cull's last-view entries
 835b3870 pass_gbuffer_begin  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: dta_alloc of the targets, draw_viewport_scissor; w0 bit 0: the view has a G-buffer # ? the name
+835b4280 gbuffer_depth_resolve            # libs/include/gsys/gsys_GameLayer3D.h: gsys::ResolveGBufferDepth, which libs calls (its GUEST_CALL); the game's own
 835b4890 gbuffer_bind  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: draw_viewport_scissor, then the targets of the set
 835b4c50 draw_run_list_bound             # hr/port/rjr_run_intersect.h: (a > 1 ? b : (b + 1) / 2) + 1, the run scratch bound
 835b4dc0 model_unit_calculator_set        # docs/graphics/injection.md "Where a pose crosses the seam": (mu, bone): [SK+0x50] = mu+0xc0 and h[SK+0x4a] = bone when bone != -1 and [mu+0x170] vfunc +0x10 is true (mu h+0x2fc |= 8, h[mu+0x12] |= 0x100); else clears
@@ -2310,6 +2333,7 @@
 835b9b00 model_unit_block_update_default  # libs/src/gsys/gsys_ShapeCull.cpp UpdateModelUnits: model unit vtable +0x320 default (slot g_84ca3160): when h[+0x2fc] & 0x1a00 == 0, the skeleton palette block and shape_world_write_units for copy h[+0x14] & 3; else a per-shape item path # ? the else path not read; inlined in cull_cpu_shapes 0x800a1d14 and f_835b8550 0x835b8604
 835ba170 model_unit_items_instance_count_set # docs/graphics/injection.md "What makes a model draw": ModelUnit slot +0x260: h[SI+0x5c] on every shape item
 835ba2e0 model_shape_item_get_b           # hr/port/model/shape_item_getters.h: ModelUnit +0x1f8, [[mu+0x158] + 8 x sxtw(k)], the same code as model_shape_item_get
+835bc620 probe_objects_draw               # libs/include/gsys/gsys_GameScene.h: gsys::DrawProbeObjects, which libs calls (its GUEST_CALL); the game's own
 835c1d10 cull_model_sphere_view_test      # hr/port/ccs_model_sphere.h: (s0 z, R, sphere, flags) a model sphere against the view: near, 4 side planes, the occluder (flags bit 4), then the second camera with R+0x24 bit 3; clears R+0x10 bits
 835c21b0 cull_cascade_mask_sphere         # hr/port/ccs_cascade_mask.h: (s0 size, R, K+0xae0, sphere, a4) the cascade bits 5..8 of R+0x10 by the cascades' planes (member pointer S+0x1d0, default 0x83565e40 inlined)
 835c2370 cull_cascade_mask_box            # hr/port/ccs_cascade_mask.h: (s0 1.0, R, K+0xae0, box, a4) the cascade bits 5..8 of R+0x10 for an AABB (member pointer S+0x1c0, default 0x83565d60 inlined)
@@ -2374,6 +2398,7 @@
 83622b50 proj_shadow_items_bind           # libs/docs/gsys-shadows.md: finds each item's projector (ProjName at +0x4b8) among [mod+0x210]'s env objects into +0x498
 83626d20 pass_shadow_mask_temp            # docs/direct/render-targets.md, work/assets/native/rt-alloc.md sites: "shadow_mask_temp"
 83626e70 pass_shadow_mask_temp_draw       # docs/graphics/frame-passes.md L7: layer_scene_layers: pass_shadow_mask_temp + its draw
+836273f0 render_job_report                # libs/include/gsys/gsys_GameLayer3D.h: gsys::ReportRenderJob, which libs calls (its GUEST_CALL); the game's own
 83628800 model_unit_draw_items_count      # libs/src/gsys/gsys_ModelItems.cpp NotifyModelInstancesChanged: +0x20 = +0x1c, the shapes and the instances
 8363c470 cull_instances_view              # libs/docs/gsys-culling.md: per instance and view: near, 4 planes, the occluder, LOD, then the visible list (table 0x84c2f838 entry 76; entries 79 = 0x812342c0 and 111 = 0x83647b20 are the template's single-view entries placed apart with their callees inlined, 108 = 0x83646ba0 a middle-view entry: hr/port/cull/instances_view.h)
 83646ba0 cull_instances_view_e108         # hr/port/cull/instances_view.h: table 0x84c2f838 entry 108 (group 27 middle view: view tests + cascade mask), the template body by line; the same code as entries 96/100/104; called from cull_cpu_shapes 0x800a4104 (base 108 + first·2 + last)
@@ -2408,6 +2433,7 @@
 836ce750 gsys_system_task_post_draw       # "PostDraw(TV)"
 836ce9d0 dta_pool_config_read             # games/oot/patches/oot_probes.c: reads the render-target pool size, makes the pools
 836cf4b0 gfx_graphics_init                # games/oot/patches/oot_probes.c: the graphics init
+836d39c0 vfx_compute_after                # libs/include/gsys/gsys_GameLayer3D.h: gsys::DispatchVfxAfter, which libs calls (its GUEST_CALL); the game's own
 836d4de0 model_effect_model_create        # docs/graphics/vfx-sim.md "The model renderer": (pool, model index, name or null) a model instance of the pool, or null
 836d50b0 model_effect_model_release       # docs/graphics/vfx-sim.md "The model renderer": (pool, instance) back to the pool
 836d5cd0 resource_source_make_allocator    # libs/src/engine/engine_UnitLoad.cpp ResourceSource::MakeAllocator (replaced: games/oot/patches/resource.c): (source, heap kind, size, name, direction, unit) under +0x70 a frame heap (kind 2, f_809e00b0) or an exp heap (f_809df710) of the source's heap (+0x18); failed: reclaimed (f_836d5f30) and tried again (up to 100 times while reclaiming frees); made with a listed unit (+4 bit 0 clear): the unit last in the source's units (+0x40), +0x80 |= 2

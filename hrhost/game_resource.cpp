@@ -5,6 +5,7 @@
 #include "engine/engine_Resource.h"
 #include "engine/engine_Virtual.h"
 #include "game_call.h"
+#include "game_functions.h"
 #include "hr_host.h"
 #include "nn/gfx/gfx_ResTextureFile.h"
 #include "sead/sead_Decompressor.h"
@@ -15,7 +16,6 @@
 
 #include <atomic>
 
-using hrhost::CallGame;
 
 namespace {
 
@@ -33,23 +33,9 @@ const u64* GetClassDescription(u64& description, u64& guard, const uint8_t* pVir
 
 namespace engine::res {
 
-void* MakeThreadContext(ThreadContextTable* pTable, uintptr_t thread, bool caches) {
-    return CallGame<void*>(GAME_FUNCTION(thread_context_make), pTable, thread, static_cast<u32>(caches));
-}
-s32 CancelJob(engine::JobQueue* pQueue, engine::Job* pJob, bool waits) {
-    return static_cast<s32>(CallGame<u32>(GAME_FUNCTION(job_queue_cancel), pQueue, pJob, static_cast<u32>(waits)));
-}
 BinaryResource* CastUnitResource(Resource* pResource) {
     const u64* pClass = GetClassDescription(g_unit_resource_class, g_unit_resource_class_guard, g_pack_resource_class_virtuals);
     return engine::CallVirtual<BinaryResource*>("unit_resource_cast", 0, pResource, pClass);
-}
-void* MakeExpHeap(u64 size, const sead::SafeString* pName, void* pParent, s32 alignment, s32 direction, bool enableLock) {
-    return CallGame<void*>(GAME_FUNCTION(sead_exp_heap_create_b), size, pName, pParent, alignment, direction,
-                           static_cast<u32>(enableLock));
-}
-void* MakeFrameHeap(u64 size, const sead::SafeString* pName, void* pParent, s32 alignment, s32 direction, bool enableLock) {
-    return CallGame<void*>(GAME_FUNCTION(sead_frame_heap_create_b), size, pName, pParent, alignment, direction,
-                           static_cast<u32>(enableLock));
 }
 bool UnitPathCall::Invoke(bool inPack, const char* pPath, s32 compression) {
     return engine::CallVirtual<bool>("unit_path_call", 0, this, static_cast<u32>(inPack), pPath, compression, 0);
@@ -95,18 +81,6 @@ s32 BinaryResource::GetLoadDataAlignment() {
 void* Resource::FindFile(const sead::SafeString& name, void* pUnk) {
     constexpr usize kVirtual_FindFile = 0x30 / sizeof(void*);
     return engine::CallVirtual<void*>("pack_resource_find_file", kVirtual_FindFile, this, &name, pUnk);
-}
-void CheckPackSkip(void* pUnk50, PackSkip* pSkip, const sead::SafeString* pPath) {
-    CallGame<void>(GAME_FUNCTION(res_pack_skip_check), pUnk50, pSkip, pPath);
-}
-bool GetPackName(sead::SafeString* pName, const Handle* pPack) {
-    return (CallGame<u32>(GAME_FUNCTION(res_pack_name_get), pName, pPack) & 1) != 0;
-}
-void MakePackPath(ResourceMgr* pMgr, PathBuffer* pPath, const sead::SafeString* pPackName) {
-    CallGame<void>(GAME_FUNCTION(res_pack_path_make), pMgr, pPath, pPackName);
-}
-void MoveJob(engine::JobQueue* pQueue, engine::Job* pJob, u8 priority) {
-    CallGame<void>(GAME_FUNCTION(job_queue_move_job), pQueue, pJob, static_cast<u32>(priority));
 }
 const ResourceFactory* CastFactory(const void* pFactory) {
     constexpr usize kVirtual_Cast = 0x10 / sizeof(void*);
@@ -257,11 +231,11 @@ bool CallJobGroupMember(const void* pFunction, void* pObject, JobRunMessage::Inf
     if (pFunction == reinterpret_cast<const void*>(f_resource_mgr_clear_caches)) return pMgr->ClearCaches(info);
     if (pFunction == reinterpret_cast<const void*>(f_resource_mgr_count_queued)) return pMgr->CountQueuedUnits();
     if (pFunction == reinterpret_cast<const void*>(f_resource_mgr_update)) {
-        CallGame<u32>(GAME_FUNCTION(resource_mgr_update), pMgr);
+        hrhost::guest::UpdateResourceMgr(pMgr);
         return true;
     }
     if (pFunction == reinterpret_cast<const void*>(f_resource_unit_release_run)) {
-        return (CallGame<u32>(GAME_FUNCTION(resource_unit_release_run), pObject, &info) & 1) != 0;
+        return hrhost::guest::RunUnitRelease(pObject, &info);
     }
     return engine::CallCode<bool>("job_group_member", pFunction, pObject, &info);
 }
@@ -499,27 +473,11 @@ bool FileDevice::DoGetFileSize(u32* pSize, FileHandle* pHandle) {
     constexpr usize kVirtual_DoGetFileSize = 0xb8 / sizeof(void*);
     return engine::CallVirtual<bool>("sead_file_device_do_get_file_size", kVirtual_DoGetFileSize, this, pSize, pHandle);
 }
-bool FileDevice::TryClose(FileHandle* pHandle) { return CallGame<bool>(GAME_FUNCTION(sead_file_device_try_close), this, pHandle); }
 
 void* TryAlloc(Heap* pHeap, usize size, s32 alignment) {
     constexpr usize kVirtual_TryAlloc = 0x30 / sizeof(void*);
     return engine::CallVirtual<void*>("sead_heap_try_alloc", kVirtual_TryAlloc, pHeap, size, alignment);
 }
-void* AlignedAlloc(s64 alignment, usize size) { return CallGame<void*>(GAME_FUNCTION(heap_aligned_alloc), alignment, size); }
-void DeleteArray(void* pMemory) { CallGame<void>(GAME_FUNCTION(heap_operator_delete_array), pMemory); }
-
-usize GetZstdFrameHeader(ZstdFrameHeader* pHeader, const void* pSource, usize size, s32 format) {
-    return CallGame<usize>(GAME_FUNCTION(zstd_get_frame_header), pHeader, pSource, size, format);
-}
-const void* FindZstdDictionary(ZstdDecompressor* pDecompressor, u32 dictID) {
-    return CallGame<const void*>(GAME_FUNCTION(zstd_ddict_lookup), pDecompressor, dictID);
-}
-usize DecompressZstdFrames(void* pDCtx, void* pDestination, usize capacity, const void* pSource, usize size,
-                           const void* pDict, usize dictSize, const void* pDDict) {
-    return CallGame<usize>(GAME_FUNCTION(zstd_decompress_multi_frame), pDCtx, pDestination, capacity, pSource, size, pDict,
-                           dictSize, pDDict);
-}
-s32 GetZstdErrorCode(usize result) { return CallGame<s32>(GAME_FUNCTION(zstd_get_error_code), result); }
 void SendDecompJob(void* pSender, void* pJob) {
     engine::CallVirtual<void>("sead_decomp_job_send", 0, pSender, pJob);
 }
@@ -527,7 +485,7 @@ void SendDecompJob(void* pSender, void* pJob) {
 }  // namespace sead
 
 void* operator new[](std::size_t size, sead::Heap* pHeap, s32 alignment, const std::nothrow_t&) noexcept {
-    return CallGame<void*>(GAME_FUNCTION(heap_operator_new_array_heap_nothrow), size, pHeap, alignment);
+    return hrhost::guest::NewArray(size, pHeap, alignment);
 }
 
 extern "C" __attribute__((visibility("default"))) int32_t hr_host_sead_string_find_index(void* string, void* other) {

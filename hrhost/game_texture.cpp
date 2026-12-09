@@ -6,9 +6,9 @@
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_TextureRetry.h"
 #include "game_call.h"
+#include "game_functions.h"
 #include "hr_host.h"
 
-using hrhost::CallGame;
 using hrhost::CallVirtual;
 
 namespace agl {
@@ -19,24 +19,11 @@ void ResolveTextureName(const TextureNameResolverCall& call, sead::BufferedSafeS
     CallVirtual<void>("texres_name_resolver", 0, &call, &name, ppFileName, ppTextureName, pFile);
 }
 void SendThreadMessage(void* pThread, s32 message, s32 blockType) { CallVirtual<void>("thread_send_message", 2, pThread, message, blockType); }
-void NoteRequestedPath(const sead::SafeString& path) { CallGame<void>(GAME_FUNCTION(texres_note_requested_path), &path); }
 
-sead::Heap* CreateExpHeap(u64 size, const sead::SafeString& name, sead::Heap* pParent, s32 alignment, s32 direction, bool lock) {
-    return CallGame<sead::Heap*>(GAME_FUNCTION(sead_exp_heap_create), size, &name, pParent, alignment, direction, static_cast<u32>(lock));
-}
 // (the engine's helper, f_8005ea70, ends in the heap's tryAlloc, its virtual function 6; the manager's heaps are never null)
 void* TryAllocate(sead::Heap* pHeap, u64 size, s32 alignment) {
     return CallVirtual<void*>("sead_heap_try_alloc", 6, pHeap, size, alignment);
 }
-void* AllocateObject(u64 size, sead::Heap* pHeap, s32 alignment) {
-    return CallGame<void*>(GAME_FUNCTION(heap_alloc_ptr), size, pHeap, alignment);
-}
-void ConstructThread(void* pThread, const sead::SafeString& name, sead::Heap* pHeap, s32 priority, s32 blockType, s64 quitMessage,
-                     s32 stackSize, s32 messageQueueSize) {
-    CallGame<void>(GAME_FUNCTION(thread_sead_construct), pThread, &name, pHeap, priority, blockType, quitMessage, stackSize,
-                   messageQueueSize);
-}
-void SetThreadAffinity(void* pThread, const u32& cores) { CallGame<void>(GAME_FUNCTION(sead_thread_set_affinity), pThread, &cores); }
 void StartThread(void* pThread) { CallVirtual<void>("sead_thread_start", 5, pThread); }
 void AdjustHeap(sead::Heap* pHeap) { CallVirtual<void>("sead_heap_adjust", 5, pHeap); }
 void ResetOwner(TexResOwner& owner) { CallVirtual<void>("texres_owner_reset", 3, &owner); }
@@ -48,49 +35,36 @@ void NotifyTextureUser(const TextureListener& listener, TexData& texture) {
 void NotifyReplaceOwner(void* pOwner, const u32& hash, TexData& texture, bool finished) {
     CallVirtual<void>("texture_replace_owner_notify", 0, pOwner, &hash, &texture, static_cast<u32>(finished));
 }
-void InitializeGfxTexture(nn::gfx::Texture& texture, void* pDevice, const void* pInfo, void* pPool, s64 offset, u32 size) {
-    CallGame<void>(GAME_FUNCTION(gfx_texture_initialize), &texture, pDevice, pInfo, pPool, offset, size);
-}
-void InitializeGfxTextureView(nn::gfx::TextureView& view, void* pDevice, const void* pViewInfo) {
-    CallGame<void>(GAME_FUNCTION(gfx_texture_view_initialize), &view, pDevice, pViewInfo);
-}
 // (nn::gfx's MemoryPool is plain memory until its Initialize; agl's has a constructor)
 void ConstructPoolContext(TexturePoolContext& pool) {
     std::memset(pool.gfxPool, 0, sizeof(pool.gfxPool));
-    CallGame<void>(GAME_FUNCTION(agl_memory_pool_construct), pool.aglPool);
+    hrhost::guest::ConstructMemoryPool(pool.aglPool);
 }
 void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory) {
     constexpr u32 PoolProperty = 8;
-    CallGame<void>(GAME_FUNCTION(agl_memory_pool_create), pool.aglPool, size, pMemory, pool.aglPool + 0x40, PoolProperty);
-    CallGame<void>(GAME_FUNCTION(agl_memory_pool_bind_context), pool.aglPool, pool.gfxPool);
+    hrhost::guest::CreateMemoryPool(pool.aglPool, size, pMemory, pool.aglPool + 0x40, PoolProperty);
+    hrhost::guest::BindMemoryPool(pool.aglPool, pool.gfxPool);
 }
-void FinalizePoolContext(TexturePoolContext& pool) { CallGame<void>(GAME_FUNCTION(gfx_memory_pool_finalize_b), pool.aglPool); }
-void DestroyPoolContext(TexturePoolContext& pool) { CallGame<void>(GAME_FUNCTION(agl_memory_pool_destruct), pool.aglPool); }
+void FinalizePoolContext(TexturePoolContext& pool) { hrhost::guest::FinalizeMemoryPool(pool.aglPool); }
+void DestroyPoolContext(TexturePoolContext& pool) { hrhost::guest::DestroyMemoryPool(pool.aglPool); }
 void FreeToHeap(sead::Heap* pHeap, void* pMemory) { CallVirtual<void>("sead_heap_free", 7, pHeap, pMemory); }
 void DestroyHeap(sead::Heap* pHeap) { CallVirtual<void>("sead_heap_destroy", 4, pHeap); }
 void DestroyThread(void* pThread) {
     CallVirtual<void>("sead_thread_quit_and_wait", 8, pThread, 0u);
     CallVirtual<void>("sead_thread_delete", 1, pThread);
 }
-void ConstructHeapMover(HeapMover& mover, sead::Heap* pHeap, s32 jobCount) {
-    CallGame<void>(GAME_FUNCTION(texheap_mover_construct), &mover, pHeap, jobCount);
-}
-void SetHeapMoverWork(HeapMover& mover, u64 address, u64 size) { CallGame<void>(GAME_FUNCTION(texheap_mover_set_work), &mover, address, size); }
-void DestroyHeapMover(HeapMover& mover) { CallGame<void>(GAME_FUNCTION(texheap_mover_destruct), &mover); }
 void RunCompaction(CompactibleHeap& heap, u8 mode) {
     // (the worker's arguments as the Compaction thread and the shutdown give them)
-    CallGame<u32>(GAME_FUNCTION(texheap_compaction_worker), &heap, 3, 3, 0, 0, static_cast<u32>(mode));
+    hrhost::guest::RunCompactionWorker(&heap, 3, 3, 0, 0, mode);
 }
 const void* GetCompactionThreadFunction() { return reinterpret_cast<const void*>(&f_texheap_compaction_thread); }
 const void* GetReplaceThreadFunction() { return reinterpret_cast<const void*>(&f_texdata_replace_thread); }
 const void* GetRetryThreadFunction() { return reinterpret_cast<const void*>(&f_texres_retry_thread); }
-void DeleteObject(void* pObject, u64 size) { CallGame<void>(GAME_FUNCTION(heap_operator_delete_size), pObject, size); }
 u64 GetPoolPageSize() { return g_texture_pool_page; }
 void ConstructDisposer(void* pDisposer, sead::Heap* pHeap) {
     constexpr u32 DisposerKind = 3;
-    CallGame<void>(GAME_FUNCTION(sead_disposer_construct), pDisposer, pHeap, DisposerKind);
+    hrhost::guest::ConstructDisposer(pDisposer, pHeap, DisposerKind);
 }
-void DestroyDisposer(void* pDisposer) { CallGame<void>(GAME_FUNCTION(sead_disposer_destruct), pDisposer); }
 
 // ---- the host's texture events (the executable's: games/oot/patches/texdata.c) ----
 bool OnTextureLoad(TextureData& data, const void* pTexels, bool madeByGame) {

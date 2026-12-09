@@ -1,0 +1,25 @@
+#pragma once
+/* A call of a lifted game function from host code (runtime/hos_hostcall.c): the registers the caller sets and the
+   callee's results. The typed stubs of runtime/patch.h (GUEST_FN, GUEST_FN_PTR, GUEST_VTABLE) and the bodies of the
+   GUEST_CALL declarations (hrhost/guest_call.h, docs/boundary.md) make them. C and C++ */
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+struct GuestContext;
+/* (the registers the caller sets (xs, vs: x0-x8, v0-v7 by bit), and the callee's x0, v0-v3 and x1) */
+typedef struct HosGuestArgs { uint64_t x[9]; uint64_t v[8][2]; uint32_t xs, vs; } HosGuestArgs;
+typedef struct HosGuestRet { uint64_t x0; uint64_t v[4][2]; uint64_t x1; } HosGuestRet;
+
+/* runs the function fn (a host function pointer; anything else stops the game) on the thread's context with the
+   registers of a, SP a stack of the call's own (own_sp: sp), LR 0; every register as it was afterwards; r the callee's
+   results. From anywhere on a guest thread; who names the stub in its stop */
+void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_t fn, const HosGuestArgs *a, HosGuestRet *r);
+/* the same on a stack of the call's own, with stack_size bytes of stack arguments (a multiple of 16) at its SP */
+void hos_guest_call(const char *who, uint64_t fn, const HosGuestArgs *a, const void *stack, uint32_t stack_size, HosGuestRet *r);
+
+#ifdef __cplusplus
+}
+#endif

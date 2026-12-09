@@ -91,7 +91,7 @@ other than agl and gsys (C for the call sites; unlabelled hot callers are not li
 
 **The game's gfx module.** Full-screen passes that engine pass functions call. Each binds one
 program, its blocks and textures, and draws the shared quad (`f_809f0900`). libs' pass functions still call them as the
-game's (`hrhost/game_scene.cpp`, `hrhost/game_post_effects.cpp`).
+game's (`GUEST_CALL` declarations in `gsys_GameScene.h`, and `hrhost/game_post_effects.cpp`).
 
 | Function | Called from | Object | Program | What it draws | Gate |
 |---|---|---|---|---|---|

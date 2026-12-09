@@ -1,6 +1,7 @@
 #pragma once
 
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_TextureData.h"
 
@@ -28,6 +29,6 @@ static_assert(NN_OFFSETOF(TextureRetry, flags) == 0x294);
 // ---- engine calls (not ported) ----
 
 /// Keeps the path's hash in the thread's list, when it has one
-void NoteRequestedPath(const sead::SafeString& path);
+GUEST_CALL(texres_note_requested_path) void NoteRequestedPath(const sead::SafeString& path);
 
 }  // namespace agl

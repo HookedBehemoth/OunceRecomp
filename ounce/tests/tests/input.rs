@@ -145,6 +145,7 @@ fn mouse_native() {
     t.write("hos.h", &fixture("mouse_native_hos.h"));
     t.write("mouse_native.c", &read("games/oot/patches/mouse_native.c"));
     t.write("patch.h", &read("runtime/patch.h"));
+    t.write("hos_guest.h", &read("runtime/hos_guest.h"));
     let c = t.write("t.c", &fixture("mouse_native.c"));
     let exe = compile(
         &cc(),

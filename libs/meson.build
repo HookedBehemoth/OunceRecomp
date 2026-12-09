@@ -501,6 +501,25 @@ foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water'
     suite: 'libs')
 endforeach
 
+# (the boundary's generator against AAPCS64: the bodies of tests/boundary_fixture.h's GUEST_CALL declarations, written
+# by ounce tool boundary as hrhost's are, each call's registers and stack checked; docs/boundary.md)
+if is_variable('ounce_prog')
+  boundary_fixture = custom_target('boundary_fixture',
+    output: 'guest_calls_tests.cpp',
+    depfile: 'guest_calls_tests.d',
+    command: [ounce_prog, 'tool', 'boundary', '--compdb', meson.project_build_root() / 'compile_commands.json',
+              '--flags-of', meson.current_source_dir() / 'tests/test_boundary.cpp', '--scan', meson.current_source_dir() / 'tests',
+              '--shards', 'tests', '--out-dir', '@OUTDIR@', '--depfile', '@DEPFILE@', '--root', meson.current_source_dir() / '..'])
+  test('test_boundary',
+    executable('libs_test_boundary', ['tests/test_boundary.cpp', boundary_fixture],
+      cpp_args: nn_cpp_args,
+      link_args: cxx_link_args,
+      include_directories: [nn_inc, include_directories('tests', '../hrhost', '../runtime')],
+      implicit_include_directories: false,
+      build_by_default: false),
+    suite: 'libs')
+endif
+
 # (and the deviations registry, games/oot/deviations.tsv: tools/deviations.py; the boundary's counts:
 # tools/boundary/census.py)
 test('lint', python, args: ['-I', files('tools/lint.py'), '--root', meson.current_source_dir(), '--repo', meson.current_source_dir() / '..'], suite: 'libs')

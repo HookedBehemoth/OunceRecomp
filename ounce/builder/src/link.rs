@@ -88,15 +88,18 @@ pub fn host_exports(root: &Path) -> Result<Vec<String>, String> {
 }
 
 /// What the executable exports beyond the renderer's rows: what hookshot_hrhost.so calls in it (hrhost/hr_host.h's
-/// HR_HOST_EXE_IMPORTS rows) and the image's names (the game's image header, IMAGE_DATA and IMAGE_FN), which the module
-/// takes as weak references the loader binds when the executable opens it
-pub fn module_exports(root: &Path, image_symbols: Option<&Path>) -> Result<Vec<String>, String> {
+/// HR_HOST_EXE_IMPORTS rows) and the image's names (the game's image header, IMAGE_DATA and IMAGE_FN, and the functions
+/// of the boundary's inventory), which the module takes as weak references the loader binds when the executable opens it
+pub fn module_exports(root: &Path, image_symbols: Option<&Path>, boundary: Option<&Path>) -> Result<Vec<String>, String> {
     let mut v = x_rows(&root.join("hrhost/hr_host.h"), "HR_HOST_EXE_IMPORTS")?;
-    if let Some(h) = image_symbols {
-        let text = std::fs::read_to_string(h).map_err(|e| format!("{}: {e}", h.display()))?;
-        let ps = ounce_lift::patch::scan_texts(&[(h.to_string_lossy().into_owned(), text)])?;
-        v.extend(ps.data.iter().map(|d| d.name.clone()).chain(ps.image_fns.iter().map(|f| f.name.clone())));
+    let mut texts = Vec::new();
+    for h in image_symbols.iter().chain(boundary.iter()) {
+        texts.push((h.to_string_lossy().into_owned(), std::fs::read_to_string(h).map_err(|e| format!("{}: {e}", h.display()))?));
     }
+    let ps = ounce_lift::patch::scan_texts(&texts)?;
+    v.extend(ps.data.iter().map(|d| d.name.clone()).chain(ps.image_fns.iter().map(|f| f.name.clone())));
+    v.sort();
+    v.dedup();
     Ok(v)
 }
 

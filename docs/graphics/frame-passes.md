@@ -2,7 +2,7 @@
 
 How a frame is built from models is in [gsys: the frame](../../libs/docs/gsys-frame.md); which engine code libs
 translated is in [frame-spine](seam/frame-spine.md). Every pass of the frame below is libs code now (`gsys_Layer3D.h`,
-`gsys_Layer3DOpaqueXlu.cpp`, `hrhost/game_layer3d.cpp` and the classes named per row). This page keeps the game's pass
+`gsys_Layer3DOpaqueXlu.cpp`, the game's calls in `gsys_GameLayer3D.h` and the classes named per row). This page keeps the game's pass
 structure, the rows other files cite, and open questions.
 
 In short: a frame is recorded by worker threads into three lists. Each list is a series of passes. A pass draws one kind

@@ -6,6 +6,8 @@
 #[cfg(unix)]
 mod appdir;
 #[cfg(feature = "clang")]
+mod boundary;
+#[cfg(feature = "clang")]
 mod clang;
 mod cache;
 #[cfg(feature = "clang")]
@@ -136,6 +138,9 @@ const TOOL_HELP: &str = "ounce tool <command> ...
                                        the game's renderer fills the folder's shader caches from its shaders.pack
   objeq <a.o> <b.o>                    equal as linker input: allocated sections, symbols but FILE ones, relocations
   compile-c <out.o> -- <clang args>... a C file compiled in this process by clang's libraries (feature clang)
+  boundary --compdb <json> --flags-of <source> --scan <dir>... --cpp <out> [--labels <file>] [--inventory <tsv>] [--depfile <d>]
+                                       the bodies of the GUEST_CALL declarations and the boundary's inventory, read by
+                                       clang's libraries in this process (feature clang; docs/boundary.md)
   version [<root>]                     the version text a build stamps (feature clang)
   llvm-version                         the libLLVM this process uses
   static-llvm [<dir>] [-j N] [--prune] the static LLVM, clang and lld a release links (default work/llvm-static; needs
@@ -291,6 +296,8 @@ fn tool(argv: &[String]) {
             println!("{}", lines.join("\n"));
             std::process::exit(if same { 0 } else { 1 });
         }
+        #[cfg(feature = "clang")]
+        Some("boundary") => boundary::command(&argv[1..], &resource_dir()).unwrap_or_else(|e| fail(e)),
         #[cfg(feature = "clang")]
         Some("compile-c") => {
             let Some(k) = argv.iter().position(|a| a == "--") else { fail("compile-c <out.o> -- <clang args>...") };
@@ -662,7 +669,7 @@ fn build(args: &[String]) {
         }
     }
     if module.is_some() {
-        exports.extend(link::module_exports(&root, game.image_symbols.as_deref()).unwrap_or_else(|e| fail(e)));
+        exports.extend(link::module_exports(&root, game.image_symbols.as_deref(), game.boundary.as_deref()).unwrap_or_else(|e| fail(e)));
     }
     // (the host's C at LLVM's defaults, then the runtime at its two -mllvm options, then the lift and its compile)
     stage("host", "compiling the host's C");

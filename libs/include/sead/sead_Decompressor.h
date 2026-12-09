@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include <cstddef>
 
 #include "nn/os/os_LightEvent.h"
@@ -230,14 +231,14 @@ static_assert(offsetof(SzsDecompressor, jobSender) == 0x128);
 // ---- engine calls (zstd and the decoding threads are the game's) ----
 
 /// ZSTD_getFrameHeader_advanced: 0, else the bytes it needs or an error code
-usize GetZstdFrameHeader(ZstdFrameHeader* pHeader, const void* pSource, usize size, s32 format);
+GUEST_CALL(zstd_get_frame_header) usize GetZstdFrameHeader(ZstdFrameHeader* pHeader, const void* pSource, usize size, s32 format);
 /// The decompressor's dictionary of the ID (zstd_ddict_lookup; the ID must be there)
-const void* FindZstdDictionary(ZstdDecompressor* pDecompressor, u32 dictID);
+GUEST_CALL(zstd_ddict_lookup) const void* FindZstdDictionary(ZstdDecompressor* pDecompressor, u32 dictID);
 /// ZSTD_decompressMultiFrame: the decoded size or an error code
-usize DecompressZstdFrames(void* pDCtx, void* pDestination, usize capacity, const void* pSource, usize size,
+GUEST_CALL(zstd_decompress_multi_frame) usize DecompressZstdFrames(void* pDCtx, void* pDestination, usize capacity, const void* pSource, usize size,
                            const void* pDict, usize dictSize, const void* pDDict);
 /// ZSTD_getErrorCode
-s32 GetZstdErrorCode(usize result);
+GUEST_CALL(zstd_get_error_code) s32 GetZstdErrorCode(usize result);
 /// The job given to the decoding thread (the delegate's virtual 0)
 void SendDecompJob(void* pSender, void* pJob);
 

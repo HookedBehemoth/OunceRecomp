@@ -47,6 +47,8 @@ struct Raw {
     #[serde(default)]
     image_symbols: Option<String>,
     #[serde(default)]
+    boundary: Option<String>,
+    #[serde(default)]
     local_continuations: Vec<Continuation>,
     #[serde(default)]
     assets: Assets,
@@ -71,6 +73,9 @@ pub struct Game {
     /// the header of the image's names (IMAGE_DATA, IMAGE_FN, GUEST_VTABLE: runtime/patch.h), resolved against the folder
     /// of game.toml; the scan reads it with the sources
     pub image_symbols: Option<PathBuf>,
+    /// the boundary's inventory (ounce tool boundary: the GUEST_CALL declarations of libs and hrhost, docs/boundary.md),
+    /// resolved against the folder of game.toml; the scan reads it with the image header
+    pub boundary: Option<PathBuf>,
     /// `adr xN, <label>` ... `br xN` inside one function: (pc, word)
     pub local_continuations: Vec<(u64, u32)>,
     pub assets: Assets,
@@ -93,6 +98,7 @@ impl Game {
             icon: raw.icon.map(|i| folder.join(i)),
             patches: raw.patches.iter().map(|p| folder.join(p)).collect(),
             image_symbols: raw.image_symbols.map(|p| folder.join(p)),
+            boundary: raw.boundary.map(|p| folder.join(p)),
             name: raw.name,
             labels: folder.join(raw.labels),
             hot: folder.join(raw.hot),

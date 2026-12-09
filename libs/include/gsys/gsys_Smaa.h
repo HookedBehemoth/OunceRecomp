@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "nn/types.h"
@@ -63,7 +64,7 @@ struct SmaaNetwork {
     const void* pDevice = nullptr;   // +0x2c18: the NVNdevice
 
     /// The version with draws (smaa_graphics)
-    void DrawGraphics(void* pCommands, const SmaaGraphicsArguments& arguments);
+    GUEST_CALL(smaa_graphics) void DrawGraphics(void* pCommands, const SmaaGraphicsArguments& arguments);
     bool HasCompute() const { return kind - Kind_FirstCompute < ComputeKinds; }
 };
 static_assert(NN_OFFSETOF(SmaaNetwork, programs) == 0x468);
@@ -77,8 +78,8 @@ struct UpscaleNetwork {
     static constexpr u32 KindCount = 3;
 
     Kind GetKind() const;
-    void RunFixed(void* pCommands, const UpscaleArguments& arguments);      // ndsr_network_run_kind1
-    void RunVariable(void* pCommands, const UpscaleArguments& arguments);   // ndsr_network_run_kind2
+    GUEST_CALL(ndsr_network_run_kind1) void RunFixed(void* pCommands, const UpscaleArguments& arguments);
+    GUEST_CALL(ndsr_network_run_kind2) void RunVariable(void* pCommands, const UpscaleArguments& arguments);
     /// The host's upscaler, or the game's
     void RunVariableLight(void* pCommands, const UpscaleArguments& arguments);
 
@@ -195,7 +196,7 @@ struct SmaaSettings {
     u32 flags = 0;          // +0x278
 
     /// The anti-aliased colour into the buffer (smaa_draw)
-    void Draw(agl::DrawHolder& holder, u32 viewSlot, agl::RenderBuffer& buffer, const agl::Viewport& viewport,
+    GUEST_CALL(smaa_draw) void Draw(agl::DrawHolder& holder, u32 viewSlot, agl::RenderBuffer& buffer, const agl::Viewport& viewport,
               agl::TextureSamplerData& color);
     View& GetView(u32 slot) const { return pViews[slot < viewCount ? slot : 0u]; }
 };

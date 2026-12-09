@@ -9,13 +9,13 @@ use crate::export::{GuestCalls, HleFact, MetaAt, MetaValue, PatchDecl, RowEffect
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
-pub const KINDS: [&str; 19] = [
+pub const KINDS: [&str; 18] = [
     "PATCH_AT", "PATCH_AT_SITE", "PATCH_FUNC", "PATCH_FUNC_SYM", "HLE", "NV", "HLE_EFFECTS", "PATCH_ANSWER", "SVC", "PATCH_WORD", "PATCH_NOP",
-    "PATCH_SKIP", "IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN", "GAME_FN", "GUEST_FN", "GUEST_FN_PTR", "GUEST_VTABLE",
+    "PATCH_SKIP", "IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN", "GUEST_FN", "GUEST_FN_PTR", "GUEST_VTABLE",
 ];
 /// the kinds of the image header (Game::image_symbols): no record in the objects (a header's declaration is in every
 /// file that includes it); the link checks them (each names a symbol the lift defines)
-pub const HEADER_KINDS: [&str; 5] = ["IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN", "GAME_FN", "GUEST_VTABLE"];
+pub const HEADER_KINDS: [&str; 4] = ["IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN", "GUEST_VTABLE"];
 
 /// (file, line) of a declaration
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -982,7 +982,8 @@ pub struct GuestFnDecl {
     pub kind: &'static str,
     pub at: Where,
     pub addr: Option<u64>,
-    /// none, x0, w0, s0, d0, q0, s0_s3
+    /// x0, w0, s0, d0, q0, or a run of registers from 0 (s0_s3: four floats; x0_x1, s0_s2, d0_d3: a GUEST_CALL's
+    /// composite or homogeneous result); None: none
     pub result: Option<String>,
     pub name: String,
     pub ops: Vec<GuestOp>,
@@ -998,8 +999,13 @@ impl GuestFnDecl {
     pub fn writes(&self) -> u128 {
         match self.result.as_deref() {
             None => 0,
-            Some("s0_s3") => (0..4).map(|n| var_bit(&format!("v{n}"))).sum(),
-            Some(r) => var_bit(&var(r)),
+            Some(r) => match r.split_once('_') {
+                Some((a, b)) => {
+                    let last: u32 = b[1..].parse().unwrap_or(0);
+                    (0..=last).map(|n| var_bit(&var(&format!("{}{n}", &a[..1])))).sum()
+                }
+                None => var_bit(&var(r)),
+            },
         }
     }
 }
@@ -1051,20 +1057,6 @@ fn guest_sig(res: &[Tok], ops: &[Vec<Tok>], at: &Where, slot: bool) -> Res<(Opti
 }
 
 impl GuestFnDecl {
-    /// a GAME_FN's: the registers of its arguments, without types (the compiler compares them with the calls')
-    fn of_registers(d: &Decl, addr: u64, name: &str) -> Res<GuestFnDecl> {
-        let (result, _) = guest_sig(&d.args[1], &[], &d.at, false)?;
-        let mut ops: Vec<GuestOp> = Vec::new();
-        for a in d.args[3..].iter().filter(|a| !a.is_empty()) {
-            let reg = ident(a, &d.at, "the argument's register")?;
-            if !is_guest_reg(&reg) || ops.iter().any(|o| var(&o.reg) == var(&reg)) {
-                return fail(&d.at, format!("{reg}: no argument's register, or given twice"));
-            }
-            ops.push(GuestOp { reg, ty: String::new(), name: String::new() });
-        }
-        Ok(GuestFnDecl { kind: d.kind, at: d.at.clone(), addr: Some(addr), result, name: name.to_string(), ops })
-    }
-
     fn new(d: &Decl) -> Res<GuestFnDecl> {
         let (a, at) = (&d.args, &d.at);
         if d.kind == "GUEST_FN" {
@@ -1158,8 +1150,60 @@ pub struct PatchSet {
     pub image_fns: Vec<ImageFn>,
     pub vtables: Vec<Vtable>,
     pub guest_fns: Vec<GuestFnDecl>,
-    /// the GAME_FNs' registers (each is one of image_fns too)
+    /// the boundary's guest calls (game.toml boundary, boundary_rows): each is one of image_fns too
     pub game_fns: Vec<GuestFnDecl>,
+}
+
+/// the boundary's inventory (game.toml boundary; ounce tool boundary writes it, docs/boundary.md): a guest_call row is a
+/// call the module makes of the game's function f_<label>, named as an IMAGE_FN and checked as a GUEST_FN; its columns
+/// kind, label, address, result, registers, stack, symbol, signature, declared
+pub fn boundary_rows(text: &str, rel: &str) -> Res<Vec<GuestFnDecl>> {
+    let mut out: Vec<GuestFnDecl> = Vec::new();
+    let mut header = false;
+    for (i, line) in text.lines().enumerate() {
+        let at = Where(rel.to_string(), i as u32 + 1);
+        if line.starts_with('#') || line.trim().is_empty() {
+            continue;
+        }
+        let c: Vec<&str> = line.split('\t').collect();
+        if !header {
+            if c.first() != Some(&"kind") || c.len() != 9 {
+                return fail(&at, "the boundary's inventory starts with its header: kind, label, address, result, registers, stack, symbol, signature, declared");
+            }
+            header = true;
+            continue;
+        }
+        if c.len() != 9 || c[0] != "guest_call" {
+            return fail(&at, format!("a row of 9 columns of the kind guest_call, not {line:?}"));
+        }
+        let (label, at) = (c[1], Where(format!("{rel} ({})", c[8]), i as u32 + 1));
+        if label.len() == 10 && label.starts_with("f_") && label[2..].chars().all(|ch| ch.is_ascii_hexdigit()) {
+            return fail(&at, format!("GUEST_CALL({label}): label the function in the label file; the call names it f_<label>"));
+        }
+        let addr = c[2].strip_prefix("0x").and_then(|a| u64::from_str_radix(a, 16).ok());
+        let Some(addr) = addr else { return fail(&at, format!("{label}: the address {}", c[2])) };
+        let result = c[3].split_whitespace().next().unwrap_or("");
+        let run = |r: &str| match r.split_once('_') {
+            Some((a, b)) => a.len() == 2 && &a[1..] == "0" && b.len() >= 2 && b[..1] == a[..1] && "xsdq".contains(&a[..1]) && b[1..].parse::<u32>().is_ok_and(|n| n < 4),
+            None => ["x0", "w0", "s0", "d0", "q0", "none"].contains(&r),
+        };
+        if !run(result) {
+            return fail(&at, format!("{label}: the result {result}"));
+        }
+        let mut ops: Vec<GuestOp> = Vec::new();
+        for reg in c[4].split(',').filter(|r| *r != "-") {
+            if !is_guest_reg(reg) || ops.iter().any(|o| var(&o.reg) == var(reg)) {
+                return fail(&at, format!("{label}: {reg}: no argument's register, or given twice"));
+            }
+            ops.push(GuestOp { reg: reg.to_string(), ty: String::new(), name: String::new() });
+        }
+        let name = format!("f_{label}");
+        if out.iter().any(|o| o.name == name) {
+            continue; // (one function that two declarations call: the generator checked they agree)
+        }
+        out.push(GuestFnDecl { kind: "GUEST_CALL", at, addr: Some(addr), result: (result != "none").then(|| result.to_string()), name, ops });
+    }
+    Ok(out)
 }
 
 /// patch_scan.scan_texts: [(file name, text)]
@@ -1171,6 +1215,13 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
     let mut header: Option<&str> = None;
     // (every file tokenised, one without a declaration too: a malformed one is reported, not skipped)
     for (rel, text) in texts {
+        if rel.ends_with(".tsv") {
+            for g in boundary_rows(text, rel)? {
+                image_fns.push(ImageFn { at: g.at.clone(), addr: g.addr.unwrap(), name: g.name.clone() });
+                game_fns.push(g);
+            }
+            continue;
+        }
         for d in declarations(text, rel)? {
             // (the image header's kinds in one header, the others in source files: a header's records would recur)
             if HEADER_KINDS.contains(&d.kind) {
@@ -1200,19 +1251,16 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
                     data.push(ImageData { at: at.clone(), addr, ty: String::new(), name: image_symbol(&a[1], at, "the symbol")? });
                     continue;
                 }
-                "IMAGE_FN" | "GAME_FN" => {
+                "IMAGE_FN" => {
                     let (a, at) = (&d.args, &d.at);
-                    let named = if d.kind == "GAME_FN" { 2 } else { 1 };   // (GAME_FN's result stands before the name)
-                    if a.len() <= named || (d.kind == "IMAGE_FN" && a.len() != 2) {
-                        return fail(at, if d.kind == "IMAGE_FN" { "IMAGE_FN(addr, name)" } else { "GAME_FN(addr, result, name, reg...)" });
+                    let named = 1;
+                    if a.len() != 2 {
+                        return fail(at, "IMAGE_FN(addr, name)");
                     }
                     let addr = num(&a[0], at, "the function's address")? as u64;
                     let name = ident(&a[named], at, "the name")?;
                     if !name.starts_with("f_") || (name.len() == 10 && name[2..].chars().all(|c| c.is_ascii_hexdigit())) {
                         return fail(at, format!("{} {name}: a function's name is f_<label>, not f_<address>", d.kind));
-                    }
-                    if d.kind == "GAME_FN" {
-                        game_fns.push(GuestFnDecl::of_registers(&d, addr, &name)?);
                     }
                     image_fns.push(ImageFn { at: at.clone(), addr, name });
                     continue;
@@ -1332,6 +1380,14 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
             return fail(&a.at, format!("PATCH_ANSWER of {}, which {} declares at {}:{}", a.symbol, o.kind, o.at.0, o.at.1));
         }
     }
+    // (a function the image header names and the boundary calls: one name; at another address, an error below)
+    let mut kept: Vec<ImageFn> = Vec::new();
+    for f in image_fns {
+        if !kept.iter().any(|k| k.name == f.name && k.addr == f.addr) {
+            kept.push(f);
+        }
+    }
+    let image_fns = kept;
     // (one symbol per name: the header's names (the data's and functions' aliases, the vtables' types) in the whole
     // host, a stub (static) in its file and apart from the header's; one stub per function in a file)
     let mut names: HashMap<String, &Where> = HashMap::new();
@@ -2066,9 +2122,18 @@ mod tests {
         assert_eq!(w.reads(), 1 | 2 | 1 << 36);
         assert_eq!(ps.guest_fns[1].writes(), 0xF << 36);
         let e = |files: &[(&str, &str)]| scan_texts(&files.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>()).unwrap_err();
-        let g = scan_texts(&[("g/image.h".into(), "GAME_FN(0x8002a580, s0, f_b, x0, w1, s0);".into())]).unwrap();
-        assert_eq!((g.image_fns.len(), g.game_fns[0].reads(), g.game_fns[0].writes()), (1, 1 | 2 | 1 << 36, 1 << 36));
-        assert!(e(&[("a.h", "GAME_FN(0x80001000, none, f_x, x0, w0);")]).contains("given twice"));
+        // (the boundary's inventory: a guest call names f_<label> and has its registers checked; its results a run of registers)
+        let inv = "# x\nkind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n\
+                   guest_call\tb\t0x8002a580\ts0_s2\tx0,w1,s0\t0\tgsys::B\tV(void *, u32, float)\tlibs/include/b.h:3\n\
+                   guest_call\tc\t0x8002a590\tnone x8\tx0,x8\t16\tgsys::C\tBig(void *)\tlibs/include/b.h:4\n";
+        let g = scan_texts(&[("games/g/boundary.tsv".into(), inv.into())]).unwrap();
+        assert_eq!((g.image_fns.len(), g.game_fns[0].name.as_str(), g.game_fns[0].reads(), g.game_fns[0].writes()), (2, "f_b", 1 | 2 | 1 << 36, 7 << 36));
+        assert_eq!((g.game_fns[1].result.as_deref(), g.game_fns[1].reads(), g.game_fns[1].writes()), (None, 1 | 1 << 8, 0));
+        assert!(g.game_fns[0].at.0.contains("libs/include/b.h:3"), "{:?}", g.game_fns[0].at);
+        let bad = |row: &str| e(&[("b.tsv", &format!("kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n{row}"))]);
+        assert!(bad("guest_call\tb\t0x8002a580\tnone\tx0,w0\t0\tB\tv()\tb.h:1").contains("given twice"));
+        assert!(bad("guest_call\tb\t0x8002a580\ts1_s2\tx0\t0\tB\tv()\tb.h:1").contains("the result s1_s2"));
+        assert!(bad("guest_call\tf_8002a580\t0x8002a580\tnone\tx0\t0\tB\tv()\tb.h:1").contains("label the function"));
         assert!(e(&[("p.c", "IMAGE_FN(0x80001000, f_x);")]).contains("one image header"));
         assert!(e(&[("a.h", "IMAGE_FN(0x80001000, f_x);"), ("b.h", "IMAGE_FN(0x80001004, f_y);")]).contains("image_symbols), a.h"));
         assert!(e(&[("a.h", "GUEST_FN(0x80001000, x0, f, as(x0, uint64_t, a));")]).contains("in a header"));

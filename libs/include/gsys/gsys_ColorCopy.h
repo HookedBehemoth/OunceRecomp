@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_GpuEvent.h"
 #include "gsys/gsys_DeferredLighting.h"
@@ -322,7 +323,7 @@ struct ColorCopyPass {
     static_assert(NN_OFFSETOF(OptionalPart, pTextureId) == 0x1d8);
     /// The textures of the fog through the air, as the views read them
     struct VolumeFog {
-        void Draw(agl::DrawHolder& holder, RmViewRecord& view, bool flag);   // volume_fog_draw
+        GUEST_CALL(volume_fog_draw) void Draw(agl::DrawHolder& holder, RmViewRecord& view, bool flag);
 
         u8 reserved000[0x18] = {};
         u8 isOn = 0;                         // +0x018: 1
