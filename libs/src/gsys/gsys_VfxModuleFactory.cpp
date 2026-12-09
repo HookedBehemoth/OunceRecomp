@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "gsys/gsys_VfxBlurModule.h"
+#include "gsys/gsys_VfxBoneEmission.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxEmissionSettings.h"
 #include "gsys/gsys_VfxEventLink.h"
@@ -39,20 +40,6 @@ void CacheOptional(nn::vfx::EmitterOwner* pOwner, const T** ppOut, std::string_v
         (pOwner->*find)(ppOut, name);
     }
 }
-
-class CustomNoopModule final : public nn::vfx::Module {};
-
-class CustomModuleResource final : public nn::vfx::ModuleResource {
-public:
-    nn::vfx::Module* CreateModule(nn::vfx::ModuleCreateInfo& info) override {
-        if (info.pContext == nullptr || info.pContext->GetHostHeap() == nullptr) return nullptr;
-        void* pMemory = info.pContext->GetHostHeap()->Allocate(sizeof(CustomNoopModule), alignof(CustomNoopModule));
-        if (pMemory == nullptr) return nullptr;
-        CustomNoopModule* pModule = std::construct_at(static_cast<CustomNoopModule*>(pMemory));
-        return pModule->Init(*this, info) ? pModule : nullptr;
-    }
-    nn::vfx::AlignedSize GetModuleSize() override { return {sizeof(CustomNoopModule), alignof(CustomNoopModule)}; }
-};
 
 // Custom4's module (vtable g_84b39660): the actor's two ELink parameters (its sets' user data) into the emitter's
 // values and into every particle record, each frame
@@ -231,7 +218,7 @@ nn::vfx::ModuleResource* VfxModuleFactory::CreateModule(nn::vfx::InitContext* pC
         case CustomModuleKind::Custom1: return CreateVfxInteractionResource(pContext);
         case CustomModuleKind::Custom2: return CreateVfxFoliageResource(pContext);
         case CustomModuleKind::Custom3: return CreateVfxEventLinkResource(pContext);
-        case CustomModuleKind::Custom5: return AllocateFromContext<CustomModuleResource>(pContext);
+        case CustomModuleKind::Custom5: return CreateVfxBoneEmissionResource(pContext);
         case CustomModuleKind::Custom4: return AllocateFromContext<ELinkParamModuleResource>(pContext);
         default: return nullptr;
     }

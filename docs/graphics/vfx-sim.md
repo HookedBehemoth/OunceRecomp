@@ -205,6 +205,28 @@ shared with `VfxBlurDrawModule`.
   (`f_812616b0` = Emitter::Stop). Emitter kinds other than 1..3 abort in the engine.
 - Not seen running in the Deku or kokiri samples.
 
+### BoneEmission (custom module 5), C
+
+Only the four `Animal_Kokiri_Insect_A..D` files use it (the module's vtable g_84b39e50, 0x22b8 bytes; libs
+`gsys_VfxBoneEmission.cpp`). Its values: `BoneCount`, `BoneIndex0..7`, `IsFollowingPositionAfterSpawnEnabled`,
+`IsClampingOnModelCountByBoneIndexCountEnabled`, the emitter's `EmissionTimeBased/IsOneTimeEnabled` and the Float4
+particle value `BasicChannels/DefaultParticleAttribute`.
+
+- The models: the set's owner's actor (user data +0 -> link +8), `[[proc+0x270]+0x1d0]`: a count at +0x20, 0x28-byte
+  entries at +0x28 (+0 the model, +8 bit 0 "emits", +0x20 a scale). A model's skeleton is `***(model+0x28)`.
+- Calc begin (f_80520a20): once, for up to 64 models with a skeleton, the skeleton's bone count (vfunc +0x30) and
+  eight slots {model, clamp(BoneIndexN, 0, bones-1) << 16}; every later frame each model's scale (entry scale times
+  the skeleton's vfunc +0x190). The emission limit (+0x2c, ModifyEmitCount at +0x3b0): 1 without the actor,
+  0 without bones, else the model count, times BoneCount with IsClamping...
+- Particle init (f_80a54870) and, with IsFollowing..., pre-calc (f_8003c440): particle index i goes to model
+  i % count and slot min((i / count) % BoneCount, 7). The bone's world matrix comes from the model's vfunc 1
+  (f_80120a70, the inlined model_bone_world_matrix_get by the slot's handle) or the skeleton's +0x78 by index. Its
+  position goes into emitter space through the inverse of L·S: the emitter's scaled rotation L over the set's
+  matrix columns, the set's position through L plus the emitter's translation (not the S·L of the emitter's own
+  matrix). DefaultParticleAttribute's y becomes the model's scale for an emitting model, 0 for the others (which
+  emit only for a one-time emitter: otherwise the particle dies). Without the actor: the origin, scale 1.
+- In Kokiri Forest the insects' bone matrices sit near the origin (the game's own buffer), with scale 0.
+
 ### The circle shape with divisions
 
 In libs: `EmitterDivideCircle` in `vfx_EmitterShapeDivided.cpp` (vtable 0x848953b8, I: EmitterShapeCircleEvenlyDivided).
