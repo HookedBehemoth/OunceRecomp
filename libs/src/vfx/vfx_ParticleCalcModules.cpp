@@ -54,56 +54,10 @@ s32 GetParticleInt(const ParticleAccessor& particle, const ParticleAttributeRef&
     return *ReadSlotPtr<s32>(particle, attr);
 }
 
-nn::util::Float3 TransformVec3(const nn::util::MatrixColumnMajor4x3f& m, const nn::util::Float3& v) {
-    return {
-        m.c[0].x * v.x + m.c[1].x * v.y + m.c[2].x * v.z,
-        m.c[0].y * v.x + m.c[1].y * v.y + m.c[2].y * v.z,
-        m.c[0].z * v.x + m.c[1].z * v.y + m.c[2].z * v.z,
-    };
-}
-
-nn::util::Float3 TransformPoint(const nn::util::MatrixColumnMajor4x3f& m, const nn::util::Float3& p) {
-    nn::util::Float3 v = TransformVec3(m, p);
-    v.x += m.c[3].x;
-    v.y += m.c[3].y;
-    v.z += m.c[3].z;
-    return v;
-}
-
-nn::util::MatrixColumnMajor4x3f InvertRigidOrAffine(const nn::util::MatrixColumnMajor4x3f& m) {
-    const f32 a00 = m.c[0].x, a01 = m.c[1].x, a02 = m.c[2].x;
-    const f32 a10 = m.c[0].y, a11 = m.c[1].y, a12 = m.c[2].y;
-    const f32 a20 = m.c[0].z, a21 = m.c[1].z, a22 = m.c[2].z;
-
-    const f32 c00 = a11 * a22 - a12 * a21;
-    const f32 c01 = a12 * a20 - a10 * a22;
-    const f32 c02 = a10 * a21 - a11 * a20;
-    const f32 det = a00 * c00 + a01 * c01 + a02 * c02;
-    const f32 invDet = det != 0.0f ? 1.0f / det : 0.0f;
-
-    nn::util::MatrixColumnMajor4x3f inv{};
-    inv.c[0] = {c00 * invDet, c01 * invDet, c02 * invDet, 0.0f};
-    inv.c[1] = {(a02 * a21 - a01 * a22) * invDet, (a00 * a22 - a02 * a20) * invDet,
-                (a01 * a20 - a00 * a21) * invDet, 0.0f};
-    inv.c[2] = {(a01 * a12 - a02 * a11) * invDet, (a02 * a10 - a00 * a12) * invDet,
-                (a00 * a11 - a01 * a10) * invDet, 0.0f};
-
-    const nn::util::Float3 t = {m.c[3].x, m.c[3].y, m.c[3].z};
-    const nn::util::Float3 it = TransformVec3(inv, t);
-    inv.c[3] = {-it.x, -it.y, -it.z, 1.0f};
-    return inv;
-}
-
 // The dot products of f_8127ea50: lane i is the rotation's column i times the vector, fused
 nn::util::Float3 RotateIntoEmitter(const nn::util::MatrixColumnMajor4x3f& m, const nn::util::Float3& v) {
     const auto dot = [&](const nn::util::Float4& c) { return std::fma(c.z, v.z, std::fma(c.y, v.y, c.x * v.x)); };
     return {dot(m.c[0]), dot(m.c[1]), dot(m.c[2])};
-}
-
-nn::util::MatrixColumnMajor4x3f GetWorldMatrix(const Emitter& emitter) {
-    nn::util::MatrixColumnMajor4x3f mtx{};
-    nn::util::MatrixMultiply(&mtx, emitter.GetSetMatrix(), emitter.GetPreviousLocalMatrix());
-    return mtx;
 }
 
 }  // namespace
@@ -545,12 +499,6 @@ void ConvergeModule::OnParticleCalc(f32 step, ParticleAccessor& particle, Partic
     particle.SetFloat3(emitter.GetPositionAttribute(), next);
 }
 
-nn::util::MatrixColumnMajor4x3f GetWorldMatrix(const Emitter& emitter) {
-    nn::util::MatrixColumnMajor4x3f mtx{};
-    nn::util::MatrixMultiply(&mtx, emitter.GetSetMatrix(), emitter.GetPreviousLocalMatrix());
-    return mtx;
-}
-
 // --- Vfx2PhysicsModule ---
 
 // f_81281620: the resource's values, else the module's own
@@ -666,16 +614,17 @@ void MagnetModule::OnParticleCalc(f32 step, ParticleAccessor& particle, Particle
     }
     if (m_IsFollowEmitterEnabled == 1) {
         const Emitter& emitter = *info.pEmitter;
-        const nn::util::Float3 emitterPosition = TransformPoint(info.pEmitterSet->GetMatrix(), emitter.CalcTranslate());
-        const nn::util::Float3 offset =
-            TransformPoint(InvertRigidOrAffine(emitter.CalcParticleEmitterMatrix(particle)), emitterPosition);
+        const nn::util::Float3 emitterPosition =
+            TransformPointFused(info.pEmitterSet->GetMatrix(), emitter.CalcTranslate());
+        const nn::util::Float3 offset = InverseTransformPoint(emitter.CalcParticleEmitterMatrix(particle), emitterPosition);
         target = {target.x + offset.x, target.y + offset.y, target.z + offset.z};
     }
     const nn::util::Float3& pos = particle.pCpuSlot->position;
     nn::util::Float3 vel = particle.pCpuSlot->velocity;
-    if (m_IsAxisXEnabled == 1) vel.x += step * *m_pMagneticForce * (((target.x + 0.0f) - pos.x) - vel.x);
-    if (m_IsAxisYEnabled == 1) vel.y += step * *m_pMagneticForce * (((target.y + 0.0f) - pos.y) - vel.y);
-    if (m_IsAxisZEnabled == 1) vel.z += step * *m_pMagneticForce * (((target.z + 0.0f) - pos.z) - vel.z);
+    const f32 force = *m_pMagneticForce;
+    if (m_IsAxisXEnabled == 1) vel.x = std::fma(force * (((target.x + 0.0f) - pos.x) - vel.x), step, vel.x);
+    if (m_IsAxisYEnabled == 1) vel.y = std::fma(force * (((target.y + 0.0f) - pos.y) - vel.y), step, vel.y);
+    if (m_IsAxisZEnabled == 1) vel.z = std::fma(force * (((target.z + 0.0f) - pos.z) - vel.z), step, vel.z);
     particle.SetFloat3(info.pEmitter->GetDirectionAttribute(), vel);
 }
 
