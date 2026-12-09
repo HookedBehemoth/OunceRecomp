@@ -1,4 +1,4 @@
-/* Game-free check of the direct host command-handle table (runtime/nvn_handles.c):
+/* Game-free check of the direct host command-handle table (libs/src/ounce/ounce_NvnHandles.cpp):
    - publish returns unique generation-tagged handles; lookup returns the exact list and hw_bytes;
    - release_range retires only handles whose control memory falls in [lo, hi) and invokes on_release once per handle;
    - retired handles immediately fail lookup, even after slot reuse (generation bump prevents ABA);
@@ -8,7 +8,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <sched.h>
+
 #include "nvn_handles.h"
+#include "os.h"
+
+/* (the table's one call into the platform layer, its spin lock's back-off; one thread here, so never reached) */
+void os_yield(void) { sched_yield(); }
 
 static int g_released;
 static uintptr_t g_released_sum;

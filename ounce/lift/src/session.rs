@@ -550,14 +550,13 @@ pub fn reg_list(bits: u128) -> String {
 
 /// the typed calls' errors against the summaries (by the functions' entries): a result the function does not write
 /// on every path, a result of a function that does not return, a register its code reads that no operand gives it
-/// (own: summary::entry_reads); and notes: argument registers (x0-x8, v0-v7) its summary reads beyond the declared
-/// operands (more than its code does: an HLE'd or an indirect callee's facts take every argument register)
-pub fn guest_check(names: &ImageNames, sum: &dyn Fn(u64) -> Option<(u128, u128, bool, u128)>) -> (Vec<String>, Vec<String>) {
-    const ARGS: u128 = 0x1FF | (0xFF << 36);
-    let (mut errs, notes) = (Vec::new(), Vec::new());
+/// (own: summary::entry_reads). What its summary reads beyond the operands is no error: an HLE'd or an indirect callee's
+/// facts take every argument register
+pub fn guest_check(names: &ImageNames, sum: &dyn Fn(u64) -> Option<(u128, bool, u128)>) -> Vec<String> {
+    let mut errs = Vec::new();
     for (w, what, f, d) in &names.checks {
         let at = format!("{}:{}: {what}", w.0, w.1);
-        let Some((inputs, mustdef, returns, own)) = sum(*f) else {
+        let Some((mustdef, returns, own)) = sum(*f) else {
             errs.push(format!("{at}: no summary of f_{f:08x}"));
             continue;
         };
@@ -566,17 +565,12 @@ pub fn guest_check(names: &ImageNames, sum: &dyn Fn(u64) -> Option<(u128, u128, 
         } else if d.writes() & !mustdef != 0 {
             errs.push(format!("{at}: declares the result {}, but the function does not write {} on every path", d.result.as_deref().unwrap(), reg_list(d.writes() & !mustdef)));
         }
-        let beyond = inputs & ARGS & !d.reads();
         let other = own & !(d.reads() | 1 << 31);
         if other != 0 {
             errs.push(format!("{at}: the function's code reads {}{}, which is no operand of the declaration", reg_list(other), if other >> 32 & 0xF != 0 { " the flags" } else { "" }));
         }
-        let _ = beyond;
-        // if beyond != 0 {
-        //     notes.push(format!("{at}: its summary reads {} beyond the declared operands", reg_list(beyond)));
-        // }
     }
-    (errs, notes)
+    errs
 }
 
 /// what the discovery and the plan are made from
@@ -640,7 +634,7 @@ mod tests {
         let (n, errs) = b.image_names(&b.ps);
         assert!(errs.is_empty(), "{errs:?}");
         assert_eq!(n.fns[&F], vec!["f_t_get".to_string()]);
-        let (errs, _) = guest_check(&n, &|_| Some((0b11, 0, true, 0b11)));
+        let errs = guest_check(&n, &|_| Some((0, true, 0b11)));
         assert!(errs[0].contains("GAME_FN f_t_get") && errs[0].contains("does not write x0 on every path"), "{errs:?}");
         assert!(errs[1].contains("reads x1, which is no operand"), "{errs:?}");
     }
@@ -650,15 +644,14 @@ mod tests {
         let b = base(&[("g/p.c", "GUEST_FN(0x80001000, s0, t_get, as(x1, uint64_t, a));")]);
         let n = b.image_names(&b.ps).0;
         let v0 = 1u128 << 36;
-        // (inputs x0, x1; mustdef x0 only; returns)
-        let (errs, notes) = guest_check(&n, &|_| Some((0b11, 1, true, 0b10)));
-        assert!(errs[0].contains("does not write v0 on every path"), "{errs:?}");
-        assert!(notes[0].contains("reads x0 beyond the declared operands"), "{notes:?}");
-        let (errs, notes) = guest_check(&n, &|_| Some((0b10, v0, true, 0b10)));
-        assert!(errs.is_empty() && notes.is_empty(), "{errs:?} {notes:?}");
-        let (errs, _) = guest_check(&n, &|_| Some((0b10, v0, false, 0b10)));
+        // (mustdef x0 only; returns)
+        let errs = guest_check(&n, &|_| Some((1, true, 0b10)));
+        assert!(errs.len() == 1 && errs[0].contains("does not write v0 on every path"), "{errs:?}");
+        let errs = guest_check(&n, &|_| Some((v0, true, 0b10)));
+        assert!(errs.is_empty(), "{errs:?}");
+        let errs = guest_check(&n, &|_| Some((v0, false, 0b10)));
         assert!(errs[0].contains("does not return"), "{errs:?}");
-        let (errs, _) = guest_check(&n, &|_| Some((0b10, v0, true, 0b10 | 1 << 9 | 1 << 31)));
+        let errs = guest_check(&n, &|_| Some((v0, true, 0b10 | 1 << 9 | 1 << 31)));
         assert!(errs.len() == 1 && errs[0].contains("reads x9, which is no operand"), "{errs:?}");
         assert_eq!(reg_list(1 | 1 << 31 | v0 << 3), "x0, sp, v3");
     }

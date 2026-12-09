@@ -387,7 +387,10 @@ fn host() -> &'static Host {
             .iter()
             .map(|s| s.to_string())
             .collect();
-        flags.extend([inc("runtime/os"), inc("runtime"), format!("-I{}", rt.display()), inc("renderer/api"), inc("runtime/media"), inc("third_party")]);
+        // (the builder's host include folders, ounce/builder/src/host.rs host_jobs; FFmpeg's and Opus's are left out)
+        let dirs = ["runtime/os", "runtime", "runtime/media", "libs/include", "renderer/api", "third_party"];
+        flags.extend(dirs.iter().map(|d| inc(d)));
+        flags.push(format!("-I{}", rt.display()));
         let srcs = sources();
         let next = Mutex::new(0usize);
         let results = Mutex::new(Vec::new());
@@ -410,8 +413,16 @@ fn host() -> &'static Host {
         });
         let mut res = results.into_inner().unwrap();
         res.sort();
-        // (a file whose third-party headers this PC lacks is left out: the check covers what compiles)
-        let bad: Vec<_> = res.iter().filter(|(_, ok, err, _)| !ok && !err.contains("file not found")).collect();
+        // (a file whose third-party headers this PC lacks is left out: the check covers what compiles; a header of the
+        // checkout's own that is not found is a missing include folder, which would leave its files out unseen)
+        let missing = re(r"'([^']+)' file not found");
+        let own = |err: &str| {
+            missing.captures_iter(err).any(|c| {
+                let h = &c[1];
+                h.starts_with("../") || dirs.iter().chain(&["games/oot/patches", "games/dkb/patches"]).any(|d| path(d).join(h).exists())
+            })
+        };
+        let bad: Vec<_> = res.iter().filter(|(_, ok, err, _)| !ok && (!err.contains("file not found") || own(err))).collect();
         assert!(bad.is_empty(), "{}: {}", bad[0].0.display(), bad[0].2);
         let files: Vec<(String, String)> = res
             .iter()

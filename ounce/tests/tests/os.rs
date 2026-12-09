@@ -222,26 +222,30 @@ fn reserved_core() {
     run(&mut clean(&exe));
 }
 
-/// nn::os mutexes keep their lock in the guest's MutexType (nn_os_sync.c, "mutex state in the guest's MutexType": the
-/// owner's id, the recursion count and MX_SLOW in the u32 at +0x18), the section compiled with a pthread harness:
-/// threads lock and unlock shared mutexes (recursively too) around plain counters, sleepers are woken, a mutex
-/// reserved for a condition variable's waiter is not taken by others, counts past the field go to the object, and a
-/// word naming no thread is taken as free.
+/// nn::os mutexes keep their lock in the guest's MutexType (libs/src/os/os_Mutex.cpp: the owner's thread id, the
+/// recursion count and the futex word), through nn/os/os_SyncApi.h with a pthread harness (fixtures/mutex_word_test.c):
+/// threads lock and unlock shared mutexes (recursively too) around plain counters, sleepers are marked and woken, counts
+/// past the old 11-bit field hold, another thread's try fails and its unlock is ignored, release_all and relock keep
+/// the count.
 #[test]
 fn mutex_word() {
-    let source = read("runtime/nn_os_sync.c");
-    let section = between(&source, "/* ---- mutex state in the guest's MutexType", "HLE(_ZN2nn2os15InitializeMutexEPNS0_9MutexTypeEbi)");
     let t = Tmp::new("mutex-word");
-    let exe = build(&t, &cc(), "fixture.c", &fixture("mutex_word_test.c").replace("@SECTION@", section),
-                    &["-std=gnu11", "-O2", "-pthread", "-w"], &[]);
+    let exe = compile(
+        &cc(),
+        &["-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-pthread", &inc("libs/include"),
+          fixture_path("mutex_word_test.c").to_str().unwrap(), libnn(), "-lstdc++"],
+        &t.join("fixture"),
+    );
     run(&mut clean(&exe));
 }
 
-// ---- WaitAny's wake (nn_os_sync.c poke_multiwait) and the scheduling points under the locks its scan takes
+// ---- WaitAny's wake (nn_os_sync.c poke_multiwait_key) and the scheduling points under mw_lock, the lock its scan takes
 
-/// comments blanked: words in them are not calls
+/// comments blanked: words in them are not calls; an event wait that only tries (nn_os_event_wait(e, 0, true), event_peek's)
+/// is named EVENT_TRY: any other form of the call can block
 fn code_of(s: &str) -> String {
-    Regex::new(r"(?s)/\*.*?\*/|//[^\n]*").unwrap().replace_all(s, " ").into_owned()
+    let s = Regex::new(r"(?s)/\*.*?\*/|//[^\n]*").unwrap().replace_all(s, " ");
+    Regex::new(r"\bnn_os_event_wait\s*\(([^;]*?),\s*0\s*,\s*true\s*\)").unwrap().replace_all(&s, "EVENT_TRY($1)").into_owned()
 }
 
 /// every definition of each name (one per platform behind #if included): any `name(params) {`, params with one level
@@ -263,16 +267,26 @@ fn calls(body: &str) -> Vec<String> {
     Regex::new(r"\b(\w+)\s*\(").unwrap().captures_iter(body).map(|c| c[1].to_string()).collect()
 }
 
+/// libs' reads of an object's state that WaitAny's scan makes under mw_lock (atomic loads; multiwait_scan_libs_reads
+/// checks their bodies), with the file that defines each
+const LIBS_SCAN_READS: &[(&str, &str)] = &[
+    ("nn_os_timer_is_ready", "libs/src/os/os_TimerEvent.cpp"),
+    ("nn_os_timer_due_ns", "libs/src/os/os_TimerEvent.cpp"),
+    ("nn_os_sema_is_available", "libs/src/os/os_Semaphore.cpp"),
+    ("nn_os_queue_is_empty", "libs/src/os/os_MessageQueue.cpp"),
+    ("nn_os_queue_is_full", "libs/src/os/os_MessageQueue.cpp"),
+];
+
 /// what wait_any's mw_lock region and everything of this file it reaches calls beyond the functions that keep the core
 /// and never sleep (an allowlist: anything else, a wrapper in another file included, is reported)
 fn lookup_graph_unsafe(text: &str) -> Vec<String> {
     const SAFE: &[&str] = &[
-        "os_mutex_lock", "os_mutex_unlock", "os_rwlock_lock", "os_rwlock_unlock", "os_rwlock_lock_shared",
-        "os_rwlock_unlock_shared", "os_cond_signal", "os_cond_broadcast", "os_atomic_inc", "os_atomic_dec", "os_atomic_add",
-        "os_atomic_load", "os_atomic_store", "os_atomic_cas", "os_atomic_xchg", "__atomic_load_n", "__atomic_store_n",
-        "malloc", "calloc", "realloc", "free", "memset", "memcpy", "memmove", "getenv", "hos_now_ns", "offsetof",
+        "os_mutex_lock", "os_mutex_unlock", "os_cond_signal", "os_cond_broadcast", "os_atomic_inc", "os_atomic_dec",
+        "os_atomic_add", "os_atomic_load", "os_atomic_store", "os_atomic_cas", "os_atomic_xchg", "__atomic_load_n",
+        "__atomic_store_n", "malloc", "calloc", "realloc", "free", "memset", "memcpy", "memmove", "getenv", "hos_now_ns",
+        "offsetof", "EVENT_TRY",
     ];
-    const NOT_CALLS: &[&str] = &["if", "for", "while", "switch", "return", "sizeof", "case", "SLEEP_LETS_MW_LOCK_GO"];
+    const NOT_CALLS: &[&str] = &["if", "for", "while", "switch", "return", "sizeof", "case", "SLEEP_LETS_MW_LOCK_GO", "GP"];
     let defs = definitions(&code_of(text));
     // (wait_any's own mw_lock region: no call but its one sleep, which lets mw_lock go: the fixture checks that)
     let wa = defs.get("wait_any").map(|v| v.join("\n")).unwrap_or_default();
@@ -303,7 +317,7 @@ fn lookup_graph_unsafe(text: &str) -> Vec<String> {
         for c in calls(&body) {
             if defs.contains_key(&c) {
                 todo.push((c, None));
-            } else if !SAFE.contains(&c.as_str()) && !NOT_CALLS.contains(&c.as_str()) {
+            } else if !SAFE.contains(&c.as_str()) && !NOT_CALLS.contains(&c.as_str()) && !LIBS_SCAN_READS.iter().any(|r| r.0 == c) {
                 bad.insert(format!("{name} (calls {c})"));
             }
         }
@@ -314,13 +328,15 @@ fn lookup_graph_unsafe(text: &str) -> Vec<String> {
     bad.into_iter().collect()
 }
 
-/// the functions of this file that, holding a lock WaitAny's scan takes (mw_lock, table_lock, an object's lk), wait
-/// for a virtual core themselves or through what of this file they call (hos_cv_sleep is fine: it lets the lock go
-/// before taking a core back)
+/// the functions of this file that, holding mw_lock, wait for a virtual core or block (a libs wait, lock or acquire)
+/// themselves or through what of this file they call (hos_cv_sleep is fine: it lets the lock go before taking a core
+/// back)
 fn locked_regions_unsafe(text: &str) -> Vec<String> {
-    let core_wait =
-        Regex::new(r"\b(hos_vcore_\w+|vc_\w+|a64_poll\w*|hos_yield\w*|hos_thread_wait|hos_sleep\w*|os_sleep\w*|os_yield)\s*\(").unwrap();
-    let scan_lock = Regex::new(r"os_(?:mutex|rwlock)_lock(?:_shared)?\(\s*&\s*(mw_lock|table_lock|\w+\s*->\s*lk)\s*\)").unwrap();
+    let core_wait = Regex::new(
+        r"\b(hos_vcore_\w+|vc_\w+|a64_poll\w*|hos_yield\w*|hos_thread_wait|hos_sleep\w*|os_sleep\w*|os_yield|nn_os_\w+_(?:lock|wait|acquire|relock|get|put))\s*\(",
+    )
+    .unwrap();
+    let scan_lock = Regex::new(r"os_(?:mutex|rwlock)_lock(?:_shared)?\(\s*&\s*(mw_lock)\s*\)").unwrap();
     let defs = definitions(&code_of(text));
     fn waits_for_core(name: &str, stack: &mut Vec<String>, defs: &HashMap<String, Vec<String>>, core_wait: &Regex,
                       memo: &mut HashMap<String, bool>) -> bool {
@@ -347,19 +363,16 @@ fn locked_regions_unsafe(text: &str) -> Vec<String> {
     }
     let mut memo = HashMap::new();
     let mut bad = BTreeSet::new();
-    let ws = Regex::new(r"\s").unwrap();
     for (name, bodies) in &defs {
         for b in bodies {
             for m in scan_lock.captures_iter(b) {
-                let lk = ws.replace_all(&m[1], "").into_owned();
-                let name_pat = lk.split("->").map(regex::escape).collect::<Vec<_>>().join(r"\s*->\s*");   // (t->lk: any spacing)
-                let rel = Regex::new(&format!(r"os_(?:mutex|rwlock)_unlock(?:_shared)?\(\s*&\s*{name_pat}\s*\)")).unwrap();
+                let rel = Regex::new(&format!(r"os_(?:mutex|rwlock)_unlock(?:_shared)?\(\s*&\s*{}\s*\)", regex::escape(&m[1]))).unwrap();
                 let after = &b[m.get(0).unwrap().end()..];
                 let region = rel.find(after).map(|r| &after[..r.start()]).unwrap_or(after);
                 if core_wait.is_match(region)
                     || calls(region).iter().any(|c| defs.contains_key(c) && waits_for_core(c, &mut Vec::new(), &defs, &core_wait, &mut memo))
                 {
-                    bad.insert(format!("{name} (holding {lk})"));
+                    bad.insert(format!("{name} (holding {})", &m[1]));
                 }
             }
         }
@@ -367,47 +380,45 @@ fn locked_regions_unsafe(text: &str) -> Vec<String> {
     bad.into_iter().collect()
 }
 
-/// the fixture: the watched-address table, poke_multiwait, holder_watch, Link/Unlink/UnlinkAll/MoveAll, the real
-/// event_wait (and event_peek), holder_ready and wait_any
+/// the fixture: the watched-address table and poke_multiwait_key, event_peek, and the multi-wait section (the holders,
+/// Link/Unlink/UnlinkAll/MoveAll, holder_ready and wait_any), its HLEs named for the harness
 fn multiwait_fixture(source: &str) -> String {
-    let mut parts = vec![
-        between(source, "typedef struct { uint64_t key; int n; } MwWatched;", "/* o: the object that changed").to_string(),
-        block(source, "static void poke_multiwait(").to_string(),
-        block(source, "static uint64_t holder_watch(").to_string(),
+    let parts = [
+        between(source, "typedef struct { uint64_t key; int n; } MwWatched;", "/* how long a wait spins").to_string(),
+        block(source, "static int event_peek(uint64_t key) {").to_string(),
+        between(source, "/* ---- multi-wait: holders over", "/* ---- system events made by the SDK itself").to_string(),
     ];
     let mut defines = Vec::new();
-    for (alias, name) in [("LINK", "LinkMultiWaitHolder"), ("UNLINK", "UnlinkMultiWaitHolder"),
-                          ("UNLINKALL", "UnlinkAllMultiWaitHolder"), ("MOVEALL", "MoveAllMultiWaitHolder")] {
-        let m = Regex::new(&format!(r"HLE\((_ZN2nn2os\d+{name}E\w*)\)")).unwrap().captures(source).unwrap_or_else(|| panic!("no HLE of {name}"));
-        parts.push(block(source, &m[0]).to_string());
+    for (alias, name) in [("LINK", r"\d+LinkMultiWaitHolderE\w*"), ("UNLINK", r"\d+UnlinkMultiWaitHolderE\w*"),
+                          ("UNLINKALL", r"\d+UnlinkAllMultiWaitHolderE\w*"), ("MOVEALL", r"\d+MoveAllMultiWaitHolderE\w*"),
+                          ("INIT_MW", r"\d+InitializeMultiWaitE\w*"),
+                          ("HOLDER_EVENT", r"\d+InitializeMultiWaitHolderE\w*?_9EventTypeE"),
+                          ("HOLDER_THREAD", r"\d+InitializeMultiWaitHolderE\w*?_10ThreadTypeE"),
+                          ("HOLDER_TIMER", r"\d+InitializeMultiWaitHolderE\w*?_14TimerEventTypeE"),
+                          ("HOLDER_SEMA", r"\d+InitializeMultiWaitHolderE\w*?_13SemaphoreTypeE"),
+                          ("HOLDER_QUEUE", r"\d+InitializeMultiWaitHolderE\w*?_16MessageQueueTypeE\w*")] {
+        let m = Regex::new(&format!(r"HLE\((_ZN2nn2os{name})\)")).unwrap().captures(&parts[2]).unwrap_or_else(|| panic!("no HLE for {alias}"));
         defines.push(format!("#define {alias} {}", &m[1]));
     }
-    parts.push(block(source, "static int event_wait(Obj *e, int64_t timeout_ns, int try_only) {").to_string());
-    if source.contains("static int event_peek(Obj *e) {") {
-        parts.push(block(source, "static int event_peek(Obj *e) {").to_string());
-    }
-    parts.push(block(source, "static int holder_ready(").to_string());
-    parts.push(block(source, "static uint64_t wait_any(").to_string());
-    parts.extend(defines);
-    let holder_enum = Regex::new(r"enum \{ H_EVENT[^}]*\};").unwrap().find(source).expect("the holders' enum").as_str().to_string();
-    fixture("multiwait_wake_test.cpp").replace("@HOLDER_ENUM@", &holder_enum).replace("@FUNCTIONS@", &parts.join("\n"))
+    fixture("multiwait_wake_test.cpp").replace("@FUNCTIONS@", &format!("{}\n{}", parts.join("\n"), defines.join("\n")))
 }
 
-/// No scheduling point (a call that can give the virtual core up or wait for one, or sleep: what turns mw_lock into
-/// the 250 ms vcore-escape stall) while holding a lock WaitAny's scan takes, nor in anything WaitAny's scan reaches
-/// under mw_lock (an allowlist of the calls there). Each check is shown to catch its controls; a control whose
-/// anchor is gone fails, so a reshaped function updates the check. Every poke_multiwait call passes the object that
-/// changed.
+/// No scheduling point (a call that can give the virtual core up or wait for one, or sleep, or block in libs: what
+/// turns mw_lock into a stall of every signaller) while holding mw_lock, nor in anything WaitAny's scan reaches under
+/// mw_lock (an allowlist of the calls there: in libs only the reads of LIBS_SCAN_READS and an event wait that only
+/// tries). Each check is shown to catch its controls; a control whose anchor is gone fails, so a reshaped function
+/// updates the check. Every poke_multiwait_key call passes the object that changed.
 #[test]
 fn multiwait_scan_has_no_scheduling_point() {
     let source = read("runtime/nn_os_sync.c");
     let unsafe_ = locked_regions_unsafe(&source);
-    assert!(unsafe_.is_empty(), "sleeps or yields while holding a lock WaitAny's scan takes: {}", unsafe_.join(", "));
+    assert!(unsafe_.is_empty(), "sleeps, yields or blocks while holding mw_lock: {}", unsafe_.join(", "));
     for (what, old, new) in [
-        ("a checkpoint in event_signal holding e->lk", "    os_mutex_lock(&e->lk);\n    e->signaled = 1;",
-         "    os_mutex_lock(&e->lk);\n    hos_vcore_checkpoint();\n    e->signaled = 1;"),
-        ("a sleep under table_lock", "static Obj *obj_lookup(uint64_t key, int kind) {",
-         "static Obj *obj_lookup(uint64_t key, int kind) { os_mutex_lock(&table_lock); os_sleep_ns(1000000); os_mutex_unlock(&table_lock);"),
+        ("a checkpoint in Link holding mw_lock", "    h->mw = mw;\n", "    h->mw = mw;\n    hos_vcore_checkpoint();\n"),
+        ("a sleep in poke_multiwait_key holding mw_lock", "    const int wake = mw_watch_incomplete",
+         "    os_sleep_ns(1000000);\n    const int wake = mw_watch_incomplete"),
+        ("a blocking event wait in UnlinkAll holding mw_lock", "        mw->links[i]->mw = NULL;\n",
+         "        mw->links[i]->mw = NULL;\n        nn_os_event_wait(GP(mw->links[i]->event), 1000, false);\n"),
     ] {
         assert!(source.contains(old), "the locked-region check's control '{what}' lost its anchor: update the test");
         assert!(!locked_regions_unsafe(&source.replacen(old, new, 1)).is_empty(), "the locked-region check missed {what}");
@@ -415,43 +426,64 @@ fn multiwait_scan_has_no_scheduling_point() {
 
     let unsafe_ = lookup_graph_unsafe(&source);
     assert!(unsafe_.is_empty(), "reached from WaitAny's scan under mw_lock, a scheduling point in {}", unsafe_.join(", "));
-    let callee = Regex::new(r"(?m)^static [^;{}()]*?\bfind_unlocked\s*\([^;{]*\)\s*\{").unwrap().find(&source).map(|m| m.as_str().to_string());
-    let nockpt = "static Obj *obj_nockpt(uint64_t key, int kind) {";
-    let lookup = "static Obj *obj_lookup(uint64_t key, int kind) {";
+    let ready = "static int holder_ready(GuestMultiWaitHolder *h) {";
+    let peek = "static int event_peek(uint64_t key) {";
     let controls: Vec<(&str, String, String)> = vec![
-        ("a checkpoint in obj_nockpt", nockpt.into(), format!("{nockpt} hos_vcore_checkpoint();")),
-        ("a vcore yield in obj_nockpt", nockpt.into(), format!("{nockpt} hos_vcore_yield();")),
-        ("a sleep in obj_lookup", lookup.into(), format!("{lookup} os_sleep_ns(1000000);")),
-        ("a call through a pointer in obj_nockpt", nockpt.into(), format!("{nockpt} (*lookup_hook)();")),
-        ("a call through an array element in obj_nockpt", nockpt.into(), format!("{nockpt} lookup_observers[0]();")),
-        ("event_wait back in the scan", "return event_peek(obj_nockpt(h->event, K_EVENT));".into(),
-         "return event_wait(obj_nockpt(h->event, K_EVENT), 0, 1);".into()),
-        ("a checkpoint in event_peek", "static int event_peek(Obj *e) {".into(), "static int event_peek(Obj *e) { hos_vcore_checkpoint();".into()),
+        ("a checkpoint in holder_ready", ready.into(), format!("{ready} hos_vcore_checkpoint();")),
+        ("a vcore yield in event_peek", peek.into(), format!("{peek} hos_vcore_yield();")),
+        ("a sleep in event_peek", peek.into(), format!("{peek} os_sleep_ns(1000000);")),
+        ("a call through a pointer in holder_ready", ready.into(), format!("{ready} (*ready_hook)();")),
+        ("a call through an array element in holder_ready", ready.into(), format!("{ready} ready_observers[0]();")),
+        ("event_wait back in the scan", "case H_EVENT: return event_peek(h->event);".into(),
+         "case H_EVENT: return event_wait(h->event, 0, 1);".into()),
+        ("an event wait that is not a try in event_peek", "nn_os_event_wait(GP(key), 0, true)".into(),
+         "nn_os_event_wait(GP(key), 1000000, false)".into()),
+        ("a blocking libs call in holder_ready", "case H_SEMA: return nn_os_sema_is_available(GP(h->event)) ? 1 : 0;".into(),
+         "case H_SEMA: nn_os_sema_acquire(GP(h->event)); return 1;".into()),
         ("a periodic checkpoint in WaitAny's holder loop", "for (int i = 0; i < mw->nlinks && !found; i++) {".into(),
          "for (int i = 0; i < mw->nlinks && !found; i++) { if (i && (i & 63) == 0) hos_vcore_checkpoint();".into()),
         ("a second sleep in WaitAny's mw_lock region", "        if (found) break;".into(),
          "        if (found) break;\n        hos_cv_sleep(&mw_cv, &mw_lock, 0);".into()),
-        ("a checkpoint in find_unlocked", callee.clone().unwrap_or_else(|| "static ... find_unlocked(...) {".into()),
-         callee.as_ref().map(|c| format!("{c} hos_vcore_checkpoint();")).unwrap_or_default()),
     ];
     for (what, old, new) in &controls {
         assert!(source.contains(old.as_str()), "the check's control '{what}' lost its anchor {:?}: update the test", &old[..old.len().min(60)]);
         assert!(!lookup_graph_unsafe(&source.replacen(old.as_str(), new, 1)).is_empty(), "the check missed {what}");
     }
-    let second = format!("{source}\n#if 0\nstatic Obj *find_unlocked(uint64_t key, int kind) {{ hos_vcore_checkpoint(); return 0; }}\n#endif\n");
-    assert!(callee.is_none() || !lookup_graph_unsafe(&second).is_empty(), "the check missed a checkpoint in a second (#else) find_unlocked");
 
     let pokes: Vec<String> =
-        Regex::new(r"poke_multiwait\(([^)]*)\);").unwrap().captures_iter(&source).map(|c| c[1].to_string()).collect();
-    let word = Regex::new(r"^\w+$").unwrap();
-    assert!(!pokes.is_empty() && pokes.iter().all(|c| word.is_match(c)), "a poke_multiwait call without the object: {pokes:?}");
+        Regex::new(r"poke_multiwait_key\((.*?)\);").unwrap().captures_iter(&source).map(|c| c[1].to_string()).collect();
+    let object = Regex::new(r"^(\w+|ARG\(\d\))$").unwrap();
+    assert!(!pokes.is_empty() && pokes.iter().all(|c| object.is_match(c) && c != "0"), "a poke_multiwait_key call without the object: {pokes:?}");
 }
 
-/// A WaitAny is woken only by an object some holder links into a multi-wait (nn_os_sync.c poke_multiwait), compiled
-/// with a harness that counts WakeAllConditionVariable and every object lookup: an unwatched change wakes no WaitAny;
-/// link, unlink, unlink all and move all keep the counts by address; a re-initialized watched event still wakes;
-/// finalize before unlink resurrects nothing; no watched-target lookups and no lookups under mw_lock; WaitAny's scan
-/// (try, timed, untimed) reaches no spin, timed wait or vcore call under mw_lock; an allocation failure keeps wakes.
+/// What WaitAny's scan calls in libs under mw_lock never blocks: the reads of LIBS_SCAN_READS reach no futex wait,
+/// sleep, yield or lock, nor does an event wait that only tries (TryWaitImpl, which WaitImpl returns before anything
+/// else when asked to try). Shown to catch a wait put into each.
+#[test]
+fn multiwait_scan_libs_reads() {
+    let blocking = Regex::new(r"\b(Futex\w*|SleepNs|LockWord\w*|LockMutex|Wait\w*Impl|nanosleep|clock_nanosleep|sched_yield|os_yield|syscall)\s*\(").unwrap();
+    for (f, file) in LIBS_SCAN_READS {
+        let src = read(file);
+        let body = block(&src, &format!("{f}(const void*"));
+        assert!(!blocking.is_match(body), "{f} ({file}) can block: {body}");
+        assert!(blocking.is_match(&body.replacen('{', "{ detail::FutexWait(nullptr, 0);", 1)), "the check missed a futex wait in {f}");
+    }
+    let ev = read("libs/src/os/os_Event.cpp");
+    let wait = block(&ev, "bool nn_os_event_wait(");
+    assert!(wait.contains("WaitImpl(") && wait.contains("try_only)"), "nn_os_event_wait does not pass try_only to WaitImpl: {wait}");
+    let imp = block(&ev, "bool WaitImpl(");
+    let first = imp[imp.find('{').unwrap() + 1..].trim_start();
+    assert!(first.starts_with("if (tryOnly) return TryWaitImpl(e);"), "WaitImpl does something before a try returns: {imp}");
+    let try_ = block(&ev, "bool TryWaitImpl(");
+    assert!(!blocking.is_match(try_), "TryWaitImpl can block: {try_}");
+    assert!(blocking.is_match(&try_.replacen('{', "{ detail::SleepNs(1);", 1)), "the check missed a sleep in TryWaitImpl");
+}
+
+/// A WaitAny is woken only by an object some holder links into a multi-wait (nn_os_sync.c poke_multiwait_key), compiled
+/// with a harness that counts the wakes and every read of an object's state (libs' objects faked by address): an
+/// unwatched change wakes no WaitAny; link, unlink, unlink all and move all keep the counts by address and read no
+/// object; a re-initialized watched event still wakes; WaitAny's scan (try, timed, untimed; manual and auto-clear
+/// events, every holder kind) only tries event waits and sleeps only letting mw_lock go; an allocation failure keeps wakes.
 #[test]
 fn multiwait_wake() {
     let source = read("runtime/nn_os_sync.c");

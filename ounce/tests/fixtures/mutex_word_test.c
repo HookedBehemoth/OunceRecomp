@@ -1,117 +1,116 @@
-
+/* libs' nn::os mutex (libs/src/os/os_Mutex.cpp) through its C interface (nn/os/os_SyncApi.h), with pthreads: its state
+   is in the guest's MutexType (the owner's thread id, the recursion count, the futex word: 0 free, 1 held, 2 held with
+   sleepers). Threads lock and unlock shared mutexes (recursively too) around plain counters; sleepers are woken; a
+   count past the old 11-bit field holds; another thread's try fails and its unlock is ignored; release_all and relock
+   (a condition variable's wait) keep the count. */
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <time.h>
-#include <emmintrin.h>
-typedef long LONG;
-typedef struct { pthread_mutex_t m; } os_mutex;
-typedef struct { pthread_cond_t c; } os_cond;
-typedef struct HosThread HosThread;
-typedef struct { uint64_t x[31]; } Ctx;
-static void os_mutex_lock(os_mutex *l) { pthread_mutex_lock(&l->m); }
-static void os_mutex_unlock(os_mutex *l) { pthread_mutex_unlock(&l->m); }
-static void os_cond_signal(os_cond *c) { pthread_cond_signal(&c->c); }
-static void os_cond_broadcast(os_cond *c) { pthread_cond_broadcast(&c->c); }
-static void crit_wake(void *p) { (void)p; }
-#define os_atomic_inc(p) __atomic_add_fetch((p), 1, __ATOMIC_SEQ_CST)
-static int64_t hos_now_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000000000LL + t.tv_nsec; }
-static int hos_cv_sleep(void *cv, void *lk, unsigned ms) {
-    struct timespec t; clock_gettime(CLOCK_REALTIME, &t);
-    t.tv_nsec += (long)ms * 1000000L; t.tv_sec += t.tv_nsec / 1000000000L; t.tv_nsec %= 1000000000L;
-    return pthread_cond_timedwait(&((os_cond *)cv)->c, &((os_mutex *)lk)->m, &t) == 0;
-}
-static HosThread *hos_self(void) { return NULL; }
-static const char *hos_thread_name(HosThread *t) { (void)t; return "?"; }
-static int logs;
-static void hos_log(const char *f, ...) { (void)f; logs++; }
-static void hos_fatal(Ctx *c, const char *f, ...) { (void)c; puts(f); exit(1); }
-static uint8_t guest[4096] __attribute__((aligned(64)));
-#define GP(a) ((void *)(guest + (uint32_t)(a)))
-enum { K_MUTEX = 1 };
-typedef struct Obj { uint64_t key; int kind; os_mutex lk; os_cond cv; int count, mwait, reserved;
-                     int spin_misses, spin_waits; } Obj;
-static Obj objs[16];
-static Obj *obj_nockpt(uint64_t key, int kind) { Obj *o = &objs[key / 64]; o->key = key; o->kind = kind; return o; }
-static int64_t spin_ns(void) { return 2000; }
-static int spin_begin(Obj *o, int *misses) { *misses = o->spin_misses; return 1; }
-static void spin_end(Obj *o, int misses, int ok) { (void)o; (void)misses; (void)ok; }
-@SECTION@
-enum { THREADS = 8, ROUNDS = 200000, MUTEXES = 4 };
+
+#include "nn/os/os_SyncApi.h"
+
+enum { THREADS = 8, ROUNDS = 200000, MUTEXES = 4, SLEEPERS = 4 };
+/* (MutexType: 0x20 bytes) */
+static _Alignas(16) uint8_t mutexes[MUTEXES][0x20];
+static _Alignas(16) uint8_t one[0x20];
 static long counters[MUTEXES];
+
+static uint32_t state_of(const void *m, uint32_t *owner, uint32_t *count) {
+    uint32_t o, c, s;
+    nn_os_mutex_debug_info(m, &o, &c, &s);
+    if (owner) *owner = o;
+    if (count) *count = c;
+    return s;
+}
+
 static void *worker(void *arg) {
     unsigned r = (unsigned)(uintptr_t)arg * 2654435761u;
     for (int i = 0; i < ROUNDS; i++) {
         r = r * 1103515245u + 12345u;
-        const uint64_t key = 64 * (1 + (r >> 8) % MUTEXES);
-        mx_lock(key, NULL);
-        if (r & 0x10000) mx_lock(key, NULL);   /* (again by its owner) */
-        counters[key / 64 - 1]++;
-        if (r & 0x10000) mx_unlock(key);
-        mx_unlock(key);
+        const unsigned k = (r >> 8) % MUTEXES;
+        nn_os_mutex_lock(mutexes[k]);
+        if (r & 0x10000) nn_os_mutex_lock(mutexes[k]);   /* (again by its owner) */
+        counters[k]++;
+        if (r & 0x10000) nn_os_mutex_unlock(mutexes[k]);
+        nn_os_mutex_unlock(mutexes[k]);
     }
     return NULL;
 }
-static volatile int stage;
-static void *owed_waiter(void *arg) {   /* (a condition variable's waiter the signal reserved the mutex for) */
+
+static long slept;
+static void *sleeper(void *arg) {
     (void)arg;
-    while (stage < 1) _mm_pause();
-    mx_relock(obj_nockpt(64 * 5, K_MUTEX), 1, 1);
-    stage = 2;
-    mx_unlock(64 * 5);
+    nn_os_mutex_lock(one);
+    slept++;
+    nn_os_mutex_unlock(one);
     return NULL;
 }
+
+static int other_try, other_unlocked;
+static void *other(void *arg) {
+    (void)arg;
+    other_try = nn_os_mutex_try_lock(one);
+    if (other_try) nn_os_mutex_unlock(one);
+    nn_os_mutex_unlock(one);   /* (not its owner: ignored) */
+    other_unlocked = 1;
+    return NULL;
+}
+static int try_from_another(void) {
+    pthread_t t;
+    pthread_create(&t, NULL, other, NULL);
+    pthread_join(t, NULL);
+    return other_try;
+}
+
 int main(void) {
-    for (int i = 0; i < 16; i++) {
-        pthread_mutex_init(&objs[i].lk.m, NULL);
-        pthread_cond_init(&objs[i].cv.c, NULL);
-    }
+    for (int i = 0; i < MUTEXES; i++) nn_os_mutex_init(mutexes[i], true, 0);
     pthread_t t[THREADS];
     for (int i = 0; i < THREADS; i++) pthread_create(&t[i], NULL, worker, (void *)(uintptr_t)(i + 1));
     for (int i = 0; i < THREADS; i++) pthread_join(t[i], NULL);
     long total = 0;
     for (int i = 0; i < MUTEXES; i++) total += counters[i];
     if (total != (long)THREADS * ROUNDS) { printf("FAIL: %ld increments under the mutexes, want %ld\n", total, (long)THREADS * ROUNDS); return 1; }
-    for (int i = 1; i <= MUTEXES; i++)
-        if (*mx_word(64 * i) & ~MX_SLOW) { printf("FAIL: mutex %d left held (%#x)\n", i, *mx_word(64 * i)); return 1; }
-
-    /* counts past the field's 2047 */
-    const uint64_t deep = 64 * 6;
-    for (int i = 0; i < 3000; i++) mx_lock(deep, NULL);
-    for (int i = 0; i < 2999; i++) mx_unlock(deep);
-    if (!(*mx_word(deep) & MX_CNT)) { puts("FAIL: a mutex locked 3000 times was free after 2999 unlocks"); return 1; }
-    mx_unlock(deep);
-    if (*mx_word(deep)) { printf("FAIL: a mutex locked and unlocked 3000 times is %#x\n", *mx_word(deep)); return 1; }
-
-    /* reserved for a woken waiter: a fast lock and a try by another thread both fail; the waiter takes it */
-    const uint64_t res = 64 * 5;
-    mx_lock(res, NULL);
-    pthread_t w;
-    pthread_create(&w, NULL, owed_waiter, NULL);
-    Obj *m = obj_nockpt(res, K_MUTEX);
-    mx_reserve(m);
-    mx_give(res, mx_word(res));   /* (the signaller's unlock) */
-    uint32_t v = 0;
-    if (__atomic_compare_exchange_n(mx_word(res), &v, 99 | MX_ONE, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
-        puts("FAIL: a fast lock took a mutex owed to a woken waiter"); return 1;
+    for (int i = 0; i < MUTEXES; i++) {
+        uint32_t owner, count;
+        const uint32_t s = state_of(mutexes[i], &owner, &count);
+        if (s || owner) { printf("FAIL: mutex %d left held (state %u, owner %u, count %u)\n", i, s, owner, count); return 1; }
     }
-    if (mx_take(m, mx_word(res), mx_id(), 0)) { puts("FAIL: a slow lock took a mutex owed to a woken waiter"); return 1; }
-    stage = 1;
-    pthread_join(w, NULL);
-    if (stage != 2 || m->reserved) { puts("FAIL: the owed waiter did not take its mutex"); return 1; }
-    mx_lock(res, NULL);   /* (and after its unlock, anyone) */
-    mx_unlock(res);
-    if (*mx_word(res)) { printf("FAIL: the reserved mutex is %#x at the end, want 0\n", *mx_word(res)); return 1; }
 
-    /* a word naming no thread (memory never initialized as a mutex) is taken as free */
-    const uint64_t junk = 64 * 7;
-    *mx_word(junk) = 0x00012345u | (3u << 20);
-    mx_lock(junk, NULL);
-    if ((*mx_word(junk) & MX_ID) != mx_id()) { puts("FAIL: a word naming no thread was not taken"); return 1; }
-    mx_unlock(junk);
+    /* sleepers: held while SLEEPERS threads lock it, the word goes to 2 (held with sleepers), and the unlock wakes them all */
+    nn_os_mutex_init(one, true, 0);
+    nn_os_mutex_lock(one);
+    pthread_t s[SLEEPERS];
+    for (int i = 0; i < SLEEPERS; i++) pthread_create(&s[i], NULL, sleeper, NULL);
+    for (int i = 0; i < 2000 && state_of(one, NULL, NULL) != 2; i++) nanosleep(&(struct timespec){0, 1000000}, NULL);
+    if (state_of(one, NULL, NULL) != 2) { puts("FAIL: a mutex with threads waiting on it is not marked as having sleepers"); return 1; }
+    nn_os_mutex_unlock(one);
+    for (int i = 0; i < SLEEPERS; i++) pthread_join(s[i], NULL);
+    if (slept != SLEEPERS || state_of(one, NULL, NULL)) { printf("FAIL: %ld of %d sleepers took the mutex, its word %u\n", slept, SLEEPERS, state_of(one, NULL, NULL)); return 1; }
+
+    /* counts past the old field's 2047 */
+    for (int i = 0; i < 3000; i++) nn_os_mutex_lock(one);
+    for (int i = 0; i < 2999; i++) nn_os_mutex_unlock(one);
+    uint32_t count;
+    if (!state_of(one, NULL, &count) || count != 1 || !nn_os_mutex_is_locked_by_current_thread(one)) {
+        puts("FAIL: a mutex locked 3000 times was not held once after 2999 unlocks"); return 1;
+    }
+    /* held: another thread's try fails and its unlock changes nothing */
+    if (try_from_another() || !other_unlocked || !nn_os_mutex_is_locked_by_current_thread(one)) {
+        puts("FAIL: another thread took or let go a held mutex"); return 1;
+    }
+    nn_os_mutex_unlock(one);
+    if (state_of(one, NULL, NULL)) { puts("FAIL: a mutex locked and unlocked 3000 times is still held"); return 1; }
+    if (!try_from_another()) { puts("FAIL: another thread's try failed on a free mutex"); return 1; }
+
+    /* a condition variable's wait: release_all lets it go whatever its count, relock takes the count back */
+    for (int i = 0; i < 3; i++) nn_os_mutex_lock(one);
+    const int n = nn_os_mutex_release_all(one);
+    if (n != 3 || state_of(one, NULL, NULL) || !try_from_another()) { printf("FAIL: release_all gave %d (want 3) and left the mutex held\n", n); return 1; }
+    nn_os_mutex_relock(one, n);
+    for (int i = 0; i < 3; i++) nn_os_mutex_unlock(one);
+    if (state_of(one, NULL, NULL)) { puts("FAIL: relock did not restore the count: the mutex is held after as many unlocks"); return 1; }
     printf("ok: %d threads x %d recursive lock pairs on %d mutexes\n", THREADS, ROUNDS, MUTEXES);
     return 0;
 }

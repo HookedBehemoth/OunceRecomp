@@ -1,4 +1,4 @@
-/* runtime/nvn_layout.c's nvn_tex_level0_linear against a byte-by-byte block-linear address, for the shapes the game's
+/* nvn_tex_level0_linear (libs/src/ounce/ounce_NvnLayout.cpp) against a byte-by-byte block-linear address, for the shapes the game's
    patches deswizzle (the sky tables: 2D and 3D RGBA16F; terrain tiles: 260 x 260 arrays, BC and plain) and odd widths */
 #include "rx_nvn.h"
 #include <stdio.h>

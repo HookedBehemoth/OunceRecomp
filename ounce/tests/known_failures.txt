@@ -1,11 +1,3 @@
 # cargo test's checks that fail on the branch today, each with why. ounce verify fails on any other failure, and names
 # one of these that passes again: take it off then. Add a line only with the cause, never to make verify pass.
 # ("<test name>  # why"; the names as cargo test prints them)
-session::tests::typed_calls_against_the_summaries  # lift/src/session.rs:656: an empty summary list indexed (the lift's typed calls changed)
-nvn::command_handles  # runtime/nvn_handles.c is gone: the test reads the old file
-nvn::deswizzle  # runtime/nvn_layout.c is gone: the test reads the old file
-os::multiwait_wake  # its anchor "static void poke_multiwait(" is gone from runtime/nn_os_sync.c
-os::mutex_word  # its anchor "mutex state in the guest's MutexType" is gone from the runtime
-os::multiwait_scan_has_no_scheduling_point  # its control's anchor in event_signal is gone
-host_reads::funcs  # hos_func_<address> calls not declared in the list the test expects
-host_reads::guest_calls_declared  # eng_jobs_view is not defined in runtime/*.c

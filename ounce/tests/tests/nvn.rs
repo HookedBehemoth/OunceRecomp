@@ -1,8 +1,7 @@
-//! The native NVN layer (runtime/nvn_native.c, nvn_layout.c), the render-target pool (nn_applet.c) and the host copies the game asks for (nn_libc.c, nn_fs.c, nn_video.c), compiled from
+//! The native NVN layer (runtime/nvn_native.c, libs' ounce_NvnLayout.cpp and ounce_NvnHandles.cpp), the render-target pool (nn_applet.c) and the host copies the game asks for (nn_libc.c, nn_fs.c, nn_video.c), compiled from
 //! the source as it is around authored memory. No game or GPU.
 
 use ounce_tests::*;
-use regex::Regex;
 use std::path::PathBuf;
 
 /// The direct typed Vulkan command ABI (renderer/api/gpu_cmd_api.h + renderer/vk_cmd_api.cpp): every slot is covered
@@ -22,18 +21,31 @@ fn gpu_cmd_api() {
     run(&mut clean(&exe));
 }
 
-/// Direct host command-handle table (runtime/nvn_handles.c): publish, lock-free lookup, control-memory range
-/// retirement, ABA-safe generation bumps, and explicit handle finalization.
+/// a source of libs' ounce library (libs/src/ounce, C++ behind a C header) compiled into t as an object, with
+/// libs/meson.build's flags and include folders for it
+fn ounce_object(t: &Tmp, rel: &str) -> String {
+    let src = path(rel);
+    let obj = t.join(&format!("{}.o", src.file_stem().unwrap().to_string_lossy()));
+    compile(
+        &cxx(),
+        &["-c", "-std=c++20", "-O2", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
+          &inc("libs/include"), &inc("renderer/api"), &inc("runtime"), &inc("runtime/os"), src.to_str().unwrap()],
+        &obj,
+    );
+    obj.display().to_string()
+}
+
+/// Direct host command-handle table (runtime/nvn_handles.h, libs/src/ounce/ounce_NvnHandles.cpp): publish, lock-free
+/// lookup, control-memory range retirement, ABA-safe generation bumps, and explicit handle finalization.
 #[test]
 fn command_handles() {
     let t = Tmp::new("nvn-handles");
+    let handles = ounce_object(&t, "libs/src/ounce/ounce_NvnHandles.cpp");
     let exe = compile(
         &cc(),
         &["-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror",
           &inc("runtime"), &inc("runtime/os"),
-          fixture_path("nvn_handles_test.c").to_str().unwrap(),
-          path("runtime/nvn_handles.c").to_str().unwrap(),
-          path("runtime/os/os_linux.c").to_str().unwrap()],
+          fixture_path("nvn_handles_test.c").to_str().unwrap(), &handles],
         &t.join("fixture"),
     );
     run(&mut clean(&exe));
@@ -48,14 +60,15 @@ fn build(t: &Tmp, compiler: &str, name: &str, text: &str, flags: &[&str], tail: 
     compile(compiler, &args, &t.join("fixture"))
 }
 
-/// nvn_layout.c's block-linear to linear copy (fixtures/nvn_deswizzle_test.c).
+/// The block-linear to linear copy (renderer/api/rx_nvn.h, libs/src/ounce/ounce_NvnLayout.cpp; fixtures/nvn_deswizzle_test.c).
 #[test]
 fn deswizzle() {
     let t = Tmp::new("deswizzle");
+    let layout = ounce_object(&t, "libs/src/ounce/ounce_NvnLayout.cpp");
     let exe = compile(
         &cc(),
         &["-std=c11", "-Wall", "-Wextra", "-Werror", &inc("runtime"), &inc("renderer/api"), "-Wno-unused-parameter",
-          "-Wno-sign-compare", fixture_path("nvn_deswizzle_test.c").to_str().unwrap(), path("runtime/nvn_layout.c").to_str().unwrap()],
+          "-Wno-sign-compare", fixture_path("nvn_deswizzle_test.c").to_str().unwrap(), &layout],
         &t.join("fixture"),
     );
     run(&mut clean(&exe));
