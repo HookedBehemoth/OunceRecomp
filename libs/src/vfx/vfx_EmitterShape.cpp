@@ -63,20 +63,6 @@ f32 CalcFillRadius(f32 voidRatio, Random* pRandom) {
     return square <= 0.0f ? 0.0f : std::sqrt(square);
 }
 
-// f_81464360: a point of the ring, and a random point of a ball around it
-void CalcRingPosition(nn::util::Float3* pOut, f32 sinA, f32 cosA, const nn::util::Float3& radius,
-                      const nn::util::Float3& scale, f32 jitter, Random* pRandom) {
-    const f32 height = pRandom->GetF32Signed();
-    const f32 ring = std::sqrt(std::fma(-height, height, 1.0f));
-    const f32 turn = pRandom->GetF32();
-    f32 sin = 0.0f;
-    f32 cos = 0.0f;
-    nn::util::VectorSinCosEst(&sin, &cos, (turn + turn) * Pi);
-    pOut->z = std::fma(cosA, radius.z * scale.z, jitter * (ring * sin));
-    pOut->x = std::fma(sinA, radius.x * scale.x, jitter * (ring * cos));
-    pOut->y = jitter * height + 0.0f;
-}
-
 // f_814645e0: a point of the arc's rim, outward
 void CalcRingRim(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info, f32 arc,
                  f32 startArc, bool isStartRandom, const nn::util::Float3& radius, const nn::util::Float3& scale,
@@ -133,6 +119,20 @@ nn::util::Float3 CalcSpherePoint(EmitShapeInfo& info, s32 arcOpeningType, f32 lo
 }
 
 }  // namespace
+
+// f_81464360: a point of the ring, and a random point of a ball around it
+void CalcRingPosition(nn::util::Float3* pOut, f32 sinA, f32 cosA, const nn::util::Float3& radius,
+                      const nn::util::Float3& scale, f32 jitter, Random* pRandom) {
+    const f32 height = pRandom->GetF32Signed();
+    const f32 ring = std::sqrt(std::fma(-height, height, 1.0f));
+    const f32 turn = pRandom->GetF32();
+    f32 sin = 0.0f;
+    f32 cos = 0.0f;
+    nn::util::VectorSinCosEst(&sin, &cos, (turn + turn) * Pi);
+    pOut->z = std::fma(cosA, radius.z * scale.z, jitter * (ring * sin));
+    pOut->x = std::fma(sinA, radius.x * scale.x, jitter * (ring * cos));
+    pOut->y = jitter * height + 0.0f;
+}
 
 // f_81464bc0: turns +y to the axis (0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z) by the shortest rotation
 void RotateYToAxis(nn::util::Float3* pVector, s32 axisType) {

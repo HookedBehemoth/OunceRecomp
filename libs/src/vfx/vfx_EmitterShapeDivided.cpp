@@ -1,6 +1,7 @@
 // The shapes that emit at even divisions: EmitterDivide16 (a line), EmitterDivide32 and EmitterDivide64 (a table's
 // vertices on a sphere) and EmitterDivideCircle.
 #include <cmath>
+#include <cstdlib>
 #include <initializer_list>
 
 #include "engine/engine_Calls.h"
@@ -10,6 +11,7 @@
 #include "nn/vfx/vfx_Random.h"
 #include "nn/vfx/vfx_StatefulModules.h"
 #include "nn/vfx/vfx_System.h"
+#include "vfx_VectorEst.h"
 
 namespace nn::vfx {
 namespace {
@@ -23,13 +25,6 @@ bool FindAll(std::initializer_list<FindResult> results) {
         if (result != FindResult::Found) return false;
     }
     return true;
-}
-
-nn::util::Float3 Normalize(const nn::util::Float3& v) {
-    const f32 lengthSq = v.x * v.x + v.y * v.y + v.z * v.z;
-    if (lengthSq == 0.0f) return {0.0f, 0.0f, 0.0f};
-    const f32 inverse = 1.0f / std::sqrt(lengthSq);
-    return {v.x * inverse, v.y * inverse, v.z * inverse};
 }
 
 // The first vertex of a table of this many (engine::pDivide32Vertices: f_8127d070, engine::pDivide64Vertices:
@@ -201,30 +196,32 @@ bool EmitterDivideSphereModule<Is64>::OnEmitShape(nn::util::Float3* pOutPosition
         m_DivisionCount = count;
     }
     const nn::util::Float3* pVertices = Is64 ? FindDivide64Vertices(count) : FindDivide32Vertices(count);
-    bool isEmitted = false;
-    if (pVertices != nullptr && m_Division >= 0 && m_Division < count) {
-        nn::util::Float3 vertex = pVertices[m_Division];
-        isEmitted = IsInsideLatitude(*m_pLatitudeArc, vertex);
-        if (isEmitted) {
-            RotateYToAxis(&vertex, *m_pLatitudeAxisType);
-            const nn::util::Float4& setScale = info.pEmitterSet->GetVector2c0();
-            const nn::util::Float3& radius = *m_pRadius;
-            const nn::util::Float3& scale = *m_pScale;
-            const nn::util::Float3 unit = GetRandomUnitVector(info.pRandom);
-            const f32 jitter = *m_pPositionRandom;
-            nn::util::Float3 direction{vertex.x + jitter * unit.x, vertex.y + jitter * unit.y,
-                                       vertex.z + jitter * unit.z};
-            if (direction.x == 0.0f && direction.y == 0.0f && direction.z == 0.0f) {
-                const f32 x = info.pRandom->GetF32Signed();
-                const f32 y = info.pRandom->GetF32Signed();
-                const f32 z = info.pRandom->GetF32Signed();
-                direction = {x, (x == 0.0f && y == 0.0f && z == 0.0f) ? 1.0f : y, z};
-            }
-            *pOutDirection = Normalize(direction);
-            *pOutPosition = {jitter * unit.x + radius.x * scale.x * setScale.x * vertex.x,
-                             jitter * unit.y + radius.y * scale.y * setScale.y * vertex.y,
-                             jitter * unit.z + radius.z * scale.z * setScale.z * vertex.z};
+    // (a count without a table: the centre; an index outside the table aborts, std::array::at)
+    nn::util::Float3 vertex{0.0f, 0.0f, 0.0f};
+    if (pVertices != nullptr) {
+        if (m_Division < 0 || m_Division >= count) std::abort();
+        vertex = pVertices[m_Division];
+    }
+    const bool isEmitted = IsInsideLatitude(*m_pLatitudeArc, vertex);
+    if (isEmitted) {
+        RotateYToAxis(&vertex, *m_pLatitudeAxisType);
+        const nn::util::Float4& setScale = info.pEmitterSet->GetVector2c0();
+        const nn::util::Float3& radius = *m_pRadius;
+        const nn::util::Float3& scale = *m_pScale;
+        const nn::util::Float3 unit = GetRandomUnitVector(info.pRandom);
+        const f32 jitter = *m_pPositionRandom;
+        nn::util::Float3 direction{vertex.x + jitter * unit.x, vertex.y + jitter * unit.y,
+                                   vertex.z + jitter * unit.z};
+        if (direction.x == 0.0f && direction.y == 0.0f && direction.z == 0.0f) {
+            const f32 x = info.pRandom->GetF32Signed();
+            const f32 y = info.pRandom->GetF32Signed();
+            const f32 z = info.pRandom->GetF32Signed();
+            direction = {x, (x == 0.0f && y == 0.0f && z == 0.0f) ? 1.0f : y, z};
         }
+        *pOutDirection = NormalizeEst(direction);
+        *pOutPosition = {jitter * unit.x + radius.x * scale.x * setScale.x * vertex.x,
+                         jitter * unit.y + radius.y * scale.y * setScale.y * vertex.y,
+                         jitter * unit.z + radius.z * scale.z * setScale.z * vertex.z};
     }
     const s32 next = m_Division + 1;
     m_Division = next == m_DivisionCount ? 0 : next;
@@ -271,8 +268,8 @@ void EmitterDivideCircleModule::OnEmitBatch(EmitBatchInfo& info, s32) {
     s32 count = *m_pDivisionNum;
     if (*m_pEmissionType == 0 && *m_pDivisionNumRandom > 0) {
         const f32 random = info.pRandom->GetF32();
-        count -= static_cast<s32>(static_cast<f32>(*m_pDivisionNumRandom) / 100.0f * (random + -ArcRandomMargin) *
-                                  static_cast<f32>(count));
+        count -= static_cast<s32>((static_cast<f32>(static_cast<u32>(*m_pDivisionNumRandom)) / 100.0f) *
+                                  ((random + -ArcRandomMargin) * static_cast<f32>(count)));
         if (count < 2) count = 1;
     }
     m_DivisionCount = count;
@@ -292,13 +289,14 @@ bool EmitterDivideCircleModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::
                                             EmitShapeInfo& info) {
     s32 division = m_Division;
     if (*m_pEmissionType == 1) {
-        division = static_cast<s32>((info.pRandom->GetF32() + -ArcRandomMargin) * static_cast<f32>(m_DivisionCount));
+        division = static_cast<s32>(
+            std::floor((info.pRandom->GetF32() + -ArcRandomMargin) * static_cast<f32>(m_DivisionCount)));
     }
     const f32 start = *m_pIsStartArcRandom != 0 ? m_RandomStartArc : *m_pStartArc;
     const f32 randomArc = *m_pRandomArc;
     const f32 arc = *m_pArc;
-    const f32 degrees =
-        randomArc * info.pRandom->GetF32Signed() + start + m_ArcStep * static_cast<f32>(division) + arc * -0.5f;
+    const f32 degrees = randomArc * info.pRandom->GetF32Signed() +
+                        (std::fma(static_cast<f32>(division), m_ArcStep, start) + arc * -0.5f);
     f32 sin = 0.0f;
     f32 cos = 0.0f;
     nn::util::VectorSinCosEst(&sin, &cos, degrees * DegreesToRadians);
@@ -308,18 +306,9 @@ bool EmitterDivideCircleModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::
     const nn::util::Float3& radius = *m_pRadius;
     const nn::util::Float3 scale{setScale.x * m_pShapeScale->x, setScale.y * m_pShapeScale->y,
                                  setScale.z * m_pShapeScale->z};
-    const f32 jitter = *m_pPositionRandom;
-    const f32 height = info.pRandom->GetF32Signed();
-    const f32 ringRadius = std::sqrt(1.0f - height * height);
-    f32 jitterSin = 0.0f;
-    f32 jitterCos = 0.0f;
-    const f32 turn = info.pRandom->GetF32();
-    nn::util::VectorSinCosEst(&jitterSin, &jitterCos, (turn + turn) * 3.1415927f);
-    pOutPosition->x = jitter * ringRadius * jitterCos + radius.x * scale.x * sin;
-    pOutPosition->y = jitter * height + 0.0f;
-    pOutPosition->z = jitter * ringRadius * jitterSin + radius.z * scale.z * cos;
+    CalcRingPosition(pOutPosition, sin, cos, radius, scale, *m_pPositionRandom, info.pRandom);
     // the ring's direction (f_81464530): normalized twice
-    *pOutDirection = Normalize(Normalize({sin, 0.0f, cos}));
+    *pOutDirection = NormalizeEst(NormalizeEst({sin, 0.0f, cos}));
 
     if (*m_pEmissionType != 1) {
         const s32 next = m_Division + 1;
