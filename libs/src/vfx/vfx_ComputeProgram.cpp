@@ -34,7 +34,10 @@ bool BindComputeViewBlock(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info, s8 sl
 
 }  // namespace
 
-const nn::gfx::Shader* EmitterOwner::BindComputeState(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info) const {
+const nn::gfx::Shader* EmitterOwner::BindComputeState(nn::gfx::CommandBuffer* pEngineCmd, Emitter* pEmitter,
+                                                     ComputeInfo& info) const {
+    nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pEngineCmd);
+    nn::gfx::CommandBuffer* pCmd = &command;
     const s32 variation = computeVariationIndices[info.program];
     if (variation < 0 || static_cast<u32>(variation) >= computeShaderCount) return nullptr;
     const nn::gfx::Shader* pShader = ppComputeShaders[variation];
@@ -47,6 +50,10 @@ const nn::gfx::Shader* EmitterOwner::BindComputeState(nn::gfx::CommandBuffer* pC
     if (record.textureCSlot != -1 && info.textures.textureC.IsValid() && info.textures.samplerC.IsValid()) {
         pCmd->SetTextureAndSampler(record.textureCSlot, nn::gfx::ShaderStage_Compute, info.textures.textureC,
                                    info.textures.samplerC);
+    }
+    // f_812adc60
+    for (CallbackObject* pObj : info.pSystem->ComputeProgramCallbacksRef()) {
+        pObj->OnComputeProgram(pEngineCmd, pEmitter, pShader, info);
     }
     return pShader;
 }

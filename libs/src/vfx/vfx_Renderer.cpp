@@ -269,6 +269,10 @@ void Renderer::AfterDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
     for (CallbackObject* pObj : info.pSystem->RendererPostCallbacksRef()) pObj->OnRendererPost(pCmd, this, info);
 }
 
+void Renderer::ComputeModules(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info) {
+    for (const u8 index : m_ModuleLists[4]) m_ppModules[index]->OnCompute(pCmd, info);
+}
+
 void Renderer::PrepareModules(RenderInfo& info) {
     for (const u8 index : m_ModuleLists[static_cast<u8>(ModuleSlot::Prepare)]) m_ppModules[index]->OnPrepare(this, info);
 }

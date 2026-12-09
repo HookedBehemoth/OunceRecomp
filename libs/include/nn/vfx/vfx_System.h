@@ -332,7 +332,7 @@ public:
     virtual void OnPassBind(nn::gfx::CommandBuffer*, Renderer*, s32 drawPass, u64 passBit, CallbackDrawArgs&) {}  // +0x140: PassBind
     virtual void OnRendererPost(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) {}  // +0x148: RendererPost
     virtual bool CheckCompute(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) { return true; }  // +0x150: ComputeCheck
-    virtual void OnComputeProgram(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}  // +0x158: ComputeProgram
+    virtual void OnComputeProgram(nn::gfx::CommandBuffer*, Emitter*, const nn::gfx::Shader*, ComputeInfo&) {}  // +0x158: ComputeProgram
     virtual void OnComputeBind(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}  // +0x160: ComputeBind
     virtual void OnComputePost(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}  // +0x168: ComputePost
     virtual void OnEmitterSetCalcBegin(EmitterSet*, EmitterSetCalcInfo&) {}  // +0x170: EsetCalcBegin
@@ -886,7 +886,7 @@ public:
     // Binds the owner's compute program for info.program, the view's block and the system's texture C
     // (vfx_ComputeProgram.cpp). False: the emitter can't run, and nothing more is bound or dispatched.
     /// The program, the view's block and the noise texture. null: no program, or no room for the block
-    const nn::gfx::Shader* BindComputeState(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info) const;
+    const nn::gfx::Shader* BindComputeState(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info) const;
 };
 static_assert(NN_OFFSETOF(EmitterOwner, pState) == 0x30);
 static_assert(NN_OFFSETOF(EmitterOwner, computeRingSlots) == 0x50);
@@ -1099,7 +1099,7 @@ public:
 
     void Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi);
     /// The same for an emitter the engine made
-    void DispatchCompute(nn::gfx::CommandBuffer& command, ComputeInfo& info);
+    void DispatchCompute(nn::gfx::CommandBuffer& command, ComputeInfo& info);   // vfx_compute_2x1
 
     /// The emitter's scale, rotation and translation, without its set's matrix
     nn::util::MatrixColumnMajor4x3f CalcLocalMatrix() const;
@@ -1945,6 +1945,10 @@ public:
     CallbackList& RendererCheckCallbacksRef() { return m_RendererCheck; }
     CallbackList& RendererCheckCmdCallbacksRef() { return m_RendererCheckCmd; }
     CallbackList& ProgramBindCallbacksRef() { return m_ProgramBind; }
+    CallbackList& ComputeProgramCallbacksRef() { return m_ComputeProgram; }
+    CallbackList& ComputeBindCallbacksRef() { return m_ComputeBind; }
+    CallbackList& ComputePostCallbacksRef() { return m_ComputePost; }
+    bool HasComputeProgramCallbacks() const { return m_ComputeProgram.count != 0; }   // f_812ac830
     bool HasProgramBindCallbacks() const { return m_ProgramBind.count != 0; }   // f_812ac800
     CallbackList& RendererBindCallbacksRef() { return m_RendererBind; }
     CallbackList& RendererPostCallbacksRef() { return m_RendererPost; }

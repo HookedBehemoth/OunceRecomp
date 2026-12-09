@@ -347,6 +347,8 @@ public:
     virtual bool OnStart(ModuleStartInfo&) { return true; }             // false: the emitter ends
     virtual void OnAttributeBind(AttributeBindInfo&) {}
     virtual void OnFinalize(const ModuleDestroyInfo&) {}                // +0x478 (f_8124df50)
+    /// A GPU emitter's dispatch (+0x380, the base's f_8124e1f0 is empty); over the event 14 list
+    virtual void OnCompute(nn::gfx::CommandBuffer*, ComputeInfo&) {}
     virtual bool IsEmissionReplaced() const { return false; }           // the emitter's own rate does not count (?)
     virtual s32 ListEntries(EmitterListEntry* pOut) { return 0; }       // returns how many
     // Which events it has
@@ -472,6 +474,9 @@ public:
     /// What a kind of renderer gives back (vtable +0x548; the base's f_81252360 and the particle renderer's are empty)
     virtual void OnFinalize(const ModuleDestroyInfo&) {}
     bool IsAllocatorGiven() const { return m_IsAllocatorGiven != 0; }   // f_82bea430 (+0x2a8)
+    /// A GPU emitter's dispatch (+0x3a0, the base's is empty), then its draw modules' (+0x4f8: list 4, f_81252a40)
+    virtual void OnCompute(nn::gfx::CommandBuffer*, ComputeInfo&) {}
+    void ComputeModules(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info);
 
     // Its values: "<its resource's class>/<name>" among its emitter's (vfx_renderer_find_float, vtable +0x18 / +0x28
     // / +0x40 / +0x48), and a particle value by its channel's id (+0xd0)

@@ -23,6 +23,7 @@ class Emitter;
 class Resource;
 struct InitContext;
 struct ModuleDestroyInfo;
+struct ComputeInfo;
 struct RenderInfo;
 struct RendererCalcInfo;
 struct RendererPostCalcInfo;
@@ -91,6 +92,7 @@ public:
     virtual void OnCalc(f32 step, RendererCalcInfo&) {}                // +0x318
     virtual void OnPostCalc(f32 step, RendererPostCalcInfo&) {}        // +0x320
     virtual void OnGpuWrite(GpuWriteInfo&) {}                          // +0x330
+    virtual void OnCompute(nn::gfx::CommandBuffer*, ComputeInfo&) {}   // +0x338: over the renderer's list 4
     // The draw events (the base's f_81257680, f_81257690, f_812576a0 ...; no module of the game has them)
     virtual void OnPrepare(Renderer*, RenderInfo&) {}                                        // +0x340
     virtual bool Check(Renderer*, RenderInfo&) { return false; }                             // +0x348
