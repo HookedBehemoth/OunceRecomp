@@ -71,6 +71,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_VfxEmissionSettings.cpp',
     'src/gsys/gsys_VfxInteraction.cpp',
     'src/gsys/gsys_VfxFoliage.cpp',
+    'src/gsys/gsys_VfxEventLink.cpp',
     'src/gsys/gsys_VfxLightRenderer.cpp',
     'src/gsys/gsys_VfxVolumeRenderer.cpp',
     'src/vfx/vfx_ComputeProgram.cpp',

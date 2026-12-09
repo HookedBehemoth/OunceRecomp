@@ -177,6 +177,19 @@ numbers them 0 / 1 / 3 (checked at run time).
   - the position = item +0x20 (kind 2: + half the height along +0x38), put back through the inverse of the particle's
     emitter matrix.
 
+### Event link (custom module 3), C
+
+Module vtable 0x84b3bf68, 0x70 bytes (made by `f_80876170`; OnStart `f_82be87e0`, PostCalc `f_82be8800` at engine slot
++0x340). In libs: `gsys_VfxEventLink.cpp`. Its +0x30..+0x6f is the blur draw module's actor bone (link, animation,
+model, track, slot, frame, skeleton and bone, animation id), found by the same code. In libs it is `VfxActorBone`,
+shared with `VfxBlurDrawModule`.
+- Each PostCalc does what the blur's OnCalc does: take over the set owner's actor, find its bone (the animation's name,
+  else "Spine_1", else "Root") and the track. It also writes the bone's matrix (skeleton vt+0x78, 3x4 rows) to the set
+  as its columns (`vfx_eset_set_matrix`).
+- While the link is alive, an emitter whose time (+0xe8) is not 0 and that has no live particles (+0xd0) stops
+  (`f_812616b0` = Emitter::Stop). Emitter kinds other than 1..3 abort in the engine.
+- Not seen running in the Deku or kokiri samples.
+
 ### The circle shape with divisions
 
 In libs: `EmitterDivideCircle` in `vfx_EmitterShapeDivided.cpp` (vtable 0x848953b8, I: EmitterShapeCircleEvenlyDivided).

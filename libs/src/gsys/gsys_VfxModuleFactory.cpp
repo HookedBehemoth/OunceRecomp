@@ -6,6 +6,7 @@
 #include "gsys/gsys_VfxBlurModule.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxEmissionSettings.h"
+#include "gsys/gsys_VfxEventLink.h"
 #include "gsys/gsys_VfxFoliage.h"
 #include "gsys/gsys_VfxInteraction.h"
 #include "gsys/gsys_VfxLightRenderer.h"
@@ -228,7 +229,7 @@ nn::vfx::ModuleResource* VfxModuleFactory::CreateModule(nn::vfx::InitContext* pC
         case CustomModuleKind::Custom0: return CreateVfxEmissionSettingsResource(pContext);
         case CustomModuleKind::Custom1: return CreateVfxInteractionResource(pContext);
         case CustomModuleKind::Custom2: return CreateVfxFoliageResource(pContext);
-        case CustomModuleKind::Custom3:
+        case CustomModuleKind::Custom3: return CreateVfxEventLinkResource(pContext);
         case CustomModuleKind::Custom5: return AllocateFromContext<CustomModuleResource>(pContext);
         case CustomModuleKind::Custom4: return AllocateFromContext<ELinkParamModuleResource>(pContext);
         default: return nullptr;

@@ -225,11 +225,11 @@ void VfxBlurDrawModule::OnCalc(f32, nn::vfx::RendererCalcInfo& info) {
     if (info.pEmitter == nullptr) return;
     const auto* pUserData = static_cast<const VfxSetUserData*>(info.pEmitterSet->GetUserData());
     if (pUserData == nullptr || pUserData->pOwner == nullptr || pUserData->pOwner->pInfo == nullptr) return;
-    if (!m_Link.IsAlive() && !FindActorModel(*pUserData)) return;
-    UpdateTrack(*pUserData);
+    if (!m_Bone.m_Link.IsAlive() && !m_Bone.FindActorModel(*pUserData)) return;
+    m_Bone.UpdateTrack(*pUserData);
 }
 
-bool VfxBlurDrawModule::FindActorModel(const VfxSetUserData& userData) {
+bool VfxActorBone::FindActorModel(const VfxSetUserData& userData) {
     VfxSetUserDataOwner* pOwner = userData.pOwner;
     if (pOwner == nullptr || !pOwner->link.IsSet() || !pOwner->link.IsAlive()) return false;
     pOwner->link.Touch();
@@ -274,8 +274,9 @@ bool VfxBlurDrawModule::FindActorModel(const VfxSetUserData& userData) {
     return true;
 }
 
-void VfxBlurDrawModule::UpdateTrack(const VfxSetUserData& userData) {
-    if (!m_Link.IsAlive()) return;
+bool VfxActorBone::UpdateTrack(const VfxSetUserData& userData, Matrix34* pBoneMatrix, bool* pIsBoneFound) {
+    if (pIsBoneFound != nullptr) *pIsBoneFound = false;
+    if (!m_Link.IsAlive()) return false;
     nn::os::MutexType* pUseLock = nullptr;
     void* pActor = m_Link.Acquire(&pUseLock);
     if (pActor != nullptr) {
@@ -329,11 +330,13 @@ void VfxBlurDrawModule::UpdateTrack(const VfxSetUserData& userData) {
                 m_Frame = *pModel->pState->GetSlot(static_cast<u32>(m_AnimationSlot)).pFrame;
             }
             if (static_cast<s16>(m_SkeletonIndex) != -1 && m_BoneIndex != 0xffff) {
-                // The bone's matrix (asked for, and not used)
+                // The bone's matrix (the blur asks for it and does not use it)
                 void* pSkeleton = *pModel->ppSkeletons[static_cast<s16>(m_SkeletonIndex)];
                 Matrix34 boneMatrix;
                 engine::CallVirtual<void>("vfx_blur_bone_matrix", 0x78 / 8, pSkeleton, &boneMatrix,
                                           static_cast<s32>(static_cast<s16>(m_BoneIndex)));
+                if (pBoneMatrix != nullptr) *pBoneMatrix = boneMatrix;
+                if (pIsBoneFound != nullptr) *pIsBoneFound = true;
                 if (m_AnimationSlot != -1 && pModel->pState != nullptr) {
                     m_Frame = *pModel->pState->GetSlot(static_cast<u32>(m_AnimationSlot)).pFrame;
                 }
@@ -341,15 +344,16 @@ void VfxBlurDrawModule::UpdateTrack(const VfxSetUserData& userData) {
         }
     }
     if (pUseLock != nullptr) nn::os::UnlockMutex(pUseLock);
+    return true;
 }
 
 nn::vfx::Primitive* VfxBlurDrawModule::FindPrimitive(nn::vfx::RenderInfo& info) {
-    if ((m_IsDisabled & 1) != 0 || info.pEmitter == nullptr) return nullptr;
+    if ((m_Bone.m_IsDisabled & 1) != 0 || info.pEmitter == nullptr) return nullptr;
     const auto* pUserData = static_cast<const VfxSetUserData*>(info.pEmitterSet->GetUserData());
     if (pUserData == nullptr || pUserData->pOwner == nullptr || pUserData->pOwner->pInfo == nullptr) return nullptr;
     // (the engine tests the link twice)
-    if (!m_Link.IsAlive()) return nullptr;
-    const auto* pAnimation = static_cast<const GameAnimation*>(m_pAnimation);
+    if (!m_Bone.m_Link.IsAlive()) return nullptr;
+    const auto* pAnimation = static_cast<const GameAnimation*>(m_Bone.m_pAnimation);
     if (pAnimation == nullptr || pAnimation->pData == nullptr) return nullptr;
     // The owner's link: when alive, it must still be
     if (const VfxSetUserDataOwner* pOwner = pUserData->pOwner; pOwner != nullptr && pOwner->link.IsSet()) {
@@ -361,11 +365,11 @@ nn::vfx::Primitive* VfxBlurDrawModule::FindPrimitive(nn::vfx::RenderInfo& info) 
 
     VfxGsysState& state = *s_pVfxGsys;
     if (state.isBlurDisabled == 1) {
-        m_IsDisabled = 1;
+        m_Bone.m_IsDisabled = 1;
         return nullptr;
     }
-    // (the engine then asks a game data expression when m_IsDisabled is 1: it is not, bit 0 returned above)
-    if (m_TrackIndex == -1 || m_AnimationSlot == -1) return nullptr;
+    // (the engine then asks a game data expression when m_Bone.m_IsDisabled is 1: it is not, bit 0 returned above)
+    if (m_Bone.m_TrackIndex == -1 || m_Bone.m_AnimationSlot == -1) return nullptr;
     if (VfxBlurPrimitiveRecord* pBuilt = m_pBuilt) {
         m_pBuilt = nullptr;
         return pBuilt->GetPrimitive();
@@ -387,16 +391,16 @@ nn::vfx::Primitive* VfxBlurDrawModule::FindPrimitive(nn::vfx::RenderInfo& info) 
 
     const VfxSetUserDataOwner* pOwner = pUserData->pOwner;
     const f32 scale = pOwner != nullptr ? pOwner->scale : 1.0f;
-    const auto* pModel = static_cast<const GameModel*>(m_pModel);
+    const auto* pModel = static_cast<const GameModel*>(m_Bone.m_pModel);
     if (pModel == nullptr) return nullptr;
     const GameAnimationData* pData = pAnimation->pData;
     if (pData == nullptr) return nullptr;
     const f32 duration = *m_pDuration;
     if (duration + duration <= 0.0f) return nullptr;
-    const s32 trackIndex = m_TrackIndex;
+    const s32 trackIndex = m_Bone.m_TrackIndex;
     if (trackIndex == -1) return nullptr;
     const u32 track = static_cast<u32>(trackIndex);
-    if (m_AnimationId != pModel->pState->GetSlot(static_cast<u32>(m_AnimationSlot)).id) return nullptr;
+    if (m_Bone.m_AnimationId != pModel->pState->GetSlot(static_cast<u32>(m_Bone.m_AnimationSlot)).id) return nullptr;
 
     // The keys from the track's start (and the offset) to the frame, at most the duration's
     u32 start, end, keyCount;
@@ -411,8 +415,8 @@ nn::vfx::Primitive* VfxBlurDrawModule::FindPrimitive(nn::vfx::RenderInfo& info) 
         end = entry.endFrame;
         keyCount = entry.keyCount;
     }
-    if (m_Frame > static_cast<f32>(end)) return nullptr;
-    f32 elapsed = (m_Frame - static_cast<f32>(start)) + *m_pStartTimeOffset;
+    if (m_Bone.m_Frame > static_cast<f32>(end)) return nullptr;
+    f32 elapsed = (m_Bone.m_Frame - static_cast<f32>(start)) + *m_pStartTimeOffset;
     if (elapsed < 0.0f) elapsed = 0.0f;
     const s32 last = static_cast<s32>(keyCount) - 1;
     const s32 reached = std::min(TruncateToInt(elapsed * 5.0f), last);
