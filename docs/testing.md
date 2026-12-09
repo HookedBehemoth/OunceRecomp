@@ -146,7 +146,7 @@ goes to the game, which takes it while it updates Link (`games/oot/patches/oot_s
 | OoT command | Does |
 |---|---|
 | `where` | Logs Link's position |
-| `teleport <x> <y> <z>` | Moves Link there. A map's actor positions are in its banc (`Banc/<area>/<map>_{Static,Dynamic}.bcett.byml.zs`, `tools/dump/byml.py`) |
+| `teleport <x> <y> <z>` | Moves Link there. A map's actor positions are in its banc (`Banc/<area>/<map>_{Static,Dynamic}.bcett.byml.zs`, `tools/dump/byml.py`). The camera stays where it was and follows him only slowly: follow a teleport with `press ZL` to put it behind him, or what he does may be out of view (and its effects culled) |
 | `time <h>[:<mm>]` | Sets the time of day |
 | `equip <slot> <item>` | Puts the item on an equipment slot, e.g. `equip Weapon Weapon_Sword_Kokiri`. It does not check that the save owns it |
 | `warp <map> [<start>]` | Changes the map as an entrance does, e.g. `warp InsideTheDekuTree Entrance` (the start is a StartPos's `Name` in the banc; without one Link can land out of bounds). Follow it with `wait_until in_play` |

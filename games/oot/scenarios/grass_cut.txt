@@ -1,20 +1,27 @@
 # A grass cut: swings among four clumps of KokiriForest_Child's Obj_Plant_Grass_A (at -4.66 8.35, -4.42 6.02,
 # -3.36 7.25 and -5.75 7.22, x z). A cut clump makes Obj_Plant_Grass_A_Break_02. The swings run the sword's blur
-# module (gsys_VfxBlurModule.cpp), which crashed on every swing before 56ae75f3b.
+# module (gsys_VfxBlurModule.cpp), which crashed on every swing before 56ae75f3b. The cut drops an item
+# (Obj_ItemDrop_00, its sparkle).
 wait_until in_play 60
 teleport -4.0 111.2 7.1
 wait 30
+# A teleport moves Link alone: the camera stays by the house, looking away from him, and follows only slowly. ZL puts
+# it behind him, as a player would; without it the clumps are behind the camera and the eset cull rightly refuses the
+# break (its particles are never drawn).
+press ZL 10
+wait 50
 mark
 repeat 6
   press Y
   wait 40
 end
 assert sets_created[Obj_Plant_Grass_A_Break] > 0
+assert particles[Obj_Plant_Grass_A_Break] > 0
+assert particles[Obj_ItemDrop] > 0
 assert particles[Wpn_Sword_Slash] > 0
-# Not yet: the break's particles. libs' eset cull (gsys_VfxCallback.cpp CullVfxEmitterSet) refuses the set at its
-# near plane: the camera block's view matrix (+0x108) puts the clump, a metre from Link, 26 m behind the camera.
-# assert particles[Obj_Plant_Grass_A_Break] > 0
-# The pictures are compared once Link stands where the save put him again (his house's porch, facing as he was): the
-# forest's fog and light in view by the grass and the pond differ from run to run.
+# The pictures are compared once Link stands where the save put him again (his house's porch, facing as he was, the
+# camera behind him): the forest's fog and light in view by the grass and the pond differ from run to run.
 teleport -46.09 118.44 15.39
+wait 30
+press ZL 10
 wait 60

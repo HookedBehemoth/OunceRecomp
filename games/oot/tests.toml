@@ -74,8 +74,8 @@ scenario = "sword_slash.txt"
 saves = "{golden}/user"
 set = ["fs.overlay={golden}/overlay", "input.fixed_step=60", "debug.seed=1"]
 
-# Swings in a clump of grass: the grass cut (Obj_Plant_Grass_A_Break_02) made, the slash drawn. Catches the blur
-# module's crash on a swing (fixed in 56ae75f3b)
+# Swings in a clump of grass: the grass cut (Obj_Plant_Grass_A_Break_02), its item drop and the slash drawn. Catches
+# the blur module's crash on a swing (fixed in 56ae75f3b)
 [tests.grass_cut]
 seconds = 35
 smoke_skip = 1080
