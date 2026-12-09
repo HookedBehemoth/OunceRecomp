@@ -6,7 +6,9 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_TextureRegistry.h"
+#include "gsys/gsys_FrameTimer.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "nn/os/os_Thread.h"
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_Hash.h"
 
@@ -140,7 +142,7 @@ void PlaceMips(TexData& texture, const u8* const* ppFrom, u16 count, u64 block) 
     auto** ppMips = const_cast<const u8**>(texture.ppMips);
     const u64 first = reinterpret_cast<u64>(ppFrom[0]);
     for (u16 i = 0; i < count; ++i) {
-        ppMips[i] = reinterpret_cast<const u8*>(block - first + TextureHeap::HeaderSize + reinterpret_cast<u64>(ppFrom[i]));
+        ppMips[i] = reinterpret_cast<const u8*>(block - first + TextureMemory::HeaderSize + reinterpret_cast<u64>(ppFrom[i]));
     }
 }
 
@@ -195,7 +197,7 @@ void InitializeObjects(TexData& texture) {
     RenderManager& manager = GetRenderManager();
     TexContainer& container = *texture.pContainer;
     const s64 offset = container.offset - static_cast<s64>(reinterpret_cast<u64>(container.pMemory)) +
-                       static_cast<s64>(reinterpret_cast<u64>(texture.ppMips[0])) - static_cast<s64>(TextureHeap::HeaderSize);
+                       static_cast<s64>(reinterpret_cast<u64>(texture.ppMips[0])) - static_cast<s64>(TextureMemory::HeaderSize);
     InitializeGfxTexture(*texture.pTexture, manager.pDevice, texture.info, container.pCurrentPool, offset, texture.imageSize);
     ViewInfo info;
     info.dimension = ReadAt<u8>(texture, 0x5c);
@@ -236,7 +238,7 @@ void SetRegistered(TextureData& data) {
 void LoadTexels(TextureData& data, TexturePoolContext& pool, const void* pSource, bool madeByGame) {
     const void* pTexels = OnTextureLoad(data, pSource, madeByGame) ? nullptr : pSource;
     if (pTexels != nullptr) {
-        u8* pTo = static_cast<u8*>(data.memory.pAddress) + TextureHeap::HeaderSize;
+        u8* pTo = static_cast<u8*>(data.memory.pAddress) + TextureMemory::HeaderSize;
         const u64 offset = reinterpret_cast<u64>(pTo) - pool.base;
         const u32 size = data.texture.imageSize;
         std::memcpy(pTo, pTexels, size);
@@ -256,7 +258,6 @@ void LoadTexels(TextureData& data, TexturePoolContext& pool, const void* pSource
 /// texdata_rebind: the texture's objects over a block of a pool (its mips' pointers from the description), and its
 /// listeners told
 void Rebind(TextureData& data, u64 block, const TexData& description, TexturePoolContext& pool) {
-    OnTextureRebind(data, description);
     PlaceMips(data.texture, description.ppMips, description.mipCount, block);
     PlaceContainer(data.texture, block, pool);
     if ((data.flags & TextureData::Flag_Registered) == 0) {
@@ -370,7 +371,7 @@ void MakeDescriptionOfInfo(TextureData& data, const TextureInfoArg& info) {
 using namespace detail;
 
 bool detail::IsLocked(const TextureMemory& memory) {
-    if (TextureHeap* pHeap = memory.GetHeap()) return pHeap->IsLocked(memory.GetAddress());
+    if (CompactibleHeap* pHeap = memory.GetHeap()) return pHeap->IsLocked(memory.GetAddress());
     return (memory.heapAndFlags & TextureMemory::Flag_Locked) != 0;
 }
 
@@ -433,6 +434,8 @@ void TextureMemory::Share(const TextureMemory& other) {
 }
 
 void TextureMemory::Take(TextureMemory& other) {
+    CompactibleHeap* pHeap = other.GetHeap();
+    if (pHeap != nullptr) nn::os::AcquireWriteLock(&pHeap->GetLock());
     pAddress = other.pAddress;
     other.pAddress = nullptr;
     heapAndFlags = other.heapAndFlags;
@@ -441,24 +444,31 @@ void TextureMemory::Take(TextureMemory& other) {
     other.owner = 0;
     size = other.size;
     other.size = 0;
+    if (pHeap != nullptr) nn::os::ReleaseWriteLock(&pHeap->GetLock());
 }
 
-void TextureMemory::Free() {
-    if (TextureHeap* pHeap = GetHeap()) pHeap->Free(GetAddress());
+void TextureMemory::Free() { FreeFrom(*GetHeap()); }
+
+void TextureMemory::FreeFrom(CompactibleHeap& heap) {
+    nn::os::AcquireWriteLock(&heap.GetLock());
+    heap.Free(GetAddress());
     size = 0;
     pAddress = nullptr;
     heapAndFlags &= OwnFlags;
+    nn::os::ReleaseWriteLock(&heap.GetLock());
 }
 
 void TextureMemory::SetOwner(u32 newOwner) {
-    if (TextureHeap* pHeap = GetHeap()) pHeap->SetOwner(GetAddress(), newOwner);
+    if (CompactibleHeap* pHeap = GetHeap()) pHeap->SetOwner(GetAddress(), newOwner);
     owner = newOwner;
 }
 
 void TextureMemory::SetEvictable(bool evictable) {
-    if (TextureHeap* pHeap = GetHeap()) pHeap->SetFlag(GetAddress(), TextureHeap::BlockFlag_Evictable, evictable);
+    if (CompactibleHeap* pHeap = GetHeap()) pHeap->SetEvictable(GetAddress(), evictable);
     heapAndFlags = (heapAndFlags & ~Flag_Evictable) | (evictable ? Flag_Evictable : 0);
 }
+
+void TextureMemory::SetUnk2(bool on) { heapAndFlags = (heapAndFlags & ~Flag_Unk2) | (on ? Flag_Unk2 : 0); }
 
 // ---- TextureData ----
 
@@ -489,6 +499,15 @@ void TextureData::LeaveMemory() {
     memory.heapAndFlags = 0;
 }
 
+void TextureData::ReleaseMemory() {
+    if (memory.pAddress == nullptr) return;
+    if (shareLink.prev == nullptr && shareLink.next == nullptr) {
+        memory.FreeFrom(*memory.GetHeap());
+        return;
+    }
+    LeaveMemory();
+}
+
 void TextureData::Pin() {
     TextureData& owner = GetMemoryOwner();
     if (owner.pins.fetch_add(1) == 0) owner.UpdateLock();
@@ -500,9 +519,46 @@ void TextureData::Unpin() {
 }
 
 void TextureData::UpdateLock() {
-    const bool locked = pins.load() != 0;
-    if (TextureHeap* pHeap = memory.GetHeap()) pHeap->SetFlag(memory.GetAddress(), TextureHeap::BlockFlag_Locked, locked);
-    memory.heapAndFlags = (memory.heapAndFlags & ~TextureMemory::Flag_Locked) | (locked ? TextureMemory::Flag_Locked : 0);
+    LockState();
+    const u64 address = memory.GetAddress();
+    const bool locked = IsLocked(memory);
+    if (pins.load() == 0) {
+        if (locked) {
+            if (CompactibleHeap* pHeap = memory.GetHeap()) pHeap->SetLocked(address, false);
+            memory.heapAndFlags &= ~TextureMemory::Flag_Locked;
+        }
+    } else if (!locked) {
+        if (CompactibleHeap* pHeap = memory.GetHeap()) pHeap->SetLocked(address, true);
+        memory.heapAndFlags |= TextureMemory::Flag_Locked;
+    }
+    UnlockState();
+}
+
+namespace {
+
+/// The sead thread running (its object, the thread registry's value)
+void* GetCurrentThread() { return reinterpret_cast<void*>(nn::os::GetTlsValue(gsys::s_pThreadRegistry->threadSlot)); }
+
+}  // namespace
+
+void TextureData::LockState() {
+    void* const pSelf = GetCurrentThread();
+    for (;;) {
+        void* pHolder = nullptr;
+        if (pPinOwner.compare_exchange_weak(pHolder, pSelf, std::memory_order_acquire)) {
+            pinDepth = 1;
+            return;
+        }
+        if (pHolder == pSelf) {
+            ++pinDepth;
+            return;
+        }
+    }
+}
+
+void TextureData::UnlockState() {
+    if (pPinOwner.load(std::memory_order_relaxed) != GetCurrentThread()) return;
+    if (--pinDepth == 0) pPinOwner.exchange(nullptr, std::memory_order_release);
 }
 
 // ---- TextureDataMgr: finding and references ----
@@ -660,41 +716,52 @@ TextureData* TextureDataMgr::AllocateData(u64 resourceSize) {
     }
 }
 
-bool TextureDataMgr::AllocateMemory(TextureData& data, u64 size, u32 alignment) {
-    TextureHeap& heap = *pHeap;
-    if (data.memory.pAddress == nullptr) {
-        data.Pin();
-        const u64 block = heap.Allocate(size + TextureHeap::HeaderSize, alignment);
-        if (block != 0) {
-            data.memory.pAddress = reinterpret_cast<void*>(block);
-            data.memory.heapAndFlags = reinterpret_cast<u64>(&heap) | (data.memory.heapAndFlags & TextureMemory::OwnFlags);
-            data.memory.size = static_cast<u32>(size + TextureHeap::HeaderSize);
-            heap.SetOwner(block, data.memory.owner);
-            data.UpdateLock();
-            return true;
-        }
-        data.Unpin();
+namespace {
+
+/// texheap_alloc_inner: a block for the memory, its header first; its record given the memory's owner and flags
+bool AllocateIn(CompactibleHeap& heap, TextureMemory& memory, u64 size, s32 alignment, u32 headerSize) {
+    nn::os::AcquireWriteLock(&heap.GetLock());
+    const u64 address = heap.Allocate(size, alignment, headerSize, CompactibleHeap::Search_BySize, true);
+    if (address != 0) {
+        memory.pAddress = reinterpret_cast<void*>(address);
+        memory.heapAndFlags = (memory.heapAndFlags & TextureMemory::OwnFlags) | reinterpret_cast<u64>(&heap);
+        memory.size = static_cast<u32>(headerSize + size);
+        HeapBlock* pBlock = heap.FindBlock(address);
+        pBlock->info.use.owner = memory.owner;
+        const u8 locked = IsLocked(memory) ? HeapBlock::Flag_Locked : 0;
+        pBlock->flags = static_cast<u8>((pBlock->flags & ~7) | locked | (memory.heapAndFlags & TextureMemory::Flag_Evictable) |
+                                        (memory.heapAndFlags & TextureMemory::Flag_Unk2));
+    }
+    nn::os::ReleaseWriteLock(&heap.GetLock());
+    return address != 0;
+}
+
+}  // namespace
+
+bool TextureData::AllocateMemory(CompactibleHeap& heap, u64 size, s32 alignment) {
+    if (memory.pAddress == nullptr) {
+        Pin();
+        if (AllocateIn(heap, memory, size, alignment, TextureMemory::HeaderSize)) return true;
+        Unpin();
         return false;
     }
-    // (a Replace: a new block for the texture and its aliases; the old one is freed)
-    const u64 block = heap.Allocate(size + TextureHeap::HeaderSize, alignment);
-    if (block == 0) return false;
+    // (a Replace: a new block for the texture and its aliases, locked; the old one let go)
     TextureMemory fresh;
-    fresh.pAddress = reinterpret_cast<void*>(block);
-    fresh.heapAndFlags = reinterpret_cast<u64>(&heap) | TextureMemory::Flag_Locked | (data.memory.heapAndFlags & TextureMemory::Flag_Evictable) |
-                         (data.memory.heapAndFlags & TextureMemory::Flag_Unk2);
-    fresh.owner = data.memory.owner;
-    fresh.size = static_cast<u32>(size + TextureHeap::HeaderSize);
-    heap.SetOwner(block, fresh.owner);
-    heap.SetFlag(block, TextureHeap::BlockFlag_Locked, true);
-    if (!data.SharesMemory()) {
-        data.memory.Free();
-    } else {
-        data.LeaveMemory();
-    }
-    data.memory.Take(fresh);
-    data.pins.exchange(1);
+    fresh.heapAndFlags = TextureMemory::Flag_Locked;
+    fresh.owner = memory.owner;
+    fresh.SetEvictable((memory.heapAndFlags & TextureMemory::Flag_Evictable) != 0);
+    fresh.SetUnk2((memory.heapAndFlags & TextureMemory::Flag_Unk2) != 0);
+    if (!AllocateIn(heap, fresh, size, alignment, TextureMemory::HeaderSize)) return false;
+    ReleaseMemory();
+    LockState();
+    memory.Take(fresh);
+    pins.exchange(1);
+    UnlockState();
     return true;
+}
+
+bool TextureDataMgr::AllocateMemory(TextureData& data, u64 size, u32 alignment) {
+    return data.AllocateMemory(*pHeap, size, static_cast<s32>(alignment));
 }
 
 void TextureDataMgr::Insert(TextureData& data) {
@@ -888,9 +955,14 @@ void TextureDataMgr::FreeMemoryLater(TextureData& data) {
 
 // ---- the update ----
 
-void TextureDataMgr::Update() {
-    if ((mgrFlags & Flag_Initialized) == 0) return;
+bool TextureDataMgr::Update() {
+    if ((mgrFlags & Flag_Initialized) == 0) return false;
     const ScopedLock updateLock(updateMutex);
+    if (compactionRequested == 0 && (mgrFlags & Flag_Compaction) != 0) compactionRequested = 1;
+    if (compactionRequested != 0) {
+        ++pHeap->GetCompaction()->frames;
+        SendThreadMessage(pCompactionThread, ThreadMessage_Compaction, 1);
+    }
     if (replacePending.load() != 0) {
         if (pReplaceThread != nullptr) {
             SendThreadMessage(pReplaceThread, ThreadMessage_Replace, 1);
@@ -898,12 +970,121 @@ void TextureDataMgr::Update() {
             replacePending.store(0);
         }
     }
+    bool moved = false;
+    if (pHeap->GetMover().movesReady == 1) moved = ApplyMoves();
+    // (the host's: more free bytes asked for while VRAM is short)
     const u64 threshold = GetTextureEvictionThreshold(pHeap->GetFreeSize(), cacheThreshold);
-    if (pHeap->GetFreeSize() < threshold && cache.size() != 0) {
+    if (pHeap->GetCompaction()->state == HeapCompaction::State_Idle && pHeap->GetFreeSize() < threshold && cache.size() != 0) {
         const ScopedLock scopedLock(mutex);
-        while (pHeap->GetFreeSize() < threshold && EvictOldest()) {
+        if (static_cast<s32>(cache.size()) < cacheMinimum && cache.begin() != cache.end()) {
+            // few cached: the lowest and the highest in the heap go first
+            const u64 start = pHeap->GetStart();
+            const u64 end = pHeap->GetEnd();
+            TextureData* pLowest = nullptr;
+            TextureData* pHighest = nullptr;
+            u64 lowest = end;
+            u64 highest = start;
+            for (TextureData* pData : cache) {
+                const u64 address = pData->memory.GetAddress();
+                if (start <= address && address < end) {
+                    if (address < lowest) {
+                        lowest = address;
+                        pLowest = pData;
+                    }
+                    if (highest < address) {
+                        highest = address;
+                        pHighest = pData;
+                    }
+                }
+            }
+            if (pLowest != nullptr) {
+                cache.erase(pLowest);
+                Evict(*pLowest);
+            }
+            if (pHighest != nullptr && pHighest != pLowest) {
+                cache.erase(pHighest);
+                Evict(*pHighest);
+            }
+        }
+        while (pHeap->GetFreeSize() < threshold && cache.size() != 0) {
+            TextureData* pOldest = cache.popFront();
+            Evict(*pOldest);
         }
     }
+    return moved;
+}
+
+bool TextureDataMgr::ApplyMoves() {
+    const ScopedLock scopedLock(mutex);
+    const ScopedLock delayedLock(delayedFreeMutex);
+    CompactibleHeap& heap = *pHeap;
+    nn::os::AcquireWriteLock(&heap.GetLock());
+    HeapMover& mover = heap.GetMover();
+    nn::os::LockMutex(&mover.recordMutex);
+    const u8 ready = mover.movesReady;
+    if (ready == 1) {
+        bool all = true;
+        for (HeapMoveRecord* pRecord : mover.records) {
+            if ((pRecord->flags & (HeapMoveRecord::Flag_Active | HeapMoveRecord::Flag_Applied)) != HeapMoveRecord::Flag_Active) continue;
+            if (pRecord->owner != 0) {
+                auto& data = *reinterpret_cast<TextureData*>(reinterpret_cast<u8*>(this) + u64{pRecord->owner} * 8);
+                CompactibleHeap* pDataHeap = data.memory.GetHeap();
+                const bool held = pDataHeap != nullptr && pDataHeap->LockMove(data.memory.GetAddress());
+                if (IsLocked(data.memory)) {
+                    // (being written: next frame)
+                    if (held) data.memory.GetHeap()->UnlockMove(data.memory.GetAddress());
+                    all = false;
+                    continue;
+                }
+                // the texture and its aliases over the new block
+                TextureData* pEach = &data;
+                do {
+                    pEach->memory.pAddress = reinterpret_cast<void*>(pRecord->newAddress);
+                    if (pEach->shareLink.prev == nullptr) {
+                        HeapMoveJob& job = *pRecord->pJob;
+                        if (job.state == HeapMoveJob::State_Moved) {
+                            job.state = HeapMoveJob::State_MovedRebound;
+                        } else if (job.state == HeapMoveJob::State_MovedFromWork) {
+                            job.state = HeapMoveJob::State_MovedFromWorkRebound;
+                        }
+                    }
+                    RebindMoved(*pEach, pool);
+                    sead::ListNode* pNext = pEach->shareLink.next;
+                    pEach = pNext != nullptr ? DataOfShareLink(pNext) : nullptr;
+                } while (pEach != nullptr);
+                if (held) data.memory.GetHeap()->UnlockMove(data.memory.GetAddress());
+            } else {
+                // (a memory waiting to be freed)
+                for (DelayedFree* pFree : delayedFrees) {
+                    if (pFree->memory.GetAddress() == pRecord->oldAddress) {
+                        pFree->memory.pAddress = reinterpret_cast<void*>(pRecord->newAddress);
+                        break;
+                    }
+                }
+            }
+            pRecord->flags |= HeapMoveRecord::Flag_Applied;
+        }
+        if (all) mover.movesReady = 0;
+    }
+    nn::os::UnlockMutex(&mover.recordMutex);
+    nn::os::ReleaseWriteLock(&heap.GetLock());
+    return (ready & 1) != 0;
+}
+
+void detail::RebindMoved(TextureData& data, TexturePoolContext& pool) {
+    if (data.shareLink.prev == nullptr) {
+        if (void* pNvnPool = pool.GetNvnPool()) {
+            const u64 texels = data.memory.GetAddress() + TextureMemory::HeaderSize;
+            const u64 offset = texels - pool.base;
+            const u32 size = data.texture.imageSize;
+            nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
+            if ((backend.MemoryPoolGetFlags(pNvnPool) >> 2 & 1) != 0) {
+                const u64 first = offset & ~u64{0x3f};
+                backend.MemoryPoolFlushMappedRange(pNvnPool, static_cast<s64>(first), ((offset + size + 0x3f) & ~u64{0x3f}) - first);
+            }
+        }
+    }
+    Rebind(data, data.memory.GetAddress(), data.texture, pool);
 }
 
 }  // namespace agl

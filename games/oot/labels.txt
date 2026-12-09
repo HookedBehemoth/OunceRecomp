@@ -2774,3 +2774,31 @@
 809ef1e0 texdata_take_texture             # libs/src/agl/agl_TextureData.cpp TextureDataMgr::TakeTexture: (mgr, key, listener) the TexData taken, waiting until ready
 809ee770 texdata_add_reference            # libs/src/agl/agl_TextureData.cpp TextureDataMgr::AddReference: (mgr, td, listener)
 83537810 texdata_from_texture_info_by_name # libs: (mgr, info, listener, result) texdata_from_texture_info_caller with the crc32 key of info name
+80f6cc40 texheap_mover_construct          # libs/include/agl/agl_TextureData.h ConstructHeapMover: (mover, heap, jobs) its mutexes, jobs, sort buffer and move records
+80f6d4f0 texheap_mover_set_work           # libs/include/agl/agl_TextureData.h SetHeapMoverWork: (mover, address, size) the compaction work area, while the mover has no heap
+80941b40 texheap_mover_destruct           # libs/include/agl/agl_TextureData.h DestroyHeapMover: the mover destructor (texdata_shutdown, before its operator delete)
+80f6db80 texheap_calc_record_area_size    # libs/src/agl/agl_CompactibleHeap.cpp CalcRecordAreaSize: (blocks, mode, has mover) the bytes of the heap object, tables and records
+80f6de20 texheap_construct                # libs/src/agl/agl_CompactibleHeap.cpp Construct: (object size, base, record area size, start, size, mode, gpu only)
+80f6e000 texheap_reset                    # libs/src/agl/agl_CompactibleHeap.cpp ResetBlocks: (virtual +0x30) the head, one free block and the tail
+80f6e460 texheap_insert_in_table          # libs/src/agl/agl_CompactibleHeap.cpp InsertInTable: a block into the free or used address table
+83498950 texheap_remove_from_table        # libs/src/agl/agl_CompactibleHeap.cpp RemoveFromTable
+83498a50 texheap_find_below               # libs/src/agl/agl_CompactibleHeap.cpp FindBelow: (heap, table, address, sorted, own slot) the block at or below an address
+8079b0d0 texheap_find_above               # libs/src/agl/agl_CompactibleHeap.cpp FindAbove: (heap, table, address, sorted, own slot) the block at or above an address
+83498700 texheap_find_from_end            # libs/src/agl/agl_CompactibleHeap.cpp FindFromEnd: the highest free block a placement from the end fits in
+8079ac40 texheap_find_block               # libs/src/agl/agl_CompactibleHeap.cpp FindBlock: the used or free block containing an address
+8079a100 texheap_take_block               # libs/src/agl/agl_CompactibleHeap.cpp TakeBlock: (virtual +0x18) a free block made used, its rest split off
+83498650 texheap_release_record           # libs/src/agl/agl_CompactibleHeap.cpp ReleaseRecord: (virtual +0x20) a record joined into the one before it
+83498c00 texheap_free_block               # libs/src/agl/agl_CompactibleHeap.cpp FreeBlock: a block made free, joined with free neighbours
+80799ce0 texheap_allocate                 # libs/src/agl/agl_CompactibleHeap.cpp Allocate: (virtual +0x40) (heap, size, alignment, header, search, locked)
+80696390 texheap_free                     # libs/src/agl/agl_CompactibleHeap.cpp Free: (virtual +0x48) an allocation freed, or its move stopped
+80dc9e40 texheap_destroy                  # libs/src/agl/agl_CompactibleHeap.cpp Destroy: (virtual +0x08) the base table back, its lock finalized
+80dc9dc0 texheap_finalize                 # libs/src/agl/agl_CompactibleHeap.cpp Finalize: (virtual +0x28)
+83538ab0 texheap_reset_history            # libs/src/agl/agl_CompactibleHeap.cpp ResetHistory: (virtual +0x38) the compaction history cleared
+83538560 texheap_count_free_blocks        # libs/src/agl/agl_CompactibleHeap.cpp CountFreeBlocks: the free blocks, by the records walk
+807999d0 texheap_set_locked               # libs/src/agl/agl_CompactibleHeap.cpp SetLocked: (heap, address, locked) the block, its move job and target
+807980e0 texheap_lock_move                # libs/src/agl/agl_CompactibleHeap.cpp LockMove: the move job mutex of an allocation, if any
+80797fe0 texheap_unlock_move              # libs/src/agl/agl_CompactibleHeap.cpp UnlockMove
+80696330 texmem_free                      # libs/src/agl/agl_TextureData.cpp TextureMemory::FreeFrom: (heap, memory) the block freed, the memory cleared
+83537100 texmem_take                      # libs/src/agl/agl_TextureData.cpp TextureMemory::Take: (to, from) under the source heap write lock
+83537030 texdata_release_memory           # libs/src/agl/agl_TextureData.cpp TextureData::ReleaseMemory: freed when its own alone, else out of the chain
+807997a0 texdata_update_lock              # libs/src/agl/agl_TextureData.cpp TextureData::UpdateLock: the memory lock as the pins say

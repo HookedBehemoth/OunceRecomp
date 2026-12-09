@@ -74,6 +74,10 @@ bool WriteLockImpl(FutexRwLock* rw, bool tryOnly) {
 
 }  // namespace
 
+void InitializeReaderWriterLock(ReaderWriterLockType* pLock) { std::memset(pLock->storage, 0, sizeof(pLock->storage)); }
+
+void FinalizeReaderWriterLock(ReaderWriterLockType* pLock) { std::memset(pLock->storage, 0, sizeof(pLock->storage)); }
+
 bool IsWriteLockHeldByCurrentThread(const ReaderWriterLockType* pLock) {
     return AsFutex(pLock)->owner.load(std::memory_order_relaxed) == detail::SelfTid();
 }
@@ -133,15 +137,9 @@ void os_rwlock_lock(void* l) { nn::os::AcquireWriteLock(static_cast<nn::os::Read
 
 void os_rwlock_unlock(void* l) { nn::os::ReleaseWriteLock(static_cast<nn::os::ReaderWriterLockType*>(l)); }
 
-void nn_os_rwlock_init(void* lock) {
-    auto* rw = static_cast<nn::os::ReaderWriterLockType*>(lock);
-    std::memset(rw->storage, 0, sizeof(rw->storage));
-}
+void nn_os_rwlock_init(void* lock) { nn::os::InitializeReaderWriterLock(static_cast<nn::os::ReaderWriterLockType*>(lock)); }
 
-void nn_os_rwlock_fini(void* lock) {
-    auto* rw = static_cast<nn::os::ReaderWriterLockType*>(lock);
-    std::memset(rw->storage, 0, sizeof(rw->storage));
-}
+void nn_os_rwlock_fini(void* lock) { nn::os::FinalizeReaderWriterLock(static_cast<nn::os::ReaderWriterLockType*>(lock)); }
 
 void nn_os_rwlock_acquire_read(void* lock) { nn::os::AcquireReadLock(static_cast<nn::os::ReaderWriterLockType*>(lock)); }
 

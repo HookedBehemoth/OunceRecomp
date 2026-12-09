@@ -14,8 +14,9 @@
      - f_80798b60 (ui2d) and f_80792bd0 (in-place BNTX) note their file (x0 / x1) for this thread while they run; at
        f_80798920 (nn::gfx TextureImpl::Initialize(obj, device, info, ...)) inside them, info - 0x10 is the file's own
        BRTI and obj + 0x10 the NVN texture.
-     - hr_host_texture_rebind(td, res) (a Replace's swap): the object is initialized again: the same record. (The
-       manager's heap does not compact: nothing moves.)
+     - hr_host_texture_rebind(td, res) (a Replace's swap): the object is initialized again: the same record. A move (the
+       heap's compaction, a Replace's copy into the heap: texdata_rebind_copy) is no rebind: the object is initialized
+       again over its new block inside hr_host_texture_moving, its image kept (texdata.c).
    Game patches (texels no NVN call carries), as region uploads into the texture's image (gpu_texels):
      - terrain: f_80c17040+0x544, the memcpy of a tile record's GPU blob B (x1, x2 bytes) into the tile texture's storage
        (x0): B is the storage's block-linear bytes; its level 0 is deswizzled (nvn_tex_level0_linear) and uploaded instead.

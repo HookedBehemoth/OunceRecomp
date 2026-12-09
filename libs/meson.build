@@ -192,7 +192,7 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_TextureData.cpp',
     'src/agl/agl_TextureDataMgrInit.cpp',
     'src/agl/agl_TextureFile.cpp',
-    'src/agl/agl_TextureHeap.cpp',
+    'src/agl/agl_CompactibleHeap.cpp',
     'src/agl/agl_TextureReplace.cpp',
     'src/agl/agl_TextureRequest.cpp',
     'src/agl/agl_TexResInit.cpp',

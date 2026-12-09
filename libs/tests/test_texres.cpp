@@ -1,4 +1,4 @@
-// The texture manager (agl_TextureRequest.cpp, agl_TextureData.cpp, agl_TextureHeap.cpp, agl_TextureReplace.cpp,
+// The texture manager (agl_TextureRequest.cpp, agl_TextureData.cpp, agl_CompactibleHeap.cpp, agl_TextureReplace.cpp,
 // agl_TexResMgr.cpp): name keys, the UnifyTex lookup, references and the cache, which texture a failed load gets, the
 // heap, making and evicting textures, and a Replace's steps
 #include <cstdlib>
@@ -9,7 +9,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_TextureData.h"
-#include "agl/agl_TextureHeap.h"
+#include "agl/agl_CompactibleHeap.h"
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/util/util_Hash.h"
@@ -113,6 +113,13 @@ void FinalizePoolContext(TexturePoolContext&) {}
 void DestroyPoolContext(TexturePoolContext&) {}
 void DestroyHeap(sead::Heap*) {}
 void DestroyThread(void*) {}
+void ConstructHeapMover(HeapMover&, sead::Heap*, s32) {}
+void SetHeapMoverWork(HeapMover&, u64, u64) {}
+void DestroyHeapMover(HeapMover&) {}
+void RunCompaction(CompactibleHeap&, u8) {}
+void DeleteObject(void*, u64) {}
+const void* GetCompactionThreadFunction() { return nullptr; }
+const void* GetReplaceThreadFunction() { return nullptr; }
 u64 GetPoolPageSize() { return 0x1000; }
 bool OnTextureLoad(TextureData&, const void*, bool) { return false; }
 void OnTextureInitialized(TextureData&, const void*, bool) {}
@@ -322,35 +329,66 @@ struct MockResBackend final : nn::gfx::ResourceBackend {
     void WindowSetPresentInterval(void*, s32) override {}
 };
 
+/// A heap over [start, start + size) with a mover of no jobs: its records in the area
+struct TestHeapArea {
+    alignas(8) u8 area[agl::CompactibleHeap::ObjectSize + 0x818 + 0x4110 + 0xd8 + 0x48 * 16 + 0x10] = {};
+    agl::HeapMover mover{};
+
+    agl::CompactibleHeap& Make(u64 start, u64 size, s32 blocks) {
+        std::memset(static_cast<void*>(&mover), 0, sizeof(mover));
+        nn::os::InitializeMutex(&mover.mutex, false, 0);
+        nn::os::InitializeMutex(&mover.recordMutex, false, 0);
+        const u64 areaSize = agl::CompactibleHeap::CalcRecordAreaSize(blocks, agl::CompactibleHeap::Mode_Texture, true);
+        NN_TEST_CHECK(areaSize <= sizeof(area));
+        const char* const pName = "TestHeap";
+        return *agl::CompactibleHeap::Create(&pName, area, areaSize, start, size, agl::CompactibleHeap::Mode_Texture, &mover, false);
+    }
+};
+
 void TestHeap() {
-    agl::TextureHeap heap;
+    static TestHeapArea s_Area;
     constexpr u64 Start = 0x100000;
-    heap.Initialize(Start, 0x10000, 4);
-    NN_TEST_CHECK(heap.GetFreeSize() == 0x10000 && heap.CountFreeBlocks() == 4);
-    // a block's texels (after its header) are aligned
-    const u64 a = heap.Allocate(0x1010, 0x1000);
-    NN_TEST_CHECK(a != 0 && (a + agl::TextureHeap::HeaderSize) % 0x1000 == 0 && heap.Contains(a));
-    const u64 b = heap.Allocate(0x800, 0x100);
-    const u64 c = heap.Allocate(0x800, 0x100);
-    NN_TEST_CHECK(b != 0 && c != 0 && b != c && heap.CountFreeBlocks() == 1);
-    NN_TEST_CHECK(heap.GetFreeSize() <= 0x10000 - 0x1010 - 0x1000);
-    // the blocks' records run out before the bytes
-    const u64 d = heap.Allocate(0x100, 0x10);
-    NN_TEST_CHECK(d != 0 && heap.Allocate(0x100, 0x10) == 0);
-    // too large
+    constexpr u32 Header = agl::TextureMemory::HeaderSize;
+    constexpr s32 BySize = agl::CompactibleHeap::Search_BySize;
+    // (four blocks' records, and the bounds' and the first free block's)
+    agl::CompactibleHeap& heap = s_Area.Make(Start, 0x10000, 4);
+    NN_TEST_CHECK(heap.GetFreeSize() == 0x10000 && heap.CountFreeBlocks() == 1 && heap.GetStart() == Start && heap.GetEnd() == Start + 0x10000);
+    // an allocation's texels (after its header) aligned; its block from its free block's start, the padding before it its own
+    const u64 a = heap.Allocate(0x1000, 0x1000, Header, BySize, false);
+    NN_TEST_CHECK(a == Start + 0x1000 - Header && heap.Contains(a));
+    NN_TEST_CHECK(heap.GetFreeSize() == 0x10000 - 0x2000 && heap.CountFreeBlocks() == 1);
+    agl::TextureMemory described;
+    NN_TEST_CHECK(heap.Describe(described, a) && described.size == 0x1010 && described.GetHeap() == &heap);
+    const u64 b = heap.Allocate(0x800, 0x100, Header, BySize, false);
+    const u64 c = heap.Allocate(0x800, 0x100, Header, BySize, false);
+    NN_TEST_CHECK(b == Start + 0x2100 - Header && c != 0 && (c + Header) % 0x100 == 0 && heap.CountFreeBlocks() == 1);
+    // the records run out before the bytes: the last allocation takes its free block whole
+    const u64 d = heap.Allocate(0x100, 0x10, Header, BySize, false);
+    const u64 e = heap.Allocate(0x100, 0x10, Header, BySize, false);
+    NN_TEST_CHECK(d != 0 && e != 0 && heap.CountFreeBlocks() == 0 && heap.GetFreeSize() == 0);
+    NN_TEST_CHECK(heap.Allocate(0x10, 0x10, Header, BySize, false) == 0);
+    NN_TEST_CHECK(heap.Describe(described, e) && described.size == 0x110);   // (the rest its tail padding)
+    heap.Free(e);
     heap.Free(d);
-    NN_TEST_CHECK(heap.Allocate(0x20000, 0x10) == 0);
-    // flags
-    heap.SetFlag(b, agl::TextureHeap::BlockFlag_Locked, true);
+    NN_TEST_CHECK(heap.CountFreeBlocks() == 1 && heap.Allocate(0x20000, 0x10, Header, BySize, false) == 0);
+    // locks
+    heap.SetLocked(b, true);
     NN_TEST_CHECK(heap.IsLocked(b) && !heap.IsLocked(c));
-    heap.SetFlag(b, agl::TextureHeap::BlockFlag_Locked, false);
+    heap.SetLocked(b, false);
     NN_TEST_CHECK(!heap.IsLocked(b));
-    // freed blocks join: everything back, one block of it all again
+    heap.SetOwner(c, 0x1234);
+    NN_TEST_CHECK(heap.Describe(described, c) && described.owner == 0x1234);
+    // a free block between used ones; then freed blocks join: everything back, one block again
     heap.Free(b);
+    NN_TEST_CHECK(heap.CountFreeBlocks() == 2);
     heap.Free(a);
     heap.Free(c);
-    NN_TEST_CHECK(heap.GetFreeSize() == 0x10000 && heap.CountFreeBlocks() == 4);
-    NN_TEST_CHECK(heap.Allocate(0x10000 - agl::TextureHeap::HeaderSize, 0x10) == Start);
+    NN_TEST_CHECK(heap.GetFreeSize() == 0x10000 && heap.CountFreeBlocks() == 1);
+    // placed from the end of the highest free block
+    const u64 f = heap.Allocate(0x100, -0x100, Header, agl::CompactibleHeap::Search_ByAddress, false);
+    NN_TEST_CHECK(f == Start + 0x10000 - 0x100 - Header && heap.CountFreeBlocks() == 1 && heap.FindBlock(Start)->IsFree());
+    heap.Free(f);
+    NN_TEST_CHECK(heap.Allocate(0x10000 - Header, 0x10, Header, BySize, false) == Start);
 }
 
 constexpr u64 PoolSize = 0x20000;
@@ -376,10 +414,11 @@ agl::TextureDataMgr& MakeManager() {
     hr_pFrameCounter = &g_Frame;
 
     auto* pMgr = new agl::TextureDataMgr;
-    pMgr->pHeap = new agl::TextureHeap;
+    auto* pArea = new TestHeapArea;
     pMgr->pool.base = reinterpret_cast<u64>(g_Pool);
     pMgr->pool.end = pMgr->pool.base + PoolSize;
-    pMgr->pHeap->Initialize(pMgr->pool.base, PoolSize, 16);
+    pMgr->pHeap = &pArea->Make(pMgr->pool.base, PoolSize, 16);
+    pMgr->pMover = &pArea->mover;
     pMgr->textures.freeNodes.setWork(g_ManagerNodes, sizeof(Node), 16);
     pMgr->textures.capacity = 16;
     pMgr->mgrFlags |= agl::TextureDataMgr::Flag_Initialized;
@@ -408,7 +447,7 @@ agl::TextureData* MakeTexture(agl::TextureDataMgr& mgr, const char* pName, u64 s
     return result == agl::TextureDataMgr::Result_Made ? pData : nullptr;
 }
 
-const u8* TexelsOf(const agl::TextureData& data) { return static_cast<const u8*>(data.memory.pAddress) + agl::TextureHeap::HeaderSize; }
+const u8* TexelsOf(const agl::TextureData& data) { return static_cast<const u8*>(data.memory.pAddress) + agl::TextureMemory::HeaderSize; }
 
 void TestMakeAndEvict() {
     agl::TextureDataMgr& mgr = MakeManager();

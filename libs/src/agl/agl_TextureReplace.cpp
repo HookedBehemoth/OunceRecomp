@@ -38,7 +38,7 @@ ReplaceRequest* AllocateRequest(sead::Heap* pHeap, u64 resourceSize, u64 imageSi
     const u64 resourceEnd = reinterpret_cast<u64>(pRequest->GetResource()) + resourceSize + alignment + 0xf;
     const u64 base = alignment == 0 ? 0 : resourceEnd / alignment * alignment;
     pRequest->pool.base = base;
-    pRequest->pTexels = base - TextureHeap::HeaderSize;
+    pRequest->pTexels = base - TextureMemory::HeaderSize;
     pRequest->pool.end = base + storageSize;
     InitializePoolContext(pRequest->pool, storageSize, reinterpret_cast<void*>(base));
     return pRequest;
@@ -51,7 +51,7 @@ void FillRequest(ReplaceRequest& request, const TexFileData& description) {
     detail::CopyDescription(request.description, description, request.GetResource());
     if (description.mipCount != 0) detail::PlaceMips(request.description, description.ppMips, description.mipCount, request.pTexels);
     request.description.pContainer->pMemory = reinterpret_cast<void*>(request.pTexels);
-    void* pTo = reinterpret_cast<void*>(request.pTexels + TextureHeap::HeaderSize);
+    void* pTo = reinterpret_cast<void*>(request.pTexels + TextureMemory::HeaderSize);
     std::memcpy(pTo, description.ppMips[0], size);
     if (void* pNvnPool = request.pool.GetNvnPool()) {
         nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
@@ -155,6 +155,8 @@ bool TextureDataMgr::PutRequestsInPlace() {
         detail::Unregister(data.texture, false);
         data.flags &= static_cast<u8>(~TextureData::Flag_Registered);
         TakeDescription(data, *request.pDescription);
+        // (the host's: the new content, before the texture's objects are made over it)
+        OnTextureRebind(data, *request.pDescription);
         detail::Rebind(data, request.pTexels, *request.pDescription, request.pool);
         replaceRequests.erase(&request);
         replacing.pushBack(&request);
@@ -184,11 +186,11 @@ bool TextureDataMgr::CopyReplaced() {
         const TexFileData& description = *request.pDescription;
         // texdata_replace: a block of the heap, the texels copied into it
         if (!AllocateMemory(data, description.imageSize, description.alignment)) continue;
-        std::memcpy(static_cast<u8*>(data.memory.pAddress) + TextureHeap::HeaderSize,
-                    reinterpret_cast<const void*>(request.pTexels + TextureHeap::HeaderSize), data.memory.size - TextureHeap::HeaderSize);
+        std::memcpy(static_cast<u8*>(data.memory.pAddress) + TextureMemory::HeaderSize,
+                    reinterpret_cast<const void*>(request.pTexels + TextureMemory::HeaderSize), data.memory.size - TextureMemory::HeaderSize);
         data.Unpin();
-        // texdata_rebind_copy: the texture over its block
-        detail::Rebind(data, data.memory.GetAddress(), data.texture, pool);
+        // texdata_rebind_copy: the texture over its block (its image the same: no new content for the host)
+        detail::RebindMoved(data, pool);
         replacing.erase(&request);
         replaceRetired.pushBack(&request);
         request.frames = ReplaceFrames;

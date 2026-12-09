@@ -10,6 +10,8 @@ struct alignas(4) ReaderWriterLockType {
 };
 
 /// The SDK's reader-writer lock operations (not ported).
+void InitializeReaderWriterLock(ReaderWriterLockType* pLock);
+void FinalizeReaderWriterLock(ReaderWriterLockType* pLock);
 bool IsWriteLockHeldByCurrentThread(const ReaderWriterLockType* pLock);
 void AcquireReadLock(ReaderWriterLockType* pLock);
 void ReleaseReadLock(ReaderWriterLockType* pLock);

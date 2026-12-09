@@ -518,7 +518,11 @@ IMAGE_ALIAS(0x84c79830, agl::s_TexResOwnerVirtuals);       /* the manager's owne
 IMAGE_ALIAS(0x84ea17d8, agl::s_pTextureDataMgrHolder);        /* the manager's holder (a sead::IDisposer at its +0x430) */
 IMAGE_ALIAS(0x84c1fc48, agl::s_TextureDataMgrHolderVirtuals); /* its table (f_80d322a0, f_83536e30) */
 IMAGE_ALIAS(0x84c1fc68, agl::s_ThreadCallVirtuals);           /* sead's member call table of the Replace thread's call (+0x310) */
-IMAGE_ALIAS(0x83537580, agl::s_ReplaceThreadFunction);        /* texdata_replace_thread (frame_spine_textures.c: libs' OnReplaceMessage) */
+IMAGE_FN(0x83537580, f_texdata_replace_thread);               /* the Replace thread's call (+0x310): frame_spine_textures.c, libs' OnReplaceMessage */
+IMAGE_FN(0x807da3f0, f_texheap_compaction_thread);            /* the Compaction thread's call (+0x2e0) */
+/* aglTextureDataMgr::CompactibleHeap (libs/src/agl/agl_CompactibleHeap.cpp) */
+IMAGE_ALIAS(0x84c1fcb8, agl::s_CompactibleHeapVirtuals);      /* its table (texheap_compactible_create) */
+IMAGE_ALIAS(0x84c17bd0, agl::s_HeapBaseVirtuals);             /* its base's table (texheap_construct, texheap_destroy) */
 IMAGE_DATA(0x84ea14a4, uint32_t, g_texture_pool_page);        /* the memory pools' page (agl_texture_heap_create, texdata_replace_start) */
 GAME_FN(0x80c4bd70, none, f_agl_memory_pool_construct, x0);
 GAME_FN(0x80b5b7a0, none, f_agl_memory_pool_destruct, x0);
@@ -527,3 +531,8 @@ GAME_FN(0x80f6cf10, none, f_agl_memory_pool_bind_context, x0, x1);
 GAME_FN(0x80941b20, none, f_gfx_memory_pool_finalize_b, x0);
 GAME_FN(0x80fb4290, none, f_sead_disposer_construct, x0, x1, w2);
 GAME_FN(0x80ed9bf0, none, f_sead_disposer_destruct, x0);
+GAME_FN(0x80f6cc40, none, f_texheap_mover_construct, x0, x1, w2);
+GAME_FN(0x80f6d4f0, none, f_texheap_mover_set_work, x0, x1, x2);
+GAME_FN(0x80941b40, none, f_texheap_mover_destruct, x0);
+GAME_FN(0x807da480, w0, f_texheap_compaction_worker, x0, w1, w2, w3, w4, w5);
+GAME_FN(0x8021dea0, none, f_heap_operator_delete_size, x0, x1);

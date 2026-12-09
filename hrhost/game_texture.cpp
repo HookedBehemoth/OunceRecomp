@@ -72,6 +72,18 @@ void DestroyThread(void* pThread) {
     CallVirtual<void>("sead_thread_quit_and_wait", 8, pThread, 0u);
     CallVirtual<void>("sead_thread_delete", 1, pThread);
 }
+void ConstructHeapMover(HeapMover& mover, sead::Heap* pHeap, s32 jobCount) {
+    CallGame<void>(GAME_FUNCTION(texheap_mover_construct), &mover, pHeap, jobCount);
+}
+void SetHeapMoverWork(HeapMover& mover, u64 address, u64 size) { CallGame<void>(GAME_FUNCTION(texheap_mover_set_work), &mover, address, size); }
+void DestroyHeapMover(HeapMover& mover) { CallGame<void>(GAME_FUNCTION(texheap_mover_destruct), &mover); }
+void RunCompaction(CompactibleHeap& heap, u8 mode) {
+    // (the worker's arguments as the Compaction thread and the shutdown give them)
+    CallGame<u32>(GAME_FUNCTION(texheap_compaction_worker), &heap, 3, 3, 0, 0, static_cast<u32>(mode));
+}
+const void* GetCompactionThreadFunction() { return reinterpret_cast<const void*>(&f_texheap_compaction_thread); }
+const void* GetReplaceThreadFunction() { return reinterpret_cast<const void*>(&f_texdata_replace_thread); }
+void DeleteObject(void* pObject, u64 size) { CallGame<void>(GAME_FUNCTION(heap_operator_delete_size), pObject, size); }
 u64 GetPoolPageSize() { return g_texture_pool_page; }
 void ConstructDisposer(void* pDisposer, sead::Heap* pHeap) {
     constexpr u32 DisposerKind = 3;
@@ -153,7 +165,7 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_texdata_hea
     Mgr(mgr).InitializeHeap(*static_cast<const agl::TextureDataMgrArg*>(arg));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_texdata_shutdown(void* mgr) { Mgr(mgr).Shutdown(); }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_texdata_update(void* mgr) { Mgr(mgr).Update(); }
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_texdata_update(void* mgr) { return Mgr(mgr).Update(); }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_texdata_evict_all(void* mgr) { Mgr(mgr).EvictAll(); }
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_texdata_pin(void* mgr, const void* key, uint32_t pin) {
     return pin ? Mgr(mgr).Pin(Key(key)) : Mgr(mgr).Unpin(Key(key));
@@ -176,4 +188,102 @@ extern "C" __attribute__((visibility("default"))) void* hr_host_spine_texdata_ma
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_texres_retry_message(void* mgr, int64_t message) {
     static_cast<agl::TexResMgr*>(mgr)->OnRetryMessage(message);
+}
+
+// ---- aglTextureDataMgr::CompactibleHeap (libs/src/agl/agl_CompactibleHeap.cpp): every heap's, the game's own included ----
+namespace {
+agl::CompactibleHeap& Heap(void* pHeap) { return *static_cast<agl::CompactibleHeap*>(pHeap); }
+agl::HeapBlock& Block(void* pBlock) { return *static_cast<agl::HeapBlock*>(pBlock); }
+agl::HeapBlockTable& Table(void* pTable) { return *static_cast<agl::HeapBlockTable*>(pTable); }
+agl::TextureData& Data(void* pData) { return *static_cast<agl::TextureData*>(pData); }
+agl::TextureMemory& Memory(void* pMemory) { return *static_cast<agl::TextureMemory*>(pMemory); }
+}  // namespace
+extern "C" __attribute__((visibility("default"))) void* hr_host_spine_texheap_create(const char* const* name, void* place, uint64_t recordAreaSize, uint64_t start, uint64_t size, uint32_t mode, void* mover, uint32_t gpuOnly) {
+    return agl::CompactibleHeap::Create(name, static_cast<u8*>(place), recordAreaSize, start, size, static_cast<u8>(mode), static_cast<agl::HeapMover*>(mover),
+                                         (gpuOnly & 1) != 0);
+}
+extern "C" __attribute__((visibility("default"))) uint64_t hr_host_spine_texheap_calc_record_area_size(int32_t count, uint32_t mode, uint32_t hasMover) {
+    return agl::CompactibleHeap::CalcRecordAreaSize(count, static_cast<u8>(mode), (hasMover & 1) != 0);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texheap_destroy(void* heap) {
+    Heap(heap).Destroy();
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_spine_texheap_take_block(void* heap, void* block, uint64_t size, int64_t offset, uint32_t alignment, uint32_t headerSize, uint32_t locked) {
+    return Heap(heap).TakeBlock(Block(block), size, offset, alignment, static_cast<u16>(headerSize), (locked & 1) != 0);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texheap_release_record(void* heap, void* block) {
+    Heap(heap).ReleaseRecord(Block(block));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texheap_finalize(void* heap) {
+    Heap(heap).Finalize();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texheap_reset(void* heap) {
+    Heap(heap).Reset();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texheap_reset_history(void* heap) {
+    Heap(heap).ResetHistory();
+}
+extern "C" __attribute__((visibility("default"))) uint64_t hr_host_spine_texheap_allocate(void* heap, uint64_t size, int32_t alignment, uint32_t headerSize, int32_t search, uint32_t locked) {
+    return Heap(heap).Allocate(size, alignment, headerSize, search, (locked & 1) != 0);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texheap_free(void* heap, uint64_t address) {
+    Heap(heap).Free(address);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texheap_insert_in_table(void* heap, void* block) {
+    Heap(heap).InsertInTable(Block(block));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texheap_remove_from_table(void* heap, void* block) {
+    Heap(heap).RemoveFromTable(Block(block));
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_spine_texheap_free_block(void* heap, void* block) {
+    return Heap(heap).FreeBlock(Block(block));
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_spine_texheap_find_below(void* heap, void* table, uint64_t address, uint32_t sorted, uint32_t ownSlot) {
+    return Heap(heap).FindBelow(Table(table), address, (sorted & 1) != 0, (ownSlot & 1) != 0);
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_spine_texheap_find_above(void* heap, void* table, uint64_t address, uint32_t sorted, uint32_t ownSlot) {
+    return Heap(heap).FindAbove(Table(table), address, (sorted & 1) != 0, (ownSlot & 1) != 0);
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_spine_texheap_find_block(void* heap, uint64_t address) {
+    return Heap(heap).FindBlock(address);
+}
+extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_texheap_count_free_blocks(void* heap) {
+    return Heap(heap).CountFreeBlocks();
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_texheap_block_lock(void* heap, uint64_t address) {
+    return Heap(heap).IsLocked(address);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texheap_set_locked(void* heap, uint64_t address, uint32_t locked) {
+    Heap(heap).SetLocked(address, (locked & 1) != 0);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texheap_owner_tag(void* heap, uint64_t address, uint32_t owner) {
+    Heap(heap).SetOwner(address, owner);
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_texheap_describe(void* heap, void* memory, uint64_t address) {
+    return Heap(heap).Describe(Memory(memory), address);
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_texheap_lock_move(void* heap, uint64_t address) {
+    return Heap(heap).LockMove(address);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texheap_unlock_move(void* heap, uint64_t address) {
+    Heap(heap).UnlockMove(address);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texmem_free(void* heap, void* memory) {
+    Memory(memory).FreeFrom(Heap(heap));
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_spine_texmem_take(void* to, void* from) {
+    Memory(to).Take(Memory(from));
+    return to;
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_texheap_alloc_slot(void* data, void* heap, uint64_t size, int32_t alignment) {
+    return Data(data).AllocateMemory(Heap(heap), size, alignment);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texdata_update_lock(void* data) {
+    Data(data).UpdateLock();
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_texdata_frame_update(void* mgr) {
+    return Mgr(mgr).ApplyMoves();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texdata_rebind_copy(void* data, void* pool) {
+    agl::detail::RebindMoved(Data(data), *static_cast<agl::TexturePoolContext*>(pool));
 }

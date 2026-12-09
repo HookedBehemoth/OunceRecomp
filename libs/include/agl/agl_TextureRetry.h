@@ -18,6 +18,8 @@ struct TextureRetry {
     TextureRequestResult Request(const TexRequest& req);
 
 private:
+    static constexpr s32 MaxTries = 5;
+    static constexpr s32 MinFreeBlocks = 3;   // fewer: the compaction can join none into room
     TextureRequestResult RequestAgain(const TexRequest& req);
 };
 static_assert(NN_OFFSETOF(TextureRetry, pTexResMgr) == 0x210);
