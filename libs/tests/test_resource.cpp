@@ -41,8 +41,17 @@ engine::res::FileLoadArg g_Request;         // the request the job was given (co
 engine::res::LoadJobArg g_Job;              // its description
 engine::JobSubmit g_Submit;
 engine::JobPool* g_pSubmitPool = nullptr;
-s32 g_JobWaits = 0;
-engine::Job* g_pWaitedJob = nullptr;
+s32 g_JobRuns = 0;
+engine::Job* g_pRunJob = nullptr;
+s32 g_QueueSignals = 0;
+s32 g_LevelMoves = 0;
+s32 g_LevelDirection = 0;
+bool g_LevelMoved = false;                  // what the level's move answers
+s32 g_ThreadWakes = 0;
+u8 g_WokenLevel = 0;
+void* g_pToldListener = nullptr;
+engine::Job* g_pToldJob = nullptr;
+u64 g_ToldTag = 0;
 s32 g_ListenerRequests = 0;
 const char* g_pListenerPath = nullptr;
 // the manager's per-thread tables (priority, hold, pack) and this thread's object of each
@@ -113,6 +122,26 @@ struct Fixture {
     }
 };
 
+// A job queue of one slot, its jobs linked at +0x40 (the pool's at +0x50)
+constexpr s32 kQueueLink = 0x40;
+constexpr s32 kPoolLink = 0x50;
+struct TestQueue {
+    engine::JobQueue queue{};
+    engine::JobSlot slot{};
+
+    TestQueue() {
+        queue.slotCount = 1;
+        queue.pSlots = &slot;
+        queue.queued.init(kQueueLink);
+    }
+    void Push(engine::Job& job) {
+        job.state = engine::Job::State_Queued;
+        job.pQueue = &queue;
+        if (slot.pHead == nullptr) slot.pHead = &job;
+        queue.queued.pushBack(&job);
+    }
+};
+
 void ResetCounts() {
     g_QueueLocks = 0;
     g_QueueUnlocks = 0;
@@ -140,8 +169,17 @@ void ResetCounts() {
     g_Job = engine::res::LoadJobArg();
     g_Submit = engine::JobSubmit();
     g_pSubmitPool = nullptr;
-    g_JobWaits = 0;
-    g_pWaitedJob = nullptr;
+    g_JobRuns = 0;
+    g_pRunJob = nullptr;
+    g_QueueSignals = 0;
+    g_LevelMoves = 0;
+    g_LevelDirection = 0;
+    g_LevelMoved = false;
+    g_ThreadWakes = 0;
+    g_WokenLevel = 0;
+    g_pToldListener = nullptr;
+    g_pToldJob = nullptr;
+    g_ToldTag = 0;
     g_ListenerRequests = 0;
     g_pListenerPath = nullptr;
     for (void*& pContext : g_pContexts) pContext = nullptr;
@@ -162,7 +200,7 @@ void TestUnloadLastHolder() {
     NN_TEST_CHECK(f.cells[0].value == 3);
     NN_TEST_CHECK(f.cells[0].sequence == 1);
     NN_TEST_CHECK(g_Wakes == 1);
-    NN_TEST_CHECK(g_JobWaits == 0);
+    NN_TEST_CHECK(g_JobRuns == 0);
 
     // a second unload does nothing: the handle is no longer requested
     handle.Unload();
@@ -223,23 +261,24 @@ void TestFreeRing() {
 void TestTicket() {
     ResetCounts();
     Fixture f;
-    engine::JobQueue queue;
+    TestQueue runner;
+    engine::JobQueue& queue = runner.queue;
     engine::PoolJob job{};
-    job.pQueue = &queue;
+    runner.Push(job);
     {
-        // the only waiter: the job waited for and let go (no ticket of its own: only cut)
+        // the only waiter: the job (still queued) run and let go (no ticket of its own: only cut)
         Handle handle;
         Fixture::Hold(handle, f.units[3], 0);
         handle.ticket.pJob = &job;
         handle.ticket.pQueue = &queue;
         handle.Unload();
-        NN_TEST_CHECK(g_JobWaits == 1 && g_pWaitedJob == &job);
+        NN_TEST_CHECK(g_JobRuns == 1 && g_pRunJob == &job && job.state == engine::Job::State_Done);
         NN_TEST_CHECK(handle.ticket.pJob == nullptr && handle.ticket.waiters == 0);
-        NN_TEST_CHECK(g_QueueLocks == 3 && g_QueueUnlocks == 3);
+        NN_TEST_CHECK(g_QueueLocks == 5 && g_QueueUnlocks == 5);
         NN_TEST_CHECK(f.pMgr->freeUnits.tail == 1);
         NN_TEST_CHECK(f.cells[0].value == 4);
         handle.Finalize();   // its job gone: nothing more
-        NN_TEST_CHECK(g_JobWaits == 1);
+        NN_TEST_CHECK(g_JobRuns == 1);
     }
 
     // another waiter counted: the wait keeps the job; Finalize waits again and its release lets the job go
@@ -252,7 +291,7 @@ void TestTicket() {
         handle.ticket.Wait();
         NN_TEST_CHECK(handle.ticket.pJob == &job && handle.ticket.waiters == 1);
         handle.Finalize();
-        NN_TEST_CHECK(g_JobWaits == 2 && handle.ticket.pJob == nullptr && handle.ticket.waiters == 0);
+        NN_TEST_CHECK(g_JobRuns == 0 && handle.ticket.pJob == nullptr && handle.ticket.waiters == 0);
         NN_TEST_CHECK(g_QueueLocks == g_QueueUnlocks);
     }
 
@@ -261,7 +300,8 @@ void TestTicket() {
     Fixture::Hold(cleared, f.units[1], 0);
     cleared.ticket.pJob = &job;
     cleared.ticket.pQueue = &queue;
-    g_pWaitHandle = &cleared;   // the job's end takes the unit away
+    runner.Push(job);
+    g_pWaitHandle = &cleared;   // the job's run takes the unit away
     cleared.Unload();
     NN_TEST_CHECK(cleared.status == Handle::Status_NoUnit);
     NN_TEST_CHECK(f.pMgr->freeUnits.tail == 1);
@@ -271,13 +311,13 @@ void TestTicket() {
     Handle noQueue;
     noQueue.ticket.pJob = &job;
     noQueue.Finalize();
-    NN_TEST_CHECK(g_JobWaits == 0 && g_QueueLocks == 0 && noQueue.ticket.pJob == &job);
+    NN_TEST_CHECK(g_JobRuns == 0 && g_QueueLocks == 0 && noQueue.ticket.pJob == &job);
     noQueue.ticket.pJob = nullptr;
 
     // a settled ticket's job goes back on its pool's other list, the pool signalled; a pending one's is only cut
     engine::JobPool pool{};
     pool.side = 1;
-    constexpr s32 kLinkOffset = 0x28;
+    constexpr s32 kLinkOffset = kPoolLink;
     pool.lists[0].init(kLinkOffset);
     pool.lists[1].init(kLinkOffset);
     nn::os::InitializeLightEvent(&pool.returnedEvent, false, nn::os::EventClearMode_ManualClear);
@@ -306,8 +346,46 @@ void TestTicket() {
     ticket.pQueue = &queue;
     pool.lists[0].init(kLinkOffset);
     NN_TEST_CHECK(ticket.WaitDone());
-    NN_TEST_CHECK(ticket.pJob == nullptr && job.pTicket == nullptr && pool.lists[0].size() == 1 && g_JobWaits == 0);
+    NN_TEST_CHECK(ticket.pJob == nullptr && job.pTicket == nullptr && pool.lists[0].size() == 1 && g_JobRuns == 0);
     NN_TEST_CHECK(ticket.WaitDone() && g_QueueLocks == 3 && g_QueueUnlocks == 3);   // (no job: nothing)
+}
+
+// WaitJob: a queued job taken off its slot and the queue and run here, its listener told, its event signalled, the
+// queue signalled; the queue's first job moves the threads' level and wakes them; a settled job is not run again
+void TestWaitJob() {
+    ResetCounts();
+    TestQueue runner;
+    engine::Job first{};
+    engine::Job second{};
+    runner.Push(first);
+    runner.Push(second);
+    first.flags = engine::Job::Flag_Signals | engine::Job::Flag_Waited;
+    nn::os::InitializeLightEvent(&first.doneEvent, false, nn::os::EventClearMode_ManualClear);
+    s32 listener = 0;
+    first.pRunListener = &listener;
+    first.tag = 0x55;
+    engine::WaitJob(second);
+    NN_TEST_CHECK(g_JobRuns == 1 && g_pRunJob == &second && second.state == engine::Job::State_Done);
+    NN_TEST_CHECK((second.flags & engine::Job::Flag_Ran) != 0 && g_pToldListener == nullptr);
+    NN_TEST_CHECK(runner.queue.queued.size() == 1 && runner.slot.pHead == &first);
+    NN_TEST_CHECK(g_QueueSignals == 1 && g_LevelMoves == 0 && g_QueueLocks == 2 && g_QueueUnlocks == 2);
+
+    runner.queue.flags = engine::JobQueue::Flag_MovesLevel;
+    runner.queue.level = 3;
+    g_LevelMoved = true;
+    engine::WaitJob(first);
+    NN_TEST_CHECK(g_JobRuns == 2 && g_pRunJob == &first && runner.queue.queued.size() == 0 && runner.slot.pHead == nullptr);
+    NN_TEST_CHECK(g_pToldListener == &listener && g_pToldJob == &first && g_ToldTag == 0x55 && first.pRunListener == nullptr);
+    NN_TEST_CHECK(nn::os::TryWaitLightEvent(&first.doneEvent) && first.flags == (engine::Job::Flag_Signals | engine::Job::Flag_Ran));
+    NN_TEST_CHECK(g_LevelMoves == 1 && g_LevelDirection == 2 && g_ThreadWakes == 1 && g_WokenLevel == 3);
+
+    engine::WaitJob(first);   // settled
+    first.state = engine::Job::State_Settling;
+    engine::WaitJob(first);
+    NN_TEST_CHECK(g_JobRuns == 2 && g_QueueLocks == 6 && g_QueueUnlocks == 6);
+    engine::Job unqueued{};
+    engine::WaitJob(unqueued);   // no queue
+    NN_TEST_CHECK(g_QueueLocks == 6);
 }
 
 // No manager: the handle keeps its unit (the game's check of the manager pointer)
@@ -820,7 +898,8 @@ void TestWaitLoad() {
     ResourceUnit& unit = f.units[0];
     Handle handle;
     NN_TEST_CHECK(handle.WaitLoad() && g_QueueLocks == 0);
-    engine::JobQueue queue;
+    TestQueue runner;
+    engine::JobQueue& queue = runner.queue;
     engine::PoolJob job{};
     job.pQueue = &queue;
     nn::os::InitializeLightEvent(&job.doneEvent, true, nn::os::EventClearMode_ManualClear);
@@ -829,11 +908,12 @@ void TestWaitLoad() {
     handle.ticket.state = engine::res::ResourceTicket::State_Pending;
     handle.pUnit = &unit;
     NN_TEST_CHECK(handle.WaitLoad());
-    NN_TEST_CHECK(handle.ticket.pJob == nullptr && g_QueueLocks == 3 && g_JobWaits == 0 && f.paths[0][7] == '\0');
+    NN_TEST_CHECK(handle.ticket.pJob == nullptr && g_QueueLocks == 3 && g_JobRuns == 0 && f.paths[0][7] == '\0');
     handle.ticket.state = 0;
     nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0x1800);
+    runner.Push(unit.secondJob);   // a loader thread runs the second job
     NN_TEST_CHECK(handle.WaitLoad());
-    NN_TEST_CHECK(g_QueueLocks == 3 && g_JobWaits == 1 && g_pWaitedJob == &unit.secondJob);
+    NN_TEST_CHECK(g_QueueLocks == 5 && g_JobRuns == 1 && g_pRunJob == &unit.secondJob);
     nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0);
     handle.pUnit = nullptr;
     handle.ticket.pJob = nullptr;
@@ -1078,10 +1158,25 @@ void SubmitJob(JobPool* pPool, JobSubmit& submit) {
     }
     if (g_PackUsersAfterJob >= 0) engine::res::s_pResourceMgr->packUsers = g_PackUsersAfterJob;
 }
-void WaitJob(Job& job) {
-    ++g_JobWaits;
-    g_pWaitedJob = &job;
+void RunJob(Job& job) {
+    ++g_JobRuns;
+    g_pRunJob = &job;
     if (g_pWaitHandle != nullptr) g_pWaitHandle->pUnit = nullptr;
+}
+void TellRunListener(void* pListener, JobRunMessage& message) {
+    g_pToldListener = pListener;
+    g_pToldJob = message.pJob;
+    g_ToldTag = message.pInfo->tag;
+}
+void JobQueue::Signal() { ++g_QueueSignals; }
+void JobQueue::MoveLevel(bool* pMoved, s32 direction) {
+    ++g_LevelMoves;
+    g_LevelDirection = direction;
+    *pMoved = g_LevelMoved;
+}
+void JobQueue::WakeThreads(u8 threadLevel, uintptr_t) {
+    ++g_ThreadWakes;
+    g_WokenLevel = threadLevel;
 }
 void JobQueue::Lock() { ++g_QueueLocks; }
 void JobQueue::Unlock() { ++g_QueueUnlocks; }
@@ -1093,6 +1188,7 @@ int main() {
     TestUnloadSharedAndForeign();
     TestFreeRing();
     TestTicket();
+    TestWaitJob();
     TestNoManager();
     TestSettled();
     TestFailedAndReady();

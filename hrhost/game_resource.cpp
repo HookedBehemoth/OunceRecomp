@@ -66,7 +66,18 @@ void ResourceListener::OnRequest(const sead::SafeString& path, const FileLoadArg
 namespace engine {
 
 void SubmitJob(JobPool* pPool, JobSubmit& submit) { CallGame<void>(GAME_FUNCTION(job_queue_submit), pPool, &submit); }
-void WaitJob(Job& job) { CallGame<void>(GAME_FUNCTION(job_wait), &job); }
+void JobQueue::Signal() { CallGame<void>(GAME_FUNCTION(job_queue_signal), this); }
+void JobQueue::MoveLevel(bool* pMoved, s32 direction) { CallGame<void>(GAME_FUNCTION(job_queue_move_level), this, pMoved, direction); }
+void JobQueue::WakeThreads(u8 threadLevel, uintptr_t thread) {
+    CallGame<void>(GAME_FUNCTION(job_queue_wake_threads), this, threadLevel, thread);
+}
+void RunJob(Job& job) {
+    constexpr usize kVirtual_Run = 0x48 / sizeof(void*);
+    engine::CallVirtual<void>("job_run", kVirtual_Run, &job);
+}
+void TellRunListener(void* pListener, JobRunMessage& message) {
+    engine::CallVirtual<void>("job_run_listener", 0, pListener, &message);
+}
 
 void JobQueue::Lock() {
     constexpr usize kVirtual_Lock = 0x20 / sizeof(void*);
@@ -137,3 +148,7 @@ extern "C" __attribute__((visibility("default"))) void hr_host_job_ticket_releas
 extern "C" __attribute__((visibility("default"))) void hr_host_job_release(void* job) {
     static_cast<engine::PoolJob*>(job)->Release();
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_job_pool_return(void* pool, void* job) {
+    static_cast<engine::JobPool*>(pool)->Return(*static_cast<engine::PoolJob*>(job));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_wait(void* job) { engine::WaitJob(*static_cast<engine::Job*>(job)); }

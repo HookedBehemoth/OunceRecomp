@@ -57,7 +57,11 @@ bool BinaryResource::Create(void*, u32, void*) { return false; }
 namespace engine {
 // the manager's load job: nothing loaded
 void SubmitJob(JobPool*, JobSubmit& submit) { static_cast<const res::LoadJobArg*>(submit.pArg)->pHandle->status = 0xf; }
-void WaitJob(Job&) {}
+void RunJob(Job&) {}
+void TellRunListener(void*, JobRunMessage&) {}
+void JobQueue::Signal() {}
+void JobQueue::MoveLevel(bool*, s32) {}
+void JobQueue::WakeThreads(u8, uintptr_t) {}
 void JobQueue::Lock() {}
 void JobQueue::Unlock() {}
 }  // namespace engine

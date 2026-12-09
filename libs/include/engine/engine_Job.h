@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_Mutex.h"
@@ -12,35 +13,104 @@
 
 namespace engine {
 
-/// A queue of jobs and the threads that run them (not ported); its lock is virtual (the engine's: a mutex at +0xb0)
+struct Job;
+struct JobPool;
+struct JobTicket;
+
+/// A queue's jobs of one priority: the first of them in the queue's list, and the event its threads wait on (0x40)
+struct JobSlot {
+    u8 unk00[8];
+    Job* pHead;                       // +0x08: its first job in the queue's list, or null
+    u8 unk10[0x30 - 0x10];
+    nn::os::LightEventType event;     // +0x30
+    u8 unk3c[0x40 - 0x3c];
+};
+static_assert(offsetof(JobSlot, pHead) == 0x08);
+static_assert(offsetof(JobSlot, event) == 0x30);
+static_assert(sizeof(JobSlot) == 0x40);
+
+/// A queue of jobs and the threads that run them (mostly not ported); its lock is virtual (the engine's: a mutex at
+/// +0xb0)
 struct JobQueue {
+    static constexpr u8 Flag_MovesLevel = 1 << 2;   // flags: the threads' level follows the queue's first job
+
+    const void* pVirtuals;
+    u8 flags;                          // +0x08
+    u8 level;                          // +0x09: the threads' level that runs jobs
+    u8 unk0a[0x50 - 0x0a];
+    sead::OffsetList<Job> queued;      // +0x50: by priority
+    u32 slotCount;                     // +0x68
+    u8 unk6c[4];
+    JobSlot* pSlots;                   // +0x70: by priority
+
     /// Takes the queue's lock (virtual +0x20)
     void Lock();
     /// Lets the queue's lock go (virtual +0x28)
     void Unlock();
+    /// Signals its idle event, when no thread is busy and none is queued, and each slot's that has no job and no
+    /// thread on it (f_80036550; an engine call)
+    void Signal();
+    /// Moves the threads' level (direction 1 up, 2 down) to the first job's; whether it moved (f_836e8be0; an engine
+    /// call)
+    void MoveLevel(bool* pMoved, s32 direction);
+    /// Wakes the level's threads but this one (f_801bf3f0; an engine call)
+    void WakeThreads(u8 threadLevel, uintptr_t thread);
 };
-
-struct JobPool;
-struct JobTicket;
+static_assert(offsetof(JobQueue, flags) == 0x08);
+static_assert(offsetof(JobQueue, level) == 0x09);
+static_assert(offsetof(JobQueue, queued) == 0x50);
+static_assert(offsetof(JobQueue, slotCount) == 0x68);
+static_assert(offsetof(JobQueue, pSlots) == 0x70);
 
 /// A job's base (0x88 bytes; the jobs the queue makes are larger)
 struct Job {
     static constexpr u8 State_Done = 1;       // state: 0 or 1 settled, State_Settling settling, the others busy
+    static constexpr u8 State_Queued = 2;
     static constexpr u8 State_Settling = 6;
+    static constexpr u8 Flag_Signals = 1 << 0;   // flags: its event signalled once it has run
+    static constexpr u8 Flag_Waited = 1 << 2;    // a waiter cleared its event
+    static constexpr u8 Flag_Ran = 1 << 3;
 
     const void* pVirtuals;
-    u8 unk08[3];
+    u8 priority;                        // +0x08: its slot of the queue
+    u8 flags;                           // +0x09
+    u8 unk0a;
     u8 state;                           // +0x0b
-    u8 unk0c[0x20 - 0x0c];
+    u8 unk0c[0x18 - 0x0c];
+    u64 tag;                            // +0x18: given to its run listener
     JobQueue* pQueue;                   // +0x20: the queue that runs it
-    u8 unk28[0x70 - 0x28];
+    u64 unk28;
+    u64 unk30;
+    void* pRunListener;                 // +0x38: told once that it runs (its virtual function 0, a JobRunMessage)
+    u8 unk40[0x70 - 0x40];
     nn::os::LightEventType doneEvent;   // +0x70: signalled once it has run
     u8 unk7c[0x88 - 0x7c];
 };
 static_assert(offsetof(Job, state) == 0x0b);
 static_assert(offsetof(Job, pQueue) == 0x20);
+static_assert(offsetof(Job, pRunListener) == 0x38);
 static_assert(offsetof(Job, doneEvent) == 0x70);
 static_assert(sizeof(Job) == 0x88);
+
+/// What a job's run listener is told (the engine's message class: virtual function 0 its cast, 1 its description)
+struct JobRunMessage {
+    struct Info {
+        u64 tag;          // the job's
+        u16 unk08 = 0;
+    };
+
+    const void* pVirtuals;
+    Job* pJob;            // +0x08
+    Info* pInfo;          // +0x10
+};
+static_assert(sizeof(JobRunMessage) == 0x18);
+
+/// The class table of JobRunMessage
+__attribute__((weak)) extern const u8 s_JobRunMessageVirtuals[];
+
+/// Waits until the job has run: one still queued is run here, its queue signalled; one running is waited on (its
+/// event) (f_80036920)
+void WaitJob(Job& job);
 
 /// A job of a pool (made from a description): back on its pool once its ticket has settled
 struct PoolJob : Job {
@@ -66,7 +136,7 @@ struct JobPool {
     u8 unk7c[0xb0 - 0x7c];
     sead::OffsetList<PoolJob> lists[2];       // +0xb0
 
-    /// Gives the job back: on the list of the other side, the event signalled (f_8002f420)
+    /// Gives the job back: on the list of the other side, the event signalled (f_801b6120; inlined in f_8002f420)
     void Return(PoolJob& job);
 };
 static_assert(offsetof(JobPool, side) == 0x01);
@@ -131,7 +201,9 @@ static_assert(sizeof(JobSubmit) == 0x18);
 
 /// Makes (or fills) the job from its description and queues it; a waited one has run on return (f_801b5590)
 void SubmitJob(JobPool* pPool, JobSubmit& submit);
-/// Waits until the job has run, running the queue's jobs meanwhile (f_80036920)
-void WaitJob(Job& job);
+/// Runs the job (its virtual function +0x48)
+void RunJob(Job& job);
+/// Tells the job's run listener (its virtual function 0)
+void TellRunListener(void* pListener, JobRunMessage& message);
 
 }  // namespace engine

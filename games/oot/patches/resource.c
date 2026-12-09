@@ -17,8 +17,10 @@
      MakeResource), resource_unit_count_memory (ResourceUnit::CountMemory) and resource_mgr_queue_count
      (ResourceMgr::QueueCount). The resource's virtual functions and the class checks are the game's.
    - The job queue's tickets (libs/src/engine/engine_Job.cpp): resource_ticket_wait (JobTicket::Wait),
-     resource_ticket_wait_done (JobTicket::WaitDone), resource_ticket_release (JobTicket::Release) and job_release
-     (PoolJob::Release: a settled ticket's job back on its pool). The queue's lock is its virtual function. */
+     resource_ticket_wait_done (JobTicket::WaitDone), resource_ticket_release (JobTicket::Release), job_release
+     (PoolJob::Release: a settled ticket's job back on its pool), job_pool_return (JobPool::Return) and job_wait
+     (WaitJob: a queued job run on the waiting thread). The queue's lock, its signal, its threads' level and wake, and
+     the job's run are the game's. */
 #include "hos.h"
 #include "patches.h"
 #include "../../../hrhost/hr_host.h"
@@ -103,4 +105,12 @@ PATCH_FUNC(0x80d99030, word(0xd503237f), body(0x1b426742cc0e1902), aapcs, none, 
 
 PATCH_FUNC(0x8002f420, word(0xd503237f), body(0x0af783a42d458c76), aapcs, none, job_release, as(x0, job)) {
     hr_host_job_release(GP(job));
+}
+
+PATCH_FUNC(0x801b6120, word(0xd503237f), body(0x7a5283eb83f63e6a), aapcs, none, job_pool_return, as(x0, pool), as(x1, job)) {
+    hr_host_job_pool_return(GP(pool), GP(job));
+}
+
+PATCH_FUNC(0x80036920, word(0xd503237f), body(0x6b491b9817993fe6), aapcs, none, job_wait, as(x0, job)) {
+    hr_host_job_wait(GP(job));
 }

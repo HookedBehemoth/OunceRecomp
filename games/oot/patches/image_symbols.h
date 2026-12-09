@@ -419,7 +419,10 @@ GAME_FN(0x82dc8d90, x0, f_player_atk_ripple_velocity_scale, x0);
 /* the texture manager (hrhost/game_texture.cpp, libs/src/agl/agl_TextureRequest.cpp; work/handover/texture-manager.md) */
 GAME_FN(0x801b3f60, x0, f_thread_context_get, x0);
 GAME_FN(0x801b5590, none, f_job_queue_submit, x0, x1);
-GAME_FN(0x80036920, none, f_job_wait, x0);
+GAME_FN(0x80036550, none, f_job_queue_signal, x0);
+GAME_FN(0x836e8be0, none, f_job_queue_move_level, x0, x1, w2);
+GAME_FN(0x801bf3f0, none, f_job_queue_wake_threads, x0, w1, x2);
+IMAGE_ALIAS(0x84c37d90, engine::s_JobRunMessageVirtuals);   /* a job's run listener's message's table */
 IMAGE_ALIAS(0x84c37660, engine::res::s_LoadJobArgVirtuals);   /* the manager's load job description's table */
 IMAGE_ALIAS(0x84ea2fe0, engine::res::s_pResourceMgr);         /* the resource system's manager* (GOT slot 0x84ca34c0) */
 IMAGE_ALIAS(0x84ea2f18, engine::res::s_pResourceListener);    /* its listener* (also the manager's +0x40; GOT slot 0x84cb5fa8) */

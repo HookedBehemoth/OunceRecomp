@@ -1,12 +1,77 @@
-// The job queue's tickets and the pool's jobs given back (f_8071e280, f_801b27a0, f_80d99030, f_8002f420)
+// The job queue's tickets, a job's wait and the pool's jobs given back (f_8071e280, f_801b27a0, f_80d99030,
+// f_80036920, f_8002f420, f_801b6120)
 #include "engine/engine_Job.h"
 
 #include <atomic>
 
+#include "gsys/gsys_FrameTimer.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_Mutex.h"
+#include "nn/os/os_Thread.h"
 
 namespace engine {
+
+void WaitJob(Job& job) {
+    JobQueue* pQueue = job.pQueue;
+    if (pQueue == nullptr) return;
+    pQueue->Lock();
+    const u8 state = std::atomic_ref<u8>(job.state).load(std::memory_order_relaxed);
+    if (state == Job::State_Settling) std::atomic_thread_fence(std::memory_order_acquire);
+    if (state <= Job::State_Done || state == Job::State_Settling) {
+        pQueue->Unlock();
+        return;
+    }
+    if (state != Job::State_Queued) {
+        nn::os::ClearLightEvent(&job.doneEvent);
+        job.flags |= Job::Flag_Signals | Job::Flag_Waited;
+        pQueue->Unlock();
+        nn::os::WaitLightEvent(&job.doneEvent);
+        return;
+    }
+
+    // still queued: taken off its slot and the queue, run here
+    sead::OffsetList<Job>& queued = pQueue->queued;
+    JobSlot& slot = pQueue->pSlots[job.priority < pQueue->slotCount ? job.priority : 0];
+    if (slot.pHead == &job) {
+        sead::ListNode* pNext = queued.nodeOf(&job)->next;
+        Job* pNextJob = pNext != &queued.head ? queued.itemOf(pNext) : nullptr;
+        slot.pHead = pNextJob != nullptr && pNextJob->priority == job.priority ? pNextJob : nullptr;
+    }
+    sead::ListNode* pFront = static_cast<s32>(queued.count) > 0 ? queued.head.next : nullptr;
+    const bool wasFirst = pFront != nullptr && &job == queued.itemOf(pFront);
+    queued.erase(&job);
+    job.unk28 = 0;
+    job.unk30 = 0;
+    JobRunMessage::Info info = {job.tag};
+    JobRunMessage message = {s_JobRunMessageVirtuals, &job, &info};
+    if (void* pListener = job.pRunListener; pListener != nullptr) {
+        job.pRunListener = nullptr;
+        TellRunListener(pListener, message);
+    }
+    JobQueue* pRunner = job.pQueue;
+    pRunner->Lock();
+    RunJob(job);
+    job.state = Job::State_Done;
+    if ((job.flags & Job::Flag_Signals) != 0) {
+        job.flags &= static_cast<u8>(~Job::Flag_Waited);
+        nn::os::SignalLightEvent(&job.doneEvent);
+    }
+    std::atomic_thread_fence(std::memory_order_release);
+    job.flags |= Job::Flag_Ran;
+    pRunner->Unlock();
+    pQueue->Signal();
+    if (!wasFirst) {
+        pQueue->Unlock();
+        return;
+    }
+    bool moved = false;
+    if ((pQueue->flags & JobQueue::Flag_MovesLevel) != 0) pQueue->MoveLevel(&moved, 2);
+    const u8 threadLevel = pQueue->level;
+    pQueue->Unlock();
+    if (moved) {
+        pQueue->WakeThreads(threadLevel, static_cast<uintptr_t>(nn::os::GetTlsValue(gsys::s_pThreadRegistry->threadSlot)));
+    }
+}
 
 void JobPool::Return(PoolJob& job) {
     nn::os::LockMutex(&returnMutex);
