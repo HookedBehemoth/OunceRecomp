@@ -88,6 +88,15 @@ void ParticleAccessor::SetFloat4(const ParticleAttributeRef& attr, const nn::uti
     MarkDirty(*this);
 }
 
+void Emitter::SetParticleFloat4(const ParticleAttributeRef& attr, s32 index, const nn::util::Float4& value) {
+    ParticleAttributeBuffer& buffer = *m_pParticleAttributes;
+    auto* pValue = reinterpret_cast<nn::util::Float4*>(buffer.pData + buffer.stride * static_cast<s64>(index) + attr.offset);
+    if (pValue->x == value.x && pValue->y == value.y && pValue->z == value.z && pValue->w == value.w) return;
+    *pValue = value;
+    buffer.dirtyBegin = std::min(buffer.dirtyBegin, index);
+    buffer.dirtyEnd = std::max(buffer.dirtyEnd, index);
+}
+
 s32 Emitter::FindDeadRecord(s32 start) const {
     const s32 capacity = m_ComputeParticleCount;
     for (s32 i = 0; i < capacity; ++i) {

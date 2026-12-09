@@ -155,6 +155,14 @@ FindResult Module::FindWritableFloat(f32** ppOut, std::string_view name) {
     return m_pEmitter->FindWritableFloat(ppOut, JoinChannelPath(GetName(), name));
 }
 
+FindResult Module::FindWritableFloat4(nn::util::Float4** ppOut, std::string_view name) {
+    return m_pEmitter->FindWritableFloat4(ppOut, JoinChannelPath(GetName(), name));
+}
+
+FindResult Module::FindParticleValue(ParticleAttributeRef* pOut, std::string_view name, s32 type) {
+    return m_pEmitter->FindParticleValue(pOut, JoinChannelPath(GetName(), name), AttributeType(type));
+}
+
 bool ModuleResource::Init(const char* pData, ModuleResourceInitInfo& info) {
     m_pData = pData;
     m_pOwner = info.pOwner;

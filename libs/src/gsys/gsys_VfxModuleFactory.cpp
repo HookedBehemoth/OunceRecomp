@@ -4,10 +4,10 @@
 #include <memory>
 
 #include "gsys/gsys_VfxBlurModule.h"
+#include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxLightRenderer.h"
 
-#include <memory>
-
+#include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "nn/vfx/vfx_Renderer.h"
 #include "nn/vfx/vfx_Resource.h"
@@ -49,8 +49,76 @@ public:
     nn::vfx::AlignedSize GetModuleSize() override { return {sizeof(CustomNoopModule), alignof(CustomNoopModule)}; }
 };
 
-// Custom4's module resource: the base's, which makes no module (f_8087d550)
-class BaseModuleResource final : public nn::vfx::ModuleResource {};
+// Custom4's module (vtable g_84b39660): the actor's two ELink parameters (its sets' user data) into the emitter's
+// values and into every particle record, each frame
+class ELinkParamModule final : public nn::vfx::Module {
+public:
+    // f_82be70a0 (+0x318)
+    bool OnStart(nn::vfx::ModuleStartInfo&) override {
+        FindWritableFloat4(&m_pParam0, "ELinkParam0");
+        FindWritableFloat4(&m_pParam1, "ELinkParam1");
+        FindParticleValue(&m_AccumulationParam, "AccumulationParam", kParticleFloat4Type);
+        FindParticleValue(&m_Param0Particle, "ELinkParam0Ptcl", kParticleFloat4Type);
+        FindParticleValue(&m_Param1Particle, "ELinkParam1Ptcl", kParticleFloat4Type);
+        return true;
+    }
+    // f_82be7160 (+0x338): every record below the live count, whatever its emitter's calc type
+    void OnCalc(f32, nn::vfx::ModuleCalcInfo& info) override {
+        const auto* pData = static_cast<const VfxSetUserData*>(info.pEmitterSet->GetUserData());
+        if (pData == nullptr) return;
+        const nn::util::Float4 param0 = pData->eLinkParams[0];
+        const nn::util::Float4 param1 = pData->eLinkParams[1];
+        if (m_pParam0 != nullptr) *m_pParam0 = param0;
+        if (m_pParam1 != nullptr) *m_pParam1 = param1;
+        nn::vfx::Emitter& emitter = *info.pEmitter;
+        const s32 count = emitter.GetLiveCount();
+        for (s32 i = 0; i < count; ++i) {
+            emitter.SetParticleFloat4(m_Param0Particle, i, param0);
+            emitter.SetParticleFloat4(m_Param1Particle, i, param1);
+        }
+    }
+    bool OnParticleInit(nn::vfx::ParticleAccessor&, nn::vfx::ParticleInitInfo&) override { return true; }  // f_82be72b0
+    // f_82be72c0 (+0x288): the particle values it writes
+    s32 ListEntries(nn::vfx::EmitterListEntry* pOut) override {
+        s32 count = 0;
+        for (const nn::vfx::ParticleAttributeRef* pRef : {&m_Param0Particle, &m_Param1Particle}) {
+            if (pRef->pBuffer == nullptr) continue;
+            pOut[count].unk00 = pRef->offset;
+            pOut[count].unk08 = sizeof(nn::util::Float4);
+            ++count;
+        }
+        return count;
+    }
+    bool HasStartEvent() const override { return true; }          // f_82be7380
+    bool HasCalcEvent() const override { return true; }           // f_82be7390
+    bool HasParticleInitEvent() const override { return true; }   // f_82be73a0
+
+private:
+    static constexpr s32 kParticleFloat4Type = 5;
+
+    nn::util::Float4* m_pParam0 = nullptr;              // +0x30
+    nn::util::Float4* m_pParam1 = nullptr;              // +0x38
+    nn::vfx::ParticleAttributeRef m_AccumulationParam;  // +0x40 (not used)
+    nn::vfx::ParticleAttributeRef m_Param0Particle;     // +0x58
+    nn::vfx::ParticleAttributeRef m_Param1Particle;     // +0x70
+};
+
+// Custom4's module resource (vtable g_84b39300): makes the module (f_82be6ee0)
+class ELinkParamModuleResource final : public nn::vfx::ModuleResource {
+public:
+    nn::vfx::Module* CreateModule(nn::vfx::ModuleCreateInfo& info) override {
+        void* pMemory = nullptr;
+        if (info.pAllocator != nullptr) {
+            pMemory = info.pAllocator->Allocate(sizeof(ELinkParamModule), alignof(ELinkParamModule));
+        } else if (info.pContext != nullptr && info.pContext->GetHostSetHeap() != nullptr) {
+            pMemory = info.pContext->GetHostSetHeap()->Allocate(sizeof(ELinkParamModule), alignof(ELinkParamModule));
+        }
+        if (pMemory == nullptr) return nullptr;
+        ELinkParamModule* pModule = std::construct_at(static_cast<ELinkParamModule*>(pMemory));
+        return pModule->Init(*this, info) ? pModule : nullptr;
+    }
+    nn::vfx::AlignedSize GetModuleSize() override { return {sizeof(ELinkParamModule), alignof(ELinkParamModule)}; }
+};
 
 // Custom3's and Custom4's renderer resources (vtables g_84b3e3b0, g_84b3c458): the base's Init and Finalize
 class BaseRendererResource : public nn::vfx::ShaderResourceBase {
@@ -158,7 +226,7 @@ nn::vfx::ModuleResource* VfxModuleFactory::CreateModule(nn::vfx::InitContext* pC
         case CustomModuleKind::Custom2:
         case CustomModuleKind::Custom3:
         case CustomModuleKind::Custom5: return AllocateFromContext<CustomModuleResource>(pContext);
-        case CustomModuleKind::Custom4: return AllocateFromContext<BaseModuleResource>(pContext);
+        case CustomModuleKind::Custom4: return AllocateFromContext<ELinkParamModuleResource>(pContext);
         default: return nullptr;
     }
 }

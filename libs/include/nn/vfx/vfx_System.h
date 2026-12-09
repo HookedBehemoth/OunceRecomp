@@ -1012,6 +1012,13 @@ public:
     /// The channel with this id among its values, then its owner's (f_81265670, f_812657b0, f_81265990, f_81263ff0)
     FindResult FindChannel(const AttributeChannel** ppOut, u64 id, AttributeType type) const;
     FindResult FindParticleInt(ParticleAttributeRef* pOut, u64 id);   // f_81263ff0
+    // A writable Float4 (vtable +0x1b8, f_81264840): the particle values', then the emitter values'; no owner's
+    FindResult FindWritableFloat4(nn::util::Float4** ppOut, std::string_view name);
+    // A particle value of this type (vtable +0xa0, f_81263970: type 5): the particle values', the emitter values',
+    // then its owner's
+    FindResult FindParticleValue(ParticleAttributeRef* pOut, std::string_view name, AttributeType type);
+    // One record's Float4 among the particle values (vtable +0x180, vfx_particle_set_vec4): marked dirty when it changes
+    void SetParticleFloat4(const ParticleAttributeRef& attr, s32 index, const nn::util::Float4& value);
     u64 CalcChannelId(std::string_view name) const;
     void FindParticleFloat3(ParticleAttributeRef* pOut, u64 id) { m_AttributeBuffer.FindChannel(pOut, id, AttributeType_Float3, 1); }
 

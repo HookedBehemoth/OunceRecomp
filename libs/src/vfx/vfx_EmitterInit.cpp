@@ -245,6 +245,34 @@ FindResult Emitter::FindWritableFloat(f32** ppOut, std::string_view name) {
     return const_cast<EmitterOwner*>(m_pInitOwner)->FindWritableFloat(ppOut, name);
 }
 
+FindResult Emitter::FindWritableFloat4(nn::util::Float4** ppOut, std::string_view name) {
+    if (m_pInitOwner == nullptr) return FindResult::NotFound;
+    const u64 id = m_pInitOwner->CalcChannelId(name);
+    void* pValue = nullptr;
+    FindResult result = FindResult::NotFound;
+    for (ParticleAttributeBuffer* pBuffer : {m_pParticleAttributes, m_pEmitterValueAttributes}) {
+        if (pBuffer == nullptr) continue;
+        result = pBuffer->FindWritableValue(&pValue, id, AttributeType_Float4, 1);
+        if (result == FindResult::Found) {
+            *ppOut = static_cast<nn::util::Float4*>(pValue);
+            return result;
+        }
+        if (result != FindResult::NotFound) return result;
+    }
+    return result;
+}
+
+FindResult Emitter::FindParticleValue(ParticleAttributeRef* pOut, std::string_view name, AttributeType type) {
+    if (m_pInitOwner == nullptr) return FindResult::NotFound;
+    const u64 id = m_pInitOwner->CalcChannelId(name);
+    for (ParticleAttributeBuffer* pBuffer : {m_pParticleAttributes, m_pEmitterValueAttributes}) {
+        if (pBuffer == nullptr) continue;
+        const FindResult result = pBuffer->FindParticleAttribute(pOut, id, type);
+        if (result != FindResult::NotFound) return result;
+    }
+    return const_cast<EmitterOwner*>(m_pInitOwner)->attributes.FindParticleAttribute(pOut, id, type);
+}
+
 FindResult Emitter::FindParticleFloat(ParticleAttributeRef* pOut, std::string_view name) {
     if (m_pInitOwner == nullptr) return FindResult::NotFound;
     const u64 id = m_pInitOwner->CalcChannelId(name);

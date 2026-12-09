@@ -322,7 +322,8 @@ struct VfxSetUserData {
     u32 flags = 0;                           // +0x08
     f32 facingHeight = 0.0f;                 // +0x0c: the translation's y of the matrix that faces direction
     nn::util::Float3 direction{};            // +0x10: where that matrix's Y axis points
-    u8 reserved1c[0x40 - 0x1c] = {};
+    nn::util::Float4 eLinkParams[2]{};       // +0x1c: the actor's ELink parameters (f_82be7160)
+    u8 reserved3c[0x40 - 0x3c] = {};
     f32 lightAlpha = 0.0f;                   // +0x40: with Flag_LightAlpha, the lights' alpha instead of the set's
     u8 reserved44[0x50 - 0x44] = {};
     nn::util::Float3 velocity{};             // +0x50
@@ -333,6 +334,7 @@ struct VfxSetUserData {
     nn::util::Float3 lastCulledPosition{};   // +0x7c
 };
 static_assert(NN_OFFSETOF(VfxSetUserData, direction) == 0x10);
+static_assert(NN_OFFSETOF(VfxSetUserData, eLinkParams) == 0x1c);
 static_assert(NN_OFFSETOF(VfxSetUserData, velocity) == 0x50);
 static_assert(NN_OFFSETOF(VfxSetUserData, basePosition) == 0x64);
 static_assert(NN_OFFSETOF(VfxSetUserData, lastCulledPosition) == 0x7c);

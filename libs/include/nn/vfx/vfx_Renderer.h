@@ -333,6 +333,9 @@ public:
     FindResult FindInt(const s32** ppOut, std::string_view name);
     FindResult FindBool(const u8** ppOut, std::string_view name);
     FindResult FindWritableFloat(f32** ppOut, std::string_view name);
+    FindResult FindWritableFloat4(nn::util::Float4** ppOut, std::string_view name);   // f_8124ecb0 (+0x1b8)
+    // A particle value of an engine attribute type (f_8124f340, its vtable +0xa0, asks for type 5)
+    FindResult FindParticleValue(ParticleAttributeRef* pOut, std::string_view name, s32 type);
     // Its animated values by id, among its emitter's (f_81250300, f_81250340, f_81250350, f_8124f710); unchanged when
     // there is none
     void FindFloatChannel(FloatChannelRef* pOut, u64 id);
