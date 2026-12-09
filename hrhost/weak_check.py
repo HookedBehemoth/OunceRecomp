@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""The last step of building hookshot_hrhost.so (hrhost/meson.build): 
-weak_check.py <linked.so> <its link map> <libs.a> <allowed.txt> <out.so>
+"""weak_check.py <libs.a> <link map> <allowed.txt> [--name <what was linked>] [--copy <linked> <out>]
 
 libs has weak versions of engine functions that the rest of the link should define. Where nothing does, the linker uses
-the weak one without a word. This fails the build when the module uses one that allowed.txt does not list, and when
-allowed.txt lists one that the module no longer uses."""
-import os, re, shutil, subprocess, sys
+the weak one without a word. This fails when the link (read from its map, made with --gc-sections) kept one that
+allowed.txt does not list, and when allowed.txt lists one that it no longer keeps. Run on the game's executable, which
+links libs statically, after its link (ounce build: ounce/builder/src/commands.rs), and as the last step of building
+hookshot_hrhost.so (hrhost/meson.build), which --copy installs once it passes. The weak bodies that remain are
+deviations: games/oot/deviations.tsv, kind weak-default."""
+import argparse, os, re, shutil, subprocess, sys
 
 ELF_WEAK = "WEAK"
 
@@ -70,7 +72,14 @@ def linked_sections(path):
 
 
 def main():
-    linked, link_map, libs, allowed_path, out = sys.argv[1:]
+    p = argparse.ArgumentParser()
+    p.add_argument("libs")
+    p.add_argument("link_map")
+    p.add_argument("allowed")
+    p.add_argument("--name", default="hookshot_hrhost.so")
+    p.add_argument("--copy", nargs=2, metavar=("LINKED", "OUT"))
+    a = p.parse_args()
+    libs, link_map, allowed_path = a.libs, a.link_map, a.allowed
     inline, names = grouped(libs), section_names(libs)
     weak = {}
     for obj, section, binding, visibility, name in symbols(libs):
@@ -93,11 +102,13 @@ def main():
     for n in sorted(allowed - used):
         errors.append(f"listed in {os.path.basename(allowed_path)}, but no longer used: {known[n]}  ({n})")
     if errors:
-        if os.path.exists(out):
-            os.remove(out)
-        sys.exit("hookshot_hrhost.so: " + "\nhookshot_hrhost.so: ".join(errors))
-    shutil.copy2(linked, out)
-    os.utime(out)
+        if a.copy and os.path.exists(a.copy[1]):
+            os.remove(a.copy[1])
+        sys.exit(f"{a.name}: " + f"\n{a.name}: ".join(errors))
+    if a.copy:
+        shutil.copy2(*a.copy)
+        os.utime(a.copy[1])
+    print(f"{a.name}: no weak body of libs' is linked beyond {os.path.basename(allowed_path)}'s {len(allowed)}")
 
 
 main()

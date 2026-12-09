@@ -33,5 +33,5 @@ hrhost_linked = shared_module('hookshot_hrhost_linked', hrhost_sources,
 custom_target('hookshot_hrhost',
   input: [hrhost_linked, nn_lib, 'weak_allowed.txt'],
   output: 'hookshot_hrhost.so',
-  command: [python, '-I', files('weak_check.py'), '@INPUT0@', meson.current_build_dir() / 'hookshot_hrhost.map', '@INPUT1@', '@INPUT2@', '@OUTPUT@'],
+  command: [python, '-I', files('weak_check.py'), '@INPUT1@', meson.current_build_dir() / 'hookshot_hrhost.map', '@INPUT2@', '--copy', '@INPUT0@', '@OUTPUT@'],
   build_by_default: false)

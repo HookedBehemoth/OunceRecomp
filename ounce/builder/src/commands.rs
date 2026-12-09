@@ -227,12 +227,15 @@ pub fn build(args: &[String]) {
     let ffmpeg = crate::ffmpeg::find(&layout.root, &config.cache_dir(), jobs.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get())), sysroot.as_ref().unwrap());
     let s = |p: &Path| p.to_string_lossy().into_owned();
     let mut a: Vec<String> = vec!["tool".into(), "build".into()];
+    // (the link's map: the child's default, the object folder's, for a game folder)
+    let mut map = layout.obj_dir().join(format!("{}.map", game.exe));
     match (&out, &dump) {
         (Some(o), Some(d)) => a.extend([s(o), "--dump".into(), d.clone()]),
         _ => {
             let lift = layout.lift_dir();
+            map = lift.join(format!("{}.map", game.exe));
             a.extend([s(&layout.game_dir()), "--exefs".into(), s(exefs.as_ref().unwrap()), "--gen".into(), s(&lift)]);
-            a.extend(["--map".into(), s(&lift.join(format!("{}.map", game.exe)))]);
+            a.extend(["--map".into(), s(&map)]);
         }
     }
     a.extend(["--ffmpeg".into(), s(&ffmpeg), "--game".into(), s(&game.dir), "--root".into(), s(&layout.root)]);
@@ -257,7 +260,25 @@ pub fn build(args: &[String]) {
     let mut c = Command::new(std::env::current_exe().unwrap_or_else(|e| fail(e)));
     c.args(&a);
     logged(c, "the build", &log);
+    #[cfg(not(windows))]
+    weak_check(&layout, &static_libs, &map, &log);
+    #[cfg(windows)]
+    let _ = map;
     println!("built {}; the log is {}", out.as_deref().map_or(layout.game_dir(), |o| o.to_path_buf()).display(), log.display());
+}
+
+/// The weak bodies of libs' that the executable's link kept (hrhost/weak_check.py, as for hookshot_hrhost.so): one that
+/// hrhost/weak_allowed.txt does not list fails the build. The link drops unused sections (--gc-sections, link.rs), so
+/// a weak body in the map is one the game can run
+#[cfg(not(windows))]
+fn weak_check(layout: &Layout, static_libs: &[String], map: &Path, log: &Path) {
+    let Some(libs) = static_libs.iter().find(|l| l.ends_with("libs/libnn.a")) else { return };
+    let venv = std::env::var_os("OUNCE_VENV").map(PathBuf::from).unwrap_or_else(|| layout.root.join("work/venv"));
+    let py = venv.join("bin/python");
+    let mut c = Command::new(if py.is_file() { py } else { PathBuf::from("python3") });
+    c.arg("-I").arg(layout.root.join("hrhost/weak_check.py")).arg(libs).arg(map).arg(layout.root.join("hrhost/weak_allowed.txt"));
+    c.args(["--name", "the executable"]);
+    logged(c, "the weak check of the executable's link", log);
 }
 
 /// `key=value`
