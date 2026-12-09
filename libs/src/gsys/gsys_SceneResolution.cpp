@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <iterator>
 
 #include "agl/agl_CubeMap.h"
 #include "agl/agl_Layer.h"

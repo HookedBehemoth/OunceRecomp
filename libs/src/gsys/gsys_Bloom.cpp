@@ -1,5 +1,6 @@
 // The bloom: what is bright in the picture, blurred over a chain of smaller textures and added to the picture.
 #include <algorithm>
+#include <iterator>
 
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"

@@ -10,6 +10,7 @@
 #include <array>
 #include <cfloat>
 #include <compare>
+#include <iterator>
 
 namespace gsys {
 

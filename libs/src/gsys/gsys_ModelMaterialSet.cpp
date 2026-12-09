@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <iterator>
 #include <new>
 
 #include "gsys/gsys_ModelInit.h"

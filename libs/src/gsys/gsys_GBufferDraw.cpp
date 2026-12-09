@@ -1,6 +1,7 @@
 #include "gsys/gsys_GBufferDraw.h"
 
 #include <algorithm>
+#include <iterator>
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"

@@ -1,6 +1,7 @@
 // The weather and the time's frame.
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 #include "gsys/gsys_WorldEnv.h"
 

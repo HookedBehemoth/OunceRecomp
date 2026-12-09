@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 #include <string>
 
 #include "tera/tera_Node.h"

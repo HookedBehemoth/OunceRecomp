@@ -1,6 +1,7 @@
 #include "nn/gfx/gfx_StateInfo.h"
 
 #include <algorithm>
+#include <iterator>
 
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/gfx/gfx_Shader.h"

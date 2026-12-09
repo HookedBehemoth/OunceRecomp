@@ -1,6 +1,7 @@
 // How an effect set is made (EmitterSet::Create, vfx_eset_create): one block of CPU memory for itself and its emitters,
 // the GPU memory of both, the emitters' objects, and the first values.
 #include <algorithm>
+#include <iterator>
 #include <memory>
 #include <new>
 

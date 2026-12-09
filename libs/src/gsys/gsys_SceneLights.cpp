@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 
 #include "agl/agl_ComputeList.h"
 #include "agl/agl_LocalTargets.h"

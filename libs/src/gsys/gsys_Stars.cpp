@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_OcclusionDepth.h"

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_Virtual.h"
