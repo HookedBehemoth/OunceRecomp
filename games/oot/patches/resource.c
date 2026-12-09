@@ -31,7 +31,14 @@
      (JobQueue::OnJobTaken), job_queue_on_ran (JobQueue::OnJobRan), job_queue_wake_thread_at (JobQueue::WakeThreadAt),
      job_queue_wake_thread (JobQueue::WakeThread), job_execute (Job::Execute), job_complete (Job::Complete), job_settle
      (Job::Settle), job_settle_ticket (PoolJob::SettleTicket) and job_run_on_thread (RunJobOnThread). The job's
-     virtual functions (its work, its finish, its listeners) and the queue's picker are the game's. */
+     virtual functions (its work, its finish, its listeners) and the queue's picker are the game's.
+   - The units (libs/src/engine/engine_ResourceUnit.cpp): resource_mgr_allocate_unit
+     (ResourceMgr::AllocateUnit), resource_unit_pool_take (UnitPool::Take), resource_unit_ring_pop (UnitRing::Pop),
+     resource_mgr_release_unit_of (ResourceMgr::ReleaseUnit of a unit), resource_unit_take_back, resource_unit_release,
+     resource_unit_queue_release, resource_unit_raise_priority, resource_unit_take_heap, resource_unit_submit_second and
+     resource_pack_load (LoadPackResource); job_queue_from_arg (QueueJob) and job_is_running_here
+     (libs/src/engine/engine_JobQueue.cpp). The find-or-allocate (f_801bb8e0) and the units' tree are still the game's.
+*/
 #include "hos.h"
 #include "patches.h"
 #include "../../../hrhost/hr_host.h"
@@ -200,4 +207,56 @@ PATCH_FUNC(0x836e9890, word(0xd503237f), body(0x71afcd02c242fa94), aapcs, none, 
 
 PATCH_FUNC(0x801aee20, word(0xd503237f), body(0xb9dc456287f907d5), aapcs, none, job_run_on_thread, as(x0, job), as(x1, thread)) {
     hr_host_job_run_on_thread(GP(job), GP(thread));
+}
+
+PATCH_FUNC(0x801bca90, word(0xd503237f), body(0xa47e964533360ddc), aapcs, w0, job_queue_from_arg, as(x0, job), as(x1, arg)) {
+    return hr_host_job_queue_from_arg(GP(job), GP(arg));
+}
+
+PATCH_FUNC(0x80b7e970, word(0xf9401408), body(0x427b6133096f025c), aapcs, w0, job_is_running_here, as(x0, job)) {
+    return hr_host_job_is_running_here(GP(job));
+}
+
+PATCH_FUNC(0x801ae2a0, word(0xd503237f), body(0x7bd801b9f3d1d7b7), aapcs, x0, res_unit_ring_pop, as(x0, ring), as(x1, remaining), as(w2, stops)) {
+    return hr_host_res_unit_ring_pop(GP(ring), remaining ? GP(remaining) : NULL, stops);
+}
+
+PATCH_FUNC(0x801aef70, word(0xd503237f), body(0xa219a09da4eb3c78), aapcs, x0, res_unit_pool_take, as(x0, pool)) {
+    return (uint64_t)(uintptr_t)hr_host_res_unit_pool_take(GP(pool));
+}
+
+PATCH_FUNC(0x801adf90, word(0xd503237f), body(0x6435609d3569ded2), aapcs, none, res_mgr_release_unit_of, as(x0, mgr), as(x1, unit)) {
+    hr_host_res_mgr_release_unit_of(GP(mgr), GP(unit));
+}
+
+PATCH_FUNC(0x801ae480, word(0xd503237f), body(0xb3cdf12ef2851a7d), aapcs, x0, res_mgr_allocate_unit, as(x0, mgr), as(x1, arg)) {
+    return (uint64_t)(uintptr_t)hr_host_res_mgr_allocate_unit(GP(mgr), GP(arg));
+}
+
+PATCH_FUNC(0x801bc280, word(0xd503237f), body(0xd82b31fe892e33ed), aapcs, w0, res_unit_take_back, as(x0, unit)) {
+    return hr_host_res_unit_take_back(GP(unit));
+}
+
+PATCH_FUNC(0x836e48f0, word(0xb9409008), body(0xe35541ff8b740b26), aapcs, none, res_unit_release, as(x0, unit)) {
+    hr_host_res_unit_release(GP(unit));
+}
+
+PATCH_FUNC(0x836e4a50, word(0xd503237f), body(0x806bbb5ff3cabf30), aapcs, none, res_unit_queue_release, as(x0, unit), as(x1, result), as(x2, message)) {
+    hr_host_res_unit_queue_release(GP(unit), GP(result), GP(message));
+}
+
+PATCH_FUNC(0x836e6350, word(0x39400008), body(0x35d25c0e2eedce62), aapcs, none, res_unit_raise_priority, as(x0, unit), as(x1, load_queue), as(x2, queue), as(w3, priority)) {
+    hr_host_res_unit_raise_priority(GP(unit), load_queue ? GP(load_queue) : NULL, GP(queue), priority);
+}
+
+PATCH_FUNC(0x836e4b00, word(0xd503237f), body(0x30fa58e8d70aafcb), aapcs, none, res_unit_take_heap, as(x0, unit), as(w1, priority), as(x2, heap), as(x3, pack)) {
+    hr_host_res_unit_take_heap(GP(unit), priority, heap ? GP(heap) : NULL, pack ? GP(pack) : NULL);
+}
+
+PATCH_FUNC(0x836e4f20, word(0x39c01008), body(0xa672a43258ce97c7), aapcs, none, res_unit_submit_second, as(x0, unit), as(w1, priority), as(w2, loaded), as(x3, pack)) {
+    hr_host_res_unit_submit_second(GP(unit), priority, loaded, pack ? GP(pack) : NULL);
+}
+
+PATCH_FUNC(0x80c7b180, word(0xd503237f), body(0xc581ded2041e9043), aapcs, x0, res_pack_resource_load, as(x0, handle), as(x1, path), as(x2, arg), as(x3, status)) {
+    return (uint64_t)(uintptr_t)hr_host_res_pack_resource_load(GP(handle), GP(path), arg ? GP(arg) : NULL, status ? GP(status) : NULL);
 }

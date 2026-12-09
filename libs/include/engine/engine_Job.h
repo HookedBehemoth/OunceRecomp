@@ -293,6 +293,8 @@ struct Job {
     void Complete(JobDoneResult& result);
     /// Finished and settled: its event signalled when it signals, then marked ran (f_836e9bf0)
     void Settle();
+    /// Run now by this thread (f_80b7e970)
+    bool IsRunningHere() const;
 };
 static_assert(offsetof(Job, state) == 0x0b);
 static_assert(offsetof(Job, pGroup) == 0x10);
@@ -339,6 +341,8 @@ static_assert(sizeof(JobDoneResult) == 0x10);
 /// The class tables of JobDoneMessage and JobDoneResult
 __attribute__((weak)) extern const u8 s_JobDoneMessageVirtuals[];
 __attribute__((weak)) extern const u8 s_JobDoneResultVirtuals[];
+/// The class table of JobArg
+__attribute__((weak)) extern const u8 s_JobArgVirtuals[];
 
 /// Waits until the job has run: one still queued is run here, its queue signalled; one running is waited on (its
 /// event) (f_80036920)
@@ -458,6 +462,9 @@ static_assert(sizeof(JobSubmit) == 0x18);
 /// one has run on return (run here when this thread is one of its queue's). A job that cannot be queued goes back on
 /// the pool when the pool gave it (f_801b5590)
 void SubmitJob(JobPool* pPool, JobSubmit& submit);
+/// Fills the job from the description and queues it (or runs it here, a waited job of this queue thread); false when
+/// it has neither a thread nor a queue, or cannot be queued: busy elsewhere, or in a list already (f_801bca90)
+bool QueueJob(Job& job, JobArg& arg);
 /// Runs the job on the queue thread (a waited job submitted on it): run, completed and settled under the thread's
 /// queue's lock as the thread's loop does (job_run_on_thread)
 void RunJobOnThread(Job& job, JobThread& thread);

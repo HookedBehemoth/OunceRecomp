@@ -88,7 +88,7 @@ TextureFileLoadArg::TextureFileLoadArg(u8 secondRequest) {
     settings.unk18 = secondRequest;
     settings.unk1e = 0;
     settings.unk24 = 0x1000;
-    settings.pTarget = s_TextureLoadTarget;
+    settings.pFactory = s_TextureLoadTarget;
 }
 
 TexData* TexResMgr::FindFallbackAlias(const TexNameKey& key) {

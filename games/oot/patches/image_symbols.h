@@ -438,6 +438,29 @@ IMAGE_DATA(0x84b38c58, const uint8_t[], g_binary_resource_class_virtuals);   /* 
 IMAGE_DATA(0x84e9f4a0, uint64_t, g_paged_heap_class);            /* the paged heap class's description (GOT slot 0x84cb4940) */
 IMAGE_DATA(0x84e9f4a8, uint64_t, g_paged_heap_class_guard);      /* its guard (GOT slot 0x84cb4948) */
 IMAGE_DATA(0x84bf8668, const uint8_t[], g_paged_heap_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84cac150) */
+/* the units (libs/src/engine/engine_ResourceUnit.cpp) */
+GAME_FN(0x801bb5c0, none, f_unit_tree_erase, x0, x1, x2);
+GAME_FN(0x836decd0, none, f_res_pack_skip_check, x0, x1, x2);
+GAME_FN(0x836d7e80, w0, f_res_pack_name_get, x0, x1);
+GAME_FN(0x836dcb50, none, f_res_pack_path_make, x0, x1, x2);
+GAME_FN(0x836e2190, none, f_res_factories_rebuild, x0);
+GAME_FN(0x8070ac00, x0, f_res_factory_find, x0, x1);
+GAME_FN(0x8071de80, none, f_job_queue_move_job, x0, x1, w2);
+IMAGE_DATA(0x84e41110, uint64_t, g_resource_factory_class);        /* the resource factory class's description (GOT slot 0x84ca2a40) */
+IMAGE_DATA(0x84e41118, uint64_t, g_resource_factory_class_guard);  /* its guard (GOT slot 0x84ca2a48) */
+IMAGE_DATA(0x84b38b78, const uint8_t[], g_resource_factory_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84ca2a50) */
+IMAGE_DATA(0x84e42578, uint64_t, g_pack_resource_class);           /* a pack's resource class's description (GOT slot 0x84ca34b0) */
+IMAGE_DATA(0x84e42580, uint64_t, g_pack_resource_class_guard);     /* its guard (GOT slot 0x84ca34b8) */
+IMAGE_DATA(0x84b38c40, const uint8_t[], g_pack_resource_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84ca2ac0) */
+IMAGE_DATA(0x84ea1d98, uint64_t, g_unit_mark_class);               /* the class of a request's unk38 that marks flags0c bit 5 (GOT slot 0x84cb47a0) */
+IMAGE_DATA(0x84ea1da0, uint64_t, g_unit_mark_class_guard);         /* its guard (GOT slot 0x84cb47a8) */
+IMAGE_DATA(0x84c16208, const uint8_t[], g_unit_mark_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84cb4750) */
+IMAGE_ALIAS(0x84c37630, engine::s_JobArgVirtuals);                 /* a job description's table (GOT slot 0x84cb5ff0, + 0x10) */
+IMAGE_ALIAS(0x84c376c0, engine::res::s_SharedLoadArgVirtuals);     /* a shared load argument's table (GOT slot 0x84cb6028, + 0x10) */
+IMAGE_ALIAS(0x84c373d8, engine::res::s_ClearCachesTagVirtuals);    /* the cache clear's tag's table */
+IMAGE_ALIAS(0x83cfdd43, engine::res::s_EmptyPath);                 /* an empty string */
+IMAGE_ALIAS(0x84ea3028, engine::res::s_UnitTreeMutex);             /* the units' trees' lock (recursive) */
+IMAGE_ALIAS(0x84ea3048, engine::res::s_UnitHeapMutex);             /* the lock of the units' kinds and heaps */
 GAME_FN(0x809df700, x0, f_sead_exp_heap_create, x0, x1, x2, w3, w4, w5);
 GAME_FN(0x8005ebe0, x0, f_heap_alloc_ptr, x0, x1, w2);
 GAME_FN(0x8069dbe0, none, f_thread_sead_construct, x0, x1, x2, w3, w4, x5, w6, w7);

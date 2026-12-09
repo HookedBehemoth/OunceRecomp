@@ -52,6 +52,59 @@ bool BinaryResource::Create(void* pFileData, u32 fileSize, void* pAllocator) {
     return engine::CallVirtual<bool>("binary_resource_create", kVirtual_Create, this, pFileData, fileSize, pAllocator);
 }
 
+void* Resource::FindFile(const sead::SafeString& name, void* pUnk) {
+    constexpr usize kVirtual_FindFile = 0x30 / sizeof(void*);
+    return engine::CallVirtual<void*>("pack_resource_find_file", kVirtual_FindFile, this, &name, pUnk);
+}
+void EraseUnitNode(sead::TreeNode** ppRoot, UnitTreeNode* pNode, UnitTree** ppTree) {
+    CallGame<void>(GAME_FUNCTION(unit_tree_erase), ppRoot, pNode, ppTree);
+}
+void CheckPackSkip(void* pUnk50, PackSkip* pSkip, const sead::SafeString* pPath) {
+    CallGame<void>(GAME_FUNCTION(res_pack_skip_check), pUnk50, pSkip, pPath);
+}
+bool GetPackName(sead::SafeString* pName, const Handle* pPack) {
+    return (CallGame<u32>(GAME_FUNCTION(res_pack_name_get), pName, pPack) & 1) != 0;
+}
+void MakePackPath(ResourceMgr* pMgr, PathBuffer* pPath, const sead::SafeString* pPackName) {
+    CallGame<void>(GAME_FUNCTION(res_pack_path_make), pMgr, pPath, pPackName);
+}
+void RebuildFactories(FactoryTable* pTable) { CallGame<void>(GAME_FUNCTION(res_factories_rebuild), pTable); }
+const FactoryEntry* FindFactory(FactoryTable* pTable, const sead::SafeString* pPath) {
+    return CallGame<const FactoryEntry*>(GAME_FUNCTION(res_factory_find), pTable, pPath);
+}
+void MoveJob(engine::JobQueue* pQueue, engine::Job* pJob, u8 priority) {
+    CallGame<void>(GAME_FUNCTION(job_queue_move_job), pQueue, pJob, static_cast<u32>(priority));
+}
+const ResourceFactory* CastFactory(const void* pFactory) {
+    constexpr usize kVirtual_Cast = 0x10 / sizeof(void*);
+    const u64* pClass = GetClassDescription(g_resource_factory_class, g_resource_factory_class_guard, g_resource_factory_class_virtuals);
+    return engine::CallVirtual<const ResourceFactory*>("resource_factory_cast", kVirtual_Cast, const_cast<void*>(pFactory), pClass);
+}
+Resource* CastPackResource(void* pResource) {
+    const u64* pClass = GetClassDescription(g_pack_resource_class, g_pack_resource_class_guard, g_pack_resource_class_virtuals);
+    return engine::CallVirtual<Resource*>("pack_resource_cast", 0, pResource, pClass);
+}
+bool IsUnk80Marked(void* pUnk38) {
+    const u64* pClass = GetClassDescription(g_unit_mark_class, g_unit_mark_class_guard, g_unit_mark_class_virtuals);
+    return engine::CallVirtual<void*>("resource_unit_mark_cast", 0, pUnk38, pClass) != nullptr;
+}
+s32 GetHeapAlignment(sead::Heap* pHeap) {
+    constexpr usize kVirtual_GetAlignment = 0x20 / sizeof(void*);
+    return engine::CallVirtual<s32>("resource_heap_alignment", kVirtual_GetAlignment, pHeap);
+}
+sead::Heap* MakeOwnHeap(sead::Heap* pHeap, sead::Heap* pOwnHeap, s32 alignment) {
+    constexpr usize kVirtual_MakeOwn = 0x28 / sizeof(void*);
+    return engine::CallVirtual<sead::Heap*>("resource_heap_make_own", kVirtual_MakeOwn, pHeap, pOwnHeap, alignment);
+}
+void DestroyPoolObject(sead::Heap* pObject) {
+    constexpr usize kVirtual_Destroy = 0x10 / sizeof(void*);
+    engine::CallVirtual<void>("resource_heap_pool_destroy", kVirtual_Destroy, pObject);
+}
+bool PrepareUnitJob(engine::Job& job, void* pScratch) {
+    constexpr usize kVirtual_Prepare = 0x20 / sizeof(void*);
+    return engine::CallVirtual<bool>("resource_unit_job_prepare", kVirtual_Prepare, &job, pScratch);
+}
+
 void ResourceListener::OnStatus(s32 status, const char* const* ppPath, s32 unk) {
     constexpr usize kVirtual_OnStatus = 0xa8 / sizeof(void*);
     engine::CallVirtual<void>("resource_listener_status", kVirtual_OnStatus, this, status, ppPath, unk);
@@ -229,4 +282,49 @@ extern "C" __attribute__((visibility("default"))) void hr_host_job_settle(void* 
 extern "C" __attribute__((visibility("default"))) void hr_host_job_settle_ticket(void* job) { static_cast<engine::PoolJob*>(job)->SettleTicket(); }
 extern "C" __attribute__((visibility("default"))) void hr_host_job_run_on_thread(void* job, void* thread) {
     engine::RunJobOnThread(*static_cast<engine::Job*>(job), *static_cast<engine::JobThread*>(thread));
+}
+
+namespace {
+
+engine::res::ResourceUnit& AsUnit(void* unit) { return *static_cast<engine::res::ResourceUnit*>(unit); }
+
+}  // namespace
+
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_job_queue_from_arg(void* job, void* arg) {
+    return engine::QueueJob(*static_cast<engine::Job*>(job), *static_cast<engine::JobArg*>(arg)) ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_job_is_running_here(void* job) {
+    return static_cast<const engine::Job*>(job)->IsRunningHere() ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) uint64_t hr_host_res_unit_ring_pop(void* ring, void* remaining, uint32_t stops) {
+    return static_cast<engine::res::UnitRing*>(ring)->Pop(static_cast<s32*>(remaining), (stops & 1) != 0);
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_res_unit_pool_take(void* pool) {
+    return static_cast<engine::res::UnitPool*>(pool)->Take();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_res_mgr_release_unit_of(void* mgr, void* unit) {
+    static_cast<engine::res::ResourceMgr*>(mgr)->ReleaseUnit(AsUnit(unit));
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_res_mgr_allocate_unit(void* mgr, void* arg) {
+    return static_cast<engine::res::ResourceMgr*>(mgr)->AllocateUnit(*static_cast<const engine::res::UnitAllocArg*>(arg));
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_unit_take_back(void* unit) { return AsUnit(unit).TakeBack() ? 1 : 0; }
+extern "C" __attribute__((visibility("default"))) void hr_host_res_unit_release(void* unit) { AsUnit(unit).Release(); }
+extern "C" __attribute__((visibility("default"))) void hr_host_res_unit_queue_release(void* unit, void* result, void* message) {
+    AsUnit(unit).QueueRelease(*static_cast<engine::JobDoneResult*>(result), *static_cast<const engine::JobDoneMessage*>(message));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_res_unit_raise_priority(void* unit, void* load_queue, void* queue,
+                                                                                     uint32_t priority) {
+    AsUnit(unit).RaisePriority(static_cast<engine::JobQueue*>(load_queue), static_cast<engine::JobQueue*>(queue),
+                               static_cast<u8>(priority));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_res_unit_take_heap(void* unit, uint32_t priority, void* heap, void* pack) {
+    AsUnit(unit).TakeHeap(static_cast<u8>(priority), static_cast<sead::Heap*>(heap), static_cast<const engine::res::Handle*>(pack));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_res_unit_submit_second(void* unit, uint32_t priority, uint32_t loaded, void* pack) {
+    AsUnit(unit).SubmitSecondJob(static_cast<u8>(priority), (loaded & 1) != 0, static_cast<const engine::res::Handle*>(pack));
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_res_pack_resource_load(void* handle, void* path, void* arg, void* status) {
+    return engine::res::LoadPackResource(AsHandle(handle), *static_cast<const sead::SafeString*>(path),
+                                         static_cast<const engine::res::LoadArg*>(arg), static_cast<s32*>(status));
 }

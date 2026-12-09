@@ -53,6 +53,8 @@ void* g_pToldListener = nullptr;
 engine::Job* g_pToldJob = nullptr;
 u64 g_ToldTag = 0;
 s32 g_ListenerRequests = 0;
+s32 g_Destroys = 0;                         // the heap pool's objects destroyed
+sead::Heap* g_pDestroyed = nullptr;
 const char* g_pListenerPath = nullptr;
 // the manager's per-thread tables (priority, hold, pack) and this thread's object of each
 char g_TableStorage[3];
@@ -83,8 +85,8 @@ struct Fixture {
 
     Fixture() {
         std::memset(pMgr.get(), 0, sizeof(ResourceMgr));
-        pMgr->unitCount = kUnits;
-        pMgr->pUnits = units;
+        pMgr->units.count = kUnits;
+        pMgr->units.pUnits = units;
         pMgr->freeUnits.capacity = kRing;
         pMgr->freeUnits.pCells = cells;
         for (s32 i = 0; i < kRing; ++i) cells[i].sequence = static_cast<u64>(i);   // empty: each cell's first position
@@ -180,6 +182,8 @@ void ResetCounts() {
     g_pToldJob = nullptr;
     g_ToldTag = 0;
     g_ListenerRequests = 0;
+    g_Destroys = 0;
+    g_pDestroyed = nullptr;
     g_pListenerPath = nullptr;
     for (void*& pContext : g_pContexts) pContext = nullptr;
 }
@@ -253,6 +257,84 @@ void TestFreeRing() {
     NN_TEST_CHECK(f.cells[0].value == 7 && f.cells[0].sequence == kRing + 1);
     NN_TEST_CHECK(f.cells[1].value == 8 && f.cells[1].sequence == kRing + 2);
     NN_TEST_CHECK(ring.tail == kRing + 2);
+}
+
+// The ring's pop: the first number, its cell left for the next lap's push; an empty ring answers 0 when it stops; a
+// popped 0 is passed over; the remaining count is the tail less the popped position
+void TestRingPop() {
+    ResetCounts();
+    Fixture f;
+    UnitRing& ring = f.pMgr->freeUnits;
+    s32 remaining = -1;
+    NN_TEST_CHECK(ring.Pop(&remaining, true) == 0 && remaining == 0);
+    NN_TEST_CHECK(ring.Push(3) && ring.Push(5));
+    NN_TEST_CHECK(ring.Pop(&remaining, true) == 3 && remaining == 2);
+    NN_TEST_CHECK(f.cells[0].value == 0 && f.cells[0].sequence == kRing && ring.head == 1);
+    NN_TEST_CHECK(ring.Pop(nullptr, true) == 5 && ring.head == 2);
+    remaining = -1;
+    NN_TEST_CHECK(ring.Pop(&remaining, true) == 0 && remaining == 0 && ring.head == 2);
+    NN_TEST_CHECK(ring.Push(0) && ring.Push(9));
+    NN_TEST_CHECK(ring.Pop(&remaining, true) == 9 && remaining == 1 && ring.head == 4);
+    NN_TEST_CHECK(f.cells[2].sequence == 2 + kRing && f.cells[3].sequence == 3 + kRing);
+}
+
+// The units' pool: a free entry's unit (the list's head one tag on, the entry cleared; a next of none sign-extended
+// into the head), else a released unit off the ring (its release job settled) put back first on the list and taken;
+// nothing: null
+void TestUnitPool() {
+    ResetCounts();
+    Fixture f;
+    engine::res::UnitPool& pool = f.pMgr->units;
+    u64 entries[kUnits] = {1, 0xffffffff, 0, 0};
+    UnitRing::Cell recycleCells[kRing] = {};
+    for (s32 i = 0; i < kRing; ++i) recycleCells[i].sequence = static_cast<u64>(i);
+    pool.freeList.pEntries = entries;
+    pool.freeList.head = 0;
+    pool.capacity = kUnits;
+    pool.recycled.capacity = kRing;
+    pool.recycled.pCells = recycleCells;
+    NN_TEST_CHECK(pool.Take() == &f.units[0]);
+    NN_TEST_CHECK(pool.freeList.head == ((u64{1} << 32) | 1) && entries[0] == 0);
+    NN_TEST_CHECK(pool.Take() == &f.units[1]);
+    NN_TEST_CHECK(pool.freeList.head == ~u64{0});
+    NN_TEST_CHECK(pool.Take() == nullptr);
+
+    NN_TEST_CHECK(pool.recycled.Push(3));
+    f.units[2].releaseJob.state = engine::Job::State_Done;
+    NN_TEST_CHECK(pool.Take() == &f.units[2]);
+    NN_TEST_CHECK(pool.freeList.head == ~u64{0} && entries[2] == 0 && pool.recycled.head == 1);
+
+    // an entry past the list's capacity: cleared, no unit
+    entries[3] = 0xffffffff;
+    pool.freeList.head = 3;
+    pool.capacity = 3;
+    NN_TEST_CHECK(pool.Take() == nullptr && entries[3] == 0);
+}
+
+// The heap pool's free: an object of the pool destroyed, its entry first on the list (the old first its next); one
+// outside the pool, or a pool without a list, left
+void TestHeapPool() {
+    ResetCounts();
+    struct Object {
+        u8 bytes[0x20];
+    };
+    Object objects[3] = {};
+    u64 entries[3] = {};
+    engine::res::HeapPool pool = {};
+    pool.freeList.pEntries = entries;
+    pool.freeList.head = engine::res::IndexList::None;
+    pool.count = 3;
+    pool.stride = sizeof(Object);
+    pool.pObjects = objects[0].bytes;
+    sead::Heap* pThird = reinterpret_cast<sead::Heap*>(&objects[2]);
+    pool.Free(pThird);
+    NN_TEST_CHECK(g_Destroys == 1 && g_pDestroyed == pThird);
+    NN_TEST_CHECK(pool.freeList.head == ((u64{1} << 32) | 2) && static_cast<u32>(entries[2]) == engine::res::IndexList::None);
+    pool.Free(reinterpret_cast<sead::Heap*>(&objects[0] + 3));
+    NN_TEST_CHECK(g_Destroys == 1 && pool.freeList.head == ((u64{1} << 32) | 2));
+    pool.freeList.pEntries = nullptr;
+    pool.Free(reinterpret_cast<sead::Heap*>(&objects[0]));
+    NN_TEST_CHECK(g_Destroys == 1);
 }
 
 // A pending load's ticket: waited for first; when the wait leaves no unit, status 0xf; Finalize waits again and lets
@@ -840,16 +922,15 @@ void TestRequestLoad() {
         HoldContext held = {};
         held.state = 1;
         g_pContexts[1] = &held;
-        engine::res::LoadHold open = {};
-        engine::res::LoadHold blocking = {};
-        blocking.flags = engine::res::LoadHold::Flag_Blocks;
-        const engine::res::LoadHold* holds[] = {&open, &blocking};
-        mgr.ppHolds = holds;
-        mgr.holdCount = 1;
+        engine::JobThread threads[2] = {};   // the manager's threads: the second paused
+        threads[1].flags = engine::JobThread::Flag_Paused;
+        engine::JobThread* const pThreads[] = {&threads[0], &threads[1]};
+        mgr.ppThreads = pThreads;
+        mgr.threadCount = 1;
         handle.flags = Handle::Flag_Requested;
         mgr.RequestLoad(handle, path, &arg);
         NN_TEST_CHECK(g_Requests == 3 && g_Job.priority == 4);
-        mgr.holdCount = 2;
+        mgr.threadCount = 2;
         handle.flags = Handle::Flag_Requested;
         handle.status = 0;
         NN_TEST_CHECK(mgr.RequestLoad(handle, path, &arg) == Handle::Status_Busy);
@@ -1116,6 +1197,10 @@ void ResourceListener::OnRequest(const sead::SafeString& path, const FileLoadArg
     ++g_ListenerRequests;
     g_pListenerPath = path.cstr();
 }
+void DestroyPoolObject(sead::Heap* pObject) {
+    ++g_Destroys;
+    g_pDestroyed = pObject;
+}
 BinaryResource* CastBinaryResource(Resource* pResource) {
     return g_pBinary != nullptr && pResource == g_pBinary ? g_pBinary : nullptr;
 }
@@ -1186,6 +1271,9 @@ int main() {
     TestUnloadLastHolder();
     TestUnloadSharedAndForeign();
     TestFreeRing();
+    TestRingPop();
+    TestUnitPool();
+    TestHeapPool();
     TestTicket();
     TestWaitJob();
     TestNoManager();

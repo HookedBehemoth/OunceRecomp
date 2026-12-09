@@ -1,6 +1,7 @@
 // The job queue: a job queued, the threads' level and their wakes, the queue's signal, a job submitted from a pool, and
 // a job taken by a thread (f_801b5b60, f_836e8be0, f_801bf3f0, f_836e8e80, f_801c2630, f_801be320, f_801c26c0,
-// f_80036550, f_80d98ff0, f_801b5590, f_801bf890, f_801bf640, f_801be400)
+// f_80036550, f_80d98ff0, f_801b5590, f_801bf890, f_801bf640, f_801be400); a job queued
+// from its description (f_801bca90); whether this thread runs a job (f_80b7e970)
 #include <atomic>
 #include <initializer_list>
 
@@ -33,9 +34,12 @@ u8 GetNextThreshold(const sead::Buffer<JobLevel>& levels, s8 level) {
     return threshold + 1 >= 0xff ? 0xff : static_cast<u8>(threshold + 1);
 }
 
-/// Fills the job from the description and queues it (or runs it here, a waited job of this queue thread); false when
-/// it cannot be: busy elsewhere, or in a list already (f_801b5590's middle)
-bool QueueJob(PoolJob& job, JobArg& arg) {
+}  // namespace
+
+bool Job::IsRunningHere() const { return pThread != nullptr && state == State_Running && pThread == GetCurrentThread(); }
+
+bool QueueJob(Job& job, JobArg& arg) {
+    if (arg.pThread == nullptr && arg.pQueue == nullptr) return false;
     const u8 state = std::atomic_ref<u8>(job.state).load(std::memory_order_relaxed);
     if (state < Job::State_Queued || state == Job::State_Settling) {
         if (state == Job::State_Settling) std::atomic_thread_fence(std::memory_order_acquire);
@@ -96,8 +100,6 @@ bool QueueJob(PoolJob& job, JobArg& arg) {
     if (arg.isWaited == 1) nn::os::WaitLightEvent(&job.doneEvent);
     return true;
 }
-
-}  // namespace
 
 bool JobEvent::TimedWait(nn::os::Tick ticks) { return nn::os::TimedWaitLightEvent(&event, nn::os::ConvertToTimeSpan(ticks)); }
 
@@ -414,7 +416,7 @@ void SubmitJob(JobPool* pPool, JobSubmit& submit) {
             pJob->pTicket = pTicket;
         }
     }
-    if ((arg.pThread != nullptr || arg.pQueue != nullptr) && QueueJob(*pJob, arg)) {
+    if (QueueJob(*pJob, arg)) {
         if (pGiven == nullptr) submit.pJob = nullptr;
         return;
     }

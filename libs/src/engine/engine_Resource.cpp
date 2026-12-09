@@ -1,5 +1,6 @@
 // The resource system's handles and the manager's units (texres_load_file, texres_handle_release, f_801b4090,
-// f_80387170; the queries f_80383bc0, f_836d7aa0, f_80717dd0, f_801b13c0, f_80387ce0, f_81038b90; the wait f_8080c610);
+// f_80387170, f_801adf90; the units' ring, free list and pool: f_801ae2a0, f_801aef70, the heap pool's free of
+// f_836e4b00; the queries f_80383bc0, f_836d7aa0, f_80717dd0, f_801b13c0, f_80387ce0, f_81038b90; the wait f_8080c610);
 // the manager's request (f_80383e80, f_836dc5b0); the resource made of the file (f_80387710) and its memory counted
 // (f_801b6540, f_803875b0)
 #include "engine/engine_Resource.h"
@@ -43,9 +44,9 @@ bool UnitRing::Push(u64 value) {
 }
 
 s32 ResourceMgr::GetUnitIndex(const ResourceUnit* pUnit) const {
-    const s64 offset = reinterpret_cast<s64>(pUnit) - reinterpret_cast<s64>(pUnits);
+    const s64 offset = reinterpret_cast<s64>(pUnit) - reinterpret_cast<s64>(units.pUnits);
     if (offset < 0) return -1;
-    const s64 end = reinterpret_cast<s64>(pUnits) + static_cast<s64>(unitCount) * static_cast<s64>(sizeof(ResourceUnit));
+    const s64 end = reinterpret_cast<s64>(units.pUnits) + static_cast<s64>(units.count) * static_cast<s64>(sizeof(ResourceUnit));
     if (end <= reinterpret_cast<s64>(pUnit)) return -1;
     return static_cast<s32>(offset / static_cast<s64>(sizeof(ResourceUnit)));
 }
@@ -54,8 +55,12 @@ void ResourceMgr::ReleaseUnit(Handle& handle) {
     ResourceUnit* pUnit = handle.pUnit;
     if (pUnit == nullptr) return;
     handle.pUnit = nullptr;
-    if (std::atomic_ref<s32>(pUnit->users).fetch_sub(1, std::memory_order_relaxed) != 0) return;
-    const s32 index = GetUnitIndex(pUnit);
+    ReleaseUnit(*pUnit);
+}
+
+void ResourceMgr::ReleaseUnit(ResourceUnit& unit) {
+    if (std::atomic_ref<s32>(unit.users).fetch_sub(1, std::memory_order_relaxed) != 0) return;
+    const s32 index = GetUnitIndex(&unit);
     if (index == -1) return;
     freeUnits.Push(static_cast<u64>(static_cast<s64>(index)) + 1);
 }
@@ -104,6 +109,134 @@ bool IsStateSettled(const u8& state) {
 }
 
 }  // namespace
+
+namespace {
+
+constexpr u64 kTagStep = u64{1} << 32;
+constexpr u64 kTagMask = 0xffffffff00000000;
+
+}  // namespace
+
+u64* IndexList::Pop() {
+    std::atomic_ref<u64> first(head);
+    u64 seen = first.load(std::memory_order_acquire);
+    u64 next;
+    do {
+        if (static_cast<u32>(seen) == None) return nullptr;
+        const s32 following = static_cast<s32>(pEntries[static_cast<u32>(seen)]);
+        next = ((seen & kTagMask) + kTagStep) | static_cast<u64>(static_cast<s64>(following));
+    } while (!first.compare_exchange_strong(seen, next, std::memory_order_acq_rel, std::memory_order_acquire));
+    u64* pEntry = pEntries + static_cast<u32>(seen);
+    *pEntry = 0;
+    return pEntry;
+}
+
+void IndexList::Push(u64* pEntry) {
+    std::atomic_ref<u64> first(head);
+    u64 seen = first.load(std::memory_order_acquire);
+    u64 next;
+    do {
+        *reinterpret_cast<u32*>(pEntry) = static_cast<u32>(seen);
+        const s64 index = (reinterpret_cast<s64>(pEntry) - reinterpret_cast<s64>(pEntries)) >> 3;
+        next = ((seen & kTagMask) + kTagStep) | static_cast<u64>(index);
+    } while (!first.compare_exchange_strong(seen, next, std::memory_order_acq_rel, std::memory_order_acquire));
+}
+
+u64 UnitRing::Pop(s32* pRemaining, bool stopsWhenEmpty) {
+    std::atomic_ref<u64> position(head);
+    u64 index = position.load(std::memory_order_relaxed);
+    for (;;) {
+        Cell& cell = GetCell(index);
+        std::atomic_ref<u64> sequence(cell.sequence);
+        const u64 seen = sequence.load(std::memory_order_acquire);
+        if (seen == index + 1) {
+            if (!position.compare_exchange_strong(index, index + 1, std::memory_order_relaxed)) continue;
+            // the cell held while its value is taken
+            u64 held = sequence.fetch_or(BusyBit, std::memory_order_acquire);
+            while ((held & BusyBit) != 0) {
+                held = sequence.load(std::memory_order_relaxed);
+                while ((held & BusyBit) != 0) {
+                    engine::WaitForChange(sequence, cell.sequence, held);
+                    held = sequence.load(std::memory_order_relaxed);
+                }
+                held = sequence.fetch_or(BusyBit, std::memory_order_acquire);
+            }
+            const u64 value = std::atomic_ref<u64>(cell.value).exchange(0, std::memory_order_relaxed);
+            sequence.store(index + static_cast<u64>(static_cast<s64>(capacity)), std::memory_order_release);
+            engine::WakeWaiters(sequence, cell.sequence);
+            if (value == 0) continue;
+            if (pRemaining != nullptr) *pRemaining = static_cast<s32>(std::atomic_ref<u64>(tail).load(std::memory_order_relaxed) - index);
+            return value;
+        }
+        if (seen < index + 1) {
+            if (stopsWhenEmpty && std::atomic_ref<u64>(tail).load(std::memory_order_relaxed) == index) {
+                if (pRemaining != nullptr) *pRemaining = 0;
+                return 0;
+            }
+            engine::WaitForChange(sequence, cell.sequence, seen);
+        } else if ((seen & BusyBit) != 0) {
+            engine::WaitForChange(sequence, cell.sequence, seen);
+        }
+        index = position.load(std::memory_order_relaxed);
+    }
+}
+
+namespace {
+
+/// The unit of an entry taken off the pool's list; null for one outside the list
+ResourceUnit* GetPoolUnit(const UnitPool& pool, const u64* pEntry) {
+    const s64 offset = reinterpret_cast<s64>(pEntry) - reinterpret_cast<s64>(pool.freeList.pEntries);
+    if (offset < 0) return nullptr;
+    if (reinterpret_cast<s64>(pool.freeList.pEntries) + static_cast<s64>(pool.capacity) * 8 <= reinterpret_cast<s64>(pEntry)) {
+        return nullptr;
+    }
+    const s32 index = static_cast<s32>(offset / 8);
+    if (index < 0) return nullptr;
+    const u32 unit = static_cast<u32>(pool.count) > static_cast<u32>(index) ? static_cast<u32>(index) & 0x7fffffff : 0;
+    if (pool.pUnits == nullptr) return nullptr;
+    return pool.pUnits + unit;
+}
+
+}  // namespace
+
+ResourceUnit* UnitPool::Take() {
+    if (u64* pEntry = freeList.Pop(); pEntry != nullptr) {
+        if (ResourceUnit* pUnit = GetPoolUnit(*this, pEntry); pUnit != nullptr) return pUnit;
+    }
+    // a released unit: once its release job ran, onto the free list
+    if (static_cast<u32>(std::atomic_ref<u64>(recycled.tail).load(std::memory_order_relaxed)) !=
+        static_cast<u32>(std::atomic_ref<u64>(recycled.head).load(std::memory_order_relaxed))) {
+        const s32 index = static_cast<s32>(recycled.Pop(nullptr, true)) - 1;
+        if (index >= 0) {
+            ResourceUnit& unit = pUnits[static_cast<u32>(index) < static_cast<u32>(count) ? static_cast<u32>(index) : 0];
+            const u8 state = LoadByte(unit.releaseJob.state);
+            if (state > engine::Job::State_Done) {
+                if (state == engine::Job::State_Settling) {
+                    std::atomic_thread_fence(std::memory_order_acquire);
+                } else if (state != engine::Job::State_Running || unit.releaseJob.pThread == nullptr ||
+                           reinterpret_cast<uintptr_t>(unit.releaseJob.pThread) != GetCurrentThread()) {
+                    nn::os::WaitLightEvent(&unit.releaseJob.doneEvent);
+                }
+            }
+            freeList.Push(freeList.pEntries + static_cast<u32>(index));
+        }
+    }
+    u64* pEntry = freeList.Pop();
+    return pEntry != nullptr ? GetPoolUnit(*this, pEntry) : nullptr;
+}
+
+void HeapPool::Free(sead::Heap* pObject) {
+    if (freeList.pEntries == nullptr) return;
+    const s64 offset = reinterpret_cast<s64>(pObject) - reinterpret_cast<s64>(pObjects);
+    if (offset < 0) return;
+    if (reinterpret_cast<s64>(pObjects) + static_cast<s64>(count) * static_cast<s64>(stride) <= reinterpret_cast<s64>(pObject)) {
+        return;
+    }
+    const s64 index = stride != 0 ? offset / stride : 0;
+    if (static_cast<s32>(index) < 0) return;
+    DestroyPoolObject(pObject);
+    freeList.Push(freeList.pEntries + (static_cast<u64>(index) & 0x7fffffff));
+}
 
 void* Handle::Load(const sead::SafeString& path, const LoadArg* pArg, s32* pStatus) {
     if ((flags & Flag_Requested) != 0) {
@@ -383,8 +516,8 @@ s32 ResourceMgr::RequestLoad(Handle& handle, const sead::SafeString& path, const
     bool isHeld = false;
     bool isBlocked = false;
     if (pHold != nullptr && pHold->state == 1) {
-        for (s32 i = 0; i < holdCount; ++i) {
-            if ((ppHolds[i]->flags & LoadHold::Flag_Blocks) != 0) {
+        for (s32 i = 0; i < threadCount; ++i) {
+            if ((ppThreads[i]->flags & engine::JobThread::Flag_Paused) != 0) {
                 isBlocked = true;
                 break;
             }
