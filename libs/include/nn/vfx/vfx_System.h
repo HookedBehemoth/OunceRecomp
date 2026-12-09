@@ -763,7 +763,8 @@ struct EmitterOwner final : public ValueSource {
 
     u8 reserved08[0x10] = {};
     u8 isSetUp = 0;                    // +0x18
-    u8 isEndless = 0;                  // it does not start again after its duration (?)
+    u8 isEndless = 1;                  // its emission modules are all one-time: it does not start again after its duration
+                                       // (the constructor f_81267790 sets it; each emission module ands its IsOneTimeEnabled)
     u8 isEndlessIgnored = 0;
     u8 isFinishedByStop = 0;
     u8 reserved1c[4] = {};
