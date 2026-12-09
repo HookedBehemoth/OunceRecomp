@@ -5,6 +5,7 @@
 #include "gsys/gsys_ModelUnit.h"
 
 /// The game's model component: what it does to its actor's models when it starts (UpdateModelComponent) and in every
+// DEVIATION(model-component-own-fields)
 /// frame (the wind part). The objects hold the fields read here, not the engine's layouts.
 namespace gsys {
 

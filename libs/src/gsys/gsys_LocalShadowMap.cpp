@@ -114,6 +114,7 @@ void ApplyPolygonOffset(JobContext& ctx, f32 factor, f32 units) {
 
 const ModelShadowParams& GetParams(const PassShapeDraw& draw) { return *reinterpret_cast<const CasterUnit*>(draw.pItem->pModel)->GetParams(); }
 
+// DEVIATION(local-shadow-size-classes)
 // ---- (ours, not the game's) The sizes of the maps' textures. The game sizes a map by its light's distance, anew most
 // frames while the light moves. Here a map has one of a few sizes and keeps it for long, so the same texture is used again.
 

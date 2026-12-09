@@ -7,7 +7,7 @@
 #include "nn/types.h"
 
 // A call of a function that an object of the game's decides: the one in its table of virtual functions, or one it keeps.
-// For classes of the game's that libs does not have. Nothing checks the registers
+// For the game's classes that are not ported. Nothing checks the registers
 
 namespace engine {
 

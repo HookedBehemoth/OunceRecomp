@@ -245,7 +245,7 @@ u32 GetUnitShapeCount(const ModelUnit& unit) {
     void* pCode = engine::GetVirtual(&unit, kUnitShapeCountSlot);
     if (pCode == hr_pUnitShapeCount) return unit.shapeCount;
     if (pCode == engine::addresses.pStubShapeCount) return reinterpret_cast<const StubModel&>(unit).itemCount;
-    engine::fatal("gsys: a model with a shape count of its own");
+    engine::fatal("gsys: a model with a shape count of its own");   // DEVIATION(engine-classes-known-only)
     return 0;
 }
 
@@ -315,7 +315,7 @@ void DrawItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlag
     } else if (pDraw == hr_pDrawOwnerItem) {
         DrawOwnerItem(item, ctx);
     } else {
-        engine::fatal("gsys: a shape item of an unknown class");
+        engine::fatal("gsys: a shape item of an unknown class");   // DEVIATION(engine-classes-known-only)
     }
 }
 
@@ -609,6 +609,7 @@ s32 ToU32(f32 value) {
     return static_cast<s32>(static_cast<u32>(value));
 }
 
+// DEVIATION(job-inherited-storages)
 /// (ours, not the game's: a job inherits these binds of sysbind_system from its caller's list on the console, and nothing
 /// here) The blocks every stage has at storage slots 0 to 3
 void BindInheritedStorages(const JobPass& pass, const agl::DrawHolder& holder) {
@@ -1002,7 +1003,7 @@ void DrawStubItem(const void* pDraw, u16 kind, JobContext& ctx) {
     for (const void* pNothing : {engine::addresses.pStubNothingA, engine::addresses.pStubNothingB, engine::addresses.pStubNothingC, engine::addresses.pStubNothingD}) {
         if (pDraw == pNothing) return;
     }
-    engine::fatal("gsys: an item of a model of an unknown class");
+    engine::fatal("gsys: an item of a model of an unknown class");   // DEVIATION(engine-classes-known-only)
 }
 
 }  // namespace

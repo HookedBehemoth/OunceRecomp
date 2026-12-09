@@ -56,7 +56,7 @@ void RecordRenderJobs(RenderPipeline& pipeline) {
 }
 
 void RunLayerJob(LayerJob& job) {
-    if (engine::GetVirtual(&job, kJobRun) != hr_pLayerJobRun) engine::Fatal("a layer's job of an unknown class");
+    if (engine::GetVirtual(&job, kJobRun) != hr_pLayerJobRun) engine::Fatal("a layer's job of an unknown class");   // DEVIATION(engine-classes-known-only)
     job.Run();
 }
 

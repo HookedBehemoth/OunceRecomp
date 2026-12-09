@@ -751,6 +751,6 @@ LodRanges* GroundStage::GetStageRanges(void* stage) {
     return &static_cast<GroundStage*>(stage)->lod_ranges;
 }
 GroundStage* GroundStage::CastFrom(void* stage) { return static_cast<GroundStage*>(stage); }
-__attribute__((weak)) void Drawable::Precull(const PrecullArgs& a) { DrawablePrecull(this, a); }
+__attribute__((weak)) void Drawable::Precull(const PrecullArgs& a) { DrawablePrecull(this, a); }   // DEVIATION(tera-weak-defaults)
 
 }  // namespace tera

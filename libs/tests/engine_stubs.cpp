@@ -34,6 +34,7 @@ CodeResult RunCode(const char* pName, const void*, const CodeRegisters&) {
 }
 
 void CountVfx(VfxCount, s64) {}
+void DeviationRan(const char*) {}
 
 }  // namespace engine
 

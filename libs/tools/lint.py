@@ -3,6 +3,12 @@ import argparse
 import pathlib
 import re
 import sys
+import importlib.util
+
+# (run with python -I, which leaves this folder off sys.path)
+_spec = importlib.util.spec_from_file_location("deviations", pathlib.Path(__file__).with_name("deviations.py"))
+deviations = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(deviations)
 
 RULES = [
     ("no-a64-shims", re.compile(r"\b(fcvtzs|frecpe|frsqrte|frecps|frsqrts)\w*|\ba64::|\ba64_(arith|fused)\b"), "AArch64 shim not allowed"),
@@ -48,9 +54,13 @@ def lint_sources(root: pathlib.Path) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=pathlib.Path, required=True)
+    parser.add_argument("--repo", type=pathlib.Path, help="the checkout: the deviations registry and its tags (deviations.py)")
+    parser.add_argument("--write-stubs", action="store_true", help="rewrite stub_bodies.txt from the sources")
     args = parser.parse_args()
 
     errors = lint_sources(args.root)
+    if args.repo is not None:
+        errors += deviations.check(args.repo, write_stubs=args.write_stubs)
 
     if errors:
         for err in errors:

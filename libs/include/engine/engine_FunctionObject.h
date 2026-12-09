@@ -26,7 +26,7 @@ inline bool IsBound(const void* pFunctionObject) {
     return pCode != addresses.pNotBoundA && pCode != addresses.pNotBoundB && pCode != addresses.pNotBoundC;
 }
 
-/// Calls it, when libs does not know what it calls (the functions that do nothing are left out)
+/// Calls it through the game's code when the function is not one libs knows (the functions that do nothing are left out)
 inline void Invoke(const void* pFunctionObject, const void* pArgument) {
     constexpr usize kVirtual_Invoke = 0;
     if (!IsBound(pFunctionObject)) return;

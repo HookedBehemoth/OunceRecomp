@@ -322,7 +322,7 @@ public:
         void* pCode = engine::GetVirtual(this, EngineVirtual_GetAlignment);
         if (pCode == hr_pBlockAlignment) return kUniformBlockAlignment;
         if (pCode == hr_pStorageBlockAlignment) return AskStorageAlignment();
-        engine::Fatal("a block of an unknown class");
+        engine::Fatal("a block of an unknown class");   // DEVIATION(engine-classes-known-only)
         return 0;
     }
     u32 AskStorageAlignment() const;   // the block is a ShaderStorageBlock

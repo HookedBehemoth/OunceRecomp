@@ -516,7 +516,7 @@ void MakeAnimation(ChannelAnimation& animation, const AttributeChannelDesc& desc
         if (IsUnbuiltPickOrCurve(kind)) {
             char text[64];
             std::snprintf(text, sizeof(text), "vfx: channel kind %#x is not built", static_cast<u32>(kind));
-            engine::Fatal(text);
+            engine::Fatal(text);   // DEVIATION(vfx-unbuilt-channel-kinds)
         }
         return;
     }

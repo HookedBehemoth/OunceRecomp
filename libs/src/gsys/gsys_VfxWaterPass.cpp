@@ -43,7 +43,7 @@ void VfxWaterDrawer::CheckCallbacks() const {
         if (pCode == nullptr || pCode == pKnown) return;
         char text[96];
         std::snprintf(text, sizeof(text), "gsys: the effects' function %s is %p, which libs does not have", pSlot, pCode);
-        engine::Fatal(text);
+        engine::Fatal(text);   // DEVIATION(vfx-water-callbacks)
     };
     check("before kind 3", pBeforeKind3, nullptr);
     check("after kind 3", pAfterKind3, nullptr);

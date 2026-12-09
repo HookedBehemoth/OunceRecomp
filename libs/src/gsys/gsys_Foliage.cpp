@@ -1583,40 +1583,40 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
 
 // ---- The engine's (weak defaults: the integration defines them) ----
 
-__attribute__((weak)) const FoliageFluidTexture& GetFoliageFluidTexture() {
+__attribute__((weak)) const FoliageFluidTexture& GetFoliageFluidTexture() {   // DEVIATION(foliage-unbound-defaults)
     static const FoliageFluidTexture s_Texture{};
     return s_Texture;
 }
-__attribute__((weak)) const FoliageDefaultTextures& GetFoliageDefaultTextures() {
+__attribute__((weak)) const FoliageDefaultTextures& GetFoliageDefaultTextures() {   // DEVIATION(foliage-unbound-defaults)
     static const FoliageDefaultTextures s_Textures{};
     return s_Textures;
 }
-__attribute__((weak)) const SceneDepthResources& GetSceneDepthResources() {
+__attribute__((weak)) const SceneDepthResources& GetSceneDepthResources() {   // DEVIATION(foliage-unbound-defaults)
     static const SceneDepthResources s_Resources{};
     return s_Resources;
 }
-__attribute__((weak)) const f32* GetEnvValue(const void* pValue) {
+__attribute__((weak)) const f32* GetEnvValue(const void* pValue) {   // DEVIATION(foliage-weak-defaults)
     return static_cast<const f32*>(pValue);
 }
-__attribute__((weak)) u64 GetCurrentEnvValueKey() {
+__attribute__((weak)) u64 GetCurrentEnvValueKey() {   // DEVIATION(foliage-weak-defaults)
     return 0;
 }
-__attribute__((weak)) const void* FindEnvValue(const u64*) {
+__attribute__((weak)) const void* FindEnvValue(const u64*) {   // DEVIATION(foliage-weak-defaults)
     return nullptr;
 }
-__attribute__((weak)) bool GetGameDataBool(const NamedFlagTable&, bool* pOut, u32) {
+__attribute__((weak)) bool GetGameDataBool(const NamedFlagTable&, bool* pOut, u32) {   // DEVIATION(foliage-weak-defaults)
     *pOut = false;
     return false;
 }
-__attribute__((weak)) const nn::util::Float4& FoliageWindSource::GetWind(s32 index) const {
+__attribute__((weak)) const nn::util::Float4& FoliageWindSource::GetWind(s32 index) const {   // DEVIATION(foliage-weak-defaults)
     return GetOwnWind(index);
 }
-__attribute__((weak)) const TiledCacheSettings& GetTiledCacheSettings() {
+__attribute__((weak)) const TiledCacheSettings& GetTiledCacheSettings() {   // DEVIATION(foliage-unbound-defaults)
     static const TiledCacheSettings s_Settings{};
     return s_Settings;
 }
-__attribute__((weak)) void BindMeshDrawRecord(agl::JobHolder&, const MeshDrawRecord&) {}
-__attribute__((weak)) void BindMeshDrawSettings(agl::JobHolder&, const MeshDrawRecord&, const FoliageMeshDrawSettings*) {}
+__attribute__((weak)) void BindMeshDrawRecord(agl::JobHolder&, const MeshDrawRecord&) {}   // DEVIATION(foliage-unbound-defaults)
+__attribute__((weak)) void BindMeshDrawSettings(agl::JobHolder&, const MeshDrawRecord&, const FoliageMeshDrawSettings*) {}   // DEVIATION(foliage-unbound-defaults)
 
 FoliageTaskBlockLayout CalcFoliageTaskBlockLayout(u32 n, s32 sWords, s32 bBytes, bool strideCol3) {
     FoliageTaskBlockLayout out{};
@@ -1752,7 +1752,7 @@ usize FormatFoliageUnitPlacementPath(u32 kind, const char* pFolder, const char* 
     return pos;
 }
 
-__attribute__((weak)) void RequestResourceLoad(ResourceLoadHandle&, const char*, const char*) {}
+__attribute__((weak)) void RequestResourceLoad(ResourceLoadHandle&, const char*, const char*) {}   // DEVIATION(foliage-unbound-defaults)
 
 void LoadFoliageUnitPlacementFile(FoliageUnitRecord& record, ResourceLoadHandle& handle, const char* pFolder,
                                   const char* pBanc) {

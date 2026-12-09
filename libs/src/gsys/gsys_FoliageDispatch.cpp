@@ -46,7 +46,7 @@ void FoliageCullContext::CheckObjects() const {
     for (u32 i = 0; i < objectCount; ++i) {
         const FoliageCtxObject& object = *ppObjects[i];
         if ((object.flags & kUsed) != kUsed || engine::GetVirtual(&object, kVirtual_Dispatch) == pNothing) continue;
-        engine::fatal("gsys: a foliage object with a dispatch of its own, which libs does not have");
+        engine::fatal("gsys: a foliage object with a dispatch of its own, which libs does not have");   // DEVIATION(foliage-object-dispatch)
     }
 }
 

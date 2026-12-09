@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_Deviation.h"
 #include "engine/engine_System.h"
 #include "engine/engine_Virtual.h"
 #include "nn/util/util_Memory.h"
@@ -95,7 +96,10 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
     if ((flags & Flag_NoDraw) != 0) return;
     // A holder the engine made (the layer step's, which the end pass's methods 6, 29 and 31 draw with) has no host
     // backend in its command buffer's spare word: every effect draw through it went nowhere
-    if (pGfx->commandBuffer.GetBackend() == nullptr) pGfx->commandBuffer.SetBackend(&nn::gfx::GetDefaultCommandBackend());
+    if (pGfx->commandBuffer.GetBackend() == nullptr) {
+        OUNCE_DEVIATION(vfx-engine-holder-backend);
+        pGfx->commandBuffer.SetBackend(&nn::gfx::GetDefaultCommandBackend());
+    }
 
     const s32 profileCore = static_cast<s32>(engine::WorkerIndex());
     if ((profileOff[profileCore] & 1u) == 0) {

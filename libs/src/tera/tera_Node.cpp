@@ -443,25 +443,25 @@ void Descriptor::SetDefault(Descriptor* desc) {
     t_defaultDescriptor = desc;
 }
 
-__attribute__((weak)) u64 Thread::GetTlsValue(u32) {
+__attribute__((weak)) u64 Thread::GetTlsValue(u32) {   // DEVIATION(tera-weak-defaults)
     return 0;
 }
 
-__attribute__((weak)) void* Heap::Alloc(u64 size, u64 align) {
+__attribute__((weak)) void* Heap::Alloc(u64 size, u64 align) {   // DEVIATION(tera-weak-defaults)
     return AlignedAlloc(align, size);
 }
 
-__attribute__((weak)) void* Heap::AlignedAlloc(u64 align, u64 size) {
+__attribute__((weak)) void* Heap::AlignedAlloc(u64 align, u64 size) {   // DEVIATION(tera-weak-defaults)
     const u64 a = align > 16u ? align : 16u;
     const u64 s = (size + a - 1u) & ~(a - 1u);
     return std::aligned_alloc(a, s);
 }
 
-__attribute__((weak)) HeapManager* HeapManager::GetInstance() {
+__attribute__((weak)) HeapManager* HeapManager::GetInstance() {   // DEVIATION(tera-weak-defaults)
     return &g_defaultHeapManager;
 }
 
-__attribute__((weak)) u32 HeapManager::GetTlsSlot() {
+__attribute__((weak)) u32 HeapManager::GetTlsSlot() {   // DEVIATION(tera-weak-defaults)
     return 0;
 }
 

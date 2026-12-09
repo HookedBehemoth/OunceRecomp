@@ -550,7 +550,7 @@ void Bloom::DrawPass(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg&
     const bool isDropped = (isKept & 1) == 0;
     if (isDropped && (flags & Flag_NotDrawn) == 0) DrawResult(holder, view, context, arg);
     // (a picture of its steps: nothing in the game turns it on)
-    if ((flags & Flags_Debug) != 0) engine::Fatal("the bloom's debug picture is on, which libs does not draw");
+    if ((flags & Flags_Debug) != 0) engine::Fatal("the bloom's debug picture is on, which libs does not draw");   // DEVIATION(bloom-debug-picture)
     if (!isDropped) return;
     for (Set& set : view.sets) {
         for (agl::DynamicTexture*& pTexture : set.levels) Free(pTexture);

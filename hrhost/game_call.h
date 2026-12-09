@@ -135,7 +135,7 @@ Result CallVirtual(const char* pName, usize index, const void* pObject, Args... 
     return detail::Run<Result>(pName, code, pObject, values...);
 }
 
-/// Calls a function of the host program, not the game's (hr_host.h HR_HOST_EXE_IMPORTS): hr_host_<name>
+/// Calls a function of the host program itself (hr_host.h HR_HOST_EXE_IMPORTS): hr_host_<name>
 #define CALL_HOST(name, ...) (hrhost::CountCall(hrhost::CallKind::System, #name, 0), hr_host_##name(__VA_ARGS__))
 
 }  // namespace hrhost

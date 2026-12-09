@@ -1,0 +1,19 @@
+#pragma once
+
+#include <atomic>
+
+#include "engine/engine_System.h"
+
+// A deviation: a place where libs differs from what the game does. Each has a row in games/oot/deviations.tsv (its id,
+// kind, the game's function, what differs and why) and is tagged where it is, so that `grep DEVIATION` lists them and
+// libs/tools/lint.py (deviations.py) keeps the tags and the rows in step:
+//   // DEVIATION(<id>)     a comment on the line, or within two lines of it
+//   OUNCE_DEVIATION(<id>);  in code, on the path that deviates: the log says "deviation: <id>" the first time it runs
+// An id is lowercase words joined by '-'.
+#define OUNCE_DEVIATION(id)                                                       \
+    do {                                                                          \
+        static std::atomic<bool> s_deviationRan{false};                           \
+        if (!s_deviationRan.load(std::memory_order_relaxed) &&                    \
+            !s_deviationRan.exchange(true, std::memory_order_relaxed))            \
+            ::engine::DeviationRan(#id);                                          \
+    } while (false)

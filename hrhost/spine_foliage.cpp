@@ -30,6 +30,7 @@ const f32* GetEnvValue(const void* pValue) {
     return &agl::utl::GetInheritedValue(static_cast<const WmGlobalParam*>(pValue), &WmGlobalParam::foliageValue,
                                         &WmGlobalParam::ownFoliageValue, WmGlobalParamTypeId);
 }
+// DEVIATION(foliage-env-value-key)
 u64 GetCurrentEnvValueKey() { return 0; }   // (the one name is the game's: FindEnvValue)
 const void* FindEnvValue(const u64*) { return engine::wm_global_param(); }
 

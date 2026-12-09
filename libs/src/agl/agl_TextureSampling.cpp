@@ -328,7 +328,7 @@ void RenderTarget::TellTextureChanged() {
         nn::gfx::Texture::CalcSizes(GetGraphicsDevice().pGfxDevice, desc, nullptr, nullptr, &zcull);
         pDepth->zcullSize = static_cast<u32>(zcull);
     } else {
-        engine::Fatal("a render target of an unknown class");
+        engine::Fatal("a render target of an unknown class");   // DEVIATION(engine-classes-known-only)
     }
 }
 

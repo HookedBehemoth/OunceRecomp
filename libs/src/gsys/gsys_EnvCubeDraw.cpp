@@ -195,7 +195,7 @@ void SetFaceCamera(CubeEntry& entry) {
     }
     // (a camera whose matrix is given)
     if (engine::GetVirtual(&entry.camera, kVirtual_UpdateMatrix) != engine::addresses.pDirectCameraUpdate) {
-        engine::Fatal("a cube face's camera of an unknown class");
+        engine::Fatal("a cube face's camera of an unknown class");   // DEVIATION(engine-classes-known-only)
     }
     entry.camera.view = entry.camera.directMatrix;
     entry.cameraFace = entry.face;

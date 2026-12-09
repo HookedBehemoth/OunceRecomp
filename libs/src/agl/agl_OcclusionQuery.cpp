@@ -26,7 +26,7 @@ QueryShape GetShape(const OcclusionQuery& query) {
     if (pTable == engine::pCylinderQueryVtable) return QueryShape::Cylinder;
     if (pTable == engine::pBoxQueryVtable) return QueryShape::Box;
     if (pTable == engine::pSphereQueryVtable) return QueryShape::Sphere;
-    engine::Fatal("an occlusion query of an unknown class");
+    engine::Fatal("an occlusion query of an unknown class");   // DEVIATION(engine-classes-known-only)
     return QueryShape::Cylinder;
 }
 

@@ -326,6 +326,7 @@ extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_vfx_syst
 }
 // The game's factories are objects of one vtable pointer: the standard one in the gsys manager (+0x2230, f_80f6b850),
 // given to RuntimeManager::Initialize, and gsys's own (f_80eeaac0), given to SetModuleFactory later (f_8087b4c0). Ours
+// DEVIATION(vfx-module-factories-replaced)
 // take their places (until the gsys manager's init is ported).
 static_assert(sizeof(nn::vfx::DefaultModuleFactory) == 8);
 static_assert(sizeof(gsys::VfxModuleFactory) == 8);

@@ -247,7 +247,7 @@ HLE(_ZN2nn2fs9IsMountedEPKc) {
     RET(found);
 }
 HLE(_ZN2nn2fs6CommitEPKc) { RET(0); }
-HLE(_ZN2nn2fs26SetPriorityOnCurrentThreadENS0_8PriorityE) {}
+HLE(_ZN2nn2fs26SetPriorityOnCurrentThreadENS0_8PriorityE) {}   /* DEVIATION(fs-priority-ignored) */
 
 /* ---- files ---------------------------------------------------------------------------------------------------- */
 /* log.fs: every file opened (or not found) is logged */

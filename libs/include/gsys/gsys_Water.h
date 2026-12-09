@@ -145,6 +145,7 @@ struct PhysicsConfig {
 static_assert(NN_OFFSETOF(PhysicsConfig, boxTolerance) == 0x228);
 static_assert(NN_OFFSETOF(PhysicsConfig, minSphereRadius) == 0x22c);
 
+// DEVIATION(physics-world-own-fields)
 /// *[g_84c9df00] (its fields are not the engine's)
 struct PhysicsWorld {
     /// The layers a volume's ray hits

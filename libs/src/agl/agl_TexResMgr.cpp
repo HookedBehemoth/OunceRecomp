@@ -1,4 +1,5 @@
 #include "agl/agl_TexResMgr.h"
+#include "engine/engine_Deviation.h"
 
 #include <algorithm>
 
@@ -22,12 +23,15 @@ bool NamesEqual(const char* a, const char* b) {
 
 }  // namespace
 
+// The game asks the resolver object at +0x1b8 (its slots +0x08, then +0x00: g3d_res_unbind_textures)
 bool TexResMgr::IsNameResolverEnabled() const {
+    OUNCE_DEVIATION(texres-name-resolver-off);
     return false;
 }
 
 void TexResMgr::ResolveName(sead::BufferedSafeString& name, const char** ppFileName, const char** ppTextureName,
                             const ResFileTex* pFile) {
+    OUNCE_DEVIATION(texres-name-resolver-off);
     if (ppTextureName && *ppTextureName && name.cstr() != *ppTextureName) name.copy(*ppTextureName);
 }
 
@@ -35,7 +39,10 @@ TexData* TexResMgr::RequestTexture(const TexRequest& req, u32 flags) {
     return Request(req, flags).pTexture;
 }
 
-void TexResMgr::ReleaseTexture(const TexNameKey& key, TextureListener* pListener) {}
+// The game counts the texture down (texres_release) and moves it to the LRU cache at 0
+void TexResMgr::ReleaseTexture(const TexNameKey& key, TextureListener* pListener) {
+    OUNCE_DEVIATION(texres-release-empty);
+}
 
 u32 TexResMgr::BindMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, TextureListener* pListener,
                                        u8 secondRequest, u64 arg40, u64 dummyOwner) {

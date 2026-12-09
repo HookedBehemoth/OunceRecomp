@@ -23,6 +23,7 @@ namespace gsys {
 namespace {
 
 // The resource (f_808807d0): the base resource's data, owner and variations' indexes, and the draw pass;
+// DEVIATION(vfx-volume-no-draw-modules)
 // the states, variations and mesh it also sets up are for a draw the area does not need, and libs makes no draw
 // modules for it. libs' draw code reads it as a MeshResource (vfx_RendererResources.h)
 class VolumeResource final : public nn::vfx::MeshResource {

@@ -13,8 +13,10 @@ void CountStep(s32 step) {
         "step 5", "step 6", "step 7", "step 8", "step 9",
     };
     if (step < 0 || step >= 10) return;
+    // (the first call logged, then every 100th with debug.logpatch)
+    static const bool each = hos_log_switch(SET_DBG_LOGPATCH);
     const s32 k = counts[step].fetch_add(1, std::memory_order_relaxed) + 1;
-    if (k % 100 == 1) hos_log("frame spine: %s: %d calls by libs", kNames[step], k);
+    if (k % 100 == 1 && (k == 1 || each)) hos_log("frame spine: %s: %d calls by libs", kNames[step], k);
 }
 
 // Logged when a count reaches the next power of ten, so a run says whether (and how much) vfx were made and drawn
@@ -29,5 +31,8 @@ void CountVfx(s32 count, s64 amount) {
     while (next <= before) next *= 10;
     if (before + amount >= next) hos_log("vfx count: %s %lld", kNames[count], static_cast<long long>(before + amount));
 }
+
+// Once an id (OUNCE_DEVIATION): a run's log says which of the known deviations from the game it went through
+void DeviationRan(const char* pId) { hos_log("deviation: %s (games/oot/deviations.tsv)", pId); }
 
 }  // namespace ounce

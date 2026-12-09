@@ -5,6 +5,7 @@
 
 #include "agl/agl_DynamicTextureAllocator.h"
 
+// DEVIATION(transient-texture-places)
 // (ours, not the game's) Where the allocator's transient textures are, so that each has the same memory every frame.
 //
 // The game gives a texture a place in the arena of the worker that records its pass, so the place changes every frame,

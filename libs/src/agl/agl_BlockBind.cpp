@@ -49,7 +49,7 @@ bool BindBlockAt(void* pNvnCommands, const UniformBlock& block, u32 location, u6
         } else if (pCode == hr_pBlockBindStorage) {
             cmd.SetUnorderedAccessBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
         } else {
-            engine::Fatal("a block of an unknown class");
+            engine::Fatal("a block of an unknown class");   // DEVIATION(engine-classes-known-only)
         }
     });
     return true;

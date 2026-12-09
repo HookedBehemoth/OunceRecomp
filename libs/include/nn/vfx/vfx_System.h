@@ -2131,6 +2131,7 @@ private:
     u8 m_Reserved0705[3] = {};
     s32 m_BufferSlot = 0;
     u8 m_Reserved070c[0x710 - 0x70c] = {};
+    // DEVIATION(vfx-system-engine-heaps)
     EngineHeap* m_pEngineHeaps = nullptr;              // +0x710 (ours: not the engine's): the game's heap and set heap as libs sees them
     CoreRingBuffer* m_pCoreRingBuffers = nullptr;      // +0x718: one per worker (R, see Initialize)
     s32 m_CoreRingBufferCount = 0;
