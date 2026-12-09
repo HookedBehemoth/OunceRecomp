@@ -154,6 +154,29 @@ and Confetti* values listed at +0x88..+0xd0. Each particle each frame (only whil
 - Confetti (EnableConfettiRepulsion): the module's +0xd8 = {world position, radius (ConfettiRepulsionRadius, else
   0.7)}, and its address is pushed onto VfxGsysState's points ring (+0xf2e8).
 
+### Foliage (custom module 2), C
+
+Module vtable 0x84b3a640, 0x178 bytes (OnStart `f_82be75e0`, CalcBegin `f_82be7750`, ParticleInit `f_805e83f0`).
+In libs: `gsys_VfxFoliage.cpp`. Particle values: `Rotation` and `AngularVelocity` (Float4), `TextureIndex`,
+`ShootLeafId`, `Young`, `Wither` (float) and `Scale` (Float2). Module values: `EnableFoliage`, `FoliageType`
+(int) and `FoliageDecreaseRatio`. The engine's emitter finders number the types 1 / 2 / 5; libs' AttributeType
+numbers them 0 / 1 / 3 (checked at run time).
+- Without EnableFoliage, a new particle's Rotation and AngularVelocity are written as 0. These are the Float4 particle
+  values that held their fill value before.
+- The first CalcBegin takes the cut items of the frame before: the foliage system's +0xf0 cull context, its +0x338
+  scene, and the scene's gather list +0x80, from buffer 1 - cutItemBuffer. That is at most 128 items, every
+  1/(1-ratio)th, of kind FoliageType (1, 2, else 0).
+- ParticleInit: a particle at or past the count taken dies. Otherwise:
+  - TextureIndex = item +0x14
+  - Scale = item +0x18/+0x1c
+  - ShootLeafId = 0.5 for kinds 1/2, else item +0x10
+  - Young/Wither = item +0x08/+0x0c
+  - Rotation = the quaternion of the basis (C x B, C, B), with B = -normalize(+0x38) and C = normalize(B x
+    normalize(+0x2c))
+  - AngularVelocity = 0
+  - the position = item +0x20 (kind 2: + half the height along +0x38), put back through the inverse of the particle's
+    emitter matrix.
+
 ### The circle shape with divisions
 
 In libs: `EmitterDivideCircle` in `vfx_EmitterShapeDivided.cpp` (vtable 0x848953b8, I: EmitterShapeCircleEvenlyDivided).
