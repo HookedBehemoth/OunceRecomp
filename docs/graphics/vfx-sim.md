@@ -225,7 +225,12 @@ particle value `BasicChannels/DefaultParticleAttribute`.
   matrix columns, the set's position through L plus the emitter's translation (not the S·L of the emitter's own
   matrix). DefaultParticleAttribute's y becomes the model's scale for an emitting model, 0 for the others (which
   emit only for a one-time emitter: otherwise the particle dies). Without the actor: the origin, scale 1.
-- In Kokiri Forest the insects' bone matrices sit near the origin (the game's own buffer), with scale 0.
+- In Kokiri Forest (all four insect files: one-time, IsFollowing... and IsClamping... on) the first ~5 calc begins
+  after the actors spawn see every skeleton's world matrix still at identity (the origin) and every entry's bit 0
+  clear, so the one-time emission puts all particles at the origin with scale 0; from then on the bones carry real
+  world positions near the actor (entries drawn: bit 0 set, scale 1; the others keep their entry scale 0) and
+  pre-calc moves the particles onto them. That is the game's own state at the engine's calc point (the calc is
+  entered through the engine's vfx_calc_job), not a port difference.
 
 ### The circle shape with divisions
 
