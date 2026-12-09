@@ -457,6 +457,7 @@ IMAGE_FN(0x801b6ed0, f_job_function_group_tell);
 IMAGE_FN(0x83bb8da0, f_job_member_group_tell);
 IMAGE_FN(0x81144d30, f_resource_count_ring_drain);
 IMAGE_FN(0x80d5ba70, f_resource_unit_load_of_tag);
+IMAGE_FN(0x836db430, f_resource_second_job_of_tag);
 GAME_FN(0x801b6840, w0, f_resource_count_ring_drain_b, x0);
 GAME_FN(0x801b7d30, w0, f_resource_unit_load, x0, x1);
 GAME_FN(0x801b2a00, w0, f_resource_unit_release_run, x0, x1);

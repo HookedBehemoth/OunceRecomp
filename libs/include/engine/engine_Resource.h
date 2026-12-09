@@ -8,6 +8,7 @@
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_ReaderWriterLock.h"
+#include "nn/os/os_Thread.h"
 #include "nn/types.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_OffsetList.h"
@@ -16,6 +17,9 @@
 
 namespace sead {
 class Heap;
+}
+namespace gsys {
+struct ThreadRegistry;
 }
 
 // The engine's resource system: handles, the units that hold loaded resources, and the manager's free units
@@ -290,6 +294,12 @@ struct ResourceUnit {
     /// Its resource made of the file and set up, by the first of its handles to finish; the others wait (from
     /// f_80387710). False when that failed
     bool MakeResource(sead::Heap* pHeap);
+    /// Made once: the first to ask makes the resource (MakeResource), the others wait for it; false when it failed
+    /// (f_836e50d0; inlined by Handle::FinishUnit)
+    bool Make(sead::Heap* pHeap);
+    /// The second job's work, on an "ARes Compose" thread (its group's function): the resource made (Make, no heap)
+    /// with the unit's pack as the thread's, then the pack let go (f_836e6ca0); true
+    bool RunSecondJob();
     /// Its memory counted (or queued for counting, or marked counted) after the resource is made or failed
     void CountOrQueue(u32 flagsSeen);
     /// A failed resource lets go of the holder it had (Flag0c_Holds)
@@ -444,8 +454,28 @@ struct HandleJob : engine::PoolJob {
 };
 static_assert(offsetof(HandleJob, handle) == 0xa0);
 
-/// A table of objects, one per thread, made on a thread's first ask (not ported)
-struct ThreadContextTable;
+/// A table's object of one thread, in the table's tree by the thread
+struct ThreadContextNode : sead::TreeNode {
+    uintptr_t thread;   // +0x18: the key (the gsys thread object)
+    void* pContext;     // +0x20
+};
+static_assert(offsetof(ThreadContextNode, pContext) == 0x20);
+
+/// A table of objects, one per thread, made on a thread's first ask (thread_context_get, not ported): the calling
+/// thread's object cached in a TLS slot, else found in the tree by the thread under the mutex
+struct ThreadContextTable {
+    nn::os::TlsSlot slot;                        // +0x00: the calling thread's object, once found
+    const gsys::ThreadRegistry* pRegistry;       // +0x08: whose slot holds the calling thread
+    nn::os::MutexType mutex;                     // +0x10
+    ThreadContextNode* pRoot;                    // +0x30
+
+    /// The calling thread's object when it has one (not made; cached in the slot when found), else null (from
+    /// f_801b2640)
+    void* Find();
+};
+static_assert(offsetof(ThreadContextTable, pRegistry) == 0x08);
+static_assert(offsetof(ThreadContextTable, mutex) == 0x10);
+static_assert(offsetof(ThreadContextTable, pRoot) == 0x30);
 
 /// The manager's per-thread context that raises a load's priority while depth > 0
 struct PriorityContext {
@@ -903,6 +933,25 @@ ExtensionEntry* FindExtension(ExtensionTable* pTable, const sead::SafeString* pP
 
 /// This thread's object of the table, made on its first ask (f_801b3f60)
 void* GetThreadContext(ThreadContextTable* pTable);
+/// The calling thread's pack (a Handle of the table) let go when it is ready (f_801b2640)
+void ReleaseThreadPack(ThreadContextTable* const* ppPacks);
+/// The second job group's function: the message's unit (its tag) runs its second job (f_836db430)
+bool RunSecondJobOfTag(engine::JobRunMessage::Info& info);
+
+/// The calling thread's pack replaced for a while (the engine's "ThreadLocalArchiveSetter"): the pack it had is kept
+/// in the scope's handle and given back by Leave
+struct ThreadPackScope {
+    ResourceMgr* pMgr = nullptr;   // +0x00: set while the scope holds the thread's pack
+    Handle saved;                  // +0x08: the thread's pack before (a shared load of it)
+
+    /// The thread's ready pack taken into saved and let go; then, without a ready one, the thread's pack made a
+    /// shared load of pPack's unit (f_8080bec0). Nothing when the scope holds already
+    void Enter(const Handle* pPack);
+    /// The thread's pack let go; a kept pack given back to the thread (when it has no ready one) and saved unloaded
+    /// (f_8080bdf0)
+    void Leave();
+};
+static_assert(offsetof(ThreadPackScope, saved) == 0x08);
 /// The resource as the engine's binary file resource (its own class check, virtual function 0, against the class's
 /// description), or null
 BinaryResource* CastBinaryResource(Resource* pResource);

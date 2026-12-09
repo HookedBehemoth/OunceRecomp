@@ -11,6 +11,7 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_Resource.h"
+#include "gsys/gsys_FrameTimer.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_Thread.h"
 #include "nn/util/util_Hash.h"
@@ -61,11 +62,13 @@ s32 g_Destroys = 0;                         // the heap pool's objects destroyed
 sead::Heap* g_pDestroyed = nullptr;
 const char* g_pListenerPath = nullptr;
 // the manager's per-thread tables (priority, hold, pack) and this thread's object of each
-char g_TableStorage[3];
+// (the pack table a real one: the thread pack's release finds the thread's pack in it, by its TLS slot 1)
+char g_TableStorage[2];
+engine::res::ThreadContextTable g_PackTable = {nn::os::TlsSlot{1}, nullptr, {}, nullptr};
 engine::res::ThreadContextTable* const g_pTables[3] = {
     reinterpret_cast<engine::res::ThreadContextTable*>(&g_TableStorage[0]),
     reinterpret_cast<engine::res::ThreadContextTable*>(&g_TableStorage[1]),
-    reinterpret_cast<engine::res::ThreadContextTable*>(&g_TableStorage[2]),
+    &g_PackTable,
 };
 void* g_pContexts[3] = {};
 engine::res::ResourceListener g_Listener;
@@ -87,6 +90,8 @@ using engine::res::ResourceUnit;
 using engine::res::HoldContext;
 using engine::res::PriorityContext;
 using engine::res::UnitRing;
+using engine::res::LoadArg;
+using engine::res::Resource;
 
 constexpr s32 kUnits = 4;
 constexpr s32 kRing = 4;
@@ -1067,6 +1072,123 @@ void TestDrainCountRing() {
     NN_TEST_CHECK(mgr.DrainCountRing(info) && g_Teardowns == 2 && g_AllocatorSettles == 1);
 }
 
+// The calling thread's object of a table: the TLS slot's when cached, else the tree's node of the thread (cached when
+// it has one); none for a thread not in the tree or a node without one
+void TestThreadContextFind() {
+    using engine::res::ThreadContextNode;
+    engine::res::ThreadContextTable table = {nn::os::TlsSlot{1}, gsys::s_pThreadRegistry, {}, nullptr};
+    nn::os::InitializeMutex(&table.mutex, false, 0);
+    s32 contexts[3] = {};
+    ThreadContextNode nodes[3] = {};
+    for (s32 i = 0; i < 3; ++i) {
+        nodes[i].thread = static_cast<uintptr_t>(0x1000 + 0x2000 * i);
+        nodes[i].pContext = &contexts[i];
+    }
+    nodes[1].pLess = &nodes[0];
+    nodes[1].pGreater = &nodes[2];
+    table.pRoot = &nodes[1];
+    nn::os::SetTlsValue(nn::os::TlsSlot{1}, 0);
+    nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0x5000);
+    NN_TEST_CHECK(table.Find() == &contexts[2] && nn::os::GetTlsValue(nn::os::TlsSlot{1}) == reinterpret_cast<u64>(&contexts[2]));
+    nodes[2].pContext = nullptr;   // cached: the slot's
+    NN_TEST_CHECK(table.Find() == &contexts[2]);
+    nn::os::SetTlsValue(nn::os::TlsSlot{1}, 0);
+    NN_TEST_CHECK(table.Find() == nullptr && nn::os::GetTlsValue(nn::os::TlsSlot{1}) == 0);
+    nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0x2000);   // not in the tree
+    NN_TEST_CHECK(table.Find() == nullptr);
+    nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0x1000);
+    NN_TEST_CHECK(table.Find() == &contexts[0]);
+    nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0);
+    nn::os::SetTlsValue(nn::os::TlsSlot{1}, 0);
+    nn::os::FinalizeMutex(&table.mutex);
+}
+
+/// The thread's pack for the tests: the table's mock (GetThreadContext) and its TLS slot (ThreadContextTable::Find)
+void SetThreadPack(Handle* pPack) {
+    g_pContexts[2] = pPack;
+    nn::os::SetTlsValue(nn::os::TlsSlot{1}, reinterpret_cast<u64>(pPack));
+}
+
+// The thread's pack replaced for a scope: a ready one kept in the scope (a shared load) and let go, the thread's pack
+// a shared load of the given one; at the end the thread's let go, the kept one given back and unloaded. Without a
+// ready pack nothing is kept, and the end only lets the thread's go
+void TestThreadPackScope() {
+    ResetCounts();
+    Fixture f;
+    ResourceMgr& mgr = *f.pMgr;
+    g_PackTable.pRegistry = gsys::s_pThreadRegistry;
+    nn::os::InitializeMutex(&g_PackTable.mutex, false, 0);
+    Handle threadPack;
+    MakeReady(threadPack, f.units[1]);
+    Handle unitPack;
+    MakeReady(unitPack, f.units[2]);
+    SetThreadPack(&threadPack);
+    {
+        engine::res::ThreadPackScope scope;
+        scope.Enter(&unitPack);
+        NN_TEST_CHECK(scope.pMgr == &mgr && scope.saved.pUnit == &f.units[1] && scope.saved.kind == LoadArg::Kind_Shared);
+        NN_TEST_CHECK(threadPack.pUnit == &f.units[2] && threadPack.kind == LoadArg::Kind_Shared);
+        scope.Enter(&threadPack);   // held already: nothing
+        NN_TEST_CHECK(threadPack.pUnit == &f.units[2] && scope.saved.pUnit == &f.units[1]);
+        scope.Leave();
+        NN_TEST_CHECK(scope.pMgr == nullptr && threadPack.pUnit == &f.units[1] && scope.saved.pUnit == nullptr);
+        scope.Leave();   // not held: nothing
+        NN_TEST_CHECK(threadPack.pUnit == &f.units[1]);
+        threadPack.Unload();
+        scope.saved.Finalize();
+    }
+    {
+        Handle none;   // no ready pack: none kept
+        SetThreadPack(&none);
+        engine::res::ThreadPackScope scope;
+        scope.Enter(&unitPack);
+        NN_TEST_CHECK(scope.pMgr == &mgr && scope.saved.pUnit == nullptr && scope.saved.flags == 1);
+        NN_TEST_CHECK(none.pUnit == &f.units[2]);
+        scope.Leave();
+        NN_TEST_CHECK(scope.pMgr == nullptr && none.pUnit == nullptr && scope.saved.flags == 1);
+    }
+    SetThreadPack(nullptr);
+    unitPack.pUnit = nullptr;
+    nn::os::FinalizeMutex(&g_PackTable.mutex);
+}
+
+// A unit made once: a later finisher waits and reads the status (12 and 15 failed); the first makes it. The second job
+// makes it (no heap) under the unit's pack as the thread's, then lets the pack go
+void TestMakeAndSecondJob() {
+    ResetCounts();
+    Fixture f;
+    g_PackTable.pRegistry = gsys::s_pThreadRegistry;
+    nn::os::InitializeMutex(&g_PackTable.mutex, false, 0);
+    ResourceUnit& unit = f.units[0];
+    unit.finishers = 1;
+    unit.status = ResourceUnit::Status_SetUpFailed;
+    NN_TEST_CHECK(!unit.Make(nullptr) && unit.finishers == 2 && f.paths[0][7] == '\0');
+    unit.status = ResourceUnit::Status_MakeFailed;
+    NN_TEST_CHECK(!unit.Make(nullptr));
+    unit.status = ResourceUnit::Status_Ready;
+    NN_TEST_CHECK(unit.Make(nullptr) && unit.finishers == 4);
+    unit.finishers = 0;   // the first: made (no resource: failed)
+    unit.status = ResourceUnit::Status_Read;
+    NN_TEST_CHECK(!unit.Make(nullptr) && unit.status == ResourceUnit::Status_MakeFailed && unit.finishers == 1);
+
+    Handle threadPack;
+    MakeReady(threadPack, f.units[1]);
+    SetThreadPack(&threadPack);
+    ResourceUnit& second = f.units[3];
+    MakeReady(second.packHandle, f.units[2]);
+    second.pPackResource = reinterpret_cast<Resource*>(uintptr_t{0x70});
+    second.status = ResourceUnit::Status_Read;
+    engine::JobRunMessage::Info info = {reinterpret_cast<u64>(&second), 0, 0};
+    NN_TEST_CHECK(engine::res::RunSecondJobOfTag(info));
+    NN_TEST_CHECK(second.finishers == 1 && second.status == ResourceUnit::Status_MakeFailed && second.pPackResource == nullptr);
+    NN_TEST_CHECK(second.packHandle.pUnit == nullptr && threadPack.pUnit == &f.units[1]);   // the thread's pack given back
+    second.finishers = 1;   // without a pack resource: no scope
+    NN_TEST_CHECK(second.RunSecondJob() && second.finishers == 2 && threadPack.pUnit == &f.units[1]);
+    threadPack.Unload();
+    SetThreadPack(nullptr);
+    nn::os::FinalizeMutex(&g_PackTable.mutex);
+}
+
 // WaitLoad: a pending ticket waited; the unit's path ended; a loader thread runs the second job, the others wait for it
 void TestWaitLoad() {
     ResetCounts();
@@ -1666,6 +1788,9 @@ int main() {
     TestRequestLoad();
     TestReleaseHandle();
     TestDrainCountRing();
+    TestThreadContextFind();
+    TestThreadPackScope();
+    TestMakeAndSecondJob();
     TestWaitLoad();
     TestFinishUnit();
     TestCountMemory();

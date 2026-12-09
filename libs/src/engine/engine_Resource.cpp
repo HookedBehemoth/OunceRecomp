@@ -3,7 +3,9 @@
 // f_836e4b00; the queries f_80383bc0, f_836d7aa0, f_80717dd0, f_801b13c0, f_80387ce0, f_81038b90; the wait f_8080c610);
 // the manager's request (f_80383e80, f_836dc5b0); the resource made of the file (f_80387710) and its memory counted
 // (f_801b6540, f_803875b0; the count ring drained: resource_count_ring_drain, resource_unit_count_queued); a pool job's
-// handle let go (job_release_handle)
+// handle let go (job_release_handle); the unit made once (f_836e50d0) and its second job (f_836e6ca0, f_836db430);
+// the thread's pack (ThreadContextTable's search and f_801b2640; the ThreadLocalArchiveSetter scope f_8080bec0,
+// f_8080bdf0)
 #include "engine/engine_Resource.h"
 
 #include <cstring>
@@ -740,6 +742,16 @@ bool ResourceUnit::MakeResource(sead::Heap* pHeap) {
     return isReady;
 }
 
+bool ResourceUnit::Make(sead::Heap* pHeap) {
+    pPath[pathCapacity - 1] = '\0';
+    if (std::atomic_ref<s32>(finishers).fetch_add(1, std::memory_order_relaxed) > 0) {
+        nn::os::WaitLightEvent(&madeEvent);
+        const s32 madeStatus = status;
+        return madeStatus != Status_MakeFailed && madeStatus != Status_SetUpFailed;
+    }
+    return MakeResource(pHeap);
+}
+
 void Handle::FinishUnit(sead::Heap* pHeap) {
     ResourceUnit* pMadeUnit = pUnit;
     if (pMadeUnit == nullptr) {
@@ -747,16 +759,7 @@ void Handle::FinishUnit(sead::Heap* pHeap) {
         return;
     }
     if (!pMadeUnit->IsResourceReady()) {
-        pMadeUnit->pPath[pMadeUnit->pathCapacity - 1] = '\0';
-        bool isMade;
-        if (std::atomic_ref<s32>(pMadeUnit->finishers).fetch_add(1, std::memory_order_relaxed) > 0) {
-            nn::os::WaitLightEvent(&pMadeUnit->madeEvent);
-            const s32 madeStatus = pMadeUnit->status;
-            isMade = madeStatus != ResourceUnit::Status_MakeFailed && madeStatus != ResourceUnit::Status_SetUpFailed;
-        } else {
-            isMade = pMadeUnit->MakeResource(pHeap);
-        }
-        if (!isMade) {
+        if (!pMadeUnit->Make(pHeap)) {
             status = Status_UnitFailed;
             if (kind != LoadArg::Kind_Shared) ReportStatus();
             Unload();
@@ -766,5 +769,102 @@ void Handle::FinishUnit(sead::Heap* pHeap) {
     if (status == 4) status = 1;
     if (kind != LoadArg::Kind_Shared) ReportStatus();
 }
+
+// ---- the thread's pack ----
+
+void* ThreadContextTable::Find() {
+    void* pContext = reinterpret_cast<void*>(nn::os::GetTlsValue(slot));
+    if (pContext != nullptr) return pContext;
+    const uintptr_t thread = static_cast<uintptr_t>(nn::os::GetTlsValue(pRegistry->threadSlot));
+    nn::os::LockMutex(&mutex);
+    const ThreadContextNode* pNode = pRoot;
+    while (pNode != nullptr) {
+        if (pNode->thread > thread) {
+            pNode = static_cast<const ThreadContextNode*>(pNode->pLess);
+        } else if (pNode->thread < thread) {
+            pNode = static_cast<const ThreadContextNode*>(pNode->pGreater);
+        } else {
+            pContext = pNode->pContext;
+            if (pContext != nullptr) nn::os::SetTlsValue(slot, reinterpret_cast<uintptr_t>(pContext));
+            break;
+        }
+    }
+    nn::os::UnlockMutex(&mutex);
+    return pContext;
+}
+
+void ReleaseThreadPack(ThreadContextTable* const* ppPacks) {
+    auto* pPack = static_cast<Handle*>((*ppPacks)->Find());
+    if (pPack != nullptr && pPack->IsReady()) pPack->Unload();
+}
+
+namespace {
+
+/// The thread's pack's shared load argument (priority 1, no owner) of pShared, loaded into the thread's pack
+void LoadThreadPack(Handle& pack, const Handle* pShared) {
+    SharedLoadArg arg;
+    arg.pVirtuals = s_SharedLoadArgVirtuals;
+    arg.kind = LoadArg::Kind_Shared;
+    arg.priority = 1;
+    arg.unk0a = 1;
+    arg.pOwnerName = engine::pEmptyString;
+    arg.pShared = pShared;
+    arg.pHeap = nullptr;
+    const sead::SafeString path(engine::pEmptyString);
+    pack.Load(path, &arg, nullptr);
+}
+
+}  // namespace
+
+void ThreadPackScope::Enter(const Handle* pPack) {
+    if (pMgr != nullptr) return;
+    ResourceMgr* pResourceMgr = s_pResourceMgr;
+    auto* pCurrent = static_cast<Handle*>(GetThreadContext(*pResourceMgr->ppPackContexts));
+    if (pCurrent != nullptr && pCurrent->IsReady()) {
+        SharedLoadArg arg;
+        arg.pVirtuals = s_SharedLoadArgVirtuals;
+        arg.kind = LoadArg::Kind_Shared;
+        arg.priority = 2;
+        arg.unk0a = 1;
+        arg.pOwnerName = "ThreadLocalArchiveSetter";
+        arg.pShared = pCurrent;
+        arg.pHeap = nullptr;
+        const sead::SafeString path(engine::pEmptyString);
+        saved.Load(path, &arg, nullptr);
+        ReleaseThreadPack(pResourceMgr->ppPackContexts);
+    }
+    auto* pPackNow = static_cast<Handle*>(GetThreadContext(*pResourceMgr->ppPackContexts));
+    if (!pPackNow->IsReady()) LoadThreadPack(*pPackNow, pPack);
+    pMgr = pResourceMgr;
+}
+
+void ThreadPackScope::Leave() {
+    ResourceMgr* pResourceMgr = pMgr;
+    if (pResourceMgr == nullptr) return;
+    pMgr = nullptr;
+    const u8 savedFlags = saved.flags;
+    ReleaseThreadPack(pResourceMgr->ppPackContexts);
+    if ((savedFlags & Handle::Flag_Requested) == 0) return;
+    auto* pPackNow = static_cast<Handle*>(GetThreadContext(*pResourceMgr->ppPackContexts));
+    if (!pPackNow->IsReady()) LoadThreadPack(*pPackNow, &saved);
+    saved.Unload();
+}
+
+// ---- the second job (an "ARes Compose" thread's) ----
+
+bool ResourceUnit::RunSecondJob() {
+    ThreadPackScope scope;
+    if (pPackResource != nullptr) scope.Enter(&packHandle);
+    Make(nullptr);
+    if (pPackResource != nullptr) {
+        pPackResource = nullptr;
+        packHandle.Unload();
+    }
+    if (scope.pMgr != nullptr) scope.Leave();
+    scope.saved.Finalize();
+    return true;
+}
+
+bool RunSecondJobOfTag(engine::JobRunMessage::Info& info) { return reinterpret_cast<ResourceUnit*>(info.tag)->RunSecondJob(); }
 
 }  // namespace engine::res

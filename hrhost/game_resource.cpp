@@ -187,6 +187,7 @@ bool CallJobGroupFunction(void* pFunction, JobRunMessage::Info& info) {
     if (pFunction == reinterpret_cast<const void*>(f_resource_count_ring_drain_b)) {
         return (CallGame<u32>(GAME_FUNCTION(resource_count_ring_drain_b), &info) & 1) != 0;
     }
+    if (pFunction == reinterpret_cast<const void*>(f_resource_second_job_of_tag)) return res::RunSecondJobOfTag(info);
     if (pFunction == reinterpret_cast<const void*>(f_resource_unit_load_of_tag)) {
         return (CallGame<u32>(GAME_FUNCTION(resource_unit_load), info.tag, static_cast<const void*>(nullptr)) & 1) != 0;
     }
@@ -540,4 +541,22 @@ extern "C" __attribute__((visibility("default"))) uint32_t hr_host_resource_coun
 }
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_resource_unit_count_queued(void* unit) {
     return static_cast<engine::res::ResourceUnit*>(unit)->CountQueued() ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_resource_second_job_of_tag(void* info) {
+    return engine::res::RunSecondJobOfTag(*static_cast<engine::JobRunMessage::Info*>(info)) ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_resource_unit_run_second_job(void* unit) {
+    return static_cast<engine::res::ResourceUnit*>(unit)->RunSecondJob() ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_resource_unit_make(void* unit, void* heap) {
+    return static_cast<engine::res::ResourceUnit*>(unit)->Make(static_cast<sead::Heap*>(heap)) ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_thread_pack_scope_enter(void* scope, const void* pack) {
+    static_cast<engine::res::ThreadPackScope*>(scope)->Enter(static_cast<const engine::res::Handle*>(pack));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_thread_pack_scope_leave(void* scope) {
+    static_cast<engine::res::ThreadPackScope*>(scope)->Leave();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_thread_pack_release(void* packs) {
+    engine::res::ReleaseThreadPack(static_cast<engine::res::ThreadContextTable* const*>(packs));
 }

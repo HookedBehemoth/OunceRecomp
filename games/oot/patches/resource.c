@@ -375,3 +375,26 @@ PATCH_FUNC(0x81144d30, word(0xd503237f), body(0xb2cdc2378331659e), aapcs, w0, re
 PATCH_FUNC(0x81144f10, word(0xf941c808), body(0x7f4b5f09135f8e97), aapcs, w0, resource_unit_count_queued, as(x0, unit)) {
     return hr_host_resource_unit_count_queued(GP(unit));
 }
+/* The units' second jobs, run by the "ARes Compose" threads (engine JobThreads of the second queue, mgr +0xa8): the
+   group's function (mgr +0x248) gives the message's unit to f_836e6ca0, which makes its resource (f_836e50d0, the part
+   of resource_unit_finish after its gate) under its pack (the ThreadLocalArchiveSetter scope f_8080bec0/f_8080bdf0) */
+PATCH_FUNC(0x836db430, word(0xf9400000), body(0x99930a476cdaef92), aapcs, w0, resource_second_job_of_tag, as(x0, info)) {
+    return hr_host_resource_second_job_of_tag(GP(info));
+}
+PATCH_FUNC(0x836e6ca0, word(0xd503237f), body(0x389bc15398af8e5d), aapcs, w0, resource_unit_run_second_job, as(x0, unit)) {
+    return hr_host_resource_unit_run_second_job(GP(unit));
+}
+PATCH_FUNC(0x836e50d0, word(0xd503237f), body(0x6077b4008e75f03f), aapcs, w0, resource_unit_make, as(x0, unit),
+           as(x1, heap)) {
+    return hr_host_resource_unit_make(GP(unit), GP(heap));
+}
+PATCH_FUNC(0x8080bec0, word(0xf9400008), body(0x00f4cb16435b3238), aapcs, none, thread_pack_scope_enter, as(x0, scope),
+           as(x1, pack)) {
+    hr_host_thread_pack_scope_enter(GP(scope), GP(pack));
+}
+PATCH_FUNC(0x8080bdf0, word(0xd503237f), body(0x7c4e60c83a78aad1), aapcs, none, thread_pack_scope_leave, as(x0, scope)) {
+    hr_host_thread_pack_scope_leave(GP(scope));
+}
+PATCH_FUNC(0x801b2640, word(0xd503237f), body(0xfae6b668e2641ed1), aapcs, none, thread_pack_release, as(x0, packs)) {
+    hr_host_thread_pack_release(GP(packs));
+}

@@ -230,6 +230,12 @@ uint32_t hr_host_job_function_group_tell(void *group, void *info);
 uint32_t hr_host_job_member_group_tell(void *group, void *info);
 uint32_t hr_host_resource_count_ring_drain(void *info);
 uint32_t hr_host_resource_unit_count_queued(void *unit);
+uint32_t hr_host_resource_second_job_of_tag(void *info);
+uint32_t hr_host_resource_unit_run_second_job(void *unit);
+uint32_t hr_host_resource_unit_make(void *unit, void *heap);
+void hr_host_thread_pack_scope_enter(void *scope, const void *pack);
+void hr_host_thread_pack_scope_leave(void *scope);
+void hr_host_thread_pack_release(void *packs);
 /* (the texture manager: game_texture.cpp) */
 void *hr_host_spine_texres_request(void *mgr, const void *req, uint32_t flags, uint32_t *status);
 void *hr_host_spine_texres_acquire(void *textures, const void *description, const void *key, void *listener, int32_t *result);
