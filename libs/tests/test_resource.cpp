@@ -6,12 +6,14 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <new>
 #include <utility>
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_Resource.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_Thread.h"
+#include "nn/util/util_Hash.h"
 #include "sead/sead_SafeString.h"
 #include "test_harness.h"
 
@@ -1311,6 +1313,130 @@ void TestFindExtension() {
     NN_TEST_CHECK(find("Pack1", "bfres") == 9 && find("Pack1", "sarc") == -1);
 }
 
+// A registered factory: its class's bytes (the extension at +0x40), whether it is of the resource factory class
+struct FakeFactory {
+    alignas(8) u8 bytes[0x88] = {};
+    char name[16] = {};
+    bool isResource = true;
+
+    engine::res::ResourceFactory& Get() { return *reinterpret_cast<engine::res::ResourceFactory*>(bytes); }
+    void Set(const char* pName, u32 unk7c, s32 alignment, u8 noSetUp) {
+        new (&Get().name) sead::BufferedSafeString(name, sizeof(name));
+        Get().name.copy(pName);
+        name[sizeof(name) - 1] = 'x';   // the table ends it in its buffer itself
+        Get().unk7c = unk7c;
+        Get().alignment = alignment;
+        Get().unk84 = 3;
+        Get().unk85 = 4;
+        Get().noSetUp = noSetUp;
+    }
+};
+
+// A table of the registry's factories: the pool, the entries' and the indexes' buffers
+struct FactoryFixture {
+    static constexpr s32 cEntries = 8;
+    engine::res::FactoryEntry pool[cEntries] = {};
+    engine::res::FactoryEntry* entries[cEntries] = {};
+    engine::res::FactoryHashEntry hashes[cEntries] = {};
+    engine::res::FactoryNameEntry names[4];
+    engine::res::FactoryRegistryNode nodes[cEntries] = {};
+    engine::res::FactoryRegistry registry = {};
+    engine::res::FactoryTable table = {};
+
+    explicit FactoryFixture(s32 capacity) {
+        for (s32 i = 0; i < cEntries; ++i) *reinterpret_cast<engine::res::FactoryEntry**>(&pool[i]) = i + 1 < cEntries ? &pool[i + 1] : nullptr;
+        table.pFreeEntries = &pool[0];
+        table.entryCapacity = capacity;
+        table.ppEntries = entries;
+        table.hashes.setBuffer(cEntries, hashes);
+        table.names.setBuffer(4, names);
+        table.pRegistry = &registry;
+        registry.list.prev = registry.list.next = &registry.list;
+    }
+    void Register(s32 i, const void* pFactory) {
+        nodes[i].pFactory = pFactory;
+        nodes[i].node.prev = registry.list.prev;
+        nodes[i].node.next = &registry.list;
+        registry.list.prev->next = &nodes[i].node;
+        registry.list.prev = &nodes[i].node;
+    }
+    const engine::res::FactoryEntry* Find(const char* pPath) {
+        const sead::SafeString path(pPath);
+        return engine::res::FindFactory(&table, &path);
+    }
+};
+
+// The table rebuilt from the registry: an entry each (the pool's, while the capacity lasts; a replaced factory's
+// replacement; another class's the defaults), the hashes sorted, a hash's later names in the names' index; a path's
+// entry by its extensions, the later dots', else no extension's
+void TestFactories() {
+    // two extensions of one hash: the second is found by its name
+    NN_TEST_CHECK(nn::util::CalculateMurmur3Hash32("e104b", 0) == nn::util::CalculateMurmur3Hash32("e11w2", 0));
+    static FakeFactory factories[7];
+    const char* const extensions[7] = {"bfres", "sarc", "zs", "e104b", "e11w2", "", "pack"};
+    for (s32 i = 0; i < 7; ++i) factories[i].Set(extensions[i], 0x10 + i, 0x100 << i, i == 1);
+    factories[2].isResource = false;
+    static FakeFactory replacement;
+    replacement.Set("pack", 0x40, 0x1000, 1);
+
+    FactoryFixture f(7);
+    for (s32 i = 0; i < 7; ++i) f.Register(i, &factories[i]);
+    f.table.pReplacedFactory = &factories[6];
+    f.table.pReplacement = &replacement;
+    f.table.lastHash = 1;
+    f.table.pLastEntry = &f.pool[7];
+    engine::res::RebuildFactories(&f.table);
+    NN_TEST_CHECK(f.table.entryCount == 7 && f.table.lastHash == ~u32{0} && f.table.pLastEntry == nullptr);
+    NN_TEST_CHECK(f.table.hashCount == 6 && f.table.nameCount == 1);
+    for (s32 i = 0; i + 1 < 6; ++i) NN_TEST_CHECK(f.hashes[i].hash < f.hashes[i + 1].hash);
+    for (s32 i = 0; i < 6; ++i) NN_TEST_CHECK(f.hashes[i].isCollided == (f.hashes[i].index == 3 ? 1 : 0));
+    NN_TEST_CHECK(std::strcmp(f.names[0].name.cstr(), "e11w2") == 0 && f.names[0].index == 4);
+    for (s32 i = 0; i < 7; ++i) NN_TEST_CHECK(f.entries[i] == &f.pool[i]);
+    const engine::res::FactoryEntry& bfres = *f.entries[0];
+    NN_TEST_CHECK(bfres.pFactory == &factories[0] && bfres.unk08 == 0x10 && bfres.alignment == 0x100);
+    NN_TEST_CHECK(bfres.unk10 == 3 && bfres.unk11 == 4 && bfres.noSetUp == 0 && f.entries[1]->noSetUp == 1);
+    const engine::res::FactoryEntry& zs = *f.entries[2];   // not a resource factory: the defaults
+    NN_TEST_CHECK(zs.pFactory == &factories[2] && zs.unk08 == 8 && zs.alignment == 0 && zs.unk10 == 2 && zs.unk11 == 0);
+    NN_TEST_CHECK(f.entries[6]->pFactory == &replacement && f.entries[6]->alignment == 0x1000);
+
+    NN_TEST_CHECK(f.Find("Model/Link.bfres") == f.entries[0]);
+    NN_TEST_CHECK(f.table.lastHash == nn::util::CalculateMurmur3Hash32("bfres", 0) && f.table.pLastEntry == f.entries[0]);
+    NN_TEST_CHECK(f.Find("Pack/Title.pack") == f.entries[6]);
+    NN_TEST_CHECK(f.Find("Model/Link.bfres.zs") == f.entries[2]);   // "bfres.zs" is none: the later dot's "zs"
+    NN_TEST_CHECK(f.Find("Pack.d/Title.sarc") == f.entries[1]);     // "d/Title.sarc" holds a slash: not one
+    NN_TEST_CHECK(f.Find("a.b c.sarc") == f.entries[1]);
+    NN_TEST_CHECK(f.Find("x.e11w2") == f.entries[4]);
+    NN_TEST_CHECK(f.table.pLastEntry == f.entries[1]);   // a name's entry is not cached
+    NN_TEST_CHECK(f.Find("x.e104b") == f.entries[3] && f.table.pLastEntry == f.entries[3]);
+    NN_TEST_CHECK(f.Find("x.e11w2") == f.entries[3]);    // as the engine: the cache is by hash alone
+    NN_TEST_CHECK(f.Find("Makefile") == f.entries[5] && f.Find("Map.d/x") == f.entries[5]);
+    NN_TEST_CHECK(f.Find("Model/Link.txt") == f.entries[5] && f.Find("trailing.") == f.entries[5]);
+
+    // rebuilt again: the same entries from the pool; a capacity of 3: the first three, the rest of the paths none
+    engine::res::RebuildFactories(&f.table);
+    NN_TEST_CHECK(f.table.entryCount == 7 && f.table.hashCount == 6 && f.table.nameCount == 1);
+    NN_TEST_CHECK(f.Find("x.e11w2")->pFactory == &factories[4]);
+    f.table.entryCapacity = 3;
+    engine::res::RebuildFactories(&f.table);
+    NN_TEST_CHECK(f.table.entryCount == 3 && f.table.hashCount == 3 && f.table.nameCount == 0);
+    NN_TEST_CHECK(f.Find("a.sarc") == f.entries[1] && f.Find("a.e104b") == nullptr && f.Find("Makefile") == nullptr);
+
+    // the names' index heap-sorted up to the last
+    FactoryFixture s(1);
+    const char* const unsorted[4] = {"delta", "alpha", "charlie", "bravo"};
+    for (s32 i = 0; i < 4; ++i) {
+        s.names[i].name.copy(unsorted[i]);
+        s.names[i].index = static_cast<u8>(i);
+    }
+    engine::res::SortFactoryNames(s.table.names, 3);
+    const char* const sorted[4] = {"alpha", "bravo", "charlie", "delta"};
+    const u8 indexes[4] = {1, 3, 2, 0};
+    for (s32 i = 0; i < 4; ++i) NN_TEST_CHECK(std::strcmp(s.names[i].name.cstr(), sorted[i]) == 0 && s.names[i].index == indexes[i]);
+    engine::res::SortFactoryNames(s.table.names, 4);   // past the buffer: unsorted
+    engine::res::SortFactoryNames(s.table.names, 0);
+    NN_TEST_CHECK(std::strcmp(s.names[0].name.cstr(), "alpha") == 0);
+}
+
 }  // namespace
 
 engine::res::ResourceMgr* engine::res::s_pResourceMgr = nullptr;
@@ -1322,6 +1448,10 @@ void WaitForChange(std::atomic_ref<u64>, u64&, u64) {}
 void WakeWaiters(std::atomic_ref<u64>, u64&) { ++g_Wakes; }
 }  // namespace engine
 namespace engine::res {
+const ResourceFactory* CastFactory(const void* pFactory) {
+    const auto* pFake = static_cast<const FakeFactory*>(pFactory);
+    return pFake->isResource ? reinterpret_cast<const ResourceFactory*>(pFake->bytes) : nullptr;
+}
 void* GetThreadContext(ThreadContextTable* pTable) {
     for (s32 i = 0; i < 3; ++i) {
         if (pTable == g_pTables[i]) return g_pContexts[i];
@@ -1425,5 +1555,6 @@ int main() {
     TestCountMemory();
     TestUnitTreeInsert();
     TestFindExtension();
+    TestFactories();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

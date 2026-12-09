@@ -195,6 +195,8 @@ void *hr_host_sead_file_device_mgr_try_open(void *mgr, void *handle, void *path,
 void *hr_host_sead_file_device_mgr_find_device(void *mgr, void *path, void *no_drive_path);
 uint32_t hr_host_sead_file_device_mgr_get_drive_name(void *drive_name, void *path);
 void hr_host_sead_file_device_mgr_get_path_without_drive(void *no_drive_path, void *path);
+void hr_host_res_factories_rebuild(void *table);
+const void *hr_host_res_factory_find(void *table, void *path);
 uint32_t hr_host_sead_file_handle_get_file_size(void *handle);
 void *hr_host_sead_szs_decomp_from_device(void *decompressor, void *arg, void *resource, void *out_size, void *out_alloc_size,
                                           void *out_allocated);

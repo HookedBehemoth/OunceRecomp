@@ -567,8 +567,7 @@ s32 UnitTable::FindOrAllocate(UnitRequest& request) {
     s32 alignment;
     if (settings.pFactory == nullptr) {
         FactoryTable* pTable = pMgr->pFactories;
-        const s32 version = std::atomic_ref<s32>(*reinterpret_cast<s32*>(const_cast<u8*>(pTable->pRegistry) + 0x48))
-                                .load(std::memory_order_acquire);
+        const s32 version = std::atomic_ref<s32>(pTable->pRegistry->version).load(std::memory_order_acquire);
         if (version != pTable->version) {
             pTable->version = version;
             RebuildFactories(pTable);

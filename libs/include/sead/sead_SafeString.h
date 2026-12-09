@@ -155,6 +155,22 @@ public:
 
     void clear() { getBuffer()[0] = '\0'; }
 
+    /// SafeString::compare (f_80c7a000): ended in its buffer first; 0 for the same string or equal within
+    /// cMaximumLength characters, else the sign of the first difference (a string that ends first is the lesser)
+    s32 compare(const SafeString& other) {
+        terminate();
+        const char* pString = cstr();
+        const char* pOther = other.cstr();
+        if (pString == pOther) return 0;
+        for (s32 i = 0; i < cMaximumLength; ++i) {
+            const u8 c = static_cast<u8>(pString[i]);
+            const u8 otherC = static_cast<u8>(pOther[i]);
+            if (c != otherC) return c < otherC ? -1 : 1;
+            if (c == '\0') return 0;
+        }
+        return 0;
+    }
+
 protected:
     s32 m_BufferSize;  // +0x08
 };

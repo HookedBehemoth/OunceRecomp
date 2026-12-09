@@ -455,8 +455,6 @@ GAME_FN(0x8010b380, x0, f_zstd_decompress_multi_frame, x0, x1, x2, x3, x4, x5, x
 GAME_FN(0x80d5ba00, w0, f_zstd_get_error_code, x0);
 GAME_FN(0x836d7e80, w0, f_res_pack_name_get, x0, x1);
 GAME_FN(0x836dcb50, none, f_res_pack_path_make, x0, x1, x2);
-GAME_FN(0x836e2190, none, f_res_factories_rebuild, x0);
-GAME_FN(0x8070ac00, x0, f_res_factory_find, x0, x1);
 GAME_FN(0x8071de80, none, f_job_queue_move_job, x0, x1, w2);
 IMAGE_DATA(0x84e41110, uint64_t, g_resource_factory_class);        /* the resource factory class's description (GOT slot 0x84ca2a40) */
 IMAGE_DATA(0x84e41118, uint64_t, g_resource_factory_class_guard);  /* its guard (GOT slot 0x84ca2a48) */

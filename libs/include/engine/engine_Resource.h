@@ -7,6 +7,7 @@
 #include "engine/engine_Waits.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_Mutex.h"
+#include "nn/os/os_ReaderWriterLock.h"
 #include "nn/types.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_OffsetList.h"
@@ -568,19 +569,26 @@ struct HeapPool {
 static_assert(offsetof(HeapPool, count) == 0x18);
 static_assert(offsetof(HeapPool, pObjects) == 0x20);
 
-/// What a factory gives a load (the factory's class; FactoryEntry the table's)
+/// What a factory gives a load (the factory's class; FactoryEntry the table's). Every registered factory, whatever its
+/// class, has its extension at +0x40
 struct ResourceFactory {
-    u8 unk00[0x7c];
+    ResourceFactory() = delete;
+
+    u8 unk00[0x40];
+    sead::BufferedSafeString name;  // +0x40: the extension it makes resources of (no dot)
+    u8 unk50[0x7c - 0x50];
     u32 unk7c;          // +0x7c: the request's unk24 when it has none
     s32 alignment;      // +0x80
     u8 unk84;           // +0x84
     u8 unk85;           // +0x85
     u8 noSetUp;         // +0x86
 };
+static_assert(offsetof(ResourceFactory, name) == 0x40);
 static_assert(offsetof(ResourceFactory, alignment) == 0x80);
 static_assert(offsetof(ResourceFactory, noSetUp) == 0x86);
 
-/// The factory table's entry of a path (its extension's)
+/// The factory table's entry of a path (its extension's): a factory's settings. In the table's pool a free one's first
+/// word links the next free one
 struct FactoryEntry {
     const void* pFactory;
     u32 unk08;          // +0x08
@@ -588,16 +596,85 @@ struct FactoryEntry {
     u8 unk10;
     u8 unk11;
     u8 noSetUp;         // +0x12
+    u8 unk13[5];
 };
 static_assert(offsetof(FactoryEntry, noSetUp) == 0x12);
+static_assert(sizeof(FactoryEntry) == 0x18);
+
+/// The table's index of an extension's hash (sorted by hash)
+struct FactoryHashEntry {
+    u32 hash;         // +0x00: murmur3 of the factory's extension
+    u8 index;         // +0x04: its entry's (0xff: none)
+    u8 isCollided;    // +0x05: 1: other factories have the hash (they are in the names' index)
+    u8 unk06[2];
+};
+static_assert(sizeof(FactoryHashEntry) == 8);
+
+/// The table's index of the extensions whose hash an earlier one has (sorted by name)
+struct FactoryNameEntry {
+    sead::FixedSafeString<32> name;  // +0x00
+    u8 index;                        // +0x30: its entry's (0xff: none)
+    u8 unk31[7];
+};
+static_assert(offsetof(FactoryNameEntry, index) == 0x30);
+static_assert(sizeof(FactoryNameEntry) == 0x38);
+
+/// A registered factory in its registry's list
+struct FactoryRegistryNode {
+    sead::ListNode node;     // +0x00
+    const void* pFactory;    // +0x10
+};
+static_assert(offsetof(FactoryRegistryNode, pFactory) == 0x10);
+
+/// Where the factories are registered: a list of them (node +0x10 the factory), its lock and its version
+struct FactoryRegistry {
+    sead::ListNode list;                 // +0x00: the list's end (next: the first)
+    u8 unk10[8];
+    nn::os::ReaderWriterLockType lock;   // +0x18
+    s32 version;                         // +0x48: moves when the list changes
+};
+static_assert(offsetof(FactoryRegistry, lock) == 0x18);
+static_assert(offsetof(FactoryRegistry, version) == 0x48);
 
 /// The manager's factories by extension (+0x000), rebuilt when its registry's version moved
 struct FactoryTable {
-    s32 version;                  // +0x00
-    u8 unk04[0x68 - 4];
-    const u8* pRegistry;          // +0x68: its version at +0x48
+    s32 version;                              // +0x00: the registry's when it was built
+    u8 unk04[4];
+    s32 entryCount;                           // +0x08
+    s32 entryCapacity;                        // +0x0c
+    FactoryEntry** ppEntries;                 // +0x10: the entries in the registry's order
+    FactoryEntry* pFreeEntries;               // +0x18: the pool's free ones
+    u8 unk20[8];
+    u32 lastHash;                             // +0x28: the last lookup's (-1: none)
+    FactoryEntry* pLastEntry;                 // +0x30: its entry
+    u8 hashCount;                             // +0x38
+    sead::Buffer<FactoryHashEntry> hashes;    // +0x40
+    u8 nameCount;                             // +0x50
+    sead::Buffer<FactoryNameEntry> names;     // +0x58
+    FactoryRegistry* pRegistry;               // +0x68
+    const void* pReplacedFactory;             // +0x70: its entry gets pReplacement instead
+    const void* pReplacement;                 // +0x78
 };
+static_assert(offsetof(FactoryTable, ppEntries) == 0x10);
+static_assert(offsetof(FactoryTable, lastHash) == 0x28);
+static_assert(offsetof(FactoryTable, hashCount) == 0x38);
+static_assert(offsetof(FactoryTable, hashes) == 0x40);
+static_assert(offsetof(FactoryTable, nameCount) == 0x50);
+static_assert(offsetof(FactoryTable, names) == 0x58);
 static_assert(offsetof(FactoryTable, pRegistry) == 0x68);
+static_assert(offsetof(FactoryTable, pReplacement) == 0x78);
+
+/// The table rebuilt from its registry: its entries (the registry's factories, from the pool), the hashes' index and
+/// the colliding names' index, both sorted (f_836e2190)
+void RebuildFactories(FactoryTable* pTable);
+/// The path's factory entry: its first extension (after a dot, without a space or slash) the table has, from the left;
+/// else the table's for no extension (f_8070ac00)
+const FactoryEntry* FindFactory(FactoryTable* pTable, const sead::SafeString* pPath);
+/// The extension's entry: by its hash (the last one's cached), by name when the hash collided; null when none
+/// (f_8070ad40)
+const FactoryEntry* FindFactoryByExtension(FactoryTable* pTable, const sead::SafeString& extension);
+/// The names' index heap-sorted up to the last (f_836e2720)
+void SortFactoryNames(sead::Buffer<FactoryNameEntry>& names, s32 last);
 
 /// An extension's entry in its group (FindExtension)
 struct ExtensionEntry {
@@ -822,10 +899,6 @@ void CheckPackSkip(void* pUnk50, PackSkip* pSkip, const sead::SafeString* pPath)
 bool GetPackName(sead::SafeString* pName, const Handle* pPack);
 /// The path of the file in the pack (f_836dcb50)
 void MakePackPath(ResourceMgr* pMgr, PathBuffer* pPath, const sead::SafeString* pPackName);
-/// The table rebuilt from its registry (f_836e2190)
-void RebuildFactories(FactoryTable* pTable);
-/// The path's factory entry (f_8070ac00)
-const FactoryEntry* FindFactory(FactoryTable* pTable, const sead::SafeString* pPath);
 /// The factory as the resource factory class (its virtual function +0x10, the class's description), or null
 const ResourceFactory* CastFactory(const void* pFactory);
 /// The resource as a pack's resource (its virtual function 0, the class's description), or null

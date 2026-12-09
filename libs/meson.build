@@ -45,6 +45,7 @@ nn_lib = static_library('nn', files(
     'src/gfx/gfx_NvnBackend.cpp',
     'src/gfx/gfx_Shader.cpp',
     'src/gfx/gfx_ResTextureFile.cpp',
+    'src/engine/engine_Factory.cpp',
     'src/engine/engine_Job.cpp',
     'src/engine/engine_JobQueue.cpp',
     'src/engine/engine_JobThread.cpp',

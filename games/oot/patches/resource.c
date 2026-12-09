@@ -40,7 +40,10 @@
      (libs/src/engine/engine_JobQueue.cpp).
    - A load's unit (the same file): resource_unit_find_or_allocate (UnitTable::FindOrAllocate: the path's unit in its
      table's tree, else one allocated and its load job queued), unit_tree_insert (InsertUnitNode) and
-     res_extension_find (FindExtension). The tree's erase, the pack's checks and the factories are still the game's.
+     res_extension_find (FindExtension). The tree's erase and the pack's checks are still the game's.
+   - The factories (libs/src/engine/engine_Factory.cpp): res_factories_rebuild (RebuildFactories: the table's entries,
+     its hashes' and colliding names' indexes rebuilt and heap-sorted; its name sort and compare inlined) and
+     res_factory_find (FindFactory: the path's extensions looked up; its lookup inlined). The factories' cast is the game's.
    - The ".zs" files' load (libs/src/sead/sead_ZstdDecompressor.cpp): fs_ares_load_zstd (ZstdDecompressor::
      TryDecompFromDevice: the file opened, read a chunk at a time into the decompressor's workspace and decoded; its
      status map zstd_load_status inlined). zstd itself (nn_zstd.c's host decoder), the file devices' virtual functions,
@@ -311,6 +314,12 @@ PATCH_FUNC(0x809d7c10, word(0xd503237f), body(0xcc07773acc972309), aapcs, w0, se
 PATCH_FUNC(0x80524c50, word(0xd503237f), body(0xcd6beb97d62f1186), aapcs, none, sead_file_device_mgr_get_path_without_drive,
            as(x0, no_drive_path), as(x1, path)) {
     hr_host_sead_file_device_mgr_get_path_without_drive(GP(no_drive_path), GP(path));
+}
+PATCH_FUNC(0x836e2190, word(0xd503237f), body(0x7f4bfa30382ccb25), aapcs, none, res_factories_rebuild, as(x0, table)) {
+    hr_host_res_factories_rebuild(GP(table));
+}
+PATCH_FUNC(0x8070ac00, word(0xd503237f), body(0xd547e578de618420), aapcs, x0, res_factory_find, as(x0, table), as(x1, path)) {
+    return (uint64_t)(uintptr_t)hr_host_res_factory_find(GP(table), GP(path));
 }
 PATCH_FUNC(0x809d9c50, word(0xaa0003e2), body(0x2ba835a015bfc501), aapcs, w0, sead_file_handle_get_file_size, as(x0, handle)) {
     return hr_host_sead_file_handle_get_file_size(GP(handle));

@@ -76,10 +76,6 @@ bool GetPackName(sead::SafeString* pName, const Handle* pPack) {
 void MakePackPath(ResourceMgr* pMgr, PathBuffer* pPath, const sead::SafeString* pPackName) {
     CallGame<void>(GAME_FUNCTION(res_pack_path_make), pMgr, pPath, pPackName);
 }
-void RebuildFactories(FactoryTable* pTable) { CallGame<void>(GAME_FUNCTION(res_factories_rebuild), pTable); }
-const FactoryEntry* FindFactory(FactoryTable* pTable, const sead::SafeString* pPath) {
-    return CallGame<const FactoryEntry*>(GAME_FUNCTION(res_factory_find), pTable, pPath);
-}
 void MoveJob(engine::JobQueue* pQueue, engine::Job* pJob, u8 priority) {
     CallGame<void>(GAME_FUNCTION(job_queue_move_job), pQueue, pJob, static_cast<u32>(priority));
 }
@@ -430,6 +426,13 @@ extern "C" __attribute__((visibility("default"))) uint32_t hr_host_sead_file_dev
 extern "C" __attribute__((visibility("default"))) void hr_host_sead_file_device_mgr_get_path_without_drive(void* no_drive_path, void* path) {
     sead::FileDeviceMgr::GetPathWithoutDrive(static_cast<sead::BufferedSafeString*>(no_drive_path),
                                              *static_cast<const sead::SafeString*>(path));
+}
+
+extern "C" __attribute__((visibility("default"))) void hr_host_res_factories_rebuild(void* table) {
+    engine::res::RebuildFactories(static_cast<engine::res::FactoryTable*>(table));
+}
+extern "C" __attribute__((visibility("default"))) const void* hr_host_res_factory_find(void* table, void* path) {
+    return engine::res::FindFactory(static_cast<engine::res::FactoryTable*>(table), static_cast<const sead::SafeString*>(path));
 }
 
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_sead_file_handle_get_file_size(void* handle) {

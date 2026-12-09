@@ -887,7 +887,8 @@
 807068e0 gpu_result_block_b_read           # docs/direct/pool-users.md: one item (w2) of gpu_result_block_b_create's object: invalidates its +0x80 block's copy and reads it, handing the record to the item's object (vtable +0x48/+0x18/+0x28); called by f_80706610 # ? which system
 80706be0 module_calc                      # docs/direct/frame-loop.md: moduleCalc_: the three module-graph stages of a frame (A game logic, B, C jobs and layer lists)
 80709580 heap_free                        # tools/re/image.py exports (main): free
-8070ac00 res_factory_find                  # ? (factory table, path) the path's factory entry {factory, size +8, alignment +0xc, +0x10, +0x11, no set-up +0x12}
+8070ac00 res_factory_find                  # libs/src/engine/engine_Factory.cpp: FindFactory (factory table, path): the entry of the path's first extension the table has, else of none
+8070ad40 res_factory_find_extension        # libs/src/engine/engine_Factory.cpp: FindFactoryByExtension: the hashes' binary search (last hash cached), the names' when collided
 80710850 probe_stream_table_refill        # docs/graphics/light-probes.md "Open questions": [mgr+0x80][a1] = 16 B of the next pool's valid entry (mutex +0x88); pushes {2, pool, entry+0x10} into the ring +0x398
 80710d90 probe_stream_worker              # hr/probes.cpp: the BakeProbe thread's request loop (32-byte requests, a heap by +0x14): type 0 loads "%s/X%u_Y%u_Z%u_%u.bkprb" at max(level, the cell's finest), 1 unloads, 3 the resident
 80711570 probe_resident_load              # hr/probes.cpp: "%s/resident.bkprcb": every cell's block at level (object +4) - 1
@@ -1308,6 +1309,7 @@
 80c63e70 foliage_grid_block_fill          # libs gsys_Foliage.h: fills a grid placement record from its file: +0x14 = file word 1 (0x80c63f0c), +8 = 1 (0x80c64090) # ?
 80c64650 cull_address_block_create        # docs/direct/pool-users.md: a block (Upload) and a one-word block holding a GPU address (a ubo object's +0x80) that shaders load to find their data # ?
 80c73380 dof_vignetting_set  # named by its place in libs (gsys_DofFinal.cpp)
+80c7a000 sead_buffered_string_compare      # libs/include/sead/sead_SafeString.h: BufferedSafeString::compare (terminated; bounded at 0x400000)
 80c7aa20 model_scene_create               # docs/graphics/injection.md "The environment at the seam": (scene mgr, args): makes the scene, loads Env/<args+0x78>.Nin_Ounce_NVN2.genvb into its env sets, applies the set named args+0xa8
 80c7afb0 lyr_hook_table_ctor_a            # work/assets/native/engine-layers.md 6.1: constructor that takes the hook vtable
 80c7b0c0 env_set_find_by_name             # docs/graphics/injection.md "The environment at the seam": (E, &name, d): the env set row index by name, or -1
@@ -2384,7 +2386,9 @@
 836de2b0 sead_szs_decomp_from_device # libs/src/sead/sead_SzsDecompressor.cpp SzsDecompressor::TryDecompFromDevice (replaced: games/oot/patches/resource.c): (decompressor, load arg, resource, out size, out alloc size, out allocated) the SZS decompressor's virtual 2 (table 0x84c37760 + 0x10): the file opened, its first chunk (+0x70) read into the workspace (+0x78, else 2 chunks allocated); header checks (statuses 4 short, 5 size 0, 6 alignment not a power of 2); the buffer (arg +0x20, else allocated: the file's alignment, the argument's, the resource's); the whole file decoded at once, else chunk by chunk by the job (+0x80: context +0x90, input +0x110, file size +0x118, chunk +0x11c, step +0x120, result +0x124; idle event +0xd0, step event +0x100) sent through +0x128's virtual 0
 836decd0 res_pack_skip_check               # ? (request +0x50, out {bool, s32}, path) whether the path is left out of the pack
 836e0860 res_extension_find                # libs/src/engine/engine_UnitTree.cpp FindExtension (replaced: games/oot/patches/resource.c): (mgr +0x48 table, pack name, extension) the entry {fixed string, +0x20 value} in the pack's group (table +0x10 sead::Buffer of 0x30 groups, binary search by name), else in the default group (+0x30); null
-836e2190 res_factories_rebuild             # ? (mgr +0 factory table) rebuilt when its registry's (+0x68) version (+0x48) moved
+836e2190 res_factories_rebuild             # libs/src/engine/engine_Factory.cpp: RebuildFactories (mgr +0 factory table) from its registry (+0x68), when the registry's version (+0x48) moved
+836e2720 res_factory_names_sort            # libs/src/engine/engine_Factory.cpp: SortFactoryNames: the table's colliding names heap-sorted
+836e2ce0 res_factory_name_compare          # libs/src/engine/engine_Factory.cpp: the names' compareT (-1, 0, 1)
 836e3080 unit_tree_insert                  # libs/src/engine/engine_UnitTree.cpp InsertUnitNode (replaced: games/oot/patches/resource.c): (root*, node, &tree) a resource unit's tree node (unit +0x270) linked by hash and path and balanced by the path's turns; an equal node replaced (cut out, count less one); the caller blackens the root
 836e48f0 resource_unit_release             # libs/src/engine/engine_ResourceUnit.cpp ResourceUnit::Release (replaced: games/oot/patches/resource.c): no holder (+0x90, +5 bit 1): the release job's event waited, off the manager's cache (+0x4b8) and its table's tree (unit_tree_erase), +5 bit 0 cleared, resource_unit_queue_release
 836e4a50 resource_unit_queue_release       # libs/src/engine/engine_ResourceUnit.cpp ResourceUnit::QueueRelease (replaced: games/oot/patches/resource.c): (unit, result, message) the message's job queued as "ClearCache" (load job description 0x84c37660, priority 0xd, mgr +0x88 thread, group +0x2c0, done listener +0x2d0); result +8 = 1
