@@ -204,6 +204,9 @@ shared with `VfxBlurDrawModule`.
 - While the link is alive, an emitter whose time (+0xe8) is not 0 and that has no live particles (+0xd0) stops
   (`f_812616b0` = Emitter::Stop). Emitter kinds other than 1..3 abort in the engine.
 - Not seen running in the Deku or kokiri samples.
+- The model is always the model owner's vtable +0x100 (unit +8), also for the slot count and each slot of the track
+  search; Ghidra's listing shows those two calls as "+0x800" (the 0x100 index unscaled). Calling slot 0x800 instead
+  reached a byml reader and crashed at the first sword swing.
 
 ### BoneEmission (custom module 5), C
 

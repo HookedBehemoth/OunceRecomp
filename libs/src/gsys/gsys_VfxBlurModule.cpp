@@ -124,12 +124,9 @@ static_assert(NN_OFFSETOF(GameModelUnit, pAnimation) == 0x410);
 
 GameModelUnit* GetModelUnit(void* pActor) { return *reinterpret_cast<GameModelUnit**>(static_cast<u8*>(pActor) + 0x270); }
 
-// The model owner's models (its vtable +0x100 and +0x800; the game inlines its usual one, [+0x18])
+// The model owner's model (its vtable +0x100; the game inlines its usual one, [+0x18])
 const GameModel* GetModel(void* pOwner) {
     return engine::CallVirtual<const GameModel*>("vfx_blur_model", 0x100 / 8, pOwner);
-}
-const GameModel* GetAnimatedModel(void* pOwner) {
-    return engine::CallVirtual<const GameModel*>("vfx_blur_animated_model", 0x800 / 8, pOwner);
 }
 
 /// f_801d3620: the skeleton and the bone of this name (the skeletons' vtable +0x40; the game inlines its usual
@@ -290,10 +287,11 @@ bool VfxActorBone::UpdateTrack(const VfxSetUserData& userData, Matrix34* pBoneMa
             // The first of up to three slots whose bone has a track of this animation at the slot's frame
             if (m_TrackIndex == -1 && pModel->pState != nullptr) {
                 const GameAnimationData& data = *pAnimation->pData;
-                const s32 slotCount = static_cast<s32>(GetAnimatedModel(pUnit->pModelOwner)->pState->slotCount);
+                // (the engine asks the owner for its model again for the count and for each slot)
+                const s32 slotCount = static_cast<s32>(GetModel(pUnit->pModelOwner)->pState->slotCount);
                 const s32 searched = slotCount > 2 ? 3 : slotCount;
                 for (s32 slot = 0; slot < searched; ++slot) {
-                    const u32 id = GetAnimatedModel(pUnit->pModelOwner)->pState->GetSlot(static_cast<u32>(slot)).id;
+                    const u32 id = GetModel(pUnit->pModelOwner)->pState->GetSlot(static_cast<u32>(slot)).id;
                     if (id >= 0xffff0000u || (id & 0xffff) == 0xffff) continue;
                     const GameModelState& state = *pModel->pState;
                     const u32 boneIndex = id >> 16;
