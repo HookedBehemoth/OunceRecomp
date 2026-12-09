@@ -133,6 +133,27 @@ block of tiles around the nearest corner. Read them with `tools/dump/phive.py`.
   type 1 has 13, 14, 23 (I: sensors, which no ground ray hits).
 - Check (C): the youngest captured `Env_Fog_00` particle (7.31569, 147.95535, 22.64822) lies on tile X8_Z8's word-8 mesh.
 
+### Interaction (custom module 1), C
+
+Module vtable 0x84b3b778 (OnStart `f_82be8540`, ParticleCalc `vfx_water_fluid_push_callback` at engine slot +0x368).
+In libs: `gsys_VfxInteraction.cpp`. OnStart takes the emitter's first renderer and finds its
+`ParticleColor0/ParticleAlpha` and `GlobalColor0/Alpha` channels, `ParticleScaleBasic/ParticleScaleBaseValue` and
+`ParticleScaleRandomness` (Float3, only x is read) and the `ParticleScaleAnimationValue` channel. It returns false
+(the emitter ends) when there is no renderer, no particle alpha or no scale base. Its own values are the Water*, Wind*
+and Confetti* values listed at +0x88..+0xd0. Each particle each frame (only while VfxGsysState +0x2f8 is 1):
+- scale = (1 - randomness.x / 100 * random) * base.x * animation(particle).x. The random value is the emitter's
+  +0x7b8 attribute (CPU slot +0x18).
+- alpha = global alpha(particle) * particle alpha(particle) * set color.a * emitter fade (+0xd4) * fade scale (+0xd8).
+- Water (EnableWaterSurfaceInteraction, scene +0xc58): a point push into queue 1 (as WaterPushes::PushSplash, within
+  17 of the surface's centre). The velocity is the actor's (proc +0x388) * alpha * WaterSurfaceActorVelocityIntensity * 16;
+  end.x = WaterSurfaceVelocityIntensity, end.z = WaterSurfaceVorticity * alpha, strength = alpha * scale.
+- Wind (EnableWindInteraction, scene +0xb68 enabled): only within 4 of the focus's height (VfxGsysState +0x450, else
+  +0x3a8). A FluidPush of kind 1 into force queue 1 (fluid +0x2440): {x, y, z, WindVorticity}, the velocity is
+  WindVelocityIntensity on all three axes, +0x28 = 1, strength = scale, 1 frame. WindActorVelocityIntensity is
+  found but never read.
+- Confetti (EnableConfettiRepulsion): the module's +0xd8 = {world position, radius (ConfettiRepulsionRadius, else
+  0.7)}, and its address is pushed onto VfxGsysState's points ring (+0xf2e8).
+
 ### The circle shape with divisions
 
 In libs: `EmitterDivideCircle` in `vfx_EmitterShapeDivided.cpp` (vtable 0x848953b8, I: EmitterShapeCircleEvenlyDivided).
