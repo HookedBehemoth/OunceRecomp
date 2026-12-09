@@ -743,6 +743,8 @@ static_assert(sizeof(ComputeVariation) == 0x58);
 
 struct ModuleFactory;
 struct EmitterOwnerInitInfo;
+struct FloatChannelRef;
+struct IntChannelRef;
 struct MaxParticleArgs;
 
 struct EmitterOwner final : public ValueSource {
@@ -753,6 +755,9 @@ struct EmitterOwner final : public ValueSource {
     FindResult FindWritableFloat(f32** ppOut, std::string_view name) override;
     FindResult FindParticleFloat(ParticleAttributeRef* pOut, std::string_view name) override;
     FindResult FindParticleInt(ParticleAttributeRef* pOut, std::string_view name) override;
+    // A channel's range and animation among its own values (the engine's vtable +0x210 / +0x238)
+    FindResult FindFloatChannel(FloatChannelRef* pOut, std::string_view name);
+    FindResult FindIntChannel(IntChannelRef* pOut, std::string_view name);
 
     u8 reserved08[0x10] = {};
     u8 isSetUp = 0;                    // +0x18
@@ -1277,7 +1282,7 @@ private:
     ModuleList m_Unk7Modules{};            // +0x620
     ModuleList m_ParticlePreCalcModules{};
     ModuleList m_ParticleCalcModules{};
-    ModuleList m_ComputeModules{};
+    ModuleList m_ParticlePostCalcModules{};
     ModuleList m_StateModules{};           // +0x680
     ModuleList m_Unk3Renderers{};          // +0x698
     ModuleList m_CalcRenderers{};
@@ -2171,7 +2176,7 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(Emitter, m_Buffer288) == 0x288);
     static_assert(NN_OFFSETOF(Emitter, m_ParticleBuffer) == 0x2e0);
     static_assert(NN_OFFSETOF(Emitter, m_EmitterBlock4f0) == 0x4f0);
-    static_assert(NN_OFFSETOF(Emitter, m_ComputeModules) == 0x668);
+    static_assert(NN_OFFSETOF(Emitter, m_ParticlePostCalcModules) == 0x668);
     static_assert(NN_OFFSETOF(Emitter, m_ComputeRenderers) == 0x710);
     static_assert(NN_OFFSETOF(Emitter, m_ParticleHead) == 0xc8);
     static_assert(NN_OFFSETOF(Emitter, m_ParticleTail) == 0xcc);

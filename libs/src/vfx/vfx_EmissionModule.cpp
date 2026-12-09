@@ -71,20 +71,6 @@ void EmissionTimeBasedModule::OnCalc(f32 step, ModuleCalcInfo& info) {
     m_Phase = phase + step;
 }
 
-// Two batches, and a batch for every emission a particle lives through
-s32 EmissionTimeBasedModule::CalcMaxParticleCount(const MaxParticleArgs& args) const {
-    const f32 rate = args.isRateIgnored != 0 ? 1.0f : m_EmissionRateRange.range[0];
-    const f32 interval = static_cast<f32>(static_cast<s32>(m_EmissionInterval));
-    const f32 duration = m_EmissionDuration == 0 ? 1.0f : static_cast<f32>(m_EmissionDuration);
-    const s32 durationEmissions = static_cast<s32>(std::ceil(duration / interval));
-    const s32 lifespanEmissions = static_cast<s32>(std::ceil(static_cast<f32>(args.lifespan) / interval));
-
-    const bool isLimitedByDuration =
-        (m_IsOneTime & 1) != 0 && ((m_IsInfiniteLifespan & 1) != 0 || durationEmissions < lifespanEmissions);
-    const s32 emissions = isLimitedByDuration ? durationEmissions : lifespanEmissions;
-    return static_cast<s32>(std::ceil(rate) * 2.0f + std::ceil(rate * static_cast<f32>(emissions)));
-}
-
 void EmissionTimeBasedModule::Reset() {
     m_Accumulator = 0.0f;
     m_IsFirstEmissionDone = 0;

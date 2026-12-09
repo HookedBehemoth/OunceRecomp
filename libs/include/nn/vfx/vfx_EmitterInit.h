@@ -238,6 +238,9 @@ public:
     FindResult FindInt(const s32** ppOut, std::string_view name);
     FindResult FindBool(const u8** ppOut, std::string_view name);
     FindResult FindWritableFloat(f32** ppOut, std::string_view name);
+    // A channel's range and animation, "<its name>/<name>" among its owner's (f_81251570, f_812519d0)
+    FindResult FindFloatChannel(FloatChannelRef* pOut, std::string_view name);
+    FindResult FindIntChannel(IntChannelRef* pOut, std::string_view name);
     // The id of its channel "<its name>/<name>" (the owner's channel id of that path)
     u64 CalcChannelId(std::string_view name) const;
     virtual const ModuleDesc* GetDesc() const { return nullptr; }

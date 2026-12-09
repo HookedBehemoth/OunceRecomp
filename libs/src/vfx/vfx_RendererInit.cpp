@@ -175,6 +175,12 @@ FindResult ModuleResource::FindBool(const u8** ppOut, std::string_view name) {
 FindResult ModuleResource::FindWritableFloat(f32** ppOut, std::string_view name) {
     return m_pOwner->FindWritableFloat(ppOut, JoinChannelPath(GetName(), name));
 }
+FindResult ModuleResource::FindFloatChannel(FloatChannelRef* pOut, std::string_view name) {
+    return m_pOwner->FindFloatChannel(pOut, JoinChannelPath(GetName(), name));
+}
+FindResult ModuleResource::FindIntChannel(IntChannelRef* pOut, std::string_view name) {
+    return m_pOwner->FindIntChannel(pOut, JoinChannelPath(GetName(), name));
+}
 u64 ModuleResource::CalcChannelId(std::string_view name) const { return m_pOwner->CalcChannelId(JoinChannelPath(GetName(), name)); }
 
 std::string_view ModuleResource::GetName() const { return *reinterpret_cast<const char* const*>(m_pData + 0x20); }

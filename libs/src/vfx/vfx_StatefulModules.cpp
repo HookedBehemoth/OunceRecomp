@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Trigonometric.h"
@@ -39,28 +40,37 @@ bool RandomEmissionPositionResource::OnInit(const char*, ModuleResourceInitInfo&
 bool FadeInResource::OnInit(const char*, ModuleResourceInitInfo& info) {
     CacheOptional(*this, &pAlphaFadeInType, "AlphaFadeInType", &ModuleResource::FindInt);
     CacheOptional(*this, &pScaleFadeInType, "ScaleFadeInType", &ModuleResource::FindInt);
-    CacheOptional(*this, &pFadeInTime, "FadeInTime", &ModuleResource::FindFloat);
+    CacheOptional(*this, &pFadeInTime, "FadeInTime", &ModuleResource::FindInt);
     return true;
 }
 
-bool FadeInModule::OnStart(ModuleStartInfo&) {
+// f_8127c650: the two types, and whether the emitter fades in
+bool FadeInModule::OnInit(ModuleInitInfo& info) {
     const auto& res = static_cast<const FadeInResource&>(*GetResource());
-    m_pAlphaFadeInType = res.pAlphaFadeInType;
-    if (m_pAlphaFadeInType == nullptr) FindInt(&m_pAlphaFadeInType, "AlphaFadeInType");
-    m_pScaleFadeInType = res.pScaleFadeInType;
-    if (m_pScaleFadeInType == nullptr) FindInt(&m_pScaleFadeInType, "ScaleFadeInType");
-    m_pFadeInTime = res.pFadeInTime;
-    if (m_pFadeInTime == nullptr) FindFloat(&m_pFadeInTime, "FadeInTime");
-    return m_pAlphaFadeInType != nullptr && m_pScaleFadeInType != nullptr && m_pFadeInTime != nullptr;
+    const s32* pAlphaType = res.pAlphaFadeInType;
+    if (pAlphaType == nullptr) FindInt(&pAlphaType, "AlphaFadeInType");
+    m_AlphaFadeInType = *pAlphaType;
+    const s32* pScaleType = res.pScaleFadeInType;
+    if (pScaleType == nullptr) FindInt(&pScaleType, "ScaleFadeInType");
+    m_ScaleFadeInType = *pScaleType;
+    *info.pIsFadingIn = (m_AlphaFadeInType | m_ScaleFadeInType) != 0;
+    return true;
 }
 
+// f_8127c740: the fade-in time (an Int channel)
+bool FadeInModule::OnStart(ModuleStartInfo&) {
+    const auto& res = static_cast<const FadeInResource&>(*GetResource());
+    const s32* pTime = res.pFadeInTime;
+    if (pTime == nullptr) FindInt(&pTime, "FadeInTime");
+    m_FadeInTime = static_cast<f32>(*pTime);
+    return true;
+}
+
+// f_8127c7c0
 void FadeInModule::OnCalc(f32, ModuleCalcInfo& info) {
-    if (!info.pEmitter->IsFadingIn() || info.pFadeValue == nullptr || m_pFadeInTime == nullptr) return;
-    if (*m_pFadeInTime <= 0.0f) {
-        *info.pFadeValue = 1.0f;
-        return;
-    }
-    *info.pFadeValue = std::min(1.0f, info.pEmitter->GetTime() / (*m_pFadeInTime));
+    if (!info.pEmitter->IsFadingIn()) return;
+    const f32 time = info.pEmitter->GetTime();
+    *info.pFadeValue = (time < m_FadeInTime && m_FadeInTime > 0.0f) ? time / m_FadeInTime : 1.0f;
 }
 
 // --- Vfx2PhysicsResource (f_812812b0) ---
@@ -75,28 +85,27 @@ bool Vfx2PhysicsResource::OnInit(const char*, ModuleResourceInitInfo&) {
 
 // --- VelocityDeltaResource / VelocityDeltaModule ---
 
+// f_8128bdb0: "<owner>/<this resource's name>/ParticleVelocityDelta"
 bool VelocityDeltaResource::OnInit(const char*, ModuleResourceInitInfo& info) {
     if (info.pOwner != nullptr) {
-        velocityDeltaId = info.pOwner->CalcChannelId("ParticleVelocityDelta");
+        std::string path(GetName());
+        path.append("/ParticleVelocityDelta");
+        velocityDeltaId = info.pOwner->CalcChannelId(path);
     }
     return true;
 }
 
-bool VelocityDeltaModule::OnStart(ModuleStartInfo&) { return true; }
-
-void VelocityDeltaModule::OnAttributeBind(AttributeBindInfo& info) {
+// f_8128c020
+bool VelocityDeltaModule::OnStart(ModuleStartInfo&) {
     const auto& res = static_cast<const VelocityDeltaResource&>(*GetResource());
-    if (info.pAttributes != nullptr && res.velocityDeltaId != 0) {
-        info.pAttributes->FindChannel(&m_VelocityDeltaAttr, res.velocityDeltaId, AttributeType_Float3, 1);
-    }
+    GetEmitter()->FindParticleFloat3(&m_VelocityDeltaAttr, res.velocityDeltaId);
+    return true;
 }
 
-void VelocityDeltaModule::OnParticleCalc(f32, ParticleAccessor& particle, ParticleCalcInfo& info) {
+// f_8128c070: after the modules' and the renderers' per-particle calc. A young particle's zero is overwritten.
+void VelocityDeltaModule::OnParticlePostCalc(f32, ParticleAccessor& particle, ParticleCalcInfo& info) {
     const f32 age = info.pEmitter->GetTime() - particle.pLifeSlot->birthTime;
-    if (age < 1.0f) {
-        particle.SetFloat3(m_VelocityDeltaAttr, {0.0f, 0.0f, 0.0f});
-        return;
-    }
+    if (age < 1.0f) particle.SetFloat3(m_VelocityDeltaAttr, {0.0f, 0.0f, 0.0f});
     const nn::util::Float3 vel = particle.pCpuSlot->velocity;
     const nn::util::Float3& prev = info.velocity;
     particle.SetFloat3(m_VelocityDeltaAttr, {vel.x - prev.x, vel.y - prev.y, vel.z - prev.z});

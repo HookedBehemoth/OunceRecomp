@@ -94,6 +94,10 @@ void Emitter::CalcCpuParticles(f32 step, EmitterCalcInfo& info) {
             m_ppRenderers[index]->OnParticleCalc(step, particle, calc);
             m_pParticleUserData[i] = calc.userData;
         }
+        for (const u8 index : m_ParticlePostCalcModules) {
+            m_ppModules[index]->OnParticlePostCalc(step, particle, calc);
+            m_pParticleUserData[i] = calc.userData;
+        }
 
         const nn::util::Float3 position = particle.pCpuSlot->position;
         const nn::util::Float3 velocity = particle.pCpuSlot->velocity;

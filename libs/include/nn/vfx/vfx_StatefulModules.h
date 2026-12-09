@@ -17,20 +17,22 @@ struct FadeInResource : public ModuleResource {
     bool OnInit(const char* pData, ModuleResourceInitInfo& info) override;
     const s32* pAlphaFadeInType = nullptr;
     const s32* pScaleFadeInType = nullptr;
-    const f32* pFadeInTime = nullptr;
+    const s32* pFadeInTime = nullptr;   // an Int channel
 };
 
 class FadeInModule final : public Module {
 public:
+    bool OnInit(ModuleInitInfo& info) override;
     bool OnStart(ModuleStartInfo& info) override;
     void OnCalc(f32 step, ModuleCalcInfo& info) override;
+    bool HasInitEvent() const override { return true; }
     bool HasStartEvent() const override { return true; }
     bool HasCalcEvent() const override { return true; }
 
 private:
-    const s32* m_pAlphaFadeInType = nullptr;
-    const s32* m_pScaleFadeInType = nullptr;
-    const f32* m_pFadeInTime = nullptr;
+    s32 m_AlphaFadeInType = 0;   // +0x2c
+    s32 m_ScaleFadeInType = 0;   // +0x30
+    f32 m_FadeInTime = 0.0f;     // +0x34
 };
 
 /// Vfx2Physics (0x405aae24d2dfd8f6): gravity, air resistance and the particle's random momentum. Resource f_812812b0;
@@ -96,11 +98,9 @@ struct VelocityDeltaResource : public ModuleResource {
 class VelocityDeltaModule final : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
-    void OnAttributeBind(AttributeBindInfo& info) override;
-    void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
+    void OnParticlePostCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
     bool HasStartEvent() const override { return true; }
-    bool HasAttributeBindEvent() const override { return true; }
-    bool HasParticleCalcEvent() const override { return true; }
+    bool HasParticlePostCalcEvent() const override { return true; }
 
 private:
     ParticleAttributeRef m_VelocityDeltaAttr{};

@@ -1,6 +1,9 @@
 // The modules' setup: where their values are, and what they read once.
+#include <cmath>
 #include <cstdlib>
+#include <limits>
 
+#include "nn/vfx/vfx_Channel.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
 #include "nn/vfx/vfx_ModuleResource.h"
@@ -9,6 +12,16 @@ namespace nn::vfx {
 namespace {
 
 constexpr f32 OneParticle = 1.0f;
+
+// A float to an int as the engine's conversions: NaN gives 0, the ends saturate
+s32 SaturateToInt(f32 value) {
+    if (std::isnan(value)) return 0;
+    if (value >= 2147483648.0f) return std::numeric_limits<s32>::max();
+    if (value <= -2147483648.0f) return std::numeric_limits<s32>::min();
+    return static_cast<s32>(value);
+}
+s32 CeilToInt(f32 value) { return SaturateToInt(std::ceil(value)); }
+s32 TruncateToInt(f32 value) { return SaturateToInt(value); }
 
 }  // namespace
 
@@ -243,8 +256,40 @@ bool EmissionTimeBasedResource::OnInit(const char*, ModuleResourceInitInfo& info
     CacheOptional(*this, &pIsOneTime, "IsOneTimeEnabled", &ModuleResource::FindBool);
     CacheOptional(*this, &pRate, "EmissionRate", &ModuleResource::FindFloat);
     CacheOptional(*this, &pRateRandom, "EmissionRateRandom", &ModuleResource::FindFloat);
+
+    // f_8128ad20: the rest
     rateId = CalcChannelId("EmissionRate");
-    return true;
+    const u8* pOneTime = pIsOneTime;
+    if (pOneTime == nullptr && FindBool(&pOneTime, "IsOneTimeEnabled") != FindResult::Found) return false;
+    *info.pIsEndless &= *pOneTime;
+    // The ranges: the owner's channel, else the emitters' channel of that name
+    const AttributeLayout& layout = GetOwner()->pState->emitterLayout;
+    if (FindFloatChannel(&rateRange, "EmissionRate") != FindResult::Found) {
+        for (s32 i = 0; i < layout.count; ++i) {
+            if (layout[i]->id == rateId) ReadFloatRange(rateRange.range, *layout[i]);
+        }
+    }
+    if (FindIntChannel(&intervalRange, "EmissionInterval") != FindResult::Found) {
+        const u64 intervalId = CalcChannelId("EmissionInterval");
+        for (s32 i = 0; i < layout.count; ++i) {
+            if (layout[i]->id == intervalId) ReadIntRange(intervalRange.range, *layout[i]);
+        }
+    }
+    return GetOwner()->FindBool(&pIsInfiniteLifespan, "ParticleLifetime/IsInfiniteLifespanEnabled") == FindResult::Found;
+}
+
+// Two batches, and a batch for every emission a particle lives through (or the emission lasts)
+s32 EmissionTimeBasedResource::CalcMaxParticleCount(const MaxParticleArgs& args) const {
+    const f32 rate = args.isRateIgnored != 0 ? 1.0f : rateRange.range[0];
+    const s32 duration = *pDuration;
+    const f32 interval = static_cast<f32>(intervalRange.range[1]);
+    const s32 durationEmissions = CeilToInt((duration == 0 ? 1.0f : static_cast<f32>(duration)) / interval);
+    const s32 lifespanEmissions = CeilToInt(static_cast<f32>(args.lifespan) / interval);
+    const u8 isOneTime = *pIsOneTime;
+    const bool isLimitedByDuration =
+        (((*pIsInfiniteLifespan & isOneTime) | (isOneTime & (durationEmissions < lifespanEmissions ? 1 : 0))) & 1) != 0;
+    const s32 emissions = isLimitedByDuration ? durationEmissions : lifespanEmissions;
+    return TruncateToInt(std::fma(std::ceil(rate), 2.0f, std::ceil(rate * static_cast<f32>(emissions))));
 }
 
 bool EmissionDistanceBasedResource::OnInit(const char*, ModuleResourceInitInfo& info) {
@@ -256,7 +301,10 @@ bool EmissionDistanceBasedResource::OnInit(const char*, ModuleResourceInitInfo& 
     CacheOptional(*this, &pMaxDelta, "MaxDeltaDistance", &ModuleResource::FindFloat);
     CacheOptional(*this, &pMinDelta, "MinDeltaDistance", &ModuleResource::FindFloat);
     CacheOptional(*this, &pCutOff, "CutOffThreshold", &ModuleResource::FindFloat);
-    if (pIsOneTime != nullptr && info.pIsEndless != nullptr) *info.pIsEndless &= *pIsOneTime;
+    // f_81289f80: one time or not decides whether its owner ends
+    const u8* pOneTime = pIsOneTime;
+    if (pOneTime == nullptr && FindBool(&pOneTime, "IsOneTimeEnabled") != FindResult::Found) return false;
+    *info.pIsEndless &= *pOneTime;
     return true;
 }
 

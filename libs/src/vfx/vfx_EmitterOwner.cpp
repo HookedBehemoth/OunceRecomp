@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "nn/util/util_Memory.h"
+#include "nn/vfx/vfx_Channel.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 
@@ -131,6 +132,24 @@ FindResult EmitterOwner::FindInt(const s32** ppOut, std::string_view name) {
 
 FindResult EmitterOwner::FindBool(const u8** ppOut, std::string_view name) {
     return FindOwnerValue(attributes, CalcChannelId(name), ppOut, AttributeType_Bool);
+}
+
+FindResult EmitterOwner::FindFloatChannel(FloatChannelRef* pOut, std::string_view name) {
+    const AttributeChannel* pChannel = nullptr;
+    const FindResult result = attributes.FindChannelEntry(&pChannel, CalcChannelId(name), AttributeType_Float, 1);
+    if (result != FindResult::Found) return result;
+    pOut->pAnimation = &pChannel->value.animation;
+    ReadFloatRange(pOut->range, *pChannel->pDesc);
+    return result;
+}
+
+FindResult EmitterOwner::FindIntChannel(IntChannelRef* pOut, std::string_view name) {
+    const AttributeChannel* pChannel = nullptr;
+    const FindResult result = attributes.FindChannelEntry(&pChannel, CalcChannelId(name), AttributeType_Int, 1);
+    if (result != FindResult::Found) return result;
+    pOut->pChannel = reinterpret_cast<const IntChannel*>(&pChannel->value.animation);
+    ReadIntRange(pOut->range, *pChannel->pDesc);
+    return result;
 }
 
 FindResult EmitterOwner::FindWritableFloat(f32** ppOut, std::string_view name) {

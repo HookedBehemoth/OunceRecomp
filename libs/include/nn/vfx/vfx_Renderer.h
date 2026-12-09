@@ -262,7 +262,8 @@ enum ModuleEvent : u32 {
     ModuleEvent_ParticleCalc = 11,
     ModuleEvent_ParticleKill = 12,
     ModuleEvent_GpuWrite = 13,
-    ModuleEvent_Compute = 14,
+    ModuleEvent_Compute = 14,            // a renderer's
+    ModuleEvent_ParticlePostCalc = 14,   // a module's: its per-particle hook after the renderers' (engine slot +0x368)
     ModuleEvent_State = 15,
     ModuleEvent_Unk16 = 16,
     ModuleEvent_EmitCount = 17,
@@ -302,6 +303,8 @@ public:
     virtual void OnPostCalc(f32 step, ModulePostCalcInfo&) {}
     virtual void OnParticlePreCalc(f32 step, ParticleAccessor&, ParticlePreCalcInfo&) {}
     virtual void OnParticleCalc(f32 step, ParticleAccessor&, ParticleCalcInfo&) {}
+    // After the renderers' OnParticleCalc (engine slot +0x368)
+    virtual void OnParticlePostCalc(f32 step, ParticleAccessor&, ParticleCalcInfo&) {}
     virtual bool OnFinishCheck(ModuleFinishInfo&) { return true; }   // false: not yet
     virtual void OnRestart(ModuleRestartInfo&) {}
     virtual EmitterState OnStateCheck(f32 step, EmitterStateInfo&) { return EmitterState(0); }
@@ -357,7 +360,7 @@ public:
     virtual bool HasParticleCalcEvent() const { return false; }
     virtual bool HasParticleKillEvent() const { return false; }
     virtual bool HasGpuWriteEvent() const { return false; }
-    virtual bool HasComputeEvent() const { return false; }
+    virtual bool HasParticlePostCalcEvent() const { return false; }
     virtual bool HasStateEvent() const { return false; }
     virtual bool HasUnk16Event() const { return false; }
     virtual bool HasEmitCountEvent() const { return false; }

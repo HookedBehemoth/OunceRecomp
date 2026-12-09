@@ -141,7 +141,6 @@ static_assert(NN_OFFSETOF(MaxParticleArgs, isRateIgnored) == 0x0c);
 class EmissionTimeBasedModule : public Module {
 public:
     void OnCalc(f32 step, ModuleCalcInfo& info) override;
-    s32 CalcMaxParticleCount(const MaxParticleArgs& args) const;
     void Reset();
     bool OnInit(ModuleInitInfo& info) override;
     bool OnStart(ModuleStartInfo& info) override;

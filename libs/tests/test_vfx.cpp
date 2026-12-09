@@ -408,12 +408,39 @@ void TestGpuHeapAndValueSources() {
                        inheritRec = record("InheritEmitterVelocity"), randRec = record("Randomness");
     const auto data = [](const ModuleRecord& r) { return reinterpret_cast<const char*>(&r); };
 
+    // (the emission resources need IsOneTimeEnabled, which the owner does not have)
     nn::vfx::EmissionTimeBasedResource timeRes;
-    NN_TEST_CHECK(timeRes.Init(data(timeRec), modInit));
+    NN_TEST_CHECK(!timeRes.Init(data(timeRec), modInit));
     NN_TEST_CHECK(timeRes.rateId != 0);
+    NN_TEST_CHECK(timeRes.HasMaxParticleCount());
+    {
+        // Two batches and one for every interval the lifespan covers: 3 * 2 + ceil(2.5 * ceil(10 / 4))
+        const s32 duration = 0;
+        const u8 isOneTime = 0, isInfinite = 0;
+        timeRes.pDuration = &duration;
+        timeRes.pIsOneTime = &isOneTime;
+        timeRes.pIsInfiniteLifespan = &isInfinite;
+        timeRes.rateRange.range[0] = 2.5f;
+        timeRes.intervalRange.range[1] = 4;
+        nn::vfx::MaxParticleArgs args;
+        args.lifespan = 10;
+        NN_TEST_CHECK(timeRes.CalcMaxParticleCount(args) == 14);
+        // one time: the duration's single emission
+        const u8 oneTime = 1;
+        timeRes.pIsOneTime = &oneTime;
+        NN_TEST_CHECK(timeRes.CalcMaxParticleCount(args) == 9);
+        args.isRateIgnored = 1;
+        NN_TEST_CHECK(timeRes.CalcMaxParticleCount(args) == 3);
+    }
 
     nn::vfx::EmissionDistanceBasedResource distRes;
-    NN_TEST_CHECK(distRes.Init(data(distRec), modInit));
+    NN_TEST_CHECK(!distRes.Init(data(distRec), modInit));
+    NN_TEST_CHECK(distRes.HasMaxParticleCount());
+    {
+        const s32 maxCount = 7;
+        distRes.pMaxParticleCount = &maxCount;
+        NN_TEST_CHECK(distRes.CalcMaxParticleCount(nn::vfx::MaxParticleArgs{}) == 7);
+    }
 
     nn::vfx::LifetimeResource lifeRes;
     NN_TEST_CHECK(lifeRes.Init(data(lifeRec), modInit));
@@ -512,8 +539,10 @@ void TestGsysVfxFactoryAndModules() {
         } record;
         nn::vfx::ModuleResourceInitInfo resInit;
         resInit.pOwner = &owner;
-        // (the divided and mesh shapes need their emission type, which the owner does not have)
-        const bool isDivided = kind == nn::vfx::ModuleKind::EmitterShapeMesh ||
+        // (the divided and mesh shapes need their emission type, the time based emission IsOneTimeEnabled,
+        // which the owner does not have)
+        const bool isDivided = kind == nn::vfx::ModuleKind::EmissionTimeBased ||
+                               kind == nn::vfx::ModuleKind::EmitterShapeMesh ||
                                kind == nn::vfx::ModuleKind::EmitterDivide16 ||
                                kind == nn::vfx::ModuleKind::EmitterDivide32 ||
                                kind == nn::vfx::ModuleKind::EmitterDivide64 ||
@@ -629,8 +658,8 @@ void TestGsysVfxFactoryAndModules() {
 
     nn::vfx::VelocityDeltaModule velDeltaMod;
     NN_TEST_CHECK(velDeltaMod.HasStartEvent());
-    NN_TEST_CHECK(velDeltaMod.HasAttributeBindEvent());
-    NN_TEST_CHECK(velDeltaMod.HasParticleCalcEvent());
+    NN_TEST_CHECK(!velDeltaMod.HasAttributeBindEvent());
+    NN_TEST_CHECK(velDeltaMod.HasParticlePostCalcEvent());
 
     nn::vfx::FadeInModule fadeInMod;
     NN_TEST_CHECK(fadeInMod.HasStartEvent());

@@ -1,13 +1,17 @@
 #pragma once
 
+#include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 
 namespace nn::vfx {
 
 // What the module resources have found of their modules' values already (null: the module looks for it)
 
+// f_8128ad20 (its values: vfx_emission_time_res_init)
 struct EmissionTimeBasedResource : public ModuleResource {
     bool OnInit(const char* pData, ModuleResourceInitInfo& info) override;
+    bool HasMaxParticleCount() const override { return true; }                 // f_8128b360
+    s32 CalcMaxParticleCount(const MaxParticleArgs& args) const override;       // f_8128b2c0
 
     const s32* pDuration = nullptr;                    // +0x20
     const s32* pInterval = nullptr;
@@ -17,12 +21,25 @@ struct EmissionTimeBasedResource : public ModuleResource {
     const f32* pRate = nullptr;
     const f32* pRateRandom = nullptr;                  // +0x50
     u8 reserved58[0x20] = {};
-    u64 rateId = 0;                                    // +0x78
+    u64 rateId = 0;                                    // +0x78: "<owner>/<its name>/EmissionRate"
+    u8 reserved80[0x20] = {};
+    FloatChannelRef rateRange{};                       // +0xa0: the rate's smallest and largest
+    IntChannelRef intervalRange{};                     // +0xb0: the interval's
+    const u8* pIsInfiniteLifespan = nullptr;           // +0xc0: the owner's
 };
 static_assert(NN_OFFSETOF(EmissionTimeBasedResource, rateId) == 0x78);
+static_assert(NN_OFFSETOF(EmissionTimeBasedResource, rateRange) == 0xa0);
+static_assert(NN_OFFSETOF(EmissionTimeBasedResource, intervalRange) == 0xb0);
+static_assert(NN_OFFSETOF(EmissionTimeBasedResource, pIsInfiniteLifespan) == 0xc0);
 
+// f_81289f80 (its values: f_8128a020)
 struct EmissionDistanceBasedResource : public ModuleResource {
     bool OnInit(const char* pData, ModuleResourceInitInfo& info) override;
+    bool HasMaxParticleCount() const override { return true; }                 // f_8128a280
+    // f_8128a260: as many as it says
+    s32 CalcMaxParticleCount(const MaxParticleArgs&) const override {
+        return pMaxParticleCount == nullptr ? 0 : *pMaxParticleCount;
+    }
 
     const s32* pMaxParticleCount = nullptr;            // +0x20
     const s32* pDuration = nullptr;

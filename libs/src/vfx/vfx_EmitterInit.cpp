@@ -331,7 +331,7 @@ u64 Module::CollectEvents() {
     add(ModuleEvent_ParticleCalc, HasParticleCalcEvent());
     add(ModuleEvent_ParticleKill, HasParticleKillEvent());
     add(ModuleEvent_GpuWrite, HasGpuWriteEvent());
-    add(ModuleEvent_Compute, HasComputeEvent());
+    add(ModuleEvent_ParticlePostCalc, HasParticlePostCalcEvent());
     add(ModuleEvent_State, HasStateEvent());
     add(ModuleEvent_Unk16, HasUnk16Event());
     add(ModuleEvent_EmitCount, HasEmitCountEvent());
@@ -412,7 +412,7 @@ bool Emitter::CreateModules(const EmitterInitInfo& info, LinearAllocator& alloca
     m_IsModuleCountKept = 1;
     m_Unk049 = 0;
     for (ModuleList* pList : {&m_Unk3Modules, &m_CalcModules, &m_PostCalcModules, &m_Unk7Modules,
-                              &m_ParticlePreCalcModules, &m_ParticleCalcModules, &m_GpuWriteModules, &m_ComputeModules,
+                              &m_ParticlePreCalcModules, &m_ParticleCalcModules, &m_GpuWriteModules, &m_ParticlePostCalcModules,
                               &m_StateModules}) {
         if (!InitList(*pList, allocator, count)) return false;
     }
@@ -519,7 +519,7 @@ void Emitter::ListModulesByEvent() {
     list(m_ParticlePreCalcModules, ModuleEvent_ParticlePreCalc);
     list(m_ParticleCalcModules, ModuleEvent_ParticleCalc);
     list(m_GpuWriteModules, ModuleEvent_GpuWrite);
-    list(m_ComputeModules, ModuleEvent_Compute);
+    list(m_ParticlePostCalcModules, ModuleEvent_ParticlePostCalc);
     list(m_StateModules, ModuleEvent_State);
 }
 
