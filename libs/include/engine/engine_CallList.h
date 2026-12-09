@@ -14,7 +14,8 @@
     ENGINE_CALL(const uint8_t*, debug_clear_color, (void* pDebug), pDebug) \
     ENGINE_CALL(void, sead_method_tree_call, (void* pNode), pNode) \
     ENGINE_CALL(void, gfx_immediate_wait, (void* pList), pList) \
-    ENGINE_CALL(void*, heap_alloc, (uint64_t size, void* pHeap, int32_t align), size, pHeap, align)
+    ENGINE_CALL(void*, heap_alloc, (uint64_t size, void* pHeap, int32_t align), size, pHeap, align) \
+    ENGINE_CALL(void, proc_link_use, (void* pOut, const void* pLink), pOut, pLink)
 
 // Virtual functions of the game's classes: the code pointer from the object's table first
 #define ENGINE_VIRTUAL_LIST(ENGINE_CALL) \
@@ -308,6 +309,13 @@
     ENGINE_DATA(pRayQueryVtable) \
     ENGINE_DATA(pCollisionFilterVtable) \
     ENGINE_DATA(pPhysicsSystem) \
+    ENGINE_DATA(pUpRayQueryBaseVtable) \
+    ENGINE_DATA(pUpRayQueryVtable) \
+    ENGINE_DATA(pUpRayQueryPartVtable) \
+    ENGINE_DATA(pUpRayQueryDefaults) \
+    ENGINE_DATA(pNamedProcs) \
+    ENGINE_DATA(pXLinkSlotBases) \
+    ENGINE_DATA(pXLinkSlotStrides) \
     ENGINE_DATA(pFoliageStageType) \
     ENGINE_DATA(pNoBindingEntry) \
     ENGINE_DATA(pDeviceDepthScale) \

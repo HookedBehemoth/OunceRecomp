@@ -64,6 +64,13 @@ __attribute__((weak)) extern unsigned char pSphereQueryVtable[];
 __attribute__((weak)) extern unsigned char pRayQueryVtable[];          // the physics world's ray query (EmissionSettings)
 __attribute__((weak)) extern unsigned char pCollisionFilterVtable[];   // its filter info
 __attribute__((weak)) extern void* const pPhysicsSystem;               // +0xc0 the world, +0x600 its bodies
+__attribute__((weak)) extern unsigned char pUpRayQueryBaseVtable[];    // DisableIndoors' up-ray query (EmissionSettings)
+__attribute__((weak)) extern unsigned char pUpRayQueryVtable[];
+__attribute__((weak)) extern unsigned char pUpRayQueryPartVtable[];
+__attribute__((weak)) extern const unsigned char pUpRayQueryDefaults[];   // its +0x28, 0x24 bytes
+__attribute__((weak)) extern void* const pNamedProcs;                  // the procs by name: +0x50 their list
+__attribute__((weak)) extern unsigned char* const pXLinkSlotBases[];   // the XLink slots by table: where they start
+__attribute__((weak)) extern const u64 pXLinkSlotStrides[];            // and their size
 __attribute__((weak)) extern const void* pFoliageStageType;
 __attribute__((weak)) extern unsigned char pDeviceDepthScale[];
 __attribute__((weak)) extern unsigned char pDeviceDepthOffset[];
@@ -167,6 +174,13 @@ struct Addresses {
     void* pProcLinkRelease = nullptr;
     void* pAnimationName = nullptr;
     void* pMatrixSlerp = nullptr;
+    // gsys' EmissionSettings: DisableIndoors' up-ray (a frame heap, the query's context made and ended, the cast) and a
+    // ground contact's XLink event
+    void* pFrameHeapCreate = nullptr;
+    void* pQueryContextInit = nullptr;
+    void* pQueryContextEnd = nullptr;
+    void* pEmissionRayCast = nullptr;
+    void* pXLinkEmit = nullptr;
 };
 
 /// A place where the game's code and the translated code allocate the same dynamic texture

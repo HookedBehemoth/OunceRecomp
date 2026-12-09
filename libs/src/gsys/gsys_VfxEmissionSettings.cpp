@@ -1,16 +1,18 @@
 // gsys' EmissionSettings module (custom module 0): new particles put on the ground below them or at a fixed height,
-// given their actor's velocity, and killed when they fall through the ground (docs/graphics/vfx-sim.md
-// "EmissionSettings")
+// dropped under cover, given their actor's velocity, and killed when they fall through the ground, with an XLink event
+// there (docs/graphics/vfx-sim.md "EmissionSettings")
 #include "gsys/gsys_VfxEmissionSettings.h"
 
 #include <bit>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_Virtual.h"
 #include "gsys/gsys_VfxCallback.h"
+#include "nn/util/util_Hash.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
@@ -115,6 +117,122 @@ struct RayQuery {
 
 bool IsSet(const u8* pValue) { return pValue != nullptr && *pValue == 1; }
 
+// DisableIndoors' up-ray (in vfx_emission_settings_particle_init): the game's own query (vtables
+// pUpRayQuery*), cast by vfx_emission_ray_cast in a query context of its own, with a frame heap in the query's 0x5c0
+// bytes. The frame as the hook lays it out on its stack (its sp+0x30 ..); true: something of the layers 5, 6, 8, 9
+// (mask 0x360, query layer 3) lies from 1 to 50 above the point
+bool IsUnderCover(const nn::util::Float3& world) {
+    struct alignas(16) Frame {
+        u8 query[0x180];        // sp+0x30
+        u8 heapMemory[0x5c0];   // sp+0x1b0: the frame heap's
+        u8 context[0x410];      // sp+0x770 (f_803bd550 .. f_803bd8d0)
+        u8 heapInfo[0x30];      // sp+0xb80: what the frame heap is made from
+    };
+    Frame frame{};
+    u8* pQuery = frame.query;
+    const auto at = [&](usize offset) { return pQuery + offset; };
+    const auto put = [&]<typename T>(usize offset, T value) { std::memcpy(at(offset), &value, sizeof value); };
+
+    std::memcpy(at(0x28), engine::pUpRayQueryDefaults, 0x24);
+    put(0x4c, 0x7fc00000u);
+    put(0x68, u64{0xbf800000u});
+    put(0x10c, 1u);
+    put(0x120, static_cast<const void*>(engine::pCollisionFilterVtable + 0x10));   // its filter: +0x128 layer, +0x130 mask
+    put(0x128, u64{0xe});
+    put(0x130, u64{0x3fffff});
+    put(0x138, u64{0x07ffffffeeffffffull});
+    put(0x140, u64{0x3fffff});
+    put(0x148, u64{0x07ffffffeeffffffull});
+    put(0x150, u64{1});
+    put(0x78, static_cast<void*>(at(0x120)));
+    put(0x00, static_cast<const void*>(engine::pUpRayQueryBaseVtable));
+    put(0x170, static_cast<const void*>(engine::pUpRayQueryPartVtable));
+
+    // the frame heap: +4 8 (its header 0x1c0 bytes), +0xc 1, +0x10 its name, +0x20 -1
+    static const char kNoName[] = "no name";
+    const auto putInfo = [&]<typename T>(usize offset, T value) { std::memcpy(frame.heapInfo + offset, &value, sizeof value); };
+    putInfo(0x00, u64{0x800000000ull});
+    putInfo(0x08, u64{0x100000000ull});
+    putInfo(0x10, static_cast<const char*>(kNoName));
+    putInfo(0x20, ~u64{0});
+    void* pHeap = engine::CallCode<void*>("vfx_up_ray_heap", engine::addresses.pFrameHeapCreate, frame.heapInfo,
+                                          frame.heapMemory, static_cast<u32>(sizeof frame.heapMemory));
+    put(0x178, pHeap);
+    put(0x168, pHeap);
+    put(0x70, pHeap);
+    put(0x00, static_cast<const void*>(engine::pUpRayQueryVtable));
+    engine::CallCode<void>("vfx_up_ray_context", engine::addresses.pQueryContextInit, frame.context, 0.5f);
+
+    u64 context = 0;
+    std::memcpy(&context, frame.context + 8, sizeof context);
+    put(0x08, context);
+    put(0x10, nn::util::Float3{world.x, world.y + 1.0f, world.z});
+    put(0x1c, nn::util::Float3{world.x, world.y + 50.0f, world.z});
+    put(0x130, u64{0x360});
+    u32 layer = 0;
+    std::memcpy(&layer, at(0x128), sizeof layer);
+    put(0x128, (layer & 0xffffffc0u) | 3u);
+    u16 flags = 0;
+    std::memcpy(&flags, at(0x110), sizeof flags);
+    put(0x110, static_cast<u16>(flags | 0x2c));
+    const bool isHit = engine::CallCode<bool>("vfx_emission_ray_cast", engine::addresses.pEmissionRayCast, pQuery);
+
+    put(0x00, static_cast<const void*>(engine::pUpRayQueryVtable));
+    engine::CallCode<void>("vfx_up_ray_context_end", engine::addresses.pQueryContextEnd, frame.context);
+    put(0x00, static_cast<const void*>(engine::pUpRayQueryBaseVtable));
+    put(0x170, static_cast<const void*>(engine::pUpRayQueryPartVtable));
+    engine::CallVirtual<void>("vfx_up_ray_heap_end", 0x10 / 8, pHeap);
+    return isHit;
+}
+
+// The text f_8045fd50 is given (a buffer's {text, size} and its 0x100 bytes after them)
+struct NameBuffer {
+    char* pText = text;
+    s32 size = sizeof text;
+    char text[0x100] = {};
+};
+static_assert(NN_OFFSETOF(NameBuffer, text) == 0xc);
+
+// What f_8045fd50 fills: the effect's and the sound's XLink slot (a table, an index in it and the id the slot must still
+// hold)
+struct XLinkHandles {
+    s8 effectTable = -1;
+    u8 reserved01 = 0;
+    s16 effectIndex = -1;
+    s32 effectId = 0;
+    s8 soundTable = -1;
+    u8 reserved09 = 0;
+    s16 soundIndex = -1;
+    s32 soundId = 0;
+};
+static_assert(sizeof(XLinkHandles) == 0x10);
+
+// The slot a handle names while it still holds its event, else null
+u8* FindXLinkSlot(s8 table, s16 index, s32 id) {
+    if (index == -1) return nullptr;
+    u8* pSlot = engine::pXLinkSlotBases[table] + engine::pXLinkSlotStrides[table] * static_cast<u64>(static_cast<s64>(index));
+    if (pSlot == nullptr || *reinterpret_cast<const s32*>(pSlot + 0x20) != id) return nullptr;
+    return pSlot;
+}
+
+// f_80399ca0's result: the proc, its use count (+0x1b8) raised when isCounted
+struct ProcUse {
+    u8* pProc = nullptr;
+    u8 isCounted = 0;
+    u8 reserved09[7] = {};
+};
+
+// The game's proc of that name (murmur3) among the procs by name (their list at +0x50, a node's hash at its -0x20 and
+// its link at -0x18)
+const game::ProcLink* FindNamedProc(u32 nameHash) {
+    const u8* pEnd = static_cast<const u8*>(engine::pNamedProcs) + 0x50;
+    for (const u8* pNode = *reinterpret_cast<const u8* const*>(pEnd + 8); pNode != pEnd;
+         pNode = *reinterpret_cast<const u8* const*>(pNode + 8)) {
+        if (*reinterpret_cast<const u32*>(pNode - 0x20) == nameHash) return reinterpret_cast<const game::ProcLink*>(pNode - 0x18);
+    }
+    return nullptr;
+}
+
 // A particle's vector value where the engine keeps it (f_8003d220 / f_805ec900 then the kind's place)
 nn::util::Float3 ReadParticleFloat3(const nn::vfx::ParticleAccessor& particle, const nn::vfx::ParticleAttributeRef& attr) {
     const u8* pCpu = reinterpret_cast<const u8*>(particle.pCpuSlot);
@@ -185,6 +303,7 @@ private:
     void InheritActorVelocity(nn::vfx::ParticleAccessor& particle, const nn::vfx::Emitter& emitter,
                               const VfxSetUserData& userData);
     void FindGroundBelow(const nn::vfx::ParticleAccessor& particle, const nn::vfx::Emitter& emitter);
+    void EmitContactXLink(const nn::vfx::EmitterSet& set);
 
     const u8* m_pDisableIndoors = nullptr;                  // +0x30
     const u8* m_pEnableGroundEmission = nullptr;            // +0x38
@@ -318,8 +437,7 @@ void EmissionSettingsModule::FindGroundBelow(const nn::vfx::ParticleAccessor& pa
     if (material < 0x2c && (1ull << material & kWaterMaterials) != 0) m_IsGroundWater = 1;
 }
 
-// vfx_emission_settings_particle_init (+0x358). Not ported: DisableIndoors' upward ray (a shape query of its own, made
-// in a frame heap on the stack: f_803bc780, f_803bd550, vfx_emission_ray_cast), so such particles are not killed under a roof
+// vfx_emission_settings_particle_init (+0x358)
 bool EmissionSettingsModule::OnParticleInit(nn::vfx::ParticleAccessor& particle, nn::vfx::ParticleInitInfo& info) {
     const nn::vfx::Emitter& emitter = *info.pEmitter;
     if (*m_pEnableGroundEmission == 1 && !PutOnGround(particle, emitter)) return false;
@@ -329,14 +447,19 @@ bool EmissionSettingsModule::OnParticleInit(nn::vfx::ParticleAccessor& particle,
         world.y = *m_pHeightY;
         SetWorldPosition(particle, emitter, world);
     }
+    if (IsSet(m_pDisableIndoors)) {
+        const nn::util::Float3 world =
+            Transform(emitter.CalcParticleEmitterMatrix(particle), ReadParticleFloat3(particle, emitter.GetPositionAttribute()));
+        if (IsUnderCover(world)) return false;
+    }
     const auto* pUserData = static_cast<const VfxSetUserData*>(info.pEmitterSet->GetUserData());
     if (pUserData != nullptr && (*m_pInheritActorInitialVelocity & 1) != 0) InheritActorVelocity(particle, emitter, *pUserData);
     if (IsSet(m_pDestroyOnGroundContact)) FindGroundBelow(particle, emitter);
     return true;
 }
 
-// vfx_emission_settings_frame (+0x360): a particle at or below the kept ground dies (its lifespan 0). Not ported: the
-// actor's XLink at the contact (EmitXLinkOnGroundContact: f_80399ca0, f_8045fd50)
+// vfx_emission_settings_frame (+0x360): a particle at or below the kept ground dies (its lifespan 0), with the contact's
+// XLink when EmitXLinkOnGroundContact
 void EmissionSettingsModule::OnParticlePreCalc(f32, nn::vfx::ParticleAccessor& particle, nn::vfx::ParticlePreCalcInfo& info) {
     if (info.pEmitter == nullptr || info.pEmitterSet == nullptr) return;
     if (!IsSet(m_pDestroyOnGroundContact)) return;
@@ -346,6 +469,61 @@ void EmissionSettingsModule::OnParticlePreCalc(f32, nn::vfx::ParticleAccessor& p
         Transform(emitter.CalcParticleEmitterMatrix(particle), ReadParticleFloat3(particle, emitter.GetPositionAttribute()));
     if (m_Ground.y < world.y) return;
     particle.pLifeSlot->lifespan = 0;
+    if (IsSet(m_pEmitXLinkOnGroundContact)) EmitContactXLink(*info.pEmitterSet);
+}
+
+// EmitXLinkOnGroundContact (in vfx_emission_settings_frame): the XLink of the proc named ReactionField emits
+// "GroundContact_<owner's name>" (on water first "WaterContact_<name>", then the ground's effect or sound that it did
+// not give), and its effect and its sound are put at the kept ground
+void EmissionSettingsModule::EmitContactXLink(const nn::vfx::EmitterSet& set) {
+    const auto* pUserData = static_cast<const VfxSetUserData*>(set.GetUserData());
+    if (pUserData == nullptr) return;
+    const VfxSetUserDataOwner* pOwner = pUserData->pOwner;
+    if (pOwner == nullptr || pOwner->pInfo == nullptr || pOwner->pInfo->pResource == nullptr) return;
+    const char* pName = pOwner->pInfo->pResource->pNameSource->pName;
+    NameBuffer ground;
+    NameBuffer water;
+    std::snprintf(ground.text, sizeof ground.text, "GroundContact_%s", pName);   // util_buffer_format
+    std::snprintf(water.text, sizeof water.text, "WaterContact_%s", pName);
+    if (ground.text[0] == '\0') return;
+
+    const game::ProcLink* pLink = FindNamedProc(nn::util::CalculateMurmur3Hash32("ReactionField", 0));
+    if (pLink == nullptr || !pLink->IsAlive()) return;
+    ProcUse use;
+    engine::proc_link_use(&use, pLink);   // f_80399ca0
+    if (use.pProc != nullptr) {
+        XLinkHandles handles;
+        // the proc's XLink user ([proc+0x270]+0x68), for each emission (mode 0: the effect, 1: the sound, 2: both)
+        const auto emit = [&](NameBuffer& name, s32 mode) {
+            const u8* pXLinkOwner = *reinterpret_cast<const u8* const*>(use.pProc + 0x270);
+            if (pXLinkOwner == nullptr) return;
+            void* pUser = *reinterpret_cast<void* const*>(pXLinkOwner + 0x68);
+            if (pUser != nullptr) engine::CallCode<void>("vfx_contact_xlink", engine::addresses.pXLinkEmit, pUser, &name, &handles, mode);
+        };
+        if (m_IsGroundWater == 1) {
+            emit(water, 2);
+            if (FindXLinkSlot(handles.effectTable, handles.effectIndex, handles.effectId) == nullptr) emit(ground, 0);
+            if (FindXLinkSlot(handles.soundTable, handles.soundIndex, handles.soundId) == nullptr) emit(ground, 1);
+        } else {
+            emit(ground, 2);
+        }
+        if (std::bit_cast<u32>(m_Ground.x) == 0x7fc00000u) m_Ground = {0.0f, 0.0f, 0.0f};
+        if (u8* pEffect = FindXLinkSlot(handles.effectTable, handles.effectIndex, handles.effectId)) {
+            std::memcpy(pEffect + 0xc8, &m_Ground, sizeof m_Ground);   // its position, its scale 1
+            const nn::util::Float3 one = {1.0f, 1.0f, 1.0f};
+            std::memcpy(pEffect + 0xd4, &one, sizeof one);
+            *reinterpret_cast<u32*>(pEffect + 0x1ac) |= 0x24;
+        }
+        if (u8* pSound = FindXLinkSlot(handles.soundTable, handles.soundIndex, handles.soundId)) {
+            std::memcpy(pSound + 0xe8, &m_Ground, sizeof m_Ground);
+            *reinterpret_cast<u32*>(pSound + 0xb8) |= 0x400;
+            *reinterpret_cast<u32*>(pSound + 0xbc) |= 0x400;
+        }
+    }
+    if (use.isCounted == 1 && use.pProc != nullptr) {
+        s32* pCount = reinterpret_cast<s32*>(use.pProc + 0x1b8);
+        if (*pCount >= 1) __atomic_fetch_add(pCount, -1, __ATOMIC_RELAXED);
+    }
 }
 
 // f_80875dc0: in the emitter's memory, else from the sets' heap

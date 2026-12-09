@@ -84,6 +84,13 @@ IMAGE_FN(0x802dc200, f_event_copy_link);           /* game::ProcLink::CopyFrom *
 IMAGE_FN(0x8022e220, f_event_acquire_link);        /* game::ProcLink::Acquire */
 IMAGE_FN(0x8022b6f0, f_event_release_link);        /* game::ProcLink::Release */
 IMAGE_FN(0x80f96870, f_vfx_blur_animation_name);   /* gsys' blur module */
+/* gsys' EmissionSettings module: DisableIndoors' up-ray (a frame heap on the stack, the query's context, the cast, the
+   context's end) and the XLink event at a ground contact (the proc's use: frame_spine.c) */
+IMAGE_FN(0x803bc780, f_frame_heap_create);
+IMAGE_FN(0x803bd550, f_shape_query_context_init);
+IMAGE_FN(0x805efbc0, f_vfx_emission_ray_cast);
+IMAGE_FN(0x803bd8d0, f_shape_query_context_end);
+IMAGE_FN(0x8045fd50, f_xlink_emit_event);
 IMAGE_FN(0x828a6360, f_math_matrix34_slerp);       /* gsys' blur module */
 
 /* ---- functions that the module calls (hrhost/game_*.cpp) */
@@ -283,6 +290,16 @@ IMAGE_ALIAS(0x84c22cb8, engine::pSphereQueryVtable);
 IMAGE_ALIAS(0x8499fb90, engine::pRayQueryVtable);
 IMAGE_ALIAS(0x84c51460, engine::pCollisionFilterVtable);
 IMAGE_ALIAS(0x84ea7ff0, engine::pPhysicsSystem);
+/* DisableIndoors' up-ray: the query's vtables (its base, itself, its part at +0x170) and the 0x24 bytes it starts with
+   (GOT slot 0x84c9de00); the contact's XLink: the procs by name (GOT slot 0x84ca29b8) and the XLink slots' tables
+   (GOT slots 0x84c9e260 / 0x84c9e268) */
+IMAGE_ALIAS(0x84b3b348, engine::pUpRayQueryBaseVtable);
+IMAGE_ALIAS(0x84b3b2c0, engine::pUpRayQueryVtable);
+IMAGE_ALIAS(0x84b3b3d0, engine::pUpRayQueryPartVtable);
+IMAGE_ALIAS(0x83f04f9c, engine::pUpRayQueryDefaults);
+IMAGE_ALIAS(0x84eb62b8, engine::pNamedProcs);
+IMAGE_ALIAS(0x84ea41b0, engine::pXLinkSlotBases);
+IMAGE_ALIAS(0x84ea41c0, engine::pXLinkSlotStrides);
 IMAGE_DATA(0x84ca3030, void *, hr_pFoliageObjectDispatch);
 IMAGE_ALIAS(0x84e42540, gsys::s_pFoliageSystem);
 IMAGE_ALIAS(0x84e41e60, engine::pFoliageStageType);

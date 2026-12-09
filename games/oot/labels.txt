@@ -461,12 +461,16 @@
 80380230 g3d_res_bind_textures            # hr/model.cpp; docs/graphics/texture-fallback.md STOPGAP(missing-texture): every model, material, texture name of a ResFile -> texres_request; writes the view (+0x18) and slot (+0x98) arrays; the first failure ends the bind and f_806db9c0 runs (a rollback, ?)
 80382f90 anim_curve_eval_int             # libs/src/agl/agl_AnimCurve.cpp ResAnimCurve::EvalInt: (s0 frame, curve, cache) wrap, then the type's reader (table g_84cb4d88: step int, baked int, step bool, baked bool)
 80388c00 foliage_placement_file_load      # hr/foliage.h: formats "Foliage/Placement/%s/%s.%s.%s.flnt" (kind name from the table at 0x83f10000 by [arg0+0x30], e.g. "Undergrowth4") and posts the file load; 6 calls from cull_scene_blocks_init (one per placement kind)
+80399ca0 proc_link_use                    # libs/src/gsys/gsys_VfxEmissionSettings.cpp: (x0 a proc link, x8 the result {proc, counted byte}): the link's proc with its use count +0x1b8 raised (not when -1), under the holder's lock unless on a proc thread; the caller drops the count again
 803a1360 model_bone_world_matrix_get      # docs/graphics/injection.md "What hr must answer": ModelUnit +0x78, [[mu+0xf8]+0x20] + 0x40 x bone, cell offset added back with h[mu+0x2fc] bit 8; 26 inlined sites (table 0x84ca30b0)
 803a13e0 foliage_bone_segment_push_a      # docs/graphics/injection.md "The foliage at the seam": a segment between two bones (skeleton vfunc +0x78), then foliage_contact_segment_push
 803a1860 foliage_bone_segment_push_b      # docs/graphics/injection.md "The foliage at the seam": as foliage_bone_segment_push_a, the other variant
 803b1910 volume_fog_record_pack           # hr/palette.cpp: one 0x1a0-byte fog record: +0 = P+0x70 | P+0x71<<1 | P+0x72<<2 (cGlobalFogParams for the global one), matrices, shape, noise (bits 0/1), Fog1 / Fog2 through f_803b1a20
 803b1a20 volume_fog_set_pack               # slice 57 (implementer), checked: packs a fog set (flag bits 0..6, clamp ±0.99 at +0x30, pow(10, −x) of +0x34) into the GPU record
 803baa30 camera_water_surface_rate        # docs/graphics/vfx-sim.md "The Camera user": water point / ray for the camera; no water: rate = -1.0, returns 0
+803bc780 frame_heap_create                # docs/graphics/vfx-sim.md "EmissionSettings": (info: +4 block count, +0x10 name; memory; size): a heap in the given memory, its header 0x140 + 0x10 per block # ?
+803bd550 shape_query_context_init         # docs/graphics/vfx-sim.md "EmissionSettings": (context, s0 a size, at least the world's +0x22c, at most 2000): a query context with 0x400 bytes inline at +0x10; +8 what a query uses
+803bd8d0 shape_query_context_end          # docs/graphics/vfx-sim.md "EmissionSettings": ends what shape_query_context_init made
 803c8690 depth_shadow_words_set           # hr/port/env/rendering_mode.cpp: p_dynamic_depth_shadow_off / _scale = 1 - s0 / 1 - s1; each view record's [[+0x5f8]+0x100] +0x40 / +0x44
 803cd750 scene_env_sun_dir_time          # docs/graphics/palette-chain.md: the time-of-day sun direction: base vector wm+0x50 rotated about the axis wm+0x38 by an angle from f_803cd500 (tan/atan warp by wm+0x8a8), into its two vector arguments (wm+0xafc, +0xb08); returns whether the time is past wm+0xcdc
 803ce120 scene_env_wm_update                    # docs/graphics/palette-chain.md: the wm environment's update: +0x6b4 = EV, +0x6c0 = 2^-EV, +0x6b0 = EV', +0x6bc = 2^-EV'; +0xb2c..+0xb34 = the main light's vector towards the light (the input's fixed vector, a DemoPalette direct-sun angle pair, or the sun/moon by time, docs/graphics/palette-chain.md) # ? one role of many (4120 instructions)
@@ -554,6 +558,7 @@
 8045c4a0 ui_layout_resolve_path           # agent/gameui game-ui.md, not re-read: walks the parts of a "A/B/pane" path
 8045e1e0 ui_layout_find_pane_path         # agent/gameui game-ui.md, not re-read: (layout, "Part/Pane") -> pane
 8045e300 ui_layout_pane_by_name           # games/oot/patches/oot_probes.c: (layout, name) -> pane, by the record's name hashes (+0x30) and names (+0x20)
+8045fd50 xlink_emit_event                 # docs/graphics/vfx-sim.md "EmissionSettings": (XLink user, &{text, size}, handles 0x10 out, mode 0 effect / 1 sound / 2 both): starts the XLink event of that name # ?
 80460be0 elink_blend_start                # docs/graphics/vfx-sim.md "The runtime rules": creates and starts every child start..end; never reads conditions
 80460e50 elink_container_create           # zoo/main.cpp; docs/graphics/vfx-sim.md "The runtime rules": ELink2 call factory; type = [call+0x20] byte if call+0xa bit 0 else 7 (asset); 0 Switch 1 Random 2 Random2 3 Blend 4 Sequence 5 Grid 6 Jump 7 Asset
 804613c0 elink_switch_start               # docs/graphics/vfx-sim.md "The runtime rules": starts the first child whose condition holds (via elink_switch_select)

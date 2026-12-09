@@ -48,8 +48,9 @@ ZoraArea, 7 the clouds, 3 DeathMountain clouds, 1 `Obj_Sun`. ZoraRiver's `*_Onet
 
 EmissionSettings is a gsys module. Its vtable starts at 0x84b3ae30 (set by `f_80875dc0` at 0x80875e3c / 0x80875ed8).
 In libs: `gsys_VfxEmissionSettings.cpp` (custom module 0). It ports the ground ray, the fixed height, the actor's
-velocity and the contact ray with its per-frame kill. DisableIndoors' upward ray (a shape query built in a frame heap
-on the stack) and the XLink at a ground contact are not ported.
+velocity, the contact ray with its per-frame kill, DisableIndoors' upward ray and the XLink event at a ground contact.
+The up-ray and the XLink call the game's own code (the query, its context and the cast; the proc's use and the XLink
+emission), as the hook does.
 
 | Slot | Function | Role |
 |---|---|---|
@@ -91,10 +92,24 @@ It runs these branches in order. Each gate is `ldr x8, [x19, #off]; ldrb; cmp #1
 3. **DisableIndoors** (0x805eb688 → 0x805ec08c..0x805ec290): cast a ray from (x, y + 1, z) up to (x, y + 50, z) from the
    current world position, query layer 3 (Player), mask 0x360, with `vfx_emission_ray_cast` 0x805efbc0. A hit kills the
    particle. `Env_Fog_0N` set it, so particles under a tree or overhang within 49 units
-   are dropped.
+   are dropped. The query (at sp+0x30, 0x180 bytes) is the game's own class (vtables 0x84b3b348 base, 0x84b3b2c0,
+   0x84b3b3d0 at +0x170), not the world ray query of step 1: +0x08 the context that `f_803bd550` (sp+0x770, s0 = 0.5)
+   makes, +0x10 / +0x1c start / end, +0x28 0x24 bytes from 0x83f04f9c, +0x70 / +0x168 / +0x178 a frame heap made by
+   `f_803bc780` in the next 0x5c0 bytes, +0x120 its filter (layer +0x128, mask +0x130), +0x110 flags |= 0x2c. After the
+   cast: `f_803bd8d0` ends the context, the heap's vfunc +0x10 ends the heap. In kokiri about 3 in 10 casts hit.
 4. **InheritActorInitialVelocity**: only with an owning actor (`[[x2+8]+0x380]`).
 5. **DestroyOnGroundContact**: another ray, result cached at module +0xd8 for
-   the per-frame hook. U beyond that.
+   the per-frame hook (+0xe4: the hit was water).
+
+The per-frame hook kills a particle at or below the kept ground (lifespan 0). With EmitXLinkOnGroundContact it then
+emits an XLink event (0x805eb090..0x805eb420): the names `GroundContact_<n>` and `WaterContact_<n>`, n = the set
+owner's resource name (`[[[[user data]+0x38]+0x28]+0x58]+0x10`); the proc named `ReactionField` (murmur3 among the
+procs by name, `[g_84ca29b8]` +0x50 list, a node's hash at -0x20, its link at -0x18), alive, taken with its use count by
+`f_80399ca0` (x0 the link, x8 the result {proc, counted}); its XLink user `[[proc+0x270]+0x68]`; `f_8045fd50`(user,
+&{text, size}, handles, mode: 0 effect, 1 sound, 2 both). On water: WaterContact both, then GroundContact for whichever
+of the two did not start. The effect slot gets the ground at +0xc8, scale 1 at +0xd4, flags +0x1ac |= 0x24; the sound
+slot the ground at +0xe8, +0xb8 / +0xbc |= 0x400 (slot tables `[g_84c9e260]` bases, `[g_84c9e268]` strides, the slot's
+id at +0x20). The use count drops again at the end. Deku: `EftLoc_InsideTheDekuTree_WaterDrop_00` emits these.
 6. Return 1.
 
 A rejected particle keeps its slot as a dead record. This is why captured live lists have dead entries and batches

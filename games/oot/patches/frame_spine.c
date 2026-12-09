@@ -110,6 +110,9 @@ GUEST_FN(0x83539990, none, gfx_immediate_wait, as(x0, void *, list));
 void hr_engine_gfx_immediate_wait(void *list) { gfx_immediate_wait(list); }
 GUEST_FN(0x8005ebe0, x0, heap_alloc_ptr, as(x0, uint64_t, size), as(x1, void *, heap), as(w2, int32_t, align));
 void *hr_engine_heap_alloc(uint64_t size, void *heap, int32_t align) { return (void *)(uintptr_t)heap_alloc_ptr(size, heap, align); }
+/* (a link's proc with its use count raised: {proc, counted} through x8) */
+GUEST_FN(0x80399ca0, none, proc_link_use, as(x8, void *, out), as(x0, const void *, link));
+void hr_engine_proc_link_use(void *out, const void *link) { proc_link_use(out, link); }
 
 
 /* ---- the game's virtual functions (code: the pointer from the object's table, a host function) */
@@ -343,7 +346,7 @@ void hr_engine_fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", m
 void hr_host_fatal(const char *message) { hr_engine_fatal(message); }
 uint32_t hr_host_worker_index(void) { return hr_engine_worker_index(); }
 
-struct spine_addresses { void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias, *pCascadeJobCall, *pObserverNothing, *pVfxNothingA, *pVfxNothingB, *pDirectCameraUpdate, *pNotBoundA, *pNotBoundB, *pNotBoundC, *pStubShapeCount, *pStubBlendDraw, *pStubNothingA, *pStubNothingB, *pStubNothingC, *pStubNothingD, *pGfxShaderBinaryPoolInit, *pGfxShaderInitialize, *pGfxShaderFinalize, *pVfxTextureInit, *pVfxTextureViewInfoDefault, *pVfxTextureViewInit, *pVfxTextureFinalize, *pVfxTextureViewFinalize, *pProcLinkCopy, *pProcLinkAcquire, *pProcLinkRelease, *pAnimationName, *pMatrixSlerp; };
+struct spine_addresses { void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias, *pCascadeJobCall, *pObserverNothing, *pVfxNothingA, *pVfxNothingB, *pDirectCameraUpdate, *pNotBoundA, *pNotBoundB, *pNotBoundC, *pStubShapeCount, *pStubBlendDraw, *pStubNothingA, *pStubNothingB, *pStubNothingC, *pStubNothingD, *pGfxShaderBinaryPoolInit, *pGfxShaderInitialize, *pGfxShaderFinalize, *pVfxTextureInit, *pVfxTextureViewInfoDefault, *pVfxTextureViewInit, *pVfxTextureFinalize, *pVfxTextureViewFinalize, *pProcLinkCopy, *pProcLinkAcquire, *pProcLinkRelease, *pAnimationName, *pMatrixSlerp, *pFrameHeapCreate, *pQueryContextInit, *pQueryContextEnd, *pEmissionRayCast, *pXLinkEmit; };
 
 /* ---- the patches inside functions that libs replaces: they do not run (logged once at start) */
 static const struct { uint32_t first, count; const char *name; } s_replaced[] = {   /* (count: its instructions) */
@@ -442,6 +445,11 @@ void frame_spine_init(void) {
     a.pProcLinkRelease = (void *)CODE_PTR(f_event_release_link);
     a.pAnimationName = (void *)CODE_PTR(f_vfx_blur_animation_name);
     a.pMatrixSlerp = (void *)CODE_PTR(f_math_matrix34_slerp);
+    a.pFrameHeapCreate = (void *)CODE_PTR(f_frame_heap_create);
+    a.pQueryContextInit = (void *)CODE_PTR(f_shape_query_context_init);
+    a.pQueryContextEnd = (void *)CODE_PTR(f_shape_query_context_end);
+    a.pEmissionRayCast = (void *)CODE_PTR(f_vfx_emission_ray_cast);
+    a.pXLinkEmit = (void *)CODE_PTR(f_xlink_emit_event);
     extern uint8_t hr_pInlineCommands[];
     const uint32_t inlined = *(const uint32_t *)hr_pInlineCommands;
     if (inlined)
