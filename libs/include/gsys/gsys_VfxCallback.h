@@ -107,6 +107,36 @@ struct VfxDofSwitchRecord {
 };
 static_assert(sizeof(VfxDofSwitchRecord) == 12);
 
+/// A name pair the game lists (0x138)
+struct VfxNameFilterRecord {
+    u8 isUsed = 0;
+    u8 reserved01[7] = {};
+    char* pName = nullptr;          // +0x08
+    u32 nameSize = 0;               // +0x10: with its 0
+    u8 reserved14[0x58 - 0x14] = {};
+    char* pSecondName = nullptr;    // +0x58
+    u32 secondNameSize = 0;         // +0x60
+    u8 reserved64[0x138 - 0x64] = {};
+};
+static_assert(NN_OFFSETOF(VfxNameFilterRecord, pSecondName) == 0x58);
+static_assert(sizeof(VfxNameFilterRecord) == 0x138);
+
+/// The actors whose sets are hidden, by their two names (VfxGsysState +0xdaa0)
+struct VfxNameFilter {
+    s32 nameCount = 0;              // +0x00: > 0: there are names
+    s32 unk04 = 0;                  // +0x04
+    nn::os::MutexType mutex{};      // +0x08
+    u8 reserved28[0x20] = {};
+    u32 recordCount = 0;            // +0x48
+    u8 reserved4c[4] = {};
+    VfxNameFilterRecord* pRecords = nullptr;   // +0x50
+
+    /// f_82bed6d0: a used record of both names (its names' last bytes are made 0 first)
+    bool Contains(const char* pName, const char* pSecondName);
+};
+static_assert(NN_OFFSETOF(VfxNameFilter, recordCount) == 0x48);
+static_assert(sizeof(VfxNameFilter) == 0x58);
+
 struct VfxGsysState {
     static constexpr u32 Flag_Rebase = 1u << 9;   // flags: the fluid's grid moves with the camera
     static constexpr u32 NoFocus = 0x7fc00000;    // focusBits when there is none
@@ -138,15 +168,25 @@ struct VfxGsysState {
     f32 unk4e4 = 0.0f;                       // +0x4e4
     u8 reserved4e8[0x868 - 0x4e8] = {};
     VfxBlurPrimitivePool blurPrimitives;     // +0x868: the blur trails' meshes
-    u8 reservedDab0[0xeea0 - 0xdab0] = {};
+    VfxNameFilter nameFilter;                // +0xdaa0: the names of the actors whose sets are hidden
+    u8 reservedDaf8[0xeea0 - 0xdaf8] = {};
     u32 unkEea0 = 0;                         // +0xeea0: 1: method 14 writes the third channel
     nn::util::MatrixRowMajor4x4f unkEea4{};  // +0xeea4
     u8 isBlurDisabled = 0;                   // +0xeee4: 1: the blur modules turn themselves off
-    u8 reservedEee5[0xeef8 - 0xeee5] = {};
+    u8 reservedEee5[0xeef0 - 0xeee5] = {};
+    u32 noSetCull = 0;                       // +0xeef0: 1: no set is culled
+    u8 reservedEef4[4] = {};
     nn::gfx::DepthStencilState opaqueDepthState{};       // +0xeef8
     u8 reservedEf14[4] = {};
     nn::gfx::BlendState fogBlendStates[3]{};             // +0xef18
-    u8 reservedEf90[0xf2c0 - 0xef90] = {};
+    u8 reservedEf90[0xf018 - 0xef90] = {};
+    nn::util::Float4 cullPlanes[4]{};        // +0xf018: {normal, distance}, in view space
+    u8 reservedF058[0xf118 - 0xf058] = {};
+    nn::util::Float4 cullView[4]{};          // +0xf118: the view matrix's columns
+    u8 reservedF158[0xf1d8 - 0xf158] = {};
+    f32 cullNear = 0.0f;                     // +0xf1d8
+    f32 cullFar = 0.0f;                      // +0xf1dc
+    u8 reservedF1e0[0xf2c0 - 0xf1e0] = {};
     u32 viewBlockCount = 0;                  // +0xf2c0
     u8 reservedF2c4[4] = {};
     agl::UniformBlock* pViewBlocks = nullptr;            // +0xf2c8: VfxViewBlock, one for each view
@@ -168,6 +208,11 @@ static_assert(NN_OFFSETOF(VfxGsysState, velocity) == 0x3d8);
 static_assert(NN_OFFSETOF(VfxGsysState, unk478) == 0x478);
 static_assert(NN_OFFSETOF(VfxGsysState, unkEea4) == 0xeea4);
 static_assert(NN_OFFSETOF(VfxGsysState, isBlurDisabled) == 0xeee4);
+static_assert(NN_OFFSETOF(VfxGsysState, nameFilter) == 0xdaa0);
+static_assert(NN_OFFSETOF(VfxGsysState, noSetCull) == 0xeef0);
+static_assert(NN_OFFSETOF(VfxGsysState, cullPlanes) == 0xf018);
+static_assert(NN_OFFSETOF(VfxGsysState, cullView) == 0xf118);
+static_assert(NN_OFFSETOF(VfxGsysState, cullNear) == 0xf1d8);
 static_assert(NN_OFFSETOF(VfxGsysState, blurPrimitives) == 0x868);
 static_assert(NN_OFFSETOF(VfxGsysState, blurPrimitives) + NN_OFFSETOF(VfxBlurPrimitivePool, counts) == 0xda68);
 static_assert(NN_OFFSETOF(VfxGsysState, opaqueDepthState) == 0xeef8);
@@ -212,6 +257,43 @@ void BindVfxRenderer(const nn::vfx::Renderer& renderer, nn::vfx::RenderInfo& inf
 void BindVfxPass(nn::vfx::Renderer& renderer, u64 passBit, const nn::vfx::CallbackDrawArgs& args);
 
 /// What gsys keeps for an effect set (EmitterSet +0x380): its owner, shared by the owner's sets
+/// The game's effect description (VfxSetUserDataOwner::pInfo +0x28 -> +0xd0)
+struct VfxOwnerEffect {
+    u8 reserved00[0x18] = {};
+    f32 unk18 = 0.0f;   // +0x18
+    f32 unk1c = 0.0f;   // +0x1c
+    u32 flags = 0;      // +0x20
+};
+static_assert(NN_OFFSETOF(VfxOwnerEffect, flags) == 0x20);
+
+struct VfxOwnerNameSource {
+    u8 reserved00[0x10] = {};
+    const char* pName = nullptr;   // +0x10
+};
+
+struct VfxOwnerResource {
+    u8 reserved00[0x1b] = {};
+    u8 flags1b = 0;                                    // +0x1b
+    u8 reserved1c[0x58 - 0x1c] = {};
+    const VfxOwnerNameSource* pNameSource = nullptr;   // +0x58
+    u8 reserved60[0xd0 - 0x60] = {};
+    const VfxOwnerEffect* pEffect = nullptr;           // +0xd0
+};
+static_assert(NN_OFFSETOF(VfxOwnerResource, pNameSource) == 0x58);
+static_assert(NN_OFFSETOF(VfxOwnerResource, pEffect) == 0xd0);
+
+/// What the game says of the sets of an owner (VfxSetUserDataOwner +0x38)
+struct VfxOwnerInfo {
+    u8 reserved00[0x08] = {};
+    u32 flags = 0;                               // +0x08
+    u8 reserved0c[0x14] = {};
+    u32 unk20 = 0;                               // +0x20
+    u8 reserved24[4] = {};
+    const VfxOwnerResource* pResource = nullptr;    // +0x28
+    const char* const* ppName = nullptr;            // +0x30
+};
+static_assert(NN_OFFSETOF(VfxOwnerInfo, pResource) == 0x28);
+
 struct VfxSetUserDataOwner {
     u8 reserved00[0x08] = {};
     game::ProcLink link;      // +0x08: the actor the sets are for
@@ -219,18 +301,35 @@ struct VfxSetUserDataOwner {
     f32 scale = 1.0f;         // +0x28
     s32 animationId = 0;      // +0x2c: whose animation tracks the blur follows
     u8 reserved30[0x08] = {};
-    void* pInfo = nullptr;    // +0x38
+    const VfxOwnerInfo* pInfo = nullptr;   // +0x38
     u8 reserved40[0x0c] = {};
     s32 referenceCount = 0;   // +0x4c: of the sets that keep it
+    u8 flags50 = 0;           // +0x50
 };
 static_assert(NN_OFFSETOF(VfxSetUserDataOwner, link) == 0x08);
 static_assert(NN_OFFSETOF(VfxSetUserDataOwner, scale) == 0x28);
 static_assert(NN_OFFSETOF(VfxSetUserDataOwner, pInfo) == 0x38);
 static_assert(NN_OFFSETOF(VfxSetUserDataOwner, referenceCount) == 0x4c);
+static_assert(NN_OFFSETOF(VfxSetUserDataOwner, flags50) == 0x50);
 
+/// The game's data of a set (EmitterSet::GetUserData)
 struct VfxSetUserData {
     VfxSetUserDataOwner* pOwner = nullptr;   // +0x00
+    u32 flags = 0;                           // +0x08
+    f32 facingHeight = 0.0f;                 // +0x0c: the translation's y of the matrix that faces direction
+    nn::util::Float3 direction{};            // +0x10: where that matrix's Y axis points
+    u8 reserved1c[0x50 - 0x1c] = {};
+    nn::util::Float3 velocity{};             // +0x50
+    f32 exponent = 0.0f;                     // +0x5c: of the time in the motion; 0: none
+    f32 startTime = 0.0f;                    // +0x60
+    nn::util::Float3 basePosition{};         // +0x64
+    u8 reserved70[0x7c - 0x70] = {};
+    nn::util::Float3 lastCulledPosition{};   // +0x7c
 };
+static_assert(NN_OFFSETOF(VfxSetUserData, direction) == 0x10);
+static_assert(NN_OFFSETOF(VfxSetUserData, velocity) == 0x50);
+static_assert(NN_OFFSETOF(VfxSetUserData, basePosition) == 0x64);
+static_assert(NN_OFFSETOF(VfxSetUserData, lastCulledPosition) == 0x7c);
 
 /// gsys' callback object (vtable g_84b3ffb8, 0x3a8 bytes, at the effect manager's +0x353f0). The game makes it, with
 /// its two buffers, and registers it (f_8087a760); the host takes it over there, keeping what the game made

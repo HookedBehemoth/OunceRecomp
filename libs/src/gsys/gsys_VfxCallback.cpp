@@ -469,9 +469,256 @@ bool VfxSystemCallback::OnRendererStart(nn::vfx::Renderer* pRenderer, nn::vfx::R
     return true;
 }
 
+bool VfxNameFilter::Contains(const char* pName, const char* pSecondName) {
+    // Equal up to the first 0, and within 0x400001 characters
+    const auto isEqual = [](const char* pA, const char* pB) {
+        for (u32 left = 0x400001; left != 0; --left, ++pA, ++pB) {
+            if (*pA != *pB) return false;
+            if (*pA == '\0') return true;
+        }
+        return false;
+    };
+    nn::os::LockMutex(&mutex);
+    bool isFound = false;
+    for (u32 i = 0; i < recordCount; ++i) {
+        VfxNameFilterRecord& record = pRecords[i];
+        if (record.isUsed != 1) continue;
+        *(record.pName + static_cast<u64>(record.nameSize) - 1) = '\0';
+        if (record.pName != pName && !isEqual(record.pName, pName)) continue;
+        *(record.pSecondName + static_cast<u64>(record.secondNameSize) - 1) = '\0';
+        if (record.pSecondName == pSecondName || isEqual(record.pSecondName, pSecondName)) {
+            isFound = true;
+            break;
+        }
+    }
+    nn::os::UnlockMutex(&mutex);
+    return isFound;
+}
+
+namespace {
+
+constexpr f32 FacingEpsilon = std::bit_cast<f32>(0x29cccccdu);      // g_83e604ac
+constexpr f32 FacingRescale = std::bit_cast<f32>(0x1f13cd3bu);      // g_83e60ccc: for a length that is +inf
+constexpr f32 FacingNearlyZ = std::bit_cast<f32>(0x3f7fbe77u);      // g_83e60ac4
+
+// A vector made unit length: zero when not longer than the epsilon, rescaled first when its length overflows
+nn::util::Float3 NormalizeFacing(f32 x, f32 y, f32 z) {
+    const f32 length = std::sqrt(std::fma(z, z, std::fma(y, y, x * x)));
+    if (length <= FacingEpsilon) return {0.0f, 0.0f, 0.0f};
+    if (length == std::numeric_limits<f32>::infinity()) {
+        const f32 a = x * FacingRescale, b = y * FacingRescale, c = z * FacingRescale;
+        const f32 inverse = 1.0f / std::sqrt(std::fma(c, c, std::fma(b, b, a * a)));
+        return {inverse * a, inverse * b, inverse * c};
+    }
+    const f32 inverse = 1.0f / length;
+    return {inverse * x, inverse * y, inverse * z};
+}
+
+// The set's matrix turned so that its Y axis points along the data's direction, its axes as long as the old
+// matrix's second row, its translation's y the data's height (in f_80040cd0)
+void FaceDirection(nn::vfx::EmitterSet* pSet, const VfxSetUserData& data) {
+    nn::util::MatrixColumnMajor4x3f matrix = pSet->GetMatrix();
+    const f32 vx = data.direction.x, vy = data.direction.y, vz = data.direction.z;
+    const f32 lengthSquared =
+        std::fma(matrix.c[2].y, matrix.c[2].y, std::fma(matrix.c[1].y, matrix.c[1].y, matrix.c[0].y * matrix.c[0].y));
+    // Across the direction and z, or x when the direction is nearly z
+    f32 rx = 0.0f, rz = 1.0f;
+    if (std::fabs(std::fma(vy, 0.0f, vx * 0.0f) + vz) > FacingNearlyZ) {
+        rx = 1.0f;
+        rz = 0.0f;
+    }
+    const nn::util::Float3 u = NormalizeFacing(std::fma(rz, vy, -(vz * 0.0f)), std::fma(rx, vz, -(rz * vx)),
+                                               std::fma(-rx, vy, vx * 0.0f));
+    const nn::util::Float3 w = NormalizeFacing(std::fma(u.y, vz, -(u.z * vy)), std::fma(u.z, vx, -(u.x * vz)),
+                                               std::fma(u.x, vy, -(u.y * vx)));
+    const f32 length = std::sqrt(lengthSquared);
+    const f32 tx = matrix.c[3].x, tz = matrix.c[3].z;
+    matrix.c[0] = {u.x * length, u.y * length, u.z * length, 0.0f};
+    matrix.c[1] = {length * vx, vy * length, vz * length, 0.0f};
+    matrix.c[2] = {w.x * length, w.y * length, w.z * length, 0.0f};
+    matrix.c[3] = {tx, data.facingHeight, tz, 0.0f};
+    pSet->SetMatrix(matrix);
+}
+
+// The largest of four plane distances; NaN when one is
+f32 MaxPropagatingNan(const f32 (&values)[4]) {
+    f32 largest = values[0];
+    for (s32 i = 1; i < 4; ++i) {
+        if (std::isnan(largest) || std::isnan(values[i])) {
+            largest = std::numeric_limits<f32>::quiet_NaN();
+        } else if (values[i] > largest) {
+            largest = values[i];
+        }
+    }
+    return largest;
+}
+
+}  // namespace
+
+// f_80040cd0: the set's cull and hide bits from the game's data, its facing and its motion; Finish / Stop from the
+// state's flags
 nn::vfx::EmitterState VfxSystemCallback::OnEmitterSetState(f32, nn::vfx::EmitterSet* pSet, nn::vfx::StateCallbackInfo&) {
-    if (pSet == nullptr) return nn::vfx::EmitterState_Continue;
-    return nn::vfx::EmitterState_Continue;
+    auto* pData = static_cast<VfxSetUserData*>(pSet->GetUserData());
+    if (pData == nullptr) return nn::vfx::EmitterState_Continue;
+    VfxGsysState& state = *s_pVfxGsys;
+    VfxSetUserDataOwner* pOwner = pData->pOwner;
+    const VfxOwnerInfo* pInfo = pOwner != nullptr ? pOwner->pInfo : nullptr;
+    const u32 original = pData->flags;
+    u32 flags = original & ~0x2000u;
+    pData->flags = flags;
+
+    // Culled: by the state, or (after 300 frames) when the set's sphere is outside the view and the set did not
+    // move since the last time
+    u32 isCulled = (original >> 5 & 1) != 0 ? (state.flags >> 9 & 1) : 0;
+    if (isCulled == 0 && state.noSetCull != 1) {
+        if (pSet->GetTime() > 300.0f && pSet->IsViewCullEnabled()) {
+            if (pInfo != nullptr && ((pInfo->flags >> 28 & 1) != 0 || (pInfo->pResource->flags1b >> 2 & 1) != 0)) {
+                flags = original | 0x2000;
+                isCulled = 1;
+                pData->flags = flags;
+            } else {
+                isCulled = 0;
+            }
+            if ((flags >> 14 & 1) == 0 && pSet->IsOccluderCullEnabled()) {
+                const f32* pRadius = pSet->GetCullRadius();
+                const f32 radius =
+                    pRadius != nullptr && *pRadius != 0.0f ? *pRadius : s_pVfxGsysDefaults->defaultCullRadius;
+                const f32* pScale = pSet->GetScale();
+                const f32 largestXz = pScale[0] > pScale[2] ? pScale[0] : pScale[2];
+                const f32 largestYz = pScale[1] > pScale[2] ? pScale[1] : pScale[2];
+                const f32 scale = pScale[0] > pScale[1] ? largestXz : largestYz;
+                const f32 r = scale * radius;
+                f32 centre[3] = {0.0f, 0.0f, 0.0f};
+                if (const f32* pCentre = pSet->GetCullCentre()) std::memcpy(centre, pCentre, sizeof(centre));
+                for (f32& value : centre) value = value * scale;
+                const f32 (*world)[4] = pSet->GetWorldMatrix();
+                f32 position[3];
+                for (s32 i = 0; i < 3; ++i) {
+                    position[i] = std::fma(world[2][i], centre[2],
+                                           std::fma(world[1][i], centre[1], std::fma(world[0][i], centre[0], world[3][i])));
+                }
+                const nn::util::Float4* pView = state.cullView;
+                const f32 view[3] = {
+                    std::fma(pView[2].x, position[2], std::fma(pView[1].x, position[1], std::fma(pView[0].x, position[0], pView[3].x))),
+                    std::fma(pView[2].y, position[2], std::fma(pView[1].y, position[1], std::fma(pView[0].y, position[0], pView[3].y))),
+                    std::fma(pView[2].z, position[2], std::fma(pView[1].z, position[1], std::fma(pView[0].z, position[0], pView[3].z))),
+                };
+                const f32 depth = -view[2];
+                bool isMovedTest = false;
+                if (state.cullNear - r > depth || state.cullFar < depth - r) {
+                    isMovedTest = pOwner != nullptr;
+                } else if (pOwner != nullptr) {
+                    f32 distances[4];
+                    for (s32 i = 0; i < 4; ++i) {
+                        const nn::util::Float4& plane = state.cullPlanes[i];
+                        distances[i] = std::fma(plane.z, view[2], std::fma(plane.x, view[0], std::fma(plane.y, view[1], -plane.w)));
+                    }
+                    isMovedTest = !(MaxPropagatingNan(distances) < r);
+                }
+                if (isMovedTest && pOwner->pInfo != nullptr) {
+                    const f32* pPosition = pSet->GetSortAxis();
+                    const nn::util::Float3 last = pData->lastCulledPosition;
+                    pData->lastCulledPosition = {pPosition[0], pPosition[1], pPosition[2]};
+                    const bool isSameXy = last.y == pPosition[1] && last.x == pPosition[0];
+                    isCulled |= static_cast<u32>(isSameXy) & static_cast<u32>(last.z == pPosition[2]);
+                }
+            }
+            if ((state.cullFlags & 4) != 0) isCulled = 0;
+        } else {
+            isCulled = 0;
+        }
+    }
+    isCulled = static_cast<u32>(pSet->GetFadingValue() ^ 1) & isCulled;
+    if (pInfo == nullptr) {
+        pSet->SetValue368(isCulled & 1);
+    } else {
+        const u32 isUnlimited = pInfo->unk20 == 0 ? 1 : static_cast<u32>((pInfo->flags & 0x10) == 0);
+        pSet->SetValue368(isUnlimited & isCulled);
+        const VfxOwnerEffect* pEffect = pInfo->pResource->pEffect;
+        if (pSet->GetTime() == 0.0f && pEffect != nullptr && (pEffect->flags >> 8 & 1) != 0) pData->flags |= 0x4000000;
+    }
+
+    // Hidden: by name, by the state's counts, by the game's effect
+    flags = pData->flags & ~0x1700u;
+    pData->flags = flags;
+    u32 result = 0;   // bit 0: stop, bit 1: finish, bit 2: hidden
+    const VfxOwnerInfo* pNamed = pData->pOwner != nullptr ? pData->pOwner->pInfo : nullptr;
+    if (pNamed != nullptr && (state.flags >> 9 & 1) != 0 && state.nameFilter.nameCount >= 1) {
+        const char* pName = pNamed->pResource != nullptr ? pNamed->pResource->pNameSource->pName : "";
+        const bool isListed = state.nameFilter.Contains(pName, *pNamed->ppName);
+        flags = pData->flags;
+        if (isListed) {
+            flags |= 0x100;
+            result = 4;
+            pData->flags = flags;
+        }
+    }
+    if (pInfo == nullptr && (flags >> 25 & 1) == 0 && pSet->IsOccluderCullEnabled()) result |= (flags >> 28 & 1) != 0 ? 2 : 1;
+    if ((flags >> 2 & 1) != 0 && state.nameFilter.unk04 >= 1) {
+        flags |= 0x200;
+        result |= 4;
+        pData->flags = flags;
+    }
+    if ((flags >> 1 & 1) != 0) result |= state.flags >> 9 & 1;
+    if ((flags & 1) != 0) result |= state.flags >> 10 & 2;
+    if (pSet->GetTime() == 0.0f && (flags >> 4 & 1) != 0) FaceDirection(pSet, *pData);
+    if (pInfo != nullptr) {
+        const VfxOwnerEffect* pEffect = pInfo->pResource->pEffect;
+        if (pEffect == nullptr) {
+            flags = pData->flags;
+            if ((pInfo->flags >> 25 & 1) != 0 && pSet->IsOccluderCullEnabled()) {
+                result |= 4;
+                flags |= 0x400;
+                pData->flags = flags;
+            }
+        } else {
+            u32 effectFlags = pEffect->flags;
+            if ((effectFlags & 1) != 0 && (pData->flags >> 6 & 1) == 0 && (effectFlags >> 12 & 1) == 0) {
+                const u32 current = pData->flags;
+                if ((1.0f - pEffect->unk1c) * pEffect->unk18 == 0.0f || (effectFlags & 0xe) != 6 ||
+                    (pInfo->flags & 0x2000000) != 0) {
+                    if ((pSet->GetOccluderCull() & 1) != 0 || (pData->pOwner->flags50 >> 3 & 1) != 0) {
+                        result |= 4;
+                        pData->flags = current | 0x400;
+                        effectFlags = pEffect->flags;
+                    }
+                }
+            }
+            flags = pData->flags;
+            if ((effectFlags >> 5 & 1) != 0 && pSet->IsOccluderCullEnabled()) {
+                result |= 4;
+                flags |= 0x800;
+                pData->flags = flags;
+            }
+            if ((pInfo->pResource->flags1b & 1) != 0) {
+                result |= 4;
+                flags |= 0x1000;
+                pData->flags = flags;
+            }
+        }
+        result |= flags >> 11 & 4;
+        pSet->SetMethodBit(0, (result & 4) == 0);
+    }
+
+    // The motion: from the base position along the velocity, the time since the start to the exponent
+    if (pData->exponent != 0.0f && pSet->GetFadingValue() == 1) {
+        const f32 time = pSet->GetTime();
+        f32 start = pData->startTime;
+        if (start == 0.0f) {
+            start = time;
+            pData->startTime = time;
+        }
+        const f32 k = nn::util::Pow((time + 1.0f) - start, pData->exponent);
+        const f32 x = std::fma(pData->velocity.x, k, pData->basePosition.x);
+        const f32 y = std::fma(pData->velocity.y, k, pData->basePosition.y);
+        const f32 z = std::fma(pData->velocity.z, k, pData->basePosition.z);
+        nn::util::MatrixColumnMajor4x3f matrix = pSet->GetMatrix();
+        for (s32 i = 0; i < 3; ++i) matrix.c[i].w = 0.0f;
+        matrix.c[3] = {x, y, z, 0.0f};
+        pSet->SetMatrix(matrix);
+    }
+    if ((result & 2) != 0) return nn::vfx::EmitterState(1);
+    return nn::vfx::EmitterState((result & 1) << 1);
 }
 
 // vfx_gsys_eset_cull

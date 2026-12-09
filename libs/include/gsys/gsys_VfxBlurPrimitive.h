@@ -84,9 +84,8 @@ struct VfxBlurPrimitivePool {
     s32 previousFrame = -2;                                    // +0xd210
     s32 releaseFrame = -3;                                     // +0xd214
     nn::os::MutexType mutex{};                                 // +0xd218
-    u8 reservedD238[0xd248 - 0xd218 - sizeof(nn::os::MutexType)] = {};
 };
-static_assert(sizeof(VfxBlurPrimitivePool) == 0xd248);
+static_assert(sizeof(VfxBlurPrimitivePool) == 0xd238);
 static_assert(NN_OFFSETOF(VfxBlurPrimitivePool, counts) == 0xd200);
 static_assert(NN_OFFSETOF(VfxBlurPrimitivePool, writeFrame) == 0xd20c);
 static_assert(NN_OFFSETOF(VfxBlurPrimitivePool, mutex) == 0xd218);

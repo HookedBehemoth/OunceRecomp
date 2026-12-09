@@ -1399,6 +1399,8 @@ public:
     bool IsOwnerGated() const { return (m_OwnerGated & 1u) != 0; }
     bool IsOccluderCullEnabled() const { return m_OccluderCull == 1u; }
     bool IsViewCullEnabled() const { return m_ViewCull == 1u; }
+    u8 GetOccluderCull() const { return m_OccluderCull; }
+    u8 GetFadingValue() const { return m_IsFading; }
     u64 GetGroupMask() const { return m_GroupMask; }
     u64 GetMethodMask() const { return m_MethodMask; }
     s64 GetHandle() const { return m_Handle; }
@@ -1431,6 +1433,13 @@ public:
     void* GetUserData() const { return const_cast<u8*>(m_pCullState); }
     void SetUserData(void* pData) { m_pCullState = static_cast<const u8*>(pData); }   // f_81271150
     u64 GetValue360() const { return m_Value360; }
+    void SetValue368(u64 value) { m_Value368 = value; }   // f_80041520
+    f32 GetTime() const { return m_Time; }
+    /// f_80041530: a bit of the method mask
+    void SetMethodBit(s32 bit, bool isOn) {
+        const u64 mask = u64{1} << (bit & 63);
+        m_MethodMask = isOn ? (m_MethodMask | mask) : (m_MethodMask & ~mask);
+    }
     f32 GetEmissionRateScale() const { return m_EmissionRateScale; }
     f32 GetEmissionIntervalScale() const { return m_EmissionIntervalScale; }
     f32 GetLifeScale() const { return m_LifeScale; }

@@ -692,9 +692,28 @@ void TestGsysVfxFactoryAndModules() {
     modCreate.pContext = &ctx;
     NN_TEST_CHECK(pCustomModRes->CreateModule(modCreate) != nullptr);
 
-    // gsys::VfxSystemCallback::OnEmitterSetState returns Continue
+    // gsys::VfxSystemCallback::OnEmitterSetState: Continue without the game's data; Stop / Finish from the data's
+    // flags and the state's; a set culled when the state culls the sets of bit 5
     nn::vfx::StateCallbackInfo* pStateInfo = nullptr;
-    NN_TEST_CHECK(cbBase.OnEmitterSetState(1.0f, nullptr, *pStateInfo) == nn::vfx::EmitterState_Continue);
+    nn::vfx::EmitterSet stateSet;
+    NN_TEST_CHECK(cbBase.OnEmitterSetState(1.0f, &stateSet, *pStateInfo) == nn::vfx::EmitterState_Continue);
+    gsys::VfxSetUserData stateData{};
+    stateSet.SetUserData(&stateData);
+    gsys::VfxGsysState& gsysState = *gsys::s_pVfxGsys;
+    NN_TEST_CHECK(cbBase.OnEmitterSetState(1.0f, &stateSet, *pStateInfo) == nn::vfx::EmitterState_Continue);
+    stateData.flags = 0x2000 | 2;
+    gsysState.flags = 1u << 9;
+    NN_TEST_CHECK(cbBase.OnEmitterSetState(1.0f, &stateSet, *pStateInfo) == nn::vfx::EmitterState_Stop);
+    NN_TEST_CHECK(stateData.flags == 2);
+    stateData.flags = 1;
+    gsysState.flags = 1u << 11;
+    NN_TEST_CHECK(cbBase.OnEmitterSetState(1.0f, &stateSet, *pStateInfo) == nn::vfx::EmitterState_Finish);
+    stateData.flags = 1u << 5;
+    gsysState.flags = 1u << 9;
+    NN_TEST_CHECK(cbBase.OnEmitterSetState(1.0f, &stateSet, *pStateInfo) == nn::vfx::EmitterState_Continue);
+    NN_TEST_CHECK(stateSet.GetValue368() == 1);
+    gsysState.flags = 0;
+    stateSet.SetUserData(nullptr);
 }
 
 void TestResourceLoadAndRelease() {
