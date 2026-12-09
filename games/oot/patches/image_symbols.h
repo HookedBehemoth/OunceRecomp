@@ -224,6 +224,9 @@ IMAGE_ALIAS(0x84c170c0, engine::pRenderBufferTypeVtable);
 IMAGE_DATA(0x84ea1cf0, void *, hr_pDisplayRenderer);
 IMAGE_ALIAS(0x84e415c0, engine::pVfxPointLightType);
 IMAGE_ALIAS(0x84e415e0, engine::pVfxNaviLightType);
+IMAGE_ALIAS(0x84e1ee38, engine::pVfxSpotLightType);     /* g_84ca1218 */
+IMAGE_ALIAS(0x84e415d0, engine::pVfxLineLightType);     /* g_84ca2cd0 */
+IMAGE_ALIAS(0x84e0e1f8, engine::pVfxLightVolumeType);   /* g_84ca0de0 */
 IMAGE_ALIAS(0x84a27ed8, engine::pVfxLightTypeVtable);
 IMAGE_ALIAS(0x84e9f270, engine::pWindowOwnerType);
 IMAGE_ALIAS(0x84c16990, engine::pWindowOwnerTypeVtable);

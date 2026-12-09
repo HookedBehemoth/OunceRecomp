@@ -285,6 +285,9 @@
     ENGINE_DATA(pRenderBufferTypeVtable) \
     ENGINE_DATA(pVfxPointLightType) \
     ENGINE_DATA(pVfxNaviLightType) \
+    ENGINE_DATA(pVfxSpotLightType) \
+    ENGINE_DATA(pVfxLineLightType) \
+    ENGINE_DATA(pVfxLightVolumeType) \
     ENGINE_DATA(pVfxLightTypeVtable) \
     ENGINE_DATA(pWindowOwnerType) \
     ENGINE_DATA(pWindowOwnerTypeVtable) \

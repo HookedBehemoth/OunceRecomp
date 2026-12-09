@@ -1,6 +1,7 @@
 // gsys' light renderer: a light of the scene for each particle (Navi's glow, the effects' point lights)
 #include "gsys/gsys_VfxLightRenderer.h"
 
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -15,6 +16,8 @@
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "nn/vfx/vfx_Renderer.h"
 #include "nn/vfx/vfx_Resource.h"
+#include "nn/util/util_Arithmetic.h"
+#include "nn/util/util_Trigonometric.h"
 #include "nn/vfx/vfx_System.h"
 
 namespace gsys {
@@ -199,26 +202,21 @@ constexpr LightValueDesc kLightValues[LightValue_Count] = {
     {ValueKind::Float3, "ParticleScaleBasic/ParticleScaleRandomness", &kZeros, Group_None},
 };
 
-// The scene's light kinds (LightType) and the pool each comes from (f_82bea580)
-constexpr s32 LightType_Spot = 1;
-constexpr s32 LightType_Directional = 3;   // (?) the type 3 lights' direction comes from the particle's rotation
+// The scene's light kinds (LightType) and the pool each comes from (f_82bea580). The effects name them: type 1 the
+// fire walls' "LineLight", type 3 "Spotlight" / "SpotLight_00", type 7 the light shafts' "VolumeBoost" / "LightVolume"
+constexpr s32 LightType_Line = 1;     // a segment from the particle along its rotated y (or z) axis
+constexpr s32 LightType_Spot = 3;     // a cone down the particle's rotated -y axis
 constexpr s32 LightType_Navi = 6;
-constexpr s32 LightType_Ring = 7;
+constexpr s32 LightType_Volume = 7;   // a box the scene draws, placed, turned and sized by the particle
 
 s32 GetLightPool(s32 type) {
     switch (type) {
-        case LightType_Spot: return 2;
-        case LightType_Directional: return 1;
+        case LightType_Line: return 2;
+        case LightType_Spot: return 1;
         case LightType_Navi: return 3;
-        case LightType_Ring: return 4;
+        case LightType_Volume: return 4;
         default: return 0;
     }
-}
-
-// The kinds whose calc is not in libs yet (their direction and shape come from the particle's rotation,
-// f_805e96b0): they make no light
-bool IsLightTypePorted(s32 type) {
-    return type != LightType_Spot && type != LightType_Directional && type != LightType_Ring;
 }
 
 // A light of the scene's pools (the part the renderer sets for every kind)
@@ -260,7 +258,36 @@ struct VfxNaviLight : VfxLightColor {
     u8 reserved158[0x168 - 0x158];
     f32 attenuationStart;         // +0x168
 };
+struct VfxSpotLight : VfxLightColor {
+    u8 reserved30[0x14c - 0x30];
+    nn::util::Float3 position;    // +0x14c
+    nn::util::Float3 direction;   // +0x158: unit
+    f32 innerAngle;               // +0x164: radians, below the outer one
+    f32 outerAngle;               // +0x168
+    u32 unk16c;                   // +0x16c: 0
+};
+struct VfxLineLight : VfxLightColor {
+    u8 reserved30[0x150 - 0x30];
+    nn::util::Float3 start;   // +0x150
+    nn::util::Float3 end;     // +0x15c
+};
+struct VfxLightVolume {
+    u8 reserved000[0x238];
+    nn::util::Float3 position;         // +0x238
+    nn::util::Float3 rotation;         // +0x244: Euler angles (radians)
+    nn::util::Float3 scale;            // +0x250
+    nn::util::Float3 amplifierStart;   // +0x25c: AmplifierStartChangeDist
+    nn::util::Float3 amplifierEnd;     // +0x268: AmplifierEndChangeDist
+    f32 amplifierCoef;                 // +0x274: AmplifierInitAmplifyCoef
+    u8 flags;                          // +0x278: bit 0: changed
+};
 static_assert(NN_OFFSETOF(VfxPointLight, position) == 0x150);
+static_assert(NN_OFFSETOF(VfxSpotLight, direction) == 0x158);
+static_assert(NN_OFFSETOF(VfxSpotLight, unk16c) == 0x16c);
+static_assert(NN_OFFSETOF(VfxLineLight, end) == 0x15c);
+static_assert(NN_OFFSETOF(VfxLightVolume, rotation) == 0x244);
+static_assert(NN_OFFSETOF(VfxLightVolume, amplifierCoef) == 0x274);
+static_assert(NN_OFFSETOF(VfxLightVolume, flags) == 0x278);
 static_assert(NN_OFFSETOF(VfxNaviLight, attenuationStart) == 0x168);
 
 constexpr usize kVirtual_Create = 2;    // a pool's +0x10
@@ -308,10 +335,15 @@ const u8* GetParticleValue(const nn::vfx::ParticleAccessor& particle, const nn::
     }
 }
 
+// A Float4's lane k (x, y or z)
+f32 Lane(const nn::util::Float4& v, s32 k) { return k == 0 ? v.x : k == 1 ? v.y : v.z; }
+
+// A point through a matrix, its columns added in turn (fused, as the engine's vector code does)
 nn::util::Float3 TransformPoint(const nn::util::MatrixColumnMajor4x3f& m, const nn::util::Float3& p) {
-    return {m.c[3].x + m.c[0].x * p.x + m.c[1].x * p.y + m.c[2].x * p.z,
-            m.c[3].y + m.c[0].y * p.x + m.c[1].y * p.y + m.c[2].y * p.z,
-            m.c[3].z + m.c[0].z * p.x + m.c[1].z * p.y + m.c[2].z * p.z};
+    const auto lane = [&](s32 k) {
+        return std::fma(Lane(m.c[2], k), p.z, std::fma(Lane(m.c[1], k), p.y, std::fma(Lane(m.c[0], k), p.x, Lane(m.c[3], k))));
+    };
+    return {lane(0), lane(1), lane(2)};
 }
 
 // The light's colour by its luminance (f_82bea690's end, for every kind)
@@ -331,6 +363,186 @@ void WriteLightColor(VfxLightColor& light, f32 red, f32 green, f32 blue, f32 alp
     light.alpha = alpha;
     light.luminance = luminance;
     light.radius = kMinRadius <= radius ? radius : kMinRadius;
+}
+
+
+constexpr f32 kDegreeToRadian = std::bit_cast<f32>(0x3c8efa36u);   // 0.017453294
+constexpr f32 kLightPi = std::bit_cast<f32>(0x40490fdbu);
+constexpr f32 kLightHalfPi = std::bit_cast<f32>(0x3fc90fdbu);
+constexpr f32 kNearZeroLength = 9.094947e-14f;
+constexpr f32 kInfiniteShrink = 3.1298223e-20f;
+
+// A unit vector the engine's way: the squares summed in the order given (fused), a too-short vector zero, an infinite
+// one shrunk first (f_82833410 and f_82bea690's inline copies)
+void Normalize(f32& a, f32& b, f32& c) {
+    f32 length = std::sqrt(std::fma(c, c, std::fma(b, b, a * a)));
+    if (length <= kNearZeroLength) {
+        a = b = c = 0.0f;
+        return;
+    }
+    if (std::isinf(length)) {
+        a *= kInfiniteShrink;
+        b *= kInfiniteShrink;
+        c *= kInfiniteShrink;
+        length = std::sqrt(std::fma(c, c, std::fma(b, b, a * a)));
+    }
+    const f32 inverse = 1.0f / length;
+    a *= inverse;
+    b *= inverse;
+    c *= inverse;
+}
+
+// The rotation z.y.x of three Euler angles (radians), its rows (f_82bea690's inline copies after sincosf)
+struct Rotation3 {
+    f32 m[3][3];
+};
+Rotation3 CalcRotation(const nn::util::Float3& angles) {
+    f32 sx, cx, sy, cy, sz, cz;
+    nn::util::SinCos(&sx, &cx, angles.x);
+    nn::util::SinCos(&sy, &cy, angles.y);
+    nn::util::SinCos(&sz, &cz, angles.z);
+    const f32 czcx = cz * cx;
+    const f32 sysx = sy * sx;
+    const f32 szcx = sz * cx;
+    const f32 sxcz = sx * cz;
+    return {{{cy * cz, std::fma(sysx, cz, -szcx), std::fma(sz, sx, sy * czcx)},
+             {cy * sz, std::fma(sysx, sz, czcx), std::fma(szcx, sy, -sxcz)},
+             {-sy, cy * sx, cy * cx}}};
+}
+
+// A matrix of rows (3x3) to Euler angles, as sead's does it (atan2f / asinf from the host's library)
+nn::util::Float3 CalcEulerAngles(const f32 (&m)[3][3]) {
+    constexpr f32 kEpsilon = 1.1920929e-06f;
+    const f32 size = m[2][0] < 0.0f ? -m[2][0] : m[2][0];
+    if (1.0f - size < kEpsilon) return {0.0f, (m[2][0] * -kLightHalfPi) / size, std::atan2(-m[0][1], m[0][2] * -m[2][0])};
+    nn::util::Float3 angles;
+    angles.x = std::atan2(m[2][1], m[2][2]);
+    if (m[2][0] > 1.0f) {
+        angles.y = -kLightHalfPi;
+    } else if (m[2][0] < -1.0f) {
+        angles.y = kLightHalfPi;
+    } else {
+        angles.y = std::asin(-m[2][0]);
+    }
+    angles.z = std::atan2(m[1][0], m[0][0]);
+    return angles;
+}
+
+// A spot's angles (radians): each kept in its range and the inner one below the outer one, the other moved when they
+// meet (the engine's two setters call each other)
+f32 ClampSpotAngle(f32 angle, f32 low, f32 high) {
+    const f32 kept = angle > high ? high : angle;
+    return angle < low ? low : kept;
+}
+void SetSpotOuterAngle(VfxSpotLight& light, f32 angle);
+void SetSpotInnerAngle(VfxSpotLight& light, f32 angle) {
+    light.innerAngle = ClampSpotAngle(angle, 0.005f, std::bit_cast<f32>(0x40486c04u));   // pi - 0.01
+    if (light.innerAngle >= light.outerAngle) SetSpotOuterAngle(light, light.innerAngle + 0.005f);
+}
+void SetSpotOuterAngle(VfxSpotLight& light, f32 angle) {
+    light.outerAngle = ClampSpotAngle(angle, 0.01f, std::bit_cast<f32>(0x4048bdefu));   // pi - 0.005
+    if (light.innerAngle >= light.outerAngle) SetSpotInnerAngle(light, light.outerAngle + -0.005f);
+}
+
+// The sine of a rotation's fluctuation, its turn rounded to the nearest (f_82bec590)
+f32 CalcSineWave(f32 age, f32 amplitude, f32 frequency, f32 phase, f32 isPhaseRandom, f32 random) {
+    constexpr f32 kC0 = std::bit_cast<f32>(0x32d46a65u);
+    constexpr f32 kC1 = std::bit_cast<f32>(0x36391b32u);
+    constexpr f32 kC2 = std::bit_cast<f32>(0x39500fbdu);
+    constexpr f32 kC3 = std::bit_cast<f32>(0x3c088896u);
+    constexpr f32 kC4 = std::bit_cast<f32>(0x3e2aaaabu);
+    const f32 turn = std::fma(random, isPhaseRandom, (phase + age) / frequency);
+    f32 x = (turn - std::round(turn)) * std::bit_cast<f32>(0x40c90fdbu);
+    if (x > kLightHalfPi) {
+        x = kLightPi - x;
+    } else if (x < -kLightHalfPi) {
+        x = -kLightPi - x;
+    }
+    const f32 x2 = x * x;
+    f32 p = std::fma(kC0, x2, -kC1);
+    p = std::fma(p, x2, kC2);
+    p = std::fma(p, x2, -kC3);
+    p = std::fma(p, x2, kC4);
+    return -(std::fma(p, x2, -1.0f) * (x * amplitude));
+}
+
+// A rotation's fluctuation: 0 a sine, 1 a saw, 2 a square, 3 a triangle (f_805e96b0)
+f32 CalcRotationWave(s32 wave, f32 age, f32 amplitude, f32 frequency, f32 phase, f32 isPhaseRandom, f32 random) {
+    const auto turnOf = [&](f32 offset) {
+        f32 turn = (phase + age) / frequency;
+        if (offset != 0.0f) turn += offset;
+        turn = std::fma(random, isPhaseRandom, turn);
+        return turn - std::floor(turn);
+    };
+    switch (wave) {
+        case 0: return CalcSineWave(age, amplitude, frequency, phase, isPhaseRandom, random);
+        case 1: return std::fma(turnOf(0.0f), 2.0f, -1.0f) * amplitude;
+        case 2: return amplitude * (turnOf(0.0f) < 0.5f ? 1.0f : -1.0f);
+        case 3: {
+            const f32 turn = turnOf(0.25f);
+            return std::fma(turn > 0.5f ? 1.0f - turn : turn, 4.0f, -1.0f) * amplitude;
+        }
+        default: return 0.0f;
+    }
+}
+
+// A spot's direction (f_82bea690, type 3): from the light towards the point one unit down the particle's turned y axis
+// through the emitter's matrix (the turned x and z axes join in times zero); straight up is nudged aside
+nn::util::Float3 CalcSpotDirection(const nn::util::MatrixColumnMajor4x3f& m, const nn::util::Float3& local,
+                                   const nn::util::Float3& position, const Rotation3& r) {
+    const auto lane = [&](s32 k, f32 from) {
+        const f32 c0 = Lane(m.c[0], k);
+        const f32 c1 = Lane(m.c[1], k);
+        const f32 c2 = Lane(m.c[2], k);
+        const f32 axisX = std::fma(r.m[2][0], c2, std::fma(r.m[1][0], c1, std::fma(r.m[0][0], c0, 0.0f)));
+        const f32 axisY = std::fma(r.m[2][1], c2, std::fma(r.m[1][1], c1, std::fma(r.m[0][1], c0, 0.0f)));
+        const f32 axisZ = std::fma(r.m[2][2], c2, std::fma(r.m[1][2], c1, std::fma(r.m[0][2], c0, 0.0f)));
+        const f32 at = std::fma(local.z, c2, std::fma(local.y, c1, std::fma(local.x, c0, Lane(m.c[3], k))));
+        return std::fma(axisZ + axisX, 0.0f, at - axisY) - from;
+    };
+    f32 x = lane(0, position.x);
+    f32 y = lane(1, position.y);
+    f32 z = lane(2, position.z);
+    Normalize(x, y, z);
+    if (std::isnan(x) || std::isnan(y) || std::isnan(z)) {   // (the engine logs the light's position and target too)
+        x = 0.0f;
+        y = 0.0f;
+        z = 1.0f;
+    }
+    if (std::fabs(x) <= 0.01f && std::fabs(y + -1.0f) <= 0.01f && std::fabs(z) <= 0.01f) {
+        x = 0.01f;
+        y = 0.99f;
+        z = -0.01f;
+    }
+    Normalize(y, x, z);
+    return {x, y, z};
+}
+
+// A line light's end (f_82bea690, type 1): the particle through the emitter's unit matrix, then along its turned y
+// axis by alongY or its turned z axis by alongZ (the turned x axis joins in times zero). The turn's sines and cosines
+// are the vector polynomial's
+nn::util::Float3 CalcLineEnd(const nn::util::MatrixColumnMajor4x3f& n, const nn::util::Float3& local,
+                             const nn::util::Float3& angles, f32 alongY, f32 alongZ) {
+    nn::util::Float3 s;
+    nn::util::Float3 c;
+    nn::util::VectorSinCosEst(&s, &c, angles);
+    const f32 czcy = c.z * c.y;
+    const f32 szcy = s.z * c.y;
+    const f32 sycz = s.y * c.z;
+    const f32 sysz = s.y * s.z;
+    const f32 axisY[3] = {std::fma(sycz, s.x, -(c.x * s.z)), std::fma(sysz, s.x, c.x * c.z), std::fma(c.y, s.x, 0.0f)};
+    const f32 axisZ[3] = {std::fma(sycz, c.x, s.x * s.z), std::fma(sysz, c.x, -(s.x * c.z)), std::fma(c.y, c.x, 0.0f)};
+    const auto lane = [&](s32 k) {
+        const f32 n0 = Lane(n.c[0], k);
+        const f32 n1 = Lane(n.c[1], k);
+        const f32 n2 = Lane(n.c[2], k);
+        const f32 turnedX = std::fma(-n2, s.y, std::fma(n1, szcy, n0 * czcy));
+        const f32 turnedY = std::fma(n2, axisY[2], std::fma(n1, axisY[1], n0 * axisY[0]));
+        const f32 turnedZ = std::fma(n2, axisZ[2], std::fma(n1, axisZ[1], n0 * axisZ[0]));
+        const f32 start = std::fma(n2, local.z, std::fma(n1, local.y, std::fma(n0, local.x, Lane(n.c[3], k))));
+        return std::fma(turnedZ, alongZ, std::fma(turnedY, alongY, std::fma(turnedX, 0.0f, start)));
+    };
+    return {lane(0), lane(1), lane(2)};
 }
 
 /// The resource (vtable g_84b3cd80, 0x2c0 bytes in the engine): the values found once for its renderers
@@ -371,7 +583,16 @@ private:
     f32 Float(s32 value) const { return m_pValues[value] ? *static_cast<const f32*>(m_pValues[value]) : 0.0f; }
     s32 Int(s32 value) const { return m_pValues[value] ? *static_cast<const s32*>(m_pValues[value]) : 0; }
     u8 Bool(s32 value) const { return m_pValues[value] ? *static_cast<const u8*>(m_pValues[value]) : 0; }
+    const nn::util::Float3& Float3Value(s32 value) const {
+        return m_pValues[value] ? *static_cast<const nn::util::Float3*>(m_pValues[value]) : kZeros;
+    }
     f32 CalcAlphaFluctuation(f32 time, f32 random) const;
+    nn::util::Float3 CalcParticleRotation(const nn::vfx::ParticleAccessor& particle, nn::vfx::Emitter& emitter) const;
+    nn::util::Float3 CalcLightScale(const nn::vfx::ParticleAccessor& particle, nn::vfx::Emitter& emitter,
+                                    const nn::vfx::EmitterSet& set) const;
+    void UpdateScaleAnimation(const nn::vfx::ChannelParticle& at) {
+        m_ScaleAnimation = m_HasScale == 1 ? m_ScaleChannel.Evaluate(at) : kOnes;
+    }
 
     const void* m_pValues[LightValue_Count] = {};   // +0x1a0 ... in the engine
     const s32* m_pAlphaFadeInType = nullptr;        // the emitter's FadeIn/AlphaFadeInType
@@ -387,6 +608,7 @@ private:
     f32 m_Alpha = 0.0f;
     nn::util::Float3 m_GlobalColor{};
     f32 m_GlobalAlpha = 0.0f;
+    nn::util::Float3 m_ScaleAnimation{1.0f, 1.0f, 1.0f};   // +0x4a0: this frame's ParticleScaleAnimationValue
     u8 m_HasColor = 1;                // +0x4ac
     u8 m_HasAlpha = 1;
     u8 m_HasGlobalColor = 1;
@@ -480,21 +702,18 @@ bool LightRenderer::OnParticleInit(nn::vfx::ParticleAccessor& particle, nn::vfx:
     RmScene* pScene = GetScene();
     if (pScene == nullptr || (pScene->renderFlags & EnvRenderFlag::Lights) == 0 || pScene->pBa0 == nullptr) return false;
     const s32 type = Int(LightValue_LightType);
-    VfxLight* pLight = nullptr;
-    if (IsLightTypePorted(type)) {
-        void* pPool = pScene->pBa0->pLightPools[GetLightPool(type)];
-        pLight = engine::CallVirtual<VfxLight*>("vfx_light_create", kVirtual_Create, pPool);
-        if (pLight == nullptr) {
-            ReportVfxLightPools(pScene->pBa0);
-        } else {
-            pLight->unk108 = 3;
-            pLight->unkF8 = 0;
-            u8 flags = static_cast<u8>(((pLight->flags132 & ~Flag132_Exposure) | Bool(LightValue_IsDisableExposure) << 5) ^
-                                       Flag132_Exposure);
-            pLight->flags132 = flags;
-            if (m_pValues[LightValue_ForSnapshot] != nullptr && Bool(LightValue_ForSnapshot) == 1) {
-                pLight->flags132 = flags | Flag132_Snapshot;
-            }
+    void* pPool = pScene->pBa0->pLightPools[GetLightPool(type)];
+    VfxLight* pLight = engine::CallVirtual<VfxLight*>("vfx_light_create", kVirtual_Create, pPool);
+    if (pLight == nullptr) {
+        ReportVfxLightPools(pScene->pBa0);
+    } else {
+        pLight->unk108 = 3;
+        pLight->unkF8 = 0;
+        u8 flags = static_cast<u8>(((pLight->flags132 & ~Flag132_Exposure) | Bool(LightValue_IsDisableExposure) << 5) ^
+                                   Flag132_Exposure);
+        pLight->flags132 = flags;
+        if (m_pValues[LightValue_ForSnapshot] != nullptr && Bool(LightValue_ForSnapshot) == 1) {
+            pLight->flags132 = flags | Flag132_Snapshot;
         }
     }
     info.userData = reinterpret_cast<u64>(pLight);
@@ -521,6 +740,85 @@ f32 LightRenderer::CalcAlphaFluctuation(f32 time, f32 random) const {
     }
 }
 
+
+// The particle's turn for its light (f_805e96b0), per axis: its first angle (plus pi times its fluctuation), turned the
+// other way when IsRotationRandom and a random is at least a half, plus its speed (spread by the mean of two randoms)
+// over the attenuated age, plus its first angle's spread by a random
+nn::util::Float3 LightRenderer::CalcParticleRotation(const nn::vfx::ParticleAccessor& particle,
+                                                     nn::vfx::Emitter& emitter) const {
+    constexpr s32 kAxis = LightValue_InitialRotationY - LightValue_InitialRotationX;
+    static_assert(LightValue_InitialRotationZ - LightValue_InitialRotationY == kAxis);
+    const auto particleFloat = [&](const nn::vfx::ParticleAttributeRef& attr) {
+        return *reinterpret_cast<const f32*>(GetParticleValue(particle, attr));
+    };
+    const f32 age = emitter.GetTime() - particleFloat(emitter.GetSortValueAttribute());
+    const f32 random18 = particleFloat(emitter.GetSlot18Attribute());
+    const f32 random1c = particleFloat(emitter.GetSlot1cAttribute());
+    const f32 random20 = particleFloat(emitter.GetSlot20Attribute());
+    const f32 attenuation = Float(LightValue_RotationAttenuation);
+    const f32 power = attenuation != 0.0f ? nn::util::Pow(attenuation, age) : 1.0f;
+    const f32 elapsed = attenuation != 1.0f ? (1.0f - power) / (1.0f - attenuation) : age;
+    const f32 means[3] = {(random1c + random18) * 0.5f, (random20 + random1c) * 0.5f, (random20 + random18) * 0.5f};
+    const f32 signRandoms[3] = {random20, random18, random1c};
+    const f32 spreadRandoms[3] = {random18, random1c, random20};
+    f32 angles[3];
+    for (s32 axis = 0; axis < 3; ++axis) {
+        const s32 at = axis * kAxis;
+        f32 angle = Float(LightValue_InitialRotationX + at);
+        if (Bool(LightValue_IsFluctuationXEnabled + at) == 1) {
+            const f32 wave = CalcRotationWave(Int(LightValue_FluctuationWaveTypeX + at), age,
+                                              Float(LightValue_FluctuationAmplitudeX + at),
+                                              Float(LightValue_FluctuationFrequencyX + at),
+                                              Float(LightValue_FluctuationInitPhaseX + at),
+                                              static_cast<f32>(Bool(LightValue_IsFluctuationPhaseRandomXEnabled + at)), random18);
+            angle = std::fma(wave, kLightPi, angle);
+        }
+        const f32 speed =
+            std::fma(means[axis], Float(LightValue_RandomRotationSpeedX + at), Float(LightValue_RotationSpeedX + at));
+        const bool isTurned = (Bool(LightValue_IsRotationRandomXEnabled + at) & 1) != 0 && signRandoms[axis] >= 0.5f;
+        angle = std::fma(isTurned ? -speed : speed, elapsed, isTurned ? -angle : angle);
+        angles[axis] = std::fma(Float(LightValue_RandomInitialRotationX + at), spreadRandoms[axis] + -0.5f, angle);
+    }
+    return {angles[0], angles[1], angles[2]};
+}
+
+// The light's size (f_82bec130): ParticleScaleBaseValue, less a random part (the engine spreads every axis by the
+// randomness' x), times the set's, the emitter's and this frame's ParticleScaleAnimationValue, faded with the emitter
+nn::util::Float3 LightRenderer::CalcLightScale(const nn::vfx::ParticleAccessor& particle, nn::vfx::Emitter& emitter,
+                                               const nn::vfx::EmitterSet& set) const {
+    const auto particleFloat = [&](const nn::vfx::ParticleAttributeRef& attr) {
+        return *reinterpret_cast<const f32*>(GetParticleValue(particle, attr));
+    };
+    constexpr f32 kSame = 1.1920929e-07f;
+    const nn::util::Float3& randomness = Float3Value(LightValue_ParticleScaleRandomness);
+    const f32 random18 = particleFloat(emitter.GetSlot18Attribute());
+    const f32 random1c = particleFloat(emitter.GetSlot1cAttribute());
+    const f32 random20 = particleFloat(emitter.GetSlot20Attribute());
+    f32 spread[3];
+    if (std::fabs(randomness.x - randomness.y) < kSame && std::fabs(randomness.x - randomness.z) < kSame) {
+        spread[0] = spread[1] = spread[2] = randomness.x * 0.01f * random18;
+    } else {
+        const f32 percent = randomness.x * 0.01f;
+        spread[0] = random18 * percent;
+        spread[1] = random1c * percent;
+        spread[2] = random20 * percent;
+    }
+    const auto isOn = [](const s32* pType) { return pType != nullptr && *pType != 0; };   // (the engine reads them unchecked)
+    f32 fade = isOn(m_pScaleFadeInType) ? emitter.GetFadeValue() : 1.0f;
+    if (isOn(m_pScaleFadeOutType)) fade = emitter.GetFadeScale() * fade;
+    const nn::util::Float4& axes = set.GetAxisLengths();
+    const nn::util::Float4& particleScale = set.GetParticleScale();
+    const f32* pSetScale = set.GetScale();
+    const nn::util::Float3& emitterScale = emitter.GetScale();
+    const f32 outer[3] = {pSetScale[0] * axes.x * particleScale.x * emitterScale.x,
+                          pSetScale[1] * axes.y * particleScale.y * emitterScale.y,
+                          pSetScale[2] * axes.z * particleScale.z * emitterScale.z};
+    const nn::util::Float3& base = Float3Value(LightValue_ParticleScaleBaseValue);
+    return {(1.0f - spread[0]) * fade * base.x * (outer[0] * m_ScaleAnimation.x),
+            ((1.0f - spread[1]) * outer[1]) * (fade * m_ScaleAnimation.y * base.y),
+            ((1.0f - spread[2]) * outer[2]) * (fade * m_ScaleAnimation.z * base.z)};
+}
+
 // The light at the particle (towards the camera by CameraOffset), coloured by the particle, the set and the fades
 void LightRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn::vfx::ParticleCalcInfo& info) {
     if (info.pEmitter == nullptr || info.pEmitterSet == nullptr || !AreLightsOn()) return;
@@ -540,7 +838,8 @@ void LightRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
 
     const auto& local =
         *reinterpret_cast<const nn::util::Float3*>(GetParticleValue(particle, emitter.GetPositionAttribute()));
-    nn::util::Float3 position = TransformPoint(emitter.CalcParticleEmitterMatrix(particle), local);   // f_805eabe0
+    const nn::util::MatrixColumnMajor4x3f matrix = emitter.CalcParticleEmitterMatrix(particle);   // f_805eabe0
+    nn::util::Float3 position = TransformPoint(matrix, local);
     const f32* pCamera = s_pVfxGsys->cameraEye;
     nn::util::Float3 toCamera{pCamera[0] - position.x, pCamera[1] - position.y, pCamera[2] - position.z};
     f32 length = std::sqrt(toCamera.x * toCamera.x + toCamera.y * toCamera.y + toCamera.z * toCamera.z);
@@ -624,6 +923,76 @@ void LightRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
         }
         WriteLightColor(*pNavi, red, green, blue, alpha, radius);
         pNavi->attenuationStart = Float(LightValue_AttenuationStartDistance);
+        return;
+    }
+    if (type == LightType_Spot) {
+        auto* pSpot = CastLight<VfxSpotLight>(pLight, &engine::pVfxSpotLightType);
+        if (pSpot == nullptr) {
+            pLight->flags132 = lightFlags & ~Flag132_Shown;
+            return;
+        }
+        if (!IsNan3(position)) pSpot->position = position;
+        WriteLightColor(*pSpot, red, green, blue, alpha, radius);
+        const f32 inner = Float(LightValue_SpotlightInnerAngleDegree) * kDegreeToRadian;
+        const f32 outer = Float(LightValue_SpotlightOuterAngleDegree) * kDegreeToRadian;
+        SetSpotInnerAngle(*pSpot, inner);
+        SetSpotOuterAngle(*pSpot, outer);
+        pSpot->unk16c = 0;
+        pSpot->direction = CalcSpotDirection(matrix, local, position, CalcRotation(CalcParticleRotation(particle, emitter)));
+        return;
+    }
+    if (type == LightType_Line) {
+        const nn::util::Float3 angles = CalcParticleRotation(particle, emitter);
+        const nn::util::MatrixColumnMajor4x3f unit = emitter.CalcParticleEmitterRotation(particle);   // f_805ec920
+        UpdateScaleAnimation(at);
+        const nn::util::Float3 scale = CalcLightScale(particle, emitter, set);
+        const bool isAlongY = Bool(LightValue_IsBindingLightToAxisYEnabled) != 0;
+        auto* pLine = CastLight<VfxLineLight>(pLight, &engine::pVfxLineLightType);
+        if (pLine == nullptr) return;   // (the engine leaves it shown)
+        if (!IsNan3(position)) {
+            const nn::util::Float3 end = CalcLineEnd(unit, local, angles, isAlongY ? scale.y : 0.0f, isAlongY ? 0.0f : scale.z);
+            if (!IsNan3(end)) {
+                pLine->start = position;
+                pLine->end = end;
+            }
+        }
+        WriteLightColor(*pLine, red, green, blue, alpha, radius);
+        return;
+    }
+    if (type == LightType_Volume) {   // no colour: the scene draws the box by its own values
+        auto* pVolume = CastLight<VfxLightVolume>(pLight, &engine::pVfxLightVolumeType);
+        if (pVolume == nullptr) {
+            pLight->flags132 = lightFlags & ~Flag132_Shown;
+            return;
+        }
+        if (!IsNan3(position)) {
+            pVolume->position = position;
+            pVolume->flags |= 1;
+        }
+        // the particle's turn, then the emitter's matrix (as rows), its axes made unit length, back to angles
+        const Rotation3 turn = CalcRotation(CalcParticleRotation(particle, emitter));
+        f32 rows[3][3];
+        for (s32 i = 0; i < 3; ++i) {
+            for (s32 j = 0; j < 3; ++j) {
+                const nn::util::Float4& column = matrix.c[j];
+                rows[i][j] = std::fma(column.z, turn.m[i][2], std::fma(column.y, turn.m[i][1], column.x * turn.m[i][0]));
+            }
+        }
+        for (s32 j = 0; j < 3; ++j) Normalize(rows[0][j], rows[1][j], rows[2][j]);   // f_82833410
+        pVolume->rotation = CalcEulerAngles(rows);
+        pVolume->flags |= 1;
+        UpdateScaleAnimation(at);
+        pVolume->scale = CalcLightScale(particle, emitter, set);
+        pVolume->flags |= 1;
+        if (m_pValues[LightValue_AmplifierStartChangeDist] != nullptr) {
+            pVolume->amplifierStart = Float3Value(LightValue_AmplifierStartChangeDist);
+        }
+        if (m_pValues[LightValue_AmplifierEndChangeDist] != nullptr) {
+            pVolume->amplifierEnd = Float3Value(LightValue_AmplifierEndChangeDist);
+        }
+        if (m_pValues[LightValue_AmplifierInitAmplifyCoef] != nullptr) {
+            pVolume->amplifierCoef = Float(LightValue_AmplifierInitAmplifyCoef);
+        }
         return;
     }
     auto* pPoint = CastLight<VfxPointLight>(pLight, &engine::pVfxPointLightType);
