@@ -202,11 +202,16 @@ cp ounce/target/release/ounce work/wt/golden/ounce/target/release/   # (ounce fi
 cd work/wt/golden
 ./ounce/target/release/ounce build oot --exclusive
 ./ounce/target/release/ounce test oot --name kokiri --golden-reset --exclusive   # the set starts anew
-./ounce/target/release/ounce test oot --name kokiri --golden --exclusive         # a second run: Navi flies about
+for i in 1 2 3 4 5; do ./ounce/target/release/ounce test oot --name kokiri --golden --exclusive; done
 ./ounce/target/release/ounce test oot --name kokiri_outdoor --golden-reset --exclusive
-./ounce/target/release/ounce test oot --name kokiri_outdoor --golden --exclusive
+for i in 1 2 3; do ./ounce/target/release/ounce test oot --name kokiri_outdoor --golden --exclusive; done
 cd - && git worktree remove --force work/wt/golden
 ```
+
+Navi flies about and the camera drifts while Link stands, so a shot differs from run to run: kokiri needs about six
+golden runs before a run of the same build passes every time, kokiri_outdoor four. Two were not enough. A test with
+`--name` (`kokiri_menu`, `market`, `options_menu`) is re-recorded the same way when `ounce verify --level full` fails
+it on old goldens.
 
 `--golden-reset` keeps the old `golden.json` and `known.txt` beside the new ones as `*.before-reset`. Then run
 `ounce test oot --exclusive` from your checkout: its `golden:` line names the build `v0.9-<n>-g<commit>`, with no `-dirty`.

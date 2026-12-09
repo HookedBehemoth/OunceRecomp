@@ -36,6 +36,7 @@ mod static_llvm;
 mod sdl;
 mod sysroot;
 mod textures;
+mod verify;
 #[cfg(feature = "clang")]
 mod version;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -68,9 +69,15 @@ const HELP: &str = "ounce <command> ...
                                          --superluminal: a Superluminal CPU capture of the run (paths.superluminal)
                                          --core: keep the system's core dump of a crash (off: the game ends at
                                          once); a crash writes the run folder's crash.txt either way
-  test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--core] [--set key=value]...
+  test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--core] [--run <folder>] [--set key=value]...
                                          a smoke test of games/<game>/tests.toml (without --name: its default ones):
                                          a short headless run against the golden runs, then a verdict
+                                         --run: the run folder's name (default test-<test>), for one test
+  verify <game> [--level quick|standard|full] [--exclusive]
+                                         the checks a change passes before it lands (docs/agents.md): quick = the
+                                         build, libs' tests and lint, ounce's tests; standard = + the default smoke
+                                         tests; full = + the other smoke tests and a crash on purpose; a summary in
+                                         work/<game>/verify.txt
   profile <game> [--scene S]... [--size WxH] [--frames N] [--shaders] [--census <stages.jsonl>] [--superluminal <capture>]
                                          the scenes of games/<game>/profile.toml, a headless benchmark each: frame
                                          time, CPU a frame by part, GPU a frame by pass; --shaders adds a per-draw run
@@ -83,7 +90,7 @@ const HELP: &str = "ounce <command> ...
                                          limits.cache_days, limits.run_free_mem_gb,
                                          limits.build_mem)
   tool ...                               the low-level commands (ounce tool help)
-build, run, test, profile and tool also take:
+build, run, test, verify, profile and tool also take:
   --exclusive                            one build or game run at a time on this PC: waits for the others (a child
                                          ounce of the one holding it goes on); never wrap ounce in flock
   --mem <size>                           runs in a systemd user scope capped at <size> (MemoryMax, no swap); an
@@ -184,6 +191,10 @@ fn stage(key: &str, what: &str) {
 /// `--exclusive` and `--mem <size>` of build, run and test, taken out of the arguments: the memory-capped scope (ounce
 /// runs again inside it), then the lock, before the command runs (exclusive.rs).
 fn exclusive_flags(argv: &mut Vec<String>) {
+    // (verify gives --exclusive to each step it runs, verify.rs)
+    if argv.first().is_some_and(|c| c == "verify") {
+        return;
+    }
     let (mut exclusive, mut mem) = (false, None::<String>);
     let mut k = 1;
     while k < argv.len() {
@@ -228,6 +239,7 @@ fn main() {
         Some("build") => commands::build(&argv[1..]),
         Some("run") => commands::run(&argv[1..]),
         Some("test") => commands::test(&argv[1..]),
+        Some("verify") => verify::command(&argv[1..]),
         Some("profile") => profile::command(&argv[1..]),
         Some("probe") => probe::command(),
         Some("dump") => dump::command(&argv[1..]),

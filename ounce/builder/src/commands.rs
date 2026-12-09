@@ -337,7 +337,7 @@ pub fn test(args: &[String]) {
     let (layout, game, rest) = game_args("test", args);
     let config = config();
     let (mut names, mut golden, mut reset, mut keep, mut set) = (game.default_tests.clone(), false, false, false, Vec::new());
-    let (mut kept, mut core) = (false, false);
+    let (mut kept, mut core, mut run_name) = (false, false, None::<String>);
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().unwrap_or_else(|| fail(format!("{a} wants a value")));
@@ -348,6 +348,7 @@ pub fn test(args: &[String]) {
             "--keep-shots" => keep = true,
             "--golden-kept" => kept = true,
             "--core" => core = true,
+            "--run" => run_name = Some(val()),
             "--set" => set.push(switch(&val())),
             _ => fail(format!("test: what is {a}? (ounce help)")),
         }
@@ -362,8 +363,13 @@ pub fn test(args: &[String]) {
     if names.len() > 1 && (golden || kept) {
         fail(format!("test: --golden and --golden-kept are for one test: pass --name, one of {}", names.join(", ")));
     }
+    if names.len() > 1 && run_name.is_some() {
+        fail(format!("test: --run names one test's run folder: pass --name, one of {}", names.join(", ")));
+    }
     let mut pass = true;
     for name in &names {
+        // (the run folder: test-<name>, or --run's, so a check's run leaves the test's own alone)
+        let run_name = run_name.clone().unwrap_or_else(|| format!("test-{name}"));
         let Some(t) = game.tests.get(name) else {
             fail(format!("test: no test {name} for {} (games/{}/tests.toml has {})", game.name, game.name, tests.join(", ")))
         };
@@ -379,7 +385,7 @@ pub fn test(args: &[String]) {
         };
         let gd = layout.golden(&config).join(name);
         if kept {
-            let dir = layout.run_dir(&format!("test-{name}"));
+            let dir = layout.run_dir(&run_name);
             if !dir.join("shots").is_dir() {
                 fail(format!("test: {} has no shots (run with --keep-shots first)", dir.display()));
             }
@@ -397,7 +403,7 @@ pub fn test(args: &[String]) {
         let o = ounce_core::run::Options {
             headless: true,
             seconds: Some(t.seconds),
-            name: Some(format!("test-{name}")),
+            name: Some(run_name),
             shot_every: Some(120),
             set: settings,
             core,
