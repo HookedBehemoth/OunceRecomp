@@ -296,6 +296,9 @@ struct ResourceUnit {
     void DropHolder();
     /// Its allocator's memory added to its source's counts, each once (f_801b6540)
     void CountMemory();
+    /// A unit popped off the manager's count ring: with an allocator, the allocator told (SettleAllocator), the unit
+    /// marked counted and its memory counted; true (resource_unit_count_queued)
+    bool CountQueued();
     /// Its allocator's memory: the owner's paged heap's block, else the allocator's own size
     u64 GetMemorySize() const;
 
@@ -428,6 +431,18 @@ struct LoadJobArg : engine::JobArg {
 static_assert(offsetof(LoadJobArg, pHandle) == 0x48);
 static_assert(offsetof(LoadJobArg, isOwned) == 0x60);
 static_assert(sizeof(LoadJobArg) == 0x68);
+
+/// A pool's job that holds a handle (the engine's base of the manager's pool jobs)
+struct HandleJob : engine::PoolJob {
+    u8 unk98[0xa0 - 0x98];
+    Handle handle;   // +0xa0
+
+    /// Its own part of the run (PoolJob::OnRun's default): the handle's unit let go, as Handle::Unload does, on the
+    /// manager's main thread: one holder less (ChangeUnitHolders), the unit's release queued when none is left;
+    /// elsewhere by an "Unload(ForSync)" job for the main thread (job_release_handle)
+    void ReleaseHandle();
+};
+static_assert(offsetof(HandleJob, handle) == 0xa0);
 
 /// A table of objects, one per thread, made on a thread's first ask (not ported)
 struct ThreadContextTable;
@@ -750,6 +765,9 @@ public:
     ResourceUnit* AllocateUnit(const UnitAllocArg& arg);
     /// The unit let go by a holder: the last one puts it back on the free ring (f_801adf90)
     void ReleaseUnit(ResourceUnit& unit);
+    /// The count ring's units counted (ResourceUnit::CountQueued) until it is empty, then the message's tag given to
+    /// TeardownUnit; its answer (resource_count_ring_drain: a JobFunctionGroup's function)
+    bool DrainCountRing(engine::JobRunMessage::Info& info);
 
     FactoryTable* pFactories;                        // +0x000
     u8 unk008[8];
@@ -786,7 +804,10 @@ public:
     u8 unitLoadDoneListener[0x10]; // +0x210
     u8 unk220[0x240 - 0x220];
     u8 secondJobGroup[0x10];       // +0x240
-    u8 unk250[0x2c0 - 0x250];
+    u8 unk250[0x260 - 0x250];
+    u8 unloadGroup[0x10];          // +0x260: the "Unload(ForSync)" jobs' group and done listener
+    u8 unloadDoneListener[0x10];   // +0x270
+    u8 unk280[0x2c0 - 0x280];
     u8 releaseGroup[0x10];         // +0x2c0: the units' release jobs'
     u8 releaseDoneListener[0x10];  // +0x2d0
     u8 unk2e0[0x320 - 0x2e0];
@@ -821,6 +842,8 @@ static_assert(offsetof(ResourceMgr, pSecondQueue) == 0xa8);
 static_assert(offsetof(ResourceMgr, pClearCachesJob) == 0x1c0);
 static_assert(offsetof(ResourceMgr, unitLoadGroup) == 0x1f0);
 static_assert(offsetof(ResourceMgr, secondJobGroup) == 0x240);
+static_assert(offsetof(ResourceMgr, unloadGroup) == 0x260);
+static_assert(offsetof(ResourceMgr, unloadDoneListener) == 0x270);
 static_assert(offsetof(ResourceMgr, releaseGroup) == 0x2c0);
 static_assert(offsetof(ResourceMgr, clearCachesGroup) == 0x320);
 static_assert(offsetof(ResourceMgr, units) == 0x3f8);
@@ -913,5 +936,14 @@ sead::Heap* MakeOwnHeap(sead::Heap* pHeap, sead::Heap* pOwnHeap, s32 alignment);
 void DestroyPoolObject(sead::Heap* pObject);
 /// A unit's job told it was allocated (its virtual function +0x20; the engine's own answers true)
 bool PrepareUnitJob(engine::Job& job, void* pScratch);
+/// The unit's holders changed by the count under the units' trees' lock; with none left the unit leaves its tree
+/// (resource_unit_change_holders)
+void ChangeUnitHolders(ResourceUnit& unit, s32 count);
+/// The unit's release queued to the manager's release jobs (resource_mgr_queue_unit_release)
+void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit);
+/// What the count ring's drain ends with: the unit of the message's tag torn down (resource_unit_teardown); its answer
+bool TeardownUnit(u64 tag);
+/// The allocator told before its memory is counted (its virtual function +0x28)
+void SettleAllocator(void* pAllocator);
 
 }  // namespace engine::res

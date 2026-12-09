@@ -122,6 +122,17 @@ struct TestQueue {
     }
 };
 
+s32 g_GroupTells = 0;                     // TellJobGroup
+void* g_pToldGroup = nullptr;
+engine::JobRunMessage::Info g_GroupInfo = {};
+s32 g_OnRuns = 0;                         // PoolJob::OnRun, and the group's tells before it
+s32 g_GroupTellsAtOnRun = -1;
+s32 g_FunctionCalls = 0;                  // CallJobGroupFunction / CallJobGroupMember
+const void* g_pCalledFunction = nullptr;
+void* g_pCalledObject = nullptr;
+engine::JobRunMessage::Info* g_pCalledInfo = nullptr;
+bool g_FunctionResult = true;
+
 void InitJob(engine::Job& job) { nn::os::InitializeLightEvent(&job.doneEvent, false, nn::os::EventClearMode_ManualClear); }
 
 }  // namespace
@@ -168,6 +179,28 @@ void TellPhysicsMember(void* pMember) {
     g_pPhysicsMember = pMember;
 }
 PoolJob* CastPoolJob(Job* pJob) { return g_CastsPool ? static_cast<PoolJob*>(pJob) : nullptr; }
+void TellJobGroup(void* pGroup, JobRunMessage::Info& info) {
+    ++g_GroupTells;
+    g_pToldGroup = pGroup;
+    g_GroupInfo = info;
+}
+void PoolJob::OnRun() {
+    ++g_OnRuns;
+    g_GroupTellsAtOnRun = g_GroupTells;
+}
+bool CallJobGroupFunction(void* pFunction, JobRunMessage::Info& info) {
+    ++g_FunctionCalls;
+    g_pCalledFunction = pFunction;
+    g_pCalledInfo = &info;
+    return g_FunctionResult;
+}
+bool CallJobGroupMember(const void* pFunction, void* pObject, JobRunMessage::Info& info) {
+    ++g_FunctionCalls;
+    g_pCalledFunction = pFunction;
+    g_pCalledObject = pObject;
+    g_pCalledInfo = &info;
+    return g_FunctionResult;
+}
 bool JobThread::SendMessage(u64 message, s32 blockType) {
     ++g_Sends;
     g_pLastSent = this;
@@ -718,7 +751,98 @@ void TestRunOnThread() {
     NN_TEST_CHECK(p.pool.lists[1].size() == 0);
 }
 
+// sead::Thread's send: none of message 0, while quitting or terminated, nor of the quit message; a nonblocking send
+// fails on a full queue; a blocking one puts it there
+void TestSendThreadMessage() {
+    engine::JobThread thread{};
+    u64 buffer[1] = {};
+    nn::os::InitializeLightMessageQueue(&thread.messages, buffer, 1);
+    thread.quitMessage = kQuit;
+    NN_TEST_CHECK(!thread.SendThreadMessage(0, 1) && !thread.SendThreadMessage(kQuit, 1));
+    thread.state = engine::JobThread::State_Quitting;
+    NN_TEST_CHECK(!thread.SendThreadMessage(5, 1));
+    thread.state = engine::JobThread::State_Terminated;
+    NN_TEST_CHECK(!thread.SendThreadMessage(5, 0));
+    thread.state = 2;
+    NN_TEST_CHECK(thread.SendThreadMessage(5, 1) && !thread.SendThreadMessage(6, 1));
+    u64 received = 0;
+    NN_TEST_CHECK(nn::os::TryReceiveLightMessageQueue(&received, &thread.messages) && received == 5);
+    NN_TEST_CHECK(thread.SendThreadMessage(7, 0));
+    NN_TEST_CHECK(nn::os::TryReceiveLightMessageQueue(&received, &thread.messages) && received == 7);
+}
+
+// The engine queue's own lock: its mutex
+void TestLockOwn() {
+    engine::JobQueue queue{};
+    nn::os::InitializeMutex(&queue.mutex, false, 0);
+    queue.LockOwn();
+    NN_TEST_CHECK(nn::os::IsMutexLockedByCurrentThread(&queue.mutex));
+    queue.UnlockOwn();
+    NN_TEST_CHECK(!nn::os::IsMutexLockedByCurrentThread(&queue.mutex));
+}
+
+// A job's group told its tag, priority and Flag0a_Unk0 (none without a group); a pool job's run tells it, then runs its
+// own part; the function group calls its function (none: false); the member group calls the member function on the
+// adjusted object, from the object's table when it is virtual (none without object or function)
+void TestTellGroup() {
+    ResetCounts();
+    g_GroupTells = 0;
+    g_OnRuns = 0;
+    engine::PoolJob job{};
+    job.tag = 0x77;
+    job.priority = 3;
+    job.unk0a = 0xff;
+    job.TellGroup();
+    NN_TEST_CHECK(g_GroupTells == 0);
+    u8 group[0x10] = {};
+    job.pGroup = group;
+    job.TellGroup();
+    NN_TEST_CHECK(g_GroupTells == 1 && g_pToldGroup == group && g_GroupInfo.tag == 0x77);
+    NN_TEST_CHECK(g_GroupInfo.priority == 3 && g_GroupInfo.isUnk0 == 1);
+    job.Run();
+    NN_TEST_CHECK(g_GroupTells == 2 && g_OnRuns == 1 && g_GroupTellsAtOnRun == 2);
+    job.pGroup = nullptr;
+    job.Run();
+    NN_TEST_CHECK(g_GroupTells == 2 && g_OnRuns == 2);
+
+    engine::JobRunMessage::Info info = {0x55, 1, 0};
+    g_FunctionCalls = 0;
+    engine::JobFunctionGroup functions{};
+    NN_TEST_CHECK(!functions.Tell(info) && g_FunctionCalls == 0);
+    s32 function = 0;
+    functions.pFunction = &function;
+    g_FunctionResult = false;
+    NN_TEST_CHECK(!functions.Tell(info) && g_FunctionCalls == 1 && g_pCalledFunction == &function && g_pCalledInfo == &info);
+    g_FunctionResult = true;
+    NN_TEST_CHECK(functions.Tell(info) && g_FunctionCalls == 2);
+
+    struct Object {
+        const void* const* pVirtuals;
+        u8 unk08[8];
+    };
+    s32 member = 0;
+    const void* const table[3] = {nullptr, nullptr, &member};
+    Object objects[2] = {};
+    objects[1].pVirtuals = table;
+    engine::JobMemberGroup members{};
+    NN_TEST_CHECK(!members.Tell(info) && g_FunctionCalls == 2);   // no object
+    members.pObject = &objects[0];
+    NN_TEST_CHECK(!members.Tell(info) && g_FunctionCalls == 2);   // no function
+    members.function = reinterpret_cast<u64>(&function);
+    members.adjustment = static_cast<s64>(sizeof(Object)) * 2;
+    NN_TEST_CHECK(members.Tell(info) && g_FunctionCalls == 3 && g_pCalledFunction == &function);
+    NN_TEST_CHECK(g_pCalledObject == &objects[1] && g_pCalledInfo == &info);
+    members.function = 2 * sizeof(void*);   // virtual: the adjusted object's table's third
+    members.adjustment = static_cast<s64>(sizeof(Object)) * 2 + 1;
+    NN_TEST_CHECK(members.Tell(info) && g_FunctionCalls == 4 && g_pCalledFunction == &member && g_pCalledObject == &objects[1]);
+    members.function = 0;   // virtual at offset 0: called (its table's first)
+    NN_TEST_CHECK(members.Tell(info) && g_FunctionCalls == 5 && g_pCalledFunction == nullptr);
+}
+
 int main() {
+    TestSendThreadMessage();
+    TestLockOwn();
+    TestTellGroup();
     TestPush();
     TestMoveLevel();
     TestWakeThreads();

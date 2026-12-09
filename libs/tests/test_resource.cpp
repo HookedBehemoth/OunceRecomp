@@ -69,6 +69,17 @@ engine::res::ThreadContextTable* const g_pTables[3] = {
 };
 void* g_pContexts[3] = {};
 engine::res::ResourceListener g_Listener;
+s32 g_HolderChanges = 0;                    // ChangeUnitHolders: the calls, the count, the holders it leaves
+s32 g_HolderCount = 0;
+s32 g_HoldersAfter = 0;
+s32 g_UnitReleases = 0;                     // QueueUnitRelease
+engine::res::ResourceMgr* g_pReleaseMgr = nullptr;
+engine::res::ResourceUnit* g_pReleasedUnit = nullptr;
+s32 g_Teardowns = 0;                        // TeardownUnit: the calls, the tag, the answer
+u64 g_TeardownTag = 0;
+bool g_TeardownResult = true;
+s32 g_AllocatorSettles = 0;                 // SettleAllocator
+void* g_pSettledAllocator = nullptr;
 
 using engine::res::Handle;
 using engine::res::ResourceMgr;
@@ -188,6 +199,17 @@ void ResetCounts() {
     g_ListenerRequests = 0;
     g_Destroys = 0;
     g_pDestroyed = nullptr;
+    g_HolderChanges = 0;
+    g_HolderCount = 0;
+    g_HoldersAfter = 0;
+    g_UnitReleases = 0;
+    g_pReleaseMgr = nullptr;
+    g_pReleasedUnit = nullptr;
+    g_Teardowns = 0;
+    g_TeardownTag = 0;
+    g_TeardownResult = true;
+    g_AllocatorSettles = 0;
+    g_pSettledAllocator = nullptr;
     g_pListenerPath = nullptr;
     for (void*& pContext : g_pContexts) pContext = nullptr;
 }
@@ -975,6 +997,76 @@ void TestRequestLoad() {
     }
 }
 
+// A pool job's handle let go: on the main thread one holder less and, none left, the unit's release queued (its path
+// ended); a holder left or the unit's own hold: not queued; elsewhere an "Unload(ForSync)" job for the main thread
+void TestReleaseHandle() {
+    ResetCounts();
+    Fixture f;
+    ResourceMgr& mgr = *f.pMgr;
+    ResourceUnit& unit = f.units[2];
+    engine::res::HandleJob job{};
+    job.handle.flags = 0;   // not requested: nothing
+    job.handle.pUnit = &unit;
+    job.ReleaseHandle();
+    NN_TEST_CHECK(job.handle.pUnit == &unit && g_HolderChanges == 0 && g_Requests == 0);
+
+    nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0x3000);   // the main thread
+    Fixture::Hold(job.handle, unit, 0);
+    job.ReleaseHandle();
+    NN_TEST_CHECK((job.handle.flags & Handle::StateMask) == Handle::State_Released && job.handle.pUnit == nullptr);
+    NN_TEST_CHECK(g_HolderChanges == 1 && g_HolderCount == -1 && g_UnitReleases == 1);
+    NN_TEST_CHECK(g_pReleaseMgr == &mgr && g_pReleasedUnit == &unit && f.paths[2][7] == '\0' && g_Requests == 0);
+    g_HoldersAfter = 1;   // a holder left
+    Fixture::Hold(job.handle, unit, 0);
+    job.ReleaseHandle();
+    NN_TEST_CHECK(g_HolderChanges == 2 && g_UnitReleases == 1);
+    g_HoldersAfter = 0;   // the unit's own hold
+    unit.flags05 = ResourceUnit::Flag05_SelfHeld;
+    Fixture::Hold(job.handle, unit, 0);
+    job.ReleaseHandle();
+    NN_TEST_CHECK(g_HolderChanges == 3 && g_UnitReleases == 1);
+    unit.flags05 = 0;
+    job.handle.flags = Handle::Flag_Requested;   // no unit: only marked
+    job.handle.pUnit = nullptr;
+    job.ReleaseHandle();
+    NN_TEST_CHECK(g_HolderChanges == 3 && (job.handle.flags & Handle::StateMask) == Handle::State_Released);
+
+    nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0);   // another thread: a job
+    Fixture::Hold(job.handle, unit, 0);
+    job.ReleaseHandle();
+    NN_TEST_CHECK(job.handle.pUnit == nullptr && g_HolderChanges == 3 && g_Requests == 1 && g_pSubmitPool == mgr.pJobPool);
+    NN_TEST_CHECK(g_Submit.pJob == nullptr && g_Submit.pTicket == nullptr && g_Job.priority == 5 && g_Job.signals == 1);
+    NN_TEST_CHECK(g_Job.isWaited == 1 && g_Job.pThread == mgr.pMainThread && g_Job.pQueue == nullptr);
+    NN_TEST_CHECK(g_Job.pGroup == mgr.unloadGroup && g_Job.pDoneListener == mgr.unloadDoneListener && g_Job.pRunListener == nullptr);
+    NN_TEST_CHECK(g_Job.tag == reinterpret_cast<u64>(&unit) && std::strcmp(g_Job.pName, "Unload(ForSync)") == 0);
+    NN_TEST_CHECK(g_Job.pLabel == engine::pEmptyString && g_Job.pHandle == nullptr && g_Job.pRequest == nullptr && !g_Job.isOwned);
+    NN_TEST_CHECK(g_Job.pVirtuals == engine::res::s_LoadJobArgVirtuals);
+}
+
+// The count ring drained: each unit with an allocator told, marked and counted; then the message's tag torn down, its
+// answer given back
+void TestDrainCountRing() {
+    ResetCounts();
+    Fixture f;
+    ResourceMgr& mgr = *f.pMgr;
+    engine::res::ResourceSource source = {};
+    s32 allocator = 0;
+    f.units[1].pSource = &source;
+    f.units[1].pAllocator = &allocator;
+    f.units[3].pSource = &source;   // no allocator: untouched
+    g_AllocatorSize = 0x40;
+    NN_TEST_CHECK(mgr.countUnits.Push(2) && mgr.countUnits.Push(4));
+    engine::JobRunMessage::Info info = {0x1234, 3, 1};
+    g_TeardownResult = false;
+    NN_TEST_CHECK(!mgr.DrainCountRing(info));
+    NN_TEST_CHECK(g_AllocatorSettles == 1 && g_pSettledAllocator == &allocator && f.paths[1][7] == '\0');
+    NN_TEST_CHECK((f.units[1].flags0c & ResourceUnit::Flag0c_Counted) != 0 && source.countedSizes[0] == 0x40);
+    NN_TEST_CHECK(f.units[3].flags0c == 0 && f.paths[3][7] == 'p' && g_Teardowns == 1 && g_TeardownTag == 0x1234);
+    NN_TEST_CHECK(mgr.countUnits.Pop(nullptr, true) == 0);
+    g_TeardownResult = true;
+    NN_TEST_CHECK(mgr.DrainCountRing(info) && g_Teardowns == 2 && g_AllocatorSettles == 1);
+}
+
 // WaitLoad: a pending ticket waited; the unit's path ended; a loader thread runs the second job, the others wait for it
 void TestWaitLoad() {
     ResetCounts();
@@ -1497,6 +1589,7 @@ void SubmitJob(JobPool* pPool, JobSubmit& submit) {
     g_Submit = submit;
     const auto& job = static_cast<const engine::res::LoadJobArg&>(*submit.pArg);
     g_Job = job;
+    if (job.pHandle == nullptr) return;   // (an unload: no request)
     g_Request = *job.pRequest;
     g_pRequestPath = job.pLabel;
     Handle& handle = *job.pHandle;
@@ -1531,6 +1624,27 @@ void JobQueue::WakeThreads(s8 threadLevel, const JobThread*) {
 void JobQueue::Lock() { ++g_QueueLocks; }
 void JobQueue::Unlock() { ++g_QueueUnlocks; }
 }  // namespace engine
+namespace engine::res {
+void ChangeUnitHolders(ResourceUnit& unit, s32 count) {
+    ++g_HolderChanges;
+    g_HolderCount = count;
+    unit.holders = g_HoldersAfter;
+}
+void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit) {
+    ++g_UnitReleases;
+    g_pReleaseMgr = &mgr;
+    g_pReleasedUnit = &unit;
+}
+bool TeardownUnit(u64 tag) {
+    ++g_Teardowns;
+    g_TeardownTag = tag;
+    return g_TeardownResult;
+}
+void SettleAllocator(void* pAllocator) {
+    ++g_AllocatorSettles;
+    g_pSettledAllocator = pAllocator;
+}
+}  // namespace engine::res
 const char engine::pEmptyString[] = "";
 
 int main() {
@@ -1550,6 +1664,8 @@ int main() {
     TestLoad();
     TestFillRequest();
     TestRequestLoad();
+    TestReleaseHandle();
+    TestDrainCountRing();
     TestWaitLoad();
     TestFinishUnit();
     TestCountMemory();

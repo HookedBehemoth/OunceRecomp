@@ -57,6 +57,14 @@
      TryDecompFromDevice: the first chunk read into the workspace and decoded at once when it is the whole file, else
      chunk by chunk by the decoding thread; its decoding, the header's reads, the context's init, the handle's read
      and the status map inlined). The thread's stream decoder is the game's.
+   - The defaults the engine's code runs inline when an object's table has them (libs/src/engine: engine_JobQueue.cpp,
+     engine_JobThread.cpp, engine_Resource.cpp; hrhost/game_resource.cpp compares the table's function as the
+     engine's code does): job_queue_lock_own / job_queue_unlock_own (JobQueue::LockOwn / UnlockOwn: the queue's mutex),
+     sead_thread_send_message (JobThread::SendThreadMessage), job_pool_run (PoolJob::Run), job_tell_group
+     (Job::TellGroup), job_release_handle (HandleJob::ReleaseHandle), job_function_group_tell (JobFunctionGroup::Tell),
+     job_member_group_tell (JobMemberGroup::Tell), resource_count_ring_drain (ResourceMgr::DrainCountRing) and
+     resource_unit_count_queued (ResourceUnit::CountQueued). The units' load group, the units' holders and release,
+     their teardown and the allocator are the game's.
 */
 #include "hos.h"
 #include "patches.h"
@@ -333,4 +341,37 @@ PATCH_FUNC(0x80108da0, word(0xd503237f), body(0x3cd1321faa2ae535), aapcs, x0, se
            as(x1, arg), as(x2, resource), as(x3, out_size), as(x4, out_alloc_size), as(x5, out_allocated)) {
     return (uint64_t)(uintptr_t)hr_host_sead_zstd_decomp_from_device(GP(decompressor), GP(arg), GP(resource), GP(out_size),
                                                                      GP(out_alloc_size), GP(out_allocated));
+}
+PATCH_FUNC(0x8071e270, word(0x9102c000), body(0xdc5c53d1c063f627), aapcs, none, job_queue_lock_own, as(x0, queue)) {
+    hr_host_job_queue_lock_own(GP(queue));
+}
+PATCH_FUNC(0x8071e260, word(0x9102c000), body(0xc3448324422a7388), aapcs, none, job_queue_unlock_own, as(x0, queue)) {
+    hr_host_job_queue_unlock_own(GP(queue));
+}
+PATCH_FUNC(0x801c5ea0, word(0xb4000241), body(0xb3df44b82fa647b4), aapcs, w0, sead_thread_send_message, as(x0, thread),
+           as(x1, message), as(w2, block_type)) {
+    return hr_host_sead_thread_send_message(GP(thread), message, block_type);
+}
+PATCH_FUNC(0x801b80a0, word(0xd503237f), body(0x171341fb25d9b08c), aapcs, none, job_pool_run, as(x0, job)) {
+    hr_host_job_pool_run(GP(job));
+}
+PATCH_FUNC(0x836e9e40, word(0xaa0003e9), body(0x26937324d6c95aa8), aapcs, none, job_tell_group, as(x0, job)) {
+    hr_host_job_tell_group(GP(job));
+}
+PATCH_FUNC(0x801b52d0, word(0xd503237f), body(0x20dfb6f40eff7575), aapcs, none, job_release_handle, as(x0, job)) {
+    hr_host_job_release_handle(GP(job));
+}
+PATCH_FUNC(0x801b6ed0, word(0xd503237f), body(0x53744c18ac6f3a69), aapcs, w0, job_function_group_tell, as(x0, group),
+           as(x1, info)) {
+    return hr_host_job_function_group_tell(GP(group), GP(info));
+}
+PATCH_FUNC(0x83bb8da0, word(0xf9400408), body(0xabb600c735f3d318), aapcs, w0, job_member_group_tell, as(x0, group),
+           as(x1, info)) {
+    return hr_host_job_member_group_tell(GP(group), GP(info));
+}
+PATCH_FUNC(0x81144d30, word(0xd503237f), body(0xb2cdc2378331659e), aapcs, w0, resource_count_ring_drain, as(x0, info)) {
+    return hr_host_resource_count_ring_drain(GP(info));
+}
+PATCH_FUNC(0x81144f10, word(0xf941c808), body(0x7f4b5f09135f8e97), aapcs, w0, resource_unit_count_queued, as(x0, unit)) {
+    return hr_host_resource_unit_count_queued(GP(unit));
 }

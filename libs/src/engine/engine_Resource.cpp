@@ -2,7 +2,8 @@
 // f_80387170, f_801adf90; the units' ring, free list and pool: f_801ae2a0, f_801aef70, the heap pool's free of
 // f_836e4b00; the queries f_80383bc0, f_836d7aa0, f_80717dd0, f_801b13c0, f_80387ce0, f_81038b90; the wait f_8080c610);
 // the manager's request (f_80383e80, f_836dc5b0); the resource made of the file (f_80387710) and its memory counted
-// (f_801b6540, f_803875b0)
+// (f_801b6540, f_803875b0; the count ring drained: resource_count_ring_drain, resource_unit_count_queued); a pool job's
+// handle let go (job_release_handle)
 #include "engine/engine_Resource.h"
 
 #include <cstring>
@@ -561,6 +562,43 @@ s32 ResourceMgr::RequestLoad(Handle& handle, const sead::SafeString& path, const
     return status;
 }
 
+void HandleJob::ReleaseHandle() {
+    if ((handle.flags & Handle::Flag_Requested) == 0) return;
+    handle.flags = static_cast<u8>((handle.flags & ~Handle::StateMask) | Handle::State_Released);
+    if (handle.ticket.pJob != nullptr) {
+        handle.ticket.Wait();
+        if (handle.pUnit == nullptr) {
+            handle.status = Handle::Status_NoUnit;
+            return;
+        }
+    } else if (handle.pUnit == nullptr) {
+        return;
+    }
+    ResourceUnit* pUnit = handle.pUnit;
+    ResourceMgr* pMgr = s_pResourceMgr;
+    const uintptr_t thread = GetCurrentThread();
+    handle.pUnit = nullptr;
+    if (reinterpret_cast<uintptr_t>(pMgr->pMainThread) != thread) {
+        LoadJobArg job;
+        job.pVirtuals = s_LoadJobArgVirtuals;
+        job.priority = 5;
+        job.pThread = pMgr->pMainThread;
+        job.pGroup = pMgr->unloadGroup;
+        job.tag = reinterpret_cast<u64>(pUnit);
+        job.pDoneListener = pMgr->unloadDoneListener;
+        job.pName = "Unload(ForSync)";
+        job.pLabel = engine::pEmptyString;
+        engine::JobSubmit submit;
+        submit.pArg = &job;
+        engine::SubmitJob(pMgr->pJobPool, submit);
+        return;
+    }
+    ChangeUnitHolders(*pUnit, -1);
+    if (pUnit->holders + ((pUnit->flags05 & ResourceUnit::Flag05_SelfHeld) != 0 ? 1 : 0) > 0) return;
+    pUnit->pPath[pUnit->pathCapacity - 1] = '\0';
+    QueueUnitRelease(*s_pResourceMgr, *pUnit);
+}
+
 u64 PagedHeap::GetBlockSize(uintptr_t address) {
     constexpr uintptr_t PageMask = 0xffff;
     nn::os::MutexType* pLock = (flags & Flag_Locked) != 0 ? &mutex : nullptr;
@@ -617,6 +655,25 @@ void ResourceMgr::QueueCount(ResourceUnit& unit) {
     const s32 index = GetUnitIndex(&unit);
     if (index == -1) return;
     countUnits.Push(static_cast<u64>(static_cast<s64>(index)) + 1);
+}
+
+bool ResourceMgr::DrainCountRing(engine::JobRunMessage::Info& info) {
+    for (;;) {
+        const s32 index = static_cast<s32>(countUnits.Pop(nullptr, true)) - 1;
+        if (index < 0) break;
+        const u32 unit = static_cast<u32>(index) < static_cast<u32>(units.count) ? static_cast<u32>(index) : 0;
+        units.pUnits[unit].CountQueued();
+    }
+    return TeardownUnit(info.tag);
+}
+
+bool ResourceUnit::CountQueued() {
+    if (pAllocator == nullptr) return true;
+    pPath[pathCapacity - 1] = '\0';
+    SettleAllocator(pAllocator);
+    flags0c |= Flag0c_Counted;
+    CountMemory();
+    return true;
 }
 
 void ResourceUnit::CountOrQueue(u32 flagsSeen) {

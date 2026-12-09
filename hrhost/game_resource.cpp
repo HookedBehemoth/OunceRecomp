@@ -104,6 +104,17 @@ void DestroyPoolObject(sead::Heap* pObject) {
     constexpr usize kVirtual_Destroy = 0x10 / sizeof(void*);
     engine::CallVirtual<void>("resource_heap_pool_destroy", kVirtual_Destroy, pObject);
 }
+void ChangeUnitHolders(ResourceUnit& unit, s32 count) {
+    CallGame<void>(GAME_FUNCTION(resource_unit_change_holders), &unit, count);
+}
+void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit) {
+    CallGame<void>(GAME_FUNCTION(resource_mgr_queue_unit_release), &mgr, &unit);
+}
+bool TeardownUnit(u64 tag) { return (CallGame<u32>(GAME_FUNCTION(resource_unit_teardown), tag) & 1) != 0; }
+void SettleAllocator(void* pAllocator) {
+    constexpr usize kVirtual_Settle = 0x28 / sizeof(void*);
+    engine::CallVirtual<void>("resource_allocator_settle", kVirtual_Settle, pAllocator);
+}
 bool PrepareUnitJob(engine::Job& job, void* pScratch) {
     constexpr usize kVirtual_Prepare = 0x20 / sizeof(void*);
     return engine::CallVirtual<bool>("resource_unit_job_prepare", kVirtual_Prepare, &job, pScratch);
@@ -127,17 +138,65 @@ PoolJob* CastPoolJob(Job* pJob) {
     const u64* pClass = GetClassDescription(g_pool_job_class, g_pool_job_class_guard, g_pool_job_class_virtuals);
     return engine::CallVirtual<PoolJob*>("pool_job_cast", 0, pJob, pClass);
 }
+namespace {
+
+/// Whether the object's table has the engine's function at the index (what the engine's code compares before it runs
+/// that function inline)
+bool HasVirtual(const void* pObject, usize index, void (*pDefault)(struct GuestContext*)) {
+    return engine::GetVirtual(pObject, index) == reinterpret_cast<const void*>(pDefault);
+}
+
+}  // namespace
+
 void Job::Fill(const JobArg& arg) {
     constexpr usize kVirtual_Fill = 0x28 / sizeof(void*);
     engine::CallVirtual<void>("job_fill", kVirtual_Fill, this, &arg);
 }
 bool JobThread::SendMessage(u64 message, s32 blockType) {
     constexpr usize kVirtual_SendMessage = 0x10 / sizeof(void*);
+    if (HasVirtual(this, kVirtual_SendMessage, f_sead_thread_send_message)) return SendThreadMessage(message, blockType);
     return engine::CallVirtual<bool>("job_thread_send", kVirtual_SendMessage, this, message, blockType);
 }
 void Job::Invoke() {
     constexpr usize kVirtual_Invoke = 0x30 / sizeof(void*);
+    if (HasVirtual(this, kVirtual_Invoke, f_job_pool_run)) return static_cast<PoolJob*>(this)->Run();
+    if (HasVirtual(this, kVirtual_Invoke, f_job_tell_group)) return TellGroup();
     engine::CallVirtual<void>("job_invoke", kVirtual_Invoke, this);
+}
+void PoolJob::OnRun() {
+    constexpr usize kVirtual_OnRun = 0x50 / sizeof(void*);
+    if (HasVirtual(this, kVirtual_OnRun, f_job_release_handle)) return static_cast<res::HandleJob*>(this)->ReleaseHandle();
+    if (HasVirtual(this, kVirtual_OnRun, f_job_on_run_none)) return;
+    engine::CallVirtual<void>("pool_job_on_run", kVirtual_OnRun, this);
+}
+void TellJobGroup(void* pGroup, JobRunMessage::Info& info) {
+    // (the engine's code calls the units' load group's function, resource_load_group_tell, directly: it reads registers
+    // a typed call cannot give, so it is called through the table, which has it)
+    if (HasVirtual(pGroup, 0, f_job_function_group_tell)) {
+        static_cast<JobFunctionGroup*>(pGroup)->Tell(info);
+        return;
+    }
+    if (HasVirtual(pGroup, 0, f_job_member_group_tell)) {
+        static_cast<JobMemberGroup*>(pGroup)->Tell(info);
+        return;
+    }
+    engine::CallVirtual<void>("job_group_tell", 0, pGroup, &info);
+}
+bool CallJobGroupFunction(void* pFunction, JobRunMessage::Info& info) {
+    if (pFunction == reinterpret_cast<const void*>(f_resource_count_ring_drain)) return res::s_pResourceMgr->DrainCountRing(info);
+    if (pFunction == reinterpret_cast<const void*>(f_resource_count_ring_drain_b)) {
+        return (CallGame<u32>(GAME_FUNCTION(resource_count_ring_drain_b), &info) & 1) != 0;
+    }
+    if (pFunction == reinterpret_cast<const void*>(f_resource_unit_load_of_tag)) {
+        return (CallGame<u32>(GAME_FUNCTION(resource_unit_load), info.tag, static_cast<const void*>(nullptr)) & 1) != 0;
+    }
+    return engine::CallCode<bool>("job_group_function", pFunction, &info);
+}
+bool CallJobGroupMember(const void* pFunction, void* pObject, JobRunMessage::Info& info) {
+    if (pFunction == reinterpret_cast<const void*>(f_resource_unit_release_run)) {
+        return (CallGame<u32>(GAME_FUNCTION(resource_unit_release_run), pObject, &info) & 1) != 0;
+    }
+    return engine::CallCode<bool>("job_group_member", pFunction, pObject, &info);
 }
 void Job::OnInvoked() {
     constexpr usize kVirtual_OnInvoked = 0x38 / sizeof(void*);
@@ -145,6 +204,8 @@ void Job::OnInvoked() {
 }
 void Job::Finish() {
     constexpr usize kVirtual_Finish = 0x40 / sizeof(void*);
+    if (HasVirtual(this, kVirtual_Finish, f_job_settle_ticket)) return static_cast<PoolJob*>(this)->SettleTicket();
+    if (HasVirtual(this, kVirtual_Finish, f_job_finish_none)) return;
     engine::CallVirtual<void>("job_finish", kVirtual_Finish, this);
 }
 void TellDoneListener(void* pListener, JobDoneResult& result, JobDoneMessage& message) {
@@ -165,10 +226,12 @@ void TellRunListener(void* pListener, JobRunMessage& message) {
 
 void JobQueue::Lock() {
     constexpr usize kVirtual_Lock = 0x20 / sizeof(void*);
+    if (HasVirtual(this, kVirtual_Lock, f_job_queue_lock_own)) return LockOwn();
     engine::CallVirtual<void>("job_queue_lock", kVirtual_Lock, this);
 }
 void JobQueue::Unlock() {
     constexpr usize kVirtual_Unlock = 0x28 / sizeof(void*);
+    if (HasVirtual(this, kVirtual_Unlock, f_job_queue_unlock_own)) return UnlockOwn();
     engine::CallVirtual<void>("job_queue_unlock", kVirtual_Unlock, this);
 }
 
@@ -451,4 +514,30 @@ extern "C" __attribute__((visibility("default"))) void* hr_host_sead_zstd_decomp
     return static_cast<sead::ZstdDecompressor*>(decompressor)
         ->TryDecompFromDevice(*static_cast<const sead::ResourceLoadArg*>(arg), static_cast<engine::res::Resource*>(resource),
                               static_cast<u32*>(out_size), static_cast<u32*>(out_alloc_size), static_cast<bool*>(out_allocated));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_queue_lock_own(void* queue) {
+    static_cast<engine::JobQueue*>(queue)->LockOwn();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_queue_unlock_own(void* queue) {
+    static_cast<engine::JobQueue*>(queue)->UnlockOwn();
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_sead_thread_send_message(void* thread, uint64_t message, uint32_t block_type) {
+    return static_cast<engine::JobThread*>(thread)->SendThreadMessage(message, static_cast<s32>(block_type)) ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_pool_run(void* job) { static_cast<engine::PoolJob*>(job)->Run(); }
+extern "C" __attribute__((visibility("default"))) void hr_host_job_tell_group(void* job) { static_cast<engine::Job*>(job)->TellGroup(); }
+extern "C" __attribute__((visibility("default"))) void hr_host_job_release_handle(void* job) {
+    static_cast<engine::res::HandleJob*>(job)->ReleaseHandle();
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_job_function_group_tell(void* group, void* info) {
+    return static_cast<engine::JobFunctionGroup*>(group)->Tell(*static_cast<engine::JobRunMessage::Info*>(info)) ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_job_member_group_tell(void* group, void* info) {
+    return static_cast<engine::JobMemberGroup*>(group)->Tell(*static_cast<engine::JobRunMessage::Info*>(info)) ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_resource_count_ring_drain(void* info) {
+    return engine::res::s_pResourceMgr->DrainCountRing(*static_cast<engine::JobRunMessage::Info*>(info)) ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_resource_unit_count_queued(void* unit) {
+    return static_cast<engine::res::ResourceUnit*>(unit)->CountQueued() ? 1 : 0;
 }

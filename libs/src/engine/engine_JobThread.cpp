@@ -1,5 +1,6 @@
 // A queue thread's loop and a job's run: taken, run, completed and settled (f_836e9140 = thread_resource_calc's loop,
-// f_801b8730, f_801bce70, f_836e9bf0, job_run_on_thread)
+// f_801b8730, f_801bce70, f_836e9bf0, job_run_on_thread); the engine's runs of a job that tells its group (job_tell_group,
+// job_pool_run) and its groups (job_function_group_tell, job_member_group_tell)
 #include <atomic>
 
 #include "engine/engine_Job.h"
@@ -12,6 +13,32 @@ namespace engine {
 void Job::Execute() {
     Invoke();
     state = State_Running;
+}
+
+void Job::TellGroup() {
+    if (pGroup == nullptr) return;
+    JobRunMessage::Info info = {tag, priority, static_cast<u8>(unk0a & Flag0a_Unk0)};
+    TellJobGroup(pGroup, info);
+}
+
+void PoolJob::Run() {
+    TellGroup();
+    OnRun();
+}
+
+bool JobFunctionGroup::Tell(JobRunMessage::Info& info) {
+    if (pFunction == nullptr) return false;
+    return CallJobGroupFunction(pFunction, info);
+}
+
+bool JobMemberGroup::Tell(JobRunMessage::Info& info) {
+    if (pObject == nullptr) return false;
+    const bool isVirtual = (adjustment & 1) != 0;
+    if (!isVirtual && function == 0) return false;
+    void* pThis = static_cast<u8*>(pObject) + (adjustment >> 1);
+    const void* pFunction = isVirtual ? *reinterpret_cast<void* const*>(*static_cast<const u8* const*>(pThis) + function)
+                                      : reinterpret_cast<const void*>(function);
+    return CallJobGroupMember(pFunction, pThis, info);
 }
 
 void Job::Complete(JobDoneResult& result) {
