@@ -1,7 +1,6 @@
 # Environment and lights at the seam
 
-Game logic picks the env set, keeps the clock and the weather, and blends the palettes. hr makes the environment words and
-the adapted exposure itself ([responsibility](../responsibility.md)). How the engine code works is in
+Game logic picks the env set, keeps the clock and the weather, and blends the palettes. How the engine code works is in
 [gsys: environment](../../../libs/docs/gsys-environment.md) and [gsys: lights](../../../libs/docs/gsys-lights.md). Marks
 are in the [seam overview](README.md#conventions).
 
@@ -30,9 +29,8 @@ An env set is one row of a scene's env file: a name and one parameter object per
 `wm_mgr_update` 0x803ec480 selects the WorldParam first (`wm_world_param_select` 0x803edb40: `[wm+0x9a8]`, or the override at
 wm+0x3898). It applies the environment at 0x803ecf78 when bit 2 of b`[wm+0x4d1]` is set.
 
-**Where hr takes it (C):** at 0x80c7b624 in `env_set_apply` (x21 = E, w20 = set, w23 = reset, w19 = d, x26 = R): the set's name and
-its 64 parameter objects. Equivalent for Main: look the name up in hr's own copy of `GameScene.genvb`.
-STOPGAP(shadow-prepass-host) is the ShadowPrePass object's four words.
+At 0x80c7b624 in `env_set_apply` the registers hold x21 = E, w20 = set, w23 = reset, w19 = d, x26 = R: the set's name
+and its 64 parameter objects (C).
 
 ## Time of day, weather and the palette blend
 
@@ -48,16 +46,13 @@ Once per frame, in the job `wm_mgr_update_job` 0x803ec2a0 (C unless marked):
 4. **Values.** No palette is stored blended: every reader calls the getter (`gsys::SceneEnvValues::Get`).
 5. **Hand-over.** `scene_env_wm_apply` 0x803da7d0(W, Q) writes the engine scene: exposure, white balance, sun, hour, fog.
 
-**Whose:** the game's are the palette values, the clock and the sun vector. Ours are EV' and everything the apply derives.
-
-**The old renderer ran it.** Block `EB_WORLD_ENV_IN` carries the update's inputs and the palettes' values. hr runs
-`gsys::WorldEnv::Update` each frame and `gsys::WorldEnv::Apply` on its scene copy; the engine's results are check values. Still the
-game's: the palettes' values (the getters' results), the input build 0x803eb170 and the palette resources.
+libs has the update and the apply (`gsys::WorldEnv::Update`, `Apply`, `gsys_WorldEnv.h`); neither is connected: the
+game runs both each frame.
 
 ## The palette getters
 
-**Where hr takes the environment (C).** The entry of `scene_env_wm_apply` 0x803da7d0, x0 = W, once a frame on the game thread;
-hr calls the game's getters on W+0x60. They take the mutex P+0x28 themselves and need that thread. The getters are
+The getters on W+0x60 (C), called from `scene_env_wm_apply` 0x803da7d0 (x0 = W, once a frame on the game thread). They
+take the mutex P+0x28 themselves and need that thread. The getters are
 +0x38 scalar (`env_palette_value_get` 0x80478a60), +0x48 colour (0x803e3ca0), +0x30 flag (0x803e7840). The field names come
 from the visitor `scene_env_palette_fields_visit` 0x834552c0 (inherit byte palette+0x24d + k). Modes: 0 linear, 4 log.
 
@@ -95,16 +90,12 @@ from the visitor `scene_env_palette_fields_visit` 0x834552c0 (inherit byte palet
 
 **Words (C).** W+0x6b0 EV', +0x6b4 EV, +0x6bc 2^−EV', +0xb2c..+0xb34 the light vector, +0x8a4 its least elevation, +0x2ec
 the weight, +0x2f0 the cloud scroll, +0x12ac the wind, +0x864 the clock, +0xb5c the sky's clock blend. The rendering mode is
-`[[g_84c9e740]]`+0x2e5 (STOPGAP(mirror-rendering-mode)). hr's sun travel is −normalize(W+0xb2c, max(W+0xb30, sin W+0x8a4),
-W+0xb34). Fog sets: for each flag on, `env_volume_fog_set_fill` 0x803da300 (0x803db7f4, 0x803db84c). WorldParam: the entry
+`[[g_84c9e740]]`+0x2e5. Fog sets: for each flag on, `env_volume_fog_set_fill` 0x803da300 (0x803db7f4, 0x803db84c). WorldParam: the entry
 of `wm_world_param_select` gets the path `Work/WorldMgr/WorldParam/<name>.game__wm__WorldParam.gyml`.
-
-Not handed over: the volume fog's run-time state (STOPGAP(mirror-fog-state)), its areas and the height map
-(STOPGAP(mirror-fog-areas)).
 
 ## Lights from game logic
 
-| Producer | What sets it | Entry point | What hr needs | Mark |
+| Producer | What sets it | Entry point | What it carries | Mark |
 |---|---|---|---|---|
 | Light classes | data: PointLightRig, SpotLightRig, MaskedSpotLightRig, PlaneLightRig, LocationalLightRig, Projector, registered by `f_80fba530` (0x80fba140..) | env object sets (`aglenv` files, EnvSetName) | the scene's env set file and the object set | C, I for files |
 | A light on an actor | ActorInfo HasLightRigBone (byte +0x69), `LocationalLightRigSetting` (0x8068b470) | a game component lists the actor's lights at +0x40 | per light: object, bone | I |
@@ -113,14 +104,14 @@ Not handed over: the volume fog's run-time state (STOPGAP(mirror-fog-state)), it
 | Cloud shadow projector | palette CloudShadowOnOff; ExecuteWmSetCloudShadowPos, ...OffForTimeline | the request block: `f_834723b0`(x, y, wm) (bit 1, +0x18, +0x1c); `f_83474560` (bit 22: off; `f_834745c0` its opposite) | flags and position | C |
 
 - **On / off.** `light_component_set_on` 0x82dfa2c0(component, on, index or −1) sets bit 0 of b`[O+0x2f0]` and bit 1 of
-  w`[O+0x48]`. Callers: `f_82685250` and `f_82750f10`. hr takes (O, on) at 0x82dfa31c.
+  w`[O+0x48]`. Callers: `f_82685250` and `f_82750f10`. (O, on) are in registers at 0x82dfa31c.
 - **Per frame, the player.** `light_component_player_update` 0x82dfa480 sets bit 4 of w`[O+0x268]` (I: visibility or shadow).
 - **Creation and bone follow (U).** `LocationalLightRigSetting`: LocationalLightRigName +0x30, IsDrive +0x28, Color +0x40.
-  Find the creator from `f_80fba4f0`. Until then hr loads the rigs as data and treats every actor rig as on.
+  Find the creator from `f_80fba4f0`.
 
 ## Model lighting inputs
 
-| Input | Where | What hr takes |
+| Input | Where | Value |
 |---|---|---|
 | The probe folder | `f_80fd2c00` entry, from `f_80845540` at 0x80845bd4 | `[x1]` = `Bake/Probe/Scene/<map>` |
 | The probe position | 0x80840638 (`[[g_84c9f3e0]]` +0x98, +0x30(0)) | x0 (x, y), x1 (z); NaN is none |
@@ -129,8 +120,7 @@ Not handed over: the volume fog's run-time state (STOPGAP(mirror-fog-state)), it
 | A probe point | `probe_points_set` 0x82d03360 entry | the slot's point, from `model_probe_point_update` 0x8050e1d4 |
 | A pre-actor's bake words | `f_83b0dcd0` entry | `[x1]`, `[x1+4]` for record I |
 
-Stand-ins: STOPGAP(probe-slot-owner), STOPGAP(bake-stream-base), STOPGAP(bake-load-order): hr's slot order must match the
-game's. A unit is the ModelUnit itself; an instance takes its unit's slot, point and words.
+A unit is the ModelUnit itself; an instance takes its unit's slot, point and words.
 
 ## Open questions
 

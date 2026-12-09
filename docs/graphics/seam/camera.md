@@ -1,13 +1,12 @@
 # The camera at the seam
 
 Game cameras write their view and projection into framework camera objects. Game logic binds one of them to the main
-view's layer. hr builds its own projection matrix from the numbers handed over; it does not read the engine's camera
-block. Marks are in the [seam overview](README.md#conventions). What the engine does with a camera is in [gsys: the
+view's layer. Marks are in the [seam overview](README.md#conventions). What the engine does with a camera is in [gsys: the
 frame](../../../libs/docs/gsys-frame.md).
 
 ## Where game logic writes the camera
 
-In `camera_view_loop` 0x804e48c0 (C). C is the game camera; hr takes the values at the hand-over points.
+In `camera_view_loop` 0x804e48c0 (C). C is the game camera.
 
 | What | Game side | Hand-over |
 |---|---|---|
@@ -18,7 +17,7 @@ Several cameras hand over each frame; Hyrule Field has four (C-run).
 
 ## How the engine takes the main view's camera
 
-`f_8035a240` (from `job_calc_runner`, stage C; libs `gsys_CameraViews.cpp`) takes the layer L = `[pipeline+0x5f0]` for
+`f_8035a240` (from `job_calc_runner`, stage C; libs `gsys_CameraViews.cpp`, `UpdateMainCameraViews`) takes the layer L = `[pipeline+0x5f0]` for
 view 0: the matrix of `[L+0x78]`+8 and the projection `[L+0x80]`, or `[L+0x1f0]` when h`[L+0x8a]` has bit 1 and one of
 bits 0 and 5 (0x8035a2d4). It takes exactly what was handed over last (C-run).
 
@@ -37,9 +36,6 @@ Through the camera manager M = `[g_84c9e888]` (C):
 
 This is one store per switch, not a call per frame. I: the main layer is entry 0 of `[[g_84ea1cf0]+0x28]`.
 `layer_camera_get` 0x83b17390 reads a layer's camera by the engine's rule; with no camera it gives 0x84ea1c80.
-
-**Where hr takes it (C).** 0x83b16894: x9 = L, x11 = V, x10 = P, w1 = the slot, x8 = B. hr records L → (V, P) and takes
-the view and projection of the V bound to the main layer. This replaced the engine's take of `[L+0x78]`.
 
 ## Open questions
 

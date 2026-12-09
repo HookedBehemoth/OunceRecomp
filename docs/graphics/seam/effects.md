@@ -1,8 +1,9 @@
 # Effects and game-drawn passes at the seam
 
-The game decides which emitter sets (esets) exist, where they are and when they fade. hr takes that state and runs and
-draws them ([the effects reference](../../../libs/docs/vfx.md), [vfx-sim](../vfx-sim.md)). This page also covers screen
-filters, projectors, decals and the passes that game code records itself. Marks are in the
+The game decides which emitter sets (esets) exist, where they are and when they fade. libs runs and draws them: the
+set's making, matrix, fade, the calc job and the draw entry are hooked in `games/oot/patches/frame_spine.c`
+([the effects reference](../../../libs/docs/vfx.md), [vfx-sim](../vfx-sim.md)). This page keeps the game side, and covers
+screen filters, projectors, decals and the passes that game code records itself. Marks are in the
 [seam overview](README.md#conventions).
 
 Names: the vfx manager V = `[g_84ca2bc8]`; the Vfx3 system Y = `[V+0x1030]`; an eset E. C unless marked.
@@ -14,7 +15,7 @@ Almost every eset comes from an ELink2 asset event ([vfx-sim](../vfx-sim.md) "Th
 resolve to asset events, and the asset event starts its eset.
 
 - **Start.** `elink_ptcl_asset_start` 0x8012dae0(asset) takes the mutex Y'+0x2290 (Y' = the ptcl system wrapper) and
-  calls `ptcl_eset_create_id` 0x8012f400(&handle, Y', resource id, eset id, group). I: Y' is Y (both hold the
+  calls `ptcl_eset_create_id` 0x8012f400(&handle, Y', resource id, eset id, group; libs'). I: Y' is Y (both hold the
   resources at +0x670 and the eset pool). That function tail-calls `vfx_system_eset_create_id` 0x812ac220(…, 0). The
   ids are the asset's packed halfwords (`[sp+0x12c]`); the group is the asset's byte. On failure it logs "[key:%s]
   ptclSys->createEmitterSetID(AssetName=%s) failed".
@@ -45,8 +46,7 @@ resolve to asset events, and the asset event starts its eset.
 
 ## Kill and fade
 
-- `vfx_eset_fade` 0x8012f6e0(E, immediate) is `EmitterSet`'s stop: emitters emit no more. Without immediate it waits for an
-  eset that is being calculated (E+0xb2), and the calc job carries it out.
+- `vfx_eset_fade` 0x8012f6e0(E, immediate) is `EmitterSet`'s stop (libs' `EmitterSet::Fade`).
 - `elink_ptcl_asset_stop` 0x8012f5a0 (I for the role) calls the ELink callbacks (`[[g_84ea40e0]+0x1248]` +0x48, the user's
   +0x118), then `vfx_eset_fade`(E, 0) and asset+0x30 = 4; with asset+0xb0 == 2 it takes `f_80137190`.
 - Other callers: `f_807642a0`, `f_812abbf0` (tail), `vfx_system_eset_recreate`. Where E+0x18 is cleared
@@ -54,7 +54,7 @@ resolve to asset events, and the asset event starts its eset.
 
 ## The per-frame update and its thread
 
-- `vfx_calc_job` 0x8007f340 runs each system's calc (vtable +0xd8) with the step in s0. Its callers are the job
+- `vfx_calc_job` 0x8007f340 (libs') runs each system's calc with the step in s0. Its callers are the job
   scheduler (`job_scheduler` 0x8007fe60 +0x5fc, `job_queue_drain` 0x8007f6c0 +0x2c8: worker threads), `f_8007f100`
   (from `module_stage_a_last_job_b` and `f_83b52550`), `f_812abc60` (tail-called by `f_835391b0`), `f_80adac20` and
   `f_83b55050` (vtables 0x84c825e0, 0x84cd9e48). The step per group is V+0x1420 + group·4, written by
@@ -62,56 +62,18 @@ resolve to asset events, and the asset event starts its eset.
 - The ELink asset update `elink_ptcl_asset_calc` 0x80128d70 (I: vtable slot 0x84c3e1b8) is where the asset reads its
   params and calls `vfx_eset_set_matrix` and `elink_ptcl_asset_start`. Its stage and thread are U.
 
-## What the effect system reads from the scene
+## What the effect system reads from the game
 
-- **Wind** (c14 +0x1c0): the WorldMgr wind object's direction × speed ([vfx](../vfx.md) STOPGAP(vfx-wind)). The game's.
-- **Depth and colour:** the view record's texture at +0xd60, or +0x3be0 for method 0x16. Ours.
-- **Lights:** no read found; the u7 block holds gsys values (STOPGAP(vfx-cb3)). U.
-- **Collision:** the EmissionSettings rays against Phive. The game's, or ours offline.
-- **Random seeds:** the system TinyMT. Ours, seeded the same way. **ELink properties:** the game's.
-
-## The draw entry per pass
-
-`draw_method_dispatch` 0x8027c9e0 is the one draw entry (`System::BuildDrawList`, `DrawMethod`). Its callers:
-
-| Caller | Pass | Method (DrawPass) |
-|---|---|---|
-| `vfx_draw_by_method` 0x8027bfe0 ← `pass_fog_water` | the fog pre-pass pair | 5, then 3 ([fog](../fog.md)) |
-| `vfx_draw_by_method` ← `pass_reduce_prepass` | ReducePrePass | 0x16 |
-| `scene_listener_draw` 0x80279e10 (phase 1) ← `pass_env_cube_capture_face` 0x80288e50 | the env cube faces | the `_1` variation of DrawPass 5 ([vfx](../vfx.md) "The DrawPass values") |
-| `pass_local_shadow` 0x80255be0 | local shadow maps | U |
-| `water_surface_vfx_draw` 0x80278650 | the water sim's velocity target | group 0x10000 ("countup", [water](../water.md)) |
-| `f_80277e30` ← `pass_water_depth_copy` | before water | U |
-| `f_8027b740` ← `pass_water`, `f_80279c60`, `f_802795c0`, `f_80279730` | the water passes | U |
-| `f_8027c330` ← `pass_water_depth_copy`, `pass_water_caller`, `pass_vrs_bilateral`, `f_802795c0` | the scene particle passes (I) | U |
-| `f_8027b1b0` ← `pass_sky_a`, `pass_sky_b` | U | U |
-| `f_8027b4f0` ← `f_83be7070` | U | U |
-| `pass_snapshot` 0x8065afe0 | the snapshot targets | `[view+0xf8]` |
-| `pass_wet_mask` 0x80669b80 | wet_mask | U |
-| `f_8047c660` (no static caller) | U | U |
-
-The DrawPass to pass map is in [the reference](../../../libs/docs/vfx.md). Which wrapper carries which value is U where marked.
-
-## Where hr takes the effect state
-
-1. **Creation:** after `ptcl_eset_create_id` 0x8012f400 returns in `elink_ptcl_asset_start`. Take: the
-   handle (asset+0xb8), E, the resource and eset ids, the group, and the key `[[asset+0x28]]`; the asset name is the
-   `getAssetName` value the failure message prints. Cover the direct users above separately; until they are read,
-   take every eset by walking Y's group lists instead.
-2. **Per-frame state:** after the ELink update and before `vfx_calc_job`. For each live E (E+0x18 == 1), read the
-   matrix E+0x70..+0xa0, the colour E+0x320..+0x32c, the fade bytes E+0xb1 / E+0xb2 and the asset params hr's
-   simulation needs.
-3. **Fade:** the entry of `vfx_eset_fade` 0x8012f6e0 (x0 = E, w1 = immediate). hr starts its own fade there.
-4. **Simulation:** stop Y's calc (`vfx_calc_job`'s vtable +0xd8 call) once hr runs the emitters. Until then the game's
-   calc can keep running for the state that is not yet ported.
-5. **Drawing:** replace `draw_method_dispatch` 0x8027c9e0. Every vfx draw goes through it, with the pass's view and
-   method. hr records its own particle draws for that pass there.
+- **Wind** (c14 +0x1c0): the WorldMgr wind object's direction × speed, stored by the player's calc `f_832c4c40` through
+  `vfx_system_wind_set` ([vfx](../vfx.md)).
+- **Collision:** the EmissionSettings rays against Phive.
+- **ELink properties.**
 
 ## Screen filters, projectors, decals and fades
 
 Read from code where marked C; the rest are leads from strings (I).
 
-| Producer | What sets it | Entry point | What hr needs | Mark |
+| Producer | What sets it | Entry point | Inputs | Mark |
 |---|---|---|---|---|
 | The game-over filter | the action "ExecuteSetGameOverFilter" (inputs "StartRadius", "EndRadius", "Alpha") | the filter object F = `[scene+0xb88]`, scene = `[[[g_84c9e740]]+0x1e8]`: enter sets byte F+0x11 bit 0 (`f_80ea2c00`(F, 1), 0x8286aaec); each update writes F+0x18 = StartRadius, F+0x14 = EndRadius, F+0x1c = Alpha; the bit is cleared when Alpha is 0 | F's enable bit and three floats | C |
 | White balance | the palette's "WhiteBalanceTemperature" and "WhiteBalanceTint", an override flag "IsOverwriteWhiteBalance" | not read | the palette values | I |
@@ -128,18 +90,15 @@ Draws that game code records through the engine's helpers. The list holds every 
 other than agl and gsys (C for the call sites; unlabelled hot callers are not listed).
 
 **The game's gfx module.** Full-screen passes that engine pass functions call. Each binds one
-program, its blocks and textures, and draws the shared quad (`f_809f0900`). The pass functions that call them stop
-with the engine's frame, so hr draws the game-over filter, the white balance, the shadow pre-pass write-back, the light
-object's full-screen pass and the fog pass itself, from the same objects' gates.
+program, its blocks and textures, and draws the shared quad (`f_809f0900`). libs' pass functions still call them as the
+game's (`hrhost/game_scene.cpp`, `hrhost/game_post_effects.cpp`).
 
 | Function | Called from | Object | Program | What it draws | Gate |
 |---|---|---|---|---|---|
-| `f_831e4fe0` | `pass_copy_color_buffer` 0x80697c28 | `[scene+0xb88]` (init `f_80dda8d0`) | `game_over_filter` | the game-over filter over the scene colour, around the screen point of the world position `[[g_84c9e740]]`+0x29c | object byte +0x11 bit 0 |
-| `f_831fb660` | `pass_copy_color_buffer` 0x80697c00 | `[scene+0xc68]` (init `f_80c55bd0`) | `white_balance` | a white-balance pass from the view's texture +0x3b78 | object byte +0xbc bit 0 and `[scene+0xb98]`+0x6c bit 0 |
-| `f_831f7f00` | `pass_copy_color_buffer` 0x80697b54 | `[scene+0xc10]` | a variation of its set (`shadow_pre_pass_merge`, `shadow_pre_pass_write_back`) | writes the shadow pre-pass back, then frees its transient target | object byte +0x22 |
-| `f_831e5990` | `pass_local_shadow` | the light object of `render_light_visibility_readback` (+0xa48 its program set) | a variation chosen by +0xb84 and +0xc0d (name U) | a full-screen pass with three textures and the env block | object word +0xc08 == 0 |
-| `f_831fa8f0` | `pass_scene_pipeline` | U (it holds two fog packs at +0xd48 and +0xdbc) | a variation per mode 0..2 (name U; I: the water volume fog) | a full-screen fog pass | object byte +0x18 |
-| `f_831f9820` | `pass_snapshot` | — | none | viewport, scissor and clear for the snapshot target | — |
+| `color_copy_result_draw` 0x831e4fe0 | `pass_copy_color_buffer` 0x80697c28 | `[scene+0xb88]` (init `f_80dda8d0`) | `game_over_filter` | the game-over filter over the scene colour, around the screen point of the world position `[[g_84c9e740]]`+0x29c | object byte +0x11 bit 0 |
+| `color_copy_textures_draw` 0x831fb660 | `pass_copy_color_buffer` 0x80697c00 | `[scene+0xc68]` (init `f_80c55bd0`) | `white_balance` | a white-balance pass from the view's texture +0x3b78 | object byte +0xbc bit 0 and `[scene+0xb98]`+0x6c bit 0 |
+| `color_copy_optional_draw` 0x831f7f00 | `pass_copy_color_buffer` 0x80697b54 | `[scene+0xc10]` | a variation of its set (`shadow_pre_pass_merge`, `shadow_pre_pass_write_back`) | writes the shadow pre-pass back, then frees its transient target | object byte +0x22 |
+| `volume_fog_draw` 0x831fa8f0 | `pass_scene_pipeline` | U (it holds two fog packs at +0xd48 and +0xdbc) | a variation per mode 0..2 (name U; I: the water volume fog) | a full-screen fog pass | object byte +0x18 |
 | `f_831afe70` ← `f_831b02a0` (a vfunc) | U | an object with a drawer at +0x180 | none here | sets a blend state, then `f_831e7970` and `f_831e7a40` | byte +8, +0x180 set, +0x190 bit 2 |
 | `f_831e7b10` ← `f_831eb8c0` (a vfunc) | U | an object with a position (vfunc +0x38) | the line drawer `f_83552fc0` | three axis lines of length 3 or 10 from a point: an edit gizmo (I: debug) | +0xf0 set, +0x132 bit 0, per-view bits +0x131 and +0x148 |
 
@@ -147,7 +106,6 @@ object's full-screen pass and the fog pass itself, from the same objects' gates.
 
 | Function | Reached through | What it does | Mark |
 |---|---|---|---|
-| `vegetation_draw_list_dispatch` 0x82c222a0, `vegetation_grid_draw_list_dispatch` 0x82c22820 | `cull_pass_calls_a` | bind the vegetation compute programs: the foliage draw lists ([foliage](../foliage.md)) | C |
 | `f_82bcb880`, `f_82bcb930` | vtable entries | set a blend state, then draw the object's +0x60 member (`f_82bdde00`, `f_82bdde90`); skipped when `[g_84ea2de0]`+0xa38 bit 1 is set or the object's word +0x34 bit 6 is clear. What the member draws is U | C for the calls |
 | `f_8325a8f0` | a vtable entry | sets the viewport and scissor from a layer's fields: no draw of its own | C |
 | `f_833ab7b0` ← `f_8342b6d0` (a vtable entry, 0x84c11020) | a UI-side class next to the map code | renders into its own target (the view it registers is named "countup"): target, viewport, one program, draws. What the picture is, is U (I: a map or counter texture for the UI) | C for the calls |
@@ -162,17 +120,14 @@ object's full-screen pass and the fog pass itself, from the same objects' gates.
 | `f_83acbdf0` (a vtable entry, 0x84cd90b8) | binds one of two programs and draws a quad (`f_809f0900` with the +0x1f0 geometry). What it is, is U | C for the calls |
 | `f_83be7070` (a vtable entry, 0x84c93d60) | viewport, scissor and render-target set-up for a layer | C |
 
-Vfx3 and the ui library call `draw_texture_handle` (`f_81256bc0`, `f_81256eb0`, `f_81256f60`, `f_81269c40`;
-`ui_material_setup`, `ui_text_draw`, `f_8155f830`) and Vfx3 maps the dynamic vertex buffers (`f_8124dcc0`,
-`f_8124dd90`). They are the effect and UI drawers, which stay on their own path. The two debug drawers and the gizmo
-need no answer unless a run shows their gates set.
+The two debug drawers and the gizmo matter only if a run shows their gates set. The effect and UI drawers are libs' (`libs/src/vfx`, `libs/src/ui2d`).
 
 ## Open questions
 
 - Who creates esets at a scene load and during a sword swing (whether actor effects go through the ELink path).
 - The callers of `vfx_eset_fade` and the writer of E+0x18 for a one-time eset.
-- The method mask of each `draw_method_dispatch` caller; the writer of E+0x320 (the colour path).
+- The writer of E+0x320 (the colour path).
 - Who starts a fade or asks for a decal: the callers of the fader object's setters; "Footprint" 0x805e3e50.
-- The object and program names of `f_831e5990` and `f_831fa8f0`; the classes behind the vtable entries 0x84b36050,
+- The object and program name of `volume_fog_draw`; the classes behind the vtable entries 0x84b36050,
   0x84c11020 and 0x84cd90b8; the hot unlabelled callers of the six helpers (for example `f_8043f950`, `f_835b1bf0`,
   `f_8360f9a0`, `f_80947380`, `f_80a25570`).

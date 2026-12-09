@@ -1,12 +1,12 @@
 # Models at the seam
 
-This page says how game logic creates, places, poses and shows models, and which interface hr implements for it. What
+This page says how game logic creates, places, poses and shows models. What
 the engine does with a model is in [gsys: models](../../../libs/docs/gsys-models.md) and [gsys:
-culling](../../../libs/docs/gsys-culling.md). What game logic reads back is in [What hr must
-answer](answers.md#model-queries). Marks and notation: [seam overview](README.md#conventions).
+culling](../../../libs/docs/gsys-culling.md). What game logic reads back is in [What game logic
+reads back](answers.md#model-queries). Marks and notation: [seam overview](README.md#conventions).
 
-In short: game code makes the models, moves them, poses them and says which ones to show. hr stands behind the same
-calls, so game code does not notice the change.
+In short: game code makes the models, moves them, poses them and says which ones to show. The ModelUnits and groups
+are the game's own objects; libs' types (`gsys::ModelUnit`, `gsys::ModelGroup`) are their layouts.
 
 ## The objects
 
@@ -47,8 +47,7 @@ pre-actor and enters the scene. Both hold the same units.
 
 **Threads (C-run).** Creation and registration run on the loader and actor-creation threads and the main thread, in any
 stage. Setters run on BaseProcExecutor0-5 in stage A and C. The material float setter +0x198 also runs on the main
-thread and ModuleSystemWorker1-5. Final poses exist only after stage C. So hr's fence is the entry of
-`frame_wait_present_acquire` 0x81207a50. `module_calc` runs three job graphs per frame (0x80706d3c, 0x80707314,
+thread and ModuleSystemWorker1-5. Final poses exist only after stage C. `module_calc` runs three job graphs per frame (0x80706d3c, 0x80707314,
 0x807074b4).
 
 ## What game logic hands over each frame
@@ -78,7 +77,7 @@ them.
 **Instances.** Pre-actors: the manager fills the type model's record (`actor_preactor_render_update` 0x83b0a9e0,
 0x83b0bc9c..0x83b0bcd4; complete at 0x83b0c138); see [pre-actor](../pre-actor.md). The model component:
 `model_component_models_build` hands records to `instance_array_init` (0x82e79360, 0x82e7a158); `f_831e1e80` refreshes
-them (not yet hooked).
+them.
 
 ## Where a pose crosses the seam
 
@@ -102,7 +101,7 @@ applies (`f_802c8520`); else they blend (`f_802c7350`, `f_802c83c0`, `f_814f8f60
   (0x82c3fd40, mask 7), `f_802ca820`, `f_82c3d740`, `f_802bcf40`, `f_80608a20`, `f_809bc040`, `f_809f7220`,
   `f_826c4b00`, `f_828458a0`.
 
-**The writers** (only from the two drivers), which hr needs to rebuild:
+**The writers** (only from the two drivers):
 - `anim_skeletal_apply_records` 0x802c8520(A, SK): per bone i < h`[A+0x64]`, b = w`[[A+0x58]+4i]`, skip b < 0 or 0x7fff.
   r = `[A+0x48]`+0x30·i. Record `[SK+0x18]`+0x60·(b & 0x7fff): scale +0x10 from r+4, translation +0x50 from r+0x10, flag
   bits 23..27 from r+0, rotation +0x20..+0x4f by the function of `g_84cb4e60` / `68` / `70` (`[A+0x7c]` bits 2-3;
@@ -114,11 +113,7 @@ applies (`f_802c8520`); else they blend (`f_802c7350`, `f_802c83c0`, `f_814f8f60
 **The auto-play set** `[mu+0x168]` is engine-internal: built from the model file by `f_809bd550` (`model_unit_init`
 0x8051d4c4, `actor_preactor_model_build` 0x83b08f90), started at a random frame below min(end, 3600) when a flag says so
 (0x809bdb30), advanced by the scene step in `cull_cpu_shapes` (vfunc +0x2a0; libs `gsys::StepModelAnim`). Its frame is
-never set by game code. hr runs it itself. Lists: skeletal (+0x10), material (+0x20), a third kind (+0x30, U).
-
-**What hr computes itself** (libs on the game's files, frames and weights; the engine's results are only compared):
-poses and mixes, material and bone visibility animations (hr's code for both was deleted with the mirror on 2026-12-03). The game's callbacks on
-a set (`[S+0xd0]`) are game code: what they change is taken over. Still the game's: the auto-play set's frame.
+never set by game code. Lists: skeletal (+0x10), material (+0x20), a third kind (+0x30, U).
 
 **The skeleton calculator** is a third source: game code fixes one bone in the world pass `f_815001c0`, which takes
 entries 3..5 of table 0x8489aad0 when h`[SK+0x4a]` is not 0xffff and `[SK+0x50]` is set (`f_81500a80` ...; 0x81500b80).
@@ -131,12 +126,11 @@ entries 3..5 of table 0x8489aad0 when h`[SK+0x4a]` is not 0xffff and `[SK+0x50]`
   `model_unit_calculator_bind` 0x807b47b0: mu+0x170 = {0x84c58a80, the game object}, the bone s16
   `[[obj+0x20]+0x10]+0x2a`. Callers: `f_806d9c30`, `f_807b1ec0`, `f_807b3660`, `f_807b4c70` (player controller
   "Player_cct", chemistry objects, the flamethrower). `model_unit_init` (0x8051ccd8) and `f_814ff970` clear both fields.
-- Open: Enemy_Peahat has bone 1 set (C-run) but no known installer; Npc_Navi and Enemy_ReDead. This is
-  `STOPGAP(skeleton-calculator)`.
+- Open: Enemy_Peahat has bone 1 set (C-run) but no known installer; Npc_Navi and Enemy_ReDead.
 
 ## Visibility requests from game logic
 
-Whether a model draws is decided by game logic. The engine's tests read these fields; hr takes each at its writer.
+Whether a model draws is decided by game logic. The engine's tests read these fields.
 
 | Field | Meaning | Writers |
 |---|---|---|
@@ -161,8 +155,7 @@ prunes them (`scene_group_lists_prune` 0x80671eb0); which branch runs is U.
 
 List index g+0x24a: reset by `actor_preactor_render_update`, `f_804295a0`, `f_831e1e80`, `f_835ae810`; adding a node
 writes 2 (g+0x240 bit 6) or 1 (two or more nodes). List 0: one node. List 1: more. List 2: the scene's own group
-`[L+0x3300]`, added by `dynres_a` 0x8034ecc4, with the vfx3 placement array (I: the effects group). Nothing reads it; hr
-does not draw it.
+`[L+0x3300]`, added by `dynres_a` 0x8034ecc4, with the vfx3 placement array (I: the effects group). Nothing reads it.
 
 **View bit 0 of w`[mu+8]`** (the main view). It is ~0 at construction (`model_unit_construct` 0x811c9fe0). Writers (C):
 
@@ -190,7 +183,7 @@ does not draw it.
 
 ## LOD inputs
 
-The LOD rule is in [gsys: models](../../../libs/docs/gsys-models.md). `STOPGAP(lod-table)` takes these words, which no
+The LOD rule is in [gsys: models](../../../libs/docs/gsys-models.md). The rule reads these words, which no
 call hands over, as they stand when `model_lod_table_write` 0x80516d50 runs:
 
 - Q = `[[mu+0x78]+0x18]`: +0x38, +0x3c, b+0x84, kind b+0x87, +0x88. The writers of +0x38, +0x3c, +0x84, +0x87 and +0x88
@@ -199,23 +192,16 @@ call hands over, as they stand when `model_lod_table_write` 0x80516d50 runs:
 - The owner `[mu+0x88]`: w+0xe20, w+0xe30, b+0xe36, f+0xd84..+0xd90, and ModelLodParam MaxLevelDistScale.
 - A model without instances uses its own sphere's depth (0x8009dec4..0x8009def0).
 
-## The interface hr implements
+## Inlined slots
 
-**The inlined slots.** Thirty slots have a default-function table at 0x84ca3078. A caller that knows the class compares
-the object's slot with the default and runs its inlined copy only when they are equal (C). The table's uses are 227
-sites. hr's own ModelUnit has its own vtable, so every compare fails and every caller calls hr. No patch is needed, and
-the image is not changed. A slot can hold a host function (C-run). Costs: the inlined reads become calls (+0x78 in 18
-functions, +0x1e8 / +0x1f0 at 30 sites each), and some fields must stay where callers read them.
-
-Setter slots: +0x50, +0x58, +0x60, +0x70, +0x80, +0x90, +0xb8, +0xf8, +0x108..+0x198, +0x1a0 (reset a material), +0x1a8
-(copy from another), +0x1c8, +0x298. Inlined copies: +0x298 in 4 functions, +0x50 in 14, +0x60 1, +0x70 3, +0x128 2,
-+0x158 1, +0x198 1, +0x78 18. Game-side: +0x50, +0x68, +0x70, +0x48, +0x1e8, +0x1f0, +0x290. 111 functions are not
-classed.
-
-**The layout the inlined copies freeze:** `[mu+0xf8]` SK (the skeleton `[SK+0]`, local records `[SK+0x18]` 0x60 a bone,
-worlds `[SK+0x20]` 0x40 a bone); h`[mu+0x12]` dirty bits (0x100 a local pose, 0x280 a world); h`[mu+0x14]` block copy
-bits; `[mu+0x48]` instance set; `[mu+0xe0]`, mu+0x140 bone visibility; h`[mu+0xf4]`, `[mu+0x158]` shape items;
-`[mu+0x100]` / `0x108` / `0x110` shapes, materials, remap; mu+0x2d0..+0x2e8 and h`[mu+0x2fc]` the world offset.
+Thirty slots have a default-function table at 0x84ca3078. A caller that knows the class compares the object's slot with
+the default and runs its inlined copy only when they are equal (C). The table's uses are 227 sites. Inlined copies:
++0x298 in 4 functions, +0x50 in 14, +0x60 1, +0x70 3, +0x128 2, +0x158 1, +0x198 1, +0x78 18; +0x1e8 / +0x1f0 at 30
+sites each. 111 functions are not classed as game or engine. The fields these copies read directly: `[mu+0xf8]` SK
+(local records `[SK+0x18]` 0x60 a bone, worlds `[SK+0x20]` 0x40 a bone); h`[mu+0x12]` dirty bits (0x100 a local
+pose, 0x280 a world); h`[mu+0x14]` block copy bits; `[mu+0x48]` instance set; `[mu+0xe0]`, mu+0x140 bone
+visibility; h`[mu+0xf4]`, `[mu+0x158]` shape items; `[mu+0x100]` / `0x108` / `0x110` shapes, materials, remap;
+mu+0x2d0..+0x2e8 and h`[mu+0x2fc]` the world offset.
 
 ## Open questions
 

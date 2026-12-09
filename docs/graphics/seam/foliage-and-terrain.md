@@ -1,12 +1,13 @@
 # Foliage and terrain at the seam
 
 Both are game modules, not engine classes: their code is in the game's range and their drawers record draws themselves.
-hr replaces them as whole modules at their entries, terrain first. hr follows the game's loads as they come. The cut
-event is the one value hr gives back ([What hr must answer](answers.md#the-grass-cut)). How they work:
-[foliage](../../../libs/docs/gsys-foliage.md), [terrain](../../../libs/docs/tera.md). Marks: [seam
-overview](README.md#conventions).
+libs runs their frame code: foliage from `cull_frame_begin` (`games/oot/patches/frame_spine_foliage.c`), terrain from
+the drawable, the view update and the ground selection (`games/oot/patches/terrain_spine.c`). The loads and the
+foliage drawers are still the game's. The cut event goes back to game logic ([What game logic reads
+back](answers.md#the-grass-cut)). How they work: [foliage](../../../libs/docs/gsys-foliage.md),
+[terrain](../../../libs/docs/tera.md). Marks: [seam overview](README.md#conventions).
 
-Both derive from the game's 35-slot module base. The base stays; a replacement keeps its slots.
+Both derive from the game's 35-slot module base.
 
 ## Foliage classes
 
@@ -18,39 +19,27 @@ Both derive from the game's 35-slot module base. The base stays; a replacement k
 | The foliage ModelUnit | 0x84b44a90 on stub base 0x84c29358 | reaches `cull_group_node_add` through `cull_gpu_objects_create` and `job_list_build_b` |
 | Parameters | 0x84b430c8..0x84b446b8 | `game__foliage__Res*` |
 
-- **Entries:** compute in `pass_vegetation_compute` 0x802910a0 (pipeline hook +0x50), the drawers' +0x58, and
-  `cull_frame_begin` 0x805879e0. These three are the smallest replacement point, with `cull_object_b_frame`'s reader
-  side kept or fed.
+- **Entries:** compute in `pass_vegetation_compute` 0x802910a0 (pipeline hook +0x50) and `cull_frame_begin` 0x805879e0
+  (both libs'), and the drawers' +0x58 (the game's).
 - **Game state it owns:** which placement units are loaded, the cut queue (b+0x20), cut and gather results, and the
   per-frame context (wind, player, interaction).
 
 ## Foliage inputs
 
-**Take**: game logic owns the value. **Ours**: hr computes it. The words are in [foliage](../foliage.md),
-`STOPGAP(foliage-ctx)`. F = `[[g_84c9f2c8]]`, C = `[F+0xf0]`, a = `[C+0x330]`, b = `[C+0x338]`.
+F = `[[g_84c9f2c8]]`, C = `[F+0xf0]`, a = `[C+0x330]`, b = `[C+0x338]`. `cull_frame_begin`(C, view keys, count) is
+tail-called by `f_805879d0` (slot 0x84b44d38, caller U). libs reads its inputs from the game's objects
+(`FoliageCullContext::BeginFrame`, `UpdateCtxBlocks`). Game-side facts the code does not show:
 
-`cull_frame_begin`(C, view keys, count), tail-called by `f_805879d0` (slot 0x84b44d38, caller U): copies F+0x140 (0x32
-bytes) to C+0x2a98, sets the step rate C+0x2a3c = `[g_84eb4b20+0x10]` and the frame count C+0x2a40, steps b, resets the
-GPU lists, and calls `vegetation_ctx_update` for each matching view of C+0x2a0. hr takes the inputs after it returns.
-
-| Input | Where | Whose |
-|---|---|---|
-| Wind (+0x70..+0x8c) | `[[[g_84c9e898]]+0x578]` +0x12bc..+0x12d8 (or its vfunc +0x148) | Take |
-| Step rate, count | `[g_84eb4b20+0x10]` | Take the rate |
-| Flags (+0x60) | F+0x140; its writer is U | Take (I) |
-| Contact points, segments | below | Take |
-| The player point and boxes (+0xc0..+0x12c, +0x1a0..+0x1bc) | C+0x348..+0x3a0; no writer found | Take (I: the point the lists sort by) |
-| +0xa0 | `f_803a8c20` returns +0x87c of a parameter object | Take (I) |
-| +0xa4 | a byte of `[g_84c9e180]` | U |
-| The view words | the view entry: +0x28, +0x34, +0x38, +0x230 planes, +0x2bc cascades, +0x3dc sun, +0x3ec matrices | Ours |
-| Turf and stone parameters, the LOD object | files; defaults at 0x80587ed4 | Ours |
-| Parameter blocks (`STOPGAP(foliage-blocks)`) | packed once at load | Ours |
+- The flags F+0x140 (0x32 bytes, copied to C+0x2a98): the writer is U.
+- The player point and boxes C+0x348..+0x3a0 (context +0xc0..+0x12c, +0x1a0..+0x1bc): no writer found (I: the point the
+  lists sort by).
+- Context +0xa0 is `f_803a8c20`: +0x87c of a parameter object (I). Context +0xa4 is a byte of `[g_84c9e180]` (U).
+- The wind is `[[[g_84c9e898]]+0x578]` +0x12bc..+0x12d8 (or its vfunc +0x148), the step rate `[g_84eb4b20+0x10]`.
 
 ### The contact lists
 
 Two double-buffered lists of things that bend the grass. The game writes the back buffer under a mutex;
-`vegetation_ctx_update` reads the front one under the same mutex. hr reads the front buffers after `cull_frame_begin`,
-the same way. The calls need no hook.
+`vegetation_ctx_update` reads the front one under the same mutex.
 
 - **Points:** `f_8058f340`(C, record): position +0..+8, word +0xc, halfword +0x10, byte +0x12. List C+0x3d0 +
   0x800·buffer, slot C+0x3c8, mutex C+0x3a8. A full list drops its farthest node (distance to C+0x348).
@@ -68,8 +57,6 @@ the same way. The calls need no hook.
 0x80388c00, b+0x878 + 0x130·i). Then `cull_task_block_fill` and `f_80c63e70` repack them. They load once per stage;
 there is no tile streaming. The unload is U (`f_82c22030` frees C+0x2ad8, C+0x2b00, C+0x2a90).
 
-hr takes the stage at the entry of `f_80c61e40` and loads the files itself (Ours).
-
 ## Terrain classes
 
 | Class | Vtable | Role |
@@ -79,9 +66,7 @@ hr takes the stage at the entry of `f_80c61e40` and loads the files itself (Ours
 | Stage set | 0x84bfbd90 | the draw stages (Ground, OpaqueFar, OpaqueMiddle, deformable ones) |
 | Event data | 0x84b411e8 ("TerrainCalcCenterInfo") | events can move the LOD centre (I) |
 
-The game reads heights on the CPU through `tera_ground_node_test`, so the tera height data must stay loaded. hr needs:
-the loaded scenes, the LOD centre and view, the map and its category, and an event's centre. Tiles, heights and
-materials come from files.
+The game reads heights on the CPU through `tera_ground_node_test`, so the tera height data must stay loaded.
 
 ## Terrain inputs
 
@@ -97,12 +82,6 @@ C unless marked.
   play `f_802320b0` is the only writer (C-run); the centre equals the game's gsys_user0 eye (C-run).
 - **Unload:** `f_80a2ee50`, from `f_80a2ea40` and `f_8093ad10`. **Tiles loaded:** `terrain_tile_load` 0x80c17040 (a
   check only).
-
-## Terrain visibility not yet in hr
-
-`f_8043d720` (libs `tera::ViewMaskBuild`) tests a record only when its parent passed (0x8043db84..). Two parts hr does
-not do: the occluder O = `[entry0]+0xd0` with the box test (`STOPGAP(terrain-occluder)`); the box y range widened by the
-scene's deformers, scene+0x2d58 (`STOPGAP(terrain-deformer-y)`).
 
 ## Open questions
 
