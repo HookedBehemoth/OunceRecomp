@@ -480,5 +480,6 @@ foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water'
     suite: 'libs')
 endforeach
 
-# (and the deviations registry, games/oot/deviations.tsv: tools/deviations.py)
+# (and the deviations registry, games/oot/deviations.tsv: tools/deviations.py; the boundary's counts:
+# tools/boundary/census.py)
 test('lint', python, args: ['-I', files('tools/lint.py'), '--root', meson.current_source_dir(), '--repo', meson.current_source_dir() / '..'], suite: 'libs')

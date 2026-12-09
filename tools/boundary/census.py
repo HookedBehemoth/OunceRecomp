@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""The boundary between libs and the game, counted (work/handover/review/boundary.md, Tables 1 and 4).
+
+census.py [--repo <checkout>] [--write]
+
+Prints each mechanism's count per subsystem: the lists that declare the boundary (counted where they are) and the uses
+of the lifting concepts in libs/ and hrhost/ (per subsystem: libs/src/<sub>, libs/include/<sub>, nn/<sub> as <sub>).
+tools/boundary/counts.tsv holds the counts as committed: the lint (libs/tools/lint.py, meson test --suite libs) fails
+when one grows past its row. Porting makes them shrink; --write records the new counts (commit counts.tsv with the
+change that moved them, so the diff shows the pile going down, or why it grew).
+"""
+import argparse
+import collections
+import pathlib
+import re
+import sys
+
+COUNTS = "tools/boundary/counts.tsv"
+SUFFIXES = {".h", ".hpp", ".c", ".cpp"}
+
+# (mechanism, pattern) counted in libs/ and hrhost/, per subsystem, in code (comments and strings left out)
+USES = [
+    ("call_virtual", r"\bCallVirtual\s*<"),
+    ("call_code", r"\bCallCode\s*<"),
+    ("get_virtual", r"\bGetVirtual\s*\("),
+    ("has_virtuals", r"\bHasVirtuals\s*\("),
+    ("is_engine_object", r"\bIsEngineObject\s*\("),
+    ("addresses_use", r"\baddresses\s*\.\s*p[A-Z]\w*"),
+    ("hr_p_use", r"\bhr_p[A-Z]\w*"),
+    ("engine_p_use", r"\bengine::p[A-Z]\w*"),
+    ("weak", r"__attribute__\s*\(\(\s*weak\s*\)\)"),
+    ("slot_constant", r"\bk(?:Virtual_\w+|Slot\w*)\s*="),
+]
+PATCHES = "games/oot/patches"
+IMAGE_SYMBOLS = f"{PATCHES}/image_symbols.h"
+CALL_LIST = "libs/include/engine/engine_CallList.h"
+CALLS = "libs/include/engine/engine_Calls.h"
+HR_HOST = "hrhost/hr_host.h"
+
+
+def strip(text):
+    """Comments and the insides of strings blanked"""
+    text = re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=re.S)
+    text = re.sub(r"//[^\n]*", "", text)
+    return re.sub(r'"(?:[^"\\\n]|\\.)*"', '""', text)
+
+
+def subsystem(rel):
+    parts = rel.split("/")
+    if parts[0] != "libs":
+        return parts[0]
+    sub = parts[2] if len(parts) > 3 else "-"
+    if sub == "nn" and len(parts) > 4:
+        sub = parts[3]
+    return sub
+
+
+def count(repo):
+    repo = pathlib.Path(repo)
+    out = collections.Counter()
+    for d in ("libs/include", "libs/src", "hrhost"):
+        for p in sorted((repo / d).rglob("*")):
+            if p.suffix not in SUFFIXES or not p.is_file():
+                continue
+            rel = p.relative_to(repo).as_posix()
+            code = strip(p.read_text(encoding="utf-8", errors="replace"))
+            for name, pattern in USES:
+                n = len(re.findall(pattern, code))
+                if n:
+                    out[name, subsystem(rel)] += n
+
+    read = lambda rel: strip((repo / rel).read_text(encoding="utf-8")) if (repo / rel).exists() else ""
+    image = read(IMAGE_SYMBOLS)
+    for kind in ("GAME_FN", "IMAGE_FN", "IMAGE_DATA", "IMAGE_ALIAS"):
+        out[kind.lower(), "image_symbols"] = len(re.findall(rf"^\s*{kind}\(", image, re.M))
+    by_address = collections.Counter(re.findall(r"^\s*(?:GAME_FN|IMAGE_FN|IMAGE_DATA|IMAGE_ALIAS)\((0x[0-9a-fA-F]+)", image, re.M))
+    out["extra_name", "image_symbols"] = sum(n - 1 for n in by_address.values())
+
+    call_list = read(CALL_LIST)
+    for kind in ("ENGINE_CALL", "ENGINE_SLOT", "ENGINE_DATA", "ENGINE_PLACE", "ENGINE_ADDRESS"):
+        out[kind.lower(), "engine_CallList"] = len(re.findall(rf"^\s*{kind}\(", call_list, re.M))
+    m = re.search(r"struct Addresses \{(.*?)\n\};", read(CALLS), re.S)
+    out["address_field", "engine_Calls"] = len(re.findall(r"\bvoid\s*\*\s*p\w+\s*=", m.group(1))) if m else 0
+
+    hr_host = read(HR_HOST)
+    imports = re.search(r"#define HR_HOST_EXE_IMPORTS\(X\)(.*?)(?:\n\s*\n|\n#)", hr_host, re.S)
+    out["hr_host_import", "hr_host"] = len(re.findall(r"\bX\(", imports.group(1))) if imports else 0
+    declared = hr_host[:imports.start()] if imports else hr_host
+    out["hr_host_entry", "hr_host"] = len(set(re.findall(r"\b(hr_host_\w+)\s*\(", declared)))
+
+    for p in sorted((repo / PATCHES).glob("*.c")):
+        code = strip(p.read_text(encoding="utf-8", errors="replace"))
+        for kind in ("PATCH_FUNC", "PATCH_AT", "PATCH_AT_SITE", "GUEST_FN"):
+            n = len(re.findall(rf"^\s*{kind}\(", code, re.M))
+            if n:
+                out[kind.lower(), "patches"] += n
+        n = len(re.findall(r"\bcount_call\s*\(", code))
+        if n:
+            out["count_call", "patches"] += n
+    return {k: v for k, v in out.items() if v}
+
+
+def read_counts(repo):
+    path = pathlib.Path(repo) / COUNTS
+    rows = {}
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines()[1:]:
+            if line and not line.startswith("#"):
+                m, s, n = line.split("\t")
+                rows[m, s] = int(n)
+    return rows
+
+
+def write_counts(repo, counts):
+    text = "mechanism\tsubsystem\tcount\n" + "".join(f"{m}\t{s}\t{n}\n" for (m, s), n in sorted(counts.items()))
+    path = pathlib.Path(repo) / COUNTS
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def check(repo):
+    """The lint's errors: each count above its row in counts.tsv"""
+    if not (pathlib.Path(repo) / COUNTS).exists():
+        return [f"{COUNTS}: missing (tools/boundary/census.py --write)"]
+    have, now = read_counts(repo), count(repo)
+    return [f"{COUNTS}: [boundary-grew] {m} in {s}: {n}, the file says {have.get((m, s), 0)}: port it away, or record "
+              f"why it grows (tools/boundary/census.py --write, committed with the change)"
+              for (m, s), n in sorted(now.items()) if n > have.get((m, s), 0)]
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    p.add_argument("--repo", type=pathlib.Path, default=pathlib.Path(__file__).resolve().parents[2])
+    p.add_argument("--write", action="store_true", help=f"record the counts in {COUNTS}")
+    a = p.parse_args()
+    now, have = count(a.repo), read_counts(a.repo)
+    width = max(len(m) for m, _ in now) + 2
+    for (m, s), n in sorted(now.items()):
+        was = have.get((m, s))
+        print(f"{m:<{width}}{s:<16}{n:>6}" + ("" if was in (None, n) else f"   (file: {was})"))
+    totals = collections.Counter()
+    for (m, _), n in now.items():
+        totals[m] += n
+    print("totals: " + ", ".join(f"{m} {n}" for m, n in sorted(totals.items())))
+    if a.write:
+        write_counts(a.repo, now)
+        print(f"written: {COUNTS}")
+    gone = sorted(k for k in have if k not in now or now[k] < have[k])
+    if gone and not a.write:
+        print(f"{len(gone)} counts went down: --write records them")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

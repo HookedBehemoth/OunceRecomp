@@ -61,6 +61,11 @@ def main() -> int:
     errors = lint_sources(args.root)
     if args.repo is not None:
         errors += deviations.check(args.repo, write_stubs=args.write_stubs)
+        # (the boundary's counts against tools/boundary/counts.tsv: none may grow)
+        spec = importlib.util.spec_from_file_location("census", args.repo / "tools/boundary/census.py")
+        census = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(census)
+        errors += census.check(args.repo)
 
     if errors:
         for err in errors:
