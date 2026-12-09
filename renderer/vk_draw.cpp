@@ -1972,9 +1972,15 @@ void draw_totals(int64_t* drawn, int64_t* waiting) {
 void draw_log(double frames) {
     static char out[8192];
     const size_t cap = sizeof out;
-    int k = std::snprintf(out, cap, "draws a frame (%.3f ms in the draw path, all threads; %.1f bank copies, %.1f address tables, %.1f "
+    // (the draws drawn since the last line)
+    static int64_t drawn_before;
+    int64_t drawn = 0, waiting = 0;
+    draw_totals(&drawn, &waiting);
+    const double drawn_a_frame = drawn >= drawn_before ? (double)(drawn - drawn_before) / frames : 0.0;
+    drawn_before = drawn;
+    int k = std::snprintf(out, cap, "draws a frame: %.1f drawn (%.3f ms in the draw path, all threads; %.1f bank copies, %.1f address tables, %.1f "
                           "deferred words copied at submits in %.1f lists, %lld arena chunks, %lld storage buffers not bound)",
-                          take(&TStats::ns, T_NS) * ns_per_tick() / 1e6 / frames, take(&TStats::banks, T_BANKS) / frames, take(&TStats::tables, T_TABLES) / frames,
+                          drawn_a_frame, take(&TStats::ns, T_NS) * ns_per_tick() / 1e6 / frames, take(&TStats::banks, T_BANKS) / frames, take(&TStats::tables, T_TABLES) / frames,
                           st_fixups.exchange(0) / frames, st_fixup_lists.exchange(0) / frames, (long long)st_chunks.load(),
                           (long long)st_ssbo_unbound.load());
     if (deferred_check)

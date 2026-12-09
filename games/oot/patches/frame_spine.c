@@ -336,9 +336,15 @@ static const struct { uint64_t lr, name; } s_texture_places[] = {
 };
 uint32_t hr_host_local_shadow_rounding(void) { return (uint32_t)setting_int(SET_RT_QUANT); }
 float hr_host_local_shadow_scale(void) { return oot_local_shadow_scale(); }
+/* (a patch's calls by libs: the first one logged, then every 100th with debug.logpatch) */
+static int spine_log_counts(void) {
+    static int on = -1;
+    if (on < 0) on = hos_log_switch(SET_DBG_LOGPATCH);
+    return on;
+}
 static void count_call(volatile int32_t *n, const char *what) {
     const int32_t k = os_atomic_inc(n);
-    if (k % 100 == 1) hos_log("frame spine: %s: %d calls by libs", what, k);
+    if (k % 100 == 1 && (k == 1 || spine_log_counts())) hos_log("frame spine: %s: %d calls by libs", what, k);
 }
 void hr_engine_fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", message); }
 
@@ -655,11 +661,11 @@ PATCH_FUNC(0x8006f8b0, word(0xf9400408), body(0x93a1039b97e33923), aapcs, none, 
    word (w23) before the game tests it, and libs runs them where the last one is tested. The game keeps its own state and goes on after it */
 enum { NODE_PARTS = 1 << 9 | 1 << 10 | 1 << 15 };
 static _Thread_local uint32_t t_parts;
-static void note_node(uint32_t word) {   /* (which bits run on which threads: each thread's new bits once) */
+static void note_node(uint32_t word) {   /* (which bits run on which threads: each thread's new bits once; debug.logpatch) */
     static _Thread_local uint32_t seen;
     if (word & ~seen) {
         seen |= word;
-        hos_log("frame spine: job_scheduler: bits %#x run on this thread so far", seen);
+        if (spine_log_counts()) hos_log("frame spine: job_scheduler: bits %#x run on this thread so far", seen);
     }
 }
 PATCH_AT(0x80080868, word(0xb94012d7), after, w23, spine_node_begin, w23) {

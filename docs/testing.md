@@ -135,10 +135,25 @@ A at the mode select, then Y through the punching tutorial into the mining tunne
    ounce test oot [--name <test>] --exclusive [--set NAME=VALUE ...]
    ```
 
-The verdict lists fatal log lines, screenshots whose perceptual hash differs from every golden run's by more than 12
+The verdict fails a run that crashed: a `CRASH:` report or a `FATAL:` line in its log. It prints the summary of the
+run's `crash.txt` ([Read a crash](#read-a-crash)). It also fails a run that did not run to its time (`EXIT`: the game
+exited, or a signal ended it, before `--seconds`). Then it lists fatal log lines, screenshots whose perceptual hash differs from every golden run's by more than 12
 of 64 bits or whose colours differ in 8 or more of 144 cells (a 16 x 9 thumbnail, a cell off by more than 12 in a
-channel), single-present glitches, rough numbers beside the golden run's (frame rate, replay times, memory), and
-warning groups that are not in the test's `known.txt`.
+channel), single-present glitches, rough numbers beside the golden run's (frame rate, replay times, memory), the
+counts beside the golden runs', and warning groups that are not in the test's `known.txt`. A run that crashed or ended
+early is never recorded as a golden run.
+
+The counts line holds what the game drew:
+
+- `draws`: the renderer's draws a frame, from its `direct: draws a frame: <n> drawn` line every 600 presents (the
+  median of the last four). Below 0.8 of the golden runs' least or above 1.25 of their most fails (`COUNT`).
+- The vfx totals: emitter sets created and drawn, renderer draws, particles and stripes drawn, from libs' `vfx count:`
+  lines. Each total is logged only when it reaches the next power of ten, so only its power of ten is compared. None
+  where every golden run has some fails, and so does more than one power of ten outside the golden runs' range: effects
+  gone, an emitter that emits nothing, or one that runs away.
+
+Golden runs recorded before the counts have none; the line says so and nothing fails. The `golden:` line names the
+builds the golden runs were recorded with.
 
 The numbers line also gives the frame cost, which the frame-rate cap hides. Every test runs with `debug.gputime`.
 

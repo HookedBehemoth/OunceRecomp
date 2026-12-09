@@ -1,7 +1,9 @@
 //! The smoke test's verdict (`ounce test`): did anything blow up in one run? About ten lines, never the log.
 //!
 //! Against the test's golden folder (the data folder's `<game>/golden/<test>/`: golden.json, known.txt) it checks:
-//! - fatal signs in log.txt (device lost, Vulkan errors, crashes, traps) and a run that stopped presenting;
+//! - a crash: the runtime's CRASH: report or a FATAL: line in log.txt (the run's crash.txt, crash.rs, is printed), and a
+//!   run that did not run to its time (run.out: it exited or a signal ended it before --seconds);
+//! - fatal signs in log.txt (device lost, Vulkan errors, traps) and a run that stopped presenting;
 //! - pictures from present `skip` through `last` (Span): a 64-bit DCT perceptual hash of each screenshot against the
 //!   golden runs' shots near the same present (Hamming distance; two near-black shots are equal, one black and one not
 //!   a failure), and its colours in a 16 x 9 thumbnail, which catch a missing layer the hash does not (Kokiri's grass);
@@ -12,11 +14,16 @@
 //!   debug.gputime takes; every test runs with it), and OoT's glyph uploads a frame (`assets: glyphs`). Past the
 //!   golden run's by COST_RATIO and a slack it is a warning, or a failure in a test with `gate_cost`; a test's
 //!   `max_glyph_up` bounds the uploads;
+//! - counts against the golden runs': the renderer's draws a frame ("draws a frame: <n> drawn", every 600 presents;
+//!   off by DRAWS_LOW / DRAWS_HIGH of the golden runs' range fails) and libs' vfx totals ("vfx count: <what> <n>",
+//!   logged at each power of ten, so only the power of ten is compared: none where the golden runs have some, or more
+//!   than one power of ten outside their range, fails);
 //! - warning and error groups: log lines that look like one, normalised (numbers and addresses masked), less the known
 //!   ones (known.txt: one normalised line each, or `re:<regex>`; `#` comments). New ones are listed; new error-like
 //!   ones fail.
 //!
-//! `record` adds the run to the golden set instead (its hashes, its numbers, and its warning groups as known). The
+//! `record` adds the run to the golden set instead (its hashes, its numbers and counts, the build from the log's runtime
+//! line, and its warning groups as known); a run that crashed or ended early is not recorded. The
 //! hash and the normalised lines are made exactly as the Python verdict before it made them, so older golden sets hold.
 
 use regex::Regex;
@@ -43,8 +50,13 @@ const CELLS_BAD: usize = 8;
 const GLITCH_FRAME: f64 = 0.015;
 const GLITCH_CELL: i32 = 12;
 const GLITCH_CELLS: usize = 4;
+/// draws a frame below DRAWS_LOW of the golden runs' least, or above DRAWS_HIGH of their most, fail (Link stands still:
+/// golden runs of one scene differ by a few per cent; a layer gone is more)
+const DRAWS_LOW: f64 = 0.8;
+const DRAWS_HIGH: f64 = 1.25;
 
 struct Patterns {
+    crash: Regex,
     fatal: Regex,
     warn: Regex,
     errish: Regex,
@@ -58,12 +70,16 @@ struct Patterns {
     sender: Regex,
     gpu: Regex,
     glyphs: Regex,
+    vfx: Regex,
+    draws: Regex,
+    build: Regex,
 }
 
 impl Patterns {
     fn new() -> Patterns {
         let r = |s: &str| Regex::new(s).unwrap();
         Patterns {
+            crash: r(r"\] (?:CRASH|FATAL): "),
             fatal: r(r"(?i)device lost|DEVICE_LOST|VK_ERROR_|segmentation fault|SIGSEGV|SIGABRT|a64_trap|unhandled exception|stack overflow|terminate called|Assertion .* failed"),
             warn: r(r"(?i)\b(warn(ing)?|error|fail(ed|s|ure)?|assert|abort|unhandled|unimplemented|stub(bed)?|timeout|timed out|invalid|mismatch(es)?|stale|lost)\b"),
             errish: r(r"(?i)\b(error|assert|abort|unhandled|lost)\b"),
@@ -77,6 +93,9 @@ impl Patterns {
             sender: r(r"direct sender ([\d.]+)"),
             gpu: r(r"gputime: \d+ GPU frames: busy ([\d.]+) ms a frame"),
             glyphs: r(r"assets: glyphs over the last (\d+) presents: \d+ cells, (\d+) uploads"),
+            vfx: r(r"\] vfx count: (.+) (\d+)$"),
+            draws: r(r"\] direct: draws a frame: ([\d.]+) drawn"),
+            build: r(r"\] runtime (\S+)"),
         }
     }
 
@@ -362,10 +381,27 @@ fn numbers(p: &Patterns, run: &Path) -> Map<String, Value> {
     COLS.iter().map(|c| c.to_string()).zip(vals).collect()
 }
 
-/// (group -> count, group -> its first line, the first fatal lines)
-fn groups(p: &Patterns, run: &Path) -> (HashMap<String, u64>, HashMap<String, String>, Vec<String>) {
-    let (mut g, mut ex, mut fatal) = (HashMap::new(), HashMap::new(), Vec::new());
+/// The log's lines that count: warning groups (group -> count, group -> its first line), the first fatal lines, and the
+/// crash's (CRASH: and FATAL: lines: the what, and the count)
+struct Groups {
+    g: HashMap<String, u64>,
+    ex: HashMap<String, String>,
+    fatal: Vec<String>,
+    crash: Vec<String>,
+    crash_lines: usize,
+}
+
+fn groups(p: &Patterns, run: &Path) -> Groups {
+    let (mut g, mut ex, mut fatal, mut crash, mut crash_lines) = (HashMap::new(), HashMap::new(), Vec::new(), Vec::new(), 0);
     for l in lines(&run.join("log.txt")) {
+        if p.crash.is_match(&l) {
+            crash_lines += 1;
+            // (the FATAL: line and the report's first, which says what)
+            if crash.len() < 2 && !l.contains("CRASH: host backtrace") {
+                crash.push(clip(&l));
+            }
+            continue;
+        }
         if fatal.len() < 5 && p.fatal.is_match(&l) {
             fatal.push(clip(&l));
         }
@@ -375,7 +411,78 @@ fn groups(p: &Patterns, run: &Path) -> (HashMap<String, u64>, HashMap<String, St
             ex.entry(k).or_insert_with(|| clip(&l));
         }
     }
-    (g, ex, fatal)
+    Groups { g, ex, fatal, crash, crash_lines }
+}
+
+/// The run's counts: "draws" (draws a frame: the median of the last four lines) and "vfx <what>" (the last total
+/// logged: a power of ten reached)
+fn counts(p: &Patterns, run: &Path) -> Map<String, Value> {
+    let (mut draws, mut vfx) = (Vec::new(), BTreeMap::new());
+    for l in lines(&run.join("log.txt")) {
+        if let Some(c) = p.draws.captures(&l) {
+            draws.push(c[1].parse().unwrap_or(0.0));
+        }
+        if let Some(c) = p.vfx.captures(&l) {
+            let n: u64 = c[2].parse().unwrap_or(0);
+            let e = vfx.entry(format!("vfx {}", &c[1])).or_insert(0u64);
+            *e = (*e).max(n);
+        }
+    }
+    let mut out = Map::new();
+    if !draws.is_empty() {
+        out.insert("draws".into(), tail(&draws));
+    }
+    for (k, v) in vfx {
+        out.insert(k, json!(v));
+    }
+    out
+}
+
+/// A count's power of ten (None: zero)
+fn decade(v: u64) -> Option<i32> {
+    (v > 0).then(|| (v as f64).log10().floor() as i32)
+}
+
+/// The run's counts against the golden runs' (those that have counts): the line, and what is off
+fn compare_counts(c: &Map<String, Value>, gruns: &[Value]) -> (String, Vec<String>) {
+    let gc: Vec<&Map<String, Value>> = gruns.iter().filter_map(|r| r.get("counts").and_then(Value::as_object)).collect();
+    let show = |k: &str, v: Option<&Value>| format!("{} {}", k.strip_prefix("vfx ").unwrap_or(k), v.map_or("-".to_string(), |v| v.to_string()));
+    if gc.is_empty() {
+        let now: Vec<String> = c.iter().map(|(k, v)| show(k, Some(v))).collect();
+        return (format!("counts: {}; no golden run has counts (ounce test <game> --name <test> --golden records one)", now.join(", ")), Vec::new());
+    }
+    let mut keys: Vec<String> = c.keys().chain(gc.iter().flat_map(|g| g.keys())).cloned().collect();
+    keys.sort_by_key(|k| (k != "draws", k.clone()));
+    keys.dedup();
+    let (mut shown, mut bad) = (Vec::new(), Vec::new());
+    for k in &keys {
+        if k == "draws" {
+            let g: Vec<f64> = gc.iter().filter_map(|g| g.get("draws").and_then(Value::as_f64)).collect();
+            let (lo, hi) = (g.iter().copied().fold(f64::INFINITY, f64::min), g.iter().copied().fold(0.0, f64::max));
+            let v = c.get("draws").and_then(Value::as_f64);
+            shown.push(format!("draws {} a frame (golden {})", v.map_or("-".into(), |v| v.to_string()), if g.is_empty() { "-".into() } else { format!("{lo}-{hi}") }));
+            match v {
+                None if !g.is_empty() => bad.push("draws: no 'draws a frame' line (the run did not reach present 600?)".to_string()),
+                Some(v) if !g.is_empty() && v < lo * DRAWS_LOW => bad.push(format!("draws {v} a frame, below {DRAWS_LOW} of the golden least {lo}")),
+                Some(v) if !g.is_empty() && v > hi * DRAWS_HIGH => bad.push(format!("draws {v} a frame, above {DRAWS_HIGH} of the golden most {hi}")),
+                _ => {}
+            }
+            continue;
+        }
+        // (a golden run with counts and without this one never logged it: none)
+        let g: Vec<u64> = gc.iter().map(|g| g.get(k).and_then(Value::as_u64).unwrap_or(0)).collect();
+        let (gmin, gmax) = (*g.iter().min().unwrap(), *g.iter().max().unwrap());
+        let v = c.get(k).and_then(Value::as_u64).unwrap_or(0);
+        let name = k.strip_prefix("vfx ").unwrap_or(k);
+        shown.push(format!("{name} {v} (golden {})", if gmin == gmax { gmin.to_string() } else { format!("{gmin}-{gmax}") }));
+        match (decade(v), decade(gmin), decade(gmax)) {
+            (None, Some(_), _) => bad.push(format!("{name}: none, every golden run has at least {gmin}")),
+            (Some(d), Some(lo), _) if d < lo - 1 => bad.push(format!("{name}: {v}, more than a power of ten below the golden least {gmin}")),
+            (Some(d), _, Some(hi)) if d > hi + 1 => bad.push(format!("{name}: {v}, more than a power of ten above the golden most {gmax}")),
+            _ => {}
+        }
+    }
+    (format!("counts: {}", shown.join(", ")), bad)
 }
 
 struct Known {
@@ -447,13 +554,33 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
     let p = Patterns::new();
     std::fs::create_dir_all(gd).map_err(|e| format!("{}: {e}", gd.display()))?;
     let num = numbers(&p, run);
+    let cnt = counts(&p, run);
     let sh = shots(run);
-    let (g, ex, fatal) = groups(&p, run);
+    let Groups { g, ex, fatal, crash, crash_lines } = groups(&p, run);
+    let build = lines(&run.join("log.txt")).iter().find_map(|l| p.build.captures(l).map(|c| c[1].to_string()));
+    // (how the run ended, from run.out: a test's run must run to its time)
+    let status = lines(&run.join("run.out")).pop();
+    let early = status.as_deref().filter(|s| !s.contains("stopped after"));
     let mut out = Vec::new();
     if record {
+        if !crash.is_empty() || early.is_some() {
+            out.push(format!("golden NOT recorded: the run {}", if crash.is_empty() { format!("ended early ({})", early.unwrap_or("")) } else { format!("crashed: {}", crash[0]) }));
+            return Ok((out, false));
+        }
+        if reset {
+            // (the set starts anew, its known warning groups too; the old files kept beside them)
+            for f in ["golden.json", "known.txt"] {
+                if gd.join(f).is_file() {
+                    let _ = std::fs::rename(gd.join(f), gd.join(format!("{f}.before-reset")));
+                }
+            }
+        }
         let mut runs = if reset { Vec::new() } else { golden_runs(gd) };
         let shots: Map<String, Value> = sh.iter().map(|(k, (h, m, t))| (k.to_string(), json!([h, m, t]))).collect();
-        let mut r = json!({ "numbers": num, "shots": shots });
+        let mut r = json!({ "numbers": num, "counts": cnt, "shots": shots });
+        if let Some(b) = &build {
+            r["build"] = json!(b);
+        }
         let flicker = glitches(run).map(|(_, g)| g.len());
         if let Some(f) = flicker {
             r["flicker"] = json!(f);
@@ -486,8 +613,18 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
     }
     let gruns = golden_runs(gd);
     let mut fails: Vec<&str> = Vec::new();
-    let status = lines(&run.join("run.out")).pop();
-    out.push(format!("run: {}", status.unwrap_or_else(|| run.file_name().unwrap_or_default().to_string_lossy().into_owned())));
+    out.push(format!("run: {}", status.clone().unwrap_or_else(|| run.file_name().unwrap_or_default().to_string_lossy().into_owned())));
+    if let Some(e) = early {
+        fails.push("exit");
+        out.push(format!("EXIT: the run did not run to its time ({e})"));
+    }
+    if !crash.is_empty() {
+        fails.push("crash");
+        out.push(format!("CRASH ({crash_lines} lines of crash report in the log):\n  {}", crash.join("\n  ")));
+        if let Some(s) = crate::crash::summary(run) {
+            out.push(format!("  {}: {}", run.join("crash.txt").display(), s.iter().skip(1).map(|l| format!("\n    {l}")).collect::<String>()));
+        }
+    }
     if !fatal.is_empty() {
         fails.push("fatal");
         out.push(format!("FATAL ({} shown):\n  {}", fatal.len(), fatal.join("\n  ")));
@@ -605,6 +742,22 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
         "numbers:  {}",
         COLS.iter().map(|c| format!("{c} {}{}", show(num.get(*c)), gn.map_or(String::new(), |g| format!(" (golden {})", show(g.get(*c)))))).collect::<Vec<_>>().join("  ")
     ));
+    let (cline, cbad) = compare_counts(&cnt, &gruns);
+    out.push(cline);
+    for b in &cbad {
+        out.push(format!("  COUNT {b}"));
+    }
+    if !cbad.is_empty() {
+        fails.push("counts");
+    }
+    // (the builds the golden runs were recorded with: the log's runtime line)
+    let gb: Vec<&str> = gruns.iter().filter_map(|r| r.get("build").and_then(Value::as_str)).collect();
+    out.push(format!(
+        "golden: {} run(s), {}; this run {}",
+        gruns.len(),
+        if gb.is_empty() { "of unknown builds (recorded before the build stamp)".to_string() } else { format!("of {}", gb.join(", ")) },
+        build.as_deref().unwrap_or("-")
+    ));
     // (the frame cost: worse than the golden run's, a warning, or a failure with gate_cost)
     let mut cost = Vec::new();
     for (c, slack) in COST {
@@ -654,6 +807,7 @@ mod tests {
         assert_eq!(p.norm("[12.5] vk: warning at 0xdeadBEEF, 3 of 4.5 (cafebabe12)"), "vk: warning at #, N of N (#)");
         assert!(p.warn.is_match("a Stub here") && !p.warn.is_match("stubborn"));
         assert!(p.fatal.is_match("Assertion `x' failed"));
+        assert!(p.crash.is_match("[hos 1 p2 t] CRASH: abort") && p.crash.is_match("[hos t] FATAL: x") && !p.crash.is_match("[hos t] guest backtrace: lr 0x1"));
     }
 
     #[test]
@@ -715,6 +869,92 @@ mod tests {
         let maps: BTreeMap<u64, Vec<i32>> =
             [(1, flat(60)), (2, flat(62)), (3, flat(64)), (4, flat(64)), (5, ivy), (6, flat(64)), (7, flat(64)), (8, flat(50)), (9, flat(64)), (10, flat(64)), (12, flat(10))].into_iter().collect();
         assert_eq!(glitch_presents(&maps), vec![5, 8]);
+    }
+
+    /// a run folder with a log and how it ended
+    fn logged_run(dir: &Path, log: &str, how: &str) {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("log.txt"), log).unwrap();
+        std::fs::write(dir.join("run.out"), format!("{how}\n")).unwrap();
+    }
+
+    #[test]
+    fn a_crash_or_an_early_end_fails_and_is_never_golden() {
+        let tmp = std::env::temp_dir().join(format!("ounce-smoke-crash-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let gd = tmp.join("golden");
+        let fine = "[hos 1.0 p10 host] runtime v1-2-gabc (source x)\n";
+        let crashed = "[hos 1.0 p10 host] runtime v1-2-gabc (source x)\n\
+                       [hos 9.1 p500 Presentation Thread] CRASH: access violation (write 0x10) at game+0x1234\n\
+                       [hos 9.1 p500 Presentation Thread] CRASH: host backtrace: game+0x10 game+0x1234\n";
+        let fatal = "[hos 9.1 p500 sead::MainThread] FATAL: frame spine: vfx: an unknown thing (lr 0x1 sp 0x2)\n";
+        logged_run(&tmp.join("ok"), fine, "run 'ok': 40 s, stopped after 40 s, peak RSS 1 MB");
+        logged_run(&tmp.join("crash"), crashed, "run 'crash': 40 s, stopped after 40 s, peak RSS 1 MB");
+        logged_run(&tmp.join("fatal"), fatal, "run 'fatal': 9 s, exited with 3, peak RSS 1 MB");
+        logged_run(&tmp.join("abort"), fine, "run 'abort': 9 s, ended by signal: 6 (SIGABRT), peak RSS 1 MB");
+        let span = Span::default();
+        for bad in ["crash", "fatal", "abort"] {
+            let (l, ok) = verdict(&tmp.join(bad), &gd, span, true, false).unwrap();
+            assert!(!ok && l[0].starts_with("golden NOT recorded"), "{bad}: {l:?}");
+        }
+        assert!(!gd.join("golden.json").exists());
+        let (l, ok) = verdict(&tmp.join("ok"), &gd, span, true, false).unwrap();
+        assert!(ok, "{l:?}");
+        let (l, ok) = verdict(&tmp.join("ok"), &gd, span, false, false).unwrap();
+        assert!(ok && l.iter().any(|x| x.starts_with("golden: 1 run(s), of v1-2-gabc")), "{l:?}");
+        let (l, ok) = verdict(&tmp.join("crash"), &gd, span, false, false).unwrap();
+        assert!(!ok && l.last().unwrap().contains("crash") && !l.last().unwrap().contains("exit"), "{l:?}");
+        let (l, ok) = verdict(&tmp.join("fatal"), &gd, span, false, false).unwrap();
+        assert!(!ok && l.last().unwrap() == "VERDICT: FAIL (exit, crash)", "{l:?}");
+        let (l, ok) = verdict(&tmp.join("abort"), &gd, span, false, false).unwrap();
+        assert!(!ok && l.last().unwrap() == "VERDICT: FAIL (exit)", "{l:?}");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn counts_are_held_to_the_golden_runs() {
+        let tmp = std::env::temp_dir().join(format!("ounce-smoke-counts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let gd = tmp.join("golden");
+        let log = |draws: &[f64], vfx: &[(&str, u64)]| {
+            let mut s = String::new();
+            for d in draws {
+                s.push_str(&format!("[hos 1 p600 Presentation Thread] direct: draws a frame: {d} drawn (0.7 ms in the draw path)\n"));
+            }
+            for (k, v) in vfx {
+                s.push_str(&format!("[hos 2 p700 ModuleSystemWorker1] vfx count: {k} {v}\n"));
+            }
+            s
+        };
+        let stop = "run 't': 40 s, stopped after 40 s, peak RSS 1 MB";
+        logged_run(&tmp.join("g1"), &log(&[300.0, 700.0, 702.0], &[("particles drawn", 10000014), ("emitter sets drawn", 10000)]), stop);
+        logged_run(&tmp.join("g2"), &log(&[310.0, 690.0, 695.0], &[("particles drawn", 1000335), ("emitter sets drawn", 10000)]), stop);
+        let span = Span::default();
+        verdict(&tmp.join("g1"), &gd, span, true, false).unwrap();
+        verdict(&tmp.join("g2"), &gd, span, true, false).unwrap();
+        let check = |name: &str, draws: &[f64], vfx: &[(&str, u64)]| {
+            logged_run(&tmp.join(name), &log(draws, vfx), stop);
+            verdict(&tmp.join(name), &gd, span, false, false).unwrap()
+        };
+        let (l, ok) = check("same", &[305.0, 698.0, 699.0], &[("particles drawn", 1000001), ("emitter sets drawn", 10000)]);
+        assert!(ok, "{l:?}");
+        // (a power of ten slower is still within one of the golden least)
+        let (l, ok) = check("slower", &[305.0, 698.0, 699.0], &[("particles drawn", 100000), ("emitter sets drawn", 1000)]);
+        assert!(ok, "{l:?}");
+        let (l, ok) = check("none", &[305.0, 698.0, 699.0], &[("emitter sets drawn", 10000)]);
+        assert!(!ok && l.iter().any(|x| x.contains("COUNT particles drawn: none")), "{l:?}");
+        let (l, ok) = check("few", &[305.0, 698.0, 699.0], &[("particles drawn", 10000), ("emitter sets drawn", 10000)]);
+        assert!(!ok && l.iter().any(|x| x.contains("below the golden least")), "{l:?}");
+        let (l, ok) = check("layer gone", &[300.0, 450.0, 452.0], &[("particles drawn", 1000001), ("emitter sets drawn", 10000)]);
+        assert!(!ok && l.iter().any(|x| x.contains("COUNT draws 450 a frame, below")), "{l:?}");
+        // (golden runs from before the counts: shown, not compared)
+        let old = tmp.join("old");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("golden.json"), r#"{"runs": [{"numbers": {}, "shots": {}}]}"#).unwrap();
+        logged_run(&tmp.join("o"), &log(&[1.0], &[]), stop);
+        let (l, ok) = verdict(&tmp.join("o"), &old, span, false, false).unwrap();
+        assert!(ok && l.iter().any(|x| x.contains("no golden run has counts")), "{l:?}");
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]

@@ -160,7 +160,7 @@ extern "C" {
     B(DBG_LOGDRAW, "debug.logdraw", DEV, 0, "the renderer's draws")                                                           \
     B(DBG_LOGLISTS, "debug.loglists", DEV, 0, "the renderer's lists")                                                         \
     B(DBG_LOGCOMPUTE, "debug.logcompute", DEV, 0, "the renderer's dispatches")                                                \
-    B(DBG_LOGPATCH, "debug.logpatch", DEV, 0, "the game patches' counters, every 600 presents")                               \
+    B(DBG_LOGPATCH, "debug.logpatch", DEV, 0, "the game patches' counters (the frame spine's every 100th call)")                               \
     B(DBG_LOGNVN, "debug.lognvn", DEV, 0, "the NVN layer's blocks")                                                           \
     B(DBG_LOGVI, "debug.logvi", DEV, 0, "the display's pacing")                                                               \
     B(DBG_VALIDATION, "debug.validation", DEV, 0, "the Khronos validation layer, with synchronization validation")            \
