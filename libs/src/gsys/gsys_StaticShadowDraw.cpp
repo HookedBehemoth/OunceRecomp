@@ -234,7 +234,7 @@ void StaticShadowDraw::End(agl::DrawHolder& holder, SunShadowModule& module) {
     default:
         break;
     }
-    module.staticShadowFlags = static_cast<u8>((module.staticShadowFlags & ~2u) | ((module.staticShadowFlags & 1u) << 1));
+    module.staticShadowFlags = static_cast<u8>((module.staticShadowFlags & ~1u) | ((module.staticShadowFlags >> 1) & 1u));
 }
 
 }  // namespace gsys

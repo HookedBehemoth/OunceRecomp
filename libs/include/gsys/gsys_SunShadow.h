@@ -1360,7 +1360,7 @@ struct StaticShadowDraw {
     /// The texture of the format and size is drawn to, cleared (pass_static_shadow_depth)
     void Begin(agl::DrawHolder& holder, agl::TextureFormat format, u32 size);
     /// Ends the depth pass; in VSM/ESM modes converts and blurs into the own-memory texture, and updates
-    /// module.staticShadowFlags bit 1 from bit 0 (pass_static_shadow_end)
+    /// module.staticShadowFlags bit 0 from bit 1 (pass_static_shadow_end)
     void End(agl::DrawHolder& holder, SunShadowModule& module);
 
 private:
@@ -1449,7 +1449,8 @@ struct SunShadowModule {
     u32 staticShadowMipCount = 0;                          // +0xe20: filtered texture mip count (ESM mode)
     f32 unkE24 = 0.0f;                                     // +0xe24: ESM exponent
     f32 unkE28 = 0.0f;                                     // +0xe28
-    u8 staticShadowFlags = 0;                              // +0xe2c: & 3: the static depth shadow pass on
+    u8 staticShadowFlags = 0;                              // +0xe2c: & 3: the static depth shadow pass on; bit 0: asked
+                                                           // (view_slots_shadow_bind), bit 0 = bit 1 once drawn (End)
     u8 reservedE2D[0x3] = {};                              // +0xe2d
     f32 staticShadowBoxMin[3] = {};                        // +0xe30: an empty box (a min above its max): not drawn
     f32 staticShadowBoxMax[3] = {};                        // +0xe3c
