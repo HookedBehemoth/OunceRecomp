@@ -186,12 +186,26 @@ bool AllocGPUMemBlock(GPUMemBlockBase& block, const GPUMemBlockDesc& desc, s32 c
 /// A new block of the heap (null: the calling thread's) with memory of its own (agl_UniformBlockAlloc.cpp)
 GPUMemBlockBase* CreateGPUMemBlock(const GPUMemBlockDesc& desc, s32 copies);
 
-/// A place in GPU memory: the pool with the offset in it, and the block it was taken as
+/// A place in GPU memory: the pool with the offset in it, and the block it was taken as. Copied member by member, as
+/// the game copies it (dta_alloc_b, texture_sampler_show_default): the four bytes after poolSerial are left as they were
 struct GPUMemAddress {
     u64 offset = 0;                              // +0x00: in the pool
     u32 poolSerial = 0;                          // +0x08
     detail::MemoryPool* pPool = nullptr;         // +0x10
     const GPUMemBlockBase* pBlock = nullptr;     // +0x18: the range's owner
+
+    GPUMemAddress() = default;
+    GPUMemAddress(u64 newOffset, u32 newPoolSerial, detail::MemoryPool* pNewPool, const GPUMemBlockBase* pNewBlock)
+        : offset(newOffset), poolSerial(newPoolSerial), pPool(pNewPool), pBlock(pNewBlock) {}
+    GPUMemAddress(const GPUMemAddress& other)
+        : offset(other.offset), poolSerial(other.poolSerial), pPool(other.pPool), pBlock(other.pBlock) {}
+    GPUMemAddress& operator=(const GPUMemAddress& other) {
+        offset = other.offset;
+        poolSerial = other.poolSerial;
+        pPool = other.pPool;
+        pBlock = other.pBlock;
+        return *this;
+    }
 };
 static_assert(sizeof(GPUMemAddress) == 0x20);
 static_assert(NN_OFFSETOF(GPUMemAddress, pPool) == 0x10);
