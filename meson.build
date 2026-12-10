@@ -69,6 +69,7 @@ host_os_inc = include_directories('runtime/os')
 subdir('third_party/zstd')
 subdir('third_party/sirit')
 subdir('third_party/eden')
+subdir('third_party/imgui')
 subdir('renderer')
 # (the translated frame: the engine libraries (libs/) and hrhost/, archives the game's executable links)
 if not windows

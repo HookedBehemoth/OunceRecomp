@@ -1,7 +1,7 @@
 // The display-list viewer (docs/dlist.md): one frame captured as debug.dlist captures it (vk_dlist.h), then the game
 // stands still while that frame's commands are recorded again and drawn each present, so that one can step through its
-// draws, mute some and highlight one. Opened by debug.dlist_view=<present>, with debug.dlist_step, debug.dlist_mute and
-// debug.dlist_hl for a headless run. Off, a present tests dlview_armed.
+// draws, mute some and highlight one. Opened by F9 in a window (the panel: vk_overlay.h), or by debug.dlist_view=<present>
+// with debug.dlist_step, debug.dlist_mute and debug.dlist_hl for a headless run. Off, a present tests dlview_armed.
 #pragma once
 
 #include <atomic>

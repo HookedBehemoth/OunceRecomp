@@ -26,6 +26,7 @@
 #include "vk_dlist.h"
 #include "vk_dlview.h"
 #include "vk_internal.h"
+#include "vk_overlay.h"
 #include "vk_readback.h"
 #include "vk_pass.h"
 #include "vk_query.h"
@@ -62,7 +63,8 @@ VkDeviceMemory offscreen_mem = VK_NULL_HANDLE;
 int64_t offscreen_bytes = 0;
 uint32_t offscreen_type = 0;
 bool unseen = false;
-bool swap_src = false;   // (M4d: the swapchain's images can be read: shots)   // (no image back in 100 ms: a Wayland window that cannot be seen)
+bool swap_src = false;   // (M4d: the swapchain's images can be read: shots)
+bool swap_panel = false, offscreen_panel = false;   // (the images can be drawn to: the viewer's panel, vk_overlay.h)   // (no image back in 100 ms: a Wayland window that cannot be seen)
 
 struct Frame {
     VkCommandPool pool = VK_NULL_HANDLE;
@@ -138,6 +140,8 @@ bool create_swapchain(uint32_t width, uint32_t height) {
     ci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     if (shot_every && (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) ci.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;   // (M4d: shots)
     swap_src = (ci.imageUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
+    if (caps.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) ci.imageUsage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;   // (F9's panel)
+    swap_panel = (ci.imageUsage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) != 0;
     ci.preTransform = caps.currentTransform;
     ci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
     if (!(caps.supportedCompositeAlpha & ci.compositeAlpha))
@@ -160,6 +164,7 @@ bool create_swapchain(uint32_t width, uint32_t height) {
         }
         for (VkSemaphore s : rendered) vkDestroySemaphore(dev.device, s, nullptr);
         rendered.clear(), images.clear();
+        overlay_forget();
         vkDestroySwapchainKHR(dev.device, swapchain, nullptr);
         swapchain = VK_NULL_HANDLE;
     }
@@ -187,6 +192,8 @@ bool make_offscreen() {
     ii.samples = VK_SAMPLE_COUNT_1_BIT;
     ii.tiling = VK_IMAGE_TILING_OPTIMAL;
     ii.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;   // (M4d: shots read it)
+    offscreen_panel = dlview_armed.load();   // (debug.dlist_view: the viewer's panel is drawn into it)
+    if (offscreen_panel) ii.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     ii.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     if (vkCreateImage(dev.device, &ii, nullptr, &offscreen) != VK_SUCCESS) return false;
     VkMemoryRequirements req;
@@ -207,6 +214,7 @@ bool make_offscreen() {
 // (no window: a resize remakes the image at the new size, after the frames that use the old one)
 bool resize_offscreen(uint32_t width, uint32_t height) {
     for (Frame& f : frames) vkWaitForFences(dev.device, 1, &f.done, VK_TRUE, UINT64_MAX);
+    overlay_forget();
     vkDestroyImage(dev.device, offscreen, nullptr);
     vkFreeMemory(dev.device, offscreen_mem, nullptr);
     mem_account(MO_OTHER, offscreen_type, -offscreen_bytes);
@@ -616,6 +624,7 @@ void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu h
         b.dstOffsets[1] = {(int)(rect.x + rect.w), (int)(rect.y + rect.h), 1};
         vkCmdBlitImage(f.cmd, src->image, VK_IMAGE_LAYOUT_GENERAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_LINEAR);
     }
+    if (dlview_frozen() && (dev.offscreen ? offscreen_panel : swap_panel)) overlay_draw(f.cmd, dst, format, extent);   // (the viewer's panel)
     fault_present_note((uint64_t)number, src && from.w && from.h && rect.w && rect.h ? (uint64_t)src->image : 0, src ? src->width : 0,
                        src ? src->height : 0, (uint64_t)dst);   // (HOOKSHOT_GPU_FAULT: what this present reads)
     if (shot || map) shot_record(f, dst);

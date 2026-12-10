@@ -31,6 +31,7 @@ vk_sources = files(
   'vk_lists.cpp',
   'vk_dlist.cpp',
   'vk_dlview.cpp',
+  'vk_overlay.cpp',
   'vk_main.cpp',
   'vk_marks.cpp',
   'vk_fault.cpp',
@@ -52,7 +53,7 @@ vk_sources = files(
   'vk_cmd_api.cpp',
 )
 vk_args = renderer_cpp_args
-vk_deps = [eden_dep, zstd_dep]
+vk_deps = [eden_dep, zstd_dep, imgui_dep]
 vk_incs = [vk_inc, gpu_api_inc, host_os_inc, headers_inc]
 
 # (the shader stamps, each force-included into the one file whose program cache it keys; Meson takes no per-file
@@ -73,10 +74,10 @@ foreach kind, src : {'graphics': 'vk_shader.cpp', 'compute': 'vk_compute.cpp'}
     implicit_include_directories: false, pic: true, build_by_default: false)
 endforeach
 
-# (the renderer as one archive the game's executable links: its sources, the stamped files', the translator's and zstd's
-# objects)
+# (the renderer as one archive the game's executable links: its sources, the stamped files', the translator's, zstd's and
+# Dear ImGui's objects)
 vk_static = static_library('ounce_renderer', vk_sources, spv_headers,
   cpp_args: vk_args, include_directories: vk_incs, dependencies: vk_deps,
   implicit_include_directories: false,
-  link_whole: [eden_lib, sirit_lib, zstd_lib] + stamped,
+  link_whole: [eden_lib, sirit_lib, zstd_lib, imgui_lib] + stamped,
   build_by_default: false)

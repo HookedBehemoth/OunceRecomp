@@ -90,7 +90,7 @@ uniform data, the foliage culling's among them).
 
 ## The viewer (renderer/vk_dlview.cpp)
 
-`debug.dlist_view=<present>[+<k>]` captures one frame as
+`debug.dlist_view=<present>[+<k>][x<n>]`, or F9 in a window (the frame three presents on), captures one frame as
 `debug.dlist` does, then holds it: the game's Presentation Thread stays in `present()` and records the frame again
 each present while the game's other threads wait on it. The frame's file is written as `debug.dlist` writes it, so
 `ounce dlist` numbers and the viewer's agree.
@@ -116,8 +116,29 @@ each present while the game's other threads wait on it. The frame's file is writ
   issuer) holds the text, lowercased, k commands on or back. Mutes add `?<text>` (every such draw), `<pick>..<pick>`
   (a range) and `^<pick>` (the list that command is in: a subtree), besides `#n`, `a-b`, `l<serial>` and `s<i>`.
 - **Scripted.** `+<k>` applies the step, mutes and highlight from the k-th present held on, so one run shows the frame
-  whole and then changed. Each change logs `dlist view: present P: ... N commands not run: #a-#b ...`.
-- **Off** costs one relaxed load a present (`dlview_armed`); the capture costs what `debug.dlist` does, for one frame.
+  whole and then changed. `x<n>` closes the viewer at the n-th present held: the game goes on from where it stood. Each change logs `dlist view: present P: ... N commands not run: #a-#b ...`.
+- **Off** costs one relaxed load a present (`dlview_armed`) and one in `present_run` (`dlview_frozen`); the capture
+  costs what `debug.dlist` does, for one frame.
+
+### The panel (renderer/vk_overlay.cpp)
+
+While the viewer holds its frame, a Dear ImGui panel (`third_party/imgui`, 1.93.1) is drawn over the left of each
+present: into the swapchain image after the blit (the swapchain gets `COLOR_ATTACHMENT` usage where the surface allows
+it; the offscreen image only when `debug.dlist_view` is set), so headless shots show it too.
+
+- **The tree**: submissions, lists, packets (those with no command that does work left out), passes and commands, each
+  row the builder's: `#n`, the command, its program's stages, the issuer; containers with their counts and `#first-#last`.
+  Rows past the step or muted are dimmed; the highlighted draw is magenta.
+- **The selection's state** below it: program, the textures of the program's stages by asset name (or size and
+  format), render targets, viewport, scissor, issuer.
+- **Filter**: lowercase substring over each command's row and state; the matches as a flat list.
+- **Controls**: whole frame, a draw back or on, the step slider; "highlight the selected draw" (on: selecting a draw
+  highlights it); mute or unmute the selected node's range (a command, a pass, a list, a submission); unmute all.
+- **Keys** (when the filter does not take them): Left/Right a draw back or on (Shift: 10), Home the whole frame, H the
+  highlight, M mute. Double-click a command to step to it. F9 closes the viewer.
+- **Input**: `runtime/media/display_sdl.c` sends the window's mouse, keys and typed text (`mkwvk_overlay_event`,
+  in pixels) while the viewer is open, and does not capture the mouse then. The game stands still meanwhile.
+- The backend's texture uploads (the font) submit on the queue at once: under `dev.queue_mu`.
 
 ```sh
 ounce run oot --headless --seconds 32 --shots 60 --exclusive --name dv_step --set fs.overlay=<kokiri_outdoor overlay> \

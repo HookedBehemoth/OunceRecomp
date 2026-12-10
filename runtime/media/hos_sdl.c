@@ -96,7 +96,8 @@ static void read_event(const SDL_Event *ev, HosSdlEvent *e) {
     case SDL_EVENT_WINDOW_FOCUS_LOST: e->type = HOS_SDL_EV_FOCUS_LOST; break;
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED: e->type = HOS_SDL_EV_CLOSE; break;
     case SDL_EVENT_KEY_DOWN:
-        e->type = HOS_SDL_EV_KEY_DOWN;
+    case SDL_EVENT_KEY_UP:
+        e->type = ev->type == SDL_EVENT_KEY_DOWN ? HOS_SDL_EV_KEY_DOWN : HOS_SDL_EV_KEY_UP;
         e->scancode = (int)ev->key.scancode, e->mod = ev->key.mod, e->repeat = ev->key.repeat;
         break;
     case SDL_EVENT_MOUSE_MOTION:
@@ -108,12 +109,20 @@ static void read_event(const SDL_Event *ev, HosSdlEvent *e) {
         e->type = ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN ? HOS_SDL_EV_MOUSE_DOWN : HOS_SDL_EV_MOUSE_UP;
         e->button = ev->button.button, e->x = ev->button.x, e->y = ev->button.y;
         break;
+    case SDL_EVENT_TEXT_INPUT:
+        e->type = HOS_SDL_EV_TEXT;
+        snprintf(e->text, sizeof e->text, "%s", ev->text.text ? ev->text.text : "");
+        break;
     case SDL_EVENT_MOUSE_WHEEL:
         e->type = HOS_SDL_EV_MOUSE_WHEEL;
         e->wheel = ev->wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -ev->wheel.y : ev->wheel.y;
         break;
     default: break;
     }
+}
+void hos_sdl_text_input(void *window, int on) {
+    if (on) SDL_StartTextInput((SDL_Window *)window);
+    else SDL_StopTextInput((SDL_Window *)window);
 }
 int hos_sdl_wait_event(HosSdlEvent *e, int timeout_ms) {
     SDL_Event ev;

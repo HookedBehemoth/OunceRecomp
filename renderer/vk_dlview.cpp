@@ -45,6 +45,7 @@ std::atomic<int> state{Idle};
 std::atomic<bool> close_asked{false};
 int64_t target = -1;          // (the frame asked for: the presenting thread's)
 int64_t apply_after = 0;      // (debug.dlist_view's +k: the settings' step, mutes and highlight from the k-th present held on)
+int64_t close_after = 0;      // (its xn: closed at the n-th present held, the game going on)
 DlFrame held;                 // (Held and Frozen: the frame, its lists referenced)
 std::mutex mu;                // (ctl and model)
 DlCtl ctl, scripted;   // (the overlay's; the settings')
@@ -701,7 +702,8 @@ void dlview_init() {
     if (!v || !*v) return;
     char* end = nullptr;
     target = std::strtoll(v, &end, 0);
-    if (end && *end == '+') apply_after = std::max<int64_t>(0, std::strtoll(end + 1, nullptr, 0));
+    if (end && *end == '+') apply_after = std::max<int64_t>(0, std::strtoll(end + 1, &end, 0));
+    if (end && *end == 'x') close_after = std::max<int64_t>(0, std::strtoll(end + 1, nullptr, 0));
     dlist_capture(target);
     state.store(Capturing);
     dlview_armed.store(true);
@@ -794,6 +796,7 @@ void dlview_present(uint64_t n, const nvn_tex* t, const int crop[4]) {
         static const int whole[4] = {0, 0, 0, 0};
         present(shown ? shown : &tex, shown ? whole : c);
         frames++;
+        if (close_after && frames >= close_after) close_asked.store(true);
     }
     close_asked.store(false);
     if (fence) rx_nvn_wait(fence, 2000000000ull);

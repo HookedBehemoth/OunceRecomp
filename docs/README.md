@@ -18,7 +18,7 @@ new to the code.
   and how to set it up.
 - [Settings](switches.md): how settings are given and kept, the common ones, debug aids, and the log format.
 - [Display lists](dlist.md): `debug.dlist` captures a frame's NVN commands with who issued them; `ounce dlist` shows,
-  finds and diffs them.
+  finds and diffs them; the viewer (F9, `debug.dlist_view`) holds one, steps through it, mutes and highlights draws.
 - [Reverse engineering](reverse-engineering.md): reading the game's code and files, and labeling functions.
 
 ## The lifter

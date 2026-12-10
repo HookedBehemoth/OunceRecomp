@@ -40,6 +40,23 @@ typedef struct MkwVkPointer {
     int32_t wheel;
 } MkwVkPointer;
 
+/* (renderer) the display-list viewer's panel (renderer/vk_overlay.cpp, docs/dlist.md). F9 opens the viewer, which holds the
+   next whole frame, and closes it. While it is open (mkwvk_overlay_open) the window's mouse and keys go to the panel:
+   x, y the cursor in the window's pixels; button 1 left, 2 middle, 3 right (SDL's numbers), down 1 pressed; wheel:
+   notches, away from the player positive; scancode: SDL's (USB HID usage), mod: SDL's modifier bits; text: typed
+   characters, UTF-8 */
+enum { MKWVK_OVL_MOTION, MKWVK_OVL_BUTTON, MKWVK_OVL_WHEEL, MKWVK_OVL_KEY, MKWVK_OVL_TEXT, MKWVK_OVL_LEAVE };
+typedef struct MkwVkOverlayEvent {
+    int kind;
+    float x, y, wheel;
+    int button, down, scancode;
+    uint16_t mod;
+    char text[32];
+} MkwVkOverlayEvent;
+int mkwvk_overlay_toggle(void);   /* 1: open now */
+int mkwvk_overlay_open(void);
+void mkwvk_overlay_event(const MkwVkOverlayEvent *e);
+
 /* The back end's functions the host calls (besides rx_nvn.h's rx_*, vk_list_api.h's and gpu_cmd_api.h's gpu_*); the
    host's the back end calls are in host.h */
 /* the device: 1; 0 when Vulkan is not usable (renderer/vk_main.cpp) */
