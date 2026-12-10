@@ -1,6 +1,8 @@
 // What the program around the translated code gives it: the tests have no game, so a call of it stops them
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 
 #include "agl/agl_OcclusionDepth.h"
 #include "engine/engine_CallList.h"
@@ -19,6 +21,18 @@
 #include "gsys/gsys_VolumeFog.h"
 #include "gsys/gsys_Water.h"
 #include "nvn/nvn_ProcList.h"
+
+/// the program's ticks (runtime/hos_process.c in the game): 31.25 MHz from the first call
+extern "C" uint64_t hos_ticks(void) {
+    static const uint64_t s_Base = [] {
+        timespec ts{};
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        return uint64_t(ts.tv_sec) * 1000000000ull + uint64_t(ts.tv_nsec);
+    }();
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t(ts.tv_sec) * 1000000000ull + uint64_t(ts.tv_nsec) - s_Base) / 32;
+}
 
 namespace engine {
 
