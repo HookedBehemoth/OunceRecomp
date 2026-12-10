@@ -506,7 +506,12 @@ pub fn twin_summary(log: &str) -> (Vec<String>, bool) {
     let mut details: Vec<String> = Vec::new();
     let mut keep = false;
     for l in log.lines().filter_map(|l| l.split_once("twin: ").map(|x| x.1)) {
-        if let Some((label, rest)) = l.split_once(" call ") {
+        // (a sample's lines first: "  GPU call 3: ..." is one, not a sample)
+        if l.starts_with("  ") {
+            if keep {
+                details.push(l.to_string());
+            }
+        } else if let Some((label, rest)) = l.split_once(" call ") {
             let kind = rest.split_once(": ").map(|x| x.1).unwrap_or("").split(&[':', ' '][..]).next().unwrap_or("");
             let k = match kind {
                 "same" => 0,
@@ -520,8 +525,6 @@ pub fn twin_summary(log: &str) -> (Vec<String>, bool) {
             if keep {
                 details.push(l.to_string());
             }
-        } else if keep && l.starts_with("  ") {
-            details.push(l.to_string());
         }
     }
     let mut out = vec![format!("twin: {} functions sampled", per.len())];
@@ -568,11 +571,13 @@ mod tests {
     fn twin_lines_are_summed_up() {
         let log = "[1.0] twin: sampling 1 pattern(s)\n[1.1] twin: a call 1: same (2 pages by the game, 2 by the port)\n\
                    [1.2] twin: b call 1: rounding: 1 runs, 4 bytes (1 pages by the game, 1 by the port)\n[1.2] twin:   x0+0x8: 4 bytes\n\
+                   [1.2] twin:   GPU call 2 (rounding): game nvnX(1.5), port nvnX(1.5000001)\n\
                    [1.3] twin: a call 2: same (2 pages by the game, 2 by the port)\n";
         let (lines, ok) = super::twin_summary(log);
         assert!(ok, "{lines:?}");
         assert_eq!(lines[1..3], ["  a: same (2 same, 0 rounding, 0 differ, 0 failed)".to_string(), "  b: rounding (0 same, 1 rounding, 0 differ, 0 failed)".into()]);
         assert!(lines.contains(&"  x0+0x8: 4 bytes".to_string()) && lines.last().unwrap() == "TWIN: PASS");
+        assert!(lines.contains(&"  GPU call 2 (rounding): game nvnX(1.5), port nvnX(1.5000001)".to_string()), "{lines:?}");
         let (lines, ok) = super::twin_summary(&format!("{log}[2.0] twin: c call 5: failed: the port: made the system call 16\n"));
         assert!(!ok && lines.iter().any(|l| l == "  c: DIFFERS (0 same, 0 rounding, 0 differ, 1 failed)") && lines.last().unwrap() == "TWIN: FAIL", "{lines:?}");
     }
