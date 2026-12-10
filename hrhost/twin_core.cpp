@@ -13,7 +13,9 @@
 #include <linux/filter.h>
 #include <linux/futex.h>
 #include <linux/seccomp.h>
+#include <fcntl.h>
 #include <sys/mman.h>
+#include <sys/ucontext.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
@@ -46,6 +48,8 @@ Shared* s_pShared;
 struct Page {
     uint64_t address;
     uint8_t wrote;   // bit 0: the game's body, bit 1: the port
+    uint8_t gone;    // unmapped after it: bit 0 by the game's body, bit 1 by the port
+    uint32_t game;   // the page's index in what the game's body left (GameSide), kNone if it did not write it
 };
 bool s_InChild;
 const Call* s_pCall;
@@ -53,9 +57,23 @@ int s_Phase;
 Page* s_pPages;
 uint32_t s_PageCount;
 uint32_t* s_pSlots;          // 2 * kMaxPages: a page's index + 1, by its address
-unsigned char* s_pBefore;    // each page's bytes before either ran
-unsigned char* s_pGame;      // each page's bytes as the game's body left them
+unsigned char* s_pBefore;    // each page's bytes before the side that wrote it ran
 alignas(16) unsigned char s_Context[0x1000];
+
+/// What the game's body left, in memory its process shares with the port's: the game's body runs in a process of its
+/// own, forked from the port's before either ran, so the two start from the same state, the host's memory too (the
+/// runtime's books of the guest's memory, libs' statics), and neither has anything to put back
+constexpr int kHosts = 8;
+struct GameSide {
+    volatile uint32_t done;
+    uint32_t pageCount;
+    unsigned char result[16];
+    unsigned char hosts[kHosts][64];
+    uint64_t addresses[kMaxPages];
+    uint8_t gone[kMaxPages];   // (the body unmapped the page after it wrote it)
+};
+GameSide* s_pSide;
+unsigned char* s_pGameBytes;   // each page's bytes as the game's body left them, by its index in GameSide
 
 /// a GPU-facing call one side made (StandIn)
 struct GpuCall {
@@ -68,8 +86,8 @@ struct GpuCall {
 };
 constexpr uint32_t kMaxGpuCalls = 8192;
 constexpr int kShownGpuCalls = 12;
-GpuCall* s_pGpu[2];
-uint32_t s_GpuCount[2];
+GpuCall* s_pGpu[2];        // (shared: the game's body's are kept in its own process)
+uint32_t* s_pGpuCount;     // [2]
 
 void Say(const char* pFormat, ...) __attribute__((format(printf, 1, 2)));
 void Say(const char* pFormat, ...) {
@@ -86,11 +104,49 @@ const char* PhaseName(uint32_t phase) {
     return phase == 1 ? "the game's body" : phase == 2 ? "the port" : phase == 3 ? "the comparison" : "the set-up";
 }
 
+uint64_t s_FaultCode;   // (a fault's code: its offset in the executable, 0 none)
+
 [[noreturn]] void Fail(const char* pWhy, uint64_t value, bool hex = true) {
     Say(hex ? "%s call %u: failed: %s: %s %#llx\n" : "%s call %u: failed: %s: %s %llu\n", s_pCall->pLabel, s_pCall->number,
         PhaseName(s_Phase), pWhy, (unsigned long long)value);
+    if (s_FaultCode) Say("  the fault's code: the executable +%#llx (addr2line -f names the function)\n", (unsigned long long)s_FaultCode);
     s_pShared->outcome = uint32_t(Outcome::Failed);
     _exit(2);
+}
+
+/// whether the page is mapped (a function may unmap memory it wrote: a freed address region)
+bool Mapped(uint64_t page) {
+    unsigned char resident;
+    return mincore(reinterpret_cast<void*>(page), kPage, &resident) == 0 || errno != ENOMEM;
+}
+
+/// Write-protects a range of the guest's memory. A part of it may have been unmapped since the parent read the ranges
+/// (another thread freed it before the fork): what is still mapped of it is protected, from /proc/self/maps, the rest
+/// left out. Before the filter (it opens a file); no allocation (another thread of the parent's may have held malloc's)
+void Protect(uint64_t base, uint64_t size) {
+    if (mprotect(reinterpret_cast<void*>(base), size, PROT_READ) == 0) return;
+    if (errno != ENOMEM) Fail("mprotect of a range", base);
+    static char* s_pMaps;
+    static size_t s_MapsSize;
+    if (!s_pMaps) {
+        constexpr size_t kMax = 16 << 20;
+        void* p = mmap(nullptr, kMax, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+        const int fd = p == MAP_FAILED ? -1 : open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
+        if (fd < 0) Fail("reading /proc/self/maps", uint64_t(errno), false);
+        s_pMaps = static_cast<char*>(p);
+        for (ssize_t n; s_MapsSize < kMax - 1 && (n = read(fd, s_pMaps + s_MapsSize, kMax - 1 - s_MapsSize)) > 0;) s_MapsSize += size_t(n);
+        close(fd);
+    }
+    const uint64_t end = base + size;
+    for (const char *p = s_pMaps, *pEnd = s_pMaps + s_MapsSize; p < pEnd;) {
+        // (a line: lo-hi perms ...)
+        uint64_t lo = 0, hi = 0;
+        for (; p < pEnd && *p != '-'; p++) lo = lo * 16 + uint64_t(*p <= '9' ? *p - '0' : *p - 'a' + 10);
+        for (p++; p < pEnd && *p != ' '; p++) hi = hi * 16 + uint64_t(*p <= '9' ? *p - '0' : *p - 'a' + 10);
+        while (p < pEnd && *p++ != '\n') {}
+        const uint64_t a = lo > base ? lo : base, b = hi < end ? hi : end;
+        if (a < b && mprotect(reinterpret_cast<void*>(a), b - a, PROT_READ) != 0) Fail("mprotect of a range", a);
+    }
 }
 
 bool Protected(uint64_t a) {
@@ -107,15 +163,15 @@ bool Skipped(uint64_t a) {
     return false;
 }
 
-uint32_t Find(uint64_t page, bool add) {
+uint32_t Find(uint64_t page, bool add, bool keepBefore = true) {
     uint32_t h = uint32_t((page >> 12) * 0x9E3779B1u) & (2 * kMaxPages - 1);
     for (;; h = (h + 1) & (2 * kMaxPages - 1)) {
         if (s_pSlots[h] == 0) {
             if (!add) return kNone;
             if (s_PageCount == kMaxPages) Fail("wrote more pages than a twin keeps", kMaxPages);
             const uint32_t i = s_PageCount++;
-            s_pPages[i] = {page, 0};
-            std::memcpy(s_pBefore + uint64_t(i) * kPage, reinterpret_cast<void*>(page), kPage);
+            s_pPages[i] = {page, 0, 0, kNone};
+            if (keepBefore) std::memcpy(s_pBefore + uint64_t(i) * kPage, reinterpret_cast<void*>(page), kPage);
             s_pSlots[h] = i + 1;
             return i;
         }
@@ -123,7 +179,9 @@ uint32_t Find(uint64_t page, bool add) {
     }
 }
 
-void OnSignal(int signal, siginfo_t* pInfo, void*) {
+extern "C" const char __executable_start[], etext[];   // (the linker's: the executable's code)
+
+void OnSignal(int signal, siginfo_t* pInfo, void* pUcontext) {
     const uint64_t a = reinterpret_cast<uint64_t>(pInfo->si_addr);
     if (signal == SIGSEGV && pInfo->si_code == SEGV_ACCERR && (s_Phase == 1 || s_Phase == 2) && Protected(a)) {
         // (a write to a protected page: kept as it was, then written)
@@ -134,6 +192,15 @@ void OnSignal(int signal, siginfo_t* pInfo, void*) {
         return;
     }
     if (signal == SIGSYS) Fail("made the system call", uint64_t(pInfo->si_syscall), false);
+    // (where: the code's offset in the executable, for addr2line, which names the lifted function or libs')
+    const ucontext_t* pUc = static_cast<const ucontext_t*>(pUcontext);
+#if defined(__x86_64__)
+    const uint64_t pc = uint64_t(pUc->uc_mcontext.gregs[REG_RIP]);
+#elif defined(__aarch64__)
+    const uint64_t pc = uint64_t(pUc->uc_mcontext.pc);
+#endif
+    const uint64_t lo = reinterpret_cast<uint64_t>(__executable_start), hi = reinterpret_cast<uint64_t>(etext);
+    if (pc - lo < hi - lo) s_FaultCode = pc - lo;
     Fail(signal == SIGSEGV ? "faulted at" : signal == SIGABRT ? "aborted (signal)" : "stopped by signal", signal == SIGSEGV || signal == SIGBUS ? a : uint64_t(signal));
 }
 
@@ -147,7 +214,7 @@ void Filter() {
 #endif
     static const uint32_t kAllowed[] = {SYS_mmap, SYS_munmap, SYS_mprotect, SYS_madvise, SYS_mremap, SYS_brk, SYS_rt_sigreturn,
                                         SYS_rt_sigprocmask, SYS_rt_sigaction, SYS_exit, SYS_exit_group, SYS_clock_gettime,
-                                        SYS_gettid, SYS_getpid, SYS_tgkill, SYS_sched_yield};
+                                        SYS_gettid, SYS_getpid, SYS_tgkill, SYS_sched_yield, SYS_mincore};
     static const uint32_t kWrites[] = {SYS_write, SYS_writev, SYS_pwrite64, SYS_pwritev};
     sock_filter f[64];
     unsigned n = 0;
@@ -292,23 +359,54 @@ void Sort(uint32_t* pOrder, uint32_t n) {
             }
 }
 
+/// the game's body, in its own process (forked from the port's, which waits for it): what it wrote, its result and the
+/// host-side fields as it left them go to GameSide
+[[noreturn]] void GameBody(const Call& c, pid_t port) {
+    prctl(PR_SET_PDEATHSIG, SIGKILL);   // (the parent kills the port's process when it is late: this one goes with it)
+    if (getppid() != port) _exit(2);
+    Filter();
+    s_Phase = 1;
+    s_pShared->phase = 1;
+    c.pGame(c.pContext);
+    s_Phase = 3;
+    GameSide& side = *s_pSide;
+    for (uint32_t i = 0; i < s_PageCount; i++) {
+        const uint64_t page = s_pPages[i].address;
+        side.addresses[i] = page;
+        side.gone[i] = !Mapped(page);
+        if (!side.gone[i]) std::memcpy(s_pGameBytes + uint64_t(i) * kPage, reinterpret_cast<const void*>(page), kPage);
+    }
+    side.pageCount = s_PageCount;
+    std::memcpy(side.result, reinterpret_cast<unsigned char*>(c.pContext) + (c.result.reg == 'v' ? HOS_CTX_V : HOS_CTX_X), 16);
+    for (int i = 0; i < c.hostCount && i < kHosts; i++)
+        if (Mapped(c.pHosts[i].base & ~(kPage - 1)))
+            std::memcpy(side.hosts[i], reinterpret_cast<const void*>(c.pHosts[i].base), c.pHosts[i].size < 64 ? c.pHosts[i].size : 64);
+    side.done = 1;
+    _exit(0);
+}
+
 [[noreturn]] void Child(const Call& c) {
     s_InChild = true;
     s_pCall = &c;
     s_Phase = 0;
-    // (the pages' bytes: kept in memory of the child's own, committed as it is touched)
+    // (the pages' bytes: kept in memory of the child's own, committed as it is touched; the game's side's in memory
+    // its process shares with this one)
     const size_t store = size_t(kMaxPages) * kPage;
     const size_t pageTables = size_t(kMaxPages) * (sizeof(Page) + 2 * sizeof(uint32_t) + sizeof(uint32_t));
-    void* pMemory = mmap(nullptr, 2 * store + pageTables + 2 * size_t(kMaxGpuCalls) * sizeof(GpuCall), PROT_READ | PROT_WRITE,
-                         MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-    if (pMemory == MAP_FAILED) Fail("mmap", uint64_t(errno));
+    void* pMemory = mmap(nullptr, store + pageTables, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    const size_t gpuSize = 2 * size_t(kMaxGpuCalls) * sizeof(GpuCall);
+    const size_t sideSize = (sizeof(GameSide) + 4095) & ~size_t(4095);
+    void* pShared = mmap(nullptr, sideSize + store + gpuSize + kPage, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (pMemory == MAP_FAILED || pShared == MAP_FAILED) Fail("mmap", uint64_t(errno));
     s_pBefore = static_cast<unsigned char*>(pMemory);
-    s_pGame = s_pBefore + store;
-    s_pPages = reinterpret_cast<Page*>(s_pGame + store);
+    s_pPages = reinterpret_cast<Page*>(s_pBefore + store);
     s_pSlots = reinterpret_cast<uint32_t*>(s_pPages + kMaxPages);
     uint32_t* pOrder = s_pSlots + 2 * kMaxPages;
-    s_pGpu[0] = reinterpret_cast<GpuCall*>(static_cast<unsigned char*>(pMemory) + 2 * store + pageTables);
+    s_pSide = static_cast<GameSide*>(pShared);
+    s_pGameBytes = static_cast<unsigned char*>(pShared) + sideSize;
+    s_pGpu[0] = reinterpret_cast<GpuCall*>(s_pGameBytes + store);
     s_pGpu[1] = s_pGpu[0] + kMaxGpuCalls;
+    s_pGpuCount = reinterpret_cast<uint32_t*>(s_pGpu[1] + kMaxGpuCalls);
     struct sigaction action = {};
     action.sa_sigaction = OnSignal;
     action.sa_flags = SA_SIGINFO;
@@ -323,37 +421,33 @@ void Sort(uint32_t* pOrder, uint32_t n) {
     if (c.contextSize > sizeof s_Context) Fail("the context is larger than a twin keeps", c.contextSize);
     std::memcpy(s_Context, c.pContext, c.contextSize);
     if (c.pChildStart) c.pChildStart();
-    Filter();
-    for (int i = 0; i < c.rangeCount; i++)
-        if (mprotect(reinterpret_cast<void*>(c.pRanges[i].base), c.pRanges[i].size, PROT_READ) != 0) Fail("mprotect of a range", c.pRanges[i].base);
+    for (int i = 0; i < c.rangeCount; i++) Protect(c.pRanges[i].base, c.pRanges[i].size);
 
-    // (the game's body)
-    s_Phase = 1;
-    s_pShared->phase = 1;
-    c.pGame(c.pContext);
-    // (the host-side fields as the game's body left them: named below when the port leaves them otherwise)
-    constexpr int kHosts = 8;
-    unsigned char hosts[kHosts][64];
-    const int hostCount = c.hostCount < kHosts ? c.hostCount : kHosts;
-    for (int i = 0; i < hostCount; i++)
-        std::memcpy(hosts[i], reinterpret_cast<const void*>(c.pHosts[i].base), c.pHosts[i].size < 64 ? c.pHosts[i].size : 64);
-    unsigned char result[2][16];
-    std::memcpy(result[0], reinterpret_cast<unsigned char*>(c.pContext) + (c.result.reg == 'v' ? HOS_CTX_V : HOS_CTX_X), 16);
-    s_Phase = 0;
-    uint32_t game = 0;
-    for (uint32_t i = 0; i < s_PageCount; i++) {
-        void* pPage = reinterpret_cast<void*>(s_pPages[i].address);
-        std::memcpy(s_pGame + uint64_t(i) * kPage, pPage, kPage);
-        std::memcpy(pPage, s_pBefore + uint64_t(i) * kPage, kPage);
-        if (mprotect(pPage, kPage, PROT_READ) != 0) Fail("mprotect", s_pPages[i].address);
-        game++;
+    // (the game's body, in a process of its own)
+    const uint32_t said = s_pShared->length;
+    const pid_t self = getpid(), game = _Fork();
+    if (game < 0) Fail("fork", uint64_t(errno));
+    if (game == 0) GameBody(c, self);
+    int status = 0;
+    while (waitpid(game, &status, 0) < 0 && errno == EINTR) {}
+    if (!s_pSide->done) {
+        // (its failure is said, by itself; else how it ended)
+        if (s_pShared->length == said) {
+            s_Phase = 1;
+            Fail(WIFSIGNALED(status) ? "ended by signal" : "ended with status", uint64_t(WIFSIGNALED(status) ? WTERMSIG(status) : WEXITSTATUS(status)), false);
+        }
+        _exit(2);
     }
-    std::memcpy(c.pContext, s_Context, c.contextSize);
+    const GameSide& side = *s_pSide;
+    const int hostCount = c.hostCount < kHosts ? c.hostCount : kHosts;
 
     // (libs' port, from the same state)
+    Filter();
     s_Phase = 2;
     s_pShared->phase = 2;
     c.pPort(c.pContext);
+    unsigned char result[2][16];
+    std::memcpy(result[0], side.result, 16);
     std::memcpy(result[1], reinterpret_cast<unsigned char*>(c.pContext) + (c.result.reg == 'v' ? HOS_CTX_V : HOS_CTX_X), 16);
     s_Phase = 3;
     s_pShared->phase = 3;
@@ -361,9 +455,18 @@ void Sort(uint32_t* pOrder, uint32_t n) {
     // (the comparison: every page either wrote, the game's bytes against the port's; the stack below SP left out)
     uint32_t port = 0;
     for (uint32_t i = 0; i < s_PageCount; i++) {
-        pOrder[i] = i;
-        port += (s_pPages[i].wrote & 2) != 0;
+        s_pPages[i].gone = Mapped(s_pPages[i].address) ? 0 : 2;
+        port++;
     }
+    for (uint32_t j = 0; j < side.pageCount; j++) {
+        // (a page the port did not write: its bytes now are those before either ran, if it is still mapped)
+        const uint32_t i = Find(side.addresses[j], true, false);
+        if (!(s_pPages[i].wrote & 2)) s_pPages[i].gone = Mapped(side.addresses[j]) ? 0 : 2;
+        s_pPages[i].wrote |= 1;
+        s_pPages[i].game = j;
+        s_pPages[i].gone |= side.gone[j];
+    }
+    for (uint32_t i = 0; i < s_PageCount; i++) pOrder[i] = i;
     Sort(pOrder, s_PageCount);
     // (the result, then the bytes: counted first, for the summary, then printed)
     bool resultDiffers = false, rounding = true;
@@ -375,7 +478,7 @@ void Sort(uint32_t* pOrder, uint32_t n) {
         rounding = c.result.reg == 'v' && c.result.bytes == 4 && IsNumber(uint32_t(ra)) && IsNumber(uint32_t(rb)) && Ulps(uint32_t(ra), uint32_t(rb)) <= 2;
     }
     // (the GPU-facing calls the two made, in order: StandIn)
-    const uint32_t gpuGame = s_GpuCount[0], gpuPort = s_GpuCount[1];
+    const uint32_t gpuGame = s_pGpuCount[0], gpuPort = s_pGpuCount[1];
     const uint32_t gpuMost = gpuGame > gpuPort ? gpuGame : gpuPort, gpuKept = gpuMost < kMaxGpuCalls ? gpuMost : kMaxGpuCalls;
     uint32_t gpuRuns = 0;
     for (uint32_t i = 0; i < gpuKept; i++) {
@@ -390,10 +493,10 @@ void Sort(uint32_t* pOrder, uint32_t n) {
         if (pass == 1) {
             const Outcome outcome = runs == 0 && !resultDiffers && gpuRuns == 0 ? Outcome::Same : rounding ? Outcome::Rounding : Outcome::Differs;
             if (outcome == Outcome::Same)
-                Say("%s call %u: same (%u pages by the game, %u by the port%s)\n", c.pLabel, c.number, game, port, gpu);
+                Say("%s call %u: same (%u pages by the game, %u by the port%s)\n", c.pLabel, c.number, side.pageCount, port, gpu);
             else
                 Say("%s call %u: %s: %u runs, %u bytes%s%s (%u pages by the game, %u by the port%s)\n", c.pLabel, c.number,
-                    OutcomeName(outcome), runs, bytes, resultDiffers ? ", the result" : "", gpuRuns ? ", GPU calls" : "", game, port, gpu);
+                    OutcomeName(outcome), runs, bytes, resultDiffers ? ", the result" : "", gpuRuns ? ", GPU calls" : "", side.pageCount, port, gpu);
             s_pShared->outcome = uint32_t(outcome);
             if (resultDiffers) {
                 Say("  result %c0 (%u bytes): game %#llx, port %#llx", c.result.reg, c.result.bytes, (unsigned long long)ra, (unsigned long long)rb);
@@ -409,9 +512,24 @@ void Sort(uint32_t* pOrder, uint32_t n) {
         }
         uint32_t shown = 0;
         for (uint32_t k = 0; k < s_PageCount; k++) {
-            const uint32_t i = pOrder[k];
-            const uint64_t page = s_pPages[i].address;
-            const unsigned char* g = (s_pPages[i].wrote & 1) ? s_pGame + uint64_t(i) * kPage : s_pBefore + uint64_t(i) * kPage;
+            const Page& pg = s_pPages[pOrder[k]];
+            const uint64_t page = pg.address;
+            if (pg.gone == 3) continue;   // (both unmapped it)
+            if (pg.gone) {
+                // (one side unmapped a page it wrote, the other left it mapped)
+                rounding = false;
+                if (pass == 0) {
+                    runs++;
+                    bytes += kPage;
+                } else if (shown++ < kShownRuns) {
+                    char where[48];
+                    Name(page, where, sizeof where);
+                    Say("  %s: the page: unmapped by %s, mapped by %s\n", where, pg.gone == 1 ? "the game's body" : "the port",
+                        pg.gone == 1 ? "the port" : "the game's body");
+                }
+                continue;
+            }
+            const unsigned char* g = (pg.wrote & 1) ? s_pGameBytes + uint64_t(pg.game) * kPage : s_pBefore + uint64_t(pOrder[k]) * kPage;
             const unsigned char* p = reinterpret_cast<const unsigned char*>(page);
             if (std::memcmp(g, p, kPage) == 0) continue;
             auto differs = [&](uint32_t at) { return g[at] != p[at] && !Skipped(page + at); };
@@ -454,7 +572,7 @@ void Sort(uint32_t* pOrder, uint32_t n) {
     if (gpuMost > kMaxGpuCalls) Say("  (%u GPU calls: the first %u compared)\n", gpuMost, kMaxGpuCalls);
     for (int i = 0; i < hostCount; i++) {
         const HostField& h = c.pHosts[i];
-        if (std::memcmp(hosts[i], reinterpret_cast<const void*>(h.base), h.size < 64 ? h.size : 64) == 0) continue;
+        if (!Mapped(h.base & ~(kPage - 1)) || std::memcmp(side.hosts[i], reinterpret_cast<const void*>(h.base), h.size < 64 ? h.size : 64) == 0) continue;
         char where[48];
         Name(h.base, where, sizeof where);
         Say("  host-side %s: %llu bytes (%s): not compared\n", where, (unsigned long long)h.size, h.pWhat);
@@ -481,7 +599,7 @@ bool InChild() {
 uint64_t StandIn(const char* pName, const Arg* pArgs, int count, const GuestContext* pContext) {
     if (!s_InChild || (s_Phase != 1 && s_Phase != 2)) return 0;
     const int side = s_Phase - 1;
-    const uint32_t n = s_GpuCount[side]++;
+    const uint32_t n = s_pGpuCount[side]++;
     if (n < kMaxGpuCalls) {
         GpuCall& g = s_pGpu[side][n];
         g = {};

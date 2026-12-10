@@ -21,8 +21,9 @@ fn reports() -> std::collections::BTreeMap<String, String> {
 }
 
 /// A right port is the same; a wrong field, a wrong result and a global the port leaves alone differ, named by where
-/// they are; one ulp is rounding; a host-side field is left out but named; a system call or a fault fails; the parent's
-/// memory is never written
+/// they are; one ulp is rounding; a host-side field is left out but named; a system call or a fault fails; a range
+/// unmapped in part is protected where it is mapped; memory both free is the same, freed by one side only a difference;
+/// the parent's memory is never written
 #[test]
 fn a_wrong_port_is_caught() {
     let r = reports();
@@ -54,4 +55,11 @@ fn a_wrong_port_is_caught() {
     assert!(s.starts_with("failed\n") && s.contains("failed: the port: made the system call"), "{s}");
     let x = get("faults");
     assert!(x.starts_with("failed\n") && x.contains("failed: the port: faulted at 0x10"), "{x}");
+    let u = get("unmapped_range");
+    assert!(u.starts_with("same\nunmapped_range call 1: same"), "{u}");
+    // (the two sides start from one state, the host's books too: the port frees what the game's body freed)
+    let fr = get("frees");
+    assert!(fr.starts_with("same\nfrees call 1: same (4 pages by the game, 3 by the port)"), "{fr}");
+    let fk = get("frees_not");
+    assert!(fk.starts_with("differs\n") && fk.contains(": the page: unmapped by the game's body, mapped by the port"), "{fk}");
 }

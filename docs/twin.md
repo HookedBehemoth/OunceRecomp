@@ -39,13 +39,19 @@ On the calling thread, synchronously, at the call:
    memory is copied on write, so nothing the child does reaches the game. The child has one thread, this one: no other
    thread runs or writes while the two functions run, so the two start from the same state.
 2. The child write-protects the guest's memory (the ranges of `hos_mem_ranges`: the image's data, the heap, the
-   system region, the VAMM region, the address regions). A write to a page faults once: the handler keeps the page's
-   bytes as they were (its pre-image), makes it writable, and the write goes on.
-3. It runs the game's body (`hos_orig_<label>`) on the call's registers and stack. It keeps the bytes of each page the
-   body wrote and the result register, then puts every such page back as it was and protects it again.
-4. It puts the call's registers back and runs libs' port (`hos_port_<label>`, the normal entry), the same way.
+   system region, the VAMM region, the address regions). A part of a range that another thread unmapped between the
+   parent's reading of the ranges and the fork is left out (`/proc/self/maps` says what is still mapped). A write to a
+   page faults once: the handler keeps the page's bytes as they were (its pre-image), makes it writable, and the write
+   goes on.
+3. The child forks again: the game's body (`hos_orig_<label>`) runs in a process of its own, on the call's registers
+   and stack. It keeps the bytes of each page it wrote and the result register, in memory it shares with the child,
+   and exits. The two sides so start from one state, the host's memory too: the runtime's books of the guest's memory
+   (a region the body frees with `nn::os::FreeAddressRegion` is free for the port again), libs' statics, the stand-ins'
+   counts. Nothing is put back between them.
+4. The child runs libs' port (`hos_port_<label>`, the normal entry) the same way.
 5. It compares, page by page over the pages either wrote, the game's bytes with the port's, and the result registers;
-   writes what it found to memory it shares with the parent; and exits.
+   writes what it found to memory it shares with the parent; and exits. A page that one side wrote and then unmapped
+   (freed memory) and the other left mapped is a difference; one both unmapped is none.
 6. The parent waits for it (5 s at most, then kills it), logs the finding (`twin:` lines), and runs the port as any call
    does.
 
@@ -114,8 +120,10 @@ is the host compiler's rounding (fused multiply-adds, another order of additions
   on it stops the child (the system call), reported as such.
 - Time: both run within microseconds of each other in the child; a function that reads the clock may still differ.
 - The game's random numbers: their state is guest memory, so both start from the same state and each advances its own
-  copy. libs' state of its own (a host static) is not reset between the two: a port that keeps state on the host is
-  checked only for what it writes to the guest.
+  copy. libs' state of its own (a host static) is the same at the start of each too (each side runs in its own copy
+  of the process); a port that keeps state on the host is checked only for what it writes to the guest.
+- Memory the system zeroes (`nn::os::FreeMemoryPages` discards its pages) is no write: a page only so changed is not
+  compared.
 
 ## Run it
 
@@ -126,9 +134,12 @@ ounce twin oot --name kokiri --only 'blocks_*,ubo_*' --exclusive
 
 `ounce twin` runs a smoke test's scene (overlay, saves, scenario) from the twin build with `debug.twin`, then prints
 one line per function (samples, same, different, failed) and the differences, and writes them to the run folder's
-`twin.txt`. It exits 1 when a sample differs or fails. `ounce run oot --build work/oot-twin/game --set debug.twin=...`
+`twin.txt`. A sample that faults names the fault's code as an offset in the executable (`the fault's code: the
+executable +0x...`): `addr2line -f -e <the game's executable> <offset>` names the function, a lifted `f_<address>` or
+libs'. It exits 1 when a sample differs or fails. `ounce run oot --build work/oot-twin/game --set debug.twin=...`
 runs it as any run.
 
 `cargo test -p ounce-tests twin::` checks the harness without the game: a fixture forks, runs a "game" function and a
 "port" over a protected buffer, and must find the field a wrong port writes differently, a wrong result, a port that
-calls the OS, and no difference for a right one.
+calls the OS, a page freed on one side only, and no difference for a right one, for a range unmapped in part, and for
+memory both free.

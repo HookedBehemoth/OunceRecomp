@@ -61,7 +61,8 @@ enum class Outcome { Same, Rounding, Differs, Failed };
 /// the outcome's word in the report's first line: same, rounding, differs, failed
 const char* OutcomeName(Outcome outcome);
 
-/// Forks; the child runs both from the call's state and compares, then exits. The parent waits for it (5 s at most)
+/// Forks; the child runs both from the call's state (the game's body in a process of its own, forked from the child's)
+/// and compares, then exits. The parent waits for it (5 s at most)
 /// and returns what it found; its report (lines, the first the summary) is in pOut. The calling thread only
 Outcome Run(const Call& call, char* pOut, size_t outSize);
 

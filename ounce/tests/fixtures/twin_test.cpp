@@ -116,6 +116,28 @@ void CallsTheOs(GuestContext* p) {
 void Faults(GuestContext* p) {
     *reinterpret_cast<volatile int*>(16) = 1;
 }
+// (memory freed back to the system, as nn::os::FreeAddressRegion frees a region: the page is written, then unmapped, and
+// the host keeps books of it, which a second free must not find)
+constexpr uint64_t kFreed = 0xc000;
+bool s_Freed;
+void Free(GuestContext*) {
+    if (s_Freed) return;
+    s_pGuest[kFreed] = 9;
+    munmap(s_pGuest + kFreed, 0x1000);
+    s_Freed = true;
+}
+void GameFrees(GuestContext* p) {
+    Game(p);
+    Free(p);
+}
+void PortFrees(GuestContext* p) {
+    Right(p);
+    Free(p);
+}
+void PortKeeps(GuestContext* p) {
+    Right(p);
+    s_pGuest[kFreed] = 9;
+}
 }  // namespace
 
 int main() {
@@ -129,7 +151,12 @@ int main() {
     } cases[] = {{"right", Right}, {"wrong_field", WrongField}, {"wrong_result", WrongResult}, {"rounding", Rounding},
                  {"missed_global", MissedGlobal}, {"host_field", HostField}, {"host_field_wrong", WrongField},
                  {"gpu_right", GpuRight, GameGpu}, {"gpu_wrong_count", GpuWrongCount, GameGpu},
-                 {"gpu_missing", GpuMissing, GameGpu}, {"calls_the_os", CallsTheOs}, {"faults", Faults}};
+                 {"gpu_missing", GpuMissing, GameGpu}, {"calls_the_os", CallsTheOs}, {"faults", Faults},
+                 {"unmapped_range", Right}, {"frees", PortFrees, GameFrees}, {"frees_not", PortKeeps, GameFrees}};
+    // (unmapped_range: a range of three pages whose middle one was unmapped after the ranges were read)
+    unsigned char* pHoley = static_cast<unsigned char*>(mmap(nullptr, 0x3000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
+    munmap(pHoley + 0x1000, 0x1000);
+    const hrhost::twin::Range holey[] = {{base, 0x10000}, {reinterpret_cast<uint64_t>(pHoley), 0x3000}};
     static char out[64 << 10];
     for (const Case& k : cases) {
         std::memset(s_pGuest, 0, 0x10000);
@@ -144,8 +171,9 @@ int main() {
         call.pGame = k.pGame;
         call.pPort = k.pPort;
         call.result = {'x', 4};
-        call.pRanges = ranges;
-        call.rangeCount = 1;
+        const bool hole = std::strcmp(k.pName, "unmapped_range") == 0;
+        call.pRanges = hole ? holey : ranges;
+        call.rangeCount = hole ? 2 : 1;
         const hrhost::twin::Range stack = {s_Context.x[31] - 0x1000, 0x1000};
         call.pSkips = &stack;
         call.skipCount = 1;
