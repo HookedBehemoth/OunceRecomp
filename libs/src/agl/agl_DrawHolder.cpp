@@ -95,7 +95,7 @@ void DrawHolder::EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits) 
         nn::gfx::MemoryPool::FlushMappedRange(list.pCommandPool, static_cast<s64>(first), end - first);
     }
 
-    list.flags = static_cast<u8>((list.flags & ~lyr::LayerList::Flag_HasControlMemory) | lyr::LayerList::Flag_Ended);
+    list.flags = static_cast<u8>((list.flags & ~lyr::LayerList::Flag_Recording) | lyr::LayerList::Flag_Ended);
     if (pCommandUsed != nullptr) *pCommandUsed = list.commandUsed;
     if (pControlUsed != nullptr) *pControlUsed = list.controlUsed;
     if (waits) engine::gfx_immediate_wait(&list);
