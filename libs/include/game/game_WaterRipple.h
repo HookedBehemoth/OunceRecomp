@@ -27,15 +27,24 @@ static_assert(NN_OFFSETOF(ColliderShape, pointA) == 0xc0);
 static_assert(NN_OFFSETOF(ColliderShape, pointB) == 0xcc);
 static_assert(NN_OFFSETOF(ColliderShape, boxCenterZ) == 0xd8);
 
+/// One body of a collider group
+struct ColliderGroupEntry {
+    u8 reserved00[8] = {};
+    gsys::PhysicsBody* pBody = nullptr;   // +0x08
+    u8 reserved10[8] = {};
+};
+static_assert(NN_OFFSETOF(ColliderGroupEntry, pBody) == 0x08);
+static_assert(sizeof(ColliderGroupEntry) == 0x18);
+
 /// A named group of physics bodies on an actor's collider component
 struct ColliderGroup {
     u8 reserved00[0x10] = {};
-    s32 count = 0;                                // +0x10
+    s32 count = 0;                                  // +0x10
     u8 pad14[4] = {};
-    gsys::PhysicsBody* const* ppBodies = nullptr; // +0x18
+    const ColliderGroupEntry* pEntries = nullptr;   // +0x18: count of them
 };
 static_assert(NN_OFFSETOF(ColliderGroup, count) == 0x10);
-static_assert(NN_OFFSETOF(ColliderGroup, ppBodies) == 0x18);
+static_assert(NN_OFFSETOF(ColliderGroup, pEntries) == 0x18);
 
 /// An actor's collider component ([actor+0x270]->+0x50->+0x20)
 struct ColliderComponent {

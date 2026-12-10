@@ -180,8 +180,8 @@ replace	pass_shadow_prepass_light	0x8065dca0	x0	x0,x1,w2,w3,w4	0	gsys::scene::Re
 replace	pass_ui_layer_b	0x802650f0	none	x0	0	agl::lyr::TargetBegin::Begin	void()	libs/include/agl/agl_Layer.h:205
 guest_call	pass_view_items	0x836189c0	none	x0,x1,x2,x3,x4	0	gsys::DrawViewItems	void(void *, agl::DrawHolder &, void *, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:30
 guest_call	pass_view_items_light	0x83618cb0	none	x0,x1,w2,x3,x4,x5	0	gsys::DrawViewItemsLight	void(void *, agl::DrawHolder &, int, void *, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:31
-guest_call	phys_collider_group_find	0x806d1e30	x0	x0,x1	0	game::FindColliderGroup	game::ColliderGroup *(game::ColliderComponent &, const char *)	libs/include/game/game_WaterRipple.h:90
-replace	player_atk_ripple_update	0x82ee19d0	none	x0	0	game::AtkRippleTracker::Update	void()	libs/include/game/game_WaterRipple.h:83
+guest_call	phys_collider_group_find	0x806d1e30	x0	x0,x1	0	game::FindColliderGroup	game::ColliderGroup *(game::ColliderComponent &, const char *)	libs/include/game/game_WaterRipple.h:99
+replace	player_atk_ripple_update	0x82ee19d0	none	x0	0	game::AtkRippleTracker::Update	void()	libs/include/game/game_WaterRipple.h:92
 guest_call	player_atk_ripple_velocity_scale	0x82dc8d90	x0	x0	0	hrhost::guest::GetAtkRippleVelocityScale	const float *(const game::AtkRippleParam &)	hrhost/game_functions.h:43
 guest_call	post60_view_end	0x80273630	none	x0,w1,w2	0	gsys::EndPost60View	void(void *, unsigned int, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:21
 guest_call	prepare_requests	0x80290cc0	none	x0,x1	0	gsys::PrepareRequests	void(void *, agl::DrawHolder &)	libs/include/gsys/gsys_GameScene.h:24

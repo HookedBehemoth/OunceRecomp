@@ -23,6 +23,7 @@ engine_address	engine_CallList	46
 engine_call	engine_CallList	12
 engine_p_use	agl	40
 engine_p_use	engine	19
+engine_p_use	game	1
 engine_p_use	gsys	112
 engine_p_use	hrhost	8
 engine_p_use	ui2d	3

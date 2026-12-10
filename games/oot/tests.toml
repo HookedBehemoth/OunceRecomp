@@ -85,6 +85,18 @@ scenario = "grass_cut.txt"
 saves = "{golden}/../sword_slash/user"
 set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
 
+# Death Mountain Trail and Goron City (child), warped into in turn three times, then Link standing on the trail. libs'
+# Atk ripple tracker (AtkRippleTracker::Update) read the player's "Atk" collider bodies with the wrong stride: a crash
+# on the trail or a hang in Goron City within the first two warps. Pictures are compared in the last stand
+[tests.trail_warps]
+seconds = 90
+smoke_skip = 3720
+smoke_last = 4320
+smoke_window = 240
+scenario = "trail_warps.txt"
+saves = "{golden}/../sword_slash/user"
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
+
 # Link dropped into shallow water, then running through it: the splashes (RctFld_WaterSplash_*) drawn
 [tests.water_splash]
 seconds = 35

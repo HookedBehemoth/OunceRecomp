@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
+#include "engine/engine_Calls.h"
 #include "engine/engine_Virtual.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_FrameTimer.h"
@@ -15,7 +17,7 @@ namespace game {
 namespace {
 
 constexpr f32 kDefaultMinExtent = 0.05f;
-constexpr f32 kMaxSphereRadius = 125.0f;
+constexpr f32 kMaxSphereRadius = 2000.0f;
 constexpr f32 kMinFluidColliderRadius = 1.5f;
 constexpr f32 kBoxExtentMargin = 0.001f;
 constexpr f32 kBoxToleranceEpsilon = 1.1920929e-7f;   // 0x34000000
@@ -47,8 +49,11 @@ const ColliderComponent* GetActorCollider(const void* pActor) {
     return pSub50->pCollider;
 }
 
+/// The physics system's world (*[g_84c9df00] +0xc0), whose values the shapes read; null before there is one
 const gsys::PhysicsConfig* GetPhysicsConfig() {
-    return gsys::s_pPhysicsWorld != nullptr ? gsys::s_pPhysicsWorld->pConfig : nullptr;
+    const auto* pSystem = static_cast<const u8*>(engine::pPhysicsSystem);
+    if (pSystem == nullptr) return nullptr;
+    return *reinterpret_cast<const gsys::PhysicsConfig* const*>(pSystem + 0xc0);
 }
 
 f32 GetMinSphereRadius() {
@@ -71,13 +76,32 @@ nn::util::Float3 TransformPoint(const nn::util::MatrixRowMajor4x3f& m, const nn:
     };
 }
 
+/// The point through the matrix, its terms added x, z, y (the sphere's and the box's order)
+nn::util::Float3 TransformPointXZY(const nn::util::MatrixRowMajor4x3f& m, const nn::util::Float3& p) {
+    return {
+        std::fma(p.y, m.m[0][1], std::fma(p.z, m.m[0][2], std::fma(p.x, m.m[0][0], m.m[0][3]))),
+        std::fma(p.y, m.m[1][1], std::fma(p.z, m.m[1][2], std::fma(p.x, m.m[1][0], m.m[1][3]))),
+        std::fma(p.y, m.m[2][1], std::fma(p.z, m.m[2][2], std::fma(p.x, m.m[2][0], m.m[2][3]))),
+    };
+}
+
 f32 Length(const nn::util::Float3& v) { return std::sqrt(std::fma(v.z, v.z, std::fma(v.y, v.y, v.x * v.x))); }
 
-nn::util::Float3 Normalize(const nn::util::Float3& v) {
-    const f32 len = Length(v);
-    if (len <= 0.0f) return {0.0f, 0.0f, 0.0f};
+/// The length in the horizontal plane
+f32 LengthXZ(f32 x, f32 z) { return std::sqrt(std::fma(z, z, x * x)); }
+
+/// math_vec3_normalize: zero for (almost) no length; an infinite length scaled down first
+nn::util::Float3 Normalize(nn::util::Float3 v) {
+    constexpr f32 kLeastLength = 9.094947e-14f;   // g_83e604ac
+    constexpr f32 kRescale = 3.1298223e-20f;      // g_83e60ccc
+    f32 len = Length(v);
+    if (len <= kLeastLength) return {0.0f, 0.0f, 0.0f};
+    if (len == std::numeric_limits<f32>::infinity()) {
+        v = {v.x * kRescale, v.y * kRescale, v.z * kRescale};
+        len = Length(v);
+    }
     const f32 inv = 1.0f / len;
-    return ScaleVec(v, inv);
+    return {inv * v.x, inv * v.y, inv * v.z};
 }
 
 f32 ClampSphereRadius(f32 r, f32 minRadius) {
@@ -98,10 +122,11 @@ nn::util::Float3 CalcBoxHalfExtents(const ColliderShape& shape) {
         radius = engine::CallVirtual<f32>("box_shape_radius", kBoxRadiusVirtualIndex, &shape);
     }
     const f32 margin = radius + kBoxExtentMargin;
+    const nn::util::Float3 half = ScaleVec(shape.pointA, shape.scale);
     return {
-        std::fmax(shape.pointA.x * shape.scale, margin),
-        std::fmax(shape.pointA.y * shape.scale, margin),
-        std::fmax(shape.pointA.z * shape.scale, margin),
+        margin > half.x ? margin : half.x,
+        margin > half.y ? margin : half.y,
+        margin > half.z ? margin : half.z,
     };
 }
 
@@ -117,18 +142,18 @@ void AtkRippleTracker::Update() {
 
     const s32 count = std::min(pGroup->count, MaxSegments);
     for (s32 i = 0; i < count; ++i) {
-        gsys::PhysicsBody* pBody = i < pGroup->count ? pGroup->ppBodies[i] : nullptr;
+        gsys::PhysicsBody& body = *pGroup->pEntries[i].pBody;
         AtkRippleSegment& segment = segments[i];
-        if (pBody == nullptr || (pBody->flags & gsys::PhysicsBody::Flag_NoRipple) != 0) {
+        if ((body.flags & gsys::PhysicsBody::Flag_Unk15) == 0) {
             segment.needsReset = 1;
             continue;
         }
 
-        nn::os::LockMutex(&pBody->mutex);
-        const auto* pShape = reinterpret_cast<const ColliderShape*>(pBody->pShape);
-        nn::os::UnlockMutex(&pBody->mutex);
+        nn::os::LockMutex(&body.mutex);
+        const auto* pShape = reinterpret_cast<const ColliderShape*>(body.pShape);
+        nn::os::UnlockMutex(&body.mutex);
         if (pShape == nullptr) {
-            segment.needsReset = 1;
+            segment.needsReset = 0;
             continue;
         }
 
@@ -138,18 +163,18 @@ void AtkRippleTracker::Update() {
         const s32 kind = engine::CallVirtual<s32>("physics_shape_kind", kShapeKindVirtualIndex, pShape);
 
         if (kind == gsys::PhysicsShape::Kind_Capsule) {
-            segment.start = TransformPoint(pBody->matrix, ScaleVec(pShape->pointA, pShape->scale));
-            segment.end = TransformPoint(pBody->matrix, ScaleVec(pShape->pointB, pShape->scale));
+            segment.start = TransformPoint(body.matrix, ScaleVec(pShape->pointA, pShape->scale));
+            segment.end = TransformPoint(body.matrix, ScaleVec(pShape->pointB, pShape->scale));
         } else if (kind == gsys::PhysicsShape::Kind_Box) {
-            const nn::util::Float3 halfExtents = CalcBoxHalfExtents(*pShape);
             const nn::util::Float3 center = ScaleVec({pShape->pointB.y, pShape->pointB.z, pShape->boxCenterZ}, pShape->scale);
-            segment.start = TransformPoint(pBody->matrix, {center.x, center.y - halfExtents.z, center.z});
-            segment.end = TransformPoint(pBody->matrix, {center.x, center.y + halfExtents.z, center.z});
+            const nn::util::Float3 halfExtents = CalcBoxHalfExtents(*pShape);
+            segment.start = TransformPointXZY(body.matrix, {center.x, center.y - halfExtents.z, center.z});
+            segment.end = TransformPointXZY(body.matrix, {center.x, halfExtents.z + center.y, center.z});
         } else if (kind == gsys::PhysicsShape::Kind_Sphere) {
             const nn::util::Float3 center = ScaleVec(pShape->pointA, pShape->scale);
             const f32 r = ClampSphereRadius(pShape->pointB.x * pShape->scale, GetMinSphereRadius());
-            segment.start = TransformPoint(pBody->matrix, {center.x, center.y - r, center.z});
-            segment.end = TransformPoint(pBody->matrix, {center.x, center.y + r, center.z});
+            segment.start = TransformPointXZY(body.matrix, {center.x, center.y - r, center.z});
+            segment.end = TransformPointXZY(body.matrix, {center.x, r + center.y, center.z});
         }
 
         if ((segment.needsReset & 1) != 0) {
@@ -158,17 +183,21 @@ void AtkRippleTracker::Update() {
         }
 
         const nn::util::Float3 avgDelta{
-            ((segment.start.x - prevStart.x) + (segment.end.x - prevEnd.x)) * 0.5f,
-            ((segment.start.y - prevStart.y) + (segment.end.y - prevEnd.y)) * 0.5f,
-            ((segment.start.z - prevStart.z) + (segment.end.z - prevEnd.z)) * 0.5f,
+            ((segment.start.x - (prevStart.x + prevEnd.x)) + segment.end.x) * 0.5f,
+            ((segment.start.y - (prevStart.y + prevEnd.y)) + segment.end.y) * 0.5f,
+            ((segment.start.z - (prevStart.z + prevEnd.z)) + segment.end.z) * 0.5f,
         };
         const f32 speed = Length(avgDelta);
         const f32 dt = gsys::GetFrameStep();
         const f32 rate = (speed + speed) / dt;
         const nn::util::Float3 dir = Normalize(avgDelta);
-        const f32 fluidScale = GetAtkFluidVelocityScale(*pParamHolder->pParam);
-        const nn::util::Float3 fluidVelocity = ScaleVec(dir, rate * fluidScale);
+        const f32 fluidScale = GetAtkFluidVelocityScale(*pParamHolder->pParam) * rate;
+        const nn::util::Float3 fluidVelocity = ScaleVec(dir, fluidScale);
 
+        // The swept radius: the start's and the end's moves in the horizontal plane
+        const f32 avgRadius = (LengthXZ(segment.end.x - prevEnd.x, segment.end.z - prevEnd.z) +
+                               LengthXZ(segment.start.x - prevStart.x, segment.start.z - prevStart.z)) *
+                              0.25f;
         const nn::util::Float3 midStart{
             (segment.start.x + prevStart.x) * 0.5f,
             (segment.start.y + prevStart.y) * 0.5f,
@@ -179,9 +208,6 @@ void AtkRippleTracker::Update() {
             (segment.end.y + prevEnd.y) * 0.5f,
             (segment.end.z + prevEnd.z) * 0.5f,
         };
-        const f32 distStart = Length({segment.start.x - prevStart.x, segment.start.y - prevStart.y, segment.start.z - prevStart.z});
-        const f32 distEnd = Length({segment.end.x - prevEnd.x, segment.end.y - prevEnd.y, segment.end.z - prevEnd.z});
-        const f32 avgRadius = (distStart + distEnd) * 0.25f;
 
         if (gsys::RmScene* pScene = GetCurrentScene()) {
             if (pScene->pFluid != nullptr && pScene->pFluid->enabled == 1) {

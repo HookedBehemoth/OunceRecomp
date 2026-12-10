@@ -85,7 +85,7 @@ struct PhysicsShape {
 
 struct PhysicsBody {
     static constexpr u64 Flag_Unk10 = 1u << 10;
-    static constexpr u64 Flag_NoRipple = 1u << 15;
+    static constexpr u64 Flag_Unk15 = 1u << 15;   // clear: the Atk ripple tracker skips the body
     static constexpr u64 Flag_NoHandle = 1u << 24;
     static constexpr u64 Flag_Unk26 = 1u << 26;
 
@@ -156,13 +156,10 @@ struct PhysicsWorld {
     };
 
     PhysicsBodyPool* pBodies = nullptr;   // [+0x600]+0x108
-    u8 reserved08[0xc0 - sizeof(PhysicsBodyPool*)] = {};
-    const PhysicsConfig* pConfig = nullptr;   // +0xc0
 
     /// The first body between the two points; null: none (the game's ray query)
     PhysicsBody* CastWaterRay(const nn::util::Float3& from, const nn::util::Float3& to, WaterRay ray);
 };
-static_assert(NN_OFFSETOF(PhysicsWorld, pConfig) == 0xc0);
 
 /// A registered volume
 struct WaterVolumeItem {

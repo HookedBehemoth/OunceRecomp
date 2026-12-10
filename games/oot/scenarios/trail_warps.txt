@@ -1,0 +1,15 @@
+# Death Mountain Trail and Goron City (child), warped into in turn, Link standing. libs' Atk ripple tracker read the
+# player's "Atk" collider bodies with the wrong stride: garbage pointers, a crash on the trail or a hang on a garbage
+# mutex in Goron City, every run within the first two warps
+wait_until in_play 60
+repeat 3
+warp DeathMountainTrail_Child MountainTrail_KakarikoSide
+wait_until in_play 30
+wait 180
+warp GoronCity_Child GoronCity_MountainTrailSide
+wait_until in_play 30
+wait 180
+end
+warp DeathMountainTrail_Child MountainTrail_KakarikoSide
+wait_until in_play 60
+wait 900
