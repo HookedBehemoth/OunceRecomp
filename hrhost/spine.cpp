@@ -75,9 +75,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_render_job(
                           *static_cast<gsys::JobPass*>(pass), *static_cast<const gsys::RenderJobRange*>(range),
                           static_cast<gsys::PassInlineArg*>(inline_arg));
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_display_update(void* settings, void* target) {
-    static_cast<gsys::DisplaySettings*>(settings)->Update(target);
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constants_memory(void* memory, void* heap, const void* sizes) {
     static_cast<ui2d::ConstantMemory*>(memory)->Init(heap, *static_cast<const ui2d::ConstantMemory::Sizes*>(sizes));
 }
@@ -89,9 +86,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_glyphs_p
 }
 extern "C" __attribute__((visibility("default"))) int hr_host_spine_ui_glyphs_end_plots(void* texture) {
     return static_cast<ui2d::GlyphTexture*>(texture)->EndPlots() ? 1 : 0;
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_terrain_draw(void* drawable, uint32_t view, const void* args) {
-    static_cast<tera::Drawable*>(drawable)->DrawShape(view, *static_cast<const tera::DrawArgs*>(args));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_gfx_pool_init(void* pool, void* device, const void* info) {
     static_cast<nn::gfx::MemoryPool*>(pool)->Init(static_cast<const nn::gfx::Device*>(device),

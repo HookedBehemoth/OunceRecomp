@@ -329,7 +329,7 @@ const ModelControllerParams& GetDefaultControllerParams();
 void CalcScaledInstanceMatrix(nn::util::MatrixRowMajor4x3f* pOut, const ModelInstance& instance,
                               const nn::util::MatrixRowMajor4x3f* pPost);
 /// Lists the volumes view `view` sees, and writes their blocks and table entries
-void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::Frustum& frustum);
+GUEST_REPLACE(water_volume_view_list_build) void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::Frustum& frustum);
 
 // ---- View system texture slots (view_system_slots_env_write) --------------------------------------------------------
 

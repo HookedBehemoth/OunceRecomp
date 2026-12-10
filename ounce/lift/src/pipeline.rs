@@ -266,12 +266,29 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
     let rec = Records::new(&prog, &sums, &plan.sj_rets);
     // (the typed calls and the vtables' slots against the summaries of their functions)
     let memo = std::cell::RefCell::new(Default::default());
-    let errs = crate::session::guest_check(&pa.names, &|f| {
+    let written = crate::summary::WrittenAt { at: pa.names.written.iter().copied().collect(), ..Default::default() };
+    let mut errs = crate::session::guest_check(&pa.names, &|f| {
         prog.fns.binary_search(&f).ok().map(|k| {
-            let own = crate::summary::entry_reads(&prog, k as u32, 4, &mut memo.borrow_mut());
+            let own = crate::summary::entry_reads(&prog, k as u32, 4, &mut memo.borrow_mut(), &written);
             (sums[k].mustdef, sums[k].returns, own)
         })
+    }, &|f, bits| {
+        prog.fns
+            .binary_search(&f)
+            .map(|k| crate::summary::entry_read_sites(&prog, k as u32, bits, 4, &mut memo.borrow_mut(), &written).join("; "))
+            .unwrap_or_default()
     });
+    // (each exception reached by a check, its registers used or live there)
+    for &(pc, regs) in &pa.names.written {
+        match written.reached.borrow().get(&pc) {
+            None => errs.push(format!("game.toml boundary_written {pc:#x}: no typed declaration's function reaches it (a stale exception)")),
+            Some(&idle) if idle != 0 => errs.push(format!(
+                "game.toml boundary_written {pc:#x}: {} not live there from the function's entry (a stale exception)",
+                crate::summary::mask_names(idle & regs).join(", ")
+            )),
+            _ => {}
+        }
+    }
     if !errs.is_empty() {
         return Err(format!("typed calls against the summaries:\n  {}", errs.join("\n  ")));
     }

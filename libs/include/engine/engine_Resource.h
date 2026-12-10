@@ -1008,7 +1008,7 @@ struct FileSizeTable {
 
     /// The size of the path's file: the hashes' entry when it is positive, else the names' entry (a negative one 0);
     /// 0 when neither has it (f_836e3d30)
-    s32 Find(const char* const* ppPath) const;
+    GUEST_REPLACE(resource_file_size_table_find) s32 Find(const char* const* ppPath) const;
 
     u8 unk00[8];
     s32 hashCount;               // +0x08
@@ -1324,10 +1324,10 @@ usize GetBoundedLength(const char* pString);
 s32 ComparePaths(const char* pA, const char* pB);
 /// The node linked in the tree by its hash, then its path, and the tree balanced; an equal node is replaced by it
 /// (cut out, the tree's count one less). The caller blackens the root (f_836e3080)
-void InsertUnitNode(sead::TreeNode** ppRoot, UnitTreeNode* pNode, UnitTree** ppTree);
+GUEST_REPLACE(unit_tree_insert) void InsertUnitNode(sead::TreeNode** ppRoot, UnitTreeNode* pNode, UnitTree** ppTree);
 /// The extension's entry in the named pack's group, else in the table's default group; null when neither has it
 /// (f_836e0860)
-ExtensionEntry* FindExtension(ExtensionTable* pTable, const sead::SafeString* pPackName,
+GUEST_REPLACE(res_extension_find) ExtensionEntry* FindExtension(ExtensionTable* pTable, const sead::SafeString* pPackName,
                               const sead::SafeString* pExtension);
 /// The node unlinked from the tree (the next one in order takes its place when it has both children), the tree
 /// balanced by the turns up from the unlinked place (f_801bfff0, inlined here) and its count one less (f_801bb5c0)

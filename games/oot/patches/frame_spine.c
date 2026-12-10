@@ -516,9 +516,6 @@ void spine_render_job(uint64_t queue, uint64_t holder, uint64_t pool, uint64_t k
 
 
 
-PATCH_FUNC(0x806702e0, word(0xd503237f), body(0xa9089638bcebe7ee), aapcs, none, display_update, as(x0, settings), as(x1, target)) {
-    hr_host_spine_display_update(GP(settings), GP(target));
-}
 
 /* ---- the view's depths (libs agl_DepthBufferDraw, gsys_DepthPasses) */
 /* ---- the view's targets cleared */

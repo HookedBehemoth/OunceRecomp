@@ -2222,14 +2222,15 @@ pub fn live_in_out(f: &Flow, s: &Sums, ret_live: u128) -> (Vec<u128>, Vec<u128>)
 /// the registers whose values on entry the function's code surely may use: its own reads, and those of the functions it
 /// calls directly, `depth` calls deep; a call of unknown code, or one of variable arguments, reads nothing. What it saves counts: callee-saved
 /// registers are left out
-pub fn entry_reads(prog: &Program, f: FnId, depth: u32, memo: &mut std::collections::HashMap<(FnId, u32), u128>) -> u128 {
+/// (written: the check's exceptions, game.toml boundary_written: registers taken as written just before an instruction)
+pub fn entry_reads(prog: &Program, f: FnId, depth: u32, memo: &mut std::collections::HashMap<(FnId, u32), u128>, written: &WrittenAt) -> u128 {
     if let Some(&m) = memo.get(&(f, depth)) {
         return m;
     }
     memo.insert((f, depth), 0);
     let flow = flow_of(prog, f);
     let mut of = |t: &Tgt| match t.cls {
-        Cls::Fn if depth > 0 => entry_reads(prog, t.id, depth - 1, memo),
+        Cls::Fn if depth > 0 => entry_reads(prog, t.id, depth - 1, memo, written),
         Cls::Patch => prog.patches[t.aux as usize].reads,
         _ => 0,
     };
@@ -2248,17 +2249,29 @@ pub fn entry_reads(prog: &Program, f: FnId, depth: u32, memo: &mut std::collecti
             use_[k] |= of(t) & !CALLER_SAVED;
         }
     }
-    let mut live = vec![0u128; flow.n];
-    loop {
-        let mut changed = false;
-        for k in (0..flow.n).rev() {
-            let out = flow.succs(k).iter().fold(0, |m, &j| m | live[j as usize]);
-            let v = use_[k] | (out & !dfn[k]);
-            changed |= v != live[k];
-            live[k] = v;
+    let pcs = &prog.bodies[f as usize].pcs;
+    let liveness = |use_: &[u128], dfn: &[u128]| {
+        let mut live = vec![0u128; flow.n];
+        loop {
+            let mut changed = false;
+            for k in (0..flow.n).rev() {
+                let out = flow.succs(k).iter().fold(0, |m, &j| m | live[j as usize]);
+                let v = use_[k] | (out & !dfn[k]);
+                changed |= v != live[k];
+                live[k] = v;
+            }
+            if !changed {
+                break live;
+            }
         }
-        if !changed {
-            break;
+    };
+    // (an exception's registers, without the exceptions, live just before it and at the entry: what it takes out)
+    let unexcepted = (!written.at.is_empty()).then(|| liveness(&use_, &dfn));
+    let excepted = written.apply(pcs, &mut use_, &mut dfn);
+    let live = liveness(&use_, &dfn);
+    if let Some(before) = &unexcepted {
+        for &(k, r) in &excepted {
+            written.note(pcs[k], r & !(before[k] & before[flow.at_entry]));
         }
     }
     let mut m = live[flow.at_entry] & !(CALLEE_SAVED | X30);
@@ -2267,6 +2280,98 @@ pub fn entry_reads(prog: &Program, f: FnId, depth: u32, memo: &mut std::collecti
     }
     memo.insert((f, depth), m);
     m
+}
+
+/// The typed declarations' check's exceptions (game.toml boundary_written, docs/boundary.md): at an instruction, registers
+/// taken as written just before it (its own use of them and their liveness through it dropped). An exception that no
+/// check reaches, or one with a register that without the exceptions is not live both just before it and at its function's
+/// entry (it takes out no read of the entry's), is stale (pipeline's error)
+#[derive(Default)]
+pub struct WrittenAt {
+    pub at: std::collections::HashMap<u64, u128>,
+    /// pc -> the registers of its exception that, without the exceptions, are not live both just before it and at its
+    /// function's entry (0: each is), for the checks that reached it
+    pub reached: RefCell<std::collections::HashMap<u64, u128>>,
+}
+
+impl WrittenAt {
+    /// the exceptions in a body applied to its uses and writes: (index, registers)
+    fn apply(&self, pcs: &[u64], use_: &mut [u128], dfn: &mut [u128]) -> Vec<(usize, u128)> {
+        if self.at.is_empty() {
+            return Vec::new();
+        }
+        let mut v = Vec::new();
+        for (k, pc) in pcs.iter().enumerate() {
+            if let Some(&r) = self.at.get(pc) {
+                v.push((k, r));
+                use_[k] &= !r;
+                dfn[k] |= r;
+            }
+        }
+        v
+    }
+    fn note(&self, pc: u64, idle: u128) {
+        let mut m = self.reached.borrow_mut();
+        let e = m.entry(pc).or_insert(idle);
+        *e &= idle;
+    }
+}
+
+/// where the function's code reads the registers of `bits` on entry (entry_reads' reads): each instruction that uses
+/// one before the code writes it, or a call whose callee reads it (`depth` calls deep, as entry_reads): "0x8000_1000"
+/// or "0x8000_1000 (f_80002000)", at most 4 a register (the typed calls' check names them)
+pub fn entry_read_sites(prog: &Program, f: FnId, bits: u128, depth: u32, memo: &mut std::collections::HashMap<(FnId, u32), u128>, written: &WrittenAt) -> Vec<String> {
+    let flow = flow_of(prog, f);
+    let pcs = &prog.bodies[f as usize].pcs;
+    let (mut use_, mut dfn) = (flow.use_.clone(), flow.dfn.clone());
+    written.apply(pcs, &mut use_, &mut dfn);
+    let mut out = Vec::new();
+    for b in 0..128u32 {
+        if bits >> b & 1 == 0 {
+            continue;
+        }
+        let m = 1u128 << b;
+        let mut seen = vec![false; flow.n];
+        let mut todo = vec![flow.at_entry];
+        let mut sites = Vec::new();
+        while let Some(k) = todo.pop() {
+            if std::mem::replace(&mut seen[k], true) {
+                continue;
+            }
+            if use_[k] & m != 0 {
+                sites.push(format!("{:#x}", pcs[k]));
+            }
+            let mut callees: Vec<Tgt> = match flow.callee[k] {
+                Callee::None => vec![],
+                Callee::One(t) => vec![t],
+                Callee::Tails(a, c) => flow.tails_of(a, c).to_vec(),
+            };
+            callees.extend(flow.ctail[k]);
+            for t in callees {
+                let r = match t.cls {
+                    Cls::Fn if depth > 0 => entry_reads(prog, t.id, depth - 1, memo, written),
+                    Cls::Patch => prog.patches[t.aux as usize].reads,
+                    _ => 0,
+                };
+                if r & m != 0 {
+                    sites.push(format!("{:#x} (f_{:08x})", pcs[k], t.addr));
+                }
+            }
+            let killed = dfn[k] | if matches!(flow.kind[k], K::Call | K::Svc) { CALLER_SAVED } else { 0 };
+            if killed & m == 0 {
+                todo.extend(flow.succs(k).iter().map(|&j| j as usize));
+            }
+        }
+        sites.sort();
+        sites.dedup();
+        let more = sites.len().saturating_sub(4);
+        sites.truncate(4);
+        if more > 0 {
+            sites.push(format!("{more} more"));
+        }
+        out.push(format!("{} at {}", mask_names(m).join(""), sites.join(", ")));
+    }
+    out
 }
 
 /// the function's summary analysed alone, its callees' summaries s's (summary.analyse)

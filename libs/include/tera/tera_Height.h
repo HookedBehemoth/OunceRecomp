@@ -480,7 +480,7 @@ struct Drawable {
     DrawerTexture textures[3];  // +0xa8: bound until a patch's own (the texture slots 6, 7 and 8)
 
     void Precull(const PrecullArgs& a);  // the drawable's virtual pre-cull (vtable +0x38)
-    void DrawShape(u32 viewIndex, const DrawArgs& args);
+    GUEST_REPLACE(draw_deformable_model) void DrawShape(u32 viewIndex, const DrawArgs& args);
 };
 static_assert(NN_OFFSETOF(Drawable, textures) == 0xa8);
 static_assert(NN_OFFSETOF(Drawable, cache) == 0x90);

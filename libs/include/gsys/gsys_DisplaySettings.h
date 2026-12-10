@@ -101,7 +101,7 @@ struct DisplaySettings {
     u8 unk5a4 = 0;                              // +0x5a4
 
     /// Each frame: the profile, the mode and the sizes that follow from them (display_scale_mode_select)
-    void Update(void* pTarget);
+    GUEST_REPLACE(display_scale_mode_select) void Update(void* pTarget);
 
 private:
     void SetMode(s8 newMode);

@@ -23,11 +23,6 @@ static void count_call(volatile int32_t *n, const char *what) {
 
 
 
-PATCH_FUNC(0x8034cea0, word(0x394a4008), body(0x517389c5da3767f0), aapcs, none, blocks_water_volumes, as(x0, volumes), as(w1, view), as(x2, frustum)) {
-    static volatile int32_t n;
-    count_call(&n, "water_volume_view_list_build");
-    hr_host_spine_water_volumes(GP(volumes), (uint32_t)view, GP(frustum));
-}
 
 
 

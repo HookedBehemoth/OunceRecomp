@@ -55,13 +55,12 @@ typedef void (*a64_fn_t)(void);
 extern const uint32_t a64_code_fn_count, a64_code_fn_addr[];   /* (gen/a64_table.ll: every function a code pointer can name) */
 extern const a64_fn_t a64_code_fn_ptr[];
 
-enum { kSsCullCpuShapes, kSsModelInstanceSetup, kSsTeraViewMaskBuild, kSsWaterVolumeViewListBuild, kSsCullGridOccluder, kSsCullInstancesE79,
+enum { kSsCullCpuShapes, kSsModelInstanceSetup, kSsTeraViewMaskBuild, kSsCullGridOccluder, kSsCullInstancesE79,
        kSsCullInstancesE111, kSsCullModelViews3, kSsCullModelViews19, kSsCullModelViews27, kSsCullModelViews59, kSsTargets };
 static const struct { const char *name; uint32_t pc; uint32_t count; } kSs[kSsTargets] = {
     {"cull_cpu_shapes", 0x8009bb80, 1},
     {"model_instance_setup", 0x805134c0, 5},
     {"tera_view_mask_build", 0x8043d720, 1},
-    {"water_volume_view_list_build", 0x8034cea0, 1},
     {"cull_grid_occluder", 0x80822260, 1},
     {"cull_instances_e79", 0x812342c0, 1},    /* (cull_instances_view_call's engine entry 79, cull_cpu_occlusion_reader) */
     {"cull_instances_e111", 0x83647b20, 1},   /* (entry 111, cull_instances_view_e111) */
@@ -499,10 +498,6 @@ PATCH_AT(0x8043d720, word(0xd503237f), before, none, ss_tvm_x16, x16, x17, x18, 
 PATCH_AT(0x8043d720, word(0xd503237f), before, none, ss_tvm_q0, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15) { SS_Q0(kSsTeraViewMaskBuild) }
 PATCH_AT(0x8043d720, word(0xd503237f), before, none, ss_tvm_q16, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31) { SS_Q16(kSsTeraViewMaskBuild) }
 
-PATCH_AT(0x8034cea0, word(0x394a4008), before, none, ss_wvl_x0, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) { SS_X0(kSsWaterVolumeViewListBuild) }
-PATCH_AT(0x8034cea0, word(0x394a4008), before, none, ss_wvl_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsWaterVolumeViewListBuild) }
-PATCH_AT(0x8034cea0, word(0x394a4008), before, none, ss_wvl_q0, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15) { SS_Q0(kSsWaterVolumeViewListBuild) }
-PATCH_AT(0x8034cea0, word(0x394a4008), before, none, ss_wvl_q16, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31) { SS_Q16(kSsWaterVolumeViewListBuild) }
 
 PATCH_AT(0x80822260, word(0xd503237f), before, none, ss_cgo_x0, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) { SS_X0(kSsCullGridOccluder) }
 PATCH_AT(0x80822260, word(0xd503237f), before, none, ss_cgo_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsCullGridOccluder) }

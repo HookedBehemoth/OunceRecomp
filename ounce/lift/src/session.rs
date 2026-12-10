@@ -209,6 +209,7 @@ impl Base {
             image_symbols: None,
             boundary: None,
             local_continuations: Vec::new(),
+            boundary_written: Vec::new(),
             assets: Default::default(),
         };
         let horizon = Horizon::load(root)?;
@@ -420,6 +421,14 @@ impl Base {
         let mut n = ImageNames::default();
         let mut errs: Vec<(Where, String)> = Vec::new();
         let lifted = |a: u64| self.body(a).is_some();
+        for w in &self.game.boundary_written {
+            let at = Where("game.toml boundary_written".into(), 0);
+            match self.img.try_word(w.pc) {
+                Some(word) if word == w.word => n.written.push((w.pc, w.regs)),
+                Some(word) => errs.push((at, format!("{:#x}: the game's word is {word:#010x}, not {:#010x}", w.pc, w.word))),
+                None => errs.push((at, format!("{:#x}: outside the image", w.pc))),
+            }
+        }
         for d in &ps.data {
             if d.addr < self.img.base || d.addr >= self.img.end {
                 errs.push((d.at.clone(), format!("IMAGE_DATA {} at {:#x}: outside the image [{:#x}, {:#x})", d.name, d.addr, self.img.base, self.img.end)));
@@ -616,6 +625,9 @@ pub struct ImageNames {
     pub fns: BTreeMap<u64, Vec<String>>,
     /// (where, what, the function, the declaration): each GUEST_FN and each vtable slot's function
     pub checks: Vec<(Where, String, u64, GuestFnDecl)>,
+    /// the check's exceptions (game.toml boundary_written, the game's word checked): (pc, registers taken as written
+    /// just before it)
+    pub written: Vec<(u64, u128)>,
 }
 
 /// whether vtable t is one derived from base (as the image's vtables show it, without the class hierarchy): at least as
@@ -655,7 +667,8 @@ pub fn reg_list(bits: u128) -> String {
 /// function returns its argument there (a run-time cast that returns its object)
 /// (own: summary::entry_reads). What its summary reads beyond the operands is no error: an HLE'd or an indirect callee's
 /// facts take every argument register
-pub fn guest_check(names: &ImageNames, sum: &dyn Fn(u64) -> Option<(u128, bool, u128)>) -> Vec<String> {
+/// (sites: where the function reads registers, entry_read_sites' text, for the error)
+pub fn guest_check(names: &ImageNames, sum: &dyn Fn(u64) -> Option<(u128, bool, u128)>, sites: &dyn Fn(u64, u128) -> String) -> Vec<String> {
     let mut errs = Vec::new();
     for (w, what, f, d) in &names.checks {
         let at = format!("{}:{}: {what}", w.0, w.1);
@@ -670,7 +683,7 @@ pub fn guest_check(names: &ImageNames, sum: &dyn Fn(u64) -> Option<(u128, bool, 
         }
         let other = own & !(d.reads() | 1 << 31);
         if other != 0 {
-            errs.push(format!("{at}: the function's code reads {}{}, which is no operand of the declaration", reg_list(other), if other >> 32 & 0xF != 0 { " the flags" } else { "" }));
+            errs.push(format!("{at}: the function's code reads {}{}, which is no operand of the declaration ({})", reg_list(other), if other >> 32 & 0xF != 0 { " the flags" } else { "" }, sites(*f, other)));
         }
     }
     errs
@@ -745,14 +758,14 @@ mod tests {
         // (the image header's name and the boundary's: one)
         assert_eq!(n.fns[&F], vec!["f_t_get".to_string()]);
         // (x0 is the operand too: a path that leaves it returns it, as a cast returns its object)
-        let errs = guest_check(&n, &|_| Some((0, true, 0b11)));
+        let errs = guest_check(&n, &|_| Some((0, true, 0b11)), &|_, _| String::new());
         assert!(errs.len() == 1 && errs[0].contains("GUEST_CALL f_t_get") && errs[0].contains("reads x1, which is no operand"), "{errs:?}");
         // (no x0 operand: the result is the function's to write)
         let inv = inv.replace("\tx0\tx0\t0\tT::Get\tvoid *(void *)", "\tx0\tw1\t0\tT::Get\tvoid *(u32)");
         let b = base(&[("g/i.h", "IMAGE_FN(0x80001000, f_t_get);"), ("g/boundary.tsv", &inv)]);
         let (n, errs) = b.image_names(&b.ps);
         assert!(errs.is_empty(), "{errs:?}");
-        let errs = guest_check(&n, &|_| Some((0, true, 0b10)));
+        let errs = guest_check(&n, &|_| Some((0, true, 0b10)), &|_, _| String::new());
         assert!(errs.len() == 1 && errs[0].contains("GUEST_CALL f_t_get") && errs[0].contains("does not write x0 on every path"), "{errs:?}");
     }
 
@@ -764,7 +777,7 @@ mod tests {
         let (n, errs) = b.image_names(&b.ps);
         assert!(errs.is_empty(), "{errs:?}");
         assert!(n.fns.is_empty(), "a patch names no f_<label>: {:?}", n.fns);
-        let errs = guest_check(&n, &|_| Some((1, true, 0b11)));
+        let errs = guest_check(&n, &|_| Some((1, true, 0b11)), &|_, _| String::new());
         assert!(errs[0].contains("GUEST_REPLACE hrhost::Get t_get") && errs[0].contains("does not write v0 on every path"), "{errs:?}");
         assert!(errs[1].contains("reads x1, which is no operand"), "{errs:?}");
     }
@@ -818,13 +831,13 @@ mod tests {
         let n = b.image_names(&b.ps).0;
         let v0 = 1u128 << 36;
         // (mustdef x0 only; returns)
-        let errs = guest_check(&n, &|_| Some((1, true, 0b10)));
+        let errs = guest_check(&n, &|_| Some((1, true, 0b10)), &|_, _| String::new());
         assert!(errs.len() == 1 && errs[0].contains("does not write v0 on every path"), "{errs:?}");
-        let errs = guest_check(&n, &|_| Some((v0, true, 0b10)));
+        let errs = guest_check(&n, &|_| Some((v0, true, 0b10)), &|_, _| String::new());
         assert!(errs.is_empty(), "{errs:?}");
-        let errs = guest_check(&n, &|_| Some((v0, false, 0b10)));
+        let errs = guest_check(&n, &|_| Some((v0, false, 0b10)), &|_, _| String::new());
         assert!(errs[0].contains("does not return"), "{errs:?}");
-        let errs = guest_check(&n, &|_| Some((v0, true, 0b10 | 1 << 9 | 1 << 31)));
+        let errs = guest_check(&n, &|_| Some((v0, true, 0b10 | 1 << 9 | 1 << 31)), &|_, _| String::new());
         assert!(errs.len() == 1 && errs[0].contains("reads x9, which is no operand"), "{errs:?}");
         assert_eq!(reg_list(1 | 1 << 31 | v0 << 3), "x0, sp, v3");
     }

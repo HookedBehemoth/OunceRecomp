@@ -543,6 +543,10 @@ static_assert(sizeof(JobMemberGroup) == 0x20);
 struct GUEST_CLASS(vt_res_load_group) ResourceLoadGroup : JobMemberGroup {
     /// Whether a group is of this class (a class test, as the engine's code makes it on any group)
     GUEST_VIRTUAL_IS(0x0, resource_load_group_tell) bool IsResourceLoadGroup() const;
+
+    /// The member group's Tell (the game's has the manager's load and "ClearCaches" members inlined; libs' runs them as
+    GUEST_REPLACE(resource_load_group_tell) /// the members they are)
+    bool Tell(JobRunMessage::Info& info);
 };
 
 /// Fills the job (or one taken from the pool) from its description, ties it to the ticket and queues it; a waited

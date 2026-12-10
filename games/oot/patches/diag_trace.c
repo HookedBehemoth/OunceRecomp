@@ -119,7 +119,7 @@ void diag_trace_frame(void) {
     if (checked) return;
     checked = 1;
     if (ntraces < 0) trace_parse();
-    static const uint64_t sites[] = {0x83ad7c10, 0x83b0e050, 0x80623ba0, 0x806234f8, 0x80d465e0, 0x832c4e7c, 0x82e7b430, 0x83b0dcd0, 0x83ad7b60, 0x80435bc0, 0x8029fef0, 0x80265760,
+    static const uint64_t sites[] = {0x83ad7c10, 0x83b0e050, 0x80623ba0, 0x806234f8, 0x80d465e0, 0x832c4e7c, 0x82e7b430, 0x83b0dcd0, 0x83ad7b60, 0x8029fef0, 0x80265760,
                                     0x8027abf8, 0x8027ac9c, 0x8027aed4, 0x8006ec60};
     for (int i = 0; i < ntraces; i++) {
         int ok = 0;
@@ -623,12 +623,6 @@ static void walk_model(uint64_t m, int list, int head, int depth, uint64_t node)
                 f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]);
     }
 }
-/* (draw_deformable_model 0x80435bc0, the drawable vtable 0x84bfbd20's +0x30, called by draw_shape 0x8008fa48 with x0 the
-   drawable [item+0x88]+8, x1 draw_shape's x1, x2 a frame whose +8 is the shape item. Traced at debug.dump's present only;
-   with debug.modelwalk, each model ([item+8]) once: its name, the 0xc-byte entries at [[model+0x38]+0x10] (bytes +4, +5;
-   h[[model+0x38]+0x1c] of them) and the 0x14-byte entries at [[model+0x38]+8] (u32 +4 and +0x10), and the item's
-   h[item+0x18] shape record [[model+0x100] + h x 0x70 + 0x38]) */
-static void terrain_entries_add(uint64_t m, uint64_t shapes);
 static long long diag_dump_present(void) {
     static long long at = -2;
     if (at == -2) {
@@ -638,48 +632,6 @@ static long long diag_dump_present(void) {
         at = p && *p ? atoll(p) : -1;
     }
     return at;
-}
-PATCH_AT(0x80435bc0, word(0xd503237f), before, none, diag_trace_80435bc0, x0, x1, x2, x3, x29, x30) {
-    if (setting_bool(SET_DBG_MODELWALK)) {   /* (the deformable models' shape entries, for diag_terrain_sphere: in HF only the terrain) */
-        const uint64_t it0 = rd(x2 + 8, 8), m0 = it0 == ~0ull ? ~0ull : rd(it0 + 8, 8), sh0 = m0 == ~0ull || !m0 ? ~0ull : rd(m0 + 0x100, 8);
-        if (sh0 != ~0ull && sh0) terrain_entries_add(m0, sh0);
-    }
-    if (diag_dump_present() < 0 || hos_present_count != diag_dump_present()) return;
-    if (*setting_str(SET_DBG_TRACE)) {
-        const uint64_t x[4] = {x0, x1, x2, x3};
-        trace_hit(0x80435bc0, x, x29, x30);
-    }
-    if (!setting_bool(SET_DBG_MODELWALK)) return;
-    static uint64_t seen[256];
-    static int nseen;
-    const uint64_t item = rd(x2 + 8, 8), m = item == ~0ull ? ~0ull : rd(item + 8, 8);
-    if (m == ~0ull || !m) return;
-    const uint64_t h = rd(item + 0x18, 2) & 0xffff, shapes = rd(m + 0x100, 8);
-    const uint64_t rec = shapes == ~0ull ? ~0ull : rd(shapes + h * 0x70 + 0x38, 8);
-    hos_log("modelwalk: deformable item %#llx model %#llx shape %llu rec %#llx: %g %g %g | %g", (unsigned long long)item,
-            (unsigned long long)m, (unsigned long long)h, (unsigned long long)rec, rec == ~0ull ? 0.f : rf(rec),
-            rec == ~0ull ? 0.f : rf(rec + 4), rec == ~0ull ? 0.f : rf(rec + 8), rec == ~0ull ? 0.f : rf(rec + 0x10));
-    for (int i = 0; i < nseen; i++)
-        if (seen[i] == m) return;
-    if (nseen < 256) seen[nseen++] = m;
-    const uint64_t a = rd(m + 0x78, 8), b = a == ~0ull ? ~0ull : rd(a + 8, 8);
-    char name[96];
-    if (b == ~0ull) snprintf(name, sizeof name, "?");
-    else walk_name(b + 0x14, name, sizeof name);
-    const uint64_t t = rd(m + 0x38, 8);
-    const uint64_t nm = t == ~0ull ? 0 : rd(t + 0x1c, 2) & 0xffff, e = t == ~0ull ? ~0ull : rd(t + 0x10, 8),
-                   w = t == ~0ull ? ~0ull : rd(t + 8, 8);
-    hos_log("modelwalk: deformable model %#llx %s: [model+0x38] %#llx materials %llu", (unsigned long long)m, name,
-            (unsigned long long)t, (unsigned long long)nm);
-    walk_items(m, name);
-    for (uint64_t i = 0; i < nm && i < 64; i++) {
-        uint8_t eb[0xc] = {0}, wb[0x14] = {0};
-        const int eok = e != ~0ull && sread(e + 0xc * i, eb, sizeof eb), wok = w != ~0ull && sread(w + 0x14 * i, wb, sizeof wb);
-        uint32_t w4 = 0, w10 = 0;
-        memcpy(&w4, wb + 4, 4), memcpy(&w10, wb + 0x10, 4);
-        hos_log("modelwalk:   material %llu: +0x10 entry%s +4 %#x +5 %#x; +8 entry%s +4 %#x +0x10 %#x", (unsigned long long)i,
-                eok ? "" : " (unread)", eb[4], eb[5], wok ? "" : " (unread)", w4, w10);
-    }
 }
 void diag_walk_frame(void) {
     static long long at = -2;
@@ -979,38 +931,6 @@ PATCH_AT(0x80071718, word(0xf9401728), before, none, diag_instance_test, x25, x2
             (unsigned long long)(uint32_t)x27, (unsigned long long)(model == ~0ull ? ~0ull : rd(model + 0x10, 2) & 0xffff),
             sp == ~0ull ? 0.f : rf(sp), sp == ~0ull ? 0.f : rf(sp + 4), sp == ~0ull ? 0.f : rf(sp + 8), sp == ~0ull ? 0.f : rf(sp + 12));
     lines++;
-}
-
-/* (shape_sphere_world_update 0x800a8400 (ldr x9, [x0, #0x38]): x0 the shape entry, x1 the matrix holder ([x1+0x20] the
-   matrices, 0x40 each). For the deformable models' entries (registered at their first draw, diag_trace_80435bc0:
-   [model+0x100] .. + 64 x 0x70; in HF only the terrain's), at each later call: the entry, S, h[S+0x54], S+0x40, the rec before, and the matrix's 16 floats) */
-static uint64_t terrain_lo[16], terrain_hi[16];
-static int nterrain;
-static void terrain_entries_add(uint64_t m, uint64_t shapes) {
-    for (int i = 0; i < nterrain; i++)
-        if (terrain_lo[i] == shapes) return;
-    if (nterrain >= 16) return;
-    terrain_lo[nterrain] = shapes, terrain_hi[nterrain++] = shapes + 64 * 0x70;
-    hos_log("terrainsphere: terrain model %#llx entries %#llx registered at present %lld", (unsigned long long)m, (unsigned long long)shapes,
-            (long long)hos_present_count);
-}
-PATCH_AT(0x800a8400, word(0xf9401c09), before, none, diag_terrain_sphere, x0, x1, x29, x30) {
-    if (!nterrain) return;
-    int hit = 0;
-    for (int i = 0; i < nterrain; i++) hit |= x0 >= terrain_lo[i] && x0 < terrain_hi[i];
-    if (!hit) return;
-    static int lines;
-    if (lines > 3000) return;
-    const uint64_t rec = rd(x0 + 0x38, 8), S = rd(x0, 8), h = S == ~0ull ? 0 : rd(S + 0x54, 2) & 0xffff;
-    const uint64_t mb = rd(x1 + 0x20, 8);
-    char chain[256];
-    lr_chain(chain, sizeof chain, x29, x30, 3);
-    hos_log("terrainsphere: entry %#llx x1 %#llx S %#llx h54 %llu local %g %g %g r %g rec %#llx before %g %g %g r %g; %s at present %lld",
-            (unsigned long long)x0, (unsigned long long)x1, (unsigned long long)S, (unsigned long long)h, rf(S + 0x40), rf(S + 0x44),
-            rf(S + 0x48), rf(S + 0x4c), (unsigned long long)rec, rec == ~0ull ? 0.f : rf(rec), rec == ~0ull ? 0.f : rf(rec + 4),
-            rec == ~0ull ? 0.f : rf(rec + 8), rec == ~0ull ? 0.f : rf(rec + 0x10), chain, (long long)hos_present_count);
-    if (mb != ~0ull && mb) log_floats("terrainsphere matrix", mb + h * 0x40, 16);
-    lines += 2;
 }
 
 /* (actor_display_judge 0x8036e940, at entry (ldrh w8, [x1, #0x9c]): the judge J = x0, the actor x1. The first J seen

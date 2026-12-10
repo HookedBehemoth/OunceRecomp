@@ -70,6 +70,8 @@ bool JobMemberGroup::Tell(JobRunMessage::Info& info) {
     return CallJobGroupMember(code, pThis, info);
 }
 
+bool ResourceLoadGroup::Tell(JobRunMessage::Info& info) { return JobMemberGroup::Tell(info); }
+
 void Job::Complete(JobDoneResult& result) {
     JobRunMessage::Info info = {tag};
     pRunListener = nullptr;

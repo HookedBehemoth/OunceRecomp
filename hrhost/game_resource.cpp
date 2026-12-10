@@ -1,4 +1,5 @@
-// The engine's resource system: its entry points that are libs code (games/oot/patches/resource.c) and what libs
+// The engine's resource system: its entry points that are libs code (GUEST_REPLACE on libs' declarations; the replace
+// rows of games/oot/boundary.tsv) and what libs
 // still asks of the game here: the class checks against the engine's guarded class descriptions and the job groups'
 // functions libs has no port of;
 // work/handover/asset-loading.md
@@ -108,20 +109,3 @@ void* operator new[](std::size_t size, sead::Heap* pHeap, s32 alignment, const s
 
 
 
-extern "C" __attribute__((visibility("default"))) int32_t hr_host_res_file_size_table_find(void* table, void* path) {
-    return static_cast<const engine::res::FileSizeTable*>(table)->Find(static_cast<const char* const*>(path));
-}
-extern "C" __attribute__((visibility("default"))) void* hr_host_res_extension_find(void* table, void* pack_name, void* extension) {
-    return engine::res::FindExtension(static_cast<engine::res::ExtensionTable*>(table), static_cast<const sead::SafeString*>(pack_name),
-                                      static_cast<const sead::SafeString*>(extension));
-}
-extern "C" __attribute__((visibility("default"))) int32_t hr_host_sead_string_find_index(void* string, void* other) {
-    return static_cast<const sead::SafeString*>(string)->findIndex(*static_cast<const sead::SafeString*>(other));
-}
-extern "C" __attribute__((visibility("default"))) uint32_t hr_host_job_member_group_tell(void* group, void* info) {
-    return static_cast<engine::JobMemberGroup*>(group)->Tell(*static_cast<engine::JobRunMessage::Info*>(info)) ? 1 : 0;
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_res_unit_tree_insert(void* root, void* node, void* tree) {
-    engine::res::InsertUnitNode(static_cast<sead::TreeNode**>(root), static_cast<engine::res::UnitTreeNode*>(node),
-                                static_cast<engine::res::UnitTree**>(tree));
-}

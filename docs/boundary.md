@@ -199,7 +199,26 @@ instead: `GUEST_VIRTUAL` on the class's member, `GUEST_CODE` for a code pointer.
    and the patches' entries (`guest_calls_<shard>.cpp` in the build folder) and the inventory, `games/oot/boundary.tsv`.
 4. The lift reads the inventory (`game.toml` `boundary`). A call's row names `f_<label>`, a patch's replaces the function,
    and the registers of each are checked against the function's summary as `GUEST_FN`'s are. Example: a declared result in `s0` that the function does
-   not write on every path fails the build. The error names the header and line.
+   not write on every path fails the build. The error names the header and line, and for a register the code reads
+   that no operand gives, where: the instruction, or the call whose callee (up to 4 calls deep) reads it.
+
+### The register check's exceptions
+
+The check is a liveness analysis that does not follow the flags along a path, so a few reads it reports are on paths
+the game never takes. `game.toml`'s `[[boundary_written]]` lists them, one instruction each: `pc`, the game's `word`
+there (checked), `regs` (`x3`, `w18`, `v16-v31`) and `why`. The check takes those registers as written just before
+the instruction; the lifted code does not change. An exception no check reaches, or one with a register that without
+the exceptions is not live both just before it and at its function's entry, fails the build as stale. Before adding
+one, read the code (`tools/re/re`) on every path from the instruction: an argument the function really takes belongs in
+the declaration. The kinds there today:
+- an inlined string compare (sead's, bounded at 4 MiB): `csel wR, wR, wzr, ne` then `csel wR, wR, wD, eq` keep wR only
+  while the bytes are equal and not 0, which goes round the loop again; each way out writes wR first, or (the bound)
+  skips its test;
+- a branch that repeats an earlier test of the same register, taken only on the way that loaded the register;
+- a diagnosis row (`state_snap.c`, `debug.snap`) that takes every register as it is at a function's entry.
+
+A patch row in a function a `GUEST_REPLACE` replaces never runs (the game's body is only reached as a hook's or a
+wrap's original), so a diagnosis row there is dead: remove it rather than add an exception.
 
 The inventory is committed, like a lockfile. The step rewrites it only when it changes, so its diff shows each change
 to the boundary. Its `replace`, `hook` and `virtual_default` rows are also ports, and `games/oot/ports.tsv` maps

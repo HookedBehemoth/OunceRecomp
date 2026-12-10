@@ -32,13 +32,6 @@
 
 #define SPINE_ENTRY extern "C" __attribute__((visibility("default")))
 
-namespace {
-const sead::Frustum& Frustum(const void* frustum) { return *static_cast<const sead::Frustum*>(frustum); }
-}  // namespace
-
-SPINE_ENTRY void hr_host_spine_water_volumes(void* volumes, uint32_t view, const void* frustum) {
-    gsys::BuildWaterVolumeViewList(*static_cast<gsys::WaterVolumeObject*>(volumes), view, Frustum(frustum));
-}
 SPINE_ENTRY void hr_host_spine_fluid(void* fluid, const void* scene, const void* view, void* random) {
     gsys::UpdateFluid(*static_cast<gsys::EnvFluid*>(fluid), *static_cast<const gsys::RmModelScene*>(scene),
                       *static_cast<const gsys::EnvView*>(view), static_cast<sead::Random*>(random));

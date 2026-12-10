@@ -2,7 +2,8 @@
 
 Both are game modules, not engine classes: their code is in the game's range and their drawers record draws themselves.
 libs runs their frame code: foliage from `cull_frame_begin` (`games/oot/patches/frame_spine_foliage.c`), terrain from
-the drawable, the view update and the ground selection (`games/oot/patches/terrain_spine.c`). The loads and the
+the drawable (`tera::Drawable::DrawShape`, a `GUEST_REPLACE` of `draw_deformable_model`), the view update and the ground
+selection (`GUEST_HOOK`s of `tera::Scene` and `tera::DrawView`; [the boundary](../../boundary.md)). The loads and the
 foliage drawers are still the game's. The cut event goes back to game logic ([What game logic reads
 back](answers.md#the-grass-cut)). How they work: [foliage](../../../libs/docs/gsys-foliage.md),
 [terrain](../../../libs/docs/tera.md). Marks: [seam overview](README.md#conventions).

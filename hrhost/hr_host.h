@@ -57,7 +57,6 @@ void hr_host_spine_ui_constants_swap(void *memory);
 void hr_host_spine_ui_glyphs_plot(void *texture, const void *picture, void *place, int missing, const void *style, const void *sizes, int character);
 int hr_host_spine_ui_glyphs_end_plots(void *texture);
 /* (the check) the texels that are plotted, at a row */
-void hr_host_spine_terrain_draw(void *drawable, uint32_t view, const void *args);
 void hr_host_spine_gfx_pool_init(void *pool, void *device, const void *info);
 int32_t hr_host_spine_vfx_runtime_mgr_init(void *mgr, const void *info);
 void hr_host_spine_vfx_runtime_mgr_set_factory(void *mgr, void *factory);
@@ -68,11 +67,6 @@ uint32_t hr_host_spine_vfx_handle_is_alive(const void *handle);
 void hr_host_spine_frame(int64_t present);   /* (each present: spine_calls.cpp) */
 /* (the drawing helpers: spine_draw.cpp) */
 /* (the resource system: game_resource.cpp) */
-void hr_host_res_unit_tree_insert(void *root, void *node, void *tree);
-void *hr_host_res_extension_find(void *table, void *pack_name, void *extension);
-int32_t hr_host_sead_string_find_index(void *string, void *other);
-uint32_t hr_host_job_member_group_tell(void *group, void *info);
-int32_t hr_host_res_file_size_table_find(void *table, void *path);
 /* (the texture manager: game_texture.cpp) */
 void *hr_host_spine_texres_request(void *mgr, const void *req, uint32_t flags, uint32_t *status);
 /* agl::TextureDataMgr (libs/src/agl/agl_TextureData.cpp, agl_TextureReplace.cpp, agl_TextureDataMgrInit.cpp) */
@@ -88,11 +82,9 @@ void hr_host_spine_texture_places(hr_texture_places *out);
 /* (the submits: spine_submit.cpp) */
 void hr_host_spine_submit_counts(uint32_t counts[12]);   /* (agl::SubmitCounts) */
 void hr_host_spine_window_init_buffers(void *window, void *heap);
-void hr_host_spine_display_update(void *settings, void *target);
 void hr_host_spine_exposure_read(void *analyzer, uint32_t flags, const void *player);
 void hr_host_spine_foliage_frame_begin(void *context, const void *views, int32_t count);
 void hr_host_spine_fluid(void *fluid, const void *scene, const void *view, void *random);
-void hr_host_spine_water_volumes(void *volumes, uint32_t view, const void *frustum);
 void hr_host_spine_render_job(void *queue, void *holder, void *pool, const void *key, void *pass, const void *range,
                               void *inline_arg);
 

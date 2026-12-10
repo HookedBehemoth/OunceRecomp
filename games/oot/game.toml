@@ -20,7 +20,7 @@ spine = true
 # the game's patch files (C, beside this file): built with the runtime's (runtime/sources.txt) and read by the patch scan.
 # Rows at one instruction run in this order (list_kinds.c's before eng_jobs.c's)
 patches = [
-    "patches/frame_spine.c", "patches/frame_spine_draw.c", "patches/ui_spine.c", "patches/terrain_spine.c", "patches/frame_spine_read.c", "patches/frame_spine_foliage.c", "patches/frame_spine_blocks.c", "patches/frame_spine_textures.c", "patches/resource.c", "patches/list_kinds.c", "patches/assets.c", "patches/depth_copy.c", "patches/diag_env.c", "patches/diag_trace.c",
+    "patches/frame_spine.c", "patches/frame_spine_draw.c", "patches/ui_spine.c", "patches/frame_spine_read.c", "patches/frame_spine_foliage.c", "patches/frame_spine_blocks.c", "patches/frame_spine_textures.c", "patches/list_kinds.c", "patches/assets.c", "patches/depth_copy.c", "patches/diag_env.c", "patches/diag_trace.c",
     "patches/diag_nodata.c", "patches/job_sync.c",
     "patches/cull_lists.c", "patches/mesh_binds.c",
  "patches/ndsr.c", "patches/patch_log.c",
@@ -66,3 +66,107 @@ word = 0x10FFFCA7
 [[local_continuations]]
 pc = 0x80110694
 word = 0x10000047
+
+# The typed declarations' register check's exceptions (docs/boundary.md, "The register check"): at pc (the game's word
+# checked), the check takes regs as written just before the instruction. The lift fails on an exception no check reaches
+# or whose registers are neither used there nor live after it. Each is a read the game's code makes only on paths it
+# never takes:
+# - an inlined string compare (sead's, bounded at 4 MiB): `csel wR, wR, wzr, ne` (byte 0) then `csel wR, wR, wD, eq`
+#   keep wR only while the bytes are equal and not 0, which goes round the loop again; each way out of the loop writes
+#   wR first, and the bound's way out skips its test
+
+[[boundary_written]]
+pc = 0x809D797C
+word = 0x1A9F1252
+regs = ["w18"]
+why = "sead_string_find_index: the string compare's kept result (csel w18, w18, wzr, ne)"
+
+[[boundary_written]]
+pc = 0x836E3E14
+word = 0x1A9F1231
+regs = ["w17"]
+why = "resource_file_size_table_find: the string compare's kept result (csel w17, w17, wzr, ne)"
+
+[[boundary_written]]
+pc = 0x836E3EC4
+word = 0x1A9F11CE
+regs = ["w14"]
+why = "resource_file_size_table_find: the string compare's kept result (csel w14, w14, wzr, ne)"
+
+[[boundary_written]]
+pc = 0x836E3114
+word = 0x1A9F11EF
+regs = ["w15"]
+why = "unit_tree_insert: the string compare's kept result (csel w15, w15, wzr, ne)"
+
+[[boundary_written]]
+pc = 0x836E0B64
+word = 0x1A9F11CE
+regs = ["w14"]
+why = "res_extension_find: the string compare's kept result (csel w14, w14, wzr, ne)"
+
+[[boundary_written]]
+pc = 0x836E0C30
+word = 0x1A9F11AD
+regs = ["w13"]
+why = "res_extension_find: the string compare's kept result (csel w13, w13, wzr, ne)"
+
+[[boundary_written]]
+pc = 0x836E0DD4
+word = 0x1A9F1252
+regs = ["w18"]
+why = "res_extension_find: the string compare's kept result (csel w18, w18, wzr, ne)"
+
+[[boundary_written]]
+pc = 0x836E10D0
+word = 0x1A9F11EF
+regs = ["w15"]
+why = "res_extension_find: the string compare's kept result (csel w15, w15, wzr, ne)"
+
+[[boundary_written]]
+pc = 0x836E1158
+word = 0x1A9F11CE
+regs = ["w14"]
+why = "res_extension_find: the string compare's kept result (csel w14, w14, wzr, ne)"
+
+[[boundary_written]]
+pc = 0x836E12F4
+word = 0x1A9F1252
+regs = ["w18"]
+why = "res_extension_find: the string compare's kept result (csel w18, w18, wzr, ne)"
+
+[[boundary_written]]
+pc = 0x836E1510
+word = 0x1A9F11EF
+regs = ["w15"]
+why = "res_extension_find: the string compare's kept result (csel w15, w15, wzr, ne)"
+
+[[boundary_written]]
+pc = 0x836E1598
+word = 0x1A9F11CE
+regs = ["w14"]
+why = "res_extension_find: the string compare's kept result (csel w14, w14, wzr, ne)"
+
+[[boundary_written]]
+pc = 0x801B94BC
+word = 0x1A9F1063
+regs = ["w3"]
+why = "resource_load_group_tell: the string compare's kept result (csel w3, w3, wzr, ne)"
+
+[[boundary_written]]
+pc = 0x801B968C
+word = 0x1A9F1210
+regs = ["w16"]
+why = "resource_load_group_tell: the string compare's kept result (csel w16, w16, wzr, ne)"
+
+[[boundary_written]]
+pc = 0x806703B0
+word = 0x37A80C89
+regs = ["x3"]
+why = "display_scale_mode_select: tbnz w9 bit 21 to the crop's call repeats 0x80670384's test of the same w9, taken only through 0x8067052c, whose ways on load x3 (0x80670538, 0x8067081c)"
+
+[[boundary_written]]
+pc = 0x8043D720
+word = 0xD503237F
+regs = ["v16-v31"]
+why = "tera_view_mask_build's entry: state_snap.c's rows (debug.snap) take every register as it is; the game's code reads none of these"

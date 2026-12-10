@@ -107,6 +107,7 @@ address	label	how	symbol	file
 801b80a0	job_pool_run	citation+replace	engine::PoolJob::Run	libs/include/engine/engine_Job.h
 801b8730	job_execute	citation+replace	engine::Job::Execute	libs/include/engine/engine_Job.h
 801b90b0	resource_unit_leave_tree_if_unheld	citation+replace	engine::res::ResourceUnit::LeaveTreeIfUnheld	libs/include/engine/engine_Resource.h
+801b9180	resource_load_group_tell	replace	engine::ResourceLoadGroup::Tell	libs/include/engine/engine_Job.h
 801bb5c0	unit_tree_erase	citation+replace	engine::res::EraseUnitNode	libs/include/engine/engine_Resource.h
 801bb8e0	resource_unit_find_or_allocate	citation+replace	engine::res::UnitTable::FindOrAllocate	libs/include/engine/engine_Resource.h
 801bc280	resource_unit_take_back	citation+replace	engine::res::ResourceUnit::TakeBack	libs/include/engine/engine_Resource.h
@@ -264,6 +265,7 @@ address	label	how	symbol	file
 802fd370	-	citation	gsys::BindVfxMeshResource	libs/include/gsys/gsys_VfxMeshRenderer.h
 802fd6a0	vfx_renderer_program_bind	citation	nn::vfx::BindProgram	libs/src/vfx/vfx_Renderer.cpp
 802fd740	-	citation	gsys::BindVfxMeshResource	libs/include/gsys/gsys_VfxMeshRenderer.h
+8034cea0	water_volume_view_list_build	replace	gsys::BuildWaterVolumeViewList	libs/include/gsys/gsys_Water.h
 8034eff0	screen_space_shadow_view_update	replace	gsys::ScreenSpaceShadow::UpdateView	libs/include/gsys/gsys_ScreenSpaceShadow.h
 8034f8c0	blocks_sun_occlusion_view	replace	gsys::SunOcclusion::UpdateView	libs/include/gsys/gsys_ViewSteps.h
 8034fc80	blocks_shape_block	replace	agl::OcclusionQuerySet::UpdateObjects	libs/include/agl/agl_OcclusionQuery.h
@@ -318,6 +320,7 @@ address	label	how	symbol	file
 80431090	bake_entry_material_check	citation	gsys::CheckBakeMaterials	libs/include/gsys/gsys_BakeMaterials.h
 80431560	bake_entry_bind	citation	gsys::BakeFileList::Bind	libs/include/gsys/gsys_BakeEntry.h
 80431960	bake_entry_resolve	citation	gsys::BakeEntry::Resolve	libs/include/gsys/gsys_BakeEntry.h
+80435bc0	draw_deformable_model	replace	tera::Drawable::DrawShape	libs/include/tera/tera_Height.h
 8043f6a0	camera_alpha_colour_draw	citation	gsys::CameraAlphaRenderer::DrawColorItems	libs/include/gsys/gsys_CameraAlpha.h
 8043f950	camera_alpha_item_draw	citation	gsys::CameraAlphaItem::Draw	libs/include/gsys/gsys_CameraAlpha.h
 80441ee0	-	citation	nn::gfx::VertexStateInfo::CalcMemorySize	libs/include/nn/gfx/gfx_StateInfo.h
@@ -482,7 +485,7 @@ address	label	how	symbol	file
 80667d20	system_texture_table_write	citation	agl::env::CubeViewArray::WriteSystemTextureTable	libs/include/agl/agl_CubeMap.h
 80668370	pass_scene_layers_b	citation	gsys::EffectStep::DrawReducedPasses	libs/src/gsys/gsys_Layer3DEffects.cpp
 806688c0	pass_job_caller	replace	gsys::CallPassJobs	libs/include/gsys/gsys_PassJobs.h
-806702e0	display_scale_mode_select	citation	gsys::DisplaySettings::Update	libs/include/gsys/gsys_DisplaySettings.h
+806702e0	display_scale_mode_select	citation+replace	gsys::DisplaySettings::Update	libs/include/gsys/gsys_DisplaySettings.h
 806790d0	pass_scene_depth_helper	citation	gsys::PrepareSceneDepth	libs/include/gsys/gsys_SceneDepth.h
 80679b70	pass_nld_chain	citation+replace	agl::DepthBufferDraw::AllocateLinear	libs/include/agl/agl_DepthBufferDraw.h
 8067a5f0	pass_nld_levels	citation+replace	gsys::DrawLinearDepths	libs/include/gsys/gsys_DepthPasses.h
@@ -635,6 +638,7 @@ address	label	how	symbol	file
 809bd550	model_autoplay_anim_bind	citation	gsys::BindModelAutoAnims	libs/include/gsys/gsys_ModelAnims.h
 809ccb40	-	citation	agl::utl::ParameterList::removeObj	libs/include/agl/agl_ParameterIO.h
 809d0690	lens_flare_draw	citation	gsys::LensFlare::Draw	libs/include/gsys/gsys_LensFlare.h
+809d78c0	sead_string_find_index	replace	sead::SafeString::findIndex	libs/include/sead/sead_SafeString.h
 809d79d0	sead_file_device_mgr_try_open	replace	sead::FileDeviceMgr::TryOpen	libs/include/sead/sead_FileDevice.h
 809d7b00	sead_file_device_mgr_find_device	replace	sead::FileDeviceMgr::FindDeviceFromPath	libs/include/sead/sead_FileDevice.h
 809d7c10	sead_file_device_mgr_get_drive_name	replace	sead::FileDeviceMgr::GetDriveName	libs/include/sead/sead_FileDevice.h
@@ -1337,11 +1341,11 @@ address	label	how	symbol	file
 836de0b0	sead_szs_decomp	citation	sead::SzsDecompressor::Decomp	libs/include/sead/sead_Decompressor.h
 836de2b0	sead_szs_decomp_from_device	citation+replace	sead::SzsDecompressor::TryDecompFromDevice	libs/include/sead/sead_Decompressor.h
 836decd0	res_pack_skip_check	citation	engine::res::CheckPackSkip	libs/include/engine/engine_Resource.h
-836e0860	res_extension_find	citation	engine::res::FindExtension	libs/include/engine/engine_Resource.h
+836e0860	res_extension_find	citation+replace	engine::res::FindExtension	libs/include/engine/engine_Resource.h
 836e2190	res_factories_rebuild	citation+replace	engine::res::RebuildFactories	libs/include/engine/engine_Resource.h
 836e2720	res_factory_names_sort	citation	engine::res::SortFactoryNames	libs/include/engine/engine_Resource.h
-836e3080	unit_tree_insert	citation	engine::res::InsertUnitNode	libs/include/engine/engine_Resource.h
-836e3d30	resource_file_size_table_find	citation	engine::res::FileSizeTable::Find	libs/include/engine/engine_Resource.h
+836e3080	unit_tree_insert	citation+replace	engine::res::InsertUnitNode	libs/include/engine/engine_Resource.h
+836e3d30	resource_file_size_table_find	citation+replace	engine::res::FileSizeTable::Find	libs/include/engine/engine_Resource.h
 836e48f0	resource_unit_release	citation+replace	engine::res::ResourceUnit::Release	libs/include/engine/engine_Resource.h
 836e4a50	resource_unit_queue_release	citation+replace	engine::res::ResourceUnit::QueueRelease	libs/include/engine/engine_Resource.h
 836e4b00	resource_unit_take_heap	citation+replace	engine::res::ResourceUnit::TakeHeap	libs/include/engine/engine_Resource.h
