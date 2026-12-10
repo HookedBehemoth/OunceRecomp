@@ -649,7 +649,7 @@ const uint8_t* shadow_of(ListDraw& x, uint64_t addr, uint64_t size, uint64_t n) 
     }
     if (sh->valid < n) {   // (the part not read yet: guest memory as it is now, then the updates over it)
         sh->bytes.resize(n);
-        if (!host->nvn_read(addr + sh->valid, sh->bytes.data() + sh->valid, n - sh->valid))
+        if (!nvn_gpu_read(addr + sh->valid, sh->bytes.data() + sh->valid, n - sh->valid))
             std::memset(sh->bytes.data() + sh->valid, 0, n - sh->valid);
         bump(me().ub_reads);
         for (size_t i = 0; i < sh->applied; i++) {
@@ -709,7 +709,7 @@ Reason ubo_address(List* l, ListDraw& x, const DrawProg& p, const DrawProg::Ubo&
             if (fresh) {
                 uint8_t past[256]{};
                 const uint64_t n = std::min<uint64_t>(sizeof past, std::min<uint64_t>(u.bytes, 0x10000) - size);
-                const bool read = host->nvn_read(b.addr + size, past, n) != 0;
+                const bool read = nvn_gpu_read(b.addr + size, past, n) != 0;
                 uint32_t nonzero = 0;
                 for (uint64_t i = 0; i < n; i++) nonzero += past[i] != 0;
                 logf("direct: uborange program %016llx stage %u c%u: reads to %u, bound %llu at %#llx (%s); the %llu bytes after: %s%u nonzero; list kind %u",
@@ -724,7 +724,7 @@ Reason ubo_address(List* l, ListDraw& x, const DrawProg& p, const DrawProg::Ubo&
         uint8_t* map;
         if (!arena_alloc(l->slot, (uint32_t)total, map, a)) return R_ARENA;
         std::memset(map, 0, total);
-        if (!host->nvn_read(b.addr, map, size)) std::memset(map, 0, size);
+        if (!nvn_gpu_read(b.addr, map, size)) std::memset(map, 0, size);
         return R_DRAWN;
     }
     bool updated = false;
@@ -765,7 +765,7 @@ bool ptr_word(const ListDraw& x, const DrawProg::PtrWord& w, uint64_t& a, uint32
     uint32_t v[3]{};
     if (w.bank >= 3 && w.bank < 3 + 16) {
         const BufBind& b = x.s.ubo[w.stage][w.bank - 3];
-        if (!b.addr || !host->nvn_read(b.addr + w.offset, v, 12)) return false;
+        if (!b.addr || !nvn_gpu_read(b.addr + w.offset, v, 12)) return false;
     } else if (w.bank == 0) {
         if (w.offset + 12u > 0xA00) return false;
         if (pb.stage != w.stage) bank_fill(x.s, 0, w.stage, pb.bank, 0xA00, x.area_w, x.area_h), pb.stage = w.stage;
@@ -934,7 +934,7 @@ void blockdump_write(const List* l, const char* what, uint64_t prog, int stage, 
         std::pair<uint64_t, uint64_t> at{written, 0};
         if (written + n <= kTotal) {
             std::vector<uint8_t> buf(n);
-            if (host->nvn_read(addr, buf.data(), n)) {
+            if (nvn_gpu_read(addr, buf.data(), n)) {
                 std::fwrite(buf.data(), 1, n, bin);
                 written += n, at.second = n;
             }
@@ -954,7 +954,7 @@ void blockdump_write(const List* l, const char* what, uint64_t prog, int stage, 
         constexpr uint64_t kProbeEach = 32ull << 20, kProbeLast = 64ull << 20;
         uint8_t head[0x100] = {};
         const uint64_t hn = std::min<uint64_t>(size, sizeof head);
-        if (host->nvn_read(addr, head, hn))
+        if (nvn_gpu_read(addr, head, hn))
             for (uint64_t o = 0; o + 0x28 <= hn; o += 8) {
                 uint64_t p[5];
                 std::memcpy(p, head + o, sizeof p);
@@ -966,7 +966,7 @@ void blockdump_write(const List* l, const char* what, uint64_t prog, int stage, 
                     for (; n >= 0x40 && !got; n /= 2) {   // (a range the read refuses: half of it, down to 64 bytes)
                         if (written + n > kTotal + (192ull << 20)) continue;
                         std::vector<uint8_t> buf(n);
-                        if (host->nvn_read(p[k], buf.data(), n)) std::fwrite(buf.data(), 1, n, bin), written += n, got = n;
+                        if (nvn_gpu_read(p[k], buf.data(), n)) std::fwrite(buf.data(), 1, n, bin), written += n, got = n;
                     }
                     if (!got) n = 0;
                     else n = got;
@@ -1094,7 +1094,7 @@ void texdump_draw(List* l, const DrawProg* p, const Dyn* d) {
             if (bank == 0 || bank == 2) return bank_word(s, bank, stage, off);
             if (bank < 3 || bank >= 3 + 16 || stage >= kBankStages || !s.ubo[stage][bank - 3].addr) return 0;
             uint32_t v = 0;
-            host->nvn_read(s.ubo[stage][bank - 3].addr + off, &v, 4);
+            nvn_gpu_read(s.ubo[stage][bank - 3].addr + off, &v, 4);
             return v;
         };
         uint32_t h = word(t.bank, t.stage, t.offset) << t.shift;
@@ -1160,7 +1160,7 @@ DrawSpec* match_draw_spec(std::vector<DrawSpec>& specs, const List* l, const Dra
         for (int st = 0; st < kBankStages; st++) {
             if (!s.ubo[st][1].addr) continue;
             float w[19] = {};
-            if (!host->nvn_read(s.ubo[st][1].addr, w, sizeof w)) continue;
+            if (!nvn_gpu_read(s.ubo[st][1].addr, w, sizeof w)) continue;
             t[0] = w[3] + w[16], t[1] = w[7] + w[17], t[2] = w[11] + w[18];
             if (std::fabs(t[0] - c.x) > 0.01f || std::fabs(t[1] - c.y) > 0.01f || std::fabs(t[2] - c.z) > 0.01f) break;
             if (c.at != now) c.at = now, c.seen = 0;
@@ -1226,7 +1226,7 @@ void ubopeek(List* l, const DrawProg* p) {
         for (const ListDraw::Update& up : x.updates) updated |= up.dst < b.addr + size && up.dst + up.size > b.addr;
         std::vector<uint8_t> cpu(n);
         if (updated) std::memcpy(cpu.data(), shadow_of(x, b.addr, size, n), n);
-        else if (!host->nvn_read(b.addr, cpu.data(), n)) cpu.clear();
+        else if (!nvn_gpu_read(b.addr, cpu.data(), n)) cpu.clear();
         VkBuffer buf = VK_NULL_HANDLE;
         VkDeviceSize off = 0;
         VkDeviceAddress direct = 0;
@@ -1290,7 +1290,7 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
                 k += std::snprintf(b + k, sizeof b - k, " s%d.%d=%#llx+%#llx", st, i, (unsigned long long)sb.addr, (unsigned long long)sb.size);
                 if (!sb.addr || !sb.size || sb.size > 0x40) continue;
                 uint64_t w[8]{};
-                host->nvn_read(sb.addr, w, std::min<uint64_t>(sb.size, sizeof w));
+                nvn_gpu_read(sb.addr, w, std::min<uint64_t>(sb.size, sizeof w));
                 for (int j = 0; j < 8 && k < 7000; j++)
                     if (w[j] >> 32 >= 0x10 && w[j] >> 32 < 0x200)
                         k += std::snprintf(b + k, sizeof b - k, " [+%d %#llx%s]", 8 * j, (unsigned long long)w[j],
@@ -1303,7 +1303,7 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
             if (bank == 0 || bank == 2) return bank_word(s, bank, stage, off);
             if (bank < 3 || bank >= 3 + 16 || stage >= kBankStages || !s.ubo[stage][bank - 3].addr) return 0;
             uint32_t v = 0;
-            host->nvn_read(s.ubo[stage][bank - 3].addr + off, &v, 4);
+            nvn_gpu_read(s.ubo[stage][bank - 3].addr + off, &v, 4);
             return v;
         };
         for (const auto& t : p->tex_words) {
@@ -1353,7 +1353,7 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
 
 std::atomic<bool> scene_seen{false};   // (M4a: draw_scene_up)
 uint64_t tsc_device = 0;
-int64_t t_device = 0;   // (host->now_ns() when the draws' device part was made: the start of the start-time lines)
+int64_t t_device = 0;   // (hos_now_ns() when the draws' device part was made: the start of the start-time lines)
 void strict_draw(List* l, Reason r);
 void count(List* l, Reason r) {
     if (cap_pass(l)) logf("capture: a draw into the 543x306 target: %s (list kind %u, present %llu)", kReasons[r], l->info.kind,
@@ -1365,7 +1365,7 @@ void count(List* l, Reason r) {
     if (l->info.kind == GPU_LIST_JOB) {   // (M3b: the first job draw, the scene's first frame: the start time's end)
         if (!scene_seen.load(std::memory_order_relaxed) && !scene_seen.exchange(true))
             logf("direct: start: the first job draw at present %llu, %.2f s after the device", (unsigned long long)present_count(),
-                 (host->now_ns() - t_device) / 1e9);
+                 (hos_now_ns() - t_device) / 1e9);
     }
     if (r != R_DRAWN && drawlog_on()) {   // (M4f: every list's skipped draws in the trace frame, with what was bound)
         char why[512];
@@ -1413,7 +1413,7 @@ void mesh_log(const List* l, const DrawCmd& dc) {
     const bool is_ind = dc.kind == DrawCmd::Indirect;
     if (is_mesh && dc.mesh_kind != 0 && meshlog_later()) {
         uint32_t w[4]{};
-        host->nvn_read(dc.indirect, w, sizeof w);
+        nvn_gpu_read(dc.indirect, w, sizeof w);
         std::lock_guard lk(meshlog_mu);
         for (const uint64_t r : meshlog_recs)
             if (r == dc.indirect) logf("direct: meshlog record %#llx 120 presents later: %u %u %#x %u (%s)", (unsigned long long)r, w[0], w[1], w[2], w[3],
@@ -1430,8 +1430,8 @@ void mesh_log(const List* l, const DrawCmd& dc) {
     shader_describe(l->dctx->s, prog, sizeof prog);
     if (is_ind) {
         uint32_t w[5]{}, c = 0;
-        host->nvn_read(dc.indirect, w, sizeof w);
-        if (dc.count_addr) host->nvn_read(dc.count_addr, &c, 4);
+        nvn_gpu_read(dc.indirect, w, sizeof w);
+        if (dc.count_addr) nvn_gpu_read(dc.count_addr, &c, 4);
         return logf("direct: meshlog indirect %s prim %d max %d stride %d at %#llx count %#llx (%u): %u %u %u %u %u; list kind %u lr %#llx; %s",
                     dc.indexed ? "elements" : "arrays", dc.prim, dc.max_draws, dc.stride, (unsigned long long)dc.indirect, (unsigned long long)dc.count_addr,
                     c, w[0], w[1], w[2], w[3], w[4], l->info.kind, (unsigned long long)l->info.lr, prog);
@@ -1440,14 +1440,14 @@ void mesh_log(const List* l, const DrawCmd& dc) {
         return logf("direct: meshlog mesh direct first %d count %d (%d); list kind %u lr %#llx; %s", dc.x, dc.y, dc.z, l->info.kind,
                     (unsigned long long)l->info.lr, prog);
     uint32_t w[8]{}, c = 0;
-    host->nvn_read(dc.indirect, w, sizeof w);
-    if (dc.count_addr) host->nvn_read(dc.count_addr, &c, 4);
+    nvn_gpu_read(dc.indirect, w, sizeof w);
+    if (dc.count_addr) nvn_gpu_read(dc.count_addr, &c, 4);
     if (!w[1] && !w[2]) {   // (not a patched record: the sentinel)
         std::lock_guard lk(meshlog_mu);
         if (std::find(meshlog_recs.begin(), meshlog_recs.end(), dc.indirect) == meshlog_recs.end() && meshlog_recs.size() < 64) {
             meshlog_recs.push_back(dc.indirect);
             const uint32_t v = kSentinel | (uint32_t)meshlog_recs.size();
-            host->nvn_write(dc.indirect + 8, &v, 4);
+            nvn_gpu_write(dc.indirect + 8, &v, 4);
         }
     }
     logf("direct: meshlog mesh indirect kind %d max %d stride %d at %#llx count %#llx (%u): %u %u %u %u | %u %u %u %u; list kind %u lr %#llx; %s",
@@ -1467,7 +1467,7 @@ void dispatch_log_impl(const List* l, bool indirect, int gx, int gy, int gz, uin
                 const BufBind& b = (kind ? s.ssbo : s.ubo)[5][i];
                 if (!b.addr || !b.size) continue;
                 std::vector<uint64_t> q((size_t)std::min<uint64_t>(b.size, kind ? 0x400 : 0x10000) / 8);
-                if (q.empty() || !host->nvn_read(b.addr, q.data(), q.size() * 8)) continue;
+                if (q.empty() || !nvn_gpu_read(b.addr, q.data(), q.size() * 8)) continue;
                 for (size_t k = 0; k < q.size(); k++)
                     for (const uint64_t r : recs)
                         if (q[k] >= (r & ~0xffull) && q[k] < (r & ~0xffull) + 0x100) {
@@ -1499,7 +1499,7 @@ void dispatch_log_impl(const List* l, bool indirect, int gx, int gy, int gz, uin
 bool draw_log_frame() { return drawlog_on(); }
 int drawlog_bt(char* b, int k, int cap) {
     uint64_t f[12];
-    const int n = host->guest_frames ? host->guest_frames(f, 12) : 0;
+    const int n = nvn_guest_frames(f, 12);
     if (k < cap - 1) k += std::snprintf(b + k, cap - k, " bt");
     for (int i = 0; i < n && k < cap - 20; i++) k += std::snprintf(b + k, cap - k, " %llx", (unsigned long long)f[i]);
     return std::min(k, cap - 1);
@@ -1816,7 +1816,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     fence_record(l, prog, ind ? nargs : (uint32_t)dc.count, ind ? 0u : (uint32_t)std::max(1, dc.instances));
     if (ind && drawlog_on()) {
         uint32_t w[5]{};
-        host->nvn_read(dc.indirect, w, sizeof w);
+        nvn_gpu_read(dc.indirect, w, sizeof w);
         logf("direct: drawlog indirect: arguments %#llx (stride %u, count at %#llx; %u %u %u %u %u when recorded), indices %#llx",
              (unsigned long long)dc.indirect, stride, (unsigned long long)count_addr, w[0], w[1], w[2], w[3], w[4],
              indexed ? (unsigned long long)dc.ibuf : 0ull);
@@ -1832,7 +1832,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         const uint64_t ibytes = (uint64_t)dc.count * unit;
         if (ibytes <= (64u << 10)) {
             std::vector<uint8_t> ix(ibytes);
-            if (host->nvn_read(dc.ibuf, ix.data(), ibytes)) {
+            if (nvn_gpu_read(dc.ibuf, ix.data(), ibytes)) {
                 blockdump_write(l, "indices", prog->key, 0, 'I', itype, dc.ibuf, ibytes, ix.data(), ibytes);
                 uint32_t lo = ~0u, hi = 0;
                 for (int i = 0; i < dc.count; i++) {
@@ -1922,9 +1922,9 @@ void draw_table_set(uint32_t index, uint64_t value) {
 uint64_t draw_table_null(uint64_t guest) { return null_window - (guest >> kTableShift << kTableShift); }
 
 /// (vk_pool.cpp draw_device_created) the address table: every entry the null window until a region takes it; the zero buffer
-double seconds_since_device() { return (host->now_ns() - t_device) / 1e9; }
+double seconds_since_device() { return (hos_now_ns() - t_device) / 1e9; }
 void draw_window_table_init() {
-    t_device = host->now_ns(), tsc_device = __builtin_ia32_rdtsc();
+    t_device = hos_now_ns(), tsc_device = __builtin_ia32_rdtsc();
     VkBuffer b;
     VkDeviceMemory m;
     uint8_t* map;
@@ -1958,7 +1958,7 @@ void draw_window_table_init() {
 /// (draw_log) nanoseconds a time-stamp tick, from the host clock and the counter since the device was made
 double ns_per_tick() {
     const uint64_t dt = __builtin_ia32_rdtsc() - tsc_device;
-    const int64_t dn = host->now_ns() - t_device;
+    const int64_t dn = hos_now_ns() - t_device;
     return dt && dn > 0 ? (double)dn / (double)dt : 0.0;
 }
 void draw_totals(int64_t* drawn, int64_t* waiting) {
@@ -2066,7 +2066,7 @@ void draw_meshlog_after() {
     int drawing = 0;
     for (const auto& [r, serial] : recs) {
         uint32_t w[4]{};
-        host->nvn_read(r, w, sizeof w);
+        nvn_gpu_read(r, w, sizeof w);
         drawing += w[0] && w[1] && w[2];
         logf("direct: meshlog after the GPU: record %#llx (program serial %llu): %u %u %#x %u", (unsigned long long)r, (unsigned long long)serial,
              w[0], w[1], w[2], w[3]);

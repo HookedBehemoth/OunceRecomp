@@ -4,8 +4,8 @@
 use ounce_tests::*;
 use std::path::PathBuf;
 
-/// The direct typed Vulkan command ABI (renderer/api/gpu_cmd_api.h + renderer/vk_cmd_api.cpp): every slot is covered
-/// and non-null, per-frame lists execute directly without packet buffering, and load-time packets replay faithfully.
+/// The direct typed Vulkan commands (renderer/api/gpu_cmd_api.h's gpu_* + renderer/vk_cmd_api.cpp): per-frame lists
+/// execute directly without packet buffering, load-time packets replay faithfully, and a null list is a bad op.
 #[test]
 fn gpu_cmd_api() {
     let t = Tmp::new("gpu-cmd-api");

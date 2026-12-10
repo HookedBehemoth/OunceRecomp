@@ -1,4 +1,4 @@
-/* Direct, typed Vulkan command-recording entry points (renderer/api/gpu_cmd_api.h).
+/* Direct, typed Vulkan command recording: renderer/api/gpu_cmd_api.h's gpu_* functions.
    Stage 2 single-pass recording: every per-frame NVN command calls straight into its typed Vulkan recorder on the
    calling thread with zero NOP_* serialization/decoding. Compact typed replay packets are used strictly for
    pre-recorded load-time lists (l->packet) expanded into callers at gpu_list_call. */
@@ -269,75 +269,80 @@ struct CmdScope {
     if (!l) { list_bad_op(); return; }                \
     const CmdScope cmd_scope_(l, (KIND))
 
-// ---- The 52 direct GpuCmdApi entry points ----
+}  // namespace
+}  // namespace hsd
 
-void api_signal_event(void* list, uint64_t gpu, uint32_t mode, uint32_t value) {
+using namespace hsd;
+
+// ---- the commands (renderer/api/gpu_cmd_api.h), one function each ----
+
+void gpu_signal_event(void* list, uint64_t gpu, uint32_t mode, uint32_t value) {
     CMD_ENTER(list, CMD_SIGNAL_EVENT);
     if (l->packet) return pkt_put(l, CMD_SIGNAL_EVENT, PEvent{gpu, mode, value});
     exec_signal_event(l, gpu, mode, value);
 }
 
-void api_wait_event(void* list, uint64_t gpu, uint32_t mode, uint32_t value) {
+void gpu_wait_event(void* list, uint64_t gpu, uint32_t mode, uint32_t value) {
     CMD_ENTER(list, CMD_WAIT_EVENT);
     if (l->packet) return pkt_put(l, CMD_WAIT_EVENT, PEvent{gpu, mode, value});
     exec_wait_event(l, gpu, mode, value);
 }
 
-void api_barrier(void* list, uint32_t bits) {
+void gpu_barrier(void* list, uint32_t bits) {
     CMD_ENTER(list, CMD_BARRIER);
     if (l->packet) return pkt_put(l, CMD_BARRIER, bits);
     exec_barrier(l, bits);
 }
 
-void api_report_counter(void* list, uint64_t type, uint64_t addr) {
+void gpu_report_counter(void* list, uint64_t type, uint64_t addr) {
     CMD_ENTER(list, CMD_REPORT_COUNTER);
     if (l->packet) return pkt_put(l, CMD_REPORT_COUNTER, PCounter{type, addr});
     exec_report_counter(l, type, addr);
 }
 
-void api_reset_counter(void* list, uint64_t type) {
+void gpu_reset_counter(void* list, uint64_t type) {
     CMD_ENTER(list, CMD_RESET_COUNTER);
     if (l->packet) return pkt_put(l, CMD_RESET_COUNTER, type);
     exec_reset_counter(l, type);
 }
 
-void api_set_render_enable(void* list, int enable) {
+void gpu_set_render_enable(void* list, int enable) {
     CMD_ENTER(list, CMD_SET_RENDER_ENABLE);
     if (l->packet) return pkt_put(l, CMD_SET_RENDER_ENABLE, enable);
     exec_set_render_enable(l, enable);
 }
 
-void api_set_render_enable_conditional(void* list, int mode, uint64_t addr) {
+void gpu_set_render_enable_conditional(void* list, int mode, uint64_t addr) {
     CMD_ENTER(list, CMD_SET_RENDER_ENABLE_CONDITIONAL);
     if (l->packet) return pkt_put(l, CMD_SET_RENDER_ENABLE_CONDITIONAL, PCond{mode, addr});
     exec_set_render_enable_conditional(l, mode, addr);
 }
 
-void api_copy_buffer_to_buffer(void* list, uint64_t src, uint64_t dst, uint64_t size) {
+void gpu_copy_buffer_to_buffer(void* list, uint64_t src, uint64_t dst, uint64_t size) {
     CMD_ENTER(list, CMD_COPY_BUFFER_TO_BUFFER);
     if (l->packet) return pkt_put(l, CMD_COPY_BUFFER_TO_BUFFER, PCopyBB{src, dst, size});
     exec_copy_buffer_to_buffer(l, src, dst, size);
 }
 
-void api_clear_buffer(void* list, uint64_t dst, uint64_t size, uint32_t value) {
+void gpu_clear_buffer(void* list, uint64_t dst, uint64_t size, uint32_t value) {
     CMD_ENTER(list, CMD_CLEAR_BUFFER);
     if (l->packet) return pkt_put(l, CMD_CLEAR_BUFFER, PClearBuf{dst, size, value});
     exec_clear_buffer(l, dst, size, value);
 }
 
-void api_update_uniform_buffer(void* list, uint64_t dst, uint64_t size, const void* data) {
+void gpu_update_uniform_buffer(void* list, uint64_t dst, uint64_t size, const void* data) {
     CMD_ENTER(list, CMD_UPDATE_UNIFORM_BUFFER);
     if (l->packet) return pkt_put_var(l, CMD_UPDATE_UNIFORM_BUFFER, PUpdateUb{dst, size}, data, (size_t)size);
     exec_update_uniform_buffer(l, dst, size, data);
 }
 
-void api_set_copy_row_stride(void* list, int64_t stride) {
+void gpu_set_copy_row_stride(void* list, int64_t stride) {
     CMD_ENTER(list, CMD_SET_COPY_ROW_STRIDE);
     if (l->packet) return pkt_put(l, CMD_SET_COPY_ROW_STRIDE, stride);
     exec_set_copy_row_stride(l, stride);
 }
 
-void api_copy_buffer_to_texture(void* list, uint64_t buf, const nvn_tex* tex, const nvn_view* view,
+void gpu_copy_buffer_to_texture(void* list, uint64_t buf, const nvn_tex* tex, const nvn_view* view,
                                 const NVNcopyRegion* region, int flags) {
     CMD_ENTER(list, CMD_COPY_BUFFER_TO_TEXTURE);
     if (l->packet) {
@@ -350,7 +355,7 @@ void api_copy_buffer_to_texture(void* list, uint64_t buf, const nvn_tex* tex, co
     exec_copy_buffer_to_texture(l, buf, tex, view, region, flags);
 }
 
-void api_copy_texture_to_buffer(void* list, const nvn_tex* tex, const nvn_view* view,
+void gpu_copy_texture_to_buffer(void* list, const nvn_tex* tex, const nvn_view* view,
                                 const NVNcopyRegion* region, uint64_t buf, int flags) {
     CMD_ENTER(list, CMD_COPY_TEXTURE_TO_BUFFER);
     if (l->packet) {
@@ -363,7 +368,7 @@ void api_copy_texture_to_buffer(void* list, const nvn_tex* tex, const nvn_view* 
     exec_copy_texture_to_buffer(l, tex, view, region, buf, flags);
 }
 
-void api_copy_texture_to_texture(void* list, const nvn_tex* src, const nvn_view* sv, const NVNcopyRegion* sr,
+void gpu_copy_texture_to_texture(void* list, const nvn_tex* src, const nvn_view* sv, const NVNcopyRegion* sr,
                                  const nvn_tex* dst, const nvn_view* dv, const NVNcopyRegion* dr, int flags) {
     CMD_ENTER(list, CMD_COPY_TEXTURE_TO_TEXTURE);
     if (l->packet) {
@@ -378,7 +383,7 @@ void api_copy_texture_to_texture(void* list, const nvn_tex* src, const nvn_view*
     exec_copy_texture_to_texture(l, src, sv, sr, dst, dv, dr, flags);
 }
 
-void api_clear_color(void* list, int index, const float rgba[4], int mask) {
+void gpu_clear_color(void* list, int index, const float rgba[4], int mask) {
     CMD_ENTER(list, CMD_CLEAR_COLOR);
     if (l->packet) {
         PClearColor r{index, mask, {}};
@@ -388,13 +393,13 @@ void api_clear_color(void* list, int index, const float rgba[4], int mask) {
     exec_clear_color(l, index, rgba, mask);
 }
 
-void api_clear_depth_stencil(void* list, float depth, int depth_mask, int stencil, int stencil_mask) {
+void gpu_clear_depth_stencil(void* list, float depth, int depth_mask, int stencil, int stencil_mask) {
     CMD_ENTER(list, CMD_CLEAR_DEPTH_STENCIL);
     if (l->packet) return pkt_put(l, CMD_CLEAR_DEPTH_STENCIL, PClearDS{depth, depth_mask, stencil, stencil_mask});
     exec_clear_depth_stencil(l, depth, depth_mask, stencil, stencil_mask);
 }
 
-void api_clear_texture(void* list, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region,
+void gpu_clear_texture(void* list, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region,
                        const void* color, int mask, int is_uint) {
     CMD_ENTER(list, CMD_CLEAR_TEXTURE);
     if (l->packet) {
@@ -408,7 +413,7 @@ void api_clear_texture(void* list, const nvn_tex* tex, const nvn_view* view, con
     exec_clear_texture(l, tex, view, region, color, mask, is_uint);
 }
 
-void api_set_render_targets(void* list, int n, const nvn_tex* const* colors, const nvn_view* const* cviews,
+void gpu_set_render_targets(void* list, int n, const nvn_tex* const* colors, const nvn_view* const* cviews,
                             const nvn_tex* depth, const nvn_view* dview) {
     CMD_ENTER(list, CMD_SET_RENDER_TARGETS);
     if (l->packet) {
@@ -426,7 +431,7 @@ void api_set_render_targets(void* list, int n, const nvn_tex* const* colors, con
     exec_set_render_targets(l, n, colors, cviews, depth, dview);
 }
 
-void api_set_viewports(void* list, int first, int n, const float (*rects)[4]) {
+void gpu_set_viewports(void* list, int first, int n, const float (*rects)[4]) {
     CMD_ENTER(list, CMD_SET_VIEWPORTS);
     if (l->packet) {
         const int cnt = std::clamp(n, 0, 16);
@@ -435,19 +440,19 @@ void api_set_viewports(void* list, int first, int n, const float (*rects)[4]) {
     exec_set_viewports(l, first, n, rects);
 }
 
-void api_set_scissor(void* list, int x, int y, int w, int h) {
+void gpu_set_scissor(void* list, int x, int y, int w, int h) {
     CMD_ENTER(list, CMD_SET_SCISSOR);
     if (l->packet) return pkt_put(l, CMD_SET_SCISSOR, PScissor{x, y, w, h});
     exec_set_scissor(l, x, y, w, h);
 }
 
-void api_set_depth_range(void* list, float near_z, float far_z) {
+void gpu_set_depth_range(void* list, float near_z, float far_z) {
     CMD_ENTER(list, CMD_SET_DEPTH_RANGE);
     if (l->packet) return pkt_put(l, CMD_SET_DEPTH_RANGE, PDepthRange{near_z, far_z});
     exec_set_depth_range(l, near_z, far_z);
 }
 
-void api_bind_program(void* list, const nvn_prog* prog, int stages) {
+void gpu_bind_program(void* list, const nvn_prog* prog, int stages) {
     CMD_ENTER(list, CMD_BIND_PROGRAM);
     if (l->packet) {
         PBindProg r{};
@@ -458,49 +463,49 @@ void api_bind_program(void* list, const nvn_prog* prog, int stages) {
     exec_bind_program(l, prog, stages);
 }
 
-void api_bind_blend_state(void* list, const nvn_blend_st* st) {
+void gpu_bind_blend_state(void* list, const nvn_blend_st* st) {
     CMD_ENTER(list, CMD_BIND_BLEND_STATE);
     if (!st) return;
     if (l->packet) return pkt_put(l, CMD_BIND_BLEND_STATE, *st);
     exec_bind_blend_state(l, st);
 }
 
-void api_bind_color_state(void* list, const nvn_color_st* st) {
+void gpu_bind_color_state(void* list, const nvn_color_st* st) {
     CMD_ENTER(list, CMD_BIND_COLOR_STATE);
     if (!st) return;
     if (l->packet) return pkt_put(l, CMD_BIND_COLOR_STATE, *st);
     exec_bind_color_state(l, st);
 }
 
-void api_bind_channel_mask_state(void* list, const nvn_chmask_st* st) {
+void gpu_bind_channel_mask_state(void* list, const nvn_chmask_st* st) {
     CMD_ENTER(list, CMD_BIND_CHANNEL_MASK_STATE);
     if (!st) return;
     if (l->packet) return pkt_put(l, CMD_BIND_CHANNEL_MASK_STATE, *st);
     exec_bind_channel_mask_state(l, st);
 }
 
-void api_bind_multisample_state(void* list, const nvn_ms_st* st) {
+void gpu_bind_multisample_state(void* list, const nvn_ms_st* st) {
     CMD_ENTER(list, CMD_BIND_MULTISAMPLE_STATE);
     if (!st) return;
     if (l->packet) return pkt_put(l, CMD_BIND_MULTISAMPLE_STATE, *st);
     exec_bind_multisample_state(l, st);
 }
 
-void api_bind_polygon_state(void* list, const nvn_poly_st* st) {
+void gpu_bind_polygon_state(void* list, const nvn_poly_st* st) {
     CMD_ENTER(list, CMD_BIND_POLYGON_STATE);
     if (!st) return;
     if (l->packet) return pkt_put(l, CMD_BIND_POLYGON_STATE, *st);
     exec_bind_polygon_state(l, st);
 }
 
-void api_bind_depth_stencil_state(void* list, const nvn_ds_st* st) {
+void gpu_bind_depth_stencil_state(void* list, const nvn_ds_st* st) {
     CMD_ENTER(list, CMD_BIND_DEPTH_STENCIL_STATE);
     if (!st) return;
     if (l->packet) return pkt_put(l, CMD_BIND_DEPTH_STENCIL_STATE, *st);
     exec_bind_depth_stencil_state(l, st);
 }
 
-void api_set_blend_color(void* list, const float rgba[4]) {
+void gpu_set_blend_color(void* list, const float rgba[4]) {
     CMD_ENTER(list, CMD_SET_BLEND_COLOR);
     if (l->packet) {
         PBlendColor r{};
@@ -510,37 +515,37 @@ void api_set_blend_color(void* list, const float rgba[4]) {
     exec_set_blend_color(l, rgba);
 }
 
-void api_set_stencil(void* list, int face, int which, int value) {
+void gpu_set_stencil(void* list, int face, int which, int value) {
     CMD_ENTER(list, CMD_SET_STENCIL);
     if (l->packet) return pkt_put(l, CMD_SET_STENCIL, PStencil{face, which, value});
     exec_set_stencil(l, face, which, value);
 }
 
-void api_set_polygon_offset_clamp(void* list, float factor, float units, float clamp) {
+void gpu_set_polygon_offset_clamp(void* list, float factor, float units, float clamp) {
     CMD_ENTER(list, CMD_SET_POLYGON_OFFSET_CLAMP);
     if (l->packet) return pkt_put(l, CMD_SET_POLYGON_OFFSET_CLAMP, PPolyOffset{factor, units, clamp});
     exec_set_polygon_offset_clamp(l, factor, units, clamp);
 }
 
-void api_set_depth_clamp(void* list, int enable) {
+void gpu_set_depth_clamp(void* list, int enable) {
     CMD_ENTER(list, CMD_SET_DEPTH_CLAMP);
     if (l->packet) return pkt_put(l, CMD_SET_DEPTH_CLAMP, enable);
     exec_set_depth_clamp(l, enable);
 }
 
-void api_set_rasterizer_discard(void* list, int enable) {
+void gpu_set_rasterizer_discard(void* list, int enable) {
     CMD_ENTER(list, CMD_SET_RASTERIZER_DISCARD);
     if (l->packet) return pkt_put(l, CMD_SET_RASTERIZER_DISCARD, enable);
     exec_set_rasterizer_discard(l, enable);
 }
 
-void api_set_primitive_restart(void* list, int enable, int index) {
+void gpu_set_primitive_restart(void* list, int enable, int index) {
     CMD_ENTER(list, CMD_SET_PRIMITIVE_RESTART);
     if (l->packet) return pkt_put(l, CMD_SET_PRIMITIVE_RESTART, PRestart{enable, index});
     exec_set_primitive_restart(l, enable, index);
 }
 
-void api_bind_vertex_attribs(void* list, int first, int n, const uint32_t* st) {
+void gpu_bind_vertex_attribs(void* list, int first, int n, const uint32_t* st) {
     CMD_ENTER(list, CMD_BIND_VERTEX_ATTRIBS);
     if (l->packet) {
         const int cnt = std::clamp(n, 0, 16);
@@ -549,7 +554,7 @@ void api_bind_vertex_attribs(void* list, int first, int n, const uint32_t* st) {
     exec_bind_vertex_attribs(l, first, n, st);
 }
 
-void api_bind_vertex_streams(void* list, int first, int n, const nvn_vs_st* st) {
+void gpu_bind_vertex_streams(void* list, int first, int n, const nvn_vs_st* st) {
     CMD_ENTER(list, CMD_BIND_VERTEX_STREAMS);
     if (l->packet) {
         const int cnt = std::clamp(n, 0, 16);
@@ -558,7 +563,7 @@ void api_bind_vertex_streams(void* list, int first, int n, const nvn_vs_st* st) 
     exec_bind_vertex_streams(l, first, n, st);
 }
 
-void api_bind_vertex_buffers(void* list, int first, int n, const NVNbufferRange* ranges) {
+void gpu_bind_vertex_buffers(void* list, int first, int n, const NVNbufferRange* ranges) {
     CMD_ENTER(list, CMD_BIND_VERTEX_BUFFERS);
     if (l->packet) {
         const int cnt = std::clamp(n, 0, 16);
@@ -567,19 +572,19 @@ void api_bind_vertex_buffers(void* list, int first, int n, const NVNbufferRange*
     exec_bind_vertex_buffers(l, first, n, ranges);
 }
 
-void api_bind_uniform_buffer(void* list, int stage, int slot, uint64_t addr, uint64_t size) {
+void gpu_bind_uniform_buffer(void* list, int stage, int slot, uint64_t addr, uint64_t size) {
     CMD_ENTER(list, CMD_BIND_UNIFORM_BUFFER);
     if (l->packet) return pkt_put(l, CMD_BIND_UNIFORM_BUFFER, PBindBuf{stage, slot, addr, size});
     exec_bind_uniform_buffer(l, stage, slot, addr, size);
 }
 
-void api_bind_storage_buffer(void* list, int stage, int slot, uint64_t addr, uint64_t size) {
+void gpu_bind_storage_buffer(void* list, int stage, int slot, uint64_t addr, uint64_t size) {
     CMD_ENTER(list, CMD_BIND_STORAGE_BUFFER);
     if (l->packet) return pkt_put(l, CMD_BIND_STORAGE_BUFFER, PBindBuf{stage, slot, addr, size});
     exec_bind_storage_buffer(l, stage, slot, addr, size);
 }
 
-void api_bind_buffers_deferred(void* list, int ssbo, int stage, int first, int n, uint64_t src, const NVNbufferRange* ranges) {
+void gpu_bind_buffers_deferred(void* list, int ssbo, int stage, int first, int n, uint64_t src, const NVNbufferRange* ranges) {
     CMD_ENTER(list, CMD_BIND_BUFFERS_DEFERRED);
     if (l->packet) {
         const int cnt = std::clamp(n, 0, 16);
@@ -589,7 +594,7 @@ void api_bind_buffers_deferred(void* list, int ssbo, int stage, int first, int n
     exec_bind_buffers_deferred(l, ssbo, stage, first, n, src, ranges);
 }
 
-void api_bind_textures(void* list, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
+void gpu_bind_textures(void* list, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
     CMD_ENTER(list, CMD_BIND_TEXTURES);
     if (l->packet) {
         const int cnt = std::clamp(n, 0, 32);
@@ -598,7 +603,7 @@ void api_bind_textures(void* list, int stage, int first, int n, uint64_t src, co
     exec_bind_textures(l, stage, first, n, src, handles);
 }
 
-void api_bind_samplers(void* list, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
+void gpu_bind_samplers(void* list, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
     CMD_ENTER(list, CMD_BIND_SAMPLERS);
     if (l->packet) {
         const int cnt = std::clamp(n, 0, 32);
@@ -607,7 +612,7 @@ void api_bind_samplers(void* list, int stage, int first, int n, uint64_t src, co
     exec_bind_samplers(l, stage, first, n, src, handles);
 }
 
-void api_bind_images(void* list, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
+void gpu_bind_images(void* list, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
     CMD_ENTER(list, CMD_BIND_IMAGES);
     if (l->packet) {
         const int cnt = std::clamp(n, 0, 32);
@@ -616,29 +621,29 @@ void api_bind_images(void* list, int stage, int first, int n, uint64_t src, cons
     exec_bind_images(l, stage, first, n, src, handles);
 }
 
-void api_set_texture_pool(void* list, const nvn_dpool* pool) {
+void gpu_set_texture_pool(void* list, const nvn_dpool* pool) {
     (void)pool;
     CMD_ENTER(list, CMD_SET_TEXTURE_POOL);
 }
 
-void api_set_sampler_pool(void* list, const nvn_dpool* pool) {
+void gpu_set_sampler_pool(void* list, const nvn_dpool* pool) {
     (void)pool;
     CMD_ENTER(list, CMD_SET_SAMPLER_POOL);
 }
 
-void api_push_constants(void* list, uint32_t stage, uint32_t offset, uint32_t size, const void* data) {
+void gpu_push_constants(void* list, uint32_t stage, uint32_t offset, uint32_t size, const void* data) {
     CMD_ENTER(list, CMD_PUSH_CONSTANTS);
     if (l->packet) return pkt_put_var(l, CMD_PUSH_CONSTANTS, PPushConst{stage, offset, size}, data, size);
     exec_push_constants(l, stage, offset, size, data);
 }
 
-void api_draw_arrays(void* list, int prim, int first, int count, int base_instance, int instances) {
+void gpu_draw_arrays(void* list, int prim, int first, int count, int base_instance, int instances) {
     CMD_ENTER(list, CMD_DRAW_ARRAYS);
     if (l->packet) return pkt_put(l, CMD_DRAW_ARRAYS, PDrawArrays{prim, first, count, base_instance, instances});
     exec_draw_arrays(l, prim, first, count, base_instance, instances);
 }
 
-void api_draw_elements(void* list, int prim, int itype, int count, int base_vertex, int base_instance,
+void gpu_draw_elements(void* list, int prim, int itype, int count, int base_vertex, int base_instance,
                        int instances, uint64_t ibuf) {
     CMD_ENTER(list, CMD_DRAW_ELEMENTS);
     if (l->packet)
@@ -646,7 +651,7 @@ void api_draw_elements(void* list, int prim, int itype, int count, int base_vert
     exec_draw_elements(l, prim, itype, count, base_vertex, base_instance, instances, ibuf);
 }
 
-void api_draw_indirect(void* list, int indexed, int prim, int itype, uint64_t ibuf, uint64_t indirect,
+void gpu_draw_indirect(void* list, int indexed, int prim, int itype, uint64_t ibuf, uint64_t indirect,
                        uint64_t count_addr, int max_draws, int stride) {
     CMD_ENTER(list, CMD_DRAW_INDIRECT);
     if (l->packet)
@@ -654,7 +659,7 @@ void api_draw_indirect(void* list, int indexed, int prim, int itype, uint64_t ib
     exec_draw_indirect(l, indexed, prim, itype, ibuf, indirect, count_addr, max_draws, stride);
 }
 
-void api_draw_mesh(void* list, int kind, int x, int y, int z, uint64_t indirect, uint64_t count_addr,
+void gpu_draw_mesh(void* list, int kind, int x, int y, int z, uint64_t indirect, uint64_t count_addr,
                    int max_draws, int stride) {
     CMD_ENTER(list, CMD_DRAW_MESH);
     if (l->packet)
@@ -662,72 +667,20 @@ void api_draw_mesh(void* list, int kind, int x, int y, int z, uint64_t indirect,
     exec_draw_mesh(l, kind, x, y, z, indirect, count_addr, max_draws, stride);
 }
 
-void api_dispatch_compute(void* list, int x, int y, int z) {
+void gpu_dispatch_compute(void* list, int x, int y, int z) {
     CMD_ENTER(list, CMD_DISPATCH_COMPUTE);
     if (l->packet) return pkt_put(l, CMD_DISPATCH_COMPUTE, PDispatch{x, y, z});
     exec_dispatch_compute(l, x, y, z);
 }
 
-void api_dispatch_compute_indirect(void* list, uint64_t addr) {
+void gpu_dispatch_compute_indirect(void* list, uint64_t addr) {
     CMD_ENTER(list, CMD_DISPATCH_COMPUTE_INDIRECT);
     if (l->packet) return pkt_put(l, CMD_DISPATCH_COMPUTE_INDIRECT, addr);
     exec_dispatch_compute_indirect(l, addr);
 }
 
-const GpuCmdApi kCmdApi = {
-    api_signal_event,
-    api_wait_event,
-    api_barrier,
-    api_report_counter,
-    api_reset_counter,
-    api_set_render_enable,
-    api_set_render_enable_conditional,
-    api_copy_buffer_to_buffer,
-    api_clear_buffer,
-    api_update_uniform_buffer,
-    api_set_copy_row_stride,
-    api_copy_buffer_to_texture,
-    api_copy_texture_to_buffer,
-    api_copy_texture_to_texture,
-    api_clear_color,
-    api_clear_depth_stencil,
-    api_clear_texture,
-    api_set_render_targets,
-    api_set_viewports,
-    api_set_scissor,
-    api_set_depth_range,
-    api_bind_program,
-    api_bind_blend_state,
-    api_bind_color_state,
-    api_bind_channel_mask_state,
-    api_bind_multisample_state,
-    api_bind_polygon_state,
-    api_bind_depth_stencil_state,
-    api_set_blend_color,
-    api_set_stencil,
-    api_set_polygon_offset_clamp,
-    api_set_depth_clamp,
-    api_set_rasterizer_discard,
-    api_set_primitive_restart,
-    api_bind_vertex_attribs,
-    api_bind_vertex_streams,
-    api_bind_vertex_buffers,
-    api_bind_uniform_buffer,
-    api_bind_storage_buffer,
-    api_bind_buffers_deferred,
-    api_bind_textures,
-    api_bind_samplers,
-    api_bind_images,
-    api_set_texture_pool,
-    api_set_sampler_pool,
-    api_push_constants,
-    api_draw_arrays,
-    api_draw_elements,
-    api_draw_indirect,
-    api_draw_mesh,
-    api_dispatch_compute,
-    api_dispatch_compute_indirect,
-};
+namespace hsd {
+namespace {
 
 template <class T>
 T pkt_get(const uint8_t* p) {
@@ -922,5 +875,3 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
 }
 
 }  // namespace hsd
-
-extern "C" const GpuCmdApi* gpu_cmd_api(void) { return &hsd::kCmdApi; }

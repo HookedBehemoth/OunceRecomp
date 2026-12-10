@@ -10,9 +10,6 @@
 extern "C" {
 #endif
 
-/* ounce_RxBackend.cpp: the direct, typed Vulkan command-recording table (renderer/api/gpu_cmd_api.h) */
-const GpuCmdApi *rx_cmd(void);
-
 /* ounce_RenderLists.cpp: the kind of a recording BeginRecording begins */
 void gpu_classify(Ctx *c, gpu_list_info *info);
 void gpu_name_next_list(uint32_t kind, uint32_t load_kind);

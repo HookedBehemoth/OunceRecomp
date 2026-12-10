@@ -113,7 +113,7 @@ void device_lost(const char* why) {
     one.lock();
     fault_report(why);
     marks_report(why);
-    host->log_flush();
+    hos_log_flush();
     abort();
 }
 

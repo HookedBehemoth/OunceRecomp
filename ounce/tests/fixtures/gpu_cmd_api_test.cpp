@@ -1,6 +1,4 @@
-/* Game-free check of the Stage 2 direct typed Vulkan command ABI (renderer/api/gpu_cmd_api.h + renderer/vk_cmd_api.cpp):
-   - every field of GpuCmdApi is covered by GPU_CMD_API_ENTRIES (exact pointer-slot count match);
-   - gpu_cmd_api() returns a complete table with zero NULL entries;
+/* Game-free check of the direct typed Vulkan commands (renderer/api/gpu_cmd_api.h's gpu_* + renderer/vk_cmd_api.cpp):
    - direct per-frame recording calls straight into typed pass/draw/state/compute functions (zero packet buffering);
    - packet recording (l->packet = true) buffers compact typed commands and cmd_replay_packet replays them faithfully;
    - null list pointer is counted as a bad op without crashing. */
@@ -19,7 +17,6 @@
 #include "vk_state.h"
 
 namespace hsd {
-const MkwVkHost* host = nullptr;
 void logf(const char* fmt, ...) { (void)fmt; }
 
 static DState g_state;
@@ -103,30 +100,21 @@ void pass_set_copy_row_stride(List*, int64_t) {}
 }  // namespace hsd
 
 int main() {
-    const GpuCmdApi* api = gpu_cmd_api();
-    assert(api != nullptr);
-
-    size_t count = 0;
-#define CHECK_ENTRY(name) do { assert(api->name != nullptr); count++; } while (0);
-    GPU_CMD_API_ENTRIES(CHECK_ENTRY)
-#undef CHECK_ENTRY
-    assert(count * sizeof(void (*)(void)) == sizeof(GpuCmdApi));
-
     /* Null list safely counted as bad op */
-    api->barrier(nullptr, 1);
+    gpu_barrier(nullptr, 1);
     assert(hsd::g_bad_ops == 1);
 
     /* Direct per-frame list: executes immediately with zero packet buffering */
     hsd::List direct{};
     direct.rec = true;
     direct.packet = false;
-    api->set_render_targets(&direct, 0, nullptr, nullptr, nullptr, nullptr);
-    api->set_scissor(&direct, 10, 20, 300, 400);
-    api->bind_uniform_buffer(&direct, 0, 2, 0x50000000ull, 256);
-    api->draw_elements(&direct, 4, 1, 36, 0, 0, 1, 0x60000000ull);
-    api->signal_event(&direct, 0x70000000ull, 0, 42);
-    api->dispatch_compute(&direct, 8, 4, 1);
-    api->barrier(&direct, 0xff);
+    gpu_set_render_targets(&direct, 0, nullptr, nullptr, nullptr, nullptr);
+    gpu_set_scissor(&direct, 10, 20, 300, 400);
+    gpu_bind_uniform_buffer(&direct, 0, 2, 0x50000000ull, 256);
+    gpu_draw_elements(&direct, 4, 1, 36, 0, 0, 1, 0x60000000ull);
+    gpu_signal_event(&direct, 0x70000000ull, 0, 42);
+    gpu_dispatch_compute(&direct, 8, 4, 1);
+    gpu_barrier(&direct, 0xff);
     assert(direct.pkt.empty());
     assert(hsd::g_rt_sets == 1);
     assert(hsd::g_draws == 1 && hsd::g_last_prim == 4 && hsd::g_last_count == 36 && hsd::g_last_ibuf == 0x60000000ull);
@@ -139,9 +127,9 @@ int main() {
     hsd::List pkt{};
     pkt.packet = true;
     const uint32_t ub_word = 0xdeadbeefu;
-    api->update_uniform_buffer(&pkt, 0x80000000ull, 4, &ub_word);
-    api->clear_buffer(&pkt, 0x90000000ull, 16, 7);
-    api->draw_elements(&pkt, 5, 2, 12, 3, 1, 2, 0xa0000000ull);
+    gpu_update_uniform_buffer(&pkt, 0x80000000ull, 4, &ub_word);
+    gpu_clear_buffer(&pkt, 0x90000000ull, 16, 7);
+    gpu_draw_elements(&pkt, 5, 2, 12, 3, 1, 2, 0xa0000000ull);
     assert(pkt.pkt_ops == 3 && !pkt.pkt.empty());
     assert(hsd::g_draws == 1 && hsd::g_ub_updates == 0 && hsd::g_buf_clears == 0);
 
@@ -150,6 +138,6 @@ int main() {
     assert(hsd::g_buf_clears == 1);
     assert(hsd::g_draws == 2 && hsd::g_last_prim == 5 && hsd::g_last_count == 12 && hsd::g_last_ibuf == 0xa0000000ull);
 
-    puts("PASS: gpu_cmd_api direct recording and load-time packet replay");
+    puts("PASS: gpu_* direct recording and load-time packet replay");
     return 0;
 }

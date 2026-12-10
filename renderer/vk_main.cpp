@@ -1,5 +1,5 @@
 // The direct back end's start: libvulkan, the instance, the device (one graphics and compute
-// queue), and the table the host calls (renderer/api/vk_api.h). Cut down from
+// queue), and the functions the host calls (renderer/api/vk_api.h, rx_nvn.h). Cut down from
 // gpu/legacy/vk/vk_main.cpp: no start-up screen, menu, upscalers, vendor hooks or switches.
 
 #include <cstdarg>
@@ -37,7 +37,6 @@ GPU_VK_DEVICE(GPU_VK_DEFINE)
 
 namespace hsd {
 
-const MkwVkHost* host;
 Device dev;
 
 void logf(const char* fmt, ...) {
@@ -47,7 +46,7 @@ void logf(const char* fmt, ...) {
     const int want = std::vsnprintf(b, sizeof b, fmt, a);
     va_end(a);
     if (want >= (int)sizeof b) b[sizeof b - 2] = '~';
-    if (host) host->log(b);
+    hos_log_line(b);
 }
 
 void logf_changed(const char* key, const char* text) {
@@ -70,11 +69,11 @@ void log_long(const char* line, const char* prefix) {
     }
 }
 
-bool dbg(setting_id id) { return host->setting_int(id) != 0; }
+bool dbg(setting_id id) { return setting_int(id) != 0; }
 
 bool dbg_log(setting_id id) { return dbg(id) || dbg(SET_DBG_LOGALL); }
 
-const char* dbg_value(setting_id id) { return host->setting_given(id) ? host->setting_str(id) : nullptr; }
+const char* dbg_value(setting_id id) { return setting_given(id) ? setting_str(id) : nullptr; }
 
 bool loader_layer_enabled(const char* part) {
     for (const char* v : {"VK_LOADER_LAYERS_ENABLE", "VK_INSTANCE_LAYERS"})
@@ -249,17 +248,12 @@ enum { R_TEX, R_SAMP, R_TEX_POOL, R_TEX_MADE, R_TEX_GONE, R_PROG_SET, R_PROG_GON
 std::atomic<int64_t> regs[R_COUNT];
 void count(int k) { regs[k].fetch_add(1, std::memory_order_relaxed); }
 
-int start(void* hwnd) {
+int start(bool window) {
     if (!sync_init()) return 0;
     memory_init();
     shader_warm();
     stats_after_start();
-    return present_start(hwnd);
-}
-const char* describe() {
-    static std::string d;
-    d = std::string(dev.props.deviceName) + " (Vulkan, direct)";
-    return d.c_str();
+    return present_start(window);
 }
 // (the host's bench: draws recorded since the start, draws skipped since the start for a program not ready, shader jobs
 // queued or running now)
@@ -337,7 +331,6 @@ void pool_destroy(uint64_t gpu, uint64_t size) {
     memory_pool_destroy(gpu, size);
 }
 
-MkwVkRenderer table;
 
 }  // namespace
 
@@ -353,22 +346,20 @@ void regs_stats(char* out, size_t cap) {
 
 }  // namespace hsd
 
-extern "C" const MkwVkRenderer* mkwvk_init(const MkwVkHost* h) {
+extern "C" int mkwvk_init(void) {
     using namespace hsd;
-    if (!h) return nullptr;
-    host = h;
-    {   // (the settings read once: the host's accessors are there from now on, not at the library's load)
+    {   // (the settings read once)
         strict_enabled = dbg(SET_DBG_STRICT);
         deferred_check = dbg(SET_DBG_DEFERREDCHECK);
     }
     if (!load_global()) {
         logf("direct: %s not found", OS_LIB("libvulkan.so.1", "vulkan-1.dll"));
-        return nullptr;
+        return 0;
     }
-    if (!create_instance() || !pick_device() || !create_device()) return nullptr;
+    if (!create_instance() || !pick_device() || !create_device()) return 0;
     if (!vma_init()) {
         logf("direct: no memory allocator");
-        return nullptr;
+        return 0;
     }
     draw_device_created();   // (M2b: the pools' set, the draws' functions)
     query_device_created();  // (M5: queries, conditions, the resolve step)
@@ -378,26 +369,39 @@ extern "C" const MkwVkRenderer* mkwvk_init(const MkwVkHost* h) {
     passtime_init();
     logf("direct: %s, Vulkan %u.%u, driver %#x: the direct back end (M2b: targets, passes, present, vertex and fragment draws)", dev.props.deviceName,
          VK_VERSION_MAJOR(dev.props.apiVersion), VK_VERSION_MINOR(dev.props.apiVersion), dev.props.driverVersion);
-    table.start = start;
-    table.resize = present_resize;
-    table.describe = describe;
-    table.stats = stats;
-    table.wait_writebacks_reading = wait_writebacks_reading;
-    table.nvn_present = present;
-    table.nvn_register_texture = register_texture;
-    table.nvn_register_sampler = register_sampler;
-    table.nvn_set_texture_pool_size = set_texture_pool_size;
-    table.nvn_texture_released = texture_released;
-    table.nvn_program_released = program_released;
-    table.nvn_read_texels = read_texels;
-    table.nvn_write_texels = write_texels;
-    table.nvn_invalidate = invalidate;
-    table.nvn_pool_created = pool_created;
-    table.nvn_texture_created = texture_created;
-    table.nvn_program_set = program_set;
-    table.nvn_pool_create = pool_create;
-    table.nvn_pool_upload = pool_upload;
-    table.nvn_pool_destroy = pool_destroy;
-    sync_fill_table(table);   // (fence, fence_q, pushed, replayed, wait, finish, event_signal)
-    return &table;
+    return 1;
+}
+
+// ---- the back end's functions the host calls (renderer/api/vk_api.h, rx_nvn.h)
+extern "C" {
+int mkwvk_start(int window) { return hsd::start(window != 0); }
+void mkwvk_resize(int width, int height) { hsd::present_resize(width, height); }
+void mkwvk_stats(int64_t* draws, int64_t* skipped, int64_t* pipelines) {
+    *draws = *skipped = *pipelines = 0;
+    hsd::stats(draws, skipped, pipelines);
+}
+void rx_wait_writebacks_reading(const void* p, uint64_t n) { hsd::wait_writebacks_reading(p, n); }
+void rx_nvn_present(const nvn_tex* t, const int crop[4]) { hsd::present(t, crop); }
+void rx_nvn_register_texture(int id, const nvn_tex* t, const nvn_view* v) { hsd::register_texture(id, t, v); }
+void rx_nvn_register_sampler(int id, const nvn_samp_par* p) { hsd::register_sampler(id, p); }
+void rx_nvn_set_texture_pool_size(int n) { hsd::set_texture_pool_size(n); }
+void rx_nvn_texture_released(const nvn_tex* t) { hsd::texture_released(t); }
+void rx_nvn_texture_created(const nvn_tex* t) { hsd::texture_created(t); }
+void rx_nvn_program_released(const nvn_prog* p) { hsd::program_released(p); }
+void rx_nvn_program_set(const nvn_prog* p) { hsd::program_set(p); }
+void rx_nvn_read_texels(const nvn_tex* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, uint8_t* dst, size_t row,
+                        size_t img) {
+    hsd::read_texels(t, level, layer0, r, dst, row, img);
+}
+void rx_nvn_write_texels(const nvn_tex* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src,
+                         size_t row, size_t img) {
+    hsd::write_texels(t, level, layer0, r, src, row, img);
+}
+void rx_nvn_invalidate(uint64_t gpu, uint64_t size) { hsd::invalidate(gpu, size); }
+void rx_nvn_pool_created(uint64_t gpu, uint64_t size) { hsd::pool_created(gpu, size); }
+void* rx_nvn_pool_create(uint64_t gpu, void* storage, uint64_t size, uint32_t flags, int role, const char* by, int* cls) {
+    return hsd::pool_create(gpu, storage, size, flags, role, by, cls);
+}
+void rx_nvn_pool_upload(uint64_t gpu, uint64_t size) { hsd::pool_upload(gpu, size); }
+void rx_nvn_pool_destroy(uint64_t gpu, uint64_t size) { hsd::pool_destroy(gpu, size); }
 }

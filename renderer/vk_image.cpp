@@ -498,7 +498,7 @@ void image_texture_created(const nvn_tex* t) {
     AssetRef a;
     const bool asset = assets_created(t, a);   // (A-rt: the record its load named, kept for its serial)
     uint64_t site[2] = {};
-    host->texture_site(site);
+    nvn_texture_site(site);
     if (asset && !a.rec && !a.plain) texture_error(t, kErrNoRecord, a.why, site);
     else if (t->packaged && !(asset && a.rec)) texture_error(t, kErrPackaged, "no load of it was tied to a store record", site);
     std::unique_lock lk(images_mu);
@@ -854,7 +854,7 @@ void image_write_texels(const nvn_tex* t, unsigned level, unsigned layer0, const
 
 bool image_upload_region(const nvn_tex* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src,
                          uint64_t row, uint64_t img, uint8_t source) {
-    const int64_t t0 = host->now_ns();
+    const int64_t t0 = hos_now_ns();
     nvn_view v{};
     v.set_levels = 1, v.base_level = (uint8_t)level, v.nlevels = 1;
     v.set_layers = 1, v.min_layer = (uint16_t)layer0, v.nlayers = 1;
@@ -900,7 +900,7 @@ bool image_upload_region(const nvn_tex* t, unsigned level, unsigned layer0, cons
     if (source != W_TEXELS) assets_check_region(s.im, source, s.level, s.layer, s.layers, s.x, s.y, s.w, s.h, u.map, packed, src, row);
     upload_end(u);
     s.im->written.fetch_or(source, std::memory_order_relaxed);
-    assets_note_upload(source, packed, host->now_ns() - t0);
+    assets_note_upload(source, packed, hos_now_ns() - t0);
     return true;
 }
 

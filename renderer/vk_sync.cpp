@@ -452,16 +452,16 @@ bool run(Queue& q, Sub& s, bool& moved) {
             uint32_t v = o.value;
             if (o.mode == NVN_EVENT_SIGNAL_MODE_ADD) {
                 uint32_t old = 0;
-                host->nvn_read(o.addr, &old, 4);
+                nvn_gpu_read(o.addr, &old, 4);
                 v += old;
             }
-            host->nvn_write(o.addr, &v, 4);
+            nvn_gpu_write(o.addr, &v, 4);
             st_signals++;
             break;
         }
         case FrameOpKind::WaitEvent: {
             uint32_t have = 0;
-            host->nvn_read(o.addr, &have, 4);
+            nvn_gpu_read(o.addr, &have, 4);
             if (!event_wait_met(have, o.mode, o.value)) {
                 send_chunk(q, s, false);   // (what came before it may run meanwhile)
                 s.wait_held = true;
@@ -689,19 +689,21 @@ void sync_stats(char* out, size_t cap, double frames) {
     st_hold_max_ms = st_hold_ms = 0, st_freed_cpu = st_freed_queue = 0;
 }
 
-void sync_fill_table(MkwVkRenderer& t) {
-    t.nvn_fence = nvn_fence;
-    t.nvn_fence_q = nvn_fence_q;
-    t.nvn_pushed = nvn_pushed;
-    t.nvn_replayed = nvn_replayed;
-    t.nvn_wait = nvn_wait;
-    t.nvn_finish = nvn_finish;
-    t.nvn_event_signal = nvn_event_signal;
-}
 
 }  // namespace hsd
 
 using namespace hsd;
+
+// ---- the fences and waits the host calls (renderer/api/rx_nvn.h)
+extern "C" {
+uint64_t rx_nvn_fence(void) { return hsd::nvn_fence(); }
+uint64_t rx_nvn_fence_q(uint64_t queue) { return hsd::nvn_fence_q(queue); }
+uint64_t rx_nvn_pushed(void) { return hsd::nvn_pushed(); }
+uint64_t rx_nvn_replayed(void) { return hsd::nvn_replayed(); }
+int rx_nvn_wait(uint64_t fence, uint64_t timeout_ns) { return hsd::nvn_wait(fence, timeout_ns); }
+void rx_nvn_finish(void) { hsd::nvn_finish(); }
+void rx_nvn_event_signal(uint64_t gpu, uint32_t value) { hsd::nvn_event_signal(gpu, value); }
+}
 
 extern "C" void gpu_submit(uint64_t queue, void* const* lists, uint32_t n) {
     const auto t0 = clk::now();

@@ -92,7 +92,7 @@ int64_t first_frame() {
 }
 int64_t every() {   // (a frame's window is three presents and its delivery one more: at least 4 apart)
     static const int64_t n = [] {
-        const int64_t v = host->setting_int(SET_HR_COMPARE_EVERY);
+        const int64_t v = setting_int(SET_HR_COMPARE_EVERY);
         if (v > 0 && v < 4) logf("direct: compare: hr.compare_every=%lld taken as 4", (long long)v);
         return v <= 0 ? 0 : std::max<int64_t>(v, 4);
     }();
@@ -455,7 +455,7 @@ bool fence_claim(const std::vector<DumpItem*>& items, uint64_t frame) {
                     for (FenceBinding& b : d.bindings)
                         if (b.deferred) {
                             b.deferred = false;
-                            if (!host->nvn_read(b.address, b.bytes.data(), b.bytes.size())) b.bytes.clear();
+                            if (!nvn_gpu_read(b.address, b.bytes.data(), b.bytes.size())) b.bytes.clear();
                         }
         }
     last_claim = (int64_t)frame;

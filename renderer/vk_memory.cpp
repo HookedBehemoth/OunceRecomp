@@ -77,7 +77,7 @@ constexpr uint32_t kGpuWriteUses = (1u << MU_STORAGE_WRITTEN) | (1u << MU_COPY_D
     std::vsnprintf(b, sizeof b, fmt, a);
     va_end(a);
     logf("direct: memory: FATAL: %s", b);
-    if (host && host->log_flush) host->log_flush();
+    hos_log_flush();
     os_exit(88);
 }
 
@@ -637,7 +637,7 @@ bool memory_init() {
     static std::mutex once;
     std::lock_guard lk(once);
     if (state.load(std::memory_order_relaxed) >= 0) return state.load(std::memory_order_relaxed) != 0;
-    guest_bytes = std::min<uint64_t>(host->nvn_address_limit(), kGuestLimit);
+    guest_bytes = std::min<uint64_t>(nvn_gpu_address_limit(), kGuestLimit);
     if (!guest_bytes) fatal_mem("the host's nvn_address_limit is 0");
 
     VkMemoryRequirements req{};

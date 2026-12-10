@@ -1,6 +1,6 @@
 /* The game's window on SDL (runtime/media/hos_sdl.c: SDL3, Wayland when there is one, else X11; or SDL2). The window lives on the process's main thread, as SDL wants it (hos_main.c runs the
-   game on a thread of its own); the Vulkan back end makes its surface through SDL (renderer/api/vk_api.h
-   MkwVkWindow). The game's thread starts the back end before any guest code runs (hos_display_start), after the main
+   game on a thread of its own); the Vulkan back end makes its surface through SDL (hos_window_vulkan_surface,
+   renderer/api/host.h). The game's thread starts the back end before any guest code runs (hos_display_start), after the main
    thread made the window, which answers its events meanwhile.
 
    The keyboard's state, the window's focus and the screen's size are kept here for nn_hid.c (hos_key_down,
@@ -21,9 +21,7 @@
 #include "hos_keys.h"
 #include "vk_api.h"
 
-void rx_load(void);
-int rx_start(void *hwnd);
-void rx_resize(int width, int height);
+int rx_start(int window);   /* libs/src/ounce/ounce_RxBackend.cpp */
 void hos_sdl_pads_pump(void);   /* runtime/media/pad_sdl.c: controllers, on this thread, as SDL's queue wants */
 
 volatile int64_t hos_present_count;   /* (nvn_native.c: the game's presents) */
@@ -101,18 +99,17 @@ static os_event window_made = OS_EVENT_INIT(true);   /* (the main thread made th
 static os_event renderer_up = OS_EVENT_INIT(true);    /* (the game's thread started the back end: the window's events reach it) */
 static int fullscreen;
 
-static int create_surface(void *w, void *instance, void *surface) { return hos_sdl_vulkan_surface(w, instance, surface); }
-static void drawable_size(void *w, int *width, int *height) { hos_sdl_pixel_size(w, width, height); }
-/* (SDL's display calls belong on this thread: the loop asks every second, the renderer reads what it found) */
+/* (the back end's, renderer/api/host.h: mkwvk_start(1) on the game's thread, once the window is made) */
+int hos_window_vulkan_surface(void *instance, void *surface_out) { return hos_sdl_vulkan_surface(window, instance, surface_out); }
+void hos_window_pixel_size(int *width, int *height) { hos_sdl_pixel_size(window, width, height); }
+/* (SDL's display calls belong on this thread: the loop asks every second, nn_vi.c reads what it found) */
 static volatile int refresh_now;
-static int refresh_mhz(void *w) { (void)w; return __atomic_load_n(&refresh_now, __ATOMIC_RELAXED); }
 /* (nn_vi.c: the pacing) the window's display's refresh, mHz; without a window display_hz's (a headless run with a window
    session's frame_rate=vsync: ounce run --like, an input recording), else 0 (60 then) */
 int hos_display_refresh_mhz(void) {
     const int r = __atomic_load_n(&refresh_now, __ATOMIC_RELAXED);
     return r ? r : (int)setting_int(SET_DISPLAY_HZ) * 1000;
 }
-static MkwVkWindow vk_window = {MKWVK_WINDOW_VERSION, create_surface, drawable_size, NULL, refresh_mhz};
 
 static void mouse_capture(int on) {
     if (on == (int)mouse_captured) return;
@@ -150,7 +147,7 @@ void hos_display_presented(void) {   /* (the Presentation Thread, after each pre
         const char *next = strpbrk(dbg_resize, "+,");
         dbg_resize = next && *next == '+' ? next + 1 : NULL;
         hos_log("display: debug.resize to %dx%d", w, h);
-        rx_resize(w, h);
+        mkwvk_resize(w, h);
         resize_note(w, h);
     }
     const uint64_t size = __atomic_load_n(&resize_size, __ATOMIC_ACQUIRE);
@@ -219,19 +216,18 @@ int hos_display_init(void) {
 }
 
 /* the game's thread, before any guest code (hos_main.c): the back end started, with a window or without one, so every
-   call the game makes reaches it (rx_backend.c). The window is made on the main thread, which waits for this */
+   call the game makes reaches it (ounce_RxBackend.cpp). The window is made on the main thread, which waits for this */
 void hos_display_start(void) {
-    rx_load();
     if (setting_bool(SET_HEADLESS) || !sdl_ready) {   /* no window: the renderer still draws, offscreen (screenshots) */
-        rx_start(NULL);
+        rx_start(0);
         return;
     }
     __atomic_store_n(&start_asked, 1, __ATOMIC_RELEASE);
     os_event_wait(&window_made, OS_FOREVER);
-    rx_start(&vk_window);
+    rx_start(1);
     int w = 0, h = 0;   /* (a size change while it started) */
     hos_sdl_pixel_size(window, &w, &h);
-    if (w > 0 && h > 0) rx_resize(w, h);
+    if (w > 0 && h > 0) mkwvk_resize(w, h);
     os_event_set(&renderer_up);
 }
 
@@ -258,7 +254,6 @@ void hos_display_loop(void) {
         hos_log_flush();
         os_exit(1);
     }
-    vk_window.window = window;
     focused = 1;
     {   /* (the window's pixels can differ from the size asked for: a HiDPI scale, a tiling compositor) */
         int w = 0, h = 0;
@@ -301,7 +296,7 @@ void hos_display_loop(void) {
                     {
                         int w = 0, h = 0;
                         hos_sdl_pixel_size(window, &w, &h);
-                        rx_resize(w, h);
+                        mkwvk_resize(w, h);
                         resize_note(w, h);
                     }
                     break;

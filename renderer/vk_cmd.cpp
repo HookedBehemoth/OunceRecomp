@@ -51,7 +51,7 @@ VkCommandPool make_pool(VkCommandPoolCreateFlags flags) {
     VkCommandPool p = VK_NULL_HANDLE;
     if (vkCreateCommandPool(dev.device, &pi, nullptr, &p) != VK_SUCCESS) {
         logf("direct: vkCreateCommandPool failed");
-        host->log_flush();
+        hos_log_flush();
         abort();
     }
     object_made(1, "a command pool");
@@ -71,7 +71,7 @@ VkCommandBuffer alloc_buffer(VkCommandPool pool, VkCommandBufferLevel level = VK
     VkCommandBuffer cb = VK_NULL_HANDLE;
     if (vkAllocateCommandBuffers(dev.device, &ai, &cb) != VK_SUCCESS) {
         logf("direct: vkAllocateCommandBuffers failed");
-        host->log_flush();
+        hos_log_flush();
         abort();
     }
     object_made(1, level == VK_COMMAND_BUFFER_LEVEL_PRIMARY ? "a command buffer" : "a secondary command buffer");

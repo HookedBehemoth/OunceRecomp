@@ -169,7 +169,7 @@ int nvn_tex_live_at(uint64_t gpu, nvn_tex *out);
 /* NVN_DEPTH_MODE_NEAR_IS_MINUS_W (GL clip z) was selected */
 int nvn_depth_minus_w(void);
 
-/* ---- the back end (runtime/rx_backend.c forwards these) ---- */
+/* ---- the back end's (renderer/vk_main.cpp, vk_sync.cpp) ---- */
 /* fence value of everything submitted so far; waits until the GPU reached a fence (1: reached, 0: timed out) */
 uint64_t rx_nvn_fence(void);
 uint64_t rx_nvn_fence_q(uint64_t queue);   /* (renderer) a fence of one queue */
@@ -203,6 +203,18 @@ void rx_nvn_invalidate(uint64_t gpu, uint64_t size);
 void rx_nvn_pool_created(uint64_t gpu, uint64_t size);
 /* the CPU set an event's value (nvnEventSignal): in order with the submits, for the GPU's waits on it */
 void rx_nvn_event_signal(uint64_t gpu, uint32_t value);
+/* the memory pools (renderer/vk_memory.cpp, renderer/api/nvn_pool_role.h), not virtual ones:
+   - rx_nvn_pool_create, at nvnMemoryPoolInitialize: the pool's class from its flags and role (fatal when no rule covers
+     them, the message naming the pool and by, the role's patch), its Vulkan memory for the classes that have it, and
+     the CPU pointer nvnMemoryPoolMap returns from then on: the storage, a mapped class's Vulkan mapping (seeded from
+     the storage), or NULL (VRAM). *cls: the class;
+   - rx_nvn_pool_upload: [gpu, gpu + size) of an UPLOADED pool copied from its storage before the next submission's
+     work (a file read into it, the game's flush of it); ignored for the other classes;
+   - rx_nvn_pool_destroy, at nvnMemoryPoolFinalize: a mapped pool's bytes copied back into its storage, its memory
+     released once the GPU work that may use it completed. */
+void *rx_nvn_pool_create(uint64_t gpu, void *storage, uint64_t size, uint32_t flags, int role, const char *by, int *cls);
+void rx_nvn_pool_upload(uint64_t gpu, uint64_t size);
+void rx_nvn_pool_destroy(uint64_t gpu, uint64_t size);
 
 #ifdef __cplusplus
 }

@@ -44,7 +44,7 @@ const StrictKnown* known(const char* reason) {
 }
 
 [[noreturn]] void stop(int code) {
-    if (host && host->log_flush) host->log_flush();
+    hos_log_flush();
     os_exit(code);   // (stdio flushed)
 }
 

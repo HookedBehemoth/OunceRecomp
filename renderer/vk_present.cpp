@@ -49,7 +49,6 @@ const VkClearColorValue kBlack{{0.0f, 0.0f, 0.0f, 1.0f}};
 std::atomic<uint64_t> asked{0};   // (the host's presents)
 std::atomic<int64_t> st_no_image{0}, st_shown{0};
 
-const MkwVkWindow* window = nullptr;
 VkSwapchainKHR swapchain = VK_NULL_HANDLE;
 VkExtent2D extent{1920, 1080};
 VkFormat format = VK_FORMAT_R8G8B8A8_UNORM;
@@ -461,7 +460,7 @@ void stats_after_start() {
     }).detach();
 }
 
-int present_start(void* hwnd) {
+int present_start(bool window) {
     VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
     pi.queueFamilyIndex = dev.queue_family;
     VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
@@ -475,22 +474,20 @@ int present_start(void* hwnd) {
             vkCreateSemaphore(dev.device, &si, nullptr, &f.acquired) != VK_SUCCESS)
             return 0;
     }
-    if (!hwnd) {   // (headless: an image of the size a resize before the start asked for, else 1920x1080)
+    if (!window) {   // (headless: an image of the size a resize before the start asked for, else 1920x1080)
         dev.offscreen = true;
         if (const uint64_t want = resize_to.exchange(0, std::memory_order_acquire)) extent = {(uint32_t)(want >> 32), (uint32_t)want};
         logf("direct: no window: presents clear an image of their own (%ux%u)", extent.width, extent.height);
         return make_offscreen() ? 1 : 0;
     }
-    window = (const MkwVkWindow*)hwnd;
-    if (window->version < 1 || window->version > MKWVK_WINDOW_VERSION) return 0;
-    if (!window->create_surface(window->window, (void*)dev.instance, (void*)&dev.surface)) {
+    if (!hos_window_vulkan_surface((void*)dev.instance, (void*)&dev.surface)) {
         logf("direct: SDL_Vulkan_CreateSurface failed");
         return 0;
     }
     VkBool32 ok = VK_FALSE;
     vkGetPhysicalDeviceSurfaceSupportKHR(dev.physical, dev.queue_family, dev.surface, &ok);
     int width = 0, height = 0;
-    window->drawable_size(window->window, &width, &height);
+    hos_window_pixel_size(&width, &height);
     if (!ok || width <= 0 || height <= 0 || !create_swapchain((uint32_t)width, (uint32_t)height)) {
         logf("direct: no swapchain for the window (%dx%d, present support %u)", width, height, ok);
         return 0;

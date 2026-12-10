@@ -112,6 +112,6 @@ raises `kDiskFormat` or `kDiskVersion`.
 
 | Switch | Effect |
 |---|---|
-| `debug.drawlog=<present>` | logs every draw of one frame with its program and state; on job draws and dispatches ` key <x3>` (`render_job_record`'s pass key: pipeline + 0x3830 + index · 0xd0), on every draw ` bt <x30> <x29 chain>` (the guest call chain, `MkwVkHost::guest_frames`), and a `job call key .. draws .. rt ..` line per job call (frame-passes.md "Pass keys") |
+| `debug.drawlog=<present>` | logs every draw of one frame with its program and state; on job draws and dispatches ` key <x3>` (`render_job_record`'s pass key: pipeline + 0x3830 + index · 0xd0), on every draw ` bt <x30> <x29 chain>` (the guest call chain, `nvn_guest_frames`), and a `job call key .. draws .. rt ..` line per job call (frame-passes.md "Pass keys") |
 | `debug.logdraw`, `logcompute`, `logmesh` | more draw, dispatch and mesh lines |
 | `debug.workers=<n>` | the number of shader workers |

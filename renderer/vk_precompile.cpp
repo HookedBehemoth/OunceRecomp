@@ -198,13 +198,11 @@ void shader_warm() {
 
 }  // namespace hsd
 
-extern "C" const MkwVkRenderer* mkwvk_init(const MkwVkHost* h);   // (vk_main.cpp)
-
 /// The game's --precompile: the device made (no window, no game), then every program of the pack beside the executable
 /// on every core; progress(done, of, translated, kept, failed) as they finish. 0 when the pack was made whole
-extern "C" int mkwvk_precompile(const MkwVkHost* h, void (*progress)(int done, int of, int made, int kept, int failed)) {
+extern "C" int mkwvk_precompile(void (*progress)(int done, int of, int made, int kept, int failed)) {
     using namespace hsd;
-    if (!mkwvk_init(h)) return logf("direct: precompile: the device was not made"), 1;
+    if (!mkwvk_init()) return logf("direct: precompile: the device was not made"), 1;
     const uint64_t size = pack_size();
     if (!size) return logf("direct: precompile: no shader pack %s", pack_path().c_str()), 1;
     const std::string want = stamp_text(size);

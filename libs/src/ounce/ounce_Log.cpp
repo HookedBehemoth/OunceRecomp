@@ -37,6 +37,8 @@ extern "C" {
 
 void hos_log_flush(void) { log_flush(); }
 
+void hos_log_line(const char* line) { hos_log("%s", line); }
+
 double hos_log_seconds(void) { return static_cast<double>(os_now_ns() - g_log_t0) / 1e9; }
 
 int hos_log_switch(setting_id id) { return setting_bool(id) || setting_bool(SET_DBG_LOGALL); }

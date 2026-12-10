@@ -84,8 +84,9 @@ In OoT the engine's own renderer code (gsys, agl, nn::gfx, nn::g3d, nn::vfx, the
 - **The CPU saturates first.** The game's threads, the replay and pipeline compiles share the CPU, and extra helper
   threads have lowered the frame rate before. Measure thread counts (with a system profiler) rather than
   raising them by default.
-- **The back end's interface is one C ABI.** `MkwVkHost` and `MkwVkRenderer` in `renderer/api/vk_api.h` are shared by
-  the host and the back end, which are built and shipped together; there is no runtime version negotiation.
+- **The back end's interface is plain C functions.** The host and the back end are one executable and call each other
+  by name: the back end's are declared in `renderer/api/` (`vk_api.h`, `rx_nvn.h`, `vk_list_api.h`, `gpu_cmd_api.h`), the
+  host's that the back end calls in `renderer/api/host.h`. No table, callback or version stands between them.
 - **Generated files are regenerated, not edited.** The SPIR-V headers in `renderer/shaders/` (`*_spv.h`) are compiled
   from the shader beside them with glslang; an edit by hand is lost at the next regeneration.
 - **`third_party/` stays as upstream ships it.** Its parts keep their own licenses and notices; add a folder rather than

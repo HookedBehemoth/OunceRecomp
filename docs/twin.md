@@ -102,7 +102,7 @@ the same way for both sides:
 
 What the renderer would have done (its own state, the commands it records) is not run and not compared: the twin checks
 what the function asked of the GPU, not how the renderer carried it out. A call that reaches the renderer some other way
-(`rx_cmd()`, `g_vk`) still makes its system call and stops the child.
+(its functions called by name: `gpu_*`, `rx_nvn_*`) still makes its system call and stops the child.
 
 ## What counts as a difference
 

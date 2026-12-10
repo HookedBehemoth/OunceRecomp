@@ -32,9 +32,6 @@
 #include "os.h"
 #include "os_guest.h"
 void hos_gpu_track(uint64_t gpu, uint64_t cpu, uint64_t size, int on);              /* nvdrv.c */
-void *rx_nvn_pool_create(uint64_t gpu, void *storage, uint64_t size, uint32_t flags, int role, const char *by, int *cls);   /* rx_backend.c */
-void rx_nvn_pool_destroy(uint64_t gpu, uint64_t size);
-void rx_nvn_pool_upload(uint64_t gpu, uint64_t size);
 void hos_backtrace(void);
 
 /* ---- calling convention: arguments from the guest registers ---- */
@@ -1786,7 +1783,7 @@ NV(nvnCommandBufferSignalEvent) {
             hos_log("nvn: CommandBufferSignalEvent #%ld: event %#llx mode %u value %u (lr %#llx)", (long)k,
                     (unsigned long long)e->gpu, U32(2), U32(5), (unsigned long long)c->x[30]);
     }
-    rx_cmd()->signal_event(cmd_dl(CB(P(0)), 24), e->gpu, U32(2), U32(5));
+    gpu_signal_event(cmd_dl(CB(P(0)), 24), e->gpu, U32(2), U32(5));
 }
 NV(nvnCommandBufferWaitEvent) {
     static volatile int32_t n;
@@ -1799,7 +1796,7 @@ NV(nvnCommandBufferWaitEvent) {
                 (unsigned long long)(e ? e->gpu : 0), U32(2), U32(3), now, (unsigned long long)c->x[30]);
     }
     if (!e) return;
-    rx_cmd()->wait_event(cmd_dl(CB(P(0)), 24), e->gpu, U32(2), U32(3));
+    gpu_wait_event(cmd_dl(CB(P(0)), 24), e->gpu, U32(2), U32(3));
 }
 NV(nvnCommandBufferWaitSync) {
     static volatile int32_t n;
@@ -1810,7 +1807,7 @@ static void push_const(Ctx *c, uint32_t stage, uint32_t off) {
     const uint32_t n = (U32(3) < 0x100 ? U32(3) : 0x100) & ~3u;
     if (!n) return;
     if (!P(4)) die("push constants from a null pointer (lr %#llx)", (unsigned long long)c->x[30]);
-    rx_cmd()->push_constants(cmd_dl(CB(P(0)), 24 + n), stage, off, n, PN(4, n));
+    gpu_push_constants(cmd_dl(CB(P(0)), 24 + n), stage, off, n, PN(4, n));
 }
 NV(nvnCommandBufferPushComputeConstants) {
     if (U64(2) > 0x400) die("compute push constants at offset %#llx (lr %#llx)", (unsigned long long)U64(2), (unsigned long long)c->x[30]);
@@ -1831,7 +1828,7 @@ NV(nvnQueueWaitSync) {
     if (s && s->fenced == 1 && s->fence) gpu_queue_wait_fence((uint64_t)(uintptr_t)P(0), s->fence);
 }
 NV(nvnCommandBufferResetCounter) {
-    rx_cmd()->reset_counter(cmd_dl(CB(P(0)), 24), U32(1));
+    gpu_reset_counter(cmd_dl(CB(P(0)), 24), U32(1));
 }
 NV(nvnCommandBufferReportCounter) {
     const uint32_t type = U32(1);
@@ -1840,18 +1837,18 @@ NV(nvnCommandBufferReportCounter) {
         if (type < 64 && !seen[type] && !os_atomic_xchg(&seen[type], 1))
             hos_log("nvn: the game reports counter type %u (lr %#llx)", type, (unsigned long long)c->x[30]);
     }
-    rx_cmd()->report_counter(cmd_dl(CB(P(0)), 24), type, U64(2));
+    gpu_report_counter(cmd_dl(CB(P(0)), 24), type, U64(2));
 }
 NV(nvnCommandBufferClearBuffer) {
-    rx_cmd()->clear_buffer(cmd_dl(CB(P(0)), 32), U64(1), U64(2), U32(3));
+    gpu_clear_buffer(cmd_dl(CB(P(0)), 32), U64(1), U64(2), U32(3));
 }
 NV(nvnCommandBufferCopyBufferToBuffer) {
-    rx_cmd()->copy_buffer_to_buffer(cmd_dl(CB(P(0)), 32), U64(1), U64(2), U64(3));
+    gpu_copy_buffer_to_buffer(cmd_dl(CB(P(0)), 32), U64(1), U64(2), U64(3));
 }
 NV(nvnCommandBufferUpdateUniformBuffer) {
     const uint64_t n = U64(4);
     if (n > 0x10000) die("UpdateUniformBuffer of %#llx bytes", (unsigned long long)n);
-    rx_cmd()->update_uniform_buffer(cmd_dl(CB(P(0)), (24 + n + 7) & ~7ull), U64(1) + U64(3), n, n ? PN(5, n) : NULL);
+    gpu_update_uniform_buffer(cmd_dl(CB(P(0)), (24 + n + 7) & ~7ull), U64(1) + U64(3), n, n ? PN(5, n) : NULL);
 }
 
 static void tex_copy(const nvn_tex **dst, uint64_t t);
@@ -1896,26 +1893,26 @@ NV(nvnCommandBufferSetRenderTargets,
     }
     const nvn_tex *depth = NULL;
     tex_copy(&depth, U64(4));
-    rx_cmd()->set_render_targets(cmd_dl(o, 256), n, colors, cviews, depth, view_ptr(U64(5)));
+    gpu_set_render_targets(cmd_dl(o, 256), n, colors, cviews, depth, view_ptr(U64(5)));
 }
 NV(nvnCommandBufferClearColor) {
-    rx_cmd()->clear_color(cmd_dl(CB(P(0)), 32), I(1), (const float *)PN(2, 16), I(3));
+    gpu_clear_color(cmd_dl(CB(P(0)), 32), I(1), (const float *)PN(2, 16), I(3));
 }
 NV(nvnCommandBufferClearDepthStencil) {
-    rx_cmd()->clear_depth_stencil(cmd_dl(CB(P(0)), 24), F(0), B(1), I(2), I(3));
+    gpu_clear_depth_stencil(cmd_dl(CB(P(0)), 24), F(0), B(1), I(2), I(3));
 }
 NV(nvnCommandBufferSetViewports) {
     const int first = I(1), n = I(2);
     if (n < 0 || first < 0 || first + n > 16) die("SetViewports %d+%d", first, n);
-    rx_cmd()->set_viewports(cmd_dl(CB(P(0)), 16 + 16 * (uint64_t)n), first, n,
-                            n ? (const float (*)[4])PN(3, 16 * (size_t)n) : NULL);
+    gpu_set_viewports(cmd_dl(CB(P(0)), 16 + 16 * (uint64_t)n), first, n,
+                      n ? (const float (*)[4])PN(3, 16 * (size_t)n) : NULL);
 }
 NV(nvnCommandBufferSetViewport) {
     const float rect[4] = {(float)I(1), (float)I(2), (float)I(3), (float)I(4)};
-    rx_cmd()->set_viewports(cmd_dl(CB(P(0)), 32), 0, 1, &rect);
+    gpu_set_viewports(cmd_dl(CB(P(0)), 32), 0, 1, &rect);
 }
 NV(nvnCommandBufferSetScissor) {
-    rx_cmd()->set_scissor(cmd_dl(CB(P(0)), 24), I(1), I(2), I(3), I(4));
+    gpu_set_scissor(cmd_dl(CB(P(0)), 24), I(1), I(2), I(3), I(4));
 }
 NV(nvnCommandBufferSetScissors) {
     const int first = I(1), n = I(2);
@@ -1923,89 +1920,87 @@ NV(nvnCommandBufferSetScissors) {
     for (int i = 1; i < n; i++)
         if (memcmp(v + 4 * i, v, 16)) { static int once; if (!once++) hos_log("nvn: SetScissors: scissor %d differs (index 0 used)", first + i); }
     if (first == 0 && n > 0)
-        rx_cmd()->set_scissor(cmd_dl(CB(P(0)), 24), v[0], v[1], v[2], v[3]);
+        gpu_set_scissor(cmd_dl(CB(P(0)), 24), v[0], v[1], v[2], v[3]);
 }
 NV(nvnCommandBufferSetDepthRange) {
-    rx_cmd()->set_depth_range(cmd_dl(CB(P(0)), 16), F(0), F(1));
+    gpu_set_depth_range(cmd_dl(CB(P(0)), 16), F(0), F(1));
 }
 NV(nvnCommandBufferSetDepthRanges) {
     const int first = I(1), n = I(2);
     const float *v = (const float *)P(3);
     if (first == 0 && n > 0)
-        rx_cmd()->set_depth_range(cmd_dl(CB(P(0)), 16), v[0], v[1]);
+        gpu_set_depth_range(cmd_dl(CB(P(0)), 16), v[0], v[1]);
 }
-NV(nvnCommandBufferSetDepthClamp) { rx_cmd()->set_depth_clamp(cmd_dl(CB(P(0)), 16), B(1) != 0); }
-NV(nvnCommandBufferSetRenderEnable) { rx_cmd()->set_render_enable(cmd_dl(CB(P(0)), 16), B(1) != 0); }
+NV(nvnCommandBufferSetDepthClamp) { gpu_set_depth_clamp(cmd_dl(CB(P(0)), 16), B(1) != 0); }
+NV(nvnCommandBufferSetRenderEnable) { gpu_set_render_enable(cmd_dl(CB(P(0)), 16), B(1) != 0); }
 NV(nvnCommandBufferSetRenderEnableConditional) {
     if (I(1) != 0 && I(1) != 1) die("SetRenderEnableConditional mode %d", I(1));
-    rx_cmd()->set_render_enable_conditional(cmd_dl(CB(P(0)), 40), I(1), U64(2));
+    gpu_set_render_enable_conditional(cmd_dl(CB(P(0)), 40), I(1), U64(2));
 }
-NV(nvnCommandBufferSetRasterizerDiscard) { rx_cmd()->set_rasterizer_discard(cmd_dl(CB(P(0)), 16), B(1) != 0); }
+NV(nvnCommandBufferSetRasterizerDiscard) { gpu_set_rasterizer_discard(cmd_dl(CB(P(0)), 16), B(1) != 0); }
 NV(nvnCommandBufferBindProgram) {
-    rx_cmd()->bind_program(cmd_dl(CB(P(0)), 24), (const nvn_prog *)P(1), I(2));
+    gpu_bind_program(cmd_dl(CB(P(0)), 24), (const nvn_prog *)P(1), I(2));
 }
 NV(nvnCommandBufferBindBlendState) {
-    rx_cmd()->bind_blend_state(cmd_dl(CB(P(0)), 40), (const nvn_blend_st *)PN(1, sizeof(nvn_blend_st)));
+    gpu_bind_blend_state(cmd_dl(CB(P(0)), 40), (const nvn_blend_st *)PN(1, sizeof(nvn_blend_st)));
 }
 NV(nvnCommandBufferBindColorState) {
-    rx_cmd()->bind_color_state(cmd_dl(CB(P(0)), 40), (const nvn_color_st *)PN(1, sizeof(nvn_color_st)));
+    gpu_bind_color_state(cmd_dl(CB(P(0)), 40), (const nvn_color_st *)PN(1, sizeof(nvn_color_st)));
 }
 NV(nvnCommandBufferBindChannelMaskState) {
-    rx_cmd()->bind_channel_mask_state(cmd_dl(CB(P(0)), 40), (const nvn_chmask_st *)PN(1, sizeof(nvn_chmask_st)));
+    gpu_bind_channel_mask_state(cmd_dl(CB(P(0)), 40), (const nvn_chmask_st *)PN(1, sizeof(nvn_chmask_st)));
 }
 NV(nvnCommandBufferBindMultisampleState) {
-    rx_cmd()->bind_multisample_state(cmd_dl(CB(P(0)), 40), (const nvn_ms_st *)PN(1, sizeof(nvn_ms_st)));
+    gpu_bind_multisample_state(cmd_dl(CB(P(0)), 40), (const nvn_ms_st *)PN(1, sizeof(nvn_ms_st)));
 }
 NV(nvnCommandBufferBindPolygonState) {
-    rx_cmd()->bind_polygon_state(cmd_dl(CB(P(0)), 40), (const nvn_poly_st *)PN(1, sizeof(nvn_poly_st)));
+    gpu_bind_polygon_state(cmd_dl(CB(P(0)), 40), (const nvn_poly_st *)PN(1, sizeof(nvn_poly_st)));
 }
 NV(nvnCommandBufferBindDepthStencilState) {
-    rx_cmd()->bind_depth_stencil_state(cmd_dl(CB(P(0)), 40), (const nvn_ds_st *)PN(1, sizeof(nvn_ds_st)));
+    gpu_bind_depth_stencil_state(cmd_dl(CB(P(0)), 40), (const nvn_ds_st *)PN(1, sizeof(nvn_ds_st)));
 }
 NV(nvnCommandBufferBindVertexAttribState) {
     const int n = I(1);
     if (n < 0 || n > 16) die("BindVertexAttribState %d", n);
-    rx_cmd()->bind_vertex_attribs(cmd_dl(CB(P(0)), 68), 0, n, n ? (const uint32_t *)PN(2, 4 * (size_t)n) : NULL);
+    gpu_bind_vertex_attribs(cmd_dl(CB(P(0)), 68), 0, n, n ? (const uint32_t *)PN(2, 4 * (size_t)n) : NULL);
 }
 NV(nvnCommandBufferBindVertexStreamState) {
     const int n = I(1);
     if (n < 0 || n > 16) die("BindVertexStreamState %d", n);
-    rx_cmd()->bind_vertex_streams(cmd_dl(CB(P(0)), 4 * (16 + (uint64_t)n)), 0, n,
-                                  n ? (const nvn_vs_st *)PN(2, 8 * (size_t)n) : NULL);
+    gpu_bind_vertex_streams(cmd_dl(CB(P(0)), 4 * (16 + (uint64_t)n)), 0, n,
+                            n ? (const nvn_vs_st *)PN(2, 8 * (size_t)n) : NULL);
 }
 static void bind_vbufs(nvn_cmd *o, int first, int n, const NVNbufferRange *rg) {
     if (n < 0 || first < 0 || first + n > 16) die("BindVertexBuffers %d+%d", first, n);
-    rx_cmd()->bind_vertex_buffers(cmd_dl(o, 24 * (uint64_t)n), first, n, rg);
+    gpu_bind_vertex_buffers(cmd_dl(o, 24 * (uint64_t)n), first, n, rg);
 }
 NV(nvnCommandBufferBindVertexBuffers) { bind_vbufs(CB(P(0)), I(1), I(2), I(2) ? (const NVNbufferRange *)PN(3, sizeof(NVNbufferRange) * (size_t)I(2)) : NULL); }
 NV(nvnCommandBufferBindVertexBuffer) { NVNbufferRange r = {U64(2), U64(3)}; bind_vbufs(CB(P(0)), I(1), 1, &r); }
 NV(nvnCommandBufferBindUniformBuffer) {
-    rx_cmd()->bind_uniform_buffer(cmd_dl(CB(P(0)), 20), I(1), I(2), U64(3), U64(4));
+    gpu_bind_uniform_buffer(cmd_dl(CB(P(0)), 20), I(1), I(2), U64(3), U64(4));
 }
 NV(nvnCommandBufferBindStorageBuffer) {
-    rx_cmd()->bind_storage_buffer(cmd_dl(CB(P(0)), 20), I(1), I(2), U64(3), U64(4));
+    gpu_bind_storage_buffer(cmd_dl(CB(P(0)), 20), I(1), I(2), U64(3), U64(4));
 }
 NV(nvnCommandBufferBindUniformBuffers) {
     const int n = I(3);
     const NVNbufferRange *r = (const NVNbufferRange *)PN(4, n > 0 ? sizeof *r * (uint64_t)n : 0);
     nvn_cmd *o = CB(P(0));
-    const GpuCmdApi *api = rx_cmd();
     void *dl = cmd_dl(o, 20 * (uint64_t)(n > 0 ? n : 0));
-    for (int i = 0; i < n; i++) api->bind_uniform_buffer(dl, I(1), I(2) + i, r[i].address, r[i].size);
+    for (int i = 0; i < n; i++) gpu_bind_uniform_buffer(dl, I(1), I(2) + i, r[i].address, r[i].size);
 }
 NV(nvnCommandBufferBindStorageBuffers) {
     const int n = I(3);
     const NVNbufferRange *r = (const NVNbufferRange *)PN(4, n > 0 ? sizeof *r * (uint64_t)n : 0);
     nvn_cmd *o = CB(P(0));
-    const GpuCmdApi *api = rx_cmd();
     void *dl = cmd_dl(o, 20 * (uint64_t)(n > 0 ? n : 0));
-    for (int i = 0; i < n; i++) api->bind_storage_buffer(dl, I(1), I(2) + i, r[i].address, r[i].size);
+    for (int i = 0; i < n; i++) gpu_bind_storage_buffer(dl, I(1), I(2) + i, r[i].address, r[i].size);
 }
 static void bind_bufs_deferred(Ctx *c, int ssbo) {
     const int n = I(3);
     if (n < 0 || n > 16) die("deferred bind of %d buffers", n);
-    rx_cmd()->bind_buffers_deferred(cmd_dl(CB(P(0)), 16 + 16 * (uint64_t)n), ssbo, I(1), I(2), n, U64(4),
-                                    n ? (const NVNbufferRange *)PN(4, sizeof(NVNbufferRange) * (size_t)n) : NULL);
+    gpu_bind_buffers_deferred(cmd_dl(CB(P(0)), 16 + 16 * (uint64_t)n), ssbo, I(1), I(2), n, U64(4),
+                              n ? (const NVNbufferRange *)PN(4, sizeof(NVNbufferRange) * (size_t)n) : NULL);
 }
 NV(nvnCommandBufferBindUniformBuffersDeferred) { bind_bufs_deferred(c, 0); }
 NV(nvnCommandBufferBindStorageBuffersDeferred) { bind_bufs_deferred(c, 1); }
@@ -2035,10 +2030,9 @@ static void watch_tex(Ctx *c, const uint64_t *h, int n) {
 static void bind_handles(nvn_cmd *o, int kind, int stage, int first, int n, const uint64_t *h, uint64_t src, uint64_t hw) {
     if (n < 0 || n > 32) die("bind of %d handles", n);
     void *dl = cmd_dl(o, hw ? hw : 16 + 4 * (uint64_t)n);
-    const GpuCmdApi *api = rx_cmd();
-    if (kind == 0) api->bind_textures(dl, stage, first, n, src, h);
-    else if (kind == 1) api->bind_samplers(dl, stage, first, n, src, h);
-    else api->bind_images(dl, stage, first, n, src, h);
+    if (kind == 0) gpu_bind_textures(dl, stage, first, n, src, h);
+    else if (kind == 1) gpu_bind_samplers(dl, stage, first, n, src, h);
+    else gpu_bind_images(dl, stage, first, n, src, h);
 }
 NV(nvnCommandBufferBindTexture,
    reads(x29, "the caller's frame-pointer chain, walked for a log line (guest_chain, watch_*)")) {
@@ -2065,15 +2059,15 @@ NV(nvnCommandBufferBindTexturesDeferred,
 NV(nvnCommandBufferBindImagesDeferred) { bind_handles(CB(P(0)), 2, I(1), I(2), I(3), I(3) ? (const uint64_t *)PN(4, 8 * (size_t)I(3)) : NULL, U64(4), 16 + 8 * (uint64_t)I(3)); }
 NV(nvnCommandBufferBindSeparateTexturesDeferred) { bind_handles(CB(P(0)), 0, I(1), I(2), I(3), I(3) ? (const uint64_t *)PN(4, 8 * (size_t)I(3)) : NULL, U64(4), 16 + 8 * (uint64_t)I(3)); }
 NV(nvnCommandBufferBindSeparateSamplersDeferred) { bind_handles(CB(P(0)), 1, I(1), I(2), I(3), I(3) ? (const uint64_t *)PN(4, 8 * (size_t)I(3)) : NULL, U64(4), 16 + 8 * (uint64_t)I(3)); }
-NV(nvnCommandBufferSetStencilValueMask) { rx_cmd()->set_stencil(cmd_dl(CB(P(0)), 32), I(1), 0, I(2)); }
-NV(nvnCommandBufferSetStencilMask) { rx_cmd()->set_stencil(cmd_dl(CB(P(0)), 32), I(1), 1, I(2)); }
-NV(nvnCommandBufferSetStencilRef) { rx_cmd()->set_stencil(cmd_dl(CB(P(0)), 32), I(1), 2, I(2)); }
-NV(nvnCommandBufferSetPolygonOffsetClamp) { rx_cmd()->set_polygon_offset_clamp(cmd_dl(CB(P(0)), 24), F(0), F(1), F(2)); }
-NV(nvnCommandBufferSetPrimitiveRestart) { rx_cmd()->set_primitive_restart(cmd_dl(CB(P(0)), 16), B(1), I(2)); }
-NV(nvnCommandBufferDrawArrays) { rx_cmd()->draw_arrays(cmd_dl(CB(P(0)), 32), I(1), I(2), I(3), 0, 1); }
+NV(nvnCommandBufferSetStencilValueMask) { gpu_set_stencil(cmd_dl(CB(P(0)), 32), I(1), 0, I(2)); }
+NV(nvnCommandBufferSetStencilMask) { gpu_set_stencil(cmd_dl(CB(P(0)), 32), I(1), 1, I(2)); }
+NV(nvnCommandBufferSetStencilRef) { gpu_set_stencil(cmd_dl(CB(P(0)), 32), I(1), 2, I(2)); }
+NV(nvnCommandBufferSetPolygonOffsetClamp) { gpu_set_polygon_offset_clamp(cmd_dl(CB(P(0)), 24), F(0), F(1), F(2)); }
+NV(nvnCommandBufferSetPrimitiveRestart) { gpu_set_primitive_restart(cmd_dl(CB(P(0)), 16), B(1), I(2)); }
+NV(nvnCommandBufferDrawArrays) { gpu_draw_arrays(cmd_dl(CB(P(0)), 32), I(1), I(2), I(3), 0, 1); }
 NV(nvnCommandBufferDrawArraysInstanced) {
     if (I(5) <= 0) return;   /* no instances: nothing */
-    rx_cmd()->draw_arrays(cmd_dl(CB(P(0)), 32), I(1), I(2), I(3), I(4), I(5));
+    gpu_draw_arrays(cmd_dl(CB(P(0)), 32), I(1), I(2), I(3), I(4), I(5));
 }
 /* nvn.watch_draw=<index count> (debugging): who records indexed draws of that size (the first 60, call chains) */
 static void watch_draw(Ctx *c, int count) {
@@ -2095,7 +2089,7 @@ static void watch_draw(Ctx *c, int count) {
 }
 static void draw_idx(Ctx *c, int base_vertex, int base_instance, int instances, uint64_t hw) {
     watch_draw(c, I(3));
-    rx_cmd()->draw_elements(cmd_dl(CB(P(0)), hw), I(1), I(2), I(3), base_vertex, base_instance, instances, U64(4));
+    gpu_draw_elements(cmd_dl(CB(P(0)), hw), I(1), I(2), I(3), base_vertex, base_instance, instances, U64(4));
 }
 NV(nvnCommandBufferDrawElements,
    reads(x29, "the caller's frame-pointer chain, walked for a log line (guest_chain, watch_*)")) {
@@ -2110,11 +2104,11 @@ NV(nvnCommandBufferDrawElementsInstanced,
     if (I(7) > 0) draw_idx(c, I(5), I(6), I(7), 44);
 }
 NV(nvnCommandBufferDispatchCompute) {
-    rx_cmd()->dispatch_compute(cmd_dl(CB(P(0)), 24), I(1), I(2), I(3));
+    gpu_dispatch_compute(cmd_dl(CB(P(0)), 24), I(1), I(2), I(3));
 }
-NV(nvnCommandBufferBarrier) { rx_cmd()->barrier(cmd_dl(CB(P(0)), 16), U32(1)); }
-NV(nvnCommandBufferSetTexturePool) { rx_cmd()->set_texture_pool(cmd_dl(CB(P(0)), 16), (const nvn_dpool *)P(1)); }
-NV(nvnCommandBufferSetSamplerPool) { rx_cmd()->set_sampler_pool(cmd_dl(CB(P(0)), 16), (const nvn_dpool *)P(1)); }
+NV(nvnCommandBufferBarrier) { gpu_barrier(cmd_dl(CB(P(0)), 16), U32(1)); }
+NV(nvnCommandBufferSetTexturePool) { gpu_set_texture_pool(cmd_dl(CB(P(0)), 16), (const nvn_dpool *)P(1)); }
+NV(nvnCommandBufferSetSamplerPool) { gpu_set_sampler_pool(cmd_dl(CB(P(0)), 16), (const nvn_dpool *)P(1)); }
 NV(nvnCommandBufferSetShaderScratchMemory) {}
 
 /* Records keep textures by pointer to an immutable copy: the game may finalize or reuse a texture object after
@@ -2176,7 +2170,7 @@ NV(nvnCommandBufferCopyBufferToTexture,
     tex_copy(&tex, U64(2));
     const nvn_view *view = view_ptr(U64(3));
     const NVNcopyRegion *region = (const NVNcopyRegion *)PN(4, sizeof(NVNcopyRegion));
-    rx_cmd()->copy_buffer_to_texture(cmd_dl(CB(P(0)), 64), buf, tex, view, region, I(5));
+    gpu_copy_buffer_to_texture(cmd_dl(CB(P(0)), 64), buf, tex, view, region, I(5));
     {
         static int on = -1;
         if (on < 0) on = setting_bool(SET_NVN_LOG_B2T);
@@ -2195,33 +2189,33 @@ NV(nvnCommandBufferCopyBufferToTexture,
 NV(nvnCommandBufferCopyTextureToBuffer) {
     const nvn_tex *tex = NULL;
     tex_copy(&tex, U64(1));
-    rx_cmd()->copy_texture_to_buffer(cmd_dl(CB(P(0)), 64), tex, view_ptr(U64(2)),
-                                     (const NVNcopyRegion *)PN(3, sizeof(NVNcopyRegion)), U64(4), I(5));
+    gpu_copy_texture_to_buffer(cmd_dl(CB(P(0)), 64), tex, view_ptr(U64(2)),
+                               (const NVNcopyRegion *)PN(3, sizeof(NVNcopyRegion)), U64(4), I(5));
 }
 NV(nvnCommandBufferCopyTextureToTexture) {
     const nvn_tex *src = NULL, *dst = NULL;
     tex_copy(&src, U64(1));
     tex_copy(&dst, U64(4));
-    rx_cmd()->copy_texture_to_texture(cmd_dl(CB(P(0)), 128), src, view_ptr(U64(2)),
-                                      (const NVNcopyRegion *)PN(3, sizeof(NVNcopyRegion)),
-                                      dst, view_ptr(U64(5)),
-                                      (const NVNcopyRegion *)PN(6, sizeof(NVNcopyRegion)), I(7));
+    gpu_copy_texture_to_texture(cmd_dl(CB(P(0)), 128), src, view_ptr(U64(2)),
+                                (const NVNcopyRegion *)PN(3, sizeof(NVNcopyRegion)),
+                                dst, view_ptr(U64(5)),
+                                (const NVNcopyRegion *)PN(6, sizeof(NVNcopyRegion)), I(7));
 }
 static void clear_tex(Ctx *c, int is_uint) {
     const nvn_tex *tex = NULL;
     tex_copy(&tex, U64(1));
-    rx_cmd()->clear_texture(cmd_dl(CB(P(0)), 80), tex, view_ptr(U64(2)),
-                            (const NVNcopyRegion *)PN(3, sizeof(NVNcopyRegion)), PN(4, 16), I(5), is_uint);
+    gpu_clear_texture(cmd_dl(CB(P(0)), 80), tex, view_ptr(U64(2)),
+                      (const NVNcopyRegion *)PN(3, sizeof(NVNcopyRegion)), PN(4, 16), I(5), is_uint);
 }
 NV(nvnCommandBufferClearTexture) { clear_tex(c, 0); }
 NV(nvnCommandBufferClearTextureui) { clear_tex(c, 1); }
-NV(nvnCommandBufferSetCopyRowStride) { rx_cmd()->set_copy_row_stride(cmd_dl(CB(P(0)), 16), (int64_t)U64(1)); }
+NV(nvnCommandBufferSetCopyRowStride) { gpu_set_copy_row_stride(cmd_dl(CB(P(0)), 16), (int64_t)U64(1)); }
 NV(nvnCommandBufferSetCopyImageStride) {
     static int once;
     if (U64(1) && !once++) hos_log("nvn: SetCopyImageStride(%lld): not replayed (layers copied tightly packed)", (long long)U64(1));
 }
 NV(nvnCommandBufferSetBlendColor) {
-    rx_cmd()->set_blend_color(cmd_dl(CB(P(0)), 24), (const float *)PN(1, 16));
+    gpu_set_blend_color(cmd_dl(CB(P(0)), 24), (const float *)PN(1, 16));
 }
 
 /* hints and state with no effect on the picture here: lines and points come out of the shaders, ZCull and the tiled
@@ -2645,14 +2639,14 @@ NV(nvnWindowGetNumTextures) { RET((uint32_t)((const nvn_win *)P(0))->ntex); }
 
 static void draw_indirect(Ctx *c, int indexed, int prim, int itype, uint64_t ibuf, uint64_t indirect, uint64_t count_addr,
                           int max, int stride) {
-    rx_cmd()->draw_indirect(cmd_dl(CB(P(0)), 56), indexed, prim, itype, ibuf, indirect, count_addr, max, stride);
+    gpu_draw_indirect(cmd_dl(CB(P(0)), 56), indexed, prim, itype, ibuf, indirect, count_addr, max, stride);
 }
 NV(nvnCommandBufferDrawArraysIndirect) { draw_indirect(c, 0, I(1), 0, 0, U64(2), 0, 1, 16); }
 NV(nvnCommandBufferDrawElementsIndirect) { draw_indirect(c, 1, I(1), I(2), U64(3), U64(4), 0, 1, 20); }
 NV(nvnCommandBufferMultiDrawArraysIndirectCount) { draw_indirect(c, 0, I(1), 0, 0, U64(2), U64(3), I(4), I(5)); }
 NV(nvnCommandBufferMultiDrawElementsIndirectCount) { draw_indirect(c, 1, I(1), I(2), U64(3), U64(4), U64(5), I(6), I(7)); }
 NV(nvnCommandBufferDispatchComputeIndirect) {
-    rx_cmd()->dispatch_compute_indirect(cmd_dl(CB(P(0)), 16), U64(1));
+    gpu_dispatch_compute_indirect(cmd_dl(CB(P(0)), 16), U64(1));
 }
 static void draw_mesh(Ctx *c, int kind) {
     int x = 0, y = 0, z = 0, max = 0, stride = 0;
@@ -2660,7 +2654,7 @@ static void draw_mesh(Ctx *c, int kind) {
     if (kind == 0) x = I(1), y = I(2), z = I(3);
     else if (kind == 1) indirect = U64(1), max = 1;
     else indirect = U64(1), count_addr = U64(2), max = I(3), stride = I(4);
-    rx_cmd()->draw_mesh(cmd_dl(CB(P(0)), 48), kind, x, y, z, indirect, count_addr, max, stride);
+    gpu_draw_mesh(cmd_dl(CB(P(0)), 48), kind, x, y, z, indirect, count_addr, max, stride);
     static volatile int64_t n;
     const int64_t k = os_atomic_inc(&n);
     if (lognvn() && (k <= 3 || k % 20000 == 0))

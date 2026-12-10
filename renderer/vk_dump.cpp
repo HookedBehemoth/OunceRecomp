@@ -429,7 +429,7 @@ void texdump_ids(VkCommandBuffer cb) {
         if (*e == '+') {
             const uint64_t off = std::strtoull(e + 1, &e, 16);
             h = 0;
-            const bool ok = host->nvn_read(a + off, &h, 4);
+            const bool ok = nvn_gpu_read(a + off, &h, 4);
             std::snprintf(src, sizeof src, "the u32 at %#llx+%#llx%s", (unsigned long long)a, (unsigned long long)off, ok ? "" : " (not readable)");
         }
         char d[400];

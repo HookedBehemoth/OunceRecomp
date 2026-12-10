@@ -11,8 +11,9 @@
 
 #include <vulkan/vulkan.h>
 
-#include "vk_api.h"   // (the table the host calls)
-#include "settings.h"   // (the settings, through the host: vk_main.cpp)
+#include "vk_api.h"   // (the back end's functions the host calls)
+#include "host.h"     // (the host's functions the back end calls)
+#include "settings.h"   // (the settings, the host's)
 
 #define GPU_VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceExtensionProperties) X(vkEnumerateInstanceVersion)
 #define GPU_VK_INSTANCE(X)                                                                                             \
@@ -47,7 +48,6 @@ GPU_VK_DEVICE(GPU_VK_DECLARE)
 namespace hsd {
 using namespace vkfn;
 
-extern const MkwVkHost* host;
 void logf(const char* fmt, ...);
 /// Prints the line at its first call under the key, and again only when its text changes
 void logf_changed(const char* key, const char* text);
@@ -159,7 +159,6 @@ bool sync_init();
 uint64_t sync_pushed();      // (timeline values sent)
 uint64_t sync_completed();   // (reached on the GPU)
 bool sync_wait_value(uint64_t value, uint64_t timeout_ns);
-void sync_fill_table(MkwVkRenderer& t);
 /// A submission that signals the next timeline value, handed to the sender thread (submitted in value order); the value
 uint64_t sync_send(uint64_t wait_value, const VkCommandBuffer* cbs = nullptr, uint32_t n = 0);
 /// The work handed to the sender and not submitted yet, submitted now (queue_mu held): before any other use of the queue
@@ -179,7 +178,7 @@ void sites_stats(char* out, size_t cap, double frames);
 void regs_stats(char* out, size_t cap);
 
 // ---- vk_present.cpp ----
-int present_start(void* hwnd);
+int present_start(bool window);
 void stats_after_start();   // (stats_after: the back end's lines at that time)
 void present_resize(int width, int height);
 void present(const nvn_tex* t, const int crop[4]);   // (the host's call: noted, run in the queue's order)

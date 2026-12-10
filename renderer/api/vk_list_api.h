@@ -1,5 +1,5 @@
 /* The direct back end's list calls: what runtime/nvn_native.c hands it as the game records, besides the object layer,
-   sync and present of renderer/api/vk_api.h's table, which it answers too. C, included by the host, which calls these
+   sync and present of renderer/api/rx_nvn.h's rx_nvn_*, which it answers too. C, included by the host, which calls these
    directly (the renderer is linked into the executable).
 
    A list is begun, filled and ended on one recording thread at a time (game workers, concurrently with other lists),

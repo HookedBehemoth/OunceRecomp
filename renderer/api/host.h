@@ -1,5 +1,7 @@
 /* What the renderer calls in the game executable besides os.h's functions: the host's functions, declared here and
-   defined in runtime/ and libs/. The renderer is linked statically into the executable, so these are plain calls. */
+   defined in runtime/ and libs/, and rx_nvn.h's services of the API layer (nvn_gpu_read, nvn_gpu_write,
+   nvn_gpu_address_limit, nvn_fmt_bpb, nvn_depth_minus_w) and settings.h's setting_*. The renderer is linked statically
+   into the executable, so these are plain calls. */
 #ifndef OUNCE_RENDERER_HOST_H
 #define OUNCE_RENDERER_HOST_H
 #include <stddef.h>
@@ -7,6 +9,26 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/* the log (libs/src/ounce/ounce_Log.cpp): a line; the lines queued so far written out now, before the back end ends
+   the process itself (replay_fatal), so a device lost's report is not lost with it */
+void hos_log_line(const char *line);
+void hos_log_flush(void);
+/* clocks (runtime/hos_thread.c): the guest tick (31.25 MHz from the start), host ns */
+uint64_t hos_ticks(void);
+int64_t hos_now_ns(void);
+/* [p, p + n) is mapped host memory (runtime/hos_mem.c) */
+int hos_mapped_range(const void *p, size_t n);
+/* (runtime/nvn_native.c) the guest's call of nvnTextureInitialize on this thread, for the texture the back end is told of
+   now: its return address and its caller's (0 for a texture told of later) */
+void nvn_texture_site(uint64_t out[2]);
+/* (runtime/nvn_native.c, debug.drawlog) the guest's frame chain on this thread now: x30, then the return addresses up
+   the x29 chain, at most n; the count written (0: no guest context) */
+int nvn_guest_frames(uint64_t *out, int n);
+/* the window (runtime/media/display_sdl.c), for mkwvk_start(1): its Vulkan surface made (SDL_Vulkan_CreateSurface: X11
+   or Wayland; instance a VkInstance, surface_out a VkSurfaceKHR *), 1 if made; its size in pixels */
+int hos_window_vulkan_surface(void *instance, void *surface_out);
+void hos_window_pixel_size(int *width, int *height);
 
 /* The guest's memory and the host's ledger (runtime/hos_mem.c hos_mem_ledger): resident bytes by mincore, so the main memory
    line can split the process's anonymous pages into the guest's and the host's */

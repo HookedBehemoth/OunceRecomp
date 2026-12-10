@@ -122,7 +122,7 @@ QSlot* slot_of(List* l) {
     if (r != VK_SUCCESS || !mem_buffer(QSlot::kBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                                                           VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true, n->buf, n->mem, &map, MO_QUERY) || !map) {
         logf("direct: a command slot's query pools or report buffer not made");
-        host->log_flush();
+        hos_log_flush();
         abort();
     }
     object_made(2, "a command slot's query pools and report buffer");
@@ -184,11 +184,11 @@ void log_note(uint64_t addr, uint32_t kind) {
     first[0] = 0;
     uint32_t conds = 0, on_now = 0, ts_n = 0;
     double ts_lag_ms = 0;
-    const uint64_t now19 = host->ticks() * 32 * 12 / 625;
+    const uint64_t now19 = hos_ticks() * 32 * 12 / 625;
     std::vector<uint64_t> pools;
     for (const Seen& s : v) {
         uint64_t w[3]{};
-        host->nvn_read(s.addr, w, s.kind >= 100 ? 24 : 16);
+        nvn_gpu_read(s.addr, w, s.kind >= 100 ? 24 : 16);
         if (s.kind == NVN_COUNTER_TYPE_SAMPLES_PASSED) {
             samples.push_back(w[0]);
             if (k < 360) k += std::snprintf(first + k, sizeof first - k, " %llu", (unsigned long long)w[0]);
@@ -272,7 +272,7 @@ void calibrate() {
     ti[0].timeDomain = VK_TIME_DOMAIN_DEVICE_KHR, ti[1].timeDomain = VK_TIME_DOMAIN_CLOCK_MONOTONIC_KHR;
     uint64_t t[2], dev_max = 0;
     const int64_t a = os_now_ns();   // (CLOCK_MONOTONIC, the time domain asked for)
-    const uint64_t h = host->ticks() * 32;   // (the guest's tick clock in ns, as nvnDeviceGetCurrentTimestampInNanoseconds)
+    const uint64_t h = hos_ticks() * 32;   // (the guest's tick clock in ns, as nvnDeviceGetCurrentTimestampInNanoseconds)
     const int64_t z = os_now_ns();
     if (pCalibrated(dev.device, 2, ti, t, &dev_max) != VK_SUCCESS) return;
     const double mono_at_h = ((double)a + (double)z) / 2;
@@ -355,7 +355,7 @@ void query_set_render_enable_conditional(List* l, int mode, uint64_t addr) {
     static const bool check = dbg(SET_DBG_CONDCHECK);
     if (check) {
         uint64_t a[3]{};
-        host->nvn_read(addr, a, 24);
+        nvn_gpu_read(addr, a, 24);
         if (a[2]) count(Q_COND_Y);
         if (a[0] >> 32) count(Q_COND_HI);
     }
@@ -465,7 +465,7 @@ void query_flush(List* l, CmdOf cmd) {
     push.dev0 = cal_dev.load(std::memory_order_acquire), push.host0 = cal_host.load(std::memory_order_relaxed);
     push.scale = cal_scale.load(std::memory_order_relaxed);
     static const bool cpu_ts = dbg(SET_DBG_QCPUTS), fixed = dbg(SET_DBG_QFIXED);   // (A/B aids: timestamps of the recording time; samples 4096)
-    if (cpu_ts) push.scale = 0, push.host0 = (double)(host->ticks() * 32 * 12 / 625);
+    if (cpu_ts) push.scale = 0, push.host0 = (double)(hos_ticks() * 32 * 12 / 625);
     push.pad = fixed ? 4096 : 0;
     for (size_t i = 0; i < x.pend.size();) {
         size_t j = i;
