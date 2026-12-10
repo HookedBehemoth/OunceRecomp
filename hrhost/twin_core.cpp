@@ -88,6 +88,8 @@ bool Protected(uint64_t a) {
 bool Skipped(uint64_t a) {
     for (int i = 0; i < s_pCall->skipCount; i++)
         if (a - s_pCall->pSkips[i].base < s_pCall->pSkips[i].size) return true;
+    for (int i = 0; i < s_pCall->hostCount; i++)
+        if (a - s_pCall->pHosts[i].base < s_pCall->pHosts[i].size) return true;
     return false;
 }
 
@@ -268,6 +270,12 @@ void Sort(uint32_t* pOrder, uint32_t n) {
     s_Phase = 1;
     s_pShared->phase = 1;
     c.pGame(c.pContext);
+    // (the host-side fields as the game's body left them: named below when the port leaves them otherwise)
+    constexpr int kHosts = 8;
+    unsigned char hosts[kHosts][64];
+    const int hostCount = c.hostCount < kHosts ? c.hostCount : kHosts;
+    for (int i = 0; i < hostCount; i++)
+        std::memcpy(hosts[i], reinterpret_cast<const void*>(c.pHosts[i].base), c.pHosts[i].size < 64 ? c.pHosts[i].size : 64);
     unsigned char result[2][16];
     std::memcpy(result[0], reinterpret_cast<unsigned char*>(c.pContext) + (c.result.reg == 'v' ? HOS_CTX_V : HOS_CTX_X), 16);
     s_Phase = 0;
@@ -356,6 +364,13 @@ void Sort(uint32_t* pOrder, uint32_t n) {
         }
     }
     if (runs > kShownRuns) Say("  (%u more runs)\n", runs - kShownRuns);
+    for (int i = 0; i < hostCount; i++) {
+        const HostField& h = c.pHosts[i];
+        if (std::memcmp(hosts[i], reinterpret_cast<const void*>(h.base), h.size < 64 ? h.size : 64) == 0) continue;
+        char where[48];
+        Name(h.base, where, sizeof where);
+        Say("  host-side %s: %llu bytes (%s): not compared\n", where, (unsigned long long)h.size, h.pWhat);
+    }
     _exit(0);
 }
 

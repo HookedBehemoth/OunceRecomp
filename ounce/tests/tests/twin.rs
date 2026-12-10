@@ -21,7 +21,8 @@ fn reports() -> std::collections::BTreeMap<String, String> {
 }
 
 /// A right port is the same; a wrong field, a wrong result and a global the port leaves alone differ, named by where
-/// they are; one ulp is rounding; a system call or a fault fails; the parent's memory is never written
+/// they are; one ulp is rounding; a host-side field is left out but named; a system call or a fault fails; the parent's
+/// memory is never written
 #[test]
 fn a_wrong_port_is_caught() {
     let r = reports();
@@ -39,6 +40,10 @@ fn a_wrong_port_is_caught() {
     assert!(d.starts_with("rounding\n") && d.contains("x0+0x18: 1 bytes (rounding)") && d.contains("(1 ulp)"), "{d}");
     let g = get("missed_global");
     assert!(g.starts_with("differs\n") && g.contains("  g_80000020: 1 bytes: game 05000000 00000000 00000000 00000000, port 00000000 00000000 00000000 00000000"), "{g}");
+    let h = get("host_field");
+    assert!(h.starts_with("same\nhost_field call 1: same") && h.contains("  host-side x0+0xc: 4 bytes (d: the host's): not compared"), "{h}");
+    let hw = get("host_field_wrong");
+    assert!(hw.starts_with("differs\n") && hw.contains("  x0+0x8: 1 bytes") && !hw.contains("host-side"), "{hw}");
     let s = get("calls_the_os");
     assert!(s.starts_with("failed\n") && s.contains("failed: the port: made the system call"), "{s}");
     let x = get("faults");

@@ -72,6 +72,11 @@ void MissedGlobal(GuestContext* p) {
     Right(p);
     s_pGuest[0x20] = 0;
 }
+void HostField(GuestContext* p) {   // (d: a field libs keeps a host value in)
+    Object& o = ObjectOf(p);
+    Right(p);
+    o.d = 0x1234;
+}
 void CallsTheOs(GuestContext* p) {
     Right(p);
     (void)getppid();
@@ -89,7 +94,8 @@ int main() {
         const char* pName;
         void (*pPort)(GuestContext*);
     } cases[] = {{"right", Right}, {"wrong_field", WrongField}, {"wrong_result", WrongResult}, {"rounding", Rounding},
-                 {"missed_global", MissedGlobal}, {"calls_the_os", CallsTheOs}, {"faults", Faults}};
+                 {"missed_global", MissedGlobal}, {"host_field", HostField}, {"host_field_wrong", WrongField},
+                 {"calls_the_os", CallsTheOs}, {"faults", Faults}};
     static char out[64 << 10];
     for (const Case& k : cases) {
         std::memset(s_pGuest, 0, 0x10000);
@@ -109,6 +115,9 @@ int main() {
         const hrhost::twin::Range stack = {s_Context.x[31] - 0x1000, 0x1000};
         call.pSkips = &stack;
         call.skipCount = 1;
+        // (host_field*: Object::d is host-side; a wrong c next to it still differs)
+        const hrhost::twin::HostField host = {s_Context.x[0] + offsetof(Object, d), 4, "d: the host's"};
+        if (std::strncmp(k.pName, "host_field", 10) == 0) call.pHosts = &host, call.hostCount = 1;
         call.imageHost = base;
         call.imageGuest = 0x80000000;
         call.imageSize = kImage;

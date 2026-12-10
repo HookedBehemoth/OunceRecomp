@@ -19,6 +19,23 @@ namespace {
 constexpr int kPatterns = 32;
 constexpr int kRanges = 1024;
 
+/// The host-side fields (docs/twin.md): a field of an argument's object where libs keeps a value of the host's and the
+/// game another, which no function of the game's that libs leaves to the game reads. Each with why
+struct HostFieldOf {
+    const char* pLabel;
+    int reg;
+    uint32_t offset, size;
+    const char* pWhat;
+};
+constexpr HostFieldOf kHostFields[] = {
+    // ui2d::GlyphTexture +0xf0: the game maps the texture's memory there while it plots (font_glyph_tex_reset to
+    // font_glyph_tex_unmap) and its plot stores the texels through it; libs plots into texels of its own, sent with an
+    // NVN copy (docs/direct/terrain-texels.md), and keeps them there. The plot and the unmap are libs' (ui_spine.c)
+    {"font_glyph_tex_init", 0, 0xf0, 8, "GlyphTexture: the game's mapped texels, libs' own"},
+    {"font_glyph_tex_reset", 0, 0xf0, 8, "GlyphTexture: the game's mapped texels, libs' own"},
+    {"ui_glyphs_end", 0, 0xf0, 8, "GlyphTexture: the game's mapped texels, libs' own"},
+};
+
 /// debug.twin: the labels (a trailing * a prefix) and the samples per function
 struct Choice {
     char text[512];
@@ -99,6 +116,16 @@ void Sample(TwinSite& site, uint32_t number, GuestContext* pContext, void (*pGam
     for (int i = 0; i < stackCount; i++) s_Skips[1 + i] = {stacks[i][0], stacks[i][1]};
     call.pSkips = s_Skips;
     call.skipCount = 1 + stackCount;
+    static twin::HostField s_Hosts[8];
+    int hosts = 0;
+    for (const HostFieldOf& h : kHostFields) {
+        if (hosts == 8 || std::strcmp(h.pLabel, site.pLabel) != 0) continue;
+        uint64_t base;
+        std::memcpy(&base, reinterpret_cast<const unsigned char*>(pContext) + HOS_CTX_X + h.reg * 8, sizeof base);
+        s_Hosts[hosts++] = {base + h.offset, h.size, h.pWhat};
+    }
+    call.pHosts = s_Hosts;
+    call.hostCount = hosts;
     call.imageGuest = hos_image_base;
     twin::Run(call, s_Out, sizeof s_Out);
     for (char* p = s_Out; *p;) {

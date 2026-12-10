@@ -21,6 +21,13 @@ struct Range {
     uint64_t base, size;
 };
 
+/// A field where libs keeps a value of the host's and the game another (docs/twin.md, "Host-side fields"): left out of
+/// the compare, and named in the report when the two differ there
+struct HostField {
+    uint64_t base, size;   // (at most 64 bytes)
+    const char* pWhat;
+};
+
 /// One sampled call
 struct Call {
     const char* pLabel;
@@ -34,6 +41,8 @@ struct Call {
     int rangeCount;
     const Range* pSkips;                   // not compared: the guest stack below the call's SP, the thread's call stacks
     int skipCount;
+    const HostField* pHosts;
+    int hostCount;
     uint64_t imageHost, imageGuest, imageSize;   // the image's data, named g_<the game's address>
 };
 

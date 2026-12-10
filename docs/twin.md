@@ -64,6 +64,19 @@ GPU or the files the game has open.
 - Not compared: the guest stack below the call's SP (the body's own frames; the port runs on the host's stack), and
   host memory (libs' own statics and host heap, which the game's body never writes).
 
+### Host-side fields
+
+A few fields hold a value of the host's in libs where the game keeps another, by design: libs' texels where the game
+maps the texture's memory, say. `kHostFields` in `hrhost/twin.cpp` lists each as the function's label, the argument
+register, the offset and the size, with why. Such a field is left out of the compare, and when the two leave it different
+the report names it (`host-side x0+0xf0: 8 bytes (...): not compared`) without counting it as a difference. A field
+belongs there only when no function of the game's that libs leaves to the game reads it (the readers are all libs'),
+and the comment beside it must say so.
+
+| Functions | Field | Why |
+|---|---|---|
+| `font_glyph_tex_init`, `font_glyph_tex_reset`, `ui_glyphs_end` | `x0+0xf0` (8) | `ui2d::GlyphTexture`: the game maps the texture's memory there from the reset to the unmap and plots with CPU stores through it; libs keeps its own texels there and sends them with an NVN copy ([terrain texels](direct/terrain-texels.md#the-font-glyph-cache)). The plot (`font_glyph_cell_write_b`) and the unmap are libs' (`ui_spine.c`) |
+
 Each difference is a run of bytes, named by where it is: `x<n>+0x<offset>` (from an argument register's pointer: the
 field of the object), `g_<address>` (the game's data in the image, as `tools/re` names it), else the host address. It
 prints both sides' bytes and, for an aligned word, both as `f32` with the distance in ulps: a difference of 1 or 2 ulps
