@@ -30,6 +30,7 @@
 #include "vk_state.h"
 #include "vk_task.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
+#include <shaders/dlist_flat_spv.h>
 
 namespace hsd {
 struct List;
@@ -1880,6 +1881,68 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     count(l, R_DRAWN);
     if (ind) sub(l, R_DRAWN_INDIRECT);
     if (gated) st_gated.add(l->info.kind);
+}
+
+void draw_flat(List* l, const DrawCmd& dc) {
+    static const VkShaderEXT flat = [] {
+        VkShaderCreateInfoEXT ci{VK_STRUCTURE_TYPE_SHADER_CREATE_INFO_EXT};
+        pool_shader_layout(ci);
+        ci.stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+        ci.codeType = VK_SHADER_CODE_TYPE_SPIRV_EXT;
+        ci.codeSize = sizeof dlist_flat_spv;
+        ci.pCode = dlist_flat_spv;
+        ci.pName = "main";
+        VkShaderEXT s = VK_NULL_HANDLE;
+        if (!pool_on() || vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &s) != VK_SUCCESS) logf("direct: the viewer's flat shader was not made"), s = VK_NULL_HANDLE;
+        else object_made(1, "the viewer's flat shader");
+        return s;
+    }();
+    if (!flat || !l->dctx || !l->cur || dc.kind == DrawCmd::Mesh) return;
+    ListDraw& x = *l->dctx;
+    const DrawProg* prog = x.pick;
+    const PassRec& p = l->pass;
+    if (!prog || prog->mesh || x.cb != l->cur || p.n < 1 || p.color[0].format == VK_FORMAT_UNDEFINED || color_type(p.color[0].format) != 0) return;
+    const VkCommandBuffer cb = l->cur;
+    VkShaderStageFlagBits st[6] = {VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT};
+    VkShaderEXT sh[6] = {prog->vs, flat};
+    uint32_t n = 2;
+    if (dev.features.tessellationShader)
+        st[n] = VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT, sh[n++] = VK_NULL_HANDLE,
+        st[n] = VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT, sh[n++] = VK_NULL_HANDLE;
+    if (dev.features.geometryShader) st[n] = VK_SHADER_STAGE_GEOMETRY_BIT, sh[n++] = prog->gs;
+    if (caps.mesh) st[n] = VK_SHADER_STAGE_MESH_BIT_EXT, sh[n++] = VK_NULL_HANDLE;
+    vkCmdBindShadersEXT(cb, n, st, sh);
+    VkBool32 off[8]{};
+    VkColorComponentFlags wm[8]{};
+    wm[0] = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    const uint32_t targets = (uint32_t)std::min(p.n, 8);
+    vkCmdSetColorBlendEnableEXT(cb, 0, targets, off);
+    vkCmdSetColorWriteMaskEXT(cb, 0, targets, wm);
+    vkCmdSetDepthTestEnable(cb, VK_FALSE);
+    vkCmdSetDepthWriteEnable(cb, VK_FALSE);
+    vkCmdSetStencilTestEnable(cb, VK_FALSE);
+    vkCmdSetRasterizerDiscardEnable(cb, VK_FALSE);
+    vkCmdSetAlphaToCoverageEnableEXT(cb, VK_FALSE);
+    vkCmdSetCullMode(cb, VK_CULL_MODE_NONE);
+    vkCmdSetPolygonModeEXT(cb, VK_POLYGON_MODE_FILL);
+    if (dc.kind == DrawCmd::Indirect) {
+        const uint32_t rec = dc.indexed ? 20u : 16u;
+        const uint32_t nargs = (uint32_t)std::clamp(dc.max_draws, 1, 1 << 16);
+        uint32_t stride = (uint32_t)dc.stride;
+        if (nargs == 1 && stride < rec) stride = std::max(rec, 16u);
+        VkBuffer ab = VK_NULL_HANDLE, cntb = VK_NULL_HANDLE;
+        VkDeviceSize ao = 0, cnto = 0;
+        if (memory_span(l, MU_INDIRECT, dc.indirect, (uint64_t)(nargs - 1) * stride + rec, ab, ao) &&
+            (!dc.count_addr || memory_span(l, MU_INDIRECT, dc.count_addr, 4, cntb, cnto))) {
+            if (dc.indexed) cntb ? vkCmdDrawIndexedIndirectCount(cb, ab, ao, cntb, cnto, nargs, stride) : vkCmdDrawIndexedIndirect(cb, ab, ao, nargs, stride);
+            else cntb ? vkCmdDrawIndirectCount(cb, ab, ao, cntb, cnto, nargs, stride) : vkCmdDrawIndirect(cb, ab, ao, nargs, stride);
+        }
+    } else if (dc.kind == DrawCmd::Elements) {
+        vkCmdDrawIndexed(cb, (uint32_t)dc.count, (uint32_t)std::max(1, dc.instances), 0, dc.base_vertex, (uint32_t)dc.base_instance);
+    } else {
+        vkCmdDraw(cb, (uint32_t)dc.count, (uint32_t)std::max(1, dc.instances), (uint32_t)dc.first, (uint32_t)dc.base_instance);
+    }
+    x.shaders = false, x.dyn_valid = false;
 }
 
 void draw_invalidate(List* l) {

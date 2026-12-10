@@ -210,6 +210,8 @@ bool memory_span(List* l, MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buf
 bool memory_address(List* l, MemUse use, uint64_t gpu, uint64_t size, VkDeviceAddress& a);
 void memory_list_free(List* l);   // (vk_lists.cpp: the list's holds on regions end)
 bool memory_pool_of(uint64_t addr, uint64_t& base, uint64_t& size, uint32_t& flags, bool& in_vram);   // (debug logs)
+/// [gpu, gpu + size) is in one pool the CPU and the GPU share one copy of (host-cached, mapped): the CPU may write it
+bool memory_one_copy(uint64_t gpu, uint64_t size);
 /// The uploaded pools' first copies and the ranges named by memory_upload since the last one, recorded just before a vkQueueSubmit2
 /// (sender thread): VK_NULL_HANDLE when nothing is due; its staging is released once timeline_value completes
 VkCommandBuffer memory_prepare_submit(uint64_t timeline_value);

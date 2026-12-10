@@ -1,5 +1,6 @@
 // debug.dlist (vk_dlist.h, docs/dlist.md): the capture's records, its frames' submissions, and the file of each frame.
 #include "vk_dlist.h"
+#include "vk_dlview.h"
 
 #include <algorithm>
 #include <atomic>
@@ -24,11 +25,6 @@
 #include "vk_shader.h"
 
 namespace hsd {
-
-// (the capture's own records, after the commands' CmdKinds)
-enum : uint32_t { DL_ISSUER = 64, DL_PACKET, DL_END, DL_CALL, DL_TEX };
-struct DlPacket { uint32_t serial, kind, load_kind, pad; uint64_t lr; };
-struct DlTex { uint32_t slot, pad; nvn_tex t; };   // (a texture object the next command names, as it was then)
 
 constexpr int kHostFrames = 16;
 
@@ -59,14 +55,17 @@ const Window& window() {
     }();
     return w;
 }
+std::atomic<int64_t> view_from{-1};   // (the viewer's frame, dlist_capture; -1 none)
 // (lists begun from two presents before the first frame on: a frame's lists are recorded while the one before is presented)
 bool recording(uint64_t n) {
     const Window& w = window();
-    return w.from >= 0 && (int64_t)n + 2 >= w.from && (int64_t)n < w.from + w.frames;
+    const int64_t v = view_from.load(std::memory_order_relaxed);
+    return (w.from >= 0 && (int64_t)n + 2 >= w.from && (int64_t)n < w.from + w.frames) || (v >= 0 && (int64_t)n + 2 >= v && (int64_t)n <= v);
 }
 bool submitting(uint64_t n) {
     const Window& w = window();
-    return w.from >= 0 && (int64_t)n >= w.from && (int64_t)n < w.from + w.frames;
+    const int64_t v = view_from.load(std::memory_order_relaxed);
+    return (w.from >= 0 && (int64_t)n >= w.from && (int64_t)n < w.from + w.frames) || (v >= 0 && (int64_t)n == v);
 }
 std::atomic<bool> armed{false};
 void arm(bool on) {
@@ -179,12 +178,8 @@ void note_textures(DlCap& c, uint32_t kind, const uint8_t* p) {
     }
 }
 
-// ---- the frames: each one's submissions in order, their lists held until written
-struct Frame {
-    uint64_t present = 0;
-    std::vector<std::pair<uint64_t, std::vector<List*>>> subs;
-    std::vector<std::vector<uint32_t>> ubo_hashes;   // (per submission: its uniform blocks' bytes at the submission, in record order)
-};
+// ---- the frames: each one's submissions in order, their lists held until written (DlFrame)
+using Frame = DlFrame;
 
 uint32_t fnv_bytes(const uint8_t* p, size_t n) {
     uint32_t h = 2166136261u;
@@ -572,7 +567,7 @@ void write_frame(Frame f) {
 
 }  // namespace
 
-bool dlist_enabled() { return window().from >= 0; }
+bool dlist_enabled() { return window().from >= 0 || view_from.load(std::memory_order_relaxed) >= 0; }
 
 void dlist_begin(List* l) {
     if (l->packet || l->dl || !dlist_enabled()) return;
@@ -626,7 +621,7 @@ void dlist_submit(uint64_t queue, const std::vector<List*>& lists) {
     const uint64_t n = present_count();
     if (!submitting(n)) return;
     std::lock_guard lk(frame_mu);
-    if (frames_open.empty() || frames_open.back().present != n) frames_open.push_back(Frame{n, {}});
+    if (frames_open.empty() || frames_open.back().present != n) frames_open.push_back(Frame{n, {}, {}});
     for (List* l : lists) list_ref(l);
     frames_open.back().subs.emplace_back(queue, lists);
     std::vector<uint32_t>& h = frames_open.back().ubo_hashes.emplace_back();
@@ -643,8 +638,36 @@ void dlist_present(uint64_t n) {
         done.assign(std::make_move_iterator(it), std::make_move_iterator(frames_open.end()));
         frames_open.erase(it, frames_open.end());
     }
-    // (written beside the game: the lists are held until then)
-    for (Frame& f : done) std::thread(write_frame, std::move(f)).detach();
+    // (written beside the game: the lists are held until then; the viewer's frame is handed to it too, with its own references)
+    for (Frame& f : done) {
+        if ((int64_t)f.present == view_from.load(std::memory_order_relaxed)) {
+            view_from.store(-1, std::memory_order_relaxed);
+            dlview_frame(f);
+        }
+        std::thread(write_frame, std::move(f)).detach();
+    }
+}
+
+void dlist_capture(int64_t present) {
+    view_from.store(present, std::memory_order_relaxed);
+}
+
+const std::vector<uint8_t>* dlist_records(const List* l) { return l->dl ? &l->dl->buf : nullptr; }
+
+void dlist_ubo_hashes(const std::vector<List*>& lists, std::vector<uint32_t>& out) {
+    for (const List* l : lists) ubo_hashes(l, out, 0);
+}
+
+bool dlist_issuer(uint32_t id, DlIssuer& out) {
+    std::lock_guard lk(issuer_mu);
+    if (id >= issuers.size()) return false;
+    const Issuer& i = issuers[id];
+    out.libs = i.libs != 0;
+    out.labels = i.labels;
+    out.frames.assign(i.frames, i.frames + std::clamp(i.nframes, 0, 3));
+    out.host.clear();
+    for (int k = 0; k < kHostFrames && i.host[k]; k++) out.host.push_back(i.host[k]);
+    return true;
 }
 
 }  // namespace hsd

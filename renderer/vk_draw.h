@@ -40,6 +40,9 @@ void draw_log_dispatch(const List* l, bool indirect, int x, int y, int z, uint64
 void draw_log_buffer_op(const List* l, bool is_clear, uint64_t a, uint64_t b, uint64_t c);
 /// A draw command; recording: the list's pass is begun in l->cur
 void draw_emit(List* l, const DrawCmd& cmd, bool recording);
+/// (the display-list viewer's highlight, vk_dlview.cpp) the list's last draw, just drawn, drawn again with a flat magenta
+/// fragment stage into its first colour target, with no depth or stencil test and no blending; the next draw sets all again
+void draw_flat(List* l, const DrawCmd& cmd);
 /// The command buffer's state is undefined (a secondary was executed in it): the next draw sets all again
 void draw_invalidate(List* l);
 /// A compute step was recorded in the list's command buffer: its push data replaced the draws' (push data is shared by all

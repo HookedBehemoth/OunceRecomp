@@ -25,6 +25,7 @@
 #include "vk_upscale.h"
 #include "vk_check.h"
 #include "vk_draw.h"
+#include "vk_dlview.h"
 #include "vk_work.h"
 
 #define GPU_VK_DEFINE(f) PFN_##f f;
@@ -253,6 +254,7 @@ int start(bool window) {
     memory_init();
     shader_warm();
     stats_after_start();
+    dlview_init();   // (debug.dlist_view)
     return present_start(window);
 }
 // (the host's bench: draws recorded since the start, draws skipped since the start for a program not ready, shader jobs

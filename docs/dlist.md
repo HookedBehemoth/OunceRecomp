@@ -87,3 +87,42 @@ by issuer: 31 libs - in gsys::DrawShapeItem<void gsys:: ...
 The water simulation ran one more step in 1001. The other differences are shadow and foliage-pass draws that one frame
 draws and the other does not (`--ignore ubo,pc`; with the uniform blocks compared, 154 commands also changed their
 uniform data, the foliage culling's among them).
+
+## The viewer (renderer/vk_dlview.cpp)
+
+`debug.dlist_view=<present>[+<k>]` captures one frame as
+`debug.dlist` does, then holds it: the game's Presentation Thread stays in `present()` and records the frame again
+each present while the game's other threads wait on it. The frame's file is written as `debug.dlist` writes it, so
+`ounce dlist` numbers and the viewer's agree.
+
+- **Replay.** Each held list is recorded again into a new list (`gpu_list_begin` with the list's own info, then
+  `cmd_replay_packet` record by record). Texture objects are the copies taken at the capture. A captured callee becomes
+  a new list called in its place; a list not captured is submitted or called as it was. Everything goes on the queue of
+  the frame's last submission, then the window texture is presented with the frame's crop. 16.7 ms apart.
+- **What a frame carries over.** A frame writes buffers the next one reads (the eye adaptation's exposure, a fluid
+  step). Run again and again these drift: the exposure doubled within seconds. So once the frame has run, the bytes of
+  every buffer it may write (storage buffers, cleared and copied ranges) in memory the CPU reaches are kept (74 MB in
+  Kokiri) and put back before each replay. Ranges only the GPU holds are not (25 MB there); a replay can still drift
+  through them. Uniform blocks are read as the game left them: the log line at the hold counts the blocks it wrote
+  again since the submissions (0 so far, the game waits in `present()`).
+- **Step** (`debug.dlist_step`): no command after #n runs, and the screen shows #n's first colour target (the
+  window texture when it has none). Stepping through a pass draws it up draw by draw.
+- **Mute** (`debug.dlist_mute`): the draws and dispatches in the ranges do not run; everything else does.
+- **Highlight** (`debug.dlist_hl`): after the draw runs it is drawn again with its vertex (and geometry) stage and a
+  flat magenta fragment stage (`shaders/dlist_flat.frag`): no blend, depth or stencil test, colour target 0 only, no
+  culling (`draw_flat` in vk_draw.cpp). Mesh draws and integer targets are not highlighted.
+- **Picks.** A frame's numbers differ between runs (the game's loading timing), so the settings also take a pick:
+  `?<text>[+k|-k]` is the first draw whose row or state (program, textures by name, render targets, viewport,
+  issuer) holds the text, lowercased, k commands on or back. Mutes add `?<text>` (every such draw), `<pick>..<pick>`
+  (a range) and `^<pick>` (the list that command is in: a subtree), besides `#n`, `a-b`, `l<serial>` and `s<i>`.
+- **Scripted.** `+<k>` applies the step, mutes and highlight from the k-th present held on, so one run shows the frame
+  whole and then changed. Each change logs `dlist view: present P: ... N commands not run: #a-#b ...`.
+- **Off** costs one relaxed load a present (`dlview_armed`); the capture costs what `debug.dlist` does, for one frame.
+
+```sh
+ounce run oot --headless --seconds 32 --shots 60 --exclusive --name dv_step --set fs.overlay=<kokiri_outdoor overlay> \
+  --set debug.dlist_view=1200+120 --set debug.dlist_step=?teeth_child+40     # shots from 1320 on: the main pass to #n
+  --set debug.dlist_hl=?teeth_child-1                                         # Link's tunic in magenta
+  --set debug.dlist_mute=?teeth_child-7..?teeth_child+6                       # Link's main-pass draws: his depth only
+  --set debug.dlist_mute=^?teeth_child                                        # the list holding his draws
+```

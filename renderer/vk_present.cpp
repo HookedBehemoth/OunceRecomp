@@ -24,6 +24,7 @@
 #include "vk_shader.h"
 #include "vk_image.h"
 #include "vk_dlist.h"
+#include "vk_dlview.h"
 #include "vk_internal.h"
 #include "vk_readback.h"
 #include "vk_pass.h"
@@ -533,6 +534,7 @@ void present(const nvn_tex* t, const int* crop) {   // (the guest's Presentation
     lists_present(n);
     pool_samplers_present();
     sync_present(t, crop);
+    if (dlview_armed.load(std::memory_order_relaxed)) dlview_present(n, t, crop);   // (the display-list viewer: vk_dlview.h)
 }
 
 void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu held: one at a time)

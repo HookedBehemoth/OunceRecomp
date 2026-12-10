@@ -1,7 +1,9 @@
-# The renderer's own compute shaders as SPIR-V headers (<name>_spv.h, array <name>_spv), made in the build folder.
-foreach name : ['report_resolve', 'task_prep', 'upscale']
+# The renderer's own shaders as SPIR-V headers (<name>_spv.h, array <name>_spv), made in the build folder: its compute
+# shaders, and the display-list viewer's flat fragment shader (vk_draw.cpp draw_flat).
+foreach src : ['report_resolve.comp', 'task_prep.comp', 'upscale.comp', 'dlist_flat.frag']
+  name = src.split('.')[0]
   spv = custom_target(name + '_spv.h',
-    input: name + '.comp',
+    input: src,
     output: name + '_spv.h',
     depfile: name + '_spv.h.d',
     command: [glslang, '--quiet', '-V', '--target-env', 'vulkan1.3', '--vn', name + '_spv',

@@ -811,6 +811,12 @@ bool memory_pool_of(uint64_t addr, uint64_t& base, uint64_t& size, uint32_t& fla
     return true;
 }
 
+bool memory_one_copy(uint64_t gpu, uint64_t size) {
+    std::lock_guard lk(mu);
+    const PoolRec* p = pool_holding(gpu);
+    return p && nvn_pool_class_one_copy(p->cls) && gpu - p->gpu + size <= p->size;
+}
+
 VkCommandBuffer memory_prepare_submit(uint64_t timeline_value) {
     if (state.load(std::memory_order_acquire) != 1) return VK_NULL_HANDLE;
     st_submits_synced.fetch_add(1, std::memory_order_relaxed);
