@@ -239,7 +239,7 @@ replace	primary_signal	0x83490800	none	x0	0	agl::PrimaryQueue::SignalPrimaryEven
 guest_call	probe_objects_draw	0x835bc620	none	x0,x1,w2,w3	0	gsys::DrawProbeObjects	void(void *, agl::DrawHolder &, unsigned int, unsigned int)	libs/include/gsys/gsys_GameScene.h:26
 guest_call	profiler_begin	0x8006e970	none	x0,x1,w2	0	agl::BeginProfiler	void(void *, void *, unsigned int)	libs/include/agl/agl_GameLayer.h:28
 guest_call	program_shaders_select	0x8353a610	none	x0	0	agl::SelectProgramShaders	void(void *)	libs/include/agl/agl_GameLayer.h:24
-replace	proj_shadow_items_update	0x805283d0	none	x0	0	gsys::SunShadowModule::UpdateFrame	void()	libs/include/gsys/gsys_SunShadow.h:1485
+replace	proj_shadow_items_update	0x805283d0	none	x0	0	gsys::SunShadowModule::UpdateFrame	void()	libs/include/gsys/gsys_SunShadow.h:1486
 replace	ptcl_eset_create_id	0x8012f400	none x8	x0,w1,w2,w3,x8	0	nn::vfx::System::CreateEmitterSet	nn::vfx::EmitterSetHandle(int, int, int)	libs/include/nn/vfx/vfx_System.h:2031
 guest_call	reduced_depth_draw	0x8351d360	none	x0,x1,w2,w3	0	gsys::DrawReducedDepthInGame	void(void *, agl::DrawHolder &, unsigned int, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:22
 guest_call	reflection_view_end	0x8360c0a0	none	x0,w1	0	gsys::EndReflectionView	void(void *, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:14
