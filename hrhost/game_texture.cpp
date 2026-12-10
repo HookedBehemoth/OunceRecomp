@@ -162,16 +162,6 @@ extern "C" __attribute__((visibility("default"))) void* hr_host_spine_texdata_ma
                                                                                         void* listener, int32_t* result) {
     return Mgr(mgr).MakeAlias(Key(alias), Key(target), Listener(listener), result);
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_texdata_compaction_message(void* mgr, int64_t message) {
-    Mgr(mgr).OnCompactionMessage(message);
-}
-extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_texheap_compact(void* heap, uint32_t direction, uint32_t selection,
-                                                                                        uint32_t fromEnd, uint32_t wholeRange, uint32_t mode) {
-    return static_cast<agl::CompactibleHeap*>(heap)->Compact(direction, selection, (fromEnd & 1) != 0, (wholeRange & 1) != 0,
-                                                             static_cast<u8>(mode))
-               ? 1
-               : 0;
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_texres_retry_message(void* mgr, int64_t message) {
     static_cast<agl::TexResMgr*>(mgr)->OnRetryMessage(message);
 }

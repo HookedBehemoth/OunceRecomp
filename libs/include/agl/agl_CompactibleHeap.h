@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_ReaderWriterLock.h"
 #include "nn/types.h"
@@ -261,7 +262,7 @@ public:
     /// blocks move (3 all); fromEnd: a moved block placed from the end of its new room; wholeRange: every block from the
     /// bound, past the last free one. mode: the worker's, which chooses how long it waits for the heap's lock. True when a
     /// step ran.
-    bool Compact(u32 direction, u32 selection, bool fromEnd, bool wholeRange, u8 mode);
+    GUEST_REPLACE(texheap_compaction_worker) bool Compact(u32 direction, u32 selection, bool fromEnd, bool wholeRange, u8 mode);
     /// The (nth + 1)-th largest free part, its start aligned, of the free blocks of the largest size class that has that
     /// many (texheap_find_free): its block; pUsable, if given, its bytes
     HeapBlock* FindFree(u32 alignment, u64* pUsable, s32 nth);

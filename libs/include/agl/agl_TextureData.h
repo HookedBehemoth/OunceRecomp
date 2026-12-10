@@ -13,6 +13,7 @@
 
 namespace sead {
 class Heap;
+class Thread;
 }
 
 namespace agl {
@@ -358,8 +359,9 @@ struct TextureDataMgr {
     bool StartReplace(sead::Heap* pHeap, const TexNameKey& key, const TexFileData& description, void* pOwner);
     /// The Replace thread's message (texdata_replace_thread)
     void OnReplaceMessage(s64 message);
-    /// The Compaction thread's call (texheap_compaction_thread): a step of the heap's compaction while one is asked for
-    void OnCompactionMessage(s64 message);
+    /// The Compaction thread's call (texheap_compaction_thread, a sead delegate's: the thread, then its message): a step of
+    /// the heap's compaction while one is asked for
+    GUEST_REPLACE(texheap_compaction_thread) void OnCompactionMessage(sead::Thread* pThread, s64 message);
     /// agl_texture_heap_create: the heap, its pool and the Replace thread
     void InitializeHeap(const TextureDataMgrArg& arg);
     /// texdata_shutdown

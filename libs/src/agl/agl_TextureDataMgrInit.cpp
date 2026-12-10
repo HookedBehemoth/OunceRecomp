@@ -205,7 +205,7 @@ void DeleteTextureDataMgr() {
     s_pTextureDataMgr = nullptr;
 }
 
-void TextureDataMgr::OnCompactionMessage(s64 message) {
+void TextureDataMgr::OnCompactionMessage(sead::Thread* /*pThread*/, s64 message) {
     if (message != ThreadMessage_Compaction || __atomic_load_n(&compactionRequested, __ATOMIC_RELAXED) == 0) return;
     const bool ran = pHeap->Compact(CompactionDirection, CompactionSelection, false, false, CompactionMode);
     if (pHeap->GetCompaction()->state == HeapCompaction::State_Idle) __atomic_exchange_n(&compactionRequested, 0u, __ATOMIC_SEQ_CST);
