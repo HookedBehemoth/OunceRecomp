@@ -348,7 +348,7 @@ void regs_stats(char* out, size_t cap) {
 
 }  // namespace hsd
 
-extern "C" int mkwvk_init(void) {
+extern "C" int renderer_init(void) {
     using namespace hsd;
     {   // (the settings read once)
         strict_enabled = dbg(SET_DBG_STRICT);
@@ -376,9 +376,9 @@ extern "C" int mkwvk_init(void) {
 
 // ---- the back end's functions the host calls (renderer/api/vk_api.h, rx_nvn.h)
 extern "C" {
-int mkwvk_start(int window) { return hsd::start(window != 0); }
-void mkwvk_resize(int width, int height) { hsd::present_resize(width, height); }
-void mkwvk_stats(int64_t* draws, int64_t* skipped, int64_t* pipelines) {
+int renderer_start(int window) { return hsd::start(window != 0); }
+void renderer_resize(int width, int height) { hsd::present_resize(width, height); }
+void renderer_stats(int64_t* draws, int64_t* skipped, int64_t* pipelines) {
     *draws = *skipped = *pipelines = 0;
     hsd::stats(draws, skipped, pipelines);
 }

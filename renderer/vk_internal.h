@@ -55,7 +55,7 @@ void logf_changed(const char* key, const char* text);
 void log_long(const char* line, const char* prefix);
 /// A debug aid (a debug.* setting, renderer/api/settings.h) is on: a bool set, or a string given
 bool dbg(setting_id id);
-extern bool deferred_check;   // (debug.deferredcheck, vk_draw.cpp; set by mkwvk_init)
+extern bool deferred_check;   // (debug.deferredcheck, vk_draw.cpp; set by renderer_init)
 /// A debug log: its setting or debug.logall. Read it once into a static
 bool dbg_log(setting_id id);
 /// A debug aid's value (null: not given)

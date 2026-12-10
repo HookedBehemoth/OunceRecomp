@@ -381,11 +381,11 @@ int main(int argc, char **argv) {
     void hos_display_loop(void);
     argv = os_args(&argc, argv);
     game_argc = settings_init(argc, argv), game_argv = argv;   /* (the settings first: --options and --set taken out) */
-    /* --precompile: the builder's last step, the shader pack beside the executable into its shader caches (ounce_RxBackend.cpp);
-       no window, nothing of the game runs */
+    /* --precompile: the builder's last step, the shader pack beside the executable into its shader caches
+       (renderer/vk_precompile.cpp); no window, nothing of the game runs */
     if (game_argc == 2 && !strcmp(argv[1], "--precompile")) {
-        int rx_precompile(void);
-        return rx_precompile();
+        int renderer_precompile(void);
+        return renderer_precompile();
     }
     const int window = hos_display_init();
     if (window < 0) {

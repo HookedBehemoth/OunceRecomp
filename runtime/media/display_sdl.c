@@ -45,26 +45,12 @@ void hos_mouse_give_back(int32_t dx, int32_t dy) {
     os_atomic_fetch_add(&mouse_dy, dy);
 }
 
-/* ---- the free mouse (renderer/api/vk_api.h MkwVkPointer): set on the main thread, read on the renderer's ---- */
-static volatile int32_t ptr_x, ptr_y, ptr_in, ptr_held;   /* (x, y in window units) */
 static void *window;
-int hos_mouse_pointer(MkwVkPointer *out) {
-    memset(out, 0, sizeof *out);
-    if (!window || mouse_captured) return 0;
-    int ww = 0, wh = 0, pw = 0, ph = 0;
-    hos_sdl_window_size(window, &ww, &wh);   /* (SDL's position is in the window's units: scaled to its pixels) */
-    hos_sdl_pixel_size(window, &pw, &ph);
-    if (ww <= 0 || wh <= 0 || pw <= 0 || ph <= 0) return 0;
-    out->x = (int32_t)((int64_t)ptr_x * pw / ww), out->y = (int32_t)((int64_t)ptr_y * ph / wh);
-    out->width = pw, out->height = ph;
-    out->held = (uint32_t)ptr_held;
-    return ptr_in && focused;
-}
 /* ---- the display-list viewer's panel (renderer/vk_overlay.cpp, docs/dlist.md): F9 opens and closes the viewer; while it is
    open (the game stands still) the mouse and the keys go to its panel, the cursor in the window's pixels ---- */
 static int panel_on;   /* (the text input on and the mouse free: the viewer open) */
 static void panel_send(int kind, const HosSdlEvent *e) {
-    MkwVkOverlayEvent o;
+    RendererOverlayEvent o;
     memset(&o, 0, sizeof o);
     o.kind = kind;
     int ww = 0, wh = 0, pw = 0, ph = 0;
@@ -75,9 +61,8 @@ static void panel_send(int kind, const HosSdlEvent *e) {
     o.wheel = e->wheel, o.button = e->button, o.scancode = e->scancode, o.mod = e->mod;
     o.down = e->type == HOS_SDL_EV_MOUSE_DOWN || e->type == HOS_SDL_EV_KEY_DOWN;
     memcpy(o.text, e->text, sizeof o.text);
-    mkwvk_overlay_event(&o);
+    renderer_overlay_event(&o);
 }
-static uint32_t sdl_button_bit(int b) { return b == 1 ? HOS_MOUSE_LEFT : b == 3 ? HOS_MOUSE_RIGHT : b == 2 ? HOS_MOUSE_MIDDLE : 0; }
 
 /* ---- keys: SDL's scancodes (USB HID usages) as Windows' virtual keys ---- */
 static void keys_update(void) {
@@ -117,7 +102,7 @@ static os_event window_made = OS_EVENT_INIT(true);   /* (the main thread made th
 static os_event renderer_up = OS_EVENT_INIT(true);    /* (the game's thread started the back end: the window's events reach it) */
 static int fullscreen;
 
-/* (the back end's, renderer/api/host.h: mkwvk_start(1) on the game's thread, once the window is made) */
+/* (the back end's, renderer/api/host.h: renderer_start(1) on the game's thread, once the window is made) */
 int hos_window_vulkan_surface(void *instance, void *surface_out) { return hos_sdl_vulkan_surface(window, instance, surface_out); }
 void hos_window_pixel_size(int *width, int *height) { hos_sdl_pixel_size(window, width, height); }
 /* (SDL's display calls belong on this thread: the loop asks every second, nn_vi.c reads what it found) */
@@ -165,7 +150,7 @@ void hos_display_presented(void) {   /* (the Presentation Thread, after each pre
         const char *next = strpbrk(dbg_resize, "+,");
         dbg_resize = next && *next == '+' ? next + 1 : NULL;
         hos_log("display: debug.resize to %dx%d", w, h);
-        mkwvk_resize(w, h);
+        renderer_resize(w, h);
         resize_note(w, h);
     }
     const uint64_t size = __atomic_load_n(&resize_size, __ATOMIC_ACQUIRE);
@@ -239,7 +224,7 @@ void hos_display_start(void) {
     rx_start(1);
     int w = 0, h = 0;   /* (a size change while it started) */
     hos_sdl_pixel_size(window, &w, &h);
-    if (w > 0 && h > 0) mkwvk_resize(w, h);
+    if (w > 0 && h > 0) renderer_resize(w, h);
     os_event_set(&renderer_up);
 }
 
@@ -308,7 +293,7 @@ void hos_display_loop(void) {
                     {
                         int w = 0, h = 0;
                         hos_sdl_pixel_size(window, &w, &h);
-                        mkwvk_resize(w, h);
+                        renderer_resize(w, h);
                         resize_note(w, h);
                     }
                     break;
@@ -318,49 +303,39 @@ void hos_display_loop(void) {
                 case HOS_SDL_EV_FOCUS_LOST:
                     focused = 0;
                     mouse_capture(0);
-                    ptr_in = 0, ptr_held = 0;
                     break;
                 case HOS_SDL_EV_MOUSE_LEAVE:
-                    if (panel_on) panel_send(MKWVK_OVL_LEAVE, &e);
+                    if (panel_on) panel_send(RENDERER_OVL_LEAVE, &e);
                     /* (Wayland: turning the relative mode on sends a leave in the same millisecond (Mutter), and
                        releasing here dropped the capture before the first motion: the mouse turned nothing and its
                        buttons did nothing. The capture goes with the window's focus, not with the pointer.) */
-                    ptr_in = 0;
-                    break;
-                case HOS_SDL_EV_MOUSE_ENTER:
-                    ptr_in = 1;
                     break;
                 case HOS_SDL_EV_KEY_DOWN: {
                     const int scancode = e.scancode, mod = e.mod;
                     if (e.scancode == 41) mouse_capture(0);   /* Esc */
                     if (!e.repeat && ((scancode == 68 && !(mod & 0x0FC3)) || (scancode == 40 && (mod & 0x300)))) set_fullscreen(!fullscreen);   /* F11, Alt+Enter */
-                    if (!e.repeat && scancode == 66 && !(mod & 0x0FC3)) mkwvk_overlay_toggle();   /* F9: the display-list viewer */
-                    else if (panel_on) panel_send(MKWVK_OVL_KEY, &e);
+                    if (!e.repeat && scancode == 66 && !(mod & 0x0FC3)) renderer_overlay_toggle();   /* F9: the display-list viewer */
+                    else if (panel_on) panel_send(RENDERER_OVL_KEY, &e);
                     break;
                 }
                 case HOS_SDL_EV_KEY_UP:
-                    if (panel_on) panel_send(MKWVK_OVL_KEY, &e);
+                    if (panel_on) panel_send(RENDERER_OVL_KEY, &e);
                     break;
                 case HOS_SDL_EV_TEXT:
-                    if (panel_on) panel_send(MKWVK_OVL_TEXT, &e);
+                    if (panel_on) panel_send(RENDERER_OVL_TEXT, &e);
                     break;
                 case HOS_SDL_EV_MOUSE_WHEEL:
-                    if (panel_on) panel_send(MKWVK_OVL_WHEEL, &e);
+                    if (panel_on) panel_send(RENDERER_OVL_WHEEL, &e);
                     break;
                 case HOS_SDL_EV_MOUSE_DOWN:
-                    ptr_x = (int32_t)e.x, ptr_y = (int32_t)e.y, ptr_in = 1;
-                    os_atomic_fetch_or(&ptr_held, (int32_t)sdl_button_bit(e.button));
-                    if (panel_on) panel_send(MKWVK_OVL_BUTTON, &e);
+                    if (panel_on) panel_send(RENDERER_OVL_BUTTON, &e);
                     else if (!mouse_captured) mouse_capture(1);
                     break;
                 case HOS_SDL_EV_MOUSE_UP:
-                    ptr_x = (int32_t)e.x, ptr_y = (int32_t)e.y;
-                    os_atomic_fetch_and(&ptr_held, ~(int32_t)sdl_button_bit(e.button));
-                    if (panel_on) panel_send(MKWVK_OVL_BUTTON, &e);
+                    if (panel_on) panel_send(RENDERER_OVL_BUTTON, &e);
                     break;
                 case HOS_SDL_EV_MOUSE_MOTION:
-                    if (!mouse_captured) ptr_x = (int32_t)e.x, ptr_y = (int32_t)e.y, ptr_in = 1;
-                    if (panel_on && !mouse_captured) panel_send(MKWVK_OVL_MOTION, &e);
+                    if (panel_on && !mouse_captured) panel_send(RENDERER_OVL_MOTION, &e);
                     if (mouse_captured) {   /* (SDL3's motion comes in fractions of a pixel: the remainders kept for the next) */
                         static float rx, ry;
                         rx += e.dx, ry += e.dy;
@@ -373,8 +348,8 @@ void hos_display_loop(void) {
                 }
             } while (hos_sdl_poll_event(&e));
         }
-        if (mkwvk_overlay_open() != panel_on) {   /* (the viewer opened or closed: by F9, or by its panel) */
-            panel_on = mkwvk_overlay_open();
+        if (renderer_overlay_open() != panel_on) {   /* (the viewer opened or closed: by F9, or by its panel) */
+            panel_on = renderer_overlay_open();
             if (panel_on) mouse_capture(0);
             hos_sdl_text_input(window, panel_on);
         }

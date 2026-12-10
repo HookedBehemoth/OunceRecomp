@@ -605,9 +605,9 @@ void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu h
     barrier(f.cmd, dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, 0,
             VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    const mkwvk::PresentRect rect = src ? mkwvk::present_rect(src->width, src->height, crop, extent.width, extent.height)
-                                        : mkwvk::PresentRect{0, 0, 0, 0};
-    const mkwvk::PresentSourceRect from = src ? mkwvk::present_source_rect(src->width, src->height, crop) : mkwvk::PresentSourceRect{};
+    const hsd::PresentRect rect = src ? hsd::present_rect(src->width, src->height, crop, extent.width, extent.height)
+                                        : hsd::PresentRect{0, 0, 0, 0};
+    const hsd::PresentSourceRect from = src ? hsd::present_source_rect(src->width, src->height, crop) : hsd::PresentSourceRect{};
     const bool bars = !src || !from.w || !from.h || rect.x || rect.y || rect.w != extent.width || rect.h != extent.height;
     if (bars) {
         vkCmdClearColorImage(f.cmd, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &kBlack, 1, &range);

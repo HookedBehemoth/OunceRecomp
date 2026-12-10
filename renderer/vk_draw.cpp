@@ -55,7 +55,7 @@ void arena_reset(Arena* a) {
     if (a) a->cur = 0, a->used = 0;
 }
 
-bool deferred_check;   // (debug.deferredcheck: set by mkwvk_init, once the host is known)
+bool deferred_check;   // (debug.deferredcheck: set by renderer_init, once the host is known)
 
 namespace {
 

@@ -407,8 +407,6 @@ void hos_bind(int set, int button, int slot, int code) {
     }
 }
 
-static volatile int32_t pad_raw_now;   /* the gamepads' inputs at the last read, 1 << HOS_PAD_* */
-uint32_t hos_pad_raw(void) { return (uint32_t)pad_raw_now; }
 
 /* A stick axis cut at the dead zone (pad_sdl.c): zone 0 is 7849 (~24%, XInput's own), 1 to 5 5%, 10%, 15%, 20%, 30%.
    Per axis: the game's own dead zone still follows */
@@ -438,7 +436,6 @@ static void pads_read(uint64_t *buttons, int32_t stick[4]) {
         if (n != was) hos_log("hid: %d controller%s through SDL", n, n == 1 ? "" : "s");
         was = n;
     }
-    os_atomic_store(&pad_raw_now, (int32_t)raw);
     /* Back and Start together open the Insert menu (gpu/legacy/vk/vk_menu.cpp, for pads whose Home button the system
        keeps): they reach the game only one at a time */
     const uint64_t chord = 1ULL << HOS_PAD_BACK | 1ULL << HOS_PAD_START;

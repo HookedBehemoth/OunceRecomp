@@ -18,7 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-void mkwvk_stats(int64_t *draws, int64_t *skipped, int64_t *pipelines);   /* (the back end's: renderer/api/vk_api.h) */
+void renderer_stats(int64_t *draws, int64_t *skipped, int64_t *pipelines);   /* (the back end's: renderer/api/vk_api.h) */
 double hos_log_seconds(void);   /* (hos_thread.c: the log's seconds since the process started) */
 #include "game_hooks.h"   /* (game_clock: the game's clock in 1/60 s) */
 
@@ -304,7 +304,7 @@ void hos_bench_present(int64_t now) {
     static int npart0;
     if (state == DONE) return;
     int64_t draws, waiting, jobs;
-    mkwvk_stats(&draws, &waiting, &jobs);
+    renderer_stats(&draws, &waiting, &jobs);
     nvn_handle_stats ls;
     nvn_handle_get_stats(&ls);
     const int64_t reads = __atomic_load_n(&fs_reads, __ATOMIC_RELAXED);

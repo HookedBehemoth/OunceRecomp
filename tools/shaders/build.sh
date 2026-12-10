@@ -11,7 +11,7 @@ clang++ -std=c++20 -O2 -Wall -o "$out/spvlate" "$src/spvlate.cpp"
 echo "built $out/spvlate"
 if ls "$root"/work/renderer/third_party/eden/libdx_eden.a > /dev/null 2>&1; then
         clang++ -std=c++20 -O1 -g0 -fPIC -D_GNU_SOURCE -include algorithm -include cstdio -include cstdlib -include cstring \
-        -include functional -include string -include vector -Wno-everything -DVK_NO_PROTOTYPES -DMKWVK_INCLUDES=2 \
+        -include functional -include string -include vector -Wno-everything -DVK_NO_PROTOTYPES \
         -I"$root/third_party/eden/compat" -I"$root/third_party/eden" -I"$root/third_party/sirit/include" -I"$root/third_party/sirit/src" -I"$root/runtime/os" \
         -I"$root/third_party/SPIRV-Headers/include" -I"$root/third_party/SPIRV-Headers/include/spirv/unified1" \
         -c "$src/meshtool.cpp" -o "$out/meshtool.o"
@@ -19,7 +19,7 @@ if ls "$root"/work/renderer/third_party/eden/libdx_eden.a > /dev/null 2>&1; then
     echo "built $out/meshtool"
     for t in cbufreads; do   # (the constant-buffer words a stage reads: the pass verifier's, tools/shaders/cbufreads.cpp)
         clang++ -std=c++20 -O1 -g0 -fPIC -D_GNU_SOURCE -include algorithm -include cstdio -include cstdlib -include cstring \
-            -include functional -include string -include vector -Wno-everything -DVK_NO_PROTOTYPES -DMKWVK_INCLUDES=2 \
+            -include functional -include string -include vector -Wno-everything -DVK_NO_PROTOTYPES \
             -I"$root/third_party/eden/compat" -I"$root/third_party/eden" -I"$root/third_party/sirit/include" -I"$root/third_party/sirit/src" -I"$root/runtime/os" \
             -I"$root/third_party/SPIRV-Headers/include" -I"$root/third_party/SPIRV-Headers/include/spirv/unified1" \
             -c "$src/$t.cpp" -o "$out/$t.o"

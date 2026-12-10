@@ -36,7 +36,7 @@ void validation_instance_made(VkInstance instance);
 void validation_stats(char* out, size_t cap);
 
 // ---- strict ----
-extern bool strict_enabled;   // (debug.strict: set by mkwvk_init)
+extern bool strict_enabled;   // (debug.strict: set by renderer_init)
 inline bool strict_on() { return strict_enabled; }
 /// A rule-2 event. reason: a fixed string, the event's kind (the known list matches it); where: what and where, as printf.
 /// Cheap when strict is off: one test (the callers count the event themselves, as before).

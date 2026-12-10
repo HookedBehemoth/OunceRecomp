@@ -17,7 +17,7 @@ namespace hsd {
 
 /// (present) a present asks for the viewer's turn
 extern std::atomic<bool> dlview_armed;
-/// (mkwvk_start) the settings: debug.dlist_view arms the viewer for its frame
+/// (renderer_start) the settings: debug.dlist_view arms the viewer for its frame
 void dlview_init();
 /// (dlist_present) the viewer's frame, captured: held, its lists referenced again
 void dlview_frame(const DlFrame& f);

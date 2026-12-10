@@ -10,8 +10,8 @@
    Here there is always one device of each kind (as on the console, whose microphone is always there). The started streams
    of one format share a source: one microphone opened once, through SDL3
    (runtime/media/hos_sdl.c), converted to that format; what it records goes to each stream's own buffer, the newest capacity's
-   worth kept. Which one is the Insert menu's choice (gpu/legacy/vk/vk_menu.cpp, Gameplay: Microphone), told by hos_mic_select:
-   off, the system's default, or a microphone by its name. One that is not there, does not open, stops sending, or is no
+   worth kept. Which one is the choice (sel_mode): off, the system's default, or a microphone by its name; with no menu
+   to change it, the system's default. One that is not there, does not open, stops sending, or is no
    longer listed (pulled out: looked for every 5 s, as one pulled out can go on sending zeros): the default stands in for
    it (silence when there is none either) and it is tried again, found by its name in a list made then (it may come back
    under another id), after 3 s, then twice as long each time up to a minute; once it gives sound again the waits start
@@ -70,35 +70,11 @@ static os_rwlock list_lock = OS_RWLOCK_INIT;   /* the device list (the menu's th
 static uint32_t dev_ids[MAX_DEVICES];
 static char dev_names[MAX_DEVICES][128];
 static int dev_count = -1;   /* (-1: not listed yet) */
-static long sel_gen = 1;     /* the menu's choice (hos_mic_select), under list_lock: */
+static long sel_gen = 1;     /* the choice, under list_lock (no menu sets it now): */
 static int sel_mode = 1;     /* (before the menu says: the system's default) */
 static char sel_name[128];
 static int sel_index = -1;
 static int log_on = -1;
-
-/* ---- the devices, for the menu ---- */
-int hos_mic_count(void) {   /* (lists them again: a microphone plugged in since shows; SDL asked without a lock held) */
-    uint32_t ids[MAX_DEVICES];
-    char names[MAX_DEVICES][128];
-    const int n = hos_sdl_mic_list(ids, names, MAX_DEVICES);
-    os_rwlock_lock(&list_lock);
-    memcpy(dev_ids, ids, sizeof ids), memcpy(dev_names, names, sizeof names), dev_count = n;
-    os_rwlock_unlock(&list_lock);
-    return n;
-}
-const char *hos_mic_name(int index) {
-    static char name[128];
-    os_rwlock_lock_shared(&list_lock);
-    snprintf(name, sizeof name, "%s", index >= 0 && index < dev_count ? dev_names[index] : "");
-    os_rwlock_unlock_shared(&list_lock);
-    return name;
-}
-void hos_mic_select(int mode, const char *name, int index) {   /* (the row's choice: taken at the streams' next read) */
-    os_rwlock_lock(&list_lock);
-    sel_mode = mode, sel_index = index, sel_gen++;
-    snprintf(sel_name, sizeof sel_name, "%s", name ? name : "");
-    os_rwlock_unlock(&list_lock);
-}
 
 /* ---- the sources: one microphone (or silence) for the started streams of one format ---- */
 static uint16_t sdl_format(int f) {   /* (SDL_AudioFormat: little-endian, signed) */

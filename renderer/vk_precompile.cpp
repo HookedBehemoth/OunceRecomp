@@ -1,7 +1,7 @@
 // Shaders ahead of the game: the shader pack beside the executable (shaders.pack, made by the builder from the romfs,
 // ounce/shaders) read, and each of its programs made as its first draw or dispatch would make it (vk_shader.h
 // shader_precompile), into the program and compute caches and the driver binaries. Two ways in:
-// - the game's --precompile (mkwvk_precompile): every program on every core, the build's last step, so the first boot is
+// - the game's --precompile (renderer_precompile): every program on every core, the build's last step, so the first boot is
 //   warm;
 // - at every start (shader_warm): when the caches' stamp (the translator, the device, the driver's binary UUID and
 //   version) is not the one the last complete precompile wrote into ounce_renderer_shaders.stamp, as after a driver
@@ -199,15 +199,20 @@ void shader_warm() {
 }  // namespace hsd
 
 /// The game's --precompile: the device made (no window, no game), then every program of the pack beside the executable
-/// on every core; progress(done, of, translated, kept, failed) as they finish. 0 when the pack was made whole
-extern "C" int mkwvk_precompile(void (*progress)(int done, int of, int made, int kept, int failed)) {
+/// on every core; "@@shaders <done> <of> <translated> <kept> <failed>" on stdout as they finish (the builder's progress).
+/// 0 when the pack was made whole
+static void progress(int done, int of, int made, int kept, int failed) {
+    std::printf("@@shaders %d %d %d %d %d\n", done, of, made, kept, failed);
+    std::fflush(stdout);
+}
+extern "C" int renderer_precompile(void) {
     using namespace hsd;
-    if (!mkwvk_init()) return logf("direct: precompile: the device was not made"), 1;
+    if (!renderer_init()) return logf("direct: precompile: the device was not made"), 1;
     const uint64_t size = pack_size();
     if (!size) return logf("direct: precompile: no shader pack %s", pack_path().c_str()), 1;
     const std::string want = stamp_text(size);
     if (read_text(stamp_path()) == want) {
-        if (progress) progress(0, 0, 0, 0, 0);   // (nothing to do)
+        progress(0, 0, 0, 0, 0);   // (nothing to do)
         return logf("direct: precompile: the caches hold the shader pack's programs"), 0;
     }
     Pack p;
@@ -224,10 +229,10 @@ extern "C" int mkwvk_precompile(void (*progress)(int done, int of, int made, int
         });
     for (int last = -1; c.done.load() < (int)p.programs.size();) {
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
-        if (progress && c.done.load() != last) progress(last = c.done.load(), (int)p.programs.size(), c.made.load(), c.kept.load(), c.failed.load());
+        if (c.done.load() != last) progress(last = c.done.load(), (int)p.programs.size(), c.made.load(), c.kept.load(), c.failed.load());
     }
     for (auto& t : ts) t.join();
-    if (progress) progress((int)p.programs.size(), (int)p.programs.size(), c.made.load(), c.kept.load(), c.failed.load());
+    progress((int)p.programs.size(), (int)p.programs.size(), c.made.load(), c.kept.load(), c.failed.load());
     shader_cache_index();
     write_text(stamp_path(), want);
     logf("direct: precompile: %zu programs in %.1f s on %u threads: %d translated, %d kept, %d failed, %d not drawn",

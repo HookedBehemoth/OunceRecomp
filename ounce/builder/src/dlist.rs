@@ -37,7 +37,7 @@ pub struct Names {
 
 /// The NVN procs', the renderer's and the capture's own frames: not who issued the command
 fn plumbing(f: &str) -> bool {
-    const P: &[&str] = &["hsd::", "gpu_", "hr_nvn", "nvn", "Nvn", "call_", "dlist", "mkwvk", "rx_", "backtrace", "hos_", "(anonymous namespace)::call", "std::", "__"];
+    const P: &[&str] = &["hsd::", "gpu_", "hr_nvn", "nvn", "Nvn", "call_", "dlist", "renderer_", "rx_", "backtrace", "hos_", "(anonymous namespace)::call", "std::", "__"];
     P.iter().any(|p| f.starts_with(p))
 }
 

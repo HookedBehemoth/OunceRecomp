@@ -30,7 +30,7 @@ int nvn_guest_frames(uint64_t *out, int n);
    (at most cap), the guest's frames (at most *nframes, set to the count); the count of labels */
 extern volatile int32_t hos_issuer_armed;
 int hos_issuer_get(int *libs, const char **labels, int cap, uint64_t *frames, int *nframes);
-/* the window (runtime/media/display_sdl.c), for mkwvk_start(1): its Vulkan surface made (SDL_Vulkan_CreateSurface: X11
+/* the window (runtime/media/display_sdl.c), for renderer_start(1): its Vulkan surface made (SDL_Vulkan_CreateSurface: X11
    or Wayland; instance a VkInstance, surface_out a VkSurfaceKHR *), 1 if made; its size in pixels */
 int hos_window_vulkan_surface(void *instance, void *surface_out);
 void hos_window_pixel_size(int *width, int *height);

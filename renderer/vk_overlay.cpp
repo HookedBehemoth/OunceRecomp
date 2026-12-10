@@ -27,7 +27,7 @@ using clk = std::chrono::steady_clock;
 
 // ---- the input, from the window's loop (main thread), taken at the next panel frame
 std::mutex in_mu;
-std::vector<MkwVkOverlayEvent> inbox;
+std::vector<RendererOverlayEvent> inbox;
 
 ImGuiKey key_of(int sc) {   // (SDL's scancodes, USB HID usages)
     if (sc >= 4 && sc <= 29) return (ImGuiKey)(ImGuiKey_A + (sc - 4));
@@ -66,28 +66,28 @@ ImGuiKey key_of(int sc) {   // (SDL's scancodes, USB HID usages)
 }
 
 void feed(ImGuiIO& io) {
-    std::vector<MkwVkOverlayEvent> evs;
+    std::vector<RendererOverlayEvent> evs;
     {
         std::lock_guard lk(in_mu);
         evs.swap(inbox);
     }
-    for (const MkwVkOverlayEvent& e : evs) {
+    for (const RendererOverlayEvent& e : evs) {
         switch (e.kind) {
-        case MKWVK_OVL_MOTION: io.AddMousePosEvent(e.x, e.y); break;
-        case MKWVK_OVL_LEAVE: io.AddMousePosEvent(-FLT_MAX, -FLT_MAX); break;
-        case MKWVK_OVL_BUTTON:
+        case RENDERER_OVL_MOTION: io.AddMousePosEvent(e.x, e.y); break;
+        case RENDERER_OVL_LEAVE: io.AddMousePosEvent(-FLT_MAX, -FLT_MAX); break;
+        case RENDERER_OVL_BUTTON:
             io.AddMousePosEvent(e.x, e.y);
             if (e.button >= 1 && e.button <= 3) io.AddMouseButtonEvent(e.button == 1 ? 0 : e.button == 3 ? 1 : 2, e.down != 0);
             break;
-        case MKWVK_OVL_WHEEL: io.AddMouseWheelEvent(0, e.wheel); break;
-        case MKWVK_OVL_KEY:
+        case RENDERER_OVL_WHEEL: io.AddMouseWheelEvent(0, e.wheel); break;
+        case RENDERER_OVL_KEY:
             io.AddKeyEvent(ImGuiMod_Ctrl, (e.mod & 0x00C0) != 0);
             io.AddKeyEvent(ImGuiMod_Shift, (e.mod & 0x0003) != 0);
             io.AddKeyEvent(ImGuiMod_Alt, (e.mod & 0x0300) != 0);
             io.AddKeyEvent(ImGuiMod_Super, (e.mod & 0x0C00) != 0);
             if (const ImGuiKey k = key_of(e.scancode); k != ImGuiKey_None) io.AddKeyEvent(k, e.down != 0);
             break;
-        case MKWVK_OVL_TEXT: io.AddInputCharactersUTF8(e.text); break;
+        case RENDERER_OVL_TEXT: io.AddInputCharactersUTF8(e.text); break;
         default: break;
         }
     }
@@ -432,9 +432,9 @@ void overlay_forget() {
 
 }  // namespace hsd
 
-extern "C" int mkwvk_overlay_toggle(void) { return hsd::dlview_toggle() ? 1 : 0; }
-extern "C" int mkwvk_overlay_open(void) { return hsd::dlview_armed.load(std::memory_order_relaxed) ? 1 : 0; }
-extern "C" void mkwvk_overlay_event(const MkwVkOverlayEvent* e) {
+extern "C" int renderer_overlay_toggle(void) { return hsd::dlview_toggle() ? 1 : 0; }
+extern "C" int renderer_overlay_open(void) { return hsd::dlview_armed.load(std::memory_order_relaxed) ? 1 : 0; }
+extern "C" void renderer_overlay_event(const RendererOverlayEvent* e) {
     if (!e || !hsd::dlview_armed.load(std::memory_order_relaxed)) return;
     std::lock_guard lk(hsd::in_mu);
     if (hsd::inbox.size() < 4096) hsd::inbox.push_back(*e);
