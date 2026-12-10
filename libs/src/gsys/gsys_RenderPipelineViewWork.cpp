@@ -1,8 +1,8 @@
 // The pipeline's view work (one thread's share of every view's work items and clocks)
-#include <atomic>
 #include <limits>
 
 #include "gsys/gsys_RenderPipeline.h"
+#include "nn/os/os_Atomic.h"
 
 namespace gsys {
 
@@ -34,7 +34,7 @@ void RenderPipeline::RunViewWork() {
         RmViewRecord& view = pViews[k];
         if ((view.flags54dc & RmViewRecord::Flag54dc_Phases) == 0) continue;
         const u32 slot = view.viewSlot;
-        std::atomic_ref<u32> claim(pClaims[claimLimit > slot ? slot : 0u].work);
+        nn::os::AtomicRef<u32> claim(pClaims[claimLimit > slot ? slot : 0u].work);
         for (s32 index = static_cast<s32>(claim.fetch_add(1)); index < workItemCount + 2;
              index = static_cast<s32>(claim.fetch_add(1))) {
             if (index < workItemCount) {

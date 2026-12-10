@@ -135,8 +135,8 @@ void InitJob(engine::Job& job) { nn::os::InitializeLightEvent(&job.doneEvent, fa
 
 namespace engine {
 // (a handle's job's release, HandleJob::ReleaseHandle, which a pool job's run may call: never here)
-void WaitForChange(std::atomic_ref<u64>, u64&, u64) {}
-void WakeWaiters(std::atomic_ref<u64>, u64&) {}
+void WaitForChange(nn::os::AtomicRef<u64>, u64&, u64) {}
+void WakeWaiters(nn::os::AtomicRef<u64>, u64&) {}
 void JobQueue::Lock() { ++g_Locks; }
 void JobQueue::Unlock() { ++g_Unlocks; }
 void Job::RunQueued() {}

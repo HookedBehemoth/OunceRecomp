@@ -2126,8 +2126,8 @@ static engine::res::ResourceListener s_TestListener;
 engine::res::ResourceListener* engine::res::s_pResourceListener = &s_TestListener;
 
 namespace engine {
-void WaitForChange(std::atomic_ref<u64>, u64&, u64) {}
-void WakeWaiters(std::atomic_ref<u64>, u64&) { ++g_Wakes; }
+void WaitForChange(nn::os::AtomicRef<u64>, u64&, u64) {}
+void WakeWaiters(nn::os::AtomicRef<u64>, u64&) { ++g_Wakes; }
 }  // namespace engine
 namespace engine::res {
 const ResourceFactory* CastFactory(const Factory* pFactory) {

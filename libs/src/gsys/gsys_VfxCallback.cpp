@@ -3,7 +3,6 @@
 #include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 
-#include <atomic>
 #include <bit>
 #include <cstring>
 #include <iterator>
@@ -16,6 +15,7 @@
 #include "gsys/gsys_VfxDraw.h"
 #include "gsys/gsys_VfxSystemBind.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_Memory.h"
@@ -402,7 +402,7 @@ void VfxSystemCallback::OnEmitterSetDestroy(nn::vfx::EmitterSet* pSet, const nn:
     auto* pData = static_cast<VfxSetUserData*>(pSet->GetUserData());
     if (pData == nullptr) return;
     VfxSetUserDataOwner* pOwner = pData->pOwner;
-    const s32 count = std::atomic_ref<s32>(pOwner->referenceCount).fetch_sub(1);
+    const s32 count = nn::os::AtomicRef<s32>(pOwner->referenceCount).fetch_sub(1);
     if (count == 1 && pOwner->referenceCount == 0) GetSetHeap().Free(pOwner);
     pData->pOwner = nullptr;
     GetSetHeap().Free(pData);

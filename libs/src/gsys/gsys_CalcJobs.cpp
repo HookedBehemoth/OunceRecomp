@@ -1,8 +1,8 @@
 // The calc's jobs: what each thread runs of a frame's start, its views and its culls
-#include <atomic>
 
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_VfxDraw.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Thread.h"
 #include "nn/util/util_Hash.h"
 
@@ -12,15 +12,15 @@ namespace {
 
 /// Sets the bit; true when it was not set
 bool Claim(u32& bits, u32 bit) {
-    return (std::atomic_ref<u32>(bits).fetch_or(bit) & bit) == 0;
+    return (nn::os::AtomicRef<u32>(bits).fetch_or(bit) & bit) == 0;
 }
 
 void SetBit(u32& bits, u32 bit) {
-    std::atomic_ref<u32>(bits).fetch_or(bit);
+    nn::os::AtomicRef<u32>(bits).fetch_or(bit);
 }
 
 bool HasBit(u32& bits, u32 bit) {
-    return (std::atomic_ref<u32>(bits).load() & bit) != 0;
+    return (nn::os::AtomicRef<u32>(bits).load() & bit) != 0;
 }
 
 u32 GetBit(s32 pipeline) {
@@ -30,31 +30,31 @@ u32 GetBit(s32 pipeline) {
 }  // namespace
 
 bool RenderPipeline::BeginClaimedViews() {
-    s32 claim = std::atomic_ref<s32>(viewClaims).fetch_add(1);
+    s32 claim = nn::os::AtomicRef<s32>(viewClaims).fetch_add(1);
     const s32 count = viewCount;
     if (claim == 0 && count == 0) return true;
     if (claim >= count) return false;
     s32 done = 0;
-    for (; claim < count; claim = std::atomic_ref<s32>(viewClaims).fetch_add(1)) {
+    for (; claim < count; claim = nn::os::AtomicRef<s32>(viewClaims).fetch_add(1)) {
         BeginView(claim);
         ++done;
     }
-    if (std::atomic_ref<s32>(viewsDone).fetch_add(done) != count - done) return false;
-    std::atomic_ref<u32>(flags3b1c).fetch_or(Flag3b1c_ViewsBegan);
+    if (nn::os::AtomicRef<s32>(viewsDone).fetch_add(done) != count - done) return false;
+    nn::os::AtomicRef<u32>(flags3b1c).fetch_or(Flag3b1c_ViewsBegan);
     return true;
 }
 
 bool RenderPipeline::RunViewStarts() {
-    s32 claim = std::atomic_ref<s32>(viewStartClaims).fetch_add(1);
+    s32 claim = nn::os::AtomicRef<s32>(viewStartClaims).fetch_add(1);
     if (claim >= ViewStart_Count) return false;
     s32 done = 0;
-    for (; claim < ViewStart_Count; claim = std::atomic_ref<s32>(viewStartClaims).fetch_add(1)) {
+    for (; claim < ViewStart_Count; claim = nn::os::AtomicRef<s32>(viewStartClaims).fetch_add(1)) {
         if (claim == ViewStart_Views) BeginViews();
         if (claim == ViewStart_Changes) CheckSceneChanges();
         ++done;
     }
-    if (std::atomic_ref<s32>(viewStartsDone).fetch_add(done) != ViewStart_Count - done) return false;
-    std::atomic_ref<u32>(flags3b1c).fetch_or(Flag3b1c_ViewsStarted);
+    if (nn::os::AtomicRef<s32>(viewStartsDone).fetch_add(done) != ViewStart_Count - done) return false;
+    nn::os::AtomicRef<u32>(flags3b1c).fetch_or(Flag3b1c_ViewsStarted);
     return true;
 }
 

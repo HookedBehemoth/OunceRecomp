@@ -1,5 +1,6 @@
 // The SDK's general heap, on the host: a first-fit list of free blocks, sorted by address and merged when freed.
 #include "nn/mem/mem_StandardAllocator.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_MinMax.h"
 
 #include <cstdint>
@@ -28,11 +29,11 @@ struct StandardAllocator::FreeBlock {
 };
 
 void StandardAllocator::Lock() const {
-    while (m_Lock.exchange(1, std::memory_order_acquire) != 0) {
+    while (m_Lock.exchange(1, nn::os::MemoryOrder_Acquire) != 0) {
     }
 }
 
-void StandardAllocator::Unlock() const { m_Lock.store(0, std::memory_order_release); }
+void StandardAllocator::Unlock() const { m_Lock.store(0, nn::os::MemoryOrder_Release); }
 
 void StandardAllocator::Initialize(void* pMemory, size_t size) {
     const u64 begin = AlignUp(reinterpret_cast<uintptr_t>(pMemory), Granule);

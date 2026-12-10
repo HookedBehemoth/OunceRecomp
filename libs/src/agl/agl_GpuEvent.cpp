@@ -1,10 +1,9 @@
 #include "agl/agl_GpuEvent.h"
 
-#include <atomic>
-
 #include "agl/agl_JobWork.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 
@@ -30,10 +29,10 @@ u32 GetFrame() { return (static_cast<FrameCounter*>(hr_pFrameCounter))->frame; }
 
 s32 GpuEventManager::TakeValue() {
     EventCounter& counter = *static_cast<EventCounter*>(hr_pEventCounter);
-    return std::atomic_ref<s32>(counter.values).fetch_add(1, std::memory_order_relaxed);
+    return nn::os::AtomicRef<s32>(counter.values).fetch_add(1, nn::os::MemoryOrder_Relaxed);
 }
 
-s32 GpuEventManager::TakeEvent() { return std::atomic_ref<s32>(eventsTaken).fetch_add(1, std::memory_order_relaxed); }
+s32 GpuEventManager::TakeEvent() { return nn::os::AtomicRef<s32>(eventsTaken).fetch_add(1, nn::os::MemoryOrder_Relaxed); }
 
 void GpuEventManager::Wait(DrawHolder& holder, u16 event, u32 value) const {
     constexpr u32 kWaitEqual = 0;

@@ -41,8 +41,8 @@ agl::TextureDataMgr* agl::s_pTextureDataMgr = &g_Textures;
 
 // The resource system's job queue and the game's waits (a texture file's handle is let go: nothing is pending)
 namespace engine {
-void WaitForChange(std::atomic_ref<u64>, u64&, u64) {}
-void WakeWaiters(std::atomic_ref<u64>, u64&) {}
+void WaitForChange(nn::os::AtomicRef<u64>, u64&, u64) {}
+void WakeWaiters(nn::os::AtomicRef<u64>, u64&) {}
 }  // namespace engine
 namespace engine::res {
 void* GetThreadContext(ThreadContextTable*) { return nullptr; }   // no thread has a context

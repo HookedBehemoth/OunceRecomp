@@ -4,6 +4,7 @@
 #include <iterator>
 
 #include "engine/engine_Calls.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
@@ -12,7 +13,6 @@
 #include "tera/tera_Height.h"
 #include "tera/tera_System.h"
 
-#include <atomic>
 #include "nn/util/util_Memory.h"
 #include "tera/tera_GroundSelect.h"
 
@@ -489,7 +489,7 @@ void Scene::UpdateView(f32 rangeScale, u32 viewIndex, u32 changeMask) {
         // A request is taken (it stays when the scene asks for an update every frame).
         u32 expected = 1;
         const u32 next = (flags & static_cast<u32>(SceneFlag::kUpdateAlways)) != 0 ? 1 : 0;
-        const bool requested = std::atomic_ref<u32>(entry.update_request).compare_exchange_strong(expected, next);
+        const bool requested = nn::os::AtomicRef<u32>(entry.update_request).compare_exchange_strong(expected, next);
         if (requested || (System::GetInstance().flags & System::Flag_UpdateViews) == System::Flag_UpdateViews) {
             entry.eye[0] = entry.next_eye[0];
             entry.eye[1] = entry.next_eye[1];

@@ -1,9 +1,9 @@
 // The pre-actors' models: the types' models in the list's group
-#include <atomic>
 
 #include "game/game_PreActorRenderer.h"
 #include "gsys/gsys_ModelGroup.h"
 #include "gsys/gsys_ShapeCull.h"
+#include "nn/os/os_Atomic.h"
 
 namespace game {
 
@@ -34,7 +34,7 @@ void PreActorRenderer::FinishList(u32 listIndex, s32 recordCount, const PreActor
         listCallback.Invoke(hasRecords ? list.records.data() : nullptr, hasRecords ? recordCount : 0);
     }
 
-    std::atomic_ref<u32> flags(flags600);
+    nn::os::AtomicRef<u32> flags(flags600);
     u32 old = flags.load();
     while ((old & (Flag600_Unk7 | Flag600_NoModels)) == Flag600_Unk7) {
         if (flags.compare_exchange_weak(old, old & ~(Flag600_Unk7 | Flag600_NoModels))) break;

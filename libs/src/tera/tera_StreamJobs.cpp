@@ -1,5 +1,5 @@
-#include <atomic>
 
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Hash.h"
 #include "tera/tera_System.h"
 
@@ -259,7 +259,7 @@ void StreamManager::RetireTexture(StreamTexture* texture, u32 noticeFlags) {
     SetBits(texture->state, StreamTexture::State_Released);
     all_textures.pushFront(texture);
     if (StreamTexture** at = present_queue.Find(*texture)) present_queue.Erase(at);
-    std::atomic_ref<u32>(failed_allocations).exchange(0);
+    nn::os::AtomicRef<u32>(failed_allocations).exchange(0);
     nn::os::UnlockMutex(&mutex);
 }
 

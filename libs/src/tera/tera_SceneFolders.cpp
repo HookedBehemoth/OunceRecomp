@@ -1,8 +1,8 @@
-#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <new>
 
+#include "nn/os/os_Atomic.h"
 #include "sead/sead_Delegate1.h"
 #include "tera/tera_Node.h"
 #include "tera/tera_Path.h"
@@ -39,7 +39,7 @@ private:
 };
 
 void SetFlag(Resource& resource, ResourceFlag flag) {
-    std::atomic_ref<u32>(resource.flags).fetch_or(static_cast<u32>(flag));
+    nn::os::AtomicRef<u32>(resource.flags).fetch_or(static_cast<u32>(flag));
 }
 
 u32 SetFlagIf(u32 flags, SceneFlag flag, bool isSet) {

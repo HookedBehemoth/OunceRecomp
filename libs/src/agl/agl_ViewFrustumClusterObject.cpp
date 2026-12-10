@@ -1,7 +1,7 @@
 // An object added to a view's light clusters.
-#include <atomic>
 
 #include "agl/agl_ViewFrustumCluster.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
@@ -52,11 +52,11 @@ void ViewFrustumCluster::AddObject(u32 type, u32 index, const nn::util::Float4& 
     }
 
     // (several threads add at once)
-    const u32 slot = std::atomic_ref<u32>(pCounters[type < counterCount ? type : 0]).fetch_add(1);
+    const u32 slot = nn::os::AtomicRef<u32>(pCounters[type < counterCount ? type : 0]).fetch_add(1);
     auto* pIndices = reinterpret_cast<u32*>(indexBlock.GetMemberData(0));
     pIndices[type * kMaxObjects + slot] = index;
 
-    std::atomic_ref<u32> nearest(depthMinMm), farthest(depthMaxMm);
+    nn::os::AtomicRef<u32> nearest(depthMinMm), farthest(depthMaxMm);
     const u32 begin = ToMm(-viewZ - radius), end = ToMm(radius - viewZ) + 1;
     for (u32 seen = nearest.load(); begin < seen && !nearest.compare_exchange_weak(seen, begin);) {}
     for (u32 seen = farthest.load(); end > seen && !farthest.compare_exchange_weak(seen, end);) {}

@@ -1,10 +1,10 @@
 // A placement's state: whether an area excludes it, its state's reset, the notes that it comes or goes, the game data's
 // flags
 #include <algorithm>
-#include <atomic>
 #include <iterator>
 
 #include "game/game_ActorJudge.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 
 namespace game {
@@ -60,7 +60,7 @@ bool IsHidden(const ActorSlot& slot) {
 
 ActorStateResult TryResetActorState(ActorSlot& slot, u32 mode, u32* pOld, u32* pNew) {
     const u32 kept = mode == 0 ? ~ActorSlot::Flag98_StateMask : ~ActorSlot::Flag98_StateMask | ActorSlot::Flag98_Unk7;
-    std::atomic_ref<u32> flags(slot.flags98);
+    nn::os::AtomicRef<u32> flags(slot.flags98);
     u32 old = flags.load();
     do {
         if ((old & ActorSlot::Flag98_KeepsStateMask) != 0) return ActorStateResult::kKept;
@@ -136,7 +136,7 @@ ActorStateResult ResetActorState(ActorSlot& slot, u32 mode) {
     u32 newFlags = 0;
     const ActorStateResult result = TryResetActorState(slot, mode, &oldFlags, &newFlags);
     if (result != ActorStateResult::kReset) return result;
-    std::atomic_ref<u32>(slot.flags98).fetch_or(ActorSlot::Flag98_Placed);
+    nn::os::AtomicRef<u32>(slot.flags98).fetch_or(ActorSlot::Flag98_Placed);
     if ((oldFlags & ActorSlot::Flag98_HiddenMask) != 0 && (newFlags & ActorSlot::Flag98_HiddenMask) == 0) {
         NotifyActorShown(slot);
     }

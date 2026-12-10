@@ -1,7 +1,8 @@
 #pragma once
 
-#include <atomic>
+#include <cstddef>
 
+#include "nn/os/os_Atomic.h"
 #include "nn/types.h"
 
 namespace nn::mem {
@@ -44,7 +45,7 @@ private:
 
     u8 m_IsInitialized = 0;                   // +0x00 (the byte the vfx heap's dtor tests)
     u8 m_Reserved01[3] = {};
-    mutable std::atomic<u32> m_Lock{0};       // +0x04
+    mutable nn::os::Atomic<u32> m_Lock{0};       // +0x04
     u8* m_pMemory = nullptr;                  // +0x08
     u64 m_Size = 0;                           // +0x10
     FreeBlock* m_pFreeList = nullptr;         // +0x18, by address

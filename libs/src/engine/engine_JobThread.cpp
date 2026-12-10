@@ -1,11 +1,11 @@
 // A queue thread's loop and a job's run: taken, run, completed and settled (f_836e9140 = thread_resource_calc's loop,
 // f_801b8730, f_801bce70, f_836e9bf0, job_run_on_thread); the engine's runs of a job that tells its group (job_tell_group,
 // job_pool_run) and its groups (job_function_group_tell, job_member_group_tell)
-#include <atomic>
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_Job.h"
 #include "engine/engine_Resource.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_MessageQueue.h"
 #include "nn/os/os_Thread.h"
@@ -91,7 +91,7 @@ void Job::Settle() {
         flags &= static_cast<u8>(~Flag_Waited);
         nn::os::SignalLightEvent(&doneEvent);
     }
-    std::atomic_thread_fence(std::memory_order_release);
+    nn::os::AtomicThreadFence(nn::os::MemoryOrder_Release);
     flags |= Flag_Ran;
 }
 
@@ -147,7 +147,7 @@ void JobThread::Calc(u64 message) {
         s32 partner = -1;
         pRunner->Lock();
         flags &= static_cast<u8>(~Flag_TakesNoWake);
-        std::atomic_thread_fence(std::memory_order_seq_cst);
+        nn::os::AtomicThreadFence(nn::os::MemoryOrder_SeqCst);
         if (static_cast<s32>(pRunner->queued.count) > 0) {
             Job* pTaken = nullptr;
             pRunner->TakeJob(&pTaken, this);
@@ -183,7 +183,7 @@ void JobThread::Calc(u64 message) {
         pRunner->Unlock();
         JobDoneResult result = {s_JobDoneResultVirtuals};
         pRan->Complete(result);
-        std::atomic_thread_fence(std::memory_order_release);
+        nn::os::AtomicThreadFence(nn::os::MemoryOrder_Release);
 
         pRunner->Lock();
         pRunner->OnJobRan(&wakes, pRan->priority, this);
@@ -193,7 +193,7 @@ void JobThread::Calc(u64 message) {
         flags &= static_cast<u8>(~Flag_Busy);
         pRunner->Signal();
         flags &= static_cast<u8>(~Flag_TakesNoWake);
-        std::atomic_thread_fence(std::memory_order_seq_cst);
+        nn::os::AtomicThreadFence(nn::os::MemoryOrder_SeqCst);
         const u32 left = pRunner->queued.count;
         flags = left != 0 ? static_cast<u8>(flags | Flag_TakesNoWake) : static_cast<u8>(flags & ~Flags_Looking);
         pRunner->Unlock();

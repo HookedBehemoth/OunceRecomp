@@ -3,13 +3,13 @@
 // from a source (f_801b6d70, f_836d5cd0), its file's size from its pack or the manager's device (f_801b61a0), whether a
 // probed unit's file is found (f_801b23b0), the paths a unit's file is tried at (f_836e5fe0) and its read (f_801b7d30);
 // work/handover/asset-loading.md
-#include <atomic>
 #include <cstring>
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_Job.h"
 #include "engine/engine_Resource.h"
 #include "nn/fs/fs_Priority.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_ReaderWriterLock.h"
@@ -333,8 +333,8 @@ sead::Heap* ResourceMgr::AllocateUnitMemory(const UnitMemoryDesc& desc) {
     }
     if (desc.countsMemory == 1) {
         const u64 allocated = pAllocator->GetSize();
-        std::atomic_ref<u64>(pFrom->countedSizes[0]).fetch_add(allocated, std::memory_order_relaxed);
-        std::atomic_ref<u64>(pFrom->countedSizes[1]).fetch_add(allocated, std::memory_order_relaxed);
+        nn::os::AtomicRef<u64>(pFrom->countedSizes[0]).fetch_add(allocated, nn::os::MemoryOrder_Relaxed);
+        nn::os::AtomicRef<u64>(pFrom->countedSizes[1]).fetch_add(allocated, nn::os::MemoryOrder_Relaxed);
     }
     return pAllocator;
 }

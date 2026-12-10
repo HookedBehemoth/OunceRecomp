@@ -1,8 +1,7 @@
 #pragma once
 
-#include <atomic>
-
 #include "engine/engine_System.h"
+#include "nn/os/os_Atomic.h"
 
 // A deviation: a place where libs differs from what the game does. Each has a row in games/oot/deviations.tsv (its id,
 // kind, the game's function, what differs and why) and is tagged where it is, so that `grep DEVIATION` lists them and
@@ -12,8 +11,8 @@
 // An id is lowercase words joined by '-'.
 #define OUNCE_DEVIATION(id)                                                       \
     do {                                                                          \
-        static std::atomic<bool> s_deviationRan{false};                           \
-        if (!s_deviationRan.load(std::memory_order_relaxed) &&                    \
-            !s_deviationRan.exchange(true, std::memory_order_relaxed))            \
+        static nn::os::Atomic<bool> s_deviationRan{false};                        \
+        if (!s_deviationRan.load(nn::os::MemoryOrder_Relaxed) &&                  \
+            !s_deviationRan.exchange(true, nn::os::MemoryOrder_Relaxed))          \
             ::engine::DeviationRan(#id);                                          \
     } while (false)

@@ -1,8 +1,8 @@
 // The pipeline's model groups: their updates and the cull of their visible models, shared by the calc threads
-#include <atomic>
 
 #include "gsys/gsys_ModelGroup.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "nn/os/os_Atomic.h"
 #include "sead/sead_PtrArray.h"
 
 namespace gsys {
@@ -36,9 +36,9 @@ void RenderPipeline::CullVisible(ModelGroupNode& first, s32 core) {
 
 void RenderPipeline::CullGroups(RenderViewUpdateArg& arg) {
     const s32 count = sharedGroupCount;
-    s32 claim = std::atomic_ref<s32>(sharedGroupClaims).fetch_add(1);
+    s32 claim = nn::os::AtomicRef<s32>(sharedGroupClaims).fetch_add(1);
     if (claim != 0 || count != 0) {
-        for (; claim < count; claim = std::atomic_ref<s32>(sharedGroupClaims).fetch_add(1)) {
+        for (; claim < count; claim = nn::os::AtomicRef<s32>(sharedGroupClaims).fetch_add(1)) {
             ModelGroup& group = *ppSharedGroups[claim];
             if (group.UpdateFrame()) {
                 u32 order = 0;
@@ -52,18 +52,18 @@ void RenderPipeline::CullGroups(RenderViewUpdateArg& arg) {
         }
         const s32 done = static_cast<s32>(arg.jobCount);
         if (done < 1) return;
-        if (std::atomic_ref<s32>(sharedGroupsDone).fetch_add(done) != count - done) return;
+        if (nn::os::AtomicRef<s32>(sharedGroupsDone).fetch_add(done) != count - done) return;
     }
     arg.unk08 = 1;
 }
 
 bool RenderPipeline::ListVisibleHeads() {
     const s32 count = groupCount;
-    s32 claim = std::atomic_ref<s32>(groupClaims).fetch_add(1);
+    s32 claim = nn::os::AtomicRef<s32>(groupClaims).fetch_add(1);
     if (claim != 0 || count != 0) {
         if (claim >= count) return false;
         s32 done = 0;
-        for (; claim < count; claim = std::atomic_ref<s32>(groupClaims).fetch_add(1)) {
+        for (; claim < count; claim = nn::os::AtomicRef<s32>(groupClaims).fetch_add(1)) {
             ModelGroup& group = *ppGroups[claim];
             const s32 headCount = group.headCount;
             if (group.UpdateFrame() && headCount > 0 && visibleHeadCount + headCount < visibleHeadCapacity) {
@@ -73,13 +73,13 @@ bool RenderPipeline::ListVisibleHeads() {
                         group.LinkVisible(i, pConfigPipeline->viewMask, pConfigPipeline->layerMask, order);
                     if (pFirst == nullptr) continue;
                     pFirst->flags |= ModelGroupNode::Flag_Listed;
-                    const s32 index = std::atomic_ref<s32>(visibleHeadCount).fetch_add(1);
+                    const s32 index = nn::os::AtomicRef<s32>(visibleHeadCount).fetch_add(1);
                     if (index < visibleHeadCapacity) ppVisibleHeads[index] = pFirst;
                 }
             }
             ++done;
         }
-        if (std::atomic_ref<s32>(groupsDone).fetch_add(done) != count - done) return false;
+        if (nn::os::AtomicRef<s32>(groupsDone).fetch_add(done) != count - done) return false;
     }
     SortVisibleHeads();
     return true;
@@ -87,22 +87,22 @@ bool RenderPipeline::ListVisibleHeads() {
 
 void RenderPipeline::CullVisibleHeads(s32 core) {
     const s32 count = visibleHeadCount;
-    s32 claim = std::atomic_ref<s32>(visibleHeadClaims).fetch_add(1);
+    s32 claim = nn::os::AtomicRef<s32>(visibleHeadClaims).fetch_add(1);
     if (claim >= count) return;
     s32 done = 0;
-    for (; claim < count; claim = std::atomic_ref<s32>(visibleHeadClaims).fetch_add(1)) {
+    for (; claim < count; claim = nn::os::AtomicRef<s32>(visibleHeadClaims).fetch_add(1)) {
         CullVisible(*ppVisibleHeads[claim], core);
         ++done;
     }
-    std::atomic_ref<s32>(visibleHeadsDone).fetch_add(done);
+    nn::os::AtomicRef<s32>(visibleHeadsDone).fetch_add(done);
 }
 
 void RenderPipeline::CullSingleGroups(s32 core) {
     const s32 count = singleGroupCount;
-    s32 claim = std::atomic_ref<s32>(singleGroupClaims).fetch_add(1);
+    s32 claim = nn::os::AtomicRef<s32>(singleGroupClaims).fetch_add(1);
     if (claim >= count) return;
     s32 done = 0;
-    for (; claim < count; claim = std::atomic_ref<s32>(singleGroupClaims).fetch_add(1)) {
+    for (; claim < count; claim = nn::os::AtomicRef<s32>(singleGroupClaims).fetch_add(1)) {
         ModelGroup& group = *ppSingleGroups[claim];
         if (group.UpdateFrame()) {
             u32 order = 0;
@@ -111,7 +111,7 @@ void RenderPipeline::CullSingleGroups(s32 core) {
         }
         ++done;
     }
-    std::atomic_ref<s32>(singleGroupsDone).fetch_add(done);
+    nn::os::AtomicRef<s32>(singleGroupsDone).fetch_add(done);
 }
 
 }  // namespace gsys

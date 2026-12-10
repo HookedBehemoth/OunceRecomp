@@ -1,7 +1,7 @@
 #include "gsys/gsys_SceneShadingAnalyzer.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 
-#include <atomic>
 #include <limits>
 
 namespace gsys {
@@ -145,7 +145,7 @@ void SceneShadingAnalyzer::UpdateLight(const RmScene& scene) {
 void SceneShadingAnalyzer::Update(u32 flags) {
     if ((flags & 1) == 0) return;
 
-    std::atomic_ref<u32> state(stateFlags);
+    nn::os::AtomicRef<u32> state(stateFlags);
     const u32 seen = state.load();
     const bool restarts = (seen & State_Restart) != 0;
     const bool restarted = (seen & State_Restarted) != 0;

@@ -11,6 +11,7 @@
 #include "engine/engine_System.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Texture.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_BinaryFormat.h"
 #include "nn/util/util_Memory.h"
 
@@ -397,7 +398,7 @@ void ShaderFile::Finalize(const nn::gfx::Device* pDevice, System* /*pSystem*/) {
         pContainer->Finalize(pDevice);
     }
     pData = nullptr;
-    std::atomic_ref<u32>(reserved18).store(0, std::memory_order_release);
+    nn::os::AtomicRef<u32>(reserved18).store(0, nn::os::MemoryOrder_Release);
     reserved10 = 0;
 }
 

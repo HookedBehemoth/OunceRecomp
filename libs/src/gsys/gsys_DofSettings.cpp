@@ -1,9 +1,8 @@
 #include "gsys/gsys_DofSettings.h"
 
-#include <atomic>
-
 #include "gsys/gsys_PostStage.h"
 #include "gsys/gsys_VfxCallback.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 
 namespace gsys {
@@ -15,7 +14,7 @@ u8 GetLastSlot(u32 mask) {
     return static_cast<u8>(static_cast<s32>(nn::util::math::floor(nn::util::math::log(static_cast<f32>(mask)) * kLog2)));
 }
 
-u32 TakeMask(u32& mask) { return std::atomic_ref<u32>(mask).exchange(0); }
+u32 TakeMask(u32& mask) { return nn::os::AtomicRef<u32>(mask).exchange(0); }
 
 /// Sets a parameter that the context's programs depend on
 template <class T>

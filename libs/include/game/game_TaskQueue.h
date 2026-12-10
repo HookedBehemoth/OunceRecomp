@@ -1,8 +1,7 @@
 #pragma once
 
-#include <atomic>
-
 #include "engine/engine_Waits.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/types.h"
 
 namespace game {
@@ -27,11 +26,11 @@ struct TaskQueue {
     /// False when it is full; waits for a cell that is being popped.
     bool Push(T* pItem) {
         if (pItem == nullptr) return false;
-        std::atomic_ref<u64> position(tail);
+        nn::os::AtomicRef<u64> position(tail);
         u64 index = position.load();
         for (;;) {
             Cell& cell = GetCell(index);
-            std::atomic_ref<u64> sequence(cell.sequence);
+            nn::os::AtomicRef<u64> sequence(cell.sequence);
             const u64 value = sequence.load();
             if (value == index) {
                 if (!position.compare_exchange_strong(index, index + 1)) continue;
@@ -41,7 +40,7 @@ struct TaskQueue {
                 return true;
             }
             if (value < index) {
-                if (index - std::atomic_ref<u64>(head).load() >= GetLapLength()) return false;
+                if (index - nn::os::AtomicRef<u64>(head).load() >= GetLapLength()) return false;
                 engine::WaitForChange(sequence, cell.sequence, value);
             }
             index = position.load();
@@ -50,11 +49,11 @@ struct TaskQueue {
 
     /// Null when it is empty; passes over the removed items.
     T* Pop() {
-        std::atomic_ref<u64> position(head);
+        nn::os::AtomicRef<u64> position(head);
         u64 index = position.load();
         for (;;) {
             Cell& cell = GetCell(index);
-            std::atomic_ref<u64> sequence(cell.sequence);
+            nn::os::AtomicRef<u64> sequence(cell.sequence);
             const u64 value = sequence.load();
             if (value == index + 1) {
                 if (!position.compare_exchange_strong(index, index + 1)) continue;
@@ -67,7 +66,7 @@ struct TaskQueue {
                 engine::WakeWaiters(sequence, cell.sequence);
                 if (pItem != nullptr) return pItem;
             } else if (value < index + 1) {
-                if (std::atomic_ref<u64>(tail).load() == index) return nullptr;
+                if (nn::os::AtomicRef<u64>(tail).load() == index) return nullptr;
                 engine::WaitForChange(sequence, cell.sequence, value);
             } else if ((value & BusyBit) != 0) {
                 engine::WaitForChange(sequence, cell.sequence, value);
@@ -90,7 +89,7 @@ struct TaskQueue {
     void Remove(T* pItem) {
         for (u64 index = head; index < tail; ++index) {
             T* pExpected = pItem;
-            std::atomic_ref<T*>(GetCell(index).pItem).compare_exchange_strong(pExpected, nullptr);
+            nn::os::AtomicRef<T*>(GetCell(index).pItem).compare_exchange_strong(pExpected, nullptr);
         }
     }
 

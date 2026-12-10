@@ -3,7 +3,6 @@
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cstring>
 
 #include "agl/agl_DirtyWord.h"
@@ -11,6 +10,7 @@
 #include "agl/agl_TextureRegistry.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_Hash.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -86,7 +86,7 @@ void MakeSampler(RenderManager& manager, RegisteredSampler& sampler, s32 id) {
     desc.reductionFilter = src.reductionFilter;
     std::memset(sampler.nvnSampler, 0, sizeof(sampler.nvnSampler));
     nn::gfx::Sampler::Init(sampler.nvnSampler, device.pGfxDevice, desc);
-    std::atomic_ref<s32>(manager.samplerObjectCount).fetch_add(1);
+    nn::os::AtomicRef<s32>(manager.samplerObjectCount).fetch_add(1);
     const Lock lock(device.samplerPoolMutex);
     nn::gfx::RegisterSampler(device.samplerPool, id, sampler.nvnSampler);
 }
@@ -112,7 +112,7 @@ s32 RegisterSamplerAt(RenderManager& manager, u32 index, const SamplerDesc& desc
     sampler.lastFrame = GetFrame();
     if ((sampler.flags & RegisteredSampler::Flag_Made) != 0) {
         nn::gfx::Sampler::Finalize(sampler.nvnSampler);
-        std::atomic_ref<s32>(manager.samplerObjectCount).fetch_sub(1);
+        nn::os::AtomicRef<s32>(manager.samplerObjectCount).fetch_sub(1);
     }
     MakeSampler(manager, sampler, id);
     manager.usedSamplerCount++;

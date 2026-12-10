@@ -2,10 +2,10 @@
 // job ran (f_801b71b0), a unit off its tree when no one holds it (f_801b90b0), a cached unit discarded (f_836dca10) and
 // a source's cache cleared (f_80fcabe0) or reclaimed for a size (f_836d5f30); a unit back in the manager's cache
 // (f_801bd480) and a unit's allocator given back to its source (f_836d6160); work/handover/asset-loading.md
-#include <atomic>
 
 #include "engine/engine_Job.h"
 #include "engine/engine_Resource.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_Mutex.h"
 #include "sead/sead_Heap.h"
@@ -17,7 +17,7 @@ namespace {
 constexpr s32 kHeapAlignment = 8;
 constexpr u8 kCancelRunning = 2;   // CancelJob's answer for a job that runs (it was not taken off)
 
-u8 LoadByte(const u8& value) { return std::atomic_ref<u8>(const_cast<u8&>(value)).load(std::memory_order_relaxed); }
+u8 LoadByte(const u8& value) { return nn::os::AtomicRef<u8>(const_cast<u8&>(value)).load(nn::os::MemoryOrder_Relaxed); }
 
 /// A resource that is set up once made (the factory's kind with Flag04_SetUp)
 bool IsSetUpKind(const ResourceUnit& unit) {
@@ -49,7 +49,7 @@ bool CleanUpResource(ResourceUnit& unit) {
 
 /// The allocator marked disposing (it is the current heap meanwhile)
 void MarkDisposing(sead::Heap* pAllocator) {
-    std::atomic_ref<u32>(reinterpret_cast<HeapHeader*>(pAllocator)->flags).fetch_or(HeapHeader::Flag_Disposing, std::memory_order_relaxed);
+    nn::os::AtomicRef<u32>(reinterpret_cast<HeapHeader*>(pAllocator)->flags).fetch_or(HeapHeader::Flag_Disposing, nn::os::MemoryOrder_Relaxed);
 }
 
 /// A set-up kind's made resource finalized with the allocator the current heap
@@ -75,11 +75,11 @@ void LeaveCache(ResourceMgr& mgr, ResourceUnit& unit) {
 }  // namespace
 
 void UnitRing::Clear(u64 value) {
-    u64 position = std::atomic_ref<u64>(head).load(std::memory_order_relaxed);
-    const u64 end = std::atomic_ref<u64>(tail).load(std::memory_order_relaxed);
+    u64 position = nn::os::AtomicRef<u64>(head).load(nn::os::MemoryOrder_Relaxed);
+    const u64 end = nn::os::AtomicRef<u64>(tail).load(nn::os::MemoryOrder_Relaxed);
     for (; position < end; ++position) {
         u64 expected = value;
-        if (std::atomic_ref<u64>(GetCell(position).value).compare_exchange_strong(expected, 0, std::memory_order_relaxed)) return;
+        if (nn::os::AtomicRef<u64>(GetCell(position).value).compare_exchange_strong(expected, 0, nn::os::MemoryOrder_Relaxed)) return;
     }
 }
 
@@ -134,7 +134,7 @@ bool ResourceUnit::UnloadResource() {
     CancelCount(*this);
     if ((flags0c & Flag0c_CountedFirst) != 0) {
         ResourceSource* pCounts = pSource;
-        std::atomic_ref<u64>(pCounts->countedSizes[0]).fetch_sub(GetMemorySize(), std::memory_order_relaxed);
+        nn::os::AtomicRef<u64>(pCounts->countedSizes[0]).fetch_sub(GetMemorySize(), nn::os::MemoryOrder_Relaxed);
         flags0c &= ~Flag0c_CountedFirst;
     }
     if (status == Status_Unloaded) {
@@ -165,7 +165,7 @@ bool ResourceUnit::Teardown() {
     u32 flags = flags0c;
     if ((flags & Flag0c_CountedSecond) != 0) {
         ResourceSource* pCounts = pSource;
-        std::atomic_ref<u64>(pCounts->countedSizes[1]).fetch_sub(GetMemorySize(), std::memory_order_relaxed);
+        nn::os::AtomicRef<u64>(pCounts->countedSizes[1]).fetch_sub(GetMemorySize(), nn::os::MemoryOrder_Relaxed);
         flags = flags0c & ~Flag0c_CountedSecond;
         flags0c = flags;
     }

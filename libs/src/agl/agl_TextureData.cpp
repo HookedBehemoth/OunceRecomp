@@ -8,6 +8,7 @@
 #include "agl/agl_TextureRegistry.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Thread.h"
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_Hash.h"
@@ -548,7 +549,7 @@ void TextureDataUnit::LockState() {
     void* const pSelf = GetCurrentThread();
     for (;;) {
         void* pHolder = nullptr;
-        if (pPinOwner.compare_exchange_weak(pHolder, pSelf, std::memory_order_acquire)) {
+        if (pPinOwner.compare_exchange_weak(pHolder, pSelf, nn::os::MemoryOrder_Acquire)) {
             pinDepth = 1;
             return;
         }
@@ -560,8 +561,8 @@ void TextureDataUnit::LockState() {
 }
 
 void TextureDataUnit::UnlockState() {
-    if (pPinOwner.load(std::memory_order_relaxed) != GetCurrentThread()) return;
-    if (--pinDepth == 0) pPinOwner.exchange(nullptr, std::memory_order_release);
+    if (pPinOwner.load(nn::os::MemoryOrder_Relaxed) != GetCurrentThread()) return;
+    if (--pinDepth == 0) pPinOwner.exchange(nullptr, nn::os::MemoryOrder_Release);
 }
 
 // ---- TextureDataMgr: finding and references ----

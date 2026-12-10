@@ -52,12 +52,12 @@ void NameJobList(const void* pKeyRecord) { ounce::NameJobList(pKeyRecord); }
 void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass) { ounce::InlinePassNote(pKey, pHolder, isViewPass); }
 void Fatal(const char* pMessage) { CALL_HOST(hr_engine_fatal, pMessage); }
 
-void WaitForChange(std::atomic_ref<u64> value, u64& place, u64 seen) {
+void WaitForChange(nn::os::AtomicRef<u64> value, u64& place, u64 seen) {
     const u64 monitor = AtomicMonitor(&place);
-    if (value.load(std::memory_order_acquire) == seen) AtomicWait(&place, monitor);
+    if (value.load(nn::os::MemoryOrder_Acquire) == seen) AtomicWait(&place, monitor);
 }
 
-void WakeWaiters(std::atomic_ref<u64>, u64& place) { AtomicNotifyAll(&place); }
+void WakeWaiters(nn::os::AtomicRef<u64>, u64& place) { AtomicNotifyAll(&place); }
 
 
 }  // namespace engine

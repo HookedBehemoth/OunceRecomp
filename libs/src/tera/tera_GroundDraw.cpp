@@ -1,6 +1,5 @@
 #include "tera/tera_GroundDraw.h"
 
-#include <atomic>
 #include <bit>
 #include <cstring>
 
@@ -9,6 +8,7 @@
 #include "agl/agl_DrawRecord.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_RenderJob.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 
 namespace tera {
@@ -161,12 +161,12 @@ void RecordBlockWrite(GroundStage* stage, Record* record) {
     if (record->entry != nullptr) return;
 
     // (draw jobs of several threads meet here: an entry each, and the first one's counts)
-    const s32 entryIndex = static_cast<s32>(std::atomic_ref<u32>(stage->entry_count).fetch_add(1));
+    const s32 entryIndex = static_cast<s32>(nn::os::AtomicRef<u32>(stage->entry_count).fetch_add(1));
     TextureEntry* entry = &stage->entries[entryIndex];
     TextureEntry* boundedEntry = stage->entries.at(entryIndex);
     RecordTextureEntry(stage, boundedEntry, record);
     TextureEntry* none = nullptr;
-    if (!std::atomic_ref<TextureEntry*>(record->entry).compare_exchange_strong(none, boundedEntry)) return;
+    if (!nn::os::AtomicRef<TextureEntry*>(record->entry).compare_exchange_strong(none, boundedEntry)) return;
 
     auto* block = reinterpret_cast<RecordUniformBlock*>(stage->buffers[0].MapElement(record->index));
     const f32 halfSize = record->size * 0.5f;
@@ -183,7 +183,7 @@ void RecordBlockWrite(GroundStage* stage, Record* record) {
 }
 
 void SeamBlockWrite(GroundStage* stage, Seam* seam) {
-    const s32 pairIndex = static_cast<s32>(std::atomic_ref<u32>(stage->pair_count).fetch_add(1));
+    const s32 pairIndex = static_cast<s32>(nn::os::AtomicRef<u32>(stage->pair_count).fetch_add(1));
     const bool recordFirst = (seam->side == NeighbourSide::kPlusX || seam->side == NeighbourSide::kPlusZ);
     Record* first = recordFirst ? seam->record : seam->neighbour;
     Record* second = recordFirst ? seam->neighbour : seam->record;
@@ -196,7 +196,7 @@ void SeamBlockWrite(GroundStage* stage, Seam* seam) {
     pair->second = second->entry;
     SeamPair* boundedPair = stage->pairs.at(pairIndex);
     SeamPair* none = nullptr;
-    if (!std::atomic_ref<SeamPair*>(seam->pair).compare_exchange_strong(none, boundedPair)) return;
+    if (!nn::os::AtomicRef<SeamPair*>(seam->pair).compare_exchange_strong(none, boundedPair)) return;
 
     auto* block = reinterpret_cast<SeamUniformBlock*>(stage->buffers[1].MapElement(seam->index));
     const Record& rec = *seam->record;

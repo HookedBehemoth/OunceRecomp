@@ -1,8 +1,8 @@
 // The frame's jobs: the effects' groups, the depth grids' read back, the clocks, the listener's
-#include <atomic>
 
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_VfxDraw.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Thread.h"
 #include "nn/vfx/vfx_System.h"
 
@@ -19,7 +19,7 @@ void PipelineObject3300::Request() {
     if ((flags241 & (Flag241_Busy | Flag241_Requested)) != 0 || unk20 < 1) return;
     if ((pQueue->flags & PipelineRequestQueue::Flag_On) == 0) return;
     PipelineRequestList& list = pQueue->lists[listIndex];
-    const s32 index = std::atomic_ref<s32>(list.count).fetch_add(1);
+    const s32 index = nn::os::AtomicRef<s32>(list.count).fetch_add(1);
     if (index < list.capacity) list.ppItems[index] = this;
     flags241 |= Flag241_Requested;
 }
@@ -73,7 +73,7 @@ void RenderPipeline::AdvanceClocks(f32 frameStep) {
 }
 
 void RenderPipeline::RunFrameJobs(f32 frameStep, RenderViewUpdateArg& arg) {
-    std::atomic_ref<s32> claims(frameJobClaims);
+    nn::os::AtomicRef<s32> claims(frameJobClaims);
     for (s32 job = claims.fetch_add(1); job < FrameJob_Count; job = claims.fetch_add(1)) {
         if (job == FrameJob_Effects) {
             RegisterEffects();
@@ -89,7 +89,7 @@ void RenderPipeline::RunFrameJobs(f32 frameStep, RenderViewUpdateArg& arg) {
     }
     if (static_cast<s32>(arg.jobCount) < 1) return;
     const s32 others = FrameJob_Count - static_cast<s32>(arg.jobCount);
-    if (std::atomic_ref<s32>(frameJobsDone).fetch_add(static_cast<s32>(arg.jobCount)) != others) return;
+    if (nn::os::AtomicRef<s32>(frameJobsDone).fetch_add(static_cast<s32>(arg.jobCount)) != others) return;
     arg.unk08 = 1;
     flags3b1c |= Flag3b1c_FrameJobsDone;
 }

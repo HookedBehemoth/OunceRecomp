@@ -1,8 +1,8 @@
 // The interpolation of the light probes at the models' points.
-#include <atomic>
 
 #include "gsys/gsys_EnvUniformBlock.h"
 #include "gsys/gsys_LightProbePoints.h"
+#include "nn/os/os_Atomic.h"
 
 namespace gsys {
 
@@ -40,7 +40,7 @@ void BindStorage(agl::JobHolder& holder, const agl::ShaderProgram& program, s32 
 /// The view's first environment block, written by its first use in the frame
 const agl::UniformBlock& UseEnvBlock(RmViewRecord& view) {
     EnvUniformBlock& env = view.envBlocks.mBuffer[0];
-    if (std::atomic_ref<u32>(env.writeClaimed).fetch_or(1) == 0) view.WriteEnvBlock(0);
+    if (nn::os::AtomicRef<u32>(env.writeClaimed).fetch_or(1) == 0) view.WriteEnvBlock(0);
     return env.block;
 }
 
@@ -84,7 +84,7 @@ void LightProbePoints::Dispatch(agl::JobHolder& holder, const LightProbeDispatch
     if (isReady != 1) return;
     pointBlock.SetCurrentCopy(pointBlock.GetNextCopy());
     const u64 thisFrame = frame;
-    std::atomic_ref<u64>(frame).fetch_add(1);
+    nn::os::AtomicRef<u64>(frame).fetch_add(1);
 
     if (slotCount < 1) return;
     const u32 count = WritePoints(thisFrame);

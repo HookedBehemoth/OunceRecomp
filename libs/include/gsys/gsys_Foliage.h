@@ -12,6 +12,7 @@
 #include "gsys/gsys_EnvUniformBlock.h"
 #include "gsys/gsys_PointerRing.h"
 #include "gsys/gsys_ResourceLoad.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/os/os_Mutex.h"
@@ -438,8 +439,8 @@ struct FoliageMessagePool {
 
     // A free message, or null (its first word is the next one's index)
     T* Allocate() {
-        std::atomic_ref<u64> head(freeHead);
-        u64 seen = head.load(std::memory_order_acquire);
+        nn::os::AtomicRef<u64> head(freeHead);
+        u64 seen = head.load(nn::os::MemoryOrder_Acquire);
         for (;;) {
             const u32 index = static_cast<u32>(seen);
             if (index == None) return nullptr;
@@ -451,8 +452,8 @@ struct FoliageMessagePool {
         }
     }
     void Free(T* pMessage) {
-        std::atomic_ref<u64> head(freeHead);
-        u64 seen = head.load(std::memory_order_acquire);
+        nn::os::AtomicRef<u64> head(freeHead);
+        u64 seen = head.load(nn::os::MemoryOrder_Acquire);
         for (;;) {
             const u32 next = static_cast<u32>(seen);
             nn::util::CopyMemory(pMessage, &next, sizeof(next));

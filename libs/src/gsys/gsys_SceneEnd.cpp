@@ -1,4 +1,3 @@
-#include <atomic>
 
 #include "agl/agl_ComputeList.h"
 #include "agl/agl_DepthBufferDraw.h"
@@ -11,6 +10,7 @@
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_LocalShadow.h"
@@ -62,7 +62,7 @@ void FreeDrawnLights(LocalShadowManager& shadows) {
         LocalShadowLight& light = *shadows.ppActiveLights[i]->pLight;
         if ((light.flags & LocalLightFlag::kDrawn) == 0) continue;
         if ((light.state & 1) != 0) agl::record::FreeTexture(light.depthTarget.pTexture);
-        std::atomic_ref<u32>(light.flags).fetch_and(~LocalLightFlag::kDrawn);
+        nn::os::AtomicRef<u32>(light.flags).fetch_and(~LocalLightFlag::kDrawn);
     }
     nn::os::UnlockMutex(&shadows.mutex);
 }

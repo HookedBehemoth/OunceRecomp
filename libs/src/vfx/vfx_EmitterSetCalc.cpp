@@ -1,6 +1,6 @@
 // An emitter set's frame (System::CalcEmitterSet, EmitterSet::Calc), and its end.
-#include <atomic>
 
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_Math.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
@@ -16,11 +16,11 @@ u64 GetBit(s32 index) {
 
 // Other sets' jobs change their bits of the same word
 void SetBitAtomic(u64* pBits, s32 index) {
-    std::atomic_ref<u64>(pBits[index / BitsPerWord]).fetch_or(GetBit(index), std::memory_order_relaxed);
+    nn::os::AtomicRef<u64>(pBits[index / BitsPerWord]).fetch_or(GetBit(index), nn::os::MemoryOrder_Relaxed);
 }
 
 void ClearBitAtomic(u64* pBits, s32 index) {
-    std::atomic_ref<u64>(pBits[index / BitsPerWord]).fetch_and(~GetBit(index), std::memory_order_relaxed);
+    nn::os::AtomicRef<u64>(pBits[index / BitsPerWord]).fetch_and(~GetBit(index), nn::os::MemoryOrder_Relaxed);
 }
 
 bool TestBit(const u64* pBits, s32 index) {

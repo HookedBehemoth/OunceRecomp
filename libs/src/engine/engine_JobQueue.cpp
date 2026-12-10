@@ -3,11 +3,11 @@
 // f_80036550, f_80d98ff0, f_801b5590, f_801bf890, f_801bf640, f_801be400); a job queued
 // from its description (f_801bca90); whether this thread runs a job (f_80b7e970); the engine queue's own lock
 // (job_queue_lock_own, job_queue_unlock_own) and sead::Thread's send (sead_thread_send_message)
-#include <atomic>
 #include <initializer_list>
 
 #include "engine/engine_Job.h"
 #include "gsys/gsys_FrameTimer.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_MessageQueue.h"
 #include "nn/os/os_Mutex.h"
@@ -41,9 +41,9 @@ bool Job::IsRunningHere() const { return pThread != nullptr && state == State_Ru
 
 bool QueueJob(Job& job, JobArg& arg) {
     if (arg.pThread == nullptr && arg.pQueue == nullptr) return false;
-    const u8 state = std::atomic_ref<u8>(job.state).load(std::memory_order_relaxed);
+    const u8 state = nn::os::AtomicRef<u8>(job.state).load(nn::os::MemoryOrder_Relaxed);
     if (state < Job::State_Queued || state == Job::State_Settling) {
-        if (state == Job::State_Settling) std::atomic_thread_fence(std::memory_order_acquire);
+        if (state == Job::State_Settling) nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
         // (a settled job whose runner has not marked it ran: its queue's lock taken and let go)
         JobQueue* pRunner = job.pQueue;
         if ((job.flags & Job::Flag_Ran) == 0 && pRunner != nullptr) {

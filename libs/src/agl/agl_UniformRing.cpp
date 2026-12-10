@@ -1,6 +1,5 @@
 #include "agl/agl_UniformRing.h"
 
-#include <atomic>
 #include <cstring>
 
 #include "agl/agl_DrawHolder.h"
@@ -8,6 +7,7 @@
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/os/os_Atomic.h"
 
 namespace agl {
 
@@ -23,8 +23,8 @@ UniformRing& GetUniformRing() { return *static_cast<UniformRing*>(hr_pUniformRin
 
 UniformRing::Piece UniformRing::TakePiece(u64 size) {
     const u64 ringSize = memory.GetSize();
-    std::atomic_ref<u32> cursor(offset);
-    u32 begin = cursor.load(std::memory_order_acquire);
+    nn::os::AtomicRef<u32> cursor(offset);
+    u32 begin = cursor.load(nn::os::MemoryOrder_Acquire);
     Piece piece{};
     do {
         piece = {begin, static_cast<u32>(AlignPiece(begin + size)), 0};
@@ -34,8 +34,8 @@ UniformRing::Piece UniformRing::TakePiece(u64 size) {
 }
 
 UniformRing::Block& UniformRing::TakeBlock() {
-    std::atomic_ref<u32> cursor(blockCursor);
-    u32 index = cursor.load(std::memory_order_acquire);
+    nn::os::AtomicRef<u32> cursor(blockCursor);
+    u32 index = cursor.load(nn::os::MemoryOrder_Acquire);
     u32 next = 0;
     do {
         next = blockCount != 0 ? (index + 1) % blockCount : index + 1;
@@ -66,8 +66,8 @@ UniformBlock& UniformRing::Allocate(const void* pData, u64 size) {
     taken.block.PlaceInRing(address, piece.end - piece.begin);
     taken.begin = piece.begin;
     taken.end = piece.end;
-    std::atomic_ref<s32>(allocationCount).fetch_add(1);
-    std::atomic_ref<s32>(allocatedSize).fetch_add(static_cast<s32>(piece.end - piece.begin + piece.skipped));
+    nn::os::AtomicRef<s32>(allocationCount).fetch_add(1);
+    nn::os::AtomicRef<s32>(allocatedSize).fetch_add(static_cast<s32>(piece.end - piece.begin + piece.skipped));
     return taken.block;
 }
 
@@ -84,7 +84,7 @@ void UniformBlock::PlaceInRing(const GPUMemAddress& address, u32 size) {
 
     detail::MemoryPool* pPool = m_pMemoryPool;
     if (pPool != nullptr) {
-        std::atomic_ref<s32> buffers(GetRenderManager().bufferObjectCount);
+        nn::os::AtomicRef<s32> buffers(GetRenderManager().bufferObjectCount);
         if ((m_LayoutFlags & LayoutFlag_HasBuffer) != 0) {
             nn::gfx::Buffer::Finalize(m_Buffer);
             buffers.fetch_sub(1);

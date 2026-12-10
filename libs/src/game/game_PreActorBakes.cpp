@@ -1,12 +1,11 @@
 #include "game/game_PreActorBakes.h"
-
-#include <atomic>
+#include "nn/os/os_Atomic.h"
 
 namespace game {
 
 gsys::BakeEntry* BakeEntryPool::Allocate() {
-    std::atomic_ref<u64> rHead(head);
-    u64 old = rHead.load(std::memory_order_acquire);
+    nn::os::AtomicRef<u64> rHead(head);
+    u64 old = rHead.load(nn::os::MemoryOrder_Acquire);
     for (;;) {
         const u32 index = static_cast<u32>(old);
         if (index == None) return nullptr;
@@ -78,7 +77,7 @@ void PreActorBakes::UpdateBake(u32 index, u32 list, gsys::ModelInstance& instanc
     if (pSpare == nullptr) {
         pSpare = pool.Allocate();
         if (pSpare == nullptr) return;
-        std::atomic_ref<s32>(entryCount).fetch_add(1);
+        nn::os::AtomicRef<s32>(entryCount).fetch_add(1);
     }
     const ActorSlot& slot = *slots.get(static_cast<s32>(index));
     const gsys::BakeKey key = MakeBakeKey(slot.hash, 0);

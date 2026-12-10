@@ -2,9 +2,8 @@
 // f_80036920, f_8002f420, f_801b6120, f_836e9890)
 #include "engine/engine_Job.h"
 
-#include <atomic>
-
 #include "gsys/gsys_FrameTimer.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_Thread.h"
@@ -15,8 +14,8 @@ void WaitJob(Job& job) {
     JobQueue* pQueue = job.pQueue;
     if (pQueue == nullptr) return;
     pQueue->Lock();
-    const u8 state = std::atomic_ref<u8>(job.state).load(std::memory_order_relaxed);
-    if (state == Job::State_Settling) std::atomic_thread_fence(std::memory_order_acquire);
+    const u8 state = nn::os::AtomicRef<u8>(job.state).load(nn::os::MemoryOrder_Relaxed);
+    if (state == Job::State_Settling) nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
     if (state <= Job::State_Done || state == Job::State_Settling) {
         pQueue->Unlock();
         return;
@@ -56,7 +55,7 @@ void WaitJob(Job& job) {
         job.flags &= static_cast<u8>(~Job::Flag_Waited);
         nn::os::SignalLightEvent(&job.doneEvent);
     }
-    std::atomic_thread_fence(std::memory_order_release);
+    nn::os::AtomicThreadFence(nn::os::MemoryOrder_Release);
     job.flags |= Job::Flag_Ran;
     pRunner->Unlock();
     pQueue->Signal();
@@ -84,8 +83,8 @@ void PoolJob::Release() {
     JobQueue* pRunner = pQueue;
     pRunner->Lock();
     if (pTicket != nullptr) {
-        const s32 ticketState = std::atomic_ref<s32>(pTicket->state).load(std::memory_order_relaxed);
-        if (ticketState == JobTicket::State_Done) std::atomic_thread_fence(std::memory_order_acquire);
+        const s32 ticketState = nn::os::AtomicRef<s32>(pTicket->state).load(nn::os::MemoryOrder_Relaxed);
+        if (ticketState == JobTicket::State_Done) nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
         if (ticketState == JobTicket::State_Done || ticketState == JobTicket::State_Failed) {
             JobPool* pOwner = pPool;
             pTicket = nullptr;

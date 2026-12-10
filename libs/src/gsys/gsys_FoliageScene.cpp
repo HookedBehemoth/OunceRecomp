@@ -1,4 +1,3 @@
-#include <atomic>
 #include <bit>
 #include <limits>
 
@@ -6,6 +5,7 @@
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_ModelViews.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_Memory.h"
@@ -190,8 +190,8 @@ void FoliageUnitRecord::WriteTasks(const FoliageTaskList& tasks) {
 }
 
 void FoliageScene::BeginFrame(const FoliageSystem& system, sead::Random& random) {
-    std::atomic_ref<u32> currentState(state);
-    if ((currentState.load(std::memory_order_acquire) & FoliageSceneState::TasksChanged) != 0) {
+    nn::os::AtomicRef<u32> currentState(state);
+    if ((currentState.load(nn::os::MemoryOrder_Acquire) & FoliageSceneState::TasksChanged) != 0) {
         currentState.fetch_and(~FoliageSceneState::TasksChanged);
         for (FoliageUnitRecord& record : units[0]) {
             if (record.IsDynamic()) record.currentIndex = 1u - record.currentIndex;

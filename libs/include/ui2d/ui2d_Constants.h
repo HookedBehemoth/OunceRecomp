@@ -1,11 +1,11 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
-#include <atomic>
 
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/gfx/gfx_MemoryPool.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/types.h"
 #include "ui2d/ui2d_Pane.h"
 
@@ -27,7 +27,7 @@ struct ConstantRing {
     Block Allocate(usize blockSize, usize alignment);
     /// A copy of the data in it; the address stays as it was when the memory is full
     void Write(nn::gfx::GpuAddress& outAddress, const void* pData, usize dataSize, usize alignment);
-    GUEST_REPLACE(ui_ring_empty) void Empty() { std::atomic_ref(used).store(0, std::memory_order_release); }
+    GUEST_REPLACE(ui_ring_empty) void Empty() { nn::os::AtomicRef(used).store(0, nn::os::MemoryOrder_Release); }
 };
 static_assert(NN_OFFSETOF(ConstantRing, used) == 0x28);
 static_assert(sizeof(ConstantRing) == 0x30);
@@ -45,7 +45,7 @@ struct ConstantMemory {
         u64 size = 0;
         u64 used = 0;
 
-        GUEST_REPLACE(ui_scratch_empty) void Empty() { std::atomic_ref(used).store(0, std::memory_order_release); }
+        GUEST_REPLACE(ui_scratch_empty) void Empty() { nn::os::AtomicRef(used).store(0, nn::os::MemoryOrder_Release); }
     };
 
     nn::gfx::MemoryPool pool;             // +0x000

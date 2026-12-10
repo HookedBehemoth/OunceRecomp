@@ -1,8 +1,7 @@
 #pragma once
 
-#include <atomic>
-
 #include "engine/engine_Waits.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/types.h"
 
 namespace gsys {
@@ -27,26 +26,26 @@ struct PointerRing {
 
     /// The oldest item; null when there is none, or waits for one
     T* TakeOldest(bool waitsForItem = false) {
-        std::atomic_ref<u64> read(readPosition);
+        nn::os::AtomicRef<u64> read(readPosition);
         u64 position = read.load();
         for (;;) {
             Slot& slot = GetSlot(position);
-            std::atomic_ref<u64> sequence(slot.sequence);
-            const u64 seen = sequence.load(std::memory_order_acquire);
+            nn::os::AtomicRef<u64> sequence(slot.sequence);
+            const u64 seen = sequence.load(nn::os::MemoryOrder_Acquire);
             if (seen == position + 1) {
                 if (!read.compare_exchange_strong(position, position + 1)) continue;
                 while ((sequence.fetch_or(Sequence_Taking) & Sequence_Taking) != 0) {
                     const u64 taking = sequence.load();
                     if ((taking & Sequence_Taking) != 0) engine::WaitForChange(sequence, slot.sequence, taking);
                 }
-                T* pItem = std::atomic_ref<T*>(slot.pItem).exchange(nullptr);
-                sequence.store(position + static_cast<u64>(static_cast<s64>(capacity)), std::memory_order_release);
+                T* pItem = nn::os::AtomicRef<T*>(slot.pItem).exchange(nullptr);
+                sequence.store(position + static_cast<u64>(static_cast<s64>(capacity)), nn::os::MemoryOrder_Release);
                 engine::WakeWaiters(sequence, slot.sequence);
                 if (pItem != nullptr) return pItem;
                 continue;
             }
             if (seen < position + 1) {
-                if (!waitsForItem && std::atomic_ref<u64>(writePosition).load() == position) return nullptr;
+                if (!waitsForItem && nn::os::AtomicRef<u64>(writePosition).load() == position) return nullptr;
                 engine::WaitForChange(sequence, slot.sequence, seen);
             } else if ((seen & Sequence_Taking) != 0) {
                 engine::WaitForChange(sequence, slot.sequence, seen);
@@ -58,21 +57,21 @@ struct PointerRing {
     /// False when the item is null or the ring full
     bool Push(T* pItem) {
         if (pItem == nullptr) return false;
-        std::atomic_ref<u64> write(writePosition);
+        nn::os::AtomicRef<u64> write(writePosition);
         u64 position = write.load();
         for (;;) {
             Slot& slot = GetSlot(position);
-            std::atomic_ref<u64> sequence(slot.sequence);
-            const u64 seen = sequence.load(std::memory_order_acquire);
+            nn::os::AtomicRef<u64> sequence(slot.sequence);
+            const u64 seen = sequence.load(nn::os::MemoryOrder_Acquire);
             if (seen == position) {
                 if (!write.compare_exchange_strong(position, position + 1)) continue;
-                std::atomic_ref<T*>(slot.pItem).store(pItem);
-                sequence.store(position + 1, std::memory_order_release);
+                nn::os::AtomicRef<T*>(slot.pItem).store(pItem);
+                sequence.store(position + 1, nn::os::MemoryOrder_Release);
                 engine::WakeWaiters(sequence, slot.sequence);
                 return true;
             }
             if (seen < position) {
-                const u64 waiting = position - std::atomic_ref<u64>(readPosition).load();
+                const u64 waiting = position - nn::os::AtomicRef<u64>(readPosition).load();
                 if (waiting >= static_cast<u64>(static_cast<s64>(capacity))) return false;
                 engine::WaitForChange(sequence, slot.sequence, seen);
             } else if ((seen & Sequence_Taking) != 0) {

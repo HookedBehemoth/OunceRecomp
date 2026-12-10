@@ -5,7 +5,6 @@
 // the manager's load job (f_836db800, a member function of its group) and its unloads queued (f_801c0500); a unit's
 // holders changed (f_801b50c0) and its release queued (f_801bc650); a thread's object of a table (f_801b3f60);
 // work/handover/asset-loading.md
-#include <atomic>
 #include <cstring>
 
 #include "engine/engine_Calls.h"
@@ -13,6 +12,7 @@
 #include "engine/engine_Resource.h"
 #include "engine/engine_Waits.h"
 #include "gsys/gsys_FrameTimer.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_Thread.h"
@@ -32,7 +32,7 @@ const engine::JobThread* GetCurrentThread() {
     return reinterpret_cast<const engine::JobThread*>(nn::os::GetTlsValue(gsys::s_pThreadRegistry->threadSlot));
 }
 
-u8 LoadByte(const u8& value) { return std::atomic_ref<u8>(const_cast<u8&>(value)).load(std::memory_order_relaxed); }
+u8 LoadByte(const u8& value) { return nn::os::AtomicRef<u8>(const_cast<u8&>(value)).load(nn::os::MemoryOrder_Relaxed); }
 
 /// The main thread's urgent queued jobs (priority 7 and above) waited for and run there, then a unit taken
 ResourceUnit* TakeAfterUrgentJobs(ResourceMgr& mgr) {
@@ -184,7 +184,7 @@ void ResourceUnit::Fill(const UnitDesc& desc) {
     secondJobUsers = -static_cast<s32>(desc.isUnheld);
     if (desc.pHandle != nullptr) {
         desc.pHandle->pUnit = this;
-        std::atomic_ref<s32>(holders).fetch_add(1, std::memory_order_relaxed);
+        nn::os::AtomicRef<s32>(holders).fetch_add(1, nn::os::MemoryOrder_Relaxed);
         unk02 = 0;
     } else if (desc.isUnheld == 1) {
         flags05 |= Flag05_SelfHeld;
@@ -193,7 +193,7 @@ void ResourceUnit::Fill(const UnitDesc& desc) {
     loadJob.Prepare(scratch);
     secondJob.Prepare(scratch);
     if ((flags0c & Flag0c_Holds) != 0) {
-        std::atomic_ref<s32>(holders).fetch_add(1, std::memory_order_relaxed);
+        nn::os::AtomicRef<s32>(holders).fetch_add(1, nn::os::MemoryOrder_Relaxed);
         unk02 = 0;
     }
 }
@@ -278,7 +278,7 @@ void ResourceUnit::RaisePriority(engine::JobQueue* pLoadQueue, engine::JobQueue*
     const u8 state = LoadByte(loadJob.state);
     if (state <= engine::Job::State_Done) return;
     if (state == engine::Job::State_Settling) {
-        std::atomic_thread_fence(std::memory_order_acquire);
+        nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
         return;
     }
     pQueue->Lock();
@@ -339,13 +339,13 @@ void ResourceUnit::SubmitSecondJob(u8 newPriority, bool isLoaded, const Handle* 
     ResourceMgr* pMgr = s_pResourceMgr;
     engine::JobQueue* pQueue = pMgr->pSecondQueue;
     pQueue->Lock();
-    if (std::atomic_ref<s32>(secondJobUsers).fetch_add(1, std::memory_order_relaxed) == 0) {
+    if (nn::os::AtomicRef<s32>(secondJobUsers).fetch_add(1, nn::os::MemoryOrder_Relaxed) == 0) {
         if (!isLoaded) nn::os::WaitLightEvent(&loadJob.doneEvent);
         const u8 state = LoadByte(secondJob.state);
         bool isFree = true;
         if (state > engine::Job::State_Done) {
             if (state == engine::Job::State_Settling) {
-                std::atomic_thread_fence(std::memory_order_acquire);
+                nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
             } else {
                 isFree = secondJob.IsRunningHere();
             }
@@ -406,7 +406,7 @@ s32 TakeFoundUnit(ResourceUnit& unit, UnitRequest& request) {
                     nn::os::UnlockMutex(&s_UnitTreeMutex);
                     return Handle::Status_Busy;
                 }
-                std::atomic_thread_fence(std::memory_order_acquire);
+                nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
                 state = LoadByte(unit.loadJob.state);
             }
             if (state != engine::Job::State_Done) {
@@ -417,7 +417,7 @@ s32 TakeFoundUnit(ResourceUnit& unit, UnitRequest& request) {
                             nn::os::UnlockMutex(&s_UnitTreeMutex);
                             return Handle::Status_Busy;
                         }
-                        std::atomic_thread_fence(std::memory_order_acquire);
+                        nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
                     }
                 } else if (unit.status == ResourceUnit::Status_Reading) {
                     nn::os::UnlockMutex(&s_UnitTreeMutex);
@@ -437,7 +437,7 @@ s32 TakeFoundUnit(ResourceUnit& unit, UnitRequest& request) {
             if (pHandle != nullptr) {
                 ResourceMgr* pMgr = s_pResourceMgr;
                 pHandle->pUnit = &unit;
-                std::atomic_ref<s32>(unit.holders).fetch_add(1, std::memory_order_relaxed);
+                nn::os::AtomicRef<s32>(unit.holders).fetch_add(1, nn::os::MemoryOrder_Relaxed);
                 unit.unk02 = 0;
                 unit.RaisePriority(pMgr->pLoadThread->pQueue, pMgr->ppThreads[0]->pQueue, request.priority);
                 const s32 holderCount = unit.holders + ((unit.flags05 >> 1) & 1);
@@ -563,7 +563,7 @@ s32 UnitTable::FindOrAllocate(UnitRequest& request) {
     s32 alignment;
     if (settings.pFactory == nullptr) {
         FactoryTable* pTable = pMgr->pFactories;
-        const s32 version = std::atomic_ref<s32>(pTable->pRegistry->version).load(std::memory_order_acquire);
+        const s32 version = nn::os::AtomicRef<s32>(pTable->pRegistry->version).load(nn::os::MemoryOrder_Acquire);
         if (version != pTable->version) {
             pTable->version = version;
             RebuildFactories(pTable);
@@ -674,8 +674,8 @@ bool ResourceMgr::RunLoadJob(engine::JobRunMessage::Info& info) {
 }
 
 void ResourceMgr::SubmitUnloads() {
-    const u32 tail = static_cast<u32>(std::atomic_ref<u64>(unloadUnits.tail).load(std::memory_order_relaxed));
-    const u32 head = static_cast<u32>(std::atomic_ref<u64>(unloadUnits.head).load(std::memory_order_relaxed));
+    const u32 tail = static_cast<u32>(nn::os::AtomicRef<u64>(unloadUnits.tail).load(nn::os::MemoryOrder_Relaxed));
+    const u32 head = static_cast<u32>(nn::os::AtomicRef<u64>(unloadUnits.head).load(nn::os::MemoryOrder_Relaxed));
     if (tail == head) return;
     engine::JobArg arg;
     arg.pVirtuals = engine::s_JobArgVirtuals;
@@ -710,7 +710,7 @@ void ResourceMgr::SubmitUnloads() {
         const u8 state = LoadByte(unit.secondJob.state);
         if (state > engine::Job::State_Done) {
             if (state == engine::Job::State_Settling) {
-                std::atomic_thread_fence(std::memory_order_acquire);
+                nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
             } else if (!unit.secondJob.IsRunningHere()) {
                 unloadUnits.Push(number, true);
                 continue;
@@ -727,7 +727,7 @@ void ResourceMgr::SubmitUnloads() {
 bool ChangeUnitHolders(ResourceUnit& unit, s32 count) {
     unit.pPath[unit.pathCapacity - 1] = '\0';
     nn::os::LockMutex(&s_UnitTreeMutex);
-    const s32 before = std::atomic_ref<s32>(unit.holders).fetch_add(count, std::memory_order_relaxed);
+    const s32 before = nn::os::AtomicRef<s32>(unit.holders).fetch_add(count, nn::os::MemoryOrder_Relaxed);
     if (unit.holders == -1) {
         unit.flags05 &= static_cast<u8>(~ResourceUnit::Flag05_SelfHeld);
         unit.holders = 0;
@@ -735,7 +735,7 @@ bool ChangeUnitHolders(ResourceUnit& unit, s32 count) {
     if (before > 0 && (unit.flags04 & ResourceUnit::Flag04_SecondState) != 0 && unit.holders == 0) {
         engine::JobQueue* pQueue = s_pResourceMgr->pSecondQueue;
         pQueue->Lock();
-        const s32 users = std::atomic_ref<s32>(unit.secondJobUsers).fetch_add(-1, std::memory_order_relaxed);
+        const s32 users = nn::os::AtomicRef<s32>(unit.secondJobUsers).fetch_add(-1, nn::os::MemoryOrder_Relaxed);
         if (users == 1) {
             if (unit.secondJob.pQueue != nullptr) CancelJob(unit.secondJob.pQueue, &unit.secondJob, false);
         } else if (users < 0) {
@@ -750,7 +750,7 @@ bool ChangeUnitHolders(ResourceUnit& unit, s32 count) {
     if ((flags & ResourceUnit::Flag0c_Holds) != 0 && unit.holders + selfHeld == 1 &&
         (s_pResourceMgr->failedKinds & ResourceMgr::Failed_DropsHolder) != 0) {
         flags &= ~ResourceUnit::Flag0c_Holds;
-        std::atomic_ref<s32>(unit.holders).fetch_add(-1, std::memory_order_relaxed);
+        nn::os::AtomicRef<s32>(unit.holders).fetch_add(-1, nn::os::MemoryOrder_Relaxed);
         unit.flags0c = flags;
     }
     if (unit.holders + selfHeld == 0) {

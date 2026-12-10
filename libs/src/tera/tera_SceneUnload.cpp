@@ -1,6 +1,6 @@
-#include <atomic>
 #include <bit>
 
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Tick.h"
 #include "tera/tera_Height.h"
 #include "tera/tera_System.h"
@@ -47,7 +47,7 @@ void Scene::WaitForLoads(const Node& node) {
         for (const Descriptor* desc : descriptors) {
             Resource* resource = node.FindResource(desc->slot);
             if (resource == nullptr) continue;
-            std::atomic_ref<u32> state(resource->state);
+            nn::os::AtomicRef<u32> state(resource->state);
             if ((state.load() >> Resource::kStateShift) != 0) continue;
             u32 idle = 0;
             if (!state.compare_exchange_strong(idle, Resource::State_Claimed)) isFree = false;

@@ -1,11 +1,11 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
-#include <atomic>
 
 #include "agl/agl_TexData.h"
 #include "agl/agl_TexNameLock.h"
 #include "agl/agl_CompactibleHeap.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_ResDic.h"
 #include "sead/sead_Heap.h"
@@ -115,10 +115,10 @@ struct TextureDataUnit {
     static constexpr u32 NameCapacity = 0x7e;
 
     u16 references = 0;                          // +0x00
-    std::atomic<u8> flags{0};                    // +0x02
+    nn::os::Atomic<u8> flags{0};                    // +0x02
     u8 unk03 = 0;
-    std::atomic<s32> pins{0};                    // +0x04: while the texels are written: the memory is locked
-    std::atomic<void*> pPinOwner{nullptr};       // +0x08: the thread changing the lock
+    nn::os::Atomic<s32> pins{0};                    // +0x04: while the texels are written: the memory is locked
+    nn::os::Atomic<void*> pPinOwner{nullptr};       // +0x08: the thread changing the lock
     s32 pinDepth = 0;                            // +0x10
     u8 unk14[4] = {};
     TextureMemory memory;                        // +0x18
@@ -305,7 +305,7 @@ struct TextureDataMgr {
     u8 unk30c[4] = {};
     ThreadCall replaceCall{};                   // +0x310
     sead::Thread* pReplaceThread = nullptr;             // +0x330: a sead::DelegateThread, or none: the update does the work
-    std::atomic<u32> replacePending{0};                 // +0x338: work for the Replace steps (hooks.c reads it)
+    nn::os::Atomic<u32> replacePending{0};                 // +0x338: work for the Replace steps (hooks.c reads it)
     s32 cacheMinimum = 0;                               // +0x33c
     u64 cacheThreshold = 0;                             // +0x340: the free bytes the cache leaves the heap
     void* pPoolMemory = nullptr;                        // +0x348

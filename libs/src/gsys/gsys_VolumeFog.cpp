@@ -2,12 +2,12 @@
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
-#include <atomic>
 #include <iterator>
 #include <limits>
 
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_VfxCallback.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
@@ -28,8 +28,8 @@ constexpr f32 BrightLight = 10.0f;
 /// Puts an area's record at the head of the free list (its first word is then the next free index)
 void FreeArea(EnvVolumeFog& fog, VolumeFogRecord* pArea) {
     constexpr u64 ChangeCountStep = 1ull << 32;
-    std::atomic_ref<u64> head(fog.freeAreas);
-    u64 old = head.load(std::memory_order_acquire);
+    nn::os::AtomicRef<u64> head(fog.freeAreas);
+    u64 old = head.load(nn::os::MemoryOrder_Acquire);
     u64 next;
     do {
         const u32 nextFree = static_cast<u32>(old);

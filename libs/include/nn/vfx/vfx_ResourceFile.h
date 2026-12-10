@@ -1,12 +1,12 @@
 #pragma once
 
-#include <atomic>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
 
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Shader.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/types.h"
 #include "nn/util/util_BinaryFormat.h"
 #include "nn/vfx/vfx_EmitterInit.h"
@@ -145,8 +145,8 @@ class Resource {
 public:
     virtual ~Resource() = default;
     /// f_81275b50 / f_81275b60: the sets made of it (a set's reference goes two swaps after its destroy)
-    void AddReference() const { std::atomic_ref<u32>(m_ReferenceCount).fetch_add(1); }
-    void ReleaseReference() const { std::atomic_ref<u32>(m_ReferenceCount).fetch_sub(1); }
+    void AddReference() const { nn::os::AtomicRef<u32>(m_ReferenceCount).fetch_add(1); }
+    void ReleaseReference() const { nn::os::AtomicRef<u32>(m_ReferenceCount).fetch_sub(1); }
 
     /// False: no effects. name: for the memory's log
     bool Load(const ResourceData& data, const ResourceLoadInfo& info, u32 id, std::string_view name);

@@ -1,5 +1,4 @@
 // The local depth shadows' steps at the start of a frame
-#include <atomic>
 
 #include "agl/agl_Parameter.h"
 #include "engine/engine_Calls.h"
@@ -7,6 +6,7 @@
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_LocalShadowScene.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 
 namespace gsys {
@@ -24,7 +24,7 @@ constexpr f32 kMinSunIntensity = 0.1f;
 constexpr s32 kBiasOutside = 0;
 constexpr s32 kBiasDungeon = 1;
 
-s32 AddAtomic(s32& value, s32 add) { return std::atomic_ref<s32>(value).fetch_add(add); }
+s32 AddAtomic(s32& value, s32 add) { return nn::os::AtomicRef<s32>(value).fetch_add(add); }
 
 }  // namespace
 
@@ -95,7 +95,7 @@ void LocalShadowManager::BeginFrame(RenderPipeline& pipeline, const EnvLightStat
 
     nn::os::LockMutex(&mutex);
     for (s32 i = 0; i < activeLightCount; i++) {
-        std::atomic_ref<u32>(ppActiveLights[i]->pLight->flags).fetch_and(~LocalLightFlag::kDrawDepth);
+        nn::os::AtomicRef<u32>(ppActiveLights[i]->pLight->flags).fetch_and(~LocalLightFlag::kDrawDepth);
     }
     nn::os::UnlockMutex(&mutex);
 

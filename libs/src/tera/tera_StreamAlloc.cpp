@@ -1,5 +1,6 @@
 #include <cstdlib>
 
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 #include "tera/tera_System.h"
@@ -114,7 +115,7 @@ StreamAllocation StreamManager::Allocate(u64 textureSize, u32 cpuSize, s32 cpuAl
         if (isDone) return got;
     }
 
-    std::atomic_ref<u32>(failed_allocations).fetch_add(1);
+    nn::os::AtomicRef<u32>(failed_allocations).fetch_add(1);
     const auto hasHeaps = [&](const StreamHeaps* wantedGroup) {
         for (StreamHeaps* group : heaps) {
             if (group == wantedGroup) return true;

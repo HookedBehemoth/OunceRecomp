@@ -1,11 +1,11 @@
 // The pre-actors' renderer (actor_preactor_render_update): the placements collected, the types
 // loaded, the collected placements sorted and grouped by type
 #include "game/game_PreActorRenderer.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
-#include <atomic>
 #include <compare>
 #include <cstring>
 #include <functional>
@@ -77,7 +77,7 @@ f32 MakeLoadRank(const ActorInfo& info, f32 distance) {
 
 /// False when the placement is marked as not to be displayed
 bool MarkUsed(PreActorRenderInfo& info) {
-    std::atomic_ref<s32> frames(info.unusedFrames);
+    nn::os::AtomicRef<s32> frames(info.unusedFrames);
     s32 old = frames.load();
     while (old >= 0) {
         if (frames.compare_exchange_weak(old, 0)) return true;
@@ -87,7 +87,7 @@ bool MarkUsed(PreActorRenderInfo& info) {
 
 /// Sets the flag and pushes; the flag is cleared again when the queue has no room.
 void PushOnce(TaskQueue<PreActorRenderInfo>& queue, PreActorRenderInfo& info, u32 flag) {
-    std::atomic_ref<u32> flags(info.flags);
+    nn::os::AtomicRef<u32> flags(info.flags);
     if ((flags.load() & flag) != 0) return;
     flags.fetch_or(flag);
     if (queue.IsFull() || !queue.Push(&info)) flags.fetch_and(~flag);
@@ -138,7 +138,7 @@ bool PreActorRenderer::IsHiddenByReference(const ActorSlot& slot) const {
 void PreActorRenderer::SetDrawn(gsys::ModelInstance& instance, ActorSlot& slot) const {
     const bool isDisplayed = IsDisplayed(slot);
     const bool isHidden = isDisplayed && IsHiddenByReference(slot);
-    std::atomic_ref<u32> flags(slot.flags98);
+    nn::os::AtomicRef<u32> flags(slot.flags98);
     if (isHidden) {
         flags.fetch_or(ActorSlot::Flag98_Unk14);
     } else {

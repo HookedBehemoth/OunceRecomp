@@ -3,11 +3,11 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
-#include <atomic>
 
 #include "agl/agl_DrawContext.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_PointerRing.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_MathTypes.h"
 
 namespace gsys {
@@ -22,21 +22,21 @@ struct FreeItems {
     u64 first = NoItem;    // +0x08: the first unused item's index; above it a count of changes
 
     T* Take() {
-        std::atomic_ref<u64> head(first);
+        nn::os::AtomicRef<u64> head(first);
         u64 seen = head.load();
         for (;;) {
             const u64 index = seen & NoItem;
             if (index == NoItem) return nullptr;
-            const u64 next = std::atomic_ref<u32>(pItems[index].next).load(std::memory_order_relaxed);
+            const u64 next = nn::os::AtomicRef<u32>(pItems[index].next).load(nn::os::MemoryOrder_Relaxed);
             if (head.compare_exchange_weak(seen, ((seen & ~NoItem) + OneChange) | next)) return &pItems[index];
         }
     }
     void Give(T& item) {
-        std::atomic_ref<u64> head(first);
+        nn::os::AtomicRef<u64> head(first);
         u64 seen = head.load();
         const u64 index = static_cast<u32>(&item - pItems);
         do {
-            std::atomic_ref<u32>(item.next).store(static_cast<u32>(seen), std::memory_order_relaxed);
+            nn::os::AtomicRef<u32>(item.next).store(static_cast<u32>(seen), nn::os::MemoryOrder_Relaxed);
         } while (!head.compare_exchange_weak(seen, ((seen & ~NoItem) + OneChange) | index));
     }
 };

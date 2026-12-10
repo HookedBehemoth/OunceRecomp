@@ -1,11 +1,11 @@
 #pragma once
 
-#include <atomic>
 #include <string>
 #include <string_view>
 
 #include "game/game_TaskQueue.h"
 #include "gsys/gsys_ResourceLoad.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
@@ -195,7 +195,7 @@ struct PlacementGrid {
     u8 reserved00[0xfc] = {};
     u32 flagsFc = 0;   // +0xfc
 
-    void RequestDisplayUpdate() { std::atomic_ref<u32>(flagsFc).fetch_or(FlagFc_UpdateDisplay); }
+    void RequestDisplayUpdate() { nn::os::AtomicRef<u32>(flagsFc).fetch_or(FlagFc_UpdateDisplay); }
 };
 static_assert(NN_OFFSETOF(PlacementGrid, flagsFc) == 0xfc);
 

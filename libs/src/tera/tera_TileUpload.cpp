@@ -1,8 +1,8 @@
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_MinMax.h"
 #include "tera/tera_TileUpload.h"
 
 #include <algorithm>
-#include <atomic>
 #include <bit>
 #include <iterator>
 
@@ -106,9 +106,9 @@ void TextureSlots::Release(s32 number) {
     u32 index = static_cast<u32>(number - first_slot);
     if (index >= slot_count) index = 0;
     Slot& slot = slots[index];
-    if (std::atomic_ref<s32>(slot.uses).fetch_sub(1) != 1) return;
+    if (nn::os::AtomicRef<s32>(slot.uses).fetch_sub(1) != 1) return;
 
-    std::atomic_ref<s32>(used_count).fetch_sub(1);
+    nn::os::AtomicRef<s32>(used_count).fetch_sub(1);
     nn::os::LockMutex(&mutex);
     FreedList& list = freed[current_list < 2 ? current_list : 0];
     if (list.count < list.capacity) {

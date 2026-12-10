@@ -1,10 +1,10 @@
-#include <atomic>
 #include <cstring>
 
 #include "gsys/gsys_ModelComponent.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_SceneJobs.h"
 #include "gsys/gsys_Water.h"
+#include "nn/os/os_Atomic.h"
 
 // The frame's actors: the water volumes of their models are registered, and the environment objects that belong to
 // their models' bones are made and taken away
@@ -45,9 +45,9 @@ void RegisterWaterVolumes(SceneActor& actor, const ModelUnit& model, ModelInfo& 
     constexpr u16 kPassFlagAny2 = 1u << 2;
     const bool hasPass2 = (model.pMaterialSet->passFlagsAny & kPassFlagAny2) != 0;
     if ((info.flags & ModelInfoFlag::Unk30) != 0 || !hasPass2 || (actor.flags & SceneActor::Flag_Unk19) != 0) return;
-    std::atomic_ref<u32>(info.flags8c).fetch_or(ModelInfo::Flag8c_Unk0);
-    std::atomic_ref<u32>(info.flags8c).fetch_and(~ModelInfo::Flag8c_Unk1);
-    std::atomic_ref<u32>(actor.flags).fetch_or(SceneActor::Flag_Unk21);
+    nn::os::AtomicRef<u32>(info.flags8c).fetch_or(ModelInfo::Flag8c_Unk0);
+    nn::os::AtomicRef<u32>(info.flags8c).fetch_and(~ModelInfo::Flag8c_Unk1);
+    nn::os::AtomicRef<u32>(actor.flags).fetch_or(SceneActor::Flag_Unk21);
 }
 
 }  // namespace

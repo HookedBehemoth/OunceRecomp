@@ -2,13 +2,13 @@
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
-#include <atomic>
 #include <bit>
 #include <iterator>
 
 #include "agl/agl_CubeMap.h"
 #include "gsys/gsys_ViewSteps.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 
 namespace gsys {
@@ -696,7 +696,7 @@ void WorldEnv::ApplyDofSettings() {
     if (pScene == nullptr || pScene->pDofSettings == nullptr) return;
     DofSettings& dof = *pScene->pDofSettings;
     const auto getIndex = [](u32 slot) { return slot < DofSettings::SlotCount ? slot : 0; };
-    const auto mark = [](u32& mask, u32 slot) { std::atomic_ref<u32>(mask).fetch_or(1u << (slot & 31)); };
+    const auto mark = [](u32& mask, u32 slot) { nn::os::AtomicRef<u32>(mask).fetch_or(1u << (slot & 31)); };
 
     for (s32 i = 0; i < dof.viewCount; i++) {
         DofSettings::View& view = dof.pViews[i];

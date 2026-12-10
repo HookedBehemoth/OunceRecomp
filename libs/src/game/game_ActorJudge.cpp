@@ -1,9 +1,9 @@
 // Which placements are displayed by a pre-actor and which have a real actor
 #include "game/game_ActorJudge.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
-#include <atomic>
 #include <bit>
 #include <cstring>
 #include <limits>
@@ -36,11 +36,11 @@ f32 Max(f32 a, f32 b) {
 }
 
 u32 SetFlags(u32& flags, u32 bits) {
-    return std::atomic_ref<u32>(flags).fetch_or(bits);
+    return nn::os::AtomicRef<u32>(flags).fetch_or(bits);
 }
 
 u32 ClearFlags(u32& flags, u32 bits) {
-    return std::atomic_ref<u32>(flags).fetch_and(~bits);
+    return nn::os::AtomicRef<u32>(flags).fetch_and(~bits);
 }
 
 bool IsHiddenInWorldMode(const ActorInfo* pInfo) {
@@ -207,7 +207,7 @@ void BindPreActor(ActorSlot& slot, const ActorInfo* pInfo, PreActorRenderInfo* p
     if (pInfo == nullptr) return;
     slot.pInfo = pInfo;
     slot.pRenderInfo = pRenderInfo;
-    std::atomic_ref<u16> flags94(slot.flags94);
+    nn::os::AtomicRef<u16> flags94(slot.flags94);
     u16 old = flags94.load();
     while (!flags94.compare_exchange_weak(old, static_cast<u16>((old & 0xfffc) | pInfo->unkC0))) {
     }
@@ -242,7 +242,7 @@ void ActorJudgePoints::Set(const nn::util::Float3& position, s32 index) {
     nn::util::Float3& point = points[copy < 2 * Count ? copy : 0];
     point = position;
     if (!HasValue(position.x)) point = {0.0f, 0.0f, 0.0f};
-    std::atomic_ref<u32> bits(current);
+    nn::os::AtomicRef<u32> bits(current);
     if (isSecond) {
         bits.fetch_and(~bit);
     } else {

@@ -1,10 +1,10 @@
 // The precomputed culling: the lists of hidden placements of the boxes the camera and the player are in
 #include "game/game_PrecomputedCulling.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cstring>
 #include <iterator>
 #include <new>
@@ -85,7 +85,7 @@ bool PrecomputedCullingSet::Contains(u64 hash) const {
 }
 
 bool PrecomputedCullingEntry::Acquire() {
-    std::atomic_ref<s32> count(useCount);
+    nn::os::AtomicRef<s32> count(useCount);
     s32 old = count.load();
     while (!count.compare_exchange_weak(old, old >= 0 ? old + 1 : old)) {
     }
@@ -93,7 +93,7 @@ bool PrecomputedCullingEntry::Acquire() {
 }
 
 void PrecomputedCullingEntry::Release() {
-    std::atomic_ref<s32> count(useCount);
+    nn::os::AtomicRef<s32> count(useCount);
     s32 old = count.load();
     while (!count.compare_exchange_weak(old, old > 0 ? old - 1 : old)) {
     }
@@ -306,7 +306,7 @@ void PrecomputedCulling::ActivateLists(PlacementGrid* pGrid) {
     if (AreBoxesUnchanged() && (flags4c & Flag4c_Pending) == 0) return;
 
     nn::os::LockMutex(&mutex);
-    std::atomic_ref<u32>(flags4c).fetch_or(Flag4c_Pending);
+    nn::os::AtomicRef<u32>(flags4c).fetch_or(Flag4c_Pending);
     for (s32 i = 0; i < entries.count; ++i) entries.ppEntries[i]->isActive = 0;
     activeLowHashes = 0;
 
@@ -328,7 +328,7 @@ void PrecomputedCulling::ActivateLists(PlacementGrid* pGrid) {
     }
     if (areAllLoaded) {
         if (pGrid != nullptr) pGrid->RequestDisplayUpdate();
-        std::atomic_ref<u32>(flags4c).fetch_and(~Flag4c_Pending);
+        nn::os::AtomicRef<u32>(flags4c).fetch_and(~Flag4c_Pending);
     }
     nn::os::UnlockMutex(&mutex);
 }

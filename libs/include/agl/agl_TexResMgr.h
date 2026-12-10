@@ -1,7 +1,6 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
-#include <atomic>
 #include <limits>
 #include <new>
 
@@ -11,6 +10,7 @@
 #include "engine/engine_Resource.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/gfx/gfx_Texture.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/os/os_Mutex.h"
@@ -411,7 +411,7 @@ struct TexResMgr {
     u8 unk254[4] = {};
     TextureMemberCall retryThreadCall;            // +0x258: the retry thread's member function (develop)
     sead::Thread* pRetryThread = nullptr;         // +0x278: the retry thread, told of each missing name
-    std::atomic<u32> retryBusy{0};                // +0x280: the retry thread's request runs (left set when it made one)
+    nn::os::Atomic<u32> retryBusy{0};                // +0x280: the retry thread's request runs (left set when it made one)
     u8 unk284[4] = {};
     TexResOwner selfOwner;                        // +0x288
     u8 unk298[0x10] = {};
@@ -420,7 +420,7 @@ struct TexResMgr {
     u8 retryNoWait = 0;                           // +0x2aa: bit 0: the retry thread does not wait for the Replaces
     u8 unk2ab = 0;
     u32 retryByteLimit = 0;                       // +0x2ac: the bytes of Replaces the retry thread waits under
-    std::atomic<u32> replacedBytes{0};            // +0x2b0: what the Replaces of selfOwner's requests brought
+    nn::os::Atomic<u32> replacedBytes{0};            // +0x2b0: what the Replaces of selfOwner's requests brought
     u8 unk2b4[4] = {};
 
     /// A texture by name: one in memory, or its file, loaded and registered. With the flag a failure is not the last

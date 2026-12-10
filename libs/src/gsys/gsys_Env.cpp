@@ -10,10 +10,10 @@
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_View.h"
 #include "gsys/gsys_Water.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
-#include <atomic>
 #include <cstring>
 #include <iterator>
 #include <limits>
@@ -843,14 +843,14 @@ GameBancParamResource* AcquireStageResource(const StageParamOwner& owner) {
     if (!agl::utl::CastParameterObject(pResource->pParam, GameBancParamTypeId)) return nullptr;
     pResource = owner.pResource;
     if (!pResource) return nullptr;
-    std::atomic_ref<u32>(pResource->refCount).fetch_add(1);
+    nn::os::AtomicRef<u32>(pResource->refCount).fetch_add(1);
     return pResource;
 }
 
 /// Releases a reference; the last one first queues the resource name's hash for release when the filter accepts it
 /// (a zero hash or a full ring queues nothing).
 void ReleaseStageResource(GameBancParamResource* pResource, ResourceReleaseQueue* pQueue) {
-    std::atomic_ref<u32> refCount(pResource->refCount);
+    nn::os::AtomicRef<u32> refCount(pResource->refCount);
     for (;;) {
         u32 count = refCount.load();
         if (count != 1) {
@@ -861,9 +861,9 @@ void ReleaseStageResource(GameBancParamResource* pResource, ResourceReleaseQueue
             pResource->pName[pResource->nameBufferSize - 1] = '\0';
             const u64 hash = CalcMurmurHash64A(pResource->pName, pResource->pParam->GetNameHashSeed());
             if (hash != 0) {
-                std::atomic_ref<s32> head(pQueue->head);
+                nn::os::AtomicRef<s32> head(pQueue->head);
                 s32 place = head.load();
-                while (static_cast<s32>(static_cast<u32>(place) - static_cast<u32>(std::atomic_ref<s32>(pQueue->tail).load())) <
+                while (static_cast<s32>(static_cast<u32>(place) - static_cast<u32>(nn::os::AtomicRef<s32>(pQueue->tail).load())) <
                        pQueue->capacity) {
                     if (!head.compare_exchange_strong(place, place + 1)) continue;
                     pQueue->pRing[static_cast<u32>(pQueue->capacity - 1) & static_cast<u32>(place)] = hash;

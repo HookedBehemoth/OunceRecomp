@@ -1,8 +1,8 @@
 // The precomputed culling's lists: which are asked for and which are given back
-#include <atomic>
 #include <new>
 
 #include "game/game_PrecomputedCulling.h"
+#include "nn/os/os_Atomic.h"
 
 namespace game {
 
@@ -28,7 +28,7 @@ std::string GetPrecomputedCullingStage(std::string_view stagePath) {
 }
 
 s32 PrecomputedCullingEntry::Drop() {
-    std::atomic_ref<s32> count(useCount);
+    nn::os::AtomicRef<s32> count(useCount);
     s32 old = count.load();
     while (!count.compare_exchange_weak(old, old == 0 || old == Use_Queued ? Use_Dropped : old)) {
     }

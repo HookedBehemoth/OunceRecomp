@@ -1,6 +1,5 @@
 // The scene's update before its pictures: the views' cameras, the restarts that were asked for, the 3D's scale
 #include <algorithm>
-#include <atomic>
 #include <iterator>
 
 #include "agl/agl_CubeMap.h"
@@ -8,6 +7,7 @@
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "engine/engine_SettingsParam.h"
 #include "gsys/gsys_GameScene.h"
@@ -247,7 +247,7 @@ void DoRestarts(RmScene& scene) {
         Restart(analyzer.averageA);
         Restart(analyzer.averageB);
         Restart(analyzer.averageC);
-        std::atomic_ref<u32>(analyzer.stateFlags).fetch_or(SceneShadingAnalyzer::State_Restart, std::memory_order_relaxed);
+        nn::os::AtomicRef<u32>(analyzer.stateFlags).fetch_or(SceneShadingAnalyzer::State_Restart, nn::os::MemoryOrder_Relaxed);
         analyzer.skipsUpdate = 1;
         scene.restartsExposure = 0;
         scene.pVolumeFog->framesWithoutHistory = kFogFramesWithoutHistory;
@@ -351,9 +351,9 @@ void UpdateBaseResolution(RmScene& scene, u32 consoleMode) {
     constexpr u64 kDynamic = 1u << 11;
     if ((scene.renderFlags & (kSizeChanged | kModeChanged)) == 0) return;
     ResolutionControl& control = *scene.pResolution;
-    std::atomic_ref<u32> flags(control.flags);
-    if ((scene.renderFlags & kDynamic) == 0) flags.fetch_and(~ResolutionControl::Flag_Dynamic, std::memory_order_relaxed);
-    else flags.fetch_or(ResolutionControl::Flag_Dynamic, std::memory_order_relaxed);
+    nn::os::AtomicRef<u32> flags(control.flags);
+    if ((scene.renderFlags & kDynamic) == 0) flags.fetch_and(~ResolutionControl::Flag_Dynamic, nn::os::MemoryOrder_Relaxed);
+    else flags.fetch_or(ResolutionControl::Flag_Dynamic, nn::os::MemoryOrder_Relaxed);
 
     s32 mode = (control.flags & ResolutionControl::Flag_Dynamic) != 0 ? 0 : 2;
     if (consoleMode == ConsoleMode::Mode_Handheld) mode = 1;

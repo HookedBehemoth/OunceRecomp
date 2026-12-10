@@ -2,7 +2,6 @@
 #include "nn/util/util_MinMax.h"
 
 #include "agl/agl_GameLayer.h"
-#include <atomic>
 #include <cstring>
 
 #include "agl/agl_DynamicTexturePlaces.h"

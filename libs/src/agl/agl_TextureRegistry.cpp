@@ -2,11 +2,11 @@
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cstring>
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -67,12 +67,12 @@ u32 GetLinearStride(const DynamicTextureShape& shape) {
 
 bool TakeSlot(RegisteredTexture& texture) {
     s32 expected = kFreeSlot;
-    return std::atomic_ref<s32>(texture.references).compare_exchange_strong(expected, 1);
+    return nn::os::AtomicRef<s32>(texture.references).compare_exchange_strong(expected, 1);
 }
 
 /// The index of a slot that was free; -1: all are taken
 s64 FindSlot(RenderManager& manager) {
-    const auto next = [&] { return std::atomic_ref<u32>(manager.textureCursor).fetch_add(1) & (manager.textureCount - 1); };
+    const auto next = [&] { return nn::os::AtomicRef<u32>(manager.textureCursor).fetch_add(1) & (manager.textureCount - 1); };
     const u32 first = next();
     u32 index = first;
     do {
@@ -84,7 +84,7 @@ s64 FindSlot(RenderManager& manager) {
 
 void FinalizeObject(RenderManager& manager, TextureObject& object) {
     nn::gfx::Texture::Finalize(object.nvnTexture);
-    std::atomic_ref<s32>(manager.textureObjectCount).fetch_sub(1);
+    nn::os::AtomicRef<s32>(manager.textureObjectCount).fetch_sub(1);
 }
 
 /// tryOnce(), after releases of the manager's lists in turn; the last result when all fail
@@ -133,7 +133,7 @@ s32 RegisterNewTexture(RenderManager& manager, const GPUMemAddress& memory, cons
     std::memset(object.nvnTexture, 0, sizeof(object.nvnTexture));
     nn::gfx::Texture::Init(object.nvnTexture, GetGraphicsDevice().pGfxDevice, desc,
                            const_cast<detail::MemoryPool*>(memory.pPool), static_cast<s64>(memory.offset));
-    std::atomic_ref<s32>(manager.textureObjectCount).fetch_add(1);
+    nn::os::AtomicRef<s32>(manager.textureObjectCount).fetch_add(1);
 
     const s32 id = RegisterTexture(manager, object.nvnTexture, pView, pName);
     if (id == kNoTexture) {
@@ -163,8 +163,8 @@ s32 RegisterAgain(RenderManager& manager, s32 id, const void* pView) {
 
 void ReleaseTexture(RenderManager& manager, s32 id) {
     RegisteredTexture& texture = manager.GetTexture(id);
-    if (std::atomic_ref<s32>(texture.references).fetch_sub(1) != 1) return;
-    std::atomic_ref<s32>(manager.registeredCount).fetch_sub(1);
+    if (nn::os::AtomicRef<s32>(texture.references).fetch_sub(1) != 1) return;
+    nn::os::AtomicRef<s32>(manager.registeredCount).fetch_sub(1);
     const Lock lock(manager.textureMutex);
     manager.releasedTextures[manager.releasedList < 2 ? manager.releasedList : 0].Add(&texture);
 }
@@ -229,7 +229,7 @@ void TextureData::Show(const TextureData& texture) {
     registeredMemory = texture.registeredMemory;
     registeredShape = texture.registeredShape;
     if (textureId != NoTexture) {
-        std::atomic_ref<s32> references(manager.GetTexture(textureId).references);
+        nn::os::AtomicRef<s32> references(manager.GetTexture(textureId).references);
         if (references.fetch_add(1) == 0) {   // (it was given up: registered again)
             references.store(0);
             textureId = RegisterTextureView(manager, registeredMemory, registeredShape, nullptr, "countup");
@@ -302,14 +302,14 @@ void DrainReleasedTextures(RenderManager& manager, u32 list) {
             texture.pHandle = nullptr;
         }
         s32 expected = 0;
-        std::atomic_ref<s32>(texture.references).compare_exchange_strong(expected, kFreeSlot);
+        nn::os::AtomicRef<s32>(texture.references).compare_exchange_strong(expected, kFreeSlot);
     }
     released.count = 0;
 }
 
 void ReleaseTextureHandle(RenderManager& manager, TextureHandle& handle) {
     TextureObject* pObject = handle.pObject;
-    if (std::atomic_ref<s32>(pObject->references).fetch_sub(1) == 1) {
+    if (nn::os::AtomicRef<s32>(pObject->references).fetch_sub(1) == 1) {
         FinalizeObject(manager, *pObject);
         manager.unusedObjects.Add(pObject);
     }
@@ -333,7 +333,7 @@ TextureHandle* TakeTextureHandle(RenderManager& manager, const s32& id) {
     if (pHandle == nullptr) return nullptr;
     TextureObject* pObject = id == kNoTexture ? TakeUnused(manager.textureMutex, manager.unusedObjects)
                                               : manager.GetTexture(id).pHandle->pObject;
-    std::atomic_ref<s32>(pObject->references).fetch_add(1);
+    nn::os::AtomicRef<s32>(pObject->references).fetch_add(1);
     pHandle->pObject = pObject;
     return pHandle;
 }
@@ -363,7 +363,7 @@ s32 RegisterTexture(RenderManager& manager, const void* pNvnTexture, const void*
     }
     texture.pNvnTexture = pNvnTexture;
     texture.flags = (nn::gfx::Texture::GetFlags(pNvnTexture) & kNvnTextureFlag_Compressible) != 0 ? RegisteredTexture::Flag_ClearAtUse : 0u;
-    std::atomic_ref<s32>(manager.registeredCount).fetch_add(1);
+    nn::os::AtomicRef<s32>(manager.registeredCount).fetch_add(1);
     return id;
 }
 

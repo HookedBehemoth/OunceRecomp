@@ -1,5 +1,4 @@
 // The pipeline's frame's first step
-#include <atomic>
 
 #include "agl/agl_CubeMap.h"
 #include "gsys/gsys_RenderPipeline.h"

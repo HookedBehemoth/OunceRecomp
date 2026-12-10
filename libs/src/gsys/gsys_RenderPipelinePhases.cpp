@@ -1,9 +1,9 @@
 // The pipeline's view phases (one thread's share of every view's phase indices)
-#include <atomic>
 
 #include "agl/agl_CubeMap.h"
 #include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "nn/os/os_Atomic.h"
 
 namespace gsys {
 
@@ -13,7 +13,7 @@ void RenderPipeline::RunViewPhases(u64 viewportVtable) {
         RmViewRecord& view = pViews[k];
         if ((view.flags54dc & RmViewRecord::Flag54dc_Phases) == 0) continue;
         const u32 slot = view.viewSlot;
-        std::atomic_ref<u32> claim(pClaims[claimLimit > slot ? slot : 0u].phase);
+        nn::os::AtomicRef<u32> claim(pClaims[claimLimit > slot ? slot : 0u].phase);
         s32 index = static_cast<s32>(claim.fetch_add(1));
         if (index > ViewPhaseLast) continue;
         do {

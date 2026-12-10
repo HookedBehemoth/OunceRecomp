@@ -1,7 +1,6 @@
 #pragma once
 
-#include <atomic>
-
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_ReaderWriterLock.h"
 #include "nn/types.h"
@@ -115,8 +114,8 @@ static_assert(NN_OFFSETOF(StreamDrop, key) == 0x10);
 static_assert(NN_OFFSETOF(StreamDrop, listener) == 0x50);
 
 // Other threads change the same bytes.
-inline void SetBits(u8& value, u8 bits) { std::atomic_ref<u8>(value).fetch_or(bits); }
-inline void ClearBits(u8& value, u8 bits) { std::atomic_ref<u8>(value).fetch_and(static_cast<u8>(~bits)); }
+inline void SetBits(u8& value, u8 bits) { nn::os::AtomicRef<u8>(value).fetch_or(bits); }
+inline void ClearBits(u8& value, u8 bits) { nn::os::AtomicRef<u8>(value).fetch_and(static_cast<u8>(~bits)); }
 
 // A part of a memory block
 struct StreamMemoryPool {
@@ -651,7 +650,7 @@ struct StreamManager {
     // Forgets the layout misses of a scene
     bool ResetLayoutMisses(const Scene& scene);
     // Whether it loads the textures of a scene
-    bool HasScene(const Scene& scene) { return std::atomic_ref<Scene*>(scenes[scene.id & 0xfu]).load() == &scene; }
+    bool HasScene(const Scene& scene) { return nn::os::AtomicRef<Scene*>(scenes[scene.id & 0xfu]).load() == &scene; }
     StreamTexture* FindTexture(TextureLists& lists, const char* name, u32 hash) const;
     // Frees the memory at an address; false when it is not in a heap of textures
     bool FreeMemory(u64 address);

@@ -2,13 +2,13 @@
 
 #include "gsys/gsys_GameLayer3D.h"
 #include <algorithm>
-#include <atomic>
 
 #include "agl/agl_DrawHolder.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Thread.h"
 
 namespace gsys {
@@ -30,7 +30,7 @@ T* GetObject(void* pVariable) {
     return *static_cast<T**>(pVariable);
 }
 
-s32 Take(s32& counter) { return std::atomic_ref<s32>(counter).fetch_add(1, std::memory_order_relaxed); }
+s32 Take(s32& counter) { return nn::os::AtomicRef<s32>(counter).fetch_add(1, nn::os::MemoryOrder_Relaxed); }
 
 /// The costliest first
 void SortRenderJobs(RenderPipeline& pipeline) {

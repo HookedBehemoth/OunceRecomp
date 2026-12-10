@@ -1,7 +1,6 @@
 #pragma once
 
-#include <atomic>
-
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Tick.h"
 #include "nn/types.h"
 
@@ -12,9 +11,9 @@ namespace agl {
 template <typename F>
 bool UpdateDirty(u32& word, F&& update) {
     constexpr u32 Busy = 1u << 31;
-    std::atomic_ref<u32> state(word);
-    if (state.load(std::memory_order_acquire) == 0) return false;
-    const u32 bits = state.fetch_or(Busy, std::memory_order_acquire);
+    nn::os::AtomicRef<u32> state(word);
+    if (state.load(nn::os::MemoryOrder_Acquire) == 0) return false;
+    const u32 bits = state.fetch_or(Busy, nn::os::MemoryOrder_Acquire);
     if ((bits & ~Busy) == 0) {
         state.store(0);
         return false;
@@ -27,7 +26,7 @@ bool UpdateDirty(u32& word, F&& update) {
         return false;
     }
     update(bits);
-    state.store(0, std::memory_order_release);
+    state.store(0, nn::os::MemoryOrder_Release);
     return true;
 }
 

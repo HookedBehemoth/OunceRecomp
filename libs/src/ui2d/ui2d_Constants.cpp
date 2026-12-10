@@ -1,12 +1,12 @@
 #include "ui2d/ui2d_Constants.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cstring>
 #include <iterator>
 
 #include "agl/agl_DrawHolder.h"
 #include "engine/engine_Calls.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 #include "sead/sead_Heap.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -59,12 +59,12 @@ private:
 }  // namespace
 
 ConstantRing::Block ConstantRing::Allocate(usize blockSize, usize alignment) {
-    std::atomic_ref<u64> end(used);
-    u64 before = end.load(std::memory_order_relaxed);
+    nn::os::AtomicRef<u64> end(used);
+    u64 before = end.load(nn::os::MemoryOrder_Relaxed);
     u64 offset;
     do {
         offset = AlignUp(before, alignment);
-    } while (!end.compare_exchange_weak(before, offset + blockSize, std::memory_order_relaxed));
+    } while (!end.compare_exchange_weak(before, offset + blockSize, nn::os::MemoryOrder_Relaxed));
     Block block;
     if (offset + blockSize >= size) return block;
     block.pData = static_cast<u8*>(nn::gfx::Buffer::Map(pBuffer->GetHandle())) + offset;

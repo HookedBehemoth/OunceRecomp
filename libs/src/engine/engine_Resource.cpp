@@ -13,6 +13,7 @@
 
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_FrameTimer.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Thread.h"
 #include "sead/sead_SafeString.h"
 
@@ -24,27 +25,27 @@ UnitRing::Cell& UnitRing::GetCell(u64 position) const {
 
 bool UnitRing::Push(u64 value, bool failsWhenFull) {
     if (value == 0) return false;
-    std::atomic_ref<u64> position(tail);
-    u64 index = position.load(std::memory_order_relaxed);
+    nn::os::AtomicRef<u64> position(tail);
+    u64 index = position.load(nn::os::MemoryOrder_Relaxed);
     for (;;) {
         Cell& cell = GetCell(index);
-        std::atomic_ref<u64> sequence(cell.sequence);
-        const u64 seen = sequence.load(std::memory_order_acquire);
+        nn::os::AtomicRef<u64> sequence(cell.sequence);
+        const u64 seen = sequence.load(nn::os::MemoryOrder_Acquire);
         if (seen == index) {
-            if (!position.compare_exchange_strong(index, index + 1, std::memory_order_relaxed)) continue;
+            if (!position.compare_exchange_strong(index, index + 1, nn::os::MemoryOrder_Relaxed)) continue;
             cell.value = value;
-            sequence.store(index + 1, std::memory_order_release);
+            sequence.store(index + 1, nn::os::MemoryOrder_Release);
             engine::WakeWaiters(sequence, cell.sequence);
             return true;
         }
         if (seen < index) {
             const u64 lap = static_cast<u64>(static_cast<s64>(capacity));
-            if (failsWhenFull && index - std::atomic_ref<u64>(head).load(std::memory_order_relaxed) >= lap) return false;
+            if (failsWhenFull && index - nn::os::AtomicRef<u64>(head).load(nn::os::MemoryOrder_Relaxed) >= lap) return false;
             engine::WaitForChange(sequence, cell.sequence, seen);
         } else if ((seen & BusyBit) != 0) {
             engine::WaitForChange(sequence, cell.sequence, seen);
         }
-        index = position.load(std::memory_order_relaxed);
+        index = position.load(nn::os::MemoryOrder_Relaxed);
     }
 }
 
@@ -64,7 +65,7 @@ void ResourceMgr::ReleaseUnit(Handle& handle) {
 }
 
 void ResourceMgr::ReleaseUnit(ResourceUnit& unit) {
-    if (std::atomic_ref<s32>(unit.users).fetch_sub(1, std::memory_order_relaxed) != 0) return;
+    if (nn::os::AtomicRef<s32>(unit.users).fetch_sub(1, nn::os::MemoryOrder_Relaxed) != 0) return;
     const s32 index = GetUnitIndex(&unit);
     if (index == -1) return;
     freeUnits.Push(static_cast<u64>(static_cast<s64>(index)) + 1);
@@ -101,15 +102,15 @@ bool IsLoaderThread(const ResourceMgr* pMgr, uintptr_t thread) {
            thread <= reinterpret_cast<uintptr_t>(pMgr->pLoaderThreadsEnd);
 }
 
-u8 LoadByte(const u8& value) { return std::atomic_ref<u8>(const_cast<u8&>(value)).load(std::memory_order_relaxed); }
-s32 LoadWord(const s32& value) { return std::atomic_ref<s32>(const_cast<s32&>(value)).load(std::memory_order_relaxed); }
+u8 LoadByte(const u8& value) { return nn::os::AtomicRef<u8>(const_cast<u8&>(value)).load(nn::os::MemoryOrder_Relaxed); }
+s32 LoadWord(const s32& value) { return nn::os::AtomicRef<s32>(const_cast<s32&>(value)).load(nn::os::MemoryOrder_Relaxed); }
 
 /// A unit's load state that may still be settling: false while it is busy
 bool IsStateSettled(const u8& state) {
     const u8 value = LoadByte(state);
     if (value <= engine::Job::State_Done) return true;
     if (value != engine::Job::State_Settling) return false;
-    std::atomic_thread_fence(std::memory_order_acquire);
+    nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
     return true;
 }
 
@@ -123,58 +124,58 @@ constexpr u64 kTagMask = 0xffffffff00000000;
 }  // namespace
 
 u64* IndexList::Pop() {
-    std::atomic_ref<u64> first(head);
-    u64 seen = first.load(std::memory_order_acquire);
+    nn::os::AtomicRef<u64> first(head);
+    u64 seen = first.load(nn::os::MemoryOrder_Acquire);
     u64 next;
     do {
         if (static_cast<u32>(seen) == None) return nullptr;
         const s32 following = static_cast<s32>(pEntries[static_cast<u32>(seen)]);
         next = ((seen & kTagMask) + kTagStep) | static_cast<u64>(static_cast<s64>(following));
-    } while (!first.compare_exchange_strong(seen, next, std::memory_order_acq_rel, std::memory_order_acquire));
+    } while (!first.compare_exchange_strong(seen, next, nn::os::MemoryOrder_AcqRel, nn::os::MemoryOrder_Acquire));
     u64* pEntry = pEntries + static_cast<u32>(seen);
     *pEntry = 0;
     return pEntry;
 }
 
 void IndexList::Push(u64* pEntry) {
-    std::atomic_ref<u64> first(head);
-    u64 seen = first.load(std::memory_order_acquire);
+    nn::os::AtomicRef<u64> first(head);
+    u64 seen = first.load(nn::os::MemoryOrder_Acquire);
     u64 next;
     do {
         *reinterpret_cast<u32*>(pEntry) = static_cast<u32>(seen);
         const s64 index = (reinterpret_cast<s64>(pEntry) - reinterpret_cast<s64>(pEntries)) >> 3;
         next = ((seen & kTagMask) + kTagStep) | static_cast<u64>(index);
-    } while (!first.compare_exchange_strong(seen, next, std::memory_order_acq_rel, std::memory_order_acquire));
+    } while (!first.compare_exchange_strong(seen, next, nn::os::MemoryOrder_AcqRel, nn::os::MemoryOrder_Acquire));
 }
 
 u64 UnitRing::Pop(s32* pRemaining, bool stopsWhenEmpty) {
-    std::atomic_ref<u64> position(head);
-    u64 index = position.load(std::memory_order_relaxed);
+    nn::os::AtomicRef<u64> position(head);
+    u64 index = position.load(nn::os::MemoryOrder_Relaxed);
     for (;;) {
         Cell& cell = GetCell(index);
-        std::atomic_ref<u64> sequence(cell.sequence);
-        const u64 seen = sequence.load(std::memory_order_acquire);
+        nn::os::AtomicRef<u64> sequence(cell.sequence);
+        const u64 seen = sequence.load(nn::os::MemoryOrder_Acquire);
         if (seen == index + 1) {
-            if (!position.compare_exchange_strong(index, index + 1, std::memory_order_relaxed)) continue;
+            if (!position.compare_exchange_strong(index, index + 1, nn::os::MemoryOrder_Relaxed)) continue;
             // the cell held while its value is taken
-            u64 held = sequence.fetch_or(BusyBit, std::memory_order_acquire);
+            u64 held = sequence.fetch_or(BusyBit, nn::os::MemoryOrder_Acquire);
             while ((held & BusyBit) != 0) {
-                held = sequence.load(std::memory_order_relaxed);
+                held = sequence.load(nn::os::MemoryOrder_Relaxed);
                 while ((held & BusyBit) != 0) {
                     engine::WaitForChange(sequence, cell.sequence, held);
-                    held = sequence.load(std::memory_order_relaxed);
+                    held = sequence.load(nn::os::MemoryOrder_Relaxed);
                 }
-                held = sequence.fetch_or(BusyBit, std::memory_order_acquire);
+                held = sequence.fetch_or(BusyBit, nn::os::MemoryOrder_Acquire);
             }
-            const u64 value = std::atomic_ref<u64>(cell.value).exchange(0, std::memory_order_relaxed);
-            sequence.store(index + static_cast<u64>(static_cast<s64>(capacity)), std::memory_order_release);
+            const u64 value = nn::os::AtomicRef<u64>(cell.value).exchange(0, nn::os::MemoryOrder_Relaxed);
+            sequence.store(index + static_cast<u64>(static_cast<s64>(capacity)), nn::os::MemoryOrder_Release);
             engine::WakeWaiters(sequence, cell.sequence);
             if (value == 0) continue;
-            if (pRemaining != nullptr) *pRemaining = static_cast<s32>(std::atomic_ref<u64>(tail).load(std::memory_order_relaxed) - index);
+            if (pRemaining != nullptr) *pRemaining = static_cast<s32>(nn::os::AtomicRef<u64>(tail).load(nn::os::MemoryOrder_Relaxed) - index);
             return value;
         }
         if (seen < index + 1) {
-            if (stopsWhenEmpty && std::atomic_ref<u64>(tail).load(std::memory_order_relaxed) == index) {
+            if (stopsWhenEmpty && nn::os::AtomicRef<u64>(tail).load(nn::os::MemoryOrder_Relaxed) == index) {
                 if (pRemaining != nullptr) *pRemaining = 0;
                 return 0;
             }
@@ -182,7 +183,7 @@ u64 UnitRing::Pop(s32* pRemaining, bool stopsWhenEmpty) {
         } else if ((seen & BusyBit) != 0) {
             engine::WaitForChange(sequence, cell.sequence, seen);
         }
-        index = position.load(std::memory_order_relaxed);
+        index = position.load(nn::os::MemoryOrder_Relaxed);
     }
 }
 
@@ -209,15 +210,15 @@ ResourceUnit* UnitPool::Take() {
         if (ResourceUnit* pUnit = GetPoolUnit(*this, pEntry); pUnit != nullptr) return pUnit;
     }
     // a released unit: once its release job ran, onto the free list
-    if (static_cast<u32>(std::atomic_ref<u64>(recycled.tail).load(std::memory_order_relaxed)) !=
-        static_cast<u32>(std::atomic_ref<u64>(recycled.head).load(std::memory_order_relaxed))) {
+    if (static_cast<u32>(nn::os::AtomicRef<u64>(recycled.tail).load(nn::os::MemoryOrder_Relaxed)) !=
+        static_cast<u32>(nn::os::AtomicRef<u64>(recycled.head).load(nn::os::MemoryOrder_Relaxed))) {
         const s32 index = static_cast<s32>(recycled.Pop(nullptr, true)) - 1;
         if (index >= 0) {
             ResourceUnit& unit = pUnits[static_cast<u32>(index) < static_cast<u32>(count) ? static_cast<u32>(index) : 0];
             const u8 state = LoadByte(unit.releaseJob.state);
             if (state > engine::Job::State_Done) {
                 if (state == engine::Job::State_Settling) {
-                    std::atomic_thread_fence(std::memory_order_acquire);
+                    nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
                 } else if (state != engine::Job::State_Running || unit.releaseJob.pThread == nullptr ||
                            reinterpret_cast<uintptr_t>(unit.releaseJob.pThread) != GetCurrentThread()) {
                     nn::os::WaitLightEvent(&unit.releaseJob.doneEvent);
@@ -259,7 +260,7 @@ void* Handle::Load(const sead::SafeString& path, const LoadArg* pArg, s32* pStat
         ResourceUnit* pShared = pSharedArg != nullptr ? pSharedArg->pShared->pUnit : nullptr;
         if (pShared != nullptr) {
             pUnit = pShared;
-            std::atomic_ref<s32>(pShared->holders).fetch_add(1, std::memory_order_relaxed);
+            nn::os::AtomicRef<s32>(pShared->holders).fetch_add(1, nn::os::MemoryOrder_Relaxed);
             pShared->unk02 = 0;
             status = 2;
             Update(pSharedArg->pHeap);
@@ -277,7 +278,7 @@ bool Handle::IsTicketPending() const {
 
 bool Handle::IsUnitSettled() const {
     const ResourceMgr* pMgr = s_pResourceMgr;
-    std::atomic_thread_fence(std::memory_order_acquire);
+    nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
     const uintptr_t thread = GetCurrentThread();
     const ResourceUnit* pLoadUnit = pUnit;
     const bool isLoader = IsLoaderThread(pMgr, thread);
@@ -285,7 +286,7 @@ bool Handle::IsUnitSettled() const {
     u8 state = LoadByte(pLoadUnit->loadJob.state);
     if (state > engine::Job::State_Done) {
         if (state != engine::Job::State_Settling) return false;
-        std::atomic_thread_fence(std::memory_order_acquire);
+        nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
         if (isLoader) return true;
         state = LoadByte(pLoadUnit->loadJob.state);
     }
@@ -353,7 +354,7 @@ void Handle::ReportStatus() {
         s_pResourceMgr->failedKinds |= isAudio ? ResourceMgr::Failed_Audio : ResourceMgr::Failed_Other;
     }
     s32 expected = 0;
-    std::atomic_ref<s32>(pSource->hasFailed).compare_exchange_strong(expected, 1, std::memory_order_relaxed);
+    nn::os::AtomicRef<s32>(pSource->hasFailed).compare_exchange_strong(expected, 1, nn::os::MemoryOrder_Relaxed);
 }
 
 void Handle::TakeFailure() {
@@ -382,7 +383,7 @@ bool Handle::Update(UnitHeap* pHeap) {
     if ((flags & (Flag_Requested | State_Released)) != Flag_Requested) return false;
     if (IsTicketPending()) return false;
     if (!IsUnitSettled()) return false;
-    std::atomic_thread_fence(std::memory_order_acquire);
+    nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
     bool isEnded = false;
     if (LoadWord(ticket.state) == ResourceTicket::State_Failed ||
         (pUnit != nullptr && LoadByte(pUnit->loadJob.state) == engine::Job::State_Done)) {
@@ -422,7 +423,7 @@ bool Handle::Update(UnitHeap* pHeap) {
 
 bool Handle::WaitLoad() {
     if (IsTicketPending()) ticket.WaitDone();
-    std::atomic_thread_fence(std::memory_order_acquire);
+    nn::os::AtomicThreadFence(nn::os::MemoryOrder_Acquire);
     ResourceUnit* pLoadUnit = pUnit;
     if (pLoadUnit == nullptr) return true;
     pLoadUnit->pPath[pLoadUnit->pathCapacity - 1] = '\0';
@@ -473,10 +474,10 @@ void ResourceMgr::FillRequest(FileLoadArg& request, ResourceMgr** ppPackOwner, c
             if (request.settings.pPack == nullptr) {
                 // the manager's pack, while it has users: one more
                 ResourceMgr* pMgr = s_pResourceMgr;
-                std::atomic_ref<s32> users(pMgr->packUsers);
-                s32 seen = users.load(std::memory_order_relaxed);
+                nn::os::AtomicRef<s32> users(pMgr->packUsers);
+                s32 seen = users.load(nn::os::MemoryOrder_Relaxed);
                 while (seen != 0) {
-                    if (!users.compare_exchange_strong(seen, seen + 1, std::memory_order_relaxed)) continue;
+                    if (!users.compare_exchange_strong(seen, seen + 1, nn::os::MemoryOrder_Relaxed)) continue;
                     if (seen >= 1) *ppPackOwner = pMgr;
                     break;
                 }
@@ -561,7 +562,7 @@ s32 ResourceMgr::RequestLoad(Handle& handle, const sead::SafeString& path, const
         status = handle.status;
     }
 
-    if (pPackOwner != nullptr && std::atomic_ref<s32>(pPackOwner->packUsers).fetch_sub(1, std::memory_order_relaxed) == 1) {
+    if (pPackOwner != nullptr && nn::os::AtomicRef<s32>(pPackOwner->packUsers).fetch_sub(1, nn::os::MemoryOrder_Relaxed) == 1) {
         pPackOwner->packHandle.Unload();
     }
     return status;
@@ -646,13 +647,13 @@ void ResourceUnit::CountMemory() {
     u32 flags = flags0c;
     if ((flags & Flag0c_CountedFirst) == 0) {
         const u64 size = GetMemorySize();
-        std::atomic_ref<u64>(pCounts->countedSizes[0]).fetch_add(size, std::memory_order_relaxed);
+        nn::os::AtomicRef<u64>(pCounts->countedSizes[0]).fetch_add(size, nn::os::MemoryOrder_Relaxed);
         flags = flags0c | Flag0c_CountedFirst;
         flags0c = flags;
     }
     if ((flags & Flag0c_CountedSecond) != 0 || (unk02 & 1) != 0) return;
     const u64 size = GetMemorySize();
-    std::atomic_ref<u64>(pCounts->countedSizes[1]).fetch_add(size, std::memory_order_relaxed);
+    nn::os::AtomicRef<u64>(pCounts->countedSizes[1]).fetch_add(size, nn::os::MemoryOrder_Relaxed);
     flags0c |= Flag0c_CountedSecond;
 }
 
@@ -716,8 +717,8 @@ bool ResourceMgr::ClearCaches(engine::JobRunMessage::Info& info) {
 }
 
 void ResourceMgr::DrainFreeUnits() {
-    if (static_cast<u32>(std::atomic_ref<u64>(freeUnits.tail).load(std::memory_order_relaxed)) ==
-        static_cast<u32>(std::atomic_ref<u64>(freeUnits.head).load(std::memory_order_relaxed))) {
+    if (static_cast<u32>(nn::os::AtomicRef<u64>(freeUnits.tail).load(nn::os::MemoryOrder_Relaxed)) ==
+        static_cast<u32>(nn::os::AtomicRef<u64>(freeUnits.head).load(nn::os::MemoryOrder_Relaxed))) {
         return;
     }
     nn::os::LockMutex(&s_UnitTreeMutex);
@@ -725,7 +726,7 @@ void ResourceMgr::DrainFreeUnits() {
         const s32 index = static_cast<s32>(freeUnits.Pop(nullptr, true)) - 1;
         if (index < 0) break;
         ResourceUnit& unit = units.pUnits[static_cast<u32>(index) < static_cast<u32>(units.count) ? static_cast<u32>(index) : 0];
-        ChangeUnitHolders(unit, std::atomic_ref<s32>(unit.users).exchange(0, std::memory_order_relaxed));
+        ChangeUnitHolders(unit, nn::os::AtomicRef<s32>(unit.users).exchange(0, nn::os::MemoryOrder_Relaxed));
         if (unit.holders + ((unit.flags05 >> 1) & 1) > 0) continue;
         unit.pPath[unit.pathCapacity - 1] = '\0';
         QueueUnitRelease(*s_pResourceMgr, unit);
@@ -755,7 +756,7 @@ void ResourceUnit::CountOrQueue(u32 flagsSeen) {
 void ResourceUnit::DropHolder() {
     const u32 flags = flags0c;
     if ((flags & Flag0c_Holds) == 0) return;
-    std::atomic_ref<s32>(holders).fetch_sub(1, std::memory_order_relaxed);
+    nn::os::AtomicRef<s32>(holders).fetch_sub(1, nn::os::MemoryOrder_Relaxed);
     flags0c = flags & ~Flag0c_Holds;
 }
 
@@ -808,7 +809,7 @@ bool ResourceUnit::MakeResource(UnitHeap* pHeap) {
 
 bool ResourceUnit::Make(UnitHeap* pHeap) {
     pPath[pathCapacity - 1] = '\0';
-    if (std::atomic_ref<s32>(finishers).fetch_add(1, std::memory_order_relaxed) > 0) {
+    if (nn::os::AtomicRef<s32>(finishers).fetch_add(1, nn::os::MemoryOrder_Relaxed) > 0) {
         nn::os::WaitLightEvent(&madeEvent);
         const s32 madeStatus = status;
         return madeStatus != Status_MakeFailed && madeStatus != Status_SetUpFailed;

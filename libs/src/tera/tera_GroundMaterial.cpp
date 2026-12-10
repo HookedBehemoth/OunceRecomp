@@ -1,7 +1,7 @@
 #include <algorithm>
-#include <atomic>
 #include <functional>
 
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_MinMax.h"
 #include "tera/tera_Height.h"
 #include "tera/tera_System.h"
@@ -84,7 +84,7 @@ GroundResult QueryGroundMaterial(GroundMaterials* out, const nn::util::Float2& p
         const f32 u = (1.0f / size) * (point.x - (centre.x - size * 0.5f));
         const f32 v = (1.0f / size) * (point.y - (centre.y - size * 0.5f));
         SampleMaterials(out, resource->data->height_image, u, v);
-        std::atomic_ref<u32>(resource->state).fetch_sub(1);
+        nn::os::AtomicRef<u32>(resource->state).fetch_sub(1);
     }
     for (u32 i = 0; i < 2; i++) {
         u8& id = out->ids[3 - i];

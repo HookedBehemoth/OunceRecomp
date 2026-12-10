@@ -4,6 +4,7 @@
 #include "engine/engine_Boundary.h"
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_TextureData.h"
+#include "nn/os/os_Atomic.h"
 
 namespace agl {
 
@@ -13,7 +14,7 @@ struct TextureRetry {
     u8 unk00[0x210] = {};
     TexResMgr* pTexResMgr = nullptr;          // +0x210
     u8 unk218[0x294 - 0x218] = {};
-    std::atomic<u32> flags{0};                // +0x294
+    nn::os::Atomic<u32> flags{0};                // +0x294
 
     /// For a texture whose request failed: asks again a few times, then takes the dummy texture
     TextureRequestResult Request(const TexRequest& req);

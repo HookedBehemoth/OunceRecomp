@@ -1,5 +1,5 @@
-#include <atomic>
 
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_Math.h"
 #include "tera/tera_Height.h"
@@ -130,14 +130,14 @@ GroundResult FindLoadedNode(Node** outNode, nn::util::Float2* centre, f32* size,
         Resource* resource = place.node->FindResource(desc.slot);
         if (resource == nullptr) continue;
 
-        const u32 before = std::atomic_ref<u32>(resource->state).fetch_add(1);
+        const u32 before = nn::os::AtomicRef<u32>(resource->state).fetch_add(1);
         constexpr u32 kLoaded = static_cast<u32>(ResourceFlag::kPosted) | static_cast<u32>(ResourceFlag::kReady);
         if ((before >> 30) == 0 && (resource->flags & kLoaded) == kLoaded && resource->IsReady()) {
             *outNode = const_cast<Node*>(place.node);
             result = wanted == place.node ? GroundResult::kFound : GroundResult::kCoarse;
             break;
         }
-        std::atomic_ref<u32>(resource->state).fetch_sub(1);
+        nn::os::AtomicRef<u32>(resource->state).fetch_sub(1);
     }
     *centre = place.centre;
     *size = place.size;
@@ -165,7 +165,7 @@ GroundResult QueryGroundHeight(f32* height, const nn::util::Float2& point, Scene
         const f32 v = (1.0f / size) * (point.y - nn::util::math::fma(size, -0.5f, centre.y));
         const f32 t = SampleHeightLevel(image, imageLevel, IsImageFloat(image, imageLevel), u, v);
         *height = nn::util::math::fma(heightHi - heightLo, t, heightLo);
-        std::atomic_ref<u32>(resource->state).fetch_sub(1);
+        nn::os::AtomicRef<u32>(resource->state).fetch_sub(1);
         if (withDeformables && scene->deformables.size() != 0) AddDeformableHeight(height, point, scene, imageLevel);
     }
 

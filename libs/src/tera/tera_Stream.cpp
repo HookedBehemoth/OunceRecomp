@@ -1,7 +1,7 @@
-#include <atomic>
 #include <cstdio>
 #include <cstring>
 
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Hash.h"
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_MinMax.h"
@@ -15,11 +15,11 @@ constexpr u32 kStateWaitingOne = 1u << 30;
 constexpr u32 kResourceDataSize = 0x6c0;
 
 void SetFlag(Resource& resource, ResourceFlag flag) {
-    std::atomic_ref<u32>(resource.flags).fetch_or(static_cast<u32>(flag));
+    nn::os::AtomicRef<u32>(resource.flags).fetch_or(static_cast<u32>(flag));
 }
 
 void ClearFlag(Resource& resource, ResourceFlag flag) {
-    std::atomic_ref<u32>(resource.flags).fetch_and(~static_cast<u32>(flag));
+    nn::os::AtomicRef<u32>(resource.flags).fetch_and(~static_cast<u32>(flag));
 }
 
 // ---- Paths ----
@@ -100,7 +100,7 @@ void SettleState(const Node& node, const Descriptor& desc) {
     for (;;) {
         Resource* resource = node.FindResource(desc.slot);
         if (resource == nullptr) continue;
-        std::atomic_ref<u32> state(resource->state);
+        nn::os::AtomicRef<u32> state(resource->state);
         u32 seen = state.load();
         if ((seen & kStateWaiting) == 0) return;
         if (state.compare_exchange_strong(seen, seen - kStateWaitingOne)) return;
@@ -224,7 +224,7 @@ StreamResult StreamManager::CancelLoad(Scene& scene, Node& node, const u8& descr
     StreamResult result = StreamResult::NotNeeded;
     Resource* resource = node.FindResource(desc.slot);
     if (resource != nullptr && (resource->flags & static_cast<u32>(ResourceFlag::kPosted)) != 0) {
-        std::atomic_ref<u32> state(resource->state);
+        nn::os::AtomicRef<u32> state(resource->state);
         u32 seen = state.load();
         if ((seen & kStateWaiting) == 0) {
             // Not while someone uses it

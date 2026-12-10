@@ -1,7 +1,7 @@
 #include <algorithm>
-#include <atomic>
 #include <bit>
 
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_MinMax.h"
 #include "tera/tera_System.h"
@@ -139,13 +139,13 @@ void DirtySet::Add(u32 index) {
     for (s32 level = levels.size() - 1; level >= 0; level--) {
         const u32 bit = 1u << (index & 31);
         index >>= 5;
-        std::atomic_ref<u32>(levels[level].get(static_cast<s32>(index))).fetch_or(bit);
+        nn::os::AtomicRef<u32>(levels[level].get(static_cast<s32>(index))).fetch_or(bit);
     }
 }
 
 bool DirtySet::Visit(DirtySetVisitor& visitor, u32 level, u32 word) {
     u32& entry = levels.get(static_cast<s32>(level)).get(static_cast<s32>(word));
-    u32 bits = std::atomic_ref<u32>(entry).exchange(0);
+    u32 bits = nn::os::AtomicRef<u32>(entry).exchange(0);
     const bool isLeaf = level == static_cast<u32>(levels.size()) - 1;
 
     while (bits != 0) {
@@ -153,7 +153,7 @@ bool DirtySet::Visit(DirtySetVisitor& visitor, u32 level, u32 word) {
         const u32 index = bit | (word << 5);
         const bool done = isLeaf ? visitor.Visit(index) : Visit(visitor, level + 1, index);
         if (!done) {
-            std::atomic_ref<u32>(entry).fetch_or(bits);
+            nn::os::AtomicRef<u32>(entry).fetch_or(bits);
             return false;
         }
         bits &= bits - 1;
@@ -173,7 +173,7 @@ const Descriptor* Scene::FindDescriptor(u8 id) const {
 void Scene::RequestResource(Node& node, const Descriptor& desc) {
     Resource* resource = node.FindResource(desc.slot);
     if (resource == nullptr) return;
-    const u32 before = std::atomic_ref<u32>(resource->flags).fetch_add(1u << Resource::kRequestShift);
+    const u32 before = nn::os::AtomicRef<u32>(resource->flags).fetch_add(1u << Resource::kRequestShift);
     if ((before >> Resource::kRequestShift) != 0) return;
 
     if (DependenciesFollow(desc)) {
@@ -185,7 +185,7 @@ void Scene::RequestResource(Node& node, const Descriptor& desc) {
 void Scene::ReleaseResource(Node& node, const Descriptor& desc) {
     Resource* resource = node.FindResource(desc.slot);
     if (resource == nullptr) return;
-    const u32 before = std::atomic_ref<u32>(resource->flags).fetch_sub(1u << Resource::kRequestShift);
+    const u32 before = nn::os::AtomicRef<u32>(resource->flags).fetch_sub(1u << Resource::kRequestShift);
     if ((before >> Resource::kRequestShift) != 1) return;
 
     dirty_resources->Add(DirtyIndex(node, desc));

@@ -1,6 +1,6 @@
-#include <atomic>
 
 #include "gsys/gsys_Foliage.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_MinMax.h"
 
 namespace gsys {
@@ -15,7 +15,7 @@ FoliageGatherSubmit FoliageSystem::PostGatherQuery(FoliageGatherQuery* pQuery) {
 }
 
 FoliageGatherSubmit FoliageGatherQuery::Submit() {
-    std::atomic_ref<u32> current(state);
+    nn::os::AtomicRef<u32> current(state);
     const auto busy = [](u32 seen) {
         if (seen == State_Queued) return FoliageGatherSubmit::Waiting;
         return seen == State_Done ? FoliageGatherSubmit::Done : FoliageGatherSubmit::Full;
@@ -36,7 +36,7 @@ void FoliageGatherQuery::ReadBack() {
     nn::util::CopyMemory(&count, GetCurrentBlock().GetMemberData(0), sizeof(count));
     resultCount = nn::util::Min(count, MaxResults);
     u32 seen = State_Queued;
-    std::atomic_ref<u32>(state).compare_exchange_strong(seen, State_Done);
+    nn::os::AtomicRef<u32>(state).compare_exchange_strong(seen, State_Done);
 }
 
 void FoliageGatherQuery::Reset() {
@@ -58,7 +58,7 @@ void FoliageGatherQuery::Reset() {
         resetBlock();
     }
     u32 seen = State_Done;
-    std::atomic_ref<u32>(state).compare_exchange_strong(seen, State_Free);
+    nn::os::AtomicRef<u32>(state).compare_exchange_strong(seen, State_Free);
 }
 
 }  // namespace gsys

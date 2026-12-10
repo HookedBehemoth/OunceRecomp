@@ -1,6 +1,5 @@
 #pragma once
 
-#include <atomic>
 #include "engine/engine_Boundary.h"
 
 #include "agl/agl_OutputObject.h"
@@ -18,6 +17,7 @@
 #include "gsys/gsys_RenderQueue.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_View.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Thread.h"
 #include "nn/types.h"
 
@@ -1340,7 +1340,7 @@ public:
 
     /// Adds a queue to the frame's list, while there is room
     void ListQueue(RenderQueue& queue) {
-        const s32 index = std::atomic_ref<s32>(listCount).fetch_add(1);
+        const s32 index = nn::os::AtomicRef<s32>(listCount).fetch_add(1);
         if (index < listCapacity) ppList[index] = &queue;
     }
 

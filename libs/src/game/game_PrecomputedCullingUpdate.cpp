@@ -1,5 +1,4 @@
 // The precomputed culling's update: the stage's box file, the positions, the lists that load and go
-#include <atomic>
 #include <cstring>
 #include <limits>
 #include <new>
@@ -9,6 +8,7 @@
 #include "game/game_ActorJudge.h"
 #include "game/game_PrecomputedCulling.h"
 #include "gsys/gsys_Env.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 #include "sead/sead_Camera.h"
 
@@ -26,17 +26,17 @@ constexpr std::string_view kNoSecondHeightStage = "CrumblingGanonCastle";
 }  // namespace
 
 bool PrecomputedCullingBoxFile::Acquire() {
-    return std::atomic_ref<s32>(useCount).fetch_add(1) >= 0;
+    return nn::os::AtomicRef<s32>(useCount).fetch_add(1) >= 0;
 }
 
 void PrecomputedCullingBoxFile::Release() {
-    std::atomic_ref<s32>(useCount).fetch_sub(1);
+    nn::os::AtomicRef<s32>(useCount).fetch_sub(1);
 }
 
 bool PrecomputedCullingBoxFile::Close() {
     if (status == Status_None) return true;
     s32 expected = 0;
-    if (!std::atomic_ref<s32>(useCount).compare_exchange_strong(expected, Use_None)) return false;
+    if (!nn::os::AtomicRef<s32>(useCount).compare_exchange_strong(expected, Use_None)) return false;
     Reset();
     return true;
 }
@@ -62,7 +62,7 @@ bool PrecomputedCulling::UpdateEvent() {
     const PrecomputedCullingEvent* pEvent = s_pPrecomputedCullingEvents->pRunning;
     const bool wasEvent = (flags48 & Flag48_WasEvent) != 0;
     if (wasEvent != (pEvent != nullptr)) if (s_pPlacementGrid != nullptr) s_pPlacementGrid->RequestDisplayUpdate();
-    std::atomic_ref<u32> flags(flags4c);
+    nn::os::AtomicRef<u32> flags(flags4c);
     if (pEvent == nullptr) {
         if (wasEvent) {
             nn::os::LockMutex(&basePositionMutex);
@@ -143,7 +143,7 @@ bool PrecomputedCulling::ChangeStage(gsys::GameBancParamResource* pResource,
     previousBoxes.Clear();
     basePositions.Clear();
     keptBoxes.Clear();
-    std::atomic_ref<u32>(flags4c).fetch_and(~Flag4c_On);
+    nn::os::AtomicRef<u32>(flags4c).fetch_and(~Flag4c_On);
     if (pStage != nullptr) gsys::ReleaseStageResource(pStage, pReleaseQueue);
     pStage = pResource;
     ++pStage->refCount;
