@@ -68,7 +68,7 @@ void hos_import_stop(Ctx *c, const char *sym, const char *name) {
    where the running guest frames end: each call gets a stack of its own, and a call nested below it another. A call may
    come back on another host thread (a fiber switch): the stack goes to that thread's free ones */
 #define CALL_STACK_SIZE 0x100000
-#define CALL_STACK_ROOM 0x400   /* (above the first frame: hr.spine_check copies 0x300 bytes from an object in it) */
+#define CALL_STACK_ROOM 0x400   /* (left free above the first frame) */
 #define CALL_STACKS_KEPT 64
 static _Thread_local struct { uint64_t top[CALL_STACKS_KEPT]; int n; } call_stacks;
 __attribute__((noinline)) static uint64_t call_stack_take(void) {

@@ -92,7 +92,6 @@ branch while off. These are the ones you reach for first:
 | `debug.frames=1`, `debug.gputime=1` | `frames.csv`: a row per present, with the GPU's busy and idle time |
 | `debug.marks=1` | GPU breadcrumbs for a lost device: the unfinished draws are logged |
 | `debug.crash=<kind>@<present>` | A crash on purpose at that present, to check the crash report and the verdict: `segv` (a write to an unmapped address), `abort` (abort() with nothing said), `fatal` (a FATAL: error), `threads` (four threads fault at once: one report) |
-| `debug.crit=<first>[:<presents>]` | A trace of every guest thread over a window of presents, for `tools/crit_path.py` |
 | `debug.resize=<w>x<h>@<present>[+...]` | Resizes the window (or the headless image) at that present, as a drag would |
 | `debug.noassets=1` | Turns off the prepared-asset patches, for a before-and-after comparison |
 | `debug.texdumpprog=<hex key>[@<present>],...` | With `debug.texdump`: the textures and images of each program's first dispatch at or after that present (default the texdump's), copied before the dispatch (for example a simulation's state at the frame's start) |

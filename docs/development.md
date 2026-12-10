@@ -145,5 +145,5 @@ you want. RADV writes the capture to `/tmp`.
 | `libs/` | The game's engine renderer code rebuilt as typed C++ ([libs](../libs/README.md), [reference pages](../libs/docs/README.md)) |
 | `hrhost/` | What connects `libs/` to the game: the calls the patches make into it, and its calls back ([the module](graphics/hr-in-process.md)) |
 | `games/<game>/` | A game: its description, its patches, its labels and its smoke tests |
-| `tools/` | Readers for the game's files (`tools/dump`), reverse-engineering tools (`tools/re`), the shader tools, and the run readers (`crit_path.py`, `launch_time.py`, `direct_picture_check.py`) and the save copier (`oot_saves.py`) |
+| `tools/` | Readers for the game's files (`tools/dump`), reverse-engineering tools (`tools/re`), the shader tools, and the run readers (`launch_time.py`, `direct_picture_check.py`) and the save copier (`oot_saves.py`) |
 | `third_party/` | Upstream code with its own licenses |

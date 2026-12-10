@@ -90,7 +90,6 @@ extern "C" {
     I(RT_PARK_FRAMES, "rt.park_frames", DEV, 6, 0, 1000, "OoT: frames a freed render-target slot stays parked")               \
     I(RT_PARK_FILL, "rt.park_fill", DEV, 40, 0, 100, "OoT: the arena's fill in percent above which parked slots go")          \
     I(RT_QUANT, "rt.quant", DEV, 1, 0, 4096, "OoT: local shadow maps' size classes (0: the game's sizes, more: multiples of it)") \
-    B(RT_CHECK, "rt.check", DEV, 0, "OoT: render-target slots checked for overlaps")                                          \
     B(SCENE_NATIVE, "scene_native", DEV, 0, "OoT: mode 1's scene base scale 1.0 instead of 0.8")                              \
     /* ---- threads and timing */                                                                                             \
     S(PIN, "threads.pin", DEV, "", "<thread name>=<cpu>,...: threads pinned")                                                 \
@@ -123,7 +122,6 @@ extern "C" {
     B(LOG_LONG_WAITS, "log.long_waits", DEV, 0, "an untimed wait still blocked after 5 s")                                    \
     B(LOG_QUEUES, "log.queues", DEV, 0, "message queue sends and receives")                                                   \
     S(MUTEX_WATCH, "mutex.watch", DEV, "", "<hex>: that mutex's locks and unlocks")                                           \
-    I(MUTEX_TRACE_MS, "mutex.trace_ms", DEV, 0, 0, 100000, "mutexes held longer than this")                                   \
     S(WAIT_WHO, "wait.who", DEV, "", "a thread name: who wakes its waits")                                                    \
     S(WAIT_WHO_LR, "wait.who_lr", DEV, "", "<hex>: only waits from that caller")                                              \
     B(LOG_SYNC, "log.sync", DEV, 0, "fences and sync point waits (nvdrv)")                                                    \
@@ -182,7 +180,6 @@ extern "C" {
     S(DBG_PSTATS, "debug.pstats", DEV, "", "<present>|@<seconds>|bench: every draw's time over one frame (pstats.csv)")       \
     B(DBG_CAPTURE, "debug.capture", DEV, 0, "a capture's passes kept apart")                                                  \
     S(DBG_CAPID, "debug.capid", DEV, "", "the capture's pass id")                                                             \
-    S(DBG_CRIT, "debug.crit", DEV, "", "[<first present>[:<presents>]]: a trace of the guest threads' critical path")          \
     B(DBG_CONDCHECK, "debug.condcheck", DEV, 0, "conditional draws' conditions checked")                                      \
     B(DBG_DEFERREDCHECK, "debug.deferredcheck", DEV, 0, "deferred draws checked")                                             \
     S(DBG_DRAWLOG, "debug.drawlog", DEV, "", "draws logged (a value: their filter)")                                          \
@@ -245,7 +242,6 @@ extern "C" {
     B(DBG_START_TUNIC, "debug.start_tunic", DEV, 0, "OoT: adult Link spawns in the Goron tunic when no body armour is saved (hot stages without heat damage; games/oot/patches/determinism.c)") \
     B(DBG_START_NOHEAT, "debug.start_noheat", DEV, 0, "OoT: the scorching condition never starts (hot stages without heat damage, either age; games/oot/patches/determinism.c)") \
     /* ---- the renderer rewrite in the game's process (docs/graphics/hr-in-process.md) */                                 \
-    I(HR_SPINE_CHECK, "hr.spine_check", DEV, 0, 0, 2, "OoT: 1: the hooks that are not confirmed run as the game's code and as libs', and the log has what differs (games/oot/patches/spine_check.h); 2: the game's code in both, for the checks over two frames") \
     S(HR_COMPARE, "hr.compare", DEV, "", "<present>: the comparison's frame: the game's selected pass targets of the frame after that present (renderer/vk_fence.h), each hashed and handed to hr with its pass's draws") \
     I(HR_COMPARE_EVERY, "hr.compare_every", DEV, 0, 0, 1000000, "with hr.compare: that frame and every N presents after it (0: that frame only; at least 4)") \
     S(HR_COMPARE_INPUTS, "hr.compare_inputs", DEV, "", "with hr.compare: <hex program>,...: also the images each pass whose last program starts with one of those (8 hex digits) sampled, handed as its inputs (what hr asks for with gpu_compare_inputs)")
