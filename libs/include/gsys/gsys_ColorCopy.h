@@ -641,8 +641,8 @@ struct ColorCopyPass {
     void DrawPhase(const ColorCopyEvent& event);
     /// The compute work before the scene, and the passes it needs (pass_vegetation_compute)
     void Prepare(const ColorCopyEvent& event);
-    /// What the scene adds to a face of an environment cube (scene_listener_draw)
-    void DrawCubeFace(const CubeFaceDrawEvent& event);
+    /// What the scene adds to a face of an environment cube; true (scene_listener_draw)
+    GUEST_REPLACE(scene_listener_draw) bool DrawCubeFace(const CubeFaceDrawEvent& event);
     /// The passes after the translucent models (pass_vrs_bilateral)
     void DrawEnd(const ColorCopyEvent& event);
     /// (pass_copy_color_buffer)

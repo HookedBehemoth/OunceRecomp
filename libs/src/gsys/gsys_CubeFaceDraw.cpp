@@ -89,7 +89,7 @@ void DrawEffects(agl::DrawHolder& holder, const agl::env::CubeCaptureEvent& capt
 
 }  // namespace
 
-void ColorCopyPass::DrawCubeFace(const CubeFaceDrawEvent& event) {
+bool ColorCopyPass::DrawCubeFace(const CubeFaceDrawEvent& event) {
     agl::DrawHolder& holder = *event.pHolder;
     const agl::env::CubeCaptureEvent& capture = *event.pCapture;
     const agl::ViewCamera& camera = capture.pViews->pViews[static_cast<s32>(capture.index)];
@@ -98,16 +98,16 @@ void ColorCopyPass::DrawCubeFace(const CubeFaceDrawEvent& event) {
     };
     if (event.kind != CubeFaceDrawEvent::Kind_Scene) {
         if (event.kind == CubeFaceDrawEvent::Kind_Second && capture.phase == Phase_AfterKeys) drawModel(pSecondCubeModel);
-        return;
+        return true;
     }
 
     constexpr u32 kOneModelOnly = 2;
     if (capture.pEntry->pUnit->unk12c == kOneModelOnly) {
-        if (capture.phase != Phase_BeforeKeys) return;
+        if (capture.phase != Phase_BeforeKeys) return true;
         *capture.pFlags = 0;
         drawModel(pCubeSkyModel);
     } else if (capture.phase == Phase_End) {
-        if ((pBakeLights->flags & BakeLightDraw::Flag_InCubes) == 0) return;
+        if ((pBakeLights->flags & BakeLightDraw::Flag_InCubes) == 0) return true;
         pBakeLights->Draw(holder, reinterpret_cast<const BakeLightDraw::Views&>(*capture.pViews), capture.index, cubeBakeLightScale, false);
     } else if (capture.phase == Phase_AfterKeys) {
         if ((pSky->flags & Sky::Flags_Drawn) == Sky::Flags_Drawn) {
@@ -122,6 +122,7 @@ void ColorCopyPass::DrawCubeFace(const CubeFaceDrawEvent& event) {
         }
         DrawEffects(holder, capture, camera);
     }
+    return true;
 }
 
 }  // namespace gsys

@@ -1754,6 +1754,11 @@ struct ModuleDestroyInfo {
 static_assert(sizeof(ModuleDestroyInfo) == 0x28);
 
 struct EmitterSetHandle {
+    /// The set (vfx_handle_eset)
+    GUEST_REPLACE(vfx_handle_eset) EmitterSet* GetEmitterSet() const;
+    /// Whether the set is still the one the handle was made for, alive and not finished (vfx_handle_is_alive)
+    GUEST_REPLACE(vfx_handle_is_alive) bool IsAlive() const;
+
     EmitterSet* pSet = nullptr;   // +0x00
     s32 number = -1;              // +0x08
     s32 groupIndex = -1;          // +0x0c

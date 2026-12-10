@@ -602,7 +602,7 @@ struct EnvC10 {
     u32 entryCount = 0;              // +0x38
     u8 pad3c[4] = {};
 
-    void Update(u32 viewIndex);      // f_80499dd0 (phase 4)
+    GUEST_REPLACE(env_c10_view_update) void Update(u32 viewIndex);   // (phase 4)
 };
 static_assert(NN_OFFSETOF(EnvC10, modeNot1) == 0x20);
 static_assert(NN_OFFSETOF(EnvC10, flags) == 0x24);
@@ -1632,8 +1632,8 @@ struct RmViewRecord {
     /// (gsys_ViewBlocksWrite.cpp, with the next two)
     static constexpr s32 NoCopy = -1;
     GUEST_REPLACE(ubo_model_scene_view_write) void WriteSceneView(s32 copy);
-    /// Writes environment block `index` (gsys_EnvBlockWrite.cpp)
-    void WriteEnvBlock(s32 index);
+    /// Writes environment block `index` (gsys_EnvBlockWrite.cpp; ubo_env_block_write)
+    GUEST_REPLACE(ubo_env_block_write) void WriteEnvBlock(s32 index);
     /// The started cameras' view blocks. cameraCut: no motion, the previous matrices are this frame's.
     /// rangeFlagSet: the graphics system's depth mode is not 0
     void WriteCameras(bool cameraCut, bool rangeFlagSet);

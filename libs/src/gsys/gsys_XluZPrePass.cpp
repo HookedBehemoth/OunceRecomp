@@ -151,6 +151,7 @@ private:
 
 void DrawXluZPrePass(const XluZPrePassGroups& groups, agl::DrawHolder& holder, RmViewRecord& view, u32 itemMask, bool isQuiet,
                      PassInlineArg* pInlineArg, XluZPrePassCamera camera) {
+    if (camera != XluZPrePassCamera::Second && camera != XluZPrePassCamera::Third) camera = XluZPrePassCamera::First;
     GroupsDraw draw(groups, holder, view, itemMask, isQuiet, pInlineArg, camera);
     const s32 count = groups.list.count;
     for (s32 i = 0; i < count; ++i) draw.DrawGroup(static_cast<s16>(groups.list.ppList[i]->index));

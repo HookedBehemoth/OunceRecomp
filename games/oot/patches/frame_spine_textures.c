@@ -67,23 +67,8 @@ PATCH_AT(0x83ad4744, word(0x972bc557), instead, x0, spine_texres_request_83ad474
 PATCH_FUNC(0x83537220, word(0xd503237f), body(0xe01e8359790738d9), aapcs, none, spine_texdata_destruct, as(x0, mgr)) {
     hr_host_spine_texdata_destruct(GP(mgr));
 }
-/* texdata_from_texture_info_caller(mgr, info, key, listener, result) */
-PATCH_FUNC(0x809ee850, word(0xd503237f), body(0x5671f9776c42b258), aapcs, x0, spine_texdata_from_info, as(x0, mgr), as(x1, info), as(x2, key),
-           as(x3, listener), as(x4, result)) {
-    return (uint64_t)(uintptr_t)hr_host_spine_texdata_from_info(GP(mgr), GP(info), GP(key), listener ? GP(listener) : NULL,
-                                                                result ? (int32_t *)GP(result) : NULL);
-}
-/* texdata_from_texture_info_by_name(mgr, info, listener, result): the key of the info's name */
-PATCH_FUNC(0x83537810, word(0xd503237f), body(0xd3865c13f44c7667), aapcs, none, spine_texdata_from_info_by_name, as(x0, mgr), as(x1, info), as(x2, listener),
-           as(x3, result)) {
-    hr_host_spine_texdata_from_info(GP(mgr), GP(info), NULL, listener ? GP(listener) : NULL, result ? (int32_t *)GP(result) : NULL);
-}
 
 /* ---- aglTextureDataMgr::CompactibleHeap: libs (libs/src/agl/agl_CompactibleHeap.cpp, agl_HeapCompaction.cpp). Its making,
    its virtual functions (every instance's table is the class's), its blocks' address tables and lookups, its compaction
    (the worker; its steps are reached only from it) and the texture side's calls: each is replaced whole, for the game's
    other heaps as for the manager's. ---- */
-/* texmem_free(heap, memory) */
-PATCH_FUNC(0x80696330, word(0xd503237f), body(0x17bea4559625a8b0), aapcs, none, spine_texmem_free, as(x0, heap), as(x1, memory)) {
-    hr_host_spine_texmem_free(GP(heap), GP(memory));
-}

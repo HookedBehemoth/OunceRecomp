@@ -450,6 +450,8 @@ TextureMemory& TextureMemory::Take(TextureMemory& other) {
 
 void TextureMemory::Free() { FreeFrom(*GetHeap()); }
 
+void TextureMemory::Free(CompactibleHeap& heap, TextureMemory& memory) { memory.FreeFrom(heap); }
+
 void TextureMemory::FreeFrom(CompactibleHeap& heap) {
     nn::os::AcquireWriteLock(&heap.GetLock());
     heap.Free(GetAddress());
@@ -625,6 +627,10 @@ TexData* TextureDataMgr::Acquire(const TexFileData& description, const TexNameKe
     const s32 result = Create(pData, description, description.ppMips[0], key, pListener);
     if (pResult) *pResult = result;
     return result >= 1 ? &pData->texture : nullptr;
+}
+
+TexData* TextureDataMgr::AcquireFromInfo(const TextureInfoArg& info, TextureListener* pListener, s32* pResult) {
+    return AcquireFromInfo(info, TexNameKey::Make(info.pName), pListener, pResult);
 }
 
 TexData* TextureDataMgr::AcquireFromInfo(const TextureInfoArg& info, const TexNameKey& key, TextureListener* pListener, s32* pResult) {

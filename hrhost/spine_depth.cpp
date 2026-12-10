@@ -22,21 +22,6 @@
 
 #define SPINE_ENTRY extern "C" __attribute__((visibility("default")))
 
-namespace {
-agl::DrawHolder& Holder(void* holder) { return *static_cast<agl::DrawHolder*>(holder); }
-}  // namespace
-
-SPINE_ENTRY void hr_host_spine_xlu_zprepass(void* groups, void* holder, void* view, uint32_t item_mask, uint32_t quiet, void* arg, uint32_t camera) {
-    const auto second = camera == 1 || camera == 2 ? static_cast<gsys::XluZPrePassCamera>(camera) : gsys::XluZPrePassCamera::First;
-    gsys::DrawXluZPrePass(*static_cast<const gsys::XluZPrePassGroups*>(groups), Holder(holder), *static_cast<gsys::RmViewRecord*>(view), item_mask,
-                          (quiet & 1) != 0, static_cast<gsys::PassInlineArg*>(arg), second);
-}
 SPINE_ENTRY void hr_host_spine_exposure_read(void* analyzer, uint32_t flags, const void* player) {
     static_cast<gsys::SceneShadingAnalyzer*>(analyzer)->Update(flags, *static_cast<const gsys::EnvPlayer*>(player));
-}
-SPINE_ENTRY void hr_host_spine_visibility_read(void* query) {
-    static_cast<agl::VisibilityQuery*>(query)->ReadResult();
-}
-SPINE_ENTRY void hr_host_spine_depth_work_read(void* buffer, uint32_t view) {
-    static_cast<agl::DepthBufferEx*>(buffer)->ReadDepthWork(view);
 }

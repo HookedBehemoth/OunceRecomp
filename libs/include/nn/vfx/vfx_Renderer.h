@@ -525,6 +525,8 @@ public:
     virtual void Draw(nn::gfx::CommandBuffer*, RenderInfo&) {}
     /// What comes before every draw (vfx_renderer_draw_setup); false: no draw
     bool SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    /// The same as the game's function, the command buffer first (vfx_renderer_draw_setup)
+    GUEST_REPLACE(vfx_renderer_draw_setup) static bool SetupDraw(nn::gfx::CommandBuffer* pCmd, Renderer& renderer, RenderInfo& info);
     /// The draw modules' draw events, each over its list (vtable +0x500 to +0x528; the modules' +0x340 to +0x368):
     /// the checks stop at the first false and say true for none
     void PrepareModules(RenderInfo& info);

@@ -52,27 +52,19 @@ typedef struct spine_addresses spine_addresses;
 #endif
 void hr_host_spine_setup(const spine_addresses *addresses);
 void hr_host_spine_record_frame(uint32_t parts);
-uint32_t hr_host_spine_vfx_renderer_setup(void *renderer, void *command, void *info);
 void hr_host_spine_ui_constants_memory(void *memory, void *heap, const void *sizes);
 void hr_host_spine_ui_constants_swap(void *memory);
 void hr_host_spine_ui_glyphs_plot(void *texture, const void *picture, void *place, int missing, const void *style, const void *sizes, int character);
 int hr_host_spine_ui_glyphs_end_plots(void *texture);
 /* (the check) the texels that are plotted, at a row */
 void hr_host_spine_terrain_draw(void *drawable, uint32_t view, const void *args);
-void hr_host_spine_layer_item_invoke(void *delegate, void *step);
-void hr_host_spine_cube_face(void *scene, const void *event);
 void hr_host_spine_gfx_pool_init(void *pool, void *device, const void *info);
-void hr_host_spine_vfx_scene_method(void *view, void *holder, void *views, uint32_t method, uint32_t variation, void *context, int32_t kind);
 int32_t hr_host_spine_vfx_runtime_mgr_init(void *mgr, const void *info);
 void hr_host_spine_vfx_runtime_mgr_set_factory(void *mgr, void *factory);
 void hr_host_spine_vfx_system_register_callbacks(void *system, void *objects, uint64_t count);
 int32_t hr_host_spine_vfx_system_entry_resource(void *system, const void *data, int32_t id, const char *name, uint64_t name_len,
                                                   uint64_t user_data);
 uint32_t hr_host_spine_vfx_handle_is_alive(const void *handle);
-void hr_host_spine_vfx_draw_by_method(const void *fog, void *gfx, uint32_t index, uint32_t method, const void *view,
-                                      const void *views, uint32_t width, uint32_t height);
-void hr_host_spine_vfx_draw_view_kind_method(const void *view, void *gfx, uint32_t method, int32_t kind, const void *view_rows,
-                                             const void *projection, const void *camera, int32_t cull_plane_set_index);
 void hr_host_spine_frame(int64_t present);   /* (each present: spine_calls.cpp) */
 /* (the drawing helpers: spine_draw.cpp) */
 /* (the resource system: game_resource.cpp) */
@@ -88,9 +80,7 @@ int32_t hr_host_res_file_size_table_find(void *table, void *path);
 void *hr_host_spine_texres_request(void *mgr, const void *req, uint32_t flags, uint32_t *status);
 /* agl::TextureDataMgr (libs/src/agl/agl_TextureData.cpp, agl_TextureReplace.cpp, agl_TextureDataMgrInit.cpp) */
 void hr_host_spine_texdata_destruct(void *mgr);
-void *hr_host_spine_texdata_from_info(void *mgr, const void *info, const void *key, void *listener, int32_t *result);
 /* aglTextureDataMgr::CompactibleHeap (hrhost/game_texture.cpp) */
-void hr_host_spine_texmem_free(void* heap, void* memory);
 typedef struct {   /* (agl::DynamicTexturePlaces::Counts) */
     uint64_t allocations, placed, slots_made, evicted, outside, parked, given_again, released, stolen;
     uint64_t slot_size, peak_slot_size, range_size, backed_size, peak_held_size;
@@ -103,21 +93,12 @@ void hr_host_spine_submit_counts(uint32_t counts[12]);   /* (agl::SubmitCounts) 
 void hr_host_spine_window_init_buffers(void *window, void *heap);
 void hr_host_spine_display_update(void *settings, void *target);
 void hr_host_spine_scene_update(void *scene, uint32_t paused);
-void hr_host_spine_sun_shadow_quality_init(void *quality, void *context, void *heap);
-void hr_host_spine_xlu_zprepass(void *groups, void *holder, void *view, uint32_t item_mask, uint32_t quiet, void *arg, uint32_t camera);
 void hr_host_spine_exposure_read(void *analyzer, uint32_t flags, const void *player);
-void hr_host_spine_visibility_read(void *query);
-void hr_host_spine_depth_work_read(void *buffer, uint32_t view);
 void hr_host_spine_foliage_frame_begin(void *context, const void *views, int32_t count);
 void hr_host_spine_fluid(void *fluid, const void *scene, const void *view, void *random);
-void hr_host_spine_env_light(void *scene, void *light);
 void hr_host_spine_water_volumes(void *volumes, uint32_t view, const void *frustum);
-void hr_host_spine_entry_block(void *object, uint32_t view);
-void hr_host_spine_cull_camera(void *camera, const void *frustum);
 void hr_host_spine_render_job(void *queue, void *holder, void *pool, const void *key, void *pass, const void *range,
                               void *inline_arg);
-uint32_t hr_host_spine_material_bind(void *context, const void *item);
-void hr_host_spine_env_block_write(void *pass, int32_t index);
 
 /* What hrhost/ calls in the executable: X(return type, name, (parameters), (arguments)) */
 #define HR_HOST_EXE_IMPORTS(X)                                                                                        \

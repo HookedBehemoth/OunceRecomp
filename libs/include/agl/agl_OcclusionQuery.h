@@ -98,7 +98,7 @@ struct VisibilityQuery {
     SlotState slots[3] = {};                      // +0x22
 
     /// occl_query_result_read: a frame on; the result of the first slot whose report is ready
-    void ReadResult();
+    GUEST_REPLACE(occl_query_result_read) void ReadResult();
 
 private:
     u64 ReadReport(u32 slot) const;

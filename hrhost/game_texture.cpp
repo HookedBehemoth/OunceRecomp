@@ -60,22 +60,6 @@ extern "C" __attribute__((visibility("default"))) void* hr_host_spine_texres_req
 // ---- agl::TextureDataMgr ----
 namespace {
 agl::TextureDataMgr& Mgr(void* pMgr) { return *static_cast<agl::TextureDataMgr*>(pMgr); }
-const agl::TexNameKey& Key(const void* pKey) { return *static_cast<const agl::TexNameKey*>(pKey); }
-agl::TextureListener* Listener(void* pListener) { return static_cast<agl::TextureListener*>(pListener); }
 }  // namespace
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_texdata_destruct(void* mgr) { Mgr(mgr).~TextureDataMgr(); }
-extern "C" __attribute__((visibility("default"))) void* hr_host_spine_texdata_from_info(void* mgr, const void* info, const void* key, void* listener,
-                                                                                       int32_t* result) {
-    const auto& arg = *static_cast<const agl::TextureInfoArg*>(info);
-    if (key == nullptr) return Mgr(mgr).AcquireFromInfo(arg, agl::TexNameKey::Make(arg.pName), Listener(listener), result);
-    return Mgr(mgr).AcquireFromInfo(arg, Key(key), Listener(listener), result);
-}
 
-// ---- aglTextureDataMgr::CompactibleHeap (libs/src/agl/agl_CompactibleHeap.cpp): every heap's, the game's own included ----
-namespace {
-agl::CompactibleHeap& Heap(void* pHeap) { return *static_cast<agl::CompactibleHeap*>(pHeap); }
-agl::TextureMemory& Memory(void* pMemory) { return *static_cast<agl::TextureMemory*>(pMemory); }
-}  // namespace
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_texmem_free(void* heap, void* memory) {
-    Memory(memory).FreeFrom(Heap(heap));
-}

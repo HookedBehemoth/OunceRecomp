@@ -2,6 +2,7 @@
 address	label	how	symbol	file
 800201f0	-	citation	nn::gfx::VertexBufferStateInfo::SetDefault	libs/include/nn/gfx/gfx_StateInfo.h
 80020200	-	citation	nn::gfx::VertexAttributeStateInfo::SetDefault	libs/include/nn/gfx/gfx_StateInfo.h
+8002a590	vfx_handle_eset	citation+replace	nn::vfx::EmitterSetHandle::GetEmitterSet	libs/include/nn/vfx/vfx_System.h
 8002b0a0	math_vec3_normalize	citation	game::Normalize	libs/src/game/game_WaterRipple.cpp
 8002b300	-	citation	gsys::EnvBe8::Update	libs/include/gsys/gsys_SceneJobs.h
 8002e240	vfx_gsys_renderer_draw_check	citation	gsys::VfxSystemCallback::CheckRendererDraw	libs/src/gsys/gsys_VfxCallback.cpp
@@ -32,7 +33,7 @@ address	label	how	symbol	file
 8006cd60	layer_list_record_post	replace	agl::lyr::Layer::Record	libs/include/agl/agl_Layer.h
 8006e160	layer_item_step	citation+replace	agl::lyr::Layer::DrawStep	libs/include/agl/agl_Layer.h
 8006ec60	pass_pause_texture	citation	agl::lyr::Layer::PreDraw	libs/include/agl/agl_Layer.h
-8006f8b0	layer_3d_delegate_invoke	default	agl::lyr::LayerItemCall::InvokeMethod	libs/include/agl/agl_Layer.h
+8006f8b0	layer_3d_delegate_invoke	default+replace	agl::lyr::LayerItemCall::InvokeMethod	libs/include/agl/agl_Layer.h
 8006f9c0	layer_decals_static_shadow	citation	gsys::DrawLayer3DDecalsStaticShadow	libs/include/gsys/gsys_Layer3D.h
 8006fe10	layer_step_kind0	citation	gsys::DrawLayer3DSetup	libs/include/gsys/gsys_Layer3D.h
 80070350	layer_scene_layers	citation	gsys::DrawLayer3DSceneLayers	libs/include/gsys/gsys_Layer3D.h
@@ -47,6 +48,7 @@ address	label	how	symbol	file
 8007de00	job_gpu_sync	replace	agl::GpuJobs::EndList	libs/include/agl/agl_ComputeList.h
 8007f340	vfx_calc_job	citation+replace	nn::vfx::System::CalcEmitterSet	libs/include/nn/vfx/vfx_System.h
 80083580	job_scheduler_sibling	replace	gsys::LayerJob::Run	libs/include/gsys/gsys_FrameRecording.h
+8008fc00	draw_material_bind	replace	gsys::BindMaterial	libs/include/gsys/gsys_MaterialBind.h
 80099050	depth_grid_frame_begin	citation	agl::DepthBufferEx::BeginFrame	libs/include/agl/agl_OcclusionDepth.h
 8009bb80	cull_cpu_shapes	citation	gsys::CullModel	libs/include/gsys/gsys_ShapeCull.h
 800a8ae0	shape_user_param_write	citation	gsys::WriteShapeUserParam	libs/include/gsys/gsys_ModelComponent.h
@@ -65,6 +67,7 @@ address	label	how	symbol	file
 80120a70	-	citation	gsys::VfxBoneModel::CalcBoneMatrix	libs/include/gsys/gsys_VfxBoneEmission.h
 80120b30	-	citation	gsys::VfxBoneModel::IsBoneValid	libs/include/gsys/gsys_VfxBoneEmission.h
 80128c70	phys_query_reset	citation	gsys::PhysRayQuery::Reset	libs/include/gsys/gsys_VfxEmissionSettings.h
+8012b940	vfx_handle_is_alive	citation+replace	nn::vfx::EmitterSetHandle::IsAlive	libs/include/nn/vfx/vfx_System.h
 8012ba70	vfx_eset_set_matrix	replace	nn::vfx::EmitterSet::SetMatrix	libs/include/nn/vfx/vfx_System.h
 8012f400	ptcl_eset_create_id	citation+replace	nn::vfx::System::CreateEmitterSet	libs/include/nn/vfx/vfx_System.h
 8012f6e0	vfx_eset_fade	replace	nn::vfx::EmitterSet::Fade	libs/include/nn/vfx/vfx_System.h
@@ -161,9 +164,12 @@ address	label	how	symbol	file
 802780d0	-	citation	gsys::DrawNavigation	libs/src/gsys/gsys_BeforeWater.cpp
 80278650	water_surface_vfx_draw	citation	gsys::WaterSim::DrawEffects	libs/include/gsys/gsys_SurfaceVfx.h
 80278ef0	-	citation	gsys::FrameOutput::KeepForTurn	libs/src/gsys/gsys_FrameOutput.cpp
-80279e10	scene_listener_draw	citation	gsys::ColorCopyPass::DrawCubeFace	libs/include/gsys/gsys_ColorCopy.h
+80279e10	scene_listener_draw	citation+replace	gsys::ColorCopyPass::DrawCubeFace	libs/include/gsys/gsys_ColorCopy.h
 8027a310	pass_reduce_prepass	citation	gsys::SceneDispatchSource::DrawReducePrepass	libs/include/gsys/gsys_SceneDispatch.h
 8027aa60	layer3d_frame_output	citation	gsys::DrawFrameOutput	libs/include/gsys/gsys_FrameOutput.h
+8027b740	vfx_draw_view_kind_method	citation+replace	gsys::DrawVfxViewKindMethod	libs/include/gsys/gsys_VfxDraw.h
+8027bfe0	vfx_draw_by_method	citation+replace	gsys::DrawVfxByMethod	libs/include/gsys/gsys_VfxDraw.h
+8027c330	vfx_draw_scene_method	citation+replace	gsys::VfxManager::DrawSceneMethod	libs/include/gsys/gsys_VfxDraw.h
 8027c9e0	draw_method_dispatch	replace	gsys::VfxManager::DrawMethodDispatch	libs/include/gsys/gsys_VfxDraw.h
 8027cde0	vfx_view_param_finish	citation	nn::vfx::ViewParam::Finish	libs/src/vfx/vfx_ViewParam.cpp
 8027d040	vfx_view_param_build	citation	nn::vfx::ViewParam::Build	libs/src/vfx/vfx_ViewParam.cpp
@@ -261,6 +267,7 @@ address	label	how	symbol	file
 8034f8c0	blocks_sun_occlusion_view	replace	gsys::SunOcclusion::UpdateView	libs/include/gsys/gsys_ViewSteps.h
 8034fc80	blocks_shape_block	replace	agl::OcclusionQuerySet::UpdateObjects	libs/include/agl/agl_OcclusionQuery.h
 80350060	blocks_item_camera	replace	gsys::EnvItemCamera::Update	libs/include/gsys/gsys_ViewSteps.h
+80350610	gpu_cull_camera_update	citation+replace	gsys::GpuCullCamera::Update	libs/include/gsys/gsys_ViewSteps.h
 80350840	blocks_ssao_blur	replace	gsys::Ssao::UpdateBlur	libs/include/gsys/gsys_Ssao.h
 80351bb0	blocks_grid_view	replace	gsys::EnvAf8::UpdateView	libs/include/gsys/gsys_ViewSteps.h
 803521d0	blocks_local_shadow_lights	citation+replace	gsys::EnvBa0::WriteLights	libs/include/gsys/gsys_Env.h
@@ -285,7 +292,7 @@ address	label	how	symbol	file
 80364ee0	ubo_model_scene_view_write	replace	gsys::RmViewRecord::WriteSceneView	libs/include/gsys/gsys_Env.h
 80365950	cull_veg_task_records_write	citation	gsys::FoliageUnitRecord::WriteTasks	libs/include/gsys/gsys_Foliage.h
 80365f00	report_reader_a	citation+replace	agl::DepthBufferEx::ReadDepthGrid	libs/include/agl/agl_OcclusionDepth.h
-80366a20	env_light_gather_one	citation	gsys::EnvLightScene::GatherLight	libs/include/gsys/gsys_EnvLightGather.h
+80366a20	env_light_gather_one	replace	gsys::EnvLightGatherCall::Invoke	libs/include/gsys/gsys_EnvLightGather.h
 80366e00	env_light_gather	citation+replace	gsys::EnvLightScene::Gather	libs/include/gsys/gsys_EnvLightGather.h
 80366e00	env_light_gather	citation	gsys::GatherEnvLights	libs/include/gsys/gsys_Env.h
 80380230	g3d_res_bind_textures	citation+replace	agl::TexResMgr::BindResTextures	libs/include/agl/agl_TexResMgr.h
@@ -361,7 +368,7 @@ address	label	how	symbol	file
 80499bb0	-	citation	gsys::ModelSceneEnvParam::GetUnk164	libs/include/gsys/gsys_Env.h
 80499c10	-	citation	gsys::ModelSceneEnvParam::GetUnk160	libs/include/gsys/gsys_Env.h
 80499c70	-	citation	gsys::EnvViewBlocks::Update	libs/include/gsys/gsys_Env.h
-80499dd0	-	citation	gsys::EnvC10::Update	libs/include/gsys/gsys_Env.h
+80499dd0	env_c10_view_update	replace	gsys::EnvC10::Update	libs/include/gsys/gsys_Env.h
 80499fc0	sky_atmosphere_update	citation	gsys::RmSkyGround::UpdateAtmosphere	libs/include/gsys/gsys_Env.h
 80499fc0	sky_atmosphere_update	citation	gsys::UpdateSkyAtmosphere	libs/include/gsys/gsys_SkyAtmosphere.h
 8049a0c0	sky_atmosphere_block_write	citation+replace	gsys::WriteSkyAtmosphereBlock	libs/include/gsys/gsys_SkyAtmosphere.h
@@ -417,6 +424,7 @@ address	label	how	symbol	file
 805db6f0	scene_water_push_weapon	citation+replace	gsys::WaterPushes::PushWeapon	libs/include/gsys/gsys_PushQueues.h
 805dbc30	scene_fluid_push_queue_push	citation	gsys::FluidPushQueue::Push	libs/include/gsys/gsys_PushQueues.h
 805e5a20	vfx_volume_renderer_draw	citation	gsys::DrawVfxRadialBlur	libs/include/gsys/gsys_VfxMeshRenderer.h
+805e5a30	vfx_renderer_draw_setup	citation+replace	nn::vfx::Renderer::SetupDraw	libs/include/nn/vfx/vfx_Renderer.h
 805e5bd0	-	citation	gsys::RadialBlurRenderer::Draw	libs/src/gsys/gsys_VfxMeshRenderer.cpp
 805e83f0	-	citation	gsys::FoliageModule::OnParticleInit	libs/src/gsys/gsys_VfxFoliage.cpp
 805e96b0	-	citation	gsys::CalcRotationWave	libs/src/gsys/gsys_VfxLightRenderer.cpp
@@ -433,7 +441,7 @@ address	label	how	symbol	file
 805eb620	vfx_emission_settings_particle_init	citation	gsys::EmissionSettingsModule::OnParticleInit	libs/src/gsys/gsys_VfxEmissionSettings.cpp
 805ec900	-	citation	nn::vfx::Emitter::GetDirectionAttribute	libs/include/nn/vfx/vfx_System.h
 805efbc0	vfx_emission_ray_cast	citation	gsys::CastEmissionRay	libs/include/gsys/gsys_VfxEmissionSettings.h
-80652a80	depth_grid_result_read	citation	agl::DepthBufferEx::ReadDepthWork	libs/include/agl/agl_OcclusionDepth.h
+80652a80	depth_grid_result_read	citation+replace	agl::DepthBufferEx::ReadDepthWork	libs/include/agl/agl_OcclusionDepth.h
 80653a60	noise_render_common	citation	gsys::NoiseTexture::DrawSlices	libs/include/gsys/gsys_NoiseTexture.h
 80654cc0	shader_program_resolve_dirty	citation+replace	agl::record::ResolveProgram	libs/include/agl/agl_DrawRecord.h
 80654d70	shader_program_resolve	citation+replace	agl::ShaderProgram::Resolve	libs/include/agl/agl_Draw.h
@@ -492,6 +500,7 @@ address	label	how	symbol	file
 8067fe20	pass_compute_12x1_gate	citation	gsys::ClearScene	libs/include/gsys/gsys_SceneClear.h
 8067ffb0	pass_compute_12x1	citation	gsys::ClearSceneTargets	libs/include/gsys/gsys_SceneClear.h
 80680730	depth_grid_constants_write	citation	agl::DepthBufferDraw::WriteConstants	libs/include/agl/agl_DepthBufferDraw.h
+80680b80	pass_xlu_zprepass	replace	gsys::DrawXluZPrePass	libs/include/gsys/gsys_XluZPrePass.h
 806811d0	-	citation	gsys::GroupsDraw::Draw	libs/src/gsys/gsys_XluZPrePass.cpp
 80681320	pass_draw_inline	replace	gsys::RecordPassInline	libs/include/gsys/gsys_RenderJob.h
 80684a40	-	citation	agl::OcclusionQueryContext::DrawQueries	libs/include/agl/agl_OcclusionQuery.h
@@ -499,7 +508,7 @@ address	label	how	symbol	file
 80689bf0	util_hash_murmur64a_cstr	citation	gsys::CalcMurmurHash64A	libs/include/gsys/gsys_Env.h
 80689bf0	util_hash_murmur64a_cstr	citation	gsys::CalcResourceNameHash	libs/include/gsys/gsys_ResourceName.h
 8068eee0	tera_scene_view_frame_write	hook	tera::Scene::WriteViewFrameIfOwned	libs/include/tera/tera_Node.h
-80696330	texmem_free	citation	agl::TextureMemory::Free	libs/include/agl/agl_TextureData.h
+80696330	texmem_free	citation+replace	agl::TextureMemory::Free	libs/include/agl/agl_TextureData.h
 80696390	texheap_free	replace	agl::CompactibleHeap::Free	libs/include/agl/agl_CompactibleHeap.h
 80697370	pass_copy_color_buffer	citation	gsys::ColorCopyPass::Handle	libs/include/gsys/gsys_ColorCopy.h
 8069dbe0	thread_sead_construct	citation	agl::ConstructThread	libs/include/agl/agl_TexResMgr.h
@@ -574,7 +583,7 @@ address	label	how	symbol	file
 8080bec0	thread_pack_scope_enter	replace	engine::res::ThreadPackScope::Enter	libs/include/engine/engine_Resource.h
 8080c610	resource_handle_wait_load	citation+replace	engine::res::Handle::WaitLoad	libs/include/engine/engine_Resource.h
 8080c610	resource_handle_wait_load	citation	gsys::WaitResourceFile	libs/include/gsys/gsys_Foliage.h
-80825460	occl_query_result_read	citation	agl::VisibilityQuery::ReadResult	libs/include/agl/agl_OcclusionQuery.h
+80825460	occl_query_result_read	citation+replace	agl::VisibilityQuery::ReadResult	libs/include/agl/agl_OcclusionQuery.h
 80825aa0	dynres_config_update	citation+replace	gsys::ResolutionControl::Update	libs/include/gsys/gsys_ResolutionControl.h
 80836fd0	-	citation	gsys::LightRenderer::OnStart	libs/src/gsys/gsys_VfxLightRenderer.cpp
 80839f60	scene_shadow_setting_ss_enable	citation	gsys::SceneShadowSetting::GetSsEnable	libs/include/gsys/gsys_Env.h
@@ -605,6 +614,7 @@ address	label	how	symbol	file
 80881780	gfx_blend_state_init	citation	nn::gfx::InitializeState	libs/include/nn/gfx/gfx_StateInfo.h
 80881980	-	citation	gsys::RadialBlurResource::Init	libs/src/gsys/gsys_VfxMeshRenderer.cpp
 808833e0	vegetation_mesh_placement	citation	gsys::FoliageCullContext::DispatchMeshPlacement	libs/include/gsys/gsys_Foliage.h
+808a3050	ubo_env_block_write	replace	gsys::RmViewRecord::WriteEnvBlock	libs/include/gsys/gsys_Env.h
 808a45b0	-	citation	gsys::UpdateEnvValueSources	libs/include/gsys/gsys_EnvValues.h
 808a5260	water_volume_register_actor	citation	gsys::WaterVolumeObject::RegisterActor	libs/include/gsys/gsys_Water.h
 808a9970	env_cube_entry_release	citation	agl::env::ReleaseCubeEntry	libs/include/agl/agl_CubeMap.h
@@ -644,6 +654,7 @@ address	label	how	symbol	file
 809edd90	-	citation	gsys::MapFrame::CopyFromScene	libs/include/gsys/gsys_MapFrame.h
 809ee0f0	texres_init	citation+replace	agl::TexResMgr::Initialize	libs/include/agl/agl_TexResMgr.h
 809ee480	texres_make_system_texture	citation	agl::MakeSystemTexture	libs/include/agl/agl_TexResMgr.h
+809ee850	texdata_from_texture_info_caller	replace	agl::TextureDataMgr::AcquireFromInfo	libs/include/agl/agl_TextureData.h
 809ee930	texdata_from_texture_info	citation	agl::TextureDataMgr::CreateFromInfo	libs/include/agl/agl_TextureData.h
 809eeec0	-	citation	agl::detail::SetName	libs/src/agl/agl_TextureData.cpp
 809eef80	-	citation	agl::detail::MakeDescriptionOfInfo	libs/src/agl/agl_TextureData.cpp
@@ -714,6 +725,7 @@ address	label	how	symbol	file
 80e0ed90	fluid_area_unregister	citation	gsys::VolumeRenderer::OnFinalize	libs/src/gsys/gsys_VfxVolumeRenderer.cpp
 80e5a5c0	tick_frequency	citation	engine::GetTickFrequency	libs/src/engine/engine_JobQueue.cpp
 80e64da0	-	citation	nn::vfx::System::FinishAllEmitterSets	libs/include/nn/vfx/vfx_System.h
+80ea2450	pass_sun_shadow_quality_init	replace	gsys::SunShadowQuality::Init	libs/include/gsys/gsys_SunShadow.h
 80ea27b0	sun_shadow_quality_reset	citation	gsys::SunShadowQuality::Reset	libs/include/gsys/gsys_SunShadow.h
 80ea2f30	display_base_resolution	citation+replace	gsys::SetBaseResolution	libs/include/gsys/gsys_ResolutionControl.h
 80ea3470	ndsr_stage_settings	citation	gsys::UpdateUpscaleSettings	libs/include/gsys/gsys_ResolutionControl.h
@@ -1232,6 +1244,7 @@ address	label	how	symbol	file
 83537190	-	citation	agl::detail::CopyDescription	libs/include/agl/agl_TextureData.h
 83537290	texdata_shutdown	citation+replace	agl::TextureDataMgr::Shutdown	libs/include/agl/agl_TextureData.h
 83537580	texdata_replace_thread	replace	agl::TextureDataMgr::OnReplaceMessage	libs/include/agl/agl_TextureData.h
+83537810	texdata_from_texture_info_by_name	citation+replace	agl::TextureDataMgr::AcquireFromInfo	libs/include/agl/agl_TextureData.h
 83537920	-	citation	agl::FillRequest	libs/src/agl/agl_TextureReplace.cpp
 83537b20	texdata_replace_request_pool	citation	agl::AllocateRequest	libs/src/agl/agl_TextureReplace.cpp
 83537e30	texdata_replace_start	citation	agl::TextureDataMgr::StartReplace	libs/include/agl/agl_TextureData.h

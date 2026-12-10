@@ -57,6 +57,12 @@ void SetVfxColorWritesEnabled(bool enabled, VfxGfxContext* pGfx) {
     SetVfxColorWriteMask(&pGfx->commandBuffer, enabled ? 0xfu : 0u);
 }
 
+void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 method, VfxViewKind kind, const f32 viewRows[3][4],
+                           const f32 projection[4][4], const VfxCullCamera* pCamera, s32 cullPlaneSetIndex) {
+    DrawVfxViewKindMethod(view, pGfx, method, kind, viewRows, projection, pCamera, cullPlaneSetIndex,
+                          static_cast<VfxManager*>(scene::GetVfxManager()), *static_cast<const VfxPrimitiveTextures*>(hr_pSystemTextures));
+}
+
 void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 method, VfxViewKind kind,
                            const f32 viewRows[3][4], const f32 projection[4][4], const VfxCullCamera* pCamera,
                            s32 cullPlaneSetIndex, VfxManager* pMgr, const VfxPrimitiveTextures& prims) {

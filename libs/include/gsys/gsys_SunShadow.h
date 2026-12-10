@@ -1721,7 +1721,7 @@ struct SunShadowQuality {
     void UpdateSplits(u32 view, const sead::Frustum& camera, const ShadowDepthRange* pDepthRange,
                       const ShadowDepthSource& depthSource, ShadowLayoutTarget* pLayoutTarget);
     /// Once, when the scene's quality object is made (pass_sun_shadow_quality_init). The map sizes take the player's setting.
-    void Init(ShadowCalcContext& context, void* pHeap);
+    GUEST_REPLACE(pass_sun_shadow_quality_init) void Init(ShadowCalcContext& context, void* pHeap);
     /// The settings' first values (sun_shadow_quality_reset)
     void Reset(u8 target);
     /// The map sizes follow a changed setting

@@ -313,6 +313,10 @@ s32 Renderer::ModifyInstanceCount(s32 count, RenderInfo& info) const {
     return count;
 }
 
+bool Renderer::SetupDraw(nn::gfx::CommandBuffer* pCmd, Renderer& renderer, RenderInfo& info) {
+    return renderer.SetupDraw(pCmd, info);
+}
+
 bool Renderer::SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
     if (!TestBit64(info.methodMask, info.rendererPass)) return false;
     if (info.pEmitterSet->IsOwnerGated() && (m_pResource == nullptr || !m_pResource->IsReady())) return false;

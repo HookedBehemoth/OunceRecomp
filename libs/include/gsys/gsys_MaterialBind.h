@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_ModelUnit.h"
 
@@ -17,7 +18,7 @@ constexpr u8 Custom = 5;
 /// The shape's program slot in the context's pass
 s32 GetProgramSlot(const JobContext& ctx, const SetupShapeItem& item);
 /// The item's material for the context's pass; false: the shape has no program there
-bool BindMaterial(JobContext& ctx, const SetupShapeItem& item);
+GUEST_REPLACE(draw_material_bind) bool BindMaterial(JobContext& ctx, const SetupShapeItem& item);
 
 /// What a program reads of the item besides the pass's blocks and the material's textures, of the model's first view:
 /// the material's and the model's blocks, the skeleton and the shape (program: a program slot's pProgramObject)

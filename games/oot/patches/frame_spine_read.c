@@ -24,18 +24,4 @@ PATCH_FUNC(0x80357060, word(0xd503237f), body(0x913d2f9eccdb34d6), aapcs, none, 
     hr_host_spine_exposure_read(GP(analyzer), (uint32_t)flags, GP(g_scene_owner));
 }
 
-/* ---- a visibility query of game logic (agl::VisibilityQuery): the three slots, the result */
-PATCH_FUNC(0x80825460, word(0xd503237f), body(0x64eaf40405afb767), aapcs, none, spine_visibility_read, as(x0, query)) {
-    static volatile int32_t n, results;
-    count_call(&n, "occl_query_result_read");
-    hr_host_spine_visibility_read(GP(query));
-    if ((*(const uint8_t *)GP(query + 0x20) & 1) && os_atomic_inc(&results) <= 5) hos_log("frame spine: a visibility query's result: %llu samples", (unsigned long long)G64(query + 0x18));
-}
 
-/* ---- the depth analysis (agl::DepthBufferEx): the cells', the picture's and the ranges' depths */
-PATCH_FUNC(0x80652a80, word(0x79402008), body(0xb31c578f5ac4fad1), aapcs, none, spine_depth_work_read, as(x0, buffer), as(x1, view)) {
-    static volatile int32_t n, on;
-    count_call(&n, "depth_grid_result_read");
-    if ((G32(buffer + 8) >> 7 & 1) && os_atomic_inc(&on) == 1) hos_log("frame spine: the depth analysis is on");
-    hr_host_spine_depth_work_read(GP(buffer), (uint32_t)view);
-}

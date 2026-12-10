@@ -36,17 +36,8 @@ namespace {
 const sead::Frustum& Frustum(const void* frustum) { return *static_cast<const sead::Frustum*>(frustum); }
 }  // namespace
 
-SPINE_ENTRY void hr_host_spine_cull_camera(void* camera, const void* frustum) {
-    static_cast<gsys::GpuCullCamera*>(camera)->Update(Frustum(frustum), agl::GetGraphicsDepthMode());
-}
 SPINE_ENTRY void hr_host_spine_water_volumes(void* volumes, uint32_t view, const void* frustum) {
     gsys::BuildWaterVolumeViewList(*static_cast<gsys::WaterVolumeObject*>(volumes), view, Frustum(frustum));
-}
-SPINE_ENTRY void hr_host_spine_entry_block(void* object, uint32_t view) {
-    static_cast<gsys::EnvC10View*>(object)->Update(view);
-}
-SPINE_ENTRY void hr_host_spine_env_light(void* scene, void* light) {
-    static_cast<gsys::EnvLightScene*>(scene)->GatherLight(*static_cast<gsys::SceneLight*>(light));
 }
 SPINE_ENTRY void hr_host_spine_fluid(void* fluid, const void* scene, const void* view, void* random) {
     gsys::UpdateFluid(*static_cast<gsys::EnvFluid*>(fluid), *static_cast<const gsys::RmModelScene*>(scene),

@@ -6,6 +6,8 @@ namespace gsys {
 
 void GatherEnvLights(EnvBa0* pBa0) { reinterpret_cast<EnvLightScene*>(pBa0)->Gather(0); }
 
+void EnvLightGatherCall::Invoke(SceneLight& light) const { pScene->GatherLight(light); }
+
 void EnvLightScene::GatherLight(SceneLight& light) {
     if (!IsInUse(light) || !light.IsOn() || !light.IsGathered()) return;
     if ((light.viewsOn & 1) == 0 || (light.viewsSeen & 1) == 0) return;

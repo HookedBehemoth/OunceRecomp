@@ -1,5 +1,6 @@
 #include "gsys/gsys_VfxDraw.h"
 #include "gsys/gsys_VfxSystemBind.h"
+#include "gsys/gsys_ScenePhaseParts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -145,6 +146,17 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
         profileTicks[slot] += elapsed;
         profileSlot[endCore] = -1;
     }
+}
+
+void DrawVfxByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 index, u32 method, const VfxDrawView& view,
+                     const VfxViewSet& views, u32 width, u32 height) {
+    static_cast<VfxManager*>(scene::GetVfxManager())->DrawByMethod(fog, pGfx, index, method, view, views, width, height);
+}
+
+void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, const VfxViewSet& views, u32 method,
+                                 u32 variation, const void*, VfxPassContext* pPassCtx, VfxViewKind kind) {
+    auto* pManager = static_cast<VfxManager*>(scene::GetVfxManager());
+    DrawSceneMethod(view, pGfx, views, method, variation, pPassCtx, kind, pManager, pManager);
 }
 
 void VfxManager::DrawByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 index, u32 method,

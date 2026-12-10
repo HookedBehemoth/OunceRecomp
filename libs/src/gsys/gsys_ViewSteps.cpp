@@ -1,4 +1,6 @@
 #include "gsys/gsys_ViewSteps.h"
+#include "agl/agl_OcclusionDepth.h"
+#include "agl/agl_ViewCamera.h"
 
 #include <cmath>
 #include <limits>
@@ -85,6 +87,8 @@ void EnvAf8::UpdateView(u32 viewIndex, const sead::Frustum& frustum) {
     uniform.unk80 = unk120;
     view.block.FlushCurrentCopy();
 }
+
+void GpuCullCamera::Update(const CullCameraEvent& event) { Update(event.pCamera->frustum, agl::GetGraphicsDepthMode()); }
 
 void GpuCullCamera::Update(const sead::Frustum& frustum, sead::DepthMode graphicsDepthMode) {
     constexpr s32 Member_Camera = 0;

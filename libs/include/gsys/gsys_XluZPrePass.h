@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawHolder.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_RenderQueue.h"
@@ -21,7 +22,7 @@ enum class XluZPrePassCamera : u32 { First = 0, Second = 1, Third = 2 };
 
 /// The depth of a view's translucent models, one material group after the other (pass_xlu_zprepass). itemMask: the first
 /// queue's records, and the second queue's of the last step
-void DrawXluZPrePass(const XluZPrePassGroups& groups, agl::DrawHolder& holder, RmViewRecord& view, u32 itemMask, bool isQuiet,
+GUEST_REPLACE(pass_xlu_zprepass) void DrawXluZPrePass(const XluZPrePassGroups& groups, agl::DrawHolder& holder, RmViewRecord& view, u32 itemMask, bool isQuiet,
                      PassInlineArg* pInlineArg, XluZPrePassCamera camera);
 
 }  // namespace gsys

@@ -22,6 +22,12 @@
 #include "nn/vfx/vfx_ResourceFile.h"
 
 namespace nn::vfx {
+
+EmitterSet* EmitterSetHandle::GetEmitterSet() const { return pSet; }
+
+bool EmitterSetHandle::IsAlive() const {
+    return pSet != nullptr && pSet->GetNumber() == number && pSet->IsAlive() && !pSet->IsFinished();
+}
 namespace {
 
 constexpr f32 kAlphaEpsilon = 0x1p-23f;

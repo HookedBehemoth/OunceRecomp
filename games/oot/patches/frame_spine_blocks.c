@@ -13,11 +13,6 @@ static void count_call(volatile int32_t *n, const char *what) {
 
 
 
-PATCH_FUNC(0x80350610, word(0xd503237f), body(0x50d328b94dac0375), aapcs, none, blocks_cull_camera, as(x0, camera), as(x1, event)) {
-    static volatile int32_t n;
-    count_call(&n, "f_80350610");
-    hr_host_spine_cull_camera(GP(camera), GP(G64(event + 0x18) + 0x60));   /* (the view camera's frustum) */
-}
 
 
 
@@ -33,11 +28,6 @@ PATCH_FUNC(0x8034cea0, word(0x394a4008), body(0x517389c5da3767f0), aapcs, none, 
     count_call(&n, "water_volume_view_list_build");
     hr_host_spine_water_volumes(GP(volumes), (uint32_t)view, GP(frustum));
 }
-PATCH_FUNC(0x80499dd0, word(0x35000ce1), body(0x43571ffe94801baf), aapcs, none, blocks_entry_block, as(x0, object), as(w1, view)) {
-    static volatile int32_t n;
-    count_call(&n, "f_80499dd0");
-    hr_host_spine_entry_block(GP(object), (uint32_t)view);
-}
 
 
 
@@ -50,12 +40,6 @@ PATCH_FUNC(0x80499dd0, word(0x35000ce1), body(0x43571ffe94801baf), aapcs, none, 
 
 /* ---- the environment's lights. The lists and what a light tells of itself are the game's; the blocks' copies and what goes
    into them are libs' (a light at a time: the lists call the second function) */
-PATCH_FUNC(0x80366a20, word(0xd503237f), body(0x1f2074aaefdef666), aapcs, none, blocks_env_light, as(x0, callback), as(x1, light)) {
-    static volatile int32_t n;
-    count_call(&n, "env_light_gather_one");
-    const uint64_t scene = G64(callback + 8);
-    hr_host_spine_env_light(GP(scene), GP(light));
-}
 
 /* ---- the fluid's and the water surface's grids */
 PATCH_FUNC(0x8048b8a0, word(0x3940c008), body(0xfec4fb4f1e470427), aapcs, none, blocks_fluid, as(x0, fluid), as(x1, scene), as(x2, view)) {

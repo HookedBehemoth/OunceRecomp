@@ -43,8 +43,10 @@ struct TextureMemory {
     /// Lets the heap take a memory back when it needs some, or no longer (texheap_mark_evictable)
     void SetEvictable(bool evictable);
     void SetUnk2(bool on);   // f_83538f40
-    /// The block back to the heap (f_80696330: its address the memory's)
+    /// The block back to the heap (its address the memory's)
     void FreeFrom(CompactibleHeap& heap);
+    /// The same as the game's function, the heap first (texmem_free)
+    GUEST_REPLACE(texmem_free) static void Free(CompactibleHeap& heap, TextureMemory& memory);
 };
 static_assert(sizeof(TextureMemory) == 0x18);
 
@@ -338,7 +340,10 @@ struct TextureDataMgr {
     /// another's memory is evicted. The references left; -1 for a texture that is unknown or in the cache.
     GUEST_REPLACE(texres_release) s32 Release(const TexNameKey& key, TextureListener* pListener);
     /// A texture made of a texture info (texdata_from_texture_info_caller): the one by the key if there is one (result 2)
-    TexData* AcquireFromInfo(const TextureInfoArg& info, const TexNameKey& key, TextureListener* pListener, s32* pResult);
+    GUEST_REPLACE(texdata_from_texture_info_caller) TexData* AcquireFromInfo(const TextureInfoArg& info, const TexNameKey& key, TextureListener* pListener,
+                                                                            s32* pResult);
+    /// The same by the key of the info's name (texdata_from_texture_info_by_name)
+    GUEST_REPLACE(texdata_from_texture_info_by_name) TexData* AcquireFromInfo(const TextureInfoArg& info, TextureListener* pListener, s32* pResult);
     /// A second name for a texture, which has the texture's memory. A texture that has the name already gets the
     /// memory instead of its own, and its listeners are told. The result is positive when the texture was made.
     GUEST_REPLACE(texdata_make_alias) TexData* MakeAlias(const TexNameKey& alias, const TexNameKey& target, TextureListener* pListener, s32* pResult);

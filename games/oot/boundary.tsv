@@ -16,19 +16,19 @@ guest_call	agl_memory_pool_construct	0x80c4bd70	none	x0	0	hrhost::guest::Constru
 guest_call	agl_memory_pool_create	0x80f6c9d0	none	x0,x1,x2,x3,w4	0	hrhost::guest::CreateMemoryPool	void(void *, unsigned long, void *, void *, unsigned int)	hrhost/game_functions.h:31
 guest_call	agl_memory_pool_destruct	0x80b5b7a0	none	x0	0	hrhost::guest::DestroyMemoryPool	void(void *)	hrhost/game_functions.h:34
 replace	agl_quad_texture_draw	0x8028ffc0	none	x0,x1,x2	0	agl::record::DrawTexture	void(agl::DrawHolder &, const agl::ShaderProgram &, const agl::record::TextureDraw &)	libs/include/agl/agl_TextureDraw.h:24
-replace	agl_texture_heap_create	0x80f6c580	none	x0,x1	0	agl::TextureDataMgr::InitializeHeap	void(const agl::TextureDataMgrArg &)	libs/include/agl/agl_TextureData.h:373
+replace	agl_texture_heap_create	0x80f6c580	none	x0,x1	0	agl::TextureDataMgr::InitializeHeap	void(const agl::TextureDataMgrArg &)	libs/include/agl/agl_TextureData.h:378
 replace	agl_vertex_array_buffers_bind	0x809f0a20	none	x0,x1	0	agl::record::BindVertexBuffers	void(const agl::VertexArray &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:138
 guest_call	bake_light_lists	0x801b1a30	x0	x0	0	gsys::GetBakeLightLists	void *(void *)	libs/include/gsys/gsys_GameScene.h:27
 replace	blit_copy	0x8113f120	none	x0,x1	0	agl::record::CopyTexture	void(agl::DrawHolder &, const agl::record::TextureDraw &)	libs/include/agl/agl_TextureDraw.h:26
 guest_call	blit_overlay	0x83539e90	none	x0,x1,x2	0	agl::DrawBlitOverlay	void(void *, agl::DrawHolder &, void *)	libs/include/agl/agl_GameLayer.h:23
 replace	blocks_effects_view	0x8048fee0	none	x0,w1,x2,x3	0	gsys::VfxGsysState::UpdateViewBlock	void(unsigned int, const gsys::RmViewShadowWords *, const gsys::EnvView &)	libs/include/gsys/gsys_VfxCallback.h:251
-replace	blocks_grid_view	0x80351bb0	none	x0,w1,x2	0	gsys::EnvAf8::UpdateView	void(unsigned int, const sead::Frustum &)	libs/include/gsys/gsys_ViewSteps.h:88
-replace	blocks_item_camera	0x80350060	none	x0,w1,x2,x3	0	gsys::EnvItemCamera::Update	void(unsigned int, const nn::util::MatrixRowMajor4x3f &, const nn::util::MatrixRowMajor4x4f &)	libs/include/gsys/gsys_ViewSteps.h:125
+replace	blocks_grid_view	0x80351bb0	none	x0,w1,x2	0	gsys::EnvAf8::UpdateView	void(unsigned int, const sead::Frustum &)	libs/include/gsys/gsys_ViewSteps.h:92
+replace	blocks_item_camera	0x80350060	none	x0,w1,x2,x3	0	gsys::EnvItemCamera::Update	void(unsigned int, const nn::util::MatrixRowMajor4x3f &, const nn::util::MatrixRowMajor4x4f &)	libs/include/gsys/gsys_ViewSteps.h:138
 replace	blocks_local_shadow_lights	0x803521d0	none	x0,w1,x2	0	gsys::EnvBa0::WriteLights	void(unsigned int, gsys::LocalShadowManager &)	libs/include/gsys/gsys_Env.h:705
 replace	blocks_shape_block	0x8034fc80	none	x0	0	agl::OcclusionQuerySet::UpdateObjects	void()	libs/include/agl/agl_OcclusionQuery.h:126
 replace	blocks_ssao_blur	0x80350840	none	x0	0	gsys::Ssao::UpdateBlur	void()	libs/include/gsys/gsys_Ssao.h:69
 replace	blocks_ssao_view	0x80355990	none	x0,x1,w2	0	gsys::Ssao::UpdateView	void(const sead::Frustum &, unsigned int)	libs/include/gsys/gsys_Ssao.h:71
-replace	blocks_sun_occlusion_view	0x8034f8c0	none	x0,w1,x2,x3	0	gsys::SunOcclusion::UpdateView	void(unsigned int, const sead::Frustum &, const nn::util::Float3 &)	libs/include/gsys/gsys_ViewSteps.h:42
+replace	blocks_sun_occlusion_view	0x8034f8c0	none	x0,w1,x2,x3	0	gsys::SunOcclusion::UpdateView	void(unsigned int, const sead::Frustum &, const nn::util::Float3 &)	libs/include/gsys/gsys_ViewSteps.h:46
 replace	blocks_tone_curve	0x80493950	none	x0,w1	0	gsys::UpdateToneCurve	void(gsys::EnvCa8View &, unsigned int)	libs/include/gsys/gsys_EnvObjects.h:125
 name	cascade_camera_update	0x8025d0a0	w0	x0	0	agl::env::CubeFaceCamera::IsDirect	bool() const	libs/include/agl/agl_CubeMap.h:412
 guest_call	color_copy_draw	0x806986e0	none	x0,x1,w2,x3,x4	0	gsys::DrawColorCopy	void(void *, agl::DrawHolder &, unsigned int, const void *, const void *)	libs/include/gsys/gsys_GameScene.h:22
@@ -50,6 +50,7 @@ guest_call	debug_values_make	0x836143e0	none	x0,x1,x2	0	gsys::MakeDebugValues	vo
 guest_call	debug_view_flip	0x806dc370	none	x0,x1	0	gsys::FlipDebugView	void(void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:26
 guest_call	debug_view_write	0x800700a0	none	x0,x1,x2	0	gsys::WriteDebugView	void(void *, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:25
 replace	depth_grid_pass_bind	0x8067e350	none	x0,x1,x2,w3	0	agl::record::DepthGridBlocks::Bind	void(agl::DrawHolder &, const agl::ShaderProgram &, int) const	libs/include/agl/agl_DrawRecord.h:51
+replace	depth_grid_result_read	0x80652a80	none	x0,w1	0	agl::DepthBufferEx::ReadDepthWork	void(unsigned int)	libs/include/agl/agl_OcclusionDepth.h:335
 replace	depth_level_draw	0x80038030	none	x0,x1,w2,w3	0	agl::DepthBufferDraw::Draw	void(agl::DrawHolder &, unsigned int, unsigned int)	libs/include/agl/agl_DepthBufferDraw.h:169
 replace	depth_target_set	0x809ecae0	none	x0,x1,w2,w3	0	agl::RenderTarget::Show	void(const agl::TextureData &, unsigned int, unsigned int)	libs/include/agl/agl_RenderTarget.h:53
 replace	desc_deferred_free_drain	0x80557420	none	x0,w1	0	agl::DrainReleasedTextures	void(agl::RenderManager &, unsigned int)	libs/include/agl/agl_TextureRegistry.h:27
@@ -62,6 +63,7 @@ replace	display_base_resolution	0x80ea2f30	none	x0,w1	0	gsys::SetBaseResolution	
 replace	draw_barrier	0x809ebc00	none	x0,x1,x2	0	agl::record::Barrier	void(const agl::GPUMemAddress &, agl::DrawHolder &, const agl::record::BarrierStages &)	libs/include/agl/agl_DrawRecord.h:159
 guest_call	draw_holder_finish	0x834bb6b0	none	x0	0	agl::FinishHolder	void(void *)	libs/include/agl/agl_GameLayer.h:14
 guest_call	draw_holder_wait	0x834bb8a0	none	x0	0	agl::WaitForHolder	void(void *)	libs/include/agl/agl_GameLayer.h:13
+replace	draw_material_bind	0x8008fc00	w0	x0,x1	0	gsys::BindMaterial	bool(gsys::JobContext &, const gsys::SetupShapeItem &)	libs/include/gsys/gsys_MaterialBind.h:21
 replace	draw_method_dispatch	0x8027c9e0	none	x0,x1,x2,w3,w4,x5,w6	0	gsys::VfxManager::DrawMethodDispatch	void(agl::JobHolder *, const int *, int, unsigned int, nn::vfx::CameraBlock &, bool)	libs/include/gsys/gsys_VfxDraw.h:382
 name	draw_occlusion_gated_b	0x800955a0	w0	x0	0	gsys::ShapeItemOfInstances::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1326
 name	draw_occlusion_helper	0x80078fc0	w0	x0	0	gsys::ShapeItemOfModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1323
@@ -82,8 +84,10 @@ guest_call	dta_pool_record_create	0x80c49380	none	x0,w1,w2,w3,w4,x5,w6,x7	0	agl:
 replace	dta_resize_a	0x80064180	none	x0	0	agl::DynamicTexture::ResetSwizzle	void()	libs/include/agl/agl_DynamicTextureAllocator.h:313
 replace	dynres_config_update	0x80825aa0	x0	x0,x1	0	gsys::ResolutionControl::Update	gsys::ResolutionChoice(const gsys::ResolutionFrame &)	libs/include/gsys/gsys_ResolutionControl.h:127
 replace	dynres_fixed_flag	0x831f41d0	none	x0	0	gsys::RestartResolution	void(gsys::RmScene &)	libs/include/gsys/gsys_ResolutionControl.h:166
+replace	env_c10_view_update	0x80499dd0	none	x0,w1	0	gsys::EnvC10::Update	void(unsigned int)	libs/include/gsys/gsys_Env.h:605
 guest_call	env_cube_entry_release	0x808a9970	none	x0,w1	0	gsys::ReleaseEnvCubeEntry	void(void *, unsigned int)	libs/include/gsys/gsys_GameScene.h:37
 replace	env_light_gather	0x80366e00	none	x0,w1	0	gsys::EnvLightScene::Gather	void(unsigned int)	libs/include/gsys/gsys_EnvLightGather.h:91
+replace	env_light_gather_one	0x80366a20	none	x0,x1	0	gsys::EnvLightGatherCall::Invoke	void(gsys::SceneLight &) const	libs/include/gsys/gsys_EnvLightGather.h:113
 guest_call	event_acquire_link	0x8022e220	x0	x0,x1,x2	0	game::ProcLink::TakeProc	void *(void *, unsigned char *)	libs/include/game/game_ProcLink.h:54
 guest_call	event_copy_link	0x802dc200	w0	x0,x1,w2	0	game::ProcLink::CopyFrom	bool(const game::ProcLink &, unsigned short)	libs/include/game/game_ProcLink.h:46
 guest_call	event_release_link	0x8022b6f0	none	x0	0	game::ProcLink::Release	void()	libs/include/game/game_ProcLink.h:51
@@ -119,15 +123,16 @@ replace	gfx_res_texture_file	0x80792df0	x0	x0	0	nn::gfx::ResTextureFile::ResCast
 guest_call	gfx_shader_binary_pool_init	0x812c3d60	none	x0,x1,x2,x3,x4	0	nn::gfx::ResShaderContainer::Initialize	void(const nn::gfx::Device *, nn::gfx::MemoryPool *, long, unsigned long)	libs/include/nn/gfx/gfx_Shader.h:82
 guest_call	gfx_shader_finalize	0x812c4f00	none	x0,x1	0	nn::gfx::FinalizeShader	void(nn::gfx::Shader *, const nn::gfx::Device *)	libs/include/nn/gfx/gfx_Shader.h:107
 guest_call	gfx_shader_initialize	0x812c42c0	w0	x0,x1,x2	0	nn::gfx::InitializeShader	int(nn::gfx::Shader *, const nn::gfx::Device *, const nn::gfx::ResShaderProgram *)	libs/include/nn/gfx/gfx_Shader.h:105
-guest_call	gfx_texture_initialize	0x80798920	none	x0,x1,x2,x3,x4,w5	0	agl::InitializeGfxTexture	void(nn::gfx::Texture &, void *, const void *, void *, long, unsigned int)	libs/include/agl/agl_TextureData.h:430
-guest_call	gfx_texture_view_initialize	0x80798a20	none	x0,x1,x2	0	agl::InitializeGfxTextureView	void(nn::gfx::TextureView &, void *, const void *)	libs/include/agl/agl_TextureData.h:432
+guest_call	gfx_texture_initialize	0x80798920	none	x0,x1,x2,x3,x4,w5	0	agl::InitializeGfxTexture	void(nn::gfx::Texture &, void *, const void *, void *, long, unsigned int)	libs/include/agl/agl_TextureData.h:435
+guest_call	gfx_texture_view_initialize	0x80798a20	none	x0,x1,x2	0	agl::InitializeGfxTextureView	void(nn::gfx::TextureView &, void *, const void *)	libs/include/agl/agl_TextureData.h:437
+replace	gpu_cull_camera_update	0x80350610	none	x0,x1	0	gsys::GpuCullCamera::Update	void(const gsys::CullCameraEvent &)	libs/include/gsys/gsys_ViewSteps.h:126
 guest_call	gpu_memory_release	0x8093dc50	none	x0	0	agl::ReleaseGpuMemory	void(void *)	libs/include/agl/agl_GameLayer.h:25
 guest_call	grid_occluder_draw	0x834bd0e0	none	x0,x1,x2,x3	0	gsys::DrawGridOccluder	void(void *, agl::DrawHolder &, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:29
 guest_call	gsys_vfx_compute	0x80664210	none	x0,x1,x2,x3,w4	0	gsys::DispatchVfx	void(void *, agl::DrawHolder &, void *, void *, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:35
 guest_call	heap_aligned_alloc	0x8005eca0	x0	x0,x1	0	sead::AlignedAlloc	void *(long, unsigned long)	libs/include/sead/sead_Heap.h:75
 guest_call	heap_alloc_ptr	0x8005ebe0	x0	x0,x1,w2	0	agl::AllocateObject	void *(unsigned long, sead::Heap *, int)	libs/include/agl/agl_TexResMgr.h:565
 guest_call	heap_operator_delete_array	0x8021f7c0	none	x0	0	sead::DeleteArray	void(void *)	libs/include/sead/sead_Heap.h:77
-guest_call	heap_operator_delete_size	0x8021dea0	none	x0,x1	0	agl::DeleteObject	void(void *, unsigned long)	libs/include/agl/agl_TextureData.h:442
+guest_call	heap_operator_delete_size	0x8021dea0	none	x0,x1	0	agl::DeleteObject	void(void *, unsigned long)	libs/include/agl/agl_TextureData.h:447
 guest_call	heap_operator_new_array_heap_nothrow	0x83488d20	x0	x0,x1,w2	0	hrhost::guest::NewArray	void *(unsigned long, sead::Heap *, int)	hrhost/game_functions.h:39
 replace	holder_submit	0x834c0540	none	x0,x1,w2,w3	0	agl::GpuJobs::Submit	void(agl::DrawHolder &, bool, bool)	libs/include/agl/agl_ComputeList.h:106
 replace	job_complete	0x801bce70	none	x0,x1	0	engine::Job::Complete	void(engine::JobDoneResult &)	libs/include/engine/engine_Job.h:306
@@ -176,6 +181,7 @@ replace	job_thread_is_wakeable	0x801c26c0	w0	x0	0	engine::JobThread::IsWakeable	
 replace	job_wait	0x80036920	none	x0	0	engine::WaitJob	void(engine::Job &)	libs/include/engine/engine_Job.h:364
 replace	jobs_begin_list	0x834c0660	w0	x0,x1,w2,w3	0	agl::GpuJobs::BeginList	int(agl::DrawHolder &, unsigned int, int)	libs/include/agl/agl_ComputeList.h:100
 virtual_default	layer_3d_delegate_invoke	0x8006f8b0	none	x0,x1	0	agl::lyr::LayerItemCall::Invoke	void(agl::lyr::LayerStep &)	libs/include/agl/agl_Layer.h:71
+replace	layer_3d_delegate_invoke	0x8006f8b0	none	x0,x1	0	agl::lyr::LayerItemCall::InvokeMethod	void(agl::lyr::LayerStep &)	libs/include/agl/agl_Layer.h:73
 code	layer_3d_draw_method	0x83613900	none	x0,x1	0	agl::lyr::LayerItemCall::CallMethod	void(void *, agl::lyr::LayerStep &)	libs/include/agl/agl_Layer.h:75
 replace	layer_3d_draw_method	0x83613900	none	x0,x1	0	gsys::DrawLayer3D	void(agl::lyr::Layer &, agl::lyr::LayerStep &)	libs/include/gsys/gsys_Layer3D.h:27
 guest_call	layer_capture_begin	0x8093aea0	none	x0,x1,x2	0	agl::BeginLayerCapture	void(void *, agl::DrawHolder &, const void *)	libs/include/agl/agl_GameLayer.h:21
@@ -217,6 +223,7 @@ guest_call	ndsr_network_run_kind3	0x80271a60	none	x0,x1,x2	0	hrhost::guest::RunU
 guest_call	ndsr_stage_settings	0x80ea3470	none	x0	0	gsys::UpdateUpscaleSettings	void(gsys::RmScene &)	libs/include/gsys/gsys_ResolutionControl.h:172
 guest_call	object3100_view_end	0x835a5a20	none	x0,w1	0	gsys::EndViewObject3100	void(void *, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:13
 name	occl_grid_item_callback	0x8067c110	w0	x0	0	gsys::PipelineAsModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1342
+replace	occl_query_result_read	0x80825460	none	x0	0	agl::VisibilityQuery::ReadResult	void()	libs/include/agl/agl_OcclusionQuery.h:101
 replace	occlusion_queries	0x80684b20	w0	x0,x1,w2,w3	0	agl::OcclusionQuerySet::Draw	bool(agl::DrawHolder &, unsigned int, bool)	libs/include/agl/agl_OcclusionQuery.h:128
 guest_call	output_object_draw	0x8354c700	none	x0,x1,w2,x3	0	agl::DrawOutputObject	void(void *, agl::DrawHolder &, unsigned int, void *)	libs/include/agl/agl_GameLayer.h:22
 guest_call	pass_before_xlu	0x8360d820	none	x0,x1,x2	0	gsys::DrawBeforeXlu	void(void *, agl::DrawHolder &, void *)	libs/include/gsys/gsys_GameLayer3D.h:43
@@ -243,9 +250,11 @@ replace	pass_reflection_channels	0x8360c100	none x8	x0,x8	0	gsys::Reflection::Ge
 replace	pass_rt_setup	0x8028f500	none	x0,x1,x2,w3,w4,x5	0	agl::record::SetUpTargets	void(agl::RenderBuffer &, agl::DrawHolder &, const agl::Viewport &, unsigned int, unsigned int, const agl::RenderBufferClearValues &)	libs/include/agl/agl_DrawRecord.h:115
 replace	pass_set_rt_b	0x8025dae0	none	x0,x1	0	agl::record::BeginTargets	void(agl::RenderBuffer &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:96
 replace	pass_shadow_prepass_light	0x8065dca0	x0	x0,x1,w2,w3,w4	0	gsys::scene::ReceiverWithMode::AllocateTextures	agl::RenderBuffer *(agl::DrawHolder &, unsigned int, unsigned int, unsigned int)	libs/include/gsys/gsys_ShadowPrepass.h:154
+replace	pass_sun_shadow_quality_init	0x80ea2450	none	x0,x1,x2	0	gsys::SunShadowQuality::Init	void(gsys::ShadowCalcContext &, void *)	libs/include/gsys/gsys_SunShadow.h:1724
 replace	pass_ui_layer_b	0x802650f0	none	x0	0	agl::lyr::TargetBegin::Begin	void()	libs/include/agl/agl_Layer.h:230
 guest_call	pass_view_items	0x836189c0	none	x0,x1,x2,x3,x4	0	gsys::DrawViewItems	void(void *, agl::DrawHolder &, void *, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:30
 guest_call	pass_view_items_light	0x83618cb0	none	x0,x1,w2,x3,x4,x5	0	gsys::DrawViewItemsLight	void(void *, agl::DrawHolder &, int, void *, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:31
+replace	pass_xlu_zprepass	0x80680b80	none	x0,x1,x2,w3,w4,x5,w6	0	gsys::DrawXluZPrePass	void(const gsys::XluZPrePassGroups &, agl::DrawHolder &, gsys::RmViewRecord &, unsigned int, bool, gsys::PassInlineArg *, gsys::XluZPrePassCamera)	libs/include/gsys/gsys_XluZPrePass.h:25
 virtual_default	phys_box_shape_default_radius	0x80a475c0	s0	x0	0	game::BoxColliderShape::GetRadius	float() const	libs/include/game/game_WaterRipple.h:33
 guest_call	phys_collider_group_find	0x806d1e30	x0	x0,x1	0	game::FindColliderGroup	game::ColliderGroup *(game::ColliderComponent &, const char *)	libs/include/game/game_WaterRipple.h:107
 replace	player_atk_ripple_update	0x82ee19d0	none	x0	0	game::AtkRippleTracker::Update	void()	libs/include/game/game_WaterRipple.h:100
@@ -257,7 +266,7 @@ guest_call	probe_objects_draw	0x835bc620	none	x0,x1,w2,w3	0	gsys::DrawProbeObjec
 guest_call	profiler_begin	0x8006e970	none	x0,x1,w2	0	agl::BeginProfiler	void(void *, void *, unsigned int)	libs/include/agl/agl_GameLayer.h:28
 guest_call	program_shaders_select	0x8353a610	none	x0	0	agl::SelectProgramShaders	void(void *)	libs/include/agl/agl_GameLayer.h:24
 replace	proj_shadow_items_update	0x805283d0	none	x0	0	gsys::SunShadowModule::UpdateFrame	void()	libs/include/gsys/gsys_SunShadow.h:1486
-replace	ptcl_eset_create_id	0x8012f400	none x8	x0,w1,w2,w3,x8	0	nn::vfx::System::CreateEmitterSet	nn::vfx::EmitterSetHandle(int, int, int)	libs/include/nn/vfx/vfx_System.h:2031
+replace	ptcl_eset_create_id	0x8012f400	none x8	x0,w1,w2,w3,x8	0	nn::vfx::System::CreateEmitterSet	nn::vfx::EmitterSetHandle(int, int, int)	libs/include/nn/vfx/vfx_System.h:2036
 guest_call	reduced_depth_draw	0x8351d360	none	x0,x1,w2,w3	0	gsys::DrawReducedDepthInGame	void(void *, agl::DrawHolder &, unsigned int, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:22
 guest_call	reflection_view_end	0x8360c0a0	none	x0,w1	0	gsys::EndReflectionView	void(void *, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:14
 guest_call	render_job_record	0x80084de0	none	x0,x1,x2,x3,x4,x5,x6	0	gsys::RecordRenderJobInGame	void(void *, agl::DrawHolder &, unsigned long, const void *, const void *, const void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:27
@@ -346,6 +355,7 @@ name	scene_light_navi_cast	0x831ebfb0	w0	x0	0	gsys::VfxNaviLight::IsKind	bool() 
 name	scene_light_point_cast	0x831ec340	w0	x0	0	gsys::VfxPointLight::IsKind	bool() const	libs/include/gsys/gsys_VfxLightRenderer.h:50
 name	scene_light_spot_cast	0x831ee3e0	w0	x0	0	gsys::VfxSpotLight::IsKind	bool() const	libs/include/gsys/gsys_VfxLightRenderer.h:63
 name	scene_light_volume_cast	0x831e7580	w0	x0	0	gsys::VfxLightVolume::IsKind	bool() const	libs/include/gsys/gsys_VfxLightRenderer.h:78
+replace	scene_listener_draw	0x80279e10	w0	x0,x1	0	gsys::ColorCopyPass::DrawCubeFace	bool(const gsys::CubeFaceDrawEvent &)	libs/include/gsys/gsys_ColorCopy.h:645
 replace	scene_water_push_splash	0x831fb020	none	x0,x1,x2,w3,s0,s1,s2	0	gsys::WaterPushes::PushSplash	void(const nn::util::Float3 &, const nn::util::Float3 &, bool, float, float, float)	libs/include/gsys/gsys_PushQueues.h:98
 replace	scene_water_push_weapon	0x805db6f0	none	x0,x1,x2,x3,s0	0	gsys::WaterPushes::PushWeapon	void(const nn::util::Float3 &, const nn::util::Float3 &, const nn::util::Float3 &, float)	libs/include/gsys/gsys_PushQueues.h:95
 replace	scene_water_pushes_write	0x8049bac0	none	x0	0	gsys::WaterPushes::Write	void()	libs/include/gsys/gsys_PushQueues.h:93
@@ -355,7 +365,7 @@ name	sead_delegate_dummy_is_no_dummy_a	0x835c3bb0	w0	x0	0	engine::DummyFunctionA
 name	sead_delegate_dummy_is_no_dummy_b	0x83604070	w0	x0	0	engine::DummyFunctionB::IsDummyB	bool() const	libs/include/engine/engine_FunctionObject.h:17
 name	sead_delegate_dummy_is_no_dummy_c	0x835c3be0	w0	x0	0	engine::DummyFunctionC::IsDummyC	bool() const	libs/include/engine/engine_FunctionObject.h:20
 guest_call	sead_disposer_construct	0x80fb4290	none	x0,x1,w2	0	hrhost::guest::ConstructDisposer	void(void *, sead::Heap *, unsigned int)	hrhost/game_functions.h:35
-guest_call	sead_disposer_destruct	0x80ed9bf0	none	x0	0	agl::DestroyDisposer	void(void *)	libs/include/agl/agl_TextureData.h:449
+guest_call	sead_disposer_destruct	0x80ed9bf0	none	x0	0	agl::DestroyDisposer	void(void *)	libs/include/agl/agl_TextureData.h:454
 guest_call	sead_exp_heap_create	0x809df700	x0	x0,x1,x2,w3,w4,w5	0	agl::CreateExpHeap	sead::Heap *(unsigned long, const sead::SafeString &, sead::Heap *, int, int, bool)	libs/include/agl/agl_TexResMgr.h:563
 guest_call	sead_exp_heap_create_b	0x809df710	x0	x0,x1,x2,w3,w4,w5	0	engine::res::MakeExpHeap	sead::Heap *(unsigned long, const sead::SafeString *, sead::Heap *, int, int, bool)	libs/include/engine/engine_Resource.h:1383
 replace	sead_file_device_mgr_find_device	0x809d7b00	x0	x0,x1,x2	0	sead::FileDeviceMgr::FindDeviceFromPath	sead::FileDevice *(const sead::SafeString &, sead::BufferedSafeString *)	libs/include/sead/sead_FileDevice.h:108
@@ -408,29 +418,31 @@ virtual_default	tera_residency_fill	0x808c3880	none	x0,x1,x2,x3	0	tera::Residenc
 hook	tera_scene_view_frame_write	0x8068eee0	none	x0,w1	0	tera::Scene::WriteViewFrameIfOwned	engine::PatchResult(unsigned int)	libs/include/tera/tera_Node.h:592
 hook	tera_scene_view_refresh	0x80a33ad0	none	x0,w1,w2	0	tera::Scene::RefreshViewIfOwned	engine::PatchResult(unsigned int, bool)	libs/include/tera/tera_Node.h:635
 hook	tera_view_update	0x80a3bbd0	w0	x0,s0,x1,x2	0	tera::DrawView::UpdateIfAllGround	engine::PatchResult(float, tera::Scene &, const float *, engine::HookResult<bool> &)	libs/include/tera/tera_Height.h:414
-replace	texdata_cache_reject_per_frame	0x80797240	w0	x0	0	agl::TextureDataMgr::Update	bool()	libs/include/agl/agl_TextureData.h:362
-replace	texdata_evict_all	0x8079bb50	none	x0	0	agl::TextureDataMgr::EvictAll	void()	libs/include/agl/agl_TextureData.h:359
+replace	texdata_cache_reject_per_frame	0x80797240	w0	x0	0	agl::TextureDataMgr::Update	bool()	libs/include/agl/agl_TextureData.h:367
+replace	texdata_evict_all	0x8079bb50	none	x0	0	agl::TextureDataMgr::EvictAll	void()	libs/include/agl/agl_TextureData.h:364
 guest_call	texdata_finalize_texture	0x8079c480	none	x0,x1	0	nn::gfx::FinalizeTexture	void(nn::gfx::Texture *, const nn::gfx::Device *)	libs/include/nn/gfx/gfx_Texture.h:169
 guest_call	texdata_finalize_view	0x8079c470	none	x0,x1	0	nn::gfx::FinalizeTextureView	void(nn::gfx::TextureView *, const nn::gfx::Device *)	libs/include/nn/gfx/gfx_Texture.h:170
-replace	texdata_frame_update	0x80797da0	w0	x0	0	agl::TextureDataMgr::ApplyMoves	bool()	libs/include/agl/agl_TextureData.h:364
+replace	texdata_frame_update	0x80797da0	w0	x0	0	agl::TextureDataMgr::ApplyMoves	bool()	libs/include/agl/agl_TextureData.h:369
+replace	texdata_from_texture_info_by_name	0x83537810	x0	x0,x1,x2,x3	0	agl::TextureDataMgr::AcquireFromInfo	agl::TexData *(const agl::TextureInfoArg &, agl::TextureListener *, int *)	libs/include/agl/agl_TextureData.h:346
+replace	texdata_from_texture_info_caller	0x809ee850	x0	x0,x1,x2,x3,x4	0	agl::TextureDataMgr::AcquireFromInfo	agl::TexData *(const agl::TextureInfoArg &, const agl::TexNameKey &, agl::TextureListener *, int *)	libs/include/agl/agl_TextureData.h:343
 replace	texdata_init_from_desc_b	0x80057c40	none	x0	0	agl::MeasureTexture	void(agl::DynamicTextureShape &)	libs/include/agl/agl_TextureRegistry.h:17
-replace	texdata_make_alias	0x807974f0	x0	x0,x1,x2,x3,x4	0	agl::TextureDataMgr::MakeAlias	agl::TexData *(const agl::TexNameKey &, const agl::TexNameKey &, agl::TextureListener *, int *)	libs/include/agl/agl_TextureData.h:344
-replace	texdata_mgr_create_instance	0x80d322a0	x0	x0	0	agl::CreateTextureDataMgr	agl::TextureDataMgr *(sead::Heap *)	libs/include/agl/agl_TextureData.h:422
-replace	texdata_mgr_delete_instance	0x83536ec0	none	-	0	agl::DeleteTextureDataMgr	void()	libs/include/agl/agl_TextureData.h:424
-replace	texdata_mgr_holder_destruct	0x83536e30	none	x0	0	agl::DestroyTextureDataMgrHolder	void(void *)	libs/include/agl/agl_TextureData.h:425
-replace	texdata_pin_by_key	0x83537f20	w0	x0,x1	0	agl::TextureDataMgr::Pin	bool(const agl::TexNameKey &)	libs/include/agl/agl_TextureData.h:346
-replace	texdata_rebind_copy	0x807981f0	none	x0,x1	0	agl::detail::RebindMoved	void(agl::TextureDataUnit &, agl::TexturePoolContext &)	libs/include/agl/agl_TextureData.h:505
-replace	texdata_replace_thread	0x83537580	none	x0,x1,x2	0	agl::TextureDataMgr::OnReplaceMessage	void(sead::Thread *, long)	libs/include/agl/agl_TextureData.h:368
-replace	texdata_shutdown	0x83537290	none	x0	0	agl::TextureDataMgr::Shutdown	void()	libs/include/agl/agl_TextureData.h:375
-replace	texdata_take_texture	0x809ef1e0	x0	x0,x1,x2	0	agl::TextureDataMgr::TakeTexture	agl::TexData *(const agl::TexNameKey &, agl::TextureListener *)	libs/include/agl/agl_TextureData.h:333
-replace	texdata_unpin_by_key	0x83537fc0	w0	x0,x1	0	agl::TextureDataMgr::Unpin	bool(const agl::TexNameKey &)	libs/include/agl/agl_TextureData.h:347
-replace	texdata_update_lock	0x807997a0	none	x0	0	agl::TextureDataUnit::UpdateLock	void()	libs/include/agl/agl_TextureData.h:157
-replace	texheap_alloc_slot	0x80799630	w0	x0,x1,x2,w3	0	agl::TextureDataUnit::AllocateMemory	bool(agl::CompactibleHeap &, unsigned long, int)	libs/include/agl/agl_TextureData.h:155
+replace	texdata_make_alias	0x807974f0	x0	x0,x1,x2,x3,x4	0	agl::TextureDataMgr::MakeAlias	agl::TexData *(const agl::TexNameKey &, const agl::TexNameKey &, agl::TextureListener *, int *)	libs/include/agl/agl_TextureData.h:349
+replace	texdata_mgr_create_instance	0x80d322a0	x0	x0	0	agl::CreateTextureDataMgr	agl::TextureDataMgr *(sead::Heap *)	libs/include/agl/agl_TextureData.h:427
+replace	texdata_mgr_delete_instance	0x83536ec0	none	-	0	agl::DeleteTextureDataMgr	void()	libs/include/agl/agl_TextureData.h:429
+replace	texdata_mgr_holder_destruct	0x83536e30	none	x0	0	agl::DestroyTextureDataMgrHolder	void(void *)	libs/include/agl/agl_TextureData.h:430
+replace	texdata_pin_by_key	0x83537f20	w0	x0,x1	0	agl::TextureDataMgr::Pin	bool(const agl::TexNameKey &)	libs/include/agl/agl_TextureData.h:351
+replace	texdata_rebind_copy	0x807981f0	none	x0,x1	0	agl::detail::RebindMoved	void(agl::TextureDataUnit &, agl::TexturePoolContext &)	libs/include/agl/agl_TextureData.h:510
+replace	texdata_replace_thread	0x83537580	none	x0,x1,x2	0	agl::TextureDataMgr::OnReplaceMessage	void(sead::Thread *, long)	libs/include/agl/agl_TextureData.h:373
+replace	texdata_shutdown	0x83537290	none	x0	0	agl::TextureDataMgr::Shutdown	void()	libs/include/agl/agl_TextureData.h:380
+replace	texdata_take_texture	0x809ef1e0	x0	x0,x1,x2	0	agl::TextureDataMgr::TakeTexture	agl::TexData *(const agl::TexNameKey &, agl::TextureListener *)	libs/include/agl/agl_TextureData.h:335
+replace	texdata_unpin_by_key	0x83537fc0	w0	x0,x1	0	agl::TextureDataMgr::Unpin	bool(const agl::TexNameKey &)	libs/include/agl/agl_TextureData.h:352
+replace	texdata_update_lock	0x807997a0	none	x0	0	agl::TextureDataUnit::UpdateLock	void()	libs/include/agl/agl_TextureData.h:159
+replace	texheap_alloc_slot	0x80799630	w0	x0,x1,x2,w3	0	agl::TextureDataUnit::AllocateMemory	bool(agl::CompactibleHeap &, unsigned long, int)	libs/include/agl/agl_TextureData.h:157
 replace	texheap_allocate	0x80799ce0	x0	x0,x1,w2,w3,w4,w5	0	agl::CompactibleHeap::Allocate	unsigned long(unsigned long, int, unsigned int, int, bool)	libs/include/agl/agl_CompactibleHeap.h:236
 replace	texheap_block_lock	0x807998c0	w0	x0,x1	0	agl::CompactibleHeap::IsLocked	bool(unsigned long)	libs/include/agl/agl_CompactibleHeap.h:248
 replace	texheap_calc_record_area_size	0x80f6db80	x0	w0,w1,w2	0	agl::CompactibleHeap::CalcRecordAreaSize	unsigned long(int, unsigned char, bool)	libs/include/agl/agl_CompactibleHeap.h:215
 replace	texheap_compactible_create	0x80f6dcf0	x0	x0,x1,x2,x3,x4,w5,x6,w7	0	agl::CompactibleHeap::Create	agl::CompactibleHeap *(const char *const *, unsigned char *, unsigned long, unsigned long, unsigned long, unsigned char, agl::HeapMover *, bool)	libs/include/agl/agl_CompactibleHeap.h:218
-replace	texheap_compaction_thread	0x807da3f0	none	x0,x1,x2	0	agl::TextureDataMgr::OnCompactionMessage	void(sead::Thread *, long)	libs/include/agl/agl_TextureData.h:371
+replace	texheap_compaction_thread	0x807da3f0	none	x0,x1,x2	0	agl::TextureDataMgr::OnCompactionMessage	void(sead::Thread *, long)	libs/include/agl/agl_TextureData.h:376
 replace	texheap_compaction_worker	0x807da480	w0	x0,w1,w2,w3,w4,w5	0	agl::CompactibleHeap::Compact	bool(unsigned int, unsigned int, bool, bool, unsigned char)	libs/include/agl/agl_CompactibleHeap.h:272
 replace	texheap_count_free_blocks	0x83538560	w0	x0	0	agl::CompactibleHeap::CountFreeBlocks	int()	libs/include/agl/agl_CompactibleHeap.h:246
 replace	texheap_describe	0x83538d10	w0	x0,x1,x2	0	agl::CompactibleHeap::Describe	bool(agl::TextureMemory &, unsigned long)	libs/include/agl/agl_CompactibleHeap.h:253
@@ -443,9 +455,9 @@ replace	texheap_free	0x80696390	none	x0,x1	0	agl::CompactibleHeap::Free	void(uns
 replace	texheap_free_block	0x83498c00	x0	x0,x1	0	agl::CompactibleHeap::FreeBlock	agl::HeapBlock *(agl::HeapBlock &)	libs/include/agl/agl_CompactibleHeap.h:244
 replace	texheap_insert_in_table	0x80f6e460	none	x0,x1	0	agl::CompactibleHeap::InsertInTable	void(agl::HeapBlock &)	libs/include/agl/agl_CompactibleHeap.h:259
 replace	texheap_lock_move	0x807980e0	w0	x0,x1	0	agl::CompactibleHeap::LockMove	bool(unsigned long)	libs/include/agl/agl_CompactibleHeap.h:255
-guest_call	texheap_mover_construct	0x80f6cc40	none	x0,x1,w2	0	agl::ConstructHeapMover	void(agl::HeapMover &, sead::Heap *, int)	libs/include/agl/agl_TextureData.h:438
-guest_call	texheap_mover_destruct	0x80941b40	none	x0	0	agl::DestroyHeapMover	void(agl::HeapMover &)	libs/include/agl/agl_TextureData.h:440
-guest_call	texheap_mover_set_work	0x80f6d4f0	none	x0,x1,x2	0	agl::SetHeapMoverWork	void(agl::HeapMover &, unsigned long, unsigned long)	libs/include/agl/agl_TextureData.h:439
+guest_call	texheap_mover_construct	0x80f6cc40	none	x0,x1,w2	0	agl::ConstructHeapMover	void(agl::HeapMover &, sead::Heap *, int)	libs/include/agl/agl_TextureData.h:443
+guest_call	texheap_mover_destruct	0x80941b40	none	x0	0	agl::DestroyHeapMover	void(agl::HeapMover &)	libs/include/agl/agl_TextureData.h:445
+guest_call	texheap_mover_set_work	0x80f6d4f0	none	x0,x1,x2	0	agl::SetHeapMoverWork	void(agl::HeapMover &, unsigned long, unsigned long)	libs/include/agl/agl_TextureData.h:444
 replace	texheap_owner_tag	0x83538b70	none	x0,x1,w2	0	agl::CompactibleHeap::SetOwner	void(unsigned long, unsigned int)	libs/include/agl/agl_CompactibleHeap.h:251
 replace	texheap_release_record	0x83498650	none	x0,x1	0	agl::CompactibleHeap::ReleaseRecord	void(agl::HeapBlock &)	libs/include/agl/agl_CompactibleHeap.h:227
 replace	texheap_remove_from_table	0x83498950	none	x0,x1	0	agl::CompactibleHeap::RemoveFromTable	void(agl::HeapBlock &)	libs/include/agl/agl_CompactibleHeap.h:260
@@ -454,15 +466,16 @@ replace	texheap_reset_history	0x83538ab0	none	x0	0	agl::CompactibleHeap::ResetHi
 replace	texheap_set_locked	0x807999d0	none	x0,x1,w2	0	agl::CompactibleHeap::SetLocked	void(unsigned long, bool)	libs/include/agl/agl_CompactibleHeap.h:249
 replace	texheap_take_block	0x8079a100	x0	x0,x1,x2,x3,w4,w5,w6	0	agl::CompactibleHeap::TakeBlock	agl::HeapBlock *(agl::HeapBlock &, unsigned long, long, unsigned int, unsigned short, bool)	libs/include/agl/agl_CompactibleHeap.h:225
 replace	texheap_unlock_move	0x80797fe0	none	x0,x1	0	agl::CompactibleHeap::UnlockMove	void(unsigned long)	libs/include/agl/agl_CompactibleHeap.h:256
+replace	texmem_free	0x80696330	none	x0,x1	0	agl::TextureMemory::Free	void(agl::CompactibleHeap &, agl::TextureMemory &)	libs/include/agl/agl_TextureData.h:49
 replace	texmem_take	0x83537100	x0	x0,x1	0	agl::TextureMemory::Take	agl::TextureMemory &(agl::TextureMemory &)	libs/include/agl/agl_TextureData.h:39
-replace	texres_acquire	0x8051d560	x0	x0,x1,x2,x3,x4	0	agl::TextureDataMgr::Acquire	agl::TexData *(const agl::TexFileData &, const agl::TexNameKey &, agl::TextureListener *, int *)	libs/include/agl/agl_TextureData.h:336
+replace	texres_acquire	0x8051d560	x0	x0,x1,x2,x3,x4	0	agl::TextureDataMgr::Acquire	agl::TexData *(const agl::TexFileData &, const agl::TexNameKey &, agl::TextureListener *, int *)	libs/include/agl/agl_TextureData.h:338
 replace	texres_anim_texture_release	0x83ad1ea0	none	x0,x1,w2,x3,x4	0	agl::TexResMgr::ReleaseMaterialAnimTexture	void(const agl::ResMaterialAnim *, int, const agl::ResFileTex *, agl::TextureListener *)	libs/include/agl/agl_TexResMgr.h:442
 replace	texres_bind_anim_texture	0x83ad1c90	w0	x0,x1,w2,x3,x4,w5,x6,x7	0	agl::TexResMgr::BindMaterialAnimTexture	unsigned int(const agl::ResMaterialAnim *, int, const agl::ResFileTex *, agl::TextureListener *, unsigned char, unsigned long, unsigned long)	libs/include/agl/agl_TexResMgr.h:435
 replace	texres_handle_release	0x8080b4c0	none	x0	0	engine::res::Handle::Finalize	void()	libs/include/engine/engine_Resource.h:278
 replace	texres_init	0x809ee0f0	none	x0,x1	0	agl::TexResMgr::Initialize	void(const agl::TexResMgrArg &)	libs/include/agl/agl_TexResMgr.h:445
 replace	texres_load_file	0x801b4260	x0	x0,x1,x2,x3	0	engine::res::Handle::Load	void *(const sead::SafeString &, const engine::res::LoadArg *, int *)	libs/include/engine/engine_Resource.h:252
 guest_call	texres_note_requested_path	0x811552e0	none	x0	0	agl::NoteRequestedPath	void(const sead::SafeString &)	libs/include/agl/agl_TextureRetry.h:32
-replace	texres_release	0x80517d80	w0	x0,x1,x2	0	agl::TextureDataMgr::Release	int(const agl::TexNameKey &, agl::TextureListener *)	libs/include/agl/agl_TextureData.h:339
+replace	texres_release	0x80517d80	w0	x0,x1,x2	0	agl::TextureDataMgr::Release	int(const agl::TexNameKey &, agl::TextureListener *)	libs/include/agl/agl_TextureData.h:341
 replace	texres_retry_thread	0x83ad18e0	none	x0,x1,x2	0	agl::TexResMgr::OnRetryMessage	void(sead::Thread *, long)	libs/include/agl/agl_TexResMgr.h:451
 replace	texture_image_show	0x802b2020	none	x0,x1,w2,w3	0	agl::TextureImage::Show	void(const agl::TextureData &, unsigned int, unsigned int)	libs/include/agl/agl_TextureSampling.h:98
 replace	texture_sampler_init	0x8093b8b0	none	x0,x1	0	agl::TextureSamplerData::Initialize	void(const agl::TextureData &)	libs/include/agl/agl_TextureSampling.h:43
@@ -481,6 +494,7 @@ replace	thread_pack_scope_leave	0x8080bdf0	none	x0	0	engine::res::ThreadPackScop
 replace	thread_resource_calc	0x801be6e0	none	x0,x1	0	engine::ResourceThread::Calc	void(unsigned long)	libs/include/engine/engine_Job.h:146
 guest_call	thread_sead_construct	0x8069dbe0	none	x0,x1,x2,w3,w4,x5,w6,w7	0	agl::ConstructThread	void(void *, const sead::SafeString &, sead::Heap *, int, int, long, int, int)	libs/include/agl/agl_TexResMgr.h:567
 name	ubo_alignment_get	0x8002a580	w0	x0	0	agl::UniformBlock::HasUniformAlignment	bool() const	libs/include/agl/agl_DrawContext.h:327
+replace	ubo_env_block_write	0x808a3050	none	x0,w1	0	gsys::RmViewRecord::WriteEnvBlock	void(int)	libs/include/gsys/gsys_Env.h:1636
 replace	ubo_model_scene_view_write	0x80364ee0	none	x0,w1	0	gsys::RmViewRecord::WriteSceneView	void(int)	libs/include/gsys/gsys_Env.h:1634
 replace	ubo_object_bind	0x80296c30	w0	x0,x1,w2,w3	0	agl::record::BindBlock	bool(const agl::UniformBlock &, agl::DrawHolder &, unsigned int, int)	libs/include/agl/agl_DrawRecord.h:34
 replace	ubo_object_bind_uniform	0x8029f590	w0	x0,x1,x2,w3	0	agl::record::BindBlockAt	bool(const agl::UniformBlock &, agl::DrawHolder &, const unsigned int &, int)	libs/include/agl/agl_DrawRecord.h:36
@@ -503,33 +517,39 @@ name	vegetation_drawer_dispatch_none	0x82c01530	w0	x0	0	gsys::FoliageCtxObject::
 replace	vertex_states_bind	0x809f1180	none	x0,x1	0	agl::record::BindVertexStates	void(const agl::VertexArray &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:139
 guest_call	vfx_blur_animation_name	0x80f96870	x0	x0	0	gsys::GetAnimationResourceName	const char *const *(const void *)	libs/include/gsys/gsys_VfxBlurModule.h:26
 replace	vfx_buffer_init	0x812bcb50	none	x0,x1,x2,w3,x4,x5,w6,w7	0	nn::vfx::TemporaryBuffer::Init	void(const nn::gfx::Device *, void *, unsigned int, long, unsigned long, int, unsigned int)	libs/include/nn/vfx/vfx_TemporaryBuffer.h:21
-replace	vfx_calc_job	0x8007f340	none	x0,s0,x1,x2,w3	0	nn::vfx::System::CalcEmitterSet	void(float, nn::vfx::EmitterSet *, unsigned long, int)	libs/include/nn/vfx/vfx_System.h:1899
+replace	vfx_calc_job	0x8007f340	none	x0,s0,x1,x2,w3	0	nn::vfx::System::CalcEmitterSet	void(float, nn::vfx::EmitterSet *, unsigned long, int)	libs/include/nn/vfx/vfx_System.h:1904
 guest_call	vfx_compute_after	0x836d39c0	none	x0,x1,x2,x3,w4	0	gsys::DispatchVfxAfter	void(void *, agl::DrawHolder &, void *, void *, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:34
-replace	vfx_compute_pass	0x80664620	none	x0,x1,w2,w3,x4,x5,w6	0	nn::vfx::System::DispatchCompute	void(nn::gfx::CommandBuffer *, int, int, unsigned long, const nn::vfx::ComputeView &, int)	libs/include/nn/vfx/vfx_System.h:2005
+replace	vfx_compute_pass	0x80664620	none	x0,x1,w2,w3,x4,x5,w6	0	nn::vfx::System::DispatchCompute	void(nn::gfx::CommandBuffer *, int, int, unsigned long, const nn::vfx::ComputeView &, int)	libs/include/nn/vfx/vfx_System.h:2010
+replace	vfx_draw_by_method	0x8027bfe0	none	x0,x1,w2,w3,x4,x5,w6,w7	0	gsys::DrawVfxByMethod	void(const gsys::VfxFogSet &, agl::JobHolder *, unsigned int, unsigned int, const gsys::RmViewRecord &, const gsys::VfxViewSet &, unsigned int, unsigned int)	libs/include/gsys/gsys_VfxDraw.h:529
 code	vfx_draw_key_callback	0x82bee1c0	s0	x0,x1	0	nn::vfx::CallDrawKey	float(nn::vfx::EmitterSet *, const nn::vfx::DrawKeyArgs &)	libs/include/nn/vfx/vfx_System.h:76
+replace	vfx_draw_scene_method	0x8027c330	none	x0,x1,x2,w3,w4,x5,x6,w7	0	gsys::VfxManager::DrawSceneMethod	void(const gsys::RmViewRecord &, agl::JobHolder *, const gsys::VfxViewSet &, unsigned int, unsigned int, const void *, gsys::VfxPassContext *, gsys::VfxViewKind)	libs/include/gsys/gsys_VfxDraw.h:393
+replace	vfx_draw_view_kind_method	0x8027b740	none	x0,x1,w2,w3,x4,x5,x6,w7	0	gsys::DrawVfxViewKindMethod	void(const gsys::RmViewRecord &, agl::JobHolder *, unsigned int, gsys::VfxViewKind, const float (*)[4], const float (*)[4], const gsys::VfxCullCamera *, int)	libs/include/gsys/gsys_VfxDraw.h:524
 guest_call	vfx_emission_ray_cast	0x805efbc0	w0	x0	0	gsys::CastEmissionRay	bool(void *)	libs/include/gsys/gsys_VfxEmissionSettings.h:63
 replace	vfx_eset_destroy	0x81270220	none	x0,x1	0	nn::vfx::EmitterSet::Destroy	void(const nn::vfx::EmitterSetDestroyInfo &)	libs/include/nn/vfx/vfx_System.h:1507
 replace	vfx_eset_fade	0x8012f6e0	none	x0,w1	0	nn::vfx::EmitterSet::Fade	void(bool)	libs/include/nn/vfx/vfx_System.h:1497
 replace	vfx_eset_set_matrix	0x8012ba70	none	x0,x1	0	nn::vfx::EmitterSet::SetMatrix	void(const nn::util::MatrixColumnMajor4x3f &)	libs/include/nn/vfx/vfx_System.h:1484
 code	vfx_gsys_bind	0x80664580	none	x0,x1	0	gsys::CallVfxBind	void(nn::vfx::System *, nn::vfx::CameraBlock &)	libs/include/gsys/gsys_VfxDraw.h:215
+replace	vfx_handle_eset	0x8002a590	x0	x0	0	nn::vfx::EmitterSetHandle::GetEmitterSet	nn::vfx::EmitterSet *() const	libs/include/nn/vfx/vfx_System.h:1758
+replace	vfx_handle_is_alive	0x8012b940	w0	x0	0	nn::vfx::EmitterSetHandle::IsAlive	bool() const	libs/include/nn/vfx/vfx_System.h:1760
 guest_call	vfx_light_pools_report	0x831e9600	none	x0	0	gsys::ReportVfxLightPools	void(void *)	libs/include/gsys/gsys_GameScene.h:39
 code	vfx_manager_bind_default	0x836d35d0	none	x0,x1	0	gsys::CallVfxBind	void(nn::vfx::System *, nn::vfx::CameraBlock &)	libs/include/gsys/gsys_VfxDraw.h:215
 replace	vfx_particle_renderer_draw	0x812902e0	none	x0,x1,x2,x3	0	nn::vfx::ParticleResource::Bind	void(nn::gfx::CommandBuffer *, nn::vfx::Renderer *, nn::vfx::RenderInfo &) const	libs/include/nn/vfx/vfx_Resource.h:317
-replace	vfx_particle_renderer_inst_draw	0x81291e00	w0	x0,x1,x2	0	nn::vfx::ParticleRenderer::DrawParticles	bool(nn::gfx::CommandBuffer *, nn::vfx::RenderInfo &)	libs/include/nn/vfx/vfx_Renderer.h:647
+replace	vfx_particle_renderer_inst_draw	0x81291e00	w0	x0,x1,x2	0	nn::vfx::ParticleRenderer::DrawParticles	bool(nn::gfx::CommandBuffer *, nn::vfx::RenderInfo &)	libs/include/nn/vfx/vfx_Renderer.h:649
 code	vfx_particle_sort_callback	0x805ea960	none	x0,x1,x2	0	nn::vfx::CallParticleSort	void(nn::vfx::SortRunEntry *, int *, nn::vfx::ParticleSortArgs *)	libs/include/nn/vfx/vfx_Renderer.h:467
+replace	vfx_renderer_draw_setup	0x805e5a30	w0	x0,x1,x2	0	nn::vfx::Renderer::SetupDraw	bool(nn::gfx::CommandBuffer *, nn::vfx::Renderer &, nn::vfx::RenderInfo &)	libs/include/nn/vfx/vfx_Renderer.h:529
 code	vfx_sampler_register_callback	0x802a71a0	none	x0,x1,x2	0	nn::vfx::CallSamplerRegister	void(nn::gfx::DescriptorSlot *, const nn::gfx::SamplerInfo *, unsigned long)	libs/include/nn/vfx/vfx_System.h:1701
 code	vfx_shader_program_callback_nothing	0x836d35c0	none	x0,x1	0	nn::vfx::CallShaderProgramCallback	void(const nn::gfx::Device *, nn::gfx::ResShaderProgram *)	libs/include/nn/vfx/vfx_System.h:1707
-replace	vfx_system_clear_resource	0x812ac160	none	x0,w1,x2	0	nn::vfx::System::ClearResource	void(int, unsigned long)	libs/include/nn/vfx/vfx_System.h:2028
-replace	vfx_system_eset_create_id	0x812ac220	none x8	x0,w1,w2,w3,x4,x8	0	nn::vfx::System::CreateEmitterSet	nn::vfx::EmitterSetHandle(int, int, int, unsigned long)	libs/include/nn/vfx/vfx_System.h:2029
-replace	vfx_system_eset_recreate	0x812abfa0	none x8	x0,x1,w2,w3,x8	0	nn::vfx::System::RecreateEmitterSet	nn::vfx::EmitterSetHandle(nn::vfx::EmitterSet *, int, int)	libs/include/nn/vfx/vfx_System.h:2034
-replace	vfx_system_init	0x81236160	w0	x0,x1,x2,x3,x4,x5,x6,x7	0	nn::vfx::System::InitializeOverEngineHeaps	bool(const nn::gfx::Device *, nn::vfx::Heap *, nn::vfx::Heap *, const nn::vfx::CalcResource *, const nn::vfx::SystemInfo &, std::string_view)	libs/include/nn/vfx/vfx_System.h:2013
-replace	vfx_system_swap	0x807642a0	none	x0	0	nn::vfx::System::Swap	void()	libs/include/nn/vfx/vfx_System.h:2023
+replace	vfx_system_clear_resource	0x812ac160	none	x0,w1,x2	0	nn::vfx::System::ClearResource	void(int, unsigned long)	libs/include/nn/vfx/vfx_System.h:2033
+replace	vfx_system_eset_create_id	0x812ac220	none x8	x0,w1,w2,w3,x4,x8	0	nn::vfx::System::CreateEmitterSet	nn::vfx::EmitterSetHandle(int, int, int, unsigned long)	libs/include/nn/vfx/vfx_System.h:2034
+replace	vfx_system_eset_recreate	0x812abfa0	none x8	x0,x1,w2,w3,x8	0	nn::vfx::System::RecreateEmitterSet	nn::vfx::EmitterSetHandle(nn::vfx::EmitterSet *, int, int)	libs/include/nn/vfx/vfx_System.h:2039
+replace	vfx_system_init	0x81236160	w0	x0,x1,x2,x3,x4,x5,x6,x7	0	nn::vfx::System::InitializeOverEngineHeaps	bool(const nn::gfx::Device *, nn::vfx::Heap *, nn::vfx::Heap *, const nn::vfx::CalcResource *, const nn::vfx::SystemInfo &, std::string_view)	libs/include/nn/vfx/vfx_System.h:2018
+replace	vfx_system_swap	0x807642a0	none	x0	0	nn::vfx::System::Swap	void()	libs/include/nn/vfx/vfx_System.h:2028
 replace	vfx_temporary_buffer_finalize	0x812bcca0	none	x0	0	nn::vfx::TemporaryBuffer::Finalize	void()	libs/include/nn/vfx/vfx_TemporaryBuffer.h:24
 code	vfx_texture_fallback_callback	0x805c5690	none	x0,x1,x2	0	nn::vfx::CallTextureFallback	void(const nn::vfx::TextureResource **, unsigned long, unsigned long)	libs/include/nn/vfx/vfx_System.h:1696
 code	vfx_texture_release_callback	0x805c5420	none	x0,x1	0	nn::vfx::CallTextureRelease	void(unsigned long, unsigned long)	libs/include/nn/vfx/vfx_System.h:1698
 code	vfx_texture_view_register_callback	0x81031870	none	x0,x1,x2	0	nn::vfx::CallTextureViewRegister	void(nn::gfx::DescriptorSlot *, const void *, unsigned long)	libs/include/nn/vfx/vfx_System.h:1703
 guest_call	vfx_view_has_method	0x83613830	w0	x0,w1	0	gsys::HasVfxMethod	bool(const void *, unsigned int)	libs/include/gsys/gsys_GameScene.h:35
-replace	vfx_write_group_gpu_data	0x800ad840	none	x0,w1,w2	0	nn::vfx::System::WriteGroupGpuData	void(int, int)	libs/include/nn/vfx/vfx_System.h:2026
+replace	vfx_write_group_gpu_data	0x800ad840	none	x0,w1,w2	0	nn::vfx::System::WriteGroupGpuData	void(int, int)	libs/include/nn/vfx/vfx_System.h:2031
 guest_call	view_helper_object78_draw	0x83579320	none	x0,x1,w2,x3,x4	0	gsys::DrawViewObject78	void(void *, agl::DrawHolder &, unsigned int, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:18
 guest_call	view_item_object90_end	0x834c2000	none	x0,w1	0	gsys::EndViewObject90	void(void *, int)	libs/include/gsys/gsys_GameLayer3D.h:15
 guest_call	view_targets_free	0x802731c0	none	x0,w1,w2	0	gsys::FreeViewTargets	void(void *, unsigned int, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:16
@@ -809,13 +829,13 @@ virtual	vt_tera_residency_filler+0x0	0x84c77b08	none	x0,x1,x2,x3	0	tera::Residen
 virtual	vt_tera_residency_filler+0x8	0x84c77b08	w0	x0	0	tera::ResidencyFiller::IsSet	bool() const	libs/include/tera/tera_Node.h:383
 virtual	vt_texres_member_call+0x0	0x84ba9708	none	x0,x1,x2,x3,x4	0	agl::TextureNameResolverCall::Resolve	void(sead::BufferedSafeString &, const char **, const char **, const agl::ResFileTex *) const	libs/include/agl/agl_TexResMgr.h:266
 virtual	vt_texres_member_call+0x8	0x84ba9708	w0	x0	0	agl::TextureMemberCall::IsSet	bool() const	libs/include/agl/agl_TexResMgr.h:249
-virtual	vt_texres_owner+0x0	0x84c79830	none	x0,x1,x2,w3	0	agl::ReplaceOwner::OnReplaceDone	void(const unsigned int &, agl::TexData &, bool)	libs/include/agl/agl_TextureData.h:61
+virtual	vt_texres_owner+0x0	0x84c79830	none	x0,x1,x2,w3	0	agl::ReplaceOwner::OnReplaceDone	void(const unsigned int &, agl::TexData &, bool)	libs/include/agl/agl_TextureData.h:63
 virtual	vt_texres_owner+0x18	0x84c79830	none	x0	0	agl::TexResOwner::Reset	void()	libs/include/agl/agl_TexResMgr.h:300
-virtual	vt_texres_owner_base+0x0	0x84ba9740	none	x0,x1,x2,w3	0	agl::ReplaceOwner::OnReplaceDone	void(const unsigned int &, agl::TexData &, bool)	libs/include/agl/agl_TextureData.h:61
+virtual	vt_texres_owner_base+0x0	0x84ba9740	none	x0,x1,x2,w3	0	agl::ReplaceOwner::OnReplaceDone	void(const unsigned int &, agl::TexData &, bool)	libs/include/agl/agl_TextureData.h:63
 virtual	vt_texres_owner_base+0x18	0x84ba9740	none	x0	0	agl::TexResOwner::Reset	void()	libs/include/agl/agl_TexResMgr.h:300
 virtual	vt_texres_retry_call+0x8	0x84ba9af8	w0	x0	0	agl::TextureMemberCall::IsSet	bool() const	libs/include/agl/agl_TexResMgr.h:249
 virtual	vt_texres_retry_call_none+0x8	0x84ba96d0	w0	x0	0	agl::TextureMemberCall::IsSet	bool() const	libs/include/agl/agl_TexResMgr.h:249
-virtual	vt_texture_user_delegate+0x0	0x84c28ae8	none	x0,x1,x2	0	agl::TextureUser::Notify	void(agl::TexData &, void *)	libs/include/agl/agl_TextureData.h:54
+virtual	vt_texture_user_delegate+0x0	0x84c28ae8	none	x0,x1,x2	0	agl::TextureUser::Notify	void(agl::TexData &, void *)	libs/include/agl/agl_TextureData.h:56
 virtual	vt_ui_font+0xa8	0x8489b260	x0	x0,w1	0	ui2d::Font::GetSheet	const ui2d::Font *(int) const	libs/include/ui2d/ui2d_TextBox.h:19
 virtual	vt_ui_font+0xb8	0x8489b260	x0	x0,x1	0	ui2d::Font::GetBlock	const ui2d::GraphicsBuffer *(const ui2d::GraphicsResource &) const	libs/include/ui2d/ui2d_TextBox.h:21
 virtual	vt_ui_font+0xc0	0x8489b260	w0	x0	0	ui2d::Font::GetTextureUnit	int() const	libs/include/ui2d/ui2d_TextBox.h:22

@@ -332,7 +332,7 @@ struct DepthBufferEx {
     GUEST_REPLACE(report_reader_a) void ReadDepthGrid();
     // depth_grid_result_read: the depth analysis (the cells', the whole picture's and the ranges' depths); the listener
     // is told
-    void ReadDepthWork(u32 view);
+    GUEST_REPLACE(depth_grid_result_read) void ReadDepthWork(u32 view);
     // depth_grid_pass_bind: the view, the work and (unless slot is -1) the occlusion data of the slot
     void BindDepthGrid(DrawHolder& holder, const ShaderProgram& program, u32 slot) const;
 

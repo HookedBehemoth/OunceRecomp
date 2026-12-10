@@ -8,6 +8,10 @@
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Frustum.h"
 
+namespace agl {
+struct ViewCamera;
+}  // namespace agl
+
 // Small parts of the scene that write a block for each view
 
 namespace agl {
@@ -93,6 +97,13 @@ static_assert(NN_OFFSETOF(EnvAf8, unk120) == 0x120);
 static_assert(NN_OFFSETOF(EnvAf8, width) == 0x124);
 
 /// The GPU culling's camera (the scene's +0xc80)
+/// What the game's update of a cull camera is given: the view's camera at +0x18
+struct CullCameraEvent {
+    u8 unk00[0x18] = {};
+    const agl::ViewCamera* pCamera = nullptr;   // +0x18
+};
+static_assert(NN_OFFSETOF(CullCameraEvent, pCamera) == 0x18);
+
 struct GpuCullCamera {
     /// The block as the shader reads it
     struct Uniform {
@@ -111,6 +122,8 @@ struct GpuCullCamera {
 
     /// The camera of a view into the block's next copy
     void Update(const sead::Frustum& frustum, sead::DepthMode graphicsDepthMode);
+    /// The same of the event's camera in the graphics' depth mode (gpu_cull_camera_update)
+    GUEST_REPLACE(gpu_cull_camera_update) void Update(const CullCameraEvent& event);
 };
 static_assert(NN_OFFSETOF(GpuCullCamera, uniform) == 0x21c);
 static_assert(NN_OFFSETOF(GpuCullCamera, block) == 0x2a0);

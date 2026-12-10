@@ -388,6 +388,11 @@ struct VfxManager {
     static void DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, const VfxViewSet& views, u32 method,
                                 u32 variation, VfxPassContext* pPassCtx, VfxViewKind kind, const VfxManager* pGateMgr,
                                 VfxManager* pMgr);
+    /// The same of the game's manager; the game's function has a parameter before the pass context it does not read
+    /// (vfx_draw_scene_method)
+    GUEST_REPLACE(vfx_draw_scene_method) static void DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, const VfxViewSet& views,
+                                                                u32 method, u32 variation, const void* pUnused,
+                                                                VfxPassContext* pPassCtx, VfxViewKind kind);
 };
 
 /// Whether a view's groups, or the system's last group, have an emitter of the draw methods in the mask
@@ -515,6 +520,14 @@ void SetVfxColorWritesEnabled(bool enabled, VfxGfxContext* pGfx);
 void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 method, VfxViewKind kind,
                            const f32 viewRows[3][4], const f32 projection[4][4], const VfxCullCamera* pCamera,
                            s32 cullPlaneSetIndex, VfxManager* pMgr, const VfxPrimitiveTextures& prims);
+/// The same of the game's manager and system textures (vfx_draw_view_kind_method)
+GUEST_REPLACE(vfx_draw_view_kind_method) void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 method,
+                                                                    VfxViewKind kind, const f32 viewRows[3][4],
+                                                                    const f32 projection[4][4], const VfxCullCamera* pCamera,
+                                                                    s32 cullPlaneSetIndex);
+/// VfxManager::DrawByMethod of the game's manager (vfx_draw_by_method)
+GUEST_REPLACE(vfx_draw_by_method) void DrawVfxByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 index, u32 method,
+                                                       const VfxDrawView& view, const VfxViewSet& views, u32 width, u32 height);
 
 void DrawVfxMethods14And15(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
                            VfxManager* pMgr, const VfxPrimitiveTextures& prims);

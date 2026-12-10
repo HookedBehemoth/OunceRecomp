@@ -89,7 +89,7 @@ struct EnvLightScene {
 
     /// env_light_gather: the frame's lights; only view 0 has any
     GUEST_REPLACE(env_light_gather) void Gather(u32 viewIndex);
-    /// env_light_gather_one: the engine's callback for a light of a list
+    /// The engine's callback for a light of a list (EnvLightGatherCall)
     void GatherLight(SceneLight& light);
 
 private:
@@ -103,5 +103,15 @@ static_assert(NN_OFFSETOF(EnvLightScene, clusters) == 0x1c780);
 static_assert(NN_OFFSETOF(EnvLightScene, pMainCluster) == 0x1c810);
 static_assert(NN_OFFSETOF(EnvLightScene, elementBlock) == NN_OFFSETOF(EnvBa0, elementBlock));
 static_assert(NN_OFFSETOF(EnvLightScene, boundsBlock) == NN_OFFSETOF(EnvBa0, boundsBlock));
+
+/// The engine's callback for a light of a list as the game makes it: its scene at +0x08, and a call of GatherLight built
+/// into its function (env_light_gather_one)
+struct EnvLightGatherCall {
+    const void* pVirtuals = nullptr;
+    EnvLightScene* pScene = nullptr;   // +0x08
+
+    GUEST_REPLACE(env_light_gather_one) void Invoke(SceneLight& light) const;
+};
+static_assert(NN_OFFSETOF(EnvLightGatherCall, pScene) == 0x08);
 
 }  // namespace gsys

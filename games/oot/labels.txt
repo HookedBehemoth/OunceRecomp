@@ -491,6 +491,7 @@
 8034fc80 blocks_shape_block                # libs (replaced): frame_spine_blocks
 80350060 blocks_item_camera                # libs (replaced): frame_spine_blocks
 803503c0 view_system_slots_env_write      # hr/scene_inputs.cpp; docs/graphics/water.md STOPGAP(water-sim): view slot overrides: 24 user0 = sky LUT (0x80350418), 13 = water sim texture (0x803504ac), and 25/12/16/22/14/26
+80350610 gpu_cull_camera_update           # libs/include/gsys/gsys_ViewSteps.h GpuCullCamera::Update: (camera, event) the frustum of the event's view camera (+0x18, its +0x60)
 80350840 blocks_ssao_blur                  # libs (replaced): frame_spine_blocks
 80350b40 lyr_hook_30_gpu_timing           # work/assets/native/engine-layers.md 6.1: hook slot +0x30: reads the GPU timing pools
 80351bb0 blocks_grid_view                  # libs (replaced): frame_spine_blocks
@@ -680,6 +681,7 @@
 80499910 gfx_msep_shadow_offset_viewz_scale # docs/graphics/shadows.md STOPGAP(shadow-env-words): ModelSceneEnvParam ShadowOffsetViewZScale (+0x174) getter -> env 0x428 (times [env+0xe68])
 80499af0 gfx_msep_static_shadow_end_dist  # docs/graphics/shadows.md STOPGAP(shadow-env-words): ModelSceneEnvParam StaticDepthShadowEndDist (+0x19c) getter -> env 0x3e4/0x3ec/0x400
 80499b50 gfx_msep_bake_shadow_start_dist  # docs/graphics/shadows.md STOPGAP(shadow-env-words): ModelSceneEnvParam BakeShadowStartDist (+0xa0) getter -> env 0x3e0/0x3e8
+80499dd0 env_c10_view_update              # libs/include/gsys/gsys_Env.h EnvC10::Update: (object, view) a view's records of the scene (phase 4)
 80499fc0 sky_atmosphere_update            # hr/sky.h, sky.cpp: from scene_env_procedural_update for [scene+0xc98] and [scene+0xca0]: the eye height from the view matrix x2 (3x4, inverted), then sky_dims_block_write when [sky+0xbc2] bit 1 (clears bc0 bit 17), then tail-calls sky_atmosphere_block_write (s0 eye y, s1 near, s2 far)
 8049a0c0 sky_atmosphere_block_write       # hr/sky.h, sky.cpp: fills the view set's 0xf0-byte atmosphere block (set+0x480) from the sky params (rayleigh/mie, sun direction and colour, ground colour, radii, the seven arbitrary colours) and the eye height / near / far; also set+0xb70 (r in km) and +0xb74 (-cos of the horizon)
 8049a790 env_static_shadow_update         # docs/graphics/shadows.md "The depth bias": sets scene b+0x190c bit 0 when env b+0x11a6 = 1 (cascade 0's 6 / 7 bias)
