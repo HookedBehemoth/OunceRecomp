@@ -459,7 +459,7 @@ address	label	how	symbol	file
 80664d00	pass_compute_242	citation	gsys::DispatchViewClusters	libs/include/gsys/gsys_ViewClusters.h
 806650d0	frame_compute_list_begin	citation	agl::BeginComputeList	libs/include/agl/agl_ComputeList.h
 80665980	frame_head_begin	replace	agl::GpuJobs::BeginHead	libs/include/agl/agl_ComputeList.h
-806668b0	frame_list_end_submit	citation	agl::EndComputeList	libs/include/agl/agl_ComputeList.h
+806668b0	frame_list_end_submit	citation+replace	agl::EndComputeList	libs/include/agl/agl_ComputeList.h
 80666d20	pass_soft_edge_depth	citation	gsys::CopySoftEdgeDepth	libs/include/gsys/gsys_SceneDepth.h
 80667d20	system_texture_table_write	replace	agl::SystemTextureTable::Write	libs/include/agl/agl_TextureSampling.h
 80667d20	system_texture_table_write	citation	agl::env::CubeViewArray::WriteSystemTextureTable	libs/include/agl/agl_CubeMap.h
@@ -566,7 +566,7 @@ address	label	how	symbol	file
 8080c610	resource_handle_wait_load	citation+replace	engine::res::Handle::WaitLoad	libs/include/engine/engine_Resource.h
 8080c610	resource_handle_wait_load	citation	gsys::WaitResourceFile	libs/include/gsys/gsys_Foliage.h
 80825460	occl_query_result_read	citation	agl::VisibilityQuery::ReadResult	libs/include/agl/agl_OcclusionQuery.h
-80825aa0	dynres_config_update	citation	gsys::ResolutionControl::Update	libs/include/gsys/gsys_ResolutionControl.h
+80825aa0	dynres_config_update	citation+replace	gsys::ResolutionControl::Update	libs/include/gsys/gsys_ResolutionControl.h
 80836fd0	-	citation	gsys::LightRenderer::OnStart	libs/src/gsys/gsys_VfxLightRenderer.cpp
 80839f60	scene_shadow_setting_ss_enable	citation	gsys::SceneShadowSetting::GetSsEnable	libs/include/gsys/gsys_Env.h
 8083ad30	shadow_box_list_add	citation	gsys::RmShadowBoxList::AddBox	libs/include/gsys/gsys_Env.h
@@ -1234,6 +1234,7 @@ address	label	how	symbol	file
 83538f40	-	citation	agl::TextureMemory::SetUnk2	libs/include/agl/agl_TextureData.h
 835397a0	layer_list_submit	replace	agl::SubmitLayerList	libs/include/agl/agl_ComputeList.h
 83539880	layer_lists_submit	replace	agl::GpuJobs::SubmitLists	libs/include/agl/agl_ComputeList.h
+8353a260	-	citation	gsys::ReflectionChannels::ReflectionChannels	libs/include/gsys/gsys_Reflection.h
 8353c990	-	citation	agl::env::ClearCubeTextureLayers	libs/include/agl/agl_CubeMap.h
 8353c990	-	citation	agl::record::CompressTexture	libs/include/agl/agl_CompressedCopy.h
 8353e930	-	citation	agl::env::BeginCubeArrayFace	libs/include/agl/agl_CubeMap.h
@@ -1268,7 +1269,7 @@ address	label	how	symbol	file
 8360a9b0	-	citation	agl::OcclusionQuerySet::DrawTests	libs/include/agl/agl_OcclusionQuery.h
 8360b600	pass_reflection	citation	gsys::Reflection::Draw	libs/include/gsys/gsys_Reflection.h
 8360c100	pass_reflection_channels	citation	gsys::GetReflectionTargetFormat	libs/include/gsys/gsys_RenderPipeline.h
-8360c100	pass_reflection_channels	citation	gsys::Reflection::GetChannels	libs/include/gsys/gsys_Reflection.h
+8360c100	pass_reflection_channels	replace	gsys::Reflection::GetChannels	libs/include/gsys/gsys_Reflection.h
 8360d180	gbuffer_textures_set	citation	gsys::SetGBufferTextures	libs/include/gsys/gsys_GBufferDraw.h
 8360d380	pass_gbuffer_blend	citation	gsys::OpaqueXluStep::DrawGBufferBlend	libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp
 8360d9b0	pass_depth_grid_late	citation	gsys::DrawLateDepthGrid	libs/include/gsys/gsys_GBufferMerge.h

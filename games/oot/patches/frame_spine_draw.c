@@ -151,11 +151,6 @@ PATCH_FUNC(0x8028f500, word(0xd503237f), body(0x6074f3fb9c8cec5a), aapcs, none, 
     count_call(&n, "pass_rt_setup");
     hr_host_spine_set_up_targets(GP(buffer), GP(holder), GP(viewport), flags, clear_flags, GP(values));
 }
-PATCH_FUNC(0x8360c100, word(0xb982e809), body(0xcc285e2c73a7dbd5), aapcs, none, spine_reflection_channels, as(x0, reflection), as(x8, channels)) {
-    static volatile int32_t n;
-    count_call(&n, "pass_reflection_channels");
-    hr_host_spine_reflection_channels(GP(reflection), GP(channels));
-}
 /* (what calls a pass key's member function: it holds a copy of draw_bias_per_shape 0x831e5d50, which it runs in its place) */
 PATCH_FUNC(0x806ae220, word(0xf9400408), body(0xac9b563d9857b935), aapcs, none, spine_shadow_bias, as(x0, call), as(x1, draw)) {
     static volatile int32_t n;

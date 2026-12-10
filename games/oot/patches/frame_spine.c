@@ -571,10 +571,6 @@ PATCH_FUNC(0x808a3050, word(0xd503237f), body(0x428704bed4686102), aapcs, none, 
 
 
 extern volatile uint64_t hos_res_module;   /* (runtime/nn_vi.c logs the 3D's scale from it) */
-/* The choice of the 3D's scale. */
-PATCH_FUNC(0x80825aa0, word(0xd503237f), body(0x9d50b626cf21c98a), aapcs, x0, resolution_update, as(x0, resolution), as(x1, frame)) {
-    return hr_host_spine_resolution_update(GP(resolution), GP(frame));
-}
 /* The scene's update before its pictures */
 PATCH_FUNC(0x831f3200, word(0x39788008), body(0x8276292566fdd672), aapcs, none, scene_update, as(x0, scene), as(w1, paused)) {
     hos_res_module = scene;

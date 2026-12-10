@@ -133,7 +133,7 @@ constexpr u32 Overlap = 1u << 2;
 /// sortKey -1: the list's number
 void BeginComputeList(DrawHolder& holder, DrawHolder* pParent, u32 kind, u32 options, s32 sortKey);
 /// The holder's job ends (frame_list_end_submit)
-void EndComputeList(DrawHolder& holder);
+GUEST_REPLACE(frame_list_end_submit) void EndComputeList(DrawHolder& holder);
 
 /// How often each way of submitting ran (for the log)
 struct SubmitCounts {

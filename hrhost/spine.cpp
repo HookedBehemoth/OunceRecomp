@@ -67,11 +67,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_render_job(
                           *static_cast<gsys::JobPass*>(pass), *static_cast<const gsys::RenderJobRange*>(range),
                           static_cast<gsys::PassInlineArg*>(inline_arg));
 }
-extern "C" __attribute__((visibility("default"))) uint64_t hr_host_spine_resolution_update(void* resolution, const void* frame) {
-    const gsys::ResolutionChoice choice =
-        static_cast<gsys::ResolutionControl*>(resolution)->Update(*static_cast<const gsys::ResolutionFrame*>(frame));
-    return static_cast<uint64_t>(choice.state) << 32 | std::bit_cast<uint32_t>(choice.scale);
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_display_update(void* settings, void* target) {
     static_cast<gsys::DisplaySettings*>(settings)->Update(target);
 }
@@ -108,9 +103,6 @@ extern "C" __attribute__((visibility("default"))) int hr_host_spine_ui_glyphs_en
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_terrain_draw(void* drawable, uint32_t view, const void* args) {
     static_cast<tera::Drawable*>(drawable)->DrawShape(view, *static_cast<const tera::DrawArgs*>(args));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_reflection_channels(const void* reflection, void* channels) {
-    *static_cast<gsys::ReflectionChannels*>(channels) = static_cast<const gsys::Reflection*>(reflection)->GetChannels();
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_shadow_bias(void* shadows, const void* draw) {
     static_cast<gsys::LocalShadowManager*>(shadows)->DrawBiasPerShape(*static_cast<const gsys::PassShapeDraw*>(draw));

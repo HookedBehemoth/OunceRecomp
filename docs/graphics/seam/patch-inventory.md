@@ -44,12 +44,12 @@ not a drawing pass.
 
 | File | What it does |
 |---|---|
-| `frame_spine*.c`, `frame_submit.c`, `terrain_spine.c`, `ui_spine.c`, `eng_jobs.c` (0x80084de0) | Our hooks ([hooks](hooks.md)). Rows go one by one as their callers become libs |
+| `frame_spine*.c`, `terrain_spine.c`, `ui_spine.c`, `eng_jobs.c` (0x80084de0) | Our hooks ([hooks](hooks.md)). Rows go one by one as their callers become libs |
 | `pools.c` | Says what each memory pool is for (NVN side; [GPU memory](gpu-memory.md)) |
 | `assets.c`, `texdata.c`, `tex_dedup.c`, `tex_cpu.c`, `sky_lut.c` | Give textures to the renderer from the prepared store. Without them texels are black. Test the churn if touched |
 | `list_kinds.c`, the other rows | Names load, immediate, gate and head lists |
 | `ndsr.c`, 3 of 8 | Leaves out two network files; logs the third |
-| `nn_zstd.c`, `movie.c`, `mouse_native.c`, `option_rows.c`, `prompts.c` | Fast unpacking, movies, mouse, Options rows, button icons |
+| `nn_zstd.c`, `mouse_native.c`, `option_rows.c`, `prompts.c` | Fast unpacking, mouse, Options rows, button icons |
 | `frame_rate.c`, `frame_sleep.c`, `frame_counters.c` | Frame rate and waits |
 | `oot_probes.c`, the rest | Frame time, movie count, text speed, HUD, movie area, player update for the benchmark |
 | `hooks.c`, `patch_log.c`, `hr_host.c` | Runtime hook points, log lines, loads our module |

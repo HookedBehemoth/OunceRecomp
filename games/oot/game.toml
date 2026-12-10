@@ -20,10 +20,10 @@ spine = true
 # the game's patch files (C, beside this file): built with the runtime's (runtime/sources.txt) and read by the patch scan.
 # Rows at one instruction run in this order (list_kinds.c's before eng_jobs.c's)
 patches = [
-    "patches/frame_spine.c", "patches/frame_spine_draw.c", "patches/ui_spine.c", "patches/terrain_spine.c", "patches/frame_spine_read.c", "patches/frame_spine_foliage.c", "patches/frame_spine_blocks.c", "patches/frame_spine_textures.c", "patches/resource.c", "patches/frame_submit.c", "patches/list_kinds.c", "patches/assets.c", "patches/depth_copy.c", "patches/diag_env.c", "patches/diag_trace.c",
+    "patches/frame_spine.c", "patches/frame_spine_draw.c", "patches/ui_spine.c", "patches/terrain_spine.c", "patches/frame_spine_read.c", "patches/frame_spine_foliage.c", "patches/frame_spine_blocks.c", "patches/frame_spine_textures.c", "patches/resource.c", "patches/list_kinds.c", "patches/assets.c", "patches/depth_copy.c", "patches/diag_env.c", "patches/diag_trace.c",
     "patches/diag_nodata.c", "patches/job_sync.c",
     "patches/cull_lists.c", "patches/mesh_binds.c",
- "patches/movie.c", "patches/ndsr.c", "patches/patch_log.c",
+ "patches/ndsr.c", "patches/patch_log.c",
     "patches/sky_lut.c", "patches/tex_dedup.c", "patches/texdata.c",
     "patches/eng_jobs.c", "patches/mouse_native.c", "patches/nn_zstd.c", "patches/oot_probes.c", "patches/prompts.c",
     "patches/pools.c", "patches/tex_cpu.c", "patches/hooks.c",
@@ -48,7 +48,7 @@ main_sha256 = "2591fb99008d0814f8056c3f36b36790048ed857ff0ae2bb3a4c1e37b960a4de"
 zstd_dictionaries = "Pack/ZsDic.pack.zs"
 texture_skip_dirs = ["Sound", "Voice", "TerrainArc"]
 # the kinds of shader archive and the files the patches make unreachable, left out of the shader pack: NDVE, the movies'
-# enhancement network (patches/movie.c plays every movie without it; its 22 compute programs took RADV minutes in the
+# enhancement network (hrhost/game_movie.h plays every movie without it; its 22 compute programs took RADV minutes in the
 # precompile), and agl's NDSR networks but vr_light (patches/ndsr.c builds only the one the game's stage runs; agl_ndsr_vr's
 # four slowest codes took 150-210 s each)
 shaders_left_out = [

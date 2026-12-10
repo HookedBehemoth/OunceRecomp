@@ -117,7 +117,6 @@ void hr_host_spine_sampler_show(void *sampler, const void *texture, uint32_t is_
 void hr_host_spine_target_init(void *target, const void *texture, uint32_t level, uint32_t layer, uint32_t is_depth);
 void hr_host_spine_clear_target(const void *buffer, void *holder, int32_t index, uint32_t flags, const void *color, int32_t stencil, const void *viewport, float depth);
 void hr_host_spine_set_up_targets(void *buffer, void *holder, const void *viewport, uint32_t flags, uint32_t clear_flags, const void *values);
-void hr_host_spine_reflection_channels(const void *reflection, void *channels);
 void hr_host_spine_shadow_bias(void *shadows, const void *draw);
 typedef struct {   /* (agl::DynamicTexturePlaces::Counts) */
     uint64_t allocations, placed, slots_made, evicted, outside, parked, given_again, released, stolen;
@@ -128,9 +127,7 @@ void hr_host_spine_texture_places_present(void);   /* (at each present) */
 void hr_host_spine_texture_places(hr_texture_places *out);
 void hr_host_spine_begin_view(const void *view, void *holder);
 void hr_host_spine_barrier(const void *target, void *holder, const uint32_t *stages);
-uint64_t hr_host_spine_resolution_update(void *resolution, const void *frame);
 /* (the submits: spine_submit.cpp) */
-void hr_host_spine_submit_end_compute_list(void *holder);
 void hr_host_spine_submit_counts(uint32_t counts[12]);   /* (agl::SubmitCounts) */
 void hr_host_spine_window_init_buffers(void *window, void *heap);
 void hr_host_spine_display_update(void *settings, void *target);

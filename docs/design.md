@@ -64,8 +64,9 @@ SPIR-V by a fork of Eden's shader recompiler. Its design is in [the back end's a
 its rules and open work in the [direct back end plan](direct-backend-plan.md).
 
 In OoT the engine's own renderer code (gsys, agl, nn::gfx, nn::g3d, nn::vfx, the terrain) is rebuilt as typed C++ in
-`libs/` and runs through `hrhost/`. The game's patches replace the engine functions with `PATCH_FUNC`s that call
-`hrhost/` (`games/oot/patches/frame_spine*.c`, `frame_submit.c`); it calls back into the game through `GUEST_CALL` declarations ([the typed boundary](boundary.md)) and
+`libs/` and runs through `hrhost/`. libs' functions replace the engine's through the typed boundary's `GUEST_REPLACE`,
+`GUEST_HOOK` and `GUEST_WRAP` declarations, the rest through `PATCH_FUNC`s that call `hrhost/`
+(`games/oot/patches/frame_spine*.c`); it calls back into the game through `GUEST_CALL` declarations ([the typed boundary](boundary.md)) and
 `hrhost/spine_system.cpp`. OoT does not run without it. See
 [libs](../libs/README.md), its [reference pages](../libs/docs/README.md) and
 [the module in the game's process](graphics/hr-in-process.md).

@@ -16,7 +16,7 @@ code (libs) then owns all memory the GPU uses, every upload, and every read of G
 itself calls as the game's), 34 with libs code that is not connected, 44 partly (some known callers are ours,
 others the game's or a pointer). Two parts are not real work:
 
-- The movie upscale network ("NDVE"), 46 functions, 16,266: `movie.c` never passes the game a network. Delete, do not
+- The movie upscale network ("NDVE"), 46 functions, 16,266: `hrhost/game_movie.h` never passes the game a network. Delete, do not
   port. (That no other path starts it is not proven.)
 - `nvn_procs_load`, 5,153: one long list that looks up the 735 function addresses.
 

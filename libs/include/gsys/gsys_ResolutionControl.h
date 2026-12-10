@@ -124,7 +124,7 @@ struct ResolutionControl {
     s32 lowerDelay = 0;                // +0x1c8
 
     /// Each frame (dynres_config_update)
-    ResolutionChoice Update(const ResolutionFrame& now);
+    GUEST_REPLACE(dynres_config_update) ResolutionChoice Update(const ResolutionFrame& now);
     /// The next choice starts over (the half of dynres_fixed_flag that is the control's)
     void ForgetLevel();
     /// The levels and the waits of a set (nothing for a set with too many levels)

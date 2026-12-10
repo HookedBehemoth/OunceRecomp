@@ -10,7 +10,7 @@
 hrhost_cpp_args = cxx_include_args + target_args + ['-D_GNU_SOURCE', '-std=c++20', '-O2', '-g', '-DNDEBUG', '-Wall', '-Wextra',
                                  '-Wno-unused-parameter', '-Wno-missing-field-initializers', '-Wno-invalid-offsetof',
                                  '-fvisibility=hidden', '-ffunction-sections', '-fdata-sections']
-hrhost_sources = files('spine.cpp', 'spine_draw.cpp', 'spine_depth.cpp', 'spine_foliage.cpp', 'spine_blocks.cpp', 'spine_submit.cpp', 'spine_system.cpp', 'spine_calls.cpp', 'game_post_effects.cpp', 'game_system.cpp', 'game_texture.cpp', 'game_resource.cpp')
+hrhost_sources = files('spine.cpp', 'spine_draw.cpp', 'spine_depth.cpp', 'spine_foliage.cpp', 'spine_blocks.cpp', 'spine_submit.cpp', 'spine_system.cpp', 'spine_calls.cpp', 'game_post_effects.cpp', 'game_system.cpp', 'game_texture.cpp', 'game_resource.cpp', 'game_movie.cpp')
 hrhost_incs = include_directories('.', '../runtime', '../games/oot/patches')
 # The bodies of the GUEST_CALL declarations of libs and hrhost (guest_call.h; docs/boundary.md), and the boundary's
 # inventory, games/oot/boundary.tsv, which the lift reads: rewritten in the checkout when it changes (commit it with the

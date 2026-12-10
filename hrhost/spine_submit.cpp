@@ -7,11 +7,6 @@
 
 #define SPINE_ENTRY extern "C" __attribute__((visibility("default")))
 
-namespace {
-agl::DrawHolder& Holder(void* holder) { return *static_cast<agl::DrawHolder*>(holder); }
-}  // namespace
-
-SPINE_ENTRY void hr_host_spine_submit_end_compute_list(void* holder) { agl::EndComputeList(Holder(holder)); }
 
 static_assert(sizeof(agl::SubmitCounts) == 12 * sizeof(uint32_t));
 SPINE_ENTRY void hr_host_spine_submit_counts(uint32_t counts[12]) { __builtin_memcpy(counts, &agl::g_SubmitCounts, sizeof agl::g_SubmitCounts); }

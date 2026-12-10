@@ -251,10 +251,7 @@ private:
 }  // namespace
 
 ReflectionChannels Reflection::GetChannels() const {
-    ReflectionChannels channels;
-    channels.colors[0] = static_cast<u8>(GetReflectionTargetFormat(*this));
-    channels.depth = static_cast<u32>(agl::TextureFormat::D32_Float);
-    return channels;
+    return ReflectionChannels(static_cast<u8>(GetReflectionTargetFormat(*this)), static_cast<u8>(agl::TextureFormat::D32_Float));
 }
 
 void Reflection::Draw(agl::DrawHolder& holder, u32 viewSlot, const agl::RenderBuffer& viewBuffer) {

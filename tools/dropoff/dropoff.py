@@ -130,7 +130,7 @@ def sweep(t,n):   # static functions and variables that nothing names any more
             if t[e:e+1]=='\n': e+=1
             t=t[:q]+t[e:]; n['unused']+=1; ch=True; break
     return t
-for f in ('frame_spine.c','frame_spine_draw.c','frame_spine_blocks.c','frame_spine_read.c','frame_spine_foliage.c','ui_spine.c','terrain_spine.c','frame_submit.c'):
+for f in ('frame_spine.c','frame_spine_draw.c','frame_spine_blocks.c','frame_spine_read.c','frame_spine_foliage.c','ui_spine.c','terrain_spine.c'):
     s=open(W+f).read(); left=[]
     s=re.sub(r'    if \(!api \|\| spine_check_mode\(\) == SPINE_CHECK_GAME\) \{ \\\n        guest_orig\([^\n]*\n        return; \\\n    \} \\\n','',s)
     n=collections.Counter(); out='';p=0
