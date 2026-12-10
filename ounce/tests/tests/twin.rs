@@ -1,0 +1,46 @@
+//! The twin harness (hrhost/twin_core.cpp, docs/twin.md) without the game: a fixture forks, runs a "game's body" and a
+//! port over a buffer that stands for guest memory, and the report must name what a wrong port did differently
+
+use ounce_tests::*;
+
+fn reports() -> std::collections::BTreeMap<String, String> {
+    let t = Tmp::new("twin");
+    let exe = compile(
+        &cxx(),
+        &["-std=c++20".to_string(), "-O1".into(), "-g".into(), inc("runtime"), inc("hrhost"), path("hrhost/twin_core.cpp").display().to_string(), fixture_path("twin_test.cpp").display().to_string()],
+        &t.join("twin_test"),
+    );
+    let o = run(&mut clean(&exe));
+    let text = text(&o.stdout);
+    let mut out = std::collections::BTreeMap::new();
+    for case in text.split("== ").skip(1) {
+        let (name, rest) = case.split_once(' ').unwrap();
+        out.insert(name.to_string(), rest.to_string());
+    }
+    out
+}
+
+/// A right port is the same; a wrong field, a wrong result and a global the port leaves alone differ, named by where
+/// they are; one ulp is rounding; a system call or a fault fails; the parent's memory is never written
+#[test]
+fn a_wrong_port_is_caught() {
+    let r = reports();
+    eprintln!("{r:#?}");
+    let get = |k: &str| r.get(k).unwrap_or_else(|| panic!("no case {k}: {r:?}")).as_str();
+    for (k, v) in &r {
+        assert!(!v.contains("the parent's memory changed"), "{k}: {v}");
+    }
+    assert!(get("right").starts_with("same\nright call 1: same (3 pages by the game, 2 by the port)"), "{}", get("right"));
+    let f = get("wrong_field");
+    assert!(f.starts_with("differs\n") && f.contains("wrong_field call 1: differs: 1 runs, 1 bytes") && f.contains("  x0+0x8: 1 bytes: game 0000803f 00000040 03000000 00000000, port 0000803f 00000040 04000000 00000000 (from -8)"), "{f}");
+    let w = get("wrong_result");
+    assert!(w.starts_with("differs\n") && w.contains("0 runs, 0 bytes, the result") && w.contains("result x0 (4 bytes): game 0x7, port 0x8"), "{w}");
+    let d = get("rounding");
+    assert!(d.starts_with("rounding\n") && d.contains("x0+0x18: 1 bytes (rounding)") && d.contains("(1 ulp)"), "{d}");
+    let g = get("missed_global");
+    assert!(g.starts_with("differs\n") && g.contains("  g_80000020: 1 bytes: game 05000000 00000000 00000000 00000000, port 00000000 00000000 00000000 00000000"), "{g}");
+    let s = get("calls_the_os");
+    assert!(s.starts_with("failed\n") && s.contains("failed: the port: made the system call"), "{s}");
+    let x = get("faults");
+    assert!(x.starts_with("failed\n") && x.contains("failed: the port: faulted at 0x10"), "{x}");
+}

@@ -95,6 +95,7 @@ branch while off. These are the ones you reach for first:
 | `debug.noassets=1` | Turns off the prepared-asset patches, for a before-and-after comparison |
 | `debug.texdumpprog=<hex key>[@<present>],...` | With `debug.texdump`: the textures and images of each program's first dispatch at or after that present (default the texdump's), copied before the dispatch (for example a simulation's state at the frame's start) |
 | `debug.seed=<u32>` | OoT: a deterministic run for captures: the boot tick, the fluid's phase draws and the Vfx3 seeds from the value, each eset, emitter and fluid creation logged with its present (`games/oot/patches/determinism.c`) |
+| `debug.twin=<label>[,<label>...][@<samples>]` | A twin build (`ounce build oot --twin`): at sampled calls of those replaced functions, the game's body and libs' port run from the same state and what they wrote is compared, `twin:` lines in the log ([Twin runs](twin.md)). A label ending in `*` is a prefix; `samples` per function, default 6 |
 | `debug.poolnoreuse=1`, `debug.poolpoison=1` | A finalized host-cached or mapped pool's memory never reused, or poisoned and checked at reuse (`POISON` lines) |
 
 The `log.*` settings each turn on one subsystem's log lines (`log.fps`, `log.fs`, `log.sleep` and the others).

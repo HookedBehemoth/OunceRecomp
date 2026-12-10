@@ -1,0 +1,430 @@
+// The twin run's core (twin_core.h, docs/twin.md)
+#include "twin_core.h"
+
+#include <cerrno>
+#include <csignal>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+#include <initializer_list>
+
+#include <linux/audit.h>
+#include <linux/filter.h>
+#include <linux/futex.h>
+#include <linux/seccomp.h>
+#include <sys/mman.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include "hos_guest.h"
+
+namespace hrhost::twin {
+namespace {
+
+constexpr uint64_t kPage = 4096;
+/// the pages the two runs may write together
+constexpr uint32_t kMaxPages = 1u << 15;
+constexpr uint32_t kNone = ~0u;
+/// the differing runs a report prints (it counts them all)
+constexpr int kShownRuns = 24;
+constexpr size_t kSharedSize = 256 << 10;
+constexpr int kWaitSeconds = 5;
+
+/// what the child tells the parent: memory the two share (MAP_SHARED), made once
+struct Shared {
+    volatile uint32_t phase;     // 0 setting up, 1 the game's body, 2 the port, 3 comparing
+    volatile uint32_t outcome;   // Outcome
+    volatile uint32_t length;
+    char text[kSharedSize - 12];
+};
+Shared* s_pShared;
+
+// ---- the child's (one thread; host memory, never protected)
+struct Page {
+    uint64_t address;
+    uint8_t wrote;   // bit 0: the game's body, bit 1: the port
+};
+bool s_InChild;
+const Call* s_pCall;
+int s_Phase;
+Page* s_pPages;
+uint32_t s_PageCount;
+uint32_t* s_pSlots;          // 2 * kMaxPages: a page's index + 1, by its address
+unsigned char* s_pBefore;    // each page's bytes before either ran
+unsigned char* s_pGame;      // each page's bytes as the game's body left them
+alignas(16) unsigned char s_Context[0x1000];
+
+void Say(const char* pFormat, ...) __attribute__((format(printf, 1, 2)));
+void Say(const char* pFormat, ...) {
+    Shared& s = *s_pShared;
+    if (s.length >= sizeof s.text - 1) return;
+    va_list args;
+    va_start(args, pFormat);
+    const int n = vsnprintf(s.text + s.length, sizeof s.text - s.length, pFormat, args);
+    va_end(args);
+    if (n > 0) s.length = s.length + n < sizeof s.text - 1 ? s.length + n : uint32_t(sizeof s.text - 1);
+}
+
+const char* PhaseName(uint32_t phase) {
+    return phase == 1 ? "the game's body" : phase == 2 ? "the port" : phase == 3 ? "the comparison" : "the set-up";
+}
+
+[[noreturn]] void Fail(const char* pWhy, uint64_t value, bool hex = true) {
+    Say(hex ? "%s call %u: failed: %s: %s %#llx\n" : "%s call %u: failed: %s: %s %llu\n", s_pCall->pLabel, s_pCall->number,
+        PhaseName(s_Phase), pWhy, (unsigned long long)value);
+    s_pShared->outcome = uint32_t(Outcome::Failed);
+    _exit(2);
+}
+
+bool Protected(uint64_t a) {
+    for (int i = 0; i < s_pCall->rangeCount; i++)
+        if (a - s_pCall->pRanges[i].base < s_pCall->pRanges[i].size) return true;
+    return false;
+}
+
+bool Skipped(uint64_t a) {
+    for (int i = 0; i < s_pCall->skipCount; i++)
+        if (a - s_pCall->pSkips[i].base < s_pCall->pSkips[i].size) return true;
+    return false;
+}
+
+uint32_t Find(uint64_t page, bool add) {
+    uint32_t h = uint32_t((page >> 12) * 0x9E3779B1u) & (2 * kMaxPages - 1);
+    for (;; h = (h + 1) & (2 * kMaxPages - 1)) {
+        if (s_pSlots[h] == 0) {
+            if (!add) return kNone;
+            if (s_PageCount == kMaxPages) Fail("wrote more pages than a twin keeps", kMaxPages);
+            const uint32_t i = s_PageCount++;
+            s_pPages[i] = {page, 0};
+            std::memcpy(s_pBefore + uint64_t(i) * kPage, reinterpret_cast<void*>(page), kPage);
+            s_pSlots[h] = i + 1;
+            return i;
+        }
+        if (s_pPages[s_pSlots[h] - 1].address == page) return s_pSlots[h] - 1;
+    }
+}
+
+void OnSignal(int signal, siginfo_t* pInfo, void*) {
+    const uint64_t a = reinterpret_cast<uint64_t>(pInfo->si_addr);
+    if (signal == SIGSEGV && pInfo->si_code == SEGV_ACCERR && (s_Phase == 1 || s_Phase == 2) && Protected(a)) {
+        // (a write to a protected page: kept as it was, then written)
+        const uint64_t page = a & ~(kPage - 1);
+        const uint32_t i = Find(page, true);
+        s_pPages[i].wrote |= uint8_t(s_Phase);
+        if (mprotect(reinterpret_cast<void*>(page), kPage, PROT_READ | PROT_WRITE) != 0) Fail("mprotect", page);
+        return;
+    }
+    if (signal == SIGSYS) Fail("made the system call", uint64_t(pInfo->si_syscall), false);
+    Fail(signal == SIGSEGV ? "faulted at" : signal == SIGABRT ? "aborted (signal)" : "stopped by signal", signal == SIGSEGV || signal == SIGBUS ? a : uint64_t(signal));
+}
+
+/// the child's system calls: memory, the clock, signals and leaving; a write goes nowhere (EBADF); a futex only wakes;
+/// anything else (a file, the GPU's ioctl, a thread, a wait) stops it (SIGSYS)
+void Filter() {
+#if defined(__x86_64__)
+    constexpr uint32_t kArch = AUDIT_ARCH_X86_64;
+#elif defined(__aarch64__)
+    constexpr uint32_t kArch = AUDIT_ARCH_AARCH64;
+#endif
+    static const uint32_t kAllowed[] = {SYS_mmap, SYS_munmap, SYS_mprotect, SYS_madvise, SYS_mremap, SYS_brk, SYS_rt_sigreturn,
+                                        SYS_rt_sigprocmask, SYS_rt_sigaction, SYS_exit, SYS_exit_group, SYS_clock_gettime,
+                                        SYS_gettid, SYS_getpid, SYS_tgkill, SYS_sched_yield};
+    static const uint32_t kWrites[] = {SYS_write, SYS_writev, SYS_pwrite64, SYS_pwritev};
+    sock_filter f[64];
+    unsigned n = 0;
+    f[n++] = BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, arch));
+    f[n++] = BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, kArch, 1, 0);
+    f[n++] = BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS);
+    f[n++] = BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, nr));
+    for (uint32_t nr : kAllowed) {
+        f[n++] = BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 1);
+        f[n++] = BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+    }
+    for (uint32_t nr : kWrites) {
+        f[n++] = BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, nr, 0, 1);
+        f[n++] = BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EBADF);
+    }
+    f[n++] = BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_futex, 0, 4);
+    f[n++] = BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, args) + 8);
+    f[n++] = BPF_STMT(BPF_ALU | BPF_AND | BPF_K, uint32_t(FUTEX_CMD_MASK));
+    f[n++] = BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, FUTEX_WAKE, 0, 1);
+    f[n++] = BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+    f[n++] = BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP);
+    sock_fprog prog = {static_cast<unsigned short>(n), f};
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 || prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog) != 0) Fail("seccomp", uint64_t(errno));
+}
+
+uint64_t X(int reg) {
+    uint64_t v;
+    std::memcpy(&v, s_Context + HOS_CTX_X + 8 * reg, 8);
+    return v;
+}
+
+/// where a byte is: from an argument's pointer (the field of the object), in the game's data, else its address
+void Name(uint64_t a, char* pOut, size_t size) {
+    int best = -1;
+    uint64_t off = 0;
+    for (int r = 0; r < 8; r++) {
+        const uint64_t base = X(r);
+        if (base >= 0x10000 && a >= base && a - base < 0x10000 && (best < 0 || a - base < off)) best = r, off = a - base;
+    }
+    const Call& c = *s_pCall;
+    if (best >= 0) snprintf(pOut, size, "x%d+%#llx", best, (unsigned long long)off);
+    else if (a - c.imageHost < c.imageSize) snprintf(pOut, size, "g_%08llx", (unsigned long long)(c.imageGuest + (a - c.imageHost)));
+    else snprintf(pOut, size, "%#llx", (unsigned long long)a);
+}
+
+uint32_t Ulps(uint32_t a, uint32_t b) {
+    auto key = [](uint32_t v) -> int64_t { return (v & 0x80000000u) ? -int64_t(v & 0x7fffffffu) : int64_t(v); };
+    const int64_t d = key(a) - key(b);
+    return d < 0 ? uint32_t(-d) : uint32_t(d);
+}
+/// a float as data holds one: neither NaN nor infinite, and normal or 0 (a small whole number reads as a denormal)
+bool IsNumber(uint32_t v) {
+    const uint32_t e = v & 0x7f800000u;
+    return e != 0x7f800000u && (e != 0 || (v & 0x7fffffffu) == 0);
+}
+
+/// one run of differing bytes [lo, hi) of a page: game's g, port's p (the page's bytes); true when every aligned word
+/// that differs is a float 2 ulps or fewer from the other
+bool Report(uint64_t page, const unsigned char* g, const unsigned char* p, uint32_t lo, uint32_t hi, bool show) {
+    bool rounding = true;
+    for (uint32_t w = lo & ~3u; w < hi; w += 4) {
+        uint32_t a, b;
+        std::memcpy(&a, g + w, 4);
+        std::memcpy(&b, p + w, 4);
+        if (a != b && (!IsNumber(a) || !IsNumber(b) || Ulps(a, b) > 2)) rounding = false;
+    }
+    if (!show) return rounding;
+    char where[48];
+    Name(page + lo, where, sizeof where);
+    // (the 16-byte lines that hold the run, at most 32 bytes: the field and its neighbours)
+    const uint32_t wlo = lo & ~15u, whi = ((hi + 15) & ~15u) < wlo + 32 ? (hi + 15) & ~15u : wlo + 32;
+    Say("  %s: %u bytes%s: game", where, hi - lo, rounding ? " (rounding)" : "");
+    for (uint32_t k = wlo; k < whi; k++) Say("%s%02x", k > wlo && k % 4 == 0 ? " " : k == wlo ? " " : "", g[k]);
+    Say(", port");
+    for (uint32_t k = wlo; k < whi; k++) Say("%s%02x", k > wlo && k % 4 == 0 ? " " : k == wlo ? " " : "", p[k]);
+    if (wlo != lo) Say(" (from %+d)", int(wlo) - int(lo));
+    int words = 0;
+    for (uint32_t w = wlo; w < whi && words < 4; w += 4) {
+        uint32_t a, b;
+        std::memcpy(&a, g + w, 4);
+        std::memcpy(&b, p + w, 4);
+        if (a == b || !IsNumber(a) || !IsNumber(b)) continue;
+        float fa, fb;
+        std::memcpy(&fa, &a, 4);
+        std::memcpy(&fb, &b, 4);
+        Say("%s +%#x %.9g/%.9g (%u ulp)", words++ ? "," : "; as f32", w - wlo, double(fa), double(fb), Ulps(a, b));
+    }
+    Say("\n");
+    return rounding;
+}
+
+void Sort(uint32_t* pOrder, uint32_t n) {
+    for (uint32_t gap = n / 2; gap; gap /= 2)
+        for (uint32_t i = gap; i < n; i++)
+            for (uint32_t j = i; j >= gap && s_pPages[pOrder[j - gap]].address > s_pPages[pOrder[j]].address; j -= gap) {
+                const uint32_t t = pOrder[j];
+                pOrder[j] = pOrder[j - gap];
+                pOrder[j - gap] = t;
+            }
+}
+
+[[noreturn]] void Child(const Call& c) {
+    s_InChild = true;
+    s_pCall = &c;
+    s_Phase = 0;
+    // (the pages' bytes: kept in memory of the child's own, committed as it is touched)
+    const size_t store = size_t(kMaxPages) * kPage;
+    void* pMemory = mmap(nullptr, 2 * store + size_t(kMaxPages) * (sizeof(Page) + 2 * sizeof(uint32_t) + sizeof(uint32_t)),
+                         PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (pMemory == MAP_FAILED) Fail("mmap", uint64_t(errno));
+    s_pBefore = static_cast<unsigned char*>(pMemory);
+    s_pGame = s_pBefore + store;
+    s_pPages = reinterpret_cast<Page*>(s_pGame + store);
+    s_pSlots = reinterpret_cast<uint32_t*>(s_pPages + kMaxPages);
+    uint32_t* pOrder = s_pSlots + 2 * kMaxPages;
+    struct sigaction action = {};
+    action.sa_sigaction = OnSignal;
+    action.sa_flags = SA_SIGINFO;
+    sigemptyset(&action.sa_mask);
+    sigset_t unblock;
+    sigemptyset(&unblock);
+    for (int s : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP, SIGABRT, SIGSYS}) {
+        sigaction(s, &action, nullptr);
+        sigaddset(&unblock, s);
+    }
+    sigprocmask(SIG_UNBLOCK, &unblock, nullptr);
+    if (c.contextSize > sizeof s_Context) Fail("the context is larger than a twin keeps", c.contextSize);
+    std::memcpy(s_Context, c.pContext, c.contextSize);
+    Filter();
+    for (int i = 0; i < c.rangeCount; i++)
+        if (mprotect(reinterpret_cast<void*>(c.pRanges[i].base), c.pRanges[i].size, PROT_READ) != 0) Fail("mprotect of a range", c.pRanges[i].base);
+
+    // (the game's body)
+    s_Phase = 1;
+    s_pShared->phase = 1;
+    c.pGame(c.pContext);
+    unsigned char result[2][16];
+    std::memcpy(result[0], reinterpret_cast<unsigned char*>(c.pContext) + (c.result.reg == 'v' ? HOS_CTX_V : HOS_CTX_X), 16);
+    s_Phase = 0;
+    uint32_t game = 0;
+    for (uint32_t i = 0; i < s_PageCount; i++) {
+        void* pPage = reinterpret_cast<void*>(s_pPages[i].address);
+        std::memcpy(s_pGame + uint64_t(i) * kPage, pPage, kPage);
+        std::memcpy(pPage, s_pBefore + uint64_t(i) * kPage, kPage);
+        if (mprotect(pPage, kPage, PROT_READ) != 0) Fail("mprotect", s_pPages[i].address);
+        game++;
+    }
+    std::memcpy(c.pContext, s_Context, c.contextSize);
+
+    // (libs' port, from the same state)
+    s_Phase = 2;
+    s_pShared->phase = 2;
+    c.pPort(c.pContext);
+    std::memcpy(result[1], reinterpret_cast<unsigned char*>(c.pContext) + (c.result.reg == 'v' ? HOS_CTX_V : HOS_CTX_X), 16);
+    s_Phase = 3;
+    s_pShared->phase = 3;
+
+    // (the comparison: every page either wrote, the game's bytes against the port's; the stack below SP left out)
+    uint32_t port = 0;
+    for (uint32_t i = 0; i < s_PageCount; i++) {
+        pOrder[i] = i;
+        port += (s_pPages[i].wrote & 2) != 0;
+    }
+    Sort(pOrder, s_PageCount);
+    // (the result, then the bytes: counted first, for the summary, then printed)
+    bool resultDiffers = false, rounding = true;
+    uint64_t ra = 0, rb = 0;
+    if (c.result.reg && std::memcmp(result[0], result[1], c.result.bytes) != 0) {
+        resultDiffers = true;
+        std::memcpy(&ra, result[0], c.result.bytes < 8 ? c.result.bytes : 8);
+        std::memcpy(&rb, result[1], c.result.bytes < 8 ? c.result.bytes : 8);
+        rounding = c.result.reg == 'v' && c.result.bytes == 4 && IsNumber(uint32_t(ra)) && IsNumber(uint32_t(rb)) && Ulps(uint32_t(ra), uint32_t(rb)) <= 2;
+    }
+    uint32_t runs = 0, bytes = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        if (pass == 1) {
+            const Outcome outcome = runs == 0 && !resultDiffers ? Outcome::Same : rounding ? Outcome::Rounding : Outcome::Differs;
+            if (outcome == Outcome::Same)
+                Say("%s call %u: same (%u pages by the game, %u by the port)\n", c.pLabel, c.number, game, port);
+            else
+                Say("%s call %u: %s: %u runs, %u bytes%s (%u pages by the game, %u by the port)\n", c.pLabel, c.number,
+                    OutcomeName(outcome), runs, bytes, resultDiffers ? ", the result" : "", game, port);
+            s_pShared->outcome = uint32_t(outcome);
+            if (resultDiffers) {
+                Say("  result %c0 (%u bytes): game %#llx, port %#llx", c.result.reg, c.result.bytes, (unsigned long long)ra, (unsigned long long)rb);
+                if (c.result.reg == 'v' && c.result.bytes == 4) {
+                    float fa, fb;
+                    std::memcpy(&fa, &ra, 4);
+                    std::memcpy(&fb, &rb, 4);
+                    Say("; as f32 %.9g/%.9g (%u ulp)", double(fa), double(fb), Ulps(uint32_t(ra), uint32_t(rb)));
+                }
+                Say("\n");
+            }
+            if (outcome == Outcome::Same) break;
+        }
+        uint32_t shown = 0;
+        for (uint32_t k = 0; k < s_PageCount; k++) {
+            const uint32_t i = pOrder[k];
+            const uint64_t page = s_pPages[i].address;
+            const unsigned char* g = (s_pPages[i].wrote & 1) ? s_pGame + uint64_t(i) * kPage : s_pBefore + uint64_t(i) * kPage;
+            const unsigned char* p = reinterpret_cast<const unsigned char*>(page);
+            if (std::memcmp(g, p, kPage) == 0) continue;
+            auto differs = [&](uint32_t at) { return g[at] != p[at] && !Skipped(page + at); };
+            for (uint32_t at = 0; at < kPage;) {
+                if (!differs(at)) {
+                    at++;
+                    continue;
+                }
+                // (a run: differing bytes with gaps of fewer than 8 equal ones)
+                uint32_t last = at;
+                for (uint32_t e = at + 1; e < kPage && e - last < 8; e++)
+                    if (differs(e)) last = e;
+                if (pass == 0) {
+                    rounding &= Report(page, g, p, at, last + 1, false);
+                    runs++;
+                    bytes += last + 1 - at;
+                } else if (shown++ < kShownRuns) {
+                    Report(page, g, p, at, last + 1, true);
+                }
+                at = last + 1;
+            }
+        }
+    }
+    if (runs > kShownRuns) Say("  (%u more runs)\n", runs - kShownRuns);
+    _exit(0);
+}
+
+}  // namespace
+
+const char* OutcomeName(Outcome outcome) {
+    switch (outcome) {
+        case Outcome::Same: return "same";
+        case Outcome::Rounding: return "rounding";
+        case Outcome::Differs: return "differs";
+        case Outcome::Failed: break;
+    }
+    return "failed";
+}
+
+bool InChild() {
+    return s_InChild;
+}
+
+Outcome Run(const Call& call, char* pOut, size_t outSize) {
+    pOut[0] = 0;
+    if (!s_pShared) {
+        void* p = mmap(nullptr, sizeof(Shared), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+        if (p == MAP_FAILED) {
+            snprintf(pOut, outSize, "%s call %u: failed: no shared memory (%d)\n", call.pLabel, call.number, errno);
+            return Outcome::Failed;
+        }
+        s_pShared = static_cast<Shared*>(p);
+    }
+    s_pShared->phase = 0;
+    s_pShared->outcome = uint32_t(Outcome::Failed);
+    s_pShared->length = 0;
+    const pid_t pid = _Fork();
+    if (pid < 0) {
+        snprintf(pOut, outSize, "%s call %u: failed: fork (%d)\n", call.pLabel, call.number, errno);
+        return Outcome::Failed;
+    }
+    if (pid == 0) Child(call);
+    timespec start, now;
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    int status = 0;
+    bool late = false;
+    for (;;) {
+        const pid_t r = waitpid(pid, &status, WNOHANG);
+        if (r == pid || (r < 0 && errno != EINTR)) break;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        if (now.tv_sec - start.tv_sec >= kWaitSeconds) {
+            kill(pid, SIGKILL);
+            waitpid(pid, &status, 0);
+            late = true;
+            break;
+        }
+        const timespec pause = {0, 200000};
+        nanosleep(&pause, nullptr);
+    }
+    const Shared& s = *s_pShared;
+    const size_t n = s.length < outSize - 1 ? s.length : outSize - 1;
+    std::memcpy(pOut, s.text, n);
+    pOut[n] = 0;
+    Outcome outcome = Outcome(s.outcome);
+    if (late || (n == 0 && outcome == Outcome::Failed)) {
+        const size_t at = strlen(pOut);
+        if (late)
+            snprintf(pOut + at, outSize - at, "%s call %u: failed: %s did not end in %d s\n", call.pLabel, call.number, PhaseName(s.phase), kWaitSeconds);
+        else
+            snprintf(pOut + at, outSize - at, "%s call %u: failed: the child ended in %s (status %#x)\n", call.pLabel, call.number, PhaseName(s.phase), status);
+        outcome = Outcome::Failed;
+    }
+    return outcome;
+}
+
+}  // namespace hrhost::twin

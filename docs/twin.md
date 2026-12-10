@@ -1,0 +1,95 @@
+# Twin runs: the game's body against libs' port
+
+A libs function that replaces a game function (`GUEST_REPLACE`, [the typed boundary](boundary.md#patches)) must do
+what the game's function does. A twin run checks it on the game's own state: at a sampled call of a replaced function,
+the game's body and libs' port each run from the same state, and the memory each wrote and the result each returned
+are compared. The game's body is the lifted function itself (`hos_orig_<label>`), not a reading of it.
+
+## The twin build
+
+`ounce build oot --twin` builds into `work/oot-twin/` (`game/`, `lift/`, `obj/`) beside the normal build, which it
+leaves alone. Two things differ:
+
+- The lift writes every replaced function's body as `hos_orig_<label>`, a twin build or not (ounce/lift part.rs: a
+  patched function's lifted body takes that name, and `f_<label>` tail-calls the entry). The normal build's link drops
+  the bodies of the replaced functions, since nothing calls them (`--gc-sections`). The twin build's entries call
+  them, so they stay.
+- hrhost is `libhrhost_twin.a`: the same sources, with the generated entries of `ounce tool boundary --twin`
+  (`guest_calls_twin_<shard>.cpp`) and `hrhost/twin.cpp`. A replace entry is then
+
+  ~~~cpp
+  static void hos_port_<label>(GuestContext* pContext) { /* the normal entry: libs' function */ }
+  extern "C" void hos_replace_<label>(GuestContext* pContext) {
+      static hrhost::TwinSite s_Site{"<label>", <the result's register and bytes>};
+      hrhost::Twin(s_Site, pContext, hos_orig_<label>, hos_port_<label>);
+  }
+  ~~~
+
+  `hrhost::Twin` runs the port, and before it, on a sampled call, the twin. Hooks and wraps are not twinned (yet).
+
+The twin run is switched on per run: `--set debug.twin=<label>[,<label>...][@<samples>]`, a label ending in `*` a
+prefix (`debug.twin=ui_*,blocks_*@4`, or `*` for every replaced function). Each function is sampled at its calls 1, 2, 5,
+10, 20, 50, ... up to `samples` times (default 6). Without the setting the twin build runs as the normal one does.
+
+## One sample
+
+On the calling thread, synchronously, at the call:
+
+1. The thread forks the process (`_Fork`: no fork handlers run). The child is a copy of the game at the call: the guest
+   memory is copied on write, so nothing the child does reaches the game. The child has one thread, this one: no other
+   thread runs or writes while the two functions run, so the two start from the same state.
+2. The child write-protects the guest's memory (the ranges of `hos_mem_ranges`: the image's data, the heap, the
+   system region, the VAMM region, the address regions). A write to a page faults once: the handler keeps the page's
+   bytes as they were (its pre-image), makes it writable, and the write goes on.
+3. It runs the game's body (`hos_orig_<label>`) on the call's registers and stack. It keeps the bytes of each page the
+   body wrote and the result register, then puts every such page back as it was and protects it again.
+4. It puts the call's registers back and runs libs' port (`hos_port_<label>`, the normal entry), the same way.
+5. It compares, page by page over the pages either wrote, the game's bytes with the port's, and the result registers;
+   writes what it found to memory it shares with the parent; and exits.
+6. The parent waits for it (5 s at most, then kills it), logs the finding (`twin:` lines), and runs the port as any call
+   does.
+
+The child runs under a seccomp filter: a system call that writes (`write`, `pwrite`, ...) fails with `EBADF` (a log
+line of the port goes nowhere), and any other call but memory management, the clock and leaving (`ioctl` to the GPU, a
+file, a thread, a lock that waits) stops the child, reported as the system call it made. The child never talks to the
+GPU or the files the game has open.
+
+## What counts as a difference
+
+- A byte of guest memory that the game's body and the port leave different, over the pages either wrote. A byte written
+  to the same value by both, or written by one to the value it had, is no difference.
+- The result: the declared result's bytes in `x0` (a `bool` its lowest byte, a `w0` 4 bytes) or `v0` (`s0` 4, `d0` 8).
+  A result returned in memory (`x8`) is memory. The other registers are not compared: the port's entry writes only
+  the result (a `PATCH_FUNC`'s callers keep what the declared registers say).
+- Not compared: the guest stack below the call's SP (the body's own frames; the port runs on the host's stack), and
+  host memory (libs' own statics and host heap, which the game's body never writes).
+
+Each difference is a run of bytes, named by where it is: `x<n>+0x<offset>` (from an argument register's pointer: the
+field of the object), `g_<address>` (the game's data in the image, as `tools/re` names it), else the host address. It
+prints both sides' bytes and, for an aligned word, both as `f32` with the distance in ulps: a difference of 1 or 2 ulps
+is the host compiler's rounding (fused multiply-adds, another order of additions), reported but marked `(rounding)`.
+
+## Nondeterminism
+
+- Threads: the child has none but the caller. A lock another thread held at the fork stays held: a function that waits
+  on it stops the child (the system call), reported as such.
+- Time: both run within microseconds of each other in the child; a function that reads the clock may still differ.
+- The game's random numbers: their state is guest memory, so both start from the same state and each advances its own
+  copy. libs' state of its own (a host static) is not reset between the two: a port that keeps state on the host is
+  checked only for what it writes to the guest.
+
+## Run it
+
+~~~sh
+ounce build oot --twin --exclusive
+ounce twin oot --name kokiri --only 'blocks_*,ubo_*' --exclusive
+~~~
+
+`ounce twin` runs a smoke test's scene (overlay, saves, scenario) from the twin build with `debug.twin`, then prints
+one line per function (samples, same, different, failed) and the differences, and writes them to the run folder's
+`twin.txt`. It exits 1 when a sample differs or fails. `ounce run oot --build work/oot-twin/game --set debug.twin=...`
+runs it as any run.
+
+`cargo test -p ounce-tests twin::` checks the harness without the game: a fixture forks, runs a "game" function and a
+"port" over a protected buffer, and must find the field a wrong port writes differently, a wrong result, a port that
+calls the OS, and no difference for a right one.

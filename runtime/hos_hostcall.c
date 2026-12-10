@@ -75,6 +75,14 @@ __attribute__((noinline)) static uint64_t call_stack_take(void) {
     if (call_stacks.n) return call_stacks.top[--call_stacks.n];
     return hos_region_alloc(CALL_STACK_SIZE, 0x1000) + CALL_STACK_SIZE - CALL_STACK_ROOM;
 }
+/* (the call stacks this thread keeps for its next calls, each as {base, bytes below its first frame}: a twin run
+   (hrhost/twin.cpp) leaves out what a guest call writes there) */
+int hos_call_stacks(uint64_t (*out)[2], int cap) {
+    int n = 0;
+    for (int i = 0; i < call_stacks.n && n < cap; i++, n++)
+        out[n][0] = call_stacks.top[i] + CALL_STACK_ROOM - CALL_STACK_SIZE, out[n][1] = CALL_STACK_SIZE - CALL_STACK_ROOM;
+    return n;
+}
 __attribute__((noinline)) static void call_stack_give(uint64_t top) {
     if (call_stacks.n < CALL_STACKS_KEPT) call_stacks.top[call_stacks.n++] = top;
     else hos_region_free(top + CALL_STACK_ROOM - CALL_STACK_SIZE);
@@ -122,6 +130,7 @@ void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_t fn, const H
 /* A call of a GUEST_CALL declaration (hrhost/guest_call.h): stack_size bytes of stack arguments, a multiple of 16 */
 /* (the registers a patch's entry in hrhost reads and writes, hos_guest.h) */
 _Static_assert(offsetof(Ctx, x) == HOS_CTX_X && offsetof(Ctx, vreg) == HOS_CTX_V, "hos_guest.h: HOS_CTX_X / HOS_CTX_V");
+_Static_assert(sizeof(Ctx) == HOS_CTX_SIZE, "hos_guest.h: HOS_CTX_SIZE");
 void hos_guest_call(const char *who, uint64_t fn, const HosGuestArgs *a, const void *stack, uint32_t stack_size, HosGuestRet *r) {
     if (stack_size & 15 || stack_size > CALL_STACK_SIZE / 2) hos_fatal(hos_ctx(), "%s: %u bytes of stack arguments", who, stack_size);
     guest_run(who, 0, 0, fn, a, stack, stack_size, r);

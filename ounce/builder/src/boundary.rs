@@ -809,8 +809,29 @@ fn original(d: &Decl) -> String {
     s
 }
 
-/// A patch's entry: the function the lifted f_<label> tail-calls with the call's context (PATCH_FUNC's adapter)
-pub fn patch_entry(d: &Decl) -> String {
+/// A twin build's result of a replaced function, as hrhost::twin::ResultSpec: the register and the bytes of it the
+/// result is ({0, 0}: none, or in memory at x8)
+fn twin_result(d: &Decl) -> String {
+    let (reg, bytes) = match &d.result {
+        Some(_) if d.indirect => ("0", 0),
+        Some((t, sh)) => match sh.kind {
+            Kind::Memory => ("0", 0),
+            Kind::Fp => ("'v'", sh.size),
+            Kind::Hfa => ("'v'", sh.elem),
+            Kind::Composite => ("'x'", sh.size),
+            Kind::Int if t.contains('&') => ("'x'", 8),
+            Kind::Int => ("'x'", sh.size),
+        },
+        None => ("0", 0),
+    };
+    format!("{{{reg}, {bytes}}}")
+}
+
+/// A patch's entry: the function the lifted f_<label> tail-calls with the call's context (PATCH_FUNC's adapter). In a
+/// twin build (docs/twin.md) a replace entry is hos_port_<label>, and the entry runs it through hrhost::Twin with the
+/// game's body, hos_orig_<label>
+pub fn patch_entry(d: &Decl, twin: bool) -> String {
+    let twin = twin && d.kind == "replace";
     let ti = |t: &str| format!("std::type_identity_t<{t}>");
     let regs = d.registers();
     let mut s = if d.kind == "wrap" { original(d) + "\n" } else { String::new() };
@@ -828,7 +849,11 @@ pub fn patch_entry(d: &Decl) -> String {
             _ => "",
         }
     );
-    let _ = writeln!(s, "extern \"C\" void {}(GuestContext* pContext) {{", d.entry());
+    if twin {
+        let _ = writeln!(s, "static void hos_port_{}(GuestContext* pContext) {{", d.label);
+    } else {
+        let _ = writeln!(s, "extern \"C\" void {}(GuestContext* pContext) {{", d.entry());
+    }
     let _ = writeln!(s, "    hrhost::PatchEntry entry(pContext);");
     let mut args: Vec<String> = Vec::new();
     for (i, (p, (t, sh))) in d.places.iter().zip(&d.params).enumerate() {
@@ -916,11 +941,18 @@ pub fn patch_entry(d: &Decl) -> String {
         }
     }
     s.push_str("}\n");
+    if twin {
+        let _ = writeln!(s, "// {}: the twin's entry: the game's body against the port at a sampled call", d.label);
+        let _ = writeln!(s, "extern \"C\" void {}(GuestContext* pContext) {{", d.entry());
+        let _ = writeln!(s, "    static hrhost::TwinSite s_Site{{\"{}\", {}}};", d.label, twin_result(d));
+        let _ = writeln!(s, "    hrhost::Twin(s_Site, pContext, hos_orig_{0}, hos_port_{0});\n}}", d.label);
+    }
     s
 }
 
 /// The bodies' file; stubs: a body that stops the program instead (a build without the game: the libs tests)
-pub fn cpp(decls: &[Decl], stubs: bool) -> String {
+/// twin: a twin build's (docs/twin.md), whose replace entries run the game's body too
+pub fn cpp(decls: &[Decl], stubs: bool, twin: bool) -> String {
     let mut heads: Vec<String> = decls.iter().map(|d| d.file.display().to_string()).collect();
     heads.sort();
     heads.dedup();
@@ -941,12 +973,15 @@ pub fn cpp(decls: &[Decl], stubs: bool) -> String {
     // (the lifted functions the calls run, and the game's own bodies of the hooked ones)
     let mut fns: Vec<String> = decls.iter().filter(|d| d.kind == "guest_call").map(Decl::function).collect();
     fns.extend(decls.iter().filter_map(|d| d.virt.as_ref()?.default.as_ref().map(|x| format!("f_{}", x.0))));
-    fns.extend(decls.iter().filter(|d| d.kind == "hook" || d.kind == "wrap").map(|d| format!("hos_orig_{}", d.label)));
+    fns.extend(decls.iter().filter(|d| d.kind == "hook" || d.kind == "wrap" || (twin && d.kind == "replace")).map(|d| format!("hos_orig_{}", d.label)));
     fns.sort();
     fns.dedup();
     let mut s = String::from(
         "// Written by ounce tool boundary (ounce/builder/src/boundary.rs) from the GUEST_CALL, GUEST_REPLACE, GUEST_HOOK and\n// GUEST_WRAP declarations: do not edit\n#include \"guest_call.h\"\n\n#include <type_traits>\n\n",
     );
+    if twin {
+        s.push_str("// (a twin build's: docs/twin.md)\n#include \"twin.h\"\n\n");
+    }
     for h in &heads {
         let _ = writeln!(s, "#include \"{h}\"");
     }
@@ -958,7 +993,7 @@ pub fn cpp(decls: &[Decl], stubs: bool) -> String {
     sorted.sort_by(|a, b| (a.is_patch(), &a.symbol, &a.at).cmp(&(b.is_patch(), &b.symbol, &b.at)));
     for d in sorted {
         s.push('\n');
-        s.push_str(&if d.is_patch() { patch_entry(d) } else { body(d) });
+        s.push_str(&if d.is_patch() { patch_entry(d, twin) } else { body(d) });
     }
     s
 }
@@ -1176,15 +1211,15 @@ fn write_if_changed(p: &Path, text: &str) -> Result<(), String> {
     std::fs::rename(&tmp, p).map_err(|e| format!("{}: {e}", p.display()))
 }
 
-pub const USAGE: &str = "tool boundary --compdb <compile_commands.json> --flags-of <source> --scan <dir>... --shards <name,...> --out-dir <dir> [--labels <labels.txt>] [--vtables <vtables.txt>] [--inventory <out.tsv>] [--depfile <out.d>] [--root <checkout>] [--stubs]";
+pub const USAGE: &str = "tool boundary --compdb <compile_commands.json> --flags-of <source> --scan <dir>... --shards <name,...> --out-dir <dir> [--labels <labels.txt>] [--vtables <vtables.txt>] [--inventory <out.tsv>] [--depfile <out.d>] [--root <checkout>] [--stubs | --twin]";
 
 /// `ounce tool boundary ...`: the headers are parsed a shard at a time (a translation unit each, as the bodies are
 /// compiled), the bodies of shard <name> written to
-/// <out-dir>/guest_calls_<name>.cpp
+/// <out-dir>/guest_calls_<name>.cpp (--twin: guest_calls_twin_<name>.cpp, a twin build's, docs/twin.md)
 pub fn command(args: &[String], resource_dir: &Path) -> Result<(), String> {
     let (mut compdb, mut flags_of, mut scans, mut labels, mut out_dir, mut inv, mut depfile) = (None, None, Vec::new(), None, None, None, None);
     let mut vtables: Option<PathBuf> = None;
-    let mut stubs = false;
+    let (mut stubs, mut twin) = (false, false);
     let (mut shards, mut root) = (Vec::<String>::new(), PathBuf::from("."));
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -1201,10 +1236,13 @@ pub fn command(args: &[String], resource_dir: &Path) -> Result<(), String> {
             "--depfile" => depfile = Some(val()?),
             "--root" => root = val()?,
             "--stubs" => stubs = true,
+            "--twin" => twin = true,
             _ => return Err(format!("boundary: what is {a}? ({USAGE})")),
         }
     }
     let (Some(compdb), Some(flags_of), Some(out_dir)) = (compdb, flags_of, out_dir) else { return Err(USAGE.into()) };
+    // (a twin build's files beside the normal build's: docs/twin.md)
+    let prefix = if twin { "guest_calls_twin_" } else { "guest_calls_" };
     let root = root.canonicalize().map_err(|e| format!("{}: {e}", root.display()))?;
     let flags = compile_args(&compdb, &flags_of)?;
     let headers = annotated_headers(&scans);
@@ -1214,8 +1252,8 @@ pub fn command(args: &[String], resource_dir: &Path) -> Result<(), String> {
     let mut decls = Vec::new();
     let mut deps_text = String::new();
     for shard in &shards {
-        let unit = out_dir.join(format!("guest_calls_{shard}.scan.cpp"));
-        let deps = out_dir.join(format!("guest_calls_{shard}.scan.d"));
+        let unit = out_dir.join(format!("{prefix}{shard}.scan.cpp"));
+        let deps = out_dir.join(format!("{prefix}{shard}.scan.d"));
         let mut text = String::new();
         for (_, h) in headers.iter().filter(|(s, _)| s == shard) {
             let _ = writeln!(text, "#include \"{}\"", h.canonicalize().unwrap_or(h.clone()).display());
@@ -1256,8 +1294,8 @@ pub fn command(args: &[String], resource_dir: &Path) -> Result<(), String> {
     let mut first = None;
     for shard in &shards {
         let mine: Vec<Decl> = decls.iter().zip(&all).filter(|(d, _)| &d.0 == shard).map(|(_, a)| a.clone()).collect();
-        let p = out_dir.join(format!("guest_calls_{shard}.cpp"));
-        std::fs::write(&p, cpp(&mine, stubs)).map_err(|e| format!("{}: {e}", p.display()))?;
+        let p = out_dir.join(format!("{prefix}{shard}.cpp"));
+        std::fs::write(&p, cpp(&mine, stubs, twin)).map_err(|e| format!("{}: {e}", p.display()))?;
         first.get_or_insert(p);
     }
     if let Some(p) = &inv {
@@ -1412,9 +1450,9 @@ mod tests {
         resolve(&mut d, Some(&read_labels("80713fc0 owner_model_get\n")), Some(&vt)).unwrap();
         assert!(body(&d[0]).contains("if (code == reinterpret_cast<uint64_t>(&f_owner_model_get)) return this->GetOwnModel(a0);"));
         assert!(inventory(&d).contains("virtual_default\towner_model_get\t0x80713fc0\tx0\tx0,w1\t"));
-        assert!(cpp(&d, false).contains("HRHOST_GAME_FN void f_owner_model_get(struct GuestContext *);"));
-        assert!(!cpp(&d, false).contains("f_0x100"));
-        let st = cpp(&d, true);
+        assert!(cpp(&d, false, false).contains("HRHOST_GAME_FN void f_owner_model_get(struct GuestContext *);"));
+        assert!(!cpp(&d, false, false).contains("f_0x100"));
+        let st = cpp(&d, true, false);
         assert!(st.contains("[[gnu::weak]] auto gsys::Owner::GetModel(std::type_identity_t<int> a0) const -> std::type_identity_t<const gsys::Model *> {\n    std::fprintf(stderr, \"a call of the game's code: %s\\n\", \"gsys::Owner::GetModel\");\n    std::abort();"), "{st}");
         // (what a virtual function cannot be)
         let err = |t: &str| parse_scan(t, root).unwrap_err();
@@ -1464,24 +1502,32 @@ mod tests {
         let text = "decl\thookshot.replace:t_draw\tgsys::Layer::Draw\t/r/hrhost/p.h\t3\tplain\t0\t0\t0\nparam\tagl::DrawHolder &\tint\t8\t8\t0\t0\nparam\tfloat\tfp\t4\t4\t0\t0\nresult\tbool\tint\t1\t1\t0\t0\n";
         let d = parse_scan(text, root).unwrap();
         assert_eq!((d[0].registers(), d[0].result_regs.as_str(), d[0].entry()), (vec!["x0".to_string(), "x1".into(), "s0".into()], "w0", "hos_replace_t_draw".to_string()));
-        let e = patch_entry(&d[0]);
+        let e = patch_entry(&d[0], false);
         assert!(e.contains("extern \"C\" void hos_replace_t_draw(GuestContext* pContext) {"), "{e}");
         assert!(e.contains("entry.SetWhole<std::type_identity_t<bool>>(entry.Whole<gsys::Layer*>(0)->gsys::Layer::Draw(entry.Whole<std::type_identity_t<agl::DrawHolder &>>(1), entry.Fraction<std::type_identity_t<float>>(0)));"), "{e}");
         assert!(inventory(&d).contains("replace\tt_draw\t0x00000000\tw0\tx0,x1,s0\t0\tgsys::Layer::Draw\tbool(agl::DrawHolder &, float)\thrhost/p.h:3"));
+        // (a twin build's (docs/twin.md): the port under another name, the entry runs it with the game's body; the
+        // result's bytes: a bool's one in x0)
+        let t = patch_entry(&d[0], true);
+        assert!(t.contains("static void hos_port_t_draw(GuestContext* pContext) {\n    hrhost::PatchEntry entry(pContext);"), "{t}");
+        assert!(t.contains("extern \"C\" void hos_replace_t_draw(GuestContext* pContext) {\n    static hrhost::TwinSite s_Site{\"t_draw\", {'x', 1}};\n    hrhost::Twin(s_Site, pContext, hos_orig_t_draw, hos_port_t_draw);\n}"), "{t}");
+        let tc = cpp(&d, false, true);
+        assert!(tc.contains("#include \"twin.h\"") && tc.contains("HRHOST_GAME_FN void hos_orig_t_draw(struct GuestContext *);"), "{tc}");
+        assert!(!cpp(&d, false, false).contains("hos_orig_t_draw") && !cpp(&d, false, false).contains("twin"));
         // (a hook: its result in an engine::HookResult<T>&, the game's body after it unless it replaced it)
         let hook = "decl\thookshot.hook:t_view\thrhost::View\t/r/hrhost/p.h\t4\t-\t0\t0\t0\nparam\tvoid *\tint\t8\t8\t0\t0\nhookresult\tint\tint\t4\t4\t0\t0\nresult\tengine::PatchResult\tint\t4\t4\t0\t0\n";
         let h = parse_scan(hook, root).unwrap();
         assert_eq!((h[0].registers(), h[0].result_regs.as_str(), h[0].signature()), (vec!["x0".to_string()], "w0", "engine::PatchResult(void *, engine::HookResult<int> &)".to_string()));
-        let e = patch_entry(&h[0]);
+        let e = patch_entry(&h[0], false);
         assert!(e.contains("engine::HookResult<int> result;\n    if (hrhost::View(entry.Whole<std::type_identity_t<void *>>(0), result) == engine::PatchResult::Replace) {\n        entry.SetWhole<std::type_identity_t<int>>(result.value);\n        return;\n    }\n    hos_orig_t_view(pContext);"), "{e}");
-        assert!(cpp(&h, false).contains("HRHOST_GAME_FN void hos_orig_t_view(struct GuestContext *);"));
+        assert!(cpp(&h, false, false).contains("HRHOST_GAME_FN void hos_orig_t_view(struct GuestContext *);"));
         // (a hook of a function without a result: the game's result is none, not the hook's own)
         let v = parse_scan(&hook.replace("hookresult\tint\tint\t4\t4\t0\t0\n", ""), root).unwrap();
         assert_eq!((v[0].result_regs.as_str(), v[0].indirect), ("none", false));
         let err = |t: &str| parse_scan(t, root).unwrap_err();
         // (a virtual member function: replaced, called by its qualified name; a call of one is refused)
         let v = parse_scan(&text.replace("\tplain\t", "\tvirtualconst\t"), root).unwrap();
-        assert!(patch_entry(&v[0]).contains("entry.Whole<const gsys::Layer*>(0)->gsys::Layer::Draw("));
+        assert!(patch_entry(&v[0], false).contains("entry.Whole<const gsys::Layer*>(0)->gsys::Layer::Draw("));
         assert!(err(&text.replace("\tplain\t", "\tvirtual\t").replace("replace:", "guest_call:")).contains("a virtual function"));
         // (what a patch cannot be)
         assert!(err(&hook.replace("engine::PatchResult", "int")).contains("a GUEST_HOOK returns engine::PatchResult"));
@@ -1504,12 +1550,12 @@ mod tests {
         let wrap = "decl\thookshot.wrap:t_play\tgsys::Movie::Play\t/r/hrhost/p.h\t5\tplain\t0\t0\t0\nparam\tconst char *\tint\t8\t8\t0\t0\nparam\tfloat\tfp\t4\t4\t0\t0\noriginal\tengine::Original<bool (gsys::Movie *, const char *, float)>\nresult\tbool\tint\t1\t1\t0\t0\n";
         let w = parse_scan(wrap, root).unwrap();
         assert_eq!((w[0].registers(), w[0].result_regs.as_str(), w[0].entry()), (vec!["x0".to_string(), "x1".into(), "s0".into()], "w0", "hos_wrap_t_play".to_string()));
-        let e = patch_entry(&w[0]);
+        let e = patch_entry(&w[0], false);
         assert!(e.contains("static auto hos_original_t_play(std::type_identity_t<gsys::Movie *> self, std::type_identity_t<const char *> a0, std::type_identity_t<float> a1) -> std::type_identity_t<bool> {\n    hrhost::GuestCall<0> call(\"t_play\");\n    call.Whole(0, self);\n    call.Whole(1, a0);\n    call.Fraction(0, a1);\n    call.Run(hos_orig_t_play);\n    return call.ResultWhole<bool>();\n}"), "{e}");
         assert!(e.contains("static_assert(std::is_same_v<engine::Original<bool (gsys::Movie *, const char *, float)>, engine::Original<bool(gsys::Movie *, const char *, float)>>"), "{e}");
         assert!(e.contains("entry.SetWhole<std::type_identity_t<bool>>(entry.Whole<gsys::Movie*>(0)->gsys::Movie::Play(entry.Whole<std::type_identity_t<const char *>>(1), entry.Fraction<std::type_identity_t<float>>(0), engine::Original<bool (gsys::Movie *, const char *, float)>(&hos_original_t_play)));"), "{e}");
         assert!(inventory(&w).contains("wrap\tt_play\t0x00000000\tw0\tx0,x1,s0\t0\tgsys::Movie::Play\tbool(const char *, float, engine::Original<bool (gsys::Movie *, const char *, float)>)\thrhost/p.h:5"));
-        assert!(cpp(&w, false).contains("HRHOST_GAME_FN void hos_orig_t_play(struct GuestContext *);"));
+        assert!(cpp(&w, false, false).contains("HRHOST_GAME_FN void hos_orig_t_play(struct GuestContext *);"));
         // (a wrap without its original, an original elsewhere, a parameter after it)
         assert!(err(&wrap.replace("original\tengine::Original<bool (gsys::Movie *, const char *, float)>\n", "")).contains("a GUEST_WRAP's last parameter is the game's function"));
         assert!(err(&wrap.replace("hookshot.wrap:", "hookshot.replace:")).contains("an engine::Original<F> parameter is a GUEST_WRAP's"));
@@ -1518,14 +1564,14 @@ mod tests {
         let small = "decl\thookshot.replace:t_small\tgsys::Choose\t/r/hrhost/p.h\t6\t-\t0\t0\t0\nparam\tint\tint\t4\t4\t0\t0\nresult\tgsys::Choice\tcomposite\t8\t4\t0\t0\n";
         let s = parse_scan(small, root).unwrap();
         assert_eq!(s[0].result_regs, "x0");
-        assert!(patch_entry(&s[0]).contains("entry.SetWords<std::type_identity_t<gsys::Choice>>(gsys::Choose(entry.Whole<std::type_identity_t<int>>(0)));"));
+        assert!(patch_entry(&s[0], false).contains("entry.SetWords<std::type_identity_t<gsys::Choice>>(gsys::Choose(entry.Whole<std::type_identity_t<int>>(0)));"));
         assert!(err(&small.replace("composite\t8\t4", "composite\t12\t4")).contains("a patch's result is one register"));
         // (a class not trivially copyable: returned in memory at x8, made there; refused as a parameter, and as a call's
         // result)
         let kept = small.replace("composite\t8\t4", "memory\t10\t1");
         let k = parse_scan(&kept, root).unwrap();
         assert_eq!((k[0].result_regs.as_str(), k[0].indirect, k[0].registers()), ("none", true, vec!["w0".to_string(), "x8".into()]));
-        assert!(patch_entry(&k[0]).contains("entry.SetObject<std::type_identity_t<gsys::Choice>>(gsys::Choose("));
+        assert!(patch_entry(&k[0], false).contains("entry.SetObject<std::type_identity_t<gsys::Choice>>(gsys::Choose("));
         assert!(err(&kept.replace("hookshot.replace:", "hookshot.guest_call:")).contains("not trivially copyable"));
         assert!(err(&small.replace("param\tint\tint\t4\t4\t0\t0", "param\tgsys::Choice\tmemory\t10\t1\t0\t0")).contains("a class passed by a hidden reference"));
     }

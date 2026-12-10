@@ -6,6 +6,7 @@
 //! work/<game>/obj/          this build's objects
 //! work/<game>/build.log     the last build's log
 //! work/<game>/runs/<name>/  one run: log.txt, stdout.txt, timeline.txt, shots/, user/
+//! work/<game>-twin/          a twin build's (`ounce build <game> --twin`, docs/twin.md): game/, lift/, obj/, runs/
 //! work/renderer/            the renderer's Meson build, shared by the games (it is the same for each)
 //! ```
 //!
@@ -22,11 +23,13 @@ use std::path::PathBuf;
 pub struct Layout {
     pub root: PathBuf,
     pub game: String,
+    /// a twin build's folders (docs/twin.md): work/<game>-twin/
+    pub twin: bool,
 }
 
 impl Layout {
     pub fn new(root: PathBuf, game: &str) -> Layout {
-        Layout { root, game: game.to_string() }
+        Layout { root, game: game.to_string(), twin: false }
     }
 
     /// A checkout's work/, or for a release (its sources in a read-only folder, no .git) the cache folder's work/
@@ -41,7 +44,7 @@ impl Layout {
     }
 
     pub fn work(&self) -> PathBuf {
-        self.work_base().join(&self.game)
+        self.work_base().join(if self.twin { format!("{}-twin", self.game) } else { self.game.clone() })
     }
 
     pub fn game_dir(&self) -> PathBuf {

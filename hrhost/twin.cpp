@@ -1,0 +1,133 @@
+// The game's side of a twin run (twin.h, docs/twin.md): which calls are sampled (debug.twin), the guest's memory, the log
+#include "twin.h"
+
+#include <cstdlib>
+#include <cstring>
+
+#include "../renderer/api/settings.h"
+#include "hos_guest.h"
+
+extern "C" {
+void hos_log(const char* fmt, ...);   // (runtime/hos.h)
+int hos_mem_ranges(uint64_t (*out)[3], int cap);   // (runtime/hos_mem.c)
+extern const uint64_t hos_image_base;   // (gen/hos_image.ll: the image's address in the game)
+}
+
+namespace hrhost {
+namespace {
+
+constexpr int kPatterns = 32;
+constexpr int kRanges = 1024;
+
+/// debug.twin: the labels (a trailing * a prefix) and the samples per function
+struct Choice {
+    char text[512];
+    const char* pPatterns[kPatterns];
+    int count;
+    uint32_t samples;
+};
+
+const Choice& Chosen() {
+    static const Choice s_Choice = [] {
+        Choice c = {};
+        c.samples = 6;
+        std::strncpy(c.text, setting_str(SET_DBG_TWIN), sizeof c.text - 1);
+        if (char* pAt = std::strchr(c.text, '@')) {
+            *pAt = 0;
+            c.samples = uint32_t(std::strtoul(pAt + 1, nullptr, 10));
+        }
+        for (char* p = c.text; *p && c.count < kPatterns;) {
+            c.pPatterns[c.count++] = p;
+            char* pComma = std::strchr(p, ',');
+            if (!pComma) break;
+            *pComma = 0;
+            p = pComma + 1;
+        }
+        if (c.count) hos_log("twin: sampling %d pattern(s), %u samples a function (docs/twin.md)", c.count, c.samples);
+        return c;
+    }();
+    return s_Choice;
+}
+
+bool Matches(const char* pLabel) {
+    const Choice& c = Chosen();
+    for (int i = 0; i < c.count; i++) {
+        const char* p = c.pPatterns[i];
+        const size_t n = std::strlen(p);
+        if (n && p[n - 1] == '*' ? std::strncmp(pLabel, p, n - 1) == 0 : std::strcmp(pLabel, p) == 0) return true;
+    }
+    return false;
+}
+
+/// the calls sampled: 1, 2, 5, 10, 20, 50, ...
+bool SampledNumber(uint32_t n) {
+    while (n >= 10 && n % 10 == 0) n /= 10;
+    return n == 1 || n == 2 || n == 5;
+}
+
+std::atomic_flag s_Busy = ATOMIC_FLAG_INIT;
+
+void Sample(TwinSite& site, uint32_t number, GuestContext* pContext, void (*pGame)(GuestContext*), void (*pPort)(GuestContext*)) {
+    static uint64_t s_Raw[kRanges][3];
+    static twin::Range s_Ranges[kRanges];
+    static char s_Out[64 << 10];
+    const int n = hos_mem_ranges(s_Raw, kRanges);
+    int count = 0;
+    twin::Call call = {};
+    for (int i = 0; i < n && i < kRanges; i++) {
+        // (whole pages: the image's last page is shared with the executable's own data, which is not the guest's)
+        const uint64_t lo = (s_Raw[i][0] + 0xfff) & ~0xfffull, hi = (s_Raw[i][0] + s_Raw[i][1]) & ~0xfffull;
+        if (hi > lo) s_Ranges[count++] = {lo, hi - lo};
+        if (s_Raw[i][2] == 0) call.imageHost = s_Raw[i][0], call.imageSize = s_Raw[i][1];
+    }
+    uint64_t sp;
+    std::memcpy(&sp, reinterpret_cast<const unsigned char*>(pContext) + HOS_CTX_X + 31 * 8, sizeof sp);
+    call.pLabel = site.pLabel;
+    call.number = number;
+    call.pContext = pContext;
+    call.contextSize = HOS_CTX_SIZE;
+    call.pGame = pGame;
+    call.pPort = pPort;
+    call.result = site.result;
+    call.pRanges = s_Ranges;
+    call.rangeCount = count;
+    // (the stack below SP: the body's own frames; the thread's free call stacks: a guest call's, which the port makes)
+    static twin::Range s_Skips[1 + 64];
+    s_Skips[0] = {sp - (1u << 20), 1u << 20};
+    uint64_t stacks[64][2];
+    const int stackCount = hos_call_stacks(stacks, 64);
+    for (int i = 0; i < stackCount; i++) s_Skips[1 + i] = {stacks[i][0], stacks[i][1]};
+    call.pSkips = s_Skips;
+    call.skipCount = 1 + stackCount;
+    call.imageGuest = hos_image_base;
+    twin::Run(call, s_Out, sizeof s_Out);
+    for (char* p = s_Out; *p;) {
+        char* pEnd = std::strchr(p, '\n');
+        if (pEnd) *pEnd = 0;
+        hos_log("twin: %s", p);
+        if (!pEnd) break;
+        p = pEnd + 1;
+    }
+}
+
+}  // namespace
+
+void Twin(TwinSite& site, GuestContext* pContext, void (*pGame)(GuestContext*), void (*pPort)(GuestContext*)) {
+    int8_t chosen = site.chosen.load(std::memory_order_relaxed);
+    if (chosen < 0) {
+        chosen = Matches(site.pLabel) ? 1 : 0;
+        site.chosen.store(chosen, std::memory_order_relaxed);
+    }
+    if (chosen && !twin::InChild()) {
+        const uint32_t number = site.calls.fetch_add(1, std::memory_order_relaxed) + 1;
+        // (one twin at a time: a sampled call while another thread's runs is not sampled)
+        if (SampledNumber(number) && site.samples.load(std::memory_order_relaxed) < Chosen().samples && !s_Busy.test_and_set()) {
+            site.samples.fetch_add(1, std::memory_order_relaxed);
+            Sample(site, number, pContext, pGame, pPort);
+            s_Busy.clear();
+        }
+    }
+    pPort(pContext);
+}
+
+}  // namespace hrhost

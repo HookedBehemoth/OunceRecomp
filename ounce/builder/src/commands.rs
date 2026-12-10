@@ -67,6 +67,8 @@ pub const PREBUILT_MODULE: &str = "prebuilt/hookshot_hrhost.so";
 /// The module's path in a Meson build folder, and its Ninja target
 pub const MODULE_TARGET: &str = "hrhost/hookshot_hrhost.so";
 pub const MODULE_STATIC_TARGET: &str = "hrhost/libhrhost.a";
+/// a twin build's (docs/twin.md): its replace entries run the game's body against libs' port at a sampled call
+pub const MODULE_TWIN_TARGET: &str = "hrhost/libhrhost_twin.a";
 
 /// The Vulkan headers the renderer is built with against the sysroot (where the system's /usr/include cannot be on
 /// the path): the cache folder's `appimage/Vulkan-Headers-<version>`, fetched once (outside the sources: Meson takes no
@@ -97,8 +99,9 @@ pub fn vulkan_headers(cache_dir: &Path, log: &Path) -> PathBuf {
 /// `meson setup` runs when the folder has no build.ninja yet, or again (--reconfigure) when these options changed
 /// (`ounce-options.txt`): every checkout's first build after this change reconfigures and rebuilds it. On Windows: the
 /// Vulkan SDK's headers (VULKAN_SDK). Returns ounce_renderer.so (.dll), and hookshot_hrhost.so when `spine` asks for it
-/// (the same build: its options and its C++ library; not on Windows).
+/// (the same build: its options and its C++ library; not on Windows); a twin build's (layout.twin) is libhrhost_twin.a.
 fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, spine: bool) -> (PathBuf, Vec<String>) {
+    let module = if layout.twin { MODULE_TWIN_TARGET } else { MODULE_STATIC_TARGET };
     let spine = spine && !cfg!(windows);
     // (a release ships it built: no Meson, Ninja or C++ compiler on a player's PC)
     let prebuilt = layout.root.join(PREBUILT_RENDERER);
@@ -168,13 +171,13 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
     ninja_targets.push("libs/libounce.a");
     ninja_targets.push("libs/libnn.a");
     if spine {
-        ninja_targets.push(MODULE_STATIC_TARGET);
+        ninja_targets.push(module);
     }
     let mut c = Command::new("ninja");
     c.arg("-C").arg(&dir).arg("-j").arg(jobs.to_string()).args(&ninja_targets);
     logged(c, "the build of renderer and libs", log);
     if spine {
-        static_libs.push(dir.join(MODULE_STATIC_TARGET).to_string_lossy().into_owned());
+        static_libs.push(dir.join(module).to_string_lossy().into_owned());
     }
     static_libs.push(dir.join("libs/libounce.a").to_string_lossy().into_owned());
     static_libs.push(dir.join("libs/libnn.a").to_string_lossy().into_owned());
@@ -190,7 +193,7 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
 /// `ounce build <game> [-j N] [--gen-parts]`, or `ounce build <game> --out <dir> --dump <src> [--quality q]`: the
 /// renderer and FFmpeg (ffmpeg.rs), then the lift, the compiles and the link (`ounce tool build` as a child, its output in build.log).
 pub fn build(args: &[String]) {
-    let (layout, game, rest) = game_args("build", args);
+    let (mut layout, game, rest) = game_args("build", args);
     let config = config();
     let (mut out, mut dump, mut pass) = (None::<PathBuf>, None::<String>, Vec::<String>::new());
     let mut jobs = config.jobs();
@@ -203,11 +206,15 @@ pub fn build(args: &[String]) {
             "--dump" => dump = Some(val()),
             "--quality" => pass.extend(["--quality".into(), val()]),
             "--gen-parts" | "--progress" | "--shaders" => pass.push(a.clone()),
+            "--twin" => layout.twin = true,
             _ => fail(format!("build: what is {a}? (ounce help)")),
         }
     }
     if out.is_some() != dump.is_some() {
         fail("build: --out and --dump go together (a player's game folder made from a dump)");
+    }
+    if layout.twin && out.is_some() {
+        fail("build: --twin is the checkout's twin build (work/<game>-twin/), not a player's game folder");
     }
     // (a missing dump stops the build before anything runs)
     let exefs = if dump.is_none() { Some(config.dump(&game.name).unwrap_or_else(|e| fail(e)).join("exefs")) } else { None };
@@ -292,7 +299,7 @@ fn switch(v: &str) -> (String, String) {
 
 /// `ounce run <game> ...`
 pub fn run(args: &[String]) {
-    let (layout, game, rest) = game_args("run", args);
+    let (mut layout, game, rest) = game_args("run", args);
     let config = config();
     let mut o = ounce_core::run::Options::default();
     let mut it = rest.iter();
@@ -312,6 +319,7 @@ pub fn run(args: &[String]) {
             "--saves" => o.saves = Some(PathBuf::from(val())),
             "--superluminal" => o.superluminal = Some(PathBuf::from(val())),
             "--core" => o.core = true,
+            "--twin" => layout.twin = true,
             _ => fail(format!("run: what is {a}? (ounce help)")),
         }
     }
@@ -399,28 +407,7 @@ pub fn test(args: &[String]) {
             }
             return;
         }
-        let gds = gd.to_string_lossy();
-        // (every test takes the GPU's timestamps, for the verdict's gpu_ms)
-        let mut settings: Vec<(String, String)> = vec![("debug.gputime".into(), "1".into())];
-        settings.extend(t.set.iter().map(|s| switch(&s.replace("{golden}", &gds))));
-        if let Some(s) = &t.scenario {
-            let f = game.dir.join("scenarios").join(s);
-            if !f.is_file() {
-                fail(format!("test: {name}: no scenario {}", f.display()));
-            }
-            settings.push(("input.scenario".into(), f.to_string_lossy().into_owned()));
-        }
-        settings.extend(set.iter().cloned());
-        let o = ounce_core::run::Options {
-            headless: true,
-            seconds: Some(t.seconds),
-            name: Some(run_name),
-            shot_every: Some(120),
-            set: settings,
-            core,
-            saves: t.saves.as_ref().map(|s| std::path::PathBuf::from(s.replace("{golden}", &gds))),
-            ..Default::default()
-        };
+        let o = test_options(&game, name, t, &gd, &set, run_name, core);
         let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
         std::fs::write(r.dir.join("run.out"), format!("{}\n", r.summary)).unwrap_or_else(|e| fail(e));
         crate::crash::write(&layout, &game, &r.dir, Some(&r.summary));
@@ -437,6 +424,119 @@ pub fn test(args: &[String]) {
         pass &= ok;
     }
     std::process::exit(if pass { 0 } else { 1 });
+}
+
+/// A smoke test's run: headless, its length, its settings (`{golden}` its golden folder `gd`), its scenario and saves,
+/// then `set`
+fn test_options(game: &Game, name: &str, t: &games::Test, gd: &Path, set: &[(String, String)], run_name: String, core: bool) -> ounce_core::run::Options {
+    let gds = gd.to_string_lossy();
+    // (every test takes the GPU's timestamps, for the verdict's gpu_ms)
+    let mut settings: Vec<(String, String)> = vec![("debug.gputime".into(), "1".into())];
+    settings.extend(t.set.iter().map(|s| switch(&s.replace("{golden}", &gds))));
+    if let Some(s) = &t.scenario {
+        let f = game.dir.join("scenarios").join(s);
+        if !f.is_file() {
+            fail(format!("test: {name}: no scenario {}", f.display()));
+        }
+        settings.push(("input.scenario".into(), f.to_string_lossy().into_owned()));
+    }
+    settings.extend(set.iter().cloned());
+    ounce_core::run::Options {
+        headless: true,
+        seconds: Some(t.seconds),
+        name: Some(run_name),
+        shot_every: Some(120),
+        set: settings,
+        core,
+        saves: t.saves.as_ref().map(|s| std::path::PathBuf::from(s.replace("{golden}", &gds))),
+        ..Default::default()
+    }
+}
+
+/// `ounce twin <game> [--name T] [--only <label>[,<label>...]] [--samples N] [--seconds N] [--set key=value]...`: the
+/// smoke test T's scene (default the game's first default test) run from the twin build (`ounce build <game> --twin`)
+/// with debug.twin (docs/twin.md); its `twin:` lines summed up a function each, the differences after them, all of it
+/// in the run folder's twin.txt. Exits 1 when a sample differs or fails (rounding alone does not)
+pub fn twin(args: &[String]) {
+    let (mut layout, game, rest) = game_args("twin", args);
+    layout.twin = true;
+    let config = config();
+    let (mut name, mut only, mut samples, mut seconds, mut set) = (game.default_tests.first().cloned(), "*".to_string(), None::<u32>, None::<u64>, Vec::new());
+    let mut it = rest.iter();
+    while let Some(a) = it.next() {
+        let mut val = || it.next().cloned().unwrap_or_else(|| fail(format!("{a} wants a value")));
+        match a.as_str() {
+            "--name" => name = Some(val()),
+            "--only" => only = val(),
+            "--samples" => samples = Some(val().parse().unwrap_or_else(|_| fail("--samples N"))),
+            "--seconds" => seconds = Some(val().parse().unwrap_or_else(|_| fail("--seconds N"))),
+            "--set" => set.push(switch(&val())),
+            _ => fail(format!("twin: what is {a}? (ounce help)")),
+        }
+    }
+    let Some(name) = name else { fail(format!("twin: games/{}/tests.toml names no default test: pass --name", game.name)) };
+    let Some(t) = game.tests.get(&name) else { fail(format!("twin: no test {name} for {} (games/{}/tests.toml)", game.name, game.name)) };
+    set.push(("debug.twin".into(), match samples {
+        Some(n) => format!("{only}@{n}"),
+        None => only.clone(),
+    }));
+    let mut o = test_options(&game, &name, t, &layout.golden(&config).join(&name), &set, format!("twin-{name}"), false);
+    if let Some(s) = seconds {
+        o.seconds = Some(s);
+    }
+    let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
+    println!("{}", r.summary);
+    crate::crash::write(&layout, &game, &r.dir, Some(&r.summary));
+    let _ = std::fs::remove_dir_all(r.dir.join("user"));
+    let _ = std::fs::remove_dir_all(r.dir.join("shots"));
+    let log = std::fs::read_to_string(r.dir.join("log.txt")).unwrap_or_default();
+    let (lines, ok) = twin_summary(&log);
+    for l in &lines {
+        println!("{l}");
+    }
+    let _ = std::fs::write(r.dir.join("twin.txt"), lines.join("\n") + "\n");
+    println!("the twin report is {}", r.dir.join("twin.txt").display());
+    std::process::exit(if ok { 0 } else { 1 });
+}
+
+/// A twin run's log read: a line a function (its samples: same, rounding, differs, failed), then each sample that was
+/// not the same with its lines; false when one differs or failed
+pub fn twin_summary(log: &str) -> (Vec<String>, bool) {
+    let mut per: std::collections::BTreeMap<String, [u32; 4]> = std::collections::BTreeMap::new();
+    let mut details: Vec<String> = Vec::new();
+    let mut keep = false;
+    for l in log.lines().filter_map(|l| l.split_once("twin: ").map(|x| x.1)) {
+        if let Some((label, rest)) = l.split_once(" call ") {
+            let kind = rest.split_once(": ").map(|x| x.1).unwrap_or("").split(&[':', ' '][..]).next().unwrap_or("");
+            let k = match kind {
+                "same" => 0,
+                "rounding" => 1,
+                "differs" => 2,
+                "failed" => 3,
+                _ => continue,
+            };
+            per.entry(label.to_string()).or_default()[k] += 1;
+            keep = k != 0;
+            if keep {
+                details.push(l.to_string());
+            }
+        } else if keep && l.starts_with("  ") {
+            details.push(l.to_string());
+        }
+    }
+    let mut out = vec![format!("twin: {} functions sampled", per.len())];
+    let mut ok = true;
+    for (label, [same, rounding, differs, failed]) in &per {
+        ok &= *differs == 0 && *failed == 0;
+        let verdict = if *differs > 0 || *failed > 0 { "DIFFERS" } else if *rounding > 0 { "rounding" } else { "same" };
+        out.push(format!("  {label}: {verdict} ({same} same, {rounding} rounding, {differs} differ, {failed} failed)"));
+    }
+    if !details.is_empty() {
+        out.push("the samples that were not the same:".into());
+        out.extend(details);
+    }
+    out.push(format!("TWIN: {}", if ok { "PASS" } else { "FAIL" }));
+    (out, ok)
 }
 
 /// `ounce config [path | get <key> | set <key> <value>]`
@@ -457,5 +557,23 @@ pub fn config_cmd(args: &[String]) {
             println!("{key} = {value} (in {})", c.path.display());
         }
         _ => fail("config [path | get <key> | set <key> <value>]"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// A function a line, the samples that were not the same after, and the verdict: a difference or a failure fails,
+    /// rounding alone does not
+    #[test]
+    fn twin_lines_are_summed_up() {
+        let log = "[1.0] twin: sampling 1 pattern(s)\n[1.1] twin: a call 1: same (2 pages by the game, 2 by the port)\n\
+                   [1.2] twin: b call 1: rounding: 1 runs, 4 bytes (1 pages by the game, 1 by the port)\n[1.2] twin:   x0+0x8: 4 bytes\n\
+                   [1.3] twin: a call 2: same (2 pages by the game, 2 by the port)\n";
+        let (lines, ok) = super::twin_summary(log);
+        assert!(ok, "{lines:?}");
+        assert_eq!(lines[1..3], ["  a: same (2 same, 0 rounding, 0 differ, 0 failed)".to_string(), "  b: rounding (0 same, 1 rounding, 0 differ, 0 failed)".into()]);
+        assert!(lines.contains(&"  x0+0x8: 4 bytes".to_string()) && lines.last().unwrap() == "TWIN: PASS");
+        let (lines, ok) = super::twin_summary(&format!("{log}[2.0] twin: c call 5: failed: the port: made the system call 16\n"));
+        assert!(!ok && lines.iter().any(|l| l == "  c: DIFFERS (0 same, 0 rounding, 0 differ, 1 failed)") && lines.last().unwrap() == "TWIN: FAIL", "{lines:?}");
     }
 }

@@ -1,0 +1,121 @@
+// The twin harness without the game (ounce/tests/tests/twin.rs; hrhost/twin_core.cpp, docs/twin.md): a "game's
+// body" and ports, right and wrong, over a protected buffer that stands for guest memory
+#include <cstdio>
+#include <cstring>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include "hos_guest.h"
+#include "twin_core.h"
+
+namespace {
+struct Context {
+    uint64_t x[32];
+    uint64_t pad[2];
+    uint64_t v[32][2];
+    unsigned char rest[0x358 - 0x310];
+};
+static_assert(offsetof(Context, x) == HOS_CTX_X && offsetof(Context, v) == HOS_CTX_V);
+
+struct Object {
+    float a, b;
+    unsigned c, d;
+    float m[4];
+};
+
+unsigned char* s_pGuest;     // 64 KiB of "guest memory": the image's data (first 16 KiB), an object, a stack
+constexpr uint64_t kImage = 0x4000, kStackTop = 0x10000;
+Context s_Context;
+
+Context& Of(GuestContext* p) { return *reinterpret_cast<Context*>(p); }
+Object& ObjectOf(GuestContext* p) { return *reinterpret_cast<Object*>(Of(p).x[0]); }
+void Push(GuestContext* p) {   // (a frame below SP, as a lifted body makes one)
+    unsigned char* sp = reinterpret_cast<unsigned char*>(Of(p).x[31]);
+    std::memset(sp - 64, 0xab, 64);
+    Of(p).x[31] -= 64;
+}
+
+void Game(GuestContext* p) {
+    Push(p);
+    Object& o = ObjectOf(p);
+    o.a = 1.0f, o.b = 2.0f, o.c = 3;
+    for (int i = 0; i < 4; i++) o.m[i] = 0.1f * float(i + 1);
+    s_pGuest[0x20] = 5;   // a global of the game's
+    Of(p).x[0] = 7;
+    Of(p).x[5] = 99;      // (a scratch register: not compared)
+}
+void Right(GuestContext* p) {
+    Object& o = ObjectOf(p);
+    o.c = 3, o.b = 2.0f, o.a = 1.0f;
+    for (int i = 0; i < 4; i++) o.m[i] = 0.1f * float(i + 1);
+    s_pGuest[0x20] = 5;
+    Of(p).x[0] = 7;
+}
+void WrongField(GuestContext* p) {
+    Object& o = ObjectOf(p);
+    Right(p);
+    o.c = 4;
+}
+void WrongResult(GuestContext* p) {
+    Right(p);
+    Of(p).x[0] = 8;
+}
+void Rounding(GuestContext* p) {
+    Object& o = ObjectOf(p);
+    Right(p);
+    unsigned bits;
+    std::memcpy(&bits, &o.m[2], 4);
+    bits += 1;
+    std::memcpy(&o.m[2], &bits, 4);
+}
+void MissedGlobal(GuestContext* p) {
+    Right(p);
+    s_pGuest[0x20] = 0;
+}
+void CallsTheOs(GuestContext* p) {
+    Right(p);
+    (void)getppid();
+}
+void Faults(GuestContext* p) {
+    *reinterpret_cast<volatile int*>(16) = 1;
+}
+}  // namespace
+
+int main() {
+    s_pGuest = static_cast<unsigned char*>(mmap(nullptr, 0x10000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
+    const uint64_t base = reinterpret_cast<uint64_t>(s_pGuest);
+    const hrhost::twin::Range ranges[] = {{base, 0x10000}};
+    struct Case {
+        const char* pName;
+        void (*pPort)(GuestContext*);
+    } cases[] = {{"right", Right}, {"wrong_field", WrongField}, {"wrong_result", WrongResult}, {"rounding", Rounding},
+                 {"missed_global", MissedGlobal}, {"calls_the_os", CallsTheOs}, {"faults", Faults}};
+    static char out[64 << 10];
+    for (const Case& k : cases) {
+        std::memset(s_pGuest, 0, 0x10000);
+        std::memset(&s_Context, 0, sizeof s_Context);
+        s_Context.x[0] = base + kImage + 0x100;   // the object
+        s_Context.x[31] = base + kStackTop - 0x100;
+        hrhost::twin::Call call = {};
+        call.pLabel = k.pName;
+        call.number = 1;
+        call.pContext = reinterpret_cast<GuestContext*>(&s_Context);
+        call.contextSize = sizeof s_Context;
+        call.pGame = Game;
+        call.pPort = k.pPort;
+        call.result = {'x', 4};
+        call.pRanges = ranges;
+        call.rangeCount = 1;
+        const hrhost::twin::Range stack = {s_Context.x[31] - 0x1000, 0x1000};
+        call.pSkips = &stack;
+        call.skipCount = 1;
+        call.imageHost = base;
+        call.imageGuest = 0x80000000;
+        call.imageSize = kImage;
+        const hrhost::twin::Outcome outcome = hrhost::twin::Run(call, out, sizeof out);
+        // (the parent's memory is the child's business only: nothing it wrote is here)
+        const bool untouched = s_pGuest[0x20] == 0 && reinterpret_cast<Object*>(s_pGuest + kImage + 0x100)->c == 0;
+        std::printf("== %s %s%s\n%s", k.pName, hrhost::twin::OutcomeName(outcome), untouched ? "" : " (the parent's memory changed)", out);
+    }
+    return 0;
+}

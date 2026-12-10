@@ -1,0 +1,52 @@
+#pragma once
+// The twin run's core (docs/twin.md): at a sampled call of a function libs replaces, a child process runs the game's
+// body and libs' port from the same state and compares what each wrote. POSIX and Linux only; nothing of the runtime,
+// so ounce/tests' fixture builds it alone (twin.cpp is the game's side: the sampling, the guest's ranges, the log)
+
+#include <cstddef>
+#include <cstdint>
+
+struct GuestContext;
+
+namespace hrhost::twin {
+
+/// the result a twin compares: the low `bytes` of x0 ('x') or v0 ('v'); reg 0 for none (void, or in memory at x8)
+struct ResultSpec {
+    char reg;
+    uint8_t bytes;
+};
+
+/// [base, base + size): guest memory, write-protected in the child and compared
+struct Range {
+    uint64_t base, size;
+};
+
+/// One sampled call
+struct Call {
+    const char* pLabel;
+    uint32_t number;                       // the call's number, 1 the first
+    GuestContext* pContext;                // the call's registers, put back as they were before each of the two runs
+    size_t contextSize;
+    void (*pGame)(GuestContext*);          // the game's body (hos_orig_<label>)
+    void (*pPort)(GuestContext*);          // libs' port (the normal entry)
+    ResultSpec result;
+    const Range* pRanges;
+    int rangeCount;
+    const Range* pSkips;                   // not compared: the guest stack below the call's SP, the thread's call stacks
+    int skipCount;
+    uint64_t imageHost, imageGuest, imageSize;   // the image's data, named g_<the game's address>
+};
+
+enum class Outcome { Same, Rounding, Differs, Failed };
+
+/// the outcome's word in the report's first line: same, rounding, differs, failed
+const char* OutcomeName(Outcome outcome);
+
+/// Forks; the child runs both from the call's state and compares, then exits. The parent waits for it (5 s at most)
+/// and returns what it found; its report (lines, the first the summary) is in pOut. The calling thread only
+Outcome Run(const Call& call, char* pOut, size_t outSize);
+
+/// true in the child (a twin's functions that reach a replaced function run its port: no twin of a twin)
+bool InChild();
+
+}  // namespace hrhost::twin
