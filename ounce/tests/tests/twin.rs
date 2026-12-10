@@ -44,6 +44,12 @@ fn a_wrong_port_is_caught() {
     assert!(h.starts_with("same\nhost_field call 1: same") && h.contains("  host-side x0+0xc: 4 bytes (d: the host's): not compared"), "{h}");
     let hw = get("host_field_wrong");
     assert!(hw.starts_with("differs\n") && hw.contains("  x0+0x8: 1 bytes") && !hw.contains("host-side"), "{hw}");
+    let gr = get("gpu_right");
+    assert!(gr.starts_with("same\ngpu_right call 1: same (3 pages by the game, 2 by the port; 2 GPU calls by the game, 2 by the port)"), "{gr}");
+    let gw = get("gpu_wrong_count");
+    assert!(gw.starts_with("differs\n") && gw.contains("0 runs, 0 bytes, GPU calls") && gw.contains("  GPU call 2: game nvnDraw(0x") && gw.contains(", 4, 2, 0x") && gw.contains(", 5, 2, 0x") && gw.contains(" (a local))"), "{gw}");
+    let gm = get("gpu_missing");
+    assert!(gm.starts_with("differs\n") && gm.contains("  GPU call 2: game nvnDraw(") && gm.contains(", port none"), "{gm}");
     let s = get("calls_the_os");
     assert!(s.starts_with("failed\n") && s.contains("failed: the port: made the system call"), "{s}");
     let x = get("faults");

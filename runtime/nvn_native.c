@@ -3128,10 +3128,11 @@ __attribute__((noreturn)) static void unimplemented(Ctx *c, int i) {
 UNIMPL_ALL(UNIMPL_FN)
 static const A64Fn unimpl_fn[UNIMPL_MAX] = {UNIMPL_ALL(UNIMPL_PTR)};
 
-/* (hostcall.stats, tracing or hostcall.slow: every proc through its counted entry, nc_<name>) */
+/* (hostcall.stats, tracing, hostcall.slow or debug.twin: every proc through its counted entry, nc_<name>; a twin's
+   child stands in for the GPU through hos_proc_hook: docs/twin.md) */
 static int procs_counted(void) {
     static int on = -1;
-    if (on < 0) on = setting_bool(SET_HOSTCALL_STATS) || hos_trace || setting_bool(SET_HOSTCALL_SLOW);
+    if (on < 0) on = setting_bool(SET_HOSTCALL_STATS) || hos_trace || setting_bool(SET_HOSTCALL_SLOW) || setting_str(SET_DBG_TWIN)[0];
     return on;
 }
 static int cmp_impl(const void *a, const void *b) { return strcmp(((const nvn_impl *)a)->name, ((const nvn_impl *)b)->name); }

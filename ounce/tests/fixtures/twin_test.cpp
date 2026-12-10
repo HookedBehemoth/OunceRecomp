@@ -77,6 +77,38 @@ void HostField(GuestContext* p) {   // (d: a field libs keeps a host value in)
     Right(p);
     o.d = 0x1234;
 }
+// (the GPU: a call stood in for, with a command buffer, a count, a float and a pointer to a local)
+constexpr hrhost::twin::Arg kDraw[] = {hrhost::twin::Arg::Ptr, hrhost::twin::Arg::I32, hrhost::twin::Arg::F32, hrhost::twin::Arg::Ptr};
+void Draw(GuestContext* p, uint64_t count, float width, uint64_t local) {
+    Context& c = Of(p);
+    const Context saved = c;
+    c.x[0] = reinterpret_cast<uint64_t>(s_pGuest) + kImage + 0x200;
+    c.x[1] = count | 0xdead00000000ull;   // (the upper half of a 32-bit argument: not compared)
+    std::memcpy(c.v[0], &width, 4);
+    c.x[2] = local;
+    const uint64_t r = hrhost::twin::StandIn("nvnDraw", kDraw, 4, p);
+    c = saved;
+    ObjectOf(p).d = unsigned(r >> 8);   // (the stand-in's result: the same on both sides)
+}
+void GameGpu(GuestContext* p) {
+    const uint64_t local = Of(p).x[31] - 32;   // (the guest stack)
+    Game(p);
+    Of(p).x[0] = reinterpret_cast<uint64_t>(s_pGuest) + kImage + 0x100;
+    Draw(p, 3, 1.5f, local);
+    Draw(p, 4, 2.0f, local);
+    Of(p).x[0] = 7;
+}
+void PortGpu(GuestContext* p, uint64_t secondCount, bool second) {
+    uint64_t local[4] = {};   // (the host stack)
+    Right(p);
+    Of(p).x[0] = reinterpret_cast<uint64_t>(s_pGuest) + kImage + 0x100;
+    Draw(p, 3, 1.5f, reinterpret_cast<uint64_t>(local));
+    if (second) Draw(p, secondCount, 2.0f, reinterpret_cast<uint64_t>(local));
+    Of(p).x[0] = 7;
+}
+void GpuRight(GuestContext* p) { PortGpu(p, 4, true); }
+void GpuWrongCount(GuestContext* p) { PortGpu(p, 5, true); }
+void GpuMissing(GuestContext* p) { PortGpu(p, 4, false); }
 void CallsTheOs(GuestContext* p) {
     Right(p);
     (void)getppid();
@@ -93,9 +125,11 @@ int main() {
     struct Case {
         const char* pName;
         void (*pPort)(GuestContext*);
+        void (*pGame)(GuestContext*) = Game;
     } cases[] = {{"right", Right}, {"wrong_field", WrongField}, {"wrong_result", WrongResult}, {"rounding", Rounding},
                  {"missed_global", MissedGlobal}, {"host_field", HostField}, {"host_field_wrong", WrongField},
-                 {"calls_the_os", CallsTheOs}, {"faults", Faults}};
+                 {"gpu_right", GpuRight, GameGpu}, {"gpu_wrong_count", GpuWrongCount, GameGpu},
+                 {"gpu_missing", GpuMissing, GameGpu}, {"calls_the_os", CallsTheOs}, {"faults", Faults}};
     static char out[64 << 10];
     for (const Case& k : cases) {
         std::memset(s_pGuest, 0, 0x10000);
@@ -107,7 +141,7 @@ int main() {
         call.number = 1;
         call.pContext = reinterpret_cast<GuestContext*>(&s_Context);
         call.contextSize = sizeof s_Context;
-        call.pGame = Game;
+        call.pGame = k.pGame;
         call.pPort = k.pPort;
         call.result = {'x', 4};
         call.pRanges = ranges;

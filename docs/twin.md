@@ -54,6 +54,30 @@ line of the port goes nowhere), and any other call but memory management, the cl
 file, a thread, a lock that waits) stops the child, reported as the system call it made. The child never talks to the
 GPU or the files the game has open.
 
+### The GPU
+
+The functions that draw reach the GPU through NVN's procs (`runtime/nvn_native.c`), the game's body and libs' port
+alike (libs' through `nvn_ProcList.h`). With `debug.twin` set, the proc table hands out each proc's counted entry, which
+asks `hos_proc_hook` first (`runtime/patch.h`). In the child, `hrhost/twin.cpp` sets that hook and stands in for the GPU
+the same way for both sides:
+
+- A proc that only reads or writes the guest's own objects runs as it is: the getters (`Get`, `Is`), the builders'
+  procs, the state objects' setters (`nvnBlendState...`, `nvnTextureView...` and the like), `nvnMemoryPoolMap` and
+  `nvnBufferMap`. An `Initialize` or `Finalize` never does.
+- Any other proc (recording, submitting, uploading, creating) is not made. The child keeps its name and arguments, and
+  the call returns the stand-in's result: the same for the n-th call of either side, nonzero, so a returned bool is
+  true and a handle is stored the same way.
+- After both ran, the two sides' calls are compared in order, as memory is: a proc of another name, a missing one, or an
+  argument that differs is a difference (`GPU call 3: game nvnCommandBufferBindTexture(...), port ...`), a float
+  argument 2 ulps or fewer from the other's is rounding. The arguments are the ones `nvn_ProcList.h` declares, a 32-bit
+  integer its low 4 bytes; a proc libs never calls is compared by its name and `x0` alone.
+- A pointer argument is compared as an address: what it points to is not read. Two pointers into stacks (the game's
+  locals on the guest's stack, the port's on the host's) count as the same.
+
+What the renderer would have done (its own state, the commands it records) is not run and not compared: the twin checks
+what the function asked of the GPU, not how the renderer carried it out. A call that reaches the renderer some other way
+(`rx_cmd()`, `g_vk`) still makes its system call and stops the child.
+
 ## What counts as a difference
 
 - A byte of guest memory that the game's body and the port leave different, over the pages either wrote. A byte written

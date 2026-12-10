@@ -3,7 +3,9 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <type_traits>
 
+#include "../libs/include/nvn/nvn_ProcList.h"
 #include "../renderer/api/settings.h"
 #include "hos_guest.h"
 
@@ -11,6 +13,12 @@ extern "C" {
 void hos_log(const char* fmt, ...);   // (runtime/hos.h)
 int hos_mem_ranges(uint64_t (*out)[3], int cap);   // (runtime/hos_mem.c)
 extern const uint64_t hos_image_base;   // (gen/hos_image.ll: the image's address in the game)
+/// an NVN proc (runtime/patch.h): with debug.twin every proc is its counted entry, which asks hos_proc_hook first
+struct HosProc {
+    const char* name;
+    volatile int32_t calls, listed;
+};
+extern int (*hos_proc_hook)(HosProc* p, GuestContext* c);   // (1: the call is not made)
 }
 
 namespace hrhost {
@@ -35,6 +43,57 @@ constexpr HostFieldOf kHostFields[] = {
     {"font_glyph_tex_reset", 0, 0xf0, 8, "GlyphTexture: the game's mapped texels, libs' own"},
     {"ui_glyphs_end", 0, 0xf0, 8, "GlyphTexture: the game's mapped texels, libs' own"},
 };
+
+// ---- The GPU's stand-in (docs/twin.md, "The GPU"): in the child, an NVN proc that reaches the GPU is not made but kept
+// (twin::StandIn) and compared between the two sides; the getters, the builders' and the state objects' setters, which
+// only read or write the guest's own objects, run as they are
+
+/// a proc's arguments, as nvn_ProcList.h declares them (libs' procs; another proc is kept with x0 alone)
+struct GpuProc {
+    const char* pName;
+    int count;
+    twin::Arg args[9];
+};
+template <class T>
+constexpr twin::Arg ArgOf() {
+    if constexpr (std::is_pointer_v<T>) return twin::Arg::Ptr;
+    else if constexpr (std::is_floating_point_v<T>) return twin::Arg::F32;
+    else return sizeof(T) <= 4 ? twin::Arg::I32 : twin::Arg::I64;
+}
+template <class R, class... A>
+constexpr GpuProc ProcOf(const char* pName, R (*)(A...)) {
+    return {pName, int(sizeof...(A)), {ArgOf<A>()...}};
+}
+#define TWIN_PROC(result, name, parameters, ...) ProcOf("nvn" #name, static_cast<result(*) parameters>(nullptr)),
+#define TWIN_FLOAT_PROC(name, parameters, ...) ProcOf("nvn" #name, static_cast<void(*) parameters>(nullptr)),
+constexpr GpuProc kGpuProcs[] = {NVN_PROC_LIST(TWIN_PROC) NVN_FLOAT_PROC_LIST(TWIN_FLOAT_PROC) NVN_MIXED_PROC_LIST(TWIN_FLOAT_PROC)};
+#undef TWIN_PROC
+#undef TWIN_FLOAT_PROC
+
+/// a proc the child makes as it is: it reads or writes the guest's own objects, and reaches no GPU
+bool RunsAsItIs(const char* pName) {
+    if (std::strstr(pName, "Initialize") || std::strstr(pName, "Finalize")) return false;
+    static const char* const kParts[] = {"Builder", "Get", "Is", "nvnBlendState", "nvnChannelMaskState", "nvnColorState",
+                                         "nvnDepthStencilState", "nvnMultisampleState", "nvnPolygonState",
+                                         "nvnVertexAttribState", "nvnVertexStreamState", "nvnTextureView"};
+    for (const char* pPart : kParts)
+        if (std::strstr(pName, pPart)) return true;
+    return std::strcmp(pName, "nvnMemoryPoolMap") == 0 || std::strcmp(pName, "nvnBufferMap") == 0;
+}
+
+int StandInForGpu(HosProc* p, GuestContext* pContext) {
+    if (!twin::InChild() || RunsAsItIs(p->name)) return 0;
+    const GpuProc* pProc = nullptr;
+    for (const GpuProc& g : kGpuProcs)
+        if (std::strcmp(g.pName, p->name) == 0) pProc = &g;
+    const uint64_t result = twin::StandIn(p->name, pProc ? pProc->args : nullptr, pProc ? pProc->count : 1, pContext);
+    std::memcpy(reinterpret_cast<unsigned char*>(pContext) + HOS_CTX_X, &result, sizeof result);
+    return 1;
+}
+
+void ChildStart() {
+    hos_proc_hook = StandInForGpu;
+}
 
 /// debug.twin: the labels (a trailing * a prefix) and the samples per function
 struct Choice {
@@ -126,6 +185,7 @@ void Sample(TwinSite& site, uint32_t number, GuestContext* pContext, void (*pGam
     }
     call.pHosts = s_Hosts;
     call.hostCount = hosts;
+    call.pChildStart = ChildStart;
     call.imageGuest = hos_image_base;
     twin::Run(call, s_Out, sizeof s_Out);
     for (char* p = s_Out; *p;) {

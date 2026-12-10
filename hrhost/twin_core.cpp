@@ -57,6 +57,20 @@ unsigned char* s_pBefore;    // each page's bytes before either ran
 unsigned char* s_pGame;      // each page's bytes as the game's body left them
 alignas(16) unsigned char s_Context[0x1000];
 
+/// a GPU-facing call one side made (StandIn)
+struct GpuCall {
+    const char* pName;
+    uint8_t count;       // the arguments kept
+    bool known;          // the arguments' kinds were given (else x0 alone)
+    Arg kinds[8];
+    uint8_t local;       // bit i: argument i points into a stack (the game's guest stack, the port's host stack)
+    uint64_t values[8];
+};
+constexpr uint32_t kMaxGpuCalls = 8192;
+constexpr int kShownGpuCalls = 12;
+GpuCall* s_pGpu[2];
+uint32_t s_GpuCount[2];
+
 void Say(const char* pFormat, ...) __attribute__((format(printf, 1, 2)));
 void Say(const char* pFormat, ...) {
     Shared& s = *s_pShared;
@@ -225,6 +239,49 @@ bool Report(uint64_t page, const unsigned char* g, const unsigned char* p, uint3
     return rounding;
 }
 
+bool OnStack(uint64_t a) {   // (the guest's stack below the call's SP, or a thread's call stack: the skips)
+    for (int i = 0; i < s_pCall->skipCount; i++)
+        if (a - s_pCall->pSkips[i].base < s_pCall->pSkips[i].size) return true;
+    return false;
+}
+
+/// two GPU calls: 0 the same, 1 a float 2 ulps or fewer from the other's (rounding), 2 different. Two pointers into
+/// stacks are the same: the game's locals are on the guest's stack, the port's on the host's (their bytes are not read)
+int CompareGpu(const GpuCall& a, const GpuCall& b) {
+    if (std::strcmp(a.pName, b.pName) != 0 || a.count != b.count || a.known != b.known) return 2;
+    int worst = 0;
+    for (int i = 0; i < a.count; i++) {
+        const uint64_t x = a.values[i], y = b.values[i];
+        if (x == y) continue;
+        if (a.kinds[i] == Arg::Ptr && ((a.local & b.local) >> i) & 1) continue;
+        if (a.kinds[i] != Arg::F32 || !IsNumber(uint32_t(x)) || !IsNumber(uint32_t(y)) || Ulps(uint32_t(x), uint32_t(y)) > 2) return 2;
+        worst = 1;
+    }
+    return worst;
+}
+
+void SayGpu(const GpuCall* p) {
+    if (p == nullptr) {
+        Say("none");
+        return;
+    }
+    Say("%s(", p->pName);
+    for (int i = 0; i < p->count; i++) {
+        const char* pSep = i ? ", " : "";
+        if (p->kinds[i] == Arg::I32) {
+            Say("%s%d", pSep, int32_t(uint32_t(p->values[i])));
+        } else if (p->kinds[i] == Arg::F32) {
+            const uint32_t bits = uint32_t(p->values[i]);
+            float f;
+            std::memcpy(&f, &bits, 4);
+            Say("%s%.9g", pSep, double(f));
+        } else {
+            Say("%s%#llx%s", pSep, (unsigned long long)p->values[i], (p->local >> i) & 1 ? " (a local)" : "");
+        }
+    }
+    Say(p->known ? ")" : ", ...)");
+}
+
 void Sort(uint32_t* pOrder, uint32_t n) {
     for (uint32_t gap = n / 2; gap; gap /= 2)
         for (uint32_t i = gap; i < n; i++)
@@ -241,14 +298,17 @@ void Sort(uint32_t* pOrder, uint32_t n) {
     s_Phase = 0;
     // (the pages' bytes: kept in memory of the child's own, committed as it is touched)
     const size_t store = size_t(kMaxPages) * kPage;
-    void* pMemory = mmap(nullptr, 2 * store + size_t(kMaxPages) * (sizeof(Page) + 2 * sizeof(uint32_t) + sizeof(uint32_t)),
-                         PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    const size_t pageTables = size_t(kMaxPages) * (sizeof(Page) + 2 * sizeof(uint32_t) + sizeof(uint32_t));
+    void* pMemory = mmap(nullptr, 2 * store + pageTables + 2 * size_t(kMaxGpuCalls) * sizeof(GpuCall), PROT_READ | PROT_WRITE,
+                         MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (pMemory == MAP_FAILED) Fail("mmap", uint64_t(errno));
     s_pBefore = static_cast<unsigned char*>(pMemory);
     s_pGame = s_pBefore + store;
     s_pPages = reinterpret_cast<Page*>(s_pGame + store);
     s_pSlots = reinterpret_cast<uint32_t*>(s_pPages + kMaxPages);
     uint32_t* pOrder = s_pSlots + 2 * kMaxPages;
+    s_pGpu[0] = reinterpret_cast<GpuCall*>(static_cast<unsigned char*>(pMemory) + 2 * store + pageTables);
+    s_pGpu[1] = s_pGpu[0] + kMaxGpuCalls;
     struct sigaction action = {};
     action.sa_sigaction = OnSignal;
     action.sa_flags = SA_SIGINFO;
@@ -262,6 +322,7 @@ void Sort(uint32_t* pOrder, uint32_t n) {
     sigprocmask(SIG_UNBLOCK, &unblock, nullptr);
     if (c.contextSize > sizeof s_Context) Fail("the context is larger than a twin keeps", c.contextSize);
     std::memcpy(s_Context, c.pContext, c.contextSize);
+    if (c.pChildStart) c.pChildStart();
     Filter();
     for (int i = 0; i < c.rangeCount; i++)
         if (mprotect(reinterpret_cast<void*>(c.pRanges[i].base), c.pRanges[i].size, PROT_READ) != 0) Fail("mprotect of a range", c.pRanges[i].base);
@@ -313,15 +374,26 @@ void Sort(uint32_t* pOrder, uint32_t n) {
         std::memcpy(&rb, result[1], c.result.bytes < 8 ? c.result.bytes : 8);
         rounding = c.result.reg == 'v' && c.result.bytes == 4 && IsNumber(uint32_t(ra)) && IsNumber(uint32_t(rb)) && Ulps(uint32_t(ra), uint32_t(rb)) <= 2;
     }
+    // (the GPU-facing calls the two made, in order: StandIn)
+    const uint32_t gpuGame = s_GpuCount[0], gpuPort = s_GpuCount[1];
+    const uint32_t gpuMost = gpuGame > gpuPort ? gpuGame : gpuPort, gpuKept = gpuMost < kMaxGpuCalls ? gpuMost : kMaxGpuCalls;
+    uint32_t gpuRuns = 0;
+    for (uint32_t i = 0; i < gpuKept; i++) {
+        const int k = i < gpuGame && i < gpuPort ? CompareGpu(s_pGpu[0][i], s_pGpu[1][i]) : 2;
+        gpuRuns += k != 0;
+        rounding &= k != 2;
+    }
+    char gpu[96] = "";
+    if (gpuMost) snprintf(gpu, sizeof gpu, "; %u GPU calls by the game, %u by the port", gpuGame, gpuPort);
     uint32_t runs = 0, bytes = 0;
     for (int pass = 0; pass < 2; pass++) {
         if (pass == 1) {
-            const Outcome outcome = runs == 0 && !resultDiffers ? Outcome::Same : rounding ? Outcome::Rounding : Outcome::Differs;
+            const Outcome outcome = runs == 0 && !resultDiffers && gpuRuns == 0 ? Outcome::Same : rounding ? Outcome::Rounding : Outcome::Differs;
             if (outcome == Outcome::Same)
-                Say("%s call %u: same (%u pages by the game, %u by the port)\n", c.pLabel, c.number, game, port);
+                Say("%s call %u: same (%u pages by the game, %u by the port%s)\n", c.pLabel, c.number, game, port, gpu);
             else
-                Say("%s call %u: %s: %u runs, %u bytes%s (%u pages by the game, %u by the port)\n", c.pLabel, c.number,
-                    OutcomeName(outcome), runs, bytes, resultDiffers ? ", the result" : "", game, port);
+                Say("%s call %u: %s: %u runs, %u bytes%s%s (%u pages by the game, %u by the port%s)\n", c.pLabel, c.number,
+                    OutcomeName(outcome), runs, bytes, resultDiffers ? ", the result" : "", gpuRuns ? ", GPU calls" : "", game, port, gpu);
             s_pShared->outcome = uint32_t(outcome);
             if (resultDiffers) {
                 Say("  result %c0 (%u bytes): game %#llx, port %#llx", c.result.reg, c.result.bytes, (unsigned long long)ra, (unsigned long long)rb);
@@ -364,6 +436,22 @@ void Sort(uint32_t* pOrder, uint32_t n) {
         }
     }
     if (runs > kShownRuns) Say("  (%u more runs)\n", runs - kShownRuns);
+    for (uint32_t i = 0, shown = 0; i < gpuKept && gpuRuns; i++) {
+        const GpuCall* pGame = i < gpuGame ? &s_pGpu[0][i] : nullptr;
+        const GpuCall* pPort = i < gpuPort ? &s_pGpu[1][i] : nullptr;
+        const int k = pGame && pPort ? CompareGpu(*pGame, *pPort) : 2;
+        if (k == 0) continue;
+        if (shown++ == kShownGpuCalls) {
+            Say("  (more GPU calls differ: %u in all)\n", gpuRuns);
+            break;
+        }
+        Say("  GPU call %u%s: game ", i + 1, k == 1 ? " (rounding)" : "");
+        SayGpu(pGame);
+        Say(", port ");
+        SayGpu(pPort);
+        Say("\n");
+    }
+    if (gpuMost > kMaxGpuCalls) Say("  (%u GPU calls: the first %u compared)\n", gpuMost, kMaxGpuCalls);
     for (int i = 0; i < hostCount; i++) {
         const HostField& h = c.pHosts[i];
         if (std::memcmp(hosts[i], reinterpret_cast<const void*>(h.base), h.size < 64 ? h.size : 64) == 0) continue;
@@ -388,6 +476,40 @@ const char* OutcomeName(Outcome outcome) {
 
 bool InChild() {
     return s_InChild;
+}
+
+uint64_t StandIn(const char* pName, const Arg* pArgs, int count, const GuestContext* pContext) {
+    if (!s_InChild || (s_Phase != 1 && s_Phase != 2)) return 0;
+    const int side = s_Phase - 1;
+    const uint32_t n = s_GpuCount[side]++;
+    if (n < kMaxGpuCalls) {
+        GpuCall& g = s_pGpu[side][n];
+        g = {};
+        g.pName = pName;
+        g.known = pArgs != nullptr;
+        g.count = uint8_t(pArgs == nullptr ? 1 : count < 8 ? count : 8);
+        const unsigned char* pBytes = reinterpret_cast<const unsigned char*>(pContext);
+        // (the port's locals: on this thread's host stack, above this frame)
+        const uint64_t here = reinterpret_cast<uint64_t>(__builtin_frame_address(0));
+        int x = 0, v = 0;
+        for (int i = 0; i < g.count; i++) {
+            const Arg k = pArgs ? pArgs[i] : Arg::Ptr;
+            uint64_t value = 0;
+            if (k == Arg::F32) {
+                uint32_t bits;
+                std::memcpy(&bits, pBytes + HOS_CTX_V + 16 * v++, 4);
+                value = bits;
+            } else {
+                std::memcpy(&value, pBytes + HOS_CTX_X + 8 * x++, 8);
+                if (k == Arg::I32) value = uint32_t(value);
+            }
+            if (k == Arg::Ptr && (OnStack(value) || value - here < (8u << 20))) g.local |= uint8_t(1u << i);
+            g.kinds[i] = k;
+            g.values[i] = value;
+        }
+    }
+    // (the n-th call's result on either side: nonzero, so a bool is true)
+    return 0x7e57000000000001ull | (uint64_t(n) << 8);
 }
 
 Outcome Run(const Call& call, char* pOut, size_t outSize) {

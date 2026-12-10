@@ -44,7 +44,17 @@ struct Call {
     const HostField* pHosts;
     int hostCount;
     uint64_t imageHost, imageGuest, imageSize;   // the image's data, named g_<the game's address>
+    void (*pChildStart)();                 // in the child, before the game's body: the stand-ins set up (null: none)
 };
+
+/// an argument of a GPU-facing call, as the twin compares it: an integer (its low 4 bytes, or 8), a pointer, a float
+enum class Arg : uint8_t { I32, I64, Ptr, F32 };
+
+/// In the child, while the game's body or the port runs: a GPU-facing call that the twin stands in for (twin.cpp: an
+/// NVN proc). The call is not made but kept: its name and the arguments pArgs says (count of them: the integers and
+/// pointers from x0 on, the floats from v0 on; pArgs null: x0 alone). After both ran, the two sides' calls are compared
+/// in order. Returns the stand-in's result, the same for the n-th call of either side
+uint64_t StandIn(const char* pName, const Arg* pArgs, int count, const GuestContext* pContext);
 
 enum class Outcome { Same, Rounding, Differs, Failed };
 
