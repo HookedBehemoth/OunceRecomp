@@ -22,6 +22,26 @@ NVN_PROCS_ALLOWED = {"src/gfx/gfx_NvnBackend.cpp", "include/nvn/nvn_Procs.h"}
 NVN_BACKEND_RE = re.compile(r'#include\s+"nn/gfx/gfx_NvnBackend\.h"|\bNvnCommandBuffer\b|\bGetNvnBackend\b')
 NVN_BACKEND_ALLOWED = {"src/gfx/gfx_NvnBackend.cpp", "include/nn/gfx/gfx_NvnBackend.h"}
 NVN_ANY_RE = re.compile(r'#include\s+"nvn/|\bnvn::')
+# The standard headers that a header under include/ does not read: thousands of lines each, which every translation
+# unit including that header reads too. nn/util/util_MinMax.h, nn/util/util_Math.h and nn/os/os_Atomic.h stand in for
+# the first four; a .cpp that needs the rest reads them itself. The headers that still read one, until it moves into
+# their .cpp files:
+HEAVY_STD_RE = re.compile(r'#\s*include\s*<(algorithm|atomic|bitset|cmath|math\.h|deque|functional|iterator|list|map|memory|'
+                          r'mutex|set|string|string_view|unordered_map|vector)>')
+HEAVY_STD_ALLOWED = {
+    "include/agl/agl_DynamicTexturePlaces.h": {"mutex", "vector"},
+    "include/gsys/gsys_VfxModuleFactory.h": {"string_view"},
+    "include/nn/vfx/vfx_DrawModule.h": {"string_view"},
+    "include/nn/vfx/vfx_EmitterInit.h": {"string_view"},
+    "include/nn/vfx/vfx_GpuHeap.h": {"vector"},
+    "include/nn/vfx/vfx_ModuleFactory.h": {"string_view"},
+    "include/nn/vfx/vfx_Renderer.h": {"string_view"},
+    "include/nn/vfx/vfx_Resource.h": {"string_view"},
+    "include/nn/vfx/vfx_ResourceFile.h": {"string_view", "unordered_map", "vector"},
+    "include/nn/vfx/vfx_System.h": {"string_view"},
+    "include/nn/vfx/vfx_TemporaryBuffer.h": {"string_view"},
+    "include/nn/vfx/vfx_ValueSource.h": {"string_view"},
+}
 
 
 def lint_sources(root: pathlib.Path) -> list[str]:
@@ -48,6 +68,10 @@ def lint_sources(root: pathlib.Path) -> list[str]:
                 in_gfx_or_nvn = rel.parts[1] in ("gfx", "nvn", "ounce") or rel.parts[:3] == ("include", "nn", "gfx")
                 if not in_gfx_or_nvn and NVN_ANY_RE.search(line):
                     errors.append(f"{rel}:{lineno}: [no-nvn-outside-gfx] use nn::gfx instead of nvn")
+                m = HEAVY_STD_RE.search(line) if rel.parts[0] == "include" else None
+                if m and m.group(1) not in HEAVY_STD_ALLOWED.get(rel.as_posix(), set()):
+                    errors.append(f"{rel}:{lineno}: [no-heavy-std-in-headers] <{m.group(1)}> in a header: every file that "
+                                  "includes it reads it (util_MinMax.h, util_Math.h, os_Atomic.h; or include it in the .cpp)")
     return errors
 
 

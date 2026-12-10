@@ -29,8 +29,15 @@ How each part works is in the [reference pages](docs/README.md).
   to fakes.
 - Not allowed, and checked by `libs/tools/lint.py`: hook or delegate structs (`*Hooks`, `*Delegate`), AArch64
   arithmetic shims (`a64::`, `fcvtzs`, `frecpe` and similar), and raw guest addresses (`0x8xxxxxxx`).
-- System and standard library headers and containers are allowed. The library builds with `-fno-exceptions` and
-  `-fno-rtti`.
+- System and standard library headers and containers are allowed in `.cpp` files. A header under `include/` reads
+  none of the heavy standard headers (`<algorithm>`, `<atomic>`, `<bitset>`, `<cmath>`, `<iterator>`, `<memory>`,
+  `<string>`, `<string_view>`, `<vector>`, `<unordered_map>`, `<mutex>` and the other containers): each is
+  thousands of lines that every file including the header reads. In their place: `nn/util/util_MinMax.h`
+  (`nn::util::Min`, `Max`, `Clamp`), `nn/util/util_Math.h` (`nn::util::math::fma`, `sqrt` and the rest of `<cmath>`
+  the libraries use) and `nn/os/os_Atomic.h` (`nn::os::Atomic`, `AtomicRef`, `MemoryOrder`): the compiler's
+  built-ins, as the standard library's own, so the same code. `libs/tools/lint.py` checks it (the rule
+  `no-heavy-std-in-headers`, with the headers that still read one; the lint is to move to Rust, and the rule with it).
+  The library builds with `-fno-exceptions` and `-fno-rtti`.
 - Tests check behaviour, with tolerances for floating-point results; they don't compare bytes against the engine.
 
 ## Build and test
