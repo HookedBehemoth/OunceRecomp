@@ -162,7 +162,9 @@ function, and a `code` row a known target (`-` for none).
    not write on every path fails the build. The error names the header and line.
 
 The inventory is committed, like a lockfile. The step rewrites it only when it changes, so its diff shows each change
-to the boundary. `tools/boundary/census.py` counts its rows (`guest_call`, `replace`, `hook`, `virtual`, `virtual_is`,
+to the boundary. Its `replace`, `hook` and `virtual_default` rows are also ports, and `games/oot/ports.tsv` maps
+them with the f_ citations in libs' comments. `games/oot/vtable_facts.tsv` checks `vtables.txt` and the classes'
+sizes against the image ([the ports map and the vtable checks](ports.md)). `tools/boundary/census.py` counts its rows (`guest_call`, `replace`, `hook`, `virtual`, `virtual_is`,
 `code`, `code_unchecked`, a declaration once, per subsystem of the declaring header).
 
 The libs tests have no game: `libs/meson.build` runs the step with `--stubs` over `libs/include`, and each body it
@@ -202,6 +204,8 @@ function (`meson test -C build/zoo --suite libs test_boundary`). The classifier'
    (`python3 -I tools/boundary/census.py --write`) with it.
 
 To replace a game function with libs' code, annotate libs' declaration of it with `GUEST_REPLACE(label)` (or
-`GUEST_HOOK(label)`) and define it; build, and commit the inventory and the counts the same way.
+`GUEST_HOOK(label)`) and define it; build, and commit the inventory, the counts and the ports map
+(`python3 -I tools/boundary/ports.py --write`) the same way.
 
-Porting the function moves its definition into libs. Then remove `GUEST_CALL`, and the row leaves the inventory.
+Porting the function moves its definition into libs. Then remove `GUEST_CALL`, and the row leaves the inventory. Cite
+the game's function beside the port (`// f_<address>` or its label) so the ports map has it ([ports](ports.md)).

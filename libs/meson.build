@@ -539,3 +539,5 @@ endif
 # (and the deviations registry, games/oot/deviations.tsv: tools/deviations.py; the boundary's counts:
 # tools/boundary/census.py)
 test('lint', python, args: ['-I', files('tools/lint.py'), '--root', meson.current_source_dir(), '--repo', meson.current_source_dir() / '..'], suite: 'libs')
+# (the ports map's and the vtable checks' own tests: tools/boundary/ports.py, vtables.py; docs/ports.md)
+test('boundary_tools', python, args: ['-I', files('../tools/boundary/test_tools.py')], suite: 'libs')

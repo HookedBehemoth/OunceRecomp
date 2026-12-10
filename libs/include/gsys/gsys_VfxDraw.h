@@ -425,7 +425,7 @@ static_assert(sizeof(VfxManager) == 0x1b48);
 void BindNoVfxSystem(nn::vfx::System* pSystem, nn::vfx::CameraBlock& cb);
 /// The engine's (not ported): f_80d33650, the mutex's setup
 void InitVfxManagerMutex(nn::os::MutexType& mutex);
-/// The engine's constants: the block at f_83f04f8c (what it is for is not known), and the manager's name
+/// The engine's constants: the block at g_83f04f8c (what it is for is not known), and the manager's name
 extern const u8 VfxManagerUnk13d8[];
 extern const char VfxManagerName[];
 

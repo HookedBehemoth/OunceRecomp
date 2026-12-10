@@ -1569,6 +1569,7 @@
 80fd6c70 elink_system_ctor               # Deep RE 12: memsets +0x1238..+0x12d8, +0x12e8 h = 1; does not write +0x12ec..+0x12f4
 80fd7080 sead_random_init_tick           # renderer survey: sead::Random::init(): seeds the four xorshift words from nn::os::GetSystemTick (x*0x6c078965+i); 28 call sites
 80fffd10 water_sim_param_ctor             # docs/graphics/water.md "The cUBO": game::gfx::WaterSurfaceSimulationParam defaults (+0x38..+0x68)
+81002bd0 pass_static_shadow_end           # libs/include/gsys/gsys_SunShadow.h StaticShadowDraw::End: (draw, holder) draw_target_end on +0x20; f_836236b0 (convert, blur) when g_83f0f780[mode +0x7fc] > 1; then byte +0x824 (the module's +0xe2c) bit 0 = its bit 1 (bfxil)
 8102f6e0 thread_navmesh_worker_b          # work/assets/native/engine-layers.md
 81031870 vfx_texture_view_register_callback # libs/include/nn/vfx/vfx_System.h (CallTextureViewRegister): gsys' texture view descriptor register, the vfx SystemInfo's values[2] (f_8087b940): (slot out, view, user data)
 81038b90 resource_handle_take_failure     # libs/src/engine/engine_Resource.cpp Handle::TakeFailure (replaced: games/oot/patches/resource.c): the status from the failed unit's flags (+0xc bits 7..15), reported, then resource_handle_unload
@@ -1705,6 +1706,7 @@
 812ae190 vfx_system_wind_calc_override_get # libs/include/nn/vfx/vfx_System.h: ldr [sys+0x940] (only caller Wind's start f_81288400); the engine has no setter and no code stores to +0x940
 812ae1e0 vfx_callback_pass_bind           # hr/port/vfx/system_callbacks.cpp: system list +0x9a0, slot +0x140 with the DrawPass bit
 812afcc0 std_sort_vfx_draw_entries        # zoo/main.cpp; docs/graphics/vfx.md STOPGAP(vfx-tie): the std::sort (introsort) instance over the 16-byte vfx draw entries # ? std::sort by shape only
+812b9c10 vfx_draw_list_add                # libs/include/nn/vfx/vfx_System.h DrawEntryVector::Add: (vector, entry) a 16-byte entry pushed; when full, twice the capacity from the allocator at +0x20 (+0x18, align 8), the entries copied, the old block freed (+0x10); returns the new entry; from vfx_draw_list_build
 812bb500 util_hash64_block                # hr/renderer.cpp: a 64-bit hash over (x0 data, x1 length) in 64-byte blocks (FarmHash / CityHash-style constants 0x9ae16a3b2f90404f); hashes the vfx view param # ? which variant
 812bb860 vfx3_pool_heap_init              # the deleted claims-era patches/vfx_particles.c: a Vfx3 pool and its heap: memory from x2, the pool over it (+0x38 memory, +0x40 size, +0x204 flags), the heap's allocator over all of it
 812bc110 vfx_curl_noise_staging           # work/assets/native/block-linear.md: "CopyImageToBuffer", CurlNoiseStaging

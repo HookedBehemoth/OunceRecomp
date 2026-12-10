@@ -25,6 +25,8 @@ new to the code.
 - [What the lifter emits](lifter-output.md): the code a guest instruction becomes.
 - [Write a patch](patches.md): run host code at a guest instruction or replace a function.
 - [The typed boundary](boundary.md): game functions called from libs and hrhost through annotated C++ declarations.
+- [The ports map and the vtable checks](ports.md): which game functions libs ports, and the image's facts about the
+  vtables and the class sizes libs mirrors.
 - [Build and iterate on the lifter](lifter-build.md): lift or build, caching, inspection and checks.
 - [Pessimizations and constraints](lifter-costs.md): known costs and the rules that keep the output correct.
 - [Open lifter work](lifter-open-work.md): the queue of output improvements.

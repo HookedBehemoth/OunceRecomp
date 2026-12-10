@@ -61,11 +61,13 @@ def main() -> int:
     errors = lint_sources(args.root)
     if args.repo is not None:
         errors += deviations.check(args.repo, write_stubs=args.write_stubs)
-        # (the boundary's counts against tools/boundary/counts.tsv: none may grow)
-        spec = importlib.util.spec_from_file_location("census", args.repo / "tools/boundary/census.py")
-        census = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(census)
-        errors += census.check(args.repo)
+        # (the boundary's counts against tools/boundary/counts.tsv: none may grow; the ports map, games/oot/ports.tsv,
+        # and its citations; the vtables against the game's image, games/oot/vtable_facts.tsv: docs/ports.md)
+        for name in ("census", "ports", "vtables"):
+            spec = importlib.util.spec_from_file_location(name, args.repo / f"tools/boundary/{name}.py")
+            tool = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(tool)
+            errors += tool.check(args.repo)
 
     if errors:
         for err in errors:
