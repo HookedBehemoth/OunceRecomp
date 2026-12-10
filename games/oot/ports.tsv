@@ -1213,6 +1213,7 @@ address	label	how	symbol	file
 831f9f40	-	citation	gsys::EnvStars::Update	libs/include/gsys/gsys_WorldEnv.h
 831fb020	scene_water_push_splash	citation+replace	gsys::WaterPushes::PushSplash	libs/include/gsys/gsys_PushQueues.h
 831fb3b0	-	citation	gsys::WaterVolumeItem::FindBody	libs/include/gsys/gsys_Water.h
+834211c0	ui_option_screen_build_rows	hook	hrhost::AddSettingsRows	hrhost/game_options.h
 834378d0	-	citation	gsys::EnvBaseSource::Update	libs/include/gsys/gsys_EnvBaseSource.h
 834378d0	-	citation	gsys::UpdateEnvValueSources	libs/include/gsys/gsys_EnvValues.h
 8348c920	frame_wait_vsync	citation	agl::DisplayFrame::WaitVsync	libs/include/agl/agl_DisplayFrame.h

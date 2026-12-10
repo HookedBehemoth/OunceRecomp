@@ -587,7 +587,7 @@
 803ed930 wm_env_scene_apply               # docs/graphics/injection.md "The environment at the seam": (wm env, frame input): on its first frame applies the env set the wm env names (virtual +0x178) to the Main scene; scene_env_wm_apply each frame
 803edb40 wm_world_param_select            # docs/graphics/injection.md "The environment at the seam": (wm, name): loads Work/WorldMgr/WorldParam/<name>.game__wm__WorldParam.gyml when the name changes; the wm env object [wm+0x578]
 803f2d60 model_group_walk_list_add        # docs/graphics/injection.md "Who puts a group in the walk lists": (g) if (g+0x241 & 3) == 0, w[g+0x20] > 0, [[g+0x60]+0x3200] bit 0: appends g to list b[g+0x24a] (count +0x3240+0x10k, cap +0x3244, array +0x3248), g+0x241 |= 2
-80424760 gamedata_struct_get_enum_b       # games/oot/patches/option_rows.c: (mgr, &out hash, &handle, member hash): refuses member 0 # ?
+80424760 gamedata_struct_get_enum_b       # hrhost/game_options.h: (mgr, &out hash, &handle, member hash): refuses member 0 # ?
 80425950 ubo_shadow_cascade_write         # docs/graphics/blocks-camera.md: the camera block's sun-shadow members: m7 (4 cascade matrices x inverse view), m8 splits, m9, m10, m11 (0x40 from +0xda0), m25 (0x4b0 stack image) # ? the module's name
 80426710 ubo_projection_tex_write         # docs/graphics/blocks-camera.md: the camera block's m5 (two view-to-texture projective 3x4s for gsys_projection0/1) and m6 # ? only the member-table loads read
 8042cd20 frame_end_wait_and_gate          # docs/direct/frame-loop.md: frame end: frame callback, fence and window/vsync waits, the CPU gate signal (tail call); sleeps only without a present
@@ -1166,7 +1166,7 @@
 809ccbc0 shadow_module_init               # (A, views, ..., heap holder) from job_list_build_b: with cfg+0xa40 == 1 depth_shadow_set_init, then per view A+0x360 |= 1 << v and F+0x2b0 = cfg byte +0x1bb8 != 0 ? 2 : 1 (0x809ccc64..0x809cccb0)
 809cdb90 depth_shadow_set_init           # hr/port/shadow/depth_shadow_set_init.h: (set = A+0x240, views, cfg [A+8], A, heap) once per module: A+0x2a8 + 8k = cfg "depth_shadow_refvalue_threshold_%d" (+0x1c78 + 0x40k, default -1.0; cull_cpu_shapes' cascade skip limits), A+0x2ac + 8k the calc types; per F: cascade count clamp(cfg+0x1d98, 1, F+0x388), splits / margins, delegate
 809d0690 lens_flare_draw  # libs: LensFlare::Draw
-809d3ba0 gamedata_struct_set_enum         # games/oot/patches/option_rows.c: (mgr, value hash, &handle, member hash): refuses member 0
+809d3ba0 gamedata_struct_set_enum         # hrhost/game_options.h: (mgr, value hash, &handle, member hash): refuses member 0
 809d3eb0 gamedata_struct_handle           # agent/gameui game-ui.md, not re-read: (mgr, &handle, hash of the struct's name)
 809d78c0 sead_string_find_index # libs/include/sead/sead_SafeString.h SafeString::findIndex (GUEST_REPLACE): (string, other) the first index the other is at, -1 when none (lengths bounded at 0x400000; comparen per index, its result register only read after a step that set it)
 809d79d0 sead_file_device_mgr_try_open # libs/src/sead/sead_FileDevice.cpp FileDeviceMgr::TryOpen (GUEST_REPLACE): (mgr, handle, path, flag, div size) the path's device (by its drive, sead_file_device_mgr_find_device) opens the path without its drive (a 0x100 FixedSafeString) with sead_file_device_try_open
@@ -2169,14 +2169,14 @@
 832ee450 seq_clear_texture_cache_all      # docs/direct/texture-streaming.md: INFERRED: SeqOneShotClearTextureCacheAll
 832f3820 gpu_scratch_blocks_create        # games/oot/patches/pools.c: GPU scratch blocks (20 MB, 2.4 MB, 0x233000 x3) reached through stored addresses; the CPU writes parts # ? what system
 8330c570 seq_update_static_depth_shadow   # docs/graphics/shadows.md "The depth bias": SeqOneShotUpdateStaticDepthShadow's virtual: env b+0x11a6 = 1, b+0xe42 = 1
-833195c0 seq_query_selected_option_type # games/oot/patches/option_rows.c: SeqQueryGetSelectedOptionType: the Options screen's +0x370 (through f_802f1340) as a float
+833195c0 seq_query_selected_option_type # hrhost/game_options.h: SeqQueryGetSelectedOptionType: the Options screen's +0x370 (through f_802f1340) as a float
 8338f5a0 model_scene_create_args_init     # docs/graphics/injection.md "The environment at the seam": (args, name -> +0x48, env file -> +0x78, ?, first env set -> +0xa8, index -> +0xc, ?)
 83398530 tera_drawable_precull            # hr/port/terrain/precull.cpp (also hr/terrain.cpp): the deformable drawable's vfunc +0x38: tera_view_mask_build for one (tera view, view, camera record); O only for record 0
 833ac950 ui_serialize_capture_b           # work/assets/native/block-linear.md: ui::SerializeCapture
-833b98f0 ui_option_set_read_members       # games/oot/patches/option_rows.c: the OptionSet reader: OptionType, ButtonType, IsCheckDisplayGameData, CheckGameData
-833bc5a0 ui_option_table_shown_count      # games/oot/patches/option_rows.c: rows whose CheckGameData is unset or true
-833bc630 ui_option_table_shown_row        # games/oot/patches/option_rows.c: (table, n): the n-th shown row (0x28 bytes)
-833bc790 ui_option_table_row_of_type      # games/oot/patches/option_rows.c: (table, OptionType)
+833b98f0 ui_option_set_read_members       # hrhost/game_options.h: the OptionSet reader: OptionType, ButtonType, IsCheckDisplayGameData, CheckGameData
+833bc5a0 ui_option_table_shown_count      # hrhost/game_options.h: rows whose CheckGameData is unset or true
+833bc630 ui_option_table_shown_row        # hrhost/game_options.h: (table, n): the n-th shown row (0x28 bytes)
+833bc790 ui_option_table_row_of_type      # hrhost/game_options.h: (table, OptionType)
 833eec50 ui_option_button_row_bind        # agent/gameui game-ui.md, not re-read: its animations IsChanged, Type, CursorLoop
 833eed10 ui_option_button_row_setup       # agent/gameui game-ui.md, not re-read: (row, table entry, flag)
 833eef10 ui_option_amiibo_usable          # agent/gameui game-ui.md, not re-read # ?
@@ -2184,11 +2184,11 @@
 833ef080 ui_option_button_row_refresh     # agent/gameui game-ui.md, docs/direct/terrain-texels.md: the state text again (ZeldaNote_%02d / IsUseAmiibo_%02d into T_Text_00 through ui_layout_set_bound_text) # ? every frame in the Options screen: inferred from a probe of the setter
 833ef2a0 ui_option_button_row_decide      # agent/gameui game-ui.md, not re-read: A on a Button row
 833ef430 ui_option_choice_row_bind        # agent/gameui game-ui.md, not re-read
-833ef590 ui_option_choice_row_setup       # games/oot/patches/option_rows.c (hooked): (row, table entry, flag): title, the stored choice's index, arrows
-833ef7f0 ui_option_choice_row_set_text    # games/oot/patches/option_rows.c (hooked): T_Text_00 from <name>_<index>
+833ef590 ui_option_choice_row_setup       # hrhost/game_options.h (GUEST_WRAP): (row, table entry, flag): title, the stored choice's index, arrows
+833ef7f0 ui_option_choice_row_set_text    # hrhost/game_options.h (GUEST_WRAP): T_Text_00 from <name>_<index>
 833ef950 ui_option_choice_row_focus       # agent/gameui game-ui.md, not re-read
-833ef990 ui_option_choice_row_decide      # games/oot/patches/option_rows.c
-833efbd0 ui_option_choice_row_step        # games/oot/patches/option_rows.c: (row, left): the index moved, the choice's hash written to OptionData
+833ef990 ui_option_choice_row_decide      # hrhost/game_options.h
+833efbd0 ui_option_choice_row_step        # hrhost/game_options.h: (row, left): the index moved, the choice's hash written to OptionData
 833efe40 ui_option_toggle_row_bind        # agent/gameui game-ui.md, not re-read
 833eff40 ui_option_toggle_row_button      # agent/gameui game-ui.md, not re-read: the row's button object
 833eff50 ui_option_toggle_row_setup       # agent/gameui game-ui.md, not re-read: (row, table entry, flag, first)
@@ -2197,17 +2197,17 @@
 833fda00 ui_key_items_refresh             # (found for the menus' mouse, since removed): (screen, key buffer): the page's refresh
 833fdaa0 ui_key_items_cursor              # (found for the menus' mouse, since removed): places the page's cursor
 834210e0 ui_option_screen_dtor            # agent/gameui game-ui.md, not re-read
-834211c0 ui_option_screen_build_rows      # games/oot/patches/option_rows.c (hooked): vtable 0x84c0f108 +0x2f0: a row per shown table entry, template parts cloned by ButtonType
+834211c0 ui_option_screen_build_rows      # hrhost/game_options.h (GUEST_HOOK): vtable 0x84c0f108 +0x2f0: a row per shown table entry, template parts cloned by ButtonType
 83422880 ui_option_screen_sync_amiibo     # agent/gameui game-ui.md, not re-read: OptionData flags before the rows are read # ?
 83422960 ui_option_screen_place_rows      # agent/gameui game-ui.md, not re-read: vtable +0x2e8: binds the rows' animations, the slide area, the scroll bar, the rows' spacing
-83422f20 ui_option_screen_load_values     # games/oot/patches/option_rows.c: vtable +0x310: every row set up from the table and OptionData, the first focus, the help line
-834231d0 ui_option_screen_set_caption     # games/oot/patches/option_rows.c (hooked): (screen, OptionType): T_Caption_00 from <name>_Caption
+83422f20 ui_option_screen_load_values     # hrhost/game_options.h: vtable +0x310: every row set up from the table and OptionData, the first focus, the help line
+834231d0 ui_option_screen_set_caption     # hrhost/game_options.h (GUEST_WRAP): (screen, OptionType): T_Caption_00 from <name>_Caption
 83423390 ui_option_screen_set_guide_icon  # agent/gameui game-ui.md, not re-read: (screen, index, key): a footer prompt's icon
 83423420 ui_option_screen_refocus         # agent/gameui game-ui.md, not re-read: vtable +0x320: the focus back on the kept row # ?
 83423570 ui_option_screen_apply_on_close  # agent/gameui game-ui.md, not re-read: vtable +0x330: amiibo off and DisplayMode applied from OptionData # ?
 834236a0 ui_option_screen_input           # agent/gameui game-ui.md, not re-read: vtable +0x300: left/right on the focused choice or toggle row, then the list's scroll
 83423f00 ui_option_screen_on_focus        # agent/gameui game-ui.md, not re-read: vtable +0x170: (screen, button): rows' focus animations, the help line
-83424190 ui_option_screen_on_decide       # games/oot/patches/option_rows.c: vtable +0x190: (screen, button): the row's own decide, the selected OptionType at +0x370
+83424190 ui_option_screen_on_decide       # hrhost/game_options.h: vtable +0x190: (screen, button): the row's own decide, the selected OptionType at +0x370
 834243c0 ui_option_screen_clip_rect       # agent/gameui game-ui.md, not re-read: vtable +0x40: a rectangle kept inside the slide area # ?
 83424720 ui_option_screen_class_name      # agent/gameui game-ui.md, not re-read: "UISystemOptionScreen"
 8342a460 map_player_pos                   # work/assets/native/engine-layers.md: map player pos

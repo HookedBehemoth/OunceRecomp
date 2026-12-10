@@ -104,6 +104,13 @@ void hr_host_spine_render_job(void *queue, void *holder, void *pool, const void 
     X(uint32_t, hr_host_local_shadow_rounding, (void), ()) \
     X(float, hr_host_local_shadow_scale, (void), ()) \
     X(void, hr_host_fatal, (const char* pMessage), (pMessage)) \
+    /* the settings the Options screen's rows of ours show (hrhost/game_options.cpp): a setting_id, a hos_upscaler */ \
+    X(int64_t, hr_host_setting_int, (uint32_t id), (id)) \
+    X(void, hr_host_setting_write_int, (uint32_t id, int64_t value), (id, value)) \
+    X(uint32_t, hr_host_upscaler_allows, (uint32_t kind, float scale), (kind, scale)) \
+    X(uint32_t, hr_host_upscaler_get, (void), ()) \
+    X(void, hr_host_upscaler_set, (uint32_t kind), (kind)) \
+    X(float, hr_host_render_scale_chosen, (void), ()) \
     /* the texture manager's events for the back end (games/oot/patches/texdata.c; libs/include/agl/agl_TextureData.h) */ \
     X(uint32_t, hr_host_texture_load, (void* pData, const void* pTexels, uint32_t madeByGame), (pData, pTexels, madeByGame)) \
     X(void, hr_host_texture_initialized, (void* pData, const void* pTexels, uint32_t madeByGame), (pData, pTexels, madeByGame)) \

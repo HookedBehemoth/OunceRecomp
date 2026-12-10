@@ -520,6 +520,12 @@ replace	ui_constants_write	0x8155e9c0	none x8	x0,x1,x2,x8	0	ui2d::PaneConstants:
 replace	ui_effect_constants	0x815419c0	none	x0,x1,w2	0	ui2d::Effects::WriteConstants	void(ui2d::ConstantRing &, int)	libs/include/ui2d/ui2d_Effects.h:111
 replace	ui_glyphs_end	0x8152f430	none	x0,x1	0	ui2d::GlyphTexture::End	void(const ui2d::GlyphTexture::EndInfo &)	libs/include/ui2d/ui2d_GlyphTexture.h:144
 replace	ui_layout_draw	0x802f3ae0	none	x0,x1,x2	0	ui2d::LayoutLayerDrawer::Draw	void(const ui2d::ItemDrawInfo &, nn::gfx::CommandBuffer &) const	libs/include/ui2d/ui2d_LayerDraw.h:71
+guest_call	ui_layout_set_bound_text	0x80a87d30	none	x0,x1,x2,x3,x4	0	hrhost::SetBoundText	void(hrhost::UiLayout *, const char *, const hrhost::MessageRef *, unsigned long, unsigned long)	hrhost/game_options.h:82
+wrap	ui_option_choice_row_set_text	0x833ef7f0	none	x0	0	hrhost::SetSettingsRowText	void(hrhost::ChoiceRow *, engine::Original<void (hrhost::ChoiceRow *)>)	hrhost/game_options.h:95
+guest_call	ui_option_choice_row_setup	0x833ef590	none	x0,x1,w2	0	hrhost::CallChoiceRowSetup	void(hrhost::ChoiceRow *, const hrhost::OptionRow *, unsigned int)	hrhost/game_options.h:86
+wrap	ui_option_choice_row_setup	0x833ef590	none	x0,x1,w2	0	hrhost::SetUpSettingsRow	void(hrhost::ChoiceRow *, const hrhost::OptionRow *, unsigned int, engine::Original<void (hrhost::ChoiceRow *, const hrhost::OptionRow *, unsigned int)>)	hrhost/game_options.h:91
+hook	ui_option_screen_build_rows	0x834211c0	none	x0,x1	0	hrhost::AddSettingsRows	engine::PatchResult(hrhost::OptionScreen *, hrhost::OptionRowsArg *)	hrhost/game_options.h:89
+wrap	ui_option_screen_set_caption	0x834231d0	none	x0,x1	0	hrhost::SetSettingsCaption	void(hrhost::OptionScreen *, unsigned long, engine::Original<void (hrhost::OptionScreen *, unsigned long)>)	hrhost/game_options.h:97
 replace	ui_picture_masks	0x81519e90	none	x0,x1	0	ui2d::Picture::WriteMasks	void(ui2d::ConstantRing &)	libs/include/ui2d/ui2d_Picture.h:54
 replace	ui_ring_empty	0x8156abc0	none	x0	0	ui2d::ConstantRing::Empty	void()	libs/include/ui2d/ui2d_Constants.h:30
 replace	ui_scratch_empty	0x8156ab70	none	x0	0	ui2d::ConstantMemory::Scratch::Empty	void()	libs/include/ui2d/ui2d_Constants.h:48
