@@ -128,7 +128,7 @@ const TOOL_HELP: &str = "ounce tool <command> ...
                                        two measurements: a time or the memory grown by more than --fail (25) percent
                                        fails, by more than --warn (10) warns; sizes warn; times are judged only on the
                                        same CPU and jobs
-  build <out dir> [--module <hookshot_hrhost.so>] --ffmpeg <dir> --game <dir> --obj <dir> [-j N] [--cache <dir>] [--version <text>]
+  build <out dir> --ffmpeg <dir> --game <dir> --obj <dir> [-j N] [--cache <dir>] [--version <text>]
         [--check <obj dir>] [--gen <lift dir> [--gen-parts]] [--map <file>] [--progress] [--root <dir>] [--exefs <dir>]
         [--dump <file.nup|folder> [--title <t>] [--dump-dir <dir>]] [--no-textures] [--quality fast|high] [--shaders]
         [--sysroot <dir>] [--sdl <libSDL3.so.0>]
@@ -466,7 +466,7 @@ fn link_cmd(args: &[String]) {
     let dir = out.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
     let order = order.map(|b| link::order_file(&b, dir).unwrap_or_else(|e| fail(e)));
     let root = ounce_core::games::root().unwrap_or_else(|e| fail(e));
-    let x = link::Exe { out, map: map.as_deref(), objects: &objects, order: order.as_deref(), libs: &libs, exports: &[] };
+    let x = link::Exe { out, map: map.as_deref(), objects: &objects, order: order.as_deref(), libs: &libs };
     #[cfg(windows)]
     let a = link::exe_args_windows(&x, &windows::msvc().lib);
     #[cfg(not(windows))]
@@ -583,7 +583,6 @@ fn build(args: &[String]) {
     let (mut cjobs, mut out, mut check) = (jobs, None::<PathBuf>, None::<PathBuf>);
     let (mut cache_dir, mut version) = (None::<PathBuf>, None::<String>);
     let mut sysroot_dir = None::<PathBuf>;
-    let mut module = None::<PathBuf>;
     let (mut gen, mut gen_parts, mut progress) = (None::<PathBuf>, false, false);
     let (mut dump_src, mut dump_dir, mut title) = (None::<PathBuf>, None::<PathBuf>, None::<String>);
     let mut settings = ounce_tex::convert::Settings::FAST;
@@ -596,7 +595,6 @@ fn build(args: &[String]) {
         match a.as_str() {
             "-j" => cjobs = val().parse().unwrap_or_else(|_| fail("-j N")),
             "--check" => check = Some(val().into()),
-            "--module" => module = Some(val().into()),
             "--static-lib" => static_libs.push(val()),
             "--ffmpeg" => ffmpeg = Some(val().into()),
             "--cache" => cache_dir = Some(val().into()),
@@ -693,11 +691,6 @@ fn build(args: &[String]) {
     println!("build: {version}; {cjobs} jobs, the memory gate {}", if std::env::var("OUNCE_MEM_GATE").is_ok_and(|v| v == "0") { "off" } else { "on" });
     compile::init().unwrap_or_else(|e| fail(e));
     let game = ounce_lift::game::Game::load(&run.opts.game).unwrap_or_else(|e| fail(e));
-    // (what the executable exports: only needed when dynamically linking hookshot_hrhost.so)
-    let mut exports = Vec::new();
-    if module.is_some() {
-        exports.extend(link::module_exports(&root, game.image_symbols.as_deref(), game.boundary.as_deref()).unwrap_or_else(|e| fail(e)));
-    }
     // (the host's C at LLVM's defaults, then the runtime at its two -mllvm options, then the lift and its compile)
     stage("host", "compiling the host's C");
     let t = Instant::now();
@@ -744,7 +737,7 @@ fn build(args: &[String]) {
     let ffmpeg_libs: &[&str] = if cfg!(windows) { &windows::FFMPEG_LIBS } else { &ffmpeg::LIBS };
     let mut libs: Vec<String> = static_libs;
     libs.extend(ffmpeg_libs.iter().map(|l| ffmpeg.join("lib").join(l).to_string_lossy().into_owned()));
-    let x = link::Exe { out: &exe, map: Some(&map), objects: &objects, order: order.as_deref(), libs: &libs, exports: &exports };
+    let x = link::Exe { out: &exe, map: Some(&map), objects: &objects, order: order.as_deref(), libs: &libs };
     stage("link", "linking");
     let t = Instant::now();
     let linked = if cfg!(windows) {
@@ -765,8 +758,6 @@ fn build(args: &[String]) {
     println!("linked {} ({} MB, {n} functions named) in {:.1} s", out.join(&game.exe).display(), std::fs::metadata(&exe).map_or(0, |m| m.len() >> 20), t.elapsed().as_secs_f64());
     // (the folder the game runs from: the image beside the executable, where hos_main.c looks without an argument)
     let mut installs: Vec<(PathBuf, PathBuf)> = vec![(obj.join("image.bin"), out.join("image.bin"))];
-    // (the translated frame, for a game that runs with it)
-    installs.extend(module.iter().map(|m| (m.clone(), out.join(commands::MODULE))));
     // (a release's SDL, which the game loads from beside itself before the system's; on Windows always, with FFmpeg's DLLs)
     installs.extend(sdl_lib.iter().map(|l| (l.clone(), out.join(if cfg!(windows) { windows::SDL_DLL } else { sdl::LIB }))));
     if cfg!(windows) {

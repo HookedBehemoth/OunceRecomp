@@ -1,6 +1,6 @@
 # The engine libraries (libs/): the game's renderer code as typed C++ shaped like the engine's own libraries (nn::util,
 # nn::gfx, nn::g3d, nn::vfx, sead, agl, gsys, tera). Headers as "nn/...", "sead/...", "agl/..." from libs/include.
-# Built for hookshot_hrhost.so (hrhost/); its tests and lint run under `meson test --suite libs`.
+# Linked into the game's executable with hrhost/; its tests and lint run under `meson test --suite libs`.
 nn_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-DNDEBUG', '-ffunction-sections', '-fdata-sections', '-fno-exceptions', '-fno-rtti',
                              '-Wall', '-Wextra', '-Wpedantic', '-Werror',
                              # (offsetof on the engine's non-standard-layout classes: fixed by the ABI; as Atmosphère)

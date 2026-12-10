@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""weak_check.py <libs.a> <link map> <allowed.txt> [--name <what was linked>] [--copy <linked> <out>]
+"""weak_check.py <libs.a> <link map> <allowed.txt> [--name <what was linked>]
                 [--undefined <linked executable> <undefined_allowed.txt>]
 
 libs has weak versions of engine functions that the rest of the link should define. Where nothing does, the linker uses
 the weak one without a word. This fails when the link (read from its map, made with --gc-sections) kept one that
 allowed.txt does not list, and when allowed.txt lists one that it no longer keeps. Run on the game's executable, which
-links libs statically, after its link (ounce build: ounce/builder/src/commands.rs), and as the last step of building
-hookshot_hrhost.so (hrhost/meson.build), which --copy installs once it passes. The weak bodies that remain are
+links libs statically, after its link (ounce build: ounce/builder/src/commands.rs). The weak bodies that remain are
 deviations: games/oot/deviations.tsv, kind weak-default.
 
 --undefined checks the other way round, on a link that is not loaded beside the executable (the executable itself): a
@@ -15,7 +14,7 @@ header's IMAGE_ALIAS should name) is 0 at run time, without a word from the link
 weak symbol in the linked file's symbol table) always fails. One in code the link drops (--gc-sections, or an archive
 member it never pulls in) fails unless undefined_allowed.txt lists it: a port not yet wired into the game. A name that
 list holds and the link now defines, or libs no longer refers to, fails too, so the list only shrinks."""
-import argparse, os, re, shutil, subprocess, sys
+import argparse, os, re, subprocess, sys
 
 ELF_WEAK = "WEAK"
 
@@ -129,8 +128,7 @@ def main():
     p.add_argument("libs")
     p.add_argument("link_map")
     p.add_argument("allowed")
-    p.add_argument("--name", default="hookshot_hrhost.so")
-    p.add_argument("--copy", nargs=2, metavar=("LINKED", "OUT"))
+    p.add_argument("--name", default="the link")
     p.add_argument("--undefined", nargs=2, metavar=("LINKED", "ALLOWED"))
     a = p.parse_args()
     libs, link_map, allowed_path = a.libs, a.link_map, a.allowed
@@ -158,12 +156,7 @@ def main():
     if a.undefined:
         errors += undefined_errors(libs, a.undefined[0], a.undefined[1], demangle)
     if errors:
-        if a.copy and os.path.exists(a.copy[1]):
-            os.remove(a.copy[1])
         sys.exit(f"{a.name}: " + f"\n{a.name}: ".join(errors))
-    if a.copy:
-        shutil.copy2(*a.copy)
-        os.utime(a.copy[1])
     print(f"{a.name}: no weak body of libs' is linked beyond {os.path.basename(allowed_path)}'s {len(allowed)}")
     if a.undefined:
         print(f"{a.name}: every weak reference of libs' is defined, but {os.path.basename(a.undefined[1])}'s unlinked ones")

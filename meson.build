@@ -70,7 +70,7 @@ subdir('third_party/zstd')
 subdir('third_party/sirit')
 subdir('third_party/eden')
 subdir('renderer')
-# (the translated frame: the engine libraries (libs/) and hookshot_hrhost.so (hrhost/), the module a game's build ships)
+# (the translated frame: the engine libraries (libs/) and hrhost/, archives the game's executable links)
 if not windows
   # (ounce tool boundary: the bodies of the GUEST_CALL declarations, in this process's clang; docs/boundary.md)
   ounce_prog = find_program(get_option('ounce') != '' ? get_option('ounce') : root / 'ounce/target/release/ounce', required: false)

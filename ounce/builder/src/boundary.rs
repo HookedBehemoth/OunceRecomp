@@ -987,7 +987,7 @@ pub fn cpp(decls: &[Decl], stubs: bool, twin: bool) -> String {
     }
     s.push('\n');
     for f in &fns {
-        let _ = writeln!(s, "HRHOST_GAME_FN void {f}(struct GuestContext *);");
+        let _ = writeln!(s, "extern \"C\" void {f}(struct GuestContext *);");
     }
     let mut sorted: Vec<&Decl> = decls.iter().collect();
     sorted.sort_by(|a, b| (a.is_patch(), &a.symbol, &a.at).cmp(&(b.is_patch(), &b.symbol, &b.at)));
@@ -1450,7 +1450,7 @@ mod tests {
         resolve(&mut d, Some(&read_labels("80713fc0 owner_model_get\n")), Some(&vt)).unwrap();
         assert!(body(&d[0]).contains("if (code == reinterpret_cast<uint64_t>(&f_owner_model_get)) return this->GetOwnModel(a0);"));
         assert!(inventory(&d).contains("virtual_default\towner_model_get\t0x80713fc0\tx0\tx0,w1\t"));
-        assert!(cpp(&d, false, false).contains("HRHOST_GAME_FN void f_owner_model_get(struct GuestContext *);"));
+        assert!(cpp(&d, false, false).contains("extern \"C\" void f_owner_model_get(struct GuestContext *);"));
         assert!(!cpp(&d, false, false).contains("f_0x100"));
         let st = cpp(&d, true, false);
         assert!(st.contains("[[gnu::weak]] auto gsys::Owner::GetModel(std::type_identity_t<int> a0) const -> std::type_identity_t<const gsys::Model *> {\n    std::fprintf(stderr, \"a call of the game's code: %s\\n\", \"gsys::Owner::GetModel\");\n    std::abort();"), "{st}");
@@ -1512,7 +1512,7 @@ mod tests {
         assert!(t.contains("static void hos_port_t_draw(GuestContext* pContext) {\n    hrhost::PatchEntry entry(pContext);"), "{t}");
         assert!(t.contains("extern \"C\" void hos_replace_t_draw(GuestContext* pContext) {\n    static hrhost::TwinSite s_Site{\"t_draw\", {'x', 1}};\n    hrhost::Twin(s_Site, pContext, hos_orig_t_draw, hos_port_t_draw);\n}"), "{t}");
         let tc = cpp(&d, false, true);
-        assert!(tc.contains("#include \"twin.h\"") && tc.contains("HRHOST_GAME_FN void hos_orig_t_draw(struct GuestContext *);"), "{tc}");
+        assert!(tc.contains("#include \"twin.h\"") && tc.contains("extern \"C\" void hos_orig_t_draw(struct GuestContext *);"), "{tc}");
         assert!(!cpp(&d, false, false).contains("hos_orig_t_draw") && !cpp(&d, false, false).contains("twin"));
         // (a hook: its result in an engine::HookResult<T>&, the game's body after it unless it replaced it)
         let hook = "decl\thookshot.hook:t_view\thrhost::View\t/r/hrhost/p.h\t4\t-\t0\t0\t0\nparam\tvoid *\tint\t8\t8\t0\t0\nhookresult\tint\tint\t4\t4\t0\t0\nresult\tengine::PatchResult\tint\t4\t4\t0\t0\n";
@@ -1520,7 +1520,7 @@ mod tests {
         assert_eq!((h[0].registers(), h[0].result_regs.as_str(), h[0].signature()), (vec!["x0".to_string()], "w0", "engine::PatchResult(void *, engine::HookResult<int> &)".to_string()));
         let e = patch_entry(&h[0], false);
         assert!(e.contains("engine::HookResult<int> result;\n    if (hrhost::View(entry.Whole<std::type_identity_t<void *>>(0), result) == engine::PatchResult::Replace) {\n        entry.SetWhole<std::type_identity_t<int>>(result.value);\n        return;\n    }\n    hos_orig_t_view(pContext);"), "{e}");
-        assert!(cpp(&h, false, false).contains("HRHOST_GAME_FN void hos_orig_t_view(struct GuestContext *);"));
+        assert!(cpp(&h, false, false).contains("extern \"C\" void hos_orig_t_view(struct GuestContext *);"));
         // (a hook of a function without a result: the game's result is none, not the hook's own)
         let v = parse_scan(&hook.replace("hookresult\tint\tint\t4\t4\t0\t0\n", ""), root).unwrap();
         assert_eq!((v[0].result_regs.as_str(), v[0].indirect), ("none", false));
@@ -1555,7 +1555,7 @@ mod tests {
         assert!(e.contains("static_assert(std::is_same_v<engine::Original<bool (gsys::Movie *, const char *, float)>, engine::Original<bool(gsys::Movie *, const char *, float)>>"), "{e}");
         assert!(e.contains("entry.SetWhole<std::type_identity_t<bool>>(entry.Whole<gsys::Movie*>(0)->gsys::Movie::Play(entry.Whole<std::type_identity_t<const char *>>(1), entry.Fraction<std::type_identity_t<float>>(0), engine::Original<bool (gsys::Movie *, const char *, float)>(&hos_original_t_play)));"), "{e}");
         assert!(inventory(&w).contains("wrap\tt_play\t0x00000000\tw0\tx0,x1,s0\t0\tgsys::Movie::Play\tbool(const char *, float, engine::Original<bool (gsys::Movie *, const char *, float)>)\thrhost/p.h:5"));
-        assert!(cpp(&w, false, false).contains("HRHOST_GAME_FN void hos_orig_t_play(struct GuestContext *);"));
+        assert!(cpp(&w, false, false).contains("extern \"C\" void hos_orig_t_play(struct GuestContext *);"));
         // (a wrap without its original, an original elsewhere, a parameter after it)
         assert!(err(&wrap.replace("original\tengine::Original<bool (gsys::Movie *, const char *, float)>\n", "")).contains("a GUEST_WRAP's last parameter is the game's function"));
         assert!(err(&wrap.replace("hookshot.wrap:", "hookshot.replace:")).contains("an engine::Original<F> parameter is a GUEST_WRAP's"));

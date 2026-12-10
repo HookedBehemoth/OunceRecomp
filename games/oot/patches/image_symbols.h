@@ -64,7 +64,7 @@ IMAGE_FN(0x831f4480, f_observer_nothing);
 IMAGE_FN(0x836d30a0, f_vfx_nothing_a);
 IMAGE_FN(0x80eba8e0, f_vfx_nothing_b);
 
-/* ---- functions that the module calls (hrhost/game_*.cpp) */
+/* ---- functions that hrhost calls (hrhost/game_*.cpp) */
 
 /* ---- engine slots and objects (libs/include/engine/engine_CallList.h) ---- */
 IMAGE_ALIAS(0x84eb7dd8, gsys::s_pFoliageLodSwitch);

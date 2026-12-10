@@ -1,2 +1,2 @@
-# libs' weak functions that hookshot_hrhost.so uses (weak_check.py). Do not add one that is empty or a default to make a
+# libs' weak functions that the game's executable keeps (weak_check.py). Do not add one that is empty or a default to make a
 # build pass: it needs a real version.

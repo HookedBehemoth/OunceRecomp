@@ -17,13 +17,6 @@
 #include "hos_guest.h"
 #include "spine_calls.h"
 
-// (a lifted function's name: in the module the executable opens, a weak reference the loader binds)
-#ifdef HOS_IMAGE_IMPORT
-#define HRHOST_GAME_FN extern "C" __attribute__((weak))
-#else
-#define HRHOST_GAME_FN extern "C"
-#endif
-
 namespace hrhost {
 
 /// a type the boundary copies as bytes (by value: in registers, on the stack, or a copy the caller makes)

@@ -241,7 +241,6 @@ extern "C" {
     B(DBG_START_TUNIC, "debug.start_tunic", DEV, 0, "OoT: adult Link spawns in the Goron tunic when no body armour is saved (hot stages without heat damage; games/oot/patches/determinism.c)") \
     B(DBG_START_NOHEAT, "debug.start_noheat", DEV, 0, "OoT: the scorching condition never starts (hot stages without heat damage, either age; games/oot/patches/determinism.c)") \
     /* ---- the renderer rewrite in the game's process (docs/graphics/hr-in-process.md) */                                 \
-    S(HR_HOST_LIB, "hr.host_lib", DEV, "", "the module with the translated frame (empty: hookshot_hrhost.so beside the game's executable, else the checkout's build/zoo/hrhost)") \
     I(HR_SPINE_CHECK, "hr.spine_check", DEV, 0, 0, 2, "OoT: 1: the hooks that are not confirmed run as the game's code and as libs', and the log has what differs (games/oot/patches/spine_check.h); 2: the game's code in both, for the checks over two frames") \
     S(HR_COMPARE, "hr.compare", DEV, "", "<present>: the comparison's frame: the game's selected pass targets of the frame after that present (renderer/vk_fence.h), each hashed and handed to hr with its pass's draws") \
     I(HR_COMPARE_EVERY, "hr.compare_every", DEV, 0, 0, 1000000, "with hr.compare: that frame and every N presents after it (0: that frame only; at least 4)") \

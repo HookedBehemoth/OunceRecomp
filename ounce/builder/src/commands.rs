@@ -61,12 +61,8 @@ pub const PREBUILT_RENDERER: &str = "prebuilt/libounce_renderer.a";
 /// The renderer's static library in a Meson build folder, and its Ninja target: its sources with the translator's and
 /// zstd's objects (renderer/meson.build), which the game's executable links
 pub const RENDERER_TARGET: &str = "renderer/libounce_renderer.a";
-/// The module with the translated frame (hrhost/), which a game with `spine` in its game.toml needs beside its
-/// executable; not built on Windows yet. A release's is beside its renderer
-pub const MODULE: &str = "hookshot_hrhost.so";
-pub const PREBUILT_MODULE: &str = "prebuilt/hookshot_hrhost.so";
-/// The module's path in a Meson build folder, and its Ninja target
-pub const MODULE_TARGET: &str = "hrhost/hookshot_hrhost.so";
+/// The translated frame's archive (hrhost/), which the executable of a game with `spine` in its game.toml links; not
+/// built on Windows yet
 pub const MODULE_STATIC_TARGET: &str = "hrhost/libhrhost.a";
 /// a twin build's (docs/twin.md): its replace entries run the game's body against libs' port at a sampled call
 pub const MODULE_TWIN_TARGET: &str = "hrhost/libhrhost_twin.a";
@@ -297,7 +293,7 @@ pub fn build(args: &[String]) {
     println!("built {}; the log is {}", out.as_deref().map_or(layout.game_dir(), |o| o.to_path_buf()).display(), log.display());
 }
 
-/// The weak bodies of libs' that the executable's link kept (hrhost/weak_check.py, as for hookshot_hrhost.so): one that
+/// The weak bodies of libs' that the executable's link kept (hrhost/weak_check.py): one that
 /// hrhost/weak_allowed.txt does not list fails the build. The link drops unused sections (--gc-sections, link.rs), so
 /// a weak body in the map is one the game can run. And libs' weak references that the executable (`exe`) does not
 /// define, which are 0 at run time: one the link keeps fails, one in dropped code unless

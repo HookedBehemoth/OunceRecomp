@@ -142,7 +142,7 @@ pub struct Game {
     /// the executable's file name in the game folder
     pub exe: String,
     pub title: String,
-    /// the game runs with the translated frame: its folder needs hookshot_hrhost.so (hrhost/)
+    /// the game runs with the translated frame: its executable links hrhost/'s archive
     pub spine: bool,
     /// games/<name>/tests.toml's smoke tests
     pub tests: BTreeMap<String, Test>,

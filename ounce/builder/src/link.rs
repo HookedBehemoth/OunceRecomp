@@ -73,41 +73,6 @@ pub struct Exe<'a> {
     pub order: Option<&'a Path>,
     /// libraries after the objects: static archives' paths, or -l names
     pub libs: &'a [String],
-    /// what the executable exports (`module_exports`)
-    pub exports: &'a [String],
-}
-
-/// What the executable exports: what hookshot_hrhost.so calls in it (hrhost/hr_host.h's
-/// HR_HOST_EXE_IMPORTS rows) and the image's names (the game's image header, IMAGE_DATA and IMAGE_FN, and the functions
-/// of the boundary's inventory), which the module takes as weak references the loader binds when the executable opens it
-pub fn module_exports(root: &Path, image_symbols: Option<&Path>, boundary: Option<&Path>) -> Result<Vec<String>, String> {
-    let mut v = x_rows(&root.join("hrhost/hr_host.h"), "HR_HOST_EXE_IMPORTS")?;
-    let mut texts = Vec::new();
-    for h in image_symbols.iter().chain(boundary.iter()) {
-        texts.push((h.to_string_lossy().into_owned(), std::fs::read_to_string(h).map_err(|e| format!("{}: {e}", h.display()))?));
-    }
-    let ps = ounce_lift::patch::scan_texts(&texts)?;
-    v.extend(ps.data.iter().map(|d| d.name.clone()).chain(ps.image_fns.iter().map(|f| f.name.clone())));
-    v.sort();
-    v.dedup();
-    Ok(v)
-}
-
-/// the names of an X-macro list `#define <list>(X)` of rows `X(return type, name, ...)`, one a line
-fn x_rows(p: &Path, list: &str) -> Result<Vec<String>, String> {
-    let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
-    let start = text.find(&format!("#define {list}(X)")).ok_or_else(|| format!("{}: no {list}(X)", p.display()))?;
-    let mut names = Vec::new();
-    for line in text[start..].lines().skip(1) {
-        let l = line.trim();
-        let Some(rest) = l.strip_prefix("X(") else { break };
-        let name = rest.split(',').nth(1).map(str::trim).filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
-        names.push(name.ok_or_else(|| format!("{}: a row that is not X(type, name, (...), (...)): {l}", p.display()))?.to_string());
-    }
-    if names.is_empty() {
-        return Err(format!("{}: {list} has no rows", p.display()));
-    }
-    Ok(names)
 }
 
 /// the game's link line, as clang's driver expands `clang -fuse-ld=lld` for ld.lld
@@ -130,11 +95,7 @@ pub fn exe_args(x: &Exe, s: &Sysroot) -> Vec<String> {
     if let Some(m) = x.map {
         a.push(format!("-Map={}", p(m)));
     }
-    // (--export-dynamic-symbol: what hookshot_hrhost.so calls in the executable, module_exports)
     a.push("--gc-sections".into());
-    for e in x.exports {
-        a.push(format!("--export-dynamic-symbol={e}"));
-    }
     a.extend(x.objects.iter().map(|o| p(o)));
     if let Some(o) = x.order {
         a.push(format!("--symbol-ordering-file={}", p(o)));
@@ -172,9 +133,6 @@ pub fn exe_args_windows(x: &Exe, lib_dirs: &[PathBuf]) -> Vec<String> {
         // (4037: a name the order file lists that is not a function of its own here)
         a.push(format!("/order:@{}", p(o)));
         a.push("/ignore:4037".into());
-    }
-    for e in x.exports {
-        a.push(format!("/export:{e}"));
     }
     a.extend(x.libs.iter().cloned());
     for l in ["libcmt.lib", "oldnames.lib", "kernel32.lib", "user32.lib", "advapi32.lib", "shell32.lib", "ole32.lib", "synchronization.lib",

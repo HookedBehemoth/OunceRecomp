@@ -38,7 +38,7 @@ How each part works is in the [reference pages](docs/README.md).
 The libraries build with the renderer (Linux):
 
 ```sh
-meson setup build/zoo --native-file renderer/meson/clang.ini -Dmodule_symbols=true
+meson setup build/zoo --native-file renderer/meson/clang.ini
 meson test -C build/zoo --suite libs
 ```
 

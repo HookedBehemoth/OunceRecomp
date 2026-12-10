@@ -1,5 +1,5 @@
 #pragma once
-// A call of the host program from the module (CALL_HOST). A call of a game function is a GUEST_CALL declaration, of a
+// A call of the host program from hrhost (CALL_HOST). A call of a game function is a GUEST_CALL declaration, of a
 // game object's virtual function a GUEST_VIRTUAL one, of a code pointer a GUEST_CODE one (guest_call.h, docs/boundary.md)
 
 #include <cstdint>
@@ -10,12 +10,8 @@
 #include "patch.h"
 #include "spine_calls.h"
 
-// (the executable's: weak in a DSO module, strong when statically linked)
-#ifdef HR_HOST_STATIC
+// (the executable's, linked with it)
 #define HR_HOST_IMPORT_(ret, name, params, args) extern "C" ret name params;
-#else
-#define HR_HOST_IMPORT_(ret, name, params, args) extern "C" __attribute__((weak)) ret name params;
-#endif
 HR_HOST_EXE_IMPORTS(HR_HOST_IMPORT_)
 #undef HR_HOST_IMPORT_
 

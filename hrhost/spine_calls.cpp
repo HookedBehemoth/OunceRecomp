@@ -12,8 +12,8 @@
 #include "engine/engine_Calls.h"
 #include "spine_calls.h"
 
-// (the executable's log: weak, bound when the module is opened, hr_host.h)
-extern "C" __attribute__((weak)) void hr_host_log(const char* line);
+// (the executable's log, hr_host.h)
+extern "C" void hr_host_log(const char* line);
 
 namespace {
 constexpr int64_t k_first_present = 600, k_last_present = 800, k_every = 600;   // (and again each k_every presents)
@@ -69,7 +69,7 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_frame(int64
     }
     std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.count > b.count; });
     char line[256];
-    const auto put = [&] { if (hr_host_log) hr_host_log(line); };
+    const auto put = [&] { hr_host_log(line); };
     std::snprintf(line, sizeof line, "frame spine: calls back into the game, presents %lld to %lld, a frame: %.1f functions, %.1f virtual ones; %.1f of the system (%u not kept)",
                   (long long)(present - (k_last_present - k_first_present)), (long long)present, totals[0] / frames, totals[1] / frames, totals[2] / frames, g_not_kept.load());
     put();

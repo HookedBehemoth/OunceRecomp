@@ -145,10 +145,6 @@ pub fn command(args: &[String]) {
     let mut c = Command::new("ninja");
     c.arg("-C").arg(&rdir).arg("-j").arg(jobs.to_string()).arg(crate::commands::RENDERER_TARGET);
     run(c, "the renderer's build", &log);
-    let mut c = Command::new("ninja");
-    c.arg("-C").arg(&rdir).arg("-j").arg(jobs.to_string()).arg(crate::commands::MODULE_TARGET);
-    run(c, "the build of the translated frame (hookshot_hrhost.so)", &log);
-    let module = rdir.join(crate::commands::MODULE_TARGET);
     let renderer = rdir.join(crate::commands::RENDERER_TARGET);
 
     // (ounce and its window: the static LLVM, the sysroot's start files and libraries, no debug information)
@@ -172,7 +168,7 @@ pub fn command(args: &[String]) {
     let bins = [target.join("release/ounce"), target.join("gui/ounce-gui")];
     let mut bad = Vec::new();
     // (the renderer is a static library: the game's link resolves its references against the sysroot)
-    for p in bins.iter().chain([&module]) {
+    for p in bins.iter() {
         match crate::elf::check(p) {
             Ok(l) => println!("appdir: {l}"),
             Err(l) => bad.push(l),
@@ -197,7 +193,6 @@ pub fn command(args: &[String]) {
     }
     let prebuilt = share.join("prebuilt");
     copy(&renderer, &share.join(crate::commands::PREBUILT_RENDERER), &none).unwrap_or_else(|e| fail(e));
-    copy(&module, &share.join(crate::commands::PREBUILT_MODULE), &none).unwrap_or_else(|e| fail(e));
     copy(&ffmpeg, &share.join(crate::ffmpeg::PREBUILT), &none).unwrap_or_else(|e| fail(e));
     copy(&sdl, &share.join(crate::sdl::PREBUILT), &none).unwrap_or_else(|e| fail(e));
     let cxx = |p: &Path| {
