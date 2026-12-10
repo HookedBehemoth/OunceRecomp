@@ -34,14 +34,18 @@ smoke_window = 1200
 set = ["fs.overlay={golden}/overlay", "flicker_from=1200"]
 
 # Link's house with the pause menu open (PLUS), then R through its pages: the UI beyond the HUD (text boxes, the full
-# pane set). Not a default test. The page switches are transitions, so no flicker check; the scripted times drift
-# against presents with the load, hence the window.
+# pane set). Not a default test. The presses are timed in presents (input.frame_clock, 60 a second from present 0) and
+# game time steps 1/60 s a frame (input.fixed_step), so each lands 12 presents after a shot (one each 120 presents) and
+# the next shot shows its page settled (a switch takes about 50 presents): Equipment at 720, Items at 840, System, the
+# last page, from 960. On the wall clock a press fell near a shot, in the page switch at another phase each run. The
+# page switches are transitions, so no flicker check
 [tests.kokiri_menu]
-seconds = 20
+seconds = 30
 smoke_skip = 720
 smoke_last = 1200
-smoke_window = 120
-set = ["fs.overlay={golden}/overlay", "input.exclusive=1", "input.script=11:PLUS,14:R,16:R,18:R"]
+smoke_window = 0
+set = ["fs.overlay={golden}/overlay", "input.exclusive=1", "input.frame_clock=presents", "input.fixed_step=60",
+       "debug.seed=1", "input.script=10.2:PLUS,12.2:R,14.2:R"]
 
 # The Options screen (System page, then Options), idle, with the focus moved down twice and up once so the help line
 # changes (changing text renders). Its button rows set their text every frame (docs/direct/terrain-texels.md), so the
