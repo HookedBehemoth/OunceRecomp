@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_RenderTarget.h"
@@ -316,7 +317,7 @@ struct DepthBufferEx {
     // depth_grid_frame_begin: the frame's camera, the other copy of the view block, the next slot
     void BeginFrame(const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection);
     // report_reader_a: the last frame's depth grid from the GPU, else the one before it; the grid's camera and cells
-    void ReadDepthGrid();
+    GUEST_REPLACE(report_reader_a) void ReadDepthGrid();
     // depth_grid_result_read: the depth analysis (the cells', the whole picture's and the ranges' depths); the listener
     // is told
     void ReadDepthWork(u32 view);

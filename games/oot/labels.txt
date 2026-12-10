@@ -36,6 +36,7 @@
 80036550 job_queue_signal                 # libs/src/engine/engine_JobQueue.cpp JobQueue::Signal (replaced: games/oot/patches/resource.c): (queue) under its lock: no thread busy (+0x28 threads' +0xd4 bit 7) and none queued (+0x60): its idle event +0x98 signalled; each slot (+0x70, 0x40 each) with no first job and no thread running its priority (thread +0xd8 job's +8): the slot's event +0x30 signalled; +8 bit 0: the thread lists read under a second hold of the lock
 800367b0 actor_info_row_find          # libs/src/gsys/gsys_ActorInfoParam.cpp FindActorInfoValues: the row of a name (through f_805aeea0)
 80036920 job_wait                         # libs/src/engine/engine_Job.cpp WaitJob (replaced: games/oot/patches/resource.c): (job) under its queue's (+0x20) lock: settled (+0xb below 2, or 6): returns; queued (2): taken off its slot (queue +0x70, 0x40 each, by +8) and the queue's list (+0x50), its run listener (+0x38) told (message 0x84c37d90), run (virtual +0x48), state 1, its event (+0x70) signalled when +9 bit 0, +9 bit 3, the queue signalled (job_queue_signal); the queue's first job: the threads' level moved (job_queue_move_level, flag +8 bit 2) and woken (job_queue_wake_threads); else (running) +9 |= 5 and its event waited
+80038030 depth_level_draw                  # libs agl::DepthBufferDraw::Draw (replaced): a depth buffer level drawn
 80038110 vfx_gsys_blend_override          # docs/graphics/fog.md "Recipe: the blend states of the fog targets": gsys VfxSystemCallback vtable 0x84b3ffb8 slot +0x140, after the renderer bound the file's state: for draw paths 3, 8, 22, 23, 31 (and 5 when [[ctx+0x68]+0xe0][0] is set) rebinds one of the three gsys blend states at [g_84e41668]+0xef18 / +0xef40 / +0xef68 (table g_83f0f7e8) by the renderer flags 5 and 6
 800381e0 gfx_bind_blend_state             # docs/graphics/ui.md: blend, channel mask, colour states and blend colour from one state object
 8003bf90 vfx_gsys_renderer_pass_switch    # hr/port/vfx/gsys_pass_switch.cpp: gsys VfxSystemCallback slot +0x108: a DrawPass 7 renderer without flag bit 3 moves to 6 or 7 by "NSurface/AfterDofAutoSwitchDist" when the global switch byte is 1
@@ -146,6 +147,7 @@
 800ac970 model_unit_spheres_prepare     # libs/src/gsys/gsys_ModelList.cpp PrepareModelPoint: model_shape_spheres_update inlined behind its checks
 800acd20 submesh_boxes_world_update       # libs/docs/gsys-culling.md: (entry, matrix buffer, LOD) world AABBs of the LOD's submeshes into [entry+0x40] from the FSHP boundings [S+0x38]; rigid shapes only
 800ad2b0 job_calc_once_a                  # docs/direct/frame-loop.md: once a frame in the calc runner (one thread, ~0.3 ms): f_836c06d0 over 14 object lists of [0x84ca2bc8]
+800ad840 vfx_write_group_gpu_data          # libs nn::vfx::System::WriteGroupGpuData (replaced)
 800ad910 model_group_frame_update         # docs/graphics/injection.md "Who puts a group in the walk lists": per listed group from cull_population_worker: returns the G2 test; on a pass g+0x241 &= 0xbc, group_calc_job on bit 2, parent bone, |= 0x68, units h[mu+0x12] |= 0x40 on a new scene epoch (g+0x240 bit 5)
 800aff80 actor_calc_one_b                 # games/oot/patches/oot_probes.c (ring owner): pushes and pops the per-core ring of the singleton at **0x84c9e890 around its work, as actor_calc_one (role)
 800b3ce0 actor_calc_one                   # one actor's calc on a BaseProc executor (calls actor_player_calc for every actor)
@@ -410,6 +412,7 @@
 802a0590 pass_ssao_chain                  # stage 9's SSAO recorder (gate [x0+0x1e8] == 1): ssao_compute_detect then the gaussian V/H loop; u1 = ubo_ring_16mb {w, h, 1/w, 1/h}, detect's u0 the object itself
 802a1760 shader_program_bind              # docs/direct/movie-player.md: binds a shader program object once its ready bit (+0x20 bit 0) is set # ?
 802a1ab0 pass_sky_lut                     # hr/renderer.cpp: the agl sky object's in-scatter LUT bake (sky_bake_inscatter 37178ba0) for view w2: gate [sky+0xbc0] bits 0-2 set, bit 16 clear, bit 5 or 6 set, and the view set [sky+0x528]+w2*0xb78 byte +0 == 1; draws into the set's 256x256 RGBA16F (+0x8, target +0x510): c3 the dims block (sky+0xb18), c4 the atmosphere block (set+0x480), slot 4 the 256x32x16 skybin LUT (sky+0x330); bits 0x13 / 0x19 add more targets (set+0x100, +0x1f8, not in the captures)
+802a2bf0 draw_state_init                   # libs agl::record::Initialize (replaced): a draw state set to its defaults
 802a2fc0 draw_state_blend                 # work/assets/native/engine-layers.md: agl driver helper: blend/colour/mask state
 802a3700 pass_half_color                  # work/assets/native/engine-frame.md: "gsys::RenderBuffer::Color(half)"
 802a46e0 draw_viewport_scissor            # games/oot/patches/oot_probes.c hos_oot_wide_save_picture: SetScissor then SetViewport (At row at 0x802a4824, io w1-w4)
@@ -418,6 +421,7 @@
 802a5b60 math_mtx44_inverse               # hr/sky.h, sky.cpp: the general 4x4 inverse (row-major, float32, cofactors with fused multiply-adds); returns det != 0 and leaves the output alone on 0. sky_draw's view block +0x00 (the inverse projection); the zoo's hr::sky_view_block transcribes it
 802a5e20 sky_draw                         # hr/renderer.cpp: the agl sky object's sky_postfx_sky draw (92d275bc) for view w2: gate [sky+0xbc0] & 0x1ffff & 0xffff0007 == 7, bit 5, the set's bytes +0 and +1 == 1; picks the variation from bc0 bits; binds slots 2/3/4 sky+0x238/+0x428/+0x330, 5/6/7 the set's +0x8/+0x100/+0x1f8, c3 sky+0xb18, c4 set+0x480; writes the 0xec-byte view block by ubo_ring_16mb from the camera (x3, x4) and the sky params; one fullscreen DrawElements. Callers: pass_scene_pipeline+0x25b8 (stage 0xc, into the HDR colour) and f_80279e10 (the env cube face)
 802a67c0 shader_program_texture_bind      # libs gsys_Foliage.h: (prog, cmd, index, texture): the program's sampler entry index (table prog+0x70, 16 bytes each, count prog+0x68; word -1 skips)
+802a6d70 texture_sampler_update            # libs agl::TextureSamplerData::Update (replaced)
 802a6e80 sampler_desc_register            # hr/port/terrain/normalmap_draw.h: a 0x28-byte sampler description (crc32c key, sorted cache) to its sampler pool id; new ones through f_80ce3570 (nvnSamplerBuilder: mag +0x1c, min +0x1d + 2 +0x1e, wrap +0x1f..+0x21, LOD clamp +0x10 / +0x14, bias +0x18)
 802a81e0 shading_rate_draw  # named by its place in libs (gsys_SceneLights.cpp)
 802a8fc0 ubo_ring_16mb                    # docs/direct/uniform-rings.md, work/assets/native/alloc-transfer.md: agl::utl::DynamicUniformBlockAllocator's alloc (x1 data, x2 size): copies the data into the 16 MB ring 0x102e645000 (a compare-and-swap bump of +0x6c that wraps to 0, no GPU fence), flushes when the pool is CPU-cached, and hands out the next of its 0x90-byte ubo objects (+0x68 modulo +0x48) with a new NVNbuffer; 72 callers (passes, compute)
@@ -431,6 +435,7 @@
 802ad020 pass_fluid_depth                 # work/assets/native/engine-frame.md: "Fluid 2dVolume New Depth"
 802ad740 pass_occlusion_depth             # work/assets/native/engine-frame.md, work/assets/native/readback.md: agl::utl::DepthBufferEx::OcclusionDepthBuffer, 11 reports
 802adf20 pass_fluid_sim                   # docs/graphics/frame-passes.md M7e (slice 33): from pass_scene_pipeline+0xe2c when the fluid object [scene+0xb68] (pass_fluid_depth's x0) has +0x30 == 1 and +8 bit 3 (cleared here): seven compute dispatches (6f2a263d .. 35de103a) over 512x512 RGBA16F / RG16F grids; not sky (was pass_compute_seven)
+802b2020 texture_image_show                # libs agl::TextureImage::Show (replaced)
 802b22a0 volume_fog_chain_record          # zoo/main.cpp: the froxel fog chain (879..889); views +0x7b0/+0x8a8/+0x9a0 copy the non-current ping-pong set; +0x8a8's base is fog +0x1b0 (x28 0x802b35dc -> sp+0x10 0x802b3c74 -> x26 0x802b50d8)
 802b6720 texture_sampler_show_default  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
 802b69c0 exposure_pass_sum_c             # games/oot/patches/pools.c: the same for the +0x268 buffer (bind 0x802b6b38, dispatch 0x802b720c, three "countup" views); docs/graphics/palette-chain.md: program aba5e6af, 16x16 samples of three depth views, header +0 += a 0/1 flag
@@ -460,6 +465,8 @@
 802f0f00 ui_anim_handle_play              # agent/gameui game-ui.md, not re-read # ?
 802f0fe0 ui_anim_handle_reset             # agent/gameui game-ui.md, not re-read # ?
 802f1380 ui_menu_screen_update            # (found for the menus' mouse, since removed): every menu screen's update, each frame
+802f2ba0 ui_view_constants                 # libs (replaced): ui_spine
+802f3ae0 ui_layout_draw                    # libs (replaced): ui_spine
 802fa070 tera_resource_data_setup         # hr/port/terrain/height_bounds.h: a resource data object's set-up: +0x4c0 / +0x4c8 / +0x4d0, the type's vfunc +0x30 header copied to +0x4d8 (h +0), +0x4da (h +2), +0x4e0..+0x6c0 # ?: the rest not read
 802fa780 tera_cpu_image_header            # hr/port/terrain/height_bounds.cpp: (x0, header, data, desc): the 0x1e8 header's level 0 (data +0x4c0 texels, (n + 2b)^2 x stride), byte +0 the layer count; returns the size
 802fa900 tera_height_bounds_header        # hr/port/terrain/height_bounds.cpp: HeightMapResource vfunc +0x30: tera_cpu_image_header, then the pyramid levels (data +0x4c8 + offsets, format 0x15) with the level count / mask
@@ -474,13 +481,20 @@
 8034dac0 dynres_a                         # work/assets/native/cpu-to-gpu.md: dynamic resolution
 8034eff0 screen_space_shadow_view_update  # libs/docs/gsys-shadows.md: per view, writes the context block (o+0x280) and the light's screen position o+0x308..0x314; gated by o+0x318 bit 0
 8034f440 dynres_gpu_timing_read            # work/assets/native/engine-layers.md, docs/direct/pool-users.md: dynres_timing_block_create's object (x0): flips its +0x90 block, invalidates the copy and, when +0x68 (timed items) is not 0, reads its 32-byte records (from dynres_update); no reads at 60 fps in Kokiri or Market
+8034f8c0 blocks_sun_occlusion_view         # libs (replaced): frame_spine_blocks
+8034fc80 blocks_shape_block                # libs (replaced): frame_spine_blocks
+80350060 blocks_item_camera                # libs (replaced): frame_spine_blocks
 803503c0 view_system_slots_env_write      # hr/scene_inputs.cpp; docs/graphics/water.md STOPGAP(water-sim): view slot overrides: 24 user0 = sky LUT (0x80350418), 13 = water sim texture (0x803504ac), and 25/12/16/22/14/26
+80350840 blocks_ssao_blur                  # libs (replaced): frame_spine_blocks
 80350b40 lyr_hook_30_gpu_timing           # work/assets/native/engine-layers.md 6.1: hook slot +0x30: reads the GPU timing pools
+80351bb0 blocks_grid_view                  # libs (replaced): frame_spine_blocks
+803521d0 blocks_local_shadow_lights        # libs (replaced): frame_spine_blocks
 80352340 dynres_state_forward             # work/assets/native/engine-layers.md 6.1: the hook vtable's slots 0, 1, 18 forward here (dynamic-resolution state)
 80353bc0 direct_projection_update         # hr/port/shadow/direct_projection_update.cpp: the direct projection's virtual +0x48 (vtable slot 0x84c18e38): with +0xf0 == 1, near / far / fovy / aspect / offset (+0xd8..+0xec) from the matrix's inverse at the NDC corners
 80354060 render_light_visibility_readback # the deleted claims-era patches/gpu_readers.c: each frame, under the list mutex (+0xa68), for every light of the list at +0xab0 (count +0xaa8) with +0x5f8 bit 14: its counter (light +0x720 storage block, first member) / (12 x [+0x7f0]) clamped to [0, 1] at +0x7ec; the counter is light_visibility_pass's
 80354ac0 ubo_view_pool_write              # work/assets/native/alloc-transfer.md, work/assets/native/uniform-buffers.md: small per-view uniform pool writer; hr/env_cube_port.h EnvCubeFaceCamera: the view's cluster header [view+0x2d8]+0x390 into the camera block's member +0x100 (m21) when set (0x80354ff4..0x803552d4)
 80355380 ubo_block_member_copy            # docs/graphics/memory.md: memcpy of one member from a ubo block (x0; copy = stack arg, -1 the current) into a member of another (x1) at its current copy (direction: hr/port/view_member_copy.h, memcpy at 0x803554dc..0x803554f8): a CPU read of 0x22 uniform memory (ubo_view_pool_write x7, ubo_view_camera_write x1)
+80355990 blocks_ssao_view                  # libs (replaced): frame_spine_blocks
 80355d20 scene_white_balance_update       # docs/graphics/palette-chain.md: UE4 WhiteBalance of [x0+0xc0] temperature, [x0+0xc4] tint (daylight/Planckian locus, isotherm tint, Bradford to D65) into the 3x3 at +0x98..+0xb8, and uploads (T, tint) and the rows to its uniform block
 80357060 exposure_light_readback          # the deleted claims-era patches/gpu_readers.c: each frame reads one float of each of the three 0x1010 light-sum buffers (+0x30, +0x1d8 +0xc, +0x268), keeps moving averages (+0x32c, +0x34c, +0x36c; lengths from the getters f_831cd830/f_831cdb60/f_831cdcb0 of [[+0x390]+0x150]), writes the exposure record's tint (+0xc0 block, +0x10 twice) and the 0x40 light block (+0x150, its copy flipped)
 803594d0 view_slots_shadow_bind           # libs/docs/gsys-shadows.md: the shadow module's per-view binds: the projection items' textures (+0x1c0) into view slots 7 / 8 (0x80359744 / 0x803597cc), the static-shadow view bounds
@@ -608,6 +622,7 @@
 80451460 model_material_static_key_build  # hr/select.cpp: a material's static key: defaults, every option of the bfres ShaderInfo by name, then gsys_renderstate / alpha_test_func / alpha_test_enable / pass / display_face_type from the render state; then the program range
 80451930 g3d_shading_model_obj_write_static_key # docs/graphics/program-selection.md "The call chain": (option index, choice): g3d_option_write_static_key, or for a uniform option (+0x1e bit 0) the option-UBO key and its dirty bit
 804519e0 model_static_option_set_by_name  # hr/select.cpp: looks a static option and a choice string up in the shading model's dictionaries and writes it (g3d_shading_model_obj_write_static_key)
+80451ba0 shader_params_update              # libs (replaced): ui_spine
 80451d60 model_render_state_from_render_info # docs/graphics/program-selection.md "The call chain": gsys render state (+0xd0 of the material) from the material's render infos (gsys_render_state_mode, _display_face, depth, blend, alpha test, gsys_pass, gsys_meshlet_override)
 804556a0 render_priority_hint_parse       # docs/graphics/blocks-camera.md c4 +0x40: gsys_priority_hint -> none 0, field_ground 1, field_wall 2, vr 3, player 4, 5..7 (render state +0x8b = material +0x15b)
 804558a0 model_resource_setup             # work/assets/native/engine-materials.md: under a lock, allocates 0x2e0 bytes, res_bfsha_load (relocate, in-place pool), then shape_list_draw_driver (the DisplayList lists) # ? gsys::ModelResource by the heap names
@@ -647,9 +662,11 @@
 8048f3f0 scene_env_param_string_38        # hr/port/water/surface_sim_update.h: &env node +0x38 (own +0x88) through the $parent walk
 8048f450 scene_param_int_sum              # hr/port/water/surface_sim_update.h: an int param's value (+0x24, or its [vtable+0x80] getter) plus its +0x10 parent's sum
 8048f4e0 scene_env_height_map_params_b   # hr/foliage.cpp: the same words without the player-state adjust, into [[scene+0xc50]+0x1250]+0x1d0 / +0x1e0 (from scene_env_procedural_update 0x80495d58)
+8048fee0 blocks_effects_view               # libs (replaced): frame_spine_blocks
 80491580 volume_fog_update                # zoo/main.cpp: per frame: flips fog +0x28, frame counter +0xc8c, clock +0xc88 += dt, wind +0x1198.., sorts the area fogs; fills the 0x39e0-byte SceneContext copy [fog+0x1250] and memcpys it into the ubo +0x11c8 (0x80492228)
 80492370 sun_shadow_split_update          # hr/port/shadow/sun_shadow_split_update.cpp (whole); hr/shadows.h, shadows.cpp: the game's per-view split distances into [view+0x330] / margins [view+0x378] from the shadow quality object (x0): s0 = min(+0xd4, max(cam near, +0xd0)), s1 = min(focus, +0x9c) + +0xa4 * +0xa8 (focus = per-view entry +0, the camera's look-at distance), far = max(s1 + +0xbc, min(lerp(+0xb4, +0xb4, ratio) - +0xc0 + max(focus - +0xac, 0), depth max)) + +0xc0, s2 = s1 + (far - s1) * +0xdc; cascade types into record +0x70 (0: 1 unless flag 0x80, others: 0 unless flag 0x40); prints "Input CamNear"; the cascade skip limits [Q+8]+0xd88 + 8k = lerp(Q+0xf4, Q+0xf8, Q+0xf0) per frame; the map size F+0x408 / +0x428
 80493480 scene_env_procedural_lights      # docs/graphics/blocks-environment.md: the procedural struct's directional-light entries from the light set at +0x9a8: colour x intensity (+0x128 x +0x178) and the per-view direction ([+0x1d0][view])
+80493950 blocks_tone_curve                 # libs (replaced): frame_spine_blocks
 80494360 scene_env_state                  # work/assets/native/cpu-to-gpu.md: scene state (volume mask, depth probes "depth valid")
 804946a0 scene_env_param_handle_list      # hr/port/env_param_walk.h: the handle node's list (+0x200; own bit b+0x3aa, parent f_80839480, type g_84c9e838)
 80494700 scene_env_procedural_update      # docs/graphics/blocks-environment.md: from scene_env_state: fills the 0x8d0-byte items at [+0x990] whose +0x20 is the 0x630-byte procedural struct copied into the environment block's tail (hemisphere colours from +0xd58/+0xd68, the 1088 blend, the volume offsets, ...); reads the parameter object at +0xc98; hr/sky.cpp: the sky fog item+0x600..+0x64c (B14 when sky +0xbc0 bits 2 and 6 and set bytes +0/+2 == 1, else B230 defaults), copied reordered to item+0x450.. = env 0x640..0x68c at 0x80498700; env 0x658 = scene+0xe34 bit 17 clear; clears env 0x68c (item +0x49c) when fog byte +0x1274 == 1 and env 0x668 (item +0x478, 0x80498b70) when +0x1275 == 1 (0x804987a4..0x804987c0); calls volume_fog_update (+0xb8)
@@ -809,6 +826,8 @@
 80653910 noise_gradient_render           # hr/renderer.cpp: gradient generator vtable +0x70: agl technique entry 220 noise_gradient, variation type*w22 (4), c4 GradientNoiseParam (value_scale, feature_intensity), then noise_render_common
 80653a40 texture_is_cube                   # slice 57 (implementer), checked: (dim +0x82 & ~1) == 8
 80653a60 noise_render_common             # hr/renderer.cpp: per slice z: c3 ProceduralNoiseCommon (coord scale, (z+0.5)/depth, offset), colour target = layer z, agl fullscreen triangle
+80654cc0 shader_program_resolve_dirty      # libs agl::record::ResolveProgram (replaced)
+80654d70 shader_program_resolve            # libs agl::ShaderProgram::Resolve (replaced)
 806553f0 program_sampler_locations_resolve # hr/sharcb.h Sharcb::sampler_location: a program's sampler location words by name from each stage's sampler list (R+0x54 count, R+0x58 12-byte entries), the word modes of program_uniform_locations_resolve
 806559e0 vfx_star_ctx                     # work/assets/native/engine-layers.md: StarCtx (sky stars)
 80655ea0 program_uniform_locations_resolve # the uniform slot words likewise (R+0x24 / R+0x28; program_block_lookup the lookup)
@@ -886,6 +905,7 @@
 80680730 depth_grid_constants_write        # the deleted claims-era patches/depth_grid.c: writes the 0x390 bytes of DepthBufferEx's constants into the current copy (+0x2ab0) and flushes the block
 80680b80 pass_xlu_zprepass                # docs/graphics/frame-passes.md P12: "Model(XluZPrePass/...)"
 80681320 pass_draw_inline                 # docs/direct-backend-plan.md, docs/direct/jobs.md: the layer list drawing a pass itself
+80684b20 occlusion_queries                 # libs agl::OcclusionQuerySet::Draw (replaced): a view's occlusion queries
 806876c0 banc_far_delete_groups_parse     # docs/graphics/pre-actor.md "The deletion rule": banc "FarDeleteGroups": a 0x38-byte group per entry, stored at slot+0xe8 of each member
 80688120 banc_simultaneous_groups_parse   # docs/graphics/pre-actor.md "The deletion rule": banc "SimultaneousGroups": a 0x30-byte group per entry, stored at slot+0xe0 of each member; byte +0x2c bit 1 when a member's slot+0x98 bit 13 is clear
 80689bf0 util_hash_murmur64a_cstr         # the heavy-functions analysis (agent/heavy-funcs): MurmurHash64A over a NUL-terminated string (multiplier 0xc6a4a7935bd1e995)
@@ -910,6 +930,7 @@
 806ad760 probe_calc_stream_write          # games/oot/patches/pools.c: copies count ([x19 + 0x78]) x 16 bytes into the probe calc block (memcpy at 0x806ad880) under a mutex # ? what the records are
 806adb10 bake_resource_removed_rebind     # docs/graphics/light-probes.md "Which file an entry binds to": on a removed bake file: releases its entries and tries the remaining files of a higher LevelOfDetail # ? f_83af6c70 not read
 806ade50 bake_resource_list_add           # docs/graphics/light-probes.md "Which file an entry binds to": puts a slot object in the first empty entry of S+0x48 (S = [g_84ca75f0]+0x110) and heap-sorts the array by vfunc +0x30 (LevelOfDetail), ascending
+806ae3a0 static_shadow_bias                # libs gsys::LocalShadowManager::DrawStaticBiasPerShape (replaced)
 806afc40 actor_baseproc_stage_logic       # a worker's BaseProc step that starts the game logic (inferred)
 806d1e30 phys_collider_group_find         # libs/include/game/game_WaterRipple.h: ColliderComponent::FindGroup: looks up a named collider group (e.g. "Atk")
 806d2530 phys_cct_change_position         # docs/parked-patches.md: OneShotPhysicsCctChangePosition (vtable 0x84c54f10 +0xe8)
@@ -960,6 +981,7 @@
 8073c900 actor_core_ring_pop              # games/oot/patches/oot_probes.c (ring owner): the matching pop of actor_core_ring_push (role)
 8074b190 dynres_gpu_timestamps            # TIMESTAMP_TOP / TIMESTAMP reports for the dynamic resolution's GPU time
 8074bfc0 actor_after_calcs_job_a         # the first of four short jobs between the actor calcs and the physics phase (role)
+807642a0 vfx_system_swap                   # libs nn::vfx::System::Swap (replaced)
 8078e2b0 ui_layout_find_pane              # (found for the menus' mouse, since removed): (layout, name) -> pane
 8078fbe0 ui_pane_slide_update             # games/oot/patches/oot_probes.c: a slider sets a pane's translate (+0x6c, +0x70) from a value, then marks bit 0x40 changed
 8078fcb0 ui_pane_position                 # (found for the menus' mouse, since removed): a pane's position
@@ -999,6 +1021,7 @@
 8079c360 texdata_unregister               # docs/direct/texture-streaming.md: releases the descriptor, finalizes the texture
 8079c470 texdata_finalize_view            # docs/direct/texture-streaming.md
 8079c480 texdata_finalize_texture         # docs/direct/texture-streaming.md: nvnTextureFinalize
+8079cb90 gfx_memory_pool_finalize          # libs nn::gfx::MemoryPool::Finalize (replaced)
 8079d830 terrain_views_update             # hr/terrain.cpp: per render view: tera view = map[+0x158][view], LOD scale clamp(G+0x50 / F+0x1dc, G+0x54, G+0x58), tera_scene_view_update, the main / cascade pre-cull
 807b47b0 model_unit_calculator_bind       # docs/graphics/injection.md "Where a pose crosses the seam": per unit of a group: mu+0x170 = {0x84c58a80, game object}, mu+0x180 = {g_84cd81d8}, then the calculator set (inlined) with the object's bone; from Player_cct, ChmObj, Flamethrower and f_82e98700 code
 807ccda0 layer_lists_call_caller          # work/assets/native/engine-frame.md
@@ -1111,6 +1134,7 @@
 8093aea0 layer_capture_begin              # libs/include/agl/agl_GameLayer.h: agl::BeginLayerCapture, which libs calls (its GUEST_CALL); the game's own
 8093b0d0 sky_lut_textures_create          # hr/sky.h, sky.cpp: the sky LUT set's textures through nvnTextureBuilder (no packaged layout: the driver's automatic block-linear layout, runtime/nvn_layout.c)
 8093d130 gpu_storage_cpu_flush            # games/oot/patches/tex_cpu.c: (obj, off, size): nvnMemoryPoolFlushMappedRange of a CPU_CACHED pool's range after a CPU write into a texture's or buffer's storage
+8093d2e0 gfx_buffer_finalize               # libs nn::gfx::Buffer::Finalize (replaced)
 8093dc50 gpu_memory_release               # libs/include/agl/agl_GameLayer.h: agl::ReleaseGpuMemory, which libs calls (its GUEST_CALL); the game's own
 8093e7c0 tera_unit_textures_init          # games/oot/patches/tex_cpu.c: 1x1 format 0x25 textures by dta_alloc_b, cleared with memset at 0x8093ea3c # ?
 80941b20 gfx_memory_pool_finalize_b       # docs/direct/texture-streaming.md: finalizes a Replace request's pool # ? role from the call only
@@ -1167,6 +1191,7 @@
 809ebaf0 draw_targets_begin  # libs agl::record::BeginTargets: the buffer pushed and its targets set
 809ebc70 agl_multi_filter_blur_init       # docs/graphics/shadows.md "The shadow mask's target and view swizzle": "MultiFilterBlur" output object +0x18 swizzle (R, G, B, [+0x280])
 809ec0e0 agl_multi_filter_color_correction_init # docs/graphics/shadows.md "The shadow mask's target and view swizzle": "MultiFilterColorCorrection", the same swizzle
+809ec680 render_target_color_show          # libs agl::RenderTarget::Show (replaced): a color target's texture, level and layer
 809ec950 pass_static_shadow_depth         # docs/direct/render-targets.md, work/assets/native/rt-alloc.md sites: "static_shadow_depth" (a kept texture at +0x578 in mode 2, else a DTA target)
 809ecae0 depth_target_set  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: the target's texture from x1 (nvnTextureBuilder*)
 809ed030 agl_render_display               # work/assets/native/rt-alloc.md: agl::RenderDisplay(color/depth)
@@ -1574,6 +1599,7 @@
 8122ce20 vfx_blur_module_primitive        # libs/src/gsys/gsys_VfxBlurModule.cpp: VfxBlurDrawModule::FindPrimitive: the frame's trail from the track's keys, in the pool of VfxGsysState +0x868
 812342c0 cull_cpu_occlusion_reader        # libs/docs/gsys-culling.md: table 0x84c2f838 entry 79, cull_instances_view for a single view with its callees inlined (near, 4 planes, the occluder test, LOD, the visible list), all compared equal to the out-of-line bodies (hr/port/cull/instances_view.h, hr/port/README.md row 21); also reads the shapes' occlusion report slots
 81236090 cull_arena_commit                # hr/port/cull_instances_view.h: (list, slot) advances [[g_84cb5a10]+0x18·slot+0x10] by count·0x28, 64-aligned; a per-core low-water mark
+81236160 vfx_system_init                   # libs nn::vfx::System::InitializeOverEngineHeaps (replaced)
 8124dcc0 vfx_view_block_upload            # hr/port/vfx/view_block_upload.cpp: copies 0x210 bytes at the aligned cursor of the core ring buffer, flushes, returns the GPU range; false when it does not fit
 81252430 vfx_renderer_flag_test           # hr/port/vfx/renderer_module.h: renderer slot +0x2e0: bit k of the qword bitmap at r+0x28 (signed word index)
 81252ac0 vfx_renderer_modules_340         # hr/port/vfx/renderer_module.cpp: renderer slot +0x500: modules' +0x340 over the index list r+0xc8 / count r+0xd0
@@ -1605,6 +1631,7 @@
 81269c40 vfx_compute_program_bind         # hr/port/vfx/compute.h (hook): binds the owner's compute program (owner+0x180 by info+0x4c), its block (f_8124dd90), texture and the +0x158 callbacks; false: no dispatch
 8126f440 vfx_eset_create                  # hr/vfx.cpp; docs/graphics/vfx.md STOPGAP(vfx-tie): after f_8126eb80 succeeds, binds the resource at +0x378 / +0x10 and writes the instance defaults (ones at +0x390.., +0x2b0/+0x2f0/+0x300) # ?
 8126f660 vfx_eset_init                    # hr/vfx.cpp: the emitter set's init (+0xb4 the bound enable)
+81270220 vfx_eset_destroy                  # libs nn::vfx::EmitterSet::Destroy (replaced)
 81270540 vfx_calc_a                       # work/assets/native/cpu-to-gpu.md: Vfx3 calc chain
 812707c0 vfx_calc_b                       # work/assets/native/cpu-to-gpu.md: Vfx3 calc chain
 81270d60 vfx_draw                         # work/assets/native/engine-layers.md: Vfx3 draw under the draw-method dispatcher
@@ -1644,6 +1671,7 @@
 812aaa90 vfx_mesh_bind_vertex_buffer      # hr/port/vfx/mesh.cpp: static mesh vtable 0x848989f8 slot +0x78: its vertex buffer record [+0x20] + i * 0x20 when i < [+0x28]
 812aaad0 vfx_mesh_draw_instanced          # docs/graphics/vfx.md: a static mesh's draw: draw_elements_instanced(triangles, u32 indices, mesh+0x10, count [mesh+0xc], instances arg2, base instance arg3); vtable 0x848989f8 slot +0x80
 812abfa0 vfx_system_eset_recreate         # docs/graphics/injection.md "The effect system at the seam": rebuilds an eset in place (same matrix and slot) # ? caller f_83ad34a0
+812ac160 vfx_system_clear_resource         # libs nn::vfx::System::ClearResource (replaced)
 812ac220 vfx_system_eset_create_id        # docs/graphics/injection.md "The effect system at the seam": (out handle, sys, resource slot, eset id, group, x5): resource [sys+0x670]+[sys+0x688][res]*0x1a8, eset alloc sys+0x648, vfx_eset_create, group list sys+0x38+group*0xc
 812ac520 vfx_system_wind_set              # docs/graphics/vfx.md STOPGAP(vfx-wind): stores the 16-byte wind at sys+0xea0 (only caller f_832c4c40 at 0x832c7234)
 812ac530 vfx_system_wind_get              # hr/vfx.cpp; docs/graphics/vfx.md STOPGAP(vfx-wind): returns the 16 bytes at sys+0xea0 (c14 +0x1c0)
@@ -1672,6 +1700,7 @@
 812bb860 vfx3_pool_heap_init              # the deleted claims-era patches/vfx_particles.c: a Vfx3 pool and its heap: memory from x2, the pool over it (+0x38 memory, +0x40 size, +0x204 flags), the heap's allocator over all of it
 812bc110 vfx_curl_noise_staging           # work/assets/native/block-linear.md: "CopyImageToBuffer", CurlNoiseStaging
 812bc820 g3d_shader_init_caller           # work/assets/native/shader-stream.md: calls nn::gfx Shader::Initialize (6 sites)
+812bcca0 vfx_temporary_buffer_finalize     # libs nn::vfx::TemporaryBuffer::Finalize (replaced)
 812bcce0 vfx_ring_buffer_release          # hr/port/vfx/gfx_bind.h: f_80021a00(+0x20), a bare ret (f_812bcfc0 its thunk)
 812bcd00 vfx_ring_buffer_flush            # hr/port/vfx/gfx_bind.cpp: gfx_buffer_flush_cached(+0x20, 0, [+0x88])
 812bcd10 vfx_ring_buffer_bind_uniform     # hr/port/vfx/gfx_bind.cpp: uniform bind of a ring buffer's copy (sxtw), its +0x68 bytes
@@ -1786,22 +1815,26 @@
 81509ee0 ui_material_constants            # docs/graphics/ui.md: the material's matrix (+0x74), colours and texture SRTs into the builder
 8150a630 ui_material_setup                # docs/graphics/ui.md: binds the material's vertex constants, texture maps and samplers
 8150b6e0 ui_material_blend                # docs/graphics/ui.md: the material's state preset (+0x58 bits 5..6): polygon/multisample state at resources +0x140
+81519e90 ui_picture_masks                  # libs (replaced): ui_spine
 8152a290 ui_text_box_finalize            # games/oot/patches/assets.c (hooked): frees the box's +0x230, +0x110, +0x248 and +0x228 # ?
 8152aec0 ui_text_box_relayout             # docs/direct/terrain-texels.md: lays the text out again (f_81535220) when pane flag 0x20000 (or 0x40000 with +0x17c bit 3); raises pane flags 0x40000 and 0x100000 (the glyphs rebuilt)
 8152b670 ui_text_box_calc                 # docs/direct/terrain-texels.md: (box, ...): +0x17c bit 13 raises pane flag 0x100000; calls ui_text_box_glyphs_update
 8152b810 ui_text_box_clip_bounds          # docs/direct/terrain-texels.md: (box, ...) the box-space bounds of a clip rectangle; differing from +0x168..+0x174 (exact compare) or +0x17c bit 13 clear: pane flag 0x100000 raised, the bounds kept, bit 13 set
 8152c510 ui_text_instance_count           # docs/graphics/ui.md: a sheet's glyph count as instances (text box +0x17c mode)
 8152f260 font_glyph_tex_init              # docs/direct/terrain-texels.md: (cache, desc): R8 texture, pitch +0x140, rows +0x144; gfx_texture_initialize, its view; the packer's cursors from desc
+8152f430 ui_glyphs_end                     # libs (replaced): ui_spine
 8152f4d0 font_glyph_tex_reset             # docs/direct/terrain-texels.md: the packer's cursors +0x148/+0x150 zeroed; +0xf0 = gfx_memory_pool_map + offset (where the plot writes)
 8152f520 font_glyph_tex_unmap             # docs/direct/terrain-texels.md: +0xf0 = 0; gfx_memory_pool_unmap (does nothing): a rebuild's end
 8152f540 font_glyph_cell_write_a          # docs/direct/terrain-texels.md, games/oot/patches/assets.c (hooked): a text box glyph texture's shelf packer (cache, &x, &y, w, h): a bump allocator (cursors +0x148/+0x14c/+0x150), no lookup and no free
 8152f6a0 font_glyph_tex_valid             # docs/direct/terrain-texels.md: byte +8
 81532080 font_glyph_tex_remake            # docs/direct/terrain-texels.md: frees the box's glyph texture storage, allocates it at the measured size, font_glyph_tex_init
+81532340 ui_text_glyphs                    # libs (replaced): ui_spine
 81535660 ui_text_glyphs_rebuild           # docs/direct/terrain-texels.md: (box + 0x10, ...): measures, remakes (font_glyph_tex_remake) or resets (font_glyph_tex_reset) the box's glyph texture, plots every char, then font_glyph_tex_unmap
 81535eb0 font_plot_caller_d               # docs/direct/terrain-texels.md: (cache user, char, glyph, box, ...): a sheet glyph takes its UVs, else tail-calls font_glyph_cell_write_b; called only from ui_text_glyphs_rebuild, ui_text_glyphs_plot and font_plot_caller_c
 81536120 ui_text_glyphs_plot              # docs/direct/terrain-texels.md: (box + 0x10, ...): plots the chars through font_plot_caller_d without resetting the packer # ?
 815392a0 font_plot_caller_c               # docs/direct/terrain-texels.md: a functor's slot (vtable 0x8489acb0 +0x20, made by f_81539240 only in ui_text_glyphs_rebuild and ui_text_glyphs_plot): font_plot_caller_d
 81539300 font_glyph_cell_write_b          # docs/direct/terrain-texels.md, games/oot/patches/assets.c (hooked): the glyph plot: always packs a new cell (font_glyph_cell_write_a), memsets it and writes the glyph with CPU stores at [cache+0xf0], pitch +0x140; no NVN call, no flush
+815419c0 ui_effect_constants               # libs (replaced): ui_spine
 815457d0 ui_pane_changed_notify           # games/oot/patches/oot_probes.c: after a pane's changed bits (+0) gain watched ones (+4): its capture and redraw follow-ups
 815476d0 ui_layout_pane_index             # games/oot/patches/oot_probes.c: (layout, pane) -> its index
 81549620 ui_pane_build                    # games/oot/patches/oot_probes.c hos_oot_hud_anchor: a pane made from its layout record (translate +0x6c, size +0x58) or copied from a template; HUD site 0x81549918
@@ -1815,6 +1848,8 @@
 8155cbe0 ui_text_constants                # docs/graphics/ui.md: text renderer slot +0x20: builds and writes its vertex constants
 8155cd80 ui_text_draw                     # docs/graphics/ui.md: kind 2 renderer draw: one instanced draw per font sheet
 8155e9c0 ui_constants_write               # docs/graphics/ui.md: copies the 0x634-byte builder into the frame's constant ring
+8156ab70 ui_scratch_empty                  # libs (replaced): ui_spine
+8156abc0 ui_ring_empty                     # libs (replaced): ui_spine
 8156b670 ui_view_vertex_block             # docs/graphics/ui.md: the view object's 0x90-byte vertex block reference (+0x98)
 8156ca60 font_plot_caller_a               # docs/direct/terrain-texels.md: reaches the glyph writer
 8156fdc0 font_plot_caller_b               # docs/direct/terrain-texels.md

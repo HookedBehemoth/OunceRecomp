@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 
 #include <string_view>
@@ -20,7 +21,7 @@ public:
     void Init(const nn::gfx::Device* pDevice, void* pMemoryPool, u32 poolType, s64 poolOffset, u64 size, s32 copyCount,
               u32 usage, std::string_view name);
     /// f_812bcca0
-    void Finalize();
+    GUEST_REPLACE(vfx_temporary_buffer_finalize) void Finalize();
     bool IsValid() const { return m_IsValid == 1; }
     void Release() {}   // vfx_ring_buffer_release: ends a Map
     u8* Map(s32 copy) const;

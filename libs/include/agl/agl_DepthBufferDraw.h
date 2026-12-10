@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_RecordTexture.h"
@@ -160,12 +161,12 @@ struct DepthBufferDraw {
 
     void SetTexture(u32 level, u32 kind, const DynamicTexture& texture);   // depth_buffer_set_depth
     void AllocateRaw(DrawHolder& holder, u32 level, bool gridOption);      // pass_raw_depth_chain
-    void AllocateLinear(DrawHolder& holder, u32 level);                    // pass_nld_chain
+    GUEST_REPLACE(pass_nld_chain) void AllocateLinear(DrawHolder& holder, u32 level);                    // pass_nld_chain
     void AllocateAdjust(DrawHolder& holder);                               // f_8351d260
     void ReleaseRaw(u32 level);                                            // f_8351d190
     void DrawLinear(DrawHolder& holder, u32 drawFlags);                    // pass_linear_depth
     void DrawReduced(DrawHolder& holder, u32 drawFlags, bool isHalf);      // pass_half_nld_max
-    void Draw(DrawHolder& holder, u32 level, u32 drawFlags);               // f_80038030
+    GUEST_REPLACE(depth_level_draw) void Draw(DrawHolder& holder, u32 level, u32 drawFlags);               // f_80038030
 
     void BindGrid(DrawHolder& holder, const ShaderProgram& program, u32 slot) const;   // depth_grid_pass_bind
     bool IsGatherTranslated() const { return gridOnCompute != 1; }

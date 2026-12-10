@@ -2,6 +2,7 @@
 // uniform block that the simulation's shaders read.
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include <atomic>
 
 #include "agl/agl_DrawContext.h"
@@ -89,12 +90,12 @@ struct WaterPushes {
     const WaterSurfaceParamHolder* pParamHolder = nullptr; // +0x1e8
 
     /// f_8049bac0: writes the queued pushes to the blocks and queues those with frames left again
-    void Write();
+    GUEST_REPLACE(scene_water_pushes_write) void Write();
     /// f_805db6f0: queues a weapon/collider segment ripple into queue 0
-    void PushWeapon(const nn::util::Float3& start, const nn::util::Float3& end,
+    GUEST_REPLACE(scene_water_push_weapon) void PushWeapon(const nn::util::Float3& start, const nn::util::Float3& end,
                     const nn::util::Float3& velocity, f32 radius);
     /// f_831fb020: queues a splash/point ripple into queue 1
-    void PushSplash(const nn::util::Float3& pos, const nn::util::Float3& velocity, bool isLine,
+    GUEST_REPLACE(scene_water_push_splash) void PushSplash(const nn::util::Float3& pos, const nn::util::Float3& velocity, bool isLine,
                     f32 endX, f32 strength, f32 endZ);
 
 private:
@@ -142,9 +143,9 @@ static_assert(NN_OFFSETOF(FluidPushQueue, unused) == 0xe0);
 static_assert(sizeof(FluidPushQueue) == 0x100);
 
 /// f_8049ce90: writes the fluid's queued pushes to the blocks and queues those with frames left again
-void WriteFluidPushes(EnvFluid& fluid, f32 frameStep);
+GUEST_REPLACE(scene_fluid_pushes_write) void WriteFluidPushes(EnvFluid& fluid, f32 frameStep);
 /// f_831e4a50: queues a collider push into the fluid's force queue 3
-void PushFluidCollider(EnvFluid& fluid, const nn::util::Float3& start, const nn::util::Float3& end,
+GUEST_REPLACE(scene_fluid_push_collider) void PushFluidCollider(EnvFluid& fluid, const nn::util::Float3& start, const nn::util::Float3& end,
                        const nn::util::Float3& velocity, bool isLine, f32 radius);
 
 }  // namespace gsys

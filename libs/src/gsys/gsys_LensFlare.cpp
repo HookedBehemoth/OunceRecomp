@@ -57,7 +57,7 @@ void LensFlareOcclusion::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::Rende
 
     agl::record::Barrier(holder, {kTargetWrites});
     for (s32 i = 0; i < view.resultCount; ++i) {
-        CopyTexture(holder, reinterpret_cast<const agl::DynamicTexture&>(view.pResults[i].drawn), *view.pResults[i].pShown);
+        CopyTexture(reinterpret_cast<const agl::DynamicTexture&>(view.pResults[i].drawn), holder, *view.pResults[i].pShown);
     }
 }
 

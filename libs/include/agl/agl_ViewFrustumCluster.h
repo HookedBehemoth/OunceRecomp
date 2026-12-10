@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
 #include "agl/agl_DrawContext.h"
 #include "nn/util/util_MathTypes.h"
@@ -155,7 +156,7 @@ struct ViewFrustumCluster {
     void ClearData(const ShaderStorageBlock& data) const;
     /// The frame's header and uniform block, from the objects added (ubo_view_small_block_write; only the engine's jobs
     /// call it, hr does not)
-    void WriteBlock();
+    GUEST_REPLACE(ubo_view_small_block_write) void WriteBlock();
     // view_frustum_cluster_init
     void Create(const ViewFrustumClusterSetup& setup, sead::Heap* pHeap);
 

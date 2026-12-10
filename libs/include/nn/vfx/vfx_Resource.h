@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include <string_view>
 
 #include "nn/gfx/gfx_GpuAddress.h"
@@ -313,7 +314,7 @@ struct ParticleResource : public ShaderResourceBase {
         RegisterVariationSamplers(pRegister, userData);
     }
     /// vfx_particle_renderer_draw (vfx_Renderer.cpp): the variation's program, states, buffers and mesh
-    void Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) const override;
+    GUEST_REPLACE(vfx_particle_renderer_draw) void Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) const override;
 
 protected:
     ~ParticleResource() = default;

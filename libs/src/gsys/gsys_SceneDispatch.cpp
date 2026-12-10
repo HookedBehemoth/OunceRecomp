@@ -259,7 +259,7 @@ void CopyTexture(agl::DrawHolder& holder, const agl::TextureData& from, const ag
     if (barrierBits != 0) cmd.Barrier(barrierBits);
 }
 
-void CopyTexture(agl::DrawHolder& holder, const agl::TextureData& from, const agl::TextureData& to) {
+void CopyTexture(const agl::TextureData& from, agl::DrawHolder& holder, const agl::TextureData& to) {
     const u32 levels = std::min(from.shape.levels, to.shape.levels);
     for (u32 level = 0; level < levels; ++level) {
         const u32 layers = std::min(GetLayerCount(from.shape, level), GetLayerCount(to.shape, level));

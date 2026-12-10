@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include <cmath>
 #include <string_view>
 
@@ -1481,7 +1482,7 @@ public:
     f32 GetOutwardSpeedScale() const { return m_OutwardSpeedScale; }           // f_81271010
     f32 GetDirectionalSpeedScale() const { return m_DirectionalSpeedScale; }   // f_81271020
     /// Sets the set's matrix, and from it the axes' lengths and the matrix with unit axes
-    void SetMatrix(const nn::util::MatrixColumnMajor4x3f& matrix);
+    GUEST_REPLACE(vfx_eset_set_matrix) void SetMatrix(const nn::util::MatrixColumnMajor4x3f& matrix);
     const TemporaryBuffer* GetBuffer() const { return &m_Buffer; }
     const TemporaryBuffer* GetOwnerBuffer() const { return m_pOwner ? &m_pOwner->buffer : nullptr; }
 
@@ -1494,7 +1495,7 @@ public:
     /// Ends it and its emitters. Without force a set that is not drawn since its last frame ends later.
     void Finish(bool isForced);
     /// Its emitters emit no more. Without force as Finish.
-    void Fade(bool isForced);
+    GUEST_REPLACE(vfx_eset_fade) void Fade(bool isForced);
     /// Kills every emitter's particles
     void KillAllParticles(const EmitterCalcInfo& info);
     /// Writes its emitters' GPU data, and lists the emitters to draw
@@ -1504,7 +1505,7 @@ public:
     /// vfx_eset_create (vfx_EmitterSetCreate.cpp): its memory, its emitters' objects and its first values. Init comes
     /// later, on a calculation thread. False: no room.
     bool Create(const EmitterSetOwner& owner, s32 number, const struct EmitterSetCreateInfo& info);
-    void Destroy(const struct EmitterSetDestroyInfo& info);   // f_81270220
+    GUEST_REPLACE(vfx_eset_destroy) void Destroy(const struct EmitterSetDestroyInfo& info);   // f_81270220
     /// vfx_eset_init (vfx_EmitterSetInit.cpp): its values' buffers, its emitters. False: the set ends.
     bool Init(EmitterSetCalcInfo& info);
     /// f_8126ff40: its emitters that start later
@@ -1885,7 +1886,7 @@ public:
     }
 
     /// A set's frame, when the group mask names its group (vfx_calc_job)
-    void CalcEmitterSet(f32 step, EmitterSet* pEmitterSet, u64 groupMask, s32 core);
+    GUEST_REPLACE(vfx_calc_job) void CalcEmitterSet(f32 step, EmitterSet* pEmitterSet, u64 groupMask, s32 core);
     /// What was asked of a set before it was drawn: it ends, or its emitters stop
     void ProcessPendingFinish(EmitterSet* pEmitterSet);
     void InvokeEmitterSetCalcBegin(EmitterSet* pEmitterSet, EmitterSetCalcInfo& info);
@@ -1993,7 +1994,7 @@ public:
     void BuildDrawList(s32 group, u64 methodMask, u64 groupMask, const DrawContext& ctx, s32 core);
     void SortDrawList(s32 core);
     void DrawMethod(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, const DrawContext& ctx, s32 core);
-    void DispatchCompute(nn::gfx::CommandBuffer* pCmd, s32 program, s32 copy, u64 methodMask, const ComputeView& view,
+    GUEST_REPLACE(vfx_compute_pass) void DispatchCompute(nn::gfx::CommandBuffer* pCmd, s32 program, s32 copy, u64 methodMask, const ComputeView& view,
                          s32 core);
 
 
@@ -2001,7 +2002,7 @@ public:
 
     /// Initialize over the heaps the game built (gsys' VfxSystem, engine objects): the context keeps them, libs
     /// allocates through their wrappers (GetHostHeap)
-    bool InitializeOverEngineHeaps(const nn::gfx::Device* pDevice, Heap* pGameHeap, Heap* pGameSetHeap,
+    GUEST_REPLACE(vfx_system_init) bool InitializeOverEngineHeaps(const nn::gfx::Device* pDevice, Heap* pGameHeap, Heap* pGameSetHeap,
                                    const CalcResource* pCalcResource, const SystemInfo& info, std::string_view name);
     /// The heaps libs allocates from: the wrappers of the game's heaps, or (set up over host heaps) the context's own
     Heap* GetHostHeap() const;
@@ -2011,14 +2012,18 @@ public:
     bool Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetHeap, const CalcResource* pCalcResource,
                     const SystemInfo& info, std::string_view name);
     void Finalize();
-    void Swap();
+    GUEST_REPLACE(vfx_system_swap) void Swap();
     /// f_80e64da0: every live set ends now
     void FinishAllEmitterSets();
-    void WriteGroupGpuData(s32 group, s32 copy);
+    GUEST_REPLACE(vfx_write_group_gpu_data) void WriteGroupGpuData(s32 group, s32 copy);
     bool EntryResource(const void* pData, s32 id, u64 userData, std::string_view name = "");
-    void ClearResource(s32 id, u64 userData);
-    EmitterSetHandle CreateEmitterSet(s32 resourceId, s32 emitterSetId, s32 groupIndex, u64 userData);
-    EmitterSetHandle RecreateEmitterSet(EmitterSet* pSet, s32 resourceId, s32 emitterSetId);
+    GUEST_REPLACE(vfx_system_clear_resource) void ClearResource(s32 id, u64 userData);
+    GUEST_REPLACE(vfx_system_eset_create_id) EmitterSetHandle CreateEmitterSet(s32 resourceId, s32 emitterSetId, s32 groupIndex, u64 userData);
+    /// ptcl_eset_create_id: without user data (0)
+    GUEST_REPLACE(ptcl_eset_create_id) EmitterSetHandle CreateEmitterSet(s32 resourceId, s32 emitterSetId, s32 groupIndex) {
+        return CreateEmitterSet(resourceId, emitterSetId, groupIndex, 0);
+    }
+    GUEST_REPLACE(vfx_system_eset_recreate) EmitterSetHandle RecreateEmitterSet(EmitterSet* pSet, s32 resourceId, s32 emitterSetId);
     bool IsInitialized() const { return m_IsInitialized != 0; }
     InitContext& ContextRef() { return m_Context; }
     const InitContext& ContextRef() const { return m_Context; }

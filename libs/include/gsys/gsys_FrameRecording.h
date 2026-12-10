@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_Layer.h"
 #include "nn/types.h"
 
@@ -22,7 +23,7 @@ struct LayerJob {
     u32 flags = 0;                               // +0x2c: Flag_*
 
     /// The job class's own run: records the layer, its profiled steps, or the display's begin and end
-    void Run();
+    GUEST_REPLACE(job_scheduler_sibling) void Run();
 };
 static_assert(NN_OFFSETOF(LayerJob, kind) == 0x10);
 static_assert(NN_OFFSETOF(LayerJob, pLayer) == 0x18);

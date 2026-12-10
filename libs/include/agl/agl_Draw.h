@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/types.h"
 
@@ -258,9 +259,9 @@ struct ShaderProgram {
     u32 FindTextureLocation(const char* pName) const;   // program_sampler_locations_resolve
 
     /// Makes the NVN program of the variation's shaders (shader_program_create)
-    void Create();
+    GUEST_REPLACE(shader_program_create) void Create();
     /// Dirty_*: makes the program, or finds those locations (f_80654d70)
-    void Resolve(u32 dirty);
+    GUEST_REPLACE(shader_program_resolve) void Resolve(u32 dirty);
 
     // The engine's (not ported)
     void Activate(JobHolder& holder) const;                                          // shader_program_bind

@@ -161,9 +161,9 @@ static_assert(NN_OFFSETOF(ResolutionControl, modeIndex) == 0x1c0);
 static_assert(NN_OFFSETOF(ResolutionControl, raiseDelay) == 0x1c4);
 
 /// The scene's sizes that the 3D's scale is taken from, and the levels of the choice (display_base_resolution)
-void SetBaseResolution(RmScene& scene, s32 modeIndex);
+GUEST_REPLACE(display_base_resolution) void SetBaseResolution(RmScene& scene, s32 modeIndex);
 /// The next choice starts over, and the level of detail's offset is the parameter's again (dynres_fixed_flag)
-void RestartResolution(RmScene& scene);
+GUEST_REPLACE(dynres_fixed_flag) void RestartResolution(RmScene& scene);
 
 /// The scene's update before its pictures (scene_resolution_update)
 void UpdateScene(RmScene& scene, bool isPaused);

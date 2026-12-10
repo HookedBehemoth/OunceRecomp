@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include <atomic>
 
 #include "nn/gfx/gfx_Buffer.h"
@@ -26,7 +27,7 @@ struct ConstantRing {
     Block Allocate(usize blockSize, usize alignment);
     /// A copy of the data in it; the address stays as it was when the memory is full
     void Write(nn::gfx::GpuAddress& outAddress, const void* pData, usize dataSize, usize alignment);
-    void Empty() { std::atomic_ref(used).store(0, std::memory_order_release); }
+    GUEST_REPLACE(ui_ring_empty) void Empty() { std::atomic_ref(used).store(0, std::memory_order_release); }
 };
 static_assert(NN_OFFSETOF(ConstantRing, used) == 0x28);
 static_assert(sizeof(ConstantRing) == 0x30);
@@ -44,7 +45,7 @@ struct ConstantMemory {
         u64 size = 0;
         u64 used = 0;
 
-        void Empty() { std::atomic_ref(used).store(0, std::memory_order_release); }
+        GUEST_REPLACE(ui_scratch_empty) void Empty() { std::atomic_ref(used).store(0, std::memory_order_release); }
     };
 
     nn::gfx::MemoryPool pool;             // +0x000
@@ -154,7 +155,7 @@ struct PaneConstants {
     s32 GetExtraVectorCount() const { return static_cast<s32>(flags >> ExtraVectorShift & ExtraVectorMask); }
     void SetTextureCount(s32 count) { flags = (flags & ~TextureCountMask) | static_cast<u32>(count); }
     /// Written to the frame's memory: where it is (ui_constants_write)
-    ConstantsRef Write(ConstantRing& ring, usize alignment) const;
+    GUEST_REPLACE(ui_constants_write) ConstantsRef Write(ConstantRing& ring, usize alignment) const;
 };
 static_assert(NN_OFFSETOF(PaneConstants, text) == 0x270);
 static_assert(NN_OFFSETOF(PaneConstants, mask) == 0x2a0);

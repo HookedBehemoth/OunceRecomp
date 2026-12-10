@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/types.h"
 #include "ui2d/ui2d_Pane.h"
@@ -25,7 +26,7 @@ struct TextGlyphs {
     s32 count = 0;                             // +0x9c
 
     const Record& GetRecord(s32 index) const { return ppPieces[index / RecordsInPiece][index % RecordsInPiece]; }
-    void Write(ConstantRing& ring);
+    GUEST_REPLACE(ui_text_glyphs) void Write(ConstantRing& ring);
 };
 static_assert(NN_OFFSETOF(TextGlyphs, ppPieces) == 0x30);
 static_assert(NN_OFFSETOF(TextGlyphs, address) == 0x68);

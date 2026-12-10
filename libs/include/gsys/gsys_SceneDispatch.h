@@ -113,7 +113,7 @@ static_assert(NN_OFFSETOF(SceneDispatch, pViews) == 0x10);
 static_assert(NN_OFFSETOF(SceneDispatch, pSource) == 0x20);
 
 /// Every level and layer the two textures share is copied (pass_copy_target)
-void CopyTexture(agl::DrawHolder& holder, const agl::TextureData& from, const agl::TextureData& to);
+GUEST_REPLACE(pass_copy_target) void CopyTexture(const agl::TextureData& from, agl::DrawHolder& holder, const agl::TextureData& to);
 
 /// One level and layer of both, with a barrier before and after the copy (0: none)
 void CopyTexture(agl::DrawHolder& holder, const agl::TextureData& from, const agl::TextureData& to, u32 level, u32 layer,

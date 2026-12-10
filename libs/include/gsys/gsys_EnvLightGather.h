@@ -2,6 +2,7 @@
 // UpdateSceneEnv's GatherEnvLights is this for view 0.
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_Env.h"
@@ -85,7 +86,7 @@ struct EnvLightScene {
     agl::ShaderStorageBlock boundsBlock;             // +0x1c8c0
 
     /// env_light_gather: the frame's lights; only view 0 has any
-    void Gather(u32 viewIndex);
+    GUEST_REPLACE(env_light_gather) void Gather(u32 viewIndex);
     /// env_light_gather_one: the engine's callback for a light of a list
     void GatherLight(SceneLight& light);
 

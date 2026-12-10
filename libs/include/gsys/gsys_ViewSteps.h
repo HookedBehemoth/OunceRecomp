@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_PtrArray.h"
 #include "agl/agl_DrawContext.h"
@@ -38,7 +39,7 @@ struct SunOcclusion {
     f32 altitude = 0.0f;                      // +0x34: the world's; raises the direction
 
     /// A view's sun position and the next copy of its block
-    void UpdateView(u32 viewIndex, const sead::Frustum& frustum, const nn::util::Float3& sunDirection);
+    GUEST_REPLACE(blocks_sun_occlusion_view) void UpdateView(u32 viewIndex, const sead::Frustum& frustum, const nn::util::Float3& sunDirection);
     /// The views' occlusion begins anew (pass_sun_occlusion_clear)
     void Clear(agl::DrawHolder& holder) const;
 
@@ -84,7 +85,7 @@ struct EnvAf8 {
     u32 width = 0;                                   // +0x124
 
     /// A view's size and block (in its current copy)
-    void UpdateView(u32 viewIndex, const sead::Frustum& frustum);
+    GUEST_REPLACE(blocks_grid_view) void UpdateView(u32 viewIndex, const sead::Frustum& frustum);
 };
 static_assert(NN_OFFSETOF(EnvAf8, others) == 0x58);
 static_assert(NN_OFFSETOF(EnvAf8, main) == 0x68);
@@ -121,7 +122,7 @@ struct EnvItemCamera {
     u8 reserved14[4] = {};
     agl::UniformBlock block;                         // +0x18: its first member is the world to clip space matrix
 
-    void Update(u32 blockCopy, const nn::util::MatrixRowMajor4x3f& view,
+    GUEST_REPLACE(blocks_item_camera) void Update(u32 blockCopy, const nn::util::MatrixRowMajor4x3f& view,
                 const nn::util::MatrixRowMajor4x4f& projection);
 };
 static_assert(NN_OFFSETOF(EnvItemCamera, position) == 0x08);

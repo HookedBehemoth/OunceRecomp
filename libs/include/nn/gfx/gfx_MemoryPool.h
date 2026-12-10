@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/types.h"
 
@@ -21,7 +22,7 @@ public:
     /// gfx_memory_pool_init
     void Init(const Device* pDevice, const MemoryPoolInfoData& info);
     /// f_8079cb90
-    void Finalize();
+    GUEST_REPLACE(gfx_memory_pool_finalize) void Finalize();
     void* GetHandle() const { return m_pHandle; }
     u32 GetFlags() const { return GetResourceBackend().MemoryPoolGetFlags(m_pHandle); }
     void FlushMappedRange(s64 offset, u64 size) const {

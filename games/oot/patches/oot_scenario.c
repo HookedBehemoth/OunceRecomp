@@ -40,6 +40,10 @@
 void nn_os_mutex_lock(void *mutex);   /* (libs/include/nn/os/os_SyncApi.h: a guest nn::os::MutexType) */
 void nn_os_mutex_unlock(void *mutex);
 
+/* (the game's functions, which libs replaces: nn::vfx::System::CreateEmitterSet and EmitterSet::SetMatrix) */
+GUEST_FN(0x812ac220, none, vfx_system_eset_create_id, as(x8, void *, out), as(x0, uint64_t, system), as(w1, int32_t, res_id),
+         as(w2, int32_t, set_id), as(w3, int32_t, group), as(x4, uint64_t, user_data));
+GUEST_FN(0x8012ba70, none, vfx_eset_set_matrix, as(x0, uint64_t, eset), as(x1, const void *, matrix));
 GUEST_FN(0x806d2530, none, phys_cct_change_position, as(x0, uint64_t, controller), as(x1, uint64_t, position));
 GUEST_FN(0x834722d0, none, world_set_time, as(x0, uint64_t, world), as(w1, uint32_t, seconds));
 GUEST_FN(0x80464840, none, gamedata_struct_set_string, as(x0, uint64_t, gamedata), as(x1, uint64_t, value_cell),
@@ -163,9 +167,9 @@ static int effect(uint64_t actor, const char *args) {
     uint8_t handle[0x18] = {0};
     const float matrix[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, at[0], at[1], at[2], 0};   /* (four columns) */
     nn_os_mutex_lock(GP(system + 0x2290));
-    hr_host_spine_vfx_system_eset_create_id(GP(system), res, id, 0, 0, handle);
+    vfx_system_eset_create_id(handle, system, res, id, 0, 0);
     const int alive = hr_host_spine_vfx_handle_is_alive(handle) & 1;
-    if (alive) hr_host_spine_vfx_eset_set_matrix((void *)(uintptr_t)*(uint64_t *)handle, matrix);
+    if (alive) vfx_eset_set_matrix(*(uint64_t *)handle, matrix);
     nn_os_mutex_unlock(GP(system + 0x2290));
     if (alive) hos_scenario_answer(1, "effect: %s (resource %d, set %d) at %.2f %.2f %.2f", name, res, id, (double)at[0], (double)at[1], (double)at[2]);
     else hos_scenario_answer(0, "effect: %s (resource %d, set %d) was not made", name, res, id);

@@ -86,7 +86,7 @@ void ViewWorkEndD8::DrawColor(agl::DrawHolder& holder, agl::RenderBuffer& buffer
     agl::DynamicTexture& copy =
         agl::record::AllocateTexture(holder, desc, engine::TexturePlace::DebugColorCopy, (colorFlags & kFlag_KeepTexture) == 0);
     void* pCopy = &copy;
-    CopyTexture(holder, static_cast<const agl::DynamicTexture&>(picture), copy);
+    CopyTexture(static_cast<const agl::DynamicTexture&>(picture), holder, copy);
     agl::record::BeginTargets(holder, buffer, 0);
     agl::record::SetViewport(holder, viewport, buffer);
 

@@ -14,18 +14,8 @@ static void count_call(volatile int32_t *n, const char *what) {
 }
 
 /* ---- the depth grid (agl::DepthBufferEx): the flags, the grid's camera and its samples */
-PATCH_FUNC(0x80365f00, word(0xd503237f), body(0x7f2d99cdf2bfd4bf), aapcs, none, spine_depth_grid_read, as(x0, buffer)) {
-    static volatile int32_t n;
-    count_call(&n, "report_reader_a");
-    hr_host_spine_depth_read_grid(GP(buffer));
-}
 
 /* ---- the local lights' visibility (gsys::LocalShadowManager): each light's mean, and the sum the GPU counted, set to 0 */
-PATCH_FUNC(0x80354060, word(0x39703008), body(0x716da3baefb584c3), aapcs, none, spine_light_visibility_read, as(x0, manager)) {
-    static volatile int32_t n;
-    count_call(&n, "render_light_visibility_readback");
-    hr_host_spine_light_visibility_read(GP(manager));
-}
 
 /* ---- the exposure's light sums (gsys::SceneShadingAnalyzer): the averages, the sums set to 0, the tint's and the light's blocks */
 PATCH_FUNC(0x80357060, word(0xd503237f), body(0x913d2f9eccdb34d6), aapcs, none, spine_exposure_read, as(x0, analyzer), as(x1, flags)) {

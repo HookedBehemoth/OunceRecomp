@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_DrawContext.h"
 #include "gsys/gsys_ViewCameraHolder.h"
@@ -1480,7 +1481,7 @@ struct SunShadowModule {
     void InitProjectionShadows(sead::Heap* pHeap);
     /// The per-frame update before the views': the projection shadows (animation, matrices, direction, texture), the
     /// shadow mask's presets; the override is cleared.
-    void UpdateFrame();
+    GUEST_REPLACE(proj_shadow_items_update) void UpdateFrame();
     /// Finds the environment objects the parameters name: the sun's light, the static depth shadow's and each
     /// projection shadow's projector.
     void BindEnvObjects();

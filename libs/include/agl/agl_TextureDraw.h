@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_TextureSampling.h"
 
@@ -20,9 +21,9 @@ struct TextureDraw {
 };
 static_assert(NN_OFFSETOF(TextureDraw, level) == 0x2c);
 
-void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const TextureDraw& draw);   // agl_quad_texture_draw
+GUEST_REPLACE(agl_quad_texture_draw) void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const TextureDraw& draw);   // agl_quad_texture_draw
 /// The texture as it is (blit_copy)
-void CopyTexture(DrawHolder& holder, const TextureDraw& draw);
+GUEST_REPLACE(blit_copy) void CopyTexture(DrawHolder& holder, const TextureDraw& draw);
 /// The texture at 1 / 2^reduction of its size, with the value for the program (f_8028fd90)
 void DrawReducedTexture(DrawHolder& holder, const TextureDraw& draw, u32 reduction, f32 value);
 

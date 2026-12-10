@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/types.h"
 
@@ -21,7 +22,7 @@ struct View {
     u8 unkaa = 0;
     u8 reservedab[5] = {};
 
-    void WriteConstants(ConstantRing& ring);
+    GUEST_REPLACE(ui_view_constants) void WriteConstants(ConstantRing& ring);
 };
 static_assert(sizeof(View::Block) == 0x90);
 static_assert(NN_OFFSETOF(View, address) == 0x98);

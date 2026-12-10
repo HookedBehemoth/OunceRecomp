@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_RenderTarget.h"
 #include "ui2d/ui2d_Constants.h"
@@ -67,7 +68,7 @@ struct LayoutLayerDrawer {
     const DrawnLayout* pLayout = nullptr;  // +0x68
 
     /// (f_802f3ae0)
-    void Draw(const ItemDrawInfo& info, nn::gfx::CommandBuffer& commands) const;
+    GUEST_REPLACE(ui_layout_draw) void Draw(const ItemDrawInfo& info, nn::gfx::CommandBuffer& commands) const;
 };
 static_assert(NN_OFFSETOF(LayoutLayerDrawer, pLayout) == 0x68);
 

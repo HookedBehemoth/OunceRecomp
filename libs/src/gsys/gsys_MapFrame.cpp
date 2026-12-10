@@ -60,7 +60,7 @@ void MapFrame::CopyFromScene(agl::DrawHolder& holder) {
     texture.memory.poolSerial = texture.memory.pPool != nullptr ? texture.memory.pPool->GetSerial() : 0;
     texture.Reregister(nullptr, false);
 
-    CopyTexture(holder, reinterpret_cast<const agl::DynamicTexture&>(shown), reinterpret_cast<const agl::DynamicTexture&>(texture));
+    CopyTexture(reinterpret_cast<const agl::DynamicTexture&>(shown), holder, reinterpret_cast<const agl::DynamicTexture&>(texture));
     shown.Show(texture);
     slot.flags |= SlotSource::Flag_OwnTexture;
 }

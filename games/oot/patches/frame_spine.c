@@ -484,38 +484,10 @@ void frame_spine_init(void) {
     hos_log("frame spine: on");
 }
 
-PATCH_FUNC(0x802711b0, word(0xd503237f), body(0xe208644bfd807afe), aapcs, none, ndsr_layer_draw,
-           as(x0, layer), as(x1, holder), as(x2, target)) {
-    static volatile int32_t n;
-    count_call(&n, "ndsr_layer_draw");
-    hr_host_spine_smaa_layer(GP(layer), GP(holder), GP(target));
-}
-PATCH_FUNC(0x81291e00, word(0xd503237f), body(0xa41a370c7a199691), aapcs, w0, vfx_particle_draw, as(x0, renderer), as(x1, command), as(x2, info)) {
-    static volatile int32_t n;
-    count_call(&n, "vfx_particle_draw");
-    return hr_host_spine_vfx_particle_draw(GP(renderer), GP(command), GP(info));
-}
 PATCH_FUNC(0x805e5a30, word(0xb940a848), body(0x15669928f27c9d15), aapcs, w0, vfx_renderer_setup, as(x0, command), as(x1, renderer), as(x2, info)) {
     static volatile int32_t n;
     count_call(&n, "vfx_renderer_setup");
     return hr_host_spine_vfx_renderer_setup(GP(renderer), GP(command), GP(info));
-}
-/* (libs' own draws bind without it: for the game's callers) */
-PATCH_FUNC(0x80101ec0, word(0xd503237f), body(0xdc8f8fc8c6320e7d), aapcs, none, sysbind_system, as(x0, camera)) {
-    static volatile int32_t n;
-    count_call(&n, "sysbind_system");
-    hr_host_spine_vfx_system_bind(GP(camera));
-}
-PATCH_FUNC(0x802650f0, word(0x39406008), body(0x93afb9986c068097), aapcs, none, pass_ui_layer_b, as(x0, step)) {
-    static volatile int32_t n;
-    count_call(&n, "pass_ui_layer_b");
-    hr_host_spine_layer_target_begin(GP(step));
-}
-PATCH_FUNC(0x802abe30, word(0x3941b408), body(0xf34211161d4277bf), aapcs, none, pass_copy_aa,
-           as(x0, pass), as(x1, holder), as(x2, input)) {
-    static volatile int32_t n;
-    count_call(&n, "pass_copy_aa");
-    hr_host_spine_tone_mapping(GP(pass), GP(holder), GP(input));
 }
 PATCH_FUNC(0x8027c330, word(0xd503237f), body(0x93aac19729585dd9), aapcs, none, vfx_scene_method, as(x0, view), as(x1, holder), as(x2, views), as(w3, method), as(w4, variation), as(x5, unk5), as(x6, context), as(w7, kind)) {
     static volatile int32_t n;
@@ -523,12 +495,6 @@ PATCH_FUNC(0x8027c330, word(0xd503237f), body(0x93aac19729585dd9), aapcs, none, 
     hr_host_spine_vfx_scene_method(GP(view), GP(holder), GP(views), method, variation, context ? GP(context) : NULL, kind);
 }
 extern uint32_t determinism_eset_seed(uint64_t eset, uint64_t res, uint32_t drawn);
-PATCH_FUNC(0x81270220, word(0xf941b808), body(0xefee2123a747d7b0), aapcs, none, vfx_eset_destroy, as(x0, set), as(x1, info)) {
-    hr_host_spine_vfx_eset_destroy(GP(set), GP(info));
-}
-PATCH_FUNC(0x807642a0, word(0xd503237f), body(0xaf54abda97b392c3), aapcs, none, vfx_system_swap, as(x0, system)) {
-    hr_host_spine_vfx_system_swap(GP(system));
-}
 PATCH_FUNC(0x812abd60, word(0xd503237f), body(0xf8b3090607d1df3e), aapcs, w0, vfx_system_entry_resource, as(x0, system), as(x1, data),
            as(w2, id), as(x3, name), as(x4, name_len), as(x5, user_data)) {
     nvn_pool_role_begin(NVN_POOL_ROLE_SHARED, "vfx_system_entry_resource");
@@ -536,17 +502,6 @@ PATCH_FUNC(0x812abd60, word(0xd503237f), body(0xf8b3090607d1df3e), aapcs, w0, vf
                                                              user_data);
     nvn_pool_role_end();
     return r;
-}
-PATCH_FUNC(0x812ac160, word(0xd503237f), body(0xd7db5aa710cdf1de), aapcs, none, vfx_system_clear_resource, as(x0, system), as(w1, id),
-           as(x2, user_data)) {
-    hr_host_spine_vfx_system_clear_resource(GP(system), id, user_data);
-}
-PATCH_FUNC(0x81236160, word(0xd503237f), body(0x170edbcdf7c65c90), aapcs, w0, vfx_system_init, as(x0, system), as(x1, device), as(x2, heap),
-           as(x3, set_heap), as(x4, calc_resource), as(x5, info), as(x6, name), as(x7, name_len)) {
-    static volatile int32_t n;
-    count_call(&n, "vfx_system_init");
-    return (uint32_t)hr_host_spine_vfx_system_init(GP(system), GP(device), GP(heap), GP(set_heap), GP(calc_resource), GP(info),
-                                                   GP(name), name_len);
 }
 PATCH_FUNC(0x80f6bcb0, word(0xd503237f), body(0xabb831dd86407219), aapcs, w0, vfx_runtime_mgr_init, as(x0, mgr), as(x1, info)) {
     static volatile int32_t n;
@@ -563,30 +518,8 @@ PATCH_FUNC(0x812772a0, word(0xd503237f), body(0xd80f93084239696e), aapcs, none, 
            as(x1, factory)) {
     hr_host_spine_vfx_runtime_mgr_set_factory(GP(mgr), GP(factory));
 }
-PATCH_FUNC(0x812ac220, word(0xd503237f), body(0x76017971aaefbcba), aapcs, none, vfx_system_eset_create_id, as(x0, system), as(w1, res_id),
-           as(w2, set_id), as(w3, group), as(x4, user_data), as(x8, out)) {
-    hr_host_spine_vfx_system_eset_create_id(GP(system), res_id, set_id, group, user_data, GP(out));
-}
-PATCH_FUNC(0x8027c9e0, word(0xd503237f), body(0x5fa5e2aad756d3ba), aapcs, none, vfx_draw_method_dispatch, as(x0, mgr), as(x1, gfx),
-           as(x2, groups), as(w3, group_count), as(w4, method_mask), as(x5, cb), as(w6, include_last)) {
-    hr_host_spine_vfx_draw_method_dispatch(GP(mgr), GP(gfx), GP(groups), group_count, method_mask, GP(cb), include_last);
-}
-PATCH_FUNC(0x8007f340, word(0xd503237f), body(0xc2d32f517cb449cc), aapcs, none, vfx_calc_job, as(x0, system), as(s0, step),
-           as(x1, eset), as(x2, group_mask), as(w3, core)) {
-    hr_host_spine_vfx_calc_job(GP(system), step, GP(eset), group_mask, core);
-}
-PATCH_FUNC(0x812902e0, word(0xd503237f), body(0xb16f98a24363de61), aapcs, none, vfx_particle_renderer_draw, as(x0, resource),
-           as(x1, cmd), as(x2, renderer), as(x3, info)) {
-    hr_host_spine_vfx_particle_renderer_draw(GP(resource), GP(cmd), GP(renderer), GP(info));
-}
 PATCH_FUNC(0x8012b940, word(0xf9400008), body(0xe6c87c741cfe4834), aapcs, w0, vfx_handle_is_alive, as(x0, handle)) {
     return hr_host_spine_vfx_handle_is_alive(GP(handle));
-}
-PATCH_FUNC(0x8012ba70, word(0xf940042b), body(0xcc2667a499fc6eee), aapcs, none, vfx_eset_set_matrix, as(x0, eset), as(x1, matrix)) {
-    hr_host_spine_vfx_eset_set_matrix(GP(eset), GP(matrix));
-}
-PATCH_FUNC(0x8012f6e0, word(0x3942c408), body(0xe2ba26cb3e0b9625), aapcs, none, vfx_eset_fade, as(x0, eset), as(w1, immediate)) {
-    hr_host_spine_vfx_eset_fade(GP(eset), immediate);
 }
 PATCH_FUNC(0x8027bfe0, word(0xd503237f), body(0xd9caa5b1542e4f0d), aapcs, none, vfx_draw_by_method, as(x0, fog), as(x1, gfx),
            as(w2, index), as(w3, method), as(x4, view), as(x5, views), as(w6, width), as(w7, height)) {
@@ -600,65 +533,12 @@ PATCH_FUNC(0x8027b740, word(0xd503237f), body(0xcd0dcd69498e2751), aapcs, none, 
 PATCH_FUNC(0x8002a590, word(0xf9400000), body(0x89e31f14ebffdb63), aapcs, x0, vfx_handle_eset, as(x0, handle)) {
     return G64(handle);
 }
-PATCH_FUNC(0x8012f400, word(0xaa1f03e4), body(0xf0fe1d2dd079d2cc), aapcs, none, ptcl_eset_create_id, as(x0, system), as(w1, res_id),
-           as(w2, set_id), as(w3, group), as(x8, out)) {
-    hr_host_spine_vfx_system_eset_create_id(GP(system), res_id, set_id, group, 0, GP(out));
-}
-PATCH_FUNC(0x800ad840, word(0xd503237f), body(0x3989b6c942d52102), aapcs, none, vfx_write_group_gpu_data, as(x0, system), as(w1, group),
-           as(w2, copy)) {
-    hr_host_spine_vfx_write_group_gpu_data(GP(system), group, copy);
-}
-PATCH_FUNC(0x80664620, word(0xd503237f), body(0x188337f2c04deb4d), aapcs, none, vfx_compute_pass, as(x0, system), as(x1, command),
-           as(w2, program), as(w3, copy), as(x4, method_mask), as(x5, view), as(w6, core)) {
-    hr_host_spine_vfx_compute_pass(GP(system), GP(command), program, copy, method_mask, GP(view), core);
-}
-PATCH_FUNC(0x812abfa0, word(0xd503237f), body(0x02e43f502a0f48c6), aapcs, none, vfx_system_eset_recreate, as(x0, system), as(x1, set),
-           as(w2, res_id), as(w3, set_id), as(x8, out)) {
-    hr_host_spine_vfx_system_eset_recreate(GP(system), GP(set), res_id, set_id, GP(out));
-}
-PATCH_FUNC(0x809edb50, word(0xd503237f), body(0x7196ec962997c078), aapcs, none, pass_copy_target,
-           as(x0, from), as(x1, holder), as(x2, to)) {
-    static volatile int32_t n;
-    count_call(&n, "pass_copy_target");
-    hr_host_spine_copy_texture(GP(from), GP(holder), GP(to));
-}
 PATCH_FUNC(0x80279e10, word(0xd503237f), body(0xb0c0e39b27e118d2), aapcs, w0, scene_listener_draw,
            as(x0, scene), as(x1, event)) {
     static volatile int32_t n;
     count_call(&n, "scene_listener_draw");
     hr_host_spine_cube_face(GP(scene), GP(event));
     return 1;
-}
-PATCH_FUNC(0x802ab6c0, word(0xd503237f), body(0x261cf3f5acec056c), aapcs, x0, pass_draw_main_screen,
-           as(x0, screen), as(x1, holder)) {
-    static volatile int32_t n;
-    count_call(&n, "pass_draw_main_screen");
-    const uint64_t buffer = hr_host_spine_main_screen(GP(screen), GP(holder));
-    return buffer;
-}
-PATCH_FUNC(0x80285b00, word(0xd503237f), body(0x0b080d6dddd1f3e9), aapcs, none, pass_final_blit,
-           as(x0, blit), as(x1, holder), as(x2, window)) {
-    static volatile int32_t n;
-    count_call(&n, "pass_final_blit");
-    hr_host_spine_window_blit(GP(blit), GP(holder), GP(window));
-}
-PATCH_FUNC(0x8006cd60, word(0xd503237f), body(0xa2d4d563fdbda77b), aapcs, none, layer_list_record_post,
-           as(x0, display), as(x1, layer), as(w2, sort_key)) {
-    static volatile int32_t n;
-    count_call(&n, "layer_list_record_post");
-    hr_host_spine_layer_list_record_post(GP(display), GP(layer), (int32_t)sort_key);
-}
-PATCH_FUNC(0x8006e160, word(0xd503237f), body(0xbccec00ed2761b58), aapcs, none, layer_item_step,
-           as(x0, layer), as(x1, step)) {
-    static volatile int32_t n;
-    count_call(&n, "layer_item_step");
-    hr_host_spine_layer_item_step(GP(layer), GP(step));
-}
-/* the 3D layer's draw, and the function object that calls it (the compiler copied the draw into it). The steps they lead to
-   have no other callers (guest(): the functions the steps run) */
-PATCH_FUNC(0x83613900, word(0x79510808), body(0xf1d3b1bd9353bd4d), aapcs, none, layer_3d_draw_method,
-           as(x0, layer), as(x1, step)) {
-    hr_host_spine_layer_3d_draw(GP(layer), GP(step));
 }
 PATCH_FUNC(0x8006f8b0, word(0xf9400408), body(0x93a1039b97e33923), aapcs, none, layer_3d_delegate_invoke,
            as(x0, delegate), as(x1, step)) {
@@ -694,13 +574,6 @@ static void note_other(const char *name) {
     if (n++ < 2) hos_log("frame spine: %s runs on this thread", name);
 }
 PATCH_AT(0x80083960, word(0xd503237f), before, none, spine_virtual_ran) { note_other("job_scheduler_virtual"); }
-/* (a layer job's own run: the game calls it for the third list of layers, part 0xd of the node) */
-PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, spine_layer_job,
-           as(x0, job)) {
-    static volatile int32_t n;
-    count_call(&n, "a layer job the game runs");
-    hr_host_spine_layer_job_run(GP(job));
-}
 
 /* render_job_record 0x80084de0, from eng_jobs.c's patch of it */
 void spine_render_job(uint64_t queue, uint64_t holder, uint64_t pool, uint64_t key, uint64_t pass, uint64_t range, uint64_t arg) {
@@ -708,25 +581,7 @@ void spine_render_job(uint64_t queue, uint64_t holder, uint64_t pool, uint64_t k
     count_call(&n, "render_job_record");
     hr_host_spine_render_job(GP(queue), GP(holder), GP(pool), GP(key), GP(pass), GP(range), GP(arg));
 }
-PATCH_FUNC(0x80681320, word(0xd503237f), body(0x986772dbb59ae789), aapcs, none, pass_draw_inline,
-           as(x0, queue), as(x1, holder), as(x2, key), as(x3, pass), as(x4, range), as(x5, flags), as(x6, out), as(x7, arg)) {
-    static volatile int32_t n;
-    count_call(&n, "pass_draw_inline");
-    hr_host_spine_pass_inline(GP(queue), GP(holder), GP(key), GP(pass), GP(range), (uint32_t)flags, GP(out), GP(arg));
-}
 
-PATCH_FUNC(0x806688c0, word(0xd503237f), body(0x1e20a7a1df2bc31a), aapcs, w0, pass_jobs,
-           as(x0, view), as(x1, holder), as(w2, pass)) {
-    static volatile int32_t n;
-    count_call(&n, "pass_job_caller");
-    return hr_host_spine_pass_jobs(GP(view), GP(holder), (uint32_t)pass);
-}
-PATCH_FUNC(0x8028a2a0, word(0xd503237f), body(0xcc7972a5aa0183c0), aapcs, none, pass_key,
-           as(x0, view), as(x1, holder), as(x2, key)) {
-    static volatile int32_t n;
-    count_call(&n, "pass_key_draw");
-    hr_host_spine_pass_key(GP(view), GP(holder), GP(key));
-}
 PATCH_FUNC(0x8008fc00, word(0x3941880b), body(0x233eb0a0ed714e67), aapcs, w0, draw_material_bind,
            as(x0, context), as(x1, item), as(x30, lr)) {
     static volatile uint64_t callers[16];   /* (the return addresses seen, once each) */
@@ -749,30 +604,23 @@ PATCH_FUNC(0x808a3050, word(0xd503237f), body(0x428704bed4686102), aapcs, none, 
     hr_host_spine_env_block_write(GP(pass), (int32_t)index);
 }
 
+
+
+extern volatile uint64_t hos_res_module;   /* (runtime/nn_vi.c logs the 3D's scale from it) */
 /* The choice of the 3D's scale. */
 PATCH_FUNC(0x80825aa0, word(0xd503237f), body(0x9d50b626cf21c98a), aapcs, x0, resolution_update, as(x0, resolution), as(x1, frame)) {
     return hr_host_spine_resolution_update(GP(resolution), GP(frame));
 }
-
-/* The sizes the 3D's scale is taken from, and the start of its choice. */
-PATCH_FUNC(0x80ea2f30, word(0xd503237f), body(0xe701b545072fcbe9), aapcs, none, base_resolution, as(x0, scene), as(w1, mode)) {
-    hr_host_spine_base_resolution(GP(scene), (int32_t)mode);
-}
-PATCH_FUNC(0x831f41d0, word(0xd503237f), body(0xd54971cad313a89f), aapcs, none, resolution_restart, as(x0, scene)) {
-    hr_host_spine_resolution_restart(GP(scene));
-}
-
-extern volatile uint64_t hos_res_module;   /* (runtime/nn_vi.c logs the 3D's scale from it) */
 /* The scene's update before its pictures */
 PATCH_FUNC(0x831f3200, word(0x39788008), body(0x8276292566fdd672), aapcs, none, scene_update, as(x0, scene), as(w1, paused)) {
     hos_res_module = scene;
     hr_host_spine_scene_update(GP(scene), paused);
 }
 
+
 PATCH_FUNC(0x806702e0, word(0xd503237f), body(0xa9089638bcebe7ee), aapcs, none, display_update, as(x0, settings), as(x1, target)) {
     hr_host_spine_display_update(GP(settings), GP(target));
 }
-
 /* The sun shadow's quality object (its sizes: our setting). */
 PATCH_FUNC(0x80ea2450, word(0xd503237f), body(0x31f0ddf245d011d4), aapcs, none, sun_shadow_quality_init, as(x0, quality), as(x1, context),
            as(x2, heap)) {
@@ -782,30 +630,6 @@ PATCH_FUNC(0x80ea2450, word(0xd503237f), body(0x31f0ddf245d011d4), aapcs, none, 
 }
 
 /* ---- the view's depths (libs agl_DepthBufferDraw, gsys_DepthPasses) */
-PATCH_FUNC(0x8067a5f0, word(0xd503237f), body(0x054c5dce71c147cc), aapcs, none, pass_nld_levels,
-           as(x0, config), as(x1, holder), as(w2, view_slot)) {
-    static volatile int32_t n;
-    count_call(&n, "pass_nld_levels");
-    hr_host_spine_linear_depths(GP(config), GP(holder), (uint32_t)view_slot);
-}
-PATCH_FUNC(0x8067a850, word(0xd503237f), body(0x91bfd9281322366e), aapcs, none, pass_nld_level,
-           as(x0, config), as(x1, holder), as(w2, view_slot), as(w3, mask), as(w4, second), as(w5, quarter), as(w6, from_linear)) {
-    static volatile int32_t n;
-    count_call(&n, "pass_nld_level");
-    hr_host_spine_reduced_depth(GP(config), GP(holder), (uint32_t)view_slot, (uint32_t)mask, (uint32_t)second, (uint32_t)quarter, (uint32_t)from_linear);
-}
-PATCH_FUNC(0x80679b70, word(0xd503237f), body(0x97095ff04c8d515c), aapcs, none, pass_nld_chain,
-           as(x0, buffer), as(x1, holder), as(w2, level)) {
-    static volatile int32_t n;
-    count_call(&n, "pass_nld_chain");
-    hr_host_spine_depth_allocate_linear(GP(buffer), GP(holder), (uint32_t)level);
-}
-PATCH_FUNC(0x80038030, word(0xd503237f), body(0x6b86c6bdbb695355), aapcs, none, depth_level_draw,
-           as(x0, buffer), as(x1, holder), as(w2, level), as(w3, flags)) {
-    static volatile int32_t n;
-    count_call(&n, "depth_level_draw");
-    hr_host_spine_depth_draw(GP(buffer), GP(holder), (uint32_t)level, (uint32_t)flags);
-}
 /* ---- the see-through models' depth, the light clusters */
 PATCH_FUNC(0x80680b80, word(0xd503237f), body(0x4abf964b8683bf9a), aapcs, none, pass_xlu_zprepass,
            as(x0, groups), as(x1, holder), as(x2, view), as(w3, item_mask), as(w4, quiet), as(x5, arg), as(w6, camera)) {
@@ -816,10 +640,4 @@ PATCH_FUNC(0x80680b80, word(0xd503237f), body(0x4abf964b8683bf9a), aapcs, none, 
 /* ---- the view's targets cleared */
 /* ---- the view's depth prepared, and its copy for the soft edges */
 /* ---- the foliage's dispatches, the occlusion depth and the camera alpha (called by pass_vegetation_compute) */
-PATCH_FUNC(0x80684b20, word(0xd503237f), body(0xe971bc6e88170660), aapcs, w0, occlusion_queries, as(x0, set), as(x1, holder), as(w2, view), as(w3, report)) {
-    static volatile int32_t n;
-    count_call(&n, "occlusion_queries");
-    const uint64_t drawn = hr_host_spine_occlusion_queries(GP(set), GP(holder), (uint32_t)view, (uint32_t)report);
-    return drawn;
-}
 /* ---- the last frame's textures moved, and the shading rates' image */

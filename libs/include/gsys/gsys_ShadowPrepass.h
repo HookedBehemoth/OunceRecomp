@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_TextureSampling.h"
@@ -150,7 +151,7 @@ struct ReceiverWithMode : LightDirectionReceiver {
 
     /// The frame's textures of the light's direction, with their samplers and targets (pass_shadow_prepass_light)
     /// @return the buffer of the main one; null when off
-    agl::RenderBuffer* AllocateTextures(agl::DrawHolder& holder, u32 viewSlot, u32 width, u32 height);
+    GUEST_REPLACE(pass_shadow_prepass_light) agl::RenderBuffer* AllocateTextures(agl::DrawHolder& holder, u32 viewSlot, u32 width, u32 height);
     ShadowPrepassRecord& GetRecord(u32 viewSlot) const {
         return reinterpret_cast<ShadowPrepassRecord&>(pRecords[viewSlot < recordCount ? viewSlot : 0]);
     }

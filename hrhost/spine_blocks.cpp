@@ -37,115 +37,21 @@ const sead::Frustum& Frustum(const void* frustum) { return *static_cast<const se
 const nn::util::Float3& Direction(const void* direction) { return *static_cast<const nn::util::Float3*>(direction); }
 }  // namespace
 
-SPINE_ENTRY void hr_host_spine_sun_occlusion_view(void* occlusion, uint32_t view, const void* frustum, const void* direction) {
-    static_cast<gsys::SunOcclusion*>(occlusion)->UpdateView(view, Frustum(frustum), Direction(direction));
-}
-SPINE_ENTRY void hr_host_spine_item_camera(void* camera, uint32_t copy, const void* view, const void* projection) {
-    static_cast<gsys::EnvItemCamera*>(camera)->Update(copy, *static_cast<const nn::util::MatrixRowMajor4x3f*>(view),
-                                                      *static_cast<const nn::util::MatrixRowMajor4x4f*>(projection));
-}
 SPINE_ENTRY void hr_host_spine_cull_camera(void* camera, const void* frustum) {
     static_cast<gsys::GpuCullCamera*>(camera)->Update(Frustum(frustum), agl::GetGraphicsDepthMode());
-}
-SPINE_ENTRY void hr_host_spine_ssao_blur(void* ssao) {
-    static_cast<gsys::Ssao*>(ssao)->UpdateBlur();
-}
-SPINE_ENTRY void hr_host_spine_grid_view(void* grid, uint32_t view, const void* frustum) {
-    static_cast<gsys::EnvAf8*>(grid)->UpdateView(view, Frustum(frustum));
-}
-SPINE_ENTRY void hr_host_spine_ssao_view(void* ssao, const void* frustum, uint32_t view) {
-    static_cast<gsys::Ssao*>(ssao)->UpdateView(Frustum(frustum), view);
-}
-SPINE_ENTRY void hr_host_spine_white_balance(void* balance) {
-    static_cast<gsys::EnvWhiteBalance*>(balance)->Update();
-}
-SPINE_ENTRY void hr_host_spine_screen_space_shadow_view(void* shadow, const void* direction, const void* frustum) {
-    static_cast<gsys::ScreenSpaceShadow*>(shadow)->UpdateView(Direction(direction), Frustum(frustum));
-}
-SPINE_ENTRY void hr_host_spine_shape_block(void* shapes) {
-    static_cast<agl::OcclusionQuerySet*>(shapes)->UpdateObjects();
-}
-SPINE_ENTRY void hr_host_spine_cluster_block(void* cluster) {
-    static_cast<agl::ViewFrustumCluster*>(cluster)->WriteBlock();
 }
 SPINE_ENTRY void hr_host_spine_water_volumes(void* volumes, uint32_t view, const void* frustum) {
     gsys::BuildWaterVolumeViewList(*static_cast<gsys::WaterVolumeObject*>(volumes), view, Frustum(frustum));
 }
-SPINE_ENTRY void hr_host_spine_tone_curve(void* exposure, uint32_t view) {
-    gsys::UpdateToneCurve(*static_cast<gsys::EnvCa8View*>(exposure), view);
-}
 SPINE_ENTRY void hr_host_spine_entry_block(void* object, uint32_t view) {
     static_cast<gsys::EnvC10View*>(object)->Update(view);
 }
-SPINE_ENTRY void hr_host_spine_sky_block(float height, float near, float far, void* sky, uint32_t view) {
-    gsys::WriteSkyAtmosphereBlock(*static_cast<gsys::RmSkyGround*>(sky), view, height, near, far);
-}
-SPINE_ENTRY void hr_host_spine_sky_sizes(void* sky) {
-    gsys::WriteSkyDimsBlock(*static_cast<gsys::RmSkyGround*>(sky));
-}
-SPINE_ENTRY void hr_host_spine_volume_fog(void* fog, const void* scene, const void* view) {
-    gsys::UpdateVolumeFog(*static_cast<gsys::EnvVolumeFog*>(fog), *static_cast<const gsys::RmModelScene*>(scene),
-                          *static_cast<const gsys::EnvView*>(view));
-}
-SPINE_ENTRY void hr_host_spine_scene_view(void* view, int32_t copy) {
-    static_cast<gsys::RmViewRecord*>(view)->WriteSceneView(copy);
-}
-SPINE_ENTRY void hr_host_spine_view_pool(void* view, uint32_t index, const void* world_to_view, const void* projection, const void* frustum, uint32_t always,
-                                        uint32_t cut) {
-    static_cast<gsys::RmViewRecord*>(view)->WriteViewPool(index, *static_cast<const nn::util::MatrixRowMajor4x3f*>(world_to_view),
-                                                          *static_cast<const nn::util::MatrixRowMajor4x4f*>(projection), Frustum(frustum),
-                                                          (always & 1) != 0, (cut & 1) != 0);
-}
-SPINE_ENTRY void hr_host_spine_projection_shadows(void* shadow) {
-    static_cast<gsys::SunShadowModule*>(shadow)->UpdateFrame();
-}
-SPINE_ENTRY void hr_host_spine_local_shadow_begin(void* manager, void* pipeline, const void* sun) {
-    static_cast<gsys::LocalShadowManager*>(manager)->BeginFrame(*static_cast<gsys::RenderPipeline*>(pipeline),
-                                                                static_cast<const gsys::EnvLightState*>(sun));
-}
-SPINE_ENTRY void hr_host_spine_local_shadow_lights(void* lights, uint32_t view, void* manager) {
-    static_cast<gsys::EnvBa0*>(lights)->WriteLights(view, *static_cast<gsys::LocalShadowManager*>(manager));
-}
-SPINE_ENTRY void hr_host_spine_effects_view(void* vfx, uint32_t view, const void* lights, const void* env_view) {
-    static_cast<gsys::VfxGsysState*>(vfx)->UpdateViewBlock(view, static_cast<const gsys::RmViewShadowWords*>(lights),
-                                                           *static_cast<const gsys::EnvView*>(env_view));
-}
-SPINE_ENTRY void hr_host_spine_env_lights(void* scene, uint32_t view) { static_cast<gsys::EnvLightScene*>(scene)->Gather(view); }
 SPINE_ENTRY void hr_host_spine_env_light(void* scene, void* light) {
     static_cast<gsys::EnvLightScene*>(scene)->GatherLight(*static_cast<gsys::SceneLight*>(light));
 }
 SPINE_ENTRY void hr_host_spine_fluid(void* fluid, const void* scene, const void* view, void* random) {
     gsys::UpdateFluid(*static_cast<gsys::EnvFluid*>(fluid), *static_cast<const gsys::RmModelScene*>(scene),
                       *static_cast<const gsys::EnvView*>(view), static_cast<sead::Random*>(random));
-}
-SPINE_ENTRY void hr_host_spine_water_surface(void* surface, const void* scene, const void* view) {
-    gsys::UpdateWaterSurface(*static_cast<gsys::EnvWaterSurface*>(surface), *static_cast<const gsys::RmModelScene*>(scene),
-                             *static_cast<const gsys::EnvView*>(view));
-}
-SPINE_ENTRY void hr_host_spine_water_pushes(void* surface) { static_cast<gsys::WaterPushes*>(surface)->Write(); }
-SPINE_ENTRY void hr_host_spine_water_push_weapon(void* surface, const void* start, const void* end,
-                                                  const void* velocity, float radius) {
-    static_cast<gsys::WaterPushes*>(surface)->PushWeapon(*static_cast<const nn::util::Float3*>(start),
-                                                           *static_cast<const nn::util::Float3*>(end),
-                                                           *static_cast<const nn::util::Float3*>(velocity), radius);
-}
-SPINE_ENTRY void hr_host_spine_water_push_splash(void* surface, const void* pos, const void* velocity, uint32_t is_line,
-                                                  float end_x, float strength, float end_z) {
-    static_cast<gsys::WaterPushes*>(surface)->PushSplash(*static_cast<const nn::util::Float3*>(pos),
-                                                           *static_cast<const nn::util::Float3*>(velocity),
-                                                           (is_line & 1) != 0, end_x, strength, end_z);
-}
-SPINE_ENTRY void hr_host_spine_fluid_pushes(float step, void* fluid) {
-    gsys::WriteFluidPushes(*static_cast<gsys::EnvFluid*>(fluid), step);
-}
-SPINE_ENTRY void hr_host_spine_fluid_push_collider(void* fluid, const void* start, const void* end,
-                                                    const void* velocity, uint32_t is_line, float radius) {
-    gsys::PushFluidCollider(*static_cast<gsys::EnvFluid*>(fluid), *static_cast<const nn::util::Float3*>(start),
-                            *static_cast<const nn::util::Float3*>(end),
-                            *static_cast<const nn::util::Float3*>(velocity), (is_line & 1) != 0, radius);
-}
-SPINE_ENTRY void hr_host_spine_atk_ripple_update(void* tracker) {
-    static_cast<game::AtkRippleTracker*>(tracker)->Update();
 }
 
 namespace game {

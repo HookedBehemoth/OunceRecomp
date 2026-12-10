@@ -1,6 +1,7 @@
 // The volume fog's records, as the engine keeps them and as the shaders read them.
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "nn/util/util_MathTypes.h"
@@ -85,7 +86,7 @@ __attribute__((weak)) extern const VolumeFogModeSource* const s_pVolumeFogModeSo
 __attribute__((weak)) extern const VolumeFogHistorySource* const s_pVolumeFogHistorySource;
 
 /// volume_fog_update: the fog's areas, its scene context and the context's uniform block
-void UpdateVolumeFog(EnvVolumeFog& fog, const RmModelScene& modelScene, const EnvView& view);
+GUEST_REPLACE(volume_fog_update) void UpdateVolumeFog(EnvVolumeFog& fog, const RmModelScene& modelScene, const EnvView& view);
 
 /// volume_fog_set_pack
 void PackVolumeFogSet(const EnvFogRecord& record, VolumeFogSetBlock* pBlock);

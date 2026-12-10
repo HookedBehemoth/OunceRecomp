@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_ViewCamera.h"
 #include "agl/agl_Parameter.h"
@@ -701,7 +702,7 @@ public:
     /// The frame's step (f_80356530)
     void UpdateFrame(const EnvBe8& actors, s32 time);
     /// The local shadows' lights into the element block (f_803521d0)
-    void WriteLights(u32 viewIndex, LocalShadowManager& localShadow);
+    GUEST_REPLACE(blocks_local_shadow_lights) void WriteLights(u32 viewIndex, LocalShadowManager& localShadow);
 
 private:
     void WriteLight(LocalShadowLight& light, const LocalShadowManager& manager);
@@ -1625,7 +1626,7 @@ struct RmViewRecord {
     /// environment blocks move to the copy, with default values in the cameras' (NoCopy: no block is touched)
     /// (gsys_ViewBlocksWrite.cpp, with the next two)
     static constexpr s32 NoCopy = -1;
-    void WriteSceneView(s32 copy);
+    GUEST_REPLACE(ubo_model_scene_view_write) void WriteSceneView(s32 copy);
     /// Writes environment block `index` (gsys_EnvBlockWrite.cpp)
     void WriteEnvBlock(s32 index);
     /// The started cameras' view blocks. cameraCut: no motion, the previous matrices are this frame's.
@@ -1633,7 +1634,7 @@ struct RmViewRecord {
     void WriteCameras(bool cameraCut, bool rangeFlagSet);
     /// One camera's, with the matrices and depth range given (ubo_view_pool_write; hr's agl::env::CubeViewArray is a view
     /// of this). always: though the camera is not started.
-    void WriteViewPool(u32 index, const nn::util::MatrixRowMajor4x3f& view,
+    GUEST_REPLACE(ubo_view_pool_write) void WriteViewPool(u32 index, const nn::util::MatrixRowMajor4x3f& view,
                        const nn::util::MatrixRowMajor4x4f& projection, const sead::Frustum& depthFrustum, bool always,
                        bool cameraCut);
     /// The first camera's setup member

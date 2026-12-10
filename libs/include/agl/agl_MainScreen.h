@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_RenderTarget.h"
 #include "nn/types.h"
@@ -56,7 +57,7 @@ struct MainScreen {
     const ColorVisionFilter* pColorVision = nullptr;   // +0xac8
 
     /// The buffer it was drawn into, null when the frame is not drawn (pass_draw_main_screen)
-    RenderBuffer* Draw(DrawHolder& holder) const;
+    GUEST_REPLACE(pass_draw_main_screen) RenderBuffer* Draw(DrawHolder& holder) const;
 };
 static_assert(NN_OFFSETOF(MainScreen::WindowOwner, pBlit) == 0x1a0);
 static_assert(NN_OFFSETOF(MainScreen::Framework, pOwner) == 0x20);

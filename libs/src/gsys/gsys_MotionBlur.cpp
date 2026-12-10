@@ -78,7 +78,7 @@ void MotionBlur::Draw(agl::DrawHolder& holder, const Textures& textures) {
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
     agl::record::PopTarget(holder);
     WaitForTexture(holder, texture);
-    CopyTexture(holder, texture, *textures.pColor);
+    CopyTexture(texture, holder, *textures.pColor);
     void* pTexture = &texture;
     agl::record::FreeTexture(pTexture);
 }

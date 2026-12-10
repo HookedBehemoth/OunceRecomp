@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "game/game_ProcLink.h"
 #include "gsys/gsys_VfxBlurPrimitive.h"
 #include "gsys/gsys_Env.h"
@@ -247,7 +248,7 @@ struct VfxGsysState {
     PointerRing<const nn::util::Float4> points;          // +0xf2e8: the points posted since the last update
 
     /// f_8048fee0: fills a view's block
-    void UpdateViewBlock(u32 viewIndex, const RmViewShadowWords* pLightSet, const EnvView& view);
+    GUEST_REPLACE(blocks_effects_view) void UpdateViewBlock(u32 viewIndex, const RmViewShadowWords* pLightSet, const EnvView& view);
 
 private:
     void UpdateMatrixHistory(VfxViewBlock& block, const EnvCameraRecord& camera, f32 frameStep);

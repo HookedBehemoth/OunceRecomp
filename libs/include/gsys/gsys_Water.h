@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_DrawContext.h"
 #include "gsys/gsys_NamedCamera.h"
@@ -532,6 +533,6 @@ static_assert(NN_OFFSETOF(WaterHeightSource, heightBits) == 0x468);
 __attribute__((weak)) extern WaterHeightSource* const s_pWaterHeightSource;
 
 /// Moves the simulation's grid with the main camera and writes the view's uniform block
-void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene, const EnvView& view);
+GUEST_REPLACE(water_surface_sim_update) void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene, const EnvView& view);
 
 }  // namespace gsys

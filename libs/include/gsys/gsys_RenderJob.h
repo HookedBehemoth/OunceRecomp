@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_LayerList.h"
@@ -58,7 +59,7 @@ void RecordRenderJob(RenderQueue& queue, agl::DrawHolder& holder, agl::lyr::List
                      JobPass& pass, const RenderJobRange& range, PassInlineArg* pInlineArg);
 
 /// Draws a pass key's records into the holder's command buffer
-void RecordPassInline(RenderQueue& queue, agl::DrawHolder& holder, const RenderPassKey& key, JobPass& pass,
+GUEST_REPLACE(pass_draw_inline) void RecordPassInline(RenderQueue& queue, agl::DrawHolder& holder, const RenderPassKey& key, JobPass& pass,
                       const RenderJobRange& range, u32 flags, u32* pOutTriangles, PassInlineArg* pInlineArg);
 
 /// A shape item's draw of a record (its default): the material, then the draw its path flags choose

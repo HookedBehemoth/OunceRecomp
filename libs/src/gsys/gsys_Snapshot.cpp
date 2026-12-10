@@ -258,7 +258,7 @@ void SnapshotPass::DrawEntry(agl::DrawHolder& holder, RenderPipeline& pipeline, 
             snapshot.strokePhaseB = std::fmod(snapshot.strokePhaseB + kStep, 1.0f);
         }
         if ((snapshot.flags & Snapshot::Flag_Copy) != 0) {
-            CopyTexture(holder, reinterpret_cast<const agl::DynamicTexture&>(snapshot.texture),
+            CopyTexture(reinterpret_cast<const agl::DynamicTexture&>(snapshot.texture), holder,
                         reinterpret_cast<const agl::DynamicTexture&>(snapshot.copy));
             snapshot.flags = static_cast<u16>((snapshot.flags & ~Snapshot::Flag_Copy) | Snapshot::Flag_Copied);
         }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "gsys/gsys_EnvObject.h"
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_JobRecord.h"
@@ -462,7 +463,7 @@ struct LocalShadowMap {
     static constexpr u8 State_Pending = 1u << 1;     // cleared by the draw
 
     /// The map is drawn to (pass_local_shadow_depth), and no longer (f_802b7db0)
-    void Begin(agl::DrawHolder& holder, bool isCleared);
+    GUEST_REPLACE(pass_local_shadow_depth) void Begin(agl::DrawHolder& holder, bool isCleared);
     void End(agl::DrawHolder& holder);
     /// The camera and projection from the box and the direction (engine function, not ported: f_8122c190)
     void UpdateCamera();
@@ -597,7 +598,7 @@ struct LocalShadowManager {
 
     /// The frame's start: the other copy of the casters' views' blocks, empty queues (listed in the pipeline), the
     /// lights without casters, the mode and the scene's bias for it. The sun decides the mode outside (with kBanc19).
-    void BeginFrame(RenderPipeline& pipeline, const EnvLightState* pSun);
+    GUEST_REPLACE(ubo_view_copy_flip) void BeginFrame(RenderPipeline& pipeline, const EnvLightState* pSun);
     /// The view of every light from `first` on, `step` apart: its camera and its block (none while modeA or modeB is on)
     void UpdateLightViews(s32 first, s32 step);
     /// The casters' view. The first call after modeA or modeB went on sets its camera on the casters' box.
@@ -612,7 +613,7 @@ struct LocalShadowManager {
     /// The casters that can change added to the two stored maps (pass_local_shadow_updatable)
     void DrawUpdatableMaps(agl::DrawHolder& holder, u32 viewSlot);
     /// Every light's visibility read back
-    void ReadLightVisibility();
+    GUEST_REPLACE(render_light_visibility_readback) void ReadLightVisibility();
 
     /// The lights' depth maps, and their shadows in the view's mask (pass_local_shadow)
     void Draw(agl::DrawHolder& holder, RmViewRecord& view, RenderPipeline& pipeline, const LocalShadowViewCamera& camera,
@@ -631,7 +632,7 @@ struct LocalShadowManager {
     /// The casters' per-shape depth bias (the casters key's draw delegate: draw_bias_per_shape)
     void DrawBiasPerShape(const PassShapeDraw& draw);
     /// The same of the stored maps (f_806ae3a0)
-    void DrawStaticBiasPerShape(const PassShapeDraw& draw);
+    GUEST_REPLACE(static_shadow_bias) void DrawStaticBiasPerShape(const PassShapeDraw& draw);
     void DrawLight(const LocalShadowLightSlot& slot, agl::JobHolder* pHolder, const LocalShadowEntryInputs& in,
                    LocalShadowTargets* pTargets);
 

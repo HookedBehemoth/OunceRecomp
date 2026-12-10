@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawContext.h"
 #include "gsys/gsys_Env.h"
 
@@ -68,9 +69,9 @@ struct SkyAtmosphereBlock {
 static_assert(sizeof(SkyAtmosphereBlock) == 0xf0);
 
 /// sky_dims_block_write
-void WriteSkyDimsBlock(RmSkyGround& sky);
+GUEST_REPLACE(sky_dims_block_write) void WriteSkyDimsBlock(RmSkyGround& sky);
 /// sky_atmosphere_block_write: cameraHeight the camera's y
-void WriteSkyAtmosphereBlock(RmSkyGround& sky, u32 viewIndex, f32 cameraHeight, f32 nearZ, f32 farZ);
+GUEST_REPLACE(sky_atmosphere_block_write) void WriteSkyAtmosphereBlock(RmSkyGround& sky, u32 viewIndex, f32 cameraHeight, f32 nearZ, f32 farZ);
 /// sky_atmosphere_update
 void UpdateSkyAtmosphere(RmSkyGround& sky, u32 viewIndex, const nn::util::MatrixRowMajor4x3f& viewMatrix, f32 nearZ,
                          f32 farZ);

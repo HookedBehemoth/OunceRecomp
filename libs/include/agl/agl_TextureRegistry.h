@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "nn/gfx/gfx_Enum.h"
@@ -11,17 +12,17 @@ namespace agl {
 /// The description of a texture's shape (desc_texture_slot_c)
 nn::gfx::TextureDesc MakeTextureDesc(const DynamicTextureShape& shape);
 /// The memory a texture of the description needs, and its stride (texdata_init_from_desc_b)
-void MeasureTexture(DynamicTextureShape& shape);
+GUEST_REPLACE(texdata_init_from_desc_b) void MeasureTexture(DynamicTextureShape& shape);
 
 /// An unused handle with an object: the one of the id, a new one for -1. Null: none is left (desc_texture_slot_b)
 TextureHandle* TakeTextureHandle(RenderManager& manager, s32 id);
 /// Registers an object's texture: its id, -1: none is left (desc_register_texture)
-s32 RegisterTexture(RenderManager& manager, const void* pNvnTexture, const void* pView, const char* pName);
+GUEST_REPLACE(desc_register_texture) s32 RegisterTexture(RenderManager& manager, const void* pNvnTexture, const void* pView, const char* pName);
 /// A new texture over the memory, seen through the view (null: as it is): its id, -1: none is left (desc_register_view)
-s32 RegisterTextureView(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const void* pView,
+GUEST_REPLACE(desc_register_view) s32 RegisterTextureView(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const void* pView,
                         const char* pName);
 /// Makes the objects of released textures usable again (desc_deferred_free_drain)
-void DrainReleasedTextures(RenderManager& manager, u32 list);
+GUEST_REPLACE(desc_deferred_free_drain) void DrainReleasedTextures(RenderManager& manager, u32 list);
 /// Gives up a registration's reference: once none is left, its id is released (with the frames that may use it)
 void UnregisterTexture(RenderManager& manager, s32 id);
 /// Gives up a handle and its reference of its object; under the manager's lock

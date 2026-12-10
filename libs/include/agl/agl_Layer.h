@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_LayerList.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_TextureSampling.h"
@@ -201,7 +202,7 @@ struct TargetBegin {
     RenderBuffer* pBuffer = nullptr; // +0x10
     u8 isBegun = 0;                  // +0x18
 
-    void Begin();
+    GUEST_REPLACE(pass_ui_layer_b) void Begin();
 };
 static_assert(NN_OFFSETOF(TargetBegin, isBegun) == 0x18);
 
@@ -306,10 +307,10 @@ struct Layer {
     u8 flags8e9 = 0;                                 // +0x8e9: Flag8e9_*
 
     /// One of the layer's steps: its items drawn (layer_item_step)
-    void DrawStep(LayerStep& step);
+    GUEST_REPLACE(layer_item_step) void DrawStep(LayerStep& step);
     /// The whole layer: what comes before, the steps and what comes after, into the display's list `index`
     /// (layer_list_record_post). sortKey: of the first list
-    static void Record(LayerDisplay& display, Layer& layer, s32 sortKey);
+    GUEST_REPLACE(layer_list_record_post) static void Record(LayerDisplay& display, Layer& layer, s32 sortKey);
 
     /// The steps the profiler shows, each in a list of its own or all in one (layer_gpu_cull_graphics)
     static void RecordProfiledSteps(LayerDisplay& display, Layer& layer, s32 sortKey);

@@ -82,7 +82,7 @@ struct WindowBlit {
     u8 debugKind = 0;                       // +0x6c: not 0: another program draws
 
     /// (pass_final_blit)
-    void Draw(DrawHolder& holder, BlitWindow& window) const;
+    GUEST_REPLACE(pass_final_blit) void Draw(DrawHolder& holder, BlitWindow& window) const;
 };
 static_assert(NN_OFFSETOF(WindowBlit, pSource) == 0x20);
 static_assert(NN_OFFSETOF(WindowBlit, mode) == 0x68);

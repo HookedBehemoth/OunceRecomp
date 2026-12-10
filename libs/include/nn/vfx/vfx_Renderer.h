@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include <string_view>
 
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -642,7 +643,7 @@ public:
     bool HasCalcEvent() const override { return true; }           // f_81292120
     bool HasParticleInitEvent() const override { return true; }   // f_81292130
     /// vfx_particle_renderer_inst_draw
-    bool DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    GUEST_REPLACE(vfx_particle_renderer_inst_draw) bool DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
     using SortCaller = void (*)(ParticleSortCallback pFunction, SortRunEntry* pEntries, s32* pCount, ParticleSortArgs* pArgs);
     void SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info, SortCaller pCaller = nullptr);
     // f_81291390 (vfx_ParticleMatrix.cpp): the particle's emitter matrix by the follow type (columns); particle

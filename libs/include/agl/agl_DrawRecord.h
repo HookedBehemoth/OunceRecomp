@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_DrawHolder.h"
@@ -14,7 +15,7 @@
 namespace agl::record {
 
 /// The state a draw state starts with (f_802a2bf0)
-void Initialize(DrawState& state);
+GUEST_REPLACE(draw_state_init) void Initialize(DrawState& state);
 void Apply(DrawHolder& holder, const DrawState& state);   // draw_state_blend
 /// Parts of it: the blending without its color, the color mask, the depth and stencil tests
 void ApplyBlend(DrawHolder& holder, const DrawState& state);       // draw_state_blend_only
@@ -24,7 +25,7 @@ void ApplyDepth(DrawHolder& holder, const DrawState& state);       // draw_state
 /// The program, made or resolved first when it is out of date, and the constants it asks for (shader_program_bind)
 void BindProgram(DrawHolder& holder, const ShaderProgram& program);
 /// Resolves a program's locations when the word is set; true when it did (f_80654cc0)
-bool ResolveProgram(u32& dirty, const ShaderProgram& program);
+GUEST_REPLACE(shader_program_resolve_dirty) bool ResolveProgram(u32& dirty, const ShaderProgram& program);
 /// The texture at a program's texture slot; false when the program or the sampler has none (shader_program_texture_bind)
 bool BindTexture(DrawHolder& holder, const ShaderProgram& program, u32 slot, TextureSampler& sampler);
 /// The same at a location
@@ -45,7 +46,7 @@ struct DepthGridBlocks {
         u8 unk88[8] = {};
     } views[1];               // +0x2bb0: by the view (how many is not known), at storage slot 1
 
-    void Bind(DrawHolder& holder, const ShaderProgram& program, s32 view) const;
+    GUEST_REPLACE(depth_grid_pass_bind) void Bind(DrawHolder& holder, const ShaderProgram& program, s32 view) const;
 };
 static_assert(NN_OFFSETOF(DepthGridBlocks, constants) == 0x2a98);
 static_assert(NN_OFFSETOF(DepthGridBlocks, grid) == 0x2b20);
@@ -62,7 +63,7 @@ void SetPlainViewport(DrawHolder& holder, const Viewport& viewport, const Render
 void SetScissor(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer);
 
 /// The target becomes the holder's; the one before ends (draw_target_push)
-void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName);
+GUEST_REPLACE(draw_target_push) void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName);
 /// A buffer of targets, or the window's, becomes the holder's target again
 void BeginBuffer(DrawHolder& holder, void* pBuffer);
 /// The holder's target ends, and the one under it begins again (draw_target_end)

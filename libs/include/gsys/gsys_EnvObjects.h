@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawContext.h"
 #include "gsys/gsys_Env.h"
 
@@ -121,6 +122,6 @@ static_assert(NN_OFFSETOF(EnvCa8View, stepLog2) == 0x328);
 static_assert(NN_OFFSETOF(EnvCa8View, stepCount) == 0x348);
 
 /// f_80493950: the record's exposure and tone curve blocks of one view (EnvCa8::Update)
-void UpdateToneCurve(EnvCa8View& object, u32 viewIndex);
+GUEST_REPLACE(blocks_tone_curve) void UpdateToneCurve(EnvCa8View& object, u32 viewIndex);
 
 }  // namespace gsys

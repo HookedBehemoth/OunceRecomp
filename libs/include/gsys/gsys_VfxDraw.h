@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawContext.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -375,7 +376,7 @@ struct VfxManager {
     /// (not ported) What Calc does before the groups
     void PrepareCalc();
 
-    void DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask,
+    GUEST_REPLACE(draw_method_dispatch) void DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask,
                             nn::vfx::CameraBlock& cb, bool includeLastGroup);
 
     void DrawByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 index, u32 method, const VfxDrawView& view,

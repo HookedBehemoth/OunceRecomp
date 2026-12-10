@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawContext.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
@@ -14,7 +15,7 @@ struct EnvWhiteBalance {
     /// The matrix of the temperature and the tint
     void CalcRows();
     /// Makes the matrix again and writes the next copy of the block
-    void Update();
+    GUEST_REPLACE(scene_white_balance_update) void Update();
 
     u8 reserved00[0x10] = {};
     agl::UniformBlock block;                    // +0x10

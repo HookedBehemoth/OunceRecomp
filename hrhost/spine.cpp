@@ -57,17 +57,8 @@
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_setup(const spine_addresses* addresses) {
     engine::addresses = *addresses;
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_list_record_post(void* display, void* layer, int32_t sort_key) {
-    agl::lyr::Layer::Record(*static_cast<agl::lyr::LayerDisplay*>(display), *static_cast<agl::lyr::Layer*>(layer), sort_key);
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_item_step(void* layer, void* step) {
-    static_cast<agl::lyr::Layer*>(layer)->DrawStep(*static_cast<agl::lyr::LayerStep*>(step));
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_record_frame(uint32_t parts) {
     gsys::RecordFrame(parts);
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_job_run(void* job) {
-    static_cast<gsys::LayerJob*>(job)->Run();
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_render_job(void* queue, void* holder, void* pool, const void* key, void* pass,
                                                                                const void* range, void* inline_arg) {
@@ -81,12 +72,6 @@ extern "C" __attribute__((visibility("default"))) uint64_t hr_host_spine_resolut
         static_cast<gsys::ResolutionControl*>(resolution)->Update(*static_cast<const gsys::ResolutionFrame*>(frame));
     return static_cast<uint64_t>(choice.state) << 32 | std::bit_cast<uint32_t>(choice.scale);
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_base_resolution(void* scene, int32_t mode) {
-    gsys::SetBaseResolution(*static_cast<gsys::RmScene*>(scene), mode);
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_resolution_restart(void* scene) {
-    gsys::RestartResolution(*static_cast<gsys::RmScene*>(scene));
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_display_update(void* settings, void* target) {
     static_cast<gsys::DisplaySettings*>(settings)->Update(target);
 }
@@ -96,27 +81,8 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_scene_updat
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_sun_shadow_quality_init(void* quality, void* context, void* heap) {
     static_cast<gsys::SunShadowQuality*>(quality)->Init(*static_cast<gsys::ShadowCalcContext*>(context), heap);
 }
-extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_pass_jobs(void* view, void* holder, uint32_t pass) {
-    return gsys::CallPassJobs(*static_cast<gsys::RmViewRecord*>(view), *static_cast<agl::DrawHolder*>(holder), pass);
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_pass_key(void* view, void* holder, const void* key) {
-    gsys::DrawPassKey(*static_cast<gsys::RmViewRecord*>(view), *static_cast<agl::DrawHolder*>(holder), *static_cast<const gsys::PassCallKey*>(key));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_pass_inline(void* queue, void* holder, const void* key, void* pass,
-                                                                                const void* range, uint32_t flags, void* out, void* inline_arg) {
-    gsys::RecordPassInline(*static_cast<gsys::RenderQueue*>(queue), *static_cast<agl::DrawHolder*>(holder),
-                           *static_cast<const gsys::RenderPassKey*>(key), *static_cast<gsys::JobPass*>(pass),
-                           *static_cast<const gsys::RenderJobRange*>(range), flags, static_cast<u32*>(out),
-                           static_cast<gsys::PassInlineArg*>(inline_arg));
-}
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_material_bind(void* context, const void* item) {
     return gsys::BindMaterial(*static_cast<gsys::JobContext*>(context), *static_cast<const gsys::SetupShapeItem*>(item));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_smaa_layer(void* layer, void* holder, const void* target) {
-    static_cast<gsys::SmaaLayer*>(layer)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<const gsys::SmaaLayer::Target*>(target));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_3d_draw(void* layer, void* step) {
-    gsys::DrawLayer3D(*static_cast<agl::lyr::Layer*>(layer), *static_cast<agl::lyr::LayerStep*>(step));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_item_invoke(void* delegate, void* step) {
     auto* pItem = reinterpret_cast<agl::lyr::LayerItem*>(static_cast<u8*>(delegate) - offsetof(agl::lyr::LayerItem, pCallTable));
@@ -125,46 +91,14 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_item_
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_env_block_write(void* pass, int32_t index) {
     static_cast<gsys::RmViewRecord*>(pass)->WriteEnvBlock(index);
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_system_bind(const void* camera) {
-    gsys::BindVfxSystemResources(*static_cast<const nn::vfx::CameraBlock*>(camera));
-}
-extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_vfx_particle_draw(void* renderer, void* command, void* info) {
-    return static_cast<nn::vfx::ParticleRenderer*>(renderer)->DrawParticles(static_cast<nn::gfx::CommandBuffer*>(command),
-                                                                        *static_cast<nn::vfx::RenderInfo*>(info));
-}
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_vfx_renderer_setup(void* renderer, void* command, void* info) {
     return static_cast<nn::vfx::Renderer*>(renderer)->SetupDraw(static_cast<nn::gfx::CommandBuffer*>(command),
                                                                      *static_cast<nn::vfx::RenderInfo*>(info));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constants_write(const void* block, void* ring, uint64_t alignment, void* out) {
-    *static_cast<ui2d::ConstantsRef*>(out) =
-        static_cast<const ui2d::PaneConstants*>(block)->Write(*static_cast<ui2d::ConstantRing*>(ring), alignment);
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_view_constants(void* view, void* ring) {
-    static_cast<ui2d::View*>(view)->WriteConstants(*static_cast<ui2d::ConstantRing*>(ring));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_picture_masks(void* picture, void* ring) {
-    static_cast<ui2d::Picture*>(picture)->WriteMasks(*static_cast<ui2d::ConstantRing*>(ring));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_text_glyphs(void* glyphs, void* ring) {
-    static_cast<ui2d::TextGlyphs*>(glyphs)->Write(*static_cast<ui2d::ConstantRing*>(ring));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_effect_constants(void* effects, void* ring, int32_t buffer) {
-    static_cast<ui2d::Effects*>(effects)->WriteConstants(*static_cast<ui2d::ConstantRing*>(ring), buffer);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constants_memory(void* memory, void* heap, const void* sizes) {
     static_cast<ui2d::ConstantMemory*>(memory)->Init(heap, *static_cast<const ui2d::ConstantMemory::Sizes*>(sizes));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constants_swap(void* memory) { static_cast<ui2d::ConstantMemory*>(memory)->Swap(); }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_ring_empty(void* memory) { static_cast<ui2d::ConstantRing*>(memory)->Empty(); }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_scratch_empty(void* memory) { static_cast<ui2d::ConstantMemory::Scratch*>(memory)->Empty(); }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_glyphs_make(void* texture, const void* info) {
-    static_cast<ui2d::GlyphTexture*>(texture)->Make(*static_cast<const ui2d::GlyphTexture::MakeInfo*>(info));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_glyphs_end(void* texture, const void* info) {
-    static_cast<ui2d::GlyphTexture*>(texture)->End(*static_cast<const ui2d::GlyphTexture::EndInfo*>(info));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_glyphs_begin_plots(void* texture) { static_cast<ui2d::GlyphTexture*>(texture)->BeginPlots(); }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_glyphs_plot(void* texture, const void* picture, void* place, int missing, const void* style, const void* sizes, int character) {
     static_cast<ui2d::GlyphTexture*>(texture)->Plot(*static_cast<const ui2d::GlyphPicture*>(picture), *static_cast<ui2d::GlyphPlace*>(place),
                                                     missing != 0, *static_cast<const ui2d::GlyphStyle*>(style),
@@ -172,9 +106,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_glyphs_p
 }
 extern "C" __attribute__((visibility("default"))) int hr_host_spine_ui_glyphs_end_plots(void* texture) {
     return static_cast<ui2d::GlyphTexture*>(texture)->EndPlots() ? 1 : 0;
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_shader_params(void* params, int32_t buffer) {
-    static_cast<ui2d::ShaderParams*>(params)->Update(buffer);
 }
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_terrain_select(void* stage, void* scene, void* context, uint32_t stage_index,
                                                                                         uint32_t frame_parity) {
@@ -206,50 +137,25 @@ extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_terrain
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_terrain_draw(void* drawable, uint32_t view, const void* args) {
     static_cast<tera::Drawable*>(drawable)->DrawShape(view, *static_cast<const tera::DrawArgs*>(args));
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_layout_draw(const void* drawer, const void* info, void* commands) {
-    static_cast<const ui2d::LayoutLayerDrawer*>(drawer)->Draw(*static_cast<const ui2d::ItemDrawInfo*>(info),
-                                                             *static_cast<nn::gfx::CommandBuffer*>(commands));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_target_begin(void* step) {
-    static_cast<agl::lyr::TargetBegin*>(step)->Begin();
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_reflection_channels(const void* reflection, void* channels) {
     *static_cast<gsys::ReflectionChannels*>(channels) = static_cast<const gsys::Reflection*>(reflection)->GetChannels();
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_shadow_map(void* map, void* holder, uint32_t mode) {
-    static_cast<gsys::LocalShadowMap*>(map)->Begin(*static_cast<agl::DrawHolder*>(holder), (mode & 1) != 0);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_shadow_bias(void* shadows, const void* draw) {
     static_cast<gsys::LocalShadowManager*>(shadows)->DrawBiasPerShape(*static_cast<const gsys::PassShapeDraw*>(draw));
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_static_shadow_bias(void* shadows, const void* draw) {
-    static_cast<gsys::LocalShadowManager*>(shadows)->DrawStaticBiasPerShape(*static_cast<const gsys::PassShapeDraw*>(draw));
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_cube_face(void* scene, const void* event) {
     static_cast<gsys::ColorCopyPass*>(scene)->DrawCubeFace(*static_cast<const gsys::CubeFaceDrawEvent*>(event));
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_copy_texture(void* from, void* holder, void* to) {
-    gsys::CopyTexture(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::DynamicTexture*>(from), *static_cast<const agl::DynamicTexture*>(to));
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_gfx_buffer_init(void* buffer, void* device, uint64_t size, void* pool, int64_t offset) {
     static_cast<nn::gfx::Buffer*>(buffer)->Init(static_cast<const nn::gfx::Device*>(device), size, pool, offset);
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_gfx_buffer_finalize(void* buffer) {
-    static_cast<nn::gfx::Buffer*>(buffer)->Finalize();
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_gfx_pool_init(void* pool, void* device, const void* info) {
     static_cast<nn::gfx::MemoryPool*>(pool)->Init(static_cast<const nn::gfx::Device*>(device),
                                                   *static_cast<const nn::gfx::MemoryPoolInfoData*>(info));
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_gfx_pool_finalize(void* pool) {
-    static_cast<nn::gfx::MemoryPool*>(pool)->Finalize();
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_buffer_init(void* buffer, void* device, void* pool, uint32_t type, int64_t offset,
                                                                                     uint64_t size, int32_t copies, uint32_t usage) {
     static_cast<nn::vfx::TemporaryBuffer*>(buffer)->Init(static_cast<const nn::gfx::Device*>(device), pool, type, offset, size, copies, usage, {});
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_buffer_finalize(void* buffer) {
-    static_cast<nn::vfx::TemporaryBuffer*>(buffer)->Finalize();
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_scene_method(void* view, void* holder, void* views, uint32_t method,
                                                                                        uint32_t variation, void* context, int32_t kind) {
@@ -257,17 +163,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_scene_m
     gsys::VfxManager::DrawSceneMethod(*static_cast<const gsys::VfxDrawView*>(view), static_cast<gsys::VfxGfxContext*>(holder),
                                       *static_cast<const gsys::VfxViewSet*>(views), method, variation,
                                       static_cast<gsys::VfxPassContext*>(context), static_cast<gsys::VfxViewKind>(kind), pManager, pManager);
-}
-extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_vfx_system_init(void* system, const void* device, void* heap, void* set_heap,
-                                                                                        const void* calc_resource, const void* info,
-                                                                                        const char* name, uint64_t name_len) {
-    // (the heaps are the game's: the system wraps them)
-    return static_cast<nn::vfx::System*>(system)->InitializeOverEngineHeaps(
-               static_cast<const nn::gfx::Device*>(device), static_cast<nn::vfx::Heap*>(heap), static_cast<nn::vfx::Heap*>(set_heap),
-               static_cast<const nn::vfx::CalcResource*>(calc_resource), *static_cast<const nn::vfx::SystemInfo*>(info),
-               std::string_view(name, name_len))
-               ? 1
-               : 0;
 }
 // The game's factories are objects of one vtable pointer: the standard one in the gsys manager (+0x2230, f_80f6b850),
 // given to RuntimeManager::Initialize, and gsys's own (f_80eeaac0), given to SetModuleFactory later (f_8087b4c0). Ours
@@ -299,12 +194,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_runtime
     if (factory != nullptr) pFactory = std::construct_at(static_cast<gsys::VfxModuleFactory*>(factory));
     static_cast<nn::vfx::RuntimeManager*>(mgr)->SetModuleFactory(pFactory);
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_eset_destroy(void* set, const void* info) {
-    static_cast<nn::vfx::EmitterSet*>(set)->Destroy(*static_cast<const nn::vfx::EmitterSetDestroyInfo*>(info));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_system_swap(void* system) {
-    static_cast<nn::vfx::System*>(system)->Swap();
-}
 extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_vfx_system_entry_resource(void* system, const void* data, int32_t id,
                                                                                                   const char* name, uint64_t name_len,
                                                                                                   uint64_t user_data) {
@@ -314,40 +203,10 @@ extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_vfx_syst
                ? 1
                : 0;
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_system_clear_resource(void* system, int32_t id, uint64_t user_data) {
-    static_cast<nn::vfx::System*>(system)->ClearResource(id, user_data);
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_system_eset_create_id(
-    void* system, int32_t res_id, int32_t set_id, int32_t group, uint64_t user_data, void* out) {
-    *static_cast<nn::vfx::EmitterSetHandle*>(out) =
-        static_cast<nn::vfx::System*>(system)->CreateEmitterSet(res_id, set_id, group, user_data);
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_draw_method_dispatch(
-    void* mgr, void* gfx, const int32_t* groups, int32_t group_count, uint32_t method_mask, void* cb, uint32_t include_last) {
-    static_cast<gsys::VfxManager*>(mgr)->DrawMethodDispatch(
-        static_cast<gsys::VfxGfxContext*>(gfx), groups, group_count, method_mask,
-        *static_cast<nn::vfx::CameraBlock*>(cb), (include_last & 1u) != 0);
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_calc_job(
-    void* system, float step, void* eset, uint64_t group_mask, int32_t core) {
-    static_cast<nn::vfx::System*>(system)->CalcEmitterSet(step, static_cast<nn::vfx::EmitterSet*>(eset), group_mask, core);
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_particle_renderer_draw(
-    const void* resource, void* cmd, void* renderer, void* info) {
-    static_cast<const nn::vfx::ParticleResource*>(resource)->Bind(
-        static_cast<nn::gfx::CommandBuffer*>(cmd), static_cast<nn::vfx::Renderer*>(renderer),
-        *static_cast<nn::vfx::RenderInfo*>(info));
-}
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_vfx_handle_is_alive(const void* handle) {
     const auto* h = static_cast<const nn::vfx::EmitterSetHandle*>(handle);
     if (!h->pSet) return 0u;
     return (h->pSet->GetNumber() == h->number && h->pSet->IsAlive() && !h->pSet->IsFinished()) ? 1u : 0u;
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_eset_set_matrix(void* eset, const void* matrix) {
-    static_cast<nn::vfx::EmitterSet*>(eset)->SetMatrix(*static_cast<const nn::util::MatrixColumnMajor4x3f*>(matrix));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_eset_fade(void* eset, uint32_t immediate) {
-    static_cast<nn::vfx::EmitterSet*>(eset)->Fade((immediate & 1u) != 0);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_draw_by_method(
     const void* fog, void* gfx, uint32_t index, uint32_t method, const void* view, const void* views, uint32_t width,
@@ -367,32 +226,4 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_draw_vi
                                 static_cast<const gsys::VfxCullCamera*>(camera), cull_plane_set_index,
                                 static_cast<gsys::VfxManager*>(hr_pVfxManager),
                                 *static_cast<const gsys::VfxPrimitiveTextures*>(hr_pSystemTextures));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_write_group_gpu_data(void* system, int32_t group,
-                                                                                              int32_t copy) {
-    static_cast<nn::vfx::System*>(system)->WriteGroupGpuData(group, copy);
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_compute_pass(
-    void* system, void* command, int32_t program, int32_t copy, uint64_t method_mask, const void* view, int32_t core) {
-    static_cast<nn::vfx::System*>(system)->DispatchCompute(static_cast<nn::gfx::CommandBuffer*>(command), program, copy,
-                                                           method_mask, *static_cast<const nn::vfx::ComputeView*>(view),
-                                                           core);
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_system_eset_recreate(
-    void* system, void* set, int32_t res_id, int32_t set_id, void* out) {
-    *static_cast<nn::vfx::EmitterSetHandle*>(out) =
-        static_cast<nn::vfx::System*>(system)->RecreateEmitterSet(static_cast<nn::vfx::EmitterSet*>(set), res_id, set_id);
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_tone_mapping(void* pass, void* holder, void* input) {
-    static_cast<const gsys::ToneMapping*>(pass)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<const gsys::ToneMapping::Input*>(input));
-}
-extern "C" __attribute__((visibility("default"))) uint64_t hr_host_spine_main_screen(void* screen, void* holder) {
-    return reinterpret_cast<uint64_t>(static_cast<const agl::MainScreen*>(screen)->Draw(*static_cast<agl::DrawHolder*>(holder)));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_window_blit(void* blit, void* holder, void* window) {
-    static_cast<const agl::WindowBlit*>(blit)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<agl::BlitWindow*>(window));
-}
-extern "C" __attribute__((visibility("default"))) void* hr_host_spine_light_prepass_textures(void* receiver, void* holder, uint32_t viewSlot,
-                                                                                           uint32_t width, uint32_t height) {
-    return static_cast<gsys::scene::ReceiverWithMode*>(receiver)->AllocateTextures(*static_cast<agl::DrawHolder*>(holder), viewSlot, width, height);
 }

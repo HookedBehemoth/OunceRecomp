@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_RenderTarget.h"
@@ -67,7 +68,7 @@ struct ScreenSpaceShadow {
 
     /// Writes the view's context block (its other copy becomes the current one) and the light's place on the screen.
     /// `lightDirection` is the way the light travels.
-    void UpdateView(const nn::util::Float3& lightDirection, const sead::Frustum& camera);
+    GUEST_REPLACE(screen_space_shadow_view_update) void UpdateView(const nn::util::Float3& lightDirection, const sead::Frustum& camera);
     /// The frame's texture of the shadow, on the sampler and the buffer (pass_screen_space_shadow)
     void AllocateTexture(agl::DrawHolder& holder, u32 width, u32 height);
     /// Writes it from a depth texture (screen_space_shadow_dispatch)

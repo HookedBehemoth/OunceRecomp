@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_TextureFormat.h"
@@ -265,7 +266,7 @@ struct TextureData {
 
     /// Registers the texture again when its memory or shape changed, or (isForced) its format may be compressed; with a
     /// view in any case, under a new id (desc_reregister)
-    void Reregister(const void* pView, bool isForced);
+    GUEST_REPLACE(desc_reregister) void Reregister(const void* pView, bool isForced);
     u32 GetWidth() const;
     u32 GetHeight() const;
     /// The other's texture, and a reference of its registration; the one had before is given back
@@ -309,7 +310,7 @@ struct DynamicTexture : TextureData {
     /// A texture of the key without memory (texdata_init_from_desc)
     void Initialize(const DynamicTextureKey& newKey);
     /// The format's own component order again
-    void ResetSwizzle();
+    GUEST_REPLACE(dta_resize_a) void ResetSwizzle();
     /// The texture over the memory; registered again when the memory or the shape changed, and (isForced) in any case when
     /// the format may be compressed
     void SetMemory(const GPUMemAddress& newMemory, bool isForced);
@@ -363,7 +364,7 @@ struct DynamicTextureAllocator {
     /// (agl_DynamicTexturePlaces.h). caller: DynamicTextureRequest::caller
     DynamicTexture* Allocate(DrawHolder* pHolder, const DynamicTextureDesc& desc, u32 allocFlags, u64 caller);
     /// Parks the texture, or releases it
-    void Free(DynamicTexture& texture);
+    GUEST_REPLACE(dta_free) void Free(DynamicTexture& texture);
 
 private:
     DynamicTexture* AllocateNew(DrawHolder* pHolder, const DynamicTextureRequest& request);

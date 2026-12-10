@@ -80,7 +80,7 @@ struct AtkRippleTracker {
     u8 reserved28[0xf8] = {};
     AtkRippleSegment segments[MaxSegments];              // +0x120
 
-    void Update();
+    GUEST_REPLACE(player_atk_ripple_update) void Update();
 };
 static_assert(NN_OFFSETOF(AtkRippleTracker, pActor) == 0x18);
 static_assert(NN_OFFSETOF(AtkRippleTracker, pParamHolder) == 0x20);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/types.h"
 
@@ -59,7 +60,7 @@ public:
     /// f_80905130: a part of NVN's memory pool
     void Init(const Device* pDevice, u64 size, void* pPool, s64 poolOffset);
     /// f_8093d2e0
-    void Finalize();
+    GUEST_REPLACE(gfx_buffer_finalize) void Finalize();
     bool IsInitialized() const { return m_IsInitialized != 0; }
     u64 GetGpuAddress() const;
     void SetHandle(void* pHandle) { m_pHandle = pHandle; }

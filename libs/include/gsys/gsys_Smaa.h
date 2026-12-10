@@ -168,7 +168,7 @@ struct SmaaLayer {
     u8 reserved000[0x2f8] = {};
     SmaaRenderer* pRenderer = nullptr;   // +0x2f8
 
-    void Draw(agl::DrawHolder& holder, const Target& target);
+    GUEST_REPLACE(ndsr_layer_draw) void Draw(agl::DrawHolder& holder, const Target& target);
 };
 static_assert(NN_OFFSETOF(SmaaLayer, pRenderer) == 0x2f8);
 

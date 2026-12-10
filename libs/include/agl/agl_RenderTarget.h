@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_TextureFormat.h"
 #include "nn/gfx/gfx_Texture.h"
@@ -46,7 +47,7 @@ public:
     TextureFormat GetFormat() const { return texture.format; }
 
     /// Draws into the texture's level and layer
-    void Show(const TextureData& newTexture, u32 newLevel, u32 newLayer);
+    GUEST_REPLACE(depth_target_set) GUEST_REPLACE(render_target_color_show) void Show(const TextureData& newTexture, u32 newLevel, u32 newLayer);
     /// What the target's class keeps of the texture, after it has changed
     void TellTextureChanged();
 

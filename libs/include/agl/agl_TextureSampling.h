@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 
@@ -39,11 +40,11 @@ struct TextureSamplerData : TextureData {
     /// A sampler's first state, on memory that holds nothing yet
     void InitializeState();
     /// Samples the texture (texture_sampler_set)
-    void Show(const TextureData& texture);
+    GUEST_REPLACE(texture_sampler_set) void Show(const TextureData& texture);
     /// Samples the graphics system's black texture, when there is one (texture_sampler_show_default)
-    void ShowDefault();
+    GUEST_REPLACE(texture_sampler_show_default) void ShowDefault();
     /// Registers again what changed (f_802a6d70)
-    void Update(u32 bits);
+    GUEST_REPLACE(texture_sampler_update) void Update(u32 bits);
     /// The same when something changed, once among the threads (texture_sampler_refresh)
     bool Refresh();
     bool HasIds() const { return textureId != NoTexture && samplerId != NoSampler; }
@@ -90,7 +91,7 @@ struct TextureImage : TextureData {
     static constexpr u32 Dirty_Texture = 1u << 2;
 
     /// Writes the texture's level and layer (f_802b2020)
-    void Show(const TextureData& texture, u32 newLevel, u32 newLayer);
+    GUEST_REPLACE(texture_image_show) void Show(const TextureData& texture, u32 newLevel, u32 newLayer);
 };
 static_assert(NN_OFFSETOF(TextureImage, imageId) == 0xc8);
 
@@ -129,7 +130,7 @@ struct SystemTextureTable {
     u32 unk44c = 0;
     Table* pTables = nullptr;                           // +0x450
 
-    void Write(u32 table);
+    GUEST_REPLACE(system_texture_table_write) void Write(u32 table);
 };
 static_assert(NN_OFFSETOF(SystemTextureTable, slots) == 0x180);
 static_assert(NN_OFFSETOF(SystemTextureTable, pTables) == 0x450);

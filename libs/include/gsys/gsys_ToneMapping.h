@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawRecord.h"
 #include "gsys/gsys_Env.h"
 #include "nn/types.h"
@@ -39,7 +40,7 @@ struct ToneMapping {
     static_assert(NN_OFFSETOF(Input, pBloom) == 0x38);
 
     /// (pass_copy_aa)
-    void Draw(agl::DrawHolder& holder, const Input& input) const;
+    GUEST_REPLACE(pass_copy_aa) void Draw(agl::DrawHolder& holder, const Input& input) const;
 };
 static_assert(NN_OFFSETOF(ToneMapping, curve) == 0x08);
 static_assert(NN_OFFSETOF(ToneMapping, hasViewBlock) == 0x38);

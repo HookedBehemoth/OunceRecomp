@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_DrawHolder.h"
@@ -122,9 +123,9 @@ struct OcclusionQuerySet {
     u8 unkb5[3] = {};
 
     // The block's other copy, every shape written into it
-    void UpdateObjects();
+    GUEST_REPLACE(blocks_shape_block) void UpdateObjects();
     // f_80684b20: the queries of the view (each reset and reported when report is set); false with no queries
-    bool Draw(DrawHolder& holder, u32 viewIndex, bool report);
+    GUEST_REPLACE(occlusion_queries) bool Draw(DrawHolder& holder, u32 viewIndex, bool report);
     // f_8360a9b0: the same against the depth drawn so far, when the queries are on
     bool DrawTests(DrawHolder& holder, u32 viewIndex);
 };
