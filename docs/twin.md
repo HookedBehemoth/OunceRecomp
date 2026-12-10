@@ -71,6 +71,8 @@ the same way for both sides:
   argument that differs is a difference (`GPU call 3: game nvnCommandBufferBindTexture(...), port ...`), a float
   argument 2 ulps or fewer from the other's is rounding. The arguments are the ones `nvn_ProcList.h` declares, a 32-bit
   integer its low 4 bytes; a proc libs never calls is compared by its name and `x0` alone.
+- A proc for a debugger only (`...DebugLabel`, `...DebugGroup...`, `...DebugMarker...`) is not made and not kept: the game
+  names objects that libs leaves unnamed.
 - A pointer argument is compared as an address: what it points to is not read. Two pointers into stacks (the game's
   locals on the guest's stack, the port's on the host's) count as the same.
 

@@ -81,8 +81,15 @@ bool RunsAsItIs(const char* pName) {
     return std::strcmp(pName, "nvnMemoryPoolMap") == 0 || std::strcmp(pName, "nvnBufferMap") == 0;
 }
 
+/// a proc for a debugger only (a label, a group, a marker): stood in for but not compared, as the game sets labels where
+/// libs does not
+bool DebugOnly(const char* pName) {
+    return std::strstr(pName, "DebugLabel") || std::strstr(pName, "DebugGroup") || std::strstr(pName, "DebugMarker");
+}
+
 int StandInForGpu(HosProc* p, GuestContext* pContext) {
     if (!twin::InChild() || RunsAsItIs(p->name)) return 0;
+    if (DebugOnly(p->name)) return 1;
     const GpuProc* pProc = nullptr;
     for (const GpuProc& g : kGpuProcs)
         if (std::strcmp(g.pName, p->name) == 0) pProc = &g;
