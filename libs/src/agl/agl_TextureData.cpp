@@ -277,7 +277,7 @@ void Rebind(TextureDataUnit& data, u64 block, const TexData& description, Textur
         nn::os::UnlockMutex(&device.texturePoolMutex);
         SetTextureMoving(nullptr);
     }
-    for (TextureListener* pListener : data.listeners) NotifyTextureUser(*pListener, data.texture);
+    for (TextureListener* pListener : data.listeners) pListener->pUser->Notify(data.texture, pListener->pArg);
 }
 
 
@@ -699,7 +699,7 @@ TextureDataUnit* TextureDataMgr::AllocateData(u64 resourceSize) {
     // (a large one from the heap's end)
     const s32 alignment = wanted > MinUnitSize ? -8 : 8;
     for (;;) {
-        if (void* pMemory = TryAllocate(pUnitHeap, size, alignment)) {
+        if (void* pMemory = pUnitHeap->TryAlloc(size, alignment)) {
             auto* pData = new (pMemory) TextureDataUnit;
             pData->listeners.init(0);
             pData->pResource = reinterpret_cast<u8*>(pData) + sizeof(TextureDataUnit);
@@ -903,7 +903,7 @@ void TextureDataMgr::Evict(TextureDataUnit& data) {
     }
     if ((data.flags & TextureDataUnit::Flag_OwnMemory) != 0) DestroyData(data, true);
     data.~TextureDataUnit();
-    FreeToHeap(pUnitHeap, &data);
+    pUnitHeap->Free(&data);
 }
 
 void TextureDataMgr::EvictAll() {
@@ -937,7 +937,7 @@ TexData* TextureDataMgr::MakeAlias(const TexNameKey& alias, const TexNameKey& ta
     pData->ShareMemory(*pTarget);
     *pResult = Create(pData, pTarget->texture, nullptr, alias, pListener);
     if (known) {
-        for (TextureListener* pItem : pData->listeners) NotifyTextureUser(*pItem, pData->texture);
+        for (TextureListener* pItem : pData->listeners) pItem->pUser->Notify(pData->texture, pItem->pArg);
     }
     return *pResult > 0 ? &pData->texture : nullptr;
 }
@@ -962,11 +962,11 @@ bool TextureDataMgr::Update() {
     if (compactionRequested == 0 && (mgrFlags & Flag_Compaction) != 0) compactionRequested = 1;
     if (compactionRequested != 0) {
         ++pHeap->GetCompaction()->frames;
-        SendThreadMessage(pCompactionThread, ThreadMessage_Compaction, 1);
+        pCompactionThread->SendMessage(ThreadMessage_Compaction, 1);
     }
     if (replacePending.load() != 0) {
         if (pReplaceThread != nullptr) {
-            SendThreadMessage(pReplaceThread, ThreadMessage_Replace, 1);
+            pReplaceThread->SendMessage(ThreadMessage_Replace, 1);
         } else if (RunReplaceSteps()) {
             replacePending.store(0);
         }

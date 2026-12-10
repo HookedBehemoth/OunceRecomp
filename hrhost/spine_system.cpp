@@ -21,7 +21,7 @@ namespace {
 
 constexpr usize kDefaultBlockOffset = 0x9a0;    // in the texture view manager
 constexpr usize kCameraNameTableOffset = 0x38;
-constexpr usize kVirtual_Accepts = 4, kVirtual_ReadyCount = 4, kVirtual_NameHashSeed = 12;
+constexpr usize kVirtual_Accepts = 0x20 / 8, kVirtual_ReadyCount = 0x20 / 8;
 
 }  // namespace
 
@@ -71,7 +71,6 @@ u64 CalcMurmurHash64A(const char* str, u64 seed) { return CalcResourceNameHash(s
 bool ResourceReleaseFilter::Accepts(const GameBancParamResource* pResource) const {
     return engine::CallVirtual<u32>("release_filter_accepts", kVirtual_Accepts, this, pResource) != 0;
 }
-u64 GameBancParam::GetNameHashSeed() const { return engine::CallVirtual<u64>("stage_name_seed", kVirtual_NameHashSeed, this); }
 s32 NamedFlagObject::GetReadyCount() const {
     return engine::CallVirtual<s32>("flag_object_count", kVirtual_ReadyCount, this);
 }

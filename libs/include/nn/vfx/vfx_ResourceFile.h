@@ -154,8 +154,8 @@ public:
     /// Once it is loaded (System::EntryResource), through the system's registers (game code; SystemInfo::values):
     /// every renderer resource's samplers (f_81275520), and the file's own texture views, then every renderer
     /// resource's textures (f_81275620). The module resources' slots (+0x308, +0x2f8) are empty in the engine
-    void RegisterSamplers(const void* pRegister, u64 userData);
-    void RegisterTextureViews(const void* pRegister, u64 userData);
+    void RegisterSamplers(engine::GuestCode pRegister, u64 userData);
+    void RegisterTextureViews(engine::GuestCode pRegister, u64 userData);
 
     /// Null: not in this file
     const nn::gfx::Shader* FindShader(u64 key) const;          // f_81275060

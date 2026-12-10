@@ -5,7 +5,6 @@
 #include <cstring>
 
 #include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
 #include "nn/util/util_Hash.h"
 #include "ui2d/ui2d_Effects.h"
 #include "ui2d/ui2d_TextBox.h"
@@ -13,8 +12,6 @@
 namespace ui2d {
 
 namespace {
-
-constexpr usize kVirtual_WriteConstants = 0x20 / 8;
 
 /// The layouts that stand in a pane without content: found by its name
 const EmbeddedPart& FindEmbeddedPart(const Pane& pane) {
@@ -174,30 +171,14 @@ void LayoutDrawer::LeaveTargets(Walk& walk) {
 // ---- Panes ----------------------------------------------------------------------
 
 void LayoutDrawer::WriteConstants(const Pane& pane) const {
-    struct Arguments {
-        ConstantsAtDraw::Objects objects;
-        void* pUnk28 = nullptr;
-        s32 bufferIndex = 0;
-        f32 values[2] = {};
-        u8 isAtDraw = 1;
-        u8 unk3d = 0;
-        u8 unk3e = 1;
-        u8 unk3f = 0;
-    };
-    static_assert(sizeof(Arguments) == 0x40);
     const ConstantsAtDraw& constants = m_Setting.constants;
-    Arguments arguments;
+    PaneConstantsInfo::Arguments arguments;
     arguments.objects = constants.objects;
     arguments.bufferIndex = static_cast<s32>(m_Setting.bufferIndex);
     arguments.values[0] = constants.values[0];
     arguments.values[1] = constants.values[1];
-    struct Info {
-        const Pane* pPane;
-        const Layout* pLayout;
-        const Arguments* pArguments;
-    };
-    const Info info{&pane, pane.pLayout, &arguments};
-    engine::CallVirtual<void>("ui_pane_constants", kVirtual_WriteConstants, pane.pContent, &info);
+    const PaneConstantsInfo info{&pane, pane.pLayout, &arguments};
+    pane.pContent->WriteConstants(info);
 }
 
 void LayoutDrawer::DrawWalkedPane(Walk& walk, const Pane& pane) {

@@ -7,7 +7,6 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
@@ -20,8 +19,6 @@
 
 #include "vfx_CurlNoiseData.h"
 
-#include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
 #include "nn/vfx/vfx_ResourceFile.h"
 
 namespace nn::vfx {
@@ -30,10 +27,6 @@ namespace {
 constexpr f32 kAlphaEpsilon = 0x1p-23f;
 // The pools' buffer count: the sizing struct's +0x10 (f_81279cc0), which System::Initialize leaves at 3
 constexpr s32 PoolBufferCount = 3;
-
-f32 GetDrawKey(DrawKeyFunction pFunction, EmitterSet* pSet, const DrawKeyArgs& args) {
-    return engine::CallCode<f32>("vfx_draw_key", reinterpret_cast<void*>(pFunction), pSet, &args);
-}
 
 // The draw's callbacks (vfx_callback_eset_draw_check, vfx_callback_renderer_prepare, vfx_callback_renderer_check)
 
@@ -363,9 +356,9 @@ void System::BuildDrawList(s32 group, u64 methodMask, u64 groupMask, const DrawC
         DrawEntry& entry = pList->Add({});
         entry.pEmitterSet = pEset;
         f32 key = 0.0f;
-        if (m_pDrawKeyFunction) {
+        if (m_pDrawKeyFunction != engine::GuestCode{}) {
             const DrawKeyArgs args{this, ctx.pView, ctx.pCamera};
-            key = GetDrawKey(m_pDrawKeyFunction, pEset, args);
+            key = CallDrawKey(m_pDrawKeyFunction, pEset, args);
         } else {
             const f32* pAxis = pEset->GetSortAxis();
             // (the view's column 2, its w the offset)
@@ -891,10 +884,8 @@ bool System::EntryResource(const void* pData, s32 id, u64 userData, std::string_
     if (resource.IsReady()) resource.Release(loadInfo);
     if (resource.Load(*static_cast<const ResourceData*>(pData), loadInfo, static_cast<u32>(id), name)) {
         // Its descriptor slots, through the registers the system was given (f_812abd60)
-        if (m_InfoValues[0] != 0) resource.RegisterSamplers(reinterpret_cast<const void*>(m_InfoValues[0]), m_InfoValues[1]);
-        if (m_InfoValues[2] != 0) {
-            resource.RegisterTextureViews(reinterpret_cast<const void*>(m_InfoValues[2]), m_InfoValues[3]);
-        }
+        if (m_InfoValues[0] != 0) resource.RegisterSamplers(engine::GuestCode{m_InfoValues[0]}, m_InfoValues[1]);
+        if (m_InfoValues[2] != 0) resource.RegisterTextureViews(engine::GuestCode{m_InfoValues[2]}, m_InfoValues[3]);
         return true;
     }
     // What a failed load set up goes, as in the engine (f_812abd60: f_81273c00): a later entry sets it up again

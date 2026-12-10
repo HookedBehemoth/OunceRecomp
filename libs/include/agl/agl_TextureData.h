@@ -8,13 +8,10 @@
 #include "agl/agl_CompactibleHeap.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_ResDic.h"
+#include "sead/sead_Heap.h"
 #include "sead/sead_OffsetList.h"
+#include "sead/sead_Thread.h"
 #include "sead/sead_TreeMap.h"
-
-namespace sead {
-class Heap;
-class Thread;
-}
 
 namespace agl {
 
@@ -51,8 +48,18 @@ struct TextureMemory {
 };
 static_assert(sizeof(TextureMemory) == 0x18);
 
-/// Told when a texture's object is made anew: one of the game's objects, called through its virtual function 0
-struct TextureUser;
+/// Told when a texture's object is made anew: one of the game's objects (a sead delegate: its object's method called)
+struct GUEST_CLASS(vt_texture_user_delegate) TextureUser {
+    /// The texture made anew, with the listener's argument (texdata_rebind's call of each listener)
+    GUEST_VIRTUAL(0x0) void Notify(TexData& texture, void* pArg);
+};
+
+/// Who asked for a Replace (a request's arg40), told when it is done: the texture manager's own asker (TexResOwner), or
+/// one of the game's
+struct GUEST_CLASS(vt_texres_owner, vt_texres_owner_base) ReplaceOwner {
+    /// The key's hash, the description, whether it was copied (the manager's own: the Replace's bytes counted off)
+    GUEST_VIRTUAL(0x0) void OnReplaceDone(const u32& hash, TexData& texture, bool finished);
+};
 
 struct TextureListener {
     sead::ListNode link{};         // +0x00
@@ -183,7 +190,7 @@ struct ReplaceRequest {
     s8 frames = 0;                               // +0x2d0: frames to wait before the next step
     u8 unk2d1[7] = {};
     TextureDataUnit* pData = nullptr;                // +0x2d8
-    void* pOwner = nullptr;                      // +0x2e0: told when it is done (its virtual function 0)
+    ReplaceOwner* pOwner = nullptr;              // +0x2e0: told when it is done
     TexFileData description;                     // +0x2e8
     // +0x388: the resource's bytes (the container first), then the pool's storage
 
@@ -291,11 +298,11 @@ struct TextureDataMgr {
     HeapMover* pMover = nullptr;                        // +0x48: the heap's compaction mover
     TexturePoolContext pool;                            // +0x50
     ThreadCall compactionCall{};                // +0x2e0
-    void* pCompactionThread = nullptr;                  // +0x300: a sead::DelegateThread
+    sead::Thread* pCompactionThread = nullptr;          // +0x300: a sead::DelegateThread
     u32 compactionRequested = 0;                        // +0x308
     u8 unk30c[4] = {};
     ThreadCall replaceCall{};                   // +0x310
-    void* pReplaceThread = nullptr;                     // +0x330: a sead::DelegateThread, or none: the update does the work
+    sead::Thread* pReplaceThread = nullptr;             // +0x330: a sead::DelegateThread, or none: the update does the work
     std::atomic<u32> replacePending{0};                 // +0x338: work for the Replace steps (hooks.c reads it)
     s32 cacheMinimum = 0;                               // +0x33c
     u64 cacheThreshold = 0;                             // +0x340: the free bytes the cache leaves the heap
@@ -356,7 +363,7 @@ struct TextureDataMgr {
     /// texdata_frame_update: the textures the compaction moved, rebound over their new blocks; true when there were moves
     GUEST_REPLACE(texdata_frame_update) bool ApplyMoves();
     /// texdata_replace_start: the texture's content replaced by a newly loaded file's; true when it was started
-    bool StartReplace(sead::Heap* pHeap, const TexNameKey& key, const TexFileData& description, void* pOwner);
+    bool StartReplace(sead::Heap* pHeap, const TexNameKey& key, const TexFileData& description, ReplaceOwner* pOwner);
     /// The Replace thread's call (texdata_replace_thread, a sead delegate's: the thread, then its message)
     GUEST_REPLACE(texdata_replace_thread) void OnReplaceMessage(sead::Thread* pThread, s64 message);
     /// The Compaction thread's call (texheap_compaction_thread, a sead delegate's: the thread, then its message): a step of
@@ -379,13 +386,13 @@ private:
     bool DropReplaceIn(sead::OffsetList<ReplaceRequest>& list, TextureDataUnit& data);
     void FreeMemoryLater(TextureDataUnit& data);
     void FinalizeRequest(ReplaceRequest& request, bool finished);
-    ReplaceRequest* MakeRequest(sead::Heap* pHeap, const TexFileData& description, TextureDataUnit& data, void* pOwner);
+    ReplaceRequest* MakeRequest(sead::Heap* pHeap, const TexFileData& description, TextureDataUnit& data, ReplaceOwner* pOwner);
     bool RunReplaceSteps();
     bool PutRequestsInPlace();
     bool CopyReplaced();
     bool RetireRequests();
     bool RunDelayedFrees();
-    void* MakeThread(const char* pName, ThreadCall& call, s32 priority, const u32& affinity);
+    sead::Thread* MakeThread(const char* pName, ThreadCall& call, s32 priority, const u32& affinity);
 };
 static_assert(NN_OFFSETOF(TextureDataMgr, cache) == 0x20);
 static_assert(NN_OFFSETOF(TextureDataMgr, pHeap) == 0x40);
@@ -419,10 +426,6 @@ GUEST_REPLACE(texdata_mgr_holder_destruct) void DestroyTextureDataMgrHolder(void
 
 // ---- engine calls (not ported) ----
 
-/// The game object's function 0 (texdata_rebind's call of each listener)
-void NotifyTextureUser(const TextureListener& listener, TexData& texture);
-/// A Replace's owner told that it is done (its function 0: the key's hash, the description, whether it was copied)
-void NotifyReplaceOwner(void* pOwner, const u32& hash, TexData& texture, bool finished);
 /// nn::gfx::Texture's Initialize from a texture's info (gfx_texture_initialize)
 GUEST_CALL(gfx_texture_initialize) void InitializeGfxTexture(nn::gfx::Texture& texture, void* pDevice, const void* pInfo, void* pPool, s64 offset, u32 size);
 /// nn::gfx::TextureView's Initialize (gfx_texture_view_initialize)
@@ -431,12 +434,6 @@ GUEST_CALL(gfx_texture_view_initialize) void InitializeGfxTextureView(nn::gfx::T
 void ConstructPoolContext(TexturePoolContext& pool);
 void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory);
 void FinalizePoolContext(TexturePoolContext& pool);
-/// Frees a sead heap's memory (its virtual function 7)
-void FreeToHeap(sead::Heap* pHeap, void* pMemory);
-/// Destroys a sead heap (its virtual function 4)
-void DestroyHeap(sead::Heap* pHeap);
-/// The thread object's quit (its function 8) and deletion (function 1)
-void DestroyThread(void* pThread);
 /// The compaction's mover made (f_80f6cc40), its work area given (f_80f6d4f0), and its destruction (f_80941b40)
 GUEST_CALL(texheap_mover_construct) void ConstructHeapMover(HeapMover& mover, sead::Heap* pHeap, s32 jobCount);
 GUEST_CALL(texheap_mover_set_work) void SetHeapMoverWork(HeapMover& mover, u64 address, u64 size);

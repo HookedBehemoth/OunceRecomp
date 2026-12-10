@@ -463,7 +463,8 @@ inline bool TestBit64(u64 bits, s32 bit) {
 
 struct SortRunEntry;
 struct ParticleSortArgs;
-using ParticleSortCallback = void (*)(SortRunEntry* pEntries, s32* pCount, ParticleSortArgs* pArgs);
+/// The system's particle sort (its +0x938, ParticleSortKind_Callback: vfx_step_write sets vfx_particle_sort_callback)
+GUEST_CODE(vfx_particle_sort_callback) void CallParticleSort(engine::GuestCode code, SortRunEntry* pEntries, s32* pCount, ParticleSortArgs* pArgs);
 
 class Renderer {
 public:
@@ -644,8 +645,7 @@ public:
     bool HasParticleInitEvent() const override { return true; }   // f_81292130
     /// vfx_particle_renderer_inst_draw
     GUEST_REPLACE(vfx_particle_renderer_inst_draw) bool DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
-    using SortCaller = void (*)(ParticleSortCallback pFunction, SortRunEntry* pEntries, s32* pCount, ParticleSortArgs* pArgs);
-    void SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info, SortCaller pCaller = nullptr);
+    void SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info);
     // f_81291390 (vfx_ParticleMatrix.cpp): the particle's emitter matrix by the follow type (columns); particle
     // indexes the attribute records
     nn::util::MatrixColumnMajor4x3f CalcParticleMatrix(RenderInfo& info, s32 particle);

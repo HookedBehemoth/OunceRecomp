@@ -10,7 +10,6 @@
 #include <memory>
 
 #include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/util/util_Hash.h"
 #include "nn/util/util_Matrix.h"
@@ -36,7 +35,7 @@ constexpr u64 kWaterClassMaterials = 0x80270000000ull;
 
 // The game's ray query (vtable g_84c9e370's object, on the stack of vfx_emission_settings_particle_init; its filter
 // info's vtable g_84cd7580's). Offsets as the hook fills them
-struct RayQuery {
+struct RayQuery : PhysRayQuery {
     alignas(16) u8 bytes[0x200] = {};
 
     template <typename T>
@@ -62,24 +61,26 @@ struct RayQuery {
         At<u64>(0x158) = 1;
     }
 
-    // The world's lock around the cast ([[g_84c9df00]+0xc0] +0x30, then the lock's +0x18 / +0x20)
-    static void* Lock(void* pQuery) {
-        void* pWorld = *reinterpret_cast<void* const*>(static_cast<const u8*>(engine::pPhysicsSystem) + 0xc0);
-        const u32 key = engine::CallVirtual<u32>("vfx_ray_query_key", 0x20 / 8, pQuery);
-        void* pLock = engine::CallVirtual<void*>("vfx_ray_world_lock", 0x30 / 8, pWorld, key);
-        engine::CallVirtual<void>("vfx_ray_lock_enter", 0x18 / 8, pLock);
-        return pLock;
+    // The physics system's world ([[g_84c9df00]+0xc0])
+    static const PhysWorld& World() {
+        return **reinterpret_cast<const PhysWorld* const*>(static_cast<const u8*>(engine::pPhysicsSystem) + 0xc0);
     }
-    static void Unlock(void* pLock) { engine::CallVirtual<void>("vfx_ray_lock_leave", 0x20 / 8, pLock); }
 
-    // Reset (phys_query_reset, its +0x68), cast (phys_query_cast, +0x70) and its +0x78 under
-    // the world's lock. Returns the flags byte +0x118 as it was before the cast
-    u8 Cast() {
-        engine::CallVirtual<void>("vfx_ray_query_reset", 0x68 / 8, bytes);
-        void* pLock = Lock(bytes);
-        engine::CallVirtual<void>("vfx_ray_query_cast", 0x70 / 8, bytes, nullptr);
-        engine::CallVirtual<void>("vfx_ray_query_end", 0x78 / 8, bytes);
-        Unlock(pLock);
+    // The world's lock around the cast: the space of the query's key locked
+    PhysWorldSpace* Lock() const {
+        PhysWorldSpace* pSpace = World().GetLockSpace(GetWorldKey());
+        pSpace->Lock();
+        return pSpace;
+    }
+
+    // Reset (phys_query_reset), cast (phys_query_cast) and its end under the world's lock. Returns the flags byte
+    // +0x118 as it was before the cast
+    u8 CastLocked() {
+        Reset();
+        PhysWorldSpace* pSpace = Lock();
+        Cast(nullptr);
+        EndCast();
+        pSpace->Unlock();
         const u8 flags = At<u8>(0x118);
         At<u8>(0x118) = static_cast<u8>((flags & 0xfc) | 2);
         return flags;
@@ -91,19 +92,14 @@ struct RayQuery {
     u32 HitMaterial() { return At<u32>(0x48); }
     u32 HitSubMaterial() { return At<u32>(0x4c); }
 
-    // f_83a3b760: whether the body the ray hit (+0x120) is still in the world
+    // f_83a3b760: whether the body the ray hit (+0x120) is still in the world: the Havok world of the key's space asked
+    // under the lock
     bool IsBodyThere() {
-        void* pLock = Lock(bytes);
+        PhysWorldSpace* pLock = Lock();
         bool isThere = false;
         const u64 body = At<u64>(0x120);
-        if (body != ~0ull) {
-            void* pBodies = *reinterpret_cast<void* const*>(static_cast<const u8*>(engine::pPhysicsSystem) + 0x600);
-            const u32 key = engine::CallVirtual<u32>("vfx_ray_query_key", 0x20 / 8, bytes);
-            const u8* pSpace = engine::CallVirtual<const u8*>("vfx_ray_body_space", 0x60 / 8, pBodies, key);
-            void* pTable = *reinterpret_cast<void* const*>(pSpace + 0xe0);
-            isThere = engine::CallVirtual<bool>("vfx_ray_body_valid", 0xf8 / 8, pTable, body);
-        }
-        Unlock(pLock);
+        if (body != ~0ull) isThere = World().GetBodySpace(GetWorldKey())->pHknpWorld->IsBodyValid(body);
+        pLock->Unlock();
         return isThere;
     }
 
@@ -114,6 +110,7 @@ struct RayQuery {
         return pBody != nullptr ? *reinterpret_cast<const u64*>(pBody + 0x70) : 0;
     }
 };
+static_assert(sizeof(RayQuery) == 0x200);   // (the game's object at its first byte: its vtable first)
 
 bool IsSet(const u8* pValue) { return pValue != nullptr && *pValue == 1; }
 
@@ -155,13 +152,12 @@ bool IsUnderCover(const nn::util::Float3& world) {
     putInfo(0x08, u64{0x100000000ull});
     putInfo(0x10, static_cast<const char*>(kNoName));
     putInfo(0x20, ~u64{0});
-    void* pHeap = engine::CallCode<void*>("vfx_up_ray_heap", engine::addresses.pFrameHeapCreate, frame.heapInfo,
-                                          frame.heapMemory, static_cast<u32>(sizeof frame.heapMemory));
+    QueryFrameHeap* pHeap = CreateQueryFrameHeap(frame.heapInfo, frame.heapMemory, static_cast<u32>(sizeof frame.heapMemory));
     put(0x178, pHeap);
     put(0x168, pHeap);
     put(0x70, pHeap);
     put(0x00, static_cast<const void*>(engine::pUpRayQueryVtable));
-    engine::CallCode<void>("vfx_up_ray_context", engine::addresses.pQueryContextInit, frame.context, 0.5f);
+    InitShapeQueryContext(frame.context, 0.5f);
 
     u64 context = 0;
     std::memcpy(&context, frame.context + 8, sizeof context);
@@ -175,37 +171,15 @@ bool IsUnderCover(const nn::util::Float3& world) {
     u16 flags = 0;
     std::memcpy(&flags, at(0x110), sizeof flags);
     put(0x110, static_cast<u16>(flags | 0x2c));
-    const bool isHit = engine::CallCode<bool>("vfx_emission_ray_cast", engine::addresses.pEmissionRayCast, pQuery);
+    const bool isHit = CastEmissionRay(pQuery);
 
     put(0x00, static_cast<const void*>(engine::pUpRayQueryVtable));
-    engine::CallCode<void>("vfx_up_ray_context_end", engine::addresses.pQueryContextEnd, frame.context);
+    EndShapeQueryContext(frame.context);
     put(0x00, static_cast<const void*>(engine::pUpRayQueryBaseVtable));
     put(0x170, static_cast<const void*>(engine::pUpRayQueryPartVtable));
-    engine::CallVirtual<void>("vfx_up_ray_heap_end", 0x10 / 8, pHeap);
+    pHeap->Destroy();
     return isHit;
 }
-
-// The text f_8045fd50 is given (a buffer's {text, size} and its 0x100 bytes after them)
-struct NameBuffer {
-    char* pText = text;
-    s32 size = sizeof text;
-    char text[0x100] = {};
-};
-static_assert(NN_OFFSETOF(NameBuffer, text) == 0xc);
-
-// What f_8045fd50 fills: the effect's and the sound's XLink slot (a table, an index in it and the id the slot must still
-// hold)
-struct XLinkHandles {
-    s8 effectTable = -1;
-    u8 reserved01 = 0;
-    s16 effectIndex = -1;
-    s32 effectId = 0;
-    s8 soundTable = -1;
-    u8 reserved09 = 0;
-    s16 soundIndex = -1;
-    s32 soundId = 0;
-};
-static_assert(sizeof(XLinkHandles) == 0x10);
 
 // The slot a handle names while it still holds its event, else null
 u8* FindXLinkSlot(s8 table, s16 index, s32 id) {
@@ -340,7 +314,7 @@ bool EmissionSettingsModule::PutOnGround(nn::vfx::ParticleAccessor& particle, co
 
     RayQuery ray(kLayerCharacter, IsSet(m_pIgnoreWater) ? kMaskGroundNoWater : kMaskGround,
                  {world.x, world.y + 1.0f, world.z}, {world.x, world.y + -600.0f, world.z});
-    const u8 flagsBefore = ray.Cast();
+    const u8 flagsBefore = ray.CastLocked();
     if (!ray.IsHit()) return false;
     const u32 material = ray.HitMaterial();
 
@@ -429,7 +403,7 @@ void EmissionSettingsModule::FindGroundBelow(const nn::vfx::ParticleAccessor& pa
     const nn::util::Float3 local = ReadParticleFloat3(particle, emitter.GetPositionAttribute());
     const nn::util::Float3 world = Transform(emitter.CalcParticleEmitterMatrix(particle), local);
     RayQuery ray(kLayerPlayer, kMaskGround, world, {world.x, world.y + -500.0f, world.z});
-    ray.Cast();
+    ray.CastLocked();
     if (!ray.IsHit()) return;
     m_Ground = ray.HitPosition();
     if (std::bit_cast<u32>(m_Ground.x) == 0x7fc00000u) m_Ground = {0.0f, 0.0f, 0.0f};
@@ -481,8 +455,8 @@ void EmissionSettingsModule::EmitContactXLink(const nn::vfx::EmitterSet& set) {
     const VfxSetUserDataOwner* pOwner = pUserData->pOwner;
     if (pOwner == nullptr || pOwner->pInfo == nullptr || pOwner->pInfo->pResource == nullptr) return;
     const char* pName = pOwner->pInfo->pResource->pNameSource->pName;
-    NameBuffer ground;
-    NameBuffer water;
+    XLinkNameBuffer ground;
+    XLinkNameBuffer water;
     std::snprintf(ground.text, sizeof ground.text, "GroundContact_%s", pName);   // util_buffer_format
     std::snprintf(water.text, sizeof water.text, "WaterContact_%s", pName);
     if (ground.text[0] == '\0') return;
@@ -494,11 +468,11 @@ void EmissionSettingsModule::EmitContactXLink(const nn::vfx::EmitterSet& set) {
     if (use.pProc != nullptr) {
         XLinkHandles handles;
         // the proc's XLink user ([proc+0x270]+0x68), for each emission (mode 0: the effect, 1: the sound, 2: both)
-        const auto emit = [&](NameBuffer& name, s32 mode) {
+        const auto emit = [&](XLinkNameBuffer& name, s32 mode) {
             const u8* pXLinkOwner = *reinterpret_cast<const u8* const*>(use.pProc + 0x270);
             if (pXLinkOwner == nullptr) return;
             void* pUser = *reinterpret_cast<void* const*>(pXLinkOwner + 0x68);
-            if (pUser != nullptr) engine::CallCode<void>("vfx_contact_xlink", engine::addresses.pXLinkEmit, pUser, &name, &handles, mode);
+            if (pUser != nullptr) EmitXLinkEvent(pUser, &name, &handles, mode);
         };
         if (m_IsGroundWater == 1) {
             emit(water, 2);

@@ -24,7 +24,7 @@ u64 AlignUp(u64 value, u64 alignment) { return alignment == 0 ? value : (value +
 ReplaceRequest* AllocateRequest(sead::Heap* pHeap, u64 resourceSize, u64 imageSize, u64 alignment) {
     const u64 storageSize = AlignUp(imageSize, alignment);
     const u64 size = resourceSize + alignment + storageSize + sizeof(ReplaceRequest) + RequestPadding;
-    void* pMemory = TryAllocate(pHeap, size, 8);
+    void* pMemory = pHeap->TryAlloc(size, 8);
     if (pMemory == nullptr) return nullptr;
     std::memset(pMemory, 0, size);
     auto* pRequest = new (pMemory) ReplaceRequest;
@@ -82,13 +82,13 @@ ReplaceRequest* FindRequest(sead::OffsetList<ReplaceRequest>& list, const Textur
 void TextureDataMgr::FinalizeRequest(ReplaceRequest& request, bool finished) {
     if (request.pOwner != nullptr) {
         const u32 hash = detail::HashOf(*request.pData);
-        NotifyReplaceOwner(request.pOwner, hash, request.pData->texture, finished);
+        request.pOwner->OnReplaceDone(hash, request.pData->texture, finished);
     }
     sead::Heap* pRequestHeap = request.pHeap;
     FinalizePoolContext(request.pool);
     DestroyPoolContext(request.pool);
     request.~ReplaceRequest();
-    FreeToHeap(pRequestHeap, &request);
+    pRequestHeap->Free(&request);
 }
 
 bool TextureDataMgr::DropReplaceIn(sead::OffsetList<ReplaceRequest>& list, TextureDataUnit& data) {
@@ -106,7 +106,7 @@ void TextureDataMgr::DropReplace(TextureDataUnit& data) {
     if (!DropReplaceIn(replacing, data)) DropReplaceIn(replaceRetired, data);
 }
 
-ReplaceRequest* TextureDataMgr::MakeRequest(sead::Heap* pRequestHeap, const TexFileData& description, TextureDataUnit& data, void* pOwner) {
+ReplaceRequest* TextureDataMgr::MakeRequest(sead::Heap* pRequestHeap, const TexFileData& description, TextureDataUnit& data, ReplaceOwner* pOwner) {
     u64 resourceSize = TextureDataUnit::ResourceSize;
     if (description.pUserDataDic != nullptr && description.pUserDataDic->count != 0) {
         resourceSize += CalcUserDataSize(description.pUserData, description.pUserDataDic->count);
@@ -123,7 +123,7 @@ ReplaceRequest* TextureDataMgr::MakeRequest(sead::Heap* pRequestHeap, const TexF
     return pRequest;
 }
 
-bool TextureDataMgr::StartReplace(sead::Heap* pRequestHeap, const TexNameKey& key, const TexFileData& description, void* pOwner) {
+bool TextureDataMgr::StartReplace(sead::Heap* pRequestHeap, const TexNameKey& key, const TexFileData& description, ReplaceOwner* pOwner) {
     const ScopedLock scopedLock(mutex);
     TextureDataUnit* pData = FindData(key);
     if (pData == nullptr) return false;
@@ -228,7 +228,7 @@ bool TextureDataMgr::RunDelayedFrees() {
         }
         record.memory.Free();
         delayedFrees.erase(&record);
-        FreeToHeap(pUnitHeap, &record);
+        pUnitHeap->Free(&record);
     }
     return true;
 }

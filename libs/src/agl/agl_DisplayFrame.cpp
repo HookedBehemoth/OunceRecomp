@@ -25,17 +25,9 @@ constexpr u32 kEventSignalCpu = 0;
 constexpr u32 kFenceAllCommands = 0;
 constexpr s32 kMaxClampedFps = 60;
 constexpr s64 kNsPerSecond = 1000000000;
-
-constexpr usize kVirtual_FinishDraw = 0xf8 / 8;
-constexpr usize kVirtual_ReadGpuTimestamps = 0x100 / 8;
-constexpr usize kVirtual_SetDrawPhase = 0x108 / 8;
-constexpr usize kVirtual_EndGate = 0x118 / 8;
-constexpr usize kListenerVirtual_BeforeDraw = 0x20 / 8;
-constexpr usize kListenerVirtual_AfterTree = 0x28 / 8;
-constexpr usize kListenerVirtual_AfterDraw = 0x30 / 8;
-constexpr usize kWaiterVirtual_AfterDraw = 0x10 / 8;
-constexpr usize kSubmitVirtual_Submit = 0;
-constexpr usize kSubmitVirtual_HasPending = 2;
+constexpr s32 kClearColorDepth = 3;
+constexpr s64 kPresentThreadMessage_Submit = 1;
+constexpr s32 kBlockType_Block = 0;
 
 struct FrameRing {
     u8 reserved000[0x498] = {};
@@ -48,20 +40,6 @@ struct FrameRing {
 };
 static_assert(NN_OFFSETOF(FrameRing, flag498) == 0x498);
 static_assert(NN_OFFSETOF(FrameRing, indexB) == 0x4a8);
-
-void CallSyncCallback(void* pFn, u32 phase) {
-    engine::CodeRegisters regs{};
-    regs.wholeCount = 1;
-    regs.wholes[0] = phase;
-    engine::RunCode("DisplayFrame::SyncCallback", pFn, regs);
-}
-
-void CallMember0(const char* pName, void* pObj, usize slot) {
-    engine::CodeRegisters regs{};
-    regs.wholeCount = 1;
-    regs.wholes[0] = reinterpret_cast<u64>(pObj);
-    engine::RunCode(pName, engine::GetVirtual(pObj, slot), regs);
-}
 
 void UpdateWindowFormatForHdr(BlitWindow& window, bool enableHdr, bool useScrgb) {
     if (enableHdr) {
@@ -164,9 +142,7 @@ void PrimaryQueue::SignalPrimaryEvent() {
 
 void DisplayFrame::Present() {
     if (!CanPresentWindow()) return;
-    if (pPresentCallback != nullptr) {
-        engine::RunCode("DisplayFrame::PresentCallback", reinterpret_cast<const void*>(pPresentCallback), {});
-    }
+    if (presentCallback != engine::GuestCode{}) CallPresentCallback(presentCallback);
     nn::gfx::GetResourceBackend().QueuePresentTexture(GetGraphicsDevice().pQueue, pWindow->pNvnWindow,
                                                       static_cast<s32>(pWindow->texture));
     pWindow->lastPresentedTexture = pWindow->texture;
@@ -197,21 +173,8 @@ void DisplayFrame::SubmitPresent() {
     gfx.QueueWaitSync(device.pQueue, pWindow->pAcquireSync);
     isPresented = 1;
 
-    bool submittedByHandler = false;
-    if (pSubmitHandler != nullptr) {
-        engine::CodeRegisters checkRegs{};
-        checkRegs.wholeCount = 1;
-        checkRegs.wholes[0] = reinterpret_cast<u64>(&pSubmitHandler);
-        submittedByHandler =
-            (engine::RunCode("DisplayFrame::SubmitCheck", engine::GetVirtual(&pSubmitHandler, kSubmitVirtual_HasPending), checkRegs).whole & 1u) != 0;
-    }
-    if (submittedByHandler) {
-        engine::CodeRegisters subRegs{};
-        subRegs.wholeCount = 3;
-        subRegs.wholes[0] = reinterpret_cast<u64>(&pSubmitHandler);
-        subRegs.wholes[1] = reinterpret_cast<u64>(device.pQueue);
-        subRegs.wholes[2] = reinterpret_cast<u64>(&device.lastCommandHandle);
-        engine::RunCode("DisplayFrame::Submit", engine::GetVirtual(&pSubmitHandler, kSubmitVirtual_Submit), subRegs);
+    if (submitter.IsNoDummy()) {
+        submitter.Invoke(device.pQueue, &device.lastCommandHandle);
     } else {
         nn::gfx::Queue::SubmitCommands(device.pQueue, 1, &device.lastCommandHandle);
     }
@@ -226,7 +189,7 @@ void DisplayFrame::SubmitPresent() {
         while (gfx.EventGetValue(&device.GetRecordEvent()) != 1) nn::os::SleepThread(sleepSpan);
     }
 
-    CallMember0("DisplayFrame::Timestamps", this, kVirtual_ReadGpuTimestamps);
+    QueuePresent();
     nn::os::UnlockMutex(&device.queueMutex);
     nn::os::SignalEvent(reinterpret_cast<nn::os::EventType*>(presentDoneEvent));
 }
@@ -257,9 +220,9 @@ void DisplayFrame::EndWaitAndGate() {
     }
 
     const u32 waitIdx = device.waitIndex;
-    if (pSyncCallback != nullptr) {
+    if (syncCallback != engine::GuestCode{}) {
         const s64 t0 = nn::os::GetSystemTick();
-        CallSyncCallback(pSyncCallback, 0);
+        CallSyncCallback(syncCallback, 0);
         callbackTicks += nn::os::GetSystemTick() - t0;
     }
 
@@ -286,12 +249,12 @@ void DisplayFrame::EndWaitAndGate() {
 
     if (waitIdx != kInvalidWaitIndex) {
         s64 t0 = 0;
-        if (pSyncCallback != nullptr) {
+        if (syncCallback != engine::GuestCode{}) {
             t0 = nn::os::GetSystemTick();
-            CallSyncCallback(pSyncCallback, 1);
+            CallSyncCallback(syncCallback, 1);
         }
-        CallMember0("DisplayFrame::EndGate", this, kVirtual_EndGate);
-        if (pSyncCallback != nullptr) callbackTicks += nn::os::GetSystemTick() - t0;
+        UpdateGpuTime();
+        if (syncCallback != engine::GuestCode{}) callbackTicks += nn::os::GetSystemTick() - t0;
     }
 
     device.SignalPrimaryEvent();
@@ -315,52 +278,30 @@ void DisplayFrame::ProcDraw() {
         nn::os::SignalEvent(reinterpret_cast<nn::os::EventType*>(presentDoneEvent));
         return;
     }
-    if (pDrawBoundaryCallback != nullptr) CallSyncCallback(reinterpret_cast<void*>(pDrawBoundaryCallback), 1);
+    if (drawBoundaryCallback != engine::GuestCode{}) CallDrawBoundaryCallback(drawBoundaryCallback, 1);
     isPresented = 0;
     {
         DrawHolder holder;
         GraphicsDevice& device = GetGraphicsDevice();
         device.isRecording = 1;
         device.BeginPrimaryGate();
-        if (pListener != nullptr) {
-            engine::CodeRegisters regs{};
-            regs.wholeCount = 2;
-            regs.wholes[0] = reinterpret_cast<u64>(pListener);
-            regs.wholes[1] = reinterpret_cast<u64>(&holder);
-            engine::RunCode("DisplayFrame::ListenerBeforeDraw", engine::GetVirtual(pListener, kListenerVirtual_BeforeDraw), regs);
-            engine::CodeRegisters phaseRegs{};
-            phaseRegs.wholeCount = 2;
-            phaseRegs.wholes[0] = reinterpret_cast<u64>(this);
-            phaseRegs.wholes[1] = 3;
-            engine::RunCode("DisplayFrame::SetDrawPhase", engine::GetVirtual(this, kVirtual_SetDrawPhase), phaseRegs);
+        if (pFrameBuffer != nullptr) {
+            pFrameBuffer->BindFrame(holder);
+            ClearFrameBuffer(kClearColorDepth);
         }
 
         if (hr_pDrawTreeTag == nullptr) hr_pDrawTreeTag = engine::pDrawTreeTagValue;
-        engine::CodeRegisters treeRegs{};
-        treeRegs.wholeCount = 2;
-        treeRegs.wholes[0] = reinterpret_cast<u64>(pDrawTree);
-        treeRegs.wholes[1] = reinterpret_cast<u64>(&hr_pDrawTreeTag);
-        u8* pRoot = reinterpret_cast<u8*>(
-            engine::RunCode("DisplayFrame::DrawTreeRoot", engine::GetVirtual(pDrawTree, 0), treeRegs).whole);
+        // (a run-time cast, which returns its object unchanged when it is of the type: no GUEST_VIRTUAL, the lift reads
+        // its result as not written on that path)
+        u8* pRoot = engine::CallVirtual<u8*>("frame_draw_tree_root", 0, pDrawTree, &hr_pDrawTreeTag);
         void* pTreeMutex = *reinterpret_cast<void* const*>(pRoot + 0x248);
         if (pTreeMutex != nullptr) nn::os::LockMutex(static_cast<nn::os::MutexType*>(pTreeMutex));
         engine::sead_method_tree_call(pRoot + 0x1d8);
         if (pTreeMutex != nullptr) nn::os::UnlockMutex(static_cast<nn::os::MutexType*>(pTreeMutex));
 
-        if (pListener != nullptr) {
-            engine::CodeRegisters regs{};
-            regs.wholeCount = 2;
-            regs.wholes[0] = reinterpret_cast<u64>(pListener);
-            regs.wholes[1] = reinterpret_cast<u64>(&holder);
-            engine::RunCode("DisplayFrame::ListenerAfterTree", engine::GetVirtual(pListener, kListenerVirtual_AfterTree), regs);
-        }
-        if (void* pTarget = pAfterDraw != nullptr ? pAfterDraw : pListener; pTarget != nullptr) {
-            engine::CodeRegisters regs{};
-            regs.wholeCount = 3;
-            regs.wholes[0] = reinterpret_cast<u64>(pTarget);
-            regs.wholes[1] = reinterpret_cast<u64>(&holder);
-            regs.wholes[2] = reinterpret_cast<u64>(pWindow);
-            engine::RunCode("DisplayFrame::AfterDraw", engine::GetVirtual(pTarget, kListenerVirtual_AfterDraw), regs);
+        if (pFrameBuffer != nullptr) pFrameBuffer->UnbindFrame(holder);
+        if (const RenderBuffer* pTarget = pWindowBlit != nullptr ? pWindowBlit : pFrameBuffer; pTarget != nullptr) {
+            pTarget->CopyToWindow(holder, *pWindow);
         }
 
         const u64 counterAddr = nn::gfx::Buffer::GetAddress(device.GetRecordCounterBuffer());
@@ -371,17 +312,10 @@ void DisplayFrame::ProcDraw() {
         device.maxControlUsed = std::max(device.maxControlUsed, cmd.GetControlMemoryUsed());
         device.isRecording = 0;
 
-        if ((waitsGpuEvent & 1) == 0) CallMember0("DisplayFrame::FinishDraw", this, kVirtual_FinishDraw);
+        if ((waitsGpuEvent & 1) == 0) SubmitFrame();
     }
 
-    if (waitsGpuEvent == 1) {
-        engine::CodeRegisters regs{};
-        regs.wholeCount = 3;
-        regs.wholes[0] = reinterpret_cast<u64>(pDrawWaiter);
-        regs.wholes[1] = 1;
-        regs.wholes[2] = 0;
-        engine::RunCode("DisplayFrame::DrawWaiter", engine::GetVirtual(pDrawWaiter, kWaiterVirtual_AfterDraw), regs);
-    }
+    if (waitsGpuEvent == 1) pPresentThread->SendMessage(kPresentThreadMessage_Submit, kBlockType_Block);
 
     if (auto* pRing = static_cast<FrameRing*>(hr_ppFrameRing); pRing != nullptr) {
         u32 prev = pRing->indexB;
@@ -395,7 +329,7 @@ void DisplayFrame::ProcDraw() {
         pRing->flag498 = 0;
     }
 
-    if (pDrawBoundaryCallback != nullptr) CallSyncCallback(reinterpret_cast<void*>(pDrawBoundaryCallback), 0);
+    if (drawBoundaryCallback != engine::GuestCode{}) CallDrawBoundaryCallback(drawBoundaryCallback, 0);
 }
 
 }  // namespace agl

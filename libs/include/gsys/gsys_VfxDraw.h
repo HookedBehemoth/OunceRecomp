@@ -208,8 +208,11 @@ struct VfxFogSet {
 static_assert(NN_OFFSETOF(VfxFogSet, records) == 0x08);
 static_assert(NN_OFFSETOF(VfxFogSet, active) == 0x1a);
 
-// The manager's bind function (+0x1380): the system binds of a draw's camera block (gsys sets BindVfxSystem)
+// The manager's bind function (+0x1380): the system binds of a draw's camera block. The game's manager starts with
+// vfx_manager_bind_default (BindNoVfxSystem), and gsys sets vfx_gsys_bind (engine::addresses.pVfxBindFunction: BindVfxSystemResources)
 using VfxBindFunction = void (*)(nn::vfx::System* pSystem, nn::vfx::CameraBlock& cb);
+/// A bind function of the game's, called as the manager's draw calls it
+GUEST_CODE(vfx_gsys_bind, vfx_manager_bind_default) void CallVfxBind(engine::GuestCode code, nn::vfx::System* pSystem, nn::vfx::CameraBlock& cb);
 
 // Values that the manager copies when it is made: most are unnamed
 struct VfxManagerConfig {
@@ -418,7 +421,7 @@ static_assert(NN_OFFSETOF(VfxManager, unk1ad8) == 0x1ad8);
 static_assert(NN_OFFSETOF(VfxManager, config) == 0x1b00);
 static_assert(sizeof(VfxManager) == 0x1b48);
 
-/// f_836d35d0: the bind function a new manager has
+/// vfx_manager_bind_default: the bind function a new manager has
 void BindNoVfxSystem(nn::vfx::System* pSystem, nn::vfx::CameraBlock& cb);
 /// The engine's (not ported): f_80d33650, the mutex's setup
 void InitVfxManagerMutex(nn::os::MutexType& mutex);

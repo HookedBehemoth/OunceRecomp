@@ -1,6 +1,8 @@
 #pragma once
 
 #include "agl/agl_GPUMemBlock.h"
+#include "engine/engine_Boundary.h"
+
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -217,7 +219,8 @@ struct UniformBlockLayout {
     u16 memberCount = 0;      // +0x0a
 };
 
-class UniformBlock {
+/// The engine's uniform block, or one of libs (its C++ table: an engine block holds the game's, GUEST_CLASS)
+class GUEST_CLASS(vt_uniform_block) UniformBlock {
 public:
     static constexpr s32 kCurrentCopyShift = 4;
 
@@ -317,16 +320,12 @@ public:
         return (count + current - 1) % count;
     }
     /// GetAlignment, for a block the game made too
-    u32 AskAlignment() const {
-        if (!engine::IsEngineObject(this)) return GetAlignment();
-        void* pCode = engine::GetVirtual(this, EngineVirtual_GetAlignment);
-        if (pCode == hr_pBlockAlignment) return kUniformBlockAlignment;
-        if (pCode == hr_pStorageBlockAlignment) return AskStorageAlignment();
-        engine::Fatal("a block of an unknown class");   // DEVIATION(engine-classes-known-only)
-        return 0;
-    }
+    u32 AskAlignment() const;
     u32 AskStorageAlignment() const;   // the block is a ShaderStorageBlock
-    static constexpr usize EngineVirtual_GetAlignment = 0x28 / 8;
+    /// An engine block's class, by the functions in its slots (the classes libs knows: AskAlignment, BindBlockStage;
+    /// ShaderStorageBlock's own)
+    GUEST_VIRTUAL_IS(0x28, ubo_alignment_get) bool HasUniformAlignment() const;
+    GUEST_VIRTUAL_IS(0x50, uniform_block_bind) bool HasUniformBind() const;
     /// BeginCpuRead, for a block the game made too (its two kinds' do nothing: ssb_invalidate_none)
     void AskCpuRead(u32 size) const {
         if (!engine::IsEngineObject(this)) BeginCpuRead(size);
@@ -451,7 +450,7 @@ static_assert(sizeof(UniformBlock) == 0x88);
 /// The engine's (ubo_ring_16mb, not ported): a uniform block with the bytes, in the frame's ring of uniform memory
 const UniformBlock* AllocFrameUniformBlock(const void* pData, u64 size);
 
-class ShaderStorageBlock : public UniformBlock {
+class GUEST_CLASS(vt_shader_storage_block) ShaderStorageBlock : public UniformBlock {
 public:
     // The barrier's option: flags bit 0 orders the shader's writes, bit 1 the indirect data reads
     struct BarrierOption {
@@ -471,6 +470,12 @@ public:
 
     void SetAlignment(u32 alignment) { m_Alignment = alignment; }
     u32 GetStorageAlignment() const { return m_Alignment; }
+    /// An engine block's class, by its slots (UniformBlock::AskAlignment, BindBlockStage; its own barrier, and flush for
+    /// a read: agl_DrawRecord.cpp)
+    GUEST_VIRTUAL_IS(0x28, ssb_alignment_get) bool HasStorageAlignment() const;
+    GUEST_VIRTUAL_IS(0x50, ssb_bind_stage) bool HasStorageBind() const;
+    GUEST_VIRTUAL_IS(0x58, storage_block_barrier) bool HasOwnBarrier() const;
+    GUEST_VIRTUAL_IS(0x10, ssb_flush_for_read) bool HasOwnFlushForRead() const;
 
 protected:
     u32 m_Alignment = 0;    // +0x88
@@ -479,6 +484,14 @@ protected:
     friend struct UniformBlockLayoutAssert;
 };
 static_assert(sizeof(ShaderStorageBlock) == 0x90);
+
+inline u32 UniformBlock::AskAlignment() const {
+    if (!engine::IsEngineObject(this)) return GetAlignment();
+    if (HasUniformAlignment()) return kUniformBlockAlignment;
+    if (static_cast<const ShaderStorageBlock*>(this)->HasStorageAlignment()) return AskStorageAlignment();
+    engine::Fatal("a block of an unknown class");   // DEVIATION(engine-classes-known-only)
+    return 0;
+}
 
 inline u32 UniformBlock::AskStorageAlignment() const { return static_cast<const ShaderStorageBlock*>(this)->GetStorageAlignment(); }
 

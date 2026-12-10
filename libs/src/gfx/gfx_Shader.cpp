@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <cstring>
 
-#include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/util/util_ResDic.h"
 
@@ -138,24 +136,10 @@ ResShaderFile* ResShaderFile::ResCast(ResShaderFile* pFile) {
     return pFile;
 }
 
-void ResShaderContainer::Initialize(const Device* pDevice) {
-    engine::CallCode<void>("gfx_shader_binary_pool_init", engine::addresses.pGfxShaderBinaryPoolInit, this, pDevice,
-                           nullptr, s64{0}, u64{0});
-}
-
 void ResShaderContainer::Finalize(const Device*) {
     ResShaderMemoryPoolData* pData = pMemoryPoolData;
     if (pData->pCurrentMemoryPool == pData->pMemoryPool) pData->pCurrentMemoryPool->Finalize();
     pData->pCurrentMemoryPool = nullptr;
-}
-
-s32 InitializeShader(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram) {
-    return engine::CallCode<s32>("gfx_shader_initialize", engine::addresses.pGfxShaderInitialize, pShader, pDevice,
-                                 pProgram);
-}
-
-void FinalizeShader(Shader* pShader, const Device* pDevice) {
-    engine::CallCode<void>("gfx_shader_finalize", engine::addresses.pGfxShaderFinalize, pShader, pDevice);
 }
 
 u32 GetMaxRecommendedScratchMemorySize(const Device* pDevice, ResShaderFile* const* ppFiles, s32 count) {

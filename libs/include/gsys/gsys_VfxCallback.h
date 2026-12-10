@@ -278,7 +278,7 @@ static_assert(NN_OFFSETOF(VfxGsysState, points) == 0xf2e8);
 
 struct VfxGsysDefaults {
     u8 reserved000[0x120] = {};
-    void* pBlurHeap = nullptr;               // +0x120: the heap of the blur modules' meshes
+    sead::Heap* pBlurHeap = nullptr;         // +0x120: the heap of the blur modules' meshes (an ExpHeap, "NnVfxDataHeap")
     u8 reserved128[0x13c - 0x128] = {};
     f32 defaultCullRadius = 0.0f;            // +0x13c
     void* pEffectModelResources = nullptr;   // +0x140: the effect models' resources (gsys' model renderer asks for its)

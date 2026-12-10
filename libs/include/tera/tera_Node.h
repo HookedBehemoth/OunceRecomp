@@ -373,12 +373,17 @@ static_assert(NN_OFFSETOF(NormalMapType, scale) == 0x08);
 
 struct DrawView;
 
-// What fills a residency's current bitset: the nodes the eye needs (its virtual function 0 is ResidencyFill, the only one known).
-struct ResidencyFiller {
+// What fills a residency's current bitset: the nodes the eye needs (a sead delegate; the terrain's own fills by
+// ResidencyFill, the only one known).
+struct GUEST_CLASS(vt_tera_residency_filler) ResidencyFiller {
     const void* vtable;
     const DrawView* view;
 
-    bool IsSet() const { return engine::GetVirtual(this, 0) == hr_pResidencyFill; }
+    /// Whether it fills (+0x8: the terrain's own is set)
+    GUEST_VIRTUAL(0x8) bool IsSet() const;
+    /// The nodes the eye needs into the bitset (+0x0: the terrain's own, tera_residency_fill, is ResidencyFill)
+    GUEST_VIRTUAL_DEFAULT(0x0, tera_residency_fill, FillOwn) void Fill(u64* bits, const Scene* scene, const f32* eye);
+    void FillOwn(u64* bits, const Scene* scene, const f32* eye);
 };
 
 // The nodes one tera view keeps loaded: two bits per node (the two sets), this update's and the last one's. A node

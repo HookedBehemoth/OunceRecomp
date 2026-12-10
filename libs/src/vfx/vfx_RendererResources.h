@@ -80,7 +80,7 @@ public:
     Renderer* CreateRenderer(RendererCreateInfo& info) override;            // f_81297fd0 (vfx_StripeRenderer.cpp)
     void Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) const override;   // f_81297ea0
     void RegisterTextureViews() override { RegisterVariationTextureViews(); }   // f_812982a0
-    void RegisterSamplers(const void* pRegister, u64 userData) override {      // f_812983a0
+    void RegisterSamplers(engine::GuestCode pRegister, u64 userData) override {      // f_812983a0
         RegisterVariationSamplers(pRegister, userData);
     }
 
@@ -117,7 +117,7 @@ struct StripeBResource : public ShaderResourceBase {
     AlignedSize GetGpuMemorySize() override { return gpuMemorySize; }       // f_812a0470, f_812a6030
     void Finalize(const RendererFinalizeInfo& info) override;               // f_8129ff20, f_812a5ae0
     void RegisterTextureViews() override { RegisterVariationTextureViews(); }   // f_812a0720, f_812a62c0
-    void RegisterSamplers(const void* pRegister, u64 userData) override {      // f_812a0820, f_812a63c0
+    void RegisterSamplers(engine::GuestCode pRegister, u64 userData) override {      // f_812a0820, f_812a63c0
         RegisterVariationSamplers(pRegister, userData);
     }
 

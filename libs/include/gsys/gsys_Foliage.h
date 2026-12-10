@@ -1,6 +1,8 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_Draw.h"
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_OcclusionDepth.h"
@@ -1189,12 +1191,14 @@ void BindStorageBlockListByName(agl::DrawHolder& holder, const agl::ShaderProgra
 static_assert(NN_OFFSETOF(FoliageCtxArg, globalParam7c) == 0x2c);
 static_assert(NN_OFFSETOF(FoliageCtxArg, flags31) == 0x31);
 
-// An object of the culling context's list: a FoliageDrawer (the update for a view does nothing in any of the classes)
-class FoliageCtxObject {
-public:
+// An object of the culling context's list: a FoliageDrawer (the update for a view does nothing in any of the classes).
+struct GUEST_CLASS(vt_foliage_drawer) FoliageCtxObject {
     const void* pVtable = nullptr;               // +0x00
     u32 unk08 = 0;
     u32 flags = 0;                               // +0x0c: both bits 0 and 1: in use
+
+    /// Whether its dispatch (+0x60) is the drawers' empty one, which every drawer class keeps
+    GUEST_VIRTUAL_IS(0x60, vegetation_drawer_dispatch_none) bool HasNoDispatch() const;
 };
 static_assert(NN_OFFSETOF(FoliageCtxObject, flags) == 0x0c);
 
@@ -1411,17 +1415,12 @@ static_assert(NN_OFFSETOF(FoliageTurfState, turfShadowAlpha) == 0x2c);
 static_assert(NN_OFFSETOF(FoliageTurfState, unk3c) == 0x3c);
 static_assert(sizeof(FoliageTurfState) == 0x48);
 
-// The wind source (the wind manager's +0x578): its words for the UboCtx (virtual +0x148, the engine's; by default
-// the words at +0x12bc)
-struct FoliageWindSource {
+// The wind source (the wind manager's +0x578): its words for the UboCtx
+struct GUEST_CLASS(vt_wind_source) FoliageWindSource {
     static constexpr u32 WindCount = 6;
 
-    // The object's virtual (+0x148)
-    const nn::util::Float4& GetWind(s32 index) const;
-    // The classes' own (f_83444850): the first for an index past the winds
-    const nn::util::Float4& GetOwnWind(s32 index) const {
-        return wind[static_cast<u32>(index) < WindCount ? static_cast<u32>(index) : 0u];
-    }
+    // A wind's words (+0x148; the class's own, wind_entry_get: the words at +0x12bc, the first for an index past them)
+    GUEST_VIRTUAL(0x148) const nn::util::Float4& GetWind(s32 index) const;
 
     const void* pVtable = nullptr;               // +0x0000
     u8 unk0008[0x12bc - 0x8] = {};

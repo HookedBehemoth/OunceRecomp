@@ -133,7 +133,10 @@ a run of relocated words that each hold a function's entry, at least as long as 
 in at least two of its slots and in at least half of them (the image has no class hierarchy; a derived class inherits
 the slots it does not override). The function in the slot is checked as a call's: a slot past the vtable's end, a
 result the function does not write on every path, or an argument register it reads that the declaration lacks fails
-the build. A wrong slot, such as +0x800 for +0x100, fails it as "outside the vtable". A `GUEST_VIRTUAL_IS` fails
+the build. A wrong slot, such as +0x800 for +0x100, fails it as "outside the vtable". A result in `x0` that is also
+an operand (the object, a first argument) counts as written on a path that leaves it: the function returns its
+argument there, as a run-time cast returns its object. A slot that holds libc++abi's `__cxa_pure_virtual`
+(`std_cxa_pure_virtual`, an abstract class's) is no function a call reaches and is not checked. A `GUEST_VIRTUAL_IS` fails
 when neither the vtable nor one derived from it holds the function there; a `GUEST_VIRTUAL_DEFAULT`'s default and a
 `GUEST_CODE`'s targets are checked as calls.
 
@@ -145,7 +148,7 @@ function, and a `code` row a known target (`-` for none).
 
 1. `ounce tool boundary` (`ounce/builder/src/boundary.rs`) is a step of the renderer's meson build
    (`hrhost/meson.build`). It runs before the lift. It parses every header under `libs/include` and `hrhost/` that
-   holds a `GUEST_CALL(`, a `GUEST_REPLACE(`, a `GUEST_HOOK(`, a `GUEST_VIRTUAL` or a `GUEST_CODE(` (the labels from
+   holds a `GUEST_CALL(`, a `GUEST_REPLACE(`, a `GUEST_HOOK(`, a `GUEST_VIRTUAL` (any of its forms) or a `GUEST_CODE(` (the labels from
    `games/oot/labels.txt`, the vtables from `games/oot/vtables.txt`). It uses the clang that ounce links in process (`src/boundary_shim.cpp`), with the flags of
    `hrhost/spine.cpp` from `compile_commands.json`. A release ounce needs no separate libclang or Python.
 2. The headers are parsed one folder at a time (the shards: `agl`, `engine`, `game`, `gsys`, `nn`, `sead`, `tera`, `ui2d`, `hrhost`), as a

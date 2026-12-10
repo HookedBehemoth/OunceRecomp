@@ -85,8 +85,7 @@ extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_materia
     return gsys::BindMaterial(*static_cast<gsys::JobContext*>(context), *static_cast<const gsys::SetupShapeItem*>(item));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_item_invoke(void* delegate, void* step) {
-    auto* pItem = reinterpret_cast<agl::lyr::LayerItem*>(static_cast<u8*>(delegate) - offsetof(agl::lyr::LayerItem, pCallTable));
-    pItem->Draw(*static_cast<agl::lyr::LayerStep*>(step));
+    static_cast<agl::lyr::LayerItemCall*>(delegate)->InvokeMethod(*static_cast<agl::lyr::LayerStep*>(step));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_env_block_write(void* pass, int32_t index) {
     static_cast<gsys::RmViewRecord*>(pass)->WriteEnvBlock(index);

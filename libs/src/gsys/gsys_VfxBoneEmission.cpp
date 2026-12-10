@@ -8,7 +8,7 @@
 #include <cstring>
 #include <memory>
 
-#include "engine/engine_Virtual.h"
+#include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/vfx/vfx_Emission.h"
@@ -26,7 +26,7 @@ constexpr s32 kMaxBones = 8;     // BoneIndex0..7
 
 // A model of the actor's ([[proc+0x270]+0x1d0]'s entries, 0x28 bytes)
 struct BoneModelEntry {
-    const void* pModel = nullptr;   // +0x00: its +0x28 -> -> the skeleton
+    const VfxBoneModel* pModel = nullptr;   // +0x00
     u8 flags = 0;                   // +0x08: bit 0: it emits (else only a one-time emitter emits on it); its scale counts
     u8 reserved09[0x20 - 0x09] = {};
     f32 scale = 0.0f;               // +0x20
@@ -45,25 +45,17 @@ struct BoneModelList {
 };
 static_assert(NN_OFFSETOF(BoneModelList, pEntries) == 0x28);
 
-// A model's bone the module asks the model for (its +0xa0 table): the model and {skeleton index, bone index << 16}
+// A model's bone the module asks the model for (its +0xa0 table): the model and its handle
 struct BoneSlot {
-    const void* pModel = nullptr;
-    u64 handle = 0;
+    const VfxBoneModel* pModel = nullptr;
+    VfxBoneHandle handle{};
 };
 static_assert(sizeof(BoneSlot) == 0x10);
 
-// The model's functions: 0 the handle's bone is there, 1 its matrix
-constexpr usize kModelVirtual_IsBoneValid = 0;
-constexpr usize kModelVirtual_CalcBoneMatrix = 1;
-// The skeleton's: +0x30 its bone count, +0x78 a bone's matrix by index, +0x190 the model's scale (a material value)
-constexpr usize kSkeletonVirtual_GetBoneCount = 0x30 / 8;
-constexpr usize kSkeletonVirtual_CalcBoneMatrix = 0x78 / 8;
-constexpr usize kSkeletonVirtual_GetScale = 0x190 / 8;
-
-const void* GetSkeleton(const void* pModel) {
-    if (pModel == nullptr) return nullptr;
-    const auto* ppFirst = *reinterpret_cast<const void* const* const*>(static_cast<const u8*>(pModel) + 0x28);
-    return ppFirst != nullptr ? *static_cast<const void* const*>(*ppFirst) : nullptr;
+// The model's first unit (its skeleton, its bones and its scale)
+const ModelUnit* GetSkeleton(const VfxBoneModel* pModel) {
+    if (pModel == nullptr || pModel->ppUnits == nullptr) return nullptr;
+    return *pModel->ppUnits[0];
 }
 
 // f_80a54f40: the set's owner's actor's models (under the link's use lock), null without a live actor
@@ -82,10 +74,6 @@ const BoneModelList* FindOwnerModels(const nn::vfx::EmitterSet* pSet) {
     }
     if (pUseLock != nullptr) nn::os::UnlockMutex(pUseLock);
     return pList;
-}
-
-f32 GetModelScale(const void* pSkeleton) {
-    return engine::CallVirtual<f32>("vfx_bone_emission_model_scale", kSkeletonVirtual_GetScale, pSkeleton, 0, 0);
 }
 
 template <typename T>
@@ -174,9 +162,9 @@ void BoneEmissionModule::OnCalcBegin(f32, nn::vfx::ModuleCalcBeginInfo& info) {
             std::fill(std::begin(m_Scales), std::end(m_Scales), -1.0f);
             const u32 count = std::min<u32>(m_pModels->count, kMaxModels);
             for (u32 i = 0; i < count; ++i) {
-                const void* pSkeleton = GetSkeleton(m_pModels->At(i).pModel);
+                const ModelUnit* pSkeleton = GetSkeleton(m_pModels->At(i).pModel);
                 if (pSkeleton == nullptr) continue;
-                const f32 scale = GetModelScale(pSkeleton);
+                const f32 scale = pSkeleton->GetModelScale(0, 0);
                 m_Scales[i] = m_pModels->At(i).scale * scale;
             }
         }
@@ -190,16 +178,15 @@ void BoneEmissionModule::OnCalcBegin(f32, nn::vfx::ModuleCalcBeginInfo& info) {
             const u32 count = std::min<u32>(m_pModels->count, kMaxModels);
             bool isFound = false;
             for (u32 i = 0; i < count; ++i) {
-                const void* pModel = m_pModels->At(i).pModel;
-                const void* pSkeleton = GetSkeleton(pModel);
+                const VfxBoneModel* pModel = m_pModels->At(i).pModel;
+                const ModelUnit* pSkeleton = GetSkeleton(pModel);
                 if (pSkeleton == nullptr) continue;
-                const s32 skeletonBones =
-                    engine::CallVirtual<s32>("vfx_bone_emission_bone_count", kSkeletonVirtual_GetBoneCount, pSkeleton);
+                const s32 skeletonBones = pSkeleton->GetBoneCount();
                 m_BoneCounts[i] = skeletonBones;
                 for (s32 j = 0; j < slotCount; ++j) {
                     const s32 index = ReadValue(m_pBoneIndices[j]);
                     const s32 bone = index < 0 ? 0 : std::min(index, skeletonBones - 1);
-                    m_Slots[i][j] = {pModel, static_cast<u64>(static_cast<u32>(bone << 16))};
+                    m_Slots[i][j] = {pModel, {0, static_cast<s16>(bone)}};
                 }
                 isFound = true;
             }
@@ -221,11 +208,11 @@ bool BoneEmissionModule::PlaceOnBone(s32 index, const BoneModelList& models, Bon
     const BoneModelEntry& entry = models.pEntries[modelIndex];
     const bool isEmitting = (entry.flags & 1) != 0;
     if (!isEmitting && (ReadValue(m_pIsOneTime) & 1) == 0) return false;
-    const void* pSkeleton = GetSkeleton(entry.pModel);
+    const ModelUnit* pSkeleton = GetSkeleton(entry.pModel);
     if (pSkeleton == nullptr) return false;
     s32 skeletonBones = modelIndex < kMaxModels ? m_BoneCounts[modelIndex] : 0;
     if (skeletonBones == 0) {
-        skeletonBones = engine::CallVirtual<s32>("vfx_bone_emission_bone_count", kSkeletonVirtual_GetBoneCount, pSkeleton);
+        skeletonBones = pSkeleton->GetBoneCount();
     }
     const u32 slotIndex = std::min<u32>(round % boneCount, kMaxBones - 1);
 
@@ -234,15 +221,12 @@ bool BoneEmissionModule::PlaceOnBone(s32 index, const BoneModelList& models, Bon
     if (modelIndex < kMaxModels) {
         const BoneSlot& slot = m_Slots[modelIndex][slotIndex];
         isPlaced = slot.pModel != nullptr &&
-                   engine::CallVirtual<bool>("vfx_bone_emission_bone_valid", kModelVirtual_IsBoneValid, slot.pModel, &slot.handle) &&
-                   engine::CallVirtual<bool>("vfx_bone_emission_bone_matrix", kModelVirtual_CalcBoneMatrix, slot.pModel, &matrix,
-                                             &slot.handle);
+                   slot.pModel->IsBoneValid(&slot.handle) && slot.pModel->CalcBoneMatrix(&matrix, &slot.handle);
     }
     if (!isPlaced) {
         const s32 wanted = ReadValue(m_pBoneIndices[slotIndex]);
         const s32 bone = wanted < 0 ? 0 : std::min(wanted, skeletonBones - 1);
-        engine::CallVirtual<void>("vfx_bone_emission_skeleton_matrix", kSkeletonVirtual_CalcBoneMatrix, pSkeleton, &matrix,
-                                  bone);
+        pSkeleton->CalcBoneWorldMatrix(&matrix, bone);
     }
     pOut->position = {matrix.m[0][3], matrix.m[1][3], matrix.m[2][3]};
     pOut->scale = 0.0f;
@@ -251,7 +235,7 @@ bool BoneEmissionModule::PlaceOnBone(s32 index, const BoneModelList& models, Bon
         if (modelIndex < kMaxModels && kept >= 0.0f) {
             pOut->scale = kept;
         } else {
-            const f32 scale = GetModelScale(pSkeleton);
+            const f32 scale = pSkeleton->GetModelScale(0, 0);
             pOut->scale = models.At(modelIndex).scale * scale;
         }
     }

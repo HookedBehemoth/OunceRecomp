@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstddef>
+
+#include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/types.h"
@@ -74,8 +77,11 @@ struct ResShaderContainer : nn::util::BinaryBlockHeader {
     ResShaderVariation* pVariations = nullptr;
     ResShaderMemoryPoolData* pMemoryPoolData = nullptr;   // +0x28
 
-    /// gfx_shader_binary_pool_init (the game's; the host claims the pool): the code's pool, the file's own
-    void Initialize(const Device* pDevice);
+    /// gfx_shader_binary_pool_init (the game's; the host claims the pool): the code's pool, the file's own without one
+    /// given
+    GUEST_CALL(gfx_shader_binary_pool_init) void Initialize(const Device* pDevice, MemoryPool* pMemoryPool,
+                                                            std::ptrdiff_t offset, std::size_t size);
+    void Initialize(const Device* pDevice) { Initialize(pDevice, nullptr, 0, 0); }
     /// f_812c4040: the file's own pool ended if the code is in it
     void Finalize(const Device* pDevice);
 };
@@ -96,8 +102,9 @@ struct ResShaderFile {
 
 /// gfx_shader_initialize, gfx_shader_finalize: the game's nn::gfx Shader (with its compiler; the host claims its pool).
 /// 0: made, 1 to 3: why not
-s32 InitializeShader(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram);
-void FinalizeShader(Shader* pShader, const Device* pDevice);
+GUEST_CALL(gfx_shader_initialize) s32 InitializeShader(Shader* pShader, const Device* pDevice,
+                                                      const ResShaderProgram* pProgram);
+GUEST_CALL(gfx_shader_finalize) void FinalizeShader(Shader* pShader, const Device* pDevice);
 
 /// f_812c40a0 (nn::gfx's NvnGetMaxRecommendedScratchMemorySize): the scratch memory the files' first programs want,
 /// in the device's granularity

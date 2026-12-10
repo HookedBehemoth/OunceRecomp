@@ -2788,7 +2788,7 @@ static_assert(NN_OFFSETOF(SceneShadowSetting, ownLocalC2c) == 0x76);
 static_assert(NN_OFFSETOF(SceneShadowSetting, ownLocalBb0) == 0x88);
 
 /// The stage's GameBancParam (the stage parameter object; its $parent cast takes GameBancParamTypeId).
-struct GameBancParam : agl::utl::ParameterObjHeader {
+struct GUEST_CLASS(vt_game_banc_param) GameBancParam : agl::utl::ParameterObjHeader {
     u8 reserved28[0x48] = {};
     s32 worldAabbMax[3] = {};                                 // +0x070
     s32 worldAabbMin[3] = {};                                 // +0x07c
@@ -2875,8 +2875,8 @@ struct GameBancParam : agl::utl::ParameterObjHeader {
     const void* GetHeightMapParam() const;
     const StageMode& GetMode() const;
     const SceneShadowSetting* GetSceneShadowSetting() const;
-    /// The engine's virtual (vtable +0x60): the seed of the resource name's hash
-    u64 GetNameHashSeed() const;
+    /// The seed of the resource name's hash (the name of its type, a string's address)
+    GUEST_VIRTUAL(0x60) u64 GetNameHashSeed() const;
 
     const ShadowBoxParamGroup* GetShadowBoxGroups() const;
     const f32& GetUnkE8() const;

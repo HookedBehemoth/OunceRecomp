@@ -47,12 +47,6 @@ void SetVirtuals(agl::Viewport& viewport) {
     viewport.vtable = agl::record::GetViewportVirtuals();
 }
 
-void Notify(void* pListener, agl::DrawHolder& holder, void* pEvent) {
-    constexpr usize kVirtual_Notify = 0;
-    if (pListener == nullptr) return;
-    engine::CallVirtual<void>("cube_listener_call", kVirtual_Notify, pListener, &holder, pEvent);
-}
-
 void DrawFaceKey(CubeManager& manager, agl::DrawHolder& holder, u32 index, RenderQueue& queue) {
     PassCallKey call;
     call.key = manager.pKeys[index < manager.keyCount ? index : 0u];
@@ -135,10 +129,9 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
 /// The texture the faces are drawn to: the cube, or one of its own when the cube can not be drawn to
 void SetFaceTexture(CubeEntry& entry, agl::DrawHolder& holder) {
     constexpr u32 kCube = 8;
-    constexpr usize kVirtual_SetTexture = 0x28 / 8;
     const CubeUnit& unit = *entry.pUnit;
     const agl::env::CubeUnitPool& pool = *entry.pPool;
-    const void* pTexture = unit.pTexture;
+    const agl::TextureData* pTexture = reinterpret_cast<const agl::TextureData*>(unit.pTexture);
     if (IsBlockCompressed(*unit.pTexture) || (pool.mode & agl::env::CubeMode::kRenderToCube) == 0 || unit.unk2998 != 0) {
         const u32 kind = entry.depthKind;
         agl::DynamicTextureDesc desc;
@@ -151,9 +144,9 @@ void SetFaceTexture(CubeEntry& entry, agl::DrawHolder& holder) {
         agl::record::FreeTexture(pOwn);
         const u32 place = static_cast<u32>(engine::TexturePlace::CubeFaces0) + kind;
         pOwn = &agl::record::AllocateTexture(holder, desc, static_cast<engine::TexturePlace>(place), isTransient);
-        pTexture = pOwn;
+        pTexture = static_cast<const agl::DynamicTexture*>(pOwn);
     }
-    engine::CallVirtual<void>("cube_target_set", kVirtual_SetTexture, entry.pTarget, pTexture);
+    entry.pTarget->SetTexture(pTexture);
 }
 
 void ClearCube(const CubeEntry& entry, agl::DrawHolder& holder) {
@@ -174,7 +167,6 @@ void ClearCube(const CubeEntry& entry, agl::DrawHolder& holder) {
 }
 
 void SetFaceCamera(CubeEntry& entry) {
-    constexpr usize kVirtual_UpdateMatrix = 0x20 / 8;
     const auto word = [](const void* pSlot) { return *static_cast<const f32*>(pSlot); };
     sead::PerspectiveProjection& projection = entry.projection;
     projection.SetDepthSwap((entry.pPool->mode & agl::env::CubeMode::kDepthSwap) != 0);
@@ -194,7 +186,7 @@ void SetFaceCamera(CubeEntry& entry) {
         row[3] = std::fma(-pBasis[2], entry.eye[2], -std::fma(entry.eye[0], pBasis[0], pBasis[1] * entry.eye[1]));
     }
     // (a camera whose matrix is given)
-    if (engine::GetVirtual(&entry.camera, kVirtual_UpdateMatrix) != engine::addresses.pDirectCameraUpdate) {
+    if (!entry.camera.IsDirect()) {
         engine::Fatal("a cube face's camera of an unknown class");   // DEVIATION(engine-classes-known-only)
     }
     entry.camera.view = entry.camera.directMatrix;
@@ -249,7 +241,6 @@ void MakeLevels(CubeEntry& entry, agl::DrawHolder& holder, u32 cubeIndex) {
 
 /// The finished cube's levels. A cube that can not be drawn to is filtered in a texture of its own
 void FilterCube(CubeEntry& entry, agl::DrawHolder& holder) {
-    constexpr usize kVirtual_SetTexture = 0x28 / 8;
     constexpr u32 kCube = 8;
     constexpr u32 kLevels = 15;
     const agl::env::CubeUnitPool& pool = *entry.pPool;
@@ -269,8 +260,7 @@ void FilterCube(CubeEntry& entry, agl::DrawHolder& holder) {
         desc.mipLevels = kLevels;
         pOwn = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::CubeFilter);
     }
-    const void* pTexture = needsOwn ? pOwn : static_cast<const void*>(unit.pTexture);
-    engine::CallVirtual<void>("cube_target_set", kVirtual_SetTexture, entry.pTarget2, pTexture);
+    entry.pTarget2->SetTexture(needsOwn ? static_cast<const agl::DynamicTexture*>(pOwn) : reinterpret_cast<const agl::TextureData*>(unit.pTexture));
     CubeTarget& target = *entry.pTarget2->pTarget;
     if (needsOwn || entry.pDepthTexture != nullptr) target.CopyBlurred(holder, entry.pTarget->pTarget->sampler, unit.unk2998);
     MakeLevels(entry, holder, entry.pDepthTexture == nullptr && isArray ? unit.arrayIndex : 0u);
@@ -299,7 +289,7 @@ void Filter(CubeEntry& entry, agl::DrawHolder& holder) {
     }
     agl::env::CubeFilterEvent event;
     event.pTarget = entry.pTarget->pTarget;
-    Notify(entry.pPool->pFilterListener, holder, &event);
+    if (entry.pPool->pFilterListener != nullptr) entry.pPool->pFilterListener->OnFilter(holder, event);
     auto& cube = reinterpret_cast<CubeTarget&>(const_cast<agl::env::CubeTextureHeader&>(*entry.pUnit->pTexture));
     if (cube.computeId != CubeTarget::NoFace) {
         constexpr s32 kFramesUntilSums = 2;
@@ -318,7 +308,7 @@ void EndFace(CubeEntry& entry, agl::DrawHolder& holder) {
     agl::env::CubeFaceEndEvent event;
     event.pBuffer = &target.renderBuffer;
     event.face = entry.face;
-    Notify(entry.pPool->pFaceEndListener, holder, &event);
+    if (entry.pPool->pFaceEndListener != nullptr) entry.pPool->pFaceEndListener->OnFaceEnd(holder, event);
     target.EndFace(holder);
     target.EndDrawing(holder);
     if ((entry.pUnit->unk180 | entry.pUnit->unk188) == 0) {
@@ -345,7 +335,7 @@ void CaptureFace(CubeManager& manager, agl::DrawHolder& holder, CubeEntry& entry
     event.index = index;
     const auto notify = [&](CapturePhase phase) {
         event.phase = phase;
-        Notify(manager.pListener, holder, &event);
+        if (manager.pListener != nullptr) manager.pListener->OnCapture(holder, event);
     };
 
     const bool clearsColor = (manager.flags & agl::env::CubeManagerFlag::kClearColor) != 0;

@@ -214,7 +214,7 @@ u8* SzsDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine::
                 // the thread decodes this step's chunk while the next is read into the other half
                 nn::os::ClearLightEvent(&job.stepEvent);
                 job.step = step;
-                SendDecompJob(jobSender, &job);
+                jobSender.Send(&job);
                 u32 partSize = 0;
                 const u32 left = fileSize - readSize;
                 const u32 partWanted = chunkSize < left ? chunkSize : left;
@@ -233,7 +233,7 @@ u8* SzsDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine::
             // the last chunk
             nn::os::ClearLightEvent(&job.stepEvent);
             job.step = step;
-            SendDecompJob(jobSender, &job);
+            jobSender.Send(&job);
             nn::os::WaitLightEvent(&job.stepEvent);
         }
         result = job.result;

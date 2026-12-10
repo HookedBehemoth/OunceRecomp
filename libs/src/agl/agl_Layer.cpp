@@ -13,7 +13,6 @@
 #include "agl/agl_RenderTarget.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "nn/os/os_Thread.h"
@@ -26,7 +25,6 @@ constexpr s32 kNoList = -1;
 constexpr u32 kProfilerColor = 3;
 constexpr u32 kClearMask = 1u << 0 | 1u << 8 | 1u << 16 | 1u << 24;
 constexpr u32 kClearStencil = 0xff;
-constexpr u32 kProfilerEnd = 8 / 8;
 constexpr usize kVtableHeader = 0x10;
 constexpr char kRendererName[] = "agl::lyr::Renderer";
 constexpr s32 kLayer3DStepCount = 11;
@@ -69,9 +67,9 @@ void EndProfiler() {
     LayerProfiler* pProfiler = GetProfiler();
     if (pProfiler == nullptr || (pProfiler->flags & LayerProfiler::Flag_On) == 0) return;
     if (pProfiler->state == LayerProfiler::State_Stopped) return;
-    void* pListener = (pProfiler->flags & LayerProfiler::Flag_Own) != 0 ? pProfiler : pProfiler->pListener;
+    LayerProfilerListener* pListener = pProfiler->GetListener();
     if (pListener == nullptr) return;
-    engine::CallVirtual<void>("profiler_end", kProfilerEnd, pListener, engine::WorkerIndex());
+    pListener->EndWorkerSection(engine::WorkerIndex());
 }
 
 /// Where the step's viewport lies in the target, turned as the viewport says
@@ -145,21 +143,17 @@ void CopyToArea(DrawHolder& holder, TextureSamplerData& sampler, const Viewport&
 
 }  // namespace
 
-void LayerItem::Draw(LayerStep& step) {
-    void* pInvoke = pCallTable[0];
-    if (pInvoke != hr_pItemInvoke) {
-        engine::CallCode<void>("layer_item_draw", pInvoke, &pCallTable, &step);
-        return;
-    }
+void LayerItemCall::InvokeMethod(LayerStep& step) {
     const bool isVirtual = (adjustment & 1) != 0;
     if (pObject == nullptr || (method == 0 && !isVirtual)) return;
     u8* pTarget = pObject + (adjustment >> 1);
-    void* pCode = reinterpret_cast<void*>(method);
-    if (isVirtual) pCode = *reinterpret_cast<void**>(*reinterpret_cast<u8**>(pTarget) + method);
-    if (pCode == hr_pItemDrawLayer3d) {
+    // (a virtual method: its offset in the object's virtual functions)
+    u64 code = method;
+    if (isVirtual) code = *reinterpret_cast<const u64*>(*reinterpret_cast<u8* const*>(pTarget) + method);
+    if (reinterpret_cast<void*>(code) == hr_pItemDrawLayer3d) {
         gsys::DrawLayer3D(*reinterpret_cast<Layer*>(pTarget), step);
     } else {
-        engine::CallCode<void>("layer_item_draw", pCode, pTarget, &step);
+        CallMethod(static_cast<engine::GuestCode>(code), pTarget, step);
     }
 }
 

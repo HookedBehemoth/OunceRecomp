@@ -5,9 +5,7 @@
 #include "agl/agl_DrawContext.h"
 #include "nn/types.h"
 
-// The env cube capture: the gate (pass_env_cube_capture_gate), the capture of the frame's faces
-// (pass_env_cube_capture), one face (pass_env_cube_capture_face) with its camera
-// (pass_env_cube_camera), its bake lights (f_80289240) and its end (pass_env_cube_face_end).
+// The env cube capture's gate (pass_env_cube_capture_gate) and what it reads; the capture is gsys_EnvCubeDraw.cpp's
 namespace gsys {
 
 // What the capture's query finds: the default eye for new cubes
@@ -17,10 +15,8 @@ struct EnvCubeQueryResult {
 };
 static_assert(NN_OFFSETOF(EnvCubeQueryResult, eye) == 0x44);
 
-struct EnvCubeQuery {
-    // The engine's (the object's virtual +0x00)
-    const EnvCubeQueryResult* Find(const void* pKey);
-};
+// The camera the gate asks for the default eye (a look-at camera, cast to its class: gsys::RuntimeTyped)
+struct EnvCubeQuery {};
 
 struct EnvCubeQueryHolder {
     u8 unk00[8] = {};
@@ -70,81 +66,8 @@ struct EnvCubeScene {
 static_assert(NN_OFFSETOF(EnvCubeScene, pState) == 0x08);
 static_assert(NN_OFFSETOF(EnvCubeScene, pCubeManager) == 0x1f0);
 
-// The bake lights' programs (without and with a texture) and where the engine keeps them
-struct EnvCubeBakePrograms {
-    u8 unk00[0x10] = {};
-    agl::ShaderProgram* pDefault = nullptr;          // +0x10
-    u8 unk18[8] = {};
-    agl::ShaderProgram* pTextured = nullptr;         // +0x20
-};
-static_assert(NN_OFFSETOF(EnvCubeBakePrograms, pDefault) == 0x10);
-static_assert(NN_OFFSETOF(EnvCubeBakePrograms, pTextured) == 0x20);
-
-struct EnvCubeShaderArchive {
-    u8 unk00[8] = {};
-    EnvCubeBakePrograms* pBakePrograms = nullptr;    // +0x08
-};
-
-struct EnvCubeShaderSet {
-    u8 unk000[0x3b0] = {};
-    EnvCubeShaderArchive* pArchive = nullptr;        // +0x3b0
-};
-static_assert(NN_OFFSETOF(EnvCubeShaderSet, pArchive) == 0x3b0);
-
-struct EnvCubeShaderRoot {
-    u8 unk00[0x10] = {};
-    EnvCubeShaderSet* pShaderSet = nullptr;          // +0x10
-};
-
-struct EnvCubeBakeTextureDefaults {
-    u8 unk00[0x40] = {};
-    agl::env::CubeBakeTexture* pDefault = nullptr;   // +0x40
-};
-static_assert(NN_OFFSETOF(EnvCubeBakeTextureDefaults, pDefault) == 0x40);
-
-struct EnvCubeClearContext {
-    u8 unk00[0x18] = {};
-    agl::env::CubeTextureClearer* pCubeClearer = nullptr;   // +0x18
-};
-
-struct EnvCubeGraphics {
-    u8 unk000[0x9cc] = {};
-    u32 flags = 0;                                   // +0x9cc (bit 1: the face buffers' barrier takes bit 8)
-};
-static_assert(NN_OFFSETOF(EnvCubeGraphics, flags) == 0x9cc);
-
-struct DtaAllocator;
-
-__attribute__((weak)) extern const f32 s_DeviceZScale;
-__attribute__((weak)) extern const f32 s_DeviceZOffset;
-__attribute__((weak)) extern const u64 s_CubeViewportVtable;
-__attribute__((weak)) extern const f32 s_CubeFaceBasis[][9];
-__attribute__((weak)) extern const u64 s_CubeDepthFormats[];
-__attribute__((weak)) extern EnvCubeQuery* const s_pCubeDefaultQuery;
-__attribute__((weak)) extern const void* const s_pCubeQueryKey;
-__attribute__((weak)) extern const EnvCubeGraphics* const s_pCubeGraphics;
-__attribute__((weak)) extern DtaAllocator* const s_pCubeDtaAllocator;
-__attribute__((weak)) extern const agl::PrimitiveShapeMeshes* const s_pPrimitiveShapeMeshes;
-__attribute__((weak)) extern agl::PrimitiveShapeVertexArrays* const s_pPrimitiveShapeVertexArrays;
-__attribute__((weak)) extern const EnvCubeShaderRoot* const s_pCubeShaderRoot;
-__attribute__((weak)) extern const EnvCubeClearContext* const s_pCubeClearContext;
-__attribute__((weak)) extern const EnvCubeBakeTextureDefaults* const s_pCubeBakeTextureDefaults;
-
-// The engine's (dta_free)
-void FreeDta(DtaAllocator* pAllocator, void* pBlock);
-
 struct RmViewRecord;
 /// The gate, recorded into the holder's command buffer
 void DrawEnvCubeCaptures(const EnvCubeScene& scene, agl::DrawHolder& holder, const RmViewRecord& record);
-
-void DrawEnvCubeCaptureGate(EnvCubeScene& scene, agl::JobHolder& holder, EnvCubeView& view);
-void CaptureEnvCubes(agl::env::CubeManager& manager, agl::JobHolder& holder, const EnvCubeQueryResult* pQueryResult);
-void CaptureEnvCubeFace(agl::env::CubeManager& manager, agl::JobHolder& holder, agl::env::CubeEntry& entry, u32 index,
-                        s32 face);
-void EndEnvCubeFace(agl::env::CubeEntry& entry, agl::JobHolder& holder);
-void SetupEnvCubeCamera(agl::env::CubeEntry& entry, agl::JobHolder& holder, u32 arg2);
-void DrawEnvCubeBakeLights(f32 ratio, agl::env::CubeUnit& unit, agl::JobHolder& holder,
-                           const nn::util::MatrixRowMajor4x4f& projection, const nn::util::MatrixRowMajor4x3f& view,
-                           s32& blendCache);
 
 }  // namespace gsys

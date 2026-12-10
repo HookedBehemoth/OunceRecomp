@@ -51,29 +51,31 @@ void QueueUnitRelease(ResourceMgr&, ResourceUnit&) {}
 void ResourceListener::OnStatus(s32, const char* const*, s32) {}
 void ResourceListener::OnRequest(const sead::SafeString&, const FileLoadArg&) {}
 BinaryResource* CastBinaryResource(Resource*) { return nullptr; }
-PagedHeap* CastPagedHeap(void*) { return nullptr; }
-PagedHeap* CastSourcePagedHeap(void*) { return nullptr; }
-u64 GetAllocatorSize(void*) { return 0; }
-bool Resource::SetUp() { return false; }
+PagedHeap* CastPagedHeap(sead::Heap*) { return nullptr; }
+PagedHeap* CastSourcePagedHeap(sead::Heap*) { return nullptr; }
+bool BinaryResource::SetUp() { return false; }
 // a unit let go (engine_UnitUnload.cpp, through the manager's cache clears): never here
 bool ResourceUnit::TakeBack() { return false; }
 void ResourceUnit::LeaveTree() {}
 s32 CancelJob(engine::JobQueue*, engine::Job*, bool) { return 0; }
-bool Resource::CleanUp() { return true; }
-void Resource::Finalize() {}
+bool BinaryResource::CleanUp() { return true; }
+void BinaryResource::Finalize() {}
 void Resource::Destroy() {}
-void* CastSourceHeap(void*) { return nullptr; }
-u64 GetAllocatableSize(void*, s32) { return 0; }
-bool HeapHolds(void*, void*) { return false; }
-u64 HeapRelease(void*, s32) { return 0; }
-void DestroyHeap(sead::Heap*) {}
-bool BinaryResource::Create(void*, u32, void*) { return false; }
+sead::Heap* CastSourceHeap(sead::Heap*) { return nullptr; }
+void UnitHeap::Destroy() {}
+bool BinaryResource::Create(void*, u32, sead::Heap*) { return false; }
 }  // namespace engine::res
+namespace sead {
+u64 Heap::GetSize() const { return 0; }
+u64 Heap::GetMaxAllocatableSize(s32) { return 0; }
+bool Heap::IsInside(const void*) { return false; }
+u64 Heap::DestroyToParent(s32) { return 0; }
+}  // namespace sead
 namespace engine {
 // the manager's load job: nothing loaded
 void SubmitJob(JobPool*, JobSubmit& submit) { static_cast<const res::LoadJobArg*>(submit.pArg)->pHandle->status = 0xf; }
-void RunJob(Job&) {}
-void TellRunListener(void*, JobRunMessage&) {}
+void Job::RunQueued() {}
+void JobRunListener::Tell(JobRunMessage&) {}
 void JobQueue::Signal() {}
 void JobQueue::MoveLevel(bool*, s32) {}
 void JobQueue::WakeThreads(s8, const JobThread*) {}
@@ -95,24 +97,17 @@ engine::res::ResourceMgr* engine::res::s_pResourceMgr = &s_ResourceMgr;
 
 // The engine calls of the tested units: no memory for a new texture, nothing loaded
 namespace agl {
-bool IsMemberCallSet(const TextureMemberCall&) { return false; }
-void ResolveTextureName(const TextureNameResolverCall&, sead::BufferedSafeString&, const char**, const char**, const ResFileTex*) {}
-void SendThreadMessage(void*, s32, s32) { ++g_Messages; }
-void* TryAllocate(sead::Heap*, u64 size, s32 alignment) { return g_NoUnits ? nullptr : Allocate(size, alignment); }
+bool TextureMemberCall::IsSet() const { return false; }
+void TextureNameResolverCall::Resolve(sead::BufferedSafeString&, const char**, const char**, const ResFileTex*) const {}
 void* AllocateObject(u64 size, sead::Heap*, s32 alignment) { return Allocate(size, alignment); }
-void FreeToHeap(sead::Heap*, void* pMemory) {
-    if (g_Allocated.erase(pMemory) != 0) std::free(pMemory);
-}
-void NotifyTextureUser(const TextureListener&, TexData&) {}
-void NotifyReplaceOwner(void*, const u32&, TexData&, bool finished) { ++g_Notified[finished ? 1 : 0]; }
+void TextureUser::Notify(TexData&, void*) {}
+void ReplaceOwner::OnReplaceDone(const u32&, TexData&, bool finished) { ++g_Notified[finished ? 1 : 0]; }
 void InitializeGfxTexture(nn::gfx::Texture&, void*, const void*, void*, s64, u32) {}
 void InitializeGfxTextureView(nn::gfx::TextureView&, void*, const void*) {}
 void ConstructPoolContext(TexturePoolContext&) {}
 void InitializePoolContext(TexturePoolContext&, u64, void*) {}
 void FinalizePoolContext(TexturePoolContext&) {}
 void DestroyPoolContext(TexturePoolContext&) {}
-void DestroyHeap(sead::Heap*) {}
-void DestroyThread(void*) {}
 void ConstructHeapMover(HeapMover&, sead::Heap*, s32) {}
 void SetHeapMoverWork(HeapMover&, u64, u64) {}
 void DestroyHeapMover(HeapMover&) {}
@@ -132,6 +127,22 @@ void OnTextureCached(TextureDataUnit&, bool) {}
 void OnTextureDestroyed(TextureDataUnit&) { ++g_Evicted; }
 u64 GetTextureEvictionThreshold(u64, u64 threshold) { return threshold; }
 }  // namespace agl
+// sead's heaps and threads: the heap's memory the test's own, no thread
+namespace sead {
+void* Heap::TryAlloc(usize size, s32 alignment) { return g_NoUnits ? nullptr : Allocate(size, alignment); }
+void Heap::Free(void* pMemory) {
+    if (g_Allocated.erase(pMemory) != 0) std::free(pMemory);
+}
+void Heap::Destroy() {}
+u64 Heap::Adjust() { return 0; }
+bool Thread::SendMessage(s64, s32) {
+    ++g_Messages;
+    return true;
+}
+void Thread::Start() {}
+void Thread::QuitAndWait() {}
+void Thread::Delete() {}
+}  // namespace sead
 
 namespace {
 
@@ -580,7 +591,7 @@ void TestReplace() {
     std::memcpy(static_cast<agl::TexData*>(&description), &pData->texture, sizeof(agl::TexData));
     description.ppMips = pMips;
     description.pUserDataDic = nullptr;
-    s32 owner = 0;
+    agl::ReplaceOwner owner;
     NN_TEST_CHECK(!mgr.StartReplace(nullptr, agl::TexNameKey::Make("Missing"), description, &owner));
     NN_TEST_CHECK(mgr.StartReplace(nullptr, key, description, &owner));
     NN_TEST_CHECK(mgr.replaceRequests.size() == 1 && mgr.replacePending.load() == 1);

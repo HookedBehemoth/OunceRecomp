@@ -79,6 +79,22 @@ struct GlyphPlace {
     f32 height = 0.0f;
 };
 
+/// The memory of the 2D library's textures (the game's: a number line of pool pages)
+struct GUEST_CLASS(vt_ui_texture_allocator) TextureAllocator {
+    /// The pool's memory for a texture: its offset in the pool (negative: none), the pool put in *ppPool. (The game calls
+    /// +0x18, which only tail-calls this slot through the table: the lift does not follow that call to its result)
+    GUEST_VIRTUAL(0x10) s64 Allocate(void** ppPool, s32 kind, u64 size, u64 alignment, u64 argument0, u64 argument1);
+    /// The memory given back
+    GUEST_VIRTUAL(0x28) void Free(void* pPool, s64 offset, s32 kind, u64 argument0, u64 argument1);
+};
+
+/// What gives the 2D library's textures their descriptor slots (the game's: the texture descriptor pool's)
+struct GUEST_CLASS(vt_ui_texture_registrar) TextureRegistrar {
+    /// The view's slot; whether it has one
+    GUEST_VIRTUAL(0x10) bool Register(nn::gfx::DescriptorSlot* pSlot, const nn::gfx::TextureViewObject* pView);
+    GUEST_VIRTUAL(0x18) void Unregister(nn::gfx::DescriptorSlot* pSlot, const nn::gfx::TextureViewObject* pView);
+};
+
 /// The texture of a text box's characters (an R8 one). They are plotted all anew when the box changes: in rows, from left
 /// to right. The texels are libs' and go to the texture as an NVN copy; the texture's memory is not written
 struct GlyphTexture {
@@ -86,8 +102,8 @@ struct GlyphTexture {
     static constexpr s32 Overlap = 2;
 
     struct Memory {
-        void* pAllocator = nullptr;
-        void* pRegistrar = nullptr;   // what gives textures their ids
+        TextureAllocator* pAllocator = nullptr;
+        TextureRegistrar* pRegistrar = nullptr;   // what gives textures their ids
         u64 arguments[2] = {};
     };
     struct MakeInfo {

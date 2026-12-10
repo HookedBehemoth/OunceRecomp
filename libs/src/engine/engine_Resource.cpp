@@ -230,7 +230,7 @@ ResourceUnit* UnitPool::Take() {
     return pEntry != nullptr ? GetPoolUnit(*this, pEntry) : nullptr;
 }
 
-bool HeapPool::Free(sead::Heap* pObject) {
+bool HeapPool::Free(UnitHeap* pObject) {
     if (freeList.pEntries == nullptr) return false;
     const s64 offset = reinterpret_cast<s64>(pObject) - reinterpret_cast<s64>(pObjects);
     if (offset < 0) return false;
@@ -239,7 +239,7 @@ bool HeapPool::Free(sead::Heap* pObject) {
     }
     const s64 index = stride != 0 ? offset / stride : 0;
     if (static_cast<s32>(index) < 0) return false;
-    DestroyPoolObject(pObject);
+    pObject->Finalize();
     freeList.Push(freeList.pEntries + (static_cast<u64>(index) & 0x7fffffff));
     return true;
 }
@@ -377,7 +377,7 @@ void Handle::TakeFailure() {
     Unload();
 }
 
-bool Handle::Update(sead::Heap* pHeap) {
+bool Handle::Update(UnitHeap* pHeap) {
     if ((flags & Flag_Done) != 0) return true;
     if ((flags & (Flag_Requested | State_Released)) != Flag_Requested) return false;
     if (IsTicketPending()) return false;
@@ -540,7 +540,7 @@ s32 ResourceMgr::RequestLoad(Handle& handle, const sead::SafeString& path, const
         job.pVirtuals = s_LoadJobArgVirtuals;
         job.priority = isRaised || isHeld ? 4 : request.priority;
         job.pThread = pMainThread;
-        job.pGroup = loadJobGroup;
+        job.pGroup = &loadJobGroup;
         job.pName = "Load(ForSync)";
         job.pHandle = &handle;
         job.pLabel = request.pLabel;
@@ -588,9 +588,9 @@ void HandleJob::ReleaseHandle() {
         job.pVirtuals = s_LoadJobArgVirtuals;
         job.priority = 5;
         job.pThread = pMgr->pMainThread;
-        job.pGroup = pMgr->unloadGroup;
+        job.pGroup = &pMgr->unloadGroup;
         job.tag = reinterpret_cast<u64>(pUnit);
-        job.pDoneListener = pMgr->unloadDoneListener;
+        job.pDoneListener = &pMgr->unloadDoneListener;
         job.pName = "Unload(ForSync)";
         job.pLabel = engine::pEmptyString;
         engine::JobSubmit submit;
@@ -636,7 +636,7 @@ u64 PagedHeap::GetBlockSize(uintptr_t address) {
 u64 ResourceUnit::GetMemorySize() const {
     if (pAllocator == nullptr) return 0;
     const ResourceSource* pMemoryOwner = pOwner;
-    if (pMemoryOwner == nullptr || (pMemoryOwner->flags & ResourceSource::Flag_PagedHeap) == 0) return GetAllocatorSize(pAllocator);
+    if (pMemoryOwner == nullptr || (pMemoryOwner->flags & ResourceSource::Flag_PagedHeap) == 0) return pAllocator->GetSize();
     PagedHeap* pHeap = CastPagedHeap(pMemoryOwner->pHeap);
     return pHeap->GetBlockSize(reinterpret_cast<uintptr_t>(pAllocator));
 }
@@ -736,7 +736,7 @@ void ResourceMgr::DrainFreeUnits() {
 bool ResourceUnit::CountQueued() {
     if (pAllocator == nullptr) return true;
     pPath[pathCapacity - 1] = '\0';
-    SettleAllocator(pAllocator);
+    pAllocator->Adjust();
     flags0c |= Flag0c_Counted;
     CountMemory();
     return true;
@@ -759,19 +759,19 @@ void ResourceUnit::DropHolder() {
     flags0c = flags & ~Flag0c_Holds;
 }
 
-bool ResourceUnit::MakeResource(sead::Heap* pHeap) {
+bool ResourceUnit::MakeResource(UnitHeap* pHeap) {
     if (pResource == nullptr) {
         status = Status_MakeFailed;
         nn::os::SignalLightEvent(&madeEvent);
         return false;
     }
-    BinaryResource* pBinary = CastUnitResource(static_cast<Resource*>(pResource));
+    BinaryResource* pBinary = CastUnitResource(pResource);
     u32 flags = flags0c;
     if (pBinary == nullptr || (flags & Flag0c_NeedsSetUp) == 0) {
         nn::os::SignalLightEvent(&madeEvent);
         return true;
     }
-    sead::Heap* pMakeHeap = kind == Kind_OwnHeapB || kind == Kind_OwnHeapA ? pOwnHeap : pHeap;
+    UnitHeap* pMakeHeap = kind == Kind_OwnHeapB || kind == Kind_OwnHeapA ? pOwnHeap : pHeap;
     if (status == Status_Read) {
         status = Status_Making;
         pBinary->pHeap = pMakeHeap;
@@ -787,7 +787,7 @@ bool ResourceUnit::MakeResource(sead::Heap* pHeap) {
         }
     }
     status = Status_SettingUp;
-    auto* pMade = static_cast<Resource*>(pResource);
+    auto* pMade = static_cast<BinaryResource*>(pResource);
     bool isReady = pMade != nullptr;
     if (isReady) {
         if ((flags & Flag0c_NeedsSetUp) != 0 && (flags04 & Flag04_SetUp) != 0) {
@@ -806,7 +806,7 @@ bool ResourceUnit::MakeResource(sead::Heap* pHeap) {
     return isReady;
 }
 
-bool ResourceUnit::Make(sead::Heap* pHeap) {
+bool ResourceUnit::Make(UnitHeap* pHeap) {
     pPath[pathCapacity - 1] = '\0';
     if (std::atomic_ref<s32>(finishers).fetch_add(1, std::memory_order_relaxed) > 0) {
         nn::os::WaitLightEvent(&madeEvent);
@@ -816,7 +816,7 @@ bool ResourceUnit::Make(sead::Heap* pHeap) {
     return MakeResource(pHeap);
 }
 
-void Handle::FinishUnit(sead::Heap* pHeap) {
+void Handle::FinishUnit(UnitHeap* pHeap) {
     ResourceUnit* pMadeUnit = pUnit;
     if (pMadeUnit == nullptr) {
         if (kind != LoadArg::Kind_Shared) ReportStatus();

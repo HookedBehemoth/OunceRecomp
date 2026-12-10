@@ -3,7 +3,7 @@
 // The game's vfx system (gsys::VfxSystem: nn::vfx::System and what gsys keeps beside it). The engine builds it
 // (gsys_vfx_mgr_init allocates 0x22e0 bytes, its ctor f_80f6b850) and game code reaches its heaps and its manager
 // through their engine vtables, so the members after the System stay the engine's objects: libs reads this layout
-// and calls their virtuals through engine::CallVirtual. Nothing here is constructed by the host.
+// and calls their virtual functions through the game's vtables. Nothing here is constructed by the host.
 #include "nn/types.h"
 
 namespace gsys {

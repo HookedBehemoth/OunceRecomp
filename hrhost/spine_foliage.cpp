@@ -1,7 +1,6 @@
 // The entries of the foliage (hr_host.h), and what its code asks of the game
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_EnvBlendType.h"
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_FrameTimer.h"
@@ -11,15 +10,8 @@
 
 #define SPINE_ENTRY extern "C" __attribute__((visibility("default")))
 
-namespace {
-constexpr usize kVirtual_Wind = 41;
-}  // namespace
-
 namespace gsys {
 
-const nn::util::Float4& FoliageWindSource::GetWind(s32 index) const {
-    return *static_cast<const nn::util::Float4*>(engine::CallVirtual<const void*>("wind_source_wind", kVirtual_Wind, this, index));
-}
 bool GetGameDataBool(const NamedFlagTable& table, bool* pOut, u32 hash) {
     u8 out = *pOut ? 1 : 0;
     const bool found = (engine::game_data_bool(&table, &out, hash) & 1) != 0;

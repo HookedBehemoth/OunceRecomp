@@ -907,27 +907,23 @@ struct ViewPhaseClaim {
 };
 static_assert(sizeof(ViewPhaseClaim) == 8);
 
-/// A work item the pipeline runs for each view; the base item does nothing
-class ViewWorkItem {
-public:
-    virtual void v0() {}
-    virtual void v1() {}
-    virtual void v2() {}
-    virtual void v3() {}
-    virtual void v4() {}
-    virtual void BeginView(RmViewRecord& view) {}   // +0x28
-    virtual void v6() {}
-    virtual void RunView(RmViewRecord& view) {}   // +0x38
-
-    virtual void v8() {}
-    virtual void v9() {}
-    virtual void v10() {}
-    virtual void v11() {}
-    virtual void OnItemsChanged(RenderPipeline& pipeline) {}   // +0x60
-
+/// A work item the pipeline runs for each view (an engine class; the base item's functions do nothing)
+struct GUEST_CLASS(vt_view_work_item_a, vt_view_work_item_b, vt_view_work_item_c, vt_view_work_item_d,
+                   vt_view_work_item_e, vt_view_work_item_f) ViewWorkItem {
+    const void* pVtable = nullptr;
     u8 reserved08[0xc] = {};
     u32 changeCount = 0;   // +0x14: counted up when its settings change
+
+    /// A view's phases begin
+    GUEST_VIRTUAL(0x28) void BeginView(RmViewRecord& view);
+    /// The item's work for a view (a thread's share)
+    GUEST_VIRTUAL(0x38) void RunView(RmViewRecord& view);
+    /// The view's camera written into what the item keeps of it
+    GUEST_VIRTUAL(0x48) void WriteCamera(RmViewRecord& view);
+    /// The pipeline's items changed
+    GUEST_VIRTUAL(0x60) void OnItemsChanged(RenderPipeline& pipeline);
 };
+static_assert(NN_OFFSETOF(ViewWorkItem, changeCount) == 0x14);
 
 /// The frame counter the views' blocks take (a word of the graphics system; not ported)
 u32 GetViewFrameCounter();

@@ -7,7 +7,6 @@
 #include <cstring>
 #include <limits>
 
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_VfxBlurPrimitive.h"
@@ -194,11 +193,6 @@ void SampleKey(Matrix34* pOut, const GameAnimationData& data, u32 track, u32 key
     }
 }
 
-/// The game's sead matrix slerp (f_828a6360): out's rotation between a's and b's, its translation zero
-void SlerpRotation(f32 t, Matrix34* pOut, const Matrix34* pA, const Matrix34* pB) {
-    engine::CallCode<void>("vfx_blur_slerp", engine::addresses.pMatrixSlerp, t, pOut, pA, pB);
-}
-
 constexpr s32 MaxKeyCount = 0x400;
 constexpr u32 SamplesPerGroup = 5;
 // A group's slerp positions, and the weights of its two ends' translations (the engine's bit patterns)
@@ -252,8 +246,7 @@ bool VfxActorBone::FindActorModel(const VfxSetUserData& userData) {
     // The bone: the one of the animation's resource's name, else "Spine_1", else "Root"
     if (const auto* pAnimation = static_cast<const GameAnimation*>(m_pAnimation)) {
         const void* pResource = *reinterpret_cast<const void* const*>(pAnimation->pResourceOwner + 0x150);
-        const auto* ppName = engine::CallCode<const char* const*>("vfx_blur_animation_name",
-                                                                  engine::addresses.pAnimationName, pResource);
+        const char* const* ppName = GetAnimationResourceName(pResource);
         const u32 bone = FindModelBone(*pModel, ppName);
         m_SkeletonIndex = static_cast<u16>(bone);
         m_BoneIndex = static_cast<u16>(bone >> 16);
@@ -441,7 +434,7 @@ nn::vfx::Primitive* VfxBlurDrawModule::FindPrimitive(nn::vfx::RenderInfo& info) 
             for (u32 j = 0; j < SamplesPerGroup; ++j) {
                 f32 old[3];
                 for (s32 row = 0; row < 3; ++row) old[row] = pGroup[j].m[row][3];
-                SlerpRotation(GroupT[j], &pGroup[j], &a, &b);
+                SlerpMatrixRotation(GroupT[j], &pGroup[j], &a, &b);
                 for (s32 row = 0; row < 3; ++row) {
                     pGroup[j].m[row][3] =
                         j == 0 ? std::fma(b.m[row][3], 0.0f, old[row])

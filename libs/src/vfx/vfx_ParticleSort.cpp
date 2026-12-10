@@ -87,7 +87,7 @@ f32 CalcParticleDepth(const nn::util::MatrixColumnMajor4x3f& matrix, const nn::u
 
 }  // namespace
 
-void ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info, SortCaller pCaller) {
+void ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info) {
     Emitter* pEmitter = info.pEmitter;
     const s32 count = runs.liveCount;
     SortRunEntry* pEntries = reinterpret_cast<SortRunEntry*>(runs.pBuffer);
@@ -130,8 +130,8 @@ void ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo&
             pEntries[i].key = 0.0f;
         }
         *pOutCount = count;
-        const ParticleSortCallback pCallback = info.pSystem->GetParticleSortCallback();
-        if (!pCallback) return;
+        const engine::GuestCode callback = info.pSystem->GetParticleSortCallback();
+        if (callback == engine::GuestCode{}) return;
         ParticleAccessor accessor;
         accessor.index = -1;
         accessor.pAttributes = info.pEmitterField1f8;
@@ -144,8 +144,7 @@ void ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo&
         args.pAccessor = &accessor;
         args.pView = info.pView;
         args.pCamera = info.pCamera;
-        if (pCaller) pCaller(pCallback, pEntries, pOutCount, &args);
-        else pCallback(pEntries, pOutCount, &args);
+        CallParticleSort(callback, pEntries, pOutCount, &args);
         return;
     }
     default:

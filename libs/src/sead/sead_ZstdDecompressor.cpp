@@ -208,7 +208,7 @@ u8* ZstdDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine:
                 if (job.result < 0) break;
                 nn::os::ClearLightEvent(&job.stepEvent);
                 job.inputSize = chunkBytes;
-                SendDecompJob(jobSender, &job);
+                jobSender.Send(&job);
                 u8* pNext = (step & 1) == 0 ? pSecondHalf : pRead;
                 if (!handle.TryRead(&readSize, pNext, chunkSize)) {
                     isReadFailed = true;
@@ -227,7 +227,7 @@ u8* ZstdDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine:
             if (chunkBytes != 0) {
                 nn::os::ClearLightEvent(&job.stepEvent);
                 job.inputSize = chunkBytes;
-                SendDecompJob(jobSender, &job);
+                jobSender.Send(&job);
                 nn::os::WaitLightEvent(&job.stepEvent);
                 if (job.result < 0) failure = job.result;
             }

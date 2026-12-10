@@ -514,8 +514,10 @@ impl Base {
                     continue;
                 }
                 let mut seen: HashSet<u64> = HashSet::new();
+                // (an abstract class's slot holds libc++abi's stand-in, which aborts: no function a call reaches)
+                let pure = |f: u64| self.labels.get(&f).is_some_and(|l| l == "std_cxa_pure_virtual");
                 let mut check = |f: u64, whose: String, n: &mut ImageNames| {
-                    if lifted(f) && seen.insert(f) {
+                    if lifted(f) && !pure(f) && seen.insert(f) {
                         n.checks.push((g.at.clone(), format!("{what} in {whose}, f_{f:08x}"), f, g.clone()));
                     }
                 };
@@ -645,7 +647,9 @@ pub fn reg_list(bits: u128) -> String {
 }
 
 /// the typed calls' errors against the summaries (by the functions' entries): a result the function does not write
-/// on every path, a result of a function that does not return, a register its code reads that no operand gives it
+/// on every path, a result of a function that does not return, a register its code reads that no operand gives it.
+/// A result in x0 that is also an operand (a slot's object, a first argument) is written on a path that leaves it: the
+/// function returns its argument there (a run-time cast that returns its object)
 /// (own: summary::entry_reads). What its summary reads beyond the operands is no error: an HLE'd or an indirect callee's
 /// facts take every argument register
 pub fn guest_check(names: &ImageNames, sum: &dyn Fn(u64) -> Option<(u128, bool, u128)>) -> Vec<String> {
@@ -658,8 +662,8 @@ pub fn guest_check(names: &ImageNames, sum: &dyn Fn(u64) -> Option<(u128, bool, 
         };
         if d.result.is_some() && !returns {
             errs.push(format!("{at}: declares the result {}, but the function does not return", d.result.as_deref().unwrap()));
-        } else if d.writes() & !mustdef != 0 {
-            errs.push(format!("{at}: declares the result {}, but the function does not write {} on every path", d.result.as_deref().unwrap(), reg_list(d.writes() & !mustdef)));
+        } else if d.writes() & !(mustdef | passed(d)) != 0 {
+            errs.push(format!("{at}: declares the result {}, but the function does not write {} on every path", d.result.as_deref().unwrap(), reg_list(d.writes() & !(mustdef | passed(d)))));
         }
         let other = own & !(d.reads() | 1 << 31);
         if other != 0 {
@@ -667,6 +671,11 @@ pub fn guest_check(names: &ImageNames, sum: &dyn Fn(u64) -> Option<(u128, bool, 
         }
     }
     errs
+}
+
+/// x0's bit when the declaration's result is x0 and x0 is one of its operands: a path that leaves it returns the operand
+fn passed(d: &GuestFnDecl) -> u128 {
+    if d.result.as_deref() == Some("x0") { d.reads() & 1 } else { 0 }
 }
 
 /// what the discovery and the plan are made from
@@ -732,9 +741,16 @@ mod tests {
         assert!(errs.is_empty(), "{errs:?}");
         // (the image header's name and the boundary's: one)
         assert_eq!(n.fns[&F], vec!["f_t_get".to_string()]);
+        // (x0 is the operand too: a path that leaves it returns it, as a cast returns its object)
         let errs = guest_check(&n, &|_| Some((0, true, 0b11)));
-        assert!(errs[0].contains("GUEST_CALL f_t_get") && errs[0].contains("does not write x0 on every path"), "{errs:?}");
-        assert!(errs[1].contains("reads x1, which is no operand"), "{errs:?}");
+        assert!(errs.len() == 1 && errs[0].contains("GUEST_CALL f_t_get") && errs[0].contains("reads x1, which is no operand"), "{errs:?}");
+        // (no x0 operand: the result is the function's to write)
+        let inv = inv.replace("\tx0\tx0\t0\tT::Get\tvoid *(void *)", "\tx0\tw1\t0\tT::Get\tvoid *(u32)");
+        let b = base(&[("g/i.h", "IMAGE_FN(0x80001000, f_t_get);"), ("g/boundary.tsv", &inv)]);
+        let (n, errs) = b.image_names(&b.ps);
+        assert!(errs.is_empty(), "{errs:?}");
+        let errs = guest_check(&n, &|_| Some((0, true, 0b10)));
+        assert!(errs.len() == 1 && errs[0].contains("GUEST_CALL f_t_get") && errs[0].contains("does not write x0 on every path"), "{errs:?}");
     }
 
     #[test]

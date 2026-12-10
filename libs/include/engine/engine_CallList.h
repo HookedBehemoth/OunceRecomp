@@ -17,9 +17,8 @@
     ENGINE_CALL(void*, heap_alloc, (uint64_t size, void* pHeap, int32_t align), size, pHeap, align) \
     ENGINE_CALL(void, proc_link_use, (void* pOut, const void* pLink), pOut, pLink)
 
-// Virtual functions of the game's classes: the code pointer from the object's table first
-#define ENGINE_VIRTUAL_LIST(ENGINE_CALL) \
-    ENGINE_CALL(void, delegate_invoke, (void* pCode, const void* pCallback, const void* pArgument), pCode, pCallback, pArgument)
+// Virtual functions of the game's classes: the code pointer from the object's table first (none left: GUEST_VIRTUAL)
+#define ENGINE_VIRTUAL_LIST(ENGINE_CALL)
 
 // The operating system's calls, and what the renderer wants to be told
 #define ENGINE_SYSTEM_LIST(ENGINE_CALL) \
@@ -210,57 +209,14 @@
     ENGINE_ADDRESS(pObserverNothing) /* function objects' functions that do nothing */ \
     ENGINE_ADDRESS(pVfxNothingA) \
     ENGINE_ADDRESS(pVfxNothingB) \
-    ENGINE_ADDRESS(pDirectCameraUpdate) /* the code of a camera whose matrix is given */ \
     ENGINE_ADDRESS(pNotBoundA) /* the empty function object classes' test */ \
     ENGINE_ADDRESS(pNotBoundB) \
-    ENGINE_ADDRESS(pNotBoundC) \
-    ENGINE_ADDRESS(pStubShapeCount) /* stub models' count of items */ \
-    ENGINE_ADDRESS(pStubBlendDraw) /* ... their draws: a blend state, and those that draw nothing */ \
-    ENGINE_ADDRESS(pStubNothingA) \
-    ENGINE_ADDRESS(pStubNothingB) \
-    ENGINE_ADDRESS(pStubNothingC) \
-    ENGINE_ADDRESS(pStubNothingD) \
-    /* nn::gfx's shader file: its code's pool, a program's shader made and ended */ \
-    ENGINE_ADDRESS(pGfxShaderBinaryPoolInit) \
-    ENGINE_ADDRESS(pGfxShaderInitialize) \
-    ENGINE_ADDRESS(pGfxShaderFinalize) \
-    ENGINE_ADDRESS(pVfxTextureInit) \
-    ENGINE_ADDRESS(pVfxTextureViewInfoDefault) \
-    ENGINE_ADDRESS(pVfxTextureViewInit) \
-    ENGINE_ADDRESS(pVfxTextureFinalize) \
-    ENGINE_ADDRESS(pVfxTextureViewFinalize) \
-    /* The game's links to procs (game::ProcLink), and what gsys' blur module asks the game */ \
-    ENGINE_ADDRESS(pProcLinkCopy) \
-    ENGINE_ADDRESS(pProcLinkAcquire) \
-    ENGINE_ADDRESS(pProcLinkRelease) \
-    ENGINE_ADDRESS(pAnimationName) \
-    ENGINE_ADDRESS(pMatrixSlerp) \
-    /* gsys' EmissionSettings: DisableIndoors' up-ray (a frame heap, the query's context made and ended, the cast) and a */ \
-    /* ground contact's XLink event */ \
-    ENGINE_ADDRESS(pFrameHeapCreate) \
-    ENGINE_ADDRESS(pQueryContextInit) \
-    ENGINE_ADDRESS(pQueryContextEnd) \
-    ENGINE_ADDRESS(pEmissionRayCast) \
-    ENGINE_ADDRESS(pXLinkEmit) \
-    /* gsys' model renderer: an effect model's resource asked for (found, else its load started), a model of the scene's */ \
-    /* pool made and given back */ \
-    ENGINE_ADDRESS(pEffectModelRequest) \
-    ENGINE_ADDRESS(pEffectModelCreate) \
-    ENGINE_ADDRESS(pEffectModelRelease)
+    ENGINE_ADDRESS(pNotBoundC)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_SLOT_LIST(ENGINE_SLOT) \
     ENGINE_SLOT(pMemoryCallback) \
-    ENGINE_SLOT(pResidencyFill) \
-    ENGINE_SLOT(pLayerJobRun) \
-    ENGINE_SLOT(pItemInvoke) \
     ENGINE_SLOT(pItemDrawLayer3d) \
-    ENGINE_SLOT(pUniformBlockBindStage) \
-    ENGINE_SLOT(pStorageBlockBindStage) \
-    ENGINE_SLOT(pColorTargetUpdate) \
-    ENGINE_SLOT(pColorTextureChanged) \
-    ENGINE_SLOT(pDepthTextureChanged) \
-    ENGINE_SLOT(pDepthTargetUpdate) \
     ENGINE_SLOT(pDrawShapeItem) \
     ENGINE_SLOT(pDrawInstancedItem) \
     ENGINE_SLOT(pDrawDelegateItem) \
@@ -271,13 +227,7 @@
     ENGINE_SLOT(pEffectsWait) \
     ENGINE_SLOT(pUnitShapeCount) \
     ENGINE_SLOT(pDrawFoliageShape) \
-    ENGINE_SLOT(pBlockAlignment) \
-    ENGINE_SLOT(pStorageBlockBarrier) \
-    ENGINE_SLOT(pStorageBlockFlush) \
     ENGINE_SLOT(pFoliageObjectDispatch) \
-    ENGINE_SLOT(pStorageBlockAlignment) \
-    ENGINE_SLOT(pBlockBindUniform) \
-    ENGINE_SLOT(pBlockBindStorage) \
     ENGINE_SLOT(pLayerRenderer) \
     ENGINE_SLOT(pPipelineManager) \
     ENGINE_SLOT(pPrimitiveTextures) \

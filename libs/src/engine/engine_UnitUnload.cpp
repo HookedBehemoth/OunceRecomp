@@ -36,7 +36,7 @@ bool CleanUpResource(ResourceUnit& unit) {
     if (IsSetUpKind(unit)) {
         CancelCount(unit);
         unit.status = ResourceUnit::Status_CleaningUp;
-        if (!static_cast<Resource*>(unit.pResource)->CleanUp()) {
+        if (!static_cast<BinaryResource*>(unit.pResource)->CleanUp()) {
             unit.status = ResourceUnit::Status_CleanUpPending;
             return false;
         }
@@ -48,18 +48,18 @@ bool CleanUpResource(ResourceUnit& unit) {
 }
 
 /// The allocator marked disposing (it is the current heap meanwhile)
-void MarkDisposing(void* pAllocator) {
-    std::atomic_ref<u32>(static_cast<HeapHeader*>(pAllocator)->flags).fetch_or(HeapHeader::Flag_Disposing, std::memory_order_relaxed);
+void MarkDisposing(sead::Heap* pAllocator) {
+    std::atomic_ref<u32>(reinterpret_cast<HeapHeader*>(pAllocator)->flags).fetch_or(HeapHeader::Flag_Disposing, std::memory_order_relaxed);
 }
 
 /// A set-up kind's made resource finalized with the allocator the current heap
 void FinalizeResource(ResourceUnit& unit) {
     if (unit.pResource == nullptr || !IsSetUpKind(unit)) return;
     {
-        sead::ScopedCurrentHeapSetter setter(static_cast<sead::Heap*>(unit.pAllocator));
+        sead::ScopedCurrentHeapSetter setter(unit.pAllocator);
         MarkDisposing(unit.pAllocator);
         unit.status = ResourceUnit::Status_Finalizing;
-        static_cast<Resource*>(unit.pResource)->Finalize();
+        static_cast<BinaryResource*>(unit.pResource)->Finalize();
     }
     unit.finishers = 0;
     nn::os::ClearLightEvent(&unit.madeEvent);
@@ -138,18 +138,18 @@ bool ResourceUnit::UnloadResource() {
         flags0c &= ~Flag0c_CountedFirst;
     }
     if (status == Status_Unloaded) {
-        sead::ScopedCurrentHeapSetter setter(static_cast<sead::Heap*>(pAllocator));
+        sead::ScopedCurrentHeapSetter setter(pAllocator);
         MarkDisposing(pAllocator);
         const u8 madeKind = kind;
-        if (pResource != nullptr) static_cast<Resource*>(pResource)->Destroy();
+        if (pResource != nullptr) pResource->Destroy();
         pResource = nullptr;
-        if (madeKind == Kind_OwnHeapB && pOwnHeap != nullptr) DestroyHeap(pOwnHeap);
+        if (madeKind == Kind_OwnHeapB && pOwnHeap != nullptr) pOwnHeap->Destroy();
         pOwnHeap = nullptr;
         kind = Kind_NoHeap;
     }
     ResourceSource* pHeapSource = pOwner;
     if (pHeapSource != nullptr && pAllocator != nullptr && pHeapSource->pHeap != nullptr &&
-        HeapHolds(pHeapSource->pHeap, pAllocator)) {
+        pHeapSource->pHeap->IsInside(pAllocator)) {
         pHeapSource->ReleaseAllocator(&pAllocator, this);
     }
     pAllocator = nullptr;
@@ -312,7 +312,7 @@ void ResourceMgr::CacheUnit(ResourceUnit& unit) {
 
 // ---- a source's cache ----
 
-void ResourceSource::ReleaseAllocator(void** ppAllocator, ResourceUnit* pUnit) {
+void ResourceSource::ReleaseAllocator(sead::Heap** ppAllocator, ResourceUnit* pUnit) {
     if (pHeap == nullptr) return;
     nn::os::LockMutex(&mutex);
     // the factory's kind (UnitDesc::unk0b) 1 or 2: the allocator is given back as it is, else as the paged heap it is
@@ -323,10 +323,10 @@ void ResourceSource::ReleaseAllocator(void** ppAllocator, ResourceUnit* pUnit) {
         if (unheld.nodeOf(pUnit)->isLinked()) unheld.erase(pUnit);
         isCast = heapKind != 2 && heapKind != 1;
     }
-    void* pReleased = nullptr;
+    sead::Heap* pReleased = nullptr;
     if (isCast && *ppAllocator != nullptr) pReleased = CastSourcePagedHeap(*ppAllocator);
     if (pReleased == nullptr) pReleased = *ppAllocator;
-    freeSize = HeapRelease(pReleased, kHeapAlignment);
+    freeSize = pReleased->DestroyToParent(kHeapAlignment);
     *ppAllocator = nullptr;
     nn::os::UnlockMutex(&mutex);
 }
@@ -376,7 +376,7 @@ s32 ResourceSource::ClearCache(s32 count) {
             // the heap's free parts against the marks: done when one has the wanted size
             PagedHeap* pPaged = pHeap != nullptr ? CastSourcePagedHeap(pHeap) : nullptr;
             if (pPaged == nullptr) {
-                const u64 free = GetAllocatableSize(pHeap, kHeapAlignment);
+                const u64 free = pHeap->GetMaxAllocatableSize(kHeapAlignment);
                 isBelowHigh = free < high;
                 if (free >= wanted) {
                     MarkWanted(*this, isBelowHigh);
@@ -384,7 +384,7 @@ s32 ResourceSource::ClearCache(s32 count) {
                     return 0;
                 }
             } else {
-                HeapHeader* pLocked = static_cast<HeapHeader*>(pHeap);
+                HeapHeader* pLocked = reinterpret_cast<HeapHeader*>(pHeap);
                 if ((pLocked->flags & HeapHeader::Flag_Locked) != 0) nn::os::LockMutex(&pLocked->mutex);
                 const PagedHeap::PageNode* pNode = pPaged->pages.pNext;
                 const PagedHeap::PageNode* pEnd = pPaged->pages.pPrev->pNext;

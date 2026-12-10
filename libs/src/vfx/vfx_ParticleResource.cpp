@@ -4,7 +4,6 @@
 #include <iterator>
 #include <string>
 
-#include "engine/engine_Virtual.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "nn/vfx/vfx_Resource.h"
 #include "nn/vfx/vfx_System.h"
@@ -462,9 +461,9 @@ bool ShaderResourceBase::ShareTextures(const RendererData& data, const RendererR
         TextureListEntry& entry = first.textures.pItems[i];
         const u64 textureId = ParseNumber(table.GetValue<const char*>(table.Find(table.ppNames[i])));
         if (entry.pTexture == nullptr) {
-            if (const TextureFallbackFunction pFallback = info.pContext->pTextureFallback) {
+            if (const engine::GuestCode fallback = info.pContext->pTextureFallback; fallback != engine::GuestCode{}) {
                 const TextureResource* pTexture = nullptr;
-                engine::CallCode<void>("vfx_texture_fallback", pFallback, &pTexture, textureId, info.unk20);
+                CallTextureFallback(fallback, &pTexture, textureId, info.unk20);
                 entry.pTexture = pTexture;
                 if (pTexture != nullptr) entry.isFallback = 1;
             }
@@ -490,12 +489,12 @@ void ShaderResourceBase::RegisterVariationTextureViews() {
     }
 }
 
-void ShaderResourceBase::RegisterVariationSamplers(const void* pRegister, u64 userData) {
+void ShaderResourceBase::RegisterVariationSamplers(engine::GuestCode pRegister, u64 userData) {
     for (s32 v = 0; v < variations.count; ++v) {
         ResourceArray<TextureListEntry>& textures = variations.pItems[v].textures;
         for (s32 i = 0; i < textures.count; ++i) {
             TextureListEntry& entry = textures.pItems[i];
-            engine::CallCode<void>("vfx_sampler_register", pRegister, &entry.sampler, &entry.samplerInfo, userData);
+            CallSamplerRegister(pRegister, &entry.sampler, &entry.samplerInfo, userData);
         }
     }
 }
@@ -527,10 +526,10 @@ void ShaderResourceBase::FinalizeBase(RenderStates* pStates, const RendererFinal
         if (first.textures.isSetUp == 1) {
             for (s32 i = 0; i < table.count; ++i) {
                 if (first.textures.pItems[i].isFallback != 1) continue;
-                const TextureReleaseFunction pRelease = info.pContext->pTextureRelease;
-                if (pRelease == nullptr) continue;
+                const engine::GuestCode release = info.pContext->pTextureRelease;
+                if (release == engine::GuestCode{}) continue;
                 const u64 textureId = ParseNumber(table.GetValue<const char*>(table.Find(table.ppNames[i])));
-                engine::CallCode<void>("vfx_texture_release", pRelease, textureId, info.userData);
+                CallTextureRelease(release, textureId, info.userData);
             }
         }
     }

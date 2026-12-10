@@ -5,6 +5,7 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_Job.h"
+#include "engine/engine_Resource.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_MessageQueue.h"
 #include "nn/os/os_Thread.h"
@@ -19,7 +20,30 @@ void Job::Execute() {
 void Job::TellGroup() {
     if (pGroup == nullptr) return;
     JobRunMessage::Info info = {tag, priority, static_cast<u8>(unk0a & Flag0a_Unk0)};
-    TellJobGroup(pGroup, info);
+    TellJobGroup(*pGroup, info);
+}
+
+void TellJobGroup(JobGroup& group, JobRunMessage::Info& info) {
+    if (static_cast<const JobFunctionGroup&>(group).IsFunctionGroup()) {
+        static_cast<JobFunctionGroup&>(group).Tell(info);
+    } else if (static_cast<const JobMemberGroup&>(group).IsMemberGroup() ||
+               static_cast<const ResourceLoadGroup&>(group).IsResourceLoadGroup()) {
+        // (the resource manager's groups: the engine's code calls their function, resource_load_group_tell, which is
+        // the member group's with the manager's members inlined)
+        static_cast<JobMemberGroup&>(group).Tell(info);
+    } else {
+        group.Tell(info);
+    }
+}
+
+void Job::Invoke() {
+    if (static_cast<const PoolJob*>(this)->RunsPool()) return static_cast<PoolJob*>(this)->Run();
+    DoInvoke();
+}
+
+void Job::Finish() {
+    if (static_cast<const PoolJob*>(this)->SettlesTicket()) return static_cast<PoolJob*>(this)->SettleTicket();
+    DoFinish();
 }
 
 void PoolJob::Run() {
@@ -27,9 +51,14 @@ void PoolJob::Run() {
     OnRun();
 }
 
+void PoolJob::OnRun() {
+    if (static_cast<const res::HandleJob*>(this)->ReleasesHandle()) return static_cast<res::HandleJob*>(this)->ReleaseHandle();
+    DoOnRun();
+}
+
 bool JobFunctionGroup::Tell(JobRunMessage::Info& info) {
-    if (pFunction == nullptr) return false;
-    return CallJobGroupFunction(pFunction, info);
+    if (function == GuestCode{}) return false;
+    return CallJobGroupFunction(function, info);
 }
 
 bool JobMemberGroup::Tell(JobRunMessage::Info& info) {
@@ -37,18 +66,17 @@ bool JobMemberGroup::Tell(JobRunMessage::Info& info) {
     const bool isVirtual = (adjustment & 1) != 0;
     if (!isVirtual && function == 0) return false;
     void* pThis = static_cast<u8*>(pObject) + (adjustment >> 1);
-    const void* pFunction = isVirtual ? *reinterpret_cast<void* const*>(*static_cast<const u8* const*>(pThis) + function)
-                                      : reinterpret_cast<const void*>(function);
-    return CallJobGroupMember(pFunction, pThis, info);
+    const GuestCode code{isVirtual ? *reinterpret_cast<const u64*>(*static_cast<const u8* const*>(pThis) + function) : function};
+    return CallJobGroupMember(code, pThis, info);
 }
 
 void Job::Complete(JobDoneResult& result) {
     JobRunMessage::Info info = {tag};
     pRunListener = nullptr;
     JobDoneMessage message = {s_JobDoneMessageVirtuals, static_cast<u8>((flags & Flag_Waited) != 0), this, &info};
-    if (void* pListener = pDoneListener; pListener != nullptr) {
+    if (JobDoneListener* pListener = pDoneListener; pListener != nullptr) {
         pDoneListener = nullptr;
-        TellDoneListener(pListener, result, message);
+        pListener->Tell(result, message);
     }
 }
 
@@ -185,7 +213,7 @@ void JobThread::Calc(u64 message) {
 
 void ResourceThread::Calc(u64 message) {
     if (message == Message_Physics) {
-        TellPhysicsMember(static_cast<const PhysicsSystem*>(pPhysicsSystem)->pUnk10);
+        static_cast<const PhysicsSystem*>(pPhysicsSystem)->pUnk10->TellResourceThread();
         nn::os::SignalLightEvent(&physicsEvent);
         return;
     }

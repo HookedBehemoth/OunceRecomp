@@ -69,7 +69,7 @@ TexData* StartReplace(TexResMgr& mgr, const TexNameKey& key, const TexRequest& r
         nn::os::UnlockMutex(&textures.mutex);
         return nullptr;
     }
-    if (textures.StartReplace(static_cast<sead::Heap*>(mgr.pDevice), key, description, reinterpret_cast<void*>(req.arg40)) &&
+    if (textures.StartReplace(static_cast<sead::Heap*>(mgr.pDevice), key, description, reinterpret_cast<ReplaceOwner*>(req.arg40)) &&
         req.arg40 == reinterpret_cast<u64>(&mgr.selfOwner)) {
         mgr.replacedBytes.fetch_add(description.imageSize);
     }
@@ -88,7 +88,7 @@ TextureFileLoadArg::TextureFileLoadArg(u8 secondRequest) {
     settings.unk18 = secondRequest;
     settings.unk1e = 0;
     settings.unk24 = 0x1000;
-    settings.pFactory = s_TextureLoadTarget;
+    settings.pFactory = &s_TextureLoadTarget;
 }
 
 TexData* TexResMgr::FindFallbackAlias(const TexNameKey& key) {
@@ -105,7 +105,7 @@ TexData* TexResMgr::FindFallbackAlias(const TexNameKey& key) {
         pName->copy(key.pName);
     }
     nn::os::UnlockMutex(&missingNamesMutex);
-    SendThreadMessage(pRetryThread, Message_Missing, Block_Blocking);
+    pRetryThread->SendMessage(Message_Missing, Block_Blocking);
     return pAlias;
 }
 
@@ -168,7 +168,7 @@ const char* TexResMgr::FindUnifiedName(const char* pName) const {
 }
 
 TextureRequestResult TexResMgr::Request(const TexRequest& req, u32 flags) {
-    if ((flags & RequestFlag_Retry) && IsMemberCallSet(retryCall)) return retryCall.Invoke(req);
+    if ((flags & RequestFlag_Retry) && retryCall.IsSet()) return retryCall.Invoke(req);
 
     const TexNameKey nameKey = TexNameKey::Make(req.pName);
     const TexNameKey fileKey = TexNameKey::Make(FindUnifiedName(req.pName));

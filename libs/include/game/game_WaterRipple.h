@@ -12,8 +12,8 @@ struct RmScene;
 
 namespace game {
 
-/// Shape data read by collider water/fluid ripple generation (extends gsys::PhysicsShape)
-struct ColliderShape {
+/// Shape data read by collider water/fluid ripple generation (a gsys::PhysicsShape)
+struct ColliderShape : gsys::PhysicsShape {
     const void* const* ppVtable = nullptr;   // +0x00
     u8 reserved08[8] = {};
     f32 scale = 1.0f;                        // +0x10
@@ -26,6 +26,14 @@ static_assert(NN_OFFSETOF(ColliderShape, scale) == 0x10);
 static_assert(NN_OFFSETOF(ColliderShape, pointA) == 0xc0);
 static_assert(NN_OFFSETOF(ColliderShape, pointB) == 0xcc);
 static_assert(NN_OFFSETOF(ColliderShape, boxCenterZ) == 0xd8);
+
+/// A box shape (Kind_Box): its radius, its default the game's (phys_box_shape_default_radius)
+struct GUEST_CLASS(vt_phys_shape_box) BoxColliderShape : ColliderShape {
+    /// The radius its half extents are kept at least as large as (less a margin)
+    GUEST_VIRTUAL_DEFAULT(0x38, phys_box_shape_default_radius, CalcDefaultRadius) f32 GetRadius() const;
+    /// The default: +0xcc (scaled unless it is the physics' box tolerance), clamped as a sphere's radius
+    f32 CalcDefaultRadius() const;
+};
 
 /// One body of a collider group
 struct ColliderGroupEntry {
@@ -98,7 +106,6 @@ static_assert(NN_OFFSETOF(AtkRippleTracker, segments) == 0x120);
 /// Engine helpers implemented by hrhost
 GUEST_CALL(phys_collider_group_find) ColliderGroup* FindColliderGroup(ColliderComponent& component, const char* pName);
 f32 GetAtkFluidVelocityScale(const AtkRippleParam& param);
-const void* GetDefaultBoxRadiusCode();
 gsys::RmScene* GetCurrentScene();
 
 }  // namespace game

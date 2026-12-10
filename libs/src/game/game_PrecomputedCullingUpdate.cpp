@@ -181,7 +181,7 @@ void PrecomputedCulling::FinishBoxFile() {
     if (load.Update() && !load.IsFailed() && load.IsReady()) {
         pBoxFile->useCount = 0;
         pBoxFile->status = PrecomputedCullingBoxFile::Status_Ready;
-        pBoxFile->pTable = static_cast<PrecomputedCullingBoxTable*>(load.pUnit->pResource);
+        pBoxFile->pTable = reinterpret_cast<PrecomputedCullingBoxTable*>(load.pUnit->pResource);
         if (pBoxFile->pTable != nullptr) {
             state = State_Loaded;
             return;

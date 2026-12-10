@@ -401,6 +401,10 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     GUEST_VIRTUAL(0x40) s32 FindBone(const char* const* ppName) const;   // -1: none
     GUEST_VIRTUAL(0x78) void CalcBoneWorldMatrix(nn::util::MatrixRowMajor4x3f* pOut, s32 bone) const;   // model_bone_world_matrix_get
     GUEST_VIRTUAL(0x190) f32 GetModelScale(u32 a, u32 b) const;
+    /// Its count of shape items (a model without shapes: of its own items), as the record loop reads it
+    GUEST_VIRTUAL_DEFAULT(0x1e8, model_shape_item_count, GetShapeItemCountOwn) u32 GetShapeItemCount() const;
+    /// The class's own: model_shape_item_count
+    u32 GetShapeItemCountOwn() const { return shapeCount; }
     Material* GetMaterial(s32 index) const {
         return ppMaterials ? ppMaterials[index] : (pMaterials + index);
     }
@@ -1303,6 +1307,52 @@ static_assert(NN_OFFSETOF(SetupShapeItem, pathFlags) == 0x54);
 static_assert(NN_OFFSETOF(SetupShapeItem, instanceCount) == 0x5c);
 static_assert(NN_OFFSETOF(SetupShapeItem, pShape) == 0x68);
 static_assert(NN_OFFSETOF(SetupShapeItem, pOcclusionQuery) == 0x80);
+
+/// Whether an engine object is of the class Kind (Kind::IsKind: the game's test of a slot of its vtable)
+template <typename Kind>
+bool IsOfKind(const void* pObject) {
+    return static_cast<const Kind*>(pObject)->IsKind();
+}
+
+// The engine's classes of shape item, each by its draw (+0x58): a model's shape, an instanced model's, a callback's (a
+// delegate in the engine), one its model draws (DrawOwnerItem)
+struct GUEST_CLASS(vt_shape_item) ShapeItemOfModel {
+    GUEST_VIRTUAL_IS(0x58, draw_occlusion_helper) bool IsKind() const;
+};
+struct GUEST_CLASS(vt_instanced_shape_item) ShapeItemOfInstances {
+    GUEST_VIRTUAL_IS(0x58, draw_occlusion_gated_b) bool IsKind() const;
+};
+struct GUEST_CLASS(vt_delegate_shape_item) ShapeItemOfCallback {
+    GUEST_VIRTUAL_IS(0x58, draw_shape) bool IsKind() const;
+};
+struct GUEST_CLASS(vt_owner_shape_item) ShapeItemOfOwner {
+    GUEST_VIRTUAL_IS(0x58, draw_owner_shape_item) bool IsKind() const;
+};
+
+// The models of the items their models draw (ShapeItemOfOwner), each by its item draw (+0x308): the scene's effects, a
+// render pipeline, a model without shapes whose item sets the blend state of the items after it, and those whose item
+// draws nothing (the third takes and drops a read lock)
+struct GUEST_CLASS(vt_effect_model) EffectsAsModel {
+    GUEST_VIRTUAL_IS(0x308, model_effect_draw) bool IsKind() const;
+};
+struct GUEST_CLASS(vt_pipeline_model) PipelineAsModel {
+    GUEST_VIRTUAL_IS(0x308, occl_grid_item_callback) bool IsKind() const;
+};
+struct GUEST_CLASS(vt_stub_model_blend) BlendStubModel {
+    GUEST_VIRTUAL_IS(0x308, model_stub_blend_draw) bool IsKind() const;
+};
+struct GUEST_CLASS(vt_stub_model_a) EmptyStubModelA {
+    GUEST_VIRTUAL_IS(0x308, model_stub_draw_nothing_a) bool IsKind() const;
+};
+struct GUEST_CLASS(vt_stub_model_b) EmptyStubModelB {
+    GUEST_VIRTUAL_IS(0x308, model_stub_draw_nothing_b) bool IsKind() const;
+};
+struct GUEST_CLASS(vt_stub_model_c) EmptyStubModelC {
+    GUEST_VIRTUAL_IS(0x308, model_stub_draw_nothing_c) bool IsKind() const;
+};
+struct GUEST_CLASS(vt_stub_model_d) EmptyStubModelD {
+    GUEST_VIRTUAL_IS(0x308, model_stub_draw_nothing_d) bool IsKind() const;
+};
 
 /// The class of an instanced model's items (it draws the visible instances)
 struct SetupInstancedShapeItem : SetupShapeItem {};

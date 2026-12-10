@@ -44,13 +44,13 @@ void WaitJob(Job& job) {
     job.pDoneListener = nullptr;
     JobRunMessage::Info info = {job.tag};
     JobRunMessage message = {s_JobRunMessageVirtuals, &job, &info};
-    if (void* pListener = job.pRunListener; pListener != nullptr) {
+    if (JobRunListener* pListener = job.pRunListener; pListener != nullptr) {
         job.pRunListener = nullptr;
-        TellRunListener(pListener, message);
+        pListener->Tell(message);
     }
     JobQueue* pRunner = job.pQueue;
     pRunner->Lock();
-    RunJob(job);
+    job.RunQueued();
     job.state = Job::State_Done;
     if ((job.flags & Job::Flag_Signals) != 0) {
         job.flags &= static_cast<u8>(~Job::Flag_Waited);

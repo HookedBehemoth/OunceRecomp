@@ -87,7 +87,7 @@ ResourceUnit* ResourceMgr::AllocateUnit(const UnitAllocArg& arg) {
             clear.priority = 0xc;
             clear.pThread = pLoadThread;
             clear.pQueue = nullptr;
-            clear.pGroup = clearCachesGroup;
+            clear.pGroup = &clearCachesGroup;
             clear.tag = reinterpret_cast<u64>(&tag);
             clear.pRunListener = nullptr;
             clear.pDoneListener = nullptr;
@@ -179,7 +179,7 @@ void ResourceUnit::Fill(const UnitDesc& desc) {
     unk06 = static_cast<u8>((unk06 & 0xfe) | (splits & 1));
     kind = pOwnHeap != nullptr ? Kind_OwnHeapA : Kind_NoHeap;
     s32 heapAlignment = desc.alignment;
-    if (heapAlignment == 0 && pOwnHeap != nullptr) heapAlignment = GetHeapAlignment(pOwnHeap);
+    if (heapAlignment == 0 && pOwnHeap != nullptr) heapAlignment = pOwnHeap->GetCopySize();
     alignment = heapAlignment;
     secondJobUsers = -static_cast<s32>(desc.isUnheld);
     if (desc.pHandle != nullptr) {
@@ -190,8 +190,8 @@ void ResourceUnit::Fill(const UnitDesc& desc) {
         flags05 |= Flag05_SelfHeld;
     }
     u8 scratch[0x48];   // (what the jobs are told with: a buffer of the caller's)
-    PrepareUnitJob(loadJob, scratch);
-    PrepareUnitJob(secondJob, scratch);
+    loadJob.Prepare(scratch);
+    secondJob.Prepare(scratch);
     if ((flags0c & Flag0c_Holds) != 0) {
         std::atomic_ref<s32>(holders).fetch_add(1, std::memory_order_relaxed);
         unk02 = 0;
@@ -258,10 +258,10 @@ void ResourceUnit::QueueRelease(engine::JobDoneResult& result, const engine::Job
     arg.priority = 0xd;
     arg.pThread = pMgr->pLoadThread;
     arg.pQueue = nullptr;
-    arg.pGroup = pMgr->releaseGroup;
+    arg.pGroup = &pMgr->releaseGroup;
     arg.tag = reinterpret_cast<u64>(this);
     arg.pRunListener = nullptr;
-    arg.pDoneListener = pMgr->releaseDoneListener;
+    arg.pDoneListener = &pMgr->releaseDoneListener;
     arg.pName = "ClearCache";
     arg.pHandle = nullptr;
     arg.pLabel = engine::pEmptyString;
@@ -300,7 +300,7 @@ void ResourceUnit::RaisePriority(engine::JobQueue* pLoadQueue, engine::JobQueue*
     pQueue->Unlock();
 }
 
-void ResourceUnit::TakeHeap(u8 newPriority, sead::Heap* pHeap, const Handle* pPack) {
+void ResourceUnit::TakeHeap(u8 newPriority, UnitHeap* pHeap, const Handle* pPack) {
     const s32 holderCount = holders;
     if (pHeap != nullptr && holderCount != 1) {
         s_pResourceMgr->pHeapPool->Free(pHeap);
@@ -316,7 +316,7 @@ void ResourceUnit::TakeHeap(u8 newPriority, sead::Heap* pHeap, const Handle* pPa
     } else if ((kind | 2) == Kind_MakesHeap) {
         nn::os::LockMutex(&s_UnitHeapMutex);
         if (kind == Kind_MakesHeap) {
-            pOwnHeap = MakeOwnHeap(pHeap, pOwnHeap, alignment);
+            pOwnHeap = pHeap->MakeCopy(pOwnHeap, static_cast<u64>(alignment));
             kind = pOwnHeap != nullptr ? Kind_OwnHeapB : Kind_NoOwnHeap;
             nn::os::UnlockMutex(&s_UnitHeapMutex);
             s_pResourceMgr->pHeapPool->Free(pHeap);
@@ -364,7 +364,7 @@ void ResourceUnit::SubmitSecondJob(u8 newPriority, bool isLoaded, const Handle* 
             arg.priority = newPriority;
             arg.pThread = nullptr;
             arg.pQueue = pQueue;
-            arg.pGroup = pMgr->secondJobGroup;
+            arg.pGroup = &pMgr->secondJobGroup;
             arg.tag = reinterpret_cast<u64>(this);
             arg.pRunListener = nullptr;
             arg.pDoneListener = nullptr;
@@ -376,8 +376,8 @@ void ResourceUnit::SubmitSecondJob(u8 newPriority, bool isLoaded, const Handle* 
     pQueue->Unlock();
 }
 
-Resource* LoadPackResource(Handle& handle, const sead::SafeString& path, const LoadArg* pArg, s32* pStatus) {
-    void* pResource = handle.Load(path, pArg, pStatus);
+PackResource* LoadPackResource(Handle& handle, const sead::SafeString& path, const LoadArg* pArg, s32* pStatus) {
+    Resource* pResource = static_cast<Resource*>(handle.Load(path, pArg, pStatus));
     return pResource != nullptr ? CastPackResource(pResource) : nullptr;
 }
 
@@ -499,7 +499,7 @@ s32 UnitTable::FindOrAllocate(UnitRequest& request) {
     // the file in the pack: by its path in the pack, else by the label
     if ((settings.unk19[2] & 1) == 0 && settings.pPack != nullptr) {
         const Handle* pPack = settings.pPack;
-        Resource* pPackResource = static_cast<Resource*>(pPack->pUnit->pResource);
+        PackResource* pPackResource = static_cast<PackResource*>(pPack->pUnit->pResource);
         const char* pName = arg.pLabel;
         PathBuffer packPath;
         packPath.pString = packPath.buffer;
@@ -588,7 +588,7 @@ s32 UnitTable::FindOrAllocate(UnitRequest& request) {
         unk84 = 2;
         alignment = 0;
     }
-    if (alignment == 0) alignment = settings.pHeap != nullptr ? GetHeapAlignment(settings.pHeap) : 0;
+    if (alignment == 0) alignment = settings.pHeap != nullptr ? settings.pHeap->GetCopySize() : 0;
 
     u8 settlesSecond = 0;
     if (settings.unk1f == 1 && (noSetUp & 1) == 0 && s_pResourceMgr->pSecondQueue != nullptr) {
@@ -643,10 +643,10 @@ s32 UnitTable::FindOrAllocate(UnitRequest& request) {
     jobArg.priority = jobPriority;
     jobArg.pThread = pOwner->pLoadThread;
     jobArg.pQueue = nullptr;
-    jobArg.pGroup = pOwner->unitLoadGroup;
+    jobArg.pGroup = &pOwner->unitLoadGroup;
     jobArg.tag = reinterpret_cast<u64>(pUnit);
-    jobArg.pRunListener = pOwner->unitLoadRunListener;
-    jobArg.pDoneListener = pOwner->unitLoadDoneListener;
+    jobArg.pRunListener = &pOwner->unitLoadRunListener;
+    jobArg.pDoneListener = &pOwner->unitLoadDoneListener;
     pUnit->pPath[pUnit->pathCapacity - 1] = '\0';
     jobArg.pName = pUnit->pPath;
     engine::QueueJob(pUnit->loadJob, jobArg);
@@ -667,7 +667,7 @@ bool ResourceMgr::RunLoadJob(engine::JobRunMessage::Info& info) {
     if (pHandle != nullptr) pHandle->status = answer;
     // (2..4: the unit took the request's heap)
     if (static_cast<u32>(answer) < 5) return true;
-    sead::Heap* pHeap = request.request.settings.pHeap;
+    UnitHeap* pHeap = request.request.settings.pHeap;
     if (pHeap == nullptr) return true;
     if (pHeapPool->Free(pHeap)) request.request.settings.pHeap = nullptr;
     return true;
@@ -685,10 +685,10 @@ void ResourceMgr::SubmitUnloads() {
     arg.priority = kUnloadPriority;
     arg.pThread = pLoadThread;
     arg.pQueue = nullptr;
-    arg.pGroup = unitUnloadGroup;
+    arg.pGroup = &unitUnloadGroup;
     arg.tag = 0;
     arg.pRunListener = nullptr;
-    arg.pDoneListener = unloadUnitDoneListener;
+    arg.pDoneListener = &unloadUnitDoneListener;
     arg.pName = "Unload";
     // the units queued when it began, at most
     const s32 queued = static_cast<s32>(tail - head);

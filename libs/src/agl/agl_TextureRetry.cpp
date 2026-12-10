@@ -86,7 +86,7 @@ void TexResMgr::OnRetryMessage(sead::Thread* /*pThread*/, s64 message) {
         retryBusy.store(0);
         if (result.status != 0) nn::os::SleepThread(nn::os::ConvertToTimeSpan(nn::os::Tick{s_TickFrequency / 1000}));
     }
-    if (missingNamesCount != 0) SendThreadMessage(pRetryThread, Message_Missing, Block_Blocking);
+    if (missingNamesCount != 0) pRetryThread->SendMessage(Message_Missing, Block_Blocking);
 }
 
 }  // namespace agl

@@ -45,8 +45,23 @@ private:
 /// slot the game's own
 class GUEST_CLASS(vt_sead_heap_a, vt_sead_heap_b) Heap {
 public:
+    /// destroy: its memory given back to its parent
+    GUEST_VIRTUAL(0x20) void Destroy();
+    /// adjust: shrunk to what it holds; its size after
+    GUEST_VIRTUAL(0x28) u64 Adjust();
     /// tryAlloc: null when it is full
     GUEST_VIRTUAL(0x30) void* TryAlloc(usize size, s32 alignment);
+    /// free: the block back to it
+    GUEST_VIRTUAL(0x38) void Free(void* pMemory);
+    /// Its size (+0x30)
+    GUEST_VIRTUAL(0x78) u64 GetSize() const;
+    /// getMaxAllocatableSize: the largest block one allocation at the alignment could get
+    GUEST_VIRTUAL(0x90) u64 GetMaxAllocatableSize(s32 alignment);
+    /// isInside: whether the address is in its memory
+    GUEST_VIRTUAL(0xa0) bool IsInside(const void* pAddress);
+    /// Destroyed (its destructor) and its memory given back to its parent heap when that can take it (the parent's
+    /// virtual +0x40 with the start and the alignment); the parent's answer, 0 when it cannot
+    GUEST_VIRTUAL(0xf0) u64 DestroyToParent(s32 alignment);
 };
 /// The game's aligned_alloc (what sead allocates with before the heap manager is made)
 GUEST_CALL(heap_aligned_alloc) void* AlignedAlloc(s64 alignment, usize size);

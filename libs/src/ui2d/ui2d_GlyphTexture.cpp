@@ -6,7 +6,6 @@
 #include <vector>
 
 #include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace ui2d {
@@ -21,10 +20,6 @@ constexpr u32 kTextureFlags = 0x44;     // an image, linear
 constexpr s32 kStrideAlignment = 0x80;
 constexpr u64 kMemoryAlignment = 0x1000;
 constexpr s32 kMemoryKind = 2;
-constexpr usize kVirtual_Allocate = 0x18 / 8;
-constexpr usize kVirtual_Free = 0x28 / 8;
-constexpr usize kVirtual_Register = 0x10 / 8;
-constexpr usize kVirtual_Unregister = 0x18 / 8;
 constexpr u8 kFull = 0xff;
 
 }  // namespace
@@ -56,7 +51,7 @@ void GlyphTexture::Make(const MakeInfo& info) {
         u64 align = 0;
         nn::gfx::Texture::CalcSizes(info.pDevice, desc, nullptr, &align);
         const u64 size = (static_cast<u64>(static_cast<s64>(width) * height) + kMemoryAlignment - 1) & ~(kMemoryAlignment - 1);
-        poolOffset = engine::CallVirtual<s64>("ui_memory_allocate", kVirtual_Allocate, info.memory.pAllocator, &pPool, kMemoryKind, static_cast<u64>(size), align, static_cast<u64>(info.memory.arguments[0]), static_cast<u64>(info.memory.arguments[1]));
+        poolOffset = info.memory.pAllocator->Allocate(&pPool, kMemoryKind, size, align, info.memory.arguments[0], info.memory.arguments[1]);
         if (poolOffset < 0) return;
     }
     nn::gfx::Texture::Init(texture.GetStorage(), info.pDevice, desc, *static_cast<void**>(pPool), poolOffset);
@@ -71,7 +66,7 @@ void GlyphTexture::Make(const MakeInfo& info) {
     nn::gfx::TextureView::SetTarget(view.GetStorage(), kTarget_2D);
     view.SetInitialized(texture.GetNvnTexture());
 
-    engine::CallVirtual<void>("ui_texture_register", kVirtual_Register, info.memory.pRegistrar, &slot, &view);
+    info.memory.pRegistrar->Register(&slot, &view);
     x = info.x;
     y = info.y;
     rowHeight = info.rowHeight;
@@ -82,14 +77,14 @@ void GlyphTexture::End(const EndInfo& info) {
     pTexels = nullptr;
     width = 0;
     height = 0;
-    engine::CallVirtual<void>("ui_texture_register", kVirtual_Unregister, info.memory.pRegistrar, &slot, &view);
+    info.memory.pRegistrar->Unregister(&slot, &view);
     view.Finalize();
     if (texture.IsInitialized()) {
         nn::gfx::Texture::Finalize(texture.GetNvnTexture());
         texture.SetFinalized();
     }
     if (pPool == nullptr) return;
-    engine::CallVirtual<void>("ui_memory_free", kVirtual_Free, info.memory.pAllocator, pPool, static_cast<s64>(poolOffset), kMemoryKind, static_cast<u64>(info.memory.arguments[0]), static_cast<u64>(info.memory.arguments[1]));
+    info.memory.pAllocator->Free(pPool, poolOffset, kMemoryKind, info.memory.arguments[0], info.memory.arguments[1]);
     pPool = nullptr;
     poolOffset = -1;
 }

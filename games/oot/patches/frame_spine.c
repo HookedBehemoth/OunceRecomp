@@ -114,10 +114,6 @@ void *hr_engine_heap_alloc(uint64_t size, void *heap, int32_t align) { return (v
 GUEST_FN(0x80399ca0, none, proc_link_use, as(x8, void *, out), as(x0, const void *, link));
 void hr_engine_proc_link_use(void *out, const void *link) { proc_link_use(out, link); }
 
-
-/* ---- the game's virtual functions (code: the pointer from the object's table, a host function) */
-GUEST_FN_PTR(p_delegate_invoke, none, as(x0, const void *, delegate), as(x1, const void *, argument));
-#define CODE(p) ((uint64_t)(uintptr_t)(p))
 uint32_t hr_host_is_depth_of_field_wanted(void) { return setting_bool(SET_DEPTH_OF_FIELD) ? 1 : 0; }
 uint32_t hr_host_is_bloom_wanted(void) { return setting_bool(SET_BLOOM) ? 1 : 0; }
 float oot_sun_shadow_scale(void);   /* graphics.c */
@@ -136,7 +132,6 @@ uint32_t oot_display_refresh(uint64_t config);
 uint32_t hr_host_display_refresh_wanted(void *settings) { return oot_display_refresh(ARG(settings)); }
 uint64_t hr_host_window_frame_size(void) { return oot_window_frame_size(); }
 float hr_host_sun_shadow_scale(void) { return oot_sun_shadow_scale(); }
-void hr_engine_delegate_invoke(void *code, const void *delegate, const void *argument) { p_delegate_invoke(CODE(code), delegate, argument); }
 /* (while libs' version is compared, the game's has updated the object already) */
 /* (while libs' version is compared, the game's has told the listener already) */
 
@@ -432,37 +427,9 @@ void frame_spine_init(void) {
     a.pObserverNothing = (void *)CODE_PTR(f_observer_nothing);
     a.pVfxNothingA = (void *)CODE_PTR(f_vfx_nothing_a);
     a.pVfxNothingB = (void *)CODE_PTR(f_vfx_nothing_b);
-    a.pDirectCameraUpdate = (void *)CODE_PTR(f_cascade_camera_update);
     a.pNotBoundA = (void *)CODE_PTR(f_not_bound_a);
     a.pNotBoundB = (void *)CODE_PTR(f_not_bound_b);
     a.pNotBoundC = (void *)CODE_PTR(f_not_bound_c);
-    a.pStubShapeCount = (void *)CODE_PTR(f_stub_shape_count);
-    a.pStubBlendDraw = (void *)CODE_PTR(f_stub_blend_draw);
-    a.pStubNothingA = (void *)CODE_PTR(f_stub_nothing_a);
-    a.pStubNothingB = (void *)CODE_PTR(f_stub_nothing_b);
-    a.pStubNothingC = (void *)CODE_PTR(f_stub_nothing_c);
-    a.pStubNothingD = (void *)CODE_PTR(f_stub_nothing_d);
-    a.pGfxShaderBinaryPoolInit = (void *)CODE_PTR(f_gfx_shader_binary_pool_init);
-    a.pGfxShaderInitialize = (void *)CODE_PTR(f_gfx_shader_initialize);
-    a.pGfxShaderFinalize = (void *)CODE_PTR(f_gfx_shader_finalize);
-    a.pVfxTextureInit = (void *)CODE_PTR(f_gfx_texture_initialize);
-    a.pVfxTextureViewInfoDefault = (void *)CODE_PTR(f_texview_info_default);
-    a.pVfxTextureViewInit = (void *)CODE_PTR(f_gfx_texture_view_initialize);
-    a.pVfxTextureFinalize = (void *)CODE_PTR(f_texdata_finalize_texture);
-    a.pVfxTextureViewFinalize = (void *)CODE_PTR(f_texdata_finalize_view);
-    a.pProcLinkCopy = (void *)CODE_PTR(f_event_copy_link);
-    a.pProcLinkAcquire = (void *)CODE_PTR(f_event_acquire_link);
-    a.pProcLinkRelease = (void *)CODE_PTR(f_event_release_link);
-    a.pAnimationName = (void *)CODE_PTR(f_vfx_blur_animation_name);
-    a.pMatrixSlerp = (void *)CODE_PTR(f_math_matrix34_slerp);
-    a.pFrameHeapCreate = (void *)CODE_PTR(f_frame_heap_create);
-    a.pQueryContextInit = (void *)CODE_PTR(f_shape_query_context_init);
-    a.pQueryContextEnd = (void *)CODE_PTR(f_shape_query_context_end);
-    a.pEmissionRayCast = (void *)CODE_PTR(f_vfx_emission_ray_cast);
-    a.pXLinkEmit = (void *)CODE_PTR(f_xlink_emit_event);
-    a.pEffectModelRequest = (void *)CODE_PTR(f_res_effect_model_request);
-    a.pEffectModelCreate = (void *)CODE_PTR(f_model_effect_model_create);
-    a.pEffectModelRelease = (void *)CODE_PTR(f_model_effect_model_release);
 #define ENGINE_ADDRESS(name) \
     if (!a.name) hos_fatal(NULL, "frame spine: engine::Addresses::%s is not filled (engine_CallList.h's row without its line here)", #name);
     ENGINE_ADDRESS_LIST(ENGINE_ADDRESS)

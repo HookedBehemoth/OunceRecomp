@@ -314,12 +314,10 @@ void RenderTarget::Show(const TextureData& newTexture, u32 newLevel, u32 newLaye
 }
 
 void RenderTarget::TellTextureChanged() {
-    constexpr usize kVirtual_TextureChanged = 0x10 / 8;
-    void* pCode = engine::GetVirtual(this, kVirtual_TextureChanged);
-    if (pCode == hr_pColorTextureChanged) {
+    if (static_cast<const RenderTargetColor*>(this)->HasOwnTextureChanged()) {
         const bool isMultisample = texture.shape.type == DynamicTextureShape::Type_2dMultisample;
         flags = static_cast<u8>((flags & ~Flag_Multisample) | (isMultisample ? Flag_Multisample : 0));
-    } else if (pCode == hr_pDepthTextureChanged) {
+    } else if (static_cast<const RenderTargetDepth*>(this)->HasOwnTextureChanged()) {
         constexpr u32 kDeviceInfo_ZcullAlignment = 0x36;
         auto* pDepth = static_cast<RenderTargetDepth*>(this);
         pDepth->zcullAlignment = nn::gfx::GetResourceBackend().GetDeviceInteger(GetGraphicsDevice().pGfxDevice, kDeviceInfo_ZcullAlignment);

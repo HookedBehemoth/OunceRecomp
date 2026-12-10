@@ -1608,9 +1608,6 @@ __attribute__((weak)) bool GetGameDataBool(const NamedFlagTable&, bool* pOut, u3
     *pOut = false;
     return false;
 }
-__attribute__((weak)) const nn::util::Float4& FoliageWindSource::GetWind(s32 index) const {   // DEVIATION(foliage-weak-defaults)
-    return GetOwnWind(index);
-}
 __attribute__((weak)) const TiledCacheSettings& GetTiledCacheSettings() {   // DEVIATION(foliage-unbound-defaults)
     static const TiledCacheSettings s_Settings{};
     return s_Settings;

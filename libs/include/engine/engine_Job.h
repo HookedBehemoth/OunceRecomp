@@ -19,8 +19,11 @@ namespace engine {
 
 struct Job;
 struct JobArg;
+struct JobDoneListener;
+struct JobGroup;
 struct JobPool;
 struct JobQueue;
+struct JobRunListener;
 struct JobThread;
 struct JobTicket;
 
@@ -59,8 +62,9 @@ struct JobThreadState {
 };
 static_assert(sizeof(JobThreadState) == 4);
 
-/// The engine's threads that run a queue's jobs (sead::Thread's: a message queue, its quit message and state)
-struct JobThread {
+/// The engine's threads that run a queue's jobs (sead::Thread's: a message queue, its quit message and state); their
+/// virtual functions are the game's
+struct GUEST_CLASS(vt_job_thread, vt_res_thread) JobThread {
     static constexpr u64 Message_Wake = 1;          // what a queue sends its threads when a job is queued
     static constexpr u64 Message_Pause = 2;         // its loop stops and takes no jobs until Message_Resume
     static constexpr u64 Message_Resume = 3;
@@ -98,9 +102,9 @@ struct JobThread {
     /// Whether a wake would reach it: it takes wakes and has none (nor message 2 or 3, nor its quit message)
     GUEST_REPLACE(job_thread_is_wakeable) /// pending (f_801c26c0)
     bool IsWakeable() const;
-    /// Sends it the message, without blocking when blockType is 1 (virtual +0x10; the engine's: sead::Thread's,
-    /// SendThreadMessage, which the engine's code runs inline when the table has it); whether it was sent
-    bool SendMessage(u64 message, s32 blockType);
+    /// Sends it the message, without blocking when blockType is 1 (the engine's: sead::Thread's, SendThreadMessage,
+    /// which the engine's code runs inline when the table has it); whether it was sent
+    GUEST_VIRTUAL_DEFAULT(0x10, sead_thread_send_message, SendThreadMessage) bool SendMessage(u64 message, s32 blockType);
     /// sead::Thread's send: none of message 0, while it quits or has terminated, nor of its quit message; else put
     /// on its message queue, waiting for room unless blockType is nonzero (then whether there was room)
     GUEST_REPLACE(sead_thread_send_message) /// (sead_thread_send_message)
@@ -116,11 +120,18 @@ static_assert(offsetof(JobThread, yieldInterval) == 0xe0);
 static_assert(offsetof(JobThread, pauseEvent) == 0x108);
 static_assert(offsetof(JobThread, pQueue) == 0x118);
 
+/// What a resource thread's message 4 tells (the physics system's member +0x10); its virtual function is the game's
+struct GUEST_CLASS(vt_phys_resource_member) PhysicsResourceMember {
+    /// Told on a resource thread: the physics world's work for the thread done under its lock (+0x48, +0x50); whether
+    /// it did any
+    GUEST_VIRTUAL(0x20) bool TellResourceThread();
+};
+
 /// The physics system the engine keeps (engine::pPhysicsSystem, engine_Calls.h; gsys's PhysicsWorld is its object): a
 /// resource thread's message 4 tells its member +0x10
 struct PhysicsSystem {
     u8 unk00[0x10];
-    void* pUnk10;   // +0x10: told by a resource thread's message 4 (its virtual function +0x20)
+    PhysicsResourceMember* pUnk10;   // +0x10: told by a resource thread's message 4
 };
 
 /// The resource system's threads ("Resource Control", "Resource Memory", "ARes Loading"): a queue thread with a
@@ -135,9 +146,6 @@ struct ResourceThread : JobThread {
     void Calc(u64 message);
 };
 static_assert(offsetof(ResourceThread, physicsEvent) == 0x140);
-
-/// Tells the physics system's member (its virtual function +0x20)
-void TellPhysicsMember(void* pMember);
 
 /// A place in a queue's list: a job, and the list's link offset
 struct JobCursor {
@@ -171,7 +179,7 @@ struct JobPush {
 static_assert(sizeof(JobPush) == 0x10);
 
 /// A queue of jobs and the threads that run them; its lock is virtual (the engine's: a mutex at +0xb0)
-struct JobQueue {
+struct GUEST_CLASS(vt_job_queue) JobQueue {
     static constexpr u8 Flag_GuardsThreads = 1 << 0;   // flags: its thread lists read under a second hold of its lock
     static constexpr u8 Flag_MovesLevel = 1 << 2;      // the threads' level follows the queue's first job
 
@@ -192,11 +200,10 @@ struct JobQueue {
     JobPicker* pPicker;                        // +0xa8: picks among the first slot's jobs (null: its first)
     nn::os::MutexType mutex;                   // +0xb0: the engine's queue's lock
 
-    /// Takes the queue's lock (virtual +0x20; the engine's: LockOwn, which the engine's code runs inline when the
-    /// table has it)
-    void Lock();
-    /// Lets the queue's lock go (virtual +0x28; the engine's: UnlockOwn, the same)
-    void Unlock();
+    /// Takes the queue's lock (the engine's: LockOwn, which the engine's code runs inline when the table has it)
+    GUEST_VIRTUAL_DEFAULT(0x20, job_queue_lock_own, LockOwn) void Lock();
+    /// Lets the queue's lock go (the engine's: UnlockOwn, the same)
+    GUEST_VIRTUAL_DEFAULT(0x28, job_queue_unlock_own, UnlockOwn) void Unlock();
     GUEST_REPLACE(job_queue_lock_own) /// The engine's queue's lock: its mutex (job_queue_lock_own)
     void LockOwn();
     GUEST_REPLACE(job_queue_unlock_own) /// Lets it go (job_queue_unlock_own)
@@ -256,8 +263,9 @@ static_assert(offsetof(JobQueue, mutex) == 0xb0);
 struct JobDoneResult;
 struct JobDoneMessage;
 
-/// A job's base (0x88 bytes; the jobs the queue makes are larger)
-struct Job {
+/// A job's base (0x88 bytes; the jobs the queue makes are larger); its virtual functions are the game's (the engine's
+/// job, a pool's job classes)
+struct GUEST_CLASS(vt_job, vt_job_pool, vt_res_handle_job) Job {
     static constexpr u8 State_Done = 1;       // state: 0 or 1 settled, State_Settling settling, the others busy
     static constexpr u8 State_Queued = 2;     // (also: about to run on a queue thread that submitted it)
     static constexpr u8 State_Taken = 3;      // taken off the queue by a thread
@@ -277,29 +285,40 @@ struct Job {
     u8 unk0a;
     u8 state;                           // +0x0b
     u8 unk0c[0x10 - 0x0c];
-    void* pGroup;                       // +0x10: its description's
+    JobGroup* pGroup;                   // +0x10: its description's
     u64 tag;                            // +0x18: given to its run listener
     JobQueue* pQueue;                   // +0x20: the queue that runs it
     JobThread* pThread;                 // +0x28: the thread that runs it
-    void* pDoneListener;                // +0x30: told once that it ran (its virtual function 0, a JobDoneMessage)
-    void* pRunListener;                 // +0x38: told once that it runs (its virtual function 0, a JobRunMessage)
+    JobDoneListener* pDoneListener;     // +0x30: told once that it ran (a JobDoneMessage)
+    JobRunListener* pRunListener;       // +0x38: told once that it runs (a JobRunMessage)
     sead::ListNode queueNode;           // +0x40: in its queue's list (the queue's link offset)
     u8 unk50[0x70 - 0x50];
     nn::os::LightEventType doneEvent;   // +0x70: signalled once it has run
     u8 unk7c[0x80 - 0x7c];
     const char* pName;                  // +0x80
 
-    /// Fills the job from the description (virtual +0x28)
-    void Fill(const JobArg& arg);
-    /// Its work (virtual +0x30; the engine's code runs PoolJob::Run and TellGroup inline when the table has them)
+    /// Told it was allocated (a unit's jobs, with a scratch buffer of the caller's; the engine's answers true)
+    GUEST_VIRTUAL(0x20) bool Prepare(void* pScratch);
+    /// Fills the job from the description
+    GUEST_VIRTUAL(0x28) void Fill(const JobArg& arg);
+    /// Its work: DoInvoke, with PoolJob::Run run inline when the table has it (as the engine's code does)
     void Invoke();
+    /// Its work (the engine's code runs TellGroup inline when the table has it)
+    GUEST_VIRTUAL_DEFAULT(0x30, job_tell_group, TellGroup) void DoInvoke();
     /// The work of a job that only tells its group: the group (when it has one) told its tag, priority and
     GUEST_REPLACE(job_tell_group) /// Flag0a_Unk0 (job_tell_group)
     void TellGroup();
-    /// After its work, under its queue's lock (virtual +0x38)
-    void OnInvoked();
-    /// Its settle's own part (virtual +0x40; a pool's job's: PoolJob::SettleTicket)
+    /// After its work, under its queue's lock
+    GUEST_VIRTUAL(0x38) void OnInvoked();
+    /// Its settle's own part: DoFinish, with a pool's job's (PoolJob::SettleTicket) run inline when the table has it
     void Finish();
+    /// Its settle's own part (the engine's empty one skipped when the table has it)
+    GUEST_VIRTUAL_DEFAULT(0x40, job_finish_none, FinishNone) void DoFinish();
+    /// The engine's job's: nothing (job_finish_none)
+    void FinishNone() {}   // engine: empty (f_836ea180)
+    /// Run by a waiter that took it off its queue still queued (WaitJob), after its run listener was told: the engine's
+    /// job's does nothing; a pool's job's runs its +0x60, sets its ticket's state 3 and gives the job back to its pool
+    GUEST_VIRTUAL(0x48) void RunQueued();
     GUEST_REPLACE(job_execute) /// Its work, then running (job_execute)
     void Execute();
     /// Its done listener told (once) that it ran; the listener may submit it again (the result's isResubmitted): it is
@@ -377,7 +396,7 @@ static_assert(offsetof(JobEvent, event) == 0x20);
 static_assert(sizeof(JobEvent) == 0x30);
 
 /// A job of a pool (made from a description): back on its pool once its ticket has settled
-struct PoolJob : Job {
+struct GUEST_CLASS(vt_job_pool, vt_res_handle_job) PoolJob : Job {
     JobPool* pPool;        // +0x88
     JobTicket* pTicket;    // +0x90: the ticket it is tied to, while it is
 
@@ -388,9 +407,17 @@ struct PoolJob : Job {
     void SettleTicket();
     GUEST_REPLACE(job_pool_run) /// Its work (virtual +0x30): its group told (TellGroup), then its own part (OnRun) (job_pool_run)
     void Run();
-    /// Its own part of the work (virtual +0x50; the engine's code runs res::HandleJob::ReleaseHandle inline when the
-    /// table has it, and skips the engine's empty one)
+    /// Its own part of the work: DoOnRun, with res::HandleJob::ReleaseHandle run inline when the table has it (as the
+    /// engine's code does)
     void OnRun();
+    /// Its own part of the work (the engine's empty one skipped when the table has it)
+    GUEST_VIRTUAL_DEFAULT(0x50, job_on_run_none, OnRunNone) void DoOnRun();
+    /// The engine's empty one (job_on_run_none)
+    void OnRunNone() {}   // engine: empty (f_83bb4540)
+    /// Whether the job's work is a pool job's, Run (a class test, as the engine's code makes it on any job)
+    GUEST_VIRTUAL_IS(0x30, job_pool_run) bool RunsPool() const;
+    /// Whether the job's settle's own part is a pool job's, SettleTicket (the same)
+    GUEST_VIRTUAL_IS(0x40, job_settle_ticket) bool SettlesTicket() const;
 };
 static_assert(offsetof(PoolJob, pPool) == 0x88);
 static_assert(offsetof(PoolJob, pTicket) == 0x90);
@@ -458,10 +485,10 @@ struct JobArg {
     u8 unk0c[4] = {};
     JobThread* pThread = nullptr;    // +0x10: the thread whose queue runs it, when pQueue is null
     JobQueue* pQueue = nullptr;      // +0x18: (the submit sets it from pThread)
-    void* pGroup = nullptr;          // +0x20: the job's
+    JobGroup* pGroup = nullptr;      // +0x20: the job's
     u64 tag = 0;                     // +0x28: the job's
-    void* pRunListener = nullptr;    // +0x30: the job's
-    void* pDoneListener = nullptr;   // +0x38: the job's
+    JobRunListener* pRunListener = nullptr;     // +0x30: the job's
+    JobDoneListener* pDoneListener = nullptr;   // +0x38: the job's
     const char* pName = nullptr;     // +0x40
 };
 static_assert(offsetof(JobArg, priority) == 0x0b);
@@ -479,10 +506,37 @@ struct JobSubmit {
 };
 static_assert(sizeof(JobSubmit) == 0x18);
 
-/// A job group that calls a function with the group's message (the engine's function delegate)
-struct JobFunctionGroup {
+/// What a job tells (its group: the engine's delegates of the message, bool (JobRunMessage::Info&)); its virtual
+/// function is the game's (the function delegate's, the member function delegates', the resource manager's load group)
+struct GUEST_CLASS(vt_job_function_group, vt_job_member_group, vt_job_member_delegate) JobGroup {
     const void* pVirtuals;
-    void* pFunction;   // +0x08: called with the message (bool (JobRunMessage::Info*)); null: none
+
+    /// Told the message: its answer
+    GUEST_VIRTUAL(0x0) bool Tell(JobRunMessage::Info& info);
+};
+
+/// What a job's run listener is (the engine's function delegate of the message); its virtual function is the game's
+struct GUEST_CLASS(vt_job_run_function) JobRunListener {
+    const void* pVirtuals;
+
+    /// Told that the job runs
+    GUEST_VIRTUAL(0x0) void Tell(JobRunMessage& message);
+};
+
+/// What a job's done listener is (the resource manager's: its units' load jobs'); its virtual function is the game's
+struct GUEST_CLASS(vt_res_unit_done_listener) JobDoneListener {
+    const void* pVirtuals;
+
+    /// Told that the job ran: the result's isResubmitted set when it submitted the job again
+    GUEST_VIRTUAL(0x0) void Tell(JobDoneResult& result, JobDoneMessage& message);
+};
+
+/// A job group that calls a function with the group's message (the engine's function delegate)
+struct GUEST_CLASS(vt_job_function_group) JobFunctionGroup : JobGroup {
+    /// Whether a group is of this class (a class test, as the engine's code makes it on any group)
+    GUEST_VIRTUAL_IS(0x0, job_function_group_tell) bool IsFunctionGroup() const;
+
+    GuestCode function;   // +0x08: called with the message (bool (JobRunMessage::Info*)); 0: none
 
     GUEST_REPLACE(job_function_group_tell) /// Its function called with the message; false without one (its virtual function 0, job_function_group_tell)
     bool Tell(JobRunMessage::Info& info);
@@ -490,8 +544,10 @@ struct JobFunctionGroup {
 static_assert(sizeof(JobFunctionGroup) == 0x10);
 
 /// A job group that calls a member function of an object (the engine's member function delegate)
-struct JobMemberGroup {
-    const void* pVirtuals;
+struct GUEST_CLASS(vt_job_member_group) JobMemberGroup : JobGroup {
+    /// Whether a group is of this class (a class test, as the engine's code makes it on any group)
+    GUEST_VIRTUAL_IS(0x0, job_member_group_tell) bool IsMemberGroup() const;
+
     void* pObject;     // +0x08: null: none
     u64 function;      // +0x10: the function, or (adjustment bit 0) its offset in the object's table
     s64 adjustment;    // +0x18: the object's offset, twice; bit 0: the function is virtual
@@ -501,6 +557,13 @@ struct JobMemberGroup {
     bool Tell(JobRunMessage::Info& info);
 };
 static_assert(sizeof(JobMemberGroup) == 0x20);
+
+/// The resource manager's member groups (their function resource_load_group_tell: the member group's, the manager's
+/// members inlined)
+struct GUEST_CLASS(vt_res_load_group) ResourceLoadGroup : JobMemberGroup {
+    /// Whether a group is of this class (a class test, as the engine's code makes it on any group)
+    GUEST_VIRTUAL_IS(0x0, resource_load_group_tell) bool IsResourceLoadGroup() const;
+};
 
 /// Fills the job (or one taken from the pool) from its description, ties it to the ticket and queues it; a waited
 /// one has run on return (run here when this thread is one of its queue's). A job that cannot be queued goes back on
@@ -515,21 +578,22 @@ GUEST_REPLACE(job_run_on_thread) void RunJobOnThread(Job& job, JobThread& thread
 
 // ---- engine calls ----
 
-/// Runs the job (its virtual function +0x48)
-void RunJob(Job& job);
-/// Tells the job's run listener (its virtual function 0)
-void TellRunListener(void* pListener, JobRunMessage& message);
-/// Tells the job's done listener (its virtual function 0)
-void TellDoneListener(void* pListener, JobDoneResult& result, JobDoneMessage& message);
-/// The job as a pool's job, or null (its class check: virtual function 0)
+/// The job as a pool's job (its class check, Job::CastTo, against the class's description, made at its first use as
+/// the engine's guarded static), or null
 PoolJob* CastPoolJob(Job* pJob);
-/// Tells the job's group its message (the group's virtual function 0; the engine's code runs the delegates' Tell
-/// inline and calls the units' load group's directly, which libs calls through the table)
-void TellJobGroup(void* pGroup, JobRunMessage::Info& info);
+/// Tells the job's group its message (JobGroup::Tell; the engine's code runs the delegates' Tell inline and calls the
+/// units' load group's directly, which is the member group's with the manager's members inlined)
+void TellJobGroup(JobGroup& group, JobRunMessage::Info& info);
 /// The function of a JobFunctionGroup called with the message (the engine's code runs the count ring's drain inline
-/// and calls the other functions it knows directly)
-bool CallJobGroupFunction(void* pFunction, JobRunMessage::Info& info);
-/// The member function of a JobMemberGroup called on the object with the message
-bool CallJobGroupMember(const void* pFunction, void* pObject, JobRunMessage::Info& info);
+/// and calls the other functions it knows directly; libs runs its ports of those, RunGroupFunction the rest)
+bool CallJobGroupFunction(GuestCode function, JobRunMessage::Info& info);
+/// The member function of a JobMemberGroup called on the object with the message (libs runs its ports of the
+/// resource manager's, RunGroupMember the rest)
+bool CallJobGroupMember(GuestCode function, void* pObject, JobRunMessage::Info& info);
+/// A JobFunctionGroup's function libs has no port of, called with the message
+GUEST_CODE(resource_unit_load_of_tag) bool RunGroupFunction(GuestCode function, JobRunMessage::Info& info);
+/// A JobMemberGroup's member function libs has no port of, called on the object with the message (the units'
+/// release run's among them)
+GUEST_CODE(resource_unit_release_run) bool RunGroupMember(GuestCode function, void* pObject, JobRunMessage::Info& info);
 
 }  // namespace engine

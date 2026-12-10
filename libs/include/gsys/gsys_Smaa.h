@@ -218,11 +218,11 @@ struct SmaaInput {
     u8 isUnk2 = 0;
 };
 
-/// The game's own anti-aliasing with a history
-struct SmaaOutput {
-    const void* pVirtuals = nullptr;
+/// The game's own anti-aliasing with a history (a sead delegate: its object's method draws it)
+struct GUEST_CLASS(vt_smaa_output_delegate) SmaaOutput {
+    GUEST_VIRTUAL(0x0) void Draw(agl::DrawHolder& holder, SmaaInput& input);
 
-    void Draw(agl::DrawHolder& holder, SmaaInput& input);   // its class's first function
+    const void* pVirtuals = nullptr;
 };
 
 }  // namespace gsys

@@ -6,10 +6,11 @@
 #include <memory>
 #include <string>
 
+#include "agl/agl_TextureData.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "engine/engine_Virtual.h"
 #include "nn/gfx/gfx_MemoryPool.h"
+#include "nn/gfx/gfx_Texture.h"
 #include "nn/util/util_BinaryFormat.h"
 #include "nn/util/util_Memory.h"
 
@@ -193,13 +194,13 @@ void ForEachRendererResource(const ResourceArray<EmitterSetOwner*>& setOwners, F
 
 }  // namespace
 
-void Resource::RegisterSamplers(const void* pRegister, u64 userData) {
+void Resource::RegisterSamplers(engine::GuestCode pRegister, u64 userData) {
     if (!m_IsReady) return;
     ForEachRendererResource(m_EmitterSetOwners,
                             [&](RendererResource& resource) { resource.RegisterSamplers(pRegister, userData); });
 }
 
-void Resource::RegisterTextureViews(const void* pRegister, u64 userData) {
+void Resource::RegisterTextureViews(engine::GuestCode pRegister, u64 userData) {
     if (!m_IsReady) return;
     for (const TextureFileEntry& file : *m_TextureFiles) {
         if (file.pFile == nullptr || file.pFile->pTextureDic == nullptr) continue;
@@ -208,7 +209,7 @@ void Resource::RegisterTextureViews(const void* pRegister, u64 userData) {
             auto* pTexture = const_cast<TextureResource*>(file.pFile->ppTextures[i]);
             if (pTexture == nullptr) continue;
             nn::gfx::DescriptorSlot slot{};
-            engine::CallCode<void>("vfx_texture_view_register", pRegister, &slot, GetTextureView(*pTexture), userData);
+            CallTextureViewRegister(pRegister, &slot, GetTextureView(*pTexture), userData);
             TextureSlotRef(*pTexture) = slot;
         }
     }
@@ -340,14 +341,14 @@ namespace {
 
 // g3d_shader_init_caller: the file's code pool, then each variation's first program that makes its shader (the
 // callback told of each before). 0: all made; 2: no variation; else the last program's reason
-s32 InitializePrograms(const nn::gfx::Device* pDevice, nn::gfx::ResShaderFile* pFile, const void* pCallback) {
+s32 InitializePrograms(const nn::gfx::Device* pDevice, nn::gfx::ResShaderFile* pFile, engine::GuestCode callback) {
     nn::gfx::ResShaderContainer* pContainer = pFile->GetContainer();
     if (pContainer == nullptr) return 2;
     pContainer->Initialize(pDevice);
     const s32 count = pContainer->variationCount;
     if (count == 0) return 2;
     const auto initialize = [&](nn::gfx::ResShaderProgram* pProgram) {
-        if (pCallback != nullptr) engine::CallCode<void>("vfx_shader_program_callback", pCallback, pDevice, pProgram);
+        if (callback != engine::GuestCode{}) CallShaderProgramCallback(callback, pDevice, pProgram);
         return nn::gfx::InitializeShader(pProgram->pShader, pDevice, pProgram);
     };
     for (s32 i = 0; i < count; ++i) {
@@ -450,15 +451,13 @@ TextureFile* LoadTextureFile(const nn::gfx::Device* pDevice, const void* pFile) 
             pTexFile->memoryPoolOffset = 0;
         }
     }
-    if (engine::addresses.pVfxTextureInit != nullptr && engine::addresses.pVfxTextureViewInfoDefault != nullptr &&
-        engine::addresses.pVfxTextureViewInit != nullptr && pDevice != nullptr &&
-        pTexFile->pTextureDic != nullptr && pTexFile->ppTextures != nullptr) {
+    if (pDevice != nullptr && pTexFile->pTextureDic != nullptr && pTexFile->ppTextures != nullptr) {
         const s32 count = *reinterpret_cast<const s32*>(static_cast<const u8*>(pTexFile->pTextureDic) + 4);
         for (s32 i = 0; i < count; ++i) {
             const u8* pRaw = reinterpret_cast<const u8*>(pTexFile->ppTextures[i]);
             if (pRaw == nullptr) continue;
-            void* pTexture = *reinterpret_cast<void* const*>(pRaw + 0x80);
-            void* pTextureView = *reinterpret_cast<void* const*>(pRaw + 0x88);
+            auto* pTexture = *reinterpret_cast<nn::gfx::Texture* const*>(pRaw + 0x80);
+            auto* pTextureView = *reinterpret_cast<nn::gfx::TextureView* const*>(pRaw + 0x88);
             const void* pTexInfo = pRaw + 0x10;
             const u32 dataSize = *reinterpret_cast<const u32*>(pRaw + 0x50);
             const u8* pOwner = *reinterpret_cast<const u8* const*>(pRaw + 0x68);
@@ -467,19 +466,18 @@ TextureFile* LoadTextureFile(const nn::gfx::Device* pDevice, const void* pFile) 
             const u8* pBase = *reinterpret_cast<const u8* const*>(pOwner + 0x10);
             const u8* pBlock = *reinterpret_cast<const u8* const*>(pOwner + 0x30);
             const s64 offset = static_cast<s64>((pBlock - pBase) + *pMipOffset - 0x10);
-            engine::CallCode<void>("vfx_tex_init", engine::addresses.pVfxTextureInit, pTexture, pDevice, pTexInfo,
-                                   pPool, offset, dataSize);
+            void* pDeviceObject = const_cast<nn::gfx::Device*>(pDevice);
+            agl::InitializeGfxTexture(*pTexture, pDeviceObject, pTexInfo, pPool, offset, dataSize);
 
             u8 viewInfo[0x48]{};
-            engine::CallCode<void>("vfx_texview_default", engine::addresses.pVfxTextureViewInfoDefault, viewInfo);
+            nn::gfx::SetTextureViewInfoDefault(viewInfo);
             viewInfo[0x00] = pRaw[0x5c];
             std::memcpy(viewInfo + 0x04, pRaw + 0x1c, sizeof(u32));
             std::memcpy(viewInfo + 0x08, pRaw + 0x58, sizeof(u32));
             std::memcpy(viewInfo + 0x12, pRaw + 0x16, sizeof(u16));
             std::memcpy(viewInfo + 0x24, pRaw + 0x30, sizeof(u32));
             std::memcpy(viewInfo + 0x30, &pTexture, sizeof(pTexture));
-            engine::CallCode<void>("vfx_texview_init", engine::addresses.pVfxTextureViewInit, pTextureView, pDevice,
-                                   viewInfo);
+            agl::InitializeGfxTextureView(*pTextureView, pDeviceObject, viewInfo);
         }
     }
     return pTexFile;
@@ -687,20 +685,16 @@ void Resource::Release(const ResourceLoadInfo& info) {
     m_Primitives->clear();
     m_Textures->clear();
     for (TextureFileEntry& entry : *m_TextureFiles) {
-        if (entry.pFile != nullptr && engine::addresses.pVfxTextureFinalize != nullptr &&
-            engine::addresses.pVfxTextureViewFinalize != nullptr && info.pContext != nullptr &&
-            info.pContext->pDevice != nullptr && entry.pFile->pTextureDic != nullptr &&
-            entry.pFile->ppTextures != nullptr) {
+        if (entry.pFile != nullptr && info.pContext != nullptr && info.pContext->pDevice != nullptr &&
+            entry.pFile->pTextureDic != nullptr && entry.pFile->ppTextures != nullptr) {
             const s32 count = *reinterpret_cast<const s32*>(static_cast<const u8*>(entry.pFile->pTextureDic) + 4);
             for (s32 i = 0; i < count; ++i) {
                 const u8* pRaw = reinterpret_cast<const u8*>(entry.pFile->ppTextures[i]);
                 if (pRaw == nullptr) continue;
-                void* pTexture = *reinterpret_cast<void* const*>(pRaw + 0x80);
-                void* pTextureView = *reinterpret_cast<void* const*>(pRaw + 0x88);
-                engine::CallCode<void>("vfx_texview_finalize", engine::addresses.pVfxTextureViewFinalize, pTextureView,
-                                       info.pContext->pDevice);
-                engine::CallCode<void>("vfx_tex_finalize", engine::addresses.pVfxTextureFinalize, pTexture,
-                                       info.pContext->pDevice);
+                auto* pTexture = *reinterpret_cast<nn::gfx::Texture* const*>(pRaw + 0x80);
+                auto* pTextureView = *reinterpret_cast<nn::gfx::TextureView* const*>(pRaw + 0x88);
+                nn::gfx::FinalizeTextureView(pTextureView, info.pContext->pDevice);
+                nn::gfx::FinalizeTexture(pTexture, info.pContext->pDevice);
             }
         }
         if (entry.pFile != nullptr && entry.pFile->pMemoryPool != nullptr &&

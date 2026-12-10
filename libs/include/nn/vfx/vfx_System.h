@@ -72,7 +72,8 @@ struct DrawKeyArgs {
 };
 static_assert(sizeof(DrawKeyArgs) == 0x18);
 
-using DrawKeyFunction = f32 (*)(EmitterSet* pEmitterSet, const DrawKeyArgs& args);
+/// The game's draw key of an emitter set (the system's +0x930: vfx_step_write sets vfx_draw_key_callback, or none)
+GUEST_CODE(vfx_draw_key_callback) f32 CallDrawKey(engine::GuestCode code, EmitterSet* pEmitterSet, const DrawKeyArgs& args);
 
 void SortDrawEntries(DrawEntry* pBegin, DrawEntry* pEnd);
 
@@ -423,12 +424,12 @@ static_assert(sizeof(CallbackList) == 0x18);
 static_assert(NN_OFFSETOF(CallbackList, count) == 0x08);
 static_assert(NN_OFFSETOF(CallbackList, isSetUp) == 0x10);
 
-using PassDrawFunction = void (*)(nn::gfx::CommandBuffer* pCmd, PassDrawArgs& args);
-
+/// A draw pass's callback (the system's +0x80). No code of the game sets one (nor enables a pass's, +0x480)
 struct PassDrawCallback {
-    PassDrawFunction pFunction = nullptr;
+    engine::GuestCode pFunction{};
     u64 passMask = 0;
 };
+GUEST_CODE() void CallPassDraw(engine::GuestCode code, nn::gfx::CommandBuffer* pCmd, PassDrawArgs& args);
 static_assert(sizeof(PassDrawCallback) == 0x10);
 
 // An attribute buffer's channels (f_812ef8c0)
@@ -980,8 +981,6 @@ struct ParticleSortArgs {
     CameraBlock* pCamera = nullptr;
 };
 static_assert(sizeof(ParticleSortArgs) == 0x20);
-
-using ParticleSortCallback = void (*)(SortRunEntry* pEntries, s32* pCount, ParticleSortArgs* pArgs);
 
 struct EmitInfo;
 struct ParticleInitInfo;
@@ -1692,11 +1691,21 @@ public:
 };
 
 
-/// Finds a texture that the effect file does not have, by its number
-/// The game's code that finds a texture a file lacks, called as (const TextureResource** ppOut, u64 textureId, u64
-/// userData): the game puts it in the context itself
-using TextureFallbackFunction = const void*;
-using TextureReleaseFunction = const void*;
+/// The game's code that finds a texture an effect file lacks, by its number (the context's +0x70: gsys sets vfx_texture_fallback_callback,
+/// with f_812ac500), and that gives it back (+0x78: vfx_texture_release_callback, with f_812ac510)
+GUEST_CODE(vfx_texture_fallback_callback) void CallTextureFallback(engine::GuestCode code, const TextureResource** ppOut, u64 textureId,
+                                                u64 userData);
+GUEST_CODE(vfx_texture_release_callback) void CallTextureRelease(engine::GuestCode code, u64 textureId, u64 userData);
+/// The game's code that registers a sampler's descriptor (SystemInfo::values[0]: gsys' vfx_sampler_register_callback) and a texture view's
+/// ([2]: vfx_texture_view_register_callback), each with its user data ([1], [3])
+GUEST_CODE(vfx_sampler_register_callback) void CallSamplerRegister(engine::GuestCode code, nn::gfx::DescriptorSlot* pSlot,
+                                                const nn::gfx::SamplerInfo* pInfo, u64 userData);
+GUEST_CODE(vfx_texture_view_register_callback) void CallTextureViewRegister(engine::GuestCode code, nn::gfx::DescriptorSlot* pSlot,
+                                                    const void* pView, u64 userData);
+/// The game's code given each shader program before it is made (the system's +0x948: gsys_vfx_mgr_init sets vfx_shader_program_callback_nothing,
+/// which returns at once, with f_8087ae40)
+GUEST_CODE(vfx_shader_program_callback_nothing) void CallShaderProgramCallback(engine::GuestCode code, const nn::gfx::Device* pDevice,
+                                                      nn::gfx::ResShaderProgram* pProgram);
 
 /// What every system's effects share
 struct InitContext {
@@ -1710,8 +1719,8 @@ struct InitContext {
     GpuHeap* pGpuHeap = nullptr;
     GpuHeap* pGpuHeap2 = nullptr;
     u8 reserved50[0x20] = {};
-    TextureFallbackFunction pTextureFallback = nullptr;
-    TextureReleaseFunction pTextureRelease = nullptr;   // +0x78 (f_81277670): gives back what the fallback gave
+    engine::GuestCode pTextureFallback{};              // +0x70 (CallTextureFallback)
+    engine::GuestCode pTextureRelease{};               // +0x78 (f_81277670): gives back what the fallback gave
     u8 ready = 0;
     u8 reserved81[7] = {};
 
@@ -1763,7 +1772,8 @@ static_assert(sizeof(EmitterSetDestroyInfo) == 0x18);
 struct SystemInfo {
     u8 reserved00[0x10] = {};
     // +0x10..+0x48: Initialize copies them to the System's +0x960. [0] the sampler register (game code), [1] its user
-    // data, [2] the texture view register, [3] its user data (System::EntryResource)
+    // data, [2] the texture view register, [3] its user data (System::EntryResource). gsys' (f_8087b940): vfx_sampler_register_callback,
+    // 0, vfx_texture_view_register_callback, 0, f_836d3530, 0, f_836d34f0, 0
     u64 values[8] = {};
     u64 gpuHeapSize = 0;                // +0x50
     u64 gpuHeap2Size = 0;               // +0x58
@@ -1959,11 +1969,9 @@ public:
     CoreSortRunStorage*& CoreSortRunStorageRef() { return m_pCoreSortRunStorage; }
     nn::gfx::DescriptorSlot*& CoreSlotsRef() { return m_pCoreTexturesA; }
     nn::gfx::DescriptorSlot*& CoreTexturesRef() { return m_pCoreTexturesB; }
-    DrawKeyFunction& DrawKeyFunctionRef() { return m_pDrawKeyFunction; }
-    ParticleSortCallback GetParticleSortCallback() const { return m_pParticleSortCallback; }
-    ParticleSortCallback& ParticleSortCallbackRef() { return m_pParticleSortCallback; }
+    engine::GuestCode GetParticleSortCallback() const { return m_pParticleSortCallback; }   // f_812ae180
     const void* GetWindCalcOverride() const { return m_pWindCalcOverride; }   // f_812ae190
-    const void* GetShaderProgramCallback() const { return m_pShaderProgramCallback; }   // f_812ae1a0
+    engine::GuestCode GetShaderProgramCallback() const { return m_pShaderProgramCallback; }   // f_812ae1a0
     TextureBindCallback& TextureBindCallbackARef() { return m_pTextureBindA; }
     TextureBindCallback& TextureBindCallbackBRef() { return m_pTextureBindB; }
 
@@ -2164,16 +2172,16 @@ private:
     u8 m_Reserved0908[0x918 - 0x908] = {};
     nn::gfx::DescriptorSlot* m_pCoreTexturesB = nullptr;
     u8 m_Reserved0920[0x930 - 0x920] = {};
-    DrawKeyFunction m_pDrawKeyFunction = nullptr;
-    ParticleSortCallback m_pParticleSortCallback = nullptr;
+    engine::GuestCode m_pDrawKeyFunction{};        // (CallDrawKey)
+    engine::GuestCode m_pParticleSortCallback{};   // (CallParticleSort)
     // +0x940: Wind's override of its particle calc (WindModule::OnStart reads it, through f_812ae190; calc calls it in
     // place of the default when it is set). The engine has a getter but no setter, and no code stores to it: the game
     // sets +0x930 and +0x938 (f_812ae160, f_812ae170, from vfx_step_write) and leaves this null: the game's System
     // ctor (f_80f6b850, from gsys_vfx_mgr_init) clears the first 0xeb0 bytes and its base ctor (f_80f6beb0) does not
     // store here.
     const void* m_pWindCalcOverride = nullptr;
-    // +0x948 (f_812ae1a0): code given each shader program before it is made; no setter (the ctor clears it)
-    const void* m_pShaderProgramCallback = nullptr;
+    // +0x948 (f_812ae1a0): code given each shader program before it is made (CallShaderProgramCallback)
+    engine::GuestCode m_pShaderProgramCallback{};
     TextureBindCallback m_pTextureBindA = nullptr;
     TextureBindCallback m_pTextureBindB = nullptr;
     u64 m_InfoValues[8] = {};           // +0x960: SystemInfo::values

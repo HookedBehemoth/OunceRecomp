@@ -8,7 +8,6 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
 #include "nn/gfx/gfx_Enum.h"
 
 // The rougher levels of a cube texture: all six faces of a level are drawn at once
@@ -242,8 +241,6 @@ void CubeFilter::MakeLevels(const CubeFilterJob& job) const {
 }
 
 void CubeFilter::Blur(const CubeFilterJob& job) const {
-    constexpr usize kVirtual_Apply = 0;
-    constexpr usize kVirtual_IsOn = 1;
     DrawHolder& holder = *job.pHolder;
     TextureSamplerData& cube = *job.pTexture;
     DrawState state;
@@ -262,9 +259,7 @@ void CubeFilter::Blur(const CubeFilterJob& job) const {
         const u32 count = static_cast<u32>(std::clamp<s32>(asked, 1, static_cast<s32>(kMaxSamples)));
         record::BindTexture(holder, program, 0, cube);
         f32 roughness = std::min(static_cast<f32>(level) / static_cast<f32>(levels - 1), 1.0f);
-        if (engine::CallVirtual<bool>("cube_filter_curve_is_on", kVirtual_IsOn, &curve)) {
-            engine::CallVirtual<void>("cube_filter_curve", kVirtual_Apply, &curve, static_cast<f32>(roughness), &roughness);
-        }
+        if (curve.IsOn()) curve.Apply(roughness, &roughness);
         SamplesBlock samples;
         MakeSamples(samples, roughness, count, std::max<u32>(cube.shape.width, 1));
         BindUniforms(holder, program, 1, &samples, sizeof samples);

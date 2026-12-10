@@ -36,7 +36,6 @@ GUEST_CALL(sead_disposer_construct) void ConstructDisposer(void* pDisposer, sead
 
 // ---- the resource system (game_resource.cpp)
 GUEST_CALL(resource_mgr_update) u32 UpdateResourceMgr(void* pMgr);
-GUEST_CALL(resource_unit_release_run) bool RunUnitRelease(void* pObject, void* pInfo);
 GUEST_CALL(heap_operator_new_array_heap_nothrow) void* NewArray(usize size, sead::Heap* pHeap, s32 alignment);
 
 // ---- the player's attacks on water (spine_blocks.cpp)

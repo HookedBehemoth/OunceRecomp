@@ -9,7 +9,7 @@
 namespace gsys {
 
 /// A layer to record
-struct LayerJob {
+struct GUEST_CLASS(vt_layer_job) LayerJob {
     enum class Kind : s32 { Layer = 0, ProfiledSteps = 1, Display = 2, SkippedSteps = 3 };
     static constexpr u32 Flag_Run = 1u << 3;
 
@@ -24,6 +24,8 @@ struct LayerJob {
 
     /// The job class's own run: records the layer, its profiled steps, or the display's begin and end
     GUEST_REPLACE(job_scheduler_sibling) void Run();
+    /// Whether its class's run (+0x10) is that one, the only class libs knows
+    GUEST_VIRTUAL_IS(0x10, job_scheduler_sibling) bool IsLayerJob() const;
 };
 static_assert(NN_OFFSETOF(LayerJob, kind) == 0x10);
 static_assert(NN_OFFSETOF(LayerJob, pLayer) == 0x18);

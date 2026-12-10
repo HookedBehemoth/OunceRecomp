@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/types.h"
 
@@ -70,8 +71,13 @@ struct Group {
     const DrawOrder* pOrder = nullptr;   // +0x10
 };
 
-/// What a pane shows, by its kind. The game's class has virtual functions: +0x20 writes the constants
-struct PaneContent {
+struct PaneConstantsInfo;
+
+/// What a pane shows, by its kind: the game's classes (a pane's own, a picture's, a text box's)
+struct GUEST_CLASS(vt_ui_pane_content, vt_ui_picture_content, vt_ui_text_content) PaneContent {
+    /// Its constants written, as the layout is drawn (ui2d_LayoutDrawer.h)
+    GUEST_VIRTUAL(0x20) void WriteConstants(const PaneConstantsInfo& info);
+
     void* pVtable = nullptr;       // +0x00
     union {
         void* pObject = nullptr;   // +0x08

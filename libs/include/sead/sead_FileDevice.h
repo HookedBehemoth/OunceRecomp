@@ -53,8 +53,9 @@ struct FileDeviceListNode : ListNode {
 };
 static_assert(sizeof(FileDeviceListNode) == 0x20);
 
-/// sead::FileDevice: its fields the engine's code reads (its virtual functions are engine calls)
-class FileDevice {
+/// sead::FileDevice: its fields the engine's code reads; its virtual functions are the game's (the game's device
+/// classes: none derives from another as their tables show)
+class GUEST_CLASS(vt_sead_nin_file_device, vt_sead_main_file_device, vt_sead_file_device_c) FileDevice {
 public:
     FileDevice() = delete;
 
@@ -64,19 +65,19 @@ public:
     /// FileDevice::tryRead as the engine inlines it: at most divSize at once, until a read comes back short
     bool TryRead(u32* pReadSize, FileHandle* pHandle, u8* pBuffer, u32 size);
 
-    // ---- engine calls ----
+    // ---- the game's ----
 
-    /// Its virtual +0x20: whether it opens files other than read-only (? asked on every open, used only for such
-    /// an open; the content device's reads a byte of the file device manager)
-    bool IsWritable();
-    /// Its virtual +0x48: whether the handle is this device's
-    bool IsMatchDevice(const FileHandle* pHandle);
-    /// Its virtual +0x68: the file opened, the device that opened it or null
-    FileDevice* DoOpen(FileHandle* pHandle, const SafeString& path, s32 flag);
-    /// Its virtual +0x90: one read
-    bool DoRead(u32* pReadSize, FileHandle* pHandle, u8* pBuffer, u32 size);
-    /// Its virtual +0xb8: the open file's size
-    bool DoGetFileSize(u32* pSize, FileHandle* pHandle);
+    /// Whether it opens files other than read-only (? asked on every open, used only for such an open; the content
+    /// device's reads a byte of the file device manager)
+    GUEST_VIRTUAL(0x20) bool IsWritable();
+    /// Whether the handle is this device's
+    GUEST_VIRTUAL(0x48) bool IsMatchDevice(const FileHandle* pHandle);
+    /// The file opened, the device that opened it or null
+    GUEST_VIRTUAL(0x68) FileDevice* DoOpen(FileHandle* pHandle, const SafeString& path, s32 flag);
+    /// One read
+    GUEST_VIRTUAL(0x90) bool DoRead(u32* pReadSize, FileHandle* pHandle, u8* pBuffer, u32 size);
+    /// The open file's size
+    GUEST_VIRTUAL(0xb8) bool DoGetFileSize(u32* pSize, FileHandle* pHandle);
     /// FileDevice::tryClose (f_80108c90)
     GUEST_CALL(sead_file_device_try_close) bool TryClose(FileHandle* pHandle);
 

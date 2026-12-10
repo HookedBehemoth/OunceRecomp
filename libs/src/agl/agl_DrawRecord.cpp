@@ -30,15 +30,12 @@ void ResolveWhenDirty(u32& dirty, const ShaderProgram& program) {
     UpdateDirty(dirty, [&](u32 bits) { const_cast<ShaderProgram&>(program).Resolve(bits); });
 }
 
-constexpr usize kVirtual_BlockBindStage = 0x50 / 8;
-
 void BindBlockStage(const UniformBlock& block, void* pCmd, agl::ShaderStage stage, s32 slot, u64 address, u64 size) {
-    void* pCode = engine::GetVirtual(&block, kVirtual_BlockBindStage);
     nn::gfx::CommandBuffer cmd(pCmd);
     const nn::gfx::ShaderStage gfxStage = ToGfxShaderStage(stage);
-    if (pCode == hr_pUniformBlockBindStage) {
+    if (block.HasUniformBind()) {
         cmd.SetConstantBuffer(slot, gfxStage, nn::gfx::GpuAddress(address), size);
-    } else if (pCode == hr_pStorageBlockBindStage) {
+    } else if (static_cast<const ShaderStorageBlock&>(block).HasStorageBind()) {
         cmd.SetUnorderedAccessBuffer(slot, gfxStage, nn::gfx::GpuAddress(address), size);
     } else {
         engine::Fatal("a block of an unknown class");   // DEVIATION(engine-classes-known-only)
@@ -297,18 +294,20 @@ void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName) {
 
 namespace {
 
-constexpr usize kVirtual_UpdateView = 0x18 / 8;
-
-/// The target's NVN view of its texture's level and layer, made again when it is out of date
-void UpdateView(RenderTarget& target, void* pEngineUpdate, s32 levels) {
+/// The target's NVN view of its texture's level and layer, made again when it is out of date (the class's update, its
+/// slot +0x18, is the one ported here: RenderTargetColor's of one level, RenderTargetDepth's of every level from it)
+template <class Target>
+void UpdateView(Target& target, s32 levels) {
     UpdateDirty(target.GetViewUpdate(), [&](u32) {
-        if (engine::GetVirtual(&target, kVirtual_UpdateView) != pEngineUpdate) engine::Fatal("a render target of an unknown class");   // DEVIATION(engine-classes-known-only)
+        if (!target.HasOwnViewUpdate()) engine::Fatal("a render target of an unknown class");   // DEVIATION(engine-classes-known-only)
         void* pView = target.GetNvnTextureView();
         nn::gfx::TextureView::SetDefaults(pView);
         nn::gfx::TextureView::SetLevels(pView, target.GetMipLevel(), levels);
         nn::gfx::TextureView::SetLayers(pView, target.GetLayer(), 1);
     });
 }
+void UpdateView(RenderTargetColor& target) { UpdateView(target, 1); }
+void UpdateView(RenderTargetDepth& target) { UpdateView(target, 0); }
 
 void ReportUse(void* pCmd, UseReport report, u64 address) {
     nn::gfx::CommandBuffer cmd(pCmd);
@@ -378,7 +377,7 @@ bool ClearAtUse(DrawHolder& holder, const RenderTarget& target, bool keep, F&& c
 
 }  // namespace
 
-void UpdateTargetView(RenderTargetColor& target) { UpdateView(target, hr_pColorTargetUpdate, 1); }
+void UpdateTargetView(RenderTargetColor& target) { UpdateView(target); }
 
 void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 keep) {
     constexpr s32 ColorCount = RenderBuffer::ColorTargetCount;
@@ -389,7 +388,7 @@ void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 k
         RenderTargetColor* pTarget = buffer.GetRenderTargetColor(i);
         if (pTarget == nullptr || !pTarget->HasTexture()) continue;
         rendering.colorAttachments[i].pTexture = manager.GetTexture(pTarget->GetTextureId()).pNvnTexture;
-        UpdateView(*pTarget, hr_pColorTargetUpdate, 1);
+        UpdateView(*pTarget);
         rendering.colorAttachments[i].pView = pTarget->GetNvnTextureView();
         rendering.colorAttachments[i].format = static_cast<u32>(pTarget->GetFormat());
         rendering.colorAttachmentCount = i + 1;
@@ -397,7 +396,7 @@ void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 k
     RenderTargetDepth* pDepth = buffer.GetRenderTargetDepth();
     if (pDepth != nullptr && pDepth->HasTexture()) {
         rendering.depthAttachment.pTexture = manager.GetTexture(pDepth->GetTextureId()).pNvnTexture;
-        UpdateView(*pDepth, hr_pDepthTargetUpdate, 0);
+        UpdateView(*pDepth);
         rendering.depthAttachment.pView = pDepth->GetNvnTextureView();
         rendering.depthAttachment.format = static_cast<u32>(pDepth->GetFormat());
     }
@@ -470,9 +469,9 @@ void ClearTarget(DrawHolder& holder, const RenderBuffer& buffer, s32 index, u32 
 
     for (s32 i = 0; i < RenderBuffer::ColorTargetCount; i++) {
         RenderTargetColor* pColor = buffer.GetRenderTargetColor(i);
-        if (pColor != nullptr) UpdateView(*pColor, hr_pColorTargetUpdate, 1);
+        if (pColor != nullptr) UpdateView(*pColor);
     }
-    if (pDepth != nullptr) UpdateView(*pDepth, hr_pDepthTargetUpdate, 0);
+    if (pDepth != nullptr) UpdateView(*pDepth);
 
     const PixelRectangle pixels = CalcPixelRectangle(viewport, buffer);
     nn::gfx::CommandBuffer cmd(holder.pCommands);
@@ -573,16 +572,14 @@ const PrimitiveShapeVertexArrays& GetShapeVertexArrays() {
 }
 
 void Barrier(DrawHolder& holder, const ShaderStorageBlock& block, const ShaderStorageBlock::BarrierOption& option) {
-    constexpr usize kVirtual_Barrier = 0x58 / 8;
-    if (engine::GetVirtual(&block, kVirtual_Barrier) != hr_pStorageBlockBarrier) {
+    if (!block.HasOwnBarrier()) {
         engine::Fatal("a storage block of an unknown class");   // DEVIATION(engine-classes-known-only)
     }
     if (block.IsGpuWritten()) nn::gfx::CommandBuffer(holder.pCommands).Barrier(ShaderStorageBlock::GetBarrierBits(option));
 }
 
 void FlushForRead(DrawHolder& holder, const ShaderStorageBlock& block) {
-    constexpr usize kVirtual_FlushForRead = 0x10 / 8;
-    if (engine::GetVirtual(&block, kVirtual_FlushForRead) != hr_pStorageBlockFlush) {
+    if (!block.HasOwnFlushForRead()) {
         engine::Fatal("a storage block of an unknown class");   // DEVIATION(engine-classes-known-only)
     }
     Barrier(holder, block, {0, ShaderStorageBlock::BarrierFlag_Indirect});

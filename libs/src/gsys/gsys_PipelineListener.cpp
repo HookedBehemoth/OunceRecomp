@@ -8,37 +8,8 @@
 
 namespace gsys {
 
-namespace {
-
-struct ViewEvent {
-    RenderPipeline* pPipeline = nullptr;
-    RmViewRecord* pView = nullptr;
-    u32 event = 0;
-    s32 kind = 0;
-};
-
-struct CameraEvent {
-    RenderPipeline* pPipeline = nullptr;
-    RmViewRecord* pView = nullptr;
-    s32 kind = 0;
-};
-
-/// What a listener is called with: a function object, here the kind that calls a member function of an object
-struct Callback {
-    const void* pFunctions = nullptr;
-    void* pObject = nullptr;           // +0x08
-    const void* pMember = nullptr;     // +0x10: the member function
-
-    /// Any callback, as the game calls it
-    void Invoke(const void* pEvent) const {
-        constexpr usize kVirtual_Invoke = 0;
-        engine::delegate_invoke(engine::GetVirtual(this, kVirtual_Invoke), this, pEvent);
-    }
-    bool InvokeTranslated(const ColorCopyEvent& event) const;
-};
-
 /// The members that are translated: called here
-bool Callback::InvokeTranslated(const ColorCopyEvent& event) const {
+bool PipelineCallback::InvokeTranslated(const ColorCopyEvent& event) const {
     const engine::Addresses& game = engine::addresses;
     if (pFunctions != engine::pMemberCallbackVirtuals) return false;
     auto& pass = *static_cast<ColorCopyPass*>(pObject);
@@ -57,6 +28,24 @@ bool Callback::InvokeTranslated(const ColorCopyEvent& event) const {
     }
     return true;
 }
+
+namespace {
+
+struct ViewEvent {
+    RenderPipeline* pPipeline = nullptr;
+    RmViewRecord* pView = nullptr;
+    u32 event = 0;
+    s32 kind = 0;
+};
+
+struct CameraEvent {
+    RenderPipeline* pPipeline = nullptr;
+    RmViewRecord* pView = nullptr;
+    s32 kind = 0;
+};
+
+using Callback = PipelineCallback;
+
 
 /// Who listens to a call: called with the mutex held
 struct CallListeners {

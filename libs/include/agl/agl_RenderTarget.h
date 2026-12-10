@@ -14,6 +14,8 @@
 
 namespace agl {
 
+struct BlitWindow;
+struct DrawHolder;
 struct JobHolder;
 
 /// The common part of RenderTargetColor and RenderTargetDepth (0xe0 bytes).
@@ -60,13 +62,21 @@ public:
     u8 flags = 0;                       // +0xdf: Flag_*, of a color target
 };
 
-class RenderTargetColor : public RenderTarget {
+/// The class tests (RenderTarget::TellTextureChanged, the draw record's view update) ask the target's slots: the texture
+/// changed (+0x10), the view's update (+0x18); each class's own is ported
+class GUEST_CLASS(vt_render_target_color) RenderTargetColor : public RenderTarget {
 public:
+    GUEST_VIRTUAL_IS(0x10, render_target_color_texture_changed) bool HasOwnTextureChanged() const;
+    GUEST_VIRTUAL_IS(0x18, render_target_color_view_update) bool HasOwnViewUpdate() const;
+
     // The engine's (f_809ec680): the target's view of the texture at the mip level and layer
     void ApplyTextureData(const TextureData* pData, u32 mipLevel, u32 layer);
 };
-class RenderTargetDepth : public RenderTarget {
+class GUEST_CLASS(vt_render_target_depth) RenderTargetDepth : public RenderTarget {
 public:
+    GUEST_VIRTUAL_IS(0x10, render_target_depth_texture_changed) bool HasOwnTextureChanged() const;
+    GUEST_VIRTUAL_IS(0x18, render_target_depth_view_update) bool HasOwnViewUpdate() const;
+
     // The engine's (f_80264e70): the target's view of the texture (its size, dimension and level)
     void ApplyTextureData(const TextureData* pData, u32 mipLevel, u32 layer);
 
@@ -81,9 +91,17 @@ public:
 };
 using TargetData = RenderTargetDepth;
 
-class RenderBuffer {
+/// agl's render buffer (a sead frame buffer), or the window's frame buffer of sead (the frame's, DisplayFrame)
+class GUEST_CLASS(vt_render_buffer, vt_window_frame_buffer) RenderBuffer {
 public:
     static constexpr s32 ColorTargetCount = 8;
+
+    /// The frame buffer's functions the frame's draw calls (agl::DisplayFrame::ProcDraw): its targets bound on the
+    /// holder (pass_set_rt_b), the holder's target popped (draw_target_end), its picture copied to the window (the
+    /// window blit's pass_final_blit)
+    GUEST_VIRTUAL(0x20) void BindFrame(DrawHolder& holder) const;
+    GUEST_VIRTUAL(0x28) void UnbindFrame(DrawHolder& holder) const;
+    GUEST_VIRTUAL(0x30) void CopyToWindow(DrawHolder& holder, BlitWindow& window) const;
 
     RenderTargetColor* GetRenderTargetColor(s32 index) const { return m_pColorTargets[index]; }
     RenderTargetDepth* GetRenderTargetDepth() const { return m_pDepthTarget; }

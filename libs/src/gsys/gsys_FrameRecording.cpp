@@ -15,7 +15,6 @@ namespace gsys {
 
 namespace {
 
-constexpr usize kJobRun = 0x10 / 8;
 constexpr s32 kSortKeyPerPriority = 0x102;
 constexpr s32 kSortKeyBase = 0xffff;
 
@@ -56,7 +55,7 @@ void RecordRenderJobs(RenderPipeline& pipeline) {
 }
 
 void RunLayerJob(LayerJob& job) {
-    if (engine::GetVirtual(&job, kJobRun) != hr_pLayerJobRun) engine::Fatal("a layer's job of an unknown class");   // DEVIATION(engine-classes-known-only)
+    if (!job.IsLayerJob()) engine::Fatal("a layer's job of an unknown class");   // DEVIATION(engine-classes-known-only)
     job.Run();
 }
 

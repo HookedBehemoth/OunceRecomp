@@ -19,6 +19,7 @@
 #include "gsys/gsys_LodParam.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ResolutionControl.h"
+#include "gsys/gsys_SceneResolution.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_SunShadow.h"
@@ -105,14 +106,9 @@ static_assert(NN_OFFSETOF(GameFlags, pTable) == 0x40);
 
 /// The stage's demos, the one that plays
 struct DemoPlayer {
-    struct Sequence {
-        const void* pVtable = nullptr;
-        u8 reserved08[0x24] = {};
-        s32 state = 0;                     // +0x2c
-    };
     struct Demo {
         u8 reserved000[0x220] = {};
-        Sequence* pSequence = nullptr;     // +0x220
+        DemoSequence* pSequence = nullptr; // +0x220
         u8 reserved228[0x254 - 0x228] = {};
         s32 kind = 0;                      // +0x254
     };
@@ -264,7 +260,6 @@ void DoRestarts(RmScene& scene) {
 
 bool IsDemoEnding() {
     constexpr s32 kKind_WithSequence = 1;
-    constexpr usize kVirtual_IsEnding = 8;
     struct StageHolder {
         u8 reserved00[0x68] = {};
         const DemoPlayer* pDemos = nullptr;   // +0x68
@@ -274,7 +269,7 @@ bool IsDemoEnding() {
     if (pDemos->current >= static_cast<u32>(pDemos->demoCount)) return false;
     const DemoPlayer::Demo* pDemo = pDemos->ppDemos[pDemos->current];
     if (pDemo == nullptr || pDemo->kind != kKind_WithSequence) return false;
-    return engine::CallVirtual<bool>("demo_is_ending", kVirtual_IsEnding, pDemo->pSequence);
+    return pDemo->pSequence->IsEnding();
 }
 
 void UpdateLod(RmScene& scene, u32 consoleMode) {

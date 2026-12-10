@@ -63,40 +63,9 @@ IMAGE_FN(0x80668820, f_sun_shadow_cascade_job_call);
 IMAGE_FN(0x831f4480, f_observer_nothing);
 IMAGE_FN(0x836d30a0, f_vfx_nothing_a);
 IMAGE_FN(0x80eba8e0, f_vfx_nothing_b);
-IMAGE_FN(0x8025d0a0, f_cascade_camera_update);
 IMAGE_FN(0x835c3bb0, f_not_bound_a);
 IMAGE_FN(0x83604070, f_not_bound_b);
 IMAGE_FN(0x835c3be0, f_not_bound_c);
-IMAGE_FN(0x8008b3d0, f_stub_shape_count);
-IMAGE_FN(0x802a3660, f_stub_blend_draw);
-IMAGE_FN(0x831f1f00, f_stub_nothing_a);
-IMAGE_FN(0x82c230e0, f_stub_nothing_b);
-IMAGE_FN(0x83acbd40, f_stub_nothing_c);
-IMAGE_FN(0x83acbdb0, f_stub_nothing_d);
-IMAGE_FN(0x812c3d60, f_gfx_shader_binary_pool_init);
-IMAGE_FN(0x812c42c0, f_gfx_shader_initialize);
-IMAGE_FN(0x812c4f00, f_gfx_shader_finalize);
-IMAGE_FN(0x80798920, f_gfx_texture_initialize);   /* (libs calls it too: agl_TextureData.h InitializeGfxTexture) */
-IMAGE_FN(0x807988f0, f_texview_info_default);
-IMAGE_FN(0x80798a20, f_gfx_texture_view_initialize);   /* (libs calls it too: agl_TextureData.h InitializeGfxTextureView) */
-IMAGE_FN(0x8079c480, f_texdata_finalize_texture);
-IMAGE_FN(0x8079c470, f_texdata_finalize_view);
-IMAGE_FN(0x802dc200, f_event_copy_link);           /* game::ProcLink::CopyFrom */
-IMAGE_FN(0x8022e220, f_event_acquire_link);        /* game::ProcLink::Acquire */
-IMAGE_FN(0x8022b6f0, f_event_release_link);        /* game::ProcLink::Release */
-IMAGE_FN(0x80f96870, f_vfx_blur_animation_name);   /* gsys' blur module */
-/* gsys' EmissionSettings module: DisableIndoors' up-ray (a frame heap on the stack, the query's context, the cast, the
-   context's end) and the XLink event at a ground contact (the proc's use: frame_spine.c) */
-IMAGE_FN(0x803bc780, f_frame_heap_create);
-IMAGE_FN(0x803bd550, f_shape_query_context_init);
-IMAGE_FN(0x805efbc0, f_vfx_emission_ray_cast);
-IMAGE_FN(0x803bd8d0, f_shape_query_context_end);
-IMAGE_FN(0x8045fd50, f_xlink_emit_event);
-/* gsys' model renderer (custom renderer 4): the model's resource, a model of the scene's pool made and given back */
-IMAGE_FN(0x83b50540, f_res_effect_model_request);
-IMAGE_FN(0x836d4de0, f_model_effect_model_create);
-IMAGE_FN(0x836d50b0, f_model_effect_model_release);
-IMAGE_FN(0x828a6360, f_math_matrix34_slerp);       /* gsys' blur module */
 
 /* ---- functions that the module calls (hrhost/game_*.cpp) */
 
@@ -141,7 +110,6 @@ IMAGE_ALIAS(0x84e9f270, engine::pWindowOwnerType);
 IMAGE_ALIAS(0x84c16990, engine::pWindowOwnerTypeVtable);
 IMAGE_ALIAS(0x84e9f6b8, agl::s_ViewportMode);
 IMAGE_DATA(0x84ea2d50, void *, hr_pProfiler);
-IMAGE_DATA(0x84c77b08, void *, hr_pResidencyFill);
 IMAGE_DATA(0x84eb0cf8, void *, hr_pDrawGlobals);
 IMAGE_DATA(0x84eb0920, uint8_t[], hr_pTerrainDescriptor);
 IMAGE_DATA(0x84e97e68, void *, hr_pTerrainManager);
@@ -164,37 +132,19 @@ IMAGE_DATA(0x84ea1878, void *, hr_pBlitOverlay);
 IMAGE_ALIAS(0x83f04f8c, engine::pEmptyString);
 IMAGE_ALIAS(0x84ea1c80, engine::pDefaultCamera);
 IMAGE_ALIAS(0x84ea1bd0, engine::pDefaultProjection);
-IMAGE_DATA(0x84cb55b8, void *, hr_pLayerJobRun);
-IMAGE_DATA(0x84cb5c60, void *, hr_pItemInvoke);
 IMAGE_DATA(0x84cb5c28, void *, hr_pItemDrawLayer3d);
 IMAGE_ALIAS(0x83cfc411, engine::pConstantsBlockName);
 IMAGE_DATA(0x84ea1888, void *, hr_pSystemConstants);
-IMAGE_DATA(0x84cb56e8, void *, hr_pUniformBlockBindStage);
-IMAGE_DATA(0x84cb4fb8, void *, hr_pStorageBlockBindStage);
-IMAGE_DATA(0x84cb56c0, void *, hr_pColorTargetUpdate);
-IMAGE_DATA(0x84cb56b8, void *, hr_pColorTextureChanged);
-IMAGE_DATA(0x84cb56c8, void *, hr_pDepthTextureChanged);
 IMAGE_ALIAS(0x84c1ffe0, engine::pColorTargetVirtuals);
 IMAGE_ALIAS(0x84c20010, engine::pDepthTargetVirtuals);
 IMAGE_DATA(0x84ea1470, void *, hr_pUniformRing);
-IMAGE_DATA(0x84cb56d0, void *, hr_pDepthTargetUpdate);
 IMAGE_DATA(0x84e9fc78, void *, hr_pFrameCounter);
 IMAGE_DATA(0x84ea17f0, uint8_t[], hr_pDefaultClearValues);
 IMAGE_DATA(0x84e9fcb8, void *, hr_pTiledCache);
-IMAGE_DATA(0x84cb5dc0, void *, hr_pDrawShapeItem);
-IMAGE_DATA(0x84c32528, void *, hr_pDrawInstancedItem);
-IMAGE_DATA(0x84c297b8, void *, hr_pDrawDelegateItem);
-IMAGE_DATA(0x84cb5d50, void *, hr_pDrawOwnerItem);
-IMAGE_DATA(0x84cb5e08, void *, hr_pDrawEffectItem);
-IMAGE_DATA(0x84cb5dd0, void *, hr_pDrawPipelineItem);
 IMAGE_DATA(0x84caa498, void *, hr_pEffectsNoCallback);
 IMAGE_DATA(0x84caa4a0, void *, hr_pEffectsWait);
-IMAGE_DATA(0x84ca30f8, void *, hr_pUnitShapeCount);
 IMAGE_DATA(0x84ea2998, void *, hr_pArenaSlots);
 IMAGE_DATA(0x84ca3008, void *, hr_pDrawFoliageShape);
-IMAGE_DATA(0x84cb56e0, void *, hr_pBlockAlignment);
-IMAGE_DATA(0x84cb4f98, void *, hr_pStorageBlockBarrier);
-IMAGE_DATA(0x84cb4fa0, void *, hr_pStorageBlockFlush);
 IMAGE_ALIAS(0x84c22bd8, engine::pCylinderQueryVtable);
 IMAGE_ALIAS(0x84c22c58, engine::pBoxQueryVtable);
 IMAGE_ALIAS(0x84c22cb8, engine::pSphereQueryVtable);
@@ -213,12 +163,8 @@ IMAGE_ALIAS(0x83f04f9c, engine::pUpRayQueryDefaults);
 IMAGE_ALIAS(0x84eb62b8, engine::pNamedProcs);
 IMAGE_ALIAS(0x84ea41b0, engine::pXLinkSlotBases);
 IMAGE_ALIAS(0x84ea41c0, engine::pXLinkSlotStrides);
-IMAGE_DATA(0x84ca3030, void *, hr_pFoliageObjectDispatch);
 IMAGE_ALIAS(0x84e42540, gsys::s_pFoliageSystem);
 IMAGE_ALIAS(0x84e41e60, engine::pFoliageStageType);
-IMAGE_DATA(0x84cb4fa8, void *, hr_pStorageBlockAlignment);
-IMAGE_DATA(0x84cb56e8, void *, hr_pBlockBindUniform);
-IMAGE_DATA(0x84cb4fb8, void *, hr_pBlockBindStorage);
 IMAGE_DATA(0x84ea2758, uint8_t[], hr_pNoBindingEntry);
 IMAGE_ALIAS(0x84df43d0, engine::pCubeQueryType);
 IMAGE_ALIAS(0x849a5638, engine::pCubeQueryTypeVtable);
@@ -322,7 +268,6 @@ IMAGE_DATA(0x84ea1dc0, void *, hr_pScaledDrawPrograms);
 IMAGE_ALIAS(0x84ea18c0, engine::pCubeFaceBasis);
 IMAGE_DATA(0x84ea1ba8, void *, hr_pPrimitiveTextures);
 IMAGE_ALIAS(0x84c16a00, engine::pDrawTreeTagValue);
-IMAGE_FN(0x80a475c0, f_phys_box_shape_default_radius);
 
 /* the texture manager (hrhost/game_texture.cpp, libs/src/agl/agl_TextureRequest.cpp; work/handover/texture-manager.md) */
 IMAGE_DATA(0x84ea2fc0, uint64_t, g_pool_job_class);            /* a pool job's class description (GOT slot 0x84cb6038) */
@@ -350,33 +295,19 @@ IMAGE_DATA(0x84e9f4b8, uint64_t, g_source_heap_class_guard);     /* its guard (G
 IMAGE_DATA(0x84c178b8, const uint8_t[], g_source_heap_class_virtuals);  /* its table, + 0x10 (GOT slot 0x84cb49f0) */
 /* the units (libs/src/engine/engine_ResourceUnit.cpp) */
 /* the defaults the engine's code compares an object's table's function with and runs inline (hrhost/game_resource.cpp) */
-IMAGE_FN(0x8071e270, f_job_queue_lock_own);
-IMAGE_FN(0x8071e260, f_job_queue_unlock_own);
-IMAGE_FN(0x801c5ea0, f_sead_thread_send_message);
-IMAGE_FN(0x801b80a0, f_job_pool_run);
-IMAGE_FN(0x836e9e40, f_job_tell_group);
-IMAGE_FN(0x801b52d0, f_job_release_handle);
-IMAGE_FN(0x83bb4540, f_job_on_run_none);
-IMAGE_FN(0x836e9890, f_job_settle_ticket);
-IMAGE_FN(0x836ea180, f_job_finish_none);
-IMAGE_FN(0x801b6ed0, f_job_function_group_tell);
-IMAGE_FN(0x83bb8da0, f_job_member_group_tell);
 IMAGE_FN(0x81144d30, f_resource_count_ring_drain);
 IMAGE_FN(0x80d5ba70, f_resource_unit_load_of_tag);
 IMAGE_FN(0x836db430, f_resource_second_job_of_tag);
-IMAGE_FN(0x801b9180, f_resource_load_group_tell);      /* the manager's member groups' virtual 0 */
 IMAGE_FN(0x836db800, f_resource_mgr_run_load_job);     /* its members (group +0x360, +0x320, +0x478, +0x380) */
 IMAGE_FN(0x836db580, f_resource_mgr_clear_caches);
 IMAGE_FN(0x801adae0, f_resource_mgr_count_queued);
 IMAGE_FN(0x801bfc10, f_resource_mgr_update);
 IMAGE_FN(0x801b6840, f_resource_mgr_prepare_unit_load);   /* the units' load jobs' group function (libs' PrepareUnitLoad) */
-IMAGE_FN(0x83badcb0, f_resource_listener_find_source);   /* the listener's own FindSource (its virtual +0x70) */
 IMAGE_ALIAS(0x84c37a08, engine::res::s_UnitFileSizeCallVirtuals);   /* the units' path calls' tables (UnitPathCall) */
 IMAGE_ALIAS(0x84c37a40, engine::res::s_UnitLoadCallVirtuals);
 IMAGE_ALIAS(0x84c37a78, engine::res::s_UnitFindCallVirtuals);
 IMAGE_DATA(0x84e41150, uint64_t, g_unit_resource_class);         /* the class the units' make and read cast their resource to (GOT slot 0x84ca2ab0) */
 IMAGE_DATA(0x84e41158, uint64_t, g_unit_resource_class_guard);   /* its guard (GOT slot 0x84ca2ab8); its table (GOT slot 0x84ca2ac0) the pack resource class's */
-IMAGE_FN(0x801b2a00, f_resource_unit_release_run);
 /* sead's files, heaps and zstd as the zstd decompressor's load calls them (libs/src/sead/sead_ZstdDecompressor.cpp) */
 IMAGE_DATA(0x84e41110, uint64_t, g_resource_factory_class);        /* the resource factory class's description (GOT slot 0x84ca2a40) */
 IMAGE_DATA(0x84e41118, uint64_t, g_resource_factory_class_guard);  /* its guard (GOT slot 0x84ca2a48) */

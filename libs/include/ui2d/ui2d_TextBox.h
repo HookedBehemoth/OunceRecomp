@@ -7,8 +7,20 @@
 
 namespace ui2d {
 
-class Font;
 struct ConstantRing;
+struct GraphicsBuffer;
+struct GraphicsResource;
+
+/// A font of the game: a font of sheets, or one sheet (each the game's class; only their virtual functions are used)
+class GUEST_CLASS(vt_ui_font, vt_ui_font_sheet) Font {
+public:
+    /// The font's sheets: their count (+0xe0), one (+0xa8)
+    GUEST_VIRTUAL(0xe0) s32 GetSheetCount() const;
+    GUEST_VIRTUAL(0xa8) const Font* GetSheet(s32 index) const;
+    /// A sheet's colors, as a block (+0xb8), and its texture's unit (+0xc0)
+    GUEST_VIRTUAL(0xb8) const GraphicsBuffer* GetBlock(const GraphicsResource& resource) const;
+    GUEST_VIRTUAL(0xc0) s32 GetTextureUnit() const;
+};
 
 /// The characters of a text box, as the shaders read them: kept in pieces
 struct TextGlyphs {

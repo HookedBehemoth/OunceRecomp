@@ -9,7 +9,6 @@ namespace agl {
 
 namespace {
 
-constexpr usize kBindStageSlot = 0x50 / 8;
 constexpr s32 kNoTexture = -1;
 constexpr u16 kNoSampler = 0xffff;
 
@@ -42,11 +41,10 @@ bool BindBlockAt(void* pNvnCommands, const UniformBlock& block, u32 location, u6
     if (location == LocationWord::kNone) return false;
     nn::gfx::CommandBuffer cmd(pNvnCommands);
     nn::gfx::CommandBuffer markedCmd(Marked(pNvnCommands));
-    void* pCode = engine::GetVirtual(&block, kBindStageSlot);
     ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
-        if (pCode == hr_pBlockBindUniform) {
+        if (block.HasUniformBind()) {
             markedCmd.SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
-        } else if (pCode == hr_pBlockBindStorage) {
+        } else if (static_cast<const ShaderStorageBlock&>(block).HasStorageBind()) {
             cmd.SetUnorderedAccessBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
         } else {
             engine::Fatal("a block of an unknown class");   // DEVIATION(engine-classes-known-only)

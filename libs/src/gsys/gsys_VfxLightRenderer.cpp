@@ -6,8 +6,6 @@
 #include <cstring>
 #include <memory>
 
-#include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_VfxCallback.h"
@@ -220,91 +218,15 @@ s32 GetLightPool(s32 type) {
     }
 }
 
-// A light of the scene's pools (the part the renderer sets for every kind)
-struct VfxLight {
-    u8 reserved000[0xf8];
-    u64 unkF8;           // +0xf8: 0
-    u8 reserved100[8];
-    s32 unk108;          // +0x108: 3
-    u8 reserved10c[0x130 - 0x10c];
-    u8 intensity130;     // +0x130: 0xff while the set is shown, else 0
-    u8 reserved131;
-    u8 flags132;         // +0x132: Flag132_*
-    u8 flags133;         // +0x133: bit 0: IsValidVolumeFog
-};
-static_assert(NN_OFFSETOF(VfxLight, unkF8) == 0xf8);
-static_assert(NN_OFFSETOF(VfxLight, unk108) == 0x108);
-static_assert(NN_OFFSETOF(VfxLight, flags132) == 0x132);
-
 constexpr u8 Flag132_Shown = 1u << 0;
 constexpr u8 Flag132_Exposure = 1u << 5;   // not IsDisableExposure
 constexpr u8 Flag132_Snapshot = 1u << 7;   // ForSnapshot
 
-// What a light's runtime cast (its vtable +0x20) returns for the kinds the renderer moves
-struct VfxLightColor {
-    u8 reserved00[0x18];
-    nn::util::Float3 color;   // +0x18: by its luminance
-    f32 alpha;                // +0x24
-    f32 luminance;            // +0x28
-    f32 radius;               // +0x2c
-};
-struct VfxPointLight : VfxLightColor {
-    u8 reserved30[0x14c - 0x30];
-    u32 flags;                    // +0x14c: bit 0: it moved
-    nn::util::Float3 position;    // +0x150
-};
-struct VfxNaviLight : VfxLightColor {
-    u8 reserved30[0x14c - 0x30];
-    nn::util::Float3 position;    // +0x14c
-    u8 reserved158[0x168 - 0x158];
-    f32 attenuationStart;         // +0x168
-};
-struct VfxSpotLight : VfxLightColor {
-    u8 reserved30[0x14c - 0x30];
-    nn::util::Float3 position;    // +0x14c
-    nn::util::Float3 direction;   // +0x158: unit
-    f32 innerAngle;               // +0x164: radians, below the outer one
-    f32 outerAngle;               // +0x168
-    u32 unk16c;                   // +0x16c: 0
-};
-struct VfxLineLight : VfxLightColor {
-    u8 reserved30[0x150 - 0x30];
-    nn::util::Float3 start;   // +0x150
-    nn::util::Float3 end;     // +0x15c
-};
-struct VfxLightVolume {
-    u8 reserved000[0x238];
-    nn::util::Float3 position;         // +0x238
-    nn::util::Float3 rotation;         // +0x244: Euler angles (radians)
-    nn::util::Float3 scale;            // +0x250
-    nn::util::Float3 amplifierStart;   // +0x25c: AmplifierStartChangeDist
-    nn::util::Float3 amplifierEnd;     // +0x268: AmplifierEndChangeDist
-    f32 amplifierCoef;                 // +0x274: AmplifierInitAmplifyCoef
-    u8 flags;                          // +0x278: bit 0: changed
-};
-static_assert(NN_OFFSETOF(VfxPointLight, position) == 0x150);
-static_assert(NN_OFFSETOF(VfxSpotLight, direction) == 0x158);
-static_assert(NN_OFFSETOF(VfxSpotLight, unk16c) == 0x16c);
-static_assert(NN_OFFSETOF(VfxLineLight, end) == 0x15c);
-static_assert(NN_OFFSETOF(VfxLightVolume, rotation) == 0x244);
-static_assert(NN_OFFSETOF(VfxLightVolume, amplifierCoef) == 0x274);
-static_assert(NN_OFFSETOF(VfxLightVolume, flags) == 0x278);
-static_assert(NN_OFFSETOF(VfxNaviLight, attenuationStart) == 0x168);
-
-constexpr usize kVirtual_Create = 2;    // a pool's +0x10
-constexpr usize kVirtual_Release = 3;   // a pool's +0x18
-constexpr usize kVirtual_Cast = 4;      // a light's +0x20
-constexpr usize kVirtual_Pool = 6;      // a light's +0x30
-
-// The type's object is made at its first use
-const void** GetLightType(const void** pType) {
-    if (*pType == nullptr) *pType = engine::pVfxLightTypeVtable + 2;
-    return pType;
-}
-
+// The light as its kind T, null when it is another: the game asks the light's runtime cast (+0x20)
 template <typename T>
-T* CastLight(VfxLight* pLight, const void** pType) {
-    return reinterpret_cast<T*>(engine::CallVirtual<u64>("vfx_light_cast", kVirtual_Cast, pLight, GetLightType(pType)));
+T* CastLight(VfxLight* pLight) {
+    T* pKind = reinterpret_cast<T*>(pLight);
+    return pKind->IsKind() ? pKind : nullptr;
 }
 
 RmScene* GetScene() { return s_pEnvPlayer != nullptr ? s_pEnvPlayer->pScene : nullptr; }
@@ -685,8 +607,8 @@ bool LightRenderer::OnParticleInit(nn::vfx::ParticleAccessor& particle, nn::vfx:
     RmScene* pScene = GetScene();
     if (pScene == nullptr || (pScene->renderFlags & EnvRenderFlag::Lights) == 0 || pScene->pBa0 == nullptr) return false;
     const s32 type = Int(LightValue_LightType);
-    void* pPool = pScene->pBa0->pLightPools[GetLightPool(type)];
-    VfxLight* pLight = engine::CallVirtual<VfxLight*>("vfx_light_create", kVirtual_Create, pPool);
+    auto* pPool = static_cast<VfxLightPool*>(pScene->pBa0->pLightPools[GetLightPool(type)]);
+    VfxLight* pLight = pPool->Create();
     if (pLight == nullptr) {
         ReportVfxLightPools(pScene->pBa0);
     } else {
@@ -888,7 +810,7 @@ void LightRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
 
     const s32 type = Int(LightValue_LightType);
     if (type == LightType_Navi) {
-        auto* pNavi = CastLight<VfxNaviLight>(pLight, &engine::pVfxNaviLightType);
+        auto* pNavi = CastLight<VfxNaviLight>(pLight);
         if (pNavi == nullptr) {
             pLight->flags132 = lightFlags & ~Flag132_Shown;
             return;
@@ -909,7 +831,7 @@ void LightRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
         return;
     }
     if (type == LightType_Spot) {
-        auto* pSpot = CastLight<VfxSpotLight>(pLight, &engine::pVfxSpotLightType);
+        auto* pSpot = CastLight<VfxSpotLight>(pLight);
         if (pSpot == nullptr) {
             pLight->flags132 = lightFlags & ~Flag132_Shown;
             return;
@@ -930,7 +852,7 @@ void LightRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
         UpdateScaleAnimation(at);
         const nn::util::Float3 scale = CalcLightScale(particle, emitter, set);
         const bool isAlongY = Bool(LightValue_IsBindingLightToAxisYEnabled) != 0;
-        auto* pLine = CastLight<VfxLineLight>(pLight, &engine::pVfxLineLightType);
+        auto* pLine = CastLight<VfxLineLight>(pLight);
         if (pLine == nullptr) return;   // (the engine leaves it shown)
         if (!IsNan3(position)) {
             const nn::util::Float3 end = CalcLineEnd(unit, local, angles, isAlongY ? scale.y : 0.0f, isAlongY ? 0.0f : scale.z);
@@ -943,7 +865,7 @@ void LightRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
         return;
     }
     if (type == LightType_Volume) {   // no colour: the scene draws the box by its own values
-        auto* pVolume = CastLight<VfxLightVolume>(pLight, &engine::pVfxLightVolumeType);
+        auto* pVolume = CastLight<VfxLightVolume>(pLight);
         if (pVolume == nullptr) {
             pLight->flags132 = lightFlags & ~Flag132_Shown;
             return;
@@ -978,7 +900,7 @@ void LightRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
         }
         return;
     }
-    auto* pPoint = CastLight<VfxPointLight>(pLight, &engine::pVfxPointLightType);
+    auto* pPoint = CastLight<VfxPointLight>(pLight);
     if (pPoint == nullptr) {
         pLight->flags132 = lightFlags & ~Flag132_Shown;
         return;
@@ -997,8 +919,8 @@ void LightRenderer::OnParticleKill(nn::vfx::ParticleAccessor&, nn::vfx::Particle
     auto* pLight = reinterpret_cast<VfxLight*>(info.userData);
     if (AreLightsOn() && pLight != nullptr) {
         void** ppPools = GetScene()->pBa0->pLightPools;
-        const u32 pool = engine::CallVirtual<u32>("vfx_light_pool", kVirtual_Pool, pLight);
-        engine::CallVirtual<void>("vfx_light_release", kVirtual_Release, ppPools[pool > 4 ? 0 : pool], pLight);
+        const u32 pool = pLight->GetPoolIndex();
+        static_cast<VfxLightPool*>(ppPools[pool > 4 ? 0 : pool])->Release(pLight);
     }
     info.userData = 0;
 }

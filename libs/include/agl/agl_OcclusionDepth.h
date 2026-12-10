@@ -206,6 +206,18 @@ struct DepthWorkEvent {
 };
 static_assert(NN_OFFSETOF(DepthWorkEvent, pNearDepth) == 0x10);
 
+/// Who is told of the depth analysis (a sead delegate held in the buffer; the one that is none is the engine's default)
+struct GUEST_CLASS(vt_depth_work_listener_none) DepthWorkListener {
+    /// Whether it is one (+0x10: false for the none)
+    GUEST_VIRTUAL(0x10) bool IsNoDummy() const;
+    /// Told of the analysis (+0x0)
+    GUEST_VIRTUAL(0x0) void Invoke(DepthWorkEvent* pEvent);
+
+    const void* pVtable = nullptr;           // +0x00
+    u64 unk08[(0xb0 - 0x8) / 8] = {};        // (its size is not known)
+};
+static_assert(sizeof(DepthWorkListener) == 0xb0);
+
 /// What the grid's block is told of a range (meaning U)
 struct DepthGridRange {
     f32 unk00[2] = {};
@@ -297,7 +309,7 @@ struct DepthBufferEx {
     f32 fovyChanged = 0.0f;                      // +0x3474
     f32 limitScale = 0.0f;                       // +0x3478
     u8 unk347c[0x3480 - 0x347c] = {};
-    u64 workListener[(0x3530 - 0x3480) / 8] = {};   // +0x3480: a delegate (its size is not known)
+    DepthWorkListener workListener;              // +0x3480
     DepthGridRange ranges[MaxRanges] = {};       // +0x3530
     u8 rangeCount = 0;                           // +0x3560
     u8 unk3561[0x37b4 - 0x3561] = {};

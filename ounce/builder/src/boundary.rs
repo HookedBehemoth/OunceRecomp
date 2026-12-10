@@ -1003,7 +1003,7 @@ pub fn compile_args(compdb: &Path, source: &Path) -> Result<Vec<String>, String>
     Err(format!("{}: no entry for {}", compdb.display(), source.display()))
 }
 
-/// The headers under the folders that hold an annotation (by their text, GUEST_CALL( and the patches'), but the macros' own, each with
+/// The headers under the folders that hold an annotation (by their text: any of the macros), but the macros' own, each with
 /// its shard: the folder below the scanned one that holds it (libs/include/gsys/... is gsys), or the scanned folder's
 /// name
 fn annotated_headers(dirs: &[PathBuf]) -> Vec<(String, PathBuf)> {
@@ -1016,7 +1016,7 @@ fn annotated_headers(dirs: &[PathBuf]) -> Vec<(String, PathBuf)> {
                 walk(&p, out);
             } else if matches!(p.extension().and_then(|e| e.to_str()), Some("h" | "hpp"))
                 && p.file_name().is_some_and(|n| n != "engine_Boundary.h")
-                && std::fs::read_to_string(&p).is_ok_and(|t| ["GUEST_CALL(", "GUEST_REPLACE(", "GUEST_HOOK(", "GUEST_VIRTUAL(", "GUEST_VIRTUAL_DEFAULT("].iter().any(|a| t.contains(a)))
+                && std::fs::read_to_string(&p).is_ok_and(|t| ["GUEST_CALL(", "GUEST_REPLACE(", "GUEST_HOOK(", "GUEST_VIRTUAL(", "GUEST_VIRTUAL_DEFAULT(", "GUEST_VIRTUAL_IS(", "GUEST_CODE("].iter().any(|a| t.contains(a)))
             {
                 out.push(p);
             }

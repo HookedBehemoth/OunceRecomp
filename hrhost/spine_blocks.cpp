@@ -58,7 +58,6 @@ f32 GetAtkFluidVelocityScale(const AtkRippleParam& param) {
     const f32* pScale = hrhost::guest::GetAtkRippleVelocityScale(param);
     return pScale != nullptr ? *pScale : 0.0f;
 }
-const void* GetDefaultBoxRadiusCode() { return reinterpret_cast<const void*>(f_phys_box_shape_default_radius); }
 gsys::RmScene* GetCurrentScene() {
     const auto* pOwner = reinterpret_cast<const u8*>(g_scene_owner);
     return pOwner != nullptr ? *reinterpret_cast<gsys::RmScene* const*>(pOwner + 0x1e8) : nullptr;

@@ -1,6 +1,5 @@
 #include "game/game_ProcLink.h"
 
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "nn/os/os_Thread.h"
 
@@ -53,18 +52,13 @@ void ProcLink::Touch() const {
     nn::os::UnlockMutex(&pLocked->mutex);
 }
 
-bool ProcLink::CopyFrom(const ProcLink& source) {
-    return engine::CallCode<bool>("proc_link_copy", engine::addresses.pProcLinkCopy, this, &source, 0u);
-}
-
 void* ProcLink::Acquire(nn::os::MutexType** ppUseLock) {
     *ppUseLock = nullptr;
     const bool isLocked = !IsProcThread();
     ProcLinkHolder* pLocked = pHolder;
     if (isLocked) nn::os::LockMutex(&pLocked->mutex);
     u8 needsUseLock = 0;
-    void* pProc =
-        engine::CallCode<void*>("proc_link_acquire", engine::addresses.pProcLinkAcquire, this, nullptr, &needsUseLock, 1u);
+    void* pProc = TakeProc(nullptr, &needsUseLock);
     if (pProc != nullptr && (needsUseLock & 1) != 0) {
         if (isLocked) nn::os::UnlockMutex(&pLocked->mutex);
         ProcLinkHolder* pUser = pHolder;
@@ -77,7 +71,5 @@ void* ProcLink::Acquire(nn::os::MutexType** ppUseLock) {
     if (isLocked) nn::os::UnlockMutex(&pLocked->mutex);
     return pProc;
 }
-
-void ProcLink::Release() { engine::CallCode<void>("proc_link_release", engine::addresses.pProcLinkRelease, this); }
 
 }  // namespace game

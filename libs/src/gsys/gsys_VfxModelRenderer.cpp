@@ -6,8 +6,6 @@
 #include <cstring>
 #include <memory>
 
-#include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxParticleValue.h"
@@ -26,12 +24,6 @@ constexpr const char* kArchiveName = "Obj_Plant_A";
 constexpr const char* kModelName = "Obj_Plant_Grass_A_02_Brk_D_Fxmdl";
 constexpr usize kNameCapacity = 0x80;
 constexpr f32 kDegreeToRadian = 0.017453292f;
-
-// An effect model's resource entry (res_effect_model_request): +0x14 its model's index in the scene's pool
-struct EffectModelResource {
-    u8 reserved00[0x14];
-    u32 modelIndex;   // +0x14
-};
 
 // The set's name with ".eset", in 0x7f characters at most
 void MakeSetFileName(char (&out)[kNameCapacity], const char* pSetName) {
@@ -106,9 +98,8 @@ bool ModelRenderer::OnStart(nn::vfx::RendererStartInfo& info) {
     if (pScene == nullptr) return false;
     char setFileName[kNameCapacity];
     MakeSetFileName(setFileName, info.pEmitterSet->OwnerRef()->pName);
-    const auto* pResource = engine::CallCode<const EffectModelResource*>(
-        "vfx_model_request", engine::addresses.pEffectModelRequest, s_pVfxGsysDefaults->pEffectModelResources,
-        kArchiveName, kModelName, static_cast<const char*>(setFileName), true);
+    const EffectModelResource* pResource =
+        RequestEffectModel(s_pVfxGsysDefaults->pEffectModelResources, kArchiveName, kModelName, setFileName, true);
     if (pResource == nullptr) return false;
     m_pScene = pScene;
     m_ModelIndex = pResource->modelIndex;
@@ -121,8 +112,7 @@ bool ModelRenderer::OnParticleInit(nn::vfx::ParticleAccessor& particle, nn::vfx:
     if (info.pEmitter == nullptr) return false;
     TouchOwnerLink(*info.pEmitterSet);
     if (m_pScene == nullptr) return false;
-    auto* pModel = engine::CallCode<VfxSceneModel*>("vfx_model_create", engine::addresses.pEffectModelCreate,
-                                                    m_pScene->pEffectModels, m_ModelIndex, static_cast<const char*>(nullptr));
+    VfxSceneModel* pModel = CreateEffectModel(m_pScene->pEffectModels, m_ModelIndex, nullptr);
     info.userData = reinterpret_cast<u64>(pModel);
     if (pModel == nullptr) return false;
     pModel->flags |= VfxSceneModel::Flag_Written;
@@ -192,8 +182,7 @@ void ModelRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
 void ModelRenderer::OnParticleKill(nn::vfx::ParticleAccessor&, nn::vfx::ParticleKillInfo& info) {
     TouchOwnerLink(*info.pEmitterSet);
     if (info.userData == 0 || m_pScene == nullptr) return;
-    engine::CallCode<void>("vfx_model_release", engine::addresses.pEffectModelRelease, m_pScene->pEffectModels,
-                           reinterpret_cast<VfxSceneModel*>(info.userData));
+    ReleaseEffectModel(m_pScene->pEffectModels, reinterpret_cast<VfxSceneModel*>(info.userData));
 }
 
 }  // namespace

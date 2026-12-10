@@ -1,27 +1,8 @@
 #include "gsys/gsys_EnvLightGather.h"
 
 #include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
 
 namespace gsys {
-
-namespace {
-constexpr usize kVirtual_ForEach = 4;
-constexpr usize kVirtual_GetBlockData = 12;
-constexpr usize kVirtual_IsGathered = 21;
-}  // namespace
-
-bool SceneLight::IsGathered() const {
-    return engine::CallVirtual<bool>("scene_light_is_gathered", kVirtual_IsGathered, this);
-}
-
-s32 SceneLight::GetBlockData(EnvObjectBlockData& data) {
-    return engine::CallVirtual<s32>("env_object_block_data", kVirtual_GetBlockData, this, &data);
-}
-
-void SceneLightList::ForEach(const SceneLightCallback& callback) {
-    engine::CallVirtual<void>("scene_light_for_each", kVirtual_ForEach, this, &callback);
-}
 
 void GatherEnvLights(EnvBa0* pBa0) { reinterpret_cast<EnvLightScene*>(pBa0)->Gather(0); }
 

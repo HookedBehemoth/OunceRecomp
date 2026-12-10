@@ -2,6 +2,7 @@
 
 // The game's link to a proc (an actor): what a holder of its table holds, tested and taken as the game's inlined code
 // does. Copying, taking and releasing one stay the game's code
+#include "engine/engine_Boundary.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 
@@ -40,13 +41,17 @@ struct ProcLink {
     bool IsAlive() const;
     /// The holder's lock taken and given back (what is left of a test the game's code inlines)
     void Touch() const;
-    /// f_802dc200: refers to what `source` refers to (the game's code)
-    bool CopyFrom(const ProcLink& source);
-    /// f_8022e220 under the holder's lock (unless IsProcThread): the proc, or null. *ppUseLock: the holder's use lock
+    /// Refers to what `source` refers to (the game's code): the old link released, then linked to the source's proc
+    /// when it is alive; unk16 is compared with +0x16
+    GUEST_CALL(event_copy_link) bool CopyFrom(const ProcLink& source, u16 unk16 = 0);
+    /// TakeProc under the holder's lock (unless IsProcThread): the proc, or null. *ppUseLock: the holder's use lock
     /// when the game asks for it to be held while the proc is used, else null
     void* Acquire(nn::os::MutexType** ppUseLock);
-    /// event_release_link (the game's code)
-    void Release();
+    /// The link released (the game's code)
+    GUEST_CALL(event_release_link) void Release();
+    /// The linked proc for use, or null (the game's code); *pNeedsUseLock set when the holder's use lock (+0x20) must be
+    /// held while it is used
+    GUEST_CALL(event_acquire_link) void* TakeProc(void* pUnk, u8* pNeedsUseLock);
 
 private:
     bool IsAliveUnlocked() const;

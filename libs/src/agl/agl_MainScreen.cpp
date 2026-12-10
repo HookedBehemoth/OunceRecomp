@@ -132,32 +132,31 @@ public:
         if (GetListener() != nullptr) BeginProfiler(GetProfiler(), &pName, kColor);
     }
     ~ProfilerSection() {
-        constexpr u32 kEnd = 0x18 / 8;
-        void* pListener = GetListener();
-        if (pListener != nullptr) engine::CallVirtual<void>("profiler_end", kEnd, pListener, 0);
+        if (Listener* pListener = GetListener(); pListener != nullptr) pListener->EndSection();
     }
     ProfilerSection(const ProfilerSection&) = delete;
     ProfilerSection& operator=(const ProfilerSection&) = delete;
 
 private:
     using Profiler = lyr::LayerProfiler;
+    using Listener = lyr::LayerProfilerListener;
     static constexpr u32 kStateOff = 0;
 
     static Profiler* GetProfiler() { return static_cast<Profiler*>(hr_pProfiler); }
-    static void* GetListener() {
+    static Listener* GetListener() {
         Profiler* pProfiler = GetProfiler();
         if (pProfiler == nullptr || (pProfiler->flags & Profiler::Flag_On) == 0 || pProfiler->state == kStateOff) return nullptr;
-        return (pProfiler->flags & Profiler::Flag_Own) != 0 ? pProfiler : pProfiler->pListener;
+        return pProfiler->GetListener();
     }
 };
 
-/// The object as a window's owner
-MainScreen::WindowOwner* CastToWindowOwner(void* pObject) {
+/// The frame as the one that keeps the window's blit (the framework's run-time cast, its slot +0x0: it returns its object
+/// unchanged when it is of the type, a result the lift reads as not written, so no GUEST_VIRTUAL)
+DisplayFrame* CastToWindowOwner(DisplayFrame& frame) {
     // The type's object is made at its first use
     const void** pType = &engine::pWindowOwnerType;
     if (*pType == nullptr) *pType = engine::pWindowOwnerTypeVtable + 2;
-    return reinterpret_cast<MainScreen::WindowOwner*>(
-        engine::CallVirtual<u64>("runtime_cast", 0, pObject, pType));
+    return engine::CallVirtual<DisplayFrame*>("runtime_cast", 0, &frame, pType);
 }
 
 }  // namespace
@@ -210,10 +209,10 @@ RenderBuffer* MainScreen::Draw(DrawHolder& holder) const {
     record::PopTarget(holder);
     if (pColorVision != nullptr) pColorVision->Draw(holder, buffer);
 
-    const lyr::LayerDisplay& shown = *renderer.ppDisplays[0];
+    lyr::LayerDisplay& shown = *renderer.ppDisplays[0];
     if ((shown.flags & lyr::LayerDisplay::Flag_OwnWindowBlit) != 0) {
         const bool isBlit = (pPause->flags & Pause::Flag_NoBlit) == 0;
-        CastToWindowOwner(pFramework->pOwner)->pBlit = isBlit ? shown.windowBlit : nullptr;
+        CastToWindowOwner(*pFramework->pOwner)->pWindowBlit = isBlit ? reinterpret_cast<RenderBuffer*>(shown.windowBlit) : nullptr;
     }
     return &buffer;
 }

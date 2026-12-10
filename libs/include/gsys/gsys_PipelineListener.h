@@ -1,9 +1,24 @@
 #pragma once
 
 #include "agl/agl_OcclusionQuery.h"
+#include "engine/engine_Boundary.h"
 #include "gsys/gsys_ColorCopy.h"
 
 namespace gsys {
+
+/// What a listener of the pipeline is called with: an engine function object (a delegate), here mostly the kind that
+/// calls a member function of an object
+struct GUEST_CLASS(vt_pipeline_callback_a, vt_pipeline_callback_b, vt_pipeline_callback_dynres, vt_pipeline_callback_c,
+                   vt_pipeline_callback_d, vt_pipeline_callback_e, vt_pipeline_callback_f) PipelineCallback {
+    const void* pFunctions = nullptr;
+    void* pObject = nullptr;           // +0x08
+    const void* pMember = nullptr;     // +0x10: the member function
+
+    /// Any callback, as the game calls it
+    GUEST_VIRTUAL(0x0) void Invoke(const void* pEvent) const;
+    /// The members libs translates, called here; false: not one of them
+    bool InvokeTranslated(const ColorCopyEvent& event) const;
+};
 
 /// The pipeline's listener (RenderPipeline::pListener): hands the points of a view's drawing on to those who asked for
 /// them, and draws the occlusion queries between

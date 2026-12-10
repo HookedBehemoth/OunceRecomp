@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
+#include "agl/agl_DisplayFrame.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_RenderTarget.h"
 #include "nn/types.h"
@@ -33,14 +34,9 @@ static_assert(NN_OFFSETOF(ColorVisionFilter, unk10) == 0x10);
 
 /// Draws the frame on the main thread: the layers' lists, and what comes over them (its first part)
 struct MainScreen {
-    /// Where the finished picture's way to the window is kept
-    struct WindowOwner {
-        u8 reserved000[0x1a0] = {};
-        const void* pBlit = nullptr;   // +0x1a0: an agl::WindowBlit, null: none
-    };
     struct Framework {
         u8 reserved00[0x20] = {};
-        void* pOwner = nullptr;   // +0x20
+        DisplayFrame* pOwner = nullptr;   // +0x20: the frame, which keeps the finished picture's way to the window
     };
     struct Pause {
         static constexpr u32 Flag_NoBlit = 1u << 0;
@@ -59,7 +55,6 @@ struct MainScreen {
     /// The buffer it was drawn into, null when the frame is not drawn (pass_draw_main_screen)
     GUEST_REPLACE(pass_draw_main_screen) RenderBuffer* Draw(DrawHolder& holder) const;
 };
-static_assert(NN_OFFSETOF(MainScreen::WindowOwner, pBlit) == 0x1a0);
 static_assert(NN_OFFSETOF(MainScreen::Framework, pOwner) == 0x20);
 static_assert(NN_OFFSETOF(MainScreen, pFramework) == 0xa8);
 static_assert(NN_OFFSETOF(MainScreen, pPause) == 0xd8);

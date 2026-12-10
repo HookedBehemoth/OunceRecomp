@@ -5,6 +5,7 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_TextureSampling.h"
 #include "agl/agl_ViewCamera.h"
+#include "engine/engine_Boundary.h"
 #include "gsys/gsys_RenderPassKey.h"
 #include "gsys/gsys_RenderQueue.h"
 #include "nn/types.h"
@@ -168,6 +169,7 @@ static_assert(sizeof(CubeListNode) == 0x10);
 
 struct CubeEntry;
 struct CubeFaceEndListener;
+struct CubeFilterListener;
 struct CubeCaptureListener;
 struct CubeProjection;
 struct CubeFrustum;
@@ -214,7 +216,7 @@ struct CubeUnitPool {
     f32 defaultEye[3] = {};         // +0x450
     u32 unk45c = 0;
     CubeFaceEndListener* pFaceEndListener = nullptr;   // +0x460
-    void* pFilterListener = nullptr;   // +0x468
+    CubeFilterListener* pFilterListener = nullptr;     // +0x468
     u32 mode = 0;                   // +0x470 (CubeMode)
     u8 unk474[0x660 - 0x474] = {};
     CubeUnitPoolMutex mutex{};      // +0x660
@@ -377,7 +379,7 @@ static_assert(NN_OFFSETOF(CubeTarget, computeId) == 0x710);
 static_assert(NN_OFFSETOF(CubeTarget, sums) == 0x718);
 static_assert(NN_OFFSETOF(CubeTarget, flags) == 0x7a8);
 
-struct CubeTargetRef {
+struct GUEST_CLASS(vt_cube_target_ref) CubeTargetRef {
     u8 unk00[0x10] = {};
     CubeTarget* pTarget = nullptr;            // +0x10
     u8 unk18[0x138 - 0x18] = {};
@@ -387,8 +389,8 @@ struct CubeTargetRef {
 
     /// The cube's levels, drawn into a cube of another target (f_8353fde0)
     void CopyTo(CubeTarget& to, DrawHolder& holder, u32 index, CubeUnit& unit);
-    // The engine's (the object's virtual +0x28): the texture the faces render into
-    void SetTexture(const CubeTextureHeader* pTexture);
+    /// The texture the faces render into (the engine's)
+    GUEST_VIRTUAL(0x28) void SetTexture(const TextureData* pTexture);
 
 private:
     void DrawFaces(DrawHolder& holder, const DynamicTexture& to);
@@ -401,13 +403,13 @@ static_assert(NN_OFFSETOF(CubeTargetRef, faces) == 0x328);
 
 // The entry's face camera (a sead::DirectCamera in the engine, here by its layout: the engine object's virtual table
 // is the engine's)
-struct CubeFaceCamera {
+struct GUEST_CLASS(vt_direct_camera) CubeFaceCamera {
     u64 engineVtable = 0;                          // +0x00
     nn::util::MatrixRowMajor4x3f view{};           // +0x08 (sead::Camera's view matrix)
     nn::util::MatrixRowMajor4x3f directMatrix{};   // +0x38 (the matrix it is set to)
 
-    // The engine's (sead::Camera::updateViewMatrix, through the camera's virtual table)
-    void UpdateViewMatrix();
+    /// Whether its view is the matrix it is set to (sead::Camera::updateViewMatrix of the class the engine makes)
+    GUEST_VIRTUAL_IS(0x20, cascade_camera_update) bool IsDirect() const;
 };
 static_assert(NN_OFFSETOF(CubeFaceCamera, view) == 0x08);
 static_assert(NN_OFFSETOF(CubeFaceCamera, directMatrix) == 0x38);
@@ -646,9 +648,9 @@ struct CubeCaptureEvent {
 static_assert(NN_OFFSETOF(CubeCaptureEvent, pFlags) == 0x20);
 static_assert(NN_OFFSETOF(CubeCaptureEvent, phase) == 0x30);
 
-struct CubeCaptureListener {
-    // The engine's (the object's virtual +0x00)
-    void OnCapture(JobHolder& holder, CubeCaptureEvent& event);
+/// The capture's listener (an engine delegate)
+struct GUEST_CLASS(vt_cube_listener) CubeCaptureListener {
+    GUEST_VIRTUAL(0x0) void OnCapture(DrawHolder& holder, CubeCaptureEvent& event);
 };
 
 struct CubeFaceEndEvent {
@@ -662,9 +664,14 @@ struct CubeFilterEvent {
     u8 isFiltered = 1;   // +0x08: the listener may clear it
 };
 
-struct CubeFaceEndListener {
-    // The engine's (the object's virtual +0x00)
-    void OnFaceEnd(JobHolder& holder, const CubeFaceEndEvent& event);
+/// A face's end's listener (an engine delegate)
+struct GUEST_CLASS(vt_cube_listener) CubeFaceEndListener {
+    GUEST_VIRTUAL(0x0) void OnFaceEnd(DrawHolder& holder, const CubeFaceEndEvent& event);
+};
+
+/// The filter's listener, before a finished cube is filtered (an engine delegate)
+struct GUEST_CLASS(vt_cube_listener) CubeFilterListener {
+    GUEST_VIRTUAL(0x0) void OnFilter(DrawHolder& holder, CubeFilterEvent& event);
 };
 
 struct CubeTextureClearer;

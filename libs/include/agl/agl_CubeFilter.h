@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_TextureSampling.h"
+#include "engine/engine_Boundary.h"
 
 namespace agl {
 struct DrawHolder;
@@ -20,7 +21,11 @@ static_assert(NN_OFFSETOF(CubeFilterJob, cubeIndex) == 0x10);
 /// The filter that makes a cube's levels rougher and rougher, from samples around the direction (GGX)
 struct CubeFilter {
     /// What a roughness becomes: the object's virtual functions are the game's
-    struct Curve {
+    struct GUEST_CLASS(vt_cube_filter_curve) Curve {
+        /// The roughness it makes of the level's (+0x0), when it is on (+0x8)
+        GUEST_VIRTUAL(0x0) void Apply(f32 roughness, f32* pOut) const;
+        GUEST_VIRTUAL(0x8) bool IsOn() const;
+
         const void* pVirtuals = nullptr;
     };
 

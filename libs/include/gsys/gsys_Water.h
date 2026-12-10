@@ -54,9 +54,9 @@ static_assert(sizeof(WaterVolumeTableEntry) == 0x10);
 
 /// The model a volume is made from
 struct WaterVolumeModel {
-    /// The model's world matrix (the vtable's +0x78)
+    /// The world matrix of a model of libs' own (the tests')
     virtual void GetWorldMatrix(nn::util::MatrixRowMajor4x3f* pOut, const nn::util::MatrixRowMajor4x3f* pPost) const = 0;
-    /// GetWorldMatrix, for a model the game made too
+    /// The model's world matrix, for a model the game made too (a ModelUnit: its bone 0's)
     void AskWorldMatrix(nn::util::MatrixRowMajor4x3f* pOut) const;
 
     u32 viewMask = 0;                                // +0x08
@@ -70,15 +70,19 @@ static_assert(NN_OFFSETOF(WaterVolumeModel, viewMask) == 0x08);
 static_assert(NN_OFFSETOF(WaterVolumeModel, pInstanceSet) == 0x48);
 static_assert(NN_OFFSETOF(WaterVolumeModel, pSphere) == 0x60);
 
-/// The game's physics: what the volumes ask it (engine classes; their functions are not ported)
-struct PhysicsShape {
+/// The game's physics: what the volumes ask it (engine classes; their functions are not ported). A shape: a class of
+/// each kind, its virtual functions the game's. (The shape classes of kinds 8 to 0x10, the water ones among them, are
+/// not named: the lift takes the abstract shape base, whose +0x10 is the pure virtual trap, for one derived from them)
+struct GUEST_CLASS(vt_phys_shape_sphere, vt_phys_shape_capsule, vt_phys_shape_k2, vt_phys_shape_box, vt_phys_shape_k4,
+                   vt_phys_shape_k5, vt_phys_shape_k6) PhysicsShape {
     static constexpr s32 Kind_Sphere = 0;
     static constexpr s32 Kind_Capsule = 1;
     static constexpr s32 Kind_Box = 3;
     static constexpr s32 Kind_WaterA = 0xb;
     static constexpr s32 Kind_WaterB = 0xd;
 
-    s32 GetKind() const;
+    /// Its kind (Kind_*)
+    GUEST_VIRTUAL(0x10) s32 GetKind() const;
     /// The shape's box without its body's matrix
     void CalcBox(sead::BoundBox3f* pBox) const;
 };

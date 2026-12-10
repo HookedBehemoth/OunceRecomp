@@ -25,12 +25,12 @@ bool NamesEqual(const char* a, const char* b) {
 
 // The game asks the resolver object at +0x1b8 (its slots +0x08, then +0x00: g3d_res_unbind_textures)
 bool TexResMgr::IsNameResolverEnabled() const {
-    return IsMemberCallSet(nameResolver);
+    return nameResolver.IsSet();
 }
 
 void TexResMgr::ResolveName(sead::BufferedSafeString& name, const char** ppFileName, const char** ppTextureName,
                             const ResFileTex* pFile) {
-    ResolveTextureName(nameResolver, name, ppFileName, ppTextureName, pFile);
+    nameResolver.Resolve(name, ppFileName, ppTextureName, pFile);
 }
 
 void TexResMgr::ReleaseTexture(const TexNameKey& key, TextureListener* pListener) {

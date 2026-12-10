@@ -65,6 +65,22 @@ static_assert(NN_OFFSETOF(LayerStep, pCamera) == 0x38);
 static_assert(NN_OFFSETOF(LayerStep, pViewport) == 0x48);
 static_assert(NN_OFFSETOF(LayerStep, pHolder) == 0x58);
 
+/// A layer item's call: an object's method bound to it (a sead delegate)
+struct GUEST_CLASS(vt_layer_item_delegate) LayerItemCall {
+    /// The call with the step (+0x0): the delegate's own (layer_3d_delegate_invoke) calls the method, InvokeMethod
+    GUEST_VIRTUAL_DEFAULT(0x0, layer_3d_delegate_invoke, InvokeMethod) void Invoke(LayerStep& step);
+    /// The method called on its object (the 3D layer's draw method is translated)
+    void InvokeMethod(LayerStep& step);
+    /// A method of an object: the game's code the delegate holds
+    GUEST_CODE(layer_3d_draw_method) static void CallMethod(engine::GuestCode code, void* pObject, LayerStep& step);
+
+    const void* pVirtuals = nullptr;   // +0x00
+    u8* pObject = nullptr;             // +0x08
+    u64 method = 0;                    // +0x10: a code pointer, or an offset in the object's virtual functions
+    s64 adjustment = 0;                // +0x18: bit 0: the method is virtual; above: bytes added to the object
+};
+static_assert(sizeof(LayerItemCall) == 0x20);
+
 /// Something that draws in a layer's step: an object's method
 struct LayerItem {
     static constexpr u8 Flag_On = 1u << 0;
@@ -72,17 +88,13 @@ struct LayerItem {
     u8 reserved00[0x30] = {};
     u8 flags = 0;                    // +0x30: Flag_*
     u8 reserved31[7] = {};
-    void* const* pCallTable = nullptr;   // +0x38: the call object's virtual functions; the first calls the method
-    u8* pObject = nullptr;           // +0x40
-    u64 method = 0;                  // +0x48: a code pointer, or an offset in the object's virtual functions
-    s64 adjustment = 0;              // +0x50: bit 0: the method is virtual; above: bytes added to the object
+    LayerItemCall call;              // +0x38
 
-    /// The method called with the step (the 3D layer's is translated)
-    void Draw(LayerStep& step);
+    /// The method called with the step
+    void Draw(LayerStep& step) { call.Invoke(step); }
 };
 static_assert(NN_OFFSETOF(LayerItem, flags) == 0x30);
-static_assert(NN_OFFSETOF(LayerItem, pObject) == 0x40);
-static_assert(NN_OFFSETOF(LayerItem, adjustment) == 0x50);
+static_assert(NN_OFFSETOF(LayerItem, call) == 0x38);
 
 /// A step of a layer
 struct LayerStepItems {
@@ -99,6 +111,14 @@ struct LayerStepItems {
 static_assert(NN_OFFSETOF(LayerStepItems, flags) == 0x818);
 static_assert(sizeof(LayerStepItems) == 0x820);
 
+/// Who the profiler tells of its sections: the profiler itself (LayerProfiler::Flag_Own), or the one it holds
+struct GUEST_CLASS(vt_layer_profiler_listener) LayerProfilerListener {
+    /// A worker's section ended (+0x8: the layer's step, worker: the thread's worker index)
+    GUEST_VIRTUAL(0x8) void EndWorkerSection(s32 worker);
+    /// A section ended (+0x18: the main screen's draw)
+    GUEST_VIRTUAL(0x18) void EndSection();
+};
+
 /// What shows how long the layers take
 struct LayerProfiler {
     static constexpr u32 State_Stopped = 1;
@@ -108,8 +128,13 @@ struct LayerProfiler {
     u8 reserved00[0x80] = {};
     u32 state = 0;                       // +0x80
     u8 reserved84[4] = {};
-    void* pListener = nullptr;           // +0x88
+    LayerProfilerListener* pListener = nullptr;   // +0x88
     u8 flags = 0;                        // +0x90: Flag_*
+
+    /// Who is told: the profiler itself (Flag_Own), else its listener
+    LayerProfilerListener* GetListener() {
+        return (flags & Flag_Own) != 0 ? reinterpret_cast<LayerProfilerListener*>(this) : pListener;
+    }
 };
 static_assert(NN_OFFSETOF(LayerProfiler, state) == 0x80);
 static_assert(NN_OFFSETOF(LayerProfiler, flags) == 0x90);

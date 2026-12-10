@@ -7,7 +7,6 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_Deviation.h"
 #include "engine/engine_System.h"
-#include "engine/engine_Virtual.h"
 #include "nn/util/util_Memory.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/os/os_Tick.h"
@@ -115,8 +114,10 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
             ResetGeometryModeIfNeeded(cb, [](VfxGfxContext& gfx) {
                 nn::gfx::CommandBuffer(gfx.commandBuffer.GetNativeCommandBuffer()).SetGeometryMode(0);
             });
+        } else if (pBindFunction == BindNoVfxSystem) {
+            BindNoVfxSystem(pSystem, cb);   // (a manager libs made: VfxManager::Init)
         } else {
-            engine::CallCode<void>("vfx_bind", pBind, pSystem, &cb);
+            CallVfxBind(engine::GuestCode{reinterpret_cast<u64>(pBind)}, pSystem, cb);   // the game's
         }
     }
 

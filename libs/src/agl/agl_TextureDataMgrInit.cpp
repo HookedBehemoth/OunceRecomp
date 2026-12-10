@@ -84,7 +84,7 @@ void TextureDataMgr::InitializeHeap(const TextureDataMgrArg& arg) {
     const sead::SafeString unitHeapName("aglTextureDataMgr::Unit");
     pUnitHeap = CreateExpHeap(static_cast<u64>(arg.textureCount) * UnitSize, unitHeapName, pManagerHeap, HeapAlignment, 1, true);
     if (arg.textureCount > 0) {
-        if (void* pNodes = TryAllocate(pManagerHeap, static_cast<u64>(arg.textureCount) * MapNodeSize, HeapAlignment)) {
+        if (void* pNodes = pManagerHeap->TryAlloc(static_cast<u64>(arg.textureCount) * MapNodeSize, HeapAlignment)) {
             textures.freeNodes.setWork(pNodes, MapNodeSize, arg.textureCount);
             textures.capacity = arg.textureCount;
         }
@@ -98,11 +98,11 @@ void TextureDataMgr::InitializeHeap(const TextureDataMgrArg& arg) {
     }
     cacheThreshold = arg.cacheThreshold;
     cacheMinimum = arg.cacheMinimum != 0 ? arg.cacheMinimum : textures.capacity / CacheMinimumDivisor;
-    AdjustHeap(pManagerHeap);
+    pManagerHeap->Adjust();
     // (the engine's heap view, made for arg.pDebugHeap, is not) DEVIATION(texture-debug-heap-view)
 }
 
-void* TextureDataMgr::MakeThread(const char* pName, ThreadCall& call, s32 priority, const u32& affinity) {
+sead::Thread* TextureDataMgr::MakeThread(const char* pName, ThreadCall& call, s32 priority, const u32& affinity) {
     void* pThread = AllocateObject(ThreadSize, pManagerHeap, HeapAlignment);
     const sead::SafeString threadName(pName);
     ConstructThread(pThread, threadName, pManagerHeap, priority, ThreadBlockType, ThreadQuitMessage, ThreadStackSize, ThreadQueueSize);
@@ -110,8 +110,9 @@ void* TextureDataMgr::MakeThread(const char* pName, ThreadCall& call, s32 priori
     *reinterpret_cast<const void**>(pBytes) = s_DelegateThreadVirtuals;
     *reinterpret_cast<ThreadCall**>(pBytes + ThreadCallOffset) = &call;
     SetThreadAffinity(pThread, affinity);
-    StartThread(pThread);
-    return pThread;
+    auto* pStarted = static_cast<sead::Thread*>(pThread);
+    pStarted->Start();
+    return pStarted;
 }
 
 void TextureDataMgr::Shutdown() {
@@ -119,16 +120,18 @@ void TextureDataMgr::Shutdown() {
     const ScopedLock scopedLock(mutex);
     mgrFlags &= ~Flag_Initialized;
     if (pCompactionThread != nullptr) {
-        DestroyThread(pCompactionThread);
+        pCompactionThread->QuitAndWait();
+        pCompactionThread->Delete();
         pCompactionThread = nullptr;
     }
     if (pReplaceThread != nullptr) {
-        DestroyThread(pReplaceThread);
+        pReplaceThread->QuitAndWait();
+        pReplaceThread->Delete();
         pReplaceThread = nullptr;
     }
     while (delayedFrees.size() != 0) {
         DelayedFree* pRecord = delayedFrees.popFront();
-        FreeToHeap(pUnitHeap, pRecord);
+        pUnitHeap->Free(pRecord);
     }
     EvictAll();
     // every texture left: on the cache list (empty now) in the tree's order, then each taken off its front and evicted
@@ -160,7 +163,7 @@ void TextureDataMgr::Shutdown() {
         pPoolMemory = nullptr;
     }
     if (pUnitHeap != nullptr) {
-        DestroyHeap(pUnitHeap);
+        pUnitHeap->Destroy();
         pUnitHeap = nullptr;
     }
     textures.pRoot = nullptr;
@@ -168,7 +171,7 @@ void TextureDataMgr::Shutdown() {
     textures.capacity = 0;
     textures.freeNodes.reset();
     if (pManagerHeap != nullptr) {
-        DestroyHeap(pManagerHeap);
+        pManagerHeap->Destroy();
         pManagerHeap = nullptr;
     }
 }

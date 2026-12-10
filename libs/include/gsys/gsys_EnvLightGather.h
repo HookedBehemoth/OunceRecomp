@@ -12,7 +12,7 @@
 namespace gsys {
 
 /// A light of the scene (an engine class)
-struct SceneLight {
+struct GUEST_CLASS(vt_scene_light, vt_scene_light_a) SceneLight {
     static constexpr u8 Flag_On = 1u << 0;
     static constexpr u8 Flag_AllClusters = 1u << 7;   // added to every cluster, else to the main one
 
@@ -26,9 +26,10 @@ struct SceneLight {
     u8 reserved133[0x15] = {};
     u8 viewsSeen = 0;               // +0x148: a bit per view
 
-    /// Its virtual functions
-    bool IsGathered() const;
-    s32 GetBlockData(EnvObjectBlockData& data);
+    /// Whether the gathering takes it
+    GUEST_VIRTUAL(0xa8) bool IsGathered() const;
+    /// Its data for the storage blocks
+    GUEST_VIRTUAL(0x60) s32 GetBlockData(EnvObjectBlockData& data);
 
     bool IsOn() const { return pUnkF0 != nullptr && (flags & Flag_On) != 0; }
 };
@@ -48,9 +49,10 @@ struct SceneLightCallback {
 };
 
 /// A list of lights (an engine class)
-struct SceneLightList {
-    /// Calls for each light (a virtual function)
-    void ForEach(const SceneLightCallback& callback);
+struct GUEST_CLASS(vt_scene_light_list_a, vt_scene_light_list_b, vt_scene_light_list_c, vt_scene_light_list_d,
+                   vt_scene_light_list_e) SceneLightList {
+    /// Calls for each light
+    GUEST_VIRTUAL(0x20) void ForEach(const SceneLightCallback& callback);
 };
 
 /// The lights' part of EnvBa0

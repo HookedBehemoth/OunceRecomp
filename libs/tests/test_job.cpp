@@ -6,6 +6,8 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_Job.h"
+#include "engine/engine_Resource.h"
+#include "engine/engine_Waits.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_MessageQueue.h"
 #include "nn/os/os_Mutex.h"
@@ -139,15 +141,19 @@ void InitJob(engine::Job& job) { nn::os::InitializeLightEvent(&job.doneEvent, fa
 }  // namespace
 
 namespace engine {
+// (a handle's job's release, HandleJob::ReleaseHandle, which a pool job's run may call: never here)
+void WaitForChange(std::atomic_ref<u64>, u64&, u64) {}
+void WakeWaiters(std::atomic_ref<u64>, u64&) {}
 void JobQueue::Lock() { ++g_Locks; }
 void JobQueue::Unlock() { ++g_Unlocks; }
-void RunJob(Job&) {}
-void TellRunListener(void*, JobRunMessage&) {}
+void Job::RunQueued() {}
+void JobRunListener::Tell(JobRunMessage&) {}
 void Job::Fill(const JobArg&) {
     ++g_Fills;
     g_pFilled = this;
 }
-void Job::Invoke() {
+bool PoolJob::RunsPool() const { return false; }
+void Job::DoInvoke() {
     ++g_Invokes;
     g_pInvoked = this;
     g_pInvokedOn = pThread;
@@ -158,11 +164,12 @@ void Job::OnInvoked() {
     ++g_OnInvokes;
     g_LockedAtOnInvoke = g_Locks - g_Unlocks;
 }
-void Job::Finish() {
+bool PoolJob::SettlesTicket() const { return false; }
+void Job::DoFinish() {
     ++g_Finishes;
     g_pFinished = this;
 }
-void TellDoneListener(void*, JobDoneResult& result, JobDoneMessage& message) {
+void JobDoneListener::Tell(JobDoneResult& result, JobDoneMessage& message) {
     ++g_DoneTells;
     g_DoneMessage = message;
     g_DoneTag = message.pInfo->tag;
@@ -175,29 +182,35 @@ Job* JobPicker::Pick(const JobPickArg& arg) {
     g_PickEnd = *arg.pEnd;
     return g_pPicked;
 }
-void TellPhysicsMember(void* pMember) {
+bool PhysicsResourceMember::TellResourceThread() {
     ++g_PhysicsTells;
-    g_pPhysicsMember = pMember;
+    g_pPhysicsMember = this;
+    return true;
 }
 PoolJob* CastPoolJob(Job* pJob) { return g_CastsPool ? static_cast<PoolJob*>(pJob) : nullptr; }
-void TellJobGroup(void* pGroup, JobRunMessage::Info& info) {
+bool JobFunctionGroup::IsFunctionGroup() const { return false; }
+bool JobMemberGroup::IsMemberGroup() const { return false; }
+bool ResourceLoadGroup::IsResourceLoadGroup() const { return false; }
+bool JobGroup::Tell(JobRunMessage::Info& info) {
     ++g_GroupTells;
-    g_pToldGroup = pGroup;
+    g_pToldGroup = this;
     g_GroupInfo = info;
+    return true;
 }
-void PoolJob::OnRun() {
+bool res::HandleJob::ReleasesHandle() const { return false; }
+void PoolJob::DoOnRun() {
     ++g_OnRuns;
     g_GroupTellsAtOnRun = g_GroupTells;
 }
-bool CallJobGroupFunction(void* pFunction, JobRunMessage::Info& info) {
+bool CallJobGroupFunction(GuestCode function, JobRunMessage::Info& info) {
     ++g_FunctionCalls;
-    g_pCalledFunction = pFunction;
+    g_pCalledFunction = reinterpret_cast<const void*>(static_cast<u64>(function));
     g_pCalledInfo = &info;
     return g_FunctionResult;
 }
-bool CallJobGroupMember(const void* pFunction, void* pObject, JobRunMessage::Info& info) {
+bool CallJobGroupMember(GuestCode function, void* pObject, JobRunMessage::Info& info) {
     ++g_FunctionCalls;
-    g_pCalledFunction = pFunction;
+    g_pCalledFunction = reinterpret_cast<const void*>(static_cast<u64>(function));
     g_pCalledObject = pObject;
     g_pCalledInfo = &info;
     return g_FunctionResult;
@@ -633,7 +646,7 @@ void TestCalc() {
     engine::JobThread& thread = q.threads[0];
     SetCurrentThread(&thread);
     nn::os::InitializeLightEvent(&thread.pauseEvent, false, nn::os::EventClearMode_ManualClear);
-    s32 listener = 0;
+    engine::JobDoneListener listener{};
     engine::Job first{}, second{};
     InitJob(first);
     InitJob(second);
@@ -697,10 +710,11 @@ void TestCalc() {
 
     engine::ResourceThread resource{};
     nn::os::InitializeLightEvent(&resource.physicsEvent, false, nn::os::EventClearMode_ManualClear);
-    g_Physics.pUnk10 = &listener;
+    engine::PhysicsResourceMember member{};
+    g_Physics.pUnk10 = &member;
     ResetCounts();
     resource.Calc(engine::ResourceThread::Message_Physics);
-    NN_TEST_CHECK(g_PhysicsTells == 1 && g_pPhysicsMember == &listener && nn::os::TryWaitLightEvent(&resource.physicsEvent));
+    NN_TEST_CHECK(g_PhysicsTells == 1 && g_pPhysicsMember == &member && nn::os::TryWaitLightEvent(&resource.physicsEvent));
 }
 
 // RunJobOnThread: run on the thread, told under the lock, completed and settled under the lock (not when
@@ -719,7 +733,7 @@ void TestRunOnThread() {
     NN_TEST_CHECK(job.state == engine::Job::State_Settling && job.pThread == nullptr && (job.flags & engine::Job::Flag_Ran) != 0);
     NN_TEST_CHECK(nn::os::TryWaitLightEvent(&job.doneEvent));
     ResetCounts();
-    s32 listener = 0;
+    engine::JobDoneListener listener{};
     g_Resubmits = true;
     job.pDoneListener = &listener;
     job.flags = 0;
@@ -795,10 +809,10 @@ void TestTellGroup() {
     job.unk0a = 0xff;
     job.TellGroup();
     NN_TEST_CHECK(g_GroupTells == 0);
-    u8 group[0x10] = {};
-    job.pGroup = group;
+    engine::JobGroup group{};
+    job.pGroup = &group;
     job.TellGroup();
-    NN_TEST_CHECK(g_GroupTells == 1 && g_pToldGroup == group && g_GroupInfo.tag == 0x77);
+    NN_TEST_CHECK(g_GroupTells == 1 && g_pToldGroup == &group && g_GroupInfo.tag == 0x77);
     NN_TEST_CHECK(g_GroupInfo.priority == 3 && g_GroupInfo.isUnk0 == 1);
     job.Run();
     NN_TEST_CHECK(g_GroupTells == 2 && g_OnRuns == 1 && g_GroupTellsAtOnRun == 2);
@@ -811,7 +825,7 @@ void TestTellGroup() {
     engine::JobFunctionGroup functions{};
     NN_TEST_CHECK(!functions.Tell(info) && g_FunctionCalls == 0);
     s32 function = 0;
-    functions.pFunction = &function;
+    functions.function = engine::GuestCode{reinterpret_cast<u64>(&function)};
     g_FunctionResult = false;
     NN_TEST_CHECK(!functions.Tell(info) && g_FunctionCalls == 1 && g_pCalledFunction == &function && g_pCalledInfo == &info);
     g_FunctionResult = true;

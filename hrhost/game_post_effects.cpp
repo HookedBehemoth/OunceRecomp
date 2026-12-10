@@ -6,16 +6,9 @@
 #include "gsys/gsys_SkyTables.h"
 #include "gsys/gsys_Smaa.h"
 
-using hrhost::CallVirtual;
-
 namespace gsys {
 
 // ---- Anti-aliasing
-
-void SmaaOutput::Draw(agl::DrawHolder& holder, SmaaInput& input) {
-    constexpr usize kVirtual_Draw = 0;
-    CallVirtual<void>("smaa_output_draw", kVirtual_Draw, this, &holder, &input);
-}
 
 void UpscaleNetwork::RunVariableLight(void* pCommands, const UpscaleArguments& arguments) {
     if (hos_upscaler_get() == HOS_UPSCALER_GAME) {

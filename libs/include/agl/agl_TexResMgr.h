@@ -242,9 +242,12 @@ struct TextureRequestResult {
     u32 status = 0;
 };
 
-/// A bound member function of the engine (an object of the engine's class, its table of virtual functions first):
-/// IsSet is its function 1, the call its function 0
-struct TextureMemberCall {
+/// A bound member function of the engine (a sead delegate: an object of the engine's class, its table of virtual
+/// functions first): the call is its function 0
+struct GUEST_CLASS(vt_texres_member_call, vt_texres_retry_call_none, vt_texres_retry_call) TextureMemberCall {
+    /// Whether it is set (+0x8: the none's false)
+    GUEST_VIRTUAL(0x8) bool IsSet() const;
+
     const void* pVirtuals = nullptr;  // +0x00
     void* pOwner = nullptr;           // +0x08
     u64 method[2] = {};               // +0x10: the member function: its code, and the owner's adjustment
@@ -257,8 +260,12 @@ struct TextureRetryCall : TextureMemberCall {
     TextureRequestResult Invoke(const TexRequest& req) const;
 };
 
-/// What the bind asks for the names of a file's textures, when it is set
-struct TextureNameResolverCall : TextureMemberCall {};
+/// What the bind asks for the names of a file's textures, when it is set (the manager's own is none)
+struct GUEST_CLASS(vt_texres_member_call) TextureNameResolverCall : TextureMemberCall {
+    /// The names of the file's texture (g3d_res_unbind_textures)
+    GUEST_VIRTUAL(0x0) void Resolve(sead::BufferedSafeString& name, const char** ppFileName, const char** ppTextureName,
+                                    const ResFileTex* pFile) const;
+};
 
 /// A file of the resource system, held open
 using TextureFileHandle = engine::res::Handle;
@@ -288,7 +295,10 @@ struct SystemTexture {
 static_assert(sizeof(SystemTexture) == 0x18);
 
 /// The manager's own asker: a request with it counts the bytes a Replace brings (TexResMgr::replacedBytes)
-struct TexResOwner {
+struct GUEST_CLASS(vt_texres_owner_base, vt_texres_owner) TexResOwner : ReplaceOwner {
+    /// Before it is set again (texres_init: the constructor's table's, which does nothing)
+    GUEST_VIRTUAL(0x18) void Reset();
+
     const void* pVirtuals = nullptr;   // +0x00
     TexResMgr* pMgr = nullptr;         // +0x08
 };
@@ -400,7 +410,7 @@ struct TexResMgr {
     s32 missingNamesCount = 0;                    // +0x250
     u8 unk254[4] = {};
     TextureMemberCall retryThreadCall;            // +0x258: the retry thread's member function (develop)
-    void* pRetryThread = nullptr;                 // +0x278: the retry thread, told of each missing name
+    sead::Thread* pRetryThread = nullptr;         // +0x278: the retry thread, told of each missing name
     std::atomic<u32> retryBusy{0};                // +0x280: the retry thread's request runs (left set when it made one)
     u8 unk284[4] = {};
     TexResOwner selfOwner;                        // +0x288
@@ -545,21 +555,12 @@ TextureRequestResult RegisterTextureFile(const TextureFileRequest& request, cons
 SystemTexture MakeSystemTexture(const SystemTextureArg& arg);
 
 /// The engine's object a texture file's load targets (TextureFileLoadArg)
-__attribute__((weak)) extern const u8 s_TextureLoadTarget[];
+__attribute__((weak)) extern const engine::res::Factory s_TextureLoadTarget;
 
 // ---- engine calls (not ported) ----
 
-/// A bound member function of the engine's: whether it is set (its virtual function 1)
-bool IsMemberCallSet(const TextureMemberCall& call);
-/// The name resolver's call (its virtual function 0)
-void ResolveTextureName(const TextureNameResolverCall& call, sead::BufferedSafeString& name, const char** ppFileName,
-                        const char** ppTextureName, const ResFileTex* pFile);
-/// Sends a message to a thread of the engine (sead::Thread::sendMessage)
-void SendThreadMessage(void* pThread, s32 message, s32 blockType);
 /// sead::ExpHeap::create(size, name, parent, alignment, direction, lock)
 GUEST_CALL(sead_exp_heap_create) sead::Heap* CreateExpHeap(u64 size, const sead::SafeString& name, sead::Heap* pParent, s32 alignment, s32 direction, bool lock);
-/// sead::Heap's tryAlloc of the heap (the thread's current heap for null): null when it is full
-void* TryAllocate(sead::Heap* pHeap, u64 size, s32 alignment);
 /// sead's operator new on a heap
 GUEST_CALL(heap_alloc_ptr) void* AllocateObject(u64 size, sead::Heap* pHeap, s32 alignment);
 /// sead::Thread's constructor (thread_sead_construct)
@@ -567,12 +568,6 @@ GUEST_CALL(thread_sead_construct) void ConstructThread(void* pThread, const sead
                      s32 stackSize, s32 messageQueueSize);
 /// sead::Thread::setAffinity
 GUEST_CALL(sead_thread_set_affinity) void SetThreadAffinity(void* pThread, const u32& cores);
-/// sead::Thread::start (its virtual function 5)
-void StartThread(void* pThread);
-/// sead::Heap::adjust (its virtual function 5)
-void AdjustHeap(sead::Heap* pHeap);
-/// The member call's virtual function 3, before it is set again (TexResMgr::selfOwner)
-void ResetOwner(TexResOwner& owner);
 /// The code of the retry thread's call (a code pointer: f_83ad18e0, which is OnRetryMessage)
 const void* GetRetryThreadFunction();
 

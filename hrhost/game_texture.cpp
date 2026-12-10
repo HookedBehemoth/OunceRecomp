@@ -13,28 +13,7 @@ using hrhost::CallVirtual;
 
 namespace agl {
 
-bool IsMemberCallSet(const TextureMemberCall& call) { return CallVirtual<bool>("texres_call_is_set", 1, &call); }
-void ResolveTextureName(const TextureNameResolverCall& call, sead::BufferedSafeString& name, const char** ppFileName,
-                        const char** ppTextureName, const ResFileTex* pFile) {
-    CallVirtual<void>("texres_name_resolver", 0, &call, &name, ppFileName, ppTextureName, pFile);
-}
-void SendThreadMessage(void* pThread, s32 message, s32 blockType) { CallVirtual<void>("thread_send_message", 2, pThread, message, blockType); }
-
-// (the engine's helper, f_8005ea70, ends in the heap's tryAlloc, its virtual function 6; the manager's heaps are never null)
-void* TryAllocate(sead::Heap* pHeap, u64 size, s32 alignment) {
-    return CallVirtual<void*>("sead_heap_try_alloc", 6, pHeap, size, alignment);
-}
-void StartThread(void* pThread) { CallVirtual<void>("sead_thread_start", 5, pThread); }
-void AdjustHeap(sead::Heap* pHeap) { CallVirtual<void>("sead_heap_adjust", 5, pHeap); }
-void ResetOwner(TexResOwner& owner) { CallVirtual<void>("texres_owner_reset", 3, &owner); }
-
 // ---- agl_TextureData.h ----
-void NotifyTextureUser(const TextureListener& listener, TexData& texture) {
-    CallVirtual<void>("texture_user_notify", 0, listener.pUser, &texture, listener.pArg);
-}
-void NotifyReplaceOwner(void* pOwner, const u32& hash, TexData& texture, bool finished) {
-    CallVirtual<void>("texture_replace_owner_notify", 0, pOwner, &hash, &texture, static_cast<u32>(finished));
-}
 // (nn::gfx's MemoryPool is plain memory until its Initialize; agl's has a constructor)
 void ConstructPoolContext(TexturePoolContext& pool) {
     std::memset(pool.gfxPool, 0, sizeof(pool.gfxPool));
@@ -47,12 +26,7 @@ void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory) {
 }
 void FinalizePoolContext(TexturePoolContext& pool) { hrhost::guest::FinalizeMemoryPool(pool.aglPool); }
 void DestroyPoolContext(TexturePoolContext& pool) { hrhost::guest::DestroyMemoryPool(pool.aglPool); }
-void FreeToHeap(sead::Heap* pHeap, void* pMemory) { CallVirtual<void>("sead_heap_free", 7, pHeap, pMemory); }
-void DestroyHeap(sead::Heap* pHeap) { CallVirtual<void>("sead_heap_destroy", 4, pHeap); }
-void DestroyThread(void* pThread) {
-    CallVirtual<void>("sead_thread_quit_and_wait", 8, pThread, 0u);
-    CallVirtual<void>("sead_thread_delete", 1, pThread);
-}
+// (the movers' objects: their class is not known, no game code stores them, so nothing names their tables)
 void CallMoverCopier(void* pCopier, u64 to, u64 from, u64 size) { CallVirtual<void>("texheap_mover_copy", 0, pCopier, to, from, size); }
 s32 CallMoverComparator(void* pComparator, u64 first, u64 second) {
     return CallVirtual<s32>("texheap_mover_compare", 0, pComparator, first, second);

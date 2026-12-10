@@ -276,7 +276,7 @@ bool ResourceUnit::FindFile() {
 
 // ---- its memory ----
 
-void* ResourceSource::MakeAllocator(u8 heapKind, u64 size, const sead::SafeString* pName, s32 direction, ResourceUnit* pUnit) {
+sead::Heap* ResourceSource::MakeAllocator(u8 heapKind, u64 size, const sead::SafeString* pName, s32 direction, ResourceUnit* pUnit) {
     if (pHeap == nullptr) return nullptr;
     const s32 alignment = direction * kAllocatorAlignment;
     auto make = [&]() {
@@ -284,7 +284,7 @@ void* ResourceSource::MakeAllocator(u8 heapKind, u64 size, const sead::SafeStrin
                                           : MakeExpHeap(size, pName, pHeap, alignment, direction, false);
     };
     nn::os::LockMutex(&mutex);
-    void* pAllocator = make();
+    sead::Heap* pAllocator = make();
     if (pAllocator == nullptr) {
         const bool isReclaimed = Reclaim(size);
         if (isReclaimed || (flags & Flag_CastsHeap) != 0) {
@@ -310,7 +310,7 @@ ResourceSource* ResourceListener::FindOwnSource(const SourceQuery& query) const 
     return pDefaultSource;
 }
 
-void* ResourceMgr::AllocateUnitMemory(const UnitMemoryDesc& desc) {
+sead::Heap* ResourceMgr::AllocateUnitMemory(const UnitMemoryDesc& desc) {
     const sead::SafeString name(desc.pName);
     ResourceSource* pFrom = desc.pSource;
     if (pFrom == nullptr) {
@@ -322,7 +322,7 @@ void* ResourceMgr::AllocateUnitMemory(const UnitMemoryDesc& desc) {
         pFrom = pListener->FindSource(query);
         if (pFrom == nullptr) return nullptr;
     }
-    void* pAllocator = pFrom->MakeAllocator(desc.heapKind, desc.size, &name, 1, desc.pUnit);
+    sead::Heap* pAllocator = pFrom->MakeAllocator(desc.heapKind, desc.size, &name, 1, desc.pUnit);
     if (pAllocator == nullptr) {
         *desc.ppSource = pFrom;
         return nullptr;
@@ -332,7 +332,7 @@ void* ResourceMgr::AllocateUnitMemory(const UnitMemoryDesc& desc) {
         *desc.ppOwner = pFrom;
     }
     if (desc.countsMemory == 1) {
-        const u64 allocated = GetAllocatorSize(pAllocator);
+        const u64 allocated = pAllocator->GetSize();
         std::atomic_ref<u64>(pFrom->countedSizes[0]).fetch_add(allocated, std::memory_order_relaxed);
         std::atomic_ref<u64>(pFrom->countedSizes[1]).fetch_add(allocated, std::memory_order_relaxed);
     }
@@ -381,22 +381,21 @@ bool ResourceMgr::PrepareUnitLoad(engine::JobRunMessage::Info& info) {
         desc.pSource = static_cast<ResourceSource*>(unit.unk28);
         desc.ppSource = &unit.pSource;
         desc.ppOwner = &unit.pOwner;
-        void* pAllocator = s_pResourceMgr->AllocateUnitMemory(desc);
+        sead::Heap* pAllocator = s_pResourceMgr->AllocateUnitMemory(desc);
         if (pAllocator == nullptr) return FailUnit(unit, ResourceUnit::Flag0c_NoAllocator);
         unit.pAllocator = pAllocator;
         if (unit.alignment != 0) {
             // its own heap: a block of the allocator, made a heap by the request's heap when it has one
             nn::os::LockMutex(&s_UnitHeapMutex);
-            sead::Heap* pMadeHeap = nullptr;
+            UnitHeap* pMadeHeap = nullptr;
             u8 madeKind = ResourceUnit::Kind_MakesHeap;
             const s32 heapSize = unit.alignment;
             if (unit.pOwnHeap == nullptr) {
-                pMadeHeap = static_cast<sead::Heap*>(
-                    static_cast<sead::Heap*>(unit.pAllocator)->TryAlloc(static_cast<u32>(heapSize), kOwnHeapAlignment));
+                pMadeHeap = static_cast<UnitHeap*>(unit.pAllocator->TryAlloc(static_cast<u32>(heapSize), kOwnHeapAlignment));
             } else {
-                void* pBlock = static_cast<sead::Heap*>(unit.pAllocator)->TryAlloc(static_cast<u32>(heapSize), kOwnHeapAlignment);
+                void* pBlock = unit.pAllocator->TryAlloc(static_cast<u32>(heapSize), kOwnHeapAlignment);
                 if (pBlock != nullptr) {
-                    pMadeHeap = MakeOwnHeap(unit.pOwnHeap, static_cast<sead::Heap*>(pBlock), heapSize);
+                    pMadeHeap = unit.pOwnHeap->MakeCopy(pBlock, static_cast<u64>(heapSize));
                     if (pMadeHeap != nullptr) s_pResourceMgr->pHeapPool->Free(unit.pOwnHeap);   // (the request's heap)
                 }
                 madeKind = ResourceUnit::Kind_OwnHeapB;
@@ -444,7 +443,7 @@ bool ResourceUnit::Load(const LoadArg* pArg) {
             if (pPackResource != nullptr) {
                 // from its pack, read as the manager's pack device
                 ResourceMgr* pMgr = s_pResourceMgr;
-                pMgr->packDevice.pPackResource = static_cast<Resource*>(pPackResource);
+                pMgr->packDevice.pPackResource = pPackResource;
                 pDevice = &pMgr->packDevice;
                 TryPaths(path, true, call);
                 triesDevice = false;
@@ -471,7 +470,7 @@ bool ResourceUnit::Load(const LoadArg* pArg) {
         }
     }
 
-    const bool isMadeLater = pResource != nullptr && CastUnitResource(static_cast<Resource*>(pResource)) != nullptr;
+    const bool isMadeLater = pResource != nullptr && CastUnitResource(pResource) != nullptr;
     flags04 = isMadeLater ? static_cast<u8>(flags04 | Flag04_SetUp) : static_cast<u8>(flags04 & ~Flag04_SetUp);
     if (pResource == nullptr || ((flags04 & Flag04_SetUp) != 0 && (flags0c & Flag0c_NeedsSetUp) != 0)) {
         if (isMadeLater) {

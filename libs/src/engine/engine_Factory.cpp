@@ -29,7 +29,7 @@ u32 HashName(const char* pName) { return nn::util::CalculateMurmur3Hash32(pName,
 
 /// The factory's extension (ended in its buffer)
 sead::BufferedSafeString& GetFactoryName(const FactoryEntry* pEntry) {
-    auto* pFactory = static_cast<ResourceFactory*>(const_cast<void*>(pEntry->pFactory));
+    auto* pFactory = const_cast<Factory*>(pEntry->pFactory);
     pFactory->name.terminate();
     return pFactory->name;
 }
@@ -155,18 +155,18 @@ void RebuildFactories(FactoryTable* pTable) {
 
     // an entry for each registered factory (while the pool lasts)
     FactoryRegistry* pRegistry = pTable->pRegistry;
-    const void* pReplaced = pTable->pReplacedFactory;
-    const void* pReplacement = pTable->pReplacement;
+    const Factory* pReplaced = pTable->pReplacedFactory;
+    const Factory* pReplacement = pTable->pReplacement;
     pTable->entryCount = 0;
     nn::os::AcquireReadLock(&pRegistry->lock);
     sead::ListNode* pNode = pRegistry->list.next;
     if (pNode != &pRegistry->list && pTable->entryCount < pTable->entryCapacity) {
         do {
             if (pTable->entryCount < pTable->entryCapacity) {
-                const void* pListed = reinterpret_cast<const FactoryRegistryNode*>(pNode)->pFactory;
+                const Factory* pListed = reinterpret_cast<const FactoryRegistryNode*>(pNode)->pFactory;
                 FactoryEntry* pEntry = TakeEntry(pTable);
                 if (pTable->entryCount < pTable->entryCapacity) pTable->ppEntries[pTable->entryCount++] = pEntry;
-                const void* pFactory = pListed == pReplaced ? pReplacement : pListed;
+                const Factory* pFactory = pListed == pReplaced ? pReplacement : pListed;
                 pEntry->pFactory = pFactory;
                 const ResourceFactory* pCast = pFactory != nullptr ? CastFactory(pFactory) : nullptr;
                 if (pCast != nullptr) {

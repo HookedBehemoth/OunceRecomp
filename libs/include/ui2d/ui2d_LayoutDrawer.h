@@ -137,6 +137,25 @@ struct ConstantsAtDraw {
     f32 values[2] = {};
 };
 
+/// What a pane's content writes its constants with, as the layout is drawn (PaneContent::WriteConstants)
+struct PaneConstantsInfo {
+    struct Arguments {
+        ConstantsAtDraw::Objects objects;
+        void* pUnk28 = nullptr;
+        s32 bufferIndex = 0;
+        f32 values[2] = {};
+        u8 isAtDraw = 1;
+        u8 unk3d = 0;
+        u8 unk3e = 1;
+        u8 unk3f = 0;
+    };
+    static_assert(sizeof(Arguments) == 0x40);
+
+    const Pane* pPane;
+    const Layout* pLayout;
+    const Arguments* pArguments;
+};
+
 /// Draws a layer's layouts
 class LayoutDrawer {
 public:

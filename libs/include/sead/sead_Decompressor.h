@@ -22,6 +22,18 @@ class FileDevice;
 struct FileHandle;
 class Heap;
 
+/// What gives a decompressor's job to its decoding thread: the engine's delegate over the thread (+0x08), whose send it
+/// calls (the thread's virtual +0x10, the job the message, not blocking). Its virtual function is the game's
+struct GUEST_CLASS(vt_decomp_job_sender) DecompJobSender {
+    const void* pVirtuals;
+    void* pThread;      // +0x08
+    u8 unk10[0x10];
+
+    /// The job given to the decoding thread
+    GUEST_VIRTUAL(0x0) void Send(void* pJob);
+};
+static_assert(sizeof(DecompJobSender) == 0x20);
+
 /// sead::ResourceMgr::LoadArg: what the decompressors read of a load's request
 struct ResourceLoadArg {
     static constexpr u8 Flag_Quiet = 1u << 0;   // the decoding's own failures (statuses 1 to 5) are not reported
@@ -145,7 +157,7 @@ struct ZstdDecompressor : DecompressorStatus {
     u8 unk594[4];
     u8* pWorkspace;                  // +0x598: null: one for each load
     ZstdDecompJob job;               // +0x5a0
-    u8 jobSender[0x20];            // +0x668: gives the job to the decoding thread (its virtual 0)
+    DecompJobSender jobSender;       // +0x668: gives the job to the decoding thread
     void* pThread;                   // +0x688
 
 private:
@@ -218,7 +230,7 @@ struct SzsDecompressor : DecompressorStatus {
     u8 unk74[4];
     u8* pWorkspace;        // +0x78: null: one for each load
     SzsDecompJob job;      // +0x80
-    u8 jobSender[0x20];  // +0x128: gives the job to the decoding thread (its virtual 0)
+    DecompJobSender jobSender;   // +0x128: gives the job to the decoding thread
 
 private:
     u8* TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine::res::Resource* pResource, FileHandle& handle,
@@ -239,7 +251,5 @@ GUEST_CALL(zstd_decompress_multi_frame) usize DecompressZstdFrames(void* pDCtx, 
                            const void* pDict, usize dictSize, const void* pDDict);
 /// ZSTD_getErrorCode
 GUEST_CALL(zstd_get_error_code) s32 GetZstdErrorCode(usize result);
-/// The job given to the decoding thread (the delegate's virtual 0)
-void SendDecompJob(void* pSender, void* pJob);
 
 }  // namespace sead

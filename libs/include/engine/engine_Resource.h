@@ -12,11 +12,13 @@
 #include "nn/os/os_Thread.h"
 #include "nn/types.h"
 #include "sead/sead_Buffer.h"
+#include "sead/sead_Heap.h"
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_SafeString.h"
 #include "sead/sead_TreeMap.h"
 
 namespace sead {
+class FileDevice;
 class Heap;
 }
 namespace gsys {
@@ -28,6 +30,7 @@ struct ThreadRegistry;
 
 namespace engine::res {
 
+struct Factory;
 struct Handle;
 struct PathString;
 struct UnitDesc;
@@ -43,34 +46,54 @@ struct ResourceSourceInfo {
 };
 static_assert(offsetof(ResourceSourceInfo, pName) == 0x20);
 
-/// What the units' resources are made as (the engine's resource classes; their virtual functions are not ported)
-struct Resource {
+/// The heap a unit's resource is made with: a request's (one of the manager's heap pool's objects), or the unit's own
+/// copy of it in the unit's allocator; the resource reads it while it is made or set up. An engine class, not a sead
+/// heap (its first slots are its class's, its destructors +0x10 and +0x18); its virtual functions are the game's
+struct GUEST_CLASS(vt_res_unit_heap) UnitHeap {
+    /// Destroyed in place (a pool object's end)
+    GUEST_VIRTUAL(0x10) void Finalize();
+    /// Destroyed and deleted
+    GUEST_VIRTUAL(0x18) void Destroy();
+    /// The size a copy of it takes (the engine's class: 0x610 bytes); a unit's own heap is allocated this large
+    GUEST_VIRTUAL(0x20) s32 GetCopySize() const;
+    /// A copy of it made in the buffer (its names, its +0x20 and +0x21), or null when size is below GetCopySize
+    GUEST_VIRTUAL(0x28) UnitHeap* MakeCopy(void* pBuffer, u64 size) const;
+};
+
+/// What the units' resources are made as: the engine's resource classes, whose root's table the binary resources' and
+/// the pack's tables begin like (the class check, the destructor, the load data alignment). Their virtual functions
+/// are the game's
+struct GUEST_CLASS(vt_res_root, vt_res_binary, vt_res_binary_b, vt_res_pack) Resource {
     const void* pVirtuals;
     void* pData;           // +0x08: the file
     u32 size;              // +0x10
     u8 unk14[0x20 - 0x14];
-    sead::Heap* pHeap;     // +0x20: set while the resource is made or set up
+    UnitHeap* pHeap;       // +0x20: set while the resource is made or set up
 
-    /// Its virtual function +0x58: what the file holds set up (false: failed)
-    bool SetUp();
-    /// Its virtual function +0x60: its set-up undone (false: not yet; the unit tries again later)
-    bool CleanUp();
-    /// Its virtual function +0x50: what was made of the file let go, with the unit's allocator the current heap
-    void Finalize();
-    /// Its virtual function +0x18: destroyed (deleted)
-    void Destroy();
-    /// A pack's file of the name (its virtual function +0x30), or null
-    void* FindFile(const sead::SafeString& name, void* pUnk);
+    /// Destroyed (deleted)
+    GUEST_VIRTUAL(0x18) void Destroy();
+    /// The alignment its file wants (the engine's classes: 4)
+    GUEST_VIRTUAL(0x20) s32 GetLoadDataAlignment();
 };
 static_assert(offsetof(Resource, pData) == 0x08);
 static_assert(offsetof(Resource, pHeap) == 0x20);
 
-/// The engine's binary file resource class
-struct BinaryResource : Resource {
-    /// Its virtual function +0x48: the resource made of the file with the allocator (false: failed)
-    bool Create(void* pFileData, u32 fileSize, void* pAllocator);
-    /// Its virtual function +0x20: the alignment its file wants
-    s32 GetLoadDataAlignment();
+/// The engine's binary file resources: made of their file, then set up (the base class's functions answer true)
+struct GUEST_CLASS(vt_res_binary, vt_res_binary_b) BinaryResource : Resource {
+    /// The resource made of the file with the allocator (false: failed)
+    GUEST_VIRTUAL(0x48) bool Create(void* pFileData, u32 fileSize, sead::Heap* pAllocator);
+    /// What was made of the file let go, with the unit's allocator the current heap
+    GUEST_VIRTUAL(0x50) void Finalize();
+    /// What the file holds set up (false: failed)
+    GUEST_VIRTUAL(0x58) bool SetUp();
+    /// Its set-up undone (false: not yet; the unit tries again later)
+    GUEST_VIRTUAL(0x60) bool CleanUp();
+};
+
+/// A pack's resource: its files by name
+struct GUEST_CLASS(vt_res_pack) PackResource : Resource {
+    /// The pack's file of the name (its index by the name, then the file of the index), or null
+    GUEST_VIRTUAL(0x30) void* FindFile(const sead::SafeString& name, void* pUnk);
 };
 
 /// What the engine reads and sets of a heap of its own (a sead heap: a unit's allocator, a paged heap): its lock and
@@ -86,8 +109,8 @@ struct HeapHeader {
 static_assert(offsetof(HeapHeader, mutex) == 0x88);
 static_assert(offsetof(HeapHeader, flags) == 0xa8);
 
-/// A heap that keeps its blocks in 64 KB pages of 4 KB cells, larger blocks in a tree (an engine class)
-struct PagedHeap {
+/// A heap that keeps its blocks in 64 KB pages of 4 KB cells, larger blocks in a tree (an engine class, a sead heap)
+struct PagedHeap : sead::Heap {
     static constexpr u32 Flag_Locked = 1u << 0;
 
     /// A large block (the tree is ordered by address: smaller ones on the left)
@@ -154,22 +177,22 @@ struct ResourceSource {
     GUEST_REPLACE(resource_source_clear_cache) s32 ClearCache(s32 count);
     /// A unit's allocator given back to its heap (HeapRelease): the unit off its lists first, the allocator a paged heap
     /// unless the unit's factory says otherwise; freeSize what the heap answers, the allocator cleared (f_836d6160)
-    GUEST_REPLACE(resource_source_release_allocator) void ReleaseAllocator(void** ppAllocator, ResourceUnit* pUnit);
+    GUEST_REPLACE(resource_source_release_allocator) void ReleaseAllocator(sead::Heap** ppAllocator, ResourceUnit* pUnit);
     /// An allocator of size made on its heap (a frame heap for heap kind 2, else an exp heap; aligned 8 a direction,
     /// named), its cache reclaimed (Reclaim) and the make tried again when that let a unit go or the source casts its
     /// heap, then while units go (100 times); a made one puts the unit (without Flag04_Unlisted) in its units. Null
     /// without a heap (f_836d5cd0)
-    GUEST_REPLACE(resource_source_make_allocator) void* MakeAllocator(u8 heapKind, u64 size, const sead::SafeString* pName, s32 direction, ResourceUnit* pUnit);
+    GUEST_REPLACE(resource_source_make_allocator) sead::Heap* MakeAllocator(u8 heapKind, u64 size, const sead::SafeString* pName, s32 direction, ResourceUnit* pUnit);
     /// Its cached units let go (the oldest first, as ClearCache's) until the heap answered at least size; false when
     /// it ran out of them (f_836d5f30)
     GUEST_REPLACE(resource_source_reclaim) bool Reclaim(u64 size);
     /// What the engine reads of its heap: its name
-    const ResourceSourceInfo* GetHeapInfo() const { return static_cast<const ResourceSourceInfo*>(pHeap); }
+    const ResourceSourceInfo* GetHeapInfo() const { return reinterpret_cast<const ResourceSourceInfo*>(pHeap); }
 
     u8 unk00[0x10];
     u16 flags;                          // +0x10
     u8 unk12[6];
-    void* pHeap;                        // +0x18
+    sead::Heap* pHeap;                  // +0x18
     u64 wantedFree;                     // +0x20: a clear of no count lets units go until the heap has this (0: none)
     u64 highFree;                       // +0x28
     u8 unk30[8];
@@ -225,7 +248,7 @@ struct Handle {
     /// resource when it is ready, else null; pStatus gets the status (texres_load_file)
     GUEST_REPLACE(texres_load_file) void* Load(const sead::SafeString& path, const LoadArg* pArg, s32* pStatus);
     /// The load's state made final once it settled: true when it is (f_80383bc0). The resource is made with pHeap.
-    GUEST_REPLACE(resource_handle_update) bool Update(sead::Heap* pHeap = nullptr);
+    GUEST_REPLACE(resource_handle_update) bool Update(UnitHeap* pHeap = nullptr);
     /// A requested load that settled and is not final yet (f_836d7aa0)
     GUEST_REPLACE(resource_handle_is_load_done) bool IsLoadDone() const;
     /// A load that ended without its resource (f_80717dd0)
@@ -238,7 +261,7 @@ struct Handle {
     GUEST_REPLACE(resource_handle_take_failure) void TakeFailure();
     /// The unit's resource made once (MakeResource; the other handles wait for it), then the status reported; a
     /// failure (status 9) reported and unloaded (f_80387710). The resource is made with pHeap
-    GUEST_REPLACE(resource_unit_finish) void FinishUnit(sead::Heap* pHeap);
+    GUEST_REPLACE(resource_unit_finish) void FinishUnit(UnitHeap* pHeap);
     /// The ticket's job still runs
     bool IsTicketPending() const;
     /// The unit no longer changes under it (inlined by the queries)
@@ -266,7 +289,7 @@ static_assert(sizeof(Handle) == 0x28);
 struct SharedLoadArg : LoadArg {
     const char* pOwnerName = nullptr;   // +0x10
     const Handle* pShared = nullptr;   // +0x18: whose unit is taken
-    sead::Heap* pHeap = nullptr;       // +0x20: what the handle's update makes its resource with
+    UnitHeap* pHeap = nullptr;         // +0x20: what the handle's update makes its resource with
 };
 static_assert(offsetof(SharedLoadArg, pShared) == 0x18);
 static_assert(offsetof(SharedLoadArg, pHeap) == 0x20);
@@ -359,7 +382,7 @@ struct ResourceUnit {
     GUEST_REPLACE(resource_unit_submit_second) void SubmitSecondJob(u8 priority, bool isLoaded, const Handle* pPack);
     /// One more handle took the unit: the request's heap given to it (or freed to the manager's pool), then the second
     /// job (f_836e4b00)
-    GUEST_REPLACE(resource_unit_take_heap) void TakeHeap(u8 priority, sead::Heap* pHeap, const Handle* pPack);
+    GUEST_REPLACE(resource_unit_take_heap) void TakeHeap(u8 priority, UnitHeap* pHeap, const Handle* pPack);
     /// The highest priority a load asked; the queued load job moved up with it (f_836e6350)
     GUEST_REPLACE(resource_unit_raise_priority) void RaisePriority(engine::JobQueue* pLoadQueue, engine::JobQueue* pQueue, u8 newPriority);
     /// The unit's flags, kind and heap set from the allocation's description and its request
@@ -377,10 +400,10 @@ struct ResourceUnit {
     bool IsResourceReady() const;
     /// Its resource made of the file and set up, by the first of its handles to finish; the others wait (from
     /// f_80387710). False when that failed
-    bool MakeResource(sead::Heap* pHeap);
+    bool MakeResource(UnitHeap* pHeap);
     /// Made once: the first to ask makes the resource (MakeResource), the others wait for it; false when it failed
     /// (f_836e50d0; inlined by Handle::FinishUnit)
-    GUEST_REPLACE(resource_unit_make) bool Make(sead::Heap* pHeap);
+    GUEST_REPLACE(resource_unit_make) bool Make(UnitHeap* pHeap);
     /// The second job's work, on an "ARes Compose" thread (its group's function): the resource made (Make, no heap)
     /// with the unit's pack as the thread's, then the pack let go (f_836e6ca0); true
     GUEST_REPLACE(resource_unit_run_second_job) bool RunSecondJob();
@@ -445,13 +468,13 @@ struct ResourceUnit {
     ResourceSource* pSource;    // +0x18
     ResourceSource* pOwner;     // +0x20: its allocator is of this source's heap; in its lists
     void* unk28;                // +0x28: the request's unk40
-    void* pResource;            // +0x30: what was made of the file (Resource)
+    Resource* pResource;        // +0x30: what was made of the file
     Handle packHandle;          // +0x38: the pack's unit, taken (a shared load)
-    Resource* pPackResource;    // +0x60
+    PackResource* pPackResource;   // +0x60
     UnitTable* pTable;          // +0x68
-    sead::Heap* pOwnHeap;       // +0x70: Kind_OwnHeapA / B's (the request's heap when allocated)
-    const void* pFactory;       // +0x78
-    void* unk80;                // +0x80: the request's unk38: the device its file is read from (null: its pack's or
+    UnitHeap* pOwnHeap;         // +0x70: Kind_OwnHeapA / B's (the request's heap when allocated)
+    const Factory* pFactory;    // +0x78
+    sead::FileDevice* unk80;    // +0x80: the request's unk38: the device its file is read from (null: its pack's or
                                 //        the manager's)
     void* unk88;                // +0x88: the request's unk28: its file's size (0: looked up when it is read)
     s32 holders;                // +0x90: the handles given it by a shared load argument
@@ -473,7 +496,7 @@ struct ResourceUnit {
     char* pPath;                // +0x2e0
     s32 pathCapacity;           // +0x2e8
     u8 unk2ec[0x390 - 0x2ec];
-    void* pAllocator;           // +0x390: the resource's
+    sead::Heap* pAllocator;     // +0x390: the resource's
 };
 static_assert(offsetof(ResourceUnit, flags04) == 0x04);
 static_assert(offsetof(ResourceUnit, flags0c) == 0x0c);
@@ -511,7 +534,7 @@ static_assert(sizeof(ResourceUnit) == 0x398);
 struct OwnedLoadArg : LoadArg {
     const char* pOwnerName = nullptr;   // +0x10
     const char* pLabel = nullptr;       // +0x18
-    sead::Heap* pHeap = nullptr;        // +0x20: what the handle's update makes the resource with
+    UnitHeap* pHeap = nullptr;          // +0x20: what the handle's update makes the resource with
 };
 static_assert(offsetof(OwnedLoadArg, pLabel) == 0x18);
 static_assert(offsetof(OwnedLoadArg, pHeap) == 0x20);
@@ -529,12 +552,12 @@ struct FileLoadSettings {
     u8 unk22[2] = {};
     u32 unk24 = 0;                  // +0x24
     void* unk28 = nullptr;          // +0x28
-    const void* pFactory = nullptr; // +0x30: what makes the resource (null: the manager's table's, by the path)
-    void* unk38 = nullptr;          // +0x38: set: no pack is looked for
+    const Factory* pFactory = nullptr;   // +0x30: what makes the resource (null: the manager's table's, by the path)
+    sead::FileDevice* unk38 = nullptr;   // +0x38: the device the file is read from; set: no pack is looked for
     void* unk40 = nullptr;          // +0x40
     const Handle* pPack = nullptr;  // +0x48: the pack's handle the file may be in
     void* unk50 = nullptr;          // +0x50: its +0x10 set: asked whether the file is left out of the pack
-    sead::Heap* pHeap = nullptr;    // +0x58: what the handle's update makes the resource with
+    UnitHeap* pHeap = nullptr;      // +0x58: what the handle's update makes the resource with
 };
 static_assert(sizeof(FileLoadSettings) == 0x48);
 
@@ -565,7 +588,10 @@ static_assert(offsetof(LoadJobArg, isOwned) == 0x60);
 static_assert(sizeof(LoadJobArg) == 0x68);
 
 /// A pool's job that holds a handle (the engine's base of the manager's pool jobs)
-struct HandleJob : engine::PoolJob {
+struct GUEST_CLASS(vt_res_handle_job) HandleJob : engine::PoolJob {
+    /// Whether a pool's job is of this class (a class test, as the engine's code makes it on any pool job)
+    GUEST_VIRTUAL_IS(0x50, job_release_handle) bool ReleasesHandle() const;
+
     u8 unk98[0xa0 - 0x98];
     Handle handle;   // +0xa0
 
@@ -646,7 +672,7 @@ struct UnitDesc {
     Handle* pHandle;       // +0x18
     UnitTable* pTable;     // +0x20
     void* unk28;
-    void* pAllocator;      // +0x30
+    sead::Heap* pAllocator;   // +0x30
     const FileLoadArg* pRequest;   // +0x38
     void* unk40;           // +0x40
     void* unk48;           // +0x48
@@ -737,19 +763,26 @@ struct HeapPool {
     s32 stride;             // +0x1c
     u8* pObjects;           // +0x20
 
-    /// The object destroyed (its virtual function +0x10) and its entry freed; one outside the pool is left (false)
-    bool Free(sead::Heap* pObject);
+    /// The object destroyed in place (UnitHeap::Finalize) and its entry freed; one outside the pool is left (false)
+    bool Free(UnitHeap* pObject);
 };
 static_assert(offsetof(HeapPool, count) == 0x18);
 static_assert(offsetof(HeapPool, pObjects) == 0x20);
 
-/// What a factory gives a load (the factory's class; FactoryEntry the table's). Every registered factory, whatever its
-/// class, has its extension at +0x40
-struct ResourceFactory {
-    ResourceFactory() = delete;
+/// A registered factory, whatever its class: its extension at +0x40. Its virtual functions are the game's
+struct Factory {
+    Factory() = delete;
 
     u8 unk00[0x40];
     sead::BufferedSafeString name;  // +0x40: the extension it makes resources of (no dot)
+};
+static_assert(offsetof(Factory, name) == 0x40);
+static_assert(sizeof(Factory) == 0x50);
+
+/// What a factory gives a load (the resource factory class; FactoryEntry the table's)
+struct ResourceFactory : Factory {
+    ResourceFactory() = delete;
+
     u8 unk50[0x7c - 0x50];
     u32 unk7c;          // +0x7c: the request's unk24 when it has none
     s32 alignment;      // +0x80
@@ -764,7 +797,7 @@ static_assert(offsetof(ResourceFactory, noSetUp) == 0x86);
 /// The factory table's entry of a path (its extension's): a factory's settings. In the table's pool a free one's first
 /// word links the next free one
 struct FactoryEntry {
-    const void* pFactory;
+    const Factory* pFactory;
     u32 unk08;          // +0x08
     s32 alignment;      // +0x0c
     u8 unk10;
@@ -796,7 +829,7 @@ static_assert(sizeof(FactoryNameEntry) == 0x38);
 /// A registered factory in its registry's list
 struct FactoryRegistryNode {
     sead::ListNode node;     // +0x00
-    const void* pFactory;    // +0x10
+    const Factory* pFactory; // +0x10
 };
 static_assert(offsetof(FactoryRegistryNode, pFactory) == 0x10);
 
@@ -826,8 +859,8 @@ struct FactoryTable {
     u8 nameCount;                             // +0x50
     sead::Buffer<FactoryNameEntry> names;     // +0x58
     FactoryRegistry* pRegistry;               // +0x68
-    const void* pReplacedFactory;             // +0x70: its entry gets pReplacement instead
-    const void* pReplacement;                 // +0x78
+    const Factory* pReplacedFactory;          // +0x70: its entry gets pReplacement instead
+    const Factory* pReplacement;              // +0x78
 };
 static_assert(offsetof(FactoryTable, ppEntries) == 0x10);
 static_assert(offsetof(FactoryTable, lastHash) == 0x28);
@@ -935,22 +968,22 @@ struct FixedPathString : PathString {
 
 /// A call a unit's path is tried with (ResourceUnit::TryPaths): the engine's lambda delegates over the unit, their
 /// answer and what they read through (their tables: s_UnitFileSizeCallVirtuals, s_UnitLoadCallVirtuals,
-/// s_UnitFindCallVirtuals). Their functions read the device or the pack and are the engine's
-struct UnitPathCall {
+/// s_UnitFindCallVirtuals). Their functions read the device or the pack and are the game's
+struct GUEST_CLASS(vt_res_unit_size_call, vt_res_unit_load_call, vt_res_unit_find_call) UnitPathCall {
     const void* pVirtuals;
     ResourceUnit* pUnit;     // +0x08
     void* pResult;           // +0x10: the size (u64), or whether it was found or read (bool)
     void* pDevice = nullptr; // +0x18: a load's: the device read from (void*)
 
-    /// Its function (virtual 0) with the path: true when it is done
-    bool Invoke(bool inPack, const char* pPath, s32 compression);
+    /// Its function with the path: true when it is done
+    GUEST_VIRTUAL(0x0) bool Invoke(bool inPack, const char* pPath, s32 compression);
 };
 static_assert(offsetof(UnitPathCall, pDevice) == 0x18);
 
 /// The manager's pack device (+0x598): a unit's pack resource read as a device
 struct PackDevice {
     u8 unk00[0x60];
-    Resource* pPackResource;   // +0x60: the reading unit's pack's
+    PackResource* pPackResource;   // +0x60: the reading unit's pack's
 };
 static_assert(sizeof(PackDevice) == 0x68);
 
@@ -1030,6 +1063,13 @@ static_assert(offsetof(SourceQuery, prefersAlt) == 0x10);
 
 class ResourceListener;
 
+/// One of the manager's job objects (a job group or a listener of its own, its table the game's): the table, then what
+/// it calls on
+template <typename Base>
+struct MgrJobObject : Base {
+    u8 unk08[8];
+};
+
 /// The resource system's manager (one, s_pResourceMgr)
 class ResourceMgr {
 public:
@@ -1100,7 +1140,7 @@ public:
     /// A unit's allocator: the source of the description, else the listener's for its size and name, made there
     /// (ResourceSource::MakeAllocator); the source given to the unit's fields, its counts grown by the allocator when
     /// asked; null when no source or allocator (f_801b6d70)
-    GUEST_REPLACE(resource_mgr_allocate_unit_memory) void* AllocateUnitMemory(const UnitMemoryDesc& desc);
+    GUEST_REPLACE(resource_mgr_allocate_unit_memory) sead::Heap* AllocateUnitMemory(const UnitMemoryDesc& desc);
 
     FactoryTable* pFactories;                        // +0x000
     u8 unk008[8];
@@ -1134,23 +1174,23 @@ public:
     u8 unk1c8[0x1e0 - 0x1c8];
     s32 unitTableCount;            // +0x1e0
     UnitTable** ppUnitTables;      // +0x1e8: [0] for a path of no table's extension (ExtensionTable::tableNames)
-    u8 unitLoadGroup[0x10];        // +0x1f0: the units' load jobs' group and listeners
-    u8 unitLoadRunListener[0x10];  // +0x200
-    u8 unitLoadDoneListener[0x10]; // +0x210
+    MgrJobObject<engine::JobGroup> unitLoadGroup; // +0x1f0: the units' load jobs' group and listeners
+    MgrJobObject<engine::JobRunListener> unitLoadRunListener; // +0x200
+    MgrJobObject<engine::JobDoneListener> unitLoadDoneListener; // +0x210
     u8 unk220[0x240 - 0x220];
-    u8 secondJobGroup[0x10];       // +0x240
+    MgrJobObject<engine::JobGroup> secondJobGroup; // +0x240
     u8 unk250[0x260 - 0x250];
-    u8 unloadGroup[0x10];          // +0x260: the "Unload(ForSync)" jobs' group and done listener
-    u8 unloadDoneListener[0x10];   // +0x270
-    u8 unitUnloadGroup[0x10];      // +0x280: the "Unload" jobs' (a unit's release job, SubmitUnloads) group
-    u8 unloadUnitDoneListener[0x10];   // +0x290
+    MgrJobObject<engine::JobGroup> unloadGroup;  // +0x260: the "Unload(ForSync)" jobs' group and done listener
+    MgrJobObject<engine::JobDoneListener> unloadDoneListener; // +0x270
+    MgrJobObject<engine::JobGroup> unitUnloadGroup; // +0x280: the "Unload" jobs' (a unit's release job, SubmitUnloads) group
+    MgrJobObject<engine::JobDoneListener> unloadUnitDoneListener; // +0x290
     u8 unk2a0[0x2c0 - 0x2a0];
-    u8 releaseGroup[0x10];         // +0x2c0: the units' release jobs'
-    u8 releaseDoneListener[0x10];  // +0x2d0
+    MgrJobObject<engine::JobGroup> releaseGroup; // +0x2c0: the units' release jobs'
+    MgrJobObject<engine::JobDoneListener> releaseDoneListener; // +0x2d0
     u8 unk2e0[0x320 - 0x2e0];
-    u8 clearCachesGroup[0x10];     // +0x320
+    MgrJobObject<engine::JobGroup> clearCachesGroup; // +0x320
     u8 unk330[0x360 - 0x330];
-    u8 loadJobGroup[8];            // +0x360: the load jobs' group (its size not read)
+    engine::JobGroup loadJobGroup; // +0x360: the load jobs' group (its size not read)
     u8 unk368[0x3f8 - 0x368];
     UnitPool units;           // +0x3f8
     UnitRing countUnits;      // +0x448: units whose memory is to be counted
@@ -1229,18 +1269,19 @@ static_assert(offsetof(ResourceMgr, sizeTables) == 0x760);
 static_assert(offsetof(ResourceMgr, prefixesLock) == 0x778);
 static_assert(offsetof(ResourceMgr, prefixes) == 0x7a8);
 
-/// Hears of the loads' statuses and picks the units' sources (the manager's +0x40 too)
-class ResourceListener {
+/// Hears of the loads' statuses and picks the units' sources (the manager's +0x40 too); its virtual functions are the
+/// game's
+class GUEST_CLASS(vt_res_listener) ResourceListener {
 public:
-    /// A unit's source for the query (virtual +0x70; the engine's code runs the listener's own, FindOwnSource, inline)
-    ResourceSource* FindSource(const SourceQuery& query);
+    /// A unit's source for the query (the engine's code runs the listener's own, FindOwnSource, inline)
+    GUEST_VIRTUAL_DEFAULT(0x70, resource_listener_find_source, FindOwnSource) ResourceSource* FindSource(const SourceQuery& query) const;
     /// The listener's own: the alternative source when asked and set, else its source, else by the size (at most
     /// 512 KB the small one) when both are set, else the default one (f_83badcb0)
     GUEST_REPLACE(resource_listener_find_source) ResourceSource* FindOwnSource(const SourceQuery& query) const;
-    /// A load's status (virtual +0xa8; the engine's listener's does nothing)
-    void OnStatus(s32 status, const char* const* ppPath, s32 unk);
-    /// After the manager's request (virtual +0xb0)
-    void OnRequest(const sead::SafeString& path, const FileLoadArg& request);
+    /// A load's status (the game's listener's records the path's hash for the status's kind when unk bit 0 is set)
+    GUEST_VIRTUAL(0xa8) void OnStatus(s32 status, const char* const* ppPath, s32 unk);
+    /// After the manager's request (the game's listener's records the path's hash for the thread)
+    GUEST_VIRTUAL(0xb0) void OnRequest(const sead::SafeString& path, const FileLoadArg& request);
 
     u8 unk00[0x20];
     ResourceSource* pSource;          // +0x20
@@ -1323,27 +1364,25 @@ struct ThreadPackScope {
     GUEST_REPLACE(thread_pack_scope_leave) void Leave();
 };
 static_assert(offsetof(ThreadPackScope, saved) == 0x08);
-/// The resource as the engine's binary file resource (its own class check, virtual function 0, against the class's
-/// description), or null
+/// The resource as the engine's binary file resource (its class check, Resource::CastTo, against the class's
+/// description, made at its first use as the engine's guarded static), or null
 BinaryResource* CastBinaryResource(Resource* pResource);
 /// The resource as the class a unit's resource is made as (its class check against the description the units' make
 /// and read take: a class derived from the binary file resource's, its table shared with the pack resource class's),
 /// or null
 BinaryResource* CastUnitResource(Resource* pResource);
 /// sead::ExpHeap::create (f_809df710): (size, name, parent, alignment, direction, lock)
-GUEST_CALL(sead_exp_heap_create_b) void* MakeExpHeap(u64 size, const sead::SafeString* pName, void* pParent, s32 alignment, s32 direction, bool enableLock);
+GUEST_CALL(sead_exp_heap_create_b) sead::Heap* MakeExpHeap(u64 size, const sead::SafeString* pName, sead::Heap* pParent, s32 alignment, s32 direction, bool enableLock);
 /// sead::FrameHeap::create's (f_809e00b0): (size, name, parent, alignment, direction, lock)
-GUEST_CALL(sead_frame_heap_create_b) void* MakeFrameHeap(u64 size, const sead::SafeString* pName, void* pParent, s32 alignment, s32 direction, bool enableLock);
-/// The heap as a PagedHeap (its class check, virtual function +0x10, against the class's description)
-PagedHeap* CastPagedHeap(void* pHeap);
+GUEST_CALL(sead_frame_heap_create_b) sead::Heap* MakeFrameHeap(u64 size, const sead::SafeString* pName, sead::Heap* pParent, s32 alignment, s32 direction, bool enableLock);
+/// The heap as a PagedHeap (its class check, sead::Heap::CastTo, against the class's description)
+PagedHeap* CastPagedHeap(sead::Heap* pHeap);
 /// The cast a source's cache clear and allocator release make (their own guarded description, its table the paged heap
 /// class's: likely another heap class's, folded; the class check compares the description's address, so the paged
 /// heap's description does not stand in for it); its pages are read as PagedHeap's
-PagedHeap* CastSourcePagedHeap(void* pHeap);
-/// The allocator's size (its virtual function +0x78)
-u64 GetAllocatorSize(void* pAllocator);
+PagedHeap* CastSourcePagedHeap(sead::Heap* pHeap);
 /// The pack's unit taken by the handle (a shared load) and its resource as a pack's, or null (f_80c7b180)
-GUEST_REPLACE(resource_pack_load) Resource* LoadPackResource(Handle& handle, const sead::SafeString& path, const LoadArg* pArg, s32* pStatus);
+GUEST_REPLACE(resource_pack_load) PackResource* LoadPackResource(Handle& handle, const sead::SafeString& path, const LoadArg* pArg, s32* pStatus);
 /// The queued job moved to the priority's place in its queue (f_8071de80)
 GUEST_CALL(job_queue_move_job) void MoveJob(engine::JobQueue* pQueue, engine::Job* pJob, u8 priority);
 /// Whether the path is left out of the pack (f_836decd0)
@@ -1352,33 +1391,16 @@ GUEST_CALL(res_pack_skip_check) void CheckPackSkip(void* pUnk50, PackSkip* pSkip
 GUEST_CALL(res_pack_name_get) bool GetPackName(sead::SafeString* pName, const Handle* pPack);
 /// The path of the file in the pack (f_836dcb50)
 GUEST_CALL(res_pack_path_make) void MakePackPath(ResourceMgr* pMgr, PathBuffer* pPath, const sead::SafeString* pPackName);
-/// The factory as the resource factory class (its virtual function +0x10, the class's description), or null
-const ResourceFactory* CastFactory(const void* pFactory);
-/// The resource as a pack's resource (its virtual function 0, the class's description), or null
-Resource* CastPackResource(void* pResource);
-/// Whether the request's unk38 is of the class that marks a unit's flags0c bit 5 (its virtual function 0)
-bool IsUnk80Marked(void* pUnk38);
-/// The heap's alignment (its virtual function +0x20)
-s32 GetHeapAlignment(sead::Heap* pHeap);
-/// The unit's own heap made of the request's heap (its virtual function +0x28)
-sead::Heap* MakeOwnHeap(sead::Heap* pHeap, sead::Heap* pOwnHeap, s32 alignment);
-/// A pool object's destruction (its virtual function +0x10)
-void DestroyPoolObject(sead::Heap* pObject);
-/// A unit's job told it was allocated (its virtual function +0x20; the engine's own answers true)
-bool PrepareUnitJob(engine::Job& job, void* pScratch);
-/// The allocator told before its memory is counted (its virtual function +0x28)
-void SettleAllocator(void* pAllocator);
+/// The factory as the resource factory class (its class check, Factory::CastTo, against the class's description), or
+/// null
+const ResourceFactory* CastFactory(const Factory* pFactory);
+/// The resource as a pack's resource (its class check against the class's description), or null
+PackResource* CastPackResource(Resource* pResource);
+/// Whether the request's device (unk38) is of the class that marks a unit's flags0c bit 5 (its class check against
+/// the class's description)
+bool IsUnk80Marked(sead::FileDevice* pDevice);
 /// A source's heap cast to the class a cache clear casts it to (Flag_CastsHeap; the class's description made first, as
 /// the engine's guarded static): null for none
-void* CastSourceHeap(void* pHeap);
-/// What a source's heap could still give at the alignment (its virtual function +0x90)
-u64 GetAllocatableSize(void* pHeap, s32 alignment);
-/// Whether the allocator is of the heap (its virtual function +0xa0)
-bool HeapHolds(void* pHeap, void* pAllocator);
-/// A unit's allocator (or the paged heap it is) given back (its virtual function +0xf0, the alignment); what its heap
-/// could give after
-u64 HeapRelease(void* pAllocator, s32 alignment);
-/// A unit's own heap destroyed (its virtual function +0x18)
-void DestroyHeap(sead::Heap* pHeap);
+sead::Heap* CastSourceHeap(sead::Heap* pHeap);
 
 }  // namespace engine::res

@@ -266,6 +266,8 @@ void Residency::ChangeNodes(Scene& scene, u32 firstNode, u64 nodes, u32 set, boo
     }
 }
 
+void ResidencyFiller::FillOwn(u64* bits, const Scene* scene, const f32* eye) { ResidencyFill(view, bits, scene, eye); }
+
 void Residency::Update(Scene& scene, const f32 eye[3], bool fill) {
     nn::os::LockMutex(&mutex);
     node_count = scene.GetNodeCount();
@@ -279,7 +281,7 @@ void Residency::Update(Scene& scene, const f32 eye[3], bool fill) {
     const u64* const previous = bitsets[((flags >> 1) & 1u) ^ 1u];
     if (fill) {
         nn::util::FillMemory(current, 0, BitsetBytes(node_count));
-        if (GetFiller()->IsSet()) ResidencyFill(GetFiller()->view, current, &scene, eye);
+        if (GetFiller()->IsSet()) GetFiller()->Fill(current, &scene, eye);
     } else {
         nn::util::CopyMemory(current, previous, BitsetBytes(node_count));
     }

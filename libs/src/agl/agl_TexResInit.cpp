@@ -31,20 +31,20 @@ void SetSystemTexture(SystemTexture& to, const SystemTexture& made) {
 }
 
 /// sead::DelegateThread's constructor: the thread, its table and its member call
-void* CreateRetryThread(const sead::SafeString& name, TextureMemberCall& call, sead::Heap* pHeap, s32 priority) {
+sead::Thread* CreateRetryThread(const sead::SafeString& name, TextureMemberCall& call, sead::Heap* pHeap, s32 priority) {
     void* pThread = AllocateObject(RetryThreadSize, pHeap, HeapAlignment);
     ConstructThread(pThread, name, pHeap, priority, BlockType_NoBlock, QuitMessage, RetryThreadStackSize, RetryThreadQueueSize);
     auto* pBytes = static_cast<u8*>(pThread);
     *reinterpret_cast<const void**>(pBytes) = s_DelegateThreadVirtuals;
     *reinterpret_cast<TextureMemberCall**>(pBytes + RetryThreadCallOffset) = &call;
-    return pThread;
+    return static_cast<sead::Thread*>(pThread);
 }
 
 /// A pool's nodes from the heap (f_809ee360, f_809ee3f0): none when the count is not positive or the heap is full
 template <typename Node>
 bool AllocatePool(sead::FreeList& pool, sead::Heap* pHeap, s32 count) {
     if (count < 1) return false;
-    void* pNodes = TryAllocate(pHeap, static_cast<u64>(static_cast<u32>(count * static_cast<s32>(sizeof(Node)))), HeapAlignment);
+    void* pNodes = pHeap->TryAlloc(static_cast<u64>(static_cast<u32>(count * static_cast<s32>(sizeof(Node)))), HeapAlignment);
     if (pNodes == nullptr) return false;
     pool.setWork(pNodes, sizeof(Node), count);
     return true;
@@ -154,11 +154,11 @@ void TexResMgr::Initialize(const TexResMgrArg& arg) {
         const sead::SafeString threadName("TextureResourceMgr::Retry");
         pRetryThread = CreateRetryThread(threadName, retryThreadCall, pHeap, arg.retryThreadPriority);
         SetThreadAffinity(pRetryThread, arg.retryThreadCores);
-        StartThread(pRetryThread);
+        pRetryThread->Start();
 
         const s32 count = arg.missingNameCount;
         if (count >= 1) {
-            if (void* pRing = TryAllocate(pHeap, static_cast<u64>(count) * sizeof(sead::FixedSafeString<0x100>), HeapAlignment)) {
+            if (void* pRing = pHeap->TryAlloc(static_cast<u64>(count) * sizeof(sead::FixedSafeString<0x100>), HeapAlignment)) {
                 pMissingNames = static_cast<sead::FixedSafeString<0x100>*>(pRing);
                 missingNamesCap = count;
                 missingNamesStart = 0;
@@ -166,10 +166,10 @@ void TexResMgr::Initialize(const TexResMgrArg& arg) {
             }
         }
 
-        ResetOwner(selfOwner);
+        selfOwner.Reset();
         selfOwner.pMgr = this;
         selfOwner.pVirtuals = s_TexResOwnerVirtuals;
-        AdjustHeap(pHeap);
+        pHeap->Adjust();
         pDevelopHeap = pHeap;
     }
 

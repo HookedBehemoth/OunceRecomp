@@ -35,9 +35,6 @@ namespace {
 using QueueRecord = ShapeListRecord;
 using DrawObserver = sead::AnyDelegate1<const PassDrawEvent&>;
 
-constexpr s32 kDrawSlot = 11;               // a shape item's draw
-constexpr s32 kUnitShapeCountSlot = 61;     // a model's count of shapes
-
 constexpr u32 kCounterSamplesPassed = 1;
 constexpr u32 kRenderEnableNotEqual = 1;
 constexpr u32 kReportBytes = 0x20;
@@ -235,20 +232,6 @@ namespace {
 
 // ---- The record loop --------------------------------------------------------------
 
-/// A model without shapes, whose items are its own
-struct StubModel {
-    u8 reserved00[0xc8];
-    u32 itemCount;   // +0xc8
-};
-
-u32 GetUnitShapeCount(const ModelUnit& unit) {
-    void* pCode = engine::GetVirtual(&unit, kUnitShapeCountSlot);
-    if (pCode == hr_pUnitShapeCount) return unit.shapeCount;
-    if (pCode == engine::addresses.pStubShapeCount) return reinterpret_cast<const StubModel&>(unit).itemCount;
-    engine::fatal("gsys: a model with a shape count of its own");   // DEVIATION(engine-classes-known-only)
-    return 0;
-}
-
 /// The state class of a record: its low bits, and for the pass's state class mask the context's
 u8 GetStateClass(const JobContext& ctx, const QueueRecord& record) {
     u32 stateClass = record.state & RecordState::kClassMask;
@@ -305,14 +288,13 @@ void ResetSamples(const JobContext& ctx) {
 
 /// The item's own draw
 void DrawItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags) {
-    void* pDraw = engine::GetVirtual(&item, kDrawSlot);
-    if (pDraw == hr_pDrawShapeItem) {
+    if (IsOfKind<ShapeItemOfModel>(&item)) {
         DrawShapeItem(item, ctx, lod, drawFlags);
-    } else if (pDraw == hr_pDrawInstancedItem) {
+    } else if (IsOfKind<ShapeItemOfInstances>(&item)) {
         DrawInstancedItem(item, ctx, lod, drawFlags);
-    } else if (pDraw == hr_pDrawDelegateItem) {
+    } else if (IsOfKind<ShapeItemOfCallback>(&item)) {
         DrawDelegateItem(item, ctx, lod, drawFlags);
-    } else if (pDraw == hr_pDrawOwnerItem) {
+    } else if (IsOfKind<ShapeItemOfOwner>(&item)) {
         DrawOwnerItem(item, ctx);
     } else {
         engine::fatal("gsys: a shape item of an unknown class");   // DEVIATION(engine-classes-known-only)
@@ -362,7 +344,7 @@ void RunRecords(QueueRecord* const* ppRecords, s32 count, JobContext& ctx, u32 i
             const u32 view = ctx.viewSlot;
             const InstanceViewRecord& viewRecord = unit.pLodBlocks[view].record;
             pBlock = viewRecord.pQueryBlock;
-            slot = item.shapeIndex + GetUnitShapeCount(unit) * view;
+            slot = item.shapeIndex + unit.GetShapeItemCount() * view;
             secondSlot = viewRecord.querySlotCount + slot;
             counts = pBlock != nullptr && unit.pInstanceSet == nullptr;
         }
@@ -895,12 +877,10 @@ void DrawDelegateItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 
 
 namespace {
 
-constexpr usize kModelDrawSlot = 0x308 / 8;
-
 /// The item, which has no shape
 struct OwnerItem {
     const void* pVtable;
-    void* pModel;            // +0x08
+    void* pModel;            // +0x08: EffectsAsModel, PipelineAsModel or a stub model
     u8 reserved10[0xa];
     u16 kind;                // +0x1a: for effects see EffectItem
     u8 reserved1c[0x1c];
@@ -987,11 +967,11 @@ void DrawEffects(const EffectModel& model, u16 kind, JobContext& ctx) {
 namespace {
 
 /// A stub model's item: a blend state for the items after it, or nothing
-void DrawStubItem(const void* pDraw, u16 kind, JobContext& ctx) {
+void DrawStubItem(const void* pModel, u16 kind, JobContext& ctx) {
     constexpr u8 kOne = 2;
     constexpr u8 kSrcAlpha = 5;
     constexpr u8 kOneMinusSrcAlpha = 6;
-    if (pDraw == engine::addresses.pStubBlendDraw) {
+    if (IsOfKind<BlendStubModel>(pModel)) {
         const bool isBlend = kind != 0;
         ctx.blend[0][0] = isBlend ? kSrcAlpha : kOne;
         ctx.blend[0][1] = kOne;
@@ -1000,8 +980,9 @@ void DrawStubItem(const void* pDraw, u16 kind, JobContext& ctx) {
         agl::record::Apply(*ctx.job, reinterpret_cast<const agl::DrawState&>(ctx.depthTest));
         return;
     }
-    for (const void* pNothing : {engine::addresses.pStubNothingA, engine::addresses.pStubNothingB, engine::addresses.pStubNothingC, engine::addresses.pStubNothingD}) {
-        if (pDraw == pNothing) return;
+    if (IsOfKind<EmptyStubModelA>(pModel) || IsOfKind<EmptyStubModelB>(pModel) || IsOfKind<EmptyStubModelC>(pModel) ||
+        IsOfKind<EmptyStubModelD>(pModel)) {
+        return;
     }
     engine::fatal("gsys: an item of a model of an unknown class");   // DEVIATION(engine-classes-known-only)
 }
@@ -1015,13 +996,12 @@ void DrawOwnerItem(const SetupShapeItem& shapeItem, JobContext& ctx) {
         nn::gfx::CommandBuffer(CommandBufferOf(ctx)).SetGeometryMode(0);
         ctx.flags &= ~ContextBits::MeshShaders;
     }
-    void* pDraw = engine::GetVirtual(item.pModel, kModelDrawSlot);
-    if (pDraw == hr_pDrawEffectItem) {
+    if (IsOfKind<EffectsAsModel>(item.pModel)) {
         DrawEffects(*static_cast<const EffectModel*>(item.pModel), item.kind, ctx);
-    } else if (pDraw == hr_pDrawPipelineItem) {
+    } else if (IsOfKind<PipelineAsModel>(item.pModel)) {
         DrawPipelineItem(*static_cast<RenderPipeline*>(item.pModel), item.kind, ctx);
     } else {
-        DrawStubItem(pDraw, item.kind, ctx);
+        DrawStubItem(item.pModel, item.kind, ctx);
     }
 }
 
@@ -1159,7 +1139,7 @@ private:
 
     void DrawLod(const InstanceEntry& entry) {
         const ShapeResource& shape = GetShape();
-        const u32 slot = GetUnitShapeCount(*reinterpret_cast<const ModelUnit*>(m_Item.pModel)) * m_Ctx.viewSlot + m_Item.shapeIndex;
+        const u32 slot = reinterpret_cast<const ModelUnit*>(m_Item.pModel)->GetShapeItemCount() * m_Ctx.viewSlot + m_Item.shapeIndex;
         if (entry.lod >= shape.lodLimit) return;
 
         QueryBlock* pCounted = m_Drawing.counted || m_Drawing.countedSecond ? entry.pQueryBlock : nullptr;

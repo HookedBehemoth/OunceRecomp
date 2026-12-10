@@ -191,7 +191,7 @@ public:
     virtual void RegisterTextureViews() {}
     /// Its samplers' descriptor slots, each made by the system's register (+0x310): pRegister is game code, called as
     /// (DescriptorSlot* pOut, const SamplerInfo*, u64 userData); the base's (f_81254f80) passes it to its draw modules
-    virtual void RegisterSamplers(const void* pRegister, u64 userData) {}
+    virtual void RegisterSamplers(engine::GuestCode pRegister, u64 userData) {}
 
     // Its values: "<its class>/<name>" among its owner's (vfx_RendererInit.cpp)
     FindResult FindFloat(const f32** ppOut, std::string_view name) override;
@@ -265,7 +265,7 @@ protected:
     // Every variation's texture list: each texture's descriptor slot from its texture (f_812570e0)
     void RegisterVariationTextureViews();
     // Every variation's texture list: each sampler's descriptor slot through the register (f_812572e0)
-    void RegisterVariationSamplers(const void* pRegister, u64 userData);
+    void RegisterVariationSamplers(engine::GuestCode pRegister, u64 userData);
     // Of "emitter/renderer/channel"
     u64 CalcChannelId(const RendererResourceInitInfo& info, std::string_view channel) const;
     // Gives back the textures from elsewhere, the blend state's memory, the variations and the modules
@@ -310,7 +310,7 @@ struct ParticleResource : public ShaderResourceBase {
 
     bool IsDisabled() const override { return isDisabled != 0; }              // f_81290730
     void RegisterTextureViews() override { RegisterVariationTextureViews(); }   // f_81290740
-    void RegisterSamplers(const void* pRegister, u64 userData) override {      // f_81290840
+    void RegisterSamplers(engine::GuestCode pRegister, u64 userData) override {      // f_81290840
         RegisterVariationSamplers(pRegister, userData);
     }
     /// vfx_particle_renderer_draw (vfx_Renderer.cpp): the variation's program, states, buffers and mesh

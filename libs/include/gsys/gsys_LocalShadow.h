@@ -186,7 +186,7 @@ static_assert(sizeof(LocalShadowDepthTarget) == 0x238);
 // ---- the light ---------------------------------------------------------------------------------------------------
 
 /// A local depth shadow light (L). The size is a lower bound: the last member ends at +0x864.
-struct LocalShadowLight {
+struct GUEST_CLASS(vt_local_shadow_light) LocalShadowLight {
     u8 reserved000[0x100] = {};
     u8 reserved100[8] = {};                      // +0x100: pass_local_shadow_depth takes &this[+0x100] (the map target)
     LightCamera camera = {};                     // +0x108
@@ -275,8 +275,8 @@ struct LocalShadowLight {
     bool UpdateResolve(const LocalShadowManager& manager);
     /// The depth map's texture handle to pTextureHandle (engine function, not ported: f_831e6360)
     void WriteTextureHandle();
-    /// The light's data for the storage blocks (its virtual function; not ported)
-    s32 GetBlockData(EnvObjectBlockData& data);
+    /// The light's data for the storage blocks (not ported)
+    GUEST_VIRTUAL(0x98) s32 GetBlockData(EnvObjectBlockData& data);
     /// Takes the visibility the GPU summed up and clears the sum
     void ReadVisibility();
 

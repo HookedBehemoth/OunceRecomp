@@ -8,6 +8,10 @@
 #include "nn/util/util_MathTypes.h"
 #include "nn/vfx/vfx_Primitive.h"
 
+namespace sead {
+class Heap;
+}  // namespace sead
+
 namespace nn::vfx {
 struct RenderInfo;
 }
@@ -91,9 +95,9 @@ static_assert(NN_OFFSETOF(VfxBlurPrimitivePool, writeFrame) == 0xd20c);
 static_assert(NN_OFFSETOF(VfxBlurPrimitivePool, mutex) == 0xd218);
 
 /// f_80107680: the trail of `count` bone samples (base: where the samples are relative to), as six vertices across
-/// each sample, `width` wide. The memory comes from the game's heap (`pHeap`: Allocate +0x30, Free +0x38) and the
+/// each sample, `width` wide. The memory comes from the game's heap (`pHeap`: its tryAlloc and free) and the
 /// vertices go to the frame's ring buffer. False: no mesh (and the record keeps nothing)
-bool BuildVfxBlurPrimitive(f32 width, VfxBlurPrimitiveRecord* pRecord, void* pHeap,
+bool BuildVfxBlurPrimitive(f32 width, VfxBlurPrimitiveRecord* pRecord, sead::Heap* pHeap,
                            const nn::util::MatrixRowMajor4x3f* pSamples, const nn::util::MatrixRowMajor4x3f* pBase,
                            u32 count, const nn::vfx::RenderInfo& info);
 

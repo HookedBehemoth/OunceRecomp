@@ -5,7 +5,6 @@
 #include <limits>
 
 #include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_PushQueues.h"
@@ -111,17 +110,8 @@ f32 ClampSphereRadius(f32 r, f32 minRadius) {
     return clamped;
 }
 
-nn::util::Float3 CalcBoxHalfExtents(const ColliderShape& shape) {
-    constexpr usize kBoxRadiusVirtualIndex = 7;   // vtable +0x38
-    f32 radius;
-    if (shape.ppVtable[kBoxRadiusVirtualIndex] == GetDefaultBoxRadiusCode()) {
-        const f32 raw = shape.pointB.x;
-        const f32 scaled = std::fabs(raw - GetBoxTolerance()) <= kBoxToleranceEpsilon ? raw : raw * shape.scale;
-        radius = ClampSphereRadius(scaled, GetMinSphereRadius());
-    } else {
-        radius = engine::CallVirtual<f32>("box_shape_radius", kBoxRadiusVirtualIndex, &shape);
-    }
-    const f32 margin = radius + kBoxExtentMargin;
+nn::util::Float3 CalcBoxHalfExtents(const BoxColliderShape& shape) {
+    const f32 margin = shape.GetRadius() + kBoxExtentMargin;
     const nn::util::Float3 half = ScaleVec(shape.pointA, shape.scale);
     return {
         margin > half.x ? margin : half.x,
@@ -131,6 +121,12 @@ nn::util::Float3 CalcBoxHalfExtents(const ColliderShape& shape) {
 }
 
 }  // namespace
+
+f32 BoxColliderShape::CalcDefaultRadius() const {
+    const f32 raw = pointB.x;
+    const f32 scaled = std::fabs(raw - GetBoxTolerance()) <= kBoxToleranceEpsilon ? raw : raw * scale;
+    return ClampSphereRadius(scaled, GetMinSphereRadius());
+}
 
 ColliderGroup* ColliderComponent::FindGroup(const char* pName) { return FindColliderGroup(*this, pName); }
 
@@ -159,15 +155,14 @@ void AtkRippleTracker::Update() {
 
         const nn::util::Float3 prevStart = segment.start;
         const nn::util::Float3 prevEnd = segment.end;
-        constexpr usize kShapeKindVirtualIndex = 2;   // vtable +0x10
-        const s32 kind = engine::CallVirtual<s32>("physics_shape_kind", kShapeKindVirtualIndex, pShape);
+        const s32 kind = pShape->GetKind();
 
         if (kind == gsys::PhysicsShape::Kind_Capsule) {
             segment.start = TransformPoint(body.matrix, ScaleVec(pShape->pointA, pShape->scale));
             segment.end = TransformPoint(body.matrix, ScaleVec(pShape->pointB, pShape->scale));
         } else if (kind == gsys::PhysicsShape::Kind_Box) {
             const nn::util::Float3 center = ScaleVec({pShape->pointB.y, pShape->pointB.z, pShape->boxCenterZ}, pShape->scale);
-            const nn::util::Float3 halfExtents = CalcBoxHalfExtents(*pShape);
+            const nn::util::Float3 halfExtents = CalcBoxHalfExtents(static_cast<const BoxColliderShape&>(*pShape));
             segment.start = TransformPointXZY(body.matrix, {center.x, center.y - halfExtents.z, center.z});
             segment.end = TransformPointXZY(body.matrix, {center.x, halfExtents.z + center.y, center.z});
         } else if (kind == gsys::PhysicsShape::Kind_Sphere) {

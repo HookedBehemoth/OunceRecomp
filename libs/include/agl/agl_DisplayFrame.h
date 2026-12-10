@@ -1,14 +1,27 @@
 #pragma once
 
 #include "agl/agl_DrawHolder.h"
+#include "agl/agl_RenderTarget.h"
 #include "engine/engine_Boundary.h"
 #include "agl/agl_WindowBlit.h"
 #include "nn/types.h"
+#include "sead/sead_Thread.h"
 
 namespace agl {
 
-/// The frame's draw/present/wait controller (the class at the game's frame vtable)
-struct DisplayFrame {
+/// What submits the frame's commands, when it is one (a sead delegate held in the frame, its +0x250)
+struct GUEST_CLASS(vt_frame_submit_delegate) FrameSubmitter {
+    /// The commands submitted to the queue (+0x0)
+    GUEST_VIRTUAL(0x0) void Invoke(void* pQueue, u64* pCommandHandle);
+    /// Whether it is one (+0x10: the engine's is)
+    GUEST_VIRTUAL(0x10) bool IsNoDummy() const;
+
+    const void* pVtable = nullptr;       // +0x00
+    engine::GuestCode function{};        // +0x08
+};
+
+/// The frame's draw/present/wait controller (the class at the game's frame vtable: sead's game framework)
+struct GUEST_CLASS(vt_display_frame) DisplayFrame {
     enum class PresentMode : u32 {
         None = 0,
         Window = 2,
@@ -38,11 +51,11 @@ struct DisplayFrame {
 
     void* pVtable = nullptr;                                // +0x000
     u8 reserved008[0x040 - 0x008] = {};
-    void* pDrawTree = nullptr;                              // +0x040
+    void* pDrawTree = nullptr;                              // +0x040: cast to its root by its slot +0x0 (sead's run-time cast)
     u8 reserved048[0x050 - 0x048] = {};
     PresentMode presentMode = PresentMode::None;            // +0x050
     u8 reserved054[0x080 - 0x054] = {};
-    void (*pDrawBoundaryCallback)(u32) = nullptr;           // +0x080
+    engine::GuestCode drawBoundaryCallback{};               // +0x080: called with 1 before the draw, 0 after (none: 0)
     u32 vsyncWaitEnabled = 0;                               // +0x088
     u8 reserved08c[0x0ab - 0x08c] = {};
     u8 isFenceBeforeAcquire = 0;                            // +0x0ab: 1 = wait GPU fence before window acquire
@@ -50,7 +63,7 @@ struct DisplayFrame {
     s32 targetFps = 0;                                      // +0x0fc
     u8 reserved100[0x108 - 0x100] = {};
     s64 frameStartTick = 0;                                 // +0x108
-    void* pListener = nullptr;                              // +0x110
+    RenderBuffer* pFrameBuffer = nullptr;                   // +0x110: sead's frame buffer the draw is bound to
     u8 reserved118[0x140 - 0x118] = {};
     s64 maxFrameTicks = 0;                                  // +0x140: max(callbackTicks, gpuElapsedTicks)
     s64 callbackTicks = 0;                                  // +0x148: accumulated sync callback ticks
@@ -61,12 +74,12 @@ struct DisplayFrame {
     s64 gpuThresholdLow = 0;                                // +0x170
     s64 gpuThresholdHigh = 0;                               // +0x178
     BlitWindow* pWindow = nullptr;                          // +0x180
-    void* pSyncCallback = nullptr;                          // +0x188
-    void* pPresentCallback = nullptr;                       // +0x190
+    engine::GuestCode syncCallback{};                       // +0x188: frame_end_callback, with 0 or 1 (none: 0)
+    engine::GuestCode presentCallback{};                    // +0x190: before the present (none: 0)
     u8 reserved198[0x1a0 - 0x198] = {};
-    void* pAfterDraw = nullptr;                             // +0x1a0
+    RenderBuffer* pWindowBlit = nullptr;                    // +0x1a0: an agl::WindowBlit, copied to the window instead of the frame buffer (null: none)
     u8 reserved1a8[0x1b8 - 0x1a8] = {};
-    void* pDrawWaiter = nullptr;                            // +0x1b8
+    sead::Thread* pPresentThread = nullptr;                 // +0x1b8: told to submit the frame when waitsGpuEvent
     u8 reserved1c0[0x1c8 - 0x1c0] = {};
     u8 vsyncEvent[0x30] = {};                               // +0x1c8: nn::os::SystemEventType
     u8 presentDoneEvent[0x28] = {};                         // +0x1f8: nn::os::EventType
@@ -85,13 +98,25 @@ struct DisplayFrame {
     ActiveTextureMode activeTextureMode = ActiveTextureMode::Double;   // +0x24d
     u8 reserved24e = 0;
     u8 suspendFlags = 0;                                    // +0x24f: Flag_Suspended
-    void* pSubmitHandler = nullptr;                         // +0x250
+    FrameSubmitter submitter;                     // +0x250
 
     bool IsRunning() const { return (static_cast<u32>(state) & ~2u) == 0; }
     bool IsSuspended() const { return (suspendFlags & Flag_Suspended) == Flag_Suspended; }
     bool CanPresentWindow() const {
         return presentMode == PresentMode::Window && pWindow != nullptr && pWindow->isDrawn == 1;
     }
+
+    /// Its virtual functions the frame's loop calls: the present submitted (+0xf8, SubmitPresent's), queued (+0x100,
+    /// Present's), the frame buffer cleared (+0x108; flags 3: color and depth), the GPU's time read (+0x118,
+    /// ReadGpuTimestamps')
+    GUEST_VIRTUAL(0xf8) void SubmitFrame();
+    GUEST_VIRTUAL(0x100) void QueuePresent();
+    GUEST_VIRTUAL(0x108) void ClearFrameBuffer(s32 flags);
+    GUEST_VIRTUAL(0x118) void UpdateGpuTime();
+    /// The frame's callbacks (code the game registered)
+    GUEST_CODE(frame_end_callback) static void CallSyncCallback(engine::GuestCode code, u32 phase);
+    GUEST_CODE() static void CallDrawBoundaryCallback(engine::GuestCode code, u32 phase);
+    GUEST_CODE() static void CallPresentCallback(engine::GuestCode code);
 
     GUEST_REPLACE(frame_queue_present) GUEST_REPLACE(frame_present_b) void Present();
     GUEST_REPLACE(frame_timestamps_a) GUEST_REPLACE(frame_timestamps_b) void ReadGpuTimestamps();
@@ -103,11 +128,11 @@ struct DisplayFrame {
 };
 static_assert(NN_OFFSETOF(DisplayFrame, pDrawTree) == 0x040);
 static_assert(NN_OFFSETOF(DisplayFrame, presentMode) == 0x050);
-static_assert(NN_OFFSETOF(DisplayFrame, pDrawBoundaryCallback) == 0x080);
+static_assert(NN_OFFSETOF(DisplayFrame, drawBoundaryCallback) == 0x080);
 static_assert(NN_OFFSETOF(DisplayFrame, isFenceBeforeAcquire) == 0x0ab);
 static_assert(NN_OFFSETOF(DisplayFrame, targetFps) == 0x0fc);
 static_assert(NN_OFFSETOF(DisplayFrame, frameStartTick) == 0x108);
-static_assert(NN_OFFSETOF(DisplayFrame, pListener) == 0x110);
+static_assert(NN_OFFSETOF(DisplayFrame, pFrameBuffer) == 0x110);
 static_assert(NN_OFFSETOF(DisplayFrame, maxFrameTicks) == 0x140);
 static_assert(NN_OFFSETOF(DisplayFrame, callbackTicks) == 0x148);
 static_assert(NN_OFFSETOF(DisplayFrame, gpuElapsedTicks) == 0x150);
@@ -117,10 +142,10 @@ static_assert(NN_OFFSETOF(DisplayFrame, gateEndTick) == 0x168);
 static_assert(NN_OFFSETOF(DisplayFrame, gpuThresholdLow) == 0x170);
 static_assert(NN_OFFSETOF(DisplayFrame, gpuThresholdHigh) == 0x178);
 static_assert(NN_OFFSETOF(DisplayFrame, pWindow) == 0x180);
-static_assert(NN_OFFSETOF(DisplayFrame, pSyncCallback) == 0x188);
-static_assert(NN_OFFSETOF(DisplayFrame, pPresentCallback) == 0x190);
-static_assert(NN_OFFSETOF(DisplayFrame, pAfterDraw) == 0x1a0);
-static_assert(NN_OFFSETOF(DisplayFrame, pDrawWaiter) == 0x1b8);
+static_assert(NN_OFFSETOF(DisplayFrame, syncCallback) == 0x188);
+static_assert(NN_OFFSETOF(DisplayFrame, presentCallback) == 0x190);
+static_assert(NN_OFFSETOF(DisplayFrame, pWindowBlit) == 0x1a0);
+static_assert(NN_OFFSETOF(DisplayFrame, pPresentThread) == 0x1b8);
 static_assert(NN_OFFSETOF(DisplayFrame, vsyncEvent) == 0x1c8);
 static_assert(NN_OFFSETOF(DisplayFrame, presentDoneEvent) == 0x1f8);
 static_assert(NN_OFFSETOF(DisplayFrame, gpuTime) == 0x220);
@@ -134,6 +159,6 @@ static_assert(NN_OFFSETOF(DisplayFrame, state) == 0x248);
 static_assert(NN_OFFSETOF(DisplayFrame, stateRequest) == 0x24c);
 static_assert(NN_OFFSETOF(DisplayFrame, activeTextureMode) == 0x24d);
 static_assert(NN_OFFSETOF(DisplayFrame, suspendFlags) == 0x24f);
-static_assert(NN_OFFSETOF(DisplayFrame, pSubmitHandler) == 0x250);
+static_assert(NN_OFFSETOF(DisplayFrame, submitter) == 0x250);
 
 }  // namespace agl

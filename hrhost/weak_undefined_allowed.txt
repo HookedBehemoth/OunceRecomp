@@ -37,22 +37,6 @@ _ZN4gsys9s_pRmGsysE  gsys::s_pRmGsys
 # libs/src/gsys/gsys_EnvCameras.cpp
 _ZN4gsys16s_pDefaultCameraE  gsys::s_pDefaultCamera
 
-# libs/src/gsys/gsys_EnvCubeCapture.cpp
-_ZN4gsys14s_DeviceZScaleE  gsys::s_DeviceZScale
-_ZN4gsys15s_CubeFaceBasisE  gsys::s_CubeFaceBasis
-_ZN4gsys15s_DeviceZOffsetE  gsys::s_DeviceZOffset
-_ZN4gsys15s_pCubeGraphicsE  gsys::s_pCubeGraphics
-_ZN4gsys15s_pCubeQueryKeyE  gsys::s_pCubeQueryKey
-_ZN4gsys17s_pCubeShaderRootE  gsys::s_pCubeShaderRoot
-_ZN4gsys18s_CubeDepthFormatsE  gsys::s_CubeDepthFormats
-_ZN4gsys19s_pCubeClearContextE  gsys::s_pCubeClearContext
-_ZN4gsys19s_pCubeDefaultQueryE  gsys::s_pCubeDefaultQuery
-_ZN4gsys19s_pCubeDtaAllocatorE  gsys::s_pCubeDtaAllocator
-_ZN4gsys20s_CubeViewportVtableE  gsys::s_CubeViewportVtable
-_ZN4gsys23s_pPrimitiveShapeMeshesE  gsys::s_pPrimitiveShapeMeshes
-_ZN4gsys26s_pCubeBakeTextureDefaultsE  gsys::s_pCubeBakeTextureDefaults
-_ZN4gsys29s_pPrimitiveShapeVertexArraysE  gsys::s_pPrimitiveShapeVertexArrays
-
 # libs/src/gsys/gsys_EnvViewBlocks.cpp
 _ZN4gsys17s_pCameraUserDataE  gsys::s_pCameraUserData
 

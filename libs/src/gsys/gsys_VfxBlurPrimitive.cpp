@@ -5,7 +5,7 @@
 #include <cstring>
 #include <memory>
 
-#include "engine/engine_Virtual.h"
+#include "sead/sead_Heap.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/util/util_BitUtil.h"
 #include "nn/vfx/vfx_Renderer.h"
@@ -28,13 +28,6 @@ constexpr f32 MinNormalLength = 1e-4f;   // g_83e61234
 // The vertices' u across the trail (the engine's bit patterns)
 constexpr f32 VertexU[VerticesPerSample] = {0.0f, 0.2f, 0.4f, 0.6f, 0.8f, 1.0f};
 
-constexpr usize HeapAllocate = 0x30 / 8;
-constexpr usize HeapFree = 0x38 / 8;
-
-void* Allocate(void* pHeap, u64 size, u64 alignment) {
-    return engine::CallVirtual<void*>("vfx_blur_heap_allocate", HeapAllocate, pHeap, size, alignment);
-}
-void Free(void* pHeap, void* pMemory) { engine::CallVirtual<void>("vfx_blur_heap_free", HeapFree, pHeap, pMemory); }
 
 // mtx34_inverse: by cofactors; without a determinant the result stays as it was
 void Invert(Matrix34& out, const Matrix34& in) {
@@ -109,7 +102,7 @@ void VfxBlurPrimitive::DrawInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceC
                       static_cast<s32>(m_Data.indexCount), instanceCount, 0, baseInstance);
 }
 
-bool BuildVfxBlurPrimitive(f32 width, VfxBlurPrimitiveRecord* pRecord, void* pHeap, const Matrix34* pSamples,
+bool BuildVfxBlurPrimitive(f32 width, VfxBlurPrimitiveRecord* pRecord, sead::Heap* pHeap, const Matrix34* pSamples,
                            const Matrix34* pBase, u32 count, const nn::vfx::RenderInfo& info) {
     if ((pRecord->isBuilt & 1) != 0) return false;
     if (pSamples == nullptr || pHeap == nullptr || count < 2) return false;
@@ -117,7 +110,7 @@ bool BuildVfxBlurPrimitive(f32 width, VfxBlurPrimitiveRecord* pRecord, void* pHe
     const u32 vertexCount = count * VerticesPerSample;
 
     // positions, normals (Float3 each), uvs (Float2), indices (u32)
-    auto* pCpu = static_cast<u8*>(Allocate(pHeap, static_cast<u64>(count * 0xc0 + segments * 0x78), 8));
+    auto* pCpu = static_cast<u8*>(pHeap->TryAlloc(static_cast<u64>(count * 0xc0 + segments * 0x78), 8));
     pRecord->pCpuData = pCpu;
     if (pCpu == nullptr) return false;
     auto* pPositions = reinterpret_cast<f32*>(pCpu);
@@ -227,35 +220,35 @@ bool BuildVfxBlurPrimitive(f32 width, VfxBlurPrimitiveRecord* pRecord, void* pHe
         data.sizes[1] = static_cast<u64>(vertexCount) * 0xc;
         data.sizes[2] = static_cast<u64>(vertexCount) * 8;
         data.indexSize = static_cast<u64>(indexCount) * 4;
-        void* pPositionCopy = Allocate(pHeap, data.sizes[0], 8);
-        void* pNormalCopy = Allocate(pHeap, data.sizes[1], 8);
-        void* pUvCopy = Allocate(pHeap, data.sizes[2], 8);
+        void* pPositionCopy = pHeap->TryAlloc(data.sizes[0], 8);
+        void* pNormalCopy = pHeap->TryAlloc(data.sizes[1], 8);
+        void* pUvCopy = pHeap->TryAlloc(data.sizes[2], 8);
         if (pPositionCopy != nullptr && pNormalCopy != nullptr && pUvCopy != nullptr) {
             std::memcpy(pPositionCopy, pPositions, data.sizes[0]);
             std::memcpy(pNormalCopy, pNormals, data.sizes[1]);
             std::memcpy(pUvCopy, pUvs, data.sizes[2]);
             // (the engine takes it with aligned_alloc while the game has no heap manager, which a running game has)
-            auto* pBlock = static_cast<nn::gfx::GpuAddress*>(Allocate(pHeap, 0x40, 8));
+            auto* pBlock = static_cast<nn::gfx::GpuAddress*>(pHeap->TryAlloc(0x40, 8));
             for (s32 i = 0; i < 4; ++i) pBlock[i] = nn::gfx::GpuAddress();
             data.pAddressBlock = pBlock;
             Upload(&pBlock[0], info, pPositionCopy, data.sizes[0]);
             Upload(&pBlock[1], info, pNormalCopy, data.sizes[1]);
             Upload(&pBlock[2], info, pUvCopy, data.sizes[2]);
             Upload(&pBlock[3], info, pIndices, data.indexSize);
-            Free(pHeap, pPositionCopy);
-            Free(pHeap, pNormalCopy);
-            Free(pHeap, pUvCopy);
+            pHeap->Free(pPositionCopy);
+            pHeap->Free(pNormalCopy);
+            pHeap->Free(pUvCopy);
             for (s32 i = 0; i < VfxBlurPrimitiveData::BufferCount; ++i) data.vertexBuffers[i] = data.pAddressBlock[i];
             data.indexBuffer = data.pAddressBlock[3];
             data.isValid = 1;
             pRecord->isBuilt = 1;
             return true;
         }
-        if (pPositionCopy != nullptr) Free(pHeap, pPositionCopy);
-        if (pNormalCopy != nullptr) Free(pHeap, pNormalCopy);
-        if (pUvCopy != nullptr) Free(pHeap, pUvCopy);
+        if (pPositionCopy != nullptr) pHeap->Free(pPositionCopy);
+        if (pNormalCopy != nullptr) pHeap->Free(pNormalCopy);
+        if (pUvCopy != nullptr) pHeap->Free(pUvCopy);
     }
-    Free(pHeap, pRecord->pCpuData);
+    pHeap->Free(pRecord->pCpuData);
     pRecord->pCpuData = nullptr;
     return false;
 }

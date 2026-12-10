@@ -8,7 +8,6 @@
 #include "agl/agl_Layer.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_DecalAo.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_PassJobs.h"
@@ -29,7 +28,6 @@ constexpr u32 kPhaseBegin = 0;
 constexpr u32 kPhaseEnd = 1;
 constexpr u32 kPipelineCameraCut = 1u << 2;
 constexpr u32 kEventTargetSet = 4;
-constexpr u32 kWorkItemCamera = 0x48 / 8;
 
 RmViewRecord& GetView(RenderPipeline& pipeline, s32 view) {
     const u32 index = static_cast<u32>(view);
@@ -148,8 +146,7 @@ void WriteLayer3DCamera(RenderPipeline& pipeline, s32 viewIndex) {
     if ((view.flags54dc & kViewCameraStep) == 0) return;
     engine::CountStep(Layer3DStep::Camera);
     for (s32 i = 0; i < pipeline.workItemCount; ++i) {
-        ViewWorkItem* pItem = pipeline.ppWorkItems[i];
-        engine::CallVirtual<void>("work_item_camera", kWorkItemCamera, pItem, &view);
+        pipeline.ppWorkItems[i]->WriteCamera(view);
     }
     if (pipeline.pObject32f0 != nullptr) FlipDebugView(pipeline.pObject32f0, &view);
     const u32 depthMode = agl::s_GraphicsDepthMode;

@@ -1,5 +1,4 @@
 #include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "ui2d/ui2d_LayoutDrawer.h"
 #include "ui2d/ui2d_Picture.h"
@@ -13,31 +12,6 @@ using nn::gfx::ShaderStage_Pixel;
 using nn::gfx::ShaderStage_Vertex;
 
 constexpr s32 kProgram = 0;
-
-/// A font and its textures (the game's classes: only their virtual functions are used here)
-class FontSheet {
-public:
-    /// The font's colors, as a block
-    const GraphicsBuffer& GetBlock(const GraphicsResource& resource) const {
-        constexpr usize kVirtual = 0xb8 / 8;
-        return *static_cast<const GraphicsBuffer*>(
-            engine::CallVirtual<void*>("font_sheet_block", kVirtual, this, &resource));
-    }
-    s32 GetTextureUnit() const {
-        constexpr usize kVirtual = 0xc0 / 8;
-        return engine::CallVirtual<s32>("font_sheet_unit", kVirtual, this);
-    }
-};
-
-const FontSheet& GetSheet(const Font& font, s32 index) {
-    constexpr usize kVirtual = 0xa8 / 8;
-    return *static_cast<const FontSheet*>(engine::CallVirtual<void*>("font_sheet", kVirtual, &font, index));
-}
-
-s32 GetSheetCount(const Font& font) {
-    constexpr usize kVirtual = 0xe0 / 8;
-    return engine::CallVirtual<s32>("font_sheet_count", kVirtual, &font);
-}
 
 void SetUpMaterial(const PaneContent& content, const PaneDrawInfo& info) {
     const Material& material = *content.pMaterial;
@@ -71,15 +45,15 @@ void DrawText(const PaneContent& content, const PaneDrawInfo& info) {
     BindMask(info.state, info.resource.emptyMask.address);
     if (text.pFont == nullptr) return;
     s32 first = 0;
-    const s32 sheetCount = GetSheetCount(*text.pFont);
+    const s32 sheetCount = text.pFont->GetSheetCount();
     for (s32 i = 0; i < sheetCount; ++i) {
         const s32 characterCount = text.pSheetCounts != nullptr ? text.pSheetCounts[i] : 0;
         if (characterCount == 0 || text.ppSheetTextures == nullptr) continue;
         const nn::gfx::DescriptorSlot* pTexture = text.ppSheetTextures[i];
         if (pTexture == nullptr || !pTexture->IsValid()) continue;
-        const FontSheet& sheet = GetSheet(*text.pFont, i);
+        const Font& sheet = *text.pFont->GetSheet(i);
         constexpr usize kBlockSize = 0x10;
-        commands.SetConstantBuffer(UniformSlot::FontSheet, ShaderStage_Pixel, sheet.GetBlock(info.resource).address, kBlockSize);
+        commands.SetConstantBuffer(UniformSlot::FontSheet, ShaderStage_Pixel, sheet.GetBlock(info.resource)->address, kBlockSize);
         commands.SetTextureAndSampler(sheet.GetTextureUnit(), ShaderStage_Pixel, *pTexture, info.resource.GetTextSampler());
         info.state.DrawQuads(info.resource, text.GetInstanceCount(characterCount), first);
         first += characterCount;

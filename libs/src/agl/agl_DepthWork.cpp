@@ -3,14 +3,8 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "engine/engine_Virtual.h"
 
 namespace agl {
-namespace {
-
-constexpr usize kVirtual_Invoke = 0;
-
-}  // namespace
 
 void DepthBufferEx::ReadDepthWork(u32 view) {
     flags10 &= static_cast<u16>(~Flag10_WorkCurrent);
@@ -33,10 +27,9 @@ void DepthBufferEx::ReadDepthWork(u32 view) {
     for (u32 i = 0; i < data.rangeCount; i++) workRanges[i] = toDepth(data.ranges[i]);
     workFrame = data.frame;
 
-    void* pListener = workListener;
-    if (!engine::HasVirtuals(pListener, engine::pEmptyDepthListener)) {
+    if (workListener.IsNoDummy()) {
         DepthWorkEvent event{this, view, 0, &data.nearDepth};
-        engine::CallVirtual<void>("depth_listener_tell", kVirtual_Invoke, pListener, &event);
+        workListener.Invoke(&event);
     }
     workBlock.InvalidateCurrentCopy();
 }

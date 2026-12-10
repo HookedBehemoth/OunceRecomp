@@ -186,9 +186,9 @@ usize DecompressZstdFrames(void* pDCtx, void* pDestination, usize capacity, cons
     return g.decodeResult;
 }
 s32 GetZstdErrorCode(usize) { return g.errorCode; }
-void SendDecompJob(void* pSender, void* pAnyJob) {
+void DecompJobSender::Send(void* pAnyJob) {
     if (g_pSzs != nullptr) {
-        NN_TEST_CHECK(pSender == g_pSzs->jobSender && pAnyJob == &g_pSzs->job);
+        NN_TEST_CHECK(this == &g_pSzs->jobSender && pAnyJob == &g_pSzs->job);
         SzsDecompJob& job = g_pSzs->job;
         g.szsSteps.push_back(job.step);
         if (job.step == g.szsFailAt) job.result = g.szsFailResult;
@@ -196,7 +196,7 @@ void SendDecompJob(void* pSender, void* pAnyJob) {
         return;
     }
     auto* pJob = static_cast<ZstdDecompJob*>(pAnyJob);
-    NN_TEST_CHECK(pSender == g_pDecompressor->jobSender && pJob == &g_pDecompressor->job);
+    NN_TEST_CHECK(this == &g_pDecompressor->jobSender && pJob == &g_pDecompressor->job);
     const s32 step = static_cast<s32>(g.jobInputs.size());
     g.jobInputs.push_back(pJob->inputSize);
     if (step == g.jobFailAt) pJob->result = -1;
@@ -216,7 +216,7 @@ void* operator new[](std::size_t size, sead::Heap* pHeap, s32 alignment, const s
 
 namespace engine::res {
 BinaryResource* CastBinaryResource(Resource*) { return &s_Binary; }
-s32 BinaryResource::GetLoadDataAlignment() { return g.resourceAlignment; }
+s32 Resource::GetLoadDataAlignment() { return g.resourceAlignment; }
 }  // namespace engine::res
 
 namespace {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/types.h"
 
@@ -157,6 +158,16 @@ inline u64 GetTextureHandle(const void* pDevice, s32 textureId, s32 samplerId) {
 inline u64 GetImageHandle(const void* pDevice, s32 textureId) {
     return GetResourceBackend().GetImageHandle(pDevice, textureId);
 }
+
+// ---- the game's nn::gfx (not ported) ----
+
+class Device;
+
+/// texview_info_default: a texture view info's defaults (0x48 bytes; its channel mapping R, G, B, A at +8)
+GUEST_CALL(texview_info_default) void SetTextureViewInfoDefault(void* pInfo);
+/// texdata_finalize_texture, texdata_finalize_view: the game's Texture::Finalize and TextureView::Finalize
+GUEST_CALL(texdata_finalize_texture) void FinalizeTexture(Texture* pTexture, const Device* pDevice);
+GUEST_CALL(texdata_finalize_view) void FinalizeTextureView(TextureView* pView, const Device* pDevice);
 
 struct TextureLayoutAssert {
     static_assert(NN_OFFSETOF(Texture, m_Flags) == 0x01);

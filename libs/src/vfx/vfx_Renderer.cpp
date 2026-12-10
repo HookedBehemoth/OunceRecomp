@@ -6,7 +6,6 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxMeshRenderer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -51,11 +50,6 @@ void BindCallbackTexturePair(TextureBindCallback fn, nn::gfx::CommandBuffer* pCm
     if (s1 >= 0) {
         fn(pCmd, nn::gfx::ShaderStage_Pixel, s1, *pTexture, *pSampler, args);
     }
-}
-
-// The particle sort of the game, when it has set one
-void CallSort(ParticleSortCallback pFunction, SortRunEntry* pEntries, s32* pCount, ParticleSortArgs* pArgs) {
-    engine::CallCode<void>("vfx_particle_sort", reinterpret_cast<void*>(pFunction), pEntries, pCount, pArgs);
 }
 
 }  // namespace
@@ -337,8 +331,8 @@ bool Renderer::SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
             info.pSystem, info.pEmitterSet, info.pEmitter, this, info.pCamera, info.rendererPass, info.variation,
         };
         for (const PassDrawCallback& callback : system.PassDrawCallbacksRef()) {
-            if (callback.pFunction && TestBit64(callback.passMask, info.rendererPass)) {
-                engine::CallCode<void>("vfx_pass_draw", reinterpret_cast<void*>(callback.pFunction), pCmd, &args);
+            if (callback.pFunction != engine::GuestCode{} && TestBit64(callback.passMask, info.rendererPass)) {
+                CallPassDraw(callback.pFunction, pCmd, args);
             }
         }
     }
@@ -396,7 +390,7 @@ bool ParticleRenderer::DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& i
         runs.capacity = static_cast<u32>(info.pSortRunStorage->sizeBytes >> 3);
         runs.stride = 1;
         s32 count = 0;
-        SortParticles(runs, &count, info, CallSort);
+        SortParticles(runs, &count, info);
         const auto* pEntries = reinterpret_cast<const SortRunEntry*>(info.pSortRunStorage->pBuffer);
         for (s32 i = 0; i < count; ++i) {
             draw(instanceCount, static_cast<s32>(pEntries[i].index * static_cast<u32>(instanceCount)));
