@@ -21,7 +21,7 @@ fn reports() -> std::collections::BTreeMap<String, String> {
 }
 
 /// A right port is the same; a wrong field, a wrong result and a global the port leaves alone differ, named by where
-/// they are; one ulp is rounding; a host-side field is left out but named; a system call or a fault fails; a range
+/// they are; one ulp is rounding; one GPU call more is one difference; a host-side field is left out but named; a system call or a fault fails; a range
 /// unmapped in part is protected where it is mapped; memory both free is the same, freed by one side only a difference;
 /// the parent's memory is never written
 #[test]
@@ -51,6 +51,8 @@ fn a_wrong_port_is_caught() {
     assert!(gw.starts_with("differs\n") && gw.contains("0 runs, 0 bytes, GPU calls") && gw.contains("  GPU call 2: game nvnDraw(0x") && gw.contains(", 4, 2, 0x") && gw.contains(", 5, 2, 0x") && gw.contains(" (a local))"), "{gw}");
     let gm = get("gpu_missing");
     assert!(gm.starts_with("differs\n") && gm.contains("  GPU call 2: game nvnDraw(") && gm.contains(", port none"), "{gm}");
+    let ge = get("gpu_extra");
+    assert!(ge.contains("GPU calls (") && ge.contains("  GPU call (the port's 2): game none, port nvnDraw(") && !ge.contains("  GPU call 2"), "{ge}");
     let s = get("calls_the_os");
     assert!(s.starts_with("failed\n") && s.contains("failed: the port: made the system call"), "{s}");
     let x = get("faults");

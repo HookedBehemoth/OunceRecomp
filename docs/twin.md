@@ -73,10 +73,16 @@ the same way for both sides:
 - Any other proc (recording, submitting, uploading, creating) is not made. The child keeps its name and arguments, and
   the call returns the stand-in's result: the same for the n-th call of either side, nonzero, so a returned bool is
   true and a handle is stored the same way.
-- After both ran, the two sides' calls are compared in order, as memory is: a proc of another name, a missing one, or an
-  argument that differs is a difference (`GPU call 3: game nvnCommandBufferBindTexture(...), port ...`), a float
-  argument 2 ulps or fewer from the other's is rounding. The arguments are the ones `nvn_ProcList.h` declares, a 32-bit
-  integer its low 4 bytes; a proc libs never calls is compared by its name and `x0` alone.
+- After both ran, the two sides' calls are aligned as a diff aligns lines (the shortest edit script; two calls alike
+  when they are the same or rounding), so a call one side makes and the other does not is one difference, not a shift
+  of every call after it. A run of one side's calls against a run of the other's pairs up in order (a changed call).
+  A proc of another name, a missing one, or an argument that differs is a difference (`GPU call 3: game
+  nvnCommandBufferBindTexture(...), port ...`, numbered by the game's calls, with `(the port's 4)` where the port's
+  number is another, and `GPU call (the port's 4): game none, port ...` for a call of the port's only), a float
+  argument 2 ulps or fewer from the other's is rounding. The arguments are the ones `nvn_ProcList.h` declares, a
+  32-bit integer its low 4 bytes; a proc libs never calls is compared by its name and `x0` alone. Past 2048
+  differences the calls are compared in order. The stand-in's result is that of the n-th call of its side, so after
+  a call one side makes alone, the two sides' results (handles, say) are another's.
 - A proc for a debugger only (`...DebugLabel`, `...DebugGroup...`, `...DebugMarker...`) is not made and not kept: the game
   names objects that libs leaves unnamed.
 - A pointer argument is compared as an address: what it points to is not read. Two pointers into stacks (the game's

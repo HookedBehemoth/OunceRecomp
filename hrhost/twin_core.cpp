@@ -88,6 +88,7 @@ constexpr uint32_t kMaxGpuCalls = 8192;
 constexpr int kShownGpuCalls = 12;
 GpuCall* s_pGpu[2];        // (shared: the game's body's are kept in its own process)
 uint32_t* s_pGpuCount;     // [2]
+unsigned char* s_pGpuScratch;   // (the alignment's: its steps, its diagonals and their trace)
 
 void Say(const char* pFormat, ...) __attribute__((format(printf, 1, 2)));
 void Say(const char* pFormat, ...) {
@@ -349,6 +350,83 @@ void SayGpu(const GpuCall* p) {
     Say(p->known ? ")" : ", ...)");
 }
 
+/// One step of the two sides' GPU calls aligned (AlignGpu): a pair (the same or rounding, or one changed: a call of
+/// one side's where the other made another), or a call of one side only
+struct GpuStep {
+    uint16_t game, port;   // the calls' indices (kNoCall: none)
+};
+constexpr uint16_t kNoCall = 0xffff;
+/// the edits the alignment may take before it gives up (the calls are then compared in order)
+constexpr int kMaxGpuEdits = 2048;
+
+/// The two sides' GPU calls aligned as a diff aligns lines (Myers' shortest edit script, two calls alike when they are
+/// the same or rounding): one call that one side makes and the other does not is one step, not a shift of every call
+/// after it. Where a run of one side's calls stands against a run of the other's, they are paired in order (a changed
+/// call). Writes the steps to pSteps (game + port of them at most); false when they differ in more than kMaxGpuEdits
+bool AlignGpu(uint32_t game, uint32_t port, GpuStep* pSteps, uint32_t* pCount, int32_t* pTrace, int32_t* pV) {
+    const GpuCall* a = s_pGpu[0];
+    const GpuCall* b = s_pGpu[1];
+    const int32_t n = int32_t(game), m = int32_t(port);
+    int32_t* v = pV + kMaxGpuEdits + 1;   // (v[k] for k in -(kMaxGpuEdits + 1) .. kMaxGpuEdits + 1)
+    v[1] = 0;
+    int32_t found = -1;
+    for (int32_t d = 0; d <= kMaxGpuEdits && found < 0; d++) {
+        int32_t* t = pTrace + int64_t(d) * d;   // (v before step d, k in -d .. d: 2d + 1 of them)
+        for (int32_t k = -d; k <= d; k++) t[k + d] = v[k];
+        for (int32_t k = -d; k <= d; k += 2) {
+            int32_t x = k == -d || (k != d && v[k - 1] < v[k + 1]) ? v[k + 1] : v[k - 1] + 1;
+            int32_t y = x - k;
+            while (x < n && y < m && CompareGpu(a[x], b[y]) != 2) x++, y++;
+            v[k] = x;
+            if (x >= n && y >= m) {
+                found = d;
+                break;
+            }
+        }
+    }
+    if (found < 0) return false;
+    // (back from the end: the edits in reverse, then turned round)
+    uint32_t count = 0;
+    int32_t x = n, y = m;
+    for (int32_t d = found; d > 0; d--) {
+        const int32_t* t = pTrace + int64_t(d) * d + d;   // (t[k], k in -d .. d)
+        const int32_t k = x - y;
+        const int32_t prev = k == -d || (k != d && t[k - 1] < t[k + 1]) ? k + 1 : k - 1;
+        const int32_t px = t[prev], py = px - prev;
+        while (x > px && y > py) x--, y--, pSteps[count++] = {uint16_t(x), uint16_t(y)};
+        if (x == px) pSteps[count++] = {kNoCall, uint16_t(--y)};
+        else pSteps[count++] = {uint16_t(--x), kNoCall};
+    }
+    while (x > 0 && y > 0) x--, y--, pSteps[count++] = {uint16_t(x), uint16_t(y)};
+    for (uint32_t i = 0, j = count - 1; count && i < j; i++, j--) {
+        const GpuStep s = pSteps[i];
+        pSteps[i] = pSteps[j];
+        pSteps[j] = s;
+    }
+    // (a run of the game's calls only beside a run of the port's only: paired in order, a call changed)
+    uint32_t out = 0;
+    for (uint32_t i = 0; i < count;) {
+        if (pSteps[i].game != kNoCall && pSteps[i].port != kNoCall) {
+            pSteps[out++] = pSteps[i++];
+            continue;
+        }
+        // (each run's first index and length: the run's steps are in order)
+        uint32_t j = i, gameRun = 0, portRun = 0, gameFirst = 0, portFirst = 0;
+        for (; j < count && (pSteps[j].game == kNoCall || pSteps[j].port == kNoCall); j++) {
+            if (pSteps[j].port == kNoCall) {
+                if (!gameRun++) gameFirst = pSteps[j].game;
+            } else if (!portRun++) {
+                portFirst = pSteps[j].port;
+            }
+        }
+        for (uint32_t e = 0; e < gameRun || e < portRun; e++)
+            pSteps[out++] = {e < gameRun ? uint16_t(gameFirst + e) : kNoCall, e < portRun ? uint16_t(portFirst + e) : kNoCall};
+        i = j;
+    }
+    *pCount = out;
+    return true;
+}
+
 void Sort(uint32_t* pOrder, uint32_t n) {
     for (uint32_t gap = n / 2; gap; gap /= 2)
         for (uint32_t i = gap; i < n; i++)
@@ -393,7 +471,9 @@ void Sort(uint32_t* pOrder, uint32_t n) {
     // its process shares with this one)
     const size_t store = size_t(kMaxPages) * kPage;
     const size_t pageTables = size_t(kMaxPages) * (sizeof(Page) + 2 * sizeof(uint32_t) + sizeof(uint32_t));
-    void* pMemory = mmap(nullptr, store + pageTables, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    const size_t gpuScratch = 2 * size_t(kMaxGpuCalls) * sizeof(GpuStep) + (2 * size_t(kMaxGpuEdits) + 4) * 4 +
+                              size_t(kMaxGpuEdits + 1) * (kMaxGpuEdits + 1) * 4;
+    void* pMemory = mmap(nullptr, store + pageTables + gpuScratch, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     const size_t gpuSize = 2 * size_t(kMaxGpuCalls) * sizeof(GpuCall);
     const size_t sideSize = (sizeof(GameSide) + 4095) & ~size_t(4095);
     void* pShared = mmap(nullptr, sideSize + store + gpuSize + kPage, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
@@ -402,6 +482,7 @@ void Sort(uint32_t* pOrder, uint32_t n) {
     s_pPages = reinterpret_cast<Page*>(s_pBefore + store);
     s_pSlots = reinterpret_cast<uint32_t*>(s_pPages + kMaxPages);
     uint32_t* pOrder = s_pSlots + 2 * kMaxPages;
+    s_pGpuScratch = reinterpret_cast<unsigned char*>(pOrder + kMaxPages);
     s_pSide = static_cast<GameSide*>(pShared);
     s_pGameBytes = static_cast<unsigned char*>(pShared) + sideSize;
     s_pGpu[0] = reinterpret_cast<GpuCall*>(s_pGameBytes + store);
@@ -477,12 +558,23 @@ void Sort(uint32_t* pOrder, uint32_t n) {
         std::memcpy(&rb, result[1], c.result.bytes < 8 ? c.result.bytes : 8);
         rounding = c.result.reg == 'v' && c.result.bytes == 4 && IsNumber(uint32_t(ra)) && IsNumber(uint32_t(rb)) && Ulps(uint32_t(ra), uint32_t(rb)) <= 2;
     }
-    // (the GPU-facing calls the two made, in order: StandIn)
+    // (the GPU-facing calls the two made: StandIn)
     const uint32_t gpuGame = s_pGpuCount[0], gpuPort = s_pGpuCount[1];
     const uint32_t gpuMost = gpuGame > gpuPort ? gpuGame : gpuPort, gpuKept = gpuMost < kMaxGpuCalls ? gpuMost : kMaxGpuCalls;
+    // (aligned: AlignGpu; in order when they differ too much for it)
+    GpuStep* pSteps = reinterpret_cast<GpuStep*>(s_pGpuScratch);
+    int32_t* pV = reinterpret_cast<int32_t*>(pSteps + 2 * kMaxGpuCalls);
+    int32_t* pTrace = pV + 2 * kMaxGpuEdits + 4;
+    const uint32_t gpuGameKept = gpuGame < kMaxGpuCalls ? gpuGame : kMaxGpuCalls, gpuPortKept = gpuPort < kMaxGpuCalls ? gpuPort : kMaxGpuCalls;
+    uint32_t steps = 0;
+    const bool aligned = AlignGpu(gpuGameKept, gpuPortKept, pSteps, &steps, pTrace, pV);
+    if (!aligned)
+        for (steps = 0; steps < gpuKept; steps++)
+            pSteps[steps] = {steps < gpuGameKept ? uint16_t(steps) : kNoCall, steps < gpuPortKept ? uint16_t(steps) : kNoCall};
     uint32_t gpuRuns = 0;
-    for (uint32_t i = 0; i < gpuKept; i++) {
-        const int k = i < gpuGame && i < gpuPort ? CompareGpu(s_pGpu[0][i], s_pGpu[1][i]) : 2;
+    auto stepKind = [&](const GpuStep& s) { return s.game != kNoCall && s.port != kNoCall ? CompareGpu(s_pGpu[0][s.game], s_pGpu[1][s.port]) : 2; };
+    for (uint32_t i = 0; i < steps; i++) {
+        const int k = stepKind(pSteps[i]);
         gpuRuns += k != 0;
         rounding &= k != 2;
     }
@@ -554,16 +646,21 @@ void Sort(uint32_t* pOrder, uint32_t n) {
         }
     }
     if (runs > kShownRuns) Say("  (%u more runs)\n", runs - kShownRuns);
-    for (uint32_t i = 0, shown = 0; i < gpuKept && gpuRuns; i++) {
-        const GpuCall* pGame = i < gpuGame ? &s_pGpu[0][i] : nullptr;
-        const GpuCall* pPort = i < gpuPort ? &s_pGpu[1][i] : nullptr;
-        const int k = pGame && pPort ? CompareGpu(*pGame, *pPort) : 2;
+    if (gpuRuns && !aligned) Say("  (the GPU calls differ in more than %d places: compared in order)\n", kMaxGpuEdits);
+    for (uint32_t i = 0, shown = 0; i < steps && gpuRuns; i++) {
+        const GpuStep& s = pSteps[i];
+        const GpuCall* pGame = s.game != kNoCall ? &s_pGpu[0][s.game] : nullptr;
+        const GpuCall* pPort = s.port != kNoCall ? &s_pGpu[1][s.port] : nullptr;
+        const int k = stepKind(s);
         if (k == 0) continue;
         if (shown++ == kShownGpuCalls) {
             Say("  (more GPU calls differ: %u in all)\n", gpuRuns);
             break;
         }
-        Say("  GPU call %u%s: game ", i + 1, k == 1 ? " (rounding)" : "");
+        // (numbered from 1 by the game's calls; the port's number beside it where it is another)
+        if (!pGame) Say("  GPU call (the port's %u): game ", s.port + 1u);
+        else if (pPort && s.port != s.game) Say("  GPU call %u (the port's %u)%s: game ", s.game + 1u, s.port + 1u, k == 1 ? " (rounding)" : "");
+        else Say("  GPU call %u%s: game ", s.game + 1u, k == 1 ? " (rounding)" : "");
         SayGpu(pGame);
         Say(", port ");
         SayGpu(pPort);

@@ -109,6 +109,15 @@ void PortGpu(GuestContext* p, uint64_t secondCount, bool second) {
 void GpuRight(GuestContext* p) { PortGpu(p, 4, true); }
 void GpuWrongCount(GuestContext* p) { PortGpu(p, 5, true); }
 void GpuMissing(GuestContext* p) { PortGpu(p, 4, false); }
+void GpuExtra(GuestContext* p) {   // (one call more, between the two: one difference, not a shift of the second)
+    uint64_t local[4] = {};
+    Right(p);
+    Of(p).x[0] = reinterpret_cast<uint64_t>(s_pGuest) + kImage + 0x100;
+    Draw(p, 3, 1.5f, reinterpret_cast<uint64_t>(local));
+    Draw(p, 7, 1.5f, reinterpret_cast<uint64_t>(local));
+    Draw(p, 4, 2.0f, reinterpret_cast<uint64_t>(local));
+    Of(p).x[0] = 7;
+}
 void CallsTheOs(GuestContext* p) {
     Right(p);
     (void)getppid();
@@ -151,7 +160,7 @@ int main() {
     } cases[] = {{"right", Right}, {"wrong_field", WrongField}, {"wrong_result", WrongResult}, {"rounding", Rounding},
                  {"missed_global", MissedGlobal}, {"host_field", HostField}, {"host_field_wrong", WrongField},
                  {"gpu_right", GpuRight, GameGpu}, {"gpu_wrong_count", GpuWrongCount, GameGpu},
-                 {"gpu_missing", GpuMissing, GameGpu}, {"calls_the_os", CallsTheOs}, {"faults", Faults},
+                 {"gpu_missing", GpuMissing, GameGpu}, {"gpu_extra", GpuExtra, GameGpu}, {"calls_the_os", CallsTheOs}, {"faults", Faults},
                  {"unmapped_range", Right}, {"frees", PortFrees, GameFrees}, {"frees_not", PortKeeps, GameFrees}};
     // (unmapped_range: a range of three pages whose middle one was unmapped after the ranges were read)
     unsigned char* pHoley = static_cast<unsigned char*>(mmap(nullptr, 0x3000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
