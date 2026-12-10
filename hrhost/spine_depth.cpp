@@ -23,9 +23,7 @@
 #define SPINE_ENTRY extern "C" __attribute__((visibility("default")))
 
 namespace {
-agl::DepthBufferDraw& Depth(void* buffer) { return *static_cast<agl::DepthBufferDraw*>(buffer); }
 agl::DrawHolder& Holder(void* holder) { return *static_cast<agl::DrawHolder*>(holder); }
-gsys::RenderPassConfig& Config(void* config) { return *static_cast<gsys::RenderPassConfig*>(config); }
 }  // namespace
 
 SPINE_ENTRY void hr_host_spine_xlu_zprepass(void* groups, void* holder, void* view, uint32_t item_mask, uint32_t quiet, void* arg, uint32_t camera) {

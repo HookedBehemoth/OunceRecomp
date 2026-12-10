@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include <cstddef>
 
 #include "nn/util/util_BinaryFormat.h"
@@ -15,7 +16,7 @@ struct ResTextureFile {
     const void* const* ppTextureInfos;
 
     /// The file at pFile, relocated the first time (its relocation table applied, the header marked relocated)
-    static ResTextureFile* ResCast(void* pFile);
+    GUEST_REPLACE(gfx_res_texture_file) static ResTextureFile* ResCast(void* pFile);
 
     const void* GetTextureInfo(s32 index) const { return ppTextureInfos[index]; }
 };

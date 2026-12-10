@@ -34,7 +34,6 @@
 
 namespace {
 const sead::Frustum& Frustum(const void* frustum) { return *static_cast<const sead::Frustum*>(frustum); }
-const nn::util::Float3& Direction(const void* direction) { return *static_cast<const nn::util::Float3*>(direction); }
 }  // namespace
 
 SPINE_ENTRY void hr_host_spine_cull_camera(void* camera, const void* frustum) {

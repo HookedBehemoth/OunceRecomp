@@ -136,7 +136,7 @@ static_assert(sizeof(ZstdDecompJob) == 0xc8);
 struct ZstdDecompressor : DecompressorStatus {
     /// Decompressor::tryDecompFromDevice: the file read and decoded into the argument's buffer, else one allocated
     /// (with the resource's alignment); null when it fails, the status in the argument's (fs_ares_load_zstd)
-    u8* TryDecompFromDevice(const ResourceLoadArg& arg, engine::res::Resource* pResource, u32* pOutSize, u32* pOutAllocSize,
+    GUEST_REPLACE(fs_ares_load_zstd) u8* TryDecompFromDevice(const ResourceLoadArg& arg, engine::res::Resource* pResource, u32* pOutSize, u32* pOutAllocSize,
                             bool* pOutAllocated);
 
     u8 unk000[0x70];
@@ -205,7 +205,7 @@ struct SzsDecompressor : DecompressorStatus {
     /// Decompressor::tryDecompFromDevice: the Yaz0 file read and decoded into the argument's buffer, else one allocated
     /// (with the file's alignment, the argument's or the resource's); null when it fails, the status in the
     /// argument's (f_836de2b0)
-    u8* TryDecompFromDevice(const ResourceLoadArg& arg, engine::res::Resource* pResource, u32* pOutSize, u32* pOutAllocSize,
+    GUEST_REPLACE(sead_szs_decomp_from_device) u8* TryDecompFromDevice(const ResourceLoadArg& arg, engine::res::Resource* pResource, u32* pOutSize, u32* pOutAllocSize,
                             bool* pOutAllocated);
     /// SZSDecompressor::decomp: the whole file decoded; its size, -1 not Yaz0, -2 the output too small
     /// (f_836de0b0)

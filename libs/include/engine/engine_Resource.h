@@ -151,18 +151,18 @@ struct ResourceSource {
     /// Its units no handle holds let go (ResourceMgr::DiscardUnit), the oldest first: count of them, or all for a
     /// negative count, or (0) until its heap has wantedFree; how many (count, all the let go ones for a negative
     /// count; 0 for 0) (f_80fcabe0)
-    s32 ClearCache(s32 count);
+    GUEST_REPLACE(resource_source_clear_cache) s32 ClearCache(s32 count);
     /// A unit's allocator given back to its heap (HeapRelease): the unit off its lists first, the allocator a paged heap
     /// unless the unit's factory says otherwise; freeSize what the heap answers, the allocator cleared (f_836d6160)
-    void ReleaseAllocator(void** ppAllocator, ResourceUnit* pUnit);
+    GUEST_REPLACE(resource_source_release_allocator) void ReleaseAllocator(void** ppAllocator, ResourceUnit* pUnit);
     /// An allocator of size made on its heap (a frame heap for heap kind 2, else an exp heap; aligned 8 a direction,
     /// named), its cache reclaimed (Reclaim) and the make tried again when that let a unit go or the source casts its
     /// heap, then while units go (100 times); a made one puts the unit (without Flag04_Unlisted) in its units. Null
     /// without a heap (f_836d5cd0)
-    void* MakeAllocator(u8 heapKind, u64 size, const sead::SafeString* pName, s32 direction, ResourceUnit* pUnit);
+    GUEST_REPLACE(resource_source_make_allocator) void* MakeAllocator(u8 heapKind, u64 size, const sead::SafeString* pName, s32 direction, ResourceUnit* pUnit);
     /// Its cached units let go (the oldest first, as ClearCache's) until the heap answered at least size; false when
     /// it ran out of them (f_836d5f30)
-    bool Reclaim(u64 size);
+    GUEST_REPLACE(resource_source_reclaim) bool Reclaim(u64 size);
     /// What the engine reads of its heap: its name
     const ResourceSourceInfo* GetHeapInfo() const { return static_cast<const ResourceSourceInfo*>(pHeap); }
 
@@ -223,33 +223,33 @@ struct Handle {
 
     /// Asks for the file (or takes a shared load argument's unit) unless a load is asked already (status 8), then the
     /// resource when it is ready, else null; pStatus gets the status (texres_load_file)
-    void* Load(const sead::SafeString& path, const LoadArg* pArg, s32* pStatus);
+    GUEST_REPLACE(texres_load_file) void* Load(const sead::SafeString& path, const LoadArg* pArg, s32* pStatus);
     /// The load's state made final once it settled: true when it is (f_80383bc0). The resource is made with pHeap.
-    bool Update(sead::Heap* pHeap = nullptr);
+    GUEST_REPLACE(resource_handle_update) bool Update(sead::Heap* pHeap = nullptr);
     /// A requested load that settled and is not final yet (f_836d7aa0)
-    bool IsLoadDone() const;
+    GUEST_REPLACE(resource_handle_is_load_done) bool IsLoadDone() const;
     /// A load that ended without its resource (f_80717dd0)
-    bool IsFailed() const;
+    GUEST_REPLACE(resource_handle_is_failed) bool IsFailed() const;
     /// A final load whose resource is there (f_801b13c0)
-    bool IsReady() const;
+    GUEST_REPLACE(resource_handle_is_ready) bool IsReady() const;
     /// The status to the manager's listener, with the unit's path (f_80387ce0)
-    void ReportStatus();
+    GUEST_REPLACE(resource_handle_report) void ReportStatus();
     /// The status from why the unit failed, reported; then Unload (f_81038b90)
-    void TakeFailure();
+    GUEST_REPLACE(resource_handle_take_failure) void TakeFailure();
     /// The unit's resource made once (MakeResource; the other handles wait for it), then the status reported; a
     /// failure (status 9) reported and unloaded (f_80387710). The resource is made with pHeap
-    void FinishUnit(sead::Heap* pHeap);
+    GUEST_REPLACE(resource_unit_finish) void FinishUnit(sead::Heap* pHeap);
     /// The ticket's job still runs
     bool IsTicketPending() const;
     /// The unit no longer changes under it (inlined by the queries)
     bool IsUnitSettled() const;
 
     /// Waits until the load's jobs have run: the ticket's, then the unit's two (f_8080c610)
-    bool WaitLoad();
+    GUEST_REPLACE(resource_handle_wait_load) bool WaitLoad();
     /// Lets the resource go: waits for a pending load's job; the unit goes back to the manager (f_801b4090)
-    void Unload();
+    GUEST_REPLACE(resource_handle_unload) void Unload();
     /// Unload, then the ticket's job is waited for and let go (texres_handle_release)
-    void Finalize();
+    GUEST_REPLACE(texres_handle_release) void Finalize();
 
     u8 flags = 1;               // +0x00: the state (bits 0..2), Flag_Requested, bit 3 the state final
     u8 kind = 0;                // +0x01: the load argument's kind
@@ -299,7 +299,7 @@ struct UnitTable {
     /// The unit of the request's path: one in the tree taken for the handle (2: another holds it too, 3: the
     /// handle is its first holder) or made its own holder (8, also: busy, or an owned load without one); else one
     /// allocated (7: none), put in the tree and its load job queued (4); 5: the file is not in the pack (f_801bb8e0)
-    s32 FindOrAllocate(UnitRequest& request);
+    GUEST_REPLACE(resource_unit_find_or_allocate) s32 FindOrAllocate(UnitRequest& request);
 
     u8 unk00[8];
     UnitTree tree;   // +0x08
@@ -356,20 +356,20 @@ struct ResourceUnit {
 
     /// The second job queued, once, when the unit settles with it (Flag04_SecondState): the pack's resource taken
     /// first (f_836e4f20)
-    void SubmitSecondJob(u8 priority, bool isLoaded, const Handle* pPack);
+    GUEST_REPLACE(resource_unit_submit_second) void SubmitSecondJob(u8 priority, bool isLoaded, const Handle* pPack);
     /// One more handle took the unit: the request's heap given to it (or freed to the manager's pool), then the second
     /// job (f_836e4b00)
-    void TakeHeap(u8 priority, sead::Heap* pHeap, const Handle* pPack);
+    GUEST_REPLACE(resource_unit_take_heap) void TakeHeap(u8 priority, sead::Heap* pHeap, const Handle* pPack);
     /// The highest priority a load asked; the queued load job moved up with it (f_836e6350)
-    void RaisePriority(engine::JobQueue* pLoadQueue, engine::JobQueue* pQueue, u8 newPriority);
+    GUEST_REPLACE(resource_unit_raise_priority) void RaisePriority(engine::JobQueue* pLoadQueue, engine::JobQueue* pQueue, u8 newPriority);
     /// The unit's flags, kind and heap set from the allocation's description and its request
     void Fill(const UnitDesc& desc);
     /// Marked in the manager's taken units, then its release job waited for (f_801bc280)
-    bool TakeBack();
+    GUEST_REPLACE(resource_unit_take_back) bool TakeBack();
     /// A unit no handle holds: off the manager's cache and its tree, its release job queued (f_836e48f0)
-    void Release();
+    GUEST_REPLACE(resource_unit_release) void Release();
     /// Its release job queued again ("ClearCache"); the result marked resubmitted (f_836e4a50)
-    void QueueRelease(engine::JobDoneResult& result, const engine::JobDoneMessage& message);
+    GUEST_REPLACE(resource_unit_queue_release) void QueueRelease(engine::JobDoneResult& result, const engine::JobDoneMessage& message);
     /// Off its table's tree, under the tree's lock (inlined by its callers)
     void LeaveTree();
 
@@ -380,19 +380,19 @@ struct ResourceUnit {
     bool MakeResource(sead::Heap* pHeap);
     /// Made once: the first to ask makes the resource (MakeResource), the others wait for it; false when it failed
     /// (f_836e50d0; inlined by Handle::FinishUnit)
-    bool Make(sead::Heap* pHeap);
+    GUEST_REPLACE(resource_unit_make) bool Make(sead::Heap* pHeap);
     /// The second job's work, on an "ARes Compose" thread (its group's function): the resource made (Make, no heap)
     /// with the unit's pack as the thread's, then the pack let go (f_836e6ca0); true
-    bool RunSecondJob();
+    GUEST_REPLACE(resource_unit_run_second_job) bool RunSecondJob();
     /// Its memory counted (or queued for counting, or marked counted) after the resource is made or failed
     void CountOrQueue(u32 flagsSeen);
     /// A failed resource lets go of the holder it had (Flag0c_Holds)
     void DropHolder();
     /// Its allocator's memory added to its source's counts, each once (f_801b6540)
-    void CountMemory();
+    GUEST_REPLACE(resource_unit_count_memory) void CountMemory();
     /// A unit popped off the manager's count ring: with an allocator, the allocator told (SettleAllocator), the unit
     /// marked counted and its memory counted; true (resource_unit_count_queued)
-    bool CountQueued();
+    GUEST_REPLACE(resource_unit_count_queued) bool CountQueued();
     /// Its allocator's memory: the owner's paged heap's block, else the allocator's own size
     u64 GetMemorySize() const;
     /// Its resource let go when no one holds it (false: held, already let go, or its clean-up not done): its load
@@ -400,15 +400,15 @@ struct ResourceUnit {
     /// manager's cache, false) and a made resource cleaned up and finalized; then, with an allocator, its counts
     /// dropped, the resource destroyed with the allocator current and the allocator given back to its owner
     /// (f_801bdae0)
-    bool UnloadResource();
+    GUEST_REPLACE(resource_unit_unload) bool UnloadResource();
     /// Once its release job ran (the count ring's drain): its second count dropped; a unit kept with no holder
     /// (Flag0c_KeptUnheld) has its resource cleaned up but stays loaded, others are let go as UnloadResource's first
     /// part; a unit out of its tree is then unloaded (Flag0c_Dropped), one in it goes on its owner's cache; false when
     /// its clean-up or second job is not done (f_801b71b0)
-    bool Teardown();
+    GUEST_REPLACE(resource_unit_teardown) bool Teardown();
     /// Off its table's tree when no one holds it; whether no one does. (A held unit's return leaves the trees' lock
     /// taken, as the engine's.) (f_801b90b0)
-    bool LeaveTreeIfUnheld();
+    GUEST_REPLACE(resource_unit_leave_tree_if_unheld) bool LeaveTreeIfUnheld();
 
     /// The heap kind its allocator is made as (UnitMemoryDesc::heapKind): 1 for Flag04_HeapKindA, else 2 for
     /// Flag04_HeapKindB, else 0
@@ -416,18 +416,18 @@ struct ResourceUnit {
     /// The call tried with the compressed name its extension's entry says (".szs" for 1, ".zs" for 2; the entry of the
     /// pack's group when inPack, else of the files in none), then with the path as it is, until the call answers true
     /// (the path then keeps that name); nothing for an empty path (f_836e5fe0)
-    void TryPaths(PathString& path, bool inPack, UnitPathCall& call);
+    GUEST_REPLACE(resource_unit_try_paths) void TryPaths(PathString& path, bool inPack, UnitPathCall& call);
     /// Its file's size: from its pack (when it has one and no device: the pack let go when the file is not there), else
     /// from the manager's device; 0 when neither has it (f_801b61a0)
-    u64 ReadFileSize();
+    GUEST_REPLACE(resource_unit_read_file_size) u64 ReadFileSize();
     /// Whether its file is found (Flag0c_Probed): on its device (of the marked class), else in its pack; not found:
     /// the pack let go and the flag cleared (f_801b23b0)
-    bool FindFile();
+    GUEST_REPLACE(resource_unit_find_file) bool FindFile();
     /// Its file read (fs priority 2, or 1 for the argument's priority; not with Flag04_Unlisted): from its device, else
     /// from its pack (not there: the pack let go and the manager's device tried), else from the manager's device;
     /// then a made unit resource (CastUnitResource) to be made later is status 8, a failed read 9, else its memory
     /// counted and status 8, the made event signalled. True for status 8 (f_801b7d30)
-    bool Load(const LoadArg* pArg);
+    GUEST_REPLACE(resource_unit_load) bool Load(const LoadArg* pArg);
 
     u8 priority;                // +0x00: the highest a load asked (0..4)
     u8 isUnheld;                // +0x01: allocated without a handle
@@ -572,7 +572,7 @@ struct HandleJob : engine::PoolJob {
     /// Its own part of the run (PoolJob::OnRun's default): the handle's unit let go, as Handle::Unload does, on the
     /// manager's main thread: one holder less (ChangeUnitHolders), the unit's release queued when none is left;
     /// elsewhere by an "Unload(ForSync)" job for the main thread (job_release_handle)
-    void ReleaseHandle();
+    GUEST_REPLACE(job_release_handle) void ReleaseHandle();
 };
 static_assert(offsetof(HandleJob, handle) == 0xa0);
 
@@ -699,10 +699,10 @@ struct UnitRing {
     bool Push(u64 value) { return Push(value, true); }
     /// The number pushed at the tail (false for 0); a full ring fails when failsWhenFull, else waits for a pop
     /// (f_801bd840)
-    bool Push(u64 value, bool failsWhenFull);
+    GUEST_REPLACE(resource_unit_ring_push) bool Push(u64 value, bool failsWhenFull);
     /// The first number (0 when it is empty and stopsWhenEmpty, else it waits for one); *pRemaining the numbers left
     /// behind it (f_801ae2a0)
-    u64 Pop(s32* pRemaining, bool stopsWhenEmpty);
+    GUEST_REPLACE(resource_unit_ring_pop) u64 Pop(s32* pRemaining, bool stopsWhenEmpty);
     /// The first of its numbers (head to tail) that is the value cleared to 0 (a unit's count dropped)
     void Clear(u64 value);
 
@@ -722,7 +722,7 @@ struct UnitPool {
     ResourceUnit* pUnits;    // +0x48
 
     /// A free unit, else a released one (its release job waited for, it goes on the free list), else null (f_801aef70)
-    ResourceUnit* Take();
+    GUEST_REPLACE(resource_unit_pool_take) ResourceUnit* Take();
 };
 static_assert(offsetof(UnitPool, capacity) == 0x10);
 static_assert(offsetof(UnitPool, recycled) == 0x18);
@@ -840,10 +840,10 @@ static_assert(offsetof(FactoryTable, pReplacement) == 0x78);
 
 /// The table rebuilt from its registry: its entries (the registry's factories, from the pool), the hashes' index and
 /// the colliding names' index, both sorted (f_836e2190)
-void RebuildFactories(FactoryTable* pTable);
+GUEST_REPLACE(res_factories_rebuild) void RebuildFactories(FactoryTable* pTable);
 /// The path's factory entry: its first extension (after a dot, without a space or slash) the table has, from the left;
 /// else the table's for no extension (f_8070ac00)
-const FactoryEntry* FindFactory(FactoryTable* pTable, const sead::SafeString* pPath);
+GUEST_REPLACE(res_factory_find) const FactoryEntry* FindFactory(FactoryTable* pTable, const sead::SafeString* pPath);
 /// The extension's entry: by its hash (the last one's cached), by name when the hash collided; null when none
 /// (f_8070ad40)
 const FactoryEntry* FindFactoryByExtension(FactoryTable* pTable, const sead::SafeString& extension);
@@ -1040,53 +1040,53 @@ public:
     /// The load of a file for the handle: a shared argument's handle updated, else the request filled from the
     /// argument, its job run on the queue and waited for, the handle updated and the listener told; the status
     /// (f_80383e80)
-    s32 RequestLoad(Handle& handle, const sead::SafeString& path, const LoadArg* pArg);
+    GUEST_REPLACE(resource_mgr_request) s32 RequestLoad(Handle& handle, const sead::SafeString& path, const LoadArg* pArg);
     /// The request from the argument; a file's request gets a ready pack (the thread's or the manager's, which then
     /// counts a user in *ppPackOwner) (f_836dc5b0)
-    void FillRequest(FileLoadArg& request, ResourceMgr** ppPackOwner, const sead::SafeString& path, const LoadArg* pArg,
+    GUEST_REPLACE(resource_mgr_fill_request) void FillRequest(FileLoadArg& request, ResourceMgr** ppPackOwner, const sead::SafeString& path, const LoadArg* pArg,
                      bool checksLoaderThread);
     /// The unit's number pushed on the count ring, for the manager to count its memory (f_803875b0)
-    void QueueCount(ResourceUnit& unit);
+    GUEST_REPLACE(resource_mgr_queue_count) void QueueCount(ResourceUnit& unit);
     /// The handle's unit taken from it; when it was its last holder the unit is free again (f_80387170)
-    void ReleaseUnit(Handle& handle);
+    GUEST_REPLACE(resource_mgr_release_unit) void ReleaseUnit(Handle& handle);
     /// The unit's number in the array, -1 for one outside it
     s32 GetUnitIndex(const ResourceUnit* pUnit) const;
     /// A cached unit no one holds let go: marked dropped, taken back, off its tree and its resource unloaded; an
     /// unloaded one's pack let go and its number back on the pool's ring of released units; *ppUnit cleared (f_836dca10)
-    void DiscardUnit(ResourceUnit** ppUnit);
+    GUEST_REPLACE(resource_mgr_discard_unit) void DiscardUnit(ResourceUnit** ppUnit);
     /// The unit put back at the end of the cache (f_801bd480)
-    void CacheUnit(ResourceUnit& unit);
+    GUEST_REPLACE(resource_mgr_cache_unit) void CacheUnit(ResourceUnit& unit);
 
     /// A unit for the request (the pool's, else after the main thread ran its queue's urgent jobs, else after the
     /// caches were cleared), filled from the description (f_801ae480)
-    ResourceUnit* AllocateUnit(const UnitAllocArg& arg);
+    GUEST_REPLACE(resource_mgr_allocate_unit) ResourceUnit* AllocateUnit(const UnitAllocArg& arg);
     /// The unit let go by a holder: the last one puts it back on the free ring (f_801adf90)
-    void ReleaseUnit(ResourceUnit& unit);
+    GUEST_REPLACE(resource_mgr_release_unit_of) void ReleaseUnit(ResourceUnit& unit);
     /// The count ring's units counted (ResourceUnit::CountQueued) until it is empty, then the message's tag given to
     /// ResourceUnit::Teardown; its answer (resource_count_ring_drain: a JobFunctionGroup's function)
     bool DrainCountRing(engine::JobRunMessage::Info& info);
     /// The count ring's units counted (ResourceUnit::CountQueued) until it is empty; true (f_801adae0: a member function
     /// of the manager's group at +0x478; DrainCountRing and ClearCaches begin with it)
-    bool CountQueuedUnits();
+    GUEST_REPLACE(resource_mgr_count_queued) bool CountQueuedUnits();
 
     /// The load job's work (the member function of the manager's group at +0x360; its message's tag the job's
     /// UnitRequest): the free ring drained and the unloads queued first; the request's unit found in, or allocated
     /// for, the unit table of its path's extension, the answer given to the request's handle; with an answer of 5 or
     /// more the request's heap (one of the heap pool's) freed; true (f_836db800)
-    bool RunLoadJob(engine::JobRunMessage::Info& info);
+    GUEST_REPLACE(resource_mgr_run_load_job) bool RunLoadJob(engine::JobRunMessage::Info& info);
     /// The "ClearCaches" job's work (the member function of the group at +0x320; its tag a ClearCachesTag): the count
     /// ring drained, then the sources of the tag's name have their caches cleared, the quiet ones first, until one lets
     /// a unit go; true (f_836db580)
-    bool ClearCaches(engine::JobRunMessage::Info& info);
+    GUEST_REPLACE(resource_mgr_clear_caches) bool ClearCaches(engine::JobRunMessage::Info& info);
     /// The units on the free ring (let go by their last user): their users handed to their holders
     /// (ChangeUnitHolders), and a unit no one holds queued for release (f_801b4630)
-    void DrainFreeUnits();
+    GUEST_REPLACE(resource_mgr_drain_free_units) void DrainFreeUnits();
     /// The units on the unload ring given their release job ("Unload"), unless they were taken back meanwhile (that
     /// unit's mark cleared); a unit whose second job is running on another thread goes back on the ring (f_801c0500)
-    void SubmitUnloads();
+    GUEST_REPLACE(resource_mgr_submit_unloads) void SubmitUnloads();
     /// The unit table of the path's first extension (after a dot, without a space or slash) or a later one that has
     /// one: its index in the extension table's tableNames + 1; 0 when none (f_836dc260)
-    s32 FindUnitTableIndex(const char* const* ppPath) const;
+    GUEST_REPLACE(resource_mgr_find_unit_table) s32 FindUnitTableIndex(const char* const* ppPath) const;
 
     /// The units' load jobs' group function: the count ring drained (CountQueuedUnits), then the message's unit (its
     /// tag) readied for its read (status 7): its file's size (the request's, else the size tables' plus its unk98, else
@@ -1096,11 +1096,11 @@ public:
     bool PrepareUnitLoad(engine::JobRunMessage::Info& info);
     /// The file's size in the size tables: the path behind its device's prefix (with a device), looked up in each
     /// table until one has it; {null, 0} when none does (f_801b6340)
-    void FindFileSize(FileSizeHit* pHit, const FileSizeQuery& query);
+    GUEST_REPLACE(resource_mgr_find_file_size) void FindFileSize(FileSizeHit* pHit, const FileSizeQuery& query);
     /// A unit's allocator: the source of the description, else the listener's for its size and name, made there
     /// (ResourceSource::MakeAllocator); the source given to the unit's fields, its counts grown by the allocator when
     /// asked; null when no source or allocator (f_801b6d70)
-    void* AllocateUnitMemory(const UnitMemoryDesc& desc);
+    GUEST_REPLACE(resource_mgr_allocate_unit_memory) void* AllocateUnitMemory(const UnitMemoryDesc& desc);
 
     FactoryTable* pFactories;                        // +0x000
     u8 unk008[8];
@@ -1236,7 +1236,7 @@ public:
     ResourceSource* FindSource(const SourceQuery& query);
     /// The listener's own: the alternative source when asked and set, else its source, else by the size (at most
     /// 512 KB the small one) when both are set, else the default one (f_83badcb0)
-    ResourceSource* FindOwnSource(const SourceQuery& query) const;
+    GUEST_REPLACE(resource_listener_find_source) ResourceSource* FindOwnSource(const SourceQuery& query) const;
     /// A load's status (virtual +0xa8; the engine's listener's does nothing)
     void OnStatus(s32 status, const char* const* ppPath, s32 unk);
     /// After the manager's request (virtual +0xb0)
@@ -1282,10 +1282,10 @@ ExtensionEntry* FindExtension(ExtensionTable* pTable, const sead::SafeString* pP
                               const sead::SafeString* pExtension);
 /// The node unlinked from the tree (the next one in order takes its place when it has both children), the tree
 /// balanced by the turns up from the unlinked place (f_801bfff0, inlined here) and its count one less (f_801bb5c0)
-void EraseUnitNode(sead::TreeNode** ppRoot, UnitTreeNode* pNode, UnitTree** ppTree);
+GUEST_REPLACE(unit_tree_erase) void EraseUnitNode(sead::TreeNode** ppRoot, UnitTreeNode* pNode, UnitTree** ppTree);
 /// This thread's object of the table: found (ThreadContextTable::Find), else under the table's mutex found or made
 /// (MakeThreadContext) (f_801b3f60)
-void* GetThreadContext(ThreadContextTable* pTable);
+GUEST_REPLACE(thread_context_get) void* GetThreadContext(ThreadContextTable* pTable);
 /// The unit's holders changed by the count under the units' trees' lock (-1 from 0: not held by itself either); the
 /// last of a unit settled by its second job: that job one user less, cancelled by the last; a failed resource's
 /// holder let go (Flag0c_Holds, with the manager's Failed_DropsHolder); a unit no one holds leaves its tree unless it
@@ -1293,7 +1293,7 @@ void* GetThreadContext(ThreadContextTable* pTable);
 void ChangeUnitHolders(ResourceUnit& unit, s32 count);
 /// The unloads queued so far submitted (SubmitUnloads, inlined), then the unit's taken mark cleared and its number put
 /// on the unload ring (a full ring: not) (f_801bc650)
-void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit);
+GUEST_REPLACE(resource_mgr_queue_unit_release) void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit);
 
 // ---- engine calls (still the game's code: the per-thread tables, the job queue's cancel and move, the casts, the heaps'
 // and the resources' virtual functions) ----
@@ -1305,9 +1305,9 @@ GUEST_CALL(thread_context_make) void* MakeThreadContext(ThreadContextTable* pTab
 /// queue's, 5 settled, 1 taken off, 2 running, 3 waited (f_80b24b10)
 GUEST_CALL(job_queue_cancel) s32 CancelJob(engine::JobQueue* pQueue, engine::Job* pJob, bool waits);
 /// The calling thread's pack (a Handle of the table) let go when it is ready (f_801b2640)
-void ReleaseThreadPack(ThreadContextTable* const* ppPacks);
+GUEST_REPLACE(thread_pack_release) void ReleaseThreadPack(ThreadContextTable* const* ppPacks);
 /// The second job group's function: the message's unit (its tag) runs its second job (f_836db430)
-bool RunSecondJobOfTag(engine::JobRunMessage::Info& info);
+GUEST_REPLACE(resource_second_job_of_tag) bool RunSecondJobOfTag(engine::JobRunMessage::Info& info);
 
 /// The calling thread's pack replaced for a while (the engine's "ThreadLocalArchiveSetter"): the pack it had is kept
 /// in the scope's handle and given back by Leave
@@ -1317,10 +1317,10 @@ struct ThreadPackScope {
 
     /// The thread's ready pack taken into saved and let go; then, without a ready one, the thread's pack made a
     /// shared load of pPack's unit (f_8080bec0). Nothing when the scope holds already
-    void Enter(const Handle* pPack);
+    GUEST_REPLACE(thread_pack_scope_enter) void Enter(const Handle* pPack);
     /// The thread's pack let go; a kept pack given back to the thread (when it has no ready one) and saved unloaded
     /// (f_8080bdf0)
-    void Leave();
+    GUEST_REPLACE(thread_pack_scope_leave) void Leave();
 };
 static_assert(offsetof(ThreadPackScope, saved) == 0x08);
 /// The resource as the engine's binary file resource (its own class check, virtual function 0, against the class's
@@ -1343,7 +1343,7 @@ PagedHeap* CastSourcePagedHeap(void* pHeap);
 /// The allocator's size (its virtual function +0x78)
 u64 GetAllocatorSize(void* pAllocator);
 /// The pack's unit taken by the handle (a shared load) and its resource as a pack's, or null (f_80c7b180)
-Resource* LoadPackResource(Handle& handle, const sead::SafeString& path, const LoadArg* pArg, s32* pStatus);
+GUEST_REPLACE(resource_pack_load) Resource* LoadPackResource(Handle& handle, const sead::SafeString& path, const LoadArg* pArg, s32* pStatus);
 /// The queued job moved to the priority's place in its queue (f_8071de80)
 GUEST_CALL(job_queue_move_job) void MoveJob(engine::JobQueue* pQueue, engine::Job* pJob, u8 priority);
 /// Whether the path is left out of the pack (f_836decd0)
