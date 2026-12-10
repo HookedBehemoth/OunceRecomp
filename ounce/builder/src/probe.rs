@@ -123,27 +123,11 @@ unsafe fn lib_sym(lib: *mut c_void, name: &CStr) -> *mut c_void {
     windows_sys::Win32::System::LibraryLoader::GetProcAddress(lib as _, name.as_ptr() as *const u8).map_or(null_mut(), |f| f as *mut c_void)
 }
 
-#[cfg(unix)]
-unsafe fn lib_close(lib: *mut c_void) {
-    libc::dlclose(lib);
-}
-
-#[cfg(windows)]
-unsafe fn lib_close(lib: *mut c_void) {
-    windows_sys::Win32::Foundation::FreeLibrary(lib as _);
-}
-
 /// The Vulkan loader's name (the one the back end opens, renderer/vk_main.cpp)
 #[cfg(unix)]
 const VULKAN: &CStr = c"libvulkan.so.1";
 #[cfg(windows)]
 const VULKAN: &CStr = c"vulkan-1.dll";
-
-/// SDL3's and SDL2's names (runtime/media/hos_sdl.c's)
-#[cfg(unix)]
-const SDL_NAMES: [(&CStr, &str); 2] = [(c"libSDL3.so.0", "SDL3"), (c"libSDL2-2.0.so.0", "SDL2")];
-#[cfg(windows)]
-const SDL_NAMES: [(&CStr, &str); 2] = [(c"SDL3.dll", "SDL3"), (c"SDL2.dll", "SDL2")];
 
 fn cstr(b: &[u8]) -> String {
     let n = b.iter().position(|&c| c == 0).unwrap_or(b.len());
@@ -400,26 +384,8 @@ pub fn device_ready() -> Result<(), String> {
     if failed.is_empty() { Ok(()) } else { Err(failed.join("; ")) }
 }
 
-/// SDL, which the game loads at run time for its window, sound and controllers (runtime/media/hos_sdl.c's names)
-fn sdl() -> Item {
-    // (a release puts its own beside the game)
-    if ounce_core::games::root().ok().and_then(|r| crate::sdl::prebuilt(&r)).is_some() {
-        return item("sdl", true, "SDL 3.4.20, the release's own");
-    }
-    for (name, what) in SDL_NAMES {
-        // SAFETY: a library opened by a NUL-terminated name; the handle is closed at once
-        let h = unsafe { lib_open(name) };
-        if !h.is_null() {
-            unsafe { lib_close(h) };
-            return item("sdl", true, what);
-        }
-    }
-    optional("sdl", false, "neither SDL3 nor SDL2 is installed: the game runs without a window, sound or controllers. Install your distribution's SDL3 (or SDL2) package")
-}
-
 pub fn command() {
-    let mut items = checks();
-    items.push(sdl());
+    let items = checks();
     let failed: Vec<&str> = items.iter().filter(|i| i.state == "fail").map(|i| i.key).collect();
     for i in &items {
         println!("@@probe {} {} {}", i.key, i.state, i.value);

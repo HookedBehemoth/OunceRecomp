@@ -7,11 +7,9 @@
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAIL %d %s\n", __LINE__, #x); return 1; } } while (0)
 #define MAX_PADS 8
 @PADS@
-static int fake_type = 7, fake_has = 1, fake_ok = 1, sent_n, logged;
+static int fake_type = 7, fake_ok = 1, sent_n, logged;
 static uint8_t sent_last[HD_RUMBLE_PACKET_SIZE];
-static int hos_sdl_load(void) { return 3; }
 static int hos_sdl_pad_type(void *pad) { (void)pad; return fake_type; }
-static int hos_sdl_pad_has_effect(void) { return fake_has; }
 static int hos_sdl_pad_effect(void *pad, const void *data, int size) {
     (void)pad;
     if (size != HD_RUMBLE_PACKET_SIZE) return 0;
@@ -53,7 +51,7 @@ int main(void) {
     }
     CHECK(sent_n == before + 1);   /* silence is not sent again */
 
-    /* a pad whose SDL refuses the packet (SDL2's own driver, a Switch 2 controller, the kernel's driver, a combined
+    /* a pad whose SDL refuses the packet (a Switch 2 controller, the kernel's driver, a combined
        pair): its first rumble falls back to the motors, for good */
     sent_n = 0, fake_ok = 0;
     pads[1].gc = &dummy;
@@ -66,15 +64,12 @@ int main(void) {
     fake_ok = 1;
     CHECK(hd_poll(1, side, t + 1000000000LL) == 0 && sent_n == 1);
 
-    /* not Switch controllers, or SDL without the call: the motor path, nothing sent */
+    /* not Switch controllers: the motor path, nothing sent */
     fake_type = 1;   /* (SDL_GAMEPAD_TYPE_STANDARD) */
     hd_open(2, &dummy), pads[2].gc = &dummy;
     CHECK(pads[2].hd == HD_RUMBLE_OFF && hd_poll(2, side, t) == 0 && sent_n == 1);
-    fake_type = 7, fake_has = 0;
-    hd_open(3, &dummy), pads[3].gc = &dummy;
-    CHECK(pads[3].hd == HD_RUMBLE_OFF && hd_poll(3, side, t) == 0 && sent_n == 1);
     /* a single right Joy-Con plays the right side */
-    fake_has = 1, fake_type = 9;
+    fake_type = 9;
     hd_open(4, &dummy), pads[4].gc = &dummy;
     hd_rumble_encode(left, 100, side[0]), hd_rumble_encode(right, 100, side[1]);
     {   /* a single Joy-Con plays both sides merged, in both halves of the packet */

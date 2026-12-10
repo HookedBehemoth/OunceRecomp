@@ -10,7 +10,7 @@
 //! - the desktop file and the icon.
 //!
 //! No game data is in it. Vulkan is the system's loader (`libvulkan.so.1`, loaded at run time); SDL3 is the release's
-//! own (`tool sdl`, `prebuilt/sdl`), which a build puts beside the game. Every program is checked with `tool portable` before it is copied. The AppImage
+//! own (`tool sdl`, `prebuilt/sdl`), which a build links into the game. Every program is checked with `tool portable` before it is copied. The AppImage
 //! is the AppDir as a zstd squashfs (`mksquashfs`) behind AppImage's type-2 runtime, pinned by its hash. The build's
 //! own files go to `<checkout>/work/release/`.
 

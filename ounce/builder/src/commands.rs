@@ -240,7 +240,7 @@ pub fn build(args: &[String]) {
     std::fs::create_dir_all(layout.work()).unwrap_or_else(|e| fail(format!("{}: {e}", layout.work().display())));
     let log = layout.build_log();
     std::fs::write(&log, "").unwrap_or_else(|e| fail(format!("{}: {e}", log.display())));
-    // (Linux: the sysroot, the renderer and FFmpeg built against it; Windows: MSVC's, and the pinned FFmpeg and SDL, windows.rs)
+    // (Linux: the sysroot, the renderer, FFmpeg and SDL built against it; Windows: MSVC's, and the pinned FFmpeg and SDL, windows.rs)
     #[cfg(windows)]
     let sysroot = None::<PathBuf>;
     #[cfg(not(windows))]
@@ -272,13 +272,13 @@ pub fn build(args: &[String]) {
     if let Some(r) = &sysroot {
         a.extend(["--sysroot".into(), s(r)]);
     }
+    // (the SDL the executable links: Linux the pinned recipe's static library (sdl.rs), Windows the pinned build's import
+    // library, windows.rs)
     #[cfg(windows)]
-    let sdl = Some(crate::windows::sdl(&config.cache_dir()));
+    let sdl = crate::windows::sdl(&config.cache_dir());
     #[cfg(not(windows))]
-    let sdl = crate::sdl::prebuilt(&layout.root);
-    if let Some(l) = sdl {
-        a.extend(["--sdl".into(), s(&l)]);
-    }
+    let sdl = crate::sdl::find(&layout.root, &config.cache_dir(), threads, sysroot.as_deref().unwrap());
+    a.extend(["--sdl".into(), s(&sdl)]);
     if let Some(j) = jobs {
         a.extend(["-j".into(), j.to_string()]);
     }

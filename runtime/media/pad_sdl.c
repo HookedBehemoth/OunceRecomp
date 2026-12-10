@@ -1,5 +1,5 @@
-/* Game controllers through SDL (runtime/media/hos_sdl.c: SDL3, else SDL2; zlib license, loaded at
-   run time): DualSense, DualShock 4, Switch Pro, Xbox and most other pads, over USB or Bluetooth. XInput alone sees
+/* Game controllers through SDL (runtime/media/hos_sdl.c: SDL3, zlib license, linked into the
+   executable): DualSense, DualShock 4, Switch Pro, Xbox and most other pads, over USB or Bluetooth. XInput alone sees
    only Xbox-style pads.
 
    A thread of its own (on Linux the window's, which runs SDL there too) opens every controller SDL knows (and ones
@@ -84,13 +84,6 @@ static int32_t stick_value(int16_t v, int flip, int zone) {
 static int pads_start(void) {
     /* poll in the background, whatever window is in front (nn_hid.c decides when input counts) */
     hos_sdl_hint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
-    /* (SDL2: PlayStation pads' rumble asked for; SDL3 turns it on when a rumble is first sent) */
-    hos_sdl_hint("SDL_JOYSTICK_HIDAPI_PS5_RUMBLE", "1");
-    hos_sdl_hint("SDL_JOYSTICK_HIDAPI_PS4_RUMBLE", "1");
-    /* (the map below is by position; SDL2 reports Nintendo pads by their labels unless told not to, which put a Switch Pro
-       Controller's A, on the right, at the bottom button's place: A acted as B and X as Y: SkyboundTotk issue 12. SDL3's
-       are by position always) */
-    hos_sdl_hint("SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "0");
     /* (with no window nothing reads SDL's quit event: SDL's own SIGINT/SIGTERM handlers turned a timeout's or a service
        manager's SIGTERM into that event, and the run went on until SIGKILL. Without them the signals end it as usual) */
     if (setting_bool(SET_HEADLESS)) hos_sdl_hint("SDL_NO_SIGNAL_HANDLERS", "1");
@@ -130,12 +123,11 @@ static void rumble_strength(unsigned heavy, unsigned light, int percent, uint16_
     out[1] = (uint16_t)l;
 }
 
-/* A pad SDL just opened: HD rumble when it is a Switch Pro Controller or a Joy-Con and the SDL has the effect call
-   (hd_rumble off: never); whether SDL's driver takes it shows with the first packet. */
+/* A pad SDL just opened: HD rumble when it is a Switch Pro Controller or a Joy-Con (hd_rumble off: never); whether SDL's driver takes it shows with the first packet. */
 static void hd_open(int i, void *gc) {
     const int env_off = !setting_bool(SET_HD_RUMBLE);
-    pads[i].hd_kind = (uint8_t)hd_rumble_kind(hos_sdl_load(), hos_sdl_pad_type(gc));
-    pads[i].hd = (uint8_t)hd_rumble_start(pads[i].hd_kind, hos_sdl_pad_has_effect(), env_off);
+    pads[i].hd_kind = (uint8_t)hd_rumble_kind(hos_sdl_pad_type(gc));
+    pads[i].hd = (uint8_t)hd_rumble_start(pads[i].hd_kind, env_off);
     pads[i].hd_ever = 0;
     pads[i].hd_ns = 0;
     const uint8_t n[4] = {0x00, 0x01, 0x40, 0x40};
@@ -284,8 +276,7 @@ static void pads_poll(void) {
                     pads[i].motion = pads[i].motion_on = 0;
                 }
             int32_t ids[32];
-            int opens[32];
-            const int nj = hos_sdl_pads_list(ids, opens, 32);
+            const int nj = hos_sdl_pads_list(ids, 32);
             for (int j = 0; j < nj; j++) {
                 const int32_t id = ids[j];
                 int have = 0, slot = -1;
@@ -294,7 +285,7 @@ static void pads_poll(void) {
                     if (!pads[i].gc && slot < 0) slot = i;
                 }
                 if (have || slot < 0) continue;
-                void *gc = hos_sdl_pad_open(opens[j]);
+                void *gc = hos_sdl_pad_open(id);
                 if (!gc) continue;
                 pads[slot].gc = gc;
                 pads[slot].id = hos_sdl_pad_id(gc);
@@ -337,7 +328,7 @@ static void pads_poll(void) {
             void *gc = pads[i].gc;
             if (!gc) continue;
             count++;
-            for (int k = BTN_A; k <= BTN_RIGHT; k++)   /* (SDL3's gamepad buttons are in SDL2's order) */
+            for (int k = BTN_A; k <= BTN_RIGHT; k++)   /* (SDL_GamepadButton's order) */
                 if (hos_sdl_pad_button(gc, k)) b |= 1ULL << k;
             if (hos_sdl_pad_axis(gc, AX_LT) > 8000) b |= 1ULL << HOS_PAD_LTRIGGER;
             if (hos_sdl_pad_axis(gc, AX_RT) > 8000) b |= 1ULL << HOS_PAD_RTRIGGER;
@@ -418,10 +409,6 @@ int hos_sdl_pads(uint64_t *buttons, int32_t stick[4]) {
     if (!started && !os_atomic_xchg(&started, 1)) {
         /* (a headless run never opens the PC's controllers: no rumble, and no stray input from a pad in someone's hand) */
         if (setting_bool(SET_NO_SDL) || setting_bool(SET_HEADLESS)) return 0;
-        if (!hos_sdl_load()) {
-            hos_log("hid: no SDL beside the exe or on the system: only XInput controllers (Xbox pads) work");
-            return 0;
-        }
         if (hos_display_owns_sdl())
             os_atomic_store(&pads_loaded, 1);   /* (the window's thread polls: hos_sdl_pads_pump) */
         else

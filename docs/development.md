@@ -18,10 +18,12 @@ Install these from your distribution:
 - clang and lld from LLVM 23 (the lifter refuses another major version), Rust, and ISPC (the texture encoder's
   compiler; `ISPC=<path>` picks another one, as `CC` does);
 - Meson, Ninja and `glslangValidator`, for the renderer;
-- the Vulkan headers, and SDL2 or SDL3;
+- the Vulkan headers;
 - curl, tar, NASM, Make and pkg-config, for the FFmpeg the game links, which the first build makes from source
   ([FFmpeg](builder-plan.md#ffmpeg)), and the sysroot it is built against, which the first build fetches
-  ([the sysroot](builder-plan.md#the-sysroot)).
+  ([the sysroot](builder-plan.md#the-sysroot));
+- CMake and the headers of SDL's back ends (X11, Wayland, PipeWire, PulseAudio, ALSA, udev, D-Bus), for the SDL3 the
+  game links statically, which the first build makes from source (`ounce tool sdl`).
 
 The game is built against that sysroot's glibc 2.35, not your distribution's, so it runs on other PCs too. To make
 the release, the AppImage, run `ounce tool static-llvm` once and then `ounce tool appdir <dir>` ([the

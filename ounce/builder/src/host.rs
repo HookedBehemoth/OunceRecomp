@@ -31,8 +31,8 @@ fn s(p: &Path) -> String {
 }
 
 /// the runtime's and the patches' C (`sources`, Game::sources) and libopus, in the link's order; `version` is
-/// hos_main.c's OUNCE_VERSION, `ffmpeg` the FFmpeg the game links (ffmpeg.rs)
-pub fn host_jobs(root: &Path, rt64: &Path, sources: &[PathBuf], version: &str, ffmpeg: &Path) -> Result<Vec<CJob>, String> {
+/// hos_main.c's OUNCE_VERSION, `ffmpeg` the FFmpeg the game links (ffmpeg.rs), `sdl` its SDL (sdl.rs; on Windows windows.rs)
+pub fn host_jobs(root: &Path, rt64: &Path, sources: &[PathBuf], version: &str, ffmpeg: &Path, sdl: &Path) -> Result<Vec<CJob>, String> {
     let rt = root.join("runtime");
     let opus = root.join("third_party/opus");
     let mut fl = target();
@@ -47,6 +47,7 @@ pub fn host_jobs(root: &Path, rt64: &Path, sources: &[PathBuf], version: &str, f
     }
     fl.push(format!("-I{}", s(&opus.join("include"))));
     fl.push(format!("-I{}", s(&ffmpeg.join("include"))));
+    fl.push(format!("-I{}", s(&sdl.join("include"))));
     let mut jobs: Vec<CJob> = sources
         .iter()
         .cloned()

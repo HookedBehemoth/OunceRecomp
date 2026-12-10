@@ -511,12 +511,7 @@ os_lib *os_lib_open(const char *path) {
     const char *p = path;
     return (os_lib *)dlopen(p, RTLD_NOW | RTLD_LOCAL);
 }
-const char *os_lib_error(void) {
-    const char *why = dlerror();
-    return why ? why : "no reason given";
-}
 void *os_lib_sym(os_lib *l, const char *name) { return l ? dlsym((void *)l, name) : NULL; }
-void *os_sym(const char *name) { return dlsym(RTLD_DEFAULT, name); }
 int os_exe_path(char *out, size_t cap) {
     if (!cap) return 0;
     const ssize_t n = readlink("/proc/self/exe", out, cap - 1);

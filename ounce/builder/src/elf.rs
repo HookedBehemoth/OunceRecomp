@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 /// The libraries a release's programs may name: glibc's and libgcc's, which every Linux has. The rest (Vulkan,
-/// SDL, X11) is loaded at run time.
+/// and SDL's back ends: X11, Wayland, the sound servers) is loaded at run time.
 pub const SYSTEM: &[&str] = &["libc.so.6", "libm.so.6", "libdl.so.2", "libpthread.so.0", "librt.so.1", "libgcc_s.so.1", "ld-linux-x86-64.so.2"];
 
 pub struct Needs {

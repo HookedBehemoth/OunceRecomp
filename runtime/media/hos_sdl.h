@@ -1,16 +1,15 @@
-/* SDL3 or SDL2 behind one set of calls (runtime/media/hos_sdl.c): the window (runtime/media/display_sdl.c), the sound
-   (runtime/nn_audio.c) and the controllers (runtime/media/pad_sdl.c) call these, whichever SDL loaded. One library for the whole
-   process, loaded at run time: SDL3 beside the executable, else the system's, else SDL2 the same way (libSDL3.so.0,
-   libSDL2-2.0.so.0). sdl_version=2 takes SDL2 even with an SDL3 there. */
+/* SDL3 behind the calls the window (runtime/media/display_sdl.c), the sound (runtime/nn_audio.c), the microphones
+   (runtime/nn_audio_in.c) and the controllers (runtime/media/pad_sdl.c) make (runtime/media/hos_sdl.c): the SDL the
+   executable links (ounce/builder/src/sdl.rs). The tests of pad_sdl.c stand in for these with fakes. */
 #pragma once
 #include <stdint.h>
 
-int hos_sdl_load(void);   /* 3 or 2, the SDL loaded (the first call loads it); 0 when there is none */
-void hos_sdl_message_box(const char *title, const char *text);   /* on stderr, and in a dialog when SDL is there */
+void hos_sdl_start(void);   /* (once, before SDL's first init: the hints every run sets; each call below makes it) */
+void hos_sdl_message_box(const char *title, const char *text);   /* on stderr, and in a dialog */
 
-enum { HOS_SDL_AUDIO = 0x10, HOS_SDL_VIDEO = 0x20, HOS_SDL_GAMEPAD = 0x2000, HOS_SDL_EVENTS = 0x4000 };   /* (both's) */
+enum { HOS_SDL_AUDIO = 0x10, HOS_SDL_VIDEO = 0x20, HOS_SDL_GAMEPAD = 0x2000, HOS_SDL_EVENTS = 0x4000 };   /* (SDL_INIT_*) */
 int hos_sdl_init(uint32_t subsystems);   /* 1 when started */
-void hos_sdl_hint(const char *name, const char *value);   /* (a hint the loaded SDL does not know is nothing) */
+void hos_sdl_hint(const char *name, const char *value);   /* (a hint SDL does not know is nothing) */
 const char *hos_sdl_error(void);
 /* the app's name and id, before the window and the sound start: Wayland's app_id and X11's WM_CLASS (what the desktop
    matches the window to its menu entry by, for its icon and name), the name the sound mixer shows */
@@ -56,7 +55,7 @@ int hos_sdl_poll_event(HosSdlEvent *e);
 int hos_sdl_audio_open(int freq, int channels, int s16, void (*pull)(void *user, uint8_t *out, int len), void *user);
 int hos_sdl_audio_channels(void);   /* the default output's channels (6 for 5.1); 2 when SDL cannot say */
 
-/* ---- (runtime) microphones: SDL3's recording devices or SDL2's capture devices, for the game's input streams
+/* ---- (runtime) microphones: SDL3's recording devices, for the game's input streams
    (runtime/nn_audio_in.c). The device's sound comes out converted to the format asked for (SDL resamples and mixes the
    channels down) ---- */
 int hos_sdl_mic_list(uint32_t *ids, char (*names)[128], int max);   /* the recording devices now: their count */
@@ -67,9 +66,9 @@ int hos_sdl_mic_read(void *mic, void *dst, int bytes);   /* bytes read */
 void hos_sdl_mic_clear(void *mic);
 void hos_sdl_mic_close(void *mic);
 
-/* ---- controllers (the button and axis numbers are both's: SDL3's SOUTH, EAST, WEST, NORTH are SDL2's A, B, X, Y) ---- */
-int hos_sdl_pads_list(int32_t *ids, int *opens, int max);   /* the ids of those SDL knows, and what opens each */
-void *hos_sdl_pad_open(int what);
+/* ---- controllers (SDL_GamepadButton's and SDL_GamepadAxis' numbers) ---- */
+int hos_sdl_pads_list(int32_t *ids, int max);   /* the ids of those SDL knows */
+void *hos_sdl_pad_open(int32_t id);
 void hos_sdl_pad_close(void *pad);
 int hos_sdl_pad_connected(void *pad);
 void hos_sdl_pads_update(void);
@@ -78,13 +77,11 @@ int16_t hos_sdl_pad_axis(void *pad, int axis);
 const char *hos_sdl_pad_name(void *pad);
 int32_t hos_sdl_pad_id(void *pad);
 void hos_sdl_pad_rumble(void *pad, uint16_t low, uint16_t high, uint32_t ms);
-/* (HD rumble, runtime/media/pad_sdl.c) the pad's SDL_GetGamepadType / SDL_GameControllerGetType, in the loaded SDL's numbers (0
-   unknown, or no such call); whether the SDL has the effect call; a raw effect sent (SDL_SendGamepadEffect /
-   SDL_GameControllerSendEffect): 1 when SDL took it */
+/* (HD rumble, runtime/media/pad_sdl.c) the pad's SDL_GetGamepadType (0 unknown); a raw effect sent
+   (SDL_SendGamepadEffect): 1 when SDL took it */
 int hos_sdl_pad_type(void *pad);
-int hos_sdl_pad_has_effect(void);
 int hos_sdl_pad_effect(void *pad, const void *data, int size);
-/* motion sensors (SDL_SENSOR_ACCEL m/s^2, SDL_SENSOR_GYRO rad/s, three values each): 0 when the pad or the SDL has none */
+/* motion sensors (SDL_SENSOR_ACCEL m/s^2, SDL_SENSOR_GYRO rad/s, three values each): 0 when the pad has none */
 enum { HOS_SDL_SENSOR_ACCEL = 1, HOS_SDL_SENSOR_GYRO = 2 };
 int hos_sdl_pad_has_sensor(void *pad, int type);
 int hos_sdl_pad_sensor_enable(void *pad, int type, int on);   /* 1 when done */

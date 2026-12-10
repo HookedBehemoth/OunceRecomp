@@ -636,22 +636,7 @@ os_lib *os_lib_open(const char *path) {
     HMODULE m = LoadLibraryExW(w, NULL, has_dir ? LOAD_WITH_ALTERED_SEARCH_PATH : 0);
     return (os_lib *)m;
 }
-const char *os_lib_error(void) {
-    static _Thread_local char why[32];
-    snprintf(why, sizeof why, "Windows error %lu", (unsigned long)GetLastError());
-    return why;
-}
 void *os_lib_sym(os_lib *l, const char *name) { return l ? (void *)GetProcAddress((HMODULE)l, name) : NULL; }
-void *os_sym(const char *name) {
-    void *p = (void *)GetProcAddress(GetModuleHandleW(NULL), name);
-    if (p) return p;
-    HMODULE mods[512];
-    DWORD need = 0;
-    if (!EnumProcessModules(GetCurrentProcess(), mods, sizeof mods, &need)) return NULL;
-    for (DWORD i = 0; i < need / sizeof mods[0] && i < 512; i++)
-        if ((p = (void *)GetProcAddress(mods[i], name))) return p;
-    return NULL;
-}
 int os_exe_path(char *out, size_t cap) {
     if (!cap) return 0;
     wchar_t w[OS_PATH_MAX];

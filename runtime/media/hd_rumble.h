@@ -5,7 +5,7 @@
    can play them, both bands at their own frequency and on their own side, instead of two motor strengths.
    SDL's Switch driver (src/joystick/hidapi/SDL_hidapi_switch.c, SDL 3.2 on: HIDAPI_DriverSwitch_SendJoystickEffect)
    takes a whole rumble output report, 0x10, packet number, then 4 bytes per side, and writes it in place of its own
-   rumble. SDL2's own driver and the other SDL drivers (Switch 2 controllers, the kernel's hid-nintendo, joysticks
+   rumble. The other SDL drivers (Switch 2 controllers, the kernel's hid-nintendo, joysticks
    SDL combined, such as a Joy-Con pair) refuse it: those pads keep the motor path.
 
    The encoding is the one documented by the community's reverse engineering (Switchbrew's HID "Rumble data" page;
@@ -36,13 +36,8 @@
 
 /* What kind of Switch controller SDL says a pad is: 0 none of them (the motor path), else the side(s) it has. */
 enum { HD_RUMBLE_NONE, HD_RUMBLE_PRO, HD_RUMBLE_JOYCON_LEFT, HD_RUMBLE_JOYCON_RIGHT, HD_RUMBLE_JOYCON_PAIR };
-/* From SDL_GetGamepadType (SDL3: SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO 7, then JOYCON_LEFT, RIGHT, PAIR) or
-   SDL_GameControllerGetType (SDL2: SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO 5, JOYCON_LEFT 11, RIGHT 12, PAIR 13). */
-static inline int hd_rumble_kind(int sdl_version, int type) {
-    if (sdl_version == 3) return type >= 7 && type <= 10 ? HD_RUMBLE_PRO + (type - 7) : HD_RUMBLE_NONE;
-    if (sdl_version == 2) return type == 5 ? HD_RUMBLE_PRO : type >= 11 && type <= 13 ? HD_RUMBLE_JOYCON_LEFT + (type - 11) : HD_RUMBLE_NONE;
-    return HD_RUMBLE_NONE;
-}
+/* From SDL_GetGamepadType (SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO 7, then JOYCON_LEFT, RIGHT, PAIR). */
+static inline int hd_rumble_kind(int type) { return type >= 7 && type <= 10 ? HD_RUMBLE_PRO + (type - 7) : HD_RUMBLE_NONE; }
 
 /* A frequency's code, round(log2(Hz / 10) * 32), kept to [lo, hi]; a frequency that is not one (0, NaN) gets
    otherwise. */
@@ -141,10 +136,10 @@ static inline int hd_rumble_due(const uint8_t packet[HD_RUMBLE_PACKET_SIZE], con
 }
 
 /* A pad's HD rumble state, as the poll moves it: unknown until its first packet; on while SDL takes them; off (the
-   motor path, for as long as the pad is open) once SDL refuses one, or when it has no effect call, is no Switch
-   controller, or hd_rumble=0. */
+   motor path, for as long as the pad is open) once SDL refuses one, or when it is no Switch controller, or
+   hd_rumble=0. */
 enum { HD_RUMBLE_UNKNOWN, HD_RUMBLE_ON, HD_RUMBLE_OFF };
-static inline int hd_rumble_start(int kind, int have_call, int env_off) {
-    return kind != HD_RUMBLE_NONE && have_call && !env_off ? HD_RUMBLE_UNKNOWN : HD_RUMBLE_OFF;
+static inline int hd_rumble_start(int kind, int env_off) {
+    return kind != HD_RUMBLE_NONE && !env_off ? HD_RUMBLE_UNKNOWN : HD_RUMBLE_OFF;
 }
 static inline int hd_rumble_after_send(int ok) { return ok ? HD_RUMBLE_ON : HD_RUMBLE_OFF; }

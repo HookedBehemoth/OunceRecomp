@@ -18,7 +18,7 @@ GPUs on Windows have not been tried.
 
 The FFmpeg and SDL the game uses are downloaded by the first build (pinned, checked by SHA-256) into the cache folder:
 FFmpeg 9.0.2 with dav1d (an LGPL build, its DLLs beside the game; `OUNCE_FFMPEG=<folder>` takes another unpacked one)
-and SDL 3.4.20's official build. There is no sysroot: the game links MSVC's static C runtime, so it needs no
+and SDL 3.4.20's official build (the game links its import library, `SDL3.dll` beside it). There is no sysroot: the game links MSVC's static C runtime, so it needs no
 redistributable.
 
 ## Build and run

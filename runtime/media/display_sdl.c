@@ -1,4 +1,4 @@
-/* The game's window on SDL (runtime/media/hos_sdl.c: SDL3, Wayland when there is one, else X11; or SDL2). The window lives on the process's main thread, as SDL wants it (hos_main.c runs the
+/* The game's window on SDL (runtime/media/hos_sdl.c: SDL3, Wayland when there is one, else X11). The window lives on the process's main thread, as SDL wants it (hos_main.c runs the
    game on a thread of its own); the Vulkan back end makes its surface through SDL (hos_window_vulkan_surface,
    renderer/api/host.h). The game's thread starts the back end before any guest code runs (hos_display_start), after the main
    thread made the window, which answers its events meanwhile.
@@ -187,22 +187,16 @@ int hos_display_owns_sdl(void) { return sdl_ready; }   /* (controllers stay on t
    Returns 1 when ready, 0 for explicit headless, -1 for startup failure. */
 int hos_display_init(void) {
     if (setting_bool(SET_HEADLESS)) return 0;
-    if (!hos_sdl_load()) {
-        hos_log("display: no SDL: no window");
-        fprintf(stderr, "display: no SDL: no window\n");
-        return -1;
-    }
     hos_sdl_identity("OunceRecomp", HOS_APP_ID);
     hos_sdl_hint("SDL_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR", "0");
     hos_sdl_hint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
     /* (bundled SDL tries x11 before wayland. NVIDIA's X11 surface has no mailbox, and an immediate
-       present then drops vblank for every output. Wayland has mailbox. SDL_VIDEODRIVER (SDL3: SDL_VIDEO_DRIVER) still wins.
+       present then drops vblank for every output. Wayland has mailbox. SDL_VIDEO_DRIVER still wins.
        Under gamescope (XDG_CURRENT_DESKTOP names it: Steam Deck game mode) SDL keeps its own order.) */
     const char* desktop = getenv("XDG_CURRENT_DESKTOP");
     const int gamescope = desktop && strstr(desktop, "gamescope");
 #if defined(__linux__)
-    if (!getenv("SDL_VIDEODRIVER") && !getenv("SDL_VIDEO_DRIVER") && !gamescope)
-        hos_sdl_hint(hos_sdl_load() == 3 ? "SDL_VIDEO_DRIVER" : "SDL_VIDEODRIVER", "wayland,x11");
+    if (!getenv("SDL_VIDEO_DRIVER") && !gamescope) hos_sdl_hint("SDL_VIDEO_DRIVER", "wayland,x11");
 #endif
     if (!hos_sdl_init(HOS_SDL_VIDEO | HOS_SDL_EVENTS)) {
         hos_log("display: SDL_Init: %s: no window", hos_sdl_error());

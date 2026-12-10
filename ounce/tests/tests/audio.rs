@@ -111,24 +111,17 @@ fn wave_buffer_release() {
                         &["-Wno-unused-function"]);
 }
 
-/// The sound, the window and the controllers load one SDL, the one beside the executable before the system's (SDL3
-/// before SDL2), and the device's buffer is the mixer's frame.
+/// The sound, the window and the controllers share the SDL the executable links (no library loaded at run time), and
+/// the device's buffer is the mixer's frame unless the environment names another.
 #[test]
 fn sdl_library() {
     let sdl = read("runtime/media/hos_sdl.c");
-    let load = between(&sdl, "static os_lib *load_one", "\n}");
-    assert!(find(&load, "os_exe_path") < find(&load, "os_lib_open(name)"), "the bundled SDL first");
-    let run_ = between(&sdl, "static void load_run(void *arg)", "\n}");
-    assert!(find(&run_, "load_one(OS_LIB(\"libSDL3.so.0\"") < find(&run_, "load_one(OS_LIB(\"libSDL2-2.0.so.0\""), "SDL3 before SDL2");
+    assert!(sdl.contains("#include <SDL3/SDL.h>") && !sdl.contains("os_lib_open"), "hos_sdl.c calls the linked SDL3");
     let audio = read("runtime/nn_audio.c");
     let out = between(&audio, "static int output_try(", "\n}");
     assert!(out.contains("hos_sdl_audio_open(") && !out.contains("os_lib_open"), "the sound takes the same SDL");
     let open = between(&sdl, "int hos_sdl_audio_open(", "\n}");
-    for want in [
-        "const char *env_samples = getenv(\"SDL_AUDIO_DEVICE_SAMPLE_FRAMES\");",
-        "if (version == 3 && !env_samples) hos_sdl_hint(\"SDL_AUDIO_DEVICE_SAMPLE_FRAMES\", \"480\");",
-        "want.samples = (uint16_t)(env_samples && atoi(env_samples) > 0 ? atoi(env_samples) : 512);",
-    ] {
-        assert!(open.contains(want), "hos_sdl_audio_open has no {want}");
-    }
+    let hint = "if (!getenv(\"SDL_AUDIO_DEVICE_SAMPLE_FRAMES\")) hos_sdl_hint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, \"480\");";
+    assert!(open.contains(hint), "hos_sdl_audio_open has no {hint}");
+    assert!(find(&open, hint) < find(&open, "hos_sdl_init(SDL_INIT_AUDIO)"), "the buffer's hint before the audio starts");
 }

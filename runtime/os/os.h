@@ -194,9 +194,7 @@ typedef struct os_lib os_lib;
 #define OS_LIB(linux_name, windows_name) linux_name
 #endif
 os_lib *os_lib_open(const char *path);   /* a shared library (by path, or a bare name the loader searches); NULL */
-const char *os_lib_error(void);          /* why the thread's last os_lib_open failed */
 void *os_lib_sym(os_lib *l, const char *name);
-void *os_sym(const char *name);          /* a symbol of the executable or anything loaded (NULL: none) */
 int os_exe_path(char *out, size_t cap);  /* the executable's full path: its length, 0 on failure */
 /* the base address of the module holding addr (0: none), and its path into out when given */
 uintptr_t os_module_of(const void *addr, char *out, size_t cap);

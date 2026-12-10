@@ -110,7 +110,7 @@ recipe name the sysroot.
 `ounce tool appdir <dir>` makes `OunceRecomp-x86_64.AppImage` (`appdir.rs` lists its contents and steps). It runs on x86-64
 Linux with glibc 2.35 or later and AVX2 (x86-64-v3). It needs meson, ninja, cargo, clang, lld, curl, tar and mksquashfs to make.
 
-- No game data is in it. Vulkan is the system's loader. SDL is the release's own (`sdl.rs`), put beside the game.
+- No game data is in it. Vulkan is the system's loader. SDL is the release's own (`sdl.rs`), linked into the game statically.
 - With an `ounce` command as its first argument, the AppImage is the command line.
 - Without `.git`, a build's own files go to `~/.cache/ounce/work/<game>/`.
 
@@ -207,7 +207,6 @@ An item should fail only when the back end does not start without it, and warn w
 | `rebar` | no `DEVICE_LOCAL \| HOST_VISIBLE \| HOST_COHERENT` memory in a heap of 1 GB or more (Resizable BAR off; a UMA GPU passes) | | stops at its first memory pool, naming the GPU and the firmware setting |
 | `maintenance7` | | missing | starts; the game's command jobs are not executed |
 | `sparse_residency` | | no sparse buffers | starts; shader reads outside the game's GPU pools are not zero |
-| `sdl` | | no SDL of the release's, and neither SDL3 nor SDL2 loads (a developer's PC) | the game runs without a window, sound or controllers |
 | `vram` | | under 10 GB; under 8 GB the textures may not fit | starts |
 
 `gpu`, `device` and `driver` lines name the GPU and its driver; `gpu` warns when the GPU is not discrete.

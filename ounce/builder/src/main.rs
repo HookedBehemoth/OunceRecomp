@@ -131,7 +131,7 @@ const TOOL_HELP: &str = "ounce tool <command> ...
   build <out dir> --ffmpeg <dir> --game <dir> --obj <dir> [-j N] [--cache <dir>] [--version <text>]
         [--check <obj dir>] [--gen <lift dir> [--gen-parts]] [--map <file>] [--progress] [--root <dir>] [--exefs <dir>]
         [--dump <file.nup|folder> [--title <t>] [--dump-dir <dir>]] [--no-textures] [--quality fast|high] [--shaders]
-        [--sysroot <dir>] [--sdl <libSDL3.so.0>]
+        [--sysroot <dir>] --sdl <dir>
                                        the lift, every compile and the link in this process (feature clang), then
                                        <out>/prepared, the texture store: without --dump kept while current, else copied
                                        from the main checkout's build or converted; --dump makes <out> a game folder: the
@@ -167,10 +167,10 @@ const TOOL_HELP: &str = "ounce tool <command> ...
                                        headers, GCC 12's start files, libgcc and libstdc++ from Ubuntu 22.04's pinned
                                        packages, in <dir>/<recipe> (default the cache folder's sysroot/; a release
                                        ships it as prebuilt/sysroot; needs curl and tar)
-  sdl [<dir>] [-j N]                   the SDL3 a release puts beside the game (3.4.20, against the sysroot, its back
-                                       ends loaded at run time) in <dir>/<recipe> (default the cache folder's sdl/; a
-                                       release ships it as prebuilt/sdl; needs curl, tar, cmake, ninja and the back
-                                       ends' headers)
+  sdl [<dir>] [-j N]                   the SDL3 every game links (3.4.20, static, against the sysroot, its back ends
+                                       loaded at run time) in <dir>/<recipe> (default the cache folder's sdl/, which
+                                       ounce build makes when it is not there; a release ships it as prebuilt/sdl; needs
+                                       curl, tar, cmake, ninja and the back ends' headers)
   portable <file>...                   the libraries and glibc versions a program needs; fails on a library outside
                                        glibc's and libgcc's, a glibc newer than the sysroot's, or a C++ library
   appdir <dir> [--llvm <static LLVM dir>] [--appimage <file>] [-j N]
@@ -587,7 +587,7 @@ fn build(args: &[String]) {
     let (mut dump_src, mut dump_dir, mut title) = (None::<PathBuf>, None::<PathBuf>, None::<String>);
     let mut settings = ounce_tex::convert::Settings::FAST;
     let (mut obj_dir, mut no_textures, mut map_file, mut with_shaders) = (None::<PathBuf>, false, None::<PathBuf>, false);
-    let (mut ffmpeg, mut sdl_lib) = (None::<PathBuf>, None::<PathBuf>);
+    let (mut ffmpeg, mut sdl_dir) = (None::<PathBuf>, None::<PathBuf>);
     let mut static_libs = Vec::<String>::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -600,7 +600,7 @@ fn build(args: &[String]) {
             "--cache" => cache_dir = Some(val().into()),
             "--version" => version = Some(val()),
             "--sysroot" => sysroot_dir = Some(val().into()),
-            "--sdl" => sdl_lib = Some(val().into()),
+            "--sdl" => sdl_dir = Some(val().into()),
             "--gen" => gen = Some(val().into()),
             "--gen-parts" => gen_parts = true,
             "--progress" => progress = true,
@@ -627,8 +627,8 @@ fn build(args: &[String]) {
             hook(info)
         }));
     }
-    let (Some(out), Some(ffmpeg), Some(obj)) = (out, ffmpeg, obj_dir) else {
-        fail("build <out dir> --ffmpeg <dir> --game <dir> --obj <dir> [...]")
+    let (Some(out), Some(ffmpeg), Some(sdl_dir), Some(obj)) = (out, ffmpeg, sdl_dir, obj_dir) else {
+        fail("build <out dir> --ffmpeg <dir> --sdl <dir> --game <dir> --obj <dir> [...]")
     };
     let major = llvm::version().split('.').next().and_then(|m| m.parse::<u32>().ok());
     if major != Some(LLVM_MAJOR) {
@@ -695,7 +695,7 @@ fn build(args: &[String]) {
     stage("host", "compiling the host's C");
     let t = Instant::now();
     let sources = game.sources(&root).unwrap_or_else(|e| fail(e));
-    let host_jobs = host::host_jobs(&root, &rt64, &sources, &version, &ffmpeg).unwrap_or_else(|e| fail(e));
+    let host_jobs = host::host_jobs(&root, &rt64, &sources, &version, &ffmpeg, &sdl_dir).unwrap_or_else(|e| fail(e));
     let rt = host::rt_job(&root, &rt64);
     let hits = host::compile(&host_jobs, &obj, cjobs, Some(&cache), &tc, &aux).unwrap_or_else(|e| fail(e))
         + host::compile(std::slice::from_ref(&rt), &obj, 1, Some(&cache), &tc, &aux).unwrap_or_else(|e| fail(e));
@@ -737,6 +737,7 @@ fn build(args: &[String]) {
     let ffmpeg_libs: &[&str] = if cfg!(windows) { &windows::FFMPEG_LIBS } else { &ffmpeg::LIBS };
     let mut libs: Vec<String> = static_libs;
     libs.extend(ffmpeg_libs.iter().map(|l| ffmpeg.join("lib").join(l).to_string_lossy().into_owned()));
+    libs.push(sdl_dir.join(if cfg!(windows) { windows::SDL_LIB } else { sdl::LIB }).to_string_lossy().into_owned());
     let x = link::Exe { out: &exe, map: Some(&map), objects: &objects, order: order.as_deref(), libs: &libs };
     stage("link", "linking");
     let t = Instant::now();
@@ -758,9 +759,9 @@ fn build(args: &[String]) {
     println!("linked {} ({} MB, {n} functions named) in {:.1} s", out.join(&game.exe).display(), std::fs::metadata(&exe).map_or(0, |m| m.len() >> 20), t.elapsed().as_secs_f64());
     // (the folder the game runs from: the image beside the executable, where hos_main.c looks without an argument)
     let mut installs: Vec<(PathBuf, PathBuf)> = vec![(obj.join("image.bin"), out.join("image.bin"))];
-    // (a release's SDL, which the game loads from beside itself before the system's; on Windows always, with FFmpeg's DLLs)
-    installs.extend(sdl_lib.iter().map(|l| (l.clone(), out.join(if cfg!(windows) { windows::SDL_DLL } else { sdl::LIB }))));
+    // (Windows: the DLLs the executable links, SDL's and FFmpeg's, beside it)
     if cfg!(windows) {
+        installs.push((sdl_dir.join(windows::SDL_DLL), out.join("SDL3.dll")));
         installs.extend(windows::FFMPEG_DLLS.iter().map(|d| (ffmpeg.join("bin").join(d), out.join(d))));
     }
     for (from, to) in installs {

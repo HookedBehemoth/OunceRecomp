@@ -1,14 +1,15 @@
-//! `ounce tool sdl [<dir>]`: the SDL3 a release puts beside the game (runtime/media/hos_sdl.c loads
-//! `libSDL3.so.0` from beside the executable before the system's), so a player's PC needs no SDL of its own.
+//! `ounce tool sdl [<dir>]`: the SDL3 every game's executable links (runtime/media/hos_sdl.c calls it directly), so a
+//! player's PC needs no SDL of its own.
 //!
 //! SDL 3.4.20, the pinned release tarball checked by SHA-256, built unmodified by clang against the build's sysroot
-//! (sysroot.rs). SDL loads its back ends at run time (X11, Wayland, PipeWire, PulseAudio, ALSA, udev, D-Bus), so it
-//! needs their headers to build and nothing of them to link: the headers come from this PC's `/usr/include` after the
-//! sysroot's (`-idirafter`), and `--no-undefined` makes a function that the sysroot's glibc lacks a failed build.
+//! (sysroot.rs) as a static library. SDL loads its back ends at run time (X11, Wayland, PipeWire, PulseAudio, ALSA, udev,
+//! D-Bus), so it needs their headers to build and nothing of them to link: the headers come from this PC's
+//! `/usr/include` after the sysroot's (`-idirafter`), and the game's link against the sysroot makes a function that the
+//! sysroot's glibc lacks a failed build.
 //!
-//! The result is `<dir>/<key>/`: `libSDL3.so.0`, `LICENSE.txt` (zlib) and `sdl.txt`, the recipe and its stamp. The
-//! default `<dir>` is the cache folder's `sdl/`; a release ships it as `prebuilt/sdl`, and `ounce build` copies the
-//! library into the game folder.
+//! The result is `<dir>/<key>/`: `libSDL3.a`, `include/SDL3/` (its public headers), `LICENSE.txt` (zlib) and `sdl.txt`,
+//! the recipe and its stamp. The default `<dir>` is the cache folder's `sdl/`, which `ounce build` makes when it is not
+//! there; a release ships it as `prebuilt/sdl`.
 
 use crate::fail;
 use crate::fetch::{fetch, run, Pinned};
@@ -22,20 +23,23 @@ const SDL: Pinned = Pinned {
     sha256: "f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f",
 };
 
-/// The library's name: what the game loads beside itself
-pub const LIB: &str = "libSDL3.so.0";
+/// The static library the game links, in the recipe's folder
+pub const LIB: &str = "libSDL3.a";
+/// Its public headers (`<SDL3/SDL.h>`), in the recipe's folder
+pub const INCLUDE: &str = "include";
 
 /// A release's SDL under its sources' root (the AppImage's)
 pub const PREBUILT: &str = "prebuilt/sdl";
 
 const OPTIONS: &[&str] = &[
-    "CMAKE_BUILD_TYPE=Release", "CMAKE_C_COMPILER=clang", "CMAKE_CXX_COMPILER=clang++", "SDL_SHARED=ON", "SDL_STATIC=OFF",
+    "CMAKE_BUILD_TYPE=Release", "CMAKE_C_COMPILER=clang", "CMAKE_CXX_COMPILER=clang++", "SDL_SHARED=OFF", "SDL_STATIC=ON",
+    "CMAKE_POSITION_INDEPENDENT_CODE=ON",
     "SDL_TEST_LIBRARY=OFF", "SDL_TESTS=OFF", "SDL_EXAMPLES=OFF", "SDL_DEPS_SHARED=ON", "SDL_INSTALL=OFF", "SDL_RPATH=OFF",
 ];
 
 fn recipe() -> String {
     format!(
-        "SDL as the game loads it (ounce tool sdl), unmodified: {} sha256 {}\nsysroot: {}\ncmake: {}\nflags: -march=x86-64-v3 --sysroot -idirafter /usr/include; link --no-undefined\n",
+        "SDL as the game links it (ounce tool sdl), unmodified: {} sha256 {}\nsysroot: {}\ncmake: {}\nflags: -march=x86-64-v3 --sysroot -idirafter /usr/include; static\n",
         SDL.url,
         SDL.sha256,
         crate::sysroot::key(),
@@ -49,7 +53,7 @@ pub fn key() -> String {
 }
 
 fn complete(dir: &Path) -> bool {
-    std::fs::read_to_string(dir.join("sdl.txt")).is_ok_and(|t| t == recipe()) && dir.join(LIB).is_file()
+    std::fs::read_to_string(dir.join("sdl.txt")).is_ok_and(|t| t == recipe()) && dir.join(LIB).is_file() && dir.join(INCLUDE).join("SDL3/SDL.h").is_file()
 }
 
 /// The folder of this recipe's build under `dir`, built first unless it is there
@@ -73,18 +77,19 @@ pub fn ensure(dir: &Path, jobs: usize, sysroot: &Path) -> PathBuf {
     let mut c = Command::new("cmake");
     c.args(["-G", "Ninja", "-S"]).arg(&src).arg("-B").arg(&build).args(OPTIONS.iter().map(|o| format!("-D{o}")));
     c.arg(format!("-DCMAKE_C_FLAGS=-march=x86-64-v3 {sr} -idirafter /usr/include"));
-    c.arg(format!("-DCMAKE_SHARED_LINKER_FLAGS={sr} -fuse-ld=lld -Wl,--no-undefined"));
     run(c, "SDL's configure", &log);
     let mut c = Command::new("ninja");
-    c.arg("-C").arg(&build).arg("-j").arg(jobs.to_string()).arg("SDL3-shared");
+    c.arg("-C").arg(&build).arg("-j").arg(jobs.to_string()).arg("SDL3-static");
     run(c, "SDL's build", &log);
     let stage = work.join("out");
     std::fs::create_dir_all(&stage).unwrap_or_else(|e| fail(e));
-    // (the library itself: libSDL3.so.0 is a link to libSDL3.so.0.<version>)
-    let built = std::fs::canonicalize(build.join(LIB)).unwrap_or_else(|e| fail(format!("{}: {e}", build.join(LIB).display())));
-    std::fs::copy(&built, stage.join(LIB)).unwrap_or_else(|e| fail(e));
+    std::fs::copy(build.join(LIB), stage.join(LIB)).unwrap_or_else(|e| fail(format!("{}: {e}", build.join(LIB).display())));
     std::fs::copy(src.join("LICENSE.txt"), stage.join("LICENSE.txt")).unwrap_or_else(|e| fail(e));
-    crate::elf::check(&stage.join(LIB)).unwrap_or_else(|e| fail(e));
+    let headers = stage.join(INCLUDE).join("SDL3");
+    std::fs::create_dir_all(&headers).unwrap_or_else(|e| fail(e));
+    for e in std::fs::read_dir(src.join("include/SDL3")).unwrap_or_else(|e| fail(e)).flatten() {
+        std::fs::copy(e.path(), headers.join(e.file_name())).unwrap_or_else(|e| fail(e));
+    }
     backends(&stage.join(LIB)).unwrap_or_else(|e| fail(e));
     std::fs::write(stage.join("sdl.txt"), recipe()).unwrap_or_else(|e| fail(e));
     let _ = std::fs::remove_dir_all(&out);
@@ -114,16 +119,17 @@ fn backends(lib: &Path) -> Result<(), String> {
     Err(format!("{}: SDL was built without the back ends that load {} (their headers were not found)", lib.display(), missing.join(", ")))
 }
 
-/// A release's SDL under `root`, None in a checkout (the developer's PC has its own)
-pub fn prebuilt(root: &Path) -> Option<PathBuf> {
+/// The SDL a build links: a release's under `root` (prebuilt/sdl), else this recipe's in the cache folder's `sdl/`,
+/// built first unless it is there
+pub fn find(root: &Path, cache_dir: &Path, jobs: usize, sysroot: &Path) -> PathBuf {
     let p = root.join(PREBUILT);
     if !p.join("sdl.txt").is_file() {
-        return None;
+        return ensure(&cache_dir.join("sdl"), jobs, sysroot);
     }
     if !complete(&p) {
         fail(format!("{} is not this ounce's SDL (ounce tool sdl makes it)", p.display()));
     }
-    Some(p.join(LIB))
+    p
 }
 
 pub fn command(args: &[String]) {

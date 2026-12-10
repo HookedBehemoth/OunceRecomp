@@ -135,7 +135,6 @@ extern "C" {
     S(PRESENT_TRACE, "present_trace", DEV, "", "a CSV file: each present's times")                                            \
     B(NO_PACING, "no_pacing", DEV, 0, "frames presented as fast as they come")                                                \
     B(NO_SDL, "no_sdl", DEV, 0, "no SDL controllers")                                                                         \
-    I(SDL_VERSION, "sdl_version", DEV, 3, 2, 3, "the SDL to load (3, or 2 when 3 is not there)")                                     \
     /* ---- the NVN layer's diagnostics */                                                                                    \
     B(NVN_LOG_OBJECTS, "nvn.log_objects", DEV, 0, "every NVN object made")                                                    \
     B(NVN_LOG_DEVINFO, "nvn.log_devinfo", DEV, 0, "the device's queries")                                                    \

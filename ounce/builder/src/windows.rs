@@ -6,7 +6,8 @@
 //!   variables set by hand); the game links the static C runtime (libcmt), so it needs no redistributable;
 //! - FFmpeg is a pinned LGPL build of FFmpeg 9.0.2 with dav1d (BtbN's), linked through its import libraries, its DLLs
 //!   installed beside the game; `OUNCE_FFMPEG=<folder>` takes an unpacked one instead (bin/, include/, lib/);
-//! - SDL is SDL 3.4.20's official Windows build (the version sdl.rs builds on Linux), SDL3.dll beside the game.
+//! - SDL is SDL 3.4.20's official Windows build (the version sdl.rs builds on Linux), linked through its import library,
+//!   SDL3.dll beside the game.
 //!
 //! Each download is fetched once into the cache folder and checked by its SHA-256 (fetch.rs), and unpacked with the
 //! system's tar (bsdtar, which reads zip files).
@@ -33,7 +34,9 @@ const SDL: Pinned = Pinned {
     url: "https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-devel-3.4.20-VC.zip",
     sha256: "1ec3009655ee37b1f73e52b3b120acc5afd8abaf9532f3303b1bf1dfe91b5969",
 };
-pub const SDL_DLL: &str = "SDL3.dll";
+/// in the unpacked folder: the import library the game links, and the DLL it then loads
+pub const SDL_LIB: &str = "lib/x64/SDL3.lib";
+pub const SDL_DLL: &str = "lib/x64/SDL3.dll";
 
 /// MSVC's and the Windows SDK's folders
 pub struct Msvc {
@@ -108,11 +111,13 @@ pub fn ffmpeg(cache_dir: &Path) -> PathBuf {
     dir
 }
 
-/// SDL3.dll of the pinned build in the cache folder
+/// The pinned build in the cache folder: include/SDL3, SDL_LIB and SDL_DLL
 pub fn sdl(cache_dir: &Path) -> PathBuf {
-    let dll = unpacked(&cache_dir.join("sdl"), &SDL, "win64-3.4.20").join("lib/x64").join(SDL_DLL);
-    if !dll.is_file() {
-        fail(format!("{} is missing", dll.display()));
+    let dir = unpacked(&cache_dir.join("sdl"), &SDL, "win64-3.4.20");
+    for f in [dir.join(SDL_LIB), dir.join(SDL_DLL), dir.join("include/SDL3/SDL.h")] {
+        if !f.is_file() {
+            fail(format!("{} is missing", f.display()));
+        }
     }
-    dll
+    dir
 }

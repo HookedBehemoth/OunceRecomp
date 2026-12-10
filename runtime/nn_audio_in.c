@@ -8,7 +8,7 @@
    stream, and the ocarina never heard anything.
 
    Here there is always one device of each kind (as on the console, whose microphone is always there). The started streams
-   of one format share a source: one microphone opened once, through SDL3, or SDL2 as the Linux AppImage carries
+   of one format share a source: one microphone opened once, through SDL3
    (runtime/media/hos_sdl.c), converted to that format; what it records goes to each stream's own buffer, the newest capacity's
    worth kept. Which one is the Insert menu's choice (gpu/legacy/vk/vk_menu.cpp, Gameplay: Microphone), told by hos_mic_select:
    off, the system's default, or a microphone by its name. One that is not there, does not open, stops sending, or is no
@@ -142,8 +142,7 @@ static int pick(const uint32_t *ids, char (*names)[128], int n, const Source *sr
     if (first >= 0) *id = ids[first];
     return first >= 0;
 }
-/* always in a list made now: a microphone plugged in again has another id, and SDL2's ids are places in its list, which move
-   as devices come and go (the menu's list can be hours old) */
+/* always in a list made now: a microphone plugged in again has another id (the menu's list can be hours old) */
 static int find_device(const Source *src, uint32_t *id) {
     uint32_t ids[MAX_DEVICES];
     char names[MAX_DEVICES][128];

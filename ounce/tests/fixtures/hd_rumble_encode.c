@@ -129,18 +129,14 @@ int main(void) {
         CHECK(sizeof(Sdl) == HD_RUMBLE_PACKET_SIZE);
     }
 
-    /* which pads: SDL3's and SDL2's Switch Pro and Joy-Con types, nothing else (Xbox, PlayStation, GameCube, virtual) */
-    CHECK(hd_rumble_kind(3, 7) == HD_RUMBLE_PRO && hd_rumble_kind(3, 8) == HD_RUMBLE_JOYCON_LEFT);
-    CHECK(hd_rumble_kind(3, 9) == HD_RUMBLE_JOYCON_RIGHT && hd_rumble_kind(3, 10) == HD_RUMBLE_JOYCON_PAIR);
-    CHECK(hd_rumble_kind(2, 5) == HD_RUMBLE_PRO && hd_rumble_kind(2, 11) == HD_RUMBLE_JOYCON_LEFT);
-    CHECK(hd_rumble_kind(2, 12) == HD_RUMBLE_JOYCON_RIGHT && hd_rumble_kind(2, 13) == HD_RUMBLE_JOYCON_PAIR);
-    for (int t = 0; t < 7; t++) CHECK(hd_rumble_kind(3, t) == HD_RUMBLE_NONE);
-    for (int t = 11; t < 16; t++) CHECK(hd_rumble_kind(3, t) == HD_RUMBLE_NONE);
-    for (int t = 0; t < 16; t++) if (t != 5 && (t < 11 || t > 13)) CHECK(hd_rumble_kind(2, t) == HD_RUMBLE_NONE);
-    CHECK(hd_rumble_kind(0, 7) == HD_RUMBLE_NONE);
-    CHECK(hd_rumble_start(HD_RUMBLE_PRO, 1, 0) == HD_RUMBLE_UNKNOWN);
-    CHECK(hd_rumble_start(HD_RUMBLE_PRO, 0, 0) == HD_RUMBLE_OFF && hd_rumble_start(HD_RUMBLE_PRO, 1, 1) == HD_RUMBLE_OFF);
-    CHECK(hd_rumble_start(HD_RUMBLE_NONE, 1, 0) == HD_RUMBLE_OFF);
+    /* which pads: SDL's Switch Pro and Joy-Con types, nothing else (Xbox, PlayStation, GameCube, virtual) */
+    CHECK(hd_rumble_kind(7) == HD_RUMBLE_PRO && hd_rumble_kind(8) == HD_RUMBLE_JOYCON_LEFT);
+    CHECK(hd_rumble_kind(9) == HD_RUMBLE_JOYCON_RIGHT && hd_rumble_kind(10) == HD_RUMBLE_JOYCON_PAIR);
+    for (int t = 0; t < 7; t++) CHECK(hd_rumble_kind(t) == HD_RUMBLE_NONE);
+    for (int t = 11; t < 16; t++) CHECK(hd_rumble_kind(t) == HD_RUMBLE_NONE);
+    CHECK(hd_rumble_start(HD_RUMBLE_PRO, 0) == HD_RUMBLE_UNKNOWN);
+    CHECK(hd_rumble_start(HD_RUMBLE_PRO, 1) == HD_RUMBLE_OFF);
+    CHECK(hd_rumble_start(HD_RUMBLE_NONE, 0) == HD_RUMBLE_OFF);
     CHECK(hd_rumble_after_send(1) == HD_RUMBLE_ON && hd_rumble_after_send(0) == HD_RUMBLE_OFF);
 
     /* the cadence */
