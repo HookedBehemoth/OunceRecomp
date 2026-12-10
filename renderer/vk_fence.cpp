@@ -495,13 +495,13 @@ void fence_present(uint64_t present) {
 }  // namespace hsd
 
 /// hr's host gives its comparator's entries (hrhost/hr_host.h hr_host_cmp_game_target / hr_host_cmp_game_done); null: none
-extern "C" MKWVK_EXPORT void gpu_compare_sink(void (*target)(const hr_cmp_target*), void (*done)(int64_t)) {
+extern "C" void gpu_compare_sink(void (*target)(const hr_cmp_target*), void (*done)(int64_t)) {
     hsd::sink_target.store(target), hsd::sink_done.store(done);
 }
 
 /// hr asks for the inputs of the passes whose last program's top 32 bits are progs[0..n) (vk_fence.h "Inputs"), from the
 /// next comparison frame on; n 0: none. Any thread
-extern "C" MKWVK_EXPORT void gpu_compare_inputs(const uint32_t* progs, uint32_t n) {
+extern "C" void gpu_compare_inputs(const uint32_t* progs, uint32_t n) {
     std::lock_guard lk(hsd::want_mu);
     hsd::want_progs.assign(progs, progs + n);
     hsd::want_any.store(n != 0);

@@ -39,4 +39,3 @@ os/os_linux.c
 os/os_guest_linux.c
 os/os_windows.c
 os/os_guest_windows.c
-os/os_renderer_windows.c

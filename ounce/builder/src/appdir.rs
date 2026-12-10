@@ -4,9 +4,9 @@
 //! - `usr/bin/ounce` (LLVM, lld and clang linked statically, from `tool static-llvm`'s tree) and `usr/bin/ounce-gui`,
 //!   which is `AppRun`; `usr/lib/clang/<major>/include`, clang's resource headers, where the builder looks for them;
 //! - `usr/share/ounce`: the sources a build reads (`games/`, `runtime/`, `renderer/api`, the parts of `third_party/`
-//!   the host's C includes, `ounce/lift/data`), `VERSION`, and `prebuilt/`: `ounce_renderer.so` (built with Meson
-//!   against the sysroot, the static libc++ and pinned Vulkan headers), `ffmpeg/`, `sdl/` and `sysroot/` (without its
-//!   C++ library);
+//!   the host's C includes, `ounce/lift/data`), `VERSION`, and `prebuilt/`: `libounce_renderer.a`, the renderer's
+//!   static library (built with Meson against the sysroot, the static libc++ and pinned Vulkan headers), `ffmpeg/`,
+//!   `sdl/` and `sysroot/` (without its C++ library);
 //! - the desktop file and the icon.
 //!
 //! No game data is in it. Vulkan is the system's loader (`libvulkan.so.1`, loaded at run time); SDL3 is the release's
@@ -143,13 +143,13 @@ pub fn command(args: &[String]) {
     c.arg(format!("-Dounce={}", s(&std::env::current_exe().unwrap_or_else(|e| fail(e)))));
     run(c, "the renderer's meson setup", &log);
     let mut c = Command::new("ninja");
-    c.arg("-C").arg(&rdir).arg("-j").arg(jobs.to_string());
+    c.arg("-C").arg(&rdir).arg("-j").arg(jobs.to_string()).arg(crate::commands::RENDERER_TARGET);
     run(c, "the renderer's build", &log);
     let mut c = Command::new("ninja");
     c.arg("-C").arg(&rdir).arg("-j").arg(jobs.to_string()).arg(crate::commands::MODULE_TARGET);
     run(c, "the build of the translated frame (hookshot_hrhost.so)", &log);
     let module = rdir.join(crate::commands::MODULE_TARGET);
-    let renderer = rdir.join("renderer/ounce_renderer.so");
+    let renderer = rdir.join(crate::commands::RENDERER_TARGET);
 
     // (ounce and its window: the static LLVM, the sysroot's start files and libraries, no debug information)
     println!("appdir: ounce and ounce-gui");
@@ -171,7 +171,8 @@ pub fn command(args: &[String]) {
     }
     let bins = [target.join("release/ounce"), target.join("gui/ounce-gui")];
     let mut bad = Vec::new();
-    for p in bins.iter().chain([&renderer, &module]) {
+    // (the renderer is a static library: the game's link resolves its references against the sysroot)
+    for p in bins.iter().chain([&module]) {
         match crate::elf::check(p) {
             Ok(l) => println!("appdir: {l}"),
             Err(l) => bad.push(l),

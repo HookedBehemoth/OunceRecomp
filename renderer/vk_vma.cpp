@@ -7,7 +7,7 @@
 #include "vk_internal.h"
 #include "vk_fault.h"
 #include "os.h"
-#include "host_exports.h"   // (hos_mem_ledger: runtime/hos_mem.c, exported)
+#include "host.h"   // (hos_mem_ledger: runtime/hos_mem.c)
 #include "vk_list_api.h"    // (GPU_TRANSIENT_BLOCK)
 #include <vk_mem_alloc.h>
 

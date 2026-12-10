@@ -1,7 +1,7 @@
 //! Where a game's build and runs go. Every checkout writes only into its own `work/<game>/`:
 //!
 //! ```text
-//! work/<game>/game/         the game folder: the executable, ounce_renderer.so, image.bin, title, icon, build.txt
+//! work/<game>/game/         the game folder: the executable, image.bin, title, icon, build.txt
 //! work/<game>/lift/         the lift's files for the RE tools (gen/, facts.tsv, image/), the link map
 //! work/<game>/obj/          this build's objects
 //! work/<game>/build.log     the last build's log

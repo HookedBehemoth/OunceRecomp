@@ -1,8 +1,8 @@
-/* The direct back end (ounce_renderer.so) and the game executable: what each gives the other.
+/* The direct back end (renderer/, linked statically into the game executable) and the host: what each gives the other.
 
    The executable records the game's NVN command buffers (runtime/nvn_native.c) and calls the back end through the rx_*
-   functions (renderer/api/rx_nvn.h). runtime/rx_backend.c loads the library, hands it the host functions below and routes the
-   rx_* calls to the table it returns. The executable and renderer are built and deployed together. */
+   functions (renderer/api/rx_nvn.h). libs/src/ounce/ounce_RxBackend.cpp hands it the host functions below and routes
+   the rx_* calls to the table it returns. */
 #pragma once
 
 #include <stdint.h>
@@ -158,20 +158,10 @@ typedef struct MkwVkRenderer {
     void (*nvn_pool_destroy)(uint64_t gpu, uint64_t size);
 } MkwVkRenderer;
 
-/* what the back end exports (Windows exports only what is marked; elsewhere the library is built hidden). The
-   executable links the library (a needed library beside it; on Windows its import library) and calls these directly */
-#if defined(_WIN32) && defined(MKWVK_BUILDING)
-#define MKWVK_EXPORT __declspec(dllexport)
-#elif defined(_WIN32)
-#define MKWVK_EXPORT
-#else
-#define MKWVK_EXPORT __attribute__((visibility("default")))
-#endif
-
 /* the back end's table: null when Vulkan is not usable */
-MKWVK_EXPORT const MkwVkRenderer *mkwvk_init(const MkwVkHost *host);
+const MkwVkRenderer *mkwvk_init(const MkwVkHost *host);
 /* the game's --precompile (renderer/vk_precompile.cpp) */
-MKWVK_EXPORT int mkwvk_precompile(const MkwVkHost *h, void (*progress)(int done, int of, int made, int kept, int failed));
+int mkwvk_precompile(const MkwVkHost *h, void (*progress)(int done, int of, int made, int kept, int failed));
 
 /* (linux) what start() is given in place of a window handle (runtime/media/display_sdl.c): the window makes the
    surface (SDL_Vulkan_CreateSurface: X11 or Wayland) and says its size in pixels */

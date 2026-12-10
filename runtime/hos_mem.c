@@ -3,7 +3,7 @@
 #include "hos.h"
 #include "hos_ledger.h"
 #include "os_guest.h"
-#include "host_exports.h"
+#include "host.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -369,7 +369,7 @@ HLE(_ZN2nn2os15QueryMemoryInfoEPNS0_10MemoryInfoE) {
 /* nn::os::SetDyingMessageRegion(unsigned long, unsigned long) -> Result */
 HLE(_ZN2nn2os21SetDyingMessageRegionEmm) { RET(0); }
 
-/* The ledger's owners in MB into out, and the figures of the guest's memory (renderer/api/host_exports.h). */
+/* The ledger's owners in MB into out, and the figures of the guest's memory (renderer/api/host.h). */
 size_t hos_mem_ledger(char *out, size_t cap, hos_mem_figures *f) {
     static const char *const names[HL_N] = {"nvn recordings", "nvn command memory", "terrain tiles kept", "video pictures"};
     size_t k = 0;

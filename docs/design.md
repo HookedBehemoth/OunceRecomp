@@ -23,8 +23,8 @@ lifter: AArch64 -> typed SSA IR -> LLVM IR, one module per partition            
           linked with the direct back end (renderer/) and, for OoT, the rebuilt engine code (libs/, hrhost/)
 ```
 
-On Linux the back end, `libs/` and `hrhost/` are static libraries of the executable (`ounce/builder/src/commands.rs`
-`renderer`). Windows differs ([Windows](windows.md)); `hrhost/` is not built there yet.
+The back end, `libs/` and `hrhost/` are static libraries of the executable (`ounce/builder/src/commands.rs`
+`renderer`), on Windows too ([Windows](windows.md)), where `hrhost/` is not built yet.
 
 - **The game is a parameter.** Every lift, build and lifter tool takes one game description, `games/oot/game.toml`,
   which names the dump's identity, the title and icon, the function labels, the hot list and the game's patch files. Another dump or another

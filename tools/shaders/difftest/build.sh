@@ -9,7 +9,7 @@ libs=${DIFFTEST_LIBS:-$root/work/renderer/third_party}
 mkdir -p "$out"
 ls "$libs/eden/libdx_eden.a" > /dev/null
 flags=(-std=c++20 -O2 -g0 -fPIC -D_GNU_SOURCE -include algorithm -include cstdio -include cstdlib -include cstring
-       -include functional -include string -include vector -Wno-everything -DVK_NO_PROTOTYPES -DMKWVK_BUILDING -DMKWVK_INCLUDES=2
+       -include functional -include string -include vector -Wno-everything -DVK_NO_PROTOTYPES -DMKWVK_INCLUDES=2
        -I"$root/third_party/eden/compat" -I"$root/third_party/eden" -I"$root/third_party/sirit/include" -I"$root/third_party/sirit/src"
        -I"$root/runtime/os" -I"$root/third_party/SPIRV-Headers/include" -I"$root/third_party/SPIRV-Headers/include/spirv/unified1")
 objs=()

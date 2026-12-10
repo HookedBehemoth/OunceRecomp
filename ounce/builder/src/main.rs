@@ -10,8 +10,6 @@ mod boundary;
 #[cfg(feature = "clang")]
 mod clang;
 mod cache;
-#[cfg(feature = "clang")]
-mod checks;
 mod commands;
 mod compile;
 mod coverage;
@@ -130,7 +128,7 @@ const TOOL_HELP: &str = "ounce tool <command> ...
                                        two measurements: a time or the memory grown by more than --fail (25) percent
                                        fails, by more than --warn (10) warns; sizes warn; times are judged only on the
                                        same CPU and jobs
-  build <out dir> --direct <ounce_renderer.so> [--module <hookshot_hrhost.so>] --ffmpeg <dir> --game <dir> --obj <dir> [-j N] [--cache <dir>] [--version <text>]
+  build <out dir> [--module <hookshot_hrhost.so>] --ffmpeg <dir> --game <dir> --obj <dir> [-j N] [--cache <dir>] [--version <text>]
         [--check <obj dir>] [--gen <lift dir> [--gen-parts]] [--map <file>] [--progress] [--root <dir>] [--exefs <dir>]
         [--dump <file.nup|folder> [--title <t>] [--dump-dir <dir>]] [--no-textures] [--quality fast|high] [--shaders]
         [--sysroot <dir>] [--sdl <libSDL3.so.0>]
@@ -144,7 +142,7 @@ const TOOL_HELP: &str = "ounce tool <command> ...
                                        --shaders) also gets shaders.pack and its shader caches filled by the game's
                                        --precompile
   dump <src> --check [--game <dir>]    `@@` lines: which game the dump is (every game without --game; the window's check)
-  link <out> <objs.rsp> [--order <hot_order.bin>] [--map <file>] [--labels <file>] [--renderer <so>] [--print] [-- <libs>...]
+  link <out> <objs.rsp> [--order <hot_order.bin>] [--map <file>] [--labels <file>] [--print] [-- <libs>...]
                                        the game's link (a list of objects), lld in this process
   textures <out dir> --game <dir> [--romfs <dir>] [--fast] [-j N] [--only <prefix>]...
                                        the prepared texture store from a romfs; --compare <a> <b> checks two stores
@@ -443,16 +441,14 @@ fn compile_all(args: &[String]) {
     }
 }
 
-/// `link <out> <objs.rsp> [--order <hot_order.bin>] [--map <file>] [--renderer <so>] [--print] [-- <libs>...]`
+/// `link <out> <objs.rsp> [--order <hot_order.bin>] [--map <file>] [--print] [-- <libs>...]`
 fn link_cmd(args: &[String]) {
     let (mut pos, mut order, mut map, mut libs, mut print) = (Vec::new(), None::<PathBuf>, None::<PathBuf>, Vec::new(), false);
     let mut label_file = None::<PathBuf>;
-    let mut renderer = None::<PathBuf>;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--order" => order = it.next().map(PathBuf::from),
-            "--renderer" => renderer = it.next().map(PathBuf::from),
             "--map" => map = it.next().map(PathBuf::from),
             "--print" => print = true,
             "--labels" => label_file = it.next().map(PathBuf::from),
@@ -470,9 +466,7 @@ fn link_cmd(args: &[String]) {
     let dir = out.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
     let order = order.map(|b| link::order_file(&b, dir).unwrap_or_else(|e| fail(e)));
     let root = ounce_core::games::root().unwrap_or_else(|e| fail(e));
-    let exports = link::host_exports(&root).unwrap_or_else(|e| fail(e));
-    let renderer_lib = renderer.as_deref().map(|r| if cfg!(windows) { r.with_extension("lib") } else { r.to_path_buf() });
-    let x = link::Exe { out, map: map.as_deref(), objects: &objects, order: order.as_deref(), libs: &libs, renderer: renderer_lib.as_deref(), exports: &exports };
+    let x = link::Exe { out, map: map.as_deref(), objects: &objects, order: order.as_deref(), libs: &libs, exports: &[] };
     #[cfg(windows)]
     let a = link::exe_args_windows(&x, &windows::msvc().lib);
     #[cfg(not(windows))]
@@ -561,11 +555,10 @@ fn resource_dir() -> PathBuf {
     dir
 }
 
-/// `build <out dir> --direct <so> ...`: the game folder (builder, ounce_renderer.so, image.bin) from the dump,
-/// and its checks
+/// `build <out dir> ...`: the game folder (the executable, image.bin) from the dump, and its checks
 #[cfg(feature = "clang")]
 /// Puts `from` (moved, or copied beside `to` first) at `to` as a new file: synced, then renamed over the old one. A game
-/// running from the folder maps ounce_renderer.so and the executable; a copy over them in place (truncate + write)
+/// running from the folder maps the executable; a copy over it in place (truncate + write)
 /// changed its code under it and crashed it. The rename leaves it the old files.
 fn install(from: &std::path::Path, to: &std::path::Path, moved: bool) -> Result<(), String> {
     let err = |p: &std::path::Path, e: std::io::Error| format!("{}: {e}", p.display());
@@ -587,7 +580,7 @@ fn install(from: &std::path::Path, to: &std::path::Path, moved: bool) -> Result<
 fn build(args: &[String]) {
     let jobs = gate::default_jobs();
     let mut run = ounce_lift::pipeline::Run { jobs: std::thread::available_parallelism().map_or(1, |n| n.get()), hot_first: true, ..Default::default() };
-    let (mut cjobs, mut out, mut check, mut direct) = (jobs, None::<PathBuf>, None::<PathBuf>, None::<PathBuf>);
+    let (mut cjobs, mut out, mut check) = (jobs, None::<PathBuf>, None::<PathBuf>);
     let (mut cache_dir, mut version) = (None::<PathBuf>, None::<String>);
     let mut sysroot_dir = None::<PathBuf>;
     let mut module = None::<PathBuf>;
@@ -603,7 +596,6 @@ fn build(args: &[String]) {
         match a.as_str() {
             "-j" => cjobs = val().parse().unwrap_or_else(|_| fail("-j N")),
             "--check" => check = Some(val().into()),
-            "--direct" => direct = Some(val().into()),
             "--module" => module = Some(val().into()),
             "--static-lib" => static_libs.push(val()),
             "--ffmpeg" => ffmpeg = Some(val().into()),
@@ -701,14 +693,8 @@ fn build(args: &[String]) {
     println!("build: {version}; {cjobs} jobs, the memory gate {}", if std::env::var("OUNCE_MEM_GATE").is_ok_and(|v| v == "0") { "off" } else { "on" });
     compile::init().unwrap_or_else(|e| fail(e));
     let game = ounce_lift::game::Game::load(&run.opts.game).unwrap_or_else(|e| fail(e));
-    // (what the executable exports: only needed when dynamically linking ounce_renderer.so / hookshot_hrhost.so)
+    // (what the executable exports: only needed when dynamically linking hookshot_hrhost.so)
     let mut exports = Vec::new();
-    if let Some(d) = &direct {
-        exports.extend(link::host_exports(&root).unwrap_or_else(|e| fail(e)));
-        if let Some(s) = &sysroot_dir {
-            checks::renderer_symbols(d, &exports, s).unwrap_or_else(|e| fail(e));
-        }
-    }
     if module.is_some() {
         exports.extend(link::module_exports(&root, game.image_symbols.as_deref(), game.boundary.as_deref()).unwrap_or_else(|e| fail(e)));
     }
@@ -758,13 +744,7 @@ fn build(args: &[String]) {
     let ffmpeg_libs: &[&str] = if cfg!(windows) { &windows::FFMPEG_LIBS } else { &ffmpeg::LIBS };
     let mut libs: Vec<String> = static_libs;
     libs.extend(ffmpeg_libs.iter().map(|l| ffmpeg.join("lib").join(l).to_string_lossy().into_owned()));
-    let renderer_lib = direct.as_ref().map(|d| if cfg!(windows) { d.with_extension("lib") } else { d.clone() });
-    if let Some(r) = &renderer_lib {
-        if !r.is_file() || r.file_name().and_then(|n| n.to_str()) != Some(if cfg!(windows) { "ounce_renderer.lib" } else { commands::RENDERER }) {
-            fail(format!("the renderer's library to link {} is missing (or not named {})", r.display(), if cfg!(windows) { "ounce_renderer.lib" } else { commands::RENDERER }));
-        }
-    }
-    let x = link::Exe { out: &exe, map: Some(&map), objects: &objects, order: order.as_deref(), libs: &libs, renderer: renderer_lib.as_deref(), exports: &exports };
+    let x = link::Exe { out: &exe, map: Some(&map), objects: &objects, order: order.as_deref(), libs: &libs, exports: &exports };
     stage("link", "linking");
     let t = Instant::now();
     let linked = if cfg!(windows) {
@@ -785,9 +765,6 @@ fn build(args: &[String]) {
     println!("linked {} ({} MB, {n} functions named) in {:.1} s", out.join(&game.exe).display(), std::fs::metadata(&exe).map_or(0, |m| m.len() >> 20), t.elapsed().as_secs_f64());
     // (the folder the game runs from: the image beside the executable, where hos_main.c looks without an argument)
     let mut installs: Vec<(PathBuf, PathBuf)> = vec![(obj.join("image.bin"), out.join("image.bin"))];
-    if let Some(d) = &direct {
-        installs.push((d.clone(), out.join(commands::RENDERER)));
-    }
     // (the translated frame, for a game that runs with it)
     installs.extend(module.iter().map(|m| (m.clone(), out.join(commands::MODULE))));
     // (a release's SDL, which the game loads from beside itself before the system's; on Windows always, with FFmpeg's DLLs)

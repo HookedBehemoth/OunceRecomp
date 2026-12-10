@@ -287,27 +287,27 @@ void texture_created(const nvn_tex* t) {
 }
 }  // namespace
 }  // namespace hsd
-extern "C" MKWVK_EXPORT int64_t gpu_vram_free(void) {   // (M6f: -1 not known yet)
+extern "C" int64_t gpu_vram_free(void) {   // (M6f: -1 not known yet)
     return hsd::vram_free_now.load(std::memory_order_relaxed);
 }
-extern "C" MKWVK_EXPORT void gpu_vram_textures(int64_t out[3]) {   // (-1: not known yet)
+extern "C" void gpu_vram_textures(int64_t out[3]) {   // (-1: not known yet)
     out[0] = hsd::vram_textures_now.load(std::memory_order_relaxed);
     out[1] = hsd::vram_heap_size.load(std::memory_order_relaxed);
     out[2] = hsd::vram_usage_now.load(std::memory_order_relaxed);
 }
-extern "C" MKWVK_EXPORT void gpu_texture_cached(const void* t, int cached) {   // 
+extern "C" void gpu_texture_cached(const void* t, int cached) {   // 
     hsd::image_texture_cached((const nvn_tex*)t, cached != 0);
 }
 // (the transient pool, docs/direct/transient-pool.md: games/oot/patches/rt_slots.c's calls)
-extern "C" MKWVK_EXPORT int gpu_transient_pool(uint64_t lo, uint64_t hi) {
+extern "C" int gpu_transient_pool(uint64_t lo, uint64_t hi) {
     return hsd::image_pool_range(lo, hi) ? 1 : 0;
 }
-extern "C" MKWVK_EXPORT void gpu_transient_slot(uint64_t gpu, uint64_t cap) { hsd::image_pool_slot(gpu, cap); }
-extern "C" MKWVK_EXPORT uint64_t gpu_image_need(const void* desc, uint64_t* align) {
+extern "C" void gpu_transient_slot(uint64_t gpu, uint64_t cap) { hsd::image_pool_slot(gpu, cap); }
+extern "C" uint64_t gpu_image_need(const void* desc, uint64_t* align) {
     return hsd::image_need((const nvn_texdesc*)desc, align);
 }
-extern "C" MKWVK_EXPORT void gpu_target_given(const void* t) { hsd::image_target_given((const nvn_tex*)t); }
-extern "C" MKWVK_EXPORT void gpu_host_event(const char* reason, const char* what) {
+extern "C" void gpu_target_given(const void* t) { hsd::image_target_given((const nvn_tex*)t); }
+extern "C" void gpu_host_event(const char* reason, const char* what) {
     hsd::strict_event(reason, "%s", what ? what : "");
 }
 namespace hsd {
@@ -353,18 +353,7 @@ void regs_stats(char* out, size_t cap) {
 
 }  // namespace hsd
 
-#ifndef OUNCE_RENDERER_STATIC
-/* the settings' accessors (renderer/api/settings.h), the host's */
-extern "C" {
-int setting_bool(setting_id id) { return hsd::host->setting_int(id) != 0; }
-int64_t setting_int(setting_id id) { return hsd::host->setting_int(id); }
-double setting_float(setting_id id) { return hsd::host->setting_float(id); }
-const char* setting_str(setting_id id) { return hsd::host->setting_str(id); }
-int setting_given(setting_id id) { return hsd::host->setting_given(id); }
-}
-#endif
-
-extern "C" MKWVK_EXPORT const MkwVkRenderer* mkwvk_init(const MkwVkHost* h) {
+extern "C" const MkwVkRenderer* mkwvk_init(const MkwVkHost* h) {
     using namespace hsd;
     if (!h) return nullptr;
     host = h;

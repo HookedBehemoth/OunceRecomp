@@ -57,9 +57,10 @@ fn logged(mut cmd: Command, what: &str, log: &Path) {
 }
 
 /// A release's renderer, built with it (the AppImage's): used instead of the checkout's Meson build when it is there
-pub const PREBUILT_RENDERER: &str = if cfg!(windows) { "prebuilt/ounce_renderer.dll" } else { "prebuilt/ounce_renderer.so" };
-/// the renderer's file name in its build folder and in the game folder
-pub const RENDERER: &str = if cfg!(windows) { "ounce_renderer.dll" } else { "ounce_renderer.so" };
+pub const PREBUILT_RENDERER: &str = "prebuilt/libounce_renderer.a";
+/// The renderer's static library in a Meson build folder, and its Ninja target: its sources with the translator's and
+/// zstd's objects (renderer/meson.build), which the game's executable links
+pub const RENDERER_TARGET: &str = "renderer/libounce_renderer.a";
 /// The module with the translated frame (hrhost/), which a game with `spine` in its game.toml needs beside its
 /// executable; not built on Windows yet. A release's is beside its renderer
 pub const MODULE: &str = "hookshot_hrhost.so";
@@ -110,15 +111,15 @@ pub fn vulkan_headers(cache_dir: &Path, log: &Path) -> PathBuf {
 
 /// The renderer: a release's prebuilt one, else Meson and Ninja in the checkout's work/renderer: the same build for
 /// every game. On Linux it is built as the release's is, against the sysroot (`sysroot`), libc++ (static_llvm.rs
-/// `libcxx`) and the pinned Vulkan headers, so it needs no symbol version the sysroot lacks and the game's link checks
-/// every reference it makes (no --allow-shlib-undefined, link.rs). Without libc++ (no git or CMake) it falls back to
+/// `libcxx`) and the pinned Vulkan headers, so it needs no symbol version the sysroot lacks; the game's link resolves
+/// every reference it makes. Without libc++ (no git or CMake) it falls back to
 /// the system's compiler libraries and headers, and links only if they need nothing newer than the sysroot's glibc.
 /// `meson setup` runs when the folder has no build.ninja yet, or again (--reconfigure) when these options changed
 /// (`ounce-options.txt`): every checkout's first build after this change reconfigures and rebuilds it. On Windows: the
-/// Vulkan SDK's headers (VULKAN_SDK). Returns ounce_renderer.so (.dll), and hookshot_hrhost.so when `spine` asks for it
-/// (the same build: its options and its C++ library; not on Windows); a twin build's is libhrhost_twin.a, a coverage
-/// build's libhrhost_cov.a and libnn_cov.a with clang's profile runtime.
-fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, spine: bool) -> (PathBuf, Vec<String>) {
+/// Vulkan SDK's headers (VULKAN_SDK). Returns the static libraries the executable links: the renderer's, libs', and
+/// hrhost's when `spine` asks for it (the same build: its options and its C++ library; not on Windows); a twin build's
+/// is libhrhost_twin.a, a coverage build's libhrhost_cov.a and libnn_cov.a with clang's profile runtime.
+fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, spine: bool) -> Vec<String> {
     let module = match layout.kind {
         Kind::Normal => MODULE_STATIC_TARGET,
         Kind::Twin => MODULE_TWIN_TARGET,
@@ -133,7 +134,7 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
     let prebuilt = layout.root.join(PREBUILT_RENDERER);
     if prebuilt.is_file() {
         println!("the renderer: {} (prebuilt)", prebuilt.display());
-        return (prebuilt, Vec::new());
+        return vec![prebuilt.to_string_lossy().into_owned()];
     }
     let dir = layout.renderer_build();
     for (tool, why) in [("meson", "the renderer's build"), ("ninja", "the renderer's build"), ("clang++", "the renderer's compiler (renderer/meson/clang.ini)")] {
@@ -184,17 +185,8 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
         logged(c, "meson setup", log);
         std::fs::write(&stamp, &want).unwrap_or_else(|e| fail(format!("{}: {e}", stamp.display())));
     }
-    let renderer_targets = [
-        "renderer/libounce_renderer_static.a",
-        "renderer/libdx_vk_shader.a",
-        "renderer/libdx_vk_compute.a",
-        "third_party/eden/libdx_eden.a",
-        "third_party/sirit/libdx_sirit.a",
-        "third_party/zstd/libdx_zstd.a",
-    ];
-    let mut static_libs: Vec<String> = renderer_targets.iter().map(|t| dir.join(t).to_string_lossy().into_owned()).collect();
-    let mut ninja_targets: Vec<&str> = renderer_targets.to_vec();
-    ninja_targets.push("libs/libounce.a");
+    let mut static_libs: Vec<String> = vec![dir.join(RENDERER_TARGET).to_string_lossy().into_owned()];
+    let mut ninja_targets: Vec<&str> = vec![RENDERER_TARGET, "libs/libounce.a"];
     ninja_targets.push(nn);
     if spine {
         ninja_targets.push(module);
@@ -217,7 +209,7 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
     } else {
         static_libs.push("-lstdc++".into());
     }
-    (dir.join("renderer").join(RENDERER), static_libs)
+    static_libs
 }
 
 /// `ounce build <game> [-j N] [--gen-parts]`, or `ounce build <game> --out <dir> --dump <src> [--quality q]`: the
@@ -258,7 +250,7 @@ pub fn build(args: &[String]) {
     #[cfg(not(windows))]
     let sysroot = Some(crate::sysroot::find(&layout.root, &config.cache_dir()));
     let threads = jobs.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()));
-    let (_so, static_libs) = renderer(&layout, &log, sysroot.as_deref(), threads, game.spine);
+    let static_libs = renderer(&layout, &log, sysroot.as_deref(), threads, game.spine);
     #[cfg(windows)]
     let ffmpeg = crate::windows::ffmpeg(&config.cache_dir());
     #[cfg(not(windows))]

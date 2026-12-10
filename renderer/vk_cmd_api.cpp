@@ -923,4 +923,4 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
 
 }  // namespace hsd
 
-extern "C" MKWVK_EXPORT const GpuCmdApi* gpu_cmd_api(void) { return &hsd::kCmdApi; }
+extern "C" const GpuCmdApi* gpu_cmd_api(void) { return &hsd::kCmdApi; }

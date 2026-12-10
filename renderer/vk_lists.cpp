@@ -270,7 +270,7 @@ void sites_stats(char* out, size_t cap, double frames) {
 
 using namespace hsd;
 
-extern "C" MKWVK_EXPORT void* gpu_list_begin(const gpu_list_info* info) {
+extern "C" void* gpu_list_begin(const gpu_list_info* info) {
     List* l = new List;
     l->info = *info;
     l->serial = list_serial();
@@ -284,7 +284,7 @@ extern "C" MKWVK_EXPORT void* gpu_list_begin(const gpu_list_info* info) {
     return l;
 }
 
-extern "C" MKWVK_EXPORT void gpu_list_call(void* list, void* const* callees, uint32_t n) {
+extern "C" void gpu_list_call(void* list, void* const* callees, uint32_t n) {
     List* l = (List*)list;
     if (!l) return;
     const uint64_t t0 = __builtin_ia32_rdtsc();
@@ -325,7 +325,7 @@ extern "C" MKWVK_EXPORT void gpu_list_call(void* list, void* const* callees, uin
     }
 }
 
-extern "C" MKWVK_EXPORT void gpu_list_end(void* list) {
+extern "C" void gpu_list_end(void* list) {
     List* l = (List*)list;
     if (!l) return;
     pass_list_end(l);
@@ -398,7 +398,7 @@ void hsd::lists_present(uint64_t n) {
     logf("%s", b);
 }
 
-extern "C" MKWVK_EXPORT void gpu_list_released(void* list) {
+extern "C" void gpu_list_released(void* list) {
     List* l = (List*)list;
     if (!l) return;
     if (!l->ended) st_dropped.fetch_add(1, std::memory_order_relaxed);

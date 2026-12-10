@@ -73,21 +73,11 @@ pub struct Exe<'a> {
     pub order: Option<&'a Path>,
     /// libraries after the objects: static archives' paths, or -l names
     pub libs: &'a [String],
-    /// the renderer the executable links (ounce_renderer.so, found beside it at run time; on Windows its import
-    /// library, ounce_renderer.lib beside ounce_renderer.dll), and the functions it calls in the executable
-    /// (`host_exports`): the executable exports exactly those
-    pub renderer: Option<&'a Path>,
+    /// what the executable exports (`module_exports`)
     pub exports: &'a [String],
 }
 
-/// The functions the renderer calls in the executable: the rows of renderer/api/host_exports.h's MKWVK_HOST_EXPORTS
-/// (`X(return type, name, (parameters), (arguments))`), the one list both links take (the executable's exports, the
-/// renderer's imports)
-pub fn host_exports(root: &Path) -> Result<Vec<String>, String> {
-    x_rows(&root.join("renderer/api/host_exports.h"), "MKWVK_HOST_EXPORTS")
-}
-
-/// What the executable exports beyond the renderer's rows: what hookshot_hrhost.so calls in it (hrhost/hr_host.h's
+/// What the executable exports: what hookshot_hrhost.so calls in it (hrhost/hr_host.h's
 /// HR_HOST_EXE_IMPORTS rows) and the image's names (the game's image header, IMAGE_DATA and IMAGE_FN, and the functions
 /// of the boundary's inventory), which the module takes as weak references the loader binds when the executable opens it
 pub fn module_exports(root: &Path, image_symbols: Option<&Path>, boundary: Option<&Path>) -> Result<Vec<String>, String> {
@@ -140,23 +130,12 @@ pub fn exe_args(x: &Exe, s: &Sysroot) -> Vec<String> {
     if let Some(m) = x.map {
         a.push(format!("-Map={}", p(m)));
     }
-    // (--export-dynamic-symbol: what ounce_renderer.so calls in the executable, host_exports.h's rows; the renderer is a
-    // needed library found beside the executable, $ORIGIN, so the loader binds both directions before main)
+    // (--export-dynamic-symbol: what hookshot_hrhost.so calls in the executable, module_exports)
     a.push("--gc-sections".into());
     for e in x.exports {
         a.push(format!("--export-dynamic-symbol={e}"));
     }
     a.extend(x.objects.iter().map(|o| p(o)));
-    if let Some(r) = x.renderer {
-        // (by its folder and file name, -l:: the needed entry is the library's soname, or that name when it has none,
-        // never the build's path)
-        a.push(format!("-L{}", p(r.parent().unwrap_or(Path::new(".")))));
-        a.push(format!("-l:{}", r.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned())));
-        a.push("--enable-new-dtags".into());
-        a.push("-rpath=$ORIGIN".into());
-        // (no --allow-shlib-undefined: the renderer is built against the same sysroot (commands.rs), so lld resolves each
-        // of its references, its calls into the executable and its versioned C library symbols, or fails the link)
-    }
     if let Some(o) = x.order {
         a.push(format!("--symbol-ordering-file={}", p(o)));
         a.push("--no-warn-symbol-ordering".into());
@@ -172,9 +151,7 @@ pub fn exe_args(x: &Exe, s: &Sysroot) -> Vec<String> {
 
 /// The Windows link line, for lld-link (lld's COFF driver; argv[0] "lld-link", `lld_coff`): a console program against
 /// the static C runtime (libcmt, which the host's objects name) and MSVC's and the SDK's libraries (windows.rs). The
-/// executable exports what the renderer calls (host_exports.h's rows, /EXPORT each; the renderer imports them from an
-/// import library of the same list, renderer/meson.build) and links the renderer's import library, its DLL delay-loaded
-/// so a missing one is our message (runtime/os/os_win.c's delay-load hook), not the loader's. /OPT:NOICF: identical lifted functions keep their own addresses (code pointers are compared).
+/// renderer is one of the static libraries (`libs`), as on Linux. /OPT:NOICF: identical lifted functions keep their own addresses (code pointers are compared).
 /// The guest window's fixed address (A64_HOST_BASE) is reserved at start, so the image stays relocatable (ASLR).
 pub fn exe_args_windows(x: &Exe, lib_dirs: &[PathBuf]) -> Vec<String> {
     let p = |p: &Path| p.to_string_lossy().into_owned();
@@ -198,11 +175,6 @@ pub fn exe_args_windows(x: &Exe, lib_dirs: &[PathBuf]) -> Vec<String> {
     }
     for e in x.exports {
         a.push(format!("/export:{e}"));
-    }
-    if let Some(r) = x.renderer {
-        a.push(p(r));
-        a.push("/delayload:ounce_renderer.dll".into());
-        a.push("delayimp.lib".into());
     }
     a.extend(x.libs.iter().cloned());
     for l in ["libcmt.lib", "oldnames.lib", "kernel32.lib", "user32.lib", "advapi32.lib", "shell32.lib", "ole32.lib", "synchronization.lib",

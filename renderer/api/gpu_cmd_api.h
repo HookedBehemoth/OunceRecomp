@@ -1,4 +1,4 @@
-/* Direct, typed Vulkan command-recording ABI (ounce_renderer.so -> runtime/nvn_native.c).
+/* Direct, typed Vulkan command recording (runtime/nvn_native.c -> renderer/vk_cmd_api.cpp).
    One recording pass: each NVN command proc calls directly into its typed Vulkan recorder function on the calling
    thread, with no intermediate NOP_* opcode serialization/decoding and no runtime version negotiation.
    During Stage 1-2 migration, every unimplemented entry point is a fatal stub (never a silent no-op). */
@@ -10,12 +10,6 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif
-
-#if defined(_WIN32) && defined(MKWVK_BUILDING)
-#define GPU_CMD_EXPORT __declspec(dllexport)
-#else
-#define GPU_CMD_EXPORT
 #endif
 
 typedef struct GpuCmdApi {
@@ -114,7 +108,7 @@ typedef struct GpuCmdApi {
     X(draw_arrays) X(draw_elements) X(draw_indirect) X(draw_mesh)                                          \
     X(dispatch_compute) X(dispatch_compute_indirect)
 
-GPU_CMD_EXPORT const GpuCmdApi *gpu_cmd_api(void);
+const GpuCmdApi *gpu_cmd_api(void);
 
 #ifdef __cplusplus
 }

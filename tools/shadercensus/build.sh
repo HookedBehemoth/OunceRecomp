@@ -8,7 +8,7 @@ out=${CENSUS_OUT:-$root/work/shadercensus}
 mkdir -p "$out"
 ls "$root"/work/renderer/third_party/eden/libdx_eden.a > /dev/null
 clang++ -std=c++20 -O1 -g0 -fPIC -D_GNU_SOURCE -include algorithm -include cstdio -include cstdlib -include cstring \
-    -include functional -include string -include vector -Wno-everything -DMKWVK_BUILDING -DMKWVK_INCLUDES=2 \
+    -include functional -include string -include vector -Wno-everything -DMKWVK_INCLUDES=2 \
     -I"$root/third_party/eden/compat" -I"$root/third_party/eden" -I"$root/third_party/sirit/include" -I"$root/third_party/sirit/src" -I"$root/runtime/os" \
     -I"$root/third_party/SPIRV-Headers/include" -I"$root/third_party/SPIRV-Headers/include/spirv/unified1" \
     -c "$root/tools/shadercensus/censustool.cpp" -o "$out/censustool.o"

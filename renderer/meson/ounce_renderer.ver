@@ -1,6 +1,0 @@
-/* ounce_renderer.so's exports: its API (renderer/api: mkwvk_*, gpu_*), nothing else, so the executable that links it
-   exports only what the renderer calls in it (renderer/api/host_exports.h) */
-{
-  global: mkwvk_*; gpu_*;
-  local: *;
-};

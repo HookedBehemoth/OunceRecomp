@@ -1,4 +1,4 @@
-# The renderer, ounce_renderer.so: renderer/ with the shader translator (third_party/eden, third_party/sirit), built
+# The renderer, libounce_renderer.a: renderer/ with the shader translator (third_party/eden, third_party/sirit), built
 # with clang and lld. The game's
 # executable is built by the builder (ounce/builder), not here.
 project('ounce-renderer', 'c', 'cpp',
@@ -16,7 +16,6 @@ fs = import('fs')
 windows = host_machine.system() == 'windows'
 python = find_program('python3', 'python')
 glslang = find_program('glslangValidator')
-nm = find_program('nm', 'llvm-nm', required: not windows)
 
 root = meson.project_source_root()
 # (-U_FILE_OFFSET_BITS: Meson defines it as 64 on every compile, which renames the stdio calls (fopen64))
@@ -37,7 +36,7 @@ foreach h : ['algorithm', 'cstdio', 'cstdlib', 'cstring', 'functional', 'string'
   std_includes += ['-include', h]
 endforeach
 renderer_cpp_args = target_args + ['-D_GNU_SOURCE'] + std_includes + [
-  '-std=c++20', '-O2', '-g0', '-DNDEBUG', '-Wno-everything', '-DVK_NO_PROTOTYPES', '-DMKWVK_BUILDING']
+  '-std=c++20', '-O2', '-g0', '-DNDEBUG', '-Wno-everything', '-DVK_NO_PROTOTYPES']
 # (the C++ library, linked statically: the compiler's libstdc++, or a release's libc++, whose sysroot's libstdc++ is
 # too old for <format>; its symbols are kept local to the renderer)
 libcxx = get_option('libcxx')
