@@ -139,50 +139,50 @@ guest_call	heap_operator_delete_array	0x8021f7c0	none	x0	0	sead::DeleteArray	voi
 guest_call	heap_operator_delete_size	0x8021dea0	none	x0,x1	0	agl::DeleteObject	void(void *, unsigned long)	libs/include/agl/agl_TextureData.h:450
 guest_call	heap_operator_new_array_heap_nothrow	0x83488d20	x0	x0,x1,w2	0	hrhost::guest::NewArray	void *(unsigned long, sead::Heap *, int)	hrhost/game_functions.h:39
 replace	holder_submit	0x834c0540	none	x0,x1,w2,w3	0	agl::GpuJobs::Submit	void(agl::DrawHolder &, bool, bool)	libs/include/agl/agl_ComputeList.h:106
-replace	job_complete	0x801bce70	none	x0,x1	0	engine::Job::Complete	void(engine::JobDoneResult &)	libs/include/engine/engine_Job.h:306
-replace	job_event_timed_wait	0x80d98ff0	w0	x0,x1	0	engine::JobEvent::TimedWait	bool(long)	libs/include/engine/engine_Job.h:373
-replace	job_execute	0x801b8730	none	x0	0	engine::Job::Execute	void()	libs/include/engine/engine_Job.h:303
-virtual_default	job_finish_none	0x836ea180	none	x0	0	engine::Job::DoFinish	void()	libs/include/engine/engine_Job.h:296
-name	job_function_group_tell	0x801b6ed0	w0	x0	0	engine::JobFunctionGroup::IsFunctionGroup	bool() const	libs/include/engine/engine_Job.h:517
-replace	job_function_group_tell	0x801b6ed0	w0	x0,x1	0	engine::JobFunctionGroup::Tell	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Job.h:522
+replace	job_complete	0x801bce70	none	x0,x1	0	engine::Job::Complete	void(engine::JobDoneResult &)	libs/include/engine/engine_Job.h:305
+replace	job_event_timed_wait	0x80d98ff0	w0	x0,x1	0	engine::JobEvent::TimedWait	bool(long)	libs/include/engine/engine_Job.h:372
+replace	job_execute	0x801b8730	none	x0	0	engine::Job::Execute	void()	libs/include/engine/engine_Job.h:302
+virtual_default	job_finish_none	0x836ea180	none	x0	0	engine::Job::DoFinish	void()	libs/include/engine/engine_Job.h:295
+name	job_function_group_tell	0x801b6ed0	w0	x0	0	engine::JobFunctionGroup::IsFunctionGroup	bool() const	libs/include/engine/engine_Job.h:516
+replace	job_function_group_tell	0x801b6ed0	w0	x0,x1	0	engine::JobFunctionGroup::Tell	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Job.h:521
 replace	job_gpu_sync	0x8007de00	none	x0,x1,w2,w3,w4	0	agl::GpuJobs::EndList	void(agl::DrawHolder &, unsigned int, int, bool)	libs/include/agl/agl_ComputeList.h:104
-replace	job_is_running_here	0x80b7e970	w0	x0	0	engine::Job::IsRunningHere	bool() const	libs/include/engine/engine_Job.h:310
-name	job_member_group_tell	0x83bb8da0	w0	x0	0	engine::JobMemberGroup::IsMemberGroup	bool() const	libs/include/engine/engine_Job.h:529
-replace	job_member_group_tell	0x83bb8da0	w0	x0,x1	0	engine::JobMemberGroup::Tell	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Job.h:537
-virtual_default	job_on_run_none	0x83bb4540	none	x0	0	engine::PoolJob::DoOnRun	void()	libs/include/engine/engine_Job.h:394
-replace	job_pool_return	0x801b6120	none	x0,x1	0	engine::JobPool::Return	void(engine::PoolJob &)	libs/include/engine/engine_Job.h:426
-replace	job_pool_run	0x801b80a0	none	x0	0	engine::PoolJob::Run	void()	libs/include/engine/engine_Job.h:389
-name	job_pool_run	0x801b80a0	w0	x0	0	engine::PoolJob::RunsPool	bool() const	libs/include/engine/engine_Job.h:398
-guest_call	job_queue_cancel	0x80b24b10	w0	x0,x1,w2	0	engine::res::CancelJob	int(engine::JobQueue *, engine::Job *, bool)	libs/include/engine/engine_Resource.h:1358
-replace	job_queue_from_arg	0x801bca90	w0	x0,x1	0	engine::QueueJob	bool(engine::Job &, engine::JobArg &)	libs/include/engine/engine_Job.h:558
-virtual_default	job_queue_lock_own	0x8071e270	none	x0	0	engine::JobQueue::Lock	void()	libs/include/engine/engine_Job.h:181
-replace	job_queue_lock_own	0x8071e270	none	x0	0	engine::JobQueue::LockOwn	void()	libs/include/engine/engine_Job.h:185
-guest_call	job_queue_move_job	0x8071de80	none	x0,x1,w2	0	engine::res::MoveJob	void(engine::JobQueue *, engine::Job *, unsigned char)	libs/include/engine/engine_Resource.h:1398
-replace	job_queue_move_level	0x836e8be0	none	x0,x1,w2	0	engine::JobQueue::MoveLevel	void(bool *, int)	libs/include/engine/engine_Job.h:199
-replace	job_queue_on_ran	0x801be400	none	x0,x1,w2,x3	0	engine::JobQueue::OnJobRan	void(bool *, unsigned char, const engine::JobThread *)	libs/include/engine/engine_Job.h:220
-replace	job_queue_on_taken	0x801bf640	none	x0,x1,x2,x3,x4	0	engine::JobQueue::OnJobTaken	void(bool *, int *, engine::Job *, const engine::JobThread *)	libs/include/engine/engine_Job.h:216
-replace	job_queue_push	0x801b5b60	w0	x0,x1	0	engine::JobQueue::Push	bool(const engine::JobPush &)	libs/include/engine/engine_Job.h:193
-replace	job_queue_signal	0x80036550	none	x0	0	engine::JobQueue::Signal	void()	libs/include/engine/engine_Job.h:196
-replace	job_queue_submit	0x801b5590	none	x0,x1	0	engine::SubmitJob	void(engine::JobPool *, engine::JobSubmit &)	libs/include/engine/engine_Job.h:555
-replace	job_queue_take	0x801bf890	none	x0,x1,x2	0	engine::JobQueue::TakeJob	void(engine::Job **, const engine::JobThread *)	libs/include/engine/engine_Job.h:212
-virtual_default	job_queue_unlock_own	0x8071e260	none	x0	0	engine::JobQueue::Unlock	void()	libs/include/engine/engine_Job.h:183
-replace	job_queue_unlock_own	0x8071e260	none	x0	0	engine::JobQueue::UnlockOwn	void()	libs/include/engine/engine_Job.h:187
-replace	job_queue_wake_thread_at	0x801be320	none	x0,w1,x2	0	engine::JobQueue::WakeThreadAt	void(unsigned int, const engine::JobThread *)	libs/include/engine/engine_Job.h:208
-replace	job_queue_wake_thread_index	0x801c2630	none	x0,x1,w2,x3	0	engine::JobQueue::WakeThread	void(engine::JobThread *, int, const engine::JobThread *)	libs/include/engine/engine_Job.h:206
-replace	job_queue_wake_threads	0x801bf3f0	none	x0,w1,x2	0	engine::JobQueue::WakeThreads	void(signed char, const engine::JobThread *)	libs/include/engine/engine_Job.h:201
-replace	job_release	0x8002f420	none	x0	0	engine::PoolJob::Release	void()	libs/include/engine/engine_Job.h:384
-replace	job_release_handle	0x801b52d0	none	x0	0	engine::res::HandleJob::ReleaseHandle	void()	libs/include/engine/engine_Resource.h:603
-name	job_release_handle	0x801b52d0	w0	x0	0	engine::res::HandleJob::ReleasesHandle	bool() const	libs/include/engine/engine_Resource.h:595
-replace	job_run_on_thread	0x801aee20	none	x0,x1	0	engine::RunJobOnThread	void(engine::Job &, engine::JobThread &)	libs/include/engine/engine_Job.h:561
+replace	job_is_running_here	0x80b7e970	w0	x0	0	engine::Job::IsRunningHere	bool() const	libs/include/engine/engine_Job.h:309
+name	job_member_group_tell	0x83bb8da0	w0	x0	0	engine::JobMemberGroup::IsMemberGroup	bool() const	libs/include/engine/engine_Job.h:528
+replace	job_member_group_tell	0x83bb8da0	w0	x0,x1	0	engine::JobMemberGroup::Tell	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Job.h:536
+virtual_default	job_on_run_none	0x83bb4540	none	x0	0	engine::PoolJob::DoOnRun	void()	libs/include/engine/engine_Job.h:393
+replace	job_pool_return	0x801b6120	none	x0,x1	0	engine::JobPool::Return	void(engine::PoolJob &)	libs/include/engine/engine_Job.h:425
+replace	job_pool_run	0x801b80a0	none	x0	0	engine::PoolJob::Run	void()	libs/include/engine/engine_Job.h:388
+name	job_pool_run	0x801b80a0	w0	x0	0	engine::PoolJob::RunsPool	bool() const	libs/include/engine/engine_Job.h:397
+guest_call	job_queue_cancel	0x80b24b10	w0	x0,x1,w2	0	engine::res::CancelJob	int(engine::JobQueue *, engine::Job *, bool)	libs/include/engine/engine_Resource.h:1357
+replace	job_queue_from_arg	0x801bca90	w0	x0,x1	0	engine::QueueJob	bool(engine::Job &, engine::JobArg &)	libs/include/engine/engine_Job.h:557
+virtual_default	job_queue_lock_own	0x8071e270	none	x0	0	engine::JobQueue::Lock	void()	libs/include/engine/engine_Job.h:180
+replace	job_queue_lock_own	0x8071e270	none	x0	0	engine::JobQueue::LockOwn	void()	libs/include/engine/engine_Job.h:184
+guest_call	job_queue_move_job	0x8071de80	none	x0,x1,w2	0	engine::res::MoveJob	void(engine::JobQueue *, engine::Job *, unsigned char)	libs/include/engine/engine_Resource.h:1397
+replace	job_queue_move_level	0x836e8be0	none	x0,x1,w2	0	engine::JobQueue::MoveLevel	void(bool *, int)	libs/include/engine/engine_Job.h:198
+replace	job_queue_on_ran	0x801be400	none	x0,x1,w2,x3	0	engine::JobQueue::OnJobRan	void(bool *, unsigned char, const engine::JobThread *)	libs/include/engine/engine_Job.h:219
+replace	job_queue_on_taken	0x801bf640	none	x0,x1,x2,x3,x4	0	engine::JobQueue::OnJobTaken	void(bool *, int *, engine::Job *, const engine::JobThread *)	libs/include/engine/engine_Job.h:215
+replace	job_queue_push	0x801b5b60	w0	x0,x1	0	engine::JobQueue::Push	bool(const engine::JobPush &)	libs/include/engine/engine_Job.h:192
+replace	job_queue_signal	0x80036550	none	x0	0	engine::JobQueue::Signal	void()	libs/include/engine/engine_Job.h:195
+replace	job_queue_submit	0x801b5590	none	x0,x1	0	engine::SubmitJob	void(engine::JobPool *, engine::JobSubmit &)	libs/include/engine/engine_Job.h:554
+replace	job_queue_take	0x801bf890	none	x0,x1,x2	0	engine::JobQueue::TakeJob	void(engine::Job **, const engine::JobThread *)	libs/include/engine/engine_Job.h:211
+virtual_default	job_queue_unlock_own	0x8071e260	none	x0	0	engine::JobQueue::Unlock	void()	libs/include/engine/engine_Job.h:182
+replace	job_queue_unlock_own	0x8071e260	none	x0	0	engine::JobQueue::UnlockOwn	void()	libs/include/engine/engine_Job.h:186
+replace	job_queue_wake_thread_at	0x801be320	none	x0,w1,x2	0	engine::JobQueue::WakeThreadAt	void(unsigned int, const engine::JobThread *)	libs/include/engine/engine_Job.h:207
+replace	job_queue_wake_thread_index	0x801c2630	none	x0,x1,w2,x3	0	engine::JobQueue::WakeThread	void(engine::JobThread *, int, const engine::JobThread *)	libs/include/engine/engine_Job.h:205
+replace	job_queue_wake_threads	0x801bf3f0	none	x0,w1,x2	0	engine::JobQueue::WakeThreads	void(signed char, const engine::JobThread *)	libs/include/engine/engine_Job.h:200
+replace	job_release	0x8002f420	none	x0	0	engine::PoolJob::Release	void()	libs/include/engine/engine_Job.h:383
+replace	job_release_handle	0x801b52d0	none	x0	0	engine::res::HandleJob::ReleaseHandle	void()	libs/include/engine/engine_Resource.h:602
+name	job_release_handle	0x801b52d0	w0	x0	0	engine::res::HandleJob::ReleasesHandle	bool() const	libs/include/engine/engine_Resource.h:594
+replace	job_run_on_thread	0x801aee20	none	x0,x1	0	engine::RunJobOnThread	void(engine::Job &, engine::JobThread &)	libs/include/engine/engine_Job.h:560
 name	job_scheduler_sibling	0x80083580	w0	x0	0	gsys::LayerJob::IsLayerJob	bool() const	libs/include/gsys/gsys_FrameRecording.h:28
 replace	job_scheduler_sibling	0x80083580	none	x0	0	gsys::LayerJob::Run	void()	libs/include/gsys/gsys_FrameRecording.h:26
-replace	job_settle	0x836e9bf0	none	x0	0	engine::Job::Settle	void()	libs/include/engine/engine_Job.h:308
-replace	job_settle_ticket	0x836e9890	none	x0	0	engine::PoolJob::SettleTicket	void()	libs/include/engine/engine_Job.h:387
-name	job_settle_ticket	0x836e9890	w0	x0	0	engine::PoolJob::SettlesTicket	bool() const	libs/include/engine/engine_Job.h:400
-virtual_default	job_tell_group	0x836e9e40	none	x0	0	engine::Job::DoInvoke	void()	libs/include/engine/engine_Job.h:287
-replace	job_tell_group	0x836e9e40	none	x0	0	engine::Job::TellGroup	void()	libs/include/engine/engine_Job.h:290
-replace	job_thread_is_wakeable	0x801c26c0	w0	x0	0	engine::JobThread::IsWakeable	bool() const	libs/include/engine/engine_Job.h:104
-replace	job_wait	0x80036920	none	x0	0	engine::WaitJob	void(engine::Job &)	libs/include/engine/engine_Job.h:364
+replace	job_settle	0x836e9bf0	none	x0	0	engine::Job::Settle	void()	libs/include/engine/engine_Job.h:307
+replace	job_settle_ticket	0x836e9890	none	x0	0	engine::PoolJob::SettleTicket	void()	libs/include/engine/engine_Job.h:386
+name	job_settle_ticket	0x836e9890	w0	x0	0	engine::PoolJob::SettlesTicket	bool() const	libs/include/engine/engine_Job.h:399
+virtual_default	job_tell_group	0x836e9e40	none	x0	0	engine::Job::DoInvoke	void()	libs/include/engine/engine_Job.h:286
+replace	job_tell_group	0x836e9e40	none	x0	0	engine::Job::TellGroup	void()	libs/include/engine/engine_Job.h:289
+replace	job_thread_is_wakeable	0x801c26c0	w0	x0	0	engine::JobThread::IsWakeable	bool() const	libs/include/engine/engine_Job.h:103
+replace	job_wait	0x80036920	none	x0	0	engine::WaitJob	void(engine::Job &)	libs/include/engine/engine_Job.h:363
 replace	jobs_begin_list	0x834c0660	w0	x0,x1,w2,w3	0	agl::GpuJobs::BeginList	int(agl::DrawHolder &, unsigned int, int)	libs/include/agl/agl_ComputeList.h:100
 virtual_default	layer_3d_delegate_invoke	0x8006f8b0	none	x0,x1	0	agl::lyr::LayerItemCall::Invoke	void(agl::lyr::LayerStep &)	libs/include/agl/agl_Layer.h:71
 replace	layer_3d_delegate_invoke	0x8006f8b0	none	x0,x1	0	agl::lyr::LayerItemCall::InvokeMethod	void(agl::lyr::LayerStep &)	libs/include/agl/agl_Layer.h:73
@@ -284,79 +284,79 @@ name	render_target_depth_texture_changed	0x80264bb0	w0	x0	0	agl::RenderTargetDep
 name	render_target_depth_view_update	0x8025d9f0	w0	x0	0	agl::RenderTargetDepth::HasOwnViewUpdate	bool() const	libs/include/agl/agl_RenderTarget.h:79
 replace	report_reader_a	0x80365f00	none	x0	0	agl::DepthBufferEx::ReadDepthGrid	void()	libs/include/agl/agl_OcclusionDepth.h:332
 guest_call	res_effect_model_request	0x83b50540	x0	x0,x1,x2,x3,w4	0	gsys::RequestEffectModel	const gsys::EffectModelResource *(void *, const char *, const char *, const char *, bool)	libs/include/gsys/gsys_VfxModelRenderer.h:30
-replace	res_extension_find	0x836e0860	x0	x0,x1,x2	0	engine::res::FindExtension	engine::res::ExtensionEntry *(engine::res::ExtensionTable *, const sead::SafeString *, const sead::SafeString *)	libs/include/engine/engine_Resource.h:1329
-replace	res_factories_rebuild	0x836e2190	none	x0	0	engine::res::RebuildFactories	void(engine::res::FactoryTable *)	libs/include/engine/engine_Resource.h:883
-replace	res_factory_find	0x8070ac00	x0	x0,x1	0	engine::res::FindFactory	const engine::res::FactoryEntry *(engine::res::FactoryTable *, const sead::SafeString *)	libs/include/engine/engine_Resource.h:886
-guest_call	res_pack_name_get	0x836d7e80	w0	x0,x1	0	engine::res::GetPackName	bool(sead::SafeString *, const engine::res::Handle *)	libs/include/engine/engine_Resource.h:1402
-guest_call	res_pack_path_make	0x836dcb50	none	x0,x1,x2	0	engine::res::MakePackPath	void(engine::res::ResourceMgr *, engine::res::PathBuffer *, const sead::SafeString *)	libs/include/engine/engine_Resource.h:1404
-guest_call	res_pack_skip_check	0x836decd0	none	x0,x1,x2	0	engine::res::CheckPackSkip	void(void *, engine::res::PackSkip *, const sead::SafeString *)	libs/include/engine/engine_Resource.h:1400
-replace	resource_count_ring_drain	0x81144d30	w0	x0	0	engine::res::DrainResourceCountRing	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Resource.h:1343
-replace	resource_file_size_table_find	0x836e3d30	w0	x0,x1	0	engine::res::FileSizeTable::Find	int(const char *const *) const	libs/include/engine/engine_Resource.h:1010
-replace	resource_handle_is_failed	0x80717dd0	w0	x0	0	engine::res::Handle::IsFailed	bool() const	libs/include/engine/engine_Resource.h:257
-replace	resource_handle_is_load_done	0x836d7aa0	w0	x0	0	engine::res::Handle::IsLoadDone	bool() const	libs/include/engine/engine_Resource.h:255
-replace	resource_handle_is_ready	0x801b13c0	w0	x0	0	engine::res::Handle::IsReady	bool() const	libs/include/engine/engine_Resource.h:259
-replace	resource_handle_report	0x80387ce0	none	x0	0	engine::res::Handle::ReportStatus	void()	libs/include/engine/engine_Resource.h:261
-replace	resource_handle_take_failure	0x81038b90	none	x0	0	engine::res::Handle::TakeFailure	void()	libs/include/engine/engine_Resource.h:263
-replace	resource_handle_unload	0x801b4090	none	x0	0	engine::res::Handle::Unload	void()	libs/include/engine/engine_Resource.h:275
-replace	resource_handle_update	0x80383bc0	w0	x0,x1	0	engine::res::Handle::Update	bool(engine::res::UnitHeap *)	libs/include/engine/engine_Resource.h:253
-replace	resource_handle_wait_load	0x8080c610	w0	x0	0	engine::res::Handle::WaitLoad	bool()	libs/include/engine/engine_Resource.h:273
-replace	resource_listener_find_source	0x83badcb0	x0	x0,x1	0	engine::res::ResourceListener::FindOwnSource	engine::res::ResourceSource *(const engine::res::SourceQuery &) const	libs/include/engine/engine_Resource.h:1287
-virtual_default	resource_listener_find_source	0x83badcb0	x0	x0,x1	0	engine::res::ResourceListener::FindSource	engine::res::ResourceSource *(const engine::res::SourceQuery &) const	libs/include/engine/engine_Resource.h:1284
-name	resource_load_group_tell	0x801b9180	w0	x0	0	engine::ResourceLoadGroup::IsResourceLoadGroup	bool() const	libs/include/engine/engine_Job.h:545
-replace	resource_load_group_tell	0x801b9180	w0	x0,x1	0	engine::ResourceLoadGroup::Tell	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Job.h:549
-replace	resource_mgr_allocate_unit	0x801ae480	x0	x0,x1	0	engine::res::ResourceMgr::AllocateUnit	engine::res::ResourceUnit *(const engine::res::UnitAllocArg &)	libs/include/engine/engine_Resource.h:1109
-replace	resource_mgr_allocate_unit_memory	0x801b6d70	x0	x0,x1	0	engine::res::ResourceMgr::AllocateUnitMemory	sead::Heap *(const engine::res::UnitMemoryDesc &)	libs/include/engine/engine_Resource.h:1150
-replace	resource_mgr_cache_unit	0x801bd480	none	x0,x1	0	engine::res::ResourceMgr::CacheUnit	void(engine::res::ResourceUnit &)	libs/include/engine/engine_Resource.h:1105
-replace	resource_mgr_clear_caches	0x836db580	w0	x0,x1	0	engine::res::ResourceMgr::ClearCaches	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Resource.h:1127
-replace	resource_mgr_count_queued	0x801adae0	w0	x0	0	engine::res::ResourceMgr::CountQueuedUnits	bool()	libs/include/engine/engine_Resource.h:1117
-replace	resource_mgr_discard_unit	0x836dca10	none	x0,x1	0	engine::res::ResourceMgr::DiscardUnit	void(engine::res::ResourceUnit **)	libs/include/engine/engine_Resource.h:1103
-replace	resource_mgr_drain_free_units	0x801b4630	none	x0	0	engine::res::ResourceMgr::DrainFreeUnits	void()	libs/include/engine/engine_Resource.h:1130
-replace	resource_mgr_fill_request	0x836dc5b0	none	x0,x1,x2,x3,x4,w5	0	engine::res::ResourceMgr::FillRequest	void(engine::res::FileLoadArg &, engine::res::ResourceMgr **, const sead::SafeString &, const engine::res::LoadArg *, bool)	libs/include/engine/engine_Resource.h:1093
-replace	resource_mgr_find_file_size	0x801b6340	none	x0,x1,x2	0	engine::res::ResourceMgr::FindFileSize	void(engine::res::FileSizeHit *, const engine::res::FileSizeQuery &)	libs/include/engine/engine_Resource.h:1146
-replace	resource_mgr_find_unit_table	0x836dc260	w0	x0,x1	0	engine::res::ResourceMgr::FindUnitTableIndex	int(const char *const *) const	libs/include/engine/engine_Resource.h:1136
-replace	resource_mgr_prepare_unit_load	0x801b6840	w0	x0	0	engine::res::PrepareResourceUnitLoad	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Resource.h:1345
-replace	resource_mgr_queue_count	0x803875b0	none	x0,x1	0	engine::res::ResourceMgr::QueueCount	void(engine::res::ResourceUnit &)	libs/include/engine/engine_Resource.h:1096
-replace	resource_mgr_queue_unit_release	0x801bc650	none	x0,x1	0	engine::res::QueueUnitRelease	void(engine::res::ResourceMgr &, engine::res::ResourceUnit &)	libs/include/engine/engine_Resource.h:1348
-replace	resource_mgr_release_unit	0x80387170	none	x0,x1	0	engine::res::ResourceMgr::ReleaseUnit	void(engine::res::Handle &)	libs/include/engine/engine_Resource.h:1098
-replace	resource_mgr_release_unit_of	0x801adf90	none	x0,x1	0	engine::res::ResourceMgr::ReleaseUnit	void(engine::res::ResourceUnit &)	libs/include/engine/engine_Resource.h:1111
-replace	resource_mgr_request	0x80383e80	w0	x0,x1,x2,x3	0	engine::res::ResourceMgr::RequestLoad	int(engine::res::Handle &, const sead::SafeString &, const engine::res::LoadArg *)	libs/include/engine/engine_Resource.h:1090
-replace	resource_mgr_run_load_job	0x836db800	w0	x0,x1	0	engine::res::ResourceMgr::RunLoadJob	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Resource.h:1123
-replace	resource_mgr_submit_unloads	0x801c0500	none	x0	0	engine::res::ResourceMgr::SubmitUnloads	void()	libs/include/engine/engine_Resource.h:1133
+replace	res_extension_find	0x836e0860	x0	x0,x1,x2	0	engine::res::FindExtension	engine::res::ExtensionEntry *(engine::res::ExtensionTable *, const sead::SafeString *, const sead::SafeString *)	libs/include/engine/engine_Resource.h:1328
+replace	res_factories_rebuild	0x836e2190	none	x0	0	engine::res::RebuildFactories	void(engine::res::FactoryTable *)	libs/include/engine/engine_Resource.h:882
+replace	res_factory_find	0x8070ac00	x0	x0,x1	0	engine::res::FindFactory	const engine::res::FactoryEntry *(engine::res::FactoryTable *, const sead::SafeString *)	libs/include/engine/engine_Resource.h:885
+guest_call	res_pack_name_get	0x836d7e80	w0	x0,x1	0	engine::res::GetPackName	bool(sead::SafeString *, const engine::res::Handle *)	libs/include/engine/engine_Resource.h:1401
+guest_call	res_pack_path_make	0x836dcb50	none	x0,x1,x2	0	engine::res::MakePackPath	void(engine::res::ResourceMgr *, engine::res::PathBuffer *, const sead::SafeString *)	libs/include/engine/engine_Resource.h:1403
+guest_call	res_pack_skip_check	0x836decd0	none	x0,x1,x2	0	engine::res::CheckPackSkip	void(void *, engine::res::PackSkip *, const sead::SafeString *)	libs/include/engine/engine_Resource.h:1399
+replace	resource_count_ring_drain	0x81144d30	w0	x0	0	engine::res::DrainResourceCountRing	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Resource.h:1342
+replace	resource_file_size_table_find	0x836e3d30	w0	x0,x1	0	engine::res::FileSizeTable::Find	int(const char *const *) const	libs/include/engine/engine_Resource.h:1009
+replace	resource_handle_is_failed	0x80717dd0	w0	x0	0	engine::res::Handle::IsFailed	bool() const	libs/include/engine/engine_Resource.h:256
+replace	resource_handle_is_load_done	0x836d7aa0	w0	x0	0	engine::res::Handle::IsLoadDone	bool() const	libs/include/engine/engine_Resource.h:254
+replace	resource_handle_is_ready	0x801b13c0	w0	x0	0	engine::res::Handle::IsReady	bool() const	libs/include/engine/engine_Resource.h:258
+replace	resource_handle_report	0x80387ce0	none	x0	0	engine::res::Handle::ReportStatus	void()	libs/include/engine/engine_Resource.h:260
+replace	resource_handle_take_failure	0x81038b90	none	x0	0	engine::res::Handle::TakeFailure	void()	libs/include/engine/engine_Resource.h:262
+replace	resource_handle_unload	0x801b4090	none	x0	0	engine::res::Handle::Unload	void()	libs/include/engine/engine_Resource.h:274
+replace	resource_handle_update	0x80383bc0	w0	x0,x1	0	engine::res::Handle::Update	bool(engine::res::UnitHeap *)	libs/include/engine/engine_Resource.h:252
+replace	resource_handle_wait_load	0x8080c610	w0	x0	0	engine::res::Handle::WaitLoad	bool()	libs/include/engine/engine_Resource.h:272
+replace	resource_listener_find_source	0x83badcb0	x0	x0,x1	0	engine::res::ResourceListener::FindOwnSource	engine::res::ResourceSource *(const engine::res::SourceQuery &) const	libs/include/engine/engine_Resource.h:1286
+virtual_default	resource_listener_find_source	0x83badcb0	x0	x0,x1	0	engine::res::ResourceListener::FindSource	engine::res::ResourceSource *(const engine::res::SourceQuery &) const	libs/include/engine/engine_Resource.h:1283
+name	resource_load_group_tell	0x801b9180	w0	x0	0	engine::ResourceLoadGroup::IsResourceLoadGroup	bool() const	libs/include/engine/engine_Job.h:544
+replace	resource_load_group_tell	0x801b9180	w0	x0,x1	0	engine::ResourceLoadGroup::Tell	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Job.h:548
+replace	resource_mgr_allocate_unit	0x801ae480	x0	x0,x1	0	engine::res::ResourceMgr::AllocateUnit	engine::res::ResourceUnit *(const engine::res::UnitAllocArg &)	libs/include/engine/engine_Resource.h:1108
+replace	resource_mgr_allocate_unit_memory	0x801b6d70	x0	x0,x1	0	engine::res::ResourceMgr::AllocateUnitMemory	sead::Heap *(const engine::res::UnitMemoryDesc &)	libs/include/engine/engine_Resource.h:1149
+replace	resource_mgr_cache_unit	0x801bd480	none	x0,x1	0	engine::res::ResourceMgr::CacheUnit	void(engine::res::ResourceUnit &)	libs/include/engine/engine_Resource.h:1104
+replace	resource_mgr_clear_caches	0x836db580	w0	x0,x1	0	engine::res::ResourceMgr::ClearCaches	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Resource.h:1126
+replace	resource_mgr_count_queued	0x801adae0	w0	x0	0	engine::res::ResourceMgr::CountQueuedUnits	bool()	libs/include/engine/engine_Resource.h:1116
+replace	resource_mgr_discard_unit	0x836dca10	none	x0,x1	0	engine::res::ResourceMgr::DiscardUnit	void(engine::res::ResourceUnit **)	libs/include/engine/engine_Resource.h:1102
+replace	resource_mgr_drain_free_units	0x801b4630	none	x0	0	engine::res::ResourceMgr::DrainFreeUnits	void()	libs/include/engine/engine_Resource.h:1129
+replace	resource_mgr_fill_request	0x836dc5b0	none	x0,x1,x2,x3,x4,w5	0	engine::res::ResourceMgr::FillRequest	void(engine::res::FileLoadArg &, engine::res::ResourceMgr **, const sead::SafeString &, const engine::res::LoadArg *, bool)	libs/include/engine/engine_Resource.h:1092
+replace	resource_mgr_find_file_size	0x801b6340	none	x0,x1,x2	0	engine::res::ResourceMgr::FindFileSize	void(engine::res::FileSizeHit *, const engine::res::FileSizeQuery &)	libs/include/engine/engine_Resource.h:1145
+replace	resource_mgr_find_unit_table	0x836dc260	w0	x0,x1	0	engine::res::ResourceMgr::FindUnitTableIndex	int(const char *const *) const	libs/include/engine/engine_Resource.h:1135
+replace	resource_mgr_prepare_unit_load	0x801b6840	w0	x0	0	engine::res::PrepareResourceUnitLoad	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Resource.h:1344
+replace	resource_mgr_queue_count	0x803875b0	none	x0,x1	0	engine::res::ResourceMgr::QueueCount	void(engine::res::ResourceUnit &)	libs/include/engine/engine_Resource.h:1095
+replace	resource_mgr_queue_unit_release	0x801bc650	none	x0,x1	0	engine::res::QueueUnitRelease	void(engine::res::ResourceMgr &, engine::res::ResourceUnit &)	libs/include/engine/engine_Resource.h:1347
+replace	resource_mgr_release_unit	0x80387170	none	x0,x1	0	engine::res::ResourceMgr::ReleaseUnit	void(engine::res::Handle &)	libs/include/engine/engine_Resource.h:1097
+replace	resource_mgr_release_unit_of	0x801adf90	none	x0,x1	0	engine::res::ResourceMgr::ReleaseUnit	void(engine::res::ResourceUnit &)	libs/include/engine/engine_Resource.h:1110
+replace	resource_mgr_request	0x80383e80	w0	x0,x1,x2,x3	0	engine::res::ResourceMgr::RequestLoad	int(engine::res::Handle &, const sead::SafeString &, const engine::res::LoadArg *)	libs/include/engine/engine_Resource.h:1089
+replace	resource_mgr_run_load_job	0x836db800	w0	x0,x1	0	engine::res::ResourceMgr::RunLoadJob	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Resource.h:1122
+replace	resource_mgr_submit_unloads	0x801c0500	none	x0	0	engine::res::ResourceMgr::SubmitUnloads	void()	libs/include/engine/engine_Resource.h:1132
 guest_call	resource_mgr_update	0x801bfc10	w0	x0	0	hrhost::guest::UpdateResourceMgr	unsigned int(void *)	hrhost/game_functions.h:38
-replace	resource_pack_load	0x80c7b180	x0	x0,x1,x2,x3	0	engine::res::LoadPackResource	engine::res::PackResource *(engine::res::Handle &, const sead::SafeString &, const engine::res::LoadArg *, int *)	libs/include/engine/engine_Resource.h:1396
-replace	resource_second_job_of_tag	0x836db430	w0	x0	0	engine::res::RunSecondJobOfTag	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Resource.h:1362
-replace	resource_source_clear_cache	0x80fcabe0	w0	x0,w1	0	engine::res::ResourceSource::ClearCache	int(int)	libs/include/engine/engine_Resource.h:179
-replace	resource_source_make_allocator	0x836d5cd0	x0	x0,w1,x2,x3,w4,x5	0	engine::res::ResourceSource::MakeAllocator	sead::Heap *(unsigned char, unsigned long, const sead::SafeString *, int, engine::res::ResourceUnit *)	libs/include/engine/engine_Resource.h:187
-replace	resource_source_reclaim	0x836d5f30	w0	x0,x1	0	engine::res::ResourceSource::Reclaim	bool(unsigned long)	libs/include/engine/engine_Resource.h:190
-replace	resource_source_release_allocator	0x836d6160	none	x0,x1,x2	0	engine::res::ResourceSource::ReleaseAllocator	void(sead::Heap **, engine::res::ResourceUnit *)	libs/include/engine/engine_Resource.h:182
-replace	resource_ticket_release	0x80d99030	none	x0	0	engine::JobTicket::Release	void()	libs/include/engine/engine_Job.h:452
-replace	resource_ticket_wait	0x8071e280	none	x0	0	engine::JobTicket::Wait	void()	libs/include/engine/engine_Job.h:448
-replace	resource_ticket_wait_done	0x801b27a0	w0	x0	0	engine::JobTicket::WaitDone	bool()	libs/include/engine/engine_Job.h:450
-replace	resource_unit_change_holders	0x801b50c0	w0	x0,w1	0	engine::res::ChangeUnitHolders	bool(engine::res::ResourceUnit &, int)	libs/include/engine/engine_Resource.h:1341
-replace	resource_unit_count_memory	0x801b6540	none	x0	0	engine::res::ResourceUnit::CountMemory	void()	libs/include/engine/engine_Resource.h:417
-replace	resource_unit_count_queued	0x81144f10	w0	x0	0	engine::res::ResourceUnit::CountQueued	bool()	libs/include/engine/engine_Resource.h:420
-replace	resource_unit_find_file	0x801b23b0	w0	x0	0	engine::res::ResourceUnit::FindFile	bool()	libs/include/engine/engine_Resource.h:450
-replace	resource_unit_find_or_allocate	0x801bb8e0	w0	x0,x1	0	engine::res::UnitTable::FindOrAllocate	int(engine::res::UnitRequest &)	libs/include/engine/engine_Resource.h:327
-replace	resource_unit_finish	0x80387710	none	x0,x1	0	engine::res::Handle::FinishUnit	void(engine::res::UnitHeap *)	libs/include/engine/engine_Resource.h:266
-replace	resource_unit_leave_tree_if_unheld	0x801b90b0	w0	x0	0	engine::res::ResourceUnit::LeaveTreeIfUnheld	bool()	libs/include/engine/engine_Resource.h:436
-replace	resource_unit_load	0x801b7d30	w0	x0,x1	0	engine::res::ResourceUnit::Load	bool(const engine::res::LoadArg *)	libs/include/engine/engine_Resource.h:455
-code	resource_unit_load_of_tag	0x80d5ba70	w0	x0	0	engine::RunGroupFunction	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Job.h:578
-replace	resource_unit_make	0x836e50d0	w0	x0,x1	0	engine::res::ResourceUnit::Make	bool(engine::res::UnitHeap *)	libs/include/engine/engine_Resource.h:408
-replace	resource_unit_pool_take	0x801aef70	x0	x0	0	engine::res::UnitPool::Take	engine::res::ResourceUnit *()	libs/include/engine/engine_Resource.h:753
-replace	resource_unit_queue_release	0x836e4a50	none	x0,x1,x2	0	engine::res::ResourceUnit::QueueRelease	void(engine::JobDoneResult &, const engine::JobDoneMessage &)	libs/include/engine/engine_Resource.h:397
-replace	resource_unit_raise_priority	0x836e6350	none	x0,x1,x2,w3	0	engine::res::ResourceUnit::RaisePriority	void(engine::JobQueue *, engine::JobQueue *, unsigned char)	libs/include/engine/engine_Resource.h:389
-replace	resource_unit_read_file_size	0x801b61a0	x0	x0	0	engine::res::ResourceUnit::ReadFileSize	unsigned long()	libs/include/engine/engine_Resource.h:447
-replace	resource_unit_release	0x836e48f0	none	x0	0	engine::res::ResourceUnit::Release	void()	libs/include/engine/engine_Resource.h:395
-code	resource_unit_release_run	0x801b2a00	w0	x0,x1	0	engine::RunGroupMember	bool(void *, engine::JobRunMessage::Info &)	libs/include/engine/engine_Job.h:581
-replace	resource_unit_ring_pop	0x801ae2a0	x0	x0,x1,w2	0	engine::res::UnitRing::Pop	unsigned long(int *, bool)	libs/include/engine/engine_Resource.h:733
-replace	resource_unit_ring_push	0x801bd840	w0	x0,x1,w2	0	engine::res::UnitRing::Push	bool(unsigned long, bool)	libs/include/engine/engine_Resource.h:730
-replace	resource_unit_run_second_job	0x836e6ca0	w0	x0	0	engine::res::ResourceUnit::RunSecondJob	bool()	libs/include/engine/engine_Resource.h:411
-replace	resource_unit_submit_second	0x836e4f20	none	x0,w1,w2,x3	0	engine::res::ResourceUnit::SubmitSecondJob	void(unsigned char, bool, const engine::res::Handle *)	libs/include/engine/engine_Resource.h:384
-replace	resource_unit_take_back	0x801bc280	w0	x0	0	engine::res::ResourceUnit::TakeBack	bool()	libs/include/engine/engine_Resource.h:393
-replace	resource_unit_take_heap	0x836e4b00	none	x0,w1,x2,x3	0	engine::res::ResourceUnit::TakeHeap	void(unsigned char, engine::res::UnitHeap *, const engine::res::Handle *)	libs/include/engine/engine_Resource.h:387
-replace	resource_unit_teardown	0x801b71b0	w0	x0	0	engine::res::ResourceUnit::Teardown	bool()	libs/include/engine/engine_Resource.h:433
-replace	resource_unit_try_paths	0x836e5fe0	none	x0,x1,w2,x3	0	engine::res::ResourceUnit::TryPaths	void(engine::res::PathString &, bool, engine::res::UnitPathCall &)	libs/include/engine/engine_Resource.h:444
-replace	resource_unit_unload	0x801bdae0	w0	x0	0	engine::res::ResourceUnit::UnloadResource	bool()	libs/include/engine/engine_Resource.h:428
+replace	resource_pack_load	0x80c7b180	x0	x0,x1,x2,x3	0	engine::res::LoadPackResource	engine::res::PackResource *(engine::res::Handle &, const sead::SafeString &, const engine::res::LoadArg *, int *)	libs/include/engine/engine_Resource.h:1395
+replace	resource_second_job_of_tag	0x836db430	w0	x0	0	engine::res::RunSecondJobOfTag	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Resource.h:1361
+replace	resource_source_clear_cache	0x80fcabe0	w0	x0,w1	0	engine::res::ResourceSource::ClearCache	int(int)	libs/include/engine/engine_Resource.h:178
+replace	resource_source_make_allocator	0x836d5cd0	x0	x0,w1,x2,x3,w4,x5	0	engine::res::ResourceSource::MakeAllocator	sead::Heap *(unsigned char, unsigned long, const sead::SafeString *, int, engine::res::ResourceUnit *)	libs/include/engine/engine_Resource.h:186
+replace	resource_source_reclaim	0x836d5f30	w0	x0,x1	0	engine::res::ResourceSource::Reclaim	bool(unsigned long)	libs/include/engine/engine_Resource.h:189
+replace	resource_source_release_allocator	0x836d6160	none	x0,x1,x2	0	engine::res::ResourceSource::ReleaseAllocator	void(sead::Heap **, engine::res::ResourceUnit *)	libs/include/engine/engine_Resource.h:181
+replace	resource_ticket_release	0x80d99030	none	x0	0	engine::JobTicket::Release	void()	libs/include/engine/engine_Job.h:451
+replace	resource_ticket_wait	0x8071e280	none	x0	0	engine::JobTicket::Wait	void()	libs/include/engine/engine_Job.h:447
+replace	resource_ticket_wait_done	0x801b27a0	w0	x0	0	engine::JobTicket::WaitDone	bool()	libs/include/engine/engine_Job.h:449
+replace	resource_unit_change_holders	0x801b50c0	w0	x0,w1	0	engine::res::ChangeUnitHolders	bool(engine::res::ResourceUnit &, int)	libs/include/engine/engine_Resource.h:1340
+replace	resource_unit_count_memory	0x801b6540	none	x0	0	engine::res::ResourceUnit::CountMemory	void()	libs/include/engine/engine_Resource.h:416
+replace	resource_unit_count_queued	0x81144f10	w0	x0	0	engine::res::ResourceUnit::CountQueued	bool()	libs/include/engine/engine_Resource.h:419
+replace	resource_unit_find_file	0x801b23b0	w0	x0	0	engine::res::ResourceUnit::FindFile	bool()	libs/include/engine/engine_Resource.h:449
+replace	resource_unit_find_or_allocate	0x801bb8e0	w0	x0,x1	0	engine::res::UnitTable::FindOrAllocate	int(engine::res::UnitRequest &)	libs/include/engine/engine_Resource.h:326
+replace	resource_unit_finish	0x80387710	none	x0,x1	0	engine::res::Handle::FinishUnit	void(engine::res::UnitHeap *)	libs/include/engine/engine_Resource.h:265
+replace	resource_unit_leave_tree_if_unheld	0x801b90b0	w0	x0	0	engine::res::ResourceUnit::LeaveTreeIfUnheld	bool()	libs/include/engine/engine_Resource.h:435
+replace	resource_unit_load	0x801b7d30	w0	x0,x1	0	engine::res::ResourceUnit::Load	bool(const engine::res::LoadArg *)	libs/include/engine/engine_Resource.h:454
+code	resource_unit_load_of_tag	0x80d5ba70	w0	x0	0	engine::RunGroupFunction	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Job.h:577
+replace	resource_unit_make	0x836e50d0	w0	x0,x1	0	engine::res::ResourceUnit::Make	bool(engine::res::UnitHeap *)	libs/include/engine/engine_Resource.h:407
+replace	resource_unit_pool_take	0x801aef70	x0	x0	0	engine::res::UnitPool::Take	engine::res::ResourceUnit *()	libs/include/engine/engine_Resource.h:752
+replace	resource_unit_queue_release	0x836e4a50	none	x0,x1,x2	0	engine::res::ResourceUnit::QueueRelease	void(engine::JobDoneResult &, const engine::JobDoneMessage &)	libs/include/engine/engine_Resource.h:396
+replace	resource_unit_raise_priority	0x836e6350	none	x0,x1,x2,w3	0	engine::res::ResourceUnit::RaisePriority	void(engine::JobQueue *, engine::JobQueue *, unsigned char)	libs/include/engine/engine_Resource.h:388
+replace	resource_unit_read_file_size	0x801b61a0	x0	x0	0	engine::res::ResourceUnit::ReadFileSize	unsigned long()	libs/include/engine/engine_Resource.h:446
+replace	resource_unit_release	0x836e48f0	none	x0	0	engine::res::ResourceUnit::Release	void()	libs/include/engine/engine_Resource.h:394
+code	resource_unit_release_run	0x801b2a00	w0	x0,x1	0	engine::RunGroupMember	bool(void *, engine::JobRunMessage::Info &)	libs/include/engine/engine_Job.h:580
+replace	resource_unit_ring_pop	0x801ae2a0	x0	x0,x1,w2	0	engine::res::UnitRing::Pop	unsigned long(int *, bool)	libs/include/engine/engine_Resource.h:732
+replace	resource_unit_ring_push	0x801bd840	w0	x0,x1,w2	0	engine::res::UnitRing::Push	bool(unsigned long, bool)	libs/include/engine/engine_Resource.h:729
+replace	resource_unit_run_second_job	0x836e6ca0	w0	x0	0	engine::res::ResourceUnit::RunSecondJob	bool()	libs/include/engine/engine_Resource.h:410
+replace	resource_unit_submit_second	0x836e4f20	none	x0,w1,w2,x3	0	engine::res::ResourceUnit::SubmitSecondJob	void(unsigned char, bool, const engine::res::Handle *)	libs/include/engine/engine_Resource.h:383
+replace	resource_unit_take_back	0x801bc280	w0	x0	0	engine::res::ResourceUnit::TakeBack	bool()	libs/include/engine/engine_Resource.h:392
+replace	resource_unit_take_heap	0x836e4b00	none	x0,w1,x2,x3	0	engine::res::ResourceUnit::TakeHeap	void(unsigned char, engine::res::UnitHeap *, const engine::res::Handle *)	libs/include/engine/engine_Resource.h:386
+replace	resource_unit_teardown	0x801b71b0	w0	x0	0	engine::res::ResourceUnit::Teardown	bool()	libs/include/engine/engine_Resource.h:432
+replace	resource_unit_try_paths	0x836e5fe0	none	x0,x1,w2,x3	0	engine::res::ResourceUnit::TryPaths	void(engine::res::PathString &, bool, engine::res::UnitPathCall &)	libs/include/engine/engine_Resource.h:443
+replace	resource_unit_unload	0x801bdae0	w0	x0	0	engine::res::ResourceUnit::UnloadResource	bool()	libs/include/engine/engine_Resource.h:427
 replace	sampler_desc_register	0x802a6e80	w0	x0,x1,x2	0	agl::RegisterSampler	unsigned short(agl::RenderManager &, const agl::SamplerDesc &, const char *)	libs/include/agl/agl_TextureSampling.h:15
 replace	sampler_release	0x802a6cc0	none	x0	0	agl::ReleaseSampler	void(short &)	libs/include/agl/agl_TextureSampling.h:19
 replace	scene_fluid_push_collider	0x831e4a50	none	x0,x1,x2,x3,w4,s0	0	gsys::PushFluidCollider	void(gsys::EnvFluid &, const nn::util::Float3 &, const nn::util::Float3 &, const nn::util::Float3 &, bool, float)	libs/include/gsys/gsys_PushQueues.h:148
@@ -379,7 +379,7 @@ name	sead_delegate_dummy_is_no_dummy_c	0x835c3be0	w0	x0	0	engine::DummyFunctionC
 guest_call	sead_disposer_construct	0x80fb4290	none	x0,x1,w2	0	hrhost::guest::ConstructDisposer	void(void *, sead::Heap *, unsigned int)	hrhost/game_functions.h:35
 guest_call	sead_disposer_destruct	0x80ed9bf0	none	x0	0	agl::DestroyDisposer	void(void *)	libs/include/agl/agl_TextureData.h:457
 guest_call	sead_exp_heap_create	0x809df700	x0	x0,x1,x2,w3,w4,w5	0	agl::CreateExpHeap	sead::Heap *(unsigned long, const sead::SafeString &, sead::Heap *, int, int, bool)	libs/include/agl/agl_TexResMgr.h:563
-guest_call	sead_exp_heap_create_b	0x809df710	x0	x0,x1,x2,w3,w4,w5	0	engine::res::MakeExpHeap	sead::Heap *(unsigned long, const sead::SafeString *, sead::Heap *, int, int, bool)	libs/include/engine/engine_Resource.h:1386
+guest_call	sead_exp_heap_create_b	0x809df710	x0	x0,x1,x2,w3,w4,w5	0	engine::res::MakeExpHeap	sead::Heap *(unsigned long, const sead::SafeString *, sead::Heap *, int, int, bool)	libs/include/engine/engine_Resource.h:1385
 replace	sead_file_device_mgr_find_device	0x809d7b00	x0	x0,x1,x2	0	sead::FileDeviceMgr::FindDeviceFromPath	sead::FileDevice *(const sead::SafeString &, sead::BufferedSafeString *)	libs/include/sead/sead_FileDevice.h:108
 replace	sead_file_device_mgr_get_drive_name	0x809d7c10	w0	x0,x1	0	sead::FileDeviceMgr::GetDriveName	bool(sead::BufferedSafeString *, const sead::SafeString &)	libs/include/sead/sead_FileDevice.h:110
 replace	sead_file_device_mgr_get_path_without_drive	0x80524c50	none	x0,x1	0	sead::FileDeviceMgr::GetPathWithoutDrive	void(sead::BufferedSafeString *, const sead::SafeString &)	libs/include/sead/sead_FileDevice.h:112
@@ -387,11 +387,11 @@ replace	sead_file_device_mgr_try_open	0x809d79d0	x0	x0,x1,x2,w3,w4	0	sead::FileD
 guest_call	sead_file_device_try_close	0x80108c90	w0	x0,x1	0	sead::FileDevice::TryClose	bool(sead::FileHandle *)	libs/include/sead/sead_FileDevice.h:90
 replace	sead_file_device_try_open	0x80108a40	x0	x0,x1,x2,w3,w4	0	sead::FileDevice::TryOpen	sead::FileDevice *(sead::FileHandle *, const sead::SafeString &, int, unsigned int)	libs/include/sead/sead_FileDevice.h:72
 replace	sead_file_handle_get_file_size	0x809d9c50	w0	x0	0	sead::FileHandle::GetFileSize	unsigned int()	libs/include/sead/sead_FileDevice.h:33
-guest_call	sead_frame_heap_create_b	0x809e00b0	x0	x0,x1,x2,w3,w4,w5	0	engine::res::MakeFrameHeap	sead::Heap *(unsigned long, const sead::SafeString *, sead::Heap *, int, int, bool)	libs/include/engine/engine_Resource.h:1388
+guest_call	sead_frame_heap_create_b	0x809e00b0	x0	x0,x1,x2,w3,w4,w5	0	engine::res::MakeFrameHeap	sead::Heap *(unsigned long, const sead::SafeString *, sead::Heap *, int, int, bool)	libs/include/engine/engine_Resource.h:1387
 replace	sead_string_find_index	0x809d78c0	w0	x0,x1	0	sead::SafeString::findIndex	int(const sead::SafeString &) const	libs/include/sead/sead_SafeString.h:61
 replace	sead_szs_decomp_from_device	0x836de2b0	x0	x0,x1,x2,x3,x4,x5	0	sead::SzsDecompressor::TryDecompFromDevice	unsigned char *(const sead::ResourceLoadArg &, engine::res::Resource *, unsigned int *, unsigned int *, bool *)	libs/include/sead/sead_Decompressor.h:220
-virtual_default	sead_thread_send_message	0x801c5ea0	w0	x0,x1,w2	0	engine::JobThread::SendMessage	bool(unsigned long, int)	libs/include/engine/engine_Job.h:107
-replace	sead_thread_send_message	0x801c5ea0	w0	x0,x1,w2	0	engine::JobThread::SendThreadMessage	bool(unsigned long, int)	libs/include/engine/engine_Job.h:111
+virtual_default	sead_thread_send_message	0x801c5ea0	w0	x0,x1,w2	0	engine::JobThread::SendMessage	bool(unsigned long, int)	libs/include/engine/engine_Job.h:106
+replace	sead_thread_send_message	0x801c5ea0	w0	x0,x1,w2	0	engine::JobThread::SendThreadMessage	bool(unsigned long, int)	libs/include/engine/engine_Job.h:110
 guest_call	sead_thread_set_affinity	0x80ed84a0	none	x0,x1	0	agl::SetThreadAffinity	void(void *, const unsigned int &)	libs/include/agl/agl_TexResMgr.h:570
 virtual_default	seq_demo_is_ending	0x82bfe3b0	w0	x0	0	gsys::DemoSequence::IsEnding	bool() const	libs/include/gsys/gsys_SceneResolution.h:19
 replace	shader_params_update	0x80451ba0	none	x0,w1	0	ui2d::ShaderParams::Update	void(int)	libs/include/ui2d/ui2d_Resources.h:115
@@ -485,9 +485,9 @@ replace	texmem_take	0x83537100	x0	x0,x1	0	agl::TextureMemory::Take	agl::TextureM
 replace	texres_acquire	0x8051d560	x0	x0,x1,x2,x3,x4	0	agl::TextureDataMgr::Acquire	agl::TexData *(const agl::TexFileData &, const agl::TexNameKey &, agl::TextureListener *, int *)	libs/include/agl/agl_TextureData.h:341
 replace	texres_anim_texture_release	0x83ad1ea0	none	x0,x1,w2,x3,x4	0	agl::TexResMgr::ReleaseMaterialAnimTexture	void(const agl::ResMaterialAnim *, int, const agl::ResFileTex *, agl::TextureListener *)	libs/include/agl/agl_TexResMgr.h:442
 replace	texres_bind_anim_texture	0x83ad1c90	w0	x0,x1,w2,x3,x4,w5,x6,x7	0	agl::TexResMgr::BindMaterialAnimTexture	unsigned int(const agl::ResMaterialAnim *, int, const agl::ResFileTex *, agl::TextureListener *, unsigned char, unsigned long, unsigned long)	libs/include/agl/agl_TexResMgr.h:435
-replace	texres_handle_release	0x8080b4c0	none	x0	0	engine::res::Handle::Finalize	void()	libs/include/engine/engine_Resource.h:277
+replace	texres_handle_release	0x8080b4c0	none	x0	0	engine::res::Handle::Finalize	void()	libs/include/engine/engine_Resource.h:276
 replace	texres_init	0x809ee0f0	none	x0,x1	0	agl::TexResMgr::Initialize	void(const agl::TexResMgrArg &)	libs/include/agl/agl_TexResMgr.h:445
-replace	texres_load_file	0x801b4260	x0	x0,x1,x2,x3	0	engine::res::Handle::Load	void *(const sead::SafeString &, const engine::res::LoadArg *, int *)	libs/include/engine/engine_Resource.h:251
+replace	texres_load_file	0x801b4260	x0	x0,x1,x2,x3	0	engine::res::Handle::Load	void *(const sead::SafeString &, const engine::res::LoadArg *, int *)	libs/include/engine/engine_Resource.h:250
 guest_call	texres_note_requested_path	0x811552e0	none	x0	0	agl::NoteRequestedPath	void(const sead::SafeString &)	libs/include/agl/agl_TextureRetry.h:33
 replace	texres_release	0x80517d80	w0	x0,x1,x2	0	agl::TextureDataMgr::Release	int(const agl::TexNameKey &, agl::TextureListener *)	libs/include/agl/agl_TextureData.h:344
 replace	texres_retry_thread	0x83ad18e0	none	x0,x1,x2	0	agl::TexResMgr::OnRetryMessage	void(sead::Thread *, long)	libs/include/agl/agl_TexResMgr.h:451
@@ -499,13 +499,13 @@ replace	texture_sampler_show_default	0x802b6720	none	x0	0	agl::TextureSamplerDat
 replace	texture_sampler_update	0x802a6d70	none	x0,w1	0	agl::TextureSamplerData::Update	void(unsigned int)	libs/include/agl/agl_TextureSampling.h:49
 guest_call	texview_info_default	0x807988f0	none	x0	0	nn::gfx::SetTextureViewInfoDefault	void(void *)	libs/include/nn/gfx/gfx_Texture.h:167
 replace	texview_mip_chain_register	0x800662e0	w0	x0,x1,w2,w3	0	agl::BindImage	bool(agl::TextureImage &, agl::DrawHolder &, unsigned int, int)	libs/include/agl/agl_TextureSampling.h:103
-replace	thread_context_get	0x801b3f60	x0	x0	0	engine::res::GetThreadContext	void *(engine::res::ThreadContextTable *)	libs/include/engine/engine_Resource.h:1336
-guest_call	thread_context_make	0x80dbd050	x0	x0,x1,w2	0	engine::res::MakeThreadContext	void *(engine::res::ThreadContextTable *, unsigned long, bool)	libs/include/engine/engine_Resource.h:1355
-replace	thread_general_format_calc	0x836e9140	none	x0,x1	0	engine::JobThread::Calc	void(unsigned long)	libs/include/engine/engine_Job.h:100
-replace	thread_pack_release	0x801b2640	none	x0	0	engine::res::ReleaseThreadPack	void(engine::res::ThreadContextTable *const *)	libs/include/engine/engine_Resource.h:1360
-replace	thread_pack_scope_enter	0x8080bec0	none	x0,x1	0	engine::res::ThreadPackScope::Enter	void(const engine::res::Handle *)	libs/include/engine/engine_Resource.h:1372
-replace	thread_pack_scope_leave	0x8080bdf0	none	x0	0	engine::res::ThreadPackScope::Leave	void()	libs/include/engine/engine_Resource.h:1375
-replace	thread_resource_calc	0x801be6e0	none	x0,x1	0	engine::ResourceThread::Calc	void(unsigned long)	libs/include/engine/engine_Job.h:146
+replace	thread_context_get	0x801b3f60	x0	x0	0	engine::res::GetThreadContext	void *(engine::res::ThreadContextTable *)	libs/include/engine/engine_Resource.h:1335
+guest_call	thread_context_make	0x80dbd050	x0	x0,x1,w2	0	engine::res::MakeThreadContext	void *(engine::res::ThreadContextTable *, unsigned long, bool)	libs/include/engine/engine_Resource.h:1354
+replace	thread_general_format_calc	0x836e9140	none	x0,x1	0	engine::JobThread::Calc	void(unsigned long)	libs/include/engine/engine_Job.h:99
+replace	thread_pack_release	0x801b2640	none	x0	0	engine::res::ReleaseThreadPack	void(engine::res::ThreadContextTable *const *)	libs/include/engine/engine_Resource.h:1359
+replace	thread_pack_scope_enter	0x8080bec0	none	x0,x1	0	engine::res::ThreadPackScope::Enter	void(const engine::res::Handle *)	libs/include/engine/engine_Resource.h:1371
+replace	thread_pack_scope_leave	0x8080bdf0	none	x0	0	engine::res::ThreadPackScope::Leave	void()	libs/include/engine/engine_Resource.h:1374
+replace	thread_resource_calc	0x801be6e0	none	x0,x1	0	engine::ResourceThread::Calc	void(unsigned long)	libs/include/engine/engine_Job.h:145
 guest_call	thread_sead_construct	0x8069dbe0	none	x0,x1,x2,w3,w4,x5,w6,w7	0	agl::ConstructThread	void(void *, const sead::SafeString &, sead::Heap *, int, int, long, int, int)	libs/include/agl/agl_TexResMgr.h:567
 name	ubo_alignment_get	0x8002a580	w0	x0	0	agl::UniformBlock::HasUniformAlignment	bool() const	libs/include/agl/agl_DrawContext.h:327
 replace	ubo_env_block_write	0x808a3050	none	x0,w1	0	gsys::RmViewRecord::WriteEnvBlock	void(int)	libs/include/gsys/gsys_Env.h:1636
@@ -532,8 +532,8 @@ replace	ui_scratch_empty	0x8156ab70	none	x0	0	ui2d::ConstantMemory::Scratch::Emp
 replace	ui_text_glyphs	0x81532340	none	x0,x1	0	ui2d::TextGlyphs::Write	void(ui2d::ConstantRing &)	libs/include/ui2d/ui2d_TextBox.h:41
 replace	ui_view_constants	0x802f2ba0	none	x0,x1	0	ui2d::View::WriteConstants	void(ui2d::ConstantRing &)	libs/include/ui2d/ui2d_View.h:25
 name	uniform_block_bind	0x8353e5d0	w0	x0	0	agl::UniformBlock::HasUniformBind	bool() const	libs/include/agl/agl_DrawContext.h:328
-replace	unit_tree_erase	0x801bb5c0	none	x0,x1,x2	0	engine::res::EraseUnitNode	void(sead::TreeNode **, engine::res::UnitTreeNode *, engine::res::UnitTree **)	libs/include/engine/engine_Resource.h:1333
-replace	unit_tree_insert	0x836e3080	none	x0,x1,x2	0	engine::res::InsertUnitNode	void(sead::TreeNode **, engine::res::UnitTreeNode *, engine::res::UnitTree **)	libs/include/engine/engine_Resource.h:1326
+replace	unit_tree_erase	0x801bb5c0	none	x0,x1,x2	0	engine::res::EraseUnitNode	void(sead::TreeNode **, engine::res::UnitTreeNode *, engine::res::UnitTree **)	libs/include/engine/engine_Resource.h:1332
+replace	unit_tree_insert	0x836e3080	none	x0,x1,x2	0	engine::res::InsertUnitNode	void(sead::TreeNode **, engine::res::UnitTreeNode *, engine::res::UnitTree **)	libs/include/engine/engine_Resource.h:1325
 name	vegetation_drawer_dispatch_none	0x82c01530	w0	x0	0	gsys::FoliageCtxObject::HasNoDispatch	bool() const	libs/include/gsys/gsys_Foliage.h:1202
 replace	vertex_states_bind	0x809f1180	none	x0,x1	0	agl::record::BindVertexStates	void(const agl::VertexArray &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:139
 guest_call	vfx_blur_animation_name	0x80f96870	x0	x0	0	gsys::GetAnimationResourceName	const char *const *(const void *)	libs/include/gsys/gsys_VfxBlurModule.h:26
@@ -620,32 +620,32 @@ virtual	vt_game_banc_param+0x0	0x84c14f48	x0	x0,x1	0	agl::utl::ParameterObjHeade
 virtual	vt_game_banc_param+0x60	0x84c14f48	x0	x0	0	gsys::GameBancParam::GetNameHashSeed	unsigned long() const	libs/include/gsys/gsys_Env.h:2884
 virtual	vt_hknp_world+0xf8	0x848d51b0	w0	x0,x1	0	gsys::HknpWorld::IsBodyValid	bool(unsigned long) const	libs/include/gsys/gsys_VfxEmissionSettings.h:23
 virtual_is	vt_instanced_shape_item+0x58=draw_occlusion_gated_b	0x84c324d0	w0	x0	0	gsys::ShapeItemOfInstances::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1326
-virtual	vt_job+0x0	0x84c37d30	x0	x0,x1	0	engine::Job::Cast	void *(const void *) const	libs/include/engine/engine_Job.h:279
-virtual	vt_job+0x20	0x84c37d30	w0	x0,x1	0	engine::Job::Prepare	bool(void *)	libs/include/engine/engine_Job.h:281
-virtual	vt_job+0x28	0x84c37d30	none	x0,x1	0	engine::Job::Fill	void(const engine::JobArg &)	libs/include/engine/engine_Job.h:283
-virtual	vt_job+0x30	0x84c37d30	none	x0	0	engine::Job::DoInvoke	void()	libs/include/engine/engine_Job.h:287
-virtual	vt_job+0x38	0x84c37d30	none	x0	0	engine::Job::OnInvoked	void()	libs/include/engine/engine_Job.h:292
-virtual	vt_job+0x40	0x84c37d30	none	x0	0	engine::Job::DoFinish	void()	libs/include/engine/engine_Job.h:296
-virtual	vt_job+0x48	0x84c37d30	none	x0	0	engine::Job::RunQueued	void()	libs/include/engine/engine_Job.h:301
-virtual	vt_job_function_group+0x0	0x84c37438	w0	x0,x1	0	engine::JobGroup::Tell	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Job.h:495
-virtual_is	vt_job_function_group+0x0=job_function_group_tell	0x84c37438	w0	x0	0	engine::JobFunctionGroup::IsFunctionGroup	bool() const	libs/include/engine/engine_Job.h:517
-virtual	vt_job_member_delegate+0x0	0x84b449b0	w0	x0,x1	0	engine::JobGroup::Tell	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Job.h:495
-virtual	vt_job_member_group+0x0	0x84c889c0	w0	x0,x1	0	engine::JobGroup::Tell	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Job.h:495
-virtual_is	vt_job_member_group+0x0=job_member_group_tell	0x84c889c0	w0	x0	0	engine::JobMemberGroup::IsMemberGroup	bool() const	libs/include/engine/engine_Job.h:529
-virtual	vt_job_pool+0x0	0x84c885d8	x0	x0,x1	0	engine::Job::Cast	void *(const void *) const	libs/include/engine/engine_Job.h:279
-virtual	vt_job_pool+0x20	0x84c885d8	w0	x0,x1	0	engine::Job::Prepare	bool(void *)	libs/include/engine/engine_Job.h:281
-virtual	vt_job_pool+0x28	0x84c885d8	none	x0,x1	0	engine::Job::Fill	void(const engine::JobArg &)	libs/include/engine/engine_Job.h:283
-virtual	vt_job_pool+0x30	0x84c885d8	none	x0	0	engine::Job::DoInvoke	void()	libs/include/engine/engine_Job.h:287
-virtual_is	vt_job_pool+0x30=job_pool_run	0x84c885d8	w0	x0	0	engine::PoolJob::RunsPool	bool() const	libs/include/engine/engine_Job.h:398
-virtual	vt_job_pool+0x38	0x84c885d8	none	x0	0	engine::Job::OnInvoked	void()	libs/include/engine/engine_Job.h:292
-virtual	vt_job_pool+0x40	0x84c885d8	none	x0	0	engine::Job::DoFinish	void()	libs/include/engine/engine_Job.h:296
-virtual_is	vt_job_pool+0x40=job_settle_ticket	0x84c885d8	w0	x0	0	engine::PoolJob::SettlesTicket	bool() const	libs/include/engine/engine_Job.h:400
-virtual	vt_job_pool+0x48	0x84c885d8	none	x0	0	engine::Job::RunQueued	void()	libs/include/engine/engine_Job.h:301
-virtual	vt_job_pool+0x50	0x84c885d8	none	x0	0	engine::PoolJob::DoOnRun	void()	libs/include/engine/engine_Job.h:394
-virtual	vt_job_queue+0x20	0x84c37ae0	none	x0	0	engine::JobQueue::Lock	void()	libs/include/engine/engine_Job.h:181
-virtual	vt_job_queue+0x28	0x84c37ae0	none	x0	0	engine::JobQueue::Unlock	void()	libs/include/engine/engine_Job.h:183
-virtual	vt_job_run_function+0x0	0x84c37488	none	x0,x1	0	engine::JobRunListener::Tell	void(engine::JobRunMessage &)	libs/include/engine/engine_Job.h:503
-virtual	vt_job_thread+0x10	0x84c37be8	w0	x0,x1,w2	0	engine::JobThread::SendMessage	bool(unsigned long, int)	libs/include/engine/engine_Job.h:107
+virtual	vt_job+0x0	0x84c37d30	x0	x0,x1	0	engine::Job::Cast	void *(const void *) const	libs/include/engine/engine_Job.h:278
+virtual	vt_job+0x20	0x84c37d30	w0	x0,x1	0	engine::Job::Prepare	bool(void *)	libs/include/engine/engine_Job.h:280
+virtual	vt_job+0x28	0x84c37d30	none	x0,x1	0	engine::Job::Fill	void(const engine::JobArg &)	libs/include/engine/engine_Job.h:282
+virtual	vt_job+0x30	0x84c37d30	none	x0	0	engine::Job::DoInvoke	void()	libs/include/engine/engine_Job.h:286
+virtual	vt_job+0x38	0x84c37d30	none	x0	0	engine::Job::OnInvoked	void()	libs/include/engine/engine_Job.h:291
+virtual	vt_job+0x40	0x84c37d30	none	x0	0	engine::Job::DoFinish	void()	libs/include/engine/engine_Job.h:295
+virtual	vt_job+0x48	0x84c37d30	none	x0	0	engine::Job::RunQueued	void()	libs/include/engine/engine_Job.h:300
+virtual	vt_job_function_group+0x0	0x84c37438	w0	x0,x1	0	engine::JobGroup::Tell	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Job.h:494
+virtual_is	vt_job_function_group+0x0=job_function_group_tell	0x84c37438	w0	x0	0	engine::JobFunctionGroup::IsFunctionGroup	bool() const	libs/include/engine/engine_Job.h:516
+virtual	vt_job_member_delegate+0x0	0x84b449b0	w0	x0,x1	0	engine::JobGroup::Tell	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Job.h:494
+virtual	vt_job_member_group+0x0	0x84c889c0	w0	x0,x1	0	engine::JobGroup::Tell	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Job.h:494
+virtual_is	vt_job_member_group+0x0=job_member_group_tell	0x84c889c0	w0	x0	0	engine::JobMemberGroup::IsMemberGroup	bool() const	libs/include/engine/engine_Job.h:528
+virtual	vt_job_pool+0x0	0x84c885d8	x0	x0,x1	0	engine::Job::Cast	void *(const void *) const	libs/include/engine/engine_Job.h:278
+virtual	vt_job_pool+0x20	0x84c885d8	w0	x0,x1	0	engine::Job::Prepare	bool(void *)	libs/include/engine/engine_Job.h:280
+virtual	vt_job_pool+0x28	0x84c885d8	none	x0,x1	0	engine::Job::Fill	void(const engine::JobArg &)	libs/include/engine/engine_Job.h:282
+virtual	vt_job_pool+0x30	0x84c885d8	none	x0	0	engine::Job::DoInvoke	void()	libs/include/engine/engine_Job.h:286
+virtual_is	vt_job_pool+0x30=job_pool_run	0x84c885d8	w0	x0	0	engine::PoolJob::RunsPool	bool() const	libs/include/engine/engine_Job.h:397
+virtual	vt_job_pool+0x38	0x84c885d8	none	x0	0	engine::Job::OnInvoked	void()	libs/include/engine/engine_Job.h:291
+virtual	vt_job_pool+0x40	0x84c885d8	none	x0	0	engine::Job::DoFinish	void()	libs/include/engine/engine_Job.h:295
+virtual_is	vt_job_pool+0x40=job_settle_ticket	0x84c885d8	w0	x0	0	engine::PoolJob::SettlesTicket	bool() const	libs/include/engine/engine_Job.h:399
+virtual	vt_job_pool+0x48	0x84c885d8	none	x0	0	engine::Job::RunQueued	void()	libs/include/engine/engine_Job.h:300
+virtual	vt_job_pool+0x50	0x84c885d8	none	x0	0	engine::PoolJob::DoOnRun	void()	libs/include/engine/engine_Job.h:393
+virtual	vt_job_queue+0x20	0x84c37ae0	none	x0	0	engine::JobQueue::Lock	void()	libs/include/engine/engine_Job.h:180
+virtual	vt_job_queue+0x28	0x84c37ae0	none	x0	0	engine::JobQueue::Unlock	void()	libs/include/engine/engine_Job.h:182
+virtual	vt_job_run_function+0x0	0x84c37488	none	x0,x1	0	engine::JobRunListener::Tell	void(engine::JobRunMessage &)	libs/include/engine/engine_Job.h:502
+virtual	vt_job_thread+0x10	0x84c37be8	w0	x0,x1,w2	0	engine::JobThread::SendMessage	bool(unsigned long, int)	libs/include/engine/engine_Job.h:106
 virtual	vt_layer+0x10	0x84c22700	x0	x0,x1	0	agl::lyr::Layer::Cast	void *(const void *) const	libs/include/agl/agl_Layer.h:294
 virtual	vt_layer_3d+0x10	0x84c2b9f0	x0	x0,x1	0	agl::lyr::Layer::Cast	void *(const void *) const	libs/include/agl/agl_Layer.h:294
 virtual	vt_layer_item_delegate+0x0	0x84c2bb18	none	x0,x1	0	agl::lyr::LayerItemCall::Invoke	void(agl::lyr::LayerStep &)	libs/include/agl/agl_Layer.h:71
@@ -682,7 +682,7 @@ virtual	vt_phys_ray_query+0x20	0x8499fba0	w0	x0	0	gsys::PhysRayQuery::GetWorldKe
 virtual	vt_phys_ray_query+0x68	0x8499fba0	none	x0	0	gsys::PhysRayQuery::Reset	void()	libs/include/gsys/gsys_VfxEmissionSettings.h:47
 virtual	vt_phys_ray_query+0x70	0x8499fba0	none	x0,x1	0	gsys::PhysRayQuery::Cast	void(void *)	libs/include/gsys/gsys_VfxEmissionSettings.h:48
 virtual	vt_phys_ray_query+0x78	0x8499fba0	none	x0	0	gsys::PhysRayQuery::EndCast	void()	libs/include/gsys/gsys_VfxEmissionSettings.h:49
-virtual	vt_phys_resource_member+0x20	0x84c705f0	w0	x0	0	engine::PhysicsResourceMember::TellResourceThread	bool()	libs/include/engine/engine_Job.h:127
+virtual	vt_phys_resource_member+0x20	0x84c705f0	w0	x0	0	engine::PhysicsResourceMember::TellResourceThread	bool()	libs/include/engine/engine_Job.h:126
 virtual	vt_phys_shape_box+0x10	0x84c517e8	w0	x0	0	gsys::PhysicsShape::GetKind	int() const	libs/include/gsys/gsys_Water.h:85
 virtual	vt_phys_shape_box+0x38	0x84c517e8	s0	x0	0	game::BoxColliderShape::GetRadius	float() const	libs/include/game/game_WaterRipple.h:33
 virtual	vt_phys_shape_capsule+0x10	0x84c51968	w0	x0	0	gsys::PhysicsShape::GetKind	int() const	libs/include/gsys/gsys_Water.h:85
@@ -713,52 +713,52 @@ virtual_is	vt_render_target_color+0x10=render_target_color_texture_changed	0x84c
 virtual_is	vt_render_target_color+0x18=render_target_color_view_update	0x84c1fff0	w0	x0	0	agl::RenderTargetColor::HasOwnViewUpdate	bool() const	libs/include/agl/agl_RenderTarget.h:71
 virtual_is	vt_render_target_depth+0x10=render_target_depth_texture_changed	0x84c20020	w0	x0	0	agl::RenderTargetDepth::HasOwnTextureChanged	bool() const	libs/include/agl/agl_RenderTarget.h:78
 virtual_is	vt_render_target_depth+0x18=render_target_depth_view_update	0x84c20020	w0	x0	0	agl::RenderTargetDepth::HasOwnViewUpdate	bool() const	libs/include/agl/agl_RenderTarget.h:79
-virtual	vt_res_binary+0x0	0x84c372e8	x0	x0,x1	0	engine::res::Resource::Cast	void *(const void *) const	libs/include/engine/engine_Resource.h:74
-virtual	vt_res_binary+0x18	0x84c372e8	none	x0	0	engine::res::Resource::Destroy	void()	libs/include/engine/engine_Resource.h:76
-virtual	vt_res_binary+0x20	0x84c372e8	w0	x0	0	engine::res::Resource::GetLoadDataAlignment	int()	libs/include/engine/engine_Resource.h:78
-virtual	vt_res_binary+0x48	0x84c372e8	w0	x0,x1,w2,x3	0	engine::res::BinaryResource::Create	bool(void *, unsigned int, sead::Heap *)	libs/include/engine/engine_Resource.h:86
-virtual	vt_res_binary+0x50	0x84c372e8	none	x0	0	engine::res::BinaryResource::Finalize	void()	libs/include/engine/engine_Resource.h:88
-virtual	vt_res_binary+0x58	0x84c372e8	w0	x0	0	engine::res::BinaryResource::SetUp	bool()	libs/include/engine/engine_Resource.h:90
-virtual	vt_res_binary+0x60	0x84c372e8	w0	x0	0	engine::res::BinaryResource::CleanUp	bool()	libs/include/engine/engine_Resource.h:92
-virtual	vt_res_binary_b+0x0	0x84c88698	x0	x0,x1	0	engine::res::Resource::Cast	void *(const void *) const	libs/include/engine/engine_Resource.h:74
-virtual	vt_res_binary_b+0x18	0x84c88698	none	x0	0	engine::res::Resource::Destroy	void()	libs/include/engine/engine_Resource.h:76
-virtual	vt_res_binary_b+0x20	0x84c88698	w0	x0	0	engine::res::Resource::GetLoadDataAlignment	int()	libs/include/engine/engine_Resource.h:78
-virtual	vt_res_binary_b+0x48	0x84c88698	w0	x0,x1,w2,x3	0	engine::res::BinaryResource::Create	bool(void *, unsigned int, sead::Heap *)	libs/include/engine/engine_Resource.h:86
-virtual	vt_res_binary_b+0x50	0x84c88698	none	x0	0	engine::res::BinaryResource::Finalize	void()	libs/include/engine/engine_Resource.h:88
-virtual	vt_res_binary_b+0x58	0x84c88698	w0	x0	0	engine::res::BinaryResource::SetUp	bool()	libs/include/engine/engine_Resource.h:90
-virtual	vt_res_binary_b+0x60	0x84c88698	w0	x0	0	engine::res::BinaryResource::CleanUp	bool()	libs/include/engine/engine_Resource.h:92
-virtual	vt_res_factory+0x10	0x84c18188	x0	x0,x1	0	engine::res::Factory::Cast	const void *(const void *) const	libs/include/engine/engine_Resource.h:781
-virtual	vt_res_handle_job+0x0	0x84c37830	x0	x0,x1	0	engine::Job::Cast	void *(const void *) const	libs/include/engine/engine_Job.h:279
-virtual	vt_res_handle_job+0x20	0x84c37830	w0	x0,x1	0	engine::Job::Prepare	bool(void *)	libs/include/engine/engine_Job.h:281
-virtual	vt_res_handle_job+0x28	0x84c37830	none	x0,x1	0	engine::Job::Fill	void(const engine::JobArg &)	libs/include/engine/engine_Job.h:283
-virtual	vt_res_handle_job+0x30	0x84c37830	none	x0	0	engine::Job::DoInvoke	void()	libs/include/engine/engine_Job.h:287
-virtual_is	vt_res_handle_job+0x30=job_pool_run	0x84c37830	w0	x0	0	engine::PoolJob::RunsPool	bool() const	libs/include/engine/engine_Job.h:398
-virtual	vt_res_handle_job+0x38	0x84c37830	none	x0	0	engine::Job::OnInvoked	void()	libs/include/engine/engine_Job.h:292
-virtual	vt_res_handle_job+0x40	0x84c37830	none	x0	0	engine::Job::DoFinish	void()	libs/include/engine/engine_Job.h:296
-virtual_is	vt_res_handle_job+0x40=job_settle_ticket	0x84c37830	w0	x0	0	engine::PoolJob::SettlesTicket	bool() const	libs/include/engine/engine_Job.h:400
-virtual	vt_res_handle_job+0x48	0x84c37830	none	x0	0	engine::Job::RunQueued	void()	libs/include/engine/engine_Job.h:301
-virtual	vt_res_handle_job+0x50	0x84c37830	none	x0	0	engine::PoolJob::DoOnRun	void()	libs/include/engine/engine_Job.h:394
-virtual_is	vt_res_handle_job+0x50=job_release_handle	0x84c37830	w0	x0	0	engine::res::HandleJob::ReleasesHandle	bool() const	libs/include/engine/engine_Resource.h:595
-virtual	vt_res_listener+0x70	0x84bbe098	x0	x0,x1	0	engine::res::ResourceListener::FindSource	engine::res::ResourceSource *(const engine::res::SourceQuery &) const	libs/include/engine/engine_Resource.h:1284
-virtual	vt_res_listener+0xa8	0x84bbe098	none	x0,w1,x2,w3	0	engine::res::ResourceListener::OnStatus	void(int, const char *const *, int)	libs/include/engine/engine_Resource.h:1289
-virtual	vt_res_listener+0xb0	0x84bbe098	none	x0,x1,x2	0	engine::res::ResourceListener::OnRequest	void(const sead::SafeString &, const engine::res::FileLoadArg &)	libs/include/engine/engine_Resource.h:1291
-virtual_is	vt_res_load_group+0x0=resource_load_group_tell	0x84c37528	w0	x0	0	engine::ResourceLoadGroup::IsResourceLoadGroup	bool() const	libs/include/engine/engine_Job.h:545
-virtual	vt_res_pack+0x0	0x84c2e420	x0	x0,x1	0	engine::res::Resource::Cast	void *(const void *) const	libs/include/engine/engine_Resource.h:74
-virtual	vt_res_pack+0x18	0x84c2e420	none	x0	0	engine::res::Resource::Destroy	void()	libs/include/engine/engine_Resource.h:76
-virtual	vt_res_pack+0x20	0x84c2e420	w0	x0	0	engine::res::Resource::GetLoadDataAlignment	int()	libs/include/engine/engine_Resource.h:78
-virtual	vt_res_pack+0x30	0x84c2e420	x0	x0,x1,x2	0	engine::res::PackResource::FindFile	void *(const sead::SafeString &, void *)	libs/include/engine/engine_Resource.h:98
-virtual	vt_res_root+0x0	0x84c180f0	x0	x0,x1	0	engine::res::Resource::Cast	void *(const void *) const	libs/include/engine/engine_Resource.h:74
-virtual	vt_res_root+0x18	0x84c180f0	none	x0	0	engine::res::Resource::Destroy	void()	libs/include/engine/engine_Resource.h:76
-virtual	vt_res_root+0x20	0x84c180f0	w0	x0	0	engine::res::Resource::GetLoadDataAlignment	int()	libs/include/engine/engine_Resource.h:78
-virtual	vt_res_thread+0x10	0x84c87a88	w0	x0,x1,w2	0	engine::JobThread::SendMessage	bool(unsigned long, int)	libs/include/engine/engine_Job.h:107
-virtual	vt_res_unit_done_listener+0x0	0x84c374d8	none	x0,x1,x2	0	engine::JobDoneListener::Tell	void(engine::JobDoneResult &, engine::JobDoneMessage &)	libs/include/engine/engine_Job.h:511
-virtual	vt_res_unit_find_call+0x0	0x84c37a78	w0	x0,w1,x2,w3	0	engine::res::UnitPathCall::Invoke	bool(bool, const char *, int)	libs/include/engine/engine_Resource.h:986
-virtual	vt_res_unit_heap+0x10	0x84c88718	none	x0	0	engine::res::UnitHeap::Finalize	void()	libs/include/engine/engine_Resource.h:53
-virtual	vt_res_unit_heap+0x18	0x84c88718	none	x0	0	engine::res::UnitHeap::Destroy	void()	libs/include/engine/engine_Resource.h:55
-virtual	vt_res_unit_heap+0x20	0x84c88718	w0	x0	0	engine::res::UnitHeap::GetCopySize	int() const	libs/include/engine/engine_Resource.h:57
-virtual	vt_res_unit_heap+0x28	0x84c88718	x0	x0,x1,x2	0	engine::res::UnitHeap::MakeCopy	engine::res::UnitHeap *(void *, unsigned long) const	libs/include/engine/engine_Resource.h:59
-virtual	vt_res_unit_load_call+0x0	0x84c37a40	w0	x0,w1,x2,w3	0	engine::res::UnitPathCall::Invoke	bool(bool, const char *, int)	libs/include/engine/engine_Resource.h:986
-virtual	vt_res_unit_size_call+0x0	0x84c37a08	w0	x0,w1,x2,w3	0	engine::res::UnitPathCall::Invoke	bool(bool, const char *, int)	libs/include/engine/engine_Resource.h:986
+virtual	vt_res_binary+0x0	0x84c372e8	x0	x0,x1	0	engine::res::Resource::Cast	void *(const void *) const	libs/include/engine/engine_Resource.h:73
+virtual	vt_res_binary+0x18	0x84c372e8	none	x0	0	engine::res::Resource::Destroy	void()	libs/include/engine/engine_Resource.h:75
+virtual	vt_res_binary+0x20	0x84c372e8	w0	x0	0	engine::res::Resource::GetLoadDataAlignment	int()	libs/include/engine/engine_Resource.h:77
+virtual	vt_res_binary+0x48	0x84c372e8	w0	x0,x1,w2,x3	0	engine::res::BinaryResource::Create	bool(void *, unsigned int, sead::Heap *)	libs/include/engine/engine_Resource.h:85
+virtual	vt_res_binary+0x50	0x84c372e8	none	x0	0	engine::res::BinaryResource::Finalize	void()	libs/include/engine/engine_Resource.h:87
+virtual	vt_res_binary+0x58	0x84c372e8	w0	x0	0	engine::res::BinaryResource::SetUp	bool()	libs/include/engine/engine_Resource.h:89
+virtual	vt_res_binary+0x60	0x84c372e8	w0	x0	0	engine::res::BinaryResource::CleanUp	bool()	libs/include/engine/engine_Resource.h:91
+virtual	vt_res_binary_b+0x0	0x84c88698	x0	x0,x1	0	engine::res::Resource::Cast	void *(const void *) const	libs/include/engine/engine_Resource.h:73
+virtual	vt_res_binary_b+0x18	0x84c88698	none	x0	0	engine::res::Resource::Destroy	void()	libs/include/engine/engine_Resource.h:75
+virtual	vt_res_binary_b+0x20	0x84c88698	w0	x0	0	engine::res::Resource::GetLoadDataAlignment	int()	libs/include/engine/engine_Resource.h:77
+virtual	vt_res_binary_b+0x48	0x84c88698	w0	x0,x1,w2,x3	0	engine::res::BinaryResource::Create	bool(void *, unsigned int, sead::Heap *)	libs/include/engine/engine_Resource.h:85
+virtual	vt_res_binary_b+0x50	0x84c88698	none	x0	0	engine::res::BinaryResource::Finalize	void()	libs/include/engine/engine_Resource.h:87
+virtual	vt_res_binary_b+0x58	0x84c88698	w0	x0	0	engine::res::BinaryResource::SetUp	bool()	libs/include/engine/engine_Resource.h:89
+virtual	vt_res_binary_b+0x60	0x84c88698	w0	x0	0	engine::res::BinaryResource::CleanUp	bool()	libs/include/engine/engine_Resource.h:91
+virtual	vt_res_factory+0x10	0x84c18188	x0	x0,x1	0	engine::res::Factory::Cast	const void *(const void *) const	libs/include/engine/engine_Resource.h:780
+virtual	vt_res_handle_job+0x0	0x84c37830	x0	x0,x1	0	engine::Job::Cast	void *(const void *) const	libs/include/engine/engine_Job.h:278
+virtual	vt_res_handle_job+0x20	0x84c37830	w0	x0,x1	0	engine::Job::Prepare	bool(void *)	libs/include/engine/engine_Job.h:280
+virtual	vt_res_handle_job+0x28	0x84c37830	none	x0,x1	0	engine::Job::Fill	void(const engine::JobArg &)	libs/include/engine/engine_Job.h:282
+virtual	vt_res_handle_job+0x30	0x84c37830	none	x0	0	engine::Job::DoInvoke	void()	libs/include/engine/engine_Job.h:286
+virtual_is	vt_res_handle_job+0x30=job_pool_run	0x84c37830	w0	x0	0	engine::PoolJob::RunsPool	bool() const	libs/include/engine/engine_Job.h:397
+virtual	vt_res_handle_job+0x38	0x84c37830	none	x0	0	engine::Job::OnInvoked	void()	libs/include/engine/engine_Job.h:291
+virtual	vt_res_handle_job+0x40	0x84c37830	none	x0	0	engine::Job::DoFinish	void()	libs/include/engine/engine_Job.h:295
+virtual_is	vt_res_handle_job+0x40=job_settle_ticket	0x84c37830	w0	x0	0	engine::PoolJob::SettlesTicket	bool() const	libs/include/engine/engine_Job.h:399
+virtual	vt_res_handle_job+0x48	0x84c37830	none	x0	0	engine::Job::RunQueued	void()	libs/include/engine/engine_Job.h:300
+virtual	vt_res_handle_job+0x50	0x84c37830	none	x0	0	engine::PoolJob::DoOnRun	void()	libs/include/engine/engine_Job.h:393
+virtual_is	vt_res_handle_job+0x50=job_release_handle	0x84c37830	w0	x0	0	engine::res::HandleJob::ReleasesHandle	bool() const	libs/include/engine/engine_Resource.h:594
+virtual	vt_res_listener+0x70	0x84bbe098	x0	x0,x1	0	engine::res::ResourceListener::FindSource	engine::res::ResourceSource *(const engine::res::SourceQuery &) const	libs/include/engine/engine_Resource.h:1283
+virtual	vt_res_listener+0xa8	0x84bbe098	none	x0,w1,x2,w3	0	engine::res::ResourceListener::OnStatus	void(int, const char *const *, int)	libs/include/engine/engine_Resource.h:1288
+virtual	vt_res_listener+0xb0	0x84bbe098	none	x0,x1,x2	0	engine::res::ResourceListener::OnRequest	void(const sead::SafeString &, const engine::res::FileLoadArg &)	libs/include/engine/engine_Resource.h:1290
+virtual_is	vt_res_load_group+0x0=resource_load_group_tell	0x84c37528	w0	x0	0	engine::ResourceLoadGroup::IsResourceLoadGroup	bool() const	libs/include/engine/engine_Job.h:544
+virtual	vt_res_pack+0x0	0x84c2e420	x0	x0,x1	0	engine::res::Resource::Cast	void *(const void *) const	libs/include/engine/engine_Resource.h:73
+virtual	vt_res_pack+0x18	0x84c2e420	none	x0	0	engine::res::Resource::Destroy	void()	libs/include/engine/engine_Resource.h:75
+virtual	vt_res_pack+0x20	0x84c2e420	w0	x0	0	engine::res::Resource::GetLoadDataAlignment	int()	libs/include/engine/engine_Resource.h:77
+virtual	vt_res_pack+0x30	0x84c2e420	x0	x0,x1,x2	0	engine::res::PackResource::FindFile	void *(const sead::SafeString &, void *)	libs/include/engine/engine_Resource.h:97
+virtual	vt_res_root+0x0	0x84c180f0	x0	x0,x1	0	engine::res::Resource::Cast	void *(const void *) const	libs/include/engine/engine_Resource.h:73
+virtual	vt_res_root+0x18	0x84c180f0	none	x0	0	engine::res::Resource::Destroy	void()	libs/include/engine/engine_Resource.h:75
+virtual	vt_res_root+0x20	0x84c180f0	w0	x0	0	engine::res::Resource::GetLoadDataAlignment	int()	libs/include/engine/engine_Resource.h:77
+virtual	vt_res_thread+0x10	0x84c87a88	w0	x0,x1,w2	0	engine::JobThread::SendMessage	bool(unsigned long, int)	libs/include/engine/engine_Job.h:106
+virtual	vt_res_unit_done_listener+0x0	0x84c374d8	none	x0,x1,x2	0	engine::JobDoneListener::Tell	void(engine::JobDoneResult &, engine::JobDoneMessage &)	libs/include/engine/engine_Job.h:510
+virtual	vt_res_unit_find_call+0x0	0x84c37a78	w0	x0,w1,x2,w3	0	engine::res::UnitPathCall::Invoke	bool(bool, const char *, int)	libs/include/engine/engine_Resource.h:985
+virtual	vt_res_unit_heap+0x10	0x84c88718	none	x0	0	engine::res::UnitHeap::Finalize	void()	libs/include/engine/engine_Resource.h:52
+virtual	vt_res_unit_heap+0x18	0x84c88718	none	x0	0	engine::res::UnitHeap::Destroy	void()	libs/include/engine/engine_Resource.h:54
+virtual	vt_res_unit_heap+0x20	0x84c88718	w0	x0	0	engine::res::UnitHeap::GetCopySize	int() const	libs/include/engine/engine_Resource.h:56
+virtual	vt_res_unit_heap+0x28	0x84c88718	x0	x0,x1,x2	0	engine::res::UnitHeap::MakeCopy	engine::res::UnitHeap *(void *, unsigned long) const	libs/include/engine/engine_Resource.h:58
+virtual	vt_res_unit_load_call+0x0	0x84c37a40	w0	x0,w1,x2,w3	0	engine::res::UnitPathCall::Invoke	bool(bool, const char *, int)	libs/include/engine/engine_Resource.h:985
+virtual	vt_res_unit_size_call+0x0	0x84c37a08	w0	x0,w1,x2,w3	0	engine::res::UnitPathCall::Invoke	bool(bool, const char *, int)	libs/include/engine/engine_Resource.h:985
 virtual	vt_scene_light+0x60	0x84baa6c8	w0	x0,x1	0	gsys::SceneLight::GetBlockData	int(gsys::EnvObjectBlockData &)	libs/include/gsys/gsys_EnvLightGather.h:32
 virtual	vt_scene_light+0xa8	0x84baa6c8	w0	x0	0	gsys::SceneLight::IsGathered	bool() const	libs/include/gsys/gsys_EnvLightGather.h:30
 virtual_is	vt_scene_light_a+0x20=scene_light_volume_cast	0x84baa5f8	w0	x0	0	gsys::VfxLightVolume::IsKind	bool() const	libs/include/gsys/gsys_VfxLightRenderer.h:78
