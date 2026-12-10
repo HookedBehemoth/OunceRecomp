@@ -2,7 +2,6 @@
 
 #include <atomic>
 #include <bit>
-#include <cmath>
 #include <cstring>
 
 #include <algorithm>
@@ -10,6 +9,7 @@
 #include "agl/agl_DrawRecord.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_RenderJob.h"
+#include "nn/util/util_Math.h"
 
 namespace tera {
 namespace {
@@ -28,8 +28,8 @@ void WriteTextureUvBlock(TextureUvBlock& out, const TileFractions& fractions, co
 
     out.uv_scale = fractions.inner[0] * placement.uv_scale;
     out.tile_world_size = worldSize / static_cast<f32>(tileDivisions);
-    out.u_offset = std::fma(u, fractions.inner[0], fractions.border[0]);
-    out.v_offset = std::fma(v, fractions.inner[1], fractions.border[1]);
+    out.u_offset = nn::util::math::fma(u, fractions.inner[0], fractions.border[0]);
+    out.v_offset = nn::util::math::fma(v, fractions.inner[1], fractions.border[1]);
 }
 
 void WriteEntryTextureBlocks(const GroundStage& stage, const TextureEntry& entry, TextureUvBlock& outMain,
@@ -49,8 +49,8 @@ PatchInverseBlock MakeInverseBlock(const Record& record) {
     return {
         invSize,
         invSize,
-        std::fma(-record.centre.x, invSize, 0.5f),
-        std::fma(-record.centre.y, invSize, 0.5f),
+        nn::util::math::fma(-record.centre.x, invSize, 0.5f),
+        nn::util::math::fma(-record.centre.y, invSize, 0.5f),
     };
 }
 

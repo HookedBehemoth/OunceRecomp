@@ -1,10 +1,10 @@
 // The sun shadow's cascade cameras: the shadow module's bind of each cascade's camera, projection and pipeline
 // camera view (the engine's view-slot unit, apart from the sun shadow's).
-#include <cmath>
 
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_View.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -20,7 +20,7 @@ s64 GetCascadeSlot(u32 view, s32 stride, u32 count, u32 k) {
 bool HasNaN(const nn::util::MatrixRowMajor4x4f& m) {
     for (const auto& row : m.m)
         for (const f32 x : row)
-            if (std::isnan(x)) return true;
+            if (nn::util::math::isnan(x)) return true;
     return false;
 }
 

@@ -1,12 +1,11 @@
 #include "gsys/gsys_ScreenSpaceShadow.h"
 #include "nn/util/util_MinMax.h"
 
-#include <cmath>
-
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 
@@ -22,13 +21,13 @@ constexpr f32 kMaxScreenScale = 250000.0f;
 
 /// A direction through a view matrix: its row `row`
 f32 TransformDirection(const nn::util::MatrixRowMajor4x3f& matrix, s32 row, const nn::util::Float3& v) {
-    return std::fma(matrix.m[row][1], v.y, std::fma(matrix.m[row][2], v.z, matrix.m[row][0] * v.x));
+    return nn::util::math::fma(matrix.m[row][1], v.y, nn::util::math::fma(matrix.m[row][2], v.z, matrix.m[row][0] * v.x));
 }
 
 /// The depth buffer's value at a distance from the camera
 f32 DistanceToDepth(const sead::Frustum& camera, f32 distance) {
     const auto& projection = camera.projection.m;
-    return std::fma(-distance, projection[2][2], projection[2][3]) * 0.5f / distance + 0.5f;
+    return nn::util::math::fma(-distance, projection[2][2], projection[2][3]) * 0.5f / distance + 0.5f;
 }
 
 /// What a clip position is multiplied by to come into 0 .. 1 (before the 0.5)
@@ -75,13 +74,13 @@ void ScreenSpaceShadow::UpdateLightScreen(const nn::util::Float3& lightDirection
     f32 clip[4];
     for (s32 row = 0; row < 4; ++row) {
         const auto& m = viewProjection.m[row];
-        const f32 product = std::fma(lightDirection.z, m[2], std::fma(lightDirection.y, m[1], lightDirection.x * m[0]));
+        const f32 product = nn::util::math::fma(lightDirection.z, m[2], nn::util::math::fma(lightDirection.y, m[1], lightDirection.x * m[0]));
         clip[row] = 0.0f - product;
     }
     const f32 w = clip[3];
     const f32 scale = GetScreenScale(w);
-    lightScreen.x = std::fma(scale, clip[0], 0.5f);
-    lightScreen.y = std::fma(scale, -clip[1], 0.5f);
+    lightScreen.x = nn::util::math::fma(scale, clip[0], 0.5f);
+    lightScreen.y = nn::util::math::fma(scale, -clip[1], 0.5f);
     lightSign = w > 0.0f ? 1.0f : -1.0f;
     lightDepth = w == 0.0f ? 0.5f : clip[2] * 0.5f / w + 0.5f;
 }

@@ -3,7 +3,6 @@
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
-#include <cmath>
 #include <iterator>
 
 #include "agl/agl_DrawRecord.h"
@@ -11,6 +10,7 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -115,7 +115,7 @@ f32 CalcStarSize(const nn::util::MatrixRowMajor4x4f& projection, f32 area, s32 w
     const f32 across = (m[0][0] + m[0][1] - m[0][2] + m[0][3]) - (-m[0][1] - m[0][0] - m[0][2] + m[0][3]);
     const f32 upward = (m[1][0] + m[1][1] - m[1][2] + m[1][3]) - (-m[1][1] - m[1][0] - m[1][2] + m[1][3]);
     const f32 pixels = distance * distance * static_cast<f32>(width) * static_cast<f32>(height);
-    return std::sqrt(area / (std::fabs(across) * std::fabs(upward) / pixels * kScale));
+    return nn::util::math::sqrt(area / (nn::util::math::fabs(across) * nn::util::math::fabs(upward) / pixels * kScale));
 }
 
 /// The depth of the far end
@@ -233,8 +233,8 @@ void Stars::Draw(agl::DrawHolder& holder, RmViewRecord& view) {
     context.width = static_cast<s32>(target.GetWidth());
     context.height = static_cast<s32>(target.GetHeight());
     const f32 half = angle * kHalfDegree;
-    context.rotation[1] = std::sin(half);
-    context.rotation[3] = std::cos(half);
+    context.rotation[1] = nn::util::math::sin(half);
+    context.rotation[3] = nn::util::math::cos(half);
     if (field.isOn == 1) DrawField(holder, context);
     if (single.isOn == 1) DrawSingle(holder, context);
 }

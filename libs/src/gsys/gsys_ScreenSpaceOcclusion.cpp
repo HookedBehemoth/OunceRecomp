@@ -2,7 +2,6 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "nn/util/util_MinMax.h"
 
-#include <cmath>
 #include <iterator>
 
 #include "agl/agl_DrawRecord.h"
@@ -18,6 +17,7 @@
 #include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -61,12 +61,12 @@ void BellBlurValues::SetWeights(u32 weightCount) {
     if (weightCount == 0) return;
     const f32 half = (static_cast<f32>(weightCount) * 2.0f - 2.0f) * 0.25f;
     const f32 width = half + half;
-    const f32 middle = std::exp(-0.0f / width);
+    const f32 middle = nn::util::math::exp(-0.0f / width);
     f32 sum = middle + 0.0f;
     f32 curve[WeightCount] = {};
     const u32 count = nn::util::Min(weightCount, WeightCount);   // (more: the engine writes past its own array)
     for (u32 i = 1; i < count; ++i) {
-        curve[i] = std::exp(-static_cast<f32>(i * i) / width);
+        curve[i] = nn::util::math::exp(-static_cast<f32>(i * i) / width);
         sum = curve[i] * 2.0f + sum;
     }
     const f32 scale = 1.0f / sum;
@@ -185,11 +185,11 @@ f32 SsOcclusionCamera::CalcDepth(f32 distance, bool isReversed) const {
     const f32 range = one - zero;
     if (!isPerspective) {
         const f32 ratio = (distance - zero) / range;
-        if (mode == sead::DepthMode::kMinusOneToOne) return std::fma(ratio, 2.0f, -1.0f);
+        if (mode == sead::DepthMode::kMinusOneToOne) return nn::util::math::fma(ratio, 2.0f, -1.0f);
         return mode == sead::DepthMode::kZeroToOne ? ratio : 0.0f;
     }
     if (mode == sead::DepthMode::kMinusOneToOne) {
-        return std::fma(distance, nearDistance + farDistance, -(one * (zero + zero))) / (distance * range);
+        return nn::util::math::fma(distance, nearDistance + farDistance, -(one * (zero + zero))) / (distance * range);
     }
     return mode == sead::DepthMode::kZeroToOne ? one * (distance - zero) / (distance * range) : 0.0f;
 }

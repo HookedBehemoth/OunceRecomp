@@ -3,12 +3,12 @@
 #include "agl/agl_CubeMap.h"
 
 #include <bit>
-#include <cmath>
 #include <limits>
 
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_Math.h"
 
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Memory.h"
@@ -221,13 +221,13 @@ s32 FloorToInt(f32 value) {
 
 /// The direction's unit vector; zero for (almost) no length
 nn::util::Float3 Normalize(nn::util::Float3 v) {
-    f32 length = std::sqrt(std::fma(v.z, v.z, std::fma(v.y, v.y, v.x * v.x)));
+    f32 length = nn::util::math::sqrt(nn::util::math::fma(v.z, v.z, nn::util::math::fma(v.y, v.y, v.x * v.x)));
     if (length <= 9.094947e-14f) return {0.0f, 0.0f, 0.0f};
     if (length == std::numeric_limits<f32>::infinity()) {
         // (too long for the squares: scaled down first)
         constexpr f32 kRescale = 3.1298223e-20f;
         v = {v.x * kRescale, v.y * kRescale, v.z * kRescale};
-        length = std::sqrt(std::fma(v.z, v.z, std::fma(v.y, v.y, v.x * v.x)));
+        length = nn::util::math::sqrt(nn::util::math::fma(v.z, v.z, nn::util::math::fma(v.y, v.y, v.x * v.x)));
     }
     const f32 inverse = 1.0f / length;
     return {v.x * inverse, v.y * inverse, v.z * inverse};
@@ -287,7 +287,7 @@ void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene
     const nn::util::Float3& eye = pNamedCamera->pCamera->getPos();
     const nn::util::Float3& at = pNamedCamera->pCamera->getAt();
     const nn::util::Float3 direction = Normalize({at.x - eye.x, at.y - eye.y, at.z - eye.z});
-    record.centre = {std::fma(direction.x, kGridLookAhead, eye.x), height, std::fma(direction.z, kGridLookAhead, eye.z)};
+    record.centre = {nn::util::math::fma(direction.x, kGridLookAhead, eye.x), height, nn::util::math::fma(direction.z, kGridLookAhead, eye.z)};
 
     using Param = WaterSurfaceParam;
     const Param& param = *surface.pParamHolder->pParam;
@@ -301,7 +301,7 @@ void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene
     record.originX = record.cellX - kGridHalfSize;
     record.originZ = record.cellZ - kGridHalfSize;
 
-    const f32 step = std::fabs(modelScene.waterTimeStep) <= 1e-4f ? 0.0f : speed / subSteps;
+    const f32 step = nn::util::math::fabs(modelScene.waterTimeStep) <= 1e-4f ? 0.0f : speed / subSteps;
     if (step == 0.0f) {
         surface.flags |= EnvWaterSurface::Flag_Paused;
         return;

@@ -1,8 +1,8 @@
 #include <array>
 #include <bit>
-#include <cmath>
 
 #include "agl/agl_TexResMgr.h"
+#include "nn/util/util_Math.h"
 
 namespace agl {
 
@@ -24,7 +24,7 @@ Float4 Normalize(const Float4& q) {
     constexpr f32 Smallest = 1e-5f;
     const f32 square = Dot(q, q);
     if (square < Smallest) return {0.0f, 0.0f, 0.0f, 0.0f};
-    const f32 factor = 1.0f / std::sqrt(square);
+    const f32 factor = 1.0f / nn::util::math::sqrt(square);
     return {q.x * factor, q.y * factor, q.z * factor, q.w * factor};
 }
 
@@ -46,15 +46,15 @@ struct Weights {
 Weights GetArcWeights(const Float4& a, const Float4& b, f32 t, bool isReversed) {
     const f32 dot = Dot(a, b);
     const f32 sign = dot < 0.0f ? -1.0f : 1.0f;
-    const f32 cosine = std::fabs(dot);
+    const f32 cosine = nn::util::math::fabs(dot);
     if (cosine > AlmostEqual) return {1.0f - t, t * sign, true};
-    const f32 angle = std::acos(cosine);
-    const f32 sine = std::sin(angle);
+    const f32 angle = nn::util::math::acos(cosine);
+    const f32 sine = nn::util::math::sin(angle);
     if (isReversed) {
         const f32 moved = t * (angle - Pi);
-        return {std::sin(angle - moved) / sine, sign * (std::sin(moved) / sine), false};
+        return {nn::util::math::sin(angle - moved) / sine, sign * (nn::util::math::sin(moved) / sine), false};
     }
-    return {std::sin((1.0f - t) * angle) / sine, sign * (std::sin(t * angle) / sine), false};
+    return {nn::util::math::sin((1.0f - t) * angle) / sine, sign * (nn::util::math::sin(t * angle) / sine), false};
 }
 
 Float4 Slerp(const Float4& a, const Float4& b, f32 t, bool isReversed) {
@@ -127,7 +127,7 @@ Float4 ResAnimCurve::EvalRotation(CurveCache& cache, f32 frame) const {
     if (repeats != 0) {
         const Float4& delta = GetRotationDelta();
         const Float4 step = repeats < 0 ? Float4{-delta.x, -delta.y, -delta.z, delta.w} : delta;
-        for (s32 i = 0; i < std::abs(repeats); ++i) turned = Multiply(step, turned);
+        for (s32 i = 0; i < nn::util::math::abs(repeats); ++i) turned = Multiply(step, turned);
     }
     return Multiply(rotation, turned);
 }

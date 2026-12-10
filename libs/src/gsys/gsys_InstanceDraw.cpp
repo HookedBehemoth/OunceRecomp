@@ -3,7 +3,6 @@
 #include "agl/agl_DrawContext.h"
 
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <utility>

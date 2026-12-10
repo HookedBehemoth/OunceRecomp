@@ -4,13 +4,13 @@
 
 #include <algorithm>
 #include <bit>
-#include <cmath>
 #include <cstring>
 #include <memory>
 #include <type_traits>
 
 #include "engine/engine_System.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_MinMax.h"
 #include "nn/util/util_Trigonometric.h"
@@ -528,7 +528,7 @@ void StripeARenderer::OnPostCalc(f32, RendererPostCalcInfo& info) {
 bool StripeARenderer::OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) {
     StripePoint& point = pSourcePoints[particle.index];
     point.sortKey = particle.pLifeSlot->birthTime + static_cast<f32>(particle.pLifeSlot->lifespan);
-    const f32 random = std::fma(particle.pCpuSlot->random0, pScaleRandomness->x / -100.0f, 1.0f);
+    const f32 random = nn::util::math::fma(particle.pCpuSlot->random0, pScaleRandomness->x / -100.0f, 1.0f);
     point.width = pScale->x * random * info.pEmitterSet->GetAxisLengths().x;
     return true;
 }
@@ -537,7 +537,7 @@ nn::util::MatrixColumnMajor4x3f StripeARenderer::CalcPointMatrix(const ParticleA
                                                                  const ParticleCalcInfo& info) const {
     using nn::util::Float4;
     const auto madd = [](const Float4& a, f32 s, const Float4& acc) {
-        return Float4{std::fma(a.x, s, acc.x), std::fma(a.y, s, acc.y), std::fma(a.z, s, acc.z), std::fma(a.w, s, acc.w)};
+        return Float4{nn::util::math::fma(a.x, s, acc.x), nn::util::math::fma(a.y, s, acc.y), nn::util::math::fma(a.z, s, acc.z), nn::util::math::fma(a.w, s, acc.w)};
     };
     const auto mul = [](const Float4& a, f32 s) { return Float4{a.x * s, a.y * s, a.z * s, a.w * s}; };
     nn::util::MatrixColumnMajor4x3f out;
@@ -588,9 +588,9 @@ void StripeARenderer::OnParticleCalc(f32, ParticleAccessor& particle, ParticleCa
     const Float3 p = particle.pCpuSlot->position;
     const nn::util::MatrixColumnMajor4x3f m = CalcPointMatrix(particle, info);
     StripePoint& point = pSourcePoints[particle.index];
-    point.position.x = m.c[3].x + std::fma(m.c[2].x, p.z, std::fma(m.c[1].x, p.y, m.c[0].x * p.x));
-    point.position.y = m.c[3].y + std::fma(m.c[2].y, p.z, std::fma(m.c[1].y, p.y, m.c[0].y * p.x));
-    point.position.z = m.c[3].z + std::fma(m.c[2].z, p.z, std::fma(m.c[1].z, p.y, m.c[0].z * p.x));
+    point.position.x = m.c[3].x + nn::util::math::fma(m.c[2].x, p.z, nn::util::math::fma(m.c[1].x, p.y, m.c[0].x * p.x));
+    point.position.y = m.c[3].y + nn::util::math::fma(m.c[2].y, p.z, nn::util::math::fma(m.c[1].y, p.y, m.c[0].y * p.x));
+    point.position.z = m.c[3].z + nn::util::math::fma(m.c[2].z, p.z, nn::util::math::fma(m.c[1].z, p.y, m.c[0].z * p.x));
 }
 
 
@@ -630,7 +630,7 @@ bool InitParticleStripe(R& renderer, const ParticleAccessor& particle, const Par
     const nn::util::Float3& scale = *renderer.pScale;
     const nn::util::Float3& percent = *renderer.pScaleRandomness;
     constexpr f32 kEpsilon = 1.1920929e-07f;
-    const bool isUniform = std::fabs(percent.x - percent.y) < kEpsilon && std::fabs(percent.x - percent.z) < kEpsilon;
+    const bool isUniform = nn::util::math::fabs(percent.x - percent.y) < kEpsilon && nn::util::math::fabs(percent.x - percent.z) < kEpsilon;
     auto& stripe = renderer.pStripes[renderer.endStripe];
     stripe.isDrawn = 1;
     stripe.isDying = 0;
@@ -640,9 +640,9 @@ bool InitParticleStripe(R& renderer, const ParticleAccessor& particle, const Par
     stripe.pointCount = 0;
     stripe.firstPoint = 0;
     stripe.nextPoint = 0;
-    stripe.unk1c = {scale.x * std::fma(-cpu.random0, percent.x / 100.0f, 1.0f),
-                    scale.y * std::fma(-(isUniform ? cpu.random0 : cpu.random1), percent.y / 100.0f, 1.0f),
-                    scale.z * std::fma(-(isUniform ? cpu.random0 : cpu.random2), percent.z / 100.0f, 1.0f)};
+    stripe.unk1c = {scale.x * nn::util::math::fma(-cpu.random0, percent.x / 100.0f, 1.0f),
+                    scale.y * nn::util::math::fma(-(isUniform ? cpu.random0 : cpu.random1), percent.y / 100.0f, 1.0f),
+                    scale.z * nn::util::math::fma(-(isUniform ? cpu.random0 : cpu.random2), percent.z / 100.0f, 1.0f)};
     stripe.birthTime = info.pEmitter->GetTime();
     renderer.endStripe = renderer.endStripe + 1 < renderer.stripeCount ? renderer.endStripe + 1 : 0;
     return true;
@@ -813,7 +813,7 @@ constexpr Float3 kAxisX{1.0f, 0.0f, 0.0f};
 s32 WrapIndex(s32 i, s32 n) { return n != 0 ? i % n : i; }
 
 Float3 Cross(const Float3& a, const Float3& b) {
-    return {std::fma(-a.z, b.y, a.y * b.z), std::fma(-a.x, b.z, a.z * b.x), std::fma(-a.y, b.x, a.x * b.y)};
+    return {nn::util::math::fma(-a.z, b.y, a.y * b.z), nn::util::math::fma(-a.x, b.z, a.z * b.x), nn::util::math::fma(-a.y, b.x, a.x * b.y)};
 }
 
 Float3 Negate(const Float3& v) { return {-v.x, -v.y, -v.z}; }
@@ -821,7 +821,7 @@ Float3 Negate(const Float3& v) { return {-v.x, -v.y, -v.z}; }
 
 Float4 Mul(const Float4& a, f32 s) { return {a.x * s, a.y * s, a.z * s, a.w * s}; }
 Float4 MulAdd(const Float4& a, f32 s, const Float4& acc) {
-    return {std::fma(a.x, s, acc.x), std::fma(a.y, s, acc.y), std::fma(a.z, s, acc.z), std::fma(a.w, s, acc.w)};
+    return {nn::util::math::fma(a.x, s, acc.x), nn::util::math::fma(a.y, s, acc.y), nn::util::math::fma(a.z, s, acc.z), nn::util::math::fma(a.w, s, acc.w)};
 }
 Float4 Add(const Float4& a, const Float4& b) { return {a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w}; }
 Float4 Sub(const Float4& a, const Float4& b) { return {a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w}; }
@@ -913,19 +913,19 @@ Float3 ReadParticleVector(const Emitter& emitter, const ParticleAttributeRef& re
 //
 Float3 CalcFallbackDirection(const Float3& d) {
     constexpr f32 s = kHalfSqrt2;
-    const bool isAlongX = std::fabs(d.y) < kStripeEpsilon && std::fabs(d.z) < kStripeEpsilon;
+    const bool isAlongX = nn::util::math::fabs(d.y) < kStripeEpsilon && nn::util::math::fabs(d.z) < kStripeEpsilon;
     const Float4 q = isAlongX ? Float4{-0.0f, -s, -0.0f, s} : Float4{-s, -0.0f, -0.0f, s};
     const Float4 q2 = isAlongX ? Float4{0.0f, s, 0.0f, s} : Float4{s, 0.0f, 0.0f, s};
     const f32 dw = 0.0f;
     Float4 p;
-    p.x = std::fma(q.y, -d.z, (dw * q.x + d.x * q.w) + d.y * q.z);
-    p.y = std::fma(q.z, -d.x, (dw * q.y + d.y * q.w) + d.z * q.x);
-    p.z = std::fma(q.x, -d.y, (dw * q.z + d.z * q.w) + d.x * q.y);
-    p.w = std::fma(q.z, -d.z, (dw * q.w - d.x * q.x) - d.y * q.y);
+    p.x = nn::util::math::fma(q.y, -d.z, (dw * q.x + d.x * q.w) + d.y * q.z);
+    p.y = nn::util::math::fma(q.z, -d.x, (dw * q.y + d.y * q.w) + d.z * q.x);
+    p.z = nn::util::math::fma(q.x, -d.y, (dw * q.z + d.z * q.w) + d.x * q.y);
+    p.w = nn::util::math::fma(q.z, -d.z, (dw * q.w - d.x * q.x) - d.y * q.y);
     Float3 r;
-    r.x = std::fma(-p.y, q2.z, (q2.w * p.x + q2.x * p.w) + q2.y * p.z);
-    r.y = std::fma(-p.z, q2.x, (q2.w * p.y + q2.y * p.w) + q2.z * p.x);
-    r.z = std::fma(-p.x, q2.y, (q2.w * p.z + q2.z * p.w) + q2.x * p.y);
+    r.x = nn::util::math::fma(-p.y, q2.z, (q2.w * p.x + q2.x * p.w) + q2.y * p.z);
+    r.y = nn::util::math::fma(-p.z, q2.x, (q2.w * p.y + q2.y * p.w) + q2.z * p.x);
+    r.z = nn::util::math::fma(-p.x, q2.y, (q2.w * p.z + q2.z * p.w) + q2.x * p.y);
     return NormalizeEst(r);
 }
 
@@ -1030,7 +1030,7 @@ void WriteDirectionsC(const StripeCRenderer& renderer, ParticleStripe<StripeCPoi
 }
 
 // Whether the emitter's time crossed a frame boundary in this step
-bool IsFrameCrossed(f32 step, f32 age) { return !(std::floor(step + age) - std::floor(age) < kFullFrame); }
+bool IsFrameCrossed(f32 step, f32 age) { return !(nn::util::math::floor(step + age) - nn::util::math::floor(age) < kFullFrame); }
 
 // The tail of the appends: the ring moves on, and points older than the stripe's length go
 template <typename Stripe>
@@ -1068,7 +1068,7 @@ void PlacePoint(bool isFollowing, const Matrix& m, const Float4* pDelta, const F
 // The up axis of a new point: Y, or M's second column
 Float3 CalcUp(bool isFollowing, const Matrix& m) {
     if (isFollowing) return kAxisY;
-    const auto lane = [&](f32 x, f32 y, f32 z) { return std::fma(0.0f, z, y + x * 0.0f) + 0.0f; };
+    const auto lane = [&](f32 x, f32 y, f32 z) { return nn::util::math::fma(0.0f, z, y + x * 0.0f) + 0.0f; };
     return {lane(m.c[0].x, m.c[1].x, m.c[2].x), lane(m.c[0].y, m.c[1].y, m.c[2].y), lane(m.c[0].z, m.c[1].z, m.c[2].z)};
 }
 
@@ -1085,10 +1085,10 @@ Float3 InverseTransform(const Matrix& m, const Float3& p) {
     Float3 c0 = Cross(r1, r2) * inv;
     Float3 c1 = Cross(r2, r0) * inv;
     Float3 c2 = Cross(r0, r1) * inv;
-    const auto translateLane = [&](f32 a, f32 b, f32 c) { return std::fma(-c, T.z, std::fma(-b, T.y, (-a) * T.x)); };
+    const auto translateLane = [&](f32 a, f32 b, f32 c) { return nn::util::math::fma(-c, T.z, nn::util::math::fma(-b, T.y, (-a) * T.x)); };
     Float3 tr{translateLane(c0.x, c1.x, c2.x), translateLane(c0.y, c1.y, c2.y), translateLane(c0.z, c1.z, c2.z)};
     if (det == 0.0f) c0 = c1 = c2 = tr = {0.0f, 0.0f, 0.0f};
-    const auto lane = [&](f32 a, f32 b, f32 c, f32 t) { return std::fma(c, p.z, std::fma(b, p.y, a * p.x)) + t; };
+    const auto lane = [&](f32 a, f32 b, f32 c, f32 t) { return nn::util::math::fma(c, p.z, nn::util::math::fma(b, p.y, a * p.x)) + t; };
     return {lane(c0.x, c1.x, c2.x, tr.x), lane(c0.y, c1.y, c2.y, tr.y), lane(c0.z, c1.z, c2.z, tr.z)};
 }
 
@@ -1119,7 +1119,7 @@ void AppendPointB(StripeBRenderer& r, ParticleStripe<StripeBPoint>& stripe, u32 
     f32 distance = 0.0f;
     if (stripe.pointCount != 0) {
         const StripeBPoint& newest = stripe.pPoints[(stripe.nextPoint != 0 ? stripe.nextPoint : stripe.pointCount) - 1];
-        distance = newest.distance - std::sqrt(CalcLengthSquared(lastPosition - position));
+        distance = newest.distance - nn::util::math::sqrt(CalcLengthSquared(lastPosition - position));
     }
 
     // The history's wave
@@ -1130,12 +1130,12 @@ void AppendPointB(StripeBRenderer& r, ParticleStripe<StripeBPoint>& stripe, u32 
         const f32 ratio = *r.pDirectionChangeRatio;
         const nn::util::Float4& rnd = stripe.random;
         const f32 h = (age * 0.5f) * kDegreesToRadians;
-        const f32 a1 = std::fma(age, (period.x * ratio) * kDegreesToRadians, rnd.x * kTwoPi);
-        const f32 a2 = std::fma(rnd.y, kTwoPi, h);
-        const f32 a3 = std::fma(age, (ratio * period.y) * kDegreesToRadians, rnd.y * kTwoPi);
-        const f32 a4 = std::fma(rnd.z, kTwoPi, h);
-        const f32 a5 = std::fma(age, (ratio * period.z) * kDegreesToRadians, rnd.z * kTwoPi);
-        const f32 a6 = std::fma(rnd.w, kTwoPi, h);
+        const f32 a1 = nn::util::math::fma(age, (period.x * ratio) * kDegreesToRadians, rnd.x * kTwoPi);
+        const f32 a2 = nn::util::math::fma(rnd.y, kTwoPi, h);
+        const f32 a3 = nn::util::math::fma(age, (ratio * period.y) * kDegreesToRadians, rnd.y * kTwoPi);
+        const f32 a4 = nn::util::math::fma(rnd.z, kTwoPi, h);
+        const f32 a5 = nn::util::math::fma(age, (ratio * period.z) * kDegreesToRadians, rnd.z * kTwoPi);
+        const f32 a6 = nn::util::math::fma(rnd.w, kTwoPi, h);
         wave = {amplitude * (nn::util::VectorSinEst(a1) + nn::util::VectorSinEst(a2)),
                 amplitude * (nn::util::VectorSinEst(a3) + nn::util::VectorSinEst(a4)),
                 amplitude * (nn::util::VectorSinEst(a5) + nn::util::VectorSinEst(a6))};
@@ -1264,7 +1264,7 @@ void StripeBRenderer::OnPostCalc(f32 step, RendererPostCalcInfo& info) {
         // The points drift
         if (stripe.pointCount >= 1) {
             const f32 air = *pHistoryAirResistance;
-            const f32 k = std::fma(1.0f - air, 1.0f - step, air);
+            const f32 k = nn::util::math::fma(1.0f - air, 1.0f - step, air);
             const Float3 acceleration = *pHistoryAcceleration * (step * k);
             for (s32 i = 0; i < stripe.pointCount; ++i) {
                 StripeBPoint& point = pointAt(stripe.firstPoint + i);
@@ -1284,7 +1284,7 @@ void StripeBRenderer::OnPostCalc(f32 step, RendererPostCalcInfo& info) {
         for (s32 j = stripe.pointCount - 2; j >= 0; --j) {
             StripeBPoint& a = pointAt(first + j);
             const StripeBPoint& b = pointAt(first + j + 1);
-            a.distance = b.distance + std::sqrt(CalcLengthSquared(b.position - a.position));
+            a.distance = b.distance + nn::util::math::sqrt(CalcLengthSquared(b.position - a.position));
         }
     });
     EndStripeFrame(*this, info);

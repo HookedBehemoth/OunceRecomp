@@ -10,10 +10,10 @@
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_View.h"
 #include "gsys/gsys_Water.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 #include <atomic>
-#include <cmath>
 #include <cstring>
 #include <iterator>
 #include <limits>
@@ -162,7 +162,7 @@ void ChooseUp(const f32 d[3], const f32 u[3], f32 out[3]) {
     const f32 ky = d[2] * u[0] - u[2] * d[0];
     const f32 kz = d[0] * u[1] - u[0] * d[1];
     if (nn::util::Sqrt(kz * kz + (kx * kx + ky * ky)) < kParallelEpsilon) {
-        const bool horizontal = nn::util::Sqrt(d[0] * d[0] + d[2] * d[2]) > std::fabs(d[1]);
+        const bool horizontal = nn::util::Sqrt(d[0] * d[0] + d[2] * d[2]) > nn::util::math::fabs(d[1]);
         out[0] = 0.0f;
         out[1] = horizontal ? 1.0f : 0.0f;
         out[2] = horizontal ? 0.0f : 1.0f;
@@ -743,7 +743,7 @@ f32 ClampNegativeToZero(f32 x) {
 
 /// 10^(8a - 7): a colour's scale from its exponent a
 f32 ColorScale(f32 exponent) {
-    return std::pow(10.0f, exponent * 8.0f - 7.0f);
+    return nn::util::math::pow(10.0f, exponent * 8.0f - 7.0f);
 }
 
 /// The water types' fog parameters, groups last to first, each group's in order
@@ -815,9 +815,9 @@ f32 Clamp01(f32 x) {
 
 /// A density moved toward the target exponent w in the 10^x domain: -log10(lerp(10^-density, 10^(8w - 7), weight))
 f32 BlendDensity(f32 density, f32 targetExponent, f32 weight) {
-    const f32 from = std::pow(10.0f, -density);
-    const f32 to = std::pow(10.0f, targetExponent * 8.0f + -7.0f);
-    return -std::log10((to - from) * weight + from);
+    const f32 from = nn::util::math::pow(10.0f, -density);
+    const f32 to = nn::util::math::pow(10.0f, targetExponent * 8.0f + -7.0f);
+    return -nn::util::math::log10((to - from) * weight + from);
 }
 
 nn::util::Float4 BlendColor(const nn::util::Float4& from, const nn::util::Float4& to, f32 weight) {
@@ -925,14 +925,14 @@ u32 CopySky(RmScene* pScene, EnvView* pView, u32 viewIndex) {
 
     const nn::util::Float3& direction = pSource->sunDirection;
     const f32 length =
-        std::sqrt(direction.z * direction.z + (direction.y * direction.y + direction.x * direction.x));
+        nn::util::math::sqrt(direction.z * direction.z + (direction.y * direction.y + direction.x * direction.x));
     if (length <= kSunDirectionFloor) {
         pSky->sunDirection = {0.0f, 0.0f, 0.0f};
     } else if (length == std::numeric_limits<f32>::infinity()) {
         const f32 x = direction.x * kSunDirectionRescale;
         const f32 y = direction.y * kSunDirectionRescale;
         const f32 z = direction.z * kSunDirectionRescale;
-        const f32 inverse = 1.0f / std::sqrt(z * z + (y * y + x * x));
+        const f32 inverse = 1.0f / nn::util::math::sqrt(z * z + (y * y + x * x));
         pSky->sunDirection.x = inverse * x;
         pSky->sunDirection.y = inverse * y;
         pSky->sunDirection.z = inverse * z;
@@ -994,14 +994,14 @@ void SetSkyFog(RmScene* pScene, EnvView* pView, RmItem* pItem, u32 viewIndex, u3
         pItem->unk618 = ClampNegativeToZero(pSource->unk8c0);
         pItem->unk61c = pSource->pFogSettings->unkB74;
         pItem->unk60c = pScene->unkDe8;
-        pItem->unk610 = std::fmax(ClampNegativeToZero(pSource->unk8e0), Epsilon);
+        pItem->unk610 = nn::util::math::fmax(ClampNegativeToZero(pSource->unk8e0), Epsilon);
         const f32 scale2 = 1.0f / (pSource->unk940 - pSource->unk920);
         pItem->unk620 = scale2;
         pItem->unk624 = scale2 * pSource->unk920;
         pItem->unk62c = 1.0f;
         pItem->unk628 = (pScene->envFlags & EnvFlag::SkyFog628Off) == 0 ? 1.0f : 0.0f;
-        pItem->unk638 = std::fmax(pSource->unk980 < 0.5f ? 0.5f : pSource->unk980, Epsilon);
-        pItem->unk630 = std::fmax(ClampNegativeToZero(pSource->unk960), Epsilon);
+        pItem->unk638 = nn::util::math::fmax(pSource->unk980 < 0.5f ? 0.5f : pSource->unk980, Epsilon);
+        pItem->unk630 = nn::util::math::fmax(ClampNegativeToZero(pSource->unk960), Epsilon);
         const f32 unk9a0 = ClampNegativeToZero(pSource->unk9a0);
         pItem->unk63c = 1.0f - (unk9a0 > kSkyFogMax ? kSkyFogMax : unk9a0);
         pItem->unk640 = pSource->unk9c0;
@@ -1041,7 +1041,7 @@ void SetScalarInputs(RmScene* pScene, RmItem* pItem) {
     pItem->unk3d0 = pScene->unkD94;
     const f32 unk3d4 = pScene->unk1544 == 1 ? pScene->unk1540 : param.GetUnk134();
     pItem->unk3d4 = unk3d4;
-    pItem->unk3d8 = 1.0f / std::pow(unk3d4, 4.0f);
+    pItem->unk3d8 = 1.0f / nn::util::math::pow(unk3d4, 4.0f);
     pItem->unk3dc = pScene->unkEf0;
     pItem->unk3e0 = pScene->unkD78;
     pItem->unk3e4 = pScene->unkD7c;
@@ -1262,8 +1262,8 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     const f32& startDist = param.GetBakeShadowStartDist();
     f32 start, end;
     if (pScene->staticDepthShadowOn == 1 && (pScene->envFlags & EnvFlag::NoStaticShadow) == 0) {
-        start = std::fmax(startDist, 0.0f);
-        end = std::fmax(endDist, 1e-7f);
+        start = nn::util::math::fmax(startDist, 0.0f);
+        end = nn::util::math::fmax(endDist, 1e-7f);
     } else {
         end = 1e-7f;
         start = 0.0f;
@@ -1271,7 +1271,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->staticShadow.y = end;
     pItem->staticShadow.z = start;
     pItem->staticShadow.w = end;
-    pItem->staticShadow.x = std::fmax(start, 0.0f);
+    pItem->staticShadow.x = nn::util::math::fmax(start, 0.0f);
     pScene->pLocalShadow->staticShadowEnd = end;
 
     const LocalShadowManager* pLocal = pScene->pLocalShadow;
@@ -1303,7 +1303,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->cameraPosition = {world.m[0][3], world.m[1][3], world.m[2][3], 1.0f};
 
     RmShadowQuality* pSun = pScene->pQuality;
-    const f32 fadeRange = std::fmax(param.GetUnkF0() + (pSun->depthShadowFadeOutEnd - pSun->depthShadowFadeOutStart),
+    const f32 fadeRange = nn::util::math::fmax(param.GetUnkF0() + (pSun->depthShadowFadeOutEnd - pSun->depthShadowFadeOutStart),
                                     1.0f);
     pItem->unk230 = 1.0f / fadeRange;
     pItem->unk234 = (pSun->depthShadowFadeOutEnd - fadeRange) * (1.0f / fadeRange);
@@ -1530,9 +1530,9 @@ void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView*
         }
     }
     const f32 splitLevel = ClampNegativeToZero(cascade.unk7358 / divisor + -1.0f);
-    const f32 level = std::fmin(splitLevel, 4.0f);
+    const f32 level = nn::util::math::fmin(splitLevel, 4.0f);
     const f32 margin = pScene->unkD9c * level;
-    const f32 offset = level * (std::fmin(scale, 1.0f) * pScene->unkD98);
+    const f32 offset = level * (nn::util::math::fmin(scale, 1.0f) * pScene->unkD98);
     const RmShadowParams* pParams = pModelScene->pShadowParams;
     record.splitDistances[1] = pParams->unk1028 - margin;
     record.splitDistances[0] = pParams->unk1008 - offset;

@@ -1,9 +1,9 @@
 // The modules' setup: where their values are, and what they read once.
-#include <cmath>
 #include <cstdlib>
 #include <limits>
 
 #include "engine/engine_System.h"
+#include "nn/util/util_Math.h"
 #include "nn/vfx/vfx_Channel.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
@@ -16,12 +16,12 @@ constexpr f32 OneParticle = 1.0f;
 
 // A float to an int as the engine's conversions: NaN gives 0, the ends saturate
 s32 SaturateToInt(f32 value) {
-    if (std::isnan(value)) return 0;
+    if (nn::util::math::isnan(value)) return 0;
     if (value >= 2147483648.0f) return std::numeric_limits<s32>::max();
     if (value <= -2147483648.0f) return std::numeric_limits<s32>::min();
     return static_cast<s32>(value);
 }
-s32 CeilToInt(f32 value) { return SaturateToInt(std::ceil(value)); }
+s32 CeilToInt(f32 value) { return SaturateToInt(nn::util::math::ceil(value)); }
 s32 TruncateToInt(f32 value) { return SaturateToInt(value); }
 
 }  // namespace
@@ -291,7 +291,7 @@ s32 EmissionTimeBasedResource::CalcMaxParticleCount(const MaxParticleArgs& args)
     const bool isLimitedByDuration =
         (((*pIsInfiniteLifespan & isOneTime) | (isOneTime & (durationEmissions < lifespanEmissions ? 1 : 0))) & 1) != 0;
     const s32 emissions = isLimitedByDuration ? durationEmissions : lifespanEmissions;
-    return TruncateToInt(std::fma(std::ceil(rate), 2.0f, std::ceil(rate * static_cast<f32>(emissions))));
+    return TruncateToInt(nn::util::math::fma(nn::util::math::ceil(rate), 2.0f, nn::util::math::ceil(rate * static_cast<f32>(emissions))));
 }
 
 bool EmissionDistanceBasedResource::OnInit(const char*, ModuleResourceInitInfo& info) {

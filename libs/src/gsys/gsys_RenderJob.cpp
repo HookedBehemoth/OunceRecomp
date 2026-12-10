@@ -3,7 +3,6 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_MinMax.h"
 
-#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -27,6 +26,7 @@
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -38,6 +38,7 @@ using DrawObserver = sead::AnyDelegate1<const PassDrawEvent&>;
 constexpr u32 kCounterSamplesPassed = 1;
 constexpr u32 kRenderEnableNotEqual = 1;
 constexpr u32 kReportBytes = 0x20;
+
 
 /// What an address of the game's image holds: a pointer to the object
 template <typename T>
@@ -649,7 +650,7 @@ void SetKeyViewport(const RenderPassKey& key, const agl::DrawHolder& holder) {
     const f32 targetWidth = key.scissor[2] - key.scissor[0];
     const f32 targetHeight = key.scissor[3] - key.scissor[1];
     const f32 left = x * targetWidth / width + key.scissor[0];
-    const f32 bottom = std::fma(key.scissor[1], -2.0f, key.scissor[3]) - y * targetHeight / height;
+    const f32 bottom = nn::util::math::fma(key.scissor[1], -2.0f, key.scissor[3]) - y * targetHeight / height;
     const f32 top = bottom - spanY * targetHeight / height;
     const s32 left32 = static_cast<s32>(left);
     const s32 top32 = static_cast<s32>(top);

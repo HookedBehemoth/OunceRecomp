@@ -1,14 +1,13 @@
 #include "gsys/gsys_ShadingRateImage.h"
 #include "nn/util/util_MinMax.h"
 
-#include <cmath>
-
 #include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Texture.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -41,10 +40,10 @@ struct TileGrid {
         offset = scale + -1.0f;
         invTiles = 1.0f / tiles;
     }
-    f32 ToTile(f32 value) const { return std::fma(std::fma(value, scale, offset), 0.5f, 0.5f); }
-    f32 FromTile(f32 tile) const { return std::fma(tile + tile, invTiles, -1.0f); }
-    f32 WidenMin(f32 value) const { return FromTile(std::floor(std::fma(ToTile(value), tiles, 1.0f))); }
-    f32 WidenMax(f32 value) const { return FromTile(std::floor(ToTile(value) * tiles)); }
+    f32 ToTile(f32 value) const { return nn::util::math::fma(nn::util::math::fma(value, scale, offset), 0.5f, 0.5f); }
+    f32 FromTile(f32 tile) const { return nn::util::math::fma(tile + tile, invTiles, -1.0f); }
+    f32 WidenMin(f32 value) const { return FromTile(nn::util::math::floor(nn::util::math::fma(ToTile(value), tiles, 1.0f))); }
+    f32 WidenMax(f32 value) const { return FromTile(nn::util::math::floor(ToTile(value) * tiles)); }
 
     f32 tiles = 0.0f;
     f32 scale = 0.0f;       // of the picture to the tiles' whole area
@@ -61,7 +60,7 @@ BlockRectangle MakeBlockRectangle(const Part::Rectangle& rectangle, const TileGr
         const f32 max = rectangle.move != 0 ? rectangle.movedMax[i] : rectangle.max[i];
         const f32 scaledMin = rectangle.min[i] * grid.scale;
         const f32 start = scaledMin + grid.offset;
-        const f32 size = std::fma(rectangle.max[i], grid.scale, -scaledMin);
+        const f32 size = nn::util::math::fma(rectangle.max[i], grid.scale, -scaledMin);
         out.min[i] = grid.WidenMin(min);
         out.max[i] = grid.WidenMax(max);
         out.minInside[i] = (out.min[i] - start) / size;

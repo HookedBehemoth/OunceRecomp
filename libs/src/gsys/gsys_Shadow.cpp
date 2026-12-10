@@ -1,7 +1,7 @@
 #include "gsys/gsys_Shadow.h"
+#include "nn/util/util_Math.h"
 
 #include <cfloat>
-#include <cmath>
 
 #include "nn/util/util_Memory.h"
 
@@ -47,7 +47,7 @@ void PushCrossing(ShadowBodyPolygon& out,
 s32 FindPointIndex(const ShadowBodyPolygon& poly, const nn::util::Float3& p, f32 epsilon) {
     for (s32 i = 0; i < poly.count; ++i) {
         const nn::util::Float3& v = poly.At(i);
-        if (std::fabs(v.x - p.x) <= epsilon && std::fabs(v.y - p.y) <= epsilon && std::fabs(v.z - p.z) <= epsilon) {
+        if (nn::util::math::fabs(v.x - p.x) <= epsilon && nn::util::math::fabs(v.y - p.y) <= epsilon && nn::util::math::fabs(v.z - p.z) <= epsilon) {
             return i;
         }
     }

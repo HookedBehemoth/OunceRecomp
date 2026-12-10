@@ -1,8 +1,7 @@
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Sort.h"
 #include "nn/vfx/vfx_Renderer.h"
 #include "nn/vfx/vfx_System.h"
-
-#include <cmath>
 
 // The particle renderer's draw order (vfx_particle_sort_runs): one (key, record) entry per live particle, newest
 // first, then sorted by the renderer's sort kind. Its own translation unit: the vfx tests that link
@@ -58,13 +57,13 @@ nn::util::Float3 GetParticleVector(const Emitter* pEmitter, const ParticleAttrib
 
 // Larger value first; values within the tolerance by record
 bool CompareValueDescending(const SortRunEntry& a, const SortRunEntry& b) {
-    if (std::fabs(a.key - b.key) < SortKeyTolerance) return a.index < b.index;
+    if (nn::util::math::fabs(a.key - b.key) < SortKeyTolerance) return a.index < b.index;
     return a.key > b.key;
 }
 
 // Smaller value first; values within the tolerance by record
 bool CompareValueAscending(const SortRunEntry& a, const SortRunEntry& b) {
-    if (std::fabs(a.key - b.key) < SortKeyTolerance) return a.index < b.index;
+    if (nn::util::math::fabs(a.key - b.key) < SortKeyTolerance) return a.index < b.index;
     return a.key < b.key;
 }
 

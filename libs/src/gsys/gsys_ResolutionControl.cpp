@@ -1,9 +1,9 @@
 // The choice of the 3D's scale
 #include "gsys/gsys_ResolutionControl.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 #include <atomic>
-#include <cmath>
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
@@ -56,17 +56,17 @@ struct Angles {
 Angles CalcAngles(const f32 (&m)[12]) {
     constexpr f32 kEpsilon = 1.1920929e-06f;
     const f32 size = m[8] < 0.0f ? -m[8] : m[8];
-    if (1.0f - size < kEpsilon) return {0.0f, (m[8] * -kHalfPi) / size, std::atan2(-m[1], m[2] * -m[8])};
+    if (1.0f - size < kEpsilon) return {0.0f, (m[8] * -kHalfPi) / size, nn::util::math::atan2(-m[1], m[2] * -m[8])};
     Angles angles;
-    angles.x = std::atan2(m[9], m[10]);
+    angles.x = nn::util::math::atan2(m[9], m[10]);
     if (m[8] > 1.0f) {
         angles.y = -kHalfPi;
     } else if (m[8] < -1.0f) {
         angles.y = kHalfPi;
     } else {
-        angles.y = std::asin(-m[8]);
+        angles.y = nn::util::math::asin(-m[8]);
     }
-    angles.z = std::atan2(m[4], m[0]);
+    angles.z = nn::util::math::atan2(m[4], m[0]);
     return angles;
 }
 
@@ -78,8 +78,8 @@ f32 ResolutionControl::CalcSize(f32 scale) const {
     const f32 size = scale * frame.referenceSize;
     const s32 whole = static_cast<s32>(size);
     const s32 stepped = frame.sizeStep != 0 ? whole / frame.sizeStep * frame.sizeStep : 0;
-    const bool fits = size == std::trunc(size) && whole == stepped;
-    return fits ? std::trunc(size) : static_cast<f32>(stepped);
+    const bool fits = size == nn::util::math::trunc(size) && whole == stepped;
+    return fits ? nn::util::math::trunc(size) : static_cast<f32>(stepped);
 }
 
 f32 ResolutionControl::GetLevelScale(s32 wantedLevel) const {
@@ -101,10 +101,10 @@ s32 ResolutionControl::SelectLevel(f32 cost, s32 currentLevel) {
         const CostModel& model = GetModel(frame);
         const f32 lines = frame.referenceSize * kPerLine;
         f32 time = ((cost + kSpare) + model.fixedPart) + model.GetPart5B(frame);
-        time = std::fma(lines * lines, model.fill + fillPart, time);
+        time = nn::util::math::fma(lines * lines, model.fill + fillPart, time);
         time = time + model.base;
-        time = std::fma(model.perCount3CPair, pairs, time);
-        estimate = std::fma(model.perCount40, count40, time);
+        time = nn::util::math::fma(model.perCount3CPair, pairs, time);
+        estimate = nn::util::math::fma(model.perCount40, count40, time);
     }
     if (estimate < budget) return 0;
 
@@ -113,8 +113,8 @@ s32 ResolutionControl::SelectLevel(f32 cost, s32 currentLevel) {
     const f32 raiseMargin = frame.model != 0 ? -2.0f : -4.0f;
     const f32 fillPerLine = (model.fill + fillPart) * kPerLine;
     f32 rest = model.GetPart5B(frame) + (model.base + model.fixedPart);
-    rest = std::fma(model.perCount3CPair, pairs, rest);
-    rest = std::fma(model.perCount40, count40, rest);
+    rest = nn::util::math::fma(model.perCount3CPair, pairs, rest);
+    rest = nn::util::math::fma(model.perCount40, count40, rest);
     const f32 perOutput = 1.0f / frame.outputSize;
     u32 bestIndex = 100;
     s32 place = 0;
@@ -122,10 +122,10 @@ s32 ResolutionControl::SelectLevel(f32 cost, s32 currentLevel) {
         const f32 size = CalcSize(candidate.entry.scale);
         const f32 ratio = size * perOutput;
         const f32 margin = ratio > frame.leastScale && currentLevel > place ? raiseMargin : 0.0f;
-        f32 time = std::fma(ratio * ratio, cost, rest);
-        time = std::fma(size * fillPerLine, size * kPerLine, time);
+        f32 time = nn::util::math::fma(ratio * ratio, cost, rest);
+        time = nn::util::math::fma(size * fillPerLine, size * kPerLine, time);
         if ((flags & Flag_LimitCost) != 0) {
-            const f32 limit = std::fma(static_cast<f32>(currentLevel - place), kTimePerLevel, frame.gpuTime);
+            const f32 limit = nn::util::math::fma(static_cast<f32>(currentLevel - place), kTimePerLevel, frame.gpuTime);
             time = time < limit ? time : limit;
         }
         if (time + kSpare < margin + budget && candidate.entry.index < bestIndex) {
@@ -148,8 +148,8 @@ void ResolutionControl::AddSample(f32 gpuTime, f32 frameTime) {
     const f32 ratio = measured.renderedSize / measured.outputSize;
     const f32 lines = measured.renderedSize * kPerLine;
     f32 others = (lines * lines) * (model.fill + (measured.cost60 + kCost60Base));
-    others = std::fma(model.perCount3CPair, static_cast<f32>(measured.count3C / 2), others);
-    others = std::fma(-model.perCount40, static_cast<f32>(measured.count40), -others);
+    others = nn::util::math::fma(model.perCount3CPair, static_cast<f32>(measured.count3C / 2), others);
+    others = nn::util::math::fma(-model.perCount40, static_cast<f32>(measured.count40), -others);
     others = others - ((model.fixedPart + model.base) + model.GetPart5B(measured));
     f32 cost = gpuTime + others;
     if (ratio > 0.0f) cost = cost / (ratio * ratio);
@@ -190,19 +190,19 @@ f32 ResolutionControl::PredictCost() const {
         if (i >= count) i = 0;
         const ResolutionSample& sample = GetSample(i);
         if (sample.cost < 0.0f) return 0.0f;
-        sumCostTime = std::fma(sample.cost, time, sumCostTime);
-        sumTimeTime = std::fma(time, time, sumTimeTime);
+        sumCostTime = nn::util::math::fma(sample.cost, time, sumCostTime);
+        sumTimeTime = nn::util::math::fma(time, time, sumTimeTime);
         sumTime = time + sumTime;
         sumCost = sample.cost + sumCost;
         time = sample.time + time;
         if (i == sampleIndex) break;
     }
     const f32 n = static_cast<f32>(used);
-    const f32 slope = std::fma(sumCostTime, n, -(sumCost * sumTime));
-    const f32 offset = std::fma(sumCost, sumTimeTime, -(sumTime * sumCostTime));
-    const f32 divisor = std::fma(sumTimeTime, n, -(sumTime * sumTime));
-    const f32 at = std::fma(GetSample(sampleIndex).time, 2.0f, time);
-    return std::fma(at, slope, offset) / divisor;
+    const f32 slope = nn::util::math::fma(sumCostTime, n, -(sumCost * sumTime));
+    const f32 offset = nn::util::math::fma(sumCost, sumTimeTime, -(sumTime * sumCostTime));
+    const f32 divisor = nn::util::math::fma(sumTimeTime, n, -(sumTime * sumTime));
+    const f32 at = nn::util::math::fma(GetSample(sampleIndex).time, 2.0f, time);
+    return nn::util::math::fma(at, slope, offset) / divisor;
 }
 
 bool ResolutionControl::IsTurningFast() const {
@@ -214,7 +214,7 @@ bool ResolutionControl::IsTurningFast() const {
     const f32 x = now.x - before.x;
     const f32 y = now.y - before.y;
     const f32 z = now.z - before.z;
-    return std::sqrt(std::fma(x, x, std::fma(y, y, z * z))) / sample.time > kFast;
+    return nn::util::math::sqrt(nn::util::math::fma(x, x, nn::util::math::fma(y, y, z * z))) / sample.time > kFast;
 }
 
 ResolutionChoice ResolutionControl::UpdateDynamic(f32 gpuTime) {
@@ -238,10 +238,10 @@ ResolutionChoice ResolutionControl::UpdateDynamic(f32 gpuTime) {
         const s32 more40 = nn::util::Max(frame.count40 - lastFrame.count40, 0);
         const s32 more3C = nn::util::Max(frame.count3C - lastFrame.count3C, 0);
         f32 cost = newest > predicted ? newest : predicted;
-        cost = std::fma(static_cast<f32>(more40), kCount40Change, cost);
+        cost = nn::util::math::fma(static_cast<f32>(more40), kCount40Change, cost);
         costs[2] = costs[1];
         costs[1] = costs[0];
-        costs[0] = std::fma(static_cast<f32>(more3C), kCount3CChange, cost);
+        costs[0] = nn::util::math::fma(static_cast<f32>(more3C), kCount3CChange, cost);
     }
 
     const auto choose = [this](f32 scale) {
@@ -256,9 +256,9 @@ ResolutionChoice ResolutionControl::UpdateDynamic(f32 gpuTime) {
             const CostModel& model = GetModel(frame);
             const f32 lines = frame.renderedSize * kPerLine;
             f32 time = model.GetPart5B(frame) + (model.fixedPart + model.base);
-            time = std::fma(model.perCount3CPair, static_cast<f32>(frame.count3C / 2), time);
-            time = std::fma(model.perCount40, static_cast<f32>(frame.count40), time);
-            time = std::fma(lines * lines, model.fillWithBase + frame.cost50, time);
+            time = nn::util::math::fma(model.perCount3CPair, static_cast<f32>(frame.count3C / 2), time);
+            time = nn::util::math::fma(model.perCount40, static_cast<f32>(frame.count40), time);
+            time = nn::util::math::fma(lines * lines, model.fillWithBase + frame.cost50, time);
             f32 cost = startTime - time;
             if (frame.model == 0) cost = cost * kModel0StartScale;
             FillSamples(cost, frameTime);

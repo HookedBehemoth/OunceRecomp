@@ -1,9 +1,9 @@
 #include <cfloat>
-#include <cmath>
 
 #include "gsys/gsys_ModelComponent.h"
 #include "gsys/gsys_Water.h"
 #include "nn/os/os_Mutex.h"
+#include "nn/util/util_Math.h"
 
 // A water volume's place from its physics body
 
@@ -22,12 +22,12 @@ nn::util::MatrixRowMajor4x3f CalcBoxMatrix(const Box& box, const f32 (&rows)[3][
     const f32 base[3] = {translation.x, translation.y, translation.z};
     for (s32 i = 0; i < 3; ++i) {
         const f32* pRow = rows[i];
-        out.m[i][0] = std::fma(box.size.x, pRow[0], 0.0f);
-        out.m[i][1] = std::fma(box.size.y, pRow[1], 0.0f);
-        out.m[i][2] = std::fma(box.size.z, pRow[2], 0.0f);
-        f32 moved = std::fma(box.center.x, pRow[0], base[i]);
-        moved = std::fma(box.center.y, pRow[1], moved);
-        out.m[i][3] = std::fma(box.center.z, pRow[2], moved);
+        out.m[i][0] = nn::util::math::fma(box.size.x, pRow[0], 0.0f);
+        out.m[i][1] = nn::util::math::fma(box.size.y, pRow[1], 0.0f);
+        out.m[i][2] = nn::util::math::fma(box.size.z, pRow[2], 0.0f);
+        f32 moved = nn::util::math::fma(box.center.x, pRow[0], base[i]);
+        moved = nn::util::math::fma(box.center.y, pRow[1], moved);
+        out.m[i][3] = nn::util::math::fma(box.center.z, pRow[2], moved);
     }
     return out;
 }
@@ -69,9 +69,9 @@ bool WaterVolumeItem::SetFromBody(PhysicsBody& body) {
     sphere.y = world.m[1][3];
     sphere.z = world.m[2][3];
     shapeKind = kind;
-    f32 length = std::fma(box.size.y, box.size.y, box.size.x * box.size.x);
-    length = std::fma(box.size.z, box.size.z, length);
-    sphere.w = std::sqrt(length);
+    f32 length = nn::util::math::fma(box.size.y, box.size.y, box.size.x * box.size.x);
+    length = nn::util::math::fma(box.size.z, box.size.z, length);
+    sphere.w = nn::util::math::sqrt(length);
     return true;
 }
 

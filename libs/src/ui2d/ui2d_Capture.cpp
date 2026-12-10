@@ -1,13 +1,12 @@
 #include "ui2d/ui2d_Capture.h"
 
-#include <cmath>
-
 #include "agl/agl_GameLayer.h"
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_PostStage.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/util/util_Math.h"
 
 namespace ui2d {
 
@@ -89,14 +88,14 @@ void CaptureTexture::CopyFrom(DrawState& state, const RenderTargetInfo& target, 
     const f32 sizeY = (end > targetHeight ? targetHeight : end) - top;
     CopyRegion from = CopyRegion::FromRect({left, top, sizeX, sizeY});
     const CopyRegion to = CopyRegion::FromRect(
-        {std::fmax(-rect.x, 0.0f) * scaleX, std::fmax(cut * scaleY, 0.0f), sizeX * scaleX, scaleY * sizeY});
+        {nn::util::math::fmax(-rect.x, 0.0f) * scaleX, nn::util::math::fmax(cut * scaleY, 0.0f), sizeX * scaleX, scaleY * sizeY});
     const Rect& area = target.area;
     if (area.width != 0.0f || area.height != 0.0f) {
         const f32 areaScaleX = area.width / targetWidth;
         const f32 areaScaleY = area.height / targetHeight;
         const s32 row = target.height - (from.y + from.height);
-        from.x = static_cast<s32>(std::fma(static_cast<f32>(from.x), areaScaleX, area.x));
-        from.y = static_cast<s32>(std::fma(static_cast<f32>(row), areaScaleY, area.y));
+        from.x = static_cast<s32>(nn::util::math::fma(static_cast<f32>(from.x), areaScaleX, area.x));
+        from.y = static_cast<s32>(nn::util::math::fma(static_cast<f32>(row), areaScaleY, area.y));
         from.width = static_cast<s32>(areaScaleX * static_cast<f32>(from.width));
         from.height = static_cast<s32>(areaScaleY * static_cast<f32>(from.height));
     }

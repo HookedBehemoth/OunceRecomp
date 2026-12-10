@@ -1,7 +1,5 @@
 // The local shadows' pass: each light's depth map, and its shadow drawn into the view's mask
 
-#include <cmath>
-
 #include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
@@ -15,6 +13,7 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_VfxDraw.h"
 #include "nn/util/util_Arithmetic.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_System.h"
 #include "sead/sead_Projection.h"
@@ -80,7 +79,7 @@ struct ProjectionValues {
             Read<sead::OrthoProjection>(pProjection);
             const auto& ortho = *static_cast<const sead::OrthoProjection*>(pProjection);
             const bool isFrustum = engine::HasVirtuals(pProjection, engine::pFrustumProjectionVirtuals);
-            if (isFrustum) fovy = 2.0f * std::atan2((ortho.GetTop() - ortho.GetBottom()) * 0.5f, nearZ);
+            if (isFrustum) fovy = 2.0f * nn::util::math::atan2((ortho.GetTop() - ortho.GetBottom()) * 0.5f, nearZ);
         }
     }
 
@@ -109,8 +108,8 @@ void Invert(Matrix44& out, const f32 (&a)[3][4]) {
     const f32* r = a[2];
     const f32 rq01 = r[0] * q[1], qr01 = q[0] * r[1], rq02 = r[0] * q[2], qr02 = q[0] * r[2];
     const f32 qr12 = r[2] * q[1], rq12 = r[1] * q[2];
-    const f32 positive = std::fma(qr01, p[2], std::fma(qr12, p[0], rq02 * p[1]));
-    const f32 negative = std::fma(qr02, p[1], std::fma(rq01, p[2], rq12 * p[0]));
+    const f32 positive = nn::util::math::fma(qr01, p[2], nn::util::math::fma(qr12, p[0], rq02 * p[1]));
+    const f32 negative = nn::util::math::fma(qr02, p[1], nn::util::math::fma(rq01, p[2], rq12 * p[0]));
     const f32 determinant = positive - negative;
     if (determinant == 0.0f) return;
     const f32 scale = 1.0f / determinant;
@@ -119,25 +118,25 @@ void Invert(Matrix44& out, const f32 (&a)[3][4]) {
     const f32 w1 = r[3] * q[1] - r[1] * q[3];
     const f32 w2 = r[2] * q[3] - r[3] * q[2];
     auto& m = out.m;
-    m[0][0] = scale * std::fma(r[2], q[1], -(r[1] * q[2]));
-    m[0][1] = scale * std::fma(-p[1], r[2], r[1] * p[2]);
-    m[0][2] = scale * std::fma(q[2], p[1], -(q[1] * p[2]));
-    m[0][3] = scale * std::fma(w2, p[1], std::fma(w1, p[2], minor12 * p[3]));
-    m[1][0] = scale * std::fma(-q[0], r[2], r[0] * q[2]);
-    m[1][1] = scale * std::fma(r[2], p[0], -(r[0] * p[2]));
-    m[1][2] = scale * std::fma(-p[0], q[2], q[0] * p[2]);
-    m[1][3] = scale * std::fma(-p[0], w2, std::fma(w0, p[2], minor20 * p[3]));
-    m[2][0] = scale * std::fma(r[1], q[0], -(r[0] * q[1]));
-    m[2][1] = scale * std::fma(-p[0], r[1], r[0] * p[1]);
-    m[2][2] = scale * -std::fma(-q[1], p[0], q[0] * p[1]);
-    m[2][3] = scale * std::fma(minor01, p[3], -std::fma(w1, p[0], w0 * p[1]));
+    m[0][0] = scale * nn::util::math::fma(r[2], q[1], -(r[1] * q[2]));
+    m[0][1] = scale * nn::util::math::fma(-p[1], r[2], r[1] * p[2]);
+    m[0][2] = scale * nn::util::math::fma(q[2], p[1], -(q[1] * p[2]));
+    m[0][3] = scale * nn::util::math::fma(w2, p[1], nn::util::math::fma(w1, p[2], minor12 * p[3]));
+    m[1][0] = scale * nn::util::math::fma(-q[0], r[2], r[0] * q[2]);
+    m[1][1] = scale * nn::util::math::fma(r[2], p[0], -(r[0] * p[2]));
+    m[1][2] = scale * nn::util::math::fma(-p[0], q[2], q[0] * p[2]);
+    m[1][3] = scale * nn::util::math::fma(-p[0], w2, nn::util::math::fma(w0, p[2], minor20 * p[3]));
+    m[2][0] = scale * nn::util::math::fma(r[1], q[0], -(r[0] * q[1]));
+    m[2][1] = scale * nn::util::math::fma(-p[0], r[1], r[0] * p[1]);
+    m[2][2] = scale * -nn::util::math::fma(-q[1], p[0], q[0] * p[1]);
+    m[2][3] = scale * nn::util::math::fma(minor01, p[3], -nn::util::math::fma(w1, p[0], w0 * p[1]));
     // (zeros: the signs they get in the game)
     const f32 r0z = r[2] * 0.0f - r[0] * 0.0f, r1z = r[2] * 0.0f - r[1] * 0.0f, r2z = r[1] * 0.0f - r[0] * 0.0f;
     const f32 q0z = q[1] * 0.0f - q[2] * 0.0f, q1z = q[2] * 0.0f - q[0] * 0.0f, q2z = q[0] * 0.0f - q[1] * 0.0f;
-    m[3][0] = scale * std::fma(-q[1], r0z, std::fma(r1z, q[0], r2z * q[2]));
-    m[3][1] = scale * std::fma(r0z, p[1], -std::fma(r1z, p[0], r2z * p[2]));
-    m[3][2] = -(std::fma(q2z, p[2], std::fma(q0z, p[0], q1z * p[1])) * scale);
-    m[3][3] = -(std::fma(minor01, p[2], std::fma(minor12, p[0], minor20 * p[1])) * scale);
+    m[3][0] = scale * nn::util::math::fma(-q[1], r0z, nn::util::math::fma(r1z, q[0], r2z * q[2]));
+    m[3][1] = scale * nn::util::math::fma(r0z, p[1], -nn::util::math::fma(r1z, p[0], r2z * p[2]));
+    m[3][2] = -(nn::util::math::fma(q2z, p[2], nn::util::math::fma(q0z, p[0], q1z * p[1])) * scale);
+    m[3][3] = -(nn::util::math::fma(minor01, p[2], nn::util::math::fma(minor12, p[0], minor20 * p[1])) * scale);
 }
 
 /// What a light's program reads (of LocalShadowBlock's 0x200 bytes)
@@ -272,7 +271,7 @@ private:
         const auto& view = m_Camera.pCamera->view.m;
         const nn::util::Float3& d = light.direction;
         f32* pDirection[3] = {&block.directionView.x, &block.directionView.y, &block.directionView.z};
-        for (s32 i = 0; i < 3; i++) *pDirection[i] = std::fma(view[i][2], d.z, std::fma(view[i][1], d.y, view[i][0] * d.x));
+        for (s32 i = 0; i < 3; i++) *pDirection[i] = nn::util::math::fma(view[i][2], d.z, nn::util::math::fma(view[i][1], d.y, view[i][0] * d.x));
         const agl::DynamicTextureShape& shape = GetData(m_Linear).shape;
         constexpr u16 kType_1dArray = 3;
         const u32 width = nn::util::Max<u32>(shape.width, 1);
@@ -289,15 +288,15 @@ private:
         f32 rows[3][4];
         for (s32 i = 0; i < 3; i++) {
             for (s32 j = 0; j < 4; j++) {
-                const f32 sum = std::fma(box[2][j], view[i][2], std::fma(box[1][j], view[i][1], box[0][j] * view[i][0]));
-                rows[i][j] = std::fma(kLastRow[j], view[i][3], sum);
+                const f32 sum = nn::util::math::fma(box[2][j], view[i][2], nn::util::math::fma(box[1][j], view[i][1], box[0][j] * view[i][0]));
+                rows[i][j] = nn::util::math::fma(kLastRow[j], view[i][3], sum);
             }
         }
         const auto& matrix = GetProjectionMatrix(m_Camera.pProjection).m;
         for (s32 i = 0; i < 4; i++) {
             for (s32 j = 0; j < 4; j++) {
-                const f32 sum = std::fma(rows[2][j], matrix[i][2], std::fma(rows[1][j], matrix[i][1], rows[0][j] * matrix[i][0]));
-                block.boxClip.m[i][j] = std::fma(kLastRow[j], matrix[i][3], sum);
+                const f32 sum = nn::util::math::fma(rows[2][j], matrix[i][2], nn::util::math::fma(rows[1][j], matrix[i][1], rows[0][j] * matrix[i][0]));
+                block.boxClip.m[i][j] = nn::util::math::fma(kLastRow[j], matrix[i][3], sum);
             }
         }
         Invert(block.boxInverse, rows);
@@ -323,7 +322,7 @@ private:
         CopyCameraToVfxBlock(m_View.pCameras[m_IsHalf ? 1 : 0], block);
         for (s32 i = 0; i < 3; i++) {
             const auto& m = block.view;
-            block.eye[i] = -std::fma(m[2][i], m[2][3], std::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));
+            block.eye[i] = -nn::util::math::fma(m[2][i], m[2][3], nn::util::math::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));
         }
         const f32* pArea = m_Buffer.buffer.GetPhysicalArea();
         block.width = pArea[2] - pArea[0];
@@ -387,11 +386,11 @@ private:
         for (s32 i = 0; i < 4; i++) {
             for (s32 j = 0; j < 4; j++) {
                 f32 sum = j == 3 ? map[i][3] : 0.0f;
-                for (s32 k = 0; k < 3; k++) sum = std::fma(inverse[k][j], map[i][k], sum);
+                for (s32 k = 0; k < 3; k++) sum = nn::util::math::fma(inverse[k][j], map[i][k], sum);
                 m_StoredMapValues.viewToMap.m[i][j] = sum;
             }
         }
-        const f32 size = std::fma(m_Shadows.filterSizes[1] - m_Shadows.filterSizes[0], __builtin_bit_cast(f32, m_Shadows.unkC2c), m_Shadows.filterSizes[0]);
+        const f32 size = nn::util::math::fma(m_Shadows.filterSizes[1] - m_Shadows.filterSizes[0], __builtin_bit_cast(f32, m_Shadows.unkC2c), m_Shadows.filterSizes[0]);
         m_Shadows.unkB88 = size;
         m_StoredMapValues.filterSize[0] = m_StoredMapValues.filterSize[1] = size * (1.0f / 12288.0f);
         m_StoredMapValues.unk48[0] = m_Shadows.unkBa4;

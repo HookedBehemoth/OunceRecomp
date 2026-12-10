@@ -1,9 +1,9 @@
 // An emitter's setup (Emitter::Init, vfx_emitter_init): its modules and renderers, its memory, its first values.
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdlib>
 #include <string>
 
@@ -675,7 +675,7 @@ void Emitter::InitParticleCapacity() {
     m_OwnerParticleCount = m_pInitOwner->particleCapacity;
     m_ComputeParticleCount = m_OwnerParticleCount;
     if (m_CalcType == EmitterCalcType_Compute) {
-        const s32 group = std::abs(m_pInitOwner->computeGroupSize);
+        const s32 group = nn::util::math::abs(m_pInitOwner->computeGroupSize);
         m_ComputeParticleCount = (m_ComputeParticleCount + group - 1) & -group;
     }
 }

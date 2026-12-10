@@ -1,8 +1,8 @@
 #include "gsys/gsys_ViewSteps.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_ViewCamera.h"
+#include "nn/util/util_Math.h"
 
-#include <cmath>
 #include <limits>
 
 #include "gsys/gsys_View.h"
@@ -13,7 +13,7 @@ namespace {
 
 nn::util::Float3 Scale(const nn::util::Float3& v, f32 scale) { return {v.x * scale, v.y * scale, v.z * scale}; }
 
-f32 Length(const nn::util::Float3& v) { return std::sqrt(std::fma(v.z, v.z, std::fma(v.x, v.x, v.y * v.y))); }
+f32 Length(const nn::util::Float3& v) { return nn::util::math::sqrt(nn::util::math::fma(v.z, v.z, nn::util::math::fma(v.x, v.x, v.y * v.y))); }
 
 /// The unit vector against v, 0 for a very short one
 nn::util::Float3 NormalizeNegated(const nn::util::Float3& v) {
@@ -29,7 +29,7 @@ nn::util::Float3 NormalizeNegated(const nn::util::Float3& v) {
 }
 
 f32 TransformRow(const f32 (&row)[4], const nn::util::Float3& v) {
-    return std::fma(row[2], v.z, std::fma(row[1], v.y, std::fma(row[0], v.x, row[3])));
+    return nn::util::math::fma(row[2], v.z, nn::util::math::fma(row[1], v.y, nn::util::math::fma(row[0], v.x, row[3])));
 }
 
 }  // namespace
@@ -42,8 +42,8 @@ nn::util::Float3 SunOcclusion::CalcSunPosition(const sead::Frustum& frustum,
     const nn::util::Float3 toSun = NormalizeNegated(lifted);
     const f32 distance = frustum.farZ * kFarPart;
     const auto& eye = frustum.inverseView.m;
-    return {std::fma(distance, toSun.x, eye[0][3]), std::fma(distance, toSun.y, eye[1][3]),
-            std::fma(distance, toSun.z, eye[2][3])};
+    return {nn::util::math::fma(distance, toSun.x, eye[0][3]), nn::util::math::fma(distance, toSun.y, eye[1][3]),
+            nn::util::math::fma(distance, toSun.z, eye[2][3])};
 }
 
 void SunOcclusion::UpdateView(u32 viewIndex, const sead::Frustum& frustum, const nn::util::Float3& sunDirection) {
@@ -63,10 +63,10 @@ void SunOcclusion::UpdateView(u32 viewIndex, const sead::Frustum& frustum, const
 
     u8* pData = block.GetMemberData(Member_Position);
     auto& position = *reinterpret_cast<nn::util::Float4*>(pData);
-    position.x = std::fma(scale, TransformRow(projection[0], inView), 0.5f);
-    position.y = std::fma(scale, TransformRow(projection[1], inView), 0.5f);
-    position.z = std::fma(scale, TransformRow(projection[2], inView), 0.5f);
-    position.w = std::fma(scale, w, 0.5f);
+    position.x = nn::util::math::fma(scale, TransformRow(projection[0], inView), 0.5f);
+    position.y = nn::util::math::fma(scale, TransformRow(projection[1], inView), 0.5f);
+    position.z = nn::util::math::fma(scale, TransformRow(projection[2], inView), 0.5f);
+    position.w = nn::util::math::fma(scale, w, 0.5f);
     block.FlushCurrentCopy();
 }
 

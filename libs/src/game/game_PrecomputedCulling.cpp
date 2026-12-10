@@ -1,10 +1,10 @@
 // The precomputed culling: the lists of hidden placements of the boxes the camera and the player are in
 #include "game/game_PrecomputedCulling.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <atomic>
-#include <cmath>
 #include <cstring>
 #include <iterator>
 #include <new>
@@ -236,7 +236,7 @@ void PrecomputedCulling::AddBasePosition(const nn::util::Float3& position) {
         const f32 x = other.x - position.x;
         const f32 y = other.y - position.y;
         const f32 z = other.z - position.z;
-        isNear = std::sqrt(x * x + y * y + z * z) < kMinBasePositionDistance;
+        isNear = nn::util::math::sqrt(x * x + y * y + z * z) < kMinBasePositionDistance;
     }
     if (!isNear) basePositions.PushBack(position);
     nn::os::UnlockMutex(&basePositionMutex);
@@ -272,7 +272,7 @@ void PrecomputedCulling::PushCandidate(const PrecomputedCullingBox& box, const n
     const f32 x = (box.min.x + box.max.x) * 0.5f - position.x;
     const f32 y = (box.min.y + box.max.y) * 0.5f - position.y;
     const f32 z = (box.min.z + box.max.z) * 0.5f - position.z;
-    const f32 distance = std::sqrt(x * x + y * y + z * z);
+    const f32 distance = nn::util::math::sqrt(x * x + y * y + z * z);
 
     PrecomputedCullingCandidate candidate;
     candidate.boxId = box.id;

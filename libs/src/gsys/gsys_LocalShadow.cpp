@@ -1,8 +1,8 @@
 #include "gsys/gsys_LocalShadow.h"
 #include "agl/agl_OcclusionDepth.h"
+#include "nn/util/util_Math.h"
 
 #include <cfloat>
-#include <cmath>
 
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Vector.h"
@@ -70,8 +70,8 @@ void LocalShadowLight::UpdateCamera(sead::DepthMode globalDepthMode, const nn::u
     // (direction x z: any component past the limit and z is up)
     const nn::util::Float3 across = {direction.y - direction.z * 0.0f, direction.z * 0.0f - direction.x,
                                      direction.x * 0.0f - direction.y * 0.0f};
-    const bool upZ = std::fabs(across.x) > kUpParallelLimit || std::fabs(across.y) > kUpParallelLimit ||
-                     std::fabs(across.z) > kUpParallelLimit;
+    const bool upZ = nn::util::math::fabs(across.x) > kUpParallelLimit || nn::util::math::fabs(across.y) > kUpParallelLimit ||
+                     nn::util::math::fabs(across.z) > kUpParallelLimit;
     camera.up = upZ ? nn::util::Float3{0.0f, 0.0f, 1.0f} : nn::util::Float3{0.0f, 1.0f, 0.0f};
     camera.UpdateMatrix();
 
@@ -107,12 +107,12 @@ void LocalShadowLight::UpdateCamera(sead::DepthMode globalDepthMode, const nn::u
     // eye's near distance)
     nn::util::MatrixRowMajor4x3f inverse = fallbackInverse;
     nn::util::MatrixInverse(&inverse, view);
-    const f32 depth = std::fabs(projection.GetFar() - projection.GetNear());
+    const f32 depth = nn::util::math::fabs(projection.GetFar() - projection.GetNear());
     const f32 nearZ = projection.GetNear();
-    const f32 centerZ = (std::fabs(nearZ) * -2.0f + depth) * -0.5f;
+    const f32 centerZ = (nn::util::math::fabs(nearZ) * -2.0f + depth) * -0.5f;
     const nn::util::MatrixRowMajor4x3f volume = {{
-        {std::fabs(projection.GetRight() + projection.GetRight()), 0.0f, 0.0f, 0.0f},
-        {0.0f, std::fabs(projection.GetTop() + projection.GetTop()), 0.0f, 0.0f},
+        {nn::util::math::fabs(projection.GetRight() + projection.GetRight()), 0.0f, 0.0f, 0.0f},
+        {0.0f, nn::util::math::fabs(projection.GetTop() + projection.GetTop()), 0.0f, 0.0f},
         {0.0f, 0.0f, depth, centerZ},
     }};
     nn::util::MatrixMultiply(&boxMatrix, inverse, volume);
@@ -161,7 +161,7 @@ f32 Clamp01(f32 v) {
 /// The xz distance of two points
 f32 DistanceXZ(const nn::util::Float3& a, f32 bx, f32 bz) {
     const f32 dx = a.x - bx, dz = a.z - bz;
-    return std::sqrt(dz * dz + dx * dx);
+    return nn::util::math::sqrt(dz * dz + dx * dx);
 }
 
 /// The distance fade from the fade range: 0 past the end, the ramp between start and end, else unchanged
@@ -190,7 +190,7 @@ void LocalShadowLight::AddCasterBounds(const CasterModelBounds& model) {
         lo[i] = useSphere ? center[i] - radius : boxMin[i];
         hi[i] = useSphere ? center[i] + radius : boxMax[i];
     }
-    const f32 flatPad = std::fabs(hi[1] - lo[1]) < kFlatExtent ? kFlatPad : 0.0f;
+    const f32 flatPad = nn::util::math::fabs(hi[1] - lo[1]) < kFlatExtent ? kFlatPad : 0.0f;
     hi[1] = flatPad + hi[1];
     if (casterBounds.min.x > lo[0]) casterBounds.min.x = lo[0];
     if (casterBounds.min.y > lo[1]) casterBounds.min.y = lo[1];
@@ -329,7 +329,7 @@ void LocalShadowLight::UpdateSources(const LocalShadowManager& manager, const Lo
                                                  length * -0.0f + (negEye.z + spherePosition.z)});
             fade = Clamp01((toLight.x * dir.x + toLight.y * dir.y + toLight.z * dir.z) * 5.0f + 1.0f);
         } else {
-            f32 height = std::fmin((box.max.y - box.min.y) * kBoxHeightScale, 1.0f);
+            f32 height = nn::util::math::fmin((box.max.y - box.min.y) * kBoxHeightScale, 1.0f);
             height = height * height;
             fade = FadeRamp((box.min.y + negEye.y) / (height * kBoxHeightSlope + kFlatPad));
         }

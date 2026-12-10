@@ -1,7 +1,6 @@
 // The depth of field's first version: its temporary textures and its passes.
 #include "agl/agl_OcclusionDepth.h"
 #include "nn/util/util_MinMax.h"
-#include <cmath>
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_LocalTargets.h"
@@ -11,6 +10,7 @@
 #include "gsys/gsys_PostPass.h"
 #include "gsys/gsys_PostStage.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -188,11 +188,11 @@ void DofStage::AllocFinalTextures(agl::DrawHolder& holder, const DofDraw& draw, 
     if (context.IsIndirectFromFull()) {
         desc.width = width;
         desc.height = height;
-        desc.mipLevels = static_cast<u32>(std::ceil(level)) + 1;
+        desc.mipLevels = static_cast<u32>(nn::util::math::ceil(level)) + 1;
     } else {
         desc.width = static_cast<u32>(context.scaleX * static_cast<f32>(width) * context.scale);
         desc.height = static_cast<u32>(context.scale * (context.scaleY * static_cast<f32>(height)));
-        desc.mipLevels = static_cast<u32>(nn::util::Max(static_cast<s32>(std::ceil(level)), 1));
+        desc.mipLevels = static_cast<u32>(nn::util::Max(static_cast<s32>(nn::util::math::ceil(level)), 1));
     }
     AllocTexture(holder, &param.blurMipmap, desc, engine::TexturePlace::DofBlur);
 
@@ -203,7 +203,7 @@ void DofStage::AllocFinalTextures(agl::DrawHolder& holder, const DofDraw& draw, 
     }
 
     if (context.IsDepthBlurUsed()) {
-        const u32 levels = static_cast<u32>(std::ceil(context.depthBlurAdd.ref()));
+        const u32 levels = static_cast<u32>(nn::util::math::ceil(context.depthBlurAdd.ref()));
         desc.pName = "dof_depth_mipmap";
         desc.format = agl::TextureFormat::R8_Unorm;
         desc.width = width / 2;
@@ -327,15 +327,15 @@ void DofStage::BindVignetting(agl::DrawHolder& holder, const DofDraw& draw, cons
     const f32 width = nn::util::Max(pShape->unk58.x, kLeastSize);
     const f32 height = nn::util::Max(pShape->unk58.y, kLeastSize);
     const f32 inner = nn::util::Clamp(1.0f - pShape->unk38.x, 0.0f, 1.0f);
-    const f32 offset = nn::util::Max(std::fabs(pShape->unk78.x), std::fabs(pShape->unk78.y));
-    const f32 edges[4] = {isBlurred ? 0.0f : inner, inner, std::fma(1.0f - inner, pShape->unk38.y, inner),
-                          std::fma(1.0f / nn::util::Min(width, height), kSmooth, offset)};
+    const f32 offset = nn::util::Max(nn::util::math::fabs(pShape->unk78.x), nn::util::math::fabs(pShape->unk78.y));
+    const f32 edges[4] = {isBlurred ? 0.0f : inner, inner, nn::util::math::fma(1.0f - inner, pShape->unk38.y, inner),
+                          nn::util::math::fma(1.0f / nn::util::Min(width, height), kSmooth, offset)};
     SetUniform(holder, program, kSlotVignetting, edges);
 
     f32 aspectX = 1.0f;
     f32 aspectY = 1.0f;
     if (pShape->type == 0) {
-        const f32 diagonal = std::sqrt(static_cast<f32>(draw.width * draw.width + draw.height * draw.height));
+        const f32 diagonal = nn::util::math::sqrt(static_cast<f32>(draw.width * draw.width + draw.height * draw.height));
         aspectX = diagonal / static_cast<f32>(draw.width);
         aspectY = diagonal / static_cast<f32>(draw.height);
     }
@@ -551,8 +551,8 @@ void DofStage::BindFinal(agl::DrawHolder& holder, const agl::ShaderProgram& prog
 
     const f32 pixelWidth = 1.0f / static_cast<f32>(draw.width);
     const f32 pixelHeight = 1.0f / static_cast<f32>(draw.height);
-    const f32 x = std::cos(sampleAngle * kDegreeToRadian) * sampleRadius;
-    const f32 y = std::sin(sampleAngle * kDegreeToRadian) * sampleRadius;
+    const f32 x = nn::util::math::cos(sampleAngle * kDegreeToRadian) * sampleRadius;
+    const f32 y = nn::util::math::sin(sampleAngle * kDegreeToRadian) * sampleRadius;
     const f32 offsets[4] = {pixelWidth * x, pixelHeight * y, -(y * pixelWidth), pixelHeight * x};
     SetUniform(holder, program, kSlotTexel, offsets);
     SetUniform(holder, program, kSlotDepthRange, uniform.range);

@@ -4,12 +4,12 @@
 #include <algorithm>
 #include <atomic>
 #include <bit>
-#include <cmath>
 #include <iterator>
 
 #include "agl/agl_CubeMap.h"
 #include "gsys/gsys_ViewSteps.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -29,10 +29,10 @@ RmScene* GetActiveScene(const EnvPlayer& player) {
 
 /// A vector's direction (0 for a tiny one; a vector too long to measure is made shorter first)
 nn::util::Float3 CalcDirection(nn::util::Float3 v) {
-    const auto getLength = [](const nn::util::Float3& a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); };
+    const auto getLength = [](const nn::util::Float3& a) { return nn::util::math::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); };
     f32 length = getLength(v);
     if (length <= 9.0949472e-14f) return {0.0f, 0.0f, 0.0f};
-    if (std::isinf(length)) {
+    if (nn::util::math::isinf(length)) {
         constexpr f32 Shorter = 3.1298223e-20f;
         v = {v.x * Shorter, v.y * Shorter, v.z * Shorter};
         length = getLength(v);
@@ -44,7 +44,7 @@ nn::util::Float3 CalcDirection(nn::util::Float3 v) {
 /// Keeps a value that is put to use (NaN as 0); whether it is another one than before
 bool UpdateApplied(f32& applied, f32 value) {
     if (value == applied) return false;
-    applied = std::isnan(value) ? 0.0f : value;
+    applied = nn::util::math::isnan(value) ? 0.0f : value;
     return true;
 }
 
@@ -67,7 +67,7 @@ void WorldEnv::ApplyExposure() {
     const f32 value = values.Get(0x7c, 0);
     object.unk248 = values.Get(0x7d, 0);
     object.unk208 = value;
-    object.flags = !(std::fabs(value - 1.0f) <= 1.1920929e-07f);
+    object.flags = !(nn::util::math::fabs(value - 1.0f) <= 1.1920929e-07f);
 }
 
 void WorldEnv::ApplyMainLight(EnvLightState& light, WorldManager& manager) {
@@ -228,7 +228,7 @@ void WorldEnv::ApplySkyFog() {
     if (skyFogOverride > 0.0f) end = Lerp(end, 600.0f, skyFogOverride);
     fog.end = limit(end, nn::util::Max(end, skyFogMinEnd));
 
-    pScene->unkDbc = std::fmax(values.Get(0x53, 0), 0.001f);
+    pScene->unkDbc = nn::util::math::fmax(values.Get(0x53, 0), 0.001f);
 }
 
 void WorldEnv::SetVolumeFogNoise(VolumeFogRecord& record) const {
@@ -359,13 +359,13 @@ void WorldEnv::ApplySky(const WorldEnvOverride& override) {
     RmSkyGround& sky = *pScene->pSkySource;
 
     const nn::util::Float3 toSun =
-        CalcDirection({sunDirection.x, nn::util::Max(sunDirection.y, std::sin(state.frame.sunMotion.minSkyElevation)), sunDirection.z});
+        CalcDirection({sunDirection.x, nn::util::Max(sunDirection.y, nn::util::math::sin(state.frame.sunMotion.minSkyElevation)), sunDirection.z});
     const nn::util::Float3 direction = CalcDirection(toSun);
     sky.sunDirection = {-direction.x, -direction.y, -direction.z};
     ApplySkyColors(sky);
     ApplySkyDistanceFog(sky, pScene->pSkyFog);
 
-    const auto pick = [](f32 set, f32 value) { return std::isnan(set) ? value : set; };
+    const auto pick = [](f32 set, f32 value) { return nn::util::math::isnan(set) ? value : set; };
     sky.unk678 = nn::util::Max(values.Get(0x3c, 0), 0.0f);
     sky.unk698 = nn::util::Clamp(pick(override.sky698, values.Get(0x3d, 0)), 0.0f, 1.0f);
     sky.unk6b8 = nn::util::Max(pick(override.sky6b8, values.Get(0x3e, 0)), 0.0f);
@@ -476,7 +476,7 @@ void WorldEnv::ApplySkyObject() {
     SkyObject* pSkyObject = pObject != nullptr ? CastToSkyObject(pObject) : nullptr;
     if (pSkyObject == nullptr) return;
 
-    const bool isShown = (flags & Flag_ShowsSkyObject) && !std::isnan(state.frame.skyObjectOrigin.x);
+    const bool isShown = (flags & Flag_ShowsSkyObject) && !nn::util::math::isnan(state.frame.skyObjectOrigin.x);
     pSkyObject->SetVisible(isShown);
     if (!isShown) return;
     const NamedCamera* pCamera = FindNamedCamera(*s_pCameraManager, "Main");
@@ -534,8 +534,8 @@ void WorldEnv::ApplyDepthShadow(RmScene& scene, const WorldEnvOverride& override
         off = 1.0f;
         scale = 1.0f;
     } else {
-        const bool hasScale = !std::isnan(override.depthShadowScale);
-        const bool hasOff = !std::isnan(override.depthShadowOff);
+        const bool hasScale = !nn::util::math::isnan(override.depthShadowScale);
+        const bool hasOff = !nn::util::math::isnan(override.depthShadowOff);
         if (hasScale) scale = override.depthShadowScale;
         if (hasOff) off = override.depthShadowOff;
         if (hasScale || hasOff) value = 0.0f;
@@ -638,7 +638,7 @@ void WorldEnv::ApplyViews(const WorldEnvOverride& override) {
             pScene->pItems[static_cast<u32>(i) < pScene->itemCount ? i : 0].unk590 = unkB7c;
         }
     }
-    const f32 value = std::isnan(override.sceneDb4) ? 1.0f : override.sceneDb4;
+    const f32 value = nn::util::math::isnan(override.sceneDb4) ? 1.0f : override.sceneDb4;
     if (UpdateApplied(appliedDb4, value) && s_pEnvPlayer->renderingMode == 0) pScene->unkDb4 = value;
 }
 

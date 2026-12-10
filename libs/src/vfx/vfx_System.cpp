@@ -1,13 +1,13 @@
 // The effects' draw methods: the list of the sets to draw, and the walk from a set to its renderers. No module of a renderer
 // checks or prepares a draw.
 #include <algorithm>
-#include <cmath>
 #include <cstdlib>
 #include <iterator>
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "gsys/gsys_VfxCallback.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
@@ -248,7 +248,7 @@ void EmitterSet::Draw(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, Me
     if (m_OwnerGated == 1) {
         if (!m_pOwner || !m_pOwner->IsReady()) return;
     }
-    if (std::fabs(m_Color.w) <= kAlphaEpsilon) return;
+    if (nn::util::math::fabs(m_Color.w) <= kAlphaEpsilon) return;
 
     EmitterSetInfo ei;
     nn::util::FillMemory(&ei, 0, sizeof(ei));

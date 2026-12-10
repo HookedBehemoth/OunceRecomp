@@ -3,11 +3,10 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "nn/util/util_MinMax.h"
 
-#include <cmath>
-
 #include "engine/engine_Calls.h"
 #include "engine/engine_Deviation.h"
 #include "engine/engine_System.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Memory.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/os/os_Tick.h"
@@ -186,7 +185,7 @@ void VfxManager::DrawByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 ind
     CopyCameraToVfxBlock(view.pCameras[1], cb);
     const auto& m = cb.view;
     for (s32 i = 0; i < 3; ++i) {   // (the order of the sum is this function's own)
-        cb.eye[i] = std::fma(-m[2][i], m[2][3], -std::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));
+        cb.eye[i] = nn::util::math::fma(-m[2][i], m[2][3], -nn::util::math::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));
     }
     cb.width = static_cast<f32>(width);
     cb.height = static_cast<f32>(height);
@@ -260,7 +259,7 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
     CopyCameraToVfxBlock(view.pCameras[camIdx], cb);
     const auto& m = cb.view;
     for (s32 i = 0; i < 3; ++i) {   // (the order of the sum is this function's own)
-        cb.eye[i] = std::fma(-m[2][i], m[2][3], std::fma(-m[0][i], m[0][3], -m[1][3] * m[1][i]));
+        cb.eye[i] = nn::util::math::fma(-m[2][i], m[2][3], nn::util::math::fma(-m[0][i], m[0][3], -m[1][3] * m[1][i]));
     }
 
     const u32 targetSetIdx = (pMgr->flags & Flag_AltTargets) != 0 ? SelectTargetSetIndex(kind, method, view.vfxFlags) : 0u;

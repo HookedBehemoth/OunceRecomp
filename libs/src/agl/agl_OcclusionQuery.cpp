@@ -1,7 +1,5 @@
 #include "agl/agl_OcclusionQuery.h"
 
-#include <cmath>
-
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
@@ -10,6 +8,7 @@
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Memory.h"
 
 namespace agl {
@@ -84,7 +83,7 @@ bool OcclusionQuery::IsInside(const nn::util::Float3& camera) const {
         const f32 x = camera.x - sphere.center.x;
         const f32 y = camera.y - sphere.center.y;
         const f32 z = camera.z - sphere.center.z;
-        return std::fma(z, z, std::fma(x, x, y * y)) < sphere.radius * sphere.radius;
+        return nn::util::math::fma(z, z, nn::util::math::fma(x, x, y * y)) < sphere.radius * sphere.radius;
     }
     }
     return false;

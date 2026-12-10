@@ -1,7 +1,6 @@
 #include "gsys/gsys_EnvPalette.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
-
-#include <cmath>
 
 namespace gsys {
 
@@ -46,11 +45,11 @@ Float4 BlendColorLuminance(const Float4& previous, const Float4& next, f32 blend
 }
 
 Float4 BlendColorLog(const Float4& previous, const Float4& next, f32 blend) {
-    const f32 from = std::log(std::fmax(previous.w, MinValue)) * Log2PerLog;
-    const f32 to = std::log(std::fmax(next.w, MinValue)) * Log2PerLog;
+    const f32 from = nn::util::math::log(nn::util::math::fmax(previous.w, MinValue)) * Log2PerLog;
+    const f32 to = nn::util::math::log(nn::util::math::fmax(next.w, MinValue)) * Log2PerLog;
     const f32 t = nn::util::Clamp(blend, 0.0f, 1.0f);
     Float4 color = LerpColor(previous, next, t);
-    color.w = std::exp2(BlendIntensity(previous, from, next, to, blend, color, Lerp(from, to, t)));
+    color.w = nn::util::math::exp2(BlendIntensity(previous, from, next, to, blend, color, Lerp(from, to, t)));
     return color;
 }
 
@@ -195,9 +194,9 @@ Float4 CalcColorTemperature(f32 kelvin, f32 tint) {
                       (1.0f - 2.8974182e-5f * t + 1.6145606e-7f * t2);
 
     // Its direction there; the tint goes across it
-    f32 tangentU = (-1.1375812e9f - 1.9161562e6f * t - 1.53177f * t2) / std::sqrt(1412139.9f + 1189.62f * t + t2);
-    f32 tangentV = (1.9747154e9f - 705674.0f * t - 308.607f * t2) / std::sqrt(6193636.0f - 179.456f * t + t2);
-    const f32 length = std::sqrt(tangentU * tangentU + tangentV * tangentV);
+    f32 tangentU = (-1.1375812e9f - 1.9161562e6f * t - 1.53177f * t2) / nn::util::math::sqrt(1412139.9f + 1189.62f * t + t2);
+    f32 tangentV = (1.9747154e9f - 705674.0f * t - 308.607f * t2) / nn::util::math::sqrt(6193636.0f - 179.456f * t + t2);
+    const f32 length = nn::util::math::sqrt(tangentU * tangentU + tangentV * tangentV);
     if (length <= MinTangent) {
         tangentU = 0.0f;
         tangentV = 0.0f;
@@ -209,16 +208,16 @@ Float4 CalcColorTemperature(f32 kelvin, f32 tint) {
     const f32 v = pathV + tangentU * (tint * TintScale);
 
     const f32 denominator = 4.0f + 2.0f * u - 8.0f * v;
-    if (std::fabs(static_cast<f64>(denominator)) < MinDenominator) return {1.0f, 1.0f, 1.0f, 1.0f};
+    if (nn::util::math::fabs(static_cast<f64>(denominator)) < MinDenominator) return {1.0f, 1.0f, 1.0f, 1.0f};
     const f32 x = 3.0f * u / denominator;
     const f32 y = 2.0f * v / denominator;
 
     // XYZ with Y = 1, then linear sRGB
     const f32 bigX = x / y;
     const f32 bigZ = (1.0f - (x + y)) / y;
-    return {std::fmax(3.2404542f * bigX - 1.5371385f - 0.4985314f * bigZ, 0.0f),
-            std::fmax(-0.969266f * bigX + 1.8760108f + 0.041556f * bigZ, 0.0f),
-            std::fmax(0.0556434f * bigX - 0.2040259f + 1.0572252f * bigZ, 0.0f), 1.0f};
+    return {nn::util::math::fmax(3.2404542f * bigX - 1.5371385f - 0.4985314f * bigZ, 0.0f),
+            nn::util::math::fmax(-0.969266f * bigX + 1.8760108f + 0.041556f * bigZ, 0.0f),
+            nn::util::math::fmax(0.0556434f * bigX - 0.2040259f + 1.0572252f * bigZ, 0.0f), 1.0f};
 }
 
 void FillVolumeFogSet(EnvFogRecord* pSet, EnvWorldParams& world, u32 kind) {

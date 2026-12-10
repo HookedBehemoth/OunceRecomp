@@ -1,12 +1,11 @@
 #include "nn/util/util_MinMax.h"
 #include "ui2d/ui2d_DrawState.h"
 
-#include <cmath>
-
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_LocalTargets.h"
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/util/util_Math.h"
 
 namespace ui2d {
 
@@ -100,10 +99,10 @@ bool Scissor::operator==(const Scissor& other) const {
 }
 
 CopyRegion CopyRegion::FromRect(const Rect& rect) {
-    const auto getStart = [](f32 start) { return start < 0.0f ? 0 : static_cast<s32>(std::ceil(start - 0.5f)); };
+    const auto getStart = [](f32 start) { return start < 0.0f ? 0 : static_cast<s32>(nn::util::math::ceil(start - 0.5f)); };
     const auto getSize = [](f32 start, f32 size) {
         const f32 inside = start < 0.0f ? start + size : size;
-        return static_cast<s32>(std::ceil(std::fmax(inside, 1.0f) - 0.5f));
+        return static_cast<s32>(nn::util::math::ceil(nn::util::math::fmax(inside, 1.0f) - 0.5f));
     };
     CopyRegion region;
     region.x = getStart(rect.x);
@@ -159,14 +158,14 @@ Rect ProjectRect(const Rect& rect, const f32 (&matrix)[4][4], const Viewport& vi
         f32 y;
     };
     const auto project = [&](f32 x, f32 y) {
-        const auto row = [&](s32 i) { return std::fma(matrix[1][i], y, matrix[0][i] * x) + matrix[3][i]; };
+        const auto row = [&](s32 i) { return nn::util::math::fma(matrix[1][i], y, matrix[0][i] * x) + matrix[3][i]; };
         const f32 scale = 1.0f / row(3);
         return Point{row(0) * scale, row(1) * scale};
     };
     const Point first = project(rect.x, rect.y);
     const Point last = project(rect.x + rect.width, rect.y + rect.height);
-    const auto toX = [&](f32 x) { return std::fma((x + 1.0f) * 0.5f, viewport.rect.width, viewport.rect.x); };
-    const auto toY = [&](f32 y) { return std::fma((y + 1.0f) * 0.5f, viewport.rect.height, viewport.rect.y); };
+    const auto toX = [&](f32 x) { return nn::util::math::fma((x + 1.0f) * 0.5f, viewport.rect.width, viewport.rect.x); };
+    const auto toY = [&](f32 y) { return nn::util::math::fma((y + 1.0f) * 0.5f, viewport.rect.height, viewport.rect.y); };
     const f32 left = toX(first.x);
     const f32 right = toX(last.x);
     const f32 top = toY(isYDown ? first.y : -last.y);
@@ -207,19 +206,19 @@ void Framebuffer::CopyTo(const agl::TextureData& texture, const Rect& paneRect) 
     const f32 width = (right > targetWidth ? targetWidth : right) - left;
     const f32 upper = rect.height + fromBottom;
     const f32 height = (upper > targetHeight ? targetHeight : upper) - bottom;
-    const f32 cutLeft = std::fmax(-rect.x, 0.0f);
-    const f32 cutBottom = std::fmax(scaleY * (fromBottom > -0.0f ? 0.0f : -fromBottom), 0.0f);
+    const f32 cutLeft = nn::util::math::fmax(-rect.x, 0.0f);
+    const f32 cutBottom = nn::util::math::fmax(scaleY * (fromBottom > -0.0f ? 0.0f : -fromBottom), 0.0f);
 
     CopyRegion from = CopyRegion::FromRect({left, bottom, width, height});
-    const CopyRegion to = CopyRegion::FromRect({std::fma(cutLeft, scaleX, 0.0f), cutBottom, scaleX * width, scaleY * height});
+    const CopyRegion to = CopyRegion::FromRect({nn::util::math::fma(cutLeft, scaleX, 0.0f), cutBottom, scaleX * width, scaleY * height});
     const Rect& area = m_Viewport.rect;
     if (area.width != 0.0f || area.height != 0.0f) {
         const f32 areaScaleY = area.height / targetHeight;
         const s32 row = static_cast<s32>(targetRows) - (from.y + from.height);
-        const s32 y = static_cast<s32>(std::fma(areaScaleY, static_cast<f32>(row), area.y));
+        const s32 y = static_cast<s32>(nn::util::math::fma(areaScaleY, static_cast<f32>(row), area.y));
         if (y < 0) return;
         const f32 areaScaleX = area.width / targetWidth;
-        from.x = static_cast<s32>(std::fma(areaScaleX, static_cast<f32>(from.x), area.x));
+        from.x = static_cast<s32>(nn::util::math::fma(areaScaleX, static_cast<f32>(from.x), area.x));
         from.y = y;
         from.width = static_cast<s32>(areaScaleX * static_cast<f32>(from.width));
         from.height = static_cast<s32>(areaScaleY * static_cast<f32>(from.height));

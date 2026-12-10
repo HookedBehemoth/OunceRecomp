@@ -1,12 +1,12 @@
 #include <algorithm>
 #include "agl/agl_OcclusionDepth.h"
-#include <cmath>
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_SkyTables.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -44,7 +44,7 @@ static_assert(NN_OFFSETOF(Uniforms, fogColor) == 0xb0);
 static_assert(NN_OFFSETOF(Uniforms, scale) == 0xd0);
 static_assert(sizeof(Uniforms) == 0xec);
 
-f32 GetMinor(f32 a, f32 b, f32 c, f32 d) { return std::fma(a, b, -(c * d)); }
+f32 GetMinor(f32 a, f32 b, f32 c, f32 d) { return nn::util::math::fma(a, b, -(c * d)); }
 
 /// (math_mtx44_inverse, with its order of operations)
 bool Invert(f32 (&out)[16], const MatrixRowMajor4x4f& matrix) {
@@ -53,16 +53,16 @@ bool Invert(f32 (&out)[16], const MatrixRowMajor4x4f& matrix) {
     const f32(&c)[4] = matrix.m[2];
     const f32(&d)[4] = matrix.m[3];
     const auto product = [&](s32 i, s32 k) { return b[i] * c[k]; };
-    const auto sum = [&](s32 i, f32 x, s32 j, f32 y, s32 k, f32 z) { return std::fma(d[k], z, std::fma(d[j], y, d[i] * x)); };
+    const auto sum = [&](s32 i, f32 x, s32 j, f32 y, s32 k, f32 z) { return nn::util::math::fma(d[k], z, nn::util::math::fma(d[j], y, d[i] * x)); };
 
-    f32 minus = std::fma(sum(0, product(3, 1), 1, product(0, 3), 3, product(1, 0)), a[2],
+    f32 minus = nn::util::math::fma(sum(0, product(3, 1), 1, product(0, 3), 3, product(1, 0)), a[2],
                          sum(0, product(1, 2), 1, product(2, 0), 2, product(0, 1)) * a[3]);
-    minus = std::fma(sum(0, product(2, 3), 2, product(3, 0), 3, product(0, 2)), a[1], minus);
-    minus = std::fma(sum(1, product(3, 2), 2, product(1, 3), 3, product(2, 1)), a[0], minus);
-    f32 plus = std::fma(sum(0, product(3, 2), 2, product(0, 3), 3, product(2, 0)), a[1],
+    minus = nn::util::math::fma(sum(0, product(2, 3), 2, product(3, 0), 3, product(0, 2)), a[1], minus);
+    minus = nn::util::math::fma(sum(1, product(3, 2), 2, product(1, 3), 3, product(2, 1)), a[0], minus);
+    f32 plus = nn::util::math::fma(sum(0, product(3, 2), 2, product(0, 3), 3, product(2, 0)), a[1],
                         sum(0, product(2, 1), 1, product(0, 2), 2, product(1, 0)) * a[3]);
-    plus = std::fma(sum(1, product(2, 3), 2, product(3, 1), 3, product(1, 2)), a[0], plus);
-    plus = std::fma(sum(0, product(1, 3), 1, product(3, 0), 3, product(0, 1)), a[2], plus);
+    plus = nn::util::math::fma(sum(1, product(2, 3), 2, product(3, 1), 3, product(1, 2)), a[0], plus);
+    plus = nn::util::math::fma(sum(0, product(1, 3), 1, product(3, 0), 3, product(0, 1)), a[2], plus);
     const f32 determinant = plus - minus;
     if (determinant == 0.0f) return false;
 
@@ -77,22 +77,22 @@ bool Invert(f32 (&out)[16], const MatrixRowMajor4x4f& matrix) {
     const f32 bc13 = product(1, 3) - product(3, 1), bc02 = product(0, 2) - product(2, 0), bc10 = product(1, 0) - product(0, 1);
 
     const f32 inverse = 1.0f / determinant;
-    out[0] = inverse * std::fma(cd32, b[1], -std::fma(cd31, b[2], cd12 * b[3]));
-    out[1] = inverse * std::fma(-a[1], cd32, std::fma(cd31, a[2], cd12 * a[3]));
-    out[2] = inverse * std::fma(bd32, a[1], std::fma(bd13, a[2], bd21 * a[3]));
-    out[3] = inverse * std::fma(bc32, a[1], std::fma(bc13, a[2], bc21 * a[3]));
-    out[4] = inverse * std::fma(-b[0], cd32, std::fma(cd30, b[2], cd02 * b[3]));
-    out[5] = inverse * std::fma(cd32, a[0], -std::fma(cd30, a[2], cd02 * a[3]));
-    out[6] = inverse * std::fma(-a[0], bd32, std::fma(bd30, a[2], bd02 * a[3]));
-    out[7] = inverse * std::fma(-a[0], bc32, std::fma(bc30, a[2], bc02 * a[3]));
-    out[8] = inverse * std::fma(cd31, b[0], -std::fma(cd30, b[1], cd01 * b[3]));
-    out[9] = inverse * std::fma(-a[0], cd31, std::fma(cd30, a[1], cd01 * a[3]));
-    out[10] = inverse * std::fma(bd10, a[3], -std::fma(bd13, a[0], bd30 * a[1]));
-    out[11] = inverse * std::fma(bc10, a[3], -std::fma(bc13, a[0], bc30 * a[1]));
-    out[12] = inverse * std::fma(-b[1], cd02, std::fma(cd12, b[0], cd01 * b[2]));
-    out[13] = inverse * std::fma(cd02, a[1], -std::fma(cd12, a[0], cd01 * a[2]));
-    out[14] = -(std::fma(bd10, a[2], std::fma(bd21, a[0], bd02 * a[1])) * inverse);
-    out[15] = -(std::fma(bc10, a[2], std::fma(bc21, a[0], bc02 * a[1])) * inverse);
+    out[0] = inverse * nn::util::math::fma(cd32, b[1], -nn::util::math::fma(cd31, b[2], cd12 * b[3]));
+    out[1] = inverse * nn::util::math::fma(-a[1], cd32, nn::util::math::fma(cd31, a[2], cd12 * a[3]));
+    out[2] = inverse * nn::util::math::fma(bd32, a[1], nn::util::math::fma(bd13, a[2], bd21 * a[3]));
+    out[3] = inverse * nn::util::math::fma(bc32, a[1], nn::util::math::fma(bc13, a[2], bc21 * a[3]));
+    out[4] = inverse * nn::util::math::fma(-b[0], cd32, nn::util::math::fma(cd30, b[2], cd02 * b[3]));
+    out[5] = inverse * nn::util::math::fma(cd32, a[0], -nn::util::math::fma(cd30, a[2], cd02 * a[3]));
+    out[6] = inverse * nn::util::math::fma(-a[0], bd32, nn::util::math::fma(bd30, a[2], bd02 * a[3]));
+    out[7] = inverse * nn::util::math::fma(-a[0], bc32, nn::util::math::fma(bc30, a[2], bc02 * a[3]));
+    out[8] = inverse * nn::util::math::fma(cd31, b[0], -nn::util::math::fma(cd30, b[1], cd01 * b[3]));
+    out[9] = inverse * nn::util::math::fma(-a[0], cd31, nn::util::math::fma(cd30, a[1], cd01 * a[3]));
+    out[10] = inverse * nn::util::math::fma(bd10, a[3], -nn::util::math::fma(bd13, a[0], bd30 * a[1]));
+    out[11] = inverse * nn::util::math::fma(bc10, a[3], -nn::util::math::fma(bc13, a[0], bc30 * a[1]));
+    out[12] = inverse * nn::util::math::fma(-b[1], cd02, nn::util::math::fma(cd12, b[0], cd01 * b[2]));
+    out[13] = inverse * nn::util::math::fma(cd02, a[1], -nn::util::math::fma(cd12, a[0], cd01 * a[2]));
+    out[14] = -(nn::util::math::fma(bd10, a[2], nn::util::math::fma(bd21, a[0], bd02 * a[1])) * inverse);
+    out[15] = -(nn::util::math::fma(bc10, a[2], nn::util::math::fma(bc21, a[0], bc02 * a[1])) * inverse);
     return true;
 }
 
@@ -104,7 +104,7 @@ bool Invert(f32 (&out)[12], const MatrixRowMajor4x3f& matrix) {
     const f32 minor0 = GetMinor(b[1], c[2], b[2], c[1]);
     const f32 minor1 = GetMinor(b[2], c[0], c[2], b[0]);
     const f32 minor2 = GetMinor(b[0], c[1], b[1], c[0]);
-    const f32 determinant = std::fma(a[2], minor2, std::fma(a[0], minor0, a[1] * minor1));
+    const f32 determinant = nn::util::math::fma(a[2], minor2, nn::util::math::fma(a[0], minor0, a[1] * minor1));
     if (determinant == 0.0f) return false;
     const f32 inverse = 1.0f / determinant;
     const f32 rows[3][3] = {
@@ -113,7 +113,7 @@ bool Invert(f32 (&out)[12], const MatrixRowMajor4x3f& matrix) {
         {minor2 * inverse, -(GetMinor(a[0], c[1], a[1], c[0]) * inverse), GetMinor(a[0], b[1], a[1], b[0]) * inverse}};
     for (s32 i = 0; i < 3; i++) {
         std::copy(rows[i], rows[i] + 3, out + 4 * i);
-        out[4 * i + 3] = std::fma(-rows[i][2], c[3], std::fma(-rows[i][0], a[3], -(b[3] * rows[i][1])));
+        out[4 * i + 3] = nn::util::math::fma(-rows[i][2], c[3], nn::util::math::fma(-rows[i][0], a[3], -(b[3] * rows[i][1])));
     }
     return true;
 }
@@ -150,11 +150,11 @@ Uniforms MakeUniforms(const RmSkyGround& sky, const EnvSkyFogSettings& view, con
     made.fogColor[2] = sky.unk9c0.z;
     made.fogColor[3] = 1.0f;
 
-    const f32 sunSize = std::fmax(sky.sunSize, kLeast);
-    made.sunIntensity = sky.sunIntensity / std::fmax(sky.unk718, kLeast);
+    const f32 sunSize = nn::util::math::fmax(sky.sunSize, kLeast);
+    made.sunIntensity = sky.sunIntensity / nn::util::math::fmax(sky.unk718, kLeast);
     made.sunSize = sky.sunSize;
     made.sunScale = sky.sunLerp / (sunSize * kSunUnit);
-    made.sunOffset = std::fma(sunSize, -kSunUnit, 1.0f) * made.sunScale;
+    made.sunOffset = nn::util::math::fma(sunSize, -kSunUnit, 1.0f) * made.sunScale;
     made.scale = scale;
     made.unkD4 = view.unk478;
     made.unkDc = sky.unkAd0;

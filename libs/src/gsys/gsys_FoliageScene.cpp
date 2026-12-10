@@ -1,6 +1,5 @@
 #include <atomic>
 #include <bit>
-#include <cmath>
 #include <limits>
 
 #include "engine/engine_Calls.h"
@@ -8,6 +7,7 @@
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_ModelViews.h"
 #include "nn/os/os_Mutex.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_MinMax.h"
 
@@ -54,7 +54,7 @@ GrassCutSweep CalcSweep(const FoliageGrassCutQuery& query) {
 }
 
 f32 Length(const nn::util::Float3& v) {
-    return std::sqrt(std::fma(v.z, v.z, std::fma(v.x, v.x, v.y * v.y)));
+    return nn::util::math::sqrt(nn::util::math::fma(v.z, v.z, nn::util::math::fma(v.x, v.x, v.y * v.y)));
 }
 
 // Makes the vector a unit one; its length (both zero for almost no length)

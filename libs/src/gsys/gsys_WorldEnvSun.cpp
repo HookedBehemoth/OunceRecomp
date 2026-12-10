@@ -1,9 +1,9 @@
 // Where the sun, the moon and the main light are.
-#include <cmath>
 #include <limits>
 #include <numbers>
 
 #include "gsys/gsys_WorldEnv.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 #include "sead/sead_Vector.h"
 
@@ -31,8 +31,8 @@ Float3 Negate(const Float3& v) {
 
 /// The vector turned by the quaternion of an axis and half an angle
 Float3 Turn(const Float3& v, const Float3& axis, f32 halfAngle) {
-    const f32 sin = std::sin(halfAngle);
-    const f32 w = std::cos(halfAngle);
+    const f32 sin = nn::util::math::sin(halfAngle);
+    const f32 w = nn::util::math::cos(halfAngle);
     const f32 x = axis.x * sin;
     const f32 y = axis.y * sin;
     const f32 z = axis.z * sin;
@@ -65,10 +65,10 @@ f32 CalcWay(const DayWindow& window, s32 time) {
 
 /// The angle on the way, which the modifier bends (1: not)
 f32 BendAngle(f32 angle, f32 modify) {
-    if (angle < Pi / 2.0f) return std::atan(std::tan(angle) * modify);
+    if (angle < Pi / 2.0f) return nn::util::math::atan(nn::util::math::tan(angle) * modify);
     const bool isPastNoon =
-        angle > Pi / 2.0f && std::fabs(angle - Pi / 2.0f) > std::numeric_limits<f32>::epsilon();
-    return isPastNoon ? Pi - std::atan(std::tan(Pi - angle) * modify) : angle;
+        angle > Pi / 2.0f && nn::util::math::fabs(angle - Pi / 2.0f) > std::numeric_limits<f32>::epsilon();
+    return isPastNoon ? Pi - nn::util::math::atan(nn::util::math::tan(Pi - angle) * modify) : angle;
 }
 
 Float3 CalcBodyDirection(const Float3& base, const Float3& axis, f32 way, f32 modify) {
@@ -76,12 +76,12 @@ Float3 CalcBodyDirection(const Float3& base, const Float3& axis, f32 way, f32 mo
 }
 
 Float3 FromAngles(f32 pitch, f32 yaw) {
-    return {std::sin(yaw) * std::cos(pitch), std::sin(pitch), std::cos(yaw) * std::cos(pitch)};
+    return {nn::util::math::sin(yaw) * nn::util::math::cos(pitch), nn::util::math::sin(pitch), nn::util::math::cos(yaw) * nn::util::math::cos(pitch)};
 }
 
 Float3 MoveTowards(const Float3& from, const Float3& to, f32 step) {
     const Float3 way{to.x - from.x, to.y - from.y, to.z - from.z};
-    const f32 length = std::sqrt(Dot(way, way));
+    const f32 length = nn::util::math::sqrt(Dot(way, way));
     if (!(step < length)) return to;
     const f32 scale = 1.0f / length;
     return {from.x + scale * way.x * step, from.y + scale * way.y * step, from.z + scale * way.z * step};
@@ -138,9 +138,9 @@ void MainLightState::Update(const Target& target, f32 frames, f32 turnFrames, bo
             turnsFar = DotDirection(target) < FarTurnCosine;
             goesOut = turnsFar || isFixed == 1;
         } else {
-            goesOut = std::fabs(target.direction.x - direction.x) > LightTolerance ||
-                      std::fabs(target.direction.y - direction.y) > LightTolerance ||
-                      std::fabs(target.direction.z - direction.z) > LightTolerance;
+            goesOut = nn::util::math::fabs(target.direction.x - direction.x) > LightTolerance ||
+                      nn::util::math::fabs(target.direction.y - direction.y) > LightTolerance ||
+                      nn::util::math::fabs(target.direction.z - direction.z) > LightTolerance;
         }
         isFixed = isFixedNow;
         if (goesOut) {
@@ -220,7 +220,7 @@ Float3 WorldEnv::CalcMoonDirection(bool isVisible) const {
 
 Float3 WorldEnv::CalcLightDirection() const {
     Float3 direction = moonTime.Contains(state.timeOfDay) ? CalcMoonDirection(true) : CalcSunDirection(true);
-    direction.y = nn::util::Max(direction.y, std::sin(state.frame.sunMotion.minLightElevation));
+    direction.y = nn::util::Max(direction.y, nn::util::math::sin(state.frame.sunMotion.minLightElevation));
     return Negate(sead::NormalizeVector(direction));
 }
 
@@ -296,7 +296,7 @@ WorldEnv::LightMotion WorldEnv::UpdateTimeDirection() {
     const f32 yaw = values.Get(0x57, 0) * DegreesToRadians;
     sunVisibleDirection = FromAngles(pitch, yaw);
     Float3 direction = sunVisibleDirection;
-    direction.y = nn::util::Max(direction.y, std::sin(state.frame.sunMotion.minLightElevation));
+    direction.y = nn::util::Max(direction.y, nn::util::math::sin(state.frame.sunMotion.minLightElevation));
     lightDirection = Negate(sead::NormalizeVector(direction));
     sunDirection = sunVisibleDirection;
     moonVisibleDirection = Negate(sunVisibleDirection);
@@ -311,9 +311,9 @@ WorldEnv::LightMotion WorldEnv::UpdateTimeDirection() {
 
 /// The override settings' or the world's own angles
 void WorldEnv::SetOverrideDirection() {
-    f32 yaw = std::atan2(sunDirection.x, sunDirection.z);
-    f32 pitch = std::atan2(sunDirection.y,
-                           std::sqrt(sunDirection.x * sunDirection.x + sunDirection.z * sunDirection.z));
+    f32 yaw = nn::util::math::atan2(sunDirection.x, sunDirection.z);
+    f32 pitch = nn::util::math::atan2(sunDirection.y,
+                           nn::util::math::sqrt(sunDirection.x * sunDirection.x + sunDirection.z * sunDirection.z));
     if (values448.HasFlag(0)) yaw = values448.Get(1, 0);
     if (flagsCf8 & Flag_OwnLightYaw) yaw = ownLightYaw * DegreesToRadians;
     if (flagsCf8 & Flag_TurnsLight) {
@@ -329,7 +329,7 @@ void WorldEnv::SetOverrideDirection() {
     lightDirection = Negate(sunDirection);
     SetOverrideSkyDirections();
     if (values448.HasFlag(4)) {
-        lightDirection.y = nn::util::Min(lightDirection.y, -std::sin(values448.Get(5, 0)));
+        lightDirection.y = nn::util::Min(lightDirection.y, -nn::util::math::sin(values448.Get(5, 0)));
         lightDirection = sead::NormalizeVector(lightDirection);
     }
 }

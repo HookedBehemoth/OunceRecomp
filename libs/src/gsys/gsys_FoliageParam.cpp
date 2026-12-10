@@ -3,9 +3,8 @@
 // vegetation_shoot_param_register, vegetation_tex_record_pack,
 // vegetation_tex_param_block_pack, f_80caf250)
 #include "gsys/gsys_FoliageParam.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
-
-#include <cmath>
 
 #include "nn/util/util_Hash.h"
 
@@ -67,7 +66,7 @@ void WriteBehaviour(const agl::ShaderStorageBlock& block, u32 index, u32 value) 
 
 // A value from 0 to 1 as a byte
 u8 PackUnit(f32 value) {
-    return static_cast<u8>(std::floor(nn::util::Clamp(value, 0.0f, 1.0f) * 255.0f));
+    return static_cast<u8>(nn::util::math::floor(nn::util::Clamp(value, 0.0f, 1.0f) * 255.0f));
 }
 
 // A value from -1 to 1 as a byte

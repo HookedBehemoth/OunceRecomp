@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <bitset>
-#include <cmath>
 #include <iterator>
 #include <new>
 
@@ -12,6 +11,7 @@
 #include "nn/util/util_BytePtr.h"
 #include "nn/util/util_Float16.h"
 #include "nn/util/util_Hash.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Memory.h"
 
 namespace nn::g3d {
@@ -413,7 +413,7 @@ void ShapeObj::CalculateBlendShape(u32 bufferIndex) const {
         bool first = true;
         for (s32 k = 0; k < m_pRes->keyShapeCount; ++k) {
             const f32 weight = m_pBlendWeightArray[k];
-            if (std::fabs(weight) < BlendWeightThreshold) continue;
+            if (nn::util::math::fabs(weight) < BlendWeightThreshold) continue;
 
             const u8 keyIndex = pKeyShapes[k].targetAttribIndices[slot];
             if (keyIndex == 0) continue;

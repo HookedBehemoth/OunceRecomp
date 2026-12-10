@@ -1,4 +1,3 @@
-#include <cmath>
 
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_DofSettings.h"
@@ -12,6 +11,7 @@
 #include "gsys/gsys_Water.h"
 #include "gsys/gsys_WhiteBalance.h"
 #include "gsys/gsys_WorldEnv.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 namespace gsys {
@@ -28,7 +28,7 @@ void EnvStars::Update(const RenderPipeline& pipeline, f32 frameStep) {
     constexpr u8 kFlag3b14Paused = 1u << 0;
     constexpr u8 kFlag3b18RunsPaused = 1u << 5;
     const bool isPaused = (pipeline.flags3b14 & kFlag3b14Paused) != 0 && (pipeline.flags3b18 & kFlag3b18RunsPaused) == 0;
-    phase = std::fmod((isPaused ? 0.0f : frameStep) + phase, 1.0f / speed);
+    phase = nn::util::math::fmod((isPaused ? 0.0f : frameStep) + phase, 1.0f / speed);
 }
 
 void EnvViewBlocks::BeginFrame(RenderPipeline& pipeline) {

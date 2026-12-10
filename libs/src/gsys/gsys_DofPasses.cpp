@@ -2,12 +2,12 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "nn/util/util_MinMax.h"
 #include <cfloat>
-#include <cmath>
 
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_PostStage.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -102,7 +102,7 @@ nn::util::Float2 MapToAperture(f32 x, f32 y, f32 bladeCount, f32 fNumber) {
     const f32 py = y * 2.0f - 1.0f;
     f32 radius;
     f32 angle;
-    if (std::fabs(px) > std::fabs(py)) {
+    if (nn::util::math::fabs(px) > nn::util::math::fabs(py)) {
         radius = px;
         angle = py / (px + FLT_EPSILON) * (kPi / 4.0f);
     } else {
@@ -110,10 +110,10 @@ nn::util::Float2 MapToAperture(f32 x, f32 y, f32 bladeCount, f32 fNumber) {
         angle = kPi / 2.0f - px / (py + FLT_EPSILON) * (kPi / 4.0f);
     }
     const f32 polygon = nn::util::Clamp((fNumber - 1.0f) / 7.0f, 0.0f, 1.0f);
-    const f32 blade = std::floor((bladeCount * angle + kPi) / (2.0f * kPi));
-    const f32 edge = std::cos(kPi / bladeCount) / std::cos(angle - blade * (2.0f * kPi / bladeCount));
-    radius *= std::pow(edge, polygon);
-    return {radius * std::cos(angle + polygon), radius * std::sin(angle + polygon)};
+    const f32 blade = nn::util::math::floor((bladeCount * angle + kPi) / (2.0f * kPi));
+    const f32 edge = nn::util::math::cos(kPi / bladeCount) / nn::util::math::cos(angle - blade * (2.0f * kPi / bladeCount));
+    radius *= nn::util::math::pow(edge, polygon);
+    return {radius * nn::util::math::cos(angle + polygon), radius * nn::util::math::sin(angle + polygon)};
 }
 
 void MakeKernel(BlurUniform* pUniform, s32 size, s32 bladeCount, f32 fNumber) {

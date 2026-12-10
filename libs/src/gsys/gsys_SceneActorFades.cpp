@@ -1,6 +1,6 @@
-#include <cmath>
 
 #include "gsys/gsys_Env.h"
+#include "nn/util/util_Math.h"
 
 // The fades of the lights, and the lights' values by the time of day
 
@@ -11,7 +11,7 @@ namespace {
 constexpr s32 kDay = 24 * 60 * 60;
 
 /// start + t (end - start), rounded once
-f32 Lerp(f32 start, f32 end, f32 t) { return std::fma(end - start, t, start); }
+f32 Lerp(f32 start, f32 end, f32 t) { return nn::util::math::fma(end - start, t, start); }
 
 f32 Clamp01(f32 value) {
     const f32 top = value > 1.0f ? 1.0f : value;
@@ -60,8 +60,8 @@ bool EnvSceneLightFade::Update(f32 step) {
     if (hasColor == 1) {
         const nn::util::Float4 color = Lerp(colorStart, colorEnd, Clamp01(ratio));
         f32 luminance = color.x * kLuminance.x;
-        luminance = std::fma(color.y, kLuminance.y, luminance);
-        luminance = std::fma(color.z, kLuminance.z, luminance);
+        luminance = nn::util::math::fma(color.y, kLuminance.y, luminance);
+        luminance = nn::util::math::fma(color.z, kLuminance.z, luminance);
         if (luminance > 0.0f) {
             const f32 scale = 1.0f / luminance;
             light.color = {color.x * scale, color.y * scale, color.z * scale, color.w};

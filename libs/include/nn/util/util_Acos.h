@@ -1,9 +1,9 @@
 #pragma once
 
 #include <bit>
-#include <cmath>
 
 #include "nn/types.h"
+#include "nn/util/util_Math.h"
 
 namespace nn::util {
 
@@ -22,24 +22,24 @@ inline f32 Acos(f32 x) {
         constexpr f32 kP1 = std::bit_cast<f32>(0xbd2f13bau);
         constexpr f32 kP2 = std::bit_cast<f32>(0xbc0dd36bu);
         constexpr f32 kQ1 = std::bit_cast<f32>(0xbf34e5aeu);
-        return z * std::fma(z, std::fma(z, kP2, kP1), kP0) / std::fma(z, kQ1, 1.0f);
+        return z * nn::util::math::fma(z, nn::util::math::fma(z, kP2, kP1), kP0) / nn::util::math::fma(z, kQ1, 1.0f);
     };
 
     const u32 magnitude = std::bit_cast<u32>(x) & 0x7fffffffu;
     if (magnitude == kOne) return x > 0.0f ? 0.0f : kPi;
     if (magnitude > kOne) return 0.0f / (x - x);
     if (magnitude < kSmall) return kHalfPi;
-    if (magnitude < kHalf) return kHalfPiHigh + (std::fma(-x, calcRatio(x * x), kHalfPiLow) - x);
+    if (magnitude < kHalf) return kHalfPiHigh + (nn::util::math::fma(-x, calcRatio(x * x), kHalfPiLow) - x);
     if (x < 0.0f) {
         const f32 z = (x + 1.0f) * 0.5f;
-        const f32 root = std::sqrt(z);
-        return 2.0f * (kHalfPiHigh - (root + std::fma(calcRatio(z), root, -kHalfPiLow)));
+        const f32 root = nn::util::math::sqrt(z);
+        return 2.0f * (kHalfPiHigh - (root + nn::util::math::fma(calcRatio(z), root, -kHalfPiLow)));
     }
     const f32 z = (1.0f - x) * 0.5f;
-    const f32 root = std::sqrt(z);
+    const f32 root = nn::util::math::sqrt(z);
     const f32 upper = std::bit_cast<f32>(std::bit_cast<u32>(root) & kUpperBits);
-    const f32 rest = std::fma(-upper, upper, z) / (root + upper);
-    return 2.0f * (std::fma(calcRatio(z), root, rest) + upper);
+    const f32 rest = nn::util::math::fma(-upper, upper, z) / (root + upper);
+    return 2.0f * (nn::util::math::fma(calcRatio(z), root, rest) + upper);
 }
 
 }  // namespace nn::util

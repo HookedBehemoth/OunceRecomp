@@ -4,13 +4,13 @@
 // type, style, input and number of keys (vfx_CurveIds.h), and three of no keys.
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <type_traits>
 #include <utility>
 
 #include "engine/engine_System.h"
+#include "nn/util/util_Math.h"
 #include "nn/vfx/vfx_Channel.h"
 #include "nn/vfx/vfx_Curve.h"
 #include "nn/vfx/vfx_Emission.h"
@@ -20,7 +20,7 @@ namespace {
 
 // The float curves fuse their mix (f_814838b0); the vector and matrix ones round each product (f_814d30f0, f_814d3180,
 // f_814d32a0)
-f32 Mix(f32 a, f32 b, f32 ratio) { return std::fma(a, 1.0f - ratio, ratio * b); }
+f32 Mix(f32 a, f32 b, f32 ratio) { return nn::util::math::fma(a, 1.0f - ratio, ratio * b); }
 nn::util::Float2 Mix(const nn::util::Float2& a, const nn::util::Float2& b, f32 ratio) {
     return {a.x * (1.0f - ratio) + b.x * ratio, a.y * (1.0f - ratio) + b.y * ratio};
 }
@@ -78,7 +78,7 @@ decltype(Key::value) Evaluate(const Key* pKeys, f32 time) {
 template <typename Key, CurveStyle Style, bool IsRandomStart, s32 Count>
 decltype(Key::value) EvaluateLooped(const Key* pKeys, f32 time, f32 random, f32 period) {
     const f32 start = IsRandomStart ? random : 0.0f;
-    return Evaluate<Key, Style, Count>(pKeys, std::fmod(std::fma(period, start, time), period));
+    return Evaluate<Key, Style, Count>(pKeys, nn::util::math::fmod(nn::util::math::fma(period, start, time), period));
 }
 
 // A curve over a particle's life: its age as a part of its lifespan (f_8148ff90)
@@ -96,7 +96,7 @@ decltype(Key::value) EvaluateLifeLooped(const Key* pKeys, s32 lifespan, f32 time
     const f32 part = (time - birthTime) / life;
     const f32 loop = Style == CurveStyle::Linear ? period / life : period;
     const f32 start = IsRandomStart ? random : 0.0f;
-    return Evaluate<Key, Style, Count>(pKeys, std::fmod(std::fma(loop, start, part), loop));
+    return Evaluate<Key, Style, Count>(pKeys, nn::util::math::fmod(nn::util::math::fma(loop, start, part), loop));
 }
 
 // A pick: the value whose part of 0 to 1 has the random number (f_814bb870, f_814bb890, f_814da170). Two values split

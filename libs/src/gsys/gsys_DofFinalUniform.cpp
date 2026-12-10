@@ -1,9 +1,9 @@
 // The numbers of the depth of field's final picture.
 #include <algorithm>
-#include <cmath>
 
 #include "agl/agl_OcclusionDepth.h"
 #include "gsys/gsys_PostStage.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 namespace gsys {
@@ -114,7 +114,7 @@ DofFinalUniform DofFinalUniform::Make(const DofDraw& draw) {
     f32 farMax = context.dofFarMax.ref();
     if (draw.flagA == 1) farMax = (farMax - draw.nearZ) / (draw.farZ - draw.nearZ);
     uniform.level[0] = context.level.ref();
-    uniform.level[1] = std::exp2(context.level.ref());
+    uniform.level[1] = nn::util::math::exp2(context.level.ref());
     uniform.level[2] = farMax;
     uniform.level[3] = 1.0f - context.saturateMin.ref();
     MakeRange(uniform.range, draw);
@@ -124,7 +124,7 @@ DofFinalUniform DofFinalUniform::Make(const DofDraw& draw) {
 }
 
 bool DofContext::IsIndirectFromFull() const {
-    return IsIndirectUsed() && (std::floor(level.ref()) == 0.0f || enableIndirectFromFull.ref() == 1);
+    return IsIndirectUsed() && (nn::util::math::floor(level.ref()) == 0.0f || enableIndirectFromFull.ref() == 1);
 }
 
 bool DofContext::IsBlurUsed() const {

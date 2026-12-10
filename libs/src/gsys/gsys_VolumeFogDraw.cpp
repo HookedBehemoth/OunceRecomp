@@ -1,8 +1,6 @@
 #include "gsys/gsys_VolumeFogDraw.h"
 #include "nn/util/util_MinMax.h"
 
-#include <cmath>
-
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_TextureSampling.h"
@@ -12,6 +10,7 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_Water.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -83,8 +82,8 @@ constexpr Cells kHalfVolume = {64, 36, 48};
 
 /// How many groups cover the part of the cells that is used
 s32 CountGroups(f32 usedPart, s32 cells, s32 groupSize) {
-    const s32 last = nn::util::Min(static_cast<s32>(std::ceil(usedPart * static_cast<f32>(cells))), cells - 1);
-    return static_cast<s32>(std::ceil(static_cast<f32>(last + 1) / static_cast<f32>(groupSize)));
+    const s32 last = nn::util::Min(static_cast<s32>(nn::util::math::ceil(usedPart * static_cast<f32>(cells))), cells - 1);
+    return static_cast<s32>(nn::util::math::ceil(static_cast<f32>(last + 1) / static_cast<f32>(groupSize)));
 }
 
 const agl::TextureSamplerData& GetNoise(const RmScene& scene) {

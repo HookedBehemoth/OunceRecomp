@@ -2,7 +2,6 @@
 // with its scale and alpha, and posts its position for the confetti repulsion (docs/graphics/vfx-sim.md "Interaction")
 #include "gsys/gsys_VfxInteraction.h"
 
-#include <cmath>
 #include <cstring>
 #include <memory>
 
@@ -11,6 +10,7 @@
 #include "gsys/gsys_PushQueues.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_Water.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
@@ -172,7 +172,7 @@ void InteractionModule::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle,
     if (IsSet(m_pEnableWindInteraction) && pScene != nullptr && pScene->pFluid != nullptr && pScene->pFluid->enabled == 1) {
         // near the focus's height (else the centre's)
         const f32 height = s_pVfxGsys->focusBits != VfxGsysState::NoFocus ? s_pVfxGsys->focusY : s_pVfxGsys->centre.y;
-        if (std::fabs(world.y - height) < kWindHeightRange) {
+        if (nn::util::math::fabs(world.y - height) < kWindHeightRange) {
             const f32 velocity = *m_pWindVelocityIntensity;
             auto& queue = *reinterpret_cast<FluidPushQueue*>(reinterpret_cast<u8*>(&pScene->pFluid->forceBlocks[kWindQueue]) -
                                                              NN_OFFSETOF(FluidPushQueue, block));

@@ -1,8 +1,8 @@
 // An emitter set's frame (System::CalcEmitterSet, EmitterSet::Calc), and its end.
 #include <atomic>
-#include <cmath>
 
 #include "nn/os/os_Tick.h"
+#include "nn/util/util_Math.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
 
 namespace nn::vfx {
@@ -205,7 +205,7 @@ void EmitterSet::Calc(f32 step, EmitterSetCalcInfo& info, s32 core) {
         info.isFirstCalc = isCopied ? 1 : 0;
         if (m_CatchUpTime > 0.0f) {
             // up to the next whole frame, then whole frames, then the rest
-            const f32 fraction = std::fmod(m_Time, 1.0f);
+            const f32 fraction = nn::util::math::fmod(m_Time, 1.0f);
             if (fraction > 0.0f) {
                 const f32 first = (1.0f - fraction <= m_CatchUpTime) ? 1.0f - fraction : m_CatchUpTime;
                 CalcStep(first, info, core, true);

@@ -2,7 +2,6 @@
 #include "nn/util/util_MinMax.h"
 
 #include <cfloat>
-#include <cmath>
 
 #include "agl/agl_DrawContext.h"
 

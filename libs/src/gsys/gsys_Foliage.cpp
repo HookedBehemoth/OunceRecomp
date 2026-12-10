@@ -1,6 +1,5 @@
 #include "gsys/gsys_Foliage.h"
 
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -10,6 +9,7 @@
 #include "engine/engine_SettingsParam.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_ModelViews.h"
+#include "nn/util/util_Math.h"
 
 #include "nn/gfx/gfx_CommandBuffer.h"
 
@@ -936,15 +936,15 @@ f32 CalcBandEndScale(f32 end, f32 fovyScale) {
 
 // What the game's fused instructions do: each product is added unrounded
 f32 MultiplyAdd3(f32 sum, f32 a0, f32 b0, f32 a1, f32 b1, f32 a2, f32 b2) {
-    return std::fma(a2, b2, std::fma(a1, b1, std::fma(a0, b0, sum)));
+    return nn::util::math::fma(a2, b2, nn::util::math::fma(a1, b1, nn::util::math::fma(a0, b0, sum)));
 }
 
 f32 DotFused(f32 x, f32 y, f32 z, const nn::util::Float3& v) {
-    return std::fma(z, v.z, std::fma(y, v.y, x * v.x));
+    return nn::util::math::fma(z, v.z, nn::util::math::fma(y, v.y, x * v.x));
 }
 
 f32 LengthSqFused(f32 x, f32 y, f32 z) {
-    return std::fma(z, z, std::fma(y, y, x * x));
+    return nn::util::math::fma(z, z, nn::util::math::fma(y, y, x * x));
 }
 
 // The light test: the centre in the view's space within the depth range and inside the four planes by the radius
@@ -1044,7 +1044,7 @@ nn::util::Float2 FoliageLodBand::CalcFade(const FoliageCullView& view) const {
     if (!(start > clampedStart)) clampedStart = start;
     const f32 startSq = clampedStart * clampedStart;
     const f32 scaled = end * 0.46630767f / view.fovyScale;
-    const f32 ratio = startSq / std::fma(end, end, -startSq);
+    const f32 ratio = startSq / nn::util::math::fma(end, end, -startSq);
     return {scaled * scaled * ratio, ratio};
 }
 
@@ -1060,7 +1060,7 @@ nn::util::Float2 FoliageNearBand::CalcFade(const FoliageCullView& view) const {
 
 nn::util::Float4 FoliageTurfState::CalcUnk160() const {
     const f32 value = unk3c * s_pFoliageGameScene->pRenderScene->unkEf4;
-    const f32 fraction = value - std::trunc(value);
+    const f32 fraction = value - nn::util::math::trunc(value);
     s32 rounded = TruncateToS32(value);
     if (fraction >= 0.5f) {
         rounded = value >= 2147483648.0f ? 0x7fffffff : rounded + 1;
@@ -1276,8 +1276,8 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
             frostEmissionRate = agl::utl::GetInheritedValue(pParam, &FoliageStageParam::frostEmissionRate,
                                                             &FoliageStageParam::ownFrostEmissionRate, FoliageStageParamTypeId);
         }
-        const f32 stepPow0 = std::pow(0.866f, stepRate);
-        const f32 stepPow1 = std::pow(0.99f, stepRate);
+        const f32 stepPow0 = nn::util::math::pow(0.866f, stepRate);
+        const f32 stepPow1 = nn::util::math::pow(0.99f, stepRate);
         const f32 globalParam7c = (arg.overrideDistances & 1u) != 0 ? arg.globalParam7c : 100.0f;
         const FoliageLodBands& lodBands = s_FoliageLodBands;
         const f32 fovyScale = view.fovyScale < FovyScaleMin ? FovyScaleMin : view.fovyScale;
@@ -1516,8 +1516,8 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
             const f32 lx = light.start.x - light.end.x;
             const f32 ly = light.start.y - light.end.y;
             const f32 lz = light.start.z - light.end.z;
-            const f32 length = std::sqrt(LengthSqFused(lx, ly, lz));
-            if (!IsLightVisible(view, centre, std::fma(length, 0.5f, light.radius))) continue;
+            const f32 length = nn::util::math::sqrt(LengthSqFused(lx, ly, lz));
+            if (!IsLightVisible(view, centre, nn::util::math::fma(length, 0.5f, light.radius))) continue;
             FoliageLineLightEntry& entry = param.lineLights[lineLightCount];
             entry.start = light.start;
             entry.radius = light.radius;

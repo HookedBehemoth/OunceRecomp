@@ -2,7 +2,6 @@
 #include "gsys/gsys_VfxLightRenderer.h"
 
 #include <bit>
-#include <cmath>
 #include <cstring>
 #include <memory>
 
@@ -10,6 +9,7 @@
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxParticleValue.h"
+#include "nn/util/util_Math.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
 #include "nn/vfx/vfx_EmitterInit.h"
@@ -238,7 +238,7 @@ f32 Clamp01(f32 value) {   // a NaN gives 0
     return low <= 1.0f ? low : 1.0f;
 }
 
-bool IsNan3(const nn::util::Float3& v) { return std::isnan(v.x) || std::isnan(v.y) || std::isnan(v.z); }
+bool IsNan3(const nn::util::Float3& v) { return nn::util::math::isnan(v.x) || nn::util::math::isnan(v.y) || nn::util::math::isnan(v.z); }
 
 // A Float4's lane k (x, y or z)
 f32 Lane(const nn::util::Float4& v, s32 k) { return k == 0 ? v.x : k == 1 ? v.y : v.z; }
@@ -246,7 +246,7 @@ f32 Lane(const nn::util::Float4& v, s32 k) { return k == 0 ? v.x : k == 1 ? v.y 
 // A point through a matrix, its columns added in turn (fused, as the engine's vector code does)
 nn::util::Float3 TransformPoint(const nn::util::MatrixColumnMajor4x3f& m, const nn::util::Float3& p) {
     const auto lane = [&](s32 k) {
-        return std::fma(Lane(m.c[2], k), p.z, std::fma(Lane(m.c[1], k), p.y, std::fma(Lane(m.c[0], k), p.x, Lane(m.c[3], k))));
+        return nn::util::math::fma(Lane(m.c[2], k), p.z, nn::util::math::fma(Lane(m.c[1], k), p.y, nn::util::math::fma(Lane(m.c[0], k), p.x, Lane(m.c[3], k))));
     };
     return {lane(0), lane(1), lane(2)};
 }
@@ -280,16 +280,16 @@ constexpr f32 kInfiniteShrink = 3.1298223e-20f;
 // A unit vector the engine's way: the squares summed in the order given (fused), a too-short vector zero, an infinite
 // one shrunk first (f_82833410 and f_82bea690's inline copies)
 void Normalize(f32& a, f32& b, f32& c) {
-    f32 length = std::sqrt(std::fma(c, c, std::fma(b, b, a * a)));
+    f32 length = nn::util::math::sqrt(nn::util::math::fma(c, c, nn::util::math::fma(b, b, a * a)));
     if (length <= kNearZeroLength) {
         a = b = c = 0.0f;
         return;
     }
-    if (std::isinf(length)) {
+    if (nn::util::math::isinf(length)) {
         a *= kInfiniteShrink;
         b *= kInfiniteShrink;
         c *= kInfiniteShrink;
-        length = std::sqrt(std::fma(c, c, std::fma(b, b, a * a)));
+        length = nn::util::math::sqrt(nn::util::math::fma(c, c, nn::util::math::fma(b, b, a * a)));
     }
     const f32 inverse = 1.0f / length;
     a *= inverse;
@@ -310,8 +310,8 @@ Rotation3 CalcRotation(const nn::util::Float3& angles) {
     const f32 sysx = sy * sx;
     const f32 szcx = sz * cx;
     const f32 sxcz = sx * cz;
-    return {{{cy * cz, std::fma(sysx, cz, -szcx), std::fma(sz, sx, sy * czcx)},
-             {cy * sz, std::fma(sysx, sz, czcx), std::fma(szcx, sy, -sxcz)},
+    return {{{cy * cz, nn::util::math::fma(sysx, cz, -szcx), nn::util::math::fma(sz, sx, sy * czcx)},
+             {cy * sz, nn::util::math::fma(sysx, sz, czcx), nn::util::math::fma(szcx, sy, -sxcz)},
              {-sy, cy * sx, cy * cx}}};
 }
 
@@ -319,17 +319,17 @@ Rotation3 CalcRotation(const nn::util::Float3& angles) {
 nn::util::Float3 CalcEulerAngles(const f32 (&m)[3][3]) {
     constexpr f32 kEpsilon = 1.1920929e-06f;
     const f32 size = m[2][0] < 0.0f ? -m[2][0] : m[2][0];
-    if (1.0f - size < kEpsilon) return {0.0f, (m[2][0] * -kLightHalfPi) / size, std::atan2(-m[0][1], m[0][2] * -m[2][0])};
+    if (1.0f - size < kEpsilon) return {0.0f, (m[2][0] * -kLightHalfPi) / size, nn::util::math::atan2(-m[0][1], m[0][2] * -m[2][0])};
     nn::util::Float3 angles;
-    angles.x = std::atan2(m[2][1], m[2][2]);
+    angles.x = nn::util::math::atan2(m[2][1], m[2][2]);
     if (m[2][0] > 1.0f) {
         angles.y = -kLightHalfPi;
     } else if (m[2][0] < -1.0f) {
         angles.y = kLightHalfPi;
     } else {
-        angles.y = std::asin(-m[2][0]);
+        angles.y = nn::util::math::asin(-m[2][0]);
     }
-    angles.z = std::atan2(m[1][0], m[0][0]);
+    angles.z = nn::util::math::atan2(m[1][0], m[0][0]);
     return angles;
 }
 
@@ -356,19 +356,19 @@ f32 CalcSineWave(f32 age, f32 amplitude, f32 frequency, f32 phase, f32 isPhaseRa
     constexpr f32 kC2 = std::bit_cast<f32>(0x39500fbdu);
     constexpr f32 kC3 = std::bit_cast<f32>(0x3c088896u);
     constexpr f32 kC4 = std::bit_cast<f32>(0x3e2aaaabu);
-    const f32 turn = std::fma(random, isPhaseRandom, (phase + age) / frequency);
-    f32 x = (turn - std::round(turn)) * std::bit_cast<f32>(0x40c90fdbu);
+    const f32 turn = nn::util::math::fma(random, isPhaseRandom, (phase + age) / frequency);
+    f32 x = (turn - nn::util::math::round(turn)) * std::bit_cast<f32>(0x40c90fdbu);
     if (x > kLightHalfPi) {
         x = kLightPi - x;
     } else if (x < -kLightHalfPi) {
         x = -kLightPi - x;
     }
     const f32 x2 = x * x;
-    f32 p = std::fma(kC0, x2, -kC1);
-    p = std::fma(p, x2, kC2);
-    p = std::fma(p, x2, -kC3);
-    p = std::fma(p, x2, kC4);
-    return -(std::fma(p, x2, -1.0f) * (x * amplitude));
+    f32 p = nn::util::math::fma(kC0, x2, -kC1);
+    p = nn::util::math::fma(p, x2, kC2);
+    p = nn::util::math::fma(p, x2, -kC3);
+    p = nn::util::math::fma(p, x2, kC4);
+    return -(nn::util::math::fma(p, x2, -1.0f) * (x * amplitude));
 }
 
 // A rotation's fluctuation: 0 a sine, 1 a saw, 2 a square, 3 a triangle (f_805e96b0)
@@ -376,16 +376,16 @@ f32 CalcRotationWave(s32 wave, f32 age, f32 amplitude, f32 frequency, f32 phase,
     const auto turnOf = [&](f32 offset) {
         f32 turn = (phase + age) / frequency;
         if (offset != 0.0f) turn += offset;
-        turn = std::fma(random, isPhaseRandom, turn);
-        return turn - std::floor(turn);
+        turn = nn::util::math::fma(random, isPhaseRandom, turn);
+        return turn - nn::util::math::floor(turn);
     };
     switch (wave) {
         case 0: return CalcSineWave(age, amplitude, frequency, phase, isPhaseRandom, random);
-        case 1: return std::fma(turnOf(0.0f), 2.0f, -1.0f) * amplitude;
+        case 1: return nn::util::math::fma(turnOf(0.0f), 2.0f, -1.0f) * amplitude;
         case 2: return amplitude * (turnOf(0.0f) < 0.5f ? 1.0f : -1.0f);
         case 3: {
             const f32 turn = turnOf(0.25f);
-            return std::fma(turn > 0.5f ? 1.0f - turn : turn, 4.0f, -1.0f) * amplitude;
+            return nn::util::math::fma(turn > 0.5f ? 1.0f - turn : turn, 4.0f, -1.0f) * amplitude;
         }
         default: return 0.0f;
     }
@@ -399,22 +399,22 @@ nn::util::Float3 CalcSpotDirection(const nn::util::MatrixColumnMajor4x3f& m, con
         const f32 c0 = Lane(m.c[0], k);
         const f32 c1 = Lane(m.c[1], k);
         const f32 c2 = Lane(m.c[2], k);
-        const f32 axisX = std::fma(r.m[2][0], c2, std::fma(r.m[1][0], c1, std::fma(r.m[0][0], c0, 0.0f)));
-        const f32 axisY = std::fma(r.m[2][1], c2, std::fma(r.m[1][1], c1, std::fma(r.m[0][1], c0, 0.0f)));
-        const f32 axisZ = std::fma(r.m[2][2], c2, std::fma(r.m[1][2], c1, std::fma(r.m[0][2], c0, 0.0f)));
-        const f32 at = std::fma(local.z, c2, std::fma(local.y, c1, std::fma(local.x, c0, Lane(m.c[3], k))));
-        return std::fma(axisZ + axisX, 0.0f, at - axisY) - from;
+        const f32 axisX = nn::util::math::fma(r.m[2][0], c2, nn::util::math::fma(r.m[1][0], c1, nn::util::math::fma(r.m[0][0], c0, 0.0f)));
+        const f32 axisY = nn::util::math::fma(r.m[2][1], c2, nn::util::math::fma(r.m[1][1], c1, nn::util::math::fma(r.m[0][1], c0, 0.0f)));
+        const f32 axisZ = nn::util::math::fma(r.m[2][2], c2, nn::util::math::fma(r.m[1][2], c1, nn::util::math::fma(r.m[0][2], c0, 0.0f)));
+        const f32 at = nn::util::math::fma(local.z, c2, nn::util::math::fma(local.y, c1, nn::util::math::fma(local.x, c0, Lane(m.c[3], k))));
+        return nn::util::math::fma(axisZ + axisX, 0.0f, at - axisY) - from;
     };
     f32 x = lane(0, position.x);
     f32 y = lane(1, position.y);
     f32 z = lane(2, position.z);
     Normalize(x, y, z);
-    if (std::isnan(x) || std::isnan(y) || std::isnan(z)) {   // (the engine logs the light's position and target too)
+    if (nn::util::math::isnan(x) || nn::util::math::isnan(y) || nn::util::math::isnan(z)) {   // (the engine logs the light's position and target too)
         x = 0.0f;
         y = 0.0f;
         z = 1.0f;
     }
-    if (std::fabs(x) <= 0.01f && std::fabs(y + -1.0f) <= 0.01f && std::fabs(z) <= 0.01f) {
+    if (nn::util::math::fabs(x) <= 0.01f && nn::util::math::fabs(y + -1.0f) <= 0.01f && nn::util::math::fabs(z) <= 0.01f) {
         x = 0.01f;
         y = 0.99f;
         z = -0.01f;
@@ -435,17 +435,17 @@ nn::util::Float3 CalcLineEnd(const nn::util::MatrixColumnMajor4x3f& n, const nn:
     const f32 szcy = s.z * c.y;
     const f32 sycz = s.y * c.z;
     const f32 sysz = s.y * s.z;
-    const f32 axisY[3] = {std::fma(sycz, s.x, -(c.x * s.z)), std::fma(sysz, s.x, c.x * c.z), std::fma(c.y, s.x, 0.0f)};
-    const f32 axisZ[3] = {std::fma(sycz, c.x, s.x * s.z), std::fma(sysz, c.x, -(s.x * c.z)), std::fma(c.y, c.x, 0.0f)};
+    const f32 axisY[3] = {nn::util::math::fma(sycz, s.x, -(c.x * s.z)), nn::util::math::fma(sysz, s.x, c.x * c.z), nn::util::math::fma(c.y, s.x, 0.0f)};
+    const f32 axisZ[3] = {nn::util::math::fma(sycz, c.x, s.x * s.z), nn::util::math::fma(sysz, c.x, -(s.x * c.z)), nn::util::math::fma(c.y, c.x, 0.0f)};
     const auto lane = [&](s32 k) {
         const f32 n0 = Lane(n.c[0], k);
         const f32 n1 = Lane(n.c[1], k);
         const f32 n2 = Lane(n.c[2], k);
-        const f32 turnedX = std::fma(-n2, s.y, std::fma(n1, szcy, n0 * czcy));
-        const f32 turnedY = std::fma(n2, axisY[2], std::fma(n1, axisY[1], n0 * axisY[0]));
-        const f32 turnedZ = std::fma(n2, axisZ[2], std::fma(n1, axisZ[1], n0 * axisZ[0]));
-        const f32 start = std::fma(n2, local.z, std::fma(n1, local.y, std::fma(n0, local.x, Lane(n.c[3], k))));
-        return std::fma(turnedZ, alongZ, std::fma(turnedY, alongY, std::fma(turnedX, 0.0f, start)));
+        const f32 turnedX = nn::util::math::fma(-n2, s.y, nn::util::math::fma(n1, szcy, n0 * czcy));
+        const f32 turnedY = nn::util::math::fma(n2, axisY[2], nn::util::math::fma(n1, axisY[1], n0 * axisY[0]));
+        const f32 turnedZ = nn::util::math::fma(n2, axisZ[2], nn::util::math::fma(n1, axisZ[1], n0 * axisZ[0]));
+        const f32 start = nn::util::math::fma(n2, local.z, nn::util::math::fma(n1, local.y, nn::util::math::fma(n0, local.x, Lane(n.c[3], k))));
+        return nn::util::math::fma(turnedZ, alongZ, nn::util::math::fma(turnedY, alongY, nn::util::math::fma(turnedX, 0.0f, start)));
     };
     return {lane(0), lane(1), lane(2)};
 }
@@ -633,12 +633,12 @@ f32 LightRenderer::CalcAlphaFluctuation(f32 time, f32 random) const {
     const f32 phase = (Float(LightValue_AlphaFluctuationInitPhase) + time) / Float(LightValue_AlphaFluctuationFrequency) +
                       static_cast<f32>(Bool(LightValue_AlphaFluctuationIsPhaseRandomEnabled)) * random;
     switch (wave) {
-        case 0: return 1.0f - (std::cos(phase * kTwoPi) * 0.5f + 0.5f) * amplitude;
-        case 1: return std::fabs(amplitude * (std::floor(phase) - phase) + 1.0f);
-        case 2: return std::fabs(1.0f - amplitude * (0.5f <= phase - std::floor(phase) ? 0.0f : 1.0f));
+        case 0: return 1.0f - (nn::util::math::cos(phase * kTwoPi) * 0.5f + 0.5f) * amplitude;
+        case 1: return nn::util::math::fabs(amplitude * (nn::util::math::floor(phase) - phase) + 1.0f);
+        case 2: return nn::util::math::fabs(1.0f - amplitude * (0.5f <= phase - nn::util::math::floor(phase) ? 0.0f : 1.0f));
         case 3: {
             const f32 shifted = phase + 0.25f;
-            const f32 twice = (shifted - std::floor(shifted)) * 2.0f;
+            const f32 twice = (shifted - nn::util::math::floor(shifted)) * 2.0f;
             return 1.0f - amplitude * (twice <= 1.0f ? twice : 2.0f - twice);
         }
         default: return 1.0f;
@@ -676,13 +676,13 @@ nn::util::Float3 LightRenderer::CalcParticleRotation(const nn::vfx::ParticleAcce
                                               Float(LightValue_FluctuationFrequencyX + at),
                                               Float(LightValue_FluctuationInitPhaseX + at),
                                               static_cast<f32>(Bool(LightValue_IsFluctuationPhaseRandomXEnabled + at)), random18);
-            angle = std::fma(wave, kLightPi, angle);
+            angle = nn::util::math::fma(wave, kLightPi, angle);
         }
         const f32 speed =
-            std::fma(means[axis], Float(LightValue_RandomRotationSpeedX + at), Float(LightValue_RotationSpeedX + at));
+            nn::util::math::fma(means[axis], Float(LightValue_RandomRotationSpeedX + at), Float(LightValue_RotationSpeedX + at));
         const bool isTurned = (Bool(LightValue_IsRotationRandomXEnabled + at) & 1) != 0 && signRandoms[axis] >= 0.5f;
-        angle = std::fma(isTurned ? -speed : speed, elapsed, isTurned ? -angle : angle);
-        angles[axis] = std::fma(Float(LightValue_RandomInitialRotationX + at), spreadRandoms[axis] + -0.5f, angle);
+        angle = nn::util::math::fma(isTurned ? -speed : speed, elapsed, isTurned ? -angle : angle);
+        angles[axis] = nn::util::math::fma(Float(LightValue_RandomInitialRotationX + at), spreadRandoms[axis] + -0.5f, angle);
     }
     return {angles[0], angles[1], angles[2]};
 }
@@ -700,7 +700,7 @@ nn::util::Float3 LightRenderer::CalcLightScale(const nn::vfx::ParticleAccessor& 
     const f32 random1c = particleFloat(emitter.GetSlot1cAttribute());
     const f32 random20 = particleFloat(emitter.GetSlot20Attribute());
     f32 spread[3];
-    if (std::fabs(randomness.x - randomness.y) < kSame && std::fabs(randomness.x - randomness.z) < kSame) {
+    if (nn::util::math::fabs(randomness.x - randomness.y) < kSame && nn::util::math::fabs(randomness.x - randomness.z) < kSame) {
         spread[0] = spread[1] = spread[2] = randomness.x * 0.01f * random18;
     } else {
         const f32 percent = randomness.x * 0.01f;
@@ -747,14 +747,14 @@ void LightRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
     nn::util::Float3 position = TransformPoint(matrix, local);
     const f32* pCamera = s_pVfxGsys->cameraEye;
     nn::util::Float3 toCamera{pCamera[0] - position.x, pCamera[1] - position.y, pCamera[2] - position.z};
-    f32 length = std::sqrt(toCamera.x * toCamera.x + toCamera.y * toCamera.y + toCamera.z * toCamera.z);
+    f32 length = nn::util::math::sqrt(toCamera.x * toCamera.x + toCamera.y * toCamera.y + toCamera.z * toCamera.z);
     if (length <= 9.094947e-14f) {
         toCamera = {};
     } else {
-        if (std::isinf(length)) {
+        if (nn::util::math::isinf(length)) {
             constexpr f32 kShrink = 3.1298223e-20f;
             toCamera = {toCamera.x * kShrink, toCamera.y * kShrink, toCamera.z * kShrink};
-            length = std::sqrt(toCamera.x * toCamera.x + toCamera.y * toCamera.y + toCamera.z * toCamera.z);
+            length = nn::util::math::sqrt(toCamera.x * toCamera.x + toCamera.y * toCamera.y + toCamera.z * toCamera.z);
         }
         const f32 inverse = 1.0f / length;
         toCamera = {toCamera.x * inverse, toCamera.y * inverse, toCamera.z * inverse};
@@ -788,7 +788,7 @@ void LightRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
         const f32 x = position.x - pCamera[0];
         const f32 y = position.y - pCamera[1];
         const f32 z = position.z - pCamera[2];
-        return std::sqrt(x * x + y * y + z * z);
+        return nn::util::math::sqrt(x * x + y * y + z * z);
     };
     if (m_IsNearAlphaOn == 1) {
         const f32 near0 = Float(LightValue_NearAlpha0Distance);
@@ -801,7 +801,7 @@ void LightRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
     f32 red = m_Color.x * setColor.x * intensity;
     f32 green = intensity * setColor.y * m_Color.y;
     f32 blue = intensity * setColor.z * m_Color.z;
-    if (std::isnan(red) || std::isnan(green) || std::isnan(blue) || std::isnan(alpha)) {
+    if (nn::util::math::isnan(red) || nn::util::math::isnan(green) || nn::util::math::isnan(blue) || nn::util::math::isnan(alpha)) {
         alpha = 1.0f;
         red = green = blue = 0.0f;
     }
@@ -880,7 +880,7 @@ void LightRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
         for (s32 i = 0; i < 3; ++i) {
             for (s32 j = 0; j < 3; ++j) {
                 const nn::util::Float4& column = matrix.c[j];
-                rows[i][j] = std::fma(column.z, turn.m[i][2], std::fma(column.y, turn.m[i][1], column.x * turn.m[i][0]));
+                rows[i][j] = nn::util::math::fma(column.z, turn.m[i][2], nn::util::math::fma(column.y, turn.m[i][1], column.x * turn.m[i][0]));
             }
         }
         for (s32 j = 0; j < 3; ++j) Normalize(rows[0][j], rows[1][j], rows[2][j]);   // f_82833410

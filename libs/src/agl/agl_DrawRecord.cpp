@@ -1,7 +1,6 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_OcclusionDepth.h"
 
-#include <cmath>
 #include <limits>
 
 #include "agl/agl_DirtyWord.h"
@@ -13,6 +12,7 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_Math.h"
 
 namespace agl::record {
 
@@ -206,13 +206,13 @@ PixelRectangle CalcPixelRectangle(const Viewport& viewport, const RenderBuffer& 
     const f32 areaWidth = pArea[2] - pArea[0];
     const f32 areaHeight = pArea[3] - pArea[1];
     const f32 x = areaWidth * left / virtualWidth + pArea[0];
-    const f32 bottom = std::fma(pArea[1], -2.0f, pArea[3]) - areaHeight * top / virtualHeight;
+    const f32 bottom = nn::util::math::fma(pArea[1], -2.0f, pArea[3]) - areaHeight * top / virtualHeight;
     const f32 y = bottom - height * areaHeight / virtualHeight;
 
     const s32 pixelX = static_cast<s32>(x);
     const s32 pixelY = static_cast<s32>(y);
-    const u32 pixelWidth = ToUnsigned((x - std::trunc(x)) + width * areaWidth / virtualWidth);
-    const u32 pixelHeight = ToUnsigned(bottom - std::trunc(y));
+    const u32 pixelWidth = ToUnsigned((x - nn::util::math::trunc(x)) + width * areaWidth / virtualWidth);
+    const u32 pixelHeight = ToUnsigned(bottom - nn::util::math::trunc(y));
     return {pixelX, pixelY, pixelWidth, pixelHeight};
 }
 

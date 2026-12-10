@@ -1,7 +1,6 @@
 #include "gsys/gsys_ToneMapping.h"
 #include "nn/util/util_MinMax.h"
 
-#include <cmath>
 #include <cstring>
 
 #include "agl/agl_RecordSampler.h"
@@ -9,6 +8,7 @@
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -301,7 +301,7 @@ private:
         Values values;
         std::memcpy(values.curve, pass.curve, sizeof(values.curve));
         values.bloomAmount = hasBloom && bloom.isDouble == 1 ? bloom.amount : 0.0f;
-        values.exposure = std::exp2(settings.pTextures->exposure);
+        values.exposure = nn::util::math::exp2(settings.pTextures->exposure);
         values.exposureScale = pExposure != nullptr ? pExposure->scale : 1.0f;
         values.steps = static_cast<f32>(nn::util::Min(settings.stepsA, settings.stepsB)) / static_cast<f32>(nn::util::Max(settings.stepScale, 1u));
         values.valueA = settings.valueA;
@@ -310,9 +310,9 @@ private:
         const ViewCameras::Entry& camera = *GetCameras().pEntries;
         for (s32 i = 0; i < 3; ++i) {
             const f32* pRow = camera.rows[i];
-            f32 sum = std::fma(pRow[0], world.sunDirection[0], pRow[3]);
-            sum = std::fma(pRow[1], world.sunDirection[1], sum);
-            values.sunDirection[i] = std::fma(pRow[2], world.sunDirection[2], sum);
+            f32 sum = nn::util::math::fma(pRow[0], world.sunDirection[0], pRow[3]);
+            sum = nn::util::math::fma(pRow[1], world.sunDirection[1], sum);
+            values.sunDirection[i] = nn::util::math::fma(pRow[2], world.sunDirection[2], sum);
             values.colorA[i] = pass.colorA[i];
         }
         std::memcpy(values.colorB, pass.colorB, sizeof(values.colorB));

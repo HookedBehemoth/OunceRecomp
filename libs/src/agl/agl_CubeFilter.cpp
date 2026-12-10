@@ -2,7 +2,6 @@
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
-#include <cmath>
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_LocalTargets.h"
@@ -10,6 +9,7 @@
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_Math.h"
 
 // The rougher levels of a cube texture: all six faces of a level are drawn at once
 
@@ -135,18 +135,18 @@ struct Sample {
 
     Sample(u32 index, u32 count, f32 alphaSquaredMinusOne) {
         const f32 first = ReverseBits(index) * 2.3283064365386963e-10f;
-        cosine = std::sqrt((1.0f - first) / std::fma(alphaSquaredMinusOne, first, 1.0f));
-        const f32 sine = std::sqrt(std::fma(-cosine, cosine, 1.0f));
+        cosine = nn::util::math::sqrt((1.0f - first) / nn::util::math::fma(alphaSquaredMinusOne, first, 1.0f));
+        const f32 sine = nn::util::math::sqrt(nn::util::math::fma(-cosine, cosine, 1.0f));
         const f32 angle = static_cast<f32>(index) / static_cast<f32>(count) * kTwoPi;
-        const f32 x = sine * std::cos(angle);
-        const f32 y = sine * std::sin(angle);
+        const f32 x = sine * nn::util::math::cos(angle);
+        const f32 y = sine * nn::util::math::sin(angle);
         // (the sums with a factor 0 are the game's)
-        f32 twice = cosine + std::fma(x, 0.0f, y * 0.0f);
+        f32 twice = cosine + nn::util::math::fma(x, 0.0f, y * 0.0f);
         twice += twice;
         light[0] = x * twice;
         light[1] = y * twice;
         light[2] = cosine * twice + -1.0f;
-        lightCosine = light[2] + std::fma(light[0], 0.0f, light[1] * 0.0f);
+        lightCosine = light[2] + nn::util::math::fma(light[0], 0.0f, light[1] * 0.0f);
     }
 };
 
@@ -158,7 +158,7 @@ u32 CountSamples(u32 count, f32 alphaSquaredMinusOne) {
 
 void MakeSamples(SamplesBlock& block, f32 roughness, u32 count, u32 width) {
     const f32 alpha = roughness * roughness;
-    const f32 alphaSquaredMinusOne = std::fma(alpha, alpha, -1.0f);
+    const f32 alphaSquaredMinusOne = nn::util::math::fma(alpha, alpha, -1.0f);
     // As many tries as it takes for count samples to be above the surface
     u32 tries = count;
     while (true) {
@@ -174,10 +174,10 @@ void MakeSamples(SamplesBlock& block, f32 roughness, u32 count, u32 width) {
         const Sample sample(i, tries, alphaSquaredMinusOne);
         if (!(sample.lightCosine > 0.0f)) continue;
         const f32 cosineSquared = sample.cosine * sample.cosine;
-        const f32 base = std::fma(cosineSquared, alphaSquared + -1.0f, 1.0f);
+        const f32 base = nn::util::math::fma(cosineSquared, alphaSquared + -1.0f, 1.0f);
         const f32 density = alphaSquared / (base * kPi * base);
         const f32 probability = sample.cosine * density / (sample.cosine * 4.0f) * static_cast<f32>(count);
-        const f32 level = std::fma(std::log(1.0f / probability / texelAngle) * 1.442695f, 0.5f, 1.0f);
+        const f32 level = nn::util::math::fma(nn::util::math::log(1.0f / probability / texelAngle) * 1.442695f, 0.5f, 1.0f);
         SamplesBlock::Direction& direction = block.directions[made];
         direction.level = level <= 0.0f ? 0.0f : level;
         std::copy(sample.light, sample.light + 3, direction.direction);

@@ -1,12 +1,12 @@
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 
-#include <cmath>
 #include "nn/util/util_Vector.h"
 
 namespace nn::util {
 
 /// x * y + z, rounded once
-static f32 Fma(f32 x, f32 y, f32 z) { return std::fma(x, y, z); }
+static f32 Fma(f32 x, f32 y, f32 z) { return nn::util::math::fma(x, y, z); }
 /// x * y - z * w, the second product rounded by itself
 static f32 Cross(f32 x, f32 y, f32 z, f32 w) { return Fma(x, y, -(z * w)); }
 
@@ -16,12 +16,12 @@ bool MatrixInverse(MatrixRowMajor4x3f* pOutValue, const MatrixRowMajor4x3f& valu
     const f32 m20 = value.m[2][0], m21 = value.m[2][1], m22 = value.m[2][2], m23 = value.m[2][3];
 
     // (each second product is rounded with its sum, as the game's)
-    const auto difference = [](f32 a, f32 b, f32 c, f32 d) { return std::fma(a, b, -(c * d)); };   // a * b - c * d
+    const auto difference = [](f32 a, f32 b, f32 c, f32 d) { return nn::util::math::fma(a, b, -(c * d)); };   // a * b - c * d
     const f32 c00 = difference(m22, m11, m12, m21);
     const f32 c01 = difference(m20, m12, m10, m22);
     const f32 c02 = difference(m10, m21, m20, m11);
 
-    const f32 det = std::fma(c02, m02, std::fma(c01, m01, c00 * m00));
+    const f32 det = nn::util::math::fma(c02, m02, nn::util::math::fma(c01, m01, c00 * m00));
     if (det == 0.0f) return false;
 
     const f32 invDet = 1.0f / det;
@@ -38,7 +38,7 @@ bool MatrixInverse(MatrixRowMajor4x3f* pOutValue, const MatrixRowMajor4x3f& valu
     const f32 r21 = invDet * difference(m20, m01, m21, m00);
     const f32 r22 = invDet * difference(m11, m00, m10, m01);
 
-    const auto translation = [&](f32 x, f32 y, f32 z) { return -std::fma(m23, z, std::fma(m13, y, m03 * x)); };
+    const auto translation = [&](f32 x, f32 y, f32 z) { return -nn::util::math::fma(m23, z, nn::util::math::fma(m13, y, m03 * x)); };
 
     pOutValue->m[0][0] = r00;
     pOutValue->m[0][1] = r01;

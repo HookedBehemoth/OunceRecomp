@@ -1,6 +1,7 @@
 #include "gsys/gsys_EnvObjects.h"
+#include "nn/util/util_Math.h"
 
-#include <cmath>
+#include <limits>
 
 namespace gsys {
 
@@ -28,14 +29,14 @@ EnvItemLight GetItemLight(const EnvLight* pLight, u32 viewIndex) {
 }
 
 f32 Length(const nn::util::Float4& v) {
-    return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z + v.w * v.w);
+    return nn::util::math::sqrt(v.x * v.x + v.y * v.y + v.z * v.z + v.w * v.w);
 }
 
 /// The vector with length 1, or 0 when it is too short (a length past the float range: scaled down first)
 nn::util::Float4 Normalize(nn::util::Float4 v) {
     f32 length = Length(v);
     if (!(length > kMinLength)) return {0.0f, 0.0f, 0.0f, 0.0f};
-    if (length == INFINITY) {
+    if (length == std::numeric_limits<f32>::infinity()) {
         constexpr f32 Scale = 2.7105054e-20f;
         v = {v.x * Scale, v.y * Scale, v.z * Scale, v.w};
         length = Length(v);
@@ -104,7 +105,7 @@ void UpdateToneCurve(EnvCa8View& object, u32 viewIndex) {
     auto* pRecords = reinterpret_cast<EnvCa8ViewRecord*>(object.pRecords);
     EnvCa8ViewRecord& record = pRecords[viewIndex < object.recordCount ? viewIndex : 0];
 
-    const f32 exposure = std::exp2(record.unk380);
+    const f32 exposure = nn::util::math::exp2(record.unk380);
     record.exposureBlock.FlipCopy();
     nn::util::CopyMemory(record.exposureBlock.GetMemberAddress(0), &exposure, sizeof(exposure));
     record.exposureBlock.FlushCurrentCopy();

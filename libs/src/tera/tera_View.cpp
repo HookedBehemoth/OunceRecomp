@@ -1,11 +1,11 @@
 #include <algorithm>
 #include <bit>
-#include <cmath>
 #include <cstring>
 #include <iterator>
 
 #include "engine/engine_Calls.h"
 #include "nn/util/util_Arithmetic.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 #include "tera/tera_GridMesh.h"
 #include "tera/tera_GroundDraw.h"
@@ -51,9 +51,9 @@ f32 ProbeGroundHeight(Scene* scene, const f32 eye[3], f32 distance, u32 level, u
 /// The deepest level (and the lowest distance class) to draw from the eye's height over the ground.
 void SelectLevelByHeight(DrawView* view, Scene* scene, const Descriptor& heightMap, const f32 eye[3]) {
     const f32 worldSize = scene->root_size * scene->world_scale;
-    const s32 rootLevel = static_cast<s32>(std::lround(nn::util::Log(scene->root_size) * kLog2E));
+    const s32 rootLevel = static_cast<s32>(nn::util::math::lround(nn::util::Log(scene->root_size) * kLog2E));
     const f32 texelSize = worldSize / static_cast<f32>(1u << (rootLevel & 31)) / static_cast<f32>(heightMap.texels);
-    const s32 probeTexels = static_cast<s32>(std::ceil(view->probe_distance / texelSize));
+    const s32 probeTexels = static_cast<s32>(nn::util::math::ceil(view->probe_distance / texelSize));
     const s32 probeBits = std::bit_width(static_cast<u32>(probeTexels));
 
     const f32 height = eye[1] - ProbeGroundHeight(scene, eye, view->probe_distance, static_cast<u32>(rootLevel), static_cast<u32>(probeBits));
@@ -174,7 +174,7 @@ constexpr s32 Tiles = 12;
 
 nn::util::Float4 PackMaterial(const MaterialParams& material) {
     // (two values in one float: the integer part a fixed-point number, the fraction the other)
-    const f32 packed = std::floor(material.unk_10 * kFixedPointOne) + nn::util::Min(material.unk_0c, kFractionMax);
+    const f32 packed = nn::util::math::floor(material.unk_10 * kFixedPointOne) + nn::util::Min(material.unk_0c, kFractionMax);
     return {material.unk_04, material.unk_08, static_cast<f32>(material.texture_layer), packed};
 }
 
@@ -248,8 +248,8 @@ void Scene::WriteViewBlock(u32 viewIndex) {
 
     // Two waves half a period apart: where each is, and how much of the second shows
     const f32 phase = static_cast<f32>(system.time * static_cast<f64>(system.unk_0b4 * 0.5f));
-    const f32 first = phase - std::floor(phase);
-    const f32 second = phase + 0.5f - std::floor(phase + 0.5f);
+    const f32 first = phase - nn::util::math::floor(phase);
+    const f32 second = phase + 0.5f - nn::util::math::floor(phase + 0.5f);
     const f32 twice = first + first;
     const f32 weight = 1.0f - (twice > 1.0f ? 2.0f - twice : twice);
 
@@ -369,13 +369,13 @@ void DrawView::UpdateOrigin(const Scene& scene, const f32 eye[3]) {
     const f32 dx = last_eye[0] - eye[0];
     const f32 dy = last_eye[1] - eye[1];
     const f32 dz = last_eye[2] - eye[2];
-    f32 movedSq = std::fma(dx, dx, dz * dz);
-    if (params.mode_3d != 0 || level_base != 0) movedSq = std::fma(dz, dz, std::fma(dx, dx, dy * dy));
+    f32 movedSq = nn::util::math::fma(dx, dx, dz * dz);
+    if (params.mode_3d != 0 || level_base != 0) movedSq = nn::util::math::fma(dz, dz, nn::util::math::fma(dx, dx, dy * dy));
 
     const f32 size = scene.world_scale * scene.root_size;
     const f32 x = scene.world_scale * scene.root_x + scene.offset_x;
     const f32 z = scene.world_scale * scene.root_z + scene.offset_z;
-    const bool rootMoved = root_size != size || std::fma(root_x - x, root_x - x, (root_z - z) * (root_z - z)) > kRefreshDistanceSq;
+    const bool rootMoved = root_size != size || nn::util::math::fma(root_x - x, root_x - x, (root_z - z) * (root_z - z)) > kRefreshDistanceSq;
     const bool changed = rootMoved || (flags & Flag_ForceOrigin) != 0;
 
     root_size = size;
@@ -478,7 +478,7 @@ void Scene::UpdateView(f32 rangeScale, u32 viewIndex, u32 changeMask) {
     entry.visible = entry.enabled;
     if ((entry.change_mask & changeMask) != 0) {
         if (entry.eye_changed == 1) entry.update_request = 1;
-        if (std::abs(entry.range_scale - rangeScale) > kRangeScaleStep) {
+        if (nn::util::math::abs(entry.range_scale - rangeScale) > kRangeScaleStep) {
             entry.update_request = 1;
             entry.range_scale = rangeScale;
         }

@@ -1,10 +1,10 @@
 #include "agl/agl_DrawContext.h"
 #include "engine/engine_Calls.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 #include "tera/tera_Node.h"
 
 #include <bit>
-#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -191,8 +191,8 @@ void ResidencyMark(f32 size, const ResidencyContext* ctx, const Node* node, cons
         const f32 range = ctx->height_hi - lo;
         const f32 t0 = res != nullptr ? static_cast<f32>(res->height_lo) / 16384.0f : 0.0f;
         const f32 t1 = res != nullptr ? static_cast<f32>(res->height_hi) / 16384.0f : 1.0f;
-        const f32 ylo = std::fma(range, t0, lo);
-        const f32 yhi = std::fma(range, t1, lo);
+        const f32 ylo = nn::util::math::fma(range, t0, lo);
+        const f32 yhi = nn::util::math::fma(range, t1, lo);
         const f32 half = size * 0.5f;
         const f32 x0 = centre[0] - half;
         const f32 x1 = centre[0] + half;
@@ -219,7 +219,7 @@ void ResidencyMark(f32 size, const ResidencyContext* ctx, const Node* node, cons
             const f32 dx = ex - cx;
             const f32 dy = ey - cy;
             const f32 dz = ez - cz;
-            const f32 dist = nn::util::Sqrt(std::fma(dz, dz, std::fma(dx, dx, dy * dy))) + ctx->distance_bias;
+            const f32 dist = nn::util::Sqrt(nn::util::math::fma(dz, dz, nn::util::math::fma(dx, dx, dy * dy))) + ctx->distance_bias;
             const LodRange* ranges = ctx->ranges;
             if (dist > ranges[index - 1].end) return;
             if (ctx->span == 0) {
@@ -463,5 +463,6 @@ __attribute__((weak)) HeapManager* HeapManager::GetInstance() {   // DEVIATION(t
 __attribute__((weak)) u32 HeapManager::GetTlsSlot() {   // DEVIATION(tera-weak-defaults)
     return 0;
 }
+
 
 }  // namespace tera

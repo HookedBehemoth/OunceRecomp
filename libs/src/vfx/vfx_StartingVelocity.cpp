@@ -1,6 +1,6 @@
 // The velocity a new particle starts with (StartingVelocityModule).
-#include <cmath>
 
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 #include "nn/util/util_Trigonometric.h"
 #include "nn/util/util_Arithmetic.h"
@@ -27,18 +27,18 @@ nn::util::Float3 RotateFromY(const nn::util::Float3& direction, const nn::util::
     f32 x = 1.0f, y = 0.0f, z = 0.0f, w = 0.0f;   // half a turn, for the opposite direction
     const f32 onePlusCosine = 1.0f + direction.y;
     if (onePlusCosine > Epsilon) {
-        const f32 length = std::sqrt(onePlusCosine + onePlusCosine);
+        const f32 length = nn::util::math::sqrt(onePlusCosine + onePlusCosine);
         x = direction.z / length;
-        y = std::fma(-0.0f, direction.x, 0.0f * direction.z) / length;
-        z = std::fma(-1.0f, direction.x, 0.0f * direction.y) / length;
+        y = nn::util::math::fma(-0.0f, direction.x, 0.0f * direction.z) / length;
+        z = nn::util::math::fma(-1.0f, direction.x, 0.0f * direction.y) / length;
         w = length * 0.5f;
     }
     const nn::util::Float3 col0{1.0f - 2.0f * (y * y + z * z), 2.0f * (x * y + z * w), 2.0f * (x * z - y * w)};
     const nn::util::Float3 col1{2.0f * (x * y - z * w), 1.0f - 2.0f * (x * x + z * z), 2.0f * (y * z + x * w)};
     const nn::util::Float3 col2{2.0f * (x * z + y * w), 2.0f * (y * z - x * w), 1.0f - 2.0f * (x * x + y * y)};
-    return {std::fma(col2.x, v.z, std::fma(col1.x, v.y, col0.x * v.x)) + 0.0f,
-            std::fma(col2.y, v.z, std::fma(col1.y, v.y, col0.y * v.x)) + 0.0f,
-            std::fma(col2.z, v.z, std::fma(col1.z, v.y, col0.z * v.x)) + 0.0f};
+    return {nn::util::math::fma(col2.x, v.z, nn::util::math::fma(col1.x, v.y, col0.x * v.x)) + 0.0f,
+            nn::util::math::fma(col2.y, v.z, nn::util::math::fma(col1.y, v.y, col0.y * v.x)) + 0.0f,
+            nn::util::math::fma(col2.z, v.z, nn::util::math::fma(col1.z, v.y, col0.z * v.x)) + 0.0f};
 }
 
 }  // namespace
@@ -65,17 +65,17 @@ bool StartingVelocityModule::OnParticleInit(ParticleAccessor& particle, Particle
         velocity.x += away.x * speed;
         velocity.z += away.z * speed;
     }
-    velocity.x = std::fma(slot.random0 * 2.0f - 1.0f, m_pSpread->x, velocity.x);
-    velocity.y = std::fma(slot.random1 * 2.0f - 1.0f, m_pSpread->y, velocity.y);
-    velocity.z = std::fma(slot.random2 * 2.0f - 1.0f, m_pSpread->z, velocity.z);
+    velocity.x = nn::util::math::fma(slot.random0 * 2.0f - 1.0f, m_pSpread->x, velocity.x);
+    velocity.y = nn::util::math::fma(slot.random1 * 2.0f - 1.0f, m_pSpread->y, velocity.y);
+    velocity.z = nn::util::math::fma(slot.random2 * 2.0f - 1.0f, m_pSpread->z, velocity.z);
 
     nn::util::Float3 direction = CalcDirection(info);
     const f32 coneAngle = *m_pConeAngle;
     if (coneAngle != 0.0f) {
         const f32 minCosine = 1.0f - coneAngle / 90.0f;
         const f32 angle = info.pRandom->GetF32() * TwoPi;
-        const f32 cosine = std::fma(info.pRandom->GetF32(), 1.0f - minCosine, minCosine);
-        const f32 sine = std::sqrt(nn::util::Max(std::fma(-cosine, cosine, 1.0f), 0.0f));
+        const f32 cosine = nn::util::math::fma(info.pRandom->GetF32(), 1.0f - minCosine, minCosine);
+        const f32 sine = nn::util::math::sqrt(nn::util::Max(nn::util::math::fma(-cosine, cosine, 1.0f), 0.0f));
         f32 angleSine, angleCosine;
         nn::util::VectorSinCosEst(&angleSine, &angleCosine, angle);
         direction = RotateFromY(direction, {angleCosine * sine, cosine, angleSine * sine});
@@ -85,9 +85,9 @@ bool StartingVelocityModule::OnParticleInit(ParticleAccessor& particle, Particle
         velocity.z += direction.z * speed;
     } else {
         const f32 speed = *m_pDirectionalSpeed * info.pEmitterSet->GetDirectionalSpeedScale();
-        velocity.x = std::fma(direction.x, speed, velocity.x);
-        velocity.y = std::fma(direction.y, speed, velocity.y);
-        velocity.z = std::fma(direction.z, speed, velocity.z);
+        velocity.x = nn::util::math::fma(direction.x, speed, velocity.x);
+        velocity.y = nn::util::math::fma(direction.y, speed, velocity.y);
+        velocity.z = nn::util::math::fma(direction.z, speed, velocity.z);
     }
 
     const f32 scale = 1.0f - info.pRandom->GetF32() * *m_pRandomPercent / 100.0f;

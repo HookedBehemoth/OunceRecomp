@@ -1,6 +1,5 @@
 #include "gsys/gsys_EnvBlock.h"
 
-#include <cmath>
 #include <limits>
 
 #include "engine/engine_Calls.h"
@@ -8,6 +7,7 @@
 #include "gsys/gsys_EnvUniformBlock.h"
 #include "gsys/gsys_RenderPipelineSetup.h"
 #include "gsys/gsys_VfxDraw.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Memory.h"
 
 namespace gsys {
@@ -37,12 +37,12 @@ nn::util::Float4 Scale(const nn::util::Float4& v, f32 s) { return {v.x * s, v.y 
 nn::util::Float3 Normalize(const nn::util::Float3& v) {
     constexpr f32 kMinLength = 9.094947e-14f;
     constexpr f32 kSmall = 3.1298224e-20f;   // makes a vector with an endless length short enough
-    f32 length = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    f32 length = nn::util::math::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
     if (!(length > kMinLength)) return {0.0f, 0.0f, 0.0f};
     nn::util::Float3 from = v;
     if (length == std::numeric_limits<f32>::infinity()) {
         from = {v.x * kSmall, v.y * kSmall, v.z * kSmall};
-        length = std::sqrt(from.x * from.x + from.y * from.y + from.z * from.z);
+        length = nn::util::math::sqrt(from.x * from.x + from.y * from.y + from.z * from.z);
     }
     const f32 inverse = 1.0f / length;
     return {from.x * inverse, from.y * inverse, from.z * inverse};

@@ -1,7 +1,6 @@
 #include <algorithm>
 #include "agl/agl_OcclusionDepth.h"
 #include "nn/util/util_MinMax.h"
-#include <cmath>
 
 #include "agl/agl_CubeMap.h"
 #include "agl/agl_GameLayer.h"
@@ -15,6 +14,7 @@
 #include "gsys/gsys_SceneDispatch.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_Math.h"
 
 // Drawing into the faces of a cube texture, and the copy of the newest captured cube into the one the scene samples
 
@@ -357,7 +357,7 @@ void CubeTarget::CopyBlurred(DrawHolder& holder, TextureSamplerData& source, u32
     ApplyBlurState(holder);
     const AllLevels allLevels(sampler, 2);
     BlurStep step;
-    step.amount = times != 0 ? std::fma(static_cast<f32>(times), kAmountOfEach, kAmount) : 0.0f;
+    step.amount = times != 0 ? nn::util::math::fma(static_cast<f32>(times), kAmountOfEach, kAmount) : 0.0f;
     step.pSource = &source;
     step.times = nn::util::Max<u32>(times, 1);
     Blur(holder, step);
@@ -390,7 +390,7 @@ SumsBlock MakeSumsBlock(s32 kind, u32 size, const f32* pDegrees) {
     } else {
         block.steps[0] = pDegrees[0] * kRadians;
         block.steps[1] = pDegrees[1] * kRadians;
-        count = static_cast<u32>(static_cast<s32>(std::floor(kTwoPi / block.steps[1])) * static_cast<s32>(std::ceil(kPi / block.steps[0])));
+        count = static_cast<u32>(static_cast<s32>(nn::util::math::floor(kTwoPi / block.steps[1])) * static_cast<s32>(nn::util::math::ceil(kPi / block.steps[0])));
     }
     block.weight = kFourPi / static_cast<f32>(count);
     return block;

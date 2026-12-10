@@ -1,11 +1,11 @@
 #include "nn/util/util_MinMax.h"
 #include "ui2d/ui2d_LayoutDrawer.h"
 
-#include <cmath>
 #include <cstring>
 
 #include "engine/engine_Calls.h"
 #include "nn/util/util_Hash.h"
+#include "nn/util/util_Math.h"
 #include "ui2d/ui2d_Effects.h"
 #include "ui2d/ui2d_TextBox.h"
 
@@ -251,7 +251,7 @@ Scissor LayoutDrawer::CalcClip(const Walk& walk, const Pane& pane, const TargetE
         upper = shown.y;
         lower = shown.y + shown.height;
     }
-    const auto toPixel = [](f32 value) { return static_cast<s32>(std::ceil(value - 0.5f)); };
+    const auto toPixel = [](f32 value) { return static_cast<s32>(nn::util::math::ceil(value - 0.5f)); };
     const Scissor& within = top.scissor;
     const s32 x0 = nn::util::Max(nn::util::Max(toPixel(left), within.x), 0);
     const s32 y0 = nn::util::Max(nn::util::Max(toPixel(upper), within.y), 0);

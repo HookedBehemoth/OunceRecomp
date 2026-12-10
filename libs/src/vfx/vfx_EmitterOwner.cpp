@@ -4,6 +4,7 @@
 #include <iterator>
 #include <vector>
 
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_Channel.h"
@@ -313,7 +314,7 @@ s32 EmitterOwner::CountListEntries() const {
 // As Emitter::InitParticleCapacity: a compute emitter's particles come in whole groups
 s32 EmitterOwner::CalcEmitterParticleCount() const {
     if (pState->calcType != EmitterCalcType_Compute) return particleCapacity;
-    const s32 group = std::abs(computeGroupSize);
+    const s32 group = nn::util::math::abs(computeGroupSize);
     return (particleCapacity + group - 1) & -group;
 }
 

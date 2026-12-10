@@ -2,9 +2,9 @@
 #include "tera/tera_GroundSelect.h"
 
 #include <cfloat>
-#include <cmath>
 
 #include "nn/util/util_Arithmetic.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Memory.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "tera/tera_Height.h"
@@ -42,11 +42,11 @@ Vec3 AddScaledVec3(const Vec3& a, const Vec3& b, f32 s) { return {a.x + b.x * s,
 
 // (a product and its sum round once where the engine's do)
 Vec3 FusedAddScaledVec3(const Vec3& a, const Vec3& b, f32 s) {
-    return {std::fma(b.x, s, a.x), std::fma(b.y, s, a.y), std::fma(b.z, s, a.z)};
+    return {nn::util::math::fma(b.x, s, a.x), nn::util::math::fma(b.y, s, a.y), nn::util::math::fma(b.z, s, a.z)};
 }
 
 f32 Dot(const Vec3& a, const Vec3& b) {
-    return std::fma(a.z, b.z, std::fma(a.x, b.x, a.y * b.y));
+    return nn::util::math::fma(a.z, b.z, nn::util::math::fma(a.x, b.x, a.y * b.y));
 }
 
 f32 DistSq(const Vec3& a, const Vec3& b) {
@@ -55,11 +55,11 @@ f32 DistSq(const Vec3& a, const Vec3& b) {
 }
 
 s32 RoundHalfAwayFromZero(f32 value) {
-    return static_cast<s32>(std::lround(value));
+    return static_cast<s32>(nn::util::math::lround(value));
 }
 
 s32 FloorToS32(f32 value) {
-    return static_cast<s32>(std::floor(value));
+    return static_cast<s32>(nn::util::math::floor(value));
 }
 
 // ---- Residency & Resource Queries ----
@@ -124,8 +124,8 @@ HeightRange SampleNodeHeightRange(const Node* ancestor, const Resource* resource
     }
 
     const f32 span = view.height_hi - view.height_lo;
-    const f32 yA = std::fma(span, normHi, view.height_lo);
-    const f32 yB = std::fma(span, normLo, view.height_lo);
+    const f32 yA = nn::util::math::fma(span, normHi, view.height_lo);
+    const f32 yB = nn::util::math::fma(span, normLo, view.height_lo);
     return {yB < yA ? yB : yA, yB < yA ? yA : yB};
 }
 
@@ -180,8 +180,8 @@ Vec3 ClosestPointOnBilinearPatch(Vec3 c00, Vec3 c10, Vec3 c01, Vec3 c11, const V
         const Vec3 botMid = FusedAddScaledVec3(c01, SubVec3(c11, c01), 0.5f);
         centre = FusedAddScaledVec3(topMid, SubVec3(botMid, topMid), 0.5f);
 
-        const f32 delta = std::fabs(centre.x - prevCentre.x) + std::fabs(centre.y - prevCentre.y) +
-                          std::fabs(centre.z - prevCentre.z);
+        const f32 delta = nn::util::math::fabs(centre.x - prevCentre.x) + nn::util::math::fabs(centre.y - prevCentre.y) +
+                          nn::util::math::fabs(centre.z - prevCentre.z);
         prevCentre = centre;
         if (delta < 1.0f) break;
     }
@@ -207,17 +207,17 @@ Vec3 ClosestPointOnTriangle(const Vec3& p, const Vec3& a, const Vec3& b, const V
     const f32 d6 = Dot(ac, cp);
     if (d6 >= 0.0f && d5 <= d6) return c;
 
-    const f32 vc = std::fma(d1, d4, -(d2 * d3));
+    const f32 vc = nn::util::math::fma(d1, d4, -(d2 * d3));
     if (vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f) {
         return AddScaledVec3(a, ab, d1 / (d1 - d3));
     }
 
-    const f32 vb = std::fma(d5, d2, -(d6 * d1));
+    const f32 vb = nn::util::math::fma(d5, d2, -(d6 * d1));
     if (vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f) {
         return AddScaledVec3(a, ac, d2 / (d2 - d6));
     }
 
-    const f32 va = std::fma(d3, d6, -(d4 * d5));
+    const f32 va = nn::util::math::fma(d3, d6, -(d4 * d5));
     const f32 e43 = d4 - d3;
     const f32 e56 = d5 - d6;
     if (va <= 0.0f && e43 >= 0.0f && e56 >= 0.0f) {
@@ -320,17 +320,17 @@ bool TestAndRecordPatch(SelectionWalk& walk, Node* node, Node* ancestor, const f
         const f32 closestZ = nn::util::Clamp(eyeZ, minZ, maxZ);
         const f32 dx = eyeX - closestX;
         const f32 dz = eyeZ - closestZ;
-        nearDist = std::sqrt(std::fma(dx, dx, dz * dz));
+        nearDist = nn::util::math::sqrt(nn::util::math::fma(dx, dx, dz * dz));
 
         if (size >= walk.leafSize && nearDist <= walk.lodRanges[level].end && level <= walk.maxLevel) {
             isLeaf = false;
         }
         if (isLeaf) {
-            const f32 farX = (std::fabs(eyeX - minX) < std::fabs(eyeX - maxX)) ? maxX : minX;
-            const f32 farZ = (std::fabs(eyeZ - minZ) < std::fabs(eyeZ - maxZ)) ? maxZ : minZ;
+            const f32 farX = (nn::util::math::fabs(eyeX - minX) < nn::util::math::fabs(eyeX - maxX)) ? maxX : minX;
+            const f32 farZ = (nn::util::math::fabs(eyeZ - minZ) < nn::util::math::fabs(eyeZ - maxZ)) ? maxZ : minZ;
             const f32 fdx = eyeX - farX;
             const f32 fdz = eyeZ - farZ;
-            farDist = std::sqrt(std::fma(fdx, fdx, fdz * fdz));
+            farDist = nn::util::math::sqrt(nn::util::math::fma(fdx, fdx, fdz * fdz));
         }
     } else {
         ResourceData* data = resource->data;
@@ -365,7 +365,7 @@ bool TestAndRecordPatch(SelectionWalk& walk, Node* node, Node* ancestor, const f
             const f32 normLo = static_cast<f32>(resource->height_lo) / kFixedHeightScale;
             const f32 span = view->height_hi - view->height_lo;
             const f32 clamped = nn::util::Clamp((eyeY - view->height_lo) / span, normLo, normHi);
-            const f32 clampedY = std::fma(span, clamped, view->height_lo);
+            const f32 clampedY = nn::util::math::fma(span, clamped, view->height_lo);
             for (f32& h : cornerHeights) h = clampedY;
         }
 
@@ -397,7 +397,7 @@ bool TestAndRecordPatch(SelectionWalk& walk, Node* node, Node* ancestor, const f
         }
 
         const Vec3 diff = SubVec3(eyePos, closest);
-        nearDist = std::sqrt(Dot(diff, diff));
+        nearDist = nn::util::math::sqrt(Dot(diff, diff));
         if (size >= walk.leafSize && nearDist <= walk.lodRanges[level].end && level <= walk.maxLevel) {
             isLeaf = false;
         }
@@ -407,7 +407,7 @@ bool TestAndRecordPatch(SelectionWalk& walk, Node* node, Node* ancestor, const f
                 const Vec3 delta = SubVec3(eyePos, c);
                 maxCornerDistSq = nn::util::Max(maxCornerDistSq, Dot(delta, delta));
             }
-            farDist = std::sqrt(maxCornerDistSq);
+            farDist = nn::util::math::sqrt(maxCornerDistSq);
         }
     }
 
@@ -813,8 +813,8 @@ void StitchEdgeHeights(Record* target, const Record* neighbour, int axis, int ds
     const f32 t1 = (targetHi - neighbourLo) / neighbourSize;
     const f32 hA = neighbour->corner_heights[srcA];
     const f32 hB = neighbour->corner_heights[srcB];
-    target->corner_heights[dstA] = std::fma(hB - hA, t0, hA);
-    target->corner_heights[dstB] = std::fma(hB - hA, t1, hA);
+    target->corner_heights[dstA] = nn::util::math::fma(hB - hA, t0, hA);
+    target->corner_heights[dstB] = nn::util::math::fma(hB - hA, t1, hA);
 }
 
 void StitchCornerHeights(GroundStage* stage) {
@@ -905,7 +905,7 @@ bool NeedsSeam(const Record* rec, const Record* neighbour, u32 recTexLevel, f32 
     if (!(neighbour->texture.uv_scale >= minScale)) return true;
     if (nbTexLevel > recTexLevel) return true;
 
-    const s32 texDepthDiff = std::abs(static_cast<s32>((neighbour->level + recTexLevel) - (nbTexLevel + rec->level)));
+    const s32 texDepthDiff = nn::util::math::abs(static_cast<s32>((neighbour->level + recTexLevel) - (nbTexLevel + rec->level)));
     if (texDepthDiff != 1) return texDepthDiff != 0;
     if (neighbour->level != rec->level) return true;
     return !(rec->far_distance < ranges.levels[rec->level - 1].start);

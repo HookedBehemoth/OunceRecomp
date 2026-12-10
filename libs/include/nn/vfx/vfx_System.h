@@ -1,7 +1,6 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
-#include <cmath>
 #include <string_view>
 
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -10,6 +9,7 @@
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
+#include "nn/util/util_Math.h"
 #include "nn/vfx/vfx_EmitterBuffer.h"
 #include "nn/vfx/vfx_Heap.h"
 #include "nn/vfx/vfx_LinearAllocator.h"
@@ -1086,18 +1086,18 @@ public:
     // random range, per axis
     nn::util::Float3 CalcRotate() const {
         nn::util::Float3 rotate;
-        rotate.x = std::fma(m_RotateRandom.x, m_pRotateRandomRange->x, m_pRotate->x);
-        rotate.y = std::fma(m_RotateRandom.y, m_pRotateRandomRange->y, m_pRotate->y);
-        rotate.z = std::fma(m_RotateRandom.z, m_pRotateRandomRange->z, m_pRotate->z);
+        rotate.x = nn::util::math::fma(m_RotateRandom.x, m_pRotateRandomRange->x, m_pRotate->x);
+        rotate.y = nn::util::math::fma(m_RotateRandom.y, m_pRotateRandomRange->y, m_pRotate->y);
+        rotate.z = nn::util::math::fma(m_RotateRandom.z, m_pRotateRandomRange->z, m_pRotate->z);
         return rotate;
     }
 
     // The emitter's translation (vfx_emitter_translation): as the rotation
     nn::util::Float3 CalcTranslate() const {
         nn::util::Float3 translate;
-        translate.x = std::fma(m_TranslateRandom.x, m_pTranslateRandomRange->x, m_pTranslate->x);
-        translate.y = std::fma(m_TranslateRandom.y, m_pTranslateRandomRange->y, m_pTranslate->y);
-        translate.z = std::fma(m_TranslateRandom.z, m_pTranslateRandomRange->z, m_pTranslate->z);
+        translate.x = nn::util::math::fma(m_TranslateRandom.x, m_pTranslateRandomRange->x, m_pTranslate->x);
+        translate.y = nn::util::math::fma(m_TranslateRandom.y, m_pTranslateRandomRange->y, m_pTranslate->y);
+        translate.z = nn::util::math::fma(m_TranslateRandom.z, m_pTranslateRandomRange->z, m_pTranslate->z);
         return translate;
     }
 

@@ -1,7 +1,7 @@
 // The particles of an emitter the CPU computes (Emitter::CalcCpuParticles).
-#include <cmath>
 
 #include "nn/util/util_Arithmetic.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
 #include "vfx_VectorEst.h"
@@ -22,7 +22,7 @@ nn::util::Float3 CalcDelta(const ParticleCpuSlot& now, const nn::util::Float3& b
                            const nn::util::Float3& beforeVelocity, const nn::util::Float3& lastDelta, f32 age, f32 step) {
     const nn::util::Float3 delta = {now.position.x - beforePosition.x, now.position.y - beforePosition.y,
                                     now.position.z - beforePosition.z};
-    const f32 length = std::sqrt(CalcLengthSquared(delta));
+    const f32 length = nn::util::math::sqrt(CalcLengthSquared(delta));
     const f32 speedSquared = CalcLengthSquared(now.velocity);
     if (length < MinMove) {
         if (!(age < 1.0f)) return lastDelta;
@@ -38,7 +38,7 @@ nn::util::Float3 CalcDelta(const ParticleCpuSlot& now, const nn::util::Float3& b
         }
         return Scale(direction, MinMove);
     }
-    const f32 expected = step * std::sqrt(speedSquared);
+    const f32 expected = step * nn::util::math::sqrt(speedSquared);
     if (expected < SmallMove && length < SmallMove && expected > 0.0f) return Scale(now.velocity, step);
     return delta;
 }

@@ -1,11 +1,11 @@
 // The pre-actors' renderer (actor_preactor_render_update): the placements collected, the types
 // loaded, the collected placements sorted and grouped by type
 #include "game/game_PreActorRenderer.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <atomic>
-#include <cmath>
 #include <compare>
 #include <cstring>
 #include <functional>
@@ -189,7 +189,7 @@ void PreActorRenderer::JudgeTypeLoad(ActorSlot& slot, ActorJudge& judge) {
     if (!judge.JudgeLoad(loadSlot)) return;
     const f32 rank = MakeLoadRank(*slot.pInfo, judge.GetLoadDistance(loadSlot));
     f32& lowest = pTypeDistances[GetTypeSlot(slot.pInfo->typeIndex)];
-    if (!std::isinf(lowest)) {
+    if (!nn::util::math::isinf(lowest)) {
         lowest = nn::util::Min(lowest, rank);
         return;
     }

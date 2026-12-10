@@ -2,10 +2,10 @@
 // flags
 #include <algorithm>
 #include <atomic>
-#include <cmath>
 #include <iterator>
 
 #include "game/game_ActorJudge.h"
+#include "nn/util/util_Math.h"
 
 namespace game {
 
@@ -30,8 +30,8 @@ f32 TransformRow(const nn::util::MatrixRowMajor4x3f& matrix, s32 row, const nn::
 }
 
 bool IsInBox(const nn::util::MatrixRowMajor4x3f& matrix, const nn::util::Float3& position) {
-    return std::fabs(TransformRow(matrix, 0, position)) <= 0.5f && std::fabs(TransformRow(matrix, 1, position)) <= 0.5f &&
-           std::fabs(TransformRow(matrix, 2, position)) <= 0.5f;
+    return nn::util::math::fabs(TransformRow(matrix, 0, position)) <= 0.5f && nn::util::math::fabs(TransformRow(matrix, 1, position)) <= 0.5f &&
+           nn::util::math::fabs(TransformRow(matrix, 2, position)) <= 0.5f;
 }
 
 bool IsInCylinder(const nn::util::MatrixRowMajor4x3f& matrix, const nn::util::Float3& position) {

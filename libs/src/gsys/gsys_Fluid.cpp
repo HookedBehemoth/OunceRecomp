@@ -1,11 +1,11 @@
 #include "gsys/gsys_Fluid.h"
 #include "nn/util/util_MinMax.h"
 
-#include <cmath>
 #include <cstring>
 #include <limits>
 
 #include "engine/engine_Calls.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
 
@@ -23,7 +23,7 @@ constexpr f32 Pi2 = 6.2831855f;
 Float3 Normalize(Float3 v) {
     constexpr f32 ShortestLength = 9.094947e-14f;
     constexpr f32 OverflowScale = 3.1298223e-20f;
-    const auto length = [](const Float3& a) { return std::sqrt(std::fma(a.z, a.z, std::fma(a.y, a.y, a.x * a.x))); };
+    const auto length = [](const Float3& a) { return nn::util::math::sqrt(nn::util::math::fma(a.z, a.z, nn::util::math::fma(a.y, a.y, a.x * a.x))); };
     f32 size = length(v);
     if (size <= ShortestLength) return {0.0f, 0.0f, 0.0f};
     if (size == std::numeric_limits<f32>::infinity()) {
@@ -35,11 +35,11 @@ Float3 Normalize(Float3 v) {
 }
 
 s32 FloorToInt(f32 value) {
-    return static_cast<s32>(std::floor(value));
+    return static_cast<s32>(nn::util::math::floor(value));
 }
 
 f32 GetFraction(f32 value) {
-    return value - std::floor(value);
+    return value - nn::util::math::floor(value);
 }
 
 /// Where the grid lies before and after the update
@@ -56,7 +56,7 @@ GridMove MoveGrid(FluidView& fluidView, const Float3& centre, s32 gridSize) {
     GridMove move;
     const f32 dx = fluidView.centre.x - centre.x;
     const f32 dz = fluidView.centre.z - centre.z;
-    move.distanceSquared = std::fma(dz, dz, dx * dx);
+    move.distanceSquared = nn::util::math::fma(dz, dz, dx * dx);
     move.oldHeight = fluidView.centre.y;
     move.oldOriginX = fluidView.originX;
     move.oldOriginZ = fluidView.originZ;
@@ -138,7 +138,7 @@ void FlipTextures(FluidView& fluidView, bool isRebased) {
 }
 
 f32 UpdateStepRate(EnvFluid& fluid, const RmModelScene& modelScene, f32 stepRate) {
-    if (std::fabs(modelScene.waterTimeStep) <= 1e-4f || (fluid.flags & EnvFluid::Flag_StopOnce) != 0) {
+    if (nn::util::math::fabs(modelScene.waterTimeStep) <= 1e-4f || (fluid.flags & EnvFluid::Flag_StopOnce) != 0) {
         fluid.flags |= EnvFluid::Flag_Stopped;
     } else {
         fluid.flags &= ~(EnvFluid::Flag_StopOnce | EnvFluid::Flag_Stopped);
@@ -168,7 +168,7 @@ void SetHeightMap(EnvFluid& fluid, FluidBlock& block, const GameBancParam& stage
     const ParamArray& layers = param.GetLayers();
     if (layer >= 1 && layer <= layers.count) {
         fluid.layerHeight = static_cast<const HeightMapLayer*>(layers.FindItem(layer - 1))->above;
-        fluid.layerDistance = std::fabs(fluid.layerHeight - height);
+        fluid.layerDistance = nn::util::math::fabs(fluid.layerHeight - height);
     }
 }
 
@@ -190,7 +190,7 @@ void SetTextures(FluidBlock& block, FluidArea& area, f32 time, f32 lastTime, sea
         const f32 fraction = GetFraction(time / texture.period);
         UpdatePhases(texture, fraction, GetFraction(lastTime / texture.period), random);
         out.intensity = texture.intensity;
-        out.weight = 1.0f - std::fabs(1.0f - fraction * 2.0f);
+        out.weight = 1.0f - nn::util::math::fabs(1.0f - fraction * 2.0f);
         out.standard = texture.standard;
         out.scroll = {texture.scrollAdd.x * time + texture.scrollInit.x,
                       texture.scrollAdd.y * time + texture.scrollInit.y};
@@ -244,7 +244,7 @@ void SetMainLight(FluidBlock& block, const EnvLightState& light, f32 areaIntensi
 
 void SetWind(FluidBlock& block, const EnvFluid& fluid, const VfxGsysState& vfx, f32 multiplier) {
     const f32 speed = vfx.unk46c;
-    block.unk18 = std::fma(fluid.unk64, speed, fluid.unk4c);
+    block.unk18 = nn::util::math::fma(fluid.unk64, speed, fluid.unk4c);
     block.worldWind = {fluid.unk5c * speed * vfx.unk478.x, fluid.unk5c * speed * vfx.unk478.z, fluid.unk60 * speed,
                        multiplier};
 }
@@ -267,7 +267,7 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
     const Float3 at = pNamedCamera->pCamera->getAt();
     const Float3 direction = Normalize({at.x - eye.x, at.y - eye.y, at.z - eye.z});
     const f32 lookAhead = isLarge ? 28.0f : 12.0f;
-    const Float3 centre{std::fma(direction.x, lookAhead, eye.x), height, std::fma(direction.z, lookAhead, eye.z)};
+    const Float3 centre{nn::util::math::fma(direction.x, lookAhead, eye.x), height, nn::util::math::fma(direction.z, lookAhead, eye.z)};
 
     FluidView& fluidView = fluid.pViews[view.index < fluid.viewCount ? view.index : 0];
     f32 stepRate = GetFrameStep() * 0.5f;
@@ -293,8 +293,8 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
     block.cellsPerUnit = CellsPerUnit;
     block.gridSize = static_cast<u32>(gridSize);
     block.stepRate = stepRate;
-    block.unk10 = std::pow(fluid.unk50, stepRate);
-    block.velocityDamping = std::pow(fluid.unk54, stepRate);
+    block.unk10 = nn::util::math::pow(fluid.unk50, stepRate);
+    block.velocityDamping = nn::util::math::pow(fluid.unk54, stepRate);
     block.unk288 = fluid.unk54;
     if (GameBancParamResource* pResource = AcquireStageResource(*static_cast<const StageParamOwner*>(hr_pStageOwner))) {
         SetHeightMap(fluid, block, *pResource->pParam, height);
@@ -325,7 +325,7 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
     block.unk290 = timeStep * CellsPerUnit;
     if ((fluid.flags & EnvFluid::Flag_SineTime) != 0) {
         fluidView.sineTime += timeStep;
-        block.unk290 *= std::sin(fluidView.sineTime * Pi2) * 0.5f + 0.5f;
+        block.unk290 *= nn::util::math::sin(fluidView.sineTime * Pi2) * 0.5f + 0.5f;
     }
     SetWind(block, fluid, vfx, area.worldWindMultiplier);
     block.currentOrigin = {static_cast<f32>(isRebased ? fluidView.originX : move.oldOriginX),

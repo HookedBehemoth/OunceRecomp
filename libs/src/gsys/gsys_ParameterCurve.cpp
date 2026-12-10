@@ -1,7 +1,7 @@
-#include <cmath>
 #include <numbers>
 
 #include "gsys/gsys_EnvPalette.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 namespace gsys {
@@ -124,11 +124,11 @@ f32 CalcParameterCurve(const agl::utl::ParameterCurve& curve, f32 x) {
         return pValues[static_cast<s32>(t * static_cast<f32>(valueCount - 1))];
     }
     case CurveType_Sin:
-        return std::sin(x * pValues[0] * TwoPi) * pValues[1];
+        return nn::util::math::sin(x * pValues[0] * TwoPi) * pValues[1];
     case CurveType_Cos:
-        return std::cos(x * pValues[0] * TwoPi) * pValues[1];
+        return nn::util::math::cos(x * pValues[0] * TwoPi) * pValues[1];
     case CurveType_SinSquared: {
-        const f32 sin = std::sin(x * pValues[0] * TwoPi);
+        const f32 sin = nn::util::math::sin(x * pValues[0] * TwoPi);
         return sin * sin * pValues[1];
     }
     case CurveType_LinearKeys:

@@ -1,6 +1,6 @@
 // Emission by distance, and what a new particle starts with (inherited velocity).
-#include <cmath>
 
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_Emission.h"
@@ -11,13 +11,13 @@ namespace {
 
 // a + (b - a) * t, fused
 nn::util::Float4 Lerp(const nn::util::Float4& a, const nn::util::Float4& b, f32 t) {
-    return {std::fma(b.x - a.x, t, a.x), std::fma(b.y - a.y, t, a.y), std::fma(b.z - a.z, t, a.z),
-            std::fma(b.w - a.w, t, a.w)};
+    return {nn::util::math::fma(b.x - a.x, t, a.x), nn::util::math::fma(b.y - a.y, t, a.y), nn::util::math::fma(b.z - a.z, t, a.z),
+            nn::util::math::fma(b.w - a.w, t, a.w)};
 }
 
 // c3 + fma(c2, z, fma(c1, y, c0 * x)), all four lanes
 nn::util::Float4 TransformPoint(const nn::util::MatrixColumnMajor4x3f& m, const nn::util::Float4& p) {
-    const auto lane = [&](f32 a, f32 b, f32 c, f32 d) { return d + std::fma(c, p.z, std::fma(b, p.y, a * p.x)); };
+    const auto lane = [&](f32 a, f32 b, f32 c, f32 d) { return d + nn::util::math::fma(c, p.z, nn::util::math::fma(b, p.y, a * p.x)); };
     return {lane(m.c[0].x, m.c[1].x, m.c[2].x, m.c[3].x), lane(m.c[0].y, m.c[1].y, m.c[2].y, m.c[3].y),
             lane(m.c[0].z, m.c[1].z, m.c[2].z, m.c[3].z), lane(m.c[0].w, m.c[1].w, m.c[2].w, m.c[3].w)};
 }
@@ -41,15 +41,15 @@ void EmissionDistanceBasedModule::OnCalc(f32 step, ModuleCalcInfo& info) {
         return;
     }
     const nn::util::Float4 move = {position.x - last.x, position.y - last.y, position.z - last.z, position.w - last.w};
-    const f32 moved = std::sqrt((move.x * move.x + move.z * move.z) + (move.y * move.y + move.w * move.w));
-    const f32 frames = std::fabs(step);
+    const f32 moved = nn::util::math::sqrt((move.x * move.x + move.z * move.z) + (move.y * move.y + move.w * move.w));
+    const f32 frames = nn::util::math::fabs(step);
     if (moved < frames * *m_pIgnoredDistance) return;
     const f32 minDistance = frames * *m_pMinDistance;
     const f32 distance = moved < minDistance ? minDistance : nn::util::Min(moved, frames * *m_pMaxDistance);
     m_Accumulator += distance / *m_pDistancePerParticle;
     if (m_Accumulator < 1.0f) return;
 
-    const f32 whole = std::trunc(m_Accumulator);
+    const f32 whole = nn::util::math::trunc(m_Accumulator);
     m_Accumulator -= whole;
     const s32 count = nn::util::Min(static_cast<s32>(whole), m_MaxParticleCount - emitter.GetLiveCount());
     if (count < 1) return;
@@ -98,7 +98,7 @@ bool InheritVelocityModule::OnParticleInit(ParticleAccessor& particle, ParticleI
     }
 
     const f32 speed =
-        std::sqrt(inherited[0] * inherited[0] + inherited[1] * inherited[1] + inherited[2] * inherited[2]);
+        nn::util::math::sqrt(inherited[0] * inherited[0] + inherited[1] * inherited[1] + inherited[2] * inherited[2]);
     const f32 limit = speed > *m_pMaxSpeed ? *m_pMaxSpeed / speed : 1.0f;
     const nn::util::Float3 velocity = particle.pCpuSlot->velocity;
     particle.SetFloat3(m_VelocityAttribute, {velocity.x + inherited[0] * limit, velocity.y + inherited[1] * limit,

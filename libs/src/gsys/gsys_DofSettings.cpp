@@ -1,10 +1,10 @@
 #include "gsys/gsys_DofSettings.h"
 
 #include <atomic>
-#include <cmath>
 
 #include "gsys/gsys_PostStage.h"
 #include "gsys/gsys_VfxCallback.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 namespace {
@@ -12,7 +12,7 @@ namespace {
 /// The last slot of a mask (the mask is not 0)
 u8 GetLastSlot(u32 mask) {
     constexpr f32 kLog2 = 1.44269502f;   // 1 / log 2
-    return static_cast<u8>(static_cast<s32>(std::floor(std::log(static_cast<f32>(mask)) * kLog2)));
+    return static_cast<u8>(static_cast<s32>(nn::util::math::floor(nn::util::math::log(static_cast<f32>(mask)) * kLog2)));
 }
 
 u32 TakeMask(u32& mask) { return std::atomic_ref<u32>(mask).exchange(0); }
@@ -46,7 +46,7 @@ bool DofContext::SetLens(const DofLens& lens) {
     constexpr f32 kFarEndMax = 3000.0f;
     const auto getStart = [](f32 depth, f32 powered) { return depth + (powered - depth) * kWeight / kWeightScale; };
 
-    const f32 tangent = std::tan(lens.fovy * 0.5f);
+    const f32 tangent = nn::util::math::tan(lens.fovy * 0.5f);
     if (tangent <= kMinTangent) return false;
     const f32 focalLength = kHalfSensor / tangent;
     const f32 hyperfocal = focalLength + focalLength * focalLength / (lens.fNumber * kMaxCircle);
@@ -56,7 +56,7 @@ bool DofContext::SetLens(const DofLens& lens) {
 
     const f32 nearDivisor = unit * (hyperfocal + distance + focalLength * -2.0f);
     const f32 nearDepth = nearDivisor > 0.0f ? square / nearDivisor : kNoNear;
-    const f32 nearEnd = std::pow(nearDepth, kPower);
+    const f32 nearEnd = nn::util::math::pow(nearDepth, kPower);
     f32 nearStart = getStart(nearDepth, nearEnd);
     if (nearStart < 0.0f) nearStart = 0.0f;
 
@@ -65,7 +65,7 @@ bool DofContext::SetLens(const DofLens& lens) {
     f32 farEndDepth = kFarEndMax;
     if (farDivisor > 0.0f) {
         const f32 farDepth = square / farDivisor;
-        farEndDepth = std::pow(farDepth, kPower);
+        farEndDepth = nn::util::math::pow(farDepth, kPower);
         if (farEndDepth > kFarEndMax) farEndDepth = kFarEndMax;
         farStartDepth = getStart(farDepth, farEndDepth);
         if (farStartDepth < 0.0f) farStartDepth = 0.0f;

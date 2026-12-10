@@ -1,8 +1,8 @@
 #include <algorithm>
-#include <cmath>
 #include <iterator>
 
 #include "gsys/gsys_VolumeFog.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 namespace gsys {
@@ -11,7 +11,7 @@ namespace {
 
 // A density's scale
 f32 ToScale(f32 density) {
-    return std::pow(10.0f, -density);
+    return nn::util::math::pow(10.0f, -density);
 }
 
 nn::util::Float4 Scale(f32 x, f32 y, f32 z, f32 scale) {
@@ -60,7 +60,7 @@ void PackVolumeFogRecord(const VolumeFogRecord& record, VolumeFogRecordBlock* pB
     pBlock->reserved08 = 0;
     std::copy(std::begin(record.matrix), std::end(record.matrix), pBlock->matrix);
     std::copy(std::begin(record.inverseMatrix), std::end(record.inverseMatrix), pBlock->inverseMatrix);
-    pBlock->unk70 = std::pow(record.unk60, 1.0f / 3.0f);
+    pBlock->unk70 = nn::util::math::pow(record.unk60, 1.0f / 3.0f);
     pBlock->unk74 = record.unk68;
     pBlock->unk78 = record.unkb4;
     pBlock->unk7c = record.unk6c;

@@ -1,5 +1,5 @@
-#include <cmath>
 
+#include "nn/util/util_Math.h"
 #include "tera/tera_Height.h"
 
 namespace tera {
@@ -35,11 +35,11 @@ void LodRatios(f32 out[32], f32 m, f32 h) {
     out[28] = start;
     out[29] = end[14];
     for (s32 k = 13; k >= 1; k--) {
-        start = std::fma(end[k] - start, m, start);
+        start = nn::util::math::fma(end[k] - start, m, start);
         out[2 * k] = start;
         out[2 * k + 1] = end[k];
     }
-    out[0] = std::fma(1.0f - start, m, start);
+    out[0] = nn::util::math::fma(1.0f - start, m, start);
     out[1] = 1.0f;
 }
 

@@ -1,6 +1,5 @@
 // The precomputed culling's update: the stage's box file, the positions, the lists that load and go
 #include <atomic>
-#include <cmath>
 #include <cstring>
 #include <limits>
 #include <new>
@@ -10,6 +9,7 @@
 #include "game/game_ActorJudge.h"
 #include "game/game_PrecomputedCulling.h"
 #include "gsys/gsys_Env.h"
+#include "nn/util/util_Math.h"
 #include "sead/sead_Camera.h"
 
 namespace game {
@@ -223,8 +223,8 @@ void PrecomputedCulling::CollectPositions(PrecomputedCullingPositions* pPosition
         const PlayerComponent1f* pComponent = GetPlayerComponent1f();
         if (pComponent != nullptr && GetStageName(&stageName) &&
             !std::string_view(stageName.cstr()).starts_with(kNoSecondHeightStage) && !isEventRunning &&
-            !((pComponent->unk9bc & 1) != 0 && (pComponent->unk9bd & 1) == 0) && !std::isnan(unkac.x) &&
-            !std::isnan(eye.x)) {
+            !((pComponent->unk9bc & 1) != 0 && (pComponent->unk9bd & 1) == 0) && !nn::util::math::isnan(unkac.x) &&
+            !nn::util::math::isnan(eye.x)) {
             pPositions->Add({eye.x, unkac.y, eye.z});
         }
     }

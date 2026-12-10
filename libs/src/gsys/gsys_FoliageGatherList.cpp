@@ -1,8 +1,8 @@
-#include <cmath>
 #include <limits>
 
 #include "gsys/gsys_Foliage.h"
 #include "nn/util/util_Acos.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_MinMax.h"
 
@@ -90,7 +90,7 @@ u32 MakeActorKey(const GpuActor& actor) {
 }
 
 f32 Length(const nn::util::Float3& v) {
-    return std::sqrt(std::fma(v.z, v.z, std::fma(v.y, v.y, v.x * v.x)));
+    return nn::util::math::sqrt(nn::util::math::fma(v.z, v.z, nn::util::math::fma(v.y, v.y, v.x * v.x)));
 }
 
 /// Makes a vector one long and returns its length; a short one becomes zero.
@@ -119,13 +119,13 @@ void Compare(FoliageActorRecord* pActor, const FoliageActorRecord& last) {
     pActor->age = last.age + 1;
     pActor->movement = {pActor->position.x - last.position.x, pActor->position.y - last.position.y,
                         pActor->position.z - last.position.z};
-    if (std::isnan(pActor->movement.x)) pActor->movement = {};
-    const f32 dot = std::fma(last.direction.z, pActor->direction.z,
-                             std::fma(last.direction.y, pActor->direction.y, last.direction.x * pActor->direction.x));
+    if (nn::util::math::isnan(pActor->movement.x)) pActor->movement = {};
+    const f32 dot = nn::util::math::fma(last.direction.z, pActor->direction.z,
+                             nn::util::math::fma(last.direction.y, pActor->direction.y, last.direction.x * pActor->direction.x));
     pActor->turn = nn::util::Acos(dot < -1.0f ? -1.0f : nn::util::Min(dot, 1.0f));
-    if (std::isnan(pActor->turn)) pActor->turn = 0.0f;
+    if (nn::util::math::isnan(pActor->turn)) pActor->turn = 0.0f;
     pActor->speedChange = pActor->speed - last.speed;
-    if (std::isnan(pActor->speedChange)) pActor->speedChange = 0.0f;
+    if (nn::util::math::isnan(pActor->speedChange)) pActor->speedChange = 0.0f;
 }
 
 }  // namespace
@@ -219,7 +219,7 @@ void FoliageGatherList::ReadActors() {
 
     for (u32 i = 0; i < kMaxActors && i < actorCount; i++) {
         const GpuActor gpu = ReadElement<GpuActor>(block, Member_Actors, i);
-        if (std::isnan(gpu.velocity.x) || std::isnan(gpu.velocity.y) || std::isnan(gpu.velocity.z)) continue;
+        if (nn::util::math::isnan(gpu.velocity.x) || nn::util::math::isnan(gpu.velocity.y) || nn::util::math::isnan(gpu.velocity.z)) continue;
         if (pool.count >= pool.capacity) continue;
 
         FoliageActorRecord* pActor = pool.Alloc();

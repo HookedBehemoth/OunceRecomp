@@ -1,7 +1,6 @@
 #include "gsys/gsys_VfxSystemBind.h"
 
 #include <bit>
-#include <cmath>
 
 #include "agl/agl_BlockBind.h"
 #include "agl/agl_RenderTarget.h"
@@ -20,6 +19,7 @@
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxDraw.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -216,7 +216,7 @@ private:
         const f32* pReduced = entry.reducedBuffer.GetPhysicalArea();
         const f32* pBound = static_cast<const agl::RenderBuffer*>(m_Holder.boundState)->GetPhysicalArea();
         const auto isEqual = [&](s32 axis) {
-            return !(std::abs((pBound[axis + 2] - (pBound[axis] + pReduced[axis + 2])) + pReduced[axis]) > 1.0f);
+            return !(nn::util::math::abs((pBound[axis + 2] - (pBound[axis] + pReduced[axis + 2])) + pReduced[axis]) > 1.0f);
         };
         return isEqual(0) && isEqual(1);
     }

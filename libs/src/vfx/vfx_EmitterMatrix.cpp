@@ -1,6 +1,6 @@
-#include <cmath>
 
 #include "nn/util/util_Arithmetic.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Trigonometric.h"
 #include "nn/vfx/vfx_System.h"
@@ -12,7 +12,7 @@ constexpr f32 DegreeToRadian = 0.017453292f;
 
 // A column of m times (x, y, z), all four lanes: the first product, then the other two fused on
 nn::util::Float4 CombineColumns(const nn::util::MatrixColumnMajor4x3f& m, f32 x, f32 y, f32 z) {
-    const auto lane = [&](f32 a, f32 b, f32 c) { return std::fma(c, z, std::fma(b, y, a * x)); };
+    const auto lane = [&](f32 a, f32 b, f32 c) { return nn::util::math::fma(c, z, nn::util::math::fma(b, y, a * x)); };
     return {lane(m.c[0].x, m.c[1].x, m.c[2].x), lane(m.c[0].y, m.c[1].y, m.c[2].y),
             lane(m.c[0].z, m.c[1].z, m.c[2].z), lane(m.c[0].w, m.c[1].w, m.c[2].w)};
 }

@@ -1,8 +1,7 @@
 #include "sead/sead_Projection.h"
 
-#include <cmath>
-
 #include "nn/util/util_Arithmetic.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
 
@@ -291,7 +290,7 @@ void DirectProjection::UpdateAttributesForDirectProjection(DepthMode globalDepth
     m_Offset = {((nearTopRight.x + nearBottomLeft.x) * 0.5f) / width,
                 ((nearBottomLeft.y + nearTopLeft.y) * 0.5f) / height};
     const bool perspective = m_DirectMatrix.m[3][2] < -0.5f;
-    m_Fovy = perspective ? 2.0f * std::atan2(height * 0.5f, m_Near) : 0.0f;
+    m_Fovy = perspective ? 2.0f * nn::util::math::atan2(height * 0.5f, m_Near) : 0.0f;
 }
 
 void DirectProjection::DoUpdateMatrix(nn::util::MatrixRowMajor4x4f* pOut, DepthMode) const {

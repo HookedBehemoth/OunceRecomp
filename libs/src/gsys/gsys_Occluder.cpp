@@ -3,11 +3,11 @@
 #include "nn/util/util_MinMax.h"
 
 #include <cfloat>
-#include <cmath>
 #include <limits>
 
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_BitUtil.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
 
@@ -31,7 +31,7 @@ inline s32 SafeDiv(s32 a, s32 b) {
 }
 
 inline s32 TruncateToS32(f32 x) {
-    if (std::isnan(x)) return 0;
+    if (nn::util::math::isnan(x)) return 0;
     if (x >= 2147483648.0f) return std::numeric_limits<s32>::max();
     if (x < -2147483648.0f) return std::numeric_limits<s32>::min();
     return static_cast<s32>(x);
@@ -61,11 +61,11 @@ f32 Lerp(f32 a, f32 b, f32 t) {
 
 /// v at unit length; a length at or below kNormalEpsilon gives zero, an infinite one is rescaled first.
 Vec3 Normalize(const Vec3& v) {
-    const f32 len = std::sqrt(Dot(v, v));
+    const f32 len = nn::util::math::sqrt(Dot(v, v));
     if (len <= kNormalEpsilon) return {0.0f, 0.0f, 0.0f};
-    if (std::isinf(len)) {
+    if (nn::util::math::isinf(len)) {
         const Vec3 s = {v.x * kInfiniteLengthScale, v.y * kInfiniteLengthScale, v.z * kInfiniteLengthScale};
-        const f32 r = 1.0f / std::sqrt(Dot(s, s));
+        const f32 r = 1.0f / nn::util::math::sqrt(Dot(s, s));
         return {s.x * r, s.y * r, s.z * r};
     }
     const f32 r = 1.0f / len;
@@ -125,10 +125,10 @@ void ProjectSlabFace(const TransformRows& r,
             const f32 py = (yp + r.yy * y) * rq;
             if (firstFace) {
                 // fmin / fmax: a NaN corner starts an empty box
-                b.minX = std::fmin(px, FLT_MAX);
-                b.maxX = std::fmax(px, -FLT_MAX);
-                b.minY = std::fmin(py, FLT_MAX);
-                b.maxY = std::fmax(py, -FLT_MAX);
+                b.minX = nn::util::math::fmin(px, FLT_MAX);
+                b.maxX = nn::util::math::fmax(px, -FLT_MAX);
+                b.minY = nn::util::math::fmin(py, FLT_MAX);
+                b.maxY = nn::util::math::fmax(py, -FLT_MAX);
                 firstFace = false;
             } else {
                 b.minX = MinGt(b.minX, px);
@@ -148,7 +148,7 @@ void ProjectSlabFace(const TransformRows& r,
 inline void MergePyramidCell(GridPyramidCell& p, f32 lo, f32 hi, u8 flags) {
     const f32 curLo = p.minDepth;
     const f32 curHi = p.maxDepth;
-    const bool valid = (curLo >= 0.0f) && !(curHi < 0.0f || std::isnan(curHi));
+    const bool valid = (curLo >= 0.0f) && !(curHi < 0.0f || nn::util::math::isnan(curHi));
     p.minDepth = (valid && curLo < lo) ? curLo : lo;
     p.maxDepth = (valid && curHi > hi) ? curHi : hi;
     p.flags = static_cast<u8>(p.flags | flags);
@@ -379,11 +379,11 @@ void BuildOccluderCpuObjects(GridOccluder& o, const sead::Frustum& camera, const
     const f32 nearB = o.current.nearZ;
     const f32 prodRange = o.producer.farZ - o.producer.nearZ;
     const f32 invRange = prodRange > 0.0f ? 1.0f / prodRange : 1.0f;
-    const f32 cullNear = (o.cullNear < 0.0f || std::isnan(o.cullNear)) ? nearB : o.cullNear;
-    const f32 markNear = (o.markNear < 0.0f || std::isnan(o.markNear)) ? nearB : o.markNear;
+    const f32 cullNear = (o.cullNear < 0.0f || nn::util::math::isnan(o.cullNear)) ? nearB : o.cullNear;
+    const f32 markNear = (o.markNear < 0.0f || nn::util::math::isnan(o.markNear)) ? nearB : o.markNear;
     const f32 depthFloor =
         (o.depthFloor >= 0.0f && (o.flags & GridOccluderFlag::kDepthFloor) != 0) ? o.depthFloor : nearB;
-    const f32 thickness = (o.thickness < 0.0f || std::isnan(o.thickness)) ? 1.0f : invRange * o.thickness;
+    const f32 thickness = (o.thickness < 0.0f || nn::util::math::isnan(o.thickness)) ? 1.0f : invRange * o.thickness;
     u32 coveredCount = 0;
 
     if (o.producerProj.ny >= 1 && o.producerProj.nx >= 1 && cells && o.pGridAbs && o.pGridNegative) {
@@ -430,8 +430,8 @@ void BuildOccluderCpuObjects(GridOccluder& o, const sead::Frustum& camera, const
                 if (g >= 1.0f) {
                     ProjectSlabFace(rows, colEntry, rowEntry, nearA, rangeA, g, false, true, b);
                     ProjectSlabFace(rows, colEntry, rowEntry, nearA, rangeA, u2, false, false, b);
-                    b.minZ = std::fmin(o.current.farZ, FLT_MAX);
-                    b.maxZ = std::fmax(o.current.farZ, -FLT_MAX);
+                    b.minZ = nn::util::math::fmin(o.current.farZ, FLT_MAX);
+                    b.maxZ = nn::util::math::fmax(o.current.farZ, -FLT_MAX);
                 } else {
                     b = {FLT_MAX, FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, -FLT_MAX};
                     ProjectSlabFace(rows, colEntry, rowEntry, nearA, rangeA, g, true, false, b);
@@ -439,7 +439,7 @@ void BuildOccluderCpuObjects(GridOccluder& o, const sead::Frustum& camera, const
                 }
 
                 if (!(b.minZ < cullNear)) {
-                    const u32 nearFlag = (b.minZ > markNear || std::isnan(b.minZ) || std::isnan(markNear)) ? 0u : markBit;
+                    const u32 nearFlag = (b.minZ > markNear || nn::util::math::isnan(b.minZ) || nn::util::math::isnan(markNear)) ? 0u : markBit;
                     const f32 dw = depthFloor > b.maxZ ? depthFloor : b.maxZ;
                     const f32 m = o.margin;
 
@@ -542,7 +542,7 @@ void BuildOccluderCpuObjects(GridOccluder& o, const sead::Frustum& camera, const
                     if ((pCell->flags & 3u) == 0) ++nClear;
                 }
 
-                const bool curValid = (o.maxDepth >= 0.0f) && !(o.minDepth < 0.0f || std::isnan(o.minDepth));
+                const bool curValid = (o.maxDepth >= 0.0f) && !(o.minDepth < 0.0f || nn::util::math::isnan(o.minDepth));
                 if (!(curValid && o.minDepth < d)) o.minDepth = d;
                 if (!(curValid && o.maxDepth > d)) o.maxDepth = d;
                 o.cellFlags = static_cast<u8>(o.cellFlags | pCell->flags);
@@ -580,7 +580,7 @@ void BuildOccluderCpuObjects(GridOccluder& o, const sead::Frustum& camera, const
                         d.maxDepth = -1.0f;
                     }
                     const GridPyramidCell& s = o.pPyramid[si];
-                    if (!(s.minDepth < 0.0f || std::isnan(s.minDepth)) && !(s.maxDepth < 0.0f || std::isnan(s.maxDepth))) {
+                    if (!(s.minDepth < 0.0f || nn::util::math::isnan(s.minDepth)) && !(s.maxDepth < 0.0f || nn::util::math::isnan(s.maxDepth))) {
                         MergePyramidCell(d, s.minDepth, s.maxDepth, s.flags);
                     }
                 }
@@ -824,7 +824,7 @@ bool IsOccluderBoxOccluded(const GridOccluder& occ, const sead::CullBox& box) {
 
     const auto& r = occ.current.view.m;
     const f32 zc = r[2][0] * cx + r[2][1] * cy + r[2][2] * cz + r[2][3];
-    const f32 ext = std::fabs(r[2][0] * hx0) + std::fabs(r[2][1] * hy0) + std::fabs(r[2][2] * hz0);
+    const f32 ext = nn::util::math::fabs(r[2][0] * hx0) + nn::util::math::fabs(r[2][1] * hy0) + nn::util::math::fabs(r[2][2] * hz0);
     const f32 nearest = -zc - ext;
     if (nearest < occ.minDepth) return false;
 
@@ -850,8 +850,8 @@ bool IsOccluderBoxOccluded(const GridOccluder& occ, const sead::CullBox& box) {
         }
         CalcOccluderRectPoints(occ.currentProj, rect, pts, 8);
     } else {
-        const f32 hx = std::fabs(hx0 * r[0][0]) + std::fabs(hy0 * r[0][1]) + std::fabs(hz0 * r[0][2]);
-        const f32 hy = std::fabs(hx0 * r[1][0]) + std::fabs(hy0 * r[1][1]) + std::fabs(hz0 * r[1][2]);
+        const f32 hx = nn::util::math::fabs(hx0 * r[0][0]) + nn::util::math::fabs(hy0 * r[0][1]) + nn::util::math::fabs(hz0 * r[0][2]);
+        const f32 hy = nn::util::math::fabs(hx0 * r[1][0]) + nn::util::math::fabs(hy0 * r[1][1]) + nn::util::math::fabs(hz0 * r[1][2]);
         const f32 floor = occ.currentProj.nearZ > nearest ? occ.currentProj.nearZ : nearest;
         const f32 farDepth = ext - zc;
         const f32 xm = vx - hx;

@@ -1,7 +1,6 @@
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 #include "ui2d/ui2d_Pane.h"
-
-#include <cmath>
 
 #include "ui2d/ui2d_Layout.h"
 
@@ -70,7 +69,7 @@ Rect Pane::GetGlobalRect() const {
     f32 most[2];
     for (s32 i = 0; i < 2; ++i) {
         const auto place = [&](f32 x, f32 y) {
-            return globalMatrix.translation[i] + std::fma(globalMatrix.axisY[i], y, globalMatrix.axisX[i] * x);
+            return globalMatrix.translation[i] + nn::util::math::fma(globalMatrix.axisY[i], y, globalMatrix.axisX[i] * x);
         };
         const f32 corners[4] = {place(xs[0], ys[0]), place(xs[1], ys[0]), place(xs[0], ys[1]), place(xs[1], ys[1])};
         least[i] = nn::util::Min(nn::util::Min(nn::util::Min(corners[0], corners[1]), corners[2]), corners[3]);

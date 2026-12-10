@@ -1,6 +1,6 @@
 // What the particle renderer sets in a new particle.
-#include <cmath>
 
+#include "nn/util/util_Math.h"
 #include "nn/vfx/vfx_Emission.h"
 
 namespace nn::vfx {
@@ -18,8 +18,8 @@ bool ParticleRenderer::OnParticleInit(ParticleAccessor& particle, ParticleInitIn
     particle.SetFloat3(m_RotateAttribute, *m_pParticleRotate);
 
     const nn::util::Float3& percent = *m_pParticleScaleRandomPercent;
-    const bool isUniform = std::fabs(percent.x - percent.y) < UniformDifference &&
-                           std::fabs(percent.x - percent.z) < UniformDifference;
+    const bool isUniform = nn::util::math::fabs(percent.x - percent.y) < UniformDifference &&
+                           nn::util::math::fabs(percent.x - percent.z) < UniformDifference;
     const nn::util::Float4& setScale = info.pEmitterSet->GetParticleScale();
     nn::util::Float3 scale;
     scale.x = m_pParticleScale->x * setScale.x * (1.0f - random.x * (percent.x / 100.0f));

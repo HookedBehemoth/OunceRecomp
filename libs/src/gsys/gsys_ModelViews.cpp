@@ -1,8 +1,8 @@
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_ShapeCull.h"
+#include "nn/util/util_Math.h"
 
 #include <array>
-#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <utility>
@@ -225,7 +225,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a) {
             const f32 z = ViewRow(*pC, 2, pSp);
             rec.viewDepth = z;
             f32 ps = 0.0f;
-            if (z >= 0.0f || std::isnan(z)) ps = 3.4028235e38f;
+            if (z >= 0.0f || nn::util::math::isnan(z)) ps = 3.4028235e38f;
             else ps = -(pC->invTanHalfFovy * pSp[3]) / z;
             rec.screenSize = ps;
             const f32 zr = z + pSp[3];
@@ -601,7 +601,7 @@ constexpr f32 kDistanceRampScale = 0.02f;
 
 /// The LOD of a ramp position; saturates like the conversion of the engine (NaN gives 0).
 s32 RampToLod(f32 x) {
-    if (std::isnan(x)) return 0;
+    if (nn::util::math::isnan(x)) return 0;
     if (x >= 2147483648.0f) return 0x7fffffff;
     if (x <= -2147483648.0f) return static_cast<s32>(0x80000000u);
     return static_cast<s32>(x);
@@ -692,7 +692,7 @@ s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query) {
     // the screen-size rule: the first LOD whose allowed deviation still projects below the screen size
     const s32 kind = static_cast<s8>(params.kind);
     if (kind != ModelLodKind::Kind3 && (scene.renderFlags & SceneLodFlag::ScreenSizeRule) != 0 &&
-        !(params.maxDeviation[0] < 0.0f || std::isnan(params.maxDeviation[0]))) {
+        !(params.maxDeviation[0] < 0.0f || nn::util::math::isnan(params.maxDeviation[0]))) {
         const f32 screenSize = rec.screenSize;
         if (screenSize > 1.0f) return lod;
         const f32 kindFactor =

@@ -1,8 +1,8 @@
-#include <cmath>
 
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_EnvPalette.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -37,7 +37,7 @@ EnvLight* FindLight(const EnvPlayer& player, u32 lightIndex) {
 f32 CalcExposureRatio(const SceneShadingAnalyzer& exposure) {
     const bool hasNegativeWeight = exposure.weightA < 0.0f || exposure.weightB < 0.0f;
     if (!hasNegativeWeight) return exposure.weightA == 0.0f && exposure.weightB == 0.0f ? 0.0f : 1.0f;
-    return std::fabs((exposure.baseEv - exposure.ev) / (exposure.weightB + exposure.weightA));
+    return nn::util::math::fabs((exposure.baseEv - exposure.ev) / (exposure.weightB + exposure.weightA));
 }
 
 f32 CalcAutoExposureScale(const RmScene& scene) {
@@ -97,7 +97,7 @@ void CharaLightUpdater::ApplyOverride(const EnvPlayer& player) {
     if (setsColor) {
         const f32 yaw = pOverrides->Get(indices.yaw, 0);
         const f32 pitch = pOverrides->Get(indices.pitch, 0);
-        newDirection = {-(std::cos(pitch) * std::sin(yaw)), -std::sin(pitch), -(std::cos(pitch) * std::cos(yaw))};
+        newDirection = {-(nn::util::math::cos(pitch) * nn::util::math::sin(yaw)), -nn::util::math::sin(pitch), -(nn::util::math::cos(pitch) * nn::util::math::cos(yaw))};
         newColor = pOverrides->GetColor(indices.color);
         newIntensity = pOverrides->Get(indices.intensity, 0);
     }

@@ -1,6 +1,5 @@
 #include "gsys/gsys_CubeFaceDraw.h"
 
-#include <cmath>
 #include <cstring>
 
 #include "agl/agl_CubeMap.h"
@@ -11,6 +10,7 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_SkyTables.h"
 #include "gsys/gsys_VfxDraw.h"
+#include "nn/util/util_Math.h"
 #include "nn/vfx/vfx_Renderer.h"
 
 // What the scene adds to the faces of the environment's cubes: the sky, effects and the bake lights
@@ -53,7 +53,7 @@ void DrawEmitters(agl::DrawHolder& holder, agl::RenderBuffer& buffer, const agl:
     std::memcpy(block.view, &frustum.view, sizeof block.view);
     std::memcpy(block.projection, &frustum.projection, sizeof block.projection);
     const auto& m = block.view;
-    for (s32 i = 0; i < 3; i++) block.eye[i] = std::fma(-m[2][i], m[2][3], -std::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));   // (a zero's sign is the game's)
+    for (s32 i = 0; i < 3; i++) block.eye[i] = nn::util::math::fma(-m[2][i], m[2][3], -nn::util::math::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));   // (a zero's sign is the game's)
     const f32* pArea = buffer.GetPhysicalArea();
     block.width = pArea[2] - pArea[0];
     block.height = pArea[3] - pArea[1];

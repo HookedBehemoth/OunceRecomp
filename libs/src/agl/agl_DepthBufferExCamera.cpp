@@ -1,7 +1,7 @@
 // The occlusion depth buffer's cameras
-#include <cmath>
 
 #include "agl/agl_OcclusionDepth.h"
+#include "nn/util/util_Math.h"
 
 namespace agl {
 
@@ -14,7 +14,7 @@ nn::util::Float3 CalcEye(const nn::util::MatrixRowMajor4x3f& view) {
             -(m[0][3] * m[0][2] + m[1][3] * m[1][2] + m[2][3] * m[2][2])};
 }
 
-f32 Length(f32 x, f32 y, f32 z) { return std::sqrt(x * x + y * y + z * z); }
+f32 Length(f32 x, f32 y, f32 z) { return nn::util::math::sqrt(x * x + y * y + z * z); }
 
 /// The angle between two views' depth axes
 f32 CalcTurn(const nn::util::MatrixRowMajor4x3f& a, const nn::util::MatrixRowMajor4x3f& b) {
@@ -23,7 +23,7 @@ f32 CalcTurn(const nn::util::MatrixRowMajor4x3f& a, const nn::util::MatrixRowMaj
     const f32 x = p[2] * q[1] - p[1] * q[2];
     const f32 y = p[0] * q[2] - p[2] * q[0];
     const f32 z = p[1] * q[0] - p[0] * q[1];
-    return std::atan2(Length(x, y, z), p[0] * q[0] + p[1] * q[1] + p[2] * q[2]);
+    return nn::util::math::atan2(Length(x, y, z), p[0] * q[0] + p[1] * q[1] + p[2] * q[2]);
 }
 
 f32 InvertPositive(f32 x) { return x > 0.0f ? 1.0f / x : 1.0f; }
@@ -80,7 +80,7 @@ u8 DepthBufferEx::CalcCameraChange(f32 newLimitScale, const sead::Frustum& frust
     const nn::util::Float3 lastEye = CalcEye(camera.view);
     moved = Length(eye.x - lastEye.x, eye.y - lastEye.y, eye.z - lastEye.z);
     turned = CalcTurn(frustum.view, camera.view);
-    fovyChanged = std::abs(frustum.fovy - camera.fovy);
+    fovyChanged = nn::util::math::abs(frustum.fovy - camera.fovy);
     u8 change = 0;
     if (fovyChanged > newLimitScale * fovyLimit) change |= CameraChange_Fovy;
     if (moved > newLimitScale * moveLimit) change |= CameraChange_Moved;

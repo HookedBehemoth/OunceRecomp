@@ -1,9 +1,9 @@
 // The effects' compute pass: the GPU emitters' compute programs, with the modules', the renderers' and the callbacks'
 // binds.
-#include <cmath>
 #include <limits>
 
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/util/util_Math.h"
 #include "nn/vfx/vfx_Renderer.h"
 #include "nn/vfx/vfx_System.h"
 
@@ -22,8 +22,8 @@ void BindComputeBuffer(nn::gfx::CommandBuffer& cmd, const BufferSlots& slots, co
 
 // Rounded up to an integer, saturating (NaN: 0)
 s32 CeilToInt(f32 value) {
-    if (std::isnan(value)) return 0;
-    const f32 rounded = std::ceil(value);
+    if (nn::util::math::isnan(value)) return 0;
+    const f32 rounded = nn::util::math::ceil(value);
     if (rounded >= 2147483648.0f) return std::numeric_limits<s32>::max();
     if (rounded <= -2147483648.0f) return std::numeric_limits<s32>::min();
     return static_cast<s32>(rounded);

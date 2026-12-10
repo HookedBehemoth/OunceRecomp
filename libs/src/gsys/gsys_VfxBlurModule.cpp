@@ -3,7 +3,6 @@
 #include "nn/util/util_MinMax.h"
 
 #include <bit>
-#include <cmath>
 #include <cstring>
 #include <limits>
 
@@ -12,6 +11,7 @@
 #include "gsys/gsys_VfxBlurPrimitive.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/util/util_Arithmetic.h"
+#include "nn/util/util_Math.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
 #include "nn/vfx/vfx_Renderer.h"
 
@@ -149,7 +149,7 @@ void MakeKeyMatrix(Matrix34* pOut, const f32* pTranslation, const f32* pRotation
     m[1][0] = 0.0f, m[1][1] = 1.0f, m[1][2] = 0.0f, m[1][3] = 0.0f;
     m[2][0] = 0.0f, m[2][1] = 0.0f, m[2][2] = 1.0f, m[2][3] = 0.0f;
     const f32 x = pRotation[0], y = pRotation[1], z = pRotation[2];
-    const f32 angle = std::sqrt(std::fma(z, z, std::fma(y, y, x * x)));
+    const f32 angle = nn::util::math::sqrt(nn::util::math::fma(z, z, nn::util::math::fma(y, y, x * x)));
     if (!(angle <= 1.1920929e-07f)) {
         f32 sine, cosine;
         nn::util::SinCos(&sine, &cosine, angle * 0.5f);
@@ -160,7 +160,7 @@ void MakeKeyMatrix(Matrix34* pOut, const f32* pTranslation, const f32* pRotation
         const f32 zz2 = (qz * qz) * -2.0f;
         const f32 wz = qz * w2, wy = qy * w2;
         const f32 xy = qx2 * qy;
-        const f32 oneMinusYy = std::fma(-qy2, qy, 1.0f);
+        const f32 oneMinusYy = nn::util::math::fma(-qy2, qy, 1.0f);
         const f32 yz = qy2 * qz, xz = qx2 * qz;
         const f32 minusXx = -(qx * qx2);
         const f32 wx = qx * w2;
@@ -203,7 +203,7 @@ constexpr f32 GroupWeightA[SamplesPerGroup] = {0.0f, std::bit_cast<f32>(0x3f4ccc
 
 // A float to an int as the hardware does: toward zero, saturating, NaN 0
 s32 TruncateToInt(f32 value) {
-    if (std::isnan(value)) return 0;
+    if (nn::util::math::isnan(value)) return 0;
     if (value >= 2147483648.0f) return std::numeric_limits<s32>::max();
     if (value <= -2147483648.0f) return std::numeric_limits<s32>::min();
     return static_cast<s32>(value);
@@ -437,8 +437,8 @@ nn::vfx::Primitive* VfxBlurDrawModule::FindPrimitive(nn::vfx::RenderInfo& info) 
                 SlerpMatrixRotation(GroupT[j], &pGroup[j], &a, &b);
                 for (s32 row = 0; row < 3; ++row) {
                     pGroup[j].m[row][3] =
-                        j == 0 ? std::fma(b.m[row][3], 0.0f, old[row])
-                               : std::fma(b.m[row][3], GroupT[j], std::fma(a.m[row][3], GroupWeightA[j], old[row])) *
+                        j == 0 ? nn::util::math::fma(b.m[row][3], 0.0f, old[row])
+                               : nn::util::math::fma(b.m[row][3], GroupT[j], nn::util::math::fma(a.m[row][3], GroupWeightA[j], old[row])) *
                                      0.5f;
                 }
             }

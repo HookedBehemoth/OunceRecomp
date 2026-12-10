@@ -2,11 +2,10 @@
 
 #include "nn/util/util_Arithmetic.h"
 
-#include <cmath>
-
 #include "nn/util/util_Trigonometric.h"
 
 #include "engine/engine_Calls.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
@@ -55,7 +54,7 @@ s32 GetParticleInt(const ParticleAccessor& particle, const ParticleAttributeRef&
 
 // The dot products of f_8127ea50: lane i is the rotation's column i times the vector, fused
 nn::util::Float3 RotateIntoEmitter(const nn::util::MatrixColumnMajor4x3f& m, const nn::util::Float3& v) {
-    const auto dot = [&](const nn::util::Float4& c) { return std::fma(c.z, v.z, std::fma(c.y, v.y, c.x * v.x)); };
+    const auto dot = [&](const nn::util::Float4& c) { return nn::util::math::fma(c.z, v.z, nn::util::math::fma(c.y, v.y, c.x * v.x)); };
     return {dot(m.c[0]), dot(m.c[1]), dot(m.c[2])};
 }
 
@@ -88,8 +87,8 @@ void PositionAddonModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle
         moved = {pos.x + delta.x, pos.y + delta.y, pos.z + delta.z};
     } else {
         const f32 m = momentum;
-        moved = {std::fma(m * m_pAddonValue->x, step, pos.x), std::fma(m * m_pAddonValue->y, step, pos.y),
-                 std::fma(m * m_pAddonValue->z, step, pos.z)};
+        moved = {nn::util::math::fma(m * m_pAddonValue->x, step, pos.x), nn::util::math::fma(m * m_pAddonValue->y, step, pos.y),
+                 nn::util::math::fma(m * m_pAddonValue->z, step, pos.z)};
     }
     particle.SetFloat3(info.pEmitter->GetPositionAttribute(), moved);
 }
@@ -118,16 +117,16 @@ void SpinModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, Particl
 
     // a' = sin b + cos a, b' = cos b - sin a
     auto turn = [&](f32& a, f32& b) {
-        const f32 na = std::fma(a, cos, sin * b);
-        const f32 nb = std::fma(-a, sin, cos * b);
+        const f32 na = nn::util::math::fma(a, cos, sin * b);
+        const f32 nb = nn::util::math::fma(-a, sin, cos * b);
         a = na;
         b = nb;
         if (diffusion == 0.0f) return;
-        const f32 lengthSq = std::fma(na, na, nb * nb);
+        const f32 lengthSq = nn::util::math::fma(na, na, nb * nb);
         if (lengthSq <= 0.0f) return;
-        const f32 k = step * (momentum * (diffusion * (1.0f / std::sqrt(lengthSq))));
-        a = std::fma(na, k, na);
-        b = std::fma(nb, k, nb);
+        const f32 k = step * (momentum * (diffusion * (1.0f / nn::util::math::sqrt(lengthSq))));
+        a = nn::util::math::fma(na, k, na);
+        b = nn::util::math::fma(nb, k, nb);
     };
     switch (m_SpinAxisType) {
         case 0: turn(pos.y, pos.z); break;
@@ -167,7 +166,7 @@ namespace {
 
 // A cell of the noise table: its coordinates' magnitudes, wrapped to 32
 s64 CurlNoiseCell(s32 x, s32 y, s32 z) {
-    return static_cast<s64>((std::abs(x) & 0x1f) << 10 | (std::abs(y) & 0x1f) << 5 | (std::abs(z) & 0x1f)) * 3;
+    return static_cast<s64>((nn::util::math::abs(x) & 0x1f) << 10 | (nn::util::math::abs(y) & 0x1f) << 5 | (nn::util::math::abs(z) & 0x1f)) * 3;
 }
 
 nn::util::Float3 CurlNoiseValue(s64 cell) {
@@ -176,12 +175,12 @@ nn::util::Float3 CurlNoiseValue(s64 cell) {
 }
 
 nn::util::Float3 Lerp(const nn::util::Float3& a, const nn::util::Float3& b, f32 t) {
-    return {std::fma(b.x - a.x, t, a.x), std::fma(b.y - a.y, t, a.y), std::fma(b.z - a.z, t, a.z)};
+    return {nn::util::math::fma(b.x - a.x, t, a.x), nn::util::math::fma(b.y - a.y, t, a.y), nn::util::math::fma(b.z - a.z, t, a.z)};
 }
 
 // fma(c2, p.z, fma(c1, p.y, c0 * p.x)) + c3, per lane (f_81285730)
 nn::util::Float3 TransformPointFused(const nn::util::MatrixColumnMajor4x3f& m, const nn::util::Float3& p) {
-    const auto lane = [&](f32 a, f32 b, f32 c, f32 d) { return std::fma(c, p.z, std::fma(b, p.y, a * p.x)) + d; };
+    const auto lane = [&](f32 a, f32 b, f32 c, f32 d) { return nn::util::math::fma(c, p.z, nn::util::math::fma(b, p.y, a * p.x)) + d; };
     return {lane(m.c[0].x, m.c[1].x, m.c[2].x, m.c[3].x), lane(m.c[0].y, m.c[1].y, m.c[2].y, m.c[3].y),
             lane(m.c[0].z, m.c[1].z, m.c[2].z, m.c[3].z)};
 }
@@ -230,7 +229,7 @@ void CurlNoiseModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, Pa
     if ((m_IsWorldCoordinates & 1) != 0) {
         const nn::util::MatrixColumnMajor4x3f rotation = emitter.CalcParticleEmitterRotation(particle);
         const auto dot = [&](const nn::util::Float4& axis) {
-            return std::fma(axis.z, noise.z, std::fma(axis.y, noise.y, axis.x * noise.x));
+            return nn::util::math::fma(axis.z, noise.z, nn::util::math::fma(axis.y, noise.y, axis.x * noise.x));
         };
         noise = {dot(rotation.c[0]), dot(rotation.c[1]), dot(rotation.c[2])};
     }
@@ -268,18 +267,18 @@ Axes3 InvertAxes(const Axes3& m) {
     f32* cols[3] = {&out.c[0].x, &out.c[1].x, &out.c[2].x};
     for (s32 i = 0; i < 3; ++i) {
         const s32 j = (i + 1) % 3, k = (i + 2) % 3;
-        cols[0][i] = r * std::fma(-Y[k], Z[j], Y[j] * Z[k]);
-        cols[1][i] = r * std::fma(-Z[k], X[j], Z[j] * X[k]);
-        cols[2][i] = r * std::fma(-X[k], Y[j], Y[k] * X[j]);
+        cols[0][i] = r * nn::util::math::fma(-Y[k], Z[j], Y[j] * Z[k]);
+        cols[1][i] = r * nn::util::math::fma(-Z[k], X[j], Z[j] * X[k]);
+        cols[2][i] = r * nn::util::math::fma(-X[k], Y[j], Y[k] * X[j]);
     }
     return out;
 }
 
 // The axes times v: c0·x, then c1·y and c2·z fused
 nn::util::Float3 ApplyAxes(const Axes3& m, const nn::util::Float3& v) {
-    return {std::fma(m.c[2].x, v.z, std::fma(m.c[1].x, v.y, m.c[0].x * v.x)),
-            std::fma(m.c[2].y, v.z, std::fma(m.c[1].y, v.y, m.c[0].y * v.x)),
-            std::fma(m.c[2].z, v.z, std::fma(m.c[1].z, v.y, m.c[0].z * v.x))};
+    return {nn::util::math::fma(m.c[2].x, v.z, nn::util::math::fma(m.c[1].x, v.y, m.c[0].x * v.x)),
+            nn::util::math::fma(m.c[2].y, v.z, nn::util::math::fma(m.c[1].y, v.y, m.c[0].y * v.x)),
+            nn::util::math::fma(m.c[2].z, v.z, nn::util::math::fma(m.c[1].z, v.y, m.c[0].z * v.x))};
 }
 
 Axes3 AxesOf(const nn::util::MatrixColumnMajor4x3f& m) {
@@ -292,9 +291,9 @@ nn::util::Float3 InverseTransformPoint(const nn::util::MatrixColumnMajor4x3f& m,
     const Axes3 inverse = InvertAxes(AxesOf(m));
     const nn::util::Float3 rotated = ApplyAxes(inverse, point);
     const nn::util::Float4& t = m.c[3];
-    const nn::util::Float3 shift{std::fma(-inverse.c[2].x, t.z, std::fma(-inverse.c[1].x, t.y, -inverse.c[0].x * t.x)),
-                                 std::fma(-inverse.c[2].y, t.z, std::fma(-inverse.c[1].y, t.y, -inverse.c[0].y * t.x)),
-                                 std::fma(-inverse.c[2].z, t.z, std::fma(-inverse.c[1].z, t.y, -inverse.c[0].z * t.x))};
+    const nn::util::Float3 shift{nn::util::math::fma(-inverse.c[2].x, t.z, nn::util::math::fma(-inverse.c[1].x, t.y, -inverse.c[0].x * t.x)),
+                                 nn::util::math::fma(-inverse.c[2].y, t.z, nn::util::math::fma(-inverse.c[1].y, t.y, -inverse.c[0].y * t.x)),
+                                 nn::util::math::fma(-inverse.c[2].z, t.z, nn::util::math::fma(-inverse.c[1].z, t.y, -inverse.c[0].z * t.x))};
     return {rotated.x + shift.x, rotated.y + shift.y, rotated.z + shift.z};
 }
 
@@ -314,6 +313,7 @@ bool WindModule::OnStart(ModuleStartInfo& info) {
     return true;
 }
 
+
 // f_81288500 / f_81288590: the system's wind, brought into the particle's frame. With follow type 0 that is the set's
 // world, then the emitter's rotation (no scale); else the emitter matrix the particle kept.
 // (The engine's start also keeps System::GetWindCalcOverride, which calc would call instead; nothing sets it.)
@@ -321,7 +321,7 @@ void WindModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, Particl
     const f32 windImpact = *m_pWindImpact;
     const f32 randomImpact = *m_pRandomImpact;
     f32 impact = windImpact;
-    if (randomImpact > 0.0f) impact = std::fma(-(randomImpact * windImpact), particle.pCpuSlot->random0, windImpact);
+    if (randomImpact > 0.0f) impact = nn::util::math::fma(-(randomImpact * windImpact), particle.pCpuSlot->random0, windImpact);
     const f32 rampTime = *m_pTimeToReachMaxSpeed;
     if (rampTime > 0.0f) {
         const f32 ramp = (info.pEmitter->GetTime() - particle.pLifeSlot->birthTime) / rampTime;
@@ -369,9 +369,9 @@ void RandomPositionModule::OnParticlePreCalc(f32, ParticleAccessor& particle, Pa
     const u32 interval = static_cast<u32>(*m_pApplyInterval);
     const u32 remainder = interval == 0 ? frame : frame % interval;
     if (remainder == 0) {
-        vel.x = std::fma(info.pRandom->GetF32Signed(), m_pRandomWidth->x, vel.x);
-        vel.y = std::fma(info.pRandom->GetF32Signed(), m_pRandomWidth->y, vel.y);
-        vel.z = std::fma(info.pRandom->GetF32Signed(), m_pRandomWidth->z, vel.z);
+        vel.x = nn::util::math::fma(info.pRandom->GetF32Signed(), m_pRandomWidth->x, vel.x);
+        vel.y = nn::util::math::fma(info.pRandom->GetF32Signed(), m_pRandomWidth->y, vel.y);
+        vel.z = nn::util::math::fma(info.pRandom->GetF32Signed(), m_pRandomWidth->z, vel.z);
     }
     particle.SetFloat3(info.pEmitter->GetDirectionAttribute(), vel);
 }
@@ -445,7 +445,7 @@ void SimpleCollisionModule::OnParticlePreCalc(f32, ParticleAccessor& particle, P
     particle.SetFloat3(info.pEmitter->GetDirectionAttribute(), vel);
     particle.SetInt(m_CurrentBounceAttr, currentBounce);
     if (kill) {
-        const s32 life = static_cast<s32>(std::ceil(info.pEmitter->GetTime() - birthTime));
+        const s32 life = static_cast<s32>(nn::util::math::ceil(info.pEmitter->GetTime() - birthTime));
         particle.SetInt(info.pEmitter->GetLifespanAttribute(), life);
     }
 }
@@ -491,9 +491,9 @@ void ConvergeModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, Par
     const f32 momentum = GetParticleFloat(particle, emitter.GetRandomMomentumAttribute());
     const f32 strength = *m_pConvergeStrength;
     const nn::util::Float3 pos = particle.pCpuSlot->position;
-    const nn::util::Float3 next{std::fma(momentum * ((target.x - pos.x) * strength), step, pos.x),
-                                std::fma(momentum * ((target.y - pos.y) * strength), step, pos.y),
-                                std::fma(momentum * ((target.z - pos.z) * strength), step, pos.z)};
+    const nn::util::Float3 next{nn::util::math::fma(momentum * ((target.x - pos.x) * strength), step, pos.x),
+                                nn::util::math::fma(momentum * ((target.y - pos.y) * strength), step, pos.y),
+                                nn::util::math::fma(momentum * ((target.z - pos.z) * strength), step, pos.z)};
     particle.SetFloat3(emitter.GetPositionAttribute(), next);
 }
 
@@ -539,7 +539,7 @@ void Vfx2PhysicsModule::OnAttributeBind(AttributeBindInfo& info) {
 // f_81281850: this frame's damping and gravity. In world coordinates the direction is brought into the emitter's
 // space: by the inverse of the set's axes, then the inverse of the emitter's scale and rotation.
 void Vfx2PhysicsModule::OnCalc(f32 step, ModuleCalcInfo& info) {
-    m_Damping = std::pow(*m_pAirResistance, step);
+    m_Damping = nn::util::math::pow(*m_pAirResistance, step);
     const f32 gravity = *m_pGravity;
     nn::util::Float3 direction = *m_pGravityDirection;
     if (m_IsWorldCoordinates == 1) {
@@ -553,7 +553,7 @@ void Vfx2PhysicsModule::OnCalc(f32 step, ModuleCalcInfo& info) {
 // f_81281db0: the particle's momentum, 1 + range - 2 range u
 bool Vfx2PhysicsModule::OnParticleInit(ParticleAccessor& particle, ParticleInitInfo&) {
     const f32 range = m_RandomMomentum;
-    particle.SetFloat(m_MomentumAttribute, std::fma(range * particle.pCpuSlot->random0, -2.0f, range + 1.0f));
+    particle.SetFloat(m_MomentumAttribute, nn::util::math::fma(range * particle.pCpuSlot->random0, -2.0f, range + 1.0f));
     return true;
 }
 
@@ -562,8 +562,8 @@ void Vfx2PhysicsModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, 
     const f32 momentum = GetParticleFloat(particle, m_MomentumAttribute);
     const nn::util::Float3& pos = particle.pCpuSlot->position;
     const nn::util::Float3& vel = particle.pCpuSlot->velocity;
-    const nn::util::Float3 newPos = {std::fma(vel.x * momentum, step, pos.x), std::fma(vel.y * momentum, step, pos.y),
-                                     std::fma(vel.z * momentum, step, pos.z)};
+    const nn::util::Float3 newPos = {nn::util::math::fma(vel.x * momentum, step, pos.x), nn::util::math::fma(vel.y * momentum, step, pos.y),
+                                     nn::util::math::fma(vel.z * momentum, step, pos.z)};
     const f32 damping = m_Damping;
     const nn::util::Float3 newVel = {vel.x * damping + m_GravityStep.x, vel.y * damping + m_GravityStep.y,
                                      vel.z * damping + m_GravityStep.z};
@@ -620,9 +620,9 @@ void MagnetModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, Parti
     const nn::util::Float3& pos = particle.pCpuSlot->position;
     nn::util::Float3 vel = particle.pCpuSlot->velocity;
     const f32 force = *m_pMagneticForce;
-    if (m_IsAxisXEnabled == 1) vel.x = std::fma(force * (((target.x + 0.0f) - pos.x) - vel.x), step, vel.x);
-    if (m_IsAxisYEnabled == 1) vel.y = std::fma(force * (((target.y + 0.0f) - pos.y) - vel.y), step, vel.y);
-    if (m_IsAxisZEnabled == 1) vel.z = std::fma(force * (((target.z + 0.0f) - pos.z) - vel.z), step, vel.z);
+    if (m_IsAxisXEnabled == 1) vel.x = nn::util::math::fma(force * (((target.x + 0.0f) - pos.x) - vel.x), step, vel.x);
+    if (m_IsAxisYEnabled == 1) vel.y = nn::util::math::fma(force * (((target.y + 0.0f) - pos.y) - vel.y), step, vel.y);
+    if (m_IsAxisZEnabled == 1) vel.z = nn::util::math::fma(force * (((target.z + 0.0f) - pos.z) - vel.z), step, vel.z);
     particle.SetFloat3(info.pEmitter->GetDirectionAttribute(), vel);
 }
 

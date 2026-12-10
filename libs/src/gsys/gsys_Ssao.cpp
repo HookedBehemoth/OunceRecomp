@@ -1,6 +1,6 @@
 #include "gsys/gsys_Ssao.h"
+#include "nn/util/util_Math.h"
 
-#include <cmath>
 #include <iterator>
 
 
@@ -21,10 +21,10 @@ void CalcBlurWeights(SsaoBlurUniform& uniform) {
 
     f32 curve[SsaoBlurUniform::WeightCount] = {};
     const f32 last = static_cast<f32>(count) - 1.0f;
-    curve[0] = std::exp(-0.0f / last);
+    curve[0] = nn::util::math::exp(-0.0f / last);
     f32 sum = curve[0];
     for (u32 i = 1; i < count; i++) {
-        curve[i] = std::exp(-(static_cast<f32>(i * i) * (1.0f / last)));
+        curve[i] = nn::util::math::exp(-(static_cast<f32>(i * i) * (1.0f / last)));
         sum += curve[i] * 2.0f;
     }
     if (sum < kMinSum) sum = kMinSum;

@@ -1,14 +1,13 @@
 #include "gsys/gsys_DeferredLighting.h"
 #include "nn/util/util_MinMax.h"
 
-#include <cmath>
-
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_TextureDraw.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -105,15 +104,15 @@ void BlurValues::SetWeights(u8 width) {
 
     const f32 variance = static_cast<f32>(static_cast<s32>(taps & 0x1fe) - 2);
     const f32 inverse = 1.0f / variance;
-    weights[0] = std::exp(-0.0f / variance);
+    weights[0] = nn::util::math::exp(-0.0f / variance);
     f32 sum = weights[0];
     for (s32 i = 1; i < weightCount; i++) {
-        weights[i] = std::exp(static_cast<f32>(i * i) * -2.0f * inverse);
-        sum = std::fma(weights[i], 2.0f, sum);
+        weights[i] = nn::util::math::exp(static_cast<f32>(i * i) * -2.0f * inverse);
+        sum = nn::util::math::fma(weights[i], 2.0f, sum);
     }
     const f32 total = sum < kLeastSum ? kLeastSum : sum;
     weights[0] /= total;
-    for (s32 i = 1; i < weightCount; i++) weights[i] = std::fma(weights[i], 1.0f / total, kOuterBase);
+    for (s32 i = 1; i < weightCount; i++) weights[i] = nn::util::math::fma(weights[i], 1.0f / total, kOuterBase);
 }
 
 u32 GetKernel(u8 width) {

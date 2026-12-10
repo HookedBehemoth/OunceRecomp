@@ -1,10 +1,10 @@
 // Which placements are displayed by a pre-actor and which have a real actor
 #include "game/game_ActorJudge.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 #include <atomic>
 #include <bit>
-#include <cmath>
 #include <cstring>
 #include <limits>
 
@@ -28,7 +28,7 @@ f32 MaxComponent(const nn::util::Float3& v) {
 }
 
 f32 Length(const nn::util::Float3& v) {
-    return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    return nn::util::math::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
 }
 
 f32 Max(f32 a, f32 b) {
@@ -140,13 +140,13 @@ bool TestActorPointDistance(f32 radius, const nn::util::Float3& point, const nn:
         case ActorDistanceType::kCylinder:
             return x * x + z * z <= radius * radius;
         case ActorDistanceType::kManhattan:
-            return std::fabs(x) + std::fabs(y) + std::fabs(z) <= radius;
+            return nn::util::math::fabs(x) + nn::util::math::fabs(y) + nn::util::math::fabs(z) <= radius;
         case ActorDistanceType::kManhattanXZ:
-            return std::fabs(x) + std::fabs(z) <= radius;
+            return nn::util::math::fabs(x) + nn::util::math::fabs(z) <= radius;
         case ActorDistanceType::kChebyshev:
-            return MaxComponent({std::fabs(x), std::fabs(y), std::fabs(z)}) <= radius;
+            return MaxComponent({nn::util::math::fabs(x), nn::util::math::fabs(y), nn::util::math::fabs(z)}) <= radius;
         case ActorDistanceType::kChebyshevXZ:
-            return Max(std::fabs(x), std::fabs(z)) <= radius;
+            return Max(nn::util::math::fabs(x), nn::util::math::fabs(z)) <= radius;
         default:
             return x * x + y * y + z * z <= radius * radius;
     }
@@ -268,7 +268,7 @@ bool ActorHideBoxes::Contains(const nn::util::Float3& position) {
         isInside = true;
         for (s32 row = 0; row < 3 && isInside; ++row) {
             const f32 value = m[row][0] * position.x + m[row][1] * position.y + m[row][2] * position.z + m[row][3];
-            isInside = std::fabs(value) <= 0.5f;
+            isInside = nn::util::math::fabs(value) <= 0.5f;
         }
     }
     nn::os::UnlockMutex(&mutex);
@@ -399,7 +399,7 @@ f32 ActorJudge::GetLoadDistance(const ActorSlot& slot) const {
         if (i == kSkippedPoint) continue;
         nn::util::Float3 point;
         if (!points.Get(&point, i)) continue;
-        const f32 distance = std::fabs(point.x - slot.position.x) + std::fabs(point.z - slot.position.z);
+        const f32 distance = nn::util::math::fabs(point.x - slot.position.x) + nn::util::math::fabs(point.z - slot.position.z);
         nearest = nn::util::Min(nearest, distance);
     }
     return nearest;

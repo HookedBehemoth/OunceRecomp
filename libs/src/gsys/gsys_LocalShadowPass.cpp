@@ -1,6 +1,6 @@
 #include <cfloat>
 #include "agl/agl_OcclusionDepth.h"
-#include <cmath>
+#include "nn/util/util_Math.h"
 #include <cstring>
 
 #include "gsys/gsys_LocalShadow.h"
@@ -171,7 +171,7 @@ void FillLocalShadowLightValues(LocalShadowBlock* pBlock, const LocalShadowLight
 void FillLocalShadowBlock(LocalShadowBlock* pBlock, const LocalShadowLight& light, const LocalShadowMainCamera& camera,
                           const ResolveTargetSize& size) {
     LocalShadowBlock& block = *pBlock;
-    const f32 tanHalfFovy = std::tan(camera.fovy * 0.5f);
+    const f32 tanHalfFovy = nn::util::math::tan(camera.fovy * 0.5f);
     const f32 tanAspect = tanHalfFovy * camera.aspect;
 
     // The box in the camera's view: R = view x box (both affine)

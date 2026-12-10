@@ -1,6 +1,6 @@
 #include <bit>
-#include <cmath>
 
+#include "nn/util/util_Math.h"
 #include "tera/tera_Node.h"
 
 namespace tera {
@@ -58,8 +58,8 @@ Node* CreateNode(Scene* scene, Heap* heap, Node* parent, s32 childIndex, u8 leve
 }
 
 f32 SnappedCentre(f32 position, f32 size) {
-    const f32 snapped = std::abs(position) <= kSnapEpsilon ? 0.0f : position;
-    return size * 0.5f + size * std::floor(snapped / size);
+    const f32 snapped = nn::util::math::abs(position) <= kSnapEpsilon ? 0.0f : position;
+    return size * 0.5f + size * nn::util::math::floor(snapped / size);
 }
 
 /// The tree's root with the position in it: a new root is made over the old one, towards the position, until it is.

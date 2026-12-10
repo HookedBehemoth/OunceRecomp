@@ -1,8 +1,7 @@
 #include "agl/agl_TextureDraw.h"
 #include "agl/agl_OcclusionDepth.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
-
-#include <cmath>
 
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -25,15 +24,15 @@ void CalcMatrix(f32 out[4][4], const TextureDraw& draw, f32 width, f32 height) {
 
     const f32 scaleX = draw.pScale[0] * width;
     const f32 scaleY = draw.pScale[1] * height;
-    const f32 x = std::fma(scaleX, 0.5f, draw.pPosition[0] - ((bounds.x0 + bounds.x1) * 0.5f - bounds.x0));
-    const f32 y = -std::fma(scaleY, 0.5f, draw.pPosition[1] - ((bounds.y0 + bounds.y1) * 0.5f - bounds.y0));
+    const f32 x = nn::util::math::fma(scaleX, 0.5f, draw.pPosition[0] - ((bounds.x0 + bounds.x1) * 0.5f - bounds.x0));
+    const f32 y = -nn::util::math::fma(scaleY, 0.5f, draw.pPosition[1] - ((bounds.y0 + bounds.y1) * 0.5f - bounds.y0));
     const f32 columnX[4] = {scaleX, 0.0f, 0.0f, x};
     const f32 columnY[4] = {0.0f, scaleY, 0.0f, y};
     const f32 last[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     for (s32 row = 0; row < 4; row++) {
         const f32* p = view.m[row];
         for (s32 i = 0; i < 4; i++) {
-            const f32 sum = std::fma(0.0f, p[2], std::fma(columnY[i], p[1], columnX[i] * p[0]));
+            const f32 sum = nn::util::math::fma(0.0f, p[2], nn::util::math::fma(columnY[i], p[1], columnX[i] * p[0]));
             out[row][i] = last[i] * p[3] + sum;
         }
     }

@@ -1,8 +1,9 @@
 #include "gsys/gsys_NoiseTexture.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
-#include <cmath>
 #include <new>
+
 
 namespace gsys {
 
@@ -70,7 +71,7 @@ void NoiseTexture::CreateVolume(s32 format, const NoiseTextureSize& size, bool m
     u8 mipFilter = ShadowSamplerFilter::None;
     if (mips) {
         const s32 largest = nn::util::Max({size.width, size.height, size.depth});
-        mipCount = static_cast<s32>(std::log(static_cast<f32>(largest)) * kInvLog2) + 1;
+        mipCount = static_cast<s32>(nn::util::math::log(static_cast<f32>(largest)) * kInvLog2) + 1;
         mipFilter = ShadowSamplerFilter::MipLinear;
     }
     InitTextureInfo(texture, ShadowTextureDimension::Volume, format, static_cast<u16>(size.width),

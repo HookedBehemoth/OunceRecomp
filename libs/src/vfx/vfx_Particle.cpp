@@ -1,8 +1,8 @@
 // Storing a particle's values (ParticleAccessor) and finding a free particle record.
-#include <cmath>
 #include <cstdlib>
 
 #include "engine/engine_System.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 #include "nn/util/util_Vector.h"
 #include "nn/vfx/vfx_System.h"
@@ -171,7 +171,7 @@ void EmitterSet::SetMatrix(const nn::util::MatrixColumnMajor4x3f& matrix) {
     f32 lengths[3];
     for (s32 i = 0; i < 3; ++i) {
         const nn::util::Float4& axis = matrix.c[i];
-        const f32 length = std::sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z + axis.w * axis.w);
+        const f32 length = nn::util::math::sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z + axis.w * axis.w);
         const f32 inverse = length > 0.0f ? 1.0f / length : 0.0f;
         lengths[i] = length;
         m_World[i][0] = axis.x * inverse;

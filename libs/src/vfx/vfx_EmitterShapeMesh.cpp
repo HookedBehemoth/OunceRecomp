@@ -1,8 +1,8 @@
 // The mesh shape: particles at a mesh's vertices, along their normals
-#include <cmath>
 #include <cstdlib>
 #include <cstring>
 
+#include "nn/util/util_Math.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_Primitive.h"
 #include "nn/vfx/vfx_Random.h"
@@ -89,13 +89,13 @@ bool EmitterShapeMeshModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::uti
     const f32 jitter = *m_pPositionRandom;
     if (isRandom) {
         const nn::util::Float3 unit = GetRandomUnitVector(pRandom);
-        pOutPosition->x = std::fma(jitter, unit.x, pOutPosition->x);
-        pOutPosition->y = std::fma(jitter, unit.y, pOutPosition->y);
-        pOutPosition->z = std::fma(jitter, unit.z, pOutPosition->z);
+        pOutPosition->x = nn::util::math::fma(jitter, unit.x, pOutPosition->x);
+        pOutPosition->y = nn::util::math::fma(jitter, unit.y, pOutPosition->y);
+        pOutPosition->z = nn::util::math::fma(jitter, unit.z, pOutPosition->z);
     } else {
-        pOutPosition->x = std::fma(jitter, pRandom->GetF32Signed(), pOutPosition->x);
-        pOutPosition->y = std::fma(jitter, pRandom->GetF32Signed(), pOutPosition->y);
-        pOutPosition->z = std::fma(jitter, pRandom->GetF32Signed(), pOutPosition->z);
+        pOutPosition->x = nn::util::math::fma(jitter, pRandom->GetF32Signed(), pOutPosition->x);
+        pOutPosition->y = nn::util::math::fma(jitter, pRandom->GetF32Signed(), pOutPosition->y);
+        pOutPosition->z = nn::util::math::fma(jitter, pRandom->GetF32Signed(), pOutPosition->z);
     }
     nn::util::Float3 direction = pPrimitive->GetNormal(vertex);
     if (m_pIsInitialVelocityScaled != nullptr && *m_pIsInitialVelocityScaled == 1) {

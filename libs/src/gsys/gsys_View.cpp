@@ -1,6 +1,5 @@
 #include "gsys/gsys_View.h"
 
-#include <cmath>
 #include <cstring>
 
 #include "agl/agl_DrawContext.h"
@@ -8,6 +7,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_SunShadow.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
 #include "sead/sead_Frustum.h"
@@ -109,8 +109,8 @@ void WriteViewCameraDepthGrid(const agl::UniformBlock& block,
 void SmoothViewFocus(FocusSet& set, u32 viewIndex, const ViewCameraHolder* pOwner, f32 step) {
     if (pOwner == nullptr || pOwner->pCamera == nullptr) return;
     FocusView& r = set.pViews[viewIndex < set.viewCount ? viewIndex : 0u];
-    const f32 weight = 1.0f - std::pow(1.0f - set.smoothing, step);
-    r.smoothed = std::fma(r.target - r.smoothed, weight, r.smoothed);
+    const f32 weight = 1.0f - nn::util::math::pow(1.0f - set.smoothing, step);
+    r.smoothed = nn::util::math::fma(r.target - r.smoothed, weight, r.smoothed);
     if (set.mode == FocusMode::kDirect) {
         r.focus = r.direct;
     } else if (set.mode == FocusMode::kSmoothed) {
@@ -128,18 +128,18 @@ void SmoothViewFocus(FocusSet& set, u32 viewIndex, const ViewCameraHolder* pOwne
     nn::util::MatrixInverse(&inverse, *pView);
     const nn::util::Float3 eye = {inverse.m[0][3], inverse.m[1][3], inverse.m[2][3]};
     const nn::util::Float3 axis = {inverse.m[0][2], inverse.m[1][2], inverse.m[2][2]};
-    r.focusPoint = {std::fma(-axis.x, r.focus, eye.x), std::fma(-axis.y, r.focus, eye.y), std::fma(-axis.z, r.focus, eye.z)};
-    r.directPoint = {std::fma(-axis.x, r.direct, eye.x), std::fma(-axis.y, r.direct, eye.y), std::fma(-axis.z, r.direct, eye.z)};
+    r.focusPoint = {nn::util::math::fma(-axis.x, r.focus, eye.x), nn::util::math::fma(-axis.y, r.focus, eye.y), nn::util::math::fma(-axis.z, r.focus, eye.z)};
+    r.directPoint = {nn::util::math::fma(-axis.x, r.direct, eye.x), nn::util::math::fma(-axis.y, r.direct, eye.y), nn::util::math::fma(-axis.z, r.direct, eye.z)};
 }
 
 nn::util::MatrixRowMajor4x3f InverseAffine(const nn::util::MatrixRowMajor4x3f& v) {
     const auto& m = v.m;
     // a * b - c * d, the second product rounded by itself
-    const auto cross = [](f32 a, f32 b, f32 c, f32 d) { return std::fma(a, b, -(c * d)); };
+    const auto cross = [](f32 a, f32 b, f32 c, f32 d) { return nn::util::math::fma(a, b, -(c * d)); };
     const f32 c00 = cross(m[2][2], m[1][1], m[1][2], m[2][1]);
     const f32 c10 = cross(m[2][0], m[1][2], m[2][2], m[1][0]);
     const f32 c20 = cross(m[1][0], m[2][1], m[1][1], m[2][0]);
-    const f32 det = std::fma(c20, m[0][2], std::fma(m[0][0], c00, c10 * m[0][1]));
+    const f32 det = nn::util::math::fma(c20, m[0][2], nn::util::math::fma(m[0][0], c00, c10 * m[0][1]));
     nn::util::MatrixRowMajor4x3f out = {};
     if (det == 0.0f) {
         out.m[0][0] = out.m[1][1] = out.m[2][2] = 1.0f;
@@ -157,7 +157,7 @@ nn::util::MatrixRowMajor4x3f InverseAffine(const nn::util::MatrixRowMajor4x3f& v
     r[2][1] = -(cross(m[0][0], m[2][1], m[0][1], m[2][0]) * inv);
     r[2][2] = cross(m[0][0], m[1][1], m[0][1], m[1][0]) * inv;
     for (s32 i = 0; i < 3; ++i) {
-        r[i][3] = std::fma(-r[i][2], m[2][3], std::fma(-r[i][0], m[0][3], -(m[1][3] * r[i][1])));
+        r[i][3] = nn::util::math::fma(-r[i][2], m[2][3], nn::util::math::fma(-r[i][0], m[0][3], -(m[1][3] * r[i][1])));
     }
     return out;
 }
@@ -169,7 +169,7 @@ nn::util::MatrixRowMajor4x4f CalcViewProjection(const nn::util::MatrixRowMajor4x
     nn::util::MatrixRowMajor4x4f out;
     for (s32 r = 0; r < 4; ++r) {
         for (s32 c = 0; c < 4; ++c) {
-            const f32 product = std::fma(v[2][c], p[r][2], std::fma(v[1][c], p[r][1], v[0][c] * p[r][0]));
+            const f32 product = nn::util::math::fma(v[2][c], p[r][2], nn::util::math::fma(v[1][c], p[r][1], v[0][c] * p[r][0]));
             out.m[r][c] = (c == 3 ? p[r][3] : 0.0f) + product;   // (-0 becomes 0)
         }
     }

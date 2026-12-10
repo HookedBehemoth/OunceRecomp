@@ -2,7 +2,6 @@
 // the method pairs 0x14 / 0x15 and 0x11 / 0x12, the water depth pass (methods 0xc / 0xd, kind 3) and the pass key
 // entry. The engine keeps DrawVfxViewKindMethod in the gsys effect draw unit with DrawMethodDispatch
 // (gsys_VfxDraw.cpp); it lives here so that the water pass can be checked with the dispatch as a stub.
-#include <cmath>
 #include <cstdio>
 
 #include "agl/agl_GpuEvent.h"
@@ -12,6 +11,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_VfxDraw.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 namespace gsys {
@@ -118,7 +118,7 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
     cb.pCameraExtra = pCamera;
     cb.cullPlaneSetIndex = cullPlaneSetIndex;
     for (s32 i = 0; i < 3; ++i) {
-        cb.eye[i] = std::fma(-cb.view[2][i], cb.view[2][3], std::fma(-cb.view[0][i], cb.view[0][3], -cb.view[1][3] * cb.view[1][i]));
+        cb.eye[i] = nn::util::math::fma(-cb.view[2][i], cb.view[2][3], nn::util::math::fma(-cb.view[0][i], cb.view[0][3], -cb.view[1][3] * cb.view[1][i]));
     }
 
     const VfxPrimitiveTexture* pDepth = prims.pDepth32;

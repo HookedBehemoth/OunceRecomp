@@ -1,6 +1,5 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "nn/util/util_MinMax.h"
-#include <cmath>
 
 #include "agl/agl_CompressedCopy.h"
 #include "agl/agl_DrawRecord.h"
@@ -15,6 +14,7 @@
 #include "gsys/gsys_PassKeyDraw.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_Math.h"
 #include "sead/sead_Camera.h"
 
 // The capture of the environment's cubes: the scene drawn into the faces of a cube (pass_env_cube_capture_gate)
@@ -57,7 +57,7 @@ void DrawFaceKey(CubeManager& manager, agl::DrawHolder& holder, u32 index, Rende
 }
 
 f32 GetRowLength(const f32 (&row)[4]) {
-    return std::sqrt(std::fma(row[2], row[2], std::fma(row[0], row[0], row[1] * row[1])));
+    return nn::util::math::sqrt(nn::util::math::fma(row[2], row[2], nn::util::math::fma(row[0], row[0], row[1] * row[1])));
 }
 
 /// The lights that are drawn into a cube's faces as spheres (f_80289240)
@@ -183,7 +183,7 @@ void SetFaceCamera(CubeEntry& entry) {
     for (s32 i = 0; i < 3; ++i, pBasis += 3) {
         f32(&row)[4] = entry.camera.directMatrix.m[i];
         for (s32 j = 0; j < 3; ++j) row[j] = pBasis[j];
-        row[3] = std::fma(-pBasis[2], entry.eye[2], -std::fma(entry.eye[0], pBasis[0], pBasis[1] * entry.eye[1]));
+        row[3] = nn::util::math::fma(-pBasis[2], entry.eye[2], -nn::util::math::fma(entry.eye[0], pBasis[0], pBasis[1] * entry.eye[1]));
     }
     // (a camera whose matrix is given)
     if (!entry.camera.IsDirect()) {

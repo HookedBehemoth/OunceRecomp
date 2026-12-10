@@ -1,9 +1,9 @@
 // Which bake files the grid mode wants around a position, and their slots
 #include "gsys/gsys_BakeStream.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 #include <bit>
-#include <cmath>
 #include <iterator>
 
 #include "nn/util/util_Sort.h"
@@ -106,14 +106,14 @@ struct StageBox {
         const f32 size = static_cast<f32>(grid.size);
         const f32 dx = from.x - grid.half - static_cast<f32>(minX) - static_cast<f32>(x) * size;
         const f32 dz = from.z - grid.half - static_cast<f32>(minZ) - static_cast<f32>(z) * size;
-        return nn::util::Max(std::sqrt(dx * dx + dz * dz), 1.0f);
+        return nn::util::Max(nn::util::math::sqrt(dx * dx + dz * dz), 1.0f);
     }
 };
 
 // The windows of cells
 
 f32 Snap(f32 value) {
-    return static_cast<f32>(static_cast<s32>(std::floor(value * (1.0f / SnapSize) + 0.5f))) * SnapSize;
+    return static_cast<f32>(static_cast<s32>(nn::util::math::floor(value * (1.0f / SnapSize) + 0.5f))) * SnapSize;
 }
 
 /// The window's first cell; it stays until the position is clearly past the window's edge

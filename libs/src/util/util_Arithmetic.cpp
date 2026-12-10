@@ -1,7 +1,6 @@
 #include <cstring>
 #include "nn/util/util_Arithmetic.h"
-
-#include <cmath>
+#include "nn/util/util_Math.h"
 
 namespace nn::util {
 
@@ -553,7 +552,7 @@ s32 RemPio2(f32 x, f64* pOutY) {
 }  // namespace
 
 f32 Sqrt(f32 x) {
-    return std::sqrt(x);
+    return nn::util::math::sqrt(x);
 }
 
 f32 Log(f32 x) {
@@ -828,8 +827,8 @@ namespace {
 
 // One Newton step's factor, 2 - a * b fused (infinity times zero gives 2)
 f32 ReciprocalStep(f32 a, f32 b) {
-    if ((std::isinf(a) && b == 0.0f) || (a == 0.0f && std::isinf(b))) return 2.0f;
-    return std::fma(-a, b, 2.0f);
+    if ((nn::util::math::isinf(a) && b == 0.0f) || (a == 0.0f && nn::util::math::isinf(b))) return 2.0f;
+    return nn::util::math::fma(-a, b, 2.0f);
 }
 
 }  // namespace
@@ -887,8 +886,8 @@ namespace {
 
 // One Newton step's factor, (3 - a * b) / 2 fused (infinity times zero gives 1.5)
 f32 ReciprocalSqrtStep(f32 a, f32 b) {
-    if ((std::isinf(a) && b == 0.0f) || (a == 0.0f && std::isinf(b))) return 1.5f;
-    return std::fma(-a, b, 3.0f) * 0.5f;
+    if ((nn::util::math::isinf(a) && b == 0.0f) || (a == 0.0f && nn::util::math::isinf(b))) return 1.5f;
+    return nn::util::math::fma(-a, b, 3.0f) * 0.5f;
 }
 
 }  // namespace

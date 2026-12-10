@@ -1,6 +1,6 @@
 // The emission modules: when an emitter emits, and what a new particle starts with.
-#include <cmath>
 
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_Emission.h"
@@ -12,7 +12,7 @@ namespace {
 
 // The set matrix's columns times (x, y, z), all four lanes: the first product, then the other two fused on
 nn::util::Float4 CombineColumns(const nn::util::MatrixColumnMajor4x3f& m, const nn::util::Float4& v) {
-    const auto lane = [&](f32 a, f32 b, f32 c) { return std::fma(c, v.z, std::fma(b, v.y, a * v.x)); };
+    const auto lane = [&](f32 a, f32 b, f32 c) { return nn::util::math::fma(c, v.z, nn::util::math::fma(b, v.y, a * v.x)); };
     return {lane(m.c[0].x, m.c[1].x, m.c[2].x), lane(m.c[0].y, m.c[1].y, m.c[2].y),
             lane(m.c[0].z, m.c[1].z, m.c[2].z), lane(m.c[0].w, m.c[1].w, m.c[2].w)};
 }
@@ -23,16 +23,16 @@ nn::util::Float4 CombineColumns(const nn::util::MatrixColumnMajor4x3f& m, const 
 f32 EmissionTimeBasedModule::CalcEmissionCount(f32 step, f32 time, f32 rate, f32 randomScale, f32* pPhase) {
     f32 count = 0.0f;
     const s32 intervals = static_cast<s32>(m_Phase / m_CurrentInterval);
-    for (s32 i = 0; i < intervals; ++i) count = std::fma(randomScale, rate, count);
+    for (s32 i = 0; i < intervals; ++i) count = nn::util::math::fma(randomScale, rate, count);
 
     if ((m_IsFirstEmissionDone & 1) != 0) return count;
     m_IsFirstEmissionDone = 1;
-    if (!(m_CurrentInterval < step)) return std::fmax(count, 1.0f);
+    if (!(m_CurrentInterval < step)) return nn::util::math::fmax(count, 1.0f);
 
     f32 end = time + step;
     if (m_IsOneTime) end = nn::util::Min(end, m_EndTime);
     const f32 elapsed = (end - m_StartTime) / m_CurrentInterval;
-    *pPhase += elapsed - std::floor(elapsed);
+    *pPhase += elapsed - nn::util::math::floor(elapsed);
     count = rate * elapsed;
     if (m_IsOneTime) count = rate < count ? count : rate;
     return count;
@@ -44,13 +44,13 @@ void EmissionTimeBasedModule::OnCalc(f32 step, ModuleCalcInfo& info) {
     if (time < m_StartTime) return;
     if (m_IsOneTime && (m_IsFirstEmissionDone & 1) != 0 && time >= m_EndTime) return;
 
-    f32 phase = std::fmod(m_Phase, m_CurrentInterval);
+    f32 phase = nn::util::math::fmod(m_Phase, m_CurrentInterval);
     const f32 rate = *m_pEmissionRate * info.pEmitterSet->GetEmissionRateScale();
     const f32 random = m_EmissionRateRandom != 0.0f ? info.pRandom->GetF32() : 0.0f;
     const f32 randomScale = random * (m_EmissionRateRandom / -100.0f) + 1.0f;
 
     m_Accumulator += CalcEmissionCount(step, time, rate, randomScale, &phase);
-    const s32 count = static_cast<s32>(std::floor(m_Accumulator));
+    const s32 count = static_cast<s32>(nn::util::math::floor(m_Accumulator));
     if (count > 0) {
         EmitInfo emit;
         emit.pSystem = info.pSystem;
@@ -63,7 +63,7 @@ void EmissionTimeBasedModule::OnCalc(f32 step, ModuleCalcInfo& info) {
         emit.emitterMatrix = info.pEmitter->CalcLocalMatrix();
         info.pEmitter->EmitParticles(count, emit);
 
-        const f32 interval = m_EmissionInterval + std::round(info.pRandom->GetF32() * m_RandomEmissionInterval);
+        const f32 interval = m_EmissionInterval + nn::util::math::round(info.pRandom->GetF32() * m_RandomEmissionInterval);
         m_CurrentInterval = interval * info.pEmitterSet->GetEmissionIntervalScale();
         m_Accumulator -= static_cast<f32>(count);
     }
@@ -124,7 +124,7 @@ bool EmitterShapePointModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::ut
                                            EmitShapeInfo& info) {
     const nn::util::Float3 offset = GetRandomUnitVector(info.pRandom);
     const f32 radius = *m_pRandomPositionRadius;
-    *pOutPosition = {std::fma(radius, offset.x, 0.0f), std::fma(radius, offset.y, 0.0f), std::fma(radius, offset.z, 0.0f)};
+    *pOutPosition = {nn::util::math::fma(radius, offset.x, 0.0f), nn::util::math::fma(radius, offset.y, 0.0f), nn::util::math::fma(radius, offset.z, 0.0f)};
 
     nn::util::Float3 direction;
     direction.x = info.pRandom->GetF32Signed();

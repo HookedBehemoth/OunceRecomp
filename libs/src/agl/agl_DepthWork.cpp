@@ -1,8 +1,8 @@
-#include <cmath>
 
 #include "agl/agl_OcclusionDepth.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/util/util_Math.h"
 
 namespace agl {
 
@@ -17,7 +17,7 @@ void DepthBufferEx::ReadDepthWork(u32 view) {
 
     const f32 nearDepth = data.nearDepth;
     const f32 range = data.farDepth - nearDepth;
-    const auto toDepth = [=](f32 fraction) { return std::fma(fraction, range, nearDepth); };
+    const auto toDepth = [=](f32 fraction) { return nn::util::math::fma(fraction, range, nearDepth); };
     const s32 count = static_cast<s32>(workSize[0] * workSize[1]);
     for (s32 i = 0; i < count; i++) {
         DepthWorkCell& cell = pWorkCells[static_cast<u32>(i) < workCellCount ? i : 0];

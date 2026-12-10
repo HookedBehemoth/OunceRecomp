@@ -1,6 +1,6 @@
 // The sun shadow's target: its texture views' sync with the graphics system's (per view update).
-#include <cmath>
 #include "agl/agl_OcclusionDepth.h"
+#include "nn/util/util_Math.h"
 
 #include "gsys/gsys_SunShadow.h"
 
@@ -16,12 +16,12 @@ void SunShadowTarget::SyncViews(s32 cascadeCount) {
 
 ShadowViewport CalcCascadeScissor(f32 viewWidth, f32 viewHeight, f32 margin, const nn::util::Float2& offset,
                                   const nn::util::Float2& scale) {
-    const f32 left = std::floor(viewWidth * offset.x - margin);
-    const f32 bottom = std::floor(viewHeight * offset.y - margin);
+    const f32 left = nn::util::math::floor(viewWidth * offset.x - margin);
+    const f32 bottom = nn::util::math::floor(viewHeight * offset.y - margin);
     const f32 minX = left < 0.0f ? 0.0f : left;
     const f32 minY = bottom < 0.0f ? 0.0f : bottom;
-    const f32 width = std::ceil(viewWidth * scale.x + (margin + margin));
-    const f32 height = std::ceil(viewHeight * scale.y + (margin + margin));
+    const f32 width = nn::util::math::ceil(viewWidth * scale.x + (margin + margin));
+    const f32 height = nn::util::math::ceil(viewHeight * scale.y + (margin + margin));
     const f32 maxX = (viewWidth < width ? viewWidth : width) + minX;
     const f32 maxY = (viewHeight < height ? viewHeight : height) + minY;
     ShadowViewport scissor;

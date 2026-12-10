@@ -1,8 +1,6 @@
 #include "gsys/gsys_Smaa.h"
 #include "nn/util/util_MinMax.h"
 
-#include <cmath>
-
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
@@ -11,6 +9,7 @@
 #include "gsys/gsys_PostStage.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Texture.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -468,8 +467,8 @@ void SmaaRenderer::DrawScaled(agl::DrawHolder& holder, agl::DynamicTexture& colo
         DrawTo(holder, color, size, output, outputSize, offset);
         return;
     }
-    const Size scaled = {static_cast<s32>(std::floor(scale * static_cast<f32>(outputSize.width))),
-                         static_cast<s32>(std::floor(scale * static_cast<f32>(outputSize.height)))};
+    const Size scaled = {static_cast<s32>(nn::util::math::floor(scale * static_cast<f32>(outputSize.width))),
+                         static_cast<s32>(nn::util::math::floor(scale * static_cast<f32>(outputSize.height)))};
     agl::DynamicTexture& picture = Allocate(holder, kTwoStepName, TexturePlace::SmaaTwoStep, output.format, scaled);
     DrawTo(holder, color, size, picture, scaled, {0, 0});
     Stretch(holder, picture, output, outputSize, offset);

@@ -2,7 +2,6 @@
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
-#include <cmath>
 #include <limits>
 
 #include "agl/agl_DrawRecord.h"
@@ -12,6 +11,7 @@
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_Env.h"
+#include "nn/util/util_Math.h"
 
 // The lights of a bake light file drawn as spheres and rectangles
 
@@ -36,7 +36,7 @@ struct Vector {
 
     explicit Vector(const f32 (&v)[3]) : x(v[0]), y(v[1]), z(v[2]) {}
     Vector(f32 newX, f32 newY, f32 newZ) : x(newX), y(newY), z(newZ) {}
-    f32 GetLength() const { return std::sqrt(std::fma(z, z, std::fma(y, y, x * x))); }
+    f32 GetLength() const { return nn::util::math::sqrt(nn::util::math::fma(z, z, nn::util::math::fma(y, y, x * x))); }
     Vector operator*(f32 scale) const { return {scale * x, scale * y, scale * z}; }
     Vector operator-(const Vector& other) const { return {x - other.x, y - other.y, z - other.z}; }
 };
@@ -97,11 +97,11 @@ public:
         if (!IsVisible(position, radius)) return;
         const f32 fade = GetFade((position - m_Eye).GetLength());
         if (fade == 0.0f) return;
-        const f32 cosineInner = std::cos(light.innerAngle * kDegree);
-        const f32 cosineOuter = std::cos((light.edgeAngle + light.innerAngle) * kDegree);
+        const f32 cosineInner = nn::util::math::cos(light.innerAngle * kDegree);
+        const f32 cosineOuter = nn::util::math::cos((light.edgeAngle + light.innerAngle) * kDegree);
         const Vector away = Normalize(m_Eye - position);
-        const f32 cosine = std::fma(light.direction[2], away.z, std::fma(light.direction[1], away.y, std::fma(light.direction[0], away.x, -cosineOuter)));
-        const f32 cone = Clamp01(cosine / std::fmax(cosineInner - cosineOuter, kLeastAngle));
+        const f32 cosine = nn::util::math::fma(light.direction[2], away.z, nn::util::math::fma(light.direction[1], away.y, nn::util::math::fma(light.direction[0], away.x, -cosineOuter)));
+        const f32 cone = Clamp01(cosine / nn::util::math::fmax(cosineInner - cosineOuter, kLeastAngle));
         if (cone == 0.0f) return;
         Block block;
         SetSphere(block, position, radius);
@@ -115,19 +115,19 @@ public:
         const Vector normal = Normalize(Vector(light.normal));
         const Vector tangent = Normalize(Vector(light.tangent));
         const Vector position(light.position);
-        const f32 radius = std::sqrt(std::fma(light.height, light.height, light.width * light.width));
+        const f32 radius = nn::util::math::sqrt(nn::util::math::fma(light.height, light.height, light.width * light.width));
         if (!IsVisible(position, radius)) return;
         const Vector offset = position - m_Eye;
-        const f32 fade = GetFade(std::fma(offset.z, m_Forward.z, std::fma(offset.y, m_Forward.y, offset.x * m_Forward.x)));
+        const f32 fade = GetFade(nn::util::math::fma(offset.z, m_Forward.z, nn::util::math::fma(offset.y, m_Forward.y, offset.x * m_Forward.x)));
         if (fade == 0.0f) return;
-        const f32 edge = std::cos(light.spread * kHalfPi);
-        const f32 facing = std::fma(normal.y, m_Forward.y, std::fma(normal.z, m_Forward.z, edge));
-        const f32 cone = Clamp01(std::fma(-normal.x, m_Forward.x, -facing) / std::fmax(1.0f - edge, kLeastAngle));
+        const f32 edge = nn::util::math::cos(light.spread * kHalfPi);
+        const f32 facing = nn::util::math::fma(normal.y, m_Forward.y, nn::util::math::fma(normal.z, m_Forward.z, edge));
+        const f32 cone = Clamp01(nn::util::math::fma(-normal.x, m_Forward.x, -facing) / nn::util::math::fmax(1.0f - edge, kLeastAngle));
         if (cone == 0.0f) return;
 
         Block block;
-        const Vector side(std::fma(tangent.y, normal.z, -(tangent.z * normal.y)), std::fma(tangent.z, normal.x, -(tangent.x * normal.z)),
-                          std::fma(tangent.x, normal.y, -(tangent.y * normal.x)));
+        const Vector side(nn::util::math::fma(tangent.y, normal.z, -(tangent.z * normal.y)), nn::util::math::fma(tangent.z, normal.x, -(tangent.x * normal.z)),
+                          nn::util::math::fma(tangent.x, normal.y, -(tangent.y * normal.x)));
         const f32 rows[3][4] = {{side.x, tangent.x, normal.x, position.x}, {side.y, tangent.y, normal.y, position.y},
                                 {side.z, tangent.z, normal.z, position.z}};
         for (s32 i = 0; i < 3; i++) {
@@ -148,12 +148,12 @@ private:
         f32 view[3];
         for (s32 i = 0; i < 3; i++) {
             const auto axis = [&](s32 k) { return frustum.view44.m[k][i]; };   // (columns)
-            view[i] = std::fma(axis(2), position.z, std::fma(axis(0), position.x, std::fma(axis(1), position.y, axis(3))));
+            view[i] = nn::util::math::fma(axis(2), position.z, nn::util::math::fma(axis(0), position.x, nn::util::math::fma(axis(1), position.y, axis(3))));
         }
         if (frustum.nearZ - radius > -view[2] || frustum.farZ < -view[2] - radius) return false;
         f32 most = -std::numeric_limits<f32>::infinity();
         for (const nn::util::Float4& plane : frustum.sidePlanes) {
-            most = nn::util::Max(most, std::fma(plane.z, view[2], std::fma(plane.x, view[0], std::fma(plane.y, view[1], -plane.w))));
+            most = nn::util::Max(most, nn::util::math::fma(plane.z, view[2], nn::util::math::fma(plane.x, view[0], nn::util::math::fma(plane.y, view[1], -plane.w))));
         }
         return most < radius;
     }
@@ -177,7 +177,7 @@ private:
     void SetColor(Block& block, const f32 (&color)[3], f32 strength, f32 fade) const {
         Vector made(color);
         if (m_IsSameBrightness) {
-            const f32 brightness = std::fma(made.z, kBlue, std::fma(made.y, kGreen, made.x * kRed));
+            const f32 brightness = nn::util::math::fma(made.z, kBlue, nn::util::math::fma(made.y, kGreen, made.x * kRed));
             if (brightness > 0.0f) made = made * (1.0f / brightness);
         }
         block.color[0] = strength * made.x;

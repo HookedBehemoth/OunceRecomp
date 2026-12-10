@@ -1,6 +1,5 @@
 #include "gsys/gsys_VfxViewBlock.h"
 
-#include <cmath>
 #include <limits>
 
 #include "agl/agl_DrawContext.h"
@@ -9,6 +8,7 @@
 #include "gsys/gsys_HeightMap.h"
 #include "gsys/gsys_VfxDraw.h"
 #include "nn/util/util_Arithmetic.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 
 namespace gsys {
@@ -92,7 +92,7 @@ void VfxGsysState::UpdateMatrixHistory(VfxViewBlock& block, const EnvCameraRecor
     previousCameraPosition = position;
 
     const nn::util::MatrixRowMajor4x4f& projection = camera.camera.projection;
-    const bool jumped = std::sqrt(x * x + y * y + z * z) / frameStep > kCameraJumpDistance;
+    const bool jumped = nn::util::math::sqrt(x * x + y * y + z * z) / frameStep > kCameraJumpDistance;
     block.previousViewProjection = previousViewProjection;
     nn::util::MatrixMultiply(&previousViewProjection, projection, camera.viewMatrix);
     if (jumped) {
@@ -115,8 +115,8 @@ void VfxGsysState::UpdateViewBlock(u32 viewIndex, const RmViewShadowWords* pLigh
     TakeNearestPoints(block, points);
     block.velocity = velocity;
     const f32 horizontal = velocity.x * velocity.x + velocity.z * velocity.z;
-    block.horizontalSpeed = std::sqrt(horizontal);
-    block.speed = std::sqrt(horizontal + velocity.y * velocity.y);
+    block.horizontalSpeed = nn::util::math::sqrt(horizontal);
+    block.speed = nn::util::math::sqrt(horizontal + velocity.y * velocity.y);
     block.unk30 = unk3e4;
 
     UpdateMatrixHistory(block, view.pCameras[0], GetFrameStep());

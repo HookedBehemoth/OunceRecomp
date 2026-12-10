@@ -1,7 +1,7 @@
 #include "gsys/gsys_SceneShadingAnalyzer.h"
+#include "nn/util/util_Math.h"
 
 #include <atomic>
-#include <cmath>
 #include <limits>
 
 namespace gsys {
@@ -38,7 +38,7 @@ f32 Saturate(f32 value) {
 Float3 NormalizeNegative(const Float3& v) {
     constexpr f32 ShortestLength = 9.094947e-14f;
     constexpr f32 OverflowScale = 3.1298223e-20f;
-    const auto length = [](const Float3& a) { return std::sqrt(std::fma(a.z, a.z, std::fma(a.y, a.y, a.x * a.x))); };
+    const auto length = [](const Float3& a) { return nn::util::math::sqrt(nn::util::math::fma(a.z, a.z, nn::util::math::fma(a.y, a.y, a.x * a.x))); };
     Float3 negative{-v.x, -v.y, -v.z};
     f32 size = length(negative);
     if (size <= ShortestLength) return {0.0f, 0.0f, 0.0f};
@@ -70,7 +70,7 @@ void SceneShadingAnalyzer::UpdateA(bool restarts) {
     f32 value = mode == Mode::One ? 1.0f : 0.0f;
     if (mode == Mode::Read) {
         auto& sums = BeginRead<LightSumBlock>(sumsA);
-        value = isFixed ? fixedA : std::fma(scaleA * SumScale, sums.sum - 256.0f, 1.0f);
+        value = isFixed ? fixedA : nn::util::math::fma(scaleA * SumScale, sums.sum - 256.0f, 1.0f);
         sums.sum = 0.0f;
         sumsA.FlushCurrentCopy();
     }
@@ -89,7 +89,7 @@ void SceneShadingAnalyzer::UpdateB(bool skips) {
         value = 0.0f;
         if (highB > lowB) {
             const f32 sum = sums.unk0c * SumScale;
-            value = Saturate(((std::isnan(sum) ? lowB : sum) - lowB) / (highB - lowB));
+            value = Saturate(((nn::util::math::isnan(sum) ? lowB : sum) - lowB) / (highB - lowB));
         }
     }
     if (isFixed || !skips) {

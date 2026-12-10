@@ -2,12 +2,12 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cmath>
 #include <cstring>
 #include <iterator>
 
 #include "agl/agl_DrawHolder.h"
 #include "engine/engine_Calls.h"
+#include "nn/util/util_Math.h"
 #include "sead/sead_Heap.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_Trigonometric.h"
@@ -36,8 +36,8 @@ void CalcTextureMatrix(f32 (&matrix)[8], const TextureTransform& transform) {
     matrix[1] = axisXy;
     matrix[2] = axisYx;
     matrix[3] = axisYy;
-    matrix[4] = std::fma(-(axisXy + axisXx), 0.5f, transform.translate[0] + 0.5f);
-    matrix[5] = std::fma(-(axisYx + axisYy), 0.5f, transform.translate[1] + 0.5f);
+    matrix[4] = nn::util::math::fma(-(axisXy + axisXx), 0.5f, transform.translate[0] + 0.5f);
+    matrix[5] = nn::util::math::fma(-(axisYx + axisYy), 0.5f, transform.translate[1] + 0.5f);
     matrix[6] = 0.0f;
     matrix[7] = 0.0f;
 }

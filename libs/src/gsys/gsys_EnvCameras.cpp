@@ -1,8 +1,8 @@
-#include <cmath>
 
 #include "agl/agl_OcclusionDepth.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_SunShadow.h"
+#include "nn/util/util_Math.h"
 #include "sead/sead_Camera.h"
 #include "sead/sead_Projection.h"
 
@@ -51,7 +51,7 @@ void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const sead::LookAtCamera* pLightAnc
     view.pCamera->getWorldPosByMatrix(&view.position);
     view.viewProjection = MultiplyProjectionView(view.pProjection->GetProjectionMatrix(agl::GetGraphicsDepthMode()),
                                                  view.pCamera->getViewMatrix());
-    view.halfHeight = std::tan(view.pProjection->GetFovy() * 0.5f);
+    view.halfHeight = nn::util::math::tan(view.pProjection->GetFovy() * 0.5f);
     view.halfWidth = view.halfHeight * view.pProjection->GetAspect();
     const nn::util::Float2 offset = view.pProjection->GetOffset();
     view.offsetX = view.halfWidth * (offset.x * 2.0f);

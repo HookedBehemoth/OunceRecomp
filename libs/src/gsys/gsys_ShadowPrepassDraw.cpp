@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <cmath>
 #include <iterator>
 
 #include "agl/agl_LocalTargets.h"
@@ -12,6 +11,7 @@
 #include "gsys/gsys_ScreenSpaceOcclusion.h"
 #include "gsys/gsys_ShadowPrepass.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 namespace gsys {
@@ -29,8 +29,8 @@ nn::util::MatrixRowMajor4x4f FromView(const nn::util::MatrixRowMajor4x4f& matrix
     for (s32 row = 0; row < 4; row++) {
         const f32* pRow = matrix.m[row];
         for (s32 column = 0; column < 4; column++) {
-            const f32 turned = std::fma(viewToWorld.m[2][column], pRow[2],
-                                        std::fma(viewToWorld.m[1][column], pRow[1], viewToWorld.m[0][column] * pRow[0]));
+            const f32 turned = nn::util::math::fma(viewToWorld.m[2][column], pRow[2],
+                                        nn::util::math::fma(viewToWorld.m[1][column], pRow[1], viewToWorld.m[0][column] * pRow[0]));
             result.m[row][column] = (column == 3 ? pRow[3] : 0.0f) + turned;
         }
     }

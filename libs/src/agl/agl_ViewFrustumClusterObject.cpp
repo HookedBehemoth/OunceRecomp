@@ -1,8 +1,8 @@
 // An object added to a view's light clusters.
 #include <atomic>
-#include <cmath>
 
 #include "agl/agl_ViewFrustumCluster.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 namespace agl {
@@ -16,7 +16,7 @@ constexpr f32 kMmPerMetre = 1000.0f;
 nn::util::Float3 ToView(const nn::util::MatrixRowMajor4x4f& view44, const nn::util::Float4& p) {
     const auto& m = view44.m;
     const auto column = [&](s32 c) {
-        return m[3][c] + std::fma(m[2][c], p.z, std::fma(m[1][c], p.y, m[0][c] * p.x));
+        return m[3][c] + nn::util::math::fma(m[2][c], p.z, nn::util::math::fma(m[1][c], p.y, m[0][c] * p.x));
     };
     return {column(0), column(1), column(2)};
 }
@@ -26,7 +26,7 @@ bool IsInside(const sead::Frustum& frustum, const nn::util::Float3& center, f32 
     if (frustum.nearZ - radius > depth) return false;
     if (frustum.farZ < depth - radius) return false;
     for (const nn::util::Float4& plane : frustum.sidePlanes) {
-        const f32 distance = std::fma(plane.z, center.z, std::fma(plane.y, center.y, plane.x * center.x)) - plane.w;
+        const f32 distance = nn::util::math::fma(plane.z, center.z, nn::util::math::fma(plane.y, center.y, plane.x * center.x)) - plane.w;
         if (distance >= radius) return false;
     }
     return true;

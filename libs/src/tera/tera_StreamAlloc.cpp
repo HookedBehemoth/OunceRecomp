@@ -1,5 +1,6 @@
 #include <cstdlib>
 
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 #include "tera/tera_System.h"
 
@@ -74,8 +75,8 @@ void StreamManager::GetLargestFree(u64* cpu, u64* gpu) {
 StreamAllocation StreamManager::Allocate(u64 textureSize, u32 cpuSize, s32 cpuAlign, u32 gpuSize, s32 gpuAlign) {
     const Wanted wanted{textureSize, cpuSize, cpuAlign, gpuSize, gpuAlign};
     StreamAllocation got{};
-    asked_cpu += cpuSize + static_cast<u64>(std::abs(cpuAlign));
-    asked_gpu += gpuSize + static_cast<u64>(std::abs(gpuAlign));
+    asked_cpu += cpuSize + static_cast<u64>(nn::util::math::abs(cpuAlign));
+    asked_gpu += gpuSize + static_cast<u64>(nn::util::math::abs(gpuAlign));
 
     // (after a failure nothing is tried until a texture is retired)
     if (failed_allocations == 0) {

@@ -1,6 +1,6 @@
 #include "nn/g3d/g3d_SkeletalAnimBlender.h"
+#include "nn/util/util_Math.h"
 
-#include <cmath>
 #include <cstring>
 
 #include "nn/g3d/g3d_SkeletonObj.h"
@@ -15,7 +15,7 @@ using nn::util::Float4;
 constexpr f32 SmallestWeight = 1e-5f;
 constexpr f32 AlmostEqual = 0.99999f;   // the cosine from which the arc is a straight line
 
-bool IsZero(f32 weight) { return std::fabs(weight) < SmallestWeight; }
+bool IsZero(f32 weight) { return nn::util::math::fabs(weight) < SmallestWeight; }
 
 f32 Dot3(const Float4& a, const Float4& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 f32 Dot(const Float4& a, const Float4& b) { return Dot3(a, b) + a.w * b.w; }
@@ -39,14 +39,14 @@ Float4 Inverse(const Float4& q) {
 
 Float4 Slerp(const Float4& a, const Float4& b, f32 t) {
     const f32 dot = Dot(a, b);
-    const f32 cosine = std::fabs(dot);
+    const f32 cosine = nn::util::math::fabs(dot);
     f32 weightA = 1.0f - t;
     f32 weightB = t;
     if (cosine <= AlmostEqual) {
-        const f32 angle = std::acos(cosine);
-        const f32 factor = 1.0f / std::sin(angle);
-        weightA = std::sin(weightA * angle) * factor;
-        weightB = std::sin(weightB * angle) * factor;
+        const f32 angle = nn::util::math::acos(cosine);
+        const f32 factor = 1.0f / nn::util::math::sin(angle);
+        weightA = nn::util::math::sin(weightA * angle) * factor;
+        weightB = nn::util::math::sin(weightB * angle) * factor;
     }
     Float4 result = Scale(a, weightA);
     AddScaled(result, b, dot < 0.0f ? -weightB : weightB);
@@ -70,8 +70,8 @@ bool Orthonormalize(Rotation& out, const Float4& row0, const Float4& row1) {
     const Float4 normal = Cross(row0, row1);
     const f32 square2 = Dot(normal, normal);
     if (square2 == 0.0f) return false;
-    out.rows[1] = Scale(row1, 1.0f / std::sqrt(square1));
-    out.rows[2] = Scale(normal, 1.0f / std::sqrt(square2));
+    out.rows[1] = Scale(row1, 1.0f / nn::util::math::sqrt(square1));
+    out.rows[2] = Scale(normal, 1.0f / nn::util::math::sqrt(square2));
     out.rows[0] = Cross(out.rows[1], out.rows[2]);
     return true;
 }
@@ -91,7 +91,7 @@ Float4 ToQuaternion(const Float4 (&rows)[3]) {
     if (squareZ >= largest) largest = squareZ, q = {sumXZ, sumYZ, squareZ, differenceZ};
     if (squareW >= largest) q = {differenceX, differenceY, differenceZ, squareW};
     const f32 square = Dot(q, q);
-    return square == 0.0f ? Float4{0.0f, 0.0f, 0.0f, 0.0f} : Scale(q, 1.0f / std::sqrt(square));
+    return square == 0.0f ? Float4{0.0f, 0.0f, 0.0f, 0.0f} : Scale(q, 1.0f / nn::util::math::sqrt(square));
 }
 
 Float4 ToQuaternion(const Float4& rotation, bool isEuler) {
@@ -187,8 +187,8 @@ void SkeletalAnimBlender::AddBone(f32 weight, BlendedBone& bone, const BoneAnimR
     AddRotation(weight, bone, result, isEuler);
     if (m_Flags & Flag_Difference) {
         const Float4 scale = IsZero(bone.weight) ? Float4{1.0f, 1.0f, 1.0f, 0.0f} : bone.scale;
-        bone.scale = {std::pow(result.scale.x, weight) * scale.x, std::pow(result.scale.y, weight) * scale.y,
-                      std::pow(result.scale.z, weight) * scale.z, 0.0f};
+        bone.scale = {nn::util::math::pow(result.scale.x, weight) * scale.x, nn::util::math::pow(result.scale.y, weight) * scale.y,
+                      nn::util::math::pow(result.scale.z, weight) * scale.z, 0.0f};
     } else {
         AddScaled(bone.scale, result.scale, weight);
     }

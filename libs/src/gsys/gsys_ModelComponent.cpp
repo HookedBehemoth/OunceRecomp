@@ -1,7 +1,7 @@
 #include "gsys/gsys_ModelComponent.h"
+#include "nn/util/util_Math.h"
 
 #include <bit>
-#include <cmath>
 #include <cstring>
 #include <limits>
 
@@ -169,9 +169,9 @@ void UpdateModelComponent(ModelComponent& component, const ModelComponentEnv& en
 
 WindVector WindVector::None() { return {std::numeric_limits<f32>::quiet_NaN(), 0.0f, 0.0f}; }
 
-bool WindVector::IsNone() const { return std::isnan(x); }
+bool WindVector::IsNone() const { return nn::util::math::isnan(x); }
 
-f32 WindVector::CalcLength() const { return IsNone() ? 0.0f : std::sqrt(x * x + y * y + z * z); }
+f32 WindVector::CalcLength() const { return IsNone() ? 0.0f : nn::util::math::sqrt(x * x + y * y + z * z); }
 
 void WindVector::Add(const WindVector& wind) {
     if (IsNone()) {
@@ -192,7 +192,7 @@ void UpdateModelWind(const ModelWindInput& input, const WindVector& wind, ModelW
     if (input.noWind) ratio = strength = 0.0f;
 
     const auto update = [&](f32& current, f32 value, const char* pParam) {
-        if (!std::isnan(current) && std::fabs(current - value) <= WindEpsilon) return;
+        if (!nn::util::math::isnan(current) && nn::util::math::fabs(current - value) <= WindEpsilon) return;
         for (s32 i = 0; i < input.pList->count; ++i) {
             ModelUnit& unit = *input.pList->pUnits[i].pModel;
             SetModelUnitMaterialParamByName(unit, unit.materialCount, value, pParam);

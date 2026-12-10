@@ -1,7 +1,7 @@
 // The depth grid's uniform block (AglDepthBufferExView)
-#include <cmath>
 
 #include "agl/agl_DepthBufferDraw.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 namespace agl {
@@ -61,7 +61,7 @@ void Multiply(nn::util::MatrixRowMajor4x3f& out, const nn::util::MatrixRowMajor4
     for (s32 row = 0; row < 3; ++row) {
         const f32* pRow = a.m[row];
         for (s32 i = 0; i < 4; ++i) {
-            const f32 sum = std::fma(b.m[2][i], pRow[2], std::fma(b.m[1][i], pRow[1], b.m[0][i] * pRow[0]));
+            const f32 sum = nn::util::math::fma(b.m[2][i], pRow[2], nn::util::math::fma(b.m[1][i], pRow[1], b.m[0][i] * pRow[0]));
             out.m[row][i] = (i == 3 ? pRow[3] : 0.0f) + sum;
         }
     }

@@ -1,11 +1,11 @@
 // The shapes that emit at even divisions: EmitterDivide16 (a line), EmitterDivide32 and EmitterDivide64 (a table's
 // vertices on a sphere) and EmitterDivideCircle.
-#include <cmath>
 #include <cstdlib>
 #include <initializer_list>
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Trigonometric.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterShape.h"
@@ -140,10 +140,10 @@ bool EmitterDivide16Module::OnEmitShape(nn::util::Float3* pOutPosition, nn::util
         length = m_pScale->z * *m_pLength * setScale.z;
         offset = length / static_cast<f32>(count - 1) * static_cast<f32>(m_Division);
     }
-    const f32 z = offset + std::fma(*m_pCenterPosition, length, length) * -0.5f;
+    const f32 z = offset + nn::util::math::fma(*m_pCenterPosition, length, length) * -0.5f;
     const nn::util::Float3 unit = GetRandomUnitVector(info.pRandom);
     const f32 jitter = *m_pPositionRandom;
-    *pOutPosition = {std::fma(jitter, unit.x, 0.0f), std::fma(jitter, unit.y, 0.0f), std::fma(jitter, unit.z, z)};
+    *pOutPosition = {nn::util::math::fma(jitter, unit.x, 0.0f), nn::util::math::fma(jitter, unit.y, 0.0f), nn::util::math::fma(jitter, unit.z, z)};
     *pOutDirection = {0.0f, 0.0f, 1.0f};
     const s32 next = m_Division + 1;
     m_Division = next == m_DivisionCount ? 0 : next;
@@ -192,7 +192,7 @@ bool EmitterDivideSphereModule<Is64>::OnEmitShape(nn::util::Float3* pOutPosition
                                                   EmitShapeInfo& info) {
     const s32 count = Is64 ? *m_pDivisionNum : m_VertexCount;
     if (*m_pEmissionType == 1) {
-        m_Division = static_cast<s32>(std::fma(info.pRandom->GetF32(), static_cast<f32>(count), -RandomMargin));
+        m_Division = static_cast<s32>(nn::util::math::fma(info.pRandom->GetF32(), static_cast<f32>(count), -RandomMargin));
     } else if (*m_pEmissionType == 2) {
         m_DivisionCount = count;
     }
@@ -294,13 +294,13 @@ bool EmitterDivideCircleModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::
     s32 division = m_Division;
     if (*m_pEmissionType == 1) {
         division = static_cast<s32>(
-            std::floor((info.pRandom->GetF32() + -ArcRandomMargin) * static_cast<f32>(m_DivisionCount)));
+            nn::util::math::floor((info.pRandom->GetF32() + -ArcRandomMargin) * static_cast<f32>(m_DivisionCount)));
     }
     const f32 start = *m_pIsStartArcRandom != 0 ? m_RandomStartArc : *m_pStartArc;
     const f32 randomArc = *m_pRandomArc;
     const f32 arc = *m_pArc;
     const f32 degrees = randomArc * info.pRandom->GetF32Signed() +
-                        (std::fma(static_cast<f32>(division), m_ArcStep, start) + arc * -0.5f);
+                        (nn::util::math::fma(static_cast<f32>(division), m_ArcStep, start) + arc * -0.5f);
     f32 sin = 0.0f;
     f32 cos = 0.0f;
     nn::util::VectorSinCosEst(&sin, &cos, degrees * DegreesToRadians);

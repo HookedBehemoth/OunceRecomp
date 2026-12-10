@@ -1,9 +1,9 @@
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 #include "tera/tera_Height.h"
 #include "tera/tera_System.h"
 
 #include <bit>
-#include <cmath>
 
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Memory.h"
@@ -38,7 +38,7 @@ void SplitAxis(f32 c, f32 n, bool clamp, s32* cell, f32* frac) {
             c = c - n;
         }
     }
-    const f32 whole = std::floor(c);
+    const f32 whole = nn::util::math::floor(c);
     *cell = static_cast<s32>(whole);
     *frac = c - whole;
 }
@@ -73,7 +73,7 @@ T TexelAt(const HeightBoundsLevel& level, u32 offset) {
 }
 
 f32 ViewHeight(const ViewParams* view, f32 t) {
-    return std::fma(view->height_hi - view->height_lo, t, view->height_lo);
+    return nn::util::math::fma(view->height_hi - view->height_lo, t, view->height_lo);
 }
 
 // ---- Height Bounds Helpers ----
@@ -87,11 +87,11 @@ u8 LayerCount(const Descriptor* desc) {
 }
 
 s16 HeightToQ14Floor(f32 v) {
-    return static_cast<s16>(nn::util::Clamp(std::floor(v * 16384.0f), -32768.0f, 32767.0f));
+    return static_cast<s16>(nn::util::Clamp(nn::util::math::floor(v * 16384.0f), -32768.0f, 32767.0f));
 }
 
 s16 HeightToQ14Ceil(f32 v) {
-    return static_cast<s16>(nn::util::Clamp(std::ceil(v * 16384.0f), -32768.0f, 32767.0f));
+    return static_cast<s16>(nn::util::Clamp(nn::util::math::ceil(v * 16384.0f), -32768.0f, 32767.0f));
 }
 
 // (a NaN gives 0, as the engine's conversion does)
@@ -103,7 +103,7 @@ u16 UnitToU16(f32 v) {
 // ---- View Mask Helpers ----
 
 f32 CameraPlaneDistance(const MaskPlane& pl, const f32 p[3]) {
-    return std::fma(p[2], pl.normal[2], std::fma(p[0], pl.normal[0], p[1] * pl.normal[1]));
+    return nn::util::math::fma(p[2], pl.normal[2], nn::util::math::fma(p[0], pl.normal[0], p[1] * pl.normal[1]));
 }
 
 void PutPlane(MaskVolume& q, const MaskCamera& c, s32 from, const f32 p[3]) {
@@ -117,7 +117,7 @@ f32 BoxPlaneDot(const MaskPlane& pl, const f32 lo[3], const f32 hi[3]) {
     const f32 px = pl.normal[0] > 0.0f ? lo[0] : hi[0];
     const f32 py = pl.normal[1] > 0.0f ? lo[1] : hi[1];
     const f32 pz = pl.normal[2] > 0.0f ? lo[2] : hi[2];
-    return std::fma(pz, pl.normal[2], std::fma(py, pl.normal[1], px * pl.normal[0]));
+    return nn::util::math::fma(pz, pl.normal[2], nn::util::math::fma(py, pl.normal[1], px * pl.normal[0]));
 }
 
 const Cascade& CascadeAt(const CascadeView& v, u32 c) {
@@ -146,10 +146,10 @@ u32 InlineBoxTest(const gsys::GridOccluder& o, f32 vx, f32 vy, f32 depth, f32 r,
     const f32 ymin = nn::util::Min(farScale * (vy - ry), nearScale * (vy - ry));
     const f32 ymax = nn::util::Max(farScale * (vy + ry), nearScale * (vy + ry));
     const f32 xmax = nn::util::Max(farScale * (vx + rx), nearScale * (vx + rx));
-    const s32 x0 = ClampToS32(std::fma(xmin, o.currentProj.scaleX, o.currentProj.offsetX));
-    const s32 y0 = ClampToS32(std::fma(ymin, o.currentProj.scaleY, o.currentProj.offsetY));
-    const s32 x1 = ClampToS32(std::fma(xmax, o.currentProj.scaleX, o.currentProj.offsetX));
-    const s32 y1 = ClampToS32(std::fma(ymax, o.currentProj.scaleY, o.currentProj.offsetY));
+    const s32 x0 = ClampToS32(nn::util::math::fma(xmin, o.currentProj.scaleX, o.currentProj.offsetX));
+    const s32 y0 = ClampToS32(nn::util::math::fma(ymin, o.currentProj.scaleY, o.currentProj.offsetY));
+    const s32 x1 = ClampToS32(nn::util::math::fma(xmax, o.currentProj.scaleX, o.currentProj.offsetX));
+    const s32 y1 = ClampToS32(nn::util::math::fma(ymax, o.currentProj.scaleY, o.currentProj.offsetY));
     const s32 w = o.currentProj.nxMinus1;
     const s32 h1 = o.currentProj.nyMinus1;
     // (rows count down from the top; the subtractions wrap as the engine's do)
@@ -207,9 +207,9 @@ f32 SampleHeightLevel(const CpuImage& image, u32 levelIndex, bool isFloat, f32 u
     const f32 h01 = texel(row0, x1);
     const f32 h10 = texel(row1, x0);
     const f32 h11 = texel(row1, x1);
-    const f32 a = std::fma(h01 - h00, c.fx, h00);
-    const f32 b = std::fma(h11 - h10, c.fx, h10);
-    return std::fma(b - a, c.fy, a);
+    const f32 a = nn::util::math::fma(h01 - h00, c.fx, h00);
+    const f32 b = nn::util::math::fma(h11 - h10, c.fx, h10);
+    return nn::util::math::fma(b - a, c.fy, a);
 }
 
 f32 HeightSample(ViewParams* view, HeightSampler* sampler, f32 u, f32 v) {
@@ -378,9 +378,9 @@ f32 SmallFloatToF32(u32 bits, s32 mantissaBits) {
     const u32 mantissa = bits & ((1u << mantissaBits) - 1u);
     if (exponent == 0) {
         if (mantissa == 0) return 0.0f;
-        return nn::util::Max(std::ldexp(static_cast<f32>(mantissa), -14 - mantissaBits), kMinSubnormal);
+        return nn::util::Max(nn::util::math::ldexp(static_cast<f32>(mantissa), -14 - mantissaBits), kMinSubnormal);
     }
-    return std::ldexp(static_cast<f32>(mantissa | 1u << mantissaBits), exponent - 15 - mantissaBits);
+    return nn::util::math::ldexp(static_cast<f32>(mantissa | 1u << mantissaBits), exponent - 15 - mantissaBits);
 }
 
 f32 ReadHeight(HeightEncoding encoding, const u8* texel) {
@@ -396,7 +396,7 @@ f32 ReadHeight(HeightEncoding encoding, const u8* texel) {
         }
         case HeightEncoding::kFloat32: return ReadTexel<f32>(texel);
         case HeightEncoding::kFloat11: return SmallFloatToF32(ReadTexel<u32>(texel) & 0x7ffu, 6);
-        case HeightEncoding::kSrgb8: return std::pow(static_cast<f32>(*texel) / 255.0f, 2.2f);
+        case HeightEncoding::kSrgb8: return nn::util::math::pow(static_cast<f32>(*texel) / 255.0f, 2.2f);
         case HeightEncoding::kHigh5Of16: return static_cast<f32>(ReadTexel<u16>(texel) >> 11) / 31.0f;
         case HeightEncoding::kLow5Of16: return static_cast<f32>(ReadTexel<u16>(texel) & 0x1fu) / 31.0f;
         case HeightEncoding::kHigh4Of16: return static_cast<f32>(ReadTexel<u16>(texel) >> 12) / 15.0f;
@@ -510,7 +510,7 @@ void ViewMaskCameraPlanes(MaskVolume& q, const MaskCamera& c, f32 far) {
         // The side planes through the eye, the near and far planes through the points on the view axis (the view
         // points through the whole matrix: an infinite or NaN entry gives NaN distances, as in the engine).
         const auto toWorld = [a](f32 out[3], f32 z) {
-            for (s32 k = 0; k < 3; k++) out[k] = a[k][3] + std::fma(a[k][2], z, std::fma(a[k][0], 0.0f, a[k][1] * 0.0f));
+            for (s32 k = 0; k < 3; k++) out[k] = a[k][3] + nn::util::math::fma(a[k][2], z, nn::util::math::fma(a[k][0], 0.0f, a[k][1] * 0.0f));
         };
         f32 eye[3];
         toWorld(eye, 0.0f);
@@ -539,8 +539,8 @@ void ViewMaskCameraPlanes(MaskVolume& q, const MaskCamera& c, f32 far) {
     f32 p[3];
     f32 p2[3];
     for (s32 k = 0; k < 3; k++) {
-        p[k] = a[k][3] + std::fma(a[k][2], s6, std::fma(a[k][0], s1, a[k][1] * s4));
-        p2[k] = a[k][3] + std::fma(a[k][2], s16, std::fma(a[k][0], s2, a[k][1] * s7));
+        p[k] = a[k][3] + nn::util::math::fma(a[k][2], s6, nn::util::math::fma(a[k][0], s1, a[k][1] * s4));
+        p2[k] = a[k][3] + nn::util::math::fma(a[k][2], s16, nn::util::math::fma(a[k][0], s2, a[k][1] * s7));
     }
     PutPlane(q, c, 0, p);
     PutPlane(q, c, 1, p2);
@@ -665,12 +665,12 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
             const f32 z = r->centre.y;
             const f32 cy = (rhi[1] + rlo[1]) * 0.5f;
             const f32 hy = (rhi[1] - rlo[1]) * 0.5f;
-            const f32 depth = std::fma(m[2][2], z, std::fma(m[2][1], cy, std::fma(m[2][0], x, m[2][3])));
+            const f32 depth = nn::util::math::fma(m[2][2], z, nn::util::math::fma(m[2][1], cy, nn::util::math::fma(m[2][0], x, m[2][3])));
             const f32 rad = nn::util::Abs(m[2][0] * h) + nn::util::Abs(m[2][1] * hy) + nn::util::Abs(m[2][2] * h);
             const f32 near = -(depth + rad);
             if (!(mo.minDepth > near)) {
-                const f32 vx = std::fma(m[0][2], z, std::fma(m[0][1], cy, std::fma(m[0][0], x, m[0][3])));
-                const f32 vy = std::fma(m[1][2], z, std::fma(m[1][1], cy, std::fma(m[1][0], x, m[1][3])));
+                const f32 vx = nn::util::math::fma(m[0][2], z, nn::util::math::fma(m[0][1], cy, nn::util::math::fma(m[0][0], x, m[0][3])));
+                const f32 vy = nn::util::math::fma(m[1][2], z, nn::util::math::fma(m[1][1], cy, nn::util::math::fma(m[1][0], x, m[1][3])));
                 u32 res;
                 if (mo.cornerPoints == 1) {
                     const f32 c3[3] = {vx, vy, depth};

@@ -1,7 +1,7 @@
 // Writing an emitter's data for the GPU (Emitter::WriteGpuData): its values, its particles, the list of the live ones
 // and its uniform block.
-#include <cmath>
 
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_EmitterBlockData.h"
@@ -20,7 +20,7 @@ nn::util::Float4 ToPoint(const nn::util::Float4& v) {
 
 // A column of the product of two matrices; the second's columns have three parts
 nn::util::Float4 MultiplyDirection(const nn::util::MatrixColumnMajor4x3f& m, const nn::util::Float4& v) {
-    const auto sum = [&v](f32 a, f32 b, f32 c) { return std::fma(c, v.z, std::fma(b, v.y, a * v.x)); };
+    const auto sum = [&v](f32 a, f32 b, f32 c) { return nn::util::math::fma(c, v.z, nn::util::math::fma(b, v.y, a * v.x)); };
     return {sum(m.c[0].x, m.c[1].x, m.c[2].x), sum(m.c[0].y, m.c[1].y, m.c[2].y), sum(m.c[0].z, m.c[1].z, m.c[2].z),
             sum(m.c[0].w, m.c[1].w, m.c[2].w)};
 }

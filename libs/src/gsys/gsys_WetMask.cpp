@@ -2,7 +2,6 @@
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
-#include <cmath>
 
 #include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_LocalTargets.h"
@@ -13,6 +12,7 @@
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_VfxDraw.h"
+#include "nn/util/util_Math.h"
 #include "nn/vfx/vfx_System.h"
 
 namespace gsys {
@@ -107,27 +107,27 @@ static_assert(sizeof(VolumeValues) == 0x80);
 /// Without a determinant the result stays as it was (mtx34_inverse)
 void Invert(Matrix34& out, const Matrix34& in) {
     const auto& m = in.m;
-    const f32 c0 = std::fma(m[1][1], m[2][2], -(m[1][2] * m[2][1]));
-    const f32 c1 = std::fma(m[2][0], m[1][2], -(m[1][0] * m[2][2]));
-    const f32 c2 = std::fma(m[1][0], m[2][1], -(m[2][0] * m[1][1]));
-    const f32 determinant = std::fma(c2, m[0][2], std::fma(c1, m[0][1], c0 * m[0][0]));
+    const f32 c0 = nn::util::math::fma(m[1][1], m[2][2], -(m[1][2] * m[2][1]));
+    const f32 c1 = nn::util::math::fma(m[2][0], m[1][2], -(m[1][0] * m[2][2]));
+    const f32 c2 = nn::util::math::fma(m[1][0], m[2][1], -(m[2][0] * m[1][1]));
+    const f32 determinant = nn::util::math::fma(c2, m[0][2], nn::util::math::fma(c1, m[0][1], c0 * m[0][0]));
     if (determinant == 0.0f) return;
     const f32 scale = 1.0f / determinant;
     const f32 r00 = scale * c0;
     const f32 r10 = scale * c1;
     const f32 r20 = scale * c2;
-    const f32 r01 = scale * std::fma(m[0][2], m[2][1], -(m[0][1] * m[2][2]));
-    const f32 r11 = scale * std::fma(m[2][2], m[0][0], -(m[0][2] * m[2][0]));
-    const f32 r21 = scale * std::fma(m[2][0], m[0][1], -(m[2][1] * m[0][0]));
-    const f32 r02 = scale * std::fma(m[0][1], m[1][2], -(m[0][2] * m[1][1]));
-    const f32 r12 = scale * std::fma(m[0][2], m[1][0], -(m[1][2] * m[0][0]));
-    const f32 r22 = scale * std::fma(m[1][1], m[0][0], -(m[1][0] * m[0][1]));
+    const f32 r01 = scale * nn::util::math::fma(m[0][2], m[2][1], -(m[0][1] * m[2][2]));
+    const f32 r11 = scale * nn::util::math::fma(m[2][2], m[0][0], -(m[0][2] * m[2][0]));
+    const f32 r21 = scale * nn::util::math::fma(m[2][0], m[0][1], -(m[2][1] * m[0][0]));
+    const f32 r02 = scale * nn::util::math::fma(m[0][1], m[1][2], -(m[0][2] * m[1][1]));
+    const f32 r12 = scale * nn::util::math::fma(m[0][2], m[1][0], -(m[1][2] * m[0][0]));
+    const f32 r22 = scale * nn::util::math::fma(m[1][1], m[0][0], -(m[1][0] * m[0][1]));
     const f32 x = m[0][3], y = m[1][3], z = m[2][3];
     const f32 rows[3][3] = {{r00, r01, r02}, {r10, r11, r12}, {r20, r21, r22}};
     for (s32 i = 0; i < 3; i++) {
         const f32* p = rows[i];
         out.m[i][0] = p[0], out.m[i][1] = p[1], out.m[i][2] = p[2];
-        out.m[i][3] = -std::fma(z, p[2], std::fma(y, p[1], x * p[0]));
+        out.m[i][3] = -nn::util::math::fma(z, p[2], nn::util::math::fma(y, p[1], x * p[0]));
     }
 }
 
@@ -135,7 +135,7 @@ void Multiply(Matrix34& out, const Matrix34& a, const Matrix34& b) {
     for (s32 row = 0; row < 3; row++) {
         for (s32 i = 0; i < 4; i++) {
             f32 sum = i == 3 ? a.m[row][3] : 0.0f;
-            for (s32 k = 0; k < 3; k++) sum = std::fma(b.m[k][i], a.m[row][k], sum);
+            for (s32 k = 0; k < 3; k++) sum = nn::util::math::fma(b.m[k][i], a.m[row][k], sum);
             out.m[row][i] = sum;
         }
     }
@@ -285,7 +285,7 @@ private:
         std::copy(&camera.projection[0][0], &camera.projection[0][0] + 16, &block.projection[0][0]);
         for (s32 i = 0; i < 3; i++) {
             const auto& m = block.view;
-            block.eye[i] = -std::fma(m[2][i], m[2][3], std::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));
+            block.eye[i] = -nn::util::math::fma(m[2][i], m[2][3], nn::util::math::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));
         }
         block.width = size.width;
         block.height = size.height;

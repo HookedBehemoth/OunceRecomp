@@ -1,4 +1,3 @@
-#include <cmath>
 #include <cstring>
 
 #include "gsys/gsys_ModelComponent.h"
@@ -6,6 +5,7 @@
 #include "gsys/gsys_SceneJobs.h"
 #include "gsys/gsys_Water.h"
 #include "nn/os/os_Mutex.h"
+#include "nn/util/util_Math.h"
 
 // The water volumes' frame step: the volumes follow the bodies the physics has for them, or the shapes of their models
 
@@ -17,8 +17,8 @@ constexpr s32 kMaxRays = 0x80;   // a frame's new volumes
 
 /// The height of a box matrix's top
 f32 GetSurface(const nn::util::MatrixRowMajor4x3f& world) {
-    const f32 top = std::fma(world.m[1][1], 0.5f, world.m[1][3]);
-    return std::fma(world.m[1][2] + world.m[1][0], 0.0f, top);
+    const f32 top = nn::util::math::fma(world.m[1][1], 0.5f, world.m[1][3]);
+    return nn::util::math::fma(world.m[1][2] + world.m[1][0], 0.0f, top);
 }
 
 nn::util::Float3 GetPosition(const SceneActor& actor, const SceneModelManager& models) {
@@ -30,7 +30,7 @@ nn::util::Float3 GetPosition(const SceneActor& actor, const SceneModelManager& m
 
 bool Moves(const PhysicsBody& body) {
     const nn::util::Float3& v = body.velocity;
-    const f32 speed = std::fma(v.z, v.z, std::fma(v.y, v.y, v.x * v.x));
+    const f32 speed = nn::util::math::fma(v.z, v.z, nn::util::math::fma(v.y, v.y, v.x * v.x));
     return speed > 0.0f || (body.flags & PhysicsBody::Flag_Unk26) != 0 || (body.flags & PhysicsBody::Flag_Unk10) == 0;
 }
 

@@ -1,10 +1,10 @@
 // The shadow module's projection shadows: their set-up, animation and matrices, the shadow mask's presets and the
 // environment objects the module's parameters name.
-#include <cmath>
 #include <cstring>
 
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_SunShadow.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Memory.h"
 #include "sead/sead_Vector.h"
 
@@ -20,7 +20,7 @@ nn::util::Float4 MultiplyRow(const f32 (&row)[4], const nn::util::MatrixRowMajor
     f32 result[4];
     for (int c = 0; c < 4; ++c) {
         result[c] = row[0] * matrix.m[0][c];
-        for (int k = 1; k < 4; ++k) result[c] = std::fma(matrix.m[k][c], row[k], result[c]);
+        for (int k = 1; k < 4; ++k) result[c] = nn::util::math::fma(matrix.m[k][c], row[k], result[c]);
     }
     return {result[0], result[1], result[2], result[3]};
 }
@@ -65,19 +65,19 @@ void ProjectionShadow::UpdateBiasMatrix() {
     // A turn about x, y and z; the picture is only turned about its centre (z). The zeros keep the engine's signs
     const f32 angle = biasRotate.ref() + rotation;
     constexpr f32 sinX = 0.0f, sinY = 0.0f, cosX = 1.0f, cosY = 1.0f;
-    const f32 sinZ = std::sin(angle);
-    const f32 cosZ = std::cos(angle);
+    const f32 sinZ = nn::util::math::sin(angle);
+    const f32 cosZ = nn::util::math::cos(angle);
     const f32 scaleX = 0.5f / biasScale.ref().x;
     const f32 scaleY = -0.5f / biasScale.ref().y;
 
     biasMatrix.m[0][0] = cosZ * cosY * scaleX;
-    biasMatrix.m[0][1] = std::fma(sinX * sinY, cosZ, -(cosX * sinZ)) * scaleY;
-    biasMatrix.m[0][2] = std::fma(cosX * cosZ, sinY, sinX * sinZ);
+    biasMatrix.m[0][1] = nn::util::math::fma(sinX * sinY, cosZ, -(cosX * sinZ)) * scaleY;
+    biasMatrix.m[0][2] = nn::util::math::fma(cosX * cosZ, sinY, sinX * sinZ);
     biasMatrix.m[0][3] = biasTrans.ref().x + 0.5f + scroll.x + swing.x;
 
     biasMatrix.m[1][0] = sinZ * cosY * scaleX;
-    biasMatrix.m[1][1] = std::fma(sinX * sinY, sinZ, cosX * cosZ) * scaleY;
-    biasMatrix.m[1][2] = std::fma(cosX * sinZ, sinY, -(cosZ * sinX));
+    biasMatrix.m[1][1] = nn::util::math::fma(sinX * sinY, sinZ, cosX * cosZ) * scaleY;
+    biasMatrix.m[1][2] = nn::util::math::fma(cosX * sinZ, sinY, -(cosZ * sinX));
     biasMatrix.m[1][3] = biasTrans.ref().y + 0.5f + scroll.y + swing.y;
 
     biasMatrix.m[2][0] = -(sinY * scaleX);
@@ -97,11 +97,11 @@ void ProjectionShadow::Animate(f32 frames) {
 
     if (animSwingCycleX.ref() >= 2) {
         swingAngle.x = frames * kTwoPi / static_cast<f32>(animSwingCycleX.ref()) + swingAngle.x;
-        swing.x = animSwingAmplitude.ref().x * std::cos(swingAngle.x);
+        swing.x = animSwingAmplitude.ref().x * nn::util::math::cos(swingAngle.x);
     }
     if (animSwingCycleY.ref() >= 2) {
         swingAngle.y = frames * kTwoPi / static_cast<f32>(animSwingCycleY.ref()) + swingAngle.y;
-        swing.y = animSwingAmplitude.ref().y * std::sin(swingAngle.y);
+        swing.y = animSwingAmplitude.ref().y * nn::util::math::sin(swingAngle.y);
     }
     UpdateBiasMatrix();
 }

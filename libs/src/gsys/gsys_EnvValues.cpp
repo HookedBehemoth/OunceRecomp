@@ -1,9 +1,8 @@
 #include "gsys/gsys_EnvValues.h"
 
-#include <cmath>
-
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -14,23 +13,23 @@ constexpr f32 Log2PerLog = 1.442695f;   // 1 / ln 2
 constexpr f32 BlendPower = 0.01f;
 
 f32 BlendLog(f32 previous, f32 next, f32 blend) {
-    const f32 from = std::log(std::fmax(previous, MinValue)) * Log2PerLog;
-    const f32 to = std::log(std::fmax(next, MinValue)) * Log2PerLog;
-    return std::exp2(from + (to - from) * blend);
+    const f32 from = nn::util::math::log(nn::util::math::fmax(previous, MinValue)) * Log2PerLog;
+    const f32 to = nn::util::math::log(nn::util::math::fmax(next, MinValue)) * Log2PerLog;
+    return nn::util::math::exp2(from + (to - from) * blend);
 }
 
 f32 BlendPowers(f32 previous, f32 next, f32 blend) {
     const f32 low = previous < next ? previous : next;
     const f32 high = previous > next ? previous : next;
-    if (!(std::fabs(low - high) > MinValue)) return next;
+    if (!(nn::util::math::fabs(low - high) > MinValue)) return next;
     const f32 range = high - low;
-    const f32 from = std::pow((previous - low) / range, BlendPower);
-    const f32 to = std::pow((next - low) / range, BlendPower);
-    return low + range * std::pow(from + (to - from) * blend, 100.0f);
+    const f32 from = nn::util::math::pow((previous - low) / range, BlendPower);
+    const f32 to = nn::util::math::pow((next - low) / range, BlendPower);
+    return low + range * nn::util::math::pow(from + (to - from) * blend, 100.0f);
 }
 
 f32 ValueOrOne(f32 value) {
-    return std::isnan(value) ? 1.0f : value;
+    return nn::util::math::isnan(value) ? 1.0f : value;
 }
 
 }  // namespace

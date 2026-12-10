@@ -5,13 +5,13 @@
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_NoiseTexture.h"
 
-#include <cmath>
 #include <cstring>
 
 #include "agl/agl_LocalTargets.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_VfxDraw.h"
+#include "nn/util/util_Math.h"
 #include "nn/vfx/vfx_Renderer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "sead/sead_Camera.h"
@@ -77,7 +77,7 @@ void DrawEmitters(agl::DrawHolder& holder, u32 viewSlot, const RmViewRecord& vie
     const auto& device = projection.GetDeviceProjectionMatrix(agl::GetGraphicsDepthMode());
     std::memcpy(block.projection, &device, sizeof block.projection);
     const auto& m = block.view;
-    for (s32 i = 0; i < 3; i++) block.eye[i] = std::fma(-m[2][i], m[2][3], -std::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));   // (a zero's sign is the game's)
+    for (s32 i = 0; i < 3; i++) block.eye[i] = nn::util::math::fma(-m[2][i], m[2][3], -nn::util::math::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));   // (a zero's sign is the game's)
     block.width = area.pixels;
     block.height = area.pixels;
     block.nearPlane = projection.GetNear();

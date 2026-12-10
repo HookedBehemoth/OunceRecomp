@@ -1,8 +1,8 @@
 #include "nn/vfx/vfx_StatefulModules.h"
 
-#include <cmath>
 #include <string>
 
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Trigonometric.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
@@ -189,8 +189,8 @@ f32 GpuNoiseModule::CalcWaveSum(f32 phase, f32 frequency) const {
     f32 s[4];
     for (s32 i = 0; i < 4; ++i) s[i] = Sin(angle / *m_pWaveCycleRates[i]);
     // (fused from the first)
-    const f32 sum = std::fma(s[3], *m_pWaveAddParams[3],
-                             std::fma(s[2], *m_pWaveAddParams[2], std::fma(s[1], *m_pWaveAddParams[1], *m_pWaveAddParams[0] * s[0])));
+    const f32 sum = nn::util::math::fma(s[3], *m_pWaveAddParams[3],
+                             nn::util::math::fma(s[2], *m_pWaveAddParams[2], nn::util::math::fma(s[1], *m_pWaveAddParams[1], *m_pWaveAddParams[0] * s[0])));
     return sum;
 }
 
@@ -204,8 +204,8 @@ void GpuNoiseModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, Par
     f32 age = time - particle.pLifeSlot->birthTime;
     if (m_IsAirResistanceEnabled == 1) {
         const f32 air = *m_pAirResistance;
-        const f32 damping = std::fma(1.0f - air, 1.0f - step, air);
-        if (damping != 1.0f) age = (1.0f - std::pow(damping, age)) / (1.0f - damping);
+        const f32 damping = nn::util::math::fma(1.0f - air, 1.0f - step, air);
+        if (damping != 1.0f) age = (1.0f - nn::util::math::pow(damping, age)) / (1.0f - damping);
     }
     const f32 period = static_cast<f32>(m_FundamentalPeriod);
     const f32 random[3] = {slot.random0, slot.random1, slot.random2};
@@ -218,14 +218,14 @@ void GpuNoiseModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, Par
         const f32 shift = speedPeriods * time - spread;
         const f32 frequency = 6.2831855f / period;
         for (s32 axis = 0; axis < 3; ++axis) {
-            const f32 start = std::fma(spread + spread, random[axis], AxisPhases[axis] * period + shift);
+            const f32 start = nn::util::math::fma(spread + spread, random[axis], AxisPhases[axis] * period + shift);
             const f32 phase = age + start;
             if (m_IsRandomDetailedOptionEnabled == 1) {
                 delta[axis] = (CalcWaveSum(speedStep + (step + phase), frequency) - CalcWaveSum(phase, frequency)) -
                               (CalcWaveSum(speedStep + start, frequency) - CalcWaveSum(start, frequency));
             } else {
                 const f32 from = frequency * phase;
-                const f32 to = speedStep * frequency + std::fma(step, frequency, from);
+                const f32 to = speedStep * frequency + nn::util::math::fma(step, frequency, from);
                 const f32 startFrom = frequency * start;
                 const f32 startTo = speedStep * frequency + startFrom;
                 // the engine passes the second wave's rate to the last three
@@ -243,13 +243,13 @@ void GpuNoiseModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, Par
                 delta[axis] = CalcWaveSum(step + phase, frequency) - CalcWaveSum(phase, frequency);
             } else {
                 const f32 from = frequency * phase;
-                delta[axis] = CalcFixedWavesStep(from, std::fma(step, frequency, from));
+                delta[axis] = CalcFixedWavesStep(from, nn::util::math::fma(step, frequency, from));
             }
         }
     }
-    const nn::util::Float3 position{std::fma(delta[0], strength.x, slot.position.x),
-                                    std::fma(delta[1], strength.y, slot.position.y),
-                                    std::fma(delta[2], strength.z, slot.position.z)};
+    const nn::util::Float3 position{nn::util::math::fma(delta[0], strength.x, slot.position.x),
+                                    nn::util::math::fma(delta[1], strength.y, slot.position.y),
+                                    nn::util::math::fma(delta[2], strength.z, slot.position.z)};
     particle.SetFloat3(info.pEmitter->GetPositionAttribute(), position);
 }
 

@@ -4,14 +4,15 @@
 #include "gsys/gsys_VfxEmissionSettings.h"
 
 #include <bit>
-#include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <memory>
 
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/util/util_Hash.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
@@ -310,7 +311,7 @@ static_assert(sizeof(EmissionSettingsModule) == 0xe8);
 bool EmissionSettingsModule::PutOnGround(nn::vfx::ParticleAccessor& particle, const nn::vfx::Emitter& emitter) {
     const nn::util::Float3 local = ReadParticleFloat3(particle, emitter.GetPositionAttribute());
     const nn::util::Float3 world = Transform(emitter.CalcParticleEmitterMatrix(particle), local);
-    if (!(std::fabs(world.x) < 5000.0f && std::fabs(world.z) < 4000.0f)) return false;   // g_83e60fec, 4000
+    if (!(nn::util::math::fabs(world.x) < 5000.0f && nn::util::math::fabs(world.z) < 4000.0f)) return false;   // g_83e60fec, 4000
 
     RayQuery ray(kLayerCharacter, IsSet(m_pIgnoreWater) ? kMaskGroundNoWater : kMaskGround,
                  {world.x, world.y + 1.0f, world.z}, {world.x, world.y + -600.0f, world.z});
@@ -364,15 +365,15 @@ void EmissionSettingsModule::InheritActorVelocity(nn::vfx::ParticleAccessor& par
 
     nn::util::Float3 actor = *reinterpret_cast<const nn::util::Float3*>(pProc + 0x388);
     const f32 limit = *m_pInheritSpeedLimit;
-    const f32 length = std::sqrt(actor.x * actor.x + actor.y * actor.y + actor.z * actor.z);
+    const f32 length = nn::util::math::sqrt(actor.x * actor.x + actor.y * actor.y + actor.z * actor.z);
     if (limit < length) {
         nn::util::Float3 unit{};
         if (length <= std::bit_cast<f32>(0x29a00000u)) {   // g_83e604ac
             unit = {0.0f, 0.0f, 0.0f};
-        } else if (length == INFINITY) {
+        } else if (length == std::numeric_limits<f32>::infinity()) {
             const f32 s = std::bit_cast<f32>(0x1f139a6au);   // g_83e60ccc
             const nn::util::Float3 small = {actor.x * s, actor.y * s, actor.z * s};
-            const f32 inverse = 1.0f / std::sqrt(small.x * small.x + small.y * small.y + small.z * small.z);
+            const f32 inverse = 1.0f / nn::util::math::sqrt(small.x * small.x + small.y * small.y + small.z * small.z);
             unit = {inverse * small.x, inverse * small.y, inverse * small.z};
         } else {
             const f32 inverse = 1.0f / length;

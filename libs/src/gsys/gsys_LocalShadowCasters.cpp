@@ -1,7 +1,7 @@
-#include <cmath>
 
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_ShapeCull.h"
+#include "nn/util/util_Math.h"
 
 // model_mgr_shadow_lists_submit and the casters' lists it fills (model_lds_casters_add_a / _b,
 // model_scene_b08_shapes_add); cull_cpu_shapes inlines the same code as its region F.
@@ -14,15 +14,15 @@ constexpr u32 kAllPasses = 0xffffffffu;   // a list record's pass mask
 
 /// The smaller of two floats, NaN when either is (the box tests' vector minimum)
 f32 MinOrNan(f32 a, f32 b) {
-    if (std::isnan(a)) return a;
-    if (std::isnan(b)) return b;
+    if (nn::util::math::isnan(a)) return a;
+    if (nn::util::math::isnan(b)) return b;
     return b < a ? b : a;
 }
 
 /// The larger of two floats, NaN when either is (the plane tests' vector maximum)
 f32 MaxOrNan(f32 a, f32 b) {
-    if (std::isnan(a)) return a;
-    if (std::isnan(b)) return b;
+    if (nn::util::math::isnan(a)) return a;
+    if (nn::util::math::isnan(b)) return b;
     return b > a ? b : a;
 }
 

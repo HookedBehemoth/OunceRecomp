@@ -3,12 +3,12 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cmath>
 #include <iterator>
 #include <limits>
 
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_VfxCallback.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
 
@@ -94,9 +94,9 @@ void UpdateClockAndWind(EnvVolumeFog& fog) {
     fog.clock += step;
     const VfxGsysState& vfx = *static_cast<const VfxGsysState*>(hr_pVfxGsys);
     const f32 distance = vfx.unk46c * step;
-    fog.wind.x = std::fma(distance, vfx.unk478.x, fog.wind.x);
-    fog.wind.y = std::fma(distance, vfx.unk478.y, fog.wind.y);
-    fog.wind.z = std::fma(distance, vfx.unk478.z, fog.wind.z);
+    fog.wind.x = nn::util::math::fma(distance, vfx.unk478.x, fog.wind.x);
+    fog.wind.y = nn::util::math::fma(distance, vfx.unk478.y, fog.wind.y);
+    fog.wind.z = nn::util::math::fma(distance, vfx.unk478.z, fog.wind.z);
 }
 
 // The camera
@@ -126,7 +126,7 @@ bool UpdateCamera(EnvVolumeFog& fog, VolumeFogSceneContext& context, const EnvCa
     const f32 x = previousWorld.m[0][3] - world.m[0][3];
     const f32 y = previousWorld.m[1][3] - world.m[1][3];
     const f32 z = previousWorld.m[2][3] - world.m[2][3];
-    return std::sqrt(x * x + y * y + z * z) > CameraJump;
+    return nn::util::math::sqrt(x * x + y * y + z * z) > CameraJump;
 }
 
 // The distances
@@ -144,11 +144,11 @@ void UpdateZPower(EnvVolumeFog& fog, const RmScene& scene) {
                                          [&](const auto& word) { return word.value < fog.unk1264; });
     fog.nearRatio = static_cast<f32>(nearCount) * (1.0f / RmCascadeRecord::FogWordCount);
     const f32 change = fog.zPowerSpeed * GetFrameUnk08();
-    fog.unk11a8 = fog.nearRatio <= fog.unk1260 ? std::fmax(fog.unk11a8 - change, 0.5f) : std::fmin(fog.unk11a8 + change, 1.0f);
+    fog.unk11a8 = fog.nearRatio <= fog.unk1260 ? nn::util::math::fmax(fog.unk11a8 - change, 0.5f) : nn::util::math::fmin(fog.unk11a8 + change, 1.0f);
 }
 
 void SetDistances(EnvVolumeFog& fog, VolumeFogSceneContext& context) {
-    fog.unk1258 = std::fmax(fog.unk1258, 0.01f);
+    fog.unk1258 = nn::util::math::fmax(fog.unk1258, 0.01f);
     context.startDistance = fog.unk1258;
     context.endDistance = fog.unk125c;
     context.clock = fog.clock;
@@ -160,7 +160,7 @@ void SetDistances(EnvVolumeFog& fog, VolumeFogSceneContext& context) {
 Float3 Normalize(Float3 v) {
     constexpr f32 ShortestLength = 9.094947e-14f;
     constexpr f32 OverflowScale = 3.1298223e-20f;
-    const auto length = [](const Float3& a) { return std::sqrt(std::fma(a.z, a.z, std::fma(a.y, a.y, a.x * a.x))); };
+    const auto length = [](const Float3& a) { return nn::util::math::sqrt(nn::util::math::fma(a.z, a.z, nn::util::math::fma(a.y, a.y, a.x * a.x))); };
     f32 size = length(v);
     if (size <= ShortestLength) return {0.0f, 0.0f, 0.0f};
     if (size == std::numeric_limits<f32>::infinity()) {
@@ -194,8 +194,8 @@ bool UpdateModeValues(EnvVolumeFog& fog) {
 
 void UpdateExposure(EnvVolumeFog& fog, const RmScene& scene, f32 intensity) {
     fog.ev = scene.ev;
-    const f32 evRatio = std::exp2(fog.previousEv - fog.ev);
-    fog.lightScale = std::exp2(fog.ev) * intensity;
+    const f32 evRatio = nn::util::math::exp2(fog.previousEv - fog.ev);
+    fog.lightScale = nn::util::math::exp2(fog.ev) * intensity;
     fog.exposureRatio = 1.0f;
     if (fog.lightScale > BrightLight && fog.previousLightScale > BrightLight) {
         fog.exposureRatio = evRatio * fog.lightScale / fog.previousLightScale;

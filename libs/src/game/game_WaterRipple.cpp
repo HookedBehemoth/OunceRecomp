@@ -1,7 +1,6 @@
 #include "game/game_WaterRipple.h"
 #include "nn/util/util_MinMax.h"
 
-#include <cmath>
 #include <limits>
 
 #include "engine/engine_Calls.h"
@@ -10,6 +9,7 @@
 #include "gsys/gsys_PushQueues.h"
 #include "gsys/gsys_SceneJobs.h"
 #include "nn/os/os_Mutex.h"
+#include "nn/util/util_Math.h"
 
 namespace game {
 
@@ -69,25 +69,25 @@ nn::util::Float3 ScaleVec(const nn::util::Float3& v, f32 s) { return {v.x * s, v
 
 nn::util::Float3 TransformPoint(const nn::util::MatrixRowMajor4x3f& m, const nn::util::Float3& p) {
     return {
-        std::fma(p.z, m.m[0][2], std::fma(p.y, m.m[0][1], std::fma(p.x, m.m[0][0], m.m[0][3]))),
-        std::fma(p.z, m.m[1][2], std::fma(p.y, m.m[1][1], std::fma(p.x, m.m[1][0], m.m[1][3]))),
-        std::fma(p.z, m.m[2][2], std::fma(p.y, m.m[2][1], std::fma(p.x, m.m[2][0], m.m[2][3]))),
+        nn::util::math::fma(p.z, m.m[0][2], nn::util::math::fma(p.y, m.m[0][1], nn::util::math::fma(p.x, m.m[0][0], m.m[0][3]))),
+        nn::util::math::fma(p.z, m.m[1][2], nn::util::math::fma(p.y, m.m[1][1], nn::util::math::fma(p.x, m.m[1][0], m.m[1][3]))),
+        nn::util::math::fma(p.z, m.m[2][2], nn::util::math::fma(p.y, m.m[2][1], nn::util::math::fma(p.x, m.m[2][0], m.m[2][3]))),
     };
 }
 
 /// The point through the matrix, its terms added x, z, y (the sphere's and the box's order)
 nn::util::Float3 TransformPointXZY(const nn::util::MatrixRowMajor4x3f& m, const nn::util::Float3& p) {
     return {
-        std::fma(p.y, m.m[0][1], std::fma(p.z, m.m[0][2], std::fma(p.x, m.m[0][0], m.m[0][3]))),
-        std::fma(p.y, m.m[1][1], std::fma(p.z, m.m[1][2], std::fma(p.x, m.m[1][0], m.m[1][3]))),
-        std::fma(p.y, m.m[2][1], std::fma(p.z, m.m[2][2], std::fma(p.x, m.m[2][0], m.m[2][3]))),
+        nn::util::math::fma(p.y, m.m[0][1], nn::util::math::fma(p.z, m.m[0][2], nn::util::math::fma(p.x, m.m[0][0], m.m[0][3]))),
+        nn::util::math::fma(p.y, m.m[1][1], nn::util::math::fma(p.z, m.m[1][2], nn::util::math::fma(p.x, m.m[1][0], m.m[1][3]))),
+        nn::util::math::fma(p.y, m.m[2][1], nn::util::math::fma(p.z, m.m[2][2], nn::util::math::fma(p.x, m.m[2][0], m.m[2][3]))),
     };
 }
 
-f32 Length(const nn::util::Float3& v) { return std::sqrt(std::fma(v.z, v.z, std::fma(v.y, v.y, v.x * v.x))); }
+f32 Length(const nn::util::Float3& v) { return nn::util::math::sqrt(nn::util::math::fma(v.z, v.z, nn::util::math::fma(v.y, v.y, v.x * v.x))); }
 
 /// The length in the horizontal plane
-f32 LengthXZ(f32 x, f32 z) { return std::sqrt(std::fma(z, z, x * x)); }
+f32 LengthXZ(f32 x, f32 z) { return nn::util::math::sqrt(nn::util::math::fma(z, z, x * x)); }
 
 /// math_vec3_normalize: zero for (almost) no length; an infinite length scaled down first
 nn::util::Float3 Normalize(nn::util::Float3 v) {
@@ -106,7 +106,7 @@ nn::util::Float3 Normalize(nn::util::Float3 v) {
 f32 ClampSphereRadius(f32 r, f32 minRadius) {
     f32 clamped = r < minRadius ? minRadius : r;
     if (clamped > kMaxSphereRadius) clamped = kMaxSphereRadius;
-    if (!std::isfinite(clamped)) clamped = 1.0f;
+    if (!nn::util::math::isfinite(clamped)) clamped = 1.0f;
     return clamped;
 }
 
@@ -124,7 +124,7 @@ nn::util::Float3 CalcBoxHalfExtents(const BoxColliderShape& shape) {
 
 f32 BoxColliderShape::CalcDefaultRadius() const {
     const f32 raw = pointB.x;
-    const f32 scaled = std::fabs(raw - GetBoxTolerance()) <= kBoxToleranceEpsilon ? raw : raw * scale;
+    const f32 scaled = nn::util::math::fabs(raw - GetBoxTolerance()) <= kBoxToleranceEpsilon ? raw : raw * scale;
     return ClampSphereRadius(scaled, GetMinSphereRadius());
 }
 
@@ -207,7 +207,7 @@ void AtkRippleTracker::Update() {
         if (gsys::RmScene* pScene = GetCurrentScene()) {
             if (pScene->pFluid != nullptr && pScene->pFluid->enabled == 1) {
                 gsys::PushFluidCollider(*pScene->pFluid, midStart, midEnd, fluidVelocity, false,
-                                        std::fmax(avgRadius, kMinFluidColliderRadius));
+                                        nn::util::math::fmax(avgRadius, kMinFluidColliderRadius));
             }
             if (pScene->pWaterSurface != nullptr) {
                 const nn::util::Float3 waterDir = Normalize({dir.x, 0.0f, dir.z});

@@ -1,10 +1,10 @@
 #include "gsys/gsys_ShapeCull.h"
 #include "gsys/gsys_ModelInstance.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
+#include "nn/util/util_Math.h"
 
 #include <cfloat>
 
-#include <cmath>
 #include <cstdint>
 #include <cstring>
 
@@ -39,7 +39,7 @@ f32 MaxColumnLength(const f32* pM) {
         const f32 q = pCol[0] * pCol[0] + pCol[1] * pCol[1] + pCol[2] * pCol[2];
         if (q > best) best = q;
     }
-    return std::sqrt(best);
+    return nn::util::math::sqrt(best);
 }
 
 // ---- Region A helpers -------------------------------------------------------
@@ -259,7 +259,7 @@ void UpdateInstanceSet(CullModelUnit& model, ModelInstanceSet& X, const nn::g3d:
             const nn::util::Float3 center = X.bounds.GetCenter();
             const nn::util::Float3 size = X.bounds.GetSize();
             X.sphere[0] = center.x, X.sphere[1] = center.y, X.sphere[2] = center.z;
-            X.sphere[3] = std::sqrt(size.x * size.x + size.y * size.y + size.z * size.z) * 0.5f;
+            X.sphere[3] = nn::util::math::sqrt(size.x * size.x + size.y * size.y + size.z * size.z) * 0.5f;
         }
     }
     const u32 b = X.flags;
@@ -457,7 +457,7 @@ void MergeShapeSphere(ShapeSphere& out, const ShapeSphere& a, const ShapeSphere&
         CopySphere(out, ar > br ? a : b);
         return;
     }
-    f32 s0 = 1.0f / std::sqrt(dd);
+    f32 s0 = 1.0f / nn::util::math::sqrt(dd);
     const f32 ar2 = a.radius;
     f32 s2 = ar2 + b.radius;
     s0 = dd * s0;

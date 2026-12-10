@@ -1,6 +1,6 @@
-#include <cmath>
 
 #include "nn/util/util_Hash.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/vfx/vfx_Renderer.h"
 
@@ -37,7 +37,7 @@ void ViewParam::Build(s32 width, s32 height, const nn::util::MatrixColumnMajor4x
     if (lengthSquared == 0.0f) {
         viewDirection = {0.0f, 0.0f, 0.0f};
     } else {
-        const f32 inverseLength = 1.0f / std::sqrt(lengthSquared);
+        const f32 inverseLength = 1.0f / nn::util::math::sqrt(lengthSquared);
         viewDirection = {dirX * inverseLength, dirY * inverseLength, dirZ * inverseLength};
     }
 

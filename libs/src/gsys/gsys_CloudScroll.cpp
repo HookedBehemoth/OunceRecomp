@@ -1,7 +1,6 @@
 #include "gsys/gsys_CloudScroll.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
-
-#include <cmath>
 
 #include "sead/sead_Random.h"
 
@@ -15,7 +14,7 @@ constexpr f32 kTwoPi = 6.2831855f;
 constexpr f32 kInverseTwoPi = 0.15915494f;
 
 f32 Fraction(f32 x) {
-    return x - std::floor(x);
+    return x - nn::util::math::floor(x);
 }
 
 }  // namespace
@@ -45,7 +44,7 @@ void CloudScroll::Update(const CloudWind& frameWind) {
         layer.scrollSpeed = scrollSpeed;
         layer.phaseSpeed = phaseSpeed;
         const f32 phase = layer.phase + layer.pOwner->pParam->GetPhaseSpeed() * (frameWind.frames * phaseSpeed);
-        layer.phase = phase - kTwoPi * std::floor(phase * kInverseTwoPi);
+        layer.phase = phase - kTwoPi * nn::util::math::floor(phase * kInverseTwoPi);
     }
 }
 

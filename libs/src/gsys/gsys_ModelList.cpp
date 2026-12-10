@@ -1,9 +1,9 @@
 #include <bit>
-#include <cmath>
 
 #include "gsys/gsys_ModelActorInfo.h"
 #include "gsys/gsys_ModelComponent.h"
 #include "gsys/gsys_ShapeCull.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 #include "nn/util/util_Vector.h"
 
@@ -115,7 +115,7 @@ void CalcModelPoint(const ModelList& list, f32 out[4]) {
         }
         nn::util::Float3 direction{out[0] - sphere[0], out[1] - sphere[1], out[2] - sphere[2]};
         const f32 distance = nn::util::VectorNormalize(&direction, direction);
-        if (distance < std::fabs(radius - otherRadius)) {
+        if (distance < nn::util::math::fabs(radius - otherRadius)) {
             // one sphere holds the other
             if (radius < otherRadius) {
                 for (s32 k = 0; k < 4; ++k) out[k] = sphere[k];
@@ -175,7 +175,7 @@ void SetModelActorInfo(PassUnit& unit) {
             const f32 half = (pValues->boxMax[i] - pValues->boxMin[i]) * 0.5f;
             lengthSquared += half * half;
         }
-        if (lengthSquared > 0.0f) info.halfDiagonal = std::sqrt(lengthSquared);
+        if (lengthSquared > 0.0f) info.halfDiagonal = nn::util::math::sqrt(lengthSquared);
     }
 
     info.flags |= ModelInfoFlag::LodTables;

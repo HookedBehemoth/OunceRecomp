@@ -1,7 +1,6 @@
 #include "gsys/gsys_PushQueues.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
-
-#include <cmath>
 
 #include "gsys/gsys_Water.h"
 
@@ -34,7 +33,7 @@ f32 CalcHeightRatio(const WaterSurfaceRecord& record, f32 pushHeight) {
     f32 ratio;
     if (record.hasHeight == 1) {
         const f32 above = height - pushHeight;
-        ratio = height > pushHeight ? std::fma(above, kAboveScale, kFade) : above + kFade;
+        ratio = height > pushHeight ? nn::util::math::fma(above, kAboveScale, kFade) : above + kFade;
     } else if (pushHeight < height) {
         ratio = (kFadeBelow - height) + pushHeight;
     } else {
@@ -118,7 +117,7 @@ void WaterPushes::PushSplash(const nn::util::Float3& pos, const nn::util::Float3
     constexpr f32 kCellsPerUnit = 16.0f;
     if (isOn != 1) return;
     const WaterSurfaceRecord& record = pRecords[0];
-    if (std::fabs(pos.x - record.centre.x) > kMaxDistance || std::fabs(pos.z - record.centre.z) > kMaxDistance) return;
+    if (nn::util::math::fabs(pos.x - record.centre.x) > kMaxDistance || nn::util::math::fabs(pos.z - record.centre.z) > kMaxDistance) return;
 
     WaterPushQueue& queue = queues[1];
     WaterPush* pPush = queue.unused.Take();

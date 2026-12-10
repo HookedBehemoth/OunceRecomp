@@ -1,9 +1,9 @@
 #pragma once
 
 // The engine's vector normalisation: the refined reciprocal square root estimate, never 1 / sqrt
-#include <cmath>
 
 #include "nn/util/util_Arithmetic.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Matrix.h"
 
@@ -22,7 +22,7 @@ inline nn::util::Float3 NormalizeEst(const nn::util::Float3& v) { return Normali
 
 // a × b lane by lane, the second product fused: fma(-a.zxy, b.yzx, a.yzx * b.zxy)
 inline nn::util::Float3 CrossFused(const nn::util::Float3& a, const nn::util::Float3& b) {
-    return {std::fma(-a.z, b.y, a.y * b.z), std::fma(-a.x, b.z, a.z * b.x), std::fma(-a.y, b.x, a.x * b.y)};
+    return {nn::util::math::fma(-a.z, b.y, a.y * b.z), nn::util::math::fma(-a.x, b.z, a.z * b.x), nn::util::math::fma(-a.y, b.x, a.x * b.y)};
 }
 
 inline nn::util::Float3 ScaleBy(f32 s, const nn::util::Float3& v) { return {s * v.x, s * v.y, s * v.z}; }
@@ -49,9 +49,9 @@ inline nn::util::Float3 TransformInverse(const nn::util::MatrixColumnMajor4x3f& 
         inverse[2] = ScaleBy(r, CrossFused(row0, row1));
     }
     const auto lane = [&](f32 i0, f32 i1, f32 i2) {
-        const f32 t = kind == InverseKind::Set ? std::fma(-0.0f, i2, std::fma(-0.0f, i1, i0 * -0.0f))
-                                               : std::fma(-i2, 0.0f, std::fma(-i1, 0.0f, -i0 * 0.0f));
-        return std::fma(i2, v.z, std::fma(i1, v.y, i0 * v.x)) + t;
+        const f32 t = kind == InverseKind::Set ? nn::util::math::fma(-0.0f, i2, nn::util::math::fma(-0.0f, i1, i0 * -0.0f))
+                                               : nn::util::math::fma(-i2, 0.0f, nn::util::math::fma(-i1, 0.0f, -i0 * 0.0f));
+        return nn::util::math::fma(i2, v.z, nn::util::math::fma(i1, v.y, i0 * v.x)) + t;
     };
     return {lane(inverse[0].x, inverse[1].x, inverse[2].x), lane(inverse[0].y, inverse[1].y, inverse[2].y),
             lane(inverse[0].z, inverse[1].z, inverse[2].z)};

@@ -1,6 +1,5 @@
 #include "gsys/gsys_DrawList.h"
-
-#include <cmath>
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -144,8 +143,8 @@ void UpdateSubmeshWorldBoxes(sead::CullBox* pWorldBoxes,
         // extent as the absolute matrix times the half extent.
         for (s32 i = 0; i < 4; ++i) {
             c[i] = m[i] * b.center.x + m[4 + i] * b.center.y + m[8 + i] * b.center.z + m[12 + i];
-            e[i] = std::fabs(m[i]) * b.halfExtent.x + std::fabs(m[4 + i]) * b.halfExtent.y +
-                   std::fabs(m[8 + i]) * b.halfExtent.z;
+            e[i] = nn::util::math::fabs(m[i]) * b.halfExtent.x + nn::util::math::fabs(m[4 + i]) * b.halfExtent.y +
+                   nn::util::math::fabs(m[8 + i]) * b.halfExtent.z;
         }
         pOut[j].min = {c[0] - e[0], c[1] - e[1], c[2] - e[2], c[3] - e[3]};
         pOut[j].max = {c[0] + e[0], c[1] + e[1], c[2] + e[2], c[3] + e[3]};

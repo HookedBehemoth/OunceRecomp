@@ -1,6 +1,6 @@
-#include <cmath>
 
 #include "agl/agl_TexResMgr.h"
+#include "nn/util/util_Math.h"
 
 namespace agl {
 
@@ -213,13 +213,13 @@ struct FloatFrames {
 struct FixedFrames {
     using Key = s16;
     static constexpr f32 Scale = 32.0f;
-    s32 FromFrame(f32 frame) const { return static_cast<s32>(std::floor(frame * Scale)); }
+    s32 FromFrame(f32 frame) const { return static_cast<s32>(nn::util::math::floor(frame * Scale)); }
     f32 ToFrame(s16 key) const { return static_cast<f32>(key) / Scale; }
 };
 
 struct ByteFrames {
     using Key = u8;
-    u32 FromFrame(f32 frame) const { return static_cast<u32>(static_cast<s32>(std::floor(frame))); }   // (below 0: behind every key)
+    u32 FromFrame(f32 frame) const { return static_cast<u32>(static_cast<s32>(nn::util::math::floor(frame))); }   // (below 0: behind every key)
     f32 ToFrame(u8 key) const { return static_cast<f32>(key); }
 };
 
@@ -229,7 +229,7 @@ struct ScaledFrames {
     using Key = T;
     const ResAnimCurve& curve;
     u32 FromFrame(f32 frame) const {   // (below 0: behind every key)
-        return static_cast<u32>(static_cast<s32>(std::floor((frame - curve.startFrame) / curve.frameScale)));
+        return static_cast<u32>(static_cast<s32>(nn::util::math::floor((frame - curve.startFrame) / curve.frameScale)));
     }
     f32 ToFrame(T key) const { return curve.startFrame + curve.frameScale * static_cast<f32>(key); }
 };

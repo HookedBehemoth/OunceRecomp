@@ -1,9 +1,9 @@
 // The weather and the time's frame.
 #include <algorithm>
-#include <cmath>
 #include <iterator>
 
 #include "gsys/gsys_WorldEnv.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 namespace gsys {
@@ -14,7 +14,7 @@ constexpr f32 LeastExposure = 0.0001f;
 constexpr f32 SkippedStep = 1.0f / 60.0f;   // a frame, while the time goes fast
 
 f32 CalcExposureScale(f32 ev) {
-    return 1.0f / nn::util::Max(std::exp2(ev), LeastExposure);
+    return 1.0f / nn::util::Max(nn::util::math::exp2(ev), LeastExposure);
 }
 
 /// Goes a part of the way in every frame: part is what is left of it after one. The step stays between two bounds
@@ -22,10 +22,10 @@ f32 EaseTowards(f32 value, f32 target, f32 part, f32 frames, f32 most, f32 least
     most *= frames;
     least *= frames;
     const f32 way = target - value;
-    const f32 step = way * (1.0f - std::pow(part, frames));
+    const f32 step = way * (1.0f - nn::util::math::pow(part, frames));
     if (step == 0.0f) return value;
-    if (std::fabs(step) >= least) return value + nn::util::Clamp(step, -most, most);
-    return std::fabs(way) < least ? target : value + std::copysign(least, step);
+    if (nn::util::math::fabs(step) >= least) return value + nn::util::Clamp(step, -most, most);
+    return nn::util::math::fabs(way) < least ? target : value + nn::util::math::copysign(least, step);
 }
 
 }  // namespace
@@ -45,7 +45,7 @@ void WorldEnv::UpdateExposure(RmScene& scene) {
     baseExposureScale = CalcExposureScale(exposure);
     const f32 adjusted = GetAdjusted(Adjusted_Exposure, scene);
     if (adjusted == appliedExposure) return;
-    appliedExposure = std::isnan(adjusted) ? 0.0f : adjusted;
+    appliedExposure = nn::util::math::isnan(adjusted) ? 0.0f : adjusted;
     adjustedExposure = adjusted;
     exposureScale = CalcExposureScale(adjusted);
     if (scene.renderFlags & RmScene::RenderFlag_ApplyRenderingMode)

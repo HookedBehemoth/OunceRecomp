@@ -2,13 +2,13 @@
 // The model is fixed: the broken grass piece. No effect file of the game uses this renderer
 #include "gsys/gsys_VfxModelRenderer.h"
 
-#include <cmath>
 #include <cstring>
 #include <memory>
 
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxParticleValue.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Trigonometric.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
@@ -145,29 +145,29 @@ void ModelRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
     const f32 sySz = sin.y * sin.z;
     const nn::util::Float3 axes[3] = {
         {cos.y * cos.z * scale.x, cos.y * sin.z * scale.x, -sin.y * scale.x},
-        {std::fma(syCz, sin.x, -cos.x * sin.z) * scale.y, std::fma(sySz, sin.x, cos.x * cos.z) * scale.y,
+        {nn::util::math::fma(syCz, sin.x, -cos.x * sin.z) * scale.y, nn::util::math::fma(sySz, sin.x, cos.x * cos.z) * scale.y,
          cos.y * sin.x * scale.y},
-        {std::fma(syCz, cos.x, sin.x * sin.z) * scale.z, std::fma(sySz, cos.x, -sin.x * cos.z) * scale.z,
+        {nn::util::math::fma(syCz, cos.x, sin.x * sin.z) * scale.z, nn::util::math::fma(sySz, cos.x, -sin.x * cos.z) * scale.z,
          cos.y * cos.x * scale.z},
     };
     const auto turn = [&axes](const nn::util::Float4& v) {   // the emitter's axes times a set column
         nn::util::Float3 out;
-        out.x = std::fma(axes[2].x, v.z, std::fma(axes[1].x, v.y, axes[0].x * v.x));
-        out.y = std::fma(axes[2].y, v.z, std::fma(axes[1].y, v.y, axes[0].y * v.x));
-        out.z = std::fma(axes[2].z, v.z, std::fma(axes[1].z, v.y, axes[0].z * v.x));
+        out.x = nn::util::math::fma(axes[2].x, v.z, nn::util::math::fma(axes[1].x, v.y, axes[0].x * v.x));
+        out.y = nn::util::math::fma(axes[2].y, v.z, nn::util::math::fma(axes[1].y, v.y, axes[0].y * v.x));
+        out.z = nn::util::math::fma(axes[2].z, v.z, nn::util::math::fma(axes[1].z, v.y, axes[0].z * v.x));
         return out;
     };
     const nn::util::MatrixColumnMajor4x3f set = info.pEmitterSet->GetMatrix();
     nn::util::Float3 position;
-    position.x = std::fma(axes[2].x, set.c[3].z, std::fma(axes[1].x, set.c[3].y, std::fma(axes[0].x, set.c[3].x, translate.x)));
-    position.y = std::fma(axes[2].y, set.c[3].z, std::fma(axes[1].y, set.c[3].y, std::fma(axes[0].y, set.c[3].x, translate.y)));
-    position.z = std::fma(axes[2].z, set.c[3].z, std::fma(axes[1].z, set.c[3].y, std::fma(axes[0].z, set.c[3].x, translate.z)));
+    position.x = nn::util::math::fma(axes[2].x, set.c[3].z, nn::util::math::fma(axes[1].x, set.c[3].y, nn::util::math::fma(axes[0].x, set.c[3].x, translate.x)));
+    position.y = nn::util::math::fma(axes[2].y, set.c[3].z, nn::util::math::fma(axes[1].y, set.c[3].y, nn::util::math::fma(axes[0].y, set.c[3].x, translate.y)));
+    position.z = nn::util::math::fma(axes[2].z, set.c[3].z, nn::util::math::fma(axes[1].z, set.c[3].y, nn::util::math::fma(axes[0].z, set.c[3].x, translate.z)));
     const nn::util::Float3 column0 = turn(set.c[0]);
     const nn::util::Float3 column1 = turn(set.c[1]);
     const nn::util::Float3 column2 = turn(set.c[2]);
-    position.x = std::fma(column2.x, local.z, std::fma(column1.x, local.y, std::fma(column0.x, local.x, position.x)));
-    position.y = std::fma(column2.y, local.z, std::fma(column1.y, local.y, std::fma(column0.y, local.x, position.y)));
-    position.z = std::fma(column2.z, local.z, std::fma(column1.z, local.y, std::fma(column0.z, local.x, position.z)));
+    position.x = nn::util::math::fma(column2.x, local.z, nn::util::math::fma(column1.x, local.y, nn::util::math::fma(column0.x, local.x, position.x)));
+    position.y = nn::util::math::fma(column2.y, local.z, nn::util::math::fma(column1.y, local.y, nn::util::math::fma(column0.y, local.x, position.y)));
+    position.z = nn::util::math::fma(column2.z, local.z, nn::util::math::fma(column1.z, local.y, nn::util::math::fma(column0.z, local.x, position.z)));
 
     // (the engine makes the rotation's axes unit length from the unit axes: they stay 1, and so does the scale)
     const f32 matrix[3][4] = {{1.0f, 0.0f, 0.0f, position.x}, {0.0f, 1.0f, 0.0f, position.y}, {0.0f, 0.0f, 1.0f, position.z}};

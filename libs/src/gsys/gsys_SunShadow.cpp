@@ -1,9 +1,9 @@
 #include "gsys/gsys_Env.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "gsys/gsys_SunShadow.h"
+#include "nn/util/util_Math.h"
 
 #include <cfloat>
-#include <cmath>
 
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Vector.h"
@@ -78,8 +78,8 @@ nn::util::Float3 ViewEye(const nn::util::MatrixRowMajor4x3f& view) {
 nn::util::Float3 ChooseUp(const nn::util::Float3& dir, const nn::util::Float3& up) {
     nn::util::Float3 side = {};
     nn::util::VectorCross(&side, dir, up);
-    if (std::sqrt(nn::util::VectorDot(side, side)) < FLT_EPSILON) {
-        if (std::sqrt(dir.x * dir.x + dir.z * dir.z) > std::fabs(dir.y)) return {0.0f, 1.0f, 0.0f};
+    if (nn::util::math::sqrt(nn::util::VectorDot(side, side)) < FLT_EPSILON) {
+        if (nn::util::math::sqrt(dir.x * dir.x + dir.z * dir.z) > nn::util::math::fabs(dir.y)) return {0.0f, 1.0f, 0.0f};
         return {0.0f, 0.0f, 1.0f};
     }
     return up;
@@ -120,14 +120,14 @@ void SetPlane(f32* plane, const nn::util::Float3& n, f32 d) {
 }
 
 bool IsUnit(const nn::util::Float3& n) {
-    return std::fabs(nn::util::VectorDot(n, n) - 1.0f) <= kPlaneUnitTolerance;
+    return nn::util::math::fabs(nn::util::VectorDot(n, n) - 1.0f) <= kPlaneUnitTolerance;
 }
 
 /// A plane with this normal raises its d to d; false when there is none
 bool MergePlane(ShadowCascadePlanes& planes, const nn::util::Float3& n, f32 d) {
     for (s32 k = 0; k < planes.planeCount; ++k) {
         f32* plane = PlaneAt(planes, k);
-        if (std::fabs(n.x * plane[0] + n.y * plane[1] + n.z * plane[2] - 1.0f) <= kPlaneUnitTolerance) {
+        if (nn::util::math::fabs(n.x * plane[0] + n.y * plane[1] + n.z * plane[2] - 1.0f) <= kPlaneUnitTolerance) {
             plane[3] = d > plane[3] ? d : plane[3];
             return true;
         }
@@ -323,8 +323,8 @@ void FitShadowCascadeBox(ShadowCascadeRecord& record, const Matrix44& proj, s32 
     if (snap) {
         const f32 halfTexelsX = static_cast<f32>(pTexelGrid[0]) * 0.5f;
         const f32 halfTexelsY = static_cast<f32>(pTexelGrid[1]) * 0.5f;
-        fit.m[0][3] = std::floor(halfTexelsX * fit.m[0][3]) / halfTexelsX;
-        fit.m[1][3] = std::floor(halfTexelsY * fit.m[1][3]) / halfTexelsY;
+        fit.m[0][3] = nn::util::math::floor(halfTexelsX * fit.m[0][3]) / halfTexelsX;
+        fit.m[1][3] = nn::util::math::floor(halfTexelsY * fit.m[1][3]) / halfTexelsY;
     }
     // The depth range
     Matrix44 depthRange = {{
@@ -389,10 +389,10 @@ bool CalcLispsmProjection(Matrix44* pOut,
     const f32 maxZ = box.max.z;
     const f32 minZ = box.min.z;
     f32 centreY = nearestWarp.y;
-    if (std::fabs(unitDir.y) > FLT_EPSILON) {
+    if (nn::util::math::fabs(unitDir.y) > FLT_EPSILON) {
         // (in double: the terms cancel)
         const f64 t = static_cast<f64>(nn::util::VectorDot(viewDir, nearestWorld) / dirLength) / unitDir.y;
-        if (std::fabs(centreX) > FLT_EPSILON) {
+        if (nn::util::math::fabs(centreX) > FLT_EPSILON) {
             const f64 slope = static_cast<f64>(unitDir.z) * static_cast<f64>(maxZ / centreX) / unitDir.y +
                               static_cast<f64>(unitDir.x / unitDir.y);
             centreY = static_cast<f32>(t - slope * centreX);
@@ -413,15 +413,15 @@ bool CalcLispsmProjection(Matrix44* pOut,
     if (zFar == zNear || !(zFar * zNear > 0.0f)) return false;
 
     // The optimal near distance n of the warp
-    f32 lo = std::fabs(nearMargin) + record.nearDistance;
+    f32 lo = nn::util::math::fabs(nearMargin) + record.nearDistance;
     if (z0 > lo) lo = z0;
     if (lo < 0.0f) lo = 0.0f;
-    f32 hi = record.farDistance - std::fabs(farMargin);
+    f32 hi = record.farDistance - nn::util::math::fabs(farMargin);
     if (z1 < hi) hi = z1;
     if (hi < 0.0f) hi = 0.0f;
     if (!(lo * hi >= 0.0f)) return false;
     const f32 depth = maxZ - minZ;
-    const f32 n = depth / (z1 - z0) * (z0 + std::sqrt(lo * hi));
+    const f32 n = depth / (z1 - z0) * (z0 + nn::util::math::sqrt(lo * hi));
     const f32 f = depth + n;
     if (n == f) return false;
 
@@ -712,7 +712,7 @@ void CalcSunLightFit(ShadowCascadeFitState* pState, const nn::util::Float3& ligh
     nn::util::Float3 up = {};
     nn::util::VectorCross(&up, dir, kAxisX);
     const f32 length = nn::util::VectorNormalize(&up, up);
-    if (length < FLT_EPSILON || std::fabs(nn::util::VectorDot(up, dir)) > kParallelCosine) {
+    if (length < FLT_EPSILON || nn::util::math::fabs(nn::util::VectorDot(up, dir)) > kParallelCosine) {
         nn::util::VectorCross(&up, dir, kAxisZ);
     }
     CalcLightViewLookAt(&pState->lightView, {0.0f, 0.0f, 0.0f}, lightDir, up);
@@ -790,7 +790,7 @@ void SunShadowModule::UpdateSunShadow(const RmViewRecord& element) {
     // The LiSPSM offsets: the near one for a light across the view, the far one along it
     nn::util::Float3 forward = {};
     nn::util::VectorNormalize(&forward, {-pView->m[2][0], -pView->m[2][1], -pView->m[2][2]});
-    const f32 alignment = std::fabs(nn::util::VectorDot(forward, lightDir));
+    const f32 alignment = nn::util::math::fabs(nn::util::VectorDot(forward, lightDir));
     const bool raw = (flags & SunShadowModuleFlag::RawLispsmOffsets) != 0;
     shadow.lispsmNearOffset = raw ? param.lispsmNearScale : param.lispsmNearScale * (1.0f - alignment);
     shadow.lispsmFarOffset = raw ? param.lispsmFarScale : param.lispsmFarScale * alignment;
@@ -1177,7 +1177,7 @@ void CalcShadowSliceBody(ShadowBody& body,
             if (maxDistanceSquared < d) maxDistanceSquared = d;
         }
     }
-    body.diameter = std::sqrt(maxDistanceSquared);
+    body.diameter = nn::util::math::sqrt(maxDistanceSquared);
 
     for (nn::util::Float3& corner : body.corners) corner = Transform(invView, corner);
     AddShadowBodyBoxFaces(body);

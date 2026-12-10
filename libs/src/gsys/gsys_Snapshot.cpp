@@ -4,8 +4,6 @@
 #include "gsys/gsys_Snapshot.h"
 #include "nn/util/util_MinMax.h"
 
-#include <cmath>
-
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_TextureDraw.h"
 #include "agl/agl_UniformRing.h"
@@ -15,6 +13,7 @@
 #include "gsys/gsys_VfxDraw.h"
 #include "engine/engine_System.h"
 #include "nn/os/os_Mutex.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -155,12 +154,12 @@ f32 CalcSize(const RmViewRecord& view, s32 cameraIndex, const Snapshot& snapshot
     }
     const sead::Frustum& frustum = view.pCameras[cameraIndex].frustum;
     const auto& row = frustum.view.m[2];
-    f32 depth = std::fma(sphere.center[0], row[0], row[3]);
-    depth = std::fma(sphere.center[1], row[1], depth);
-    depth = std::fma(sphere.center[2], row[2], depth);
-    const f32 size = depth != 0.0f ? std::fabs(frustum.invTanHalfFovy / depth) * sphere.radius : 1.0f;
-    if (snapshot.kind == kKindA || snapshot.kind == kKindB) return std::fmin(size * 4.0f, 1.0f);
-    return nn::util::Clamp(std::fma(size, 2.5f, -0.75f), 0.0f, 1.0f);
+    f32 depth = nn::util::math::fma(sphere.center[0], row[0], row[3]);
+    depth = nn::util::math::fma(sphere.center[1], row[1], depth);
+    depth = nn::util::math::fma(sphere.center[2], row[2], depth);
+    const f32 size = depth != 0.0f ? nn::util::math::fabs(frustum.invTanHalfFovy / depth) * sphere.radius : 1.0f;
+    if (snapshot.kind == kKindA || snapshot.kind == kKindB) return nn::util::math::fmin(size * 4.0f, 1.0f);
+    return nn::util::Clamp(nn::util::math::fma(size, 2.5f, -0.75f), 0.0f, 1.0f);
 }
 
 /// The picture the snapshots' scene reads meanwhile: of the third of the cameras' entries
@@ -205,7 +204,7 @@ u64 g_SnapshotCount = 0;
 
 }  // namespace
 
-f32 Snapshot::Range::Get(f32 size) const { return std::fma(atFull - atNone, size, atNone); }
+f32 Snapshot::Range::Get(f32 size) const { return nn::util::math::fma(atFull - atNone, size, atNone); }
 
 void SnapshotPass::Draw(agl::DrawHolder& holder, RenderPipeline& pipeline, RmViewRecord& view) {
     nn::os::LockMutex(&mutex);
@@ -254,8 +253,8 @@ void SnapshotPass::DrawEntry(agl::DrawHolder& holder, RenderPipeline& pipeline, 
 
         if ((g_SnapshotCount++ & 3) == 0) {
             constexpr f32 kStep = 0.015f;
-            snapshot.strokePhase = std::fmod(snapshot.strokePhase + kStep, 1.0f);
-            snapshot.strokePhaseB = std::fmod(snapshot.strokePhaseB + kStep, 1.0f);
+            snapshot.strokePhase = nn::util::math::fmod(snapshot.strokePhase + kStep, 1.0f);
+            snapshot.strokePhaseB = nn::util::math::fmod(snapshot.strokePhaseB + kStep, 1.0f);
         }
         if ((snapshot.flags & Snapshot::Flag_Copy) != 0) {
             CopyTexture(reinterpret_cast<const agl::DynamicTexture&>(snapshot.texture), holder,
@@ -362,11 +361,11 @@ void SnapshotPass::DrawAlphaBlur(agl::DrawHolder& holder, const Snapshot& snapsh
     // a Gauss blur's weights, by the squares of the distances 0, 1, 2, 4, 5 (the game uses an expf of its own)
     const f32 deviation = snapshot.blurWidth.Get(size);
     const f32 falloff = 0.5f / (deviation * deviation);
-    const f32 at1 = std::exp(-falloff);
-    const f32 at2 = std::exp(falloff * -2.0f);
-    const f32 at4 = std::exp(falloff * -4.0f);
-    const f32 at5 = std::exp(falloff * -5.0f);
-    const f32 scale = 1.0f / std::fma(at2 + at1 + at4, 4.0f, std::fma(at5, 8.0f, 1.0f));
+    const f32 at1 = nn::util::math::exp(-falloff);
+    const f32 at2 = nn::util::math::exp(falloff * -2.0f);
+    const f32 at4 = nn::util::math::exp(falloff * -4.0f);
+    const f32 at5 = nn::util::math::exp(falloff * -5.0f);
+    const f32 scale = 1.0f / nn::util::math::fma(at2 + at1 + at4, 4.0f, nn::util::math::fma(at5, 8.0f, 1.0f));
     const f32 values[8] = {1.0f / static_cast<f32>(width), 1.0f / static_cast<f32>(height), scale, at1 * scale, at2 * scale,
                            at4 * scale, at5 * scale};
     BindValues(holder, program, values, sizeof values);

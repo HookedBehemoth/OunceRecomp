@@ -1,9 +1,8 @@
 #include "gsys/gsys_ViewRequests.h"
 #include "agl/agl_OcclusionDepth.h"
 
-#include <cmath>
-
 #include "gsys/gsys_SunShadow.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "sead/sead_Projection.h"
 
@@ -49,7 +48,7 @@ void ViewRequestSet::UpdateView(const nn::util::MatrixRowMajor4x3f& view,
     direct.UpdateAttributesForDirectProjection(agl::GetGraphicsDepthMode());
     camera.nearZ = direct.GetNear();
     camera.farZ = direct.GetFar();
-    camera.tanHalfFovy = std::tan(direct.GetFovy() * 0.5f);
+    camera.tanHalfFovy = nn::util::math::tan(direct.GetFovy() * 0.5f);
     camera.aspect = direct.GetAspect();
     nn::util::MatrixInverse(&camera.inverseView, view);
 

@@ -2,7 +2,6 @@
 #include "nn/util/util_MinMax.h"
 
 #include "gsys/gsys_GameLayer3D.h"
-#include <cmath>
 
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordTexture.h"
@@ -14,6 +13,7 @@
 #include "gsys/gsys_SurfaceVfx.h"
 #include "gsys/gsys_VfxDraw.h"
 #include "gsys/gsys_XluZPrePass.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
@@ -63,7 +63,7 @@ void DrawEffects(agl::DrawHolder& holder, const RmViewRecord& view, RenderPassCo
     nn::vfx::CameraBlock block{};
     CopyCameraToVfxBlock(view.pCameras[0], block);
     const auto& m = block.view;
-    for (s32 i = 0; i < 3; i++) block.eye[i] = std::fma(-m[2][i], m[2][3], -std::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));
+    for (s32 i = 0; i < 3; i++) block.eye[i] = nn::util::math::fma(-m[2][i], m[2][3], -nn::util::math::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));
     const nn::util::Float2 area = entry.viewportSlots[set].viewport.GetSize();
     block.width = area.x;
     block.height = area.y;

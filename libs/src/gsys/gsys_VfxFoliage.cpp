@@ -5,11 +5,11 @@
 #include "nn/util/util_MinMax.h"
 
 #include <bit>
-#include <cmath>
 #include <cstring>
 #include <memory>
 
 #include "gsys/gsys_Foliage.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
@@ -44,7 +44,7 @@ u32 ReadBuffer(const FoliageGatherList& list) {
 }
 
 nn::util::Float3 Normalize(const nn::util::Float3& v, f32 sign) {
-    const f32 length = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    const f32 length = nn::util::math::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
     if (!(kTiny < length)) return {0.0f, 0.0f, 0.0f};
     const f32 inverse = 1.0f / length;
     return {inverse * (sign * v.x), inverse * (sign * v.y), inverse * (sign * v.z)};
@@ -99,22 +99,22 @@ nn::util::Float4 LeafRotation(const nn::util::Float3& direction, const nn::util:
     }
     switch (largest) {
         case X: {
-            const f32 x = std::sqrt(xx);
+            const f32 x = nn::util::math::sqrt(xx);
             const f32 s = 0.25f / x;
             return {x, s * (m01 + m10), s * (m02 + m20), s * (m21 - m12)};
         }
         case Y: {
-            const f32 y = std::sqrt(yy);
+            const f32 y = nn::util::math::sqrt(yy);
             const f32 s = 0.25f / y;
             return {s * (m01 + m10), y, s * (m12 + m21), s * (m02 - m20)};
         }
         case Z: {
-            const f32 z = std::sqrt(zz);
+            const f32 z = nn::util::math::sqrt(zz);
             const f32 s = 0.25f / z;
             return {s * (m02 + m20), s * (m12 + m21), z, s * (m10 - m01)};
         }
         default: {
-            const f32 w = std::sqrt(ww);
+            const f32 w = nn::util::math::sqrt(ww);
             const f32 s = 0.25f / w;
             return {s * (m21 - m12), s * (m02 - m20), s * (m10 - m01), w};
         }
@@ -190,7 +190,7 @@ void FoliageModule::OnCalcBegin(f32, nn::vfx::ModuleCalcBeginInfo&) {
     const f32 ratio = m_pFoliageDecreaseRatio != nullptr ? *m_pFoliageDecreaseRatio : 0.0f;
     const f32 step = 0.0f <= ratio ? 1.0f / (1.0f - nn::util::Min(ratio, 1.0f)) : 1.0f;
     for (s32 i = 0; i < kMaxLeaves; ++i) {
-        const f32 at = std::floor(step * static_cast<f32>(i));
+        const f32 at = nn::util::math::floor(step * static_cast<f32>(i));
         if (!(at < static_cast<f32>(count))) return;
         const s32 index = static_cast<s32>(at);
         const FoliageCutItem& item = items.pItems[static_cast<u32>(index) < items.capacity ? index : 0];

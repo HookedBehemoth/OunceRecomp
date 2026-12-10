@@ -5,7 +5,6 @@
 
 #include <atomic>
 #include <bit>
-#include <cmath>
 #include <cstring>
 #include <iterator>
 #include <limits>
@@ -18,6 +17,7 @@
 #include "gsys/gsys_VfxSystemBind.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_Arithmetic.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_Memory.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
@@ -503,11 +503,11 @@ constexpr f32 FacingNearlyZ = std::bit_cast<f32>(0x3f7fbe77u);      // g_83e60ac
 
 // A vector made unit length: zero when not longer than the epsilon, rescaled first when its length overflows
 nn::util::Float3 NormalizeFacing(f32 x, f32 y, f32 z) {
-    const f32 length = std::sqrt(std::fma(z, z, std::fma(y, y, x * x)));
+    const f32 length = nn::util::math::sqrt(nn::util::math::fma(z, z, nn::util::math::fma(y, y, x * x)));
     if (length <= FacingEpsilon) return {0.0f, 0.0f, 0.0f};
     if (length == std::numeric_limits<f32>::infinity()) {
         const f32 a = x * FacingRescale, b = y * FacingRescale, c = z * FacingRescale;
-        const f32 inverse = 1.0f / std::sqrt(std::fma(c, c, std::fma(b, b, a * a)));
+        const f32 inverse = 1.0f / nn::util::math::sqrt(nn::util::math::fma(c, c, nn::util::math::fma(b, b, a * a)));
         return {inverse * a, inverse * b, inverse * c};
     }
     const f32 inverse = 1.0f / length;
@@ -520,18 +520,18 @@ void FaceDirection(nn::vfx::EmitterSet* pSet, const VfxSetUserData& data) {
     nn::util::MatrixColumnMajor4x3f matrix = pSet->GetMatrix();
     const f32 vx = data.direction.x, vy = data.direction.y, vz = data.direction.z;
     const f32 lengthSquared =
-        std::fma(matrix.c[2].y, matrix.c[2].y, std::fma(matrix.c[1].y, matrix.c[1].y, matrix.c[0].y * matrix.c[0].y));
+        nn::util::math::fma(matrix.c[2].y, matrix.c[2].y, nn::util::math::fma(matrix.c[1].y, matrix.c[1].y, matrix.c[0].y * matrix.c[0].y));
     // Across the direction and z, or x when the direction is nearly z
     f32 rx = 0.0f, rz = 1.0f;
-    if (std::fabs(std::fma(vy, 0.0f, vx * 0.0f) + vz) > FacingNearlyZ) {
+    if (nn::util::math::fabs(nn::util::math::fma(vy, 0.0f, vx * 0.0f) + vz) > FacingNearlyZ) {
         rx = 1.0f;
         rz = 0.0f;
     }
-    const nn::util::Float3 u = NormalizeFacing(std::fma(rz, vy, -(vz * 0.0f)), std::fma(rx, vz, -(rz * vx)),
-                                               std::fma(-rx, vy, vx * 0.0f));
-    const nn::util::Float3 w = NormalizeFacing(std::fma(u.y, vz, -(u.z * vy)), std::fma(u.z, vx, -(u.x * vz)),
-                                               std::fma(u.x, vy, -(u.y * vx)));
-    const f32 length = std::sqrt(lengthSquared);
+    const nn::util::Float3 u = NormalizeFacing(nn::util::math::fma(rz, vy, -(vz * 0.0f)), nn::util::math::fma(rx, vz, -(rz * vx)),
+                                               nn::util::math::fma(-rx, vy, vx * 0.0f));
+    const nn::util::Float3 w = NormalizeFacing(nn::util::math::fma(u.y, vz, -(u.z * vy)), nn::util::math::fma(u.z, vx, -(u.x * vz)),
+                                               nn::util::math::fma(u.x, vy, -(u.y * vx)));
+    const f32 length = nn::util::math::sqrt(lengthSquared);
     const f32 tx = matrix.c[3].x, tz = matrix.c[3].z;
     matrix.c[0] = {u.x * length, u.y * length, u.z * length, 0.0f};
     matrix.c[1] = {length * vx, vy * length, vz * length, 0.0f};
@@ -544,7 +544,7 @@ void FaceDirection(nn::vfx::EmitterSet* pSet, const VfxSetUserData& data) {
 f32 MaxPropagatingNan(const f32 (&values)[4]) {
     f32 largest = values[0];
     for (s32 i = 1; i < 4; ++i) {
-        if (std::isnan(largest) || std::isnan(values[i])) {
+        if (nn::util::math::isnan(largest) || nn::util::math::isnan(values[i])) {
             largest = std::numeric_limits<f32>::quiet_NaN();
         } else if (values[i] > largest) {
             largest = values[i];
@@ -594,14 +594,14 @@ nn::vfx::EmitterState VfxSystemCallback::OnEmitterSetState(f32, nn::vfx::Emitter
                 const f32 (*world)[4] = pSet->GetWorldMatrix();
                 f32 position[3];
                 for (s32 i = 0; i < 3; ++i) {
-                    position[i] = std::fma(world[2][i], centre[2],
-                                           std::fma(world[1][i], centre[1], std::fma(world[0][i], centre[0], world[3][i])));
+                    position[i] = nn::util::math::fma(world[2][i], centre[2],
+                                           nn::util::math::fma(world[1][i], centre[1], nn::util::math::fma(world[0][i], centre[0], world[3][i])));
                 }
                 const nn::util::Float4* pView = state.cullView;
                 const f32 view[3] = {
-                    std::fma(pView[2].x, position[2], std::fma(pView[1].x, position[1], std::fma(pView[0].x, position[0], pView[3].x))),
-                    std::fma(pView[2].y, position[2], std::fma(pView[1].y, position[1], std::fma(pView[0].y, position[0], pView[3].y))),
-                    std::fma(pView[2].z, position[2], std::fma(pView[1].z, position[1], std::fma(pView[0].z, position[0], pView[3].z))),
+                    nn::util::math::fma(pView[2].x, position[2], nn::util::math::fma(pView[1].x, position[1], nn::util::math::fma(pView[0].x, position[0], pView[3].x))),
+                    nn::util::math::fma(pView[2].y, position[2], nn::util::math::fma(pView[1].y, position[1], nn::util::math::fma(pView[0].y, position[0], pView[3].y))),
+                    nn::util::math::fma(pView[2].z, position[2], nn::util::math::fma(pView[1].z, position[1], nn::util::math::fma(pView[0].z, position[0], pView[3].z))),
                 };
                 const f32 depth = -view[2];
                 bool isMovedTest = false;
@@ -611,7 +611,7 @@ nn::vfx::EmitterState VfxSystemCallback::OnEmitterSetState(f32, nn::vfx::Emitter
                     f32 distances[4];
                     for (s32 i = 0; i < 4; ++i) {
                         const nn::util::Float4& plane = state.cullPlanes[i];
-                        distances[i] = std::fma(plane.z, view[2], std::fma(plane.x, view[0], std::fma(plane.y, view[1], -plane.w)));
+                        distances[i] = nn::util::math::fma(plane.z, view[2], nn::util::math::fma(plane.x, view[0], nn::util::math::fma(plane.y, view[1], -plane.w)));
                     }
                     isMovedTest = !(MaxPropagatingNan(distances) < r);
                 }
@@ -709,9 +709,9 @@ nn::vfx::EmitterState VfxSystemCallback::OnEmitterSetState(f32, nn::vfx::Emitter
             pData->startTime = time;
         }
         const f32 k = nn::util::Pow((time + 1.0f) - start, pData->exponent);
-        const f32 x = std::fma(pData->velocity.x, k, pData->basePosition.x);
-        const f32 y = std::fma(pData->velocity.y, k, pData->basePosition.y);
-        const f32 z = std::fma(pData->velocity.z, k, pData->basePosition.z);
+        const f32 x = nn::util::math::fma(pData->velocity.x, k, pData->basePosition.x);
+        const f32 y = nn::util::math::fma(pData->velocity.y, k, pData->basePosition.y);
+        const f32 z = nn::util::math::fma(pData->velocity.z, k, pData->basePosition.z);
         nn::util::MatrixColumnMajor4x3f matrix = pSet->GetMatrix();
         for (s32 i = 0; i < 3; ++i) matrix.c[i].w = 0.0f;
         matrix.c[3] = {x, y, z, 0.0f};

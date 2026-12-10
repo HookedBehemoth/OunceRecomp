@@ -1,8 +1,8 @@
 #include "nn/g3d/g3d_AnimObj.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -156,25 +156,25 @@ u32 SkeletalAnimObj::Bind(const BindArgument& arg) {
 
 namespace {
 
-f32 GetLength(const nn::util::Float3& v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
+f32 GetLength(const nn::util::Float3& v) { return nn::util::math::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
 
 /// The quaternion that turns and scales one vector into another
 nn::util::Float4 MakeRetarget(const nn::util::Float3& from, const nn::util::Float3& to) {
     const f32 fromLength = GetLength(from);
     const f32 toLength = GetLength(to);
     if (fromLength == 0.0f || toLength == 0.0f) return {0.0f, 0.0f, 0.0f, 1.0f};
-    const f32 size = std::sqrt(toLength / fromLength);   // (its square scales)
+    const f32 size = nn::util::math::sqrt(toLength / fromLength);   // (its square scales)
     const nn::util::Float3 a{from.x / fromLength, from.y / fromLength, from.z / fromLength};
     const nn::util::Float3 b{to.x / toLength, to.y / toLength, to.z / toLength};
     const f32 square = 2.0f * (a.x * b.x + a.y * b.y + a.z * b.z + 1.0f);
     constexpr f32 Epsilon = 1.1920929e-07f;
     if (square >= Epsilon) {
-        const f32 root = std::sqrt(square);
+        const f32 root = nn::util::math::sqrt(square);
         const f32 factor = size / root;
         return {(a.y * b.z - a.z * b.y) * factor, (a.z * b.x - a.x * b.z) * factor, (a.x * b.y - a.y * b.x) * factor, 0.5f * root * size};
     }
     // (half a turn, about an axis across)
-    const nn::util::Float3 axis = std::fabs(a.x) > std::fabs(a.y) ? nn::util::Float3{-a.z, 0.0f, a.x} : nn::util::Float3{0.0f, a.z, -a.y};
+    const nn::util::Float3 axis = nn::util::math::fabs(a.x) > nn::util::math::fabs(a.y) ? nn::util::Float3{-a.z, 0.0f, a.x} : nn::util::Float3{0.0f, a.z, -a.y};
     const f32 factor = size / GetLength(axis);
     return {axis.x * factor, axis.y * factor, axis.z * factor, 0.0f};
 }
@@ -182,15 +182,15 @@ nn::util::Float4 MakeRetarget(const nn::util::Float3& from, const nn::util::Floa
 /// The Euler angles (about x, then y, then z) of a quaternion
 nn::util::Float3 GetAngles(const nn::util::Float4& q) {
     const f32 sine = 2.0f * (q.w * q.y - q.x * q.z);
-    const f32 cosine = std::sqrt(nn::util::Max(0.0f, 1.0f - sine * sine));
-    return {std::atan2(2.0f * (q.y * q.z + q.x * q.w), q.w * q.w - q.x * q.x - q.y * q.y + q.z * q.z), std::atan2(sine, cosine),
-            std::atan2(2.0f * (q.x * q.y + q.w * q.z), q.w * q.w + q.x * q.x - q.y * q.y - q.z * q.z)};
+    const f32 cosine = nn::util::math::sqrt(nn::util::Max(0.0f, 1.0f - sine * sine));
+    return {nn::util::math::atan2(2.0f * (q.y * q.z + q.x * q.w), q.w * q.w - q.x * q.x - q.y * q.y + q.z * q.z), nn::util::math::atan2(sine, cosine),
+            nn::util::math::atan2(2.0f * (q.x * q.y + q.w * q.z), q.w * q.w + q.x * q.x - q.y * q.y - q.z * q.z)};
 }
 
 nn::util::Float4 MakeQuaternion(const nn::util::Float3& angles) {
-    const f32 sinX = std::sin(angles.x * 0.5f), cosX = std::cos(angles.x * 0.5f);
-    const f32 sinY = std::sin(angles.y * 0.5f), cosY = std::cos(angles.y * 0.5f);
-    const f32 sinZ = std::sin(angles.z * 0.5f), cosZ = std::cos(angles.z * 0.5f);
+    const f32 sinX = nn::util::math::sin(angles.x * 0.5f), cosX = nn::util::math::cos(angles.x * 0.5f);
+    const f32 sinY = nn::util::math::sin(angles.y * 0.5f), cosY = nn::util::math::cos(angles.y * 0.5f);
+    const f32 sinZ = nn::util::math::sin(angles.z * 0.5f), cosZ = nn::util::math::cos(angles.z * 0.5f);
     return {cosZ * (sinX * cosY) - sinZ * (cosX * sinY), sinX * cosY * sinZ + cosZ * (cosX * sinY),
             sinZ * (cosX * cosY) - cosZ * (sinX * sinY), sinX * sinY * sinZ + cosZ * (cosX * cosY)};
 }
@@ -709,7 +709,7 @@ constexpr f32 Pi = 3.1415927f;
 /// The same angle, at most half a turn from the other
 f32 GetNearAngle(f32 angle, f32 other) {
     if (angle <= other + Pi && angle >= other - Pi) return angle;
-    f32 difference = std::fmod(angle - other, 2.0f * Pi);
+    f32 difference = nn::util::math::fmod(angle - other, 2.0f * Pi);
     if (difference > Pi) {
         difference -= 2.0f * Pi;
     } else if (difference < -Pi) {
@@ -760,7 +760,7 @@ void MaterialAnimObj::ApplyParams(const agl::ResPerMaterialAnim& anim, MaterialO
 
 void MaterialAnimObj::ApplyTo(ModelObj& model, f32 weight) const {
     constexpr f32 SmallestWeight = 0.001f;
-    if (std::fabs(weight) < SmallestWeight) return;
+    if (nn::util::math::fabs(weight) < SmallestWeight) return;
     u32 firstSub = 0;
     for (u32 i = 0; i < m_Bind.animCount; ++i) {
         const agl::ResPerMaterialAnim& anim = m_pMaterialAnims[i];

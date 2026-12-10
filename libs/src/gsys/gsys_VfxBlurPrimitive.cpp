@@ -1,10 +1,10 @@
 // gsys' blur trail mesh, its pool's records, and how a trail is made (f_80107680)
 #include "gsys/gsys_VfxBlurPrimitive.h"
 
-#include <cmath>
 #include <cstring>
 #include <memory>
 
+#include "nn/util/util_Math.h"
 #include "sead/sead_Heap.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/util/util_BitUtil.h"
@@ -32,19 +32,19 @@ constexpr f32 VertexU[VerticesPerSample] = {0.0f, 0.2f, 0.4f, 0.6f, 0.8f, 1.0f};
 // mtx34_inverse: by cofactors; without a determinant the result stays as it was
 void Invert(Matrix34& out, const Matrix34& in) {
     const auto& m = in.m;
-    const f32 c0 = std::fma(m[1][1], m[2][2], -(m[1][2] * m[2][1]));
-    const f32 c1 = std::fma(m[2][0], m[1][2], -(m[1][0] * m[2][2]));
-    const f32 c2 = std::fma(m[1][0], m[2][1], -(m[2][0] * m[1][1]));
-    const f32 determinant = std::fma(c2, m[0][2], std::fma(c1, m[0][1], c0 * m[0][0]));
+    const f32 c0 = nn::util::math::fma(m[1][1], m[2][2], -(m[1][2] * m[2][1]));
+    const f32 c1 = nn::util::math::fma(m[2][0], m[1][2], -(m[1][0] * m[2][2]));
+    const f32 c2 = nn::util::math::fma(m[1][0], m[2][1], -(m[2][0] * m[1][1]));
+    const f32 determinant = nn::util::math::fma(c2, m[0][2], nn::util::math::fma(c1, m[0][1], c0 * m[0][0]));
     if (determinant == 0.0f) return;
     const f32 scale = 1.0f / determinant;
     const f32 rows[3][3] = {
-        {scale * c0, scale * std::fma(m[0][2], m[2][1], -(m[0][1] * m[2][2])),
-         scale * std::fma(m[0][1], m[1][2], -(m[0][2] * m[1][1]))},
-        {scale * c1, scale * std::fma(m[2][2], m[0][0], -(m[0][2] * m[2][0])),
-         scale * std::fma(m[0][2], m[1][0], -(m[1][2] * m[0][0]))},
-        {scale * c2, scale * std::fma(m[2][0], m[0][1], -(m[2][1] * m[0][0])),
-         scale * std::fma(m[1][1], m[0][0], -(m[1][0] * m[0][1]))},
+        {scale * c0, scale * nn::util::math::fma(m[0][2], m[2][1], -(m[0][1] * m[2][2])),
+         scale * nn::util::math::fma(m[0][1], m[1][2], -(m[0][2] * m[1][1]))},
+        {scale * c1, scale * nn::util::math::fma(m[2][2], m[0][0], -(m[0][2] * m[2][0])),
+         scale * nn::util::math::fma(m[0][2], m[1][0], -(m[1][2] * m[0][0]))},
+        {scale * c2, scale * nn::util::math::fma(m[2][0], m[0][1], -(m[2][1] * m[0][0])),
+         scale * nn::util::math::fma(m[1][1], m[0][0], -(m[1][0] * m[0][1]))},
     };
     const f32 x = m[0][3], y = m[1][3], z = m[2][3];
     for (s32 i = 0; i < 3; ++i) {
@@ -52,7 +52,7 @@ void Invert(Matrix34& out, const Matrix34& in) {
         out.m[i][0] = p[0];
         out.m[i][1] = p[1];
         out.m[i][2] = p[2];
-        out.m[i][3] = -std::fma(z, p[2], std::fma(y, p[1], x * p[0]));
+        out.m[i][3] = -nn::util::math::fma(z, p[2], nn::util::math::fma(y, p[1], x * p[0]));
     }
 }
 
@@ -129,12 +129,12 @@ bool BuildVfxBlurPrimitive(f32 width, VfxBlurPrimitiveRecord* pRecord, sead::Hea
         for (u32 k = 0; k < VerticesPerSample; ++k) {
             const f32 t = step * static_cast<f32>(k);
             // (the x and y offsets are 0: their columns still count, times 0)
-            const f32 x = std::fma(m[0][1] + m[0][0], 0.0f, std::fma(m[0][2], t, m[0][3]));
-            const f32 y = std::fma(m[1][1] + m[1][0], 0.0f, std::fma(m[1][2], t, m[1][3]));
-            const f32 z = std::fma(m[2][1] + m[2][0], 0.0f, std::fma(m[2][2], t, m[2][3]));
-            pOut[0] = std::fma(inv[0][2], z, std::fma(inv[0][1], y, std::fma(inv[0][0], x, inv[0][3])));
-            pOut[1] = std::fma(inv[1][2], z, std::fma(inv[1][1], y, std::fma(inv[1][0], x, inv[1][3])));
-            pOut[2] = std::fma(inv[2][2], z, std::fma(inv[2][1], y, std::fma(inv[2][0], x, inv[2][3])));
+            const f32 x = nn::util::math::fma(m[0][1] + m[0][0], 0.0f, nn::util::math::fma(m[0][2], t, m[0][3]));
+            const f32 y = nn::util::math::fma(m[1][1] + m[1][0], 0.0f, nn::util::math::fma(m[1][2], t, m[1][3]));
+            const f32 z = nn::util::math::fma(m[2][1] + m[2][0], 0.0f, nn::util::math::fma(m[2][2], t, m[2][3]));
+            pOut[0] = nn::util::math::fma(inv[0][2], z, nn::util::math::fma(inv[0][1], y, nn::util::math::fma(inv[0][0], x, inv[0][3])));
+            pOut[1] = nn::util::math::fma(inv[1][2], z, nn::util::math::fma(inv[1][1], y, nn::util::math::fma(inv[1][0], x, inv[1][3])));
+            pOut[2] = nn::util::math::fma(inv[2][2], z, nn::util::math::fma(inv[2][1], y, nn::util::math::fma(inv[2][0], x, inv[2][3])));
             pOut += 3;
         }
     }
@@ -147,10 +147,10 @@ bool BuildVfxBlurPrimitive(f32 width, VfxBlurPrimitiveRecord* pRecord, sead::Hea
         const f32* pNext = p0 + 18;
         const f32 ax = pNext[0] - p0[0], ay = pNext[1] - p0[1], az = pNext[2] - p0[2];
         const f32 bx = p5[0] - p0[0], by = p5[1] - p0[1], bz = p5[2] - p0[2];
-        f32 cx = std::fma(ay, bz, -(az * by));
-        f32 cy = std::fma(az, bx, -(ax * bz));
-        f32 cz = std::fma(ax, by, -(ay * bx));
-        const f32 length = std::sqrt(std::fma(cx, cx, std::fma(cy, cy, cz * cz)));
+        f32 cx = nn::util::math::fma(ay, bz, -(az * by));
+        f32 cy = nn::util::math::fma(az, bx, -(ax * bz));
+        f32 cz = nn::util::math::fma(ax, by, -(ay * bx));
+        const f32 length = nn::util::math::sqrt(nn::util::math::fma(cx, cx, nn::util::math::fma(cy, cy, cz * cz)));
         if (length > MinNormalLength) {
             const f32 scale = 1.0f / length;
             cx *= scale;
@@ -166,7 +166,7 @@ bool BuildVfxBlurPrimitive(f32 width, VfxBlurPrimitiveRecord* pRecord, sead::Hea
     }
     for (u32 i = 0; i < vertexCount * 3; i += 3) {
         f32 x = pNormals[i], y = pNormals[i + 1], z = pNormals[i + 2];
-        const f32 length = std::sqrt(std::fma(z, z, std::fma(y, y, x * x)));
+        const f32 length = nn::util::math::sqrt(nn::util::math::fma(z, z, nn::util::math::fma(y, y, x * x)));
         if (length > MinNormalLength) {
             const f32 scale = 1.0f / length;
             x *= scale;

@@ -25,6 +25,7 @@ constexpr s32 kBarrierOnReuse = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::B
 constexpr u32 kRecordFlags = 4;
 constexpr u32 kRecordFlag_VirtualPools = 1u << 8;
 
+
 u64 AlignUp(u64 value, s32 alignment) {
     const u64 size = static_cast<u64>(static_cast<s64>(alignment));
     return (value + size - 1) & (u64{0} - size);
@@ -89,6 +90,7 @@ struct FormatSwizzle {
 };
 extern "C" const TextureFormatInfo hr_pFormatInfos[];
 extern "C" const FormatSwizzle hr_pFormatSwizzles[];
+
 
 u64 DynamicTexturePool::GetOffset() const {
     const detail::MemoryPoolHeap* pHeap = pPool->GetHeap();
