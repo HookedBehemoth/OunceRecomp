@@ -110,6 +110,28 @@ const char* PhaseName(uint32_t phase) {
 
 uint64_t s_FaultCode;   // (a fault's code: its offset in the executable, 0 none)
 
+/// The memory shared with the GPU (Call::pShared), in the child: each piece (a part of one mapping) moved aside, its place
+/// the child's own memory, filled a page at a time as it is first touched (Fill)
+struct Lazy {
+    uint64_t base, size;
+    uint64_t aside;   // (where the shared mapping is now: the GPU's bytes, read when a page is filled)
+    uint64_t first;   // (the index of its first page in s_pFilled)
+};
+constexpr int kMaxLazy = 4096;
+Lazy s_Lazy[kMaxLazy];
+int s_LazyCount;
+uint8_t* s_pFilled;   // a bit a page of the pieces: filled in this process (its own memory: the game's body's is its own)
+/// The pages the game's body filled, as it was given them, in memory its process shares with the port's: the port is
+/// given the same bytes, though the GPU may have written them since. (Full: the port reads them as they are then)
+constexpr uint32_t kMaxFills = 8192;
+struct FillStore {
+    uint32_t count;
+    uint32_t slots[2 * kMaxFills];   // (an index + 1, by the page's address)
+    uint64_t addresses[kMaxFills];
+};
+FillStore* s_pFills;
+unsigned char* s_pFillBytes;
+
 [[noreturn]] void Fail(const char* pWhy, uint64_t value, bool hex = true) {
     Say(hex ? "%s call %u: failed: %s: %s %#llx\n" : "%s call %u: failed: %s: %s %llu\n", s_pCall->pLabel, s_pCall->number,
         PhaseName(s_Phase), pWhy, (unsigned long long)value);
@@ -124,12 +146,49 @@ bool Mapped(uint64_t page) {
     return mincore(reinterpret_cast<void*>(page), kPage, &resident) == 0 || errno != ENOMEM;
 }
 
+const Lazy* LazyOf(uint64_t a) {
+    for (int i = 0; i < s_LazyCount; i++)
+        if (a - s_Lazy[i].base < s_Lazy[i].size) return &s_Lazy[i];
+    return nullptr;
+}
+
+/// A page of the memory shared with the GPU, touched for the first time in this process: its bytes put in (the game's
+/// body's, when it filled the page, else the GPU's), then read-only, as the guest's protected pages are (a write
+/// faults again and is kept). False when a is in no such page that is still unfilled
+bool Fill(uint64_t a) {
+    const Lazy* pLazy = LazyOf(a);
+    if (pLazy == nullptr) return false;
+    const uint64_t page = a & ~(kPage - 1), bit = pLazy->first + (page - pLazy->base) / kPage;
+    if ((s_pFilled[bit >> 3] >> (bit & 7)) & 1) return false;
+    const void* pFrom = reinterpret_cast<const void*>(pLazy->aside + (page - pLazy->base));
+    FillStore& store = *s_pFills;
+    uint32_t h = uint32_t((page >> 12) * 0x9E3779B1u) & (2 * kMaxFills - 1);
+    for (; store.slots[h] != 0; h = (h + 1) & (2 * kMaxFills - 1)) {
+        if (store.addresses[store.slots[h] - 1] == page) {
+            pFrom = s_pFillBytes + uint64_t(store.slots[h] - 1) * kPage;
+            break;
+        }
+    }
+    if (mprotect(reinterpret_cast<void*>(page), kPage, PROT_READ | PROT_WRITE) != 0) Fail("mprotect", page);
+    std::memcpy(reinterpret_cast<void*>(page), pFrom, kPage);
+    if (s_Phase == 1 && store.slots[h] == 0 && store.count < kMaxFills) {
+        const uint32_t i = store.count++;
+        store.addresses[i] = page;
+        std::memcpy(s_pFillBytes + uint64_t(i) * kPage, reinterpret_cast<const void*>(page), kPage);
+        store.slots[h] = i + 1;
+    }
+    if (mprotect(reinterpret_cast<void*>(page), kPage, PROT_READ) != 0) Fail("mprotect", page);
+    s_pFilled[bit >> 3] |= uint8_t(1u << (bit & 7));
+    return true;
+}
+
 /// Write-protects a range of the guest's memory. A part of it may have been unmapped since the parent read the ranges
 /// (another thread freed it before the fork): what is still mapped of it is protected, from /proc/self/maps, the rest
 /// left out. Before the filter (it opens a file); no allocation (another thread of the parent's may have held malloc's)
-void Protect(uint64_t base, uint64_t size) {
-    if (mprotect(reinterpret_cast<void*>(base), size, PROT_READ) == 0) return;
-    if (errno != ENOMEM) Fail("mprotect of a range", base);
+/// Calls f(lo, hi) for each mapping's part of [base, base + size), from /proc/self/maps as it was at the first call (read
+/// once, before the filter, since it opens a file; no allocation)
+template <class F>
+void ForEachMapped(uint64_t base, uint64_t size, F f) {
     static char* s_pMaps;
     static size_t s_MapsSize;
     if (!s_pMaps) {
@@ -149,14 +208,39 @@ void Protect(uint64_t base, uint64_t size) {
         for (p++; p < pEnd && *p != ' '; p++) hi = hi * 16 + uint64_t(*p <= '9' ? *p - '0' : *p - 'a' + 10);
         while (p < pEnd && *p++ != '\n') {}
         const uint64_t a = lo > base ? lo : base, b = hi < end ? hi : end;
-        if (a < b && mprotect(reinterpret_cast<void*>(a), b - a, PROT_READ) != 0) Fail("mprotect of a range", a);
+        if (a < b) f(a, b);
     }
+}
+
+void Protect(uint64_t base, uint64_t size) {
+    if (mprotect(reinterpret_cast<void*>(base), size, PROT_READ) == 0) return;
+    if (errno != ENOMEM) Fail("mprotect of a range", base);
+    ForEachMapped(base, size, [](uint64_t a, uint64_t b) {
+        if (mprotect(reinterpret_cast<void*>(a), b - a, PROT_READ) != 0) Fail("mprotect of a range", a);
+    });
+}
+
+/// Memory shared with the GPU made the child's own (Call::pShared): each mapping's part of it moved aside, and in its
+/// place memory of the child's, no access until Fill puts a page's bytes in. The parent's mapping is left as it is
+void MakeOwn(uint64_t base, uint64_t size) {
+    ForEachMapped(base, size, [](uint64_t a, uint64_t b) {
+        if (s_LazyCount == kMaxLazy) Fail("more pieces of memory shared with the GPU than a twin keeps", kMaxLazy);
+        const size_t n = size_t(b - a);
+        void* pAside = mmap(nullptr, n, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+        if (pAside == MAP_FAILED) Fail("mmap", uint64_t(errno));
+        pAside = mremap(reinterpret_cast<void*>(a), n, n, MREMAP_MAYMOVE | MREMAP_FIXED, pAside);
+        if (pAside == MAP_FAILED) Fail("mremap of memory shared with the GPU", a);
+        if (mmap(reinterpret_cast<void*>(a), n, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED)
+            Fail("mmap", uint64_t(errno));
+        const uint64_t first = s_LazyCount ? s_Lazy[s_LazyCount - 1].first + s_Lazy[s_LazyCount - 1].size / kPage : 0;
+        s_Lazy[s_LazyCount++] = {a, b - a, reinterpret_cast<uint64_t>(pAside), first};
+    });
 }
 
 bool Protected(uint64_t a) {
     for (int i = 0; i < s_pCall->rangeCount; i++)
         if (a - s_pCall->pRanges[i].base < s_pCall->pRanges[i].size) return true;
-    return false;
+    return LazyOf(a) != nullptr;
 }
 
 bool Skipped(uint64_t a) {
@@ -187,6 +271,8 @@ extern "C" const char __executable_start[], etext[];   // (the linker's: the exe
 
 void OnSignal(int signal, siginfo_t* pInfo, void* pUcontext) {
     const uint64_t a = reinterpret_cast<uint64_t>(pInfo->si_addr);
+    // (memory shared with the GPU, touched first: its bytes put in, read-only; the access is made again)
+    if (signal == SIGSEGV && pInfo->si_code == SEGV_ACCERR && s_Phase >= 1 && Fill(a)) return;
     if (signal == SIGSEGV && pInfo->si_code == SEGV_ACCERR && (s_Phase == 1 || s_Phase == 2) && Protected(a)) {
         // (a write to a protected page: kept as it was, then written)
         const uint64_t page = a & ~(kPage - 1);
@@ -250,17 +336,52 @@ uint64_t X(int reg) {
     return v;
 }
 
-/// where a byte is: from an argument's pointer (the field of the object), in the game's data, else its address
+/// whether the 8 bytes at a are guest memory that is still mapped (a word the report may read)
+bool Readable(uint64_t a) {
+    for (int i = 0; i < s_pCall->rangeCount; i++) {
+        const Range& r = s_pCall->pRanges[i];
+        if (a - r.base < r.size && r.size - (a - r.base) >= 8) return Mapped(a & ~(kPage - 1));
+    }
+    const Lazy* pLazy = LazyOf(a);
+    return pLazy != nullptr && pLazy->size - (a - pLazy->base) >= 8;   // (filled when it is read)
+}
+
+/// where a byte is: from an argument's pointer (the field of the object), in the game's data, one pointer away from an
+/// argument (a field of an object that a field of the argument's names: x0+0x338->+0x1c0), else its address
 void Name(uint64_t a, char* pOut, size_t size) {
+    constexpr uint64_t kNear = 0x10000;
+    constexpr uint64_t kObject = 0x4000;   // (the argument's bytes searched for a pointer)
     int best = -1;
     uint64_t off = 0;
     for (int r = 0; r < 8; r++) {
         const uint64_t base = X(r);
-        if (base >= 0x10000 && a >= base && a - base < 0x10000 && (best < 0 || a - base < off)) best = r, off = a - base;
+        if (base >= 0x10000 && a >= base && a - base < kNear && (best < 0 || a - base < off)) best = r, off = a - base;
     }
     const Call& c = *s_pCall;
-    if (best >= 0) snprintf(pOut, size, "x%d+%#llx", best, (unsigned long long)off);
-    else if (a - c.imageHost < c.imageSize) snprintf(pOut, size, "g_%08llx", (unsigned long long)(c.imageGuest + (a - c.imageHost)));
+    if (best >= 0) {
+        snprintf(pOut, size, "x%d+%#llx", best, (unsigned long long)off);
+        return;
+    }
+    if (a - c.imageHost < c.imageSize) {
+        snprintf(pOut, size, "g_%08llx", (unsigned long long)(c.imageGuest + (a - c.imageHost)));
+        return;
+    }
+    // (the words are read as the port left them: an object's pointers that neither side changed)
+    uint64_t field = 0;
+    for (int r = 0; r < 8; r++) {
+        const uint64_t base = X(r);
+        if (base < 0x10000 || (base & 7) != 0) continue;
+        uint64_t page = ~0ull;
+        bool readable = false;
+        for (uint64_t k = 0; k < kObject; k += 8) {
+            if (((base + k) & ~(kPage - 1)) != page) page = (base + k) & ~(kPage - 1), readable = Readable(page);
+            if (!readable) break;
+            uint64_t p;
+            std::memcpy(&p, reinterpret_cast<const void*>(base + k), 8);
+            if (p >= 0x10000 && a >= p && a - p < kNear && (best < 0 || a - p < off)) best = r, field = k, off = a - p;
+        }
+    }
+    if (best >= 0) snprintf(pOut, size, "x%d+%#llx->+%#llx", best, (unsigned long long)field, (unsigned long long)off);
     else snprintf(pOut, size, "%#llx", (unsigned long long)a);
 }
 
@@ -512,6 +633,18 @@ void Sort(uint32_t* pOrder, uint32_t n) {
     std::memcpy(s_Context, c.pContext, c.contextSize);
     if (c.pChildStart) c.pChildStart();
     for (int i = 0; i < c.rangeCount; i++) Protect(c.pRanges[i].base, c.pRanges[i].size);
+    // (the memory shared with the GPU: the child's own from here; what the game's body filled, kept for the port)
+    for (int i = 0; i < c.sharedCount; i++) MakeOwn(c.pShared[i].base, c.pShared[i].size);
+    if (s_LazyCount) {
+        const uint64_t pages = s_Lazy[s_LazyCount - 1].first + s_Lazy[s_LazyCount - 1].size / kPage;
+        const size_t fillsSize = (sizeof(FillStore) + kPage - 1) & ~(kPage - 1);
+        void* pFills = mmap(nullptr, fillsSize + size_t(kMaxFills) * kPage, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+        void* pFilled = mmap(nullptr, size_t(pages + 7) / 8, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+        if (pFills == MAP_FAILED || pFilled == MAP_FAILED) Fail("mmap", uint64_t(errno));
+        s_pFills = static_cast<FillStore*>(pFills);
+        s_pFillBytes = static_cast<unsigned char*>(pFills) + fillsSize;
+        s_pFilled = static_cast<uint8_t*>(pFilled);
+    }
 
     // (the game's body, in a process of its own, on a stack of its own)
     void* pBodyStack = mmap(nullptr, kBodyStackSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);

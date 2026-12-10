@@ -21,6 +21,7 @@ struct Object {
     float a, b;
     unsigned c, d;
     float m[4];
+    unsigned char* pPool;   // (+0x20: the shared cases' pool)
 };
 
 unsigned char* s_pGuest;     // 64 KiB of "guest memory": the image's data (first 16 KiB), an object, a stack
@@ -145,6 +146,24 @@ void PortReadsArg(GuestContext* p) {
     ObjectOf(p).c = *reinterpret_cast<const unsigned*>(Of(p).x[1]);
     Of(p).x[0] = 7;
 }
+// (memory shared with the GPU, a pool's Vulkan mapping: the game's body reads a counter back and clears it; the port
+// must read what the game's body read, and the parent's memory must stay as it was)
+unsigned char* s_pPool;   // (two pages, MAP_SHARED)
+void GameReadsBack(GuestContext* p) {
+    Push(p);
+    ObjectOf(p).c = s_pPool[0x10];
+    s_pPool[0x10] = 0;
+    Of(p).x[0] = 7;
+}
+void PortReadsBack(GuestContext* p) {
+    ObjectOf(p).c = s_pPool[0x10];
+    s_pPool[0x10] = 0;
+    Of(p).x[0] = 7;
+}
+void PortReadsBackWrong(GuestContext* p) {
+    PortReadsBack(p);
+    s_pPool[0x1008] = 1;
+}
 void GameFrees(GuestContext* p) {
     Game(p);
     Free(p);
@@ -172,7 +191,10 @@ int main() {
                  {"gpu_right", GpuRight, GameGpu}, {"gpu_wrong_count", GpuWrongCount, GameGpu},
                  {"gpu_missing", GpuMissing, GameGpu}, {"gpu_extra", GpuExtra, GameGpu}, {"calls_the_os", CallsTheOs}, {"faults", Faults},
                  {"unmapped_range", Right}, {"frees", PortFrees, GameFrees}, {"frees_not", PortKeeps, GameFrees},
-                 {"stale_sp", PortReadsArg, GameReadsArg}};
+                 {"stale_sp", PortReadsArg, GameReadsArg}, {"shared_right", PortReadsBack, GameReadsBack},
+                 {"shared_wrong", PortReadsBackWrong, GameReadsBack}};
+    s_pPool = static_cast<unsigned char*>(mmap(nullptr, 0x2000, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0));
+    const hrhost::twin::Range pool = {reinterpret_cast<uint64_t>(s_pPool), 0x2000};
     // (unmapped_range: a range of three pages whose middle one was unmapped after the ranges were read)
     unsigned char* pHoley = static_cast<unsigned char*>(mmap(nullptr, 0x3000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
     munmap(pHoley + 0x1000, 0x1000);
@@ -183,6 +205,10 @@ int main() {
         std::memset(&s_Context, 0, sizeof s_Context);
         s_Context.x[0] = base + kImage + 0x100;   // the object
         s_Context.x[31] = base + kStackTop - 0x100;
+        const bool shared = std::strncmp(k.pName, "shared", 6) == 0;
+        std::memset(s_pPool, 0, 0x2000);
+        s_pPool[0x10] = 42;
+        reinterpret_cast<Object*>(s_pGuest + kImage + 0x100)->pPool = s_pPool;
         if (std::strcmp(k.pName, "stale_sp") == 0) {
             s_Context.x[1] = s_Context.x[31] - 32;
             *reinterpret_cast<unsigned*>(s_Context.x[1]) = 42;
@@ -199,6 +225,7 @@ int main() {
         call.pRanges = hole ? holey : ranges;
         call.rangeCount = hole ? 2 : 1;
         const hrhost::twin::Range stack = {s_Context.x[31] - 0x1000, 0x1000};
+        if (shared) call.pShared = &pool, call.sharedCount = 1;
         call.pSkips = &stack;
         call.skipCount = 1;
         // (host_field*: Object::d is host-side; a wrong c next to it still differs)
@@ -209,7 +236,8 @@ int main() {
         call.imageSize = kImage;
         const hrhost::twin::Outcome outcome = hrhost::twin::Run(call, out, sizeof out);
         // (the parent's memory is the child's business only: nothing it wrote is here)
-        const bool untouched = s_pGuest[0x20] == 0 && reinterpret_cast<Object*>(s_pGuest + kImage + 0x100)->c == 0;
+        const bool untouched = s_pGuest[0x20] == 0 && reinterpret_cast<Object*>(s_pGuest + kImage + 0x100)->c == 0 &&
+                               s_pPool[0x10] == 42 && s_pPool[0x1008] == 0;
         std::printf("== %s %s%s\n%s", k.pName, hrhost::twin::OutcomeName(outcome), untouched ? "" : " (the parent's memory changed)", out);
     }
     return 0;

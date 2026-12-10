@@ -454,7 +454,7 @@ fn test_options(game: &Game, name: &str, t: &games::Test, gd: &Path, set: &[(Str
 }
 
 /// `ounce twin <game> [--name T] [--only <label>[,<label>...]] [--samples N] [--seconds N] [--set key=value]...`: the
-/// smoke test T's scene (default the game's first default test) run from the twin build (`ounce build <game> --twin`)
+/// smoke test T's scene (default the game's first default test; three times its length unless --seconds) run from the twin build (`ounce build <game> --twin`)
 /// with debug.twin (docs/twin.md); its `twin:` lines summed up a function each, the differences after them, all of it
 /// in the run folder's twin.txt. Exits 1 when a sample differs or fails (rounding alone does not)
 pub fn twin(args: &[String]) {
@@ -481,9 +481,8 @@ pub fn twin(args: &[String]) {
         None => only.clone(),
     }));
     let mut o = test_options(&game, &name, t, &layout.golden(&config).join(&name), &set, format!("twin-{name}"), false);
-    if let Some(s) = seconds {
-        o.seconds = Some(s);
-    }
+    // (three times the test's length by default: a function's later sampled calls, 500 or 1000, come only then)
+    o.seconds = Some(seconds.unwrap_or(t.seconds * 3));
     let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
     println!("{}", r.summary);
     crate::crash::write(&layout, &game, &r.dir, Some(&r.summary));

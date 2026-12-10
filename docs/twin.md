@@ -43,6 +43,15 @@ On the calling thread, synchronously, at the call:
    parent's reading of the ranges and the fork is left out (`/proc/self/maps` says what is still mapped). A write to a
    page faults once: the handler keeps the page's bytes as they were (its pre-image), makes it writable, and the write
    goes on.
+
+   A host-cached or mapped pool's memory is a Vulkan mapping ([the pools' classes](../renderer/api/nvn_pool_role.h)),
+   which a fork shares with the parent and the GPU: what one side wrote there, the other would read, and the game would
+   see. The child makes it its own (`hos_gpu_mapped_ranges`, the runtime's list of them): each mapping is moved aside
+   (`mremap`) and its place is private memory that no one may touch, until a page is first touched (by either side, in
+   its own process). Then the handler puts the page's bytes in and makes the page read-only, as the guest's pages are. The
+   bytes are those the game's body was given when it filled the page first, kept for the port in memory the two share, so
+   both read one state though the GPU may have written the page since; else the GPU's. These pages are compared as the
+   guest's are.
 3. The child forks again: the game's body (`hos_orig_<label>`) runs in a process of its own, on the call's registers
    and a stack of its own. (A lifted call of a replaced function leaves SP in the context as the caller's entry had it:
    the lift stores SP for a callee that reads it, and a replace's declared registers do not include it. The caller's
@@ -119,7 +128,9 @@ and the comment beside it must say so.
 | `font_glyph_tex_init`, `font_glyph_tex_reset`, `ui_glyphs_end` | `x0+0xf0` (8) | `ui2d::GlyphTexture`: the game maps the texture's memory there from the reset to the unmap and plots with CPU stores through it; libs keeps its own texels there and sends them with an NVN copy ([terrain texels](direct/terrain-texels.md#the-font-glyph-cache)). The plot (`font_glyph_cell_write_b`) and the unmap are libs' (`ui_spine.c`) |
 
 Each difference is a run of bytes, named by where it is: `x<n>+0x<offset>` (from an argument register's pointer: the
-field of the object), `g_<address>` (the game's data in the image, as `tools/re` names it), else the host address. It
+field of the object), `g_<address>` (the game's data in the image, as `tools/re` names it), `x<n>+0x<field>->+0x<offset>`
+(one pointer away: the object a pointer in the argument's first 16 KiB names, read as the port left it), else the host
+address. It
 prints both sides' bytes and, for an aligned word, both as `f32` with the distance in ulps: a difference of 1 or 2 ulps
 is the host compiler's rounding (fused multiply-adds, another order of additions), reported but marked `(rounding)`.
 
@@ -141,7 +152,9 @@ ounce build oot --twin --exclusive
 ounce twin oot --name kokiri --only 'blocks_*,ubo_*' --exclusive
 ~~~
 
-`ounce twin` runs a smoke test's scene (overlay, saves, scenario) from the twin build with `debug.twin`, then prints
+`ounce twin` runs a smoke test's scene (overlay, saves, scenario) from the twin build with `debug.twin`, for three times
+the test's length unless `--seconds` says otherwise (a function's later sampled calls, the 500th or the 1000th, come only
+then), then prints
 one line per function (samples, same, different, failed) and the differences, and writes them to the run folder's
 `twin.txt`. A sample that faults names the fault's code as an offset in the executable (`the fault's code: the
 executable +0x...`): `addr2line -f -e <the game's executable> <offset>` names the function, a lifted `f_<address>` or
@@ -150,5 +163,6 @@ runs it as any run.
 
 `cargo test -p ounce-tests twin::` checks the harness without the game: a fixture forks, runs a "game" function and a
 "port" over a protected buffer, and must find the field a wrong port writes differently, a wrong result, a port that
-calls the OS, a page freed on one side only, and no difference for a right one, for a range unmapped in part, and for
-memory both free.
+calls the OS, a page freed on one side only, a write to memory shared with the GPU that the game's body does not make,
+and no difference for a right one, for a range unmapped in part, for memory both free, and for a read-back of shared
+memory that the game's body clears (the port reads what the body read; the parent's bytes stay as they were).

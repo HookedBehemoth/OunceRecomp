@@ -23,7 +23,7 @@ fn reports() -> std::collections::BTreeMap<String, String> {
 /// A right port is the same; a wrong field, a wrong result and a global the port leaves alone differ, named by where
 /// they are; one ulp is rounding; one GPU call more is one difference; a host-side field is left out but named; a system call or a fault fails; a range
 /// unmapped in part is protected where it is mapped; memory both free is the same, freed by one side only a difference;
-/// the parent's memory is never written
+/// memory shared with the GPU is each side's own, from the same bytes; the parent's memory is never written
 #[test]
 fn a_wrong_port_is_caught() {
     let r = reports();
@@ -67,4 +67,10 @@ fn a_wrong_port_is_caught() {
     assert!(fr.starts_with("same\nfrees call 1: same (3 pages by the game, 3 by the port)"), "{fr}");
     let fk = get("frees_not");
     assert!(fk.starts_with("differs\n") && fk.contains(": the page: unmapped by the game's body, mapped by the port"), "{fk}");
+    // (memory shared with the GPU: the port reads what the game's body read, though the body cleared it; a write of the
+    // port's alone there differs, named one pointer away from x0: the object's +0x20 points at it)
+    let sr = get("shared_right");
+    assert!(sr.starts_with("same\nshared_right call 1: same"), "{sr}");
+    let sw = get("shared_wrong");
+    assert!(sw.starts_with("differs\n") && sw.contains("  x0+0x20->+0x1008: 1 bytes: game"), "{sw}");
 }

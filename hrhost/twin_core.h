@@ -39,6 +39,11 @@ struct Call {
     ResultSpec result;
     const Range* pRanges;
     int rangeCount;
+    /// memory the process shares with the GPU, page-aligned (a Vulkan mapping the game uses as a pool's memory): a fork
+    /// shares it too, so the child makes it its own, a page at a time as either side first touches it, the port given the
+    /// bytes the game's body was given; then compared as the guest's is
+    const Range* pShared;
+    int sharedCount;
     const Range* pSkips;                   // not compared: the guest stack below the call's SP, the thread's call stacks
     int skipCount;
     const HostField* pHosts;

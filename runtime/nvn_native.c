@@ -217,7 +217,7 @@ static void guest_chain(Ctx *c, char *b, size_t cap);
 #define NVN_GPU_LIMIT (1ULL << 39)
 #define NVN_GPU_ALIGN 0x10000ULL
 
-typedef struct { uint64_t gpu, cpu, size; } gpu_cpu_entry;
+typedef struct { uint64_t gpu, cpu, size; int mapped; } gpu_cpu_entry;   /* mapped: cpu is a Vulkan mapping (retarget) */
 static gpu_cpu_entry *gpu_maps;   /* sorted by gpu */
 static gpu_cpu_entry *cpu_maps;   /* sorted by cpu */
 static size_t ngpu_maps, cap_gpu_maps;
@@ -340,7 +340,9 @@ static void gpu_address_retarget(uint64_t gpu, uint64_t cpu) {
     const uint64_t old = gpu_maps[lo].cpu;
     gpu_cpu_entry ent = gpu_maps[lo];
     gpu_maps[lo].cpu = cpu;
+    gpu_maps[lo].mapped = 1;
     ent.cpu = cpu;
+    ent.mapped = 1;
     size_t c = 0;   /* (cpu_maps: the entry moves to cpu's place) */
     while (c < ngpu_maps && !(cpu_maps[c].gpu == gpu && cpu_maps[c].cpu == old)) c++;
     if (c == ngpu_maps) {
@@ -358,6 +360,21 @@ static void gpu_address_retarget(uint64_t gpu, uint64_t cpu) {
     cpu_maps[at] = ent;
     __atomic_add_fetch(&gpu_maps_gen, 1, __ATOMIC_RELEASE);
     os_rwlock_unlock(&gpu_maps_lock);
+}
+
+/* (the twin, hrhost/twin.cpp) the CPU ranges {cpu, size} of the pools whose CPU address is a Vulkan mapping (a host-cached
+   or mapped pool's: gpu_address_retarget), which a fork of the process shares with it and with the GPU, in the order of
+   their addresses; up to cap into out, returns how many there are */
+int hos_gpu_mapped_ranges(uint64_t (*out)[2], int cap) {
+    int n = 0;
+    os_rwlock_lock_shared(&gpu_maps_lock);
+    for (size_t i = 0; i < ngpu_maps; i++) {
+        if (!cpu_maps[i].mapped) continue;
+        if (n < cap) out[n][0] = cpu_maps[i].cpu, out[n][1] = cpu_maps[i].size;
+        n++;
+    }
+    os_rwlock_unlock_shared(&gpu_maps_lock);
+    return n;
 }
 
 static int gpu_map_lookup(uint64_t gpu, uint64_t *cpu_out, uint64_t *avail_out) {
