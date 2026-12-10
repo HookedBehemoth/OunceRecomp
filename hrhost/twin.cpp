@@ -81,8 +81,7 @@ bool RunsAsItIs(const char* pName) {
     return std::strcmp(pName, "nvnMemoryPoolMap") == 0 || std::strcmp(pName, "nvnBufferMap") == 0;
 }
 
-/// a proc for a debugger only (a label, a group, a marker): stood in for but not compared, as the game sets labels where
-/// libs does not
+/// a proc for a debugger only (a label, a group, a marker): stood in for but not compared, since it draws nothing
 bool DebugOnly(const char* pName) {
     return std::strstr(pName, "DebugLabel") || std::strstr(pName, "DebugGroup") || std::strstr(pName, "DebugMarker");
 }
