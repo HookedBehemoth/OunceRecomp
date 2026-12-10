@@ -167,6 +167,15 @@ private:
     alignas(T) unsigned char m_Bytes[sizeof(T)] = {};
 };
 
+/// debug.dlist (docs/dlist.md): a patch entry's body run with the patch's label on the thread's issuer stack, which the
+/// generated entry (ounce/builder/src/boundary.rs) does only while a capture records (hos_issuer_armed, hos_guest.h).
+/// Out of line and cold, so an entry off the capture is its body after one predicted-false test of a global
+[[gnu::noinline, gnu::cold]] inline void Issued(const char* pLabel, void (*pBody)(GuestContext*), GuestContext* pContext) {
+    const int depth = hos_issuer_push(pLabel);
+    pBody(pContext);
+    hos_issuer_pop(depth);
+}
+
 /// A patch's entry: the game's call of a function that libs replaces (GUEST_REPLACE) or runs before (GUEST_HOOK), its
 /// arguments read from the call's context and its result written there, where AAPCS64 puts them. Nothing else of the
 /// context is written: the caller sees the registers PATCH_FUNC's adapter leaves (runtime/patch.h). The context's layout:

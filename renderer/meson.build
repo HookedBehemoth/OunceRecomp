@@ -29,6 +29,7 @@ vk_sources = files(
   'vk_pool.cpp',
   'vk_image.cpp',
   'vk_lists.cpp',
+  'vk_dlist.cpp',
   'vk_main.cpp',
   'vk_marks.cpp',
   'vk_fault.cpp',

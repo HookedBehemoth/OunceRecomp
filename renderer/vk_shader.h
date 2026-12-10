@@ -108,6 +108,8 @@ bool shader_has_task(const DState& s);
 void shader_task_mesh_log(double frames);
 /// (logs) the bound program's stages: kind and code keys
 void shader_describe(const DState& s, char* out, size_t cap);
+/// (debug.dlist) a program by its serial: "<NVN stage>:<code key>" per stage (h: header-only), or "?" while unread
+void shader_brief(uint64_t serial, char* out, size_t cap);
 void shader_stats(char* out, size_t cap, double frames);
 /// A stage of a program made ahead of its draws: its control section (0xd8 bytes) and code area
 struct PreStage {

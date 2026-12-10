@@ -760,6 +760,29 @@ void pool_describe(uint32_t id, char* out, size_t cap) {
         k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %u:%s%s", r, slots[id].view[0][r] ? "set" : "0", slots[id].view[1][r] ? "+st" : "");
 }
 
+void pool_brief(uint32_t id, char* out, size_t cap) {
+    if (!ready || id >= kSlots) return void(std::snprintf(out, cap, "-"));
+    std::lock_guard lk(pool_mu);
+    const Image* im = slots[id].im;
+    const SlotTex& st = slot_tex[id];
+    if (!st.w && !im) return void(std::snprintf(out, cap, "-"));
+    int k = std::snprintf(out, cap, "%ux%u", st.w, st.h);
+    if (st.depth > 1) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "x%u", st.depth);
+    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " f%#x L%u", st.format, st.levels);
+    if (im && im->asset) {
+        uint32_t n = 0;
+        const char* name = assets_name(im->asset, &n);
+        std::snprintf(out + k, k < (int)cap ? cap - k : 0, " '%.*s'", (int)std::min<uint32_t>(n, 96), name);
+    } else if (!im) {
+        std::snprintf(out + k, k < (int)cap ? cap - k : 0, " no-image");
+    } else if (im->placeholder) {
+        std::snprintf(out + k, k < (int)cap ? cap - k : 0, " placeholder");
+    } else {
+        const unsigned w = im->written.load(std::memory_order_relaxed);
+        std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s", w & W_ATTACHMENT ? "target" : w & W_STORE ? "stored" : w & (W_COPY | W_TEXELS) ? "copied" : "image");
+    }
+}
+
 void pool_sampler_describe(uint32_t id, char* out, size_t cap) {
     if (!ready || id >= kSamplers) return void(std::snprintf(out, cap, "-"));
     nvn_samp_par p;

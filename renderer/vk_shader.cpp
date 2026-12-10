@@ -1481,6 +1481,19 @@ void shader_describe(const DState& s, char* out, size_t cap) {
             if (slot->stages[i] >= 0) k += std::snprintf(out + k, cap - k, " %s%d %016llx", slot->stages[i] >= 100 ? "h" : "", slot->stages[i] % 100, (unsigned long long)slot->keys[i]);
 }
 
+void shader_brief(uint64_t serial, char* out, size_t cap) {
+    const Slot* slot = slot_find(serial);
+    const int state = slot ? slot->state.load(std::memory_order_acquire) : -1;
+    if (state <= 0) return void(std::snprintf(out, cap, "?"));
+    int k = 0;
+    out[0] = 0;
+    for (int i = 0; i < 6 && k < (int)cap - 40; i++)
+        if (slot->stages[i] >= 0)
+            k += std::snprintf(out + k, cap - k, "%s%s%d:%016llx", k ? " " : "", slot->stages[i] >= 100 ? "h" : "", slot->stages[i] % 100,
+                               (unsigned long long)slot->keys[i]);
+    if (!k) std::snprintf(out, cap, "?");
+}
+
 void shader_task_mesh_draw(const DState& s, bool indirect, bool drawn) {
     const Slot* slot = s.has_prog ? slot_find(s.prog.serial) : nullptr;
     if (!slot || !slot->tm) return;

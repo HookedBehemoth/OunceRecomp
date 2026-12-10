@@ -86,6 +86,7 @@ branch while off. These are the ones you reach for first:
 | `debug.strict=<present>` | Any validation warning or error from that present on ends the run |
 | `debug.logall=1`, `debug.log<part>=1` | Brings back the detailed per-block log lines (`logmesh`, `logpass`, `logdraw`, `loglists`, `logcompute`, `logpatch`, `lognvn`, `logvi`); `logpatch` also logs the frame spine's patches every 100th call (by default only the first) |
 | `debug.dump=<present>[+<frames>]` | Saves every pass's targets of the frame after that present as PNGs |
+| `debug.dlist=<present>[+<frames>]` | Every NVN command of those frames, with its state and its issuer, into `dlist/<present>.txt`; read with `ounce dlist show\|find\|diff` ([dlist.md](dlist.md)) |
 | `hr.compare=<present>`, `hr.compare_every=<N>` | The frame comparison: the selected pass targets of the frame after that present (and every N presents after it), copied in their own format, hashed (XXH64) and logged (`renderer/vk_fence.h`) |
 | `debug.frames=1`, `debug.gputime=1` | `frames.csv`: a row per present, with the GPU's busy and idle time |
 | `debug.marks=1` | GPU breadcrumbs for a lost device: the unfinished draws are logged |

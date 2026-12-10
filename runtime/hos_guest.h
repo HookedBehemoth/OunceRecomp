@@ -29,6 +29,20 @@ void hos_guest_call(const char *who, uint64_t fn, const HosGuestArgs *a, const v
    leaves out what a guest call writes there (hrhost/twin.cpp) */
 int hos_call_stacks(uint64_t (*out)[2], int cap);
 
+/* The issuers of a display-list capture (debug.dlist, docs/dlist.md): while one records (hos_issuer_armed), each patch's
+   entry (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP: hrhost/guest_call.h Issued) pushes its label on the thread's stack
+   and pops it as it returns, and libs' NVN calls (games/oot/patches/frame_spine.c) say they are libs'. Off, an entry reads
+   one global and pushes nothing. hos_issuer_pop takes the depth its push returned (a longjmp past a pop is mended by the
+   next one out) */
+extern volatile int32_t hos_issuer_armed;
+int hos_issuer_push(const char *label);
+void hos_issuer_pop(int depth);
+/* (the NVN call being made on this thread is libs': delta 1 before it, -1 after) */
+void hos_issuer_libs(int delta);
+/* the thread's issuer now: whether the NVN call being made is libs', the labels innermost first (up to cap), the guest's
+   frame chain (x30, then up the x29 chain, up to nframes); returns the stack's depth */
+int hos_issuer_get(int *libs, const char **labels, int cap, uint64_t *frames, int *nframes);
+
 #ifdef __cplusplus
 }
 #endif

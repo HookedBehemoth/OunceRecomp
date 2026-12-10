@@ -56,6 +56,10 @@ void CountCall(CallKind, const char*, uint64_t) {}
 }  // namespace hrhost
 
 extern "C" {
+// (debug.dlist's issuers, runtime/hos_hostcall.c: the generated patch entries' hrhost::Issued; never armed here)
+volatile int32_t hos_issuer_armed;
+int hos_issuer_push(const char*) { return 0; }
+void hos_issuer_pop(int) {}
 void hos_guest_call(const char* pWho, uint64_t fn, const HosGuestArgs* pArgs, const void* pStack, uint32_t stackSize, HosGuestRet* pRet) {
     g_pWho = pWho;
     g_Fn = fn;

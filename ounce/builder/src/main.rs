@@ -14,6 +14,7 @@ mod commands;
 mod compile;
 mod coverage;
 mod crash;
+mod dlist;
 mod dump;
 mod elf;
 mod exclusive;
@@ -99,6 +100,8 @@ const HELP: &str = "ounce <command> ...
                                          time, CPU a frame by part, GPU a frame by pass; --shaders adds a per-draw run
                                          naming the costliest programs; the report goes to work/<game>/profile.txt
   probe                                  the Vulkan device check: one line per requirement, then the verdict
+  dlist show|find|diff <frame> ...       the frames a run's debug.dlist captured: the command tree, the commands that
+                                         match, two frames aligned (ounce dlist; docs/dlist.md)
   dump <file.nup|folder> [--extract <dir>] [--set] [--verify] [--title <t>] [--only exefs|romfs]
                                          a dump: its titles and which game it is; --set records it in the config
   config [path | get <key> | set <key> <value>]
@@ -288,6 +291,7 @@ fn main() {
         Some("profile") => profile::command(&argv[1..]),
         Some("probe") => probe::command(),
         Some("dump") => dump::command(&argv[1..]),
+        Some("dlist") => dlist::command(&argv[1..]),
         Some("config") => commands::config_cmd(&argv[1..]),
         Some("tool") => tool(&argv[1..]),
         Some("help" | "-h" | "--help") | None => println!("{HELP}"),

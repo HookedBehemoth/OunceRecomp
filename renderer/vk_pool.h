@@ -90,6 +90,9 @@ void pool_image_gone(const Image* im);
 uint8_t pool_answer(uint32_t id);
 /// (logs) what texture id's entries hold
 void pool_describe(uint32_t id, char* out, size_t cap);
+/// (debug.dlist) a texture id in one short phrase: its size, NVN format and levels, and the prepared asset's name or how
+/// its image was written ("-": not registered)
+void pool_brief(uint32_t id, char* out, size_t cap);
 /// (logs) what sampler id was registered with
 void pool_sampler_describe(uint32_t id, char* out, size_t cap);
 /// (debug.phlog) 1: id is registered with the placeholder image, 2: registered with no image; 0 otherwise (locked)

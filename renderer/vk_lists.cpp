@@ -16,6 +16,7 @@
 #include "vk_draw.h"
 #include "vk_dump.h"
 #include "vk_internal.h"
+#include "vk_dlist.h"
 #include "vk_lists.h"
 #include "vk_pass.h"
 #include "vk_query.h"
@@ -132,6 +133,7 @@ void list_unref(List* l) {
         if (x->packet && x->ended) st_pkt_bytes.fetch_sub((int64_t)x->pkt.size(), std::memory_order_relaxed), st_pkt_lists.fetch_sub(1, std::memory_order_relaxed);
         if (x->slot) cmd_slot_drop(x->slot);
         dump_free(x->dumps);
+        if (x->dl) dlist_free(x);
         if (x->counted) mem_account_main(MO_M_LISTS, -(int64_t)x->counted);
         delete x;
         st_live.fetch_sub(1, std::memory_order_relaxed);
@@ -157,6 +159,7 @@ List* list_for_submit(List* l) {
     info.kind = GPU_LIST_IMMEDIATE;
     List* d = new List;
     d->info = info, d->rec = true, d->serial = list_serial();
+    dlist_begin(d);
     st_live.fetch_add(1, std::memory_order_relaxed);
     void* const self = l;
     gpu_list_call(d, &self, 1);
@@ -280,6 +283,7 @@ extern "C" void* gpu_list_begin(const gpu_list_info* info) {
     l->rec = k == GPU_LIST_LAYER || k == GPU_LIST_GATE || k == GPU_LIST_COMPUTE || k == GPU_LIST_HEAD || k == GPU_LIST_IMMEDIATE;
     l->packet = k == GPU_LIST_LOAD || k == GPU_LIST_PACKET;
     if (k == GPU_LIST_JOB) pass_job_begin(l);
+    dlist_begin(l);
     st_live.fetch_add(1, std::memory_order_relaxed);
     return l;
 }
@@ -311,6 +315,7 @@ extern "C" void gpu_list_call(void* list, void* const* callees, uint32_t n) {
             }
             st_pkt.add(PK_CALLS);
             st_pkt.add(PK_OPS, c->pkt_ops);
+            if (l->dl) dlist_packet(l, c);
             cmd_replay_packet(l, c->pkt.data(), c->pkt.size());
             continue;
         }
@@ -322,6 +327,7 @@ extern "C" void gpu_list_call(void* list, void* const* callees, uint32_t n) {
         o.kind = FrameOpKind::Call, o.callee = c, o.seg = (uint32_t)l->segs.size();
         l->ops.push_back(o);
         l->counts[CMD_CALL]++;
+        if (l->dl) dlist_call(l, c);
     }
 }
 

@@ -136,6 +136,27 @@ void hos_guest_call(const char *who, uint64_t fn, const HosGuestArgs *a, const v
     guest_run(who, 0, 0, fn, a, stack, stack_size, r);
 }
 
+/* debug.dlist's issuers (hos_guest.h): the patches' labels on this thread, innermost last */
+volatile int32_t hos_issuer_armed;
+#define ISSUERS_MAX 32
+static _Thread_local struct { const char *label[ISSUERS_MAX]; int n, libs; } issuers;
+int hos_issuer_push(const char *label) {
+    const int d = issuers.n;
+    if (d < ISSUERS_MAX) issuers.label[d] = label;
+    issuers.n = d + 1;
+    return d;
+}
+void hos_issuer_pop(int depth) { issuers.n = depth; }
+void hos_issuer_libs(int delta) { issuers.libs += delta; }
+int nvn_guest_frames(uint64_t *out, int n);   /* nvn_native.c */
+int hos_issuer_get(int *libs, const char **labels, int cap, uint64_t *frames, int *nframes) {
+    *libs = issuers.libs > 0;
+    const int n = issuers.n < ISSUERS_MAX ? issuers.n : ISSUERS_MAX;
+    for (int i = 0; i < cap; i++) labels[i] = i < n ? issuers.label[n - 1 - i] : NULL;
+    *nframes = *nframes > 0 ? nvn_guest_frames(frames, *nframes) : 0;
+    return issuers.n;
+}
+
 /* hostcall.stats: at exit, how often each NVN proc ran (the NVN surface a game really uses), and the last ones */
 void hos_hostcall_stats(void) {
     if (!setting_bool(SET_HOSTCALL_STATS)) return;

@@ -160,7 +160,7 @@ fn symbolize(obj: &Path, addrs: &[u64], root: &Path) -> Option<Vec<Frames>> {
 }
 
 /// The lifted game's functions: guest address -> its symbol (f_<address>, or <label>.f_<address>), from nm
-fn guest_functions(exe: &Path) -> BTreeMap<u64, String> {
+pub(crate) fn guest_functions(exe: &Path) -> BTreeMap<u64, String> {
     let re = Regex::new(r"^(?:[a-z0-9_]+\.)?f_([0-9a-f]{8})$").unwrap();
     let Ok(out) = Command::new("nm").args(["--defined-only", "-j"]).arg(exe).output() else { return BTreeMap::new() };
     String::from_utf8_lossy(&out.stdout)
@@ -173,7 +173,7 @@ fn guest_functions(exe: &Path) -> BTreeMap<u64, String> {
 }
 
 /// labels.txt: address -> (label, note)
-fn labels(path: &Path) -> HashMap<u64, (String, String)> {
+pub(crate) fn labels(path: &Path) -> HashMap<u64, (String, String)> {
     let text = std::fs::read_to_string(path).unwrap_or_default();
     text.lines()
         .filter_map(|l| {

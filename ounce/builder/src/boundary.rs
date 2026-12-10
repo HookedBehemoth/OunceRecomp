@@ -849,10 +849,13 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
             _ => "",
         }
     );
+    // (the body: a twin's port; else hos_body_<label>, inlined into the entry, which runs it through hrhost::Issued
+    // while debug.dlist records: the label on the thread's issuer stack, docs/dlist.md. Off, the entry tests one global
+    // before the body, which keeps its own code: no frame or cleanup of its own for the label)
     if twin {
         let _ = writeln!(s, "static void hos_port_{}(GuestContext* pContext) {{", d.label);
     } else {
-        let _ = writeln!(s, "extern \"C\" void {}(GuestContext* pContext) {{", d.entry());
+        let _ = writeln!(s, "[[gnu::always_inline]] static inline void hos_body_{}(GuestContext* pContext) {{", d.label);
     }
     let _ = writeln!(s, "    hrhost::PatchEntry entry(pContext);");
     let mut args: Vec<String> = Vec::new();
@@ -941,6 +944,11 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
         }
     }
     s.push_str("}\n");
+    if !twin {
+        let _ = writeln!(s, "extern \"C\" void {}(GuestContext* pContext) {{", d.entry());
+        let _ = writeln!(s, "    if (__builtin_expect(hos_issuer_armed != 0, 0)) return hrhost::Issued(\"{0}\", hos_body_{0}, pContext);", d.label);
+        let _ = writeln!(s, "    hos_body_{}(pContext);\n}}", d.label);
+    }
     if twin {
         let _ = writeln!(s, "// {}: the twin's entry: the game's body against the port at a sampled call", d.label);
         let _ = writeln!(s, "extern \"C\" void {}(GuestContext* pContext) {{", d.entry());
@@ -1503,7 +1511,8 @@ mod tests {
         let d = parse_scan(text, root).unwrap();
         assert_eq!((d[0].registers(), d[0].result_regs.as_str(), d[0].entry()), (vec!["x0".to_string(), "x1".into(), "s0".into()], "w0", "hos_replace_t_draw".to_string()));
         let e = patch_entry(&d[0], false);
-        assert!(e.contains("extern \"C\" void hos_replace_t_draw(GuestContext* pContext) {"), "{e}");
+        assert!(e.contains("extern \"C\" void hos_replace_t_draw(GuestContext* pContext) {\n    if (__builtin_expect(hos_issuer_armed != 0, 0)) return hrhost::Issued(\"t_draw\", hos_body_t_draw, pContext);\n    hos_body_t_draw(pContext);\n}"), "{e}");
+        assert!(e.contains("static inline void hos_body_t_draw(GuestContext* pContext) {\n    hrhost::PatchEntry entry(pContext);"), "{e}");
         assert!(e.contains("entry.SetWhole<std::type_identity_t<bool>>(entry.Whole<gsys::Layer*>(0)->gsys::Layer::Draw(entry.Whole<std::type_identity_t<agl::DrawHolder &>>(1), entry.Fraction<std::type_identity_t<float>>(0)));"), "{e}");
         assert!(inventory(&d).contains("replace\tt_draw\t0x00000000\tw0\tx0,x1,s0\t0\tgsys::Layer::Draw\tbool(agl::DrawHolder &, float)\thrhost/p.h:3"));
         // (a twin build's (docs/twin.md): the port under another name, the entry runs it with the game's body; the

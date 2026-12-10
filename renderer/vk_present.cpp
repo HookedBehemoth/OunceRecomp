@@ -23,6 +23,7 @@
 #include "vk_pool.h"
 #include "vk_shader.h"
 #include "vk_image.h"
+#include "vk_dlist.h"
 #include "vk_internal.h"
 #include "vk_readback.h"
 #include "vk_pass.h"
@@ -526,6 +527,7 @@ void present(const nvn_tex* t, const int* crop) {   // (the guest's Presentation
     mem_budget_sample(image_dying_bytes());   // 
     assets_present(n);
     dump_present(n);
+    dlist_present(n);   // (debug.dlist)
     pstats_present(n);   // (M6h: debug.pstats)
     passtime_present(n);
     lists_present(n);

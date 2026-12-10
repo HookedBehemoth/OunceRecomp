@@ -17,6 +17,8 @@ new to the code.
 - [Continuous integration](ci.md): the GitHub workflows, their caches, the lift profile (`ounce tool lift-stats`)
   and how to set it up.
 - [Settings](switches.md): how settings are given and kept, the common ones, debug aids, and the log format.
+- [Display lists](dlist.md): `debug.dlist` captures a frame's NVN commands with who issued them; `ounce dlist` shows,
+  finds and diffs them.
 - [Reverse engineering](reverse-engineering.md): reading the game's code and files, and labeling functions.
 
 ## The lifter

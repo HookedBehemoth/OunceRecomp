@@ -25,6 +25,11 @@ void nvn_texture_site(uint64_t out[2]);
 /* (runtime/nvn_native.c, debug.drawlog) the guest's frame chain on this thread now: x30, then the return addresses up
    the x29 chain, at most n; the count written (0: no guest context) */
 int nvn_guest_frames(uint64_t *out, int n);
+/* debug.dlist's issuers (runtime/hos_hostcall.c): nonzero while the capture wants them (the generated patch entries
+   then push their labels); this thread's: libs (nonzero inside a libs call of the host), the labels innermost first
+   (at most cap), the guest's frames (at most *nframes, set to the count); the count of labels */
+extern volatile int32_t hos_issuer_armed;
+int hos_issuer_get(int *libs, const char **labels, int cap, uint64_t *frames, int *nframes);
 /* the window (runtime/media/display_sdl.c), for mkwvk_start(1): its Vulkan surface made (SDL_Vulkan_CreateSurface: X11
    or Wayland; instance a VkInstance, surface_out a VkSurfaceKHR *), 1 if made; its size in pixels */
 int hos_window_vulkan_surface(void *instance, void *surface_out);

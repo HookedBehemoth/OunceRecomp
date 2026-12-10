@@ -35,6 +35,7 @@
 #include "vk_dump.h"
 #include "vk_internal.h"
 #include "vk_lists.h"
+#include "vk_dlist.h"
 #include "vk_marks.h"
 #include "vk_pass.h"
 #include "vk_query.h"
@@ -723,6 +724,7 @@ extern "C" void gpu_submit(uint64_t queue, void* const* lists, uint32_t n) {
         list_items(l, s.items, s.slots, dump_recording() ? &s.dumps : nullptr);
     }
     s.frame = present_count();
+    if (dlist_enabled()) dlist_submit(queue, s.lists);   // (debug.dlist)
     {
         auto lk = lock_mu();
         Queue* q = queue_of(queue);

@@ -14,6 +14,7 @@
 namespace hsd {
 
 struct List;
+struct DlCap;
 
 /// Internal command kind IDs (1:1 with renderer/api/gpu_cmd_api.h + Call, used for per-list stats and load-time packet replay)
 enum CmdKind : uint8_t {
@@ -162,6 +163,7 @@ struct List {
     PassFormats fmt;          // (a secondary's: what it was begun with)
     VkCommandBuffer sec = VK_NULL_HANDLE;   // (a secondary, ended)
     bool packet = false;      // (load-time and unclassified lists: a packet, expanded into each caller at its call)
+    DlCap* dl = nullptr;      // (debug.dlist: its commands as records, vk_dlist.cpp; begun in the capture's window)
     std::vector<uint8_t> pkt; // (the packet: per op {op, size} then the payload, 8-byte aligned; callees in place)
     uint32_t pkt_ops = 0;
     std::atomic<List*> submitted{nullptr};   // (a packet the game submits itself: the immediate list of its ops, list_for_submit)
