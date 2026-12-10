@@ -115,6 +115,8 @@ static_assert(sizeof(LayerStepItems) == 0x820);
 struct GUEST_CLASS(vt_layer_profiler_listener) LayerProfilerListener {
     /// A worker's section ended (+0x8: the layer's step, worker: the thread's worker index)
     GUEST_VIRTUAL(0x8) void EndWorkerSection(s32 worker);
+    /// A section began: its name and its colour (+0x10: the main screen's draw)
+    GUEST_VIRTUAL(0x10) void BeginSection(const char* const* ppName, const f32* pColor);
     /// A section ended (+0x18: the main screen's draw)
     GUEST_VIRTUAL(0x18) void EndSection();
 };
@@ -125,7 +127,9 @@ struct LayerProfiler {
     static constexpr u8 Flag_On = 1u << 1;
     static constexpr u8 Flag_Own = 1u << 3;
 
-    u8 reserved00[0x80] = {};
+    u8 reserved00[0x70] = {};
+    const char* pFocus = nullptr;        // +0x70: the section picked out, the others drawn faded (null: none)
+    u8 shades[8] = {};                   // +0x78: each core's colour row, turned at each section's begin
     u32 state = 0;                       // +0x80
     u8 reserved84[4] = {};
     LayerProfilerListener* pListener = nullptr;   // +0x88
@@ -136,6 +140,8 @@ struct LayerProfiler {
         return (flags & Flag_Own) != 0 ? reinterpret_cast<LayerProfilerListener*>(this) : pListener;
     }
 };
+static_assert(NN_OFFSETOF(LayerProfiler, pFocus) == 0x70);
+static_assert(NN_OFFSETOF(LayerProfiler, shades) == 0x78);
 static_assert(NN_OFFSETOF(LayerProfiler, state) == 0x80);
 static_assert(NN_OFFSETOF(LayerProfiler, flags) == 0x90);
 

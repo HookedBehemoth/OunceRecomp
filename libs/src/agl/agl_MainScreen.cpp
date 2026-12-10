@@ -125,10 +125,19 @@ const ShaderProgram& GetColorVisionProgram(const ColorVisionFilter& filter) {
 /// The time the frame's lists take, for the profiler
 class ProfilerSection {
 public:
+    /// The profiler's section begins: the main core's colour row turned whether or not anyone is told, so that
+    /// neighbouring sections alternate in shade (the game's own, not the profiler's begin, which libs calls elsewhere)
     ProfilerSection() {
-        constexpr u32 kColor = 3;
+        // (the profiler's colours of the main screen's sections, its two rows: orange and a darker one)
+        static constexpr f32 kColors[2][4] = {{1.0f, 0.8f, 0.0f, 1.0f}, {0.92f, 0.57f, 0.06f, 1.0f}};
+        Profiler* pProfiler = GetProfiler();
+        if (pProfiler == nullptr || (pProfiler->flags & Profiler::Flag_On) == 0 || pProfiler->state == kStateOff) return;
+        const u8 row = pProfiler->shades[0];
+        pProfiler->shades[0] = static_cast<u8>(1 - row);
+        f32 color[4] = {kColors[row & 1][0], kColors[row & 1][1], kColors[row & 1][2], kColors[row & 1][3]};
+        if (pProfiler->pFocus != nullptr) color[3] = 0.0f;
         const char* pName = "Draw(drawMainScreen_)";
-        if (GetListener() != nullptr) BeginProfiler(GetProfiler(), &pName, kColor);
+        if (Listener* pListener = pProfiler->GetListener(); pListener != nullptr) pListener->BeginSection(&pName, color);
     }
     ~ProfilerSection() {
         if (Listener* pListener = GetListener(); pListener != nullptr) pListener->EndSection();

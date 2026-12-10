@@ -195,9 +195,9 @@ guest_call	layer_display_draw	0x835632e0	none	x0,x1	0	agl::DrawLayerDisplay	void
 guest_call	layer_display_lists_end	0x802abb40	none	x0	0	agl::EndLayerDisplayLists	void(void *)	libs/include/agl/agl_GameLayer.h:17
 guest_call	layer_display_restart	0x83563500	none	x0	0	agl::RestartLayerDisplay	void(void *)	libs/include/agl/agl_GameLayer.h:15
 guest_call	layer_dither_draw	0x835a2090	none	x0,x1,w2,x3,x4	0	agl::DrawLayerDither	void(void *, agl::DrawHolder &, unsigned int, void *, void *)	libs/include/agl/agl_GameLayer.h:19
-replace	layer_item_step	0x8006e160	none	x0,x1	0	agl::lyr::Layer::DrawStep	void(agl::lyr::LayerStep &)	libs/include/agl/agl_Layer.h:340
+replace	layer_item_step	0x8006e160	none	x0,x1	0	agl::lyr::Layer::DrawStep	void(agl::lyr::LayerStep &)	libs/include/agl/agl_Layer.h:346
 replace	layer_list_end_b	0x8007da20	x0	x0,x1,w2	0	agl::lyr::ListRecorder::End	agl::lyr::LayerList &(agl::DrawHolder &, int)	libs/include/agl/agl_LayerList.h:159
-replace	layer_list_record_post	0x8006cd60	none	x0,x1,w2	0	agl::lyr::Layer::Record	void(agl::lyr::LayerDisplay &, agl::lyr::Layer &, int)	libs/include/agl/agl_Layer.h:343
+replace	layer_list_record_post	0x8006cd60	none	x0,x1,w2	0	agl::lyr::Layer::Record	void(agl::lyr::LayerDisplay &, agl::lyr::Layer &, int)	libs/include/agl/agl_Layer.h:349
 replace	layer_list_submit	0x835397a0	none	x0,w1,w2,w3	0	agl::SubmitLayerList	void(const agl::lyr::LayerList *, unsigned int, bool, bool)	libs/include/agl/agl_ComputeList.h:157
 replace	layer_lists_submit	0x83539880	none	w0,x1,w2,w3,w4	0	agl::GpuJobs::SubmitLists	void(unsigned int, const agl::lyr::LayerList *const *, int, bool, bool)	libs/include/agl/agl_ComputeList.h:112
 guest_call	lens_flare_parameters	0x8356dd10	x0	x0	0	gsys::LensFlare::GetParameters	const gsys::LensFlare::Parameters &() const	libs/include/gsys/gsys_LensFlare.h:197
@@ -256,7 +256,7 @@ replace	pass_rt_setup	0x8028f500	none	x0,x1,x2,w3,w4,x5	0	agl::record::SetUpTarg
 replace	pass_set_rt_b	0x8025dae0	none	x0,x1	0	agl::record::BeginTargets	void(agl::RenderBuffer &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:96
 replace	pass_shadow_prepass_light	0x8065dca0	x0	x0,x1,w2,w3,w4	0	gsys::scene::ReceiverWithMode::AllocateTextures	agl::RenderBuffer *(agl::DrawHolder &, unsigned int, unsigned int, unsigned int)	libs/include/gsys/gsys_ShadowPrepass.h:154
 replace	pass_sun_shadow_quality_init	0x80ea2450	none	x0,x1,x2	0	gsys::SunShadowQuality::Init	void(gsys::ShadowCalcContext &, void *)	libs/include/gsys/gsys_SunShadow.h:1724
-replace	pass_ui_layer_b	0x802650f0	none	x0	0	agl::lyr::TargetBegin::Begin	void()	libs/include/agl/agl_Layer.h:230
+replace	pass_ui_layer_b	0x802650f0	none	x0	0	agl::lyr::TargetBegin::Begin	void()	libs/include/agl/agl_Layer.h:236
 guest_call	pass_view_items	0x836189c0	none	x0,x1,x2,x3,x4	0	gsys::DrawViewItems	void(void *, agl::DrawHolder &, void *, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:30
 guest_call	pass_view_items_light	0x83618cb0	none	x0,x1,w2,x3,x4,x5	0	gsys::DrawViewItemsLight	void(void *, agl::DrawHolder &, int, void *, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:31
 replace	pass_xlu_zprepass	0x80680b80	none	x0,x1,x2,w3,w4,x5,w6	0	gsys::DrawXluZPrePass	void(const gsys::XluZPrePassGroups &, agl::DrawHolder &, gsys::RmViewRecord &, unsigned int, bool, gsys::PassInlineArg *, gsys::XluZPrePassCamera)	libs/include/gsys/gsys_XluZPrePass.h:25
@@ -646,11 +646,12 @@ virtual	vt_job_queue+0x20	0x84c37ae0	none	x0	0	engine::JobQueue::Lock	void()	lib
 virtual	vt_job_queue+0x28	0x84c37ae0	none	x0	0	engine::JobQueue::Unlock	void()	libs/include/engine/engine_Job.h:183
 virtual	vt_job_run_function+0x0	0x84c37488	none	x0,x1	0	engine::JobRunListener::Tell	void(engine::JobRunMessage &)	libs/include/engine/engine_Job.h:503
 virtual	vt_job_thread+0x10	0x84c37be8	w0	x0,x1,w2	0	engine::JobThread::SendMessage	bool(unsigned long, int)	libs/include/engine/engine_Job.h:107
-virtual	vt_layer+0x10	0x84c22700	x0	x0,x1	0	agl::lyr::Layer::Cast	void *(const void *) const	libs/include/agl/agl_Layer.h:288
-virtual	vt_layer_3d+0x10	0x84c2b9f0	x0	x0,x1	0	agl::lyr::Layer::Cast	void *(const void *) const	libs/include/agl/agl_Layer.h:288
+virtual	vt_layer+0x10	0x84c22700	x0	x0,x1	0	agl::lyr::Layer::Cast	void *(const void *) const	libs/include/agl/agl_Layer.h:294
+virtual	vt_layer_3d+0x10	0x84c2b9f0	x0	x0,x1	0	agl::lyr::Layer::Cast	void *(const void *) const	libs/include/agl/agl_Layer.h:294
 virtual	vt_layer_item_delegate+0x0	0x84c2bb18	none	x0,x1	0	agl::lyr::LayerItemCall::Invoke	void(agl::lyr::LayerStep &)	libs/include/agl/agl_Layer.h:71
 virtual_is	vt_layer_job+0x10=job_scheduler_sibling	0x84c227d0	w0	x0	0	gsys::LayerJob::IsLayerJob	bool() const	libs/include/gsys/gsys_FrameRecording.h:28
-virtual	vt_layer_profiler_listener+0x18	0x84c33918	none	x0	0	agl::lyr::LayerProfilerListener::EndSection	void()	libs/include/agl/agl_Layer.h:119
+virtual	vt_layer_profiler_listener+0x10	0x84c33918	none	x0,x1,x2	0	agl::lyr::LayerProfilerListener::BeginSection	void(const char *const *, const float *)	libs/include/agl/agl_Layer.h:119
+virtual	vt_layer_profiler_listener+0x18	0x84c33918	none	x0	0	agl::lyr::LayerProfilerListener::EndSection	void()	libs/include/agl/agl_Layer.h:121
 virtual	vt_layer_profiler_listener+0x8	0x84c33918	none	x0,w1	0	agl::lyr::LayerProfilerListener::EndWorkerSection	void(int)	libs/include/agl/agl_Layer.h:117
 virtual	vt_local_shadow_light+0x98	0x84baa4c0	w0	x0,x1	0	gsys::LocalShadowLight::GetBlockData	int(gsys::EnvObjectBlockData &)	libs/include/gsys/gsys_LocalShadow.h:279
 virtual	vt_masked_light+0xd8	0x84c27de8	w0	x0	0	gsys::ShadowEntryObject::GetKind	int() const	libs/include/gsys/gsys_SunShadow.h:1047
