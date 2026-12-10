@@ -73,6 +73,9 @@ struct GameSide {
     uint8_t gone[kMaxPages];   // (the body unmapped the page after it wrote it)
 };
 GameSide* s_pSide;
+/// the game's body's stack (GameBody): a stack of its own, in the child's memory
+Range s_BodyStack;
+constexpr uint64_t kBodyStackSize = 8 << 20;
 unsigned char* s_pGameBytes;   // each page's bytes as the game's body left them, by its index in GameSide
 
 /// a GPU-facing call one side made (StandIn)
@@ -307,7 +310,8 @@ bool Report(uint64_t page, const unsigned char* g, const unsigned char* p, uint3
     return rounding;
 }
 
-bool OnStack(uint64_t a) {   // (the guest's stack below the call's SP, or a thread's call stack: the skips)
+bool OnStack(uint64_t a) {   // (the guest's stack below the call's SP, a thread's call stack: the skips; the body's own stack)
+    if (a - s_BodyStack.base < s_BodyStack.size) return true;
     for (int i = 0; i < s_pCall->skipCount; i++)
         if (a - s_pCall->pSkips[i].base < s_pCall->pSkips[i].size) return true;
     return false;
@@ -442,6 +446,11 @@ void Sort(uint32_t* pOrder, uint32_t n) {
 [[noreturn]] void GameBody(const Call& c, pid_t port) {
     prctl(PR_SET_PDEATHSIG, SIGKILL);   // (the parent kills the port's process when it is late: this one goes with it)
     if (getppid() != port) _exit(2);
+    // (a stack of its own: a lifted call of a replaced function leaves SP in the context as the caller's entry had it,
+    // since the replace's declared registers do not include SP, and the caller's locals, an argument's object among
+    // them, may lie below it; a patched function takes no arguments on the stack)
+    const uint64_t sp = (s_BodyStack.base + s_BodyStack.size - kPage) & ~uint64_t(15);
+    std::memcpy(reinterpret_cast<unsigned char*>(c.pContext) + HOS_CTX_X + 31 * 8, &sp, sizeof sp);
     Filter();
     s_Phase = 1;
     s_pShared->phase = 1;
@@ -504,7 +513,10 @@ void Sort(uint32_t* pOrder, uint32_t n) {
     if (c.pChildStart) c.pChildStart();
     for (int i = 0; i < c.rangeCount; i++) Protect(c.pRanges[i].base, c.pRanges[i].size);
 
-    // (the game's body, in a process of its own)
+    // (the game's body, in a process of its own, on a stack of its own)
+    void* pBodyStack = mmap(nullptr, kBodyStackSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (pBodyStack == MAP_FAILED) Fail("mmap", uint64_t(errno));
+    s_BodyStack = {reinterpret_cast<uint64_t>(pBodyStack), kBodyStackSize};
     const uint32_t said = s_pShared->length;
     const pid_t self = getpid(), game = _Fork();
     if (game < 0) Fail("fork", uint64_t(errno));

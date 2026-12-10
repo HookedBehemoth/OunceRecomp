@@ -44,7 +44,10 @@ On the calling thread, synchronously, at the call:
    page faults once: the handler keeps the page's bytes as they were (its pre-image), makes it writable, and the write
    goes on.
 3. The child forks again: the game's body (`hos_orig_<label>`) runs in a process of its own, on the call's registers
-   and stack. It keeps the bytes of each page it wrote and the result register, in memory it shares with the child,
+   and a stack of its own. (A lifted call of a replaced function leaves SP in the context as the caller's entry had it:
+   the lift stores SP for a callee that reads it, and a replace's declared registers do not include it. The caller's
+   locals, an argument's object among them, may lie below that SP, where the body's frames would go. A patched
+   function takes no arguments on the stack.) It keeps the bytes of each page it wrote and the result register, in memory it shares with the child,
    and exits. The two sides so start from one state, the host's memory too: the runtime's books of the guest's memory
    (a region the body frees with `nn::os::FreeAddressRegion` is free for the port again), libs' statics, the stand-ins'
    counts. Nothing is put back between them.
@@ -86,7 +89,7 @@ the same way for both sides:
 - A proc for a debugger only (`...DebugLabel`, `...DebugGroup...`, `...DebugMarker...`) is not made and not kept: the game
   names objects that libs leaves unnamed.
 - A pointer argument is compared as an address: what it points to is not read. Two pointers into stacks (the game's
-  locals on the guest's stack, the port's on the host's) count as the same.
+  locals on its body's stack, the port's on the host's) count as the same.
 
 What the renderer would have done (its own state, the commands it records) is not run and not compared: the twin checks
 what the function asked of the GPU, not how the renderer carried it out. A call that reaches the renderer some other way
@@ -99,8 +102,8 @@ what the function asked of the GPU, not how the renderer carried it out. A call 
 - The result: the declared result's bytes in `x0` (a `bool` its lowest byte, a `w0` 4 bytes) or `v0` (`s0` 4, `d0` 8).
   A result returned in memory (`x8`) is memory. The other registers are not compared: the port's entry writes only
   the result (a `PATCH_FUNC`'s callers keep what the declared registers say).
-- Not compared: the guest stack below the call's SP (the body's own frames; the port runs on the host's stack), and
-  host memory (libs' own statics and host heap, which the game's body never writes).
+- Not compared: the guest stack below the call's SP and the body's own stack (its frames; the port runs on the host's
+  stack), and host memory (libs' own statics and host heap, which the game's body never writes).
 
 ### Host-side fields
 

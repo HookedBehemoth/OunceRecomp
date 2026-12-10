@@ -135,6 +135,16 @@ void Free(GuestContext*) {
     munmap(s_pGuest + kFreed, 0x1000);
     s_Freed = true;
 }
+// (an argument pointing below the context's SP: a lifted caller's local, its SP not stored at the call)
+void GameReadsArg(GuestContext* p) {
+    Push(p);
+    ObjectOf(p).c = *reinterpret_cast<const unsigned*>(Of(p).x[1]);
+    Of(p).x[0] = 7;
+}
+void PortReadsArg(GuestContext* p) {
+    ObjectOf(p).c = *reinterpret_cast<const unsigned*>(Of(p).x[1]);
+    Of(p).x[0] = 7;
+}
 void GameFrees(GuestContext* p) {
     Game(p);
     Free(p);
@@ -161,7 +171,8 @@ int main() {
                  {"missed_global", MissedGlobal}, {"host_field", HostField}, {"host_field_wrong", WrongField},
                  {"gpu_right", GpuRight, GameGpu}, {"gpu_wrong_count", GpuWrongCount, GameGpu},
                  {"gpu_missing", GpuMissing, GameGpu}, {"gpu_extra", GpuExtra, GameGpu}, {"calls_the_os", CallsTheOs}, {"faults", Faults},
-                 {"unmapped_range", Right}, {"frees", PortFrees, GameFrees}, {"frees_not", PortKeeps, GameFrees}};
+                 {"unmapped_range", Right}, {"frees", PortFrees, GameFrees}, {"frees_not", PortKeeps, GameFrees},
+                 {"stale_sp", PortReadsArg, GameReadsArg}};
     // (unmapped_range: a range of three pages whose middle one was unmapped after the ranges were read)
     unsigned char* pHoley = static_cast<unsigned char*>(mmap(nullptr, 0x3000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
     munmap(pHoley + 0x1000, 0x1000);
@@ -172,6 +183,10 @@ int main() {
         std::memset(&s_Context, 0, sizeof s_Context);
         s_Context.x[0] = base + kImage + 0x100;   // the object
         s_Context.x[31] = base + kStackTop - 0x100;
+        if (std::strcmp(k.pName, "stale_sp") == 0) {
+            s_Context.x[1] = s_Context.x[31] - 32;
+            *reinterpret_cast<unsigned*>(s_Context.x[1]) = 42;
+        }
         hrhost::twin::Call call = {};
         call.pLabel = k.pName;
         call.number = 1;

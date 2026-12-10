@@ -32,7 +32,7 @@ fn a_wrong_port_is_caught() {
     for (k, v) in &r {
         assert!(!v.contains("the parent's memory changed"), "{k}: {v}");
     }
-    assert!(get("right").starts_with("same\nright call 1: same (3 pages by the game, 2 by the port)"), "{}", get("right"));
+    assert!(get("right").starts_with("same\nright call 1: same (2 pages by the game, 2 by the port)"), "{}", get("right"));
     let f = get("wrong_field");
     assert!(f.starts_with("differs\n") && f.contains("wrong_field call 1: differs: 1 runs, 1 bytes") && f.contains("  x0+0x8: 1 bytes: game 0000803f 00000040 03000000 00000000, port 0000803f 00000040 04000000 00000000 (from -8)"), "{f}");
     let w = get("wrong_result");
@@ -46,13 +46,16 @@ fn a_wrong_port_is_caught() {
     let hw = get("host_field_wrong");
     assert!(hw.starts_with("differs\n") && hw.contains("  x0+0x8: 1 bytes") && !hw.contains("host-side"), "{hw}");
     let gr = get("gpu_right");
-    assert!(gr.starts_with("same\ngpu_right call 1: same (3 pages by the game, 2 by the port; 2 GPU calls by the game, 2 by the port)"), "{gr}");
+    assert!(gr.starts_with("same\ngpu_right call 1: same (2 pages by the game, 2 by the port; 2 GPU calls by the game, 2 by the port)"), "{gr}");
     let gw = get("gpu_wrong_count");
     assert!(gw.starts_with("differs\n") && gw.contains("0 runs, 0 bytes, GPU calls") && gw.contains("  GPU call 2: game nvnDraw(0x") && gw.contains(", 4, 2, 0x") && gw.contains(", 5, 2, 0x") && gw.contains(" (a local))"), "{gw}");
     let gm = get("gpu_missing");
     assert!(gm.starts_with("differs\n") && gm.contains("  GPU call 2: game nvnDraw(") && gm.contains(", port none"), "{gm}");
     let ge = get("gpu_extra");
     assert!(ge.contains("GPU calls (") && ge.contains("  GPU call (the port's 2): game none, port nvnDraw(") && !ge.contains("  GPU call 2"), "{ge}");
+    // (the game's body on a stack of its own: an argument below the context's SP is the caller's, not the body's frame)
+    let st = get("stale_sp");
+    assert!(st.starts_with("same\nstale_sp call 1: same"), "{st}");
     let s = get("calls_the_os");
     assert!(s.starts_with("failed\n") && s.contains("failed: the port: made the system call"), "{s}");
     let x = get("faults");
@@ -61,7 +64,7 @@ fn a_wrong_port_is_caught() {
     assert!(u.starts_with("same\nunmapped_range call 1: same"), "{u}");
     // (the two sides start from one state, the host's books too: the port frees what the game's body freed)
     let fr = get("frees");
-    assert!(fr.starts_with("same\nfrees call 1: same (4 pages by the game, 3 by the port)"), "{fr}");
+    assert!(fr.starts_with("same\nfrees call 1: same (3 pages by the game, 3 by the port)"), "{fr}");
     let fk = get("frees_not");
     assert!(fk.starts_with("differs\n") && fk.contains(": the page: unmapped by the game's body, mapped by the port"), "{fk}");
 }
