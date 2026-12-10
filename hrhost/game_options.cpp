@@ -69,7 +69,7 @@ struct {
     va_start(args, pFormat);
     std::vsnprintf(line, sizeof line, pFormat, args);
     va_end(args);
-    CALL_HOST(fatal, line);
+    CALL_HOST(hr_engine_fatal, line);
     __builtin_trap();
 }
 
@@ -77,13 +77,13 @@ struct {
 void Offer(int i) {
     int n = 0;
     for (int v = 0; v < settings[i].count; v++)
-        if (i != RowUpscaler || CALL_HOST(upscaler_allows, u32(v), CALL_HOST(render_scale_chosen)) != 0) s_offered[i].value[n++] = v;
+        if (i != RowUpscaler || CALL_HOST(hos_upscaler_allows, hos_upscaler(v), CALL_HOST(hos_render_scale_chosen)) != 0) s_offered[i].value[n++] = v;
     s_offered[i].n = n;
     if (s_pEntryOf[i] != nullptr) s_pEntryOf[i]->choices = u32(n);
 }
 // the place of the setting's value in the row's list
 int Place(int i) {
-    const int v = int(CALL_HOST(setting_int, u32(settings[i].id)));
+    const int v = int(CALL_HOST(setting_int, settings[i].id));
     for (int k = 0; k < s_offered[i].n; k++)
         if (s_offered[i].value[k] == v) return k;
     Fatal("settings: %s's value %d is not one the row offers", settings[i].title, v);
@@ -128,7 +128,7 @@ engine::PatchResult AddSettingsRows(OptionScreen*, OptionRowsArg*) {
         }
         char line[96];
         std::snprintf(line, sizeof line, "settings: %d rows of ours after the game's %d", N + 1, table.count);
-        CALL_HOST(log, line);
+        CALL_HOST(hos_log, "%s", line);
         s_pOurRows = pRows;
         __atomic_store_n(&table.pRows, pRows, __ATOMIC_RELEASE);   // (the entries first: the game's own come first in ours)
         __atomic_store_n(&table.count, n, __ATOMIC_RELEASE);
@@ -150,12 +150,12 @@ void SetSettingsRowText(ChoiceRow* pRow, engine::Original<void(ChoiceRow*)> orig
     const Setting& setting = settings[i];
     if (pRow->index < 0 || pRow->index >= s_offered[i].n) Fatal("settings: %s's row shows choice %d", setting.title, pRow->index);
     const int v = s_offered[i].value[pRow->index];
-    if (CALL_HOST(setting_int, u32(setting.id)) != v) {
-        CALL_HOST(setting_write_int, u32(setting.id), v);
+    if (CALL_HOST(setting_int, setting.id) != v) {
+        CALL_HOST(setting_write_int, setting.id, v);
         if (i == RowRenderScale) {   // (the Upscaler row's choices follow the scale: the game's network up to 100%)
             Offer(RowUpscaler);
-            if (CALL_HOST(upscaler_allows, CALL_HOST(upscaler_get), CALL_HOST(render_scale_chosen)) == 0)
-                CALL_HOST(upscaler_set, u32(HOS_UPSCALER_BILINEAR));
+            if (CALL_HOST(hos_upscaler_allows, CALL_HOST(hos_upscaler_get), CALL_HOST(hos_render_scale_chosen)) == 0)
+                CALL_HOST(hos_upscaler_set, HOS_UPSCALER_BILINEAR);
             if (s_pRowOf[RowUpscaler] != nullptr)   // (its setup again: its place, arrows and text)
                 CallChoiceRowSetup(s_pRowOf[RowUpscaler], s_pEntryOf[RowUpscaler], 0);
         }

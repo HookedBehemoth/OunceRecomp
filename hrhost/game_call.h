@@ -5,19 +5,15 @@
 #include <cstdint>
 
 #include "engine/engine_Calls.h"
+#include "hos.h"
 #include "hr_host.h"
 #include "image_symbols.h"
 #include "patch.h"
 #include "spine_calls.h"
 
-// (the executable's, linked with it)
-#define HR_HOST_IMPORT_(ret, name, params, args) extern "C" ret name params;
-HR_HOST_EXE_IMPORTS(HR_HOST_IMPORT_)
-#undef HR_HOST_IMPORT_
-
 namespace hrhost {
 
-/// Calls a function of the host program itself (hr_host.h HR_HOST_EXE_IMPORTS): hr_host_<name>
-#define CALL_HOST(name, ...) (hrhost::CountCall(hrhost::CallKind::System, #name, 0), hr_host_##name(__VA_ARGS__))
+/// Calls a function of the host program itself (the game's patches, hr_host.h; the runtime's, hos.h), counted
+#define CALL_HOST(function, ...) (hrhost::CountCall(hrhost::CallKind::System, #function, 0), function(__VA_ARGS__))
 
 }  // namespace hrhost

@@ -20,7 +20,7 @@ extern "C" uint64_t __llvm_profile_get_size_for_buffer(void);
 extern "C" int __llvm_profile_write_buffer(char* pBuffer);
 
 // (the symbol the coverage build's link asks for, so that this object is linked)
-extern "C" __attribute__((visibility("default"))) const int hos_coverage = 1;
+extern "C" const int hos_coverage = 1;
 
 namespace {
 

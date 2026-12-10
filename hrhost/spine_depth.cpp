@@ -20,5 +20,3 @@
 #include "gsys/gsys_XluZPrePass.h"
 #include "hr_host.h"
 
-#define SPINE_ENTRY extern "C" __attribute__((visibility("default")))
-

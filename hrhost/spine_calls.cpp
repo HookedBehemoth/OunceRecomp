@@ -1,5 +1,6 @@
 // How many calls the translated frame still makes back into the game, by function, per frame: logged once a run
 // (docs/graphics/seam/frame-spine.md). What it lists is what is left to translate
+#include "hos.h"
 #include "hr_host.h"
 
 #include <algorithm>
@@ -11,9 +12,6 @@
 
 #include "engine/engine_Calls.h"
 #include "spine_calls.h"
-
-// (the executable's log, hr_host.h)
-extern "C" void hr_host_log(const char* line);
 
 namespace {
 constexpr int64_t k_first_present = 600, k_last_present = 800, k_every = 600;   // (and again each k_every presents)
@@ -50,7 +48,7 @@ void hrhost::CountCall(CallKind kind, const char* name, uint64_t code) {
     g_not_kept++;
 }
 
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_frame(int64_t present) {
+void hr_host_spine_frame(int64_t present) {
     if (present >= k_first_present && (present - k_first_present) % k_every == 0) {
         for (Entry& e : g_entries) e.count = 0;
         g_counting = true;
@@ -69,7 +67,7 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_frame(int64
     }
     std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.count > b.count; });
     char line[256];
-    const auto put = [&] { hr_host_log(line); };
+    const auto put = [&] { hos_log("%s", line); };
     std::snprintf(line, sizeof line, "frame spine: calls back into the game, presents %lld to %lld, a frame: %.1f functions, %.1f virtual ones; %.1f of the system (%u not kept)",
                   (long long)(present - (k_last_present - k_first_present)), (long long)present, totals[0] / frames, totals[1] / frames, totals[2] / frames, g_not_kept.load());
     put();

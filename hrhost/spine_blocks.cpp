@@ -30,9 +30,7 @@
 #include "gsys/gsys_EnvLightGather.h"
 #include "hr_host.h"
 
-#define SPINE_ENTRY extern "C" __attribute__((visibility("default")))
-
-SPINE_ENTRY void hr_host_spine_fluid(void* fluid, const void* scene, const void* view, void* random) {
+void hr_host_spine_fluid(void* fluid, const void* scene, const void* view, void* random) {
     gsys::UpdateFluid(*static_cast<gsys::EnvFluid*>(fluid), *static_cast<const gsys::RmModelScene*>(scene),
                       *static_cast<const gsys::EnvView*>(view), static_cast<sead::Random*>(random));
 }

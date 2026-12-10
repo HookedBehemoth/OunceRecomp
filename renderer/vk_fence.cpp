@@ -281,7 +281,6 @@ void deliver(Frame& fr) {
                 with_view += v, with_world += w;
             }
         hr_cmp_target t{};
-        t.size = sizeof t;
         t.present = fr.frame;
         t.name = rule.name;
         t.step = ws ? (uint32_t)step[writer] : UINT32_MAX;
@@ -313,7 +312,6 @@ void deliver(Frame& fr) {
             int k = std::snprintf(name, sizeof name, "in %016llx %s", (unsigned long long)it->prog, it->what.c_str());
             if (it->layers > 1) std::snprintf(name + k, sizeof name - k, " layer %u", ly);
             hr_cmp_target t{};
-            t.size = sizeof t;
             t.present = fr.frame;
             t.name = name;
             t.step = last != SIZE_MAX ? (uint32_t)step[last] : UINT32_MAX;

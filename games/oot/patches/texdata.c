@@ -1,5 +1,5 @@
 /* agl::TextureDataMgr's texture events, for the back end (direct mode only; docs/direct/texture-streaming.md). The manager
-   is libs code (libs/src/agl/agl_TextureData.cpp); it tells the host (hr_host.h HR_HOST_EXE_IMPORTS, hr_host_texture_*):
+   is libs code (libs/src/agl/agl_TextureData.cpp); it tells the host (hr_host.h, hr_host_texture_*):
      - created with data, or as a UnifyTex alias: hr_host_texture_load (assets.c calls texdata_created; an alias's target
        is the head of its chain, tex_dedup.c);
      - initialized again over other memory (a Replace's copy into the heap, hr_host_texture_moving around it): the

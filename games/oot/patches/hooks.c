@@ -4,10 +4,12 @@
 #include "rx_nvn.h"
 #include "os.h"
 #include "image_symbols.h"
+#include "../../../hrhost/hr_host.h"
 
 void dta_frame(void);   /* frame_spine_draw.c */
 void frame_spine_init(void);   /* frame_spine.c */
 volatile int64_t nvn_texture_inits_dta;   /* (the textures agl's DynamicTextureAllocator made) */
+extern volatile int64_t hos_present_count;   /* (display.c) */
 
 void game_boot(void) {
     frame_spine_init();
@@ -16,7 +18,7 @@ void game_boot(void) {
 void game_frame(void) {
     dta_frame();
     patches_frame();   /* (the patches' lines) */
-    hr_host_frame();   /* (hr_host.c: the spine's calls back into the game counted) */
+    hr_host_spine_frame(hos_present_count);   /* (hrhost/spine_calls.cpp: the spine's calls back into the game counted) */
     determinism_present(hos_vi_present_number());   /* (debug.seed: the fluids' update counts at the dumped present) */
 }
 

@@ -52,7 +52,7 @@ not a drawing pass.
 | `nn_zstd.c`, `mouse_native.c`, `prompts.c` | Fast unpacking, mouse, button icons (the Options rows: `hrhost/game_options.cpp`) |
 | `frame_rate.c`, `frame_sleep.c`, `frame_counters.c` | Frame rate and waits |
 | `oot_probes.c`, the rest | Frame time, movie count, text speed, HUD, movie area, player update for the benchmark |
-| `hooks.c`, `patch_log.c`, `hr_host.c` | Runtime hook points, log lines, loads our module |
+| `hooks.c`, `patch_log.c` | Runtime hook points, log lines |
 
 `passes_recorder` (`eng_jobs.c`) and the list names serve the NVN side, not the game's recorder.
 

@@ -34,7 +34,7 @@ has_virtuals	gsys	9
 hook	hrhost	1
 hook	tera	3
 hr_host_entry	hr_host	17
-hr_host_import	hr_host	36
+hr_host_import	hr_host	24
 hr_p_use	agl	56
 hr_p_use	gsys	149
 hr_p_use	hrhost	1
@@ -75,7 +75,6 @@ weak	agl	12
 weak	engine	120
 weak	game	10
 weak	gsys	76
-weak	hrhost	3
 weak	sead	3
 weak	tera	6
 wrap	hrhost	5

@@ -1,6 +1,6 @@
-/* The translated frame's interface in the game's process (docs/graphics/hr-in-process.md): what the game's executable
-   (games/oot/patches/frame_spine*.c, hr_host.c) calls in hrhost/ (statically linked). Plain C with no runtime or
-   renderer/ types. */
+/* The translated frame's interface in the game's process (docs/graphics/hr-in-process.md), all of it linked into the game's
+   executable: the functions of hrhost/ (C++) that the game's patches (C: games/oot/patches/frame_spine*.c, ...) call, and
+   below them the functions of the game's patches that hrhost/ calls. Plain C with no runtime or renderer/ types. */
 #ifndef HR_HOST_H
 #define HR_HOST_H
 #include <stdint.h>
@@ -27,7 +27,6 @@ typedef struct {
     const hr_cmp_binding *bindings;
 } hr_cmp_draw;
 typedef struct {
-    uint32_t size;               /* sizeof(hr_cmp_target) */
     int64_t present;             /* the fence frame (the present the engine's frame is shown at, as debug.dump counts) */
     const char *name;            /* the target's name: "sky_lut", "nld", "fog_pre_before", "scene", ... */
     uint32_t step;               /* the pass's frame step (index.tsv step) */
@@ -82,46 +81,33 @@ void hr_host_spine_fluid(void *fluid, const void *scene, const void *view, void 
 void hr_host_spine_render_job(void *queue, void *holder, void *pool, const void *key, void *pass, const void *range,
                               void *inline_arg);
 
-/* What hrhost/ calls in the executable: X(return type, name, (parameters), (arguments)) */
-#define HR_HOST_EXE_IMPORTS(X)                                                                                        \
-    X(void, hr_host_log, (const char *line), (line))             /* one line to the run's log, from any thread */             \
-    X(void, hos_guest_call, (const char *who, uint64_t fn, const struct HosGuestArgs *a, const void *stack, uint32_t stack_size, struct HosGuestRet *r), (who, fn, a, stack, stack_size, r))   /* a GUEST_CALL's (guest_call.h) */ \
-    X(uint32_t, hr_host_is_bloom_wanted, (void), ())             /* the player's setting */                              \
-    X(uint32_t, hr_host_is_depth_of_field_wanted, (void), ())    /* the same */                                          \
-    X(float, hr_host_fixed_render_scale, (void), ()) \
-    X(void, hr_host_dynamic_resolution_ran, (void), ()) \
-    X(uint64_t, hr_host_picture_size, (void), ()) \
-    X(uint32_t, hr_host_display_refresh_wanted, (void* pSettings), (pSettings)) \
-    X(uint64_t, hr_host_window_frame_size, (void), ()) \
-    X(float, hr_host_sun_shadow_scale, (void), ()) \
-    X(uint64_t, hr_host_atomic_monitor, (const void* pValue), (pValue)) \
-    X(void, hr_host_atomic_wait, (const void* pValue, uint64_t monitor), (pValue, monitor)) \
-    X(void, hr_host_atomic_notify_all, (const void* pValue), (pValue)) \
-    X(uint32_t, hr_host_worker_index, (void), ()) \
-    X(void, hr_host_adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight), (pX, pY, pWidth, pHeight)) \
-    X(uint32_t, hr_host_park_frames, (void), ()) \
-    X(uint32_t, hr_host_park_fill, (void), ()) \
-    X(uint32_t, hr_host_local_shadow_rounding, (void), ()) \
-    X(float, hr_host_local_shadow_scale, (void), ()) \
-    X(void, hr_host_fatal, (const char* pMessage), (pMessage)) \
-    /* the settings the Options screen's rows of ours show (hrhost/game_options.cpp): a setting_id, a hos_upscaler */ \
-    X(int64_t, hr_host_setting_int, (uint32_t id), (id)) \
-    X(void, hr_host_setting_write_int, (uint32_t id, int64_t value), (id, value)) \
-    X(uint32_t, hr_host_upscaler_allows, (uint32_t kind, float scale), (kind, scale)) \
-    X(uint32_t, hr_host_upscaler_get, (void), ()) \
-    X(void, hr_host_upscaler_set, (uint32_t kind), (kind)) \
-    X(float, hr_host_render_scale_chosen, (void), ()) \
-    /* the texture manager's events for the back end (games/oot/patches/texdata.c; libs/include/agl/agl_TextureData.h) */ \
-    X(uint32_t, hr_host_texture_load, (void* pData, const void* pTexels, uint32_t madeByGame), (pData, pTexels, madeByGame)) \
-    X(void, hr_host_texture_initialized, (void* pData, const void* pTexels, uint32_t madeByGame), (pData, pTexels, madeByGame)) \
-    X(void, hr_host_texture_rebind, (void* pData, const void* pDescription), (pData, pDescription)) \
-    X(void, hr_host_texture_moving, (const void* pNvnTexture), (pNvnTexture)) \
-    X(void, hr_host_texture_cached, (void* pData, uint32_t cached), (pData, cached)) \
-    X(void, hr_host_texture_destroyed, (void* pData), (pData)) \
-    X(uint64_t, hr_host_texture_eviction_threshold, (uint64_t heapFree, uint64_t threshold), (heapFree, threshold)) \
-    X(void, hr_host_texture_pools_begin, (void), ()) \
-    X(void, hr_host_texture_pools_end, (void), ()) \
-    X(void, hr_host_texheap_copy, (uint64_t to, uint64_t from, uint64_t size), (to, from, size))   /* a compaction's copy */
+/* ---- what hrhost/ calls in the game's patches (C; hrhost/game_call.h CALL_HOST counts each call). The settings, the log
+   and the runtime's own functions it calls directly (hos.h, settings.h, upscale.h; engine_Calls.h's hr_engine_*) */
+float hr_host_fixed_render_scale(void);
+void hr_host_dynamic_resolution_ran(void);
+uint64_t hr_host_picture_size(void);
+uint32_t hr_host_display_refresh_wanted(void *settings);
+uint64_t hr_host_window_frame_size(void);
+float hr_host_sun_shadow_scale(void);
+uint64_t hr_host_atomic_monitor(const void *value);
+void hr_host_atomic_wait(const void *value, uint64_t monitor);
+void hr_host_atomic_notify_all(const void *value);
+void hr_host_adjust_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height);
+uint32_t hr_host_park_frames(void);
+uint32_t hr_host_park_fill(void);
+float hr_host_local_shadow_scale(void);
+float hos_render_scale_chosen(void);   /* (the render scale setting's value, as the game patches' frame rate code reads it) */
+/* the texture manager's events for the back end (games/oot/patches/texdata.c, assets.c; libs/include/agl/agl_TextureData.h) */
+uint32_t hr_host_texture_load(void *data, const void *texels, uint32_t made_by_game);
+void hr_host_texture_initialized(void *data, const void *texels, uint32_t made_by_game);
+void hr_host_texture_rebind(void *data, const void *description);
+void hr_host_texture_moving(const void *nvn_texture);
+void hr_host_texture_cached(void *data, uint32_t cached);
+void hr_host_texture_destroyed(void *data);
+uint64_t hr_host_texture_eviction_threshold(uint64_t heap_free, uint64_t threshold);
+void hr_host_texture_pools_begin(void);
+void hr_host_texture_pools_end(void);
+void hr_host_texheap_copy(uint64_t to, uint64_t from, uint64_t size);   /* a compaction's copy */
 
 #ifdef __cplusplus
 }

@@ -114,8 +114,6 @@ void *hr_engine_heap_alloc(uint64_t size, void *heap, int32_t align) { return (v
 GUEST_FN(0x80399ca0, none, proc_link_use, as(x8, void *, out), as(x0, const void *, link));
 void hr_engine_proc_link_use(void *out, const void *link) { proc_link_use(out, link); }
 
-uint32_t hr_host_is_depth_of_field_wanted(void) { return setting_bool(SET_DEPTH_OF_FIELD) ? 1 : 0; }
-uint32_t hr_host_is_bloom_wanted(void) { return setting_bool(SET_BLOOM) ? 1 : 0; }
 float oot_sun_shadow_scale(void);   /* graphics.c */
 extern volatile int hos_fixed_resolution, hos_dynres_runs;   /* (frame_rate.c) */
 extern volatile uint32_t hos_fixed_scale_bits;
@@ -329,7 +327,6 @@ static const struct { uint64_t lr, name; } s_texture_places[] = {
     SPINE_TEXTURE_PLACES(TEXTURE_PLACE)
 #undef TEXTURE_PLACE
 };
-uint32_t hr_host_local_shadow_rounding(void) { return (uint32_t)setting_int(SET_RT_QUANT); }
 float hr_host_local_shadow_scale(void) { return oot_local_shadow_scale(); }
 /* (a patch's calls by libs: the first one logged, then every 100th with debug.logpatch) */
 static int spine_log_counts(void) {
@@ -342,10 +339,6 @@ static void count_call(volatile int32_t *n, const char *what) {
     if (k % 100 == 1 && (k == 1 || spine_log_counts())) hos_log("frame spine: %s: %d calls by libs", what, k);
 }
 void hr_engine_fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", message); }
-
-/* (the same, for the module: hr_host.h HR_HOST_EXE_IMPORTS) */
-void hr_host_fatal(const char *message) { hr_engine_fatal(message); }
-uint32_t hr_host_worker_index(void) { return hr_engine_worker_index(); }
 
 struct spine_addresses {   /* engine::Addresses: the one list, engine_CallList.h */
 #define ENGINE_ADDRESS(name) void *name;

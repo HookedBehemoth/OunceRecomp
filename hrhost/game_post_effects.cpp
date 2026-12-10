@@ -21,8 +21,8 @@ void UpscaleNetwork::RunVariableLight(void* pCommands, const UpscaleArguments& a
 
 // ---- Bloom, depth of field and lens flares
 
-bool BloomStage::IsWanted() { return CALL_HOST(is_bloom_wanted) != 0; }
-bool DofStage::IsWanted() { return CALL_HOST(is_depth_of_field_wanted) != 0; }
+bool BloomStage::IsWanted() { return CALL_HOST(setting_bool, SET_BLOOM) != 0; }
+bool DofStage::IsWanted() { return CALL_HOST(setting_bool, SET_DEPTH_OF_FIELD) != 0; }
 
 // ---- Sky and fog
 
@@ -34,8 +34,6 @@ void DrawSkyModel(void* pDraw, agl::DrawHolder& holder, const void* pMatrix, voi
 }  // namespace gsys
 
 // ---- the networks the game builds
-
-extern "C" void hos_log(const char* fmt, ...);   // (runtime/hos.h)
 
 gsys::UpscaleNetwork* hrhost::BuildUpscaleNetwork(
     NdsrRatios* pRatios, NdsrWord w1, NdsrWord w2, NdsrWord w3, NdsrWord w4, NdsrWord memory,

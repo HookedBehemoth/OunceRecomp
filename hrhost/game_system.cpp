@@ -12,25 +12,25 @@
 
 namespace engine {
 
-f32 FixedRenderScale() { return CALL_HOST(fixed_render_scale); }
-void DynamicResolutionRan() { CALL_HOST(dynamic_resolution_ran); }
-u64 PictureSize() { return CALL_HOST(picture_size); }
-u32 DisplayRefreshWanted(void* pSettings) { return CALL_HOST(display_refresh_wanted, pSettings); }
-u64 WindowFrameSize() { return CALL_HOST(window_frame_size); }
-f32 SunShadowScale() { return CALL_HOST(sun_shadow_scale); }
-u64 AtomicMonitor(const void* pValue) { return CALL_HOST(atomic_monitor, pValue); }
-void AtomicWait(const void* pValue, u64 monitor) { CALL_HOST(atomic_wait, pValue, monitor); }
-void AtomicNotifyAll(const void* pValue) { CALL_HOST(atomic_notify_all, pValue); }
-u32 WorkerIndex() { return CALL_HOST(worker_index); }
+f32 FixedRenderScale() { return CALL_HOST(hr_host_fixed_render_scale); }
+void DynamicResolutionRan() { CALL_HOST(hr_host_dynamic_resolution_ran); }
+u64 PictureSize() { return CALL_HOST(hr_host_picture_size); }
+u32 DisplayRefreshWanted(void* pSettings) { return CALL_HOST(hr_host_display_refresh_wanted, pSettings); }
+u64 WindowFrameSize() { return CALL_HOST(hr_host_window_frame_size); }
+f32 SunShadowScale() { return CALL_HOST(hr_host_sun_shadow_scale); }
+u64 AtomicMonitor(const void* pValue) { return CALL_HOST(hr_host_atomic_monitor, pValue); }
+void AtomicWait(const void* pValue, u64 monitor) { CALL_HOST(hr_host_atomic_wait, pValue, monitor); }
+void AtomicNotifyAll(const void* pValue) { CALL_HOST(hr_host_atomic_notify_all, pValue); }
+u32 WorkerIndex() { return CALL_HOST(hr_engine_worker_index); }
 void*ThreadValue(u32 slot) { return reinterpret_cast<void*>(nn::os::GetTlsValue(nn::os::TlsSlot{slot})); }
 u32 WholeFrames(const void* pCounter, f32 frames) { return ounce::WholeFrames(pCounter, frames); }
 void NameLayerList() { ounce::NameLayerList(); }
 void NameComputeList() { ounce::NameComputeList(); }
 void NameGateList() { ounce::NameGateList(); }
 void NameHeadList() { ounce::NameHeadList(); }
-void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight) { CALL_HOST(adjust_viewport, pX, pY, pWidth, pHeight); }
-u32 ParkFrames() { return CALL_HOST(park_frames); }
-u32 ParkFill() { return CALL_HOST(park_fill); }
+void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight) { CALL_HOST(hr_host_adjust_viewport, pX, pY, pWidth, pHeight); }
+u32 ParkFrames() { return CALL_HOST(hr_host_park_frames); }
+u32 ParkFill() { return CALL_HOST(hr_host_park_fill); }
 u64 TransientRangeSize(u64 poolSize) { return ounce::TransientRangeSize(poolSize); }
 u64 VirtualPoolRange(const void* pNvnPool, u64* pSize) { return ounce::VirtualPoolRange(pNvnPool, pSize); }
 u32 TransientPool(u64 begin, u64 end) { return ounce::TransientPool(begin, end); }
@@ -43,14 +43,14 @@ void TargetGiven(const void* pNvnTexture, u64 address) { ounce::TargetGiven(pNvn
 void*DtaAllocAt(u32 place, void* pAllocator, void* pHolder, const void* pDesc, u32 flags) {
     return ounce::DtaAllocAt(place, pAllocator, pHolder, pDesc, flags);
 }
-u32 LocalShadowRounding() { return CALL_HOST(local_shadow_rounding); }
-f32 LocalShadowScale() { return CALL_HOST(local_shadow_scale); }
+u32 LocalShadowRounding() { return static_cast<u32>(CALL_HOST(setting_int, SET_RT_QUANT)); }
+f32 LocalShadowScale() { return CALL_HOST(hr_host_local_shadow_scale); }
 void CountStep(s32 step) { ounce::CountStep(step); }
 void CountVfx(VfxCount count, s64 amount, const char* pEffect) { ounce::CountVfx(static_cast<s32>(count), amount, pEffect); }
 void DeviationRan(const char* pId) { ounce::DeviationRan(pId); }
 void NameJobList(const void* pKeyRecord) { ounce::NameJobList(pKeyRecord); }
 void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass) { ounce::InlinePassNote(pKey, pHolder, isViewPass); }
-void Fatal(const char* pMessage) { CALL_HOST(fatal, pMessage); }
+void Fatal(const char* pMessage) { CALL_HOST(hr_engine_fatal, pMessage); }
 
 void WaitForChange(std::atomic_ref<u64> value, u64& place, u64 seen) {
     const u64 monitor = AtomicMonitor(&place);

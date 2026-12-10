@@ -49,6 +49,7 @@ BOUNDARY = "games/oot/boundary.tsv"
 CALL_LIST = "libs/include/engine/engine_CallList.h"
 CALLS = "libs/include/engine/engine_Calls.h"
 HR_HOST = "hrhost/hr_host.h"
+HR_HOST_IMPORTS = "/* ---- what hrhost/ calls in the game's patches"
 
 
 def strip(text):
@@ -133,11 +134,12 @@ def count(repo):
     m = re.search(r"struct Addresses \{(.*?)\n\};", read(CALLS), re.S)
     out["address_field", "engine_Calls"] = len(re.findall(r"\bvoid\s*\*\s*p\w+\s*=", m.group(1))) if m else 0
 
-    hr_host = read(HR_HOST)
-    imports = re.search(r"#define HR_HOST_EXE_IMPORTS\(X\)(.*?)(?:\n\s*\n|\n#)", hr_host, re.S)
-    out["hr_host_import", "hr_host"] = len(re.findall(r"\bX\(", imports.group(1))) if imports else 0
-    declared = hr_host[:imports.start()] if imports else hr_host
+    # (hr_host.h: hrhost's entries the game's patches call, then what hrhost calls in the game's patches)
+    hr_host = (repo / HR_HOST).read_text(encoding="utf-8") if (repo / HR_HOST).exists() else ""
+    cut = hr_host.find(HR_HOST_IMPORTS)
+    declared, imports = strip(hr_host[:cut] if cut >= 0 else hr_host), strip(hr_host[cut:]) if cut >= 0 else ""
     out["hr_host_entry", "hr_host"] = len(set(re.findall(r"\b(hr_host_\w+)\s*\(", declared)))
+    out["hr_host_import", "hr_host"] = len(set(re.findall(r"^\s*[A-Za-z_][\w \t*]*?\b(\w+)\s*\([^;]*\)\s*;", imports, re.M)))
 
     for p in sorted((repo / PATCHES).glob("*.c")):
         code = strip(p.read_text(encoding="utf-8", errors="replace"))

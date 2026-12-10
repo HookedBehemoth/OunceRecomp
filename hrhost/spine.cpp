@@ -67,32 +67,32 @@ void hrhost::UpdateScene(gsys::RmScene& scene, bool isPaused) {
     gsys::UpdateScene(scene, isPaused);
 }
 
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_setup(const spine_addresses* addresses) {
+void hr_host_spine_setup(const spine_addresses* addresses) {
     engine::addresses = *addresses;
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_record_frame(uint32_t parts) {
+void hr_host_spine_record_frame(uint32_t parts) {
     gsys::RecordFrame(parts);
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_render_job(void* queue, void* holder, void* pool, const void* key, void* pass,
-                                                                               const void* range, void* inline_arg) {
+void hr_host_spine_render_job(void* queue, void* holder, void* pool, const void* key, void* pass, const void* range,
+                              void* inline_arg) {
     gsys::RecordRenderJob(*static_cast<gsys::RenderQueue*>(queue), *static_cast<agl::DrawHolder*>(holder),
                           *static_cast<agl::lyr::ListRecorder*>(pool), *static_cast<const gsys::RenderPassKey*>(key),
                           *static_cast<gsys::JobPass*>(pass), *static_cast<const gsys::RenderJobRange*>(range),
                           static_cast<gsys::PassInlineArg*>(inline_arg));
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constants_memory(void* memory, void* heap, const void* sizes) {
+void hr_host_spine_ui_constants_memory(void* memory, void* heap, const void* sizes) {
     static_cast<ui2d::ConstantMemory*>(memory)->Init(heap, *static_cast<const ui2d::ConstantMemory::Sizes*>(sizes));
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constants_swap(void* memory) { static_cast<ui2d::ConstantMemory*>(memory)->Swap(); }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_glyphs_plot(void* texture, const void* picture, void* place, int missing, const void* style, const void* sizes, int character) {
+void hr_host_spine_ui_constants_swap(void* memory) { static_cast<ui2d::ConstantMemory*>(memory)->Swap(); }
+void hr_host_spine_ui_glyphs_plot(void* texture, const void* picture, void* place, int missing, const void* style, const void* sizes, int character) {
     static_cast<ui2d::GlyphTexture*>(texture)->Plot(*static_cast<const ui2d::GlyphPicture*>(picture), *static_cast<ui2d::GlyphPlace*>(place),
                                                     missing != 0, *static_cast<const ui2d::GlyphStyle*>(style),
                                                     *static_cast<const ui2d::CharacterSizes*>(sizes), character);
 }
-extern "C" __attribute__((visibility("default"))) int hr_host_spine_ui_glyphs_end_plots(void* texture) {
+int hr_host_spine_ui_glyphs_end_plots(void* texture) {
     return static_cast<ui2d::GlyphTexture*>(texture)->EndPlots() ? 1 : 0;
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_gfx_pool_init(void* pool, void* device, const void* info) {
+void hr_host_spine_gfx_pool_init(void* pool, void* device, const void* info) {
     static_cast<nn::gfx::MemoryPool*>(pool)->Init(static_cast<const nn::gfx::Device*>(device),
                                                   *static_cast<const nn::gfx::MemoryPoolInfoData*>(info));
 }
@@ -113,16 +113,15 @@ void hrhost::RegisterVfxCallbacks(nn::vfx::System& system, nn::vfx::CallbackObje
 void hrhost::SetVfxModuleFactory(nn::vfx::RuntimeManager& manager, nn::vfx::ModuleFactory* pFactory) {
     manager.SetModuleFactory(pFactory != nullptr ? new (pFactory) gsys::VfxModuleFactory : nullptr);
 }
-extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_vfx_system_entry_resource(void* system, const void* data, int32_t id,
-                                                                                                  const char* name, uint64_t name_len,
-                                                                                                  uint64_t user_data) {
+int32_t hr_host_spine_vfx_system_entry_resource(void* system, const void* data, int32_t id, const char* name, uint64_t name_len,
+                                                uint64_t user_data) {
     return static_cast<nn::vfx::System*>(system)->EntryResource(
                data, id, user_data,
                name != nullptr ? std::string_view(name, name_len) : std::string_view())
                ? 1
                : 0;
 }
-extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_vfx_handle_is_alive(const void* handle) {
+uint32_t hr_host_spine_vfx_handle_is_alive(const void* handle) {
     return static_cast<const nn::vfx::EmitterSetHandle*>(handle)->IsAlive() ? 1u : 0u;
 }
 

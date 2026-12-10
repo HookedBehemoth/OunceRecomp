@@ -1,14 +1,14 @@
 # The translated frame (docs/graphics/hr-in-process.md): libhrhost.a, which ounce build links into the game's executable
-# with libs (ounce/builder/src/commands.rs). What it calls in the executable (hr_host.h HR_HOST_EXE_IMPORTS, and the
-# image's names of games/oot/patches/image_symbols.h) are the executable's own functions and data; spine_system.cpp has
-# the bodies that ask the game. The weak check of the executable's link (weak_check.py) holds the weak bodies of libs'
+# with libs (ounce/builder/src/commands.rs). What it calls in the executable (the game's patches, hr_host.h; the
+# runtime, hos.h; the image's names of games/oot/patches/image_symbols.h) are the executable's own functions and data;
+# spine_system.cpp has the bodies that ask the game. The weak check of the executable's link (weak_check.py) holds the weak bodies of libs'
 # it keeps to weak_allowed.txt.
 #   ninja -C <build dir> hrhost/libhrhost.a
 hrhost_cpp_args = cxx_include_args + target_args + ['-D_GNU_SOURCE', '-std=c++20', '-O2', '-g', '-DNDEBUG', '-Wall', '-Wextra',
                                  '-Wno-unused-parameter', '-Wno-missing-field-initializers', '-Wno-invalid-offsetof',
                                  '-fvisibility=hidden', '-ffunction-sections', '-fdata-sections']
 hrhost_sources = files('spine.cpp', 'spine_draw.cpp', 'spine_depth.cpp', 'spine_blocks.cpp', 'spine_submit.cpp', 'spine_system.cpp', 'spine_calls.cpp', 'game_post_effects.cpp', 'game_system.cpp', 'game_texture.cpp', 'game_resource.cpp', 'game_movie.cpp', 'game_options.cpp')
-hrhost_incs = include_directories('.', '../runtime', '../games/oot/patches')
+hrhost_incs = include_directories('.', '../runtime', '../runtime/os', '../renderer/api', '../third_party/a64-kit/rt', '../games/oot/patches')
 # The bodies of the GUEST_CALL declarations of libs and hrhost (guest_call.h; docs/boundary.md), and the boundary's
 # inventory, games/oot/boundary.tsv, which the lift reads: rewritten in the checkout when it changes (commit it with the
 # declarations that changed it)
