@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The boundary between libs and the game, counted (work/handover/review/boundary.md, Tables 1 and 4).
+"""The boundary between libs and the game, counted.
 
 census.py [--repo <checkout>] [--write]
 
@@ -27,14 +27,10 @@ USES = [
     ("engine_p_use", r"\bengine::p[A-Z]\w*"),
     ("weak", r"__attribute__\s*\(\(\s*weak\s*\)\)"),
 ]
-# (mechanism, pattern) banned in libs/ and hrhost/: the untyped calls of the game's code that GUEST_VIRTUAL and
-# GUEST_CODE replaced (docs/boundary.md, "Banned"). Each use is an error of the lint, whatever counts.tsv says; they
-# have no row there. RunCode is GuestCall's own (hrhost/guest_call.h, which the generated bodies call), nobody else's
+# (mechanism, pattern) banned in libs/ and hrhost/ (docs/boundary.md, "Banned"). Each use is an error of the lint,
+# whatever counts.tsv says; they have no row there. RunCode is GuestCall's own (hrhost/guest_call.h, which the generated
+# bodies call), nobody else's
 BANNED = [
-    ("call_virtual", r"\bCallVirtual\s*<"),
-    ("call_code", r"\bCallCode\s*<"),
-    ("get_virtual", r"\bGetVirtual\s*\("),
-    ("slot_constant", r"\bkVirtual_\w+\s*="),
     ("run_code", r"\bRunCode\s*\("),
 ]
 BANNED_EXEMPT = {("run_code", "hrhost/guest_call.h")}
@@ -47,7 +43,6 @@ IMAGE_SYMBOLS = f"{PATCHES}/image_symbols.h"
 # GUEST_HOOK or GUEST_WRAP one: the inventory ounce tool boundary writes)
 BOUNDARY = "games/oot/boundary.tsv"
 CALL_LIST = "libs/include/engine/engine_CallList.h"
-CALLS = "libs/include/engine/engine_Calls.h"
 HR_HOST = "hrhost/hr_host.h"
 HR_HOST_IMPORTS = "/* ---- what hrhost/ calls in the game's patches"
 
@@ -129,10 +124,8 @@ def count(repo):
                 out[kind, subsystem(cols[8].rsplit(":", 1)[0])] += 1
 
     call_list = read(CALL_LIST)
-    for kind in ("ENGINE_CALL", "ENGINE_SLOT", "ENGINE_DATA", "ENGINE_PLACE", "ENGINE_ADDRESS"):
+    for kind in ("ENGINE_CALL", "ENGINE_SLOT", "ENGINE_PLACE", "ENGINE_ADDRESS"):
         out[kind.lower(), "engine_CallList"] = len(re.findall(rf"^\s*{kind}\(", call_list, re.M))
-    m = re.search(r"struct Addresses \{(.*?)\n\};", read(CALLS), re.S)
-    out["address_field", "engine_Calls"] = len(re.findall(r"\bvoid\s*\*\s*p\w+\s*=", m.group(1))) if m else 0
 
     # (hr_host.h: hrhost's entries the game's patches call, then what hrhost calls in the game's patches)
     hr_host = (repo / HR_HOST).read_text(encoding="utf-8") if (repo / HR_HOST).exists() else ""

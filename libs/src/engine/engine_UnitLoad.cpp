@@ -1,8 +1,7 @@
 // The resource system's units readied and read: the units' load jobs' group function (f_801b6840: the count ring
 // drained, the unit's file's size and memory), the size tables' lookup (f_801b6340, f_836e3d30), a unit's allocator
 // from a source (f_801b6d70, f_836d5cd0), its file's size from its pack or the manager's device (f_801b61a0), whether a
-// probed unit's file is found (f_801b23b0), the paths a unit's file is tried at (f_836e5fe0) and its read (f_801b7d30);
-// work/handover/asset-loading.md
+// probed unit's file is found (f_801b23b0), the paths a unit's file is tried at (f_836e5fe0) and its read (f_801b7d30)
 #include <cstring>
 
 #include "engine/engine_Calls.h"

@@ -1,5 +1,5 @@
 // cbufreads: the constant-buffer words one NVN2 stage reads, offline, through the direct back end's translator fork
-// (stagetool's twin, work/handover/tools/stagetool.cpp). For the pass verifier (tools/verify/): a draw's blocks are
+// (stagetool's twin). For the pass verifier (tools/verify/): a draw's blocks are
 // compared only at the words its program reads. One line per read, after the translator's passes:
 //   read <bank> <offset> <bytes>              (an immediate offset: bank c<bank>, byte offset, width)
 //   dyn <bank> <lo> <hi> <bytes> <stride>     (an offset computed in the shader: the byte offsets it can take, lo..hi

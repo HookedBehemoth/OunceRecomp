@@ -1,5 +1,5 @@
 // The resource units' trees (a table's units by path: f_836e3080 the insert, f_801bb5c0 the erase), the extensions' lookup (f_836e0860)
-// and the unit table of a path's extension (f_836dc260); work/handover/asset-loading.md
+// and the unit table of a path's extension (f_836dc260)
 #include <cstring>
 
 #include "engine/engine_Resource.h"

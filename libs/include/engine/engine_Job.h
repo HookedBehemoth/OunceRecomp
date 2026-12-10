@@ -12,8 +12,7 @@
 #include "sead/sead_Buffer.h"
 #include "sead/sead_OffsetList.h"
 
-// The engine's job queue: jobs made from a description and run by the queue's threads (work/handover/asset-loading.md,
-// "Job queue")
+// The engine's job queue: jobs made from a description and run by the queue's threads
 
 namespace engine {
 

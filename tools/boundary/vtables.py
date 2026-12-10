@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The game's vtables that libs' classes mirror, checked against the game's image (work/handover/review/accuracy.md, P3).
+"""The game's vtables that libs' classes mirror, checked against the game's image.
 
 vtables.py [--repo <checkout>] [--write]
 

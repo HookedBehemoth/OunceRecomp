@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The ports map: each game function libs ports, and where (work/handover/review/accuracy.md, P3).
+"""The ports map: each game function libs ports, and where.
 
 ports.py [--repo <checkout>] [--write]
 

@@ -178,11 +178,11 @@ address of the class's type object, a guarded static of the game's that `engine:
 
 ### Banned
 
-The untyped calls these forms replaced are banned in `libs/` and `hrhost/`: `CallVirtual<`, `CallCode<`,
-`GetVirtual(`, a slot constant (`kVirtual_<name> =`) and `RunCode(` outside `hrhost::GuestCall` (`hrhost/guest_call.h`,
-which the generated bodies call). `tools/boundary/census.py` reports each use as an error of the libs lint,
-`[banned] <mechanism> in <file>:<line>`, whatever `counts.tsv` says; they have no rows there. Declare the call
-instead: `GUEST_VIRTUAL` on the class's member, `GUEST_CODE` for a code pointer.
+The untyped calls these forms replaced (`CallVirtual<`, `CallCode<`, `GetVirtual(`, the slot constants) are gone.
+`RunCode(` is `hrhost::GuestCall`'s own (`hrhost/guest_call.h`, which the generated bodies call) and banned elsewhere in
+`libs/` and `hrhost/`: `tools/boundary/census.py` reports each use as an error of the libs lint,
+`[banned] <mechanism> in <file>:<line>`, whatever `counts.tsv` says. Declare the call instead: `GUEST_VIRTUAL` on the
+class's member, `GUEST_CODE` for a code pointer.
 
 ## What the build does
 

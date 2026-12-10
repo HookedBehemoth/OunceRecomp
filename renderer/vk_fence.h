@@ -1,4 +1,4 @@
-// hr.compare=<present> (hr.compare_every=<N>): the game's side of the frame comparison (work/handover/compare.md). In the
+// hr.compare=<present> (hr.compare_every=<N>): the game's side of the frame comparison. In the
 // frame after that present (and every N presents after it), the passes kRules names (vk_fence.cpp) are found in the
 // frame's step order, their targets copied in their own format, and each one logged after the frame's GPU work is
 // done, with its texels' XXH64 (seed 0) and the count of its pass's draws and their uniform blocks.

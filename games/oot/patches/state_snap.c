@@ -1,6 +1,6 @@
 /* State snapshots at a hook, for checking ports offline: at a target's guest address (a function entry), at the compared
    present, the guest's registers and a copy of its memory, written to <dump dir>/snap/<name>_<n>/ for a replay of the
-   engine's function (and the port) from that state (work/handover/tools/snap_load.py loads one into unicorn).
+   engine's function (and the port) from that state.
 
    Armed by debug.snap="name[:count][@P | @>P][,...]" or "all" (each target's default count); a
    target is taken on its first `count` calls of the compared present (dump_present: debug.dump, debug.drawlog, else

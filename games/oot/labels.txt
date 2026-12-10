@@ -1597,7 +1597,7 @@
 8114c760 elink_find_call_by_name          # docs/graphics/vfx-sim.md "The runtime rules": binary search by strcmp over the user's sorted call keys (used for "Always")
 8114e4f0 display_buffers_pool_init        # games/oot/patches/pools.c: the display's buffers at boot (flags 0x21, 95.6 MB) # ?
 81152940 gfx_res_user_data_size           # libs/src/agl/agl_TextureData.cpp CalcUserDataSize: the bytes of a texture's user data entries (0x40 each: name, values +0x08, count +0x10, type +0x14), names and strings 8-aligned
-81154da0 texres_retry_call_invoke         # work/handover/texture-manager.md: the retry member call's invoke (TextureRetryCall slot 0), TextureRetry::Request inlined
+81154da0 texres_retry_call_invoke         # the retry member call's invoke (TextureRetryCall slot 0), TextureRetry::Request inlined
 811552e0 texres_note_requested_path       # libs/src/agl/agl_TextureRetry.cpp NoteRequestedPath: a path's murmur64 into the thread's list (its TLS slot g_84eb7e50), when the thread has one
 81194420 layer_3d_create_named            # docs/graphics/injection.md "Presenting hr's picture": (name index, scene index): Main_3D_0 id 0, UI_3D_0 id 6 (table 0x83f31470)
 811945c0 layer_enable_set                 # docs/graphics/injection.md "Retiring the engine's frame": h[layer+0x88] bit 0 under the renderer mutex +0x4c0
@@ -2626,7 +2626,7 @@
 83b0dc10 shape_bake_words_reset           # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": shape user param = (0, 0x02000000, 0x02000000, 0)
 83b0e050 shape_bake_words_set             # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": shape user param k=[[g_84ca75f0]+0x120] = (0, w84, w88, 0)
 83b0e200 bake_entry_words_build           # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": word i = 0x80000000 | (ME+0x20 + DE+0x14) (g_84eb1958 set), else 0x02000000
-83b105e0 bake_texture_atlas_init          # work/handover/re-bake-shadow.md: "bake::TextureAtlas" (0x83b10868): a run-time atlas texture per data element (dims, tile, format 0x36/0x38/0x3a/0x3b from config +0x1c+i*0x18), cleared to 0xff or 0, plus a 4x4 texture at +0x398; from f_83b11660 <- probe_storage_init # ? which bakes use it
+83b105e0 bake_texture_atlas_init          # "bake::TextureAtlas" (0x83b10868): a run-time atlas texture per data element (dims, tile, format 0x36/0x38/0x3a/0x3b from config +0x1c+i*0x18), cleared to 0xff or 0, plus a 4x4 texture at +0x398; from f_83b11660 <- probe_storage_init # ? which bakes use it
 83b12260 bake_slot_model_lookup           # docs/graphics/light-probes.md "B, the record base": per-slot wrapper vfunc +0x48, bake_data_model_lookup inlined on W+8
 83b12340 bake_slot_record_ref             # docs/graphics/light-probes.md "B, the record base": per-slot wrapper vfunc +0x68: +8 = ME+0x20 + W+0x28
 83b16660 camera_layer_bind_flush_a        # docs/graphics/injection.md "The main view's camera binding": runs the pending camera_layer_bind requests when [[g_84eb1920]+0x1d3] bit 0 is clear

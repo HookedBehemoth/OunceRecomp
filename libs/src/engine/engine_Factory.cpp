@@ -1,5 +1,5 @@
 // The resource manager's factories by extension (its FactoryTable): rebuilt from the registry when the registry's version
-// moved, and a path's found by its extensions; work/handover/asset-loading.md
+// moved, and a path's found by its extensions
 #include <cstring>
 
 #include "engine/engine_Calls.h"

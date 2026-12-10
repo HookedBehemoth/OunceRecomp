@@ -1,8 +1,7 @@
 // The engine's resource system: its entry points that are libs code (GUEST_REPLACE on libs' declarations; the replace
 // rows of games/oot/boundary.tsv) and what libs
 // still asks of the game here: the class checks against the engine's guarded class descriptions and the job groups'
-// functions libs has no port of;
-// work/handover/asset-loading.md
+// functions libs has no port of
 #include "engine/engine_Resource.h"
 #include "game_functions.h"
 #include "hr_host.h"

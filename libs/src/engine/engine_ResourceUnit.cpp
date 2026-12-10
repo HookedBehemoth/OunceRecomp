@@ -3,8 +3,7 @@
 // its load's priority raised (f_836e6350), a taker's heap given to it (f_836e4b00), its second job queued (f_836e4f20)
 // and its pack's resource taken (f_80c7b180); a load's unit found in its table's tree or allocated (f_801bb8e0);
 // the manager's load job (f_836db800, a member function of its group) and its unloads queued (f_801c0500); a unit's
-// holders changed (f_801b50c0) and its release queued (f_801bc650); a thread's object of a table (f_801b3f60);
-// work/handover/asset-loading.md
+// holders changed (f_801b50c0) and its release queued (f_801bc650); a thread's object of a table (f_801b3f60)
 #include <cstring>
 
 #include "engine/engine_Calls.h"

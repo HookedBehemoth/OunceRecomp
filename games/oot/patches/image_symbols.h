@@ -266,7 +266,7 @@ IMAGE_ALIAS(0x84ea18c0, engine::pCubeFaceBasis);
 IMAGE_DATA(0x84ea1ba8, void *, hr_pPrimitiveTextures);
 IMAGE_ALIAS(0x84c16a00, engine::pDrawTreeTagValue);
 
-/* the texture manager (hrhost/game_texture.cpp, libs/src/agl/agl_TextureRequest.cpp; work/handover/texture-manager.md) */
+/* the texture manager (hrhost/game_texture.cpp, libs/src/agl/agl_TextureRequest.cpp) */
 IMAGE_DATA(0x84ea2fc0, uint64_t, g_pool_job_class);            /* a pool job's class description (GOT slot 0x84cb6038) */
 IMAGE_DATA(0x84ea2fc8, uint64_t, g_pool_job_class_guard);      /* its guard (GOT slot 0x84cb6040) */
 IMAGE_DATA(0x84c37698, const uint8_t[], g_pool_job_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84cb6048) */

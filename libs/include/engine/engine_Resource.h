@@ -25,7 +25,6 @@ struct ThreadRegistry;
 }
 
 // The engine's resource system: handles, the units that hold loaded resources, and the manager's free units
-// (work/handover/asset-loading.md)
 
 namespace engine::res {
 
