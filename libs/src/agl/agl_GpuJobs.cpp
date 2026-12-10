@@ -235,11 +235,12 @@ void GpuJobs::BeginHead(DrawHolder* pHolder) {
                 u8 mode = overlapMode;
                 if ((eventMgr.flags & (1u << 6)) != 0) mode = 1;
                 if ((eventMgr.flags & (1u << 5)) != 0) mode = 0;
+                // (the overlap mode is the caller's holder's: set on its commands, and its flag says so)
                 const bool overlapChanged = mode != overlapMode || (eventMgrFlags & (1u << 3)) != 0;
-                if (overlapChanged || ((eventMgrFlags & (1u << 2)) != 0 && (headHolder.flags187 & DrawHolder::Flag187_OverlapSet) != 0)) {
-                    nn::gfx::CommandBuffer(headHolder.pCommands).SetComputeOverlapMode(mode);
-                    if (overlapChanged) headHolder.flags187 |= DrawHolder::Flag187_OverlapSet;
-                    else headHolder.flags187 &= static_cast<u8>(~DrawHolder::Flag187_OverlapSet);
+                if (overlapChanged || ((eventMgrFlags & (1u << 2)) != 0 && (pHolder->flags187 & DrawHolder::Flag187_OverlapSet) != 0)) {
+                    nn::gfx::CommandBuffer(pHolder->pCommands).SetComputeOverlapMode(mode);
+                    if (overlapChanged) pHolder->flags187 |= DrawHolder::Flag187_OverlapSet;
+                    else pHolder->flags187 &= static_cast<u8>(~DrawHolder::Flag187_OverlapSet);
                 }
             } else if (pHolder != nullptr) {
                 headHolder.pList = pHolder->pList;
@@ -262,7 +263,12 @@ void GpuJobs::BeginHead(DrawHolder* pHolder) {
             }
 
             EndComputeList(headHolder);
-            GetRenderManager().SetConservativeRaster(headHolder, 0, DrawHolder::Raster_Off);
+            // (conservative raster off only when the head's list set it: its holder's end, as the game inlines it)
+            if (headHolder.rasterMode != 0 || headHolder.rasterBits != DrawHolder::Raster_Off) {
+                GetRenderManager().SetConservativeRaster(headHolder, 0, DrawHolder::Raster_Off);
+                headHolder.rasterMode = 0;
+                headHolder.rasterBits = DrawHolder::Raster_Off;
+            }
             if ((headHolder.flags187 & DrawHolder::Flag187_Finish) != 0) FinishHolder(&headHolder);
             if ((headHolder.flags187 & DrawHolder::Flag187_Submit) != 0) {
                 const bool isWaited = headHolder.jobKind == DrawHolder::Job_WaitedA || headHolder.jobKind == DrawHolder::Job_WaitedB;
