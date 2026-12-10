@@ -51,7 +51,7 @@ TextureRequestResult TextureRetry::Request(const TexRequest& req) {
     return result;
 }
 
-void TexResMgr::OnRetryMessage(s64 message) {
+void TexResMgr::OnRetryMessage(sead::Thread* /*pThread*/, s64 message) {
     constexpr s64 Message_Missing = 0x65;
     constexpr s32 Block_Blocking = 1;
     if (message != Message_Missing) return;

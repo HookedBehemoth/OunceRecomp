@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "gsys/gsys_Occluder.h"
 #include "nn/types.h"
 #include "sead/sead_OffsetList.h"

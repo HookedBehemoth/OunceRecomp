@@ -126,7 +126,7 @@ void UpdateActiveTextureCount(DisplayFrame& frame) {
 
 }  // namespace
 
-void GraphicsDevice::BeginPrimaryGate() {
+void PrimaryQueue::BeginPrimaryGate() {
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     nn::gfx::CommandBuffer cmd(pImmediateCommands);
 
@@ -158,7 +158,7 @@ void GraphicsDevice::BeginPrimaryGate() {
     cmd.SetShaderScratchMemory(pScratchPool, 0, scratchSize);
 }
 
-void GraphicsDevice::SignalPrimaryEvent() {
+void PrimaryQueue::SignalPrimaryEvent() {
     nn::gfx::GetResourceBackend().EventSignal(&GetRecordEvent(), kEventSignalCpu, 1u);
 }
 

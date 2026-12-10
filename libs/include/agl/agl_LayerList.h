@@ -156,7 +156,7 @@ struct ListRecorder {
     /// The frame's next list, recorded by the holder (layer_list_record_b); its index
     s32 Begin(DrawHolder& holder, const BeginInfo& info);
     /// Ends the list and gives what it did not use back (layer_list_end_b)
-    LayerList& End(DrawHolder& holder, s32 index);
+    GUEST_REPLACE(layer_list_end_b) LayerList& End(DrawHolder& holder, s32 index);
 
     LayerList& GetList(s32 index) {
         const u32 slot = commandBank * static_cast<u32>(listsPerFrame) + static_cast<u32>(index);

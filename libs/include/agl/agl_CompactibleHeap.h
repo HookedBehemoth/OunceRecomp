@@ -205,54 +205,54 @@ public:
     static constexpr u64 ObjectSize = 0x1f48;
 
     /// The bytes the heap, its tables and its records take for so many blocks (f_80f6db80)
-    static u64 CalcRecordAreaSize(s32 blockCount, u8 mode, bool hasMover);
+    GUEST_REPLACE(texheap_calc_record_area_size) static u64 CalcRecordAreaSize(s32 blockCount, u8 mode, bool hasMover);
     /// The heap made in place, over [start, start + size): its object, tables and records in the record area
     /// (texheap_compactible_create)
-    static CompactibleHeap* Create(const char* const* ppName, u8* pPlace, u64 recordAreaSize, u64 start, u64 size, u8 mode,
+    GUEST_REPLACE(texheap_compactible_create) static CompactibleHeap* Create(const char* const* ppName, u8* pPlace, u64 recordAreaSize, u64 start, u64 size, u8 mode,
                                    HeapMover* pMover, bool isGpuOnly);
 
     // ---- its virtual functions ----
     /// The heap's object given up (virtual +0x08, f_80dc9e40)
-    void Destroy();
+    GUEST_REPLACE(texheap_destroy) void Destroy();
     /// A free block's front (or end, an offset below 0) taken for an allocation; the rest stays free (virtual +0x18)
-    HeapBlock* TakeBlock(HeapBlock& block, u64 size, s64 offset, u32 alignment, u16 headerSize, bool locked);
+    GUEST_REPLACE(texheap_take_block) HeapBlock* TakeBlock(HeapBlock& block, u64 size, s64 offset, u32 alignment, u16 headerSize, bool locked);
     /// A record joined into the block before it and back to the pool (virtual +0x20)
-    void ReleaseRecord(HeapBlock& block);
+    GUEST_REPLACE(texheap_release_record) void ReleaseRecord(HeapBlock& block);
     /// The tables and the compaction let go (virtual +0x28)
-    void Finalize();
+    GUEST_REPLACE(texheap_finalize) void Finalize();
     /// One free block over the whole range (virtual +0x30)
-    void Reset();
+    GUEST_REPLACE(texheap_reset) void Reset();
     /// The compaction's history cleared (virtual +0x38)
-    void ResetHistory();
+    GUEST_REPLACE(texheap_reset_history) void ResetHistory();
     /// An allocation of the size whose texels (headerSize bytes in) have the alignment (negative: from the end); 0: none
     /// (virtual +0x40)
-    u64 Allocate(u64 size, s32 alignment, u32 headerSize, s32 search, bool locked);
+    GUEST_REPLACE(texheap_allocate) u64 Allocate(u64 size, s32 alignment, u32 headerSize, s32 search, bool locked);
     /// The allocation back, or the move of it stopped (virtual +0x48)
-    void Free(u64 address);
+    GUEST_REPLACE(texheap_free) void Free(u64 address);
 
     // ---- its blocks ----
     /// The block that holds the address (f_8079ac40)
-    HeapBlock* FindBlock(u64 address);
+    GUEST_REPLACE(texheap_find_block) HeapBlock* FindBlock(u64 address);
     /// A block freed and joined with its free neighbours (f_83498c00)
-    HeapBlock* FreeBlock(HeapBlock& block);
+    GUEST_REPLACE(texheap_free_block) HeapBlock* FreeBlock(HeapBlock& block);
     /// The free blocks (f_83538560: the walk of the records the game's jobs make)
-    s32 CountFreeBlocks();
+    GUEST_REPLACE(texheap_count_free_blocks) s32 CountFreeBlocks();
     /// The block of a texture's allocation, or its move's: locked (texheap_block_lock)
-    bool IsLocked(u64 address);
-    void SetLocked(u64 address, bool locked);       // f_807999d0
+    GUEST_REPLACE(texheap_block_lock) bool IsLocked(u64 address);
+    GUEST_REPLACE(texheap_set_locked) void SetLocked(u64 address, bool locked);       // f_807999d0
     void SetEvictable(u64 address, bool evictable); // texheap_mark_evictable's
-    void SetOwner(u64 address, u32 owner);          // texheap_owner_tag
+    GUEST_REPLACE(texheap_owner_tag) void SetOwner(u64 address, u32 owner);          // texheap_owner_tag
     /// A texture memory of the allocation (texheap_describe)
-    bool Describe(TextureMemory& memory, u64 address);
+    GUEST_REPLACE(texheap_describe) bool Describe(TextureMemory& memory, u64 address);
     /// The allocation's move held while its texture is rebound (f_807980e0, f_80797fe0)
-    bool LockMove(u64 address);
-    void UnlockMove(u64 address);
+    GUEST_REPLACE(texheap_lock_move) bool LockMove(u64 address);
+    GUEST_REPLACE(texheap_unlock_move) void UnlockMove(u64 address);
 
     // ---- its address tables (f_80f6e460, f_83498950, f_83498a50, f_8079b0d0) ----
-    void InsertInTable(HeapBlock& block);
-    void RemoveFromTable(HeapBlock& block);
-    HeapBlock* FindBelow(HeapBlockTable& table, u64 address, bool sorted, bool ownSlot);
-    HeapBlock* FindAbove(HeapBlockTable& table, u64 address, bool sorted, bool ownSlot);
+    GUEST_REPLACE(texheap_insert_in_table) void InsertInTable(HeapBlock& block);
+    GUEST_REPLACE(texheap_remove_from_table) void RemoveFromTable(HeapBlock& block);
+    GUEST_REPLACE(texheap_find_below) HeapBlock* FindBelow(HeapBlockTable& table, u64 address, bool sorted, bool ownSlot);
+    GUEST_REPLACE(texheap_find_above) HeapBlock* FindAbove(HeapBlockTable& table, u64 address, bool sorted, bool ownSlot);
     /// The free block whose end fits the allocation, from the highest address (f_83498700); its offset (<= 0)
     HeapBlock* FindFromEnd(u64 size, u32 alignment, u32 headerSize, s64* pOffset);
 

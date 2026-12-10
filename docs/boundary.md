@@ -97,7 +97,7 @@ its prototype go. `tools/boundary/census.py` counts hrhost's casts of an untyped
    (`hrhost/meson.build`). It runs before the lift. It parses every header under `libs/include` and `hrhost/` that
    holds a `GUEST_CALL(`, a `GUEST_REPLACE(` or a `GUEST_HOOK(`. It uses the clang that ounce links in process (`src/boundary_shim.cpp`), with the flags of
    `hrhost/spine.cpp` from `compile_commands.json`. A release ounce needs no separate libclang or Python.
-2. The headers are parsed one folder at a time (the shards: `agl`, `engine`, `game`, `gsys`, `nn`, `sead`, `ui2d`, `hrhost`), as a
+2. The headers are parsed one folder at a time (the shards: `agl`, `engine`, `game`, `gsys`, `nn`, `sead`, `tera`, `ui2d`, `hrhost`), as a
    translation unit each.
    A shard keeps only its own headers' declarations. A declaration in a folder that is not in the list fails the step:
    add the folder to `boundary_shards` in `hrhost/meson.build`.

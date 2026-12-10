@@ -36,20 +36,4 @@ PATCH_FUNC(0x806668b0, word(0xd503237f), body(0xa327128f2da66741), aapcs, none, 
 /* ---- submits */
 
 /* ---- primary gate, single list submit, events, window & present (sections A & B) */
-PATCH_FUNC(0x802eb390, word(0xd503237f), body(0xa634da3b9cd8f2c8), aapcs, none, primary_gate, as(x0, primary)) {
-    static volatile int32_t n;
-    count_call(&n, "frame_gate_primary");
-    hr_host_spine_primary_gate();
-}
-PATCH_FUNC(0x83490800, word(0xd000c0e9), body(0x862aa1fa8fac3b41), aapcs, none, primary_signal, as(x0, primary)) {
-    static volatile int32_t n;
-    count_call(&n, "primary_signal");
-    hr_host_spine_primary_signal();
-}
-PATCH_FUNC(0x8007da20, word(0xd503237f), body(0x62a9537a55cf03ae), aapcs, x0, list_end_b, as(x0, recorder), as(x1, holder), as(w2, index)) {
-    static volatile int32_t n;
-    count_call(&n, "layer_list_end_b");
-    const uint64_t r = (uint64_t)(uintptr_t)hr_host_spine_list_end(GP(recorder), GP(holder), (int32_t)index);
-    return r;
-}
 

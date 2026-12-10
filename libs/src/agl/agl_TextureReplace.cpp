@@ -241,7 +241,7 @@ bool TextureDataMgr::RunReplaceSteps() {
     return !(retired || copied || placed || freed);
 }
 
-void TextureDataMgr::OnReplaceMessage(s64 message) {
+void TextureDataMgr::OnReplaceMessage(sead::Thread* /*pThread*/, s64 message) {
     if (message == ThreadMessage_Replace && replacePending.load() != 0 && RunReplaceSteps()) replacePending.store(0);
 }
 

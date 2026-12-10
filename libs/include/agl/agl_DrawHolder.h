@@ -17,7 +17,10 @@ struct LayerList;
 }
 
 /// The graphics device's fields the recording and submits read
-struct GraphicsDevice {
+/// The device's part from +0x30, an object of the game's own: its gate functions take it (frame_gate_primary,
+/// f_83490800). The queue, the primary command buffer's memory, the frame ring's counters, fences and events, the
+/// pools and their locks. (The offsets in the comments are the device's: this one's are 0x30 less.)
+struct PrimaryQueue {
     static constexpr u32 RingCount = 2;
 
     struct EventSlot {
@@ -25,7 +28,6 @@ struct GraphicsDevice {
     };
     static_assert(sizeof(EventSlot) == 0x40);
 
-    u8 reserved000[0x30] = {};
     void* pPrimaryCommandPool = nullptr;    // +0x030
     void* pPrimaryControlMemory = nullptr;  // +0x038
     void* pImmediateCommands = nullptr;     // +0x040: the NVN command buffer of a holder that records no list
@@ -63,32 +65,41 @@ struct GraphicsDevice {
     u8 isRecording = 0;                     // +0x2a8
     u8 reserved2a9[7] = {};
 
-    void BeginPrimaryGate();                // frame_gate_primary
-    void SignalPrimaryEvent();              // f_83490800
+    GUEST_REPLACE(frame_gate_primary) void BeginPrimaryGate();                // frame_gate_primary
+    GUEST_REPLACE(primary_signal) void SignalPrimaryEvent();              // f_83490800
     void* GetRecordCounterBuffer() const { return pCounterBuffers[recordIndex < RingCount ? recordIndex : 0u]; }
     u8* GetWaitCounterData() const { return pCounterData[waitIndex < RingCount ? waitIndex : 0u]; }
     void* GetRecordFence() const { return pFences[recordIndex < RingCount ? recordIndex : 0u]; }
     void* GetWaitFence() const { return pFences[waitIndex < RingCount ? waitIndex : 0u]; }
     EventSlot& GetRecordEvent() { return events[recordIndex]; }
 };
-static_assert(NN_OFFSETOF(GraphicsDevice, pPrimaryCommandPool) == 0x30);
-static_assert(NN_OFFSETOF(GraphicsDevice, pImmediateCommands) == 0x40);
-static_assert(NN_OFFSETOF(GraphicsDevice, pQueue) == 0x68);
-static_assert(NN_OFFSETOF(GraphicsDevice, pCounterBuffers) == 0x88);
-static_assert(NN_OFFSETOF(GraphicsDevice, pCounterData) == 0x98);
-static_assert(NN_OFFSETOF(GraphicsDevice, pScratchPool) == 0xa8);
-static_assert(NN_OFFSETOF(GraphicsDevice, pFences) == 0xb8);
-static_assert(NN_OFFSETOF(GraphicsDevice, submitPreviousGate) == 0xd0);
-static_assert(NN_OFFSETOF(GraphicsDevice, events) == 0xe0);
-static_assert(NN_OFFSETOF(GraphicsDevice, ringCount) == 0x160);
-static_assert(NN_OFFSETOF(GraphicsDevice, recordIndex) == 0x164);
-static_assert(NN_OFFSETOF(GraphicsDevice, waitIndex) == 0x168);
-static_assert(NN_OFFSETOF(GraphicsDevice, pNvnDevice) == 0x170);
-static_assert(NN_OFFSETOF(GraphicsDevice, samplerPool) == 0x1a0);
-static_assert(NN_OFFSETOF(GraphicsDevice, queueMutex) == 0x220);
-static_assert(NN_OFFSETOF(GraphicsDevice, texturePoolMutex) == 0x240);
-static_assert(NN_OFFSETOF(GraphicsDevice, samplerPoolMutex) == 0x260);
-static_assert(NN_OFFSETOF(GraphicsDevice, isRecording) == 0x2a8);
+static_assert(NN_OFFSETOF(PrimaryQueue, pPrimaryCommandPool) == 0x30 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, pImmediateCommands) == 0x40 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, pQueue) == 0x68 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, pCounterBuffers) == 0x88 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, pCounterData) == 0x98 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, pScratchPool) == 0xa8 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, pFences) == 0xb8 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, submitPreviousGate) == 0xd0 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, events) == 0xe0 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, ringCount) == 0x160 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, recordIndex) == 0x164 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, waitIndex) == 0x168 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, pNvnDevice) == 0x170 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, samplerPool) == 0x1a0 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, queueMutex) == 0x220 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, texturePoolMutex) == 0x240 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, samplerPoolMutex) == 0x260 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, isRecording) == 0x2a8 - 0x30);
+
+/// What comes before the primary queue in the device
+struct GraphicsDeviceHead {
+    u8 reserved000[0x30] = {};
+};
+static_assert(sizeof(GraphicsDeviceHead) == 0x30);
+
+struct GraphicsDevice : GraphicsDeviceHead, PrimaryQueue {};
+static_assert(sizeof(GraphicsDevice) == 0x30 + sizeof(PrimaryQueue));
 
 /// The render manager's fields the recording uses
 /// A texture object of the manager's

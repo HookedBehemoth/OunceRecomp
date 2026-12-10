@@ -422,23 +422,23 @@ struct TexResMgr {
     TexData* FindFallbackAlias(const TexNameKey& key);
     /// texres_release on the texture data manager
     void ReleaseTexture(const TexNameKey& key, TextureListener* pListener);
-    u32 BindMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, TextureListener* pListener,
+    GUEST_REPLACE(texres_bind_anim_texture) u32 BindMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, TextureListener* pListener,
                                 u8 secondRequest, u64 arg40, u64 dummyOwner);
     /// Releases what a bind bound, and the texture that failed (agl_TextureRollback.cpp; the engine passes a copy of the
     /// argument's first 0x38 bytes)
     /// argument's first 0x38 bytes). bound is unsigned: the engine's unbinds of a whole file pass -1
-    void Rollback(const BindTexturesArg& arg, u32 bound);
+    GUEST_REPLACE(g3d_res_unbind_textures) void Rollback(const BindTexturesArg& arg, u32 bound);
     /// texres_anim_texture_release: the texture an animation's entry was bound to
-    void ReleaseMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, TextureListener* pListener);
+    GUEST_REPLACE(texres_anim_texture_release) void ReleaseMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, TextureListener* pListener);
     /// texres_init: the device, the folder, the system textures, the develop heap, retry thread and ring (with a
     /// fallback name) and the name-lock pools
-    void Initialize(const TexResMgrArg& arg);
+    GUEST_REPLACE(texres_init) void Initialize(const TexResMgrArg& arg);
 
     /// g3d_res_bind_textures: 1, or 0 after a texture that could not be bound (and the rollback)
-    u32 BindResTextures(const BindTexturesArg& arg);
-    /// The retry thread's member function (f_83ad18e0): on a missing name's message, the oldest missing name requested
+    GUEST_REPLACE(g3d_res_bind_textures) u32 BindResTextures(const BindTexturesArg& arg);
+    /// The retry thread's member function (f_83ad18e0, a sead delegate's: the thread, then its message): on a missing name's message, the oldest missing name requested
     /// again as a Replace (agl_TextureRetry.cpp)
-    void OnRetryMessage(s64 message);
+    GUEST_REPLACE(texres_retry_thread) void OnRetryMessage(sead::Thread* pThread, s64 message);
 
 private:
     bool IsNameResolverEnabled() const;

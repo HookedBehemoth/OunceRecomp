@@ -17,7 +17,7 @@ hrhost_incs = include_directories('.', '../runtime', '../games/oot/patches')
 # declarations that changed it)
 # (a translation unit a shard: the folders of libs/include that declare one, and hrhost's own; the tool names a
 # declaration in another folder)
-boundary_shards = ['agl', 'engine', 'game', 'gsys', 'nn', 'sead', 'ui2d', 'hrhost']
+boundary_shards = ['agl', 'engine', 'game', 'gsys', 'nn', 'sead', 'tera', 'ui2d', 'hrhost']
 guest_call_outputs = []
 foreach s : boundary_shards
   guest_call_outputs += 'guest_calls_' + s + '.cpp'

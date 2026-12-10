@@ -58,12 +58,10 @@ void hr_host_spine_ui_constants_swap(void *memory);
 void hr_host_spine_ui_glyphs_plot(void *texture, const void *picture, void *place, int missing, const void *style, const void *sizes, int character);
 int hr_host_spine_ui_glyphs_end_plots(void *texture);
 /* (the check) the texels that are plotted, at a row */
-uint32_t hr_host_spine_terrain_select(void *stage, void *scene, void *context, uint32_t stage_index, uint32_t frame_parity);
 void *hr_host_spine_terrain_view_frame_lock(void *scene);   /* what to hold for the next; null: the game has to do it */
 void hr_host_spine_terrain_view_frame(void *scene, uint32_t view);
 int hr_host_spine_terrain_view_update(float range_scale, void *view, void *scene, const void *eye);   /* -1: the game has to do it */
 int hr_host_spine_terrain_view_block(void *scene, uint32_t view, uint32_t all_copies);   /* 0: the game has to do it */
-uint32_t hr_host_spine_terrain_normal_map(const void *maker, void *holder, const void *target, const void *resources);
 void hr_host_spine_terrain_draw(void *drawable, uint32_t view, const void *args);
 void hr_host_spine_layer_item_invoke(void *delegate, void *step);
 void hr_host_spine_cube_face(void *scene, const void *event);
@@ -109,59 +107,11 @@ uint32_t hr_host_res_mgr_prepare_unit_load(void *info);
 int32_t hr_host_res_file_size_table_find(void *table, void *path);
 /* (the texture manager: game_texture.cpp) */
 void *hr_host_spine_texres_request(void *mgr, const void *req, uint32_t flags, uint32_t *status);
-void *hr_host_spine_texres_acquire(void *textures, const void *description, const void *key, void *listener, int32_t *result);
-int32_t hr_host_spine_texres_release(void *textures, const void *key, void *listener);
-void hr_host_spine_texres_init(void *mgr, const void *arg);
-uint32_t hr_host_spine_texres_bind(void *mgr, const void *arg);
-uint32_t hr_host_spine_texres_bind_anim(void *mgr, const void *anim, int32_t index, const void *file, void *listener, uint32_t second,
-                                        uint64_t arg40, uint64_t dummy_owner);
-void hr_host_spine_texres_unbind(void *mgr, const void *arg, uint32_t bound);
-void hr_host_spine_texres_anim_release(void *mgr, const void *anim, int32_t index, const void *file, void *listener);
 /* agl::TextureDataMgr (libs/src/agl/agl_TextureData.cpp, agl_TextureReplace.cpp, agl_TextureDataMgrInit.cpp) */
-void *hr_host_spine_texdata_create_instance(void *heap);
-void hr_host_spine_texdata_delete_instance(void);
-void hr_host_spine_texdata_holder_destruct(void *holder);
 void hr_host_spine_texdata_destruct(void *mgr);
-void hr_host_spine_texdata_heap_create(void *mgr, const void *arg);
-void hr_host_spine_texdata_shutdown(void *mgr);
-uint32_t hr_host_spine_texdata_update(void *mgr);
-void hr_host_spine_texdata_evict_all(void *mgr);
-uint32_t hr_host_spine_texdata_pin(void *mgr, const void *key, uint32_t pin);
-void *hr_host_spine_texdata_take(void *mgr, const void *key, void *listener);
 void *hr_host_spine_texdata_from_info(void *mgr, const void *info, const void *key, void *listener, int32_t *result);
-void hr_host_spine_texdata_replace_message(void *mgr, int64_t message);
-void *hr_host_spine_texdata_make_alias(void *mgr, const void *alias, const void *target, void *listener, int32_t *result);
-void hr_host_spine_texres_retry_message(void *mgr, int64_t message);
 /* aglTextureDataMgr::CompactibleHeap (hrhost/game_texture.cpp) */
-void* hr_host_spine_texheap_create(const char* const* name, void* place, uint64_t recordAreaSize, uint64_t start, uint64_t size, uint32_t mode, void* mover, uint32_t gpuOnly);
-uint64_t hr_host_spine_texheap_calc_record_area_size(int32_t count, uint32_t mode, uint32_t hasMover);
-void hr_host_spine_texheap_destroy(void* heap);
-void* hr_host_spine_texheap_take_block(void* heap, void* block, uint64_t size, int64_t offset, uint32_t alignment, uint32_t headerSize, uint32_t locked);
-void hr_host_spine_texheap_release_record(void* heap, void* block);
-void hr_host_spine_texheap_finalize(void* heap);
-void hr_host_spine_texheap_reset(void* heap);
-void hr_host_spine_texheap_reset_history(void* heap);
-uint64_t hr_host_spine_texheap_allocate(void* heap, uint64_t size, int32_t alignment, uint32_t headerSize, int32_t search, uint32_t locked);
-void hr_host_spine_texheap_free(void* heap, uint64_t address);
-void hr_host_spine_texheap_insert_in_table(void* heap, void* block);
-void hr_host_spine_texheap_remove_from_table(void* heap, void* block);
-void* hr_host_spine_texheap_free_block(void* heap, void* block);
-void* hr_host_spine_texheap_find_below(void* heap, void* table, uint64_t address, uint32_t sorted, uint32_t ownSlot);
-void* hr_host_spine_texheap_find_above(void* heap, void* table, uint64_t address, uint32_t sorted, uint32_t ownSlot);
-void* hr_host_spine_texheap_find_block(void* heap, uint64_t address);
-int32_t hr_host_spine_texheap_count_free_blocks(void* heap);
-uint32_t hr_host_spine_texheap_block_lock(void* heap, uint64_t address);
-void hr_host_spine_texheap_set_locked(void* heap, uint64_t address, uint32_t locked);
-void hr_host_spine_texheap_owner_tag(void* heap, uint64_t address, uint32_t owner);
-uint32_t hr_host_spine_texheap_describe(void* heap, void* memory, uint64_t address);
-uint32_t hr_host_spine_texheap_lock_move(void* heap, uint64_t address);
-void hr_host_spine_texheap_unlock_move(void* heap, uint64_t address);
 void hr_host_spine_texmem_free(void* heap, void* memory);
-void* hr_host_spine_texmem_take(void* to, void* from);
-uint32_t hr_host_spine_texheap_alloc_slot(void* data, void* heap, uint64_t size, int32_t alignment);
-void hr_host_spine_texdata_update_lock(void* data);
-uint32_t hr_host_spine_texdata_frame_update(void* mgr);
-void hr_host_spine_texdata_rebind_copy(void* data, void* pool);
 uint32_t hr_host_spine_image_bind(void *image, void *holder, uint32_t location, int32_t slot);
 uint32_t hr_host_spine_texture_sampler_refresh(uint32_t *state, void *sampler);
 int32_t hr_host_spine_sampler_register(void *manager, const void *desc, const char *name);
@@ -186,9 +136,6 @@ uint64_t hr_host_spine_resolution_update(void *resolution, const void *frame);
 /* (the submits: spine_submit.cpp) */
 void hr_host_spine_submit_end_compute_list(void *holder);
 void hr_host_spine_submit_counts(uint32_t counts[12]);   /* (agl::SubmitCounts) */
-void hr_host_spine_primary_gate(void);
-void hr_host_spine_primary_signal(void);
-void *hr_host_spine_list_end(void *recorder, void *holder, int32_t index);
 void hr_host_spine_window_init_buffers(void *window, void *heap);
 void hr_host_spine_display_update(void *settings, void *target);
 void hr_host_spine_scene_update(void *scene, uint32_t paused);

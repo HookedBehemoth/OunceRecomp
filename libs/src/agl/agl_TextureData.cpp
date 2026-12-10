@@ -433,7 +433,7 @@ void TextureMemory::Share(const TextureMemory& other) {
     heapAndFlags = (other.heapAndFlags & ~OwnFlags) | (heapAndFlags & OwnFlags);
 }
 
-void TextureMemory::Take(TextureMemory& other) {
+TextureMemory& TextureMemory::Take(TextureMemory& other) {
     CompactibleHeap* pHeap = other.GetHeap();
     if (pHeap != nullptr) nn::os::AcquireWriteLock(&pHeap->GetLock());
     pAddress = other.pAddress;
@@ -445,6 +445,7 @@ void TextureMemory::Take(TextureMemory& other) {
     size = other.size;
     other.size = 0;
     if (pHeap != nullptr) nn::os::ReleaseWriteLock(&pHeap->GetLock());
+    return *this;
 }
 
 void TextureMemory::Free() { FreeFrom(*GetHeap()); }

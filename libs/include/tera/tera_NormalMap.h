@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "nn/types.h"
@@ -12,7 +13,7 @@ struct Resource;
 class NormalMapResource {
 public:
     /// Draws the normal map from the first of the resources (a null ends them) that is a height map; false: none is ready
-    bool Draw(agl::DrawHolder& holder, const agl::TextureData& target, const Resource* const* resources) const;
+    GUEST_REPLACE(tera_normalmap_resource_draw) bool Draw(agl::DrawHolder& holder, const agl::TextureData& target, const Resource* const* resources) const;
 
 private:
     const void* m_Virtuals;
