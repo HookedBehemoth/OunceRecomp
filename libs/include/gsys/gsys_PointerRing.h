@@ -2,12 +2,13 @@
 
 #include <atomic>
 
-#include "nn/os/os_Futex.h"
+#include "engine/engine_Waits.h"
 #include "nn/types.h"
 
 namespace gsys {
 
-/// A ring of pointers that threads fill and empty without a lock
+/// A ring of pointers that threads fill and empty without a lock. Its waits and wakes are the game's own
+/// (std::atomic wait and notify_all, std_cxx_atomic_notify_all): the game's threads use the same rings
 template <typename T>
 struct PointerRing {
     // A slot's sequence: its position + 0 free, + 1 filled; the top bit while the pointer is taken out
@@ -36,19 +37,19 @@ struct PointerRing {
                 if (!read.compare_exchange_strong(position, position + 1)) continue;
                 while ((sequence.fetch_or(Sequence_Taking) & Sequence_Taking) != 0) {
                     const u64 taking = sequence.load();
-                    if ((taking & Sequence_Taking) != 0) nn::os::WaitForChange(sequence, slot.sequence, taking);
+                    if ((taking & Sequence_Taking) != 0) engine::WaitForChange(sequence, slot.sequence, taking);
                 }
                 T* pItem = std::atomic_ref<T*>(slot.pItem).exchange(nullptr);
                 sequence.store(position + static_cast<u64>(static_cast<s64>(capacity)), std::memory_order_release);
-                nn::os::WakeWaiters(slot.sequence);
+                engine::WakeWaiters(sequence, slot.sequence);
                 if (pItem != nullptr) return pItem;
                 continue;
             }
             if (seen < position + 1) {
                 if (!waitsForItem && std::atomic_ref<u64>(writePosition).load() == position) return nullptr;
-                nn::os::WaitForChange(sequence, slot.sequence, seen);
+                engine::WaitForChange(sequence, slot.sequence, seen);
             } else if ((seen & Sequence_Taking) != 0) {
-                nn::os::WaitForChange(sequence, slot.sequence, seen);
+                engine::WaitForChange(sequence, slot.sequence, seen);
             }
             position = read.load();
         }
@@ -67,15 +68,15 @@ struct PointerRing {
                 if (!write.compare_exchange_strong(position, position + 1)) continue;
                 std::atomic_ref<T*>(slot.pItem).store(pItem);
                 sequence.store(position + 1, std::memory_order_release);
-                nn::os::WakeWaiters(slot.sequence);
+                engine::WakeWaiters(sequence, slot.sequence);
                 return true;
             }
             if (seen < position) {
                 const u64 waiting = position - std::atomic_ref<u64>(readPosition).load();
                 if (waiting >= static_cast<u64>(static_cast<s64>(capacity))) return false;
-                nn::os::WaitForChange(sequence, slot.sequence, seen);
+                engine::WaitForChange(sequence, slot.sequence, seen);
             } else if ((seen & Sequence_Taking) != 0) {
-                nn::os::WaitForChange(sequence, slot.sequence, seen);
+                engine::WaitForChange(sequence, slot.sequence, seen);
             }
             position = write.load();
         }

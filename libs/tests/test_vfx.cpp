@@ -29,6 +29,13 @@
 #include "nn/vfx/vfx_System.h"
 #include "nn/vfx/vfx_TemporaryBuffer.h"
 #include "test_harness.h"
+#include "engine/engine_Waits.h"
+
+// (the game's waits: the test has one thread, so nothing waits and a wake wakes nobody)
+namespace engine {
+void WaitForChange(std::atomic_ref<u64>, u64&, u64) {}
+void WakeWaiters(std::atomic_ref<u64>, u64&) {}
+}  // namespace engine
 
 // The engine's system binds (declared in libs): nothing to bind here
 

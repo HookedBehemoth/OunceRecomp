@@ -31,7 +31,6 @@ nn_lib = static_library('nn', files(
     'src/util/util_Trigonometric.cpp',
     'src/os/os_ConditionVariable.cpp',
     'src/os/os_Event.cpp',
-    'src/os/os_Futex.cpp',
     'src/os/os_MessageQueue.cpp',
     'src/os/os_Mutex.cpp',
     'src/os/os_Once.cpp',
