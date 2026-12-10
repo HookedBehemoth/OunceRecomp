@@ -8,8 +8,8 @@ left, and what each needs.
 - Every place is in [draw-virtuals.tsv](draw-virtuals.tsv), at its place now. Counts and classes are from `526ab61ce`.
 - **Counts per frame** are "Deku Tree / Hyrule Field", from the `call back` lines of two logs of 2026-12-03 (runs `l88_dk`, `l88_hf`).
   "0" means the log does not list the call.
-- **Classes** come from the game's image, by the method of [shims.md](shims.md). Its blind spot holds here too: a class that
-  overrides every function was not seen.
+- **Classes** come from the game's image: the tables of functions in it that share functions with a class's known table.
+  A class that overrides every function was not seen.
 - Left out: effect set-ups and heaps (`vfx_EngineHeap.cpp`, `vfx_ResourceFile.cpp`), resolution, display settings, glyph
   textures, the display frame's listeners (`agl_DisplayFrame.cpp`). They do not draw.
 - Where libs knows every class, it now compares the table's code address and ends the game with `engine::Fatal` for any
