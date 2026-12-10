@@ -411,7 +411,9 @@ pub fn command(args: &[String]) {
         let run_name = format!("coverage-{name}");
         if !no_run {
             println!("== {name}");
-            let o = test_options(&game, name, t, &layout.golden(&config).join(name), &[], run_name.clone(), false);
+            let gd = layout.golden(&config).join(name);
+            let o = test_options(&game, name, t, &gd, &[], run_name.clone(), false);
+            crate::exclusive::wait_memory(crate::commands::test_need_mb(&config, &gd));
             let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
             println!("{}", r.summary);
             crate::crash::write(&layout, &game, &r.dir, Some(&r.summary));

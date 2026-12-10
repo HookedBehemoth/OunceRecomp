@@ -1,12 +1,24 @@
-//! `--exclusive`: one build or game run on the machine at a time, through one lock file per user
-//! (`$XDG_RUNTIME_DIR/ounce/exclusive.lock` on Linux, `%LOCALAPPDATA%\ounce\exclusive.lock` on Windows). `main`
-//! takes it once, before the command runs, and holds it until ounce exits; nothing else takes it.
+//! `--exclusive`: the machine's lock, one per user, in `$XDG_RUNTIME_DIR/ounce/` on Linux (`%LOCALAPPDATA%\ounce\` on
+//! Windows). `main` takes it once, before the command runs, and holds it until ounce exits; nothing else takes it.
+//!
+//! It hands out the machine whole, or one of `limits.run_slots` (default 2) game-run slots:
+//! - a build, a benchmark, a profile and a test that must run alone (tests.toml's `alone`) take the whole machine:
+//!   `exclusive.lock` exclusively, with no run beside them;
+//! - a game run (`run`, `test`, `twin`, `coverage`) takes `exclusive.lock` shared and one slot, `run-slot-<k>.lock`;
+//! - one waiting for the whole machine holds `exclusive.turn` while it waits, and a run starts only while it can take
+//!   that turn, so runs that follow each other do not keep a build out for ever.
+//!
+//! An ounce of before the slots takes `exclusive.lock` exclusively, as the whole machine: the two still agree.
+//!
+//! A run's memory: before it starts, a run waits until the memory free, less what the runs beside it may still grow
+//! to, holds its need (`wait_memory`; its test's golden peak RSS and a margin, commands.rs). Each slot's holder file
+//! names its need, so the others count it.
 //!
 //! It cannot deadlock on itself:
 //! - a child ounce inherits `OUNCE_EXCLUSIVE=<holder pid>` and goes on without waiting while that holder is its
 //!   ancestor and holds the lock;
 //! - a holder that is an ancestor but not ounce (an outer `flock` on the lock file, seen in /proc/locks) is an error;
-//! - a waiter prints the holder (its pid and command, written beside the lock) every 30 s.
+//! - a waiter prints the holders (their pids and commands, written beside the lock) every 30 s.
 //!
 //! `--mem <size>` runs ounce again, once, in a systemd user scope with that memory cap and no swap (Linux); where no
 //! scope can be made it warns and goes on without a cap. On Windows ounce puts itself in a job object whose processes
@@ -15,7 +27,7 @@
 use crate::fail;
 use std::fs::File;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// the marker a child inherits: the pid of the ounce holding the lock
@@ -41,6 +53,30 @@ pub fn lock_path() -> PathBuf {
 fn holder_path() -> PathBuf {
     dir().join("exclusive.holder")
 }
+
+fn turn_path() -> PathBuf {
+    dir().join("exclusive.turn")
+}
+
+fn slot_path(k: u32) -> PathBuf {
+    dir().join(format!("run-slot-{k}.lock"))
+}
+
+fn slot_holder_path(k: u32) -> PathBuf {
+    dir().join(format!("run-slot-{k}.holder"))
+}
+
+/// What a command takes of the machine.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Need {
+    /// all of it: a build, a benchmark, a test that must run alone
+    Machine,
+    /// one game-run slot
+    Run,
+}
+
+/// the slot this ounce holds (its holder file gets the run's memory need)
+static SLOT: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
 
 /// `pid`'s parent (Linux); None elsewhere or when it is gone
 fn parent(pid: u32) -> Option<u32> {
@@ -93,36 +129,95 @@ fn lock_holders(_: &File) -> Vec<u32> {
     Vec::new()
 }
 
-/// Who holds the lock, as one line: the holder file when its pid still holds it, else the pids /proc/locks names.
-fn describe_holder(file: &File) -> String {
-    let pids = lock_holders(file);
-    let text = std::fs::read_to_string(holder_path()).unwrap_or_default();
-    let mut lines = text.lines();
-    let named: Option<u32> = lines.next().and_then(|p| p.trim().parse().ok());
-    match named {
-        Some(p) if pids.is_empty() || pids.contains(&p) => format!("pid {p}: {}", lines.collect::<Vec<_>>().join(" ")),
-        _ if !pids.is_empty() => pids.iter().map(|&p| format!("pid {p}: {}", command_of(p))).collect::<Vec<_>>().join("; "),
-        _ => "unknown".into(),
-    }
+fn open(path: &Path) -> File {
+    File::options().create(true).truncate(false).write(true).open(path).unwrap_or_else(|e| fail(format!("{}: {e}", path.display())))
 }
 
-/// Takes the lock, waiting for it, unless an ancestor ounce holds it already. Held until the process exits.
-pub fn acquire() {
+/// A holder file's pid and the rest of its lines (the command, then `need <MB>` once its run knows it).
+fn read_holder(path: &Path) -> Option<(u32, Vec<String>)> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let mut lines = text.lines();
+    let pid = lines.next()?.trim().parse().ok()?;
+    Some((pid, lines.map(String::from).collect()))
+}
+
+/// Who holds the machine's lock, as one line: each pid holding it (from /proc/locks), named by its holder file (the
+/// whole machine's or a slot's), else by its command line; where /proc/locks cannot be read, the holder files.
+fn describe_holders(main: &File) -> String {
+    let mut named: Vec<(u32, String)> = Vec::new();
+    if let Some((p, l)) = read_holder(&holder_path()) {
+        named.push((p, format!("pid {p} (the whole machine): {}", l.first().map_or("?", |s| s.as_str()))));
+    }
+    for k in 0..slots() {
+        if let Some((p, l)) = read_holder(&slot_holder_path(k)) {
+            named.push((p, format!("pid {p} (run slot {k}): {}", l.first().map_or("?", |s| s.as_str()))));
+        }
+    }
+    let pids = lock_holders(main);
+    let mut out: Vec<String> = pids
+        .iter()
+        .map(|&p| named.iter().rev().find(|(q, _)| *q == p).map_or_else(|| format!("pid {p}: {}", command_of(p)), |(_, s)| s.clone()))
+        .collect();
+    if pids.is_empty() && cfg!(not(target_os = "linux")) {
+        out = named.into_iter().map(|(_, s)| s).collect();
+    }
+    if out.is_empty() { "unknown".into() } else { out.join("; ") }
+}
+
+/// how many game runs may go at once (`limits.run_slots`, default 2)
+pub fn slots() -> u32 {
+    crate::config().run_slots()
+}
+
+/// Takes the lock, waiting for it, unless an ancestor ounce holds it already: the whole machine, or a game-run slot.
+/// Held until the process exits.
+pub fn acquire(need: Need) {
     let path = lock_path();
     std::fs::create_dir_all(dir()).unwrap_or_else(|e| fail(format!("{}: {e}", dir().display())));
-    let file = File::options().create(true).truncate(false).write(true).open(&path).unwrap_or_else(|e| fail(format!("{}: {e}", path.display())));
+    let file = open(&path);
     // (the marker counts while the ounce it names is an ancestor and still holds the lock)
     if let Some(pid) = std::env::var(HOLDER_ENV).ok().and_then(|v| v.parse::<u32>().ok()) {
         if cfg!(not(target_os = "linux")) || (is_ancestor(pid) && lock_holders(&file).contains(&pid)) {
             return;
         }
     }
+    let turn = open(&turn_path());
+    let n = slots().max(1);
+    let slot_files: Vec<File> = (0..n).map(|k| open(&slot_path(k))).collect();
     let (t0, mut said) = (Instant::now(), None::<Instant>);
-    loop {
-        match file.try_lock() {
-            Ok(()) => break,
-            Err(std::fs::TryLockError::WouldBlock) => {}
-            Err(std::fs::TryLockError::Error(e)) => fail(format!("{}: {e}", path.display())),
+    let mut have_turn = false;
+    let try_err = |e: std::fs::TryLockError, p: &Path| match e {
+        std::fs::TryLockError::WouldBlock => false,
+        std::fs::TryLockError::Error(e) => fail(format!("{}: {e}", p.display())),
+    };
+    let got: Option<u32> = loop {
+        match need {
+            Need::Machine => {
+                // (the turn held while waiting: no new run starts meanwhile)
+                if !have_turn {
+                    have_turn = turn.try_lock().map_or_else(|e| try_err(e, &turn_path()), |()| true);
+                }
+                if have_turn && file.try_lock().map_or_else(|e| try_err(e, &path), |()| true) {
+                    let _ = turn.unlock();
+                    break None;
+                }
+            }
+            Need::Run => {
+                // (only while no one waits for the whole machine: the turn is free)
+                if turn.try_lock().map_or_else(|e| try_err(e, &turn_path()), |()| true) {
+                    let mut got = None;
+                    if file.try_lock_shared().map_or_else(|e| try_err(e, &path), |()| true) {
+                        got = (0..n).find(|&k| slot_files[k as usize].try_lock().map_or_else(|e| try_err(e, &slot_path(k)), |()| true));
+                        if got.is_none() {
+                            let _ = file.unlock();
+                        }
+                    }
+                    let _ = turn.unlock();
+                    if got.is_some() {
+                        break got;
+                    }
+                }
+            }
         }
         if let Some(&p) = lock_holders(&file).iter().find(|&&p| is_ancestor(p)) {
             fail(format!(
@@ -132,19 +227,106 @@ pub fn acquire() {
             ));
         }
         if said.is_none_or(|t| t.elapsed() >= Duration::from_secs(30)) {
-            eprintln!("ounce: waiting for {} ({:.0} s): held by {}", path.display(), t0.elapsed().as_secs_f64(), describe_holder(&file));
+            let what = match need {
+                Need::Machine => "the whole machine".to_string(),
+                Need::Run => format!("a game-run slot (of {n})"),
+            };
+            let mut line = format!("ounce: waiting for {what} ({} at {:.0} s): held by {}", path.display(), t0.elapsed().as_secs_f64(), describe_holders(&file));
+            if need == Need::Run {
+                if let Some(&p) = lock_holders(&turn).first() {
+                    line.push_str(&format!("; next, waiting for the whole machine: pid {p}: {}", command_of(p)));
+                }
+            }
+            eprintln!("{line}");
             said = Some(Instant::now());
         }
         std::thread::sleep(Duration::from_millis(250));
-    }
+    };
     if said.is_some() {
-        eprintln!("ounce: got {} after {:.0} s", path.display(), t0.elapsed().as_secs_f64());
+        eprintln!("ounce: got {} after {:.0} s", match got {
+            Some(k) => format!("run slot {k}"),
+            None => "the whole machine".into(),
+        }, t0.elapsed().as_secs_f64());
     }
     let args: Vec<String> = std::env::args().collect();
-    let _ = std::fs::File::create(holder_path()).and_then(|mut f| writeln!(f, "{}\n{}", std::process::id(), args.join(" ")));
+    let holder = got.map_or_else(holder_path, slot_holder_path);
+    let _ = std::fs::File::create(&holder).and_then(|mut f| writeln!(f, "{}\n{}", std::process::id(), args.join(" ")));
+    if let Some(k) = got {
+        let _ = SLOT.set(k);
+        // (the slot's lock kept with the machine's)
+        std::mem::forget(slot_files.into_iter().nth(k as usize));
+    }
     // (set before any thread is started)
     std::env::set_var(HOLDER_ENV, std::process::id().to_string());
     std::mem::forget(file);
+}
+
+/// The RSS (MB) of `pid` and every process below it (an ounce and its game).
+fn tree_rss_mb(pid: u32) -> u64 {
+    let mut kids: std::collections::HashMap<u32, Vec<u32>> = std::collections::HashMap::new();
+    for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+        let Some(p) = e.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
+        if let Some(q) = parent(p) {
+            kids.entry(q).or_default().push(p);
+        }
+    }
+    let (mut todo, mut sum) = (vec![pid], 0);
+    while let Some(p) = todo.pop() {
+        sum += ounce_core::sys::rss_mb(p);
+        todo.extend(kids.get(&p).into_iter().flatten());
+    }
+    sum
+}
+
+/// What the runs in the other slots may still grow by (MB): each holder's need less what it holds now.
+fn others_pending_mb() -> u64 {
+    let mine = std::process::id();
+    (0..slots())
+        .filter_map(|k| {
+            let f = File::open(slot_path(k)).ok()?;
+            let (pid, lines) = read_holder(&slot_holder_path(k))?;
+            // (a holder file left by a run that ended, or this one's, does not count)
+            if pid == mine || (cfg!(target_os = "linux") && !lock_holders(&f).contains(&pid)) {
+                return None;
+            }
+            let need: u64 = lines.iter().find_map(|l| l.strip_prefix("need ")?.trim().parse().ok())?;
+            Some(need.saturating_sub(tree_rss_mb(pid)))
+        })
+        .sum()
+}
+
+/// Waits until `need_mb` of memory is free beside what the runs in the other slots may still grow by, and names the
+/// need in this run's slot holder file for them. 0: no wait.
+pub fn wait_memory(need_mb: u64) {
+    if let Some(&k) = SLOT.get() {
+        let p = slot_holder_path(k);
+        if let Some((pid, lines)) = read_holder(&p) {
+            let cmd = lines.first().cloned().unwrap_or_default();
+            let _ = std::fs::write(&p, format!("{pid}\n{cmd}\nneed {need_mb}\n"));
+        }
+    }
+    if need_mb == 0 {
+        return;
+    }
+    let (t0, mut said) = (Instant::now(), None::<Instant>);
+    loop {
+        let (avail, _) = ounce_core::sys::meminfo();
+        let pending = others_pending_mb();
+        if avail.saturating_sub(pending) >= need_mb {
+            break;
+        }
+        if said.is_none_or(|t| t.elapsed() >= Duration::from_secs(30)) {
+            eprintln!(
+                "ounce: waiting for {:.1} GB of memory ({:.0} s): {:.1} GB free, {:.1} GB of it kept for the runs beside this one",
+                need_mb as f64 / 1024.0,
+                t0.elapsed().as_secs_f64(),
+                avail as f64 / 1024.0,
+                pending as f64 / 1024.0
+            );
+            said = Some(Instant::now());
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
 }
 
 /// Runs this ounce again in a systemd user scope capped at `size` (MemoryMax, no swap). Returns when it is already in

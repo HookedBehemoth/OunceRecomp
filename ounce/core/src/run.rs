@@ -202,14 +202,6 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
     set.extend(o.set.iter().cloned());
     std::fs::create_dir_all(&user).map_err(|e| format!("{}: {e}", user.display()))?;
 
-    let need = config.run_free_mem_gb() << 10;
-    if meminfo().0 < need {
-        eprintln!("waiting for {} GB of free memory", need >> 10);
-        while meminfo().0 < need {
-            std::thread::sleep(Duration::from_secs(2));
-        }
-    }
-
     let file = |n: &str| std::fs::File::create(dir.join(n)).map_err(|e| format!("{}: {e}", dir.join(n).display()));
     let mut cmd = match &o.superluminal {
         None => Command::new(&exe),

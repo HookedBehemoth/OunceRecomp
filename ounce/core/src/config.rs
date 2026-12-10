@@ -12,7 +12,9 @@
 //! [limits]
 //! jobs = 0                        # 0: every CPU
 //! cache_days = 3
-//! run_free_mem_gb = 14
+//! run_mem_gb = 8                  # what a game run needs free when its test has no golden peak RSS
+//! run_mem_margin_gb = 2           # a test's run needs its golden peak RSS and this
+//! run_slots = 2                   # game runs at once under --exclusive
 //! build_mem = "18G"              # the memory cap of an --exclusive build
 //! ```
 
@@ -176,9 +178,20 @@ impl Config {
         self.get_str("paths.superluminal").map(expand)
     }
 
-    /// The free memory a game run waits for (`limits.run_free_mem_gb`, default 14; 0: no wait).
-    pub fn run_free_mem_gb(&self) -> u64 {
-        self.get_int("limits.run_free_mem_gb").map_or(14, |n| n.max(0) as u64)
+    /// The memory a game run needs free before it starts, when its test has no golden peak RSS (`limits.run_mem_gb`,
+    /// default 8; 0: no wait).
+    pub fn run_mem_gb(&self) -> u64 {
+        self.get_int("limits.run_mem_gb").map_or(8, |n| n.max(0) as u64)
+    }
+
+    /// What a test's run needs above its golden runs' peak RSS (`limits.run_mem_margin_gb`, default 2).
+    pub fn run_mem_margin_gb(&self) -> u64 {
+        self.get_int("limits.run_mem_margin_gb").map_or(2, |n| n.max(0) as u64)
+    }
+
+    /// How many game runs `--exclusive` lets go at once (`limits.run_slots`, default 2; 1: one at a time).
+    pub fn run_slots(&self) -> u32 {
+        self.get_int("limits.run_slots").map_or(2, |n| n.clamp(1, 16) as u32)
     }
 }
 

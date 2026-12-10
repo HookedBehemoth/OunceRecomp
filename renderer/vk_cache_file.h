@@ -3,7 +3,7 @@
 // records after it, not the head of every record. The program cache, the compute cache and the driver binaries are each
 // one (vk_shader.cpp, vk_compute.cpp). A file whose header is not the one asked for (another stamp or driver) is made
 // again from its start; a torn last record is cut off. The file is locked for the process's life: another game running
-// from the same folder runs without it.
+// from the same folder at once (two smoke tests side by side) reads it as its index names it, and keeps nothing it makes.
 #pragma once
 
 #include <cstdint>
@@ -24,7 +24,8 @@ public:
     };
     /// Opens path for this header (any bytes: a magic and a stamp); what says what it holds, in the log line
     void open(const std::string& path, const char* what, const void* header, uint32_t header_n);
-    bool on() const { return out_ != nullptr; }
+    /// Whether records made are kept (false: no file, or another game's, read only)
+    bool on() const { return out_ != nullptr && !ro_; }
     /// The records kept under key, in file order
     std::vector<Rec> find(uint64_t key) const;
     bool has(uint64_t key) const;
@@ -47,6 +48,7 @@ private:
     std::string path_;
     uint64_t stamp_ = 0;   // (the header's hash: the index's)
     os_file* out_ = nullptr;
+    bool ro_ = false;   // (another game holds the file: read as its index names it, nothing appended)
     std::vector<Entry> index_;   // (file order)
     std::unordered_map<uint64_t, std::vector<Rec>> by_key_;
     int64_t end_ = 0;

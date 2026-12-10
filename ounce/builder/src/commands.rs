@@ -358,6 +358,7 @@ pub fn run(args: &[String]) {
     if o.record.is_some() && o.replay.is_some() {
         fail("run: --record or --replay, not both");
     }
+    crate::exclusive::wait_memory(config.run_mem_gb() << 10);
     let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
     println!("{}; the log is {}", r.summary, r.dir.join("log.txt").display());
     if let Some(c) = crate::crash::write(&layout, &game, &r.dir, Some(&r.summary)) {
@@ -440,6 +441,7 @@ pub fn test(args: &[String]) {
             return;
         }
         let o = test_options(&game, name, t, &gd, &set, run_name, core);
+        crate::exclusive::wait_memory(test_need_mb(&config, &gd));
         let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
         std::fs::write(r.dir.join("run.out"), format!("{}\n", r.summary)).unwrap_or_else(|e| fail(e));
         crate::crash::write(&layout, &game, &r.dir, Some(&r.summary));
@@ -456,6 +458,15 @@ pub fn test(args: &[String]) {
         pass &= ok;
     }
     std::process::exit(if pass { 0 } else { 1 });
+}
+
+/// The memory a test's run needs free before it starts (MB): its golden runs' peak RSS and `limits.run_mem_margin_gb`,
+/// else `limits.run_mem_gb` (exclusive::wait_memory)
+pub(crate) fn test_need_mb(config: &ounce_core::config::Config, gd: &Path) -> u64 {
+    match crate::smoke::golden_peak_rss_mb(gd) {
+        Some(peak) => peak + (config.run_mem_margin_gb() << 10),
+        None => config.run_mem_gb() << 10,
+    }
 }
 
 /// A smoke test's run: headless, its length, its settings (`{golden}` its golden folder `gd`), its scenario and saves,
@@ -515,6 +526,7 @@ pub fn twin(args: &[String]) {
     let mut o = test_options(&game, &name, t, &layout.golden(&config).join(&name), &set, format!("twin-{name}"), false);
     // (three times the test's length by default: a function's later sampled calls, 500 or 1000, come only then)
     o.seconds = Some(seconds.unwrap_or(t.seconds * 3));
+    crate::exclusive::wait_memory(test_need_mb(&config, &layout.golden(&config).join(&name)));
     let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
     println!("{}", r.summary);
     crate::crash::write(&layout, &game, &r.dir, Some(&r.summary));

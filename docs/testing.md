@@ -49,12 +49,21 @@ The tests of `libs/` run under Meson, not cargo: see [libs](../libs/README.md#bu
 All runs need a build ([Development guide](development.md)) and the dump. Everything a run writes is made from the
 game and stays on your PC.
 
-### Run one game at a time
+### Share the PC
 
-A game holds about 10 GB of guest memory, and a GPU reset kills every run beside it. Pass `--exclusive` to `ounce run` and `ounce test`: it waits until no other build or game run is
-going, and a run also waits until `limits.run_free_mem_gb` (default 14) GB of memory is free. Do not wrap `ounce` in
-`flock`. After `VK_ERROR_DEVICE_LOST`, `journalctl -k` names the ring and thread that hung; `ounce run` prints the
-kernel's GPU reset lines itself.
+Pass `--exclusive` to `ounce run` and `ounce test`. Do not wrap `ounce` in `flock`. The lock lets two game runs go
+at once (`limits.run_slots`, default 2): a test run uses about 1.3 CPU cores and 6 ms of the GPU a frame at 60 fps, so
+two fit. A build, a benchmark (`--bench`, `ounce profile`), a Superluminal capture, the recording of golden runs and a
+test with `alone = true` take the whole PC instead, and one waiting for the whole PC goes before runs that come after
+it. A run also waits until the memory it needs is free, beside what the run in the other slot may still grow to: its
+test's golden peak RSS plus `limits.run_mem_margin_gb` (default 2), else `limits.run_mem_gb` (default 8).
+
+Two games from one build share its renderer caches beside the executable (the programs, the compute programs, the
+shader object binaries): the first keeps them, the other reads them as their index names them and keeps nothing it
+makes.
+
+A GPU reset ends every run beside it. After `VK_ERROR_DEVICE_LOST`, `journalctl -k` names the ring and thread that hung;
+`ounce run` prints the kernel's GPU reset lines itself.
 
 ### Make a test run
 
@@ -213,7 +222,8 @@ The numbers line also gives the frame cost, which the frame-rate cap hides. Ever
 
 Each is the median of the run's last four values, as fps is. A cost worse than the golden run's by more than 25% plus
 1 ms of CPU or 0.5 ms of GPU prints a `cost (warning)` line. In a test with `gate_cost = true` it is a failure
-instead. `max_glyph_up` bounds the glyph uploads a frame. OoT's `options_menu` test opens the Options screen, moves the
+instead, and such a test needs `alone = true`: it runs with no other game run beside it, which would share the CPU and
+the GPU (a run beside another measures about a third more CPU a frame, a warning in the other tests). `max_glyph_up` bounds the glyph uploads a frame. OoT's `options_menu` test opens the Options screen, moves the
 focus so the help line changes, and stands idle; it gates on its frame cost. It is not a default test: run it with
 `--name options_menu`.
 
@@ -253,6 +263,8 @@ for i in 1 2 3 4 5; do ./ounce/target/release/ounce test oot --name kokiri --gol
 for i in 1 2 3; do ./ounce/target/release/ounce test oot --name kokiri_outdoor --golden --exclusive; done
 cd - && git worktree remove --force work/wt/golden
 ```
+
+`--golden` and `--golden-reset` take the whole PC under `--exclusive`: golden runs are recorded with no run beside them.
 
 Navi flies about and the camera drifts while Link stands, so a shot differs from run to run: kokiri needs about six
 golden runs before a run of the same build passes every time, kokiri_outdoor four. Two were not enough. A test with

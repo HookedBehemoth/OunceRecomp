@@ -60,7 +60,19 @@ void CacheFile::open(const std::string& path, const char* what, const void* head
     os_file* lock = os_file_open((path + ".lock").c_str(), OS_READ | OS_WRITE | OS_CREATE, nullptr);   // (held for the process's life)
     if (!lock || !os_file_trylock(lock)) {
         os_file_close(lock);
-        return logf("direct: %s %s: another game is using it: this one runs without it", what, path.c_str());
+        // (another game holds it: its records as its index names them, which that game only ever appends after; the
+        // records past the index may be half written)
+        out_ = os_file_open(path.c_str(), OS_READ, nullptr);
+        std::vector<uint8_t> got(header_n);
+        const int64_t whole = out_ ? os_file_size(out_) : 0;
+        if (out_ && (whole < header_n || os_file_read_at(out_, got.data(), header_n, 0) != header_n || std::memcmp(got.data(), header, header_n)))
+            os_file_close(out_), out_ = nullptr;
+        if (!out_) return logf("direct: %s %s: another game is using it, under another header: this one runs without it", what, path.c_str());
+        ro_ = true;
+        end_ = std::max<int64_t>(header_n, index_load(out_, whole));
+        for (const Entry& e : index_) by_key_[e.key].push_back({e.at, e.size});
+        return logf("direct: %s %s: another game is using it: %zu records read as its index names them, none kept", what, path.c_str(),
+                    index_.size());
     }
     int64_t good = 0, whole = 0;
     bool scanned = false;
@@ -114,7 +126,7 @@ bool CacheFile::read(const Rec& r, std::vector<uint8_t>& out) const {
 }
 
 void CacheFile::append(uint64_t key, const void* bytes, size_t n) {
-    if (!out_ || !n) return;
+    if (!out_ || ro_ || !n) return;
     const uint64_t head[2] = {key, n};
     std::lock_guard lk(mu_);
     if (os_file_write_at(out_, head, 16, (uint64_t)end_) != 16 || os_file_write_at(out_, bytes, n, (uint64_t)end_ + 16) != (int64_t)n) return;
@@ -125,7 +137,7 @@ void CacheFile::append(uint64_t key, const void* bytes, size_t n) {
 
 void CacheFile::index_now() {
     std::lock_guard lk(mu_);
-    if (out_) index_save();
+    if (out_ && !ro_) index_save();
 }
 
 size_t CacheFile::records() const {

@@ -47,10 +47,27 @@ struct Step {
     kind: Kind,
     /// a failed step ends the verify (the build)
     stop: bool,
+    /// a smoke test's step: run beside another one
+    smoke: Option<Smoke>,
+}
+
+/// A smoke test's step, which runs beside another (the machine's run slots), or by itself when the test must run alone
+struct Smoke {
+    /// its run folder's name
+    run: String,
+    alone: bool,
+    /// how long its run is (the longest start first)
+    seconds: u64,
 }
 
 fn step(name: impl Into<String>, cmd: Command) -> Step {
-    Step { name: name.into(), cmd, kind: Kind::Plain, stop: false }
+    Step { name: name.into(), cmd, kind: Kind::Plain, stop: false, smoke: None }
+}
+
+/// A run that ended in VK_ERROR_DEVICE_LOST: a GPU reset, which ends every run on the GPU, the one beside it too
+fn device_lost(run: &Path, out: &str) -> bool {
+    let log = std::fs::read(run.join("log.txt")).unwrap_or_default();
+    out.contains("VK_ERROR_DEVICE_LOST") || String::from_utf8_lossy(&log).contains("VK_ERROR_DEVICE_LOST")
 }
 
 /// The known failures: test name -> why (ounce/tests/known_failures.txt: "<test name>  # why")
@@ -125,18 +142,24 @@ pub fn command(args: &[String]) {
     let mut cargo = Command::new("cargo");
     cargo.args(["test", "--no-fail-fast", "--manifest-path"]).arg(root.join("ounce/Cargo.toml")).current_dir(&root);
     steps.push(Step { kind: Kind::Cargo, ..step("ounce tests", cargo) });
+    let smoke = |t: &str, run: String, seconds: Option<u64>| {
+        let test = &game.tests[t];
+        Some(Smoke { run, alone: test.alone, seconds: seconds.unwrap_or(test.seconds) })
+    };
     if level >= Level::Standard {
         for t in &game.default_tests {
-            steps.push(step(format!("smoke test {t}"), ounce(&["test", name, "--name", t])));
+            steps.push(Step { smoke: smoke(t, format!("test-{t}"), None), ..step(format!("smoke test {t}"), ounce(&["test", name, "--name", t])) });
         }
     }
     if level >= Level::Full {
         for t in game.tests.keys().filter(|t| !game.default_tests.contains(t)) {
-            steps.push(step(format!("smoke test {t}"), ounce(&["test", name, "--name", t])));
+            steps.push(Step { smoke: smoke(t, format!("test-{t}"), None), ..step(format!("smoke test {t}"), ounce(&["test", name, "--name", t])) });
         }
         if let Some(t) = game.default_tests.first() {
             let set = format!("debug.crash=segv@{CRASH_AT}");
-            steps.push(Step { kind: Kind::Crash, ..step(format!("crash check ({t} with {set})"), ounce(&["test", name, "--name", t, "--set", &set, "--run", CRASH_RUN])) });
+            let cmd = ounce(&["test", name, "--name", t, "--set", &set, "--run", CRASH_RUN]);
+            // (it crashes at present CRASH_AT: a few seconds)
+            steps.push(Step { kind: Kind::Crash, smoke: smoke(t, CRASH_RUN.into(), Some(10)), ..step(format!("crash check ({t} with {set})"), cmd) });
         }
     }
 
@@ -147,13 +170,50 @@ pub fn command(args: &[String]) {
         Level::Standard => "standard",
         Level::Full => "full",
     };
-    let mut rows: Vec<String> = Vec::new();
+    let mut rows: Vec<Option<String>> = (0..steps.len()).map(|_| None).collect();
     let mut failed = 0;
     let t0 = Instant::now();
     let known = known_failures(&root.join("ounce/tests/known_failures.txt"));
     let work = root.join("work").join(name);
+    let runs = work.join("runs");
     let _ = std::fs::create_dir_all(&work);
-    for s in &mut steps {
+    // (whether a step's outcome passes: why not, else empty)
+    let judge = |s: &Step, status: &std::io::Result<std::process::ExitStatus>, note: &str| -> String {
+        let ok = match status {
+            Ok(st) => match s.kind {
+                Kind::Plain => st.success(),
+                Kind::Crash => !st.success(),
+                Kind::Cargo => !note.contains("NEW failures") && !note.contains("did not build"),
+            },
+            Err(_) => false,
+        };
+        let mut why = match status {
+            Err(e) => format!(" ({e})"),
+            Ok(_) if s.kind == Kind::Cargo && !ok => note.to_string(),
+            Ok(st) if !ok => format!(" (exit {})", st.code().map_or("by a signal".into(), |c| c.to_string())),
+            _ => String::new(),
+        };
+        // (the crash check: the verdict failed it, and crash.txt names the crashing function)
+        if s.kind == Kind::Crash && ok {
+            let run = runs.join(CRASH_RUN);
+            let verdict = std::fs::read_to_string(run.join("verdict.txt")).unwrap_or_default();
+            let crash = std::fs::read_to_string(run.join("crash.txt")).unwrap_or_default();
+            if !verdict.contains("FAIL (") || !verdict.contains("crash") {
+                why = " (the verdict did not fail on the crash)".into();
+            } else if !crash.contains("hos_debug_crash") {
+                why = format!(" (crash.txt does not name hos_debug_crash: {})", if crash.is_empty() { "none written" } else { "not symbolized" });
+            }
+        }
+        why
+    };
+    let row = |s: &Step, secs: u64, why: &str, note: &str| {
+        let pass = why.is_empty();
+        format!("  {:<44} {}  {:>4} s{}", s.name, if pass { "PASS" } else { "FAIL" }, secs, if pass { note } else { why })
+    };
+    // (the steps before the smoke tests, one after another)
+    let first_smoke = steps.iter().position(|s| s.smoke.is_some()).unwrap_or(steps.len());
+    let mut stopped = false;
+    for (i, s) in steps.iter_mut().enumerate().take(first_smoke) {
         println!("== verify: {}", s.name);
         let t = Instant::now();
         let mut note = String::new();
@@ -173,43 +233,105 @@ pub fn command(args: &[String]) {
         } else {
             s.cmd.status()
         };
-        let ok = match &status {
-            Ok(st) => match s.kind {
-                Kind::Plain => st.success(),
-                Kind::Crash => !st.success(),
-                Kind::Cargo => !note.contains("NEW failures") && !note.contains("did not build"),
-            },
-            Err(_) => false,
-        };
-        let mut why = match &status {
-            Err(e) => format!(" ({e})"),
-            Ok(_) if s.kind == Kind::Cargo && !ok => note.clone(),
-            Ok(st) if !ok => format!(" (exit {})", st.code().map_or("by a signal".into(), |c| c.to_string())),
-            _ => String::new(),
-        };
-        // (the crash check: the verdict failed it, and crash.txt names the crashing function)
-        if s.kind == Kind::Crash && ok {
-            let run = root.join("work").join(name).join("runs").join(CRASH_RUN);
-            let verdict = std::fs::read_to_string(run.join("verdict.txt")).unwrap_or_default();
-            let crash = std::fs::read_to_string(run.join("crash.txt")).unwrap_or_default();
-            if !verdict.contains("FAIL (") || !verdict.contains("crash") {
-                why = " (the verdict did not fail on the crash)".into();
-            } else if !crash.contains("hos_debug_crash") {
-                why = format!(" (crash.txt does not name hos_debug_crash: {})", if crash.is_empty() { "none written" } else { "not symbolized" });
-            }
-        }
-        let pass = why.is_empty();
-        if !pass {
+        let why = judge(s, &status, &note);
+        if !why.is_empty() {
             failed += 1;
         }
-        rows.push(format!("  {:<44} {}  {:>4} s{}", s.name, if pass { "PASS" } else { "FAIL" }, t.elapsed().as_secs(), if pass { &note } else { &why }));
-        if !pass && s.stop {
-            rows.push("  (the build failed: nothing after it ran)".into());
+        rows[i] = Some(row(s, t.elapsed().as_secs(), &why, &note));
+        if !why.is_empty() && s.stop {
+            stopped = true;
             break;
         }
     }
+    // (the smoke tests, as many at once as the machine has run slots, each test that must run alone by itself; the
+    // longest first, the alone ones last. Each one's output goes to a log, printed when it ends)
+    let width = crate::config().run_slots() as usize;
+    if !stopped && first_smoke < steps.len() {
+        let mut order: Vec<usize> = (first_smoke..steps.len()).collect();
+        let key = |i: &usize| steps[*i].smoke.as_ref().map_or((false, 0), |m| (m.alone, u64::MAX - m.seconds));
+        order.sort_by_key(key);
+        let mut queue: std::collections::VecDeque<usize> = order.into();
+        struct Running {
+            i: usize,
+            child: std::process::Child,
+            t: Instant,
+            log: std::path::PathBuf,
+            retried: bool,
+        }
+        let start = |s: &mut Step, i: usize, t: Instant, retried: bool, beside: usize| -> Result<Running, String> {
+            let m = s.smoke.as_ref().unwrap();
+            let log = work.join(format!("verify-{}.log", m.run));
+            let f = std::fs::File::create(&log).map_err(|e| format!("{}: {e}", log.display()))?;
+            let g = f.try_clone().map_err(|e| e.to_string())?;
+            println!("== verify: {} (started{})", s.name, if beside > 0 { format!(", beside {beside} other") } else { String::new() });
+            let child = s.cmd.stdout(f).stderr(g).spawn().map_err(|e| e.to_string())?;
+            Ok(Running { i, child, t, log, retried })
+        };
+        let mut running: Vec<Running> = Vec::new();
+        loop {
+            while let Some(&i) = queue.front() {
+                let alone = steps[i].smoke.as_ref().is_some_and(|m| m.alone);
+                let blocked = (alone && !running.is_empty()) || running.iter().any(|r| steps[r.i].smoke.as_ref().is_some_and(|m| m.alone));
+                if blocked || running.len() >= width {
+                    break;
+                }
+                queue.pop_front();
+                let beside = running.len();
+                match start(&mut steps[i], i, Instant::now(), false, beside) {
+                    Ok(r) => running.push(r),
+                    Err(e) => {
+                        failed += 1;
+                        rows[i] = Some(row(&steps[i], 0, &format!(" ({e})"), ""));
+                    }
+                }
+            }
+            if running.is_empty() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            let mut k = 0;
+            while k < running.len() {
+                let status = match running[k].child.try_wait() {
+                    Ok(None) => {
+                        k += 1;
+                        continue;
+                    }
+                    Ok(Some(st)) => Ok(st),
+                    Err(e) => Err(e),
+                };
+                let r = running.swap_remove(k);
+                let s = &steps[r.i];
+                let out = std::fs::read_to_string(&r.log).unwrap_or_default();
+                let why = judge(s, &status, "");
+                let run = runs.join(&s.smoke.as_ref().unwrap().run);
+                if !why.is_empty() && !r.retried && device_lost(&run, &out) {
+                    println!("== verify: {} ended in VK_ERROR_DEVICE_LOST (a GPU reset ends every run beside it too): running it once more; the first run's output is {}", s.name, r.log.display());
+                    let _ = std::fs::rename(&r.log, r.log.with_extension("lost.log"));
+                    let beside = running.len();
+                    match start(&mut steps[r.i], r.i, r.t, true, beside) {
+                        Ok(again) => running.push(again),
+                        Err(e) => {
+                            failed += 1;
+                            rows[r.i] = Some(row(&steps[r.i], r.t.elapsed().as_secs(), &format!(" ({e})"), ""));
+                        }
+                    }
+                    continue;
+                }
+                println!("== verify: {}: {} in {} s{}\n{}", s.name, if why.is_empty() { "PASS" } else { "FAIL" }, r.t.elapsed().as_secs(), why, out.trim_end());
+                if !why.is_empty() {
+                    failed += 1;
+                }
+                let note = if r.retried { " (run again after VK_ERROR_DEVICE_LOST)" } else { "" };
+                rows[r.i] = Some(row(s, r.t.elapsed().as_secs(), &format!("{why}{}", if why.is_empty() { "" } else { note }), note));
+            }
+        }
+    }
+    let mut rows: Vec<String> = rows.into_iter().flatten().collect();
+    if stopped {
+        rows.push("  (the build failed: nothing after it ran)".into());
+    }
     let verdict = if failed == 0 { "PASS".to_string() } else { format!("FAIL ({failed} step(s))") };
-    let text = format!("verify {name} --level {lname} at {head}: {} s\n{}\nVERIFY: {verdict}\n", t0.elapsed().as_secs(), rows.join("\n"));
+    let text = format!("verify {name} --level {lname} at {head}: {} s, smoke tests {width} at a time\n{}\nVERIFY: {verdict}\n", t0.elapsed().as_secs(), rows.join("\n"));
     println!("\n{text}");
     let out = work.join("verify.txt");
     if let Ok(mut f) = std::fs::File::create(&out) {

@@ -528,6 +528,11 @@ fn golden_runs(gd: &Path) -> Vec<Value> {
     }
 }
 
+/// The golden runs' peak RSS (MB), the most of them; None without golden runs that have one.
+pub fn golden_peak_rss_mb(gd: &Path) -> Option<u64> {
+    golden_runs(gd).iter().filter_map(|r| r.get("numbers")?.get("rss_mb")?.as_u64()).filter(|&m| m > 0).max()
+}
+
 fn show(v: Option<&Value>) -> String {
     match v {
         None | Some(Value::Null) => "-".into(),

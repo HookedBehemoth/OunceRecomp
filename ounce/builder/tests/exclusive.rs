@@ -1,6 +1,8 @@
 //! `--exclusive` against a lock of the test's own (XDG_RUNTIME_DIR in a temporary folder): a second ounce waits for
-//! the holder, a child ounce of the holder goes on, and an ounce under an outer flock of the lock stops at once.
-//! Each ounce runs `run <no such game> --exclusive`, which fails naming the game right after it has the lock.
+//! the holder, a child ounce of the holder goes on, and an ounce under an outer flock of the lock stops at once; a game
+//! run goes beside another in the second slot, and waits while both are taken or while one waits for the whole machine.
+//! Each ounce runs `run <no such game> --exclusive` (a game run) or `profile <no such game> --exclusive` (the whole
+//! machine), which fails naming the game right after it has the lock. The config is an empty one of the test's own.
 #![cfg(target_os = "linux")]
 
 use std::fs::File;
@@ -16,8 +18,38 @@ fn runtime_dir(name: &str) -> PathBuf {
 
 fn ounce(rt: &Path) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_ounce"));
-    c.args(["run", "no-such-game", "--exclusive"]).env("XDG_RUNTIME_DIR", rt).env_remove("OUNCE_EXCLUSIVE");
+    c.args(["run", "no-such-game", "--exclusive"]).env("XDG_RUNTIME_DIR", rt).env("XDG_CONFIG_HOME", rt).env_remove("OUNCE_EXCLUSIVE");
     c.stdout(Stdio::piped()).stderr(Stdio::piped());
+    c
+}
+
+/// an ounce that takes the whole machine
+fn ounce_whole(rt: &Path) -> Command {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_ounce"));
+    c.args(["profile", "no-such-game", "--exclusive"]).env("XDG_RUNTIME_DIR", rt).env("XDG_CONFIG_HOME", rt).env_remove("OUNCE_EXCLUSIVE");
+    c.stdout(Stdio::piped()).stderr(Stdio::piped());
+    c
+}
+
+/// locks held by another process (a shell, then the sleep it becomes): each file of the lock folder, shared or not
+fn hold_these(rt: &Path, files: &[(&str, bool)]) -> std::process::Child {
+    let mut script = String::new();
+    for (k, (f, shared)) in files.iter().enumerate() {
+        script.push_str(&format!("exec {}>'{}'; flock {}{}; ", k + 3, rt.join("ounce").join(f).display(), if *shared { "-s " } else { "" }, k + 3));
+    }
+    script.push_str("exec sleep 30");
+    let c = Command::new("bash").args(["-c", &script]).spawn().expect("bash");
+    // (until it holds the last one)
+    let (last, shared) = files[files.len() - 1];
+    let f = File::create(rt.join("ounce").join(last)).unwrap();
+    loop {
+        let free = if shared { f.try_lock().is_ok() } else { f.try_lock_shared().is_ok() };
+        if !free {
+            break;
+        }
+        f.unlock().unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+    }
     c
 }
 
@@ -98,5 +130,41 @@ fn an_outer_flock_is_an_error_at_once() {
     let e = stderr(&o);
     assert!(!o.status.success() && e.contains("run ounce without flock"), "{e}");
     assert!(t.elapsed() < Duration::from_secs(3));
+    std::fs::remove_dir_all(&rt).unwrap();
+}
+
+#[test]
+fn a_run_goes_beside_another_and_waits_for_two() {
+    let rt = runtime_dir("slots");
+    // (one run in slot 0: a second goes on at once, in slot 1)
+    let one = hold_these(&rt, &[("exclusive.lock", true), ("run-slot-0.lock", false)]);
+    let o = ounce(&rt).output().unwrap();
+    let e = stderr(&o);
+    assert!(!e.contains("waiting") && e.contains("no game"), "{e}");
+    // (two runs: a third waits, and so does the whole machine's)
+    let two = hold_these(&rt, &[("exclusive.lock", true), ("run-slot-1.lock", false)]);
+    let (run, whole) = (ounce(&rt).spawn().unwrap(), ounce_whole(&rt).spawn().unwrap());
+    std::thread::sleep(Duration::from_millis(1500));
+    release(one);
+    release(two);
+    let (r, w) = (stderr(&run.wait_with_output().unwrap()), stderr(&whole.wait_with_output().unwrap()));
+    assert!(r.contains("waiting for a game-run slot (of 2)") && r.contains("no game"), "{r}");
+    assert!(w.contains("waiting for the whole machine") && w.contains("no game"), "{w}");
+    std::fs::remove_dir_all(&rt).unwrap();
+}
+
+#[test]
+fn a_run_waits_while_the_whole_machine_is_wanted() {
+    let rt = runtime_dir("turn");
+    // (a run in slot 0, an ounce waiting for the whole machine: a run does not start in slot 1 meanwhile)
+    let one = hold_these(&rt, &[("exclusive.lock", true), ("run-slot-0.lock", false)]);
+    let whole = ounce_whole(&rt).spawn().unwrap();
+    std::thread::sleep(Duration::from_millis(600));
+    let run = ounce(&rt).spawn().unwrap();
+    std::thread::sleep(Duration::from_millis(1500));
+    release(one);
+    let (w, r) = (stderr(&whole.wait_with_output().unwrap()), stderr(&run.wait_with_output().unwrap()));
+    assert!(w.contains("waiting for the whole machine") && w.contains("no game"), "{w}");
+    assert!(r.contains("waiting for a game-run slot") && r.contains("next, waiting for the whole machine") && r.contains("no game"), "{r}");
     std::fs::remove_dir_all(&rt).unwrap();
 }

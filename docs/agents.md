@@ -4,13 +4,16 @@ This page lists the rules an agent follows when it builds, runs or tests a game.
 PC's memory or resetting the GPU under each other.
 
 - Build, run and test with `--exclusive`: `ounce build <game> --exclusive`, `ounce run <game> --headless --seconds N
-  --exclusive`, `ounce test <game> --exclusive`. It waits until no other build or game run holds the PC, and says who
-  does every 30 seconds.
+  --exclusive`, `ounce test <game> --exclusive`. It waits for its turn, and says who holds the PC every 30 seconds.
 - Never wrap `ounce` in `flock` or `systemd-run`. `--exclusive` takes the lock itself, and an `--exclusive` build runs in
   a memory-capped scope (`limits.build_mem`, or `--mem <size>`). An `ounce` started under an outer `flock` of the lock
   stops with an error instead of waiting for ever.
-- One game run at a time comes for free: the lock covers builds and game runs alike, and a run also waits until enough
-  memory is free (`limits.run_free_mem_gb`).
+- The lock hands out the PC in two ways. A build, a benchmark (`run --bench`, `profile`), the recording of golden runs
+  and a test that must run alone (`alone = true` in `tests.toml`) take the whole PC: nothing runs beside them. Other
+  game runs (`run`, `test`, `twin`, `coverage`) take one of two run slots (`limits.run_slots`), so two can run at
+  once. One waiting for the whole PC goes before runs that come after it. Before it starts, a run also waits until the
+  memory it needs is free: its test's golden peak RSS plus `limits.run_mem_margin_gb` (2), or `limits.run_mem_gb` (8)
+  without one, beside what the run in the other slot may still grow to.
 - Run games headless and muted (`--headless`), with a time limit (`--seconds`), and read the verdict of `ounce test`,
   not the log.
 - Work in your own worktree, made with `git worktree add work/wt/<name> -b wt/<name>`. It needs no links: the
@@ -27,13 +30,16 @@ PC's memory or resetting the GPU under each other.
 
 `ounce verify <game> --level <level> --exclusive` runs the checks a change must pass before it lands. It ends with
 `VERIFY: PASS` or `VERIFY: FAIL (<n> step(s))` and a table of the steps, written to `work/<game>/verify.txt`. Each step
-takes the machine's lock for itself, so verify never holds the lock between steps. The levels add up:
+takes the machine's lock for itself, so verify never holds the lock between steps. The smoke tests run two at a time
+(one per run slot), the longest first; a test that must run alone runs by itself. Each smoke test's output goes to
+`work/<game>/verify-<run folder>.log` and is printed when it ends. A smoke test that ends in `VK_ERROR_DEVICE_LOST` (a
+GPU reset ends every run on the GPU, the one beside it too) runs once more, and verify says so. The levels add up:
 
 | Level | Runs | About |
 |---|---|---|
 | `quick` | the game's build; libs' unit tests and lint (`meson test -C build/zoo --suite libs`); ounce's `cargo test` | 2 min |
 | `standard` | quick, then the default smoke tests (`ounce test <game>`) | 3 min |
-| `full` | standard, then the other smoke tests, and a crash on purpose that the verdict must fail and `crash.txt` must name | 7 min |
+| `full` | standard, then the other smoke tests, and a crash on purpose that the verdict must fail and `crash.txt` must name | 6 min |
 
 Which level a change must pass:
 

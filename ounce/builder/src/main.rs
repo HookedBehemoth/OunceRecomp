@@ -105,12 +105,14 @@ const HELP: &str = "ounce <command> ...
                                          a dump: its titles and which game it is; --set records it in the config
   config [path | get <key> | set <key> <value>]
                                          the config file (keys: <game>.dump, paths.cache, paths.data, paths.superluminal, limits.jobs,
-                                         limits.cache_days, limits.run_free_mem_gb,
-                                         limits.build_mem)
+                                         limits.cache_days, limits.run_mem_gb, limits.run_mem_margin_gb,
+                                         limits.run_slots, limits.build_mem)
   tool ...                               the low-level commands (ounce tool help)
 build, run, test, twin, coverage, verify, profile and tool also take:
-  --exclusive                            one build or game run at a time on this PC: waits for the others (a child
-                                         ounce of the one holding it goes on); never wrap ounce in flock
+  --exclusive                            the PC's lock: a build, a benchmark, a profile or a test that must run alone
+                                         takes the whole PC; a game run (run, test, twin, coverage) one of
+                                         limits.run_slots (2) slots; each waits for it (a child ounce of the one
+                                         holding it goes on); never wrap ounce in flock
   --mem <size>                           runs in a systemd user scope capped at <size> (MemoryMax, no swap); an
                                          --exclusive build is capped at limits.build_mem (default 18G)";
 
@@ -248,7 +250,29 @@ fn exclusive_flags(argv: &mut Vec<String>) {
         exclusive::in_scope(m);
     }
     if exclusive {
-        exclusive::acquire();
+        exclusive::acquire(need_of(argv));
+    }
+}
+
+/// What a command takes of the machine under --exclusive (exclusive.rs): a game run a slot; a build, a benchmark
+/// (`run --bench`, `profile`), a Superluminal capture and a test that must run alone (tests.toml's `alone`) all of it.
+fn need_of(argv: &[String]) -> exclusive::Need {
+    use exclusive::Need;
+    let has = |f: &str| argv.iter().any(|a| a == f);
+    match argv.first().map(String::as_str) {
+        Some("run") if !has("--bench") && !has("--superluminal") => Need::Run,
+        Some("twin" | "coverage") => Need::Run,
+        // (golden runs are what every run is compared with: recorded with nothing beside them)
+        Some("test") if has("--golden") || has("--golden-reset") => Need::Machine,
+        Some("test") => {
+            // (the tests it runs: --name's, else the game's default ones; a file that does not load: the whole machine)
+            let game = argv.get(1).and_then(|g| ounce_core::games::Game::load(&ounce_core::games::root().ok()?, g).ok());
+            let Some(game) = game else { return Need::Machine };
+            let named: Vec<&String> = argv.windows(2).filter(|w| w[0] == "--name").map(|w| &w[1]).collect();
+            let names: Vec<&String> = if named.is_empty() { game.default_tests.iter().collect() } else { named };
+            if names.iter().any(|n| game.tests.get(*n).is_some_and(|t| t.alone)) { Need::Machine } else { Need::Run }
+        }
+        _ => Need::Machine,
     }
 }
 

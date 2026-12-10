@@ -394,6 +394,7 @@ fn run_scene(layout: &Layout, game: &Game, name: &str, s: &Scene, dir: &Path, si
     let shot_every = if shaders { None } else { Some(frames.saturating_sub(8).max(1)) };
     let o = ounce_core::run::Options { headless: true, seconds: Some(s.seconds), name: Some(run_name), set, shot_every,
                                        superluminal: superluminal.filter(|_| !shaders).map(Path::to_path_buf), ..Default::default() };
+    crate::exclusive::wait_memory(config.run_mem_gb() << 10);
     let r = ounce_core::run::run(layout, &config, game, &o).unwrap_or_else(|e| fail(e));
     if !shaders {
         let mut shots: Vec<PathBuf> = std::fs::read_dir(r.dir.join("shots")).into_iter().flatten().flatten().map(|e| e.path()).collect();

@@ -74,6 +74,11 @@ pub struct Test {
     /// the most glyph uploads a frame the test allows (OoT's `assets: glyphs` line)
     #[serde(default)]
     pub max_glyph_up: Option<f64>,
+    /// the test runs alone on the machine, no other game run beside it (`--exclusive` takes the whole machine, and
+    /// `ounce verify` runs it by itself): its verdict compares timing that a run beside it would distort (`gate_cost`
+    /// needs it)
+    #[serde(default)]
+    pub alone: bool,
     /// a scenario of games/<game>/scenarios/ (input.scenario, runtime/scenario.c): what the player does and what must
     /// hold; the verdict fails its failed asserts and a scenario that did not reach its end
     #[serde(default)]
@@ -165,6 +170,10 @@ impl Game {
             Ok(t) => toml::from_str(&t).map_err(|e| format!("{}: {e}", tf.display()))?,
             Err(_) => TestsFile::default(),
         };
+        // (a frame cost gated is a frame cost measured alone)
+        if let Some((t, _)) = tests.tests.iter().find(|(_, t)| t.gate_cost && !t.alone) {
+            return Err(format!("{}: test {t} gates on its frame cost: it needs alone = true", tf.display()));
+        }
         let pf = dir.join("profile.toml");
         let scenes = match std::fs::read_to_string(&pf) {
             Ok(t) => {
