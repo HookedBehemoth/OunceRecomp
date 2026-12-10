@@ -100,8 +100,8 @@ std::string shape(ASTContext &ctx, QualType t) {
     if (const auto *r = c->getAs<RecordType>()) {
         const RecordDecl *rd = r->getDecl()->getDefinition();
         if (!rd) return "refused\tan incomplete type";
-        if (const auto *cxx = dyn_cast<CXXRecordDecl>(rd); cxx && !cxx->canPassInRegisters())
-            return "refused\ta class passed by a hidden reference (not trivially copyable): pass a pointer";
+        // (a class the C++ ABI passes by a hidden reference and returns in memory at x8: not trivially copyable)
+        if (const auto *cxx = dyn_cast<CXXRecordDecl>(rd); cxx && !cxx->canPassInRegisters()) return row("memory");
         uint64_t elem = 0, count = 0;
         if (homogeneous(ctx, c, elem, count) && count >= 1 && count <= 4) return row("hfa", elem, count);
         return row("composite");
@@ -130,6 +130,12 @@ struct Visitor : RecursiveASTVisitor<Visitor> {
         const auto *spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(ref->getPointeeType()->getAsCXXRecordDecl());
         if (!spec || spec->getQualifiedNameAsString() != "engine::HookResult" || spec->getTemplateArgs().size() != 1) return {};
         return spec->getTemplateArgs()[0].getAsType();
+    }
+
+    // whether the type is an engine::Original<F> (engine_Boundary.h): a GUEST_WRAP's way to the game's function
+    static bool is_original(QualType t) {
+        const auto *spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(t.getCanonicalType()->getAsCXXRecordDecl());
+        return spec && spec->getQualifiedNameAsString() == "engine::Original" && spec->getTemplateArgs().size() == 1;
     }
 
     bool VisitFunctionDecl(FunctionDecl *fd) {
@@ -169,6 +175,11 @@ struct Visitor : RecursiveASTVisitor<Visitor> {
                 // (a hook's engine::HookResult<T>&: the game function's result is T)
                 if (const QualType v = hook_result(p->getType()); !v.isNull()) {
                     out += "hookresult\t" + type(v) + "\t" + shape(ctx, v) + "\n";
+                    continue;
+                }
+                // (a wrap's engine::Original<F>: its type as C++ spells it, which the entry makes)
+                if (is_original(p->getType())) {
+                    out += "original\t" + type(p->getType()) + "\n";
                     continue;
                 }
                 out += "param\t" + type(p->getType()) + "\t" + shape(ctx, p->getType()) + "\n";

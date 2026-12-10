@@ -11,10 +11,11 @@
 //! (src/boundary_shim.cpp), with the flags the build compiles hrhost with, and writes
 //! - the bodies (--cpp): each sets the registers and stack words AAPCS64 gives its arguments, calls the game's function
 //!   f_<label> through hrhost::GuestCall (hrhost/guest_call.h), and reads the result where AAPCS64 returns it;
-//! - the entries of the patches (GUEST_REPLACE, GUEST_HOOK, the same files): hos_replace_<label> and hos_hook_<label>,
-//!   which the lifted f_<label> tail-calls with the call's context: each reads the arguments where AAPCS64 puts them,
-//!   calls the libs function and writes its result where AAPCS64 returns it (hrhost::PatchEntry); a hook runs the game's
-//!   function after it, hos_orig_<label>, unless it replaced it;
+//! - the entries of the patches (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP, the same files): hos_replace_<label>,
+//!   hos_hook_<label> and hos_wrap_<label>, which the lifted f_<label> tail-calls with the call's context: each reads the
+//!   arguments where AAPCS64 puts them, calls the libs function and writes its result where AAPCS64 returns it
+//!   (hrhost::PatchEntry); a hook runs the game's function after it, hos_orig_<label>, unless it replaced it; a wrap gets
+//!   an engine::Original that calls hos_orig_<label> as a body calls a function (hos_original_<label>);
 //! - the inventory (--inventory): a row a declaration, its label, address, registers and C++ signature. The lift reads it
 //!   (game.toml `boundary`): a call's row names f_<label> at the label's address, a patch's replaces the function as a
 //!   PATCH_FUNC does, and the registers of each are checked against the function's summary; tools/boundary/census.py
@@ -32,11 +33,13 @@ extern "C" {
 }
 
 /// the annotations' kinds (hookshot.<kind>:<label>): a call of the game's function, and the two patches
-const KINDS: [&str; 6] = ["guest_call", "replace", "hook", "guest_virtual", "guest_virtual_is", "guest_code"];
+const KINDS: [&str; 7] = ["guest_call", "replace", "hook", "wrap", "guest_virtual", "guest_virtual_is", "guest_code"];
 /// a GUEST_CODE's first parameter: the code it calls
 const CODE: &str = "engine::GuestCode";
 /// a GUEST_HOOK's result type, and its result parameter's template (engine_Boundary.h)
 const PATCH_RESULT: &str = "engine::PatchResult";
+/// a GUEST_WRAP's last parameter's template: the game's function it wraps (engine_Boundary.h)
+const ORIGINAL: &str = "engine::Original";
 
 // ---- AAPCS64: the Procedure Call Standard for the Arm 64-bit Architecture (2023Q3), 6.8 "Parameter passing" and 6.9
 // "Result return"
@@ -52,6 +55,9 @@ pub enum Kind {
     Hfa,
     /// any other aggregate, or a 16-byte integer
     Composite,
+    /// a class the C++ ABI passes by a hidden reference (not trivially copyable): only a patch's result, made in the
+    /// memory at x8
+    Memory,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,6 +122,7 @@ pub fn place_arguments(shapes: &[Shape]) -> (Vec<Place>, u32) {
     let mut out = Vec::new();
     for s in shapes {
         let p = match s.kind {
+            Kind::Memory => unreachable!("a parameter of a class passed by a hidden reference: refused by parse_scan"),
             // (B.4: a copy in memory, passed by its address as a pointer would be)
             Kind::Composite if s.size > 16 => {
                 if ngrn < 8 {
@@ -184,7 +191,7 @@ pub fn result_registers(s: Option<&Shape>) -> (String, bool) {
         Kind::Fp => ((if s.size == 4 { "s0" } else { "d0" }).into(), false),
         Kind::Hfa => (range(if s.elem == 4 { 's' } else { 'd' }, s.count), false),
         Kind::Composite if s.size <= 16 => (range('x', round_up(s.size, 8) / 8), false),
-        Kind::Composite => ("none".into(), true),
+        Kind::Composite | Kind::Memory => ("none".into(), true),
     }
 }
 
@@ -226,6 +233,8 @@ pub struct Decl {
     pub virt: Option<Virtual>,
     /// a call through a code pointer's (GUEST_CODE): the game functions known to be called so (labels, addresses)
     pub code: Option<Vec<(String, u64)>>,
+    /// a wrap's (GUEST_WRAP) engine::Original<F> parameter, last: its type as C++ spells it
+    pub original: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -246,12 +255,12 @@ impl Decl {
         }
         // (a hook's own result is its engine::PatchResult: the game function's is none unless a HookResult<T>& sets it)
         let (result_regs, indirect) = result_registers(if kind == "hook" { None } else { result.as_ref().map(|r| &r.1) });
-        Decl { kind: kind.into(), label: label.into(), symbol: symbol.into(), at, file, method, noexcept: false, params, result, places, stack, result_regs, indirect, address: 0, hook_result: None, virt: None, code: None }
+        Decl { kind: kind.into(), label: label.into(), symbol: symbol.into(), at, file, method, noexcept: false, params, result, places, stack, result_regs, indirect, address: 0, hook_result: None, virt: None, code: None, original: None }
     }
 
-    /// a patch (GUEST_REPLACE, GUEST_HOOK), not a call
+    /// a patch (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP), not a call
     pub fn is_patch(&self) -> bool {
-        self.kind == "replace" || self.kind == "hook"
+        self.kind == "replace" || self.kind == "hook" || self.kind == "wrap"
     }
 
     /// a hook's result parameter: the game function's result is its T, not the hook's own
@@ -288,13 +297,23 @@ impl Decl {
 
     pub fn signature(&self) -> String {
         let hook = self.hook_result.as_ref().map(|r| format!("engine::HookResult<{}> &", r.0));
-        let ps: Vec<&str> = self.params.iter().map(|p| p.0.as_str()).chain(hook.as_deref()).collect();
+        let ps: Vec<&str> = self.params.iter().map(|p| p.0.as_str()).chain(hook.as_deref()).chain(self.original.as_deref()).collect();
         format!("{}({}){}", self.result.as_ref().map_or("void", |r| r.0.as_str()), ps.join(", "), if self.method == Method::Const { " const" } else { "" })
     }
 
     /// the lifted function's name the body calls
     pub fn function(&self) -> String {
         format!("f_{}", self.label)
+    }
+
+    /// a member function's object as the game's function takes it (a pointer, const for a const member)
+    pub fn object(&self) -> Option<String> {
+        let class = self.symbol.rsplit_once("::").map_or("", |c| c.0);
+        match self.method {
+            Method::None => None,
+            Method::Plain => Some(format!("{class} *")),
+            Method::Const => Some(format!("const {class} *")),
+        }
     }
 }
 
@@ -312,6 +331,7 @@ fn shape_of(cols: &[&str], what: &str) -> Result<Shape, String> {
         "fp" => Kind::Fp,
         "hfa" => Kind::Hfa,
         "composite" => Kind::Composite,
+        "memory" => Kind::Memory,
         k => return Err(format!("{what}: the scan's kind {k}")),
     };
     Ok(Shape { kind, size: n(1)?, align: n(2)?, elem: n(3)?, count: n(4)? })
@@ -330,17 +350,22 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
         result: Option<(String, Shape)>,
         hook_result: Option<(String, Shape)>,
         classes: Option<Vec<String>>,
+        original: Option<String>,
     }
     let mut raws: Vec<Raw> = Vec::new();
     let mut errs = Vec::new();
     for line in text.lines() {
         let cols: Vec<&str> = line.split('\t').collect();
         match cols[0] {
-            "decl" if cols.len() == 9 => raws.push(Raw { cols, params: Vec::new(), result: None, hook_result: None, classes: None }),
+            "decl" if cols.len() == 9 => raws.push(Raw { cols, params: Vec::new(), result: None, hook_result: None, classes: None, original: None }),
             "class" if cols.len() == 2 => {
                 let Some(r) = raws.last_mut() else { return Err(format!("the scan: {line}")) };
                 // ("-": no GUEST_CLASS; an empty column: GUEST_CLASS(), a class of no known vtable)
                 r.classes = (cols[1] != "-").then(|| cols[1].split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect());
+            }
+            "original" if cols.len() == 2 => {
+                let Some(r) = raws.last_mut() else { return Err(format!("the scan: {line}")) };
+                r.original = Some(cols[1].to_string());
             }
             "param" | "result" | "hookresult" if cols.len() >= 3 => {
                 let Some(r) = raws.last_mut() else { return Err(format!("the scan: {line}")) };
@@ -359,6 +384,10 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
                     errs.push(format!("{what}: after the engine::HookResult<T>&: a hook's result parameter comes last"));
                     continue;
                 }
+                if r.original.is_some() && cols[0] == "param" {
+                    errs.push(format!("{what}: after the {ORIGINAL}<F>: a wrap's original comes last"));
+                    continue;
+                }
                 if cols[0] == "result" && cols[1] == "void" {
                     continue;
                 }
@@ -367,6 +396,9 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
                     continue;
                 }
                 match shape_of(&cols[2..], &what) {
+                    Ok(s) if cols[0] == "param" && s.kind == Kind::Memory => {
+                        errs.push(format!("{what}: a class passed by a hidden reference (not trivially copyable): pass a pointer"))
+                    }
                     Ok(s) if cols[0] == "param" => r.params.push((cols[1].to_string(), s)),
                     Ok(s) if cols[0] == "hookresult" => r.hook_result = Some((cols[1].to_string(), s)),
                     Ok(s) => r.result = Some((cols[1].to_string(), s)),
@@ -479,6 +511,7 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
         d.noexcept = c[7] == "1";
         d.virt = virt;
         d.code = code;
+        d.original = r.original;
         if let Some(h) = r.hook_result {
             d.set_hook_result(h);
         }
@@ -505,13 +538,24 @@ pub fn patch_error(d: &Decl) -> Option<String> {
         _ if d.hook_result.is_some() => return Some("an engine::HookResult<T>& parameter is a GUEST_HOOK's".into()),
         _ => {}
     }
+    match (d.kind.as_str(), &d.original) {
+        ("wrap", None) => return Some(format!("a GUEST_WRAP's last parameter is the game's function, {ORIGINAL}<R(Args...)>")),
+        ("wrap", Some(_)) => {}
+        (_, Some(_)) => return Some(format!("an {ORIGINAL}<F> parameter is a GUEST_WRAP's")),
+        _ => {}
+    }
+    // (a class the C++ ABI returns in memory: a patch's entry makes it at x8; a body, which would take over the game's
+    // object, and a wrap's original, refuse it)
+    if d.game_result().is_some_and(|r| r.1.kind == Kind::Memory) && !matches!(d.kind.as_str(), "replace" | "hook") {
+        return Some("the result is a class that is not trivially copyable (returned in memory at x8): only a GUEST_REPLACE's or a GUEST_HOOK's".into());
+    }
     if !d.is_patch() {
         return None;
     }
     if d.stack > 0 || d.places.iter().any(|p| matches!(p, Place::Stack(_) | Place::CopyStack(_))) {
         return Some("an argument on the stack: a patch's arguments are in x0-x7 and v0-v7".into());
     }
-    if d.game_result().is_some_and(|r| matches!(r.1.kind, Kind::Hfa | Kind::Composite) && !d.indirect) {
+    if d.game_result().is_some_and(|r| (r.1.kind == Kind::Hfa || (r.1.kind == Kind::Composite && r.1.size > 8)) && !d.indirect) {
         return Some(format!("the result in {}: a patch's result is one register (x0, w0, s0, d0) or the memory at x8", d.result_regs));
     }
     None
@@ -624,7 +668,6 @@ pub fn stub(d: &Decl) -> String {
 
 /// One declaration's definition
 pub fn body(d: &Decl) -> String {
-    let ti = |t: &str| format!("std::type_identity_t<{t}>");
     if let (Some(v), "guest_virtual_is") = (&d.virt, d.kind.as_str()) {
         let l = &v.default.as_ref().unwrap().0;
         let classes: Vec<&str> = v.classes.iter().map(|c| c.0.as_str()).collect();
@@ -675,6 +718,24 @@ pub fn body(d: &Decl) -> String {
     if d.method != Method::None {
         let _ = writeln!(s, "    call.Whole(0, this);");
     }
+    s.push_str(&arguments(d));
+    let f = d.function();
+    let run = if d.virt.is_some() {
+        "call.RunCode(code);".to_string()
+    } else if d.code.is_some() {
+        "call.RunCode(static_cast<uint64_t>(code));".to_string()
+    } else {
+        format!("call.Run({f});")
+    };
+    s.push_str(&run_and_return(d, &run));
+    s.push_str("}\n");
+    s
+}
+
+/// A body's arguments (a0, a1, ...), each where AAPCS64 places it
+fn arguments(d: &Decl) -> String {
+    let ti = |t: &str| format!("std::type_identity_t<{t}>");
+    let mut s = String::new();
     for (i, (p, (t, sh))) in d.places.iter().zip(&d.params).enumerate() {
         // (a reference is passed as the address of what it names)
         let value = if sh.kind == Kind::Int && t.contains('&') { format!("&a{i}") } else { format!("a{i}") };
@@ -698,14 +759,12 @@ pub fn body(d: &Decl) -> String {
             Place::Stack(o) => writeln!(s, "    call.Stack({o}, {value});"),
         };
     }
-    let f = d.function();
-    let run = if d.virt.is_some() {
-        "call.RunCode(code);".to_string()
-    } else if d.code.is_some() {
-        "call.RunCode(static_cast<uint64_t>(code));".to_string()
-    } else {
-        format!("call.Run({f});")
-    };
+    s
+}
+
+/// A body's run of the game's code and its result, read where AAPCS64 returns it
+fn run_and_return(d: &Decl, run: &str) -> String {
+    let mut s = String::new();
     match &d.result {
         None => {
             let _ = writeln!(s, "    {run}");
@@ -722,11 +781,30 @@ pub fn body(d: &Decl) -> String {
                     Kind::Fp => format!("ResultFraction<{r}>()"),
                     Kind::Hfa => format!("ResultFractions<{r}>({}, {})", sh.count, sh.elem),
                     Kind::Composite => format!("ResultWords<{r}>()"),
+                    Kind::Memory => unreachable!("refused by patch_error"),
                 };
                 let _ = writeln!(s, "    {run}\n    return call.{read};");
             }
         }
     }
+    s
+}
+
+/// A wrap's original (hos_original_<label>): the game's body (hos_orig_<label>) run as a call with the arguments the
+/// wrap gives it, its object first
+fn original(d: &Decl) -> String {
+    let ti = |t: &str| format!("std::type_identity_t<{t}>");
+    let mut ps: Vec<String> = d.object().map(|o| format!("{} self", ti(&o))).into_iter().collect();
+    ps.extend(d.params.iter().enumerate().map(|(i, (t, _))| format!("{} a{i}", ti(t))));
+    let mut s = String::new();
+    let _ = writeln!(s, "// {}: the game's body, as the wrap calls it ({})", d.label, d.at);
+    let _ = writeln!(s, "static auto hos_original_{}({}) -> {} {{", d.label, ps.join(", "), ti(d.result.as_ref().map_or("void", |r| r.0.as_str())));
+    let _ = writeln!(s, "    hrhost::GuestCall<{}> call(\"{}\");", d.stack, d.label);
+    if d.method != Method::None {
+        let _ = writeln!(s, "    call.Whole(0, self);");
+    }
+    s.push_str(&arguments(d));
+    s.push_str(&run_and_return(d, &format!("call.Run(hos_orig_{});", d.label)));
     s.push_str("}\n");
     s
 }
@@ -735,7 +813,7 @@ pub fn body(d: &Decl) -> String {
 pub fn patch_entry(d: &Decl) -> String {
     let ti = |t: &str| format!("std::type_identity_t<{t}>");
     let regs = d.registers();
-    let mut s = String::new();
+    let mut s = if d.kind == "wrap" { original(d) + "\n" } else { String::new() };
     let _ = writeln!(
         s,
         "// {}: {} -> {}{} ({}{})",
@@ -744,7 +822,11 @@ pub fn patch_entry(d: &Decl) -> String {
         d.result_regs,
         if d.indirect { " (in memory at x8)" } else { "" },
         d.at,
-        if d.kind == "hook" { "; the game's function after it unless it replaces it" } else { "" }
+        match d.kind.as_str() {
+            "hook" => "; the game's function after it unless it replaces it",
+            "wrap" => "; the game's function where the wrap calls its original",
+            _ => "",
+        }
     );
     let _ = writeln!(s, "extern \"C\" void {}(GuestContext* pContext) {{", d.entry());
     let _ = writeln!(s, "    hrhost::PatchEntry entry(pContext);");
@@ -776,10 +858,16 @@ pub fn patch_entry(d: &Decl) -> String {
         }
     };
     let set = |s: &mut String, value: &str, (r, sh): &(String, Shape)| {
-        let _ = if d.indirect {
+        let _ = if sh.kind == Kind::Memory {
+            // (a class the C++ ABI returns in memory: made there)
+            writeln!(s, "entry.SetObject<{}>({value});", ti(r))
+        } else if d.indirect {
             writeln!(s, "entry.SetMemory<{}>({value});", ti(r))
         } else if sh.kind == Kind::Fp {
             writeln!(s, "entry.SetFraction<{}>({value});", ti(r))
+        } else if sh.kind == Kind::Composite {
+            // (a composite of 8 bytes or fewer: its bytes in x0)
+            writeln!(s, "entry.SetWords<{}>({value});", ti(r))
         } else if r.contains('&') {
             // (a reference is returned as the address of what it names)
             writeln!(s, "entry.SetWhole(&{value});")
@@ -804,6 +892,18 @@ pub fn patch_entry(d: &Decl) -> String {
         }
         let _ = writeln!(s, "    {orig}(pContext);");
     } else {
+        if let Some(o) = &d.original {
+            // (a wrap: its last argument runs the game's body; the declared original must be the function's own)
+            let ps: Vec<String> = d.object().into_iter().chain(d.params.iter().map(|p| p.0.clone())).collect();
+            let r = d.result.as_ref().map_or("void", |r| r.0.as_str());
+            let _ = writeln!(
+                s,
+                "    static_assert(std::is_same_v<{o}, {ORIGINAL}<{r}({})>>, \"{}: the original is {ORIGINAL}<R(Args...)> of the function's own result and parameters, its object first\");",
+                ps.join(", "),
+                d.label
+            );
+            args.push(format!("{o}(&hos_original_{})", d.label));
+        }
         let call = format!("{callee}({})", args.join(", "));
         match &d.result {
             None => {
@@ -841,11 +941,11 @@ pub fn cpp(decls: &[Decl], stubs: bool) -> String {
     // (the lifted functions the calls run, and the game's own bodies of the hooked ones)
     let mut fns: Vec<String> = decls.iter().filter(|d| d.kind == "guest_call").map(Decl::function).collect();
     fns.extend(decls.iter().filter_map(|d| d.virt.as_ref()?.default.as_ref().map(|x| format!("f_{}", x.0))));
-    fns.extend(decls.iter().filter(|d| d.kind == "hook").map(|d| format!("hos_orig_{}", d.label)));
+    fns.extend(decls.iter().filter(|d| d.kind == "hook" || d.kind == "wrap").map(|d| format!("hos_orig_{}", d.label)));
     fns.sort();
     fns.dedup();
     let mut s = String::from(
-        "// Written by ounce tool boundary (ounce/builder/src/boundary.rs) from the GUEST_CALL, GUEST_REPLACE and GUEST_HOOK\n// declarations: do not edit\n#include \"guest_call.h\"\n\n#include <type_traits>\n\n",
+        "// Written by ounce tool boundary (ounce/builder/src/boundary.rs) from the GUEST_CALL, GUEST_REPLACE, GUEST_HOOK and\n// GUEST_WRAP declarations: do not edit\n#include \"guest_call.h\"\n\n#include <type_traits>\n\n",
     );
     for h in &heads {
         let _ = writeln!(s, "#include \"{h}\"");
@@ -1026,7 +1126,7 @@ fn annotated_headers(dirs: &[PathBuf]) -> Vec<(String, PathBuf)> {
                 walk(&p, out);
             } else if matches!(p.extension().and_then(|e| e.to_str()), Some("h" | "hpp"))
                 && p.file_name().is_some_and(|n| n != "engine_Boundary.h")
-                && std::fs::read_to_string(&p).is_ok_and(|t| ["GUEST_CALL(", "GUEST_REPLACE(", "GUEST_HOOK(", "GUEST_VIRTUAL(", "GUEST_VIRTUAL_DEFAULT(", "GUEST_VIRTUAL_IS(", "GUEST_CODE("].iter().any(|a| t.contains(a)))
+                && std::fs::read_to_string(&p).is_ok_and(|t| ["GUEST_CALL(", "GUEST_REPLACE(", "GUEST_HOOK(", "GUEST_WRAP(", "GUEST_VIRTUAL(", "GUEST_VIRTUAL_DEFAULT(", "GUEST_VIRTUAL_IS(", "GUEST_CODE("].iter().any(|a| t.contains(a)))
             {
                 out.push(p);
             }
@@ -1394,5 +1494,39 @@ mod tests {
         assert!(resolve(&mut two, None, None).unwrap_err().contains("one patch a function"));
         let mut called = parse_scan(&format!("{text}{}", text.replace("replace:", "guest_call:").replace("gsys::Layer::Draw", "gsys::DrawIt")), root).unwrap();
         resolve(&mut called, None, None).unwrap();
+    }
+    #[test]
+    fn wraps_and_results_in_memory() {
+        let root = Path::new("/r");
+        let err = |t: &str| parse_scan(t, root).unwrap_err();
+        // (a wrap: a member function, its original last; the entry passes hos_original_<label>, which runs the game's
+        // body as a call, the object first)
+        let wrap = "decl\thookshot.wrap:t_play\tgsys::Movie::Play\t/r/hrhost/p.h\t5\tplain\t0\t0\t0\nparam\tconst char *\tint\t8\t8\t0\t0\nparam\tfloat\tfp\t4\t4\t0\t0\noriginal\tengine::Original<bool (gsys::Movie *, const char *, float)>\nresult\tbool\tint\t1\t1\t0\t0\n";
+        let w = parse_scan(wrap, root).unwrap();
+        assert_eq!((w[0].registers(), w[0].result_regs.as_str(), w[0].entry()), (vec!["x0".to_string(), "x1".into(), "s0".into()], "w0", "hos_wrap_t_play".to_string()));
+        let e = patch_entry(&w[0]);
+        assert!(e.contains("static auto hos_original_t_play(std::type_identity_t<gsys::Movie *> self, std::type_identity_t<const char *> a0, std::type_identity_t<float> a1) -> std::type_identity_t<bool> {\n    hrhost::GuestCall<0> call(\"t_play\");\n    call.Whole(0, self);\n    call.Whole(1, a0);\n    call.Fraction(0, a1);\n    call.Run(hos_orig_t_play);\n    return call.ResultWhole<bool>();\n}"), "{e}");
+        assert!(e.contains("static_assert(std::is_same_v<engine::Original<bool (gsys::Movie *, const char *, float)>, engine::Original<bool(gsys::Movie *, const char *, float)>>"), "{e}");
+        assert!(e.contains("entry.SetWhole<std::type_identity_t<bool>>(entry.Whole<gsys::Movie*>(0)->gsys::Movie::Play(entry.Whole<std::type_identity_t<const char *>>(1), entry.Fraction<std::type_identity_t<float>>(0), engine::Original<bool (gsys::Movie *, const char *, float)>(&hos_original_t_play)));"), "{e}");
+        assert!(inventory(&w).contains("wrap\tt_play\t0x00000000\tw0\tx0,x1,s0\t0\tgsys::Movie::Play\tbool(const char *, float, engine::Original<bool (gsys::Movie *, const char *, float)>)\thrhost/p.h:5"));
+        assert!(cpp(&w, false).contains("HRHOST_GAME_FN void hos_orig_t_play(struct GuestContext *);"));
+        // (a wrap without its original, an original elsewhere, a parameter after it)
+        assert!(err(&wrap.replace("original\tengine::Original<bool (gsys::Movie *, const char *, float)>\n", "")).contains("a GUEST_WRAP's last parameter is the game's function"));
+        assert!(err(&wrap.replace("hookshot.wrap:", "hookshot.replace:")).contains("an engine::Original<F> parameter is a GUEST_WRAP's"));
+        assert!(err(&wrap.replace("\nresult\tbool", "\nparam\tint\tint\t4\t4\t0\t0\nresult\tbool")).contains("a wrap's original comes last"));
+        // (a composite of 8 bytes: one register, x0; a larger one in two is refused)
+        let small = "decl\thookshot.replace:t_small\tgsys::Choose\t/r/hrhost/p.h\t6\t-\t0\t0\t0\nparam\tint\tint\t4\t4\t0\t0\nresult\tgsys::Choice\tcomposite\t8\t4\t0\t0\n";
+        let s = parse_scan(small, root).unwrap();
+        assert_eq!(s[0].result_regs, "x0");
+        assert!(patch_entry(&s[0]).contains("entry.SetWords<std::type_identity_t<gsys::Choice>>(gsys::Choose(entry.Whole<std::type_identity_t<int>>(0)));"));
+        assert!(err(&small.replace("composite\t8\t4", "composite\t12\t4")).contains("a patch's result is one register"));
+        // (a class not trivially copyable: returned in memory at x8, made there; refused as a parameter, and as a call's
+        // result)
+        let kept = small.replace("composite\t8\t4", "memory\t10\t1");
+        let k = parse_scan(&kept, root).unwrap();
+        assert_eq!((k[0].result_regs.as_str(), k[0].indirect, k[0].registers()), ("none", true, vec!["w0".to_string(), "x8".into()]));
+        assert!(patch_entry(&k[0]).contains("entry.SetObject<std::type_identity_t<gsys::Choice>>(gsys::Choose("));
+        assert!(err(&kept.replace("hookshot.replace:", "hookshot.guest_call:")).contains("not trivially copyable"));
+        assert!(err(&small.replace("param\tint\tint\t4\t4\t0\t0", "param\tgsys::Choice\tmemory\t10\t1\t0\t0")).contains("a class passed by a hidden reference"));
     }
 }

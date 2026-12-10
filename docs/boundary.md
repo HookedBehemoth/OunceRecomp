@@ -40,6 +40,14 @@ struct DisplayFrame {
 // (a hook, for instance)
 GUEST_HOOK(some_label) engine::PatchResult BeforeIt(void* pObject, u32 index);
 GUEST_HOOK(other_label) engine::PatchResult InsteadOf(f32 scale, void* pView, engine::HookResult<s32>& result);
+
+// (a wrap: runs in the game function's place and calls its body as it chooses)
+namespace movie {
+struct Module {
+    GUEST_WRAP(movie_module_play) bool Play(const char* pPath, const Ndve* pNdve,
+                                            engine::Original<bool(Module*, const char*, const Ndve*)> original);
+};
+}
 ~~~
 
 - `GUEST_REPLACE(label)` (`[[clang::annotate("hookshot.replace:label")]]`): every call of the game's function is a call
@@ -51,6 +59,13 @@ GUEST_HOOK(other_label) engine::PatchResult InsteadOf(f32 scale, void* pView, en
   parameter is an `engine::HookResult<T>&`, `T` the game function's result: a hook that replaces leaves the result in
   its `value`, which is written where AAPCS64 returns a `T`. A hook that continues leaves the result to the game's
   function.
+- `GUEST_WRAP(label)` (`hookshot.wrap:label`): this function runs in the game function's place, on the same arguments,
+  and returns its result. Its last parameter, an `engine::Original<R(Args...)>`, calls the game's function (its body,
+  `hos_orig_<label>`, as the game has it): `original(args...)` with the arguments the wrap chooses, the object first
+  for a member function (a pointer, `const` for a `const` member), as often as it asks: before its own work, after
+  it, with other arguments, or not at all. `R` and `Args` are the function's own (a `static_assert` in the entry).
+  The original is a call as a `GUEST_CALL`'s body makes it (`hos_original_<label>`); its arguments and result go where
+  AAPCS64 puts them, x8 for a result in memory.
 - The annotation goes on libs' own declaration, typed with libs' types: the entry calls that function, with no
   function between. A member function is called by its qualified name (`pJobs->agl::GpuJobs::EndList(...)`): an
   overload by the declared types, a `const` one on a `const` object, a `virtual` one as declared (never through the
@@ -63,19 +78,24 @@ GUEST_HOOK(other_label) engine::PatchResult InsteadOf(f32 scale, void* pView, en
 - A `bool` parameter is the register's lowest bit, a narrower whole number (`u8`, `u16`, `s8`) its low bits: AAPCS64
   leaves the bits above undefined, and the entry drops them. Declare them as what they are.
 - A patch's arguments are in registers (`x0`-`x7`, `v0`-`v7`), and its result is one register (`x0`, `w0`, `s0`,
-  `d0`) or the memory `x8` names (a result above 16 bytes): the generator refuses stack arguments and results of two
-  or more registers.
+  `d0`; a composite of 8 bytes or fewer is its bytes in `x0`) or the memory `x8` names (a result above 16 bytes):
+  the generator refuses stack arguments and results of two or more registers.
+- A class that is not trivially copyable (a user-provided copy constructor or destructor) is returned in memory at
+  `x8`, whatever its size, as the C++ ABI returns it; the entry makes it there (`std::construct_at`). Where the game
+  returns a small struct through `x8`, its class was such a class: libs' mirror is one too. Only a `GUEST_REPLACE` or
+  a `GUEST_HOOK` returns one (a body cannot take over the game's object); as a parameter it is refused (pass a pointer).
 - Two patches of one label are an error. A call of a patched function (a `GUEST_CALL` of the same label) runs the patch;
   the two declarations must agree on the registers. (Better: call libs' function.)
 - A header's shard is its folder's (`libs/include/agl`: `agl`), and a shard is one translation unit of every annotated
   header in it: a header that gains an annotation must compile beside the others.
 
-The generator writes each patch's entry into the same files as the calls' bodies: `hos_replace_<label>` or
-`hos_hook_<label>`, a C function of the call's context (`hrhost::PatchEntry`, `hrhost/guest_call.h`; the context's
+The generator writes each patch's entry into the same files as the calls' bodies: `hos_replace_<label>`,
+`hos_hook_<label>` or `hos_wrap_<label>`, a C function of the call's context (`hrhost::PatchEntry`, `hrhost/guest_call.h`; the context's
 layout is `HOS_CTX_X` and `HOS_CTX_V` of `runtime/hos_guest.h`, which the runtime asserts). The inventory lists it as a
-`replace` or `hook` row. The lift reads the row as a `PATCH_FUNC` without `word(...)` and `body(...)` (the game's
-build, `game.toml`'s `[identity]`, pins what a label names): the lifted `f_<label>` tail-calls the entry, a hook's with
-`orig` (the game's body, `hos_orig_<label>`, which the entry calls on `Continue`). The callers keep what the declared
+`replace`, `hook` or `wrap` row. The lift reads the row as a `PATCH_FUNC` without `word(...)` and `body(...)` (the game's
+build, `game.toml`'s `[identity]`, pins what a label names): the lifted `f_<label>` tail-calls the entry, a hook's and a
+wrap's with `orig` (the game's body, `hos_orig_<label>`, which a hook's entry calls on `Continue` and a wrap's
+original calls). The callers keep what the declared
 registers say, as for any `PATCH_FUNC`, and the registers are checked against the game function's summary as a call's
 are: a result the function does not write on every path, or an argument register its code reads that the declaration
 lacks, fails the build. A `PATCH_FUNC` and a patch of one function fail it too.
@@ -84,7 +104,8 @@ An entry writes only the result: the registers the caller sees afterwards are a 
 or 1, a whole number of 4 bytes or fewer is zero-extended from 32 bits (`w0`). `host_reads` (`cargo test`) does not
 see the entries, which the generator writes: `libs/tests/test_boundary.cpp` checks them (arguments of each class, narrow
 ones, a reference, members plain, `const`, `static`, `virtual` and overloaded, a result in `v0` and through `x8`, one
-function for two labels, a hook that continues and one that replaces).
+function for two labels, a hook that continues and one that replaces, a wrap whose original runs with other arguments,
+of a function and of a member with a result in memory, a composite in `x0`, a class returned in memory).
 
 These replace the C relays of `games/oot/patches` (a `PATCH_FUNC` that converted the registers and called an
 `extern "C"` entry of `hrhost/hr_host.h`, which cast its `void*` parameters to libs' types): the relay, its entry and
@@ -167,7 +188,7 @@ instead: `GUEST_VIRTUAL` on the class's member, `GUEST_CODE` for a code pointer.
 
 1. `ounce tool boundary` (`ounce/builder/src/boundary.rs`) is a step of the renderer's meson build
    (`hrhost/meson.build`). It runs before the lift. It parses every header under `libs/include` and `hrhost/` that
-   holds a `GUEST_CALL(`, a `GUEST_REPLACE(`, a `GUEST_HOOK(`, a `GUEST_VIRTUAL` (any of its forms) or a `GUEST_CODE(` (the labels from
+   holds a `GUEST_CALL(`, a `GUEST_REPLACE(`, a `GUEST_HOOK(`, a `GUEST_WRAP(`, a `GUEST_VIRTUAL` (any of its forms) or a `GUEST_CODE(` (the labels from
    `games/oot/labels.txt`, the vtables from `games/oot/vtables.txt`). It uses the clang that ounce links in process (`src/boundary_shim.cpp`), with the flags of
    `hrhost/spine.cpp` from `compile_commands.json`. A release ounce needs no separate libclang or Python.
 2. The headers are parsed one folder at a time (the shards: `agl`, `engine`, `game`, `gsys`, `nn`, `sead`, `tera`, `ui2d`, `hrhost`), as a
@@ -184,7 +205,7 @@ The inventory is committed, like a lockfile. The step rewrites it only when it c
 to the boundary. Its `replace`, `hook` and `virtual_default` rows are also ports, and `games/oot/ports.tsv` maps
 them with the f_ citations in libs' comments. `games/oot/vtable_facts.tsv` checks `vtables.txt` and the classes'
 sizes against the image ([the ports map and the vtable checks](ports.md)). `tools/boundary/census.py` counts its rows
-(`guest_call`, `replace`, `hook`, `virtual`, `virtual_is`, `code`, `code_unchecked`, `virtual_unchecked`, a
+(`guest_call`, `replace`, `hook`, `wrap`, `virtual`, `virtual_is`, `code`, `code_unchecked`, `virtual_unchecked`, a
 declaration once, per subsystem of the declaring header).
 
 The libs tests have no game: `libs/meson.build` runs the step with `--stubs` over `libs/include`, and each body it

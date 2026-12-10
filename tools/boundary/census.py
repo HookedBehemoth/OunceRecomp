@@ -43,8 +43,8 @@ BANNED_EXEMPT = {("run_code", "hrhost/guest_call.h")}
 HRHOST_CAST = ("hrhost_cast", r"\b(?:static|reinterpret)_cast\s*<\s*(?:const\s+)?(?:agl|gsys|sead|engine|tera|game|nn)::[\w:]+\s*(?:const\s*)?[*&]+\s*>")
 PATCHES = "games/oot/patches"
 IMAGE_SYMBOLS = f"{PATCHES}/image_symbols.h"
-# (the game functions libs and hrhost call by a GUEST_CALL declaration, and those they replace by a GUEST_REPLACE or
-# GUEST_HOOK one: the inventory ounce tool boundary writes)
+# (the game functions libs and hrhost call by a GUEST_CALL declaration, and those they replace by a GUEST_REPLACE,
+# GUEST_HOOK or GUEST_WRAP one: the inventory ounce tool boundary writes)
 BOUNDARY = "games/oot/boundary.tsv"
 CALL_LIST = "libs/include/engine/engine_CallList.h"
 CALLS = "libs/include/engine/engine_Calls.h"
@@ -124,7 +124,7 @@ def count(repo):
                 if (kind, cols[6], cols[8]) in seen:
                     continue
                 seen.add((kind, cols[6], cols[8]))
-            if kind in ("guest_call", "replace", "hook", "virtual", "virtual_is", "code", "code_unchecked", "virtual_unchecked"):
+            if kind in ("guest_call", "replace", "hook", "wrap", "virtual", "virtual_is", "code", "code_unchecked", "virtual_unchecked"):
                 out[kind, subsystem(cols[8].rsplit(":", 1)[0])] += 1
 
     call_list = read(CALL_LIST)

@@ -1163,9 +1163,9 @@ pub struct PatchSet {
 
 /// the boundary's inventory (game.toml boundary; ounce tool boundary writes it, docs/boundary.md): a guest_call row is a
 /// call the module makes of the game's function f_<label>, named as an IMAGE_FN and checked as a GUEST_FN; a replace or
-/// a hook row is a patch of libs' (GUEST_REPLACE, GUEST_HOOK): the function replaced as a PATCH_FUNC replaces it, by the
-/// entry hos_<kind>_<label> the generator wrote (a hook's with orig: hos_orig_<label>, the game's body, runs after it
-/// unless it replaced it), its registers checked as a GUEST_FN's. A call of a patched function runs the patch. A virtual
+/// a hook or a wrap row is a patch of libs' (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP): the function replaced as a
+/// PATCH_FUNC replaces it, by the entry hos_<kind>_<label> the generator wrote (a hook's and a wrap's with orig:
+/// hos_orig_<label>, the game's body, runs after the hook unless it replaced it, and where the wrap calls it), its registers checked as a GUEST_FN's. A call of a patched function runs the patch. A virtual
 /// row is a virtual function of a game class (GUEST_VIRTUAL), labelled <vtable>+0x<slot> at the address of the vtable its
 /// class names (GUEST_CLASS): the function in that slot of that vtable and of the vtables derived from it is checked as a
 /// GUEST_FN's; a virtual_default row is the game's function such a slot holds by default, which the body compares the
@@ -1191,7 +1191,7 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
             header = true;
             continue;
         }
-        const ROWS: [&str; 8] = ["guest_call", "replace", "hook", "virtual", "virtual_default", "virtual_is", "name", "code"];
+        const ROWS: [&str; 9] = ["guest_call", "replace", "hook", "wrap", "virtual", "virtual_default", "virtual_is", "name", "code"];
         if c.len() != 9 || !ROWS.contains(&c[0]) {
             return fail(&at, format!("a row of 9 columns of the kind {}, not {line:?}", ROWS.join(", ")));
         }
@@ -1243,7 +1243,12 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
             continue;
         }
         if c[0] != "guest_call" && c[0] != "virtual_default" && c[0] != "code" {
-            let (kind, hook) = if c[0] == "hook" { ("GUEST_HOOK", true) } else { ("GUEST_REPLACE", false) };
+            // (a hook and a wrap call the game's body, orig: after the hook unless it replaced it, where the wrap asks)
+            let (kind, hook) = match c[0] {
+                "hook" => ("GUEST_HOOK", true),
+                "wrap" => ("GUEST_WRAP", true),
+                _ => ("GUEST_REPLACE", false),
+            };
             if result.as_deref().is_some_and(|r| r.contains('_')) {
                 return fail(&at, format!("{label}: a patch's result is one register, not {}", result.unwrap()));
             }
@@ -2256,9 +2261,12 @@ mod tests {
         let inv = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n\
                    replace\tb\t0x8002a580\tw0\tx0,s0\t0\thrhost::B\tunsigned int(void *, float)\thrhost/b.h:3\n\
                    guest_call\tb\t0x8002a580\tw0\tx0,s0\t0\tgsys::B\tunsigned int(void *, float)\tlibs/include/b.h:3\n\
-                   hook\tc\t0x8002a590\tnone\tx0\t0\thrhost::C\tengine::PatchResult(void *)\thrhost/b.h:4\n";
+                   hook\tc\t0x8002a590\tnone\tx0\t0\thrhost::C\tengine::PatchResult(void *)\thrhost/b.h:4\n\
+                   wrap\td\t0x8002a5a0\tw0\tx0,x1\t0\thrhost::D\tbool(void *, int, engine::Original<bool (void *, int)>)\thrhost/b.h:5\n";
         let g = scan_texts(&[("games/g/boundary.tsv".into(), inv.into())]).unwrap();
-        assert_eq!((g.funcs.len(), g.image_fns.len(), g.game_fns.len()), (2, 1, 3));
+        assert_eq!((g.funcs.len(), g.image_fns.len(), g.game_fns.len()), (3, 1, 4));
+        let w = &g.funcs[2];
+        assert_eq!((w.kind, w.name.as_str(), w.orig_name.as_str(), w.result.as_deref(), w.orig, w.args.join(",")), ("GUEST_WRAP", "hos_wrap_d", "hos_orig_d", Some("w0"), true, "x0,x1".into()));
         let (r, h) = (&g.funcs[0], &g.funcs[1]);
         assert_eq!((r.kind, r.addr, r.name.as_str(), r.result.as_deref(), r.orig, r.args.join(",")), ("GUEST_REPLACE", Some(0x8002a580), "hos_replace_b", Some("w0"), false, "x0,s0".into()));
         assert_eq!((h.kind, h.name.as_str(), h.orig_name.as_str(), h.result.as_deref(), h.orig), ("GUEST_HOOK", "hos_hook_c", "hos_orig_c", None, true));

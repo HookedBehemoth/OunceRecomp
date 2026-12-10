@@ -68,6 +68,28 @@ GUEST_REPLACE(test_replace_big) GUEST_REPLACE(test_replace_big_b) Big ReplacedBi
 GUEST_HOOK(test_hook) engine::PatchResult Hooked(void* p);
 GUEST_HOOK(test_hook_result) engine::PatchResult HookedResult(u32 a, engine::HookResult<u64>& result);
 
+// A wrap runs in the game function's place and calls its body (hos_orig_<label>) through the original, as a call, with
+// the arguments it chooses: a function, and a member whose result is in memory at x8
+GUEST_WRAP(test_wrap) u64 Wrapped(u32 a, f32 b, engine::Original<u64(u32, f32)> original);
+struct Wrapper {
+    GUEST_WRAP(test_wrap_member) Big Around(u64 a, engine::Original<Big(Wrapper*, u64)> original);
+    u64 value = 0;
+};
+
+// A result of 8 bytes of a float and a whole number: one register, x0
+struct Choice {
+    f32 scale;
+    u32 state;
+};
+GUEST_REPLACE(test_small) Choice Choose(u32 state);
+// A result of a class that is not trivially copyable: the C++ ABI returns it in memory at x8, whatever its size
+struct Kept {
+    Kept() = default;
+    Kept(const Kept& other);
+    u8 bytes[10] = {};
+};
+GUEST_REPLACE(test_kept) Kept MakeKept(u8 first);
+
 // (members as libs declares them: const, an overload, static, virtual; narrow parameters read as AAPCS64 defines them)
 struct Patched {
     GUEST_REPLACE(test_const) u32 Peek(u32 more) const;

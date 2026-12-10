@@ -69,6 +69,9 @@ void hos_guest_call(const char* pWho, uint64_t fn, const HosGuestArgs* pArgs, co
 int g_OrigRan = 0;
 void hos_orig_test_hook(GuestContext*) { g_OrigRan |= 1; }
 void hos_orig_test_hook_result(GuestContext*) { g_OrigRan |= 2; }
+// (the game's bodies of the wrapped functions: the stand-in call records the code it is given, these never run)
+void hos_orig_test_wrap(GuestContext*) {}
+void hos_orig_test_wrap_member(GuestContext*) {}
 // (the patches' entries the generator wrote)
 void hos_replace_test_replace(GuestContext*);
 void hos_replace_test_replace_big(GuestContext*);
@@ -76,6 +79,10 @@ void hos_replace_test_replace_big_b(GuestContext*);
 void hos_replace_test_member(GuestContext*);
 void hos_hook_test_hook(GuestContext*);
 void hos_hook_test_hook_result(GuestContext*);
+void hos_wrap_test_wrap(GuestContext*);
+void hos_wrap_test_wrap_member(GuestContext*);
+void hos_replace_test_small(GuestContext*);
+void hos_replace_test_kept(GuestContext*);
 void hos_replace_test_const(GuestContext*);
 void hos_replace_test_overload(GuestContext*);
 void hos_replace_test_static(GuestContext*);
@@ -117,6 +124,21 @@ engine::PatchResult Hooked(void* p) {
 engine::PatchResult HookedResult(u32 a, engine::HookResult<u64>& result) {
     result.value = 0x1122334455667788 + a;
     return g_Hook;
+}
+// (a wrap: the game's body with the next a and twice b, its result and one more)
+u64 Wrapped(u32 a, f32 b, engine::Original<u64(u32, f32)> original) { return original(a + 1, b * 2) + 1; }
+Big Wrapper::Around(u64 a, engine::Original<Big(Wrapper*, u64)> original) {
+    Big big = original(this, a + 1);
+    big.c += value;
+    return big;
+}
+Choice Choose(u32 state) { return Choice{0.5f, state}; }
+Kept::Kept(const Kept& other) { std::memcpy(bytes, other.bytes, sizeof bytes); }
+Kept MakeKept(u8 first) {
+    Kept kept;
+    kept.bytes[0] = first;
+    kept.bytes[9] = 0x5a;
+    return kept;
 }
 u32 Patched::Peek(u32 more) const { return value + more; }
 u32 Patched::Pick(u8 small, bool flag, u16 mid, s8 tiny) { return value = small + (flag ? 0x1000u : 0u) + (u32(mid) << 16) + u32(tiny + 100); }
@@ -292,6 +314,42 @@ int main() {
     c.SetX(0, 1);
     hos_hook_test_hook_result(c.Get());
     NN_TEST_CHECK(g_OrigRan == 2 && c.GetX(0) == 1);
+
+    // a wrap: its arguments from the context, its result written there; the original runs the game's body as a call
+    // with the arguments the wrap chose, and gives its result back
+    Reset();
+    g_Ret.x0 = 40;
+    c.SetX(0, 0xffffffff00000003), c.SetV(0, 1.5f);
+    hos_wrap_test_wrap(c.Get());
+    NN_TEST_CHECK(g_Fn == reinterpret_cast<uint64_t>(&hos_orig_test_wrap) && X(0) && g_Args.x[0] == 4 && V(0) && S(0) == 3.0f);
+    NN_TEST_CHECK(c.GetX(0) == 41);
+    // a member's: the object first; a result in memory, x8 the caller's to the wrap and the wrap's to the game's body
+    {
+        Reset();
+        const Big fromGame{7, 8, 9};
+        g_pIndirect = &fromGame, g_IndirectSize = sizeof fromGame;
+        Wrapper wrapper;
+        wrapper.value = 100;
+        Big filled{};
+        c.SetX(0, reinterpret_cast<u64>(&wrapper)), c.SetX(1, 5), c.SetX(8, reinterpret_cast<u64>(&filled));
+        hos_wrap_test_wrap_member(c.Get());
+        NN_TEST_CHECK(g_Fn == reinterpret_cast<uint64_t>(&hos_orig_test_wrap_member) && g_Args.x[0] == reinterpret_cast<u64>(&wrapper));
+        NN_TEST_CHECK(g_Args.x[1] == 6 && X(8) && g_Args.x[8] != reinterpret_cast<u64>(&filled));
+        NN_TEST_CHECK(filled.a == 7 && filled.b == 8 && filled.c == 109);
+        g_pIndirect = nullptr;
+    }
+
+    // a composite of 8 bytes: its bytes in x0; a class that is not trivially copyable: made in x8's memory
+    c.SetX(0, 0xabcd00000007);
+    hos_replace_test_small(c.Get());
+    NN_TEST_CHECK(c.GetX(0) == (u64(7) << 32 | std::bit_cast<u32>(0.5f)));
+    {
+        alignas(Kept) unsigned char memory[sizeof(Kept)];
+        std::memset(memory, 0xee, sizeof memory);
+        c.SetX(0, 0x133), c.SetX(8, reinterpret_cast<u64>(memory));
+        hos_replace_test_kept(c.Get());
+        NN_TEST_CHECK(memory[0] == 0x33 && memory[1] == 0 && memory[9] == 0x5a);
+    }
 
     // a virtual function: the slot of the object's own vtable, the object in x0
     {

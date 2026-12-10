@@ -1,6 +1,6 @@
 #pragma once
 // The calls of the game's functions that libs and hrhost declare with GUEST_CALL, and the patches they declare with
-// GUEST_REPLACE and GUEST_HOOK (libs/include/engine/engine_Boundary.h). ounce tool boundary writes their code
+// GUEST_REPLACE, GUEST_HOOK and GUEST_WRAP (libs/include/engine/engine_Boundary.h). ounce tool boundary writes their code
 // (guest_calls_<shard>.cpp in the build folder; docs/boundary.md): a call puts its arguments where AAPCS64 places them
 // through a GuestCall, runs the lifted function, and reads the result where AAPCS64 returns it; a patch's entry reads its
 // arguments from the game's call through a PatchEntry and writes its result there. The classification is the
@@ -10,7 +10,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <type_traits>
+#include <utility>
 
 #include "hos_guest.h"
 #include "spine_calls.h"
@@ -217,6 +219,21 @@ public:
         static_assert(std::is_floating_point_v<T>);
         std::memset(m_pBytes + HOS_CTX_V, 0, 16);
         std::memcpy(m_pBytes + HOS_CTX_V, &value, sizeof value);
+    }
+    /// a composite of 8 bytes or fewer: its bytes in x0, the rest of the register zero
+    template <typename T>
+    void SetWords(const T& value) {
+        static_assert(sizeof(T) <= sizeof(uint64_t) && IsPlain<T>);
+        uint64_t word = 0;
+        std::memcpy(&word, &value, sizeof value);
+        std::memcpy(m_pBytes + HOS_CTX_X, &word, sizeof word);
+    }
+    /// a result of a class that is not trivially copyable: made in the memory the caller gave in x8, as the C++ ABI
+    /// returns one
+    template <typename T>
+    void SetObject(T&& value) {
+        using U = std::remove_cvref_t<T>;
+        std::construct_at(reinterpret_cast<U*>(X(8)), std::forward<T>(value));
     }
     /// a result larger than 16 bytes: written to the memory the caller gave in x8
     template <typename T>
