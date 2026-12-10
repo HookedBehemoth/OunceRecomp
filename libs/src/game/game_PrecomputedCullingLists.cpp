@@ -6,27 +6,6 @@
 
 namespace game {
 
-namespace {
-
-constexpr std::string_view kStageNamePart = "_CheckSequence";   // not in the box files' names
-
-/// A path's file name without its extension
-std::string_view GetBaseFileName(std::string_view path) {
-    const usize separator = path.find_last_of("\\/");
-    if (separator != std::string_view::npos) path.remove_prefix(separator + 1);
-    return path.substr(0, path.rfind('.'));
-}
-
-}  // namespace
-
-std::string GetPrecomputedCullingStage(std::string_view stagePath) {
-    std::string name(GetBaseFileName(stagePath));
-    for (usize at = name.find(kStageNamePart); at != std::string::npos; at = name.find(kStageNamePart, at)) {
-        name.erase(at, kStageNamePart.size());
-    }
-    return name;
-}
-
 s32 PrecomputedCullingEntry::Drop() {
     nn::os::AtomicRef<s32> count(useCount);
     s32 old = count.load();

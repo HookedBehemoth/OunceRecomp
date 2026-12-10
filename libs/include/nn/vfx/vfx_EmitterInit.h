@@ -1,6 +1,6 @@
 #pragma once
 
-#include <memory>
+#include <new>
 #include <string_view>
 
 #include "nn/gfx/gfx_GpuAddress.h"
@@ -20,7 +20,9 @@ bool InitArray(ResourceArray<T>* pArray, Allocator& allocator, s32 count, u64 al
     if (count != 0) {
         pItems = static_cast<T*>(allocator.Allocate(sizeof(T) * count, alignment));
         if (pItems == nullptr) return false;
-        std::uninitialized_value_construct_n(pItems, count);
+        // (each item value-initialized, as std::uninitialized_value_construct_n walks them)
+        T* pItem = pItems;
+        for (s32 left = count; left > 0; ++pItem, --left) ::new (static_cast<void*>(pItem)) T();
     }
     pArray->pItems = pItems;
     pArray->count = count;

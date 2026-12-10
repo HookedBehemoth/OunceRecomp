@@ -1,8 +1,5 @@
 #pragma once
 
-#include <string>
-#include <string_view>
-
 #include "game/game_TaskQueue.h"
 #include "gsys/gsys_ResourceLoad.h"
 #include "nn/os/os_Atomic.h"
@@ -284,9 +281,6 @@ struct PrecomputedCullingPositions {
 
 /// (not ported) Gives a table back to the heap it is of.
 void FreePrecomputedCullingTable(u64* pTable, sead::Heap* pHeap);
-
-/// The stage's name in its box file's path, from its parameter file's path
-std::string GetPrecomputedCullingStage(std::string_view stagePath);
 
 struct PrecomputedCulling {
     static constexpr u32 Flag48_Enabled = 1u << 1;
