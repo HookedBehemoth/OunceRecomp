@@ -308,6 +308,9 @@ replace	sysbind_system	0x80101ec0	none	x0	0	gsys::BindVfxSystemResources	void(co
 replace	system_texture_table_write	0x80667d20	none	x0,w1	0	agl::SystemTextureTable::Write	void(unsigned int)	libs/include/agl/agl_TextureSampling.h:133
 replace	tera_ground_select	0x807f75e0	w0	x0,x1,x2,w3,w4	0	tera::GroundSelect	unsigned char(tera::GroundStage *, tera::Scene *, tera::ViewContext *, unsigned int, unsigned int)	libs/include/tera/tera_GroundSelect.h:14
 replace	tera_normalmap_resource_draw	0x809f1e10	w0	x0,x1,x2,x3	0	tera::NormalMapResource::Draw	bool(agl::DrawHolder &, const agl::TextureData &, const tera::Resource *const *) const	libs/include/tera/tera_NormalMap.h:16
+hook	tera_scene_view_frame_write	0x8068eee0	none	x0,w1	0	tera::Scene::WriteViewFrameIfOwned	engine::PatchResult(unsigned int)	libs/include/tera/tera_Node.h:587
+hook	tera_scene_view_refresh	0x80a33ad0	none	x0,w1,w2	0	tera::Scene::RefreshViewIfOwned	engine::PatchResult(unsigned int, bool)	libs/include/tera/tera_Node.h:630
+hook	tera_view_update	0x80a3bbd0	w0	x0,s0,x1,x2	0	tera::DrawView::UpdateIfAllGround	engine::PatchResult(float, tera::Scene &, const float *, engine::HookResult<bool> &)	libs/include/tera/tera_Height.h:414
 replace	texdata_cache_reject_per_frame	0x80797240	w0	x0	0	agl::TextureDataMgr::Update	bool()	libs/include/agl/agl_TextureData.h:355
 replace	texdata_evict_all	0x8079bb50	none	x0	0	agl::TextureDataMgr::EvictAll	void()	libs/include/agl/agl_TextureData.h:352
 replace	texdata_frame_update	0x80797da0	w0	x0	0	agl::TextureDataMgr::ApplyMoves	bool()	libs/include/agl/agl_TextureData.h:357

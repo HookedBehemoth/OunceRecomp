@@ -58,10 +58,6 @@ void hr_host_spine_ui_constants_swap(void *memory);
 void hr_host_spine_ui_glyphs_plot(void *texture, const void *picture, void *place, int missing, const void *style, const void *sizes, int character);
 int hr_host_spine_ui_glyphs_end_plots(void *texture);
 /* (the check) the texels that are plotted, at a row */
-void *hr_host_spine_terrain_view_frame_lock(void *scene);   /* what to hold for the next; null: the game has to do it */
-void hr_host_spine_terrain_view_frame(void *scene, uint32_t view);
-int hr_host_spine_terrain_view_update(float range_scale, void *view, void *scene, const void *eye);   /* -1: the game has to do it */
-int hr_host_spine_terrain_view_block(void *scene, uint32_t view, uint32_t all_copies);   /* 0: the game has to do it */
 void hr_host_spine_terrain_draw(void *drawable, uint32_t view, const void *args);
 void hr_host_spine_layer_item_invoke(void *delegate, void *step);
 void hr_host_spine_cube_face(void *scene, const void *event);

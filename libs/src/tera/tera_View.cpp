@@ -272,6 +272,26 @@ void Scene::WriteViewBlock(u32 viewIndex) {
     block.FlushCurrentCopy();
 }
 
+engine::PatchResult Scene::WriteViewFrameIfOwned(u32 viewIndex) {
+    if (!HasViewBlocks() || view_block_writer != nullptr) return engine::PatchResult::Continue;
+    nn::os::AcquireReadLock(&views_lock);
+    WriteViewBlock(viewIndex);
+    nn::os::ReleaseReadLock(&views_lock);
+    return engine::PatchResult::Replace;
+}
+
+engine::PatchResult Scene::RefreshViewIfOwned(u32 viewIndex, bool allCopies) {
+    if (view_block_writer != nullptr) return engine::PatchResult::Continue;
+    ViewRefresh(viewIndex, allCopies);
+    return engine::PatchResult::Replace;
+}
+
+engine::PatchResult DrawView::UpdateIfAllGround(f32 rangeScale, Scene& scene, const f32* pEye, engine::HookResult<bool>& result) {
+    if (!IsAllGround()) return engine::PatchResult::Continue;
+    result.value = Update(rangeScale, scene, pEye);
+    return engine::PatchResult::Replace;
+}
+
 
 namespace {
 

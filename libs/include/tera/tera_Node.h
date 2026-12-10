@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "engine/engine_Calls.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_TexData.h"
@@ -581,6 +582,9 @@ struct Scene {
     /// The frame's values of a view's block, and the whole block when it is out of date (f_8068eee0). The views' read lock is held
     bool HasViewBlocks() const;
     void WriteViewBlock(u32 viewIndex);
+    /// f_8068eee0's place: WriteViewBlock under the views' read lock when the scene has view blocks that libs writes;
+    /// else the game's function
+    GUEST_HOOK(tera_scene_view_frame_write) engine::PatchResult WriteViewFrameIfOwned(u32 viewIndex);
     u32 GetNodeCount() const { return level_ends[max_level]; }
 
     void RequestResource(Node& node, const Descriptor& desc);
@@ -622,6 +626,8 @@ struct Scene {
     void WaitForLoads(const Node& node);
     // Writes a view's block: both copies, or the current one
     void ViewRefresh(u32 viewIndex, bool allCopies);
+    /// ViewRefresh in the game's when libs writes the view blocks (no other writer); else the game's function
+    GUEST_HOOK(tera_scene_view_refresh) engine::PatchResult RefreshViewIfOwned(u32 viewIndex, bool allCopies);
 };
 static_assert(NN_OFFSETOF(Scene, offset_z) == 0x38);
 static_assert(NN_OFFSETOF(Scene, node_table) == 0x50);

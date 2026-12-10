@@ -410,6 +410,9 @@ struct DrawView {
     void Reset(Scene& scene);
     void Refresh(Scene& scene, const f32 eye[3], bool reset);
     bool Update(f32 rangeScale, Scene& scene, const f32 eye[3]);
+    /// Update in the game's when every stage is ground (the only class known); else the game's function
+    GUEST_HOOK(tera_view_update) engine::PatchResult UpdateIfAllGround(f32 rangeScale, Scene& scene, const f32* pEye,
+                                                                       engine::HookResult<bool>& result);
 };
 static_assert(NN_OFFSETOF(DrawView, last_eye) == 0xd0);
 static_assert(NN_OFFSETOF(DrawView, residency) == 0xe0);

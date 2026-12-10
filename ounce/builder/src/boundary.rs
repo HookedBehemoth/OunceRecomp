@@ -230,7 +230,8 @@ impl Decl {
         if method != Method::None {
             places.remove(0);
         }
-        let (result_regs, indirect) = result_registers(result.as_ref().map(|r| &r.1));
+        // (a hook's own result is its engine::PatchResult: the game function's is none unless a HookResult<T>& sets it)
+        let (result_regs, indirect) = result_registers(if kind == "hook" { None } else { result.as_ref().map(|r| &r.1) });
         Decl { kind: kind.into(), label: label.into(), symbol: symbol.into(), at, file, method, noexcept: false, params, result, places, stack, result_regs, indirect, address: 0, hook_result: None }
     }
 
@@ -1081,6 +1082,9 @@ mod tests {
         let e = patch_entry(&h[0]);
         assert!(e.contains("engine::HookResult<int> result;\n    if (hrhost::View(entry.Whole<std::type_identity_t<void *>>(0), result) == engine::PatchResult::Replace) {\n        entry.SetWhole<std::type_identity_t<int>>(result.value);\n        return;\n    }\n    hos_orig_t_view(pContext);"), "{e}");
         assert!(cpp(&h).contains("HRHOST_GAME_FN void hos_orig_t_view(struct GuestContext *);"));
+        // (a hook of a function without a result: the game's result is none, not the hook's own)
+        let v = parse_scan(&hook.replace("hookresult\tint\tint\t4\t4\t0\t0\n", ""), root).unwrap();
+        assert_eq!((v[0].result_regs.as_str(), v[0].indirect), ("none", false));
         let err = |t: &str| parse_scan(t, root).unwrap_err();
         // (a virtual member function: replaced, called by its qualified name; a call of one is refused)
         let v = parse_scan(&text.replace("\tplain\t", "\tvirtualconst\t"), root).unwrap();
