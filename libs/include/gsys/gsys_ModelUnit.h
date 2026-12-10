@@ -388,6 +388,8 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     u32 lodMask = 0;                          // +0x2f8
     u16 placementFlags = 0;                   // +0x2fc
     u8 pad2fe[2] = {};                        // +0x2fe
+    u8 hasTextures = 0;                       // +0x300: bit 0: a material has a texture of the scene's (as SetupUnit)
+    u8 pad301[7] = {};                        // +0x301
 
     static constexpr u8 Billboard_Model = 1;
 
@@ -409,7 +411,8 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
         return ppMaterials ? ppMaterials[index] : (pMaterials + index);
     }
 };
-static_assert(sizeof(ModelUnit) == 0x300);
+static_assert(sizeof(ModelUnit) == 0x308);   // scene_stages_init allocates 0x308 for model_unit_construct
+static_assert(NN_OFFSETOF(ModelUnit, hasTextures) == 0x300);
 static_assert(NN_OFFSETOF(ModelUnit, viewResult) == 0x00c);
 static_assert(NN_OFFSETOF(ModelUnit, cullFlags) == 0x010);
 static_assert(NN_OFFSETOF(ModelUnit, state) == 0x012);
