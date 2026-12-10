@@ -22,7 +22,7 @@ else
   error('Unsupported host system for libs/src/os: ' + host_machine.system())
 endif
 
-nn_lib = static_library('nn', files(
+nn_sources = files(
     'src/util/util_Arithmetic.cpp',
     'src/util/util_Matrix.cpp',
     'src/util/util_Hash.cpp',
@@ -452,8 +452,23 @@ nn_lib = static_library('nn', files(
     'src/tera/tera_StreamAlloc.cpp',
     'src/tera/tera_StreamLoad.cpp',
     'src/tera/tera_TileUpload.cpp',
-  ) + nn_os_platform_sources,
+  ) + nn_os_platform_sources
+
+nn_lib = static_library('nn', nn_sources,
   cpp_args: nn_cpp_args,
+  include_directories: nn_inc,
+  implicit_include_directories: false,
+  pic: true,
+  build_by_default: false)
+
+# A coverage build's libs (ounce build --coverage links it instead of libnn.a; docs/ports.md#coverage): the same
+# sources with clang's profile counters, a byte a region that its first run sets. The front end places them before
+# inlining, so a function inlined into every caller is still counted under its own name. hrhost/coverage.cpp writes
+# them out
+coverage_args = ['-fprofile-instr-generate', '-mllvm', '-enable-single-byte-coverage=true',
+                 '-mllvm', '-enable-value-profiling=false']
+nn_cov_lib = static_library('nn_cov', nn_sources,
+  cpp_args: nn_cpp_args + coverage_args,
   include_directories: nn_inc,
   implicit_include_directories: false,
   pic: true,

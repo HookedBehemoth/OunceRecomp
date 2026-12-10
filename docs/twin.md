@@ -163,6 +163,8 @@ executable +0x...`): `addr2line -f -e <the game's executable> <offset>` names th
 libs'. It exits 1 when a sample differs or fails. `ounce run oot --build work/oot-twin/game --set debug.twin=...`
 runs it as any run.
 
+Which replaced functions the twin runs sampled, and which ports no test runs at all: [coverage](ports.md#coverage-the-ports-the-tests-run).
+
 `cargo test -p ounce-tests twin::` checks the harness without the game: a fixture forks, runs a "game" function and a
 "port" over a protected buffer, and must find the field a wrong port writes differently, a wrong result, a port that
 calls the OS, a page freed on one side only, a write to memory shared with the GPU that the game's body does not make,

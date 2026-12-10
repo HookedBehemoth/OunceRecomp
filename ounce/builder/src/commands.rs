@@ -4,13 +4,13 @@
 use crate::{config, fail};
 use ounce_core::config::Config;
 use ounce_core::games::{self, Game};
-use ounce_core::layout::Layout;
+use ounce_core::layout::{Kind, Layout};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 /// The checkout, the game named by the first argument, and the arguments after it.
-fn game_args<'a>(cmd: &str, args: &'a [String]) -> (Layout, Game, &'a [String]) {
+pub(crate) fn game_args<'a>(cmd: &str, args: &'a [String]) -> (Layout, Game, &'a [String]) {
     let root = games::root().unwrap_or_else(|e| fail(e));
     let Some(name) = args.first().filter(|a| !a.starts_with('-')) else {
         fail(format!("{cmd} <game>: the games are {}", games::list(&root).join(", ")))
@@ -69,6 +69,23 @@ pub const MODULE_TARGET: &str = "hrhost/hookshot_hrhost.so";
 pub const MODULE_STATIC_TARGET: &str = "hrhost/libhrhost.a";
 /// a twin build's (docs/twin.md): its replace entries run the game's body against libs' port at a sampled call
 pub const MODULE_TWIN_TARGET: &str = "hrhost/libhrhost_twin.a";
+/// a coverage build's (docs/ports.md#coverage): libs and hrhost with clang's profile counters, and hrhost's writer of them
+pub const MODULE_COVERAGE_TARGET: &str = "hrhost/libhrhost_cov.a";
+pub const NN_COVERAGE_TARGET: &str = "libs/libnn_cov.a";
+/// the symbol of hrhost/coverage.cpp that a coverage build's link asks for, so that its writer is linked
+const COVERAGE_WRITER: &str = "hos_coverage";
+
+/// clang's profile runtime (compiler-rt's), whose buffer writer hrhost/coverage.cpp calls: from the clang that compiles
+/// libs (renderer/meson/clang.ini), so that its counters' format is the runtime's
+fn profile_runtime() -> PathBuf {
+    let out = Command::new("clang++").arg("-print-runtime-dir").output().unwrap_or_else(|e| fail(format!("clang++ -print-runtime-dir: {e}")));
+    let dir = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+    // (the per-target folder's name, else the older lib/linux/ one's)
+    let old = dir.parent().map(|d| d.join("linux/libclang_rt.profile-x86_64.a"));
+    [Some(dir.join("libclang_rt.profile.a")), old].into_iter().flatten().find(|p| p.is_file()).unwrap_or_else(|| {
+        fail(format!("no clang profile runtime (libclang_rt.profile.a) in {}: a coverage build needs compiler-rt's", dir.display()))
+    })
+}
 
 /// The Vulkan headers the renderer is built with against the sysroot (where the system's /usr/include cannot be on
 /// the path): the cache folder's `appimage/Vulkan-Headers-<version>`, fetched once (outside the sources: Meson takes no
@@ -99,10 +116,19 @@ pub fn vulkan_headers(cache_dir: &Path, log: &Path) -> PathBuf {
 /// `meson setup` runs when the folder has no build.ninja yet, or again (--reconfigure) when these options changed
 /// (`ounce-options.txt`): every checkout's first build after this change reconfigures and rebuilds it. On Windows: the
 /// Vulkan SDK's headers (VULKAN_SDK). Returns ounce_renderer.so (.dll), and hookshot_hrhost.so when `spine` asks for it
-/// (the same build: its options and its C++ library; not on Windows); a twin build's (layout.twin) is libhrhost_twin.a.
+/// (the same build: its options and its C++ library; not on Windows); a twin build's is libhrhost_twin.a, a coverage
+/// build's libhrhost_cov.a and libnn_cov.a with clang's profile runtime.
 fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, spine: bool) -> (PathBuf, Vec<String>) {
-    let module = if layout.twin { MODULE_TWIN_TARGET } else { MODULE_STATIC_TARGET };
+    let module = match layout.kind {
+        Kind::Normal => MODULE_STATIC_TARGET,
+        Kind::Twin => MODULE_TWIN_TARGET,
+        Kind::Coverage => MODULE_COVERAGE_TARGET,
+    };
+    let nn = if layout.kind == Kind::Coverage { NN_COVERAGE_TARGET } else { "libs/libnn.a" };
     let spine = spine && !cfg!(windows);
+    if layout.kind != Kind::Normal && !spine {
+        fail("build: a twin or coverage build is of hrhost's libs: the game has no spine (game.toml), or this is Windows");
+    }
     // (a release ships it built: no Meson, Ninja or C++ compiler on a player's PC)
     let prebuilt = layout.root.join(PREBUILT_RENDERER);
     if prebuilt.is_file() {
@@ -169,7 +195,7 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
     let mut static_libs: Vec<String> = renderer_targets.iter().map(|t| dir.join(t).to_string_lossy().into_owned()).collect();
     let mut ninja_targets: Vec<&str> = renderer_targets.to_vec();
     ninja_targets.push("libs/libounce.a");
-    ninja_targets.push("libs/libnn.a");
+    ninja_targets.push(nn);
     if spine {
         ninja_targets.push(module);
     }
@@ -180,7 +206,11 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
         static_libs.push(dir.join(module).to_string_lossy().into_owned());
     }
     static_libs.push(dir.join("libs/libounce.a").to_string_lossy().into_owned());
-    static_libs.push(dir.join("libs/libnn.a").to_string_lossy().into_owned());
+    static_libs.push(dir.join(nn).to_string_lossy().into_owned());
+    if layout.kind == Kind::Coverage {
+        static_libs.push(profile_runtime().to_string_lossy().into_owned());
+        static_libs.push(format!("--undefined={COVERAGE_WRITER}"));
+    }
     if let Some(cxx) = cxx_dir {
         static_libs.push(cxx.join("lib/libc++.a").to_string_lossy().into_owned());
         static_libs.push(cxx.join("lib/libc++abi.a").to_string_lossy().into_owned());
@@ -206,15 +236,16 @@ pub fn build(args: &[String]) {
             "--dump" => dump = Some(val()),
             "--quality" => pass.extend(["--quality".into(), val()]),
             "--gen-parts" | "--progress" | "--shaders" => pass.push(a.clone()),
-            "--twin" => layout.twin = true,
+            "--twin" => layout.kind = Kind::Twin,
+            "--coverage" => layout.kind = Kind::Coverage,
             _ => fail(format!("build: what is {a}? (ounce help)")),
         }
     }
     if out.is_some() != dump.is_some() {
         fail("build: --out and --dump go together (a player's game folder made from a dump)");
     }
-    if layout.twin && out.is_some() {
-        fail("build: --twin is the checkout's twin build (work/<game>-twin/), not a player's game folder");
+    if layout.kind != Kind::Normal && out.is_some() {
+        fail("build: --twin and --coverage are the checkout's builds beside the normal one (work/<game>-twin/, -coverage/), not a player's game folder");
     }
     // (a missing dump stops the build before anything runs)
     let exefs = if dump.is_none() { Some(config.dump(&game.name).unwrap_or_else(|e| fail(e)).join("exefs")) } else { None };
@@ -281,7 +312,7 @@ pub fn build(args: &[String]) {
 /// hrhost/weak_undefined_allowed.txt lists it
 #[cfg(not(windows))]
 fn weak_check(layout: &Layout, static_libs: &[String], map: &Path, exe: &Path, log: &Path) {
-    let Some(libs) = static_libs.iter().find(|l| l.ends_with("libs/libnn.a")) else { return };
+    let Some(libs) = static_libs.iter().find(|l| l.ends_with("libs/libnn.a") || l.ends_with(NN_COVERAGE_TARGET)) else { return };
     let venv = std::env::var_os("OUNCE_VENV").map(PathBuf::from).unwrap_or_else(|| layout.root.join("work/venv"));
     let py = venv.join("bin/python");
     let mut c = Command::new(if py.is_file() { py } else { PathBuf::from("python3") });
@@ -319,7 +350,8 @@ pub fn run(args: &[String]) {
             "--saves" => o.saves = Some(PathBuf::from(val())),
             "--superluminal" => o.superluminal = Some(PathBuf::from(val())),
             "--core" => o.core = true,
-            "--twin" => layout.twin = true,
+            "--twin" => layout.kind = Kind::Twin,
+            "--coverage" => layout.kind = Kind::Coverage,
             _ => fail(format!("run: what is {a}? (ounce help)")),
         }
     }
@@ -428,7 +460,7 @@ pub fn test(args: &[String]) {
 
 /// A smoke test's run: headless, its length, its settings (`{golden}` its golden folder `gd`), its scenario and saves,
 /// then `set`
-fn test_options(game: &Game, name: &str, t: &games::Test, gd: &Path, set: &[(String, String)], run_name: String, core: bool) -> ounce_core::run::Options {
+pub(crate) fn test_options(game: &Game, name: &str, t: &games::Test, gd: &Path, set: &[(String, String)], run_name: String, core: bool) -> ounce_core::run::Options {
     let gds = gd.to_string_lossy();
     // (every test takes the GPU's timestamps, for the verdict's gpu_ms)
     let mut settings: Vec<(String, String)> = vec![("debug.gputime".into(), "1".into())];
@@ -459,7 +491,7 @@ fn test_options(game: &Game, name: &str, t: &games::Test, gd: &Path, set: &[(Str
 /// in the run folder's twin.txt. Exits 1 when a sample differs or fails (rounding alone does not)
 pub fn twin(args: &[String]) {
     let (mut layout, game, rest) = game_args("twin", args);
-    layout.twin = true;
+    layout.kind = Kind::Twin;
     let config = config();
     let (mut name, mut only, mut samples, mut seconds, mut set) = (game.default_tests.first().cloned(), "*".to_string(), None::<u32>, None::<u64>, Vec::new());
     let mut it = rest.iter();

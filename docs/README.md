@@ -26,8 +26,8 @@ new to the code.
 - [Write a patch](patches.md): run host code at a guest instruction or replace a function.
 - [The typed boundary](boundary.md): game functions called from libs and hrhost through annotated C++ declarations.
 - [Twin runs](twin.md): the game's body of a replaced function against libs' port, from the same state at a sampled call.
-- [The ports map and the vtable checks](ports.md): which game functions libs ports, and the image's facts about the
-  vtables and the class sizes libs mirrors.
+- [The ports map, the vtable checks and coverage](ports.md): which game functions libs ports, the image's facts about
+  the vtables and the class sizes libs mirrors, and which ports the tests run and the twin runs compare.
 - [Build and iterate on the lifter](lifter-build.md): lift or build, caching, inspection and checks.
 - [Pessimizations and constraints](lifter-costs.md): known costs and the rules that keep the output correct.
 - [Open lifter work](lifter-open-work.md): the queue of output improvements.

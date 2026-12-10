@@ -7,6 +7,7 @@
 //! work/<game>/build.log     the last build's log
 //! work/<game>/runs/<name>/  one run: log.txt, stdout.txt, timeline.txt, shots/, user/
 //! work/<game>-twin/          a twin build's (`ounce build <game> --twin`, docs/twin.md): game/, lift/, obj/, runs/
+//! work/<game>-coverage/      a coverage build's (`ounce build <game> --coverage`, docs/ports.md#coverage), the same
 //! work/renderer/            the renderer's Meson build, shared by the games (it is the same for each)
 //! ```
 //!
@@ -20,16 +21,26 @@
 use crate::config::Config;
 use std::path::PathBuf;
 
+/// Which of a checkout's builds of a game: the normal one, or one beside it with its own folders
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Kind {
+    #[default]
+    Normal,
+    /// a twin build (docs/twin.md): work/<game>-twin/
+    Twin,
+    /// a coverage build (docs/ports.md#coverage): work/<game>-coverage/
+    Coverage,
+}
+
 pub struct Layout {
     pub root: PathBuf,
     pub game: String,
-    /// a twin build's folders (docs/twin.md): work/<game>-twin/
-    pub twin: bool,
+    pub kind: Kind,
 }
 
 impl Layout {
     pub fn new(root: PathBuf, game: &str) -> Layout {
-        Layout { root, game: game.to_string(), twin: false }
+        Layout { root, game: game.to_string(), kind: Kind::Normal }
     }
 
     /// A checkout's work/, or for a release (its sources in a read-only folder, no .git) the cache folder's work/
@@ -44,7 +55,11 @@ impl Layout {
     }
 
     pub fn work(&self) -> PathBuf {
-        self.work_base().join(if self.twin { format!("{}-twin", self.game) } else { self.game.clone() })
+        self.work_base().join(match self.kind {
+            Kind::Normal => self.game.clone(),
+            Kind::Twin => format!("{}-twin", self.game),
+            Kind::Coverage => format!("{}-coverage", self.game),
+        })
     }
 
     pub fn game_dir(&self) -> PathBuf {

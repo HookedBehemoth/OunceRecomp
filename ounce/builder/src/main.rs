@@ -14,6 +14,7 @@ mod cache;
 mod checks;
 mod commands;
 mod compile;
+mod coverage;
 mod crash;
 mod dump;
 mod elf;
@@ -57,14 +58,16 @@ use std::time::Instant;
 const LLVM_MAJOR: u32 = 23;
 
 const HELP: &str = "ounce <command> ...
-  build <game> [-j N] [--gen-parts] [--shaders] [--twin]
+  build <game> [-j N] [--gen-parts] [--shaders] [--twin | --coverage]
                                          the game's build into work/<game>/ (game/, lift/, obj/, build.log);
                                          --shaders: its shader pack and caches too, as a player's folder has;
                                          --twin: the twin build into work/<game>-twin/ (docs/twin.md)
+                                         --coverage: libs with profile counters into work/<game>-coverage/
+                                         (docs/ports.md#coverage)
   build <game> --out <dir> --dump <file.nup|folder> [--quality fast|high]
                                          a portable player's game folder made from a dump
   run <game> [--headless] [--seconds N] [--record R | --replay R] [--bench N] [--shots N] [--name N]
-            [--build <game folder>] [--like <run folder>] [--saves <folder>] [--set key=value]... [--superluminal <capture>] [--core] [--twin]
+            [--build <game folder>] [--like <run folder>] [--saves <folder>] [--set key=value]... [--superluminal <capture>] [--core] [--twin | --coverage]
                                          the game from its build (or a player's game folder, with its romfs/); runs
                                          write work/<game>/runs/<name>/; --set gives a setting for this run
                                          (e.g. fs.overlay=<folder>; the game's --list-settings lists them);
@@ -74,11 +77,16 @@ const HELP: &str = "ounce <command> ...
                                          --core: keep the system's core dump of a crash (off: the game ends at
                                          once); a crash writes the run folder's crash.txt either way;
                                          --twin: the twin build's (ounce build --twin), its runs in work/<game>-twin/
+                                         (--coverage: the coverage build's, in work/<game>-coverage/)
   twin <game> [--name T] [--only <label>[,<label>...]] [--samples N] [--seconds N] [--set key=value]...
                                          twin runs (docs/twin.md): test T's scene from the twin build, the game's
                                          bodies of the replaced functions (--only: labels, a trailing * a prefix;
                                          default all) against libs' ports at sampled calls; a line a function and
                                          the differences, in the run folder's twin.txt; exits 1 on a difference
+  coverage <game> [--name T]... [--no-run] [--twin <report or folder>]...
+                                         which ports the smoke tests run (docs/ports.md#coverage): each test (default
+                                         all) from the coverage build, joined with ports.tsv and the twin runs'
+                                         reports (default the twin build's runs); in work/<game>-coverage/coverage.txt
   test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--core] [--run <folder>] [--set key=value]...
                                          a smoke test of games/<game>/tests.toml (without --name: its default ones):
                                          a short headless run against the golden runs, then a verdict
@@ -100,7 +108,7 @@ const HELP: &str = "ounce <command> ...
                                          limits.cache_days, limits.run_free_mem_gb,
                                          limits.build_mem)
   tool ...                               the low-level commands (ounce tool help)
-build, run, test, twin, verify, profile and tool also take:
+build, run, test, twin, coverage, verify, profile and tool also take:
   --exclusive                            one build or game run at a time on this PC: waits for the others (a child
                                          ounce of the one holding it goes on); never wrap ounce in flock
   --mem <size>                           runs in a systemd user scope capped at <size> (MemoryMax, no swap); an
@@ -230,8 +238,8 @@ fn exclusive_flags(argv: &mut Vec<String>) {
     if !(exclusive || mem.is_some()) {
         return;
     }
-    if !matches!(cmd, "build" | "run" | "test" | "twin" | "profile" | "tool") {
-        fail(format!("{cmd}: --exclusive and --mem go with build, run, test, twin, profile and tool"));
+    if !matches!(cmd, "build" | "run" | "test" | "twin" | "coverage" | "profile" | "tool") {
+        fail(format!("{cmd}: --exclusive and --mem go with build, run, test, twin, coverage, profile and tool"));
     }
     if mem.is_none() && exclusive && matches!(cmd, "build" | "tool") {
         mem = config().build_mem();
@@ -253,6 +261,7 @@ fn main() {
         Some("run") => commands::run(&argv[1..]),
         Some("test") => commands::test(&argv[1..]),
         Some("twin") => commands::twin(&argv[1..]),
+        Some("coverage") => coverage::command(&argv[1..]),
         Some("verify") => verify::command(&argv[1..]),
         Some("profile") => profile::command(&argv[1..]),
         Some("probe") => probe::command(),

@@ -64,6 +64,15 @@ hrhost_twin_lib = static_library('hrhost_twin', hrhost_base_sources + [guest_cal
   dependencies: [nn_dep],
   build_by_default: false)
 
+# A coverage build's hrhost (ounce build --coverage; docs/ports.md#coverage): the same sources with libs' profile
+# counters (coverage_args), and coverage.cpp, which writes the counters into the run folder
+hrhost_cov_lib = static_library('hrhost_cov', hrhost_sources + files('coverage.cpp'),
+  cpp_args: hrhost_cpp_args + ['-DHR_HOST_STATIC'] + coverage_args,
+  include_directories: hrhost_incs,
+  implicit_include_directories: false,
+  dependencies: [nn_dep],
+  build_by_default: false)
+
 hrhost_linked = shared_module('hookshot_hrhost_linked', hrhost_sources,
   cpp_args: hrhost_cpp_args + ['-DHOS_IMAGE_IMPORT'],
   include_directories: hrhost_incs,

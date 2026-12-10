@@ -1,7 +1,8 @@
-# The ports map and the vtable checks
+# The ports map, the vtable checks and coverage
 
 libs ports the game's functions. Two generated tables record what is ported and what the game's image says about the
-classes libs mirrors. Both are committed and checked by the libs lint (`meson test -C build/zoo --suite libs`).
+classes libs mirrors. Both are committed and checked by the libs lint (`meson test -C build/zoo --suite libs`). A
+coverage build says which ports the tests run ([Coverage](#coverage-the-ports-the-tests-run)).
 
 ## The ports map: `games/oot/ports.tsv`
 
@@ -85,3 +86,46 @@ only what the image proves.
 
 `tools/boundary/test_tools.py` tests both tools (`meson test --suite libs boundary_tools`). The size prover's
 test needs capstone: `work/venv/bin/python -I tools/boundary/test_tools.py`.
+
+## Coverage: the ports the tests run
+
+The ports map says what libs ports; the coverage build says which of those ports the smoke tests run, and the twin
+runs' reports which of them were compared with the game's body ([twin runs](twin.md)).
+
+~~~sh
+ounce build oot --coverage --exclusive
+ounce coverage oot --exclusive
+~~~
+
+`ounce build oot --coverage` builds into `work/oot-coverage/` (`game/`, `lift/`, `obj/`, `runs/`) beside the normal
+build, which it leaves alone. Its libs and hrhost are `libnn_cov.a` and `libhrhost_cov.a`: the same sources, compiled
+with clang's profile counters (`-fprofile-instr-generate`, a byte a region that its first run sets). The compiler's front
+end places the counters before inlining, so a function inlined into every caller is still counted under its own name.
+`hrhost/coverage.cpp` writes them into the run folder as `coverage.profraw` every two seconds and at exit (`ounce run`
+ends a run with a signal, so clang's own writer at exit would never run). The counters cost no frame time that a test
+shows: kokiri reaches the same presents in its 40 s as the normal build does.
+
+`ounce coverage oot` runs every test of `games/oot/tests.toml` (`--name T`, repeatable, for some) from the coverage
+build, in run folders `coverage-<test>`, with the test's settings, scenario and saves. It reads each run's counters
+(`llvm-profdata merge --text`, names by `llvm-cxxfilt`) and joins them by name with `ports.tsv`, and the replaced
+functions by label with the twin runs' reports: by default those of the twin build's runs
+(`work/oot-twin/runs/twin-<test>/twin.txt`, which `ounce twin` writes), or `--twin <report or folder>`.
+`--no-run` reports on the last runs again. It writes `work/oot-coverage/coverage.txt` (the summary, the ports by
+subsystem, the replaced functions that run and no twin run sampled, the ports no test runs by file) and `coverage.tsv`
+(a row a port of `ports.tsv`, with `linked`, `tests` and `twin` columns). What a port is:
+
+| Class | Means |
+|---|---|
+| run by a test | a counter of the function was set in at least one test's run; `tests` names them |
+| never run | the executable has its body, and no test calls it |
+| not in the build | nothing calls it: no lifted function of the game and no function of libs that the link keeps, so the link drops it (a replace entry whose game callers are all replaced by ports that do not call it, a cited port libs never calls), or an inline function never used. The game never runs it, whatever the tests do |
+| twin `same`, `rounding`, `differs`, `failed` | a replace entry's samples, summed over the reports: `differs` when one sample differed; `failed` when every sample failed (no verdict) |
+| twin `not sampled` | a replace entry no report names: no twin run called it |
+| twin `-` | a cited port with no replace entry of its own: compared only as part of a replaced function that calls it |
+
+A name is matched as `ports.tsv` writes it: qualified, without parameters, template arguments or an anonymous
+namespace. Overloads are one name, so one that ran counts for all. A run that crashed, or whose scenario did not reach
+its end, is named in the summary: its coverage stops short of the test's.
+
+It needs compiler-rt's profile runtime (`libclang_rt.profile.a`, from `clang++ -print-runtime-dir`) of the clang that
+compiles libs, and `llvm-profdata` and `llvm-cxxfilt` of the same LLVM.
