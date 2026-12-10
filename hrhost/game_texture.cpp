@@ -57,9 +57,4 @@ extern "C" __attribute__((visibility("default"))) void* hr_host_spine_texres_req
     return result.pTexture;
 }
 
-// ---- agl::TextureDataMgr ----
-namespace {
-agl::TextureDataMgr& Mgr(void* pMgr) { return *static_cast<agl::TextureDataMgr*>(pMgr); }
-}  // namespace
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_texdata_destruct(void* mgr) { Mgr(mgr).~TextureDataMgr(); }
 

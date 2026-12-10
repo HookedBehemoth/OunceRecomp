@@ -22,6 +22,3 @@
 
 #define SPINE_ENTRY extern "C" __attribute__((visibility("default")))
 
-SPINE_ENTRY void hr_host_spine_exposure_read(void* analyzer, uint32_t flags, const void* player) {
-    static_cast<gsys::SceneShadingAnalyzer*>(analyzer)->Update(flags, *static_cast<const gsys::EnvPlayer*>(player));
-}

@@ -457,21 +457,7 @@ PATCH_FUNC(0x812abd60, word(0xd503237f), body(0xf8b3090607d1df3e), aapcs, w0, vf
     nvn_pool_role_end();
     return r;
 }
-PATCH_FUNC(0x80f6bcb0, word(0xd503237f), body(0xabb831dd86407219), aapcs, w0, vfx_runtime_mgr_init, as(x0, mgr), as(x1, info)) {
-    static volatile int32_t n;
-    count_call(&n, "vfx_runtime_mgr_init");
-    return (uint32_t)hr_host_spine_vfx_runtime_mgr_init(GP(mgr), GP(info));
-}
-/* gsys' callback registration (f_8087a760): the host takes the objects over and builds the system's lists */
-PATCH_FUNC(0x8087a760, word(0xd503237f), body(0x6e20b53be36dc43f), aapcs, none, vfx_system_register_callbacks,
-           as(x0, system), as(x1, objects), as(x2, count)) {
-    hr_host_spine_vfx_system_register_callbacks(GP(system), GP(objects), count);
-}
 
-PATCH_FUNC(0x812772a0, word(0xd503237f), body(0xd80f93084239696e), aapcs, none, vfx_runtime_mgr_set_factory, as(x0, mgr),
-           as(x1, factory)) {
-    hr_host_spine_vfx_runtime_mgr_set_factory(GP(mgr), GP(factory));
-}
 
 /* ---- the node's parts 9, 0xa and 0xf of job_scheduler, in its order, with nothing between them: their bits are taken out of the node's
    word (w23) before the game tests it, and libs runs them where the last one is tested. The game keeps its own state and goes on after it */

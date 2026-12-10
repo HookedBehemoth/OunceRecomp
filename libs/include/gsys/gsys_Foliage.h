@@ -1658,6 +1658,8 @@ struct FoliageCullContext {
     // cull_frame_begin: the frame's start of the scene, the mesh lists and the views the cull has (with their blocks)
     void BeginFrame(const FoliageSystem& system, const FrameTimer& timer, sead::Random& random,
                     const ModelView* pCullViews, s32 cullViewCount);
+    // cull_frame_begin as the game calls it: the foliage system, the frame timer and the random the game's own
+    GUEST_REPLACE(cull_frame_begin) void BeginFrame(const ModelView* pCullViews, s32 cullViewCount);
 };
 static_assert(NN_OFFSETOF(FoliageCullContext, ctxFlags) == 0x118);
 static_assert(NN_OFFSETOF(FoliageCullContext, pDrawViews) == 0x290);

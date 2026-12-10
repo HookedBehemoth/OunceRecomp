@@ -54,6 +54,8 @@ TextureDataMgr::~TextureDataMgr() {
     DestroyPoolContext(pool);
 }
 
+void TextureDataMgr::Finalize() { this->~TextureDataMgr(); }
+
 void TextureDataMgr::InitializeHeap(const TextureDataMgrArg& arg) {
     const ScopedLock scopedLock(mutex);
     mgrFlags |= Flag_Initialized;

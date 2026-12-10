@@ -63,10 +63,6 @@ PATCH_AT(0x83ad4744, word(0x972bc557), instead, x0, spine_texres_request_83ad474
    manager's functions the game's code still calls is replaced whole; the ones only these call are reached by nothing. Its
    heap compacts on its Compaction thread (libs: agl_HeapCompaction.cpp), the update sending the thread its message; the
    frame update rebinds the textures it moved. ---- */
-/* texdata_mgr_destruct(mgr) */
-PATCH_FUNC(0x83537220, word(0xd503237f), body(0xe01e8359790738d9), aapcs, none, spine_texdata_destruct, as(x0, mgr)) {
-    hr_host_spine_texdata_destruct(GP(mgr));
-}
 
 /* ---- aglTextureDataMgr::CompactibleHeap: libs (libs/src/agl/agl_CompactibleHeap.cpp, agl_HeapCompaction.cpp). Its making,
    its virtual functions (every instance's table is the class's), its blocks' address tables and lookups, its compaction

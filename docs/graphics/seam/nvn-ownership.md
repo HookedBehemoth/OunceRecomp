@@ -75,14 +75,14 @@ Done: `frame_wait_present_acquire`, `frame_queue_present`, the window's re-creat
 
 ### D. View, environment and light blocks
 - **Done:** the per-view and environment blocks (`frame_spine_blocks.c`), the depth grid, light visibility and exposure
-  read-backs (`frame_spine_read.c`).
+  read-backs (libs' functions, `GUEST_REPLACE`).
 - **Left:** the blocks' making (`ubo_view_env_blocks_create`, `view_frustum_cluster_init`), `f_807ce630`, the depth
   picks (`gpu_result_block_b_read`) and some untraced virtuals.
 - **Game logic:** the environment values come in from the world manager; that update stays with the game for now.
   **Test:** block bytes against the game's, in frozen scenes; underground, rain, night.
 
 ### E. Foliage and the GPU cull lists
-- **Done:** the frame (`cull_frame_begin` → `FoliageCullContext::BeginFrame`, `games/oot/patches/frame_spine_foliage.c`):
+- **Done:** the frame (`cull_frame_begin` → `FoliageCullContext::BeginFrame`, a `GUEST_REPLACE`):
   lists, gather, reset, context blocks, the grass cut, and the dispatches.
 - **Still the game's:** the kinds' **draws** (14 functions like `foliage_blade_draw`, 2,853; plus `f_801a7a60` 1,625),
   and the load (`vegetation_res_lists_load` 12,394, `cull_scene_blocks_init` 1,287), with the parameter and task blocks

@@ -211,6 +211,11 @@ void FoliageScene::BeginFrame(const FoliageSystem& system, sead::Random& random)
     if (gather.cutItemCounts[gather.cutItemBuffer < 2 ? gather.cutItemBuffer : 0u] != 0) pCutReceiver->hasCutItems = 1;
 }
 
+void FoliageCullContext::BeginFrame(const ModelView* pCullViews, s32 cullViewCount) {
+    BeginFrame(*s_pFoliageSystem, *static_cast<const FrameTimer*>(hr_pFrameTimer), *static_cast<sead::Random*>(hr_pRandom),
+               pCullViews, cullViewCount);
+}
+
 void FoliageCullContext::BeginFrame(const FoliageSystem& system, const FrameTimer& timer, sead::Random& random,
                                     const ModelView* pCullViews, s32 cullViewCount) {
     nn::util::CopyMemory(&ctxArg, &system.ctxArg, FoliageCtxArgSize);

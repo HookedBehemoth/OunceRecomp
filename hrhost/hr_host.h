@@ -58,9 +58,6 @@ void hr_host_spine_ui_glyphs_plot(void *texture, const void *picture, void *plac
 int hr_host_spine_ui_glyphs_end_plots(void *texture);
 /* (the check) the texels that are plotted, at a row */
 void hr_host_spine_gfx_pool_init(void *pool, void *device, const void *info);
-int32_t hr_host_spine_vfx_runtime_mgr_init(void *mgr, const void *info);
-void hr_host_spine_vfx_runtime_mgr_set_factory(void *mgr, void *factory);
-void hr_host_spine_vfx_system_register_callbacks(void *system, void *objects, uint64_t count);
 int32_t hr_host_spine_vfx_system_entry_resource(void *system, const void *data, int32_t id, const char *name, uint64_t name_len,
                                                   uint64_t user_data);
 uint32_t hr_host_spine_vfx_handle_is_alive(const void *handle);
@@ -70,7 +67,6 @@ void hr_host_spine_frame(int64_t present);   /* (each present: spine_calls.cpp) 
 /* (the texture manager: game_texture.cpp) */
 void *hr_host_spine_texres_request(void *mgr, const void *req, uint32_t flags, uint32_t *status);
 /* agl::TextureDataMgr (libs/src/agl/agl_TextureData.cpp, agl_TextureReplace.cpp, agl_TextureDataMgrInit.cpp) */
-void hr_host_spine_texdata_destruct(void *mgr);
 /* aglTextureDataMgr::CompactibleHeap (hrhost/game_texture.cpp) */
 typedef struct {   /* (agl::DynamicTexturePlaces::Counts) */
     uint64_t allocations, placed, slots_made, evicted, outside, parked, given_again, released, stolen;
@@ -82,8 +78,6 @@ void hr_host_spine_texture_places(hr_texture_places *out);
 /* (the submits: spine_submit.cpp) */
 void hr_host_spine_submit_counts(uint32_t counts[12]);   /* (agl::SubmitCounts) */
 void hr_host_spine_window_init_buffers(void *window, void *heap);
-void hr_host_spine_exposure_read(void *analyzer, uint32_t flags, const void *player);
-void hr_host_spine_foliage_frame_begin(void *context, const void *views, int32_t count);
 void hr_host_spine_fluid(void *fluid, const void *scene, const void *view, void *random);
 void hr_host_spine_render_job(void *queue, void *holder, void *pool, const void *key, void *pass, const void *range,
                               void *inline_arg);

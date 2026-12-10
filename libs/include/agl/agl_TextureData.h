@@ -325,6 +325,9 @@ struct TextureDataMgr {
 
     TextureDataMgr();
     ~TextureDataMgr();
+    /// The manager ended in place, as the game's code ends it (its destructor, texdata_mgr_destruct): shut down when
+    /// initialized, its mutexes and its pool's context let go
+    GUEST_REPLACE(texdata_mgr_destruct) void Finalize();
 
     TexData* Find(const char* pName);
     /// The texture of the key, without a reference

@@ -142,7 +142,7 @@ void SceneShadingAnalyzer::UpdateLight(const RmScene& scene) {
     light.FlushCurrentCopy();
 }
 
-void SceneShadingAnalyzer::Update(u32 flags, const EnvPlayer& player) {
+void SceneShadingAnalyzer::Update(u32 flags) {
     if ((flags & 1) == 0) return;
 
     std::atomic_ref<u32> state(stateFlags);
@@ -159,7 +159,7 @@ void SceneShadingAnalyzer::Update(u32 flags, const EnvPlayer& player) {
         skipsUpdate = 0;
         return;
     }
-    const RmScene& scene = *player.pScene;
+    const RmScene& scene = *s_pEnvPlayer->pScene;
     UpdateA(restarts);
     UpdateB(restarts || restarted);
     UpdateTint(scene);

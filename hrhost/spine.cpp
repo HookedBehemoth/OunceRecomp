@@ -1,13 +1,18 @@
 // The translated frame's entry points (docs/graphics/seam/frame-spine.md)
 #include <bit>
+#include <new>
 #include "agl/agl_JobWork.h"
 #include "hr_host.h"
 #include "spine_calls.h"
 #include "game_scene.h"
+#include "game_vfx.h"
 
 #include "agl/agl_Layer.h"
 #include "agl/agl_LayerList.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
+#include "gsys/gsys_EnvBlendType.h"
+#include "gsys/gsys_Foliage.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "gsys/gsys_VfxDraw.h"
@@ -91,35 +96,22 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_gfx_pool_in
     static_cast<nn::gfx::MemoryPool*>(pool)->Init(static_cast<const nn::gfx::Device*>(device),
                                                   *static_cast<const nn::gfx::MemoryPoolInfoData*>(info));
 }
-// The game's factories are objects of one vtable pointer: the standard one in the gsys manager (+0x2230, f_80f6b850),
-// given to RuntimeManager::Initialize, and gsys's own (f_80eeaac0), given to SetModuleFactory later (f_8087b4c0). Ours
-// DEVIATION(vfx-module-factories-replaced)
-// take their places (until the gsys manager's init is ported).
+// (hrhost/game_vfx.h)
 static_assert(sizeof(nn::vfx::DefaultModuleFactory) == 8);
 static_assert(sizeof(gsys::VfxModuleFactory) == 8);
-extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_vfx_runtime_mgr_init(void* mgr, const void* info) {
-    nn::vfx::RuntimeManagerInfo managerInfo = *static_cast<const nn::vfx::RuntimeManagerInfo*>(info);
-    if (managerInfo.pModuleFactory != nullptr) {
-        managerInfo.pModuleFactory =
-            std::construct_at(reinterpret_cast<nn::vfx::DefaultModuleFactory*>(managerInfo.pModuleFactory));
-    }
-    return static_cast<nn::vfx::RuntimeManager*>(mgr)->Initialize(managerInfo) ? 1 : 0;
+bool hrhost::InitVfxRuntime(nn::vfx::RuntimeManager& manager, const nn::vfx::RuntimeManagerInfo& info) {
+    nn::vfx::RuntimeManagerInfo managerInfo = info;
+    if (managerInfo.pModuleFactory != nullptr) managerInfo.pModuleFactory = new (managerInfo.pModuleFactory) nn::vfx::DefaultModuleFactory;
+    return manager.Initialize(managerInfo);
 }
-// The game's callback objects (gsys' one) become the host's, keeping what the game made in them; then the system's
-// lists of them are built
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_system_register_callbacks(void* system, void* objects,
-                                                                                                   uint64_t count) {
-    auto** ppObjects = static_cast<nn::vfx::CallbackObject**>(objects);
-    for (uint64_t i = 0; i < count; ++i) {
-        if (ppObjects[i] != nullptr) std::construct_at(reinterpret_cast<gsys::VfxSystemCallback*>(ppObjects[i]));
+void hrhost::RegisterVfxCallbacks(nn::vfx::System& system, nn::vfx::CallbackObject** ppObjects, u64 count) {
+    for (u64 i = 0; i < count; ++i) {
+        if (ppObjects[i] != nullptr) new (ppObjects[i]) gsys::VfxSystemCallback;
     }
-    static_cast<nn::vfx::System*>(system)->RegisterCallbackObjects(ppObjects, count);
+    system.RegisterCallbackObjects(ppObjects, count);
 }
-
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_runtime_mgr_set_factory(void* mgr, void* factory) {
-    nn::vfx::ModuleFactory* pFactory = nullptr;
-    if (factory != nullptr) pFactory = std::construct_at(static_cast<gsys::VfxModuleFactory*>(factory));
-    static_cast<nn::vfx::RuntimeManager*>(mgr)->SetModuleFactory(pFactory);
+void hrhost::SetVfxModuleFactory(nn::vfx::RuntimeManager& manager, nn::vfx::ModuleFactory* pFactory) {
+    manager.SetModuleFactory(pFactory != nullptr ? new (pFactory) gsys::VfxModuleFactory : nullptr);
 }
 extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_vfx_system_entry_resource(void* system, const void* data, int32_t id,
                                                                                                   const char* name, uint64_t name_len,
@@ -133,3 +125,23 @@ extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_vfx_syst
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_vfx_handle_is_alive(const void* handle) {
     return static_cast<const nn::vfx::EmitterSetHandle*>(handle)->IsAlive() ? 1u : 0u;
 }
+
+// ---- What the foliage's code asks of the game (here, not in a file of its own: an object of the archive no entry
+// pulls in would leave libs' weak versions linked)
+namespace gsys {
+
+bool GetGameDataBool(const NamedFlagTable& table, bool* pOut, u32 hash) {
+    u8 out = *pOut ? 1 : 0;
+    const bool found = (engine::game_data_bool(&table, &out, hash) & 1) != 0;
+    *pOut = out != 0;
+    return found;
+}
+const f32* GetEnvValue(const void* pValue) {
+    return &agl::utl::GetInheritedValue(static_cast<const WmGlobalParam*>(pValue), &WmGlobalParam::foliageValue,
+                                        &WmGlobalParam::ownFoliageValue, WmGlobalParamTypeId);
+}
+// DEVIATION(foliage-env-value-key)
+u64 GetCurrentEnvValueKey() { return 0; }   // (the one name is the game's: FindEnvValue)
+const void* FindEnvValue(const u64*) { return engine::wm_global_param(); }
+
+}  // namespace gsys

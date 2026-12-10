@@ -3,6 +3,7 @@
 
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_Parameter.h"
+#include "engine/engine_Boundary.h"
 #include "gsys/gsys_Env.h"
 #include "nn/util/util_MathTypes.h"
 
@@ -137,8 +138,9 @@ struct SceneShadingAnalyzer {
     u8 skipsUpdate = 0;                // +0x3b9: 1: the next update does nothing
     u8 reserved3ba[6] = {};
 
-    /// exposure_light_readback, each frame: the averages of the sums, the tint and the light
-    void Update(u32 flags, const EnvPlayer& player);
+    /// exposure_light_readback, each frame: the averages of the sums, the tint and the light (the scene s_pEnvPlayer's,
+    /// as the game's reads it)
+    GUEST_REPLACE(exposure_light_readback) void Update(u32 flags);
 
 private:
     void UpdateA(bool restarts);

@@ -284,7 +284,7 @@ address	label	how	symbol	file
 80355990	blocks_ssao_view	replace	gsys::Ssao::UpdateView	libs/include/gsys/gsys_Ssao.h
 80355d20	scene_white_balance_update	replace	gsys::EnvWhiteBalance::Update	libs/include/gsys/gsys_WhiteBalance.h
 80356530	-	citation	gsys::EnvBa0::UpdateFrame	libs/include/gsys/gsys_Env.h
-80357060	exposure_light_readback	citation	gsys::SceneShadingAnalyzer::Update	libs/include/gsys/gsys_SceneShadingAnalyzer.h
+80357060	exposure_light_readback	citation+replace	gsys::SceneShadingAnalyzer::Update	libs/include/gsys/gsys_SceneShadingAnalyzer.h
 80357ec0	-	citation	gsys::PhysicsWorld::Of	libs/include/gsys/gsys_Water.h
 80358820	-	citation	gsys::WaterVolumeItem::FindShapes	libs/include/gsys/gsys_Water.h
 8035a410	view_camera_set	citation	agl::env::CubeViewArray::SetViewCamera	libs/include/agl/agl_CubeMap.h
@@ -418,7 +418,7 @@ address	label	how	symbol	file
 80582be0	cull_grass_cut_dispatch	citation	gsys::FoliageCullContext::DispatchUnifiedDrawList	libs/include/gsys/gsys_Foliage.h
 80583d90	cull_pass_calls_c	citation	gsys::FoliageSystem::DispatchCulling	libs/include/gsys/gsys_Foliage.h
 80583e70	cull_dispatch_lists	citation	gsys::FoliageCullContext::DispatchImpostorMeshes	libs/include/gsys/gsys_Foliage.h
-805879e0	cull_frame_begin	citation	gsys::FoliageCullContext::BeginFrame	libs/include/gsys/gsys_Foliage.h
+805879e0	cull_frame_begin	citation+replace	gsys::FoliageCullContext::BeginFrame	libs/include/gsys/gsys_Foliage.h
 80587c80	vegetation_ctx_update	citation	gsys::FoliageCullContext::UpdateCtxBlocks	libs/include/gsys/gsys_Foliage.h
 805902c0	frame_present_submit	replace	agl::DisplayFrame::SubmitPresent	libs/include/agl/agl_DisplayFrame.h
 805aaac0	-	citation	game::GetStageName	libs/include/game/game_PrecomputedCulling.h
@@ -601,6 +601,7 @@ address	label	how	symbol	file
 8086e790	pass_cubemap_filter_caller	citation	gsys::Filter	libs/src/gsys/gsys_EnvCubeDraw.cpp
 80875f90	-	citation	nn::vfx::Module::Init	libs/include/nn/vfx/vfx_Renderer.h
 80876170	-	citation	gsys::VfxActorBone::VfxActorBone	libs/include/gsys/gsys_VfxBlurModule.h
+8087a760	vfx_system_register_callbacks	replace	hrhost::RegisterVfxCallbacks	hrhost/game_vfx.h
 8087b860	-	citation	nn::vfx::CalcPoolMemorySize	libs/include/nn/vfx/vfx_TemporaryBuffer.h
 8087b8b0	-	citation	nn::vfx::CoreRingBuffer::Init	libs/include/nn/vfx/vfx_TemporaryBuffer.h
 8087f9e0	-	citation	gsys::LightResource::Finalize	libs/src/gsys/gsys_VfxLightRenderer.cpp
@@ -742,6 +743,7 @@ address	label	how	symbol	file
 80f6a950	-	citation	ui2d::ConstantMemory::Init	libs/include/ui2d/ui2d_Constants.h
 80f6bbb0	-	citation	nn::vfx::StandardHeap::GetSize	libs/include/nn/vfx/vfx_StandardHeap.h
 80f6bbe0	-	citation	nn::vfx::StandardHeap::Initialize	libs/include/nn/vfx/vfx_StandardHeap.h
+80f6bcb0	vfx_runtime_mgr_init	replace	hrhost::InitVfxRuntime	hrhost/game_vfx.h
 80f6c580	agl_texture_heap_create	citation+replace	agl::TextureDataMgr::InitializeHeap	libs/include/agl/agl_TextureData.h
 80f6db80	texheap_calc_record_area_size	citation+replace	agl::CompactibleHeap::CalcRecordAreaSize	libs/include/agl/agl_CompactibleHeap.h
 80f6dcf0	texheap_compactible_create	citation+replace	agl::CompactibleHeap::Create	libs/include/agl/agl_CompactibleHeap.h
@@ -859,7 +861,8 @@ address	label	how	symbol	file
 812751a0	-	citation	nn::vfx::Resource::FindComputeShader	libs/include/nn/vfx/vfx_ResourceFile.h
 812752e0	-	citation	nn::vfx::Resource::FindTexture	libs/include/nn/vfx/vfx_ResourceFile.h
 812753e0	-	citation	nn::vfx::Resource::FindPrimitive	libs/include/nn/vfx/vfx_ResourceFile.h
-812772a0	-	citation	nn::vfx::RuntimeManager::SetModuleFactory	libs/include/nn/vfx/vfx_System.h
+812772a0	vfx_runtime_mgr_set_factory	replace	hrhost::SetVfxModuleFactory	hrhost/game_vfx.h
+812772a0	vfx_runtime_mgr_set_factory	citation	nn::vfx::RuntimeManager::SetModuleFactory	libs/include/nn/vfx/vfx_System.h
 81279ec0	-	citation	nn::vfx::ShaderFile::GetShader	libs/include/nn/vfx/vfx_ResourceFile.h
 8127bbb0	-	citation	nn::vfx::SpinModule::OnParticlePreCalc	libs/src/vfx/vfx_ParticleCalcModules.cpp
 8127c650	-	citation	nn::vfx::FadeInModule::OnInit	libs/src/vfx/vfx_StatefulModules.cpp
@@ -1249,6 +1252,7 @@ address	label	how	symbol	file
 83537030	texdata_release_memory	citation	agl::TextureDataUnit::ReleaseMemory	libs/include/agl/agl_TextureData.h
 83537100	texmem_take	citation+replace	agl::TextureMemory::Take	libs/include/agl/agl_TextureData.h
 83537190	-	citation	agl::detail::CopyDescription	libs/include/agl/agl_TextureData.h
+83537220	texdata_mgr_destruct	replace	agl::TextureDataMgr::Finalize	libs/include/agl/agl_TextureData.h
 83537290	texdata_shutdown	citation+replace	agl::TextureDataMgr::Shutdown	libs/include/agl/agl_TextureData.h
 83537580	texdata_replace_thread	replace	agl::TextureDataMgr::OnReplaceMessage	libs/include/agl/agl_TextureData.h
 83537810	texdata_from_texture_info_by_name	citation+replace	agl::TextureDataMgr::AcquireFromInfo	libs/include/agl/agl_TextureData.h

@@ -249,7 +249,7 @@ void UpdateShading(RmScene& scene, const RenderPipeline& pipeline) {
     const u32 flags = pHolder != nullptr ? pHolder->flags88 & 1u : 0;
     SceneShadingAnalyzer& analyzer = *scene.pShadingAnalyzer;
     analyzer.unk37c = scene.unkDe4;
-    analyzer.Update(flags, *s_pEnvPlayer);
+    analyzer.Update(flags);
     scene.lightDirectionBlend = analyzer.averageC.mean;
 }
 
