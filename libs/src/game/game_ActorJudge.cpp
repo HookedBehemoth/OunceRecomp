@@ -1,7 +1,7 @@
 // Which placements are displayed by a pre-actor and which have a real actor
 #include "game/game_ActorJudge.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cmath>
@@ -400,7 +400,7 @@ f32 ActorJudge::GetLoadDistance(const ActorSlot& slot) const {
         nn::util::Float3 point;
         if (!points.Get(&point, i)) continue;
         const f32 distance = std::fabs(point.x - slot.position.x) + std::fabs(point.z - slot.position.z);
-        nearest = std::min(nearest, distance);
+        nearest = nn::util::Min(nearest, distance);
     }
     return nearest;
 }

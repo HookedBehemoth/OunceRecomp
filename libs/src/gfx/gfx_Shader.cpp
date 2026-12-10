@@ -1,6 +1,6 @@
 #include "nn/gfx/gfx_Shader.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cstring>
 
 #include "nn/gfx/gfx_MemoryPool.h"
@@ -154,8 +154,8 @@ u32 GetMaxRecommendedScratchMemorySize(const Device* pDevice, ResShaderFile* con
             if (pProgram == nullptr) continue;
             for (const ResShaderCode* pCode : pProgram->pCodes) {
                 if (pCode == nullptr) continue;
-                recommended = std::max(recommended, pCode->scratchMemoryRecommended);
-                perWarp = std::max(perWarp, pCode->scratchMemoryPerWarp);
+                recommended = nn::util::Max(recommended, pCode->scratchMemoryRecommended);
+                perWarp = nn::util::Max(perWarp, pCode->scratchMemoryPerWarp);
             }
         }
     }

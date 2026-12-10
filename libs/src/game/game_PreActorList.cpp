@@ -1,8 +1,8 @@
 // The pre-actors' lists: a record, an instance and its matrix for every displayed placement
-#include <algorithm>
 
 #include "game/game_PreActorRenderer.h"
 #include "gsys/gsys_ModelInstance.h"
+#include "nn/util/util_MinMax.h"
 
 namespace game {
 
@@ -82,7 +82,7 @@ s32 PreActorRenderer::FillList(u32 listIndex, const PreActorListContext& context
     for (s32 i = 0; i < groupCount; ++i) {
         PreActorGroup& group = *ppGroups[i];
         FillGroup(group, listIndex, context);
-        recordCount = std::max(recordCount, group.range.first + (group.range.countAndFlags & PreActorGroup::CountMask));
+        recordCount = nn::util::Max(recordCount, group.range.first + (group.range.countAndFlags & PreActorGroup::CountMask));
     }
     lists[listIndex].ClearRecords(recordCount);
     context.bakes.EndFrame();

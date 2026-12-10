@@ -1,8 +1,8 @@
 #include "gsys/gsys_VfxDraw.h"
 #include "gsys/gsys_VfxSystemBind.h"
 #include "gsys/gsys_ScenePhaseParts.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "engine/engine_Calls.h"
@@ -63,7 +63,7 @@ void BuildViewParam(nn::vfx::ViewParam& viewParam, const nn::vfx::CameraBlock& c
 
     const s32 w = static_cast<s32>(cb.width);
     const s32 h = static_cast<s32>(cb.height);
-    viewParam.Build(std::max(w, 1), std::max(h, 1), viewMatrix, projectionMatrix, cb.nearPlane, cb.farPlane);
+    viewParam.Build(nn::util::Max(w, 1), nn::util::Max(h, 1), viewMatrix, projectionMatrix, cb.nearPlane, cb.farPlane);
     viewParam.Finish(finishScale, cb.value90);
     viewParam.viewIndex = cb.viewIndex;
     viewParam.reserved01c = 0;

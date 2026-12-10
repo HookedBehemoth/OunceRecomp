@@ -1,5 +1,4 @@
 // A program's block and texture locations by name
-#include <algorithm>
 #include <cstring>
 
 #include "agl/agl_DirtyWord.h"

@@ -1,9 +1,9 @@
-#include <algorithm>
 #include <cstring>
 
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_ModelViews.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -327,7 +327,7 @@ void SetupModelUserData(SetupUnit& unit, ModelInfo& info) {
     }
 
     if (const ModelUserData* pData = file.FindUserData("lod_max_deviation")) {
-        const s32 count = std::min(pData->count, static_cast<s32>(MaxDeviationLods));
+        const s32 count = nn::util::Min(pData->count, static_cast<s32>(MaxDeviationLods));
         for (s32 k = 0; k < count; ++k) info.maxDeviation[k] = pData->GetFloat(k);
     }
 

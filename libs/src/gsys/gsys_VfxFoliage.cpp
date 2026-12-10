@@ -2,6 +2,7 @@
 // leaves the GPU cut (FoliageGatherList::cutItems); without foliage they start with no rotation and no spin
 // (docs/graphics/vfx-sim.md "Foliage")
 #include "gsys/gsys_VfxFoliage.h"
+#include "nn/util/util_MinMax.h"
 
 #include <bit>
 #include <cmath>
@@ -184,10 +185,10 @@ void FoliageModule::OnCalcBegin(f32, nn::vfx::ModuleCalcBeginInfo&) {
     const FoliageGatherList* pList = FindCutLeaves();
     if (pList == nullptr) return;
     const u32 buffer = ReadBuffer(*pList);
-    const s32 count = std::min<s32>(static_cast<s32>(pList->cutItemCounts[buffer]), kMaxLeaves);
+    const s32 count = nn::util::Min<s32>(static_cast<s32>(pList->cutItemCounts[buffer]), kMaxLeaves);
     const FoliageCutItemBuffer& items = pList->cutItems[buffer];
     const f32 ratio = m_pFoliageDecreaseRatio != nullptr ? *m_pFoliageDecreaseRatio : 0.0f;
-    const f32 step = 0.0f <= ratio ? 1.0f / (1.0f - std::min(ratio, 1.0f)) : 1.0f;
+    const f32 step = 0.0f <= ratio ? 1.0f / (1.0f - nn::util::Min(ratio, 1.0f)) : 1.0f;
     for (s32 i = 0; i < kMaxLeaves; ++i) {
         const f32 at = std::floor(step * static_cast<f32>(i));
         if (!(at < static_cast<f32>(count))) return;

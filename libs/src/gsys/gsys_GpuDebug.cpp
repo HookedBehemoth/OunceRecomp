@@ -1,7 +1,7 @@
-#include <algorithm>
 
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ViewCreate.h"
+#include "nn/util/util_MinMax.h"
 
 // The debug readback's part of a view's start: the lines that the GPU wrote in an earlier frame are told on
 
@@ -78,7 +78,7 @@ void ViewWorkEndD8::Update() {
 
 void ViewWorkEnd::ReadLines(GpuDebugTarget& target) {
     const f32 range = target.farZ - target.nearZ;
-    const s32 count = static_cast<s32>(std::min(static_cast<u32>(target.blockCount), target.requestCount));
+    const s32 count = static_cast<s32>(nn::util::Min(static_cast<u32>(target.blockCount), target.requestCount));
     for (s32 i = 0; i < count; ++i) {
         const GpuDebugRequest& request = target.pRequests[i];
         const agl::ShaderStorageBlock& blocks = target.blocks;

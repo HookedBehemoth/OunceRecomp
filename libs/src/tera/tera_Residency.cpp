@@ -3,6 +3,7 @@
 #include <bit>
 
 #include "nn/util/util_Memory.h"
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_System.h"
 
 namespace tera {
@@ -81,7 +82,7 @@ void AppendDescriptors(Array<Descriptor*>& out, const Array<u8>& ids, const Scen
 }
 
 void AddUnique(Array<u8>& ids, u8 id) {
-    const u8* end = ids.data + std::max(ids.count, 0);
+    const u8* end = ids.data + nn::util::Max(ids.count, 0);
     if (std::find(static_cast<const u8*>(ids.data), end, id) != end) return;
     ids.data[ids.count++] = id;
 }
@@ -92,7 +93,7 @@ u32 LoadPriority(const Node& node, const Descriptor& desc) {
     if (node.GetLevel() == 0) return kRootPriority ^ dependencies;
     const s64 priority = static_cast<s64>(((15 - node.GetLevel()) << 28) | 0x4000000) - dependencies +
                          static_cast<s64>(desc.GetLoadPriority()) * 0x8000000;
-    return static_cast<u32>(std::min(std::max(priority, kMinPriority), kMaxPriority));
+    return static_cast<u32>(nn::util::Min(nn::util::Max(priority, kMinPriority), kMaxPriority));
 }
 
 /// Posts the loads of the resources that gained their first request and frees those that lost their last one.

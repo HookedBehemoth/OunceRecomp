@@ -1,12 +1,12 @@
 #pragma once
 
-#include "engine/engine_Boundary.h"
-#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
 
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
+#include "nn/util/util_MinMax.h"
 
 namespace sead {
 
@@ -96,7 +96,7 @@ public:
     s32 copy(const char* pString) {
         char* pBuffer = getBuffer();
         if (pString == pBuffer) return calcLength();
-        const usize length = std::min(std::strlen(pString), static_cast<usize>(m_BufferSize - 1));
+        const usize length = nn::util::Min(std::strlen(pString), static_cast<usize>(m_BufferSize - 1));
         std::memmove(pBuffer, pString, length);
         pBuffer[length] = '\0';
         return static_cast<s32>(length);
@@ -115,7 +115,7 @@ public:
     void copy(const char* pString, s32 length) {
         char* pBuffer = getBuffer();
         if (pString == pBuffer) return;
-        length = std::min(length, m_BufferSize - 1);
+        length = nn::util::Min(length, m_BufferSize - 1);
         std::memmove(pBuffer, pString, static_cast<usize>(length));
         pBuffer[length] = '\0';
     }
@@ -124,7 +124,7 @@ public:
     void append(const char* pString, s32 length) {
         terminate();
         const s32 end = calcLength();
-        length = std::min(length, m_BufferSize - 1 - end);
+        length = nn::util::Min(length, m_BufferSize - 1 - end);
         if (length <= 0) return;
         std::memmove(getBuffer() + end, pString, static_cast<usize>(length));
         getBuffer()[end + length] = '\0';

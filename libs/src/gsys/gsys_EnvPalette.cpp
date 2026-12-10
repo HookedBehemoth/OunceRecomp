@@ -1,6 +1,6 @@
 #include "gsys/gsys_EnvPalette.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 
 namespace gsys {
@@ -40,7 +40,7 @@ f32 BlendIntensity(const Float4& from, f32 fromIntensity, const Float4& to, f32 
 }
 
 Float4 BlendColorLuminance(const Float4& previous, const Float4& next, f32 blend) {
-    Float4 color = LerpColor(previous, next, std::clamp(blend, 0.0f, 1.0f));
+    Float4 color = LerpColor(previous, next, nn::util::Clamp(blend, 0.0f, 1.0f));
     color.w = BlendIntensity(previous, previous.w, next, next.w, blend, color, color.w);
     return color;
 }
@@ -48,7 +48,7 @@ Float4 BlendColorLuminance(const Float4& previous, const Float4& next, f32 blend
 Float4 BlendColorLog(const Float4& previous, const Float4& next, f32 blend) {
     const f32 from = std::log(std::fmax(previous.w, MinValue)) * Log2PerLog;
     const f32 to = std::log(std::fmax(next.w, MinValue)) * Log2PerLog;
-    const f32 t = std::clamp(blend, 0.0f, 1.0f);
+    const f32 t = nn::util::Clamp(blend, 0.0f, 1.0f);
     Float4 color = LerpColor(previous, next, t);
     color.w = std::exp2(BlendIntensity(previous, from, next, to, blend, color, Lerp(from, to, t)));
     return color;
@@ -59,7 +59,7 @@ Float4 BlendColorLog(const Float4& previous, const Float4& next, f32 blend) {
 Float4 BlendEnvColors(EnvBlendType type, const Float4& previous, const Float4& next, f32 blend) {
     switch (type) {
     case EnvBlendType::Linear:
-        return LerpColor(previous, next, std::clamp(blend, 0.0f, 1.0f));
+        return LerpColor(previous, next, nn::util::Clamp(blend, 0.0f, 1.0f));
     case EnvBlendType::Step:
         return blend <= 0.5f ? previous : next;
     case EnvBlendType::Luminance:
@@ -187,7 +187,7 @@ Float3 EnvValues448::GetVector(s32 index) const {
 
 Float4 CalcColorTemperature(f32 kelvin, f32 tint) {
     // Krystek's fit of the black body's path in (u, v)
-    const f32 t = std::clamp(kelvin, 1000.0f, 15000.0f);
+    const f32 t = nn::util::Clamp(kelvin, 1000.0f, 15000.0f);
     const f32 t2 = t * t;
     const f32 pathU = (0.86011773f + 1.5411826e-4f * t + 1.2864122e-7f * t2) /
                       (1.0f + 8.4242021e-4f * t + 7.0814514e-7f * t2);

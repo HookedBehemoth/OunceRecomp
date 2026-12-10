@@ -1,8 +1,8 @@
 #include "gsys/gsys_VfxDraw.h"
 #include "gsys/gsys_RenderJob.h"
 #include "nn/os/os_Mutex.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -38,7 +38,6 @@ using DrawObserver = sead::AnyDelegate1<const PassDrawEvent&>;
 constexpr u32 kCounterSamplesPassed = 1;
 constexpr u32 kRenderEnableNotEqual = 1;
 constexpr u32 kReportBytes = 0x20;
-
 
 /// What an address of the game's image holds: a pointer to the object
 template <typename T>
@@ -513,7 +512,7 @@ constexpr u8 kMeshKindTaskGroups = 2;
 s32 DrawWholeShape(const SetupShapeItem& item, const ShapeResource& shape, const JobContext& ctx, u32 lod) {
     void* pCmd = CommandBufferOf(ctx);
     const ShapeLodCommands& commands = static_cast<const ShapeLodCommands*>(shape.pLodDrawLists)[lod];
-    const s32 instances = std::max<s32>(item.instanceCount, 1);
+    const s32 instances = nn::util::Max<s32>(item.instanceCount, 1);
     if (item.instanceCount < 2 && (commands.flags & ShapeLodCommands::Flag_Valid) != 0 &&
         (ctx.flags & ContextBits::PrecompiledLists) != 0) {
         nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(1, &commands.handle);

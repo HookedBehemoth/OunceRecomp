@@ -5,7 +5,6 @@
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_NoiseTexture.h"
 
-#include <algorithm>
 #include <cmath>
 #include <cstring>
 

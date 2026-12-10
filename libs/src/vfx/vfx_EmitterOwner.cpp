@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "nn/util/util_Memory.h"
+#include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_Channel.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterInit.h"
@@ -104,7 +105,7 @@ IndexSpan MakeSpan(u16* pIndices, s32 count) {
 
 u64 EmitterOwner::CalcChannelId(std::string_view channel) const {
     char path[0x200] = {};
-    char* pOut = std::copy_n(pName, std::min<u64>(nameLength, 0xff), path);
+    char* pOut = std::copy_n(pName, nn::util::Min<u64>(nameLength, 0xff), path);
     *pOut++ = '/';
     pOut = std::copy(channel.begin(), channel.end(), pOut);
     return CalcNameHash(std::string_view(path, static_cast<usize>(pOut - path)));
@@ -173,8 +174,8 @@ FindResult EmitterOwner::FindParticleInt(ParticleAttributeRef* pOut, std::string
 
 // A set's and a set owner's channel is named by itself (f_81271210, f_81272430: strncpy of 0x100 bytes)
 u64 CalcSetChannelId(std::string_view channel) {
-    const usize length = std::min<usize>(channel.size(), 0x100);
-    const usize end = std::min<usize>(channel.substr(0, length).find('\0'), length);
+    const usize length = nn::util::Min<usize>(channel.size(), 0x100);
+    const usize end = nn::util::Min<usize>(channel.substr(0, length).find('\0'), length);
     return CalcNameHash(channel.substr(0, end));
 }
 

@@ -1,4 +1,3 @@
-#include <algorithm>
 
 #include "agl/agl_CompressedCopy.h"
 #include "agl/agl_DirtyWord.h"
@@ -7,6 +6,7 @@
 #include "agl/agl_UniformRing.h"
 #include "gsys/gsys_NoiseTexture.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_MinMax.h"
 
 // The noises are drawn. The engine makes all of them three-dimensional and with one level; only those are drawn here
 
@@ -17,7 +17,7 @@ namespace {
 /// The program of a noise of this type, for a three-dimensional texture
 const agl::ShaderProgram& GetNoiseProgram(agl::SystemShaderProgram index, s32 type) {
     const agl::ShaderProgramVariations& programs = *agl::record::GetSystemProgram(index).pVariations;
-    return *programs.GetVariation(static_cast<u32>(std::max(type * static_cast<s32>(programs.GetOptionStride(0)), 0)));
+    return *programs.GetVariation(static_cast<u32>(nn::util::Max(type * static_cast<s32>(programs.GetOptionStride(0)), 0)));
 }
 
 template <typename Values>
@@ -71,7 +71,7 @@ void NoiseTexture::DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram&
     record::LocalBuffer buffer;
     buffer.buffer.SetRenderTargetColor(0, &target.Get());
     const auto& indices = record::GetShapeMeshes().screenQuad;
-    const u32 sliceCount = std::max<u32>(shown.shape.depth, 1);
+    const u32 sliceCount = nn::util::Max<u32>(shown.shape.depth, 1);
     for (u32 slice = 0; slice < sliceCount; slice++) {
         target.Get().Show(shown, 0, slice);
         buffer.SetSize(record::GetSize(target.Get()));

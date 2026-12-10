@@ -10,6 +10,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_LodParam.h"
 #include "gsys/gsys_ResolutionControl.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -219,7 +220,7 @@ void SetBaseResolution(RmScene& scene, s32 modeIndex) {
     }
     Size baseSize = {picture.width * 3 / 4, picture.height * 3 / 4};
     if (((scene.upscales | scene.followsDisplaySize) & 1) != 0)
-        baseSize = {std::min(display.width, largest.width), std::min(display.height, largest.height)};
+        baseSize = {nn::util::Min(display.width, largest.width), nn::util::Min(display.height, largest.height)};
     scene.baseFrameWidth = static_cast<f32>(baseSize.width);
     scene.baseFrameSize = static_cast<f32>(baseSize.height);
     scene.outputSize = static_cast<f32>(display.height);

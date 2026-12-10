@@ -2,6 +2,7 @@
 // for each particle in turn and a bone for each round of the models, kept there while they live when the resource asks
 // (docs/graphics/vfx-sim.md "BoneEmission")
 #include "gsys/gsys_VfxBoneEmission.h"
+#include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -160,7 +161,7 @@ void BoneEmissionModule::OnCalcBegin(f32, nn::vfx::ModuleCalcBeginInfo& info) {
         m_pModels = FindOwnerModels(info.pEmitterSet);
         if (m_pModels != nullptr && m_pModels->count != 0) {
             std::fill(std::begin(m_Scales), std::end(m_Scales), -1.0f);
-            const u32 count = std::min<u32>(m_pModels->count, kMaxModels);
+            const u32 count = nn::util::Min<u32>(m_pModels->count, kMaxModels);
             for (u32 i = 0; i < count; ++i) {
                 const ModelUnit* pSkeleton = GetSkeleton(m_pModels->At(i).pModel);
                 if (pSkeleton == nullptr) continue;
@@ -174,8 +175,8 @@ void BoneEmissionModule::OnCalcBegin(f32, nn::vfx::ModuleCalcBeginInfo& info) {
         if (m_pModels != nullptr && m_pModels->count != 0 && bones != 0) {
             std::memset(m_BoneCounts, 0, sizeof m_BoneCounts);
             std::fill(std::begin(m_Scales), std::end(m_Scales), -1.0f);
-            const s32 slotCount = std::min(bones, kMaxBones);
-            const u32 count = std::min<u32>(m_pModels->count, kMaxModels);
+            const s32 slotCount = nn::util::Min(bones, kMaxBones);
+            const u32 count = nn::util::Min<u32>(m_pModels->count, kMaxModels);
             bool isFound = false;
             for (u32 i = 0; i < count; ++i) {
                 const VfxBoneModel* pModel = m_pModels->At(i).pModel;
@@ -185,7 +186,7 @@ void BoneEmissionModule::OnCalcBegin(f32, nn::vfx::ModuleCalcBeginInfo& info) {
                 m_BoneCounts[i] = skeletonBones;
                 for (s32 j = 0; j < slotCount; ++j) {
                     const s32 index = ReadValue(m_pBoneIndices[j]);
-                    const s32 bone = index < 0 ? 0 : std::min(index, skeletonBones - 1);
+                    const s32 bone = index < 0 ? 0 : nn::util::Min(index, skeletonBones - 1);
                     m_Slots[i][j] = {pModel, {0, static_cast<s16>(bone)}};
                 }
                 isFound = true;
@@ -214,7 +215,7 @@ bool BoneEmissionModule::PlaceOnBone(s32 index, const BoneModelList& models, Bon
     if (skeletonBones == 0) {
         skeletonBones = pSkeleton->GetBoneCount();
     }
-    const u32 slotIndex = std::min<u32>(round % boneCount, kMaxBones - 1);
+    const u32 slotIndex = nn::util::Min<u32>(round % boneCount, kMaxBones - 1);
 
     nn::util::MatrixRowMajor4x3f matrix{};
     bool isPlaced = false;
@@ -225,7 +226,7 @@ bool BoneEmissionModule::PlaceOnBone(s32 index, const BoneModelList& models, Bon
     }
     if (!isPlaced) {
         const s32 wanted = ReadValue(m_pBoneIndices[slotIndex]);
-        const s32 bone = wanted < 0 ? 0 : std::min(wanted, skeletonBones - 1);
+        const s32 bone = wanted < 0 ? 0 : nn::util::Min(wanted, skeletonBones - 1);
         pSkeleton->CalcBoneWorldMatrix(&matrix, bone);
     }
     pOut->position = {matrix.m[0][3], matrix.m[1][3], matrix.m[2][3]};

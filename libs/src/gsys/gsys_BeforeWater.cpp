@@ -1,7 +1,7 @@
 #include "gsys/gsys_BeforeWater.h"
+#include "nn/util/util_MinMax.h"
 
 #include "gsys/gsys_GameLayer3D.h"
-#include <algorithm>
 #include <cmath>
 
 #include "agl/agl_LocalTargets.h"
@@ -106,7 +106,7 @@ void DrawHalfColorEffects(ColorCopyPass& pass, const BeforeWaterEvent& event, Re
     const f32* pArea = buffer.GetPhysicalArea();
     const f32 oldArea[4] = {pArea[0], pArea[1], pArea[2], pArea[3]};
     const agl::record::Size oldSize{buffer.GetVirtualWidth(), buffer.GetVirtualHeight()};
-    const u32 colorWidth = std::max<u32>(buffer.GetRenderTargetColor(0)->GetWidth(), 1);
+    const u32 colorWidth = nn::util::Max<u32>(buffer.GetRenderTargetColor(0)->GetWidth(), 1);
     const Size size{colorWidth == static_cast<u32>(static_cast<s32>(oldArea[2] - oldArea[0]))};
 
     agl::record::LocalDepthTarget depthTarget;
@@ -192,7 +192,7 @@ void DrawArrow(ColorCopyPass::TexturePairs& pairs, agl::DrawHolder& holder, RmVi
     agl::record::LocalBuffer local;
     local.buffer.SetRenderTargetColor(0, &colorTarget.Get());
     local.buffer.SetRenderTargetDepth(&depthTarget.Get());
-    local.SetSize({static_cast<f32>(std::max<u32>(colorTarget.Get().GetWidth(), 1)), static_cast<f32>(std::max<u32>(colorTarget.Get().GetHeight(), 1))});
+    local.SetSize({static_cast<f32>(nn::util::Max<u32>(colorTarget.Get().GetWidth(), 1)), static_cast<f32>(nn::util::Max<u32>(colorTarget.Get().GetHeight(), 1))});
     agl::RenderBufferClearValues values;
     values.depth = 1.0f;
     local.Begin(holder, kTargets, kTargets, values);

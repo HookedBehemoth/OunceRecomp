@@ -1,3 +1,4 @@
+#include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_Primitive.h"
 
 #include <algorithm>
@@ -79,7 +80,7 @@ const void* AttributeData(const MeshFileHeader& header, u8 slot) {
 }
 
 u64 PoolAlignment(const nn::gfx::Device* pDevice) {
-    return std::max<u64>(nn::gfx::MemoryPool::GetPoolMemoryAlignment(pDevice, PoolProperty), MinPoolAlignment);
+    return nn::util::Max<u64>(nn::gfx::MemoryPool::GetPoolMemoryAlignment(pDevice, PoolProperty), MinPoolAlignment);
 }
 
 // One buffer of the file's data in its own pool over memory from the heap (f_8087b860, f_8087b8b0, then the copy)

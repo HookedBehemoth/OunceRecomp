@@ -1,9 +1,9 @@
 // An object added to a view's light clusters.
-#include <algorithm>
 #include <atomic>
 #include <cmath>
 
 #include "agl/agl_ViewFrustumCluster.h"
+#include "nn/util/util_MinMax.h"
 
 namespace agl {
 
@@ -33,7 +33,7 @@ bool IsInside(const sead::Frustum& frustum, const nn::util::Float3& center, f32 
 }
 
 u32 ToMm(f32 depth) {
-    return static_cast<u32>(std::max(depth, 0.0f) * kMmPerMetre);
+    return static_cast<u32>(nn::util::Max(depth, 0.0f) * kMmPerMetre);
 }
 
 }  // namespace

@@ -1,5 +1,6 @@
 // The precomputed culling: the lists of hidden placements of the boxes the camera and the player are in
 #include "game/game_PrecomputedCulling.h"
+#include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <atomic>
@@ -49,7 +50,7 @@ public:
     template <typename T>
     T Read() {
         T value = {};
-        const u32 size = std::min(static_cast<u32>(sizeof(T)), m_Size - m_Position);
+        const u32 size = nn::util::Min(static_cast<u32>(sizeof(T)), m_Size - m_Position);
         std::memcpy(&value, m_pData + m_Position, size);
         m_Position += size;
         return value;
@@ -133,7 +134,7 @@ bool PrecomputedCullingSet::Parse(const void* pData, u32 dataSize, sead::Heap* p
     if (version != FileVersion) return false;
     boxId = reader.Read<u64>();
     unk2c = reader.Read<u32>();
-    const s32 tableSize = static_cast<s32>(std::max(reader.Read<u32>(), 1u) * 2);
+    const s32 tableSize = static_cast<s32>(nn::util::Max(reader.Read<u32>(), 1u) * 2);
     if (tableSize < 1) return false;
     auto* pHashTable = new (pHeap, alignof(u64), std::nothrow) u64[static_cast<u32>(tableSize)];
     if (pHashTable == nullptr) return false;

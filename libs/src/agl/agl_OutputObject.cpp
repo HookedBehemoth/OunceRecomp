@@ -1,6 +1,5 @@
 #include "agl/agl_OutputObject.h"
-
-#include <algorithm>
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_LocalTargets.h"
@@ -120,8 +119,8 @@ void OutputObject::DrawTable(DrawHolder& holder) {
     record::ResolveProgram(program.state.lock, program);
     record::BindBlock(uniforms, holder, program.GetUniformBlockLocation(1), 0);
 
-    const u32 size = std::max<u32>(tableTexture.shape.width, 1);
-    const u32 sliceCount = std::max<u32>(tableTexture.shape.depth, 1);
+    const u32 size = nn::util::Max<u32>(tableTexture.shape.width, 1);
+    const u32 sliceCount = nn::util::Max<u32>(tableTexture.shape.depth, 1);
     const auto& indices = record::GetShapeMeshes().sphere;
     for (u32 slice = 0; slice < sliceCount; slice += TargetCount) {
         for (u32 i = 0; i < TargetCount; i++) {
@@ -167,7 +166,7 @@ void OutputObject::Draw(DrawHolder& holder, u32 index, RenderBuffer& buffer, con
     record::BeginTargets(buffer, holder, 1);
     record::SetViewport(viewport, holder, buffer);
 
-    const u32 size = std::max<u32>(table.shape.width, 1);
+    const u32 size = nn::util::Max<u32>(table.shape.width, 1);
     TableBlock block;
     block.unk00 = unk1c0c;
     block.unk04 = unk1c10;

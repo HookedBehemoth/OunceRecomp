@@ -1,8 +1,8 @@
 // What gsys' callback object adds to the effects' draws. It is the game's only one, and its other functions do nothing.
 #include "gsys/gsys_VfxCallback.h"
+#include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 
-#include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cmath>
@@ -79,7 +79,7 @@ bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
 
     const f32* scale = pEmitterSet->GetScale();
     // The largest scale component.
-    const f32 s = scale[0] > scale[1] ? std::max(scale[2], scale[0]) : std::max(scale[2], scale[1]);
+    const f32 s = scale[0] > scale[1] ? nn::util::Max(scale[2], scale[0]) : nn::util::Max(scale[2], scale[1]);
 
     f32 c[4] = {0.0f, 0.0f, 0.0f, 0.0f};
     const f32* pCullCentre = pEmitterSet->GetCullCentre();

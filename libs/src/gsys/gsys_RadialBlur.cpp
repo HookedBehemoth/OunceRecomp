@@ -1,7 +1,6 @@
 #include "gsys/gsys_RadialBlur.h"
 #include "agl/agl_OcclusionDepth.h"
-
-#include <algorithm>
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordTexture.h"
@@ -138,7 +137,7 @@ void RadialBlur::View::Blur(agl::DrawHolder& holder, const Item& item, const Pla
     const agl::DynamicTexture& memory = *picture.pTexture;
     const auto scaled = [&](u32 size, u32 largest) {
         const s32 value = static_cast<s32>(item.scale * static_cast<f32>(size));
-        return static_cast<u32>(value < 1 ? 1 : std::min(value, static_cast<s32>(largest)));
+        return static_cast<u32>(value < 1 ? 1 : nn::util::Min(value, static_cast<s32>(largest)));
     };
     const u32 width = scaled(source.GetWidth(), memory.GetWidth());
     const u32 height = scaled(source.GetHeight(), memory.GetHeight());
@@ -146,7 +145,7 @@ void RadialBlur::View::Blur(agl::DrawHolder& holder, const Item& item, const Pla
 
     const agl::ShaderProgramVariations& variations = GetProgram(hr_pScaledDrawPrograms, kProgramBlur);
     const s32 last = static_cast<s32>(variations.count);
-    const s32 variation = item.sampleCount > 1 ? std::min(item.sampleCount / 2 - 1, last) : 0;
+    const s32 variation = item.sampleCount > 1 ? nn::util::Min(item.sampleCount / 2 - 1, last) : 0;
     const agl::ShaderProgram& program = *variations.GetVariation(static_cast<u32>(variation));
 
     BeginBlurred(holder, width, height);

@@ -1,10 +1,10 @@
-#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
 
 #include "nn/util/util_Hash.h"
 #include "nn/util/util_Memory.h"
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_System.h"
 
 namespace tera {
@@ -29,7 +29,7 @@ public:
     PathWriter(char* top, s32 size) : m_pTop(top), m_Size(size) {}
 
     void Append(const char* text, s32 length) {
-        length = std::min(length, m_Size - 1 - m_Length);
+        length = nn::util::Min(length, m_Size - 1 - m_Length);
         std::memcpy(m_pTop + m_Length, text, static_cast<usize>(length));
         m_Length += length;
         m_pTop[m_Length] = 0;
@@ -73,7 +73,7 @@ u32 GetFolder(u32 resourceFlags) {
 // ---- Requests ----
 
 u32 AlignUp(u32 size, u32 align) {
-    align = std::max(align, 1u);
+    align = nn::util::Max(align, 1u);
     u32 count = size / align;
     if (size == count * align) return size;
     count++;
@@ -170,7 +170,7 @@ void StreamManager::MakeRequest(StreamRequest* out, PathBuffer& name, PathBuffer
     for (u32 i = 0; i < 6; i++) out->listeners[i] = GetRequestListener(i);
     out->gpu_align = desc.gpu_align;
     out->gpu_size = desc.gpu_size;
-    out->cpu_align = std::max(desc.cpu_align, desc.extra_align);
+    out->cpu_align = nn::util::Max(desc.cpu_align, desc.extra_align);
     out->cpu_size = AlignUp(desc.cpu_size, desc.extra_align) + desc.extra_size;
     out->data_align = 8;
     out->data_size = kResourceDataSize;

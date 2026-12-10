@@ -1,7 +1,7 @@
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_Height.h"
 #include "tera/tera_System.h"
 
-#include <algorithm>
 #include <bit>
 #include <cmath>
 
@@ -57,12 +57,12 @@ Cell LevelCell(const HeightBoundsLevel& level, f32 u, f32 v) {
 }
 
 s32 ClampLow(s32 c, u32 dim) {
-    return std::clamp(c, 0, static_cast<s32>(dim - 1u));
+    return nn::util::Clamp(c, 0, static_cast<s32>(dim - 1u));
 }
 
 s32 ClampNext(s32 c, u32 dim) {
     if (c < -1) return 0;
-    return std::min(c + 1, static_cast<s32>(dim - 1u));
+    return nn::util::Min(c + 1, static_cast<s32>(dim - 1u));
 }
 
 template <typename T>
@@ -87,11 +87,11 @@ u8 LayerCount(const Descriptor* desc) {
 }
 
 s16 HeightToQ14Floor(f32 v) {
-    return static_cast<s16>(std::clamp(std::floor(v * 16384.0f), -32768.0f, 32767.0f));
+    return static_cast<s16>(nn::util::Clamp(std::floor(v * 16384.0f), -32768.0f, 32767.0f));
 }
 
 s16 HeightToQ14Ceil(f32 v) {
-    return static_cast<s16>(std::clamp(std::ceil(v * 16384.0f), -32768.0f, 32767.0f));
+    return static_cast<s16>(nn::util::Clamp(std::ceil(v * 16384.0f), -32768.0f, 32767.0f));
 }
 
 // (a NaN gives 0, as the engine's conversion does)
@@ -142,10 +142,10 @@ u32 InlineBoxTest(const gsys::GridOccluder& o, f32 vx, f32 vy, f32 depth, f32 r,
     const f32 ry = nn::util::Abs(m[1][0] * h) + nn::util::Abs(m[1][1] * hy) + nn::util::Abs(m[1][2] * h);
     const f32 farScale = EstimateReciprocal(r - depth);
     const f32 nearScale = EstimateReciprocal(nearest);
-    const f32 xmin = std::min(farScale * (vx - rx), nearScale * (vx - rx));
-    const f32 ymin = std::min(farScale * (vy - ry), nearScale * (vy - ry));
-    const f32 ymax = std::max(farScale * (vy + ry), nearScale * (vy + ry));
-    const f32 xmax = std::max(farScale * (vx + rx), nearScale * (vx + rx));
+    const f32 xmin = nn::util::Min(farScale * (vx - rx), nearScale * (vx - rx));
+    const f32 ymin = nn::util::Min(farScale * (vy - ry), nearScale * (vy - ry));
+    const f32 ymax = nn::util::Max(farScale * (vy + ry), nearScale * (vy + ry));
+    const f32 xmax = nn::util::Max(farScale * (vx + rx), nearScale * (vx + rx));
     const s32 x0 = ClampToS32(std::fma(xmin, o.currentProj.scaleX, o.currentProj.offsetX));
     const s32 y0 = ClampToS32(std::fma(ymin, o.currentProj.scaleY, o.currentProj.offsetY));
     const s32 x1 = ClampToS32(std::fma(xmax, o.currentProj.scaleX, o.currentProj.offsetX));
@@ -155,7 +155,7 @@ u32 InlineBoxTest(const gsys::GridOccluder& o, f32 vx, f32 vy, f32 depth, f32 r,
     // (rows count down from the top; the subtractions wrap as the engine's do)
     const s32 rowTop = static_cast<s32>(static_cast<u32>(h1) - static_cast<u32>(y1));
     const s32 rowBottom = static_cast<s32>(static_cast<u32>(h1) - static_cast<u32>(y0));
-    const gsys::OccluderRect rect{std::max(x0, 0), std::max(rowTop, 0), std::min(x1, w), std::min(rowBottom, h1)};
+    const gsys::OccluderRect rect{nn::util::Max(x0, 0), nn::util::Max(rowTop, 0), nn::util::Min(x1, w), nn::util::Min(rowBottom, h1)};
     return gsys::TestOccluderRect(o, rect, near);
 }
 
@@ -289,7 +289,7 @@ void HeightBoundsHeader(const HeightBoundsInfo* info, CpuImage* image, const Res
         level.texels = data->height_bounds + info->level_offsets[k];
         image->level_mask |= 1u << (k + 1);
         image->layer_count = LayerCount(desc);
-        image->level_count = static_cast<u8>(std::max<u32>(k + 2, image->level_count));
+        image->level_count = static_cast<u8>(nn::util::Max<u32>(k + 2, image->level_count));
         level.offset_x = 0.0f;
         level.offset_z = 0.0f;
         const bool more = n > 3;
@@ -378,7 +378,7 @@ f32 SmallFloatToF32(u32 bits, s32 mantissaBits) {
     const u32 mantissa = bits & ((1u << mantissaBits) - 1u);
     if (exponent == 0) {
         if (mantissa == 0) return 0.0f;
-        return std::max(std::ldexp(static_cast<f32>(mantissa), -14 - mantissaBits), kMinSubnormal);
+        return nn::util::Max(std::ldexp(static_cast<f32>(mantissa), -14 - mantissaBits), kMinSubnormal);
     }
     return std::ldexp(static_cast<f32>(mantissa | 1u << mantissaBits), exponent - 15 - mantissaBits);
 }
@@ -456,8 +456,8 @@ u32 HeightBoundsBuild(const HeightBoundsInfo* info, u8* out, u32 size, const u8*
                 const HeightBoundsTexel& b = src[(y * 2) * srcDim + x * 2 + 1];
                 const HeightBoundsTexel& c = src[(y * 2 + 1) * srcDim + x * 2];
                 const HeightBoundsTexel& d = src[(y * 2 + 1) * srcDim + x * 2 + 1];
-                level[x + y * dim].hi = std::max(std::max(a.hi, b.hi), std::max(c.hi, d.hi));
-                level[x + y * dim].lo = std::min(std::min(a.lo, b.lo), std::min(c.lo, d.lo));
+                level[x + y * dim].hi = nn::util::Max(nn::util::Max(a.hi, b.hi), nn::util::Max(c.hi, d.hi));
+                level[x + y * dim].lo = nn::util::Min(nn::util::Min(a.lo, b.lo), nn::util::Min(c.lo, d.lo));
             }
         }
     }
@@ -483,8 +483,8 @@ void HeightRangeMerge(const HeightBoundsInfo* info, Node* node, const Descriptor
         if (!child || !(child->resource_mask & bit)) continue;
         const Resource* r = child->resources[ResourceIndex(child->resource_mask, slot)];
         if (!r) continue;
-        lo = std::min(static_cast<f32>(r->height_lo) / 16384.0f, lo);
-        hi = std::max(static_cast<f32>(r->height_hi) / 16384.0f, hi);
+        lo = nn::util::Min(static_cast<f32>(r->height_lo) / 16384.0f, lo);
+        hi = nn::util::Max(static_cast<f32>(r->height_hi) / 16384.0f, hi);
     }
     own->height_lo = HeightToQ14Floor(lo);
     own->height_hi = HeightToQ14Ceil(hi);

@@ -1,6 +1,5 @@
 #include "agl/agl_CompressedCopy.h"
-
-#include <algorithm>
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_LocalTargets.h"
@@ -59,18 +58,18 @@ bool HasLayers(const Shape& shape) {
            shape.type == Shape::Type_CubeArray;
 }
 
-s32 GetLayerCount(const Shape& shape) { return std::max<s32>(HasLayers(shape) ? shape.depth : 1, shape.depth); }
+s32 GetLayerCount(const Shape& shape) { return nn::util::Max<s32>(HasLayers(shape) ? shape.depth : 1, shape.depth); }
 
 /// The layers, or of a three-dimensional texture the slices of the level
 s32 GetLevelLayerCount(const Shape& shape, s32 level) {
-    return std::max<s32>(HasLayers(shape) ? shape.depth : 1, shape.depth >> level);
+    return nn::util::Max<s32>(HasLayers(shape) ? shape.depth : 1, shape.depth >> level);
 }
 
 /// A level's size; of a one-dimensional array the height is the layers'
 struct LevelSize {
     LevelSize(const Shape& shape, u32 level)
-        : width(std::max<u32>(shape.width >> level, 1)),
-          height(std::max<u32>(shape.type == Shape::Type_1dArray ? shape.height : 1u, shape.height >> level)) {}
+        : width(nn::util::Max<u32>(shape.width >> level, 1)),
+          height(nn::util::Max<u32>(shape.type == Shape::Type_1dArray ? shape.height : 1u, shape.height >> level)) {}
     u32 width;
     u32 height;
 };
@@ -89,7 +88,7 @@ void DrawSource(DrawHolder& holder, SystemShaderProgram programIndex, TextureSam
     case Shape::Type_2d: variation = 0; break;
     case Shape::Type_3d:
         variation = 2;
-        layerCoordinate = (layerCoordinate + 0.5f) / static_cast<f32>(std::max<u32>(shape.depth >> level, 1));
+        layerCoordinate = (layerCoordinate + 0.5f) / static_cast<f32>(nn::util::Max<u32>(shape.depth >> level, 1));
         break;
     case Shape::Type_2dArray: variation = 1; break;
     case Shape::Type_Cube:
@@ -101,7 +100,7 @@ void DrawSource(DrawHolder& holder, SystemShaderProgram programIndex, TextureSam
     default: break;
     }
     const ShaderProgram& program =
-        *GetSystemProgram(programIndex).pVariations->GetVariation(static_cast<u32>(std::max(variation + encoding * kVariationsOfEncoding, 0)));
+        *GetSystemProgram(programIndex).pVariations->GetVariation(static_cast<u32>(nn::util::Max(variation + encoding * kVariationsOfEncoding, 0)));
 
     BindProgram(program, holder);
     const auto set = [&](Constant constant, const auto& value) { SetConstant(holder, program, constant, &value, sizeof value); };
@@ -181,14 +180,14 @@ void Compress(DrawHolder& holder, SystemShaderProgram programIndex, const Textur
     data.dirty |= kDirty_Filter;
 
     for (s32 level = 0; level < range.levelCount; level++) {
-        const s32 toLevel = std::clamp<s32>(level + range.toLevel, 0, std::max<s32>(to.shape.levels - 1, 0));
-        const s32 fromLevel = std::clamp<s32>(level + range.fromLevel, 0, std::max<s32>(from.shape.levels - 1, 0));
+        const s32 toLevel = nn::util::Clamp<s32>(level + range.toLevel, 0, nn::util::Max<s32>(to.shape.levels - 1, 0));
+        const s32 fromLevel = nn::util::Clamp<s32>(level + range.fromLevel, 0, nn::util::Max<s32>(from.shape.levels - 1, 0));
         const s32 layerCount = range.layerCount == TextureCopyRange::kAllLayers
-                                   ? std::max(GetLevelLayerCount(from.shape, level), GetLevelLayerCount(to.shape, level))
+                                   ? nn::util::Max(GetLevelLayerCount(from.shape, level), GetLevelLayerCount(to.shape, level))
                                    : range.layerCount;
         for (s32 layer = 0; layer < layerCount; layer++) {
-            const s32 toLayer = std::clamp<s32>(layer + range.toLayer, 0, std::max<s32>(GetLayerCount(to.shape) - 1, 0));
-            const s32 fromLayer = std::clamp<s32>(layer + range.fromLayer, 0, std::max<s32>(GetLayerCount(from.shape) - 1, 0));
+            const s32 toLayer = nn::util::Clamp<s32>(layer + range.toLayer, 0, nn::util::Max<s32>(GetLayerCount(to.shape) - 1, 0));
+            const s32 fromLayer = nn::util::Clamp<s32>(layer + range.fromLayer, 0, nn::util::Max<s32>(GetLayerCount(from.shape) - 1, 0));
             CompressLevel(holder, programIndex, from, sampler.Get(), to, static_cast<u32>(toLayer), static_cast<u32>(toLevel), static_cast<u32>(fromLayer),
                           static_cast<u32>(fromLevel));
         }
@@ -204,7 +203,7 @@ void CompressTexture(DrawHolder& holder, const TextureSamplerData& from, const T
 void CompressTextureLevels(DrawHolder& holder, const TextureData& from, const TextureData& to) {
     TextureCopyRange range;
     range.layerCount = TextureCopyRange::kAllLayers;
-    range.levelCount = std::min<s32>(from.shape.levels, to.shape.levels);
+    range.levelCount = nn::util::Min<s32>(from.shape.levels, to.shape.levels);
     Compress(holder, SystemShaderProgram::TextureCompressHq, from, to, range);
 }
 

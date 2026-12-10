@@ -1,6 +1,6 @@
 #include "gsys/gsys_ScreenSpaceShadow.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "agl/agl_RecordSampler.h"
@@ -61,8 +61,8 @@ void ScreenSpaceShadow::WriteContext(const nn::util::Float3& lightDirection, con
     context.projection22 = camera.projection.m[2][2];
     context.projection23 = camera.projection.m[2][3];
     context.stepCount = stepCount;
-    context.nearDepth = DistanceToDepth(camera, std::min(std::max(nearDistance, nearZ), farZ));
-    context.farDepth = DistanceToDepth(camera, std::min(std::max(farDistance, nearZ), farZ));
+    context.nearDepth = DistanceToDepth(camera, nn::util::Min(nn::util::Max(nearDistance, nearZ), farZ));
+    context.farDepth = DistanceToDepth(camera, nn::util::Min(nn::util::Max(farDistance, nearZ), farZ));
     context.unk3C = unk328;
     context.unk40 = unk324;
     contextBlock.FlushCurrentCopy();

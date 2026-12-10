@@ -1,4 +1,5 @@
 #include "gsys/gsys_VolumeFog.h"
+#include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <atomic>
@@ -43,7 +44,7 @@ bool RemoveAreas(EnvVolumeFog& fog) {
     const s32 count = static_cast<s32>(fog.removedAreas.writePosition - fog.removedAreas.readPosition);
     for (s32 i = 0; i < count; ++i) {
         VolumeFogRecord* pArea = fog.removedAreas.TakeOldest(true);
-        VolumeFogRecord** ppEnd = fog.ppAreas + std::max(fog.areaCount, 0);
+        VolumeFogRecord** ppEnd = fog.ppAreas + nn::util::Max(fog.areaCount, 0);
         VolumeFogRecord** ppFound = std::find(fog.ppAreas, ppEnd, pArea);
         if (pArea == nullptr || ppFound == ppEnd) continue;
         std::copy(ppFound + 1, ppEnd, ppFound);
@@ -242,7 +243,7 @@ void UpdateVolumeFog(EnvVolumeFog& fog, const RmModelScene& modelScene, const En
     context.unk200 = {fog.unk1168, fog.unk116c, fog.unk1170, 0.0f};
     context.frame = fog.frame;
     context.usesHistory = GetUsesHistory(fog, wasEnabled, jumped, modeChanged);
-    if (fog.unk21 == 1) fog.framesWithoutHistory = std::max(fog.framesWithoutHistory, 1) - 1;
+    if (fog.unk21 == 1) fog.framesWithoutHistory = nn::util::Max(fog.framesWithoutHistory, 1) - 1;
     context.unk1cc = 0;
 
     PackVolumeFogRecord(fog.sceneRecord, &context.sceneRecord);

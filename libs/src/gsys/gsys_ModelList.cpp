@@ -1,10 +1,10 @@
-#include <algorithm>
 #include <bit>
 #include <cmath>
 
 #include "gsys/gsys_ModelActorInfo.h"
 #include "gsys/gsys_ModelComponent.h"
 #include "gsys/gsys_ShapeCull.h"
+#include "nn/util/util_MinMax.h"
 #include "nn/util/util_Vector.h"
 
 namespace gsys {
@@ -131,7 +131,7 @@ void CalcModelPoint(const ModelList& list, f32 out[4]) {
 void WriteModelListScale(ModelList& list, const nn::g3d::ShapeMemberTable& table) {
     const f32 (&s)[3] = list.scale;
     ForEachModelUnit(list, [&](const ModelListUnit& unit) {
-        WriteUnitRow(unit, nn::g3d::Row_Scale, {s[0], s[1], s[2], std::max({s[0], s[1], s[2]})}, table);
+        WriteUnitRow(unit, nn::g3d::Row_Scale, {s[0], s[1], s[2], nn::util::Max({s[0], s[1], s[2]})}, table);
     });
 }
 

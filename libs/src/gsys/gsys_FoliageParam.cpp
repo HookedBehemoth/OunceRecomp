@@ -3,8 +3,8 @@
 // vegetation_shoot_param_register, vegetation_tex_record_pack,
 // vegetation_tex_param_block_pack, f_80caf250)
 #include "gsys/gsys_FoliageParam.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "nn/util/util_Hash.h"
@@ -67,7 +67,7 @@ void WriteBehaviour(const agl::ShaderStorageBlock& block, u32 index, u32 value) 
 
 // A value from 0 to 1 as a byte
 u8 PackUnit(f32 value) {
-    return static_cast<u8>(std::floor(std::clamp(value, 0.0f, 1.0f) * 255.0f));
+    return static_cast<u8>(std::floor(nn::util::Clamp(value, 0.0f, 1.0f) * 255.0f));
 }
 
 // A value from -1 to 1 as a byte
@@ -76,7 +76,7 @@ u8 PackSigned(f32 value) {
 }
 
 f32 PackTransRate(f32 value) {
-    return std::clamp(value, 0.0f, 0.7f);
+    return nn::util::Clamp(value, 0.0f, 0.7f);
 }
 
 FoliagePoint PackPoint(const FoliagePoint& point) {
@@ -102,7 +102,7 @@ void PackModColor(const FoliageResShootLeaf& leaf, u8 FoliageResShootLeaf::*pEna
     *pFlags |= Get(modColor, &Color::albExtractReverse, &Color::ownAlbExtractReverse) << flagBit;
     pOut->ageRange = Get(modColor, &Color::ageRange, &Color::ownAgeRange);
     const f32 ageGrad = Get(modColor, &Color::ageGrad, &Color::ownAgeGrad) * 2.0f;
-    pOut->ageGradInverse = 1.0f / std::max(ageGrad, 0.001f);
+    pOut->ageGradInverse = 1.0f / nn::util::Max(ageGrad, 0.001f);
 }
 
 template <typename Record>
@@ -118,7 +118,7 @@ void PackShapeParam(const FoliageResShapeParamEx* pShape, Record* pOut) {
 }
 
 void PackTexRecords(const FoliageTexTable& table, FoliageTexRecord* pOut) {
-    for (u32 i = 0; i < std::min(table.handleCount, ParamCountMax); i++) PackFoliageTexRecord(table, i, &pOut[i]);
+    for (u32 i = 0; i < nn::util::Min(table.handleCount, ParamCountMax); i++) PackFoliageTexRecord(table, i, &pOut[i]);
 }
 
 void PackShootLeaf(const VegetationManager& manager, const FoliageResShootLeaf& leaf,
@@ -126,7 +126,7 @@ void PackShootLeaf(const VegetationManager& manager, const FoliageResShootLeaf& 
                    FoliageShootLeafDrawRecord* pDraw) {
     using Leaf = FoliageResShootLeaf;
     const s32 nodeTree = manager.leafNodeTrees.ids.LookupByPath(Get(leaf, &Leaf::resNodeTree, &Leaf::ownResNodeTree));
-    pOut->nodeTree = static_cast<u16>(std::max(nodeTree, 0));
+    pOut->nodeTree = static_cast<u16>(nn::util::Max(nodeTree, 0));
     const s32 flower = manager.flowers.ids.LookupByPath(Get(leaf, &Leaf::flower, &Leaf::ownFlower));
     pOut->flower = static_cast<u8>(flower < 0 ? 0xff : flower);
     pDraw->boneTexture =
@@ -209,7 +209,7 @@ void PackShootLeaf(const VegetationManager& manager, const FoliageResShootLeaf& 
 
 void PackTexSet(const FoliageTexTable& table, const FoliageTexSetList& list, FoliageTexSetRecord* pOut) {
     using Texture = FoliageResTexture;
-    const s32 count = std::min(list.GetCount(), TexSetTextureMax);
+    const s32 count = nn::util::Min(list.GetCount(), TexSetTextureMax);
     pOut->count = static_cast<u32>(count);
 
     pOut->textures = 0;
@@ -217,11 +217,11 @@ void PackTexSet(const FoliageTexTable& table, const FoliageTexSetList& list, Fol
     f32 weightSum = 0.0f;
     for (s32 i = 0; i < count; i++) {
         const Texture& texture = list.At(i);
-        const s32 id = std::clamp(table.FindId(Get(texture, &Texture::tex, &Texture::ownTex)), 0, 0xff);
+        const s32 id = nn::util::Clamp(table.FindId(Get(texture, &Texture::tex, &Texture::ownTex)), 0, 0xff);
         pOut->textures |= static_cast<u32>(id) << (i * 8);
         const f32 weight = Get(texture, &Texture::weight, &Texture::ownWeight);
         weightSum += weight;
-        weightMax = std::max(weightMax, weight);
+        weightMax = nn::util::Max(weightMax, weight);
     }
 
     if (weightSum <= 0.0f) {
@@ -233,7 +233,7 @@ void PackTexSet(const FoliageTexTable& table, const FoliageTexSetList& list, Fol
         const f32 weightScale = 1.0f / weightMax * 255.0f;
         for (s32 i = 0; i < count; i++) {
             const f32 weight = Get(list.At(i), &Texture::weight, &Texture::ownWeight) * weightScale;
-            pOut->weights |= static_cast<u32>(std::clamp(weight, 0.0f, 255.0f)) << (i * 8);
+            pOut->weights |= static_cast<u32>(nn::util::Clamp(weight, 0.0f, 255.0f)) << (i * 8);
         }
     }
 
@@ -243,7 +243,7 @@ void PackTexSet(const FoliageTexTable& table, const FoliageTexSetList& list, Fol
     }
 }
 
-u8 PackLeafValue(s32 value, s32 max) { return static_cast<u8>(std::min(value, max)); }
+u8 PackLeafValue(s32 value, s32 max) { return static_cast<u8>(nn::util::Min(value, max)); }
 
 // What a leaf's packing does not write stays as the last one left it.
 void ClearDefaultLeaf(FoliageShootLeafRecord* pOut, FoliageShootLeafDrawRecord* pDraw) {
@@ -350,7 +350,7 @@ void PackFoliageTexRecord(const FoliageTexTable& table, u32 index, FoliageTexRec
 void VegetationManager::UpdateShootBranchParams() {
     using Branch = FoliageResShootBranch;
     using Leaf = FoliageResShootLeaf;
-    for (u32 i = 0; i < std::min(shootBranches.ids.used, ParamCountMax); i++) {
+    for (u32 i = 0; i < nn::util::Min(shootBranches.ids.used, ParamCountMax); i++) {
         const ResourceRef<Branch> ref(GetHandle(shootBranches, static_cast<s32>(i)));
         if (ref.Get() == nullptr) continue;
         const Branch& branch = *ref.Get();
@@ -360,11 +360,11 @@ void VegetationManager::UpdateShootBranchParams() {
             branchNodeTrees.ids.LookupByPath(Get(branch, &Branch::resNodeTree, &Branch::ownResNodeTree));
         const FoliageNameArray& leafNames = Get(branch, &Branch::shootLeafList, &Branch::ownShootLeafList);
         const s32 leafId =
-            leafNames.GetCount() >= 1 ? std::max(shootLeaves.ids.LookupByPath(leafNames.At(0)), 0) : 0;
+            leafNames.GetCount() >= 1 ? nn::util::Max(shootLeaves.ids.LookupByPath(leafNames.At(0)), 0) : 0;
         const ResourceRef<Leaf> leaf(GetHandle(shootLeaves, leafId));
 
         FoliageShootBranchRecord& record = GetMemberArray<FoliageShootBranchRecord>(shootBranchParam, 0)[i];
-        record.nodeTree = static_cast<u16>(std::max(nodeTree, 0));
+        record.nodeTree = static_cast<u16>(nn::util::Max(nodeTree, 0));
         record.shootLeaf = static_cast<u16>(leafId);
         record.boneTexture =
             static_cast<u8>(shootTextures.FindId(Get(branch, &Branch::boneTexName, &Branch::ownBoneTexName)));
@@ -442,7 +442,7 @@ void VegetationManager::UpdateDefault8LeafParams() {
 void VegetationManager::UpdateFlowerParams() {
     using Flower = FoliageResFlower;
     using Tex = FoliageResTexArray;
-    for (u32 i = 0; i < std::min(flowers.ids.used, ParamCountMax); i++) {
+    for (u32 i = 0; i < nn::util::Min(flowers.ids.used, ParamCountMax); i++) {
         const ResourceRef<Flower> ref(GetHandle(flowers, static_cast<s32>(i)));
         if (ref.Get() == nullptr) continue;
         const Flower& flower = *ref.Get();

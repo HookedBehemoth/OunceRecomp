@@ -1,7 +1,7 @@
 // Which bake files the grid mode wants around a position, and their slots
 #include "gsys/gsys_BakeStream.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <iterator>
@@ -106,7 +106,7 @@ struct StageBox {
         const f32 size = static_cast<f32>(grid.size);
         const f32 dx = from.x - grid.half - static_cast<f32>(minX) - static_cast<f32>(x) * size;
         const f32 dz = from.z - grid.half - static_cast<f32>(minZ) - static_cast<f32>(z) * size;
-        return std::max(std::sqrt(dx * dx + dz * dz), 1.0f);
+        return nn::util::Max(std::sqrt(dx * dx + dz * dz), 1.0f);
     }
 };
 
@@ -337,7 +337,7 @@ void BakeStream::UpdateGrid(const nn::util::Float3& position) {
     if (loadsExtra != 0) list.Add({0, 0, 0, BakeFileKey::Flag_Extra}, ExtraPriority, ExtraPriority);
 
     nn::util::Sort(list.orders, list.orders + list.count, IsBefore);
-    const s32 wantedCount = std::min(list.count, WantedCountMax);
+    const s32 wantedCount = nn::util::Min(list.count, WantedCountMax);
     Candidate* pWanted[WantedCountMax] = {};
     for (s32 i = 0; i < wantedCount; ++i) pWanted[i] = &list.candidates[list.orders[i].index];
     KeepSlots(*this, pWanted, wantedCount);

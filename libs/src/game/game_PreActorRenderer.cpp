@@ -1,6 +1,7 @@
 // The pre-actors' renderer (actor_preactor_render_update): the placements collected, the types
 // loaded, the collected placements sorted and grouped by type
 #include "game/game_PreActorRenderer.h"
+#include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <atomic>
@@ -71,7 +72,7 @@ bool IsDisplayed(const ActorSlot& slot) {
 f32 MakeLoadRank(const ActorInfo& info, f32 distance) {
     if ((info.flags & ActorInfo::Flag_LoadFirst) != 0) return kFirst;
     if ((info.flags & ActorInfo::Flag_LoadEarly) != 0) return distance > 0.0f ? -1.0f / distance : kFirst;
-    return std::clamp(distance, 0.0f, std::numeric_limits<f32>::max());
+    return nn::util::Clamp(distance, 0.0f, std::numeric_limits<f32>::max());
 }
 
 /// False when the placement is marked as not to be displayed
@@ -106,7 +107,7 @@ void PreActorRenderer::CollectSlots(ActorSlot* const* ppFrameSlots, s32 frameSlo
                                     PreActorSlotObserver* pObserver) {
     slotCount = 0;
     loadCount = 0;
-    std::fill_n(pTypeDistances, std::max(typeCount, 0), std::numeric_limits<f32>::infinity());
+    std::fill_n(pTypeDistances, nn::util::Max(typeCount, 0), std::numeric_limits<f32>::infinity());
     if (pObserver != nullptr) pObserver->BeginFrame();
 
     for (s32 i = 0; i < frameSlotCount; ++i) {
@@ -189,7 +190,7 @@ void PreActorRenderer::JudgeTypeLoad(ActorSlot& slot, ActorJudge& judge) {
     const f32 rank = MakeLoadRank(*slot.pInfo, judge.GetLoadDistance(loadSlot));
     f32& lowest = pTypeDistances[GetTypeSlot(slot.pInfo->typeIndex)];
     if (!std::isinf(lowest)) {
-        lowest = std::min(lowest, rank);
+        lowest = nn::util::Min(lowest, rank);
         return;
     }
     lowest = rank;

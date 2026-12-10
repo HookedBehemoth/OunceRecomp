@@ -1,8 +1,8 @@
 #include "agl/agl_Layer.h"
 #include "agl/agl_OcclusionDepth.h"
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_GameLayer.h"
-#include <algorithm>
 #include <utility>
 
 #include "agl/agl_DrawHolder.h"
@@ -131,8 +131,8 @@ void CopyToArea(DrawHolder& holder, TextureSamplerData& sampler, const Viewport&
     const DynamicTextureShape& shape = sampler.shape;
     constexpr u16 k2dArray = 3;
     const u32 least = shape.type == k2dArray ? shape.height : 1u;
-    const f32 scale[2] = {(area.bounds.x1 - area.bounds.x0) / static_cast<f32>(std::max<u32>(shape.width, 1)),
-                          (area.bounds.y1 - area.bounds.y0) / static_cast<f32>(std::max<u32>(shape.height, least))};
+    const f32 scale[2] = {(area.bounds.x1 - area.bounds.x0) / static_cast<f32>(nn::util::Max<u32>(shape.width, 1)),
+                          (area.bounds.y1 - area.bounds.y0) / static_cast<f32>(nn::util::Max<u32>(shape.height, least))};
     record::TextureDraw draw;
     draw.pSampler = &sampler;
     draw.pViewport = &area;
@@ -376,7 +376,7 @@ void Layer::MakePauseTexture(LayerStep& step, const void* pTexture, const Viewpo
     const ViewportBounds& bounds = step.pViewport->bounds;
     record::LocalBuffer local;
     local.SetSize({bounds.x1 - bounds.x0, bounds.y1 - bounds.y0});
-    local.buffer.SetPhysicalArea(std::min(width, 0.0f), std::min(height, 0.0f), std::max(width, 0.0f), std::max(height, 0.0f));
+    local.buffer.SetPhysicalArea(nn::util::Min(width, 0.0f), nn::util::Min(height, 0.0f), nn::util::Max(width, 0.0f), nn::util::Max(height, 0.0f));
     local.buffer.SetRenderTargetColor(0, &target.Get());
     record::BeginTargets(local.buffer, holder, 0);
     record::SetViewport(local.viewport, holder, local.buffer);

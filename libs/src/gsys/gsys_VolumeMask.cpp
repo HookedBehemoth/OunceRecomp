@@ -1,6 +1,5 @@
 #include "gsys/gsys_VolumeMask.h"
-
-#include <algorithm>
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
@@ -64,10 +63,10 @@ void SetShadow(MaskView& mask, SunShadow& shadow) {
     mask.cascadeCount = used;
     mask.pShadowTexture = target.pSampledView;
     if ((target.thirdTextureBound & 1) != 0) {
-        mask.cascadeCount = std::max(target.cascadeCountThird, used);
+        mask.cascadeCount = nn::util::Max(target.cascadeCountThird, used);
         mask.pShadowTexture = &target.thirdTexture;
     } else if (target.secondTextureBound == 1) {
-        mask.cascadeCount = std::max(target.cascadeCountCopy, used);
+        mask.cascadeCount = nn::util::Max(target.cascadeCountCopy, used);
         mask.pShadowTexture = &target.secondTexture;
     }
     for (s32 i = 0; i < kMaxCascades; ++i) {

@@ -6,6 +6,7 @@
 
 #include "engine/engine_Calls.h"
 #include "nn/util/util_Arithmetic.h"
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_GridMesh.h"
 #include "tera/tera_GroundDraw.h"
 #include "tera/tera_Height.h"
@@ -32,7 +33,7 @@ const Descriptor* FindHeightDescriptor(const Scene& scene) {
 f32 ProbeGroundHeight(Scene* scene, const f32 eye[3], f32 distance, u32 level, u32 imageLevel) {
     f32 height = 0.0f;
     QueryGroundHeight(&height, {eye[0], eye[2]}, scene, level, imageLevel, false, false);
-    f32 highest = std::max(height, 0.0f);
+    f32 highest = nn::util::Max(height, 0.0f);
 
     const nn::util::Float2 around[4] = {
         {eye[0] - distance, eye[2] - distance},
@@ -42,7 +43,7 @@ f32 ProbeGroundHeight(Scene* scene, const f32 eye[3], f32 distance, u32 level, u
     };
     for (const nn::util::Float2& point : around) {
         QueryGroundHeight(&height, point, scene, level, imageLevel, false, false);
-        highest = std::max(highest, height);
+        highest = nn::util::Max(highest, height);
     }
     return highest;
 }
@@ -65,7 +66,7 @@ void SelectLevelByHeight(DrawView* view, Scene* scene, const Descriptor& heightM
     } while (level != 0);
 
     view->params.max_level_cap = static_cast<s8>(level - static_cast<s32>(view->level_base) + 1);
-    view->params.min_class = static_cast<u8>(std::clamp(scene->max_level - view->params.max_level_cap, 0, 2));
+    view->params.min_class = static_cast<u8>(nn::util::Clamp(scene->max_level - view->params.max_level_cap, 0, 2));
 }
 
 /// The patches of every ground stage that touch the hidden area are no longer drawn.
@@ -173,7 +174,7 @@ constexpr s32 Tiles = 12;
 
 nn::util::Float4 PackMaterial(const MaterialParams& material) {
     // (two values in one float: the integer part a fixed-point number, the fraction the other)
-    const f32 packed = std::floor(material.unk_10 * kFixedPointOne) + std::min(material.unk_0c, kFractionMax);
+    const f32 packed = std::floor(material.unk_10 * kFixedPointOne) + nn::util::Min(material.unk_0c, kFractionMax);
     return {material.unk_04, material.unk_08, static_cast<f32>(material.texture_layer), packed};
 }
 

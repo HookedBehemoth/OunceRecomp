@@ -1,4 +1,5 @@
 #include "gsys/gsys_WorldEnv.h"
+#include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <atomic>
@@ -72,7 +73,7 @@ void WorldEnv::ApplyExposure() {
 void WorldEnv::ApplyMainLight(EnvLightState& light, WorldManager& manager) {
     light.direction = mainLight.direction;
 
-    const f32 t = std::clamp(lightning, 0.0f, 1.0f);
+    const f32 t = nn::util::Clamp(lightning, 0.0f, 1.0f);
     light.color.x = Lerp(mainLight.color.x, lightningColor.x, t);
     light.color.y = Lerp(mainLight.color.y, lightningColor.y, t);
     light.color.z = Lerp(mainLight.color.z, lightningColor.z, t);
@@ -80,7 +81,7 @@ void WorldEnv::ApplyMainLight(EnvLightState& light, WorldManager& manager) {
 
     f32 intensity = mainLight.intensity;
     if (lightning > 0.0f) {
-        const f32 flicker = manager.random.GetF32() * std::max(6.0f - intensity, 0.0f);
+        const f32 flicker = manager.random.GetF32() * nn::util::Max(6.0f - intensity, 0.0f);
         intensity += lightning * (lightning * flicker + 12.0f);
     }
     light.intensity = intensity;
@@ -211,21 +212,21 @@ void WorldEnv::ApplySkyFog() {
 
     nn::util::Float4 color = values.GetColor(0x4c, 0);
     if (skyFogOverride > 0.0f) {
-        const f32 t = std::min(skyFogOverride, 1.0f);
+        const f32 t = nn::util::Min(skyFogOverride, 1.0f);
         color = {Lerp(color.x, 0.499f, t), Lerp(color.y, 0.935f, t), Lerp(color.z, 0.792f, t), Lerp(color.w, 0.3f, t)};
     }
-    f32 density = limit(color.w, std::min(color.w, skyFogMaxDensity));
+    f32 density = limit(color.w, nn::util::Min(color.w, skyFogMaxDensity));
     if (values448.HasFlag(6)) density = values448.Get(7, 0);
     if (flagsCf8 & Flag_NoFog) density = 0.0f;
     fog.color = {color.x, color.y, color.z, density};
 
     f32 start = values.Get(0x4d, 0);
     if (skyFogOverride > 0.0f) start = Lerp(start, -25.0f, skyFogOverride);
-    fog.start = limit(start, std::max(start, skyFogMinStart));
+    fog.start = limit(start, nn::util::Max(start, skyFogMinStart));
 
     f32 end = values.Get(0x4e, 0);
     if (skyFogOverride > 0.0f) end = Lerp(end, 600.0f, skyFogOverride);
-    fog.end = limit(end, std::max(end, skyFogMinEnd));
+    fog.end = limit(end, nn::util::Max(end, skyFogMinEnd));
 
     pScene->unkDbc = std::fmax(values.Get(0x53, 0), 0.001f);
 }
@@ -339,15 +340,15 @@ void WorldEnv::ApplySkyColors(RmSkyGround& sky) {
 void WorldEnv::ApplySkyDistanceFog(RmSkyGround& sky, const EnvSkyFog* pFog) {
     sky.fogStart = values.Get(0x43, 0);
     sky.fogEnd = values.Get(0x44, 0);
-    sky.unk8c0 = flagsCf8 & Flag_NoFog ? 0.0f : std::max(values.Get(0x45, 0), 0.0f);
-    sky.unk8e0 = std::max(values.Get(0x46, 0), 0.0f);
-    sky.unk900 = std::max(values.Get(0x47, 0), 0.0f);
+    sky.unk8c0 = flagsCf8 & Flag_NoFog ? 0.0f : nn::util::Max(values.Get(0x45, 0), 0.0f);
+    sky.unk8e0 = nn::util::Max(values.Get(0x46, 0), 0.0f);
+    sky.unk900 = nn::util::Max(values.Get(0x47, 0), 0.0f);
     if (pFog == nullptr) return;
 
     sky.unk920 = values448.HasFlag(8) ? values448.Get(9, 0) : pFog->start;
     sky.unk940 = values448.HasFlag(0xa) ? values448.Get(0xb, 0) : pFog->end;
-    sky.unk960 = std::max(values.Get(0x4f, 0), 0.0f);
-    sky.unk980 = std::max(values.Get(0x50, 0), 0.5f);
+    sky.unk960 = nn::util::Max(values.Get(0x4f, 0), 0.0f);
+    sky.unk980 = nn::util::Max(values.Get(0x50, 0), 0.5f);
     sky.unk9a0 = 0.3f;
     sky.unk9c0 = pFog->color;
 }
@@ -358,16 +359,16 @@ void WorldEnv::ApplySky(const WorldEnvOverride& override) {
     RmSkyGround& sky = *pScene->pSkySource;
 
     const nn::util::Float3 toSun =
-        CalcDirection({sunDirection.x, std::max(sunDirection.y, std::sin(state.frame.sunMotion.minSkyElevation)), sunDirection.z});
+        CalcDirection({sunDirection.x, nn::util::Max(sunDirection.y, std::sin(state.frame.sunMotion.minSkyElevation)), sunDirection.z});
     const nn::util::Float3 direction = CalcDirection(toSun);
     sky.sunDirection = {-direction.x, -direction.y, -direction.z};
     ApplySkyColors(sky);
     ApplySkyDistanceFog(sky, pScene->pSkyFog);
 
     const auto pick = [](f32 set, f32 value) { return std::isnan(set) ? value : set; };
-    sky.unk678 = std::max(values.Get(0x3c, 0), 0.0f);
-    sky.unk698 = std::clamp(pick(override.sky698, values.Get(0x3d, 0)), 0.0f, 1.0f);
-    sky.unk6b8 = std::max(pick(override.sky6b8, values.Get(0x3e, 0)), 0.0f);
+    sky.unk678 = nn::util::Max(values.Get(0x3c, 0), 0.0f);
+    sky.unk698 = nn::util::Clamp(pick(override.sky698, values.Get(0x3d, 0)), 0.0f, 1.0f);
+    sky.unk6b8 = nn::util::Max(pick(override.sky6b8, values.Get(0x3e, 0)), 0.0f);
 
     const f32 value = values.Get(0xf, 0);
     if (*s_pRmRoot->ppMainScene != nullptr) pScene->unkE74 = value * baseExposureScale / exposureScale;
@@ -391,7 +392,7 @@ void WorldEnv::ApplyPost() {
         unk88Scale = values448.Get(0x61, 0);
         unk560Offset = values448.Get(0x62, 0);
     }
-    post.unk560 = std::max(values.Get(0x30, 0) + unk560Offset, 0.0f);
+    post.unk560 = nn::util::Max(values.Get(0x30, 0) + unk560Offset, 0.0f);
     post.unk48 = values.Get(0x31, 0) + unk48Offset;
     post.unk88 = values.Get(0x32, 0) * unk88Scale;
     for (s32 i = 0; i < EnvPost1a48::LayerCount; i++) {
@@ -403,7 +404,7 @@ void WorldEnv::ApplyPost() {
 }
 
 void* SkyObjectRegistry::Find(s16 id) const {
-    const s32* pEnd = ids + std::clamp(idCount, 0, static_cast<s32>(IdCountMax));
+    const s32* pEnd = ids + nn::util::Clamp(idCount, 0, static_cast<s32>(IdCountMax));
     const s32 found = std::find(ids, pEnd, id) != pEnd ? id : ids[0];
     const Entry& entry = pTable->pEntries[static_cast<u32>(found) < pTable->entryCount ? found : 0];
     return entry.isUsed ? pTable->ppObjects[entry.index] : nullptr;
@@ -435,7 +436,7 @@ DayWindow DayWindow::Between(s32 begin, s32 end) {
 
 f32 DayWindow::GetProgress(s32 seconds) const {
     const u32 over = static_cast<u32>(GetSecondsBetween(Wrap(begin), Wrap(seconds)));
-    return std::clamp(static_cast<f32>(over) / static_cast<f32>(length), 0.0f, 1.0f);
+    return nn::util::Clamp(static_cast<f32>(over) / static_cast<f32>(length), 0.0f, 1.0f);
 }
 
 void WorldEnv::PlaceSkyObject(SkyObject& object, const NamedCamera& camera) const {
@@ -451,7 +452,7 @@ void WorldEnv::PlaceSkyObject(SkyObject& object, const NamedCamera& camera) cons
 f32 WorldEnv::CalcSkyObjectIntensity(const RmScene* pScene) {
     f32 intensity = 1.0f;
     if (pScene != nullptr && pScene->pSkySource != nullptr) {
-        intensity -= std::clamp(std::max(pScene->pSkySource->unk980, 0.5f) * (1.0f / 3.0f), 0.0f, 1.0f);
+        intensity -= nn::util::Clamp(nn::util::Max(pScene->pSkySource->unk980, 0.5f) * (1.0f / 3.0f), 0.0f, 1.0f);
     }
     intensity *= (1.0f - values.Get(0x60, 0)) * (1.0f - values.Get(0x61, 0));
 
@@ -664,7 +665,7 @@ void WorldEnv::ApplyStars() {
     if (pScene == nullptr || pScene->pStars == nullptr) return;
     EnvStars& stars = *pScene->pStars;
 
-    const f32 clear = std::clamp(1.0f - values.Get(0x60, 0), 0.0f, 1.0f);   // (the clouds hide them)
+    const f32 clear = nn::util::Clamp(1.0f - values.Get(0x60, 0), 0.0f, 1.0f);   // (the clouds hide them)
     const f32 brightness = clear * CalcStarBrightness();
     stars.isOn = brightness > 0.0f;
     if (!stars.isOn) return;
@@ -715,7 +716,7 @@ void WorldEnv::ApplyDofSettings() {
     if (HasOverrides() && values448.HasFlag(0x52)) {
         SetDofOverrides(dof);
     } else if (hasDofVignetting == 1 && dofVignetting.isOn == 1) {
-        const u32 slot = std::max(dofSlot, 2u);
+        const u32 slot = nn::util::Max(dofSlot, 2u);
         for (s32 i = 0; i < dof.viewCount; i++) {
             dof.pViews[i].settings[getIndex(slot)] = dofVignetting;
             mark(dof.pViews[i].settingsMask, slot);
@@ -775,7 +776,7 @@ void WorldEnv::ApplyCloudRatio(RmScene& scene) {
     RmParamSet& params = *scene.pParams978;
     scene.paramMutex.Lock();
     const s32 index = params.FindParam(scene.paramContext, "p_dynamic_cloud_ratio");
-    if (index != -1) params.SetParam(scene.paramContext, index, std::clamp(1.0f - ratio, 0.0f, 1.0f));
+    if (index != -1) params.SetParam(scene.paramContext, index, nn::util::Clamp(1.0f - ratio, 0.0f, 1.0f));
     scene.paramMutex.Unlock();
 }
 

@@ -1,6 +1,5 @@
 #include "gsys/gsys_LightExposure.h"
-
-#include <algorithm>
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordSampler.h"
@@ -91,7 +90,7 @@ void LightExposure::SumA(agl::DrawHolder& holder, const InputA& input) {
 }
 
 void LightExposure::SumB(agl::DrawHolder& holder, const InputB& input) {
-    const agl::ShaderProgram& program = *pProgramB->pVariations->GetVariation(static_cast<u32>(std::max(variationB, 0)));
+    const agl::ShaderProgram& program = *pProgramB->pVariations->GetVariation(static_cast<u32>(nn::util::Max(variationB, 0)));
     agl::record::BindProgram(program, holder);
     const LightExposureParam& param = *pParams->pParam;
     Values values;
@@ -148,9 +147,9 @@ void LightExposure::AddCube(agl::DrawHolder& holder, const InputB& input) {
     constexpr u32 kFaceCount = 6;
     const agl::DynamicTextureShape& shape = input.pDepth->shape;
     const s32 lastLevel = static_cast<s32>(shape.levels) - 1;
-    const u32 level = static_cast<u32>(cubeLevel < 0 ? 0 : std::min(cubeLevel, lastLevel));
-    const u32 width = std::max<u32>(shape.width >> (level & 31u), 1);
-    const u32 height = std::max<u32>(shape.height >> (level & 31u), shape.type == k2dArray ? shape.height : 1u);
+    const u32 level = static_cast<u32>(cubeLevel < 0 ? 0 : nn::util::Min(cubeLevel, lastLevel));
+    const u32 width = nn::util::Max<u32>(shape.width >> (level & 31u), 1);
+    const u32 height = nn::util::Max<u32>(shape.height >> (level & 31u), shape.type == k2dArray ? shape.height : 1u);
     const agl::ShaderProgram& program = *pCubeProgram->pVariations->pDefault;
     agl::record::BindProgram(program, holder);
     BindTexture(holder, program, 0, *input.pDepth);

@@ -1,8 +1,6 @@
 // The dynamic resolution: the GPU's time inside a budget
 #include "gsys/gsys_DynamicResolution.h"
 
-#include <algorithm>
-
 namespace gsys {
 
 namespace {

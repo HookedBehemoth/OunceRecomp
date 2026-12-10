@@ -1,10 +1,10 @@
 // Where the sun, the moon and the main light are.
-#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <numbers>
 
 #include "gsys/gsys_WorldEnv.h"
+#include "nn/util/util_MinMax.h"
 #include "sead/sead_Vector.h"
 
 namespace gsys {
@@ -208,19 +208,19 @@ void WorldEnv::UpdateSunMotion() {
 /// isVisible: not under the horizon
 Float3 WorldEnv::CalcSunDirection(bool isVisible) const {
     const f32 way = CalcWay(sunTime, state.timeOfDay);
-    return CalcBodyDirection(noonBase, sunAxis, isVisible ? std::clamp(way, 0.0f, 1.0f) : way,
+    return CalcBodyDirection(noonBase, sunAxis, isVisible ? nn::util::Clamp(way, 0.0f, 1.0f) : way,
                              state.frame.sunMotion.sunModify);
 }
 
 Float3 WorldEnv::CalcMoonDirection(bool isVisible) const {
     const f32 way = CalcWay(moonTime, state.timeOfDay);
-    return CalcBodyDirection(noonBase, moonAxis, isVisible ? std::clamp(way, 0.0f, 1.0f) : way,
+    return CalcBodyDirection(noonBase, moonAxis, isVisible ? nn::util::Clamp(way, 0.0f, 1.0f) : way,
                              state.frame.sunMotion.moonModify);
 }
 
 Float3 WorldEnv::CalcLightDirection() const {
     Float3 direction = moonTime.Contains(state.timeOfDay) ? CalcMoonDirection(true) : CalcSunDirection(true);
-    direction.y = std::max(direction.y, std::sin(state.frame.sunMotion.minLightElevation));
+    direction.y = nn::util::Max(direction.y, std::sin(state.frame.sunMotion.minLightElevation));
     return Negate(sead::NormalizeVector(direction));
 }
 
@@ -296,7 +296,7 @@ WorldEnv::LightMotion WorldEnv::UpdateTimeDirection() {
     const f32 yaw = values.Get(0x57, 0) * DegreesToRadians;
     sunVisibleDirection = FromAngles(pitch, yaw);
     Float3 direction = sunVisibleDirection;
-    direction.y = std::max(direction.y, std::sin(state.frame.sunMotion.minLightElevation));
+    direction.y = nn::util::Max(direction.y, std::sin(state.frame.sunMotion.minLightElevation));
     lightDirection = Negate(sead::NormalizeVector(direction));
     sunDirection = sunVisibleDirection;
     moonVisibleDirection = Negate(sunVisibleDirection);
@@ -329,7 +329,7 @@ void WorldEnv::SetOverrideDirection() {
     lightDirection = Negate(sunDirection);
     SetOverrideSkyDirections();
     if (values448.HasFlag(4)) {
-        lightDirection.y = std::min(lightDirection.y, -std::sin(values448.Get(5, 0)));
+        lightDirection.y = nn::util::Min(lightDirection.y, -std::sin(values448.Get(5, 0)));
         lightDirection = sead::NormalizeVector(lightDirection);
     }
 }

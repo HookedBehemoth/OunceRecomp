@@ -1,6 +1,5 @@
 #include "agl/agl_DrawHolder.h"
-
-#include <algorithm>
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_ComputeList.h"
 #include "agl/agl_GameLayer.h"
@@ -101,7 +100,7 @@ void DrawHolder::EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits) 
     if (waits) engine::gfx_immediate_wait(&list);
     if ((flags187 & Flag187_Finish) != 0) {
         flags187 &= ~Flag187_Finish;
-        rm.maxImmediateCommandUsed = std::max<u64>(rm.maxImmediateCommandUsed, rm.immediateCommandUsed);
+        rm.maxImmediateCommandUsed = nn::util::Max<u64>(rm.maxImmediateCommandUsed, rm.immediateCommandUsed);
         nn::os::UnlockMutex(&rm.immediateMutex);
     }
 }

@@ -1,8 +1,7 @@
 #include "agl/agl_DrawContext.h"
 #include "engine/engine_Calls.h"
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_Node.h"
-
-#include <algorithm>
 
 #include <bit>
 #include <cmath>
@@ -126,7 +125,7 @@ u32 NodeInit(Node* node, const NodeInitArgs* args) {
                 if (c == 0) break;
             }
         }
-        const u32 n = std::min<u32>(static_cast<u32>(len), 10u);
+        const u32 n = nn::util::Min<u32>(static_cast<u32>(len), 10u);
         for (u32 i = 0; i < n; i++) name[i] = static_cast<u8>(src[i]);
         name[n] = 0;
         node->name_length = static_cast<u8>(n);
@@ -150,7 +149,7 @@ ResidencyContext ResidencyBuildContext(const DrawView* view, u64* bits, const Sc
         }
     }
 
-    c.max_level = std::min<s32>(scene->max_level, view->params.min_level_cap);
+    c.max_level = nn::util::Min<s32>(scene->max_level, view->params.min_level_cap);
     c.min_size = view->ranges.leaf_size;
     c.ranges = view->ranges.levels;
     c.descriptor = d;
@@ -160,8 +159,8 @@ ResidencyContext ResidencyBuildContext(const DrawView* view, u64* bits, const Sc
     c.eye[1] = eye[1];
     c.eye[2] = eye[2];
     c.span = view->params.child_ascend;
-    c.span_second = static_cast<s8>(std::min(static_cast<u8>(view->params.child_ascend_second), static_cast<u8>(view->params.child_ascend)));
-    c.unk_3c = std::max(view->level_offset, -1) + 1;
+    c.span_second = static_cast<s8>(nn::util::Min(static_cast<u8>(view->params.child_ascend_second), static_cast<u8>(view->params.child_ascend)));
+    c.unk_3c = nn::util::Max(view->level_offset, -1) + 1;
     c.distance_bias = view->distance_bias;
     c.vertical_clamp = view->params.mode_3d;
     if (c.min_size <= kMinSizeFloor) c.min_size = kMinSizeFloor;
@@ -173,7 +172,7 @@ void ResidencyFill(const DrawView* view, u64* bits, const Scene* scene, const f3
     const Node* root = scene->root;
     if (root == nullptr) return;
     const f32 centre[2] = {view->root_x, view->root_z};
-    ResidencyMark(view->root_size, &c, root, centre, -(std::max(view->level_offset, -1) + 1));
+    ResidencyMark(view->root_size, &c, root, centre, -(nn::util::Max(view->level_offset, -1) + 1));
 }
 
 void ResidencyMark(f32 size, const ResidencyContext* ctx, const Node* node, const f32 centre[2], s32 index) {
@@ -357,7 +356,7 @@ void NodeResourcesSet(NodeResourceSlots* node, Heap* heap, u32 n, const Descript
 // (from the thread's heap in the game, and given back before the tile choice returns)
 WorkParts GroundWorkCreate(GroundStage* stage) {
     const s32 capacity = stage->record_pool.size();
-    const u32 pageCount = std::max(((static_cast<u32>(capacity) + 0x7fu) >> 6) & 0x3fffffeu, kBucketCount);
+    const u32 pageCount = nn::util::Max(((static_cast<u32>(capacity) + 0x7fu) >> 6) & 0x3fffffeu, kBucketCount);
 
     auto* store = new BucketStore{};
     store->buckets.setBuffer(static_cast<s32>(kBucketCount), new Bucket[kBucketCount]);
@@ -464,6 +463,5 @@ __attribute__((weak)) HeapManager* HeapManager::GetInstance() {   // DEVIATION(t
 __attribute__((weak)) u32 HeapManager::GetTlsSlot() {   // DEVIATION(tera-weak-defaults)
     return 0;
 }
-
 
 }  // namespace tera

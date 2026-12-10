@@ -1,6 +1,5 @@
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_NormalMap.h"
-
-#include <algorithm>
 
 #include "agl/agl_CompressedCopy.h"
 #include "agl/agl_DrawRecord.h"
@@ -96,7 +95,7 @@ void WaitForFirstLevel(agl::DrawHolder& holder) {
 void DrawNormalMap(agl::DrawHolder& holder, const agl::TextureData& target, const agl::TextureData& heights, f32 scale) {
     const bool isCompressed = agl::IsCompressed(target.format);
     void* pAllocated = nullptr;
-    if (isCompressed) pAllocated = &AllocateUncompressed(holder, std::max<u32>(target.shape.width, 1));
+    if (isCompressed) pAllocated = &AllocateUncompressed(holder, nn::util::Max<u32>(target.shape.width, 1));
     const agl::TextureData& output = isCompressed ? agl::record::GetShown(*static_cast<agl::DynamicTexture*>(pAllocated)) : target;
 
     DrawFirstLevel(holder, output, heights, CalcNormalMapBlocks(scale, target.shape.width, heights.shape.width));

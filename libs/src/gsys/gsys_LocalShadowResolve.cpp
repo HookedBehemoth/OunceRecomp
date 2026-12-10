@@ -1,6 +1,5 @@
 // The local shadows' pass: each light's depth map, and its shadow drawn into the view's mask
 
-#include <algorithm>
 #include <cmath>
 
 #include "agl/agl_DepthBufferDraw.h"
@@ -16,6 +15,7 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_VfxDraw.h"
 #include "nn/util/util_Arithmetic.h"
+#include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_System.h"
 #include "sead/sead_Projection.h"
 
@@ -275,8 +275,8 @@ private:
         for (s32 i = 0; i < 3; i++) *pDirection[i] = std::fma(view[i][2], d.z, std::fma(view[i][1], d.y, view[i][0] * d.x));
         const agl::DynamicTextureShape& shape = GetData(m_Linear).shape;
         constexpr u16 kType_1dArray = 3;
-        const u32 width = std::max<u32>(shape.width, 1);
-        const u32 height = shape.type == kType_1dArray ? shape.height : std::max<u32>(shape.height, 1);
+        const u32 width = nn::util::Max<u32>(shape.width, 1);
+        const u32 height = shape.type == kType_1dArray ? shape.height : nn::util::Max<u32>(shape.height, 1);
         block.invTargetSize = {1.0f / static_cast<f32>(width), 1.0f / static_cast<f32>(height)};
         return agl::GetUniformRing().Allocate(&block, kBlockSize);
     }
@@ -356,7 +356,7 @@ private:
         const agl::ShaderProgramVariations& variations = *m_Shadows.pStoredMapProgram->pVariations;
         const bool hasOption = (m_Shadows.flags & LocalManagerFlag::kStoredMapOption) != 0;
         const s32 variation = static_cast<s32>((hasOption ? variations.GetOptionStride(1) : 0u) + m_Shadows.storedMapKind * variations.GetOptionStride(0));
-        const agl::ShaderProgram& program = *variations.GetVariation(static_cast<u32>(std::max(variation, 0)));
+        const agl::ShaderProgram& program = *variations.GetVariation(static_cast<u32>(nn::util::Max(variation, 0)));
         agl::record::BindProgram(program, m_Holder);
         BindTexture(m_Holder, program, 0, m_Shadows.depthMap.sampler);
         BindTexture(m_Holder, program, 1, GetData(m_Linear));

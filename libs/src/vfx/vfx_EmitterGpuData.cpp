@@ -1,9 +1,9 @@
 // Writing an emitter's data for the GPU (Emitter::WriteGpuData): its values, its particles, the list of the live ones
 // and its uniform block.
-#include <algorithm>
 #include <cmath>
 
 #include "nn/util/util_Memory.h"
+#include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_EmitterBlockData.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
 #include "vfx_StripeRenderer.h"
@@ -54,8 +54,8 @@ void Emitter::CopyEmitterValues(s32 copy) {
 void Emitter::CopyParticles(s32 copy, s32 bufferCount) {
     if (!IsCpuEmitter() || !m_Buffer288.IsValid()) return;
     for (s32 i = 0; i < bufferCount; ++i) {
-        m_CopyDirtyBegin[i] = std::min(m_CopyDirtyBegin[i], m_AttributeBuffer.dirtyBegin);
-        m_CopyDirtyEnd[i] = std::max(m_CopyDirtyEnd[i], m_AttributeBuffer.dirtyEnd);
+        m_CopyDirtyBegin[i] = nn::util::Min(m_CopyDirtyBegin[i], m_AttributeBuffer.dirtyBegin);
+        m_CopyDirtyEnd[i] = nn::util::Max(m_CopyDirtyEnd[i], m_AttributeBuffer.dirtyEnd);
     }
 
     u8* pMapped = m_Buffer288.GetMapped(copy);

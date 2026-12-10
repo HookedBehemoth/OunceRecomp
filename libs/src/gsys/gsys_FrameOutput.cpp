@@ -1,6 +1,5 @@
 #include "gsys/gsys_FrameOutput.h"
-
-#include <algorithm>
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_DrawRecord.h"
@@ -31,8 +30,8 @@ void DrawWholeTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program
     constexpr u32 kConstant_Size = 1;
     constexpr u16 k1dArray = 3;
     const u32 least = sampler.shape.type == k1dArray ? sampler.shape.height : 1u;
-    const auto width = static_cast<f32>(std::max<u32>(sampler.shape.width, 1));
-    const auto height = static_cast<f32>(std::max<u32>(sampler.shape.height, least));
+    const auto width = static_cast<f32>(nn::util::Max<u32>(sampler.shape.width, 1));
+    const auto height = static_cast<f32>(nn::util::Max<u32>(sampler.shape.height, least));
     const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
     agl::record::SetConstant(holder, program, kConstant_Size, size, sizeof size);
     agl::record::BindTexture(program, holder, 0, sampler);

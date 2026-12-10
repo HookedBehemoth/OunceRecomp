@@ -1,5 +1,4 @@
 // The static depth shadow: its depth texture as the target that its pass draws to, and the VSM/ESM conversion and blur.
-#include <algorithm>
 
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
@@ -9,6 +8,7 @@
 #include "gsys/gsys_SunShadow.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -53,7 +53,7 @@ void DrawBlurPass(agl::DrawHolder& holder, const agl::RenderBuffer& targetBuffer
     constexpr f32 kZero[2] = {};
     const s32 variation = (isFirst ? 2 : 0) | (blurKind << 2) | kUnkBit;
     const agl::ShaderProgram& program =
-        *agl::record::GetSystemProgram(agl::SystemShaderProgram::ImageFilterGaussian).pVariations->GetVariation(static_cast<u32>(std::max(variation, 0)));
+        *agl::record::GetSystemProgram(agl::SystemShaderProgram::ImageFilterGaussian).pVariations->GetVariation(static_cast<u32>(nn::util::Max(variation, 0)));
     agl::record::BindProgram(program, holder);
     agl::record::TextureDraw draw;
     draw.pSampler = &source;

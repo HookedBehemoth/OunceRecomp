@@ -3,6 +3,7 @@
 #include <iterator>
 #include <string>
 
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_Node.h"
 
 namespace tera {
@@ -13,7 +14,7 @@ void CopyString(InlineString<CharT, N>& out, const InlineString<CharT, N>& in) {
     in.top[in.size - 1] = 0;
     if (out.top != in.top) {
         const s32 length = in.top != nullptr ? static_cast<s32>(std::char_traits<CharT>::length(in.top)) : 0;
-        const s32 copied = std::min(length, out.size - 1);
+        const s32 copied = nn::util::Min(length, out.size - 1);
         std::memcpy(out.top, in.top, static_cast<usize>(copied) * sizeof(CharT));
         out.top[copied] = 0;
     }

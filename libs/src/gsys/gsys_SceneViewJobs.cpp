@@ -1,5 +1,5 @@
-#include <algorithm>
 #include "agl/agl_OcclusionDepth.h"
+#include "nn/util/util_MinMax.h"
 
 #include "gsys/gsys_DofSettings.h"
 #include "gsys/gsys_LocalShadow.h"
@@ -55,7 +55,7 @@ f32 CalcViewScale(const RenderPipeline& pipeline, u32 viewIndex) {
     const f32* pRect = pipeline.pPassConfig->GetEntry(viewIndex).targetBuffer.GetPhysicalArea();
     const f32 scaleX = 1920.0f / (pRect[2] - pRect[0]);
     const f32 scaleY = 1080.0f / (pRect[3] - pRect[1]);
-    return std::max(scaleX, scaleY);
+    return nn::util::Max(scaleX, scaleY);
 }
 
 /// Moves the value by the step towards the target; true: it is there

@@ -1,9 +1,8 @@
 #include "gsys/gsys_NoiseTexture.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 #include <new>
-
 
 namespace gsys {
 
@@ -70,7 +69,7 @@ void NoiseTexture::CreateVolume(s32 format, const NoiseTextureSize& size, bool m
     u32 mipCount = 1;
     u8 mipFilter = ShadowSamplerFilter::None;
     if (mips) {
-        const s32 largest = std::max({size.width, size.height, size.depth});
+        const s32 largest = nn::util::Max({size.width, size.height, size.depth});
         mipCount = static_cast<s32>(std::log(static_cast<f32>(largest)) * kInvLog2) + 1;
         mipFilter = ShadowSamplerFilter::MipLinear;
     }
@@ -138,9 +137,9 @@ NoiseTextureEntry::NoiseTextureEntry() {
 
 void NoiseTextureEntry::CreateCompressed(sead::Heap* pHeap) {
     const agl::DynamicTextureShape& source = pNoise->texture.shape;
-    const u16 width = std::max<u16>(source.width, 1);
-    const u16 height = std::max<u16>(source.type == agl::DynamicTextureShape::Type_1dArray ? source.height : 1, source.height);
-    const u16 depth = std::max<u16>(source.type == agl::DynamicTextureShape::Type_3d ? source.depth : 1, source.depth);
+    const u16 width = nn::util::Max<u16>(source.width, 1);
+    const u16 height = nn::util::Max<u16>(source.type == agl::DynamicTextureShape::Type_1dArray ? source.height : 1, source.height);
+    const u16 depth = nn::util::Max<u16>(source.type == agl::DynamicTextureShape::Type_3d ? source.depth : 1, source.depth);
     InitTextureInfo(compressed, ShadowTextureDimension::Volume, NoiseTextureFormat::Compressed, width, height, depth,
                     source.levels, 0, 0, 1);
 

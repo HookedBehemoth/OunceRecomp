@@ -1,8 +1,8 @@
 // The sun shadow's start of a view in the frame
-#include <algorithm>
 
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_SunShadow.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -14,7 +14,7 @@ constexpr s32 kMinMapSize = 0x20;
 s32 ScaleMapSize(s32 fullSize, f32 scale) {
     const s32 size = static_cast<s32>(scale * static_cast<f32>(fullSize));
     if (size < kMinMapSize) return kMinMapSize;
-    return (std::min(size, fullSize) + 7) & ~7;
+    return (nn::util::Min(size, fullSize) + 7) & ~7;
 }
 
 }  // namespace
@@ -26,7 +26,7 @@ void SunShadowModule::BeginView(const RmViewRecord& view, const f32 (&targetRect
     if ((viewEnable >> (slot & 31) & 1) == 0) return;
 
     if ((flags & SunShadowModuleFlag::FixedMapSize) == 0) {
-        const f32 scale = std::max(1.0f / static_cast<f32>(param.entryMapWidth) * (targetRect[2] - targetRect[0]),
+        const f32 scale = nn::util::Max(1.0f / static_cast<f32>(param.entryMapWidth) * (targetRect[2] - targetRect[0]),
                                    1.0f / static_cast<f32>(param.entryMapHeight) * (targetRect[3] - targetRect[1]));
         SunShadow& shadow = pShadows[slot < shadowCount ? slot : 0];
         shadow.target.mapWidth = ScaleMapSize(param.mapWidth, scale);

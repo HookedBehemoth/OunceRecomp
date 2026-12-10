@@ -4,6 +4,7 @@
 #include <iterator>
 #include <string>
 
+#include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "nn/vfx/vfx_Resource.h"
 #include "nn/vfx/vfx_System.h"
@@ -311,7 +312,7 @@ void FreeArray(Heap& heap, ResourceArray<T>* pArray) {
 
 s32 NameTable::Find(std::string_view name) const {
     const u64 hash = CalcNameHash(name);
-    const u64* pEnd = pHashes + std::max(count, 0);
+    const u64* pEnd = pHashes + nn::util::Max(count, 0);
     const u64* pFound = std::find(pHashes, pEnd, hash);
     if (pFound == pEnd) return -1;
     const s32 index = static_cast<s32>(pFound - pHashes);

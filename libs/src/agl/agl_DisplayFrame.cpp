@@ -1,6 +1,5 @@
 #include "agl/agl_DisplayFrame.h"
-
-#include <algorithm>
+#include "nn/util/util_MinMax.h"
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
@@ -306,8 +305,8 @@ void DisplayFrame::ProcDraw() {
         nn::gfx::CommandBuffer cmd(device.pImmediateCommands);
         cmd.ReportCounter(static_cast<u32>(nn::gfx::CounterType::Timestamp), counterAddr + 0x10);
         device.lastCommandHandle = cmd.EndRecording();
-        device.maxCommandUsed = std::max(device.maxCommandUsed, cmd.GetCommandMemoryUsed());
-        device.maxControlUsed = std::max(device.maxControlUsed, cmd.GetControlMemoryUsed());
+        device.maxCommandUsed = nn::util::Max(device.maxCommandUsed, cmd.GetCommandMemoryUsed());
+        device.maxControlUsed = nn::util::Max(device.maxControlUsed, cmd.GetControlMemoryUsed());
         device.isRecording = 0;
 
         if ((waitsGpuEvent & 1) == 0) SubmitFrame();

@@ -1,5 +1,6 @@
 #include "agl/agl_TextureSampling.h"
 #include "agl/agl_RenderTarget.h"
+#include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <atomic>
@@ -352,7 +353,7 @@ bool BindImage(TextureImage& image, DrawHolder& holder, u32 location, s32 firstS
         if (isCube) nn::gfx::TextureView::SetTarget(&view, kTarget_2dArray);
         nn::gfx::TextureView::SetLevels(&view, image.level, 1);
         if (shape.type != DynamicTextureShape::Type_3d) {
-            nn::gfx::TextureView::SetLayers(&view, image.layer, isLayered ? shape.depth : std::max<s32>(shape.depth, 1));
+            nn::gfx::TextureView::SetLayers(&view, image.layer, isLayered ? shape.depth : nn::util::Max<s32>(shape.depth, 1));
         }
         image.Reregister(&view, false);
         image.imageId = image.textureId;

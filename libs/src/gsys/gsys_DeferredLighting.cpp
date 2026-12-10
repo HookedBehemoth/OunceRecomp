@@ -1,6 +1,6 @@
 #include "gsys/gsys_DeferredLighting.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "agl/agl_LocalTargets.h"
@@ -62,8 +62,8 @@ agl::RenderBufferClearValues MakeBlack() {
 
 agl::record::Size GetTextureSize(const agl::DynamicTextureShape& shape) {
     constexpr u16 kType_1dArray = 3;
-    const u32 height = shape.type == kType_1dArray ? shape.height : std::max<u32>(shape.height, 1);
-    return {static_cast<f32>(std::max<u32>(shape.width, 1)), static_cast<f32>(height)};
+    const u32 height = shape.type == kType_1dArray ? shape.height : nn::util::Max<u32>(shape.height, 1);
+    return {static_cast<f32>(nn::util::Max<u32>(shape.width, 1)), static_cast<f32>(height)};
 }
 
 void BindUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::UniformBlock& block) {
@@ -118,7 +118,7 @@ void BlurValues::SetWeights(u8 width) {
 
 u32 GetKernel(u8 width) {
     constexpr u32 kKernelCount = 6;
-    return width < 4 ? 0u : std::min<u32>((width - 2u) / 2u, kKernelCount - 1);
+    return width < 4 ? 0u : nn::util::Min<u32>((width - 2u) / 2u, kKernelCount - 1);
 }
 
 /// A texture drawn over the viewport's whole area

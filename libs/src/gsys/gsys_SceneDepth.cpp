@@ -1,4 +1,5 @@
 #include "gsys/gsys_SceneDepth.h"
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_ComputeList.h"
 #include "agl/agl_DepthBufferDraw.h"
@@ -52,8 +53,8 @@ bool HaveSameSize(const agl::RenderTarget& a, const agl::RenderTarget& b) {
     const auto shownSize = [](const agl::RenderTarget& target) {
         constexpr u16 k2dArray = 3;
         const u32 height = target.GetHeight();
-        return agl::record::Size{static_cast<f32>(std::max<u32>(target.GetWidth(), 1)),
-                                 static_cast<f32>(target.GetImageDimension() == k2dArray ? height : std::max<u32>(height, 1))};
+        return agl::record::Size{static_cast<f32>(nn::util::Max<u32>(target.GetWidth(), 1)),
+                                 static_cast<f32>(target.GetImageDimension() == k2dArray ? height : nn::util::Max<u32>(height, 1))};
     };
     const agl::record::Size sizeA = shownSize(a);
     const agl::record::Size sizeB = shownSize(b);

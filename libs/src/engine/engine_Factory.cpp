@@ -1,12 +1,12 @@
 // The resource manager's factories by extension (its FactoryTable): rebuilt from the registry when the registry's version
 // moved, and a path's found by its extensions; work/handover/asset-loading.md
-#include <algorithm>
 #include <cstring>
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_Resource.h"
 #include "nn/os/os_ReaderWriterLock.h"
 #include "nn/util/util_Hash.h"
+#include "nn/util/util_MinMax.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_SafeString.h"
 
@@ -134,13 +134,13 @@ void RebuildFactories(FactoryTable* pTable) {
     pTable->pLastEntry = nullptr;
 
     // the indexes and the entries emptied
-    const u32 names = std::min<u32>(static_cast<u32>(pTable->names.size()), pTable->nameCount);
+    const u32 names = nn::util::Min<u32>(static_cast<u32>(pTable->names.size()), pTable->nameCount);
     for (u32 i = 0; i < names; ++i) {
         pTable->names[i].name.clear();
         pTable->names[i].index = kNoIndex;
     }
     pTable->nameCount = 0;
-    const u32 hashes = std::min<u32>(static_cast<u32>(pTable->hashes.size()), pTable->hashCount);
+    const u32 hashes = nn::util::Min<u32>(static_cast<u32>(pTable->hashes.size()), pTable->hashCount);
     for (u32 i = 0; i < hashes; ++i) {
         pTable->hashes[i].hash = 0;
         pTable->hashes[i].index = kNoIndex;
@@ -193,7 +193,7 @@ void RebuildFactories(FactoryTable* pTable) {
     for (s32 i = 0; i < entryCount; ++i) {
         const u8 index = static_cast<u8>(i);
         const u32 hash = HashName(GetFactoryName(pTable->ppEntries[i]).cstr());
-        const u32 searched = std::min<u32>(static_cast<u32>(pTable->hashes.size()), pTable->hashCount);
+        const u32 searched = nn::util::Min<u32>(static_cast<u32>(pTable->hashes.size()), pTable->hashCount);
         FactoryHashEntry* pSame = nullptr;
         for (u32 j = 0; j < searched; ++j) {
             if (pTable->hashes[j].hash == hash) {

@@ -2,6 +2,7 @@
 #include <atomic>
 #include <functional>
 
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_Height.h"
 #include "tera/tera_System.h"
 
@@ -18,14 +19,14 @@ struct MaterialTexel {
 
     f32 GetWeight(u8 id) const {
         for (u32 i = 0; i < 4; i++) {
-            if (((ids[i] ^ id) & kMaterialMask) == 0) return std::min(static_cast<f32>(weights[i]) / 255.0f, 1.0f);
+            if (((ids[i] ^ id) & kMaterialMask) == 0) return nn::util::Min(static_cast<f32>(weights[i]) / 255.0f, 1.0f);
         }
         return 0.0f;
     }
 };
 
 u8 ToWeightByte(f32 weight) {
-    return static_cast<u8>(static_cast<s32>(weight >= 0.0f ? std::min(weight, 1.0f) * 255.0f + 0.5f : 0.5f));
+    return static_cast<u8>(static_cast<s32>(weight >= 0.0f ? nn::util::Min(weight, 1.0f) * 255.0f + 0.5f : 0.5f));
 }
 
 /// The four materials of the nearest texel, weighted between the four texels, the strongest last.
@@ -34,11 +35,11 @@ void SampleMaterials(GroundMaterials* out, const CpuImage& image, f32 u, f32 v) 
     Cell c;
     CellSplit(&c, true, (u + level.offset_x) * static_cast<f32>(level.scale_x),
               (v + level.offset_z) * static_cast<f32>(level.scale_z), static_cast<f32>(level.dim_x), static_cast<f32>(level.dim_z));
-    const u32 x[2] = {static_cast<u32>(std::clamp(c.x, 0, level.dim_x - 1)), static_cast<u32>(std::clamp(c.x + 1, 0, level.dim_x - 1))};
-    const u32 z[2] = {static_cast<u32>(std::clamp(c.y, 0, level.dim_z - 1)), static_cast<u32>(std::clamp(c.y + 1, 0, level.dim_z - 1))};
+    const u32 x[2] = {static_cast<u32>(nn::util::Clamp(c.x, 0, level.dim_x - 1)), static_cast<u32>(nn::util::Clamp(c.x + 1, 0, level.dim_x - 1))};
+    const u32 z[2] = {static_cast<u32>(nn::util::Clamp(c.y, 0, level.dim_z - 1)), static_cast<u32>(nn::util::Clamp(c.y + 1, 0, level.dim_z - 1))};
     const s32 lastLayer = static_cast<s32>(image.layer_count) - 1;
-    const u32 idLayer = static_cast<u32>(std::min(lastLayer, 0)) * level.size;
-    const u32 weightLayer = static_cast<u32>(std::min(lastLayer, 1)) * level.size;
+    const u32 idLayer = static_cast<u32>(nn::util::Min(lastLayer, 0)) * level.size;
+    const u32 weightLayer = static_cast<u32>(nn::util::Min(lastLayer, 1)) * level.size;
 
     MaterialTexel texels[2][2];
     for (u32 row = 0; row < 2; row++) {

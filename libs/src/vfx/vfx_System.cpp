@@ -9,6 +9,7 @@
 #include "engine/engine_System.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/util/util_Memory.h"
+#include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "nn/vfx/vfx_EngineHeap.h"
@@ -164,7 +165,7 @@ bool System::RegisterCallbackObjects(CallbackObject* const* ppObjects, u64 count
 DrawEntry& DrawEntryVector::Add(const DrawEntry& entry) {
     if (pEnd == pCapacity) {
         const usize count = size();
-        const usize capacity = std::max(2 * static_cast<usize>(pCapacity - pBegin), count + 1);
+        const usize capacity = nn::util::Max(2 * static_cast<usize>(pCapacity - pBegin), count + 1);
         auto* pEntries = static_cast<DrawEntry*>(pHeap->Allocate(capacity * sizeof(DrawEntry), alignof(DrawEntry)));
         std::copy(pBegin, pEnd, pEntries);
         if (pBegin != nullptr) pHeap->Free(pBegin);
@@ -637,7 +638,7 @@ bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetH
             if (pVector == nullptr) return false;
             std::construct_at(pVector);
             pVector->pHeap = &heap;
-            pVector->Reserve(static_cast<usize>(std::max(info.maxEmitterSetCount, 0)));
+            pVector->Reserve(static_cast<usize>(nn::util::Max(info.maxEmitterSetCount, 0)));
             m_pDrawLists[i].pEntries = pVector;
             m_pDrawLists[i].pEntriesCopy = pVector;
         }
@@ -645,9 +646,9 @@ bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetH
 
     // The workers: R ring buffers (one per core of A and of B, or as many as the larger), S sort storages
     const s32 ringBufferCount = info.ringBuffersForBothCores != 0 ? info.coreCountA + info.coreCountB
-                                                                  : std::max(info.coreCountA, info.coreCountB);
+                                                                  : nn::util::Max(info.coreCountA, info.coreCountB);
     const s32 sortStorageCount = info.sortStoragesForBothCores != 0 ? info.coreCountA + info.coreCountB
-                                                                    : std::max(info.coreCount, ringBufferCount);
+                                                                    : nn::util::Max(info.coreCount, ringBufferCount);
 
     // (2) The sort storages, cleared
     m_CoreSortRunStorageCount = sortStorageCount;
@@ -678,7 +679,7 @@ bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetH
                 const u64 poolSize =
                     CalcPoolMemorySize(pDevice, property, info.temporaryBufferSize, info.bufferCount, access);
                 const u64 alignment =
-                    std::max<u64>(nn::gfx::MemoryPool::GetPoolMemoryAlignment(pDevice, property), 0x10);
+                    nn::util::Max<u64>(nn::gfx::MemoryPool::GetPoolMemoryAlignment(pDevice, property), 0x10);
                 void* pMemory = alloc.Allocate(poolSize, alignment);
                 if (pMemory == nullptr) return false;
                 m_pCorePoolMemories[i] = {pMemory, poolSize};
@@ -686,7 +687,7 @@ bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetH
                                            info.bufferCount, access, "CoreRingBuffer");
             }
             CoreCursorTable& cursors = m_pCoreCursors[i];
-            cursors.pCursors = alloc.Allocate<u64>(static_cast<u64>(std::max(info.bufferCount, 0)), 8);
+            cursors.pCursors = alloc.Allocate<u64>(static_cast<u64>(nn::util::Max(info.bufferCount, 0)), 8);
             if (cursors.pCursors == nullptr) return false;
             cursors.count = cursors.capacity = info.bufferCount;
             cursors.isSetUp = 1;
@@ -737,7 +738,7 @@ bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetH
     }
 
     // (7) The cores' texture slots, all ones
-    const s32 texSlotCount = std::max(info.coreCountA, info.coreCountB);
+    const s32 texSlotCount = nn::util::Max(info.coreCountA, info.coreCountB);
     if (texSlotCount > 0) {
         m_pCoreTexturesA = alloc.Allocate<nn::gfx::DescriptorSlot>(texSlotCount);
         m_pCoreTexturesB = alloc.Allocate<nn::gfx::DescriptorSlot>(texSlotCount);
@@ -981,8 +982,8 @@ EmitterSetHandle System::CreateEmitterSet(s32 resourceId, s32 emitterSetId, s32 
                     range.begin = i;
                     range.end = i + 1;
                 } else {
-                    range.begin = std::min(range.begin, i);
-                    range.end = std::max(range.end, i + 1);
+                    range.begin = nn::util::Min(range.begin, i);
+                    range.end = nn::util::Max(range.end, i + 1);
                 }
                 ++range.count;
                 break;

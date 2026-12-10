@@ -1,6 +1,5 @@
 #include "gsys/gsys_WorldMgr.h"
-
-#include <algorithm>
+#include "nn/util/util_MinMax.h"
 
 #include "nn/util/util_Arithmetic.h"
 
@@ -24,7 +23,7 @@ s32 GetNameLength(const char* pName) {
 
 void WorldMgr::SetStageWorldName(const char* pName) {
     if (pStageWorldName == pName) return;
-    const s32 length = std::min(GetNameLength(pName), stageWorldNameSize - 1);
+    const s32 length = nn::util::Min(GetNameLength(pName), stageWorldNameSize - 1);
     nn::util::CopyMemory(pStageWorldName, pName, static_cast<usize>(length));
     pStageWorldName[length] = '\0';
 }

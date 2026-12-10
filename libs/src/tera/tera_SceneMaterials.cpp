@@ -1,5 +1,5 @@
-#include <algorithm>
 
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_GroundDraw.h"
 #include "tera/tera_Height.h"
 #include "tera/tera_SceneFile.h"
@@ -39,7 +39,7 @@ void Scene::UpdateMaterials() {
     for (u32 i = 0; i < view->material_count; i++) {
         MaterialParams& material = materials[i];
         material.texture_layer = view->layers->items[i];
-        material.unk_14 = std::max(material.unk_04, material.unk_08) * width;
+        material.unk_14 = nn::util::Max(material.unk_04, material.unk_08) * width;
     }
 }
 

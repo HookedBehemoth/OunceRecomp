@@ -1,5 +1,6 @@
 // The stars of the night sky: the field, drawn over the whole picture, and the single ones.
 #include "gsys/gsys_Stars.h"
+#include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <cmath>
@@ -187,7 +188,7 @@ void Stars::DrawSingle(agl::DrawHolder& holder, const StarContext& context) cons
     agl::record::BindProgram(program, holder);
     ApplyState(holder);
 
-    const s32 count = hasData ? std::min(single.count, starDataCount) : single.count;
+    const s32 count = hasData ? nn::util::Min(single.count, starDataCount) : single.count;
     const Camera& camera = *context.pCamera;
     SingleStarBlock block;
     nn::util::MatrixMultiply(&block.viewProjection, camera.projection, camera.viewMatrix);
@@ -208,7 +209,7 @@ void Stars::DrawSingle(agl::DrawHolder& holder, const StarContext& context) cons
     block.twinkle[1] = single.twinkle1;
     block.twinkle[2] = single.twinkle2;
     block.time = time;
-    block.count = std::max(count, 0);
+    block.count = nn::util::Max(count, 0);
     agl::record::BindBlock(agl::GetUniformRing().Allocate(&block, sizeof(block)), holder,
                            program.FindUniformBlockLocation("StarCtx"), 0);
     if (hasData) agl::record::BindBlock(starData, holder, program.FindStorageBlockLocation("StarData"), 0);

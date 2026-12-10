@@ -1,10 +1,10 @@
 // The shadows that are spheres and capsules: drawn into a picture of their own, which then darkens the view.
-#include <algorithm>
 
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SunShadow.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -28,7 +28,7 @@ void ShadowMaskView::SetUpTargets(agl::DrawHolder& holder, const agl::RenderTarg
     constexpr u32 kAllDirty = 0x7fffffff;
     constexpr u16 k1dArray = 3;
     const u16 least = depthSource.GetImageDimension() == k1dArray ? depthSource.GetHeight() : 1;
-    const agl::record::Size size{static_cast<f32>(std::max<u16>(depthSource.GetWidth(), 1)), static_cast<f32>(std::max(depthSource.GetHeight(), least))};
+    const agl::record::Size size{static_cast<f32>(nn::util::Max<u16>(depthSource.GetWidth(), 1)), static_cast<f32>(nn::util::Max(depthSource.GetHeight(), least))};
     agl::DynamicTextureDesc desc;
     desc.pName = "shadow_mask_temp";
     desc.format = agl::TextureFormat::R8_G8_B8_A8_Unorm;
@@ -82,7 +82,7 @@ void ShadowMask::DrawShapes(agl::DrawHolder& holder, ShadowMaskView& view) {
     const agl::ShaderProgramVariations& variations = GetVariations();
     const agl::PrimitiveShapeMeshes& meshes = agl::record::GetShapeMeshes();
     const u32 whole = (enabled & Flag_WholeTextureB) != 0 ? 1 : 0;
-    for (u32 i = 0; i < static_cast<u32>(std::max(shapeCount, 0)); ++i) {
+    for (u32 i = 0; i < static_cast<u32>(nn::util::Max(shapeCount, 0)); ++i) {
         const s32 type = pShapes[i < shapeCapacity ? i : 0u].type;
         if (type != Shape::Type_Sphere && type != Shape::Type_Capsule) continue;
         const bool isSphere = type == Shape::Type_Sphere;

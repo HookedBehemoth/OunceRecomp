@@ -12,6 +12,7 @@
 #include "gsys/gsys_ScreenSpaceOcclusion.h"
 #include "gsys/gsys_ShadowPrepass.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -221,7 +222,7 @@ const agl::ShaderProgram& PrepassDraw::ChooseProgram(bool readsLinear) const {
     if (m_Receiver.hasUnk448 != 0) variation += programs.GetOptionStride(Option_Unk448);
     variation += ssOcclusion * programs.GetOptionStride(Option_SsOcclusion);
     if (readsLinear) variation += programs.GetOptionStride(Option_Linear);
-    return *programs.GetVariation(static_cast<u32>(std::max(static_cast<s32>(variation), 0)));
+    return *programs.GetVariation(static_cast<u32>(nn::util::Max(static_cast<s32>(variation), 0)));
 }
 
 void PrepassDraw::DrawShadow(bool readsLinear) {
@@ -291,7 +292,7 @@ void PrepassDraw::BlurInto(agl::RenderBuffer& buffer, agl::TextureSamplerData& s
     draw.pViewport = &viewport;
     draw.pScale = kOne;
     draw.pPosition = kZero;
-    agl::record::DrawBlur(m_Holder, draw, static_cast<u32>(std::max(kind, 0)), isFirst);
+    agl::record::DrawBlur(m_Holder, draw, static_cast<u32>(nn::util::Max(kind, 0)), isFirst);
     agl::record::PopTarget(m_Holder);
 }
 

@@ -1,10 +1,10 @@
 #include "agl/agl_ViewFrustumCluster.h"
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_OcclusionDepth.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "nn/util/util_Arithmetic.h"
@@ -64,15 +64,15 @@ s32 BuildViewFrustumClusterHeader(const ViewFrustumClusterParams& params,
         const f32 s = nn::util::Log(-(header.farClamped * negInvNear)) * invLog;
         const s32 maxZ = params.maxZ;
         if (!std::isfinite(s)) {
-            z = std::min(maxZ, 1);
+            z = nn::util::Min(maxZ, 1);
         } else if (s <= -1.0f || s > 2147483647.0f) {
             z = 1;
         } else {
-            z = std::min(static_cast<s32>(s) + 1, maxZ);
+            z = nn::util::Min(static_cast<s32>(s) + 1, maxZ);
         }
 
         if ((params.flags & ViewFrustumClusterFlag::kFixedDepthRange) == 0u) {
-            z = std::min(z + 1, maxZ);
+            z = nn::util::Min(z + 1, maxZ);
             header.farZ = header.nearClamped * nn::util::Pow(sliceRatio, static_cast<f32>(z));
         }
     }

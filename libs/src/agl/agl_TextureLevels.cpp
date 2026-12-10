@@ -1,6 +1,6 @@
 #include "agl/agl_TextureLevels.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <optional>
 
 #include "agl/agl_DrawRecord.h"
@@ -36,7 +36,7 @@ u32 GetDepth(const DynamicTextureShape& shape) {
                                      (1u << DynamicTextureShape::Type_CubeArray);
     constexpr u16 kTypes = 10;
     const bool hasLayers = shape.type < kTypes && (1u << shape.type & kTypesWithLayers) != 0;
-    return hasLayers ? shape.depth : std::max<u32>(shape.depth, 1);
+    return hasLayers ? shape.depth : nn::util::Max<u32>(shape.depth, 1);
 }
 
 u32 GetLeastHeight(const DynamicTextureShape& shape) { return shape.type == DynamicTextureShape::Type_1dArray ? shape.height : 1; }
@@ -79,9 +79,9 @@ void MakeTextureLevels(DrawHolder& holder, const TextureData& texture, s32 optio
     }
     const u32 lowerLevels = shape.levels - 1;
     for (u32 first = 0; first < lowerLevels; first += kLevelsPerDispatch) {
-        const u32 count = std::min(lowerLevels - first, kLevelsPerDispatch);
+        const u32 count = nn::util::Min(lowerLevels - first, kLevelsPerDispatch);
         const u32 width = shape.width >> first;
-        const u32 height = std::max<u32>(shape.height >> first, GetLeastHeight(shape));
+        const u32 height = nn::util::Max<u32>(shape.height >> first, GetLeastHeight(shape));
         const Values values = {static_cast<s32>(count), first, static_cast<s32>(width == 0 ? 0 : width - 1),
                                static_cast<s32>(height) - 1};
         const UniformBlock& block = GetUniformRing().Allocate(&values, sizeof values);
@@ -95,8 +95,8 @@ void MakeTextureLevels(DrawHolder& holder, const TextureData& texture, s32 optio
             agl::BindImage(images[i]->Get(), holder, program.pSlots50[i < program.slots50Count ? i : 0u].location, 0);
         }
         Wait(holder, kOrderAfterDispatch);
-        const u32 writtenWidth = std::max<u32>(shape.width >> (first + 1), 1);
-        const u32 writtenHeight = std::max<u32>(shape.height >> (first + 1), GetLeastHeight(shape));
+        const u32 writtenWidth = nn::util::Max<u32>(shape.width >> (first + 1), 1);
+        const u32 writtenHeight = nn::util::Max<u32>(shape.height >> (first + 1), GetLeastHeight(shape));
         nn::gfx::CommandBuffer(holder.pCommands).Dispatch(static_cast<s32>(GetGroups(writtenWidth)),
                                                      static_cast<s32>(GetGroups(writtenHeight)), static_cast<s32>(GetDepth(shape)));
     }
@@ -129,8 +129,8 @@ void DrawTextureLevels(DrawHolder& holder, const TextureData& texture) {
     Apply(state, holder);
 
     const auto getSize = [&shape](u32 level) {
-        return Size{static_cast<f32>(std::max<u32>(shape.width >> level, 1)),
-                    static_cast<f32>(std::max<u32>(shape.height >> level, GetLeastHeight(shape)))};
+        return Size{static_cast<f32>(nn::util::Max<u32>(shape.width >> level, 1)),
+                    static_cast<f32>(nn::util::Max<u32>(shape.height >> level, GetLeastHeight(shape)))};
     };
     const Size whole = getSize(0);
     for (u32 level = 1; level < shape.levels; level++) {

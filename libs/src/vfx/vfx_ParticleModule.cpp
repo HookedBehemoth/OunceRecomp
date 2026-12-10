@@ -1,8 +1,8 @@
 // Emission by distance, and what a new particle starts with (inherited velocity).
-#include <algorithm>
 #include <cmath>
 
 #include "nn/util/util_Matrix.h"
+#include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_Emission.h"
 
 namespace nn::vfx {
@@ -45,13 +45,13 @@ void EmissionDistanceBasedModule::OnCalc(f32 step, ModuleCalcInfo& info) {
     const f32 frames = std::fabs(step);
     if (moved < frames * *m_pIgnoredDistance) return;
     const f32 minDistance = frames * *m_pMinDistance;
-    const f32 distance = moved < minDistance ? minDistance : std::min(moved, frames * *m_pMaxDistance);
+    const f32 distance = moved < minDistance ? minDistance : nn::util::Min(moved, frames * *m_pMaxDistance);
     m_Accumulator += distance / *m_pDistancePerParticle;
     if (m_Accumulator < 1.0f) return;
 
     const f32 whole = std::trunc(m_Accumulator);
     m_Accumulator -= whole;
-    const s32 count = std::min(static_cast<s32>(whole), m_MaxParticleCount - emitter.GetLiveCount());
+    const s32 count = nn::util::Min(static_cast<s32>(whole), m_MaxParticleCount - emitter.GetLiveCount());
     if (count < 1) return;
 
     EmitInfo emit;

@@ -1,6 +1,6 @@
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_SceneFile.h"
 
-#include <algorithm>
 #include <bit>
 #include <cstring>
 
@@ -26,7 +26,7 @@ s32 GetLength(const CharT* text) {
 template <typename CharT, s32 N>
 void SetString(InlineString<CharT, N>& string, const CharT* text) {
     if (string.top == text) return;
-    const s32 length = std::min(GetLength(text), string.size - 1);
+    const s32 length = nn::util::Min(GetLength(text), string.size - 1);
     nn::util::CopyMemory(string.top, text, static_cast<usize>(length) * sizeof(CharT));
     string.top[length] = 0;
 }
@@ -51,7 +51,7 @@ void ReadDescriptorFlags(Descriptor& desc, const SceneFileDescriptor& file) {
     if (file.levels == 1) {
         levels = 1;
     } else if (file.levels > 1) {
-        levels = std::min(file.levels, allLevels);
+        levels = nn::util::Min(file.levels, allLevels);
     }
 
     u32 flags = desc.flags & 0x3fu;
@@ -158,7 +158,7 @@ void ReadMaterials(Scene& scene, const SceneFile& file) {
 
 void SetNodeName(Node& node, const char* name) {
     node.name_end = 0;
-    const s32 length = std::min(GetLength(name), static_cast<s32>(sizeof(node.name)));
+    const s32 length = nn::util::Min(GetLength(name), static_cast<s32>(sizeof(node.name)));
     nn::util::CopyMemory(node.name, name, static_cast<usize>(length));
     if (length < static_cast<s32>(sizeof(node.name))) {
         node.name[length] = 0;

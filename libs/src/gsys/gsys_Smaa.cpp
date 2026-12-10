@@ -1,6 +1,6 @@
 #include "gsys/gsys_Smaa.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "agl/agl_LocalTargets.h"
@@ -417,7 +417,7 @@ SmaaRenderer::Size GetSize(const agl::DynamicTexture& texture) {
     const agl::DynamicTextureShape& shape = texture.shape;
     constexpr u16 k2dArray = 3;
     const u32 least = shape.type == k2dArray ? shape.height : 1u;
-    return {static_cast<s32>(std::max<u32>(shape.width, 1)), static_cast<s32>(std::max<u32>(shape.height, least))};
+    return {static_cast<s32>(nn::util::Max<u32>(shape.width, 1)), static_cast<s32>(nn::util::Max<u32>(shape.height, least))};
 }
 
 /// The texture on the output's rectangle, smoothed (f_83518b00)
@@ -435,10 +435,10 @@ void Stretch(agl::DrawHolder& holder, agl::DynamicTexture& texture, agl::Dynamic
     const f32 y = static_cast<f32>(whole.height) - static_cast<f32>(size.height) - static_cast<f32>(offset.height);
     const f32 right = x + static_cast<f32>(size.width);
     const f32 bottom = y + static_cast<f32>(size.height);
-    bounds.x0 = std::min(x, right);
-    bounds.y0 = std::min(y, bottom);
-    bounds.x1 = std::max(x, right);
-    bounds.y1 = std::max(y, bottom);
+    bounds.x0 = nn::util::Min(x, right);
+    bounds.y0 = nn::util::Min(y, bottom);
+    bounds.x1 = nn::util::Max(x, right);
+    bounds.y1 = nn::util::Max(y, bottom);
     agl::record::BeginTargets(local.buffer, holder, 1);
     agl::record::SetViewport(local.viewport, holder, local.buffer);
     agl::record::Sampler sampler(true);

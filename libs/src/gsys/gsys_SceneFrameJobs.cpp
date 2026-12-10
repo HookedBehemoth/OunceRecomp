@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <cmath>
 
 #include "engine/engine_Calls.h"
@@ -13,6 +12,7 @@
 #include "gsys/gsys_Water.h"
 #include "gsys/gsys_WhiteBalance.h"
 #include "gsys/gsys_WorldEnv.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -62,7 +62,7 @@ void RmShadowBoxList::Update(f32 frameStep) {
         if (box.state == RmShadowBox::State_FadesOut) {
             isOver = !(box.unk60 <= fadeTime);
             if (!isOver) {
-                box.unk64 = std::max(box.unk64 - frameStep / fadeTime, 0.0f);
+                box.unk64 = nn::util::Max(box.unk64 - frameStep / fadeTime, 0.0f);
                 box.unk60 += frameStep;
             }
         } else if (box.state == RmShadowBox::State_Once) {

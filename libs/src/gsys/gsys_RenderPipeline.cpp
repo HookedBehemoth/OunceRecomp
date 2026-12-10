@@ -1,6 +1,7 @@
 #include "agl/agl_CubeMap.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "nn/util/util_MinMax.h"
 #include "sead/sead_PtrArray.h"
 
 #include "gsys/gsys_PassKeyDraw.h"
@@ -86,9 +87,9 @@ constexpr u32 ToneTargetVfxGroup = 0x13;
 
 /// Both a scissor and a viewport of the size-wide square at the origin side of 0 (negative sizes: below it)
 void SetPassKeySquare(RenderPassKey& key, s32 width, s32 height) {
-    const f32 x0 = static_cast<f32>(std::min(width, 0)), y0 = static_cast<f32>(std::min(height, 0));
-    const f32 x1 = static_cast<f32>(static_cast<u32>(std::max(width, 0)));
-    const f32 y1 = static_cast<f32>(static_cast<u32>(std::max(height, 0)));
+    const f32 x0 = static_cast<f32>(nn::util::Min(width, 0)), y0 = static_cast<f32>(nn::util::Min(height, 0));
+    const f32 x1 = static_cast<f32>(static_cast<u32>(nn::util::Max(width, 0)));
+    const f32 y1 = static_cast<f32>(static_cast<u32>(nn::util::Max(height, 0)));
     key.scissor[0] = x0, key.scissor[1] = y0, key.scissor[2] = x1, key.scissor[3] = y1;
     key.viewport.bounds.x0 = x0, key.viewport.bounds.y0 = y0;
     key.viewport.bounds.x1 = x1, key.viewport.bounds.y1 = y1;
@@ -552,7 +553,7 @@ void RenderPipeline::CreateViewPasses(RmViewRecord& view, u64 viewportVtable) {
         for (s32 j = 0; j < pSet->entryCount; j++) {
             const agl::env::CubeEntry& probe = pSet->pEntries[j];
             if (probe.pUnit == nullptr || probe.faceBegin > 5 || probe.faceEnd <= probe.faceBegin) continue;
-            const s32 end = std::min<s32>(probe.faceEnd, 6);
+            const s32 end = nn::util::Min<s32>(probe.faceEnd, 6);
             s32 k = probe.faceBegin;
             do {
                 const u32 at = static_cast<u32>(pSet->listCount++);

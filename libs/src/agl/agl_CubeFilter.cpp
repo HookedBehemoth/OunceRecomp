@@ -1,4 +1,5 @@
 #include "agl/agl_CubeFilter.h"
+#include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <cmath>
@@ -94,7 +95,7 @@ public:
     }
     void Draw(DrawHolder& holder, u32 level) {
         for (u32 i = 0; i < kFaceCount; i++) m_Targets[i].Get().SetMipLevel(level);
-        const f32 size = static_cast<f32>(std::max<u32>(m_pCube->shape.width, 1) >> level);
+        const f32 size = static_cast<f32>(nn::util::Max<u32>(m_pCube->shape.width, 1) >> level);
         m_Buffer.SetSize({size, size});
         record::PushTarget(holder, m_Buffer.buffer, nullptr);
         record::SetTargets(m_Buffer.buffer, holder, (1u << kFaceCount) - 1, 0);
@@ -217,7 +218,7 @@ void MakeCubeLevels(DrawHolder& holder, TextureSamplerData& cube, u32 cubeIndex,
     std::copy(&kFaceAxes[0][0], &kFaceAxes[0][0] + kFaceCount * 12, &block.axes[0][0]);
     block.cubeIndex = static_cast<f32>(cubeIndex);
     BindUniforms(holder, program, 1, &block, sizeof block);
-    for (u32 level = firstLevel; level < std::min(levels, levelEnd); level++) {
+    for (u32 level = firstLevel; level < nn::util::Min(levels, levelEnd); level++) {
         targets.Draw(holder, level);
         const f32 source[4] = {static_cast<f32>(static_cast<s32>(level) - 1)};
         BindUniforms(holder, program, 0, source, sizeof source);
@@ -253,15 +254,15 @@ void CubeFilter::Blur(const CubeFilterJob& job) const {
 
     const ShaderProgram& program = GetProgram(SystemShaderProgram::CubemapFilterGgx, cube, true);
     record::BindProgram(program, holder);
-    const u32 levels = std::min<u32>(cube.shape.levels, levelCount);
+    const u32 levels = nn::util::Min<u32>(cube.shape.levels, levelCount);
     for (u32 level = 1; level < levels; level++) {
         const s32 asked = static_cast<s32>(level == 1 ? firstSampleCount : sampleCount);
-        const u32 count = static_cast<u32>(std::clamp<s32>(asked, 1, static_cast<s32>(kMaxSamples)));
+        const u32 count = static_cast<u32>(nn::util::Clamp<s32>(asked, 1, static_cast<s32>(kMaxSamples)));
         record::BindTexture(program, holder, 0, cube);
-        f32 roughness = std::min(static_cast<f32>(level) / static_cast<f32>(levels - 1), 1.0f);
+        f32 roughness = nn::util::Min(static_cast<f32>(level) / static_cast<f32>(levels - 1), 1.0f);
         if (curve.IsOn()) curve.Apply(roughness, &roughness);
         SamplesBlock samples;
-        MakeSamples(samples, roughness, count, std::max<u32>(cube.shape.width, 1));
+        MakeSamples(samples, roughness, count, nn::util::Max<u32>(cube.shape.width, 1));
         BindUniforms(holder, program, 1, &samples, sizeof samples);
         BlurBlock block;
         block.sampleCount = static_cast<f32>(count);

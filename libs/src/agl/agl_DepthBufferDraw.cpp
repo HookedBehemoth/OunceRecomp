@@ -1,4 +1,5 @@
 #include "agl/agl_DepthBufferDraw.h"
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_GameLayer.h"
 #include <algorithm>
@@ -524,7 +525,7 @@ void DepthBufferDraw::DispatchEnd(DrawHolder& holder, bool hasXlu) {
     if ((options & Options_EndFromRaw) == 0 && !hasXlu) {
         const s32 linear = find(DepthLevel::Linear);
         isRaw = linear < 0;
-        level = isRaw ? std::max(find(DepthLevel::Raw), 0) : linear;
+        level = isRaw ? nn::util::Max(find(DepthLevel::Raw), 0) : linear;
     }
     TextureSamplerData& depth = levels[level].kinds[isRaw ? DepthLevel::Raw : DepthLevel::Linear].samplers[DepthLevel::Sampler_A];
 

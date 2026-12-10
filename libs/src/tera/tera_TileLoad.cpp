@@ -1,9 +1,9 @@
-#include <algorithm>
 #include <bit>
 #include <cstring>
 
 #include "agl/agl_TextureFormat.h"
 #include "nn/util/util_Memory.h"
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_System.h"
 
 namespace tera {
@@ -14,7 +14,7 @@ constexpr u32 kAstcFormatCount = static_cast<u8>(agl::TextureFormat::EndCompress
 constexpr u64 kPointerMask = 7;
 
 u32 AlignUp(u32 size, u32 align) {
-    align = std::max(align, 1u);
+    align = nn::util::Max(align, 1u);
     u32 count = size / align;
     if (size == count * align) return size;
     count++;
@@ -80,7 +80,7 @@ bool StreamManager::LoadTile(StreamLoad& load, const u8* fileData) {
     if (load.cpu_size == 0 && load.gpu_size == 0) {
         load.gpu_align = desc.gpu_align;
         load.gpu_size = desc.gpu_size;
-        load.cpu_align = std::max(desc.cpu_align, desc.extra_align);
+        load.cpu_align = nn::util::Max(desc.cpu_align, desc.extra_align);
         load.cpu_size = AlignUp(desc.cpu_size, desc.extra_align) + desc.extra_size;
         return true;
     }
@@ -114,7 +114,7 @@ bool StreamManager::LoadTile(StreamLoad& load, const u8* fileData) {
         if (isEncoded && Decode(cpuTexels, texels, desc.cpu_size, desc)) {
             texels = cpuTexels;
         } else {
-            std::memcpy(cpuTexels, texels, std::min(content->texels.size, desc.cpu_size));
+            std::memcpy(cpuTexels, texels, nn::util::Min(content->texels.size, desc.cpu_size));
         }
     } else {
         const u32 size = content->texels.size;

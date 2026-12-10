@@ -1,4 +1,5 @@
 #include "gsys/gsys_GBufferDraw.h"
+#include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <iterator>
@@ -42,7 +43,7 @@ void SetBounds(agl::Viewport& viewport, f32 width, f32 height) {
 
 void SetSize(GBufferSet& set, const agl::RenderBuffer& target, f32 width, f32 height) {
     set.buffer.SetVirtualSize(target.GetVirtualWidth(), target.GetVirtualHeight());
-    set.buffer.SetPhysicalArea(std::min(width, 0.0f), std::min(height, 0.0f), std::max(width, 0.0f), std::max(height, 0.0f));
+    set.buffer.SetPhysicalArea(nn::util::Min(width, 0.0f), nn::util::Min(height, 0.0f), nn::util::Max(width, 0.0f), nn::util::Max(height, 0.0f));
     SetBounds(set.viewport, target.GetVirtualWidth(), target.GetVirtualHeight());
 }
 

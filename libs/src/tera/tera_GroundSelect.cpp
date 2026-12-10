@@ -1,6 +1,6 @@
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_GroundSelect.h"
 
-#include <algorithm>
 #include <cfloat>
 #include <cmath>
 
@@ -98,7 +98,7 @@ HeightRange SampleNodeHeightRange(const Node* ancestor, const Resource* resource
         normLo = static_cast<f32>(resource->height_lo) / kFixedHeightScale;
     } else {
         const ResourceData* data = resource->data;
-        const s32 mip = std::max<s32>(1, static_cast<s32>(data->height_image.level_count) - depth - 1);
+        const s32 mip = nn::util::Max<s32>(1, static_cast<s32>(data->height_image.level_count) - depth - 1);
         const HeightBoundsLevel& bounds = data->height_image.levels[mip];
 
         const f32 fx = (uMin + bounds.offset_x) * static_cast<f32>(bounds.scale_x);
@@ -108,8 +108,8 @@ HeightRange SampleNodeHeightRange(const Node* ancestor, const Resource* resource
 
         const f32 clampedFx = fx < 0.0f ? 0.0f : (fx + 1.0f > static_cast<f32>(bounds.dim_x) ? static_cast<f32>(maxX) : fx);
         const f32 clampedFz = fz < 0.0f ? 0.0f : (fz + 1.0f > static_cast<f32>(bounds.dim_z) ? static_cast<f32>(maxZ) : fz);
-        const s32 ix = std::clamp(FloorToS32(clampedFx), 0, maxX);
-        const s32 iz = std::clamp(FloorToS32(clampedFz), 0, maxZ);
+        const s32 ix = nn::util::Clamp(FloorToS32(clampedFx), 0, maxX);
+        const s32 iz = nn::util::Clamp(FloorToS32(clampedFz), 0, maxZ);
 
         const u32 layerBias = data->height_image.layer_count == 0 ? data->height_image.levels[0].size : 0u;
         const u32 cellIndex = static_cast<u32>(iz) * bounds.dim_x + static_cast<u32>(ix);
@@ -156,7 +156,7 @@ Vec3 ClosestPointOnBilinearPatch(Vec3 c00, Vec3 c10, Vec3 c01, Vec3 c11, const V
         const f32 d10 = DistSq(eye, q10);
         const f32 d01 = DistSq(eye, q01);
         const f32 d11 = DistSq(eye, q11);
-        const f32 minDist = std::min(std::min(d00, d10), std::min(d01, d11));
+        const f32 minDist = nn::util::Min(nn::util::Min(d00, d10), nn::util::Min(d01, d11));
 
         if (minDist == d00) {
             c01 = FusedAddScaledVec3(c00, SubVec3(c01, c00), 0.5f);
@@ -254,7 +254,7 @@ void ClassifyRecordDistance(Record* record, u8 baseFlags, const ViewParams& view
     } else {
         cls = (view.class_ranges[0].end < nearDist) ? 1u : 0u;
     }
-    cls = std::max<u32>(cls, view.min_class) & 3u;
+    cls = nn::util::Max<u32>(cls, view.min_class) & 3u;
 
     const u8 preservedFlags = baseFlags & ~static_cast<u8>(RecordFlag::kClassMask);
     record->flags = static_cast<u8>(preservedFlags | cls);
@@ -316,8 +316,8 @@ bool TestAndRecordPatch(SelectionWalk& walk, Node* node, Node* ancestor, const f
     bool isLeaf = true;
 
     if (view->mode_3d != 1) {
-        const f32 closestX = std::clamp(eyeX, minX, maxX);
-        const f32 closestZ = std::clamp(eyeZ, minZ, maxZ);
+        const f32 closestX = nn::util::Clamp(eyeX, minX, maxX);
+        const f32 closestZ = nn::util::Clamp(eyeZ, minZ, maxZ);
         const f32 dx = eyeX - closestX;
         const f32 dz = eyeZ - closestZ;
         nearDist = std::sqrt(std::fma(dx, dx, dz * dz));
@@ -342,7 +342,7 @@ bool TestAndRecordPatch(SelectionWalk& walk, Node* node, Node* ancestor, const f
 
         const s32 nodeDepth = static_cast<s32>(level - node->GetLevel());
         const s32 coarseMip = static_cast<s32>(data->height_image.level_count) - nodeDepth - 1;
-        u32 boundLevel = static_cast<u32>(std::max<s32>(0, coarseMip));
+        u32 boundLevel = static_cast<u32>(nn::util::Max<s32>(0, coarseMip));
 
         if (nodeDepth > 0) {
             const f32 huMax = heightU + halfHeightUv;
@@ -364,7 +364,7 @@ bool TestAndRecordPatch(SelectionWalk& walk, Node* node, Node* ancestor, const f
             const f32 normHi = static_cast<f32>(resource->height_hi) / kFixedHeightScale;
             const f32 normLo = static_cast<f32>(resource->height_lo) / kFixedHeightScale;
             const f32 span = view->height_hi - view->height_lo;
-            const f32 clamped = std::clamp((eyeY - view->height_lo) / span, normLo, normHi);
+            const f32 clamped = nn::util::Clamp((eyeY - view->height_lo) / span, normLo, normHi);
             const f32 clampedY = std::fma(span, clamped, view->height_lo);
             for (f32& h : cornerHeights) h = clampedY;
         }
@@ -405,7 +405,7 @@ bool TestAndRecordPatch(SelectionWalk& walk, Node* node, Node* ancestor, const f
             f32 maxCornerDistSq = 0.0f;
             for (const Vec3& c : corners) {
                 const Vec3 delta = SubVec3(eyePos, c);
-                maxCornerDistSq = std::max(maxCornerDistSq, Dot(delta, delta));
+                maxCornerDistSq = nn::util::Max(maxCornerDistSq, Dot(delta, delta));
             }
             farDist = std::sqrt(maxCornerDistSq);
         }
@@ -504,7 +504,7 @@ void ExpandRealNode(SelectionWalk& walk, WorkList* nextList, const WorkItem& ite
             Node* child = node->children[quadrant];
             if (child == nullptr) continue;
 
-            const s32 ascendSteps = std::min<s32>(walk.view->child_ascend, static_cast<s32>(child->GetLevel()));
+            const s32 ascendSteps = nn::util::Min<s32>(walk.view->child_ascend, static_cast<s32>(child->GetLevel()));
             Node* checkNode = child;
             for (s32 step = 0; step < ascendSteps; ++step) checkNode = checkNode->parent;
             if (!IsNodeUsable(*walk.stage, checkNode)) continue;
@@ -655,7 +655,7 @@ void PopulateNeighbourGrid(GroundStage* stage, NeighbourGrid* grid, u32 maxLevel
 
         const u32 cellCount = static_cast<u32>(gridLevel.width) * static_cast<u32>(gridLevel.height);
         if (cellCount != 0) {
-            const u32 clearCount = std::min(cellCount, kMaxGridCells);
+            const u32 clearCount = nn::util::Min(cellCount, kMaxGridCells);
             nn::util::FillMemory(gridLevel.cells, 0, clearCount * sizeof(Record*));
         }
 
@@ -777,7 +777,7 @@ NeighbourGrid* LinkNeighbours(GroundStage* stage, const ViewParams& view) {
 
         if (lvl == 0 || level.width < 1 || level.height < 1) continue;
 
-        const s32 stopLevel = searchAllCoarserLevels ? 0 : std::max<s32>(0, lvl - 1);
+        const s32 stopLevel = searchAllCoarserLevels ? 0 : nn::util::Max<s32>(0, lvl - 1);
         for (s32 row = 0; row < level.height; ++row) {
             for (s32 col = 0; col < level.width; ++col) {
                 Record* rec = level.cells[row * level.width + col];
@@ -1088,7 +1088,7 @@ u8 GroundSelect(GroundStage* stage, Scene* scene, ViewContext* ctx, u32 stageInd
 
     // Derive max virtual subdivision bias from tile texels relative to grid resolution.
     const u32 texelsPerVertex = ctx->resolution == 0 ? 0u : (stage->descriptor->texels / ctx->resolution);
-    const s32 levelBias = std::max<s32>(0, RoundHalfAwayFromZero(nn::util::Log(static_cast<f32>(texelsPerVertex)) * kLog2E));
+    const s32 levelBias = nn::util::Max<s32>(0, RoundHalfAwayFromZero(nn::util::Log(static_cast<f32>(texelsPerVertex)) * kLog2E));
 
     LodRanges* ranges = stage->GetLodRanges();
     ViewParams* view = ctx->view;
@@ -1110,8 +1110,8 @@ u8 GroundSelect(GroundStage* stage, Scene* scene, ViewContext* ctx, u32 stageInd
         walk.lodRanges = ranges->levels;
         walk.leafSize = ranges->leaf_size;
         walk.cullDistance = view->cull_distance;
-        walk.minLevel = static_cast<u8>(std::min<s32>(scene->max_level, view->min_level_cap));
-        walk.maxLevel = static_cast<u8>(std::min<s32>(scene->max_level, view->max_level_cap) + levelBias);
+        walk.minLevel = static_cast<u8>(nn::util::Min<s32>(scene->max_level, view->min_level_cap));
+        walk.maxLevel = static_cast<u8>(nn::util::Min<s32>(scene->max_level, view->max_level_cap) + levelBias);
         walk.classifyDistance = (scene->flags & static_cast<u32>(SceneFlag::kClassify)) != 0;
         walk.recordCounter = static_cast<s32>(ctx->record_base);
         walk.poolOverflowed = false;

@@ -1,6 +1,6 @@
 #include "gsys/gsys_HeightMap.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cstring>
 
 #include "engine/engine_Calls.h"
@@ -169,7 +169,7 @@ s32 CalcHeightMapLayerWords(f32 y, nn::util::Float4& param0, nn::util::Float4& p
         if (upper) {
             index = layerCount - 1;
         } else if (FindLayer(param.GetLayers(), y, index) != nullptr) {
-            index = std::max(index, 1) - 1;
+            index = nn::util::Max(index, 1) - 1;
         } else {
             index = 0;
         }

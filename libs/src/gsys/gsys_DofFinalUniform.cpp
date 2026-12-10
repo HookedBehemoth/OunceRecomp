@@ -4,6 +4,7 @@
 
 #include "agl/agl_OcclusionDepth.h"
 #include "gsys/gsys_PostStage.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -29,16 +30,16 @@ DepthWeight MakeDepthWeight(const DofDraw& draw, f32 zero, f32 one) {
 
 /// More with the distance
 DepthWeight MakeFarWeight(const DofDraw& draw, f32 a, f32 b) {
-    const f32 first = std::min(a, b);
-    f32 last = std::max(a, b);
+    const f32 first = nn::util::Min(a, b);
+    f32 last = nn::util::Max(a, b);
     if (last - first < kMinDepthRange) last += kMinDepthRange;
     return MakeDepthWeight(draw, first, last);
 }
 
 /// Less with the distance
 DepthWeight MakeNearWeight(const DofDraw& draw, f32 a, f32 b) {
-    const f32 first = std::min(a, b);
-    f32 last = std::max(a, b);
+    const f32 first = nn::util::Min(a, b);
+    f32 last = nn::util::Max(a, b);
     if (last - first < kMinDepthRange) last += kMinDepthRange;
     return MakeDepthWeight(draw, last, first);
 }
@@ -69,7 +70,7 @@ void MakeWeights(f32 (&outScales)[4], f32 (&outOffsets)[4], const DofDraw& draw)
         color = MakeFarWeight(draw, depth.x, depth.y);
         if (context.enableColorReverse.ref() == 1) {
             // (the difference is never above 0: the engine always moves the first)
-            reverse = MakeDepthWeight(draw, std::max(depth.z, depth.w), std::min(depth.z, depth.w) + kMinDepthRange);
+            reverse = MakeDepthWeight(draw, nn::util::Max(depth.z, depth.w), nn::util::Min(depth.z, depth.w) + kMinDepthRange);
         } else {
             reverse.scale = 1.0f;
             reverse.offset = 1.0f;
@@ -87,9 +88,9 @@ void DofFinalUniform::MakeRange(f32 (&out)[4], const DofDraw& draw) {
     const DofContext& context = *draw.pContext;
     out[0] = 1.0f / draw.nearZ;
     out[1] = (1.0f - draw.nearZ / draw.farZ) / draw.nearZ;
-    out[2] = CalcClipDepth(draw, std::min(context.start.ref(), context.end.ref()));
+    out[2] = CalcClipDepth(draw, nn::util::Min(context.start.ref(), context.end.ref()));
     out[3] = 0.0f;
-    if (context.nearEnable.ref() != 0) out[3] = CalcClipDepth(draw, std::max(context.farStart.ref(), context.farEnd.ref()));
+    if (context.nearEnable.ref() != 0) out[3] = CalcClipDepth(draw, nn::util::Max(context.farStart.ref(), context.farEnd.ref()));
 }
 
 /// Where a program samples depths: from the clip space, and which half of it

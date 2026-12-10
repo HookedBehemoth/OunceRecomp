@@ -1,6 +1,6 @@
 #include "gsys/gsys_VolumeFogDraw.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "agl/agl_DrawRecord.h"
@@ -83,7 +83,7 @@ constexpr Cells kHalfVolume = {64, 36, 48};
 
 /// How many groups cover the part of the cells that is used
 s32 CountGroups(f32 usedPart, s32 cells, s32 groupSize) {
-    const s32 last = std::min(static_cast<s32>(std::ceil(usedPart * static_cast<f32>(cells))), cells - 1);
+    const s32 last = nn::util::Min(static_cast<s32>(std::ceil(usedPart * static_cast<f32>(cells))), cells - 1);
     return static_cast<s32>(std::ceil(static_cast<f32>(last + 1) / static_cast<f32>(groupSize)));
 }
 
@@ -117,7 +117,7 @@ private:
     }
     const agl::TextureData& GetOther(const agl::TextureData* pVolumes) const {
         const s32 index = (m_Fog.imageIndex + 1) % EnvVolumeFog::ImageCount;
-        return pVolumes[std::max(index, 0)];
+        return pVolumes[nn::util::Max(index, 0)];
     }
 
     const agl::ShaderProgram& Bind(Step step, u32 areaStorages, bool occlusionData);

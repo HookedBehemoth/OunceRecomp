@@ -1,6 +1,6 @@
-#include <algorithm>
 #include <cstdlib>
 
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_System.h"
 
 namespace tera {
@@ -65,8 +65,8 @@ void StreamManager::GetLargestFree(u64* cpu, u64* gpu) {
     *gpu = 0;
     *cpu = 0;
     for (StreamHeaps* group : heaps) {
-        *cpu = std::max(*cpu, group->cpu->GetLargestFree());
-        *gpu = std::max(*gpu, group->gpu->GetLargestFree());
+        *cpu = nn::util::Max(*cpu, group->cpu->GetLargestFree());
+        *gpu = nn::util::Max(*gpu, group->gpu->GetLargestFree());
     }
     nn::os::UnlockMutex(&heap_mutex);
 }

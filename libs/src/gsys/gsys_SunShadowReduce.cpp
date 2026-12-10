@@ -1,11 +1,11 @@
 // The sun shadow's depth textures at half and at quarter size, which the passes after the shadow's sample.
-#include <algorithm>
 
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_TextureDraw.h"
 #include "gsys/gsys_PostStage.h"
 #include "gsys/gsys_SunShadow.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -33,7 +33,7 @@ u32 GetLayers(const Shape& shape) {
     case Shape::Type_Cube:
     case Shape::Type_CubeArray: return shape.depth;
     }
-    return std::max<u32>(shape.depth, 1);
+    return nn::util::Max<u32>(shape.depth, 1);
 }
 
 /// What a texture is drawn with, at half its size
@@ -54,8 +54,8 @@ struct ReduceDraw {
         agl::record::BindProgram(program, holder);
         if (pLayer != nullptr) agl::record::SetConstant(holder, program, kConstant_Layer, pLayer, sizeof *pLayer);
         const Shape& shape = source.Get().shape;
-        const f32 width = std::max<u16>(shape.width, 1);
-        const f32 height = std::max<u16>(shape.height, shape.type == Shape::Type_1dArray ? shape.height : 1);
+        const f32 width = nn::util::Max<u16>(shape.width, 1);
+        const f32 height = nn::util::Max<u16>(shape.height, shape.type == Shape::Type_1dArray ? shape.height : 1);
         const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
         agl::record::SetConstant(holder, program, kConstant_Size, size, sizeof size);
         source.Bind(holder, program, 0);
@@ -153,7 +153,7 @@ void SunShadowTarget::DrawReduced(agl::DrawHolder& holder) {
         desc.type = isArray ? Shape::Type_2dArray : Shape::Type_2d;
         desc.width = static_cast<u32>(width);
         desc.height = static_cast<u32>(height);
-        desc.depth = wantedLayers != kAllLayers ? std::min(static_cast<u32>(wantedLayers), allLayers) : allLayers;
+        desc.depth = wantedLayers != kAllLayers ? nn::util::Min(static_cast<u32>(wantedLayers), allLayers) : allLayers;
         agl::DynamicTexture& texture =
             agl::record::AllocateTexture(holder, desc, engine::TexturePlace::SunShadowReduce, (viewOverride & 1) == 0);
 

@@ -1,8 +1,8 @@
-#include <algorithm>
 #include <cmath>
 #include <numbers>
 
 #include "gsys/gsys_EnvPalette.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -34,7 +34,7 @@ f32 CalcLinear(const f32* pValues, s32 valueCount, f32 t) {
     const f32 position = t * static_cast<f32>(valueCount - 1);
     s32 index = static_cast<s32>(position);
     if (index >= valueCount - 1) index = valueCount - 2;
-    index = std::max(index, 0);
+    index = nn::util::Max(index, 0);
     const f32 from = pValues[index];
     return from + (position - static_cast<f32>(index)) * (pValues[index + 1] - from);
 }
@@ -112,15 +112,15 @@ f32 CalcParameterCurve(const agl::utl::ParameterCurve& curve, f32 x) {
     const s32 valueCount = curve.valueCount;
     constexpr f32 TwoPi = 2.0f * std::numbers::pi_v<f32>;
     const auto clampToKeys = [&](s32 keySize) {
-        return std::clamp(x, pValues[0], std::max(pValues[0], pValues[valueCount - keySize]));
+        return nn::util::Clamp(x, pValues[0], nn::util::Max(pValues[0], pValues[valueCount - keySize]));
     };
     switch (curve.type) {
     case CurveType_Linear:
-        return CalcLinear(pValues, valueCount, std::clamp(x, 0.0f, curve.range) / curve.range);
+        return CalcLinear(pValues, valueCount, nn::util::Clamp(x, 0.0f, curve.range) / curve.range);
     case CurveType_Hermite:
-        return CalcHermiteSteps(pValues, valueCount, std::clamp(x, 0.0f, curve.range) / curve.range);
+        return CalcHermiteSteps(pValues, valueCount, nn::util::Clamp(x, 0.0f, curve.range) / curve.range);
     case CurveType_Step: {
-        const f32 t = std::clamp(std::clamp(x, 0.0f, curve.range) / curve.range, 0.0f, 1.0f);
+        const f32 t = nn::util::Clamp(nn::util::Clamp(x, 0.0f, curve.range) / curve.range, 0.0f, 1.0f);
         return pValues[static_cast<s32>(t * static_cast<f32>(valueCount - 1))];
     }
     case CurveType_Sin:

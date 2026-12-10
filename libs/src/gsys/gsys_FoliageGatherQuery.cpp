@@ -1,7 +1,7 @@
-#include <algorithm>
 #include <atomic>
 
 #include "gsys/gsys_Foliage.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -34,7 +34,7 @@ FoliageGatherSubmit FoliageGatherQuery::Submit() {
 void FoliageGatherQuery::ReadBack() {
     s32 count;
     nn::util::CopyMemory(&count, GetCurrentBlock().GetMemberData(0), sizeof(count));
-    resultCount = std::min(count, MaxResults);
+    resultCount = nn::util::Min(count, MaxResults);
     u32 seen = State_Queued;
     std::atomic_ref<u32>(state).compare_exchange_strong(seen, State_Done);
 }

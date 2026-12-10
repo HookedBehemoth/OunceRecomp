@@ -1,3 +1,4 @@
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_TileUpload.h"
 
 #include <algorithm>
@@ -82,7 +83,7 @@ void Describe(GpuTexture* out, const Descriptor& desc) {
     const u32 format = GetGpuFormat(desc);
     const u32 size = GetTexelCount(desc);
     const u32 layers = GetLayerCount(desc);
-    const u32 fullLevels = static_cast<u32>(std::bit_width(std::max(size & 0xffffu, 1u)));
+    const u32 fullLevels = static_cast<u32>(std::bit_width(nn::util::Max(size & 0xffffu, 1u)));
     const u32 wantedLevels = (desc.flags >> kLevelCountShift) & kLevelCountMask;
 
     out->slot = GpuTexture::kNoSlot;
@@ -93,7 +94,7 @@ void Describe(GpuTexture* out, const Descriptor& desc) {
     layout.height = static_cast<u16>(size);
     layout.layers = static_cast<u16>(layers);
     layout.nvn_format = kNvnFormats[format];
-    layout.level_count = static_cast<u8>(std::clamp(wantedLevels, 1u, fullLevels));
+    layout.level_count = static_cast<u8>(nn::util::Clamp(wantedLevels, 1u, fullLevels));
     layout.kind = layers > 1 ? GpuTextureLayout::Kind_2DArray : GpuTextureLayout::Kind_2D;
     std::copy_n(GetSwizzle(format).channels, 4, layout.swizzle);
     layout.flags = (desc.load_flags & Descriptor::Flag_Unk6) != 0 ? GpuTextureLayout::Flag_Unk2 : 0;

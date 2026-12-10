@@ -1,5 +1,6 @@
 #include "gsys/gsys_SkinShading.h"
 #include "agl/agl_OcclusionDepth.h"
+#include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -144,8 +145,8 @@ private:
     void Allocate() {
         constexpr u16 kType_1dArray = 3;
         const agl::DynamicTextureShape& shape = m_pDepth->shape;
-        const u32 width = std::max<u32>(shape.width, 1);
-        const u32 height = shape.type == kType_1dArray ? shape.height : std::max<u32>(shape.height, 1);
+        const u32 width = nn::util::Max<u32>(shape.width, 1);
+        const u32 height = shape.type == kType_1dArray ? shape.height : nn::util::Max<u32>(shape.height, 1);
         const bool isOneTexture = HasFlag(SkinShading::Flag_OneTexture);
         const bool isQuarter = HasFlag(SkinShading::Flag_Quarter);
         if (HasFlag(SkinShading::Flag_Levels | SkinShading::Flag_LevelsB)) {

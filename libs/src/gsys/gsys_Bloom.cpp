@@ -9,6 +9,7 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "gsys/gsys_PostStage.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -453,9 +454,9 @@ void Bloom::DrawStreaks(agl::DrawHolder& holder, View& view, const BloomContext&
     // over the result
     Set& set = view.sets[0];
     agl::TextureSamplerData& result = AsData(view.sampler);
-    const u32 level = std::min(static_cast<u32>(view.sampler.desc.minLod), result.shape.levels - 1u);
-    const u32 resultWidth = std::max(static_cast<u32>(result.shape.width) >> level, 1u);
-    const u32 resultHeight = std::max(static_cast<u32>(result.shape.height) >> level, 1u);
+    const u32 level = nn::util::Min(static_cast<u32>(view.sampler.desc.minLod), result.shape.levels - 1u);
+    const u32 resultWidth = nn::util::Max(static_cast<u32>(result.shape.width) >> level, 1u);
+    const u32 resultHeight = nn::util::Max(static_cast<u32>(result.shape.height) >> level, 1u);
     set.target.Show(result, level, 0);
     view.buffer.SetRenderTargetColor(0, &set.target);
     view.SetSize(resultWidth, resultHeight);

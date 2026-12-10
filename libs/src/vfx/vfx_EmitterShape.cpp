@@ -1,6 +1,5 @@
 #include "nn/vfx/vfx_EmitterShape.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "nn/util/util_Trigonometric.h"

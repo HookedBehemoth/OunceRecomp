@@ -1,9 +1,9 @@
 // Storing a particle's values (ParticleAccessor) and finding a free particle record.
-#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 
 #include "engine/engine_System.h"
+#include "nn/util/util_MinMax.h"
 #include "nn/util/util_Vector.h"
 #include "nn/vfx/vfx_System.h"
 
@@ -17,8 +17,8 @@ u8* GetAttribute(const ParticleAccessor& particle, const ParticleAttributeRef& a
 
 void MarkDirty(ParticleAccessor& particle) {
     ParticleAttributeBuffer& buffer = *particle.pAttributes;
-    buffer.dirtyBegin = std::min(buffer.dirtyBegin, particle.index);
-    buffer.dirtyEnd = std::max(buffer.dirtyEnd, particle.index);
+    buffer.dirtyBegin = nn::util::Min(buffer.dirtyBegin, particle.index);
+    buffer.dirtyEnd = nn::util::Max(buffer.dirtyEnd, particle.index);
 }
 
 // A slot's scalar a source names; null: the attribute buffer's
@@ -95,8 +95,8 @@ void Emitter::SetParticleFloat4(const ParticleAttributeRef& attr, s32 index, con
     auto* pValue = reinterpret_cast<nn::util::Float4*>(buffer.pData + buffer.stride * static_cast<s64>(index) + attr.offset);
     if (pValue->x == value.x && pValue->y == value.y && pValue->z == value.z && pValue->w == value.w) return;
     *pValue = value;
-    buffer.dirtyBegin = std::min(buffer.dirtyBegin, index);
-    buffer.dirtyEnd = std::max(buffer.dirtyEnd, index);
+    buffer.dirtyBegin = nn::util::Min(buffer.dirtyBegin, index);
+    buffer.dirtyEnd = nn::util::Max(buffer.dirtyEnd, index);
 }
 
 f32 Emitter::GetParticleFloat(const ParticleAttributeRef& attr, s32 index) const {

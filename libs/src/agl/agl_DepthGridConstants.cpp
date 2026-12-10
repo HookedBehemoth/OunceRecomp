@@ -1,8 +1,8 @@
 // The depth grid's uniform block (AglDepthBufferExView)
-#include <algorithm>
 #include <cmath>
 
 #include "agl/agl_DepthBufferDraw.h"
+#include "nn/util/util_MinMax.h"
 
 namespace agl {
 
@@ -50,9 +50,9 @@ TexelSize MakeTexelSize(const DepthLevel& level) {
     return {width, height, 1.0f / width, 1.0f / height};
 }
 
-s32 Half(u32 size) { return std::max(static_cast<s32>(size) / 2, 1); }
+s32 Half(u32 size) { return nn::util::Max(static_cast<s32>(size) / 2, 1); }
 
-s32 GetCellSize(s32 pixels, u32 cells) { return cells == 0 ? 1 : std::max(pixels / static_cast<s32>(cells), 1); }
+s32 GetCellSize(s32 pixels, u32 cells) { return cells == 0 ? 1 : nn::util::Max(pixels / static_cast<s32>(cells), 1); }
 
 f32 Invert(u32 value) { return 1.0f / static_cast<f32>(static_cast<s32>(value)); }
 

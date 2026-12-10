@@ -1,12 +1,11 @@
 #pragma once
 
-#include <algorithm>
-
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "nn/util/util_MinMax.h"
 
 namespace agl::record {
 
@@ -19,7 +18,7 @@ inline Size GetSize(const RenderTarget& target) {
     constexpr u16 k2dArray = 3;
     const u32 level = target.GetMipLevel() & 31u;
     const u32 least = target.GetImageDimension() == k2dArray ? target.GetHeight() : 1u;
-    return {static_cast<f32>(std::max<u32>(target.GetWidth() >> level, 1)), static_cast<f32>(std::max<u32>(target.GetHeight() >> level, least))};
+    return {static_cast<f32>(nn::util::Max<u32>(target.GetWidth() >> level, 1)), static_cast<f32>(nn::util::Max<u32>(target.GetHeight() >> level, least))};
 }
 
 /// A buffer of targets on the stack, and its whole area as a viewport

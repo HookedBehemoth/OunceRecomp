@@ -1,6 +1,7 @@
 // The channels of an effect: their table, the memory they need, and the values they start with
 // (ParticleAttributeBuffer::InitChannels f_812ef8c0, InitRecords f_812efb80). The engine has a function for each number of
 // keys of a curve. Here one function does all of them. The curve and list kinds other than the game's are not here yet.
+#include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_Channel.h"
 
 #include <algorithm>
@@ -622,7 +623,7 @@ bool InitIndexSpan(IndexSpan* pSpan, Heap& allocator, const AttributeLayout& lay
         pEnd->pDesc = pDesc;
     }
     if (used != 0) {
-        std::sort(pTable, pTable + std::min(used, count),
+        std::sort(pTable, pTable + nn::util::Min(used, count),
                   [](const AttributeChannel& a, const AttributeChannel& b) { return a.id > b.id; });
         s32 written = 0;
         for (s32 i = 0; i < used; ++i) {
@@ -749,7 +750,7 @@ bool ParticleAttributeBuffer::InitChannels(Allocator& allocator, const Attribute
             pEnd->value.animation.reserved0c = 0;
             pEnd->pDesc = pDesc;
         }
-        std::sort(pChannels, pChannels + std::min(channelCount, channelCapacity),
+        std::sort(pChannels, pChannels + nn::util::Min(channelCount, channelCapacity),
                   [](const AttributeChannel& a, const AttributeChannel& b) { return a.id > b.id; });
         isChannelTableChanging = 0;
     }
@@ -816,8 +817,8 @@ void ParticleAttributeBuffer::InitAnimatedBytes() {
     for (s32 i = 0; i < animatedValueCount; ++i) {
         const AttributeChannelDesc& desc = *GetChannel(*ppAnimatedValues[i]).pDesc;
         const u32 begin = desc.GetOffset();
-        dirtyByteBegin = std::min(dirtyByteBegin, begin);
-        dirtyByteEnd = std::max(dirtyByteEnd, begin + CalcRecordSize(desc.GetType()));
+        dirtyByteBegin = nn::util::Min(dirtyByteBegin, begin);
+        dirtyByteEnd = nn::util::Max(dirtyByteEnd, begin + CalcRecordSize(desc.GetType()));
     }
 }
 

@@ -1,4 +1,5 @@
 #include "nn/gfx/gfx_StateInfo.h"
+#include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <iterator>
@@ -23,7 +24,7 @@ u64 VertexStateInfo::CalcMemorySize() const {
     for (s32 i = 0; i < attributeCount; ++i) {
         const VertexAttributeStateInfo& attribute = pAttributes[i];
         const bool isNamed = attribute.location < 0 || attribute.pName != nullptr;   // the shader knows the location
-        maxLocation = isNamed ? MaxLocation : std::max<s32>(maxLocation, attribute.location);
+        maxLocation = isNamed ? MaxLocation : nn::util::Max<s32>(maxLocation, attribute.location);
     }
     return static_cast<u64>(maxLocation + 1) * 4 + bufferCount * 8u;
 }
@@ -186,7 +187,7 @@ void InitializeState(VertexState* pState, const Device*, const VertexStateInfo& 
         backend.VertexAttribStateSetFormat(pAttrib, ToNvnAttributeFormat(attribute.format), attribute.offset);
         backend.VertexAttribStateSetStreamIndex(pAttrib, attribute.bufferIndex);
         ++placedCount;
-        maxLocation = std::max(maxLocation, location);
+        maxLocation = nn::util::Max(maxLocation, location);
         placed[static_cast<u32>(location) >> 6] |= 1ull << (static_cast<u32>(location) & 63u);
     }
     pState->m_AttribCount = info.attributeCount != 0 ? maxLocation + 1 : 0;

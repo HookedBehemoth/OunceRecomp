@@ -1,6 +1,5 @@
 #include "nn/vfx/vfx_StatefulModules.h"
 
-#include <algorithm>
 #include <cmath>
 #include <string>
 

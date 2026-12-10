@@ -2,8 +2,8 @@
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_Snapshot.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "agl/agl_RecordSampler.h"
@@ -160,7 +160,7 @@ f32 CalcSize(const RmViewRecord& view, s32 cameraIndex, const Snapshot& snapshot
     depth = std::fma(sphere.center[2], row[2], depth);
     const f32 size = depth != 0.0f ? std::fabs(frustum.invTanHalfFovy / depth) * sphere.radius : 1.0f;
     if (snapshot.kind == kKindA || snapshot.kind == kKindB) return std::fmin(size * 4.0f, 1.0f);
-    return std::clamp(std::fma(size, 2.5f, -0.75f), 0.0f, 1.0f);
+    return nn::util::Clamp(std::fma(size, 2.5f, -0.75f), 0.0f, 1.0f);
 }
 
 /// The picture the snapshots' scene reads meanwhile: of the third of the cameras' entries
@@ -424,10 +424,10 @@ void SnapshotPass::DrawBrush(agl::DrawHolder& holder, const Snapshot& snapshot, 
     const f32 right = (pArea[2] - pArea[0]) * fullWidth + x;
     const f32 bottom = (pArea[3] - pArea[1]) * fullHeight + y;
     agl::ViewportBounds& bounds = target.buffer.viewport.bounds;
-    bounds.x0 = std::min(x, right);
-    bounds.y0 = std::min(y, bottom);
-    bounds.x1 = std::max(x, right);
-    bounds.y1 = std::max(y, bottom);
+    bounds.x0 = nn::util::Min(x, right);
+    bounds.y0 = nn::util::Min(y, bottom);
+    bounds.x1 = nn::util::Max(x, right);
+    bounds.y1 = nn::util::Max(y, bottom);
     target.SetViewport(holder);
 
     StrokeValues values(snapshot, snapshot.strokeWidth.Get(size), kStrokeCount);

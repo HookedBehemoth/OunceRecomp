@@ -1,4 +1,5 @@
 #include "gsys/gsys_BakeLightDraw.h"
+#include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <cmath>
@@ -152,7 +153,7 @@ private:
         if (frustum.nearZ - radius > -view[2] || frustum.farZ < -view[2] - radius) return false;
         f32 most = -std::numeric_limits<f32>::infinity();
         for (const nn::util::Float4& plane : frustum.sidePlanes) {
-            most = std::max(most, std::fma(plane.z, view[2], std::fma(plane.x, view[0], std::fma(plane.y, view[1], -plane.w))));
+            most = nn::util::Max(most, std::fma(plane.z, view[2], std::fma(plane.x, view[0], std::fma(plane.y, view[1], -plane.w))));
         }
         return most < radius;
     }

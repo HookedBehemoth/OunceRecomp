@@ -1,8 +1,8 @@
 // The emission modules: when an emitter emits, and what a new particle starts with.
-#include <algorithm>
 #include <cmath>
 
 #include "nn/util/util_Matrix.h"
+#include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_StatefulModules.h"
 #include "vfx_VectorEst.h"
@@ -30,7 +30,7 @@ f32 EmissionTimeBasedModule::CalcEmissionCount(f32 step, f32 time, f32 rate, f32
     if (!(m_CurrentInterval < step)) return std::fmax(count, 1.0f);
 
     f32 end = time + step;
-    if (m_IsOneTime) end = std::min(end, m_EndTime);
+    if (m_IsOneTime) end = nn::util::Min(end, m_EndTime);
     const f32 elapsed = (end - m_StartTime) / m_CurrentInterval;
     *pPhase += elapsed - std::floor(elapsed);
     count = rate * elapsed;
@@ -68,7 +68,7 @@ void EmissionTimeBasedModule::OnCalc(f32 step, ModuleCalcInfo& info) {
         m_Accumulator -= static_cast<f32>(count);
     }
 
-    if (m_IsOneTime) step = std::min(step, std::max(m_EndTime - (time + step), 0.0f));
+    if (m_IsOneTime) step = nn::util::Min(step, nn::util::Max(m_EndTime - (time + step), 0.0f));
     m_Phase = phase + step;
 }
 

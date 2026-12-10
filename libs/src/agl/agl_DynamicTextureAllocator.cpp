@@ -1,7 +1,7 @@
 #include "agl/agl_DynamicTextureAllocator.h"
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_GameLayer.h"
-#include <algorithm>
 #include <atomic>
 #include <cstring>
 
@@ -24,7 +24,6 @@ constexpr s16 kNoClass = -1;
 constexpr s32 kBarrierOnReuse = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_InvalidateL2Cache;
 constexpr u32 kRecordFlags = 4;
 constexpr u32 kRecordFlag_VirtualPools = 1u << 8;
-
 
 u64 AlignUp(u64 value, s32 alignment) {
     const u64 size = static_cast<u64>(static_cast<s64>(alignment));
@@ -90,7 +89,6 @@ struct FormatSwizzle {
 };
 extern "C" const TextureFormatInfo hr_pFormatInfos[];
 extern "C" const FormatSwizzle hr_pFormatSwizzles[];
-
 
 u64 DynamicTexturePool::GetOffset() const {
     const detail::MemoryPoolHeap* pHeap = pPool->GetHeap();
@@ -321,7 +319,7 @@ void TextureData::SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mip
         shape.levels = 1;
     } else {
         // Levels go on until the size stops changing
-        const auto atLevel = [](u32 size, u32 level, u32 minimum) { return std::max(size >> level, minimum); };
+        const auto atLevel = [](u32 size, u32 level, u32 minimum) { return nn::util::Max(size >> level, minimum); };
         const u32 minHeight = type == Shape::Type_1dArray ? shape.height : 1u;
         const bool isDepthKept = type == Shape::Type_2dArray || type == Shape::Type_Cube || type == Shape::Type_CubeArray;
         u32 level = 1;
@@ -331,7 +329,7 @@ void TextureData::SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mip
             level++;
         }
         maxLevels = static_cast<u8>(level);
-        shape.levels = static_cast<u8>(mipLevels == 0 ? 1u : std::min<u32>(mipLevels, maxLevels));
+        shape.levels = static_cast<u8>(mipLevels == 0 ? 1u : nn::util::Min<u32>(mipLevels, maxLevels));
     }
     MeasureTexture(shape);
 }

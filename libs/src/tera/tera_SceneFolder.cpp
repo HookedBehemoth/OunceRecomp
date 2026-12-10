@@ -1,6 +1,6 @@
-#include <algorithm>
 #include <cstring>
 
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_Node.h"
 #include "tera/tera_Path.h"
 
@@ -12,7 +12,7 @@ void Scene::SetFolder(const char* const& path, bool normalize) {
         NormalizePath(folder.top, folder.size, path, '/', false);
     } else if (folder.top != path) {
         const s32 length = path != nullptr ? static_cast<s32>(std::strlen(path)) : 0;
-        const s32 count = std::min(length, folder.size - 1);
+        const s32 count = nn::util::Min(length, folder.size - 1);
         std::memcpy(folder.top, path, static_cast<usize>(count));
         folder.top[count] = '\0';
     }

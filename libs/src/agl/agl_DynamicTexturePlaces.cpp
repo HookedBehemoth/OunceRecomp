@@ -1,4 +1,5 @@
 #include "agl/agl_DynamicTexturePlaces.h"
+#include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <cstring>
@@ -149,7 +150,7 @@ void DynamicTexturePlaces::Place(DynamicTextureBlock& block, const DynamicTextur
     m_Counts.placed++;
     u64 offset = kNoOffset;
     if (isAligned && MakeRange(*block.memory.pPool)) {
-        offset = GetPlace(block, request, std::max(imageSize, block.size), std::max(textureAlignment, kSlotAlignment));
+        offset = GetPlace(block, request, nn::util::Max(imageSize, block.size), nn::util::Max(textureAlignment, kSlotAlignment));
     }
     if (offset == kNoOffset) {
         m_Counts.outside++;
@@ -212,7 +213,7 @@ DynamicTexturePlaces::Slot* DynamicTexturePlaces::Make(const DynamicTextureReque
     slot.size = size;
     m_Counts.slotsMade++;
     m_Counts.slotSize += size;
-    m_Counts.peakSlotSize = std::max(m_Counts.peakSlotSize, m_Counts.slotSize);
+    m_Counts.peakSlotSize = nn::util::Max(m_Counts.peakSlotSize, m_Counts.slotSize);
     const auto next = std::lower_bound(m_Slots.begin(), m_Slots.end(), offset, [](const Slot& a, u64 b) { return a.offset < b; });
     return &*m_Slots.insert(next, slot);
 }
@@ -334,7 +335,7 @@ void DynamicTexturePlaces::BeginPresent() {
     for (const Slot& slot : m_Slots) {
         if (slot.pBlock != nullptr || slot.lastPresent + kReuseAfter > m_Present) held += slot.size;
     }
-    m_Counts.peakHeldSize = std::max(m_Counts.peakHeldSize, held);
+    m_Counts.peakHeldSize = nn::util::Max(m_Counts.peakHeldSize, held);
 }
 
 DynamicTexturePlaces::Counts DynamicTexturePlaces::GetCounts() {

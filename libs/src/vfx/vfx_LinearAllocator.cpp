@@ -1,6 +1,6 @@
+#include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_LinearAllocator.h"
 
-#include <algorithm>
 #include <cstdint>
 
 namespace nn::vfx {
@@ -10,7 +10,7 @@ void MemorySizeCounter::Add(u64 size, u64 alignment) {
     const u64 begin = (m_Total.size + alignment - 1) & (~alignment + 1);
     m_PaddingSize += begin - m_Total.size;
     m_Total.size = begin + size;
-    m_Total.alignment = std::max(m_Total.alignment, alignment);
+    m_Total.alignment = nn::util::Max(m_Total.alignment, alignment);
     ++m_Count;
 }
 

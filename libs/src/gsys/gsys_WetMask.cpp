@@ -1,4 +1,5 @@
 #include "gsys/gsys_WetMask.h"
+#include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <cmath>
@@ -198,8 +199,8 @@ private:
         agl::DynamicTextureDesc desc;
         desc.pName = "wet_mask";
         desc.format = agl::TextureFormat::R8_G8_B8_A8_Unorm;
-        desc.width = std::max<u32>(shape.width, 1);
-        desc.height = shape.type == kType_1dArray ? shape.height : std::max<u32>(shape.height, 1);
+        desc.width = nn::util::Max<u32>(shape.width, 1);
+        desc.height = shape.type == kType_1dArray ? shape.height : nn::util::Max<u32>(shape.height, 1);
         desc.unk30 = kTextureOption;
         return &agl::record::AllocateTexture(m_Holder, desc, engine::TexturePlace::WetMask);
     }

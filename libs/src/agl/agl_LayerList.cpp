@@ -1,6 +1,5 @@
 #include "agl/agl_LayerList.h"
-
-#include <algorithm>
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_DrawHolder.h"
@@ -49,7 +48,7 @@ void TakeMemory(LayerList& list, const ListMemory& memory, const ListMemory::Com
     list.pCommandPool = hasMemory ? commands.pPool : nullptr;
     list.unk20 = hasMemory ? commands.unk18 : 0;
     const u32 left = memory.commandSize - static_cast<u32>(commandUsed);
-    list.commandSize = list.pCommandPool != nullptr ? std::min(left, ListMemory::MaxCommandSize) : 0u;
+    list.commandSize = list.pCommandPool != nullptr ? nn::util::Min(left, ListMemory::MaxCommandSize) : 0u;
     list.commandUsed = 0;
     SetFlag(list.flags, LayerList::Flag_Ended, false);
     SetFlag(list.flags, LayerList::Flag_HasCommands, list.controlUsed != 0);
@@ -77,7 +76,7 @@ void BeginCommands(LayerList& list, const ListRecorder::BeginInfo& info) {
     cmd.InitializeNative(GetGraphicsDevice().pNvnDevice);
     __atomic_fetch_add(&GetRenderManager().openCommandBuffers, 1, __ATOMIC_ACQ_REL);
     cmd.AddControlMemory(list.pControlMemory, list.controlSize);
-    cmd.AddCommandMemory(list.pCommandPool, list.commandOffset, std::max(list.commandSize, kMinCommandSize));
+    cmd.AddCommandMemory(list.pCommandPool, list.commandOffset, nn::util::Max(list.commandSize, kMinCommandSize));
     MarkCallsLists(pCmd);
     if (info.pJobKey != nullptr) {
         engine::NameJobList(info.pJobKey);
@@ -239,7 +238,7 @@ bool LayerList::BeginImmediate(const void* pLabel) {
     cmd.InitializeNative(GetGraphicsDevice().pNvnDevice);
     __atomic_fetch_add(&GetRenderManager().openCommandBuffers, 1, __ATOMIC_ACQ_REL);
     cmd.AddControlMemory(pControlMemory, controlSize);
-    cmd.AddCommandMemory(pCommandPool, commandOffset, std::max(commandSize, kMinCommandSize));
+    cmd.AddCommandMemory(pCommandPool, commandOffset, nn::util::Max(commandSize, kMinCommandSize));
     MarkCallsLists(pCmd);
     cmd.BeginRecording();
     const auto& options = *static_cast<const RecordOptions*>(hr_pRecordOptions);

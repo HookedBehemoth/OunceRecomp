@@ -1,7 +1,7 @@
 // The stripes' renderer resources: the states, the variations and the textures as the particles' (ShaderResourceBase),
 // the stripes' own slots and values, and the memory their renderers need.
-#include <algorithm>
 
+#include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "nn/vfx/vfx_System.h"
 #include "vfx_RendererResources.h"
@@ -146,7 +146,7 @@ bool StripeBResource::InitStripe(const RendererData& data, const RendererResourc
     s32 length = GetIntValue(*this, "StripeLength");
     const s32 divisionCount = GetIntValue(*this, "NumberOfDivisions");
     const s32 lifespan = owner.particleLifespan;
-    if (shortenToLifespan) length = std::min(length, lifespan);
+    if (shortenToLifespan) length = nn::util::Min(length, lifespan);
     const s32 stripeCount = owner.CalcParticleCapacity(length + lifespan);
 
     MemorySizeCounter cpu;

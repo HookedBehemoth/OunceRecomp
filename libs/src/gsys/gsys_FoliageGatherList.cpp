@@ -1,10 +1,10 @@
-#include <algorithm>
 #include <cmath>
 #include <limits>
 
 #include "gsys/gsys_Foliage.h"
 #include "nn/util/util_Acos.h"
 #include "nn/util/util_Memory.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 namespace {
@@ -122,7 +122,7 @@ void Compare(FoliageActorRecord* pActor, const FoliageActorRecord& last) {
     if (std::isnan(pActor->movement.x)) pActor->movement = {};
     const f32 dot = std::fma(last.direction.z, pActor->direction.z,
                              std::fma(last.direction.y, pActor->direction.y, last.direction.x * pActor->direction.x));
-    pActor->turn = nn::util::Acos(dot < -1.0f ? -1.0f : std::min(dot, 1.0f));
+    pActor->turn = nn::util::Acos(dot < -1.0f ? -1.0f : nn::util::Min(dot, 1.0f));
     if (std::isnan(pActor->turn)) pActor->turn = 0.0f;
     pActor->speedChange = pActor->speed - last.speed;
     if (std::isnan(pActor->speedChange)) pActor->speedChange = 0.0f;
@@ -179,7 +179,7 @@ void FoliageGatherList::ReadCutItems(const VegetationManager& manager, sead::Ran
     pointCount = ReadCounter(block, Member_PointCount);
     cutItemCount = 0;
 
-    const u32 count = std::min(cutCount, kMaxCutItems);
+    const u32 count = nn::util::Min(cutCount, kMaxCutItems);
     const f32 chance = kKeptCutItems / static_cast<f32>(count);
     for (u32 i = 0; i < count; i++) {
         const GpuCutItem gpu = ReadElement<GpuCutItem>(block, Member_CutItems, i);

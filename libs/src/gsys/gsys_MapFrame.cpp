@@ -1,6 +1,6 @@
 #include "gsys/gsys_MapFrame.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cstring>
 
 #include "agl/agl_DrawRecord.h"
@@ -52,7 +52,7 @@ void MapFrame::CopyFromScene(agl::DrawHolder& holder) {
     auto& shown = slot.texture;
 
     texture.format = agl::TextureFormat::R16_Unorm;
-    texture.SetUpShape(agl::DynamicTextureShape::Type_2dArray, shown.GetWidth(), shown.GetHeight(), std::max<u32>(shown.shape.depth, 1), 1,
+    texture.SetUpShape(agl::DynamicTextureShape::Type_2dArray, shown.GetWidth(), shown.GetHeight(), nn::util::Max<u32>(shown.shape.depth, 1), 1,
                        kShapeFlags, 0);
     texture.memory.offset = memory.GetMemoryPoolOffset();
     texture.memory.pPool = memory.GetMemoryPool();

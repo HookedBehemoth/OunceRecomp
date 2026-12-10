@@ -1,6 +1,5 @@
 #include "gsys/gsys_EnvValues.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "gsys/gsys_Env.h"

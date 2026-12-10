@@ -1,4 +1,5 @@
 #include "agl/agl_TextureRegistry.h"
+#include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <atomic>
@@ -210,12 +211,12 @@ void TextureData::Reregister(const void* pView, bool isForced) {
     registeredShape = shape;
 }
 
-u32 TextureData::GetWidth() const { return std::max<u32>(shape.width, 1); }
+u32 TextureData::GetWidth() const { return nn::util::Max<u32>(shape.width, 1); }
 
 u32 TextureData::GetHeight() const {
     constexpr u16 kType_1dArray = 3;
     const u32 least = shape.type == kType_1dArray ? shape.height : 1;
-    return std::max<u32>(shape.height, least);
+    return nn::util::Max<u32>(shape.height, least);
 }
 
 void TextureData::Show(const TextureData& texture) {

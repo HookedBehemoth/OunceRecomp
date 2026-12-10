@@ -1,6 +1,5 @@
 #include "gsys/gsys_EnvBaseSource.h"
 
-#include <algorithm>
 #include <limits>
 
 namespace gsys {

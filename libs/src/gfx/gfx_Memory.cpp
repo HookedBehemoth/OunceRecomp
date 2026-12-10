@@ -1,9 +1,9 @@
 // Buffers and memory pools: made, mapped and ended through nn::gfx::ResourceBackend.
-#include <algorithm>
 
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "nn/util/util_MinMax.h"
 #include "nvn/nvn_Enum.h"
 
 namespace nn::gfx {
@@ -30,7 +30,7 @@ u32 GetInteger(const Device* pDevice, DeviceInfo info) {
 
 u32 GetBufferAlignment(const Device* pDevice, u32 usage) {
     u32 alignment = 8;
-    const auto require = [&](u32 value) { alignment = std::max(alignment, value); };
+    const auto require = [&](u32 value) { alignment = nn::util::Max(alignment, value); };
     const auto requireInfo = [&](DeviceInfo info) { require(GetInteger(pDevice, info)); };
     if (usage & BufferUsage_Constant) requireInfo(DeviceInfo_UniformBufferAlignment);
     if (usage & BufferUsage_Query) {

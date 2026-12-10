@@ -1,7 +1,7 @@
 // The SDK's general heap, on the host: a first-fit list of free blocks, sorted by address and merged when freed.
 #include "nn/mem/mem_StandardAllocator.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cstdint>
 
 namespace nn::mem {
@@ -65,9 +65,9 @@ void* StandardAllocator::Allocate(size_t size) { return Allocate(size, Granule);
 
 void* StandardAllocator::Allocate(size_t size, size_t alignment) {
     if (m_IsInitialized == 0) return nullptr;
-    alignment = std::max<size_t>(alignment, Granule);
+    alignment = nn::util::Max<size_t>(alignment, Granule);
     if ((alignment & (alignment - 1)) != 0) return nullptr;
-    const u64 wanted = AlignUp(std::max<u64>(size, 1), Granule);
+    const u64 wanted = AlignUp(nn::util::Max<u64>(size, 1), Granule);
     Lock();
     FreeBlock** ppLink = &m_pFreeList;
     for (FreeBlock* pBlock = m_pFreeList; pBlock != nullptr; ppLink = &pBlock->pNext, pBlock = pBlock->pNext) {
@@ -157,7 +157,7 @@ size_t StandardAllocator::GetTotalFreeSize() const {
 size_t StandardAllocator::GetAllocatableSize() const {
     Lock();
     u64 largest = 0;
-    for (const FreeBlock* p = m_pFreeList; p != nullptr; p = p->pNext) largest = std::max(largest, p->size);
+    for (const FreeBlock* p = m_pFreeList; p != nullptr; p = p->pNext) largest = nn::util::Max(largest, p->size);
     Unlock();
     return largest >= Granule ? largest - Granule : 0;
 }

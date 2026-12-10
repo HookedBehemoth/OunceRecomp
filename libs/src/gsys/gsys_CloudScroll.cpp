@@ -1,6 +1,6 @@
 #include "gsys/gsys_CloudScroll.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "sead/sead_Random.h"
@@ -25,7 +25,7 @@ void CloudScroll::Update(const CloudWind& frameWind) {
     isRestarted = 0;
 
     // A tenth of the wind's speed is the full strength
-    const f32 strength = std::clamp(frameWind.speed * 0.1f, 0.0f, 1.0f);
+    const f32 strength = nn::util::Clamp(frameWind.speed * 0.1f, 0.0f, 1.0f);
     scrollSpeed = strength * 0.0003f;
     phaseSpeed = strength * 0.3f;
 

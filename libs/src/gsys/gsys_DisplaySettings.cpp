@@ -1,5 +1,6 @@
 // The display's size and the 3D's scale
 #include "gsys/gsys_DisplaySettings.h"
+#include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <iterator>
@@ -116,8 +117,8 @@ void DisplaySettings::SetFrameSize() {
     const DisplaySize& wanted = current.outputs[output + 1].size;
     const Scale& modeScale = current.scales[mode];
     const DisplaySize largest = GetLargestFrame();
-    DisplaySize size = {std::min(static_cast<s32>(modeScale.x * static_cast<f32>(wanted.width)), largest.width),
-                        std::min(static_cast<s32>(modeScale.y * static_cast<f32>(wanted.height)), largest.height)};
+    DisplaySize size = {nn::util::Min(static_cast<s32>(modeScale.x * static_cast<f32>(wanted.width)), largest.width),
+                        nn::util::Min(static_cast<s32>(modeScale.y * static_cast<f32>(wanted.height)), largest.height)};
     const u64 windowSize = engine::WindowFrameSize();
     if (windowSize != 0) size = Unpack(windowSize);
     if (!(frameSize == size)) {

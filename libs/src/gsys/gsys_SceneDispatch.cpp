@@ -1,6 +1,5 @@
 #include "gsys/gsys_SceneDispatch.h"
-
-#include <algorithm>
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
@@ -102,15 +101,15 @@ u32 GetLayerCount(const agl::DynamicTextureShape& shape, u32 level) {
     using Shape = agl::DynamicTextureShape;
     const bool hasLayers = shape.type == Shape::Type_2dArray || shape.type == Shape::Type_2dMultisampleArray ||
                            shape.type == Shape::Type_Cube || shape.type == Shape::Type_CubeArray;
-    return std::max<u32>(static_cast<u32>(shape.depth) >> level, hasLayers ? shape.depth : 1);
+    return nn::util::Max<u32>(static_cast<u32>(shape.depth) >> level, hasLayers ? shape.depth : 1);
 }
 
 Region GetRegion(const agl::DynamicTextureShape& shape, u32 level, u32 layer) {
     Region region;
     region.z = static_cast<s32>(layer);
-    region.width = std::max<s32>(shape.width >> level, 1);
+    region.width = nn::util::Max<s32>(shape.width >> level, 1);
     const s32 least = shape.type == agl::DynamicTextureShape::Type_1dArray ? shape.height : 1;
-    region.height = std::max<s32>(shape.height >> level, least);
+    region.height = nn::util::Max<s32>(shape.height >> level, least);
     return region;
 }
 
@@ -260,9 +259,9 @@ void CopyTexture(agl::DrawHolder& holder, const agl::TextureData& from, const ag
 }
 
 void CopyTexture(const agl::TextureData& from, agl::DrawHolder& holder, const agl::TextureData& to) {
-    const u32 levels = std::min(from.shape.levels, to.shape.levels);
+    const u32 levels = nn::util::Min(from.shape.levels, to.shape.levels);
     for (u32 level = 0; level < levels; ++level) {
-        const u32 layers = std::min(GetLayerCount(from.shape, level), GetLayerCount(to.shape, level));
+        const u32 layers = nn::util::Min(GetLayerCount(from.shape, level), GetLayerCount(to.shape, level));
         for (u32 layer = 0; layer < layers; ++layer) {
             CopyTexture(holder, from, to, level, layer);
         }

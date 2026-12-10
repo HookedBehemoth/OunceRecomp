@@ -1,6 +1,5 @@
 // A renderer's setup from its resource (Renderer::Init, f_80c32140), its modules, and what the particle renderer takes
 // from its resource and its emitter.
-#include <algorithm>
 #include <iterator>
 #include <memory>
 #include <string>

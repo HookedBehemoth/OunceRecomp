@@ -1,6 +1,6 @@
 #include "gsys/gsys_Fluid.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -107,11 +107,11 @@ void UpdateEvent(EnvFluid& fluid) {
 void PickArea(EnvFluid& fluid) {
     s32 top = -1;
     for (const FluidArea& area : fluid.areas) {
-        if (area.isRegistered != 0) top = std::max(top, area.priority);
+        if (area.isRegistered != 0) top = nn::util::Max(top, area.priority);
     }
     fluid.topPriority = top;
     const s32 last = fluid.activeArea;
-    fluid.activeArea = std::max(top, 0);
+    fluid.activeArea = nn::util::Max(top, 0);
     if (top >= 0 && top != last) fluid.flags |= EnvFluid::Flag_Reset;
 }
 

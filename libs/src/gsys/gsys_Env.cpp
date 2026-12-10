@@ -10,8 +10,8 @@
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_View.h"
 #include "gsys/gsys_Water.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -61,9 +61,9 @@ void SetCubeCullFar(RmScene* pScene) {
     const f32 farDistance = s_pRmGraphicsState->renderingMode == RenderingMode::MainField ? 45.0f : 100.0f;
     pCull->farDistance = farDistance;
     RmCubeFar* pCubeFar = pScene->pCubeFar;
-    const f32 nearFade = std::max(farDistance - GetCubeFarFadeRange(pCubeFar->pParamOwner->pNode), 0.0f);
+    const f32 nearFade = nn::util::Max(farDistance - GetCubeFarFadeRange(pCubeFar->pParamOwner->pNode), 0.0f);
     pCubeFar->nearFade = nearFade;
-    pCubeFar->farFade = std::max(farDistance, nearFade + 0.01f);
+    pCubeFar->farFade = nn::util::Max(farDistance, nearFade + 0.01f);
 }
 
 void SetDepthShadowParams(RmScene* pScene, f32 on, f32 scale) {
@@ -268,7 +268,7 @@ void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureDac, f32 exposureDb0) {
         analyzer.ev = ev;
         if (!(analyzer.fixedFlags & SceneShadingAnalyzer::Fixed_Ev)) analyzer.fixedEv = ev;
     }
-    SetParamLocked(pScene, pScene->pParams978, "p_dynamic_exposure", std::min(ev / 18.0f + 1.0f / 9.0f, 1.0f));
+    SetParamLocked(pScene, pScene->pParams978, "p_dynamic_exposure", nn::util::Min(ev / 18.0f + 1.0f / 9.0f, 1.0f));
     const s32 viewCount = pMain->GetViewCount();
     for (s32 i = 0; i < viewCount; ++i) {
         RmItem& item = pScene->pItems[static_cast<u32>(i) < pScene->itemCount ? i : 0];

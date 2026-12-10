@@ -1,7 +1,7 @@
 #include "agl/agl_TextureDraw.h"
 #include "agl/agl_OcclusionDepth.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "engine/engine_Calls.h"
@@ -61,8 +61,8 @@ void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const Texture
     const u32 level = draw.level == TextureDraw::Level_First ? 0u : static_cast<u32>(draw.level);
     constexpr u16 kType_1dArray = 3;
     const u32 leastHeight = shape.type == kType_1dArray ? shape.height : 1u;
-    const f32 width = static_cast<f32>(std::max(static_cast<u32>(shape.width) >> level, 1u));
-    const f32 height = static_cast<f32>(std::max(static_cast<u32>(shape.height) >> level, leastHeight));
+    const f32 width = static_cast<f32>(nn::util::Max(static_cast<u32>(shape.width) >> level, 1u));
+    const f32 height = static_cast<f32>(nn::util::Max(static_cast<u32>(shape.height) >> level, leastHeight));
 
     const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
     SetConstant(holder, program, kConstant_Size, size, sizeof size);
@@ -146,8 +146,8 @@ void FillColor(DrawHolder& holder, const DynamicTextureShape& shape, const f32 (
     BindProgram(program, holder);
     SetConstant(holder, program, kConstant_Color, color, sizeof color);
     const u32 least = shape.type == kType_1dArray ? shape.height : 1u;
-    const auto width = static_cast<f32>(std::max<u32>(shape.width, 1));
-    const auto height = static_cast<f32>(std::max<u32>(shape.height, least));
+    const auto width = static_cast<f32>(nn::util::Max<u32>(shape.width, 1));
+    const auto height = static_cast<f32>(nn::util::Max<u32>(shape.height, least));
     const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
     SetConstant(holder, program, kConstant_Size, size, sizeof size);
 

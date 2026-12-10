@@ -4,6 +4,7 @@
 #include <iterator>
 
 #include "gsys/gsys_WorldEnv.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -13,7 +14,7 @@ constexpr f32 LeastExposure = 0.0001f;
 constexpr f32 SkippedStep = 1.0f / 60.0f;   // a frame, while the time goes fast
 
 f32 CalcExposureScale(f32 ev) {
-    return 1.0f / std::max(std::exp2(ev), LeastExposure);
+    return 1.0f / nn::util::Max(std::exp2(ev), LeastExposure);
 }
 
 /// Goes a part of the way in every frame: part is what is left of it after one. The step stays between two bounds
@@ -23,7 +24,7 @@ f32 EaseTowards(f32 value, f32 target, f32 part, f32 frames, f32 most, f32 least
     const f32 way = target - value;
     const f32 step = way * (1.0f - std::pow(part, frames));
     if (step == 0.0f) return value;
-    if (std::fabs(step) >= least) return value + std::clamp(step, -most, most);
+    if (std::fabs(step) >= least) return value + nn::util::Clamp(step, -most, most);
     return std::fabs(way) < least ? target : value + std::copysign(least, step);
 }
 
@@ -48,7 +49,7 @@ void WorldEnv::UpdateExposure(RmScene& scene) {
     adjustedExposure = adjusted;
     exposureScale = CalcExposureScale(adjusted);
     if (scene.renderFlags & RmScene::RenderFlag_ApplyRenderingMode)
-        unk6b8 = adjusted >= -1.0f ? std::min(adjusted, 0.0f) + 1.0f : 0.0f;
+        unk6b8 = adjusted >= -1.0f ? nn::util::Min(adjusted, 0.0f) + 1.0f : 0.0f;
 }
 
 void WorldEnv::UpdateShade() {
@@ -69,7 +70,7 @@ bool WorldEnv::UpdateSettings(const EnvSettingsRequest& request) {
     if (!(request.frames >= 0.0f)) {
         weight = request.weight;
     } else if (values448.next.IsSet() && values448.next.name.isEqual(request.name)) {
-        weight = std::clamp(state.frame.frames / request.frames + values448.blend, 0.0f, 1.0f);
+        weight = nn::util::Clamp(state.frame.frames / request.frames + values448.blend, 0.0f, 1.0f);
     }
     values448.Set(request.previousName, request.name, weight, (flagsCf8 & Flag_SettingsFromFile) != 0);
     return true;
@@ -165,8 +166,8 @@ void WorldEnv::UpdateDayParts() {
     const s32 time = state.timeOfDay;
     const auto set = [this](const DayWindow& window, s32 seconds) {
         const f32 value = window.GetProgress(seconds) * 2.0f - 1.0f;
-        unkB7c.x = std::max(-value, 0.0f);
-        unkB7c.z = std::max(value, 0.0f);
+        unkB7c.x = nn::util::Max(-value, 0.0f);
+        unkB7c.z = nn::util::Max(value, 0.0f);
         unkB7c.y = 1.0f - (unkB7c.x + unkB7c.z);
     };
     if (Day.Contains(time)) {

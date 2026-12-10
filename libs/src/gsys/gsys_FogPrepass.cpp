@@ -10,6 +10,7 @@
 #include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_VfxDraw.h"
+#include "nn/util/util_MinMax.h"
 
 // The depths the fog's passes read (the water's, and the reduced one with the water in it), and the fog around the water
 
@@ -46,8 +47,8 @@ void SceneDispatchSource::DrawWaterDepth(agl::DrawHolder& holder, u32 viewSlot, 
     agl::DynamicTextureDesc desc;
     desc.pName = " Depth For FogPrePass ";
     desc.format = agl::TextureFormat::D32_Float;
-    desc.width = std::max<u32>(shape.width, 1);
-    desc.height = shape.type == agl::DynamicTextureShape::Type_1dArray ? shape.height : std::max<u32>(shape.height, 1);
+    desc.width = nn::util::Max<u32>(shape.width, 1);
+    desc.height = shape.type == agl::DynamicTextureShape::Type_1dArray ? shape.height : nn::util::Max<u32>(shape.height, 1);
     desc.unk30 = kTextureOption;
     agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::FogWaterDepth);
     fogView.pTextureB = &texture;

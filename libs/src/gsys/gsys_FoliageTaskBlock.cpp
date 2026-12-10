@@ -1,10 +1,10 @@
 // The foliage unit records' GPU blocks: made for a number of units, filled from the placement file
-#include <algorithm>
 #include <limits>
 #include <new>
 
 #include "gsys/gsys_Foliage.h"
 #include "nn/util/util_Memory.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -38,8 +38,8 @@ void FoliageUnitRecord::CreateTaskBlocks(sead::Heap* pHeap, u32 n, s32 sWords, s
     if (unk14 > 0) DestroyTaskBlocks();
     currentIndex = 0;
     unitCount = 0;
-    sWords = std::max(sWords, 1);
-    bBytes = std::max(bBytes, 1);
+    sWords = nn::util::Max(sWords, 1);
+    bBytes = nn::util::Max(bBytes, 1);
     if (IsDynamic()) {
         n = DynamicUnitCount;
         sWords = 1;
@@ -99,7 +99,7 @@ void FoliageUnitRecord::Fill(ResourceLoadHandle& handle, sead::Heap* pHeap, cons
         const bool std430 = IsStd430(block);
         const FoliageParamIdMap& ids = kind == 0 ? manager.shootBranches.ids : manager.shootLeaves.ids;
         FillFoliageTaskBlock(pFile, header,
-                             CalcFoliageTaskBlockLayout(header.instanceCount, std::max(sWords, 1), std::max(bBytes, 1),
+                             CalcFoliageTaskBlockLayout(header.instanceCount, nn::util::Max(sWords, 1), nn::util::Max(bBytes, 1),
                                                         std430),
                              std430, ids, block.GetCpuAddress());
         FlushCurrentCopy(block);

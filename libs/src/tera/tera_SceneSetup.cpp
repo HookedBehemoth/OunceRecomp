@@ -1,6 +1,6 @@
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_SceneSetup.h"
 
-#include <algorithm>
 #include <cstring>
 
 #include <strings.h>
@@ -28,7 +28,7 @@ Descriptor* FindByKind(Scene& scene, u8 kind) {
 void SetVariant(Descriptor& desc, const char* variant) {
     if (desc.short_name.top != variant) {
         const s32 length = variant != nullptr ? static_cast<s32>(std::strlen(variant)) : 0;
-        const s32 copied = std::min(length, desc.short_name.size - 1);
+        const s32 copied = nn::util::Min(length, desc.short_name.size - 1);
         std::memcpy(desc.short_name.top, variant, static_cast<usize>(copied));
         desc.short_name.top[copied] = 0;
     }

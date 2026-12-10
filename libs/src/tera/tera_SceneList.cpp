@@ -1,6 +1,6 @@
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_SceneList.h"
 
-#include <algorithm>
 #include <cstring>
 
 #include "tera/tera_System.h"
@@ -19,7 +19,7 @@ constexpr u32 kIndexShift = 8;   // Scene::id
 u8 SceneList::FindIndex(const Scene& scene) const {
     s32 last = -1;
     for (const Scene* other : scenes) {
-        if (std::strcmp(other->folder_name, scene.folder_name) == 0) last = std::max(last, other->id >> kIndexShift);
+        if (std::strcmp(other->folder_name, scene.folder_name) == 0) last = nn::util::Max(last, other->id >> kIndexShift);
     }
     return static_cast<u8>(last + 1);
 }

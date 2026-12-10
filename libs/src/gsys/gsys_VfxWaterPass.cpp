@@ -2,7 +2,6 @@
 // the method pairs 0x14 / 0x15 and 0x11 / 0x12, the water depth pass (methods 0xc / 0xd, kind 3) and the pass key
 // entry. The engine keeps DrawVfxViewKindMethod in the gsys effect draw unit with DrawMethodDispatch
 // (gsys_VfxDraw.cpp); it lives here so that the water pass can be checked with the dispatch as a stub.
-#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -13,6 +12,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_VfxDraw.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 namespace {
@@ -122,8 +122,8 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
     }
 
     const VfxPrimitiveTexture* pDepth = prims.pDepth32;
-    cb.width = static_cast<f32>(std::max<u32>(pDepth->width, 1u));
-    cb.height = static_cast<f32>(pDepth->type == 3 ? pDepth->height : std::max<u32>(pDepth->height, 1u));
+    cb.width = static_cast<f32>(nn::util::Max<u32>(pDepth->width, 1u));
+    cb.height = static_cast<f32>(pDepth->type == 3 ? pDepth->height : nn::util::Max<u32>(pDepth->height, 1u));
     if (pCamera) {
         cb.nearPlane = pCamera->nearZ;
         cb.farPlane = pCamera->farZ;

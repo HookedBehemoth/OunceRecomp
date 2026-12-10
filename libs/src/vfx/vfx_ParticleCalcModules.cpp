@@ -2,7 +2,6 @@
 
 #include "nn/util/util_Arithmetic.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "nn/util/util_Trigonometric.h"
@@ -314,7 +313,6 @@ bool WindModule::OnStart(ModuleStartInfo& info) {
     m_FollowType = *pFollow;
     return true;
 }
-
 
 // f_81288500 / f_81288590: the system's wind, brought into the particle's frame. With follow type 0 that is the set's
 // world, then the emitter's rotation (no scale); else the emitter matrix the particle kept.

@@ -16,6 +16,7 @@
 #include "gsys/gsys_RenderPassKey.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -153,7 +154,7 @@ u32 GetTextureSize(const LocalShadowMap& map, u32 size) {
     }
     if (size < kMinSize) return size;
     const f32 scaled = static_cast<f32>(size) * engine::LocalShadowScale();
-    return s_MapSizes.Choose(map, static_cast<u32>(std::clamp(scaled, f32(kMinSize), f32(kMaxSize))));
+    return s_MapSizes.Choose(map, static_cast<u32>(nn::util::Clamp(scaled, f32(kMinSize), f32(kMaxSize))));
 }
 
 }  // namespace

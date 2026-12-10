@@ -1,6 +1,5 @@
 #include "gsys/gsys_SkyTables.h"
-
-#include <algorithm>
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_TextureDraw.h"
@@ -36,8 +35,8 @@ public:
         buffer.SetRenderTargetDepth(nullptr);
         constexpr u16 k2dArray = 3;
         const u32 least = texture.shape.type == k2dArray ? texture.shape.height : 1u;
-        const auto width = static_cast<f32>(std::max<u32>(texture.shape.width, 1));
-        const auto height = static_cast<f32>(std::max<u32>(texture.shape.height, least));
+        const auto width = static_cast<f32>(nn::util::Max<u32>(texture.shape.width, 1));
+        const auto height = static_cast<f32>(nn::util::Max<u32>(texture.shape.height, least));
         buffer.SetVirtualSize(width, height);
         buffer.SetPhysicalArea(0.0f, 0.0f, width, height);
         const agl::Viewport viewport = agl::record::MakeViewport(width, height);

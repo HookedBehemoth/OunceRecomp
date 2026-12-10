@@ -1,6 +1,5 @@
 #include "gsys/gsys_DecalAo.h"
-
-#include <algorithm>
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
@@ -150,7 +149,7 @@ void DecalAo::DrawLayer(agl::DrawHolder& holder, DecalAoItem& item, void* pDepth
     state.colorMask = (state.colorMask & ~0xfu) | kColorMaskRgb;
     agl::record::Apply(state, holder);
 
-    const u32 size = std::max<u32>(texture.shape.width, 1);
+    const u32 size = nn::util::Max<u32>(texture.shape.width, 1);
     const u32 half = size >> 1;
     draws.SetSize(half);
     void* pA = &AllocateTexture(holder, MakeDesc("DecalTextureDrawer_tmp0", agl::TextureFormat::R8_G8_B8_A8_Unorm, half), TexturePlace::DecalTemporaryA);
@@ -159,7 +158,7 @@ void DecalAo::DrawLayer(agl::DrawHolder& holder, DecalAoItem& item, void* pDepth
     draws.ShowTarget(pB);
     draws.ShowSource(pDepth);
     draws.DrawShape(*variations.pDefault);
-    const u32 width = std::min<u32>(static_cast<u32>(item.blurCount), kMaxBlurWidth);
+    const u32 width = nn::util::Min<u32>(static_cast<u32>(item.blurCount), kMaxBlurWidth);
     for (s32 i = 0; i <= item.blurCount; ++i) {
         draws.ShowTarget(pA);
         draws.ShowSource(pB);

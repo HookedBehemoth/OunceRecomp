@@ -1,7 +1,7 @@
 // An effect set's setup (EmitterSet::Init, vfx_eset_init): its values, and its emitters. An emitter that starts later is
 // set up when its time comes (EmitterSet::InitPendingEmitters).
-#include <algorithm>
 
+#include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 
@@ -24,7 +24,7 @@ EmitterSetEventInfo MakeEventInfo(const EmitterSetInitInfo& init) {
 s32 CalcStartDelay(const EmitterOwner& owner) {
     const s32* pTime = owner.pTimeBasedStartFrame;
     const s32* pDistance = owner.pDistanceBasedStartFrame;
-    if (pTime != nullptr && pDistance != nullptr) return std::min(*pTime, *pDistance);
+    if (pTime != nullptr && pDistance != nullptr) return nn::util::Min(*pTime, *pDistance);
     if (pTime != nullptr) return *pTime;
     return pDistance != nullptr ? *pDistance : 0;
 }

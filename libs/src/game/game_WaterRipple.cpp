@@ -1,6 +1,6 @@
 #include "game/game_WaterRipple.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -136,7 +136,7 @@ void AtkRippleTracker::Update() {
     const ColliderGroup* pGroup = pCollider->FindGroup("Atk");
     if (pGroup == nullptr || pGroup->count < 1) return;
 
-    const s32 count = std::min(pGroup->count, MaxSegments);
+    const s32 count = nn::util::Min(pGroup->count, MaxSegments);
     for (s32 i = 0; i < count; ++i) {
         gsys::PhysicsBody& body = *pGroup->pEntries[i].pBody;
         AtkRippleSegment& segment = segments[i];

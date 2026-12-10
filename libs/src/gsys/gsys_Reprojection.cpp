@@ -1,4 +1,5 @@
 #include "gsys/gsys_Reprojection.h"
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_TextureDraw.h"
@@ -34,7 +35,7 @@ void AllocateMoved(agl::DrawHolder& holder, const SampledViews::View& view, Samp
 
 agl::record::Size GetSize(const agl::DynamicTextureShape& shape) {
     const u32 least = shape.type == agl::DynamicTextureShape::Type_1dArray ? shape.height : 1u;
-    return {static_cast<f32>(std::max<u32>(shape.width, 1)), static_cast<f32>(std::max<u32>(shape.height, least))};
+    return {static_cast<f32>(nn::util::Max<u32>(shape.width, 1)), static_cast<f32>(nn::util::Max<u32>(shape.height, least))};
 }
 
 void WaitForTargets(agl::DrawHolder& holder) {
@@ -52,7 +53,7 @@ void DrawReprojection(SampledViews& views, agl::DrawHolder& holder, u32 viewSlot
     agl::record::LocalBuffer buffer;
     agl::record::LocalColorTarget targets[agl::RenderBuffer::ColorTargetCount];
     agl::record::LocalDepthTarget depthTarget;
-    const s32 count = static_cast<s32>(std::min<u32>(view.entryCount, agl::RenderBuffer::ColorTargetCount));
+    const s32 count = static_cast<s32>(nn::util::Min<u32>(view.entryCount, agl::RenderBuffer::ColorTargetCount));
     u32 cleared = kDepthBit;
     for (s32 i = 0; i < count; ++i) {
         SampledViews::Entry& entry = view.pEntry[i];

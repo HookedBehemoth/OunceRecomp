@@ -1,7 +1,7 @@
 // The velocity a new particle starts with (StartingVelocityModule).
-#include <algorithm>
 #include <cmath>
 
+#include "nn/util/util_MinMax.h"
 #include "nn/util/util_Trigonometric.h"
 #include "nn/util/util_Arithmetic.h"
 #include "nn/vfx/vfx_Emission.h"
@@ -75,7 +75,7 @@ bool StartingVelocityModule::OnParticleInit(ParticleAccessor& particle, Particle
         const f32 minCosine = 1.0f - coneAngle / 90.0f;
         const f32 angle = info.pRandom->GetF32() * TwoPi;
         const f32 cosine = std::fma(info.pRandom->GetF32(), 1.0f - minCosine, minCosine);
-        const f32 sine = std::sqrt(std::max(std::fma(-cosine, cosine, 1.0f), 0.0f));
+        const f32 sine = std::sqrt(nn::util::Max(std::fma(-cosine, cosine, 1.0f), 0.0f));
         f32 angleSine, angleCosine;
         nn::util::VectorSinCosEst(&angleSine, &angleCosine, angle);
         direction = RotateFromY(direction, {angleCosine * sine, cosine, angleSine * sine});

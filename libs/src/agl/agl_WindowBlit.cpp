@@ -1,10 +1,12 @@
+#include <utility>
+
 #include "agl/agl_WindowBlit.h"
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_OcclusionDepth.h"
 
 #include "agl/agl_GameLayer.h"
-#include <algorithm>
 
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_TextureDraw.h"
@@ -148,16 +150,16 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
     if (HasMemory(*pSource)) WaitForSource(holder.pCommands);
     SetState(holder);
 
-    const f32 width = static_cast<f32>(std::max<u32>(pSource->GetWidth(), 1));
+    const f32 width = static_cast<f32>(nn::util::Max<u32>(pSource->GetWidth(), 1));
     const bool keepsHeight = pSource->GetImageDimension() == DynamicTextureShape::Type_1dArray;
-    const f32 height = static_cast<f32>(keepsHeight ? pSource->GetHeight() : std::max<u32>(pSource->GetHeight(), 1));
+    const f32 height = static_cast<f32>(keepsHeight ? pSource->GetHeight() : nn::util::Max<u32>(pSource->GetHeight(), 1));
     const f32 area[4] = {static_cast<f32>(window.x0), static_cast<f32>(window.y0), static_cast<f32>(window.x1),
                          static_cast<f32>(window.y1)};
     Viewport viewport = MakeViewport(width, height);
     RenderBuffer buffer;
     buffer.SetVirtualSize(width, height);
-    buffer.SetPhysicalArea(std::min(area[0], area[2]), std::min(area[1], area[3]), std::max(area[0], area[2]),
-                           std::max(area[1], area[3]));
+    buffer.SetPhysicalArea(nn::util::Min(area[0], area[2]), nn::util::Min(area[1], area[3]), nn::util::Max(area[0], area[2]),
+                           nn::util::Max(area[1], area[3]));
     record::SetViewport(viewport, holder, buffer);
 
     record::Sampler sampler(false);
@@ -249,7 +251,7 @@ void BlitWindow::RecreateIfDirty() {
     nn::gfx::Queue::Finish(device.pQueue);
     gfx.WindowFinalize(pNvnWindow);
 
-    const u32 count = std::min<u32>(numTextures, TextureCount);
+    const u32 count = nn::util::Min<u32>(numTextures, TextureCount);
     for (u32 i = 0; i < count; ++i) gfx.TextureFinalize(pTextures[i]);
 
     nn::gfx::TextureDesc desc{};
@@ -311,7 +313,7 @@ void BlitWindow::InitBuffers(void* pHeap) {
         u64 size = 0;
         u64 align = 0;
         gfx.TextureCalcSizes(device.pGfxDevice, desc, &size, &align, nullptr, nullptr);
-        maxTextureSize = std::max(maxTextureSize, alignUp(size, align));
+        maxTextureSize = nn::util::Max(maxTextureSize, alignUp(size, align));
     }
 
     const u32 count = numTextures < 4 ? numTextures : TextureCount;

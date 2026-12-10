@@ -1,3 +1,4 @@
+#include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_GpuHeap.h"
 
 #include <algorithm>
@@ -18,9 +19,9 @@ DefaultMemoryPoolHeap::~DefaultMemoryPoolHeap() {
 
 bool DefaultMemoryPoolHeap::Init(const nn::gfx::Device* pDevice, Allocator& allocator, u32 memoryPoolFlags, u64 size,
                                  u64 alignment, u8 deferredFrameCount) {
-    const u64 poolAlignment = std::max<u64>(alignment, 0x1000u);
+    const u64 poolAlignment = nn::util::Max<u64>(alignment, 0x1000u);
     const u64 alignedSize = nn::util::AlignUp(size, poolAlignment);
-    void* pMemory = allocator.Allocate(alignedSize, std::max<u64>(poolAlignment, 0x10000u));
+    void* pMemory = allocator.Allocate(alignedSize, nn::util::Max<u64>(poolAlignment, 0x10000u));
     if (pMemory == nullptr) return false;
 
     nn::gfx::MemoryPoolInfoData poolInfo;
@@ -40,7 +41,7 @@ bool DefaultMemoryPoolHeap::Init(const nn::gfx::Device* pDevice, Allocator& allo
     m_FreeRanges.push_back({0, alignedSize});
     m_Allocations.clear();
 
-    m_DeferredFrameCount = std::max<u8>(deferredFrameCount, 1);
+    m_DeferredFrameCount = nn::util::Max<u8>(deferredFrameCount, 1);
     m_PendingFrees.assign(m_DeferredFrameCount, {});
     m_WriteIndex = 0;
     m_FreeIndex = static_cast<u8>(m_DeferredFrameCount - 1);
@@ -49,7 +50,7 @@ bool DefaultMemoryPoolHeap::Init(const nn::gfx::Device* pDevice, Allocator& allo
 
 s64 DefaultMemoryPoolHeap::Allocate(u64 size, u64 alignment) {
     if (size == 0) return -1;
-    const u64 align = std::max<u64>(alignment, 1);
+    const u64 align = nn::util::Max<u64>(alignment, 1);
     nn::os::LockMutex(&m_Mutex);
 
     for (usize i = 0; i < m_FreeRanges.size(); ++i) {

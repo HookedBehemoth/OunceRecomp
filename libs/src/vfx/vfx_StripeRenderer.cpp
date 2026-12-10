@@ -12,6 +12,7 @@
 #include "engine/engine_System.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_Matrix.h"
+#include "nn/util/util_MinMax.h"
 #include "nn/util/util_Trigonometric.h"
 #include "nn/util/util_Vector.h"
 #include "nn/vfx/vfx_Emission.h"
@@ -685,7 +686,7 @@ bool StartParticleStripes(R& renderer, RendererStartInfo& info, std::string_view
 
     const EmitterOwner& owner = *emitter.GetOwner();
     const s32 lifespan = owner.particleLifespan;
-    if (shortenToLifespan) renderer.maxPointCount = std::min(renderer.maxPointCount, lifespan);
+    if (shortenToLifespan) renderer.maxPointCount = nn::util::Min(renderer.maxPointCount, lifespan);
     const s32 count = owner.CalcParticleCapacity(renderer.maxPointCount + lifespan);
     renderer.particleStripeCount = count;
     const s32 length = renderer.maxPointCount;
@@ -1036,7 +1037,7 @@ template <typename Stripe>
 void AdvancePoints(Stripe& stripe, s32 length, f32 time) {
     const s32 write = stripe.nextPoint;
     const s32 count = stripe.pointCount;
-    s32 newCount = std::min((count > -1 ? count : -1) + 1, length);
+    s32 newCount = nn::util::Min((count > -1 ? count : -1) + 1, length);
     stripe.nextPoint = write + 1 >= length ? 0 : write + 1;
     stripe.pointCount = newCount;
     while (newCount >= 1) {

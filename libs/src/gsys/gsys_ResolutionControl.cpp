@@ -1,7 +1,7 @@
 // The choice of the 3D's scale
 #include "gsys/gsys_ResolutionControl.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <atomic>
 #include <cmath>
 
@@ -84,7 +84,7 @@ f32 ResolutionControl::CalcSize(f32 scale) const {
 
 f32 ResolutionControl::GetLevelScale(s32 wantedLevel) const {
     if (wantedLevel == NoLevel && (flags & Flag_NoLevelIsFirst) == 0) return 1.0f;
-    const u32 index = static_cast<u32>(std::max(wantedLevel, 0));
+    const u32 index = static_cast<u32>(nn::util::Max(wantedLevel, 0));
     for (const ResolutionLevel& found : levels) {
         if (found.entry.index == index) return CalcSize(found.entry.scale) / frame.outputSize;
     }
@@ -235,8 +235,8 @@ ResolutionChoice ResolutionControl::UpdateDynamic(f32 gpuTime) {
         AddSample(gpuTime, frameTime);
         const f32 predicted = PredictCost();
         const f32 newest = GetSample(sampleIndex).cost;
-        const s32 more40 = std::max(frame.count40 - lastFrame.count40, 0);
-        const s32 more3C = std::max(frame.count3C - lastFrame.count3C, 0);
+        const s32 more40 = nn::util::Max(frame.count40 - lastFrame.count40, 0);
+        const s32 more3C = nn::util::Max(frame.count3C - lastFrame.count3C, 0);
         f32 cost = newest > predicted ? newest : predicted;
         cost = std::fma(static_cast<f32>(more40), kCount40Change, cost);
         costs[2] = costs[1];
@@ -279,11 +279,11 @@ ResolutionChoice ResolutionControl::UpdateDynamic(f32 gpuTime) {
         if (isUrgent && wanted > level) raiseWait = 0;
     }
     if (wanted == level) {
-        raiseWait = static_cast<u8>(std::min<s32>(static_cast<s8>(raiseDelay), raiseWait + 1));
-        lowerWait = static_cast<u8>(std::min<s32>(lowerDelay, lowerWait + 1));
+        raiseWait = static_cast<u8>(nn::util::Min<s32>(static_cast<s8>(raiseDelay), raiseWait + 1));
+        lowerWait = static_cast<u8>(nn::util::Min<s32>(lowerDelay, lowerWait + 1));
         if ((flags & Flag_FastTurn) != 0) {
             const s32 wait = static_cast<s32>(static_cast<f32>(lowerDelay) * kShortWait);
-            lowerWait = static_cast<u8>(std::min<s32>(wait, lowerWait + 1));
+            lowerWait = static_cast<u8>(nn::util::Min<s32>(wait, lowerWait + 1));
         }
         return choose(scale);
     }

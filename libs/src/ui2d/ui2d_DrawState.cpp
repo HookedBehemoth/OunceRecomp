@@ -1,6 +1,6 @@
+#include "nn/util/util_MinMax.h"
 #include "ui2d/ui2d_DrawState.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "agl/agl_DrawHolder.h"
@@ -40,7 +40,7 @@ struct NvnRegion {
 nn::gfx::CopyRegion ToNvnRegion(const CopyRegion& region, const void* pNvnTexture) {
     nn::gfx::CopyRegion result{region.x, region.y, region.z, region.width, region.height, region.depth};
     const u32 target = nn::gfx::Texture::GetTarget(pNvnTexture);
-    const s32 layerCount = std::max(region.layerCount, 1);
+    const s32 layerCount = nn::util::Max(region.layerCount, 1);
     if (target == kTarget_1dArray) {
         result.yoffset = region.layer;
         result.height = layerCount;
@@ -135,7 +135,7 @@ void ClearView(void* pNvnCommands, const ColorView& view, const f32 color[4]) {
         nn::gfx::TextureView::GetTarget(view.pNvnTextureView, &target);
         hasLayers = nn::gfx::TextureView::GetLayers(view.pNvnTextureView, &firstLayer, &layerCount);
     }
-    const auto ofLevel = [&](s32 size) { return std::max(size >> level, 1); };
+    const auto ofLevel = [&](s32 size) { return nn::util::Max(size >> level, 1); };
     nn::gfx::CopyRegion region;
     region.width = nn::gfx::Texture::GetWidth(view.pNvnTexture);
     region.height = nn::gfx::Texture::GetHeight(view.pNvnTexture);

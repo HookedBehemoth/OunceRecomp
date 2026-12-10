@@ -1,4 +1,5 @@
 #include "nn/g3d/g3d_AnimObj.h"
+#include "nn/util/util_MinMax.h"
 
 #include <algorithm>
 #include <cmath>
@@ -75,7 +76,7 @@ void AnimContextTable::Reset() {
 
 void AnimBindTable::Clear(u32 targets) {
     targetCount = static_cast<u16>(targets);
-    std::fill_n(pTable, std::max(animCount, targetCount), ~0u);
+    std::fill_n(pTable, nn::util::Max(animCount, targetCount), ~0u);
 }
 
 void AnimBindTable::BindAll(const u16* pTargets) {
@@ -181,7 +182,7 @@ nn::util::Float4 MakeRetarget(const nn::util::Float3& from, const nn::util::Floa
 /// The Euler angles (about x, then y, then z) of a quaternion
 nn::util::Float3 GetAngles(const nn::util::Float4& q) {
     const f32 sine = 2.0f * (q.w * q.y - q.x * q.z);
-    const f32 cosine = std::sqrt(std::max(0.0f, 1.0f - sine * sine));
+    const f32 cosine = std::sqrt(nn::util::Max(0.0f, 1.0f - sine * sine));
     return {std::atan2(2.0f * (q.y * q.z + q.x * q.w), q.w * q.w - q.x * q.x - q.y * q.y + q.z * q.z), std::atan2(sine, cosine),
             std::atan2(2.0f * (q.x * q.y + q.w * q.z), q.w * q.w + q.x * q.x - q.y * q.y - q.z * q.z)};
 }
@@ -654,7 +655,7 @@ void MaterialAnimObj::ApplyPatterns(const agl::ResPerMaterialAnim& anim, Materia
         if (pattern.curveIndex == agl::ResPatternInfo::kConstant) {
             texture = anim.pConstants[pattern.constantIndex].value;
         } else {
-            texture = std::max(0, std::min((pResult++)->integer, static_cast<s32>(m_pRes->textureCount) - 1));
+            texture = nn::util::Max(0, nn::util::Min((pResult++)->integer, static_cast<s32>(m_pRes->textureCount) - 1));
         }
         material.SetTexture(sampler, m_ppTextures[texture], m_pTextureDescriptors[texture]);
     }
@@ -675,7 +676,7 @@ s32 MaterialAnimObj::GetPatternTexture(u32 materialAnim, u32 i) const {
     for (u32 k = 0; k < i; ++k) {   // (the ones with a curve that are bound have a result)
         if (GetPatternSampler(materialAnim, k) >= 0 && anim.pPatternInfos[k].curveIndex != agl::ResPatternInfo::kConstant) ++pResult;
     }
-    return std::max(0, std::min(pResult->integer, static_cast<s32>(m_pRes->textureCount) - 1));
+    return nn::util::Max(0, nn::util::Min(pResult->integer, static_cast<s32>(m_pRes->textureCount) - 1));
 }
 
 void MaterialAnimObj::ApplyTo(ModelObj& model) const {

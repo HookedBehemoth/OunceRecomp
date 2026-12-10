@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cmath>
@@ -10,6 +9,7 @@
 #include "gsys/gsys_ModelViews.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_Memory.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 namespace {
@@ -93,7 +93,7 @@ void TakeCuts(FoliageScene& scene) {
 
     WriteMember(scene.grassCut.GetCurrentBlock(), FoliageGrassCutMember::RecordCount, u32{0});
     scene.grassCut.GetCurrentBlock().FlushCurrentCopy();
-    for (u32 i = 0; i < std::min(count, kMaxCutRecords); i++) {
+    for (u32 i = 0; i < nn::util::Min(count, kMaxCutRecords); i++) {
         const agl::ShaderStorageBlock& block = scene.grassCut.GetCurrentBlock();
         const auto* pRecords =
             reinterpret_cast<const FoliageCutRecord*>(block.GetMemberAddress(FoliageGrassCutMember::Records));
@@ -184,7 +184,7 @@ void FoliageUnitRecord::WriteTasks(const FoliageTaskList& tasks) {
     const agl::ShaderStorageBlock& block = GetCurrentList().GetCurrentBlock();
     WriteMember(block, kTaskCountMember, count);
     nn::util::CopyMemory(block.GetMemberAddress(kTaskRecordMember), records,
-                         std::min(count, kMaxTaskRecords) * sizeof(FoliageTaskRecord));
+                         nn::util::Min(count, kMaxTaskRecords) * sizeof(FoliageTaskRecord));
     block.FlushCurrentCopy();
     unitCount = count;
 }

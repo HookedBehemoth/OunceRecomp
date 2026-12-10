@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <atomic>
 
 #include "agl/agl_ComputeList.h"
@@ -19,6 +18,7 @@
 #include "gsys/gsys_SceneVfx.h"
 #include "gsys/gsys_WorldEnv.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/util/util_MinMax.h"
 
 // The scene's passes at the points after the translucent models (pass_vrs_bilateral)
 
@@ -128,10 +128,10 @@ void ColorCopyPass::EndTargets::Draw(agl::DrawHolder& holder, u32 viewSlot, cons
     view.isWanted = 0;
 
     constexpr u16 k2dArray = 3;
-    const u32 pictureWidth = std::max<u32>(picture.shape.width, 1);
-    const u32 pictureHeight = picture.shape.type == k2dArray ? picture.shape.height : std::max<u32>(picture.shape.height, 1);
+    const u32 pictureWidth = nn::util::Max<u32>(picture.shape.width, 1);
+    const u32 pictureHeight = picture.shape.type == k2dArray ? picture.shape.height : nn::util::Max<u32>(picture.shape.height, 1);
     const agl::record::Size size = {static_cast<f32>(pictureWidth), static_cast<f32>(pictureHeight)};
-    const f32 side = std::min(size.width, size.height);
+    const f32 side = nn::util::Min(size.width, size.height);
     const agl::record::Size small = {view.polarTexScale[0] * kPi * side, side * view.polarTexScale[1]};
     if (view.pTexture != nullptr) FreeTexture(view);
     agl::DynamicTextureDesc desc;

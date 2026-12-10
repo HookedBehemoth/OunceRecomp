@@ -1,10 +1,10 @@
 #pragma once
 
-#include <algorithm>
 #include <cstring>
 
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
+#include "nn/util/util_MinMax.h"
 
 // What the stages of a program use, and the locations put together from it
 
@@ -53,7 +53,7 @@ const Entry* FindEntry(const Entry* pEntries, u32 count, const char* pName) {
     char arrayName[NameLengthMax + 1];
     const char* pBracket = std::strchr(pName, '[');
     if (pBracket != nullptr) {
-        const usize length = std::min(static_cast<usize>(pBracket - pName), NameLengthMax);
+        const usize length = nn::util::Min(static_cast<usize>(pBracket - pName), NameLengthMax);
         std::memcpy(arrayName, pName, length);
         arrayName[length] = '\0';
     }

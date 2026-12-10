@@ -1,12 +1,11 @@
 #pragma once
 
-#include <algorithm>
-
 #include "agl/agl_Draw.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_RenderTarget.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nn/types.h"
+#include "nn/util/util_MinMax.h"
 
 // What the passes of the depth of field and the bloom share: a pass over a render buffer, a sampler, uniforms, a quad.
 
@@ -30,7 +29,7 @@ inline f32 GetWidth(const agl::RenderTarget& target) {
 
 inline f32 GetHeight(const agl::RenderTarget& target) {
     const u32 minHeight = target.GetImageDimension() == 3 ? target.GetHeight() : 1;
-    return static_cast<f32>(std::max<u32>(target.GetHeight(), minHeight));
+    return static_cast<f32>(nn::util::Max<u32>(target.GetHeight(), minHeight));
 }
 
 /// Binds the buffer's targets, its whole area, no depth test and no blending
@@ -78,7 +77,7 @@ inline f32 GetLevelWidth(const ShadowTextureSampler& sampler, u32 level) {
 inline f32 GetLevelHeight(const ShadowTextureSampler& sampler, u32 level) {
     const agl::DynamicTextureShape& info = sampler.shape;
     const u32 minHeight = info.type == agl::DynamicTextureShape::Type_1dArray ? info.height : 1;
-    return static_cast<f32>(std::max<u32>(static_cast<u32>(info.height) >> level, minHeight));
+    return static_cast<f32>(nn::util::Max<u32>(static_cast<u32>(info.height) >> level, minHeight));
 }
 
 }  // namespace gsys

@@ -1,7 +1,7 @@
 #include "gsys/gsys_Occluder.h"
 #include "agl/agl_OcclusionDepth.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <limits>
@@ -729,8 +729,8 @@ void CalcOccluderRectPerspective(const GridProjSetup& proj, OccluderRect& rect, 
     const f32 xp = center.x + radius.x;
     const f32 yp = center.y + radius.y;
 
-    SetGridRect(proj, rect, std::min(invFar * xm, invNear * xm), std::min(invFar * ym, invNear * ym),
-                std::max(invFar * xp, invNear * xp), std::max(invFar * yp, invNear * yp));
+    SetGridRect(proj, rect, nn::util::Min(invFar * xm, invNear * xm), nn::util::Min(invFar * ym, invNear * ym),
+                nn::util::Max(invFar * xp, invNear * xp), nn::util::Max(invFar * yp, invNear * yp));
 }
 
 u32 TestOccluderRect(const GridOccluder& occ, const OccluderRect& rect, f32 nearestDepth) {
@@ -860,8 +860,8 @@ bool IsOccluderBoxOccluded(const GridOccluder& occ, const sead::CullBox& box) {
         const f32 yp = vy + hy;
         const f32 invFar = 1.0f / farDepth;
         const f32 invFloor = 1.0f / floor;
-        SetGridRect(occ.currentProj, rect, std::min(invFar * xm, invFloor * xm), std::min(invFar * ym, invFloor * ym),
-                    std::max(invFar * xp, invFloor * xp), std::max(invFar * yp, invFloor * yp));
+        SetGridRect(occ.currentProj, rect, nn::util::Min(invFar * xm, invFloor * xm), nn::util::Min(invFar * ym, invFloor * ym),
+                    nn::util::Max(invFar * xp, invFloor * xp), nn::util::Max(invFar * yp, invFloor * yp));
     }
 
     return TestOccluderRect(occ, rect, nearest) == 1u;

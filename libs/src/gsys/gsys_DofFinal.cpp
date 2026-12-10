@@ -1,6 +1,6 @@
 // The depth of field's first version: its temporary textures and its passes.
-#include <algorithm>
 #include "agl/agl_OcclusionDepth.h"
+#include "nn/util/util_MinMax.h"
 #include <cmath>
 
 #include "agl/agl_DrawRecord.h"
@@ -192,7 +192,7 @@ void DofStage::AllocFinalTextures(agl::DrawHolder& holder, const DofDraw& draw, 
     } else {
         desc.width = static_cast<u32>(context.scaleX * static_cast<f32>(width) * context.scale);
         desc.height = static_cast<u32>(context.scale * (context.scaleY * static_cast<f32>(height)));
-        desc.mipLevels = static_cast<u32>(std::max(static_cast<s32>(std::ceil(level)), 1));
+        desc.mipLevels = static_cast<u32>(nn::util::Max(static_cast<s32>(std::ceil(level)), 1));
     }
     AllocTexture(holder, &param.blurMipmap, desc, engine::TexturePlace::DofBlur);
 
@@ -324,12 +324,12 @@ void DofStage::BindVignetting(agl::DrawHolder& holder, const DofDraw& draw, cons
         isBlurred = context.IsBlurUsed();
     }
 
-    const f32 width = std::max(pShape->unk58.x, kLeastSize);
-    const f32 height = std::max(pShape->unk58.y, kLeastSize);
-    const f32 inner = std::clamp(1.0f - pShape->unk38.x, 0.0f, 1.0f);
-    const f32 offset = std::max(std::fabs(pShape->unk78.x), std::fabs(pShape->unk78.y));
+    const f32 width = nn::util::Max(pShape->unk58.x, kLeastSize);
+    const f32 height = nn::util::Max(pShape->unk58.y, kLeastSize);
+    const f32 inner = nn::util::Clamp(1.0f - pShape->unk38.x, 0.0f, 1.0f);
+    const f32 offset = nn::util::Max(std::fabs(pShape->unk78.x), std::fabs(pShape->unk78.y));
     const f32 edges[4] = {isBlurred ? 0.0f : inner, inner, std::fma(1.0f - inner, pShape->unk38.y, inner),
-                          std::fma(1.0f / std::min(width, height), kSmooth, offset)};
+                          std::fma(1.0f / nn::util::Min(width, height), kSmooth, offset)};
     SetUniform(holder, program, kSlotVignetting, edges);
 
     f32 aspectX = 1.0f;
@@ -340,7 +340,7 @@ void DofStage::BindVignetting(agl::DrawHolder& holder, const DofDraw& draw, cons
         aspectY = diagonal / static_cast<f32>(draw.height);
     }
     SetDepthModeUniform(holder, program);
-    const f32 scale[4] = {width * aspectX, height * aspectY, std::clamp(context.vignettingBlur.ref(), 0.0f, 1.0f), 0.0f};
+    const f32 scale[4] = {width * aspectX, height * aspectY, nn::util::Clamp(context.vignettingBlur.ref(), 0.0f, 1.0f), 0.0f};
     SetUniform(holder, program, kSlotVignettingScale, scale);
     SetUniform(holder, program, kSlotVignettingColor, context.vignettingColor.ref());
     const f32 place[4] = {pShape->unk78.x, pShape->unk78.y, 0.0f, 0.0f};
@@ -401,7 +401,7 @@ void DofStage::BindFirstMipmap(agl::DrawHolder& holder, const agl::ShaderProgram
     const bool isLinear = draw.flagA != 0;
     const f32 range[4] = {isLinear ? draw.farZ - draw.nearZ : 1.0f / draw.nearZ,
                           isLinear ? draw.nearZ : (1.0f - draw.nearZ / draw.farZ) / draw.nearZ,
-                          std::min(context.start.ref(), context.end.ref()), std::max(context.farStart.ref(), context.farEnd.ref())};
+                          nn::util::Min(context.start.ref(), context.end.ref()), nn::util::Max(context.farStart.ref(), context.farEnd.ref())};
     SetUniform(holder, program, kSlotDepthRange, range);
     const f32 width = GetLevelWidth(param.color, 0);
     const f32 height = GetLevelHeight(param.color, 0);

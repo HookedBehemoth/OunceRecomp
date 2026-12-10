@@ -1,6 +1,6 @@
 #include "gsys/gsys_PushQueues.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "gsys/gsys_Water.h"
@@ -40,7 +40,7 @@ f32 CalcHeightRatio(const WaterSurfaceRecord& record, f32 pushHeight) {
     } else {
         ratio = (height + kFade) - pushHeight;
     }
-    return ratio >= 0.0f ? std::min(ratio, 1.0f) : 0.0f;
+    return ratio >= 0.0f ? nn::util::Min(ratio, 1.0f) : 0.0f;
 }
 
 }  // namespace

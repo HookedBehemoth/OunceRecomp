@@ -26,6 +26,7 @@
 #include "gsys/gsys_ViewCameraHolder.h"
 #include "gsys/gsys_ViewSteps.h"
 #include "gsys/gsys_Water.h"
+#include "nn/util/util_MinMax.h"
 #include "sead/sead_Camera.h"
 #include "sead/sead_Projection.h"
 
@@ -396,7 +397,7 @@ void ChooseScale(RmScene& scene, const DisplaySettings& settings, u32 consoleMod
     frame.flag5B = (scene.pCubeProbe->flags & kCubeFlags) == kCubeDraws;
     frame.isHeld = (scene.lodFlags & kHoldsLevel) != 0 || (scene.holdsResolution & 1) != 0 || scene.resolutionHoldFrames != 0;
     frame.model = consoleMode != ConsoleMode::Mode_Handheld;
-    scene.resolutionHoldFrames = static_cast<s8>(std::max<s32>(scene.resolutionHoldFrames, 1) - 1);
+    scene.resolutionHoldFrames = static_cast<s8>(nn::util::Max<s32>(scene.resolutionHoldFrames, 1) - 1);
 
     const ResolutionChoice choice = scene.pResolution->Update(frame);
     const auto calcScale = [&](f32 scale) { return scene.baseFrameSize * scale / scene.outputSize; };

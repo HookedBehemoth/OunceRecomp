@@ -1,6 +1,6 @@
+#include "nn/util/util_MinMax.h"
 #include "tera/tera_Path.h"
 
-#include <algorithm>
 #include <cstring>
 #include <string_view>
 
@@ -16,7 +16,7 @@ struct PathText {
     s32 length = 0;
 
     void Append(std::string_view part) {
-        const s32 count = std::min(static_cast<s32>(part.size()), size - 1 - length);
+        const s32 count = nn::util::Min(static_cast<s32>(part.size()), size - 1 - length);
         std::memcpy(text + length, part.data(), static_cast<usize>(count));
         length += count;
         text[length] = '\0';

@@ -1,6 +1,6 @@
 // The passes of the depth of field's other version.
-#include <algorithm>
 #include "agl/agl_OcclusionDepth.h"
+#include "nn/util/util_MinMax.h"
 #include <cfloat>
 #include <cmath>
 
@@ -109,7 +109,7 @@ nn::util::Float2 MapToAperture(f32 x, f32 y, f32 bladeCount, f32 fNumber) {
         radius = py;
         angle = kPi / 2.0f - px / (py + FLT_EPSILON) * (kPi / 4.0f);
     }
-    const f32 polygon = std::clamp((fNumber - 1.0f) / 7.0f, 0.0f, 1.0f);
+    const f32 polygon = nn::util::Clamp((fNumber - 1.0f) / 7.0f, 0.0f, 1.0f);
     const f32 blade = std::floor((bladeCount * angle + kPi) / (2.0f * kPi));
     const f32 edge = std::cos(kPi / bladeCount) / std::cos(angle - blade * (2.0f * kPi / bladeCount));
     radius *= std::pow(edge, polygon);
@@ -141,7 +141,7 @@ DofLensUniform DofOther::MakeLensUniform(u32 view, f32 first, f32 second) {
     const f32 aperture = apertureScale * lens.aperture.ref() / 1000.0f;
     const f32 focalLength = lens.fNumber.ref() * aperture;
     DofLensUniform uniform;
-    uniform.cocScale = aperture * focalLength / std::max(lens.focus.ref() - focalLength, FLT_EPSILON);
+    uniform.cocScale = aperture * focalLength / nn::util::Max(lens.focus.ref() - focalLength, FLT_EPSILON);
     uniform.focus = lens.focus.ref();
     uniform.unk08 = lens.unk538.ref();
     uniform.unk0c = lens.unk558.ref();

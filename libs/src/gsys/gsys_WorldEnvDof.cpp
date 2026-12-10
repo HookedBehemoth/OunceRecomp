@@ -1,7 +1,7 @@
 // The depth of field the world gives the scene.
-#include <algorithm>
 
 #include "gsys/gsys_WorldEnv.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -33,7 +33,7 @@ nn::util::Float4 Lerp(const nn::util::Float4& from, const nn::util::Float4& to, 
 /// What the scene has now, to come back from
 void WorldEnv::KeepDof(const DofSettings& settings, const WorldEnvOverride& override) {
     const DofSettings::View& view = settings.pViews[0];
-    const u32 slot = std::max<u32>(view.focusSlot, LensSlot);
+    const u32 slot = nn::util::Max<u32>(view.focusSlot, LensSlot);
     if (override.flags & WorldEnvOverride::Flag_FocusReturns) {
         const DofFocus& focus = view.focuses[slot < DofSettings::SlotCount ? slot : 0];
         if (focus.type == DofFocus::Type_Lens) {
@@ -107,7 +107,7 @@ void WorldEnv::UpdateDofVignetting(const DofSettings* pSettings, const WorldEnvO
     const DofVignetting& from = dofKeptVignetting;
     const DofVignetting& to = pSettings->pViews[0].settings[LensSlot];
     const f32 blend = dofVignettingBlend;
-    dofVignetting.color = Lerp(from.color, to.color, std::clamp(blend, 0.0f, 1.0f));
+    dofVignetting.color = Lerp(from.color, to.color, nn::util::Clamp(blend, 0.0f, 1.0f));
     dofVignetting.shapeParam58 = Lerp(from.shapeParam58, to.shapeParam58, blend);
     dofVignetting.shapeParam78 = Lerp(from.shapeParam78, to.shapeParam78, blend);
     dofVignetting.shapeParam38 = Lerp(from.shapeParam38, to.shapeParam38, blend);

@@ -1,6 +1,5 @@
 #include "gsys/gsys_OutlineDepth.h"
-
-#include <algorithm>
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
@@ -12,8 +11,8 @@ void OutlineDepth::View::SetSize(s32 newWidth, s32 newHeight) {
     width = newWidth;
     height = newHeight;
     buffer.SetVirtualSize(static_cast<f32>(width), static_cast<f32>(height));
-    buffer.SetPhysicalArea(static_cast<f32>(std::min(width, 0)), static_cast<f32>(std::min(height, 0)), static_cast<f32>(std::max(width, 0)),
-                           static_cast<f32>(std::max(height, 0)));
+    buffer.SetPhysicalArea(static_cast<f32>(nn::util::Min(width, 0)), static_cast<f32>(nn::util::Min(height, 0)), static_cast<f32>(nn::util::Max(width, 0)),
+                           static_cast<f32>(nn::util::Max(height, 0)));
 }
 
 void OutlineDepth::View::Begin(agl::DrawHolder& holder) {

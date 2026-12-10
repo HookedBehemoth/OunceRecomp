@@ -1,6 +1,6 @@
+#include "nn/util/util_MinMax.h"
 #include "sead/sead_Curve.h"
 
-#include <algorithm>
 #include <cmath>
 
 namespace sead {
@@ -40,7 +40,7 @@ f32 CalcHermiteSteps(const f32* pData, s32 count, f32 t) {
 }
 
 f32 CalcStep(const f32* pData, s32 count, f32 t) {
-    return pData[static_cast<s32>(std::clamp(t, 0.0f, 1.0f) * static_cast<f32>(count - 1))];
+    return pData[static_cast<s32>(nn::util::Clamp(t, 0.0f, 1.0f) * static_cast<f32>(count - 1))];
 }
 
 /// The key before the parameter, of keys of keySize numbers; null: outside, and the value there is in *pValue

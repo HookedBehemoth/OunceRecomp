@@ -1,5 +1,6 @@
 #include <algorithm>
 #include "agl/agl_OcclusionDepth.h"
+#include "nn/util/util_MinMax.h"
 #include <cmath>
 
 #include "agl/agl_CubeMap.h"
@@ -25,7 +26,7 @@ namespace {
 
 constexpr u32 kFaceCount = 6;
 
-u32 GetSizeAt(const DynamicTextureShape& shape, u32 level) { return std::max<u32>(shape.width >> (level & 31u), 1); }
+u32 GetSizeAt(const DynamicTextureShape& shape, u32 level) { return nn::util::Max<u32>(shape.width >> (level & 31u), 1); }
 
 void WaitForTexture(DrawHolder& holder, const TextureData& texture) {
     record::Barrier(texture, holder, {nn::gfx::BarrierBit_OrderFragments});
@@ -338,14 +339,14 @@ void CubeTarget::BlurLevels(DrawHolder& holder, f32 amount, u32 index, u32 first
     if (firstLevel >= levels) return;
     const AllLevels allLevels(sampler, 1);
     ApplyBlurState(holder);
-    for (u32 i = firstLevel; i < std::min(levelEnd, levels); i++) {
+    for (u32 i = firstLevel; i < nn::util::Min(levelEnd, levels); i++) {
         BlurStep step;
         step.amount = times != 0 ? amount : 0.0f;
         step.pSource = &sampler;
         step.sourceCube = step.toCube = index;
         step.sourceLevel = i - 1;
         step.toLevel = i;
-        step.times = std::max<u32>(times, 1);
+        step.times = nn::util::Max<u32>(times, 1);
         Blur(holder, step);
     }
 }
@@ -358,7 +359,7 @@ void CubeTarget::CopyBlurred(DrawHolder& holder, TextureSamplerData& source, u32
     BlurStep step;
     step.amount = times != 0 ? std::fma(static_cast<f32>(times), kAmountOfEach, kAmount) : 0.0f;
     step.pSource = &source;
-    step.times = std::max<u32>(times, 1);
+    step.times = nn::util::Max<u32>(times, 1);
     Blur(holder, step);
 }
 
@@ -465,7 +466,7 @@ void CubeProbeCopy::Draw(DrawHolder& holder) {
     u32 count = kFaceCount;
     if (weight >= 1.0f) {
         state.flags &= ~1u;
-        weight = std::max(weight - 1.0f, weightFloor);
+        weight = nn::util::Max(weight - 1.0f, weightFloor);
     } else {
         state.flags |= 1u;
         state.blend[0].srcColor = state.blend[0].srcAlpha = static_cast<u8>(nn::gfx::BlendFunc::ConstantAlpha);

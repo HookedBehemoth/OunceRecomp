@@ -3,6 +3,7 @@
 #include <iterator>
 
 #include "gsys/gsys_VolumeFog.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -18,7 +19,7 @@ nn::util::Float4 Scale(f32 x, f32 y, f32 z, f32 scale) {
 }
 
 f32 OneMinus(f32 value) {
-    return 1.0f - std::clamp(value, 0.0f, 1.0f);
+    return 1.0f - nn::util::Clamp(value, 0.0f, 1.0f);
 }
 
 }  // namespace
@@ -32,7 +33,7 @@ void PackVolumeFogSet(const EnvFogRecord& record, VolumeFogSetBlock* pBlock) {
     pBlock->flags = flags;
     for (u32& word : pBlock->reserved04) word = 0;
 
-    pBlock->unk10 = std::clamp(record.unk30, -0.99f, 0.99f);
+    pBlock->unk10 = nn::util::Clamp(record.unk30, -0.99f, 0.99f);
     pBlock->unk14 = ToScale(record.unk34);
     pBlock->unk18 = record.unk4c.x;
     pBlock->unk1c = record.unk4c.y;

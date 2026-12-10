@@ -1,6 +1,6 @@
 #include "agl/agl_OcclusionDepth.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cfloat>
 #include <cmath>
 
@@ -91,13 +91,13 @@ ViewportBounds CalcViewportBounds(f32 width, f32 height, sead::DeviceRotation vi
             vp.x0 = 0.0f;
             vp.x1 = width;
         }
-        vp.y0 = std::min(height, 0.0f);
-        vp.y1 = std::max(height, 0.0f);
+        vp.y0 = nn::util::Min(height, 0.0f);
+        vp.y1 = nn::util::Max(height, 0.0f);
     } else if ((mode - 1u) < 2u) {
-        vp.x0 = std::min(height, 0.0f);
-        vp.x1 = std::max(height, 0.0f);
-        vp.y0 = std::min(width, 0.0f);
-        vp.y1 = std::max(width, 0.0f);
+        vp.x0 = nn::util::Min(height, 0.0f);
+        vp.x1 = nn::util::Max(height, 0.0f);
+        vp.y0 = nn::util::Min(width, 0.0f);
+        vp.y1 = nn::util::Max(width, 0.0f);
     }
     return vp;
 }

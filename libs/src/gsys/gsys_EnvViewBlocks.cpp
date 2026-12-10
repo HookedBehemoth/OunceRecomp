@@ -1,7 +1,6 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "gsys/gsys_EnvViewBlocks.h"
-
-#include <algorithm>
+#include "nn/util/util_MinMax.h"
 
 #include "agl/agl_CubeMap.h"
 #include "gsys/gsys_NamedCamera.h"
@@ -32,7 +31,7 @@ nn::util::MatrixRowMajor4x3f CalcMirroredView(const nn::util::MatrixRowMajor4x3f
 
 nn::util::Float2 SmallViewSource::GetSize() const {
     const u16 depthRows = dimension == Dimension3D ? height : 1;
-    return {static_cast<f32>(std::max<u16>(width, 1)), static_cast<f32>(std::max(depthRows, height))};
+    return {static_cast<f32>(nn::util::Max<u16>(width, 1)), static_cast<f32>(nn::util::Max(depthRows, height))};
 }
 
 void EnvSmallViewBlock::UpdateCamera() {

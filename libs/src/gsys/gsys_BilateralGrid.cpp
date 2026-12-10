@@ -1,4 +1,3 @@
-#include <algorithm>
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordSampler.h"
@@ -8,6 +7,7 @@
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/util/util_MinMax.h"
 
 // The bilateral grid: the picture in a small 3D texture (pass_bilateral_grid and pass_bilateral_grid_compute)
 
@@ -35,7 +35,7 @@ u32 GetDepth(const agl::TextureData& texture) {
     constexpr u16 kTypes = 10;
     const u16 type = texture.shape.type;
     const bool hasLayers = type < kTypes && (1u << type & kTypesWithLayers) != 0;
-    return hasLayers ? texture.shape.depth : std::max<u32>(texture.shape.depth, 1);
+    return hasLayers ? texture.shape.depth : nn::util::Max<u32>(texture.shape.depth, 1);
 }
 
 /// The size in cells: of the picture's size made larger to whole groups of cells
@@ -121,7 +121,7 @@ void MiddleTexturePart::Dispatch(agl::DrawHolder& holder, agl::TextureData& pict
     values.gridTexel[2] = 1.0f / static_cast<f32>(GetDepth(size));
     values.pictureTexel[0] = 1.0f / static_cast<f32>(picture.GetWidth() >> pictureShift);
     values.pictureTexel[1] = 1.0f / static_cast<f32>(picture.GetHeight() >> pictureShift);
-    values.cellSamples = std::max<u32>(cellSize / kGroupSize >> pictureShift, 1);
+    values.cellSamples = nn::util::Max<u32>(cellSize / kGroupSize >> pictureShift, 1);
     values.depth = GetDepth(size);
     const agl::UniformBlock& block = agl::GetUniformRing().Allocate(&values, sizeof values);
 

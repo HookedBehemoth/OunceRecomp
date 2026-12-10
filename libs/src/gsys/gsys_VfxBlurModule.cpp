@@ -1,7 +1,7 @@
 // gsys' blur module: the set's actor's bone, its animation track, and the trail made from the track's keys
 #include "gsys/gsys_VfxBlurModule.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstring>
@@ -412,13 +412,13 @@ nn::vfx::Primitive* VfxBlurDrawModule::FindPrimitive(nn::vfx::RenderInfo& info) 
     f32 elapsed = (m_Bone.m_Frame - static_cast<f32>(start)) + *m_pStartTimeOffset;
     if (elapsed < 0.0f) elapsed = 0.0f;
     const s32 last = static_cast<s32>(keyCount) - 1;
-    const s32 reached = std::min(TruncateToInt(elapsed * 5.0f), last);
+    const s32 reached = nn::util::Min(TruncateToInt(elapsed * 5.0f), last);
     const s32 durationKeys = TruncateToInt(duration * 10.0f);
-    const s32 used = std::min(reached, durationKeys);
+    const s32 used = nn::util::Min(reached, durationKeys);
     if (used < 2) return nullptr;
-    const s32 first = std::min(std::max(used - TruncateToInt(*m_pStartTimeOffset * 5.0f), 0), last);
+    const s32 first = nn::util::Min(nn::util::Max(used - TruncateToInt(*m_pStartTimeOffset * 5.0f), 0), last);
     if (static_cast<s32>(keyCount) > MaxKeyCount - 1) return nullptr;
-    const s32 skipped = std::max(reached - durationKeys, 0);
+    const s32 skipped = nn::util::Max(reached - durationKeys, 0);
     const f32 width = *m_pWidth;
 
     Matrix34* pKeys = t_Keys;

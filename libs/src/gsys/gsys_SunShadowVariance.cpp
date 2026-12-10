@@ -1,10 +1,10 @@
 // The sun shadow's variance shadow map: the cascades' depth turned into depth and squared depth, blurred.
-#include <algorithm>
 
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_TextureDraw.h"
 #include "gsys/gsys_SunShadow.h"
+#include "nn/util/util_MinMax.h"
 
 namespace gsys {
 
@@ -26,7 +26,7 @@ u32 GetLayers(const Shape& shape) {
     case Shape::Type_Cube:
     case Shape::Type_CubeArray: return shape.depth;
     }
-    return std::max<u32>(shape.depth, 1);
+    return nn::util::Max<u32>(shape.depth, 1);
 }
 
 void ApplyState(agl::DrawHolder& holder) {

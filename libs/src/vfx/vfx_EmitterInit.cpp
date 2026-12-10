@@ -1,4 +1,5 @@
 // An emitter's setup (Emitter::Init, vfx_emitter_init): its modules and renderers, its memory, its first values.
+#include "nn/util/util_MinMax.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 
 #include <algorithm>
@@ -48,7 +49,7 @@ bool InitPointerArray(T* const** pppOut, LinearAllocator& allocator, s32 count) 
     if (count == 0) return true;
     T** ppItems = AllocateArray<T*>(allocator, count, alignof(T*));
     if (ppItems == nullptr) return false;
-    std::fill_n(ppItems, std::max(count, 0), nullptr);
+    std::fill_n(ppItems, nn::util::Max(count, 0), nullptr);
     *pppOut = ppItems;
     return true;
 }
@@ -147,8 +148,8 @@ FindResult ParticleAttributeBuffer::FindWritableValue(void** ppOut, u64 id, Attr
     if (pChannel->value.pValue == nullptr) return FindResult::NotFound;
     *ppOut = const_cast<void*>(pChannel->value.pValue);
     const u32 begin = pChannel->pDesc->GetOffset();
-    dirtyByteBegin = std::min(dirtyByteBegin, begin);
-    dirtyByteEnd = std::max(dirtyByteEnd, begin + CalcRecordSize(pChannel->pDesc->GetType()));
+    dirtyByteBegin = nn::util::Min(dirtyByteBegin, begin);
+    dirtyByteEnd = nn::util::Max(dirtyByteEnd, begin + CalcRecordSize(pChannel->pDesc->GetType()));
     return FindResult::Found;
 }
 
@@ -651,8 +652,8 @@ void Emitter::InitEndTime() {
         start = *pTimeStart;
         duration = *pTimeDuration;
     } else {
-        start = std::max(*pTimeStart, *pDistanceStart);
-        duration = std::max(*pTimeDuration, *pDistanceDuration);
+        start = nn::util::Max(*pTimeStart, *pDistanceStart);
+        duration = nn::util::Max(*pTimeDuration, *pDistanceDuration);
     }
     m_EndTime = static_cast<f32>(start + duration);
 }

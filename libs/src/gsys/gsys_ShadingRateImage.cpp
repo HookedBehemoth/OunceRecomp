@@ -1,6 +1,6 @@
 #include "gsys/gsys_ShadingRateImage.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include "agl/agl_DepthBufferDraw.h"
@@ -76,11 +76,11 @@ BlockRectangle MakeBlockRectangle(const Part::Rectangle& rectangle, const TileGr
 /// The rectangles since the last draw, into the block's other copy
 void WriteRectangles(Part::View& view, const agl::record::ShownTexture& depth) {
     constexpr u16 k2dArray = 3;
-    const u32 height = depth.shape.type == k2dArray ? depth.shape.height : std::max<u32>(depth.shape.height, 1);
-    const TileGrid grids[2] = {TileGrid(std::max<u32>(depth.shape.width, 1)), TileGrid(height)};
+    const u32 height = depth.shape.type == k2dArray ? depth.shape.height : nn::util::Max<u32>(depth.shape.height, 1);
+    const TileGrid grids[2] = {TileGrid(nn::util::Max<u32>(depth.shape.width, 1)), TileGrid(height)};
     agl::UniformBlock& block = view.block;
     block.SetCurrentCopy((1u - block.GetCurrentCopy()) & 0xf);
-    const u32 count = std::min(view.rectangleCount, Part::View::MaxRectangles);
+    const u32 count = nn::util::Min(view.rectangleCount, Part::View::MaxRectangles);
     nn::util::CopyMemory(block.GetMemberData(kBlockMember_Count), &view.rectangleCount, sizeof(view.rectangleCount));
     u8* pRectangles = block.GetMemberData(kBlockMember_Rectangles);
     for (u32 i = 0; i < count; ++i) {

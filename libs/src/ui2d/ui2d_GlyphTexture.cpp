@@ -1,4 +1,5 @@
 // The textures of the text boxes' characters: made, plotted and given their texels.
+#include "nn/util/util_MinMax.h"
 #include "ui2d/ui2d_GlyphTexture.h"
 
 #include <algorithm>
@@ -114,7 +115,7 @@ bool GlyphTexture::TakeCell(s32& outX, s32& outY, s32 cellWidth, s32 cellHeight)
     outX = x;
     outY = y;
     x += cellWidth + CellMargin;
-    rowHeight = std::max(rowHeight, heightInRow);
+    rowHeight = nn::util::Max(rowHeight, heightInRow);
     return true;
 }
 
@@ -137,7 +138,7 @@ void GlyphTexture::Plot(const GlyphPicture& picture, GlyphPlace& place, bool isM
                 for (s32 i = 0; i < cellHeight; ++i) std::memset(row(i + kInset) + kInset, kFull, static_cast<usize>(cellWidth));
             }
             if (missing == GlyphStyle::Missing_Frame) {
-                const s32 frame = std::max(static_cast<s32>(style.frameWidth * sizes.GetWidth(character)), 1);
+                const s32 frame = nn::util::Max(static_cast<s32>(style.frameWidth * sizes.GetWidth(character)), 1);
                 for (s32 i = frame; i < cellHeight - frame && cellWidth > frame * 2; ++i) {
                     std::memset(row(i + kInset) + kInset + frame, 0, static_cast<usize>(cellWidth - frame * 2));
                 }
@@ -148,7 +149,7 @@ void GlyphTexture::Plot(const GlyphPicture& picture, GlyphPlace& place, bool isM
                 const u8* pFrom = picture.pTexels + static_cast<s64>(i) * picture.width;
                 for (s32 shift = 0; shift < bold; ++shift) {
                     u8* pTo = row(i + kInset) + kInset + shift;
-                    for (s32 j = 0; j < picture.width; ++j) pTo[j] = std::max(pTo[j], pFrom[j]);
+                    for (s32 j = 0; j < picture.width; ++j) pTo[j] = nn::util::Max(pTo[j], pFrom[j]);
                 }
             }
         } else if (picture.width > 0) {
@@ -170,7 +171,7 @@ const u8* GlyphTexture::GetPlotted() const {
 
 bool GlyphTexture::EndPlots() {
     if (!IsMade() || pTexels == nullptr) return false;
-    const s32 rows = std::min(y + rowHeight, height);
+    const s32 rows = nn::util::Min(y + rowHeight, height);
     const auto size = static_cast<std::ptrdiff_t>(rows) * width;
     std::vector<u8>& plotted = pTexels->plotted;
     std::vector<u8>& uploaded = pTexels->uploaded;

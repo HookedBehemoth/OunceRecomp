@@ -1,6 +1,6 @@
 #include "gsys/gsys_ToneMapping.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -303,7 +303,7 @@ private:
         values.bloomAmount = hasBloom && bloom.isDouble == 1 ? bloom.amount : 0.0f;
         values.exposure = std::exp2(settings.pTextures->exposure);
         values.exposureScale = pExposure != nullptr ? pExposure->scale : 1.0f;
-        values.steps = static_cast<f32>(std::min(settings.stepsA, settings.stepsB)) / static_cast<f32>(std::max(settings.stepScale, 1u));
+        values.steps = static_cast<f32>(nn::util::Min(settings.stepsA, settings.stepsB)) / static_cast<f32>(nn::util::Max(settings.stepScale, 1u));
         values.valueA = settings.valueA;
         values.valueB = settings.valueB;
         values.valueC = settings.valueC;

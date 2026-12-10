@@ -1,4 +1,3 @@
-#include <algorithm>
 
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_DepthBufferDraw.h"
@@ -92,7 +91,6 @@ constexpr u32 kVfxComputeMask = 3u << 10;       // of VfxManagerHead::flags: whe
 constexpr u32 kVfxComputeEarly = 1u << 10;
 constexpr u32 kVfxComputeInGBuffer = 1u << 11;
 constexpr u32 kVfxComputeAtGBuffer = 2;
-
 
 // Where the listener is asked to draw
 constexpr u32 kPoint_Start = 0;

@@ -1,5 +1,5 @@
-#include <algorithm>
 #include "agl/agl_OcclusionDepth.h"
+#include "nn/util/util_MinMax.h"
 #include <cmath>
 
 #include "agl/agl_CompressedCopy.h"
@@ -137,7 +137,7 @@ void SetFaceTexture(CubeEntry& entry, agl::DrawHolder& holder) {
         agl::DynamicTextureDesc desc;
         desc.format = static_cast<agl::TextureFormat>(pool.unk2dc);
         desc.type = kCube;
-        desc.width = desc.height = std::max<u32>(unit.pTexture->width, 1);
+        desc.width = desc.height = nn::util::Max<u32>(unit.pTexture->width, 1);
         desc.unk28 = (kind & ~2u) != 0 ? 1u : 0u;
         const bool isTransient = (kind & ~1u) != 2;
         auto*& pOwn = reinterpret_cast<void*&>(entry.pDepthTexture);
@@ -256,7 +256,7 @@ void FilterCube(CubeEntry& entry, agl::DrawHolder& holder) {
         agl::DynamicTextureDesc desc;
         desc.format = pool.filterFormat;
         desc.type = kCube;
-        desc.width = desc.height = std::max<u32>(reinterpret_cast<const agl::env::CubeTextureHeader&>(*entry.pTarget->pTarget).width, 1);
+        desc.width = desc.height = nn::util::Max<u32>(reinterpret_cast<const agl::env::CubeTextureHeader&>(*entry.pTarget->pTarget).width, 1);
         desc.mipLevels = kLevels;
         pOwn = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::CubeFilter);
     }
@@ -273,7 +273,7 @@ void FilterCube(CubeEntry& entry, agl::DrawHolder& holder) {
     if (isCompressed) {
         agl::TextureCopyRange range;
         range.layerCount = kFaceCount;
-        range.levelCount = std::min<s32>(target.sampler.shape.levels, unit.pTexture->mipLevels);
+        range.levelCount = nn::util::Min<s32>(target.sampler.shape.levels, unit.pTexture->mipLevels);
         range.toLayer = isArray ? static_cast<s32>(unit.arrayIndex) * kFaceCount : 0;
         agl::record::CompressTexture(holder, target.sampler, reinterpret_cast<const agl::TextureData&>(*unit.pTexture), range);
     }
@@ -374,7 +374,7 @@ void Capture(CubeManager& manager, agl::DrawHolder& holder, const EnvCubeQueryRe
     for (s32 i = 0; i < manager.entryCount; ++i) {
         CubeEntry& entry = manager.pEntries[i];
         if (entry.pUnit == nullptr) continue;
-        const s32 end = std::min<s32>(entry.faceEnd, kFaceCount);
+        const s32 end = nn::util::Min<s32>(entry.faceEnd, kFaceCount);
         for (s32 face = entry.faceBegin; face < end; ++face) CaptureFace(manager, holder, entry, index++, face);
         if (entry.faceEnd > kFaceCount && (entry.cancelled & 1) == 0) Filter(entry, holder);
         if (entry.cancelled == 1 && entry.shPending < 1) ReleaseEnvCubeEntry(&entry, 0);

@@ -1,7 +1,7 @@
 #include "gsys/gsys_ScreenSpaceOcclusion.h"
 #include "agl/agl_OcclusionDepth.h"
+#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
 #include <cmath>
 #include <iterator>
 
@@ -64,7 +64,7 @@ void BellBlurValues::SetWeights(u32 weightCount) {
     const f32 middle = std::exp(-0.0f / width);
     f32 sum = middle + 0.0f;
     f32 curve[WeightCount] = {};
-    const u32 count = std::min(weightCount, WeightCount);   // (more: the engine writes past its own array)
+    const u32 count = nn::util::Min(weightCount, WeightCount);   // (more: the engine writes past its own array)
     for (u32 i = 1; i < count; ++i) {
         curve[i] = std::exp(-static_cast<f32>(i * i) / width);
         sum = curve[i] * 2.0f + sum;
@@ -87,9 +87,9 @@ f32 GetSpiralAngle(s32 sampleCount) {
     return (spiral < std::size(kTurns) ? kTurns[spiral] : kOtherTurns) * kTurn;
 }
 
-u32 GetShownWidth(const ShownTexture& texture) { return std::max<u32>(texture.shape.width, 1); }
+u32 GetShownWidth(const ShownTexture& texture) { return nn::util::Max<u32>(texture.shape.width, 1); }
 u32 GetShownHeight(const ShownTexture& texture) {
-    return texture.shape.type == agl::DynamicTextureShape::Type_1dArray ? texture.shape.height : std::max<u32>(texture.shape.height, 1);
+    return texture.shape.type == agl::DynamicTextureShape::Type_1dArray ? texture.shape.height : nn::util::Max<u32>(texture.shape.height, 1);
 }
 
 agl::DynamicTextureDesc MakeDesc(const char* pName, agl::TextureFormat format, u32 width, u32 height) {
@@ -308,7 +308,7 @@ void ScreenSpaceOcclusion::Recorder::MakeOwnDepthLevels() {
 void ScreenSpaceOcclusion::Recorder::ReduceDepth() {
     const ShownTexture& depth = *arg.pDepth;
     const bool hasMask = (occlusion.hasMask & 1) != 0;
-    const s32 lowerLevels = std::max(occlusion.lowerLevels, occlusion.hasMask != 0 ? occlusion.maskLevels : 0);
+    const s32 lowerLevels = nn::util::Max(occlusion.lowerLevels, occlusion.hasMask != 0 ? occlusion.maskLevels : 0);
     if (lowerLevels < 1 && !hasMask) return ShowDepth();
 
     u32 levelWidth = GetShownWidth(depth);
@@ -435,7 +435,7 @@ void ScreenSpaceOcclusion::Recorder::SearchWithLevels() {
 void ScreenSpaceOcclusion::Recorder::Search() {
     constexpr s32 kMaxCount = 16;
     const agl::ShaderProgramVariations& variations = GetVariations(agl::SystemShaderProgram::AlchemyAoBuffer);
-    const s32 count = std::clamp(occlusion.sampleCount.ref(), 1, kMaxCount);
+    const s32 count = nn::util::Clamp(occlusion.sampleCount.ref(), 1, kMaxCount);
     const u32 variation = (arg.camera.isPerspective ? variations.GetOptionStride(1) : 0u) +
                           static_cast<u32>(count - 1) * variations.GetOptionStride(0);
     const agl::ShaderProgram& program = *variations.GetVariation(variation);
@@ -450,14 +450,14 @@ void ScreenSpaceOcclusion::Recorder::DrawVolume() {
     constexpr s32 kPerCount = 4;
     const SsOcclusionCamera& camera = arg.camera;
     const s32 options = (occlusion.hasMask << 1 | occlusion.volumeSampleCount.ref() << 2 | (camera.isPerspective ? 1 : 0)) - kPerCount;
-    const agl::ShaderProgram& program = *GetVariations(agl::SystemShaderProgram::SsaoAoBuffer).GetVariation(static_cast<u32>(std::max(options, 0)));
+    const agl::ShaderProgram& program = *GetVariations(agl::SystemShaderProgram::SsaoAoBuffer).GetVariation(static_cast<u32>(nn::util::Max(options, 0)));
     agl::record::BindProgram(program, holder);
     BindTexture(program, 2, view.reducedSampler);
     BindTexture(program, 0, view.sampler);
     BindTexture(program, 1, occlusion.unk358);
     if (occlusion.hasMask == 1) BindTexture(program, 3, view.maskSampler);
 
-    const s32 count = std::clamp(occlusion.volumeSampleCount.ref(), 1, MaxSamples);
+    const s32 count = nn::util::Clamp(occlusion.volumeSampleCount.ref(), 1, MaxSamples);
     for (s32 i = 0; i < count; ++i) occlusion.samples[i].scale = 1.0f / (occlusion.sampleSizes[i] * 0.5f);
     f32 depth = view.isDepthReversed == 0 ? 1.0f : 0.0f;
     if (hasDepthTarget) depth = camera.CalcDepth(occlusion.maxDistance.ref(), view.isDepthReversed != 0);
@@ -571,8 +571,8 @@ void ScreenSpaceOcclusion::Recorder::BeginHalfSize() {
     const ShownTexture& result = GetTexture(view.pTexture);
     view.target.Show(result, kHalf, view.target.layer);
     const u32 leastHeight = result.shape.type == agl::DynamicTextureShape::Type_1dArray ? result.shape.height : 1u;
-    const f32 halfWidth = static_cast<f32>(std::max<u32>(result.shape.width >> kHalf, 1));
-    const f32 halfHeight = static_cast<f32>(std::max<u32>(result.shape.height >> kHalf, leastHeight));
+    const f32 halfWidth = static_cast<f32>(nn::util::Max<u32>(result.shape.width >> kHalf, 1));
+    const f32 halfHeight = static_cast<f32>(nn::util::Max<u32>(result.shape.height >> kHalf, leastHeight));
     SetSize(view.buffer, halfWidth, halfHeight);
     const agl::Viewport viewport = agl::record::MakeViewport(view.buffer);
     agl::record::BeginTargets(view.buffer, holder, kUsedTarget0);
@@ -671,8 +671,8 @@ void DrawSsOcclusion(agl::DrawHolder& holder, RmViewRecord& view, RenderPassConf
     ScreenSpaceOcclusion::DrawArg arg;
     arg.camera.Set(camera);
     arg.viewIndex = view.viewSlot;
-    arg.width = std::max<u32>(depth.shape.width, 1);
-    arg.height = std::max<u32>(depth.shape.height, 1);
+    arg.width = nn::util::Max<u32>(depth.shape.width, 1);
+    arg.height = nn::util::Max<u32>(depth.shape.height, 1);
     arg.pDepth = &depth;
     occlusion.Draw(holder, arg);
     if (occlusion.isOn.ref() != kIsShown || (view.viewFlags & RmViewRecord::ViewFlag_KeepTextures) != 0) return;
