@@ -1,9 +1,9 @@
 # The frame spine: where translated code takes over
 
 **Never call a virtual function of a game object the C++ way.** Its table holds game code, which takes other arguments:
-the call corrupts memory. Use `engine::CallVirtual` (`libs/include/engine/engine_Virtual.h`; `engine::GetVirtual` gives the code pointer) or
-`hrhost::CallVirtual` (`hrhost/game_call.h`). libs code that also runs on our own objects asks `engine::IsEngineObject`
-first.
+the call corrupts memory. Declare it a `GUEST_VIRTUAL` member of the class's `GUEST_CLASS` (a code pointer: a
+`GUEST_CODE` declaration; [the typed boundary](../../boundary.md), which bans the untyped calls). libs code that also
+runs on our own objects asks `engine::IsEngineObject` first.
 
 Only NVN stays ours. From the hand-over to the draw threads down to the NVN calls, the engine's code is translated.
 This page says where that starts, what crosses it, and how translated code calls NVN and the game.

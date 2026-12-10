@@ -20,17 +20,24 @@ SUFFIXES = {".h", ".hpp", ".c", ".cpp"}
 
 # (mechanism, pattern) counted in libs/ and hrhost/, per subsystem, in code (comments and strings left out)
 USES = [
-    ("call_virtual", r"\bCallVirtual\s*<"),
-    ("call_code", r"\bCallCode\s*<"),
-    ("get_virtual", r"\bGetVirtual\s*\("),
     ("has_virtuals", r"\bHasVirtuals\s*\("),
     ("is_engine_object", r"\bIsEngineObject\s*\("),
     ("addresses_use", r"\baddresses\s*\.\s*p[A-Z]\w*"),
     ("hr_p_use", r"\bhr_p[A-Z]\w*"),
     ("engine_p_use", r"\bengine::p[A-Z]\w*"),
     ("weak", r"__attribute__\s*\(\(\s*weak\s*\)\)"),
-    ("slot_constant", r"\bk(?:Virtual_\w+|Slot\w*)\s*="),
 ]
+# (mechanism, pattern) banned in libs/ and hrhost/: the untyped calls of the game's code that GUEST_VIRTUAL and
+# GUEST_CODE replaced (docs/boundary.md, "Banned"). Each use is an error of the lint, whatever counts.tsv says; they
+# have no row there. RunCode is GuestCall's own (hrhost/guest_call.h, which the generated bodies call), nobody else's
+BANNED = [
+    ("call_virtual", r"\bCallVirtual\s*<"),
+    ("call_code", r"\bCallCode\s*<"),
+    ("get_virtual", r"\bGetVirtual\s*\("),
+    ("slot_constant", r"\bkVirtual_\w+\s*="),
+    ("run_code", r"\bRunCode\s*\("),
+]
+BANNED_EXEMPT = {("run_code", "hrhost/guest_call.h")}
 # (hrhost's wrappers: a cast of an untyped pointer to a libs type, which a function declared with libs' types needs not;
 # a patch goes on the libs declaration itself, docs/boundary.md)
 HRHOST_CAST = ("hrhost_cast", r"\b(?:static|reinterpret)_cast\s*<\s*(?:const\s+)?(?:agl|gsys|sead|engine|tera|game|nn)::[\w:]+\s*(?:const\s*)?[*&]+\s*>")
@@ -61,19 +68,34 @@ def subsystem(rel):
     return sub
 
 
+def sources(repo):
+    """libs' and hrhost's sources: (path relative to the repo, the code without comments and strings)"""
+    repo = pathlib.Path(repo)
+    for d in ("libs/include", "libs/src", "hrhost"):
+        for p in sorted((repo / d).rglob("*")):
+            if p.suffix in SUFFIXES and p.is_file():
+                yield p.relative_to(repo).as_posix(), strip(p.read_text(encoding="utf-8", errors="replace"))
+
+
+def banned(repo):
+    """Each use of a banned mechanism: (mechanism, file, line)"""
+    out = []
+    for rel, code in sources(repo):
+        for name, pattern in BANNED:
+            if (name, rel) in BANNED_EXEMPT:
+                continue
+            out += [(name, rel, code.count("\n", 0, m.start()) + 1) for m in re.finditer(pattern, code)]
+    return out
+
+
 def count(repo):
     repo = pathlib.Path(repo)
     out = collections.Counter()
-    for d in ("libs/include", "libs/src", "hrhost"):
-        for p in sorted((repo / d).rglob("*")):
-            if p.suffix not in SUFFIXES or not p.is_file():
-                continue
-            rel = p.relative_to(repo).as_posix()
-            code = strip(p.read_text(encoding="utf-8", errors="replace"))
-            for name, pattern in USES + ([HRHOST_CAST] if rel.startswith("hrhost/") else []):
-                n = len(re.findall(pattern, code))
-                if n:
-                    out[name, subsystem(rel)] += n
+    for rel, code in sources(repo):
+        for name, pattern in USES + ([HRHOST_CAST] if rel.startswith("hrhost/") else []):
+            n = len(re.findall(pattern, code))
+            if n:
+                out[name, subsystem(rel)] += n
 
     read = lambda rel: strip((repo / rel).read_text(encoding="utf-8")) if (repo / rel).exists() else ""
     image = read(IMAGE_SYMBOLS)
@@ -84,7 +106,8 @@ def count(repo):
     # (a guest call, a patch (replace, hook), a virtual function, per subsystem of the header that declares it: its
     # declared column, file:line)
     # (a virtual function (virtual), a class test (virtual_is) and a call through a code pointer (code) once per
-    # declaration, whatever vtables or targets it names; a code call of no known target: code_unchecked)
+    # declaration, whatever vtables or targets it names; a code call of no known target: code_unchecked; a virtual
+    # function of a class of no known vtable, GUEST_CLASS(): virtual_unchecked)
     inventory = repo / BOUNDARY
     if inventory.exists():
         seen = set()
@@ -92,12 +115,16 @@ def count(repo):
             cols = line.split("\t")
             if len(cols) != 9:
                 continue
-            kind = "code_unchecked" if cols[0] == "code" and cols[1] == "-" else cols[0]
-            if kind in ("virtual", "virtual_is", "code", "code_unchecked"):
+            kind = cols[0]
+            if cols[0] == "code" and cols[1] == "-":
+                kind = "code_unchecked"
+            elif cols[0] == "virtual" and cols[1].startswith("-+"):
+                kind = "virtual_unchecked"
+            if kind in ("virtual", "virtual_is", "code", "code_unchecked", "virtual_unchecked"):
                 if (kind, cols[6], cols[8]) in seen:
                     continue
                 seen.add((kind, cols[6], cols[8]))
-            if kind in ("guest_call", "replace", "hook", "virtual", "virtual_is", "code", "code_unchecked"):
+            if kind in ("guest_call", "replace", "hook", "virtual", "virtual_is", "code", "code_unchecked", "virtual_unchecked"):
                 out[kind, subsystem(cols[8].rsplit(":", 1)[0])] += 1
 
     call_list = read(CALL_LIST)
@@ -143,11 +170,12 @@ def write_counts(repo, counts):
 
 
 def check(repo):
-    """The lint's errors: each count above its row in counts.tsv"""
+    """The lint's errors: each use of a banned mechanism, each count above its row in counts.tsv"""
+    errors = [f"[banned] {name} in {rel}:{line}: use GUEST_VIRTUAL / GUEST_CODE (docs/boundary.md)" for name, rel, line in banned(repo)]
     if not (pathlib.Path(repo) / COUNTS).exists():
-        return [f"{COUNTS}: missing (tools/boundary/census.py --write)"]
+        return errors + [f"{COUNTS}: missing (tools/boundary/census.py --write)"]
     have, now = read_counts(repo), count(repo)
-    return [f"{COUNTS}: [boundary-grew] {m} in {s}: {n}, the file says {have.get((m, s), 0)}: port it away, or record "
+    return errors + [f"{COUNTS}: [boundary-grew] {m} in {s}: {n}, the file says {have.get((m, s), 0)}: port it away, or record "
               f"why it grows (tools/boundary/census.py --write, committed with the change)"
               for (m, s), n in sorted(now.items()) if n > have.get((m, s), 0)]
 
@@ -166,6 +194,8 @@ def main():
     for (m, _), n in now.items():
         totals[m] += n
     print("totals: " + ", ".join(f"{m} {n}" for m, n in sorted(totals.items())))
+    for name, rel, line in banned(a.repo):
+        print(f"[banned] {name} in {rel}:{line}")
     if a.write:
         write_counts(a.repo, now)
         print(f"written: {COUNTS}")

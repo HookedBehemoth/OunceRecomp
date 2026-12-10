@@ -147,30 +147,6 @@ struct ResourceThread : JobThread {
 };
 static_assert(offsetof(ResourceThread, physicsEvent) == 0x140);
 
-/// A place in a queue's list: a job, and the list's link offset
-struct JobCursor {
-    Job* pJob;
-    s32 linkOffset;   // +0x08
-};
-static_assert(sizeof(JobCursor) == 0x10);
-
-/// What a queue's picker is asked: the jobs of one priority, from its first to the first of a lower one (else the
-/// list's end)
-struct JobPickArg {
-    u8 priority;
-    const JobCursor* pFirst;   // +0x08
-    const JobCursor* pEnd;     // +0x10
-};
-static_assert(sizeof(JobPickArg) == 0x18);
-
-/// What picks the job a queue thread takes among those of the highest priority (a queue's own; its virtual function 0)
-struct JobPicker {
-    const void* pVirtuals;
-
-    /// The job to take, or null: none of these (its virtual function 0)
-    Job* Pick(const JobPickArg& arg);
-};
-
 /// What a queue is given a job with (the submit's: on its stack)
 struct JobPush {
     u8 priority;
@@ -197,7 +173,8 @@ struct GUEST_CLASS(vt_job_queue) JobQueue {
     u8 unk78[0x98 - 0x78];
     nn::os::LightEventType idleEvent;          // +0x98: cleared by a job queued; signalled when none is and no thread runs one
     u8 unka4[0xa8 - 0xa4];
-    JobPicker* pPicker;                        // +0xa8: picks among the first slot's jobs (null: its first)
+    void* pPicker;                             // +0xa8: a picker among the first slot's jobs: none (every queue the game makes
+                                               //  copies null from its description, f_8103a5c0), so a thread takes the first
     nn::os::MutexType mutex;                   // +0xb0: the engine's queue's lock
 
     /// Takes the queue's lock (the engine's: LockOwn, which the engine's code runs inline when the table has it)
@@ -297,6 +274,9 @@ struct GUEST_CLASS(vt_job, vt_job_pool, vt_res_handle_job) Job {
     u8 unk7c[0x80 - 0x7c];
     const char* pName;                  // +0x80
 
+    /// The job as the class of the type object (a guarded static of the game's: the cast compares its address), that
+    /// class or one derived from it, else null (+0x0; Job::CastTo, vt_job the jobs' root)
+    GUEST_VIRTUAL(0x0) void* Cast(const void* pType) const;
     /// Told it was allocated (a unit's jobs, with a scratch buffer of the caller's; the engine's answers true)
     GUEST_VIRTUAL(0x20) bool Prepare(void* pScratch);
     /// Fills the job from the description

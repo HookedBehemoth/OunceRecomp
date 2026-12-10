@@ -1,9 +1,19 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 
 namespace sead {
+
+/// A projection the game made: only its run-time cast, which libs asks of the game's projections. The projections' root,
+/// sead::Projection, has no table of its own in the image (its test is inlined in each class's); the perspective
+/// projection is the one class libs casts to. Projection below is libs' port
+struct GUEST_CLASS(vt_sead_perspective_projection) ProjectionRoot {
+    /// The projection as the class of the type object (a guarded static of the game's: the cast compares its address),
+    /// that class or one derived from it, else null (+0x0)
+    GUEST_VIRTUAL(0x0) void* Cast(const void* pType) const;
+};
 
 /// The depth range a projection matrix maps to. kGlobal takes the graphics system's mode, which callers pass in as
 /// `globalDepthMode`.

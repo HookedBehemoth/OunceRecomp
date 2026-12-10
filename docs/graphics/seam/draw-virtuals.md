@@ -1,7 +1,7 @@
 # Virtual calls while a frame is drawn
 
 A **virtual call** goes through a table of functions that the game stored in an object. Our code asks the table which
-function to run (`engine::CallVirtual`, `engine::CallCode` in `libs/include/engine/engine_Virtual.h`; each call is
+function to run (a `GUEST_VIRTUAL` or `GUEST_CODE` declaration, [the typed boundary](../../boundary.md); each call is
 counted under its name by `hrhost/spine_calls.cpp`). This page lists the calls below the frame's draw entries that are
 left, and what each needs.
 

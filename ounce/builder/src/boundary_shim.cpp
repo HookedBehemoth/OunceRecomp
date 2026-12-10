@@ -150,15 +150,20 @@ struct Visitor : RecursiveASTVisitor<Visitor> {
                    "\t" + std::to_string(at.isValid() ? at.getLine() : 0) + "\t" + method + "\t" +
                    (first->isVariadic() ? "1" : "0") + "\t" + (proto && proto->isNothrow() ? "1" : "0") + "\t" +
                    (first->isTemplated() ? "1" : "0") + "\n";
-            // (a virtual function's class: the vtables its GUEST_CLASS names)
+            // (a virtual function's class: the vtables its GUEST_CLASS names; "-": no GUEST_CLASS, an empty column: GUEST_CLASS()
+            // of no vtable, the unchecked form)
             if (s.starts_with("hookshot.guest_virtual")) {
                 std::string labels;
+                bool annotated = false;
                 if (const auto *md = dyn_cast<CXXMethodDecl>(first))
                     if (const CXXRecordDecl *rd = md->getParent()->getDefinition())
                         for (const auto *c : rd->specific_attrs<AnnotateAttr>())
-                            if (c->getAnnotation().starts_with("hookshot.guest_class:"))
-                                labels += (labels.empty() ? "" : ",") + c->getAnnotation().substr(21).str();
-                out += "class\t" + (labels.empty() ? std::string("-") : labels) + "\n";
+                            if (c->getAnnotation().starts_with("hookshot.guest_class:")) {
+                                annotated = true;
+                                const std::string these = c->getAnnotation().substr(21).str();
+                                if (!these.empty()) labels += (labels.empty() ? "" : ",") + these;
+                            }
+                out += "class\t" + (annotated ? labels : std::string("-")) + "\n";
             }
             for (const ParmVarDecl *p : first->parameters()) {
                 // (a hook's engine::HookResult<T>&: the game function's result is T)

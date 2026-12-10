@@ -1195,8 +1195,9 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
         if c.len() != 9 || !ROWS.contains(&c[0]) {
             return fail(&at, format!("a row of 9 columns of the kind {}, not {line:?}", ROWS.join(", ")));
         }
-        // (a call through a code pointer of no known target: counted, nothing to check)
-        if c[0] == "code" && c[1] == "-" {
+        // (a call through a code pointer of no known target, a virtual function of a class of no known vtable
+        // (GUEST_CLASS()): counted, nothing to check)
+        if (c[0] == "code" && c[1] == "-") || (c[0] == "virtual" && c[1].starts_with("-+")) {
             continue;
         }
         let (label, at) = (c[1], Where(format!("{rel} ({})", c[8]), i as u32 + 1));
@@ -2044,6 +2045,21 @@ mod tests {
         assert_eq!(err("HLE(a, sdk(22, 20)) { }"), "patch declarations: t.c:1: sdk(min) or sdk(min, max): the SDK majors the declaration belongs to");
         assert_eq!(err("PATCH_ANSWER(c, 1, \"why\", 22);"), "patch declarations: t.c:1: PATCH_ANSWER(symbol, value, \"why\", [sdk(...)])");
         assert_eq!(err("NV(nvnFoo, sdk(22)) { }"), "patch declarations: t.c:1: NV takes no sdk(...): a proc the image lacks is never asked for");
+    }
+
+    #[test]
+    fn the_boundary_rows_of_nothing_to_check() {
+        // (a code pointer of no known target and a virtual function of a class of GUEST_CLASS(): counted, not checked)
+        let h = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n";
+        let text = format!(
+            "{h}code\t-\t0x00000000\tnone\tx0\t0\tgsys::Run\tvoid (engine::GuestCode)\ta.h:1\n\
+             virtual\t-+0x18\t0x00000000\tnone\tx0\t0\tgsys::Item::Begin\tvoid ()\ta.h:2\n\
+             virtual\tvt_item+0x20\t0x84c81020\tnone\tx0\t0\tgsys::Item::Draw\tvoid ()\ta.h:3\n"
+        );
+        let rows = boundary_rows(&text, "b.tsv").unwrap();
+        assert!(rows.calls.is_empty());
+        assert_eq!(rows.virtuals.len(), 1);
+        assert_eq!((rows.virtuals[0].0.addr, rows.virtuals[0].1), (Some(0x84c81020), 0x20));
     }
 
     #[test]

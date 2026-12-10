@@ -63,9 +63,6 @@ IMAGE_FN(0x80668820, f_sun_shadow_cascade_job_call);
 IMAGE_FN(0x831f4480, f_observer_nothing);
 IMAGE_FN(0x836d30a0, f_vfx_nothing_a);
 IMAGE_FN(0x80eba8e0, f_vfx_nothing_b);
-IMAGE_FN(0x835c3bb0, f_not_bound_a);
-IMAGE_FN(0x83604070, f_not_bound_b);
-IMAGE_FN(0x835c3be0, f_not_bound_c);
 
 /* ---- functions that the module calls (hrhost/game_*.cpp) */
 

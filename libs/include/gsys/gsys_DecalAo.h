@@ -1,14 +1,16 @@
 #pragma once
 
 #include "agl/agl_Draw.h"
+#include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_TextureSampling.h"
 
 namespace gsys {
 
-/// An object whose shape becomes a layer of the decals' texture; its first part
-struct DecalAoItem {
+/// An object whose shape becomes a layer of the decals' texture; its first part (its class is not known, no vtable of the
+/// image is named, so nothing checks the slots)
+struct GUEST_CLASS() DecalAoItem {
     static constexpr u32 Flags_Pending = 3;
     static constexpr u32 Flag_Draw = 1u << 1;   // to be drawn at the next chance
 
@@ -20,6 +22,11 @@ struct DecalAoItem {
     s32 blurCount = 0;               // +0x60: one less than the blurs
     u8 reserved64[0x14] = {};
     agl::UniformBlock block;         // +0x78
+
+    /// Told its draw begins (+0x18)
+    GUEST_VIRTUAL(0x18) void BeginDraw();
+    /// Its shape drawn into the buffer's depth, with the viewport (+0x20)
+    GUEST_VIRTUAL(0x20) void Draw(agl::DrawHolder& holder, agl::RenderBuffer& buffer, const agl::Viewport& viewport);
 };
 static_assert(NN_OFFSETOF(DecalAoItem, layer) == 0x58);
 static_assert(NN_OFFSETOF(DecalAoItem, blurCount) == 0x60);

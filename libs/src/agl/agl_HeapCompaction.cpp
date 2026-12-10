@@ -93,10 +93,10 @@ void SiftDown(FreePart* pParts, s32 count, s32 index) {
 }
 
 /// The moves in the comparator's order (heapsort, 1-based, as the engine sorts them)
-void SortMoves(HeapMoveJob** ppJobs, s32 count, void* pComparator) {
+void SortMoves(HeapMoveJob** ppJobs, s32 count, const HeapMoveComparator& comparator) {
     HeapMoveJob** a = ppJobs - 1;
-    const auto compare = [pComparator](const HeapMoveJob* pFirst, const HeapMoveJob* pSecond) {
-        return CallMoverComparator(pComparator, pFirst->workAddress, pSecond->workAddress);
+    const auto compare = [&comparator](const HeapMoveJob* pFirst, const HeapMoveJob* pSecond) {
+        return comparator.Compare(pFirst->workAddress, pSecond->workAddress);
     };
     const s32 n = count;
     for (s32 top = n >> 1; top > 0; --top) {
@@ -212,12 +212,8 @@ void CompactibleHeap::AcquireWriteLockWaiting() {
 }
 
 void CompactibleHeap::CopyMoved(u64 to, u64 from, u64 size) {
-    HeapMover& mover = GetMover();
-    if (mover.pCopier != nullptr) {
-        CallMoverCopier(mover.pCopier, to, from, size);
-    } else if (m_IsGpuOnly) {
-        CopyMovedBytes(to, from, size);
-    }
+    // (the mover's copier: none, HeapMover::pCopier)
+    if (m_IsGpuOnly) CopyMovedBytes(to, from, size);
 }
 
 // ---- a compaction's start: the moves chosen ----
@@ -619,7 +615,7 @@ bool CompactibleHeap::MoveToTargets() {
                     mover.sortBuffer.mPtrs[mover.sortBuffer.mPtrNum++] = pJob;
             }
             auto** ppJobs = reinterpret_cast<HeapMoveJob**>(mover.sortBuffer.mPtrs);
-            if (mover.pComparator != nullptr && mover.sortBuffer.mPtrNum >= 2) SortMoves(ppJobs, mover.sortBuffer.mPtrNum, mover.pComparator);
+            if (mover.pComparator != nullptr && mover.sortBuffer.mPtrNum >= 2) SortMoves(ppJobs, mover.sortBuffer.mPtrNum, *mover.pComparator);
             // new blocks: first those placed toward the compaction's end, then the others
             const auto place = [this, &failed](HeapMoveJob& job) {
                 const u64 address = Allocate(job.size - job.headerSize, job.alignment, job.headerSize, Search_ByAddress, false);

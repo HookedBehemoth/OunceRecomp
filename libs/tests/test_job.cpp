@@ -33,11 +33,6 @@ s32 g_DoneTells = 0;
 engine::JobDoneMessage g_DoneMessage{};
 u64 g_DoneTag = 0;
 bool g_Resubmits = false;
-s32 g_Picks = 0;
-engine::JobPickArg g_PickArg{};
-engine::JobCursor g_PickFirst{};
-engine::JobCursor g_PickEnd{};
-engine::Job* g_pPicked = nullptr;
 s32 g_PhysicsTells = 0;
 void* g_pPhysicsMember = nullptr;
 bool g_CastsPool = true;
@@ -65,8 +60,6 @@ void ResetCounts() {
     g_DoneMessage = {};
     g_DoneTag = 0;
     g_Resubmits = false;
-    g_Picks = 0;
-    g_pPicked = nullptr;
     g_PhysicsTells = 0;
     g_pPhysicsMember = nullptr;
     g_CastsPool = true;
@@ -174,13 +167,6 @@ void JobDoneListener::Tell(JobDoneResult& result, JobDoneMessage& message) {
     g_DoneMessage = message;
     g_DoneTag = message.pInfo->tag;
     result.isResubmitted = g_Resubmits ? 1 : 0;
-}
-Job* JobPicker::Pick(const JobPickArg& arg) {
-    ++g_Picks;
-    g_PickArg = arg;
-    g_PickFirst = *arg.pFirst;
-    g_PickEnd = *arg.pEnd;
-    return g_pPicked;
 }
 bool PhysicsResourceMember::TellResourceThread() {
     ++g_PhysicsTells;
@@ -531,19 +517,9 @@ void TestTakeJob() {
 
     engine::Job e{};
     q.queue.Push({0, &e});   // d (2), e (0)
-    engine::JobPicker picker{};
-    q.queue.pPicker = &picker;
-    g_pPicked = &d;
     pTaken = nullptr;
-    q.queue.TakeJob(&pTaken, &q.threads[0]);
-    NN_TEST_CHECK(g_Picks == 1 && pTaken == &d && g_PickArg.priority == 2 && g_PickFirst.pJob == &d && g_PickEnd.pJob == &e);
-    NN_TEST_CHECK(g_PickFirst.linkOffset == kQueueLink && q.slots[2].pHead == nullptr);
-    g_pPicked = nullptr;
-    pTaken = nullptr;
-    q.queue.TakeJob(&pTaken, &q.threads[0]);
-    NN_TEST_CHECK(g_Picks == 2 && pTaken == nullptr && g_PickArg.priority == 0 && g_PickFirst.pJob == &e);
-    NN_TEST_CHECK(g_PickEnd.pJob == q.queue.queued.itemOf(&q.queue.queued.head) && e.queueNode.isLinked());
-    q.queue.pPicker = nullptr;
+    q.queue.TakeJob(&pTaken, &q.threads[0]);   // the highest priority's first
+    NN_TEST_CHECK(pTaken == &d && q.slots[2].pHead == nullptr && e.queueNode.isLinked());
     q.queue.TakeJob(&pTaken, &q.threads[0]);
     NN_TEST_CHECK(pTaken == &e && q.queue.queued.size() == 0);
 

@@ -6,7 +6,6 @@
 #include "engine/engine_System.h"
 #include "nn/os/os_Event.h"
 #include "nn/os/os_Mutex.h"
-#include "engine/engine_Virtual.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
@@ -290,10 +289,9 @@ void DisplayFrame::ProcDraw() {
             ClearFrameBuffer(kClearColorDepth);
         }
 
+        // (the draw tree as its root task: the type object, made at its first use, is the root task class's)
         if (hr_pDrawTreeTag == nullptr) hr_pDrawTreeTag = engine::pDrawTreeTagValue;
-        // (a run-time cast, which returns its object unchanged when it is of the type: no GUEST_VIRTUAL, the lift reads
-        // its result as not written on that path)
-        u8* pRoot = engine::CallVirtual<u8*>("frame_draw_tree_root", 0, pDrawTree, &hr_pDrawTreeTag);
+        u8* pRoot = static_cast<u8*>(pDrawTree->Cast(&hr_pDrawTreeTag));
         void* pTreeMutex = *reinterpret_cast<void* const*>(pRoot + 0x248);
         if (pTreeMutex != nullptr) nn::os::LockMutex(static_cast<nn::os::MutexType*>(pTreeMutex));
         engine::sead_method_tree_call(pRoot + 0x1d8);

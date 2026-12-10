@@ -25,7 +25,8 @@
 #define GUEST_HOOK(label) [[clang::annotate("hookshot.hook:" #label)]]
 /// the game class a libs class mirrors: the labels of its vtable (games/<game>/vtables.txt), one or more (struct
 /// GUEST_CLASS(label) Name { ... }). The lift checks each GUEST_VIRTUAL of the class in these vtables and in the image's
-/// vtables derived from them
+/// vtables derived from them. GUEST_CLASS() of no label: a class whose vtable is not known; its GUEST_VIRTUALs are
+/// called the same, unchecked (docs/boundary.md)
 #define GUEST_CLASS(...) [[clang::annotate("hookshot.guest_class:" #__VA_ARGS__)]]
 /// a virtual function of the game's class, at slot (the byte offset in its vtable): the boundary defines the member
 /// function (a plain one, not C++ virtual) to call what the object's own vtable holds there

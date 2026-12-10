@@ -4,7 +4,6 @@
 #include "agl/agl_Parameter.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_HeightMap.h"
@@ -21,7 +20,6 @@ namespace {
 
 constexpr usize kDefaultBlockOffset = 0x9a0;    // in the texture view manager
 constexpr usize kCameraNameTableOffset = 0x38;
-constexpr usize kVirtual_Accepts = 0x20 / 8, kVirtual_ReadyCount = 0x20 / 8;
 
 }  // namespace
 
@@ -40,10 +38,7 @@ const void* CastParameterObject(const void* pObject, const ParameterTypeId& type
         pType = &engine::pWaterSurfaceParamType;
     }
     if (pType == nullptr) engine::Fatal("CastParameterObject: a type without its engine type object");
-    // (a type object is made at its first use; it is only its table of virtual functions)
-    *pType = pVtable + 2;
-    void* pTarget = const_cast<void*>(pObject);
-    return engine::CallVirtual<void*>("settings_cast", 0, pTarget, pType);
+    return ParameterObjHeader::Of(pObject).Cast(engine::MakeTypeObject(*pType, pVtable));
 }
 }  // namespace utl
 
@@ -68,12 +63,6 @@ CameraNameTable* GetCameraNameTable() {
 // (the second word is the name of the resource's type)
 u64 CalcMurmurHash64A(const char* str, u64 seed) { return CalcResourceNameHash(str, reinterpret_cast<const char*>(seed)); }
 
-bool ResourceReleaseFilter::Accepts(const GameBancParamResource* pResource) const {
-    return engine::CallVirtual<u32>("release_filter_accepts", kVirtual_Accepts, this, pResource) != 0;
-}
-s32 NamedFlagObject::GetReadyCount() const {
-    return engine::CallVirtual<s32>("flag_object_count", kVirtual_ReadyCount, this);
-}
 
 // ---- The foliage ----
 

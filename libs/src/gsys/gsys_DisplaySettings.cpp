@@ -8,8 +8,8 @@
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "engine/engine_Virtual.h"
 #include "engine/engine_FunctionObject.h"
+#include "sead/sead_Framework.h"
 
 namespace gsys {
 
@@ -132,11 +132,9 @@ void DisplaySettings::SetFrameSize() {
 void DisplaySettings::UpdateTarget(void* pTarget) {
     constexpr u16 kDefaultValueA = 1400;
     constexpr u16 kDefaultValueB = 400;
-    constexpr usize kVirtual_Cast = 0;
-    // (a type object is made at its first use; it is only its table of virtual functions)
-    engine::pWindowOwnerType = engine::pWindowOwnerTypeVtable + 2;
+    // (the target is the game's framework: as the window's)
     DisplayTarget& target = *static_cast<DisplayTarget*>(
-        engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pTarget, &engine::pWindowOwnerType));
+        static_cast<sead::Framework*>(pTarget)->Cast(engine::MakeTypeObject(engine::pWindowOwnerType, engine::pWindowOwnerTypeVtable)));
     const Profile& current = profiles[profile];
     const u32 outputFlags = current.outputs[0].flags;
     const u32 isUnk0 = outputFlags & Output::Flag_Unk0;

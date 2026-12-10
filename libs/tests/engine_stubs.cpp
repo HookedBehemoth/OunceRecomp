@@ -5,7 +5,6 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "engine/engine_CallList.h"
 #include "engine/engine_System.h"
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_EnvCubeCapture.h"
 #include "gsys/gsys_Foliage.h"
@@ -25,11 +24,6 @@ namespace engine {
 
 void Fatal(const char* pMessage) {
     std::fprintf(stderr, "fatal: %s\n", pMessage);
-    std::abort();
-}
-
-CodeResult RunCode(const char* pName, const void*, const CodeRegisters&) {
-    std::fprintf(stderr, "a call of the game's code: %s\n", pName);
     std::abort();
 }
 

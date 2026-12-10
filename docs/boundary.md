@@ -115,6 +115,10 @@ GUEST_CODE(vfx_draw_key_a) f32 CallDrawKey(engine::GuestCode code, nn::vfx::Emit
 - `GUEST_CLASS(label, ...)` names the game vtables a libs class mirrors: labels of `games/oot/vtables.txt` (an address
   and a `vt_` label a line), never an address. A class whose objects the game makes of several unrelated classes names
   each.
+- `GUEST_CLASS()`, of no label: the unchecked form, for a class whose vtable is not known (the image's code that makes
+  its objects was not found). Its `GUEST_VIRTUAL`s are generated and called as any class's, but nothing checks their
+  slots or registers (the census counts each as `virtual_unchecked`). A `GUEST_VIRTUAL_DEFAULT` or `GUEST_VIRTUAL_IS`
+  needs a vtable that holds its function: the generator refuses them here. Name the vtable once it is found.
 - `GUEST_VIRTUAL(slot)` on a member function of such a class: the slot is its byte offset in the vtable. The boundary
   defines the member: it reads the object's own vtable (the game's, the object's first word), calls what the slot
   holds with the registers AAPCS64 gives the declared parameters, and reads the result as a call's. The member is a
@@ -131,7 +135,8 @@ GUEST_CODE(vfx_draw_key_a) f32 CallDrawKey(engine::GuestCode code, nn::vfx::Emit
 The lift checks each `GUEST_VIRTUAL` in every vtable its class names and in every vtable it finds derived from one:
 a run of relocated words that each hold a function's entry, at least as long as the named one, with the same function
 in at least two of its slots and in at least half of them (the image has no class hierarchy; a derived class inherits
-the slots it does not override). The function in the slot is checked as a call's: a slot past the vtable's end, a
+the slots it does not override; an HLE'd entry or the pure virtual stand-in in a slot counts for neither, so two
+unrelated abstract classes do not derive from each other). The function in the slot is checked as a call's: a slot past the vtable's end, a
 result the function does not write on every path, or an argument register it reads that the declaration lacks fails
 the build. A wrong slot, such as +0x800 for +0x100, fails it as "outside the vtable". A result in `x0` that is also
 an operand (the object, a first argument) counts as written on a path that leaves it: the function returns its
@@ -140,9 +145,23 @@ argument there, as a run-time cast returns its object. A slot that holds libc++a
 when neither the vtable nor one derived from it holds the function there; a `GUEST_VIRTUAL_DEFAULT`'s default and a
 `GUEST_CODE`'s targets are checked as calls.
 
-The inventory has a `virtual` row a vtable (labelled `<vtable>+0x<slot>`, at the vtable's address), a
-`virtual_default` row for a default, a `virtual_is` row (`<vtable>+0x<slot>=<label>`) with a `name` row of its
-function, and a `code` row a known target (`-` for none).
+The inventory has a `virtual` row a vtable (labelled `<vtable>+0x<slot>`, at the vtable's address; `-+0x<slot>`
+at 0 for a class of `GUEST_CLASS()`, which the lift skips), a `virtual_default` row for a default, a `virtual_is`
+row (`<vtable>+0x<slot>=<label>`) with a `name` row of its function, and a `code` row a known target (`-` for none).
+
+A run-time cast (sead's `RuntimeTypeInfo`: the object itself when it is of the class, else null) is a `GUEST_VIRTUAL`
+`Cast(const void* pType)` of the class root's, shared by every caller: `sead::Framework`, `sead::FrameBuffer`,
+`sead::TaskBase`, `sead::HeapRoot`, `sead::FileDeviceRoot`, `sead::CameraRoot`, `sead::ProjectionRoot`, `agl::lyr::Layer`,
+`agl::utl::ParameterObjHeader`, `engine::res::Resource`, `engine::res::Factory`, `engine::Job`. Its argument is the
+address of the class's type object, a guarded static of the game's that `engine::MakeTypeObject` makes as the game does.
+
+### Banned
+
+The untyped calls these forms replaced are banned in `libs/` and `hrhost/`: `CallVirtual<`, `CallCode<`,
+`GetVirtual(`, a slot constant (`kVirtual_<name> =`) and `RunCode(` outside `hrhost::GuestCall` (`hrhost/guest_call.h`,
+which the generated bodies call). `tools/boundary/census.py` reports each use as an error of the libs lint,
+`[banned] <mechanism> in <file>:<line>`, whatever `counts.tsv` says; they have no rows there. Declare the call
+instead: `GUEST_VIRTUAL` on the class's member, `GUEST_CODE` for a code pointer.
 
 ## What the build does
 
@@ -164,8 +183,9 @@ function, and a `code` row a known target (`-` for none).
 The inventory is committed, like a lockfile. The step rewrites it only when it changes, so its diff shows each change
 to the boundary. Its `replace`, `hook` and `virtual_default` rows are also ports, and `games/oot/ports.tsv` maps
 them with the f_ citations in libs' comments. `games/oot/vtable_facts.tsv` checks `vtables.txt` and the classes'
-sizes against the image ([the ports map and the vtable checks](ports.md)). `tools/boundary/census.py` counts its rows (`guest_call`, `replace`, `hook`, `virtual`, `virtual_is`,
-`code`, `code_unchecked`, a declaration once, per subsystem of the declaring header).
+sizes against the image ([the ports map and the vtable checks](ports.md)). `tools/boundary/census.py` counts its rows
+(`guest_call`, `replace`, `hook`, `virtual`, `virtual_is`, `code`, `code_unchecked`, `virtual_unchecked`, a
+declaration once, per subsystem of the declaring header).
 
 The libs tests have no game: `libs/meson.build` runs the step with `--stubs` over `libs/include`, and each body it
 writes stops the test with the function's name. The stubs are weak, so a test fakes a game function (a

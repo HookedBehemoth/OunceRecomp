@@ -41,9 +41,17 @@ private:
 
 // ---- engine calls (sead's heaps are not ported) ----
 
+/// sead::Heap, the heaps' root as the game made it (its table shorter than the heap classes'): its run-time cast
+class GUEST_CLASS(vt_sead_heap, vt_sead_heap_a, vt_sead_heap_b) HeapRoot {
+public:
+    /// The heap as the class of the type object (a guarded static of the game's: the cast compares its address), that
+    /// class or one derived from it, else null (+0x10)
+    GUEST_VIRTUAL(0x10) void* Cast(const void* pType) const;
+};
+
 /// sead's heap as the game made it: two heap classes (not derived from each other: they share 2 of 20 slots), each
 /// slot the game's own
-class GUEST_CLASS(vt_sead_heap_a, vt_sead_heap_b) Heap {
+class GUEST_CLASS(vt_sead_heap_a, vt_sead_heap_b) Heap : public HeapRoot {
 public:
     /// destroy: its memory given back to its parent
     GUEST_VIRTUAL(0x20) void Destroy();

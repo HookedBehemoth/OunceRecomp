@@ -6,7 +6,6 @@
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ScenePhaseParts.h"
@@ -37,12 +36,11 @@ constexpr XluQueue kXluQueues[] = {
 
 /// The holder's current target when it is a render buffer, else null
 agl::RenderBuffer* GetCurrentBuffer(const agl::DrawHolder& holder) {
-    void* pTarget = holder.boundState;
+    const auto* pTarget = static_cast<const sead::FrameBuffer*>(holder.boundState);
     if (pTarget == nullptr) return nullptr;
-    // The type's object is made at its first use
-    const void** pType = &engine::pRenderBufferType;
-    if (*pType == nullptr) *pType = engine::pRenderBufferTypeVtable + 2;
-    return reinterpret_cast<agl::RenderBuffer*>(engine::CallVirtual<u64>("runtime_cast", 0, pTarget, pType));
+    // (the type object is made at its first use)
+    if (engine::pRenderBufferType == nullptr) engine::MakeTypeObject(engine::pRenderBufferType, engine::pRenderBufferTypeVtable);
+    return static_cast<agl::RenderBuffer*>(pTarget->Cast(&engine::pRenderBufferType));
 }
 
 /// The key of a debug pass. Each shape's draw calls the game's function, which binds the shape's debug values

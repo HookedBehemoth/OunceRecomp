@@ -9,13 +9,13 @@
 #include "agl/agl_ViewFrustumCluster.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_EnvCubeCapture.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_PassKeyDraw.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "sead/sead_Camera.h"
 
 // The capture of the environment's cubes: the scene drawn into the faces of a cube (pass_env_cube_capture_gate)
 
@@ -386,7 +386,6 @@ void Capture(CubeManager& manager, agl::DrawHolder& holder, const EnvCubeQueryRe
 
 void DrawEnvCubeCaptures(const EnvCubeScene& scene, agl::DrawHolder& holder, const RmViewRecord& record) {
     constexpr u8 kMode_Capture = 1;
-    constexpr usize kVirtual_Cast = 0;
     const auto& view = reinterpret_cast<const EnvCubeView&>(record);
     if ((view.flags & EnvCubeView::Flag_EnvCubeCapture) == 0) return;
     if (scene.pCubeManager == nullptr || scene.pState->captureMode != kMode_Capture) return;
@@ -394,11 +393,10 @@ void DrawEnvCubeCaptures(const EnvCubeScene& scene, agl::DrawHolder& holder, con
     EnvCubeSceneView& sceneView = *view.pSceneView;
     const bool hasHolder = (sceneView.flags & EnvCubeSceneView::Flag_HolderQueryA) != 0 &&
                            (sceneView.flags & EnvCubeSceneView::Flag_HolderQueryB) != 0 && sceneView.pQueryHolder != nullptr;
-    void* pQuery = sceneView.pQuery != nullptr ? static_cast<void*>(sceneView.pQuery) : engine::pDefaultCamera;
+    const void* pQuery = sceneView.pQuery != nullptr ? static_cast<const void*>(sceneView.pQuery) : engine::pDefaultCamera;
     if (hasHolder) pQuery = &sceneView.pQueryHolder->query;
-    // (the class's type object is made at its first use; it is only its table of virtual functions)
-    engine::pCubeQueryType = engine::pCubeQueryTypeVtable + 2;
-    const void* pFound = engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pQuery, &engine::pCubeQueryType);
+    // (the query is a camera of the game's: as a look-at camera)
+    const void* pFound = static_cast<const sead::CameraRoot*>(pQuery)->Cast(engine::MakeTypeObject(engine::pCubeQueryType, engine::pCubeQueryTypeVtable));
     Capture(*scene.pCubeManager, holder, static_cast<const EnvCubeQueryResult*>(pFound));
 }
 

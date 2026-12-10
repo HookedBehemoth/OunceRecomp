@@ -1032,8 +1032,9 @@ struct ShadowPassSlot {
 static_assert(sizeof(ShadowPassSlot) == 0x28);
 static_assert(NN_OFFSETOF(ShadowPassSlot, pView) == 0x18);
 
-/// The object of an other shadow entry (an engine object): the views it is drawn into, its map size and table slot
-struct ShadowEntryObject {
+/// The object of an other shadow entry (a masked light of the game's: its point, spot and projected classes): the views
+/// it is drawn into, its map size and table slot
+struct GUEST_CLASS(vt_masked_light, vt_masked_spot_light, vt_masked_proj_light) ShadowEntryObject {
     u8 reserved000[0xf8] = {};
     u16 textureSlot = 0;                        // +0xf8: <= 0xd: its depth map bound at 0x1e + it
     u8 reserved0FA[0x96] = {};
@@ -1042,8 +1043,8 @@ struct ShadowEntryObject {
     s32 mapWidth = 0;                           // +0x198: an integer
     s32 mapHeight = 0;                          // +0x19c
 
-    /// The object's kind (its virtual function; engine, not ported)
-    s32 GetKind() const;
+    /// The object's kind (its class's; the pass compares it with GetBoundKind) (+0xd8)
+    GUEST_VIRTUAL(0xd8) s32 GetKind() const;
     /// The kind whose depth maps are bound into the views (an engine global; not ported)
     static s32 GetBoundKind();
 };

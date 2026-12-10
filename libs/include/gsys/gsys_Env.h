@@ -1140,13 +1140,16 @@ static_assert(sizeof(NamedFlagValue) == 0x18);
 
 /// An object of the second table (0x40 bytes): its value word once ready. GetReadyCount is the engine's virtual
 /// (vtable +0x20).
-struct NamedFlagObject {
+/// An object of the named-flag table's (its class is not known, no vtable of the image is named, so nothing checks
+/// the slot)
+struct GUEST_CLASS() NamedFlagObject {
     const void* pVtable = nullptr;   // +0x0
     u8 reserved08[0x20] = {};
     const u32* pValue = nullptr;     // +0x28
     u8 reserved30[0x10] = {};
 
-    s32 GetReadyCount() const;
+    /// How far its value is ready (below 1: not yet) (+0x20)
+    GUEST_VIRTUAL(0x20) s32 GetReadyCount() const;
 };
 static_assert(NN_OFFSETOF(NamedFlagObject, pValue) == 0x28);
 static_assert(sizeof(NamedFlagObject) == 0x40);
@@ -1179,9 +1182,11 @@ static_assert(NN_OFFSETOF(NamedFlagTable, slotCount) == 0x2c);
 static_assert(NN_OFFSETOF(NamedFlagTable, objectCount) == 0x70);
 static_assert(NN_OFFSETOF(NamedFlagTable, objectSlotCount) == 0x8c);
 
-/// The release queue's filter (its virtual +0x20, the engine's): whether the resource's release is queued.
-struct ResourceReleaseFilter {
-    bool Accepts(const GameBancParamResource* pResource) const;
+/// The release queue's filter, an object of the game's (its class is not known, no vtable of the image is named, so
+/// nothing checks the slot)
+struct GUEST_CLASS() ResourceReleaseFilter {
+    /// Whether the resource's release is queued (+0x20)
+    GUEST_VIRTUAL(0x20) bool Accepts(const GameBancParamResource* pResource) const;
 };
 
 /// The resource release queue *[g_84ca0448]: a ring of 64-bit name hashes.

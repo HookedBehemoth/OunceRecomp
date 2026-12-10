@@ -119,3 +119,41 @@
 84c51c68 vt_phys_shape_k5       # a physics shape class of kind 5 (+0x10 its kind, f_83882f40): gsys::PhysicsShape
 84c51a28 vt_phys_shape_k6       # a physics shape class of kind 6 (+0x10 its kind, f_8024c3f0): gsys::PhysicsShape
 84c14f48 vt_game_banc_param     # the scene's GameBancParam (+0x60 its name's hash seed f_83482cc0, +0x90 game_banc_param_visit_b, +0x98 game_banc_param_visit): gsys::GameBancParam
+84ba5b38 vt_param_bake_light     # the bake light's parameter class (+0 its run-time cast, f_81142270 to f_809b90b0): agl::utl::ParameterObjHeader (gsys' BakeLightParam)
+84ba84e0 vt_param_light_exposure # the light exposure's parameter class (+0 its run-time cast f_81142690): agl::utl::ParameterObjHeader (gsys' LightExposureParam)
+84ba7b58 vt_param_scene_lights   # the scene lights' settings class (+0 its run-time cast f_81142530): agl::utl::ParameterObjHeader (gsys' SettingsNode)
+84ba9330 vt_param_water_surface  # the water surface's parameter class (+0 its run-time cast f_811428a0): agl::utl::ParameterObjHeader (gsys' WaterSurfaceParam)
+84ba94c8 vt_param_height_map     # the height map's parameter class (+0 its run-time cast f_831dc340): agl::utl::ParameterObjHeader
+84b43228 vt_param_foliage_stage  # the foliage stage's parameter class (+0 its run-time cast f_80f45510): agl::utl::ParameterObjHeader (gsys' FoliageStageParam)
+84ba7df0 vt_param_render_size    # the render size's parameter class (+0 its run-time cast f_811425e0): agl::utl::ParameterObjHeader (gsys' RenderSizeParam)
+84ba8388 vt_param_base_resolution # the base resolution's parameter class (+0 its run-time cast f_831ccb70): agl::utl::ParameterObjHeader (gsys' BaseResolutionParam)
+84ba5fa0 vt_param_resolution_modes # the resolution modes' parameter class (+0 its run-time cast f_831b2b40): agl::utl::ParameterObjHeader (gsys' ResolutionModesParam)
+84ba5e58 vt_param_resolution_set # a resolution set's parameter class (+0 its run-time cast f_831b2190): agl::utl::ParameterObjHeader (gsys' ResolutionSetParam)
+84ba5d90 vt_param_resolution_level # a resolution level's parameter class (+0 its run-time cast f_831b18b0): agl::utl::ParameterObjHeader (gsys' ResolutionLevelParam)
+84ba7a88 vt_param_lod            # the LOD's parameter class (+0 its run-time cast f_81142480): agl::utl::ParameterObjHeader (gsys' LodParam)
+84c18af8 vt_sead_camera          # sead::Camera, abstract (+0 its run-time cast f_834a4ac0, the camera classes' root; +0x20 doUpdateMatrix pure): sead::CameraRoot
+84c18a88 vt_sead_look_at_camera  # sead::LookAtCamera (+0 its run-time cast f_834a4b40, +0x20 sead_look_at_camera_update): sead::CameraRoot
+84c18ac0 vt_sead_look_at_camera_b # a look-at camera class (+0 its run-time cast f_834a4dd0, +0x20 sead_look_at_camera_update): sead::CameraRoot
+84c18c70 vt_sead_perspective_projection # sead::PerspectiveProjection (+0 its run-time cast f_8035f410; the projections' root has no table of its own): sead::ProjectionRoot
+84c22700 vt_layer                # agl::lyr::Layer, the layers' root (+0x10 its run-time cast f_83562bb0): agl::Layer
+84c2b9f0 vt_layer_3d             # the 3D layer (+0x10 its run-time cast f_83613af0): agl::Layer
+84c16a18 vt_sead_framework       # sead::Framework, the frameworks' root (+0 its run-time cast f_8348d4c0): sead::Framework
+84c167e0 vt_window_framework     # the framework of a window (+0 its run-time cast f_8348cc60, the window owner's type): sead::Framework
+84c169d0 vt_sead_frame_buffer    # sead::FrameBuffer, the frame buffers' root (+0 its run-time cast f_8348cdd0): sead::FrameBuffer
+84c1ff40 vt_render_buffer_b      # a render buffer class (+0 its run-time cast f_83539c80, as vt_render_buffer's): sead::FrameBuffer
+84c16ca0 vt_sead_task_base       # sead::TaskBase, the tasks' root (+0 its run-time cast f_8348e000): sead::TaskBase
+84c16c00 vt_sead_root_task       # the frame's draw tree (its +0x40; +0 its run-time cast f_8348ddb0, the draw tree tag's type): sead::TaskBase
+84c17508 vt_sead_heap            # sead::Heap, the heaps' root (+0x10 its run-time cast f_83493000): sead::HeapRoot
+84c18188 vt_res_factory          # the resource factories' root (+0x10 its run-time cast f_8349e940): engine::res::Factory
+84c16470 vt_sead_file_device     # sead::FileDevice, the file devices' root (+0 its run-time cast f_8348b520): sead::FileDevice
+84c27de8 vt_masked_light         # the MaskedLight environment object (+0xd8 its kind f_835a3320): gsys::ShadowEntryObject
+84c27f68 vt_masked_spot_light    # the MaskedSpotLight environment object (+0xd8 its kind f_835a35b0, the kind whose depth maps are bound): gsys::ShadowEntryObject
+84c280e8 vt_masked_proj_light    # the MaskedProjLight environment object (+0xd8 its kind f_835a37b0): gsys::ShadowEntryObject
+84c297f8 vt_delegate_dummy_a     # a dummy delegate (+0 f_835c3ba0 nothing, +0x10 sead_delegate_dummy_is_no_dummy_a false): engine::FunctionObject
+84c2a0c8 vt_delegate_dummy_b     # a dummy delegate (+0 f_83604060 nothing, +0x10 sead_delegate_dummy_is_no_dummy_b false): engine::FunctionObject
+84c29820 vt_delegate_dummy_c     # a dummy delegate (+0 f_835c3bc0 nothing, +0x10 sead_delegate_dummy_is_no_dummy_c false): engine::FunctionObject
+84babd98 vt_delegate_a           # a member function delegate (+0 f_806835a0 its call, +0x10 f_831f58e0 true): engine::FunctionObject
+84c36cd0 vt_delegate_b           # a member function delegate (+0 f_80eba8a0 its call, +0x10 f_836d3130 true): engine::FunctionObject
+84c36d20 vt_delegate_c           # a member function delegate (+0 f_836d3190 its call, +0x10 f_836d3110 true): engine::FunctionObject
+84c780a0 vt_delegate_d           # a member function delegate of the effects (+0 f_83ac9690 its call, +0x10 f_82c01780 true): engine::FunctionObject
+84c78010 vt_tera_move_comparator  # the tera manager's compaction movers' comparator (agl_memory_pool_create_b sets it at a mover's +0x68; +0 f_83ac8f70 compares the u32 at +0x10 of two jobs' work): agl::HeapMoveComparator

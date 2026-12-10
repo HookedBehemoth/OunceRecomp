@@ -1,9 +1,18 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 
 namespace sead {
+
+/// A camera the game made (its classes' root, sead::Camera, is abstract: vt_sead_camera): only its run-time cast, which
+/// libs asks of the game's cameras. Camera below is libs' port
+struct GUEST_CLASS(vt_sead_camera, vt_sead_look_at_camera, vt_sead_look_at_camera_b) CameraRoot {
+    /// The camera as the class of the type object (a guarded static of the game's, only its table of virtual functions:
+    /// the cast compares its address), that class or one derived from it, else null (+0x0)
+    GUEST_VIRTUAL(0x0) void* Cast(const void* pType) const;
+};
 
 /// sead::Camera: the view matrix (world to camera, row major 3x4), computed by the derived camera. The layout is the
 /// engine's from +0x8 on (+0x0 holds this class's virtual table pointer).

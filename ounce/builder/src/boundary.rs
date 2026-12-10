@@ -339,7 +339,8 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
             "decl" if cols.len() == 9 => raws.push(Raw { cols, params: Vec::new(), result: None, hook_result: None, classes: None }),
             "class" if cols.len() == 2 => {
                 let Some(r) = raws.last_mut() else { return Err(format!("the scan: {line}")) };
-                r.classes = Some(cols[1].split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty() && c != "-").collect());
+                // ("-": no GUEST_CLASS; an empty column: GUEST_CLASS(), a class of no known vtable)
+                r.classes = (cols[1] != "-").then(|| cols[1].split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty()).collect());
             }
             "param" | "result" | "hookresult" if cols.len() >= 3 => {
                 let Some(r) = raws.last_mut() else { return Err(format!("the scan: {line}")) };
@@ -406,9 +407,14 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
                     continue;
                 }
             };
-            let classes: Vec<(String, u64)> = r.classes.clone().unwrap_or_default().into_iter().map(|c| (c, 0)).collect();
-            if classes.is_empty() {
+            let Some(classes) = r.classes.clone() else {
                 errs.push(format!("{what}: a GUEST_VIRTUAL of a class without GUEST_CLASS: name the game vtable the class mirrors"));
+                continue;
+            };
+            let classes: Vec<(String, u64)> = classes.into_iter().map(|c| (c, 0)).collect();
+            // (GUEST_CLASS(): no vtable known, nothing checks the slot; only a plain GUEST_VIRTUAL, which needs none)
+            if classes.is_empty() && default.is_some() {
+                errs.push(format!("{what}: a GUEST_VIRTUAL_DEFAULT or GUEST_VIRTUAL_IS of a class of GUEST_CLASS(): name the game vtable that holds {}", default.as_ref().unwrap().0));
                 continue;
             }
             if let Some(c) = classes.iter().find(|c| !is_label(&c.0)) {
@@ -641,7 +647,7 @@ pub fn body(d: &Decl) -> String {
             Some(v) => format!(
                 "slot {:#x} of {}{}",
                 v.slot,
-                v.classes.iter().map(|c| c.0.as_str()).collect::<Vec<_>>().join(", "),
+                if v.classes.is_empty() { "a class of no known vtable (GUEST_CLASS(), unchecked)".to_string() } else { v.classes.iter().map(|c| c.0.as_str()).collect::<Vec<_>>().join(", ") },
                 v.default.as_ref().map_or(String::new(), |x| format!(" ({} by default: {})", x.0, x.2))
             ),
             None => d.label.clone(),
@@ -886,6 +892,10 @@ pub fn inventory(decls: &[Decl]) -> String {
                 rows.push(("name".into(), l.clone(), *a, d));
             }
             Some(v) => {
+                // (a class of GUEST_CLASS(): one row of no vtable, -+0x<slot>, which nothing checks)
+                if v.classes.is_empty() {
+                    rows.push(("virtual".into(), format!("-+{:#x}", v.slot), 0, d));
+                }
                 for (l, a) in &v.classes {
                     rows.push(("virtual".into(), format!("{l}+{:#x}", v.slot), *a, d));
                 }
@@ -1314,6 +1324,17 @@ mod tests {
         assert!(err(&text.replace("\tconst\t", "\t-\t")).contains("not static or C++ virtual"));
         let mut missing = parse_scan(text, root).unwrap();
         assert!(resolve(&mut missing, None, Some(&read_labels("84c81020 vt_owner\n"))).unwrap_err().contains("no vtable vt_other in the vtable file"));
+        // (GUEST_CLASS(): a class of no known vtable, its slot called as any other's, one row that nothing checks)
+        let open = text.replace("class\tvt_owner, vt_other", "class\t");
+        let mut d = parse_scan(&open, root).unwrap();
+        resolve(&mut d, None, Some(&vt)).unwrap();
+        let b = body(&d[0]);
+        assert!(b.starts_with("// slot 0x100 of a class of no known vtable (GUEST_CLASS(), unchecked): x0, w1 -> x0"), "{b}");
+        assert!(b.contains("const uint64_t code = hrhost::VirtualCode(this, 0x100);") && b.contains("call.RunCode(code);"), "{b}");
+        let inv = inventory(&d);
+        assert!(inv.contains("virtual\t-+0x100\t0x00000000\tx0\tx0,w1\t0\tgsys::Owner::GetModel\t"), "{inv}");
+        assert_eq!(inv.matches("\nvirtual\t").count(), 1, "{inv}");
+        assert!(err(&open.replace("guest_virtual:0x100", "guest_virtual:0x100:owner_model_get:GetOwnModel")).contains("of a class of GUEST_CLASS()"));
         // (a class test: bool Name() const, the slot compared with the function)
         let is = "decl\thookshot.guest_virtual_is:0x18:owner_lock\tgsys::Owner::HasOwnLock\t/r/libs/include/a.h\t9\tconst\t0\t0\t0\nclass\tvt_owner\nresult\tbool\tint\t1\t1\t0\t0\n";
         let mut d = parse_scan(is, root).unwrap();

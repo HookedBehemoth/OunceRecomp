@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
 
 namespace agl::utl {
@@ -69,8 +70,17 @@ static_assert(sizeof(ParameterCurve) == 0x20);
 
 /// The header of a reflected parameter object: every value has an own byte (bit 0, kOwnParameterValue: the value is
 /// set in this object, else it is the `$parent`'s). The engine's virtual table at +0x0, the parent link at +0x10 (as
-/// ParameterNode's).
-struct ParameterObjHeader {
+/// ParameterNode's). The parameter classes' root has no table of its own in the image (each class inlines its test in
+/// its run-time cast): the class names the tables of the classes libs casts to
+struct GUEST_CLASS(vt_game_banc_param, vt_param_bake_light, vt_param_light_exposure, vt_param_scene_lights, vt_param_water_surface,
+                   vt_param_height_map, vt_param_foliage_stage, vt_param_render_size, vt_param_base_resolution,
+                   vt_param_resolution_modes, vt_param_resolution_set, vt_param_resolution_level, vt_param_lod) ParameterObjHeader {
+    /// The object as the class of the type object (a guarded static of the game's, only its table of virtual functions:
+    /// the cast compares its address), that class or one derived from it, else null (+0x0)
+    GUEST_VIRTUAL(0x0) const void* Cast(const void* pType) const;
+    /// A parameter object of the game's (a link's, a resource's)
+    static const ParameterObjHeader& Of(const void* pObject) { return *static_cast<const ParameterObjHeader*>(pObject); }
+
     const void* pVtable = nullptr;                   // +0x00
     u8 reserved08[8] = {};                           // +0x08
     u64 hasParent = 0;                               // +0x10

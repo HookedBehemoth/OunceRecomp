@@ -24,8 +24,9 @@ How each part works is in the [reference pages](docs/README.md).
 - Engine functions that are not ported are plain declared functions or virtual functions on the typed objects. In
   the game a declared function is the game's own when it is a `GUEST_CALL` declaration (its body generated:
   [the typed boundary](../docs/boundary.md)), or is defined by `hrhost/` or the executable itself; a
-  virtual function of a class that is not ported is called with `engine::CallVirtual`
-  (`include/engine/engine_Virtual.h`). In tests they bind to fakes.
+  virtual function of a class that is not ported is a `GUEST_VIRTUAL` member of the class's `GUEST_CLASS`, a call
+  through a code pointer a `GUEST_CODE` declaration (the untyped calls are banned, the same page). In tests they bind
+  to fakes.
 - Not allowed, and checked by `libs/tools/lint.py`: hook or delegate structs (`*Hooks`, `*Delegate`), AArch64
   arithmetic shims (`a64::`, `fcvtzs`, `frecpe` and similar), and raw guest addresses (`0x8xxxxxxx`).
 - System and standard library headers and containers are allowed. The library builds with `-fno-exceptions` and

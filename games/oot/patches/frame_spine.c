@@ -427,9 +427,6 @@ void frame_spine_init(void) {
     a.pObserverNothing = (void *)CODE_PTR(f_observer_nothing);
     a.pVfxNothingA = (void *)CODE_PTR(f_vfx_nothing_a);
     a.pVfxNothingB = (void *)CODE_PTR(f_vfx_nothing_b);
-    a.pNotBoundA = (void *)CODE_PTR(f_not_bound_a);
-    a.pNotBoundB = (void *)CODE_PTR(f_not_bound_b);
-    a.pNotBoundC = (void *)CODE_PTR(f_not_bound_c);
 #define ENGINE_ADDRESS(name) \
     if (!a.name) hos_fatal(NULL, "frame spine: engine::Addresses::%s is not filled (engine_CallList.h's row without its line here)", #name);
     ENGINE_ADDRESS_LIST(ENGINE_ADDRESS)

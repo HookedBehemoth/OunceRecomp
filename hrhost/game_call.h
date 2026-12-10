@@ -1,10 +1,8 @@
 #pragma once
-// A call through a game object's virtual function table from the module (CallVirtual), and of the host program
-// (CALL_HOST). A call of a game function by its label is a GUEST_CALL declaration (guest_call.h, docs/boundary.md)
+// A call of the host program from the module (CALL_HOST). A call of a game function is a GUEST_CALL declaration, of a
+// game object's virtual function a GUEST_VIRTUAL one, of a code pointer a GUEST_CODE one (guest_call.h, docs/boundary.md)
 
 #include <cstdint>
-#include <cstring>
-#include <type_traits>
 
 #include "engine/engine_Calls.h"
 #include "hr_host.h"
@@ -22,68 +20,6 @@ HR_HOST_EXE_IMPORTS(HR_HOST_IMPORT_)
 #undef HR_HOST_IMPORT_
 
 namespace hrhost {
-
-namespace detail {
-/// The registers of a call, filled in the order of the arguments: whole numbers and pointers, and numbers with a fraction
-class CallArgs {
-public:
-    template <typename T>
-    void Add(T value) {
-        static_assert(std::is_scalar_v<T>, "a value the calling convention splits or copies");
-        if constexpr (std::is_floating_point_v<T>) {
-            std::memcpy(m_Args.v[m_Fractions], &value, sizeof value);
-            m_Args.vs |= 1u << m_Fractions++;
-        } else {
-            if constexpr (std::is_pointer_v<T>) m_Args.x[m_Wholes] = reinterpret_cast<uint64_t>(value);
-            else if constexpr (sizeof(T) <= sizeof(uint32_t)) m_Args.x[m_Wholes] = static_cast<uint32_t>(value);
-            else m_Args.x[m_Wholes] = static_cast<uint64_t>(value);
-            m_Args.xs |= 1u << m_Wholes++;
-        }
-    }
-    const HosGuestArgs& Get() const { return m_Args; }
-
-private:
-    HosGuestArgs m_Args = {};
-    int m_Wholes = 0;
-    int m_Fractions = 0;
-};
-
-template <typename Result>
-Result GetResult(const HosGuestRet& ret) {
-    if constexpr (std::is_void_v<Result>) {
-        return;
-    } else if constexpr (std::is_same_v<Result, bool>) {
-        return (ret.x0 & 1) != 0;
-    } else if constexpr (std::is_floating_point_v<Result>) {
-        Result value;
-        std::memcpy(&value, ret.v[0], sizeof value);
-        return value;
-    } else if constexpr (std::is_pointer_v<Result>) {
-        return reinterpret_cast<Result>(ret.x0);
-    } else {
-        return static_cast<Result>(ret.x0);
-    }
-}
-template <typename Result, typename... Args>
-Result Run(const char* pName, uint64_t code, Args... values) {
-    static_assert((0 + ... + (std::is_floating_point_v<Args> ? 0 : 1)) <= 8 && (0 + ... + (std::is_floating_point_v<Args> ? 1 : 0)) <= 8,
-                  "an argument that does not fit the registers");
-    CallArgs args;
-    (args.Add(values), ...);
-    HosGuestRet ret;
-    hos_guest_fn(pName, 0, 0, code, &args.Get(), &ret);
-    return GetResult<Result>(ret);
-}
-}  // namespace detail
-
-/// Calls function `index` of the object's virtual function table, with the object first. The object's class decides which
-/// code runs: the count tells them apart. Nothing checks the registers
-template <typename Result, typename... Args>
-Result CallVirtual(const char* pName, usize index, const void* pObject, Args... values) {
-    const auto code = reinterpret_cast<uint64_t>(engine::GetVirtual(pObject, index));
-    CountCall(CallKind::Virtual, pName, code);
-    return detail::Run<Result>(pName, code, pObject, values...);
-}
 
 /// Calls a function of the host program itself (hr_host.h HR_HOST_EXE_IMPORTS): hr_host_<name>
 #define CALL_HOST(name, ...) (hrhost::CountCall(hrhost::CallKind::System, #name, 0), hr_host_##name(__VA_ARGS__))

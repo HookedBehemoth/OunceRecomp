@@ -5,7 +5,6 @@
 #include "agl/agl_OcclusionQuery.h"
 #include "agl/agl_RenderTarget.h"
 #include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_VfxDraw.h"
@@ -63,7 +62,6 @@ void DrawXluDepth(RenderPipeline& pipeline, RmViewRecord& view, const JobContext
 }  // namespace
 
 void ViewItemRenderer::DrawXluDecals(agl::DrawHolder& holder, u32 view, RenderPassConfig& config, const JobContext* pJob) const {
-    constexpr usize kVirtual_Draw = 0x10 / 8;
     constexpr u32 kTexture_RawDepth = 0x13;
     constexpr u32 kTexture_LinearDepth = 0x14;
     constexpr u32 kTexture_HalfLinearDepth = 0x15;
@@ -92,9 +90,9 @@ void ViewItemRenderer::DrawXluDecals(agl::DrawHolder& holder, u32 view, RenderPa
     DecalRenderer::Record& record = pDecalRenderer->pRecords[view < pDecalRenderer->recordCount ? view : 0u];
     for (s32 i = 0; i < decals.count; ++i) {
         if (pTexture != nullptr) record.depth.Show(*pTexture);
-        void* pItem = decals.ppItems[i];
+        XluDecalItem* pItem = decals.ppItems[i];
         if (pItem == nullptr) continue;
-        engine::CallVirtual<void>("xlu_decal_draw", kVirtual_Draw, pItem, &holder, view, &level.GetDepthTarget(), &record.depth, pDecalRenderer->level, handle, static_cast<u64>(handles));
+        pItem->Draw(holder, view, &level.GetDepthTarget(), &record.depth, pDecalRenderer->level, handle, handles);
     }
 }
 

@@ -7,7 +7,6 @@
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "engine/engine_Virtual.h"
 #include "engine/engine_FunctionObject.h"
 #include "gsys/gsys_GameLayer3D.h"
 #include "gsys/gsys_Env.h"
@@ -19,8 +18,6 @@
 namespace gsys {
 
 namespace {
-
-constexpr usize kEntryKindSlot = 0xd8 / 8;
 
 constexpr u8 Flag_Reduced = 1u << 3;   // of SunShadowTarget::flags750
 constexpr usize kReducedOffset = 0x758;   // of the reduced copy, in the target
@@ -159,10 +156,6 @@ void ShadowCascadeCallback::Invoke(ShadowCascadeArg* pArg) const {
     const u32 worker = engine::WorkerIndex();
     const ShadowPassSlot& slot = module.pPassSlots[worker < module.passSlotCount ? worker : 0u];
     CallPassJobs(*slot.pView, *reinterpret_cast<agl::DrawHolder*>(pArg->pHolder), static_cast<u32>(pArg->cascade + 1));
-}
-
-s32 ShadowEntryObject::GetKind() const {
-    return static_cast<s32>(engine::CallVirtual<u32>("shadow_entry_kind", kEntryKindSlot, this));
 }
 
 s32 ShadowEntryObject::GetBoundKind() { return *engine::pShadowEntryKind; }

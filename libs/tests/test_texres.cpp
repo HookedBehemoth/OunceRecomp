@@ -112,8 +112,6 @@ void ConstructHeapMover(HeapMover&, sead::Heap*, s32) {}
 void SetHeapMoverWork(HeapMover&, u64, u64) {}
 void DestroyHeapMover(HeapMover&) {}
 void CopyMovedBytes(u64 to, u64 from, u64 size) { std::memmove(reinterpret_cast<void*>(to), reinterpret_cast<const void*>(from), size); }
-void CallMoverCopier(void*, u64, u64, u64) {}
-s32 CallMoverComparator(void*, u64 first, u64 second) { return first < second ? -1 : first > second ? 1 : 0; }
 void DeleteObject(void*, u64) {}
 const void* GetCompactionThreadFunction() { return nullptr; }
 const void* GetReplaceThreadFunction() { return nullptr; }

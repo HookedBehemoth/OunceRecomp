@@ -53,9 +53,17 @@ struct FileDeviceListNode : ListNode {
 };
 static_assert(sizeof(FileDeviceListNode) == 0x20);
 
+/// sead::FileDevice, the file devices' root as the game made it (abstract: its other slots are pure): its run-time cast
+class GUEST_CLASS(vt_sead_file_device, vt_sead_nin_file_device, vt_sead_main_file_device, vt_sead_file_device_c) FileDeviceRoot {
+public:
+    /// The device as the class of the type object (a guarded static of the game's: the cast compares its address), that
+    /// class or one derived from it, else null (+0x0)
+    GUEST_VIRTUAL(0x0) void* Cast(const void* pType) const;
+};
+
 /// sead::FileDevice: its fields the engine's code reads; its virtual functions are the game's (the game's device
 /// classes: none derives from another as their tables show)
-class GUEST_CLASS(vt_sead_nin_file_device, vt_sead_main_file_device, vt_sead_file_device_c) FileDevice {
+class GUEST_CLASS(vt_sead_nin_file_device, vt_sead_main_file_device, vt_sead_file_device_c) FileDevice : public FileDeviceRoot {
 public:
     FileDevice() = delete;
 

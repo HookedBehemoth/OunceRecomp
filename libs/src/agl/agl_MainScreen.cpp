@@ -8,7 +8,6 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
 
 namespace agl {
 
@@ -150,13 +149,11 @@ private:
     }
 };
 
-/// The frame as the one that keeps the window's blit (the framework's run-time cast, its slot +0x0: it returns its object
-/// unchanged when it is of the type, a result the lift reads as not written, so no GUEST_VIRTUAL)
+/// The frame as the one that keeps the window's blit (the framework's run-time cast)
 DisplayFrame* CastToWindowOwner(DisplayFrame& frame) {
-    // The type's object is made at its first use
-    const void** pType = &engine::pWindowOwnerType;
-    if (*pType == nullptr) *pType = engine::pWindowOwnerTypeVtable + 2;
-    return engine::CallVirtual<DisplayFrame*>("runtime_cast", 0, &frame, pType);
+    // (the type object is made at its first use)
+    if (engine::pWindowOwnerType == nullptr) engine::MakeTypeObject(engine::pWindowOwnerType, engine::pWindowOwnerTypeVtable);
+    return static_cast<DisplayFrame*>(frame.Cast(&engine::pWindowOwnerType));
 }
 
 }  // namespace

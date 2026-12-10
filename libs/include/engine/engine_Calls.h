@@ -150,8 +150,13 @@ enum class TexturePlace : u32 {
 
 inline Addresses addresses;
 
-/// The code pointer `index` of an object's virtual function table
-inline void* GetVirtual(const void* pObject, usize index) { return (*static_cast<void* const* const*>(pObject))[index]; }
+/// A class's type object for the run-time casts (sead's RuntimeTypeInfo): a guarded static of the game's that is only
+/// its table of virtual functions, made here at its first use as the game's code makes it. Its address is the cast's
+/// argument (the casts compare it)
+inline const void* MakeTypeObject(const void*& type, const void* const* pTypeVtable) {
+    type = pTypeVtable + 2;
+    return &type;
+}
 
 /// Whether an object's virtual function table is the one at pTable
 inline bool HasVirtuals(const void* pObject, const void* pTable) { return *static_cast<const void* const*>(pObject) == pTable; }

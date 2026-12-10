@@ -491,7 +491,10 @@ impl Base {
             }
         }
         if !ps.virtual_slots.is_empty() || !ps.slot_holds.is_empty() {
-            let hooked: HashSet<u64> = self.img.hooks.iter().map(|h| h.addr).collect();
+            // (what no class owns, which counts for no derivation: an HLE'd entry, libc++abi's pure virtual stand-in)
+            let hooked: HashSet<u64> = self.img.hooks.iter().map(|h| h.addr)
+                .chain(self.labels.iter().filter(|(_, l)| l.as_str() == "std_cxa_pure_virtual").map(|(a, _)| *a))
+                .collect();
             let tables = self.image_vtables();
             // (a class test: the function in that slot of the class's vtable or of one derived from it)
             for (g, slot, held) in &ps.slot_holds {
@@ -796,6 +799,9 @@ mod tests {
         let none = HashSet::new();
         assert!(derives(&[1, 2, 4, 1], &[1, 2, 3], &none) && !derives(&[3, 4], &[1, 2, 3], &none) && !derives(&[1, 5, 6], &[1, 2, 3], &none));
         assert!(!derives(&[1, 2], &[1, 2, 3], &none));
+        // (an abstract class's: its pure virtual stand-ins in the same slots make no derivation)
+        let pure = HashSet::from([9]);
+        assert!(!derives(&[7, 8, 9, 9, 9], &[1, 2, 9, 9, 9], &pure) && derives(&[1, 2, 9, 9, 9], &[1, 2, 9, 9, 9], &pure));
         // (a class test: the slot of a derived vtable holds the function; another function in no vtable of the class)
         let is = |held: &str| format!("kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\nvirtual_is\tvt_v+0x10=t_held\t0x80003000\tw0\tx0\t0\tT::IsHeld\tbool() const\tt.h:2\nname\tt_held\t{held}\tw0\tx0\t0\tT::IsHeld\tbool() const\tt.h:2\n");
         let b = make(&is("0x80001030"));

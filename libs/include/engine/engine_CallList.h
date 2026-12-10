@@ -208,10 +208,7 @@
     ENGINE_ADDRESS(pCascadeJobCall) /* the sun shadow's: a cascade's jobs called */ \
     ENGINE_ADDRESS(pObserverNothing) /* function objects' functions that do nothing */ \
     ENGINE_ADDRESS(pVfxNothingA) \
-    ENGINE_ADDRESS(pVfxNothingB) \
-    ENGINE_ADDRESS(pNotBoundA) /* the empty function object classes' test */ \
-    ENGINE_ADDRESS(pNotBoundB) \
-    ENGINE_ADDRESS(pNotBoundC)
+    ENGINE_ADDRESS(pVfxNothingB)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_SLOT_LIST(ENGINE_SLOT) \

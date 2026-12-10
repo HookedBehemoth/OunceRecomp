@@ -803,6 +803,15 @@ static_assert(NN_OFFSETOF(DecalRenderer, pRecords) == 0x1c8);
 static_assert(NN_OFFSETOF(DecalRenderer, isOn) == 0x248);
 static_assert(NN_OFFSETOF(DecalRenderer, level) == 0x268);
 
+/// A decal of the translucent models' (an object of the game's: its class is not known, no vtable of the image is named,
+/// so nothing checks the slot)
+struct GUEST_CLASS() XluDecalItem {
+    /// Drawn into the view, on the depth (the depth target, its sampler, the depth level: 1 the half size one), the
+    /// sampler's table slot (-1: none) and the job's handles (+0x10)
+    GUEST_VIRTUAL(0x10) void Draw(agl::DrawHolder& holder, u32 view, agl::RenderTargetDepth* pDepthTarget, agl::TextureSamplerData* pDepth,
+                                  u32 level, s32 handle, u64 handles);
+};
+
 /// The decals drawn among the translucent models
 struct XluDecals {
     static constexpr u32 Flag_Off = 1u << 1;
@@ -813,7 +822,7 @@ struct XluDecals {
     u8 reserved1d4[0x208 - 0x1d4] = {};
     s32 count = 0;                                // +0x208
     u8 reserved20c[4] = {};
-    void* const* ppItems = nullptr;               // +0x210: objects of the game
+    XluDecalItem* const* ppItems = nullptr;       // +0x210: objects of the game
 };
 static_assert(NN_OFFSETOF(XluDecals, flags) == 0x1d0);
 static_assert(NN_OFFSETOF(XluDecals, count) == 0x208);

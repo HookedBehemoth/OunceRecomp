@@ -154,7 +154,6 @@ void hr_host_spine_env_block_write(void *pass, int32_t index);
 /* What hrhost/ calls in the executable: X(return type, name, (parameters), (arguments)) */
 #define HR_HOST_EXE_IMPORTS(X)                                                                                        \
     X(void, hr_host_log, (const char *line), (line))             /* one line to the run's log, from any thread */             \
-    X(void, hos_guest_fn, (const char *who, int own_sp, uint64_t sp, uint64_t fn, const struct HosGuestArgs *a, struct HosGuestRet *r), (who, own_sp, sp, fn, a, r))   /* a call through a vtable or a code pointer (game_call.h, game_system.cpp) */ \
     X(void, hos_guest_call, (const char *who, uint64_t fn, const struct HosGuestArgs *a, const void *stack, uint32_t stack_size, struct HosGuestRet *r), (who, fn, a, stack, stack_size, r))   /* a GUEST_CALL's (guest_call.h) */ \
     X(uint32_t, hr_host_is_bloom_wanted, (void), ())             /* the player's setting */                              \
     X(uint32_t, hr_host_is_depth_of_field_wanted, (void), ())    /* the same */                                          \

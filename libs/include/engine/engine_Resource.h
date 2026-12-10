@@ -70,6 +70,9 @@ struct GUEST_CLASS(vt_res_root, vt_res_binary, vt_res_binary_b, vt_res_pack) Res
     u8 unk14[0x20 - 0x14];
     UnitHeap* pHeap;       // +0x20: set while the resource is made or set up
 
+    /// The resource as the class of the type object (a guarded static of the game's: the cast compares its address),
+    /// that class or one derived from it, else null (+0x0; Resource::CastTo)
+    GUEST_VIRTUAL(0x0) void* Cast(const void* pType) const;
     /// Destroyed (deleted)
     GUEST_VIRTUAL(0x18) void Destroy();
     /// The alignment its file wants (the engine's classes: 4)
@@ -769,9 +772,14 @@ struct HeapPool {
 static_assert(offsetof(HeapPool, count) == 0x18);
 static_assert(offsetof(HeapPool, pObjects) == 0x20);
 
-/// A registered factory, whatever its class: its extension at +0x40. Its virtual functions are the game's
-struct Factory {
+/// A registered factory, whatever its class: its extension at +0x40. Its virtual functions are the game's (the
+/// factories' root: vt_res_factory)
+struct GUEST_CLASS(vt_res_factory) Factory {
     Factory() = delete;
+
+    /// The factory as the class of the type object (a guarded static of the game's: the cast compares its address), that
+    /// class or one derived from it, else null (+0x10; Factory::CastTo)
+    GUEST_VIRTUAL(0x10) const void* Cast(const void* pType) const;
 
     u8 unk00[0x40];
     sead::BufferedSafeString name;  // +0x40: the extension it makes resources of (no dot)

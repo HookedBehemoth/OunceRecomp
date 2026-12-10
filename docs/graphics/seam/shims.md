@@ -11,8 +11,8 @@ address in a game object's table and calls it, instead of writing `object.Draw()
 - **A table** is a class's list of virtual functions (vtable). **A hook** is our patch that runs in place of a game function.
   **A cast** asks an object whether it is of some class.
 - "Call list" in the kinds is what libs still calls in the game: the inventory
-  `games/oot/boundary.tsv` (`GUEST_CALL`) and `libs/include/engine/engine_CallList.h` (functions), the names given to
-  `engine::CallVirtual` (virtual functions), and the executable's functions in `hrhost/hr_host.h`
+  `games/oot/boundary.tsv` (`GUEST_CALL`, `GUEST_VIRTUAL`: functions, virtual functions) and
+  `libs/include/engine/engine_CallList.h` (functions), and the executable's functions in `hrhost/hr_host.h`
   (`HR_HOST_EXE_IMPORTS`, system).
 - Most trees can become plain C++. Three need a table the game can call: layers, models and the environment. The 2D user
   interface needs one only at its edge.
@@ -152,7 +152,7 @@ projections (the six outside classes keep a table); H the query classes; E the f
 plain classes, if the game's callers use ours.
 
 At the end: casts to game parameter classes (they go only if game objects reach libs as plain values); delegates and
-listeners (when nobody else registers one; not planned); `GetVirtual`, `IsEngineObject` and the call list itself.
+listeners (when nobody else registers one; not planned); `IsEngineObject` and the call list itself.
 
 ## What was not determined
 

@@ -5,6 +5,7 @@
 #include "agl/agl_TextureFormat.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/types.h"
+#include "sead/sead_Framework.h"
 
 // agl's render targets as OoT's code reads them (a target's texture is an agl::TextureData, agl_DynamicTextureAllocator.h):
 //  - RenderTargetColor / RenderTargetDepth (draw_set_render_targets): the target's texture id at +0x70, the
@@ -92,7 +93,7 @@ public:
 using TargetData = RenderTargetDepth;
 
 /// agl's render buffer (a sead frame buffer), or the window's frame buffer of sead (the frame's, DisplayFrame)
-class GUEST_CLASS(vt_render_buffer, vt_window_frame_buffer) RenderBuffer {
+class GUEST_CLASS(vt_render_buffer, vt_window_frame_buffer) RenderBuffer : public sead::FrameBuffer {
 public:
     static constexpr s32 ColorTargetCount = 8;
 

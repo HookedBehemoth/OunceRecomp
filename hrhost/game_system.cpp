@@ -1,6 +1,5 @@
 // The operating system, the settings and the renderer, as the host program gives them (engine_System.h)
 #include "engine/engine_System.h"
-#include "engine/engine_Virtual.h"
 #include "engine/engine_Waits.h"
 #include "game_call.h"
 #include "nn/os/os_Thread.h"
@@ -60,20 +59,5 @@ void WaitForChange(std::atomic_ref<u64> value, u64& place, u64 seen) {
 
 void WakeWaiters(std::atomic_ref<u64>, u64& place) { AtomicNotifyAll(&place); }
 
-CodeResult RunCode(const char* pName, const void* pCode, const CodeRegisters& registers) {
-    const auto code = reinterpret_cast<uint64_t>(pCode);
-    hrhost::CountCall(hrhost::CallKind::Virtual, pName, code);
-    HosGuestArgs args = {};
-    std::memcpy(args.x, registers.wholes, sizeof registers.wholes);
-    for (u32 i = 0; i < registers.fractionCount; ++i) std::memcpy(args.v[i], &registers.fractions[i], sizeof registers.fractions[i]);
-    args.xs = (1u << registers.wholeCount) - 1;
-    args.vs = (1u << registers.fractionCount) - 1;
-    HosGuestRet ret;
-    hos_guest_fn(pName, 0, 0, code, &args, &ret);
-    CodeResult result;
-    result.whole = ret.x0;
-    std::memcpy(&result.fraction, ret.v[0], sizeof result.fraction);
-    return result;
-}
 
 }  // namespace engine

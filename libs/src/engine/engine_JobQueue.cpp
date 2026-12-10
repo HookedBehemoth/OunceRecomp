@@ -241,17 +241,8 @@ void JobQueue::TakeJob(Job** ppJob, const JobThread* pThread) {
         for (s32 i = slots.mSize - 1; i >= 0; --i) {
             JobSlot& slot = slots[i];
             if ((slot.flags & JobSlot::Flag_Held) != 0 || slot.pHead == nullptr) continue;
+            // (the slot's first: the game's queues have no picker, pPicker)
             Job* pJob = slot.pHead;
-            if (pPicker != nullptr) {
-                // the slot's jobs: up to the first of the nearest lower priority with jobs, else the list's end
-                Job* pEnd = nullptr;
-                for (s32 lower = i - 1; lower >= 0 && pEnd == nullptr; --lower) pEnd = slots[lower].pHead;
-                if (pEnd == nullptr) pEnd = queued.itemOf(&queued.head);
-                const JobCursor first = {pJob, queued.offset};
-                const JobCursor end = {pEnd, queued.offset};
-                pJob = pPicker->Pick({slot.pHead->priority, &first, &end});
-                if (pJob == nullptr) continue;
-            }
             if (queued.count == 0 && !isBusy) break;
             if (pJob->priority < nextThreshold) return;
 

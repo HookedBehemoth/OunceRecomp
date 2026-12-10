@@ -9,8 +9,6 @@
 #include "game_functions.h"
 #include "hr_host.h"
 
-using hrhost::CallVirtual;
-
 namespace agl {
 
 // ---- agl_TextureData.h ----
@@ -26,11 +24,6 @@ void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory) {
 }
 void FinalizePoolContext(TexturePoolContext& pool) { hrhost::guest::FinalizeMemoryPool(pool.aglPool); }
 void DestroyPoolContext(TexturePoolContext& pool) { hrhost::guest::DestroyMemoryPool(pool.aglPool); }
-// (the movers' objects: their class is not known, no game code stores them, so nothing names their tables)
-void CallMoverCopier(void* pCopier, u64 to, u64 from, u64 size) { CallVirtual<void>("texheap_mover_copy", 0, pCopier, to, from, size); }
-s32 CallMoverComparator(void* pComparator, u64 first, u64 second) {
-    return CallVirtual<s32>("texheap_mover_compare", 0, pComparator, first, second);
-}
 const void* GetCompactionThreadFunction() { return reinterpret_cast<const void*>(&f_texheap_compaction_thread); }
 const void* GetReplaceThreadFunction() { return reinterpret_cast<const void*>(&f_texdata_replace_thread); }
 const void* GetRetryThreadFunction() { return reinterpret_cast<const void*>(&f_texres_retry_thread); }

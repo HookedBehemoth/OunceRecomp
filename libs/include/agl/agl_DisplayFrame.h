@@ -5,6 +5,7 @@
 #include "engine/engine_Boundary.h"
 #include "agl/agl_WindowBlit.h"
 #include "nn/types.h"
+#include "sead/sead_Framework.h"
 #include "sead/sead_Thread.h"
 
 namespace agl {
@@ -21,7 +22,7 @@ struct GUEST_CLASS(vt_frame_submit_delegate) FrameSubmitter {
 };
 
 /// The frame's draw/present/wait controller (the class at the game's frame vtable: sead's game framework)
-struct GUEST_CLASS(vt_display_frame) DisplayFrame {
+struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::Framework {
     enum class PresentMode : u32 {
         None = 0,
         Window = 2,
@@ -51,7 +52,7 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame {
 
     void* pVtable = nullptr;                                // +0x000
     u8 reserved008[0x040 - 0x008] = {};
-    void* pDrawTree = nullptr;                              // +0x040: cast to its root by its slot +0x0 (sead's run-time cast)
+    sead::TaskBase* pDrawTree = nullptr;                    // +0x040: cast to its root task (sead's run-time cast)
     u8 reserved048[0x050 - 0x048] = {};
     PresentMode presentMode = PresentMode::None;            // +0x050
     u8 reserved054[0x080 - 0x054] = {};

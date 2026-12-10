@@ -10,6 +10,8 @@
 #include "gsys/gsys_ShadingRateImage.h"
 #include "gsys/gsys_JobRecord.h"
 #include "agl/agl_CubeMap.h"
+#include "agl/agl_Parameter.h"
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_LightExposure.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_ScenePhaseParts.h"
@@ -20,7 +22,6 @@
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
-#include "engine/engine_Virtual.h"
 
 // The scene's passes of Phase_Lights (pass_scene_pipeline)
 
@@ -269,17 +270,14 @@ void ColorCopyPass::DrawSky(const ColorCopyEvent& event) {
 
 /// The value of the settings, of the first of the chain that has its own
 f32 ColorCopyPass::GetShadowValue() const {
-    constexpr usize kVtableHeader = 0x10;
     const SettingsNode* pNode = pSettings->pNode;
     for (;;) {
         if ((pNode->flags & 1) != 0 || pNode->pParent == nullptr || pNode->pLink == nullptr || pNode->pLink->id != pNode->linkId ||
             pNode->pLink->pTarget == nullptr) {
             return pNode->value;
         }
-        // (the class's type object is made at its first use; it is only its table of virtual functions)
-        engine::pSettingsType = engine::pSettingsTypeVtable + 2;
-        void* pTarget = pNode->pLink->pTarget;
-        const void* pNext = engine::CallVirtual<void*>("settings_cast", 0, pTarget, &engine::pSettingsType);
+        const void* pNext = agl::utl::ParameterObjHeader::Of(pNode->pLink->pTarget)
+                                .Cast(engine::MakeTypeObject(engine::pSettingsType, engine::pSettingsTypeVtable));
         if (pNext == nullptr) return pNode->value;
         pNode = static_cast<const SettingsNode*>(pNext);
     }

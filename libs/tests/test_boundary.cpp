@@ -317,6 +317,20 @@ int main() {
         locking[3] = reinterpret_cast<u64>(&f_test_default);
         NN_TEST_CHECK(owner.HasOwnLock());
     }
+    // a class of no known vtable (GUEST_CLASS()): the same calls of the object's own slots
+    {
+        const u64 table[5] = {0, 0x2222000, 0, 0, 0x4444000};
+        Stranger stranger;
+        stranger.pVtable = table;
+        Reset();
+        int holder = 0;
+        stranger.Draw(&holder, 3, 0.5f);
+        NN_TEST_CHECK(g_Fn == 0x2222000 && g_Args.x[0] == reinterpret_cast<u64>(&stranger) && g_Args.x[1] == reinterpret_cast<u64>(&holder));
+        NN_TEST_CHECK(g_Args.x[2] == 3 && S(0) == 0.5f && std::strcmp(g_pWho, "boundary_test::Stranger::Draw") == 0);
+        Reset();
+        g_Ret.x0 = static_cast<u64>(-2);
+        NN_TEST_CHECK(stranger.Count() == -2 && g_Fn == 0x4444000 && g_Args.x[0] == reinterpret_cast<u64>(&stranger) && !X(1));
+    }
     // a call through a code pointer: the code is the call's, the arguments from x0 and v0
     Reset();
     SetD(0, 2.25);

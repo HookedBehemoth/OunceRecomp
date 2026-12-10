@@ -2407,7 +2407,10 @@
 835c2370 cull_cascade_mask_box            # hr/port/ccs_cascade_mask.h: (s0 1.0, R, K+0xae0, box, a4) the cascade bits 5..8 of R+0x10 for an AABB (member pointer S+0x1c0, default 0x83565d60 inlined)
 835c2550 cull_cascade_mask_instance       # hr/port/ccs_cascade_mask.h: (s0 size, R, K+0xae0, sphere) the per-view instance cull's cascade bits (no member pointer; bit in b[m38+0x2c] and limit < size)
 835c3140 draw_context_geometry_mode_set  # hr/port/render/geometry_mode_set.h: (ctx, SR) SR+0x69e into ctx+0x3b and SetGeometryProcessingMode when it changed; ctx flag 0x4000 = (mode == 1)
+835c3bb0 sead_delegate_dummy_is_no_dummy_a # libs/include/engine/engine_FunctionObject.h: a dummy delegate class's isNoDummy (vtable +0x10, vt_delegate_dummy_a): false; pass_key_draw compares a slot with it
+835c3be0 sead_delegate_dummy_is_no_dummy_c # libs/include/engine/engine_FunctionObject.h: a dummy delegate class's isNoDummy (vtable +0x10, vt_delegate_dummy_c): false
 835c3d30 record_heap_sort                 # hr/port/render/draw_queue_build.h: (records, n) heap sort of record pointers, ascending by the u64 sort key (draw queue sort modes 2..4)
+83604070 sead_delegate_dummy_is_no_dummy_b # libs/include/engine/engine_FunctionObject.h: a dummy delegate class's isNoDummy (vtable +0x10, vt_delegate_dummy_b): false
 83607630 shape_item_sphere_get            # libs/docs/gsys-culling.md: the shape items' vfunc +0x40: rec = [[model+0x100] + h18*0x70 + 0x38]
 83607670 shape_item_part_box_get          # libs/docs/gsys-culling.md: shape items' vfunc +0x38: part p's box from [entry+0x40]; false when null
 83607730 occl_gating_b                    # work/assets/native/engine-jobs.md

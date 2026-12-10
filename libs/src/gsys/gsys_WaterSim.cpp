@@ -1,8 +1,8 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordSampler.h"
+#include "agl/agl_Parameter.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_SurfaceVfx.h"
@@ -45,14 +45,11 @@ const FrameTimer::CoreRecord* GetThreadRecord(const FrameTimer& timer) {
 
 /// The parameters of the first of the chain that has its own number of steps
 s32 GetSubStep(const WaterSurfaceParam& first) {
-    constexpr usize kVtableHeader = 0x10;
     const WaterSurfaceParam* pParam = &first;
     while ((pParam->ownSubStep & 1) == 0 && pParam->hasParent != 0 && pParam->pParentLink != nullptr &&
            pParam->pParentLink->generation == pParam->linkGeneration && pParam->pParentLink->pObject != nullptr) {
-        // (the class's type object is made at its first use; it is only its table of virtual functions)
-        engine::pWaterSurfaceType = engine::pSettingsTypeVtable + 2;
-        void* pObject = const_cast<void*>(static_cast<const void*>(pParam->pParentLink->pObject));
-        const void* pNext = engine::CallVirtual<void*>("settings_cast", 0, pObject, &engine::pWaterSurfaceType);
+        const void* pNext = agl::utl::ParameterObjHeader::Of(pParam->pParentLink->pObject)
+                                .Cast(engine::MakeTypeObject(engine::pWaterSurfaceType, engine::pSettingsTypeVtable));
         if (pNext == nullptr) break;
         pParam = static_cast<const WaterSurfaceParam*>(pNext);
     }

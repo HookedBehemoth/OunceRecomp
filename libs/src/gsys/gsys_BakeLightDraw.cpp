@@ -7,8 +7,8 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_TextureSampling.h"
 #include "agl/agl_UniformRing.h"
+#include "agl/agl_Parameter.h"
 #include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_Env.h"
 
@@ -217,10 +217,8 @@ private:
 
 const BakeLightParam* BakeLightParam::GetParent() const {
     if (pParent == nullptr || pLink == nullptr || pLink->id != linkId || pLink->pTarget == nullptr) return nullptr;
-    // (the class's type object is made at its first use; it is only its table of virtual functions)
-    engine::pBakeLightParamType = engine::pSettingsTypeVtable + 2;
-    void* pTarget = pLink->pTarget;
-    return static_cast<const BakeLightParam*>(engine::CallVirtual<void*>("settings_cast", 0, pTarget, &engine::pBakeLightParamType));
+    return static_cast<const BakeLightParam*>(
+        agl::utl::ParameterObjHeader::Of(pLink->pTarget).Cast(engine::MakeTypeObject(engine::pBakeLightParamType, engine::pSettingsTypeVtable)));
 }
 
 f32 BakeLightParam::Get(f32 BakeLightParam::*pValue, u8 BakeLightParam::*pFlags) const {

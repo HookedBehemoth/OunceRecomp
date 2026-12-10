@@ -1,12 +1,11 @@
 // The engine's resource system: its entry points that are libs code (games/oot/patches/resource.c) and what libs
-// still asks of the game here: the class checks against the engine's guarded class descriptions, the job groups'
-// functions libs has no port of, and a queue's job picker;
+// still asks of the game here: the class checks against the engine's guarded class descriptions and the job groups'
+// functions libs has no port of;
 // work/handover/asset-loading.md
 #include "engine/engine_Resource.h"
-#include "engine/engine_Virtual.h"
-#include "game_call.h"
 #include "game_functions.h"
 #include "hr_host.h"
+#include "image_symbols.h"
 #include "sead/sead_FileDevice.h"
 #include "sead/sead_Heap.h"
 #include "sead/sead_SafeString.h"
@@ -26,10 +25,8 @@ const u64* GetClassDescription(u64& description, u64& guard, const uint8_t* pVir
     return &description;
 }
 
-// The class checks (the engine's checkDerivedRuntimeTypeInfo: the object itself or null), which the boundary cannot
-// declare: they return the object in the register it came in (no result written on that path)
-constexpr usize kVirtual_ResourceCast = 0, kVirtual_HeapCast = 0x10 / 8, kVirtual_FactoryCast = 0x10 / 8;
-constexpr usize kVirtual_DeviceCast = 0, kVirtual_JobCast = 0;
+// (the class checks: each root's run-time cast, Resource::Cast, sead::HeapRoot::Cast, Factory::Cast,
+// sead::FileDevice::Cast, Job::Cast, the object itself or null)
 
 /// The game's function's code (what a group holds, compared before libs runs its port)
 engine::GuestCode CodeOf(void (*pFunction)(struct GuestContext*)) {
@@ -42,36 +39,36 @@ namespace engine::res {
 
 BinaryResource* CastUnitResource(Resource* pResource) {
     const u64* pClass = GetClassDescription(g_unit_resource_class, g_unit_resource_class_guard, g_pack_resource_class_virtuals);
-    return engine::CallVirtual<BinaryResource*>("unit_resource_cast", kVirtual_ResourceCast, pResource, pClass);
+    return static_cast<BinaryResource*>(pResource->Cast(pClass));
 }
 BinaryResource* CastBinaryResource(Resource* pResource) {
     const u64* pClass = GetClassDescription(g_binary_resource_class, g_binary_resource_class_guard, g_binary_resource_class_virtuals);
-    return engine::CallVirtual<BinaryResource*>("binary_file_resource_cast", kVirtual_ResourceCast, pResource, pClass);
+    return static_cast<BinaryResource*>(pResource->Cast(pClass));
 }
 PagedHeap* CastPagedHeap(sead::Heap* pHeap) {
     const u64* pClass = GetClassDescription(g_paged_heap_class, g_paged_heap_class_guard, g_paged_heap_class_virtuals);
-    return engine::CallVirtual<PagedHeap*>("paged_heap_cast", kVirtual_HeapCast, pHeap, pClass);
+    return static_cast<PagedHeap*>(pHeap->Cast(pClass));
 }
 PagedHeap* CastSourcePagedHeap(sead::Heap* pHeap) {
     const u64* pClass = GetClassDescription(g_source_paged_heap_class, g_source_paged_heap_class_guard, g_paged_heap_class_virtuals);
-    return engine::CallVirtual<PagedHeap*>("source_paged_heap_cast", kVirtual_HeapCast, pHeap, pClass);
+    return static_cast<PagedHeap*>(pHeap->Cast(pClass));
 }
 const ResourceFactory* CastFactory(const Factory* pFactory) {
     const u64* pClass = GetClassDescription(g_resource_factory_class, g_resource_factory_class_guard, g_resource_factory_class_virtuals);
-    return engine::CallVirtual<const ResourceFactory*>("resource_factory_cast", kVirtual_FactoryCast, const_cast<Factory*>(pFactory), pClass);
+    return static_cast<const ResourceFactory*>(pFactory->Cast(pClass));
 }
 PackResource* CastPackResource(Resource* pResource) {
     const u64* pClass = GetClassDescription(g_pack_resource_class, g_pack_resource_class_guard, g_pack_resource_class_virtuals);
-    return engine::CallVirtual<PackResource*>("pack_resource_cast", kVirtual_ResourceCast, pResource, pClass);
+    return static_cast<PackResource*>(pResource->Cast(pClass));
 }
 bool IsUnk80Marked(sead::FileDevice* pDevice) {
     const u64* pClass = GetClassDescription(g_unit_mark_class, g_unit_mark_class_guard, g_unit_mark_class_virtuals);
-    return engine::CallVirtual<sead::FileDevice*>("resource_unit_mark_cast", kVirtual_DeviceCast, pDevice, pClass) != nullptr;
+    return pDevice->Cast(pClass) != nullptr;
 }
 sead::Heap* CastSourceHeap(sead::Heap* pHeap) {
     const u64* pClass = GetClassDescription(g_source_heap_class, g_source_heap_class_guard, g_source_heap_class_virtuals);
     if (pHeap == nullptr) return nullptr;
-    return engine::CallVirtual<sead::Heap*>("source_heap_cast", kVirtual_HeapCast, pHeap, pClass);
+    return static_cast<sead::Heap*>(pHeap->Cast(pClass));
 }
 
 }  // namespace engine::res
@@ -80,7 +77,7 @@ namespace engine {
 
 PoolJob* CastPoolJob(Job* pJob) {
     const u64* pClass = GetClassDescription(g_pool_job_class, g_pool_job_class_guard, g_pool_job_class_virtuals);
-    return engine::CallVirtual<PoolJob*>("pool_job_cast", kVirtual_JobCast, pJob, pClass);
+    return static_cast<PoolJob*>(pJob->Cast(pClass));
 }
 bool CallJobGroupFunction(GuestCode function, JobRunMessage::Info& info) {
     if (function == CodeOf(f_resource_count_ring_drain)) return res::s_pResourceMgr->DrainCountRing(info);
@@ -100,7 +97,6 @@ bool CallJobGroupMember(GuestCode function, void* pObject, JobRunMessage::Info& 
     }
     return RunGroupMember(function, pObject, info);
 }
-Job* JobPicker::Pick(const JobPickArg& arg) { return engine::CallVirtual<Job*>("job_picker_pick", 0, this, &arg); }
 
 }  // namespace engine
 

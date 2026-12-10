@@ -268,7 +268,8 @@ static_assert(NN_OFFSETOF(LayerDisplay, flags) == 0x7d0);
 static_assert(NN_OFFSETOF(LayerDisplay, sortedCount) == 0x828);
 static_assert(NN_OFFSETOF(LayerDisplay, ppSorted) == 0x830);
 
-struct Layer {
+/// A layer (agl::lyr::Layer, the layers' root: vt_layer; the 3D layer's vt_layer_3d)
+struct GUEST_CLASS(vt_layer, vt_layer_3d) Layer {
     static constexpr u16 Flag88_Unk2 = 1u << 2;
     static constexpr u16 Flag88_Sorted = 1u << 10;
     static constexpr u16 Flag88_Unk15 = 1u << 15;
@@ -281,6 +282,10 @@ struct Layer {
     static constexpr u16 Flag884_FreePauseTexture = 1u << 3;
     static constexpr u16 Flag884_PauseOnce = 1u << 2 | 1u << 3;          // asked for anew each time
     static constexpr u16 Flag884_StartTexture = 1u << 4;
+
+    /// The layer as the class of the type object (a guarded static of the game's: the cast compares its address), that
+    /// class or one derived from it, else null (+0x10)
+    GUEST_VIRTUAL(0x10) void* Cast(const void* pType) const;
 
     void* const* pVirtuals = nullptr;                // +0x000
     u8 reserved008[0x50 - 8] = {};

@@ -10,7 +10,6 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/os/os_Mutex.h"
-#include "engine/engine_Virtual.h"
 #include "engine/engine_SettingsParam.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_BakeStream.h"
@@ -27,6 +26,7 @@
 #include "gsys/gsys_ViewCameraHolder.h"
 #include "gsys/gsys_ViewSteps.h"
 #include "gsys/gsys_Water.h"
+#include "sead/sead_Camera.h"
 #include "sead/sead_Projection.h"
 
 extern "C" gsys::LightCamera hr_pEmptyViewCamera;
@@ -143,22 +143,15 @@ struct FrameTimer {
 };
 static_assert(NN_OFFSETOF(FrameTimer, step) == 0x10);
 
-/// The object as a class, null: it is not one
-void* Cast(void* pObject, const void*& type, const void* const* pTypeVtable, usize virtualIndex) {
-    if (pObject == nullptr) return nullptr;
-    // (a type object is made at its first use; it is only its table of virtual functions)
-    type = pTypeVtable + 2;
-    return engine::CallVirtual<void*>("settings_cast", virtualIndex, pObject, &type);
-}
-
+/// The layer of the view as a 3D layer, null: it is not one
 ViewCameraHolder* GetLayer3D(const PipelineSlot& slot, u32 view) {
-    constexpr usize kVirtual_LayerCast = 2;
     if (slot.pPipeline == nullptr) return nullptr;
     const s32 layer = slot.pLayers[view < slot.layerCount ? view : 0];
     if (layer == PipelineSlot::NoLayer) return nullptr;
     const auto& layers = *static_cast<const DisplayLayers*>(hr_pDisplayRenderer);
-    void* pLayer = layers.ppLayers[static_cast<u32>(layer) < layers.count ? layer : 0];
-    return static_cast<ViewCameraHolder*>(Cast(pLayer, engine::pLayer3DType, engine::pLayer3DTypeVtable, kVirtual_LayerCast));
+    const auto* pLayer = static_cast<const agl::lyr::Layer*>(layers.ppLayers[static_cast<u32>(layer) < layers.count ? layer : 0]);
+    if (pLayer == nullptr) return nullptr;
+    return static_cast<ViewCameraHolder*>(pLayer->Cast(engine::MakeTypeObject(engine::pLayer3DType, engine::pLayer3DTypeVtable)));
 }
 
 /// What a view's item holds of its layer
@@ -170,18 +163,22 @@ struct ItemCameras {
 
 /// The layer's camera and projection (the attachment's when it has one in use) as the classes the scene needs
 ItemCameras FindCameras(ViewCameraHolder* pHolder) {
-    constexpr usize kVirtual_Cast = 0;
     ItemCameras cameras;
     cameras.pHolder = pHolder;
     const ViewCameraAttachment* pAttachment = pHolder->GetUsedAttachment();
-    void* pCamera = pAttachment != nullptr ? const_cast<void*>(static_cast<const void*>(&pAttachment->GetCamera()))
-                    : pHolder->pCamera != nullptr ? const_cast<void*>(static_cast<const void*>(pHolder->pCamera))
-                                                  : engine::pDefaultCamera;
-    void* pProjection = pAttachment != nullptr ? static_cast<void*>(pAttachment->pProjection)
-                        : pHolder->pProjection != nullptr ? static_cast<void*>(pHolder->pProjection)
-                                                          : engine::pDefaultProjection;
-    cameras.pCamera = Cast(pCamera, engine::pCubeQueryType, engine::pCubeQueryTypeVtable, kVirtual_Cast);
-    cameras.pProjection = Cast(pProjection, engine::pPerspectiveType, engine::pPerspectiveTypeVtable, kVirtual_Cast);
+    const void* pCamera = pAttachment != nullptr ? static_cast<const void*>(&pAttachment->GetCamera())
+                          : pHolder->pCamera != nullptr ? static_cast<const void*>(pHolder->pCamera)
+                                                        : engine::pDefaultCamera;
+    const void* pProjection = pAttachment != nullptr ? static_cast<const void*>(pAttachment->pProjection)
+                              : pHolder->pProjection != nullptr ? static_cast<const void*>(pHolder->pProjection)
+                                                                : engine::pDefaultProjection;
+    // (the game's camera and projection, each as the class the scene needs: the look-at camera, the perspective projection)
+    if (pCamera != nullptr)
+        cameras.pCamera = static_cast<const sead::CameraRoot*>(pCamera)->Cast(engine::MakeTypeObject(engine::pCubeQueryType, engine::pCubeQueryTypeVtable));
+    if (pProjection != nullptr) {
+        cameras.pProjection = static_cast<const sead::ProjectionRoot*>(pProjection)->Cast(
+            engine::MakeTypeObject(engine::pPerspectiveType, engine::pPerspectiveTypeVtable));
+    }
     return cameras;
 }
 

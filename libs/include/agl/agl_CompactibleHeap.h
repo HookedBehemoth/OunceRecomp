@@ -136,6 +136,13 @@ static_assert(NN_OFFSETOF(HeapMoveJob, owner) == 0x30);
 static_assert(NN_OFFSETOF(HeapMoveJob, mutex) == 0x50);
 static_assert(sizeof(HeapMoveJob) == 0x70);
 
+/// What orders a compaction's moves (a mover's own; the tera manager's movers have one)
+struct GUEST_CLASS(vt_tera_move_comparator) HeapMoveComparator {
+    /// Which of two moves goes first, by their copies in the work area (as a heapsort's comparison: negative, 0 or
+    /// positive) (+0x0)
+    GUEST_VIRTUAL(0x0) s32 Compare(u64 firstWork, u64 secondWork) const;
+};
+
 /// The compaction's mover: its jobs, the moves made, and the work area the moves copy through
 struct HeapMover {
     nn::os::MutexType mutex;            // +0x00
@@ -146,13 +153,13 @@ struct HeapMover {
     s32 jobCount;                       // +0x50
     u32 unk54;
     sead::PtrArray<void> sortBuffer;    // +0x58
-    void* pComparator;                  // +0x68: an engine object (its first virtual function compares two jobs' work
-                                        //  addresses); with one, the moves are placed in its order
+    HeapMoveComparator* pComparator;    // +0x68: with one, the moves are placed in its order (the tera manager's movers
+                                        //  have one, agl_memory_pool_create_b; the texture heap's has none)
     sead::PtrArray<HeapMoveRecord> records;   // +0x70
     HeapMoveRecord* pFreeRecords;       // +0x80
     HeapMoveRecord* pRecordStorage;     // +0x88
-    void* pCopier;                      // +0x90: an engine object (its first virtual function copies: to, from, size);
-                                        //  none: the movers copy themselves
+    void* pCopier;                      // +0x90: a copier of the moved bytes: none (no code of the game's sets one; the
+                                        //  movers' constructor leaves it), so the movers copy themselves
     u64 workAddress;                    // +0x98
     u32 workSize;                       // +0xa0
     u8 unkA4;                           // +0xa4: bit 0: a started compaction's records ready at once
@@ -356,9 +363,6 @@ struct CompactibleHeapLayout {
 /// The host's copy of a moved block's bytes (the movers' memcpy): the bytes at to end up those at from, exactly; the host
 /// may leave pages that were never written unbacked instead of copying their zeros (games/oot/patches/texdata.c)
 void CopyMovedBytes(u64 to, u64 from, u64 size);
-/// The mover's engine objects, called through their tables (hrhost)
-void CallMoverCopier(void* pCopier, u64 to, u64 from, u64 size);
-s32 CallMoverComparator(void* pComparator, u64 first, u64 second);
 
 /// The heap's virtual function tables: the compactible heap's, and its base's (left when it is destroyed)
 __attribute__((weak)) extern const u8 s_CompactibleHeapVirtuals[];

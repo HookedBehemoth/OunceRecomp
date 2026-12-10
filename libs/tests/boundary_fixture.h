@@ -50,6 +50,14 @@ struct GUEST_CLASS(vt_test_owner) Owner {
     u32 locks = 0;
 };
 
+// A game class of no known vtable (GUEST_CLASS(), unchecked): its virtual functions called as any class's, nothing checks
+// the slots
+struct GUEST_CLASS() Stranger {
+    GUEST_VIRTUAL(0x8) void Draw(void* pHolder, u32 view, f32 scale);
+    GUEST_VIRTUAL(0x20) s32 Count() const;
+    const u64* pVtable = nullptr;
+};
+
 // A call through a code pointer the game keeps: the code first, then the arguments from x0 and v0
 GUEST_CODE(test_code) f64 RunCallback(engine::GuestCode code, u32 a, f32 b);
 

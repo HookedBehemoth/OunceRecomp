@@ -5,8 +5,8 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_UniformRing.h"
+#include "agl/agl_Parameter.h"
 #include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
@@ -23,14 +23,10 @@ struct Values {
 static_assert(sizeof(Values) == 0x20);
 
 const LightExposureParam* GetParent(const LightExposureParam& param) {
-    constexpr usize kVirtual_Cast = 0;
     const agl::utl::ParameterNodeLink* pLink = param.hasParent != 0 ? param.pParentLink : nullptr;
     if (pLink == nullptr || pLink->generation != param.linkGeneration || pLink->pObject == nullptr) return nullptr;
-    // (the class's type object is made at its first use; it is only its table of virtual functions)
-    engine::pLightExposureType = engine::pSettingsTypeVtable + 2;
-    void* pTarget = const_cast<void*>(pLink->pObject);
     return static_cast<const LightExposureParam*>(
-        engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pTarget, &engine::pLightExposureType));
+        agl::utl::ParameterObjHeader::Of(pLink->pObject).Cast(engine::MakeTypeObject(engine::pLightExposureType, engine::pSettingsTypeVtable)));
 }
 
 /// The first of the object and its parents that has the value itself, else the last
