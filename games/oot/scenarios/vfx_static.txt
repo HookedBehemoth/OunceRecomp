@@ -1,0 +1,40 @@
+# Effects of the resident effect file (Effect/static) made by name at Link, one set for each kind of renderer and
+# module that no other test runs (docs/ports.md#coverage): historical stripe 2 (Wpn_ArrowFire_Trail_00,
+# Ply_Magic_DinFire_Trigger_03), radial blur (Ply_HookShot_Move_00, RctHit_Damage_Bomb_Lethal_00), magnetic force and
+# convergence (Ply_ChargeLv2_Start_00, Wpn_Bomb_Bubble_UnderWater_00, Obj_PoeBottle_CapOff_00), spin
+# (Ply_Attack_Rotation_00), curl noise (Env_Dust_00), confetti (Plnt_Foliage_Break_00, Env_LeafFall_Ply_00),
+# accumulation (Ply_Ocarina_Sound_00) and the volume renderer (Env_2DVolume_DeathMtTrail_00). The test's save
+# continued in Kokiri Forest, Link by his house; each set is made a second apart so that it draws before the next.
+wait_until in_play 60
+effects
+mark
+effect Wpn_ArrowFire_Trail_00
+wait 60
+effect Ply_Magic_DinFire_Trigger_03
+wait 60
+effect Ply_HookShot_Move_00
+wait 60
+effect RctHit_Damage_Bomb_Lethal_00
+wait 60
+effect Ply_ChargeLv2_Start_00
+wait 60
+effect Wpn_Bomb_Bubble_UnderWater_00
+wait 60
+effect Obj_PoeBottle_CapOff_00
+wait 60
+effect Ply_Attack_Rotation_00
+wait 60
+effect Env_Dust_00
+wait 60
+effect Plnt_Foliage_Break_00
+wait 60
+effect Env_LeafFall_Ply_00
+wait 60
+effect Ply_Ocarina_Sound_00
+wait 60
+effect Env_2DVolume_DeathMtTrail_00
+wait 60
+assert sets_created >= 13
+assert sets_drawn > 0
+assert particles > 0
+assert stripes > 0

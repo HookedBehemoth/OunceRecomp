@@ -115,3 +115,17 @@ smoke_window = 240
 scenario = "water_splash.txt"
 saves = "{golden}/../sword_slash/user"
 set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
+
+# Effects of the resident effect file (Effect/static) made by name at Link, a set for each kind of renderer and module
+# that no other test runs (docs/ports.md#coverage): the second kind of stripe, radial blur, the volume renderer,
+# magnetic force, convergence, spin, curl noise, confetti and accumulation; it ran 39 ports no other test runs. The
+# scenario ends about present 1320, 60 presents after its last set; the pictures are compared from there, with the
+# looping sets (the dust, the falling leaves, the volume's fog) still drawn
+[tests.vfx_static]
+seconds = 40
+smoke_skip = 1320
+smoke_last = 1680
+smoke_window = 240
+scenario = "vfx_static.txt"
+saves = "{golden}/../sword_slash/user"
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
