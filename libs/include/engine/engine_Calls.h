@@ -66,7 +66,7 @@ __attribute__((weak)) extern unsigned char pBoxQueryVtable[];
 __attribute__((weak)) extern unsigned char pSphereQueryVtable[];
 __attribute__((weak)) extern unsigned char pRayQueryVtable[];          // the physics world's ray query (EmissionSettings)
 __attribute__((weak)) extern unsigned char pCollisionFilterVtable[];   // its filter info
-__attribute__((weak)) extern void* const pPhysicsSystem;               // +0xc0 the world, +0x600 its bodies
+__attribute__((weak)) extern void* const pPhysicsSystem;               // +0xc0 the world (its +0x108: the body pool)
 __attribute__((weak)) extern unsigned char pUpRayQueryBaseVtable[];    // DisableIndoors' up-ray query (EmissionSettings)
 __attribute__((weak)) extern unsigned char pUpRayQueryVtable[];
 __attribute__((weak)) extern unsigned char pUpRayQueryPartVtable[];

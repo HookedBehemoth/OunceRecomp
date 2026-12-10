@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_DofSettings.h"
 #include "gsys/gsys_EnvLightGather.h"
 #include "gsys/gsys_LocalShadow.h"
@@ -201,13 +202,14 @@ void RunBeginJob(RmScene& scene, RenderPipeline& pipeline, s32 job) {
     case BeginJob_ViewValues:
         UpdateViewValues(scene, pipeline);
         break;
-    case BeginJob_Actors:
+    case BeginJob_Actors: {
         scene.pBe8->Update(*scene.pWaterVolumes, *scene.pBa0);
         scene.pBa0->UpdateFrame(*s_pEnvPlayer->pScene->pBe8, s_pEnvPlayer->time);
-        scene.pWaterVolumes->UpdateFrame(pipeline.clockStep, *scene.pBe8, *scene.pShadowBoxes, *s_pSceneModels,
-                                         *s_pPhysicsWorld);
+        PhysicsWorld world = PhysicsWorld::Of(engine::pPhysicsSystem);
+        scene.pWaterVolumes->UpdateFrame(pipeline.clockStep, *scene.pBe8, *scene.pShadowBoxes, *s_pSceneModels, world);
         scene.pShadowBoxes->Update(pipeline.clockStep);
         break;
+    }
     case BeginJob_Probes:
         UpdateProbes(scene, pipeline);
         break;

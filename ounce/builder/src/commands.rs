@@ -261,7 +261,7 @@ pub fn build(args: &[String]) {
     c.args(&a);
     logged(c, "the build", &log);
     #[cfg(not(windows))]
-    weak_check(&layout, &static_libs, &map, &log);
+    weak_check(&layout, &static_libs, &map, &out.as_deref().map_or(layout.game_dir(), |o| o.to_path_buf()).join(&game.exe), &log);
     #[cfg(windows)]
     let _ = map;
     println!("built {}; the log is {}", out.as_deref().map_or(layout.game_dir(), |o| o.to_path_buf()).display(), log.display());
@@ -269,15 +269,18 @@ pub fn build(args: &[String]) {
 
 /// The weak bodies of libs' that the executable's link kept (hrhost/weak_check.py, as for hookshot_hrhost.so): one that
 /// hrhost/weak_allowed.txt does not list fails the build. The link drops unused sections (--gc-sections, link.rs), so
-/// a weak body in the map is one the game can run
+/// a weak body in the map is one the game can run. And libs' weak references that the executable (`exe`) does not
+/// define, which are 0 at run time: one the link keeps fails, one in dropped code unless
+/// hrhost/weak_undefined_allowed.txt lists it
 #[cfg(not(windows))]
-fn weak_check(layout: &Layout, static_libs: &[String], map: &Path, log: &Path) {
+fn weak_check(layout: &Layout, static_libs: &[String], map: &Path, exe: &Path, log: &Path) {
     let Some(libs) = static_libs.iter().find(|l| l.ends_with("libs/libnn.a")) else { return };
     let venv = std::env::var_os("OUNCE_VENV").map(PathBuf::from).unwrap_or_else(|| layout.root.join("work/venv"));
     let py = venv.join("bin/python");
     let mut c = Command::new(if py.is_file() { py } else { PathBuf::from("python3") });
     c.arg("-I").arg(layout.root.join("hrhost/weak_check.py")).arg(libs).arg(map).arg(layout.root.join("hrhost/weak_allowed.txt"));
     c.args(["--name", "the executable"]);
+    c.arg("--undefined").arg(exe).arg(layout.root.join("hrhost/weak_undefined_allowed.txt"));
     logged(c, "the weak check of the executable's link", log);
 }
 

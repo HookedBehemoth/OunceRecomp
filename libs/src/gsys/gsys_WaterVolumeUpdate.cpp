@@ -63,6 +63,13 @@ PhysicsBody* PhysicsBodyPool::Find(s32 handle) {
     return pBody;
 }
 
+// ---- The physics world ---------------------------------------------------------------------------------------------
+
+PhysicsWorld PhysicsWorld::Of(const void* pSystem) {
+    const u8* pWorld = *reinterpret_cast<const u8* const*>(static_cast<const u8*>(pSystem) + 0xc0);
+    return {*reinterpret_cast<PhysicsBodyPool* const*>(pWorld + 0x108)};
+}
+
 // ---- A volume --------------------------------------------------------------------------------------------------------
 
 void WaterVolumeItem::FindBody(const nn::util::Float3& position, f32 startHeight, PhysicsWorld& physics,

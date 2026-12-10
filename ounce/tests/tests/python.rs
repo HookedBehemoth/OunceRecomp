@@ -22,6 +22,13 @@ fn label_syms() {
     python("ounce/tests/py/label_syms.py", &[]);
 }
 
+/// hrhost/weak_check.py --undefined: libs' weak references that nothing in the link defines (0 at run time) fail, a
+/// kept one even when listed, a dropped one unless listed; a listed name the link defines fails.
+#[test]
+fn weak_check() {
+    python("ounce/tests/py/weak_check.py", &["--cxx", &cxx()]);
+}
+
 /// The button prompts' font patch (games/oot/patches/prompts.c) on a cmap made as the build makes it (tools/prompts).
 #[test]
 fn prompt_font_bind() {

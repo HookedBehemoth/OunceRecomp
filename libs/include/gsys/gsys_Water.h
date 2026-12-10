@@ -147,7 +147,7 @@ static_assert(NN_OFFSETOF(PhysicsConfig, boxTolerance) == 0x228);
 static_assert(NN_OFFSETOF(PhysicsConfig, minSphereRadius) == 0x22c);
 
 // DEVIATION(physics-world-own-fields)
-/// *[g_84c9df00] (its fields are not the engine's)
+/// A view of the engine's physics system, *[g_84c9df00] (engine::pPhysicsSystem): its fields are not the engine's
 struct PhysicsWorld {
     /// The layers a volume's ray hits
     enum class WaterRay {
@@ -155,7 +155,10 @@ struct PhysicsWorld {
         Made,     // an actor's that was made at run time
     };
 
-    PhysicsBodyPool* pBodies = nullptr;   // [+0x600]+0x108
+    PhysicsBodyPool* pBodies = nullptr;   // the system's [+0xc0]+0x108
+
+    /// The view of the engine's system, read as the game's volume step reads it each frame (f_80357ec0)
+    static PhysicsWorld Of(const void* pSystem);
 
     /// The first body between the two points; null: none (the game's ray query)
     PhysicsBody* CastWaterRay(const nn::util::Float3& from, const nn::util::Float3& to, WaterRay ray);

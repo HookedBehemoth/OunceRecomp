@@ -12,7 +12,11 @@ ounce run oot
 
 - **Linked into the game:** a game with `spine = true` in its `game.toml` gets it. On Linux `ounce build` links
   `hrhost/libhrhost.a` with libs' `libounce.a` and `libnn.a` into the executable (`ounce/builder/src/commands.rs`), so
-  the game runs only with it.
+  the game runs only with it. After the link, `weak_check.py` fails the build on a weak body of libs' that
+  `weak_allowed.txt` does not list, and on a weak reference of libs' (`__attribute__((weak)) extern`) that nothing in
+  the link defines, which would be 0 at run time: one the link keeps always, one in code the link drops (a port not yet
+  wired into the game) unless `weak_undefined_allowed.txt` lists it. Define such a name with the image header's
+  `IMAGE_ALIAS`.
 - **The shared module:** the Meson target `hookshot_hrhost` still builds `hookshot_hrhost.so` (`hrhost/meson.build`); a
   release build ships it as `prebuilt/hookshot_hrhost.so` (`appdir.rs`). It links the C++ library in, binds its own
   symbols first, and leaves open only the names the executable exports (`HR_HOST_EXE_IMPORTS`, the names of
