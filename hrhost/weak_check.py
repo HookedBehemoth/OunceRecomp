@@ -8,8 +8,7 @@ allowed.txt does not list, and when allowed.txt lists one that it no longer keep
 links libs statically, after its link (ounce build: ounce/builder/src/commands.rs). The weak bodies that remain are
 deviations: games/oot/deviations.tsv, kind weak-default.
 
---undefined checks the other way round, on a link that is not loaded beside the executable (the executable itself): a
-weak reference of libs' that nothing in the link defines (`__attribute__((weak)) extern`, an engine global the image
+--undefined checks the other way round, on the linked executable: a weak reference of libs' that nothing in the link defines (`__attribute__((weak)) extern`, an engine global the image
 header's IMAGE_ALIAS should name) is 0 at run time, without a word from the linker. One the link keeps (an undefined
 weak symbol in the linked file's symbol table) always fails. One in code the link drops (--gc-sections, or an archive
 member it never pulls in) fails unless undefined_allowed.txt lists it: a port not yet wired into the game. A name that

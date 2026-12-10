@@ -13,7 +13,6 @@
 #include <deque>
 #include <mutex>
 
-#include "../hrhost/hr_host.h"   // (hr_cmp_target: the record hr's host takes; plain C)
 #include "vk_fence.h"
 #include "vk_dump.h"
 #include "vk_check.h"
@@ -156,16 +155,13 @@ std::deque<Frame> frames;
 int64_t last_claim = -1;
 
 std::mutex want_mu;
-std::vector<uint32_t> want_progs;   // (gpu_compare_inputs: the passes' last programs, top 32 bits)
+std::vector<uint32_t> want_progs;   // (hr.compare_inputs: the passes' last programs, top 32 bits)
 std::atomic<bool> want_any{false};
 bool input_wanted(uint64_t key) {
     if (!want_any.load(std::memory_order_relaxed)) return false;
     std::lock_guard lk(want_mu);
     return std::find(want_progs.begin(), want_progs.end(), (uint32_t)(key >> 32)) != want_progs.end();
 }
-
-std::atomic<void (*)(const hr_cmp_target*)> sink_target{nullptr};
-std::atomic<void (*)(int64_t)> sink_done{nullptr};
 
 void deliver(Frame& fr) {
     // (the steps: the attachments in submission order, numbered as debug.dump numbers them)
@@ -239,8 +235,7 @@ void deliver(Frame& fr) {
         }
         const uint64_t plane = (uint64_t)it->src_w * it->src_h * it->texel;
         const uint8_t* texels = (const uint8_t*)it->map + (rule.slot >= 0 ? plane * layer : 0);
-        std::vector<hr_cmp_binding> binds;
-        std::vector<hr_cmp_draw> draws;
+        size_t nbinds = 0, ndraws = 0;
         uint64_t bind_bytes = 0;
         std::vector<const std::vector<FenceDraw>*> sources;   // (the writers' draws, in order)
         if (rule.all) {   // (a slot row: the steps before the copy; a program row: up to its own step)
@@ -253,25 +248,11 @@ void deliver(Frame& fr) {
         } else if (ws && ws->draws) {
             sources.push_back(ws->draws.get());
         }
-        {
-            for (const auto* src : sources)
-                for (const FenceDraw& d : *src)
-                    for (const FenceBinding& b : d.bindings)
-                        // (size: the bytes handed over when there are some, the range the program reads, which can be shorter than the
-                        // bound size; else the bound size)
-                        binds.push_back({b.stage, b.kind, b.slot, b.bytes.empty() ? b.size : (uint32_t)b.bytes.size(), b.address,
-                                         b.bytes.empty() ? nullptr : b.bytes.data()}),
-                            bind_bytes += b.bytes.size();
-            size_t k = 0;
-            for (const auto* src : sources)
-                for (const FenceDraw& d : *src) {
-                    hr_cmp_draw x{};
-                    x.ls = d.ls, x.dn = d.dn, x.keys[0] = d.keys[0], x.keys[1] = d.keys[1], x.count = d.count, x.instances = d.instances;
-                    x.nbindings = (uint32_t)d.bindings.size(), x.bindings = binds.data() + k;
-                    k += d.bindings.size();
-                    draws.push_back(x);
-                }
-        }
+        for (const auto* src : sources)
+            for (const FenceDraw& d : *src) {
+                ndraws++, nbinds += d.bindings.size();
+                for (const FenceBinding& b : d.bindings) bind_bytes += b.bytes.size();
+            }
         uint32_t with_view = 0, with_world = 0;   // (the draws whose c3 of stage 0 holds view_proj (+0x30..+0x70), whose c4 has bytes)
         for (const auto* src : sources)
             for (const FenceDraw& d : *src) {
@@ -280,24 +261,15 @@ void deliver(Frame& fr) {
                     if (b.kind == 0 && !b.bytes.empty()) v |= b.slot == 3 && b.stage == 0 && b.bytes.size() >= 0x70, w |= b.slot == 4;
                 with_view += v, with_world += w;
             }
-        hr_cmp_target t{};
-        t.present = fr.frame;
-        t.name = rule.name;
-        t.step = ws ? (uint32_t)step[writer] : UINT32_MAX;
-        t.program = ws ? ws->prog : 0;
+        const uint64_t program = ws ? ws->prog : 0;
         const int att = ws ? ws->att : rule.att;
-        std::snprintf(t.att, sizeof t.att, "%c%d", att < 0 ? 'd' : 'c', att < 0 ? 0 : att);
-        t.format = (uint32_t)it->format;
-        t.width = it->src_w, t.height = it->src_h, t.level = it->level, t.layer = layer;
-        t.texels = texels, t.texel_bytes = plane;
-        t.hash = XXH64(texels, plane, 0);
-        t.ndraws = (uint32_t)draws.size(), t.draws = draws.data();
+        char att_name[4];
+        std::snprintf(att_name, sizeof att_name, "%c%d", att < 0 ? 'd' : 'c', att < 0 ? 0 : att);
         logf("direct: compare: p%lld %s: step %d prog %016llx %s image #%u format %d %ux%u level %u layer %u: xxh64 %016llx; %u draws, "
              "%zu bindings (%llu bytes), %zu passes; c3 view %u, c4 %u%s",
-             (long long)fr.frame, rule.name, ws ? step[writer] : -1, (unsigned long long)t.program, t.att, it->id, (int)it->format, t.width,
-             t.height, t.level, t.layer, (unsigned long long)t.hash, t.ndraws, binds.size(), (unsigned long long)bind_bytes, sources.size(), with_view, with_world,
+             (long long)fr.frame, rule.name, ws ? step[writer] : -1, (unsigned long long)program, att_name, it->id, (int)it->format, it->src_w,
+             it->src_h, it->level, layer, (unsigned long long)XXH64(texels, plane, 0), (unsigned)ndraws, nbinds, (unsigned long long)bind_bytes, sources.size(), with_view, with_world,
              rule.slot >= 0 && !ws ? " (no write of it in the frame)" : "");
-        if (auto f = sink_target.load()) f(&t);
         handed++;
     }
     // (the requested passes' inputs: each after its pass's steps, its step the pass's last one)
@@ -311,25 +283,14 @@ void deliver(Frame& fr) {
             char name[96];
             int k = std::snprintf(name, sizeof name, "in %016llx %s", (unsigned long long)it->prog, it->what.c_str());
             if (it->layers > 1) std::snprintf(name + k, sizeof name - k, " layer %u", ly);
-            hr_cmp_target t{};
-            t.present = fr.frame;
-            t.name = name;
-            t.step = last != SIZE_MAX ? (uint32_t)step[last] : UINT32_MAX;
-            t.program = it->prog;
-            std::memcpy(t.att, "in", 3);
-            t.format = (uint32_t)it->format;
-            t.width = it->src_w, t.height = it->src_h, t.level = 0, t.layer = ly;
-            t.texels = (const uint8_t*)it->map + plane * ly, t.texel_bytes = plane;
-            t.hash = XXH64(t.texels, plane, 0);
+            const uint64_t hash = XXH64((const uint8_t*)it->map + plane * ly, plane, 0);
             logf("direct: compare: p%lld %s: step %d image #%u format %d %ux%u: xxh64 %016llx", (long long)fr.frame, name,
-                 last != SIZE_MAX ? step[last] : -1, it->id, (int)it->format, t.width, t.height, (unsigned long long)t.hash);
-            if (auto f = sink_target.load()) f(&t);
+                 last != SIZE_MAX ? step[last] : -1, it->id, (int)it->format, it->src_w, it->src_h, (unsigned long long)hash);
             inputs++;
         }
     }
-    if (auto f = sink_done.load()) f(fr.frame);
-    logf("direct: compare: the frame after present %lld: %d of %d targets handed over (%d with no pass in the frame), %d inputs, %d steps%s",
-         (long long)fr.frame, handed, kNRules, absent, inputs, n_steps, sink_target.load() ? "" : " (no sink: logged only)");
+    logf("direct: compare: the frame after present %lld: %d of %d targets handed over (%d with no pass in the frame), %d inputs, %d steps",
+         (long long)fr.frame, handed, kNRules, absent, inputs, n_steps);
 }
 
 }  // namespace
@@ -491,16 +452,3 @@ void fence_present(uint64_t present) {
 }
 
 }  // namespace hsd
-
-/// hr's host gives its comparator's entries (hrhost/hr_host.h hr_host_cmp_game_target / hr_host_cmp_game_done); null: none
-extern "C" void gpu_compare_sink(void (*target)(const hr_cmp_target*), void (*done)(int64_t)) {
-    hsd::sink_target.store(target), hsd::sink_done.store(done);
-}
-
-/// hr asks for the inputs of the passes whose last program's top 32 bits are progs[0..n) (vk_fence.h "Inputs"), from the
-/// next comparison frame on; n 0: none. Any thread
-extern "C" void gpu_compare_inputs(const uint32_t* progs, uint32_t n) {
-    std::lock_guard lk(hsd::want_mu);
-    hsd::want_progs.assign(progs, progs + n);
-    hsd::want_any.store(n != 0);
-}

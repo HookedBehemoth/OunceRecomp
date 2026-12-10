@@ -523,7 +523,6 @@ NV(nvnDeviceInitialize) {
     o->magic = NVN_MAGIC('D', 'E', 'V', 0);
     o->flags = ((const nvn_dev_builder *)P(1))->flags;
     hos_log("nvn: native NVN device (flags %#x): no Switch GPU emulation", o->flags);
-    nvn_handle_init(die);
     RET(1);
 }
 NV(nvnDeviceFinalize) { ((nvn_dev *)P(0))->magic = 0; }

@@ -21,7 +21,9 @@ typedef struct {
 
 typedef void (*nvn_handle_release_fn)(void *list);
 
-void nvn_handle_init(void (*fatal)(const char *fmt, ...));
+/* (the table's fatal errors, more handles live than it holds or no memory, end the run: runtime/hos.h's) */
+struct GuestContext;
+void hos_fatal(struct GuestContext *c, const char *fmt, ...);
 uint64_t nvn_handle_publish(void *list, uint64_t hw_bytes, uint64_t ctl);
 void *nvn_handle_lookup(uint64_t handle, uint64_t *hw_bytes);
 void nvn_handle_release_range(uint64_t lo, uint64_t hi, nvn_handle_release_fn on_release);

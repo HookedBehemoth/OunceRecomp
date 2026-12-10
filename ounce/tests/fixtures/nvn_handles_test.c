@@ -13,8 +13,14 @@
 #include "nvn_handles.h"
 #include "os.h"
 
-/* (the table's one call into the platform layer, its spin lock's back-off; one thread here, so never reached) */
+/* (the table's calls into the platform layer and the runtime: its spin lock's back-off, one thread here, so never reached;
+   its fatal errors, none here) */
 void os_yield(void) { sched_yield(); }
+void hos_fatal(struct GuestContext *c, const char *fmt, ...) {
+    (void)c;
+    fprintf(stderr, "hos_fatal: %s\n", fmt);
+    abort();
+}
 
 static int g_released;
 static uintptr_t g_released_sum;
@@ -24,8 +30,6 @@ static void on_release(void *list) {
 }
 
 int main(void) {
-    nvn_handle_init(NULL);
-
     uint64_t h1 = nvn_handle_publish((void *)0x1001, 128, 0x20000);
     uint64_t h2 = nvn_handle_publish((void *)0x1002, 256, 0x20040);
     uint64_t h3 = nvn_handle_publish((void *)0x1003, 512, 0x40000);

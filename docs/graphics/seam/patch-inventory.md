@@ -69,8 +69,7 @@ not a drawing pass.
 | `frame_spine.c`, 0x80083960 | Logs whether `job_scheduler_virtual` runs | **Drop** once it is proven never called ([frame-spine](frame-spine.md): never called in two scenes) |
 | `runtime/texwatch.c` (no patch) | Finds CPU writes to textures | **Keep**: `tex_cpu.c` and `sky_lut.c` depend on finding these |
 
-`renderer/vk_fence.*` stays for `hr.compare`, which hashes targets for the frozen-scene comparison; its sink
-(`gpu_compare_sink`) has no caller now.
+`renderer/vk_fence.*` stays for `hr.compare`, which hashes and logs targets for the frozen-scene comparison.
 
 ## What reading cannot prove
 

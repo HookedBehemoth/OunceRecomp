@@ -2,22 +2,11 @@
 #include "nvn_handles.h"
 #include "os.h"
 
-#include <cstdarg>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
 namespace {
 
-void (*g_fatal_fn)(const char* fmt, ...) = nullptr;
-void FatalAbort(const char* fmt, ...) {
-    std::va_list ap;
-    va_start(ap, fmt);
-    std::vfprintf(stderr, fmt, ap);
-    std::fputs("\n", stderr);
-    va_end(ap);
-    std::abort();
-}
 
 void SpinLock(volatile int32_t* l) {
     for (int n = 0; __atomic_exchange_n(l, 1, __ATOMIC_ACQUIRE);) {
@@ -74,7 +63,7 @@ uint32_t TakeId() {
             const uint32_t first = g_next_id;
             if (((first + 64) >> kChunkBits) >= kChunks) {
                 SpinUnlock(&g_hid_lock);
-                (g_fatal_fn ? g_fatal_fn : FatalAbort)("nvn: command handles: more than %u live at once", kChunks << kChunkBits);
+                hos_fatal(nullptr, "native NVN: nvn: command handles: more than %u live at once", kChunks << kChunkBits);
             }
             g_next_id += 64;
             for (uint32_t i = 0; i < 64; ++i) {
@@ -82,7 +71,7 @@ uint32_t TakeId() {
                 const uint32_t ch = id >> kChunkBits;
                 if (!g_chunks[ch]) {
                     auto* k = static_cast<HandleSlot*>(std::calloc(size_t{1} << kChunkBits, sizeof(HandleSlot)));
-                    if (!k) (g_fatal_fn ? g_fatal_fn : FatalAbort)("nvn: command handle table OOM");
+                    if (!k) hos_fatal(nullptr, "native NVN: nvn: command handle table OOM");
                     for (uint32_t j = 0; j < (1u << kChunkBits); ++j) {
                         k[j].gen = 1;
                         k[j].ctl = ~0ull;
@@ -107,7 +96,7 @@ void GiveId(uint32_t id) {
         if (g_nfree == g_cap) {
             g_cap = g_cap ? g_cap * 2 : 4096;
             g_free_ids = static_cast<uint32_t*>(std::realloc(g_free_ids, g_cap * sizeof *g_free_ids));
-            if (!g_free_ids) (g_fatal_fn ? g_fatal_fn : FatalAbort)("nvn: command handle table OOM");
+            if (!g_free_ids) hos_fatal(nullptr, "native NVN: nvn: command handle table OOM");
         }
         g_free_ids[g_nfree++] = tl_ids[--tl_nids];
     }
@@ -140,8 +129,6 @@ void* RetireSlot(uint32_t id, HandleSlot* s) {
 }  // namespace
 
 extern "C" {
-
-void nvn_handle_init(void (*fatal)(const char* fmt, ...)) { g_fatal_fn = fatal ? fatal : FatalAbort; }
 
 void nvn_handle_note_calls(uint64_t n) { __atomic_add_fetch(&g_calls, n, __ATOMIC_RELAXED); }
 

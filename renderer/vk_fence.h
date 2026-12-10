@@ -1,8 +1,7 @@
 // hr.compare=<present> (hr.compare_every=<N>): the game's side of the frame comparison (work/handover/compare.md). In the
 // frame after that present (and every N presents after it), the passes kRules names (vk_fence.cpp) are found in the
-// frame's step order, their targets copied in their own format, and each one handed on after the frame's GPU work is
-// done: its texels, their XXH64 (seed 0), and its pass's draws (code keys, uniform blocks), through a sink
-// (gpu_compare_sink; nothing gives one now, so each target is logged only).
+// frame's step order, their targets copied in their own format, and each one logged after the frame's GPU work is
+// done, with its texels' XXH64 (seed 0) and the count of its pass's draws and their uniform blocks.
 //
 // The frame's steps are numbered as debug.dump numbers them: each attachment of each pass that ends, in submission order.
 // A target is found by one of two rules (vk_fence.cpp kRules):
@@ -12,9 +11,9 @@
 //   consumer's pass ends, which leaves it as its last write before the consumer made it; that write's pass (the last step
 //   on the image before the copy) is the target's pass.
 //
-// Inputs: a caller may ask (none does now), through gpu_compare_inputs, for the inputs of the passes whose last program is one
-// of a list. At the comparison frames from then on, each such pass's sampled images that are not prepared assets are
-// copied as it ends (level 0, every layer) and handed after the rows, one record per layer, named
+// Inputs: hr.compare_inputs may name the passes, by their last program, whose inputs are wanted too. At the comparison
+// frames each such pass's sampled images that are not prepared assets are copied as it ends (level 0, every layer) and
+// logged after the rows, one line per layer, named
 // "in <program> s<stage> c<bank>+<offset>[ layer <k>]", with the step and program of the pass that read them and att
 // "in".
 #pragma once
@@ -36,7 +35,7 @@ void fence_pass(List* l, VkCommandBuffer cb);
 /// (vk_draw.cpp fence_record, each draw's record and samples) the slot row group of a handle word a draw of program key
 /// samples at stage, bank and offset (-1: none)
 int fence_slot_group(uint64_t key, uint8_t stage, uint8_t bank, uint16_t offset);
-/// (vk_draw.cpp fence_record) whether a pass's inputs are requested (gpu_compare_inputs): every sampled texture noted
+/// (vk_draw.cpp fence_record) whether a pass's inputs are requested (hr.compare_inputs): every sampled texture noted
 bool fence_inputs_wanted();
 /// A job executed in l's rendering: its draws and slot uses become the rendering's
 void fence_executed(List* l, const List* callee);
