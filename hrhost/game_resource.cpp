@@ -305,10 +305,6 @@ bool FileDevice::DoGetFileSize(u32* pSize, FileHandle* pHandle) {
     return engine::CallVirtual<bool>("sead_file_device_do_get_file_size", kVirtual_DoGetFileSize, this, pSize, pHandle);
 }
 
-void* TryAlloc(Heap* pHeap, usize size, s32 alignment) {
-    constexpr usize kVirtual_TryAlloc = 0x30 / sizeof(void*);
-    return engine::CallVirtual<void*>("sead_heap_try_alloc", kVirtual_TryAlloc, pHeap, size, alignment);
-}
 void SendDecompJob(void* pSender, void* pJob) {
     engine::CallVirtual<void>("sead_decomp_job_send", 0, pSender, pJob);
 }

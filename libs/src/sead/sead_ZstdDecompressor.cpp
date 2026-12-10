@@ -157,7 +157,7 @@ u8* ZstdDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine:
                 arg.SetStatus(Status_NoMemory);
                 return nullptr;
             }
-            pBuffer = static_cast<u8*>(TryAlloc(pAllocHeap, allocSize, alignment));
+            pBuffer = static_cast<u8*>(pAllocHeap->TryAlloc(allocSize, alignment));
         }
         if (pBuffer == nullptr) {
             arg.SetStatus(Status_NoMemory);

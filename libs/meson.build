@@ -119,7 +119,6 @@ nn_lib = static_library('nn', files(
     'src/vfx/vfx_EmitterSetCreate.cpp',
     'src/vfx/vfx_EmitterSetInit.cpp',
     'src/vfx/vfx_GpuHeap.cpp',
-    'src/vfx/vfx_EngineHeap.cpp',
     'src/vfx/vfx_LinearAllocator.cpp',
     'src/vfx/vfx_StandardHeap.cpp',
     'src/mem/mem_StandardAllocator.cpp',
@@ -491,9 +490,26 @@ nn_dep = declare_dependency(
   link_with: [nn_lib, ounce_lib],
   include_directories: nn_inc)
 
+# (the boundary's declarations of libs, each body a stop: the tests have no game; docs/boundary.md)
+libs_boundary_stubs = []
+if is_variable('ounce_prog')
+  libs_shards = ['agl', 'engine', 'game', 'gsys', 'nn', 'sead', 'tera', 'ui2d']
+  libs_stub_outputs = []
+  foreach s : libs_shards
+    libs_stub_outputs += 'guest_calls_' + s + '.cpp'
+  endforeach
+  libs_boundary_stubs = custom_target('libs_boundary_stubs',
+    output: libs_stub_outputs,
+    depfile: 'libs_boundary_stubs.d',
+    command: [ounce_prog, 'tool', 'boundary', '--compdb', meson.project_build_root() / 'compile_commands.json',
+              '--flags-of', meson.current_source_dir() / 'tests/engine_stubs.cpp', '--scan', meson.current_source_dir() / 'include',
+              '--shards', ','.join(libs_shards), '--out-dir', '@OUTDIR@', '--depfile', '@DEPFILE@', '--stubs',
+              '--root', meson.current_source_dir() / '..'])
+endif
+
 foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp']
   test('test_' + t,
-    executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp'],
+    executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', libs_boundary_stubs],
       cpp_args: nn_cpp_args,
       link_args: cxx_link_args + ['-Wl,--gc-sections'],
       dependencies: nn_dep,

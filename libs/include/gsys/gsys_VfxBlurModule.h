@@ -2,6 +2,7 @@
 
 // gsys' blur module (the custom draw module 0, vtable g_84b3f900): a trail behind a model's bone, made from the
 // model's animation, in place of its renderer's mesh.
+#include "engine/engine_Boundary.h"
 #include "game/game_ProcLink.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/vfx/vfx_DrawModule.h"
@@ -10,6 +11,12 @@ namespace gsys {
 
 struct VfxBlurPrimitiveRecord;
 struct VfxSetUserData;
+struct VfxBlurGameModel;
+
+/// An actor's model owner (its model unit's +0x8), as far as the blur asks it
+struct GUEST_CLASS(vt_model_owner) VfxModelOwner {
+    GUEST_VIRTUAL(0x100) const VfxBlurGameModel* GetModel() const;
+};
 
 /// The set's actor's bone and the animation track that moves it: what the blur draw module and the event link module
 /// (custom module 3) keep at their +0x30, with the same code in the engine for both

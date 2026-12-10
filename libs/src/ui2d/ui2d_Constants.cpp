@@ -8,7 +8,7 @@
 
 #include "agl/agl_DrawHolder.h"
 #include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
+#include "sead/sead_Heap.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_Trigonometric.h"
 #include "nn/gfx/gfx_Buffer.h"
@@ -110,13 +110,11 @@ ConstantsRef PaneConstants::Write(ConstantRing& ring, usize alignment) const {
 }
 
 void ConstantMemory::Init(void* pHeap, const Sizes& sizes) {
-    constexpr usize kVirtual_HeapAllocate = 0x30 / 8;
     constexpr s32 kScratchAlignment = 0x10;
     constexpr s32 kPoolAlignment = 0x1000;
     constexpr u32 kPoolFlags = 0x22;   // CPU uncached, GPU cached
     const auto allocate = [&](u64 size, s32 alignment) {
-        return reinterpret_cast<void*>(
-            engine::CallVirtual<u64>("heap_allocate", kVirtual_HeapAllocate, pHeap, static_cast<u64>(size), alignment));
+        return static_cast<sead::Heap*>(pHeap)->TryAlloc(size, alignment);
     };
     const auto* pDevice = static_cast<const nn::gfx::Device*>(agl::GetGraphicsDevice().pGfxDevice);
     scratch = {allocate(sizes.scratch, kScratchAlignment), sizes.scratch, 0};

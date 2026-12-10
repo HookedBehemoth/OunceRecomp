@@ -10,7 +10,7 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/os/os_Mutex.h"
-#include "engine/engine_Virtual.h"
+#include "sead/sead_Heap.h"
 #include "nn/util/util_Hash.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -22,7 +22,6 @@ namespace {
 constexpr u64 kLargePage = 0x10000;
 constexpr s16 kNoClass = -1;
 constexpr s32 kBarrierOnReuse = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_InvalidateL2Cache;
-constexpr usize kVirtual_HeapAllocate = 0x30 / 8;
 constexpr u32 kRecordFlags = 4;
 constexpr u32 kRecordFlag_VirtualPools = 1u << 8;
 
@@ -491,7 +490,7 @@ DynamicTextureRecord* DynamicTextureAllocator::AddRecord(u32 index, u64 size) {
     if ((recordSize & (kLargePage - 1)) != 0) recordSize = recordSize > kMaxSize ? kMaxSize : (recordSize & kMaxSize) + kLargePage;
     u32 recordFlags = kRecordFlags;
     if ((flags & Flag_VirtualPools) != 0) recordFlags |= kRecordFlag_VirtualPools;
-    auto* pRecord = reinterpret_cast<DynamicTextureRecord*>(engine::CallVirtual<u64>("heap_allocate", kVirtual_HeapAllocate, pGrowHeap, static_cast<u64>(sizeof(DynamicTextureRecord)), alignof(DynamicTextureRecord)));
+    auto* pRecord = static_cast<DynamicTextureRecord*>(static_cast<sead::Heap*>(pGrowHeap)->TryAlloc(sizeof(DynamicTextureRecord), alignof(DynamicTextureRecord)));
     CreateTexturePoolRecord(pRecord, 1, index, LaneCount, textureCount, recordSize, recordFlags, pGrowHeap);
     GetRecord(index) = pRecord;
     return pRecord;

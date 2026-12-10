@@ -490,7 +490,86 @@ impl Base {
                 }
             }
         }
+        if !ps.virtual_slots.is_empty() || !ps.slot_holds.is_empty() {
+            let hooked: HashSet<u64> = self.img.hooks.iter().map(|h| h.addr).collect();
+            let tables = self.image_vtables();
+            // (a class test: the function in that slot of the class's vtable or of one derived from it)
+            for (g, slot, held) in &ps.slot_holds {
+                let (vt, k) = (g.addr.unwrap(), (*slot / 8) as usize);
+                let own = self.vtable_at(vt);
+                let what = format!("GUEST_VIRTUAL_IS {} ({vt:#x} + {slot:#x})", g.name);
+                if k >= own.len() {
+                    errs.push((g.at.clone(), format!("{what}: outside the vtable, {:#x} bytes of code pointers", 8 * own.len())));
+                } else if own[k] != *held && !tables.iter().any(|(at, t)| *at != vt && t.len() > k && t[k] == *held && derives(t, &own, &hooked)) {
+                    errs.push((g.at.clone(), format!("{what}: neither the vtable nor one derived from it holds {held:#x} there")));
+                }
+            }
+            for (g, slot) in &ps.virtual_slots {
+                let (vt, k) = (g.addr.unwrap(), (*slot / 8) as usize);
+                let what = format!("GUEST_VIRTUAL {} ({vt:#x} + {slot:#x})", g.name);
+                // (the named vtable: its code pointers from its address on)
+                let own = self.vtable_at(vt);
+                if k >= own.len() {
+                    errs.push((g.at.clone(), format!("{what}: outside the vtable, {:#x} bytes of code pointers", 8 * own.len())));
+                    continue;
+                }
+                let mut seen: HashSet<u64> = HashSet::new();
+                let mut check = |f: u64, whose: String, n: &mut ImageNames| {
+                    if lifted(f) && seen.insert(f) {
+                        n.checks.push((g.at.clone(), format!("{what} in {whose}, f_{f:08x}"), f, g.clone()));
+                    }
+                };
+                check(own[k], format!("{vt:#x}"), &mut n);
+                let mut derived = 0;
+                for (at, t) in tables.iter().filter(|(at, t)| *at != vt && t.len() > k && derives(t, &own, &hooked)) {
+                    derived += 1;
+                    check(t[k], format!("the derived vtable {at:#x}"), &mut n);
+                }
+                if seen.is_empty() {
+                    errs.push((g.at.clone(), format!("{what}: holds {:#x} and {derived} derived vtables none either: no lifted function (the check reads its summary)", own[k])));
+                }
+            }
+        }
         (n, errs)
+    }
+
+    /// the code pointers of a vtable from its address on: relocated words that each hold a lifted function's entry or an
+    /// HLE'd one (a pure virtual function's stand-in)
+    fn vtable_at(&self, at: u64) -> Vec<u64> {
+        let slots: HashSet<u64> = self.facts.reloc_slots.iter().copied().collect();
+        let hooked: HashSet<u64> = self.img.hooks.iter().map(|h| h.addr).collect();
+        let word = |a: u64| self.img.read(a, 8).map(|b| u64::from_le_bytes(b.try_into().unwrap()));
+        let mut out = Vec::new();
+        while let Some(w) = slots.contains(&(at + 8 * out.len() as u64)).then(|| word(at + 8 * out.len() as u64)).flatten() {
+            if self.body(w).is_none() && !hooked.contains(&w) {
+                break;
+            }
+            out.push(w);
+        }
+        out
+    }
+
+    /// the image's vtables: each run of relocated words that hold a function's entry (lifted or HLE'd), by its first
+    /// word's address. A primary vtable's offset to the top and its type word break the runs apart (Itanium C++ ABI 2.5.2)
+    fn image_vtables(&self) -> Vec<(u64, Vec<u64>)> {
+        let hooked: HashSet<u64> = self.img.hooks.iter().map(|h| h.addr).collect();
+        let mut slots = self.facts.reloc_slots.clone();
+        slots.sort_unstable();
+        slots.dedup();
+        let mut out: Vec<(u64, Vec<u64>)> = Vec::new();
+        let mut last = 0u64;
+        for a in slots {
+            let Some(w) = self.img.read(a, 8).map(|b| u64::from_le_bytes(b.try_into().unwrap())) else { continue };
+            if self.body(w).is_none() && !hooked.contains(&w) {
+                continue;
+            }
+            match out.last_mut() {
+                Some((_, t)) if last + 8 == a => t.push(w),
+                _ => out.push((a, vec![w])),
+            }
+            last = a;
+        }
+        out
     }
 
     fn errors_effects(&self, ps: &PatchSet) -> Vec<(Where, String)> {
@@ -532,6 +611,18 @@ pub struct ImageNames {
     pub fns: BTreeMap<u64, Vec<String>>,
     /// (where, what, the function, the declaration): each GUEST_FN and each vtable slot's function
     pub checks: Vec<(Where, String, u64, GuestFnDecl)>,
+}
+
+/// whether vtable t is one derived from base (as the image's vtables show it, without the class hierarchy): at least as
+/// long, and the same function in at least two of base's slots and in at least half of them (a derived class overrides
+/// some and inherits the rest; an HLE'd entry, a pure virtual function's stand-in, counts for neither)
+pub fn derives(t: &[u64], base: &[u64], hooked: &HashSet<u64>) -> bool {
+    if t.len() < base.len() {
+        return false;
+    }
+    let own = base.iter().filter(|f| !hooked.contains(f)).count();
+    let same = base.iter().zip(t).filter(|(b, w)| b == w && !hooked.contains(b)).count();
+    same >= 2 && 2 * same >= own
 }
 
 /// the registers of a summary's bits, for messages (x0-x30, sp, v0-v31)
@@ -657,6 +748,46 @@ mod tests {
         let errs = guest_check(&n, &|_| Some((1, true, 0b11)));
         assert!(errs[0].contains("GUEST_REPLACE hrhost::Get t_get") && errs[0].contains("does not write v0 on every path"), "{errs:?}");
         assert!(errs[1].contains("reads x1, which is no operand"), "{errs:?}");
+    }
+
+    #[test]
+    fn virtual_slots_in_the_vtable_and_those_derived_from_it() {
+        // (functions F1..F4; vtables V = [F1, F2, F3], W derived from it = [F1, F2, F4, F1] (slot 0x10 overridden), U
+        // unrelated = [F3, F4], each word relocated)
+        let f = |k: u64| 0x8000_1000 + 0x10 * k;
+        let words = |fs: &[u64]| fs.iter().flat_map(|a| [*a as u32, (*a >> 32) as u32]).collect::<Vec<u32>>();
+        let (v, w, u) = (0x8000_3000u64, 0x8000_3040u64, 0x8000_3080u64);
+        let mut code: Vec<(u64, Vec<u32>)> = (0..4).map(|k| (f(k), vec![0xd65f_03c0])).collect();
+        code.extend([(v, words(&[f(0), f(1), f(2)])), (w, words(&[f(0), f(1), f(3), f(0)])), (u, words(&[f(2), f(3)]))]);
+        let row = |slot: &str| format!("kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\nvirtual\tvt_v+{slot}\t0x80003000\tnone\tx0\t0\tT::Run\tvoid()\tt.h:1\n");
+        let make = |inv: &str| {
+            let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+            let mut b = Base::synthetic(&code, &[("g/boundary.tsv".into(), inv.to_string())], &root).unwrap();
+            b.facts.reloc_slots = [(v, 3), (w, 4), (u, 2)].iter().flat_map(|(a, n)| (0..*n).map(move |i| a + 8 * i)).collect();
+            b
+        };
+        let b = make(&row("0x10"));
+        let (n, errs) = b.image_names(&b.ps);
+        assert!(errs.is_empty(), "{errs:?}");
+        let checked: Vec<u64> = n.checks.iter().map(|c| c.2).collect();
+        assert_eq!(checked, vec![f(2), f(3)], "{:?}", n.checks);
+        assert!(n.checks[1].1.contains("GUEST_VIRTUAL T::Run vt_v+0x10 (0x80003000 + 0x10) in the derived vtable 0x80003040"), "{:?}", n.checks);
+        // (a slot past the class's vtable: the grass crash's +0x800 where the function was +0x100)
+        let b = make(&row("0x800"));
+        let errs = b.image_names(&b.ps).1;
+        assert!(errs.len() == 1 && errs[0].1.contains("vt_v+0x800 (0x80003000 + 0x800): outside the vtable, 0x18 bytes of code pointers"), "{errs:?}");
+        // (the derived vtables: at least as long, two and half of the base's functions in the same slots)
+        let none = HashSet::new();
+        assert!(derives(&[1, 2, 4, 1], &[1, 2, 3], &none) && !derives(&[3, 4], &[1, 2, 3], &none) && !derives(&[1, 5, 6], &[1, 2, 3], &none));
+        assert!(!derives(&[1, 2], &[1, 2, 3], &none));
+        // (a class test: the slot of a derived vtable holds the function; another function in no vtable of the class)
+        let is = |held: &str| format!("kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\nvirtual_is\tvt_v+0x10=t_held\t0x80003000\tw0\tx0\t0\tT::IsHeld\tbool() const\tt.h:2\nname\tt_held\t{held}\tw0\tx0\t0\tT::IsHeld\tbool() const\tt.h:2\n");
+        let b = make(&is("0x80001030"));
+        let (n, errs) = b.image_names(&b.ps);
+        assert!(errs.is_empty() && n.fns[&f(3)] == vec!["f_t_held".to_string()], "{errs:?} {:?}", n.fns);
+        let b = make(&is("0x80001000"));
+        let errs = b.image_names(&b.ps).1;
+        assert!(errs.len() == 1 && errs[0].1.contains("neither the vtable nor one derived from it holds 0x80001000 there"), "{errs:?}");
     }
 
     #[test]

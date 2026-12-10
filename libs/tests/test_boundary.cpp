@@ -13,6 +13,7 @@ using namespace boundary_test;
 
 namespace {
 const char* g_pWho = nullptr;
+uint64_t g_Fn = 0;   // the code the call ran
 HosGuestArgs g_Args = {};
 alignas(16) unsigned char g_Stack[256] = {};
 u32 g_StackSize = 0;
@@ -55,8 +56,9 @@ void CountCall(CallKind, const char*, uint64_t) {}
 }  // namespace hrhost
 
 extern "C" {
-void hos_guest_call(const char* pWho, uint64_t, const HosGuestArgs* pArgs, const void* pStack, uint32_t stackSize, HosGuestRet* pRet) {
+void hos_guest_call(const char* pWho, uint64_t fn, const HosGuestArgs* pArgs, const void* pStack, uint32_t stackSize, HosGuestRet* pRet) {
     g_pWho = pWho;
+    g_Fn = fn;
     g_Args = *pArgs;
     g_StackSize = stackSize;
     if (stackSize != 0) std::memcpy(g_Stack, pStack, stackSize);
@@ -87,6 +89,8 @@ void f_test_spill(GuestContext*) {}
 void f_test_even(GuestContext*) {}
 void f_test_late(GuestContext*) {}
 void f_test_method(GuestContext*) {}
+void f_test_default(GuestContext*) {}
+void f_test_code(GuestContext*) {}
 }
 
 // The patches' side: the functions the entries call, and a stand-in for a game call's context (hos_guest.h's layout)
@@ -288,6 +292,36 @@ int main() {
     c.SetX(0, 1);
     hos_hook_test_hook_result(c.Get());
     NN_TEST_CHECK(g_OrigRan == 2 && c.GetX(0) == 1);
+
+    // a virtual function: the slot of the object's own vtable, the object in x0
+    {
+        const u64 table[4] = {0, 0, 0x123456789a0, 0};
+        Owner owner;
+        owner.pVtable = table;
+        Reset();
+        g_Ret.x0 = 77;
+        NN_TEST_CHECK(owner.Size(16, 2.0f) == 77);
+        NN_TEST_CHECK(g_Fn == 0x123456789a0 && g_Args.x[0] == reinterpret_cast<u64>(&owner) && g_Args.x[1] == 16 && S(0) == 2.0f);
+        NN_TEST_CHECK(g_pWho != nullptr && std::strcmp(g_pWho, "boundary_test::Owner::Size") == 0);
+        // (devirtualized: the game's default in the slot runs libs' port, no call; another function runs as any slot's)
+        u64 locking[4] = {0, 0, 0, reinterpret_cast<u64>(&f_test_default)};
+        owner.pVtable = locking;
+        Reset();
+        owner.Lock();
+        NN_TEST_CHECK(owner.locks == 1 && g_pWho == nullptr);
+        locking[3] = 0x5555000;
+        owner.Lock();
+        NN_TEST_CHECK(owner.locks == 1 && g_Fn == 0x5555000 && g_Args.x[0] == reinterpret_cast<u64>(&owner));
+        // (a class test: whether the slot holds the game's function)
+        NN_TEST_CHECK(!owner.HasOwnLock());
+        locking[3] = reinterpret_cast<u64>(&f_test_default);
+        NN_TEST_CHECK(owner.HasOwnLock());
+    }
+    // a call through a code pointer: the code is the call's, the arguments from x0 and v0
+    Reset();
+    SetD(0, 2.25);
+    NN_TEST_CHECK(RunCallback(engine::GuestCode{0x777000}, 5, 1.5f) == 2.25);
+    NN_TEST_CHECK(g_Fn == 0x777000 && g_Args.x[0] == 5 && S(0) == 1.5f && !X(1) && std::strcmp(g_pWho, "boundary_test::RunCallback") == 0);
 
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

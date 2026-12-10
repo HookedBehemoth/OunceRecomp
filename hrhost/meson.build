@@ -28,7 +28,7 @@ guest_calls = custom_target('guest_calls',
   command: [ounce_prog, 'tool', 'boundary', '--compdb', meson.project_build_root() / 'compile_commands.json',
             '--flags-of', meson.current_source_dir() / 'spine.cpp', '--scan', root / 'libs/include', '--scan', meson.current_source_dir(),
             '--shards', ','.join(boundary_shards), '--out-dir', '@OUTDIR@',
-            '--labels', root / 'games/oot/labels.txt', '--inventory', root / 'games/oot/boundary.tsv',
+            '--labels', root / 'games/oot/labels.txt', '--vtables', root / 'games/oot/vtables.txt', '--inventory', root / 'games/oot/boundary.tsv',
             '--depfile', '@DEPFILE@', '--root', root])
 hrhost_sources += guest_calls
 

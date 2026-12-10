@@ -1,0 +1,9 @@
+# The game's vtables that libs' classes mirror (GUEST_CLASS, libs/include/engine/engine_Boundary.h; docs/boundary.md):
+# <guest address> <label> [# what]. The address is the vtable's address point (its first function), as an object holds
+# it. Lower case, digits, underscores, a vt_ prefix; every address and label once. ounce tool boundary resolves
+# GUEST_CLASS by it; the lift checks each GUEST_VIRTUAL's slot in that vtable and in those derived from it.
+8489a2d8 vt_vfx_standard_heap   # nn::vfx::StandardHeap's HeapBase vtable (+0x10 Free f_814e6880, +0x30 Allocate f_814e6800): gsys' VfxSystem heaps
+84c28cc8 vt_model_unit          # the engine's model unit (+0 model_unit_type_cast, +0x78 model_bone_world_matrix_get): gsys::ModelUnit
+84c81020 vt_model_owner         # an actor's model owner (its unit's +0x8; +0x100 its model, f_80713fc0): gsys::VfxModelOwner
+84c172c8 vt_sead_heap_a         # a sead heap class's (+0x30 tryAlloc f_809df950, +0x38 free f_803b44e0): agl's grow heap, the sun shadow's, ui2d's constants'
+84c17400 vt_sead_heap_b         # another sead heap class's (+0x30 tryAlloc f_834921a0): the resources' allocators

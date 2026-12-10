@@ -87,9 +87,9 @@ guest_call	gfx_texture_view_initialize	0x80798a20	none	x0,x1,x2	0	agl::Initializ
 guest_call	gpu_memory_release	0x8093dc50	none	x0	0	agl::ReleaseGpuMemory	void(void *)	libs/include/agl/agl_GameLayer.h:25
 guest_call	grid_occluder_draw	0x834bd0e0	none	x0,x1,x2,x3	0	gsys::DrawGridOccluder	void(void *, agl::DrawHolder &, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:29
 guest_call	gsys_vfx_compute	0x80664210	none	x0,x1,x2,x3,w4	0	gsys::DispatchVfx	void(void *, agl::DrawHolder &, void *, void *, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:35
-guest_call	heap_aligned_alloc	0x8005eca0	x0	x0,x1	0	sead::AlignedAlloc	void *(long, unsigned long)	libs/include/sead/sead_Heap.h:47
+guest_call	heap_aligned_alloc	0x8005eca0	x0	x0,x1	0	sead::AlignedAlloc	void *(long, unsigned long)	libs/include/sead/sead_Heap.h:52
 guest_call	heap_alloc_ptr	0x8005ebe0	x0	x0,x1,w2	0	agl::AllocateObject	void *(unsigned long, sead::Heap *, int)	libs/include/agl/agl_TexResMgr.h:564
-guest_call	heap_operator_delete_array	0x8021f7c0	none	x0	0	sead::DeleteArray	void(void *)	libs/include/sead/sead_Heap.h:49
+guest_call	heap_operator_delete_array	0x8021f7c0	none	x0	0	sead::DeleteArray	void(void *)	libs/include/sead/sead_Heap.h:54
 guest_call	heap_operator_delete_size	0x8021dea0	none	x0,x1	0	agl::DeleteObject	void(void *, unsigned long)	libs/include/agl/agl_TextureData.h:445
 guest_call	heap_operator_new_array_heap_nothrow	0x83488d20	x0	x0,x1,w2	0	hrhost::guest::NewArray	void *(unsigned long, sead::Heap *, int)	hrhost/game_functions.h:40
 replace	holder_submit	0x834c0540	none	x0,x1,w2,w3	0	agl::GpuJobs::Submit	void(agl::DrawHolder &, bool, bool)	libs/include/agl/agl_ComputeList.h:106
@@ -418,6 +418,20 @@ replace	volume_fog_update	0x80491580	none	x0,x1,x2	0	gsys::UpdateVolumeFog	void(
 guest_call	volume_mask_camera_set	0x834c2630	none	s0,s1,x0,w1,x2,x3	0	gsys::SetVolumeMaskCamera	void(float, float, void *, unsigned int, const void *, const void *)	libs/include/gsys/gsys_GameScene.h:28
 guest_call	volume_mask_draw	0x834c47d0	none	x0,x1,w2,x3	0	gsys::DrawVolumeMaskTarget	void(void *, agl::DrawHolder &, unsigned int, void *)	libs/include/gsys/gsys_GameScene.h:30
 guest_call	volume_mask_models_draw	0x834c1e80	none	x0,x1,w2	0	gsys::DrawVolumeMaskModels	void(void *, agl::DrawHolder &, unsigned int)	libs/include/gsys/gsys_GameScene.h:29
+virtual	vt_model_owner+0x100	0x84c81020	x0	x0	0	gsys::VfxModelOwner::GetModel	const gsys::VfxBlurGameModel *() const	libs/include/gsys/gsys_VfxBlurModule.h:18
+virtual	vt_model_unit+0x190	0x84c28cc8	s0	x0,w1,w2	0	gsys::ModelUnit::GetModelScale	float(unsigned int, unsigned int) const	libs/include/gsys/gsys_ModelUnit.h:403
+virtual	vt_model_unit+0x30	0x84c28cc8	w0	x0	0	gsys::ModelUnit::GetBoneCount	int() const	libs/include/gsys/gsys_ModelUnit.h:400
+virtual	vt_model_unit+0x40	0x84c28cc8	w0	x0,x1	0	gsys::ModelUnit::FindBone	int(const char *const *) const	libs/include/gsys/gsys_ModelUnit.h:401
+virtual	vt_model_unit+0x78	0x84c28cc8	none	x0,x1,w2	0	gsys::ModelUnit::CalcBoneWorldMatrix	void(nn::util::MatrixRowMajor4x3f *, int) const	libs/include/gsys/gsys_ModelUnit.h:402
+virtual	vt_sead_heap_a+0x30	0x84c172c8	x0	x0,x1,w2	0	sead::Heap::TryAlloc	void *(unsigned long, int)	libs/include/sead/sead_Heap.h:49
+virtual	vt_sead_heap_b+0x30	0x84c17400	x0	x0,x1,w2	0	sead::Heap::TryAlloc	void *(unsigned long, int)	libs/include/sead/sead_Heap.h:49
+virtual	vt_vfx_standard_heap+0x10	0x8489a2d8	none	x0,x1	0	nn::vfx::GameStandardHeap::Free	void(void *)	libs/include/nn/vfx/vfx_EngineHeap.h:10
+virtual	vt_vfx_standard_heap+0x30	0x8489a2d8	x0	x0,x1,x2	0	nn::vfx::GameStandardHeap::Allocate	void *(unsigned long, unsigned long)	libs/include/nn/vfx/vfx_EngineHeap.h:11
+virtual	vt_vfx_standard_heap+0x38	0x8489a2d8	x0	x0	0	nn::vfx::GameStandardHeap::GetUsedSize	unsigned long() const	libs/include/nn/vfx/vfx_EngineHeap.h:12
+virtual	vt_vfx_standard_heap+0x40	0x8489a2d8	w0	x0	0	nn::vfx::GameStandardHeap::GetAllocationCount	int() const	libs/include/nn/vfx/vfx_EngineHeap.h:13
+virtual	vt_vfx_standard_heap+0x48	0x8489a2d8	x0	x0	0	nn::vfx::GameStandardHeap::GetAllocatableSize	unsigned long() const	libs/include/nn/vfx/vfx_EngineHeap.h:14
+virtual	vt_vfx_standard_heap+0x50	0x8489a2d8	x0	x0	0	nn::vfx::GameStandardHeap::GetSize	unsigned long() const	libs/include/nn/vfx/vfx_EngineHeap.h:15
+virtual	vt_vfx_standard_heap+0x58	0x8489a2d8	x0	x0	0	nn::vfx::GameStandardHeap::GetTotalFreeSize	unsigned long() const	libs/include/nn/vfx/vfx_EngineHeap.h:16
 replace	wait_view_depth	0x8028c690	none	x0,x1,w2	0	gsys::RenderPassConfig::WaitDepthEvent	void(agl::DrawHolder &, unsigned int) const	libs/include/gsys/gsys_RenderPipeline.h:281
 replace	water_surface_sim_update	0x8048d9a0	none	x0,x1,x2	0	gsys::UpdateWaterSurface	void(gsys::EnvWaterSurface &, const gsys::RmModelScene &, const gsys::EnvView &)	libs/include/gsys/gsys_Water.h:536
 replace	window_active_textures	0x81207c80	none	x0,w1	0	agl::BlitWindow::SetNumActiveTextures	void(unsigned char)	libs/include/agl/agl_WindowBlit.h:47

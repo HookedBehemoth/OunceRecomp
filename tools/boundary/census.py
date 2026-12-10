@@ -81,14 +81,24 @@ def count(repo):
         out[kind.lower(), "image_symbols"] = len(re.findall(rf"^\s*{kind}\(", image, re.M))
     by_address = collections.Counter(re.findall(r"^\s*(?:IMAGE_FN|IMAGE_DATA|IMAGE_ALIAS)\((0x[0-9a-fA-F]+)", image, re.M))
     out["extra_name", "image_symbols"] = sum(n - 1 for n in by_address.values())
-    # (a guest call, and a patch (replace, hook), per subsystem of the header that declares it: its declared column,
-    # file:line)
+    # (a guest call, a patch (replace, hook), a virtual function, per subsystem of the header that declares it: its
+    # declared column, file:line)
+    # (a virtual function (virtual), a class test (virtual_is) and a call through a code pointer (code) once per
+    # declaration, whatever vtables or targets it names; a code call of no known target: code_unchecked)
     inventory = repo / BOUNDARY
     if inventory.exists():
+        seen = set()
         for line in inventory.read_text(encoding="utf-8").splitlines():
             cols = line.split("\t")
-            if cols[0] in ("guest_call", "replace", "hook") and len(cols) == 9:
-                out[cols[0], subsystem(cols[8].rsplit(":", 1)[0])] += 1
+            if len(cols) != 9:
+                continue
+            kind = "code_unchecked" if cols[0] == "code" and cols[1] == "-" else cols[0]
+            if kind in ("virtual", "virtual_is", "code", "code_unchecked"):
+                if (kind, cols[6], cols[8]) in seen:
+                    continue
+                seen.add((kind, cols[6], cols[8]))
+            if kind in ("guest_call", "replace", "hook", "virtual", "virtual_is", "code", "code_unchecked"):
+                out[kind, subsystem(cols[8].rsplit(":", 1)[0])] += 1
 
     call_list = read(CALL_LIST)
     for kind in ("ENGINE_CALL", "ENGINE_SLOT", "ENGINE_DATA", "ENGINE_PLACE", "ENGINE_ADDRESS"):

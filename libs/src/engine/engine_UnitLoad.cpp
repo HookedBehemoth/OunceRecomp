@@ -392,9 +392,9 @@ bool ResourceMgr::PrepareUnitLoad(engine::JobRunMessage::Info& info) {
             const s32 heapSize = unit.alignment;
             if (unit.pOwnHeap == nullptr) {
                 pMadeHeap = static_cast<sead::Heap*>(
-                    sead::TryAlloc(static_cast<sead::Heap*>(unit.pAllocator), static_cast<u32>(heapSize), kOwnHeapAlignment));
+                    static_cast<sead::Heap*>(unit.pAllocator)->TryAlloc(static_cast<u32>(heapSize), kOwnHeapAlignment));
             } else {
-                void* pBlock = sead::TryAlloc(static_cast<sead::Heap*>(unit.pAllocator), static_cast<u32>(heapSize), kOwnHeapAlignment);
+                void* pBlock = static_cast<sead::Heap*>(unit.pAllocator)->TryAlloc(static_cast<u32>(heapSize), kOwnHeapAlignment);
                 if (pBlock != nullptr) {
                     pMadeHeap = MakeOwnHeap(unit.pOwnHeap, static_cast<sead::Heap*>(pBlock), heapSize);
                     if (pMadeHeap != nullptr) s_pResourceMgr->pHeapPool->Free(unit.pOwnHeap);   // (the request's heap)

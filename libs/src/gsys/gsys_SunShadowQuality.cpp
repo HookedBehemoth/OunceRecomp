@@ -4,7 +4,7 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "engine/engine_Virtual.h"
+#include "sead/sead_Heap.h"
 #include "gsys/gsys_SunShadow.h"
 
 namespace gsys {
@@ -14,7 +14,6 @@ namespace {
 constexpr s32 kScaledSizes = 6;   // (the quality levels the cascades take; the last level keeps the game's)
 constexpr u16 kMapSizes[3][3] = {{1000, 1400, 1600}, {1600, 2000, 2200}, {3072, 3072, 3072}};
 constexpr u16 kModuleFlags = 0x2002;
-constexpr usize kVirtual_HeapAllocate = 0x30 / 8;
 
 SunShadowQuality* s_pQuality = nullptr;
 f32 s_appliedScale = 0.0f;
@@ -65,8 +64,7 @@ void SunShadowQuality::Init(ShadowCalcContext& context, void* pHeap) {
     if (context.viewCount > 0) {
         const u64 size = sizeof(SunShadowFocusView) * static_cast<u64>(context.viewCount);
         if (pHeap == nullptr) engine::Fatal("gsys: the sun shadow's quality object without a heap");
-        const u64 memory = engine::CallVirtual<u64>("heap_allocate", kVirtual_HeapAllocate, pHeap, static_cast<u64>(size), kAlignment);
-        if (auto* pNew = reinterpret_cast<SunShadowFocusView*>(memory)) {
+        if (auto* pNew = static_cast<SunShadowFocusView*>(static_cast<sead::Heap*>(pHeap)->TryAlloc(size, kAlignment))) {
             for (s32 view = 0; view < context.viewCount; ++view) {
                 SunShadowFocusView& focus = pNew[view];
                 focus.focus = 10.0f;

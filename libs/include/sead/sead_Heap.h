@@ -41,8 +41,13 @@ private:
 
 // ---- engine calls (sead's heaps are not ported) ----
 
-/// sead::Heap's tryAlloc (its virtual +0x30): null when it is full
-void* TryAlloc(Heap* pHeap, usize size, s32 alignment);
+/// sead's heap as the game made it: two heap classes (not derived from each other: they share 2 of 20 slots), each
+/// slot the game's own
+class GUEST_CLASS(vt_sead_heap_a, vt_sead_heap_b) Heap {
+public:
+    /// tryAlloc: null when it is full
+    GUEST_VIRTUAL(0x30) void* TryAlloc(usize size, s32 alignment);
+};
 /// The game's aligned_alloc (what sead allocates with before the heap manager is made)
 GUEST_CALL(heap_aligned_alloc) void* AlignedAlloc(s64 alignment, usize size);
 /// The game's operator delete[]: the block back to the heap that holds it

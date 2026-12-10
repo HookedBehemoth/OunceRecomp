@@ -1,10 +1,12 @@
 #pragma once
 
 #include "agl/agl_DrawContext.h"
+#include "engine/engine_Boundary.h"
 #include "agl/agl_Parameter.h"
 #include "nn/g3d/g3d_ResShaderProgram.h"
 #include "nn/g3d/g3d_ShapeObj.h"
 #include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
 #include "nn/util/util_ResDic.h"
 #include "sead/sead_Buffer.h"
 
@@ -362,7 +364,7 @@ struct ModelUnitBase {
 static_assert(sizeof(ModelUnitBase) == 0x90);
 
 /// A model's unit: the engine's model object, its event handler at +0x90
-struct ModelUnit : ModelUnitBase, ModelEventHandler {
+struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     u8 reserveda0[0x51] = {};                 // +0x0a0: the rest of the listener's delegate among it
     u8 billboard = 0;                         // +0x0f1
     u8 reservedf2[0x02] = {};                 // +0x0f2
@@ -393,6 +395,12 @@ struct ModelUnit : ModelUnitBase, ModelEventHandler {
     virtual s32 GetShapeCount() const { return shapeCount; }
     virtual ShapeListItem* GetShapeItem(u16 index) const { return ppShapes[index]; }
     bool HasInlineSphere() const { return pSphere == inlineSphere; }
+
+    // (the game's virtual functions libs calls on the engine's units: its skeleton's bones and its scale)
+    GUEST_VIRTUAL(0x30) s32 GetBoneCount() const;
+    GUEST_VIRTUAL(0x40) s32 FindBone(const char* const* ppName) const;   // -1: none
+    GUEST_VIRTUAL(0x78) void CalcBoneWorldMatrix(nn::util::MatrixRowMajor4x3f* pOut, s32 bone) const;   // model_bone_world_matrix_get
+    GUEST_VIRTUAL(0x190) f32 GetModelScale(u32 a, u32 b) const;
     Material* GetMaterial(s32 index) const {
         return ppMaterials ? ppMaterials[index] : (pMaterials + index);
     }

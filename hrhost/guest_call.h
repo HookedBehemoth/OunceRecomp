@@ -58,6 +58,14 @@ T FromWord(uint64_t word) {
 }
 }  // namespace detail
 
+/// the code pointer in the slot (a byte offset) of the object's vtable: the game's table, which the object holds first
+inline uint64_t VirtualCode(const void* pObject, uint32_t slot) {
+    uint64_t table, code;
+    std::memcpy(&table, pObject, sizeof table);
+    std::memcpy(&code, reinterpret_cast<const void*>(table + slot), sizeof code);
+    return code;
+}
+
 /// One call: StackSize bytes of stack arguments (a multiple of 16)
 template <uint32_t StackSize>
 class GuestCall {
@@ -114,6 +122,11 @@ public:
     void Run(void (*pCode)(GuestContext*)) {
         CountCall(CallKind::Function, m_pLabel, 0);
         hos_guest_call(m_pLabel, reinterpret_cast<uint64_t>(pCode), &m_Args, StackSize ? m_Stack : nullptr, StackSize, &m_Ret);
+    }
+    /// runs the code a virtual function's slot holds (VirtualCode), counted with it
+    void RunCode(uint64_t code) {
+        CountCall(CallKind::Virtual, m_pLabel, code);
+        hos_guest_call(m_pLabel, code, &m_Args, StackSize ? m_Stack : nullptr, StackSize, &m_Ret);
     }
 
     /// the result in x0: a bool its lowest bit, as the game's callers test it

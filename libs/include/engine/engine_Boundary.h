@@ -7,6 +7,7 @@
 //     GUEST_CALL(color_copy_first_draw) void DrawColorCopyFirst(void* pObject, agl::DrawHolder& holder, void* pView);
 //     GUEST_REPLACE(ndsr_layer_draw) void Draw(agl::DrawHolder& holder, const Target& target);
 //     GUEST_HOOK(terrain_view_block_write) engine::PatchResult WriteViewBlock(void* pScene, u32 view, u32 allCopies);
+//     struct GUEST_CLASS(vt_skeleton) Skeleton { GUEST_VIRTUAL(0x30) s32 GetBoneCount() const; };
 //
 // The label is the game's function's in games/<game>/labels.txt, never its address. A member function passes its
 // object first; a reference is passed as the address of what it names. The bodies of GUEST_CALL declarations and the
@@ -22,8 +23,29 @@
 /// to the caller. When the game's function has a result, the hook's last parameter is an engine::HookResult<T>&: a
 /// hook that replaces leaves the result in it
 #define GUEST_HOOK(label) [[clang::annotate("hookshot.hook:" #label)]]
+/// the game class a libs class mirrors: the labels of its vtable (games/<game>/vtables.txt), one or more (struct
+/// GUEST_CLASS(label) Name { ... }). The lift checks each GUEST_VIRTUAL of the class in these vtables and in the image's
+/// vtables derived from them
+#define GUEST_CLASS(...) [[clang::annotate("hookshot.guest_class:" #__VA_ARGS__)]]
+/// a virtual function of the game's class, at slot (the byte offset in its vtable): the boundary defines the member
+/// function (a plain one, not C++ virtual) to call what the object's own vtable holds there
+#define GUEST_VIRTUAL(slot) [[clang::annotate("hookshot.guest_virtual:" #slot)]]
+/// the same, devirtualized as the game does it: when the slot holds the game's function <label> (the class's own), the
+/// member function port (libs' port of it, the same signature) runs instead, else the slot's function
+#define GUEST_VIRTUAL_DEFAULT(slot, label, port) [[clang::annotate("hookshot.guest_virtual:" #slot ":" #label ":" #port)]]
+/// whether the object's slot holds the game's function <label> (bool Name() const): the class's own, which the game
+/// compares the slot with. The lift checks that a vtable of the class holds it there
+#define GUEST_VIRTUAL_IS(slot, label) [[clang::annotate("hookshot.guest_virtual_is:" #slot ":" #label)]]
+/// a call through a code pointer that is no vtable slot (one the game registered, a field of its data): the function's
+/// first parameter is the code (engine::GuestCode), the others its arguments, placed by AAPCS64. The labels are the
+/// game functions known to be called this way: each is checked against the declaration (none: nothing checks it)
+#define GUEST_CODE(...) [[clang::annotate("hookshot.guest_code:" #__VA_ARGS__)]]
+
+#include <cstdint>
 
 namespace engine {
+/// a code pointer of the game's (a GUEST_CODE's target): its function, as the game's data holds it
+enum class GuestCode : std::uint64_t {};
 /// what a GUEST_HOOK did
 enum class PatchResult { Replace, Continue };
 /// a GUEST_HOOK's result, when it replaces a game function that returns one: value is what the caller gets

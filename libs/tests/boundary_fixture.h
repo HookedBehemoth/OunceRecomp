@@ -39,6 +39,20 @@ struct Object {
     u32 value = 0;
 };
 
+// A game class's virtual functions: the object holds the game's vtable first, and the body calls what its slot holds; a
+// devirtualized one runs libs' port when the slot holds the game's default (f_test_default)
+struct GUEST_CLASS(vt_test_owner) Owner {
+    GUEST_VIRTUAL(0x10) u64 Size(u32 align, f32 scale) const;
+    GUEST_VIRTUAL_DEFAULT(0x18, test_default, OwnLock) void Lock();
+    GUEST_VIRTUAL_IS(0x18, test_default) bool HasOwnLock() const;
+    void OwnLock() { locks++; }
+    const u64* pVtable = nullptr;
+    u32 locks = 0;
+};
+
+// A call through a code pointer the game keeps: the code first, then the arguments from x0 and v0
+GUEST_CODE(test_code) f64 RunCallback(engine::GuestCode code, u32 a, f32 b);
+
 // The patches: their entries (hos_replace_<label>, hos_hook_<label>) read the arguments from a game call's context and
 // write the result there; test_boundary.cpp defines the functions and calls the entries with a stand-in context
 GUEST_REPLACE(test_replace) f32 Replaced(u64 a, u32 b, f32 c, bool d, const Vec3& v, f64 e, s8 f);

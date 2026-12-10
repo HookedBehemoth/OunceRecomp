@@ -142,7 +142,7 @@ bool FileDevice::TryClose(FileHandle* pHandle) {
     return true;
 }
 
-void* TryAlloc(Heap*, usize size, s32 alignment) {
+void* Heap::TryAlloc(usize size, s32 alignment) {
     ++g.allocs;
     g.lastAlignment = alignment;
     g.lastAllocSize = size;

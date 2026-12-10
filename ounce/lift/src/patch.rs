@@ -1153,17 +1153,30 @@ pub struct PatchSet {
     /// the boundary's guest calls (game.toml boundary, boundary_rows): each is one of image_fns too; and its patches'
     /// registers (each is one of funcs too), checked against the summaries as the calls are
     pub game_fns: Vec<GuestFnDecl>,
+    /// the boundary's virtual functions (GUEST_VIRTUAL): (the declaration, its addr the vtable GUEST_CLASS names; the
+    /// slot's offset), checked in that vtable and in the image's vtables derived from it (Session::image_names)
+    pub virtual_slots: Vec<(GuestFnDecl, u64)>,
+    /// the boundary's class tests (GUEST_VIRTUAL_IS): (the declaration, its slot, the function it compares the slot
+    /// with), which a vtable of the class or one derived from it holds there
+    pub slot_holds: Vec<(GuestFnDecl, u64, u64)>,
 }
 
 /// the boundary's inventory (game.toml boundary; ounce tool boundary writes it, docs/boundary.md): a guest_call row is a
 /// call the module makes of the game's function f_<label>, named as an IMAGE_FN and checked as a GUEST_FN; a replace or
 /// a hook row is a patch of libs' (GUEST_REPLACE, GUEST_HOOK): the function replaced as a PATCH_FUNC replaces it, by the
 /// entry hos_<kind>_<label> the generator wrote (a hook's with orig: hos_orig_<label>, the game's body, runs after it
-/// unless it replaced it), its registers checked as a GUEST_FN's. A call of a patched function runs the patch. Columns: kind, label, address, result, registers,
-/// stack, symbol, signature, declared
-pub fn boundary_rows(text: &str, rel: &str) -> Res<(Vec<GuestFnDecl>, Vec<(GuestFnDecl, Func)>)> {
+/// unless it replaced it), its registers checked as a GUEST_FN's. A call of a patched function runs the patch. A virtual
+/// row is a virtual function of a game class (GUEST_VIRTUAL), labelled <vtable>+0x<slot> at the address of the vtable its
+/// class names (GUEST_CLASS): the function in that slot of that vtable and of the vtables derived from it is checked as a
+/// GUEST_FN's; a virtual_default row is the game's function such a slot holds by default, which the body compares the
+/// slot with (named and checked as a guest_call's). Columns: kind, label, address, result, registers, stack, symbol,
+/// signature, declared
+pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
     let mut out: Vec<GuestFnDecl> = Vec::new();
     let mut patches: Vec<(GuestFnDecl, Func)> = Vec::new();
+    let mut virtuals: Vec<(GuestFnDecl, u64)> = Vec::new();
+    let mut holds: Vec<(GuestFnDecl, u64, String)> = Vec::new();
+    let mut names: Vec<(String, u64, Where)> = Vec::new();
     let mut header = false;
     for (i, line) in text.lines().enumerate() {
         let at = Where(rel.to_string(), i as u32 + 1);
@@ -1178,8 +1191,13 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<(Vec<GuestFnDecl>, Vec<(Guest
             header = true;
             continue;
         }
-        if c.len() != 9 || !["guest_call", "replace", "hook"].contains(&c[0]) {
-            return fail(&at, format!("a row of 9 columns of the kind guest_call, replace or hook, not {line:?}"));
+        const ROWS: [&str; 8] = ["guest_call", "replace", "hook", "virtual", "virtual_default", "virtual_is", "name", "code"];
+        if c.len() != 9 || !ROWS.contains(&c[0]) {
+            return fail(&at, format!("a row of 9 columns of the kind {}, not {line:?}", ROWS.join(", ")));
+        }
+        // (a call through a code pointer of no known target: counted, nothing to check)
+        if c[0] == "code" && c[1] == "-" {
+            continue;
         }
         let (label, at) = (c[1], Where(format!("{rel} ({})", c[8]), i as u32 + 1));
         if label.len() == 10 && label.starts_with("f_") && label[2..].chars().all(|ch| ch.is_ascii_hexdigit()) {
@@ -1203,7 +1221,27 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<(Vec<GuestFnDecl>, Vec<(Guest
             ops.push(GuestOp { reg: reg.to_string(), ty: String::new(), name: String::new() });
         }
         let result = (result != "none").then(|| result.to_string());
-        if c[0] != "guest_call" {
+        if c[0] == "virtual" || c[0] == "virtual_is" {
+            // (<the vtable's label>+0x<slot>, for _is =<the function's label>: the address is the vtable's)
+            let (vt_slot, held) = label.split_once('=').map_or((label, None), |(a, b)| (a, Some(b.to_string())));
+            let slot = vt_slot.split_once("+0x").and_then(|(_, s)| u64::from_str_radix(s, 16).ok());
+            let Some(slot) = slot.filter(|s| s % 8 == 0) else { return fail(&at, format!("{label}: a virtual row's label is <vtable>+0x<slot>, the slot a multiple of 8")) };
+            if c[0] == "virtual_is" && held.is_none() {
+                return fail(&at, format!("{label}: a virtual_is row's label is <vtable>+0x<slot>=<the function's label>"));
+            }
+            let kind = if held.is_some() { "GUEST_VIRTUAL_IS" } else { "GUEST_VIRTUAL" };
+            let g = GuestFnDecl { kind, at, addr: Some(addr), result, name: format!("{} {vt_slot}", c[6]), ops };
+            match held {
+                Some(h) => holds.push((g, slot, h)),
+                None => virtuals.push((g, slot)),
+            }
+            continue;
+        }
+        if c[0] == "name" {
+            names.push((label.to_string(), addr, at));
+            continue;
+        }
+        if c[0] != "guest_call" && c[0] != "virtual_default" && c[0] != "code" {
             let (kind, hook) = if c[0] == "hook" { ("GUEST_HOOK", true) } else { ("GUEST_REPLACE", false) };
             if result.as_deref().is_some_and(|r| r.contains('_')) {
                 return fail(&at, format!("{label}: a patch's result is one register, not {}", result.unwrap()));
@@ -1235,7 +1273,26 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<(Vec<GuestFnDecl>, Vec<(Guest
         }
         out.push(GuestFnDecl { kind: "GUEST_CALL", at, addr: Some(addr), result, name, ops });
     }
-    Ok((out, patches))
+    // (a slot compared with a function: the function's address by its name row)
+    let mut slot_holds = Vec::new();
+    for (g, slot, h) in holds {
+        let Some(n) = names.iter().find(|n| n.0 == h) else { return fail(&g.at, format!("{}: no name row of {h}", g.name)) };
+        slot_holds.push((g, slot, n.1));
+    }
+    let names = names.into_iter().map(|(l, a, at)| (format!("f_{l}"), a, at)).collect();
+    Ok(BoundaryRows { calls: out, patches, virtuals, slot_holds, names })
+}
+
+/// the inventory's rows as the lift reads them: the calls (and the defaults a devirtualized virtual function compares its
+/// slot with), the patches with their PATCH_FUNCs, the virtual functions with their slots
+pub struct BoundaryRows {
+    pub calls: Vec<GuestFnDecl>,
+    pub patches: Vec<(GuestFnDecl, Func)>,
+    pub virtuals: Vec<(GuestFnDecl, u64)>,
+    /// (the declaration, its slot, the function it compares the slot with)
+    pub slot_holds: Vec<(GuestFnDecl, u64, u64)>,
+    /// (f_<label>, its address, where): the functions the module names, unchecked
+    pub names: Vec<(String, u64, Where)>,
 }
 
 /// patch_scan.scan_texts: [(file name, text)]
@@ -1244,11 +1301,20 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
     let mut svcs: BTreeMap<u32, Svc> = BTreeMap::new();
     let mut words: Vec<WordPatch> = Vec::new();
     let (mut data, mut image_fns, mut vtables, mut guest_fns, mut game_fns) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut virtual_slots: Vec<(GuestFnDecl, u64)> = Vec::new();
+    let mut slot_holds: Vec<(GuestFnDecl, u64, u64)> = Vec::new();
     let mut header: Option<&str> = None;
     // (every file tokenised, one without a declaration too: a malformed one is reported, not skipped)
     for (rel, text) in texts {
         if rel.ends_with(".tsv") {
-            let (calls, patches) = boundary_rows(text, rel)?;
+            let BoundaryRows { calls, patches, virtuals, slot_holds: holds, names } = boundary_rows(text, rel)?;
+            virtual_slots.extend(virtuals);
+            slot_holds.extend(holds);
+            for (name, addr, at) in names {
+                if !image_fns.iter().any(|f: &ImageFn| f.name == name) {
+                    image_fns.push(ImageFn { at, addr, name });
+                }
+            }
             for g in calls {
                 image_fns.push(ImageFn { at: g.at.clone(), addr: g.addr.unwrap(), name: g.name.clone() });
                 game_fns.push(g);
@@ -1450,7 +1516,7 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
             fns.insert((&g.at.0, a), &g.at);
         }
     }
-    let mut ps = PatchSet { sites, funcs, svcs, words, data, image_fns, vtables, guest_fns, game_fns, ..Default::default() };
+    let mut ps = PatchSet { sites, funcs, svcs, words, data, image_fns, vtables, guest_fns, game_fns, virtual_slots, slot_holds, ..Default::default() };
     // (dict by symbol: a later declaration of one kind would replace an earlier, but the checks above refuse those)
     for r in replaced {
         let m = match r.kind {

@@ -14,8 +14,8 @@ GUEST_CALL(frame_filter_draw) void DrawFrameFilter(void* pFilter, agl::DrawHolde
 
 - `GUEST_CALL(label)` is `[[clang::annotate("hookshot.guest_call:label")]]` (`libs/include/engine/engine_Boundary.h`). The label
   is one of `games/oot/labels.txt`: never an address. A function may be a member function. The object is `x0`, and
-  `const` is allowed. Virtual functions, templates, variadic functions and functions in an anonymous namespace are
-  refused.
+  `const` is allowed. C++ virtual functions, templates, variadic functions and functions in an anonymous namespace are
+  refused. A virtual function of the game's class is a `GUEST_VIRTUAL` ([Virtual functions](#virtual-functions)).
 - Callers use the declaration as they would use any function. Its body is the boundary's: do not define it.
 - A call that hrhost makes with a constant argument, or as one step of several, is a declaration in
   `hrhost/game_functions.h` (`hrhost::guest`), called by the hrhost function that wraps it.
@@ -91,11 +91,62 @@ These replace the C relays of `games/oot/patches` (a `PATCH_FUNC` that converted
 its prototype go. `tools/boundary/census.py` counts hrhost's casts of an untyped pointer to a libs type
 (`hrhost_cast`), which may only fall.
 
+## Virtual functions
+
+~~~cpp
+#include "engine/engine_Boundary.h"
+
+namespace gsys {
+struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
+    // ...
+    GUEST_VIRTUAL(0x78) void CalcBoneWorldMatrix(nn::util::MatrixRowMajor4x3f* pOut, s32 bone) const;
+};
+}  // namespace gsys
+
+struct GUEST_CLASS(vt_job_queue) JobQueue {
+    GUEST_VIRTUAL_DEFAULT(0x20, job_queue_lock_own, LockOwn) void Lock();   // the game's own lock: libs' port runs
+    void LockOwn();
+    GUEST_VIRTUAL_IS(0x28, job_queue_unlock_own) bool HasOwnUnlock() const;
+};
+
+GUEST_CODE(vfx_draw_key_a) f32 CallDrawKey(engine::GuestCode code, nn::vfx::EmitterSet* pSet, const DrawKeyArgs* pArgs);
+~~~
+
+- `GUEST_CLASS(label, ...)` names the game vtables a libs class mirrors: labels of `games/oot/vtables.txt` (an address
+  and a `vt_` label a line), never an address. A class whose objects the game makes of several unrelated classes names
+  each.
+- `GUEST_VIRTUAL(slot)` on a member function of such a class: the slot is its byte offset in the vtable. The boundary
+  defines the member: it reads the object's own vtable (the game's, the object's first word), calls what the slot
+  holds with the registers AAPCS64 gives the declared parameters, and reads the result as a call's. The member is a
+  plain one: not C++ `virtual`, not `static`. Callers call it as any member; no slot or name at the call.
+- `GUEST_VIRTUAL_DEFAULT(slot, label, port)`: devirtualized as the game does it, where the game compares the slot with
+  its default function and runs that inline. When the slot holds `label`, the member `port` (libs' port of it, the
+  same parameters) runs; else the slot's function.
+- `GUEST_VIRTUAL_IS(slot, label)`: `bool Name() const`, whether the object's slot holds the game's function `label`
+  (a class test, as the game makes it).
+- `GUEST_CODE(label, ...)`: a call through a code pointer that is no vtable slot (a callback the game registered, a field
+  of its data). The first parameter is the code (`engine::GuestCode`), the others the arguments. The labels are the
+  functions known to be called so; without one, nothing checks the call (the census counts it as `code_unchecked`).
+
+The lift checks each `GUEST_VIRTUAL` in every vtable its class names and in every vtable it finds derived from one:
+a run of relocated words that each hold a function's entry, at least as long as the named one, with the same function
+in at least two of its slots and in at least half of them (the image has no class hierarchy; a derived class inherits
+the slots it does not override). The function in the slot is checked as a call's: a slot past the vtable's end, a
+result the function does not write on every path, or an argument register it reads that the declaration lacks fails
+the build. A wrong slot, such as +0x800 for +0x100, fails it as "outside the vtable". A `GUEST_VIRTUAL_IS` fails
+when neither the vtable nor one derived from it holds the function there; a `GUEST_VIRTUAL_DEFAULT`'s default and a
+`GUEST_CODE`'s targets are checked as calls.
+
+The inventory has a `virtual` row a vtable (labelled `<vtable>+0x<slot>`, at the vtable's address), a
+`virtual_default` row for a default, a `virtual_is` row (`<vtable>+0x<slot>=<label>`) with a `name` row of its
+function, and a `code` row a known target (`-` for none).
+
 ## What the build does
 
 1. `ounce tool boundary` (`ounce/builder/src/boundary.rs`) is a step of the renderer's meson build
    (`hrhost/meson.build`). It runs before the lift. It parses every header under `libs/include` and `hrhost/` that
-   holds a `GUEST_CALL(`, a `GUEST_REPLACE(` or a `GUEST_HOOK(`. It uses the clang that ounce links in process (`src/boundary_shim.cpp`), with the flags of
+   holds a `GUEST_CALL(`, a `GUEST_REPLACE(`, a `GUEST_HOOK(`, a `GUEST_VIRTUAL` or a `GUEST_CODE(` (the labels from
+   `games/oot/labels.txt`, the vtables from `games/oot/vtables.txt`). It uses the clang that ounce links in process (`src/boundary_shim.cpp`), with the flags of
    `hrhost/spine.cpp` from `compile_commands.json`. A release ounce needs no separate libclang or Python.
 2. The headers are parsed one folder at a time (the shards: `agl`, `engine`, `game`, `gsys`, `nn`, `sead`, `tera`, `ui2d`, `hrhost`), as a
    translation unit each.
@@ -108,8 +159,12 @@ its prototype go. `tools/boundary/census.py` counts hrhost's casts of an untyped
    not write on every path fails the build. The error names the header and line.
 
 The inventory is committed, like a lockfile. The step rewrites it only when it changes, so its diff shows each change
-to the boundary. `tools/boundary/census.py` counts its rows (`guest_call`, `replace`, `hook`,
-per subsystem of the declaring header).
+to the boundary. `tools/boundary/census.py` counts its rows (`guest_call`, `replace`, `hook`, `virtual`, `virtual_is`,
+`code`, `code_unchecked`, a declaration once, per subsystem of the declaring header).
+
+The libs tests have no game: `libs/meson.build` runs the step with `--stubs` over `libs/include`, and each body it
+writes stops the test with the function's name. The stubs are weak, so a test fakes a game function (a
+`GUEST_VIRTUAL` member too) by defining it.
 
 ## The calling convention
 

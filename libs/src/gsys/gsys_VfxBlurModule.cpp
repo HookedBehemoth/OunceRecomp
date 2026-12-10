@@ -9,6 +9,7 @@
 
 #include "engine/engine_Virtual.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_VfxBlurPrimitive.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/util/util_Arithmetic.h"
@@ -59,15 +60,20 @@ struct GameModelState {
 static_assert(NN_OFFSETOF(GameModelState, pSlots) == 0x40);
 static_assert(NN_OFFSETOF(GameModelState, pBones) == 0x98);
 
-struct GameModel {
+}  // namespace
+
+struct VfxBlurGameModel {
     u8 reserved00[0x20];
     u32 skeletonCount;              // +0x20
-    void* const* const* ppSkeletons;   // +0x28: each the place of a skeleton object
+    ModelUnit* const* const* ppSkeletons;   // +0x28: each the place of a unit (its skeleton's)
     u8 reserved30[0x10];
     const GameModelState* pState;       // +0x40
 };
-static_assert(NN_OFFSETOF(GameModel, ppSkeletons) == 0x28);
-static_assert(NN_OFFSETOF(GameModel, pState) == 0x40);
+static_assert(NN_OFFSETOF(VfxBlurGameModel, ppSkeletons) == 0x28);
+static_assert(NN_OFFSETOF(VfxBlurGameModel, pState) == 0x40);
+
+namespace {
+using GameModel = VfxBlurGameModel;
 
 struct GameAnimationTrack {   // an unpacked track (0x28)
     u32 keyCount;
@@ -116,7 +122,7 @@ static_assert(NN_OFFSETOF(GameAnimation, pData) == 0xc0);
 
 struct GameModelUnit {   // an actor's +0x270
     u8 reserved00[8];
-    void* pModelOwner;         // +0x008
+    VfxModelOwner* pModelOwner;   // +0x008
     u8 reserved10[0x400];
     GameAnimation* pAnimation;     // +0x410
 };
@@ -124,17 +130,14 @@ static_assert(NN_OFFSETOF(GameModelUnit, pAnimation) == 0x410);
 
 GameModelUnit* GetModelUnit(void* pActor) { return *reinterpret_cast<GameModelUnit**>(static_cast<u8*>(pActor) + 0x270); }
 
-// The model owner's model (its vtable +0x100; the game inlines its usual one, [+0x18])
-const GameModel* GetModel(void* pOwner) {
-    return engine::CallVirtual<const GameModel*>("vfx_blur_model", 0x100 / 8, pOwner);
-}
+// The model owner's model (the game inlines its usual one, [+0x18])
+const GameModel* GetModel(VfxModelOwner* pOwner) { return pOwner->GetModel(); }
 
 /// f_801d3620: the skeleton and the bone of this name (the skeletons' vtable +0x40; the game inlines its usual
 /// one, a dictionary search). 0xffffffff: none
 u32 FindModelBone(const GameModel& model, const char* const* ppName) {
     for (u32 i = 0; i < model.skeletonCount; ++i) {
-        void* pSkeleton = *model.ppSkeletons[i];
-        const s32 bone = engine::CallVirtual<s32>("vfx_blur_bone_find", 0x40 / 8, pSkeleton, ppName);
+        const s32 bone = (*model.ppSkeletons[i])->FindBone(ppName);
         if (bone != -1) return (static_cast<u32>(bone) << 16) | (i & 0xffff);
     }
     return 0xffffffff;
@@ -329,10 +332,9 @@ bool VfxActorBone::UpdateTrack(const VfxSetUserData& userData, Matrix34* pBoneMa
             }
             if (static_cast<s16>(m_SkeletonIndex) != -1 && m_BoneIndex != 0xffff) {
                 // The bone's matrix (the blur asks for it and does not use it)
-                void* pSkeleton = *pModel->ppSkeletons[static_cast<s16>(m_SkeletonIndex)];
+                const ModelUnit* pSkeleton = *pModel->ppSkeletons[static_cast<s16>(m_SkeletonIndex)];
                 Matrix34 boneMatrix;
-                engine::CallVirtual<void>("vfx_blur_bone_matrix", 0x78 / 8, pSkeleton, &boneMatrix,
-                                          static_cast<s32>(static_cast<s16>(m_BoneIndex)));
+                pSkeleton->CalcBoneWorldMatrix(&boneMatrix, static_cast<s32>(static_cast<s16>(m_BoneIndex)));
                 if (pBoneMatrix != nullptr) *pBoneMatrix = boneMatrix;
                 if (pIsBoneFound != nullptr) *pIsBoneFound = true;
                 if (m_AnimationSlot != -1 && pModel->pState != nullptr) {

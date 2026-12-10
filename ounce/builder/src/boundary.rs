@@ -32,7 +32,9 @@ extern "C" {
 }
 
 /// the annotations' kinds (hookshot.<kind>:<label>): a call of the game's function, and the two patches
-const KINDS: [&str; 3] = ["guest_call", "replace", "hook"];
+const KINDS: [&str; 6] = ["guest_call", "replace", "hook", "guest_virtual", "guest_virtual_is", "guest_code"];
+/// a GUEST_CODE's first parameter: the code it calls
+const CODE: &str = "engine::GuestCode";
 /// a GUEST_HOOK's result type, and its result parameter's template (engine_Boundary.h)
 const PATCH_RESULT: &str = "engine::PatchResult";
 
@@ -219,6 +221,18 @@ pub struct Decl {
     pub address: u64,
     /// a hook's engine::HookResult<T>& parameter, last: (T, its class), the game function's result
     pub hook_result: Option<(String, Shape)>,
+    /// a virtual function's (GUEST_VIRTUAL): its slot, the vtables of its class (GUEST_CLASS: labels, addresses), and its
+    /// default when devirtualized (the game function's label, its address, libs' port: a member of the same signature)
+    pub virt: Option<Virtual>,
+    /// a call through a code pointer's (GUEST_CODE): the game functions known to be called so (labels, addresses)
+    pub code: Option<Vec<(String, u64)>>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Virtual {
+    pub slot: u64,
+    pub classes: Vec<(String, u64)>,
+    pub default: Option<(String, u64, String)>,
 }
 
 impl Decl {
@@ -232,12 +246,12 @@ impl Decl {
         }
         // (a hook's own result is its engine::PatchResult: the game function's is none unless a HookResult<T>& sets it)
         let (result_regs, indirect) = result_registers(if kind == "hook" { None } else { result.as_ref().map(|r| &r.1) });
-        Decl { kind: kind.into(), label: label.into(), symbol: symbol.into(), at, file, method, noexcept: false, params, result, places, stack, result_regs, indirect, address: 0, hook_result: None }
+        Decl { kind: kind.into(), label: label.into(), symbol: symbol.into(), at, file, method, noexcept: false, params, result, places, stack, result_regs, indirect, address: 0, hook_result: None, virt: None, code: None }
     }
 
     /// a patch (GUEST_REPLACE, GUEST_HOOK), not a call
     pub fn is_patch(&self) -> bool {
-        self.kind != "guest_call"
+        self.kind == "replace" || self.kind == "hook"
     }
 
     /// a hook's result parameter: the game function's result is its T, not the hook's own
@@ -315,13 +329,18 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
         params: Vec<(String, Shape)>,
         result: Option<(String, Shape)>,
         hook_result: Option<(String, Shape)>,
+        classes: Option<Vec<String>>,
     }
     let mut raws: Vec<Raw> = Vec::new();
     let mut errs = Vec::new();
     for line in text.lines() {
         let cols: Vec<&str> = line.split('\t').collect();
         match cols[0] {
-            "decl" if cols.len() == 9 => raws.push(Raw { cols, params: Vec::new(), result: None, hook_result: None }),
+            "decl" if cols.len() == 9 => raws.push(Raw { cols, params: Vec::new(), result: None, hook_result: None, classes: None }),
+            "class" if cols.len() == 2 => {
+                let Some(r) = raws.last_mut() else { return Err(format!("the scan: {line}")) };
+                r.classes = Some(cols[1].split(',').map(|c| c.trim().to_string()).filter(|c| !c.is_empty() && c != "-").collect());
+            }
             "param" | "result" | "hookresult" if cols.len() >= 3 => {
                 let Some(r) = raws.last_mut() else { return Err(format!("the scan: {line}")) };
                 let what = format!(
@@ -367,7 +386,57 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
             errs.push(format!("{what}: hookshot.{kind}: no such annotation ({})", KINDS.join(", ")));
             continue;
         }
-        if label.is_empty() || !label.chars().all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_') {
+        let is_label = |l: &str| !l.is_empty() && l.chars().all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_');
+        let mut virt = None;
+        let mut code = None;
+        if kind == "guest_virtual" || kind == "guest_virtual_is" {
+            // (<slot>, <slot>:<the default's label>:<libs' port>, or for _is <slot>:<the function's label>)
+            let parts: Vec<&str> = label.split(':').collect();
+            let slot = parts[0].strip_prefix("0x").and_then(|s| u64::from_str_radix(s, 16).ok());
+            let Some(slot) = slot.filter(|s| s % 8 == 0) else {
+                errs.push(format!("{what}: GUEST_VIRTUAL({}): the slot is its byte offset in the vtable, 0x<hex>, a multiple of 8", parts[0]));
+                continue;
+            };
+            let default = match (kind, &parts[..]) {
+                ("guest_virtual", [_]) => None,
+                ("guest_virtual", [_, l, p]) if is_label(l) && !p.is_empty() => Some((l.to_string(), 0, p.to_string())),
+                ("guest_virtual_is", [_, l]) if is_label(l) => Some((l.to_string(), 0, String::new())),
+                _ => {
+                    errs.push(format!("{what}: GUEST_VIRTUAL_DEFAULT(slot, label, port) or GUEST_VIRTUAL_IS(slot, label): {label:?}"));
+                    continue;
+                }
+            };
+            let classes: Vec<(String, u64)> = r.classes.clone().unwrap_or_default().into_iter().map(|c| (c, 0)).collect();
+            if classes.is_empty() {
+                errs.push(format!("{what}: a GUEST_VIRTUAL of a class without GUEST_CLASS: name the game vtable the class mirrors"));
+                continue;
+            }
+            if let Some(c) = classes.iter().find(|c| !is_label(&c.0)) {
+                errs.push(format!("{what}: GUEST_CLASS({}): a label of the vtable file", c.0));
+                continue;
+            }
+            if !matches!(c[5], "plain" | "const") {
+                errs.push(format!("{what}: a GUEST_VIRTUAL is a member function, not static or C++ virtual ({}): libs' class has no table of its own, the object holds the game's", c[5]));
+                continue;
+            }
+            if kind == "guest_virtual_is" && (c[5] != "const" || !r.params.is_empty() || r.result.as_ref().map(|x| x.0.as_str()) != Some("bool")) {
+                errs.push(format!("{what}: a GUEST_VIRTUAL_IS is bool Name() const"));
+                continue;
+            }
+            virt = Some(Virtual { slot, classes, default });
+        } else if kind == "guest_code" {
+            // (the labels of the game functions known to be called through it, none or more)
+            let targets: Vec<(String, u64)> = label.split(',').map(str::trim).filter(|l| !l.is_empty()).map(|l| (l.to_string(), 0)).collect();
+            if let Some(t) = targets.iter().find(|t| !is_label(&t.0)) {
+                errs.push(format!("{what}: GUEST_CODE({}): a label of the label file", t.0));
+                continue;
+            }
+            if c[5] != "-" || r.params.first().map(|p| p.0.as_str()) != Some(CODE) {
+                errs.push(format!("{what}: a GUEST_CODE is a function (or a static member) whose first parameter is the code, {CODE}"));
+                continue;
+            }
+            code = Some(targets);
+        } else if !is_label(label) {
             errs.push(format!("{what}: {kind}'s label {label:?}: a label of the label file, or f_<address>"));
             continue;
         }
@@ -396,8 +465,14 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
             errs.push(format!("{what}: in an anonymous namespace, variadic or a template: not a function of one signature the body can define"));
             continue;
         }
-        let mut d = Decl::new(kind, label, c[2], at, file, method, r.params, r.result);
+        let mut params = r.params;
+        if code.is_some() {
+            params.remove(0);
+        }
+        let mut d = Decl::new(kind, label, c[2], at, file, method, params, r.result);
         d.noexcept = c[7] == "1";
+        d.virt = virt;
+        d.code = code;
         if let Some(h) = r.hook_result {
             d.set_hook_result(h);
         }
@@ -438,9 +513,37 @@ pub fn patch_error(d: &Decl) -> Option<String> {
 
 /// Each declaration's address by its label (f_<address> stands for itself; without labels, 0); one label, one set of
 /// registers
-pub fn resolve(decls: &mut [Decl], labels: Option<&std::collections::HashMap<String, u64>>) -> Result<(), String> {
+pub fn resolve(decls: &mut [Decl], labels: Option<&std::collections::HashMap<String, u64>>, vtables: Option<&std::collections::HashMap<String, u64>>) -> Result<(), String> {
     let mut errs = Vec::new();
     for d in decls.iter_mut() {
+        if let Some(v) = &mut d.virt {
+            // (a virtual function: its class's vtables by the vtable file, its default by the label file)
+            for (l, a) in &mut v.classes {
+                match vtables.map(|t| t.get(l.as_str())) {
+                    Some(Some(x)) => *a = *x,
+                    Some(None) => errs.push(format!("{}: {}: GUEST_CLASS({l}): no vtable {l} in the vtable file", d.at, d.symbol)),
+                    None => {}
+                }
+            }
+            if let Some((l, a, _)) = &mut v.default {
+                match labels.map(|t| t.get(l.as_str())) {
+                    Some(Some(x)) => *a = *x,
+                    Some(None) => errs.push(format!("{}: {}: no label {l} in the label file", d.at, d.symbol)),
+                    None => {}
+                }
+            }
+            continue;
+        }
+        if let Some(ts) = &mut d.code {
+            for (l, a) in ts {
+                match labels.map(|t| t.get(l.as_str())) {
+                    Some(Some(x)) => *a = *x,
+                    Some(None) => errs.push(format!("{}: {}: no label {l} in the label file", d.at, d.symbol)),
+                    None => {}
+                }
+            }
+            continue;
+        }
         if is_address_label(&d.label) {
             errs.push(format!("{}: {}: {} is an address: label the function in the label file (tools/re)", d.at, d.symbol, d.label));
         } else if let Some(l) = labels {
@@ -450,8 +553,9 @@ pub fn resolve(decls: &mut [Decl], labels: Option<&std::collections::HashMap<Str
             }
         }
     }
-    for (i, d) in decls.iter().enumerate() {
-        if let Some(o) = decls[..i].iter().find(|o| o.label == d.label) {
+    let own = |d: &Decl| d.virt.is_none() && d.code.is_none();
+    for (i, d) in decls.iter().enumerate().filter(|(_, d)| own(d)) {
+        if let Some(o) = decls[..i].iter().find(|o| own(o) && o.label == d.label) {
             if o.is_patch() && d.is_patch() {
                 errs.push(format!("{}: {} {}s {}; {} ({}) {}s it too: one patch a function", d.at, d.symbol, d.kind, d.label, o.symbol, o.at, o.kind));
             } else if (o.registers(), &o.result_regs, o.stack) != (d.registers(), &d.result_regs, d.stack) {
@@ -494,25 +598,74 @@ pub fn read_labels(text: &str) -> std::collections::HashMap<String, u64> {
 
 // ---- the outputs
 
+/// The first line of a declaration's definition: auto <symbol>(<parameters>) <qualifiers> -> <result> {
+fn head(d: &Decl) -> String {
+    let ti = |t: &str| format!("std::type_identity_t<{t}>");
+    let mut params: Vec<String> = d.params.iter().enumerate().map(|(i, (t, _))| format!("{} a{i}", ti(t))).collect();
+    if d.code.is_some() {
+        params.insert(0, format!("{} code", ti(CODE)));
+    }
+    let quals = format!("{}{}", if d.method == Method::Const { " const" } else { "" }, if d.noexcept { " noexcept" } else { "" });
+    format!("auto {}({}){quals} -> {} {{", d.symbol, params.join(", "), ti(d.result.as_ref().map_or("void", |r| r.0.as_str())))
+}
+
+/// A declaration's definition in a program without the game (the libs tests: --stubs): a call stops it, a test's own
+/// definition replaces it
+pub fn stub(d: &Decl) -> String {
+    // (weak: a test's own fake of the function wins)
+    format!("[[gnu::weak]] {}\n    std::fprintf(stderr, \"a call of the game's code: %s\\n\", \"{}\");\n    std::abort();\n}}\n", head(d), d.symbol)
+}
+
 /// One declaration's definition
 pub fn body(d: &Decl) -> String {
     let ti = |t: &str| format!("std::type_identity_t<{t}>");
-    let params: Vec<String> = d.params.iter().enumerate().map(|(i, (t, _))| format!("{} a{i}", ti(t))).collect();
-    let quals = format!("{}{}", if d.method == Method::Const { " const" } else { "" }, if d.noexcept { " noexcept" } else { "" });
+    if let (Some(v), "guest_virtual_is") = (&d.virt, d.kind.as_str()) {
+        let l = &v.default.as_ref().unwrap().0;
+        let classes: Vec<&str> = v.classes.iter().map(|c| c.0.as_str()).collect();
+        return format!(
+            "// whether slot {:#x} holds {l} (a vtable of {}) ({})\nauto {}() const{} -> bool {{\n    return hrhost::VirtualCode(this, {:#x}) == reinterpret_cast<uint64_t>(&f_{l});\n}}\n",
+            v.slot,
+            classes.join(", "),
+            d.at,
+            d.symbol,
+            if d.noexcept { " noexcept" } else { "" },
+            v.slot
+        );
+    }
     let regs = d.registers();
     let mut s = String::new();
     let _ = writeln!(
         s,
         "// {}: {}{} -> {}{} ({})",
-        d.label,
+        match &d.virt {
+            Some(v) => format!(
+                "slot {:#x} of {}{}",
+                v.slot,
+                v.classes.iter().map(|c| c.0.as_str()).collect::<Vec<_>>().join(", "),
+                v.default.as_ref().map_or(String::new(), |x| format!(" ({} by default: {})", x.0, x.2))
+            ),
+            None => d.label.clone(),
+        },
         if regs.is_empty() { "no registers".into() } else { regs.join(", ") },
         if d.stack > 0 { format!(", {} bytes of stack", d.stack) } else { String::new() },
         d.result_regs,
         if d.indirect { " (in memory at x8)" } else { "" },
         d.at
     );
-    let _ = writeln!(s, "auto {}({}){quals} -> {} {{", d.symbol, params.join(", "), ti(d.result.as_ref().map_or("void", |r| r.0.as_str())));
-    let _ = writeln!(s, "    hrhost::GuestCall<{}> call(\"{}\");", d.stack, d.label);
+    let _ = writeln!(s, "{}", head(d));
+    if let Some(v) = &d.virt {
+        // (the code the object's own vtable holds in the slot; the game's devirtualized default runs libs' port of it)
+        let _ = writeln!(s, "    const uint64_t code = hrhost::VirtualCode(this, {:#x});", v.slot);
+        if let Some((l, _, port)) = &v.default {
+            let args: Vec<String> = (0..d.params.len()).map(|i| format!("a{i}")).collect();
+            let _ = writeln!(s, "    if (code == reinterpret_cast<uint64_t>(&f_{l})) return this->{port}({});", args.join(", "));
+        }
+        let _ = writeln!(s, "    hrhost::GuestCall<{}> call(\"{}\");", d.stack, d.symbol);
+    } else if d.code.is_some() {
+        let _ = writeln!(s, "    hrhost::GuestCall<{}> call(\"{}\");", d.stack, d.symbol);
+    } else {
+        let _ = writeln!(s, "    hrhost::GuestCall<{}> call(\"{}\");", d.stack, d.label);
+    }
     if d.method != Method::None {
         let _ = writeln!(s, "    call.Whole(0, this);");
     }
@@ -540,16 +693,23 @@ pub fn body(d: &Decl) -> String {
         };
     }
     let f = d.function();
+    let run = if d.virt.is_some() {
+        "call.RunCode(code);".to_string()
+    } else if d.code.is_some() {
+        "call.RunCode(static_cast<uint64_t>(code));".to_string()
+    } else {
+        format!("call.Run({f});")
+    };
     match &d.result {
         None => {
-            let _ = writeln!(s, "    call.Run({f});");
+            let _ = writeln!(s, "    {run}");
         }
         Some((r, sh)) => {
             if matches!(sh.kind, Kind::Composite | Kind::Hfa) {
                 let _ = writeln!(s, "    static_assert(sizeof({r}) == {} && hrhost::IsPlain<{r}>, \"{}: the result is not what the boundary was made for\");", sh.size, d.label);
             }
             if d.indirect {
-                let _ = writeln!(s, "    hrhost::ResultMemory<{r}> result;\n    call.Whole(8, result.Get());\n    call.Run({f});\n    return result.Take();");
+                let _ = writeln!(s, "    hrhost::ResultMemory<{r}> result;\n    call.Whole(8, result.Get());\n    {run}\n    return result.Take();");
             } else {
                 let read = match sh.kind {
                     Kind::Int => format!("ResultWhole<{r}>()"),
@@ -557,7 +717,7 @@ pub fn body(d: &Decl) -> String {
                     Kind::Hfa => format!("ResultFractions<{r}>({}, {})", sh.count, sh.elem),
                     Kind::Composite => format!("ResultWords<{r}>()"),
                 };
-                let _ = writeln!(s, "    call.Run({f});\n    return call.{read};");
+                let _ = writeln!(s, "    {run}\n    return call.{read};");
             }
         }
     }
@@ -653,13 +813,28 @@ pub fn patch_entry(d: &Decl) -> String {
     s
 }
 
-/// The bodies' file
-pub fn cpp(decls: &[Decl]) -> String {
+/// The bodies' file; stubs: a body that stops the program instead (a build without the game: the libs tests)
+pub fn cpp(decls: &[Decl], stubs: bool) -> String {
     let mut heads: Vec<String> = decls.iter().map(|d| d.file.display().to_string()).collect();
     heads.sort();
     heads.dedup();
+    if stubs {
+        // (the libs tests: each declaration's body stops the program; the patches are libs' own functions)
+        let mut s = String::from("// Written by ounce tool boundary --stubs (ounce/builder/src/boundary.rs): the libs tests have no game, so a call of\n// it stops them. Do not edit\n#include <cstdio>\n#include <cstdlib>\n#include <type_traits>\n\n");
+        for h in &heads {
+            let _ = writeln!(s, "#include \"{h}\"");
+        }
+        let mut sorted: Vec<&Decl> = decls.iter().filter(|d| !d.is_patch()).collect();
+        sorted.sort_by(|a, b| (&a.symbol, &a.at).cmp(&(&b.symbol, &b.at)));
+        for d in sorted {
+            s.push('\n');
+            s.push_str(&stub(d));
+        }
+        return s;
+    }
     // (the lifted functions the calls run, and the game's own bodies of the hooked ones)
-    let mut fns: Vec<String> = decls.iter().filter(|d| !d.is_patch()).map(Decl::function).collect();
+    let mut fns: Vec<String> = decls.iter().filter(|d| d.kind == "guest_call").map(Decl::function).collect();
+    fns.extend(decls.iter().filter_map(|d| d.virt.as_ref()?.default.as_ref().map(|x| format!("f_{}", x.0))));
     fns.extend(decls.iter().filter(|d| d.kind == "hook").map(|d| format!("hos_orig_{}", d.label)));
     fns.sort();
     fns.dedup();
@@ -686,17 +861,50 @@ pub fn cpp(decls: &[Decl]) -> String {
 pub const INVENTORY_HEADER: &str = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared";
 
 pub fn inventory(decls: &[Decl]) -> String {
-    let mut sorted: Vec<&Decl> = decls.iter().collect();
-    sorted.sort_by(|a, b| (&a.label, &a.symbol).cmp(&(&b.label, &b.symbol)));
+    // (a virtual function: a row a vtable of its class, labelled <vtable>+0x<slot> at the vtable's address, and its
+    // default's, which the body compares the slot with)
+    let mut rows: Vec<(String, String, u64, &Decl)> = Vec::new();
+    for d in decls {
+        match &d.virt {
+            None if d.code.is_some() => {
+                // (a call through a code pointer: each known target, checked as a call; none, one row of no label)
+                let ts = d.code.as_ref().unwrap();
+                if ts.is_empty() {
+                    rows.push(("code".into(), "-".into(), 0, d));
+                }
+                for (l, a) in ts {
+                    rows.push(("code".into(), l.clone(), *a, d));
+                }
+            }
+            None => rows.push((d.kind.clone(), d.label.clone(), d.address, d)),
+            Some(v) if d.kind == "guest_virtual_is" => {
+                // (the function the slot is compared with: in a vtable of the class, and named)
+                let (l, a, _) = v.default.as_ref().unwrap();
+                for (c, x) in &v.classes {
+                    rows.push(("virtual_is".into(), format!("{c}+{:#x}={l}", v.slot), *x, d));
+                }
+                rows.push(("name".into(), l.clone(), *a, d));
+            }
+            Some(v) => {
+                for (l, a) in &v.classes {
+                    rows.push(("virtual".into(), format!("{l}+{:#x}", v.slot), *a, d));
+                }
+                if let Some((l, a, _)) = &v.default {
+                    rows.push(("virtual_default".into(), l.clone(), *a, d));
+                }
+            }
+        }
+    }
+    rows.sort_by(|a, b| (&a.1, &a.3.symbol, &a.0).cmp(&(&b.1, &b.3.symbol, &b.0)));
     let mut s = format!("# The boundary between libs and the game, written by ounce tool boundary from the declarations (docs/boundary.md): do not edit\n{INVENTORY_HEADER}\n");
-    for d in sorted {
+    for (kind, label, address, d) in rows {
         let regs = d.registers();
         let _ = writeln!(
             s,
             "{}\t{}\t0x{:08x}\t{}{}\t{}\t{}\t{}\t{}\t{}",
-            d.kind,
-            d.label,
-            d.address,
+            kind,
+            label,
+            address,
             d.result_regs,
             if d.indirect { " x8" } else { "" },
             if regs.is_empty() { "-".into() } else { regs.join(",") },
@@ -808,7 +1016,7 @@ fn annotated_headers(dirs: &[PathBuf]) -> Vec<(String, PathBuf)> {
                 walk(&p, out);
             } else if matches!(p.extension().and_then(|e| e.to_str()), Some("h" | "hpp"))
                 && p.file_name().is_some_and(|n| n != "engine_Boundary.h")
-                && std::fs::read_to_string(&p).is_ok_and(|t| ["GUEST_CALL(", "GUEST_REPLACE(", "GUEST_HOOK("].iter().any(|a| t.contains(a)))
+                && std::fs::read_to_string(&p).is_ok_and(|t| ["GUEST_CALL(", "GUEST_REPLACE(", "GUEST_HOOK(", "GUEST_VIRTUAL(", "GUEST_VIRTUAL_DEFAULT("].iter().any(|a| t.contains(a)))
             {
                 out.push(p);
             }
@@ -858,13 +1066,15 @@ fn write_if_changed(p: &Path, text: &str) -> Result<(), String> {
     std::fs::rename(&tmp, p).map_err(|e| format!("{}: {e}", p.display()))
 }
 
-pub const USAGE: &str = "tool boundary --compdb <compile_commands.json> --flags-of <source> --scan <dir>... --shards <name,...> --out-dir <dir> [--labels <labels.txt>] [--inventory <out.tsv>] [--depfile <out.d>] [--root <checkout>]";
+pub const USAGE: &str = "tool boundary --compdb <compile_commands.json> --flags-of <source> --scan <dir>... --shards <name,...> --out-dir <dir> [--labels <labels.txt>] [--vtables <vtables.txt>] [--inventory <out.tsv>] [--depfile <out.d>] [--root <checkout>] [--stubs]";
 
 /// `ounce tool boundary ...`: the headers are parsed a shard at a time (a translation unit each, as the bodies are
 /// compiled), the bodies of shard <name> written to
 /// <out-dir>/guest_calls_<name>.cpp
 pub fn command(args: &[String], resource_dir: &Path) -> Result<(), String> {
     let (mut compdb, mut flags_of, mut scans, mut labels, mut out_dir, mut inv, mut depfile) = (None, None, Vec::new(), None, None, None, None);
+    let mut vtables: Option<PathBuf> = None;
+    let mut stubs = false;
     let (mut shards, mut root) = (Vec::<String>::new(), PathBuf::from("."));
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -874,11 +1084,13 @@ pub fn command(args: &[String], resource_dir: &Path) -> Result<(), String> {
             "--flags-of" => flags_of = Some(val()?),
             "--scan" => scans.push(val()?),
             "--labels" => labels = Some(val()?),
+            "--vtables" => vtables = Some(val()?),
             "--out-dir" => out_dir = Some(val()?),
             "--shards" => shards = val()?.to_string_lossy().split(',').filter(|s| !s.is_empty()).map(String::from).collect(),
             "--inventory" => inv = Some(val()?),
             "--depfile" => depfile = Some(val()?),
             "--root" => root = val()?,
+            "--stubs" => stubs = true,
             _ => return Err(format!("boundary: what is {a}? ({USAGE})")),
         }
     }
@@ -925,13 +1137,17 @@ pub fn command(args: &[String], resource_dir: &Path) -> Result<(), String> {
         Some(l) => Some(read_labels(&std::fs::read_to_string(l).map_err(|e| format!("{}: {e}", l.display()))?)),
         None => None,
     };
-    resolve(&mut all, table.as_ref()).map_err(|e| format!("boundary:\n  {e}"))?;
+    let vtable_table = match &vtables {
+        Some(l) => Some(read_labels(&std::fs::read_to_string(l).map_err(|e| format!("{}: {e}", l.display()))?)),
+        None => None,
+    };
+    resolve(&mut all, table.as_ref(), vtable_table.as_ref()).map_err(|e| format!("boundary:\n  {e}"))?;
     // (written every run: an output older than a header it read would be run again each build)
     let mut first = None;
     for shard in &shards {
         let mine: Vec<Decl> = decls.iter().zip(&all).filter(|(d, _)| &d.0 == shard).map(|(_, a)| a.clone()).collect();
         let p = out_dir.join(format!("guest_calls_{shard}.cpp"));
-        std::fs::write(&p, cpp(&mine)).map_err(|e| format!("{}: {e}", p.display()))?;
+        std::fs::write(&p, cpp(&mine, stubs)).map_err(|e| format!("{}: {e}", p.display()))?;
         first.get_or_insert(p);
     }
     if let Some(p) = &inv {
@@ -955,6 +1171,7 @@ pub fn command(args: &[String], resource_dir: &Path) -> Result<(), String> {
             dirs(s, &mut extra);
         }
         extra.extend(labels.iter().cloned());
+        extra.extend(vtables.iter().cloned());
         extra.extend(std::env::current_exe().ok());
         files.extend(extra.iter().map(|e| e.display().to_string().replace(' ', "\\ ")));
         files.sort();
@@ -1045,7 +1262,7 @@ mod tests {
         assert_eq!(d[0].registers(), ["x0", "s0", "x1"]);
         assert_eq!(d[0].signature(), "bool(float, agl::DrawHolder &) const");
         let labels = read_labels("# x\n80001000 t_get  # note\n");
-        resolve(&mut d, Some(&labels)).unwrap();
+        resolve(&mut d, Some(&labels), None).unwrap();
         assert_eq!(d[0].address, 0x8000_1000);
         assert!(inventory(&d).contains("guest_call\tt_get\t0x80001000\tw0\tx0,s0,x1\t0\tgsys::Get\tbool(float, agl::DrawHolder &) const\tlibs/include/a.h:12"));
         let b = body(&d[0]);
@@ -1056,12 +1273,67 @@ mod tests {
         let e = parse_scan(&text.replace("param\tfloat\tfp\t4\t4\t0\t0", "param\tlong double\trefused\tits size differs"), root).unwrap_err();
         assert!(e.contains("parameter 1: its size differs"), "{e}");
         let mut two = parse_scan(&format!("{text}{}", text.replace("gsys::Get", "gsys::Other").replace("param\tfloat\tfp\t4\t4\t0\t0\n", "")), root).unwrap();
-        assert!(resolve(&mut two, Some(&labels)).unwrap_err().contains("calls t_get with x0, x1 -> w0; gsys::Get"));
+        assert!(resolve(&mut two, Some(&labels), None).unwrap_err().contains("calls t_get with x0, x1 -> w0; gsys::Get"));
         let mut raw = parse_scan(&text.replace("guest_call:t_get", "guest_call:f_80001000"), root).unwrap();
-        assert!(resolve(&mut raw, Some(&labels)).unwrap_err().contains("f_80001000 is an address"));
+        assert!(resolve(&mut raw, Some(&labels), None).unwrap_err().contains("f_80001000 is an address"));
         let mut missing = parse_scan(&text.replace("guest_call:t_get", "guest_call:t_put"), root).unwrap();
-        assert!(resolve(&mut missing, Some(&labels)).unwrap_err().contains("no label t_put in the label file"));
+        assert!(resolve(&mut missing, Some(&labels), None).unwrap_err().contains("no label t_put in the label file"));
         assert_eq!(shell_words("clang++ -I'a b' \"-DX=\\\"y\\\"\" -c f.cpp"), ["clang++", "-Ia b", "-DX=\"y\"", "-c", "f.cpp"]);
+    }
+
+    #[test]
+    fn virtual_functions_by_their_slots() {
+        let root = Path::new("/r");
+        let text = "decl\thookshot.guest_virtual:0x100\tgsys::Owner::GetModel\t/r/libs/include/a.h\t7\tconst\t0\t0\t0\nclass\tvt_owner, vt_other\nparam\tint\tint\t4\t4\t0\t0\nresult\tconst gsys::Model *\tint\t8\t8\t0\t0\n";
+        let mut d = parse_scan(text, root).unwrap();
+        assert_eq!(d[0].registers(), ["x0", "w1"]);
+        let vt = read_labels("84c81020 vt_owner\n84c81100 vt_other\n");
+        resolve(&mut d, None, Some(&vt)).unwrap();
+        let b = body(&d[0]);
+        assert!(b.starts_with("// slot 0x100 of vt_owner, vt_other: x0, w1 -> x0"), "{b}");
+        assert!(b.contains("const uint64_t code = hrhost::VirtualCode(this, 0x100);\n    hrhost::GuestCall<0> call(\"gsys::Owner::GetModel\");"), "{b}");
+        assert!(b.contains("call.RunCode(code);\n    return call.ResultWhole<const gsys::Model *>();"), "{b}");
+        let inv = inventory(&d);
+        assert!(inv.contains("virtual\tvt_owner+0x100\t0x84c81020\tx0\tx0,w1\t0\tgsys::Owner::GetModel\tconst gsys::Model *(int) const\tlibs/include/a.h:7"), "{inv}");
+        assert!(inv.contains("virtual\tvt_other+0x100\t0x84c81100\t"), "{inv}");
+        // (devirtualized: libs' port when the slot holds the game's default)
+        let dt = text.replace("guest_virtual:0x100", "guest_virtual:0x100:owner_model_get:GetOwnModel");
+        let mut d = parse_scan(&dt, root).unwrap();
+        resolve(&mut d, Some(&read_labels("80713fc0 owner_model_get\n")), Some(&vt)).unwrap();
+        assert!(body(&d[0]).contains("if (code == reinterpret_cast<uint64_t>(&f_owner_model_get)) return this->GetOwnModel(a0);"));
+        assert!(inventory(&d).contains("virtual_default\towner_model_get\t0x80713fc0\tx0\tx0,w1\t"));
+        assert!(cpp(&d, false).contains("HRHOST_GAME_FN void f_owner_model_get(struct GuestContext *);"));
+        assert!(!cpp(&d, false).contains("f_0x100"));
+        let st = cpp(&d, true);
+        assert!(st.contains("[[gnu::weak]] auto gsys::Owner::GetModel(std::type_identity_t<int> a0) const -> std::type_identity_t<const gsys::Model *> {\n    std::fprintf(stderr, \"a call of the game's code: %s\\n\", \"gsys::Owner::GetModel\");\n    std::abort();"), "{st}");
+        // (what a virtual function cannot be)
+        let err = |t: &str| parse_scan(t, root).unwrap_err();
+        assert!(err(&text.replace("class\tvt_owner, vt_other", "class\t-")).contains("without GUEST_CLASS"));
+        assert!(err(&text.replace("0x100", "0x104")).contains("a multiple of 8"));
+        assert!(err(&text.replace("\tconst\t", "\tvirtualconst\t")).contains("not static or C++ virtual"));
+        assert!(err(&text.replace("\tconst\t", "\t-\t")).contains("not static or C++ virtual"));
+        let mut missing = parse_scan(text, root).unwrap();
+        assert!(resolve(&mut missing, None, Some(&read_labels("84c81020 vt_owner\n"))).unwrap_err().contains("no vtable vt_other in the vtable file"));
+        // (a class test: bool Name() const, the slot compared with the function)
+        let is = "decl\thookshot.guest_virtual_is:0x18:owner_lock\tgsys::Owner::HasOwnLock\t/r/libs/include/a.h\t9\tconst\t0\t0\t0\nclass\tvt_owner\nresult\tbool\tint\t1\t1\t0\t0\n";
+        let mut d = parse_scan(is, root).unwrap();
+        resolve(&mut d, Some(&read_labels("80713fc0 owner_lock\n")), Some(&vt)).unwrap();
+        assert!(body(&d[0]).contains("auto gsys::Owner::HasOwnLock() const -> bool {\n    return hrhost::VirtualCode(this, 0x18) == reinterpret_cast<uint64_t>(&f_owner_lock);"), "{}", body(&d[0]));
+        let inv = inventory(&d);
+        assert!(inv.contains("virtual_is\tvt_owner+0x18=owner_lock\t0x84c81020\t") && inv.contains("name\towner_lock\t0x80713fc0\t"), "{inv}");
+        assert!(err(&is.replace("result\tbool", "param\tint\tint\t4\t4\t0\t0\nresult\tbool")).contains("bool Name() const"));
+        // (a call through a code pointer: the code first, the arguments after it from x0; its known targets checked)
+        let code = "decl\thookshot.guest_code:vfx_key_a, vfx_key_b\tnn::vfx::CallKey\t/r/libs/include/a.h\t11\t-\t0\t0\t0\nparam\tengine::GuestCode\tint\t8\t8\t0\t0\nparam\tvoid *\tint\t8\t8\t0\t0\nresult\tfloat\tfp\t4\t4\t0\t0\n";
+        let mut d = parse_scan(code, root).unwrap();
+        assert_eq!((d[0].registers(), d[0].result_regs.as_str()), (vec!["x0".to_string()], "s0"));
+        resolve(&mut d, Some(&read_labels("80001000 vfx_key_a\n80002000 vfx_key_b\n")), None).unwrap();
+        let b = body(&d[0]);
+        assert!(b.contains("auto nn::vfx::CallKey(std::type_identity_t<engine::GuestCode> code, std::type_identity_t<void *> a0) -> std::type_identity_t<float> {"), "{b}");
+        assert!(b.contains("call.Whole(0, a0);\n    call.RunCode(static_cast<uint64_t>(code));\n    return call.ResultFraction<float>();"), "{b}");
+        let inv = inventory(&d);
+        assert!(inv.contains("code\tvfx_key_a\t0x80001000\ts0\tx0\t") && inv.contains("code\tvfx_key_b\t0x80002000\t"), "{inv}");
+        assert!(inventory(&parse_scan(&code.replace("vfx_key_a, vfx_key_b", ""), root).unwrap()).contains("code\t-\t0x00000000\t"));
+        assert!(err(&code.replace("engine::GuestCode", "unsigned long")).contains("first parameter is the code"));
     }
 
     #[test]
@@ -1081,7 +1353,7 @@ mod tests {
         assert_eq!((h[0].registers(), h[0].result_regs.as_str(), h[0].signature()), (vec!["x0".to_string()], "w0", "engine::PatchResult(void *, engine::HookResult<int> &)".to_string()));
         let e = patch_entry(&h[0]);
         assert!(e.contains("engine::HookResult<int> result;\n    if (hrhost::View(entry.Whole<std::type_identity_t<void *>>(0), result) == engine::PatchResult::Replace) {\n        entry.SetWhole<std::type_identity_t<int>>(result.value);\n        return;\n    }\n    hos_orig_t_view(pContext);"), "{e}");
-        assert!(cpp(&h).contains("HRHOST_GAME_FN void hos_orig_t_view(struct GuestContext *);"));
+        assert!(cpp(&h, false).contains("HRHOST_GAME_FN void hos_orig_t_view(struct GuestContext *);"));
         // (a hook of a function without a result: the game's result is none, not the hook's own)
         let v = parse_scan(&hook.replace("hookresult\tint\tint\t4\t4\t0\t0\n", ""), root).unwrap();
         assert_eq!((v[0].result_regs.as_str(), v[0].indirect), ("none", false));
@@ -1098,8 +1370,8 @@ mod tests {
         assert!(err(&text.replace("result\tbool\tint\t1\t1\t0\t0", "result\tV\thfa\t12\t4\t4\t3")).contains("the result in s0_s2"));
         // (two patches of one label; a call and a patch of one agree)
         let mut two = parse_scan(&format!("{text}{}", text.replace("gsys::Layer::Draw", "gsys::Other")), root).unwrap();
-        assert!(resolve(&mut two, None).unwrap_err().contains("one patch a function"));
+        assert!(resolve(&mut two, None, None).unwrap_err().contains("one patch a function"));
         let mut called = parse_scan(&format!("{text}{}", text.replace("replace:", "guest_call:").replace("gsys::Layer::Draw", "gsys::DrawIt")), root).unwrap();
-        resolve(&mut called, None).unwrap();
+        resolve(&mut called, None, None).unwrap();
     }
 }
