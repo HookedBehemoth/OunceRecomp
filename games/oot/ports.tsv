@@ -90,7 +90,7 @@ address	label	how	symbol	file
 801b4260	texres_load_file	citation+replace	engine::res::Handle::Load	libs/include/engine/engine_Resource.h
 801b4630	resource_mgr_drain_free_units	citation+replace	engine::res::ResourceMgr::DrainFreeUnits	libs/include/engine/engine_Resource.h
 801b4870	-	citation	gsys::BakeConfigHandle::Load	libs/include/gsys/gsys_BakeStream.h
-801b50c0	resource_unit_change_holders	citation	engine::res::ChangeUnitHolders	libs/include/engine/engine_Resource.h
+801b50c0	resource_unit_change_holders	replace	engine::res::ChangeUnitHolders	libs/include/engine/engine_Resource.h
 801b52d0	job_release_handle	citation+replace	engine::res::HandleJob::ReleaseHandle	libs/include/engine/engine_Resource.h
 801b5590	job_queue_submit	citation+replace	engine::SubmitJob	libs/include/engine/engine_Job.h
 801b5b60	job_queue_push	citation+replace	engine::JobQueue::Push	libs/include/engine/engine_Job.h
@@ -98,6 +98,7 @@ address	label	how	symbol	file
 801b61a0	resource_unit_read_file_size	citation+replace	engine::res::ResourceUnit::ReadFileSize	libs/include/engine/engine_Resource.h
 801b6340	resource_mgr_find_file_size	citation+replace	engine::res::ResourceMgr::FindFileSize	libs/include/engine/engine_Resource.h
 801b6540	resource_unit_count_memory	citation+replace	engine::res::ResourceUnit::CountMemory	libs/include/engine/engine_Resource.h
+801b6840	resource_mgr_prepare_unit_load	citation+replace	engine::res::PrepareResourceUnitLoad	libs/include/engine/engine_Resource.h
 801b6840	resource_mgr_prepare_unit_load	citation	engine::res::ResourceMgr::PrepareUnitLoad	libs/include/engine/engine_Resource.h
 801b6d70	resource_mgr_allocate_unit_memory	citation+replace	engine::res::ResourceMgr::AllocateUnitMemory	libs/include/engine/engine_Resource.h
 801b6ed0	job_function_group_tell	replace	engine::JobFunctionGroup::Tell	libs/include/engine/engine_Job.h
@@ -750,6 +751,7 @@ address	label	how	symbol	file
 81038b90	resource_handle_take_failure	citation+replace	engine::res::Handle::TakeFailure	libs/include/engine/engine_Resource.h
 8113f120	blit_copy	citation+replace	agl::record::CopyTexture	libs/include/agl/agl_TextureDraw.h
 811417c0	fluid_area_calc	citation	gsys::VolumeRenderer::OnCalc	libs/src/gsys/gsys_VfxVolumeRenderer.cpp
+81144d30	resource_count_ring_drain	citation+replace	engine::res::DrainResourceCountRing	libs/include/engine/engine_Resource.h
 81144f10	resource_unit_count_queued	citation+replace	engine::res::ResourceUnit::CountQueued	libs/include/engine/engine_Resource.h
 8114e4f0	display_buffers_pool_init	citation	agl::BlitWindow::InitBuffers	libs/include/agl/agl_WindowBlit.h
 811fc010	-	citation	gsys::HeightMapParam::GetLayers	libs/include/gsys/gsys_HeightMap.h
@@ -1195,6 +1197,7 @@ address	label	how	symbol	file
 831f0050	model_list_switch_set	citation	gsys::SetModelListSwitch	libs/include/gsys/gsys_ModelComponent.h
 831f25a0	-	citation	gsys::RunSceneFrameJob	libs/include/gsys/gsys_SceneJobs.h
 831f3200	scene_resolution_update	citation	gsys::UpdateScene	libs/include/gsys/gsys_ResolutionControl.h
+831f3200	scene_resolution_update	replace	hrhost::UpdateScene	hrhost/game_scene.h
 831f41d0	dynres_fixed_flag	citation+replace	gsys::RestartResolution	libs/include/gsys/gsys_ResolutionControl.h
 831f4490	scene_cull_gate	citation	gsys::ColorCopyPass::Cull	libs/include/gsys/gsys_ColorCopy.h
 831f4600	-	citation	agl::ShaderProgram::SetUniformBlock	libs/include/agl/agl_Draw.h

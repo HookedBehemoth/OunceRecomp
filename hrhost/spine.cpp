@@ -3,6 +3,7 @@
 #include "agl/agl_JobWork.h"
 #include "hr_host.h"
 #include "spine_calls.h"
+#include "game_scene.h"
 
 #include "agl/agl_Layer.h"
 #include "agl/agl_LayerList.h"
@@ -54,6 +55,13 @@
 #include "ui2d/ui2d_Picture.h"
 #include "ui2d/ui2d_TextBox.h"
 
+extern "C" volatile uint64_t hos_res_module;   // (games/oot/patches/frame_rate.c)
+
+void hrhost::UpdateScene(gsys::RmScene& scene, bool isPaused) {
+    hos_res_module = reinterpret_cast<uintptr_t>(&scene);
+    gsys::UpdateScene(scene, isPaused);
+}
+
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_setup(const spine_addresses* addresses) {
     engine::addresses = *addresses;
 }
@@ -69,9 +77,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_render_job(
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_display_update(void* settings, void* target) {
     static_cast<gsys::DisplaySettings*>(settings)->Update(target);
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_scene_update(void* scene, uint32_t paused) {
-    gsys::UpdateScene(*static_cast<gsys::RmScene*>(scene), (paused & 1) != 0);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constants_memory(void* memory, void* heap, const void* sizes) {
     static_cast<ui2d::ConstantMemory*>(memory)->Init(heap, *static_cast<const ui2d::ConstantMemory::Sizes*>(sizes));

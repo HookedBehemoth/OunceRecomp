@@ -514,12 +514,6 @@ void spine_render_job(uint64_t queue, uint64_t holder, uint64_t pool, uint64_t k
 
 
 
-extern volatile uint64_t hos_res_module;   /* (runtime/nn_vi.c logs the 3D's scale from it) */
-/* The scene's update before its pictures */
-PATCH_FUNC(0x831f3200, word(0x39788008), body(0x8276292566fdd672), aapcs, none, scene_update, as(x0, scene), as(w1, paused)) {
-    hos_res_module = scene;
-    hr_host_spine_scene_update(GP(scene), paused);
-}
 
 
 PATCH_FUNC(0x806702e0, word(0xd503237f), body(0xa9089638bcebe7ee), aapcs, none, display_update, as(x0, settings), as(x1, target)) {

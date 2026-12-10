@@ -150,9 +150,6 @@ PATCH_FUNC(0x836e0860, word(0xd503237f), body(0x2df4b2f611f041f0), aapcs, x0, re
 PATCH_FUNC(0x809d78c0, word(0xf9400008), body(0x5b16a7719bb66af0), aapcs, w0, sead_string_find_index, as(x0, string), as(x1, other)) {
     return (uint32_t)hr_host_sead_string_find_index(GP(string), GP(other));
 }
-PATCH_FUNC(0x81144d30, word(0xd503237f), body(0xb2cdc2378331659e), aapcs, w0, resource_count_ring_drain, as(x0, info)) {
-    return hr_host_resource_count_ring_drain(GP(info));
-}
 /* The resource manager's member function groups (libs/src/engine/engine_ResourceMgr.cpp): their virtual 0 is the member
    group's Tell with the manager's members inlined (the load job's, the "ClearCaches" job's); those members, the free
    ring's drain, the unloads' queue, the unit table's lookup, the count ring's drain and the units' rings' push */
@@ -161,10 +158,6 @@ PATCH_FUNC(0x801b9180, word(0xd503237f), body(0xba48b07b5a25f3b9), aapcs, w0, re
     return hr_host_job_member_group_tell(GP(group), GP(info));
 }
 
-PATCH_FUNC(0x801b50c0, word(0xd503237f), body(0x32db3851a76b802f), aapcs, w0, resource_unit_change_holders, as(x0, unit),
-           as(w1, count)) {
-    return hr_host_res_unit_change_holders(GP(unit), (int32_t)count);
-}
 
 
 /* The units readied and read (libs/src/engine/engine_UnitLoad.cpp): the units' load jobs' group function (the count ring
@@ -172,9 +165,6 @@ PATCH_FUNC(0x801b50c0, word(0xd503237f), body(0x32db3851a76b802f), aapcs, w0, re
    cache reclaimed for it (engine_UnitUnload.cpp), the file's size and find through the pack or a device, the paths a file
    is tried at and the unit's read; the listener's own source pick. The path calls' functions (the device's and the
    pack's reads) and sead's heap creates are the game's */
-PATCH_FUNC(0x801b6840, word(0xd503237f), body(0xba62c1f9e6d9c44a), aapcs, w0, resource_mgr_prepare_unit_load, as(x0, info)) {
-    return hr_host_res_mgr_prepare_unit_load(GP(info));
-}
 PATCH_FUNC(0x836e3d30, word(0xf9400029), body(0x829fcb8761d4a887), aapcs, w0, resource_file_size_table_find, as(x0, table),
            as(x1, path)) {
     return (uint32_t)hr_host_res_file_size_table_find(GP(table), GP(path));

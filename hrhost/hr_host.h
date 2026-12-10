@@ -72,9 +72,6 @@ void hr_host_res_unit_tree_insert(void *root, void *node, void *tree);
 void *hr_host_res_extension_find(void *table, void *pack_name, void *extension);
 int32_t hr_host_sead_string_find_index(void *string, void *other);
 uint32_t hr_host_job_member_group_tell(void *group, void *info);
-uint32_t hr_host_resource_count_ring_drain(void *info);
-uint32_t hr_host_res_unit_change_holders(void *unit, int32_t count);
-uint32_t hr_host_res_mgr_prepare_unit_load(void *info);
 int32_t hr_host_res_file_size_table_find(void *table, void *path);
 /* (the texture manager: game_texture.cpp) */
 void *hr_host_spine_texres_request(void *mgr, const void *req, uint32_t flags, uint32_t *status);
@@ -92,7 +89,6 @@ void hr_host_spine_texture_places(hr_texture_places *out);
 void hr_host_spine_submit_counts(uint32_t counts[12]);   /* (agl::SubmitCounts) */
 void hr_host_spine_window_init_buffers(void *window, void *heap);
 void hr_host_spine_display_update(void *settings, void *target);
-void hr_host_spine_scene_update(void *scene, uint32_t paused);
 void hr_host_spine_exposure_read(void *analyzer, uint32_t flags, const void *player);
 void hr_host_spine_foliage_frame_begin(void *context, const void *views, int32_t count);
 void hr_host_spine_fluid(void *fluid, const void *scene, const void *view, void *random);

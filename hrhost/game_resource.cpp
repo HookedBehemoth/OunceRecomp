@@ -106,18 +106,8 @@ void* operator new[](std::size_t size, sead::Heap* pHeap, s32 alignment, const s
 
 
 
-extern "C" __attribute__((visibility("default"))) uint32_t hr_host_resource_count_ring_drain(void* info) {
-    return engine::res::s_pResourceMgr->DrainCountRing(*static_cast<engine::JobRunMessage::Info*>(info)) ? 1 : 0;
-}
 
-extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_unit_change_holders(void* unit, int32_t count) {
-    engine::res::ChangeUnitHolders(*static_cast<engine::res::ResourceUnit*>(unit), count);
-    return 1;
-}
 
-extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_mgr_prepare_unit_load(void* info) {
-    return engine::res::s_pResourceMgr->PrepareUnitLoad(*static_cast<engine::JobRunMessage::Info*>(info)) ? 1 : 0;
-}
 extern "C" __attribute__((visibility("default"))) int32_t hr_host_res_file_size_table_find(void* table, void* path) {
     return static_cast<const engine::res::FileSizeTable*>(table)->Find(static_cast<const char* const*>(path));
 }

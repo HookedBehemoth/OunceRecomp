@@ -32,13 +32,13 @@ has_virtuals	agl	2
 has_virtuals	engine	1
 has_virtuals	gsys	9
 hook	tera	3
-hr_host_entry	hr_host	35
+hr_host_entry	hr_host	31
 hr_host_import	hr_host	30
 hr_p_use	agl	56
 hr_p_use	gsys	147
 hr_p_use	hrhost	3
 hr_p_use	tera	5
-hrhost_cast	hrhost	55
+hrhost_cast	hrhost	51
 image_alias	image_symbols	163
 image_data	image_symbols	108
 image_fn	image_symbols	29
@@ -47,12 +47,13 @@ is_engine_object	engine	1
 is_engine_object	gsys	4
 patch_at	patches	216
 patch_at_site	patches	39
-patch_func	patches	52
+patch_func	patches	47
 replace	agl	146
-replace	engine	98
+replace	engine	101
 replace	game	1
 replace	gfx	4
 replace	gsys	57
+replace	hrhost	1
 replace	sead	8
 replace	tera	2
 replace	ui2d	12
@@ -76,4 +77,4 @@ weak	gsys	76
 weak	hrhost	3
 weak	sead	3
 weak	tera	6
-wrap	hrhost	1
+wrap	hrhost	2

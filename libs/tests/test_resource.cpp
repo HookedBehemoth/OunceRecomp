@@ -2216,10 +2216,11 @@ void JobQueue::Lock() { ++g_QueueLocks; }
 void JobQueue::Unlock() { ++g_QueueUnlocks; }
 }  // namespace engine
 namespace engine::res {
-void ChangeUnitHolders(ResourceUnit& unit, s32 count) {
+bool ChangeUnitHolders(ResourceUnit& unit, s32 count) {
     ++g_HolderChanges;
     g_HolderCount = count;
     unit.holders = g_HoldersAfter;
+    return true;
 }
 void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit) {
     ++g_UnitReleases;

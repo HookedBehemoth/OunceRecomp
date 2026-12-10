@@ -724,7 +724,7 @@ void ResourceMgr::SubmitUnloads() {
 
 // ---- the holders, the release's queue and the threads' objects ----
 
-void ChangeUnitHolders(ResourceUnit& unit, s32 count) {
+bool ChangeUnitHolders(ResourceUnit& unit, s32 count) {
     unit.pPath[unit.pathCapacity - 1] = '\0';
     nn::os::LockMutex(&s_UnitTreeMutex);
     const s32 before = std::atomic_ref<s32>(unit.holders).fetch_add(count, std::memory_order_relaxed);
@@ -765,7 +765,13 @@ void ChangeUnitHolders(ResourceUnit& unit, s32 count) {
         }
     }
     nn::os::UnlockMutex(&s_UnitTreeMutex);
+    return true;
 }
+
+bool DrainResourceCountRing(engine::JobRunMessage::Info& info) { return s_pResourceMgr->DrainCountRing(info); }
+
+bool PrepareResourceUnitLoad(engine::JobRunMessage::Info& info) { return s_pResourceMgr->PrepareUnitLoad(info); }
+
 
 void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit) {
     mgr.SubmitUnloads();

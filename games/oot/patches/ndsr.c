@@ -47,19 +47,6 @@ PATCH_AT(0x80f713f8, word(0xd63f0100), instead, x0, ndsr_pack_left_out, as(x1, n
 }
 PATCH_AT_SITE(0x80f71460, word(0xd63f0100), instead, x0, ndsr_pack_left_out, x1);   /* blr x8 */
 
-/* ndsr_network_build(ratios, ...): the network; its ratio table entry (x0) logged */
-PATCH_FUNC(0x80f718a0, word(0xd503237f), body(0xc9996e5e09eb70cd), aapcs, x0, ndsr_network_ratios, orig,
-           as(x0, ratios)) {
-    const uint64_t net = guest_orig(orig, ratios);
-    static int n;
-    const uint8_t kb = *(const uint8_t *)GP(net + 0x997);
-    const uint32_t count = *(const uint32_t *)GP(ratios + 0x40);
-    const float *r = GP(ratios);
-    hos_log("ndsr: network %d (kind %u, byte %#x): %u ratios: %.3f %.3f %.3f %.3f %.3f %.3f", n++,
-            kb < 0x30 ? g_ndsr_kinds[kb >> 4] : 99u, kb, count, r[0], count > 1 ? r[1] : 0.0f,
-            count > 2 ? r[2] : 0.0f, count > 3 ? r[3] : 0.0f, count > 4 ? r[4] : 0.0f, count > 5 ? r[5] : 0.0f);
-    return net;
-}
 
 /* pass_smaa_output's argument block of its network call (x2): the sizes, the colour's and the output's NVNtexture and
    pool ids; the stage entry's parameter at +0x48 (ndsr_network_run_kind3; +0x4c is kind 2's) */

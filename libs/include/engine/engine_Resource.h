@@ -1111,7 +1111,7 @@ public:
     /// The unit let go by a holder: the last one puts it back on the free ring (f_801adf90)
     GUEST_REPLACE(resource_mgr_release_unit_of) void ReleaseUnit(ResourceUnit& unit);
     /// The count ring's units counted (ResourceUnit::CountQueued) until it is empty, then the message's tag given to
-    /// ResourceUnit::Teardown; its answer (resource_count_ring_drain: a JobFunctionGroup's function)
+    /// ResourceUnit::Teardown; its answer (DrainResourceCountRing: a JobFunctionGroup's function)
     bool DrainCountRing(engine::JobRunMessage::Info& info);
     /// The count ring's units counted (ResourceUnit::CountQueued) until it is empty; true (f_801adae0: a member function
     /// of the manager's group at +0x478; DrainCountRing and ClearCaches begin with it)
@@ -1339,7 +1339,11 @@ GUEST_REPLACE(thread_context_get) void* GetThreadContext(ThreadContextTable* pTa
 /// last of a unit settled by its second job: that job one user less, cancelled by the last; a failed resource's
 /// holder let go (Flag0c_Holds, with the manager's Failed_DropsHolder); a unit no one holds leaves its tree unless it
 /// is kept (Flag0c_KeptUnheld, +5 bit 0 and +6 bit 0, not failed) (f_801b50c0)
-void ChangeUnitHolders(ResourceUnit& unit, s32 count);
+GUEST_REPLACE(resource_unit_change_holders) bool ChangeUnitHolders(ResourceUnit& unit, s32 count);   // true
+/// The game's manager's DrainCountRing (resource_count_ring_drain)
+GUEST_REPLACE(resource_count_ring_drain) bool DrainResourceCountRing(engine::JobRunMessage::Info& info);
+/// The game's manager's PrepareUnitLoad (resource_mgr_prepare_unit_load)
+GUEST_REPLACE(resource_mgr_prepare_unit_load) bool PrepareResourceUnitLoad(engine::JobRunMessage::Info& info);
 /// The unloads queued so far submitted (SubmitUnloads, inlined), then the unit's taken mark cleared and its number put
 /// on the unload ring (a full ring: not) (f_801bc650)
 GUEST_REPLACE(resource_mgr_queue_unit_release) void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit);
