@@ -50,6 +50,7 @@ struct Page {
     uint8_t wrote;   // bit 0: the game's body, bit 1: the port
     uint8_t gone;    // unmapped after it: bit 0 by the game's body, bit 1 by the port
     uint32_t game;   // the page's index in what the game's body left (GameSide), kNone if it did not write it
+    uint32_t writer;   // the code that first wrote it, its offset in the executable (kNone: outside it)
 };
 bool s_InChild;
 const Call* s_pCall;
@@ -71,6 +72,7 @@ struct GameSide {
     unsigned char hosts[kHosts][64];
     uint64_t addresses[kMaxPages];
     uint8_t gone[kMaxPages];   // (the body unmapped the page after it wrote it)
+    uint32_t writers[kMaxPages];   // (Page::writer, the game's body's)
 };
 GameSide* s_pSide;
 /// the game's body's stack (GameBody): a stack of its own, in the child's memory
@@ -258,7 +260,7 @@ uint32_t Find(uint64_t page, bool add, bool keepBefore = true) {
             if (!add) return kNone;
             if (s_PageCount == kMaxPages) Fail("wrote more pages than a twin keeps", kMaxPages);
             const uint32_t i = s_PageCount++;
-            s_pPages[i] = {page, 0, 0, kNone};
+            s_pPages[i] = {page, 0, 0, kNone, kNone};
             if (keepBefore) std::memcpy(s_pBefore + uint64_t(i) * kPage, reinterpret_cast<void*>(page), kPage);
             s_pSlots[h] = i + 1;
             return i;
@@ -269,6 +271,18 @@ uint32_t Find(uint64_t page, bool add, bool keepBefore = true) {
 
 extern "C" const char __executable_start[], etext[];   // (the linker's: the executable's code)
 
+/// the signalled code's offset in the executable, for addr2line (kNone: outside it, in the C library say)
+uint32_t CodeOffset(const void* pUcontext) {
+    const ucontext_t* pUc = static_cast<const ucontext_t*>(pUcontext);
+#if defined(__x86_64__)
+    const uint64_t pc = uint64_t(pUc->uc_mcontext.gregs[REG_RIP]);
+#elif defined(__aarch64__)
+    const uint64_t pc = uint64_t(pUc->uc_mcontext.pc);
+#endif
+    const uint64_t lo = reinterpret_cast<uint64_t>(__executable_start), hi = reinterpret_cast<uint64_t>(etext);
+    return pc - lo < hi - lo && pc - lo < kNone ? uint32_t(pc - lo) : kNone;
+}
+
 void OnSignal(int signal, siginfo_t* pInfo, void* pUcontext) {
     const uint64_t a = reinterpret_cast<uint64_t>(pInfo->si_addr);
     // (memory shared with the GPU, touched first: its bytes put in, read-only; the access is made again)
@@ -278,19 +292,13 @@ void OnSignal(int signal, siginfo_t* pInfo, void* pUcontext) {
         const uint64_t page = a & ~(kPage - 1);
         const uint32_t i = Find(page, true);
         s_pPages[i].wrote |= uint8_t(s_Phase);
+        s_pPages[i].writer = CodeOffset(pUcontext);
         if (mprotect(reinterpret_cast<void*>(page), kPage, PROT_READ | PROT_WRITE) != 0) Fail("mprotect", page);
         return;
     }
     if (signal == SIGSYS) Fail("made the system call", uint64_t(pInfo->si_syscall), false);
     // (where: the code's offset in the executable, for addr2line, which names the lifted function or libs')
-    const ucontext_t* pUc = static_cast<const ucontext_t*>(pUcontext);
-#if defined(__x86_64__)
-    const uint64_t pc = uint64_t(pUc->uc_mcontext.gregs[REG_RIP]);
-#elif defined(__aarch64__)
-    const uint64_t pc = uint64_t(pUc->uc_mcontext.pc);
-#endif
-    const uint64_t lo = reinterpret_cast<uint64_t>(__executable_start), hi = reinterpret_cast<uint64_t>(etext);
-    if (pc - lo < hi - lo) s_FaultCode = pc - lo;
+    if (const uint32_t code = CodeOffset(pUcontext); code != kNone) s_FaultCode = code;
     Fail(signal == SIGSEGV ? "faulted at" : signal == SIGABRT ? "aborted (signal)" : "stopped by signal", signal == SIGSEGV || signal == SIGBUS ? a : uint64_t(signal));
 }
 
@@ -582,6 +590,7 @@ void Sort(uint32_t* pOrder, uint32_t n) {
         const uint64_t page = s_pPages[i].address;
         side.addresses[i] = page;
         side.gone[i] = !Mapped(page);
+        side.writers[i] = s_pPages[i].writer;
         if (!side.gone[i]) std::memcpy(s_pGameBytes + uint64_t(i) * kPage, reinterpret_cast<const void*>(page), kPage);
     }
     side.pageCount = s_PageCount;
@@ -770,6 +779,7 @@ void Sort(uint32_t* pOrder, uint32_t n) {
             const unsigned char* p = reinterpret_cast<const unsigned char*>(page);
             if (std::memcmp(g, p, kPage) == 0) continue;
             auto differs = [&](uint32_t at) { return g[at] != p[at] && !Skipped(page + at); };
+            bool writersSaid = false;
             for (uint32_t at = 0; at < kPage;) {
                 if (!differs(at)) {
                     at++;
@@ -785,6 +795,19 @@ void Sort(uint32_t* pOrder, uint32_t n) {
                     bytes += last + 1 - at;
                 } else if (shown++ < kShownRuns) {
                     Report(page, g, p, at, last + 1, true);
+                    if (!writersSaid) {
+                        // (under a page's first run: the code that first wrote the page, each side's)
+                        writersSaid = true;
+                        const uint32_t writers[2] = {pg.game != kNone ? side.writers[pg.game] : kNone, (pg.wrote & 2) ? pg.writer : kNone};
+                        Say("    the page first written");
+                        for (int s = 0; s < 2; s++) {
+                            Say(s == 0 ? " by the game's body " : ", by the port ");
+                            if (!(pg.wrote & (1 << s))) Say("not at all");
+                            else if (writers[s] == kNone) Say("outside the executable");
+                            else Say("at the executable +%#x", writers[s]);
+                        }
+                        Say(" (addr2line -f names the function)\n");
+                    }
                 }
                 at = last + 1;
             }

@@ -130,8 +130,10 @@ and the comment beside it must say so.
 Each difference is a run of bytes, named by where it is: `x<n>+0x<offset>` (from an argument register's pointer: the
 field of the object), `g_<address>` (the game's data in the image, as `tools/re` names it), `x<n>+0x<field>->+0x<offset>`
 (one pointer away: the object a pointer in the argument's first 16 KiB names, read as the port left it), else the host
-address. It
-prints both sides' bytes and, for an aligned word, both as `f32` with the distance in ulps: a difference of 1 or 2 ulps
+address. Under a page's first run it names the code that first wrote the page on each side (`the page first written by
+the game's body at the executable +0x2ec9016, by the port not at all`): `addr2line -f -e` the twin build's executable
+names the function (`hos_orig_<label>` is the game's body itself). The run prints both sides' bytes and, for an
+aligned word, both as `f32` with the distance in ulps: a difference of 1 or 2 ulps
 is the host compiler's rounding (fused multiply-adds, another order of additions), reported but marked `(rounding)`.
 
 ## Nondeterminism
