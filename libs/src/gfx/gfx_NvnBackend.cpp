@@ -88,6 +88,9 @@ public:
         nvn::CommandBufferDrawElementsInstanced(pCmd, primitive, indexType, count, address, baseVertex, baseInstance,
                                                  instances);
     }
+    void DrawElements(void* pCmd, u32 primitive, u32 indexType, u64 address, s32 count) override {
+        nvn::CommandBufferDrawElements(pCmd, primitive, indexType, count, address);
+    }
 
     void CallCommands(void* pCmd, const u64* pList) override {
         if (pList) nvn::CommandBufferCallCommands(pCmd, 1, pList);

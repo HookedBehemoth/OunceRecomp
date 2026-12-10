@@ -522,8 +522,10 @@ void DrawIndices(const IndexStream& indices, DrawHolder& holder, u32 primitive, 
     if (indices.indexCount == 0) return;
     const u64 address = nn::gfx::Buffer::GetAddress(&indices.buffer);
     const s32 count = static_cast<s32>(indices.indexCount);
-    nn::gfx::CommandBuffer(holder.pCommands).DrawElements(primitive, indices.indexType, address, count,
-                                                             static_cast<s32>(std::max(instances, 1u)), 0, 0);
+    // (the game's: instanced for more than one, else the plain call)
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    if (instances > 1) cmd.DrawElements(primitive, indices.indexType, address, count, static_cast<s32>(instances), 0, 0);
+    else cmd.DrawElements(primitive, indices.indexType, address, count);
 }
 
 void BindVertexBuffers(const VertexArray& array, DrawHolder& holder) {

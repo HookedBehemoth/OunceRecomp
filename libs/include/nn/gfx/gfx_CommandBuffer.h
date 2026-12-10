@@ -43,6 +43,10 @@ public:
                                      s32 instanceCount, s32 baseInstance) {}
     virtual void DrawElementsInstanced(void* pCmd, u32 nvnPrimitive, u32 nvnIndexType, u64 indexBufferAddress,
                                        s32 indexCount, s32 baseVertex, s32 instanceCount, s32 baseInstance) = 0;
+    /// One instance, as NVN's plain call (the same as the instanced one with one)
+    virtual void DrawElements(void* pCmd, u32 nvnPrimitive, u32 nvnIndexType, u64 indexBufferAddress, s32 indexCount) {
+        DrawElementsInstanced(pCmd, nvnPrimitive, nvnIndexType, indexBufferAddress, indexCount, 0, 1, 0);
+    }
 
     virtual void CallCommands(void* pCmd, const u64* pList) {}
     virtual void DrawMeshTasks(void* pCmd, u32 first, u32 count) {}
@@ -194,6 +198,8 @@ public:
     void SetPrimitiveRestart(bool enable, u32 index);
     void DrawElements(u32 nvnPrimitive, u32 nvnIndexType, u64 indexAddress, s32 indexCount, s32 instanceCount,
                       s32 baseVertex, s32 baseInstance);
+    /// One instance, through NVN's plain call
+    void DrawElements(u32 nvnPrimitive, u32 nvnIndexType, u64 indexAddress, s32 indexCount);
     void SetTiledCacheTileSize(u32 width, u32 height);
 
     void BeginRendering(const RenderingInfo& info);

@@ -128,6 +128,11 @@ void CommandBuffer::DrawElements(u32 nvnPrimitive, u32 nvnIndexType, u64 indexAd
                                       baseVertex, instanceCount, baseInstance);
 }
 
+void CommandBuffer::DrawElements(u32 nvnPrimitive, u32 nvnIndexType, u64 indexAddress, s32 indexCount) {
+    if (!m_pBackend) return;
+    m_pBackend->DrawElements(m_pNativeCommandBuffer, nvnPrimitive, nvnIndexType, indexAddress, indexCount);
+}
+
 void CommandBuffer::SetPrimitiveRestart(bool enable, u32 index) {
     if (!m_pBackend) return;
     m_pBackend->SetPrimitiveRestart(m_pNativeCommandBuffer, enable, index);
