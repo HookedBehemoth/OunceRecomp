@@ -1,6 +1,7 @@
 #include "nn/g3d/g3d_ShapeObj.h"
 
 #include <algorithm>
+#include <bitset>
 #include <cmath>
 #include <iterator>
 #include <new>
@@ -260,13 +261,18 @@ s32 ShapeObj::GetVertexFormatComponentCount(nn::gfx::AttributeFormat format) {
     }
 }
 
-std::bitset<ResVertex::VertexBufferCountMax> ResVertex::GetBlendBufferBits() const {
-    std::bitset<VertexBufferCountMax> bits;
-    for (u32 i = 0; i < vertexAttrCount; ++i) {
-        if (pVertexAttrArray[i].flag & 1u) bits.set(pVertexAttrArray[i].bufferIndex);
+namespace {
+
+/// A bit per vertex buffer with an attribute that key shapes blend
+std::bitset<ResVertex::VertexBufferCountMax> GetBlendBufferBits(const ResVertex& vertex) {
+    std::bitset<ResVertex::VertexBufferCountMax> bits;
+    for (u32 i = 0; i < vertex.vertexAttrCount; ++i) {
+        if (vertex.pVertexAttrArray[i].flag & 1u) bits.set(vertex.pVertexAttrArray[i].bufferIndex);
     }
     return bits;
 }
+
+}  // namespace
 
 // ---- Initialization ----------------------------------------------------------
 
@@ -276,7 +282,7 @@ void ShapeObj::InitializeArgument::CalculateMemorySize() {
     const bool hasBoxes = bounding && pRes->vertexSkinCount == 0;
     const usize blockViewCount = static_cast<usize>(viewDependent ? viewCount : 1);
     const usize weightBitSize = nn::util::DivideUp(usize(pRes->keyShapeCount), usize(32)) * sizeof(u32);
-    const usize blendBufferCount = pRes->pVertex->GetBlendBufferBits().count();
+    const usize blendBufferCount = GetBlendBufferBits(*pRes->pVertex).count();
 
     worldBoxes.SetSize(hasBoxes ? sizeof(sead::CullBox) * submeshCount : 0, 0x10);
     shapeBlocks.SetSize(sizeof(nn::gfx::Buffer) * static_cast<usize>(copyCount) * blockViewCount, 8);
@@ -337,7 +343,7 @@ void ShapeObj::InitializeBlendBuffers(const InitializeArgument& arg, void* pMemo
     m_ppBlendShapeBufferArray = arg.blendBufferArrays.Get<nn::gfx::Buffer*>(pMemory);
     if (m_ppBlendShapeBufferArray == nullptr) return;
 
-    const auto blended = m_pRes->pVertex->GetBlendBufferBits();
+    const auto blended = GetBlendBufferBits(*m_pRes->pVertex);
     nn::gfx::Buffer* pBuffer = arg.blendBuffers.Get<nn::gfx::Buffer>(pMemory);
     for (u32 i = 0; i < m_pRes->pVertex->vertexBufferCount; ++i) {
         if (!blended.test(i)) {

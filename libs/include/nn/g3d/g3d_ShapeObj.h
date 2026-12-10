@@ -1,7 +1,5 @@
 #pragma once
 
-#include <bitset>
-
 #include "nn/g3d/g3d_MemoryBlock.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_Enum.h"
@@ -40,9 +38,6 @@ static_assert(NN_OFFSETOF(ResVertexAttr, bufferIndex) == 0x0e);
 /// The shape's vertex data (bfres FVTX).
 struct ResVertex {
     static constexpr u32 VertexBufferCountMax = 256;
-
-    /// A bit per vertex buffer with an attribute that key shapes blend
-    std::bitset<VertexBufferCountMax> GetBlendBufferBits() const;
 
     u8 signature[0x08] = {};                                                  // +0x00
     const ResVertexAttr* pVertexAttrArray = nullptr;                          // +0x08
