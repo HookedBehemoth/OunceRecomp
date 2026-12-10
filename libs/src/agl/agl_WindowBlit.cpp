@@ -58,7 +58,7 @@ ColorRows Scale(const ColorRows& matrix, f32 scale) {
 void DrawConverted(DrawHolder& holder, const record::TextureDraw& draw, SystemShaderProgram index, const ColorRows* pMatrix) {
     const ShaderProgramVariations& variations = *record::GetSystemProgram(index).pVariations;
     const ShaderProgram& program = *variations.GetVariation(draw.isOtherVariation == 1 ? variations.pOptions[0].stride : 0u);
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     if (pMatrix != nullptr) record::SetConstant(holder, program, kConstant_Matrix, pMatrix, sizeof *pMatrix);
     record::DrawTexture(holder, program, draw);
 }
@@ -72,7 +72,7 @@ void DrawDebug(DrawHolder& holder, const DebugArguments& arguments) {
     constexpr f32 kLines = 80.0f;
     const ShaderProgram& program = *GetPrograms(hr_pScaledDrawPrograms).ppPrograms[kProgramDebug];
     const f32 step = 1.0f / kLines;
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     record::SetConstant(holder, program, 0, &arguments.isHdr, sizeof arguments.isHdr);
     record::SetConstant(holder, program, 1, &arguments.isPlain, sizeof arguments.isPlain);
     record::SetConstant(holder, program, 2, &step, sizeof step);
@@ -104,7 +104,7 @@ void SetState(DrawHolder& holder) {
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags &= ~DrawState::Flag_BlendTarget0;
-    record::Apply(holder, state);
+    record::Apply(state, holder);
 }
 
 /// The whole source, on the window's rectangle
@@ -158,7 +158,7 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
     buffer.SetVirtualSize(width, height);
     buffer.SetPhysicalArea(std::min(area[0], area[2]), std::min(area[1], area[3]), std::max(area[0], area[2]),
                            std::max(area[1], area[3]));
-    record::SetViewport(holder, viewport, buffer);
+    record::SetViewport(viewport, holder, buffer);
 
     record::Sampler sampler(false);
     sampler.Set(GetTextureData(*pSource));

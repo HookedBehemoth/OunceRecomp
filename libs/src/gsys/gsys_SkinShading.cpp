@@ -57,7 +57,7 @@ void DrawKernel(agl::DrawHolder& holder, const agl::record::TextureDraw& draw, u
     constexpr u32 kKernelShift = 2;
     const u32 variation = option | (isX ? kOptionX : 0) | kernel << kKernelShift;
     const agl::ShaderProgram& program = *agl::record::GetSystemProgram(agl::SystemShaderProgram::ImageFilterGaussian).pVariations->GetVariation(variation);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     agl::record::DrawTexture(holder, program, draw);
 }
 
@@ -77,7 +77,7 @@ void ApplyPlainState(agl::DrawHolder& holder) {
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags = 0;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 }
 
 /// The list waits for the copy of the view's depth (f_8028c690)
@@ -178,7 +178,7 @@ private:
     }
 
     void SetUp(agl::record::LocalBuffer& buffer) {
-        agl::record::SetUpTargets(m_Holder, buffer.buffer, buffer.viewport, kUsedTarget0, kClearTarget0, MakeClearValues());
+        agl::record::SetUpTargets(buffer.buffer, m_Holder, buffer.viewport, kUsedTarget0, kClearTarget0, MakeClearValues());
     }
 
     void DrawKey(const char* pName, u32 itemMask) {
@@ -215,7 +215,7 @@ private:
         buffer.SetSize(size);
         buffer.buffer.SetRenderTargetColor(0, &color.Get());
         buffer.buffer.SetRenderTargetDepth(&depth.Get());
-        agl::record::SetViewport(m_Holder, buffer.viewport, buffer.buffer);
+        agl::record::SetViewport(buffer.viewport, m_Holder, buffer.buffer);
         SetUp(buffer);
         const bool hasSoftEdge = HasFlag(SkinShading::Flag_SoftEdge);
         const u32 items = kItem_Skin | (hasSoftEdge ? 0 : kItem_SkinSoftEdge) | (HasFlag(SkinShading::Flag_Item26) ? kItem_Skin26 : 0);
@@ -227,7 +227,7 @@ private:
             ownBuffer.SetSize(size);
             ownBuffer.buffer.SetRenderTargetColor(0, &color.Get());
             ownBuffer.buffer.SetRenderTargetDepth(&ownDepth.Get());
-            agl::record::BeginTargets(m_Holder, ownBuffer.buffer, 0);
+            agl::record::BeginTargets(ownBuffer.buffer, m_Holder, 0);
             DrawKey("Model(SkinShadingRenderer SoftEdge)", kItem_SkinSoftEdge);
             agl::record::PopTarget(m_Holder);
         }
@@ -244,7 +244,7 @@ private:
         target.Get().SetMipLevel(level);
         buffer.SetSize(agl::record::GetSize(target.Get()));
         buffer.buffer.SetRenderTargetColor(0, &target.Get());
-        agl::record::SetViewport(m_Holder, buffer.viewport, buffer.buffer);
+        agl::record::SetViewport(buffer.viewport, m_Holder, buffer.buffer);
         WaitForTexture(m_Holder, GetData(source).memory);
         SetUp(buffer);
         {
@@ -303,12 +303,12 @@ private:
         constexpr f32 kLaterLevel[4] = {0.0f, 0.0f, 1.0f, 1.0f};
         constexpr f32 kTransparent[4] = {0.0f, 0.0f, 0.0f, 1.0f};
         constexpr s32 kStencil = 0xff;
-        agl::record::BeginTargets(m_Holder, buffer.buffer, 0);
+        agl::record::BeginTargets(buffer.buffer, m_Holder, 0);
         const f32* pColor = level == 0 ? engine::pFirstLevelBorder : kLaterLevel;
         if (HasFlag(SkinShading::Flag_TransparentBorder)) pColor = kTransparent;
         agl::Viewport viewport = buffer.viewport;
         viewport.bounds = agl::CalcViewportBounds(buffer.buffer.GetVirtualWidth(), buffer.buffer.GetVirtualHeight(), agl::s_ViewportMode);
-        agl::record::ClearTarget(m_Holder, buffer.buffer, 0, agl::record::ClearFlag::Color, {pColor, 1.0f, kStencil}, viewport);
+        agl::record::ClearTarget(buffer.buffer, m_Holder, 0, agl::record::ClearFlag::Color, pColor, kStencil, viewport, 1.0f);
         agl::record::PopTarget(m_Holder);
     }
 

@@ -48,7 +48,7 @@ void WaitForFragments(agl::DrawHolder& holder) {
 }
 
 void WaitForTexture(agl::DrawHolder& holder, const agl::TextureData& texture) {
-    agl::record::Barrier(holder, texture, {nn::gfx::BarrierBit_OrderFragments});
+    agl::record::Barrier(texture, holder, {nn::gfx::BarrierBit_OrderFragments});
 }
 
 void ApplyPlainState(agl::DrawHolder& holder, const u32* pColorMask) {
@@ -58,7 +58,7 @@ void ApplyPlainState(agl::DrawHolder& holder, const u32* pColorMask) {
     state.depthWrite = 0;
     state.flags &= ~1u;
     if (pColorMask != nullptr) state.colorMask = (state.colorMask & ~0xfu) | *pColorMask;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 }
 
 class PrepassDraw {
@@ -196,7 +196,7 @@ void PrepassDraw::ApplyState() {
     state.depthWrite = 0;
     if (m_Receiver.testsDepth == 1) state.depthFunc = m_Record.isDepthReversed == 1 ? kLess : kGreater;
     state.flags &= ~1u;
-    agl::record::Apply(m_Holder, state);
+    agl::record::Apply(state, m_Holder);
 }
 
 u32 PrepassDraw::GetStaticOption() const {
@@ -237,9 +237,9 @@ void PrepassDraw::DrawShadow(bool readsLinear) {
     constexpr f32 kHalf = 0.5f;
 
     const agl::ShaderProgram& program = ChooseProgram(readsLinear);
-    agl::record::BindProgram(m_Holder, program);
+    agl::record::BindProgram(program, m_Holder);
     const auto bindTexture = [&](Slot slot, agl::TextureSamplerData& sampler) {
-        agl::record::BindTexture(m_Holder, program, slot, sampler);
+        agl::record::BindTexture(program, m_Holder, slot, sampler);
     };
     if (ReadsSsOcclusion()) {
         bindTexture(Slot_SsOcclusion, *m_Record.pSsOcclusion);
@@ -262,22 +262,22 @@ void PrepassDraw::DrawShadow(bool readsLinear) {
     const auto bindValues = [&](u32 slot, const auto& data) {
         const agl::UniformBlock& block = agl::GetUniformRing().Allocate(&data, sizeof data);
         agl::record::ResolveProgram(program.state.lock, program);
-        agl::record::BindBlock(m_Holder, block, program.GetUniformBlockLocation(slot), 0);
+        agl::record::BindBlock(block, m_Holder, program.GetUniformBlockLocation(slot), 0);
     };
     bindValues(0, values);
     bindValues(1, m_Record.values);
     bindValues(2, m_Record.moreValues);
 
     // (the members' names are guesses: this mesh is the unit rectangle)
-    agl::record::BindVertexStates(m_Holder, agl::record::GetShapeVertexArrays().sphere);
-    agl::record::BindVertexBuffers(m_Holder, agl::record::GetShapeVertexArrays().sphere);
+    agl::record::BindVertexStates(agl::record::GetShapeVertexArrays().sphere, m_Holder);
+    agl::record::BindVertexBuffers(agl::record::GetShapeVertexArrays().sphere, m_Holder);
     const auto& indices = agl::record::GetShapeMeshes().sphere;
-    agl::record::DrawIndices(m_Holder, indices, indices.primitive, 1);
+    agl::record::DrawIndices(indices, m_Holder, indices.primitive, 1);
 }
 
 void PrepassDraw::Begin(agl::RenderBuffer& buffer) {
-    agl::record::BeginTargets(m_Holder, buffer, 0);
-    agl::record::SetViewport(m_Holder, agl::record::MakeViewport(buffer), buffer);
+    agl::record::BeginTargets(buffer, m_Holder, 0);
+    agl::record::SetViewport(agl::record::MakeViewport(buffer), m_Holder, buffer);
 }
 
 /// One direction of a blur
@@ -317,9 +317,9 @@ void PrepassDraw::Blur() {
     ApplyPlainState(m_Holder, &colorMask);
     for (s32 i = 0; i < m_Receiver.blurCount; i++) {
         BlurInto(m_Record.temporaryBuffer, m_Record.sampler, m_Receiver.blurKind, true);
-        agl::record::Barrier(m_Holder, m_Record.temporaryBuffer, {nn::gfx::BarrierBit_OrderFragments});
+        agl::record::Barrier(m_Record.temporaryBuffer, m_Holder, {nn::gfx::BarrierBit_OrderFragments});
         BlurInto(m_Record.buffer, m_Record.temporarySampler, m_Receiver.blurKind, false);
-        agl::record::Barrier(m_Holder, m_Record.buffer, {nn::gfx::BarrierBit_OrderFragments});
+        agl::record::Barrier(m_Record.buffer, m_Holder, {nn::gfx::BarrierBit_OrderFragments});
     }
 }
 

@@ -45,7 +45,7 @@ void SetSize(agl::RenderBuffer& buffer, u32 width, u32 height) {
 /// Wait until what was drawn into the texture can be read
 void WaitForTexture(agl::DrawHolder& holder, const agl::TextureData& texture) {
     constexpr u32 kTargetWrites = 2;
-    agl::record::Barrier(holder, texture.memory, {kTargetWrites});
+    agl::record::Barrier(texture.memory, holder, {kTargetWrites});
 }
 
 void SetPlainState(agl::DrawHolder& holder, agl::DrawState& state) {
@@ -53,7 +53,7 @@ void SetPlainState(agl::DrawHolder& holder, agl::DrawState& state) {
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags &= ~1u;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 }
 
 agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return sampler.Get(); }
@@ -91,11 +91,11 @@ void SnapshotModels::Spread::Draw(agl::DrawHolder& holder, const agl::DynamicTex
     agl::DrawState state;
     SetPlainState(holder, state);
     const agl::Viewport viewport = agl::record::MakeViewport(buffer);
-    agl::record::BeginTargets(holder, buffer, 0);
-    agl::record::SetViewport(holder, viewport, buffer);
+    agl::record::BeginTargets(buffer, holder, 0);
+    agl::record::SetViewport(viewport, holder, buffer);
 
     const agl::ShaderProgram& program = GetSpreadProgram();
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     agl::record::Sampler source(false);
     GetData(source).Show(from);
     const f32 x = 1.0f / static_cast<f32>(width);
@@ -104,14 +104,14 @@ void SnapshotModels::Spread::Draw(agl::DrawHolder& holder, const agl::DynamicTex
     // a pixel and the eight around it
     const f32 places[kPlaceCount][2] = {{-x, -y}, {0.0f, -y}, {x, -y}, {-x, 0.0f}, {0.0f, 0.0f}, {x, 0.0f}, {-x, y}, {0.0f, y}, {x, y}};
     agl::record::SetConstant(holder, program, 0, texel, sizeof texel);
-    agl::record::BindTexture(holder, program, 0, source.Get());
+    agl::record::BindTexture(program, holder, 0, source.Get());
     for (u32 i = 0; i < kPlaceCount; ++i) agl::record::SetConstant(holder, program, i + 1, places[i], sizeof places[i]);
     const auto& arrays = *static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& rectangle = meshes.sphere;   // (as in DrawTexture)
-    agl::record::BindVertexStates(holder, arrays.sphere);
-    agl::record::BindVertexBuffers(holder, arrays.sphere);
-    agl::record::DrawIndices(holder, rectangle, rectangle.primitive, 1);
+    agl::record::BindVertexStates(arrays.sphere, holder);
+    agl::record::BindVertexBuffers(arrays.sphere, holder);
+    agl::record::DrawIndices(rectangle, holder, rectangle.primitive, 1);
 
     // the picture itself over it: its color, the alpha stays
     constexpr u8 kZero = 1;
@@ -124,7 +124,7 @@ void SnapshotModels::Spread::Draw(agl::DrawHolder& holder, const agl::DynamicTex
     state.blend[0].dstColor = kZero;
     state.blend[0].dstAlpha = kOne;
     state.flags |= 1u;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
     agl::record::TextureDraw draw = MakeDraw(source, viewport);
     agl::record::CopyTexture(holder, draw);
     agl::record::PopTarget(holder);
@@ -148,8 +148,8 @@ void SnapshotModels::DrawModels(agl::DrawHolder& holder, RmViewRecord& view, con
     for (auto& clear : values.colors) std::memcpy(clear, pRequest->clearColor, sizeof clear);
     values.depth = 1.0f;
     const agl::Viewport viewport = agl::record::MakeViewport(buffer);
-    agl::record::SetUpTargets(holder, buffer, viewport, kColorAndDepth, kColorAndDepth, values);
-    agl::record::SetViewport(holder, viewport, buffer);
+    agl::record::SetUpTargets(buffer, holder, viewport, kColorAndDepth, kColorAndDepth, values);
+    agl::record::SetViewport(viewport, holder, buffer);
     view.WriteTextureTable(kTable);
 
     PassCallKey key = MakeKey("Model(SnapShot/Opa+AlphaMask)", *pOpaque, kItem, 0, kTable, 0, kCamera);
@@ -171,8 +171,8 @@ void SnapshotModels::Reduce(agl::DrawHolder& holder, const agl::DynamicTexture& 
     reducedBuffer.SetRenderTargetDepth(nullptr);
     SetSize(reducedBuffer, pRequest->pTarget->GetWidth(), pRequest->pTarget->GetHeight());
     const agl::Viewport viewport = agl::record::MakeViewport(reducedBuffer);
-    agl::record::BeginTargets(holder, reducedBuffer, 1);
-    agl::record::SetViewport(holder, viewport, reducedBuffer);
+    agl::record::BeginTargets(reducedBuffer, holder, 1);
+    agl::record::SetViewport(viewport, holder, reducedBuffer);
     agl::DrawState state;
     SetPlainState(holder, state);
     agl::record::DrawReducedTexture(holder, MakeDraw(source, viewport), 1, 1.0f);

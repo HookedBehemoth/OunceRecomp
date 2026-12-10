@@ -111,14 +111,14 @@ void OutputObject::DrawTable(DrawHolder& holder) {
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags = 0;
-    record::Apply(holder, state);
+    record::Apply(state, holder);
     const Viewport viewport = record::MakeViewport(buffer);
-    record::SetViewport(holder, viewport, buffer);
+    record::SetViewport(viewport, holder, buffer);
     const ShaderProgram& program = record::GetSystemProgram(SystemShaderProgram::ColorCorrectionMap);
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     const UniformBlock& uniforms = GetUniformRing().Allocate(&layerBlock, kLayerBlockSize);
     record::ResolveProgram(program.state.lock, program);
-    record::BindBlock(holder, uniforms, program.GetUniformBlockLocation(1), 0);
+    record::BindBlock(uniforms, holder, program.GetUniformBlockLocation(1), 0);
 
     const u32 size = std::max<u32>(tableTexture.shape.width, 1);
     const u32 sliceCount = std::max<u32>(tableTexture.shape.depth, 1);
@@ -136,20 +136,20 @@ void OutputObject::DrawTable(DrawHolder& holder) {
             }
             buffer.SetRenderTargetColor(static_cast<s32>(i), &target);
         }
-        record::BeginTargets(holder, buffer, kAllTargets);
+        record::BeginTargets(buffer, holder, kAllTargets);
         TableBlock block;
         block.layer = static_cast<f32>(slice);
         block.size = static_cast<f32>(size);
         block.step = 1.0f / static_cast<f32>(size - 1);
         const UniformBlock& sliceUniforms = GetUniformRing().Allocate(&block, sizeof block);
         record::ResolveProgram(program.state.lock, program);
-        record::BindBlock(holder, sliceUniforms, program.GetUniformBlockLocation(0), 0);
-        record::BindVertexStates(holder, record::GetShapeVertexArrays().sphere);
-        record::BindVertexBuffers(holder, record::GetShapeVertexArrays().sphere);
-        record::DrawIndices(holder, indices, indices.primitive, 1);
+        record::BindBlock(sliceUniforms, holder, program.GetUniformBlockLocation(0), 0);
+        record::BindVertexStates(record::GetShapeVertexArrays().sphere, holder);
+        record::BindVertexBuffers(record::GetShapeVertexArrays().sphere, holder);
+        record::DrawIndices(indices, holder, indices.primitive, 1);
         record::PopTarget(holder);
     }
-    record::Barrier(holder, buffer, {nn::gfx::BarrierBit_OrderFragments});
+    record::Barrier(buffer, holder, {nn::gfx::BarrierBit_OrderFragments});
 }
 
 void OutputObject::Draw(DrawHolder& holder, u32 index, RenderBuffer& buffer, const TextureData& picture) {
@@ -162,10 +162,10 @@ void OutputObject::Draw(DrawHolder& holder, u32 index, RenderBuffer& buffer, con
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags &= ~1u;
-    record::Apply(holder, state);
+    record::Apply(state, holder);
     const Viewport viewport = record::MakeViewport(buffer);
-    record::BeginTargets(holder, buffer, 1);
-    record::SetViewport(holder, viewport, buffer);
+    record::BeginTargets(buffer, holder, 1);
+    record::SetViewport(viewport, holder, buffer);
 
     const u32 size = std::max<u32>(table.shape.width, 1);
     TableBlock block;
@@ -174,16 +174,16 @@ void OutputObject::Draw(DrawHolder& holder, u32 index, RenderBuffer& buffer, con
     block.size = static_cast<f32>(size);
     block.step = 1.0f / static_cast<f32>(size - 1);
     const ShaderProgram& program = record::GetSystemProgram(SystemShaderProgram::ColorCorrection);
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     const UniformBlock& uniforms = GetUniformRing().Allocate(&block, sizeof block);
     record::ResolveProgram(program.state.lock, program);
-    record::BindBlock(holder, uniforms, program.GetUniformBlockLocation(0), 0);
-    record::BindTexture(holder, program, 0, input);
-    record::BindTexture(holder, program, 1, table);
+    record::BindBlock(uniforms, holder, program.GetUniformBlockLocation(0), 0);
+    record::BindTexture(program, holder, 0, input);
+    record::BindTexture(program, holder, 1, table);
     const auto& indices = record::GetShapeMeshes().sphere;
-    record::BindVertexStates(holder, record::GetShapeVertexArrays().sphere);
-    record::BindVertexBuffers(holder, record::GetShapeVertexArrays().sphere);
-    record::DrawIndices(holder, indices, indices.primitive, 1);
+    record::BindVertexStates(record::GetShapeVertexArrays().sphere, holder);
+    record::BindVertexBuffers(record::GetShapeVertexArrays().sphere, holder);
+    record::DrawIndices(indices, holder, indices.primitive, 1);
     record::PopTarget(holder);
 }
 

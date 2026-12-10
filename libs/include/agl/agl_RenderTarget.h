@@ -83,6 +83,8 @@ public:
 
     /// On memory that holds nothing yet; pNewVirtuals: the class's
     void Initialize(const void* pNewVirtuals, u32 newLevel, u32 newLayer);
+    /// A color target of the texture's level and layer, on memory that holds nothing yet (color_target_init)
+    GUEST_REPLACE(color_target_init) void InitializeColor(const TextureData& newTexture, u32 newLevel, u32 newLayer);
     /// A depth target's memory for what the GPU skips
     void SetZcullMemory(const GPUMemAddress& newMemory);
 

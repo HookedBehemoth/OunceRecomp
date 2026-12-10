@@ -466,7 +466,7 @@ void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
 
     const auto& program = *static_cast<const ShapeProgram*>(args.shape->resource->passes[ctx->passByte].pProgram);
     ShapeTextures bound(program, args.shape->GetMaterial(), holder);
-    agl::record::BindBlock(holder, entry.view_block, locations.GetBlockLocation(unit->view_block), 0);
+    agl::record::BindBlock(entry.view_block, holder, locations.GetBlockLocation(unit->view_block), 0);
 
     const s32 ground = bound.FindSlot(unitSlots.ground);
     const s32 groundSecond = bound.FindSlot(unitSlots.ground_second);
@@ -499,7 +499,7 @@ void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
         state.depthTest = 1;
         state.depthWrite = 0;
         state.depthFunc = kDepthLess;
-        agl::record::Apply(holder, state);
+        agl::record::Apply(state, holder);
     }
 
     s32 triangles = 0;
@@ -508,7 +508,7 @@ void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
         for (Seam* seam : alongX ? stage->seams_x : stage->seams_z) {
             if (!IsSeamDrawn(*seam, mask)) continue;
             if (seam->pair == nullptr) SeamBlockWrite(stage, seam);
-            agl::record::BindBlock(holder, stage->buffers[1], patchLocation, seam->index);
+            agl::record::BindBlock(stage->buffers[1], holder, patchLocation, seam->index);
             bound.BindNode(ground, seam->pair->first->main.node, groundDescriptor);
             bound.BindNode(groundSecond, seam->pair->second->main.node, groundDescriptor);
             bindExtras(*seam->pair->first);
@@ -520,7 +520,7 @@ void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
         for (Record* record : stage->records) {
             if (!IsRecordDrawn(*record, shape, mask)) continue;
             if (record->entry == nullptr) RecordBlockWrite(stage, record);
-            agl::record::BindBlock(holder, stage->buffers[0], patchLocation, record->index);
+            agl::record::BindBlock(stage->buffers[0], holder, patchLocation, record->index);
             bound.BindNode(ground, record->texture.node, groundDescriptor);
             bindExtras(*record->entry);
             const u32 half = record->IsHalfRes() ? 1u : 0u;

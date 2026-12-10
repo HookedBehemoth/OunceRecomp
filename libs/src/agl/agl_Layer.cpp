@@ -123,7 +123,7 @@ void ApplyCopyState(DrawHolder& holder) {
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags &= ~1u;
-    record::Apply(holder, state);
+    record::Apply(state, holder);
 }
 
 /// The whole texture on the area
@@ -200,7 +200,7 @@ void LayerDisplay::DrawBegin(DrawHolder& holder) {
     values.stencil = clearStencil;
     const u32 targets = (clear & Clear_Color) | ((clear & Clear_Depth) != 0 ? 1u << kClearFlagDepthShift : 0u);
     RenderBuffer* pDrawTarget = step.GetTarget();
-    record::SetUpTargets(holder, *pDrawTarget, *step.pViewport, 0, targets,
+    record::SetUpTargets(*pDrawTarget, holder, *step.pViewport, 0, targets,
                          values);
     record::PopTarget(holder);
 }
@@ -306,8 +306,8 @@ void Layer::ClearTarget(LayerStep& step) {
     values.depth = clearDepth;
     values.stencil = kClearStencil;
     DrawHolder* pHolder = step.pHolder;
-    record::SetViewport(*pHolder, *step.pViewport, *step.GetTarget());
-    record::SetUpTargets(*pHolder, *step.GetTarget(), *step.pViewport, 0,
+    record::SetViewport(*step.pViewport, *pHolder, *step.GetTarget());
+    record::SetUpTargets(*step.GetTarget(), *pHolder, *step.pViewport, 0,
                          (clear | clear << 6) & kClearMask, values);
     record::PopTarget(*step.pHolder);
 }
@@ -378,12 +378,12 @@ void Layer::MakePauseTexture(LayerStep& step, const void* pTexture, const Viewpo
     local.SetSize({bounds.x1 - bounds.x0, bounds.y1 - bounds.y0});
     local.buffer.SetPhysicalArea(std::min(width, 0.0f), std::min(height, 0.0f), std::max(width, 0.0f), std::max(height, 0.0f));
     local.buffer.SetRenderTargetColor(0, &target.Get());
-    record::BeginTargets(holder, local.buffer, 0);
-    record::SetViewport(holder, local.viewport, local.buffer);
+    record::BeginTargets(local.buffer, holder, 0);
+    record::SetViewport(local.viewport, holder, local.buffer);
     ApplyCopyState(holder);
     CopyToArea(holder, shown.Get(), area);
     record::PopTarget(holder);
-    record::SetViewport(holder, *step.pViewport, *step.GetTarget());
+    record::SetViewport(*step.pViewport, holder, *step.GetTarget());
 }
 
 void Layer::PreDraw(LayerStep& step) {
@@ -408,8 +408,8 @@ void Layer::PreDraw(LayerStep& step) {
             record::Sampler shown(true);
             shown.Set(pPauseTexture);
             auto& target = *step.GetTarget();
-            record::SetViewport(holder, stepViewport, target);
-            record::BeginTargets(holder, target, 0);
+            record::SetViewport(stepViewport, holder, target);
+            record::BeginTargets(target, holder, 0);
             ApplyCopyState(holder);
             CopyToTarget(step, shown.Get(), area);
         }
@@ -423,8 +423,8 @@ void Layer::PreDraw(LayerStep& step) {
         auto& sampler = startSampler;
         sampler.Show(*static_cast<const TextureData*>(pStartTexture));
         auto& target = *step.GetTarget();
-        record::SetViewport(holder, stepViewport, target);
-        record::BeginTargets(holder, target, 0);
+        record::SetViewport(stepViewport, holder, target);
+        record::BeginTargets(target, holder, 0);
         CopyToTarget(step, sampler, area);
     }
     if (const auto* pCaptured = reinterpret_cast<const Capture*>(pCapture); pCaptured != nullptr && pCaptured->isOn == 1) {

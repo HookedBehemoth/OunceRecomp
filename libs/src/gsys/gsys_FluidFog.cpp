@@ -47,16 +47,16 @@ const agl::ShaderProgram& GetProgram(const EnvFluid& fluid, const FluidArea& are
 
 void BindUniforms(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(slot), 0);
 }
 
 void BindStorage(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetStorageBlockLocation(slot), 0);
+    agl::record::BindBlock(block, holder, program.GetStorageBlockLocation(slot), 0);
 }
 
 void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const void* pTexture) {
-    agl::record::BindTexture(holder, program, slot, *static_cast<agl::TextureSampler*>(const_cast<void*>(pTexture)));
+    agl::record::BindTexture(program, holder, slot, *static_cast<agl::TextureSampler*>(const_cast<void*>(pTexture)));
 }
 
 void SetMeshMode(agl::DrawHolder& holder, bool isMesh) {
@@ -107,10 +107,10 @@ void DrawFluidDepth(EnvFluid& fluid, agl::DrawHolder& holder, const RmViewRecord
     state.depthWrite = 1;
     state.flags &= ~1u;
     state.colorMask = 0;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
     SetMeshMode(holder, true);
     const agl::ShaderProgram& program = GetProgram(fluid, area, ProgramType_Depth);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     BindUniforms(holder, program, fluidView.block, 0);
     BindTexture(holder, program, kSlot_Density, &fluidView.drawDensitySampler);
     BindTexture(holder, program, kSlot_DepthZ, reinterpret_cast<const JobPass&>(view).pTextures[kTexture_DepthZ]);
@@ -156,7 +156,7 @@ void DrawFluidFog(EnvFluid& fluid, agl::DrawHolder& holder, RmViewRecord& view) 
     state.flags |= 1u;
     state.blend[0].srcAlpha = kBlend_Zero;
     state.blend[1].srcAlpha = kBlend_Zero;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
     SetMeshMode(holder, true);
     const bool isThin = (area.drawModeThin & 1) != 0 || (fluid.flags & EnvFluid::Flag_LargeGrid) != 0;
     const u32 type = area.innerRoomFix != 0  ? ProgramType_FogInnerRoom
@@ -164,7 +164,7 @@ void DrawFluidFog(EnvFluid& fluid, agl::DrawHolder& holder, RmViewRecord& view) 
                      : isThin                ? ProgramType_FogThin
                                              : ProgramType_Fog;
     const agl::ShaderProgram& program = GetProgram(fluid, area, type);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     FluidView& fluidView = GetView(fluid, viewSlot);
     BindUniforms(holder, program, fluidView.block, kBlock_Fluid);
     agl::ViewCamera& camera = view.pCameras[view.cameraCount > kCamera ? kCamera : 0u];

@@ -11,6 +11,7 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/gfx/gfx_ResourceBackend.h"
 
 extern "C" const agl::TextureFormatInfo hr_pFormatInfos[];
 
@@ -315,7 +316,11 @@ void ReleaseTextureHandle(RenderManager& manager, TextureHandle& handle) {
     manager.unusedHandles.Add(&handle);
 }
 
-TextureHandle* TakeTextureHandle(RenderManager& manager, s32 id) {
+void FillTextureBuilder(const DynamicTextureShape& shape, void* pBuilder) {
+    nn::gfx::GetResourceBackend().TextureBuilderFill(pBuilder, GetGraphicsDevice().pGfxDevice, MakeTextureDesc(shape));
+}
+
+TextureHandle* TakeTextureHandle(RenderManager& manager, const s32& id) {
     struct Result {
         TextureHandle* pHandle;
         bool isFound;

@@ -37,7 +37,7 @@ bool AreLayersDrawn() {
 
 void BeginView(const ColorCopyEvent& event) {
     const RmViewRecord& view = *event.pView;
-    agl::record::BeginView(*event.pHolder, view.pViewport, view.pViewport528,
+    agl::record::BeginView(view.pViewport, *event.pHolder, view.pViewport528,
                            (view.pCameras->flags46a & agl::ViewCamera::Flag46a_ProjectionSign) != 0);
 }
 
@@ -54,9 +54,9 @@ void SetTestState(agl::DrawHolder& holder) {
     state.depthTest = 1;
     state.depthWrite = 0;
     state.flags = kBlendTargets;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
     state.depthFunc = kDepthFunc;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 }
 
 }  // namespace

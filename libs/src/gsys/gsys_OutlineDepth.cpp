@@ -31,14 +31,14 @@ void OutlineDepth::View::Begin(agl::DrawHolder& holder) {
     buffer.SetRenderTargetDepth(&target);
     sampler.Show(made);
 
-    agl::record::BeginTargets(holder, buffer, kTargetFlags);
-    agl::record::SetViewport(holder, agl::record::MakeViewport(buffer), buffer);
+    agl::record::BeginTargets(buffer, holder, kTargetFlags);
+    agl::record::SetViewport(agl::record::MakeViewport(buffer), holder, buffer);
     nn::gfx::CommandBuffer(holder.pCommands).ClearDepthStencil(kFar, 1, 0, 0);
 }
 
 void OutlineDepth::View::End(agl::DrawHolder& holder) {
     agl::record::PopTarget(holder);
-    agl::record::Barrier(holder, target.texture, {nn::gfx::BarrierBit_OrderFragments});
+    agl::record::Barrier(target.texture, holder, {nn::gfx::BarrierBit_OrderFragments});
 }
 
 }  // namespace gsys

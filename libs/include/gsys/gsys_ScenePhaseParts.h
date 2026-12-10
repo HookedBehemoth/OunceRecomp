@@ -76,7 +76,7 @@ inline void SetTexture(RmViewRecord& view, s32 slot, const void* pTexture) { vie
 
 inline void BeginView(agl::DrawHolder& holder, const RmViewRecord& view) {
     const bool clearsToZero = (view.pCameras->flags46a & agl::ViewCamera::Flag46a_ProjectionSign) != 0;
-    agl::record::BeginView(holder, view.pViewport, view.pViewport528, clearsToZero);
+    agl::record::BeginView(view.pViewport, holder, view.pViewport528, clearsToZero);
 }
 
 inline void EndView(agl::DrawHolder& holder, const RmViewRecord& view) {

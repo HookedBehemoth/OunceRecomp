@@ -48,13 +48,13 @@ void SceneDispatchSource::DrawReducePrepass(agl::DrawHolder& holder, u32 viewSlo
 
     agl::record::LocalBuffer local;   // (its viewport alone)
     local.SetSize({buffer.GetVirtualWidth(), buffer.GetVirtualHeight()});
-    agl::record::SetViewport(holder, local.viewport, buffer);
+    agl::record::SetViewport(local.viewport, holder, buffer);
     agl::RenderBufferClearValues values;
     for (auto& color : values.colors) {
         for (s32 i = 0; i < 4; i++) color[i] = clearColor[i];
     }
     values.depth = 1.0f;
-    agl::record::SetUpTargets(holder, buffer, local.viewport, kTargetColor0, kTargetColor0, values);
+    agl::record::SetUpTargets(buffer, holder, local.viewport, kTargetColor0, kTargetColor0, values);
     manager.DrawByMethod(reinterpret_cast<const VfxFogSet&>(*this), &holder.GetJobHolder(), viewSlot,
                          VfxDrawMethod_FogPrePass, view,
                          reinterpret_cast<const VfxViewSet&>(config), desc.width, desc.height);

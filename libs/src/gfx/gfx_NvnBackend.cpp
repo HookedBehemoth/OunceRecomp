@@ -449,6 +449,9 @@ public:
         if (pZCullSize) *pZCullSize = nvn::TextureBuilderGetZCullStorageSize(builder.data);
         if (pFlags) *pFlags = nvn::TextureBuilderGetFlags(builder.data);
     }
+    void TextureBuilderFill(void* pBuilder, const void* pDevice, const TextureDesc& desc) override {
+        FillNvnTextureBuilder(pBuilder, pDevice, desc);
+    }
     bool TextureInit(void* pTexture, const void* pDevice, const TextureDesc& desc, void* pPool, s64 offset) override {
         NvnBuilder builder;
         FillTextureBuilder(builder.data, pDevice, desc);

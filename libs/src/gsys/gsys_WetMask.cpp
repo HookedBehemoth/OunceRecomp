@@ -142,7 +142,7 @@ void Multiply(Matrix34& out, const Matrix34& a, const Matrix34& b) {
 
 void BindUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::UniformBlock& block) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(slot), 0);
 }
 
 void BindCamera(agl::DrawHolder& holder, const agl::ShaderProgram& program, Camera& camera) {
@@ -151,13 +151,13 @@ void BindCamera(agl::DrawHolder& holder, const agl::ShaderProgram& program, Came
 }
 
 void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, agl::TextureSamplerData& sampler) {
-    agl::record::BindTexture(holder, program, slot, sampler);
+    agl::record::BindTexture(program, holder, slot, sampler);
 }
 
 void DrawShape(agl::DrawHolder& holder, const agl::VertexArray& vertices, const agl::IndexStream& indices) {
-    agl::record::BindVertexStates(holder, vertices);
-    agl::record::BindVertexBuffers(holder, vertices);
-    agl::record::DrawIndices(holder, indices, indices.primitive, 1);
+    agl::record::BindVertexStates(vertices, holder);
+    agl::record::BindVertexBuffers(vertices, holder);
+    agl::record::DrawIndices(indices, holder, indices.primitive, 1);
 }
 
 agl::record::ShownTexture& GetDepth(RenderPassConfigEntry& entry, u32 size) {
@@ -216,10 +216,10 @@ private:
         buffer.SetSize(size);
         buffer.buffer.SetRenderTargetColor(0, &color.Get());
         buffer.buffer.SetRenderTargetDepth(&depth.Get());
-        agl::record::SetViewport(m_Holder, buffer.viewport, buffer.buffer);
+        agl::record::SetViewport(buffer.viewport, m_Holder, buffer.buffer);
         agl::RenderBufferClearValues clear;
         clear.depth = 1.0f;
-        agl::record::SetUpTargets(m_Holder, buffer.buffer, buffer.viewport, 1, 1, clear);
+        agl::record::SetUpTargets(buffer.buffer, m_Holder, buffer.viewport, 1, 1, clear);
 
         agl::DrawState state;
         agl::record::Initialize(state);
@@ -230,7 +230,7 @@ private:
         state.colorMask = (state.colorMask & ~kChannelMask) | 1;
         state.depthFunc = kDepthFunc;
         state.cullMode = kCullMode;
-        agl::record::Apply(m_Holder, state);
+        agl::record::Apply(state, m_Holder);
         if (hasVolumes) {
             for (s32 i = 0; i < m_Result.volumeCount; i++) DrawVolume(*m_Result.ppVolumes[i]);
         }
@@ -245,7 +245,7 @@ private:
         const agl::ShaderProgramVariations& variations = *m_Pass.pVolumeProgram->pVariations;
         const u32 option = volume.unk6c < 0.0f ? 0u : variations.GetOptionStride(1);
         const agl::ShaderProgram& program = *variations.GetVariation(option + volume.kind * variations.GetOptionStride(0));
-        agl::record::BindProgram(m_Holder, program);
+        agl::record::BindProgram(program, m_Holder);
         agl::record::Sampler depth(true);
         GetData(depth).Show(GetDepth(m_Entry, kQuarterSize));
         depth.Bind(m_Holder, program, 0);
@@ -314,11 +314,11 @@ private:
         agl::record::SetTargetTexture(color.Get(), agl::record::GetShown(*static_cast<const agl::DynamicTexture*>(m_Result.pTexture)));
         buffer.SetSize(agl::record::GetSize(color.Get()));
         buffer.buffer.SetRenderTargetColor(0, &color.Get());
-        agl::record::SetViewport(m_Holder, buffer.viewport, buffer.buffer);
+        agl::record::SetViewport(buffer.viewport, m_Holder, buffer.buffer);
         agl::RenderBufferClearValues clear;
         for (auto& target : clear.colors) target[3] = 1.0f;
         clear.depth = 1.0f;
-        agl::record::SetUpTargets(m_Holder, buffer.buffer, buffer.viewport, 0, 0, clear);
+        agl::record::SetUpTargets(buffer.buffer, m_Holder, buffer.viewport, 0, 0, clear);
 
         constexpr u32 kBlueAndAlpha = 0xc;
         agl::DrawState state;
@@ -327,9 +327,9 @@ private:
         state.depthWrite = 0;
         state.flags &= ~1u;
         state.colorMask = (state.colorMask & ~kChannelMask) | kBlueAndAlpha;
-        agl::record::Apply(m_Holder, state);
+        agl::record::Apply(state, m_Holder);
         const agl::ShaderProgram& program = *m_Pass.pSecondProgram->pVariations->pDefault;
-        agl::record::BindProgram(m_Holder, program);
+        agl::record::BindProgram(program, m_Holder);
         {
             agl::record::Sampler depth(true);
             GetData(depth).Show(GetDepth(m_Entry, kHalfSize));

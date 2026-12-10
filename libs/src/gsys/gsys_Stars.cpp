@@ -89,7 +89,7 @@ void ApplyState(agl::DrawHolder& holder) {
     state.blend[0].dstColor = state.blend[0].dstAlpha = static_cast<u8>(nn::gfx::BlendFunc::One);
     state.blend[0].colorEquation = static_cast<u8>(nn::gfx::BlendEquation::Add);
     state.blend[0].alphaEquation = static_cast<u8>(nn::gfx::BlendEquation::Max);
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 }
 
 /// White, as nothing hides the stars
@@ -161,7 +161,7 @@ nn::util::MatrixRowMajor4x3f CalcToWorld(const Camera& camera) {
 void Stars::DrawField(agl::DrawHolder& holder, const StarContext& context) const {
     constexpr f32 kScaleD8 = 1.5e-5f;
     const agl::ShaderProgram& program = GetProgram(agl::SystemShaderProgram::StarFieldRender, field.option != 0);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     ApplyState(holder);
     BindOccluder(holder, program);
 
@@ -176,7 +176,7 @@ void Stars::DrawField(agl::DrawHolder& holder, const StarContext& context) const
     block.value140 = field.value140;
     std::copy(std::begin(context.ground), std::end(context.ground), block.ground);
     std::copy(std::begin(context.rotation), std::end(context.rotation), block.rotation);
-    agl::record::BindBlock(holder, agl::GetUniformRing().Allocate(&block, sizeof(block)),
+    agl::record::BindBlock(agl::GetUniformRing().Allocate(&block, sizeof(block)), holder,
                            program.FindUniformBlockLocation("StarFieldCtx"), 0);
     nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(static_cast<u32>(nn::gfx::DrawPrimitive::Triangles), 0, 3);
 }
@@ -184,7 +184,7 @@ void Stars::DrawField(agl::DrawHolder& holder, const StarContext& context) const
 void Stars::DrawSingle(agl::DrawHolder& holder, const StarContext& context) const {
     const bool hasData = hasStarData == 1 && (flags & Flag_NoStarData) == 0;
     const agl::ShaderProgram& program = GetProgram(agl::SystemShaderProgram::StarRender, hasData);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     ApplyState(holder);
 
     const s32 count = hasData ? std::min(single.count, starDataCount) : single.count;
@@ -209,9 +209,9 @@ void Stars::DrawSingle(agl::DrawHolder& holder, const StarContext& context) cons
     block.twinkle[2] = single.twinkle2;
     block.time = time;
     block.count = std::max(count, 0);
-    agl::record::BindBlock(holder, agl::GetUniformRing().Allocate(&block, sizeof(block)),
+    agl::record::BindBlock(agl::GetUniformRing().Allocate(&block, sizeof(block)), holder,
                            program.FindUniformBlockLocation("StarCtx"), 0);
-    if (hasData) agl::record::BindBlock(holder, starData, program.FindStorageBlockLocation("StarData"), 0);
+    if (hasData) agl::record::BindBlock(starData, holder, program.FindStorageBlockLocation("StarData"), 0);
     BindOccluder(holder, program);
     if (count >= 1) {
         nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(static_cast<u32>(nn::gfx::DrawPrimitive::Points), 0, count);

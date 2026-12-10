@@ -12,7 +12,7 @@ void DofStage::Draw(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& buffer
     if (enabled != 1 || (viewMask >> (view & 31) & 1) == 0) return;
     constexpr u32 kTargetWrites = 2;
     const agl::TextureData& color = agl::record::GetShown(*buffer.GetRenderTargetColor(0));
-    agl::record::Barrier(holder, color.memory, {kTargetWrites});
+    agl::record::Barrier(color.memory, holder, {kTargetWrites});
     if (type == Type_Final) {
         const u32 contextIndex = contextMask & view;
         DofDraw draw;

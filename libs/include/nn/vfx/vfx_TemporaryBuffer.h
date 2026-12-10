@@ -17,9 +17,9 @@ class TemporaryBuffer {
 public:
     static constexpr u64 ViewBlockSize = 0x210;
 
-    /// f_812bcb50: copyCount copies in a part of a memory pool. The name is not used.
-    void Init(const nn::gfx::Device* pDevice, void* pMemoryPool, u32 poolType, s64 poolOffset, u64 size, s32 copyCount,
-              u32 usage, std::string_view name);
+    /// copyCount copies in a part of a memory pool (the game's also takes a name, which it does not use)
+    GUEST_REPLACE(vfx_buffer_init) void Init(const nn::gfx::Device* pDevice, void* pMemoryPool, u32 poolType, s64 poolOffset, u64 size, s32 copyCount,
+              u32 usage);
     /// f_812bcca0
     GUEST_REPLACE(vfx_temporary_buffer_finalize) void Finalize();
     bool IsValid() const { return m_IsValid == 1; }

@@ -15,16 +15,16 @@ namespace {
 constexpr u32 kSetupFlags = 0x101;   // pass_rt_setup's: color 0 and depth, cleared
 
 void DrawMesh(agl::DrawHolder& holder, const agl::IndexStream& mesh) {
-    agl::record::DrawIndices(holder, mesh, mesh.primitive, 1);
+    agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 
 void BindView(agl::DrawHolder& holder, const CameraAlphaRenderer& renderer, const CameraAlphaView& view,
               const agl::ShaderProgram& program) {
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, view.block, program.GetUniformBlockLocation(0), 0);
+    agl::record::BindBlock(view.block, holder, program.GetUniformBlockLocation(0), 0);
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, renderer.results, program.GetStorageBlockLocation(0), 0);
+    agl::record::BindBlock(renderer.results, holder, program.GetStorageBlockLocation(0), 0);
 }
 
 }  // namespace
@@ -59,9 +59,9 @@ void CameraAlphaItem::Draw(agl::DrawHolder& holder, u32 location, bool lines) co
     default:
         return;
     }
-    agl::record::BindVertexStates(holder, *pVertexArray);
-    agl::record::BindVertexBuffers(holder, *pVertexArray);
-    agl::record::BindBlock(holder, block, location, 0);
+    agl::record::BindVertexStates(*pVertexArray, holder);
+    agl::record::BindVertexBuffers(*pVertexArray, holder);
+    agl::record::BindBlock(block, holder, location, 0);
     if (!lines) {
         DrawMesh(holder, *pTriangles);
         return;
@@ -73,15 +73,15 @@ void CameraAlphaItem::Draw(agl::DrawHolder& holder, u32 location, bool lines) co
     if (mode == 0) {
         state.depthTest = 1;
         state.depthWrite = 0;
-        agl::record::Apply(holder, state);
+        agl::record::Apply(state, holder);
         DrawMesh(holder, *pTriangles);
         state.flags &= ~1u;
-        agl::record::Apply(holder, state);
+        agl::record::Apply(state, holder);
         DrawMesh(holder, *pLines);
     } else {
         state.depthTest = 1;
         state.depthWrite = 1;
-        agl::record::Apply(holder, state);
+        agl::record::Apply(state, holder);
         DrawMesh(holder, *pTriangles);
     }
 }
@@ -100,7 +100,7 @@ void CameraAlphaRenderer::DrawColorItems(agl::DrawHolder& holder, u32 viewIndex,
     const agl::ShaderProgramVariations& programs = *pDrawProgram->pVariations;
     const agl::ShaderProgram& program = programs.pPrograms[second && programs.count > 1u ? 1 : 0];
     BindView(holder, *this, view, program);
-    if (pTexture != nullptr) agl::record::BindTexture(holder, program, 0, *pTexture);
+    if (pTexture != nullptr) agl::record::BindTexture(program, holder, 0, *pTexture);
     for (s32 i = 0; i < colorItems.size(); ++i)
         colorItems[i]->Draw(holder, program.GetUniformBlockLocation(1), second);
 }
@@ -156,27 +156,27 @@ void CameraAlphaRenderer::DrawDepthItemsInto(agl::DrawHolder& holder, u32 viewIn
     agl::DrawState state;
     agl::record::Initialize(state);
     state.flags &= ~1u;
-    agl::record::SetViewport(holder, buffer.viewport, buffer.buffer);
-    agl::record::Apply(holder, state);
+    agl::record::SetViewport(buffer.viewport, holder, buffer.buffer);
+    agl::record::Apply(state, holder);
     agl::RenderBufferClearValues clearValues;
     for (auto& color : clearValues.colors) {
         for (f32& channel : color) channel = 1.0f;
     }
     clearValues.depth = 1.0f;
     clearValues.stencil = 0;
-    agl::record::SetUpTargets(holder, buffer.buffer, buffer.viewport, kSetupFlags, kSetupFlags, clearValues);
+    agl::record::SetUpTargets(buffer.buffer, holder, buffer.viewport, kSetupFlags, kSetupFlags, clearValues);
     DrawDepthItems(holder, viewIndex, false);
     agl::record::PopTarget(holder);
 
     // The colour items: depth test only, no culling, green / blue / alpha written, over the depth
     constexpr u32 kTargetWrites = 2;
-    agl::record::Barrier(holder, buffer.buffer, {kTargetWrites});
+    agl::record::Barrier(buffer.buffer, holder, {kTargetWrites});
     state.colorMask = nn::gfx::ChannelMask_G | nn::gfx::ChannelMask_B | nn::gfx::ChannelMask_A;
     state.cullMode = 0;
     state.depthTest = 1;
     state.depthWrite = 0;
-    agl::record::Apply(holder, state);
-    agl::record::BeginTargets(holder, buffer.buffer, 0);
+    agl::record::Apply(state, holder);
+    agl::record::BeginTargets(buffer.buffer, holder, 0);
 }
 
 }  // namespace gsys

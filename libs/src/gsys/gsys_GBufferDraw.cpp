@@ -98,14 +98,14 @@ bool BeginGBuffer(RenderTargetFormat& format, agl::DrawHolder& holder, agl::Rend
             std::copy(std::begin(channel.clearColor), std::end(channel.clearColor), values.colors[channel.slot]);
         }
     }
-    agl::record::SetViewport(holder, drawn.viewport, drawn.buffer);
-    agl::record::SetUpTargets(holder, drawn.buffer, drawn.viewport, newTargets, clearedTargets, values);
+    agl::record::SetViewport(drawn.viewport, holder, drawn.buffer);
+    agl::record::SetUpTargets(drawn.buffer, holder, drawn.viewport, newTargets, clearedTargets, values);
     return true;
 }
 
 void BindGBuffer(RenderTargetFormat& format, agl::DrawHolder& holder) {
-    agl::record::SetViewport(holder, format.drawn.viewport, format.drawn.buffer);
-    agl::record::BeginTargets(holder, format.drawn.buffer, 0);
+    agl::record::SetViewport(format.drawn.viewport, holder, format.drawn.buffer);
+    agl::record::BeginTargets(format.drawn.buffer, holder, 0);
 }
 
 void SetGBufferTextures(const RenderTargetFormat& format, RmViewRecord& view) {

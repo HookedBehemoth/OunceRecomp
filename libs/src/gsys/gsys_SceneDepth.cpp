@@ -132,7 +132,7 @@ void CopyBesideList(const RenderPassConfig& config, agl::DrawHolder& holder, Ren
     agl::record::LocalBuffer buffer;
     buffer.SetSize(agl::record::GetSize(target.Get()));
     buffer.buffer.SetRenderTargetDepth(&target.Get());
-    agl::record::BeginTargets(holder, buffer.buffer, GetTargetFlags(agl::DepthBufferDraw::Get(entry.depthBuffer).levels[0]));
+    agl::record::BeginTargets(buffer.buffer, holder, GetTargetFlags(agl::DepthBufferDraw::Get(entry.depthBuffer).levels[0]));
 
     agl::DrawHolder job;
     agl::BeginComputeList(job, &holder, (config.flags & RenderPassConfig::Flag_DepthCopyList) != 0 ? kDepthCopyKind : 0u, 0, kOwnNumber);
@@ -159,7 +159,7 @@ void CopyInList(agl::DrawHolder& holder, RenderPassConfigEntry& entry, agl::Dyna
     agl::DepthLevel& level = depth.levels[0];
     level.kinds[agl::DepthLevel::Raw].pSavedTexture = level.kinds[agl::DepthLevel::Raw].pTexture;
     depth.SetTexture(0, agl::DepthLevel::Raw, copy);
-    agl::record::BeginTargets(holder, entry.targetBuffer, GetTargetFlags(level));
+    agl::record::BeginTargets(entry.targetBuffer, holder, GetTargetFlags(level));
     CopyTexture(holder, source, copy, 0, 0);
     agl::record::PopTarget(holder);
     if (agl::record::GetShown(level.GetDepthTarget()).memory.pPool != nullptr) {

@@ -103,18 +103,18 @@ void DrawSource(DrawHolder& holder, SystemShaderProgram programIndex, TextureSam
     const ShaderProgram& program =
         *GetSystemProgram(programIndex).pVariations->GetVariation(static_cast<u32>(std::max(variation + encoding * kVariationsOfEncoding, 0)));
 
-    BindProgram(holder, program);
+    BindProgram(program, holder);
     const auto set = [&](Constant constant, const auto& value) { SetConstant(holder, program, constant, &value, sizeof value); };
     const f32 texelSize[4] = {1.0f / static_cast<f32>(size.width), 1.0f / static_cast<f32>(size.height)};
     set(Constant_TexelSize, texelSize);
     set(Constant_Level, static_cast<f32>(level));
     set(Constant_Layer, layerCoordinate);
     set(Constant_Face, face);
-    BindTexture(holder, program, 0, source);
-    BindVertexStates(holder, GetShapeVertexArrays().screenQuad);
-    BindVertexBuffers(holder, GetShapeVertexArrays().screenQuad);
+    BindTexture(program, holder, 0, source);
+    BindVertexStates(GetShapeVertexArrays().screenQuad, holder);
+    BindVertexBuffers(GetShapeVertexArrays().screenQuad, holder);
     const auto& indices = GetShapeMeshes().screenQuad;
-    DrawIndices(holder, indices, indices.primitive, 1);
+    DrawIndices(indices, holder, indices.primitive, 1);
 }
 
 /// A layer's level (f_80939d90)
@@ -147,7 +147,7 @@ void CompressLevel(DrawHolder& holder, SystemShaderProgram programIndex, const T
     };
     LocalBuffer buffer;
     buffer.SetSize({inBlocks(size.width), inBlocks(size.height)});
-    SetViewport(holder, buffer.viewport, buffer.buffer);
+    SetViewport(buffer.viewport, holder, buffer.buffer);
 
     holder.labels[0] = engine::pEmptyString;
     holder.savedFlags |= DrawHolder::SavedFlag_State;
@@ -158,18 +158,18 @@ void CompressLevel(DrawHolder& holder, SystemShaderProgram programIndex, const T
     holder.savedFlags = static_cast<u8>(saved & ~DrawHolder::SavedFlag_State);
     holder.stateFlags &= static_cast<u8>(~DrawHolder::StateFlag_Saved);
     if ((saved & DrawHolder::SavedFlag_Label) != 0) holder.stateFlags |= DrawHolder::StateFlag_Saved;
-    Barrier(holder, from, {BarrierStages::OrderMask | BarrierStages::ZCull});
+    Barrier(from, holder, {BarrierStages::OrderMask | BarrierStages::ZCull});
 }
 
 void Compress(DrawHolder& holder, SystemShaderProgram programIndex, const TextureData& from, const TextureData& to,
               const TextureCopyRange& range) {
-    Barrier(holder, from, {BarrierStages::OrderMask | BarrierStages::ZCull});
+    Barrier(from, holder, {BarrierStages::OrderMask | BarrierStages::ZCull});
     DrawState state;
     Initialize(state);
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags &= ~1u;
-    Apply(holder, state);
+    Apply(state, holder);
 
     Sampler sampler(false);
     sampler.Set(const_cast<TextureData*>(&from));

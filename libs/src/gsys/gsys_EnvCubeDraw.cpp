@@ -88,18 +88,18 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
                 state.blend[0].srcColor = state.blend[0].srcAlpha = static_cast<u8>(nn::gfx::BlendFunc::SrcAlpha);
                 state.blend[0].dstColor = state.blend[0].dstAlpha = static_cast<u8>(target);
             }
-            agl::record::Apply(holder, state);
+            agl::record::Apply(state, holder);
         }
         const agl::ShaderProgramVariations& variations = *agl::record::GetSystemProgram(agl::SystemShaderProgram::CubemapDrawIlluminant).pVariations;
         const agl::ShaderProgram& program = light.pTexture != nullptr ? *variations.pPrograms : *variations.pDefault;
         const auto set = [&](Constant constant, const auto& value) { agl::record::SetConstant(holder, program, constant, &value, sizeof value); };
         if (pBound != &program) {
-            agl::record::BindProgram(holder, program);
+            agl::record::BindProgram(program, holder);
             set(Constant_Projection, projection.m);
             set(Constant_View, view.m);
             set(Constant_Ratio, ratio);
-            agl::record::BindVertexStates(holder, agl::record::GetShapeVertexArrays().sphere);
-            agl::record::BindVertexBuffers(holder, agl::record::GetShapeVertexArrays().sphere);
+            agl::record::BindVertexStates(agl::record::GetShapeVertexArrays().sphere, holder);
+            agl::record::BindVertexBuffers(agl::record::GetShapeVertexArrays().sphere, holder);
             pBound = &program;
         }
         const f32* pPosition = light.pLight->pPosition;
@@ -120,9 +120,9 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
             const s32 isSwizzled = (pTexture->flags & kSwizzledBit) != 0 ? 1 : 0;
             set(Constant_IsSwizzled, isSwizzled);
         }
-        agl::record::BindTexture(holder, program, 0, *pTexture);
+        agl::record::BindTexture(program, holder, 0, *pTexture);
         const auto& indices = agl::record::GetShapeMeshes().sphere;
-        agl::record::DrawIndices(holder, indices, indices.primitive, 1);
+        agl::record::DrawIndices(indices, holder, indices.primitive, 1);
     }
 }
 
@@ -215,7 +215,7 @@ void BeginFace(CubeEntry& entry, agl::DrawHolder& holder) {
         bounds.x1 = whole.x1;
         bounds.y1 = whole.y1;
     }
-    agl::record::SetViewport(holder, entry.viewport, target.GetBuffer());
+    agl::record::SetViewport(entry.viewport, holder, target.GetBuffer());
 }
 
 /// Whether the filter object, if there is one, is of the class that is translated
@@ -346,7 +346,7 @@ void CaptureFace(CubeManager& manager, agl::DrawHolder& holder, CubeEntry& entry
                                               agl::s_ViewportMode);
     const f32 depth = (manager.pool.mode & agl::env::CubeMode::kDepthSwap) != 0 ? 0.0f : 1.0f;
     const u32 clear = agl::record::ClearFlag::Depth | (clearsColor ? agl::record::ClearFlag::Color : 0u);
-    agl::record::ClearTarget(holder, target.GetBuffer(), 0, clear, {manager.clearColor, depth, 0}, viewport);
+    agl::record::ClearTarget(target.GetBuffer(), holder, 0, clear, manager.clearColor, 0, viewport, depth);
 
     notify(Phase_BeforeKeys);
     if ((flags & CaptureFlag_FirstKeys) != 0) DrawFaceKey(manager, holder, 2 * index, manager.queues[0]);

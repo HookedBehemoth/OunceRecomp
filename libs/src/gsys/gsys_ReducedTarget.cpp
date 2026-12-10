@@ -65,12 +65,12 @@ void SetUpTargets(const RenderPassConfig& config, agl::DrawHolder& holder, agl::
     agl::RenderBufferClearValues values;
     for (f32(&color)[4] : values.colors) std::copy_n(config.reducedClearColor, 4, color);
     values.depth = 1.0f;
-    agl::record::SetViewport(holder, viewport, buffer);
-    agl::record::SetUpTargets(holder, buffer, viewport, kColor0, isCleared ? kColor0 : 0u, values);
+    agl::record::SetViewport(viewport, holder, buffer);
+    agl::record::SetUpTargets(buffer, holder, viewport, kColor0, isCleared ? kColor0 : 0u, values);
 }
 
 void WaitForColor(agl::DrawHolder& holder, const agl::record::ShownTexture& texture) {
-    agl::record::Barrier(holder, texture, {nn::gfx::BarrierBit_OrderFragments});
+    agl::record::Barrier(texture, holder, {nn::gfx::BarrierBit_OrderFragments});
 }
 
 }  // namespace

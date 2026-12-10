@@ -69,12 +69,12 @@ void FlushList(const agl::UniformBlock& block) {
 
 void BindUniforms(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(slot), 0);
 }
 
 void BindStorage(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetStorageBlockLocation(slot), 0);
+    agl::record::BindBlock(block, holder, program.GetStorageBlockLocation(slot), 0);
 }
 
 }  // namespace
@@ -122,7 +122,7 @@ void GpuCull::Dispatch(agl::DrawHolder& holder, const Input& input) {
     u32 index = 0;
     for (s32 i = 0; i < OptionCount; ++i) index += optionValues[i] * variations.GetOptionStride(static_cast<u32>(i));
     const agl::ShaderProgram& program = *variations.GetVariation(index);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     const u32 sizes[2] = {count, count / kGroupsPerDispatch + 1};
     BindUniforms(holder, program, agl::GetUniformRing().Allocate(sizes, sizeof(sizes)), 0);
     BindUniforms(holder, program, values, 1);
@@ -134,11 +134,11 @@ void GpuCull::Dispatch(agl::DrawHolder& holder, const Input& input) {
     BindStorage(holder, program, GetStorage(results), 2);
     BindStorage(holder, program, GetStorage(static_cast<SceneBlocks*>(pEnvironment->pSceneBlocks)->storage), 3);
     BindStorage(holder, program, GetStorage(counts), 4);
-    agl::record::BindTexture(holder, program, 0, *input.pTextureA);
-    agl::record::BindTexture(holder, program, 1, *input.pTextureB);
+    agl::record::BindTexture(program, holder, 0, *input.pTextureA);
+    agl::record::BindTexture(program, holder, 1, *input.pTextureB);
     nn::gfx::CommandBuffer(holder.pCommands).Dispatch(static_cast<s32>(kGroupsX), 1, 1);
     const agl::ShaderStorageBlock::BarrierOption option = {0, kIndirect};
-    agl::record::Barrier(holder, GetStorage(results), option);
+    agl::record::Barrier(GetStorage(results), holder, option);
 }
 
 }  // namespace gsys

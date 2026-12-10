@@ -187,7 +187,7 @@ bool EmitterSet::CreateGpuMemory(const EmitterSetOwner& owner, const EmitterSetC
         if (m_EmitterGpuPoolOffset < 0) return false;
         void* pPool = heap.GetMemoryPool();
         const u32 poolType = heap.GetMemoryPoolType();
-        m_EmitterGpuBuffer.Init(pDevice, pPool, poolType, m_EmitterGpuPoolOffset, total.size, 1, EmitterBufferUsage, "m_EmitterGpuBuffer");
+        m_EmitterGpuBuffer.Init(pDevice, pPool, poolType, m_EmitterGpuPoolOffset, total.size, 1, EmitterBufferUsage);
         if (!m_EmitterGpuBuffer.IsValid()) return false;
     }
     const s32 recordSize = owner.pState->recordSize;

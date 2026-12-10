@@ -119,7 +119,7 @@ void LayerDisplay::CallLists(DrawHolder& holder, bool sorts) {
 
 void TargetBegin::Begin() {
     if ((isBegun & 1) != 0) return;
-    record::BeginTargets(*pHolder, *pBuffer, 0);
+    record::BeginTargets(*pBuffer, *pHolder, 0);
     isBegun = 1;
 }
 

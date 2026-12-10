@@ -66,7 +66,7 @@ void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const Texture
 
     const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
     SetConstant(holder, program, kConstant_Size, size, sizeof size);
-    BindTexture(holder, program, 0, *draw.pSampler);
+    BindTexture(program, holder, 0, *draw.pSampler);
     f32 matrix[4][4];
     CalcMatrix(matrix, draw, width, height);
     SetConstant(holder, program, kConstant_Matrix, matrix, sizeof matrix);
@@ -75,9 +75,9 @@ void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const Texture
     const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
     const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& indices = meshes.sphere;
-    BindVertexStates(holder, arrays.sphere);
-    BindVertexBuffers(holder, arrays.sphere);
-    DrawIndices(holder, indices, indices.primitive, 1);
+    BindVertexStates(arrays.sphere, holder);
+    BindVertexBuffers(arrays.sphere, holder);
+    DrawIndices(indices, holder, indices.primitive, 1);
 }
 
 void CopyTexture(DrawHolder& holder, const TextureDraw& draw) {
@@ -86,7 +86,7 @@ void CopyTexture(DrawHolder& holder, const TextureDraw& draw) {
         *static_cast<Programs*>(hr_pScaledDrawPrograms)->ppPrograms[kProgram]->pVariations;
     const u32 variation = draw.isOtherVariation == 1 ? variations.pOptions[0].stride : 0u;
     const ShaderProgram& program = *variations.GetVariation(variation);
-    BindProgram(holder, program);
+    BindProgram(program, holder);
     DrawTexture(holder, program, draw);
 }
 
@@ -97,7 +97,7 @@ void DrawReducedTexture(DrawHolder& holder, const TextureDraw& draw, u32 reducti
     const bool hasProgram = reduction >= 1 && reduction <= kMaxReduction;
     const u32 index = kFirstProgram + (hasProgram ? reduction : 0u);
     const ShaderProgram& program = *static_cast<Programs*>(hr_pScaledDrawPrograms)->ppPrograms[index];
-    BindProgram(holder, program);
+    BindProgram(program, holder);
     SetConstant(holder, program, kConstant_Value, &value, sizeof value);
 
     const f32 reduced = 1.0f / static_cast<f32>(1 << (reduction & 0x1f));
@@ -117,14 +117,14 @@ void DrawPlainTexture(DrawHolder& holder, const TextureDraw& draw) {
         const List* pList = nullptr;   // +0x10
     };
     const ShaderProgram& program = *static_cast<Programs*>(hr_pScaledDrawPrograms)->pList->pPlain->pVariations->pDefault;
-    BindProgram(holder, program);
+    BindProgram(program, holder);
     DrawTexture(holder, program, draw);
 }
 
 void DrawGammaTexture(DrawHolder& holder, const TextureDraw& draw, f32 gamma) {
     constexpr u32 kConstant_Gamma = 0x1a;
     const ShaderProgram& program = *GetSystemProgram(SystemShaderProgram::TextureGamma).pVariations->pDefault;
-    BindProgram(holder, program);
+    BindProgram(program, holder);
     SetConstant(holder, program, kConstant_Gamma, &gamma, sizeof gamma);
     DrawTexture(holder, program, draw);
 }
@@ -135,7 +135,7 @@ void DrawBlur(DrawHolder& holder, const TextureDraw& draw, u32 kernel, bool isX)
     constexpr u32 kKernelShift = 2;
     const u32 variation = kOption1 | (isX ? kOptionX : 0u) | (kernel << kKernelShift);
     const ShaderProgram& program = *GetSystemProgram(SystemShaderProgram::ImageFilterGaussian).pVariations->GetVariation(variation);
-    BindProgram(holder, program);
+    BindProgram(program, holder);
     DrawTexture(holder, program, draw);
 }
 
@@ -143,7 +143,7 @@ void FillColor(DrawHolder& holder, const DynamicTextureShape& shape, const f32 (
     constexpr u32 kConstant_Color = 9;
     constexpr u16 kType_1dArray = 3;
     const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::Luminance).pVariations->pPrograms[0];
-    BindProgram(holder, program);
+    BindProgram(program, holder);
     SetConstant(holder, program, kConstant_Color, color, sizeof color);
     const u32 least = shape.type == kType_1dArray ? shape.height : 1u;
     const auto width = static_cast<f32>(std::max<u32>(shape.width, 1));
@@ -154,9 +154,9 @@ void FillColor(DrawHolder& holder, const DynamicTextureShape& shape, const f32 (
     const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
     const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& indices = meshes.sphere;
-    BindVertexStates(holder, arrays.sphere);
-    BindVertexBuffers(holder, arrays.sphere);
-    DrawIndices(holder, indices, indices.primitive, 1);
+    BindVertexStates(arrays.sphere, holder);
+    BindVertexBuffers(arrays.sphere, holder);
+    DrawIndices(indices, holder, indices.primitive, 1);
 }
 
 }  // namespace agl::record

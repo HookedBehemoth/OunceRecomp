@@ -101,9 +101,9 @@ void DrawLinearDepths(RenderPassConfig& config, agl::DrawHolder& holder, u32 vie
 void SunOcclusion::Clear(agl::DrawHolder& holder) const {
     for (u32 i = 0; i < viewCount; ++i) {
         const agl::ShaderProgram& program = *pPrograms->pVariations->pPrograms;
-        agl::record::BindProgram(holder, program);
+        agl::record::BindProgram(program, holder);
         agl::record::ResolveProgram(program.state.lock, program);
-        agl::record::BindBlock(holder, pViews[i].occlusion, program.pStorageLocations[0].location, 0);
+        agl::record::BindBlock(pViews[i].occlusion, holder, program.pStorageLocations[0].location, 0);
         nn::gfx::CommandBuffer(holder.pCommands).Dispatch(1, 1, 1);
     }
 }

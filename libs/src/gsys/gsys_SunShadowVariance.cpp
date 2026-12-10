@@ -38,7 +38,7 @@ void ApplyState(agl::DrawHolder& holder) {
     state.depthTest = state.depthWrite = 0;
     state.colorMask = (state.colorMask & ~kTargetColorMask) | kColorMaskXy;
     state.flags &= ~kBlend;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 }
 
 /// Draws one step of one layer: from a texture to a texture
@@ -54,7 +54,7 @@ struct VarianceDraw {
         constexpr u32 kConstant_Layer = 1;
         const agl::ShaderProgramVariations& variations = *agl::record::GetSystemProgram(agl::SystemShaderProgram::Vsm).pVariations;
         const agl::ShaderProgram& program = *variations.GetVariation(step + (isArray ? 1u : 0u));
-        agl::record::BindProgram(holder, program);
+        agl::record::BindProgram(program, holder);
         if (pTexel != nullptr) agl::record::SetConstant(holder, program, kConstant_Texel, pTexel, sizeof *pTexel);
         const f32 layerValue = static_cast<f32>(layer);
         agl::record::SetConstant(holder, program, kConstant_Layer, &layerValue, sizeof layerValue);
@@ -64,11 +64,11 @@ struct VarianceDraw {
 
         // (the layer stays set for the temporary too, which has only one: the game does the same)
         target.Get().Show(agl::record::GetShown(to), 0, layer);
-        agl::record::BeginTargets(holder, targets.buffer, 1);
+        agl::record::BeginTargets(targets.buffer, holder, 1);
         const auto& quad = agl::record::GetShapeMeshes().screenQuad;
-        agl::record::DrawIndices(holder, quad, quad.primitive, 1);
+        agl::record::DrawIndices(quad, holder, quad.primitive, 1);
         agl::record::PopTarget(holder);
-        agl::record::Barrier(holder, to, {2});
+        agl::record::Barrier(to, holder, {2});
     }
 };
 
@@ -107,10 +107,10 @@ void SunShadowTarget::DrawVarianceShadowMap(agl::JobHolder* pHolder) {
     targets.SetSize({width, height});
     targets.buffer.SetRenderTargetColor(0, &target.Get());
     ApplyState(holder);
-    agl::record::SetViewport(holder, targets.viewport, targets.buffer);
+    agl::record::SetViewport(targets.viewport, holder, targets.buffer);
     const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
-    agl::record::BindVertexStates(holder, quad);
-    agl::record::BindVertexBuffers(holder, quad);
+    agl::record::BindVertexStates(quad, holder);
+    agl::record::BindVertexBuffers(quad, holder);
 
     const f32 texelX[4] = {1.0f / width, 0.0f, height / width, 1.0f};
     const f32 texelY[4] = {0.0f, 1.0f / height, height / width, 1.0f};

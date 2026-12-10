@@ -23,7 +23,7 @@ const agl::ShaderProgram& GetNoiseProgram(agl::SystemShaderProgram index, s32 ty
 template <typename Values>
 void BindValues(agl::DrawHolder& holder, const agl::ShaderProgram& program, const char* pName, const Values& values) {
     const u32 location = program.FindUniformBlockLocation(pName);
-    agl::record::BindBlock(holder, agl::GetUniformRing().Allocate(&values, sizeof values), location, 0);
+    agl::record::BindBlock(agl::GetUniformRing().Allocate(&values, sizeof values), holder, location, 0);
 }
 
 struct CausticsValues {
@@ -64,7 +64,7 @@ void NoiseTexture::DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram&
     state.flags &= ~1u;
     state.colorMask |= kAllColors;
     state.cullMode = static_cast<u8>(nn::gfx::Face::None);
-    record::Apply(holder, state);
+    record::Apply(state, holder);
 
     const agl::TextureData& shown = texture;
     record::LocalColorTarget target;
@@ -75,8 +75,8 @@ void NoiseTexture::DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram&
     for (u32 slice = 0; slice < sliceCount; slice++) {
         target.Get().Show(shown, 0, slice);
         buffer.SetSize(record::GetSize(target.Get()));
-        record::BeginTargets(holder, buffer.buffer, kTargetsUsed);
-        record::SetViewport(holder, buffer.viewport, buffer.buffer);
+        record::BeginTargets(buffer.buffer, holder, kTargetsUsed);
+        record::SetViewport(buffer.viewport, holder, buffer.buffer);
 
         CommonValues values;
         values.scale = coordScale.ref();
@@ -84,17 +84,17 @@ void NoiseTexture::DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram&
         values.z = (static_cast<f32>(slice) + 0.5f) / static_cast<f32>(sliceCount);
         BindValues(holder, program, "ProceduralNoiseCommon", values);
 
-        record::BindVertexStates(holder, record::GetShapeVertexArrays().screenQuad);
-        record::BindVertexBuffers(holder, record::GetShapeVertexArrays().screenQuad);
-        record::DrawIndices(holder, indices, indices.primitive, 1);
+        record::BindVertexStates(record::GetShapeVertexArrays().screenQuad, holder);
+        record::BindVertexBuffers(record::GetShapeVertexArrays().screenQuad, holder);
+        record::DrawIndices(indices, holder, indices.primitive, 1);
         record::PopTarget(holder);
     }
-    record::Barrier(holder, texture, {nn::gfx::BarrierBit_OrderFragments});
+    record::Barrier(texture, holder, {nn::gfx::BarrierBit_OrderFragments});
 }
 
 void CausticsNoiseTexture::Draw(agl::DrawHolder& holder) const {
     const agl::ShaderProgram& program = GetNoiseProgram(agl::SystemShaderProgram::NoiseCaustics, noiseType.ref());
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     BindValues(holder, program, "CausticsNoiseParam",
                CausticsValues{valueScale.ref(), featureIntensity.ref(), power.ref(), colorShift.ref(), smoothness.ref()});
     DrawSlices(holder, program);
@@ -102,14 +102,14 @@ void CausticsNoiseTexture::Draw(agl::DrawHolder& holder) const {
 
 void CellularNoiseTexture::Draw(agl::DrawHolder& holder) const {
     const agl::ShaderProgram& program = GetNoiseProgram(agl::SystemShaderProgram::NoiseCellular, 0);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     BindValues(holder, program, "CellularNoiseParam", CellularValues{randomScale.ref()});
     DrawSlices(holder, program);
 }
 
 void GradientNoiseTexture::Draw(agl::DrawHolder& holder) const {
     const agl::ShaderProgram& program = GetNoiseProgram(agl::SystemShaderProgram::NoiseGradient, noiseType.ref());
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     BindValues(holder, program, "GradientNoiseParam", GradientValues{valueScale.ref(), featureIntensity.ref()});
     DrawSlices(holder, program);
 }

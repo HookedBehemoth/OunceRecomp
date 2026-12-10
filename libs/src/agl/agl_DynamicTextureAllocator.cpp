@@ -411,6 +411,11 @@ void DynamicTexture::ResetSwizzle() {
     Reregister(nullptr, false);
 }
 
+void DynamicTexture::Place(const GPUMemAddress& newMemory, u32 placeFlags) {
+    if ((placeFlags & Place_NotRegistered) != 0) memory = newMemory;
+    else SetMemory(newMemory, (placeFlags & Place_NotForced) == 0);
+}
+
 void DynamicTexture::SetMemory(const GPUMemAddress& newMemory, bool isForced) {
     memory = newMemory;
     Reregister(nullptr, isForced);

@@ -708,8 +708,7 @@ bool Emitter::AllocateGpuMemory(const EmitterInitInfo& info, EmitterGpuMemory* p
     if (offset < 0) return false;
     void* pPool = heap.GetMemoryPool();
     const u32 poolType = heap.GetMemoryPoolType();
-    m_OwnGpuBuffer.Init(pDevice, pPool, poolType, offset, total.size, 1, EmitterBufferUsage,
-                        "m_EmitterPreallocatedGpuBuffer");
+    m_OwnGpuBuffer.Init(pDevice, pPool, poolType, offset, total.size, 1, EmitterBufferUsage);
     pOut->pMapped = static_cast<u8*>(m_OwnGpuBuffer.GetBuffer().Map());
     pOut->allocator.Init(pOut->pMapped, m_OwnGpuBuffer.GetTotalSize());
     pOut->address = m_OwnGpuBuffer.GetBaseAddress();

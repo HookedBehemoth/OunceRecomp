@@ -7,7 +7,7 @@
 namespace nn::vfx {
 
 void TemporaryBuffer::Init(const nn::gfx::Device* pDevice, void* pMemoryPool, u32 poolType, s64 poolOffset, u64 size,
-                           s32 copyCount, u32 usage, std::string_view) {
+                           s32 copyCount, u32 usage) {
     m_pMemoryPool = pMemoryPool;
     m_PoolOffset = poolOffset;
     m_PoolType = poolType;
@@ -16,7 +16,7 @@ void TemporaryBuffer::Init(const nn::gfx::Device* pDevice, void* pMemoryPool, u3
     m_Size = size;
     m_Stride = nn::util::AlignUp(size, nn::gfx::GetBufferAlignment(pDevice, usage));
     m_FlushSize = m_Stride * static_cast<u64>(static_cast<s64>(copyCount));
-    m_Buffer.Init(pDevice, static_cast<u32>(m_FlushSize), *static_cast<void**>(pMemoryPool), poolOffset);
+    m_Buffer.Init(pDevice, {.size = static_cast<u32>(m_FlushSize)}, static_cast<const nn::gfx::MemoryPool*>(pMemoryPool), poolOffset);
     m_IsValid = m_Buffer.IsInitialized();
     m_BaseAddress = nn::gfx::GpuAddress(m_Buffer.GetGpuAddress(), 0);
 }
@@ -90,7 +90,7 @@ void CoreRingBuffer::Init(const nn::gfx::Device* pDevice, u32 poolProperty, void
     poolInfo.pMemory = pMemory;
     poolInfo.largeSize = memorySize;
     pool.Init(pDevice, poolInfo);
-    buffer.Init(pDevice, &pool, poolProperty, 0, size, copyCount, gpuAccess, name);
+    buffer.Init(pDevice, &pool, poolProperty, 0, size, copyCount, gpuAccess);
 }
 
 void CoreRingBuffer::Finalize(const nn::gfx::Device*) {

@@ -78,12 +78,12 @@ void ColorCopyPass::TexturePart::DrawDepthProbes(agl::DrawHolder& holder, u32 vi
     agl::record::LocalBuffer buffer;
     buffer.buffer.SetRenderTargetDepth(&depth.Get());
     buffer.SetSize(agl::record::GetSize(depth.Get()));
-    agl::record::SetViewport(holder, buffer.viewport, buffer.buffer);
+    agl::record::SetViewport(buffer.viewport, holder, buffer.buffer);
 
     const agl::RenderBufferClearValues clearValues = MakeClearValues();
     const auto drawDepth = [&](const agl::DynamicTexture& texture, Key key) {
         depth.SetTexture(&texture);
-        agl::record::SetUpTargets(holder, buffer.buffer, buffer.viewport, kTargetDepth, kTargetDepth, clearValues);
+        agl::record::SetUpTargets(buffer.buffer, holder, buffer.viewport, kTargetDepth, kTargetDepth, clearValues);
         PassCallKey call = MakeCall(*this, *pQueue, key);
         DrawPassKey(view, holder, call);
         agl::record::PopTarget(holder);
@@ -110,7 +110,7 @@ void ColorCopyPass::TexturePart::DrawDepthProbes(agl::DrawHolder& holder, u32 vi
         agl::record::LocalColorTarget color;
         color.SetTexture(&mask);
         buffer.buffer.SetRenderTargetColor(0, &color.Get());
-        agl::record::SetUpTargets(holder, buffer.buffer, buffer.viewport, kTargetColor0, kTargetColor0, clearValues);
+        agl::record::SetUpTargets(buffer.buffer, holder, buffer.viewport, kTargetColor0, kTargetColor0, clearValues);
         constexpr u32 kRedGreen = 3;
         agl::DrawState state;
         agl::record::Initialize(state);
@@ -118,10 +118,10 @@ void ColorCopyPass::TexturePart::DrawDepthProbes(agl::DrawHolder& holder, u32 vi
         state.depthWrite = 0;
         state.flags &= ~1u;
         state.colorMask = (state.colorMask & ~0xfu) | kRedGreen;
-        agl::record::Apply(holder, state);
+        agl::record::Apply(state, holder);
 
         const agl::ShaderProgram& program = *pMaskProgram->pVariations->pDefault;
-        agl::record::BindProgram(holder, program);
+        agl::record::BindProgram(program, holder);
         {
             agl::record::Sampler first(true);
             first.Set(&innerProbe);

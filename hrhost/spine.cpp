@@ -104,22 +104,12 @@ extern "C" __attribute__((visibility("default"))) int hr_host_spine_ui_glyphs_en
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_terrain_draw(void* drawable, uint32_t view, const void* args) {
     static_cast<tera::Drawable*>(drawable)->DrawShape(view, *static_cast<const tera::DrawArgs*>(args));
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_shadow_bias(void* shadows, const void* draw) {
-    static_cast<gsys::LocalShadowManager*>(shadows)->DrawBiasPerShape(*static_cast<const gsys::PassShapeDraw*>(draw));
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_cube_face(void* scene, const void* event) {
     static_cast<gsys::ColorCopyPass*>(scene)->DrawCubeFace(*static_cast<const gsys::CubeFaceDrawEvent*>(event));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_gfx_buffer_init(void* buffer, void* device, uint64_t size, void* pool, int64_t offset) {
-    static_cast<nn::gfx::Buffer*>(buffer)->Init(static_cast<const nn::gfx::Device*>(device), size, pool, offset);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_gfx_pool_init(void* pool, void* device, const void* info) {
     static_cast<nn::gfx::MemoryPool*>(pool)->Init(static_cast<const nn::gfx::Device*>(device),
                                                   *static_cast<const nn::gfx::MemoryPoolInfoData*>(info));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_buffer_init(void* buffer, void* device, void* pool, uint32_t type, int64_t offset,
-                                                                                    uint64_t size, int32_t copies, uint32_t usage) {
-    static_cast<nn::vfx::TemporaryBuffer*>(buffer)->Init(static_cast<const nn::gfx::Device*>(device), pool, type, offset, size, copies, usage, {});
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_scene_method(void* view, void* holder, void* views, uint32_t method,
                                                                                        uint32_t variation, void* context, int32_t kind) {

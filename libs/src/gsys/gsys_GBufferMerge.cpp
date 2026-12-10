@@ -108,23 +108,23 @@ void DrawMerge(RenderTargetFormat& format, agl::DrawHolder& holder) {
     state.colorMask = kAllChannels;
 
     const agl::ShaderProgram& program = GetProgram(merged);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, format.mergeBlock, program.pUniformLocations[0].location, 0);
+    agl::record::BindBlock(format.mergeBlock, holder, program.pUniformLocations[0].location, 0);
     for (s32 c = 0; c < RenderTargetFormat::ChannelCount; ++c) {
         if (!HasChannel(merged, c)) continue;
-        agl::record::BindTexture(holder, program, static_cast<u32>(c), format.drawn.textures[c].sampler);
+        agl::record::BindTexture(program, holder, static_cast<u32>(c), format.drawn.textures[c].sampler);
     }
-    agl::record::SetViewport(holder, merged.viewport, merged.buffer);
-    agl::record::BeginTargets(holder, merged.buffer, 0);
-    agl::record::Apply(holder, state);
+    agl::record::SetViewport(merged.viewport, holder, merged.buffer);
+    agl::record::BeginTargets(merged.buffer, holder, 0);
+    agl::record::Apply(state, holder);
 
     const auto& quadArrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
-    agl::record::BindVertexStates(holder, quadArrays);
-    agl::record::BindVertexBuffers(holder, quadArrays);
+    agl::record::BindVertexStates(quadArrays, holder);
+    agl::record::BindVertexBuffers(quadArrays, holder);
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& quad = meshes.screenQuad;
-    agl::record::DrawIndices(holder, quad, quad.primitive, 1);
+    agl::record::DrawIndices(quad, holder, quad.primitive, 1);
     agl::record::PopTarget(holder);
 }
 

@@ -51,9 +51,10 @@ u32 GetBufferAlignment(const Device* pDevice, u32 usage) {
     return alignment;
 }
 
-void Buffer::Init(const Device* pDevice, u64 size, void* pPool, s64 poolOffset) {
+void Buffer::Init(const Device* pDevice, const BufferInfoData& info, const MemoryPool* pMemoryPool, s64 poolOffset) {
+    void* pPool = pMemoryPool->GetHandle();
     m_pHandle = m_Buffer;
-    GetResourceBackend().BufferInit(m_pHandle, pDevice, pPool, poolOffset, size);
+    GetResourceBackend().BufferInit(m_pHandle, pDevice, pPool, poolOffset, info.size);
     const bool isCpuCached = (GetResourceBackend().MemoryPoolGetFlags(pPool) & nvn::MemoryPoolFlags_CpuCached) != 0;
     m_Flags = static_cast<u8>((m_Flags & ~3u) | (isCpuCached ? Flag_CpuCached : 0));
     m_IsInitialized = 1;

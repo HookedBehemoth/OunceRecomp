@@ -20,7 +20,7 @@ agl::TextureSampler& AsSampler(agl::TextureSamplerData& sampler) { return sample
 
 void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(0), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(0), 0);
 }
 
 }  // namespace
@@ -30,12 +30,12 @@ void LensFlareOcclusion::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::Rende
     constexpr u32 kTargetWrites = 1;
     View& view = GetView(viewIndex);
     const agl::TextureData& depth = agl::record::GetShown(depthTarget);
-    agl::record::Barrier(holder, depth.memory, {kTargetWrites});
+    agl::record::Barrier(depth.memory, holder, {kTargetWrites});
 
     const u32 targets = (flags & Flag_TwoTargets) != 0 ? 3u : 1u;
-    agl::record::SetUpTargets(holder, view.buffer, view.viewport, targets, targets,
+    agl::record::SetUpTargets(view.buffer, holder, view.viewport, targets, targets,
                               hr_pDefaultClearValues);
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 
     // outside of the picture nothing is hidden: the border is the far end of the depth
     view.depth.Show(depth);
@@ -45,14 +45,14 @@ void LensFlareOcclusion::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::Rende
     view.depth.dirty |= kDirty_Border;
     for (f32& value : view.depth.desc.borderColor) value = border;
 
-    agl::record::SetViewport(holder, view.viewport, view.buffer);
+    agl::record::SetViewport(view.viewport, holder, view.buffer);
     const agl::ShaderProgram& program = *GetVariations(agl::SystemShaderProgram::OcclusionRenderer).GetVariation(flags >> 2 & 3u);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     BindBlock(holder, program, view.block);
-    agl::record::BindTexture(holder, program, 0, AsSampler(view.depth));
-    agl::record::BindVertexStates(holder, vertices);
-    agl::record::BindVertexBuffers(holder, vertices);
-    agl::record::DrawIndices(holder, points, points.primitive, 1);
+    agl::record::BindTexture(program, holder, 0, AsSampler(view.depth));
+    agl::record::BindVertexStates(vertices, holder);
+    agl::record::BindVertexBuffers(vertices, holder);
+    agl::record::DrawIndices(points, holder, points.primitive, 1);
     agl::record::PopTarget(holder);
 
     agl::record::Barrier(holder, {kTargetWrites});
@@ -98,33 +98,33 @@ void LensFlare::DrawItem(agl::DrawHolder& holder, u32 viewIndex, const Parameter
             state.blend[0].srcColor = state.blend[0].srcAlpha = kBlend_SourceAlpha;
             state.blend[0].dstColor = state.blend[0].dstAlpha = part.blend == Part::Blend_Add ? kBlend_One : kBlend_OneMinusSourceAlpha;
         }
-        agl::record::Apply(holder, state);
+        agl::record::Apply(state, holder);
         blend = part.blend;
     }
 
     const agl::ShaderProgram& program =
         *GetVariations(agl::SystemShaderProgram::OccludedEffectLensflare).GetVariation(GetVariationIndex(part, parameters.kind, pSecond != nullptr));
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     const ViewBlocks& blocks = *ppViewBlocks[viewIndex];
     BindBlock(holder, program, blocks.pBlocks[static_cast<u32>(item.index) < blocks.count ? item.index : 0]);
-    agl::record::BindTexture(holder, program, 0, AsSampler(hidden.GetView(viewIndex).pResults[0].sampler));
-    agl::record::BindTexture(holder, program, 1, AsSampler(*pTexture));
-    if (pSecond != nullptr) agl::record::BindTexture(holder, program, 2, AsSampler(*pSecond));
+    agl::record::BindTexture(program, holder, 0, AsSampler(hidden.GetView(viewIndex).pResults[0].sampler));
+    agl::record::BindTexture(program, holder, 1, AsSampler(*pTexture));
+    if (pSecond != nullptr) agl::record::BindTexture(program, holder, 2, AsSampler(*pSecond));
     if (pExtraBlock != nullptr) {
         agl::record::ResolveProgram(program.state.lock, program);
-        agl::record::BindBlock(holder, *pExtraBlock, program.GetStorageBlockLocation(0), 0);
+        agl::record::BindBlock(*pExtraBlock, holder, program.GetStorageBlockLocation(0), 0);
     }
     const u32 shape = (part.hasOtherShape == 1 ? 2u : 0u) + (pOwn != nullptr && (pOwn->flags & 1) != 0 ? 1u : 0u);
-    agl::record::BindVertexStates(holder, vertices[shape]);
-    agl::record::BindVertexBuffers(holder, vertices[shape]);
+    agl::record::BindVertexStates(vertices[shape], holder);
+    agl::record::BindVertexBuffers(vertices[shape], holder);
     const agl::IndexStream& indices = pSystem->shapes[shape].indices;
-    agl::record::DrawIndices(holder, indices, indices.primitive, 1);
+    agl::record::DrawIndices(indices, holder, indices.primitive, 1);
 }
 
 void LensFlare::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::RenderBuffer& buffer, const agl::Viewport& viewport,
                      const LensFlareOcclusion& hidden) {
-    agl::record::BeginTargets(holder, buffer, 0);
-    agl::record::SetViewport(holder, viewport, buffer);
+    agl::record::BeginTargets(buffer, holder, 0);
+    agl::record::SetViewport(viewport, holder, buffer);
     s32 blend = 2;   // (none yet)
     if (itemCount > 0) {
         const Parameters& parameters = GetParameters();

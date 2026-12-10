@@ -47,7 +47,7 @@ void Free(const agl::DynamicTexture* pConst) {
 constexpr u32 kTargetOrder = 1;
 constexpr u32 kTargetWrites = 2;
 void WaitForTexture(agl::DrawHolder& holder, const agl::TextureData& texture, u32 stages) {
-    agl::record::Barrier(holder, texture.memory, {stages});
+    agl::record::Barrier(texture.memory, holder, {stages});
 }
 
 agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return sampler.Get(); }
@@ -66,7 +66,7 @@ struct TextureTarget {
         buffer.buffer.SetRenderTargetColor(0, &target.Get());
         buffer.SetSize({static_cast<f32>(width), static_cast<f32>(height)});
     }
-    void SetViewport(agl::DrawHolder& holder) { agl::record::SetViewport(holder, buffer.viewport, buffer.buffer); }
+    void SetViewport(agl::DrawHolder& holder) { agl::record::SetViewport(buffer.viewport, holder, buffer.buffer); }
 
     agl::record::LocalColorTarget target;
     agl::record::LocalBuffer buffer;
@@ -78,22 +78,22 @@ void ApplyState(agl::DrawHolder& holder, bool isBlended) {
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags = isBlended ? state.flags | 1u : state.flags & ~1u;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 }
 
 void BindValues(agl::DrawHolder& holder, const agl::ShaderProgram& program, const void* pValues, u64 size) {
     const agl::UniformBlock& block = agl::GetUniformRing().Allocate(pValues, size);
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(0), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(0), 0);
 }
 
 void DrawScreenQuad(agl::DrawHolder& holder) {
     const auto& quad = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
-    agl::record::BindVertexStates(holder, quad);
-    agl::record::BindVertexBuffers(holder, quad);
+    agl::record::BindVertexStates(quad, holder);
+    agl::record::BindVertexBuffers(quad, holder);
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& mesh = meshes.screenQuad;
-    agl::record::DrawIndices(holder, mesh, mesh.primitive, 1);
+    agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 
 /// The strokes are made by mesh shaders
@@ -353,7 +353,7 @@ void SnapshotPass::DrawStrokes(agl::DrawHolder& holder, const RmViewRecord& view
 void SnapshotPass::DrawAlphaBlur(agl::DrawHolder& holder, const Snapshot& snapshot, const agl::DynamicTexture& color,
                                  const agl::DynamicTexture& output, f32 size) {
     const agl::ShaderProgram& program = *pAlphaBlur;
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     const u32 width = color.GetWidth() >> kAlphaReduction;
     const u32 height = color.GetHeight() >> kAlphaReduction;
     TextureTarget target(output, width, height);
@@ -371,9 +371,9 @@ void SnapshotPass::DrawAlphaBlur(agl::DrawHolder& holder, const Snapshot& snapsh
                            at4 * scale, at5 * scale};
     BindValues(holder, program, values, sizeof values);
     TextureSource source(color);
-    agl::record::BindTexture(holder, program, 0, source.sampler.Get());
+    agl::record::BindTexture(program, holder, 0, source.sampler.Get());
     ApplyState(holder, false);
-    agl::record::BeginTargets(holder, target.buffer.buffer, 0);
+    agl::record::BeginTargets(target.buffer.buffer, holder, 0);
     DrawScreenQuad(holder);
     agl::record::PopTarget(holder);
 }
@@ -383,18 +383,18 @@ void SnapshotPass::DrawBackground(agl::DrawHolder& holder, Snapshot& snapshot, c
     constexpr u32 kStrokeCount = 5000;
     WaitForTexture(holder, blurred, kTargetOrder);
     const agl::ShaderProgram& program = *pBackgroundStrokes;
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     TextureTarget target(output, color.GetWidth(), color.GetHeight());
     target.SetViewport(holder);
     const StrokeValues values(snapshot, snapshot.backgroundWidth.Get(size), kStrokeCount);
     BindValues(holder, program, &values, sizeof values);
     TextureSource blurredSource(blurred);
-    agl::record::BindTexture(holder, program, 0, snapshot.strokeTexture);
-    agl::record::BindTexture(holder, program, 1, blurredSource.sampler.Get());
+    agl::record::BindTexture(program, holder, 0, snapshot.strokeTexture);
+    agl::record::BindTexture(program, holder, 1, blurredSource.sampler.Get());
     ApplyState(holder, true);
     agl::RenderBufferClearValues clear;
     clear.depth = 1.0f;
-    agl::record::SetUpTargets(holder, target.buffer.buffer, target.buffer.viewport, kColorAndDepth, kColorAndDepth, clear);
+    agl::record::SetUpTargets(target.buffer.buffer, holder, target.buffer.viewport, kColorAndDepth, kColorAndDepth, clear);
     DrawMesh(holder);
     agl::record::PopTarget(holder);
 }
@@ -408,13 +408,13 @@ void SnapshotPass::DrawBrush(agl::DrawHolder& holder, const Snapshot& snapshot, 
         constexpr f32 kNothing[4] = {};
         TextureTarget target(output, width, height);
         target.SetViewport(holder);
-        agl::record::BeginTargets(holder, target.buffer.buffer, 0);
-        agl::record::ClearTarget(holder, target.buffer.buffer, 0, agl::record::ClearFlag::Color, {kNothing, 1.0f, 0},
-                                 target.buffer.viewport);
+        agl::record::BeginTargets(target.buffer.buffer, holder, 0);
+        agl::record::ClearTarget(target.buffer.buffer, holder, 0, agl::record::ClearFlag::Color, kNothing, 0,
+                                 target.buffer.viewport, 1.0f);
         agl::record::PopTarget(holder);
     }
     const agl::ShaderProgram& program = *pStrokes;
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     TextureTarget target(output, width, height);
     const f32 fullWidth = static_cast<f32>(width);
     const f32 fullHeight = static_cast<f32>(height);
@@ -437,9 +437,9 @@ void SnapshotPass::DrawBrush(agl::DrawHolder& holder, const Snapshot& snapshot, 
     values.area[3] = pArea[3] - pArea[1];
     BindValues(holder, program, &values, sizeof values);
     TextureSource source(color);
-    agl::record::BindTexture(holder, program, 0, source.sampler.Get());
+    agl::record::BindTexture(program, holder, 0, source.sampler.Get());
     ApplyState(holder, false);
-    agl::record::BeginTargets(holder, target.buffer.buffer, 0);
+    agl::record::BeginTargets(target.buffer.buffer, holder, 0);
     DrawMesh(holder);
     agl::record::PopTarget(holder);
 }
@@ -451,7 +451,7 @@ void SnapshotPass::DrawComposite(agl::DrawHolder& holder, const Snapshot& snapsh
     WaitForTexture(holder, strokes, kTargetWrites);
     if (pBackground != nullptr) WaitForTexture(holder, *pBackground, kTargetWrites);
     const agl::ShaderProgram& program = *pComposite->ppPrograms[pBackground != nullptr ? kProgram_Background : kProgram];
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     TextureTarget target(snapshot.texture, color.GetWidth(), color.GetHeight());
     target.SetViewport(holder);
     struct Values {
@@ -463,15 +463,15 @@ void SnapshotPass::DrawComposite(agl::DrawHolder& holder, const Snapshot& snapsh
     values.mode = snapshot.compositeMode;
     BindValues(holder, program, &values, sizeof values);
     TextureSource source(color);
-    agl::record::BindTexture(holder, program, 0, source.sampler.Get());
+    agl::record::BindTexture(program, holder, 0, source.sampler.Get());
     TextureSource strokeSource(strokes);
-    agl::record::BindTexture(holder, program, 1, strokeSource.sampler.Get());
+    agl::record::BindTexture(program, holder, 1, strokeSource.sampler.Get());
     if (pBackground != nullptr) {
         TextureSource background(*pBackground);
-        agl::record::BindTexture(holder, program, 2, background.sampler.Get());
+        agl::record::BindTexture(program, holder, 2, background.sampler.Get());
     }
     ApplyState(holder, false);
-    agl::record::BeginTargets(holder, target.buffer.buffer, 0);
+    agl::record::BeginTargets(target.buffer.buffer, holder, 0);
     DrawScreenQuad(holder);
     agl::record::PopTarget(holder);
 }

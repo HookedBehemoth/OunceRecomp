@@ -18,7 +18,7 @@ const agl::ShaderProgramVariations& GetVariations() { return *agl::record::GetSy
 
 void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(slot), 0);
 }
 
 }  // namespace
@@ -77,7 +77,7 @@ void ShadowMask::DrawShapes(agl::DrawHolder& holder, ShadowMaskView& view) {
     state.flags |= kBlend;
     state.blend[0].srcColor = state.blend[0].srcAlpha = kBlendSourceColor;
     state.blend[0].dstColor = state.blend[0].dstAlpha = kBlendOne;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 
     const agl::ShaderProgramVariations& variations = GetVariations();
     const agl::PrimitiveShapeMeshes& meshes = agl::record::GetShapeMeshes();
@@ -87,16 +87,16 @@ void ShadowMask::DrawShapes(agl::DrawHolder& holder, ShadowMaskView& view) {
         if (type != Shape::Type_Sphere && type != Shape::Type_Capsule) continue;
         const bool isSphere = type == Shape::Type_Sphere;
         const agl::VertexArray& vertices = isSphere ? sphereVertices : capsuleVertices;
-        agl::record::BindVertexStates(holder, vertices);
-        agl::record::BindVertexBuffers(holder, vertices);
+        agl::record::BindVertexStates(vertices, holder);
+        agl::record::BindVertexBuffers(vertices, holder);
         const agl::ShaderProgram& program = *variations.GetVariation((isSphere ? kVariation_Sphere : kVariation_Capsule) + whole);
-        agl::record::BindProgram(holder, program);
-        agl::record::BindTexture(holder, program, 0, view.depthSampler);
+        agl::record::BindProgram(program, holder);
+        agl::record::BindTexture(program, holder, 0, view.depthSampler);
         BindBlock(holder, program, view.block, kSlot_View);
         BindBlock(holder, program, isSphere ? view.pSpheres[i < view.sphereCapacity ? i : 0u] : view.pCapsules[i < view.capsuleCapacity ? i : 0u],
                   isSphere ? kSlot_Sphere : kSlot_Capsule);
         const agl::IndexStream& indices = isSphere ? meshes.spheres[1].triangles : meshes.cylinders[1];
-        agl::record::DrawIndices(holder, indices, indices.primitive, 1);
+        agl::record::DrawIndices(indices, holder, indices.primitive, 1);
     }
 }
 
@@ -111,18 +111,18 @@ void ShadowMask::DrawOntoView(agl::DrawHolder& holder, ShadowMaskView& view) {
     state.flags |= kBlend;
     state.blend[0].srcColor = state.blend[0].srcAlpha = kBlendDestinationColor;
     state.blend[0].dstColor = state.blend[0].dstAlpha = kBlendZero;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 
     const agl::ShaderProgram& program = *GetVariations().GetVariation(0);
-    agl::record::BindVertexStates(holder, quadVertices);
-    agl::record::BindVertexBuffers(holder, quadVertices);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindVertexStates(quadVertices, holder);
+    agl::record::BindVertexBuffers(quadVertices, holder);
+    agl::record::BindProgram(program, holder);
     view.maskSampler.Show(*view.pTexture);
-    agl::record::BindTexture(holder, program, 0, view.depthSampler);
-    agl::record::BindTexture(holder, program, 1, view.maskSampler);
+    agl::record::BindTexture(program, holder, 0, view.depthSampler);
+    agl::record::BindTexture(program, holder, 1, view.maskSampler);
     BindBlock(holder, program, view.block, kSlot_View);
     const auto& indices = agl::record::GetShapeMeshes().sphere;
-    agl::record::DrawIndices(holder, indices, indices.primitive, 1);
+    agl::record::DrawIndices(indices, holder, indices.primitive, 1);
 }
 
 void ShadowMask::Draw(agl::DrawHolder& holder, u32 viewSlot, agl::RenderBuffer& target, const agl::RenderTargetDepth& depth,
@@ -139,18 +139,18 @@ void ShadowMask::Draw(agl::DrawHolder& holder, u32 viewSlot, agl::RenderBuffer& 
     }
     values.depth = 1.0f;
     const agl::Viewport viewport = agl::record::MakeViewport(view.buffer);
-    agl::record::SetUpTargets(holder, view.buffer, viewport, kColor0, kColor0, values);
-    agl::record::SetViewport(holder, viewport, view.buffer);
+    agl::record::SetUpTargets(view.buffer, holder, viewport, kColor0, kColor0, values);
+    agl::record::SetViewport(viewport, holder, view.buffer);
     DrawShapes(holder, view);
     agl::record::PopTarget(holder);
-    agl::record::Barrier(holder, *view.pTexture, {2});
+    agl::record::Barrier(*view.pTexture, holder, {2});
 
     const agl::Viewport targetViewport = agl::record::MakeViewport(target);
-    agl::record::BeginTargets(holder, target, 0);
-    agl::record::SetViewport(holder, targetViewport, target);
+    agl::record::BeginTargets(target, holder, 0);
+    agl::record::SetViewport(targetViewport, holder, target);
     DrawOntoView(holder, view);
     agl::record::PopTarget(holder);
-    agl::record::Barrier(holder, target, {2});
+    agl::record::Barrier(target, holder, {2});
     agl::record::FreeTexture(view.pTexture);
 }
 

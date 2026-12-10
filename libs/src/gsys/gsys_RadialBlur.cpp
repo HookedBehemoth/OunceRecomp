@@ -30,14 +30,14 @@ const agl::ShaderProgramVariations& GetProgram(const void* pSlot, s32 index) {
 
 void BeginBuffer(agl::DrawHolder& holder, agl::RenderBuffer& buffer) {
     const agl::Viewport viewport = agl::record::MakeViewport(buffer);
-    agl::record::BeginTargets(holder, buffer, 0);
-    agl::record::SetViewport(holder, viewport, buffer);
+    agl::record::BeginTargets(buffer, holder, 0);
+    agl::record::SetViewport(viewport, holder, buffer);
 }
 
 /// Wait until what was drawn into the texture can be read
 void WaitForTexture(agl::DrawHolder& holder, const agl::TextureData& texture) {
     constexpr u32 kTargetWrites = 2;
-    agl::record::Barrier(holder, texture.memory, {kTargetWrites});
+    agl::record::Barrier(texture.memory, holder, {kTargetWrites});
 }
 
 void SetPlainState(agl::DrawHolder& holder) {
@@ -46,7 +46,7 @@ void SetPlainState(agl::DrawHolder& holder) {
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags &= ~1u;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 }
 
 void SetLinear(ShadowTextureSampler& sampler) {
@@ -153,7 +153,7 @@ void RadialBlur::View::Blur(agl::DrawHolder& holder, const Item& item, const Pla
     AsData(sampler).Show(source);
     sampler.SetLod(0.0f, 1.0f, 0.0f);
     SetLinear(sampler);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     const PlaceConstant placeConstant = {place.x, place.y, place.depth, item.strength};
     agl::record::SetConstant(holder, program, kConstant_Place, &placeConstant, sizeof placeConstant);
     const f32 size = kBorder / static_cast<f32>(height) + place.size;
@@ -162,10 +162,10 @@ void RadialBlur::View::Blur(agl::DrawHolder& holder, const Item& item, const Pla
 
     const auto& arrays = *static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-    agl::record::BindVertexStates(holder, arrays.unk14a8);
-    agl::record::BindVertexBuffers(holder, arrays.unk14a8);
-    agl::record::BindTexture(holder, program, 0, sampler);
-    agl::record::DrawIndices(holder, meshes.unke90, meshes.unke90.primitive, 1);
+    agl::record::BindVertexStates(arrays.unk14a8, holder);
+    agl::record::BindVertexBuffers(arrays.unk14a8, holder);
+    agl::record::BindTexture(program, holder, 0, sampler);
+    agl::record::DrawIndices(meshes.unke90, holder, meshes.unke90.primitive, 1);
     agl::record::PopTarget(holder);
     WaitForTexture(holder, blurred);
 }
@@ -174,7 +174,7 @@ void RadialBlur::View::DrawBlurred(agl::DrawHolder& holder, const Item& item, co
     const agl::ShaderProgram& program = *agl::record::GetSystemProgram(agl::SystemShaderProgram::RadialBlurCompose).pVariations->pDefault;
     SetLinear(sampler);
     AsData(sampler).Show(blurred);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     const PlaceConstant placeConstant = {place.x, place.y, place.depth, item.strength};
     agl::record::SetConstant(holder, program, kConstant_Place, &placeConstant, sizeof placeConstant);
     const f32 sizeConstant[2] = {place.size,
@@ -182,11 +182,11 @@ void RadialBlur::View::DrawBlurred(agl::DrawHolder& holder, const Item& item, co
     agl::record::SetConstant(holder, program, kConstant_Size, sizeConstant, sizeof sizeConstant);
     agl::record::SetConstant(holder, program, kConstant_Colors, item.colors, sizeof item.colors);
 
-    agl::record::BindVertexStates(holder, blur.vertices);
-    agl::record::BindVertexBuffers(holder, blur.vertices);
-    agl::record::BindTexture(holder, program, 0, sampler);
+    agl::record::BindVertexStates(blur.vertices, holder);
+    agl::record::BindVertexBuffers(blur.vertices, holder);
+    agl::record::BindTexture(program, holder, 0, sampler);
     const auto& stream = blur.indices;
-    agl::record::DrawIndices(holder, stream, stream.primitive, 1);
+    agl::record::DrawIndices(stream, holder, stream.primitive, 1);
 }
 
 void RadialBlur::Begin(agl::DrawHolder& holder, u32 view, const agl::TextureData& color) {
@@ -202,7 +202,7 @@ void RadialBlur::DrawOver(agl::DrawHolder& holder, View& view, const Item& item,
     BeginBuffer(holder, buffer);
     agl::DrawState state = item.MakeState();
     if (isObject) state.depthFunc = view.isDepthReversed & 1 ? static_cast<u8>(nn::gfx::DepthFunc::Gequal) : static_cast<u8>(nn::gfx::DepthFunc::Lequal);
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
     view.DrawBlurred(holder, item, *this, place);
     agl::record::PopTarget(holder);
     WaitForTexture(holder, agl::record::GetShown(*const_cast<agl::RenderTargetColor*>(buffer.GetRenderTargetColor(0))));

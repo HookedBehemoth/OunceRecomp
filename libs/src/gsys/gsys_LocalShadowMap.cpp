@@ -179,11 +179,11 @@ void LocalShadowMap::Begin(agl::DrawHolder& holder, bool isCleared) {
     buffer.SetVirtualSize(targetSize.width, targetSize.height);
     buffer.SetPhysicalArea(0.0f, 0.0f, targetSize.width, targetSize.height);
     const agl::Viewport viewport = agl::record::MakeViewport(targetSize.width, targetSize.height);
-    agl::record::SetViewport(holder, viewport, buffer);
+    agl::record::SetViewport(viewport, holder, buffer);
     agl::RenderBufferClearValues values;
     for (auto& color : values.colors) color[3] = 1.0f;
     values.depth = 1.0f;
-    agl::record::SetUpTargets(holder, buffer, viewport, kDepthTarget, isCleared ? kDepthTarget : 0u, values);
+    agl::record::SetUpTargets(buffer, holder, viewport, kDepthTarget, isCleared ? kDepthTarget : 0u, values);
 }
 
 void LocalShadowMap::End(agl::DrawHolder& holder) {
@@ -258,6 +258,8 @@ void LocalShadowManager::DrawStaticMaps(agl::DrawHolder& holder, u32 viewSlot) {
     flags = (flags & ~LocalManagerFlag::kCasterCameraSet) | LocalManagerFlag::kOff;
     MarkCastersDrawn(viewSlot, false);
 }
+
+void ShadowBiasCall::Invoke(const PassShapeDraw& draw) const { pShadows->DrawBiasPerShape(draw); }
 
 void LocalShadowManager::DrawBiasPerShape(const PassShapeDraw& draw) {
     if (draw.phase != PassShapeDraw::Phase::BeforeItem) return;

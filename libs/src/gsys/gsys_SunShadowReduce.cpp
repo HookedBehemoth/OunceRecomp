@@ -51,7 +51,7 @@ struct ReduceDraw {
     void Draw(const agl::ShaderProgram& program, const f32* pLayer) {
         constexpr u32 kConstant_Size = 1;
         constexpr u32 kConstant_Layer = 4;
-        agl::record::BindProgram(holder, program);
+        agl::record::BindProgram(program, holder);
         if (pLayer != nullptr) agl::record::SetConstant(holder, program, kConstant_Layer, pLayer, sizeof *pLayer);
         const Shape& shape = source.Get().shape;
         const f32 width = std::max<u16>(shape.width, 1);
@@ -103,7 +103,7 @@ void ApplyState(agl::DrawHolder& holder, bool isDepth) {
     if (isDepth) state.depthFunc = kDepthAlways;
     state.colorMask = (state.colorMask & ~kTargetColorMask) | (isDepth ? 0u : kColorMaskX);
     state.flags &= ~kBlend;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 }
 
 template <typename Target>
@@ -145,7 +145,7 @@ void SunShadowTarget::DrawReduced(agl::DrawHolder& holder) {
         width /= 2;
         height /= 2;
         targets.SetSize({static_cast<f32>(width), static_cast<f32>(height)});
-        agl::record::SetViewport(holder, targets.viewport, targets.buffer);
+        agl::record::SetViewport(targets.viewport, holder, targets.buffer);
 
         agl::DynamicTextureDesc desc;
         desc.pName = "shadow_map_reduce_depth";
@@ -165,7 +165,7 @@ void SunShadowTarget::DrawReduced(agl::DrawHolder& holder) {
             } else {
                 ShowLayer(colorTarget.Get(), texture, layer);
             }
-            agl::record::BeginTargets(holder, targets.buffer, kTargetsUsed);
+            agl::record::BeginTargets(targets.buffer, holder, kTargetsUsed);
             if (isArray) {
                 draw.DrawLayer(layer);
             } else {
@@ -173,7 +173,7 @@ void SunShadowTarget::DrawReduced(agl::DrawHolder& holder) {
             }
             agl::record::PopTarget(holder);
         }
-        agl::record::Barrier(holder, targets.buffer, {2});
+        agl::record::Barrier(targets.buffer, holder, {2});
         return texture;
     };
 

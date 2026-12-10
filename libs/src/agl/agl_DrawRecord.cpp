@@ -44,7 +44,7 @@ void BindBlockStage(const UniformBlock& block, void* pCmd, agl::ShaderStage stag
 
 }  // namespace
 
-void ApplyBlend(DrawHolder& holder, const DrawState& state) {
+void ApplyBlend(const DrawState& state, DrawHolder& holder) {
     nn::gfx::BlendDesc desc;
     desc.blendEnableMask = state.flags;
     desc.logicOp = static_cast<u32>(nn::gfx::LogicOp::Copy);
@@ -55,11 +55,11 @@ void ApplyBlend(DrawHolder& holder, const DrawState& state) {
     nn::gfx::CommandBuffer(holder.pCommands).BindBlendDesc(desc);
 }
 
-void ApplyColorMask(DrawHolder& holder, const DrawState& state) {
+void ApplyColorMask(const DrawState& state, DrawHolder& holder) {
     nn::gfx::CommandBuffer(holder.pCommands).BindChannelMasks(state.colorMask);
 }
 
-void ApplyDepth(DrawHolder& holder, const DrawState& state) {
+void ApplyDepth(const DrawState& state, DrawHolder& holder) {
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     nn::gfx::DepthStencilDesc desc;
     desc.depthTest = state.depthTest;
@@ -79,12 +79,12 @@ void ApplyDepth(DrawHolder& holder, const DrawState& state) {
     }
 }
 
-void Apply(DrawHolder& holder, const DrawState& state) {
+void Apply(const DrawState& state, DrawHolder& holder) {
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    ApplyBlend(holder, state);
+    ApplyBlend(state, holder);
     cmd.GetBackend()->SetBlendColor(holder.pCommands, state.blendColor);
-    ApplyColorMask(holder, state);
-    ApplyDepth(holder, state);
+    ApplyColorMask(state, holder);
+    ApplyDepth(state, holder);
 
     nn::gfx::PolygonDesc polygon;
     polygon.cullMode = state.cullMode;
@@ -98,7 +98,7 @@ void Apply(DrawHolder& holder, const DrawState& state) {
     cmd.GetBackend()->SetDepthClamp(holder.pCommands, state.depthClamp != 0);
 }
 
-void BindProgram(DrawHolder& holder, const ShaderProgram& program) {
+void BindProgram(const ShaderProgram& program, DrawHolder& holder) {
     ResolveWhenDirty(program.createState.lock, program);
     if ((program.flags & ShaderProgram::Flag_Ready) == 0) return;
     const u32 stages = holder.recordingMode == 1 ? static_cast<u32>(nn::gfx::ShaderStageBit_Compute) : kAllStages;
@@ -115,7 +115,7 @@ bool ResolveProgram(u32& dirty, const ShaderProgram& program) {
     return UpdateDirty(dirty, [&](u32 bits) { const_cast<ShaderProgram&>(program).Resolve(bits); });
 }
 
-bool BindTexture(DrawHolder& holder, const ShaderProgram& program, u32 slot, TextureSampler& textureSampler) {
+bool BindTexture(const ShaderProgram& program, DrawHolder& holder, u32 slot, TextureSampler& textureSampler) {
     ResolveWhenDirty(program.state.lock, program);
     return BindTextureAt(holder, static_cast<u32>(program.GetTextureLocation(slot)), textureSampler);
 }
@@ -132,7 +132,7 @@ bool BindTextureAt(DrawHolder& holder, u32 location, TextureSampler& sampler) {
     return true;
 }
 
-bool BindBlock(DrawHolder& holder, const UniformBlock& block, u32 location, s32 element) {
+bool BindBlock(const UniformBlock& block, DrawHolder& holder, u32 location, s32 element) {
     if (location == LocationWord::kNone) return false;
     const s32 index = static_cast<s32>(block.GetElementCount() * block.GetCurrentCopy() + static_cast<u32>(element));
     const u64 address = block.GetBaseAddress() + static_cast<u64>(block.GetAlignedSize()) * static_cast<u64>(static_cast<s64>(index));
@@ -140,6 +140,10 @@ bool BindBlock(DrawHolder& holder, const UniformBlock& block, u32 location, s32 
         BindBlockStage(block, holder.pCommands, stage, slot, address, block.GetSize());
     });
     return true;
+}
+
+bool BindBlockAt(const UniformBlock& block, DrawHolder& holder, const u32& location, s32 element) {
+    return BindBlock(block, holder, location, element);
 }
 
 ViewportCorner CalcTurnedCorner(const Viewport& viewport, const RenderBuffer& buffer) {
@@ -214,7 +218,7 @@ PixelRectangle CalcPixelRectangle(const Viewport& viewport, const RenderBuffer& 
 
 }  // namespace
 
-void SetScissor(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer) {
+void SetScissor(const Viewport& viewport, DrawHolder& holder, const RenderBuffer& buffer) {
     const PixelRectangle pixels = CalcPixelRectangle(viewport, buffer);
     nn::gfx::CommandBuffer(holder.pCommands).SetScissor(pixels.x, pixels.y, static_cast<s32>(pixels.width),
                                                            static_cast<s32>(pixels.height));
@@ -225,15 +229,15 @@ void DepthGridBlocks::Bind(DrawHolder& holder, const ShaderProgram& program, s32
     constexpr u32 kStorage_Grid = 0;
     constexpr u32 kStorage_View = 1;
     ResolveWhenDirty(program.state.lock, program);
-    BindBlock(holder, constants, program.GetUniformBlockLocation(kUniform_Constants), 0);
+    BindBlock(constants, holder, program.GetUniformBlockLocation(kUniform_Constants), 0);
     ResolveWhenDirty(program.state.lock, program);
-    BindBlock(holder, grid, program.GetStorageBlockLocation(kStorage_Grid), 0);
+    BindBlock(grid, holder, program.GetStorageBlockLocation(kStorage_Grid), 0);
     ResolveWhenDirty(program.state.lock, program);
     if (view == AllViews) return;
-    BindBlock(holder, views[view].block, program.GetStorageBlockLocation(kStorage_View), 0);
+    BindBlock(views[view].block, holder, program.GetStorageBlockLocation(kStorage_View), 0);
 }
 
-void SetPlainViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer) {
+void SetPlainViewport(const Viewport& viewport, DrawHolder& holder, const RenderBuffer& buffer) {
     const PixelRectangle pixels = CalcPixelRectangle(viewport, buffer);
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     cmd.SetScissor(pixels.x, pixels.y, static_cast<s32>(pixels.width), static_cast<s32>(pixels.height));
@@ -241,7 +245,7 @@ void SetPlainViewport(DrawHolder& holder, const Viewport& viewport, const Render
     cmd.SetDepthRange(viewport.bounds.depthNear, viewport.bounds.depthFar);
 }
 
-void SetViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer) {
+void SetViewport(const Viewport& viewport, DrawHolder& holder, const RenderBuffer& buffer) {
     auto [pixelX, pixelY, pixelWidth, pixelHeight] = CalcPixelRectangle(viewport, buffer);
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     cmd.SetScissor(pixelX, pixelY, static_cast<s32>(pixelWidth), static_cast<s32>(pixelHeight));
@@ -250,6 +254,8 @@ void SetViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffe
     cmd.SetViewport(pixelX, pixelY, static_cast<s32>(pixelWidth), static_cast<s32>(pixelHeight));
     cmd.SetDepthRange(viewport.bounds.depthNear, viewport.bounds.depthFar);
 }
+
+void PopTarget(const RenderBuffer&, DrawHolder& holder) { PopTarget(holder); }
 
 void PopTarget(DrawHolder& holder) {
     nn::gfx::CommandBuffer(holder.pCommands).EndRendering();
@@ -379,7 +385,7 @@ bool ClearAtUse(DrawHolder& holder, const RenderTarget& target, bool keep, F&& c
 
 void UpdateTargetView(RenderTargetColor& target) { UpdateView(target); }
 
-void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 keep) {
+void SetTargets(const RenderBuffer& buffer, DrawHolder& holder, u32 flags, u32 keep) {
     constexpr s32 ColorCount = RenderBuffer::ColorTargetCount;
     RenderManager& manager = GetRenderManager();
 
@@ -436,14 +442,18 @@ const char* GetTargetsName(const RenderBuffer& buffer) {
 
 }  // namespace
 
-void BeginTargets(DrawHolder& holder, RenderBuffer& buffer, u32 flags) {
+void BeginTargets(RenderBuffer& buffer, DrawHolder& holder, u32 flags) {
     PushTarget(holder, buffer, GetTargetsName(buffer));
-    SetTargets(holder, buffer, flags, 0);
+    SetTargets(buffer, holder, flags, 0);
 }
+
+void BeginTargets(RenderBuffer& buffer, DrawHolder& holder) { BeginTargets(buffer, holder, 0); }
+
+void BeginTargets(RenderBuffer& buffer, DrawHolder& holder, const void*, u32 flags) { BeginTargets(buffer, holder, flags); }
 
 void BeginBuffer(DrawHolder& holder, void* pBuffer) {
     if (!engine::HasVirtuals(pBuffer, engine::pWindowBufferVirtuals)) {
-        BeginTargets(holder, *static_cast<RenderBuffer*>(pBuffer), 0);
+        BeginTargets(*static_cast<RenderBuffer*>(pBuffer), holder, 0);
         return;
     }
     struct WindowBuffer {
@@ -460,8 +470,8 @@ void BeginBuffer(DrawHolder& holder, void* pBuffer) {
     nn::gfx::CommandBuffer(holder.pCommands).BeginRendering(rendering);
 }
 
-void ClearTarget(DrawHolder& holder, const RenderBuffer& buffer, s32 index, u32 flags, const ClearValue& value,
-                 const Viewport& viewport) {
+void ClearTarget(const RenderBuffer& buffer, DrawHolder& holder, s32 index, u32 flags, const f32* pClearColor, s32 stencil,
+                 const Viewport& viewport, f32 depth) {
     if (buffer.GetRenderTargetColor(index) == nullptr) flags &= ~ClearFlag::Color;
     RenderTargetDepth* pDepth = buffer.GetRenderTargetDepth();
     if (pDepth == nullptr) flags &= ~(ClearFlag::Depth | ClearFlag::Stencil);
@@ -478,37 +488,37 @@ void ClearTarget(DrawHolder& holder, const RenderBuffer& buffer, s32 index, u32 
     cmd.SetScissor(pixels.x, pixels.y, static_cast<s32>(pixels.width), static_cast<s32>(pixels.height));
     cmd.SetViewport(pixels.x, pixels.y, static_cast<s32>(pixels.width), static_cast<s32>(pixels.height));
     cmd.SetDepthRange(viewport.bounds.depthNear, viewport.bounds.depthFar);
-    if ((flags & ClearFlag::Color) != 0) cmd.ClearColor(index, value.pColor, nn::gfx::ClearColorMask_Rgba);
+    if ((flags & ClearFlag::Color) != 0) cmd.ClearColor(index, pClearColor, nn::gfx::ClearColorMask_Rgba);
     if ((flags & (ClearFlag::Depth | ClearFlag::Stencil)) == 0) return;
-    cmd.ClearDepthStencil(value.depth, (flags & ClearFlag::Depth) != 0 ? 1u : 0u, value.stencil,
+    cmd.ClearDepthStencil(depth, (flags & ClearFlag::Depth) != 0 ? 1u : 0u, stencil,
                           (flags & ClearFlag::Stencil) != 0 ? 0xffu : 0u);
 }
 
-void SetUpTargets(DrawHolder& holder, RenderBuffer& buffer, const Viewport& viewport, u32 flags, u32 clearFlags,
+void SetUpTargets(RenderBuffer& buffer, DrawHolder& holder, const Viewport& viewport, u32 flags, u32 clearFlags,
                   const RenderBufferClearValues& values) {
     constexpr u32 kDepthShift = 7;   // (from the depth's and the stencil's bits to ClearFlag's)
     PushTarget(holder, buffer, GetTargetsName(buffer));
-    SetTargets(holder, buffer, flags, clearFlags);
+    SetTargets(buffer, holder, flags, clearFlags);
     for (s32 i = 0; i < RenderBuffer::ColorTargetCount; i++) {
         u32 clear = clearFlags >> i & ClearFlag::Color;
         if (i == 0) clear |= clearFlags >> kDepthShift & (ClearFlag::Depth | ClearFlag::Stencil);
-        ClearTarget(holder, buffer, i, clear, {values.colors[i], values.depth, static_cast<s32>(values.stencil)}, viewport);
+        ClearTarget(buffer, holder, i, clear, values.colors[i], static_cast<s32>(values.stencil), viewport, values.depth);
     }
 }
 
-void BeginView(DrawHolder& holder, RenderBuffer* pBuffer, const Viewport* pViewport, bool clearsToZero) {
+void BeginView(RenderBuffer* pBuffer, DrawHolder& holder, const Viewport* pViewport, bool clearsToZero) {
     if (pBuffer == nullptr) return;
-    SetViewport(holder, *pViewport, *pBuffer);
-    BeginTargets(holder, *pBuffer, clearsToZero ? TargetFlag::ClearDepthToZero : 0u);
+    SetViewport(*pViewport, holder, *pBuffer);
+    BeginTargets(*pBuffer, holder, clearsToZero ? TargetFlag::ClearDepthToZero : 0u);
 }
 
-void BeginView(DrawHolder& holder, const ViewTargets& view) {
+void BeginView(const ViewTargets& view, DrawHolder& holder) {
     if (view.pBuffer == nullptr) return;
     const bool clearsToZero = (view.pOptions->flags & ViewTargets::Options::Flag_ClearDepthToZero) != 0;
-    BeginView(holder, view.pBuffer, view.pViewport, clearsToZero);
+    BeginView(view.pBuffer, holder, view.pViewport, clearsToZero);
 }
 
-void DrawIndices(DrawHolder& holder, const IndexStream& indices, u32 primitive, u32 instances) {
+void DrawIndices(const IndexStream& indices, DrawHolder& holder, u32 primitive, u32 instances) {
     if (indices.indexCount == 0) return;
     const u64 address = nn::gfx::Buffer::GetAddress(&indices.buffer);
     const s32 count = static_cast<s32>(indices.indexCount);
@@ -516,7 +526,7 @@ void DrawIndices(DrawHolder& holder, const IndexStream& indices, u32 primitive, 
                                                              static_cast<s32>(std::max(instances, 1u)), 0, 0);
 }
 
-void BindVertexBuffers(DrawHolder& holder, const VertexArray& array) {
+void BindVertexBuffers(const VertexArray& array, DrawHolder& holder) {
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     for (s32 i = 0; i < array.bufferCount; i++) {
         const VertexBuffer* pBuffer = array.ppBuffers[i];
@@ -526,7 +536,7 @@ void BindVertexBuffers(DrawHolder& holder, const VertexArray& array) {
     }
 }
 
-void BindVertexStates(DrawHolder& holder, const VertexArray& array) {
+void BindVertexStates(const VertexArray& array, DrawHolder& holder) {
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     cmd.GetBackend()->BindVertexAttribState(holder.pCommands, VertexArray::AttributeCount, array.attributeStates);
     cmd.GetBackend()->BindVertexStreamState(holder.pCommands, VertexArray::AttributeCount, array.streamStates);
@@ -553,13 +563,13 @@ bool HasTarget(const RenderBuffer& buffer) {
 
 }  // namespace
 
-void Barrier(DrawHolder& holder, const GPUMemAddress& address, const BarrierStages& stages) {
+void Barrier(const GPUMemAddress& address, DrawHolder& holder, const BarrierStages& stages) {
     if (address.pPool != nullptr) RecordBarrier(holder, stages);
 }
 
 void Barrier(DrawHolder& holder, const BarrierStages& stages) { RecordBarrier(holder, stages); }
 
-void Barrier(DrawHolder& holder, const RenderBuffer& buffer, const BarrierStages& stages) {
+void Barrier(const RenderBuffer& buffer, DrawHolder& holder, const BarrierStages& stages) {
     if (HasTarget(buffer)) RecordBarrier(holder, stages);
 }
 
@@ -571,7 +581,7 @@ const PrimitiveShapeVertexArrays& GetShapeVertexArrays() {
     return *static_cast<const PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
 }
 
-void Barrier(DrawHolder& holder, const ShaderStorageBlock& block, const ShaderStorageBlock::BarrierOption& option) {
+void Barrier(const ShaderStorageBlock& block, DrawHolder& holder, const ShaderStorageBlock::BarrierOption& option) {
     if (!block.HasOwnBarrier()) {
         engine::Fatal("a storage block of an unknown class");   // DEVIATION(engine-classes-known-only)
     }
@@ -582,7 +592,7 @@ void FlushForRead(DrawHolder& holder, const ShaderStorageBlock& block) {
     if (!block.HasOwnFlushForRead()) {
         engine::Fatal("a storage block of an unknown class");   // DEVIATION(engine-classes-known-only)
     }
-    Barrier(holder, block, {0, ShaderStorageBlock::BarrierFlag_Indirect});
+    Barrier(block, holder, {0, ShaderStorageBlock::BarrierFlag_Indirect});
 }
 
 }  // namespace agl::record

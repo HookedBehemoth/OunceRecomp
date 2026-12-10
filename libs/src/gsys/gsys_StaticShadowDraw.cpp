@@ -35,7 +35,7 @@ void ApplyBlurState(agl::DrawHolder& holder, u32 colorMask) {
     state.depthWrite = 0;
     state.flags &= ~1u;
     state.colorMask = (state.colorMask & ~0xfu) | colorMask;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 }
 
 /// Applies uniform component swizzle to a sampler and marks it for re-registration.
@@ -54,7 +54,7 @@ void DrawBlurPass(agl::DrawHolder& holder, const agl::RenderBuffer& targetBuffer
     const s32 variation = (isFirst ? 2 : 0) | (blurKind << 2) | kUnkBit;
     const agl::ShaderProgram& program =
         *agl::record::GetSystemProgram(agl::SystemShaderProgram::ImageFilterGaussian).pVariations->GetVariation(static_cast<u32>(std::max(variation, 0)));
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     agl::record::TextureDraw draw;
     draw.pSampler = &source;
     draw.pViewport = &viewport;
@@ -113,8 +113,8 @@ void StaticShadowDraw::Begin(agl::DrawHolder& holder, agl::TextureFormat format,
         color[3] = 1.0f;
     }
     values.depth = 1.0f;
-    agl::record::SetUpTargets(holder, buffer, viewport, kDepth, kDepth, values);
-    agl::record::SetViewport(holder, viewport, buffer);
+    agl::record::SetUpTargets(buffer, holder, viewport, kDepth, kDepth, values);
+    agl::record::SetViewport(viewport, holder, buffer);
 }
 
 void StaticShadowDraw::ConvertDepth(agl::DrawHolder& holder, const SunShadowModule& module, Mode modeIndex) {
@@ -129,7 +129,7 @@ void StaticShadowDraw::ConvertDepth(agl::DrawHolder& holder, const SunShadowModu
 
     const agl::ShaderProgramVariations& variations = *agl::record::GetSystemProgram(agl::SystemShaderProgram::StaticDepthShadow).pVariations;
     const agl::ShaderProgram& program = *variations.GetVariation(static_cast<u32>(modeIndex) * variations.pOptions[0].stride);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
 
     agl::record::Sampler sourceSampler(false);
     sourceSampler.Set(pTexture);
@@ -151,19 +151,19 @@ void StaticShadowDraw::ConvertDepth(agl::DrawHolder& holder, const SunShadowModu
 
     const agl::UniformBlock& block = agl::GetUniformRing().Allocate(&uniforms, sizeof(uniforms));
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(0), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(0), 0);
     sourceSampler.Bind(holder, program, 0);
     agl::record::BindImage(holder, program, outputImage.Get());
 
     nn::gfx::CommandBuffer(holder.pCommands).Dispatch((width + 15) >> 4, (height + 15) >> 4, 1);
-    agl::record::Barrier(holder, texture,
+    agl::record::Barrier(texture, holder,
                          {nn::gfx::BarrierBit_OrderFragments});
 }
 
 void StaticShadowDraw::Blur(agl::DrawHolder& holder, s32 blurKind, s32 blurCount, agl::TextureSwizzle swizzleChannel,
                             bool writesX, bool writesY) {
     const agl::Viewport viewport = agl::record::MakeViewport(blurBufferA);
-    agl::record::SetViewport(holder, viewport, blurBufferA);
+    agl::record::SetViewport(viewport, holder, blurBufferA);
     if (blurCount < 1) return;
 
     const u32 finalMask = (writesY ? nn::gfx::ChannelMask_G : 0u) | (writesX ? nn::gfx::ChannelMask_R : 0u);
@@ -173,10 +173,10 @@ void StaticShadowDraw::Blur(agl::DrawHolder& holder, s32 blurKind, s32 blurCount
         srcA.Set(&texture);
         auto& srcAData = srcA.Get();
         SetUniformSwizzle(srcAData, swizzleChannel);
-        agl::record::BeginTargets(holder, blurBufferA, 1);
+        agl::record::BeginTargets(blurBufferA, holder, 1);
         DrawBlurPass(holder, blurBufferA, viewport, srcAData, blurKind, true);
         agl::record::PopTarget(holder);
-        agl::record::Barrier(holder, *static_cast<const agl::TextureData*>(pBlurTexture),
+        agl::record::Barrier(*static_cast<const agl::TextureData*>(pBlurTexture), holder,
                              {nn::gfx::BarrierBit_OrderFragments});
 
         ApplyBlurState(holder, finalMask);
@@ -184,10 +184,10 @@ void StaticShadowDraw::Blur(agl::DrawHolder& holder, s32 blurKind, s32 blurCount
         srcB.Set(pBlurTexture);
         auto& srcBData = srcB.Get();
         SetUniformSwizzle(srcBData, agl::TextureSwizzle::Red);
-        agl::record::BeginTargets(holder, blurBufferB, 1);
+        agl::record::BeginTargets(blurBufferB, holder, 1);
         DrawBlurPass(holder, blurBufferB, viewport, srcBData, blurKind, false);
         agl::record::PopTarget(holder);
-        agl::record::Barrier(holder, texture,
+        agl::record::Barrier(texture, holder,
                              {nn::gfx::BarrierBit_OrderFragments});
     }
 }

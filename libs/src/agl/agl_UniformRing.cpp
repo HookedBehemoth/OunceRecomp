@@ -43,6 +43,10 @@ UniformRing::Block& UniformRing::TakeBlock() {
     return pBlocks[index < blockCount ? index : 0u];
 }
 
+void UniformRing::Allocate(UniformBlock*& pBlock, const void* pData, u64 size) {
+    pBlock = &GetUniformRing().Allocate(pData, size);
+}
+
 UniformBlock& UniformRing::Allocate(const void* pData, u64 size) {
     const Piece piece = TakePiece(size);
     Block& taken = TakeBlock();

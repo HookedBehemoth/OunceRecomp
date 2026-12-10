@@ -41,10 +41,10 @@ void DepthBufferEx::ReadDepthGridSlot(const ShaderStorageBlock& block, u32 writt
 
 void DepthBufferEx::BindDepthGrid(DrawHolder& holder, const ShaderProgram& program, u32 slot) const {
     record::ResolveProgram(program.state.lock, program);
-    record::BindBlock(holder, viewBlock, program.GetUniformBlockLocation(0), 0);
-    record::BindBlock(holder, workBlock, program.GetStorageBlockLocation(0), 0);
+    record::BindBlock(viewBlock, holder, program.GetUniformBlockLocation(0), 0);
+    record::BindBlock(workBlock, holder, program.GetStorageBlockLocation(0), 0);
     if (slot == kNoSlot) return;
-    record::BindBlock(holder, occlusionData[static_cast<s32>(slot)], program.GetStorageBlockLocation(1), 0);
+    record::BindBlock(occlusionData[static_cast<s32>(slot)], holder, program.GetStorageBlockLocation(1), 0);
 }
 
 void DepthBufferEx::DrawOccluders(DrawHolder& holder) const {
@@ -54,15 +54,15 @@ void DepthBufferEx::DrawOccluders(DrawHolder& holder) const {
     state.depthWrite = 1;
     state.flags = 0;
     state.colorMask = 0;
-    record::Apply(holder, state);
+    record::Apply(state, holder);
     const ShaderProgram& program = *record::GetSystemProgram(SystemShaderProgram::DepthBufferExDrawOcclusion).pVariations->pDefault;
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     BindDepthGrid(holder, program, previousSlot);
     const VertexArray& box = record::GetShapeVertexArrays().box;
-    record::BindVertexStates(holder, box);
-    record::BindVertexBuffers(holder, box);
+    record::BindVertexStates(box, holder);
+    record::BindVertexBuffers(box, holder);
     const IndexStream& mesh = record::GetShapeMeshes().boxTriangles;
-    record::DrawIndices(holder, mesh, mesh.primitive, gridY * gridX);
+    record::DrawIndices(mesh, holder, mesh.primitive, gridY * gridX);
 }
 
 void DepthBufferEx::DrawOcclusionDepth(DrawHolder& holder, OcclusionQueryContext& queries, const OcclusionDepthView& view) {

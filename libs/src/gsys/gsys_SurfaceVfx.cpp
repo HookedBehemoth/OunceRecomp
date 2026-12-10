@@ -105,8 +105,8 @@ void DrawInto(agl::DrawHolder& holder, const ShadowViewSource& texture, f32 pixe
         agl::record::LocalBuffer buffer;
         buffer.buffer.SetRenderTargetColor(0, &color.Get());
         buffer.SetSize({pixels, pixels});
-        agl::record::SetViewport(holder, buffer.viewport, buffer.buffer);
-        agl::record::SetUpTargets(holder, buffer.buffer, buffer.viewport, 0, 0, agl::RenderBufferClearValues{});
+        agl::record::SetViewport(buffer.viewport, holder, buffer.buffer);
+        agl::record::SetUpTargets(buffer.buffer, holder, buffer.viewport, 0, 0, agl::RenderBufferClearValues{});
         draw();
         agl::record::PopTarget(holder);
     }

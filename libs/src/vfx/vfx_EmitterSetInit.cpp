@@ -56,7 +56,7 @@ bool EmitterSet::InitValues(LinearAllocator& allocator, const EmitterSetInitInfo
         void* pPool = heap.GetMemoryPool();
         const u32 poolType = heap.GetMemoryPoolType();
         m_Buffer.Init(init.pContext->pDevice, pPool, poolType, m_BufferPoolOffset, m_Attributes.size,
-                      init.pSystem->GetBufferCount(), EmitterBufferUsage, name);
+                      init.pSystem->GetBufferCount(), EmitterBufferUsage);
     }
     return true;
 }

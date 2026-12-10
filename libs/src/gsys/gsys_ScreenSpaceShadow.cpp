@@ -140,7 +140,7 @@ void ScreenSpaceShadow::Dispatch(agl::DrawHolder& holder, void* pDepth) {
     const u32 width = texture.GetWidth();
     const u32 height = texture.GetHeight();
     const agl::ShaderProgram& program = *pProgram;
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     {
         agl::record::Sampler depth(true);
         agl::SamplerDesc& desc = depth.Get().desc;
@@ -157,9 +157,9 @@ void ScreenSpaceShadow::Dispatch(agl::DrawHolder& holder, void* pDepth) {
     const SizePiece piece{GetSizeBlock(width, height)};
     agl::UniformBlock& sizeBlock = agl::GetUniformRing().Allocate(&piece, sizeof(piece));
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, sizeBlock, program.GetUniformBlockLocation(1), 0);
+    agl::record::BindBlock(sizeBlock, holder, program.GetUniformBlockLocation(1), 0);
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, contextBlock, program.pUniformLocations[0].location, 0);
+    agl::record::BindBlock(contextBlock, holder, program.pUniformLocations[0].location, 0);
     nn::gfx::CommandBuffer(holder.pCommands).Dispatch(static_cast<s32>((width + kGroupWidth - 1) / kGroupWidth),
                                                  static_cast<s32>((height + kGroupHeight - 1) / kGroupHeight), 1);
 }

@@ -28,12 +28,12 @@ constexpr u32 kFaceCount = 6;
 u32 GetSizeAt(const DynamicTextureShape& shape, u32 level) { return std::max<u32>(shape.width >> (level & 31u), 1); }
 
 void WaitForTexture(DrawHolder& holder, const TextureData& texture) {
-    record::Barrier(holder, texture, {nn::gfx::BarrierBit_OrderFragments});
+    record::Barrier(texture, holder, {nn::gfx::BarrierBit_OrderFragments});
 }
 
 void SetWholeViewport(DrawHolder& holder, const RenderBuffer& buffer) {
     const Viewport viewport = record::MakeViewport(buffer);
-    record::SetViewport(holder, viewport, buffer);
+    record::SetViewport(viewport, holder, buffer);
 }
 
 void ClearTargets(RenderBuffer& buffer) {
@@ -50,16 +50,16 @@ void DrawWhole(DrawHolder& holder, const ShaderProgram& program, TextureSamplerD
     // (from the unit rectangle to the screen)
     static constexpr f32 kMatrix[4][4] = {{2.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 2.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 2.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
     static constexpr f32 kWhite[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-    record::BindTexture(holder, program, 0, sampler);
+    record::BindTexture(program, holder, 0, sampler);
     record::SetConstant(holder, program, kConstant_Matrix, kMatrix, sizeof kMatrix);
     record::SetConstant(holder, program, kConstant_Color, kWhite, sizeof kWhite);
     const s32 isSwizzled = (sampler.flags & kSwizzledBit) != 0 ? 1 : 0;
     record::SetConstant(holder, program, kConstant_IsSwizzled, &isSwizzled, sizeof isSwizzled);
     // (the members' names are guesses: this mesh is the unit rectangle)
     const auto& indices = record::GetShapeMeshes().sphere;
-    record::BindVertexStates(holder, record::GetShapeVertexArrays().sphere);
-    record::BindVertexBuffers(holder, record::GetShapeVertexArrays().sphere);
-    record::DrawIndices(holder, indices, indices.primitive, 1);
+    record::BindVertexStates(record::GetShapeVertexArrays().sphere, holder);
+    record::BindVertexBuffers(record::GetShapeVertexArrays().sphere, holder);
+    record::DrawIndices(indices, holder, indices.primitive, 1);
 }
 
 }  // namespace
@@ -113,7 +113,7 @@ void CubeTarget::BeginTarget(DrawHolder& holder, const TextureData& texture, u32
     buffer.SetPhysicalArea(0.0f, 0.0f, size, size);
     const Viewport viewport = record::MakeViewport(size, size);
     const auto& values = hr_pDefaultClearValues;
-    record::SetUpTargets(holder, buffer, viewport, 0, 0, values);
+    record::SetUpTargets(buffer, holder, viewport, 0, 0, values);
 }
 
 bool CubeTarget::BeginFace(DrawHolder& holder, s32 newFace, u32 newLevel, s32 newCubeIndex) {
@@ -154,10 +154,10 @@ void CubeTarget::EndFace(DrawHolder& holder) {
         state.depthWrite = 0;
         state.cullMode = static_cast<u8>(nn::gfx::Face::None);
         state.flags &= ~1u;
-        record::Apply(holder, state);
+        record::Apply(state, holder);
         SetWholeViewport(holder, GetBuffer());
         const ShaderProgram& program = record::GetSystemProgram(SystemShaderProgram::Texture);
-        record::BindProgram(holder, program);
+        record::BindProgram(program, holder);
         DrawWhole(holder, program, data);
         record::PopTarget(holder);
     }
@@ -182,7 +182,7 @@ void CubeTarget::ClearFaces(DrawHolder& holder, u32 index, const f32 (&color)[4]
             buffer.SetVirtualSize(size, size);
             buffer.SetPhysicalArea(0.0f, 0.0f, size, size);
             const Viewport viewport = record::MakeViewport(size, size);
-            record::SetUpTargets(holder, buffer, viewport, 1, 1, values);
+            record::SetUpTargets(buffer, holder, viewport, 1, 1, values);
             record::PopTarget(holder);
         }
     }
@@ -239,7 +239,7 @@ void ApplyBlurState(DrawHolder& holder) {
     state.depthWrite = 0;
     state.cullMode = static_cast<u8>(nn::gfx::Face::None);
     state.flags &= ~1u;
-    record::Apply(holder, state);
+    record::Apply(state, holder);
 }
 
 /// A face of a cube's level, blurred in one direction (f_8025ece0; of an array f_83559480)
@@ -252,8 +252,8 @@ void DrawBlurredFace(DrawHolder& holder, f32 amount, TextureSamplerData& source,
     const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::CubemapGaussian).pVariations;
     const ShaderProgram& program = isArray ? *variations.pPrograms : *variations.pDefault;
 
-    record::BindProgram(holder, program);
-    record::BindTexture(holder, program, 0, source);
+    record::BindProgram(program, holder);
+    record::BindTexture(program, holder, 0, source);
     const auto set = [&](Constant constant, const auto& value) { record::SetConstant(holder, program, constant, &value, sizeof value); };
     const s32 isSwizzled = (source.flags & kSwizzledBit) != 0 ? 1 : 0;
     set(Constant_IsSwizzled, isSwizzled);
@@ -265,9 +265,9 @@ void DrawBlurredFace(DrawHolder& holder, f32 amount, TextureSamplerData& source,
     const f32 direction[2] = {isDown ? 0.0f : 1.0f, isDown ? 1.0f : 0.0f};
     set(Constant_Direction, direction);
     const auto& indices = record::GetShapeMeshes().sphere;
-    record::BindVertexStates(holder, record::GetShapeVertexArrays().sphere);
-    record::BindVertexBuffers(holder, record::GetShapeVertexArrays().sphere);
-    record::DrawIndices(holder, indices, indices.primitive, 1);
+    record::BindVertexStates(record::GetShapeVertexArrays().sphere, holder);
+    record::BindVertexBuffers(record::GetShapeVertexArrays().sphere, holder);
+    record::DrawIndices(indices, holder, indices.primitive, 1);
 }
 
 }  // namespace
@@ -282,7 +282,7 @@ void CubeTarget::BeginColorTarget(DrawHolder& holder, const TextureData& texture
     buffer.SetPhysicalArea(0.0f, 0.0f, size, size);
     const Viewport viewport = record::MakeViewport(size, size);
     const auto& values = hr_pDefaultClearValues;
-    record::SetUpTargets(holder, buffer, viewport, 0, 0, values);
+    record::SetUpTargets(buffer, holder, viewport, 0, 0, values);
 }
 
 /// To the side into the temporary cube, then down into this one (f_80261b40)
@@ -410,13 +410,13 @@ void CubeTarget::GatherSums(DrawHolder& holder, TextureSamplerData& source, u32 
     SumsBlock block = MakeSumsBlock(sumsKind, GetSizeAt(source.shape, sourceLevel), pDegrees);
     block.level = static_cast<f32>(sourceLevel);
 
-    record::BindProgram(holder, program);
-    record::BindTexture(holder, program, 0, source);
+    record::BindProgram(program, holder);
+    record::BindTexture(program, holder, 0, source);
     record::ResolveProgram(program.state.lock, program);
-    record::BindBlock(holder, sums, program.GetStorageBlockLocation(0), 0);
+    record::BindBlock(sums, holder, program.GetStorageBlockLocation(0), 0);
     const UniformBlock& uniforms = GetUniformRing().Allocate(&block, sizeof block);
     record::ResolveProgram(program.state.lock, program);
-    record::BindBlock(holder, uniforms, program.GetUniformBlockLocation(0), 0);
+    record::BindBlock(uniforms, holder, program.GetUniformBlockLocation(0), 0);
     nn::gfx::CommandBuffer(holder.pCommands).Dispatch(1, 1, 1);
 }
 
@@ -441,7 +441,7 @@ void DrawCubeFace(DrawHolder& holder, TextureSamplerData& source, u32 face, u32 
     const bool isArray = source.shape.type == DynamicTextureShape::Type_CubeArray;
     const ShaderProgram& program =
         *record::GetSystemProgram(isArray ? SystemShaderProgram::TextureCubeMapArray : SystemShaderProgram::TextureCubeMap).pVariations->pPrograms;
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     const s32 cubeIndex = 0;
     const f32 levelValue = static_cast<f32>(level);
     record::SetConstant(holder, program, kConstant_Cube, &cubeIndex, sizeof cubeIndex);
@@ -476,7 +476,7 @@ void CubeProbeCopy::Draw(DrawHolder& holder) {
     }
     state.depthTest = 0;
     state.depthWrite = 0;
-    record::Apply(holder, state);
+    record::Apply(state, holder);
 
     const u32 levels = target.sampler.shape.levels;
     target.BeginDrawing(holder, false, false);
@@ -490,7 +490,7 @@ void CubeProbeCopy::Draw(DrawHolder& holder) {
                 const f32 size = static_cast<f32>(GetSizeAt(source.shape, level));
                 Viewport viewport;
                 viewport.bounds = {0.0f, 0.0f, size, size, agl::s_ViewportMode, 0.0f, 1.0f};
-                record::SetPlainViewport(holder, viewport, target.renderBuffer);
+                record::SetPlainViewport(viewport, holder, target.renderBuffer);
             }
             DrawFace(holder, source, face, level);
             target.EndFace(holder);
@@ -510,15 +510,15 @@ void BeginWhole(DrawHolder& holder, RenderBuffer& buffer, RenderTargetColor& tar
     buffer.SetVirtualSize(size.width, size.height);
     buffer.SetPhysicalArea(0.0f, 0.0f, size.width, size.height);
     buffer.SetRenderTargetColor(0, &target);
-    record::BeginTargets(holder, buffer, 0);
+    record::BeginTargets(buffer, holder, 0);
     SetWholeViewport(holder, buffer);
 }
 
 void DrawRectangle(DrawHolder& holder) {
     const auto& indices = record::GetShapeMeshes().sphere;
-    record::BindVertexStates(holder, record::GetShapeVertexArrays().sphere);
-    record::BindVertexBuffers(holder, record::GetShapeVertexArrays().sphere);
-    record::DrawIndices(holder, indices, indices.primitive, 1);
+    record::BindVertexStates(record::GetShapeVertexArrays().sphere, holder);
+    record::BindVertexBuffers(record::GetShapeVertexArrays().sphere, holder);
+    record::DrawIndices(indices, holder, indices.primitive, 1);
 }
 
 /// What the programs below read of a cube's face
@@ -538,9 +538,9 @@ void DrawChangedFace(DrawHolder& holder, const CubeUnit& unit, TextureSamplerDat
     const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::CubemapHdrEncode).pVariations;
     const s32 kind = static_cast<s32>(unit.unk29d0);
     const ShaderProgram& program = kind <= 1 ? *variations.pDefault : *variations.GetVariation(static_cast<u32>(kind - 2));
-    record::BindProgram(holder, program);
-    record::BindTexture(holder, program, 0, source);
-    record::BindTexture(holder, program, 1, reduced);
+    record::BindProgram(program, holder);
+    record::BindTexture(program, holder, 0, source);
+    record::BindTexture(program, holder, 1, reduced);
     SetFaceConstants(holder, program, face, static_cast<f32>(level), size);
     record::SetConstant(holder, program, Constant_5, &unit.unk29d4, sizeof unit.unk29d4);
     record::SetConstant(holder, program, Constant_6, &unit.unk29d8, sizeof unit.unk29d8);
@@ -563,8 +563,8 @@ void CubeTargetRef::DrawFaces(DrawHolder& holder, const DynamicTexture& to) {
             data.dirty |= TargetData::Dirty_Layer;
         }
         BeginWhole(holder, buffer, target.Get());
-        record::BindProgram(holder, program);
-        record::BindTexture(holder, program, 0, source);
+        record::BindProgram(program, holder);
+        record::BindTexture(program, holder, 0, source);
         SetFaceConstants(holder, program, face, 0.0f, static_cast<f32>(GetSizeAt(source.shape, 0)));
         DrawRectangle(holder);
         record::PopTarget(holder);
@@ -592,9 +592,9 @@ void CubeTargetRef::Reduce(DrawHolder& holder, const TextureData& to) {
         record::LocalColorTarget target;
         target.SetTexture(pTexture);
         BeginWhole(holder, buffer, target.Get());
-        record::BindProgram(holder, program);
+        record::BindProgram(program, holder);
         if (!isFirst) drawn.Show(*static_cast<const DynamicTexture*>(pLast));
-        record::BindTexture(holder, program, 0, isFirst ? faces : drawn);
+        record::BindTexture(program, holder, 0, isFirst ? faces : drawn);
         const s32 zero = 0;
         const f32 sizeValue = static_cast<f32>(fromSize);
         record::SetConstant(holder, program, Constant_0, &zero, sizeof zero);
@@ -659,7 +659,7 @@ void CubeTargetRef::CopyTo(CubeTarget& to, DrawHolder& holder, u32 index, CubeUn
                 unit.output.Draw(holder, 0, buffer, drawn);
             } else {
                 const ShaderProgram& program = record::GetSystemProgram(SystemShaderProgram::Texture);
-                record::BindProgram(holder, program);
+                record::BindProgram(program, holder);
                 DrawWhole(holder, program, drawn);
             }
             to.EndFace(holder);

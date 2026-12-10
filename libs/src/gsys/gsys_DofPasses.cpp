@@ -28,15 +28,15 @@ constexpr u32 kTargetWrites = 2;
 
 /// The whole buffer, no depth test and no blending
 void BeginPass(agl::DrawHolder& holder, agl::RenderBuffer& buffer, const agl::Viewport& viewport, u32 colorMask) {
-    agl::record::BeginTargets(holder, buffer, 0);
-    agl::record::SetViewport(holder, viewport, buffer);
+    agl::record::BeginTargets(buffer, holder, 0);
+    agl::record::SetViewport(viewport, holder, buffer);
     agl::DrawState state;
     agl::record::Initialize(state);
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags = 0;
     if (colorMask != 0) state.colorMask = (state.colorMask & ~0xfu) | colorMask;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 }
 
 /// A render buffer over textures, with the first one's size
@@ -54,7 +54,7 @@ struct TextureBuffer {
     void Begin(agl::DrawHolder& holder, u32 colorMask) { BeginPass(holder, local.buffer, local.viewport, colorMask); }
     void End(agl::DrawHolder& holder) {
         agl::record::PopTarget(holder);
-        agl::record::Barrier(holder, local.buffer, {kTargetWrites});
+        agl::record::Barrier(local.buffer, holder, {kTargetWrites});
     }
 };
 
@@ -65,13 +65,13 @@ const agl::ShaderProgram& GetVariation(agl::SystemShaderProgram program, s32 cou
 }
 
 void BindSampler(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, ShadowTextureSampler& sampler) {
-    agl::record::BindTexture(holder, program, slot, sampler);
+    agl::record::BindTexture(program, holder, slot, sampler);
 }
 
 void BindUniforms(agl::DrawHolder& holder, const agl::ShaderProgram& program, const void* pData, u64 size) {
     const agl::UniformBlock& block = agl::GetUniformRing().Allocate(pData, size);
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(0), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(0), 0);
 }
 
 const char* GetSwitch(bool on) {
@@ -161,7 +161,7 @@ void DofOther::DrawCocMap(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& 
     const char* const name = "ENABLE_NEAR_COC";
     const char* const value = GetSwitch(useNear != 0);
     const agl::ShaderProgram& program = GetVariation(agl::SystemShaderProgram::DofCocCreateCocMap, 1, &name, &value);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     DofOtherViewParam& param = GetViewParam(view);
     agl::RenderTarget& color = *buffer.GetRenderTargetColor(0);
     AsData(param.color).Show(agl::record::GetShown(color));
@@ -185,7 +185,7 @@ void DofOther::DrawCocMap(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& 
 
 void DofOther::DrawTilePass(agl::DrawHolder& holder, u32 view, const agl::ShaderProgram& program,
                             const agl::DynamicTexture& source, f32 dx, f32 dy) {
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     ShadowTextureSampler& sampler = GetViewParam(view).tiles;
     AsData(sampler).Show(source);
     sampler.SetFilter(kLinear, kLinear, 1);
@@ -223,7 +223,7 @@ void DofOther::DrawBlur(agl::DrawHolder& holder, u32 view, DofTexturePair& nearC
     const char* const names[2] = {"FLOOD_FILL", "ENABLE_NEAR_COC"};
     const char* const values[2] = {GetSwitch(fill), GetSwitch(useNear != 0)};
     const agl::ShaderProgram& program = GetVariation(agl::SystemShaderProgram::DofCocGather, 2, names, values);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     DofOtherViewParam& param = GetViewParam(view);
     AsData(param.nearCoc).Show(*nearCoc.GetOther());
     AsData(param.farCoc).Show(*farCoc.GetOther());
@@ -264,7 +264,7 @@ void DofOther::DrawComposite(agl::DrawHolder& holder, u32 view, agl::RenderBuffe
     const char* const names[2] = {"ENABLE_NEAR_COC", "VISUALIZE"};
     const char* const values[2] = {GetSwitch(useNear != 0), kVisualize[visualize]};
     const agl::ShaderProgram& program = GetVariation(agl::SystemShaderProgram::DofCocComposite, 2, names, values);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     DofOtherViewParam& param = GetViewParam(view);
     agl::RenderTarget& color = *buffer.GetRenderTargetColor(0);
     AsData(param.color).Show(agl::record::GetShown(color));

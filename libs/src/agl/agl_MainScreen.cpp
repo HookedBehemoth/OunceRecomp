@@ -164,14 +164,14 @@ void ColorVisionFilter::Draw(DrawHolder& holder, RenderBuffer& buffer) const {
     record::Initialize(state);
     state.depthTest = 0;
     state.depthWrite = 0;
-    record::Apply(holder, state);
+    record::Apply(state, holder);
 
     const ShaderProgram& program = GetColorVisionProgram(*this);
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     const Uniforms uniforms = MakeUniforms(*this);
     const UniformBlock& block = GetUniformRing().Allocate(&uniforms, sizeof uniforms);
     record::ResolveProgram(program.state.lock, program);
-    record::BindBlock(holder, block, program.GetUniformBlockLocation(0), 0);
+    record::BindBlock(block, holder, program.GetUniformBlockLocation(0), 0);
 
     const TextureData& color = record::GetShown(*buffer.GetRenderTargetColor(0));
     {
@@ -179,17 +179,17 @@ void ColorVisionFilter::Draw(DrawHolder& holder, RenderBuffer& buffer) const {
         sampler.Set(const_cast<TextureData*>(&color));
         sampler.SetNearestMin();
         sampler.Bind(holder, program, 0);
-        record::Barrier(holder, sampler.Get().memory, {kTargetWrites});
+        record::Barrier(sampler.Get().memory, holder, {kTargetWrites});
     }
-    record::BeginTargets(holder, buffer, 0);
+    record::BeginTargets(buffer, holder, 0);
 
     const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
     const auto& quad = static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes)->screenQuad;
-    record::BindVertexStates(holder, arrays.screenQuad);
-    record::BindVertexBuffers(holder, arrays.screenQuad);
-    record::DrawIndices(holder, quad, quad.primitive, 1);
+    record::BindVertexStates(arrays.screenQuad, holder);
+    record::BindVertexBuffers(arrays.screenQuad, holder);
+    record::DrawIndices(quad, holder, quad.primitive, 1);
     record::PopTarget(holder);
-    record::Barrier(holder, color.memory, {kTargetWrites});
+    record::Barrier(color.memory, holder, {kTargetWrites});
 }
 
 RenderBuffer* MainScreen::Draw(DrawHolder& holder) const {
@@ -200,9 +200,9 @@ RenderBuffer* MainScreen::Draw(DrawHolder& holder) const {
 
     lyr::LayerDisplay& display = *renderer.ppDisplays[0];
     RenderBuffer& buffer = display.renderBuffer;
-    record::BeginTargets(holder, buffer, 0);
+    record::BeginTargets(buffer, holder, 0);
     const Viewport viewport = record::MakeViewport(buffer);
-    record::SetViewport(holder, viewport, buffer);
+    record::SetViewport(viewport, holder, buffer);
     record::PopTarget(holder);
     if (pColorVision != nullptr) pColorVision->Draw(holder, buffer);
 

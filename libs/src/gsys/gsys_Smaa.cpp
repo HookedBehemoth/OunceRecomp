@@ -439,8 +439,8 @@ void Stretch(agl::DrawHolder& holder, agl::DynamicTexture& texture, agl::Dynamic
     bounds.y0 = std::min(y, bottom);
     bounds.x1 = std::max(x, right);
     bounds.y1 = std::max(y, bottom);
-    agl::record::BeginTargets(holder, local.buffer, 1);
-    agl::record::SetViewport(holder, local.viewport, local.buffer);
+    agl::record::BeginTargets(local.buffer, holder, 1);
+    agl::record::SetViewport(local.viewport, holder, local.buffer);
     agl::record::Sampler sampler(true);
     sampler.Get().desc.mipFilter = kNearestLevel;
     sampler.Set(&texture);

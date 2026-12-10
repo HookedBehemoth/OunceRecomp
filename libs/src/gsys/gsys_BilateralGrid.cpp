@@ -55,7 +55,7 @@ static_assert(sizeof(GridValues) == 0x20);
 
 void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(slot), 0);
 }
 
 void WaitForWrite(agl::DrawHolder& holder, const agl::TextureData& texture) {
@@ -65,7 +65,7 @@ void WaitForWrite(agl::DrawHolder& holder, const agl::TextureData& texture) {
 /// A step from one 3D texture to the other
 void Step(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& values, agl::DynamicTexture& from,
           agl::DynamicTexture& to, const agl::TextureData& size) {
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     BindBlock(holder, program, values, 0);
     {
         agl::record::Sampler sampler(true);
@@ -127,7 +127,7 @@ void MiddleTexturePart::Dispatch(agl::DrawHolder& holder, agl::TextureData& pict
 
     const agl::ShaderProgramVariations& makers = *agl::record::GetSystemProgram(agl::SystemShaderProgram::LocalExposureCreate).pVariations;
     const agl::ShaderProgram& maker = *makers.GetVariation(pPost != nullptr ? makers.GetOptionStride(kMakeOption_Post) : 0);
-    agl::record::BindProgram(holder, maker);
+    agl::record::BindProgram(maker, holder);
     BindBlock(holder, maker, view.blockA, 0);
     BindBlock(holder, maker, view.blockB, 1);
     BindBlock(holder, maker, block, 2);
@@ -136,7 +136,7 @@ void MiddleTexturePart::Dispatch(agl::DrawHolder& holder, agl::TextureData& pict
         sampler.Set(&picture);
         sampler.Bind(holder, maker, 0);
     }
-    if (pPost != nullptr) agl::record::BindTexture(holder, maker, 1, *pPost);
+    if (pPost != nullptr) agl::record::BindTexture(maker, holder, 1, *pPost);
     {
         agl::record::Sampler sampler(pMask != nullptr ? *pMask : *static_cast<const agl::TextureSamplerData*>(GetSystemTextures().pLight));
         sampler.Bind(holder, maker, 2);

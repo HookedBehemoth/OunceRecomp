@@ -55,7 +55,7 @@ agl::TextureSampler& GetViewTexture(const RmViewRecord& view, s32 slot) {
 
 void BindUniforms(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(slot), 0);
 }
 
 void BindEnvironment(agl::DrawHolder& holder, const agl::ShaderProgram& program, RmViewRecord& view, u32 slot) {
@@ -127,13 +127,13 @@ void SceneDispatch::Dispatch(agl::DrawHolder& holder, const RenderPassConfig& co
     for (u32 i = 0; i < viewCount; ++i) {
         agl::TextureSampler& texture = GetTexture(pSource, holder, config, i);
         const agl::ShaderProgram& program = *pProgram->pVariations->pDefault;
-        agl::record::BindProgram(holder, program);
-        agl::record::BindTexture(holder, program, 0, texture);
+        agl::record::BindProgram(program, holder);
+        agl::record::BindTexture(program, holder, 0, texture);
         agl::record::ResolveProgram(program.state.lock, program);
         const View& view = pViews[i];
-        agl::record::BindBlock(holder, view.uniforms, program.pUniformLocations[0].location, 0);
+        agl::record::BindBlock(view.uniforms, holder, program.pUniformLocations[0].location, 0);
         agl::record::ResolveProgram(program.state.lock, program);
-        agl::record::BindBlock(holder, view.storage, program.pStorageLocations[0].location, 0);
+        agl::record::BindBlock(view.storage, holder, program.pStorageLocations[0].location, 0);
         nn::gfx::CommandBuffer(holder.pCommands).Dispatch(1, 1, 1);
     }
 }
@@ -169,33 +169,33 @@ void SceneDispatchSource::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewReco
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags &= ~1u;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
     const agl::ShaderProgramVariations& variations = *pProgram->pVariations;
     const agl::ShaderProgram& program = variations.pPrograms[variations.count > kProgram ? kProgram : 0u];
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     ViewCameras::Entry& camera = reinterpret_cast<ViewCameras&>(view).Get(kCamera);
     camera.flags |= ViewCameras::Flag_Used;
     BindUniforms(holder, program, reinterpret_cast<const agl::UniformBlock&>(camera.block), kBlock_Camera);
     BindEnvironment(holder, program, view, kBlock_Environment);
 
-    agl::record::BindTexture(holder, program, kSlot_Color, color.Get());
-    agl::record::BindTexture(holder, program, 7, GetViewTexture(view, 21));
-    agl::record::BindTexture(holder, program, 0, GetViewTexture(view, 11));
-    agl::record::BindTexture(holder, program, 1, GetViewTexture(view, 2));
-    agl::record::BindTexture(holder, program, kSlot_Source, source.sampler);
-    agl::record::BindTexture(holder, program, kSlot_SourceB, source.samplerB);
-    agl::record::BindTexture(holder, program, kSlot_SourceC, third.Get());
-    agl::record::BindTexture(holder, program, 4, GetViewTexture(view, 9));
-    agl::record::BindTexture(holder, program, 5, GetViewTexture(view, 24));
-    agl::record::BindTexture(holder, program, 2, GetViewTexture(view, 27));
-    agl::record::BindTexture(holder, program, kSlot_Depth, depth.Get());
+    agl::record::BindTexture(program, holder, kSlot_Color, color.Get());
+    agl::record::BindTexture(program, holder, 7, GetViewTexture(view, 21));
+    agl::record::BindTexture(program, holder, 0, GetViewTexture(view, 11));
+    agl::record::BindTexture(program, holder, 1, GetViewTexture(view, 2));
+    agl::record::BindTexture(program, holder, kSlot_Source, source.sampler);
+    agl::record::BindTexture(program, holder, kSlot_SourceB, source.samplerB);
+    agl::record::BindTexture(program, holder, kSlot_SourceC, third.Get());
+    agl::record::BindTexture(program, holder, 4, GetViewTexture(view, 9));
+    agl::record::BindTexture(program, holder, 5, GetViewTexture(view, 24));
+    agl::record::BindTexture(program, holder, 2, GetViewTexture(view, 27));
+    agl::record::BindTexture(program, holder, kSlot_Depth, depth.Get());
 
     const auto& arrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
-    agl::record::BindVertexStates(holder, arrays);
-    agl::record::BindVertexBuffers(holder, arrays);
+    agl::record::BindVertexStates(arrays, holder);
+    agl::record::BindVertexBuffers(arrays, holder);
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& quad = meshes.screenQuad;
-    agl::record::DrawIndices(holder, quad, quad.primitive, 1);
+    agl::record::DrawIndices(quad, holder, quad.primitive, 1);
     agl::record::FreeTexture(source.pTextureA);
     agl::record::FreeTexture(source.pTextureB);
 }
@@ -224,23 +224,23 @@ void SceneDispatchSource::DrawReduced(agl::DrawHolder& holder, u32 viewSlot, RmV
     state.flags |= 1u;
     state.blend[0].srcColor = kBlend_One;
     state.blend[0].dstColor = kBlend_SourceAlpha;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
     const agl::ShaderProgramVariations& variations = *pProgram->pVariations;
     const agl::ShaderProgram& program = variations.pPrograms[variations.count > kProgram ? kProgram : 0u];
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     ViewCameras::Entry& camera = reinterpret_cast<ViewCameras&>(view).Get(kCamera);
     camera.flags |= ViewCameras::Flag_Used;
     BindUniforms(holder, program, reinterpret_cast<const agl::UniformBlock&>(camera.block), kBlock_Camera);
-    agl::record::BindTexture(holder, program, kSlot_Color, color.Get());
-    agl::record::BindTexture(holder, program, kSlot_21, GetViewTexture(view, kTexture_21));
-    agl::record::BindTexture(holder, program, kSlot_Reduced, source.samplerD);
+    agl::record::BindTexture(program, holder, kSlot_Color, color.Get());
+    agl::record::BindTexture(program, holder, kSlot_21, GetViewTexture(view, kTexture_21));
+    agl::record::BindTexture(program, holder, kSlot_Reduced, source.samplerD);
 
     const auto& arrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
-    agl::record::BindVertexStates(holder, arrays);
-    agl::record::BindVertexBuffers(holder, arrays);
+    agl::record::BindVertexStates(arrays, holder);
+    agl::record::BindVertexBuffers(arrays, holder);
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& quad = meshes.screenQuad;
-    agl::record::DrawIndices(holder, quad, quad.primitive, 1);
+    agl::record::DrawIndices(quad, holder, quad.primitive, 1);
 }
 
 void CopyTexture(agl::DrawHolder& holder, const agl::TextureData& from, const agl::TextureData& to, u32 level, u32 layer,

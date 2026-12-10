@@ -195,12 +195,12 @@ void DrawSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot, const SkyC
     state.depthWrite = 0;
     state.flags &= ~1u;
     state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Equal);
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 
     const agl::ShaderProgram& program = GetSkyProgram(sky, view);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     const auto bindTexture = [&](u32 slot, agl::TextureSamplerData& sampler) {
-        agl::record::BindTexture(holder, program, slot, sampler);
+        agl::record::BindTexture(program, holder, slot, sampler);
     };
     if (view.pTexture9 != nullptr) bindTexture(9, *view.pTexture9);
     bindTexture(2, sky.GetTexture238());
@@ -213,7 +213,7 @@ void DrawSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot, const SkyC
 
     const auto bindBlock = [&](u32 slot, const agl::UniformBlock& block) {
         agl::record::ResolveProgram(program.state.lock, program);
-        agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
+        agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(slot), 0);
     };
     bindBlock(0, sky.GetDimsBlock());
     bindBlock(2, view.GetAtmosphereBlock());
@@ -221,10 +221,10 @@ void DrawSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot, const SkyC
     bindBlock(1, agl::GetUniformRing().Allocate(&uniforms, sizeof uniforms));
 
     const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
-    agl::record::BindVertexStates(holder, quad);
-    agl::record::BindVertexBuffers(holder, quad);
+    agl::record::BindVertexStates(quad, holder);
+    agl::record::BindVertexBuffers(quad, holder);
     const auto& mesh = agl::record::GetShapeMeshes().screenQuad;
-    agl::record::DrawIndices(holder, mesh, mesh.primitive, 1);
+    agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 
 }  // namespace gsys

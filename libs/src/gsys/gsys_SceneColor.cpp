@@ -82,24 +82,24 @@ void DrawReduced(const RenderPassConfig& config, agl::DrawHolder& holder, Render
     state.depthWrite = 0;
     state.flags = 0;
     state.colorMask = kColor0Channels;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
     if (entry.blurTextureA.memory.pPool != nullptr) WaitForTargets(holder);
 
     agl::RenderBuffer& buffer = GetHalfBuffer(entry);
-    agl::record::SetViewport(holder, entry.viewportB, buffer);
-    agl::record::BeginTargets(holder, buffer, kBeginFlags);
+    agl::record::SetViewport(entry.viewportB, holder, buffer);
+    agl::record::BeginTargets(buffer, holder, kBeginFlags);
     const agl::ShaderProgram& program = GetReduceProgram();
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, entry.halfColorBlock, program.pUniformLocations[0].location, 0);
-    agl::record::BindTexture(holder, program, 0, entry.blurTextureA);
+    agl::record::BindBlock(entry.halfColorBlock, holder, program.pUniformLocations[0].location, 0);
+    agl::record::BindTexture(program, holder, 0, entry.blurTextureA);
     const auto& quadArrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
-    agl::record::BindVertexStates(holder, quadArrays);
-    agl::record::BindVertexBuffers(holder, quadArrays);
+    agl::record::BindVertexStates(quadArrays, holder);
+    agl::record::BindVertexBuffers(quadArrays, holder);
     if ((config.flags & kFlag_NoDraw) == 0) {
         const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
         const auto& quad = meshes.screenQuad;
-        agl::record::DrawIndices(holder, quad, quad.primitive, 1);
+        agl::record::DrawIndices(quad, holder, quad.primitive, 1);
     }
     agl::record::PopTarget(holder);
 }

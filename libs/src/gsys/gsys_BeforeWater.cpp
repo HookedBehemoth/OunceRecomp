@@ -45,7 +45,7 @@ agl::RenderBuffer& GetBuffer(RenderPassConfigEntry& entry) { return entry.halfCo
 void SetViewport(agl::DrawHolder& holder, agl::RenderBuffer& buffer) {
     agl::record::LocalBuffer local;   // (its viewport alone)
     local.SetSize({buffer.GetVirtualWidth(), buffer.GetVirtualHeight()});
-    agl::record::SetViewport(holder, local.viewport, buffer);
+    agl::record::SetViewport(local.viewport, holder, buffer);
 }
 
 /// f_80277e30: without a look at whether there are emitters
@@ -129,17 +129,17 @@ void DrawHalfColorEffects(ColorCopyPass& pass, const BeforeWaterEvent& event, Re
         pDepth = &depth;
         depthTarget.SetTexture(&depth);
         buffer.SetRenderTargetDepth(&depthTarget.Get());
-        agl::record::BeginTargets(holder, buffer, 0);
+        agl::record::BeginTargets(buffer, holder, 0);
         CopyTexture(holder, reinterpret_cast<const agl::DynamicTexture&>(depths.full), depth, 0, 0);
         agl::record::PopTarget(holder);
         agl::record::BarrierStages stages;
         stages.flags = 10;
-        agl::record::Barrier(holder, depth, stages);
+        agl::record::Barrier(depth, holder, stages);
     }
 
     SetViewport(holder, buffer);
     view.WriteTextureTable(kTable);
-    agl::record::BeginTargets(holder, buffer, 0);
+    agl::record::BeginTargets(buffer, holder, 0);
     const ColorCopyPass::SampledViews& sampled = *pass.pSampledViews;
     const u32 sampledIndex = view.viewSlot < sampled.viewCount ? view.viewSlot : 0u;
     const s32 coreTextureId = static_cast<s32>(sampled.pViews[sampledIndex].pEntry->texture.textureId);
@@ -200,9 +200,9 @@ void DrawArrow(ColorCopyPass::TexturePairs& pairs, agl::DrawHolder& holder, RmVi
     agl::record::PopTarget(holder);
     agl::record::BarrierStages stages;
     stages.flags = 2;
-    agl::record::Barrier(holder, color, stages);
+    agl::record::Barrier(color, holder, stages);
     stages.flags = 10;
-    agl::record::Barrier(holder, depth, stages);
+    agl::record::Barrier(depth, holder, stages);
 }
 
 /// The goal's models over the picture and the arrow's into its textures (f_802780d0)
@@ -233,7 +233,7 @@ void DrawHalfColorEffectsAfterWater(const BeforeWaterEvent& event, RenderPassCon
     agl::RenderBuffer& buffer = GetBuffer(entry);
     buffer.SetRenderTargetDepth(&entry.depthBuffer.reducedTextureC);
     SetViewport(holder, buffer);
-    agl::record::BeginTargets(holder, buffer, 0);
+    agl::record::BeginTargets(buffer, holder, 0);
     auto* pManager = static_cast<VfxManager*>(scene::GetVfxManager());
     for (const u32 method : kMethods) {
         VfxManager::DrawSceneMethod(*event.pView, &holder.GetJobHolder(),

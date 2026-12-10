@@ -16,22 +16,24 @@ namespace agl::record {
 
 /// The state a draw state starts with (f_802a2bf0)
 GUEST_REPLACE(draw_state_init) void Initialize(DrawState& state);
-void Apply(DrawHolder& holder, const DrawState& state);   // draw_state_blend
+GUEST_REPLACE(draw_state_blend) void Apply(const DrawState& state, DrawHolder& holder);
 /// Parts of it: the blending without its color, the color mask, the depth and stencil tests
-void ApplyBlend(DrawHolder& holder, const DrawState& state);       // draw_state_blend_only
-void ApplyColorMask(DrawHolder& holder, const DrawState& state);   // draw_state_color_mask
-void ApplyDepth(DrawHolder& holder, const DrawState& state);       // draw_state_depth
+void ApplyBlend(const DrawState& state, DrawHolder& holder);       // draw_state_blend_only
+void ApplyColorMask(const DrawState& state, DrawHolder& holder);   // draw_state_color_mask
+void ApplyDepth(const DrawState& state, DrawHolder& holder);       // draw_state_depth
 
 /// The program, made or resolved first when it is out of date, and the constants it asks for (shader_program_bind)
-void BindProgram(DrawHolder& holder, const ShaderProgram& program);
+GUEST_REPLACE(shader_program_bind) void BindProgram(const ShaderProgram& program, DrawHolder& holder);
 /// Resolves a program's locations when the word is set; true when it did (f_80654cc0)
 GUEST_REPLACE(shader_program_resolve_dirty) bool ResolveProgram(u32& dirty, const ShaderProgram& program);
 /// The texture at a program's texture slot; false when the program or the sampler has none (shader_program_texture_bind)
-bool BindTexture(DrawHolder& holder, const ShaderProgram& program, u32 slot, TextureSampler& sampler);
+GUEST_REPLACE(shader_program_texture_bind) bool BindTexture(const ShaderProgram& program, DrawHolder& holder, u32 slot, TextureSampler& sampler);
 /// The same at a location
 bool BindTextureAt(DrawHolder& holder, u32 location, TextureSampler& sampler);
 /// An element of a block's current copy at a location; false for no location (ubo_object_bind_uniform, ubo_object_bind)
-bool BindBlock(DrawHolder& holder, const UniformBlock& block, u32 location, s32 element);
+GUEST_REPLACE(ubo_object_bind) bool BindBlock(const UniformBlock& block, DrawHolder& holder, u32 location, s32 element);
+/// The same with the location read from where it is kept (ubo_object_bind_uniform)
+GUEST_REPLACE(ubo_object_bind_uniform) bool BindBlockAt(const UniformBlock& block, DrawHolder& holder, const u32& location, s32 element);
 
 /// What drawing with the depth grid binds (depth_grid_pass_bind)
 struct DepthGridBlocks {
@@ -54,13 +56,13 @@ static_assert(NN_OFFSETOF(DepthGridBlocks, views) == 0x2bb0);
 static_assert(sizeof(DepthGridBlocks::View) == 0x90);
 
 /// The viewport's rectangle as scissor and viewport, and its depth range (draw_viewport_scissor)
-void SetViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer);
+GUEST_REPLACE(draw_viewport_scissor) void SetViewport(const Viewport& viewport, DrawHolder& holder, const RenderBuffer& buffer);
 
 /// The same where the game's code does it in place (a cube's face)
-void SetPlainViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer);
+void SetPlainViewport(const Viewport& viewport, DrawHolder& holder, const RenderBuffer& buffer);
 
 /// The rectangle as scissor alone (f_8098dc60)
-void SetScissor(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer);
+void SetScissor(const Viewport& viewport, DrawHolder& holder, const RenderBuffer& buffer);
 
 /// The target becomes the holder's; the one before ends (draw_target_push)
 GUEST_REPLACE(draw_target_push) void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName);
@@ -68,6 +70,8 @@ GUEST_REPLACE(draw_target_push) void PushTarget(DrawHolder& holder, RenderBuffer
 void BeginBuffer(DrawHolder& holder, void* pBuffer);
 /// The holder's target ends, and the one under it begins again (draw_target_end)
 void PopTarget(DrawHolder& holder);
+/// The same as a target's own function, which does not read the target (draw_target_end)
+GUEST_REPLACE(draw_target_end) void PopTarget(const RenderBuffer& target, DrawHolder& holder);
 /// The functions of the engine's viewport class: the game calls a viewport's through them
 u64 GetViewportVirtuals();
 /// The whole area of a target of this size
@@ -83,9 +87,13 @@ namespace KeepFlag {
 constexpr u32 Depth = 3u << 8;   // (bit t: color target t is not cleared at its first use, only marked used)
 }  // namespace KeepFlag
 /// The buffer's targets are the ones drawn to; those used for the first time are cleared (draw_set_render_targets)
-void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 keep);
+GUEST_REPLACE(draw_set_render_targets) void SetTargets(const RenderBuffer& buffer, DrawHolder& holder, u32 flags, u32 keep);
 /// The buffer pushed and its targets set (f_809ebaf0)
-void BeginTargets(DrawHolder& holder, RenderBuffer& buffer, u32 flags);
+void BeginTargets(RenderBuffer& buffer, DrawHolder& holder, u32 flags);
+/// The same as the game's function, which has a parameter before the flags it does not read (draw_targets_begin)
+GUEST_REPLACE(draw_targets_begin) void BeginTargets(RenderBuffer& buffer, DrawHolder& holder, const void* pUnused, u32 flags);
+/// The same with no flags (pass_set_rt_b, a target's own function)
+GUEST_REPLACE(pass_set_rt_b) void BeginTargets(RenderBuffer& buffer, DrawHolder& holder);
 /// A viewport's corner in the buffer, as the device is turned
 struct ViewportCorner {
     f32 left;
@@ -99,17 +107,12 @@ constexpr u32 Color = 1u << 0;
 constexpr u32 Depth = 1u << 1;
 constexpr u32 Stencil = 1u << 2;
 }  // namespace ClearFlag
-struct ClearValue {
-    const f32* pColor = nullptr;
-    f32 depth = 0.0f;
-    s32 stencil = 0;
-};
 /// Clears the viewport's part of a color target, and of the depth target (pass_clear_helper). ClearFlag
-void ClearTarget(DrawHolder& holder, const RenderBuffer& buffer, s32 index, u32 flags, const ClearValue& value,
-                 const Viewport& viewport);
+GUEST_REPLACE(pass_clear_helper) void ClearTarget(const RenderBuffer& buffer, DrawHolder& holder, s32 index, u32 flags, const f32* pColor,
+                                                 s32 stencil, const Viewport& viewport, f32 depth);
 /// The buffer pushed and its targets set and cleared (pass_rt_setup). clearFlags: a bit for each color target, then the
 /// depth's and the stencil's
-void SetUpTargets(DrawHolder& holder, RenderBuffer& buffer, const Viewport& viewport, u32 flags, u32 clearFlags,
+GUEST_REPLACE(pass_rt_setup) void SetUpTargets(RenderBuffer& buffer, DrawHolder& holder, const Viewport& viewport, u32 flags, u32 clearFlags,
                   const RenderBufferClearValues& values);
 /// What drawing a view needs of it: its viewport and its targets
 struct ViewTargets {
@@ -128,12 +131,12 @@ struct ViewTargets {
 };
 static_assert(NN_OFFSETOF(ViewTargets, pOptions) == 0x18);
 static_assert(NN_OFFSETOF(ViewTargets, pBuffer) == 0x520);
-void BeginView(DrawHolder& holder, const ViewTargets& view);   // draw_viewport
-void BeginView(DrawHolder& holder, RenderBuffer* pBuffer, const Viewport* pViewport, bool clearsToZero);
+GUEST_REPLACE(draw_viewport) void BeginView(const ViewTargets& view, DrawHolder& holder);
+void BeginView(RenderBuffer* pBuffer, DrawHolder& holder, const Viewport* pViewport, bool clearsToZero);
 
-void DrawIndices(DrawHolder& holder, const IndexStream& indices, u32 primitive, u32 instances);   // agl_index_mesh_draw
-void BindVertexBuffers(DrawHolder& holder, const VertexArray& array);   // agl_vertex_array_buffers_bind
-void BindVertexStates(DrawHolder& holder, const VertexArray& array);    // f_809f1180
+GUEST_REPLACE(agl_index_mesh_draw) void DrawIndices(const IndexStream& indices, DrawHolder& holder, u32 primitive, u32 instances);
+GUEST_REPLACE(agl_vertex_array_buffers_bind) void BindVertexBuffers(const VertexArray& array, DrawHolder& holder);
+GUEST_REPLACE(vertex_states_bind) void BindVertexStates(const VertexArray& array, DrawHolder& holder);
 
 /// The constants of the whole system, which a program may ask for (its class is not known)
 struct SystemConstants {
@@ -153,13 +156,13 @@ struct BarrierStages {
     u32 flags = 0;
 };
 /// What the barrier is for: without a pool there is nothing to wait for
-void Barrier(DrawHolder& holder, const GPUMemAddress& address, const BarrierStages& stages);   // f_809ebc00
-inline void Barrier(DrawHolder& holder, const TextureData& texture, const BarrierStages& stages) {
-    Barrier(holder, texture.memory, stages);
+GUEST_REPLACE(draw_barrier) void Barrier(const GPUMemAddress& address, DrawHolder& holder, const BarrierStages& stages);
+inline void Barrier(const TextureData& texture, DrawHolder& holder, const BarrierStages& stages) {
+    Barrier(texture.memory, holder, stages);
 }
 void Barrier(DrawHolder& holder, const BarrierStages& stages);   // f_834bb9b0, when there is a stage to wait for
 /// The same for a buffer's targets: without a target there is nothing to wait for (f_809f03f0)
-void Barrier(DrawHolder& holder, const RenderBuffer& buffer, const BarrierStages& stages);
+void Barrier(const RenderBuffer& buffer, DrawHolder& holder, const BarrierStages& stages);
 /// The shapes the system keeps, and its own programs
 const PrimitiveShapeMeshes& GetShapeMeshes();
 const PrimitiveShapeVertexArrays& GetShapeVertexArrays();
@@ -169,7 +172,7 @@ inline const ShaderProgram& GetSystemProgram(SystemShaderProgram index) {
 }
 
 /// After a dispatch that wrote the block (the block's own virtual function)
-void Barrier(DrawHolder& holder, const ShaderStorageBlock& block, const ShaderStorageBlock::BarrierOption& option);
+void Barrier(const ShaderStorageBlock& block, DrawHolder& holder, const ShaderStorageBlock::BarrierOption& option);
 /// Before the block is read as a draw's or dispatch's arguments
 void FlushForRead(DrawHolder& holder, const ShaderStorageBlock& block);
 

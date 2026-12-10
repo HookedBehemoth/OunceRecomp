@@ -123,22 +123,22 @@ private:
     const agl::ShaderProgram& Bind(Step step, u32 areaStorages, bool occlusionData);
     void BindInputs(const agl::ShaderProgram& program);
     void BindTexture(const agl::ShaderProgram& program, u32 slot, const void* pSampler) {
-        agl::record::BindTexture(m_Holder, program, slot, *static_cast<agl::TextureSampler*>(const_cast<void*>(pSampler)));
+        agl::record::BindTexture(program, m_Holder, slot, *static_cast<agl::TextureSampler*>(const_cast<void*>(pSampler)));
     }
     void BindUniforms(const agl::ShaderProgram& program, u32 slot, const agl::UniformBlock& block) {
         agl::record::ResolveProgram(program.state.lock, program);
-        agl::record::BindBlock(m_Holder, block, program.GetUniformBlockLocation(slot), 0);
+        agl::record::BindBlock(block, m_Holder, program.GetUniformBlockLocation(slot), 0);
     }
     void BindStorage(const agl::ShaderProgram& program, u32 slot, const agl::UniformBlock& block) {
         agl::record::ResolveProgram(program.state.lock, program);
-        agl::record::BindBlock(m_Holder, block, program.GetStorageBlockLocation(slot), 0);
+        agl::record::BindBlock(block, m_Holder, program.GetStorageBlockLocation(slot), 0);
     }
     void BindOcclusionData(const agl::ShaderProgram& program) {
         BindStorage(program, Storage_OcclusionData, m_Depth.occlusionData[m_Depth.currentSlot]);
     }
     void BindImage(const agl::ShaderProgram& program, u32 slot, agl::record::Image& image) {
         agl::record::ResolveProgram(program.state.lock, program);
-        agl::BindImage(m_Holder, image.Get(), program.pSlots50[slot < program.slots50Count ? slot : 0u].location, 0);
+        agl::BindImage(image.Get(), m_Holder, program.pSlots50[slot < program.slots50Count ? slot : 0u].location, 0);
     }
     void Dispatch(s32 x, s32 y, s32 z) { nn::gfx::CommandBuffer(m_Holder.pCommands).Dispatch(x, y, z); }
     void WaitForWrite(agl::record::Image& image) {
@@ -159,7 +159,7 @@ const agl::ShaderProgram& VolumeDraw::Bind(Step step, u32 areaStorages, bool occ
     if (occlusionData) index += variations.GetOptionStride(Option_OcclusionData);
     if (HasFlag(EnvVolumeFog::Flag_Off)) index += variations.GetOptionStride(Option_Off);
     const agl::ShaderProgram& program = *variations.GetVariation(index);
-    agl::record::BindProgram(m_Holder, program);
+    agl::record::BindProgram(program, m_Holder);
     return program;
 }
 

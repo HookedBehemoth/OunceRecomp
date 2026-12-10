@@ -87,11 +87,11 @@ void ViewWorkEndD8::DrawColor(agl::DrawHolder& holder, agl::RenderBuffer& buffer
         agl::record::AllocateTexture(holder, desc, engine::TexturePlace::DebugColorCopy, (colorFlags & kFlag_KeepTexture) == 0);
     void* pCopy = &copy;
     CopyTexture(static_cast<const agl::DynamicTexture&>(picture), holder, copy);
-    agl::record::BeginTargets(holder, buffer, 0);
-    agl::record::SetViewport(holder, viewport, buffer);
+    agl::record::BeginTargets(buffer, holder, 0);
+    agl::record::SetViewport(viewport, holder, buffer);
 
     const agl::ShaderProgram& program = GetProgram(mode, comparison);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     agl::record::Sampler sampler(false);
     auto& data = sampler.Get();
     data.flags |= ShadowTextureSampler::Flag_Swizzle;
@@ -108,7 +108,7 @@ void ViewWorkEndD8::DrawColor(agl::DrawHolder& holder, agl::RenderBuffer& buffer
     state.flags &= ~kBlend;
     if (mode == Mode_Matrix || mode == Mode_Range) SetColorConstants(holder, program);
     if (mode == Mode_Range) state.flags |= kBlend;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
     DrawScreenQuad(holder);
     agl::record::PopTarget(holder);
     agl::record::FreeTexture(pCopy);

@@ -31,7 +31,7 @@ const agl::ShaderProgram& GetProgram(const MotionBlur& blur) {
 
 void WaitForTexture(agl::DrawHolder& holder, const agl::TextureData& texture) {
     constexpr u32 kTargetWrites = 2;
-    agl::record::Barrier(holder, texture.memory, {kTargetWrites});
+    agl::record::Barrier(texture.memory, holder, {kTargetWrites});
 }
 
 }  // namespace
@@ -52,30 +52,30 @@ void MotionBlur::Draw(agl::DrawHolder& holder, const Textures& textures) {
     block.height = height;
     block.value = value;
 
-    agl::record::BindProgram(holder, GetProgram(*this));
+    agl::record::BindProgram(GetProgram(*this), holder);
     agl::DrawState state;
     agl::record::Initialize(state);
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags = 0;
     state.colorMask = 0xff;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 
     agl::record::LocalColorTarget target;
     target.SetTexture(&texture);
     agl::record::LocalBuffer buffer;
     buffer.SetSize({static_cast<f32>(width), static_cast<f32>(height)});
     buffer.buffer.SetRenderTargetColor(0, &target.Get());
-    agl::record::SetViewport(holder, buffer.viewport, buffer.buffer);
+    agl::record::SetViewport(buffer.viewport, holder, buffer.buffer);
     WaitForTexture(holder, *textures.pWaitedFor);
-    agl::record::BeginTargets(holder, buffer.buffer, 0);
+    agl::record::BeginTargets(buffer.buffer, holder, 0);
 
     const auto& arrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
-    agl::record::BindVertexStates(holder, arrays);
-    agl::record::BindVertexBuffers(holder, arrays);
+    agl::record::BindVertexStates(arrays, holder);
+    agl::record::BindVertexBuffers(arrays, holder);
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& quad = meshes.screenQuad;
-    agl::record::DrawIndices(holder, quad, quad.primitive, 1);
+    agl::record::DrawIndices(quad, holder, quad.primitive, 1);
     agl::record::PopTarget(holder);
     WaitForTexture(holder, texture);
     CopyTexture(texture, holder, *textures.pColor);

@@ -193,7 +193,7 @@ private:
     void Barrier(u32 bits) { nn::gfx::CommandBuffer(holder.pCommands).Barrier(bits); }
     void SetViewport() {
         const bool clearsToZero = (view.pCameras->flags46a & agl::ViewCamera::Flag46a_ProjectionSign) != 0;
-        agl::record::BeginView(holder, view.pViewport, view.pViewport528, clearsToZero);
+        agl::record::BeginView(view.pViewport, holder, view.pViewport528, clearsToZero);
     }
     void WriteTextures(s32 pass) { view.WriteTextureTable(static_cast<u32>(pass)); }
     void CallJobs(s32 pass) { CallPassJobs(view, holder, static_cast<u32>(pass)); }
@@ -526,8 +526,8 @@ void OpaqueXluStep::DrawPreDeferredXlu() {
         local.SetSize(agl::record::GetSize(color.Get()));
         local.buffer.SetRenderTargetColor(0, &color.Get());
         local.buffer.SetRenderTargetDepth(&depth.Get());
-        agl::record::SetViewport(holder, local.viewport, local.buffer);
-        agl::record::BeginTargets(holder, local.buffer, 0);
+        agl::record::SetViewport(local.viewport, holder, local.buffer);
+        agl::record::BeginTargets(local.buffer, holder, 0);
         if (drawsModels) {
             DrawXluZPrePass(reinterpret_cast<const XluZPrePassGroups&>(set.materialGroups), holder, view, kXlu, false, view.pInlineArg,
                             XluZPrePassCamera::First);

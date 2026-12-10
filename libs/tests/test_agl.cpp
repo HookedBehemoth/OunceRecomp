@@ -216,6 +216,7 @@ void TestDisplayFrameAndWindow() {
         }
         bool TextureInit(void*, const void*, const nn::gfx::TextureDesc&, void*, s64) override { return true; }
         void TextureFinalize(void*) override {}
+        void TextureBuilderFill(void*, const void*, const nn::gfx::TextureDesc&) override {}
         u32 TextureGetTarget(const void*) override { return 0; }
         s32 TextureGetWidth(const void*) override { return 0; }
         s32 TextureGetHeight(const void*) override { return 0; }

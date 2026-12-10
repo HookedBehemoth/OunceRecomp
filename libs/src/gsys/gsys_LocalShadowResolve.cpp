@@ -39,11 +39,11 @@ agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return sampler
 
 void BindUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::UniformBlock& block) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(slot), 0);
 }
 
 void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, agl::TextureSamplerData& sampler) {
-    agl::record::BindTexture(holder, program, slot, sampler);
+    agl::record::BindTexture(program, holder, slot, sampler);
 }
 
 void BindEnv(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, RmViewRecord& view) {
@@ -198,8 +198,8 @@ private:
     }
 
     void BeginMask() {
-        agl::record::SetViewport(m_Holder, m_Buffer.viewport, m_Buffer.buffer);
-        agl::record::BeginTargets(m_Holder, m_Buffer.buffer, 0);
+        agl::record::SetViewport(m_Buffer.viewport, m_Holder, m_Buffer.buffer);
+        agl::record::BeginTargets(m_Buffer.buffer, m_Holder, 0);
     }
 
     /// The light's shadow in the mask: its box is drawn
@@ -209,7 +209,7 @@ private:
         if (light.aoType != 0 || light.shadowAlpha > 0.0f) {
             ApplyLightState(light);
             const auto& program = *reinterpret_cast<const agl::ShaderProgram*>(SelectLocalShadowResolveProgram(m_Shadows, light));
-            agl::record::BindProgram(m_Holder, program);
+            agl::record::BindProgram(program, m_Holder);
             agl::record::Sampler map(true);
             ShowMap(GetData(map), light);
             BindTexture(m_Holder, program, 0, GetData(map));
@@ -218,10 +218,10 @@ private:
             BindEnv(m_Holder, program, 1, m_View);
             BindCamera(m_Holder, program, 2, m_View);
             const agl::VertexArray& vertices = agl::record::GetShapeVertexArrays().unk1e8;
-            agl::record::BindVertexStates(m_Holder, vertices);
-            agl::record::BindVertexBuffers(m_Holder, vertices);
+            agl::record::BindVertexStates(vertices, m_Holder);
+            agl::record::BindVertexBuffers(vertices, m_Holder);
             const agl::IndexStream& box = agl::record::GetShapeMeshes().boxTriangles;
-            agl::record::DrawIndices(m_Holder, box, box.primitive, 1);
+            agl::record::DrawIndices(box, m_Holder, box.primitive, 1);
         }
         agl::record::PopTarget(m_Holder);
     }
@@ -241,7 +241,7 @@ private:
         state.blend[0] = {kFactor_One, kFactor_One, kFactor_One, kFactor_One, kEquation_Min, kEquation_Min};
         state.depthFunc = kDepthFunc;
         state.cullMode = kCullMode;
-        agl::record::Apply(m_Holder, state);
+        agl::record::Apply(state, m_Holder);
     }
 
     static void ShowMap(agl::TextureSamplerData& sampler, LocalShadowLight& light) {
@@ -352,12 +352,12 @@ private:
         state.depthWrite = 0;
         state.flags &= ~1u;
         state.colorMask = (state.colorMask & ~kAllChannels) | kAlpha;
-        agl::record::Apply(m_Holder, state);
+        agl::record::Apply(state, m_Holder);
         const agl::ShaderProgramVariations& variations = *m_Shadows.pStoredMapProgram->pVariations;
         const bool hasOption = (m_Shadows.flags & LocalManagerFlag::kStoredMapOption) != 0;
         const s32 variation = static_cast<s32>((hasOption ? variations.GetOptionStride(1) : 0u) + m_Shadows.storedMapKind * variations.GetOptionStride(0));
         const agl::ShaderProgram& program = *variations.GetVariation(static_cast<u32>(std::max(variation, 0)));
-        agl::record::BindProgram(m_Holder, program);
+        agl::record::BindProgram(program, m_Holder);
         BindTexture(m_Holder, program, 0, m_Shadows.depthMap.sampler);
         BindTexture(m_Holder, program, 1, GetData(m_Linear));
         BindTexture(m_Holder, program, 2, GetLightTexture());
@@ -365,8 +365,8 @@ private:
         BindCamera(m_Holder, program, 1, m_View);
         BindEnv(m_Holder, program, 2, m_View);
         const agl::VertexArray& vertices = agl::record::GetShapeVertexArrays().screenQuad;
-        agl::record::BindVertexStates(m_Holder, vertices);
-        agl::record::BindVertexBuffers(m_Holder, vertices);
+        agl::record::BindVertexStates(vertices, m_Holder);
+        agl::record::BindVertexBuffers(vertices, m_Holder);
         DrawQuad();
     }
 
@@ -408,7 +408,7 @@ private:
 
     void DrawQuad() {
         const auto& quad = agl::record::GetShapeMeshes().screenQuad;
-        agl::record::DrawIndices(m_Holder, quad, quad.primitive, 1);
+        agl::record::DrawIndices(quad, m_Holder, quad.primitive, 1);
     }
 
     LocalShadowManager& m_Shadows;

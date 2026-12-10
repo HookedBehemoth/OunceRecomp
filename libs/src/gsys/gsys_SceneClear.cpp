@@ -78,7 +78,7 @@ void CopyColor(agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags = 0;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 
     const agl::RenderBuffer& target = GetTargetBuffer(entry);
     const auto& source = entry.preToneBuffer;
@@ -136,8 +136,8 @@ void ClearTargets(const RenderPassConfig& config, agl::DrawHolder& holder, Rende
     const u32 used = usesColors ? kColors | depth : depth;
     const u32 cleared = (!keepsColor && clearsColor ? 1u : 0u) | (clearsSecond ? kSecondCleared : 0u) | depth;
     agl::RenderBuffer& buffer = GetTargetBuffer(entry);
-    agl::record::SetViewport(holder, entry.viewport, buffer);
-    agl::record::SetUpTargets(holder, buffer, entry.viewport, used, cleared, values);
+    agl::record::SetViewport(entry.viewport, holder, buffer);
+    agl::record::SetUpTargets(buffer, holder, entry.viewport, used, cleared, values);
 }
 
 }  // namespace

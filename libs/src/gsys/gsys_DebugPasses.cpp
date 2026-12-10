@@ -115,13 +115,13 @@ void ViewWorkEnd::DrawPicked(agl::DrawHolder& holder, RmViewRecord& view, Render
         buffer.buffer.SetRenderTargetColor(0, &color.Get());
         buffer.buffer.SetRenderTargetDepth(&depth.Get());
         buffer.SetSize(agl::record::GetSize(color.Get()));
-        agl::record::BeginTargets(holder, buffer.buffer, 0);
+        agl::record::BeginTargets(buffer.buffer, holder, 0);
         DrawPassKey(view, holder, call);
         agl::record::PopTarget(holder);
         void* pTexture = &texture;
         agl::record::FreeTexture(pTexture);
     }
-    agl::record::BeginTargets(holder, *pBuffer, 0);
+    agl::record::BeginTargets(*pBuffer, holder, 0);
 }
 
 }  // namespace gsys

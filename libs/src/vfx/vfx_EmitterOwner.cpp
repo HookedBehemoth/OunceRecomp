@@ -446,7 +446,7 @@ bool EmitterOwner::InitValues(const EmitterOwnerInitInfo& info, LinearAllocator&
     isInPool = 1;
     void* pPool = heap.GetMemoryPool();
     const u32 poolType = heap.GetMemoryPoolType();
-    buffer.Init(pDevice, pPool, poolType, bufferPoolOffset, attributes.size, 1, OwnerBufferUsage, name);
+    buffer.Init(pDevice, pPool, poolType, bufferPoolOffset, attributes.size, 1, OwnerBufferUsage);
     return true;
 }
 

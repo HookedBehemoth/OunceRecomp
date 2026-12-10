@@ -58,17 +58,17 @@ void SceneDispatchSource::DrawWaterDepth(agl::DrawHolder& holder, u32 viewSlot, 
     agl::record::LocalBuffer local;
     local.SetSize(agl::record::GetSize(target.Get()));
     local.buffer.SetRenderTargetDepth(&target.Get());
-    agl::record::SetViewport(holder, local.viewport, local.buffer);
+    agl::record::SetViewport(local.viewport, holder, local.buffer);
     agl::DrawState state;
     agl::record::Initialize(state);
     state.depthTest = 1;
     state.depthWrite = 1;
     state.colorMask &= ~kAllChannels;
     state.flags &= ~1u;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
     agl::RenderBufferClearValues values;
     values.depth = 1.0f;
-    agl::record::SetUpTargets(holder, local.buffer, local.viewport, kTarget_Depth, kTarget_Depth, values);
+    agl::record::SetUpTargets(local.buffer, holder, local.viewport, kTarget_Depth, kTarget_Depth, values);
     DrawItems(holder, view, "FogPrePass::OpaWaterDepth", kQueue_Opaque, kItem_OpaqueWater, 0);
     DrawItems(holder, view, "FogPrePass::XluWaterDepth", kQueue_Translucent, kItem_TranslucentWater, 0);
     agl::record::PopTarget(holder);
@@ -102,15 +102,15 @@ void SceneDispatchSource::DrawHalfDepth(agl::DrawHolder& holder, u32 viewSlot, R
 
     agl::record::LocalBuffer local;   // (its viewport alone)
     local.SetSize({buffer.GetVirtualWidth(), buffer.GetVirtualHeight()});
-    agl::record::SetViewport(holder, local.viewport, buffer);
+    agl::record::SetViewport(local.viewport, holder, buffer);
     const bool hasMemory = texture.memory.pPool != nullptr;
-    agl::record::BeginTargets(holder, buffer, 0);
+    agl::record::BeginTargets(buffer, holder, 0);
     // (the game has no barriers here: its copies run in order)
     CopyTexture(holder, reinterpret_cast<const agl::DynamicTexture&>(reducedDepth), texture, 0, 0, kDrawnThenRead);
     agl::record::PopTarget(holder);
     if (hasMemory) scene::Barrier(holder, kDepthThenTextures);
 
-    agl::record::BeginTargets(holder, buffer, 0);
+    agl::record::BeginTargets(buffer, holder, 0);
     DrawItems(holder, view, "FogPrePass::HalfDepthOpaWater", kQueue_Opaque, kItem_OpaqueWater, kViewIndex);
     DrawItems(holder, view, "FogPrePass::HalfDepthXluWater", kQueue_Translucent, kItem_TranslucentWater, kViewIndex);
     if (view.pQueues != nullptr) {
@@ -167,11 +167,11 @@ void SceneDispatchSource::DrawWaterFog(agl::DrawHolder& holder, u32 viewSlot, Rm
 
     agl::record::LocalBuffer local;   // (its viewport alone)
     local.SetSize({buffer.GetVirtualWidth(), buffer.GetVirtualHeight()});
-    agl::record::SetViewport(holder, local.viewport, buffer);
+    agl::record::SetViewport(local.viewport, holder, buffer);
     agl::RenderBufferClearValues values;
     for (auto& color : values.colors) std::copy_n(clearColor, 4, color);
     values.depth = 1.0f;
-    agl::record::SetUpTargets(holder, buffer, local.viewport, kBothColors, kBothColors, values);
+    agl::record::SetUpTargets(buffer, holder, local.viewport, kBothColors, kBothColors, values);
     drawEffects(VfxDrawMethod_SkyCloud);
     if (pFluid != nullptr) {
         // With the half depth there is, the fluid is drawn against it
@@ -179,14 +179,14 @@ void SceneDispatchSource::DrawWaterFog(agl::DrawHolder& holder, u32 viewSlot, Rm
         if (pHalfDepth != nullptr) {
             agl::record::PopTarget(holder);
             agl::record::SetTargetTexture(depthTarget, agl::record::GetShown(*pHalfDepth));
-            agl::record::SetUpTargets(holder, buffer, local.viewport, 0, 0, values);
+            agl::record::SetUpTargets(buffer, holder, local.viewport, 0, 0, values);
         }
         DrawFluidFog(*pFluid, holder, view);
         FreeFluidDepth(*pFluid, view.viewSlot);
         if (pHalfDepth != nullptr) {
             agl::record::PopTarget(holder);
             agl::record::SetTargetTexture(depthTarget, reducedDepth);
-            agl::record::SetUpTargets(holder, buffer, local.viewport, 0, 0, values);
+            agl::record::SetUpTargets(buffer, holder, local.viewport, 0, 0, values);
         }
     }
     drawEffects(VfxDrawMethod_MidFogHalf);

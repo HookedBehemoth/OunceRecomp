@@ -122,7 +122,7 @@ void ConstantMemory::Init(void* pHeap, const Sizes& sizes) {
     pool.Init(pDevice, {.flags = kPoolFlags, .size = static_cast<u32>(poolSize), .pMemory = allocate(poolSize, kPoolAlignment), .largeSize = poolSize});
     for (u32 i = 0; i < FrameCount; ++i) {
         nn::gfx::Buffer& buffer = buffers[i];
-        buffer.Init(pDevice, sizes.frame, pool.GetHandle(), static_cast<s64>(sizes.frame * i));
+        buffer.Init(pDevice, {.size = static_cast<u32>(sizes.frame)}, &pool, static_cast<s64>(sizes.frame * i));
         ConstantRing& ring = rings[i];
         ring.pBuffer = &buffer;
         ring.address = nn::gfx::GpuAddress(buffer.GetGpuAddress());

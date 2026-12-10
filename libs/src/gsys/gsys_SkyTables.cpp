@@ -19,10 +19,10 @@ constexpr u32 kColorMaskRgb = 7;
 
 void DrawScreenQuad(agl::DrawHolder& holder) {
     const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
-    agl::record::BindVertexStates(holder, quad);
-    agl::record::BindVertexBuffers(holder, quad);
+    agl::record::BindVertexStates(quad, holder);
+    agl::record::BindVertexBuffers(quad, holder);
     const auto& mesh = agl::record::GetShapeMeshes().screenQuad;
-    agl::record::DrawIndices(holder, mesh, mesh.primitive, 1);
+    agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 
 /// Draws into one of the view's textures (f_802a41f0 and what follows it)
@@ -41,12 +41,12 @@ public:
         buffer.SetVirtualSize(width, height);
         buffer.SetPhysicalArea(0.0f, 0.0f, width, height);
         const agl::Viewport viewport = agl::record::MakeViewport(width, height);
-        agl::record::SetViewport(holder, viewport, buffer);
+        agl::record::SetViewport(viewport, holder, buffer);
         agl::TargetData& target = view.GetTarget();
         target.Show(texture, 0, 0);
         buffer.SetRenderTargetColor(0, &target);
         view.usedTargets |= 1;
-        agl::record::BeginTargets(holder, buffer, kAllTargets);
+        agl::record::BeginTargets(buffer, holder, kAllTargets);
     }
     ~TableTarget() {
         constexpr u32 kTargetsThenTextures = nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture;
@@ -71,14 +71,14 @@ void ApplyState(agl::DrawHolder& holder, u32 colorMask) {
     state.depthWrite = 0;
     state.flags &= ~1u;
     if (colorMask != kColorMaskAll) state.colorMask = (state.colorMask & ~kColorMaskAll) | colorMask;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 }
 
 void BindBlocks(agl::DrawHolder& holder, const agl::ShaderProgram& program, RmSkyGround& sky, EnvSkyFogSettings& view) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, sky.GetDimsBlock(), program.GetUniformBlockLocation(0), 0);
+    agl::record::BindBlock(sky.GetDimsBlock(), holder, program.GetUniformBlockLocation(0), 0);
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, view.GetAtmosphereBlock(), program.GetUniformBlockLocation(1), 0);
+    agl::record::BindBlock(view.GetAtmosphereBlock(), holder, program.GetUniformBlockLocation(1), 0);
 }
 
 agl::TextureSampler& AsSampler(agl::TextureSamplerData& sampler) { return sampler; }
@@ -114,26 +114,26 @@ void DrawSkyTables(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot) {
     {
         const TableTarget target(holder, view, view.table);
         const agl::ShaderProgram& program = GetSkyProgram(sky);
-        agl::record::BindProgram(holder, program);
+        agl::record::BindProgram(program, holder);
         BindBlocks(holder, program, sky, view);
-        agl::record::BindTexture(holder, program, kTexture_Transmittance, AsSampler(sky.GetTexture330()));
+        agl::record::BindTexture(program, holder, kTexture_Transmittance, AsSampler(sky.GetTexture330()));
         DrawScreenQuad(holder);
     }
     if ((sky.flags & RmSkyGround::Flag_MoreTables) != 0) {
         {
             const TableTarget target(holder, view, view.GetTableB());
             const agl::ShaderProgram& program = *sky.GetProgram(RmSkyGround::Program_TableB).pVariations->pDefault;
-            agl::record::BindProgram(holder, program);
+            agl::record::BindProgram(program, holder);
             BindBlocks(holder, program, sky, view);
-            agl::record::BindTexture(holder, program, kTexture_Unk428, AsSampler(sky.GetTexture428()));
-            agl::record::BindTexture(holder, program, kTexture_Unk238, AsSampler(sky.GetTexture238()));
+            agl::record::BindTexture(program, holder, kTexture_Unk428, AsSampler(sky.GetTexture428()));
+            agl::record::BindTexture(program, holder, kTexture_Unk238, AsSampler(sky.GetTexture238()));
             DrawScreenQuad(holder);
         }
         const TableTarget target(holder, view, view.GetTableC());
         const agl::ShaderProgram& program = *sky.GetProgram(RmSkyGround::Program_TableC).pVariations->pDefault;
-        agl::record::BindProgram(holder, program);
+        agl::record::BindProgram(program, holder);
         BindBlocks(holder, program, sky, view);
-        agl::record::BindTexture(holder, program, kTexture_Unk238, AsSampler(sky.GetTexture238()));
+        agl::record::BindTexture(program, holder, kTexture_Unk238, AsSampler(sky.GetTexture238()));
         DrawScreenQuad(holder);
     }
     if ((sky.flags & RmSkyGround::Flag_FillTables) == 0) return;

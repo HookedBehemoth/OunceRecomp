@@ -140,28 +140,28 @@ bool SamplerDesc::IsSame(const SamplerDesc& other) const {
            std::equal(borderColor, borderColor + 4, other.borderColor);
 }
 
-s32 RegisterSampler(RenderManager& manager, const SamplerDesc& desc, const char* pName) {
+u16 RegisterSampler(RenderManager& manager, const SamplerDesc& desc, const char* pName) {
     const u16 hash = desc.GetHash();
     const Lock lock(manager.samplerMutex);
     if ((manager.clearFlags & RenderManager::ClearFlag_ShareSamplers) != 0) {
         const s32 id = ShareSampler(manager, desc, hash);
-        if (id != kNoSampler) return id;
+        if (id != kNoSampler) return static_cast<u16>(id);
     }
     // From the place after the last one, and then from the beginning
     const u16 last = manager.samplerCursor;
     manager.samplerCursor++;
     while (manager.samplerCursor < manager.samplerCount) {
         const s32 id = RegisterSamplerAt(manager, manager.samplerCursor, desc, hash, pName);
-        if (id != kNoSampler) return id;
+        if (id != kNoSampler) return static_cast<u16>(id);
         manager.samplerCursor++;
     }
     manager.samplerCursor = 0;
     while (manager.samplerCursor < last) {
         const s32 id = RegisterSamplerAt(manager, manager.samplerCursor, desc, hash, pName);
-        if (id != kNoSampler) return id;
+        if (id != kNoSampler) return static_cast<u16>(id);
         manager.samplerCursor++;
     }
-    return kNoSampler;
+    return static_cast<u16>(kNoSampler);
 }
 
 void ReleaseSampler(s16& samplerId) {
@@ -197,8 +197,8 @@ void TextureSamplerData::Update(u32 bits) {
     }
 }
 
-bool TextureSamplerData::Refresh() {
-    return UpdateDirty(dirty, [&](u32 bits) { Update(bits); });
+bool TextureSamplerData::Refresh(u32& dirtyWord, TextureSamplerData& sampler) {
+    return UpdateDirty(dirtyWord, [&](u32 bits) { sampler.Update(bits); });
 }
 
 u64 TextureSamplerData::GetHandle() const {
@@ -237,6 +237,11 @@ void TextureSamplerData::InitializeState() {
     samplerId = NoSampler;
 }
 
+void TextureSamplerData::Initialize(const TextureData& texture) {
+    InitializeState();
+    Show(texture);
+}
+
 void TextureSamplerData::Show(const TextureData& texture) {
     TextureData::Show(texture);
     dirty |= Dirty_Texture;
@@ -262,6 +267,11 @@ void TextureImage::Show(const TextureData& texture, u32 newLevel, u32 newLayer) 
         dirty |= Dirty_Level;
         level = static_cast<u8>(newLevel);
     }
+}
+
+void TargetData::InitializeColor(const TextureData& newTexture, u32 newLevel, u32 newLayer) {
+    Initialize(engine::pColorTargetVirtuals + kVirtualTableHeader, newLevel, newLayer);
+    Show(newTexture, newLevel, newLayer);
 }
 
 void TargetData::Initialize(const void* pNewVirtuals, u32 newLevel, u32 newLayer) {
@@ -330,7 +340,7 @@ void RenderTarget::TellTextureChanged() {
     }
 }
 
-bool BindImage(DrawHolder& holder, TextureImage& image, u32 location, s32 firstSlot) {
+bool BindImage(TextureImage& image, DrawHolder& holder, u32 location, s32 firstSlot) {
     if (location == LocationWord::kNone) return false;
     UpdateDirty(image.dirty, [&](u32) {
         const DynamicTextureShape& shape = image.shape;

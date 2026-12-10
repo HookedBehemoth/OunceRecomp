@@ -188,15 +188,15 @@ private:
     void DrawShape(const agl::ShaderProgram& program, const Block& block, u64 size, bool isSphere) const {
         const agl::UniformBlock& uniforms = agl::GetUniformRing().Allocate(&block, size);
         agl::record::ResolveProgram(program.state.lock, program);
-        agl::record::BindBlock(m_Holder, uniforms, program.GetUniformBlockLocation(1), 0);
+        agl::record::BindBlock(uniforms, m_Holder, program.GetUniformBlockLocation(1), 0);
         // (the members' names are guesses: a sphere, and a rectangle)
         const agl::PrimitiveShapeVertexArrays& arrays = agl::record::GetShapeVertexArrays();
         const agl::PrimitiveShapeMeshes& meshes = agl::record::GetShapeMeshes();
         const agl::VertexArray& array = isSphere ? arrays.unk968 : arrays.unkf08;
         const auto& indices = isSphere ? meshes.spheres[2].triangles : meshes.sphere;
-        agl::record::BindVertexStates(m_Holder, array);
-        agl::record::BindVertexBuffers(m_Holder, array);
-        agl::record::DrawIndices(m_Holder, indices, indices.primitive, 1);
+        agl::record::BindVertexStates(array, m_Holder);
+        agl::record::BindVertexBuffers(array, m_Holder);
+        agl::record::DrawIndices(indices, m_Holder, indices.primitive, 1);
     }
 
     agl::DrawHolder& m_Holder;
@@ -241,16 +241,16 @@ void BakeLightDraw::Draw(agl::DrawHolder& holder, const Views& views, u32 viewIn
     agl::record::Initialize(state);
     state.depthTest = 1;
     state.depthWrite = 0;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 
     const auto drawAll = [&](u8 kind, const auto& list, u32 variation) {
         if ((kinds & kind) == 0 || list.count < 1) return;
         const agl::ShaderProgram& program = *pProgram->pVariations->GetVariation(variation);
-        agl::record::BindProgram(holder, program);
+        agl::record::BindProgram(program, holder);
         agl::ViewCamera& camera = views.pViews[viewIndex < views.count ? viewIndex : 0];
         camera.flags46a |= agl::ViewCamera::Flag46a_Started;
         agl::record::ResolveProgram(program.state.lock, program);
-        agl::record::BindBlock(holder, camera.viewBlock, program.GetUniformBlockLocation(0), 0);
+        agl::record::BindBlock(camera.viewBlock, holder, program.GetUniformBlockLocation(0), 0);
         for (s32 i = 0; i < list.count; i++) drawing.Draw(list.pItems[i], program);
     };
     drawAll(Kind_Points, pLists->points, 0);

@@ -12,13 +12,13 @@ void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, DrawHolder& holder)
     constexpr u32 kGroupSize = 0x60;
     const auto bindStorage = [&](const ShaderProgram& program, Storage slot, const UniformBlock& block) {
         record::ResolveProgram(program.state.lock, program);
-        record::BindBlock(holder, block, program.GetStorageBlockLocation(slot), 0);
+        record::BindBlock(block, holder, program.GetStorageBlockLocation(slot), 0);
     };
 
     // The temp block's clear
     const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::ViewFrustumCluster).pVariations;
     const ShaderProgram& clear = *variations.pDefault;
-    record::BindProgram(holder, clear);
+    record::BindProgram(clear, holder);
     bindStorage(clear, Storage_Temp, cluster.tempBlock);
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     cmd.Dispatch(1, 1, 1);
@@ -30,9 +30,9 @@ void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, DrawHolder& holder)
     const bool hasOcclusion = (cluster.flags & ViewFrustumClusterFlag::kNoOcclusion) == 0 && pOcclusion != nullptr;
     const u32 variation = hasOcclusion ? 1u : 0u;
     const ShaderProgram& program = variations.pPrograms[variation < variations.count ? variation : 0u];
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     record::ResolveProgram(program.state.lock, program);
-    record::BindBlock(holder, cluster.headerBlock, program.GetUniformBlockLocation(0), 0);
+    record::BindBlock(cluster.headerBlock, holder, program.GetUniformBlockLocation(0), 0);
     bindStorage(program, Storage_Data, *cluster.pClusterData);
     bindStorage(program, Storage_Bounding, *cluster.pBoundingData);
     bindStorage(program, Storage_Index, cluster.indexBlock);
@@ -43,7 +43,7 @@ void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, DrawHolder& holder)
 
     ShaderStorageBlock::BarrierOption option;
     option.flags = ShaderStorageBlock::BarrierFlag_Shader;
-    record::Barrier(holder, *cluster.pClusterData, option);
+    record::Barrier(*cluster.pClusterData, holder, option);
 }
 
 }  // namespace agl

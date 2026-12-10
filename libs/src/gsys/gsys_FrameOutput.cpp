@@ -20,10 +20,10 @@ constexpr u32 kAlpha = 8;
 
 void DrawScreenQuad(agl::DrawHolder& holder) {
     const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
-    agl::record::BindVertexStates(holder, quad);
-    agl::record::BindVertexBuffers(holder, quad);
+    agl::record::BindVertexStates(quad, holder);
+    agl::record::BindVertexBuffers(quad, holder);
     const auto& mesh = agl::record::GetShapeMeshes().screenQuad;
-    agl::record::DrawIndices(holder, mesh, mesh.primitive, 1);
+    agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 
 /// The texture on the whole target, with a bound program (draw_fullscreen_quad)
@@ -35,7 +35,7 @@ void DrawWholeTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program
     const auto height = static_cast<f32>(std::max<u32>(sampler.shape.height, least));
     const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
     agl::record::SetConstant(holder, program, kConstant_Size, size, sizeof size);
-    agl::record::BindTexture(holder, program, 0, sampler);
+    agl::record::BindTexture(program, holder, 0, sampler);
     DrawScreenQuad(holder);
 }
 
@@ -102,7 +102,7 @@ void FrameOutput::Draw(const FrameOutputState& state) {
         if (!isDone) {
             if (state.needsBarrier) {
                 const auto& color = m_View.pViewport->GetRenderTargetColor(0)->GetTexture();
-                agl::record::Barrier(m_Holder, *static_cast<const agl::TextureData*>(color),
+                agl::record::Barrier(*static_cast<const agl::TextureData*>(color), m_Holder,
                                      {nn::gfx::BarrierBit_OrderFragments});
             }
             Copy();
@@ -148,19 +148,19 @@ void FrameOutput::Copy() {
     constexpr u32 kAsked = RenderPassConfigEntry::Flag_ToneMappedTarget | RenderPassConfigEntry::Flag_LinearDepth;
     constexpr u32 kVariation_Gamma = 2;
     if ((m_Entry.flags & kAsked) != kAsked) return;
-    agl::record::SetViewport(m_Holder, m_Entry.preToneViewport, m_Target);
-    agl::record::BeginTargets(m_Holder, m_Target, 0);
+    agl::record::SetViewport(m_Entry.preToneViewport, m_Holder, m_Target);
+    agl::record::BeginTargets(m_Target, m_Holder, 0);
 
     const agl::ShaderProgramVariations& programs = *static_cast<SystemPrograms*>(hr_pSystemPrograms)->pList->pOutput;
     const bool hasGamma = (m_Entry.flags & RenderPassConfigEntry::Flag_GammaCopy) != 0;
     const agl::ShaderProgram& program = *programs.GetVariation(hasGamma ? programs.pOptions[0].stride * kVariation_Gamma : 0u);
     agl::DrawState state = MakePlainState();
     state.flags = 0;
-    agl::record::Apply(m_Holder, state);
-    agl::record::BindProgram(m_Holder, program);
-    agl::record::BindTexture(m_Holder, program, 0, GetColor());
+    agl::record::Apply(state, m_Holder);
+    agl::record::BindProgram(program, m_Holder);
+    agl::record::BindTexture(program, m_Holder, 0, GetColor());
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(m_Holder, m_Entry.halfColorBlock, program.GetUniformBlockLocation(0), 0);
+    agl::record::BindBlock(m_Entry.halfColorBlock, m_Holder, program.GetUniformBlockLocation(0), 0);
     DrawScreenQuad(m_Holder);
     agl::record::PopTarget(m_Holder);
 }
@@ -179,23 +179,23 @@ void FrameOutput::DrawDepthAsAlpha() {
     constexpr f32 kColor[4] = {1.0f, 0.0f, 0.0f, 1.0f};
     agl::DrawState state = MakePlainState();
     state.colorMask |= kNoColor;
-    agl::record::Apply(m_Holder, state);
-    agl::record::BeginView(m_Holder, m_View.pViewport, m_View.pViewport528,
+    agl::record::Apply(state, m_Holder);
+    agl::record::BeginView(m_View.pViewport, m_Holder, m_View.pViewport528,
                            (m_View.pCameras->flags46a & agl::ViewCamera::Flag46a_ProjectionSign) != 0);
     const agl::ShaderProgram& copy = *agl::record::GetSystemProgram(agl::SystemShaderProgram::DepthMask).pVariations->pPrograms;
-    agl::record::BindProgram(m_Holder, copy);
+    agl::record::BindProgram(copy, m_Holder);
     DrawWholeTexture(m_Holder, copy, agl::DepthBufferDraw::Get(m_Entry.depthBuffer).levels[0].kinds[agl::DepthLevel::Raw].samplers[1]);
     if (m_View.pViewport != nullptr) agl::record::PopTarget(m_Holder);
     if (HasFilter()) {
         DrawFilter(*m_View.pViewport, *m_View.pViewport528);
     }
 
-    agl::record::SetViewport(m_Holder, m_Entry.preToneViewport, m_Target);
-    agl::record::BeginTargets(m_Holder, m_Target, 0);
+    agl::record::SetViewport(m_Entry.preToneViewport, m_Holder, m_Target);
+    agl::record::BeginTargets(m_Target, m_Holder, 0);
     state.colorMask = (state.colorMask & ~kNoColor) | kAlpha;
-    agl::record::Apply(m_Holder, state);
+    agl::record::Apply(state, m_Holder);
     const agl::ShaderProgram& fill = *agl::record::GetSystemProgram(agl::SystemShaderProgram::Luminance).pVariations->pPrograms;
-    agl::record::BindProgram(m_Holder, fill);
+    agl::record::BindProgram(fill, m_Holder);
     agl::record::SetConstant(m_Holder, fill, kConstant_Color, kColor, sizeof kColor);
     DrawWholeTexture(m_Holder, fill, GetColor());
     agl::record::PopTarget(m_Holder);
@@ -256,14 +256,14 @@ void FrameOutput::KeepForTurn() {
     turn.buffer.SetVirtualSize(width, height);
 
     const agl::Viewport viewport = agl::record::MakeViewport(turn.buffer);
-    agl::record::SetViewport(m_Holder, viewport, turn.buffer);
-    agl::record::BeginTargets(m_Holder, turn.buffer, 1);
-    agl::record::Apply(m_Holder, MakePlainState());
+    agl::record::SetViewport(viewport, m_Holder, turn.buffer);
+    agl::record::BeginTargets(turn.buffer, m_Holder, 1);
+    agl::record::Apply(MakePlainState(), m_Holder);
     const f32 scale[2] = {width / areaWidth, height / areaHeight};
     const f32 position[2] = {kHalf - (kHalf - x / areaWidth) / scale[0], -(kHalf - (kHalf - y / areaHeight) / scale[1])};
     constexpr f32 kZero[2] = {};
     const agl::ShaderProgram& program = agl::record::GetSystemProgram(agl::SystemShaderProgram::TextureTexcoord);
-    agl::record::BindProgram(m_Holder, program);
+    agl::record::BindProgram(program, m_Holder);
     agl::record::SetConstant(m_Holder, program, Constant_Scale, scale, sizeof scale);
     agl::record::SetConstant(m_Holder, program, Constant_Unk6, kZero, sizeof kZero[0]);
     agl::record::SetConstant(m_Holder, program, Constant_Position, position, sizeof position);

@@ -460,11 +460,11 @@ bool StripeARenderer::OnStart(RendererStartInfo& info) {
     u8* pVertexMemory = allocate(vertexSize, bufferCount);
     if (pVertexMemory == nullptr) return false;
     vertices.Init(pDevice, pPool, poolType, info.gpuOffset + (pVertexMemory - info.pGpuMemory), vertexSize, bufferCount,
-                  kUsage, "StripeVertexBuffer");
+                  kUsage);
     u8* pBlockMemory = allocate(0x10, 2);
     if (pBlockMemory == nullptr) return false;
     drawBlocks.Init(pDevice, pPool, poolType, info.gpuOffset + (pBlockMemory - info.pGpuMemory), 0x10,
-                    info.pSystem->GetBufferCount(), kUsage, "StripeVertexBuffer");
+                    info.pSystem->GetBufferCount(), kUsage);
     if (!drawBlocks.IsValid()) return false;
     drawBlocks.GetBuffer().InvalidateMappedRange(0, drawBlocks.GetTotalSize());
     *reinterpret_cast<u32*>(drawBlocks.Map(0)) = 0;
@@ -700,7 +700,7 @@ bool StartParticleStripes(R& renderer, RendererStartInfo& info, std::string_view
                                                                 GetGpuBufferAlignment(pDevice, kUsage)));
     if (pMemory == nullptr) return false;
     renderer.vertices.Init(pDevice, context.pGpuHeap->GetMemoryPool(), context.pGpuHeap->GetMemoryPoolType(),
-                           info.gpuOffset + (pMemory - info.pGpuMemory), size, bufferCount, kUsage, bufferName);
+                           info.gpuOffset + (pMemory - info.pGpuMemory), size, bufferCount, kUsage);
     if (!renderer.vertices.IsValid() || renderer.vertices.Map(0) == nullptr) return false;
     renderer.vertices.Release();
 

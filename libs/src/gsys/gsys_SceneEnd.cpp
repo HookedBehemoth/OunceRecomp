@@ -69,11 +69,11 @@ void FreeDrawnLights(LocalShadowManager& shadows) {
 
 void DrawQuad(agl::DrawHolder& holder) {
     const auto& arrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
-    agl::record::BindVertexStates(holder, arrays);
-    agl::record::BindVertexBuffers(holder, arrays);
+    agl::record::BindVertexStates(arrays, holder);
+    agl::record::BindVertexBuffers(arrays, holder);
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& quad = meshes.screenQuad;
-    agl::record::DrawIndices(holder, quad, quad.primitive, 1);
+    agl::record::DrawIndices(quad, holder, quad.primitive, 1);
 }
 
 }  // namespace
@@ -91,22 +91,22 @@ void ColorCopyPass::CellDraw::Draw(agl::DrawHolder& holder, u32 viewSlot, const 
     state.depthWrite = 1;
     state.depthFunc = kDepthFunc;
     state.flags &= ~1u;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 
     const agl::ShaderProgram& program = *pProgram->pVariations->GetVariation(isSecondProgram != 0 ? 1u : 0u);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     RenderViewCamera& camera = *view.pCameras;
     camera.flags46a |= RenderViewCamera::Flag46a_Started;
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, camera.viewBlock, program.GetUniformBlockLocation(0), 0);
+    agl::record::BindBlock(camera.viewBlock, holder, program.GetUniformBlockLocation(0), 0);
     const f32 values[4] = {pPost->distance - offset, scale, limit, 0.0f};
     agl::UniformBlock& block = agl::GetUniformRing().Allocate(values, sizeof values);
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(1), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(1), 0);
     agl::record::ResolveProgram(program.state.lock, program);
     const auto& grid = reinterpret_cast<const agl::record::DepthGridBlocks&>(depth);
-    agl::record::BindBlock(holder, grid.views[depth.currentSlot].block, program.GetStorageBlockLocation(0), 0);
-    agl::record::BindTexture(holder, program, 0,
+    agl::record::BindBlock(grid.views[depth.currentSlot].block, holder, program.GetStorageBlockLocation(0), 0);
+    agl::record::BindTexture(program, holder, 0,
                              *static_cast<agl::TextureSampler*>(const_cast<void*>(view.pTextures[kTexture_Cells])));
     const u32 cells = depth.gridX * depth.gridY;
     if (cells != 0) {
@@ -148,8 +148,8 @@ void ColorCopyPass::EndTargets::Draw(agl::DrawHolder& holder, u32 viewSlot, cons
         agl::record::LocalBuffer buffer;
         buffer.buffer.SetRenderTargetColor(0, &target.Get());
         buffer.SetSize(small);
-        agl::record::BeginTargets(holder, buffer.buffer, 0);
-        agl::record::SetViewport(holder, buffer.viewport, buffer.buffer);
+        agl::record::BeginTargets(buffer.buffer, holder, 0);
+        agl::record::SetViewport(buffer.viewport, holder, buffer.buffer);
 
         view.block.FlipCopy();
         const f32 values[12] = {size.width,
@@ -181,11 +181,11 @@ void ColorCopyPass::EndTargets::Draw(agl::DrawHolder& holder, u32 viewSlot, cons
         state.depthWrite = 0;
         state.unk02 = 0;
         state.flags &= ~1u;
-        agl::record::Apply(holder, state);
-        agl::record::BindProgram(holder, *pProgram);
+        agl::record::Apply(state, holder);
+        agl::record::BindProgram(*pProgram, holder);
         agl::record::ResolveProgram(pProgram->state.lock, *pProgram);
-        agl::record::BindBlock(holder, view.block, pProgram->GetUniformBlockLocation(0), 0);
-        agl::record::BindTexture(holder, *pProgram, 0, sampler.Get());
+        agl::record::BindBlock(view.block, holder, pProgram->GetUniformBlockLocation(0), 0);
+        agl::record::BindTexture(*pProgram, holder, 0, sampler.Get());
         DrawQuad(holder);
         agl::record::PopTarget(holder);
         if (texture.memory.pPool != nullptr) Barrier(holder, kTargetBarrier);
@@ -313,9 +313,9 @@ void ColorCopyPass::DrawEndSecond(const ColorCopyEvent& event) {
     state.depthFunc = kDepthFunc;
     state.flags &= ~1u;
     state.colorMask = (state.colorMask & ~kTarget0) | kAlpha;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
     const agl::ShaderProgram& program = *agl::record::GetSystemProgram(agl::SystemShaderProgram::ClearQuad).pVariations->pDefault;
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     const f32 color[4] = {0.0f, 0.0f, 0.0f, 1.0f - fade};
     agl::record::SetConstant(holder, program, kConstant_Color, color, sizeof color);
     const f32 one = 1.0f;

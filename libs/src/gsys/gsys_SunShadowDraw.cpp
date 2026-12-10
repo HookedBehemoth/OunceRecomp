@@ -56,11 +56,11 @@ void SetTexture(agl::RenderTargetDepth& target, const ShadowViewSource& source) 
 }  // namespace
 
 void SetShadowViewport(const ShadowViewport& viewport, agl::JobHolder* pHolder, void* pPassTarget) {
-    agl::record::SetViewport(Draw(pHolder), MakeViewport(viewport), Buffer(pPassTarget));
+    agl::record::SetViewport(MakeViewport(viewport), Draw(pHolder), Buffer(pPassTarget));
 }
 
 void SetShadowScissor(const ShadowViewport& scissor, agl::JobHolder* pHolder, void* pPassTarget) {
-    agl::record::SetScissor(Draw(pHolder), MakeViewport(scissor), Buffer(pPassTarget));
+    agl::record::SetScissor(MakeViewport(scissor), Draw(pHolder), Buffer(pPassTarget));
 }
 
 void SetupShadowRenderTarget(void* pPassTarget, agl::JobHolder* pHolder, const ShadowViewport& viewport, u32 targetFlags,
@@ -72,7 +72,7 @@ void SetupShadowRenderTarget(void* pPassTarget, agl::JobHolder* pHolder, const S
         for (f32& channel : color) channel = *pValue++;
     }
     values.depth = *pValue;
-    agl::record::SetUpTargets(Draw(pHolder), Buffer(pPassTarget), view, targetFlags, clearFlags, values);
+    agl::record::SetUpTargets(Buffer(pPassTarget), Draw(pHolder), view, targetFlags, clearFlags, values);
 }
 
 void FreeShadowBlock(void* pBlock) { FreeTexture(pBlock); }

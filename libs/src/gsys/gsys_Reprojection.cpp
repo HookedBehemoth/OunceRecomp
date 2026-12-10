@@ -103,9 +103,9 @@ void ColorCopyPass::SampledViews::DrawFirst(agl::DrawHolder& holder, u32 viewSlo
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags &= ~1u;
-    agl::record::Apply(holder, state);
-    agl::record::SetViewport(holder, buffer.viewport, buffer.buffer);
-    agl::record::BeginTargets(holder, buffer.buffer, 0);
+    agl::record::Apply(state, holder);
+    agl::record::SetViewport(buffer.viewport, holder, buffer.buffer);
+    agl::record::BeginTargets(buffer.buffer, holder, 0);
     const agl::record::Size size = agl::record::GetSize(target.Get());
     const agl::record::Size sourceSize = GetSize(pSource->shape);
     const f32 scale[2] = {size.width / sourceSize.width, size.height / sourceSize.height};

@@ -977,7 +977,7 @@ void DrawStubItem(const void* pModel, u16 kind, JobContext& ctx) {
         ctx.blend[0][1] = kOne;
         ctx.blend[0][2] = isBlend ? kOneMinusSrcAlpha : kOne;
         ctx.blend[0][3] = 1;
-        agl::record::Apply(*ctx.job, reinterpret_cast<const agl::DrawState&>(ctx.depthTest));
+        agl::record::Apply(reinterpret_cast<const agl::DrawState&>(ctx.depthTest), *ctx.job);
         return;
     }
     if (IsOfKind<EmptyStubModelA>(pModel) || IsOfKind<EmptyStubModelB>(pModel) || IsOfKind<EmptyStubModelC>(pModel) ||

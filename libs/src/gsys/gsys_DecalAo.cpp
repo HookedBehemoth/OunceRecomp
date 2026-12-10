@@ -19,7 +19,7 @@ constexpr u32 kTargetWrites = 2;
 constexpr u32 kKeep = 1;   // BeginTargets' flag (meaning U)
 
 void WaitForTexture(agl::DrawHolder& holder, const agl::TextureData& texture) {
-    agl::record::Barrier(holder, texture, {kTargetWrites});
+    agl::record::Barrier(texture, holder, {kTargetWrites});
 }
 
 agl::DynamicTextureDesc MakeDesc(const char* pName, agl::TextureFormat format, u32 size) {
@@ -53,16 +53,16 @@ public:
         state.depthWrite = 0;
         state.flags &= ~agl::DrawState::Flag_BlendTarget0;
         state.colorMask |= nn::gfx::ChannelMask_Rgba;
-        agl::record::Apply(m_Holder, state);
-        agl::record::BindProgram(m_Holder, program);
+        agl::record::Apply(state, m_Holder);
+        agl::record::BindProgram(program, m_Holder);
         m_Sampler.Bind(m_Holder, program, 0);
         agl::record::ResolveProgram(program.state.lock, program);
-        agl::record::BindBlock(m_Holder, m_Block, program.GetUniformBlockLocation(0), 0);
+        agl::record::BindBlock(m_Block, m_Holder, program.GetUniformBlockLocation(0), 0);
         const agl::VertexArray& shape = agl::record::GetShapeVertexArrays().sphere;
-        agl::record::BindVertexStates(m_Holder, shape);
-        agl::record::BindVertexBuffers(m_Holder, shape);
+        agl::record::BindVertexStates(shape, m_Holder);
+        agl::record::BindVertexBuffers(shape, m_Holder);
         const auto& mesh = agl::record::GetShapeMeshes().sphere;
-        agl::record::DrawIndices(m_Holder, mesh, mesh.primitive, 1);
+        agl::record::DrawIndices(mesh, m_Holder, mesh.primitive, 1);
         End();
     }
 
@@ -80,8 +80,8 @@ public:
 
 private:
     void Begin() {
-        agl::record::BeginTargets(m_Holder, m_Buffer.buffer, kKeep);
-        agl::record::SetViewport(m_Holder, m_Buffer.viewport, m_Buffer.buffer);
+        agl::record::BeginTargets(m_Buffer.buffer, m_Holder, kKeep);
+        agl::record::SetViewport(m_Buffer.viewport, m_Holder, m_Buffer.buffer);
     }
     void End() {
         agl::record::PopTarget(m_Holder);
@@ -130,8 +130,8 @@ void* DecalAo::DrawDepth(agl::DrawHolder& holder, DecalAoItem& item) {
     agl::RenderBufferClearValues values;
     for (auto& color : values.colors) color[3] = 1.0f;
     values.depth = 1.0f;
-    agl::record::SetUpTargets(holder, buffer, viewport, kDepthBit, kDepthBit, values);
-    agl::record::SetViewport(holder, viewport, buffer);
+    agl::record::SetUpTargets(buffer, holder, viewport, kDepthBit, kDepthBit, values);
+    agl::record::SetViewport(viewport, holder, buffer);
     item.BeginDraw();
     item.Draw(holder, buffer, viewport);
     agl::record::PopTarget(holder);
@@ -148,7 +148,7 @@ void DecalAo::DrawLayer(agl::DrawHolder& holder, DecalAoItem& item, void* pDepth
     state.depthTest = 0;
     state.flags &= ~1u;
     state.colorMask = (state.colorMask & ~0xfu) | kColorMaskRgb;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 
     const u32 size = std::max<u32>(texture.shape.width, 1);
     const u32 half = size >> 1;

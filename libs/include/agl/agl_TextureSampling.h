@@ -11,12 +11,12 @@ namespace agl {
 /// From a class's table to its first virtual function
 inline constexpr usize kVirtualTableHeader = 0x10;
 
-/// The sampler's id, a new one when no equal one is registered; -1: none is left (sampler_desc_register)
-s32 RegisterSampler(RenderManager& manager, const SamplerDesc& desc, const char* pName);
+/// The sampler's id, a new one when no equal one is registered; 0xffff: none is left (sampler_desc_register)
+GUEST_REPLACE(sampler_desc_register) u16 RegisterSampler(RenderManager& manager, const SamplerDesc& desc, const char* pName);
 /// The same at one place of the list, when that is not used (f_80ce3570); under the manager's lock
 s32 RegisterSamplerAt(RenderManager& manager, u32 index, const SamplerDesc& desc, u16 hash, const char* pName);
-/// Gives up a sampler's id (f_802a6cc0)
-void ReleaseSampler(s16& samplerId);
+/// Gives up a sampler's id
+GUEST_REPLACE(sampler_release) void ReleaseSampler(s16& samplerId);
 
 /// agl::TextureSampler
 struct TextureSamplerData : TextureData {
@@ -39,14 +39,18 @@ struct TextureSamplerData : TextureData {
 
     /// A sampler's first state, on memory that holds nothing yet
     void InitializeState();
+    /// A new sampler of the texture: its first state, then the texture shown (texture_sampler_init)
+    GUEST_REPLACE(texture_sampler_init) void Initialize(const TextureData& texture);
     /// Samples the texture (texture_sampler_set)
     GUEST_REPLACE(texture_sampler_set) void Show(const TextureData& texture);
     /// Samples the graphics system's black texture, when there is one (texture_sampler_show_default)
     GUEST_REPLACE(texture_sampler_show_default) void ShowDefault();
     /// Registers again what changed (f_802a6d70)
     GUEST_REPLACE(texture_sampler_update) void Update(u32 bits);
-    /// The same when something changed, once among the threads (texture_sampler_refresh)
-    bool Refresh();
+    /// The same when something changed, once among the threads
+    bool Refresh() { return Refresh(dirty, *this); }
+    /// The same with the word of what changed kept apart (texture_sampler_refresh)
+    GUEST_REPLACE(texture_sampler_refresh) static bool Refresh(u32& dirtyWord, TextureSamplerData& sampler);
     bool HasIds() const { return textureId != NoTexture && samplerId != NoSampler; }
     u64 GetHandle() const;
 
@@ -96,7 +100,7 @@ struct TextureImage : TextureData {
 static_assert(NN_OFFSETOF(TextureImage, imageId) == 0xc8);
 
 /// Binds the image at the location's slots, counted from the first slot (texview_mip_chain_register)
-bool BindImage(DrawHolder& holder, TextureImage& image, u32 location, s32 firstSlot);
+GUEST_REPLACE(texview_mip_chain_register) bool BindImage(TextureImage& image, DrawHolder& holder, u32 location, s32 firstSlot);
 
 /// A view's system textures, and the tables of their handles the passes read
 struct SystemTextureTable {

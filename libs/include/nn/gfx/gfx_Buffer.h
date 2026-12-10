@@ -7,6 +7,7 @@
 namespace nn::gfx {
 
 class Device;
+class MemoryPool;
 
 /// How a buffer is used (nn::gfx::GpuAccess), as far as it changes the alignment
 enum BufferUsage : u32 {
@@ -57,8 +58,8 @@ public:
 
     bool IsCpuCached() const { return (m_Flags & Flag_CpuCached) != 0; }
     void* GetHandle() const { return m_pHandle; }
-    /// f_80905130: a part of NVN's memory pool
-    void Init(const Device* pDevice, u64 size, void* pPool, s64 poolOffset);
+    /// A part of the memory pool
+    GUEST_REPLACE(gfx_buffer_init) void Init(const Device* pDevice, const BufferInfoData& info, const MemoryPool* pPool, s64 poolOffset);
     /// f_8093d2e0
     GUEST_REPLACE(gfx_buffer_finalize) void Finalize();
     bool IsInitialized() const { return m_IsInitialized != 0; }

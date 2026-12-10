@@ -42,21 +42,21 @@ const LightExposureParam& FindOwner(const LightExposureParam& param, u8 LightExp
 
 void BindUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::UniformBlock& block) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(slot), 0);
 }
 
 void BindStorage(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::UniformBlock& block) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetStorageBlockLocation(slot), 0);
+    agl::record::BindBlock(block, holder, program.GetStorageBlockLocation(slot), 0);
 }
 
 void BindSum(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::ShaderStorageBlock& sum) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, sum, program.GetStorageBlockLocation(slot), 0);
+    agl::record::BindBlock(sum, holder, program.GetStorageBlockLocation(slot), 0);
 }
 
 void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, agl::TextureSamplerData& sampler) {
-    agl::record::BindTexture(holder, program, slot, sampler);
+    agl::record::BindTexture(program, holder, slot, sampler);
 }
 
 void BindValues(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const void* pValues, u64 size) {
@@ -71,7 +71,7 @@ void LightExposure::SumA(agl::DrawHolder& holder, const InputA& input) {
     if (mode == 1) return;
     const agl::ShaderProgramVariations& variations = *pProgramA->pVariations;
     const agl::ShaderProgram& program = input.pProjection != nullptr ? *variations.pPrograms : *variations.pDefault;
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     const LightExposureParam& param = *pParams->pParam;
     Values values;
     const LightExposureParam& first = FindOwner(param, &LightExposureParam::ownFirstA);
@@ -92,7 +92,7 @@ void LightExposure::SumA(agl::DrawHolder& holder, const InputA& input) {
 
 void LightExposure::SumB(agl::DrawHolder& holder, const InputB& input) {
     const agl::ShaderProgram& program = *pProgramB->pVariations->GetVariation(static_cast<u32>(std::max(variationB, 0)));
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     const LightExposureParam& param = *pParams->pParam;
     Values values;
     const LightExposureParam& first = FindOwner(param, &LightExposureParam::ownFirstB);
@@ -112,7 +112,7 @@ void LightExposure::SumB(agl::DrawHolder& holder, const InputB& input) {
 
 void LightExposure::SumC(agl::DrawHolder& holder, const InputC& input) {
     const agl::ShaderProgram& program = *pProgramC->pVariations->pDefault;
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     const LightExposureParam& param = *pParams->pParam;
     Values values;
     const LightExposureParam& first = FindOwner(param, &LightExposureParam::ownFirstC);
@@ -134,11 +134,11 @@ void LightExposure::SumC(agl::DrawHolder& holder, const InputC& input) {
 
 void LightExposure::MakeRecord(agl::DrawHolder& holder, agl::TextureSamplerData& texture) {
     const agl::ShaderProgram& program = *pRecordProgram;
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     BindTexture(holder, program, 0, texture);
     BindUniform(holder, program, 0, light);
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, record, program.GetStorageBlockLocation(0), 0);
+    agl::record::BindBlock(record, holder, program.GetStorageBlockLocation(0), 0);
     DispatchOnce(holder);
 }
 
@@ -152,7 +152,7 @@ void LightExposure::AddCube(agl::DrawHolder& holder, const InputB& input) {
     const u32 width = std::max<u32>(shape.width >> (level & 31u), 1);
     const u32 height = std::max<u32>(shape.height >> (level & 31u), shape.type == k2dArray ? shape.height : 1u);
     const agl::ShaderProgram& program = *pCubeProgram->pVariations->pDefault;
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     BindTexture(holder, program, 0, *input.pDepth);
     BindUniform(holder, program, 0, *input.pViewBlock);
     BindUniform(holder, program, 1, *input.pEnvBlock);

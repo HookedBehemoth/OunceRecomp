@@ -129,7 +129,7 @@ private:
     void EndViewTarget() { EndTarget(GetViewTarget()); }
     void SetViewport() {
         const bool clearsToZero = (view.pCameras->flags46a & agl::ViewCamera::Flag46a_ProjectionSign) != 0;
-        agl::record::BeginView(holder, view.pViewport, view.pViewport528, clearsToZero);
+        agl::record::BeginView(view.pViewport, holder, view.pViewport528, clearsToZero);
     }
     void WriteTextures(s32 pass) { view.WriteTextureTable(static_cast<u32>(pass)); }
     void CallJobs(s32 pass) { CallPassJobs(view, holder, static_cast<u32>(pass)); }
@@ -190,8 +190,8 @@ void EffectStep::DrawQuarterPass() {
         CallJobs(kPass_Quarter);
         EndQuarterTarget(config, holder, view.viewSlot);
     }
-    agl::record::BeginTargets(holder, buffer, 0);
-    agl::record::SetViewport(holder, entry.reducedViewport, buffer);
+    agl::record::BeginTargets(buffer, holder, 0);
+    agl::record::SetViewport(entry.reducedViewport, holder, buffer);
 }
 
 void EffectStep::DrawReducedLayers() {
@@ -483,7 +483,7 @@ void EffectStep::DrawSmaa(void* pBuffer, const agl::Viewport* pViewport) {
     const bool isReady = !engine::HasVirtuals(&output, engine::pEmptySmaaOutput);
     if (!isReady || (helper.noSmaaOutput & 1) != 0) {
         constexpr agl::record::BarrierStages kStages = {2};
-        agl::record::Barrier(holder, entry.blurTextureA, kStages);
+        agl::record::Barrier(entry.blurTextureA, holder, kStages);
         settings.Draw(holder, view.viewSlot, *static_cast<agl::RenderBuffer*>(pBuffer), *pViewport, entry.blurTextureA);
         return;
     }
@@ -541,8 +541,8 @@ void EffectStep::DrawAfterToneMapping(bool isToneMapped) {
     RenderPassConfigEntry& entry = GetEntry();
     void* pTarget = isToneMapped ? GetViewTarget() : static_cast<void*>(&entry.preToneBuffer);
     const agl::Viewport* pViewport = isToneMapped ? view.pViewport528 : &entry.preToneViewport;
-    agl::record::BeginTargets(holder, *static_cast<agl::RenderBuffer*>(pTarget), 0);
-    agl::record::SetViewport(holder, *pViewport, *static_cast<const agl::RenderBuffer*>(pTarget));
+    agl::record::BeginTargets(*static_cast<agl::RenderBuffer*>(pTarget), holder, 0);
+    agl::record::SetViewport(*pViewport, holder, *static_cast<const agl::RenderBuffer*>(pTarget));
     WriteTextures(kTextures_AfterToneMapping);
     CallJobs(kPass_AfterToneMapping);
     EndTarget(pTarget);

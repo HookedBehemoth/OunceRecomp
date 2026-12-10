@@ -41,14 +41,14 @@ const agl::ShaderProgram& GetCopyProgram() {
 
 void BeginBuffer(agl::DrawHolder& holder, agl::RenderBuffer& buffer, u32 flags) {
     const agl::Viewport viewport = agl::record::MakeViewport(buffer);
-    agl::record::BeginTargets(holder, buffer, flags);
-    agl::record::SetViewport(holder, viewport, buffer);
+    agl::record::BeginTargets(buffer, holder, flags);
+    agl::record::SetViewport(viewport, holder, buffer);
 }
 
 /// Wait until what was drawn into the texture can be read
 void WaitForTexture(agl::DrawHolder& holder, const agl::TextureData& texture) {
     constexpr u32 kTargetWrites = 2;
-    agl::record::Barrier(holder, texture.memory, {kTargetWrites});
+    agl::record::Barrier(texture.memory, holder, {kTargetWrites});
 }
 
 void SetPlain(agl::DrawState& state) {
@@ -67,19 +67,19 @@ void SetAdded(agl::DrawState& state) {
 void ApplyPlain(agl::DrawHolder& holder) {
     agl::DrawState state;
     SetPlain(state);
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 }
 
 void BindQuad(agl::DrawHolder& holder) {
     const auto& arrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
-    agl::record::BindVertexStates(holder, arrays);
-    agl::record::BindVertexBuffers(holder, arrays);
+    agl::record::BindVertexStates(arrays, holder);
+    agl::record::BindVertexBuffers(arrays, holder);
 }
 
 void DrawQuad(agl::DrawHolder& holder) {
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& quad = meshes.screenQuad;
-    agl::record::DrawIndices(holder, quad, quad.primitive, 1);
+    agl::record::DrawIndices(quad, holder, quad.primitive, 1);
 }
 
 agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, u32 format, u32 width, u32 height, TexturePlace place) {
@@ -107,7 +107,7 @@ struct Color {
 void DrawColored(agl::DrawHolder& holder, f32 value, ShadowTextureSampler& source, const f32 (&color)[4], const f32 (&before)[4],
                  const void* pMask) {
     const agl::ShaderProgram& program = *GetVariations(agl::SystemShaderProgram::BloomCompose).pDefault;
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     const Color multiplied(color);
     agl::record::SetConstant(holder, program, kConstant_Color, &multiplied, sizeof multiplied);
     const f32 values[4] = {value, 0.0f, 0.0f, 0.0f};
@@ -119,7 +119,7 @@ void DrawColored(agl::DrawHolder& holder, f32 value, ShadowTextureSampler& sourc
         };
         pMask = static_cast<Textures*>(hr_pPrimitiveTextures)->pWhite;
     }
-    agl::record::BindTexture(holder, program, kTexture_Mask, *static_cast<agl::TextureSampler*>(const_cast<void*>(pMask)));
+    agl::record::BindTexture(program, holder, kTexture_Mask, *static_cast<agl::TextureSampler*>(const_cast<void*>(pMask)));
 
     const Color blend(before);
     agl::DrawState state;
@@ -131,8 +131,8 @@ void DrawColored(agl::DrawHolder& holder, f32 value, ShadowTextureSampler& sourc
     state.blendColor[3] = blend.a;
     state.blend[0].srcColor = state.blend[0].srcAlpha = kBlend_One;
     state.blend[0].dstColor = state.blend[0].dstAlpha = kBlend_ConstantColor;
-    agl::record::Apply(holder, state);
-    agl::record::BindTexture(holder, program, 0, AsSampler(source));
+    agl::record::Apply(state, holder);
+    agl::record::BindTexture(program, holder, 0, AsSampler(source));
     DrawQuad(holder);
 }
 
@@ -240,7 +240,7 @@ void Bloom::Detect(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg& a
         WaitForTexture(holder, AsData(picture));
         BeginBuffer(holder, view.buffer, kKeep_First);
         const agl::ShaderProgram& program = agl::record::GetSystemProgram(agl::SystemShaderProgram::BloomReduce);
-        agl::record::BindProgram(holder, program);
+        agl::record::BindProgram(program, holder);
         picture.Bind(holder, program, 0);
         DrawQuad(holder);
         agl::record::PopTarget(holder);
@@ -277,9 +277,9 @@ void Bloom::Detect(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg& a
     SetPlain(state);
     state.flags = 0;
     state.colorMask = context.streak != 0 ? 0xffu : 0xfu;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
     const agl::ShaderProgram& program = GetDetectProgram(context, view, isOtherFormat);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     SetDetectConstants(holder, program, context, view);
     {
         agl::record::Sampler info(true);
@@ -315,8 +315,8 @@ void Bloom::Blur(agl::DrawHolder& holder, View& view, u32 level) const {
     WaitForTexture(holder, AsData(set.sampler));
     BeginBuffer(holder, view.buffer, kKeep_First);
     const agl::ShaderProgram& copy = GetCopyProgram();
-    agl::record::BindProgram(holder, copy);
-    agl::record::BindTexture(holder, copy, 0, AsSampler(set.sampler));
+    agl::record::BindProgram(copy, holder);
+    agl::record::BindTexture(copy, holder, 0, AsSampler(set.sampler));
     DrawQuad(holder);
     agl::record::PopTarget(holder);
 
@@ -327,11 +327,11 @@ void Bloom::Blur(agl::DrawHolder& holder, View& view, u32 level) const {
     AsData(set.sampler).Show(target);
     WaitForTexture(holder, target);
     agl::record::SetTargetTexture(set.target, *pTemporary);
-    agl::record::BeginTargets(holder, view.buffer, kKeep_First);
-    agl::record::BindProgram(holder, *variations.pDefault);
+    agl::record::BeginTargets(view.buffer, holder, kKeep_First);
+    agl::record::BindProgram(*variations.pDefault, holder);
     const f32 rows[4] = {1.0f / static_cast<f32>(width), 0.0f, 0.0f, 0.0f};
     agl::record::SetConstant(holder, *variations.pDefault, kConstant_Texel, rows, sizeof rows);
-    agl::record::BindTexture(holder, *variations.pDefault, 0, AsSampler(set.sampler));
+    agl::record::BindTexture(*variations.pDefault, holder, 0, AsSampler(set.sampler));
     DrawQuad(holder);
     agl::record::PopTarget(holder);
 
@@ -340,10 +340,10 @@ void Bloom::Blur(agl::DrawHolder& holder, View& view, u32 level) const {
     WaitForTexture(holder, AsData(set.sampler));
     BeginBuffer(holder, view.buffer, kKeep_First);
     const agl::ShaderProgram& second = variations.pPrograms[0];
-    agl::record::BindProgram(holder, second);
+    agl::record::BindProgram(second, holder);
     const f32 columns[4] = {0.0f, 1.0f / static_cast<f32>(height), 0.0f, 0.0f};
     agl::record::SetConstant(holder, second, kConstant_Texel, columns, sizeof columns);
-    agl::record::BindTexture(holder, second, 0, AsSampler(set.sampler));
+    agl::record::BindTexture(second, holder, 0, AsSampler(set.sampler));
     DrawQuad(holder);
     agl::record::PopTarget(holder);
     AsData(set.sampler).Show(target);
@@ -407,15 +407,15 @@ void Bloom::DrawStreakStep(agl::DrawHolder& holder, View& view, const BloomConte
     agl::record::SetTargetTexture(set.target, *pTarget);
     view.buffer.SetVirtualSize(width, height);
     view.buffer.SetPhysicalArea(0.0f, 0.0f, width, height);
-    agl::record::SetViewport(holder, agl::record::MakeViewport(view.buffer), view.buffer);
+    agl::record::SetViewport(agl::record::MakeViewport(view.buffer), holder, view.buffer);
     const agl::ShaderProgram& copy = GetCopyProgram();
-    agl::record::BindProgram(holder, copy);
+    agl::record::BindProgram(copy, holder);
     const f32 none[4] = {};
     agl::record::SetConstant(holder, copy, kConstant_Color, none, sizeof none);
     view.buffer.SetRenderTargetColor(0, &set.target);
     WaitForTexture(holder, AsData(streaks.sampler));
-    agl::record::BeginTargets(holder, view.buffer, kKeep_First);
-    agl::record::BindTexture(holder, copy, 0, AsSampler(streaks.sampler));
+    agl::record::BeginTargets(view.buffer, holder, kKeep_First);
+    agl::record::BindTexture(copy, holder, 0, AsSampler(streaks.sampler));
     DrawQuad(holder);
     agl::record::PopTarget(holder);
 
@@ -425,14 +425,14 @@ void Bloom::DrawStreakStep(agl::DrawHolder& holder, View& view, const BloomConte
     AsData(streaks.sampler).Show(*pStreak);
     const agl::ShaderProgramVariations& variations = GetVariations(agl::SystemShaderProgram::BloomGaussian);
     const agl::ShaderProgram& program = isWide ? *variations.pDefault : variations.pPrograms[0];
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     const f32 texel[4] = {isWide ? 1.0f / width : 0.0f, context.streak == BloomContext::Streak_High ? 1.0f / height : 0.0f, 0.0f, 0.0f};
     agl::record::SetConstant(holder, program, kConstant_Texel, texel, sizeof texel);
     view.buffer.SetRenderTargetColor(0, &streaks.target);
     WaitForTexture(holder, *pTarget);
     WaitForTexture(holder, AsData(set.sampler));
-    agl::record::BeginTargets(holder, view.buffer, kKeep_First);
-    agl::record::BindTexture(holder, program, 0, AsSampler(set.sampler));
+    agl::record::BeginTargets(view.buffer, holder, kKeep_First);
+    agl::record::BindTexture(program, holder, 0, AsSampler(set.sampler));
     DrawQuad(holder);
     agl::record::PopTarget(holder);
     Free(pTarget);
@@ -476,10 +476,10 @@ void Bloom::AddExtra(agl::DrawHolder& holder, View& view) const {
     agl::DrawState state;
     SetPlain(state);
     SetAdded(state);
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
     const agl::ShaderProgram& program = GetCopyProgram();
-    agl::record::BindProgram(holder, program);
-    agl::record::BindTexture(holder, program, 0, AsSampler(view.sampler));
+    agl::record::BindProgram(program, holder);
+    agl::record::BindTexture(program, holder, 0, AsSampler(view.sampler));
     DrawQuad(holder);
     AsData(view.sampler).Show(*view.pExtra);
     view.sampler.SetLod(0.0f, 0.0f, 0.0f);
@@ -488,8 +488,8 @@ void Bloom::AddExtra(agl::DrawHolder& holder, View& view) const {
 
 void Bloom::DrawResult(agl::DrawHolder& holder, View& view, const BloomContext& context, const BloomDrawArg& arg) const {
     auto& buffer = const_cast<agl::RenderBuffer&>(*arg.pBuffer);
-    agl::record::BeginTargets(holder, buffer, 0);
-    agl::record::SetViewport(holder, *arg.pViewport, buffer);
+    agl::record::BeginTargets(buffer, holder, 0);
+    agl::record::SetViewport(*arg.pViewport, holder, buffer);
     const agl::ShaderProgramVariations& variations = GetVariations(agl::SystemShaderProgram::BloomCompose);
     const u32 index = variations.GetOptionStride(0) + (drawsOption1 == 1 ? variations.GetOptionStride(1) : 0u);
     const agl::ShaderProgram& program = *variations.GetVariation(index);
@@ -500,9 +500,9 @@ void Bloom::DrawResult(agl::DrawHolder& holder, View& view, const BloomContext& 
     constexpr u32 kAlpha = 8;
     state.colorMask &= ~kAlpha;
     if ((flags & Flag_NotAdded) == 0 && context.isAdded == 1) SetAdded(state);
-    agl::record::Apply(holder, state);
-    agl::record::BindProgram(holder, program);
-    agl::record::BindTexture(holder, program, 0, AsSampler(view.sampler));
+    agl::record::Apply(state, holder);
+    agl::record::BindProgram(program, holder);
+    agl::record::BindTexture(program, holder, 0, AsSampler(view.sampler));
     DrawQuad(holder);
     agl::record::PopTarget(holder);
 }

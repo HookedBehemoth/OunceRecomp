@@ -187,13 +187,13 @@ void SetState(agl::DrawHolder& holder) {
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags &= ~1u;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 }
 
 void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);
     const u32 index = program.uniformCount > slot ? slot : 0u;
-    agl::record::BindBlock(holder, block, program.pUniformLocations[index].location, 0);
+    agl::record::BindBlock(block, holder, program.pUniformLocations[index].location, 0);
 }
 
 /// What one draw needs
@@ -213,18 +213,18 @@ public:
     }
 
     void Draw() {
-        agl::record::BeginTargets(holder, *input.pBuffer, 0);
-        agl::record::SetViewport(holder, *input.pViewport, *input.pBuffer);
+        agl::record::BeginTargets(*input.pBuffer, holder, 0);
+        agl::record::SetViewport(*input.pViewport, holder, *input.pBuffer);
         SetState(holder);
         const agl::ShaderProgram& program = *pass.pProgram->pVariations->GetVariation(GetVariation());
-        agl::record::BindProgram(holder, program);
+        agl::record::BindProgram(program, holder);
         BindTextures(program);
         BindValues(program);
-        agl::record::BindVertexStates(holder, static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad);
-        agl::record::BindVertexBuffers(holder, static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad);
+        agl::record::BindVertexStates(static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad, holder);
+        agl::record::BindVertexBuffers(static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad, holder);
         const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
         const auto& quad = meshes.screenQuad;
-        agl::record::DrawIndices(holder, quad, quad.primitive, 1);
+        agl::record::DrawIndices(quad, holder, quad.primitive, 1);
         EndTargets();
     }
 
@@ -269,7 +269,7 @@ private:
             exposureA.Bind(holder, program, kSlot_ExposureA);
             exposureB.Bind(holder, program, kSlot_ExposureB);
         }
-        agl::record::BindTexture(holder, program, kSlot_Bloom, hasBloom ? *input.pBloom : GetNoBloom());
+        agl::record::BindTexture(program, holder, kSlot_Bloom, hasBloom ? *input.pBloom : GetNoBloom());
     }
 
     /// The system's texture that stands for no bloom
@@ -286,11 +286,11 @@ private:
         BindBlock(holder, program, agl::GetUniformRing().Allocate(&values, sizeof(values)), kBlock_Values);
         if ((settings.flags & PostSettings::Flag_Grading) != 0) {
             Grading::Textures& textures = *environment.pGrading->pTextures;
-            agl::record::BindTexture(holder, program, kSlot_Grading, textures.sampler);
+            agl::record::BindTexture(program, holder, kSlot_Grading, textures.sampler);
             BindBlock(holder, program, textures.block, kBlock_Grading);
         }
         if (pass.hasViewBlock != 0) {
-            agl::record::BindTexture(holder, program, kSlot_View, *input.pViewTexture);
+            agl::record::BindTexture(program, holder, kSlot_View, *input.pViewTexture);
             ViewCameras::Entry& camera = GetCameras().Get(0);
             camera.flags |= ViewCameras::Flag_Used;
             BindBlock(holder, program, reinterpret_cast<const agl::UniformBlock&>(camera.block), kBlock_View);

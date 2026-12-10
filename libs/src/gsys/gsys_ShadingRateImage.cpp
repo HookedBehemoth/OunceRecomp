@@ -99,12 +99,12 @@ void ApplyState(agl::DrawHolder& holder) {
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags &= ~kBlendTarget0;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 }
 
 void BindUniforms(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(slot), 0);
 }
 
 void DrawPicture(Part& part, agl::DrawHolder& holder, RmViewRecord& view, const void* pTextureB, const void* pTextureD, bool hasSurface) {
@@ -116,24 +116,24 @@ void DrawPicture(Part& part, agl::DrawHolder& holder, RmViewRecord& view, const 
     u32 variation = hasSurface ? variations.GetOptionStride(0) : 0u;
     for (u32 i = 0; i < 3; ++i) variation += variations.GetOptionStride(i + 1) * part.programOptions[i];
     const agl::ShaderProgram& program = *variations.GetVariation(variation);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     view.pCameras->flags46a |= RenderViewCamera::Flag46a_Started;
     BindUniforms(holder, program, view.pCameras->viewBlock, kBlock_View);
     BindUniforms(holder, program, agl::GetUniformRing().Allocate(part.values, sizeof(part.values)), kBlock_Values);
 
     const auto bindTexture = [&](u32 slot, const void* pSampler) {
-        agl::record::BindTexture(holder, program, slot, *static_cast<agl::TextureSampler*>(const_cast<void*>(pSampler)));
+        agl::record::BindTexture(program, holder, slot, *static_cast<agl::TextureSampler*>(const_cast<void*>(pSampler)));
     };
     bindTexture(1, view.pTextures[kTexture_B]);
     bindTexture(0, view.pTextures[kTexture_A]);
     bindTexture(2, pTextureB);
     bindTexture(3, pTextureD);
     const auto& quadArrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
-    agl::record::BindVertexStates(holder, quadArrays);
-    agl::record::BindVertexBuffers(holder, quadArrays);
+    agl::record::BindVertexStates(quadArrays, holder);
+    agl::record::BindVertexBuffers(quadArrays, holder);
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& quad = meshes.screenQuad;
-    agl::record::DrawIndices(holder, quad, quad.primitive, 1);
+    agl::record::DrawIndices(quad, holder, quad.primitive, 1);
 }
 
 /// The sampler's settings with the part's own texture
@@ -158,7 +158,7 @@ void DrawRectangles(Part& part, agl::DrawHolder& holder, const Part::View& view)
     constexpr u32 kRectanglesPerTask = 32;
     ApplyState(holder);
     const agl::ShaderProgram& program = *part.pRectangleProgram;
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     BindUniforms(holder, program, view.block, 0);
     if (part.bindsTexture == 1) BindRectangleTexture(part, holder, program);
     nn::gfx::CommandBuffer cmd(holder.pCommands);
@@ -196,8 +196,8 @@ void DrawShadingRateImage(Part& part, agl::DrawHolder& holder, RmViewRecord& vie
     if (image.pTexture == nullptr) return;
     ApplyState(holder);
     const agl::Viewport viewport = agl::record::MakeViewport(image.buffer);
-    agl::record::SetViewport(holder, viewport, image.buffer);
-    agl::record::BeginTargets(holder, image.buffer, 0);
+    agl::record::SetViewport(viewport, holder, image.buffer);
+    agl::record::BeginTargets(image.buffer, holder, 0);
     DrawPicture(part, holder, view, pTextureB, pTextureD, hasSurface);
 
     auto& depth = agl::DepthBufferDraw::Get(config.GetEntry(view.viewSlot).depthBuffer);
@@ -209,7 +209,7 @@ void DrawShadingRateImage(Part& part, agl::DrawHolder& holder, RmViewRecord& vie
 void FinishShadingRateImage(const Part& part, agl::DrawHolder& holder, u32 viewSlot) {
     if (part.hasShadingRates != 1) return;
     const agl::record::BarrierStages all = {agl::record::BarrierStages::OrderMask | agl::record::BarrierStages::ZCull};
-    agl::record::Barrier(holder, part.GetView(viewSlot).buffer, all);
+    agl::record::Barrier(part.GetView(viewSlot).buffer, holder, all);
 }
 
 void BindShadingRates(const Part& part, agl::DrawHolder& holder, u32 viewSlot, bool usesImage) {

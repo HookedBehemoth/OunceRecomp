@@ -9,17 +9,17 @@ void BindUniformBlockByName(agl::DrawHolder& holder, const agl::ShaderProgram& p
     agl::record::ResolveProgram(program.state.lock, program);
     u32 location = program.GetUniformBlockLocation(static_cast<u32>(slotHint));
     if (location == agl::LocationWord::kNone) location = program.FindUniformBlockLocation(pName);
-    agl::record::BindBlock(holder, block, location, element);
+    agl::record::BindBlock(block, holder, location, element);
 }
 
 void BindStorageBlockByName(agl::DrawHolder& holder, const agl::ShaderProgram& program, const char* pName,
                             const agl::ShaderStorageBlock& block, const char*) {
-    agl::record::BindBlock(holder, block, program.FindStorageBlockLocation(pName), 0);
+    agl::record::BindBlock(block, holder, program.FindStorageBlockLocation(pName), 0);
 }
 
 void BindStorageBlockListByName(agl::DrawHolder& holder, const agl::ShaderProgram& program, const char* pName,
                                 const StorageBlockList& list, s32 element) {
-    agl::record::BindBlock(holder, list.GetCurrentBlock(), program.FindStorageBlockLocation(pName), element);
+    agl::record::BindBlock(list.GetCurrentBlock(), holder, program.FindStorageBlockLocation(pName), element);
 }
 
 }  // namespace gsys

@@ -86,7 +86,7 @@ private:
     void BindImage(const agl::ShaderProgram& program, u32 slot, agl::record::Image& image);
     void Dispatch(s32 groupsY) { nn::gfx::CommandBuffer(m_Holder.pCommands).Dispatch(m_Groups, groupsY, 1); }
     void WaitForWrite(agl::record::Image& image) {
-        agl::record::Barrier(m_Holder, image.Get(), {1});
+        agl::record::Barrier(image.Get(), m_Holder, {1});
     }
 
     void Start();
@@ -119,14 +119,14 @@ const ShadowViewSource& Simulation::SelectTextures() {
 
 const agl::ShaderProgram& Simulation::Bind(u32 index) {
     const agl::ShaderProgram& program = *m_Fluid.pSimulationProgram->pVariations->GetVariation(index + 1);
-    agl::record::BindProgram(m_Holder, program);
+    agl::record::BindProgram(program, m_Holder);
     return program;
 }
 
 void Simulation::BindBlocks(const agl::ShaderProgram& program, bool hasForces) {
     const auto bind = [&](const agl::UniformBlock& block, u32 slot) {
         agl::record::ResolveProgram(program.state.lock, program);
-        agl::record::BindBlock(m_Holder, block, program.GetUniformBlockLocation(slot), 0);
+        agl::record::BindBlock(block, m_Holder, program.GetUniformBlockLocation(slot), 0);
     };
     bind(m_View.block, 0);
     if (!hasForces) return;
@@ -136,7 +136,7 @@ void Simulation::BindBlocks(const agl::ShaderProgram& program, bool hasForces) {
 }
 
 void Simulation::BindTexture(const agl::ShaderProgram& program, u32 slot, const void* pSampler) {
-    agl::record::BindTexture(m_Holder, program, slot, AsSampler(pSampler));
+    agl::record::BindTexture(program, m_Holder, slot, AsSampler(pSampler));
 }
 
 void Simulation::BindAreaTextures(const agl::ShaderProgram& program) {
@@ -160,7 +160,7 @@ void Simulation::BindSources(const agl::ShaderProgram& program) {
 
 void Simulation::BindImage(const agl::ShaderProgram& program, u32 slot, agl::record::Image& image) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::BindImage(m_Holder, image.Get(), program.pSlots50[slot < program.slots50Count ? slot : 0u].location, 0);
+    agl::BindImage(image.Get(), m_Holder, program.pSlots50[slot < program.slots50Count ? slot : 0u].location, 0);
 }
 
 void Simulation::Start() {
@@ -207,7 +207,7 @@ void Simulation::Precalculate() {
 void Simulation::MoveVelocity() {
     const agl::ShaderProgramVariations& variations = *m_Fluid.pSimulationProgram->pVariations;
     const agl::ShaderProgram& program = *variations.GetVariation(HasFlag(EnvFluid::Flag_OcarinaEvent) ? 0 : Program_Velocity + 1);
-    agl::record::BindProgram(m_Holder, program);
+    agl::record::BindProgram(program, m_Holder);
     BindBlocks(program, true);
     BindSources(program);
     agl::record::Image velocity(AsTexture(m_View.movedVelocity));

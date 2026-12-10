@@ -68,16 +68,16 @@ agl::record::Size GetTextureSize(const agl::DynamicTextureShape& shape) {
 
 void BindUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::UniformBlock& block) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(slot), 0);
 }
 
 void BindStorage(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::UniformBlock& block) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetStorageBlockLocation(slot), 0);
+    agl::record::BindBlock(block, holder, program.GetStorageBlockLocation(slot), 0);
 }
 
 void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, agl::TextureSamplerData& sampler) {
-    agl::record::BindTexture(holder, program, slot, sampler);
+    agl::record::BindTexture(program, holder, slot, sampler);
 }
 
 /// What the Gauss blur's program reads
@@ -162,7 +162,7 @@ public:
                 agl::record::SetTargetTexture(target.Get(), source);
                 buffer.buffer.SetRenderTargetColor(0, &target.Get());
                 buffer.SetSize(agl::record::GetSize(target.Get()));
-                agl::record::SetViewport(m_Holder, buffer.viewport, buffer.buffer);
+                agl::record::SetViewport(buffer.viewport, m_Holder, buffer.buffer);
                 WaitForTexture(m_Holder, GetData(color).memory);
                 if (isReduced) Reduce(buffer, target, reduction);
                 if (m_Pass.blurKind == DeferredLighting::BlurKind::Gauss) {
@@ -205,17 +205,17 @@ private:
         constexpr u32 kRed = DeferredLighting::Flag_BlurRed | DeferredLighting::Flag_Texture6;
         if ((m_Pass.flags & kRed) == kRed && m_Input.pTexture6 != nullptr) channels |= 1;
         m_State.colorMask = (m_State.colorMask & ~kChannelMask) | channels;
-        agl::record::Apply(m_Holder, m_State);
+        agl::record::Apply(m_State, m_Holder);
         m_State.flags |= 1;
         m_State.blend[0] = {kBlendFactorOne, kBlendFactorOne, kBlendFactorOne, kBlendFactorOne, kBlendMax, kBlendMax};
     }
 
     void ApplyBlending() {
-        if ((m_Pass.flags & DeferredLighting::Flag_BlurBlends) != 0) agl::record::Apply(m_Holder, m_State);
+        if ((m_Pass.flags & DeferredLighting::Flag_BlurBlends) != 0) agl::record::Apply(m_State, m_Holder);
     }
 
     void SetUp(agl::record::LocalBuffer& buffer, bool isCleared) {
-        agl::record::SetUpTargets(m_Holder, buffer.buffer, buffer.viewport, kUsedTarget0, isCleared ? kClearTarget0 : 0u, MakeBlack());
+        agl::record::SetUpTargets(buffer.buffer, m_Holder, buffer.viewport, kUsedTarget0, isCleared ? kClearTarget0 : 0u, MakeBlack());
     }
 
     void Show(agl::record::LocalColorTarget& target, const ShownTexture& texture) {
@@ -268,14 +268,14 @@ private:
 
         const agl::ShaderProgramVariations& programs = *m_Pass.pBlurProgram->pVariations;
         const agl::ShaderProgram& programX = *programs.GetVariation(kBlurVariation_X);
-        agl::record::BindProgram(m_Holder, programX);
+        agl::record::BindProgram(programX, m_Holder);
         Show(target, blur1);
         SetUp(buffer, true);
         DrawGaussStep(buffer, programX, values, sourceSampler);
         End(blur1);
 
         const agl::ShaderProgram& programY = *programs.GetVariation(kBlurVariation_Y);
-        agl::record::BindProgram(m_Holder, programY);
+        agl::record::BindProgram(programY, m_Holder);
         Show(target, source);
         if (!isReduced) ApplyBlending();
         SetUp(buffer, isReduced);
@@ -308,13 +308,13 @@ private:
     void Composite(const ShownTexture& reduced, agl::record::Sampler& color) {
         WaitForTexture(m_Holder, reduced.memory);
         const agl::ShaderProgram& program = *m_Pass.pBlurProgram->pVariations->GetVariation(kBlurVariation_Composite);
-        agl::record::BindProgram(m_Holder, program);
+        agl::record::BindProgram(program, m_Holder);
         agl::record::LocalColorTarget target;
         agl::record::LocalBuffer buffer;
         Show(target, m_Color);
         buffer.buffer.SetRenderTargetColor(0, &target.Get());
         buffer.SetSize(agl::record::GetSize(target.Get()));
-        agl::record::SetViewport(m_Holder, buffer.viewport, buffer.buffer);
+        agl::record::SetViewport(buffer.viewport, m_Holder, buffer.buffer);
         ApplyBlending();
         SetUp(buffer, false);
         {
@@ -359,14 +359,14 @@ void DeferredLighting::Draw(agl::DrawHolder& holder, const Input& input) const {
     const bool hasBoth = hasBase && (flags & Flag_BaseB) != 0;
     index += (hasBoth ? 2u : hasBase ? 1u : 0u) * variations.GetOptionStride(4);
     const agl::ShaderProgram& program = *variations.GetVariation(index);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
 
     agl::record::LocalColorTarget target;
     agl::record::LocalBuffer buffer;
     agl::record::SetTargetTexture(target.Get(), *input.pColor);
     buffer.buffer.SetRenderTargetColor(0, &target.Get());
     buffer.SetSize(agl::record::GetSize(target.Get()));
-    agl::record::SetViewport(holder, buffer.viewport, buffer.buffer);
+    agl::record::SetViewport(buffer.viewport, holder, buffer.buffer);
 
     agl::DrawState state;
     agl::record::Initialize(state);
@@ -381,7 +381,7 @@ void DeferredLighting::Draw(agl::DrawHolder& holder, const Input& input) const {
     if (hasBase) channels |= kBlue;
     if (hasReflection) channels |= kAlpha;
     state.colorMask = (state.colorMask & ~kChannelMask) | channels;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 
     struct Values {
         f32 size[2], texel[2];
@@ -413,7 +413,7 @@ void DeferredLighting::Draw(agl::DrawHolder& holder, const Input& input) const {
     }
     BindStorage(holder, program, 1, *input.pStorage1);
     BindStorage(holder, program, 0, *input.pStorage0);
-    agl::record::BeginTargets(holder, buffer.buffer, 0);
+    agl::record::BeginTargets(buffer.buffer, holder, 0);
     DrawTriangle(holder);
     agl::record::PopTarget(holder);
 

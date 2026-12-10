@@ -152,17 +152,17 @@ void CapturePicture::Filter(DrawState& state, agl::DrawHolder& holder, agl::Rend
     agl::record::Initialize(drawState);
     drawState.depthTest = 0;
     drawState.flags &= ~1u;
-    agl::record::Apply(holder, drawState);
+    agl::record::Apply(drawState, holder);
 
     agl::record::LocalColorTarget target;
     target.SetTexture(pFiltered->pDynamicTexture);
     agl::record::LocalBuffer local;
     local.SetSize({static_cast<f32>(pFiltered->pDynamicTexture->GetWidth()), static_cast<f32>(pFiltered->pDynamicTexture->GetHeight())});
     local.buffer.SetRenderTargetColor(0, &target.Get());
-    agl::record::SetViewport(holder, local.viewport, local.buffer);
+    agl::record::SetViewport(local.viewport, holder, local.buffer);
     agl::record::Sampler shown(true);
     shown.Set(pCapture->pResult != nullptr ? pCapture->pResult : drawn.pDynamicTexture);
-    agl::record::BeginTargets(holder, local.buffer, 0);
+    agl::record::BeginTargets(local.buffer, holder, 0);
     gsys::DrawFullTexture(holder, shown.Get(), {});
     agl::record::PopTarget(holder);
     agl::record::FreeTexture(pCapture->pResult);

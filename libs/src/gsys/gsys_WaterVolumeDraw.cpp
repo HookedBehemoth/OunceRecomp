@@ -75,13 +75,13 @@ const agl::UniformBlock& GetEnvBlock(RmViewRecord& view) {
 
 void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot, s32 element = 0) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), element);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(slot), element);
 }
 
 void DrawPrimitive(agl::DrawHolder& holder, const agl::VertexArray& vertices, const agl::IndexStream& indices) {
-    agl::record::BindVertexStates(holder, vertices);
-    agl::record::BindVertexBuffers(holder, vertices);
-    agl::record::DrawIndices(holder, indices, indices.primitive, 1);
+    agl::record::BindVertexStates(vertices, holder);
+    agl::record::BindVertexBuffers(vertices, holder);
+    agl::record::DrawIndices(indices, holder, indices.primitive, 1);
 }
 
 void DrawActorVolume(agl::DrawHolder& holder, const WaterVolumeItem& item, Shape shape) {
@@ -123,14 +123,14 @@ const agl::ShaderProgram& BeginStep(agl::DrawHolder& holder, const agl::ShaderPr
                                     const agl::UniformBlock& envBlock, MergeInputs* pInputs) {
     const u32 index = variations.GetOptionStride(kOption_Step) * step + variations.GetOptionStride(kOption_Shape) * shape;
     const agl::ShaderProgram& program = *variations.GetVariation(index);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     if (pInputs != nullptr) pInputs->Bind(holder, program);
     constexpr u32 kSlot_View = 0;
     constexpr u32 kSlot_Env = 1;
     BindBlock(holder, program, viewBlock, kSlot_View);
     BindBlock(holder, program, envBlock, kSlot_Env);
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, list.table, program.GetStorageBlockLocation(0), 0);
+    agl::record::BindBlock(list.table, holder, program.GetStorageBlockLocation(0), 0);
     return program;
 }
 
@@ -218,9 +218,9 @@ void WaterVolumeObject::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord
     local.SetSize(agl::record::GetSize(color.Get()));
     local.buffer.SetRenderTargetColor(0, &color.Get());
     local.buffer.SetRenderTargetDepth(&depth.Get());
-    agl::record::SetViewport(holder, local.viewport, local.buffer);
+    agl::record::SetViewport(local.viewport, holder, local.buffer);
     const auto begin = [&](u32 targets, const agl::RenderBufferClearValues& values) {
-        agl::record::SetUpTargets(holder, local.buffer, local.viewport, targets, targets, values);
+        agl::record::SetUpTargets(local.buffer, holder, local.viewport, targets, targets, values);
     };
 
     // the nearest water surface
@@ -235,7 +235,7 @@ void WaterVolumeObject::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord
     state.cullMode = kCullFront;
     state.flags &= ~kColor0;
     SetColorMask(state, kTargetColorMask, kColorMaskX);
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
     DrawStep(holder, variations, {Step_SurfaceDepth, Shape_Surface, true}, list, viewSlot, view);
     agl::record::PopTarget(holder);
 
@@ -251,7 +251,7 @@ void WaterVolumeObject::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord
     state.cullMode = kCullBack;
     state.flags &= ~(kColor0 | kColor1);
     SetColorMask(state, kTwoTargetsMask, kColorMaskXX);
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
     DrawStep(holder, variations, {Step_FrontInfo, Shape_Primitive, false}, list, viewSlot, view);
     agl::record::PopTarget(holder);
 
@@ -266,7 +266,7 @@ void WaterVolumeObject::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord
     state.blend[0] = {kBlendOne, kBlendOne, kBlendOne, kBlendOne, kBlendAdd, kBlendAdd};
     for (u8 cullMode : {kCullBack, kCullFront}) {
         state.cullMode = cullMode;
-        agl::record::Apply(holder, state);
+        agl::record::Apply(state, holder);
         DrawStep(holder, variations, {Step_Addition, Shape_Primitive, false}, list, viewSlot, view);
     }
     agl::record::PopTarget(holder);
@@ -282,7 +282,7 @@ void WaterVolumeObject::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord
     state.cullMode = kCullFront;
     state.flags &= ~kColor0;
     SetColorMask(state, kTargetColorMask, kColorMaskAll);
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
     {
         MergeInputs inputs;
         inputs.surfaceDepth.Set(pSurfaceDepth);

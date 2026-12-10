@@ -37,8 +37,8 @@ struct LocalBuffer {
     }
     /// The targets bound and, as the flags ask, cleared
     void Begin(DrawHolder& holder, u32 used, u32 cleared, const RenderBufferClearValues& values) {
-        SetViewport(holder, viewport, buffer);
-        SetUpTargets(holder, buffer, viewport, used, cleared, values);
+        SetViewport(viewport, holder, buffer);
+        SetUpTargets(buffer, holder, viewport, used, cleared, values);
     }
 
     RenderBuffer buffer;

@@ -69,13 +69,13 @@ void MapFrame::Fill(agl::DrawHolder& holder, u32 variation, const Values& values
     constexpr u32 kGroupShift = 3;   // a group is 8 by 8 texels
     const agl::ShaderProgram& program = *pPrograms->pVariations->GetVariation(variation);
     const agl::UniformBlock& valuesBlock = agl::GetUniformRing().Allocate(&values, sizeof values);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, valuesBlock, program.GetUniformBlockLocation(0), 0);
+    agl::record::BindBlock(valuesBlock, holder, program.GetUniformBlockLocation(0), 0);
     agl::record::Image image(texture);
     agl::record::BindImage(holder, program, image.Get());
     nn::gfx::CommandBuffer(holder.pCommands).Dispatch(texture.shape.width >> kGroupShift, texture.GetHeight() >> kGroupShift, 1);
-    agl::record::Barrier(holder, texture, {nn::gfx::BarrierBit_OrderPrimitives});
+    agl::record::Barrier(texture, holder, {nn::gfx::BarrierBit_OrderPrimitives});
 }
 
 bool MapFrame::FillLayers(agl::DrawHolder& holder, const HeightMapParam& param, s32 layerCount, u32 variation) {

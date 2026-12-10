@@ -80,7 +80,7 @@ const ShaderProgram& GetProgram(SystemShaderProgram index, const TextureSamplerD
 void BindUniforms(DrawHolder& holder, const ShaderProgram& program, u32 slot, const void* pData, u64 size) {
     const UniformBlock& block = GetUniformRing().Allocate(pData, size);
     record::ResolveProgram(program.state.lock, program);
-    record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
+    record::BindBlock(block, holder, program.GetUniformBlockLocation(slot), 0);
 }
 
 /// The six faces of a cube as six targets
@@ -97,11 +97,11 @@ public:
         const f32 size = static_cast<f32>(std::max<u32>(m_pCube->shape.width, 1) >> level);
         m_Buffer.SetSize({size, size});
         record::PushTarget(holder, m_Buffer.buffer, nullptr);
-        record::SetTargets(holder, m_Buffer.buffer, (1u << kFaceCount) - 1, 0);
-        record::SetViewport(holder, m_Buffer.viewport, m_Buffer.buffer);
+        record::SetTargets(m_Buffer.buffer, holder, (1u << kFaceCount) - 1, 0);
+        record::SetViewport(m_Buffer.viewport, holder, m_Buffer.buffer);
     }
     void Wait(DrawHolder& holder) {
-        record::Barrier(holder, m_Buffer.buffer, {nn::gfx::BarrierBit_OrderFragments});
+        record::Barrier(m_Buffer.buffer, holder, {nn::gfx::BarrierBit_OrderFragments});
     }
 
 private:
@@ -115,9 +115,9 @@ private:
 
 void DrawRectangle(DrawHolder& holder) {
     const auto& indices = record::GetShapeMeshes().sphere;
-    record::BindVertexStates(holder, record::GetShapeVertexArrays().screenQuad);
-    record::BindVertexBuffers(holder, record::GetShapeVertexArrays().screenQuad);
-    record::DrawIndices(holder, indices, indices.primitive, 1);
+    record::BindVertexStates(record::GetShapeVertexArrays().screenQuad, holder);
+    record::BindVertexBuffers(record::GetShapeVertexArrays().screenQuad, holder);
+    record::DrawIndices(indices, holder, indices.primitive, 1);
 }
 
 f32 ReverseBits(u32 value) {
@@ -198,11 +198,11 @@ void MakeCubeLevels(DrawHolder& holder, TextureSamplerData& cube, u32 cubeIndex,
     state.depthWrite = 0;
     state.flags = 0;
     state.cullMode = static_cast<u8>(nn::gfx::Face::None);
-    record::Apply(holder, state);
+    record::Apply(state, holder);
     FaceTargets targets(cube, cubeIndex);
 
     const ShaderProgram& program = GetProgram(SystemShaderProgram::CubemapMipmap, cube, false);
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     const SamplerDesc oldDesc = cube.desc;
     const auto change = [&](u32 bits) { cube.dirty |= bits; };
     cube.desc.minLod = 0.0f;
@@ -211,7 +211,7 @@ void MakeCubeLevels(DrawHolder& holder, TextureSamplerData& cube, u32 cubeIndex,
     change(8);
     cube.desc.magFilter = cube.desc.minFilter = cube.desc.mipFilter = 1;
     change(4);
-    record::BindTexture(holder, program, 0, cube);
+    record::BindTexture(program, holder, 0, cube);
 
     LevelsBlock block;
     std::copy(&kFaceAxes[0][0], &kFaceAxes[0][0] + kFaceCount * 12, &block.axes[0][0]);
@@ -248,16 +248,16 @@ void CubeFilter::Blur(const CubeFilterJob& job) const {
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags = 0;
-    record::Apply(holder, state);
+    record::Apply(state, holder);
     FaceTargets targets(cube, job.cubeIndex);
 
     const ShaderProgram& program = GetProgram(SystemShaderProgram::CubemapFilterGgx, cube, true);
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     const u32 levels = std::min<u32>(cube.shape.levels, levelCount);
     for (u32 level = 1; level < levels; level++) {
         const s32 asked = static_cast<s32>(level == 1 ? firstSampleCount : sampleCount);
         const u32 count = static_cast<u32>(std::clamp<s32>(asked, 1, static_cast<s32>(kMaxSamples)));
-        record::BindTexture(holder, program, 0, cube);
+        record::BindTexture(program, holder, 0, cube);
         f32 roughness = std::min(static_cast<f32>(level) / static_cast<f32>(levels - 1), 1.0f);
         if (curve.IsOn()) curve.Apply(roughness, &roughness);
         SamplesBlock samples;

@@ -81,8 +81,8 @@ void DrawEffects(agl::DrawHolder& holder, const agl::env::CubeCaptureEvent& capt
     if (!HasEmitters()) return;
     auto& buffer = const_cast<agl::RenderBuffer&>(*capture.pBuffer);
     const agl::Viewport viewport = agl::record::MakeViewport(buffer.GetVirtualWidth(), buffer.GetVirtualHeight());
-    agl::record::SetViewport(holder, viewport, buffer);
-    agl::record::BeginTargets(holder, buffer, 0);
+    agl::record::SetViewport(viewport, holder, buffer);
+    agl::record::BeginTargets(buffer, holder, 0);
     DrawEmitters(holder, buffer, *capture.pViews, camera);
     agl::record::PopTarget(holder);
 }

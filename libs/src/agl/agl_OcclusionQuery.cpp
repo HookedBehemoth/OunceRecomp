@@ -65,7 +65,7 @@ void ApplyQueryState(DrawHolder& holder, u32 blendTargets, u32 colorMask) {
     state.flags = blendTargets;
     state.colorMask = colorMask;
     state.depthClamp = 1;
-    record::Apply(holder, state);
+    record::Apply(state, holder);
 }
 
 }  // namespace
@@ -131,11 +131,11 @@ void OcclusionQuery::Bind(DrawHolder& holder, const UniformBlock& viewBlock) con
     case QueryShape::Sphere: pArray = &arrays.unk968; break;
     }
     const ShaderProgram& program = *GetProgram();
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     record::ResolveProgram(program.state.lock, program);
-    record::BindBlock(holder, viewBlock, program.GetUniformBlockLocation(0), 0);
-    record::BindVertexStates(holder, *pArray);
-    record::BindVertexBuffers(holder, *pArray);
+    record::BindBlock(viewBlock, holder, program.GetUniformBlockLocation(0), 0);
+    record::BindVertexStates(*pArray, holder);
+    record::BindVertexBuffers(*pArray, holder);
 }
 
 void OcclusionQuery::Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const {
@@ -162,17 +162,17 @@ void OcclusionQuery::Draw(DrawHolder& holder, const UniformBlock& objectsBlock, 
     }
     const ShaderProgram& program = *GetProgram();
     record::ResolveProgram(program.state.lock, program);
-    record::BindBlock(holder, objectsBlock, program.GetUniformBlockLocation(objectsSlot), index);
-    record::DrawIndices(holder, *pMesh, pMesh->primitive, 1);
+    record::BindBlock(objectsBlock, holder, program.GetUniformBlockLocation(objectsSlot), index);
+    record::DrawIndices(*pMesh, holder, pMesh->primitive, 1);
 }
 
 void OcclusionQuery::DrawBox(DrawHolder& holder) {
     constexpr u32 kBoxProgram = 2;
     const VertexArray& box = record::GetShapeVertexArrays().unk968;
-    record::BindVertexStates(holder, box);
-    record::BindVertexBuffers(holder, box);
-    record::BindProgram(holder, GetQueryProgram(kBoxProgram));
-    record::DrawIndices(holder, record::GetShapeMeshes().boxTriangles, 0, 1);
+    record::BindVertexStates(box, holder);
+    record::BindVertexBuffers(box, holder);
+    record::BindProgram(GetQueryProgram(kBoxProgram), holder);
+    record::DrawIndices(record::GetShapeMeshes().boxTriangles, holder, 0, 1);
 }
 
 void OcclusionQuerySet::UpdateObjects() {

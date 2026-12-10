@@ -83,13 +83,13 @@ void SetUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 
 }
 
 void BindSampler(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, agl::TextureSamplerData& sampler) {
-    agl::record::BindTexture(holder, program, slot, sampler);
+    agl::record::BindTexture(program, holder, slot, sampler);
 }
 
 void EndWithBarrier(agl::DrawHolder& holder, agl::RenderTarget& target) {
     constexpr u32 kTargetWrites = 2;
     agl::record::PopTarget(holder);
-    agl::record::Barrier(holder, agl::record::GetShown(target).memory, {kTargetWrites});
+    agl::record::Barrier(agl::record::GetShown(target).memory, holder, {kTargetWrites});
 }
 
 /// The variations of one of agl's own programs
@@ -110,8 +110,8 @@ void BeginBuffer(agl::DrawHolder& holder, const agl::RenderBuffer& buffer, u32 f
     const sead::DeviceRotation mode = agl::s_ViewportMode;
     agl::Viewport viewport;
     viewport.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(), mode);
-    agl::record::BeginTargets(holder, const_cast<agl::RenderBuffer&>(buffer), flags);
-    agl::record::SetViewport(holder, viewport, buffer);
+    agl::record::BeginTargets(const_cast<agl::RenderBuffer&>(buffer), holder, flags);
+    agl::record::SetViewport(viewport, holder, buffer);
 }
 
 void BeginBuffer(agl::DrawHolder& holder, const agl::RenderBuffer& buffer) {
@@ -232,13 +232,13 @@ void DofStage::DrawDepthMipmap(agl::DrawHolder& holder, DofDraw& draw) {
     state.depthWrite = 0;
     state.flags &= ~1u;
     state.colorMask = (state.colorMask & ~0xfu) | 1;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 
     // The first level: how near each depth is
     SetTarget(&param, depth);
     depth.SetFilter(kLinear, kLinear, kLinear);
     const agl::ShaderProgram* pProgram = GetPrograms(agl::SystemShaderProgram::DofNearMask).GetVariation(draw.flagA);
-    agl::record::BindProgram(holder, *pProgram);
+    agl::record::BindProgram(*pProgram, holder);
     SetNearRangeUniform(holder, *pProgram, draw);
     SetDepthModeUniform(holder, *pProgram);
     BindSampler(holder, *pProgram, kTextureDepth, param.texture);
@@ -250,7 +250,7 @@ void DofStage::DrawDepthMipmap(agl::DrawHolder& holder, DofDraw& draw) {
 
     // Each other level from the one before
     pProgram = context.pDepthMipmapProgram;
-    agl::record::BindProgram(holder, *pProgram);
+    agl::record::BindProgram(*pProgram, holder);
     for (u32 level = 1; level < depth.shape.levels; ++level) {
         const f32 source = static_cast<f32>(level - 1);
         depth.SetLod(source, source, 0.0f);
@@ -271,9 +271,9 @@ void DrawScreenQuad(agl::DrawHolder& holder) {
     const auto& arrays = *static_cast<const agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
     const auto& meshes = *static_cast<const agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& quad = meshes.screenQuad;
-    agl::record::BindVertexStates(holder, arrays.screenQuad);
-    agl::record::BindVertexBuffers(holder, arrays.screenQuad);
-    agl::record::DrawIndices(holder, quad, quad.primitive, 1);
+    agl::record::BindVertexStates(arrays.screenQuad, holder);
+    agl::record::BindVertexBuffers(arrays.screenQuad, holder);
+    agl::record::DrawIndices(quad, holder, quad.primitive, 1);
 }
 
 void DrawFullTexture(agl::DrawHolder& holder, agl::TextureSamplerData& texture, const TextureDrawArg& arg) {
@@ -282,7 +282,7 @@ void DrawFullTexture(agl::DrawHolder& holder, agl::TextureSamplerData& texture, 
     const agl::ShaderProgramVariations& variations = GetPrograms(agl::SystemShaderProgram::Texture);
     const u32 index = (arg.type == 1 ? variations.GetOptionStride(kOption_Type) : 0u) + variations.GetOptionStride(kOption_Full);
     const agl::ShaderProgram& program = *variations.GetVariation(index);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     BindSampler(holder, program, 0, texture);
     DrawScreenQuad(holder);
 }
@@ -305,9 +305,9 @@ void DofStage::DrawMesh(agl::DrawHolder& holder, const DofDraw& draw) const {
     }
     const u32 type = static_cast<u32>(drawContext.vignettingShapes[shape].type);
     const Mesh& mesh = meshes[type < MeshCount ? type : 0u];
-    agl::record::BindVertexStates(holder, mesh.vertices);
-    agl::record::BindVertexBuffers(holder, mesh.vertices);
-    agl::record::DrawIndices(holder, mesh.indices, mesh.indices.primitive, 1);
+    agl::record::BindVertexStates(mesh.vertices, holder);
+    agl::record::BindVertexBuffers(mesh.vertices, holder);
+    agl::record::DrawIndices(mesh.indices, holder, mesh.indices.primitive, 1);
 }
 
 void DofStage::BindVignetting(agl::DrawHolder& holder, const DofDraw& draw, const agl::ShaderProgram& program) {
@@ -357,11 +357,11 @@ void DofStage::DrawLevel(agl::DrawHolder& holder, const DofDraw& draw) {
     state.depthWrite = 0;
     state.flags &= ~1u;
     state.colorMask |= 0xf;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 
     const agl::ShaderProgramVariations& variations = GetPrograms(agl::SystemShaderProgram::Texture);
     const agl::ShaderProgram& program = variations.pPrograms[variations.count >= 2 ? 1 : 0];
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     const f32 level = draw.pContext->level.ref() - 1.0f;
     agl::record::SetConstant(holder, program, kSlotMipLevel, &level, sizeof level);
     const f32 scale[2] = {2.0f, 2.0f};
@@ -424,19 +424,19 @@ void DofStage::DrawBlurMipmap(agl::DrawHolder& holder, DofDraw& draw) {
     state.depthWrite = 0;
     state.flags = 0;
     state.colorMask = (state.colorMask & ~0xfu) | 7 | static_cast<u32>(this->context.enableReduceDraw.ref()) << 3;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 
     SetTarget(&param, blur);
     agl::record::LocalColorTarget weightTarget;
     const agl::ShaderProgram* pProgram = context.pMipmapProgram;
-    agl::record::BindProgram(holder, *pProgram);
+    agl::record::BindProgram(*pProgram, holder);
     blur.SetFilter(kLinear, kLinear, kLinear);
     weight.SetFilter(kLinear, kLinear, kLinear);
     const u32 levelCount = blur.shape.levels;
     for (u32 level = 0; level < levelCount; ++level) {
         if (level == 0 && isFull) {
             DrawFullMipmap(holder, param);
-            agl::record::BindProgram(holder, *pProgram);
+            agl::record::BindProgram(*pProgram, holder);
             continue;
         }
         if (level == 0) {
@@ -445,7 +445,7 @@ void DofStage::DrawBlurMipmap(agl::DrawHolder& holder, DofDraw& draw) {
                 param.buffer.SetRenderTargetColor(1, &weightTarget.Get());
                 draw.pass = DofDraw::Pass_FirstMipmap;
                 pProgram = context.pFirstMipmapPrograms[draw.flagA];
-                agl::record::BindProgram(holder, *pProgram);
+                agl::record::BindProgram(*pProgram, holder);
                 BindFirstMipmap(holder, *pProgram, draw);
             } else {
                 SetTexelUniform(holder, *pProgram, param.color, 0);
@@ -456,7 +456,7 @@ void DofStage::DrawBlurMipmap(agl::DrawHolder& holder, DofDraw& draw) {
             if (useWeight && level == 1) {
                 draw.pass = DofDraw::Pass_Mipmap;
                 pProgram = context.pMipmapProgram;
-                agl::record::BindProgram(holder, *pProgram);
+                agl::record::BindProgram(*pProgram, holder);
                 param.depthMipmap.sampler.SetLod(context.depthBlurAdd.ref(), context.depthBlurAdd.ref(), 0.0f);
             }
             const f32 source = static_cast<f32>(level - 1);
@@ -503,19 +503,19 @@ void DofStage::BeginReducedDraw(agl::DrawHolder& holder, const DofDraw& draw, co
     state.depthWrite = 0;
     state.flags &= ~1u;
     state.colorMask |= 0xf;
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
 }
 
 void DofStage::EndReducedDraw(agl::DrawHolder& holder, const DofDraw& draw, const agl::DrawState& finalState) {
     DofDraw upsample = draw;
     upsample.pass = DofDraw::Pass_Upsample;
-    agl::record::ApplyDepth(holder, finalState);
-    agl::record::ApplyBlend(holder, finalState);
-    agl::record::ApplyColorMask(holder, finalState);
+    agl::record::ApplyDepth(finalState, holder);
+    agl::record::ApplyBlend(finalState, holder);
+    agl::record::ApplyColorMask(finalState, holder);
     EndWithBarrier(holder, draw.pParam->target);
     BeginBuffer(holder, *draw.pBuffer);
     const agl::ShaderProgram& program = *draw.pContext->pUpsampleProgram;
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     f32 range[4];
     DofFinalUniform::MakeRange(range, draw);
     const f32 edges[4] = {0.0f, 0.0f, range[2], range[3]};
@@ -584,10 +584,10 @@ void DofStage::DrawBlur(agl::DrawHolder& holder, DofDraw& draw) {
         BeginReducedDraw(holder, draw, state);
     } else {
         BeginBuffer(holder, *draw.pBuffer);
-        agl::record::Apply(holder, state);
+        agl::record::Apply(state, holder);
     }
     const agl::ShaderProgram& program = GetFinalProgram(draw);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     BindFinal(holder, program, draw);
     DrawMesh(holder, draw);
     if (isReduced) EndReducedDraw(holder, draw, state);
@@ -609,10 +609,10 @@ void DofStage::DrawVignetting(agl::DrawHolder& holder, DofDraw& draw) {
     state.depthWrite = 0;
     SetColorMask(&state, kColorMaskRgb);
     SetVignettingBlend(&state, blend);
-    agl::record::Apply(holder, state);
+    agl::record::Apply(state, holder);
     BeginBuffer(holder, *draw.pBuffer);
     const agl::ShaderProgram& program = *drawContext.pVignettingProgram;
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     BindVignetting(holder, draw, program);
     DrawMesh(holder, draw);
     agl::record::PopTarget(holder);

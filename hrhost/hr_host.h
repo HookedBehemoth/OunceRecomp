@@ -61,10 +61,7 @@ int hr_host_spine_ui_glyphs_end_plots(void *texture);
 void hr_host_spine_terrain_draw(void *drawable, uint32_t view, const void *args);
 void hr_host_spine_layer_item_invoke(void *delegate, void *step);
 void hr_host_spine_cube_face(void *scene, const void *event);
-void hr_host_spine_gfx_buffer_init(void *buffer, void *device, uint64_t size, void *pool, int64_t offset);
 void hr_host_spine_gfx_pool_init(void *pool, void *device, const void *info);
-void hr_host_spine_vfx_buffer_init(void *buffer, void *device, void *pool, uint32_t type, int64_t offset, uint64_t size, int32_t copies,
-                                   uint32_t usage);
 void hr_host_spine_vfx_scene_method(void *view, void *holder, void *views, uint32_t method, uint32_t variation, void *context, int32_t kind);
 int32_t hr_host_spine_vfx_runtime_mgr_init(void *mgr, const void *info);
 void hr_host_spine_vfx_runtime_mgr_set_factory(void *mgr, void *factory);
@@ -78,20 +75,6 @@ void hr_host_spine_vfx_draw_view_kind_method(const void *view, void *gfx, uint32
                                              const void *projection, const void *camera, int32_t cull_plane_set_index);
 void hr_host_spine_frame(int64_t present);   /* (each present: spine_calls.cpp) */
 /* (the drawing helpers: spine_draw.cpp) */
-void hr_host_spine_apply_state(const void *state, void *holder);
-void hr_host_spine_bind_program(const void *program, void *holder);
-uint32_t hr_host_spine_bind_texture(const void *program, void *holder, uint32_t slot, void *sampler);
-uint32_t hr_host_spine_bind_block(const void *block, void *holder, uint32_t location, int32_t element);
-void hr_host_spine_set_viewport(const void *viewport, void *holder, const void *buffer);
-void hr_host_spine_pop_target(void *target, void *holder);
-void hr_host_spine_draw_indices(const void *indices, void *holder, uint32_t primitive, uint32_t instances);
-void hr_host_spine_bind_vertex_buffers(const void *array, void *holder);
-void hr_host_spine_bind_vertex_states(const void *array, void *holder);
-void hr_host_spine_set_targets(const void *buffer, void *holder, uint32_t flags, uint32_t keep);
-void hr_host_spine_begin_targets(void *buffer, void *holder, uint32_t flags);
-void *hr_host_spine_texture_handle_take(void *manager, const int32_t *id);
-void hr_host_spine_texture_builder_set(const void *shape, void *builder);
-void hr_host_spine_texture_set_memory(void *texture, const void *memory, uint32_t flags);
 /* (the resource system: game_resource.cpp) */
 void hr_host_res_unit_tree_insert(void *root, void *node, void *tree);
 void *hr_host_res_extension_find(void *table, void *pack_name, void *extension);
@@ -108,16 +91,6 @@ void hr_host_spine_texdata_destruct(void *mgr);
 void *hr_host_spine_texdata_from_info(void *mgr, const void *info, const void *key, void *listener, int32_t *result);
 /* aglTextureDataMgr::CompactibleHeap (hrhost/game_texture.cpp) */
 void hr_host_spine_texmem_free(void* heap, void* memory);
-uint32_t hr_host_spine_image_bind(void *image, void *holder, uint32_t location, int32_t slot);
-uint32_t hr_host_spine_texture_sampler_refresh(uint32_t *state, void *sampler);
-int32_t hr_host_spine_sampler_register(void *manager, const void *desc, const char *name);
-void hr_host_spine_sampler_release(int16_t *id);
-void *hr_host_spine_uniform_ring_allocate(const void *data, uint64_t size);
-void hr_host_spine_sampler_show(void *sampler, const void *texture, uint32_t is_new);
-void hr_host_spine_target_init(void *target, const void *texture, uint32_t level, uint32_t layer, uint32_t is_depth);
-void hr_host_spine_clear_target(const void *buffer, void *holder, int32_t index, uint32_t flags, const void *color, int32_t stencil, const void *viewport, float depth);
-void hr_host_spine_set_up_targets(void *buffer, void *holder, const void *viewport, uint32_t flags, uint32_t clear_flags, const void *values);
-void hr_host_spine_shadow_bias(void *shadows, const void *draw);
 typedef struct {   /* (agl::DynamicTexturePlaces::Counts) */
     uint64_t allocations, placed, slots_made, evicted, outside, parked, given_again, released, stolen;
     uint64_t slot_size, peak_slot_size, range_size, backed_size, peak_held_size;
@@ -125,8 +98,6 @@ typedef struct {   /* (agl::DynamicTexturePlaces::Counts) */
 } hr_texture_places;
 void hr_host_spine_texture_places_present(void);   /* (at each present) */
 void hr_host_spine_texture_places(hr_texture_places *out);
-void hr_host_spine_begin_view(const void *view, void *holder);
-void hr_host_spine_barrier(const void *target, void *holder, const uint32_t *stages);
 /* (the submits: spine_submit.cpp) */
 void hr_host_spine_submit_counts(uint32_t counts[12]);   /* (agl::SubmitCounts) */
 void hr_host_spine_window_init_buffers(void *window, void *heap);

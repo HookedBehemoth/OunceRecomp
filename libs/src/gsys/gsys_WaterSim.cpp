@@ -58,18 +58,18 @@ s32 GetSubStep(const WaterSurfaceParam& first) {
 
 void BindImage(agl::DrawHolder& holder, const agl::ShaderProgram& program, agl::TextureImage& image, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::BindImage(holder, image, program.pSlots50[slot < program.slots50Count ? slot : 0u].location, 0);
+    agl::BindImage(image, holder, program.pSlots50[slot < program.slots50Count ? slot : 0u].location, 0);
 }
 
 void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(slot), 0);
 }
 
 void Dispatch(agl::DrawHolder& holder) { nn::gfx::CommandBuffer(holder.pCommands).Dispatch(kGroups, kGroups, 1); }
 
 void WaitForWrite(agl::DrawHolder& holder, const agl::TextureImage& image) {
-    agl::record::Barrier(holder, image,
+    agl::record::Barrier(image, holder,
                          {nn::gfx::BarrierBit_OrderPrimitives});
 }
 
@@ -93,7 +93,7 @@ void WaterSim::Simulate(agl::DrawHolder& holder, RmViewRecord& record) {
 
     if ((flags & Flag_Clear) != 0) {
         const agl::ShaderProgram& program = *variations.pDefault;
-        agl::record::BindProgram(holder, program);
+        agl::record::BindProgram(program, holder);
         show(writeHeight, view.height.GetCurrent());
         BindImage(holder, program, writeHeight.Get(), Image_WriteHeight);
         show(writeVelocity, view.velocity.GetCurrent());
@@ -114,13 +114,13 @@ void WaterSim::Simulate(agl::DrawHolder& holder, RmViewRecord& record) {
         u32 variation = i == 0 ? kVariation_FirstStep : kVariation_Step;
         if ((flags & Flag_SecondSet) != 0) variation += kVariation_SecondSet;
         const agl::ShaderProgram& program = *variations.GetVariation(variation);
-        agl::record::BindProgram(holder, program);
+        agl::record::BindProgram(program, holder);
         BindBlock(holder, program, view.block, 0);
         BindBlock(holder, program, blockA, 1);
         BindBlock(holder, program, blockB, 2);
-        agl::record::BindTexture(holder, program, 0, view.heightSampler);
-        agl::record::BindTexture(holder, program, 1, view.velocitySampler);
-        agl::record::BindTexture(holder, program, 2, scene);
+        agl::record::BindTexture(program, holder, 0, view.heightSampler);
+        agl::record::BindTexture(program, holder, 1, view.velocitySampler);
+        agl::record::BindTexture(program, holder, 2, scene);
         show(writeHeight, view.height.GetOther());
         BindImage(holder, program, writeHeight.Get(), Image_WriteHeight);
         show(writeVelocity, view.velocity.GetOther());
@@ -139,13 +139,13 @@ void WaterSim::Simulate(agl::DrawHolder& holder, RmViewRecord& record) {
     }
 
     const agl::ShaderProgram& program = *variations.GetVariation(kVariation_Result);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     BindBlock(holder, program, view.block, 0);
     show(writeHeight, view.result);
     BindImage(holder, program, writeHeight.Get(), Image_WriteHeight);
     show(writeVelocity, view.velocity.GetCurrent());
     BindImage(holder, program, writeVelocity.Get(), Image_ReadVelocity);
-    agl::record::BindTexture(holder, program, 2, scene);
+    agl::record::BindTexture(program, holder, 2, scene);
     Dispatch(holder);
     WaitForWrite(holder, writeHeight.Get());
 }

@@ -34,6 +34,8 @@ public:
                                   u64* pZCullSize, u32* pFlags) = 0;
     virtual bool TextureInit(void* pTexture, const void* pDevice, const TextureDesc& desc, void* pPool, s64 offset) = 0;
     virtual void TextureFinalize(void* pTexture) = 0;
+    /// The backend's texture builder of the description (NVN's: an NVNtextureBuilder)
+    virtual void TextureBuilderFill(void* pBuilder, const void* pDevice, const TextureDesc& desc) = 0;
     virtual u32 TextureGetTarget(const void* pTexture) = 0;
     virtual s32 TextureGetWidth(const void* pTexture) = 0;
     virtual s32 TextureGetHeight(const void* pTexture) = 0;

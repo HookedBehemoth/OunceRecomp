@@ -529,7 +529,7 @@ bool InitEmitterSetOwner(EmitterSetOwner* pOwner, const EmitterSetData& data, co
         pOwner->bufferPoolSize = static_cast<u64>(size);
         pOwner->isInPool = 1;
         pOwner->buffer.Init(pDevice, gpuHeap.GetMemoryPool(), gpuHeap.GetMemoryPoolType(), pOwner->bufferPoolOffset,
-                            pOwner->attributes.size, bufferCount, OwnerBufferUsage, name);
+                            pOwner->attributes.size, bufferCount, OwnerBufferUsage);
     }
 
     // The emitter owners

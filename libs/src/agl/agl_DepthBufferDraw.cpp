@@ -73,13 +73,13 @@ void DrawQuad(DrawHolder& holder, bool isDrawn) {
     if (!isDrawn) return;
     const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& quad = meshes.screenQuad;
-    record::DrawIndices(holder, quad, quad.primitive, 1);
+    record::DrawIndices(quad, holder, quad.primitive, 1);
 }
 
 void BindQuad(DrawHolder& holder) {
     const auto& quad = static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
-    record::BindVertexStates(holder, quad);
-    record::BindVertexBuffers(holder, quad);
+    record::BindVertexStates(quad, holder);
+    record::BindVertexBuffers(quad, holder);
 }
 
 /// The images from a slot of the program on
@@ -87,12 +87,12 @@ void BindImages(DrawHolder& holder, const ShaderProgram& program, TextureImage* 
     record::ResolveProgram(program.state.lock, program);
     const u32 location = program.pSlots50[0].location;
     for (s32 i = 0; i < count; ++i) {
-        if (!BindImage(holder, pImages[i], location, i)) return;
+        if (!BindImage(pImages[i], holder, location, i)) return;
     }
 }
 
 void BindTexture(DrawHolder& holder, const ShaderProgram& program, u32 slot, TextureSamplerData& sampler) {
-    record::BindTexture(holder, program, slot, sampler);
+    record::BindTexture(program, holder, slot, sampler);
 }
 
 const record::ShownTexture& GetShown(const void* pTexture) { return record::GetShown(*static_cast<const DynamicTexture*>(pTexture)); }
@@ -211,18 +211,18 @@ void DepthBufferDraw::DrawByCells(DrawHolder& holder, TextureSampler& texture) {
     state.depthWrite = 1;
     state.flags = 0;
     state.colorMask = kColor0;
-    record::Apply(holder, state);
+    record::Apply(state, holder);
     const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::DepthBufferExDrawOcclusion).pVariations;
     const u32 option = (options & Options_MovesCells) != 0 ? 1u : 2u;
     const ShaderProgram& program = *variations.GetVariation(variations.GetOptionStride(0) * option);
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     BindGrid(holder, program, previousSlot);
-    record::BindTexture(holder, program, kSlot_Texture, texture);
+    record::BindTexture(program, holder, kSlot_Texture, texture);
     const auto& box = static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->box;
-    record::BindVertexStates(holder, box);
-    record::BindVertexBuffers(holder, box);
+    record::BindVertexStates(box, holder);
+    record::BindVertexBuffers(box, holder);
     const IndexStream& triangles = static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes)->boxTriangles;
-    record::DrawIndices(holder, triangles, triangles.primitive, gridX * gridY);
+    record::DrawIndices(triangles, holder, triangles.primitive, gridX * gridY);
 }
 
 void DepthBufferDraw::DrawLinear(DrawHolder& holder, u32 drawFlags) {
@@ -238,7 +238,7 @@ void DepthBufferDraw::DrawLinear(DrawHolder& holder, u32 drawFlags) {
     state.flags = 0;
     state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Greater);
     state.colorMask = (state.colorMask & ~0xffu) | (adjusts ? kColor0And1 : kColor0);
-    record::Apply(holder, state);
+    record::Apply(state, holder);
 
     const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::DepthBufferExToLinearFull).pVariations;
     u32 variation = variations.GetOptionStride(kLinearOption_Base);
@@ -260,7 +260,7 @@ void DepthBufferDraw::DrawLinear(DrawHolder& holder, u32 drawFlags) {
     targets.Begin(holder, 1, drawFlags & Draw_Clear, values);
 
     const ShaderProgram& program = *variations.GetVariation(variation);
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     BindTexture(holder, program, 0, size.kinds[DepthLevel::Raw].samplers[DepthLevel::Sampler_A]);
     BindTexture(holder, program, 2, levels[1].kinds[DepthLevel::Linear].samplers[0]);
     BindTexture(holder, program, 1, size.kinds[DepthLevel::Linear].samplers[DepthLevel::Sampler_A]);
@@ -282,7 +282,7 @@ void DepthBufferDraw::DrawLinear(DrawHolder& holder, u32 drawFlags) {
         noDepth.depthTest = 0;
         noDepth.depthWrite = 0;
         noDepth.flags = 0;
-        record::Apply(holder, noDepth);
+        record::Apply(noDepth, holder);
         record::PopTarget(holder);
     }
     const bool waitsForRaw = (flags & Flag_BarrierLate) != 0;
@@ -353,14 +353,14 @@ void DepthBufferDraw::DrawReduced(DrawHolder& holder, u32 drawFlags, bool isHalf
     targets.SetSize(area);
 
     const ShaderProgram& program = *variations.GetVariation(variation);
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     BindGrid(holder, program, NoSlot);
     u32 sampler = (drawFlags & Draw_SamplerB) != 0 ? DepthLevel::Sampler_B : DepthLevel::Sampler_A;
     if (!fromLinear && (options & Options_FirstSampler) != 0) sampler = 0;
     BindTexture(holder, program, 0, above.kinds[fromLinear ? DepthLevel::Linear : DepthLevel::Raw].samplers[sampler]);
     BindTexture(holder, program, 1, size.kinds[DepthLevel::Linear].samplers[DepthLevel::Sampler_A]);
     if (makesPyramid) BindImages(holder, program, pyramid.images, 2);
-    record::Apply(holder, state);
+    record::Apply(state, holder);
     RenderBufferClearValues values = MakeClearValues(1.0f, 1.0f);
     for (auto& color : values.colors) std::copy_n(engine::pClearColor, 4, color);
     targets.Begin(holder, (drawsLinear ? 1u : 0u) | (drawsRaw ? 0x300u : 0u), 0, values);
@@ -389,7 +389,7 @@ void DepthBufferDraw::DrawSmallColor(DrawHolder& holder, bool fromQuarter, Textu
     state.blend[0].srcAlpha = kBlend.srcAlpha;
     state.blend[0].dstColor = kBlend.dstColor;
     state.blend[0].dstAlpha = kBlend.dstAlpha;
-    record::Apply(holder, state);
+    record::Apply(state, holder);
 
     const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::DepthBufferExReducedBuffer).pVariations;
     u32 variation = fromQuarter ? variations.GetOptionStride(kOption_FromQuarter) : 0u;
@@ -405,7 +405,7 @@ void DepthBufferDraw::DrawSmallColor(DrawHolder& holder, bool fromQuarter, Textu
     for (auto& clear : values.colors) std::copy_n(engine::pClearColor, 4, clear);
     targets.Begin(holder, 0, 0, values);
 
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     BindGrid(holder, program, NoSlot);
     const u32 above = fromQuarter ? 1 : 0;
     BindTexture(holder, program, 1, small);
@@ -434,7 +434,7 @@ void DepthBufferDraw::DispatchNearest(DrawHolder& holder, bool isZPrePass, bool 
     const u32 variation = (variations.GetOptionStride(kGridOption_Kind) << (gridKind != 0 ? 1 : 0)) +
                           (variations.GetOptionStride(kGridOption_Step) << (isZPrePass ? 1 : 0)) + GetGridOption(variations);
     const ShaderProgram& program = *variations.GetVariation(variation);
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     BindGrid(holder, program, NoSlot);
     if (readsTable) {
         const u64* pTable = pHandleTables[GetBuffer().viewBlock.GetCurrentCopy()];
@@ -451,7 +451,7 @@ void DepthBufferDraw::DispatchNearest(DrawHolder& holder, bool isZPrePass, bool 
 
 void DepthBufferDraw::ClearGrid(DrawHolder& holder) {
     const ShaderProgram& program = *record::GetSystemProgram(SystemShaderProgram::DepthBufferExComputeOcclusion).pVariations->pDefault;
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     BindGrid(holder, program, NoSlot);
     DispatchCells(holder, static_cast<s32>(gridX * gridY));
 }
@@ -471,7 +471,7 @@ void DepthBufferDraw::GatherGrid(DrawHolder& holder) {
     TextureSamplerData& raw = levels[0].kinds[DepthLevel::Raw].samplers[DepthLevel::Sampler_A];
     if ((flags & Flag_GridTwoSteps) != 0 && hasNearest) {
         const ShaderProgram& program = *variations.GetVariation(step * kGridStep_Nearest + kind + GetGridOption(variations));
-        record::BindProgram(holder, program);
+        record::BindProgram(program, holder);
         BindGrid(holder, program, currentSlot);
         BindTexture(holder, program, 0, raw);
         DispatchCells(holder, static_cast<s32>((gridX + 1) * (gridY + 1)));
@@ -485,7 +485,7 @@ void DepthBufferDraw::GatherGrid(DrawHolder& holder) {
     if (gridLevel != 0) variation += variations.GetOptionStride(kGridOption_Level);
     {
         const ShaderProgram& program = *variations.GetVariation(variation);
-        record::BindProgram(holder, program);
+        record::BindProgram(program, holder);
         BindGrid(holder, program, currentSlot);
         if (takesRange) {
             record::Sampler sampler(false);
@@ -500,7 +500,7 @@ void DepthBufferDraw::GatherGrid(DrawHolder& holder) {
     if (buffer.occlusionData[currentSlot].IsGpuWritten()) nn::gfx::CommandBuffer(holder.pCommands).Barrier(kStorageBarrier);
 
     const ShaderProgram& program = *variations.GetVariation(step * kGridStep_End + GetGridOption(variations));
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     BindGrid(holder, program, currentSlot);
     nn::gfx::CommandBuffer(holder.pCommands).Dispatch(1, 1, 1);
     gridFlags |= GridFlag_Done;
@@ -545,14 +545,14 @@ void DepthBufferDraw::DispatchEnd(DrawHolder& holder, bool hasXlu) {
     const u32 variation = isRaw ? variations.GetOptionStride(kEndOption_FromRaw) : 0u;
     {
         const ShaderProgram& program = *variations.GetVariation(variation);
-        record::BindProgram(list, program);
+        record::BindProgram(program, list);
         BindGrid(list, program, NoSlot);
         BindTexture(list, program, 0, depth);
         nn::gfx::CommandBuffer(list.pCommands).Dispatch(static_cast<s32>(endGroups[0]), static_cast<s32>(endGroups[1]), 1);
     }
     if (depth.memory.pPool != nullptr) Barrier(list, kFragmentsBeforeAllAfter);
     const ShaderProgram& program = *variations.GetVariation(variations.GetOptionStride(kEndOption_Second) + variation);
-    record::BindProgram(list, program);
+    record::BindProgram(program, list);
     BindGrid(list, program, NoSlot);
     BindTexture(list, program, 0, depth);
     BindTexture(list, program, 1, levels[0].kinds[DepthLevel::Linear].samplers[DepthLevel::Sampler_A]);

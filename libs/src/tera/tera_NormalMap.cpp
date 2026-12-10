@@ -59,11 +59,11 @@ void DrawFirstLevel(agl::DrawHolder& holder, const agl::TextureData& output, con
     record::LocalBuffer buffer;
     buffer.buffer.SetRenderTargetColor(0, &target.Get());
     buffer.SetSize(record::GetSize(target.Get()));
-    record::SetViewport(holder, buffer.viewport, buffer.buffer);
-    record::BeginTargets(holder, buffer.buffer, 0);
+    record::SetViewport(buffer.viewport, holder, buffer.buffer);
+    record::BeginTargets(buffer.buffer, holder, 0);
 
     const agl::ShaderProgram& program = *DrawGlobals::GetInstance()->programs->normal_map->pVariations->pDefault;
-    record::BindProgram(holder, program);
+    record::BindProgram(program, holder);
     record::Sampler sampler(false);
     sampler.Set(&heights);
     auto& data = sampler.Get();
@@ -75,12 +75,12 @@ void DrawFirstLevel(agl::DrawHolder& holder, const agl::TextureData& output, con
     sampler.Bind(holder, program, 0);
     for (u32 i : NormalMapBlockOrder) record::SetConstant(holder, program, i, blocks.block[i], sizeof blocks.block[i]);
 
-    record::BindVertexStates(holder, record::GetShapeVertexArrays().screenQuad);
-    record::BindVertexBuffers(holder, record::GetShapeVertexArrays().screenQuad);
+    record::BindVertexStates(record::GetShapeVertexArrays().screenQuad, holder);
+    record::BindVertexBuffers(record::GetShapeVertexArrays().screenQuad, holder);
     const auto& indices = record::GetShapeMeshes().screenQuad;
-    record::DrawIndices(holder, indices, indices.primitive, 1);
+    record::DrawIndices(indices, holder, indices.primitive, 1);
     record::PopTarget(holder);
-    record::Barrier(holder, buffer.buffer, {nn::gfx::BarrierBit_OrderFragments});
+    record::Barrier(buffer.buffer, holder, {nn::gfx::BarrierBit_OrderFragments});
 }
 
 void WaitForFirstLevel(agl::DrawHolder& holder) {

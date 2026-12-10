@@ -53,7 +53,7 @@ void DrawTextureLevel(DrawHolder& holder, f32 level, const TextureDraw& draw) {
     constexpr u32 kVariation_Level = 2;
     constexpr u32 kConstant_Level = 3;
     const ShaderProgram& program = *GetSystemProgram(SystemShaderProgram::Texture).pVariations->GetVariation(kVariation_Level);
-    BindProgram(holder, program);
+    BindProgram(program, holder);
     SetConstant(holder, program, kConstant_Level, &level, sizeof level);
     DrawTexture(holder, program, draw);
 }
@@ -71,7 +71,7 @@ void MakeTextureLevels(DrawHolder& holder, const TextureData& texture, s32 optio
     const bool takesOption = shape.type == DynamicTextureShape::Type_2dArray || shape.type == DynamicTextureShape::Type_2d;
     const ShaderProgramVariations& programs = GetPrograms();
     const ShaderProgram& program = *programs.GetVariation(takesOption && option > 0 ? static_cast<u32>(option) : 0);
-    BindProgram(holder, program);
+    BindProgram(program, holder);
     {
         Sampler sampler(true);
         sampler.Set(&texture);
@@ -86,13 +86,13 @@ void MakeTextureLevels(DrawHolder& holder, const TextureData& texture, s32 optio
                                static_cast<s32>(height) - 1};
         const UniformBlock& block = GetUniformRing().Allocate(&values, sizeof values);
         ResolveProgram(program.state.lock, program);
-        BindBlock(holder, block, program.GetUniformBlockLocation(0), 0);
+        BindBlock(block, holder, program.GetUniformBlockLocation(0), 0);
 
         std::optional<Image> images[kLevelsPerDispatch];
         for (u32 i = 0; i < count; ++i) images[i].emplace(texture, first + 1 + i);
         for (u32 i = 0; i < count; ++i) {
             ResolveProgram(program.state.lock, program);
-            agl::BindImage(holder, images[i]->Get(), program.pSlots50[i < program.slots50Count ? i : 0u].location, 0);
+            agl::BindImage(images[i]->Get(), holder, program.pSlots50[i < program.slots50Count ? i : 0u].location, 0);
         }
         Wait(holder, kOrderAfterDispatch);
         const u32 writtenWidth = std::max<u32>(shape.width >> (first + 1), 1);
@@ -126,7 +126,7 @@ void DrawTextureLevels(DrawHolder& holder, const TextureData& texture) {
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags &= ~1u;
-    Apply(holder, state);
+    Apply(state, holder);
 
     const auto getSize = [&shape](u32 level) {
         return Size{static_cast<f32>(std::max<u32>(shape.width >> level, 1)),
@@ -141,10 +141,10 @@ void DrawTextureLevels(DrawHolder& holder, const TextureData& texture) {
         data.dirty |= kDirty_Lod;
 
         buffer.SetSize(size);
-        SetViewport(holder, buffer.viewport, buffer.buffer);
-        Barrier(holder, texture, kAfterFragments);
+        SetViewport(buffer.viewport, holder, buffer.buffer);
+        Barrier(texture, holder, kAfterFragments);
         target.Get().SetMipLevel(level);
-        BeginTargets(holder, buffer.buffer, 1);
+        BeginTargets(buffer.buffer, holder, 1);
         const f32 scale[2] = {size.width / whole.width, size.height / whole.height};
         const f32 position[2] = {};
         TextureDraw draw;
@@ -155,7 +155,7 @@ void DrawTextureLevels(DrawHolder& holder, const TextureData& texture) {
         DrawTextureLevel(holder, source, draw);
         PopTarget(holder);
     }
-    Barrier(holder, texture, kAfterFragments);
+    Barrier(texture, holder, kAfterFragments);
 }
 
 }  // namespace agl::record

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_GPUMemBlock.h"
 
@@ -14,8 +15,10 @@ struct UniformRing {
     };
     static_assert(sizeof(Block) == 0x90);
 
-    /// The bytes in a piece of their own, 0x100 aligned (ubo_ring_16mb). pData null: nothing is written
+    /// The bytes in a piece of their own, 0x100 aligned. pData null: nothing is written
     UniformBlock& Allocate(const void* pData, u64 size);
+    /// The same of the game's ring, the block left in pBlock (ubo_ring_16mb)
+    GUEST_REPLACE(ubo_ring_16mb) static void Allocate(UniformBlock*& pBlock, const void* pData, u64 size);
 
     void* pVirtuals = nullptr;
     GPUMemBlockBase memory;        // +0x08

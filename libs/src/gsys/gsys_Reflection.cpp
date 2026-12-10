@@ -110,12 +110,12 @@ private:
         state.depthTest = 0;
         state.depthWrite = 0;
         state.flags &= ~1u;
-        agl::record::Apply(m_Holder, state);
+        agl::record::Apply(state, m_Holder);
     }
 
     void End() {
         agl::record::PopTarget(m_Holder);
-        agl::record::Barrier(m_Holder, m_Buffer.buffer, kBarrier);
+        agl::record::Barrier(m_Buffer.buffer, m_Holder, kBarrier);
     }
 
     void DrawModels() {
@@ -127,8 +127,8 @@ private:
             for (s32 i = 0; i < 3; i++) color[i] = m_Target.clearColor[i];
         }
         clear.depth = 1.0f;
-        agl::record::SetUpTargets(m_Holder, m_Buffer.buffer, m_Buffer.viewport, kColorAndDepth, kColorAndDepth, clear);
-        agl::record::SetViewport(m_Holder, m_Buffer.viewport, m_Buffer.buffer);
+        agl::record::SetUpTargets(m_Buffer.buffer, m_Holder, m_Buffer.viewport, kColorAndDepth, kColorAndDepth, clear);
+        agl::record::SetViewport(m_Buffer.viewport, m_Holder, m_Buffer.buffer);
         const void* pCallback = &m_Target.pVirtuals;
         if (!engine::HasVirtuals(pCallback, engine::pEmptyReflectionModels)) {
             ModelsArgument argument;
@@ -150,13 +150,13 @@ private:
     void DrawQuad(const agl::ShaderProgram& program) {
         const agl::UniformBlock& block = agl::GetUniformRing().Allocate(&m_Values, sizeof(m_Values));
         agl::record::ResolveProgram(program.state.lock, program);
-        agl::record::BindBlock(m_Holder, block, program.GetUniformBlockLocation(0), 0);
+        agl::record::BindBlock(block, m_Holder, program.GetUniformBlockLocation(0), 0);
         const auto& arrays = *static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
         const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
         const auto& indices = meshes.screenQuad;
-        agl::record::BindVertexStates(m_Holder, arrays.screenQuad);
-        agl::record::BindVertexBuffers(m_Holder, arrays.screenQuad);
-        agl::record::DrawIndices(m_Holder, indices, indices.primitive, 1);
+        agl::record::BindVertexStates(arrays.screenQuad, m_Holder);
+        agl::record::BindVertexBuffers(arrays.screenQuad, m_Holder);
+        agl::record::DrawIndices(indices, m_Holder, indices.primitive, 1);
     }
 
     /// The models' picture into one of the result's format; what is far away disappears
@@ -165,8 +165,8 @@ private:
         agl::record::FreeTexture(m_Record.pTexture);
         m_Record.pTexture = Allocate("reflection buffer", static_cast<agl::TextureFormat>(m_Format), TexturePlace::ReflectionBuffer);
         m_Color.SetTexture(m_Record.pTexture);
-        agl::record::SetUpTargets(m_Holder, m_Buffer.buffer, m_Buffer.viewport, 0, 0, agl::RenderBufferClearValues{});
-        agl::record::SetViewport(m_Holder, m_Buffer.viewport, m_Buffer.buffer);
+        agl::record::SetUpTargets(m_Buffer.buffer, m_Holder, m_Buffer.viewport, 0, 0, agl::RenderBufferClearValues{});
+        agl::record::SetViewport(m_Buffer.viewport, m_Holder, m_Buffer.buffer);
 
         const f32 range = m_Target.fadeEnd - m_Target.fadeStart;
         m_Values.fade[1] = range != 0.0f ? 1.0f / range : 1.0f;
@@ -181,7 +181,7 @@ private:
             constexpr u8 kLinear = 1;
             constexpr u8 kNoMip = 0;
             depth.Get().SetFilter(kLinear, kLinear, kNoMip);
-            agl::record::BindProgram(m_Holder, program);
+            agl::record::BindProgram(program, m_Holder);
             BindResult(program);
             depth.Bind(m_Holder, program, 1);
             DrawQuad(program);
@@ -191,7 +191,7 @@ private:
     }
 
     void BindResult(const agl::ShaderProgram& program) {
-        agl::record::BindTexture(m_Holder, program, 0, m_Sampler);
+        agl::record::BindTexture(program, m_Holder, 0, m_Sampler);
     }
 
     void Reduce() {
@@ -199,8 +199,8 @@ private:
         m_Color.SetTexture(pReduced);
         m_Buffer.SetSize(agl::record::GetSize(m_Color.Get()));
         m_Buffer.buffer.SetRenderTargetDepth(nullptr);
-        agl::record::BeginTargets(m_Holder, m_Buffer.buffer, 1);
-        agl::record::SetViewport(m_Holder, m_Buffer.viewport, m_Buffer.buffer);
+        agl::record::BeginTargets(m_Buffer.buffer, m_Holder, 1);
+        agl::record::SetViewport(m_Buffer.viewport, m_Holder, m_Buffer.buffer);
         agl::record::TextureDraw draw;
         draw.pSampler = &m_Sampler;
         draw.pViewport = &m_Buffer.viewport;
@@ -212,15 +212,15 @@ private:
     }
 
     void Blur(const agl::ShaderProgram& program) {
-        agl::record::BindProgram(m_Holder, program);
+        agl::record::BindProgram(program, m_Holder);
         const f32 texelX = 1.0f / static_cast<f32>(m_Width);
         const f32 texelY = 1.0f / static_cast<f32>(m_Height);
         for (s32 i = 0; i < m_Target.blurCount; i++) {
             void* pBlurred = Allocate("reflection_color_blur", static_cast<agl::TextureFormat>(m_Format), TexturePlace::ReflectionBlur);
             m_Color.SetTexture(pBlurred);
             const agl::Viewport viewport = MakeViewport();
-            agl::record::BeginTargets(m_Holder, m_Buffer.buffer, 1);
-            agl::record::SetViewport(m_Holder, viewport, m_Buffer.buffer);
+            agl::record::BeginTargets(m_Buffer.buffer, m_Holder, 1);
+            agl::record::SetViewport(viewport, m_Holder, m_Buffer.buffer);
             m_Sampler.Show(GetResult());
             BindResult(program);
             const bool isX = i % 2 != 0 ? m_Target.blurAxes != ReflectionTarget::BlurAxes_AlternateFrom

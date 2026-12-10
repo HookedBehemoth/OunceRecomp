@@ -200,7 +200,7 @@ const SceneDepthResources& GetDepthResources() {
 }
 
 void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::TextureSampler& texture) {
-    agl::record::BindTexture(holder, program, slot, const_cast<agl::TextureSampler&>(texture));
+    agl::record::BindTexture(program, holder, slot, const_cast<agl::TextureSampler&>(texture));
 }
 
 // The view's environment block: written by its first bind in the frame, then bound as Env
@@ -282,7 +282,7 @@ void FoliageCullContext::DispatchUnifiedDrawList(agl::DrawHolder& holder, bool i
     index += (projShadowCulling & 1u) ? variations.GetOptionStride(2) : 0u;   // UPDATE_PROJ_SHADOW_CULLING
     index += pQuery != nullptr ? variations.GetOptionStride(3) : 0u;          // IS_OUTPUT_GATHER_QUERY
     const agl::ShaderProgram& program = *variations.GetVariation(index);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
 
     // The units' subgroups of 32, each filled kind's parameters bound
     u32 subgroupCount = 0;
@@ -362,7 +362,7 @@ void FoliageCullContext::DispatchDrawLists(agl::DrawHolder& holder) {
             pProgram = variations.GetVariation(index);
             const agl::ShaderProgram& program = *pProgram;
 
-            agl::record::BindProgram(holder, program);
+            agl::record::BindProgram(program, holder);
             BindUniformBlockByName(holder, program, "UboCtx", 0, *pViews->pCtxBlocks, 0);
             if (kind == 0) {
                 BindUniformBlockByName(holder, program, "UboShootBranchParam", 2, manager.shootBranchParam, 0);
@@ -416,10 +416,10 @@ void FoliageCullContext::DispatchGridDrawLists(agl::DrawHolder& holder) const {
         pProgram = variations.GetVariation(index);
         const agl::ShaderProgram& program = *pProgram;
 
-        agl::record::BindProgram(holder, program);
+        agl::record::BindProgram(program, holder);
         agl::ShaderStorageBlock::BarrierOption option;
         option.flags = agl::ShaderStorageBlock::BarrierFlag_Shader;
-        agl::record::Barrier(holder, record.unitPlacement, option);
+        agl::record::Barrier(record.unitPlacement, holder, option);
         BindUniformBlockByName(holder, program, "UboCtx", 0, *pViews->pCtxBlocks, 0);
         BindStorageBlockByName(holder, program, "SsboUnitPlacement", record.unitPlacement, nullptr);
         BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", record.drawList.blocks, 0);
@@ -457,7 +457,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::DrawHolder& holder, RmViewR
             u32 index = shadow ? variations.GetOptionStride(2) : 0u;                   // IS_DEPTH_SHADOW
             index += IsSpecialMode(ctxArg.specialMode) ? variations.GetOptionStride(4) : 0u;  // SPECIAL
             const agl::ShaderProgram& program = *variations.GetVariation(index);
-            agl::record::BindProgram(holder, program);
+            agl::record::BindProgram(program, holder);
             BindTexture(holder, program, 0, fluid);
             BindTexture(holder, program, 1, heightMap);
             BindEnv(holder, program, view);
@@ -485,7 +485,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::DrawHolder& holder, RmViewR
             index += shadow ? variations.GetOptionStride(2) : 0u;                      // IS_DEPTH_SHADOW
             index += IsSpecialMode(ctxArg.specialMode) ? variations.GetOptionStride(4) : 0u;  // SPECIAL
             const agl::ShaderProgram& program = *variations.GetVariation(index);
-            agl::record::BindProgram(holder, program);
+            agl::record::BindProgram(program, holder);
             BindTexture(holder, program, 0, fluid);
             BindTexture(holder, program, 1, heightMap);
             BindUniformBlockByName(holder, program, "UboCtx", 1, *pViews->pCtxBlocks, 0);
@@ -547,7 +547,7 @@ void FoliageCullContext::DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRe
             const agl::ShaderProgram& program = *variations.GetVariation(index);
             const FoliageScene& scene = *pScene;
             const FoliageGridRecord& turf = scene.grids[3];
-            agl::record::BindProgram(holder, program);
+            agl::record::BindProgram(program, holder);
             BindUniformBlockByName(holder, program, "UboCtx", 1, ctxBlock, 0);
             BindStorageBlockByName(holder, program, "SsboUnitPlacement", turf.unitPlacement, nullptr);
             BindStorageBlockListByName(holder, program, "SsboMeshTemp", objects.turfTemp, 0);
@@ -597,7 +597,7 @@ void FoliageCullContext::DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRe
             index += vfoc ? variations.GetOptionStride(2) : 0u;      // ENABLE_VFOC
             index += special ? variations.GetOptionStride(4) : 0u;   // SPECIAL
             const agl::ShaderProgram& program = *variations.GetVariation(index);
-            agl::record::BindProgram(holder, program);
+            agl::record::BindProgram(program, holder);
 
             if (group == 0 || group == 1) {
                 const FoliageGridRecord& grid = scene.grids[group];

@@ -25,11 +25,11 @@ static_assert(sizeof(VisibilityValues) == 0x20);
 
 void BindUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::UniformBlock& block) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
+    agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(slot), 0);
 }
 
 void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, agl::TextureSamplerData& sampler) {
-    agl::record::BindTexture(holder, program, slot, sampler);
+    agl::record::BindTexture(program, holder, slot, sampler);
 }
 
 void CountVisibility(LocalShadowLight& light, agl::DrawHolder& holder, const agl::ShaderProgram& program,
@@ -48,7 +48,7 @@ void CountVisibility(LocalShadowLight& light, agl::DrawHolder& holder, const agl
     BindUniform(holder, program, 0, *input.pViewBlock);
     BindUniform(holder, program, 1, *input.pEnvBlock);
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, light.GetVisibilityBlock(), program.GetStorageBlockLocation(0), 0);
+    agl::record::BindBlock(light.GetVisibilityBlock(), holder, program.GetStorageBlockLocation(0), 0);
     BindTexture(holder, program, 0, *input.pShadow);
     BindTexture(holder, program, 1, *input.pLight);
     if (input.pProjection != nullptr) BindTexture(holder, program, 2, *input.pProjection);
@@ -64,7 +64,7 @@ void LocalShadowManager::CountLightVisibility(agl::DrawHolder& holder, const Loc
     const agl::ShaderProgramVariations& variations = *pVisibilityProgram->pVariations;
     const u32 variation = input.pProjection != nullptr ? variations.pOptions[0].stride : 0u;
     const agl::ShaderProgram& program = *variations.GetVariation(variation);
-    agl::record::BindProgram(holder, program);
+    agl::record::BindProgram(program, holder);
     nn::os::LockMutex(&mutex);
     for (s32 i = 0; i < activeLightCount; i++) {
         LocalShadowLight& light = *ppActiveLights[i]->pLight;

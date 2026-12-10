@@ -1161,4 +1161,14 @@ struct LocalShadowLayoutAssert {
     static_assert(sizeof(LocalShadowManager) == 0xc88);
 };
 
+/// The casters key's draw delegate as the game makes it: its object at +0x08, and a call of DrawBiasPerShape built into
+/// its function (shadow_bias_call)
+struct ShadowBiasCall {
+    const void* pVirtuals = nullptr;
+    LocalShadowManager* pShadows = nullptr;   // +0x08
+
+    GUEST_REPLACE(shadow_bias_call) void Invoke(const PassShapeDraw& draw) const;
+};
+static_assert(NN_OFFSETOF(ShadowBiasCall, pShadows) == 0x08);
+
 }  // namespace gsys

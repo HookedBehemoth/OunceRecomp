@@ -314,6 +314,10 @@ struct DynamicTexture : TextureData {
     /// The texture over the memory; registered again when the memory or the shape changed, and (isForced) in any case when
     /// the format may be compressed
     void SetMemory(const GPUMemAddress& newMemory, bool isForced);
+    static constexpr u32 Place_NotRegistered = 1u << 0;   // the memory taken as it is
+    static constexpr u32 Place_NotForced = 1u << 1;
+    /// The texture over the memory, as Place_* say (dta_alloc_b)
+    GUEST_REPLACE(dta_alloc_b) void Place(const GPUMemAddress& newMemory, u32 placeFlags);
 
 private:
     void SetUpStorage();
