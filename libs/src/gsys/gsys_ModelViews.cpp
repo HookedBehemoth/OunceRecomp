@@ -860,19 +860,19 @@ QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots) {
     return B;
 }
 
-bool ReadQueryResult(const QueryBlock& b, u64& res, s32 a2, s32 a3) {
-    const u32 slot = static_cast<u32>(a2) * b.slotsPerRow + static_cast<u32>(a3);
-    const u64 at = b.reportOffset + (static_cast<u64>(slot) << 5);
-    if (b.pMemory && IsCpuCached(*b.pMemory)) {
+bool ReadQueryResult(const QueryBlock& block, u64& result, s32 row, s32 slot) {
+    const u32 index = static_cast<u32>(row) * block.slotsPerRow + static_cast<u32>(slot);
+    const u64 at = block.reportOffset + (static_cast<u64>(index) << 5);
+    if (block.pMemory && IsCpuCached(*block.pMemory)) {
         const u64 lo = at & ~0x3full;
-        InvalidateMappedRange(*b.pMemory, lo, ((at + 0x5fu) & ~0x3full) - lo);
+        InvalidateMappedRange(*block.pMemory, lo, ((at + 0x5fu) & ~0x3full) - lo);
     }
     const u8* pReports = nullptr;
-    if (b.pReportMemory && b.pReportMemory->GetMemoryPool()) {
-        pReports = static_cast<const u8*>(b.pReportMemory->GetMemoryPool()->GetCpuAddress());
+    if (block.pReportMemory && block.pReportMemory->GetMemoryPool()) {
+        pReports = static_cast<const u8*>(block.pReportMemory->GetMemoryPool()->GetCpuAddress());
     }
-    std::memcpy(&res, pReports + at, 8);
-    return res != 0;
+    std::memcpy(&result, pReports + at, 8);
+    return result != 0;
 }
 
 void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& b) {

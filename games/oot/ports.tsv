@@ -314,6 +314,7 @@ address	label	how	symbol	file
 80361a00	cull_gpu_list_reset_one	replace	gsys::FoliageCountedList::Reset	libs/include/gsys/gsys_Foliage.h
 80361c80	cull_gpu_lists_reset	replace	gsys::FoliageMeshObjects::ResetLists	libs/include/gsys/gsys_Foliage.h
 80362ff0	report_reader_b	replace	gsys::FoliageMeshPlacement::ReadBack	libs/include/gsys/gsys_Foliage.h
+803636c0	block_holder_item_flush	replace	gsys::BlockHolderItem::FlushHolder	libs/include/gsys/gsys_BlockHolder.h
 80364080	cull_gpu_dispatch	citation	gsys::GpuCull::Dispatch	libs/include/gsys/gsys_GpuCull.h
 80364ac0	ubo_view_copy_flip	replace	gsys::LocalShadowManager::BeginFrame	libs/include/gsys/gsys_LocalShadow.h
 80364ee0	ubo_model_scene_view_write	citation	agl::env::CubeViewArray::WriteSceneView	libs/include/agl/agl_CubeMap.h
@@ -321,6 +322,7 @@ address	label	how	symbol	file
 80365950	cull_veg_task_records_write	citation	gsys::FoliageUnitRecord::WriteTasks	libs/include/gsys/gsys_Foliage.h
 80365b70	depth_grid_camera_write	replace	agl::DepthBufferEx::WriteDepthGrid	libs/include/agl/agl_OcclusionDepth.h
 80365f00	report_reader_a	citation+replace	agl::DepthBufferEx::ReadDepthGrid	libs/include/agl/agl_OcclusionDepth.h
+80366930	block_holder_flush	replace	gsys::BlockHolder::Flush	libs/include/gsys/gsys_BlockHolder.h
 80366a20	env_light_gather_one	replace	gsys::EnvLightGatherCall::Invoke	libs/include/gsys/gsys_EnvLightGather.h
 80366e00	env_light_gather	citation+replace	gsys::EnvLightScene::Gather	libs/include/gsys/gsys_EnvLightGather.h
 80366e00	env_light_gather	citation	gsys::GatherEnvLights	libs/include/gsys/gsys_Env.h
@@ -1394,7 +1396,9 @@ address	label	how	symbol	file
 83569a60	-	citation	gsys::PrepassDraw::SetStatic	libs/src/gsys/gsys_ShadowPrepassDraw.cpp
 83569da0	-	citation	gsys::PrepassDraw::Blur	libs/src/gsys/gsys_ShadowPrepassDraw.cpp
 8356a160	-	citation	gsys::PrepassDraw::DrawHalf	libs/src/gsys/gsys_ShadowPrepassDraw.cpp
+8356ae30	cull_query_result_read	replace	gsys::ReadQueryResult	libs/include/gsys/gsys_ModelViews.h
 8356c550	agl_occlusion_query_destruct	replace	agl::OcclusionQuery::Destruct	libs/include/agl/agl_OcclusionQuery.h
+8356dec0	shape_item_view_blocks_write	replace	gsys::ViewBlockShapeItem::WriteViewBlocks	libs/include/gsys/gsys_ViewBlockShapeItem.h
 83572370	-	citation	gsys::ViewWorkEndD8::Update	libs/include/gsys/gsys_RenderPipeline.h
 83572bb0	debug_object_draw_b	citation	gsys::ViewWorkEndD8::DrawColor	libs/include/gsys/gsys_RenderPipeline.h
 83572be0	pass_shadow_copy	citation	gsys::ViewWorkEndD8::DrawColor	libs/include/gsys/gsys_RenderPipeline.h
@@ -1470,6 +1474,7 @@ address	label	how	symbol	file
 836ea180	job_finish_none	citation+default	engine::Job::FinishNone	libs/include/engine/engine_Job.h
 8387e420	-	citation	gsys::QueryFrameHeap::Destroy	libs/include/gsys/gsys_VfxEmissionSettings.h
 838d01d0	-	citation	gsys::PhysWorld::GetLockSpace	libs/include/gsys/gsys_VfxEmissionSettings.h
+839f4b50	block_holder_job_run	replace	gsys::BlockHolderJob::Run	libs/include/gsys/gsys_BlockHolder.h
 83a3b760	-	citation	gsys::RayQuery::IsBodyThere	libs/src/gsys/gsys_VfxEmissionSettings.cpp
 83a6d540	terrain_read_texels	replace	agl::ReadTexels	libs/include/agl/agl_TextureTexels.h
 83a6d8f0	terrain_write_texels	replace	agl::WriteTexels	libs/include/agl/agl_TextureTexels.h

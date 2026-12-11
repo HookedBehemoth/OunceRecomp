@@ -27,6 +27,8 @@ __attribute__((weak)) extern const void* pBakeLightParamType;
 __attribute__((weak)) extern const void* pCubeQueryType;
 __attribute__((weak)) extern const void* const pCubeQueryTypeVtable[];
 __attribute__((weak)) extern const void* pTeraDrawerUnitType;
+__attribute__((weak)) extern const void* pViewBlockOwnerType;
+__attribute__((weak)) extern const void* const pViewBlockOwnerTypeVtable[];
 __attribute__((weak)) extern const void* const pTeraDrawerUnitTypeVtable[];
 __attribute__((weak)) extern const void* pLightExposureType;
 __attribute__((weak)) extern const void* pRenderBufferType;

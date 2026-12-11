@@ -612,7 +612,9 @@ struct ModelCubeFaceSet {
 // ---- Functions --------------------------------------------------------------
 
 QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots);
-bool ReadQueryResult(const QueryBlock& b, u64& res, s32 a2, s32 a3);
+/// The 64-bit report of a query's slot (its row and slot), its cache lines dropped first when its pool is CPU-cached;
+/// whether it is not zero
+GUEST_REPLACE(cull_query_result_read) bool ReadQueryResult(const QueryBlock& block, u64& result, s32 row, s32 slot);
 void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& block);
 
 void CommitCullArena(const ModelVisibleList& list, s32 arena, const ArenaGlobals& g);

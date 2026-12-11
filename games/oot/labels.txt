@@ -530,6 +530,7 @@
 80361a00 cull_gpu_list_reset_one          # libs/src/gsys/gsys_FoliageMeshLists.cpp FoliageCountedList::Reset (GUEST_REPLACE): one list's reset (flip, read the member count and the first record's w0, zero both, flush); only cull_gpu_lists_reset calls it
 80361c80 cull_gpu_lists_reset             # libs/src/gsys/gsys_FoliageMeshLists.cpp FoliageMeshObjects::ResetLists (GUEST_REPLACE): once a frame from cull_frame_begin, x0 culling object a: flips, reads and resets each of its lists (0x0, 0x180, 0x1b8, 0x30, 0x70/0x98/0xe8, 0x110, 0x148), the six header lists (report_reader_b), 0x610
 80362ff0 report_reader_b                  # libs/src/gsys/gsys_FoliageMeshLists.cpp FoliageMeshPlacement::ReadBack (GUEST_REPLACE): a header list (UniformBlock at +8): flips its copy, stores the copy's address at +0x20, invalidates, reads the header's counts to +0x98..+0xa8, zeroes the 0x40-byte header, flushes; only cull_gpu_lists_reset calls it
+803636c0 block_holder_item_flush          # libs gsys::BlockHolderItem::FlushHolder: virtual +0x30 of the table 0x84c539b8 (objects of 0xd0 made by f_80d66fc0): the holder at +0xc0's block flushed (block_holder_flush inlined)
 803637c0 view_frame_blocks_write           # job_calc_runner's per view (0x80099b00): ubo_model_scene_view_write (0x80363a0c: the c3 copy and its defaults, m21 1x1x1) and h[V+0x54dc] bits 0 / 3 (layer step 1, ubo_view_camera_write, follows)
 80364080 cull_gpu_dispatch                 # the deleted claims-era patches/depth_grid.c: the query object's culling dispatch: up to 2000 pending 16-byte query records into the +0xf0 block's next copy, flushed, binds +0xf0 (only read: Upload), +0x8 and +0x180, dispatches 8x1x1; its invalidate of the records (0x80364738) is a word patch NOP; Deep RE 11: this object is the light_probe_interpolator manager (hr/renderer.cpp)
 80364ac0 ubo_view_copy_flip               # docs/graphics/memory.md: flips the pipeline's view copy index (+0xbc4 = 1 - it) and calls ubo_model_scene_view_write with it for each view (+0xb18 list, +0xb20); called from the dynres/layer-hook frame paths # ? once a frame on every path
@@ -540,6 +541,7 @@
 80365cf0 view_frustum_cluster_frame_begin  # (obj, frustum record): gate (flags & 9) == 1; copies the frustum (planes, near / far +0x238 / +0x23c), zeroes the counters, depth range +0x44 / +0x48, flips EnvObjIndex (CPU address +0x4d0); from view_main_records_set, f_80499c70, env_cube_frame_setup
 80365f00 report_reader_a                   # libs agl::DepthBufferEx::ReadDepthGrid: agl::utl::DepthBufferEx's grid reader (calc job): slot [+0x13] stamped frame-1, else the other stamped frame-2, into +0x2ce0.. and the grid array [+0x2cd8]; state +0x10 bits 0,1
 80366600 depth_grid_buffers_create         # docs/direct/pool-users.md: the query object's blocks (args 5000, 5000): 5000 x 0x90 records zeroed (0xb0000), 5000 x 16 bytes set to 1e6 (0x14000), 7000 x 16 double-buffered query records cull_gpu_dispatch fills and the GPU reads (0x37000, bl at 0x80366788), consts; Deep RE 11: this object is the light_probe_interpolator manager (hr/renderer.cpp)
+80366930 block_holder_flush               # libs gsys::BlockHolder::Flush: an object with a uniform block at +0x10 (its copy picked by f_8036af00): the current copy flushed; called by f_839f4dc0 on its +0x1b8
 80366a20 env_light_gather_one              # one light: its eod record (0x60) and bounding record (0x50) by its vfunc +0x60; into the cluster object's index list when inside its frustum, with the depth range
 80366e00 env_light_gather                  # (env, 0): flips the eod (env+0x1c830) and bounding (env+0x1c8c0) blocks, walks the env object layers with f_80366a20 (count env+0x1c828); from scene_env_procedural_update 0x80498af4
 8036c550 actor_judge_point_get            # docs/graphics/pre-actor.md "The reference points": P vfunc +0x38, copy 2k + bit k, false when NaN
@@ -2442,6 +2444,7 @@
 8356d390 cull_camera_aabb_test            # hr/port/camera_aabb_test.cpp: an AABB (min x1, max x2) against a camera record's world box +0x250..+0x264 and six world planes +0x1f0 (n-vertex); cull_cpu_shapes inlines it at 0x800a1efc
 8356d490 cull_camera_aabb_test5           # hr/port/ccs_camera_aabb.h: (C, lo, hi) cull_camera_aabb_test without the plane C+0x220 (mov v6.s[3], wzr): box overlap, planes 0..2 and 4..5; the model view loop's second-camera test
 8356dd10 lens_flare_parameters  # named by its place in libs (gsys_LensFlare.cpp)
+8356dec0 shape_item_view_blocks_write     # libs gsys::ViewBlockShapeItem::WriteViewBlocks: virtual +0x130 of four shape item tables (0x84c231a0, 0x84c23350, 0x84c32568, 0x84c32718): (item, view, context) each of the view's blocks (+0x6d0) whose part of the owner cast (+0x118, +0x2d8, +0x140) is on: eleven members from the 0x54 record, context +0x28c, item +0xe88; flushed
 835725b0 debug_object_draw_a  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 83572bb0 debug_object_draw_b  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 83572be0 pass_shadow_copy                 # work/assets/native/rt-alloc.md: "copy" target (persistent DTA)
@@ -2636,6 +2639,7 @@
 8370bbc0 thread_aal_worker_calc           # aal::PathFindingThread and aal::LowPrioWorkerThread's calc_
 83756800 vfx_eset_find_by_name            # games/oot/patches/scenario.c: (unused, vfx system, name, &resource, &eset): the first loaded resource with an emitter set of that exact name (f_812ac200 per resource); 1 when found, both -1 else
 83794810 ui_button_set_enabled            # agent/gameui game-ui.md, not re-read: button +0x89 and its animation # ?
+839f4b50 block_holder_job_run             # libs gsys::BlockHolderJob::Run: virtual +0x0 of the job table 0x84c70598 (queued by f_80377500): [[job+8]+0x20]+0x1b8's block flushed (block_holder_flush inlined)
 83a6a4e0 tera_node_attach                 # hr/port/terrain/node_init.cpp: (parent, index, child): links the child when the slot is free
 83a6a850 tera_visit_nodes_breadth_first   # libs/src/tera/tera_SceneFolders.cpp (in MarkSecondFolder)
 83a6b210 terrain_polish_readback_caller   # work/assets/native/block-linear.md

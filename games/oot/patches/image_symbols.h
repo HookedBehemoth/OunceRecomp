@@ -172,6 +172,8 @@ IMAGE_ALIAS(0x84df43d0, engine::pCubeQueryType);
 IMAGE_ALIAS(0x84e97e90, engine::pTeraDrawerUnitType);
 IMAGE_ALIAS(0x84bfbe30, engine::pTeraDrawerUnitTypeVtable);
 IMAGE_ALIAS(0x849a5638, engine::pCubeQueryTypeVtable);
+IMAGE_ALIAS(0x84ea1d38, engine::pViewBlockOwnerType);         /* the type object shape_item_view_blocks_write casts its owner to (GOT slot 0x84cb5990) */
+IMAGE_ALIAS(0x84c234f0, engine::pViewBlockOwnerTypeVtable);   /* its table (the static holds 0x84c23500) */
 IMAGE_ALIAS(0x84d61fcc, engine::pDeviceDepthScale);
 IMAGE_ALIAS(0x84e9f6bc, engine::pDeviceDepthOffset);
 IMAGE_ALIAS(0x84e5dcf0, engine::pLightExposureType);
