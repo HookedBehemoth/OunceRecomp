@@ -1,0 +1,332 @@
+//! `ounce lint`: the checks of libs' and hrhost's sources that no compiler makes, and the lists that keep the
+//! boundary between libs and the game written down (docs/boundary.md, docs/ports.md). Each error is a line on stderr;
+//! the exit code is 1 when there is one, else "lint: ok".
+//! - libs' own rules (this file): no raw guest addresses (0x8xxxxxxx) or A64 shim names in libs' sources, nvn_Procs.h
+//!   only in gfx_NvnBackend.cpp, the GPU through nn::gfx, no heavy standard header in a header of libs/include;
+//! - the deviations (deviations.rs): games/oot/deviations.tsv, the DEVIATION tags, and the stub bodies;
+//! - the boundary's counts (census.rs): none may grow past tools/boundary/counts.tsv; the banned mechanisms;
+//! - the ports map (ports.rs): games/oot/ports.tsv as the sources give it, the labels cited, the addresses cited;
+//! - the vtables (vtables.rs): games/oot/vtables.txt, vtable_facts.tsv and the classes' sizes against the image.
+//!
+//! `ounce lint [--repo <checkout>] [--write-stubs] [--write-counts] [--write-ports] [--census]`
+
+mod census;
+mod deviations;
+mod ports;
+mod vtables;
+
+use crate::fail;
+use std::path::{Path, PathBuf};
+
+/// A regex compiled once.
+macro_rules! re {
+    ($s:expr) => {{
+        static R: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+        R.get_or_init(|| regex::Regex::new($s).unwrap())
+    }};
+}
+pub(crate) use re;
+
+/// The sources' suffixes the boundary's tools read.
+pub(crate) const SUFFIXES: [&str; 4] = ["h", "hpp", "c", "cpp"];
+
+/// The files under base (recursively) with one of the suffixes, in the order of their paths' parts.
+pub(crate) fn walk(base: &Path, suffixes: &[&str]) -> Vec<PathBuf> {
+    fn go(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                go(&p, out);
+            } else if p.is_file() {
+                out.push(p);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    go(base, &mut out);
+    out.retain(|p| p.extension().and_then(|e| e.to_str()).is_some_and(|e| suffixes.contains(&e)));
+    out.sort_by(|a, b| a.components().cmp(b.components()));
+    out
+}
+
+/// path relative to base, with '/'
+pub(crate) fn rel(path: &Path, base: &Path) -> String {
+    let r = path.strip_prefix(base).unwrap_or(path);
+    r.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
+}
+
+/// a file's text; bytes that are no UTF-8 replaced
+pub(crate) fn read_lossy(path: &Path) -> String {
+    match std::fs::read(path) {
+        Ok(b) => String::from_utf8(b).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
+        Err(e) => fail(format!("{}: {e}", path.display())),
+    }
+}
+
+/// a file's text, which must be UTF-8
+pub(crate) fn read_utf8(path: &Path) -> String {
+    match std::fs::read(path) {
+        Ok(b) => String::from_utf8(b).unwrap_or_else(|_| fail(format!("{}: not UTF-8", path.display()))),
+        Err(e) => fail(format!("{}: {e}", path.display())),
+    }
+}
+
+/// The lines of a text as Python's str.splitlines() cuts them: at \n, \r\n, \r, \v, \f, \x1c-\x1e, \x85, U+2028 and
+/// U+2029, with no empty line after a last line break.
+pub(crate) fn splitlines(s: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut it = s.char_indices().peekable();
+    while let Some((i, c)) = it.next() {
+        let brk = matches!(c, '\n' | '\r' | '\x0b' | '\x0c' | '\x1c' | '\x1d' | '\x1e' | '\u{85}' | '\u{2028}' | '\u{2029}');
+        if brk {
+            out.push(&s[start..i]);
+            let mut next = i + c.len_utf8();
+            if c == '\r' && it.peek().is_some_and(|&(_, d)| d == '\n') {
+                it.next();
+                next += 1;
+            }
+            start = next;
+        }
+    }
+    if start < s.len() {
+        out.push(&s[start..]);
+    }
+    out
+}
+
+/// Python's repr of a string ('...', or "..." when it holds a ' and no ")
+pub(crate) fn py_repr(s: &str) -> String {
+    let q = if s.contains('\'') && !s.contains('"') { '"' } else { '\'' };
+    let mut out = String::new();
+    out.push(q);
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c == q => {
+                out.push('\\');
+                out.push(c);
+            }
+            c if (c as u32) < 0x20 || c as u32 == 0x7f => out.push_str(&format!("\\x{:02x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push(q);
+    out
+}
+
+/// a number written in hex, with or without 0x (Python's int(s, 16))
+pub(crate) fn hex(s: &str) -> Option<u64> {
+    let t = s.trim();
+    let t = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")).unwrap_or(t);
+    u64::from_str_radix(&t.replace('_', ""), 16).ok()
+}
+
+struct Rule {
+    name: &'static str,
+    re: &'static regex::Regex,
+    msg: &'static str,
+}
+
+const NVN_PROCS_ALLOWED: [&str; 2] = ["src/gfx/gfx_NvnBackend.cpp", "include/nvn/nvn_Procs.h"];
+const NVN_BACKEND_ALLOWED: [&str; 2] = ["src/gfx/gfx_NvnBackend.cpp", "include/nn/gfx/gfx_NvnBackend.h"];
+// The standard headers that a header under include/ does not read: thousands of lines each, which every translation
+// unit including that header reads too. nn/util/util_MinMax.h, nn/util/util_Math.h and nn/os/os_Atomic.h stand in for
+// the first four; a .cpp that needs the rest reads them itself. The headers that still read one, until it moves into
+// their .cpp files:
+const HEAVY_STD_ALLOWED: [(&str, &[&str]); 12] = [
+    ("include/agl/agl_DynamicTexturePlaces.h", &["mutex", "vector"]),
+    ("include/gsys/gsys_VfxModuleFactory.h", &["string_view"]),
+    ("include/nn/vfx/vfx_DrawModule.h", &["string_view"]),
+    ("include/nn/vfx/vfx_EmitterInit.h", &["string_view"]),
+    ("include/nn/vfx/vfx_GpuHeap.h", &["vector"]),
+    ("include/nn/vfx/vfx_ModuleFactory.h", &["string_view"]),
+    ("include/nn/vfx/vfx_Renderer.h", &["string_view"]),
+    ("include/nn/vfx/vfx_Resource.h", &["string_view"]),
+    ("include/nn/vfx/vfx_ResourceFile.h", &["string_view", "unordered_map", "vector"]),
+    ("include/nn/vfx/vfx_System.h", &["string_view"]),
+    ("include/nn/vfx/vfx_TemporaryBuffer.h", &["string_view"]),
+    ("include/nn/vfx/vfx_ValueSource.h", &["string_view"]),
+];
+
+/// libs' own rules on libs/include and libs/src (paths relative to libs/)
+fn lint_sources(root: &Path) -> Vec<String> {
+    let rules = [
+        Rule {
+            name: "no-a64-shims",
+            re: re!(r"\b(fcvtzs|frecpe|frsqrte|frecps|frsqrts)\w*|\ba64::|\ba64_(arith|fused)\b"),
+            msg: "AArch64 shim not allowed",
+        },
+        Rule { name: "no-port-hooks", re: re!(r"\b\w+(Hooks|Delegate)\b|Integration Hooks"), msg: "porting hook/delegate artefact not allowed" },
+        Rule {
+            name: "no-offsetof-pragma",
+            re: re!(r#"diagnostic\s+ignored\s+"-Winvalid-offsetof""#),
+            msg: "-Wno-invalid-offsetof is a build flag (libs/meson.build), not a per-header pragma",
+        },
+    ];
+    let raw_addr = re!(r"\b0x8[0-9a-fA-F]{7}\b");
+    let nvn_procs = re!(r#"#include\s+"nvn/nvn_Procs\.h""#);
+    let nvn_backend = re!(r#"#include\s+"nn/gfx/gfx_NvnBackend\.h"|\bNvnCommandBuffer\b|\bGetNvnBackend\b"#);
+    let nvn_any = re!(r#"#include\s+"nvn/|\bnvn::"#);
+    let heavy_std = re!(r"#\s*include\s*<(algorithm|atomic|bitset|cmath|math\.h|deque|functional|iterator|list|map|memory|mutex|set|string|string_view|unordered_map|vector)>");
+    let mut errors = Vec::new();
+    for base in ["include", "src"] {
+        for path in walk(&root.join(base), &["h", "hpp", "cpp"]) {
+            let rel = rel(&path, root);
+            let parts: Vec<&str> = rel.split('/').collect();
+            let in_gfx_or_nvn = matches!(parts.get(1), Some(&("gfx" | "nvn" | "ounce"))) || parts.starts_with(&["include", "nn", "gfx"]);
+            let allowed_std = HEAVY_STD_ALLOWED.iter().find(|(p, _)| *p == rel).map_or(&[][..], |(_, s)| *s);
+            let text = read_utf8(&path);
+            for (n, line) in splitlines(&text).into_iter().enumerate() {
+                let lineno = n + 1;
+                for r in &rules {
+                    if r.re.is_match(line) {
+                        errors.push(format!("{rel}:{lineno}: [{}] {}", r.name, r.msg));
+                    }
+                }
+                for m in raw_addr.find_iter(line) {
+                    if m.as_str().to_lowercase() != "0x80000000" {
+                        errors.push(format!("{rel}:{lineno}: [no-raw-addr] raw guest address {}", m.as_str()));
+                    }
+                }
+                if !NVN_PROCS_ALLOWED.contains(&rel.as_str()) && nvn_procs.is_match(line) {
+                    errors.push(format!("{rel}:{lineno}: [no-direct-nvn-procs] route GPU calls through nn::gfx instead of nvn_Procs.h"));
+                }
+                if !NVN_BACKEND_ALLOWED.contains(&rel.as_str()) && nvn_backend.is_match(line) {
+                    errors.push(format!("{rel}:{lineno}: [no-nvn-backend-in-callers] use backend-agnostic nn::gfx::CommandBuffer"));
+                }
+                if !in_gfx_or_nvn && nvn_any.is_match(line) {
+                    errors.push(format!("{rel}:{lineno}: [no-nvn-outside-gfx] use nn::gfx instead of nvn"));
+                }
+                if parts[0] == "include" {
+                    if let Some(c) = heavy_std.captures(line) {
+                        let h = &c[1];
+                        if !allowed_std.contains(&h) {
+                            errors.push(format!(
+                                "{rel}:{lineno}: [no-heavy-std-in-headers] <{h}> in a header: every file that includes it reads it (util_MinMax.h, util_Math.h, os_Atomic.h; or include it in the .cpp)"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    errors
+}
+
+/// Every check's errors, in the order they are printed.
+pub(crate) fn errors(repo: &Path, write_stubs: bool) -> Vec<String> {
+    let mut errors = lint_sources(&repo.join("libs"));
+    errors.extend(deviations::check(repo, write_stubs));
+    // (the boundary's counts against tools/boundary/counts.tsv: none may grow; the ports map, games/oot/ports.tsv,
+    // and its citations; the vtables against the game's image, games/oot/vtable_facts.tsv: docs/ports.md)
+    errors.extend(census::check(repo));
+    errors.extend(ports::check(repo, None));
+    errors.extend(vtables::check(repo, None));
+    errors
+}
+
+/// `ounce lint ...`
+pub fn command(args: &[String]) {
+    let (mut repo, mut write_stubs, mut write_counts, mut write_ports, mut census) = (None, false, false, false, false);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--repo" => repo = Some(PathBuf::from(it.next().unwrap_or_else(|| fail("lint: --repo <checkout>")))),
+            "--write-stubs" => write_stubs = true,
+            "--write-counts" => write_counts = true,
+            "--write-ports" => write_ports = true,
+            "--census" => census = true,
+            _ => fail(format!("lint: what is {a}? (ounce help)")),
+        }
+    }
+    let repo = repo.unwrap_or_else(|| ounce_core::games::root().unwrap_or_else(|e| fail(e)));
+    let repo = repo.canonicalize().unwrap_or_else(|e| fail(format!("{}: {e}", repo.display())));
+    if census {
+        census::print(&repo, write_counts);
+        return;
+    }
+    if write_counts {
+        census::write(&repo);
+    }
+    if write_ports {
+        ports::write(&repo);
+    }
+    let errors = errors(&repo, write_stubs);
+    if !errors.is_empty() {
+        for e in &errors {
+            eprintln!("{e}");
+        }
+        std::process::exit(1);
+    }
+    println!("lint: ok");
+}
+
+/// a folder of its own under the system's temporary folder, removed when dropped (the tests' checkouts)
+#[cfg(test)]
+pub(crate) struct TempDir(pub PathBuf);
+
+#[cfg(test)]
+impl TempDir {
+    pub fn new(what: &str) -> TempDir {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static N: AtomicU32 = AtomicU32::new(0);
+        let d = std::env::temp_dir().join(format!("ounce-lint-{what}-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        TempDir(d)
+    }
+
+    /// writes a file under it (folders made)
+    pub fn put(&self, rel: &str, text: impl AsRef<[u8]>) {
+        let p = self.0.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    }
+}
+
+#[cfg(test)]
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn python_lines_and_repr() {
+        assert_eq!(splitlines("a\nb\r\nc\rd\x0ce\n"), ["a", "b", "c", "d", "e"]);
+        assert_eq!(splitlines("a\n\nb"), ["a", "", "b"]);
+        assert!(splitlines("").is_empty());
+        assert_eq!(py_repr("id\tkind"), r"'id\tkind'");
+        assert_eq!(py_repr("it's"), "\"it's\"");
+    }
+
+    #[test]
+    fn libs_rules() {
+        let t = TempDir::new("rules");
+        t.put("libs/src/a/a.cpp", "int x = 0x80123456; // 0x80000000 is fine\nauto y = a64::fcvtzs(1);\n#include \"nvn/nvn_Procs.h\"\n");
+        t.put("libs/include/a/a.h", "#include <vector>\n#include <cstdint>\nstruct FooHooks;\n");
+        t.put("libs/include/nn/vfx/vfx_GpuHeap.h", "#include <vector>\n#include <map>\n");
+        let e = lint_sources(&t.0.join("libs"));
+        assert_eq!(
+            e,
+            [
+                "include/a/a.h:1: [no-heavy-std-in-headers] <vector> in a header: every file that includes it reads it (util_MinMax.h, util_Math.h, os_Atomic.h; or include it in the .cpp)",
+                "include/a/a.h:3: [no-port-hooks] porting hook/delegate artefact not allowed",
+                "include/nn/vfx/vfx_GpuHeap.h:2: [no-heavy-std-in-headers] <map> in a header: every file that includes it reads it (util_MinMax.h, util_Math.h, os_Atomic.h; or include it in the .cpp)",
+                "src/a/a.cpp:1: [no-raw-addr] raw guest address 0x80123456",
+                "src/a/a.cpp:2: [no-a64-shims] AArch64 shim not allowed",
+                "src/a/a.cpp:3: [no-direct-nvn-procs] route GPU calls through nn::gfx instead of nvn_Procs.h",
+                "src/a/a.cpp:3: [no-nvn-outside-gfx] use nn::gfx instead of nvn",
+            ]
+        );
+    }
+}

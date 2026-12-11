@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The game's vtables that libs' classes mirror, checked against the game's image.
+"""The game's vtables that libs' classes mirror, as the game's image shows them: games/oot/vtable_facts.tsv's writer.
 
 vtables.py [--repo <checkout>] [--write]
 
 games/oot/vtables.txt labels the vtables a GUEST_CLASS names; the lift checks each GUEST_VIRTUAL's slot in them
-(docs/boundary.md). This tool checks what the lift does not, and records what the image proves about each vtable in
+(docs/boundary.md). This tool records what the image proves about each vtable in
 games/oot/vtable_facts.tsv (generated, committed, rewritten by --write only when it changes):
 
 - slots: the vtable's code pointers from its address on (words that each hold a function's entry, or an SDK symbol
@@ -15,32 +15,22 @@ games/oot/vtable_facts.tsv (generated, committed, rewritten by --write only when
   called on the result. Every such site must agree; "-" where none is found;
 - allocated: the functions where it is (labels, else f_<address>).
 
-The check (the libs lint, libs/tools/lint.py, meson test --suite libs) fails when
-- vtable_facts.tsv does not hold the vtables of vtables.txt, in its order (--write, with the game's image at hand);
-- a label of vtables.txt is named by no GUEST_CLASS in libs or hrhost (unused);
-- a class that names one vtable and asserts its size (static_assert(sizeof(Class) == N), the class mirrors the whole
-  object) has another size than the image's allocation;
-- with the image at hand: an address is no vtable start (no code pointer there, or one just before it: the address
-  is inside another vtable), or its slots differ from the table's.
-Sizes are proven only by --write, which reads the code (tools/re's decoder: numpy and capstone).
+The check is ounce lint's (ounce/builder/src/lint/vtables.rs): the table against vtables.txt, the GUEST_CLASSes and their
+asserted sizes, and the image's vtable starts and slots. This writer stays in Python because it reads the code with
+tools/re's decoder (numpy and capstone); its test is test_vtables.py.
 """
 import argparse
+import array
 import collections
 import importlib.util
 import mmap
+import os
 import pathlib
-import re
 import subprocess
 import sys
 
 VTABLES = "games/oot/vtables.txt"
 FACTS = "games/oot/vtable_facts.tsv"
-# (the size mismatches found and not fixed yet, each with why: class, vtable, why; a listed one that no longer
-# mismatches fails too, so take it off)
-KNOWN = "tools/boundary/known_sizes.tsv"
-LABELS = "games/oot/labels.txt"
-DIRS = ("libs/include", "libs/src", "hrhost")
-SUFFIXES = {".h", ".hpp", ".c", ".cpp"}
 HEADER = ("# The game's vtables of games/oot/vtables.txt as its image shows them, written by tools/boundary/vtables.py "
           "--write (docs/ports.md): do not edit\n")
 COLUMNS = ["vtable", "address", "slots", "size", "allocated"]
@@ -57,14 +47,27 @@ ALLOCATORS = {
 }
 
 
-def _module(name):
-    spec = importlib.util.spec_from_file_location(name, pathlib.Path(__file__).with_name(f"{name}.py"))
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    return m
+def main_checkout(repo):
+    try:
+        common = subprocess.run(["git", "-C", str(repo), "rev-parse", "--git-common-dir"], capture_output=True,
+                                text=True, check=True).stdout.strip()
+        return (pathlib.Path(repo) / common).resolve().parent
+    except (OSError, subprocess.CalledProcessError):
+        return pathlib.Path(repo)
 
 
-ports = _module("ports")
+def export_dir(repo, game="oot"):
+    """the tools/re export of the game (OUNCE_WORK, else the main checkout's work/), or None"""
+    work = os.environ.get("OUNCE_WORK")
+    base = pathlib.Path(work) if work else main_checkout(repo) / "work"
+    d = base / "re" / game / "export"
+    return d if (d / "funcs.bin").exists() and (d / "image.bin").exists() else None
+
+
+def function_entries(export):
+    data = (pathlib.Path(export) / "funcs.bin").read_bytes()
+    n = int.from_bytes(data[:8], "little")
+    return set(array.array("Q", data[8:8 + 8 * n]))
 
 
 # -- the lists in the checkout
@@ -80,32 +83,6 @@ def read_vtables(repo):
     return out
 
 
-def strip(text):
-    """comments and the insides of strings blanked, lines kept"""
-    return "\n".join(code for code, _ in ports.split_lines(text))
-
-
-def guest_classes(repo):
-    """[(class, [labels], file, line, [asserted sizes])]: each GUEST_CLASS in libs and hrhost, with the sizes its file
-    asserts for it (static_assert(sizeof(Class) == N), the class's name qualified or not)"""
-    repo = pathlib.Path(repo)
-    out = []
-    for d in DIRS:
-        for p in sorted((repo / d).rglob("*")):
-            if p.suffix not in SUFFIXES or not p.is_file():
-                continue
-            code = strip(p.read_text(encoding="utf-8", errors="replace"))
-            for m in re.finditer(r"\bGUEST_CLASS\s*\(([^)]*)\)\s*([A-Za-z_]\w*)", code):
-                if "#define" in code[code.rfind("\n", 0, m.start()) + 1:m.start()]:
-                    continue
-                name = m.group(2)
-                sizes = [int(s, 0) for s in re.findall(
-                    rf"static_assert\s*\(\s*sizeof\s*\(\s*(?:[\w:]*::)?{name}\s*\)\s*==\s*(0x[0-9a-fA-F]+|\d+)\s*[,)]", code)]
-                out.append((name, [x.strip() for x in m.group(1).split(",") if x.strip()], p.relative_to(repo).as_posix(),
-                            code.count("\n", 0, m.start()) + 1, sizes))
-    return out
-
-
 def read_facts(repo):
     path = pathlib.Path(repo) / FACTS
     if not path.exists():
@@ -117,23 +94,11 @@ def read_facts(repo):
     return rows
 
 
-def read_known(repo):
-    """{(class, vtable): why} of the known size mismatches"""
-    path = pathlib.Path(repo) / KNOWN
-    out = {}
-    if path.exists():
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line.strip() and not line.startswith("#"):
-                name, label, why = line.split("\t", 2)
-                out[name, label] = why
-    return out
-
-
 def render(rows):
     return HEADER + "\t".join(COLUMNS) + "\n" + "".join("\t".join(r) + "\n" for r in rows)
 
 
-# -- the image's words (pure Python: the lint's)
+# -- the image's words
 
 class Image:
     """the tools/re export: image.bin from its base, the function entries, the SDK symbols in the code"""
@@ -145,7 +110,7 @@ class Image:
         self.end = int(meta[1][1], 16)
         self.code = [(int(m[4], 16), int(m[5], 16)) for m in meta[2:] if m[0] == "module"]
         self.path = export / "image.bin"
-        self.entries = ports.function_entries(export)
+        self.entries = function_entries(export)
         self.symbols = set()
         for line in (export / "names.tsv").read_text(encoding="utf-8").splitlines():
             a = int(line.split("\t", 1)[0], 16)
@@ -425,78 +390,18 @@ def facts(repo, export):
     return rows
 
 
-# -- the check
-
-def check(repo, export=None):
-    repo = pathlib.Path(repo)
-    errors = []
-    vt = read_vtables(repo)
-    seen_a, seen_l = {}, {}
-    for label, a in vt:
-        if a in seen_a:
-            errors.append(f"{VTABLES}: [vtable-twice] {label} and {seen_a[a]} at {a:#x}")
-        if label in seen_l:
-            errors.append(f"{VTABLES}: [vtable-twice] {label} listed twice")
-        seen_a[a], seen_l[label] = label, a
-    rows = read_facts(repo)
-    if rows is None or [(r[0], int(r[1], 16)) for r in rows] != vt:
-        errors.append(f"{FACTS}: [vtable-stale] not the vtables of {VTABLES}: python3 -I tools/boundary/vtables.py "
-                      f"--write (needs the game's image), committed with the change")
-        rows = rows or []
-    classes = guest_classes(repo)
-    named = collections.defaultdict(list)
-    for name, labels, path, line, _ in classes:
-        for label in labels:
-            named[label].append(name)
-    for label, _ in vt:
-        if label not in named:
-            errors.append(f"{VTABLES}: [vtable-unused] {label}: no GUEST_CLASS names it")
-    by_label = {r[0]: r for r in rows}
-    known = read_known(repo)
-    for name, labels, path, line, sizes in classes:
-        if len(labels) != 1 or not sizes or labels[0] not in by_label:
-            continue
-        proven = by_label[labels[0]][3]
-        if proven == "-" or "|" in proven:
-            continue
-        wrong = [s for s in sizes if s != int(proven, 16)]
-        if (name, labels[0]) in known:
-            if not wrong:
-                errors.append(f"{KNOWN}: [class-size-known] {name} ({labels[0]}) asserts the game's size now: take its "
-                              f"row off")
-            known.pop((name, labels[0]))
-            continue
-        for s in wrong:
-            errors.append(f"{path}:{line}: [class-size] {name} asserts sizeof {s:#x}; the game allocates {proven} "
-                          f"for objects of {labels[0]} ({by_label[labels[0]][4]})")
-    for name, label in known:
-        errors.append(f"{KNOWN}: [class-size-known] {name} ({label}): no such class asserting a size, or the game's "
-                      f"size is not proven: take its row off")
-    export = export or ports.export_dir(repo)
-    if export is not None:
-        image = Image(export)
-        for label, a in vt:
-            why = image.start_error(a)
-            if why:
-                errors.append(f"{VTABLES}: [vtable-start] {label} at {a:#x} {why}")
-            elif label in by_label and by_label[label][2] != str(image.slots(a)):
-                errors.append(f"{FACTS}: [vtable-stale] {label}: {image.slots(a)} slots in the image, the table says "
-                              f"{by_label[label][2]}")
-    return errors
-
-
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--repo", type=pathlib.Path, default=pathlib.Path(__file__).resolve().parents[2])
     p.add_argument("--write", action="store_true", help=f"rewrite {FACTS} from the image (when it changes)")
     a = p.parse_args()
-    export = ports.export_dir(a.repo)
+    export = export_dir(a.repo)
     if a.write:
         if export is None:
             sys.exit(f"vtables.py: --write needs the game's image (tools/re/re --game oot export)")
         if importlib.util.find_spec("capstone") is None:
             # (the decoder is in tools/re's venv, the main checkout's work/venv, as tools/re/re finds it)
-            venv = ports.main_checkout(a.repo) / "work" / "venv" / "bin" / "python"
+            venv = main_checkout(a.repo) / "work" / "venv" / "bin" / "python"
             if not venv.exists():
                 sys.exit(f"vtables.py: --write needs capstone and numpy: {venv} (tools/re/README.md)")
             return subprocess.run([str(venv), "-I", __file__] + sys.argv[1:]).returncode
@@ -507,11 +412,8 @@ def main():
             path.write_text(text, encoding="utf-8")
             print(f"written: {FACTS}")
     rows = read_facts(a.repo) or []
-    print(f"{len(rows)} vtables, {sum(r[3] != '-' for r in rows)} with a proven size")
-    errors = check(a.repo, export)
-    for e in errors:
-        print(e, file=sys.stderr)
-    return 1 if errors else 0
+    print(f"{len(rows)} vtables, {sum(r[3] != '-' for r in rows)} with a proven size (ounce lint checks them)")
+    return 0
 
 
 if __name__ == "__main__":

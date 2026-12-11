@@ -27,7 +27,7 @@ How each part works is in the [reference pages](docs/README.md).
   virtual function of a class that is not ported is a `GUEST_VIRTUAL` member of the class's `GUEST_CLASS`, a call
   through a code pointer a `GUEST_CODE` declaration (the untyped calls are banned, the same page). In tests they bind
   to fakes.
-- Not allowed, and checked by `libs/tools/lint.py`: hook or delegate structs (`*Hooks`, `*Delegate`), AArch64
+- Not allowed, and checked by `ounce lint`: hook or delegate structs (`*Hooks`, `*Delegate`), AArch64
   arithmetic shims (`a64::`, `fcvtzs`, `frecpe` and similar), and raw guest addresses (`0x8xxxxxxx`).
 - System and standard library headers and containers are allowed in `.cpp` files. A header under `include/` reads
   none of the heavy standard headers (`<algorithm>`, `<atomic>`, `<bitset>`, `<cmath>`, `<iterator>`, `<memory>`,
@@ -35,8 +35,8 @@ How each part works is in the [reference pages](docs/README.md).
   thousands of lines that every file including the header reads. In their place: `nn/util/util_MinMax.h`
   (`nn::util::Min`, `Max`, `Clamp`), `nn/util/util_Math.h` (`nn::util::math::fma`, `sqrt` and the rest of `<cmath>`
   the libraries use) and `nn/os/os_Atomic.h` (`nn::os::Atomic`, `AtomicRef`, `MemoryOrder`): the compiler's
-  built-ins, as the standard library's own, so the same code. `libs/tools/lint.py` checks it (the rule
-  `no-heavy-std-in-headers`, with the headers that still read one; the lint is to move to Rust, and the rule with it).
+  built-ins, as the standard library's own, so the same code. `ounce lint` checks it (the rule
+  `no-heavy-std-in-headers`, with the headers that still read one: `ounce/builder/src/lint/mod.rs`).
   The library builds with `-fno-exceptions` and `-fno-rtti`.
 - Tests check behaviour, with tolerances for floating-point results; they don't compare bytes against the engine.
 
@@ -49,4 +49,5 @@ meson setup build/zoo --native-file renderer/meson/clang.ini
 meson test -C build/zoo --suite libs
 ```
 
-`meson test` builds the library and the test programs it needs, then runs one test program per library and the lint.
+`meson test` builds the library and the test programs it needs, then runs one test program per library. The lint is
+`ounce lint` (`ounce verify` runs it).

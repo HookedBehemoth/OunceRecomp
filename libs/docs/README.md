@@ -28,7 +28,7 @@ the headers. The tests are in `libs/tests`.
 - C: read in the engine's code, or in captured bytes. I: inferred. U: unknown.
 - Addresses are guest addresses of `games/oot`. A page gives one only to find an engine function or a range. Names
   are labels of `games/oot/labels.txt`; `f_<address>` has no label.
-- Code and header comments hold no guest addresses (`libs/tools/lint.py`). The lint does not read these pages.
+- Code and header comments hold no guest addresses (`ounce lint`). The lint does not read these pages.
 
 ## Writing a page
 

@@ -37,7 +37,7 @@ GPU reset ends every run on the GPU, the one beside it too) runs once more, and 
 
 | Level | Runs | About |
 |---|---|---|
-| `quick` | the game's build; libs' unit tests and lint (`meson test -C build/zoo --suite libs`); ounce's `cargo test` | 2 min |
+| `quick` | the game's build; libs' unit tests (`meson test -C build/zoo --suite libs`); `ounce lint`; ounce's `cargo test` | 2 min |
 | `standard` | quick, then the default smoke tests (`ounce test <game>`) | 3 min |
 | `full` | standard, then the other smoke tests, and a crash on purpose that the verdict must fail and `crash.txt` must name | 6 min |
 

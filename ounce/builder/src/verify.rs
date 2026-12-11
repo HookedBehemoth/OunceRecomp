@@ -1,8 +1,9 @@
 //! `ounce verify <game> [--level quick|standard|full] [--exclusive]`: the checks a change passes before it lands, one
 //! command, one summary. The levels add up (docs/agents.md says which a change needs):
-//! - quick: the game's build (`ounce build`), libs' unit tests and lint (`meson test -C build/zoo --suite libs`), and
-//!   ounce's own tests (`cargo test`, held to ounce/tests/known_failures.txt: the checks that fail on the branch today,
-//!   each with why; a failure not in it fails, one in it that passes is named so it comes off the list);
+//! - quick: the game's build (`ounce build`), libs' unit tests (`meson test -C build/zoo --suite libs`), the lint of
+//!   libs' and hrhost's sources and the boundary's lists (`ounce lint`), and ounce's own tests (`cargo test`, held to
+//!   ounce/tests/known_failures.txt: the checks that fail on the branch today, each with why; a failure not in it
+//!   fails, one in it that passes is named so it comes off the list);
 //! - standard: then the game's default smoke tests (`ounce test <game>`: crashes, exit, pictures, counts);
 //! - full: then its other smoke tests, and a crash on purpose (debug.crash) that the verdict must fail and crash.txt
 //!   must name: the safety net itself checked.
@@ -138,7 +139,11 @@ pub fn command(args: &[String]) {
     let zoo = root.join("build/zoo");
     let mut libs = Command::new("meson");
     libs.args(["test", "-C"]).arg(&zoo).args(["--suite", "libs", "--print-errorlogs"]).current_dir(&root);
-    steps.push(step("libs tests and lint", libs));
+    steps.push(step("libs tests", libs));
+    // (this ounce's lint of libs' and hrhost's sources and the boundary's lists; it takes no lock)
+    let mut lint = Command::new(&me);
+    lint.arg("lint").current_dir(&root);
+    steps.push(step("lint", lint));
     let mut cargo = Command::new("cargo");
     cargo.args(["test", "--no-fail-fast", "--manifest-path"]).arg(root.join("ounce/Cargo.toml")).current_dir(&root);
     steps.push(Step { kind: Kind::Cargo, ..step("ounce tests", cargo) });

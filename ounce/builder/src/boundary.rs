@@ -18,7 +18,7 @@
 //!   an engine::Original that calls hos_orig_<label> as a body calls a function (hos_original_<label>);
 //! - the inventory (--inventory): a row a declaration, its label, address, registers and C++ signature. The lift reads it
 //!   (game.toml `boundary`): a call's row names f_<label> at the label's address, a patch's replaces the function as a
-//!   PATCH_FUNC does, and the registers of each are checked against the function's summary; tools/boundary/census.py
+//!   PATCH_FUNC does, and the registers of each are checked against the function's summary; the census (ounce lint)
 //!   counts it.
 //!
 //! Meson runs it (hrhost/meson.build) with a depfile: the headers the parse read and the folders scanned.

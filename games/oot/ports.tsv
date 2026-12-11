@@ -1,4 +1,4 @@
-# The game functions libs ports, written by tools/boundary/ports.py --write from libs' and hrhost's sources and games/oot/boundary.tsv (docs/ports.md): do not edit
+# The game functions libs ports, written by ounce lint --write-ports from libs' and hrhost's sources and games/oot/boundary.tsv (docs/ports.md): do not edit
 address	label	how	symbol	file
 800201f0	-	citation	nn::gfx::VertexBufferStateInfo::SetDefault	libs/include/nn/gfx/gfx_StateInfo.h
 80020200	-	citation	nn::gfx::VertexAttributeStateInfo::SetDefault	libs/include/nn/gfx/gfx_StateInfo.h

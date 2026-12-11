@@ -109,7 +109,7 @@ of a function and of a member with a result in memory, a composite in `x0`, a cl
 
 These replace the C relays of `games/oot/patches` (a `PATCH_FUNC` that converted the registers and called an
 `extern "C"` entry of `hrhost/hr_host.h`, which cast its `void*` parameters to libs' types): the relay, its entry and
-its prototype go. `tools/boundary/census.py` counts hrhost's casts of an untyped pointer to a libs type
+its prototype go. The boundary's census (`ounce lint`) counts hrhost's casts of an untyped pointer to a libs type
 (`hrhost_cast`), which may only fall.
 
 ## Virtual functions
@@ -180,7 +180,7 @@ address of the class's type object, a guarded static of the game's that `engine:
 
 The untyped calls these forms replaced (`CallVirtual<`, `CallCode<`, `GetVirtual(`, the slot constants) are gone.
 `RunCode(` is `hrhost::GuestCall`'s own (`hrhost/guest_call.h`, which the generated bodies call) and banned elsewhere in
-`libs/` and `hrhost/`: `tools/boundary/census.py` reports each use as an error of the libs lint,
+`libs/` and `hrhost/`: `ounce lint` reports each use as an error,
 `[banned] <mechanism> in <file>:<line>`, whatever `counts.tsv` says. Declare the call instead: `GUEST_VIRTUAL` on the
 class's member, `GUEST_CODE` for a code pointer.
 
@@ -223,7 +223,7 @@ wrap's original), so a diagnosis row there is dead: remove it rather than add an
 The inventory is committed, like a lockfile. The step rewrites it only when it changes, so its diff shows each change
 to the boundary. Its `replace`, `hook` and `virtual_default` rows are also ports, and `games/oot/ports.tsv` maps
 them with the f_ citations in libs' comments. `games/oot/vtable_facts.tsv` checks `vtables.txt` and the classes'
-sizes against the image ([the ports map and the vtable checks](ports.md)). `tools/boundary/census.py` counts its rows
+sizes against the image ([the ports map and the vtable checks](ports.md)). The census (`ounce lint --census`) counts its rows
 (`guest_call`, `replace`, `hook`, `wrap`, `virtual`, `virtual_is`, `code`, `code_unchecked`, `virtual_unchecked`, a
 declaration once, per subsystem of the declaring header).
 
@@ -261,11 +261,11 @@ function (`meson test -C build/zoo --suite libs test_boundary`). The classifier'
 1. Find or add the function's label (`tools/re`, [reverse engineering](reverse-engineering.md)).
 2. Declare it in the libs header where it belongs, with `GUEST_CALL(label)`.
 3. `ounce build oot --exclusive`. Commit the change to `games/oot/boundary.tsv` and `tools/boundary/counts.tsv`
-   (`python3 -I tools/boundary/census.py --write`) with it.
+   (`ounce lint --write-counts`) with it.
 
 To replace a game function with libs' code, annotate libs' declaration of it with `GUEST_REPLACE(label)` (or
 `GUEST_HOOK(label)`) and define it; build, and commit the inventory, the counts and the ports map
-(`python3 -I tools/boundary/ports.py --write`) the same way.
+(`ounce lint --write-ports`) the same way.
 
 Porting the function moves its definition into libs. Then remove `GUEST_CALL`, and the row leaves the inventory. Cite
 the game's function beside the port (`// f_<address>` or its label) so the ports map has it ([ports](ports.md)).

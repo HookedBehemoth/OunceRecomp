@@ -1,3 +1,3 @@
 # The libs classes whose asserted size is not what the game allocates for their vtable's objects
-# (tools/boundary/vtables.py): class<TAB>vtable<TAB>why. Each is a finding to fix in libs, then take its row off; a listed
+# (ounce lint): class<TAB>vtable<TAB>why. Each is a finding to fix in libs, then take its row off; a listed
 # class that asserts the game's size fails the check until it is.

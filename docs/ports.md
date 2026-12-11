@@ -1,7 +1,7 @@
 # The ports map, the vtable checks and coverage
 
 libs ports the game's functions. Two generated tables record what is ported and what the game's image says about the
-classes libs mirrors. Both are committed and checked by the libs lint (`meson test -C build/zoo --suite libs`). A
+classes libs mirrors. Both are committed and checked by `ounce lint` (`ounce/builder/src/lint/`). A
 coverage build says which ports the tests run ([Coverage](#coverage-the-ports-the-tests-run)).
 
 ## The ports map: `games/oot/ports.tsv`
@@ -16,7 +16,7 @@ One row per game function and libs function that ports it:
 | `symbol` | libs' or hrhost's function, qualified by its namespaces and classes |
 | `file` | the first file that declares it (a header before its source). No line, so an edit elsewhere in the file leaves the map as it is |
 
-`tools/boundary/ports.py` harvests it from `libs/include`, `libs/src`, `hrhost` and the inventory. A
+`ounce lint` harvests it from `libs/include`, `libs/src`, `hrhost` and the inventory. A
 citation names the game's function as `f_<address>` or by its label, in a comment beside a declaration or definition
 of a function at namespace or class scope. The comment must have one of these forms:
 
@@ -36,11 +36,11 @@ void End(DrawHolder& holder);
   parentheses, or when the whole block ends with them in parentheses.
 - `f_x's` (a part of the function) and a citation anywhere else (in a body, mid-sentence) are mentions, not ports.
 
-`python3 -I tools/boundary/ports.py --write` rewrites the map when it changed. Commit it with the change.
+`ounce lint --write-ports` rewrites the map when it changed. Commit it with the change.
 
 The check fails on these:
 
-- `[ports-stale]`: the map is not what `--write` would write.
+- `[ports-stale]`: the map is not what `--write-ports` would write.
 - `[ports-label]`: a cited label that `labels.txt` lacks.
 - `[ports-entry]`: an `f_<address>` anywhere in libs or hrhost that is no function entry of the game. This needs
   the game's image, the `tools/re` export (`work/re/oot/export` of the main checkout, or `$OUNCE_WORK`). Without
@@ -49,7 +49,8 @@ The check fails on these:
 ## The vtables: `games/oot/vtable_facts.tsv`
 
 The lift checks each `GUEST_VIRTUAL` slot ([the typed boundary](boundary.md#virtual-functions)).
-`tools/boundary/vtables.py` checks the rest of `games/oot/vtables.txt` against the image. It records one row per
+`ounce lint` checks the rest of `games/oot/vtables.txt` against the image, and `tools/boundary/vtables.py` records
+what the image proves about each vtable, one row per
 vtable, in the order of `vtables.txt`:
 
 | Column | What |
@@ -67,11 +68,12 @@ offset 0, itself or through a call with its `x0`. The analysis keeps only the re
 on. A later store at offset 0 that it cannot read leaves the object unproven, and so does a call that may store one
 (a derived class's vtable through the GOT, say).
 
-An allocation through a heap's virtual function (`blr`) is not read, so many vtables have no size. The tool asserts
+An allocation through a heap's virtual function (`blr`) is not read, so many vtables have no size. The writer asserts
 only what the image proves.
 
 `python3 -I tools/boundary/vtables.py --write` rewrites the table. It needs the image, and `tools/re`'s decoder
-(capstone, numpy) from `work/venv`, which it runs under by itself. The check fails on these:
+(capstone, numpy) from `work/venv`, which it runs under by itself; so it stays in Python, out of the build. The check
+(`ounce lint`) fails on these:
 
 - `[vtable-stale]`: the table does not hold the vtables of `vtables.txt` in its order, or, with the image at hand,
   a vtable's slots differ.
@@ -84,8 +86,8 @@ only what the image proves.
   `tools/boundary/known_sizes.tsv` lists the mismatches found and not fixed yet, each with why. A listed class that
   asserts the game's size fails too (`[class-size-known]`), so take its row off.
 
-`tools/boundary/test_tools.py` tests both tools (`meson test --suite libs boundary_tools`). The size prover's
-test needs capstone: `work/venv/bin/python -I tools/boundary/test_tools.py`.
+The checks' tests are in `ounce/builder/src/lint/` (`cargo test --release -p ounce lint`). The size prover's test
+needs capstone: `work/venv/bin/python -I tools/boundary/test_vtables.py`.
 
 ## Coverage: the ports the tests run
 

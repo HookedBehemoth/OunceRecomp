@@ -1,6 +1,6 @@
 //! ounce: builds, runs and tests the games of this checkout (`build`, `run`, `test`; commands.rs), checks the PC
-//! (`probe`), reads dumps (`dump`) and keeps the user's config (`config`). `ounce tool ...` holds the low-level steps a
-//! build is made of, and the window's build of a player's game folder.
+//! (`probe`), lints libs' and hrhost's sources (`lint`), reads dumps (`dump`) and keeps the user's config (`config`).
+//! `ounce tool ...` holds the low-level steps a build is made of, and the window's build of a player's game folder.
 
 #[cfg(feature = "clang")]
 #[cfg(unix)]
@@ -27,6 +27,7 @@ mod labels;
 mod lift;
 mod liftstats;
 mod link;
+mod lint;
 mod llvm;
 mod objeq;
 mod probe;
@@ -92,7 +93,7 @@ const HELP: &str = "ounce <command> ...
                                          --run: the run folder's name (default test-<test>), for one test
   verify <game> [--level quick|standard|full] [--exclusive]
                                          the checks a change passes before it lands (docs/agents.md): quick = the
-                                         build, libs' tests and lint, ounce's tests; standard = + the default smoke
+                                         build, libs' tests, ounce lint, ounce's tests; standard = + the default smoke
                                          tests; full = + the other smoke tests and a crash on purpose; a summary in
                                          work/<game>/verify.txt
   profile <game> [--scene S]... [--size WxH] [--frames N] [--shaders] [--census <stages.jsonl>] [--superluminal <capture>]
@@ -100,6 +101,12 @@ const HELP: &str = "ounce <command> ...
                                          time, CPU a frame by part, GPU a frame by pass; --shaders adds a per-draw run
                                          naming the costliest programs; the report goes to work/<game>/profile.txt
   probe                                  the Vulkan device check: one line per requirement, then the verdict
+  lint [--write-stubs] [--write-counts] [--write-ports] [--census] [--repo <checkout>]
+                                         the checks of libs' and hrhost's sources (libs' rules, the deviations, the
+                                         boundary's counts, the ports map, the vtables; docs/boundary.md): an error a
+                                         line, else lint: ok; --write-stubs rewrites libs/tools/stub_bodies.txt,
+                                         --write-counts tools/boundary/counts.tsv, --write-ports games/oot/ports.tsv
+                                         first; --census prints the boundary's counts instead
   dlist show|find|diff <frame> ...       the frames a run's debug.dlist captured: the command tree, the commands that
                                          match, two frames aligned (ounce dlist; docs/dlist.md)
   dump <file.nup|folder> [--extract <dir>] [--set] [--verify] [--title <t>] [--only exefs|romfs]
@@ -290,6 +297,7 @@ fn main() {
         Some("verify") => verify::command(&argv[1..]),
         Some("profile") => profile::command(&argv[1..]),
         Some("probe") => probe::command(),
+        Some("lint") => lint::command(&argv[1..]),
         Some("dump") => dump::command(&argv[1..]),
         Some("dlist") => dlist::command(&argv[1..]),
         Some("config") => commands::config_cmd(&argv[1..]),

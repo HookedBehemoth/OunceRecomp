@@ -1,4 +1,4 @@
-# Functions of libs whose body is empty or returns a constant, there before the rule of libs/tools/deviations.py:
+# Functions of libs whose body is empty or returns a constant, there before the stub-body rule (ounce lint):
 # path, then the function. Read each against the game; then cite it, note it or tag it, and remove its line.
 libs/include/agl/agl_DrawContext.h	BeginCpuRead
 libs/include/agl/agl_DrawContext.h	GetMemoryKind

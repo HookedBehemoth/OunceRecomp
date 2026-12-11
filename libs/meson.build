@@ -1,6 +1,6 @@
 # The engine libraries (libs/): the game's renderer code as typed C++ shaped like the engine's own libraries (nn::util,
 # nn::gfx, nn::g3d, nn::vfx, sead, agl, gsys, tera). Headers as "nn/...", "sead/...", "agl/..." from libs/include.
-# Linked into the game's executable with hrhost/; its tests and lint run under `meson test --suite libs`.
+# Linked into the game's executable with hrhost/; its tests run under `meson test --suite libs` (its lint: ounce lint).
 nn_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-DNDEBUG', '-ffunction-sections', '-fdata-sections', '-fno-exceptions', '-fno-rtti',
                              '-Wall', '-Wextra', '-Wpedantic', '-Werror',
                              # (offsetof on the engine's non-standard-layout classes: fixed by the ABI; as Atmosphère)
@@ -550,8 +550,5 @@ if is_variable('ounce_prog')
     suite: 'libs')
 endif
 
-# (and the deviations registry, games/oot/deviations.tsv: tools/deviations.py; the boundary's counts:
-# tools/boundary/census.py)
-test('lint', python, args: ['-I', files('tools/lint.py'), '--root', meson.current_source_dir(), '--repo', meson.current_source_dir() / '..'], suite: 'libs')
-# (the ports map's and the vtable checks' own tests: tools/boundary/ports.py, vtables.py; docs/ports.md)
-test('boundary_tools', python, args: ['-I', files('../tools/boundary/test_tools.py')], suite: 'libs')
+# (the lint of libs' and hrhost's sources, the deviations, the boundary's counts, the ports map and the vtables is
+# ounce lint: ounce verify runs it after these tests)
