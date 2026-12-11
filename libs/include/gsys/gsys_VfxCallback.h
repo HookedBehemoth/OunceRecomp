@@ -417,7 +417,8 @@ public:
     bool CheckRendererDraw(nn::vfx::Renderer* pRenderer, nn::vfx::RenderInfo& info) override;
     void OnProgramBind(nn::gfx::CommandBuffer*, nn::vfx::Renderer*, void*, nn::vfx::RenderInfo&) override {}
     void OnProgramBindArgs(nn::gfx::CommandBuffer*, nn::vfx::Renderer*, void*, nn::vfx::CallbackDrawArgs&) override {}
-    void OnRendererBind(nn::gfx::CommandBuffer* pCmd, nn::vfx::Renderer* pRenderer, nn::vfx::RenderInfo& info) override;
+    GUEST_REPLACE(vfx_gsys_renderer_bind) void OnRendererBind(nn::gfx::CommandBuffer* pCmd, nn::vfx::Renderer* pRenderer,
+                                                              nn::vfx::RenderInfo& info) override;
     void OnRendererBindArgs(nn::gfx::CommandBuffer*, nn::vfx::Renderer*, s32, u64, nn::vfx::CallbackDrawArgs&) override {}
     void OnPassBind(nn::gfx::CommandBuffer* pCmd, nn::vfx::Renderer* pRenderer, s32 drawPass, u64 passBit,
                     nn::vfx::CallbackDrawArgs& args) override;

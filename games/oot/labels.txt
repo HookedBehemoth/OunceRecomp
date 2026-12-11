@@ -165,6 +165,8 @@
 80101060 sysbind_ubo_block                # docs/graphics/sky.md: binds a UniformBlock's current copy to every stage at the location bytes of w2 (0xfbLLLLLL = location LL in all stages): sysbind_system binds c7 (0xfb04), c12 = the view's gsys_context (0xfb09) and c15 = gsys_environment (0xfb0c) with it. Was sky_inscatter_ubo_write: not sky-specific
 80101ec0 sysbind_system                   # docs/direct/jobs.md: the system binder (from the layer list, 0x8027caa0)
 80104de0 draw_texture_handle              # work/assets/native/engine-layers.md: agl driver helper: texture handle
+80105080 vfx_gsys_renderer_polygon_state  # libs/src/gsys/gsys_VfxCallback.cpp (BindCascadeOffset): the effects callback's polygon state of a cascade's draw (the surface's cull, front face, fill, offset enables, the cascade's offset clamp); called by vfx_gsys_renderer_bind only
+80105170 vfx_gsys_renderer_bind           # libs/src/gsys/gsys_VfxCallback.cpp (VfxSystemCallback::OnRendererBind): the effects callback's renderer bind (vtable 0x84b3ffb8 +0x130): cascade offset, texture views, depth clamp, vfx_gsys_renderer_polygon_state
 80105e80 vbuf_dynamic_map                 # work/assets/native/alloc-transfer.md: maps 2 MB dynamic CPU vertex / scratch buffers
 80105ec0 gfx_bind_depth_state             # hr/port/vfx/agl_bind.cpp: depth / stencil state object, stencil masks and refs, SetDepthBounds(0, 0, 1) unless flag bit 3
 80105fa0 gfx_bind_colour_write_mask       # hr/port/vfx/hooks.h colour_write_mask: x0 = gfx + 8; target k (0..7) takes w1 bits 4k..4k+3 as r, g, b, a (nvnChannelMaskStateSetChannelMask 0x80105fe4..0x801060c4), then nvnCommandBufferBindChannelMaskState on [x0+0xd0]

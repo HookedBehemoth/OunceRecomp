@@ -591,6 +591,7 @@ replace	vfx_eset_destroy	0x81270220	none	x0,x1	0	nn::vfx::EmitterSet::Destroy	vo
 replace	vfx_eset_fade	0x8012f6e0	none	x0,w1	0	nn::vfx::EmitterSet::Fade	void(bool)	libs/include/nn/vfx/vfx_System.h:1497
 replace	vfx_eset_set_matrix	0x8012ba70	none	x0,x1	0	nn::vfx::EmitterSet::SetMatrix	void(const nn::util::MatrixColumnMajor4x3f &)	libs/include/nn/vfx/vfx_System.h:1484
 code	vfx_gsys_bind	0x80664580	none	x0,x1	0	gsys::CallVfxBind	void(nn::vfx::System *, nn::vfx::CameraBlock &)	libs/include/gsys/gsys_VfxDraw.h:218
+replace	vfx_gsys_renderer_bind	0x80105170	none	x0,x1,x2,x3	0	gsys::VfxSystemCallback::OnRendererBind	void(nn::gfx::CommandBuffer *, nn::vfx::Renderer *, nn::vfx::RenderInfo &)	libs/include/gsys/gsys_VfxCallback.h:420
 replace	vfx_handle_eset	0x8002a590	x0	x0	0	nn::vfx::EmitterSetHandle::GetEmitterSet	nn::vfx::EmitterSet *() const	libs/include/nn/vfx/vfx_System.h:1758
 replace	vfx_handle_is_alive	0x8012b940	w0	x0	0	nn::vfx::EmitterSetHandle::IsAlive	bool() const	libs/include/nn/vfx/vfx_System.h:1760
 guest_call	vfx_light_pools_report	0x831e9600	none	x0	0	gsys::ReportVfxLightPools	void(void *)	libs/include/gsys/gsys_GameScene.h:39

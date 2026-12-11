@@ -61,7 +61,7 @@ address	label	how	symbol	file
 800ad840	vfx_write_group_gpu_data	replace	nn::vfx::System::WriteGroupGpuData	libs/include/nn/vfx/vfx_System.h
 80101ec0	sysbind_system	citation+replace	gsys::BindVfxSystemResources	libs/include/gsys/gsys_VfxSystemBind.h
 80104de0	draw_texture_handle	citation+replace	nn::gfx::CommandBuffer::SetTextureAndSamplerOfGame	libs/include/nn/gfx/gfx_CommandBuffer.h
-80105170	-	citation	gsys::VfxSystemCallback::OnRendererBind	libs/src/gsys/gsys_VfxCallback.cpp
+80105170	vfx_gsys_renderer_bind	citation+replace	gsys::VfxSystemCallback::OnRendererBind	libs/include/gsys/gsys_VfxCallback.h
 80105e60	-	citation	nn::vfx::TemporaryBuffer::GetSlotAddress	libs/include/nn/vfx/vfx_TemporaryBuffer.h
 80105ec0	gfx_bind_depth_state	citation+replace	nn::gfx::CommandBuffer::SetDepthStencilStateOfGame	libs/include/nn/gfx/gfx_CommandBuffer.h
 80105fa0	gfx_bind_colour_write_mask	citation+replace	nn::gfx::CommandBuffer::BindChannelMasksOfGame	libs/include/nn/gfx/gfx_CommandBuffer.h

@@ -253,6 +253,7 @@ VfxGfxContext& GetContext(const nn::vfx::CameraBlock& camera) { return *static_c
 const VfxGroupSet& GetGroups(const nn::vfx::CameraBlock& camera) { return *static_cast<const VfxGroupSet*>(camera.pGroups); }
 
 /// The polygon offset of a cascade, with the culling of the renderer's surface
+// vfx_gsys_renderer_polygon_state
 void BindCascadeOffset(const nn::vfx::Renderer& renderer, const nn::vfx::CameraBlock& camera) {
     constexpr s32 kFirstCascade = 4;
     constexpr u32 kOffsetFill = 4;
@@ -736,7 +737,7 @@ bool VfxSystemCallback::CheckRendererDraw(nn::vfx::Renderer* pRenderer, nn::vfx:
     return CheckVfxRenderer(*pRenderer, info);
 }
 
-// f_80105170
+// vfx_gsys_renderer_bind
 void VfxSystemCallback::OnRendererBind(nn::gfx::CommandBuffer* pCmd, nn::vfx::Renderer* pRenderer,
                                        nn::vfx::RenderInfo& info) {
     BindVfxRenderer(*pRenderer, info, *pCmd);
