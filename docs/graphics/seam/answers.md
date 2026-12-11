@@ -9,7 +9,7 @@ in the [seam overview](README.md#conventions); T marks a traced fact (as C).
 | Bone world matrices, bounds, shape items, visibility | the game's world pass (`group_calc_job`, bit 3 of the scheduler) on the game's ModelUnits | actors, the player, effects ([below](#model-queries)) |
 | The grass cut | libs: `cull_frame_begin` → `FoliageCullContext::BeginFrame` (`gsys_Foliage.h`, `NotifyCut`) | the items registered under the cut; the drop of cut grass ([below](#the-grass-cut)) |
 | The AI occlusion query | libs: `occl_query_result_read` → `agl::VisibilityQuery::ReadResult` (`agl_OcclusionQuery.h`) | the AI node "QueryGenericIsVisibleByOcclusionQuery" ([below](#the-ai-occlusion-query)) |
-| The depth picks | the game: `gpu_result_block_b_read` 0x807068e0 | registered items, U ([below](#the-depth-picks)) |
+| The depth picks | libs: `DepthPicks::ReadItem` (`gpu_result_block_b_read` 0x807068e0) | registered items, U ([below](#the-depth-picks)) |
 | The foliage gather lists | libs (`FoliageGatherList`) | a debug listing (I); the count shifts the global random sequence |
 | The save picture and captures | the game: `texdata_copy_to_buffer` 0x80bd22b0 | the save file's picture ([below](#the-save-picture-and-captures)) |
 

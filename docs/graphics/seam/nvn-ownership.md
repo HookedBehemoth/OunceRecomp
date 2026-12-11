@@ -13,14 +13,14 @@ code (libs) then owns all memory the GPU uses, every upload, and every read of G
 
 ## What is left
 
-669 game functions (312,726 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
+664 game functions (310,776 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
 libs' by the first count's reading (`libs (first count)`: reached only through listeners and tables that libs answers
-itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **309 functions
-(154,523 instructions)**: 218 the game's, 13 more that libs calls as the game's, 10 that libs hooks or wraps (their body
-still runs), 27 with libs code that is not connected, 41 partly (some known callers are libs', others the game's or a
+itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **304 functions
+(152,573 instructions)**: 215 the game's, 13 more that libs calls as the game's, 10 that libs hooks or wraps (their body
+still runs), 25 with libs code that is not connected, 41 partly (some known callers are libs', others the game's or a
 pointer).
 
-**124 of them (101,729 instructions) called NVN in the thirteen tests' coverage runs** (`ounce coverage oot`). The other
+**119 of them (99,779 instructions) called NVN in the thirteen tests' coverage runs** (`ounce coverage oot`). The other
 185 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
 
 - The movie upscale network ("NDVE"): its one way in is `movie_player_renderer_init`'s branch for a player that holds an
@@ -104,10 +104,17 @@ decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked)
   (`DEVIATION(color-reduction)`); no test reaches it.
 
 ### D. View, environment and light blocks
-- **Done:** the per-view and environment blocks (`frame_spine_blocks.c`), the depth grid, light visibility and exposure
-  read-backs (libs' functions, `GUEST_REPLACE`).
-- **Left:** the blocks' making (`ubo_view_env_blocks_create`, `view_frustum_cluster_init`), `f_807ce630`, the depth
-  picks (`gpu_result_block_b_read`) and some untraced virtuals.
+- **Done:** the per-view and environment blocks (`frame_spine_blocks.c`), the depth grid and its write into the
+  occlusion data (`depth_grid_camera_write`), light visibility and exposure read-backs, the blocks' making
+  (`ubo_view_env_blocks_create`, `view_frustum_cluster_init`: checked by hashing what each call leaves against a
+  build of the game's, the twin cannot sample a body that allocates), the G-buffer merge block
+  (`gbuffer_merge_block_write`) and the depth picks' read (`gpu_result_block_b_read`) (libs' functions,
+  `GUEST_REPLACE`).
+- **Left:** the depth picks' making (`gpu_result_block_b_create`, once; it allocates, so the
+  hash harness of docs/twin.md checks it), `f_8356dec0` (a
+  virtual writing eleven members of an item's block, behind a sead RTTI cast), `f_807ce630` (debug only, libs has
+  `ViewWorkEnd::BeginView`), `f_8067c560` (deferred texture binds of the occlusion grid's job) and three untraced
+  virtuals that flush a block's current copy (`f_803636c0`, `f_80366930`, `f_839f4b50`).
 - **Game logic:** the environment values come in from the world manager; that update stays with the game for now.
   **Test:** block bytes against the game's, in frozen scenes; underground, rain, night.
 

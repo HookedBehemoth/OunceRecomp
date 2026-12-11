@@ -47,7 +47,7 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 | `cull_query_result_read` 0x8356ae30 | an instance's occlusion report (64 bits) | read | per instance and view | libs, not connected | `ReadQueryResult`; goes with the cull functions that call it | 42 |
 | `cull_cpu_occlusion_reader` 0x812342c0 | occlusion reports, shape blocks, report slots | read, write | every frame, per shape and view | libs, not connected | `CallModelInstancesView` (entry 79); hook with the CPU cull | 1896 |
 | `cull_instances_view_e111` 0x83647b20 | the same for the instances of another kind | read, write | every frame | libs, not connected | `CallModelInstancesView` (entry 111); hook with the CPU cull | 1987 |
-| `gpu_result_block_b_read` 0x807068e0 | small result blocks (0x40 bytes), one item | read | every frame (guess) | game | port (small) | 175 |
+| `gpu_result_block_b_read` 0x807068e0 | small result blocks (0x40 bytes), one item | read | every frame (guess) | libs | `DepthPicks::ReadItem` | 175 |
 | `dynres_gpu_timing_read` 0x8034f440 | misnamed: not GPU times. Pixel counts per registered object, from the `active_camera_alpha_renderer` shaders, made into a number from 0 to 1 (the colour item's +0x9c; its reader is not traced) | read, write | every frame (counts only with registered objects) | libs | done: `CameraAlphaRenderer::ReadResults` | 285 |
 | `gpu_times_update` 0x8007a8f0 | GPU time stamps of the frame | read | every frame | libs | done: `GpuTimes::Update`; the game's dynamic resolution (`f_807f6960`) and libs' read its times | 271 |
 | `f_807ce630` | a view table from the GPU, flips and writes a block | read, write | from view_bias_table_update, often not traced | libs, not connected | `ViewWorkEnd::BeginView`; hook it | 480 |
@@ -66,7 +66,7 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 
 | Function | What memory | Access | How often | Owner now | Needed to connect it | Size |
 |---|---|---|---|---|---|---|
-| `depth_grid_camera_write` 0x80365b70 | depth grid's camera data in the slot | write | every frame | not proven | `StageDepthGrid` is close; that it is this function is not proven | 93 |
+| `depth_grid_camera_write` 0x80365b70 | depth grid's camera data in the slot | write | every frame | libs | `DepthBufferEx::WriteDepthGrid` (the grid `StageDepthGrid` stages) | 93 |
 | `f_80366930` | a virtual of the depth grid's family, 60 instructions | write | not traced | game | trace it | 60 |
 | `f_807d1720` | a 1567-instruction scene set-up with blocks and a texture | write | once a scene | game | port | 1567 |
 | `f_80802990` | caller of f_83579030, which writes a block with exponentials | write | not traced | game | trace it | 210 |
@@ -245,8 +245,8 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 | `occlusion_query_alloc` 0x805224d0 | occlusion report memory | create, write | once per query set | libs, not connected | `QueryBlock::Allocate`; hook it | 270 |
 | `tera_scene_init` 0x80a38800 | terrain scene's blocks | write | once a scene | game | port ([tera](../../../libs/docs/tera.md) "Still engine code") | 1065 |
 | `job_list_build_b` 0x80c7bd00 | job list's blocks | write | once a scene | game | port | 2420 |
-| `ubo_view_env_blocks_create` 0x80c5b2b0 | environment blocks made | write | once a scene | libs, not connected | `CreateViewBlocks`; hook it | 1126 |
-| `view_frustum_cluster_init` 0x80c5ea90 | light cluster's memory | write | once a view | libs, not connected | `ViewFrustumCluster::Create`; hook it | 378 |
+| `ubo_view_env_blocks_create` 0x80c5b2b0 | environment blocks made | write | once a scene | libs | `CreateViewBlocks` | 1126 |
+| `view_frustum_cluster_init` 0x80c5ea90 | light cluster's memory | write | once a view | libs | `ViewFrustumCluster::Create` | 378 |
 | `cull_gpu_results_create` 0x80c612a0 | GPU cull result lists made | write | once a scene | game | port | 473 |
 | `gpu_result_block_b_create` 0x80ece560 | small result blocks made | write | once | game | port | 156 |
 | `f_803616d0` | task block's first contents | write | once a scene | libs, not connected | `InitFoliageTaskBlock`; hook it | 201 |
@@ -255,7 +255,7 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 | `f_80c51190` | events of the queues | create | once | game | port | 507 |
 | `model_bounds_get` 0x80ba37a0 | model bounds: maps a buffer to read vertices' bounds (guess) | read | per query | game | game logic asks for it; stays | 3444 |
 | `f_8356dec0` | a virtual of 334 instructions with one flush | write | not traced | game | trace it | 334 |
-| `f_80675cf0` | a flush, from f_80675400 | write | not traced | game | trace it | 178 |
+| `gbuffer_merge_block_write` 0x80675cf0 | the G-buffer merge block's next copy, from f_80675400 | write | every frame | libs | `RenderTargetFormat::WriteMergeBlock` | 178 |
 | `f_803636c0` | a virtual of 60 instructions with a flush | write | not traced | game | trace it | 60 |
 | `f_809f4b20` | inline block updates | GPU write | not traced | game | trace it | 300 |
 | `f_8353c3a0` | texture copies (8353c3a0, 8353c530, 8348fc10) | GPU copy | per pass | game | libs' passes have their own; remaining callers not traced | 98 |
