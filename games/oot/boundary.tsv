@@ -76,10 +76,12 @@ name	draw_owner_shape_item	0x802798a0	w0	x0	0	gsys::ShapeItemOfOwner::IsKind	boo
 replace	draw_set_render_targets	0x80265760	none	x0,x1,w2,w3	0	agl::record::SetTargets	void(const agl::RenderBuffer &, agl::DrawHolder &, unsigned int, unsigned int)	libs/include/agl/agl_DrawRecord.h:90
 name	draw_shape	0x8008f8e0	w0	x0	0	gsys::ShapeItemOfCallback::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1329
 replace	draw_state_blend	0x802a2fc0	none	x0,x1	0	agl::record::Apply	void(const agl::DrawState &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:19
+replace	draw_state_depth	0x805c0d50	none	x0,x1	0	agl::record::ApplyDepth	void(const agl::DrawState &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:23
 replace	draw_state_init	0x802a2bf0	none	x0	0	agl::record::Initialize	void(agl::DrawState &)	libs/include/agl/agl_DrawRecord.h:18
 replace	draw_target_end	0x802801f0	none	x0,x1	0	agl::record::PopTarget	void(const agl::RenderBuffer &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:74
 replace	draw_target_push	0x802aa8f0	none	x0,x1,x2	0	agl::record::PushTarget	void(agl::DrawHolder &, agl::RenderBuffer &, const char *)	libs/include/agl/agl_DrawRecord.h:68
 replace	draw_targets_begin	0x809ebaf0	none	x0,x1,x2,w3	0	agl::record::BeginTargets	void(agl::RenderBuffer &, agl::DrawHolder &, const void *, unsigned int)	libs/include/agl/agl_DrawRecord.h:94
+replace	draw_texture_handle	0x80104de0	none	x0,w1,w2,x3,x4	0	nn::gfx::CommandBuffer::SetTextureAndSamplerOfGame	void(int, nn::gfx::ShaderStage, const nn::gfx::DescriptorSlot &, const nn::gfx::DescriptorSlot &) const	libs/include/nn/gfx/gfx_CommandBuffer.h:315
 replace	draw_viewport	0x80265350	none	x0,x1	0	agl::record::BeginView	void(const agl::record::ViewTargets &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:134
 replace	draw_viewport_scissor	0x802a46e0	none	x0,x1,x2	0	agl::record::SetViewport	void(const agl::Viewport &, agl::DrawHolder &, const agl::RenderBuffer &)	libs/include/agl/agl_DrawRecord.h:59
 replace	dta_alloc_b	0x80065b10	none	x0,x1,w2	0	agl::DynamicTexture::Place	void(const agl::GPUMemAddress &, unsigned int)	libs/include/agl/agl_DynamicTextureAllocator.h:320
@@ -125,24 +127,33 @@ replace	g3d_res_bind_textures	0x80380230	w0	x0,x1	0	agl::TexResMgr::BindResTextu
 replace	g3d_res_unbind_textures	0x806db9c0	none	x0,x1,w2	0	agl::TexResMgr::Rollback	void(const agl::BindTexturesArg &, unsigned int)	libs/include/agl/agl_TexResMgr.h:440
 guest_call	gamedata_get_bool	0x8022d9c0	w0	x0,x1,w2	0	hrhost::guest::GetGameDataBool	unsigned int(const void *, unsigned char *, unsigned int)	hrhost/game_functions.h:38
 guest_call	gbuffer_depth_resolve	0x835b4280	none	x0,x1,w2,w3	0	gsys::ResolveGBufferDepth	void(void *, agl::DrawHolder &, int, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:37
-replace	gfx_bind_polygon_state	0x812bd8e0	none	x0,x1	0	nn::gfx::CommandBuffer::SetRasterizerStateOfGame	void(const nn::gfx::RasterizerState *) const	libs/include/nn/gfx/gfx_CommandBuffer.h:292
-replace	gfx_bind_program	0x812bd9d0	none	x0,x1,w2	0	nn::gfx::CommandBuffer::SetShaderOfGame	void(const nn::gfx::Shader *, unsigned int) const	libs/include/nn/gfx/gfx_CommandBuffer.h:294
+replace	gfx_bind_blend_state	0x800381e0	none	x0,x1	0	nn::gfx::CommandBuffer::SetBlendStateOfGame	void(const nn::gfx::BlendState *) const	libs/include/nn/gfx/gfx_CommandBuffer.h:304
+replace	gfx_bind_colour_write_mask	0x80105fa0	none	x0,w1	0	nn::gfx::CommandBuffer::BindChannelMasksOfGame	void(unsigned int) const	libs/include/nn/gfx/gfx_CommandBuffer.h:324
+replace	gfx_bind_depth_state	0x80105ec0	none	x0,x1	0	nn::gfx::CommandBuffer::SetDepthStencilStateOfGame	void(const nn::gfx::DepthStencilState *) const	libs/include/nn/gfx/gfx_CommandBuffer.h:307
+replace	gfx_bind_polygon_state	0x812bd8e0	none	x0,x1	0	nn::gfx::CommandBuffer::SetRasterizerStateOfGame	void(const nn::gfx::RasterizerState *) const	libs/include/nn/gfx/gfx_CommandBuffer.h:294
+replace	gfx_bind_program	0x812bd9d0	none	x0,x1,w2	0	nn::gfx::CommandBuffer::SetShaderOfGame	void(const nn::gfx::Shader *, unsigned int) const	libs/include/nn/gfx/gfx_CommandBuffer.h:296
+replace	gfx_bind_storage	0x812be080	none	x0,w1,w2,x3,x4	0	nn::gfx::CommandBuffer::SetUnorderedAccessBufferOfGame	void(int, nn::gfx::ShaderStage, const nn::gfx::GpuAddress &, unsigned long) const	libs/include/nn/gfx/gfx_CommandBuffer.h:312
+replace	gfx_blend_state_init	0x80881780	none	x0,x1,x2	0	nn::gfx::InitializeState	void(nn::gfx::BlendState *, const nn::gfx::Device *, const nn::gfx::BlendStateInfo &)	libs/include/nn/gfx/gfx_State.h:22
 replace	gfx_buffer_finalize	0x8093d2e0	none	x0	0	nn::gfx::Buffer::Finalize	void()	libs/include/nn/gfx/gfx_Buffer.h:64
 replace	gfx_buffer_init	0x80905130	none	x0,x1,x2,x3,x4	0	nn::gfx::Buffer::Init	void(const nn::gfx::Device *, const nn::gfx::BufferInfoData &, const nn::gfx::MemoryPool *, long)	libs/include/nn/gfx/gfx_Buffer.h:62
+replace	gfx_depth_stencil_state_init	0x808815d0	none	x0,x1,x2	0	nn::gfx::InitializeState	void(nn::gfx::DepthStencilState *, const nn::gfx::Device *, const nn::gfx::DepthStencilStateInfo &)	libs/include/nn/gfx/gfx_State.h:20
+replace	gfx_draw_arrays	0x812bd810	none	x0,w1,w2,w3	0	nn::gfx::CommandBuffer::DrawOfGame	void(nn::gfx::PrimitiveTopology, int, int) const	libs/include/nn/gfx/gfx_CommandBuffer.h:319
+replace	gfx_draw_arrays_instanced	0x812bd870	none	x0,w1,w2,w3,w4,w5	0	nn::gfx::CommandBuffer::DrawOfGame	void(nn::gfx::PrimitiveTopology, int, int, int, int) const	libs/include/nn/gfx/gfx_CommandBuffer.h:321
 replace	gfx_immediate_end	0x80bd2690	none	x0,x1,x2,w3	0	agl::DrawHolder::EndImmediate	void(unsigned long *, unsigned long *, bool)	libs/include/agl/agl_DrawHolder.h:364
 guest_call	gfx_immediate_wait	0x83539990	none	x0	0	engine::gfx_immediate_wait	void(void *)	libs/include/engine/engine_Calls.h:151
 replace	gfx_memory_pool_finalize	0x8079cb90	none	x0	0	nn::gfx::MemoryPool::Finalize	void()	libs/include/nn/gfx/gfx_MemoryPool.h:25
 guest_call	gfx_memory_pool_finalize_b	0x80941b20	none	x0	0	agl::FreeGPUMemBlock	void(agl::GPUMemBlockBase &)	libs/include/agl/agl_GPUMemBlock.h:187
 guest_call	gfx_memory_pool_finalize_b	0x80941b20	none	x0	0	hrhost::guest::FinalizeMemoryPool	void(void *)	hrhost/game_functions.h:33
-replace	gfx_query_begin	0x812bdc10	none	x0,w1	0	nn::gfx::CommandBuffer::BeginQuery	void(nn::gfx::QueryTarget) const	libs/include/nn/gfx/gfx_CommandBuffer.h:296
-replace	gfx_query_end	0x812bdc60	none	x0,x1,w2	0	nn::gfx::CommandBuffer::EndQuery	void(const nn::gfx::GpuAddress &, nn::gfx::QueryTarget) const	libs/include/nn/gfx/gfx_CommandBuffer.h:298
+replace	gfx_query_begin	0x812bdc10	none	x0,w1	0	nn::gfx::CommandBuffer::BeginQuery	void(nn::gfx::QueryTarget) const	libs/include/nn/gfx/gfx_CommandBuffer.h:298
+replace	gfx_query_end	0x812bdc60	none	x0,x1,w2	0	nn::gfx::CommandBuffer::EndQuery	void(const nn::gfx::GpuAddress &, nn::gfx::QueryTarget) const	libs/include/nn/gfx/gfx_CommandBuffer.h:300
+replace	gfx_rasterizer_state_init	0x80880530	none	x0,x1,x2	0	nn::gfx::InitializeState	void(nn::gfx::RasterizerState *, const nn::gfx::Device *, const nn::gfx::RasterizerStateInfo &)	libs/include/nn/gfx/gfx_State.h:23
 replace	gfx_res_texture_file	0x80792df0	x0	x0	0	nn::gfx::ResTextureFile::ResCast	nn::gfx::ResTextureFile *(void *)	libs/include/nn/gfx/gfx_ResTextureFile.h:19
 guest_call	gfx_shader_binary_pool_init	0x812c3d60	none	x0,x1,x2,x3,x4	0	nn::gfx::ResShaderContainer::Initialize	void(const nn::gfx::Device *, nn::gfx::MemoryPool *, long, unsigned long)	libs/include/nn/gfx/gfx_Shader.h:82
 guest_call	gfx_shader_finalize	0x812c4f00	none	x0,x1	0	nn::gfx::FinalizeShader	void(nn::gfx::Shader *, const nn::gfx::Device *)	libs/include/nn/gfx/gfx_Shader.h:107
 guest_call	gfx_shader_initialize	0x812c42c0	w0	x0,x1,x2	0	nn::gfx::InitializeShader	int(nn::gfx::Shader *, const nn::gfx::Device *, const nn::gfx::ResShaderProgram *)	libs/include/nn/gfx/gfx_Shader.h:105
 guest_call	gfx_texture_initialize	0x80798920	none	x0,x1,x2,x3,x4,w5	0	agl::InitializeGfxTexture	void(nn::gfx::Texture &, void *, const void *, void *, long, unsigned int)	libs/include/agl/agl_TextureData.h:438
 guest_call	gfx_texture_view_initialize	0x80798a20	none	x0,x1,x2	0	agl::InitializeGfxTextureView	void(nn::gfx::TextureView &, void *, const void *)	libs/include/agl/agl_TextureData.h:440
-replace	gfx_write_timestamp	0x812bdcd0	none	x0,x1	0	nn::gfx::CommandBuffer::WriteTimestamp	void(const nn::gfx::GpuAddress &) const	libs/include/nn/gfx/gfx_CommandBuffer.h:300
+replace	gfx_write_timestamp	0x812bdcd0	none	x0,x1	0	nn::gfx::CommandBuffer::WriteTimestamp	void(const nn::gfx::GpuAddress &) const	libs/include/nn/gfx/gfx_CommandBuffer.h:302
 replace	gpu_cull_camera_update	0x80350610	none	x0,x1	0	gsys::GpuCullCamera::Update	void(const gsys::CullCameraEvent &)	libs/include/gsys/gsys_ViewSteps.h:126
 guest_call	gpu_memory_release	0x8093dc50	none	x0	0	agl::ReleaseGpuMemory	void(void *)	libs/include/agl/agl_GameLayer.h:25
 replace	gpu_times_update	0x8007a8f0	none	x0	0	gsys::GpuTimes::Update	void()	libs/include/gsys/gsys_DynamicResolution.h:134
@@ -575,6 +586,7 @@ code	vfx_draw_key_callback	0x82bee1c0	s0	x0,x1	0	nn::vfx::CallDrawKey	float(nn::
 replace	vfx_draw_scene_method	0x8027c330	none	x0,x1,x2,w3,w4,x5,x6,w7	0	gsys::VfxManager::DrawSceneMethod	void(const gsys::RmViewRecord &, agl::JobHolder *, const gsys::VfxViewSet &, unsigned int, unsigned int, const void *, gsys::VfxPassContext *, gsys::VfxViewKind)	libs/include/gsys/gsys_VfxDraw.h:393
 replace	vfx_draw_view_kind_method	0x8027b740	none	x0,x1,w2,w3,x4,x5,x6,w7	0	gsys::DrawVfxViewKindMethod	void(const gsys::RmViewRecord &, agl::JobHolder *, unsigned int, gsys::VfxViewKind, const float (*)[4], const float (*)[4], const gsys::VfxCullCamera *, int)	libs/include/gsys/gsys_VfxDraw.h:524
 guest_call	vfx_emission_ray_cast	0x805efbc0	w0	x0	0	gsys::CastEmissionRay	bool(void *)	libs/include/gsys/gsys_VfxEmissionSettings.h:63
+replace	vfx_emitter_ubo_write	0x8002d440	none	x0,w1,w2,x3,x4	0	nn::gfx::CommandBuffer::SetConstantBufferOfGame	void(int, nn::gfx::ShaderStage, const nn::gfx::GpuAddress &, unsigned long) const	libs/include/nn/gfx/gfx_CommandBuffer.h:309
 replace	vfx_eset_destroy	0x81270220	none	x0,x1	0	nn::vfx::EmitterSet::Destroy	void(const nn::vfx::EmitterSetDestroyInfo &)	libs/include/nn/vfx/vfx_System.h:1507
 replace	vfx_eset_fade	0x8012f6e0	none	x0,w1	0	nn::vfx::EmitterSet::Fade	void(bool)	libs/include/nn/vfx/vfx_System.h:1497
 replace	vfx_eset_set_matrix	0x8012ba70	none	x0,x1	0	nn::vfx::EmitterSet::SetMatrix	void(const nn::util::MatrixColumnMajor4x3f &)	libs/include/nn/vfx/vfx_System.h:1484

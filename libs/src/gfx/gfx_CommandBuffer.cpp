@@ -105,6 +105,11 @@ void CommandBuffer::Draw(PrimitiveTopology topology, s32 vertexCount, s32 vertex
         baseInstance);
 }
 
+void CommandBuffer::Draw(PrimitiveTopology topology, s32 vertexCount, s32 vertexOffset) {
+    if (!m_pBackend) return;
+    m_pBackend->DrawArrays(m_pNativeCommandBuffer, ToNvnPrimitive(topology), vertexOffset, vertexCount);
+}
+
 void CommandBuffer::DrawIndexed(PrimitiveTopology topology, IndexFormat indexFormat,
                                 const GpuAddress& indexBufferAddress, s32 indexCount, s32 instanceCount,
                                 s32 baseVertex, s32 baseInstance) {
@@ -560,6 +565,41 @@ void CommandBuffer::EndQuery(const GpuAddress& address, QueryTarget target) cons
 
 void CommandBuffer::WriteTimestamp(const GpuAddress& address) const {
     Wrap(*this).ReportCounter(static_cast<u32>(CounterType::Timestamp), address.GetValue());
+}
+
+void CommandBuffer::SetBlendStateOfGame(const BlendState* pBlendState) const {
+    Wrap(*this).SetBlendState(pBlendState);
+}
+
+void CommandBuffer::SetDepthStencilStateOfGame(const DepthStencilState* pDepthStencilState) const {
+    Wrap(*this).SetDepthStencilState(pDepthStencilState);
+}
+
+void CommandBuffer::SetConstantBufferOfGame(s32 slot, ShaderStage stage, const GpuAddress& gpuAddress, usize size) const {
+    Wrap(*this).SetConstantBuffer(slot, stage, gpuAddress, size);
+}
+
+void CommandBuffer::SetUnorderedAccessBufferOfGame(s32 slot, ShaderStage stage, const GpuAddress& gpuAddress,
+                                                   usize size) const {
+    Wrap(*this).SetUnorderedAccessBuffer(slot, stage, gpuAddress, size);
+}
+
+void CommandBuffer::SetTextureAndSamplerOfGame(s32 slot, ShaderStage stage, const DescriptorSlot& textureSlot,
+                                               const DescriptorSlot& samplerSlot) const {
+    Wrap(*this).SetTextureAndSampler(slot, stage, textureSlot, samplerSlot);
+}
+
+void CommandBuffer::DrawOfGame(PrimitiveTopology topology, s32 vertexCount, s32 vertexOffset) const {
+    Wrap(*this).Draw(topology, vertexCount, vertexOffset);
+}
+
+void CommandBuffer::DrawOfGame(PrimitiveTopology topology, s32 vertexCount, s32 vertexOffset, s32 instanceCount,
+                               s32 baseInstance) const {
+    Wrap(*this).Draw(topology, vertexCount, vertexOffset, instanceCount, baseInstance);
+}
+
+void CommandBuffer::BindChannelMasksOfGame(u32 colorMask) const {
+    Wrap(*this).BindChannelMasks(colorMask);
 }
 
 }  // namespace nn::gfx

@@ -183,6 +183,8 @@ public:
     void SetTextureAndSampler(s32 slot, ShaderStage stage, const DescriptorSlot& textureSlot,
                               const DescriptorSlot& samplerSlot);
     void Draw(PrimitiveTopology topology, s32 vertexCount, s32 vertexOffset, s32 instanceCount, s32 baseInstance);
+    /// Without instances: NVN's plain call
+    void Draw(PrimitiveTopology topology, s32 vertexCount, s32 vertexOffset);
     void DrawIndexed(PrimitiveTopology topology, IndexFormat indexFormat, const GpuAddress& indexBufferAddress,
                      s32 indexCount, s32 instanceCount, s32 baseVertex, s32 baseInstance);
     void CallCommands(const u64* pList);
@@ -298,6 +300,28 @@ public:
     GUEST_REPLACE(gfx_query_end) void EndQuery(const GpuAddress& address, QueryTarget target) const;
     /// Reports the time stamp counter to the address (gfx_write_timestamp)
     GUEST_REPLACE(gfx_write_timestamp) void WriteTimestamp(const GpuAddress& address) const;
+    /// The blend targets, channel masks, colour state and blend colour (gfx_bind_blend_state)
+    GUEST_REPLACE(gfx_bind_blend_state) void SetBlendStateOfGame(const BlendState* pBlendState) const;
+    /// The depth and stencil state, masks and references; depth bounds off unless the state keeps them
+    /// (gfx_bind_depth_state)
+    GUEST_REPLACE(gfx_bind_depth_state) void SetDepthStencilStateOfGame(const DepthStencilState* pDepthStencilState) const;
+    /// A uniform block of the stage (vfx_emitter_ubo_write)
+    GUEST_REPLACE(vfx_emitter_ubo_write) void SetConstantBufferOfGame(s32 slot, ShaderStage stage, const GpuAddress& gpuAddress,
+                                                                      usize size) const;
+    /// A storage block of the stage (gfx_bind_storage)
+    GUEST_REPLACE(gfx_bind_storage) void SetUnorderedAccessBufferOfGame(s32 slot, ShaderStage stage,
+                                                                        const GpuAddress& gpuAddress, usize size) const;
+    /// The texture and sampler's handle, bound to the stage's slot (draw_texture_handle)
+    GUEST_REPLACE(draw_texture_handle) void SetTextureAndSamplerOfGame(s32 slot, ShaderStage stage,
+                                                                       const DescriptorSlot& textureSlot,
+                                                                       const DescriptorSlot& samplerSlot) const;
+    /// Vertices without instances: nvnCommandBufferDrawArrays (gfx_draw_arrays)
+    GUEST_REPLACE(gfx_draw_arrays) void DrawOfGame(PrimitiveTopology topology, s32 vertexCount, s32 vertexOffset) const;
+    /// Instances of the vertices (gfx_draw_arrays_instanced)
+    GUEST_REPLACE(gfx_draw_arrays_instanced) void DrawOfGame(PrimitiveTopology topology, s32 vertexCount,
+                                                             s32 vertexOffset, s32 instanceCount, s32 baseInstance) const;
+    /// The channel masks of the 8 targets, 4 bits each (gfx_bind_colour_write_mask)
+    GUEST_REPLACE(gfx_bind_colour_write_mask) void BindChannelMasksOfGame(u32 colorMask) const;
 
     void SetBackend(CommandBufferBackend* pBackend) { m_pBackend = pBackend; }
     CommandBufferBackend* GetBackend() const { return m_pBackend; }

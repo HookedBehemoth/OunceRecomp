@@ -1,5 +1,6 @@
 #pragma once
 
+#include "nn/gfx/gfx_State.h"
 #include "nn/types.h"
 
 namespace nn::gfx {
@@ -168,10 +169,7 @@ struct VertexStateInfo {
 };
 static_assert(sizeof(VertexStateInfo) == 0x18);
 
-/// The states themselves (f_808815d0, f_80881780, f_80880530, f_80442be0)
-void InitializeState(DepthStencilState* pState, const Device* pDevice, const DepthStencilStateInfo& info);
-void InitializeState(BlendState* pState, const Device* pDevice, const BlendStateInfo& info);
-void InitializeState(RasterizerState* pState, const Device* pDevice, const RasterizerStateInfo& info);
+/// The vertex state (f_80442be0); the others' are gfx_State.h's
 void InitializeState(VertexState* pState, const Device* pDevice, const VertexStateInfo& info, const Shader* pShader);
 
 }  // namespace nn::gfx

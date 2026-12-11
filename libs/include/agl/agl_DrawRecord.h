@@ -20,7 +20,7 @@ GUEST_REPLACE(draw_state_blend) void Apply(const DrawState& state, DrawHolder& h
 /// Parts of it: the blending without its color, the color mask, the depth and stencil tests
 void ApplyBlend(const DrawState& state, DrawHolder& holder);       // draw_state_blend_only
 void ApplyColorMask(const DrawState& state, DrawHolder& holder);   // draw_state_color_mask
-void ApplyDepth(const DrawState& state, DrawHolder& holder);       // draw_state_depth
+GUEST_REPLACE(draw_state_depth) void ApplyDepth(const DrawState& state, DrawHolder& holder);   // draw_state_depth
 
 /// The program, made or resolved first when it is out of date, and the constants it asks for (shader_program_bind)
 GUEST_REPLACE(shader_program_bind) void BindProgram(const ShaderProgram& program, DrawHolder& holder);

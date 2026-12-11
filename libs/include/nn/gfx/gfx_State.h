@@ -1,16 +1,27 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
 #include "nn/util/util_BitUtil.h"
 
 namespace nn::gfx {
 
+class BlendState;
+class DepthStencilState;
 class Device;
+class RasterizerState;
 class Shader;
 struct BlendStateInfo;
 struct DepthStencilStateInfo;
 struct RasterizerStateInfo;
 struct VertexStateInfo;
+
+/// The states made from their infos (gfx_StateInfo.cpp), declared before the classes that befriend them
+GUEST_REPLACE(gfx_depth_stencil_state_init) void InitializeState(DepthStencilState* pState, const Device* pDevice,
+                                                                const DepthStencilStateInfo& info);
+GUEST_REPLACE(gfx_blend_state_init) void InitializeState(BlendState* pState, const Device* pDevice, const BlendStateInfo& info);
+GUEST_REPLACE(gfx_rasterizer_state_init) void InitializeState(RasterizerState* pState, const Device* pDevice,
+                                                             const RasterizerStateInfo& info);
 
 struct BlendTargetState {
     u64 raw;

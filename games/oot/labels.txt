@@ -1108,10 +1108,12 @@
 8087cbe0 gfx_blend_state_ctor             # work/vfx-queue/todo/091: zeroes a BlendState (0x28)
 80880160 vfx_gsys_blend_states_init       # docs/graphics/fog.md "Recipe: the blend states of the fog targets": builds the three 3-target blend states at mgr+0xef18 (SRC_ALPHA, 1-SRC_ALPHA; alpha ZERO, 1-SRC_ALPHA), +0xef40 (SRC_ALPHA, ONE; alpha ZERO, ONE), +0xef68 (ONE, ONE, MAX; alpha ONE, ONE, MIN)
 80880350 gsys_vfx_mgr_blend_states_init   # work/vfx-queue/todo/091: the VfxManager's three BlendStates (+0x1288/+0x12b0/+0x12d8, target memory +0x1300/+0x1320/+0x1340)
+80880530 gfx_rasterizer_state_init        # libs/src/gfx/gfx_StateInfo.cpp: nn::gfx RasterizerState Initialize(state, device, info): polygon and multisample states, offsets, the flags at +0x2d
 80880740 gfx_blend_state_info_default     # work/vfx-queue/todo/091: nn::gfx BlendStateInfo SetDefault
 80880770 gfx_blend_target_state_info_default # work/vfx-queue/todo/091: nn::gfx BlendTargetStateInfo SetDefault
 808807a0 gfx_blend_state_set_memory       # work/vfx-queue/todo/091: BlendState target memory and size (+0x20)
 80881410 gfx_blend_state_memory_size      # work/vfx-queue/todo/091: BlendStateInfo targetCount * 8
+808815d0 gfx_depth_stencil_state_init     # libs/src/gfx/gfx_StateInfo.cpp: nn::gfx DepthStencilState Initialize(state, device, info): the NVN state, masks and references
 80881780 gfx_blend_state_init             # work/vfx-queue/todo/091: nn::gfx BlendState Initialize (libs gfx InitializeState)
 80882590 cityhash64                       # hr/vfx.h; docs/graphics/vfx.md "Where the game reads the channels": CityHash64 v1.1 (x0 data, x1 length); Vfx3 channel paths, 103 callers
 808832f0 cull_pass_vegetation             # games/oot/patches/cull_lists.c: pass_vegetation_compute's second culling call: vegetation_mesh_placement
@@ -1736,6 +1738,7 @@
 812bd450 gfx_buffer_invalidate_cached     # hr/port/block/shape_weights.h: nvnBufferInvalidateMappedRange(+8, x1, x2) when b+1 bit 1
 812bd720 vfx_noise_list_begin             # runtime/render_lists.c: begins the command buffer of vfx_curl_noise_staging's one-shot upload (its only caller), which submits and finishes it
 812bd7f0 vfx_dispatch_compute             # hr/port/vfx/compute.cpp: nvnCommandBufferDispatchCompute on [cmd+0xd0]
+812bd810 gfx_draw_arrays                  # libs/src/gfx/gfx_CommandBuffer.cpp: nn::gfx Draw(cmd, primitive, count, first): nvnCommandBufferDrawArrays
 812bd870 gfx_draw_arrays_instanced        # read for the vfx port scope: (cmd, g3d primitive, count, first, instances, base instance): nvnCommandBufferDrawArraysInstanced on [cmd+0xd0]
 812bd8e0 gfx_bind_polygon_state           # docs/graphics/ui.md: polygon, polygon offset clamp, multisample state and sample mask from one state object
 812bd9d0 gfx_bind_program                 # docs/graphics/ui.md: (holder, nn::gfx shader, stages) -> nvnCommandBufferBindProgram of [shader + 8]

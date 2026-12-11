@@ -49,6 +49,7 @@ public:
     u32 lastRecordingMode = 0;
     const void* lastCmd = nullptr;
     s32 counterResets = 0;
+    s32 instancedDraws = 0;
     s32 counterReports = 0;
     u32 lastCounterType = ~0u;
     u64 lastCounterAddress = 0;
@@ -93,6 +94,7 @@ public:
     }
     void BindTexture(void*, u32, s32, u64) override {}
     void DrawElementsInstanced(void*, u32, u32, u64, s32, s32, s32, s32) override { ++drawCalls; }
+    void DrawArraysInstanced(void*, u32, s32, s32, s32, s32) override { ++instancedDraws; }
 
     void BeginRendering(void*, const nn::gfx::RenderingInfo&) override { ++beginRenderingCalls; }
     void EndRendering(void*) override { ++endRenderingCalls; }
@@ -343,6 +345,15 @@ void TestGameCommandBuffer() {
     NN_TEST_CHECK(backend.counterReports == 1);
     cmd.WriteTimestamp(nn::gfx::GpuAddress(0x3010u));
     NN_TEST_CHECK(backend.counterReports == 2 && backend.lastCounterType == 0u && backend.lastCounterAddress == 0x3010u);
+
+    cmd.SetConstantBufferOfGame(2, nn::gfx::ShaderStage_Pixel, nn::gfx::GpuAddress(0x4000u), 0x90);
+    NN_TEST_CHECK(backend.lastUboStage == 1u && backend.lastUboSlot == 2 && backend.lastUboAddr == 0x4000u &&
+                  backend.lastUboSize == 0x90u);
+    nn::gfx::DepthStencilState depth;
+    cmd.SetDepthStencilStateOfGame(&depth);   // depth bounds off: the state does not keep them
+    NN_TEST_CHECK(backend.depthBoundsCalls == 1);
+    cmd.DrawOfGame(nn::gfx::PrimitiveTopology_TriangleStrip, 4, 0, 3, 0);
+    NN_TEST_CHECK(backend.instancedDraws == 1);
 
     nn::gfx::SetDefaultCommandBackend(nullptr);
 }
