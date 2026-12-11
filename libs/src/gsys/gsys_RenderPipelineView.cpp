@@ -64,7 +64,7 @@ void RenderPipeline::BeginViewDepth(RmViewRecord& view) {
 
     depthBuffer.BeginFrame(GetViewMatrix(*view.pCameraHolder), GetProjectionMatrix(*view.pCameraHolder));
     StageDepthGrid(view.occluder, view.depthGrid);
-    UploadDepthGrid(depthBuffer.occlusionData[depthBuffer.currentSlot], view.depthGrid);
+    depthBuffer.WriteDepthGrid(view.depthGrid);
 }
 
 void RenderPipeline::SetEnvObjectView(const RmViewRecord& view) {

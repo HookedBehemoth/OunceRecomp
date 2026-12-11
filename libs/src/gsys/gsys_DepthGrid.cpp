@@ -5,10 +5,6 @@
 
 namespace gsys {
 
-namespace {
-constexpr u64 CacheLineMask = 0x3f;
-}  // namespace
-
 void StageDepthGrid(const GridOccluder& o, DepthGridStaging& staging) {
     if ((o.flags & 0x21u) != 1u) {
         staging.width = 1;
@@ -37,18 +33,17 @@ void StageDepthGrid(const GridOccluder& o, DepthGridStaging& staging) {
     }
 }
 
-void UploadDepthGrid(const agl::UniformBlock& block, const DepthGridStaging& staging) {
-    const u32 memberOffset = block.GetLayout()->pMembers[0].offset;
-    nn::util::CopyMemory(block.GetCpuAddress() + memberOffset + NN_OFFSETOF(agl::OcclusionDepthData, occluderGrid), &staging, sizeof(staging));
+}  // namespace gsys
 
-    const u32 copySize = AlignedElementSize(block);
-    const agl::detail::MemoryPool* pPool = block.GetMemoryPool();
-    if (pPool == nullptr || !IsCpuCached(*pPool)) return;
-    const u32 element = static_cast<u32>(block.GetCopies() >> agl::UniformBlock::kCurrentCopyShift) * block.GetElementCount();
-    const u64 start = static_cast<u64>(element) * copySize + block.GetMemoryPoolOffset();
-    const u64 alignedStart = start & ~CacheLineMask;
-    const u64 alignedEnd = (start + block.GetSize() + CacheLineMask) & ~CacheLineMask;
-    FlushMappedRange(*pPool, alignedStart, alignedEnd - alignedStart);
+namespace agl {
+
+void DepthBufferEx::WriteDepthGrid(const gsys::DepthGridStaging& staging) {
+    ShaderStorageBlock& block = occlusionData[currentSlot];
+    u8* pData = block.GetCpuAddress();
+    block.AskCpuRead(sizeof(OcclusionDepthData));
+    pData += block.GetLayout()->pMembers[0].offset + NN_OFFSETOF(OcclusionDepthData, occluderGrid);
+    nn::util::CopyMemory(pData, &staging, sizeof(staging));
+    block.FlushCurrentCopy();
 }
 
-}  // namespace gsys
+}  // namespace agl

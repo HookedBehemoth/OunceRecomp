@@ -317,6 +317,7 @@ address	label	how	symbol	file
 80364ee0	ubo_model_scene_view_write	citation	agl::env::CubeViewArray::WriteSceneView	libs/include/agl/agl_CubeMap.h
 80364ee0	ubo_model_scene_view_write	replace	gsys::RmViewRecord::WriteSceneView	libs/include/gsys/gsys_Env.h
 80365950	cull_veg_task_records_write	citation	gsys::FoliageUnitRecord::WriteTasks	libs/include/gsys/gsys_Foliage.h
+80365b70	depth_grid_camera_write	replace	agl::DepthBufferEx::WriteDepthGrid	libs/include/agl/agl_OcclusionDepth.h
 80365f00	report_reader_a	citation+replace	agl::DepthBufferEx::ReadDepthGrid	libs/include/agl/agl_OcclusionDepth.h
 80366a20	env_light_gather_one	replace	gsys::EnvLightGatherCall::Invoke	libs/include/gsys/gsys_EnvLightGather.h
 80366e00	env_light_gather	citation+replace	gsys::EnvLightScene::Gather	libs/include/gsys/gsys_EnvLightGather.h

@@ -58,9 +58,10 @@ guest_call	debug_object_draw_a	0x835725b0	none	x0,x1,w2,x3	0	gsys::DrawDebugObje
 guest_call	debug_values_make	0x836143e0	none	x0,x1,x2	0	gsys::MakeDebugValues	void(void *, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:19
 guest_call	debug_view_flip	0x806dc370	none	x0,x1	0	gsys::FlipDebugView	void(void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:26
 guest_call	debug_view_write	0x800700a0	none	x0,x1,x2	0	gsys::WriteDebugView	void(void *, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:25
-replace	depth_grid_occluder_boxes_draw	0x803b3eb0	none	x0,x1	0	agl::DepthBufferEx::DrawOccluderBoxes	void(agl::DrawHolder &) const	libs/include/agl/agl_OcclusionDepth.h:340
+replace	depth_grid_camera_write	0x80365b70	none	x0,x1	0	agl::DepthBufferEx::WriteDepthGrid	void(const gsys::DepthGridStaging &)	libs/include/agl/agl_OcclusionDepth.h:342
+replace	depth_grid_occluder_boxes_draw	0x803b3eb0	none	x0,x1	0	agl::DepthBufferEx::DrawOccluderBoxes	void(agl::DrawHolder &) const	libs/include/agl/agl_OcclusionDepth.h:347
 replace	depth_grid_pass_bind	0x8067e350	none	x0,x1,x2,w3	0	agl::record::DepthGridBlocks::Bind	void(agl::DrawHolder &, const agl::ShaderProgram &, int) const	libs/include/agl/agl_DrawRecord.h:51
-replace	depth_grid_result_read	0x80652a80	none	x0,w1	0	agl::DepthBufferEx::ReadDepthWork	void(unsigned int)	libs/include/agl/agl_OcclusionDepth.h:335
+replace	depth_grid_result_read	0x80652a80	none	x0,w1	0	agl::DepthBufferEx::ReadDepthWork	void(unsigned int)	libs/include/agl/agl_OcclusionDepth.h:339
 replace	depth_level_draw	0x80038030	none	x0,x1,w2,w3	0	agl::DepthBufferDraw::Draw	void(agl::DrawHolder &, unsigned int, unsigned int)	libs/include/agl/agl_DepthBufferDraw.h:169
 replace	depth_target_set	0x809ecae0	none	x0,x1,w2,w3	0	agl::RenderTarget::Show	void(const agl::TextureData &, unsigned int, unsigned int)	libs/include/agl/agl_RenderTarget.h:59
 replace	desc_deferred_free_drain	0x80557420	none	x0,w1	0	agl::DrainReleasedTextures	void(agl::RenderManager &, unsigned int)	libs/include/agl/agl_TextureRegistry.h:27
@@ -351,7 +352,7 @@ name	render_target_color_texture_changed	0x8026fc30	w0	x0	0	agl::RenderTargetCol
 name	render_target_color_view_update	0x8353a290	w0	x0	0	agl::RenderTargetColor::HasOwnViewUpdate	bool() const	libs/include/agl/agl_RenderTarget.h:77
 name	render_target_depth_texture_changed	0x80264bb0	w0	x0	0	agl::RenderTargetDepth::HasOwnTextureChanged	bool() const	libs/include/agl/agl_RenderTarget.h:84
 name	render_target_depth_view_update	0x8025d9f0	w0	x0	0	agl::RenderTargetDepth::HasOwnViewUpdate	bool() const	libs/include/agl/agl_RenderTarget.h:85
-replace	report_reader_a	0x80365f00	none	x0	0	agl::DepthBufferEx::ReadDepthGrid	void()	libs/include/agl/agl_OcclusionDepth.h:332
+replace	report_reader_a	0x80365f00	none	x0	0	agl::DepthBufferEx::ReadDepthGrid	void()	libs/include/agl/agl_OcclusionDepth.h:336
 guest_call	res_effect_model_request	0x83b50540	x0	x0,x1,x2,x3,w4	0	gsys::RequestEffectModel	const gsys::EffectModelResource *(void *, const char *, const char *, const char *, bool)	libs/include/gsys/gsys_VfxModelRenderer.h:30
 replace	res_extension_find	0x836e0860	x0	x0,x1,x2	0	engine::res::FindExtension	engine::res::ExtensionEntry *(engine::res::ExtensionTable *, const sead::SafeString *, const sead::SafeString *)	libs/include/engine/engine_Resource.h:1328
 replace	res_factories_rebuild	0x836e2190	none	x0	0	engine::res::RebuildFactories	void(engine::res::FactoryTable *)	libs/include/engine/engine_Resource.h:882
@@ -706,8 +707,8 @@ virtual_is	vt_delegate_dummy_c+0x10=sead_delegate_dummy_is_no_dummy_c	0x84c29820
 virtual_is	vt_delegate_shape_item+0x58=draw_shape	0x84c29760	w0	x0	0	gsys::ShapeItemOfCallback::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1329
 virtual	vt_demo_sequence+0x40	0x84c82f20	w0	x0	0	gsys::DemoSequence::IsEnding	bool() const	libs/include/gsys/gsys_SceneResolution.h:19
 virtual	vt_demo_sequence_a+0x40	0x84b41610	w0	x0	0	gsys::DemoSequence::IsEnding	bool() const	libs/include/gsys/gsys_SceneResolution.h:19
-virtual	vt_depth_work_listener_none+0x0	0x84babe38	none	x0,x1	0	agl::DepthWorkListener::Invoke	void(agl::DepthWorkEvent *)	libs/include/agl/agl_OcclusionDepth.h:214
-virtual	vt_depth_work_listener_none+0x10	0x84babe38	w0	x0	0	agl::DepthWorkListener::IsNoDummy	bool() const	libs/include/agl/agl_OcclusionDepth.h:212
+virtual	vt_depth_work_listener_none+0x0	0x84babe38	none	x0,x1	0	agl::DepthWorkListener::Invoke	void(agl::DepthWorkEvent *)	libs/include/agl/agl_OcclusionDepth.h:218
+virtual	vt_depth_work_listener_none+0x10	0x84babe38	w0	x0	0	agl::DepthWorkListener::IsNoDummy	bool() const	libs/include/agl/agl_OcclusionDepth.h:216
 virtual_is	vt_direct_camera+0x20=cascade_camera_update	0x84c18b30	w0	x0	0	agl::env::CubeFaceCamera::IsDirect	bool() const	libs/include/agl/agl_CubeMap.h:412
 virtual	vt_display_frame+0x0	0x84c83f80	x0	x0,x1	0	sead::Framework::Cast	void *(const void *) const	libs/include/sead/sead_Framework.h:13
 virtual	vt_display_frame+0x100	0x84c83f80	none	x0	0	agl::DisplayFrame::QueuePresent	void()	libs/include/agl/agl_DisplayFrame.h:114

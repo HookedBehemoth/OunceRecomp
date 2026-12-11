@@ -10,6 +10,10 @@
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Frustum.h"
 
+namespace gsys {
+struct DepthGridStaging;
+}  // namespace gsys
+
 namespace agl {
 
 struct DrawHolder;
@@ -333,6 +337,9 @@ struct DepthBufferEx {
     // depth_grid_result_read: the depth analysis (the cells', the whole picture's and the ranges' depths); the listener
     // is told
     GUEST_REPLACE(depth_grid_result_read) void ReadDepthWork(u32 view);
+    // The frame's depth grid (the cells and the grid's camera, staged from the view's occluder) into the occlusion data
+    // of the current slot
+    GUEST_REPLACE(depth_grid_camera_write) void WriteDepthGrid(const gsys::DepthGridStaging& staging);
     // depth_grid_pass_bind: the view, the work and (unless slot is -1) the occlusion data of the slot
     void BindDepthGrid(DrawHolder& holder, const ShaderProgram& program, u32 slot) const;
     // The occluders' boxes, one instance a cell, depth tested and not written, with the occlusion program's variation

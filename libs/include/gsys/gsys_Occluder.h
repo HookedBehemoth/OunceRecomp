@@ -217,8 +217,6 @@ void SetupOccluderProjection(GridProjSetup& setup, const sead::Frustum& frustum,
 void BuildOccluderCpuObjects(GridOccluder& occ, const sead::Frustum& camera, const OccluderTimer* pTimer = nullptr);
 void BuildGridOccluder(const agl::DepthBufferEx& depthBuffer, GridOccluder& occ, const OccluderTimer* pTimer = nullptr);
 void StageDepthGrid(const GridOccluder& occ, DepthGridStaging& staging);
-/// The staged grid into the depth buffer's current uniform block, its copy flushed when the pool is CPU-cached
-void UploadDepthGrid(const agl::UniformBlock& block, const DepthGridStaging& staging);
 
 void CalcOccluderRectPoints(const GridProjSetup& proj, OccluderRect& rect, const nn::util::Float3* pPoints, s32 count);
 /// The cell rectangle of a view-space sphere (mode 0, a radius per axis): its box projected at its near and far depths
