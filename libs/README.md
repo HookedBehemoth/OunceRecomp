@@ -1,53 +1,112 @@
 # Engine libraries
 
-`libs/` holds the game's renderer code as typed C++, shaped like the engine's own libraries. It is linked
-into the game's executable, with the translated frame (`hrhost/`).
+`libs/` is the game's engine code as typed C++, shaped like the engine's own libraries: each function that libs has
+replaces the game's function whole, and does what the game's does. It is linked into the game's executable with the
+translated game (`hrhost/`). This page is the map and the style. How each part works is in [libs/docs](docs/README.md).
 
-| Directory | Namespace | What |
-|---|---|---|
-| `include/nn/util`, `src/util` | `nn::util` | Vectors, matrices, arithmetic, bit helpers. |
-| `include/nn/gfx`, `src/gfx` | `nn::gfx` | Command buffer, state and buffer types. |
-| `include/nn/g3d`, `src/g3d` | `nn::g3d` | Shape, material and skeleton objects; shader parameters. |
-| `include/nn/vfx`, `src/vfx` | `nn::vfx` | The effects system, renderer and buffers. |
-| `include/sead`, `src/sead` | `sead` | Projection, frustum, bounding boxes. |
-| `include/agl`, `src/agl` | `agl` | Draw context, cube maps, parameters. |
-| `include/gsys`, `src/gsys` | `gsys` | Model units, draw lists, environment, effects callbacks. |
-| `include/tera`, `src/tera` | `tera` | Terrain nodes, heights, grid meshes. |
-| `include/game`, `src/game` | `game` | The game's own code the renderer depends on: which placements are drawn. |
+## The map
 
-How each part works is in the [reference pages](docs/README.md).
+Headers are `include/<part>/<part>_<Topic>.h` (the SDK's parts under `include/nn/`), sources `src/<part>/<part>_<Topic>.cpp`.
 
-## Rules
+| Directory | Namespace | What | Reference |
+|---|---|---|---|
+| `nn/util`, `util` | `nn::util` | vectors, matrices, arithmetic, bits; `util_MinMax.h`, `util_Math.h` | |
+| `nn/os`, `os` | `nn::os` | threads, locks, events, ticks; `os_Atomic.h` | |
+| `nn/mem`, `mem` | `nn::mem` | the standard allocator | |
+| `nn/gfx`, `gfx` | `nn::gfx` | command buffer, state, buffers, shaders: the layer over NVN | [gfx.md](docs/gfx.md) |
+| `nn/g3d`, `g3d` | `nn::g3d` | shapes, materials, skeletons, animation | [g3d.md](docs/g3d.md) |
+| `nn/vfx`, `vfx` | `nn::vfx` | the effects system: sets, emitters, particles, compute, renderers | [vfx.md](docs/vfx.md) |
+| `sead` | `sead` | heaps, strings, projection, frustum, curves | [sead.md](docs/sead.md) |
+| `agl` | `agl` | draw context, uniform blocks, render targets, textures, GPU jobs, layers | [agl.md](docs/agl.md) |
+| `gsys` | `gsys` | the renderer: frame pipeline, models, culling, environment, lights, shadows, post, water, foliage, effects glue | `docs/gsys-*.md` |
+| `tera` | `tera` | the terrain: nodes, heights, materials, streaming, drawing | [tera.md](docs/tera.md) |
+| `ui2d` | `ui2d` | 2D layouts, panes, glyphs | [ui2d.md](docs/ui2d.md) |
+| `engine` | `engine` | the boundary's macros, deviations, jobs, resources and their units | |
+| `game` | `game` | the game's own code the renderer depends on: placements, culling lists, the movie renderer | |
+| `fs` | `fs` | file priorities | |
+| `ounce` | `ounce` | our side: logging, diagnostics, the NVN handle and texel layer the renderer reads | |
 
-- Engine objects are typed structs; check their layouts with `static_assert` on size and offsets.
-- Name types, members and functions by meaning.
-- Engine functions that are not ported are plain declared functions or virtual functions on the typed objects. In
-  the game a declared function is the game's own when it is a `GUEST_CALL` declaration (its body generated:
-  [the typed boundary](../docs/boundary.md)), or is defined by `hrhost/` or the executable itself; a
-  virtual function of a class that is not ported is a `GUEST_VIRTUAL` member of the class's `GUEST_CLASS`, a call
-  through a code pointer a `GUEST_CODE` declaration (the untyped calls are banned, the same page). In tests they bind
-  to fakes.
-- Not allowed, and checked by `ounce lint`: hook or delegate structs (`*Hooks`, `*Delegate`), AArch64
-  arithmetic shims (`a64::`, `fcvtzs`, `frecpe` and similar), and raw guest addresses (`0x8xxxxxxx`).
-- System and standard library headers and containers are allowed in `.cpp` files. A header under `include/` reads
-  none of the heavy standard headers (`<algorithm>`, `<atomic>`, `<bitset>`, `<cmath>`, `<iterator>`, `<memory>`,
-  `<string>`, `<string_view>`, `<vector>`, `<unordered_map>`, `<mutex>` and the other containers): each is
-  thousands of lines that every file including the header reads. In their place: `nn/util/util_MinMax.h`
-  (`nn::util::Min`, `Max`, `Clamp`), `nn/util/util_Math.h` (`nn::util::math::fma`, `sqrt` and the rest of `<cmath>`
-  the libraries use) and `nn/os/os_Atomic.h` (`nn::os::Atomic`, `AtomicRef`, `MemoryOrder`): the compiler's
-  built-ins, as the standard library's own, so the same code. `ounce lint` checks it (the rule
-  `no-heavy-std-in-headers`, with the headers that still read one: `ounce/builder/src/lint/mod.rs`).
-  The library builds with `-fno-exceptions` and `-fno-rtti`.
-- Tests check behaviour, with tolerances for floating-point results; they don't compare bytes against the engine.
+Where a function goes: in the class whose object it works on (its first argument), in the file of that class or of
+the topic it belongs to. A new topic is a new file pair; a class too large for one file is split by topic
+(`gsys_RenderPipeline.cpp`, `gsys_RenderPipelineFrame.cpp`, ...).
+
+## Style
+
+- **Typed objects.** An engine object is a struct or class with the game's layout: named members where the meaning is
+  known, `unk<offset>` (hex) where it is not. Check the layout with `static_assert(sizeof(T) == ...)`, and an offset
+  that a port relies on with `static_assert(offsetof(T, member) == ...)`.
+- **Names say meaning.** Types, functions and member functions are `PascalCase`; a pointer parameter starts with `p`
+  (`pViews`), a count ends in `Count`. Members follow the class you are in. Constants for a block's members, a
+  flag's bits or a table's indices are named (`namespace FrameMember { constexpr s32 Polish = 0; }`), never bare numbers
+  in the code.
+- **Comments say what the game does and why,** in a sentence, where the code cannot show it: `// (the engine's fixed
+  screen: 1280 x 720)`. Name game functions by label, never by address. No history ("was", "now", "fixed").
+- **Types:** `u8`...`u64`, `s8`...`s64`, `f32`, `f64`, `usize`. `bool` where the game tests a bit for true.
+- **Headers stay light.** A header under `include/` reads none of the heavy standard headers (`<algorithm>`, `<atomic>`,
+  `<bitset>`, `<cmath>`, `<iterator>`, `<memory>`, `<string>`, `<string_view>`, `<vector>`, `<unordered_map>`,
+  `<mutex>` and the other containers). In their place: `nn/util/util_MinMax.h` (`nn::util::Min`, `Max`, `Clamp`),
+  `nn/util/util_Math.h` (`nn::util::math::fma`, `sqrt`, ...), `nn/os/os_Atomic.h` (`nn::os::Atomic`, `AtomicRef`,
+  `MemoryOrder`). `.cpp` files may use the standard library. Built with `-fno-exceptions` and `-fno-rtti`.
+- **Not allowed** (`ounce lint` checks): raw guest addresses (`0x8xxxxxxx`), AArch64 arithmetic shims (`a64::`,
+  `fcvtzs`, `frecpe`, ...), hook or delegate structs (`*Hooks`, `*Delegate`), `nvn_Procs.h` outside
+  `gfx_NvnBackend.cpp`, and the untyped calls (`CallVirtual`, `CallCode`, `GetVirtual`, `RunCode`).
+
+## Accuracy
+
+A port does what the game's function does, observed from outside: the same memory written, the same calls in the same
+order with the same arguments, the same result. In particular:
+
+- **Floating point in the game's order.** Same operations, same order, same precision: `fma` where the game fuses
+  (`nn::util::math::fma`), `f32` where the game stays in single precision, no algebra that changes rounding. The build
+  compiles with `-ffp-contract=off`, so nothing fuses that the code does not.
+- **Unwritten stays unwritten.** A byte the game leaves alone (padding, a field it skips) is left alone, even when
+  zeroing it looks tidier; a byte the game writes is written, even when nothing seems to read it.
+- **The same memory orders** for atomics, the same locks around the same work.
+- **Game data by the game's rules:** a table's index clamped where the game clamps it, a count read where the game reads
+  it, a pointer the game stores into its own image (a string, a vtable) stored as the same image address (an image
+  alias), not a host copy.
+- **When libs must differ** (the host has no such hardware feature, a console-only service), mark it: a
+  `// DEVIATION(<id>)` comment where it differs and `OUNCE_DEVIATION(<id>);` on the path, with a row in
+  `games/oot/deviations.tsv` (what differs and why). `ounce lint` keeps tags and rows in step.
+
+## Calling the game
+
+What libs does not port yet stays the game's, reached through typed declarations; the build writes their bodies and the
+lift checks them ([boundary.md](../docs/boundary.md) has every rule):
+
+```cpp
+#include "engine/engine_Boundary.h"
+
+// libs' function in place of the game's: every call of the label runs it
+GUEST_REPLACE(tera_graphics_frame_blocks) void WriteFrameBlocks(const CascadeSystem* pCascades, const gsys::ModelView* pViews, u32 viewCount);
+
+// a game function libs calls (do not define it)
+GUEST_CALL(frame_filter_draw) void DrawFrameFilter(void* pFilter, agl::DrawHolder& holder, u32 viewSlot, void* pTarget);
+
+// a game class's virtual functions: the vtable label, then each slot's byte offset
+struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase {
+    GUEST_VIRTUAL(0x78) void CalcBoneWorldMatrix(nn::util::MatrixRowMajor4x3f* pOut, s32 bone) const;
+};
+
+// a call through a code pointer the game keeps (a callback)
+GUEST_CODE(vfx_draw_key_a) f32 CallDrawKey(engine::GuestCode code, nn::vfx::EmitterSet* pSet, const DrawKeyArgs* pArgs);
+```
+
+- The label is one of `games/oot/labels.txt`, never an address. The annotation goes on libs' own declaration, with the
+  game function's shape: the object first for a member, the same parameters in the same registers.
+- `GUEST_HOOK` (runs before the game's function) and `GUEST_WRAP` (runs in its place and may call it) exist for a
+  function libs only partly owns; prefer a whole `GUEST_REPLACE`.
+- A libs function that calls another libs function calls it in C++, never through the game.
 
 ## Build and test
 
-The libraries build with the renderer (Linux):
+The libraries build with the game (`ounce build`). Their unit tests:
 
 ```sh
 meson setup build/zoo --native-file renderer/meson/clang.ini
 meson test -C build/zoo --suite libs
 ```
 
-`meson test` builds the library and the test programs it needs, then runs one test program per library. The lint is
-`ounce lint` (`ounce verify` runs it).
+`meson test` builds the library and one test program per library (`libs/tests`), where declared game functions bind to
+fakes. Tests check behaviour, with tolerances for floating-point results; a check against the game's own code is a
+twin run (`docs/twin.md`). The lint is `ounce lint`; `ounce verify` runs both.
