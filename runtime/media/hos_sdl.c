@@ -177,24 +177,12 @@ int hos_sdl_audio_channels(void) {
     return n > 0 ? n : 2;
 }
 
-/* ---- (runtime) microphones: SDL3's recording devices, a stream each opened, in the format asked for, read as the game
-   asks ---- */
-int hos_sdl_mic_list(uint32_t *ids, char (*names)[128], int max) {
-    if (!hos_sdl_init(SDL_INIT_AUDIO)) return 0;
-    int count = 0, n = 0;
-    SDL_AudioDeviceID *all = SDL_GetAudioRecordingDevices(&count);
-    for (int i = 0; all && i < count && n < max; i++, n++) {
-        const char *name = SDL_GetAudioDeviceName(all[i]);
-        ids[n] = all[i];
-        snprintf(names[n], 128, "%s", name ? name : "Microphone");
-    }
-    SDL_free(all);
-    return n;
-}
-void *hos_sdl_mic_open(uint32_t id, int freq, int channels, uint16_t sdl_format) {
+/* ---- (runtime) the microphone: SDL3's default recording device, a stream each opened, in the format asked for, read as
+   the game asks ---- */
+void *hos_sdl_mic_open(int freq, int channels, uint16_t sdl_format) {
     if (!hos_sdl_init(SDL_INIT_AUDIO)) return NULL;
     const SDL_AudioSpec spec = {(SDL_AudioFormat)sdl_format, channels, freq};
-    SDL_AudioStream *s = SDL_OpenAudioDeviceStream(id ? id : SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &spec, NULL, NULL);
+    SDL_AudioStream *s = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &spec, NULL, NULL);
     if (s && !SDL_ResumeAudioStreamDevice(s)) {   /* (one that does not start did not open) */
         SDL_DestroyAudioStream(s);
         s = NULL;
@@ -206,9 +194,6 @@ int hos_sdl_mic_read(void *mic, void *dst, int bytes) {
     if (!mic || bytes <= 0) return 0;
     const int n = SDL_GetAudioStreamData((SDL_AudioStream *)mic, dst, bytes);
     return n > 0 ? n : 0;
-}
-void hos_sdl_mic_clear(void *mic) {
-    if (mic) SDL_ClearAudioStream((SDL_AudioStream *)mic);
 }
 void hos_sdl_mic_close(void *mic) {
     if (mic) SDL_DestroyAudioStream((SDL_AudioStream *)mic);
