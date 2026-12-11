@@ -13,15 +13,15 @@ code (libs) then owns all memory the GPU uses, every upload, and every read of G
 
 ## What is left
 
-690 game functions (320,688 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
+669 game functions (312,726 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
 libs' by the first count's reading (`libs (first count)`: reached only through listeners and tables that libs answers
-itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **330 functions
-(162,485 instructions)**: 235 the game's, 13 more that libs calls as the game's, 10 that libs hooks or wraps (their body
-still runs), 31 with libs code that is not connected, 41 partly (some known callers are libs', others the game's or a
+itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **309 functions
+(154,523 instructions)**: 218 the game's, 13 more that libs calls as the game's, 10 that libs hooks or wraps (their body
+still runs), 27 with libs code that is not connected, 41 partly (some known callers are libs', others the game's or a
 pointer).
 
-**123 of them (95,495 instructions) called NVN in the twelve tests' coverage runs** (`ounce coverage oot`). The other
-207 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
+**124 of them (101,729 instructions) called NVN in the thirteen tests' coverage runs** (`ounce coverage oot`). The other
+185 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
 
 - The movie upscale network ("NDVE"): its one way in is `movie_player_renderer_init`'s branch for a player that holds an
   NDVE resource, which `hrhost/game_movie.h`'s wrap of `movie_module_play` keeps from being taken
@@ -49,15 +49,15 @@ called NVN in a coverage run.
 
 | Section | Left | Called NVN in a test | TSV section |
 |---|---|---|---|
-| A. Submit, waits, command memory | 3 / 307 | 0 / 0 | submit |
+| A. Submit, waits, command memory | 1 / 63 | 0 / 0 | submit |
 | B. Present, window, display buffers | – | – | – |
 | C. Resolution and GPU timing | – | – | – |
 | D. View, environment and light blocks | 13 / 3,443 | 7 / 2,440 | views |
-| E. Foliage and the GPU cull lists | 34 / 28,032 | 11 / 18,307 | foliage |
+| E. Foliage and the GPU cull lists | 15 / 20,314 | 11 / 18,307 | foliage |
 | F. Terrain | 1 / 421 | 0 / 0 | terrain |
 | G. Effects (Vfx3) | – | – | – |
 | H. CPU cull and occlusion queries | 18 / 22,162 | 6 / 16,816 | cull |
-| I. Models, skeletons, instances | 17 / 24,783 | 12 / 15,742 | models |
+| I. Models, skeletons, instances | 17 / 24,783 | 13 / 21,976 | models |
 | J. Shape lists recorded ahead | 16 / 12,837 | 13 / 12,155 | shape lists |
 | K. Vertex and index data | 6 / 701 | 6 / 701 | mesh data |
 | L. Uniform and storage block helpers | 8 / 384 | 3 / 207 | blocks |
@@ -130,7 +130,8 @@ decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked)
 - **Cut:** the load from `foliage_mgr_update`.
 - **Game logic:** wind, contacts and the player come in; the grass cut goes out.
 - **Patches:** none (`mesh_binds.c` and `job_sync.c`'s rows in the wait drawers went with the draws). **Test:** Hyrule
-  Field turning and walking, cutting grass, leaving and entering.
+  Field turning and walking, cutting grass, leaving and entering (`hyrule_field`, `hyrule_field_grass_cut`,
+  `hyrule_field_reenter`).
 - **Unclear:** the load reads files the game keeps. Cutting inside the 12,394 (file part / GPU part) was not worked out.
 
 ### F. Terrain
