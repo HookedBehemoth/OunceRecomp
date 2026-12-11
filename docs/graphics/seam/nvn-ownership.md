@@ -4,7 +4,7 @@
 code (libs) then owns all memory the GPU uses, every upload, and every read of GPU results.
 
 - **Counted by `ounce nvn oot`** from the image and libs' side of the boundary, joined with the coverage runs (how:
-  [below](#how-it-is-counted)). Refreshed at `94b0a36c1` (the first count, at `c7ce5de32`, was read by hand).
+  [below](#how-it-is-counted)). Refreshed at `aaf52c8a0` (the first count, at `c7ce5de32`, was read by hand).
 - **Every function left is in [nvn-ownership.tsv](nvn-ownership.tsv)**: address, name, NVN procs, size, callers, pointers,
   owner, section, the tests in which it called NVN, and why we think libs has it. `ounce nvn oot --write` rewrites it;
   the section and evidence columns are people's and are kept by address. This page lists sections only.
@@ -13,11 +13,11 @@ code (libs) then owns all memory the GPU uses, every upload, and every read of G
 
 ## What is left
 
-760 game functions (330,179 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
+755 game functions (330,033 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
 libs' by the first count's reading (`libs (first count)`: reached only through listeners and tables that libs answers
-itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **400 functions
-(171,976 instructions)**: 282 the game's, 14 more that libs calls as the game's, 12 that libs hooks or wraps (their body
-still runs), 33 with libs code that is not connected, 59 partly (some known callers are libs', others the game's or a
+itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **395 functions
+(171,830 instructions)**: 279 the game's, 14 more that libs calls as the game's, 12 that libs hooks or wraps (their body
+still runs), 33 with libs code that is not connected, 57 partly (some known callers are libs', others the game's or a
 pointer).
 
 **160 of them (101,434 instructions) called NVN in the twelve tests' coverage runs** (`ounce coverage oot`). The other
@@ -68,7 +68,7 @@ called NVN in a coverage run.
 | Q. Water, fluid, fog and sky | 4 / 3,714 | 3 / 983 | water and sky |
 | R. Light probes and bake records | 7 / 2,386 | 7 / 2,386 | probes |
 | S. Local shadows | 2 / 6,200 | 1 / 5,961 | shadows |
-| T. 2D: layouts, text, HUD | 5 / 146 | 0 / 0 | 2D |
+| T. 2D: layouts, text, HUD | – | – | – |
 | U. Leftover draws and draw helpers | 80 / 24,852 | 12 / 5,643 | leftover draws |
 | V. Upscaler network (NDSR) | 15 / 2,414 | 4 / 995 | upscaler |
 | W. Movie drawing | 21 / 12,161 | 0 / 0 | movie |
@@ -199,7 +199,12 @@ with it: the coverage runs see it in `kokiri_menu` and `options_menu`.
 ### T. 2D: layouts, text, HUD
 - **Done:** the layout draw (`f_802f3ae0`, the 2D layer's draw slot), the panes' constants, the glyph textures
   (`games/oot/patches/ui_spine.c`, `libs/src/ui2d`).
-- **Left:** the 2D library's own bind and buffer wrappers (`f_812bd*`, `f_802f3*`), the capture panes' copies.
+- **Done too:** the nn::gfx wrappers the 2D's pane draws call (`gfx_bind_polygon_state`, `gfx_bind_program`,
+  `gfx_query_begin`, `gfx_query_end`, `gfx_write_timestamp`: `nn::gfx::CommandBuffer`'s `...OfGame`, `BeginQuery`,
+  `EndQuery`, `WriteTimestamp`). No test reaches them, and none can: their 2D callers (`ui_text_draw`,
+  `ui_picture_draw`, `ui_capture_draw` and a pane's draw) lie under `ui_layout_draw`, which libs replaces whole
+  (libs' pane draws call none of the pane contents' draw slots), and their effect callers are renderer-resource tables
+  libs' vfx draw never calls. So no twin; `test_gfx` checks their NVN calls against the game's listings.
 - **Which library:** the image has no type names for it. Files are `UI/Layout2Archive` (`.buil` layouts, a Layout2
   `.bfsha`). The game's side names itself `engine::ui`, `eui::ArcResourceMgr` and `game::ui`. Whether it is
   NintendoWare's lyt under another name is a guess.

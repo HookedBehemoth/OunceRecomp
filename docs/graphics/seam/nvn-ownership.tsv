@@ -285,11 +285,6 @@ address	name	nvn procs (without nvn)	instructions	caller count	callers (* = repl
 812bd450	gfx_buffer_invalidate_cached	BufferInvalidateMappedRange	8	3	vfx_system_init*; f_812bccf0; shape_weights_write	0	partly	blocks	-	-
 812bd810	f_812bd810	CommandBufferDrawArrays	22	1	f_8129a130	0	game	effects	-	-
 812bd870	gfx_draw_arrays_instanced	CommandBufferDrawArraysInstanced	28	4	f_805e5bd0; vfx_particle_renderer_inst_draw*; f_812a4420; f_812a8dc0	0	partly	effects	-	-
-812bd8e0	gfx_bind_polygon_state	CommandBufferBindMultisampleState CommandBufferBindPolygonState CommandBufferSetConservativeRasterEnable CommandBufferSetDepthClamp CommandBufferSetPolygonOffsetClamp CommandBufferSetRasterizerDiscard CommandBufferSetSampleMask	59	3	vfx_render_state_bind; f_8155d1f0; f_8155d590*	0	partly	2D	-	-
-812bd9d0	gfx_bind_program	CommandBufferBindProgram	24	3	vfx_renderer_program_bind; vfx_compute_program_bind*; f_814f2010	0	partly	2D	-	-
-812bdc10	f_812bdc10	CommandBufferResetCounter	19	1	f_8156a600	0	game	2D	-	-
-812bdc60	f_812bdc60	CommandBufferReportCounter	27	1	f_8156a6b0	0	game	2D	-	-
-812bdcd0	f_812bdcd0	CommandBufferReportCounter	17	2	f_8156a600; f_8156a6b0	0	game	2D	-	-
 812be080	gfx_bind_storage	CommandBufferBindStorageBuffer	29	10	vfx_emitter_buffer_bind_storage; vfx_emitter_c14_write; f_81257050; vfx_compute_2x1*; f_8129a130; f_812a4420; +4	0	partly	effects	-	-
 812be240	gfx_memory_pool_map	MemoryPoolMap	5	2	font_glyph_tex_reset*; f_815640c0	0	partly	pools	-	-
 812be270	f_812be270	MemoryPoolSetDebugLabel	6	1	f_812bc750	0	game	pools	grass_cut hyrule_field hyrule_field_grass_cut kokiri kokiri_menu kokiri_outdoor market options_menu sword_slash trail_warps vfx_static water_splash	-
