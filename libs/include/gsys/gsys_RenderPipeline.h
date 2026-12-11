@@ -77,7 +77,37 @@ static_assert(NN_OFFSETOF(GBufferSet, buffer) == 0x508);
 static_assert(NN_OFFSETOF(GBufferSet, viewport) == 0x570);
 static_assert(sizeof(GBufferSet) == 0x598);
 
-/// A view's render target format (0x15c0 bytes): the channels the pass keys take
+/// What a view's pass setup gives the G-buffer merge (f_80675400: the render size's ratios and the like; the names
+/// are guesses)
+struct MergeViewParams {
+    f32 unk00[2] = {};
+    s32 unk08[2] = {};
+    f32 unk10[2] = {};
+    f32 unk18 = 0.0f;
+    f32 unk1c = 0.0f;
+};
+static_assert(sizeof(MergeViewParams) == 0x20);
+
+/// A colour of the merge and whether it is used
+struct MergeColor {
+    u8 enabled = 0;                               // +0x00
+    u8 reserved01[3] = {};
+    f32 color[4] = {};                            // +0x04
+};
+static_assert(sizeof(MergeColor) == 0x14);
+
+/// The merge block's data (member 0)
+struct MergeBlockData {
+    f32 clearColor[4];                            // +0x00: channel 2's
+    u32 enabled[4];                               // +0x10: of the four colours
+    f32 colors[4][4];                             // +0x20
+    f32 depthMin;                                 // +0x60: -1, 0 with a 0..1 depth range
+    u32 unk64[3];                                 // +0x64: 0
+    MergeViewParams view;                         // +0x70
+};
+static_assert(sizeof(MergeBlockData) == 0x90);
+
+/// A view's render target format (0x15e0 bytes): the channels the pass keys take
 struct RenderTargetFormat {
     static constexpr u32 Channel3 = 3;            // its byte is the pass config's, not the channel's
     static constexpr s32 ChannelCount = 5;
@@ -93,11 +123,17 @@ struct RenderTargetFormat {
     u8 reserved1190[0x1228 - 0x1190] = {};
     agl::TargetData colorTarget;                  // +0x1228: the object of the scene color's texture
     agl::RenderTargetDepth depthTarget;           // +0x1330: the object of the depth target's texture
-    u8 reserved1438[0x15a8 - 0x1438] = {};
+    u8 reserved1438[0x1558 - 0x1438] = {};
+    MergeColor mergeColors[4];                    // +0x1558
     u32 gbufferWord[2] = {};                      // +0x15a8: the G-buffer keys' queueIndex (passes 7, 8)
     u32 gbufferWord28 = 0;                        // +0x15b0: their unk28
     u32 gbufferBlendWord[2] = {};                 // +0x15b4: the blend and Xlu keys' queueIndex (passes 9, 0xd)
     u32 gbufferBlendWord28 = 0;                   // +0x15bc: their unk28
+    MergeViewParams mergeView;                    // +0x15c0: the last written
+
+    /// The next copy of the merge block: channel 2's clear colour, the merge colours, the depth range's minimum and
+    /// the view's values, flushed; the values kept
+    GUEST_REPLACE(gbuffer_merge_block_write) void WriteMergeBlock(const MergeViewParams& view);
 };
 static_assert(NN_OFFSETOF(RenderTargetFormat, drawn) == 0x10);
 static_assert(NN_OFFSETOF(RenderTargetFormat, merged) == 0x5a8);
@@ -107,7 +143,9 @@ static_assert(NN_OFFSETOF(RenderTargetFormat, colorTarget) == 0x1228);
 static_assert(NN_OFFSETOF(RenderTargetFormat, depthTarget) == 0x1330);
 static_assert(NN_OFFSETOF(RenderTargetFormat, gbufferWord) == 0x15a8);
 static_assert(NN_OFFSETOF(RenderTargetFormat, gbufferBlendWord) == 0x15b4);
-static_assert(sizeof(RenderTargetFormat) == 0x15c0);
+static_assert(NN_OFFSETOF(RenderTargetFormat, mergeColors) == 0x1558);
+static_assert(NN_OFFSETOF(RenderTargetFormat, mergeView) == 0x15c0);
+static_assert(sizeof(RenderTargetFormat) == 0x15e0);
 
 /// An object of a pass config entry's channel table: an agl::RenderTarget whose format is the channel's key byte
 using RenderChannelObject = agl::RenderTarget;

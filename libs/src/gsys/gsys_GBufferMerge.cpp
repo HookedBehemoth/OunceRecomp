@@ -3,9 +3,11 @@
 #include "gsys/gsys_GameLayer3D.h"
 #include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_DrawRecord.h"
+#include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/util/util_Memory.h"
 
 namespace gsys {
 
@@ -162,6 +164,25 @@ void DrawLateDepthGrid(void* pDeferred, const DeferredOptions& options, RenderPa
     } else {
         GatherOcclusionGrid(&depthBuffer, holder);
     }
+}
+
+void RenderTargetFormat::WriteMergeBlock(const MergeViewParams& view) {
+    mergeBlock.SetCurrentCopy(mergeBlock.GetNextCopy());
+
+    MergeBlockData data;
+    const f32* pClear = channels[2].clearColor;
+    for (s32 i = 0; i < 4; ++i) data.clearColor[i] = pClear[i];
+    for (s32 i = 0; i < 4; ++i) {
+        data.enabled[i] = mergeColors[i].enabled;
+        for (s32 j = 0; j < 4; ++j) data.colors[i][j] = mergeColors[i].color[j];
+    }
+    data.depthMin = agl::s_GraphicsDepthMode != 0 ? 0.0f : -1.0f;
+    for (u32& word : data.unk64) word = 0;
+    data.view = view;
+    nn::util::CopyMemory(mergeBlock.GetMemberData(0), &data, sizeof(data));
+    mergeBlock.FlushCurrentCopy();
+
+    mergeView = view;
 }
 
 }  // namespace gsys

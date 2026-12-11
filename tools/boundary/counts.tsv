@@ -56,7 +56,7 @@ replace	agl	171
 replace	engine	105
 replace	game	5
 replace	gfx	26
-replace	gsys	89
+replace	gsys	91
 replace	hrhost	4
 replace	sead	9
 replace	tera	8
@@ -73,7 +73,7 @@ virtual	vfx	7
 virtual_is	agl	11
 virtual_is	engine	9
 virtual_is	gsys	18
-virtual_unchecked	gsys	5
+virtual_unchecked	gsys	9
 weak	agl	13
 weak	engine	135
 weak	game	10

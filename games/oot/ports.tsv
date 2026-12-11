@@ -514,6 +514,7 @@ address	label	how	symbol	file
 80668370	pass_scene_layers_b	citation	gsys::EffectStep::DrawReducedPasses	libs/src/gsys/gsys_Layer3DEffects.cpp
 806688c0	pass_job_caller	replace	gsys::CallPassJobs	libs/include/gsys/gsys_PassJobs.h
 806702e0	display_scale_mode_select	citation+replace	gsys::DisplaySettings::Update	libs/include/gsys/gsys_DisplaySettings.h
+80675cf0	gbuffer_merge_block_write	replace	gsys::RenderTargetFormat::WriteMergeBlock	libs/include/gsys/gsys_RenderPipeline.h
 806790d0	pass_scene_depth_helper	citation	gsys::PrepareSceneDepth	libs/include/gsys/gsys_SceneDepth.h
 80679b70	pass_nld_chain	citation+replace	agl::DepthBufferDraw::AllocateLinear	libs/include/agl/agl_DepthBufferDraw.h
 8067a5f0	pass_nld_levels	citation+replace	gsys::DrawLinearDepths	libs/include/gsys/gsys_DepthPasses.h
@@ -553,6 +554,7 @@ address	label	how	symbol	file
 806db9c0	g3d_res_unbind_textures	citation	agl::TextureNameResolverCall::Resolve	libs/include/agl/agl_TexResMgr.h
 806dc280	layer_step_kind1	citation	gsys::WriteLayer3DCamera	libs/include/gsys/gsys_Layer3D.h
 806dc520	ubo_view_camera_write	citation	gsys::CopyViewClocks	libs/include/gsys/gsys_View.h
+807068e0	gpu_result_block_b_read	replace	gsys::DepthPicks::ReadItem	libs/include/gsys/gsys_DepthPick.h
 8070ac00	res_factory_find	citation+replace	engine::res::FindFactory	libs/include/engine/engine_Resource.h
 8070ad40	res_factory_find_extension	citation	engine::res::FindFactoryByExtension	libs/include/engine/engine_Resource.h
 80717dd0	resource_handle_is_failed	citation+replace	engine::res::Handle::IsFailed	libs/include/engine/engine_Resource.h

@@ -3,11 +3,15 @@ kind	label	address	result	registers	stack	symbol	signature	declared
 code	-	0x00000000	none	w0	0	agl::DisplayFrame::CallDrawBoundaryCallback	void(unsigned int)	libs/include/agl/agl_DisplayFrame.h:119
 code	-	0x00000000	none	-	0	agl::DisplayFrame::CallPresentCallback	void()	libs/include/agl/agl_DisplayFrame.h:120
 code	-	0x00000000	none	x0,x1	0	nn::vfx::CallPassDraw	void(nn::gfx::CommandBuffer *, nn::vfx::PassDrawArgs &)	libs/include/nn/vfx/vfx_System.h:432
-virtual	-+0x10	0x00000000	none	x0,x1,w2,x3,x4,w5,w6,x7	0	gsys::XluDecalItem::Draw	void(agl::DrawHolder &, unsigned int, agl::RenderTargetDepth *, agl::TextureSamplerData *, unsigned int, int, unsigned long)	libs/include/gsys/gsys_RenderPipeline.h:811
+virtual	-+0x10	0x00000000	none	x0,x1,w2,x3,x4,w5,w6,x7	0	gsys::XluDecalItem::Draw	void(agl::DrawHolder &, unsigned int, agl::RenderTargetDepth *, agl::TextureSamplerData *, unsigned int, int, unsigned long)	libs/include/gsys/gsys_RenderPipeline.h:849
 virtual	-+0x18	0x00000000	none	x0	0	gsys::DecalAoItem::BeginDraw	void()	libs/include/gsys/gsys_DecalAo.h:27
+virtual	-+0x18	0x00000000	none	x0,x1	0	gsys::DepthPickItem::SetWord	void(unsigned long)	libs/include/gsys/gsys_DepthPick.h:34
 virtual	-+0x20	0x00000000	none	x0,x1,x2,x3	0	gsys::DecalAoItem::Draw	void(agl::DrawHolder &, agl::RenderBuffer &, const agl::Viewport &)	libs/include/gsys/gsys_DecalAo.h:29
 virtual	-+0x20	0x00000000	w0	x0	0	gsys::NamedFlagObject::GetReadyCount	int() const	libs/include/gsys/gsys_Env.h:1152
 virtual	-+0x20	0x00000000	w0	x0,x1	0	gsys::ResourceReleaseFilter::Accepts	bool(const gsys::GameBancParamResource *) const	libs/include/gsys/gsys_Env.h:1189
+virtual	-+0x28	0x00000000	none	x0,s0	0	gsys::DepthPickItem::SetDepth	void(float)	libs/include/gsys/gsys_DepthPick.h:35
+virtual	-+0x38	0x00000000	none	x0,x1	0	gsys::DepthPickItem::SetPosition	void(const nn::util::Float3 &)	libs/include/gsys/gsys_DepthPick.h:36
+virtual	-+0x48	0x00000000	none	x0,x1	0	gsys::DepthPickItem::SetRecord	void(const gsys::DepthPickRecord &)	libs/include/gsys/gsys_DepthPick.h:37
 guest_call	actor_model_list	0x83af0640	x0	x0	0	gsys::GetActorModels	void *(void *)	libs/include/gsys/gsys_GameScene.h:31
 replace	agl_cmdbuf_begin	0x804581b0	w0	x0,x1	0	agl::lyr::LayerList::BeginImmediate	bool(const void *)	libs/include/agl/agl_LayerList.h:30
 replace	agl_index_mesh_draw	0x809f0900	none	x0,x1,w2,w3	0	agl::record::DrawIndices	void(const agl::IndexStream &, agl::DrawHolder &, unsigned int, unsigned int)	libs/include/agl/agl_DrawRecord.h:137
@@ -157,6 +161,7 @@ replace	g3d_res_bind_textures	0x80380230	w0	x0,x1	0	agl::TexResMgr::BindResTextu
 replace	g3d_res_unbind_textures	0x806db9c0	none	x0,x1,w2	0	agl::TexResMgr::Rollback	void(const agl::BindTexturesArg &, unsigned int)	libs/include/agl/agl_TexResMgr.h:440
 guest_call	gamedata_get_bool	0x8022d9c0	w0	x0,x1,w2	0	hrhost::guest::GetGameDataBool	unsigned int(const void *, unsigned char *, unsigned int)	hrhost/game_functions.h:38
 guest_call	gbuffer_depth_resolve	0x835b4280	none	x0,x1,w2,w3	0	gsys::ResolveGBufferDepth	void(void *, agl::DrawHolder &, int, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:36
+replace	gbuffer_merge_block_write	0x80675cf0	none	x0,x1	0	gsys::RenderTargetFormat::WriteMergeBlock	void(const gsys::MergeViewParams &)	libs/include/gsys/gsys_RenderPipeline.h:136
 replace	gfx_bind_blend_state	0x800381e0	none	x0,x1	0	nn::gfx::CommandBuffer::SetBlendStateOfGame	void(const nn::gfx::BlendState *) const	libs/include/nn/gfx/gfx_CommandBuffer.h:304
 replace	gfx_bind_colour_write_mask	0x80105fa0	none	x0,w1	0	nn::gfx::CommandBuffer::BindChannelMasksOfGame	void(unsigned int) const	libs/include/nn/gfx/gfx_CommandBuffer.h:324
 replace	gfx_bind_depth_state	0x80105ec0	none	x0,x1	0	nn::gfx::CommandBuffer::SetDepthStencilStateOfGame	void(const nn::gfx::DepthStencilState *) const	libs/include/nn/gfx/gfx_CommandBuffer.h:307
@@ -192,6 +197,7 @@ replace	gfx_write_timestamp	0x812bdcd0	none	x0,x1	0	nn::gfx::CommandBuffer::Writ
 replace	gpu_buffer_address_get	0x8002a5f0	none	x0,x1	0	nn::gfx::Buffer::GetGpuAddress	void(nn::gfx::GpuAddress *) const	libs/include/nn/gfx/gfx_Buffer.h:64
 replace	gpu_cull_camera_update	0x80350610	none	x0,x1	0	gsys::GpuCullCamera::Update	void(const gsys::CullCameraEvent &)	libs/include/gsys/gsys_ViewSteps.h:126
 guest_call	gpu_memory_release	0x8093dc50	none	x0	0	agl::ReleaseGpuMemory	void(void *)	libs/include/agl/agl_GameLayer.h:25
+replace	gpu_result_block_b_read	0x807068e0	none	x0,x1,w2,w3	0	gsys::DepthPicks::ReadItem	void(gsys::DepthPickItem &, unsigned int, unsigned int)	libs/include/gsys/gsys_DepthPick.h:70
 replace	gpu_storage_cpu_flush	0x8093d130	none	x0,x1,x2	0	agl::TextureData::FlushCpuCache	void(unsigned long, unsigned long) const	libs/include/agl/agl_DynamicTextureAllocator.h:278
 replace	gpu_times_update	0x8007a8f0	none	x0	0	gsys::GpuTimes::Update	void()	libs/include/gsys/gsys_DynamicResolution.h:134
 guest_call	grass_cut_owner_event	0x82e39e40	none	x0	0	gsys::FoliageTask::NotifyOwner	void(void *)	libs/include/gsys/gsys_Foliage.h:489
@@ -1001,37 +1007,37 @@ virtual	vt_vfx_standard_heap+0x40	0x8489a2d8	w0	x0	0	nn::vfx::GameStandardHeap::
 virtual	vt_vfx_standard_heap+0x48	0x8489a2d8	x0	x0	0	nn::vfx::GameStandardHeap::GetAllocatableSize	unsigned long() const	libs/include/nn/vfx/vfx_EngineHeap.h:14
 virtual	vt_vfx_standard_heap+0x50	0x8489a2d8	x0	x0	0	nn::vfx::GameStandardHeap::GetSize	unsigned long() const	libs/include/nn/vfx/vfx_EngineHeap.h:15
 virtual	vt_vfx_standard_heap+0x58	0x8489a2d8	x0	x0	0	nn::vfx::GameStandardHeap::GetTotalFreeSize	unsigned long() const	libs/include/nn/vfx/vfx_EngineHeap.h:16
-virtual	vt_view_work_item_a+0x28	0x84c2acd0	none	x0,x1	0	gsys::ViewWorkItem::BeginView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:927
-virtual	vt_view_work_item_a+0x38	0x84c2acd0	none	x0,x1	0	gsys::ViewWorkItem::RunView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:929
-virtual	vt_view_work_item_a+0x48	0x84c2acd0	none	x0,x1	0	gsys::ViewWorkItem::WriteCamera	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:931
-virtual	vt_view_work_item_a+0x60	0x84c2acd0	none	x0,x1	0	gsys::ViewWorkItem::OnItemsChanged	void(gsys::RenderPipeline &)	libs/include/gsys/gsys_RenderPipeline.h:933
-virtual	vt_view_work_item_b+0x28	0x84c2bbb8	none	x0,x1	0	gsys::ViewWorkItem::BeginView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:927
-virtual	vt_view_work_item_b+0x38	0x84c2bbb8	none	x0,x1	0	gsys::ViewWorkItem::RunView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:929
-virtual	vt_view_work_item_b+0x48	0x84c2bbb8	none	x0,x1	0	gsys::ViewWorkItem::WriteCamera	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:931
-virtual	vt_view_work_item_b+0x60	0x84c2bbb8	none	x0,x1	0	gsys::ViewWorkItem::OnItemsChanged	void(gsys::RenderPipeline &)	libs/include/gsys/gsys_RenderPipeline.h:933
-virtual	vt_view_work_item_c+0x28	0x84c2e4b0	none	x0,x1	0	gsys::ViewWorkItem::BeginView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:927
-virtual	vt_view_work_item_c+0x38	0x84c2e4b0	none	x0,x1	0	gsys::ViewWorkItem::RunView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:929
-virtual	vt_view_work_item_c+0x48	0x84c2e4b0	none	x0,x1	0	gsys::ViewWorkItem::WriteCamera	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:931
-virtual	vt_view_work_item_c+0x60	0x84c2e4b0	none	x0,x1	0	gsys::ViewWorkItem::OnItemsChanged	void(gsys::RenderPipeline &)	libs/include/gsys/gsys_RenderPipeline.h:933
-virtual	vt_view_work_item_d+0x28	0x84c2ea98	none	x0,x1	0	gsys::ViewWorkItem::BeginView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:927
-virtual	vt_view_work_item_d+0x38	0x84c2ea98	none	x0,x1	0	gsys::ViewWorkItem::RunView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:929
-virtual	vt_view_work_item_d+0x48	0x84c2ea98	none	x0,x1	0	gsys::ViewWorkItem::WriteCamera	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:931
-virtual	vt_view_work_item_d+0x60	0x84c2ea98	none	x0,x1	0	gsys::ViewWorkItem::OnItemsChanged	void(gsys::RenderPipeline &)	libs/include/gsys/gsys_RenderPipeline.h:933
-virtual	vt_view_work_item_e+0x28	0x84c2ec88	none	x0,x1	0	gsys::ViewWorkItem::BeginView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:927
-virtual	vt_view_work_item_e+0x38	0x84c2ec88	none	x0,x1	0	gsys::ViewWorkItem::RunView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:929
-virtual	vt_view_work_item_e+0x48	0x84c2ec88	none	x0,x1	0	gsys::ViewWorkItem::WriteCamera	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:931
-virtual	vt_view_work_item_e+0x60	0x84c2ec88	none	x0,x1	0	gsys::ViewWorkItem::OnItemsChanged	void(gsys::RenderPipeline &)	libs/include/gsys/gsys_RenderPipeline.h:933
-virtual	vt_view_work_item_f+0x28	0x84c2ede0	none	x0,x1	0	gsys::ViewWorkItem::BeginView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:927
-virtual	vt_view_work_item_f+0x38	0x84c2ede0	none	x0,x1	0	gsys::ViewWorkItem::RunView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:929
-virtual	vt_view_work_item_f+0x48	0x84c2ede0	none	x0,x1	0	gsys::ViewWorkItem::WriteCamera	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:931
-virtual	vt_view_work_item_f+0x60	0x84c2ede0	none	x0,x1	0	gsys::ViewWorkItem::OnItemsChanged	void(gsys::RenderPipeline &)	libs/include/gsys/gsys_RenderPipeline.h:933
+virtual	vt_view_work_item_a+0x28	0x84c2acd0	none	x0,x1	0	gsys::ViewWorkItem::BeginView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:965
+virtual	vt_view_work_item_a+0x38	0x84c2acd0	none	x0,x1	0	gsys::ViewWorkItem::RunView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:967
+virtual	vt_view_work_item_a+0x48	0x84c2acd0	none	x0,x1	0	gsys::ViewWorkItem::WriteCamera	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:969
+virtual	vt_view_work_item_a+0x60	0x84c2acd0	none	x0,x1	0	gsys::ViewWorkItem::OnItemsChanged	void(gsys::RenderPipeline &)	libs/include/gsys/gsys_RenderPipeline.h:971
+virtual	vt_view_work_item_b+0x28	0x84c2bbb8	none	x0,x1	0	gsys::ViewWorkItem::BeginView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:965
+virtual	vt_view_work_item_b+0x38	0x84c2bbb8	none	x0,x1	0	gsys::ViewWorkItem::RunView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:967
+virtual	vt_view_work_item_b+0x48	0x84c2bbb8	none	x0,x1	0	gsys::ViewWorkItem::WriteCamera	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:969
+virtual	vt_view_work_item_b+0x60	0x84c2bbb8	none	x0,x1	0	gsys::ViewWorkItem::OnItemsChanged	void(gsys::RenderPipeline &)	libs/include/gsys/gsys_RenderPipeline.h:971
+virtual	vt_view_work_item_c+0x28	0x84c2e4b0	none	x0,x1	0	gsys::ViewWorkItem::BeginView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:965
+virtual	vt_view_work_item_c+0x38	0x84c2e4b0	none	x0,x1	0	gsys::ViewWorkItem::RunView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:967
+virtual	vt_view_work_item_c+0x48	0x84c2e4b0	none	x0,x1	0	gsys::ViewWorkItem::WriteCamera	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:969
+virtual	vt_view_work_item_c+0x60	0x84c2e4b0	none	x0,x1	0	gsys::ViewWorkItem::OnItemsChanged	void(gsys::RenderPipeline &)	libs/include/gsys/gsys_RenderPipeline.h:971
+virtual	vt_view_work_item_d+0x28	0x84c2ea98	none	x0,x1	0	gsys::ViewWorkItem::BeginView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:965
+virtual	vt_view_work_item_d+0x38	0x84c2ea98	none	x0,x1	0	gsys::ViewWorkItem::RunView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:967
+virtual	vt_view_work_item_d+0x48	0x84c2ea98	none	x0,x1	0	gsys::ViewWorkItem::WriteCamera	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:969
+virtual	vt_view_work_item_d+0x60	0x84c2ea98	none	x0,x1	0	gsys::ViewWorkItem::OnItemsChanged	void(gsys::RenderPipeline &)	libs/include/gsys/gsys_RenderPipeline.h:971
+virtual	vt_view_work_item_e+0x28	0x84c2ec88	none	x0,x1	0	gsys::ViewWorkItem::BeginView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:965
+virtual	vt_view_work_item_e+0x38	0x84c2ec88	none	x0,x1	0	gsys::ViewWorkItem::RunView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:967
+virtual	vt_view_work_item_e+0x48	0x84c2ec88	none	x0,x1	0	gsys::ViewWorkItem::WriteCamera	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:969
+virtual	vt_view_work_item_e+0x60	0x84c2ec88	none	x0,x1	0	gsys::ViewWorkItem::OnItemsChanged	void(gsys::RenderPipeline &)	libs/include/gsys/gsys_RenderPipeline.h:971
+virtual	vt_view_work_item_f+0x28	0x84c2ede0	none	x0,x1	0	gsys::ViewWorkItem::BeginView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:965
+virtual	vt_view_work_item_f+0x38	0x84c2ede0	none	x0,x1	0	gsys::ViewWorkItem::RunView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:967
+virtual	vt_view_work_item_f+0x48	0x84c2ede0	none	x0,x1	0	gsys::ViewWorkItem::WriteCamera	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:969
+virtual	vt_view_work_item_f+0x60	0x84c2ede0	none	x0,x1	0	gsys::ViewWorkItem::OnItemsChanged	void(gsys::RenderPipeline &)	libs/include/gsys/gsys_RenderPipeline.h:971
 virtual	vt_wind_source+0x148	0x84c12040	x0	x0,w1	0	gsys::FoliageWindSource::GetWind	const nn::util::Float4 &(int) const	libs/include/gsys/gsys_Foliage.h:1424
 virtual	vt_window_frame_buffer+0x0	0x84c17078	x0	x0,x1	0	sead::FrameBuffer::Cast	void *(const void *) const	libs/include/sead/sead_Framework.h:19
 virtual	vt_window_frame_buffer+0x20	0x84c17078	none	x0,x1	0	agl::RenderBuffer::BindFrame	void(agl::DrawHolder &) const	libs/include/agl/agl_RenderTarget.h:111
 virtual	vt_window_frame_buffer+0x28	0x84c17078	none	x0,x1	0	agl::RenderBuffer::UnbindFrame	void(agl::DrawHolder &) const	libs/include/agl/agl_RenderTarget.h:112
 virtual	vt_window_frame_buffer+0x30	0x84c17078	none	x0,x1,x2	0	agl::RenderBuffer::CopyToWindow	void(agl::DrawHolder &, agl::BlitWindow &) const	libs/include/agl/agl_RenderTarget.h:113
 virtual	vt_window_framework+0x0	0x84c167e0	x0	x0,x1	0	sead::Framework::Cast	void *(const void *) const	libs/include/sead/sead_Framework.h:13
-replace	wait_view_depth	0x8028c690	none	x0,x1,w2	0	gsys::RenderPassConfig::WaitDepthEvent	void(agl::DrawHolder &, unsigned int) const	libs/include/gsys/gsys_RenderPipeline.h:281
+replace	wait_view_depth	0x8028c690	none	x0,x1,w2	0	gsys::RenderPassConfig::WaitDepthEvent	void(agl::DrawHolder &, unsigned int) const	libs/include/gsys/gsys_RenderPipeline.h:319
 replace	water_surface_sim_update	0x8048d9a0	none	x0,x1,x2	0	gsys::UpdateWaterSurface	void(gsys::EnvWaterSurface &, const gsys::RmModelScene &, const gsys::EnvView &)	libs/include/gsys/gsys_Water.h:540
 replace	water_volume_view_list_build	0x8034cea0	none	x0,w1,x2	0	gsys::BuildWaterVolumeViewList	void(gsys::WaterVolumeObject &, unsigned int, const sead::Frustum &)	libs/include/gsys/gsys_Water.h:332
 replace	window_active_textures	0x81207c80	none	x0,w1	0	agl::BlitWindow::SetNumActiveTextures	void(unsigned char)	libs/include/agl/agl_WindowBlit.h:47

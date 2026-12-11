@@ -907,6 +907,7 @@
 80675040 ndsr_stage_ratio_update          # games/oot/patches/ndsr.c: the current entry's ratio (+0x10), scale (+0x14) and network flag (+0x18: kinds 2, 3 always, kind 1 above ratio 1.0)
 80675290 ndsr_network_kind                # games/oot/patches/ndsr.c: a network's kind 0..3, byte +0x997 >> 4 through g_83e7fcd8 (OoT's: 1, 2, 3)
 806752c0 ndsr_network_out_size            # the output size a kind 3 network gives for an input size (its layer configs +0x8e8, 0x210 each, count +0x29e8) # ?
+80675cf0 gbuffer_merge_block_write        # libs/src/gsys/gsys_GBufferMerge.cpp: the format's merge block (+0x1108), its next copy: channel 2's clear colour, the four colours at +0x1558, -1 or 0 by the depth mode, the view's 0x20 bytes (kept at +0x15c0); from f_80675400
 80676ef0 job_list_build                   # work/assets/native/engine-jobs.md: builds the render-job list ("countup")
 806790d0 pass_scene_depth_helper          # docs/direct/jobs.md: called from the opaque pipeline, scene depth and probes
 80679b70 pass_nld_chain                   # docs/direct/render-targets.md: "Nld(Full)", "Nld(Half)", "Nld(Quat)" (R32F)
