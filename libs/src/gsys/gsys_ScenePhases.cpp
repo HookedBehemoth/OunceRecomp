@@ -14,6 +14,7 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_Snapshot.h"
 #include "gsys/gsys_SunShadow.h"
+#include "gsys/gsys_VfxDraw.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 
 // The scene's passes at the points of the 3D layer's step 1 (pass_scene_pipeline; Phase_Lights: gsys_SceneLights.cpp)
@@ -80,7 +81,7 @@ void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolde
     }
     agl::DrawHolder& vfxHolder = UsesCompute(ListOption_Vfx) ? compute : holder;
     RenderPassConfig& config = *event.pPipeline->pPassConfig;
-    DispatchVfx(GetVfxManager(), vfxHolder, &view, &config, kVfxFirst);
+    static_cast<VfxManager*>(GetVfxManager())->DispatchCompute(vfxHolder, view, config, kVfxFirst);
     vfxEvent.Signal(compute);
     waterEvent.Wait(compute);
     pWater->Update(compute, view);
@@ -90,7 +91,7 @@ void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolde
     DrawFluid(holder, compute, view);
     SetFluidTexture(view);
     agl::DrawHolder& lastHolder = UsesCompute(ListOption_Vfx) ? compute : holder;
-    DispatchVfx(GetVfxManager(), lastHolder, &view, &config, kVfxSecond);
+    static_cast<VfxManager*>(GetVfxManager())->DispatchCompute(lastHolder, view, config, kVfxSecond);
 }
 
 void ColorCopyPass::Cull(agl::DrawHolder& holder, agl::DrawHolder& compute, RmViewRecord& view) {

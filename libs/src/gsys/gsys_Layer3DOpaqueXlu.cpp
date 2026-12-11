@@ -87,7 +87,7 @@ constexpr usize kStaticShadowTexture = 0x480;   // in SunShadowModule::staticSha
 constexpr usize kLightReceiverItems = 0xe50;    // in LightDirectionRecord
 constexpr u8 kVfxDrawsView = 3;
 constexpr u8 kCameraKind = 1u << 2;             // of ViewCamera::flags46a (meaning U)
-constexpr u32 kVfxComputeMask = 3u << 10;       // of VfxManagerHead::flags: when the effects' compute runs
+constexpr u32 kVfxComputeMask = 3u << 10;       // of VfxManager::flags: when the effects' compute runs
 constexpr u32 kVfxComputeEarly = 1u << 10;
 constexpr u32 kVfxComputeInGBuffer = 1u << 11;
 constexpr u32 kVfxComputeAtGBuffer = 2;
@@ -112,19 +112,12 @@ constexpr u32 kPoint_DeferredShadingEnd = 14;
 constexpr u32 kPoint_BeforeColor = 15;
 constexpr u32 kPoint_End = 16;
 
-/// The effects' manager (its first part)
-struct VfxManagerHead {
-    u8 reserved000[0x1378] = {};
-    u32 flags = 0;   // +0x1378
-};
-static_assert(NN_OFFSETOF(VfxManagerHead, flags) == 0x1378);
-
 struct PrimitiveTextures {
     u8 reserved00[8] = {};
     const void* pTextures[kDefaultTexture_SsOcclusion + 1] = {};   // +0x08
 };
 
-VfxManagerHead* GetVfxManager() { return static_cast<VfxManagerHead*>(hr_pVfxManager); }
+VfxManager* GetVfxManager() { return static_cast<VfxManager*>(hr_pVfxManager); }
 
 const void* GetDefaultSsOcclusion() {
     const auto* pTextures = static_cast<const PrimitiveTextures*>(hr_pPrimitiveTextures);
@@ -302,8 +295,8 @@ void OpaqueXluStep::BeginVfxCompute() {
     if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) == 0) return;
     if ((pipeline.flags3b16 & RenderPipeline::Flag3b16_VfxCompute) == 0) return;
     vfxCompute = true;
-    VfxManagerHead* pVfx = GetVfxManager();
-    if ((pVfx->flags & kVfxComputeMask) == kVfxComputeEarly) DispatchVfx(pVfx, holder, &view, &config, 1);
+    VfxManager* pVfx = GetVfxManager();
+    if ((pVfx->flags & kVfxComputeMask) == kVfxComputeEarly) pVfx->DispatchCompute(holder, view, config, 1);
 }
 
 void OpaqueXluStep::DrawReflection() {
@@ -424,7 +417,7 @@ bool OpaqueXluStep::DrawGBuffer() {
     agl::record::PopTarget(holder);
     TellListener(kPoint_AfterOpaque);
     DrawSunShadowAfterOpaque();
-    if (vfxCompute) DispatchVfx(GetVfxManager(), holder, &view, pipeline.pPassConfig, kVfxComputeAtGBuffer);
+    if (vfxCompute) GetVfxManager()->DispatchCompute(holder, view, *pipeline.pPassConfig, kVfxComputeAtGBuffer);
     if (BeginPreDeferred(GetDeferred(), holder, &view, pipeline.probeCapture)) {
         DrawPreDeferred();
         WaitForEvent();
@@ -439,7 +432,7 @@ bool OpaqueXluStep::DrawGBuffer() {
 
 /// Whether the effects' compute runs among the G-buffer's effects
 bool OpaqueXluStep::HasGBufferVfxCompute() const {
-    const VfxManagerHead* pVfx = GetVfxManager();
+    const VfxManager* pVfx = GetVfxManager();
     if (pVfx == nullptr || (view.vfxFlags & kVfxDrawsView) != kVfxDrawsView) return false;
     if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) == 0 || (pVfx->flags & kVfxComputeInGBuffer) == 0) return false;
     const auto* pLayer = reinterpret_cast<const agl::lyr::Layer*>(view.pCameraHolder);
@@ -457,11 +450,11 @@ void OpaqueXluStep::DrawGBufferVfx() {
     const bool hasCompute = HasGBufferVfxCompute();
     if (hasCompute) {
         agl::record::PopTarget(holder);
-        DispatchVfx(GetVfxManager(), holder, &view, &config, kPointVfxFirst);
+        GetVfxManager()->DispatchCompute(holder, view, config, kPointVfxFirst);
         DispatchVfxAfter(GetVfxManager(), holder, &view, &config, kPointVfxFirst);
         BindGBuffer(GetFormat(), holder);
     }
-    auto* pManager = reinterpret_cast<VfxManager*>(GetVfxManager());
+    VfxManager* pManager = GetVfxManager();
     const auto& views = *static_cast<const VfxViewSetHolder*>(GetDeferred());
     auto* pGfx = &holder.GetJobHolder();
     const auto& textures = *static_cast<const VfxPrimitiveTextures*>(hr_pSystemTextures);
@@ -480,7 +473,7 @@ void OpaqueXluStep::DrawGBufferVfx() {
     }
     if (hasCompute) {
         agl::record::PopTarget(holder);
-        DispatchVfx(GetVfxManager(), holder, &view, &config, kPointVfxLast);
+        GetVfxManager()->DispatchCompute(holder, view, config, kPointVfxLast);
         BindGBuffer(GetFormat(), holder);
     }
     DrawVfxSceneMethod(view, holder, config, kMethod_GBuffer, nullptr);
@@ -715,8 +708,8 @@ void OpaqueXluStep::End() {
     FreeSsOcclusion();
     TellListener(kPoint_End);
     if (!vfxCompute) return;
-    VfxManagerHead* pVfx = GetVfxManager();
-    if ((pVfx->flags & kVfxComputeMask) == 0) DispatchVfx(pVfx, holder, &view, &config, 1);
+    VfxManager* pVfx = GetVfxManager();
+    if ((pVfx->flags & kVfxComputeMask) == 0) pVfx->DispatchCompute(holder, view, config, 1);
 }
 
 void OpaqueXluStep::FreeLightTexture() {

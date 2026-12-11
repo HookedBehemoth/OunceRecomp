@@ -12,8 +12,11 @@
 #include "sead/sead_BoundBox.h"
 #include "sead/sead_Buffer.h"
 
+namespace agl { struct DrawHolder; }
+
 namespace gsys {
 
+struct RenderPassConfig;
 using VfxGfxContext = agl::JobHolder;
 
 // The effect draw methods (the renderers' DrawPass values, tools/dump/ptcl.py's names; docs/graphics/vfx.md)
@@ -378,6 +381,14 @@ struct VfxManager {
     void CalcGroups();
     /// (not ported) What Calc does before the groups
     void PrepareCalc();
+
+    /// The effects' compute pass of a view at a point of the scene (gsys_vfx_compute): a camera block of the view's first
+    /// camera, which the bind function binds, then the system's compute dispatches
+    GUEST_REPLACE(gsys_vfx_compute) void DispatchCompute(agl::DrawHolder& holder, const RmViewRecord& view,
+                                                         const RenderPassConfig& config, u32 point);
+
+    /// The bind function (+0x1380) on a camera block: libs' own for the two it knows (vfx_gsys_bind, BindNoVfxSystem)
+    void CallBindFunction(nn::vfx::CameraBlock& cb);
 
     GUEST_REPLACE(draw_method_dispatch) void DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask,
                             nn::vfx::CameraBlock& cb, bool includeLastGroup);

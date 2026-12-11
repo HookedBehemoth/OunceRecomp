@@ -1,6 +1,10 @@
 #include "gsys/gsys_VfxDraw.h"
 #include "gsys/gsys_VfxSystemBind.h"
 #include "gsys/gsys_ScenePhaseParts.h"
+#include "gsys/gsys_Env.h"
+#include "gsys/gsys_RenderPipeline.h"
+#include "agl/agl_DrawHolder.h"
+#include "agl/agl_OcclusionDepth.h"
 #include "nn/util/util_MinMax.h"
 
 #include "engine/engine_Calls.h"
@@ -68,6 +72,16 @@ void BuildViewParam(nn::vfx::ViewParam& viewParam, const nn::vfx::CameraBlock& c
     viewParam.reserved01c = 0;
 }
 
+/// The camera's eye from its view matrix as the compute pass works it out: the second row's product first, the other
+/// two fused into it
+void ComputeEyeFused(const f32 view[3][4], f32 outEye[3]) {
+    for (s32 i = 0; i < 3; ++i) {
+        f32 eye = -view[1][3] * view[1][i];
+        eye = nn::util::math::fma(-view[0][i], view[0][3], eye);
+        outEye[i] = nn::util::math::fma(-view[2][i], view[2][3], eye);
+    }
+}
+
 }  // namespace
 
 void CopyCameraToVfxBlock(const agl::ViewCamera& cam, nn::vfx::CameraBlock& cb) {
@@ -90,6 +104,21 @@ nn::gfx::DescriptorSlot GetVfxTableSlot(const ViewTextureTable& table) {
     return nn::gfx::DescriptorSlot(reinterpret_cast<u64>(table.copies[static_cast<s32>(idx)]));
 }
 
+void VfxManager::CallBindFunction(nn::vfx::CameraBlock& cb) {
+    if (!pBindFunction) return;
+    void* pBind = reinterpret_cast<void*>(pBindFunction);
+    if (pBind == engine::addresses.pVfxBindFunction) {
+        BindVfxSystemResources(cb);
+        ResetGeometryModeIfNeeded(cb, [](VfxGfxContext& gfx) {
+            nn::gfx::CommandBuffer(gfx.commandBuffer.GetNativeCommandBuffer()).SetGeometryMode(0);
+        });
+    } else if (pBindFunction == BindNoVfxSystem) {
+        BindNoVfxSystem(pSystem, cb);   // (a manager libs made: VfxManager::Init)
+    } else {
+        CallVfxBind(engine::GuestCode{reinterpret_cast<u64>(pBind)}, pSystem, cb);   // the game's
+    }
+}
+
 void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask, nn::vfx::CameraBlock& cb,
                                   bool includeLastGroup) {
     if ((flags & Flag_NoDraw) != 0) return;
@@ -107,19 +136,7 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
     }
 
     const s32 core = static_cast<s32>(engine::WorkerIndex());
-    if (pBindFunction) {
-        void* pBind = reinterpret_cast<void*>(pBindFunction);
-        if (pBind == engine::addresses.pVfxBindFunction) {
-            BindVfxSystemResources(cb);
-            ResetGeometryModeIfNeeded(cb, [](VfxGfxContext& gfx) {
-                nn::gfx::CommandBuffer(gfx.commandBuffer.GetNativeCommandBuffer()).SetGeometryMode(0);
-            });
-        } else if (pBindFunction == BindNoVfxSystem) {
-            BindNoVfxSystem(pSystem, cb);   // (a manager libs made: VfxManager::Init)
-        } else {
-            CallVfxBind(engine::GuestCode{reinterpret_cast<u64>(pBind)}, pSystem, cb);   // the game's
-        }
-    }
+    CallBindFunction(cb);
 
     nn::vfx::ViewParam viewParam;
     BuildViewParam(viewParam, cb, pSystem->GetViewParamFinishScale());
@@ -145,6 +162,50 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
         profileTicks[slot] += elapsed;
         profileSlot[endCore] = -1;
     }
+}
+
+// gsys_vfx_compute
+void VfxManager::DispatchCompute(agl::DrawHolder& holder, const RmViewRecord& view, const RenderPassConfig& config,
+                                 u32 point) {
+    constexpr s32 kProfileSlot_Bind = 3;
+    constexpr s32 kProfileSlot_Compute = 4;
+    const auto beginProfile = [this](s32 slot) {
+        const s32 core = static_cast<s32>(engine::WorkerIndex());
+        if ((profileOff[core] & 1u) != 0) return;
+        profileSlot[core] = slot;
+        profileStart[core] = static_cast<u64>(nn::os::GetSystemTick());
+    };
+    const auto endProfile = [this] {
+        const s32 core = static_cast<s32>(engine::WorkerIndex());
+        if ((profileOff[core] & 1u) != 0) return;
+        const u64 elapsed = static_cast<u64>(nn::os::GetSystemTick()) - profileStart[core];
+        profileTicks[profileSlot[core]] += elapsed;
+        profileSlot[core] = -1;
+    };
+
+    beginProfile(kProfileSlot_Bind);
+    // The view's first camera, at the size of its linear depth, recorded into the holder; no pass or target of a draw
+    nn::vfx::CameraBlock cb;
+    CopyCameraToVfxBlock(view.pCameras[0], cb);
+    ComputeEyeFused(cb.view, cb.eye);
+    const agl::TextureData& depth = config.GetEntry(view.viewSlot).depthBuffer.linearDepth;
+    cb.width = static_cast<f32>(depth.GetWidth());
+    cb.height = static_cast<f32>(depth.GetHeight());
+    cb.method = VfxDrawMethod_None;
+    cb.texture = nn::gfx::DescriptorSlot(0);   // (zero, not the invalid slot)
+    cb.targetD0 = -1;
+    cb.targetD4 = -1;
+    cb.pGroups = view.pShadowHolder;
+    cb.pGfxContext = &holder.GetJobHolder();
+    CallBindFunction(cb);
+    // (with Flag_NoTailCall clear the game calls f_83539260 here, an empty function)
+    endProfile();
+
+    beginProfile(kProfileSlot_Compute);
+    const nn::vfx::ComputeView computeView{nullptr, &cb};
+    pSystem->DispatchCompute(&holder.GetJobHolder().commandBuffer, 0, pSystem->GetDrawPass(), point, computeView,
+                             static_cast<s32>(engine::WorkerIndex()));
+    endProfile();
 }
 
 void DrawVfxByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 index, u32 method, const VfxDrawView& view,

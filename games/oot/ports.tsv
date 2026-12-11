@@ -482,6 +482,7 @@ address	label	how	symbol	file
 80663ac0	local_shadow_view_draw	citation	gsys::LocalShadowManager::DrawStaticMaps	libs/include/gsys/gsys_LocalShadow.h
 80663c20	pass_ssao	citation	gsys::Ssao::AllocateTexture	libs/include/gsys/gsys_Ssao.h
 80663f00	pass_local_shadow_updatable	citation	gsys::LocalShadowManager::DrawUpdatableMaps	libs/include/gsys/gsys_LocalShadow.h
+80664210	gsys_vfx_compute	citation+replace	gsys::VfxManager::DispatchCompute	libs/include/gsys/gsys_VfxDraw.h
 80664620	vfx_compute_pass	replace	nn::vfx::System::DispatchCompute	libs/include/nn/vfx/vfx_System.h
 80664830	pass_screen_space_shadow	citation	gsys::ScreenSpaceShadow::AllocateTexture	libs/include/gsys/gsys_ScreenSpaceShadow.h
 80664d00	pass_compute_242	citation	gsys::DispatchViewClusters	libs/include/gsys/gsys_ViewClusters.h
