@@ -27,9 +27,17 @@ you read early stays in your context for the whole task.
 
 ## Worktrees and landing
 
-Work in your own worktree: `git worktree add work/wt/<name> -b wt/<name>`. It needs no links: the config, the object
-cache and the data folder are outside the checkout, and its first `ounce build` copies the main checkout's texture
-store by itself. Rebase onto the branch you work for when it moves. To land:
+Work in your own worktree: `git worktree add work/wt/<name> -b wt/<name>`. The config, the object cache and the data
+folder are outside the checkout, and its first `ounce build` copies the main checkout's texture store by itself. Set it
+up once, from the worktree:
+
+```sh
+cargo build --release -p ounce --manifest-path ounce/Cargo.toml        # again after a rebase that changes ounce/
+meson setup build/zoo --native-file renderer/meson/clang.ini           # libs' unit tests (verify's "libs tests")
+mkdir -p work && for d in re venv ghidra; do ln -s ../../../$d work/$d; done   # tools/re's export, Python, Ghidra
+```
+
+Rebase onto the branch you work for when it moves. To land:
 
 ```sh
 git -C work/wt/<name> rebase <branch>
