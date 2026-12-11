@@ -455,6 +455,7 @@
 802c7420 group_anim_apply                # docs/graphics/injection.md "Where a pose crosses the seam": (g, g, mask) the group's animation set onto its ModelUnits, called by game logic
 802c8520 anim_skeletal_apply_records     # docs/graphics/injection.md "Where a pose crosses the seam": (anim, SK) evaluated per-bone results into [SK+0x18] records
 802ce300 model_world_matrix_set          # docs/graphics/blocks-camera.md "Recipe: the shape block's world offset": the root 3x4 and scale; with +0x2fc bit 7, splits the translation into the 10-unit cell offset +0x2d0 and the remainder
+802d4280 env_value_find                   # libs gsys::FindEnvValue: the environment value of a key (x0 points to it), or null
 802dbd90 actor_info_lookup                # docs/graphics/pre-actor.md: actor info cache entry by name (murmur3); creates the PreActorRenderInfo when UsePreActorRenderer
 802dc200 event_copy_link                  # libs/src/game/game_ProcLink.cpp: ProcLink::CopyFrom: releases the old link, then event_set_link to the source's proc when it is alive
 802dc440 event_set_link                   # docs/parked-patches.md (the teleport cheat): used by the teleport cheat (set_link)
@@ -574,6 +575,7 @@
 803dfa90 env_chara_light_apply            # docs/graphics/blocks-environment.md "Recipe: the procedural struct's light set": (updater u, k = u+0x38): light [scene+0x9b0+8k] +0x178 = palette value 7+k x CharaLightAutoExposureCurve(r) (replaces the object's Intensity); colour copied when u+0x3c
 803e16a0 exposure_env_set                 # docs/graphics/palette-chain.md: scene+0xda8 = EV', +0xdac = 2^-EV', +0xdb0 = 2^-EV (or 2^-EV' with +0xe20 bit 12); c7 p_dynamic_exposure = min(EV'/18 + 1/9, 1); each procedural item's +0x190..+0x19c (env 0x380..0x38c)
 803e2380 scene_env_color_get            # hr/palette.cpp: the colour twin of scene_env_value_get (mutex +0x28, palettes +0x10/+0x18/+0x20 blended by +0x28c): returns rgba in s0..s3; index 0x3b SkySunColor, 0x4c FogColor (by value), 0x6b..0x71 the sky arbitrary colours
+803e2a60 env_value_key_current            # libs gsys::GetCurrentEnvValueKey: the current environment value's key, which env_value_find looks up (the foliage's WmGlobalParam)
 803e3ca0 env_palette_color_get            # docs/graphics/palette-chain.md: ResEnvPalette's colour getter by index (vtable +0x48): 0x3b SkySunColor rgb +0x204 / SkySunColorIntensity +0x214 (BgDifColor +0x60 / BgDifIntensity +0x70 when SkySunColorNoUse +0x248), 0x6b..0x71 SkyArbitraryColorHour0/6/12, ZenithA..D
 803e5420 env_chara_light_apply_override   # docs/graphics/blocks-environment.md "Recipe: the procedural struct's light set": the same with an override palette set (flag index table 0x83f38344)
 803e5770 shading_analyzer_chara_light_curve # docs/graphics/blocks-environment.md: SceneShadingAnalyzerParam's CharaLightAutoExposureCurve getter (data +0x38, $parent fallback via +0xc0)
@@ -2081,6 +2083,7 @@
 82dfa8a0 model_component_calc               # docs/graphics/blocks-camera.md "Other shape and material words": per-actor model component update; 0x82dfc08c..0x82dfc2c8 writes p_world_wind_affect_ratio (a0+0x15c) and p_local_wind_intensity (a0+0x160) per material through f_809856a0
 82e0b9d0 duplicated_model_setup           # docs/graphics/injection.md "Who clears view bit 0": the DuplicatedModel component's method ("%s_Child%d" children); clears bit 0 of w[mu+8] on every unit of the actor's model (0x82e0c574..0x82e0c588) unless param +0x60 == 1 and the child count w[comp+0x20] >= 1
 82e16c80 player_equip_load_slot           # docs/graphics/run-requests.md "Start states": (equip owner, slot): reads PlayerStatus.Equip<slot> (8 = EquipArmor) and equips it; slots 8-10 skipped on [owner+0x13a0] bit 11 # ? the bit is child
+82e39e40 grass_cut_owner_event            # libs gsys::FoliageTask::NotifyOwner: tells a cut grass's owner
 82e3d280 model_draw_state_visible_set     # docs/graphics/injection.md "Who clears view bit 0": (D, b) D+0xe5 = b & 1, D+0x120 |= 0x800 on a change
 82e3e830 light_actor_restart              # libs/include/gsys/gsys_GameScene.h: gsys::RestartLightActor, which libs calls (its GUEST_CALL); the game's own
 82e73160 local_depth_shadow_component_setup # hr/port/shadow/local_shadow_sources.h: game::gfx::LocalDepthShadowParam into the light's words and L+0x5f8 bits (Length, AabbSizeOffset, IsDirBelow, ...)
@@ -2327,6 +2330,7 @@
 83539270 vfx_colour_writes_set            # hr/port/vfx/pass_water.cpp: when x2 (gfx) is set, f_80105fa0(gfx + 8, w1 bit 0 ? 0xf : 0); x0 unused
 835397a0 layer_list_submit  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 83539880 layer_lists_submit  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
+83539990 gfx_immediate_wait               # libs agl_DrawHolder.cpp (engine::gfx_immediate_wait): waits for an immediate command list
 83539e90 blit_overlay  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
 8353a290 render_target_color_view_update  # libs/src/agl/agl_DrawRecord.cpp UpdateView: agl::RenderTargetColor's vtable +0x18: its NVNtextureView (+0xc8) set to its level (+0xde, one) and layer (+0xdc)
 8353a610 program_shaders_select          # libs agl_ShaderProgramCreate.cpp: the shaders of a program's variation again, by its options' values
@@ -2462,6 +2466,7 @@
 83614030 pass_visualize_opa_debug         # "Model(Visualize/Opa)" (debug, [x21+0x32f0])
 83614120 pass_pick_debug                  # "Model(Pick/Opa|Xlu)", "pick_color" (debug)
 836143e0 debug_values_make  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
+836144b0 debug_clear_color_bytes          # libs gsys_SceneClear.cpp (engine::debug_clear_color): the debug clear colour's bytes
 836189c0 pass_view_items  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: x0 = the item renderer L+0x1a98 # ? the name
 83618cb0 pass_view_items_light  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: x0 = the item renderer, x4 = the light receiver, x5 its record +0xe50 # ? the name
 83618e70 pass_volume_mask                 # docs/graphics/frame-passes.md M23: via f_834c1e80 "volume mask - mask", "%d : depth/mask/raw"
@@ -2866,6 +2871,7 @@
 857774a0 std_hash_memory                  # tools/re/image.py exports (sdk): std::__1::__hash_memory
 85786920 std_cxx_atomic_notify_all        # tools/re/image.py exports (sdk): std::__1::__cxx_atomic_notify_all
 85786980 std_libcpp_atomic_monitor        # tools/re/image.py exports (sdk): std::__1::__libcpp_atomic_monitor
+857869d0 std_libcpp_atomic_wait           # tools/re/image.py exports (sdk): std::__1::__libcpp_atomic_wait
 857ec268 std_cxa_guard_acquire            # the heavy-functions analysis (agent/heavy-funcs): the PLT f_83c61ca0's target, called after an LDAPRB of a guard byte; its non-zero result runs the static's init (role)
 857ec2f0 std_cxa_guard_release            # the heavy-functions analysis (agent/heavy-funcs): the PLT f_83c61cb0's target, called after that init (role)
 857ecdf0 std_cxa_pure_virtual             # the lift's vtable slot check (ounce/lift session.rs): libc++abi's __cxa_pure_virtual, an abstract class's slot ("Pure virtual function called!", then udf)

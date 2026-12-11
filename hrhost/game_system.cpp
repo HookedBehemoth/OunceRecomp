@@ -18,9 +18,6 @@ u64 PictureSize() { return CALL_HOST(hr_host_picture_size); }
 u32 DisplayRefreshWanted(void* pSettings) { return CALL_HOST(hr_host_display_refresh_wanted, pSettings); }
 u64 WindowFrameSize() { return CALL_HOST(hr_host_window_frame_size); }
 f32 SunShadowScale() { return CALL_HOST(hr_host_sun_shadow_scale); }
-u64 AtomicMonitor(const void* pValue) { return CALL_HOST(hr_host_atomic_monitor, pValue); }
-void AtomicWait(const void* pValue, u64 monitor) { CALL_HOST(hr_host_atomic_wait, pValue, monitor); }
-void AtomicNotifyAll(const void* pValue) { CALL_HOST(hr_host_atomic_notify_all, pValue); }
 u32 WorkerIndex() { return CALL_HOST(hr_engine_worker_index); }
 void*ThreadValue(u32 slot) { return reinterpret_cast<void*>(nn::os::GetTlsValue(nn::os::TlsSlot{slot})); }
 u32 WholeFrames(const void* pCounter, f32 frames) { return ounce::WholeFrames(pCounter, frames); }

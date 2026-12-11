@@ -415,8 +415,7 @@ impl Base {
     /// the image header's names, the typed calls and the vtables against the image, the plan and the labels: (what the
     /// lift defines and checks, the errors). A data name lies in the image (its alignment is the compiler's check); a
     /// function's name (IMAGE_FN, GUEST_FN) is a lifted function's entry, and the label's where the label file has one
-    /// (IMAGE_FN: f_<label>). A vtable (an IMAGE_DATA whose type is a GUEST_VTABLE's T##Vt) is the code pointers from
-    /// its address on; each slot lies in it and holds a lifted function, whose summary the lift checks against the slot
+    /// (IMAGE_FN: f_<label>)
     pub fn image_names(&self, ps: &PatchSet) -> (ImageNames, Vec<(Where, String)>) {
         let mut n = ImageNames::default();
         let mut errs: Vec<(Where, String)> = Vec::new();
@@ -469,34 +468,6 @@ impl Base {
             let a = g.addr.unwrap();
             if lifted(a) {
                 n.checks.push((g.at.clone(), format!("{} {} (f_{a:08x})", g.kind, g.name), a, g.clone()));
-            }
-        }
-        let vt_of = |ty: &str| ps.vtables.iter().find(|v| ty.strip_prefix("const ").unwrap_or(ty) == format!("{}Vt", v.name));
-        let tagged: Vec<_> = ps.data.iter().filter_map(|d| vt_of(&d.ty).map(|v| (d, v))).collect();
-        if !tagged.is_empty() {
-            let slots: HashSet<u64> = self.facts.reloc_slots.iter().copied().collect();
-            let word = |a: u64| self.img.read(a, 8).map(|b| u64::from_le_bytes(b.try_into().unwrap()));
-            let hooked: HashSet<u64> = self.img.hooks.iter().map(|h| h.addr).collect();
-            for (d, v) in tagged {
-                // (its extent: the relocated words holding a function's entry, from the address on)
-                let mut len = 0u64;
-                while slots.contains(&(d.addr + len)) && word(d.addr + len).is_some_and(|w| lifted(w) || hooked.contains(&w)) {
-                    len += 8;
-                }
-                for s in &v.slots {
-                    let off = s.addr.unwrap();
-                    let what = format!("{}::{} in {} ({:#x} + {off:#x})", v.name, s.name, d.name, d.addr);
-                    if off >= len {
-                        errs.push((d.at.clone(), format!("{what}: outside the vtable, {len:#x} bytes of code pointers")));
-                        continue;
-                    }
-                    let f = word(d.addr + off).unwrap();
-                    if !lifted(f) {
-                        errs.push((d.at.clone(), format!("{what}: holds {f:#x}, no lifted function (the check reads its summary)")));
-                        continue;
-                    }
-                    n.checks.push((d.at.clone(), format!("{what}, f_{f:08x}"), f, s.clone()));
-                }
             }
         }
         if !ps.virtual_slots.is_empty() || !ps.slot_holds.is_empty() {
@@ -731,16 +702,14 @@ mod tests {
     #[test]
     fn image_names_against_the_image_and_the_labels() {
         let b = base(&[
-            ("g/i.h", "IMAGE_DATA(0x80001004, uint32_t, g_w);\nIMAGE_FN(0x80001000, f_t_get);\nGUEST_VTABLE(T, slot(0x8, none, run));\nIMAGE_DATA(0x80001000, const TVt, t_vtbl);"),
+            ("g/i.h", "IMAGE_DATA(0x80001004, uint32_t, g_w);\nIMAGE_FN(0x80001000, f_t_get);\nIMAGE_DATA(0x80001000, const uint64_t, t_vtbl);"),
             ("g/p.c", "GUEST_FN(0x80001000, w0, t_get);"),
         ]);
         let (n, errs) = b.image_names(&b.ps);
         assert_eq!(n.data, vec![("g_w".to_string(), 4), ("t_vtbl".to_string(), 0)]);
         assert_eq!(n.fns[&F], vec!["f_t_get".to_string(), "hos_guest_0x80001000".to_string()]);
         assert_eq!(n.checks.len(), 1);
-        // (no relocated code pointer at the vtable's address: its slot lies outside it)
-        assert_eq!(errs.len(), 1, "{errs:?}");
-        assert!(errs[0].1.contains("T::run in t_vtbl (0x80001000 + 0x8): outside the vtable, 0x0 bytes"), "{errs:?}");
+        assert!(errs.is_empty(), "{errs:?}");
         let b = base(&[("g/i.h", "IMAGE_DATA(0x90000000, uint32_t, g_w);\nIMAGE_FN(0x80001000, f_other);\nIMAGE_FN(0x80001004, f_mid);"), ("g/p.c", "GUEST_FN(0x80001000, w0, other);")]);
         let errs: Vec<String> = b.image_names(&b.ps).1.into_iter().map(|e| e.1).collect();
         assert!(errs[0].contains("outside the image"), "{errs:?}");

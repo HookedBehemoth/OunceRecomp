@@ -71,12 +71,6 @@
        void f_label(Ctx *), the lifted function at addr (an alias of f_<addr>, beside it in its partition): a code
        pointer the game holds compares equal to CODE_PTR(f_label). addr is a lifted function's entry; f_<its label>
        when the label file names it.
-     GUEST_VTABLE(T, slot(offset, result, name, as(reg, type, name)...)...);
-       the vtable type T##Vt (each slot's code pointer at its offset) and the object type T (its vt first); a slot's
-       call T_name(T *self, operand...) (C), self->name(operand...) (C++: member functions, not virtual: a slot holds a
-       lifted function), self in x0, as GUEST_FN_PTR's stub. A concrete vtable is an IMAGE_DATA of type [const] T##Vt
-       at the address the objects' vt holds (obj->vt == &its_name): each slot lies in its code pointers and holds a
-       lifted function, checked against its summary as a GUEST_FN. No multiple inheritance (a second vt).
    Typed calls of guest code, in a patch file (the record as for the declarations above):
      GUEST_FN(addr, result, fn, as(reg, type, name)...);
        static R fn(type name...) and fn_sp(uint64_t sp, type name...): the function at addr (an entry, written
@@ -837,8 +831,9 @@ typedef struct GuestFn { struct GuestContext *c; void (*body)(struct GuestContex
 #define HOS_SET_s0(c, v) hos_ctx_set_s(c, 0, v)
 #define HOS_SET_q0(c, v) hos_ctx_set_q(c, 0, v)
 #define HOS_ARGS(...) __VA_OPT__(HOS_FOR_EACH(HOS_A_, HOS_COMMA, __VA_ARGS__))
-/* ---- the image's names, typed guest calls and vtables (IMAGE_DATA, IMAGE_FN, GUEST_VTABLE in the game's image header;
-   GUEST_FN, GUEST_FN_PTR in its patch files). C and C++ */
+/* ---- the image's names and typed guest calls (IMAGE_DATA, IMAGE_FN in the game's image header; GUEST_FN, GUEST_FN_PTR
+   in its patch files; C++ calls a game function or a virtual one by a GUEST_CALL or GUEST_VIRTUAL declaration,
+   docs/boundary.md). C and C++ */
 #ifdef __cplusplus
 #define HOS_EXTERN_C extern "C"
 #define HOS_SASSERT static_assert
@@ -953,55 +948,6 @@ typedef struct hos_f4 { float s[4]; } hos_f4;
     HOS_GSTUB_(HOS_CAT(fn, _sp), (uint64_t sp, uint64_t code HOS_GLIST_AFTER(__VA_ARGS__)), #fn, 1, sp, code, (void)0, \
                result, __VA_ARGS__)                                                                                   \
     HOS_SASSERT(1, #fn)
-
-/* GUEST_VTABLE(T, slot(offset, result, name, as(reg, type, name)...)...);
-   (each slot as (T, offset, result, name, operand...), through a list of its own: a slot's operands are a list) */
-#define HOS_EXPAND(...) __VA_ARGS__
-#define HOS_UNPAREN(...) __VA_ARGS__
-#define HOS_PREPEND_(x, ...) (x, __VA_ARGS__)
-#define HOS_PREPEND(x, t) HOS_PREPEND_(x, HOS_UNPAREN t)
-#define HOS_VSLOT_slot(...) (__VA_ARGS__)
-#define HOS_VE_1(m, x, a) HOS_EXPAND(m HOS_PREPEND(x, HOS_VSLOT_##a))
-#define HOS_VE_2(m, x, a, ...) HOS_VE_1(m, x, a) HOS_VE_1(m, x, __VA_ARGS__)
-#define HOS_VE_3(m, x, a, ...) HOS_VE_1(m, x, a) HOS_VE_2(m, x, __VA_ARGS__)
-#define HOS_VE_4(m, x, a, ...) HOS_VE_1(m, x, a) HOS_VE_3(m, x, __VA_ARGS__)
-#define HOS_VE_5(m, x, a, ...) HOS_VE_1(m, x, a) HOS_VE_4(m, x, __VA_ARGS__)
-#define HOS_VE_6(m, x, a, ...) HOS_VE_1(m, x, a) HOS_VE_5(m, x, __VA_ARGS__)
-#define HOS_VE_7(m, x, a, ...) HOS_VE_1(m, x, a) HOS_VE_6(m, x, __VA_ARGS__)
-#define HOS_VE_8(m, x, a, ...) HOS_VE_1(m, x, a) HOS_VE_7(m, x, __VA_ARGS__)
-#define HOS_VE_9(m, x, a, ...) HOS_VE_1(m, x, a) HOS_VE_8(m, x, __VA_ARGS__)
-#define HOS_VE_10(m, x, a, ...) HOS_VE_1(m, x, a) HOS_VE_9(m, x, __VA_ARGS__)
-#define HOS_VE_11(m, x, a, ...) HOS_VE_1(m, x, a) HOS_VE_10(m, x, __VA_ARGS__)
-#define HOS_VE_12(m, x, a, ...) HOS_VE_1(m, x, a) HOS_VE_11(m, x, __VA_ARGS__)
-#define HOS_VE_13(m, x, a, ...) HOS_VE_1(m, x, a) HOS_VE_12(m, x, __VA_ARGS__)
-#define HOS_VE_14(m, x, a, ...) HOS_VE_1(m, x, a) HOS_VE_13(m, x, __VA_ARGS__)
-#define HOS_VE_15(m, x, a, ...) HOS_VE_1(m, x, a) HOS_VE_14(m, x, __VA_ARGS__)
-#define HOS_VE_16(m, x, a, ...) HOS_VE_1(m, x, a) HOS_VE_15(m, x, __VA_ARGS__)
-#define HOS_VE_N(_1, _2, _3, _4, _5, _6, _7, _8, _9, _10, _11, _12, _13, _14, _15, _16, n, ...) HOS_VE_##n
-#define HOS_VE(m, x, ...) HOS_VE_N(__VA_ARGS__, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0)(m, x, __VA_ARGS__)
-/* (the vtable's union: each slot a struct of its own, the pointer at its offset) */
-#define HOS_VU_(T, off, result, name, ...) struct { char name##_at_[off]; void (*name)(struct GuestContext *); };
-/* (the C form: T_name(T *self, operand...), self in x0) */
-#define HOS_VF_(T, off, result, name, ...)                                                                            \
-    HOS_GSTUB_(T##_##name, (T *self HOS_GLIST_AFTER(__VA_ARGS__)), #T "::" #name, 0, 0,                                \
-               (uint64_t)(uintptr_t)self->vt->name, (a_.x[0] = (uint64_t)(uintptr_t)self, a_.xs |= 1u), result, __VA_ARGS__)
-#ifdef __cplusplus
-/* (C++: self->name(operand...), a member function that calls T_name) */
-#define HOS_VMD_(T, off, result, name, ...) HOS_GR_##result name(HOS_GLIST(__VA_ARGS__));
-#define HOS_VMI_(T, off, result, name, ...)                                                                           \
-    inline HOS_GR_##result T::name(HOS_GLIST(__VA_ARGS__)) { return T##_##name(this HOS_GNAMES_AFTER(__VA_ARGS__)); }
-#define HOS_VT_OBJ_(T, ...) struct T { const T##Vt *vt; HOS_VE(HOS_VMD_, T, __VA_ARGS__) };
-#define HOS_VT_MEMBERS_(T, ...) HOS_VE(HOS_VMI_, T, __VA_ARGS__)
-#else
-#define HOS_VT_OBJ_(T, ...) typedef struct T { const T##Vt *vt; } T;
-#define HOS_VT_MEMBERS_(T, ...)
-#endif
-#define GUEST_VTABLE(T, ...)                                                                                          \
-    typedef union T##Vt { HOS_VE(HOS_VU_, T, __VA_ARGS__) } T##Vt;                                                   \
-    HOS_VT_OBJ_(T, __VA_ARGS__)                                                                                       \
-    HOS_VE(HOS_VF_, T, __VA_ARGS__)                                                                                   \
-    HOS_VT_MEMBERS_(T, __VA_ARGS__)                                                                                   \
-    HOS_SASSERT(1, #T)
 
 /* the declarations (word(W) is checked by the lifter, not the compiler: it expands to nothing here) */
 #define PATCH_AT(pc, word, mode, result, fn, ...)                                                                     \

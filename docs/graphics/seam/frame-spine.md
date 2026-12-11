@@ -92,8 +92,9 @@ A layer is recorded only when (h`[layer+0x88]` & 3) == 3, with bit 4 clear and h
   entry fills a register block and calls the renderer's function (`hr_nvn_*` in `frame_spine.c`). No game code is in
   between.
 - **The game:** what libs still needs from the game, `GUEST_CALL` declarations whose bodies the build writes
-  ([the typed boundary](../../boundary.md); the list is `games/oot/boundary.tsv`). A few more
-  are in `libs/include/engine/engine_CallList.h` (`hr_engine_*` in `frame_spine.c`, with a `GUEST_FN`).
+  ([the typed boundary](../../boundary.md); the list is `games/oot/boundary.tsv`). One more
+  is in `libs/include/engine/engine_CallList.h` (`hr_engine_proc_link_use` in `frame_spine.c`, with a `GUEST_FN`: its
+  result comes back through `x8`, a class a `GUEST_CALL` cannot return).
 - **Start check:** when g_84ca2dd8 is not 0, the game writes NVN command memory itself, which libs does not do: the game
   stops (`frame_spine_init`).
 - The game's flag at command buffer +0x10 is not written: the renderer does not read it (`renderer/api/rx_nvn.h`).

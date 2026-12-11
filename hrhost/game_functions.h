@@ -34,6 +34,9 @@ GUEST_CALL(gfx_memory_pool_finalize_b) void FinalizeMemoryPool(void* pPool);
 GUEST_CALL(agl_memory_pool_destruct) void DestroyMemoryPool(void* pPool);
 GUEST_CALL(sead_disposer_construct) void ConstructDisposer(void* pDisposer, sead::Heap* pHeap, u32 kind);
 
+// ---- the game data's flags (spine.cpp gsys::GetGameDataBool): pOut a byte, the result's lowest bit whether it was found
+GUEST_CALL(gamedata_get_bool) u32 GetGameDataBool(const void* pTable, u8* pOut, u32 hash);
+
 // ---- the resource system (game_resource.cpp)
 GUEST_CALL(resource_mgr_update) u32 UpdateResourceMgr(void* pMgr);
 GUEST_CALL(heap_operator_new_array_heap_nothrow) void* NewArray(usize size, sead::Heap* pHeap, s32 alignment);

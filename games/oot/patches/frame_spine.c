@@ -97,30 +97,8 @@ NVN_FLOAT_PROC_LIST(NVN_FLOAT_STUB)
     }
 NVN_MIXED_PROC_LIST(NVN_MIXED_STUB)
 
-/* ---- the game's functions that are not translated yet */
-GUEST_FN(0x8022d9c0, w0, gamedata_get_bool, as(x0, const void *, table), as(x1, uint8_t *, out), as(w2, uint32_t, hash));
-GUEST_FN(0x803e2a60, x0, f_803e2a60);
-GUEST_FN(0x802d4280, x0, f_802d4280, as(x0, const uint64_t *, name));
-uint32_t hr_engine_game_data_bool(const void *table, uint8_t *out, uint32_t hash) { return gamedata_get_bool(table, out, hash); }
-/* (the resource with the fallback of a foliage value) */
-const void *hr_engine_wm_global_param(void) {
-    const uint64_t name = f_803e2a60();
-    const uint64_t found = f_802d4280(&name);
-    return found ? GP(found) : NULL;
-}
-GUEST_FN(0x82e39e40, none, grass_cut_owner_event, as(x0, void *, owner));
-void hr_engine_grass_cut_owner_tell(void *owner) { grass_cut_owner_event(owner); }
-GUEST_FN(0x8025b910, x0, sead_persp_proj_inline_a, as(x0, void *, projection));
-const void *hr_engine_projection_matrix(void *projection) { return (const void *)(uintptr_t)sead_persp_proj_inline_a(projection); }
-GUEST_FN(0x836144b0, x0, debug_clear_color_bytes, as(x0, void *, debug));
-const uint8_t *hr_engine_debug_clear_color(void *debug) { return (const uint8_t *)GP(debug_clear_color_bytes(debug)); }
-GUEST_FN(0x802eacc0, none, sead_method_tree_call, as(x0, void *, node));
-void hr_engine_sead_method_tree_call(void *node) { sead_method_tree_call(node); }
-GUEST_FN(0x83539990, none, gfx_immediate_wait, as(x0, void *, list));
-void hr_engine_gfx_immediate_wait(void *list) { gfx_immediate_wait(list); }
-GUEST_FN(0x8005ebe0, x0, heap_alloc_ptr, as(x0, uint64_t, size), as(x1, void *, heap), as(w2, int32_t, align));
-void *hr_engine_heap_alloc(uint64_t size, void *heap, int32_t align) { return (void *)(uintptr_t)heap_alloc_ptr(size, heap, align); }
-/* (a link's proc with its use count raised: {proc, counted} through x8) */
+/* ---- the game's functions that are not translated yet (the others are libs' GUEST_CALL declarations) */
+/* (a link's proc with its use count raised: {proc, counted} through x8, a class the boundary's calls cannot return) */
 GUEST_FN(0x80399ca0, none, proc_link_use, as(x8, void *, out), as(x0, const void *, link));
 void hr_engine_proc_link_use(void *out, const void *link) { proc_link_use(out, link); }
 
@@ -144,13 +122,6 @@ float hr_host_sun_shadow_scale(void) { return oot_sun_shadow_scale(); }
 /* (while libs' version is compared, the game's has told the listener already) */
 
 /* ---- the operating system, and the renderer */
-/* (the SDK's waits for a value: the game's threads wait with the same) */
-GUEST_FN(0x85786980, x0, std_libcpp_atomic_monitor, as(x0, const void *, value));
-GUEST_FN(0x857869d0, none, std_libcpp_atomic_wait, as(x0, const void *, value), as(x1, uint64_t, monitor));
-GUEST_FN(0x85786920, none, std_cxx_atomic_notify_all, as(x0, const void *, value));
-uint64_t hr_host_atomic_monitor(const void *value) { return std_libcpp_atomic_monitor(value); }
-void hr_host_atomic_wait(const void *value, uint64_t monitor) { std_libcpp_atomic_wait(value, monitor); }
-void hr_host_atomic_notify_all(const void *value) { std_cxx_atomic_notify_all(value); }
 uint32_t hr_engine_worker_index(void) {   /* (the engine's: its TLS slot's value - 1, else the core) */
     const uint64_t v = hos_tls_value(g_worker_tls_slot);
     return v ? (uint32_t)(v - 1) : (uint32_t)hos_current_core(0);

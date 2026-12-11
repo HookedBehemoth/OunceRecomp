@@ -1598,12 +1598,6 @@ __attribute__((weak)) const SceneDepthResources& GetSceneDepthResources() {   //
 __attribute__((weak)) const f32* GetEnvValue(const void* pValue) {   // DEVIATION(foliage-weak-defaults)
     return static_cast<const f32*>(pValue);
 }
-__attribute__((weak)) u64 GetCurrentEnvValueKey() {   // DEVIATION(foliage-weak-defaults)
-    return 0;
-}
-__attribute__((weak)) const void* FindEnvValue(const u64*) {   // DEVIATION(foliage-weak-defaults)
-    return nullptr;
-}
 __attribute__((weak)) bool GetGameDataBool(const NamedFlagTable&, bool* pOut, u32) {   // DEVIATION(foliage-weak-defaults)
     *pOut = false;
     return false;

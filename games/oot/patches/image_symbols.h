@@ -1,5 +1,5 @@
 /* The game's names for its image (runtime/patch.h; docs/patches.md, "Name the image"): data at fixed addresses
-   (IMAGE_DATA), lifted functions (IMAGE_FN) and the vtables of the objects the patches call into (GUEST_VTABLE). The
+   (IMAGE_DATA) and lifted functions (IMAGE_FN). The
    lift reads this file (game.toml image_symbols) and defines each name at its address; C and C++ include it. One
    declaration a name, at file scope: no include guard (#pragma once), no #if. */
 #pragma once

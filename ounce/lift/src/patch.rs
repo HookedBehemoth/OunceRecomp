@@ -9,13 +9,13 @@ use crate::export::{GuestCalls, HleFact, MetaAt, MetaValue, PatchDecl, RowEffect
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
-pub const KINDS: [&str; 18] = [
+pub const KINDS: [&str; 17] = [
     "PATCH_AT", "PATCH_AT_SITE", "PATCH_FUNC", "PATCH_FUNC_SYM", "HLE", "NV", "HLE_EFFECTS", "PATCH_ANSWER", "SVC", "PATCH_WORD", "PATCH_NOP",
-    "PATCH_SKIP", "IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN", "GUEST_FN", "GUEST_FN_PTR", "GUEST_VTABLE",
+    "PATCH_SKIP", "IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN", "GUEST_FN", "GUEST_FN_PTR",
 ];
 /// the kinds of the image header (Game::image_symbols): no record in the objects (a header's declaration is in every
 /// file that includes it); the link checks them (each names a symbol the lift defines)
-pub const HEADER_KINDS: [&str; 4] = ["IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN", "GUEST_VTABLE"];
+pub const HEADER_KINDS: [&str; 3] = ["IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN"];
 
 /// (file, line) of a declaration
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -975,8 +975,8 @@ pub struct GuestOp {
     pub name: String,
 }
 
-/// a GUEST_FN (addr: the function), a GUEST_FN_PTR (none: a code pointer the caller gives), or one GUEST_VTABLE slot
-/// (addr: its offset in the vtable)
+/// a GUEST_FN (addr: the function), a GUEST_FN_PTR (none: a code pointer the caller gives), or one of the boundary's
+/// (addr: the function; GUEST_VIRTUAL: its slot's offset)
 #[derive(Clone, Debug)]
 pub struct GuestFnDecl {
     pub kind: &'static str,
@@ -990,10 +990,9 @@ pub struct GuestFnDecl {
 }
 
 impl GuestFnDecl {
-    /// the summary bits of its argument registers (self in x0 for a slot)
+    /// the summary bits of its argument registers
     pub fn reads(&self) -> u128 {
-        let own: u128 = self.ops.iter().map(|o| var_bit(&var(&o.reg))).sum();
-        own | if self.kind == "slot" { 1 } else { 0 }
+        self.ops.iter().map(|o| var_bit(&var(&o.reg))).sum()
     }
     /// the summary bits of its result registers
     pub fn writes(&self) -> u128 {
@@ -1010,20 +1009,12 @@ impl GuestFnDecl {
     }
 }
 
-/// a GUEST_VTABLE: the interface T, its slots
-#[derive(Clone, Debug)]
-pub struct Vtable {
-    pub at: Where,
-    pub name: String,
-    pub slots: Vec<GuestFnDecl>,
-}
-
 fn is_guest_reg(r: &str) -> bool {
     reg_in(r, 'x', 9) || reg_in(r, 'w', 9) || reg_in(r, 's', 8) || reg_in(r, 'd', 8) || reg_in(r, 'q', 8)
 }
 
-/// a typed call's operands and result: (result, operands); slot: x0 is self
-fn guest_sig(res: &[Tok], ops: &[Vec<Tok>], at: &Where, slot: bool) -> Res<(Option<String>, Vec<GuestOp>)> {
+/// a typed call's operands and result: (result, operands)
+fn guest_sig(res: &[Tok], ops: &[Vec<Tok>], at: &Where) -> Res<(Option<String>, Vec<GuestOp>)> {
     let r = ident(res, at, "result")?;
     let results = ["none", "x0", "w0", "s0", "d0", "q0", "s0_s3"];
     if !results.contains(&r.as_str()) {
@@ -1037,9 +1028,6 @@ fn guest_sig(res: &[Tok], ops: &[Vec<Tok>], at: &Where, slot: bool) -> Res<(Opti
         let reg = ident(&owned(&inner[0]), at, "the operand's register")?;
         if !is_guest_reg(&reg) {
             return fail(at, format!("a typed call's register: x0-x8, w0-w8, s0-s7, d0-d7 or q0-q7, not {reg}"));
-        }
-        if slot && var(&reg) == "x0" {
-            return fail(at, format!("{reg}: a slot's x0 is the object (self)"));
         }
         if out.iter().any(|o| var(&o.reg) == var(&reg)) {
             return fail(at, format!("{reg}: a register given twice"));
@@ -1069,47 +1057,16 @@ impl GuestFnDecl {
                 return fail(at, format!("the function's address is written 0x{addr:08x} (eight lower-case hex digits)"));
             }
             let name = ident(&a[2], at, "the stub")?;
-            let (result, ops) = guest_sig(&a[1], &a[3..], at, false)?;
+            let (result, ops) = guest_sig(&a[1], &a[3..], at)?;
             Ok(GuestFnDecl { kind: d.kind, at: at.clone(), addr: Some(addr), result, name, ops })
         } else {
             if a.len() < 2 {
                 return fail(at, "GUEST_FN_PTR(fn, result, as(reg, type, name)...)");
             }
             let name = ident(&a[0], at, "the stub")?;
-            let (result, ops) = guest_sig(&a[1], &a[2..], at, false)?;
+            let (result, ops) = guest_sig(&a[1], &a[2..], at)?;
             Ok(GuestFnDecl { kind: d.kind, at: at.clone(), addr: None, result, name, ops })
         }
-    }
-}
-
-impl Vtable {
-    fn new(d: &Decl) -> Res<Vtable> {
-        let (a, at) = (&d.args, &d.at);
-        if a.len() < 2 {
-            return fail(at, "GUEST_VTABLE(T, slot(offset, result, name, as(reg, type, name)...)...)");
-        }
-        let name = ident(&a[0], at, "the interface")?;
-        let mut slots: Vec<GuestFnDecl> = Vec::new();
-        for s in a[1..].iter().filter(|s| !s.is_empty()) {
-            let Some(inner) = call(s, "slot").filter(|i| i.len() >= 3) else {
-                return fail(at, format!("a vtable's slot is slot(offset, result, name, operand...), not {}", py_repr(&joined(s))));
-            };
-            let off = num(&owned(&inner[0]), at, "the slot's offset")? as u64;
-            if off % 8 != 0 || off >= 0x10000 {
-                return fail(at, format!("slot offset {off:#x}: a multiple of 8 below 0x10000"));
-            }
-            let sname = ident(&owned(&inner[2]), at, "the slot's name")?;
-            let ops: Vec<Vec<Tok>> = inner[3..].iter().map(|o| owned(o)).collect();
-            let (result, ops) = guest_sig(&owned(&inner[1]), &ops, at, true)?;
-            if let Some(o) = slots.iter().find(|o| o.addr == Some(off) || o.name == sname) {
-                return fail(at, format!("slot {sname} at {off:#x}: {} at {:#x} has its offset or name", o.name, o.addr.unwrap()));
-            }
-            slots.push(GuestFnDecl { kind: "slot", at: at.clone(), addr: Some(off), result, name: sname, ops });
-        }
-        if slots.len() > 16 {
-            return fail(at, format!("{} slots: runtime/patch.h takes at most 16", slots.len()));
-        }
-        Ok(Vtable { at: at.clone(), name, slots })
     }
 }
 
@@ -1145,10 +1102,9 @@ pub struct PatchSet {
     pub svcs: BTreeMap<u32, Svc>,
     /// the word patches, in declaration order (one per pc)
     pub words: Vec<WordPatch>,
-    /// the image header's names and vtables, the typed calls (GUEST_FN, GUEST_FN_PTR)
+    /// the image header's names, the typed calls (GUEST_FN, GUEST_FN_PTR)
     pub data: Vec<ImageData>,
     pub image_fns: Vec<ImageFn>,
-    pub vtables: Vec<Vtable>,
     pub guest_fns: Vec<GuestFnDecl>,
     /// the boundary's guest calls (game.toml boundary, boundary_rows): each is one of image_fns too; and its patches'
     /// registers (each is one of funcs too), checked against the summaries as the calls are
@@ -1306,7 +1262,7 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
     let (mut sites, mut replaced, mut funcs, mut answers) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut svcs: BTreeMap<u32, Svc> = BTreeMap::new();
     let mut words: Vec<WordPatch> = Vec::new();
-    let (mut data, mut image_fns, mut vtables, mut guest_fns, mut game_fns) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut data, mut image_fns, mut guest_fns, mut game_fns) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut virtual_slots: Vec<(GuestFnDecl, u64)> = Vec::new();
     let mut slot_holds: Vec<(GuestFnDecl, u64, u64)> = Vec::new();
     let mut header: Option<&str> = None;
@@ -1372,10 +1328,6 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
                         return fail(at, format!("{} {name}: a function's name is f_<label>, not f_<address>", d.kind));
                     }
                     image_fns.push(ImageFn { at: at.clone(), addr, name });
-                    continue;
-                }
-                "GUEST_VTABLE" => {
-                    vtables.push(Vtable::new(&d)?);
                     continue;
                 }
                 "GUEST_FN" | "GUEST_FN_PTR" => {
@@ -1497,11 +1449,10 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
         }
     }
     let image_fns = kept;
-    // (one symbol per name: the header's names (the data's and functions' aliases, the vtables' types) in the whole
+    // (one symbol per name: the header's names (the data's and functions' aliases) in the whole
     // host, a stub (static) in its file and apart from the header's; one stub per function in a file)
     let mut names: HashMap<String, &Where> = HashMap::new();
     let all = data.iter().map(|d| (d.name.clone(), &d.at)).chain(image_fns.iter().map(|f| (f.name.clone(), &f.at)));
-    let all = all.chain(vtables.iter().map(|v| (v.name.clone(), &v.at)));
     for (n, w) in all {
         if let Some(o) = names.get(&n) {
             return fail(w, format!("{n} declared again (the first at {}:{})", o.0, o.1));
@@ -1522,7 +1473,7 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
             fns.insert((&g.at.0, a), &g.at);
         }
     }
-    let mut ps = PatchSet { sites, funcs, svcs, words, data, image_fns, vtables, guest_fns, game_fns, virtual_slots, slot_holds, ..Default::default() };
+    let mut ps = PatchSet { sites, funcs, svcs, words, data, image_fns, guest_fns, game_fns, virtual_slots, slot_holds, ..Default::default() };
     // (dict by symbol: a later declaration of one kind would replace an earlier, but the checks above refuse those)
     for r in replaced {
         let m = match r.kind {
@@ -2236,16 +2187,12 @@ mod tests {
 
     #[test]
     fn image_names_and_typed_calls() {
-        let h = "IMAGE_DATA(0x84e5e258, uint64_t, g_a);\nIMAGE_FN(0x8002a580, f_b);\n\
-                 GUEST_VTABLE(T, slot(0x10, none, run), slot(0x18, s0, w, as(x1, const V *, v), as(s0, float, k)));\n\
-                 IMAGE_DATA(0x84c227d0, const TVt, t_vtbl);";
+        let h = "IMAGE_DATA(0x84e5e258, uint64_t, g_a);\nIMAGE_FN(0x8002a580, f_b);\nIMAGE_DATA(0x84c227d0, const T, t_b);";
         let c = "GUEST_FN(0x831cd830, x0, len_a, as(x0, uint64_t, p));\nGUEST_FN_PTR(proc, s0_s3, as(w2, uint32_t, n));";
         let ps = scan_texts(&[("g/image.h".into(), h.into()), ("g/p.c".into(), c.into())]).unwrap();
-        assert_eq!((ps.data.len(), ps.image_fns.len(), ps.vtables[0].slots.len(), ps.guest_fns.len()), (2, 1, 2, 2));
-        assert_eq!(ps.data[1].ty, "const TVt");
-        let w = &ps.vtables[0].slots[1];
-        assert_eq!((w.addr, w.result.as_deref(), w.ops[0].ty.as_str()), (Some(0x18), Some("s0"), "const V *"));
-        assert_eq!(w.reads(), 1 | 2 | 1 << 36);
+        assert_eq!((ps.data.len(), ps.image_fns.len(), ps.guest_fns.len()), (2, 1, 2));
+        assert_eq!(ps.data[1].ty, "const T");
+        assert_eq!(ps.guest_fns[0].reads(), 1);
         assert_eq!(ps.guest_fns[1].writes(), 0xF << 36);
         let e = |files: &[(&str, &str)]| scan_texts(&files.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>()).unwrap_err();
         // (the boundary's inventory: a guest call names f_<label> and has its registers checked; its results a run of registers)
@@ -2286,8 +2233,6 @@ mod tests {
         assert!(e(&[("p.c", "GUEST_FN(0x80001000, x0, f, x0);")]).contains("as(reg, type, name)"));
         assert!(e(&[("p.c", "GUEST_FN(0x80001000, x0, f, as(x9, uint64_t, a));")]).contains("x0-x8"));
         assert!(e(&[("p.c", "GUEST_FN(0x80001000, x0, f, as(x0, uint64_t, a), as(w0, uint32_t, b));")]).contains("twice"));
-        assert!(e(&[("a.h", "GUEST_VTABLE(T, slot(0x10, none, run, as(x0, uint64_t, a)));")]).contains("the object (self)"));
-        assert!(e(&[("a.h", "GUEST_VTABLE(T, slot(0x14, none, run));")]).contains("a multiple of 8"));
         assert!(e(&[("p.c", "GUEST_FN(0x80001000, x0, f);\nGUEST_FN(0x80001000, x0, g);")]).contains("a second GUEST_FN of 0x80001000 in its file"));
         scan_texts(&[("p.c".into(), "GUEST_FN(0x80001000, x0, f);".into()), ("q.c".into(), "GUEST_FN(0x80001000, x0, f);".into())]).unwrap();
         assert!(e(&[("a.h", "IMAGE_FN(0x80001000, f_x);"), ("p.c", "GUEST_FN_PTR(f_x, none);")]).contains("f_x declared again"));

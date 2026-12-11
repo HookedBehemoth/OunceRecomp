@@ -46,6 +46,7 @@ replace	color_target_init	0x8028c7b0	none	x0,x1,w2,w3	0	agl::RenderTargetDepth::
 replace	conservative_raster	0x834bf260	none	x0,x1,w2,w3	0	agl::RenderManager::SetConservativeRaster	void(agl::DrawHolder &, unsigned int, unsigned int) const	libs/include/agl/agl_DrawHolder.h:286
 replace	cull_frame_begin	0x805879e0	none	x0,x1,w2	0	gsys::FoliageCullContext::BeginFrame	void(const gsys::ModelView *, int)	libs/include/gsys/gsys_Foliage.h:1663
 replace	cull_pass_mark	0x834bb770	none	x0,w1	0	agl::DrawHolder::SetRecordingMode	void(unsigned char)	libs/include/agl/agl_DrawHolder.h:348
+guest_call	debug_clear_color_bytes	0x836144b0	x0	x0	0	engine::debug_clear_color	const unsigned char *(void *)	libs/include/engine/engine_Calls.h:139
 guest_call	debug_object_draw_a	0x835725b0	none	x0,x1,w2,x3	0	gsys::DrawDebugObject	void(void *, agl::DrawHolder &, unsigned int, void *)	libs/include/gsys/gsys_GameLayer3D.h:20
 guest_call	debug_values_make	0x836143e0	none	x0,x1,x2	0	gsys::MakeDebugValues	void(void *, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:19
 guest_call	debug_view_flip	0x806dc370	none	x0,x1	0	gsys::FlipDebugView	void(void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:26
@@ -91,6 +92,8 @@ replace	env_c10_view_update	0x80499dd0	none	x0,w1	0	gsys::EnvC10::Update	void(un
 guest_call	env_cube_entry_release	0x808a9970	none	x0,w1	0	gsys::ReleaseEnvCubeEntry	void(void *, unsigned int)	libs/include/gsys/gsys_GameScene.h:37
 replace	env_light_gather	0x80366e00	none	x0,w1	0	gsys::EnvLightScene::Gather	void(unsigned int)	libs/include/gsys/gsys_EnvLightGather.h:91
 replace	env_light_gather_one	0x80366a20	none	x0,x1	0	gsys::EnvLightGatherCall::Invoke	void(gsys::SceneLight &) const	libs/include/gsys/gsys_EnvLightGather.h:113
+guest_call	env_value_find	0x802d4280	x0	x0	0	gsys::FindEnvValue	const void *(const unsigned long *)	libs/include/gsys/gsys_Foliage.h:1511
+guest_call	env_value_key_current	0x803e2a60	x0	-	0	gsys::GetCurrentEnvValueKey	unsigned long()	libs/include/gsys/gsys_Foliage.h:1510
 guest_call	event_acquire_link	0x8022e220	x0	x0,x1,x2	0	game::ProcLink::TakeProc	void *(void *, unsigned char *)	libs/include/game/game_ProcLink.h:54
 guest_call	event_copy_link	0x802dc200	w0	x0,x1,w2	0	game::ProcLink::CopyFrom	bool(const game::ProcLink &, unsigned short)	libs/include/game/game_ProcLink.h:46
 guest_call	event_release_link	0x8022b6f0	none	x0	0	game::ProcLink::Release	void()	libs/include/game/game_ProcLink.h:51
@@ -117,10 +120,12 @@ replace	frame_wait_present_acquire	0x81207a50	none	x0	0	agl::DisplayFrame::WaitP
 replace	fs_ares_load_zstd	0x80108da0	x0	x0,x1,x2,x3,x4,x5	0	sead::ZstdDecompressor::TryDecompFromDevice	unsigned char *(const sead::ResourceLoadArg &, engine::res::Resource *, unsigned int *, unsigned int *, bool *)	libs/include/sead/sead_Decompressor.h:151
 replace	g3d_res_bind_textures	0x80380230	w0	x0,x1	0	agl::TexResMgr::BindResTextures	unsigned int(const agl::BindTexturesArg &)	libs/include/agl/agl_TexResMgr.h:448
 replace	g3d_res_unbind_textures	0x806db9c0	none	x0,x1,w2	0	agl::TexResMgr::Rollback	void(const agl::BindTexturesArg &, unsigned int)	libs/include/agl/agl_TexResMgr.h:440
+guest_call	gamedata_get_bool	0x8022d9c0	w0	x0,x1,w2	0	hrhost::guest::GetGameDataBool	unsigned int(const void *, unsigned char *, unsigned int)	hrhost/game_functions.h:38
 guest_call	gbuffer_depth_resolve	0x835b4280	none	x0,x1,w2,w3	0	gsys::ResolveGBufferDepth	void(void *, agl::DrawHolder &, int, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:37
 replace	gfx_buffer_finalize	0x8093d2e0	none	x0	0	nn::gfx::Buffer::Finalize	void()	libs/include/nn/gfx/gfx_Buffer.h:64
 replace	gfx_buffer_init	0x80905130	none	x0,x1,x2,x3,x4	0	nn::gfx::Buffer::Init	void(const nn::gfx::Device *, const nn::gfx::BufferInfoData &, const nn::gfx::MemoryPool *, long)	libs/include/nn/gfx/gfx_Buffer.h:62
 replace	gfx_immediate_end	0x80bd2690	none	x0,x1,x2,w3	0	agl::DrawHolder::EndImmediate	void(unsigned long *, unsigned long *, bool)	libs/include/agl/agl_DrawHolder.h:349
+guest_call	gfx_immediate_wait	0x83539990	none	x0	0	engine::gfx_immediate_wait	void(void *)	libs/include/engine/engine_Calls.h:141
 replace	gfx_memory_pool_finalize	0x8079cb90	none	x0	0	nn::gfx::MemoryPool::Finalize	void()	libs/include/nn/gfx/gfx_MemoryPool.h:25
 guest_call	gfx_memory_pool_finalize_b	0x80941b20	none	x0	0	hrhost::guest::FinalizeMemoryPool	void(void *)	hrhost/game_functions.h:33
 replace	gfx_res_texture_file	0x80792df0	x0	x0	0	nn::gfx::ResTextureFile::ResCast	nn::gfx::ResTextureFile *(void *)	libs/include/nn/gfx/gfx_ResTextureFile.h:19
@@ -131,13 +136,15 @@ guest_call	gfx_texture_initialize	0x80798920	none	x0,x1,x2,x3,x4,w5	0	agl::Initi
 guest_call	gfx_texture_view_initialize	0x80798a20	none	x0,x1,x2	0	agl::InitializeGfxTextureView	void(nn::gfx::TextureView &, void *, const void *)	libs/include/agl/agl_TextureData.h:440
 replace	gpu_cull_camera_update	0x80350610	none	x0,x1	0	gsys::GpuCullCamera::Update	void(const gsys::CullCameraEvent &)	libs/include/gsys/gsys_ViewSteps.h:126
 guest_call	gpu_memory_release	0x8093dc50	none	x0	0	agl::ReleaseGpuMemory	void(void *)	libs/include/agl/agl_GameLayer.h:25
+guest_call	grass_cut_owner_event	0x82e39e40	none	x0	0	gsys::FoliageTask::NotifyOwner	void(void *)	libs/include/gsys/gsys_Foliage.h:489
 guest_call	grid_occluder_draw	0x834bd0e0	none	x0,x1,x2,x3	0	gsys::DrawGridOccluder	void(void *, agl::DrawHolder &, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:29
 guest_call	gsys_vfx_compute	0x80664210	none	x0,x1,x2,x3,w4	0	gsys::DispatchVfx	void(void *, agl::DrawHolder &, void *, void *, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:35
 guest_call	heap_aligned_alloc	0x8005eca0	x0	x0,x1	0	sead::AlignedAlloc	void *(long, unsigned long)	libs/include/sead/sead_Heap.h:75
 guest_call	heap_alloc_ptr	0x8005ebe0	x0	x0,x1,w2	0	agl::AllocateObject	void *(unsigned long, sead::Heap *, int)	libs/include/agl/agl_TexResMgr.h:565
+guest_call	heap_alloc_ptr	0x8005ebe0	x0	x0,x1,w2	0	engine::heap_alloc	void *(unsigned long, void *, int)	libs/include/engine/engine_Calls.h:142
 guest_call	heap_operator_delete_array	0x8021f7c0	none	x0	0	sead::DeleteArray	void(void *)	libs/include/sead/sead_Heap.h:77
 guest_call	heap_operator_delete_size	0x8021dea0	none	x0,x1	0	agl::DeleteObject	void(void *, unsigned long)	libs/include/agl/agl_TextureData.h:450
-guest_call	heap_operator_new_array_heap_nothrow	0x83488d20	x0	x0,x1,w2	0	hrhost::guest::NewArray	void *(unsigned long, sead::Heap *, int)	hrhost/game_functions.h:39
+guest_call	heap_operator_new_array_heap_nothrow	0x83488d20	x0	x0,x1,w2	0	hrhost::guest::NewArray	void *(unsigned long, sead::Heap *, int)	hrhost/game_functions.h:42
 replace	holder_submit	0x834c0540	none	x0,x1,w2,w3	0	agl::GpuJobs::Submit	void(agl::DrawHolder &, bool, bool)	libs/include/agl/agl_ComputeList.h:106
 replace	job_complete	0x801bce70	none	x0,x1	0	engine::Job::Complete	void(engine::JobDoneResult &)	libs/include/engine/engine_Job.h:305
 replace	job_event_timed_wait	0x80d98ff0	w0	x0,x1	0	engine::JobEvent::TimedWait	bool(long)	libs/include/engine/engine_Job.h:372
@@ -263,7 +270,7 @@ replace	pass_xlu_zprepass	0x80680b80	none	x0,x1,x2,w3,w4,x5,w6	0	gsys::DrawXluZP
 virtual_default	phys_box_shape_default_radius	0x80a475c0	s0	x0	0	game::BoxColliderShape::GetRadius	float() const	libs/include/game/game_WaterRipple.h:33
 guest_call	phys_collider_group_find	0x806d1e30	x0	x0,x1	0	game::FindColliderGroup	game::ColliderGroup *(game::ColliderComponent &, const char *)	libs/include/game/game_WaterRipple.h:107
 replace	player_atk_ripple_update	0x82ee19d0	none	x0	0	game::AtkRippleTracker::Update	void()	libs/include/game/game_WaterRipple.h:100
-guest_call	player_atk_ripple_velocity_scale	0x82dc8d90	x0	x0	0	hrhost::guest::GetAtkRippleVelocityScale	const float *(const game::AtkRippleParam &)	hrhost/game_functions.h:42
+guest_call	player_atk_ripple_velocity_scale	0x82dc8d90	x0	x0	0	hrhost::guest::GetAtkRippleVelocityScale	const float *(const game::AtkRippleParam &)	hrhost/game_functions.h:45
 guest_call	post60_view_end	0x80273630	none	x0,w1,w2	0	gsys::EndPost60View	void(void *, unsigned int, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:21
 guest_call	prepare_requests	0x80290cc0	none	x0,x1	0	gsys::PrepareRequests	void(void *, agl::DrawHolder &)	libs/include/gsys/gsys_GameScene.h:24
 replace	primary_signal	0x83490800	none	x0	0	agl::PrimaryQueue::SignalPrimaryEvent	void()	libs/include/agl/agl_DrawHolder.h:69
@@ -322,7 +329,7 @@ replace	resource_mgr_release_unit_of	0x801adf90	none	x0,x1	0	engine::res::Resour
 replace	resource_mgr_request	0x80383e80	w0	x0,x1,x2,x3	0	engine::res::ResourceMgr::RequestLoad	int(engine::res::Handle &, const sead::SafeString &, const engine::res::LoadArg *)	libs/include/engine/engine_Resource.h:1089
 replace	resource_mgr_run_load_job	0x836db800	w0	x0,x1	0	engine::res::ResourceMgr::RunLoadJob	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Resource.h:1122
 replace	resource_mgr_submit_unloads	0x801c0500	none	x0	0	engine::res::ResourceMgr::SubmitUnloads	void()	libs/include/engine/engine_Resource.h:1132
-guest_call	resource_mgr_update	0x801bfc10	w0	x0	0	hrhost::guest::UpdateResourceMgr	unsigned int(void *)	hrhost/game_functions.h:38
+guest_call	resource_mgr_update	0x801bfc10	w0	x0	0	hrhost::guest::UpdateResourceMgr	unsigned int(void *)	hrhost/game_functions.h:41
 replace	resource_pack_load	0x80c7b180	x0	x0,x1,x2,x3	0	engine::res::LoadPackResource	engine::res::PackResource *(engine::res::Handle &, const sead::SafeString &, const engine::res::LoadArg *, int *)	libs/include/engine/engine_Resource.h:1395
 replace	resource_second_job_of_tag	0x836db430	w0	x0	0	engine::res::RunSecondJobOfTag	bool(engine::JobRunMessage::Info &)	libs/include/engine/engine_Resource.h:1361
 replace	resource_source_clear_cache	0x80fcabe0	w0	x0,w1	0	engine::res::ResourceSource::ClearCache	int(int)	libs/include/engine/engine_Resource.h:178
@@ -388,6 +395,8 @@ guest_call	sead_file_device_try_close	0x80108c90	w0	x0,x1	0	sead::FileDevice::Tr
 replace	sead_file_device_try_open	0x80108a40	x0	x0,x1,x2,w3,w4	0	sead::FileDevice::TryOpen	sead::FileDevice *(sead::FileHandle *, const sead::SafeString &, int, unsigned int)	libs/include/sead/sead_FileDevice.h:72
 replace	sead_file_handle_get_file_size	0x809d9c50	w0	x0	0	sead::FileHandle::GetFileSize	unsigned int()	libs/include/sead/sead_FileDevice.h:33
 guest_call	sead_frame_heap_create_b	0x809e00b0	x0	x0,x1,x2,w3,w4,w5	0	engine::res::MakeFrameHeap	sead::Heap *(unsigned long, const sead::SafeString *, sead::Heap *, int, int, bool)	libs/include/engine/engine_Resource.h:1387
+guest_call	sead_method_tree_call	0x802eacc0	none	x0	0	engine::sead_method_tree_call	void(void *)	libs/include/engine/engine_Calls.h:140
+guest_call	sead_persp_proj_inline_a	0x8025b910	x0	x0	0	engine::projection_matrix	const void *(void *)	libs/include/engine/engine_Calls.h:138
 replace	sead_string_find_index	0x809d78c0	w0	x0,x1	0	sead::SafeString::findIndex	int(const sead::SafeString &) const	libs/include/sead/sead_SafeString.h:61
 replace	sead_szs_decomp_from_device	0x836de2b0	x0	x0,x1,x2,x3,x4,x5	0	sead::SzsDecompressor::TryDecompFromDevice	unsigned char *(const sead::ResourceLoadArg &, engine::res::Resource *, unsigned int *, unsigned int *, bool *)	libs/include/sead/sead_Decompressor.h:220
 virtual_default	sead_thread_send_message	0x801c5ea0	w0	x0,x1,w2	0	engine::JobThread::SendMessage	bool(unsigned long, int)	libs/include/engine/engine_Job.h:106
@@ -421,6 +430,9 @@ name	ssb_alignment_get	0x80365940	w0	x0	0	agl::ShaderStorageBlock::HasStorageAli
 name	ssb_bind_stage	0x834bc160	w0	x0	0	agl::ShaderStorageBlock::HasStorageBind	bool() const	libs/include/agl/agl_DrawContext.h:476
 name	ssb_flush_for_read	0x834bc090	w0	x0	0	agl::ShaderStorageBlock::HasOwnFlushForRead	bool() const	libs/include/agl/agl_DrawContext.h:478
 replace	static_shadow_bias	0x806ae3a0	none	x0,x1	0	gsys::LocalShadowManager::DrawStaticBiasPerShape	void(const gsys::PassShapeDraw &)	libs/include/gsys/gsys_LocalShadow.h:635
+guest_call	std_cxx_atomic_notify_all	0x85786920	none	x0	0	engine::AtomicNotifyAll	void(const void *)	libs/include/engine/engine_System.h:20
+guest_call	std_libcpp_atomic_monitor	0x85786980	x0	x0	0	engine::AtomicMonitor	unsigned long(const void *)	libs/include/engine/engine_System.h:18
+guest_call	std_libcpp_atomic_wait	0x857869d0	none	x0,x1	0	engine::AtomicWait	void(const void *, unsigned long)	libs/include/engine/engine_System.h:19
 name	storage_block_barrier	0x834bc040	w0	x0	0	agl::ShaderStorageBlock::HasOwnBarrier	bool() const	libs/include/agl/agl_DrawContext.h:477
 replace	submit_waiting_and_handle	0x80527e90	none	x0,x1	0	agl::GpuJobs::SubmitWaitingAndHandle	void(void *, const unsigned long *)	libs/include/agl/agl_ComputeList.h:110
 replace	sysbind_system	0x80101ec0	none	x0	0	gsys::BindVfxSystemResources	void(const nn::vfx::CameraBlock &)	libs/include/gsys/gsys_VfxSystemBind.h:9

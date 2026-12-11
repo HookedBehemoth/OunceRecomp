@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
 
 // What the operating system, the player's settings and the renderer give: the program that runs the translated code
@@ -13,9 +14,10 @@ u64 PictureSize();   // the settings' picture: the width, and the height above i
 u32 DisplayRefreshWanted(void* pSettings);   // the mode counts as changed (and what the HUD needs is done)
 u64 WindowFrameSize();   // the same of the frame that follows the window, 0: it does not
 f32 SunShadowScale();   // the player's setting
-u64 AtomicMonitor(const void* pValue);   // a wait's state, read before the value
-void AtomicWait(const void* pValue, u64 monitor);
-void AtomicNotifyAll(const void* pValue);
+// (the SDK's waits for a value, which the game's threads wait with too: its functions, through the boundary)
+GUEST_CALL(std_libcpp_atomic_monitor) u64 AtomicMonitor(const void* pValue);   // a wait's state, read before the value
+GUEST_CALL(std_libcpp_atomic_wait) void AtomicWait(const void* pValue, u64 monitor);
+GUEST_CALL(std_cxx_atomic_notify_all) void AtomicNotifyAll(const void* pValue);
 u32 WorkerIndex();
 void*ThreadValue(u32 slot);   // what the calling thread keeps in the slot
 u32 WholeFrames(const void* pCounter, f32 frames);   // whole ones; a counter keeps what is left over

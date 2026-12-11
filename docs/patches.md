@@ -21,8 +21,8 @@ host function's prototype. The authoritative description of every macro, mode an
 | Answer an SDK function with a constant (no host code: each direct call becomes the constant) | `PATCH_ANSWER(symbol, value, "why");` | Yes |
 | Implement an NVN proc | `NV(name, effect...) { ... }` in `runtime/nvn_native.c` | No |
 | Replace one instruction word, no-op an instruction, or branch over a range | `PATCH_WORD(pc, word(W), new, "why");`, `PATCH_NOP(pc, word(W), "why");`, `PATCH_SKIP(pc, word(W), to, "why");` | Yes |
-| Name the image's data, a lifted function, or a vtable | `IMAGE_DATA(addr, type, name);`, `IMAGE_FN(addr, f_label);`, `GUEST_VTABLE(T, slot(...)...);` in the image header | Yes |
-| Call a guest function, or a code pointer, with C types | `GUEST_FN(addr, result, fn, as(reg, type, name)...);`, `GUEST_FN_PTR(fn, result, as(...)...);` | Yes |
+| Name the image's data or a lifted function | `IMAGE_DATA(addr, type, name);`, `IMAGE_FN(addr, f_label);` in the image header | Yes |
+| Call a guest function, or a code pointer, from C | `GUEST_FN(addr, result, fn, as(reg, type, name)...);`, `GUEST_FN_PTR(fn, result, as(...)...);` (C++: `GUEST_CALL(label)`, `GUEST_VIRTUAL`, [the typed boundary](boundary.md)) | Yes |
 
 A few real declarations, one per kind:
 
@@ -137,7 +137,6 @@ include it. The header uses `#pragma once`, not an include guard: a declaration 
 ```c
 IMAGE_DATA(0x84e5e258, uint64_t, g_scene_owner);    /* extern uint64_t g_scene_owner: the image's bytes there */
 IMAGE_FN(0x8002a580, f_ubo_alignment_get);          /* the lifted function: vt[5] == CODE_PTR(f_ubo_alignment_get) */
-GUEST_VTABLE(T, slot(0x10, none, run));             /* TVt, T; T_run(obj), C++ obj->run() (no OoT header uses it now) */
 ```
 
 - `IMAGE_DATA` is the data itself, read and written in place: name the global, not the GOT slot that points to it.
@@ -146,19 +145,17 @@ GUEST_VTABLE(T, slot(0x10, none, run));             /* TVt, T; T_run(obj), C++ o
 - `IMAGE_FN` names a lifted function's entry `f_<label>`, with the label the label file gives that address.
 - The module's calls of game functions are not declared here: they are `GUEST_CALL` declarations in C++, and their
   inventory, `games/oot/boundary.tsv`, gives the lift their names and registers ([the typed boundary](boundary.md)).
-- A `GUEST_VTABLE` slot is called with the object in `x0`, through the typed-call stub below. A concrete vtable is an
-  `IMAGE_DATA` of type `T##Vt` at the address the objects' `vt` field holds; the lift checks that each slot lies in its
-  code pointers and holds a lifted function whose summary fits the slot. There is no form for a second vtable
-  (multiple inheritance) yet.
+- A virtual function of the game's is called from C++ by a `GUEST_VIRTUAL` declaration ([the typed boundary](boundary.md)).
 
 ## Call guest code with C types
 
-`GUEST_FN` declares a typed stub for one guest function, in the patch file that calls it:
+`GUEST_FN` declares a typed stub for one guest function, in the C patch file that calls it (C++ calls a game function
+by a `GUEST_CALL` declaration instead, [the typed boundary](boundary.md)):
 
 ```c
-GUEST_FN(0x8022d9c0, w0, gamedata_get_bool, as(x0, const void *, table), as(x1, uint8_t *, out), as(w2, uint32_t, hash));
+GUEST_FN(0x834722d0, none, world_set_time, as(x0, uint64_t, world), as(w1, uint32_t, seconds));
 ...
-return gamedata_get_bool(table, out, hash);
+world_set_time(world, seconds);
 ```
 
 The stub sets the declared registers, calls the lifted function directly (no lookup), puts every register back and
@@ -196,8 +193,8 @@ examples.
 - Host functions take plain values and guest addresses, never the guest context. To use a guest object, define a
   struct of the fields you use at their guest offsets, with a `_Static_assert` for each offset.
 - A frame slot the host needs is handed over as an operand, `ld(sp, K)`; the host does not read guest frames itself.
-- To call guest code from a host function, call it through a typed stub (`GUEST_FN`, `GUEST_FN_PTR`, a `GUEST_VTABLE`
-  slot; `runtime/patch.h`); a `PATCH_AT` declares `guest(<address>, ...)` too. The call runs on a stack of its own (or
+- To call guest code from a host function, call it through a typed stub (`GUEST_FN`, `GUEST_FN_PTR`; `runtime/patch.h`;
+  in C++ a `GUEST_CALL` or `GUEST_VIRTUAL` declaration); a `PATCH_AT` declares `guest(<address>, ...)` too. The call runs on a stack of its own (or
   the one a `_sp` stub is given) and puts every register back afterwards.
 - A `PATCH_FUNC` with `orig` can run the function's own lifted body with `guest_orig(orig, ...)`. Arguments you pass
   go to `x0` and up; every other register is the call's own.

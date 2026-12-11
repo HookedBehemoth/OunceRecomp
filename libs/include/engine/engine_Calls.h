@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "engine/engine_CallList.h"
 #include "nn/types.h"
 
@@ -8,7 +9,6 @@
 extern "C" {
 #define ENGINE_CALL(result, name, parameters, ...) result hr_engine_##name parameters;
     ENGINE_FUNCTION_LIST(ENGINE_CALL)
-    ENGINE_VIRTUAL_LIST(ENGINE_CALL)
     ENGINE_SYSTEM_LIST(ENGINE_CALL)
 #undef ENGINE_CALL
 #define ENGINE_SLOT(name) extern void* hr_##name;
@@ -131,9 +131,15 @@ __attribute__((weak)) extern unsigned char pDrawTreeTagValue[];
 #define ENGINE_CALL(result, name, parameters, ...) \
     inline result name parameters { return hr_engine_##name(__VA_ARGS__); }
 ENGINE_FUNCTION_LIST(ENGINE_CALL)
-ENGINE_VIRTUAL_LIST(ENGINE_CALL)
 ENGINE_SYSTEM_LIST(ENGINE_CALL)
 #undef ENGINE_CALL
+
+// Functions of the game not translated yet, called through the boundary (docs/boundary.md)
+GUEST_CALL(sead_persp_proj_inline_a) const void* projection_matrix(void* pProjection);   // (the matrix brought up to date)
+GUEST_CALL(debug_clear_color_bytes) const u8* debug_clear_color(void* pDebug);
+GUEST_CALL(sead_method_tree_call) void sead_method_tree_call(void* pNode);
+GUEST_CALL(gfx_immediate_wait) void gfx_immediate_wait(void* pList);
+GUEST_CALL(heap_alloc_ptr) void* heap_alloc(u64 size, void* pHeap, s32 align);
 
 struct Addresses {
 #define ENGINE_ADDRESS(name) void* name = nullptr;

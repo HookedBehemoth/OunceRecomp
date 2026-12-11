@@ -88,7 +88,7 @@ __attribute__((noinline)) static void call_stack_give(uint64_t top) {
     else hos_region_free(top + CALL_STACK_ROOM - CALL_STACK_SIZE);
 }
 
-/* A typed guest call (GUEST_FN, GUEST_FN_PTR, GUEST_VTABLE; runtime/patch.h), from anywhere on a guest thread: on the
+/* A typed guest call (GUEST_FN, GUEST_FN_PTR; runtime/patch.h), from anywhere on a guest thread: on the
    thread's context, transparent to the lifted caller: the registers the stub set and the others as they were, SP a stack
    of the call's own (or the stub's) and LR 0; afterwards every register (x0-x30, SP, NZCV, V0-V31) as it was, so the
    lifted code keeps its values as SSA values across it */

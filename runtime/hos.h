@@ -29,7 +29,7 @@ extern "C" {
 #define CODE_PTR(f) ((uint64_t)(uintptr_t)(f))   /* (a lifted function, f_<address>, as the game sees it) */
 /* At rows and replaced functions (PATCH_AT, PATCH_FUNC, runtime/patch.h): host functions of plain values; a 16-byte vector
    register ("qN") is a hos_q. They call guest code through the typed
-   calls (GUEST_FN, GUEST_FN_PTR, GUEST_VTABLE, runtime/patch.h), which put every register back as it was */
+   calls (GUEST_FN, GUEST_FN_PTR, runtime/patch.h), which put every register back as it was */
 typedef uint64_t hos_q __attribute__((vector_size(16)));
 #define ARG(n) (c->x[n])
 #define RET(v) (c->x[0] = (uint64_t)(v))

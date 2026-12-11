@@ -124,7 +124,7 @@ pub struct Game {
     pub icon: Option<PathBuf>,
     /// the game's patch files (C), resolved against the folder of game.toml
     pub patches: Vec<PathBuf>,
-    /// the header of the image's names (IMAGE_DATA, IMAGE_FN, GUEST_VTABLE: runtime/patch.h), resolved against the folder
+    /// the header of the image's names (IMAGE_DATA, IMAGE_ALIAS, IMAGE_FN: runtime/patch.h), resolved against the folder
     /// of game.toml; the scan reads it with the sources
     pub image_symbols: Option<PathBuf>,
     /// the boundary's inventory (ounce tool boundary: the GUEST_CALL declarations of libs and hrhost, docs/boundary.md),

@@ -486,7 +486,7 @@ struct FoliageTask {
     // grass_cut_task_notify
     void NotifyCut();
     // The engine's (f_82e39e40): the owner's actor gets the event, or is deleted
-    static void NotifyOwner(void* pOwner);
+    GUEST_CALL(grass_cut_owner_event) static void NotifyOwner(void* pOwner);
 };
 static_assert(NN_OFFSETOF(FoliageTask, flags) == 0x0c);
 static_assert(NN_OFFSETOF(FoliageTask, pOwner) == 0x60);
@@ -1507,8 +1507,8 @@ constexpr u32 FoliageEnvValueKey = 0x1a17bbc8u;
 // The engine's (not ported): the value of an environment value object, the fallback object lookup (the current key
 // and the object of a key), and the game data flag by name hash
 const f32* GetEnvValue(const void* pValue);
-u64 GetCurrentEnvValueKey();
-const void* FindEnvValue(const u64* pKey);
+GUEST_CALL(env_value_key_current) u64 GetCurrentEnvValueKey();
+GUEST_CALL(env_value_find) const void* FindEnvValue(const u64* pKey);
 bool GetGameDataBool(const NamedFlagTable& table, bool* pOut, u32 hash);
 
 // The switch the LOD setting choice reads (the engine's singleton)

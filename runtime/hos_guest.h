@@ -1,6 +1,6 @@
 #pragma once
 /* A call of a lifted game function from host code (runtime/hos_hostcall.c): the registers the caller sets and the
-   callee's results. The typed stubs of runtime/patch.h (GUEST_FN, GUEST_FN_PTR, GUEST_VTABLE) and the bodies of the
+   callee's results. The typed stubs of runtime/patch.h (GUEST_FN, GUEST_FN_PTR) and the bodies of the
    GUEST_CALL declarations (hrhost/guest_call.h, docs/boundary.md) make them. C and C++ */
 #include <stdint.h>
 

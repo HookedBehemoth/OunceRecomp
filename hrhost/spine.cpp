@@ -4,6 +4,7 @@
 #include "agl/agl_JobWork.h"
 #include "hr_host.h"
 #include "spine_calls.h"
+#include "game_functions.h"
 #include "game_scene.h"
 #include "game_vfx.h"
 
@@ -131,7 +132,7 @@ namespace gsys {
 
 bool GetGameDataBool(const NamedFlagTable& table, bool* pOut, u32 hash) {
     u8 out = *pOut ? 1 : 0;
-    const bool found = (engine::game_data_bool(&table, &out, hash) & 1) != 0;
+    const bool found = (hrhost::guest::GetGameDataBool(&table, &out, hash) & 1) != 0;
     *pOut = out != 0;
     return found;
 }
@@ -139,8 +140,5 @@ const f32* GetEnvValue(const void* pValue) {
     return &agl::utl::GetInheritedValue(static_cast<const WmGlobalParam*>(pValue), &WmGlobalParam::foliageValue,
                                         &WmGlobalParam::ownFoliageValue, WmGlobalParamTypeId);
 }
-// DEVIATION(foliage-env-value-key)
-u64 GetCurrentEnvValueKey() { return 0; }   // (the one name is the game's: FindEnvValue)
-const void* FindEnvValue(const u64*) { return engine::wm_global_param(); }
 
 }  // namespace gsys
