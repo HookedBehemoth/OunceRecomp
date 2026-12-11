@@ -282,13 +282,18 @@ struct RenderManager {
     s32 openCommandBuffers = 0;   // +0xd1c
     s32 textureObjectCount = 0;   // +0xd20
     s32 samplerObjectCount = 0;   // +0xd24
-    u32 reservedd28 = 0;
+    s32 vertexBufferCount = 0;    // +0xd28
     s32 bufferObjectCount = 0;    // +0xd2c
     s32 copyBufferCount = 0;      // +0xd30: the buffers a texture is copied into, while they live
+    s32 queryBufferCount = 0;     // +0xd34: the occlusion queries' report buffers
+    s32 indexBufferCount = 0;     // +0xd38
 
     /// The counts of the manager's objects by kind, from openCommandBuffers (ObjectKind_*)
+    static constexpr s32 ObjectKind_VertexBuffer = 3;
     static constexpr s32 ObjectKind_Buffer = 4;
     static constexpr s32 ObjectKind_CopyBuffer = 5;
+    static constexpr s32 ObjectKind_QueryBuffer = 6;
+    static constexpr s32 ObjectKind_IndexBuffer = 7;
     s32& GetObjectCount(s32 kind) { return (&openCommandBuffers)[kind]; }
     /// nvnMemoryPoolInitialize of the builder (the manager counts no pool)
     GUEST_REPLACE(agl_rm_pool_initialize) void InitializePool(void* pPool, const void* pBuilder);
@@ -311,6 +316,8 @@ struct RenderManager {
 };
 static_assert(NN_OFFSETOF(RenderManager, barrierFlags) == 0x9cc);
 static_assert(NN_OFFSETOF(RenderManager, copyBufferCount) == 0xd30);
+static_assert(NN_OFFSETOF(RenderManager, vertexBufferCount) == 0xd28);
+static_assert(NN_OFFSETOF(RenderManager, indexBufferCount) == 0xd38);
 static_assert(NN_OFFSETOF(RenderManager, pDevice) == 0x4b8);
 static_assert(NN_OFFSETOF(RenderManager, programMutex) == 0x4c0);
 static_assert(NN_OFFSETOF(RenderManager, pSlotBlock) == 0x998);

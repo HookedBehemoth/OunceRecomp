@@ -2,6 +2,8 @@
 
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_DrawHolder.h"
+#include "agl/agl_GameLayer.h"
+#include "agl/agl_TextureData.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 
@@ -75,6 +77,34 @@ void ShaderStorageBlock::SetStorage(const GPUMemAddress& address, u32 size) {
     if (m_pLayout != nullptr) m_BufferSize = GetAlignedSize();
     if (m_pMemoryPool != nullptr) MakeBuffer();
     SetCurrentCopy(0);
+}
+
+void UniformBlock::Finalize() {
+    if ((m_LayoutFlags & LayoutFlag_HasBuffer) != 0) {
+        GetRenderManager().FinalizeBuffer(m_Buffer, RenderManager::ObjectKind_Buffer);
+        m_LayoutFlags &= static_cast<u8>(~LayoutFlag_HasBuffer);
+    }
+    m_pCpuAddress = nullptr;
+    m_Size = 0;
+    m_BufferSize = 0;
+    if ((m_LayoutFlags & LayoutFlag_OwnsLayout) != 0) {
+        // (the members' table is given back with the size of one member, as the game sizes it)
+        const UniformBlockMember* pMembers = m_pLayout->pMembers;
+        if (pMembers != nullptr) {
+            DeleteObject(const_cast<UniformBlockMember*>(pMembers), sizeof(UniformBlockMember));
+            if (m_pLayout != nullptr) DeleteObject(const_cast<UniformBlockLayout*>(m_pLayout), sizeof(UniformBlockLayout));
+        } else {
+            DeleteObject(const_cast<UniformBlockLayout*>(m_pLayout), sizeof(UniformBlockLayout));
+        }
+        m_LayoutFlags &= static_cast<u8>(~LayoutFlag_OwnsLayout);
+    }
+    m_pLayout = nullptr;
+    if ((m_LayoutFlags & LayoutFlag_OwnsMemory) != 0) {
+        // (the place +0x20..+0x40 is a GPUMemAddress: its block ended and given back, its offset, pool and block
+        // cleared, as gpu_memory_release does it inlined)
+        if (m_pMemoryPool != nullptr) ReleaseGpuMemory(&m_MemoryPoolOffset);
+        m_LayoutFlags &= static_cast<u8>(~LayoutFlag_OwnsMemory);
+    }
 }
 
 void UniformBlock::MakeBuffer() {

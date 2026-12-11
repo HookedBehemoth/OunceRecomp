@@ -186,8 +186,8 @@ void* AllocHeapMemory(void* pHeap, u64 size, s32 alignment);
 void* GetThreadHeap();
 }  // namespace detail
 
-/// Gives the block memory for `copies` copies (ubo_object_block_alloc, not ported)
-bool AllocGPUMemBlock(GPUMemBlockBase& block, const GPUMemBlockDesc& desc, s32 copies);
+/// Gives the block memory for `copies` copies of the request's size (the memory it had given back first)
+GUEST_CALL(ubo_object_block_alloc) bool AllocGPUMemBlock(GPUMemBlockBase& block, const GPUMemBlockDesc& desc, s32 copies);
 /// Gives the block's memory back (gfx_memory_pool_finalize_b), and ends a block of the game's (agl_memory_pool_destruct)
 GUEST_CALL(gfx_memory_pool_finalize_b) void FreeGPUMemBlock(GPUMemBlockBase& block);
 /// AllocGPUMemBlock, then the block takes the request's kind (ubo_object_block_alloc_b)

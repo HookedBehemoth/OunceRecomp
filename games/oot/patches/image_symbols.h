@@ -235,6 +235,12 @@ IMAGE_ALIAS(0x836cf230, engine::pGpuTimesItemDraw);   /* perf_item_draw: the "Pe
 IMAGE_ALIAS(0x836cfac0, engine::pEmptyItemMethod);
 IMAGE_ALIAS(0x84c85aa0, engine::pMovieRendererVtable);
 IMAGE_ALIAS(0x84baa038, engine::pGpuMemBlockVtable);    /* an empty layer item method, which the item's delegate skips */
+IMAGE_ALIAS(0x84c21b78, engine::pVertexBufferVirtuals);  /* agl_vertex_buffer_destruct's table */
+IMAGE_ALIAS(0x84c21b98, engine::pIndexStreamVirtuals);   /* agl_index_stream_destruct's table */
+IMAGE_ALIAS(0x84c22b88, engine::pOcclusionQueryVirtuals); /* agl_occlusion_query_destruct's table */
+IMAGE_ALIAS(0x84c229a8, engine::pGpuTimestampSetVirtuals); /* agl_gpu_timestamp_set_destruct's table */
+IMAGE_ALIAS(0x84c1af40, engine::pGpuTimestampMemoryVirtuals); /* its memory block's (0x84c1af30 + 0x10) */
+IMAGE_ALIAS(0x83dae026, engine::pDynamicUniformBlockName); /* "agl::detail::DynamicUniformBlock" (agl_dynamic_ubo_buffer_init) */
 IMAGE_ALIAS(0x84c201c0, engine::pUniformBlockVirtuals); /* vt_uniform_block (GOT slot 0x84cb56f0 + 0x10): the blocks tera_scene_init makes */
 IMAGE_ALIAS(0x84b4a8f8, engine::pFrustumVirtuals);       /* sead::Frustum's (GOT slot 0x84ca49f8 + 0x10): the cameras ubo_view_env_blocks_create makes */
 IMAGE_ALIAS(0x84c29820, engine::pEnvWriteDummyVirtuals); /* sead::DummyDelegate1's, an environment block's empty write delegate (ubo_view_env_blocks_create) */

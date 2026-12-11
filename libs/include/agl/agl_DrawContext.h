@@ -220,6 +220,7 @@ struct UniformBlockLayout {
     u16 memberCapacity = 0;   // +0x08
     u16 memberCount = 0;      // +0x0a
 };
+static_assert(sizeof(UniformBlockLayout) == 0x10);
 
 /// The engine's uniform block, or one of libs (its C++ table: an engine block holds the game's, GUEST_CLASS)
 class GUEST_CLASS(vt_uniform_block) UniformBlock {
@@ -297,6 +298,9 @@ public:
     }
     /// Allocates the copies, each of the elements, from the heap's GPU memory (agl_UniformBlockAlloc.cpp)
     void AllocateMemory(sead::Heap* pHeap, s32 copies, s32 elements);
+    /// The block's end: its NVN buffer finalized, the layout and the memory it owns given back, the CPU address, the
+    /// sizes and the layout cleared (agl_UniformBlockAlloc.cpp)
+    GUEST_REPLACE(ubo_object_finalize) void Finalize();
 
     /// The engine's block made in place, as its inlined constructor makes it: the game's table of virtual functions
     /// and its fields (the NVN buffer +0x50 left as it was), for a block of the game's that libs makes

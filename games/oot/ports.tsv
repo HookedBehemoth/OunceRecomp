@@ -667,6 +667,7 @@ address	label	how	symbol	file
 8093b8b0	texture_sampler_init	citation+replace	agl::TextureSamplerData::Initialize	libs/include/agl/agl_TextureSampling.h
 8093d130	gpu_storage_cpu_flush	replace	agl::TextureData::FlushCpuCache	libs/include/agl/agl_DynamicTextureAllocator.h
 8093d2e0	gfx_buffer_finalize	citation+replace	nn::gfx::Buffer::Finalize	libs/include/nn/gfx/gfx_Buffer.h
+8093f200	agl_occlusion_query_delete	replace	agl::OcclusionQuery::DestructAndDelete	libs/include/agl/agl_OcclusionQuery.h
 80941b40	texheap_mover_destruct	citation	agl::ConstructHeapMover	libs/include/agl/agl_TextureData.h
 80946670	model_variant_flag_set_all	citation	gsys::SetModelVariantFlagAll	libs/include/gsys/gsys_ModelComponent.h
 80947090	pass_ao_bilateral	citation	gsys::DrawSsOcclusion	libs/include/gsys/gsys_ScreenSpaceOcclusion.h
@@ -722,6 +723,7 @@ address	label	how	symbol	file
 809f1e10	tera_normalmap_resource_draw	replace	tera::NormalMapResource::Draw	libs/include/tera/tera_NormalMap.h
 809f1e80	tera_normalmap_draw	citation	tera::DrawNormalMap	libs/include/tera/tera_NormalMap.h
 809f2f10	tera_targets_end	replace	tera::DrawGlobals::EndTargets	libs/include/tera/tera_GroundDraw.h
+80a30a00	ubo_object_finalize	replace	agl::UniformBlock::Finalize	libs/include/agl/agl_DrawContext.h
 80a33ad0	tera_scene_view_refresh	citation+replace	tera::Scene::ViewRefresh	libs/include/tera/tera_Node.h
 80a38800	tera_scene_init	replace	tera::Scene::Init	libs/include/tera/tera_Node.h
 80a3bbd0	tera_view_update	hook	tera::DrawView::UpdateIfAllGround	libs/include/tera/tera_Height.h
@@ -746,6 +748,7 @@ address	label	how	symbol	file
 80c320f0	-	citation	gsys::LightResource::GetRendererSize	libs/src/gsys/gsys_VfxLightRenderer.cpp
 80c32140	-	citation	nn::vfx::Renderer::Init	libs/include/nn/vfx/vfx_Renderer.h
 80c35060	-	citation	gsys::BakeFileHandle::Release	libs/include/gsys/gsys_BakeStream.h
+80c4acc0	agl_dynamic_ubo_buffer_init	replace	agl::DynamicUniformBlock::Init	libs/include/agl/agl_UniformRing.h
 80c4d6e0	agl_ssb_set_storage	replace	agl::ShaderStorageBlock::SetStorage	libs/include/agl/agl_DrawContext.h
 80c4df00	agl_span_invalidate	replace	agl::GPUMemAddress::InvalidateCpuCache	libs/include/agl/agl_GPUMemBlock.h
 80c4df80	list_end_commands	citation+replace	agl::lyr::LayerList::EndRecordedCommands	libs/include/agl/agl_LayerList.h
@@ -1361,6 +1364,9 @@ address	label	how	symbol	file
 83540a00	-	citation	agl::ShaderProgram::SetUniformBool	libs/include/agl/agl_Draw.h
 83540bb0	-	citation	agl::env::CubeTargetRef::Reduce	libs/src/agl/agl_CubeTarget.cpp
 8354c710	-	citation	agl::OutputObject::Draw	libs/include/agl/agl_OutputObject.h
+835517e0	agl_vertex_buffer_destruct	replace	agl::VertexBuffer::Destruct	libs/include/agl/agl_Draw.h
+835518e0	agl_index_stream_destruct	replace	agl::IndexStream::Destruct	libs/include/agl/agl_Draw.h
+83551960	agl_index_stream_delete	replace	agl::IndexStream::DestructAndDelete	libs/include/agl/agl_Draw.h
 83556710	-	citation	agl::env::DrawCubeFace	libs/src/agl/agl_CubeTarget.cpp
 83558c80	texture_mip_level_draw_2d_array	citation	agl::record::DrawLayerLevel	libs/src/agl/agl_TextureLevels.cpp
 83558d70	texture_mip_level_draw_3d	citation	agl::record::DrawLayerLevel	libs/src/agl/agl_TextureLevels.cpp
@@ -1369,11 +1375,13 @@ address	label	how	symbol	file
 83559770	-	citation	agl::record::DrawGammaTexture	libs/include/agl/agl_TextureDraw.h
 83559ab0	-	citation	agl::record::FillColor	libs/include/agl/agl_TextureDraw.h
 83559c60	-	citation	agl::record::DrawSource	libs/src/agl/agl_CompressedCopy.cpp
+83565190	agl_gpu_timestamp_set_destruct	replace	gsys::GpuTimestampSet::Destruct	libs/include/gsys/gsys_DynamicResolution.h
 83567f70	-	citation	gsys::SunShadowTarget::ReleaseDepth	libs/include/gsys/gsys_SunShadow.h
 83568010	pass_shadow_reduce_depth	citation	gsys::SunShadowTarget::DrawReduced	libs/include/gsys/gsys_SunShadow.h
 83569a60	-	citation	gsys::PrepassDraw::SetStatic	libs/src/gsys/gsys_ShadowPrepassDraw.cpp
 83569da0	-	citation	gsys::PrepassDraw::Blur	libs/src/gsys/gsys_ShadowPrepassDraw.cpp
 8356a160	-	citation	gsys::PrepassDraw::DrawHalf	libs/src/gsys/gsys_ShadowPrepassDraw.cpp
+8356c550	agl_occlusion_query_destruct	replace	agl::OcclusionQuery::Destruct	libs/include/agl/agl_OcclusionQuery.h
 83572370	-	citation	gsys::ViewWorkEndD8::Update	libs/include/gsys/gsys_RenderPipeline.h
 83572bb0	debug_object_draw_b	citation	gsys::ViewWorkEndD8::DrawColor	libs/include/gsys/gsys_RenderPipeline.h
 83572be0	pass_shadow_copy	citation	gsys::ViewWorkEndD8::DrawColor	libs/include/gsys/gsys_RenderPipeline.h

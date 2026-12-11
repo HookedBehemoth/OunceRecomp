@@ -56,6 +56,14 @@ public:
     static void DrawBox(DrawHolder& holder);
 
     nn::gfx::NativeBuffer reportBuffer{};  // +0x50: the reports (32 bytes a slot)
+
+    /// What the base class's deleting destructor gives back
+    static constexpr u64 AllocationSize = 0x98;
+    /// The base class's destructor body: its table; the slot flags and the report memory given back where it owns
+    /// them, the report buffer finalized where it is made
+    GUEST_REPLACE(agl_occlusion_query_destruct) void Destruct();
+    /// Its deleting destructor: the same (the memory's release inlined), and the object given back
+    GUEST_REPLACE(agl_occlusion_query_delete) void DestructAndDelete();
 };
 static_assert(sizeof(OcclusionQuery) == 0x80);
 

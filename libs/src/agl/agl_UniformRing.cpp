@@ -1,4 +1,5 @@
 #include "agl/agl_UniformRing.h"
+#include "sead/sead_Heap.h"
 
 #include <cstring>
 
@@ -99,6 +100,24 @@ void UniformBlock::PlaceInRing(const GPUMemAddress& address, u32 size) {
     m_pCpuAddress = GetElementAddress(0, 0);
 
     detail::FlushCpuCache(pPool, m_MemoryPoolOffset, m_Size);
+}
+
+void DynamicUniformBlock::Init(sead::Heap* pHeap) {
+    GPUMemBlockDesc desc;
+    desc.size = Size;
+    desc.pHeap = pHeap;
+    desc.alignment = Alignment;
+    desc.kind = MemoryKind;
+    desc.pName = engine::pDynamicUniformBlockName;
+    // (the thread's heap asked again when the memory failed, its answer unused, as the game's check does)
+    if (!AllocGPUMemBlock(memory, desc, 1) && pHeap == nullptr) sead::GetCurrentHeap();
+    memory.SetKind(static_cast<u16>(MemoryKind));
+    detail::MemoryPool* pPool = memory.GetMemoryPool();
+    alignas(8) u8 builder[0x100] = {};
+    nn::gfx::GetResourceBackend().BufferBuilderFill(builder, GetGraphicsDevice().pNvnDevice, pPool,
+                                                    static_cast<s64>(memory.GetMemoryPoolOffset()), memory.GetSize());
+    GetRenderManager().InitializeBuffer(&buffer, builder, RenderManager::ObjectKind_Buffer);
+    address = nn::gfx::Buffer::GetAddress(&buffer);
 }
 
 }  // namespace agl

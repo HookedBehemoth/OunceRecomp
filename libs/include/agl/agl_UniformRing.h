@@ -3,6 +3,7 @@
 #include "engine/engine_Boundary.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_GPUMemBlock.h"
+#include "nn/gfx/gfx_Buffer.h"
 
 namespace agl {
 
@@ -46,5 +47,23 @@ static_assert(NN_OFFSETOF(UniformRing, offset) == 0x6c);
 
 /// The game's
 UniformRing& GetUniformRing();
+
+/// agl::detail::DynamicUniformBlock: 64 KB of GPU memory for the passes' uniforms, and the NVN buffer over it
+struct DynamicUniformBlock {
+    static constexpr u64 Size = 0x10000;
+    static constexpr u32 Alignment = 0x100;
+    static constexpr u32 MemoryKind = 2;
+
+    void* pVirtuals = nullptr;
+    GPUMemBlockBase memory;             // +0x08
+    nn::gfx::NativeBuffer buffer{};     // +0x48
+    u64 address = 0;                    // +0x78: the buffer's GPU address
+
+    /// Its memory from the heap (null: the thread's), and the buffer over it (counted as the render manager's)
+    GUEST_REPLACE(agl_dynamic_ubo_buffer_init) void Init(sead::Heap* pHeap);
+};
+static_assert(NN_OFFSETOF(DynamicUniformBlock, memory) == 0x08);
+static_assert(NN_OFFSETOF(DynamicUniformBlock, buffer) == 0x48);
+static_assert(NN_OFFSETOF(DynamicUniformBlock, address) == 0x78);
 
 }  // namespace agl

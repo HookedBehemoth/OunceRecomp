@@ -32,6 +32,9 @@ struct OcclusionQueryReports {
     const detail::MemoryPool* pMemory = nullptr;     // +0x40
     const GPUMemBlockBase* pReportMemory = nullptr;  // +0x48: gsys::QueryPool::reportMemory
 
+    static constexpr u8 State_BufferLive = 1u << 0;   // the report buffer (+0x50) is made
+    static constexpr u8 State_OwnsMemory = 1u << 1;   // the slot flags and the report memory are its own
+
     /// A slot's flags, the first slot's when there is no such slot
     u8& GetSlotFlags(u32 slot) { return pSlotFlags[slot < flagCount ? slot : 0]; }
 };

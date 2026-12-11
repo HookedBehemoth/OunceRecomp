@@ -2,6 +2,7 @@
 
 #include "agl/agl_GPUMemBlock.h"
 #include "engine/engine_Boundary.h"
+#include "nn/gfx/gfx_Buffer.h"
 #include "nn/types.h"
 
 namespace agl::lyr {
@@ -104,13 +105,20 @@ struct GpuTimestampSet {
     GpuTimestampArray top;     // +0x00
     GpuTimestampArray start;   // +0x18
     GpuTimestampArray end;     // +0x30
-    u8 reserved48[0xc0 - 0x48] = {};
+    u8 reserved48[8] = {};
+    agl::GPUMemBlockBase memory;        // +0x50: the reports' GPU memory
+    nn::gfx::NativeBuffer buffer{};     // +0x90: over it
     u32 reported = 0;          // +0xc0: Reported_*
     u8 reservedc4[4] = {};
 
     /// The reports of one index zeroed (f_80c4fc60)
     void Clear(u32 index);
+    /// The destructor's body: its table (top's first word), the three arrays' reports freed, the buffer finalized
+    /// (not counted) and the memory block ended
+    GUEST_REPLACE(agl_gpu_timestamp_set_destruct) void Destruct();
 };
+static_assert(NN_OFFSETOF(GpuTimestampSet, memory) == 0x50);
+static_assert(NN_OFFSETOF(GpuTimestampSet, buffer) == 0x90);
 static_assert(NN_OFFSETOF(GpuTimestampSet, reported) == 0xc0);
 static_assert(sizeof(GpuTimestampSet) == 200);
 

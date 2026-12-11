@@ -200,6 +200,7 @@ nn_sources = files(
     'src/agl/agl_TextureRetry.cpp',
     'src/agl/agl_TextureRollback.cpp',
     'src/agl/agl_UniformBlockAlloc.cpp',
+    'src/agl/agl_VertexBuffer.cpp',
     'src/gsys/gsys_ModelInstanceInit.cpp',
     'src/gsys/gsys_ActorInfoParam.cpp',
     'src/gsys/gsys_ActorInfoTable.cpp',

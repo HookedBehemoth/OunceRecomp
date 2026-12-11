@@ -1,4 +1,7 @@
 #include "agl/agl_OcclusionQuery.h"
+#include "agl/agl_GameLayer.h"
+#include "agl/agl_TextureData.h"
+#include "sead/sead_Heap.h"
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
@@ -250,6 +253,23 @@ void OcclusionQueryContext::ShowQueries(DrawHolder& holder, const OcclusionDepth
     record::Initialize(defaults);
     ApplyQueryState(holder, kFirstTarget, defaults.colorMask | nn::gfx::ChannelMask_Rgba);
     pQuerySet->Draw(holder, view.index, false);
+}
+
+void OcclusionQuery::Destruct() {
+    *reinterpret_cast<const void**>(this) = engine::pOcclusionQueryVirtuals;
+    if ((state & State_OwnsMemory) != 0) {
+        if (pSlotFlags != nullptr) sead::DeleteArray(pSlotFlags);
+        // (+0x30..+0x50 is a GPUMemAddress: its block ended and given back, its offset, pool and block cleared)
+        ReleaseGpuMemory(&reportOffset);
+    }
+    if ((state & State_BufferLive) != 0) {
+        GetRenderManager().FinalizeBuffer(&reportBuffer, RenderManager::ObjectKind_QueryBuffer);
+    }
+}
+
+void OcclusionQuery::DestructAndDelete() {
+    Destruct();
+    DeleteObject(this, AllocationSize);
 }
 
 }  // namespace agl

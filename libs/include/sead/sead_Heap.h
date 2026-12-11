@@ -88,5 +88,7 @@ private:
 GUEST_CALL(heap_aligned_alloc) void* AlignedAlloc(s64 alignment, usize size);
 /// The game's operator delete[]: the block back to the heap that holds it
 GUEST_CALL(heap_operator_delete_array) void DeleteArray(void* pMemory);
+/// The heap's free of the memory; a null heap: the heap that holds it, searched as operator delete searches
+GUEST_CALL(heap_free_found) void FreeOnHeap(void* pMemory, Heap* pHeap);
 
 }  // namespace sead

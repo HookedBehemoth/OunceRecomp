@@ -117,6 +117,12 @@ __attribute__((weak)) extern unsigned char pGpuMemBlockVtable[];     // agl's GP
 __attribute__((weak)) extern const unsigned char pUniformBlockVirtuals[];   // agl::UniformBlock's, its address point
 __attribute__((weak)) extern const unsigned char pFrustumVirtuals[];        // sead::Frustum's, its address point
 __attribute__((weak)) extern const unsigned char pEnvWriteDummyVirtuals[];  // the empty delegate an environment block starts with
+__attribute__((weak)) extern const unsigned char pVertexBufferVirtuals[];   // agl::VertexBuffer's
+__attribute__((weak)) extern const unsigned char pIndexStreamVirtuals[];    // agl::IndexStream's
+__attribute__((weak)) extern const unsigned char pOcclusionQueryVirtuals[]; // agl's occlusion query's (the base class's)
+__attribute__((weak)) extern const unsigned char pGpuTimestampSetVirtuals[];      // agl::perf's 200-byte report set's
+__attribute__((weak)) extern const unsigned char pGpuTimestampMemoryVirtuals[];   // its GPU memory block's (+0x50)
+__attribute__((weak)) extern const char pDynamicUniformBlockName[];         // "agl::detail::DynamicUniformBlock"
 __attribute__((weak)) extern const char pTeraSceneHeapName[];               // "tera::Scene"
 __attribute__((weak)) extern unsigned char pDebugMemberShapeDraw[];
 __attribute__((weak)) extern unsigned char pMemberShapeDraw[];

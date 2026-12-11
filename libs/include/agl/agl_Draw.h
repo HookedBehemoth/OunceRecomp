@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_GPUMemBlock.h"
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/types.h"
@@ -580,13 +581,32 @@ static_assert(NN_OFFSETOF(SystemPrograms, ppPrograms) == 0x10);
 // Binds a registered texture and sampler at a program location; nothing with an id of -1 (agl_TextureBind.cpp)
 void BindTexture(JobHolder& holder, s32 location, const s32* pTextureId, const s16* pSamplerId);
 
-// A vertex array's buffer, as a draw binds it
+// A vertex array's buffer (agl::VertexBuffer), as a draw binds it
 struct VertexBuffer {
-    u64 unk00 = 0;
-    nn::gfx::NativeBuffer buffer{};           // +0x08
-    u8 unk38[0x120 - 0x08 - sizeof(nn::gfx::NativeBuffer)] = {};
+    /// A vertex element: its format, its offset in a vertex, whether it is used
+    struct Element {
+        u32 format = 1;
+        u32 offset = 0;
+        u8 enabled = 0;
+        u8 instanced = 0;
+        u8 reserved0a[2] = {};
+    };
+    static constexpr s32 ElementCount = 16;
+
+    const void* pVirtuals = nullptr;          // +0x00
+    nn::gfx::NativeBuffer buffer{};           // +0x08: over the memory, while it has memory
+    Element elements[ElementCount] = {};      // +0x38
+    GPUMemAddress memory;                     // +0xf8: where the vertices lie (no pool: none)
+    u64 unk118 = 0;                           // +0x118
     s32 size = 0;                             // +0x120
+
+    /// The destructor's body: its table; with memory, the buffer finalized, the elements unused and the memory's
+    /// place cleared (agl_VertexBuffer.cpp)
+    GUEST_REPLACE(agl_vertex_buffer_destruct) void Destruct();
 };
+static_assert(sizeof(VertexBuffer::Element) == 0x0c);
+static_assert(NN_OFFSETOF(VertexBuffer, elements) == 0x38);
+static_assert(NN_OFFSETOF(VertexBuffer, memory) == 0xf8);
 static_assert(NN_OFFSETOF(VertexBuffer, size) == 0x120);
 
 // A vertex array (0x1e0 bytes): +0x108 the buffer count, +0x110 the buffers, +0x11c / +0x160 the attribute and
@@ -622,15 +642,23 @@ struct IndexMesh {
 };
 static_assert(NN_OFFSETOF(IndexMesh, indexCount) == 0x0c);
 
-// An index buffer and its draw (0x68 bytes): the primitive shapes' meshes
+// An index buffer and its draw (agl::IndexStream, 0x68 bytes): the primitive shapes' meshes
 struct IndexStream {
-    u8 unk00[8] = {};
+    static constexpr u64 AllocationSize = 0x68;
+
+    const void* pVirtuals = nullptr;          // +0x00
     u32 indexType = 0;                        // +0x08
     u32 primitive = 0;                        // +0x0c
-    u8 unk10[0x30 - 0x10] = {};
+    GPUMemAddress memory;                     // +0x10: where the indices lie (no pool: none)
     u32 indexCount = 0;                       // +0x30 (0: nothing to draw)
     u32 unk34 = 0;
-    nn::gfx::NativeBuffer buffer{};           // +0x38: the index buffer
+    nn::gfx::NativeBuffer buffer{};           // +0x38: the index buffer, while it has memory
+
+    /// The destructor's body: its table; with memory, the buffer finalized and the memory's place and the count
+    /// cleared (agl_VertexBuffer.cpp)
+    GUEST_REPLACE(agl_index_stream_destruct) void Destruct();
+    /// The deleting destructor: its table; with memory, the buffer finalized; the object given back
+    GUEST_REPLACE(agl_index_stream_delete) void DestructAndDelete();
 
     // The engine's (inlined there: the buffer's address and DrawElements / DrawElementsInstanced)
     void Draw(JobHolder& holder) const;
@@ -638,6 +666,7 @@ struct IndexStream {
     // The engine's (f_809f0900)
     void DrawInstances(JobHolder& holder, u32 firstInstance, u32 instanceCount) const;
 };
+static_assert(NN_OFFSETOF(IndexStream, memory) == 0x10);
 static_assert(NN_OFFSETOF(IndexStream, indexCount) == 0x30);
 static_assert(NN_OFFSETOF(IndexStream, buffer) == 0x38);
 static_assert(sizeof(IndexStream) == 0x68);

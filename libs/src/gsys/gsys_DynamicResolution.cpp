@@ -12,6 +12,7 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_MemoryPool.h"
+#include "sead/sead_Heap.h"
 
 namespace gsys {
 
@@ -121,6 +122,20 @@ void GpuTimestampReport::Clear() const {
     u64* pData = reinterpret_cast<u64*>(memory.offset + GetCpuBase());
     pData[0] = 0;
     pData[1] = 0;
+}
+
+void GpuTimestampSet::Destruct() {
+    *reinterpret_cast<const void**>(this) = engine::pGpuTimestampSetVirtuals;
+    GpuTimestampArray* const arrays[] = {&top, &start, &end};
+    for (GpuTimestampArray* pArray : arrays) {
+        if (pArray->pReports == nullptr) continue;
+        sead::FreeOnHeap(pArray->pReports, nullptr);
+        pArray->pReports = nullptr;
+        pArray->count = 0;
+    }
+    nn::gfx::Buffer::Finalize(&buffer);
+    *reinterpret_cast<const void**>(&memory) = engine::pGpuTimestampMemoryVirtuals;
+    agl::DestroyGPUMemBlock(memory);
 }
 
 void GpuTimestampSet::Clear(u32 index) {
