@@ -2433,7 +2433,7 @@
     }
    ]
   },
-  "observed_method": "drawlog lines of work/oot/runs/blocks_{sage,kokiri}/log.txt, present 1500 (continuation lines 'drawlog+' joined per thread); tex[s<stage> type <shader type>] c2+<off>: location = (off-0x20)/8, mapped to the sampler name through the program's reflection (work/graphics/manifest/reflect/*.json, matched on the vertex/fragment code hashes). nvn_format/nvn_target are NVNformat/NVNtextureTarget; sampler min/mag/wrap/compare are NVN enums (min 5 = LINEAR_MIPMAP_LINEAR, 3 = LINEAR_MIPMAP_NEAREST, 1 = LINEAR, 0 = NEAREST; wrap 1 REPEAT, 5 CLAMP_TO_BORDER, 7 CLAMP_TO_EDGE; compare 'mode/func': 1/4 = COMPARE_R_TO_TEXTURE, LEQUAL). shader_type: 2 2D, 3 2D array, 4 3D, 5 cube. written: the bridge's write bits (A attachment, C copy, T CPU texel upload, S asset store, never = no write the bridge saw: compute/storage writes are not tracked). texture: the bridge's asset entry name (ambiguous when several assets share the image). Script: work/handover/tools/systex_obs.py.",
+  "observed_method": "drawlog lines of work/oot/runs/blocks_{sage,kokiri}/log.txt, present 1500 (continuation lines 'drawlog+' joined per thread); tex[s<stage> type <shader type>] c2+<off>: location = (off-0x20)/8, mapped to the sampler name through the program's reflection (work/graphics/manifest/reflect/*.json, matched on the vertex/fragment code hashes). nvn_format/nvn_target are NVNformat/NVNtextureTarget; sampler min/mag/wrap/compare are NVN enums (min 5 = LINEAR_MIPMAP_LINEAR, 3 = LINEAR_MIPMAP_NEAREST, 1 = LINEAR, 0 = NEAREST; wrap 1 REPEAT, 5 CLAMP_TO_BORDER, 7 CLAMP_TO_EDGE; compare 'mode/func': 1/4 = COMPARE_R_TO_TEXTURE, LEQUAL). shader_type: 2 2D, 3 2D array, 4 3D, 5 cube. written: the bridge's write bits (A attachment, C copy, T CPU texel upload, S asset store, never = no write the bridge saw: compute/storage writes are not tracked). texture: the bridge's asset entry name (ambiguous when several assets share the image). Script: work/archive/handover-2026-11/tools/systex_obs.py.",
   "observed_kokiri": {
    "gsys_color_buffer": [
     {
@@ -3372,7 +3372,7 @@
    "c2+0x28": "bloom"
   },
   "formula": "c=clamp(M*(scene,1),0,10000); x=(c+bloom^p)*k; out=saturate(x(2.51x+0.03)/(x(2.43x+0.59)+0.14)); a=scene.a",
-  "pin": "M = white_balance(palette WhiteBalanceTemperature, WhiteBalanceTint) (C; work/handover/tools/wb_game.py), bloom black, p = 1, k = 1 (C)",
+  "pin": "M = white_balance(palette WhiteBalanceTemperature, WhiteBalanceTint) (C; work/archive/handover-2026-11/tools/wb_game.py), bloom black, p = 1, k = 1 (C)",
   "present": "plain copy (FS 8a0f095aef5b62f2) into NVN format 43 window (sRGB, I)",
   "captured": {
    "source": "debug.blockdump=1500 (bridge commit 8c13f19c): work/oot/runs/blocks_sage and blocks_kokiri",
@@ -4944,7 +4944,7 @@
    "cascade0": "orthographic: tight light-space AABB of the 8 slice corners -> [-1,1], z scale negative (towards the light = -1); no texel snap",
    "cascade1_2": "LiSPSM along light y: n = (zn + sqrt(zn zf))/sinG; C = (eye_ls.x, ymin - n, z of the min-y corner); W = frustum(w = y - C.y, depth (f+n)/(f-n), -2fn/(f-n), f = n + (ymax - ymin)); then fit each of x,y,z of W p / w to [+1,-1] (negative scales)",
    "depth_clamp": "needed (z fit tight to the slice); I",
-   "reference": "work/handover/tools/shadow_cascade_fit.py",
+   "reference": "work/archive/handover-2026-11/tools/shadow_cascade_fit.py",
    "conf": "C (both scenes, all cascades; max err 2e-5 / 1e-3 / 8e-3 on ~250 translations)"
   },
   "ssao": {

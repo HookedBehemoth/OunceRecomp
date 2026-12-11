@@ -4,9 +4,7 @@ work/venv/bin/python -I tools/dump/terrain_mesh.py <run> <prog> <index addr> <ve
     e.g. terrain_mesh_kokiri c03eaa16b910a708 0x15e797640 0x15e27b740 32
 """
 import sys, os, numpy as np
-HERE = os.path.dirname(os.path.abspath(__file__))
-# (bd.py, the capture reader, stays with the captures' tools in work/handover/tools)
-sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, '..', '..', 'work', 'handover', 'tools'))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 def grid_vertices(N, band=6):
     """(x, z) in 0..N, in the game's order: column bands (the first 7 columns, then 6 more each), each band row-major."""
@@ -42,7 +40,7 @@ def hiatus(axis, N=32):
     return v, ix
 
 if __name__ == '__main__':
-    from bd import load, data
+    from blockdump import load, data
     run, prog, ia, va, N = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5])
     rows, B = load(run)
     rec = {(r['type'], r['addr']): r for r in rows if r['prog'] == prog and r['type'] in ('I', 'V')}

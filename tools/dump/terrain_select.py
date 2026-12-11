@@ -2,9 +2,8 @@
 # Lists the tiles only one side has, then every modelled tile with its clip-space extent (cap = captured, xtr = not drawn).
 import sys, os, struct, collections, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
-# (bd.py, the capture reader, stays with the captures' tools in work/handover/tools)
-sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, '..', '..', 'work', 'handover', 'tools'))
-from bd import load, data
+sys.path.insert(0, HERE)
+from blockdump import load, data
 import tera
 run, tscb = sys.argv[1], sys.argv[2]
 rows, B = load(run)
