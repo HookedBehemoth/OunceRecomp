@@ -150,7 +150,11 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 # field turf cuts nothing. The scenario asserts the break was made and drawn, then teleports Link to hyrule_field's
 # spot on the bridge: the pictures are compared there (the wheat at the cut differs from run to run), from 1680:
 # its last ZL is about present 1340 (1490 after a slower load) and the camera settles about 150 presents later. The
-# scenario ends about present 2200; alone, as hyrule_field
+# scenario ends about present 2200; alone, as hyrule_field. flicker_from, flicker_presents: the swings are checked for
+# single-present glitches, from 1050 to 1279 (the first swing's cut about 12 presents after its press, at 1099 to 1120,
+# about 150 later after a slower load; the teleport to the bridge, whose camera moves jump, about 205 after the press).
+# The first dispatch of the grass-cut variant, skipped while the renderer made its variant, left that frame's foliage
+# draw list empty: the whole field's foliage vanished for one present
 [tests.hyrule_field_grass_cut]
 alone = true
 seconds = 50
@@ -159,7 +163,7 @@ smoke_last = 2160
 smoke_window = 240
 scenario = "hyrule_field_grass_cut.txt"
 saves = "{golden}/../sword_slash/user"
-set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "flicker_from=1050", "flicker_presents=230"]
 
 # Effects of the resident effect file (Effect/static) made by name at Link, a set for each kind of renderer and module
 # that no other test runs (docs/ports.md#coverage): the second kind of stripe, radial blur, the volume renderer,
