@@ -25,6 +25,11 @@ binds they share by a block's name.
 
 [gsys_FoliageParam.h](../include/gsys/gsys_FoliageParam.h): the parameter objects of the files and their packed records.
 
+[gsys_FoliageTaskBlock.cpp](../src/gsys/gsys_FoliageTaskBlock.cpp): the blocks the load makes: the unit records' task blocks
+(`FoliageUnitRecord::CreateTaskBlocks`, `Fill` from a placement file), the grids' (`FoliageGridRecord::Fill`,
+`CreateBlocks`), the draw lists' indirect arguments (`FoliageCounterList::InitArguments`), the mesh placements'
+results (`FoliageMeshPlacement::Create`) and the gather lists' counters (`InitGatherCounters`).
+
 ## What runs in a frame
 
 1. `cull_frame_begin` (game) steps the state and calls `UpdateCtxBlocks` for each view.
@@ -62,7 +67,8 @@ binds they share by a block's name.
 | `vegetation_default4leaf_params` 0x80cb4c40, `vegetation_default8leaf_params` 0x80cb4350, f_80cb0340 (stone), f_80cb0c40 (turf), f_80cadc10 | packers of the other parameter lists |
 | `vegetation_res_lists_load` (about 0x82c2cc88) | the impostor part of the node pool |
 | `vegetation_ctx_update`'s callers, `cull_frame_begin` 0x805879e0, `cull_pass_calls_a` 0x80290f20 | the frame's order |
-| `foliage_placement_file_load` 0x80388c00, `foliage_grid_block_fill` 0x80c63e70 | grid files |
+| `foliage_placement_file_load` 0x80388c00, `foliage_unit_placement_file_load` 0x80c63b80 | the placement files' loads |
+| `cull_scene_blocks_init` 0x80c62260 | the scene's load: the files read into the blocks below, the impostor and lie states |
 
 ## Open questions
 

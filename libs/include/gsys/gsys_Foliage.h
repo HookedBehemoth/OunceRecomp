@@ -47,6 +47,10 @@ struct FoliageParamIdMap {
     const FoliageParamIdSlot* FindSlot(u32 key) const;
     s32 Find(u32 key) const;
     s32 LookupByPath(const char* pPath) const;
+    // The engine's lookups of a parameter's id by its name (below 0: none), in the shoot branches' map and the shoot
+    // leaves'
+    GUEST_CALL(vegetation_shootbranch_id_lookup) s32 FindShootBranchId(const char* pName) const;
+    GUEST_CALL(vegetation_shootleaf_id_lookup) s32 FindShootLeafId(const char* pName) const;
 };
 
 static_assert(NN_OFFSETOF(FoliageParamIdMap, used) == 0x08);
@@ -532,12 +536,13 @@ struct FoliageUnitRecord {
     void WriteTasks(const FoliageTaskList& tasks);
     bool IsFilled() const { return (flags & 1u) != 0; }
     bool IsDynamic() const { return enabled == 0; }
-    // cull_task_block_create: the record's blocks (its headers and lists), for n units and the file's word and byte counts
-    void CreateTaskBlocks(sead::Heap* pHeap, u32 n, s32 sWords, s32 bBytes);
-    // The engine's (f_80a31030): deletes them
-    void DestroyTaskBlocks();
-    // cull_task_block_fill: an enabled record's blocks, from its placement file when it is loaded, else empty
-    void Fill(ResourceLoadHandle& handle, sead::Heap* pHeap, const VegetationManager& manager);
+    // The record's blocks (its headers and lists), for n units and the file's word and byte counts; the dynamic units'
+    // are two sets of 0x400 units
+    GUEST_REPLACE(cull_task_block_create) void CreateTaskBlocks(sead::Heap* pHeap, s32 n, s32 sWords, s32 bBytes);
+    // An enabled record's blocks, from its placement file when it is loaded, else empty
+    GUEST_REPLACE(cull_task_block_fill) void Fill(ResourceLoadHandle& handle, sead::Heap* pHeap);
+    // The engine's: the blocks given back
+    GUEST_CALL(cull_task_blocks_destroy) void DestroyTaskBlocks();
     bool HasUnits() const { return IsFilled() && unitCount != 0; }
     const StorageBlockList& GetCurrentList() const {
         const u32 index = currentIndex < listCount ? currentIndex : 0u;
@@ -569,6 +574,8 @@ struct FoliageCounterList {
 
     // Takes the current block's counters and starts it anew
     void ReadBack();
+    // The indirect arguments' first contents: no groups, the argument's size; each buffer when double buffered
+    GUEST_REPLACE(cull_draw_list_args_init) void InitArguments();
 };
 static_assert(NN_OFFSETOF(FoliageCounterList, argument) == 0x09);
 static_assert(NN_OFFSETOF(FoliageCounterList, counts) == 0x0c);
@@ -578,7 +585,11 @@ static_assert(NN_OFFSETOF(FoliageCounterList, blocks) == 0x18);
 struct FoliageGridRecord {
     u8 unk00[8] = {};
     u8 loaded = 0;                               // +0x08: 1 when the file is loaded
-    u8 unk09[0x14 - 0x09] = {};
+    u8 unk09[0x0c - 0x09] = {};
+    s32 unk0c = 0;                               // +0x0c: above 0: the blocks are given back before a file fills them
+    u8 unk10 = 0;
+    u8 tooLarge = 0;                             // +0x11: the file's words did not fit in the heap
+    u8 unk12[2] = {};
     u32 cellCount = 0;                           // +0x14
     f32 unk18 = 0.0f;                            // +0x18: placement type 7's (and 8's) band values the UboCtx reads
     f32 unk1c = 0.0f;                            // +0x1c
@@ -587,15 +598,26 @@ struct FoliageGridRecord {
     f32 unk28 = 0.0f;                            // +0x28
     f32 unk2c = 0.0f;                            // +0x2c
     u8 unk30[0x38 - 0x30] = {};
-    agl::ShaderStorageBlock unitPlacement;       // +0x38: SsboUnitPlacement
-    u8 unkc8[0xf0 - 0xc8] = {};
+    agl::ShaderStorageBlock unitPlacement;       // +0x38: SsboUnitPlacement (the GPU address of the cells' block)
+    StorageBlockList cells;                      // +0x0c8: the file's words
     FoliageCounterList drawList;                 // +0x0f0: SsboUnitPlacement_DrawList (the indirect arguments)
+
+    // The blocks from the placement file when the type is enabled and its file loaded, else empty; then the draw
+    // list's arguments
+    GUEST_REPLACE(foliage_grid_block_fill) void Fill(ResourceLoadHandle& handle, u32 enabled, sead::Heap* pHeap);
+    // The cells' block for the words of that many cells and extra values, and the header with its address; the words,
+    // or 0 when the heap has no room for them
+    GUEST_REPLACE(cull_address_block_create) s32 CreateBlocks(sead::Heap* pHeap, s32 cellCount, s32 extraCount);
+    // The engine's: the cells' blocks given back
+    GUEST_CALL(cull_block_list_release) static void ReleaseBlocks(StorageBlockList* pList);
 };
 static_assert(NN_OFFSETOF(FoliageGridRecord, loaded) == 0x08);
 static_assert(NN_OFFSETOF(FoliageGridRecord, cellCount) == 0x14);
 static_assert(NN_OFFSETOF(FoliageGridRecord, unk18) == 0x18);
 static_assert(NN_OFFSETOF(FoliageGridRecord, unk2c) == 0x2c);
+static_assert(NN_OFFSETOF(FoliageGridRecord, tooLarge) == 0x11);
 static_assert(NN_OFFSETOF(FoliageGridRecord, unitPlacement) == 0x38);
+static_assert(NN_OFFSETOF(FoliageGridRecord, cells) == 0xc8);
 static_assert(NN_OFFSETOF(FoliageGridRecord, drawList) == 0xf0);
 static_assert(sizeof(FoliageGridRecord) == 0x130);
 
@@ -743,6 +765,13 @@ static_assert(NN_OFFSETOF(FoliageGatherList, cutItems) == 0xc8);
 static_assert(NN_OFFSETOF(FoliageGatherList, points) == 0xe8);
 static_assert(sizeof(FoliageGatherList) == 0x128);
 
+// A gather list's counters cleared in its current block (members 0 to 4 and 6 to 11), at its creation
+GUEST_REPLACE(cull_gather_counters_init) void InitGatherCounters(StorageBlockList* pBlocks);
+
+// The engine's: count words from the source into a member's elements from the first, at the member's stride
+GUEST_CALL(ubo_member_words_write) void WriteMemberWordsOfGame(const agl::UniformBlock* pBlock, u8* pCpu, s32 member,
+                                                               const void* pSource, u32 first, u32 count);
+
 namespace FoliageSceneState {
 constexpr u32 TasksChanged = 1u << 0;   // (cleared when the dynamic units' blocks are written)
 constexpr u32 Ready = 1u << 1;
@@ -812,10 +841,13 @@ struct FoliageMeshPlacement {
     u32 unk98 = 0;                          // +0x98: the counts read back: member 0's last word,
     u32 unk9c = 0;                          // +0x9c: its first,
     u32 argumentCounts[ArgumentCount] = {}; // +0xa0: the last word of each of member 1's arguments
-    u32 unkac = 0;
+    s32 recordCount = 0;                    // +0xac: the records the block holds (by the index)
 
     // The frame's start: takes the counts of the other copy and clears them
     void ReadBack();
+    // The block for the kind's records (index: 0 Ornament's leaves, 1 LowTree's, 2 LowTree's branches), both copies'
+    // counts cleared
+    GUEST_REPLACE(cull_gpu_results_create) void Create(u32 kindValue, u32 index, sead::Heap* pHeap);
 };
 static_assert(NN_OFFSETOF(FoliageMeshPlacement, block) == 0x08);
 static_assert(NN_OFFSETOF(FoliageMeshPlacement, unk98) == 0x98);
@@ -1736,71 +1768,5 @@ namespace FoliageMeshDrawerFlag {
 constexpr u8 Ready = 3;                          // bits 0, 1: both set when the drawer can draw
 constexpr u8 ShadowPasses = 1u << 2;
 }  // namespace FoliageMeshDrawerFlag
-
-// ---- Task block layout & placement file path (task_block_create, unit_placement_file) ----
-
-constexpr u32 FoliageTaskBlockMemberCount = 10u;
-
-struct FoliageTaskBlockMember {
-    u32 offset = 0u;
-    u8 type = 0u;
-};
-
-struct FoliageTaskBlockLayout {
-    FoliageTaskBlockMember members[FoliageTaskBlockMemberCount] = {};
-    u32 size = 0u;
-};
-
-struct FoliagePlacementHeader {
-    u32 kindCount = 0u;
-    u32 instanceCount = 0u;
-    u32 version = 0u;
-    u32 bBytes = 1u;
-    u32 sWords = 1u;
-    u32 payloadOffset = 0x10u;
-};
-
-// The task block's members, in order: add(count, words, type, alignment)
-template <typename Add>
-void ForEachFoliageTaskBlockMember(u32 n, s32 sWords, s32 bBytes, bool strideCol3, Add add) {
-    const auto round4 = [](u32 x) { return ((x - 1u) & ~3u) + 4u; };
-    const u32 w = strideCol3 ? 1u : 4u;
-    for (s32 i = 0; i < 4; i++) add(1u, 1u, 2u, 4u);
-    add(4u, w, 2u, w * 4u);
-    add(0x200u, w, 2u, w * 4u);
-    add(n, 0x10u, 0x14u, 4u);
-    add(round4(n), w, 2u, w * 4u);
-    add(round4(static_cast<u32>(sWords)), w, 2u, w * 4u);
-    add(round4((static_cast<u32>(bBytes) + 3u) >> 2), w, 2u, w * 4u);
-}
-
-FoliageTaskBlockLayout CalcFoliageTaskBlockLayout(u32 n, s32 sWords, s32 bBytes, bool strideCol3);
-bool ParseFoliagePlacementHeader(const u8* pFile, usize fileSize, FoliagePlacementHeader& out);
-// The block's first contents (f_803616d0): the counts, and for the dynamic units every kind's id
-void InitFoliageTaskBlock(const FoliageTaskBlockLayout& layout, bool strideCol3, u32 n, s32 sWords, s32 bBytes,
-                          bool isDynamic, u8* pOutData);
-
-void FillFoliageTaskBlock(const u8* pFile,
-                          const FoliagePlacementHeader& header,
-                          const FoliageTaskBlockLayout& layout,
-                          bool strideCol3,
-                          const FoliageParamIdMap& paramMap,
-                          u8* pOutData);
-
-const char* GetFoliagePlacementKindName(u32 kind);
-
-// Posts the load to the resource manager (f_8002f220, not ported)
-void RequestResourceLoad(ResourceLoadHandle& handle, const char* pPath, const char* pLabel);
-
-// The engine's (not ported): waits for the load and returns the file's bytes (null: none)
-const u8* WaitResourceFile(ResourceLoadHandle& handle);   // f_8080c610, f_80383bc0, f_801b13c0, f_801b1520
-
-// The engine's (not ported): memory from a heap (null: the current one), and a GPU block's memory for its copies
-void* AllocateFromHeap(sead::Heap* pHeap, usize size, usize alignment);
-
-// foliage_unit_placement_file_load: an enabled record's placement file is requested, unless a load is pending
-void LoadFoliageUnitPlacementFile(FoliageUnitRecord& record, ResourceLoadHandle& handle, const char* pFolder,
-                                  const char* pBanc);
-usize FormatFoliageUnitPlacementPath(u32 kind, const char* pFolder, const char* pBanc, char* pOut, usize outCapacity);
 
 }  // namespace gsys

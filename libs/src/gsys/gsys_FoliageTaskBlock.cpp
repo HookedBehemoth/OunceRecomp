@@ -1,108 +1,280 @@
-// The foliage unit records' GPU blocks: made for a number of units, filled from the placement file
-#include <limits>
-#include <new>
-
+// The foliage load's GPU blocks: the unit records' task blocks (filled from the placement files), the grids' blocks,
+// the draw lists' indirect arguments, the mesh placements' results and the gather lists' counters
+#include "engine/engine_Calls.h"
+#include "engine/engine_Resource.h"
 #include "gsys/gsys_Foliage.h"
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_MinMax.h"
+#include "sead/sead_Heap.h"
 
 namespace gsys {
 
 namespace {
 
-constexpr u32 DynamicUnitCount = 0x400;
-constexpr u32 StorageAlignment = 0x40;
-constexpr u8 Uint64Type = 0x14;
+constexpr s32 kAllocAlignment = 8;
+constexpr u8 kWordType = 2;      // a u32 member
+constexpr u8 kRawType = 0x14;    // raw words
+constexpr u32 kAddressWords = 2;   // a GPU address
 
-agl::ShaderStorageBlock* CreateBlocks(sead::Heap* pHeap, u32 count) {
+// A task block's members
+namespace TaskMember {
+constexpr s32 Count = 0;           // the units
+constexpr s32 Version2 = 1;        // 1: the file has the per-unit words and bytes
+constexpr s32 KindCapacity = 2;    // 0x200
+constexpr s32 UnitCapacity = 3;
+constexpr s32 WordsAndBytes = 4;   // the per-unit words, then bytes
+constexpr s32 KindIds = 5;         // the parameter id of each kind the file names
+constexpr s32 Units = 6;           // 0x40 bytes a unit
+constexpr s32 UnitWords = 7;
+constexpr s32 ExtraWords = 8;
+constexpr s32 ExtraBytes = 9;
+constexpr u32 MemberCount = 10;
+}  // namespace TaskMember
+
+constexpr u32 kDynamicUnitCount = 0x400;
+constexpr u32 kKindCapacity = 0x200;
+constexpr u32 kUnitBytes = 0x40;
+constexpr u32 kKindNameBytes = 0x100;   // a kind's record in the file: a byte, then its name
+constexpr u32 kKindLimit = 0x200;
+constexpr u32 kPlacementCountMembers = 3;
+constexpr u32 kPlacementListCapacity = 0x6400;
+constexpr u32 kGatherCounterMembers[] = {0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11};
+
+// The placement file's header (words)
+struct PlacementFileHeader {
+    u32 kindCount;      // +0x00
+    u32 unitCount;      // +0x04
+    u32 version;        // +0x08
+    u32 unk0c;
+    u32 extraBytes;     // +0x10: version 2's
+    u32 extraWords;     // +0x14
+};
+constexpr u32 kHeaderBytesV1 = 0x10;
+constexpr u32 kHeaderBytesV2 = 0x20;
+
+bool IsPacked(const agl::UniformBlock& block) {
+    return (block.GetLayoutFlags() & agl::UniformBlock::LayoutFlag_Std430) != 0;
+}
+
+/// A u32 member as the engine adds it inline: a single word, else an array of words (each padded to a vec4 unless
+/// the block packs its arrays)
+void AddWordMember(agl::UniformBlock& block, u32 count) {
+    const u32 words = count == 1 || IsPacked(block) ? 1u : 4u;
+    block.AddMember(count, words, kWordType, words * sizeof(u32));
+}
+
+/// The layout for one member, as the engine declares it inline: the layout, then its member's table
+void DeclareOneMember(agl::UniformBlock& block, sead::Heap* pHeap) {
+    auto* pLayout = static_cast<agl::UniformBlockLayout*>(
+        engine::heap_alloc(sizeof(agl::UniformBlockLayout), pHeap, kAllocAlignment));
+    block.SetLayout(pLayout);
+    pLayout->pMembers = static_cast<agl::UniformBlockMember*>(
+        engine::heap_alloc(sizeof(agl::UniformBlockMember), pHeap, kAllocAlignment));
+    pLayout->memberCapacity = 1;
+    pLayout->memberCount = 0;
+    block.SetSize(0);
+    block.SetLayoutFlags(block.GetLayoutFlags() | agl::UniformBlock::LayoutFlag_OwnsLayout);
+}
+
+/// count storage blocks of the engine's, from the heap (null when it has no room)
+agl::ShaderStorageBlock* AllocStorageBlocks(sead::Heap* pHeap, u32 count) {
     auto* pBlocks = static_cast<agl::ShaderStorageBlock*>(
-        AllocateFromHeap(pHeap, count * sizeof(agl::ShaderStorageBlock), alignof(agl::ShaderStorageBlock)));
+        engine::heap_alloc(static_cast<u64>(count) * sizeof(agl::ShaderStorageBlock), pHeap, kAllocAlignment));
     if (pBlocks == nullptr) return nullptr;
-    for (u32 i = 0; i < count; i++) {
-        auto* pBlock = new (&pBlocks[i]) agl::ShaderStorageBlock;
-        pBlock->SetElementCount(1);
-        pBlock->SetCopies(1);
-        pBlock->SetLayoutFlags(agl::UniformBlock::LayoutFlag_Std430);
-        pBlock->SetAlignment(StorageAlignment);
-    }
+    for (u32 i = 0; i < count; i++) pBlocks[i].ConstructOfGame();
     return pBlocks;
 }
 
-bool IsStd430(const agl::UniformBlock& block) {
-    return (block.GetLayoutFlags() & agl::UniformBlock::LayoutFlag_Std430) != 0;
+/// A ring of one block: its block made and set
+void MakeOneBlockList(StorageBlockList& list, sead::Heap* pHeap) {
+    list.unk08 = (list.unk08 & ~3u) | 1u;
+    list.bufferCount = 1;
+    list.currentIndex = 0;
+    if (agl::ShaderStorageBlock* pBlock = AllocStorageBlocks(pHeap, 1)) {
+        list.blockCount = 1;
+        list.pBlocks = pBlock;
+    }
+}
+
+/// The other blocks of a ring take the first's layout, each with its own memory
+void AllocateOtherBlocks(const StorageBlockList& list, sead::Heap* pHeap) {
+    for (u32 i = 1; i < list.bufferCount; i++) {
+        agl::ShaderStorageBlock& block = list.pBlocks[i < list.blockCount ? i : 0u];
+        block.ShareLayout(list.pBlocks[0]);
+        block.AllocateMemoryOfGame(pHeap, 1, 1);
+    }
+}
+
+void WriteWord(u8* pDst, u32 value) {
+    nn::util::CopyMemory(pDst, &value, sizeof(value));
+}
+
+/// count words into a member's elements from the first, at its stride
+void CopyWords(const agl::UniformBlock& block, s32 member, const u8* pSrc, u32 count, bool whole) {
+    u8* pDst = block.GetMemberData(member);
+    const u32 stride = block.GetMemberStride(member);
+    if (whole || stride == 1) {
+        nn::util::CopyMemory(pDst, pSrc, static_cast<usize>(count) * sizeof(u32));
+        return;
+    }
+    for (u32 i = 0; i < count; i++) {
+        nn::util::CopyMemory(pDst, pSrc, sizeof(u32));
+        pDst += stride * sizeof(u32);
+        pSrc += sizeof(u32);
+    }
+}
+
+/// The file of a loaded handle (null: none)
+const u8* GetLoadedFile(ResourceLoadHandle& handle) {
+    handle.WaitLoad();
+    handle.Update();
+    if (!handle.IsReady()) return nullptr;
+    engine::res::Resource* pResource = handle.GetResource();
+    engine::res::BinaryResource* pBinary =
+        pResource != nullptr ? engine::res::CastBinaryResource(pResource) : nullptr;
+    return pBinary != nullptr ? static_cast<const u8*>(pBinary->pData) : nullptr;
+}
+
+/// A task block's first contents (cull_task_block_init): the counts, and for the dynamic units every kind's id
+void InitTaskBlock(const agl::ShaderStorageBlock& block, u32 n, s32 sWords, s32 bBytes, bool dynamic) {
+    WriteWord(block.GetMemberData(TaskMember::Count), 0);
+    WriteWord(block.GetMemberData(TaskMember::Version2), 0);
+    WriteWord(block.GetMemberData(TaskMember::KindCapacity), kKindCapacity);
+    WriteWord(block.GetMemberData(TaskMember::UnitCapacity), n);
+    u8* pWordsAndBytes = block.GetMemberData(TaskMember::WordsAndBytes);
+    WriteWord(pWordsAndBytes, static_cast<u32>(sWords));
+    WriteWord(pWordsAndBytes + block.GetMemberStride(TaskMember::WordsAndBytes) * sizeof(u32), static_cast<u32>(bBytes));
+    if (dynamic) {
+        for (u32 i = 0; i < kKindCapacity; i++) {
+            WriteWord(block.GetMemberData(TaskMember::KindIds) +
+                          i * block.GetMemberStride(TaskMember::KindIds) * sizeof(u32),
+                      i);
+        }
+    }
+    block.FlushCurrentCopy();
 }
 
 }  // namespace
 
-void FoliageUnitRecord::CreateTaskBlocks(sead::Heap* pHeap, u32 n, s32 sWords, s32 bBytes) {
+void FoliageUnitRecord::CreateTaskBlocks(sead::Heap* pHeap, s32 n, s32 sWords, s32 bBytes) {
     if (unk14 > 0) DestroyTaskBlocks();
     currentIndex = 0;
     unitCount = 0;
     sWords = nn::util::Max(sWords, 1);
     bBytes = nn::util::Max(bBytes, 1);
-    if (IsDynamic()) {
-        n = DynamicUnitCount;
+    // The dynamic units are double buffered, with room for 0x400 units of one word and byte each
+    const bool dynamic = IsDynamic();
+    const u32 setCount = dynamic ? 2u : 1u;
+    if (dynamic) {
         sWords = 1;
         bBytes = 1;
+        n = static_cast<s32>(kDynamicUnitCount);
     }
-    blockSetCount = IsDynamic() ? 2 : 1;
+    blockSetCount = setCount;
 
-    pHeaders = CreateBlocks(pHeap, blockSetCount);
-    headerCount = blockSetCount;
-    pLists = static_cast<StorageBlockList*>(
-        AllocateFromHeap(pHeap, blockSetCount * sizeof(StorageBlockList), alignof(StorageBlockList)));
-    for (u32 i = 0; i < blockSetCount; i++) new (&pLists[i]) StorageBlockList;
-    listCount = blockSetCount;
+    if (agl::ShaderStorageBlock* pBlocks = AllocStorageBlocks(pHeap, setCount)) {
+        headerCount = setCount;
+        pHeaders = pBlocks;
+    }
+    if (blockSetCount >= 1) {
+        auto* pRings = static_cast<StorageBlockList*>(
+            engine::heap_alloc(static_cast<u64>(blockSetCount) * sizeof(StorageBlockList), pHeap, kAllocAlignment));
+        if (pRings != nullptr) {
+            for (u32 i = 0; i < blockSetCount; i++) {
+                StorageBlockList& ring = pRings[i];
+                *reinterpret_cast<const void**>(&ring) = engine::pStorageBlockListVirtuals;
+                ring.unk08 = 0;
+                ring.bufferCount = 0;
+                ring.currentIndex = 0;
+                ring.blockCount = 0;
+                ring.pBlocks = nullptr;
+            }
+            listCount = blockSetCount;
+            pLists = pRings;
+        }
+    }
 
     for (u32 i = 0; i < blockSetCount; i++) {
-        StorageBlockList& list = pLists[i];
-        list.unk08 = (list.unk08 & ~3u) | 1u;
-        list.bufferCount = 1;
-        list.currentIndex = 0;
-        list.pBlocks = CreateBlocks(pHeap, 1);
-        list.blockCount = 1;
-        agl::ShaderStorageBlock& block = list.pBlocks[0];
-        const bool std430 = IsStd430(block);
-        block.Declare(FoliageTaskBlockMemberCount, pHeap);
-        ForEachFoliageTaskBlockMember(n, sWords, bBytes, std430, [&](u32 count, u32 words, u8 type, u32 alignment) {
-            block.AddMember(count, words, type, alignment);
-        });
-        block.AllocateMemory(pHeap, 1, 1);
+        StorageBlockList& list = pLists[i < listCount ? i : 0u];
+        MakeOneBlockList(list, pHeap);
+        if (list.bufferCount != 0) {
+            agl::ShaderStorageBlock& block = list.pBlocks[0];
+            block.DeclareOfGame(TaskMember::MemberCount, pHeap);
+            for (s32 k = 0; k < 4; k++) AddWordMember(block, 1);
+            AddWordMember(block, 4);
+            AddWordMember(block, kKindCapacity);
+            block.AddMember(static_cast<u32>(n), kUnitBytes / sizeof(u32), kRawType, sizeof(u32));
+            const auto round4 = [](u32 x) { return ((x - 1u) & ~3u) + 4u; };
+            AddWordMember(block, round4(static_cast<u32>(n)));
+            AddWordMember(block, round4(static_cast<u32>(sWords)));
+            AddWordMember(block, round4((static_cast<u32>(bBytes) + 3u) >> 2));
+            block.AllocateMemoryOfGame(pHeap, 1, 1);
+            AllocateOtherBlocks(list, pHeap);
+        }
 
-        // The header: the block's GPU address
-        agl::ShaderStorageBlock& header = pHeaders[i];
-        header.Declare(1, pHeap);
-        header.AddMember(1, 2, Uint64Type, 8);
-        header.AllocateMemory(pHeap, 1, 1);
+        // The header: the GPU address of the ring's current block
+        agl::ShaderStorageBlock& header = pHeaders[i < headerCount ? i : 0u];
+        header.DeclareOfGame(1, pHeap);
+        header.AddMember(1, kAddressWords, kRawType, kAddressWords * sizeof(u32));
+        header.AllocateMemoryOfGame(pHeap, 1, 1);
 
-        InitFoliageTaskBlock(CalcFoliageTaskBlockLayout(n, sWords, bBytes, std430), std430, n, sWords, bBytes,
-                             IsDynamic(), block.GetCpuAddress());
-        FlushCurrentCopy(block);
-        const u64 address = block.GetBaseAddress();
-        nn::util::CopyMemory(header.GetCpuAddress(), &address, sizeof(address));
-        FlushCurrentCopy(header);
+        StorageBlockList& ring = pLists[i < listCount ? i : 0u];
+        InitTaskBlock(ring.GetCurrentBlock(), static_cast<u32>(n), sWords, bBytes, dynamic);
+        if (ring.bufferCount > 1) {
+            ring.currentIndex = 1 - ring.currentIndex;
+            InitTaskBlock(ring.GetCurrentBlock(), static_cast<u32>(n), sWords, bBytes, IsDynamic());
+        }
+
+        const agl::ShaderStorageBlock& current = pHeaders[i < headerCount ? i : 0u];
+        const u64 address = pLists[i < listCount ? i : 0u].GetCurrentBlock().GetBaseAddress();
+        nn::util::CopyMemory(current.GetCpuAddress(), &address, sizeof(address));
+        current.FlushCurrentCopy();
         if (IsDynamic()) currentIndex = 1 - currentIndex;
     }
 }
 
-void FoliageUnitRecord::Fill(ResourceLoadHandle& handle, sead::Heap* pHeap, const VegetationManager& manager) {
+void FoliageUnitRecord::Fill(ResourceLoadHandle& handle, sead::Heap* pHeap) {
     if (enabled == 0) return;
-    if (const u8* pFile = WaitResourceFile(handle)) {
-        FoliagePlacementHeader header;
-        ParseFoliagePlacementHeader(pFile, std::numeric_limits<usize>::max(), header);
-        const s32 sWords = static_cast<s32>(header.sWords);
-        const s32 bBytes = static_cast<s32>(header.bBytes);
-        CreateTaskBlocks(pHeap, header.instanceCount, sWords, bBytes);
-        unitCount = header.instanceCount;
+    const VegetationManager& manager = *s_pFoliageSystem->pManager;
+    if (const u8* pFile = GetLoadedFile(handle)) {
+        PlacementFileHeader header;
+        nn::util::CopyMemory(&header, pFile, sizeof(header));
+        const u32 n = header.unitCount;
+        const bool version2 = header.version >= 2;
+        const u32 sWords = version2 ? header.extraWords : 1u;
+        const u32 bBytes = version2 ? header.extraBytes : 1u;
+        const u8* pSrc = pFile + (version2 ? kHeaderBytesV2 : kHeaderBytesV1);
+        CreateTaskBlocks(pHeap, static_cast<s32>(n), static_cast<s32>(sWords), static_cast<s32>(bBytes));
+        unitCount = n;
 
-        const agl::ShaderStorageBlock& block = GetCurrentList().GetCurrentBlock();
-        const bool std430 = IsStd430(block);
-        const FoliageParamIdMap& ids = kind == 0 ? manager.shootBranches.ids : manager.shootLeaves.ids;
-        FillFoliageTaskBlock(pFile, header,
-                             CalcFoliageTaskBlockLayout(header.instanceCount, nn::util::Max(sWords, 1), nn::util::Max(bBytes, 1),
-                                                        std430),
-                             std430, ids, block.GetCpuAddress());
-        FlushCurrentCopy(block);
+        const StorageBlockList& list = GetCurrentList();
+        const agl::ShaderStorageBlock& block = list.GetCurrentBlock();
+        WriteWord(block.GetMemberData(TaskMember::Version2), version2 ? 1u : 0u);
+        WriteWord(block.GetMemberData(TaskMember::Count), n);
+        if (header.kindCount != 0) {
+            const u32 kinds = nn::util::Min(header.kindCount - 1u, kKindLimit - 1u) + 1u;
+            for (u32 i = 0; i < kinds; i++) {
+                const char* pName = reinterpret_cast<const char*>(pSrc + 1);
+                const s32 id = kind == 0 ? manager.shootBranches.ids.FindShootBranchId(pName)
+                                         : manager.shootLeaves.ids.FindShootLeafId(pName);
+                pSrc += kKindNameBytes;
+                WriteWord(block.GetMemberData(TaskMember::KindIds) +
+                              i * block.GetMemberStride(TaskMember::KindIds) * sizeof(u32),
+                          static_cast<u32>(nn::util::Max(id, 0)));
+            }
+        }
+        nn::util::CopyMemory(block.GetMemberData(TaskMember::Units), pSrc, static_cast<usize>(n) * kUnitBytes);
+        if (version2) {
+            pSrc += static_cast<usize>(n) * kUnitBytes;
+            CopyWords(block, TaskMember::UnitWords, pSrc, n, n == 1);
+            pSrc += static_cast<usize>(n) * sizeof(u32);
+            if (sWords != 0) {
+                WriteMemberWordsOfGame(&block, block.GetCpuAddress(), TaskMember::ExtraWords, pSrc, 0, sWords);
+                pSrc += static_cast<usize>(sWords) * sizeof(u32);
+            }
+            if (bBytes != 0) CopyWords(block, TaskMember::ExtraBytes, pSrc, ((bBytes - 1u) >> 2) + 1u, bBytes < 5);
+        }
+        list.GetCurrentBlock().FlushCurrentCopy();
         flags |= 1u;
     }
     handle.Unload();
@@ -110,10 +282,131 @@ void FoliageUnitRecord::Fill(ResourceLoadHandle& handle, sead::Heap* pHeap, cons
 
     // No file: a block of no units
     CreateTaskBlocks(pHeap, 1, 1, 1);
-    const agl::ShaderStorageBlock& block = GetCurrentList().GetCurrentBlock();
-    const u32 count = 0;
-    nn::util::CopyMemory(GetMemberData(block, 0), &count, sizeof(count));
-    FlushCurrentCopy(block);
+    const StorageBlockList& list = GetCurrentList();
+    WriteWord(list.GetCurrentBlock().GetMemberData(TaskMember::Count), 0);
+    list.GetCurrentBlock().FlushElement(0);
+}
+
+void FoliageGridRecord::Fill(ResourceLoadHandle& handle, u32 enabled, sead::Heap* pHeap) {
+    if ((enabled & 1u) != 0) {
+        handle.WaitLoad();
+        handle.Update();
+        if (handle.IsReady()) {
+            if (unk0c > 0) {
+                unitPlacement.Finalize();
+                ReleaseBlocks(&cells);
+                cellCount = 0;
+            }
+            engine::res::Resource* pResource = handle.GetResource();
+            engine::res::BinaryResource* pBinary =
+                pResource != nullptr ? engine::res::CastBinaryResource(pResource) : nullptr;
+            if (pBinary != nullptr) {
+                const u8* pFile = static_cast<const u8*>(pBinary->pData);
+                u32 header[2];
+                nn::util::CopyMemory(header, pFile, sizeof(header));
+                const u32 version = header[0];
+                const s32 count = static_cast<s32>(header[1]);
+                cellCount = static_cast<u32>(count);
+                // Version 3 on: the band values, then after the cells' two words each the extra count
+                if (version > 2) {
+                    nn::util::CopyMemory(&unk18, pFile + 2 * sizeof(u32), 6 * sizeof(u32));
+                    s32 extraCount;
+                    nn::util::CopyMemory(&extraCount, pFile + (static_cast<usize>(count) * 2 + 8) * sizeof(u32),
+                                         sizeof(extraCount));
+                    const s32 words = CreateBlocks(pHeap, count, extraCount);
+                    u8 full = 1;
+                    if (words != 0) {
+                        // The whole file's first words, header and all
+                        const agl::ShaderStorageBlock& block = cells.GetCurrentBlock();
+                        const u32 stride = block.GetMemberStride(0);
+                        if (words == 1 || stride == 1) {
+                            nn::util::CopyMemory(block.GetMemberData(0), pFile, static_cast<usize>(static_cast<s64>(words)) << 2);
+                        } else if (words > 0) {
+                            CopyWords(block, 0, pFile, static_cast<u32>(words), false);
+                        }
+                        cells.GetCurrentBlock().FlushCurrentCopy();
+                        full = 0;
+                        loaded = 1;
+                    }
+                    tooLarge = full;
+                }
+            }
+        }
+    }
+    handle.Unload();
+    if ((loaded & 1u) == 0) {
+        // No file: a block of no cells
+        CreateBlocks(pHeap, 0, 0);
+        WriteWord(cells.GetCurrentBlock().GetMemberData(0), 0);
+        cells.GetCurrentBlock().FlushCurrentCopy();
+    }
+    drawList.InitArguments();
+}
+
+s32 FoliageGridRecord::CreateBlocks(sead::Heap* pHeap, s32 cellCount, s32 extraCount) {
+    const s32 words = extraCount * 3 + cellCount * 2 + 9;
+    if (pHeap->GetFreeSize() < static_cast<u32>(words * 4)) return 0;
+
+    MakeOneBlockList(cells, pHeap);
+    if (cells.bufferCount != 0) {
+        agl::ShaderStorageBlock& block = *cells.pBlocks;
+        DeclareOneMember(block, pHeap);
+        AddWordMember(block, static_cast<u32>(words));
+        block.AllocateMemoryOfGame(pHeap, 1, 1);
+        AllocateOtherBlocks(cells, pHeap);
+    }
+
+    // The header: the GPU address of the cells' block
+    DeclareOneMember(unitPlacement, pHeap);
+    unitPlacement.AddMember(1, kAddressWords, kRawType, kAddressWords * sizeof(u32));
+    unitPlacement.AllocateMemoryOfGame(pHeap, 1, 1);
+    const u64 address = cells.GetCurrentBlock().GetBaseAddress();
+    nn::util::CopyMemory(unitPlacement.GetCpuAddress(), &address, sizeof(address));
+    unitPlacement.FlushCurrentCopy();
+    return words;
+}
+
+void FoliageCounterList::InitArguments() {
+    const u32 size = argument;
+    const auto write = [size](const agl::ShaderStorageBlock& block) {
+        const u32 arguments[ArgumentCount][4] = {{0, size, size, 0}, {0, size, size, 0}, {0, size, size, 0}};
+        nn::util::CopyMemory(block.GetMemberData(0), arguments, sizeof(arguments));
+        block.FlushCurrentCopy();
+    };
+    write(blocks.GetCurrentBlock());
+    if (blocks.bufferCount > 1) {
+        blocks.currentIndex = 1 - blocks.currentIndex;
+        write(blocks.GetCurrentBlock());
+    }
+}
+
+void FoliageMeshPlacement::Create(u32 kindValue, u32 index, sead::Heap* pHeap) {
+    kind = kindValue;
+    unk04 = index;
+    recordCount = engine::pMeshPlacementRecordCounts[index];
+    block.DeclareOfGame(6, pHeap);
+    block.AddMember(1, 4, kRawType, sizeof(u32));
+    block.AddMember(kPlacementCountMembers, 4, kRawType, sizeof(u32));
+    for (u32 i = 0; i < 3; i++) AddWordMember(block, kPlacementListCapacity);
+    block.AddMember(static_cast<u32>(recordCount), 0x10, kRawType, sizeof(u32));
+    block.AllocateMemoryOfGame(pHeap, 2, 1);
+
+    // Each copy's counts cleared: the dispatch's and the three arguments'
+    const auto clear = [this] {
+        const u8 zeros[0x30] = {};
+        nn::util::CopyMemory(block.GetMemberData(0), zeros, 0x10);
+        nn::util::CopyMemory(block.GetMemberData(1), zeros, 0x30);
+        block.FlushCurrentCopy();
+    };
+    clear();
+    block.SetCurrentCopy(1 - block.GetCurrentCopy());
+    clear();
+}
+
+void InitGatherCounters(StorageBlockList* pBlocks) {
+    const agl::ShaderStorageBlock& block = pBlocks->GetCurrentBlock();
+    for (const u32 member : kGatherCounterMembers) WriteWord(block.GetMemberData(static_cast<s32>(member)), 0);
+    pBlocks->GetCurrentBlock().FlushCurrentCopy();
 }
 
 }  // namespace gsys

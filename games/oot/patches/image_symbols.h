@@ -246,6 +246,9 @@ IMAGE_ALIAS(0x84b4a8f8, engine::pFrustumVirtuals);       /* sead::Frustum's (GOT
 IMAGE_ALIAS(0x84c29820, engine::pEnvWriteDummyVirtuals); /* sead::DummyDelegate1's, an environment block's empty write delegate (ubo_view_env_blocks_create) */
 IMAGE_ALIAS(0x84ea25f0, gsys::s_pSceneViewLayout);      /* the scene views' shared layout (GOT slot 0x84cb5a08) */
 IMAGE_ALIAS(0x84ea285c, gsys::s_SystemTextureIds);      /* the 44 system textures' ids, as the views' texture tables look them up */
+IMAGE_ALIAS(0x84c1aab0, engine::pStorageBlockVirtuals); /* vt_shader_storage_block (GOT slot 0x84cb4fc0 + 0x10): the foliage load's blocks */
+IMAGE_ALIAS(0x84b44780, engine::pStorageBlockListVirtuals); /* a ring of storage blocks' table (GOT slot 0x84ca3428 + 0x10): cull_task_block_create's */
+IMAGE_ALIAS(0x83f0ff94, engine::pMeshPlacementRecordCounts); /* {5120, 65536, 4096}: cull_gpu_results_create's records by index */
 IMAGE_ALIAS(0x83d9606e, engine::pTeraSceneHeapName);    /* "tera::Scene" (tera_scene_init's heap) */
 IMAGE_ALIAS(0x84c2bb68, engine::pDebugMemberShapeDraw);
 IMAGE_ALIAS(0x84baa450, engine::pMemberShapeDraw);

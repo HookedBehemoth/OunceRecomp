@@ -102,8 +102,6 @@ address	label	how	symbol	file
 801aee20	job_run_on_thread	citation+replace	engine::RunJobOnThread	libs/include/engine/engine_Job.h
 801aef70	resource_unit_pool_take	citation+replace	engine::res::UnitPool::Take	libs/include/engine/engine_Resource.h
 801b13c0	resource_handle_is_ready	citation+replace	engine::res::Handle::IsReady	libs/include/engine/engine_Resource.h
-801b13c0	resource_handle_is_ready	citation	gsys::WaitResourceFile	libs/include/gsys/gsys_Foliage.h
-801b1520	-	citation	gsys::WaitResourceFile	libs/include/gsys/gsys_Foliage.h
 801b23b0	resource_unit_find_file	citation+replace	engine::res::ResourceUnit::FindFile	libs/include/engine/engine_Resource.h
 801b2640	thread_pack_release	citation+replace	engine::res::ReleaseThreadPack	libs/include/engine/engine_Resource.h
 801b27a0	resource_ticket_wait_done	citation+replace	engine::JobTicket::WaitDone	libs/include/engine/engine_Job.h
@@ -324,7 +322,6 @@ address	label	how	symbol	file
 80366e00	env_light_gather	citation	gsys::GatherEnvLights	libs/include/gsys/gsys_Env.h
 80380230	g3d_res_bind_textures	citation+replace	agl::TexResMgr::BindResTextures	libs/include/agl/agl_TexResMgr.h
 80383bc0	resource_handle_update	replace	engine::res::Handle::Update	libs/include/engine/engine_Resource.h
-80383bc0	resource_handle_update	citation	gsys::WaitResourceFile	libs/include/gsys/gsys_Foliage.h
 80383e80	resource_mgr_request	citation+replace	engine::res::ResourceMgr::RequestLoad	libs/include/engine/engine_Resource.h
 80387170	resource_mgr_release_unit	citation+replace	engine::res::ResourceMgr::ReleaseUnit	libs/include/engine/engine_Resource.h
 803875b0	resource_mgr_queue_count	citation+replace	engine::res::ResourceMgr::QueueCount	libs/include/engine/engine_Resource.h
@@ -622,7 +619,6 @@ address	label	how	symbol	file
 8080bdf0	thread_pack_scope_leave	citation+replace	engine::res::ThreadPackScope::Leave	libs/include/engine/engine_Resource.h
 8080bec0	thread_pack_scope_enter	replace	engine::res::ThreadPackScope::Enter	libs/include/engine/engine_Resource.h
 8080c610	resource_handle_wait_load	citation+replace	engine::res::Handle::WaitLoad	libs/include/engine/engine_Resource.h
-8080c610	resource_handle_wait_load	citation	gsys::WaitResourceFile	libs/include/gsys/gsys_Foliage.h
 80825460	occl_query_result_read	citation+replace	agl::VisibilityQuery::ReadResult	libs/include/agl/agl_OcclusionQuery.h
 80825aa0	dynres_config_update	citation+replace	gsys::ResolutionControl::Update	libs/include/gsys/gsys_ResolutionControl.h
 80836fd0	-	citation	gsys::LightRenderer::OnStart	libs/src/gsys/gsys_VfxLightRenderer.cpp
@@ -759,14 +755,18 @@ address	label	how	symbol	file
 80c55150	model_view_param_set	citation	gsys::SetModelViewParam	libs/include/gsys/gsys_ModelUnit.h
 80c583d0	ubo_object_flush	replace	agl::UniformBlock::FlushElement	libs/include/agl/agl_DrawContext.h
 80c58d70	view_frustum_cluster_data_clear	citation	agl::ViewFrustumCluster::ClearData	libs/include/agl/agl_ViewFrustumCluster.h
+80c59d20	cull_gather_counters_init	replace	gsys::InitGatherCounters	libs/include/gsys/gsys_Foliage.h
 80c5b2b0	ubo_view_env_blocks_create	replace	gsys::CreateViewBlocks	libs/include/gsys/gsys_ViewCreate.h
-80c5da90	cull_task_block_create	citation	gsys::FoliageUnitRecord::CreateTaskBlocks	libs/include/gsys/gsys_Foliage.h
+80c5da90	cull_task_block_create	replace	gsys::FoliageUnitRecord::CreateTaskBlocks	libs/include/gsys/gsys_Foliage.h
 80c5ea90	view_frustum_cluster_init	replace	agl::ViewFrustumCluster::Create	libs/include/agl/agl_ViewFrustumCluster.h
-80c63b80	foliage_unit_placement_file_load	citation	gsys::LoadFoliageUnitPlacementFile	libs/include/gsys/gsys_Foliage.h
+80c612a0	cull_gpu_results_create	replace	gsys::FoliageMeshPlacement::Create	libs/include/gsys/gsys_Foliage.h
+80c63e70	foliage_grid_block_fill	replace	gsys::FoliageGridRecord::Fill	libs/include/gsys/gsys_Foliage.h
+80c642c0	cull_draw_list_args_init	replace	gsys::FoliageCounterList::InitArguments	libs/include/gsys/gsys_Foliage.h
+80c64650	cull_address_block_create	replace	gsys::FoliageGridRecord::CreateBlocks	libs/include/gsys/gsys_Foliage.h
 80c7b180	resource_pack_load	citation+replace	engine::res::LoadPackResource	libs/include/engine/engine_Resource.h
 80c97390	-	citation	gsys::VolumeRenderer::OnParticleInit	libs/src/gsys/gsys_VfxVolumeRenderer.cpp
 80c973c0	-	citation	gsys::RadialBlurRenderer::OnParticleInit	libs/src/gsys/gsys_VfxMeshRenderer.cpp
-80cb2a40	cull_task_block_fill	citation	gsys::FoliageUnitRecord::Fill	libs/include/gsys/gsys_Foliage.h
+80cb2a40	cull_task_block_fill	replace	gsys::FoliageUnitRecord::Fill	libs/include/gsys/gsys_Foliage.h
 80d322a0	texdata_mgr_create_instance	replace	agl::CreateTextureDataMgr	libs/include/agl/agl_TextureData.h
 80d80430	-	citation	gsys::BoneEmissionModule::OnStart	libs/src/gsys/gsys_VfxBoneEmission.cpp
 80d98ff0	job_event_timed_wait	citation+replace	engine::JobEvent::TimedWait	libs/include/engine/engine_Job.h

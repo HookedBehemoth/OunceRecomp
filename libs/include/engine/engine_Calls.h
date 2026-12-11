@@ -123,6 +123,9 @@ __attribute__((weak)) extern const unsigned char pOcclusionQueryVirtuals[]; // a
 __attribute__((weak)) extern const unsigned char pGpuTimestampSetVirtuals[];      // agl::perf's 200-byte report set's
 __attribute__((weak)) extern const unsigned char pGpuTimestampMemoryVirtuals[];   // its GPU memory block's (+0x50)
 __attribute__((weak)) extern const char pDynamicUniformBlockName[];         // "agl::detail::DynamicUniformBlock"
+__attribute__((weak)) extern const unsigned char pStorageBlockVirtuals[];   // agl::ShaderStorageBlock's, its address point
+__attribute__((weak)) extern const unsigned char pStorageBlockListVirtuals[];   // a ring of storage blocks', its address point
+__attribute__((weak)) extern const s32 pMeshPlacementRecordCounts[];        // the foliage mesh placements' records (3)
 __attribute__((weak)) extern const char pTeraSceneHeapName[];               // "tera::Scene"
 __attribute__((weak)) extern unsigned char pDebugMemberShapeDraw[];
 __attribute__((weak)) extern unsigned char pMemberShapeDraw[];

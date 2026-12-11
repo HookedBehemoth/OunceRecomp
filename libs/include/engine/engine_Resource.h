@@ -256,6 +256,8 @@ struct Handle {
     GUEST_REPLACE(resource_handle_is_failed) bool IsFailed() const;
     /// A final load whose resource is there (f_801b13c0)
     GUEST_REPLACE(resource_handle_is_ready) bool IsReady() const;
+    /// The engine's: the resource of a requested load once its unit settled (a failed one's: null), else null
+    GUEST_CALL(resource_handle_resource) Resource* GetResource() const;
     /// The status to the manager's listener, with the unit's path (f_80387ce0)
     GUEST_REPLACE(resource_handle_report) void ReportStatus();
     /// The status from why the unit failed, reported; then Unload (f_81038b90)

@@ -471,6 +471,9 @@ public:
 
     void SetAlignment(u32 alignment) { m_Alignment = alignment; }
     u32 GetStorageAlignment() const { return m_Alignment; }
+    /// The engine's block made in place, as its inlined constructor makes it: the game's table of virtual functions,
+    /// one copy of one element, packed arrays, aligned to 0x40 (the NVN buffer +0x50 left as it was)
+    void ConstructOfGame();
     /// An engine block's class, by its slots (UniformBlock::AskAlignment, BindBlockStage; its own barrier, and flush for
     /// a read: agl_DrawRecord.cpp)
     GUEST_VIRTUAL_IS(0x28, ssb_alignment_get) bool HasStorageAlignment() const;

@@ -9,6 +9,7 @@ namespace {
 
 constexpr s32 kHeapAlignment = 8;
 constexpr u32 kSizeAlignment = 0x40;
+constexpr u32 kStorageBlockAlignment = 0x40;   // the engine's storage block's
 
 u32 AlignUp(u32 value, u32 alignment) {
     return (value + alignment - 1) & ~(alignment - 1);
@@ -68,6 +69,13 @@ void UniformBlock::ConstructOfGame() {
     m_Copies = 1;
     m_LayoutFlags = 0;
     m_BaseAddress = 0;
+}
+
+void ShaderStorageBlock::ConstructOfGame() {
+    UniformBlock::ConstructOfGame();
+    *reinterpret_cast<const void**>(this) = engine::pStorageBlockVirtuals;
+    m_LayoutFlags = LayoutFlag_Std430;
+    m_Alignment = kStorageBlockAlignment;
 }
 
 }  // namespace agl
