@@ -12,7 +12,8 @@
      repeat <n> ... end            the lines between, n times (nested up to 8 deep)
      mark                          the counts start again from 0
      assert <count>[<effect>] <op> <n>   a count since the start or the last mark against n (op > >= < <= == !=). The
-                                   counts are libs' vfx: sets_created, sets_drawn, renderer_draws, particles, stripes;
+                                   counts are libs' vfx: sets_created, sets_drawn, renderer_draws, particles, stripes,
+                                   computes (a compute emitter queued for its frame's dispatch);
                                    [<effect>] counts only the emitter sets whose name starts with <effect>
      log <text>
      effects                       from now on, each emitter set name the first time a set of it is made (to find the
@@ -57,7 +58,8 @@ static int in_play(long long present) { return present - hos_player_play_present
 static volatile int64_t counts[HOS_COUNT_KINDS], named[WATCHES][HOS_COUNT_KINDS];
 static char watch[WATCHES][64];
 static volatile int watches;
-static const char *const count_names[HOS_COUNT_KINDS] = {"sets_created", "sets_drawn", "renderer_draws", "particles", "stripes"};
+static const char *const count_names[HOS_COUNT_KINDS] = {"sets_created", "sets_drawn", "renderer_draws", "particles", "stripes",
+                                                          "computes"};
 
 static volatile int listing;   /* (the effects command: new names are logged) */
 static void note_effect(const char *effect) {

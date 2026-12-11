@@ -70,7 +70,7 @@ long long hos_player_play_present(void);
 /* the counts a scenario's asserts read, added by libs as it makes and draws effects: kind HOS_COUNT_*, effect the
    emitter set's name or NULL */
 enum { HOS_COUNT_SETS_CREATED, HOS_COUNT_SETS_DRAWN, HOS_COUNT_RENDERER_DRAWS, HOS_COUNT_PARTICLES, HOS_COUNT_STRIPES,
-       HOS_COUNT_KINDS };
+       HOS_COUNT_COMPUTES, HOS_COUNT_KINDS };
 void hos_count(int kind, int64_t amount, const char *effect);
 /* the scenario's input at a controller read (nn_hid.c): 1 while one runs. A command of the game's: the game's patches
    take it (1 and its text) where they can run it and answer it once, ok or not, with what happened */

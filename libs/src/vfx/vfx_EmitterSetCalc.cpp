@@ -1,5 +1,6 @@
 // An emitter set's frame (System::CalcEmitterSet, EmitterSet::Calc), and its end.
 
+#include "engine/engine_System.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_Math.h"
@@ -124,7 +125,10 @@ void Emitter::CalcInSet(f32 step, EmitterSet* pEmitterSet, const EmitterSetCalcI
     if (m_IsFirstCalc == 1) {
         m_TimeSinceCopy = 0.0f;
         m_IsFirstCalc = 0;
-        if (IsComputeEmitter()) setInfo.pComputeGroup->ppEmitters[(*setInfo.pComputeCount)++] = this;
+        if (IsComputeEmitter()) {
+            setInfo.pComputeGroup->ppEmitters[(*setInfo.pComputeCount)++] = this;
+            engine::CountVfx(engine::VfxCount::ComputeQueued, 1, pEmitterSet->GetName());
+        }
     }
     Calc(step, info);
     pEmitterSet->AddCalcedEmitter(*this, info);

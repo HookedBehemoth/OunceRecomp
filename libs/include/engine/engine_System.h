@@ -40,7 +40,7 @@ u32 LocalShadowRounding();   // 0: the maps' own sizes, 1: the size classes, mor
 f32 LocalShadowScale();   // the player's setting
 void CountStep(s32 step);
 // The vfx work done (ounce_Diagnostics.cpp): the log shows each count at 1, 10, 100, ...
-enum class VfxCount : s32 { EmitterSetCreated, EmitterSetDrawn, RendererDrawn, ParticlesDrawn, StripesDrawn };
+enum class VfxCount : s32 { EmitterSetCreated, EmitterSetDrawn, RendererDrawn, ParticlesDrawn, StripesDrawn, ComputeQueued };
 void CountVfx(VfxCount count, s64 amount = 1, const char* pEffect = nullptr);   // pEffect: the emitter set's name
 void DeviationRan(const char* pId);   // the first time a path tagged OUNCE_DEVIATION runs (engine_Deviation.h)
 void NameJobList(const void* pKeyRecord);

@@ -145,7 +145,7 @@ ounce run oot --headless --seconds 40 --exclusive --saves ~/.local/share/ounce/o
 | `stick L\|R <x> <y> [<n>]` | Puts a stick at x, y (-1 to 1, y up); with n, for n presents, then back at rest |
 | `repeat <n>` ... `end` | The lines between, n times |
 | `mark` | The counts start again from 0 |
-| `assert <count>[[<effect>]] <op> <n>` | A count since the start or the last `mark`. The counts are libs' vfx: `sets_created`, `sets_drawn`, `renderer_draws`, `particles`, `stripes`. `[<effect>]` counts only the emitter sets whose name starts with it. `<op>` is one of `> >= < <= == !=` |
+| `assert <count>[[<effect>]] <op> <n>` | A count since the start or the last `mark`. The counts are libs' vfx: `sets_created`, `sets_drawn`, `renderer_draws`, `particles`, `stripes`, `computes` (a compute emitter queued for its frame's dispatch: once a frame while its set lives). `[<effect>]` counts only the emitter sets whose name starts with it. `<op>` is one of `> >= < <= == !=` |
 | `log <text>` | Writes the text to the log |
 | `effects` | From now on, logs each emitter set's name the first time one is made, to find what an action makes |
 
