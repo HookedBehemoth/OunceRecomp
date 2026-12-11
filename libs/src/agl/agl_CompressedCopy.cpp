@@ -196,7 +196,7 @@ void Compress(DrawHolder& holder, SystemShaderProgram programIndex, const Textur
 
 }  // namespace
 
-void CompressTexture(DrawHolder& holder, const TextureSamplerData& from, const TextureData& to, const TextureCopyRange& range) {
+void CompressTexture(DrawHolder& holder, const TextureData& from, const TextureData& to, const TextureCopyRange& range) {
     Compress(holder, SystemShaderProgram::TextureCompress, from, to, range);
 }
 

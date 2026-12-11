@@ -699,6 +699,7 @@ address	label	how	symbol	file
 809f1bf0	texture_mip_level_draw_2d	citation	agl::record::DrawTextureLevel	libs/src/agl/agl_TextureLevels.cpp
 809f1e10	tera_normalmap_resource_draw	replace	tera::NormalMapResource::Draw	libs/include/tera/tera_NormalMap.h
 809f1e80	tera_normalmap_draw	citation	tera::DrawNormalMap	libs/include/tera/tera_NormalMap.h
+809f2f10	tera_targets_end	replace	tera::DrawGlobals::EndTargets	libs/include/tera/tera_GroundDraw.h
 80a33ad0	tera_scene_view_refresh	citation+replace	tera::Scene::ViewRefresh	libs/include/tera/tera_Node.h
 80a38800	tera_scene_init	replace	tera::Scene::Init	libs/include/tera/tera_Node.h
 80a3bbd0	tera_view_update	hook	tera::DrawView::UpdateIfAllGround	libs/include/tera/tera_Height.h

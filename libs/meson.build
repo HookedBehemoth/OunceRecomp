@@ -444,6 +444,7 @@ nn_sources = files(
     'src/tera/tera_GridMesh.cpp',
     'src/tera/tera_MaskCache.cpp',
     'src/tera/tera_NormalMap.cpp',
+    'src/tera/tera_DrawTargets.cpp',
     'src/tera/tera_GroundSelect.cpp',
     'src/tera/tera_GroundDraw.cpp',
     'src/tera/tera_Path.cpp',

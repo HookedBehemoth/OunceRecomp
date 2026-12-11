@@ -14,6 +14,7 @@ struct ModelView;
 namespace tera {
 
 struct System;
+struct TargetSet;
 
 // ---- Shapes & Passes ----
 
@@ -359,7 +360,11 @@ struct DrawGlobals {
     const Programs* programs;           // +0x078
     u8 unk_080[0x90 - 0x80];
     u8 busy;                            // +0x090
-    u8 unk_091[0x200 - 0x91];
+    u8 unk_091[0x1c0 - 0x91];
+    u32 target_set_count;               // +0x1c0
+    u8 unk_1c4[0x4];
+    TargetSet* target_sets;             // +0x1c8: one for each core
+    u8 unk_1d0[0x200 - 0x1d0];
     u32 draw_off;                       // +0x200
     u8 unk_204[0xa40 - 0x204];
     const DrawOverride* draw_override;  // +0xa40
@@ -367,9 +372,14 @@ struct DrawGlobals {
     u32 flags;                          // +0xaa8
 
     bool IsTerrainDrawn() const;
+    /// The worker's targets end: the holder's target popped, the textures drawn into waited for, the stand-ins
+    /// compressed into their textures and given back, the slots emptied
+    GUEST_REPLACE(tera_targets_end) void EndTargets(agl::DrawHolder& holder);
     static const DrawGlobals* GetInstance();
 };
 static_assert(NN_OFFSETOF(DrawGlobals, busy) == 0x90);
+static_assert(NN_OFFSETOF(DrawGlobals, target_set_count) == 0x1c0);
+static_assert(NN_OFFSETOF(DrawGlobals, target_sets) == 0x1c8);
 static_assert(NN_OFFSETOF(DrawGlobals, draw_off) == 0x200);
 static_assert(NN_OFFSETOF(DrawGlobals, draw_override) == 0xa40);
 static_assert(NN_OFFSETOF(DrawGlobals, flags) == 0xaa8);
