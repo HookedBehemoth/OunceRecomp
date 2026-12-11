@@ -58,6 +58,25 @@ void DrawHolder::Detach() {
     listIndex = -1;
 }
 
+void DrawHolder::SetList(lyr::LayerList* pNewList) {
+    if (pList != nullptr) pList->pHolder = nullptr;
+    if (pNewList != nullptr) pNewList->pHolder = this;
+    pList = pNewList;
+}
+
+lyr::LayerList& RenderManager::GetImmediateList() { return *reinterpret_cast<lyr::LayerList*>(reserved500); }
+
+void RenderManager::BeginImmediate(DrawHolder& holder) {
+    holder.SetList(nullptr);
+    holder.pCommands = GetGraphicsDevice().pImmediateCommands;
+    nn::os::LockMutex(&immediateMutex);
+    lyr::LayerList& list = GetImmediateList();
+    holder.SetList(&list);
+    engine::NameImmediateList();
+    list.BeginImmediate(nullptr);
+    holder.flags187 |= DrawHolder::Flag187_Finish;
+}
+
 void DrawHolder::SetRecordingMode(u8 mode) {
     if (mode <= 2) nn::gfx::CommandBuffer(nvnCommands).SetRecordingMode(mode);
     recordingMode = mode;

@@ -282,6 +282,12 @@ struct RenderManager {
     s32 samplerObjectCount = 0;   // +0xd24
     u32 reservedd28 = 0;
     s32 bufferObjectCount = 0;    // +0xd2c
+    s32 copyBufferCount = 0;      // +0xd30: the buffers a texture is copied into, while they live
+
+    /// The immediate list (+0x500), which one holder at a time records into
+    lyr::LayerList& GetImmediateList();
+    /// The holder records into the immediate list: it locks it until the holder's EndImmediate
+    void BeginImmediate(DrawHolder& holder);
 
     /// The texture of an id (the first one's past the count)
     RegisteredTexture& GetTexture(s32 id) {
@@ -291,6 +297,7 @@ struct RenderManager {
     GUEST_REPLACE(conservative_raster) void SetConservativeRaster(DrawHolder& holder, u32 mode, u32 bits) const;
 };
 static_assert(NN_OFFSETOF(RenderManager, barrierFlags) == 0x9cc);
+static_assert(NN_OFFSETOF(RenderManager, copyBufferCount) == 0xd30);
 static_assert(NN_OFFSETOF(RenderManager, pDevice) == 0x4b8);
 static_assert(NN_OFFSETOF(RenderManager, programMutex) == 0x4c0);
 static_assert(NN_OFFSETOF(RenderManager, pSlotBlock) == 0x998);
@@ -351,6 +358,8 @@ struct DrawHolder {
     void* GetCommands() { return nvnCommands; }
     /// Records no list any more: what comes goes to the device's own command buffer
     void Detach();
+    /// Records into the list (none: no list), which it takes from the one it had
+    void SetList(lyr::LayerList* pNewList);
     GUEST_REPLACE(cull_pass_mark) void SetRecordingMode(u8 mode);
     GUEST_REPLACE(gfx_immediate_end) void EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits);
 

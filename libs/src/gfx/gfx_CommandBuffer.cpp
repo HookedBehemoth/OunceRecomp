@@ -314,6 +314,12 @@ void CommandBuffer::CopyTextureToTexture(const void* pFrom, const void* pFromVie
                                      flags);
 }
 
+void CommandBuffer::CopyTextureToBuffer(const void* pFrom, const void* pFromView, const CopyRegion* pFromRegion,
+                                        u64 toAddress, u32 flags) {
+    if (!m_pBackend) return;
+    m_pBackend->CopyTextureToBuffer(m_pNativeCommandBuffer, pFrom, pFromView, pFromRegion, toAddress, flags);
+}
+
 void CommandBuffer::ClearColor(s32 index, const f32* pColor, u32 mask) {
     if (!m_pBackend) return;
     m_pBackend->ClearColor(m_pNativeCommandBuffer, index, pColor, mask);

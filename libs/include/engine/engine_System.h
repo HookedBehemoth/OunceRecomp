@@ -25,6 +25,7 @@ void NameLayerList();
 void NameComputeList();
 void NameGateList();
 void NameHeadList();
+void NameImmediateList();
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight);
 u32 ParkFrames();   // the settings of the transient textures' places
 u32 ParkFill();   // in percent

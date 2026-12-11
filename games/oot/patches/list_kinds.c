@@ -7,7 +7,7 @@
    agl::lyr layer's list; f_8007ad40; f_8007b520, a layer job's too: 5 a frame, never called, M1 run), 18 GATE
    (f_802eb390, the gate primary), 19 COMPUTE (f_806650d0, an async-compute list), 20 HEAD (f_80665980, a queue's head,
    command-lists.md), 21 IMMEDIATE (a one-shot list the game submits itself and waits for: agl_cmdbuf_begin's other
-   callers, the save picture's copy f_80bd22b0, the immediate context's begin f_834bb830 and f_83a6d390's second
+   callers, the save picture's copy f_80bd22b0 (libs' now: RenderManager::BeginImmediate names it), the immediate context's begin f_834bb830 and f_83a6d390's second
    command buffer; f_812bd720, the begin of the effect noise upload: vfx_curl_noise_staging submits and finishes it).
    f_804581b0 is shared, so its callers name the kind at their call, not a row inside it. */
 #include "patches.h"
@@ -34,7 +34,6 @@ PATCH_AT_SITE(0x80293458, word(0xf9400108), after, none, list_kind, k(6));
 PATCH_AT_SITE(0x8007b0c0, word(0xf9400108), after, none, list_kind, k(17));
 PATCH_AT_SITE(0x8007b9f8, word(0xf9400108), after, none, list_kind, k(17));
 PATCH_AT_SITE(0x802eb3f4, word(0xf94002e8), after, none, list_kind, k(18));
-PATCH_AT_SITE(0x80bd2490, word(0x97e21748), before, none, list_kind, k(21));
 PATCH_AT_SITE(0x834bb874, word(0x973e724f), before, none, list_kind, k(21));
 PATCH_AT_SITE(0x83a6d3f4, word(0x9727ab6f), before, none, list_kind, k(21));
 PATCH_AT_SITE(0x812bd764, word(0xf9400108), after, none, list_kind, k(21));

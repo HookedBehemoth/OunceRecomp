@@ -1337,7 +1337,7 @@
 80bb6e20 phys_box_shape_half_extents      # libs/src/game/game_WaterRipple.cpp: CalcBoxHalfExtents: computes clamped half-extents of a box PhysicsShape (vtable +0x38 fast-path 0x80a475c0)
 80bd1820 ui_serialize_capture             # work/assets/native/block-linear.md: ui::SerializeCapture
 80bd1d00 texdata_serialize_jpg            # work/assets/native/block-linear.md: agl::utl::TextureDataSerializerJPG
-80bd22b0 texdata_copy_to_buffer           # work/assets/native/block-linear.md: its own CopyTextureToBuffer + submit (capture)
+80bd22b0 texdata_copy_to_buffer           # libs/src/agl/agl_TextureSerializer.cpp utl::CopyTextureToBuffer: (serializer, GPUMemAddress, TextureData) the serializers' read: a buffer on the memory, the texture copied into it in the immediate list, submitted and finished
 80bd2690 gfx_immediate_end                # runtime/render_lists.c: ends the immediate command buffer (EndRecording, memory used, pool flush) and unlocks it
 80bfedf0 pcc_bbox_parse                   # docs/graphics/pre-actor.md "Recipe: precomputed culling": parses Boxes.bbox (version 2, count, 44-byte records) into boxes id, min = centre - half-extent, max = centre + half-extent; adds 12 to the x half-extent of box 0x939c55348b5b2455
 80c17040 terrain_tile_load                # docs/direct/terrain-texels.md: its memcpy at +0x544 is an At row (games/oot/patches/assets.c direct_assets_tile)

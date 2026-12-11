@@ -145,6 +145,10 @@ has no way to leave them out.
   (`f_809f3900`, `f_809f2c40`'s sampler at +0xaa0, `f_809f2f10`) and keeps the heights' sampler and view registered
   there until the next draw takes the context; libs draws it with a target and a sampler on the stack and gives them
   back at its end (a sampler's or a view's references differ by one). The GPU calls of the first level are the same.
+- `texdata_copy_to_buffer`: 5 bytes at `x0+0x538` (the render manager's immediate list +0x38, the holder recording into
+  it). Both sides record the copy through a `DrawHolder` on their stack and leave the list naming it after the call
+  (`gfx_immediate_end` does not clear it, in the game as in libs): the game's body's stack address against the
+  port's host stack address. The GPU calls (17) and every other byte are the same.
 - `vfx_system_swap`: the game's body swaps the context's GPU heaps through their virtual function +0x20 (the heaps
   of `f_81277610` and `f_81277620`), but the heaps are libs' `DefaultMemoryPoolHeap`, a C++ class of the host's
   with the host's virtual table. The body leaves the heap's page unwritten; the port's

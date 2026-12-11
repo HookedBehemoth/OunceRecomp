@@ -160,6 +160,7 @@
     NVN_PROC(void, CommandBufferPushComputeConstants, (void* pCmd, uint32_t unk, int32_t offset, uint32_t size, const void* pData), pCmd, unk, offset, size, pData) \
     NVN_PROC(void, CommandBufferDispatchCompute, (void* pCmd, int32_t x, int32_t y, int32_t z), pCmd, x, y, z) \
     NVN_PROC(void, CommandBufferDispatchComputeIndirect, (void* pCmd, uint64_t address), pCmd, address) \
+    NVN_PROC(void, CommandBufferCopyTextureToBuffer, (void* pCmd, const void* pFrom, const void* pFromView, const void* pFromRegion, uint64_t toAddress, uint32_t flags), pCmd, pFrom, pFromView, pFromRegion, toAddress, flags) \
     NVN_PROC(void, CommandBufferCopyTextureToTexture, (void* pCmd, const void* pFrom, const void* pFromView, const void* pFromRegion, const void* pTo, const void* pToView, const void* pToRegion, uint32_t flags), pCmd, pFrom, pFromView, pFromRegion, pTo, pToView, pToRegion, flags) \
     NVN_PROC(void, CommandBufferSetViewports, (void* pCmd, int32_t first, int32_t count, const float* pRects), pCmd, first, count, pRects) \
     NVN_PROC(void, CommandBufferSetDepthRanges, (void* pCmd, int32_t first, int32_t count, const float* pRanges), pCmd, first, count, pRanges) \

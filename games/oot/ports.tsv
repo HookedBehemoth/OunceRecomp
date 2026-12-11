@@ -705,6 +705,7 @@ address	label	how	symbol	file
 80b96390	model_lds_casters_add_b	citation	gsys::LocalShadowManager::AddCastersByModeC	libs/include/gsys/gsys_LocalShadow.h
 80ba1070	-	citation	gsys::BlurDrawModuleResource::CreateModule	libs/src/gsys/gsys_VfxModuleFactory.cpp
 80ba1070	-	citation	gsys::VfxActorBone::VfxActorBone	libs/include/gsys/gsys_VfxBlurModule.h
+80bd22b0	texdata_copy_to_buffer	replace	agl::utl::CopyTextureToBuffer	libs/include/agl/agl_TextureSerializer.h
 80bd2690	gfx_immediate_end	replace	agl::DrawHolder::EndImmediate	libs/include/agl/agl_DrawHolder.h
 80c31dc0	-	citation	gsys::RadialBlurResource::CreateRenderer	libs/src/gsys/gsys_VfxMeshRenderer.cpp
 80c31f50	-	citation	gsys::LightResource::CreateRenderer	libs/src/gsys/gsys_VfxLightRenderer.cpp

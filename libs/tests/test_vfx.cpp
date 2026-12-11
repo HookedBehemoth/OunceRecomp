@@ -81,6 +81,7 @@ public:
     void BindBlendState(void*, const nn::gfx::BlendTargetState*) override {}
     void BindChannelMaskState(void*, const void*) override {}
     void BindColorState(void*, const void*) override {}
+    void CopyTextureToBuffer(void*, const void*, const void*, const nn::gfx::CopyRegion*, u64, u32) override {}
     void SetBlendColor(void*, const f32[4]) override {}
     void BindDepthStencilState(void*, const void*) override {}
     void SetStencilValueMask(void*, u32, u32) override {}

@@ -16,6 +16,7 @@
 
 void engine::NameGateList() {}
 void engine::NameHeadList() {}
+void engine::NameImmediateList() {}
 
 // The engine functions the tested units declare (not called here)
 void agl::ShaderProgram::Activate(JobHolder&) const {}
@@ -170,6 +171,7 @@ void TestDisplayFrameAndWindow() {
     struct MockCmdBackend final : nn::gfx::CommandBufferBackend {
         void BindBlendState(void*, const nn::gfx::BlendTargetState*) override {}
         void BindChannelMaskState(void*, const void*) override {}
+        void CopyTextureToBuffer(void*, const void*, const void*, const nn::gfx::CopyRegion*, u64, u32) override {}
         void BindColorState(void*, const void*) override {}
         void SetBlendColor(void*, const f32[4]) override {}
         void BindDepthStencilState(void*, const void*) override {}

@@ -22,6 +22,14 @@ void VulkanCommandBufferBackend::BindBlendState(void* pCmd, const BlendTargetSta
     }
 }
 
+void VulkanCommandBufferBackend::CopyTextureToBuffer(void* pCmd, const void* pFrom, const void* pFromView,
+                                                     const CopyRegion* pFromRegion, u64 toAddress, u32 flags) {
+    if (m_pDispatch && m_pDispatch->cmdCopyTextureToBuffer) {
+        m_pDispatch->cmdCopyTextureToBuffer(static_cast<VkCommandBuffer>(pCmd), pFrom, pFromView, pFromRegion, toAddress,
+                                            flags);
+    }
+}
+
 void VulkanCommandBufferBackend::BindChannelMaskState(void* pCmd, const void* pState) {
     if (m_pDispatch && m_pDispatch->cmdBindChannelMaskState) {
         m_pDispatch->cmdBindChannelMaskState(static_cast<VkCommandBuffer>(pCmd), pState);

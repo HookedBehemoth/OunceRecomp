@@ -219,6 +219,10 @@ public:
                               const void* pTo, const void* pToView, const CopyRegion* pToRegion, u32 flags) override {
         nvn::CommandBufferCopyTextureToTexture(pCmd, pFrom, pFromView, pFromRegion, pTo, pToView, pToRegion, flags);
     }
+    void CopyTextureToBuffer(void* pCmd, const void* pFrom, const void* pFromView, const CopyRegion* pFromRegion,
+                             u64 toAddress, u32 flags) override {
+        nvn::CommandBufferCopyTextureToBuffer(pCmd, pFrom, pFromView, pFromRegion, toAddress, flags);
+    }
     void ClearColor(void* pCmd, s32 index, const f32* pColor, u32 mask) override {
         nvn::CommandBufferClearColor(pCmd, index, pColor, mask);
     }

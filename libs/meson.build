@@ -188,6 +188,7 @@ nn_sources = files(
     'src/agl/agl_TexNameLock.cpp',
     'src/agl/agl_TexResMgr.cpp',
     'src/agl/agl_TextureData.cpp',
+    'src/agl/agl_TextureSerializer.cpp',
     'src/agl/agl_TextureDataMgrInit.cpp',
     'src/agl/agl_TextureFile.cpp',
     'src/agl/agl_CompactibleHeap.cpp',

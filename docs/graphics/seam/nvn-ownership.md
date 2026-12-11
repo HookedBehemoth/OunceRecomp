@@ -220,8 +220,10 @@ at all: count runs before porting.
   which run in every test (the plain renderer), and the plain renderer's release (`f_83b81a80`, `f_83b81b60`). libs has
   nothing. Cut: `movie_player_renderer_init`. NDVE never runs (above). The decoder is the runtime's
   (`runtime/nn_video.c`). Test: attract movie, skip, pause, a resize.
-- **X. Save picture.** `texdata_copy_to_buffer` 248: copies a picture, submits alone and waits. Game logic needs the
-  bytes (saves). Cut: its three callers. Test: save, load screen, album.
+- **X. Save picture.** Done: `texdata_copy_to_buffer` (`agl::utl::CopyTextureToBuffer`,
+  `libs/src/agl/agl_TextureSerializer.cpp`): the serializers' (JPG, TGA, PNG) copy of a texture into memory, in the
+  immediate list, submitted alone and waited for. The tests reach it (kokiri, market, the menus, the warps); twin: the
+  GPU calls and the bytes the same but the stale holder address ([twin.md](../../twin.md#known-differences)).
 - **Y. Device and boot.** `nvn_procs_load` 5,153, `sead_framework_graphics_init` 444, `sead_device_queue_pools` 577,
   `agl_driver_mgr_dl` 711, `f_80c51190` 507 (events and queues), `f_8348fcc0`. Cut: `sys_nn_main_body`'s one call.
   **Last of all:** it goes when no game function holds an NVN object.

@@ -340,6 +340,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x80658660, 2655, "light_visibility_pass"},
     {0x8007a8f0, 271, "gpu_times_update"}, {0x8074b190, 182, "dynres_gpu_timestamps"}, {0x836cf230, 158, "perf_item_draw"},
     {0x8034f440, 285, "dynres_gpu_timing_read"},
+    {0x80bd22b0, 248, "texdata_copy_to_buffer"},
     {0x80290f20, 91, "cull_pass_calls_a"}, {0x82c21140, 41, "cull_pass_calls_a_scene"}, {0x808832f0, 60, "cull_pass_vegetation"}, {0x80583d90, 55, "cull_pass_calls_c"},
     {0x80582be0, 354, "cull_grass_cut_dispatch"}, {0x80583e70, 663, "cull_dispatch_lists"}, {0x808833e0, 1418, "vegetation_mesh_placement"},
     {0x82c222a0, 350, "vegetation_draw_list_dispatch"}, {0x82c22820, 177, "vegetation_grid_draw_list_dispatch"}, {0x80583170, 774, "cull_ubo_bind_named"},

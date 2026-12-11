@@ -25,6 +25,7 @@ namespace ounce {
 void NameLayerList();
 void NameComputeList();
 void NameGateList();
+void NameImmediateList();
 void NameHeadList();
 void NameJobList(const void* pKeyRecord);
 

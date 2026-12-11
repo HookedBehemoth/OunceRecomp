@@ -49,7 +49,7 @@ is_engine_object	gsys	4
 patch_at	patches	209
 patch_at_site	patches	39
 patch_func	patches	30
-replace	agl	148
+replace	agl	149
 replace	engine	105
 replace	game	1
 replace	gfx	4
