@@ -293,21 +293,29 @@ pub fn build(args: &[String]) {
     println!("built {}; the log is {}", out.as_deref().map_or(layout.game_dir(), |o| o.to_path_buf()).display(), log.display());
 }
 
-/// The weak bodies of libs' that the executable's link kept (hrhost/weak_check.py): one that
-/// hrhost/weak_allowed.txt does not list fails the build. The link drops unused sections (--gc-sections, link.rs), so
-/// a weak body in the map is one the game can run. And libs' weak references that the executable (`exe`) does not
-/// define, which are 0 at run time: one the link keeps fails, one in dropped code unless
-/// hrhost/weak_undefined_allowed.txt lists it
+/// The weak bodies of libs' that the executable's link kept (weakcheck.rs): one that hrhost/weak_allowed.txt does not
+/// list fails the build. The link drops unused sections (--gc-sections, link.rs), so a weak body in the map is one the
+/// game can run. And libs' weak references that the executable (`exe`) does not define, which are 0 at run time: one
+/// the link keeps fails, one in dropped code unless hrhost/weak_undefined_allowed.txt lists it
 #[cfg(not(windows))]
 fn weak_check(layout: &Layout, static_libs: &[String], map: &Path, exe: &Path, log: &Path) {
     let Some(libs) = static_libs.iter().find(|l| l.ends_with("libs/libnn.a") || l.ends_with(NN_COVERAGE_TARGET)) else { return };
-    let venv = std::env::var_os("OUNCE_VENV").map(PathBuf::from).unwrap_or_else(|| layout.root.join("work/venv"));
-    let py = venv.join("bin/python");
-    let mut c = Command::new(if py.is_file() { py } else { PathBuf::from("python3") });
-    c.arg("-I").arg(layout.root.join("hrhost/weak_check.py")).arg(libs).arg(map).arg(layout.root.join("hrhost/weak_allowed.txt"));
-    c.args(["--name", "the executable"]);
-    c.arg("--undefined").arg(exe).arg(layout.root.join("hrhost/weak_undefined_allowed.txt"));
-    logged(c, "the weak check of the executable's link", log);
+    let undefined = layout.root.join("hrhost/weak_undefined_allowed.txt");
+    let r = crate::weakcheck::check(Path::new(libs), map, &layout.root.join("hrhost/weak_allowed.txt"), "the executable", Some((exe, &undefined)));
+    let (ok, lines) = match r {
+        Ok(l) => (true, l),
+        Err(l) => (false, l),
+    };
+    let text = lines.join("\n") + "\n";
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log) {
+        let _ = f.write_all(text.as_bytes());
+    }
+    if ok {
+        print!("{text}");
+    } else {
+        eprint!("{text}");
+        fail(format!("the weak check of the executable's link failed; the log is {}", log.display()));
+    }
 }
 
 /// `key=value`

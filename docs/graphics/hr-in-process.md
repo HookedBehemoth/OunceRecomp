@@ -12,7 +12,7 @@ ounce run oot
 
 - **Linked into the game:** a game with `spine = true` in its `game.toml` gets it. On Linux `ounce build` links
   `hrhost/libhrhost.a` with libs' `libounce.a` and `libnn.a` into the executable (`ounce/builder/src/commands.rs`), so
-  the game runs only with it. After the link, `weak_check.py` fails the build on a weak body of libs' that
+  the game runs only with it. After the link, the weak check (`ounce/builder/src/weakcheck.rs`) fails the build on a weak body of libs' that
   `weak_allowed.txt` does not list, and on a weak reference of libs' (`__attribute__((weak)) extern`) that nothing in
   the link defines, which would be 0 at run time: one the link keeps always, one in code the link drops (a port not yet
   wired into the game) unless `weak_undefined_allowed.txt` lists it. Define such a name with the image header's

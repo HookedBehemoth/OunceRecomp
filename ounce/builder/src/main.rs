@@ -42,6 +42,8 @@ mod textures;
 mod verify;
 #[cfg(feature = "clang")]
 mod version;
+#[cfg_attr(windows, allow(dead_code))]
+mod weakcheck;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod windows;
 
@@ -162,6 +164,9 @@ const TOOL_HELP: &str = "ounce tool <command> ...
   shaders --precompile <game folder> [--exe <name>]
                                        the game's renderer fills the folder's shader caches from its shaders.pack
   objeq <a.o> <b.o>                    equal as linker input: allocated sections, symbols but FILE ones, relocations
+  weak-check <libs.a> <link map> <allowed.txt> [--name <what>] [--undefined <linked file> <undefined_allowed.txt>]
+                                       the weak check ounce build runs after the game's link (weakcheck.rs; needs
+                                       readelf and c++filt)
   compile-c <out.o> -- <clang args>... a C file compiled in this process by clang's libraries (feature clang)
   boundary --compdb <json> --flags-of <source> --scan <dir>... --cpp <out> [--labels <file>] [--inventory <tsv>] [--depfile <d>]
                                        the bodies of the GUEST_CALL declarations and the boundary's inventory, read by
@@ -307,6 +312,30 @@ fn main() {
     }
 }
 
+/// `ounce tool weak-check ...` (weakcheck.rs)
+fn weak_check(argv: &[String]) {
+    let (mut files, mut name, mut undefined) = (Vec::new(), "the link".to_string(), None);
+    let mut it = argv.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--name" => name = it.next().cloned().unwrap_or_else(|| fail("weak-check: --name <what>")),
+            "--undefined" => match (it.next(), it.next()) {
+                (Some(l), Some(u)) => undefined = Some((PathBuf::from(l), PathBuf::from(u))),
+                _ => fail("weak-check: --undefined <linked file> <undefined_allowed.txt>"),
+            },
+            _ => files.push(PathBuf::from(a)),
+        }
+    }
+    let [libs, map, allowed] = &files[..] else { fail(TOOL_HELP) };
+    match weakcheck::check(libs, map, allowed, &name, undefined.as_ref().map(|(l, u)| (l.as_path(), u.as_path()))) {
+        Ok(lines) => println!("{}", lines.join("\n")),
+        Err(lines) => {
+            eprintln!("{}", lines.join("\n"));
+            std::process::exit(1);
+        }
+    }
+}
+
 /// `ounce tool <command> ...`
 fn tool(argv: &[String]) {
     match argv.first().map(String::as_str) {
@@ -340,6 +369,7 @@ fn tool(argv: &[String]) {
         Some("shaders") => shaders::command(&argv[1..]),
         #[cfg(feature = "clang")]
         Some("build") => build(&argv[1..]),
+        Some("weak-check") => weak_check(&argv[1..]),
         Some("objeq") => {
             let [a, b] = &argv[1..] else { fail("objeq <a.o> <b.o>") };
             let read = |p: &String| std::fs::read(p).unwrap_or_else(|e| fail(format!("{p}: {e}")));

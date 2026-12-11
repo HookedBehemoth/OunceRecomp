@@ -1,4 +1,4 @@
-# libs' weak references that nothing in the executable's link defines (hrhost/weak_check.py --undefined): each is 0
+# libs' weak references that nothing in the executable's link defines (ounce/builder/src/weakcheck.rs): each is 0
 # at run time. They are in ports the game does not run yet (code the link drops), grouped by the file that refers to
 # them. Do not add one to make a build pass: define it (the image header's IMAGE_ALIAS) or drop the reference. One the
 # link keeps fails whether or not it is listed, and one listed that the link defines, or libs drops, fails too

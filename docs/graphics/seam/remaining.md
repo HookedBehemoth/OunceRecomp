@@ -6,7 +6,7 @@ This page keeps what those sections do not name, and the count of what the effec
 - Read at `1c2ddf63` (2026-12-02), rechecked against libs at the trim. **Size** is the number of instructions from the call
   data of `tools/re/re`. **Guess** marks what was not checked in the code.
 - What libs still calls in the game each frame is in [remaining-calls](remaining-calls.md); libs' weak stand-ins are found with
-  `rg '__attribute__\(\(weak\)\)' libs` (`hrhost/weak_check.py` checks the ones the module uses).
+  `rg '__attribute__\(\(weak\)\)' libs` (the weak check of the build, `ounce/builder/src/weakcheck.rs`, checks the ones the module uses).
 
 ## Functions not in libs
 
