@@ -53,6 +53,9 @@ file of their own in the run folder, so they never change yours; a window run us
 | `shots=<dir>`, `shot_every=<n>` | Saves a PNG of the presented frame every `n` presents, in the frame's shape with a long side of 1280 |
 | `shots_from=start\|in_play` | With shots: count their presents from the first present (`start`), or from the first after the game's patches report Link in play (`in_play`, OoT; none taken before it): a smoke test's `anchor = "in_play"` sets it |
 | `flicker_from=<present>`, `flicker_presents=<n>` | With shots: a brightness map of each of the `n` (default 600) presents from that one, in the shots folder's `flicker.txt`, for the smoke test's flicker check |
+| `pacing=on\|off\|settled` | Frames held to the display's rate (`on`), presented as fast as they come (`off`), or held only while the scene is not settled: Link not in play, a load, texture, shader, file or resource work (`settled`: a smoke test that ends on presents sets it) |
+| `stop_at=<present>` | The game stops before the frame after that present, logs `stop_at: present <n> reached`, and waits for the run to end it (a smoke test's last present) |
+| `stop_in_play=<n>`, `stop_scenario=<n>` | With `stop_at`: not before `n` presents after the shots' anchor (the present after Link is first in play), or after the scenario's end |
 
 ## Drive the game with scripted input
 

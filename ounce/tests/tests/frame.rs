@@ -44,7 +44,7 @@ fn bench_fixed_step_and_unpaced() {
     assert!(branch.contains("uint32_t bits = 0;") && branch.contains("if (fixed > 60) {"), "no frame seconds up to 60");
     assert!(branch.contains("__atomic_store_n(&hos_frame_seconds_bits, bits, __ATOMIC_RELAXED);"), "the frame seconds");
     assert!(branch.contains("*slot = fixed > 60 ? 60 : fixed;"), "the nominal rate: a whole 1/60 s step");
-    assert!(body(&vi, "void hos_vi_native_acquire(int active) {").contains("no_pacing = setting_bool(SET_NO_PACING) || hos_bench_on();"));
+    assert!(body(&vi, "void hos_vi_native_acquire(int active) {").contains("pacing = hos_bench_on() ? 1 : (int)setting_int(SET_PACING);"));
     assert!(body(&vi, "void hos_vi_native_presented(void) {").contains("if (hos_bench_on()) hos_bench_present(now);"));
     assert!(body(&vi, "int hos_vi_native_interval(Ctx *c, int requested) {").contains("present_interval = hos_bench_on() ? clamped : 1;"));
 }

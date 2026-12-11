@@ -132,7 +132,10 @@ extern "C" {
     B(KEEP_FREED_PAGES, "mem.keep_freed", DEV, 0, "freed guest pages are kept, not released")                                 \
     B(ZERO_ALL_PAGES, "mem.zero_all", DEV, 0, "every page given to the guest zeroed")                                         \
     S(PRESENT_TRACE, "present_trace", DEV, "", "a CSV file: each present's times")                                            \
-    B(NO_PACING, "no_pacing", DEV, 0, "frames presented as fast as they come")                                                \
+    E(PACING, "pacing", DEV, 0, "on|off|settled", "frames held to the display's rate; off: presented as fast as they come; settled: held only while the scene is not settled (Link not in play, a load, texture, shader, file or resource work)") \
+    I(STOP_AT, "stop_at", DEV, 0, 0, 1000000000, "a present: the game stops before the frame after it, logs it, and waits for the run to end it (the last present a test's verdict needs)") \
+    I(STOP_IN_PLAY, "stop_in_play", DEV, 0, 0, 1000000000, "with stop_at: not before this many presents after the shots' anchor (the present after Link is first in play)") \
+    I(STOP_SCENARIO, "stop_scenario", DEV, 0, 0, 1000000000, "with stop_at: not before this many presents after the scenario's end") \
     B(NO_SDL, "no_sdl", DEV, 0, "no SDL controllers")                                                                         \
     /* ---- the NVN layer's diagnostics */                                                                                    \
     B(NVN_LOG_OBJECTS, "nvn.log_objects", DEV, 0, "every NVN object made")                                                    \

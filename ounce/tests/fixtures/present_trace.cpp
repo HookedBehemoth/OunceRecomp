@@ -15,6 +15,9 @@ static int64_t hos_now_ns(void) { ++reads; return clock_now; }
 static void game_frame_timing(int64_t now) { (void)now; ++steps; }   /* (the game's patches) */
 static int hos_bench_on(void) { return 0; }   /* (the bench setting off) */
 static void hos_bench_present(int64_t now) { (void)now; }
+static int hos_scene_watched(void) { return 0; }   /* (no benchmark, pacing on) */
+static void hos_scene_present(void) {}
+static volatile int unpaced_frame;   /* (every frame held) */
 static void hos_thread_fp_log(long long present) { (void)present; }   /* (log.fp off) */
 void hos_cpu_line(long long, int) {}   /* (runtime/nn_vi.c: the CPU line every 600 presents) */
 static void hos_debug_crash(int64_t present) { (void)present; }   /* (debug.crash off) */

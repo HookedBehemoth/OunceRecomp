@@ -39,11 +39,11 @@ void game_pool_finalized(uint64_t gpu, uint64_t size) {
     assets_pool_finalized(gpu, size);   /* (assets.c: terrain tile bytes kept for that storage) */
 }
 
-/* ---- the benchmark (runtime/bench.c) ---- */
+/* ---- the scene's state (runtime/bench.c: a benchmark's ready test, pacing=settled) ---- */
 /* the engine's worker threads wait for work in sead's message-queue receive (f_834a3060; w1 0: a blocking receive),
    one receive a message taken */
 PATCH_AT(0x834a3060, word(0xd503237f), before, none, bench_msg_taken, w1) {
-    if (!w1) hos_bench_message();
+    if (!w1) hos_scene_message();
 }
 int game_textures_settled(void) {
     /* g_texture_data_mgr holds the TextureDataMgr* (it is made on the heap, 0x430 bytes: f_83536e30 deletes it); +0x338 its

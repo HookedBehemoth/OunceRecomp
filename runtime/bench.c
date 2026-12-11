@@ -135,11 +135,18 @@ static void parts_report(const PartRow *a, int na, const PartRow *b, int nb, int
             "threads %.3f ms; recordings %.3f ms; TSC %.4f ns a tick)", logic / f, gdraw / f, hdraw / f, other / f, h_own / f, rec_all / f, tsc_ns);
 }
 
-static int64_t fs_reads;   /* (the game's file reads, nn_fs.c) */
-void hos_bench_fs_read(void) { __atomic_add_fetch(&fs_reads, 1, __ATOMIC_RELAXED); }
+/* The scene is watched for a benchmark, and for pacing=settled (nn_vi.c): the counters below are kept only then */
+int hos_scene_watched(void) {
+    static int on = -1;
+    if (on < 0) on = hos_bench_on() || setting_int(SET_PACING) == 2;
+    return on;
+}
 
-/* A message the game's worker threads took from their queues (hos_bench_message, from the game's patches): counted by
-   thread group (the name without its trailing digits) while on */
+static int64_t fs_reads;   /* (the game's file reads, nn_fs.c) */
+void hos_scene_fs_read(void) { __atomic_add_fetch(&fs_reads, 1, __ATOMIC_RELAXED); }
+
+/* A message the game's worker threads took from their queues (hos_scene_message, from the game's patches): counted by
+   thread group (the name without its trailing digits) while the scene is watched */
 #define MSG_GROUPS 64
 static char msg_name[MSG_GROUPS][24];
 static int64_t msg_count[MSG_GROUPS];
@@ -160,8 +167,8 @@ static int msg_group_of(const char *name) {
     os_mutex_unlock(&msg_lock);
     return i;
 }
-void hos_bench_message(void) {
-    if (!hos_bench_on()) return;
+void hos_scene_message(void) {
+    if (!hos_scene_watched()) return;
     if (msg_group < 0) {
         HosThread *t = hos_self();
         msg_group = msg_group_of(t ? hos_thread_name(t) : "host");
@@ -202,6 +209,50 @@ static void msg_log(const char *when) {
     }
     hos_log("bench: messages %s:%s", when, len ? line : " none");
 }
+
+/* ---- the scene at each present (nn_vi.c hos_vi_native_presented, the Presentation Thread, while watched): its parts
+   settled, one bit each (bench.h): Link in play (updated within the last presents, no map load, no event playing:
+   the game's patches' hos_player_update; noplay leaves it out), no texture work, no shader work (no shader job queued
+   or running, no draw skipped for a shader not ready since the last present), no file read since the last present,
+   the resource system quiet (resource_work). A benchmark measures once every part has been settled for its ready
+   frames in a row; pacing=settled presents unpaced while every part is */
+typedef struct {
+    unsigned settled;
+    int64_t jobs, waiting, reads, resources;   /* (shader jobs; draws waiting for a shader, file reads and resource
+                                                   messages since the last present) */
+} Scene;
+static Scene scene;   /* (the Presentation Thread's) */
+static volatile int scene_all;   /* (every part settled at the last present: read by the frame's acquire) */
+void hos_scene_present(void) {
+    static int64_t last_waiting, last_reads;
+    int64_t draws, waiting, jobs;
+    renderer_stats(&draws, &waiting, &jobs);
+    const int64_t reads = __atomic_load_n(&fs_reads, __ATOMIC_RELAXED);
+    Scene s = {0, jobs, waiting - last_waiting, reads - last_reads, resource_work()};
+    last_waiting = waiting, last_reads = reads;
+    if (!need_play || hos_vi_present_number() - hos_player_play_present() <= 3) s.settled |= BENCH_PLAY;
+    if (game_textures_settled()) s.settled |= BENCH_TEXTURES;
+    if (!s.jobs && !s.waiting) s.settled |= BENCH_SHADERS;
+    if (!s.reads) s.settled |= BENCH_STREAMING;
+    if (!s.resources) s.settled |= BENCH_RESOURCES;
+    scene = s;
+    __atomic_store_n(&scene_all, s.settled == BENCH_ALL, __ATOMIC_RELAXED);
+    /* (pacing=settled: each 600 presents, how many were unpaced and the parts that held the others paced) */
+    static int64_t unpaced, held[5];
+    if (setting_int(SET_PACING) != 2) return;
+    if (s.settled == BENCH_ALL) unpaced++;
+    for (int b = 0; b < 5; b++)
+        if (!(s.settled & (1u << b))) held[b]++;
+    const int64_t p = hos_vi_present_number();
+    if (p % 600 == 599) {
+        hos_log("scene: presents %lld to %lld: %lld unpaced; paced while not settled: play %lld, textures %lld, shaders %lld, "
+                "streaming %lld, resources %lld", (long long)(p - 599), (long long)p, (long long)unpaced, (long long)held[0],
+                (long long)held[1], (long long)held[2], (long long)held[3], (long long)held[4]);
+        unpaced = 0;
+        memset(held, 0, sizeof held);
+    }
+}
+int hos_scene_settled(void) { return __atomic_load_n(&scene_all, __ATOMIC_RELAXED); }
 
 typedef struct {
     double wall_ms, game_step;
@@ -317,13 +368,7 @@ void hos_bench_present(int64_t now) {
     }
     if (state == WAIT) {
         const long long present = hos_vi_present_number();
-        unsigned settled = 0;
-        if (!need_play || present - hos_player_play_present() <= 3) settled |= BENCH_PLAY;
-        if (game_textures_settled()) settled |= BENCH_TEXTURES;
-        if (!jobs && waiting == last_waiting) settled |= BENCH_SHADERS;
-        if (reads == last_reads) settled |= BENCH_STREAMING;
-        const int64_t resources = resource_work();
-        if (!resources) settled |= BENCH_RESOURCES;
+        const unsigned settled = scene.settled;   /* (hos_scene_present, just before) */
         for (int i = 0; i < BENCH_PARTS; i++) blocked[i] += !(settled & (1u << i));
         if (!(settled & BENCH_PLAY)) play_since = -1;
         else if (play_since < 0) play_since = present;
@@ -344,7 +389,7 @@ void hos_bench_present(int64_t now) {
         } else if (frames_seen % 600 == 0) {
             hos_log("bench: not ready at present %lld: in play %d, texture work %s, shader jobs %lld, draws waiting for a shader %lld, "
                     "file reads %lld, resource messages %lld", present, !!(settled & BENCH_PLAY), settled & BENCH_TEXTURES ? "none" : "pending",
-                    (long long)jobs, (long long)(waiting - last_waiting), (long long)(reads - last_reads), (long long)resources);
+                    (long long)scene.jobs, (long long)scene.waiting, (long long)scene.reads, (long long)scene.resources);
         }
     } else {
         BenchRow *r = &rows[nrows++];

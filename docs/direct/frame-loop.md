@@ -37,7 +37,7 @@ The main loop (`frame_main_loop`) calls the framework's frame function forever. 
    - **Stage C**: the calc jobs (culling: `job_calc_runner`), then the **render jobs** (`render_job_record`, about 17
      rounds of six), a second BaseProc step, then the **layer lists**, including the 3D pipeline.
 3. **Wait and acquire** (`frame_wait_present_acquire`): wait until the Presentation Thread finished the previous
-   present, then `nvnWindowAcquireTexture`. The host's display pacing acts here (`no_pacing` turns it off).
+   present, then `nvnWindowAcquireTexture`. The host's display pacing acts here (`pacing=off` turns it off, `pacing=settled` while the scene is settled).
 4. **Draw** (`frame_proc_draw`): record the gate primary. It begins with a GPU wait on the gate event, records the queue
    heads and one `CallCommands` of the nine layer lists recorded in stage C, then the final composite to the window
    texture. Then it sends message 1 to the Presentation Thread.

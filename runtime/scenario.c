@@ -39,17 +39,22 @@ int hos_hid_button(const char *name, size_t n);   /* (nn_hid.c: a button's bit, 
 /* ---- the player's state, from the game's patches each time Link is updated */
 
 static volatile int64_t play_present = -1000;   /* (the present of the last update in play) */
+static volatile int64_t first_play = -1;        /* (of the first) */
 void hos_player_update(int loading, int event_playing) {
     const long long present = hos_vi_present_number();
     const int state = loading ? 2 : event_playing ? 1 : 0;
     if (!state) os_atomic_store(&play_present, present);
     else os_atomic_store(&play_present, -1000);
     static volatile int last = -1, said, seen;
-    if (!state && !os_atomic_xchg(&seen, 1)) gpu_shots_in_play();   /* (shots_from=in_play: the shots count from here) */
+    if (!state && !os_atomic_xchg(&seen, 1)) {
+        os_atomic_store(&first_play, present);
+        gpu_shots_in_play();   /* (shots_from=in_play: the shots count from here) */
+    }
     if (os_atomic_xchg(&last, state) != state && os_atomic_inc(&said) <= 100)
         hos_log("player: %s (present %lld)", state == 2 ? "a map loads" : state ? "an event plays" : "in play", present);
 }
 long long hos_player_play_present(void) { return os_atomic_load(&play_present); }
+long long hos_player_first_play(void) { return os_atomic_load(&first_play); }
 static int in_play(long long present) { return present - hos_player_play_present() <= 3; }
 
 /* ---- the counts the asserts read: libs adds what it makes and draws (ounce_Diagnostics.cpp) */
@@ -289,8 +294,11 @@ static int quiet(void) {   /* (a loop's later rounds: not logged line by line) *
     return 0;
 }
 
+static volatile int64_t done_at = -1;
+long long hos_scenario_done(void) { return os_atomic_load(&done_at); }
 static void finish(long long now) {
     done = 1;
+    os_atomic_store(&done_at, now);
     hos_log("scenario: done at present %lld: %d asserts held, %d failed", now, held_asserts, failures);
 }
 

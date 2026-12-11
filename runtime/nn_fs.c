@@ -295,7 +295,7 @@ static uint64_t read_at(Ctx *c, uint64_t id, int64_t off, uint64_t buf, uint64_t
     Handle *fh = get_handle(c, id);
     uint64_t done = 0;
     if (!hos_guest_range(buf, size)) return 0;   /* (runtime: the file's bytes go into guest memory only) */
-    if (hos_bench_on()) hos_bench_fs_read();   /* (bench's "no streaming") */
+    if (hos_scene_watched()) hos_scene_fs_read();   /* (the scene's "no streaming": bench.c) */
     static int64_t delay_ns = -1, delay_after_ns;   /* fs.delay_ms=<ms>[,<after s>] (experiment): slower reads */
     if (delay_ns < 0) {
         const char *e = setting_str(SET_FS_DELAY);

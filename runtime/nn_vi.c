@@ -113,7 +113,15 @@ HLE(_ZN2nn2vi15GetNativeWindowEPPvPNS0_5LayerE) {
    The game acquires a window texture before each frame and presents it after; on the console the acquire blocks
    while every texture waits for the display. Here the acquire waits for the frame's display time: the present
    interval's vsyncs (1: 60 fps, 2: 30) after the last present, so the game runs at the display's rate.
-   no_pacing: as fast as it can. */
+   pacing=off: as fast as it can. pacing=settled: as fast as it can while the scene is settled (bench.c
+   hos_scene_present: Link in play, no load, no texture, shader, file or resource work), held to the rate otherwise. A
+   test run to a present count (ounce test) steps a fixed 1/60 s a frame (input.fixed_step), so where nothing waits for
+   the wall clock its frames are the same however fast they come; the boot, a load, an event and streaming keep the
+   display's pace, so they take the presents they take in a paced run. A benchmark presents unpaced throughout.
+   stop_at=<present>: the frame after that present waits for good, once the log says so, until the run ends the game
+   (ounce test: the last present its verdict needs). stop_in_play=<n> holds it until n presents after the shots' anchor
+   (the present after Link is first in play), and stop_scenario=<n> until n after the scenario's end: the presents those
+   take vary run to run */
 static volatile int present_interval = 1;
 int hos_display_refresh_mhz(void);   /* (runtime/media/display_sdl.c: the window's display, 0 headless or not known) */
 /* (runtime) The frame rate cap, the frame_rate setting, read at each use (the game's Options screen changes it while the game
@@ -165,10 +173,22 @@ int hos_vi_native_interval(Ctx *c, int requested) {
    the next vsync step (gameplay at 27 ms frames, 5 ms of them in that sleep) */
 static int64_t shown_at[16];
 static volatile int64_t shown_count;
+static volatile int unpaced_frame;   /* (the frame acquired last was not held: it is shown as it comes) */
 void hos_vi_native_acquire(int active) {
-    static int no_pacing = -1;
-    if (no_pacing < 0) no_pacing = setting_bool(SET_NO_PACING) || hos_bench_on();   /* (bench: unpaced) */
-    if (no_pacing || !next_frame_at) return;
+    static int pacing = -1;
+    static int64_t stop_at = -1, stop_in_play, stop_scenario;
+    if (pacing < 0) pacing = hos_bench_on() ? 1 : (int)setting_int(SET_PACING);   /* (bench: unpaced) */
+    if (stop_at < 0) stop_at = setting_int(SET_STOP_AT), stop_in_play = setting_int(SET_STOP_IN_PLAY), stop_scenario = setting_int(SET_STOP_SCENARIO);
+    const long long present = hos_vi_present_number(), play = hos_player_first_play(), done = hos_scenario_done();
+    if (stop_at && present >= stop_at && (!stop_in_play || (play >= 0 && present >= play + 1 + stop_in_play)) &&
+        (!stop_scenario || (done >= 0 && present >= done + stop_scenario))) {
+        hos_log("stop_at: present %lld reached: the game waits here for the run to end it", present);
+        hos_log_flush();
+        for (;;) hos_sleep_ns(1000000000LL);
+    }
+    const int unpaced = pacing == 1 || (pacing == 2 && hos_scene_settled());
+    __atomic_store_n(&unpaced_frame, unpaced, __ATOMIC_RELAXED);
+    if (unpaced || !next_frame_at) return;
     int64_t until = next_frame_at;
     if (active >= 2) {
         const int64_t n = shown_count, frame = n - active + 1;   /* (the frame whose showing frees this texture) */
@@ -263,17 +283,20 @@ void hos_vi_native_presented(void) {
     ++scan_n;
     const int64_t period = frame_period(), now = hos_now_ns();
     game_frame_timing(now);   /* (the game's patches: its step and limiter) */
+    if (hos_scene_watched()) hos_scene_present();
     if (hos_bench_on()) hos_bench_present(now);
     {   /* log.fp (diagnostic): the guest FPCR and the host MXCSR at presents 1, 60 and 600 */
         static int on = -1;
         if (on < 0) on = setting_bool(SET_LOG_FP);
         if (on && (scan_n == 1 || scan_n == 60 || scan_n == 600)) hos_thread_fp_log(scan_n);
     }
-    /* (behind by more than a frame: the next one is paced from now, with no burst to catch up) */
-    next_frame_at = next_frame_at && now - next_frame_at < period ? next_frame_at + period : now + period;
-    {   /* (the display queue: this frame is shown one interval after the last, or now when the display waits) */
+    /* (behind by more than a frame, or not held: the next one is paced from now, with no burst to catch up) */
+    const int unpaced = __atomic_load_n(&unpaced_frame, __ATOMIC_RELAXED);
+    next_frame_at = !unpaced && next_frame_at && now - next_frame_at < period ? next_frame_at + period : now + period;
+    {   /* (the display queue: this frame is shown one interval after the last, or now when the display waits or the
+           frame was not held: a run of unpaced frames leaves no queue to wait out) */
         const int64_t n = shown_count, last = n ? shown_at[(n - 1) & 15] : 0;
-        shown_at[n & 15] = last + period > now ? last + period : now;
+        shown_at[n & 15] = !unpaced && last + period > now ? last + period : now;
         shown_count = n + 1;
     }
     const int64_t n = os_atomic_inc(&presents);
