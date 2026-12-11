@@ -289,6 +289,14 @@ public:
     /// Allocates the copies, each of the elements, from the heap's GPU memory (agl_UniformBlockAlloc.cpp)
     void AllocateMemory(sead::Heap* pHeap, s32 copies, s32 elements);
 
+    /// The engine's block made in place, as its inlined constructor makes it: the game's table of virtual functions
+    /// and its fields (the NVN buffer +0x50 left as it was), for a block of the game's that libs makes
+    void ConstructOfGame();
+    /// The engine's own: the layout's table for that many members, from the heap (the members are not cleared)
+    GUEST_CALL(ubo_object_init) void DeclareOfGame(u32 memberCapacity, sead::Heap* pHeap);
+    /// The engine's own: the copies' memory from the heap's GPU memory, for a block of the game's
+    GUEST_CALL(ubo_object_pool_alloc) void AllocateMemoryOfGame(sead::Heap* pHeap, s32 copies, s32 elements);
+
     void SetLayout(const UniformBlockLayout* pLayout) { m_pLayout = pLayout; }
     const UniformBlockLayout* GetLayout() const { return m_pLayout; }
     /// The layout field itself, for a caller that replaces the pointer in place

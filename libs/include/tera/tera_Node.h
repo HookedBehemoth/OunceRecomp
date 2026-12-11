@@ -440,11 +440,14 @@ public:
 
 // A set of indices as a tree of bit words: a bit of a level is set while its word in the level below may hold bits.
 struct DirtySet {
-    u8 unk_00[0x8];
+    u32 bit_count;  // +0x00
+    u8 unk_04[0x4];
     sead::Buffer<sead::Buffer<u32>> levels;  // +0x08: the root first
 
     void Add(u32 index);
     bool Visit(DirtySetVisitor& visitor, u32 level, u32 word);
+    /// Its levels for that many bits, from the heap (the scene's: tera_scene_init)
+    GUEST_CALL(tera_dirty_set_init) void Init(sead::Heap* pHeap, u32 bits);
 };
 static_assert(NN_OFFSETOF(DirtySet, levels) == 0x08);
 
@@ -527,8 +530,24 @@ struct GUEST_CLASS(vt_tera_view_block_writer) ViewBlockWriter {
     GUEST_VIRTUAL(0x0) void Write(const Scene& scene, u32 index, agl::UniformBlock& block);
 };
 
+// What the scene's load gives its init (tera_scene_init)
+struct SceneInitArgs {
+    sead::Heap* heap;              // +0x00: the scene's own heap is made in it
+    const sead::Heap* load_heap;   // +0x08: when the heap is this one, the scene's heap may be larger
+    SceneView** views;             // +0x10
+    s32 node_capacity;             // +0x18: of the node table, the list and the dirty set
+    u32 request_levels;            // +0x1c
+    s32 view_count;                // +0x20
+    u32 unk_24;                    // +0x24: its low byte into the scene's +0x2db0
+    u64 view_block_extra;          // +0x28
+    const void* stage_makers;      // +0x30: what makes the views' residency stages
+};
+static_assert(NN_OFFSETOF(SceneInitArgs, view_count) == 0x20);
+static_assert(NN_OFFSETOF(SceneInitArgs, stage_makers) == 0x30);
+
 struct Scene {
     static constexpr u32 kMaterialCount = 128;
+    static constexpr u32 kLevelModeCount = 16;
     static constexpr u32 Flag_FolderHasDevice = 1u << 14;   // its first folder names its device
 
     u32 flags;
@@ -561,7 +580,7 @@ struct Scene {
     u8 slots_changed;  // +0x1e21: the descriptors' slots changed: the nodes' resources are to be put in order again
     u8 unk_1e22[0x6];
     sead::Buffer<DrawViewEntry> views;
-    u8 unk_1e38[0x8];
+    u64 view_block_extra;  // +0x1e38: the size of the raw member that ends the view blocks (0: none)
     ViewBlockWriter* view_block_writer;  // +0x1e40
     u16 level_ends[16];
     MaterialParams materials[kMaterialCount];  // +0x1e68
@@ -574,7 +593,8 @@ struct Scene {
     u8 unk_2d10[0x2d38 - 0x2d10];
     nn::os::MutexType deformables_mutex;      // +0x2d38
     sead::OffsetList<Deformable> deformables;
-    u8 unk_2d70[0x2db1 - 0x2d70];
+    u8 unk_2d70[0x2db0 - 0x2d70];
+    u8 unk_2db0;           // +0x2db0: the init's
     u8 request_levels;
     u8 unk_2db2;  // +0x2db2: the file's
     u8 unk_2db3;
@@ -582,7 +602,8 @@ struct Scene {
     InlineString<char, 0x100> folders[4];  // +0x2db8: of the texture files
     InlineString<char, 0x100> file_names[2];  // +0x31f8: that the scene file names
     sead::Heap* heap;  // +0x3418: what the load got
-    u8 unk_3420[0x3438 - 0x3420];
+    u8 unk_3420[0x3430 - 0x3420];
+    sead::Heap* own_heap;  // +0x3430: an expanding heap of its own, made by the init
     const SceneSettings* settings;
 
     Node* FindNodeBySerial(u32 serial);
@@ -594,6 +615,15 @@ struct Scene {
     /// (tera_scene_frame_begin)
     void BeginFrame();
     u32 GetNodeCount() const { return level_ends[max_level]; }
+    /// The levels' modes (3, 2, 1 or 0 by the system's level counts): they lie where the last material's values would
+    /// (the init gives the first 127 materials their defaults, and a view block's refresh writes all 128)
+    u32* GetLevelModes() { return reinterpret_cast<u32*>(&materials[kMaterialCount - 1]); }
+
+    /// Its heap, the views (their entries, blocks and residencies), the materials' defaults, the node tables and the
+    /// levels' modes
+    GUEST_REPLACE(tera_scene_init) void Init(const SceneInitArgs& args);
+    /// The scene's views, and their materials' values; refreshes the view blocks
+    GUEST_CALL(tera_scene_set_views) void SetViews(SceneView** ppViews);
 
     void RequestResource(Node& node, const Descriptor& desc);
     void ReleaseResource(Node& node, const Descriptor& desc);
@@ -657,6 +687,9 @@ static_assert(NN_OFFSETOF(Scene, deformables) == 0x2d58);
 static_assert(NN_OFFSETOF(Scene, serial) == 0x2db4);
 static_assert(NN_OFFSETOF(Scene, folders) == 0x2db8);
 static_assert(NN_OFFSETOF(Scene, settings) == 0x3438);
+static_assert(NN_OFFSETOF(Scene, own_heap) == 0x3430);
+static_assert(NN_OFFSETOF(Scene, view_block_extra) == 0x1e38);
+static_assert(NN_OFFSETOF(Scene, materials) + (Scene::kMaterialCount - 1) * sizeof(MaterialParams) == 0x2c4c);
 
 struct ClassRange {
     f32 start;

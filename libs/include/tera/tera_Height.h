@@ -408,6 +408,18 @@ struct DrawView {
     Mutex mutex;                       // +0x580
     u16 flags;                         // +0x5a0
 
+    // What its residency is made with (tera_scene_init's)
+    struct ResidencyArgs {
+        sead::Heap* heap;
+        s32 node_capacity;
+        const void* stage_makers;   // the scene's (SceneInitArgs)
+    };
+
+    /// Its defaults: the parameters, the ranges, the meshes
+    GUEST_CALL(tera_view_init) void Init();
+    /// Its residency (+0xe0) from the heap, with its stages, and the ranges' defaults
+    GUEST_CALL(tera_view_residency_init) void InitResidency(const ResidencyArgs& args);
+
     // The grid meshes of a resolution: the patch and the seams, each also with half the cells.
     static void SelectMeshes(GridMesh** meshes, u32 resolution);
     static void StoreResolution(u32 value);

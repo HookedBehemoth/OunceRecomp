@@ -63,13 +63,26 @@ public:
     GUEST_VIRTUAL(0x38) void Free(void* pMemory);
     /// Its size (+0x30)
     GUEST_VIRTUAL(0x78) u64 GetSize() const;
+    /// getFreeSize: what it has left (a query: the engine calls it and drops the answer where a log was)
+    GUEST_VIRTUAL(0x80) u64 GetFreeSize() const;
     /// getMaxAllocatableSize: the largest block one allocation at the alignment could get
     GUEST_VIRTUAL(0x90) u64 GetMaxAllocatableSize(s32 alignment);
     /// isInside: whether the address is in its memory
     GUEST_VIRTUAL(0xa0) bool IsInside(const void* pAddress);
+    /// Whether a heap made in it can be shrunk to what it holds (the names by sead's order of the slots, a guess; both
+    /// heap classes' answer true, the resources' allocators' false)
+    GUEST_VIRTUAL(0xb8) bool IsResizable() const;
+    /// Whether it can be adjusted (both heap classes': true)
+    GUEST_VIRTUAL(0xc0) bool IsAdjustable() const;
     /// Destroyed (its destructor) and its memory given back to its parent heap when that can take it (the parent's
     /// virtual +0x40 with the start and the alignment); the parent's answer, 0 when it cannot
     GUEST_VIRTUAL(0xf0) u64 DestroyToParent(s32 alignment);
+
+    /// The heap it was made in (+0x38)
+    Heap* GetParent() const { return *reinterpret_cast<Heap* const*>(reinterpret_cast<const u8*>(this) + kParentOffset); }
+
+private:
+    static constexpr usize kParentOffset = 0x38;
 };
 /// The game's aligned_alloc (what sead allocates with before the heap manager is made)
 GUEST_CALL(heap_aligned_alloc) void* AlignedAlloc(s64 alignment, usize size);

@@ -1,5 +1,6 @@
 // A uniform or storage block's layout while its members are declared.
 #include "agl/agl_DrawContext.h"
+#include "engine/engine_Calls.h"
 #include "sead/sead_Delegate1.h"
 
 namespace agl {
@@ -36,6 +37,26 @@ void UniformBlock::AddMember(u32 count, u32 elementWords, u8 type, u32 alignment
     m_Size = member.offset + member.elementWords * member.count * 4;
     layout.memberCount += 1;
     if (layout.memberCount == layout.memberCapacity) m_Size = AlignUp(m_Size, kSizeAlignment);
+}
+
+void UniformBlock::ConstructOfGame() {
+    *reinterpret_cast<const void**>(this) = engine::pUniformBlockVirtuals;
+    m_Unk08 = 0x10;
+    m_Unk0c = 0xffff;
+    m_Reserved0e[0] = 0;
+    m_Reserved0e[1] = 0;
+    m_pLayout = nullptr;
+    m_pCpuAddress = nullptr;
+    m_MemoryPoolOffset = 0;
+    m_PoolSerial = 0;
+    m_pMemoryPool = nullptr;
+    m_pMemBlock = nullptr;
+    m_Size = 0;
+    m_BufferSize = 0;
+    m_ElementCount = 1;
+    m_Copies = 1;
+    m_LayoutFlags = 0;
+    m_BaseAddress = 0;
 }
 
 }  // namespace agl

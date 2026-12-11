@@ -1260,7 +1260,10 @@
 80a37310 path_normalize # (text, path, separator, lower): tera::NormalizePath (tera_Path.cpp)
 80a37fb0 path_variable_get # an environment variable: always empty
 80a37fe0 path_slashes_replace # both slashes to a separator, optionally lower case
-80a38800 tera_scene_init                  # docs/graphics/terrain.md STOPGAP(terrain-lod): the tera scene (0x3450 bytes): its heap, the view entries (0xf8 bytes, count +0x1e28, base +0x1e30), their ubo objects
+80a38500 tera_view_residency_init         # libs/include/tera/tera_Height.h: (view, &{heap, node capacity, stage makers}): the view's residency (0x450 bytes, view +0xe0) with its two bitsets, a stage per maker (+0xf8, count +0xf0), the ranges' defaults (500, 500, 0...) handed to each stage
+80a38800 tera_scene_init                  # libs/src/tera/tera_SceneInit.cpp (Scene::Init); docs/graphics/terrain.md STOPGAP(terrain-lod): the tera scene (0x3450 bytes): its heap, the view entries (0xf8 bytes, count +0x1e28, base +0x1e30), their ubo objects
+80a398b0 tera_scene_set_views             # libs/include/tera/tera_Node.h: (scene, views): scene +0x78 = views; the first view with a layer list sets the materials' texture layers and +0x14 = max(+4, +8) x its texture's levels; then tera_scene_view_refresh of every view, both copies
+80a39a30 tera_dirty_set_init              # libs/include/tera/tera_Node.h: (set, heap, bits): +0 the bits, a level a 5 bits (+8 count, +0x10 the levels), each level's words zeroed
 80a39c40 tera_scene_view_setup            # libs/src/tera/tera_View.cpp (also hr/terrain.cpp); docs/graphics/terrain.md STOPGAP(terrain-lod): per view: tera_view_set_size(16), the Ground stage's r[0] x= f10 x 0.75 (f10 by W > 8000 and x2), view params, tera_view_ranges_update
 80a39e90 tera_scene_view_descriptors      # libs/src/tera/tera_View.cpp: which descriptors each view's residency loads (flags bits 6 and 7)
 80a39ff0 tera_view_init                   # hr/terrain.cpp: view defaults: +0x3c m = 0.7, +0x55c LOD scale 1, +0x10 40000 (max distance); computes the ranges

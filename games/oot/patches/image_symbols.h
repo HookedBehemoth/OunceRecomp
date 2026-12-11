@@ -235,6 +235,8 @@ IMAGE_ALIAS(0x836cf230, engine::pGpuTimesItemDraw);   /* perf_item_draw: the "Pe
 IMAGE_ALIAS(0x836cfac0, engine::pEmptyItemMethod);
 IMAGE_ALIAS(0x84c85aa0, engine::pMovieRendererVtable);
 IMAGE_ALIAS(0x84baa038, engine::pGpuMemBlockVtable);    /* an empty layer item method, which the item's delegate skips */
+IMAGE_ALIAS(0x84c201c0, engine::pUniformBlockVirtuals); /* vt_uniform_block (GOT slot 0x84cb56f0 + 0x10): the blocks tera_scene_init makes */
+IMAGE_ALIAS(0x83d9606e, engine::pTeraSceneHeapName);    /* "tera::Scene" (tera_scene_init's heap) */
 IMAGE_ALIAS(0x84c2bb68, engine::pDebugMemberShapeDraw);
 IMAGE_ALIAS(0x84baa450, engine::pMemberShapeDraw);
 IMAGE_ALIAS(0x84c1b298, engine::pCubeFilterVirtuals);

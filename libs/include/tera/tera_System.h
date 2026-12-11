@@ -748,7 +748,14 @@ struct System {
     u8 unk_070[0x8];
     PatchMeshes* patch_meshes;      // +0x078
     StreamManager* streams;         // +0x080
-    u8 unk_088[0xa0 - 0x88];
+    u8 unk_088[0x91 - 0x88];
+    // A scene's levels' modes (tera_scene_init): a level below the third count is 3, below the second 2, below the
+    // first 1, else 0
+    u8 level_count_1;               // +0x091
+    u8 level_count_2;               // +0x092
+    u8 level_count_3;               // +0x093
+    f32 material_default;           // +0x094: a scene's materials' +4 and +8 until the file names them
+    u8 unk_098[0xa0 - 0x98];
     f32 unk_0a0;                    // +0x0a0: (these are for the view blocks)
     u8 unk_0a4[0x4];
     f32 unk_0a8;                    // +0x0a8
@@ -792,6 +799,8 @@ static_assert(NN_OFFSETOF(System, mutex_a68) == 0xa68);
 static_assert(NN_OFFSETOF(System, patch_meshes) == 0x78);
 static_assert(NN_OFFSETOF(System, streams) == 0x80);
 static_assert(NN_OFFSETOF(System, unk_0a8) == 0xa8);
+static_assert(NN_OFFSETOF(System, level_count_1) == 0x91);
+static_assert(NN_OFFSETOF(System, material_default) == 0x94);
 static_assert(NN_OFFSETOF(System, unk_200) == 0x200);
 static_assert(NN_OFFSETOF(System, flags) == 0xaa8);
 static_assert(NN_OFFSETOF(System, scene_listener) == 0x438);
