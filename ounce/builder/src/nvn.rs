@@ -11,10 +11,10 @@
 //!   that proc; so is a BL to a PLT stub of an NVN symbol. A function whose only use is a load it never calls counts
 //!   too, as the first count did.
 //! - **What is libs'.** A function libs replaces (a replace row of games/<game>/boundary.tsv, a PATCH_FUNC of
-//!   games/<game>/patches) never runs as the game's. Neither does one that no pointer names (a word of the image's
-//!   data, or an ADRP+ADD or ADR in a function that runs) and libs does not call, whose callers (BL, or a B to its
-//!   entry) are all such functions, to a fixed point. A function with no caller and no pointer is kept: something the
-//!   walk cannot see may reach it.
+//!   games/<game>/patches without orig) never runs as the game's, nor does a cut (docs/graphics/seam/nvn-cuts.tsv).
+//!   What may run is what is reached from the roots (what libs calls or hooks, functions nothing names, tables no code
+//!   names) by calls (BL, a B to an entry), addresses taken (ADRP+ADD, ADR) and the tables of code pointers that the
+//!   functions reached name, directly or through a structure that points into them.
 //! - **What ran.** A coverage run counts each proc call's guest return address. The function that holds the call
 //!   (the address before it) called NVN in that test. A return address in no listed function is named in the summary.
 //!
@@ -330,6 +330,31 @@ fn libs_side(repo: &Path, game: &str) -> LibsSide {
     s
 }
 
+/// The functions that name the data word at a: code names a structure by its start, so the nearest address that code
+/// names in the run of image addresses a ends (from 16 bytes before it); when no code names one, the words that point into that run, as deep as
+/// depth (a table of tables). None: nothing names it that the walk sees (a structure it cannot follow)
+fn data_namers(ex: &Export, words: &[(u64, u64)], named: &[(u64, u32)], a: u64, depth: u32) -> Option<Vec<usize>> {
+    let mut start = a;
+    while start > a.saturating_sub(8 * 512) && ex.in_image(ex.u64(start - 8)) {
+        start -= 8;
+    }
+    // (the nearest address code names at or before a in that run: the start of the structure that holds a)
+    let i = named.partition_point(|e| e.0 <= a);
+    if let Some(&(n, _)) = named[..i].last().filter(|e| e.0 + 16 >= start) {
+        let j = named.partition_point(|e| e.0 < n);
+        return Some(named[j..].iter().take_while(|e| e.0 == n).map(|e| e.1 as usize).collect());
+    }
+    if depth == 0 {
+        return None;
+    }
+    let i = words.partition_point(|w| w.0 < start);
+    let mut out = Vec::new();
+    for &(_, w) in words[i..].iter().take_while(|w| w.0 <= a) {
+        out.extend(data_namers(ex, words, named, w, depth - 1)?);
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 /// The cuts: functions the game still names that libs keeps from running, where no replace row says so (a
 /// listener's slot libs answers itself): docs/graphics/seam/nvn-cuts.tsv, "<address>\t<label>\t<why>" a line
 const CUTS: &str = "docs/graphics/seam/nvn-cuts.tsv";
@@ -538,11 +563,10 @@ pub fn command(args: &[String]) {
         let mut fs = namers(lo, e);
         let i = data_words.partition_point(|w| w.0 < lo);
         for &(_, a) in data_words[i..].iter().take_while(|w| w.0 < e) {
-            let by = namers(a, a + 1);
-            if by.is_empty() {
-                table_always[t] = true;
+            match data_namers(&ex, &data_words, &named, a, 3) {
+                Some(by) => fs.extend(by),
+                None => table_always[t] = true,
             }
-            fs.extend(by);
         }
         fs.sort_unstable();
         fs.dedup();
@@ -558,30 +582,60 @@ pub fn command(args: &[String]) {
     // runs, to a fixed point)
     let libs = libs_side(&repo, &game.name);
     let cuts = read_cuts(&repo);
-    let mut gone: Vec<bool> = ex.entries.iter().map(|e| libs.replaced.contains(e) || cuts.contains_key(e)).collect();
-    let mut live_table = vec![true; tables.len()];
-    loop {
-        for t in 0..tables.len() {
-            live_table[t] = table_always[t] || table_namers[t].iter().any(|&f| !gone[f]);
+    let off: Vec<bool> = ex.entries.iter().map(|e| libs.replaced.contains(e) || cuts.contains_key(e)).collect();
+    // (what may run as the game's: reached from a root by calls, addresses taken and tables named. The roots: what libs
+    // calls or hooks, the functions nothing names (something the walk cannot see may), and the tables no code names)
+    let mut callees: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut takes: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for k in 0..n {
+        for &c in &callers[k] {
+            callees[c].push(k);
         }
-        let mut changed = false;
-        for k in 0..n {
-            let e = ex.entries[k];
-            if gone[k] || libs.called.contains(&e) || libs.hooked.contains(&e) {
-                continue;
-            }
-            if callers[k].is_empty() && code_refs[k].is_empty() && ptr_words[k].is_empty() {
-                continue;
-            }
-            if callers[k].iter().all(|&c| gone[c]) && code_refs[k].iter().all(|&c| gone[c]) && ptr_words[k].iter().all(|&(_, t)| !live_table[t]) {
-                gone[k] = true;
-                changed = true;
-            }
-        }
-        if !changed {
-            break;
+        for &c in &code_refs[k] {
+            takes[c].push(k);
         }
     }
+    let mut names_tables: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for (t, fs) in table_namers.iter().enumerate() {
+        for &f in fs {
+            names_tables[f].push(t);
+        }
+    }
+    let mut in_table: Vec<Vec<usize>> = vec![Vec::new(); tables.len()];
+    for (k, ws) in ptr_words.iter().enumerate() {
+        for &(_, t) in ws {
+            in_table[t].push(k);
+        }
+    }
+    let mut live = vec![false; n];
+    let mut live_table = vec![false; tables.len()];
+    let mut stack: Vec<usize> = (0..n)
+        .filter(|&k| {
+            let e = ex.entries[k];
+            libs.called.contains(&e) || libs.hooked.contains(&e) || (callers[k].is_empty() && code_refs[k].is_empty() && ptr_words[k].is_empty())
+        })
+        .collect();
+    for t in 0..tables.len() {
+        if table_always[t] {
+            live_table[t] = true;
+            stack.extend(&in_table[t]);
+        }
+    }
+    while let Some(k) = stack.pop() {
+        if off[k] || live[k] {
+            continue;
+        }
+        live[k] = true;
+        stack.extend(&callees[k]);
+        stack.extend(&takes[k]);
+        for &t in &names_tables[k] {
+            if !live_table[t] {
+                live_table[t] = true;
+                stack.extend(&in_table[t]);
+            }
+        }
+    }
+    let gone: Vec<bool> = live.iter().map(|l| !l).collect();
     for w in &why {
         let a = labels.get(w).copied().or_else(|| u64::from_str_radix(w.trim_start_matches("0x").trim_start_matches("f_"), 16).ok()).unwrap_or_else(|| fail(format!("nvn: --why {w}?")));
         let Some(&k) = index.get(&a) else { fail(format!("nvn: {w} is no function entry")) };
@@ -595,6 +649,12 @@ pub fn command(args: &[String]) {
         for &(p, t) in &ptr_words[k] {
             let ns: Vec<String> = table_namers[t].iter().take(8).map(|&f| format!("{}{}", name_of(ex.entries[f]), if gone[f] { "*" } else { "" })).collect();
             println!("  word {p:#x} in table {:#x}..{:#x} live {} always {} named by {}", tables[t].0, tables[t].1, live_table[t], table_always[t], ns.join(" "));
+            let (s, e) = tables[t];
+            let i = data_words.partition_point(|w| w.0 < s.saturating_sub(16));
+            for &(v, a) in data_words[i..].iter().take_while(|w| w.0 < e) {
+                let by = data_namers(&ex, &data_words, &named, a, 3);
+                println!("    pointed to ({v:#x}) by the word at {a:#x}: {}", by.map_or("nothing the walk sees".into(), |b| b.iter().map(|&f| name_of(ex.entries[f])).collect::<Vec<_>>().join(" ")));
+            }
         }
     }
     let data_refs: Vec<usize> = (0..n).map(|k| ptr_words[k].iter().filter(|&&(_, t)| live_table[t]).count()).collect();

@@ -13,18 +13,22 @@ code (libs) then owns all memory the GPU uses, every upload, and every read of G
 
 ## What is left
 
-809 game functions (337,428 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
+773 game functions (332,254 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
 libs' by the first count's reading (`libs (first count)`: reached only through listeners and tables that libs answers
-itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **449 functions
-(179,225 instructions)**: 330 the game's, 14 more that libs calls as the game's, 12 that libs hooks or wraps (their body
-still runs), 33 with libs code that is not connected, 60 partly (some known callers are libs', others the game's or a
+itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **413 functions
+(174,051 instructions)**: 293 the game's, 14 more that libs calls as the game's, 12 that libs hooks or wraps (their body
+still runs), 33 with libs code that is not connected, 61 partly (some known callers are libs', others the game's or a
 pointer).
 
 **169 of them (103,265 instructions) called NVN in the twelve tests' coverage runs** (`ounce coverage oot`). The other
-280 were not seen: dead, or reached in scenes the tests do not play (movies with the network, saves, other maps).
+244 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
 
-- The movie upscale network ("NDVE"), 46 functions, 16,266: `hrhost/game_movie.h` never passes the game a network, and
-  no coverage run called one of them.
+- The movie upscale network ("NDVE"): its one way in is `movie_player_renderer_init`'s branch for a player that holds an
+  NDVE resource, which `hrhost/game_movie.h`'s wrap of `movie_module_play` keeps from being taken
+  ([nvn-cuts.tsv](nvn-cuts.tsv) has the proof). 25 of its 46 functions (4,105 instructions) are out of the count; the 21
+  compute kernels left (12,161) are reached only through the network object's table of kernel types (the object's
+  vtable 0x84948c18 is named only by `ndve_network_build` and `f_82105ad0`, both behind that branch), which the walk
+  cannot follow. No coverage run called any of them.
 - `nvn_procs_load`, 5,153: one long list that looks up the 735 function addresses.
 - Found by the runs only (the walk saw no proc; procs marked `(run)`): 25 functions, most of them the shape and model
   block writers that map a buffer (`nvnBufferMap`) through a wrapper they call, and `nvn_procs_load`.
@@ -51,7 +55,7 @@ called NVN in a coverage run.
 | D. View, environment and light blocks | 13 / 3,443 | 7 / 2,440 | views |
 | E. Foliage and the GPU cull lists | 34 / 28,032 | 11 / 18,307 | foliage |
 | F. Terrain | 14 / 4,670 | 3 / 2,248 | terrain |
-| G. Effects (Vfx3) | 17 / 1,888 | 5 / 645 | effects |
+| G. Effects (Vfx3) | 15 / 1,858 | 5 / 645 | effects |
 | H. CPU cull and occlusion queries | 21 / 22,579 | 9 / 17,233 | cull |
 | I. Models, skeletons, instances | 30 / 26,540 | 25 / 17,499 | models |
 | J. Shape lists recorded ahead | 18 / 12,951 | 15 / 12,269 | shape lists |
@@ -64,10 +68,10 @@ called NVN in a coverage run.
 | Q. Water, fluid, fog and sky | 4 / 3,714 | 3 / 983 | water and sky |
 | R. Light probes and bake records | 7 / 2,386 | 7 / 2,386 | probes |
 | S. Local shadows | 2 / 6,200 | 1 / 5,961 | shadows |
-| T. 2D: layouts, text, HUD | 12 / 886 | 0 / 0 | 2D |
+| T. 2D: layouts, text, HUD | 5 / 146 | 0 / 0 | 2D |
 | U. Leftover draws and draw helpers | 80 / 24,852 | 12 / 5,643 | leftover draws |
 | V. Upscaler network (NDSR) | 15 / 2,414 | 4 / 995 | upscaler |
-| W. Movie drawing | 52 / 16,890 | 3 / 298 | movie |
+| W. Movie drawing | 25 / 12,486 | 3 / 298 | movie |
 | X. Save picture and captures | 1 / 248 | 1 / 248 | capture |
 | Y. Device, queues, boot | 24 / 9,018 | 10 / 8,000 | boot |
 
@@ -202,8 +206,9 @@ at all: count runs before porting.
 ### V to Y
 - **V. Upscaler (NDSR).** Three network objects and their pools. `ndsr.c` replaces the network run. Drop the network
   set-up, keep the choice of upscaler. Cut: `ndsr_network_setup`, `smaa_graphics`.
-- **W. Movie.** Besides NDVE: `movie_renderer_copy_frame` 121 (the decoded frame into two textures), `f_83b81bd0`,
-  `movie_ndve_renderer_setup`. libs has nothing. Cut: `movie_player_renderer_init`. The decoder is the runtime's
+- **W. Movie.** Besides NDVE: `movie_renderer_copy_frame` 121 (the decoded frame into two textures) and `f_83b81bd0`,
+  which run in every test (the plain renderer), and the plain renderer's release (`f_83b81a80`, `f_83b81b60`). libs has
+  nothing. Cut: `movie_player_renderer_init`. NDVE never runs (above). The decoder is the runtime's
   (`runtime/nn_video.c`). Test: attract movie, skip, pause, a resize.
 - **X. Save picture.** `texdata_copy_to_buffer` 248: copies a picture, submits alone and waits. Game logic needs the
   bytes (saves). Cut: its three callers. Test: save, load screen, album.
@@ -226,10 +231,12 @@ function bodies, the PLT stubs, the symbols):
    is a BL to the PLT stub of an NVN symbol.
 3. **What is libs'.** A replace row of `games/oot/boundary.tsv` and a `PATCH_FUNC` without `orig` replace the game's
    function. So do the cuts of [nvn-cuts.tsv](nvn-cuts.tsv): functions the game still names whose address libs answers
-   itself, always (a listener's member, a pass key's delegate). Then, to a fixed point, a function is libs' when every
-   caller (a BL, a B to its entry) is libs', every function that takes its address is libs', and every table that holds
-   it (a run of code pointers in the data) is named only by libs' functions. A table that no code names is kept (it may
-   be part of a larger structure), and so is a function with no caller and no pointer.
+   itself, always (a listener's member, a pass key's delegate), or reached only by a branch libs keeps from being
+   taken. What may run as the game's is what is reached from the roots (what libs calls or hooks, functions nothing
+   names, tables no code names) by calls (a BL, a B to an entry), addresses taken (ADRP+ADD, ADR) and tables named: a
+   table (a run of code pointers in the data) is reached when a function that names it runs, or one that names the
+   structure holding a word that points into it (a structure: the nearest address code names before the word, in a
+   run of addresses). Everything else is libs'.
 4. **What ran.** A coverage build (`ounce build oot --coverage`) counts each NVN proc call's guest return address
    (`hrhost/coverage.cpp`, `nvn_calls.tsv` in each `coverage-<test>` run folder). A BLR before it is the function's
    own call; a BL before it called a function that jumps to the proc (its BR), so that one made it. libs' calls carry
