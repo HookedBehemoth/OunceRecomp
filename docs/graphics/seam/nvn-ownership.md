@@ -3,22 +3,36 @@
 **NVN** is the console's graphics API. The goal: no game function calls NVN any more, the 2D user interface included. Our
 code (libs) then owns all memory the GPU uses, every upload, and every read of GPU results.
 
-- **Read only.** Made from the code at `c7ce5de32`, then cut down to what is left: functions libs hooks, and functions
-  whose known callers are all libs', are taken out. Nothing was built or run for it.
-- **Every function left is in [nvn-ownership.tsv](nvn-ownership.tsv)**: address, name, NVN calls, size, callers, owner,
-  section, and why we think libs has it. This page lists sections only.
+- **Counted by `ounce nvn oot`** from the image and libs' side of the boundary, joined with the coverage runs (how:
+  [below](#how-it-is-counted)). Refreshed at `086f72a51` (the first count, at `c7ce5de32`, was read by hand).
+- **Every function left is in [nvn-ownership.tsv](nvn-ownership.tsv)**: address, name, NVN procs, size, callers, pointers,
+  owner, section, the tests in which it called NVN, and why we think libs has it. `ounce nvn oot --write` rewrites it;
+  the section and evidence columns are people's and are kept by address. This page lists sections only.
 - **Sizes** are instructions of the game's functions. They measure work roughly.
 - **"(guess)"** and **"not proven"** mean what they say.
 
 ## What is left
 
-440 game functions (176,803 instructions) still call NVN: 349 the game's (13 more that libs
-itself calls as the game's), 34 with libs code that is not connected, 44 partly (some known callers are ours,
-others the game's or a pointer). Two parts are not real work:
+809 game functions (337,428 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
+libs' by the first count's reading (`libs (first count)`: reached only through listeners and tables that libs answers
+itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **449 functions
+(179,225 instructions)**: 330 the game's, 14 more that libs calls as the game's, 12 that libs hooks or wraps (their body
+still runs), 33 with libs code that is not connected, 60 partly (some known callers are libs', others the game's or a
+pointer).
 
-- The movie upscale network ("NDVE"), 46 functions, 16,266: `hrhost/game_movie.h` never passes the game a network. Delete, do not
-  port. (That no other path starts it is not proven.)
+**169 of them (103,265 instructions) called NVN in the twelve tests' coverage runs** (`ounce coverage oot`). The other
+280 were not seen: dead, or reached in scenes the tests do not play (movies with the network, saves, other maps).
+
+- The movie upscale network ("NDVE"), 46 functions, 16,266: `hrhost/game_movie.h` never passes the game a network, and
+  no coverage run called one of them.
 - `nvn_procs_load`, 5,153: one long list that looks up the 735 function addresses.
+- Found by the runs only (the walk saw no proc; procs marked `(run)`): 25 functions, most of them the shape and model
+  block writers that map a buffer (`nvnBufferMap`) through a wrapper they call, and `nvn_procs_load`.
+
+The runs also corrected the first count: the 3D scene's phases (`pass_scene_pipeline`) run as the game's whenever libs'
+listener does not answer (an event that is not a view's: the menus' scene), and with them `pass_local_shadow` (S),
+`pass_reduce_prepass`, `pass_fog_half_depth` and `f_8065fe30`, in `kokiri_menu` and `options_menu`.
+`pass_copy_color_buffer` runs as the game's while a capture runs (the warps).
 
 Memory pools, the texture heap, shader programs, the boot and the movie are the game's. Recording, submits, the present
 and the window are libs'.
@@ -26,35 +40,36 @@ and the window are libs'.
 ## The sections
 
 A **section** is an object or class with its memory, update, upload, recording and read-back. It can be replaced in one
-go. The count is functions / instructions left in the TSV.
+go. The counts are functions / instructions left in the TSV (without `libs (first count)`), and of them those that
+called NVN in a coverage run.
 
-| Section | Left | TSV section |
-|---|---|---|
-| A. Submit, waits, command memory | 3 / 307 | submit |
-| B. Present, window, display buffers | – | – |
-| C. Resolution and GPU timing | 8 / 1,502 | dynres |
-| D. View, environment and light blocks | 13 / 3,443 | views |
-| E. Foliage and the GPU cull lists | 31 / 26,202 | foliage |
-| F. Terrain | 12 / 3,848 | terrain |
-| G. Effects (Vfx3) | 33 / 3,962 | effects |
-| H. CPU cull and occlusion queries | 17 / 22,015 | cull |
-| I. Models, skeletons, instances | 17 / 24,783 | models |
-| J. Shape lists recorded ahead | 16 / 12,837 | shape lists |
-| K. Vertex and index data | 6 / 701 | mesh data |
-| L. Uniform and storage block helpers | 25 / 1,184 | blocks |
-| M. Memory pools and heaps | 23 / 2,659 | pools |
-| N. Descriptor pools, texture views, samplers | 16 / 1,817 | descriptors |
-| O. Shader programs | 7 / 1,712 | programs |
-| P. Textures: load, streaming, texel writes | 17 / 2,546 | textures |
-| Q. Water, fluid, fog and sky | 4 / 3,714 | water and sky |
-| R. Light probes and bake records | 8 / 2,939 | probes |
-| S. Local shadows | 3 / 6,320 | shadows |
-| T. 2D: layouts, text, HUD | 16 / 1,223 | 2D |
-| U. Leftover draws and draw helpers | 82 / 24,935 | leftover draws |
-| V. Upscaler network (NDSR) | 15 / 2,414 | upscaler |
-| W. Movie drawing | 52 / 16,890 | movie |
-| X. Save picture and captures | 1 / 248 | capture |
-| Y. Device, queues, boot | 15 / 8,602 | boot |
+| Section | Left | Called NVN in a test | TSV section |
+|---|---|---|---|
+| A. Submit, waits, command memory | 3 / 307 | 0 / 0 | submit |
+| B. Present, window, display buffers | – | – | – |
+| C. Resolution and GPU timing | 8 / 1,502 | 5 / 1,285 | dynres |
+| D. View, environment and light blocks | 13 / 3,443 | 7 / 2,440 | views |
+| E. Foliage and the GPU cull lists | 34 / 28,032 | 11 / 18,307 | foliage |
+| F. Terrain | 14 / 4,670 | 3 / 2,248 | terrain |
+| G. Effects (Vfx3) | 17 / 1,888 | 5 / 645 | effects |
+| H. CPU cull and occlusion queries | 21 / 22,579 | 9 / 17,233 | cull |
+| I. Models, skeletons, instances | 30 / 26,540 | 25 / 17,499 | models |
+| J. Shape lists recorded ahead | 18 / 12,951 | 15 / 12,269 | shape lists |
+| K. Vertex and index data | 6 / 701 | 6 / 701 | mesh data |
+| L. Uniform and storage block helpers | 26 / 1,285 | 13 / 916 | blocks |
+| M. Memory pools and heaps | 26 / 3,101 | 7 / 1,186 | pools |
+| N. Descriptor pools, texture views, samplers | 16 / 1,817 | 7 / 624 | descriptors |
+| O. Shader programs | 6 / 1,580 | 5 / 1,546 | programs |
+| P. Textures: load, streaming, texel writes | 14 / 2,221 | 10 / 1,852 | textures |
+| Q. Water, fluid, fog and sky | 4 / 3,714 | 3 / 983 | water and sky |
+| R. Light probes and bake records | 7 / 2,386 | 7 / 2,386 | probes |
+| S. Local shadows | 2 / 6,200 | 1 / 5,961 | shadows |
+| T. 2D: layouts, text, HUD | 12 / 886 | 0 / 0 | 2D |
+| U. Leftover draws and draw helpers | 80 / 24,852 | 12 / 5,643 | leftover draws |
+| V. Upscaler network (NDSR) | 15 / 2,414 | 4 / 995 | upscaler |
+| W. Movie drawing | 52 / 16,890 | 3 / 298 | movie |
+| X. Save picture and captures | 1 / 248 | 1 / 248 | capture |
+| Y. Device, queues, boot | 24 / 9,018 | 10 / 8,000 | boot |
 
 ### A. Submit, waits and command memory
 Done: the frame's submits, fence, gate, list ends and command memory are libs' (`libs/src/agl/agl_GpuJobs.cpp`,
@@ -162,9 +177,10 @@ Done: the passes and the blocks. Left: `sky_bake_on_demand` 2,731 (one caller, a
   `probe_calc_stream_gate`. **Game logic:** none found.
 
 ### S. Local shadows
-`pass_local_shadow` 5,961 and its caller `f_8065fe30`. libs has the whole pass (`LocalShadowManager::DrawShadows`). No
-caller of the game's chain was found, so it may never run as the game's. **Hard to test**: no sample scene has such a
-light.
+`pass_local_shadow` 5,961 and its caller `f_8065fe30` (in U now). libs has the whole pass
+(`LocalShadowManager::DrawShadows`), and runs it for a view's event. For any other event of the scene's phases libs'
+listener does not answer (`gsys_PipelineListener.cpp`) and the game's `pass_scene_pipeline` runs, `pass_local_shadow`
+with it: the coverage runs see it in `kokiri_menu` and `options_menu`.
 
 ### T. 2D: layouts, text, HUD
 - **Done:** the layout draw (`f_802f3ae0`, the 2D layer's draw slot), the panes' constants, the glyph textures
@@ -198,23 +214,39 @@ at all: count runs before porting.
 **Order.** D before H (the cull reads views); H before I's per-frame part; J falls with H. L, M, N, O (bottom functions)
 before P, K and R; their state goes last. E, F, G, T, W, X depend on no other section. U shrinks by itself. Y is last.
 
-## What this method cannot see
+## How it is counted
 
-**How it was made.** (1) The addresses of all 735 NVN functions are kept in one table, filled by one loader. Every
-instruction that loads one was found, also through the second table (the GOT). Values were followed through a function's
-instructions in order, then again along its branches. (2) "Ours" starts from the hooks, then takes functions whose
-callers are all ours and that nothing else points to. (3) A table of pointers counts only when all code that names the
-table is ours. (4) "libs, not connected" = a row of [gpu-memory.md](gpu-memory.md), the function a libs test says it
-runs, or one named in a test's head.
+`ounce nvn oot` (`ounce/builder/src/nvn.rs`) reads the tools/re export (`work/re/oot/export`: the image, the lift's
+function bodies, the PLT stubs, the symbols):
+
+1. **The procs.** The game looks every NVN function up by name and keeps it in a slot; the loaders are the functions
+   that take a proc name's address and store the result of the call after it to a fixed address (735 slots).
+2. **Who calls one.** Each function's instructions in address order, with the values ADRP, ADR, ADD, MOV, LDR and LDP
+   give a register: a load from a slot, directly or through the GOT's word that holds it, is a call of that proc; so
+   is a BL to the PLT stub of an NVN symbol.
+3. **What is libs'.** A replace row of `games/oot/boundary.tsv` and a `PATCH_FUNC` without `orig` replace the game's
+   function. So do the cuts of [nvn-cuts.tsv](nvn-cuts.tsv): functions the game still names whose address libs answers
+   itself, always (a listener's member, a pass key's delegate). Then, to a fixed point, a function is libs' when every
+   caller (a BL, a B to its entry) is libs', every function that takes its address is libs', and every table that holds
+   it (a run of code pointers in the data) is named only by libs' functions. A table that no code names is kept (it may
+   be part of a larger structure), and so is a function with no caller and no pointer.
+4. **What ran.** A coverage build (`ounce build oot --coverage`) counts each NVN proc call's guest return address
+   (`hrhost/coverage.cpp`, `nvn_calls.tsv` in each `coverage-<test>` run folder). A BLR before it is the function's
+   own call; a BL before it called a function that jumps to the proc (its BR), so that one made it. libs' calls carry
+   no return address. `ounce nvn` names a call from a function it took as libs' (`ran, though libs'`): a cut or a
+   replace that is wrong.
+
+`--why <label>` prints why a function is taken as libs' or not: its callers, the functions that take its address, its
+tables.
+
+## What this method cannot see
 
 | Cannot see | Effect |
 |---|---|
-| **Calls through pointers** (virtual functions, callbacks, jobs) | a function with an unknown pointer is never "ours": nobody may call it, or something does |
+| **Calls through pointers** (virtual functions, callbacks, jobs) | a function reached by a pointer the walk cannot follow stays the game's; the first count's reading keeps 360 of these as libs' while no run sees them |
 | **Writes with no NVN call** (mapped memory that needs no flush, Vfx3's streams, GPU-computed data) | missing here; gpu-memory.md finds some |
 | **Wrappers** | a section behind wrappers looks small: G and T above all |
-| **libs code without an address in a test or page** | "game" is then too high, "libs" a lower bound |
-| **libs code that is there but partial** | "libs" can be too high: some tests run only parts (`job_list_build_b`, `cull_cpu_shapes`) |
-| **Whether a function ever runs** | nothing was run. U, V and W hold dead code |
+| **Proc pointers kept in a register across blocks** | the walk goes in address order; the runs find such callers (`(run)`), only in the scenes the tests play. A BLR may call a wrapper through a pointer, and then names its caller |
+| **Whether a function the tests do not reach runs** | 280 functions were not seen calling NVN: U, V and W hold dead code, but saves, movies and other maps are not in the tests |
 | **The inlined NVN writer** (420 functions test the word at 0x84ca2dd8) | off while the word is 0; the game stops at start if it is not ([frame-spine](frame-spine.md#how-translated-code-calls-nvn-and-the-game)) |
 | **The video decoder, system applets, the album and other system libraries** | they are the runtime's, not in the image's code |
-| **The cut-down after the first count** | only hooks and the callers listed in the TSV were checked again; a function whose callers all became ours through a new hook may still be listed |

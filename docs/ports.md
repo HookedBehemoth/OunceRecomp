@@ -129,5 +129,9 @@ A name is matched as `ports.tsv` writes it: qualified, without parameters, templ
 namespace. Overloads are one name, so one that ran counts for all. A run that crashed, or whose scenario did not reach
 its end, is named in the summary: its coverage stops short of the test's.
 
+A coverage run also writes `nvn_calls.tsv`: each NVN proc the game called, by the call's guest return address, which
+`ounce nvn <game>` reads to say which game functions still call NVN in the tests
+([who calls NVN](graphics/seam/nvn-ownership.md#how-it-is-counted)).
+
 It needs compiler-rt's profile runtime (`libclang_rt.profile.a`, from `clang++ -print-runtime-dir`) of the clang that
 compiles libs, and `llvm-profdata` and `llvm-cxxfilt` of the same LLVM.

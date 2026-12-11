@@ -12,7 +12,7 @@
 
 mod census;
 mod deviations;
-mod ports;
+pub(crate) mod ports;
 mod vtables;
 
 use crate::fail;

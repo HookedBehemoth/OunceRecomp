@@ -29,6 +29,7 @@ mod liftstats;
 mod link;
 mod lint;
 mod llvm;
+mod nvn;
 mod objeq;
 mod probe;
 mod shaders;
@@ -89,6 +90,9 @@ const HELP: &str = "ounce <command> ...
                                          which ports the smoke tests run (docs/ports.md#coverage): each test (default
                                          all) from the coverage build, joined with ports.tsv and the twin runs'
                                          reports (default the twin build's runs); in work/<game>-coverage/coverage.txt
+  nvn <game> [--write]                   which game functions still call NVN (docs/graphics/seam/nvn-ownership.md):
+                                         from the tools/re export and libs' side of the boundary, joined with the
+                                         coverage runs' NVN call sites (ounce coverage); --write rewrites its TSV
   test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--core] [--run <folder>] [--set key=value]...
                                          a smoke test of games/<game>/tests.toml (without --name: its default ones):
                                          a short headless run against the golden runs, then a verdict
@@ -299,6 +303,7 @@ fn main() {
         Some("test") => commands::test(&argv[1..]),
         Some("twin") => commands::twin(&argv[1..]),
         Some("coverage") => coverage::command(&argv[1..]),
+        Some("nvn") => nvn::command(&argv[1..]),
         Some("verify") => verify::command(&argv[1..]),
         Some("profile") => profile::command(&argv[1..]),
         Some("probe") => probe::command(),

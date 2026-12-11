@@ -1,0 +1,12 @@
+# Game functions that libs keeps from running where no replace row says so: the game still names them (a listener's
+# member, a pass key's delegate), and libs runs its own code in their place when it meets the address. ounce nvn takes
+# them as libs' (docs/graphics/seam/nvn-ownership.md). An address, its label, why; a line each. Only cuts that hold
+# always: libs answers pass_scene_pipeline_entry (pScenePhase) only for a view's event and pass_copy_color_buffer only
+# while no capture runs, and the coverage runs see both run as the game's (in the menus, and on the paths' warps).
+802910a0	pass_vegetation_compute	the scene's member at the pipeline's prepare point: libs runs its passes (gsys_PipelineListener.cpp, pScenePrepare)
+802771e0	pass_water_depth_copy	the member before the water: libs' (gsys_PipelineListener.cpp, pSceneBeforeWater)
+802740c0	pass_vrs_bilateral	the member at the scene's end: libs' (gsys_PipelineListener.cpp, pSceneEnd)
+831e5d50	draw_bias_per_shape	a local shadow's casters' delegate: libs' LocalShadowManager::DrawBiasPerShape (gsys_RenderJob.cpp, pShadowBias)
+806ae3a0	static_shadow_bias	a pass key's delegate: libs' LocalShadowManager::DrawStaticBiasPerShape (gsys_RenderJob.cpp, pStaticShadowBias)
+83613d40	debug_shape_draw	the debug passes' member: libs' (gsys_DebugPasses.cpp, pDebugShapeDraw)
+80664580	vfx_gsys_bind	the effects' bind function: libs' gsys::BindVfxSystem where a draw names it (gsys_VfxDraw.cpp, pVfxBindFunction)
