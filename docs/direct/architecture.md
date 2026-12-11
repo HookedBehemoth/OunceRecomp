@@ -97,7 +97,11 @@ keeps shader objects in caches beside the executable. A table keyed by the NVN p
 is read without locks. A program missing at load is compiled then, and the load waits. A program the game set but the
 workers have not read yet is read at its first draw or dispatch, which waits for it: a draw the game makes once, such
 as the pause picture's, has no later frame. A variant missing in play skips its draw, is counted, and is compiled in
-the background.
+the background. That happens only when the caches lack the variant (a cold run, or a new combination of colour-target
+types): a slot's reading, which a draw waits for, makes every variant the caches hold. A known gap: a draw skipped so
+into a target that later frames read loses that state, not only a frame's picture. A dispatch never skips: one whose variant is not made yet makes it on its own thread, or waits for the
+worker that has it, at the load as in play, because what a dispatch writes the next frames read (the foliage's draw
+list: its grass-cut variant's first dispatch, skipped, emptied that frame's foliage).
 
 ## Textures
 

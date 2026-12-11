@@ -62,6 +62,10 @@ textures read their handles from c0, not c2. An indirect dispatch reads its grid
 - A compute program is translated from its code alone, like a graphics stage, so its variants are made when the game
   sets it or ahead of the game. The local size, shared memory and local memory come from its control section;
   c0's words read 0 at translation, and its grid words become `NumWorkgroups`.
+- A dispatch whose variants are not made yet waits for them, at the load as in play: it runs their job itself while it
+  is queued, or waits for the worker that has it. With the caches warm that is a record read and a shader object from
+  its binary. A dispatch writes what later frames read (a draw list, a particle step, a table computed once), so a
+  skipped one is not a frame's glitch but lost state.
 - A texture's type is its instruction's. Whether a texture or storage image is an integer one is decided from how the
   program uses its texels: the values a fetch, gather or image read gives are followed through the program, and an
   image write's values back to what made them. Integer arithmetic, compares and integer conversions are integer uses;

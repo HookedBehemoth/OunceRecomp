@@ -1044,14 +1044,14 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
     Slot* slot = slot_find(c.prog.serial);
     if (!slot) slot = slot_make(c.prog);
     if (!slot) return count(l, D_NOT_READ);
-    // (a miss at the game's start waits (plan rule 2: load time only; a load list's LUT is computed once there); later it is
-    // skipped and counted)
-    const bool wait = !draw_scene_up();
+    // (a miss waits, at the load as in play: the console runs every dispatch, and what one writes the next frames read (a
+    // load list's LUT computed once, a particle step, the foliage's draw list, whose grass-cut variant's first dispatch
+    // skipped emptied that frame's foliage). The slot's reading and its variants' making are run here when still queued,
+    // or waited for on the worker that has them: with the caches warm, a record read and an object from its binary. The
+    // bound only keeps a translation that never ends from hanging the game)
     const auto wait_until = clk::now() + std::chrono::seconds(120);
-    const work::Class now = wait ? work::PW : work::P0;   // (before the scene, the game's load waits for it)
-    // (still queued with the load's programs: read here, or waited for. A dispatch the game makes once has no later frame)
     if (slot->state.load(std::memory_order_acquire) == 0 && work::run_here(slot->scan)) st_read_here.fetch_add(1, std::memory_order_relaxed);
-    while (wait && slot->state.load(std::memory_order_acquire) == 0 && clk::now() < wait_until) std::this_thread::yield();
+    while (slot->state.load(std::memory_order_acquire) == 0 && clk::now() < wait_until) std::this_thread::yield();
     const int state = slot->state.load(std::memory_order_acquire);
     if (state == 0) return count(l, D_NOT_READ);
     if (state != 1) return count(l, D_NOT_COMPUTE);
@@ -1066,9 +1066,9 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
             std::lock_guard lk(fam.mu);
             t = fam.queued;
         }
-        if (t && work::bump(t, now)) st_bumped.fetch_add(1, std::memory_order_relaxed);
-        if (t && wait && work::run_here(t)) st_read_here.fetch_add(1, std::memory_order_relaxed);   // (at the start: waited for all the same)
-        while (wait && !(set = fam.variants.load(std::memory_order_acquire)) && !fam.failed.load(std::memory_order_acquire) && clk::now() < wait_until)
+        if (t && work::bump(t, work::PW)) st_bumped.fetch_add(1, std::memory_order_relaxed);
+        if (t && work::run_here(t)) st_read_here.fetch_add(1, std::memory_order_relaxed);
+        while (!(set = fam.variants.load(std::memory_order_acquire)) && !fam.failed.load(std::memory_order_acquire) && clk::now() < wait_until)
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         if (!set) set = fam.variants.load(std::memory_order_acquire);
         if (!set) return count(l, fam.failed.load(std::memory_order_acquire) ? D_FAILED : D_TRANSLATING);
@@ -1360,7 +1360,7 @@ void compute_log(double frames) {
     const size_t queued = work::queued();
     logf("direct: compute programs (since the start): %lld slots, %lld codes, %lld variants (%lld translated in %.1f s, %lld from the cache, "
          "%lld failed), shader objects %lld (%.1f s, %lld failed; %lld from their binaries, %lld binaries refused), %lld with matrix multiplies, %lld reading the grid otherwise; bound textures that contradict the translation %lld; misses %.1f "
-         "a frame, %zu jobs waiting, the last %.2f s after the device; deferred words copied %.1f a frame; separate compute samplers bound %lld; dispatches that waited for their variant at the start %lld; made when set %lld; moved ahead of the load's work %lld; programs read at their first dispatch %lld",
+         "a frame, %zu jobs waiting, the last %.2f s after the device; deferred words copied %.1f a frame; separate compute samplers bound %lld; dispatches that waited for their variant %lld; made when set %lld; moved ahead of the load's work %lld; programs read at their first dispatch %lld",
          (long long)st_slots.load(), (long long)st_codes.load(), (long long)st_variants.load(), (long long)st_translated.load(),
          st_translate_ns.load() / 1e9, (long long)st_from_disk.load(), (long long)st_failed.load(), (long long)st_cs_objects.load(),
          st_object_ns.load() / 1e9, (long long)st_object_failed.load(), (long long)st_from_binary.load(), (long long)st_binary_failed.load(), (long long)st_coopmat.load(), (long long)st_grid_left.load(), (long long)st_contradicted.load(),

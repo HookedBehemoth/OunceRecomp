@@ -1352,7 +1352,7 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
     log_long(b, "direct: drawlog");
 }
 
-std::atomic<bool> scene_seen{false};   // (M4a: draw_scene_up)
+std::atomic<bool> scene_seen{false};   // (M3b: the first job draw logged once)
 uint64_t tsc_device = 0;
 int64_t t_device = 0;   // (hos_now_ns() when the draws' device part was made: the start of the start-time lines)
 void strict_draw(List* l, Reason r);
@@ -2136,6 +2136,5 @@ void draw_meshlog_after() {
     }
     logf("direct: meshlog after the GPU: %d of %zu indirect mesh records draw something", drawing, recs.size());
 }
-bool draw_scene_up() { return scene_seen.load(std::memory_order_relaxed); }
 
 }  // namespace hsd

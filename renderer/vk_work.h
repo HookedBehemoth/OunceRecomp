@@ -1,6 +1,6 @@
 // The shader workers: one pool that graphics and compute programs share for reading, translating and making shader
-// objects. Jobs come in four classes: PW, what a dispatch holding up the game's load waits for; P0, a variant a draw or
-// dispatch is missing now; P1, work for programs the game set at its load; P2, speculative variants. Each class runs
+// objects. Jobs come in four classes: PW, what a dispatch holding up the game waits for; P0, a variant a draw is missing
+// now; P1, work for programs the game set at its load; P2, speculative variants. Each class runs
 // newest first, in that order. A queued job can be bumped to PW or P0 when a draw or dispatch turns out to need it. P1 and P2 jobs run only on the background workers (half
 // the pool), at a lower scheduling priority, so a load keeps its cores while that work goes on; a bump raises a running one.
 #pragma once

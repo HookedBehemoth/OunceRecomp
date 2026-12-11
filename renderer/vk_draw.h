@@ -72,8 +72,6 @@ bool draw_arena(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& a
 bool draw_arena_buffer(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr, VkBuffer& buf, VkDeviceSize& off);
 VkDeviceAddress draw_window_table();
 VkDeviceAddress draw_zero_address();
-/// a job has drawn: the game is past its start (before it, a dispatch whose program is missing waits for it)
-bool draw_scene_up();
 void draw_meshlog_after();
 
 }  // namespace hsd
