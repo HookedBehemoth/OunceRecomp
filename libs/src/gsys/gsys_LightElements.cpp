@@ -73,7 +73,8 @@ void EnvBa0::WriteLight(LocalShadowLight& light, const LocalShadowManager& manag
     constexpr s32 kTextureHandle = 0x50;   // in the element
     light.pTextureHandle = reinterpret_cast<u64*>(out.data + kTextureHandle);
     if ((light.state & LocalLightState::kHandleKept) == 0) light.WriteTextureHandle();
-    pCluster->AddObject(0, static_cast<u32>(index), pBounds[index].sphere, true);
+    constexpr u32 kLocalShadowObjects = 1;   // the cluster's second list (the environment objects' is the first)
+    pCluster->AddObject(kLocalShadowObjects, static_cast<u32>(index), pBounds[index].sphere, true);
 }
 
 void EnvBa0::WriteLights(u32 viewIndex, LocalShadowManager& localShadow) {
