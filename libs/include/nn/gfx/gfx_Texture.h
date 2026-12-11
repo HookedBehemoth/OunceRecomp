@@ -43,6 +43,15 @@ public:
                             const void* pTexels) {
         GetResourceBackend().TextureWriteTexels(pNativeTexture, pView, pRegion, pTexels);
     }
+    static void ReadTexels(const void* pNativeTexture, const void* pView, const CopyRegion* pRegion, void* pTexels) {
+        GetResourceBackend().TextureReadTexels(pNativeTexture, pView, pRegion, pTexels);
+    }
+    static void FlushTexels(const void* pNativeTexture, const void* pView, const CopyRegion* pRegion) {
+        GetResourceBackend().TextureFlushTexels(pNativeTexture, pView, pRegion);
+    }
+    static void InvalidateTexels(const void* pNativeTexture, const void* pView, const CopyRegion* pRegion) {
+        GetResourceBackend().TextureInvalidateTexels(pNativeTexture, pView, pRegion);
+    }
 
 protected:
     u8 m_State = 0;                 // +0x00: 1 once initialized

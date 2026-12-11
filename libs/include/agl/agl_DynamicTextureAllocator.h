@@ -44,7 +44,9 @@ struct TextureFormatInfo {
     u8 texelBytes = 0;             // +0x08: of a block for the block compressed ones
     u8 unk09 = 0;
     u8 isBlockCompressed = 0;      // +0x0a
-    u8 unk0b[10] = {};
+    u8 unk0b[8] = {};
+    u8 blockWidth = 0;             // +0x13: in texels; 0 for the formats that are not block compressed
+    u8 blockHeight = 0;            // +0x14
 };
 static_assert(sizeof(TextureFormatInfo) == 0x15);
 

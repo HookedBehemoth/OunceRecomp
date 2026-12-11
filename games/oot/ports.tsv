@@ -725,7 +725,9 @@ address	label	how	symbol	file
 80c32140	-	citation	nn::vfx::Renderer::Init	libs/include/nn/vfx/vfx_Renderer.h
 80c35060	-	citation	gsys::BakeFileHandle::Release	libs/include/gsys/gsys_BakeStream.h
 80c4d6e0	agl_ssb_set_storage	citation	agl::SetBlockStorage	libs/include/gsys/gsys_BakeRecords.h
+80c4df00	agl_span_invalidate	citation	agl::InvalidateCpuCache	libs/src/agl/agl_TextureTexels.cpp
 80c4df80	list_end_commands	citation+replace	agl::lyr::LayerList::EndRecordedCommands	libs/include/agl/agl_LayerList.h
+80c4e1d0	-	citation	agl::FlushCpuCache	libs/src/agl/agl_TextureTexels.cpp
 80c4e250	storage_block_create	citation	gsys::BakeRecordManager::Initialize	libs/include/gsys/gsys_BakeRecords.h
 80c4e570	bake_records_first_index	citation	gsys::BakeRecordManager::GetFirstRecord	libs/include/gsys/gsys_BakeRecords.h
 80c4fc60	-	citation	gsys::GpuTimestampSet::Clear	libs/include/gsys/gsys_DynamicResolution.h
@@ -1265,6 +1267,9 @@ address	label	how	symbol	file
 834bf140	-	citation	agl::ClearTextureAtUse	libs/include/agl/agl_TextureRegistry.h
 834bf260	conservative_raster	replace	agl::RenderManager::SetConservativeRaster	libs/include/agl/agl_DrawHolder.h
 834bf750	desc_register_view	citation+replace	agl::RegisterTextureView	libs/include/agl/agl_TextureRegistry.h
+834c0030	agl_rm_pool_initialize	replace	agl::RenderManager::InitializePool	libs/include/agl/agl_DrawHolder.h
+834c0050	agl_rm_buffer_initialize	replace	agl::RenderManager::InitializeBuffer	libs/include/agl/agl_DrawHolder.h
+834c00a0	agl_rm_buffer_finalize	replace	agl::RenderManager::FinalizeBuffer	libs/include/agl/agl_DrawHolder.h
 834c0540	holder_submit	replace	agl::GpuJobs::Submit	libs/include/agl/agl_ComputeList.h
 834c0660	jobs_begin_list	replace	agl::GpuJobs::BeginList	libs/include/agl/agl_ComputeList.h
 834c1070	texture_sampler_refresh	citation+replace	agl::TextureSamplerData::Refresh	libs/include/agl/agl_TextureSampling.h
@@ -1400,6 +1405,8 @@ address	label	how	symbol	file
 8387e420	-	citation	gsys::QueryFrameHeap::Destroy	libs/include/gsys/gsys_VfxEmissionSettings.h
 838d01d0	-	citation	gsys::PhysWorld::GetLockSpace	libs/include/gsys/gsys_VfxEmissionSettings.h
 83a3b760	-	citation	gsys::RayQuery::IsBodyThere	libs/src/gsys/gsys_VfxEmissionSettings.cpp
+83a6d540	terrain_read_texels	replace	agl::ReadTexels	libs/include/agl/agl_TextureTexels.h
+83a6d8f0	terrain_write_texels	replace	agl::WriteTexels	libs/include/agl/agl_TextureTexels.h
 83a7a220	tera_deformable_flip	citation	tera::Deformable::FlipRecords	libs/include/tera/tera_Height.h
 83ad18e0	texres_retry_thread	replace	agl::TexResMgr::OnRetryMessage	libs/include/agl/agl_TexResMgr.h
 83ad1c90	texres_bind_anim_texture	replace	agl::TexResMgr::BindMaterialAnimTexture	libs/include/agl/agl_TexResMgr.h

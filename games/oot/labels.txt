@@ -2308,6 +2308,9 @@
 834bf750 desc_register_view               # docs/direct/texture-streaming.md: a texture object of the manager's own over a TextureData copy, initialized and registered: a new id (local shadows, sun cascades)
 834bf9b0 desc_id_release                  # docs/direct/texture-streaming.md: an id's count down; at 0 onto the deferred list (+0xa00 by +0xa60) that f_80557420 drains
 834bfb20 cull_geometry_store_address       # games/oot/patches/pools.c: stores base + offset (a slice's GPU address) into a view's address array: the only CPU write of the array; never runs in OoT (pools.c stops the game if it does)
+834c0030 agl_rm_pool_initialize           # libs/src/agl/agl_DrawHolder.cpp (agl::RenderManager::InitializePool): nvnMemoryPoolInitialize of a builder; the manager unused
+834c0050 agl_rm_buffer_initialize         # libs/src/agl/agl_DrawHolder.cpp (agl::RenderManager::InitializeBuffer): nvnBufferInitialize, then the kind's count (+0xd1c + 4 kind) up
+834c00a0 agl_rm_buffer_finalize           # libs/src/agl/agl_DrawHolder.cpp (agl::RenderManager::FinalizeBuffer): nvnBufferFinalize, then the kind's count down
 834c0540 holder_submit  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 834c0660 jobs_begin_list                   # replaced by libs' agl::GpuJobs::BeginList (GUEST_REPLACE)
 834c0e00 star_field_draw  # libs/src/gsys/gsys_Stars.cpp
@@ -2595,9 +2598,11 @@
 83a6b480 tera_ground_material             # the two materials at a point and their weights, from the kind 1 texture
 83a6ce60 tera_cell_split                  # libs/src/tera/tera_Height.cpp: (out, clamp, u, v, size u, size v) per axis wrap or clamp into [0, size), then floor cell and fraction
 83a6d170 terrain_polish_readback          # work/assets/native/block-linear.md
-83a6d390 gfx_immediate_context_begin      # runtime/render_lists.c: begins a context's one-shot list: gfx_immediate_begin, or the second command buffer (global+0x990) through agl_cmdbuf_begin; for terrain_read_texels and terrain_write_texels
-83a6d540 terrain_read_texels              # docs/direct/terrain-texels.md: InvalidateTexels + ReadTexels, or CopyTextureToBuffer
-83a6d8f0 terrain_write_texels             # docs/direct/terrain-texels.md, work/assets/native/block-linear.md: WriteTexels + Flush (w3 0) or CopyBufferToTexture
+83a6d390 gfx_immediate_context_begin      # libs/src/agl/agl_TextureTexels.cpp (BeginCopyList): begins a context's one-shot list: gfx_immediate_begin, or the second command buffer (global+0x990) through agl_cmdbuf_begin; for terrain_read_texels and terrain_write_texels
+83a6d420 gfx_immediate_context_end        # libs/src/agl/agl_TextureTexels.cpp (EndCopyList): gfx_immediate_context_begin's end: submitted, waited for, ended, the copy list unlocked, the holder destroyed
+83a6d490 agl_texel_region_bytes           # libs/src/agl/agl_TextureTexels.cpp (agl::CalcTexelBytes): (w, h, d, format): the bytes of a region, in blocks for a block compressed format
+83a6d540 terrain_read_texels              # libs/src/agl/agl_TextureTexels.cpp (agl::ReadTexels), docs/direct/terrain-texels.md: InvalidateTexels + ReadTexels, or CopyTextureToBuffer
+83a6d8f0 terrain_write_texels             # libs/src/agl/agl_TextureTexels.cpp (agl::WriteTexels), docs/direct/terrain-texels.md: WriteTexels + Flush (w3 0) or CopyBufferToTexture
 83a6fec0 tera_height_bounds_rebuild       # hr/port/terrain/height_bounds.h: (desc, out, texels): tail-calls the desc +0x38 type's vfunc +0x50 (x3 = texels, w2 = desc +0x24, w4 = desc +0x1c, x5 = desc); 0 without a type or with +0x24 = 0; terrain_polish_readback passes data +0x4c8 / +0x4c0
 83a71270 tera_height_bounds_layout        # hr/port/terrain/height_bounds.cpp: HeightMapResource vfunc +0x48 (type, desc +0x20, desc): {align 4, the pyramid size}, the level offsets at type +8 (15 words)
 83a71300 tera_height_bounds_build         # hr/port/terrain/height_bounds.cpp: HeightMapResource vfunc +0x50 (type, out, size, texels, cpu size, desc): the {u16 max, u16 min} pyramid (format 0x14 ported; other formats U)

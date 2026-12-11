@@ -232,7 +232,9 @@ struct RenderManager {
     u32 immediateCommandUsed = 0;       // +0x52c
     u8 reserved530[0x968 - 0x530] = {};
     u64 maxImmediateCommandUsed = 0;    // +0x968
-    u8 reserved970[0x998 - 0x970] = {};
+    nn::os::MutexType copyListMutex;    // +0x970: for the copy list
+    lyr::LayerList* pCopyList = nullptr;   // +0x990: a second immediate list, which texel copies may take (none: they take
+                                           // the immediate one)
     const UniformBlock* pSlotBlock = nullptr;      // +0x998: bound at every block slot when the frame starts (UseFlag_SlotBlocks)
     const UniformBlock* pDefaultBlock = nullptr;   // +0x9a0: the views' uniform block when they have none
     u32 storageClassCount = 0;    // +0x9a8
@@ -284,6 +286,17 @@ struct RenderManager {
     s32 bufferObjectCount = 0;    // +0xd2c
     s32 copyBufferCount = 0;      // +0xd30: the buffers a texture is copied into, while they live
 
+    /// The counts of the manager's objects by kind, from openCommandBuffers (ObjectKind_*)
+    static constexpr s32 ObjectKind_Buffer = 4;
+    static constexpr s32 ObjectKind_CopyBuffer = 5;
+    s32& GetObjectCount(s32 kind) { return (&openCommandBuffers)[kind]; }
+    /// nvnMemoryPoolInitialize of the builder (the manager counts no pool)
+    GUEST_REPLACE(agl_rm_pool_initialize) void InitializePool(void* pPool, const void* pBuilder);
+    /// nvnBufferInitialize of the builder, counted as an object of the kind
+    GUEST_REPLACE(agl_rm_buffer_initialize) void InitializeBuffer(void* pBuffer, const void* pBuilder, s32 kind);
+    /// nvnBufferFinalize, the buffer no longer counted as an object of the kind
+    GUEST_REPLACE(agl_rm_buffer_finalize) void FinalizeBuffer(void* pBuffer, s32 kind);
+
     /// The immediate list (+0x500), which one holder at a time records into
     lyr::LayerList& GetImmediateList();
     /// The holder records into the immediate list: it locks it until the holder's EndImmediate
@@ -332,7 +345,8 @@ static_assert(NN_OFFSETOF(RenderManager, pUseMemory) == 0xca8);
 static_assert(NN_OFFSETOF(RenderManager, useAddress) == 0xd10);
 static_assert(NN_OFFSETOF(RenderManager, flags) == 0xc97);
 static_assert(NN_OFFSETOF(RenderManager, openCommandBuffers) == 0xd1c);
-
+static_assert(NN_OFFSETOF(RenderManager, copyListMutex) == 0x970);
+static_assert(NN_OFFSETOF(RenderManager, pCopyList) == 0x990);
 GraphicsDevice& GetGraphicsDevice();
 RenderManager& GetRenderManager();
 

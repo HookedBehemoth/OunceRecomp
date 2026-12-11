@@ -65,6 +65,8 @@ public:
     GUEST_VIRTUAL(0x78) u64 GetSize() const;
     /// getFreeSize: what it has left (a query: the engine calls it and drops the answer where a log was)
     GUEST_VIRTUAL(0x80) u64 GetFreeSize() const;
+    /// What it has given out (I: the engine's scratch heap keeps the most of it, ScratchHeap::Alloc)
+    GUEST_VIRTUAL(0x88) u64 GetAllocatedSize() const;
     /// getMaxAllocatableSize: the largest block one allocation at the alignment could get
     GUEST_VIRTUAL(0x90) u64 GetMaxAllocatableSize(s32 alignment);
     /// isInside: whether the address is in its memory

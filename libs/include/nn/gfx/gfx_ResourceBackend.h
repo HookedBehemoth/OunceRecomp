@@ -20,9 +20,15 @@ public:
     virtual u32 MemoryPoolGetFlags(void* pPool) = 0;
     virtual void MemoryPoolFlushMappedRange(void* pPool, s64 offset, u64 size) = 0;
     virtual void MemoryPoolInvalidateMappedRange(void* pPool, s64 offset, u64 size) = 0;
+    /// A pool's builder as the engine's texel copies fill it: the NVN device, the defaults, the storage, the flags
+    virtual void MemoryPoolBuilderFill(void* pBuilder, void* pNvnDevice, void* pMemory, u64 size, u32 flags) = 0;
+    virtual bool MemoryPoolInitialize(void* pPool, const void* pBuilder) = 0;
 
     // Buffer
     virtual void BufferInit(void* pBuffer, const void* pDevice, void* pPool, s64 offset, u64 size) = 0;
+    /// A buffer's builder as the engine's texel copies fill it: the NVN device, the defaults, the storage
+    virtual void BufferBuilderFill(void* pBuilder, void* pNvnDevice, void* pPool, s64 offset, u64 size) = 0;
+    virtual bool BufferInitialize(void* pBuffer, const void* pBuilder) = 0;
     virtual void BufferFinalize(void* pBuffer) = 0;
     virtual u64 BufferGetAddress(const void* pBuffer) = 0;
     virtual void* BufferMap(const void* pBuffer) = 0;
@@ -45,6 +51,9 @@ public:
     virtual u64 TextureGetAddress(const void* pTexture) = 0;
     virtual void TextureWriteTexels(const void* pTexture, const void* pView, const CopyRegion* pRegion,
                                   const void* pTexels) = 0;
+    virtual void TextureReadTexels(const void* pTexture, const void* pView, const CopyRegion* pRegion, void* pTexels) = 0;
+    virtual void TextureFlushTexels(const void* pTexture, const void* pView, const CopyRegion* pRegion) = 0;
+    virtual void TextureInvalidateTexels(const void* pTexture, const void* pView, const CopyRegion* pRegion) = 0;
 
     virtual void TextureViewSetDefaults(void* pView) = 0;
     virtual void TextureViewSetTarget(void* pView, u32 target) = 0;

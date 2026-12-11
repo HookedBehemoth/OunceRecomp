@@ -56,7 +56,7 @@ struct GpuTexture {
     u8 unk_ba;
     u8 unk_bb[0x5];
 
-    // The engine's, they call the driver (f_80065b10, f_83a6d8f0 with its last argument 0; not ported)
+    // Make is the engine's (f_80065b10, it calls the driver); WriteTexels is agl::WriteTexels with TexelPath_Direct
     void Make(const StreamGpuMemory& place, u32 a);
     void WriteTexels(const TexelBox& box, const u8* texels);
 };

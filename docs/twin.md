@@ -146,7 +146,8 @@ has no way to leave them out.
   there until the next draw takes the context; libs draws it with a target and a sampler on the stack and gives them
   back at its end (a sampler's or a view's references differ by one). The GPU calls of the first level are the same.
 - `texdata_copy_to_buffer`: 5 bytes at `x0+0x538` (the render manager's immediate list +0x38, the holder recording into
-  it). Both sides record the copy through a `DrawHolder` on their stack and leave the list naming it after the call
+  it). `terrain_read_texels` and `terrain_write_texels` on a copy path leave the same 5 bytes of the copy list (the
+  render manager's +0x990 list +0x38, reported as a host address). Both sides record the copy through a `DrawHolder` on their stack and leave the list naming it after the call
   (`gfx_immediate_end` does not clear it, in the game as in libs): the game's body's stack address against the
   port's host stack address. The GPU calls (17) and every other byte are the same.
 - `movie_renderer_copy_frame`: the frame's draw (the renderer's virtual function +0x18, `movie_renderer_draw_plain`, the
@@ -189,6 +190,12 @@ is the host compiler's rounding (fused multiply-adds, another order of additions
 ounce build oot --twin --exclusive
 ounce twin oot --name kokiri --only 'blocks_*,ubo_*' --exclusive
 ~~~
+
+A replaced function no test reaches: call its label from libs for the run only (a `GUEST_CALL` of the label in a
+header, called where a test passes, e.g. in `tera::DrawNormalMap`), `ounce build oot` first (the label's row in
+`games/oot/boundary.tsv` comes from that build), then the twin build and run. Where the game's body makes a system call
+that the twin cannot run, log a hash of what the function leaves (its output, the counts it keeps) from the same
+harness in a build of the branch's base (a worktree of its own, with its own `ounce`) and in yours. Commit neither.
 
 `ounce twin` runs a smoke test's scene (overlay, saves, scenario) from the twin build with `debug.twin`, for three times
 the test's length unless `--seconds` says otherwise (a function's later sampled calls, the 500th or the 1000th, come only

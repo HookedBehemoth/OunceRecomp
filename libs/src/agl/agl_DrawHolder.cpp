@@ -6,6 +6,7 @@
 #include "agl/agl_LayerList.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_MemoryPool.h"
@@ -75,6 +76,20 @@ void RenderManager::BeginImmediate(DrawHolder& holder) {
     engine::NameImmediateList();
     list.BeginImmediate(nullptr);
     holder.flags187 |= DrawHolder::Flag187_Finish;
+}
+
+void RenderManager::InitializePool(void* pPool, const void* pBuilder) {
+    nn::gfx::GetResourceBackend().MemoryPoolInitialize(pPool, pBuilder);
+}
+
+void RenderManager::InitializeBuffer(void* pBuffer, const void* pBuilder, s32 kind) {
+    nn::gfx::GetResourceBackend().BufferInitialize(pBuffer, pBuilder);
+    nn::os::AtomicRef<s32>(GetObjectCount(kind)).fetch_add(1, nn::os::MemoryOrder_Relaxed);
+}
+
+void RenderManager::FinalizeBuffer(void* pBuffer, s32 kind) {
+    nn::gfx::GetResourceBackend().BufferFinalize(pBuffer);
+    nn::os::AtomicRef<s32>(GetObjectCount(kind)).fetch_sub(1, nn::os::MemoryOrder_Relaxed);
 }
 
 void DrawHolder::SetRecordingMode(u8 mode) {

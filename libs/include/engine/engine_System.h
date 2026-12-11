@@ -26,6 +26,10 @@ void NameComputeList();
 void NameGateList();
 void NameHeadList();
 void NameImmediateList();
+// The role of the memory pools made until EndPoolRole (the renderer's nvn_pool_role.h: what it backs a pool with)
+enum class PoolRole : u32 { Shared };   // the CPU and the GPU both write or read it
+void BeginPoolRole(PoolRole role, const char* pMaker);
+void EndPoolRole();
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight);
 u32 ParkFrames();   // the settings of the transient textures' places
 u32 ParkFill();   // in percent

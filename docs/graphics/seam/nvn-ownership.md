@@ -136,10 +136,17 @@ decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked)
   was `f_809f2f10`: `tera::DrawGlobals::EndTargets`; no test reaches it, twinned through a harness: 10 of 10, 6 with
   a stand-in), `texture_cpu_invalidate` (49, was `f_8353c2d0`: `agl::TextureData::InvalidateCpuCache`, the
   invalidate before `tera_ground_height` and `tera_ground_material` read texels; harness twin 11 of 11).
-- **Left (none ran in a test):** `terrain_read_texels` / `terrain_write_texels` (235 / 234: a pool and buffer made for
-  the copy, `f_834c0030`, `f_834c0050`, `f_834c00a0`; callers `terrain_polish_readback`, `terrain_tile_load` and
-  `terrain_tera_polish`), `terrain_tera_polish` (421), `texture_mip_chain_draw` (partly), `f_803b3eb0` (a depth grid
-  draw). The grid's streams (`terrain_streams_create`) and `terrain_tile_load` are counted under mesh data. The polish
+- **Done, texels:** `terrain_read_texels` / `terrain_write_texels` (235 / 234: `agl::ReadTexels`, `agl::WriteTexels`;
+  callers `terrain_polish_readback`, `terrain_tile_load` and `terrain_tera_polish`, all on the direct path), with
+  `agl_rm_pool_initialize`, `agl_rm_buffer_initialize`, `agl_rm_buffer_finalize` (were `f_834c0030`, `f_834c0050`,
+  `f_834c00a0`: `agl::RenderManager`'s) and the copy list's begin and end (`gfx_immediate_context_begin`,
+  `gfx_immediate_context_end`, whose only callers they were). The staging pool's role is declared by libs
+  (`engine::BeginPoolRole`; its two pools.c rows and list_kinds.c's row of the copy list are gone). No test reaches
+  them: twinned through a harness (8 normal maps' height textures, each path read, written back and read again): 5 of 5
+  samples of each the same but the copy list's holder ([twin.md](../../twin.md#known-differences)), the copy paths among
+  them; and the hashes of every read and the copy buffer count the same as the game's build's.
+- **Left (none ran in a test):** `terrain_tera_polish` (421), `texture_mip_chain_draw` (partly), `f_803b3eb0` (a depth
+  grid draw). The grid's streams (`terrain_streams_create`) and `terrain_tile_load` are counted under mesh data. The polish
   functions look like tools (guess).
 - **Game logic:** height and material queries (`tera_ground_height`, `tera_ground_material`) read texels.
   **Test:** Hyrule Field, Death Mountain, walking across tiles.

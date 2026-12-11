@@ -228,6 +228,13 @@ void TestDisplayFrameAndWindow() {
         u32 TextureGetFlags(const void*) override { return 0; }
         u64 TextureGetAddress(const void*) override { return 0; }
         void TextureWriteTexels(const void*, const void*, const nn::gfx::CopyRegion*, const void*) override {}
+        void TextureReadTexels(const void*, const void*, const nn::gfx::CopyRegion*, void*) override {}
+        void TextureFlushTexels(const void*, const void*, const nn::gfx::CopyRegion*) override {}
+        void TextureInvalidateTexels(const void*, const void*, const nn::gfx::CopyRegion*) override {}
+        void MemoryPoolBuilderFill(void*, void*, void*, u64, u32) override {}
+        bool MemoryPoolInitialize(void*, const void*) override { return true; }
+        void BufferBuilderFill(void*, void*, void*, s64, u64) override {}
+        bool BufferInitialize(void*, const void*) override { return true; }
         void TextureViewSetDefaults(void*) override {}
         void TextureViewSetTarget(void*, u32) override {}
         void TextureViewSetFormat(void*, u32) override {}

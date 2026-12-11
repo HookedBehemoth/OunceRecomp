@@ -425,6 +425,15 @@ public:
         nvn::MemoryPoolBuilderSetStorage(builder.data, pMemory, size);
         nvn::MemoryPoolInitialize(pPool, builder.data);
     }
+    void MemoryPoolBuilderFill(void* pBuilder, void* pNvnDevice, void* pMemory, u64 size, u32 flags) override {
+        nvn::MemoryPoolBuilderSetDevice(pBuilder, pNvnDevice);
+        nvn::MemoryPoolBuilderSetDefaults(pBuilder);
+        nvn::MemoryPoolBuilderSetStorage(pBuilder, pMemory, size);
+        nvn::MemoryPoolBuilderSetFlags(pBuilder, flags);
+    }
+    bool MemoryPoolInitialize(void* pPool, const void* pBuilder) override {
+        return nvn::MemoryPoolInitialize(pPool, pBuilder) != 0;
+    }
     void MemoryPoolFinalize(void* pPool) override { nvn::MemoryPoolFinalize(pPool); }
     u32 MemoryPoolGetFlags(void* pPool) override { return nvn::MemoryPoolGetFlags(pPool); }
     void MemoryPoolFlushMappedRange(void* pPool, s64 offset, u64 size) override {
@@ -440,6 +449,14 @@ public:
         nvn::BufferBuilderSetDevice(builder.data, GetNvnDevice(pDevice));
         nvn::BufferBuilderSetStorage(builder.data, pPool, offset, size);
         nvn::BufferInitialize(pBuffer, builder.data);
+    }
+    void BufferBuilderFill(void* pBuilder, void* pNvnDevice, void* pPool, s64 offset, u64 size) override {
+        nvn::BufferBuilderSetDevice(pBuilder, pNvnDevice);
+        nvn::BufferBuilderSetDefaults(pBuilder);
+        nvn::BufferBuilderSetStorage(pBuilder, pPool, offset, size);
+    }
+    bool BufferInitialize(void* pBuffer, const void* pBuilder) override {
+        return nvn::BufferInitialize(pBuffer, pBuilder) != 0;
     }
     void BufferFinalize(void* pBuffer) override { nvn::BufferFinalize(pBuffer); }
     u64 BufferGetAddress(const void* pBuffer) override { return nvn::BufferGetAddress(pBuffer); }
@@ -480,6 +497,15 @@ public:
     void TextureWriteTexels(const void* pTexture, const void* pView, const CopyRegion* pRegion,
                           const void* pTexels) override {
         nvn::TextureWriteTexels(pTexture, pView, pRegion, pTexels);
+    }
+    void TextureReadTexels(const void* pTexture, const void* pView, const CopyRegion* pRegion, void* pTexels) override {
+        nvn::TextureReadTexels(pTexture, pView, pRegion, pTexels);
+    }
+    void TextureFlushTexels(const void* pTexture, const void* pView, const CopyRegion* pRegion) override {
+        nvn::TextureFlushTexels(pTexture, pView, pRegion);
+    }
+    void TextureInvalidateTexels(const void* pTexture, const void* pView, const CopyRegion* pRegion) override {
+        nvn::TextureInvalidateTexels(pTexture, pView, pRegion);
     }
 
     void TextureViewSetDefaults(void* pView) override { nvn::TextureViewSetDefaults(pView); }

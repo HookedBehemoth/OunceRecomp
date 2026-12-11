@@ -1,0 +1,233 @@
+#include "agl/agl_TextureTexels.h"
+
+#include <cstring>
+
+#include "agl/agl_ComputeList.h"
+#include "agl/agl_DrawHolder.h"
+#include "agl/agl_DynamicTextureAllocator.h"
+#include "agl/agl_LayerList.h"
+#include "engine/engine_System.h"
+#include "nn/gfx/gfx_Buffer.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
+#include "nn/gfx/gfx_MemoryPool.h"
+#include "nn/gfx/gfx_Texture.h"
+#include "nn/os/os_Mutex.h"
+
+namespace agl {
+
+extern "C" const TextureFormatInfo hr_pFormatInfos[];
+
+namespace {
+
+constexpr u64 kPageSize = 0x1000;
+constexpr u64 kCacheLineMask = 0x3f;
+// The jobs' kind of the copies: one submitted and waited for at once, which may have a queue of its own
+constexpr u8 kCopyJobKind = DrawHolder::Job_WaitedB;
+// The staging pool: the CPU caches it, the GPU copies into or from it
+constexpr u32 kStagingPoolFlags = nn::gfx::MemoryPoolProperty_CpuCached | nn::gfx::MemoryPoolProperty_GpuCached;
+
+struct NvnTextureView {
+    alignas(8) u8 data[0x30];
+};
+struct NvnBuilder {
+    alignas(8) u8 data[0x100];
+};
+struct NvnMemoryPool {
+    alignas(8) u8 data[0x100];
+};
+
+// (AArch64's sdiv: a division by 0 gives 0)
+s32 Divide(s32 value, s32 divisor) { return divisor != 0 ? value / divisor : 0; }
+
+// The size rounded up to whole pages, the last page where that would pass the end
+u64 RoundUpToPages(u64 size) {
+    if ((size & (kPageSize - 1)) == 0) return size;
+    return size > ~u64{0} - kPageSize ? ~(kPageSize - 1) : (size & ~(kPageSize - 1)) + kPageSize;
+}
+
+nn::gfx::CopyRegion ToCopyRegion(const TexelRegion& region) {
+    nn::gfx::CopyRegion copy;
+    copy.xoffset = region.x;
+    copy.yoffset = region.y;
+    copy.zoffset = region.z;
+    copy.width = region.width;
+    copy.height = region.height;
+    copy.depth = region.depth;
+    return copy;
+}
+
+// A view of the region's level only
+void SetUpView(NvnTextureView& view, const TexelRegion& region) {
+    nn::gfx::TextureView::SetDefaults(view.data);
+    nn::gfx::TextureView::SetLevels(view.data, region.level, 1);
+}
+
+const void* GetNvnTexture(const TextureData& texture) {
+    return GetRenderManager().GetTexture(texture.textureId).pNvnTexture;
+}
+
+// The CPU's cache of the memory's first size bytes written back, where its pool is CPU-cached (f_80c4e1d0)
+void FlushCpuCache(const GPUMemAddress& memory, u64 size) {
+    if (memory.pPool == nullptr) return;
+    void* pPool = memory.pPool->GetNvnMemoryPool();
+    if ((nn::gfx::MemoryPool::GetFlags(pPool) & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
+    const u64 first = memory.offset & ~kCacheLineMask;
+    nn::gfx::MemoryPool::FlushMappedRange(pPool, static_cast<s64>(first),
+                                          ((size + memory.offset + kCacheLineMask) & ~kCacheLineMask) - first);
+}
+
+// The same made stale: what the CPU reads next comes from the memory (agl_span_invalidate)
+void InvalidateCpuCache(const GPUMemAddress& memory, u64 size) {
+    if (memory.pPool == nullptr) return;
+    void* pPool = memory.pPool->GetNvnMemoryPool();
+    if ((nn::gfx::MemoryPool::GetFlags(pPool) & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
+    const u64 first = memory.offset & ~kCacheLineMask;
+    nn::gfx::MemoryPool::InvalidateMappedRange(pPool, static_cast<s64>(first),
+                                               ((size + memory.offset + kCacheLineMask) & ~kCacheLineMask) - first);
+}
+
+// A buffer of its own for one copy: a pool over scratch memory, the buffer over all of it
+struct StagingBuffer {
+    u64 poolSize = 0;
+    void* pMemory = nullptr;
+    NvnMemoryPool pool;
+    nn::gfx::NativeBuffer buffer;
+
+    void Make(u64 size, const char* pMaker) {
+        poolSize = RoundUpToPages(size);
+        pMemory = s_pScratchHeap->Alloc(poolSize, static_cast<s32>(kPageSize));
+        RenderManager& manager = GetRenderManager();
+        void* pNvnDevice = GetGraphicsDevice().pNvnDevice;
+        nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
+        NvnBuilder builder;
+        gfx.MemoryPoolBuilderFill(builder.data, pNvnDevice, pMemory, poolSize, kStagingPoolFlags);
+        engine::BeginPoolRole(engine::PoolRole::Shared, pMaker);
+        manager.InitializePool(pool.data, builder.data);
+        engine::EndPoolRole();
+        gfx.BufferBuilderFill(builder.data, pNvnDevice, pool.data, 0, poolSize);
+        manager.InitializeBuffer(&buffer, builder.data, RenderManager::ObjectKind_CopyBuffer);
+    }
+
+    // (the buffer stays counted: the engine finalizes it without its count)
+    void Release() {
+        nn::gfx::Buffer::Finalize(&buffer);
+        nn::gfx::MemoryPool::Finalize(pool.data);
+        s_pScratchHeap->Free(pMemory);
+    }
+};
+
+// The holder records a list submitted and waited for at once: the copy list, when the copy may take it and there is
+// one (under its lock), else the immediate list (gfx_immediate_context_begin). The copy list, or null
+lyr::LayerList* BeginCopyList(DrawHolder& holder, bool mayTakeCopyList) {
+    RenderManager& manager = GetRenderManager();
+    lyr::LayerList* pCopyList = nullptr;
+    holder.jobKind = kCopyJobKind;
+    if (mayTakeCopyList) {
+        pCopyList = manager.pCopyList;
+        if (pCopyList != nullptr) {
+            nn::os::LockMutex(&manager.copyListMutex);
+            holder.SetList(pCopyList);
+            engine::NameImmediateList();
+            pCopyList->BeginImmediate(nullptr);
+        }
+    }
+    if (pCopyList == nullptr) manager.BeginImmediate(holder);
+    holder.SetRecordingMode(2);
+    return pCopyList;
+}
+
+// It is submitted, waited for and ended (f_83a6d420, but the holder's destructor)
+void EndCopyList(DrawHolder& holder, const lyr::LayerList* pCopyList) {
+    holder.SetRecordingMode(0);
+    GraphicsDevice& device = GetGraphicsDevice();
+    if (holder.pCommands == device.pImmediateCommands) device.SignalPrimaryEvent();
+    GetGpuJobs().Submit(holder, true, true);
+    holder.EndImmediate(nullptr, nullptr, false);
+    if (pCopyList != nullptr) nn::os::UnlockMutex(&GetRenderManager().copyListMutex);
+}
+
+// A copy may take the copy list where the jobs' copy kind has a queue, but for a depth format
+bool MayTakeCopyList(const TextureData& texture) {
+    return GetGpuJobs().kinds[kCopyJobKind].pQueue != nullptr && !IsDepth(texture.format);
+}
+
+}  // namespace
+
+void* ScratchHeap::Alloc(u64 size, s32 alignment) {
+    void* pMemory = pHeap->TryAlloc(size, alignment);
+    const u64 allocated = pHeap->GetAllocatedSize();
+    if (peakAllocated < allocated) peakAllocated = allocated;
+    return pMemory;
+}
+
+s64 CalcTexelBytes(s32 width, s32 height, s32 depth, u32 format) {
+    const TextureFormatInfo& info = hr_pFormatInfos[format];
+    u32 count = static_cast<u32>(width) * static_cast<u32>(height);
+    if (info.blockWidth != 0 || info.blockHeight != 0) {
+        const s32 columns = Divide(width + info.blockWidth - 1, info.blockWidth);
+        const s32 rows = Divide(height + info.blockHeight - 1, info.blockHeight);
+        count = static_cast<u32>(rows) * static_cast<u32>(columns);
+    }
+    return static_cast<s32>(static_cast<u32>(depth) * info.texelBytes * count);
+}
+
+void ReadTexels(void* pOut, const TextureData& texture, const TexelRegion& region, s32 path) {
+    const nn::gfx::CopyRegion copyRegion = ToCopyRegion(region);
+    if (path == TexelPath_Direct) {
+        NvnTextureView view;
+        SetUpView(view, region);
+        nn::gfx::Texture::InvalidateTexels(GetNvnTexture(texture), view.data, &copyRegion);
+        nn::gfx::Texture::ReadTexels(GetNvnTexture(texture), view.data, &copyRegion, pOut);
+        return;
+    }
+    if (path == TexelPath_CopyCoherent) FlushCpuCache(texture.memory, texture.shape.size);
+
+    const s64 size = CalcTexelBytes(region.width, region.height, region.depth, static_cast<u32>(texture.format));
+    NvnTextureView view;
+    SetUpView(view, region);
+    StagingBuffer staging;
+    staging.Make(static_cast<u64>(size), "terrain_read_texels");
+    const u64 address = nn::gfx::Buffer::GetAddress(&staging.buffer);
+    {
+        DrawHolder holder;
+        const lyr::LayerList* pCopyList = BeginCopyList(holder, MayTakeCopyList(texture));
+        nn::gfx::CommandBuffer(holder.pCommands)
+            .CopyTextureToBuffer(GetNvnTexture(texture), view.data, &copyRegion, address, 0);
+        EndCopyList(holder, pCopyList);
+    }
+    nn::gfx::Buffer::InvalidateMappedRange(&staging.buffer, 0, staging.poolSize);
+    std::memcpy(pOut, nn::gfx::Buffer::Map(&staging.buffer), static_cast<usize>(size));
+    staging.Release();
+}
+
+void WriteTexels(const TextureData& texture, const TexelRegion& region, const void* pTexels, s32 path) {
+    const nn::gfx::CopyRegion copyRegion = ToCopyRegion(region);
+    if (path == TexelPath_Direct) {
+        NvnTextureView view;
+        SetUpView(view, region);
+        nn::gfx::Texture::WriteTexels(GetNvnTexture(texture), view.data, &copyRegion, pTexels);
+        nn::gfx::Texture::FlushTexels(GetNvnTexture(texture), view.data, &copyRegion);
+        return;
+    }
+
+    const s64 size = CalcTexelBytes(region.width, region.height, region.depth, static_cast<u32>(texture.format));
+    StagingBuffer staging;
+    staging.Make(static_cast<u64>(size), "terrain_write_texels");
+    const u64 address = nn::gfx::Buffer::GetAddress(&staging.buffer);
+    std::memcpy(nn::gfx::Buffer::Map(&staging.buffer), pTexels, static_cast<usize>(size));
+    nn::gfx::Buffer::FlushMappedRange(&staging.buffer, 0, staging.poolSize);
+    {
+        NvnTextureView view;
+        SetUpView(view, region);
+        DrawHolder holder;
+        const lyr::LayerList* pCopyList = BeginCopyList(holder, MayTakeCopyList(texture));
+        nn::gfx::CommandBuffer(holder.pCommands)
+            .CopyBufferToTexture(address, GetNvnTexture(texture), view.data, &copyRegion, 0);
+        EndCopyList(holder, pCopyList);
+    }
+    staging.Release();
+    if (path == TexelPath_CopyCoherent) InvalidateCpuCache(texture.memory, texture.shape.size);
+}
+
+}  // namespace agl

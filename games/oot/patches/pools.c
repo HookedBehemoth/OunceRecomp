@@ -129,12 +129,6 @@ PATCH_FUNC(0x8087b9b0, word(0xd503237f), body(0xd9c91fdd5e60c7e2), aapcs, x0, po
    f_81236160, and vfx_resource_load+0x1204's 0x24 pool, which f_812a9700 writes right after it is made): Vfx3's */
 PATCH_AT(0x812bc7ac, word(0x97d359a1), before, none, pools_vfx_helper) { nvn_pool_role_begin(NVN_POOL_ROLE_SHARED, "f_812bc750 Vfx3 pool"); }
 PATCH_AT(0x812bc7ac, word(0x97d359a1), after, none, pools_vfx_helper_end) { nvn_pool_role_end(); }
-/* the terrain's texel staging (terrain_read_texels, terrain_write_texels through f_834c0030, 0x834c003c: a 0x24 pool a GPU
-   copy fills or reads, the CPU the other side) */
-PATCH_AT(0x83a6d778, word(0x97e94a2e), before, none, pools_terrain_read) { nvn_pool_role_begin(NVN_POOL_ROLE_SHARED, "terrain_read_texels"); }
-PATCH_AT(0x83a6d778, word(0x97e94a2e), after, none, pools_terrain_read_end) { nvn_pool_role_end(); }
-PATCH_AT(0x83a6dac0, word(0x97e9495c), before, none, pools_terrain_write) { nvn_pool_role_begin(NVN_POOL_ROLE_SHARED, "terrain_write_texels"); }
-PATCH_AT(0x83a6dac0, word(0x97e9495c), after, none, pools_terrain_write_end) { nvn_pool_role_end(); }
 /* NDVE's pool of the flags its caller gives (f_8210aae0, 0x8210aba4): the movie upscaler's buffers */
 PATCH_AT(0x8210abac, word(0xd63f0100), before, none, pools_ndve) { nvn_pool_role_begin(NVN_POOL_ROLE_SHARED, "f_8210aae0 NDVE pool"); }
 PATCH_AT(0x8210abac, word(0xd63f0100), after, none, pools_ndve_end) { nvn_pool_role_end(); }

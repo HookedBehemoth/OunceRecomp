@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "hos.h"
+#include "nvn_pool_role.h"
 #include "renderer.h"
 #include "rx_nvn.h"
 #include "settings.h"
@@ -59,5 +60,12 @@ void TargetGiven(const void* pNvnTexture, u64 address) {
     const auto* t = static_cast<const nvn_tex*>(pNvnTexture);
     if (t->magic == NVN_MAGIC('T', 'E', 'X', 0) && t->serial && t->gpu == address) gpu_target_given(t);
 }
+
+void BeginPoolRole(u32 role, const char* pMaker) {
+    constexpr int kRoles[] = {NVN_POOL_ROLE_SHARED};   // engine::PoolRole's
+    nvn_pool_role_begin(kRoles[role], pMaker);
+}
+
+void EndPoolRole() { nvn_pool_role_end(); }
 
 }  // namespace ounce
