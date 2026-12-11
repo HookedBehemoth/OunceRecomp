@@ -103,6 +103,7 @@
 80077cc0 lyr_hook_20                      # work/assets/native/engine-layers.md 6.1: pipeline hook slot +0x20 (not run)
 80077d60 draw_state_bind_d                # work/assets/native/nvn-callpaths.md: state objects built on the stack and bound
 80078fc0 draw_occlusion_helper            # docs/direct/jobs.md: the recorder's occlusion helper
+8007a8f0 gpu_times_update                 # libs/src/gsys/gsys_DynamicResolution.cpp GpuTimes::Update: the GPU timer singleton [g_84ea1dd0]: reads the 3D's start and end timestamps of two frames back (microseconds, percent of a 60 fps frame), passes the report sets on, adds a sample (job_scheduler, node bit 0 with [[x27+0xd0]+8] bit 4)
 8007ad40 layer_list_record_b              # runtime/render_lists.c, agl::lyr::Renderer layer list begun at 0x8007b0c8 (the long list)
 8007b3c0 ubo_view_m19_write               # work/re-scratch/p2: c3 m19 (0x160 B, c3 +0x7c0) of view [a0+0x18]: a1..a4 as floats, 16 colours /255 from 0x84ea2788, +0x150 (c3 +0x910) = w[a0+0x5d0] (pipeline flags; bit 2 the task's force-visible); from job_scheduler via f_8007b2d0 when [S+0x32f0] is set
 8007b520 layer_list_begin_unused          # docs/direct/jobs.md, begins a list for every layer job; never submitted
@@ -487,7 +488,7 @@
 8034d860 env_cube_unit_position           # hr/port/env/cube_unit_position.h (ported whole, tests/env_cube_unit_position): (O = [[scene]+0xbf0], the probe cube copy) after a frame delay O+0x3d, the unit at O+0x3b in [O+8]'s raw cube list gets eye +0x278 = O+0x20 (0x8034d910), env_cube_request_link, O+0x3b ^= 1, W = max(W - 1, floor); O+0x20's writer is not found
 8034dac0 dynres_a                         # work/assets/native/cpu-to-gpu.md: dynamic resolution
 8034eff0 screen_space_shadow_view_update  # libs/docs/gsys-shadows.md: per view, writes the context block (o+0x280) and the light's screen position o+0x308..0x314; gated by o+0x318 bit 0
-8034f440 dynres_gpu_timing_read            # work/assets/native/engine-layers.md, docs/direct/pool-users.md: dynres_timing_block_create's object (x0): flips its +0x90 block, invalidates the copy and, when +0x68 (timed items) is not 0, reads its 32-byte records (from dynres_update); no reads at 60 fps in Kokiri or Market
+8034f440 dynres_gpu_timing_read            # libs/src/gsys/gsys_CameraAlphaRenderer.cpp CameraAlphaRenderer::ReadResults (misnamed: no GPU time): the camera alpha renderer's results, two frames back: flips its +0x90 block's copy (+0x122) and the views', and sets each colour item's coverage (+0x9c) from the pixels counted
 8034f8c0 blocks_sun_occlusion_view         # libs (replaced): frame_spine_blocks
 8034fc80 blocks_shape_block                # libs (replaced): frame_spine_blocks
 80350060 blocks_item_camera                # libs (replaced): frame_spine_blocks
@@ -994,7 +995,7 @@
 8073a090 actor_core_ring_push             # games/oot/patches/oot_probes.c (ring owner): a push onto the per-core ring of the singleton at **0x84c9e890 alone (role)
 8073a4a0 phys_step_phase_job            # docs/direct/frame-loop.md: one job a frame at the head of the physics phase, hknp-heavy (role)
 8073c900 actor_core_ring_pop              # games/oot/patches/oot_probes.c (ring owner): the matching pop of actor_core_ring_push (role)
-8074b190 dynres_gpu_timestamps            # TIMESTAMP_TOP / TIMESTAMP reports for the dynamic resolution's GPU time
+8074b190 dynres_gpu_timestamps            # libs/src/agl/agl_Layer.cpp LayerItemCall::InvokeGpuTimesItem: the "Perf" layer item's delegate (vtable 0x84c36b98's slot 0): calls its method, perf_item_draw inlined; TIMESTAMP_TOP / TIMESTAMP reports for gpu_times_update
 8074bfc0 actor_after_calcs_job_a         # the first of four short jobs between the actor calcs and the physics phase (role)
 807642a0 vfx_system_swap                   # libs nn::vfx::System::Swap (replaced)
 8078e2b0 ui_layout_find_pane              # (found for the menus' mouse, since removed): (layout, name) -> pane
@@ -2518,6 +2519,7 @@
 836cd3e0 snapshot_request_repeat  # named by its place in libs (gsys_Snapshot.cpp, gsys_SnapshotModels.cpp)
 836ce750 gsys_system_task_post_draw       # "PostDraw(TV)"
 836ce9d0 dta_pool_config_read             # games/oot/patches/oot_probes.c: reads the render-target pool size, makes the pools
+836cf230 perf_item_draw                   # libs/src/gsys/gsys_DynamicResolution.cpp DrawGpuTimesItem: the "Perf" layer item's method (dta_pool_config_read binds it): step 0 the tiled cache, a barrier, the default slots (f_8074b560, f_8074b820) and the start timestamps, step 1 the end timestamp; inlined in dynres_gpu_timestamps
 836cf4b0 gfx_graphics_init                # games/oot/patches/oot_probes.c: the graphics init
 836d35c0 vfx_shader_program_callback_nothing # libs/include/nn/vfx/vfx_System.h (CallShaderProgramCallback): the vfx system's shader program callback (+0x948) that gsys_vfx_mgr_init sets (f_8087ae40); returns at once
 836d35d0 vfx_manager_bind_default         # libs/include/gsys/gsys_VfxDraw.h (CallVfxBind): the vfx manager's first bind function (+0x1380, vfx_manager_init): BindNoVfxSystem

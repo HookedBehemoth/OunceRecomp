@@ -227,7 +227,9 @@ IMAGE_ALIAS(0x84babe38, engine::pEmptyDepthListener);
 IMAGE_ALIAS(0x84baa3b0, engine::pEmptySmaaOutput);
 IMAGE_ALIAS(0x84babcf8, engine::pMemberCallbackVirtuals);
 IMAGE_ALIAS(0x84d611dc, gsys::s_FoliageLodBands);
-IMAGE_ALIAS(0x84ea1dd0, engine::pGpuTimeSource);
+IMAGE_ALIAS(0x84ea1dd0, engine::pGpuTimes);
+IMAGE_ALIAS(0x836cf230, engine::pGpuTimesItemDraw);   /* perf_item_draw: the "Perf" layer item's method */
+IMAGE_ALIAS(0x836cfac0, engine::pEmptyItemMethod);    /* an empty layer item method, which the item's delegate skips */
 IMAGE_ALIAS(0x84c2bb68, engine::pDebugMemberShapeDraw);
 IMAGE_ALIAS(0x84baa450, engine::pMemberShapeDraw);
 IMAGE_ALIAS(0x84c1b298, engine::pCubeFilterVirtuals);

@@ -1,5 +1,17 @@
-// The dynamic resolution: the GPU's time inside a budget
+// The dynamic resolution: the GPU's time inside a budget, and how the GPU's time is measured
 #include "gsys/gsys_DynamicResolution.h"
+
+#include "agl/agl_BlockBind.h"
+#include "agl/agl_DrawContext.h"
+#include "agl/agl_DrawHolder.h"
+#include "agl/agl_Layer.h"
+#include "agl/agl_TextureSampling.h"
+#include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
+#include "gsys/gsys_Foliage.h"
+#include "gsys/gsys_ScenePhaseParts.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_MemoryPool.h"
 
 namespace gsys {
 
@@ -10,7 +22,239 @@ constexpr f32 kLargestRatioMin = 0.999f;
 constexpr f32 kTriedValue = 0.001f;
 constexpr s32 kLastStep = 4;
 
+constexpr f32 kMicrosPerNanosecond = 0.001f;
+constexpr f32 kFrameMicros = 16666.666f;   // (a frame at 60 fps)
+constexpr u32 kCounterTimestamp = 0;
+constexpr u32 kCounterTimestampTop = 0x10;
+
+/// The stages the frame's default slots are bound in (NVN's: vertex, fragment, geometry, compute, task, mesh)
+constexpr u32 kSlotStages[] = {0, 1, 2, 5, 6, 7};
+constexpr s32 kSlotTextureCount = 32;
+constexpr s32 kSlotBlockCount = 14;
+constexpr u32 kBarrierBits = 0xff;
+constexpr u32 kBarrierBitsAll = 0x1ff;
+
+/// The tiled cache's settings: what the Perf item reads
+constexpr u32 kTiledCacheInFrame = 1u << 0;   // the frame's 3D is drawn with the tiled cache on, at its tile size
+constexpr u32 kColorReduction = 1u << 3;
+constexpr u32 kTiledCacheEnable = 1;
+constexpr u32 kTiledCacheDisable = 2;
+
+const TiledCacheSettings& GetTiledCache() { return *static_cast<const TiledCacheSettings*>(hr_pTiledCache); }
+
+/// Color reduction is a hint of NVN's the renderer does not have: the game's call of it stops the game too
+void StopForColorReduction() {
+    engine::Fatal("gsys: the Perf item turns color reduction on or off, which the renderer does not have");   // DEVIATION(color-reduction)
+}
+
+/// Binds the default sampler's texture at every texture slot of the stages (f_8074b560)
+void BindSlotTextures(agl::RenderManager& manager, agl::DrawHolder& holder) {
+    if ((manager.useFlags & agl::RenderManager::UseFlag_SlotTextures) == 0) return;
+    // (the system textures' +0x18, a sampler of the default texture)
+    auto& sampler = *static_cast<agl::TextureSamplerData*>(const_cast<void*>(scene::GetSystemTextures().pFluid));
+    for (s32 slot = 0; slot < kSlotTextureCount; slot++) {
+        sampler.Refresh();
+        if (!sampler.HasIds()) continue;
+        const u64 handle = sampler.GetHandle();
+        void* pCmd = holder.pCommands;
+        nn::gfx::CommandBuffer cmd(pCmd);
+        for (u32 stage : kSlotStages) cmd.GetBackend()->BindTexture(pCmd, stage, slot, handle);
+    }
+}
+
+/// Binds the render manager's slot block at every block slot of the stages (f_8074b820)
+void BindSlotBlocks(agl::RenderManager& manager, agl::DrawHolder& holder) {
+    if ((manager.useFlags & agl::RenderManager::UseFlag_SlotBlocks) == 0) return;
+    for (s32 slot = 0; slot < kSlotBlockCount; slot++) {
+        const agl::UniformBlock& block = *manager.pSlotBlock;
+        const u64 address = agl::GetBlockAddress(block, 0);
+        const u32 size = block.GetSize();
+        void* pCmd = holder.pCommands;
+        nn::gfx::CommandBuffer cmd(pCmd);
+        for (u32 stage : kSlotStages) {
+            if (block.HasUniformBind()) {
+                static_cast<u8*>(pCmd)[0x10] = 1;   // (the word the engine sets before it binds a uniform buffer)
+                cmd.GetBackend()->BindUniformBuffer(pCmd, stage, slot, address, size);
+            } else if (static_cast<const agl::ShaderStorageBlock&>(block).HasStorageBind()) {
+                cmd.GetBackend()->BindStorageBuffer(pCmd, stage, slot, address, size);
+            } else {
+                engine::Fatal("a block of an unknown class");   // DEVIATION(engine-classes-known-only)
+            }
+        }
+    }
+}
+
+/// Color reduction on, at the settings' thresholds (f_8074b470)
+void BeginColorReduction(const TiledCacheSettings& settings) {
+    if ((settings.flags & kColorReduction) != 0) StopForColorReduction();
+}
+
 }  // namespace
+
+u64 GpuTimestampReport::GetCpuBase() const {
+    const agl::GPUMemBlockBase* pBlock = memory.pBlock;
+    if (pBlock == nullptr || pBlock->GetMemoryPool() == nullptr) return 0;
+    return reinterpret_cast<u64>(pBlock->GetMemoryPool()->GetCpuAddress());
+}
+
+void GpuTimestampReport::Invalidate() const {
+    constexpr u32 kPoolCpuCached = 1u << 2;
+    constexpr u64 kCacheLine = 0x40;
+    void* pPool = memory.pPool;
+    if (pPool == nullptr || (nn::gfx::MemoryPool::GetFlags(pPool) & kPoolCpuCached) == 0) return;
+    const u64 first = memory.offset & ~(kCacheLine - 1);
+    const u64 end = (memory.offset + 0x10 + kCacheLine - 1) & ~(kCacheLine - 1);
+    nn::gfx::MemoryPool::InvalidateMappedRange(pPool, static_cast<s64>(first), end - first);
+}
+
+u64 GpuTimestampReport::ReadNanoseconds() const {
+    Invalidate();
+    const u64 base = GetCpuBase();
+    const void* pData = base != 0 ? reinterpret_cast<const void*>(memory.offset + base) : nullptr;
+    const u64 nanoseconds =
+        nn::gfx::GetResourceBackend().DeviceGetTimestampInNanoseconds(agl::GetGraphicsDevice().pGfxDevice, pData);
+    Invalidate();
+    return nanoseconds;
+}
+
+void GpuTimestampReport::Clear() const {
+    u64* pData = reinterpret_cast<u64*>(memory.offset + GetCpuBase());
+    pData[0] = 0;
+    pData[1] = 0;
+}
+
+void GpuTimestampSet::Clear(u32 index) {
+    top.Get(index).Clear();
+    start.Get(index).Clear();
+    end.Get(index).Clear();
+}
+
+void GpuTime::PushSample(const Sample& sample) {
+    s32 count = sampleCount;
+    if (capacity <= count) {
+        if (count != 0) sampleCount = --count;
+        if (capacity <= count) return;
+    }
+    const s32 front = position > 0 ? position : capacity;
+    position = front - 1;
+    sampleCount = count + 1;
+    pSamples[(front - 1) - (front <= capacity ? 0 : capacity)] = sample;
+}
+
+void GpuTime::AddSample() {
+    const f32 now = time;
+    const s32 count = sampleCount;
+    if (count <= 2) {
+        PushSample({now, now, now, 0.0f, 0.0f, now});
+        return;
+    }
+    const auto at = [&](s32 k) -> const Sample& {
+        const s32 i = position + k;
+        return pSamples[i - (i < capacity ? 0 : capacity)];
+    };
+    f32 average3 = now;
+    f32 average5 = now;
+    if (count >= 5) {
+        const f32 sum3 = now + at(0).time + at(1).time;
+        const f32 sum5 = sum3 + at(2).time + at(3).time;
+        average3 = sum3 / 3.0f;
+        average5 = sum5 / 5.0f;
+    }
+    const Sample& last = at(0);
+    const f32 lastAverage3 = last.average3;
+    const f32 lastChange = last.change;
+    s32 newCount = count;
+    if (count >= capacity) {
+        newCount = count - 1;
+        sampleCount = newCount;
+        if (count > capacity) return;
+    }
+    const f32 change = average3 - lastAverage3;
+    const f32 changeOfChange = change - lastChange;
+    const s32 front = position < 1 ? capacity : position;
+    position = front - 1;
+    sampleCount = newCount + 1;
+    Sample& sample = pSamples[(front - 1) - (front > capacity ? capacity : 0)];
+    sample = {now, average3, average5, change, changeOfChange, (now + change) + (change + changeOfChange)};
+}
+
+void GpuTimes::Update() {
+    if ((flags & Flag_On) == 0) {
+        times[0].micros = times[0].time = 0.0f;
+        times[1].micros = times[1].time = 0.0f;
+        return;
+    }
+    const u32 next = currentFrame + 1 >= frameCount ? 0 : currentFrame + 1;
+    currentFrame = next;
+    GpuTime& time = Get(next);
+    GpuTimestampSet& set = *pRead;
+    u32 newFlags;
+    constexpr u32 kBothReported = GpuTimestampSet::Reported_Start | GpuTimestampSet::Reported_End;
+    if ((set.reported & kBothReported) == kBothReported) {
+        const u64 endNs = set.end.pReports[0].ReadNanoseconds();
+        const u64 startNs = set.start.pReports[0].ReadNanoseconds();
+        const f32 micros = static_cast<f32>(endNs - startNs) * kMicrosPerNanosecond;
+        time.micros = micros;
+        time.time = micros * 100.0f / kFrameMicros;
+        set.top.pReports[0].Clear();
+        set.start.pReports[0].Clear();
+        set.end.pReports[0].Clear();
+        set.reported = 0;
+        newFlags = flags | Flag_HasTime;
+    } else {
+        set.Clear(0);
+        set.reported = 0;
+        newFlags = flags & ~Flag_HasTime;
+    }
+    flags = newFlags;
+    GpuTimestampSet* const pWasRead = pRead;
+    pRead = pRecord;
+    pRecord = pSpare;
+    pSpare = pWasRead;
+    time.AddSample();
+}
+
+GpuTimes& GetGpuTimes() { return *engine::pGpuTimes; }
+
+void DrawGpuTimesItem(GpuTimesItemOwner& owner, agl::lyr::LayerStep& step) {
+    agl::DrawHolder& holder = *step.pHolder;
+    const TiledCacheSettings& tiled = GetTiledCache();
+    const bool isMeasured = (owner.pSettings->flags & GpuTimesItemOwner::Settings::Flag_GpuTime) != 0;
+    if (step.step == 1) {
+        if (!isMeasured) return;
+        GpuTimes& times = GetGpuTimes();
+        if ((times.flags & GpuTimes::Flag_On) != 0) {
+            GpuTimestampSet& set = *times.pRecord;
+            nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestamp, set.end.pReports[0].gpuAddress);
+            set.reported |= GpuTimestampSet::Reported_End;
+        }
+        if ((tiled.flags & kTiledCacheInFrame) != 0) nn::gfx::CommandBuffer(holder.pCommands).SetTiledCacheAction(kTiledCacheDisable);
+        if ((tiled.flags & kColorReduction) != 0) StopForColorReduction();
+        return;
+    }
+    if (step.step != 0 || !isMeasured) return;
+    agl::RenderManager& manager = agl::GetRenderManager();
+    if ((tiled.flags & kTiledCacheInFrame) != 0) {
+        nn::gfx::CommandBuffer cmd(holder.pCommands);
+        cmd.SetTiledCacheAction(kTiledCacheEnable);
+        cmd.SetTiledCacheTileSize(tiled.tileWidth, tiled.tileHeight);
+    }
+    BeginColorReduction(tiled);
+    if ((manager.flags & agl::RenderManager::Flag_StartBarrier) != 0) {
+        const bool isAll = (manager.barrierExtent & agl::RenderManager::BarrierExtent_All) != 0;
+        void* pCmd = holder.pCommands;
+        nn::gfx::CommandBuffer(pCmd).GetBackend()->Barrier(pCmd, isAll ? kBarrierBitsAll : kBarrierBits);   // f_834c00f0
+    }
+    BindSlotTextures(manager, holder);
+    BindSlotBlocks(manager, holder);
+    GpuTimes& times = GetGpuTimes();
+    if ((times.flags & GpuTimes::Flag_On) != 0) {
+        GpuTimestampSet& set = *times.pRecord;
+        nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestampTop, set.top.pReports[0].gpuAddress);
+        nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestamp, set.start.pReports[0].gpuAddress);
+        set.reported |= GpuTimestampSet::Reported_Start;
+    }
+}
 
 f32 GpuTime::GetLastTime() const {
     if (sampleCount == 0) return time;

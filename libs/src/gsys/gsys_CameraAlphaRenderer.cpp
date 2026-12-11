@@ -7,10 +7,65 @@
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_MemoryPool.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
 namespace {
+
+constexpr u32 kResultsReadSize = 0x2000;
+constexpr f32 kPartlyHidden = 0.95f;   // below this share of an item's pixels in front, it counts as partly hidden
+
+/// One result the compute counted (32 bytes)
+struct CameraAlphaResult {
+    u32 total = 0;          // +0x00: as the first word of the result its index names: the pixels the item covers
+    u8 reserved04[0xc] = {};
+    u32 frontCount = 0;     // +0x10
+    u32 fillCount = 0;      // +0x14
+    u32 visibleCount = 0;   // +0x18
+    u32 coveredCount = 0;   // +0x1c
+};
+static_assert(sizeof(CameraAlphaResult) == 0x20);
+
+/// Drops the CPU cache's lines of the results' current copy when its pool is cached on the CPU
+void InvalidateCurrentResults(const agl::ShaderStorageBlock& results) {
+    constexpr u32 kPoolCpuCached = 1u << 2;
+    constexpr u64 kCacheLine = 0x40;
+    void* pPool = results.GetMemoryPool();
+    if (pPool == nullptr || (nn::gfx::MemoryPool::GetFlags(pPool) & kPoolCpuCached) == 0) return;
+    const u64 offset = results.GetElementOffset(results.GetCurrentCopy(), 0);
+    const u64 first = offset & ~(kCacheLine - 1);
+    const u64 end = (results.GetSize() + offset + kCacheLine - 1) & ~(kCacheLine - 1);
+    nn::gfx::MemoryPool::InvalidateMappedRange(pPool, static_cast<s64>(first), end - first);
+}
+
+/// An item's coverage from its result
+f32 CalcCoverage(const CameraAlphaItem& item, const u8* pResults, const CameraAlphaResult& result, f32 perPixel) {
+    bool isCounted = false;
+    if (result.coveredCount != 0) {
+        isCounted = static_cast<f32>(result.visibleCount) / static_cast<f32>(result.coveredCount) < kPartlyHidden;
+    }
+    f32 share = 0.0f;
+    const u64 totalOffset = static_cast<u64>(static_cast<u32>(result.total << 1)) << 4;
+    const u32 total = *reinterpret_cast<const u32*>(pResults + totalOffset);
+    if (total != 0) {
+        const f32 inverse = 1.0f / static_cast<f32>(total);
+        const f32 front = inverse * static_cast<f32>(result.frontCount);
+        const f32 fill = inverse * static_cast<f32>(result.fillCount);
+        share = front > fill ? front : fill;
+    }
+    f32 filled = 0.0f;
+    if (isCounted || (item.GetOptions() & CameraAlphaItem::Option_Fill) != 0) {
+        const u32 pixels = result.fillCount + result.coveredCount;
+        if (pixels != 0) {
+            const f32 value = nn::util::math::fma(static_cast<f32>(pixels) * 4.0f, perPixel, -1.0f);
+            const f32 below = value > 1.0f ? 1.0f : value;
+            filled = value < 0.0f ? 0.0f : below;
+        }
+    }
+    return share > filled ? share : filled;
+}
 
 constexpr u32 kSetupFlags = 0x101;   // pass_rt_setup's: color 0 and depth, cleared
 
@@ -177,6 +232,31 @@ void CameraAlphaRenderer::DrawDepthItemsInto(agl::DrawHolder& holder, u32 viewIn
     state.depthWrite = 0;
     agl::record::Apply(state, holder);
     agl::record::BeginTargets(buffer.buffer, holder, 0);
+}
+
+void CameraAlphaRenderer::ReadResults() {
+    const u8 copy = static_cast<u8>(1 - resultCopy);
+    resultCopy = copy;
+    results.SetCurrentCopy(copy);
+    for (s32 i = 0; i < views.size(); i++) views[i].block.SetCurrentCopy(resultCopy);
+    const CameraAlphaView& firstView = *views.data();
+    const u32 pixels = firstView.height * firstView.width;
+    InvalidateCurrentResults(results);
+    const u8* pResults = results.GetMemberData(0);
+    results.AskCpuRead(kResultsReadSize);
+    if (colorItems.size() != 0) {
+        const f32 perPixel = 1.0f / static_cast<f32>(pixels);
+        for (CameraAlphaItem* pItem : colorItems) {
+            const u8 readCopy = resultCopy;
+            const s16 index = pItem->listIndex[readCopy];
+            pItem->coverage = 0.0f;
+            if (index == -1) continue;
+            const auto& result = *reinterpret_cast<const CameraAlphaResult*>(pResults + static_cast<s64>(index) * 0x20);
+            pItem->coverage = CalcCoverage(*pItem, pResults, result, perPixel);
+            pItem->listIndex[readCopy] = -1;
+        }
+    }
+    InvalidateCurrentResults(results);
 }
 
 }  // namespace gsys

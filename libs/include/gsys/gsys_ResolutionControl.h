@@ -10,12 +10,6 @@ namespace gsys {
 struct RmScene;
 struct ResolutionModesParam;
 
-struct GpuTimeSource {
-    u8 reserved00[0xc] = {};
-    f32 time = 0.0f;   // +0xc
-};
-static_assert(NN_OFFSETOF(GpuTimeSource, time) == 0xc);
-
 /// What a frame tells the resolution's choice
 struct ResolutionFrame {
     f32 camera[12] = {};        // +0x00: the view's matrix, three rows of four

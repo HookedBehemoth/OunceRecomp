@@ -1,6 +1,12 @@
 #pragma once
 
+#include "agl/agl_GPUMemBlock.h"
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
+
+namespace agl::lyr {
+struct LayerStep;
+}
 
 namespace gsys {
 
@@ -31,16 +37,22 @@ public:
 };
 static_assert(sizeof(GpuTimeResolution) == 0x20);
 
-/// The GPU's time of one of the swap chain's frames
+/// The GPU's time of one of the swap chain's frames: the 3D's, from its start to its end
 struct GpuTime {
+    /// A frame's time and how it moves (0x18 bytes)
     struct Sample {
-        u8 reserved00[0x14] = {};
-        f32 time = 0.0f;   // +0x14
+        f32 time = 0.0f;            // +0x00: the frame's
+        f32 average3 = 0.0f;        // +0x04: of the last three
+        f32 average5 = 0.0f;        // +0x08: of the last five
+        f32 change = 0.0f;          // +0x0c: of average3 since the sample before
+        f32 changeOfChange = 0.0f;  // +0x10
+        f32 expected = 0.0f;        // +0x14: the time with the changes added, the next frame's guess
     };
+    static_assert(sizeof(Sample) == 0x18);
 
-    u8 reserved00[4] = {};
-    f32 time = 0.0f;               // +0x04: the average
-    const Sample* pSamples = nullptr;   // +0x08: a ring
+    f32 micros = 0.0f;             // +0x00: microseconds
+    f32 time = 0.0f;               // +0x04: in percent of a frame at 60 fps
+    Sample* pSamples = nullptr;    // +0x08: a ring, the newest at position
     s32 capacity = 0;              // +0x10
     s32 position = 0;              // +0x14
     s32 sampleCount = 0;           // +0x18
@@ -49,23 +61,101 @@ struct GpuTime {
     f32 GetLastTime() const;
     /// Forgets the samples
     void Clear();
+    /// The frame's sample after the others
+    void AddSample();
+    /// A sample at the ring's front; with the ring full, the oldest goes (f_8100abf0)
+    void PushSample(const Sample& sample);
 };
 static_assert(sizeof(GpuTime) == 0x20);
 
-/// The GPU's times, by the frames that take turns
+/// A timestamp the GPU writes: its address, and the memory the CPU reads it in (0x28 bytes)
+struct GpuTimestampReport {
+    u64 gpuAddress = 0;            // +0x00
+    agl::GPUMemAddress memory;     // +0x08
+
+    /// The CPU's address of the pool the report lies in, 0 for none
+    u64 GetCpuBase() const;
+    /// Invalidates the report's cache lines when its pool is cached on the CPU
+    void Invalidate() const;
+    /// Its time on the GPU in nanoseconds (the report read as a counter)
+    u64 ReadNanoseconds() const;
+    /// The report's 16 bytes zeroed
+    void Clear() const;
+};
+static_assert(sizeof(GpuTimestampReport) == 0x28);
+
+/// agl::perf::GPUTimeStampArray's reports
+struct GpuTimestampArray {
+    u8 reserved00[8] = {};
+    u32 count = 0;                            // +0x08
+    u8 reserved0c[4] = {};
+    GpuTimestampReport* pReports = nullptr;   // +0x10
+
+    GpuTimestampReport& Get(u32 index) const { return pReports[index < count ? index : 0]; }
+};
+static_assert(sizeof(GpuTimestampArray) == 0x18);
+
+/// The reports of one frame (200 bytes): where the 3D's work starts on the GPU's front end, where it starts, where it
+/// ends
+struct GpuTimestampSet {
+    static constexpr u32 Reported_Start = 1u << 0;
+    static constexpr u32 Reported_End = 1u << 1;
+
+    GpuTimestampArray top;     // +0x00
+    GpuTimestampArray start;   // +0x18
+    GpuTimestampArray end;     // +0x30
+    u8 reserved48[0xc0 - 0x48] = {};
+    u32 reported = 0;          // +0xc0: Reported_*
+    u8 reservedc4[4] = {};
+
+    /// The reports of one index zeroed (f_80c4fc60)
+    void Clear(u32 index);
+};
+static_assert(NN_OFFSETOF(GpuTimestampSet, reported) == 0xc0);
+static_assert(sizeof(GpuTimestampSet) == 200);
+
+/// The GPU's times, by the frames that take turns (the engine's singleton)
 struct GpuTimes {
+    static constexpr u32 Flag_On = 1u << 0;
+    static constexpr u32 Flag_HasTime = 1u << 1;   // the last update read the frame's reports
+
     u8 reserved00[8] = {};
     GpuTime times[2];    // +0x08
-    u8 reserved48[4] = {};
+    u32 flags = 0;       // +0x48: Flag_*
     u32 frameCount = 0;  // +0x4c
     u32 currentFrame = 0;   // +0x50
+    u8 reserved54[4] = {};
+    GpuTimestampSet* pRead = nullptr;     // +0x58: recorded two frames back, read now
+    GpuTimestampSet* pRecord = nullptr;   // +0x60: the 3D of this frame reports into it
+    GpuTimestampSet* pSpare = nullptr;    // +0x68
 
     GpuTime& Get(u32 index) { return times[index < 2 ? index : 0]; }
+    /// The frame's turn: the time of the reports two frames back, and the sets passed on (gpu_times_update)
+    GUEST_REPLACE(gpu_times_update) void Update();
 };
+static_assert(NN_OFFSETOF(GpuTimes, flags) == 0x48);
 static_assert(NN_OFFSETOF(GpuTimes, frameCount) == 0x4c);
+static_assert(NN_OFFSETOF(GpuTimes, pRead) == 0x58);
+static_assert(NN_OFFSETOF(GpuTimes, pSpare) == 0x68);
 
-/// The engine's object (not ported)
+/// The engine's object
 GpuTimes& GetGpuTimes();
+
+/// The object the "Perf" layer item draws: what it reads of it
+struct GpuTimesItemOwner {
+    struct Settings {
+        static constexpr u8 Flag_GpuTime = 1u << 4;   // the GPU's time is measured (job_scheduler reads the times then)
+        u8 reserved00[8] = {};
+        u8 flags = 0;   // +0x08: Flag_*
+    };
+    u8 reserved000[0xd0] = {};
+    const Settings* pSettings = nullptr;   // +0xd0
+};
+static_assert(NN_OFFSETOF(GpuTimesItemOwner, pSettings) == 0xd0);
+
+/// The "Perf" layer item, drawn before the layers (step 0) and after them (step 1): the default slots bound, the
+/// tiled cache, and the GPU's timestamps of the frame (perf_item_draw)
+GUEST_REPLACE(perf_item_draw) void DrawGpuTimesItem(GpuTimesItemOwner& owner, agl::lyr::LayerStep& step);
 
 /// A frame's state (0x588 bytes)
 struct DynamicResolutionFrame {

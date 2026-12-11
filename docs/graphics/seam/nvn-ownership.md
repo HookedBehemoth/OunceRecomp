@@ -87,10 +87,20 @@ Done: `frame_wait_present_acquire`, `frame_queue_present`, the window's re-creat
 (`frame_submit.c`, `pools.c`). **Test:** resize, full screen, HDR formats, docked and handheld sizes, suspend.
 
 ### C. Resolution and GPU timing
-- **Left:** the timings read back (`dynres_gpu_timing_read` 285, `f_8007a8f0` 271, `dynres_gpu_timestamps` 182). The
-  scale's decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked).
-- **Game logic:** none found that reads a timing. Most of this section can be **dropped**, not ported.
-  `dynres_gpu_timing_read` is misnamed: it reads pixel counts per registered object (gpu-memory.md).
+Done: the "Perf" layer item that writes the time stamps (`dynres_gpu_timestamps`, `perf_item_draw`, with the slot
+textures and blocks it binds, `f_8074b560`, `f_8074b820`), the frame's read of them (`gpu_times_update`:
+`libs/src/gsys/gsys_DynamicResolution.cpp`) and the camera alpha renderer's read-back
+(`dynres_gpu_timing_read`: `CameraAlphaRenderer::ReadResults`, `gsys_CameraAlphaRenderer.cpp`). The scale's
+decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked).
+- **Who reads the times:** `gpu_times_update` keeps, for the two last frames, the GPU's microseconds and their share of a
+  60 fps frame, and a ring of samples. libs' `ResolutionControl` reads the share (`times[0]`); the game's
+  `f_807f6960` (dynamic resolution's update) reads it too. The values are the host GPU's time, as the renderer writes
+  the time stamps (`vk_query.cpp`): what the game sees is what a console's GPU would report for the same work, at the
+  host's speed.
+- `dynres_gpu_timing_read` is misnamed: it reads the pixels the camera alpha compute counted, two frames back, and
+  sets each colour item's coverage (item +0x9c, 0 to 1). Twin: same in kokiri and hyrule_field (12 samples each).
+- The colour reduction the item can start is not in the renderer (NVN's ColorReduction procs): libs stops there
+  (`DEVIATION(color-reduction)`); no test reaches it.
 
 ### D. View, environment and light blocks
 - **Done:** the per-view and environment blocks (`frame_spine_blocks.c`), the depth grid, light visibility and exposure

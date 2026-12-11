@@ -5,6 +5,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_RenderTarget.h"
+#include "engine/engine_Boundary.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_PtrArray.h"
@@ -41,12 +42,16 @@ struct CameraAlphaItem {
     u32 mode = 0;                       // +0x08: 0 for a colour item (with a3: the lines after the triangles)
     CameraAlphaShape shape = CameraAlphaShape::kCylinder;  // +0x0c
     agl::UniformBlock block;            // +0x10: the item's matrix rows, +0x30 its alpha
-    u16 listIndex[2] = {};              // +0x98
-    u8 unk9c[4] = {};
+    s16 listIndex[2] = {};              // +0x98: by the results' copy, its result's index in that copy (-1: none)
+    f32 coverage = 0.0f;                // +0x9c: how much of the screen it covers, 0 to 1, from the results read back
     sead::ListNode node{};              // +0xa0: the renderer's entry list
 
     // f_8043f950: the shape's vertex array and block, then its triangles (with lines set: by mode, the lines too)
     void Draw(agl::DrawHolder& holder, u32 location, bool lines) const;
+
+    static constexpr u8 Option_Fill = 1u << 0;   // its coverage is also taken from the pixels it fills
+    /// The byte after the class's 0xb0 bytes: the colour items are of a larger class, which holds it
+    u8 GetOptions() const { return reinterpret_cast<const u8*>(this)[sizeof(CameraAlphaItem)]; }
 };
 static_assert(sizeof(CameraAlphaItem) == 0xb0);
 
@@ -64,8 +69,13 @@ struct CameraAlphaRenderer {
     u8 unk78[8] = {};
     const agl::ShaderProgram* pDrawProgram = nullptr;      // +0x80: its variations hold the programs
     const agl::ShaderProgram* pComputeProgram = nullptr;   // +0x88
-    agl::ShaderStorageBlock results;                       // +0x90: the alphas read back
-    u8 unk120[8] = {};
+    agl::ShaderStorageBlock results;                       // +0x90: the pixels counted, read back
+    u8 unk120[2] = {};
+    u8 resultCopy = 0;                                     // +0x122: the copy of the results read, the other one written
+    u8 unk123[5] = {};
+
+    /// The results of two frames back: each colour item's coverage (dynres_gpu_timing_read, a misnamed label)
+    GUEST_REPLACE(dynres_gpu_timing_read) void ReadResults();
 
     // f_80291fc0: the compute, then (with items) the depth items and the colour items into dynamic targets
     void Draw(agl::DrawHolder& holder, u32 viewIndex);
@@ -89,6 +99,8 @@ static_assert(NN_OFFSETOF(CameraAlphaRenderer, depthItems) == 0x58);
 static_assert(NN_OFFSETOF(CameraAlphaRenderer, colorItems) == 0x68);
 static_assert(NN_OFFSETOF(CameraAlphaRenderer, pDrawProgram) == 0x80);
 static_assert(NN_OFFSETOF(CameraAlphaRenderer, results) == 0x90);
+static_assert(NN_OFFSETOF(CameraAlphaRenderer, resultCopy) == 0x122);
+static_assert(NN_OFFSETOF(CameraAlphaItem, coverage) == 0x9c);
 static_assert(sizeof(CameraAlphaRenderer) == 0x128);
 
 }  // namespace gsys

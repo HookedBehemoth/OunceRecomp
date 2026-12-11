@@ -211,9 +211,13 @@ static_assert(sizeof(TextureStorageClasses) == 6);
 struct RenderManager {
     static constexpr u8 ClearFlag_ShareSamplers = 1u << 0;   // equal samplers share an id
     static constexpr u8 ClearFlag_AtUse = 1u << 5;           // textures are cleared at their first use
+    static constexpr u8 UseFlag_SlotTextures = 1u << 1;      // the frame starts with a texture bound at every slot
+    static constexpr u8 UseFlag_SlotBlocks = 1u << 2;        // and a block at every block slot
     static constexpr u8 UseFlag_Conditional = 1u << 4;       // only when the GPU finds the record not used
     static constexpr u8 UseFlag_EnableEach = 1u << 5;        // rendering goes on after each clear, else after the last
     static constexpr u8 UseFlag_ReportFirst = 1u << 6;       // the use is recorded before the clear, else after
+    static constexpr u8 Flag_StartBarrier = 1u << 1;        // the frame starts with a barrier
+    static constexpr u8 BarrierExtent_All = 1u << 2;         // that barrier takes bit 8 too
     static constexpr u8 Flag_ConservativeRaster = 1u << 4;
     static constexpr u32 OptionFlag_DepthUnk10 = 1u << 10;
     static constexpr u8 BarrierFlag_ReadBuilderFlags = 1u << 0;
@@ -228,7 +232,8 @@ struct RenderManager {
     u32 immediateCommandUsed = 0;       // +0x52c
     u8 reserved530[0x968 - 0x530] = {};
     u64 maxImmediateCommandUsed = 0;    // +0x968
-    u8 reserved970[0x9a0 - 0x970] = {};
+    u8 reserved970[0x998 - 0x970] = {};
+    const UniformBlock* pSlotBlock = nullptr;      // +0x998: bound at every block slot when the frame starts (UseFlag_SlotBlocks)
     const UniformBlock* pDefaultBlock = nullptr;   // +0x9a0: the views' uniform block when they have none
     u32 storageClassCount = 0;    // +0x9a8
     u32 reserved9ac = 0;
@@ -261,7 +266,7 @@ struct RenderManager {
     s16 usedSamplerCount = 0;     // +0xc1c
     u8 reservedc1e[0xc94 - 0xc1e] = {};
     u8 clearFlags = 0;            // +0xc94: ClearFlag_*
-    u8 reservedc95 = 0;
+    u8 barrierExtent = 0;         // +0xc95: BarrierExtent_*
     u8 useFlags = 0;              // +0xc96: UseFlag_*
     u8 flags = 0;                 // +0xc97: Flag_*
     u8 reservedc98[4] = {};
@@ -288,6 +293,7 @@ struct RenderManager {
 static_assert(NN_OFFSETOF(RenderManager, barrierFlags) == 0x9cc);
 static_assert(NN_OFFSETOF(RenderManager, pDevice) == 0x4b8);
 static_assert(NN_OFFSETOF(RenderManager, programMutex) == 0x4c0);
+static_assert(NN_OFFSETOF(RenderManager, pSlotBlock) == 0x998);
 static_assert(NN_OFFSETOF(RenderManager, pDefaultBlock) == 0x9a0);
 static_assert(NN_OFFSETOF(RenderManager, storageClassCount) == 0x9a8);
 static_assert(NN_OFFSETOF(RenderManager, pStorageClasses) == 0x9b0);

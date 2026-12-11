@@ -18,7 +18,7 @@ extern "C" {
 
 namespace gsys {
 struct CameraLayers;
-struct GpuTimeSource;
+struct GpuTimes;
 }  // namespace gsys
 
 namespace engine {
@@ -107,7 +107,9 @@ __attribute__((weak)) extern unsigned char pEmptyReflectionModels[];
 __attribute__((weak)) extern unsigned char pEmptyDepthListener[];
 __attribute__((weak)) extern unsigned char pEmptySmaaOutput[];
 __attribute__((weak)) extern unsigned char pMemberCallbackVirtuals[];
-__attribute__((weak)) extern gsys::GpuTimeSource* const pGpuTimeSource;
+__attribute__((weak)) extern gsys::GpuTimes* const pGpuTimes;
+__attribute__((weak)) extern unsigned char pGpuTimesItemDraw[];
+__attribute__((weak)) extern unsigned char pEmptyItemMethod[];
 __attribute__((weak)) extern unsigned char pDebugMemberShapeDraw[];
 __attribute__((weak)) extern unsigned char pMemberShapeDraw[];
 __attribute__((weak)) extern unsigned char pCubeFilterVirtuals[];

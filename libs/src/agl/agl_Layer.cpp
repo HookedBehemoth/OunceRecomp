@@ -13,6 +13,7 @@
 #include "agl/agl_RenderTarget.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "gsys/gsys_DynamicResolution.h"
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "nn/os/os_Thread.h"
@@ -153,6 +154,19 @@ void LayerItemCall::InvokeMethod(LayerStep& step) {
     if (reinterpret_cast<void*>(code) == hr_pItemDrawLayer3d) {
         gsys::DrawLayer3D(*reinterpret_cast<Layer*>(pTarget), step);
     } else {
+        CallMethod(static_cast<engine::GuestCode>(code), pTarget, step);
+    }
+}
+
+void LayerItemCall::InvokeGpuTimesItem(LayerStep& step) {
+    const bool isVirtual = (adjustment & 1) != 0;
+    if (pObject == nullptr || (method == 0 && !isVirtual)) return;
+    u8* pTarget = pObject + (adjustment >> 1);
+    u64 code = method;
+    if (isVirtual) code = *reinterpret_cast<const u64*>(*reinterpret_cast<u8* const*>(pTarget) + method);
+    if (reinterpret_cast<void*>(code) == engine::pGpuTimesItemDraw) {
+        gsys::DrawGpuTimesItem(*reinterpret_cast<gsys::GpuTimesItemOwner*>(pTarget), step);
+    } else if (reinterpret_cast<void*>(code) != engine::pEmptyItemMethod) {
         CallMethod(static_cast<engine::GuestCode>(code), pTarget, step);
     }
 }

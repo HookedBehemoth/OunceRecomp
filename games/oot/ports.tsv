@@ -41,6 +41,7 @@ address	label	how	symbol	file
 80075d40	ubo_view_small_block_write	replace	agl::ViewFrustumCluster::WriteBlock	libs/include/agl/agl_ViewFrustumCluster.h
 80076150	lyr_hook_88	citation	gsys::PipelineListener::SendCameraWritten	libs/include/gsys/gsys_PipelineListener.h
 800763b0	lyr_hook_48_scene_env	citation	gsys::PipelineListener::SendViewEvent	libs/include/gsys/gsys_PipelineListener.h
+8007a8f0	gpu_times_update	citation+replace	gsys::GpuTimes::Update	libs/include/gsys/gsys_DynamicResolution.h
 8007b3c0	ubo_view_m19_write	citation	gsys::EnvView::RefreshSetup	libs/include/gsys/gsys_Env.h
 8007b520	layer_list_begin_unused	citation	agl::lyr::Layer::RecordSkippedSteps	libs/include/agl/agl_Layer.h
 8007d2e0	layer_gpu_cull_graphics	citation	agl::lyr::Layer::RecordProfiledSteps	libs/include/agl/agl_Layer.h
@@ -267,6 +268,7 @@ address	label	how	symbol	file
 802fd740	-	citation	gsys::BindVfxMeshResource	libs/include/gsys/gsys_VfxMeshRenderer.h
 8034cea0	water_volume_view_list_build	replace	gsys::BuildWaterVolumeViewList	libs/include/gsys/gsys_Water.h
 8034eff0	screen_space_shadow_view_update	replace	gsys::ScreenSpaceShadow::UpdateView	libs/include/gsys/gsys_ScreenSpaceShadow.h
+8034f440	dynres_gpu_timing_read	replace	gsys::CameraAlphaRenderer::ReadResults	libs/include/gsys/gsys_CameraAlpha.h
 8034f8c0	blocks_sun_occlusion_view	replace	gsys::SunOcclusion::UpdateView	libs/include/gsys/gsys_ViewSteps.h
 8034fc80	blocks_shape_block	replace	agl::OcclusionQuerySet::UpdateObjects	libs/include/agl/agl_OcclusionQuery.h
 80350060	blocks_item_camera	replace	gsys::EnvItemCamera::Update	libs/include/gsys/gsys_ViewSteps.h
@@ -532,6 +534,10 @@ address	label	how	symbol	file
 8071e280	resource_ticket_wait	citation+replace	engine::JobTicket::Wait	libs/include/engine/engine_Job.h
 8071e280	resource_ticket_wait	citation	gsys::BakeConfigHandle::Cancel	libs/include/gsys/gsys_BakeStream.h
 80722c50	-	citation	gsys::ParamArray::FindItem	libs/include/gsys/gsys_HeightMap.h
+8074b190	dynres_gpu_timestamps	replace	agl::lyr::LayerItemCall::InvokeGpuTimesItem	libs/include/agl/agl_Layer.h
+8074b470	-	citation	gsys::BeginColorReduction	libs/src/gsys/gsys_DynamicResolution.cpp
+8074b560	-	citation	gsys::BindSlotTextures	libs/src/gsys/gsys_DynamicResolution.cpp
+8074b820	-	citation	gsys::BindSlotBlocks	libs/src/gsys/gsys_DynamicResolution.cpp
 807642a0	vfx_system_swap	replace	nn::vfx::System::Swap	libs/include/nn/vfx/vfx_System.h
 807857f0	-	citation	gsys::EnvBa0::FreeAttachment	libs/include/gsys/gsys_Env.h
 8078adf0	-	citation	gsys::VfxBlurPrimitive::DrawInstanced	libs/include/gsys/gsys_VfxBlurPrimitive.h
@@ -709,6 +715,7 @@ address	label	how	symbol	file
 80c4df80	list_end_commands	citation+replace	agl::lyr::LayerList::EndRecordedCommands	libs/include/agl/agl_LayerList.h
 80c4e250	storage_block_create	citation	gsys::BakeRecordManager::Initialize	libs/include/gsys/gsys_BakeRecords.h
 80c4e570	bake_records_first_index	citation	gsys::BakeRecordManager::GetFirstRecord	libs/include/gsys/gsys_BakeRecords.h
+80c4fc60	-	citation	gsys::GpuTimestampSet::Clear	libs/include/gsys/gsys_DynamicResolution.h
 80c55150	model_view_param_set	citation	gsys::SetModelViewParam	libs/include/gsys/gsys_ModelUnit.h
 80c58d70	view_frustum_cluster_data_clear	citation	agl::ViewFrustumCluster::ClearData	libs/include/agl/agl_ViewFrustumCluster.h
 80c5da90	cull_task_block_create	citation	gsys::FoliageUnitRecord::CreateTaskBlocks	libs/include/gsys/gsys_Foliage.h
@@ -754,6 +761,7 @@ address	label	how	symbol	file
 80fcabe0	resource_source_clear_cache	citation+replace	engine::res::ResourceSource::ClearCache	libs/include/engine/engine_Resource.h
 80fd2c00	-	citation	gsys::ProbeManager::LoadScene	libs/include/gsys/gsys_BakeStream.h
 81002bd0	pass_static_shadow_end	citation	gsys::StaticShadowDraw::End	libs/include/gsys/gsys_SunShadow.h
+8100abf0	-	citation	gsys::GpuTime::PushSample	libs/include/gsys/gsys_DynamicResolution.h
 81038b90	resource_handle_take_failure	citation+replace	engine::res::Handle::TakeFailure	libs/include/engine/engine_Resource.h
 8113f120	blit_copy	citation+replace	agl::record::CopyTexture	libs/include/agl/agl_TextureDraw.h
 811417c0	fluid_area_calc	citation	gsys::VolumeRenderer::OnCalc	libs/src/gsys/gsys_VfxVolumeRenderer.cpp
@@ -1329,6 +1337,7 @@ address	label	how	symbol	file
 836c4ab0	reduced_target_end	citation	gsys::EndReducedTarget	libs/include/gsys/gsys_ReducedTarget.h
 836c4c10	-	citation	gsys::FrameOutput::HasAlphaInFormat	libs/src/gsys/gsys_FrameOutput.cpp
 836ccdf0	pass_snapshot_models	citation	gsys::SnapshotModels::Draw	libs/include/gsys/gsys_SnapshotModels.h
+836cf230	perf_item_draw	citation+replace	gsys::DrawGpuTimesItem	libs/include/gsys/gsys_DynamicResolution.h
 836d35d0	vfx_manager_bind_default	citation	gsys::BindNoVfxSystem	libs/include/gsys/gsys_VfxDraw.h
 836d4de0	model_effect_model_create	citation	gsys::CreateEffectModel	libs/include/gsys/gsys_VfxModelRenderer.h
 836d50b0	model_effect_model_release	citation	gsys::ReleaseEffectModel	libs/include/gsys/gsys_VfxModelRenderer.h

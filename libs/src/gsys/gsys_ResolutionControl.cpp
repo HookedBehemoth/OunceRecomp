@@ -1,5 +1,6 @@
 // The choice of the 3D's scale
 #include "gsys/gsys_ResolutionControl.h"
+#include "gsys/gsys_DynamicResolution.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
@@ -40,7 +41,7 @@ struct FrameTimer {
 };
 static_assert(NN_OFFSETOF(FrameTimer, frameTime) == 0x18);
 
-f32 GetGpuTime() { return engine::pGpuTimeSource->time; }
+f32 GetGpuTime() { return engine::pGpuTimes->times[0].time; }
 f32 GetFrameTime() { return (static_cast<FrameTimer*>(hr_pFrameTimer))->frameTime; }
 
 void SetFlag(u32& flags, u32 flag) { nn::os::AtomicRef<u32>(flags).fetch_or(flag, nn::os::MemoryOrder_Relaxed); }

@@ -71,6 +71,8 @@ struct GUEST_CLASS(vt_layer_item_delegate) LayerItemCall {
     GUEST_VIRTUAL_DEFAULT(0x0, layer_3d_delegate_invoke, InvokeMethod) void Invoke(LayerStep& step);
     /// The method called on its object (the 3D layer's draw method is translated)
     GUEST_REPLACE(layer_3d_delegate_invoke) void InvokeMethod(LayerStep& step);
+    /// The "Perf" item's delegate (its class's +0x0): the same call, gsys::DrawGpuTimesItem in place of the method it holds
+    GUEST_REPLACE(dynres_gpu_timestamps) void InvokeGpuTimesItem(LayerStep& step);
     /// A method of an object: the game's code the delegate holds
     GUEST_CODE(layer_3d_draw_method) static void CallMethod(engine::GuestCode code, void* pObject, LayerStep& step);
 
