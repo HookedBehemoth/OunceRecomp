@@ -46,7 +46,7 @@ guest_call	color_copy_result_draw	0x831e4fe0	none	x0,x1,w2,x3	0	gsys::DrawColorC
 guest_call	color_copy_second_draw	0x80696910	none	x0,x1,w2,x3,x4,x5	0	gsys::DrawSecondColorCopy	void(void *, agl::DrawHolder &, unsigned int, const void *, const void *, const void *)	libs/include/gsys/gsys_GameScene.h:23
 guest_call	color_copy_texture_part_draw	0x80697170	none	x0,x1,w2,x3	0	gsys::DrawTexturePart	void(void *, agl::DrawHolder &, unsigned int, void *)	libs/include/gsys/gsys_GameScene.h:19
 guest_call	color_copy_textures_draw	0x831fb660	none	x0,x1,w2,x3	0	gsys::DrawColorCopyTextures	void(void *, agl::DrawHolder &, unsigned int, const void *)	libs/include/gsys/gsys_GameScene.h:16
-replace	color_target_init	0x8028c7b0	none	x0,x1,w2,w3	0	agl::RenderTargetDepth::InitializeColor	void(const agl::TextureData &, unsigned int, unsigned int)	libs/include/agl/agl_RenderTarget.h:87
+replace	color_target_init	0x8028c7b0	none	x0,x1,w2,w3	0	agl::RenderTargetDepth::InitializeColor	void(const agl::TextureData &, unsigned int, unsigned int)	libs/include/agl/agl_RenderTarget.h:93
 replace	conservative_raster	0x834bf260	none	x0,x1,w2,w3	0	agl::RenderManager::SetConservativeRaster	void(agl::DrawHolder &, unsigned int, unsigned int) const	libs/include/agl/agl_DrawHolder.h:310
 replace	cull_frame_begin	0x805879e0	none	x0,x1,w2	0	gsys::FoliageCullContext::BeginFrame	void(const gsys::ModelView *, int)	libs/include/gsys/gsys_Foliage.h:1663
 replace	cull_pass_mark	0x834bb770	none	x0,w1	0	agl::DrawHolder::SetRecordingMode	void(unsigned char)	libs/include/agl/agl_DrawHolder.h:377
@@ -59,7 +59,7 @@ replace	depth_grid_occluder_boxes_draw	0x803b3eb0	none	x0,x1	0	agl::DepthBufferE
 replace	depth_grid_pass_bind	0x8067e350	none	x0,x1,x2,w3	0	agl::record::DepthGridBlocks::Bind	void(agl::DrawHolder &, const agl::ShaderProgram &, int) const	libs/include/agl/agl_DrawRecord.h:51
 replace	depth_grid_result_read	0x80652a80	none	x0,w1	0	agl::DepthBufferEx::ReadDepthWork	void(unsigned int)	libs/include/agl/agl_OcclusionDepth.h:335
 replace	depth_level_draw	0x80038030	none	x0,x1,w2,w3	0	agl::DepthBufferDraw::Draw	void(agl::DrawHolder &, unsigned int, unsigned int)	libs/include/agl/agl_DepthBufferDraw.h:169
-replace	depth_target_set	0x809ecae0	none	x0,x1,w2,w3	0	agl::RenderTarget::Show	void(const agl::TextureData &, unsigned int, unsigned int)	libs/include/agl/agl_RenderTarget.h:53
+replace	depth_target_set	0x809ecae0	none	x0,x1,w2,w3	0	agl::RenderTarget::Show	void(const agl::TextureData &, unsigned int, unsigned int)	libs/include/agl/agl_RenderTarget.h:59
 replace	desc_deferred_free_drain	0x80557420	none	x0,w1	0	agl::DrainReleasedTextures	void(agl::RenderManager &, unsigned int)	libs/include/agl/agl_TextureRegistry.h:27
 replace	desc_register_texture	0x80064920	w0	x0,x1,x2,x3	0	agl::RegisterTexture	int(agl::RenderManager &, const void *, const void *, const char *)	libs/include/agl/agl_TextureRegistry.h:22
 replace	desc_register_view	0x834bf750	w0	x0,x1,x2,x3,x4	0	agl::RegisterTextureView	int(agl::RenderManager &, const agl::GPUMemAddress &, const agl::DynamicTextureShape &, const void *, const char *)	libs/include/agl/agl_TextureRegistry.h:24
@@ -314,11 +314,11 @@ guest_call	reflection_view_end	0x8360c0a0	none	x0,w1	0	gsys::EndReflectionView	v
 guest_call	render_job_record	0x80084de0	none	x0,x1,x2,x3,x4,x5,x6	0	gsys::RecordRenderJobInGame	void(void *, agl::DrawHolder &, unsigned long, const void *, const void *, const void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:27
 guest_call	render_job_report	0x836273f0	none	x0,x1	0	gsys::ReportRenderJob	void(void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:28
 replace	render_light_visibility_readback	0x80354060	none	x0	0	gsys::LocalShadowManager::ReadLightVisibility	void()	libs/include/gsys/gsys_LocalShadow.h:616
-replace	render_target_color_show	0x809ec680	none	x0,x1,w2,w3	0	agl::RenderTarget::Show	void(const agl::TextureData &, unsigned int, unsigned int)	libs/include/agl/agl_RenderTarget.h:53
-name	render_target_color_texture_changed	0x8026fc30	w0	x0	0	agl::RenderTargetColor::HasOwnTextureChanged	bool() const	libs/include/agl/agl_RenderTarget.h:70
-name	render_target_color_view_update	0x8353a290	w0	x0	0	agl::RenderTargetColor::HasOwnViewUpdate	bool() const	libs/include/agl/agl_RenderTarget.h:71
-name	render_target_depth_texture_changed	0x80264bb0	w0	x0	0	agl::RenderTargetDepth::HasOwnTextureChanged	bool() const	libs/include/agl/agl_RenderTarget.h:78
-name	render_target_depth_view_update	0x8025d9f0	w0	x0	0	agl::RenderTargetDepth::HasOwnViewUpdate	bool() const	libs/include/agl/agl_RenderTarget.h:79
+replace	render_target_color_show	0x809ec680	none	x0,x1,w2,w3	0	agl::RenderTarget::Show	void(const agl::TextureData &, unsigned int, unsigned int)	libs/include/agl/agl_RenderTarget.h:59
+name	render_target_color_texture_changed	0x8026fc30	w0	x0	0	agl::RenderTargetColor::HasOwnTextureChanged	bool() const	libs/include/agl/agl_RenderTarget.h:76
+name	render_target_color_view_update	0x8353a290	w0	x0	0	agl::RenderTargetColor::HasOwnViewUpdate	bool() const	libs/include/agl/agl_RenderTarget.h:77
+name	render_target_depth_texture_changed	0x80264bb0	w0	x0	0	agl::RenderTargetDepth::HasOwnTextureChanged	bool() const	libs/include/agl/agl_RenderTarget.h:84
+name	render_target_depth_view_update	0x8025d9f0	w0	x0	0	agl::RenderTargetDepth::HasOwnViewUpdate	bool() const	libs/include/agl/agl_RenderTarget.h:85
 replace	report_reader_a	0x80365f00	none	x0	0	agl::DepthBufferEx::ReadDepthGrid	void()	libs/include/agl/agl_OcclusionDepth.h:332
 guest_call	res_effect_model_request	0x83b50540	x0	x0,x1,x2,x3,w4	0	gsys::RequestEffectModel	const gsys::EffectModelResource *(void *, const char *, const char *, const char *, bool)	libs/include/gsys/gsys_VfxModelRenderer.h:30
 replace	res_extension_find	0x836e0860	x0	x0,x1,x2	0	engine::res::FindExtension	engine::res::ExtensionEntry *(engine::res::ExtensionTable *, const sead::SafeString *, const sead::SafeString *)	libs/include/engine/engine_Resource.h:1328
@@ -545,6 +545,7 @@ replace	texres_release	0x80517d80	w0	x0,x1,x2	0	agl::TextureDataMgr::Release	int
 replace	texres_retry_thread	0x83ad18e0	none	x0,x1,x2	0	agl::TexResMgr::OnRetryMessage	void(sead::Thread *, long)	libs/include/agl/agl_TexResMgr.h:451
 replace	texture_cpu_invalidate	0x8353c2d0	none	x0,x1,x2	0	agl::TextureData::InvalidateCpuCache	void(unsigned long, unsigned long) const	libs/include/agl/agl_DynamicTextureAllocator.h:276
 replace	texture_image_show	0x802b2020	none	x0,x1,w2,w3	0	agl::TextureImage::Show	void(const agl::TextureData &, unsigned int, unsigned int)	libs/include/agl/agl_TextureSampling.h:98
+replace	texture_mip_chain_draw	0x809f13a0	none	x0,x1	0	agl::record::DrawTextureLevels	void(const agl::TextureData &, agl::DrawHolder &)	libs/include/agl/agl_TextureLevels.h:14
 replace	texture_sampler_init	0x8093b8b0	none	x0,x1	0	agl::TextureSamplerData::Initialize	void(const agl::TextureData &)	libs/include/agl/agl_TextureSampling.h:43
 replace	texture_sampler_refresh	0x834c1070	w0	x0,x1	0	agl::TextureSamplerData::Refresh	bool(unsigned int &, agl::TextureSamplerData &)	libs/include/agl/agl_TextureSampling.h:53
 replace	texture_sampler_set	0x809e8270	none	x0,x1	0	agl::TextureSamplerData::Show	void(const agl::TextureData &)	libs/include/agl/agl_TextureSampling.h:45
@@ -764,14 +765,14 @@ virtual	vt_pipeline_callback_f+0x0	0x84c950b0	none	x0,x1	0	gsys::PipelineCallbac
 virtual_is	vt_pipeline_model+0x308=occl_grid_item_callback	0x84c2a3e8	w0	x0	0	gsys::PipelineAsModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1342
 virtual	vt_query_frame_heap+0x10	0x84c51540	none	x0	0	gsys::QueryFrameHeap::Destroy	void()	libs/include/gsys/gsys_VfxEmissionSettings.h:54
 virtual	vt_render_buffer+0x0	0x84c1ff98	x0	x0,x1	0	sead::FrameBuffer::Cast	void *(const void *) const	libs/include/sead/sead_Framework.h:19
-virtual	vt_render_buffer+0x20	0x84c1ff98	none	x0,x1	0	agl::RenderBuffer::BindFrame	void(agl::DrawHolder &) const	libs/include/agl/agl_RenderTarget.h:105
-virtual	vt_render_buffer+0x28	0x84c1ff98	none	x0,x1	0	agl::RenderBuffer::UnbindFrame	void(agl::DrawHolder &) const	libs/include/agl/agl_RenderTarget.h:106
-virtual	vt_render_buffer+0x30	0x84c1ff98	none	x0,x1,x2	0	agl::RenderBuffer::CopyToWindow	void(agl::DrawHolder &, agl::BlitWindow &) const	libs/include/agl/agl_RenderTarget.h:107
+virtual	vt_render_buffer+0x20	0x84c1ff98	none	x0,x1	0	agl::RenderBuffer::BindFrame	void(agl::DrawHolder &) const	libs/include/agl/agl_RenderTarget.h:111
+virtual	vt_render_buffer+0x28	0x84c1ff98	none	x0,x1	0	agl::RenderBuffer::UnbindFrame	void(agl::DrawHolder &) const	libs/include/agl/agl_RenderTarget.h:112
+virtual	vt_render_buffer+0x30	0x84c1ff98	none	x0,x1,x2	0	agl::RenderBuffer::CopyToWindow	void(agl::DrawHolder &, agl::BlitWindow &) const	libs/include/agl/agl_RenderTarget.h:113
 virtual	vt_render_buffer_b+0x0	0x84c1ff40	x0	x0,x1	0	sead::FrameBuffer::Cast	void *(const void *) const	libs/include/sead/sead_Framework.h:19
-virtual_is	vt_render_target_color+0x10=render_target_color_texture_changed	0x84c1fff0	w0	x0	0	agl::RenderTargetColor::HasOwnTextureChanged	bool() const	libs/include/agl/agl_RenderTarget.h:70
-virtual_is	vt_render_target_color+0x18=render_target_color_view_update	0x84c1fff0	w0	x0	0	agl::RenderTargetColor::HasOwnViewUpdate	bool() const	libs/include/agl/agl_RenderTarget.h:71
-virtual_is	vt_render_target_depth+0x10=render_target_depth_texture_changed	0x84c20020	w0	x0	0	agl::RenderTargetDepth::HasOwnTextureChanged	bool() const	libs/include/agl/agl_RenderTarget.h:78
-virtual_is	vt_render_target_depth+0x18=render_target_depth_view_update	0x84c20020	w0	x0	0	agl::RenderTargetDepth::HasOwnViewUpdate	bool() const	libs/include/agl/agl_RenderTarget.h:79
+virtual_is	vt_render_target_color+0x10=render_target_color_texture_changed	0x84c1fff0	w0	x0	0	agl::RenderTargetColor::HasOwnTextureChanged	bool() const	libs/include/agl/agl_RenderTarget.h:76
+virtual_is	vt_render_target_color+0x18=render_target_color_view_update	0x84c1fff0	w0	x0	0	agl::RenderTargetColor::HasOwnViewUpdate	bool() const	libs/include/agl/agl_RenderTarget.h:77
+virtual_is	vt_render_target_depth+0x10=render_target_depth_texture_changed	0x84c20020	w0	x0	0	agl::RenderTargetDepth::HasOwnTextureChanged	bool() const	libs/include/agl/agl_RenderTarget.h:84
+virtual_is	vt_render_target_depth+0x18=render_target_depth_view_update	0x84c20020	w0	x0	0	agl::RenderTargetDepth::HasOwnViewUpdate	bool() const	libs/include/agl/agl_RenderTarget.h:85
 virtual	vt_res_binary+0x0	0x84c372e8	x0	x0,x1	0	engine::res::Resource::Cast	void *(const void *) const	libs/include/engine/engine_Resource.h:73
 virtual	vt_res_binary+0x18	0x84c372e8	none	x0	0	engine::res::Resource::Destroy	void()	libs/include/engine/engine_Resource.h:75
 virtual	vt_res_binary+0x20	0x84c372e8	w0	x0	0	engine::res::Resource::GetLoadDataAlignment	int()	libs/include/engine/engine_Resource.h:77
@@ -980,9 +981,9 @@ virtual	vt_view_work_item_f+0x48	0x84c2ede0	none	x0,x1	0	gsys::ViewWorkItem::Wri
 virtual	vt_view_work_item_f+0x60	0x84c2ede0	none	x0,x1	0	gsys::ViewWorkItem::OnItemsChanged	void(gsys::RenderPipeline &)	libs/include/gsys/gsys_RenderPipeline.h:933
 virtual	vt_wind_source+0x148	0x84c12040	x0	x0,w1	0	gsys::FoliageWindSource::GetWind	const nn::util::Float4 &(int) const	libs/include/gsys/gsys_Foliage.h:1424
 virtual	vt_window_frame_buffer+0x0	0x84c17078	x0	x0,x1	0	sead::FrameBuffer::Cast	void *(const void *) const	libs/include/sead/sead_Framework.h:19
-virtual	vt_window_frame_buffer+0x20	0x84c17078	none	x0,x1	0	agl::RenderBuffer::BindFrame	void(agl::DrawHolder &) const	libs/include/agl/agl_RenderTarget.h:105
-virtual	vt_window_frame_buffer+0x28	0x84c17078	none	x0,x1	0	agl::RenderBuffer::UnbindFrame	void(agl::DrawHolder &) const	libs/include/agl/agl_RenderTarget.h:106
-virtual	vt_window_frame_buffer+0x30	0x84c17078	none	x0,x1,x2	0	agl::RenderBuffer::CopyToWindow	void(agl::DrawHolder &, agl::BlitWindow &) const	libs/include/agl/agl_RenderTarget.h:107
+virtual	vt_window_frame_buffer+0x20	0x84c17078	none	x0,x1	0	agl::RenderBuffer::BindFrame	void(agl::DrawHolder &) const	libs/include/agl/agl_RenderTarget.h:111
+virtual	vt_window_frame_buffer+0x28	0x84c17078	none	x0,x1	0	agl::RenderBuffer::UnbindFrame	void(agl::DrawHolder &) const	libs/include/agl/agl_RenderTarget.h:112
+virtual	vt_window_frame_buffer+0x30	0x84c17078	none	x0,x1,x2	0	agl::RenderBuffer::CopyToWindow	void(agl::DrawHolder &, agl::BlitWindow &) const	libs/include/agl/agl_RenderTarget.h:113
 virtual	vt_window_framework+0x0	0x84c167e0	x0	x0,x1	0	sead::Framework::Cast	void *(const void *) const	libs/include/sead/sead_Framework.h:13
 replace	wait_view_depth	0x8028c690	none	x0,x1,w2	0	gsys::RenderPassConfig::WaitDepthEvent	void(agl::DrawHolder &, unsigned int) const	libs/include/gsys/gsys_RenderPipeline.h:281
 replace	water_surface_sim_update	0x8048d9a0	none	x0,x1,x2	0	gsys::UpdateWaterSurface	void(gsys::EnvWaterSurface &, const gsys::RmModelScene &, const gsys::EnvView &)	libs/include/gsys/gsys_Water.h:540

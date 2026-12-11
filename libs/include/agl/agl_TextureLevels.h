@@ -9,7 +9,8 @@ namespace agl::record {
 /// (0: the default; what the variations do is not known). Nothing for a texture with one level or a depth format
 void MakeTextureLevels(DrawHolder& holder, const TextureData& texture, s32 option);
 
-/// A two-dimensional texture's lower levels are drawn, each from the one above (texture_mip_chain_draw)
-void DrawTextureLevels(DrawHolder& holder, const TextureData& texture);
+/// A texture's lower levels are drawn, each from the one above, layer by layer (a 3D texture's depth, an array's layers,
+/// a cube's faces); types without a program of their own (1D, 1D array, multisample) only have their targets set
+GUEST_REPLACE(texture_mip_chain_draw) void DrawTextureLevels(const TextureData& texture, DrawHolder& holder);
 
 }  // namespace agl::record

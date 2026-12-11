@@ -148,7 +148,11 @@ decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked)
 - **Done, occluder boxes:** `depth_grid_occluder_boxes_draw` (was `f_803b3eb0`, 86:
   `agl::DepthBufferEx::DrawOccluderBoxes`, a box a grid cell, depth tested). No test reaches it (its +0xc bit 5 is
   never set): twinned through a harness that set the two flags it asks for after the occlusion depth: 6 of 6 the same.
-- **Left (none ran in a test):** `terrain_tera_polish` (421), `texture_mip_chain_draw` (partly). The grid's streams (`terrain_streams_create`) and `terrain_tile_load` are counted under mesh data. The polish
+- **Done, mip chain:** `texture_mip_chain_draw` (532: `agl::record::DrawTextureLevels`, was the 2D case only, for
+  the normal maps): each layer of each level, by the shape's program (2D, 3D, 2D array, cube, cube array; the four
+  helpers `texture_mip_level_draw_3d` etc. are folded in). Twinned through a harness (the normal maps' call through
+  the label, and textures of the four other shapes): 6 of 6 the same in hyrule_field, each shape among them.
+- **Left (none ran in a test):** `terrain_tera_polish` (421). The grid's streams (`terrain_streams_create`) and `terrain_tile_load` are counted under mesh data. The polish
   functions look like tools (guess).
 - **Game logic:** height and material queries (`tera_ground_height`, `tera_ground_material`) read texels.
   **Test:** Hyrule Field, Death Mountain, walking across tiles.

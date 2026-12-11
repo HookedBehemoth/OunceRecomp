@@ -1235,7 +1235,7 @@
 809f0a20 agl_vertex_array_buffers_bind     # hr/port/render/camera_alpha.h: (array, holder): BindVertexBuffer for each non-null buffer of +0x110 (+0x108 of them)
 809f1180 vertex_states_bind               # libs/include/agl/agl_DrawRecord.h BindVertexStates: (array, holder) the vertex array's states
 809f11e0 shader_uniform_block_bind        # docs/direct/movie-player.md: a program's uniform block by index (0x17, 0x18 for the movie) # ?
-809f13a0 texture_mip_chain_draw           # hr/port/terrain/normalmap_draw.h tera_mip_levels: levels 1..n-1 of a target, each drawn from level l-1 (the view's min/max LOD l-1) at max(w>>l,1); barrier 0x12/0x112 before each level's draws when target +0x10, one after
+809f13a0 texture_mip_chain_draw           # libs/src/agl/agl_TextureLevels.cpp (agl::record::DrawTextureLevels): (texture, holder) levels 1..n-1, each layer of each drawn from level l-1 (the view's min/max LOD l-1) at max(w>>l,1); type 1 by texture_mip_level_draw_2d, 2 / 4 / 8 / 9 by their own; barrier 0x12/0x112 before each level's draws when target +0x10, one after
 809f1bf0 texture_mip_level_draw_2d        # hr/port/terrain/normalmap_draw.h: type 1's level of texture_mip_chain_draw: agl_common "texture" variation 2, uMipLevel = s0, then agl_quad_texture_draw
 809f1e10 tera_normalmap_resource_draw     # docs/graphics/terrain.md STOPGAP(terrain-normal-k): NormalMapResource vfunc +0x40: the first ready input of the list, tera_normalmap_draw with s = this +8
 809f1e80 tera_normalmap_draw              # docs/graphics/terrain.md STOPGAP(terrain-normal-k): draws gen_normalmap; cTextureInfo (block 4) = {0, N, 1/(s N), 0}, N = input +0x40 width, s = the float arg; hr/port/terrain/normalmap_draw.cpp: the six blocks (1 = {r, r, (1-r)/2, (1-r)/2}, r = output +0x40 / input +0x40) and their slots
@@ -2376,6 +2376,10 @@
 83551120 dof_upsample_set  # named by its place in libs (gsys_DofFinal.cpp)
 835553c0 blit_debug  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
 83558ab0 dta_check_leaks                  # libs/include/agl/agl_GameLayer.h: agl::CheckTextureLeaks, which libs calls (its GUEST_CALL); the game's own
+83558c80 texture_mip_level_draw_2d_array  # libs/src/agl/agl_TextureLevels.cpp DrawLayerLevel: texture_mip_chain_draw's type 4: Texture2dArray (its default for level -1), constant 4 the layer, 3 the level, agl_quad_texture_draw
+83558d70 texture_mip_level_draw_3d        # libs/src/agl/agl_TextureLevels.cpp DrawLayerLevel: texture_mip_chain_draw's type 2: Texture3d, constant 4 layer / layers, 3 the level
+83558e50 texture_mip_level_draw_cube      # libs/src/agl/agl_TextureLevels.cpp DrawLayerLevel: texture_mip_chain_draw's type 8: TextureCubeMap, constant 0x12 the face (an int), 3 the level
+83558f40 texture_mip_level_draw_cube_array # libs/src/agl/agl_TextureLevels.cpp DrawLayerLevel: texture_mip_chain_draw's type 9: TextureCubeMapArray, constant 4 layer / 6, 0x12 layer % 6, 3 the level
 835592b0 movie_color_constants            # docs/direct/movie-player.md: the colour constants for a colour space (1..4) # ?
 83559360 movie_planes_draw                # docs/direct/movie-player.md: the plain draw: program 0 or 2 of a shader archive, colour constants, the UV and Y plane textures, the full-screen draw
 835598a0 blit_convert  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)

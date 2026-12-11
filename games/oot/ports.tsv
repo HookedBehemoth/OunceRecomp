@@ -696,7 +696,7 @@ address	label	how	symbol	file
 809f1180	vertex_states_bind	citation	agl::VertexArray::Validate	libs/include/agl/agl_Draw.h
 809f1180	vertex_states_bind	replace	agl::record::BindVertexStates	libs/include/agl/agl_DrawRecord.h
 809f11e0	shader_uniform_block_bind	citation	agl::ShaderProgram::SetUniformVec4	libs/include/agl/agl_Draw.h
-809f13a0	texture_mip_chain_draw	citation	agl::record::DrawTextureLevels	libs/include/agl/agl_TextureLevels.h
+809f13a0	texture_mip_chain_draw	replace	agl::record::DrawTextureLevels	libs/include/agl/agl_TextureLevels.h
 809f1bf0	texture_mip_level_draw_2d	citation	agl::record::DrawTextureLevel	libs/src/agl/agl_TextureLevels.cpp
 809f1e10	tera_normalmap_resource_draw	replace	tera::NormalMapResource::Draw	libs/include/tera/tera_NormalMap.h
 809f1e80	tera_normalmap_draw	citation	tera::DrawNormalMap	libs/include/tera/tera_NormalMap.h
@@ -1322,6 +1322,10 @@ address	label	how	symbol	file
 83540bb0	-	citation	agl::env::CubeTargetRef::Reduce	libs/src/agl/agl_CubeTarget.cpp
 8354c710	-	citation	agl::OutputObject::Draw	libs/include/agl/agl_OutputObject.h
 83556710	-	citation	agl::env::DrawCubeFace	libs/src/agl/agl_CubeTarget.cpp
+83558c80	texture_mip_level_draw_2d_array	citation	agl::record::DrawLayerLevel	libs/src/agl/agl_TextureLevels.cpp
+83558d70	texture_mip_level_draw_3d	citation	agl::record::DrawLayerLevel	libs/src/agl/agl_TextureLevels.cpp
+83558e50	texture_mip_level_draw_cube	citation	agl::record::DrawLayerLevel	libs/src/agl/agl_TextureLevels.cpp
+83558f40	texture_mip_level_draw_cube_array	citation	agl::record::DrawLayerLevel	libs/src/agl/agl_TextureLevels.cpp
 83559770	-	citation	agl::record::DrawGammaTexture	libs/include/agl/agl_TextureDraw.h
 83559ab0	-	citation	agl::record::FillColor	libs/include/agl/agl_TextureDraw.h
 83559c60	-	citation	agl::record::DrawSource	libs/src/agl/agl_CompressedCopy.cpp

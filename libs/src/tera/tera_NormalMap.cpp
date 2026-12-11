@@ -102,7 +102,7 @@ void DrawNormalMap(agl::DrawHolder& holder, const agl::TextureData& target, cons
     if (!isCompressed && (DrawGlobals::GetInstance()->flags & DrawGlobals::Flag_NoNormalMapLevels) != 0) return;
     if (target.shape.levels != 1) {
         WaitForFirstLevel(holder);
-        agl::record::DrawTextureLevels(holder, output);
+        agl::record::DrawTextureLevels(output, holder);
     }
     if (isCompressed) {
         agl::record::CompressTextureLevels(holder, output, target);

@@ -40,6 +40,12 @@ public:
     u16 GetWidth() const { return texture.shape.width; }
     u16 GetHeight() const { return texture.shape.height; }
     u16 GetImageDimension() const { return texture.shape.type; }
+    /// The layer its view shows (a change makes the view again)
+    void SetLayer(u32 newLayer) {
+        if (newLayer == layer) return;
+        dirty |= 2;
+        layer = static_cast<u16>(newLayer);
+    }
     /// The level its view shows (a change makes the view again)
     void SetMipLevel(u32 newLevel) {
         if (newLevel == level) return;

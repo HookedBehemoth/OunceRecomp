@@ -19,6 +19,10 @@ namespace {
 
 constexpr u32 kLevelsPerDispatch = 6;
 constexpr u32 kGroupSize = 32;
+constexpr u32 kConstant_Level = 3;
+constexpr u32 kConstant_Layer = 4;   // a float: the layer, or the depth's fraction
+constexpr u32 kConstant_Face = 0x12;
+constexpr s32 kFaces = 6;
 
 struct Values {
     s32 levelCount = 0;
@@ -29,15 +33,16 @@ struct Values {
 
 const ShaderProgramVariations& GetPrograms() { return *GetSystemProgram(SystemShaderProgram::Mipmap).pVariations; }
 
-u32 GetDepth(const DynamicTextureShape& shape) {
+bool HasLayers(const DynamicTextureShape& shape) {
     constexpr u32 kTypesWithLayers = (1u << DynamicTextureShape::Type_2dArray) |
                                      (1u << DynamicTextureShape::Type_2dMultisampleArray) |
                                      (1u << DynamicTextureShape::Type_Cube) |
                                      (1u << DynamicTextureShape::Type_CubeArray);
     constexpr u16 kTypes = 10;
-    const bool hasLayers = shape.type < kTypes && (1u << shape.type & kTypesWithLayers) != 0;
-    return hasLayers ? shape.depth : nn::util::Max<u32>(shape.depth, 1);
+    return shape.type < kTypes && (1u << shape.type & kTypesWithLayers) != 0;
 }
+
+u32 GetDepth(const DynamicTextureShape& shape) { return HasLayers(shape) ? shape.depth : nn::util::Max<u32>(shape.depth, 1); }
 
 u32 GetLeastHeight(const DynamicTextureShape& shape) { return shape.type == DynamicTextureShape::Type_1dArray ? shape.height : 1; }
 
@@ -51,9 +56,21 @@ void Wait(DrawHolder& holder, u32 order) {
 /// A level of the texture on the whole viewport (texture_mip_level_draw_2d)
 void DrawTextureLevel(DrawHolder& holder, f32 level, const TextureDraw& draw) {
     constexpr u32 kVariation_Level = 2;
-    constexpr u32 kConstant_Level = 3;
     const ShaderProgram& program = *GetSystemProgram(SystemShaderProgram::Texture).pVariations->GetVariation(kVariation_Level);
     BindProgram(program, holder);
+    SetConstant(holder, program, kConstant_Level, &level, sizeof level);
+    DrawTexture(holder, program, draw);
+}
+
+/// A layer of a level of a texture with layers or depth: the shape's program (its default for the level -1), the
+/// layer or the face as given, the level and the draw (f_83558c80, f_83558d70, f_83558e50, f_83558f40)
+void DrawLayerLevel(DrawHolder& holder, SystemShaderProgram index, f32 level, const f32* pLayer, const s32* pFace,
+                    const TextureDraw& draw) {
+    const ShaderProgramVariations& variations = *GetSystemProgram(index).pVariations;
+    const ShaderProgram& program = level == -1.0f ? *variations.pDefault : *variations.pPrograms;
+    BindProgram(program, holder);
+    if (pLayer != nullptr) SetConstant(holder, program, kConstant_Layer, pLayer, sizeof *pLayer);
+    if (pFace != nullptr) SetConstant(holder, program, kConstant_Face, pFace, sizeof *pFace);
     SetConstant(holder, program, kConstant_Level, &level, sizeof level);
     DrawTexture(holder, program, draw);
 }
@@ -103,7 +120,7 @@ void MakeTextureLevels(DrawHolder& holder, const TextureData& texture, s32 optio
     Wait(holder, kOrderAtEnd);
 }
 
-void DrawTextureLevels(DrawHolder& holder, const TextureData& texture) {
+void DrawTextureLevels(const TextureData& texture, DrawHolder& holder) {
     constexpr BarrierStages kAfterFragments = {nn::gfx::BarrierBit_OrderFragments};
     const DynamicTextureShape& shape = texture.shape;
     if (shape.levels < 2) return;
@@ -140,11 +157,10 @@ void DrawTextureLevels(DrawHolder& holder, const TextureData& texture) {
         data.desc.lodBias = 0.0f;
         data.dirty |= kDirty_Lod;
 
+        const u32 layers = HasLayers(shape) ? shape.depth : nn::util::Max<u32>(shape.depth >> level, 1);
+
         buffer.SetSize(size);
         SetViewport(buffer.viewport, holder, buffer.buffer);
-        Barrier(texture, holder, kAfterFragments);
-        target.Get().SetMipLevel(level);
-        BeginTargets(buffer.buffer, holder, 1);
         const f32 scale[2] = {size.width / whole.width, size.height / whole.height};
         const f32 position[2] = {};
         TextureDraw draw;
@@ -152,8 +168,41 @@ void DrawTextureLevels(DrawHolder& holder, const TextureData& texture) {
         draw.pViewport = &buffer.viewport;
         draw.pScale = scale;
         draw.pPosition = position;
-        DrawTextureLevel(holder, source, draw);
-        PopTarget(holder);
+        Barrier(texture, holder, kAfterFragments);
+        for (u32 layer = 0; layer < layers; layer++) {
+            target.Get().SetLayer(layer);
+            target.Get().SetMipLevel(level);
+            BeginTargets(buffer.buffer, holder, 1);
+            switch (shape.type) {
+            case DynamicTextureShape::Type_2d:
+                DrawTextureLevel(holder, source, draw);
+                break;
+            case DynamicTextureShape::Type_3d: {
+                const f32 depth = static_cast<f32>(layer) / static_cast<f32>(layers);
+                DrawLayerLevel(holder, SystemShaderProgram::Texture3d, source, &depth, nullptr, draw);
+                break;
+            }
+            case DynamicTextureShape::Type_2dArray: {
+                const f32 arrayLayer = static_cast<f32>(layer);
+                DrawLayerLevel(holder, SystemShaderProgram::Texture2dArray, source, &arrayLayer, nullptr, draw);
+                break;
+            }
+            case DynamicTextureShape::Type_Cube: {
+                const s32 face = static_cast<s32>(layer);
+                DrawLayerLevel(holder, SystemShaderProgram::TextureCubeMap, source, nullptr, &face, draw);
+                break;
+            }
+            case DynamicTextureShape::Type_CubeArray: {
+                const f32 cube = static_cast<f32>(static_cast<s32>(layer) / kFaces);
+                const s32 face = static_cast<s32>(layer) % kFaces;
+                DrawLayerLevel(holder, SystemShaderProgram::TextureCubeMapArray, source, &cube, &face, draw);
+                break;
+            }
+            default:
+                break;
+            }
+            PopTarget(holder);
+        }
     }
     Barrier(texture, holder, kAfterFragments);
 }
