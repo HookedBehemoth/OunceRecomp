@@ -28,6 +28,8 @@ struct VulkanDispatch {
     void (*cmdSetBlendConstants)(VkCommandBuffer cmd, const f32 rgba[4]) = nullptr;
     void (*cmdCopyTextureToBuffer)(VkCommandBuffer cmd, const void* pFrom, const void* pFromView,
                                    const CopyRegion* pFromRegion, u64 toAddress, u32 flags) = nullptr;
+    void (*cmdCopyBufferToTexture)(VkCommandBuffer cmd, u64 fromAddress, const void* pTo, const void* pToView,
+                                   const CopyRegion* pToRegion, u32 flags) = nullptr;
 
     void (*cmdBindDepthStencilState)(VkCommandBuffer cmd, const void* pState) = nullptr;
     void (*cmdSetStencilCompareMask)(VkCommandBuffer cmd, u32 faceMask, u32 compareMask) = nullptr;
@@ -74,6 +76,8 @@ public:
     void SetBlendColor(void* pCmd, const f32 rgba[4]) override;
     void CopyTextureToBuffer(void* pCmd, const void* pFrom, const void* pFromView, const CopyRegion* pFromRegion,
                              u64 toAddress, u32 flags) override;
+    void CopyBufferToTexture(void* pCmd, u64 fromAddress, const void* pTo, const void* pToView, const CopyRegion* pToRegion,
+                             u32 flags) override;
 
     void BindDepthStencilState(void* pCmd, const void* pState) override;
     void SetStencilValueMask(void* pCmd, u32 faces, u32 mask) override;

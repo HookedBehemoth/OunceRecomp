@@ -98,6 +98,8 @@ public:
                                       const void* pTo, const void* pToView, const CopyRegion* pToRegion, u32 flags) {}
     virtual void CopyTextureToBuffer(void* pCmd, const void* pFrom, const void* pFromView, const CopyRegion* pFromRegion,
                                      u64 toAddress, u32 flags) = 0;
+    virtual void CopyBufferToTexture(void* pCmd, u64 fromAddress, const void* pTo, const void* pToView,
+                                     const CopyRegion* pToRegion, u32 flags) = 0;
     virtual void ClearColor(void* pCmd, s32 index, const f32* pColor, u32 mask) {}
     virtual void ClearDepthStencil(void* pCmd, f32 depth, u32 depthMask, s32 stencil, u32 stencilMask) {}
     virtual void ClearTexture(void* pCmd, const void* pTexture, const void* pView, const CopyRegion* pRegion,
@@ -233,6 +235,7 @@ public:
                               const void* pTo, const void* pToView, const CopyRegion* pToRegion, u32 flags);
     void CopyTextureToBuffer(const void* pFrom, const void* pFromView, const CopyRegion* pFromRegion, u64 toAddress,
                              u32 flags);
+    void CopyBufferToTexture(u64 fromAddress, const void* pTo, const void* pToView, const CopyRegion* pToRegion, u32 flags);
     void ClearColor(s32 index, const f32* pColor, u32 mask);
     void ClearDepthStencil(f32 depth, u32 depthMask, s32 stencil, u32 stencilMask);
     void ClearTexture(const void* pTexture, const void* pView, const CopyRegion* pRegion, const f32* pColor, u32 mask);

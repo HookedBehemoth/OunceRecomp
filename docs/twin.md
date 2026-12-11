@@ -149,6 +149,13 @@ has no way to leave them out.
   it). Both sides record the copy through a `DrawHolder` on their stack and leave the list naming it after the call
   (`gfx_immediate_end` does not clear it, in the game as in libs): the game's body's stack address against the
   port's host stack address. The GPU calls (17) and every other byte are the same.
+- `movie_renderer_copy_frame`: the frame's draw (the renderer's virtual function +0x18, `movie_renderer_draw_plain`, the
+  game's in both) describes its sampler on its stack and leaves byte +0x25 (`agl::SamplerDesc::unk25`) unwritten, as
+  `texture_mip_chain_draw` does (above): it is what the caller's frames left there, the game's body's or the port's. On
+  the threads where the two differ (in trail_warps, sead::MainThread's calls) the port's description misses the
+  sampler pool's and registers one more (`nvnSamplerInitialize`, `nvnSamplerPoolRegisterSampler`), and later binds
+  that one's handle. The copies, the textures and the other GPU calls are the same; kokiri's 5 samples are the same.
+  `movie_renderer_init` cannot be sampled: the game's body makes the system call of a memory pool's creation.
 - `vfx_system_swap`: the game's body swaps the context's GPU heaps through their virtual function +0x20 (the heaps
   of `f_81277610` and `f_81277620`), but the heaps are libs' `DefaultMemoryPoolHeap`, a C++ class of the host's
   with the host's virtual table. The body leaves the heap's page unwritten; the port's

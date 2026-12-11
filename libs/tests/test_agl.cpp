@@ -172,6 +172,7 @@ void TestDisplayFrameAndWindow() {
         void BindBlendState(void*, const nn::gfx::BlendTargetState*) override {}
         void BindChannelMaskState(void*, const void*) override {}
         void CopyTextureToBuffer(void*, const void*, const void*, const nn::gfx::CopyRegion*, u64, u32) override {}
+    void CopyBufferToTexture(void*, u64, const void*, const void*, const nn::gfx::CopyRegion*, u32) override {}
         void BindColorState(void*, const void*) override {}
         void SetBlendColor(void*, const f32[4]) override {}
         void BindDepthStencilState(void*, const void*) override {}

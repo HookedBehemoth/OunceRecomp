@@ -155,3 +155,4 @@ vt_delegate_b	84c36cd0	3	0x20	f_836d3140
 vt_delegate_c	84c36d20	3	0x20	f_836d31c0
 vt_delegate_d	84c780a0	3	0x20	f_83ac9770
 vt_tera_move_comparator	84c78010	5	-	-
+vt_movie_renderer	84c85aa0	4	-	-

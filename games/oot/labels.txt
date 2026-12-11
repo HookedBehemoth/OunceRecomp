@@ -2675,6 +2675,9 @@
 83b7e4c0 movie_player_set_ndve_resource   # docs/direct/movie-player.md: stores the NDVE resource at player+0x460
 83b7e600 movie_input_event_handler        # docs/direct/movie-player.md: the movie input thread's events: 1 read a sample, 2 submit (DecodeAsync until refused), 3 acquire frames
 83b7f500 movie_player_renderer_init       # docs/direct/movie-player.md: NDVE renderer (0x2f0 bytes, network made by f_821056c0) with a resource, else the plain one (0x1c0)
+83b81a80 movie_renderer_destruct          # libs/src/game/game_MovieRenderer.cpp MovieRenderer::Destruct: the plain movie renderer's destructor body: buffers finalized, the two memory blocks freed and destroyed, the mutex
+83b81b60 movie_renderer_finalize          # libs/src/game/game_MovieRenderer.cpp MovieRenderer::Finalize: the four plane buffers finalized and the two memory blocks freed (the NDVE renderer's release, f_83b82dc0)
+83b81bd0 movie_renderer_init              # libs/src/game/game_MovieRenderer.cpp MovieRenderer::Init: (renderer, s0 kept at +0x34, heap, +0x1b0, width, height): two memory blocks of a frame's NV12 planes, a luma and a chroma buffer on each
 83b81df0 movie_frame_queue_fill           # docs/direct/movie-player.md: acquires decoded frames (AcquireVideoFrame) into the queue until it is full or none is left
 83b81ea0 movie_frame_queue_pop            # docs/direct/movie-player.md: pops n decoded frames, memcpy's the last one's NV12 planes into the plane buffers, keeps its time stamp
 83b82250 movie_renderer_copy_frame        # work/assets/native/block-linear.md: NV12 planes to two targets

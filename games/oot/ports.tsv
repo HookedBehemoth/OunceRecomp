@@ -407,6 +407,7 @@ address	label	how	symbol	file
 80521420	model_lds_casters_add_a	citation	gsys::LocalShadowManager::AddCastersByModeA	libs/include/gsys/gsys_LocalShadow.h
 80521a70	draw_binding_entries_init	citation	gsys::SetupShapeItem::InitBindings	libs/include/gsys/gsys_ModelUnit.h
 80521e20	shape_binding_entries_alloc	citation	gsys::AllocShapeBindingEntries	libs/src/gsys/gsys_ModelItems.cpp
+80522910	ubo_object_block_alloc_b	citation	agl::AllocGPUMemBlockOfKind	libs/include/agl/agl_GPUMemBlock.h
 80524c50	sead_file_device_mgr_get_path_without_drive	replace	sead::FileDeviceMgr::GetPathWithoutDrive	libs/include/sead/sead_FileDevice.h
 80527e90	submit_waiting_and_handle	replace	agl::GpuJobs::SubmitWaitingAndHandle	libs/include/agl/agl_ComputeList.h
 80527f00	frame_submit_queues	replace	agl::GpuJobs::SubmitWaiting	libs/include/agl/agl_ComputeList.h
@@ -701,6 +702,7 @@ address	label	how	symbol	file
 80b021e0	gfx_volume_flags_read	citation	gsys::GraphicsVolume::ReadParams	libs/include/gsys/gsys_VolumeFlags.h
 80b24b10	job_queue_cancel	citation	engine::res::CancelJob	libs/include/engine/engine_Resource.h
 80b59e60	-	citation	gsys::ProbeScene::Finalize	libs/include/gsys/gsys_BakeStream.h
+80b5b7a0	agl_memory_pool_destruct	citation	agl::FreeGPUMemBlock	libs/include/agl/agl_GPUMemBlock.h
 80b7e970	job_is_running_here	citation+replace	engine::Job::IsRunningHere	libs/include/engine/engine_Job.h
 80b96390	model_lds_casters_add_b	citation	gsys::LocalShadowManager::AddCastersByModeC	libs/include/gsys/gsys_LocalShadow.h
 80ba1070	-	citation	gsys::BlurDrawModuleResource::CreateModule	libs/src/gsys/gsys_VfxModuleFactory.cpp
@@ -1385,6 +1387,10 @@ address	label	how	symbol	file
 83b12590	-	citation	gsys::BakeRecordManager::Finalize	libs/include/gsys/gsys_BakeRecords.h
 83b50540	res_effect_model_request	citation	gsys::RequestEffectModel	libs/include/gsys/gsys_VfxModelRenderer.h
 83b6eb50	frame_timestamps_b	replace	agl::DisplayFrame::ReadGpuTimestamps	libs/include/agl/agl_DisplayFrame.h
+83b81a80	movie_renderer_destruct	replace	game::MovieRenderer::Destruct	libs/include/game/game_MovieRenderer.h
+83b81b60	movie_renderer_finalize	replace	game::MovieRenderer::Finalize	libs/include/game/game_MovieRenderer.h
+83b81bd0	movie_renderer_init	replace	game::MovieRenderer::Init	libs/include/game/game_MovieRenderer.h
+83b82250	movie_renderer_copy_frame	replace	game::MovieRenderer::CopyFrame	libs/include/game/game_MovieRenderer.h
 83badcb0	resource_listener_find_source	citation+default+replace	engine::res::ResourceListener::FindOwnSource	libs/include/engine/engine_Resource.h
 83bb4540	job_on_run_none	citation+default	engine::PoolJob::OnRunNone	libs/include/engine/engine_Job.h
 83bb8da0	job_member_group_tell	replace	engine::JobMemberGroup::Tell	libs/include/engine/engine_Job.h

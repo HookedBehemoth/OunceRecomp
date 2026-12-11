@@ -110,6 +110,8 @@ __attribute__((weak)) extern unsigned char pMemberCallbackVirtuals[];
 __attribute__((weak)) extern gsys::GpuTimes* const pGpuTimes;
 __attribute__((weak)) extern unsigned char pGpuTimesItemDraw[];
 __attribute__((weak)) extern unsigned char pEmptyItemMethod[];
+__attribute__((weak)) extern unsigned char pMovieRendererVtable[];   // the plain movie renderer's, from its first function
+__attribute__((weak)) extern unsigned char pGpuMemBlockVtable[];     // agl's GPU memory block's
 __attribute__((weak)) extern unsigned char pDebugMemberShapeDraw[];
 __attribute__((weak)) extern unsigned char pMemberShapeDraw[];
 __attribute__((weak)) extern unsigned char pCubeFilterVirtuals[];

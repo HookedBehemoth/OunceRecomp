@@ -333,6 +333,7 @@ nn_sources = files(
     'src/game/game_PrecomputedCullingUpdate.cpp',
     'src/game/game_PrecomputedCullingLists.cpp',
     'src/game/game_PreActorRenderer.cpp',
+    'src/game/game_MovieRenderer.cpp',
     'src/gsys/gsys_OccluderCreate.cpp',
     'src/gsys/gsys_Foliage.cpp',
     'src/gsys/gsys_FoliageBind.cpp',

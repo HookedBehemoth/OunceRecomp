@@ -216,10 +216,12 @@ at all: count runs before porting.
 ### V to Y
 - **V. Upscaler (NDSR).** Three network objects and their pools. `ndsr.c` replaces the network run. Drop the network
   set-up, keep the choice of upscaler. Cut: `ndsr_network_setup`, `smaa_graphics`.
-- **W. Movie.** Besides NDVE: `movie_renderer_copy_frame` 121 (the decoded frame into two textures) and `f_83b81bd0`,
-  which run in every test (the plain renderer), and the plain renderer's release (`f_83b81a80`, `f_83b81b60`). libs has
-  nothing. Cut: `movie_player_renderer_init`. NDVE never runs (above). The decoder is the runtime's
-  (`runtime/nn_video.c`). Test: attract movie, skip, pause, a resize.
+- **W. Movie.** Done besides NDVE: the plain renderer (`game::MovieRenderer`, `libs/src/game/game_MovieRenderer.cpp`):
+  `movie_renderer_init` (the planes' memory and buffers), `movie_renderer_copy_frame` (the decoded frame into two
+  textures, then the renderer's draw), `movie_renderer_destruct` and `movie_renderer_finalize`. They run in every
+  test. Twin: the copies and the release the same; the draw's sampler padding byte differs on some threads
+  ([twin.md](../../twin.md#known-differences)). Left: `movie_player_renderer_init` (no NVN of its own) and NDVE's
+  21 kernels, which never run (above). The decoder is the runtime's (`runtime/nn_video.c`).
 - **X. Save picture.** Done: `texdata_copy_to_buffer` (`agl::utl::CopyTextureToBuffer`,
   `libs/src/agl/agl_TextureSerializer.cpp`): the serializers' (JPG, TGA, PNG) copy of a texture into memory, in the
   immediate list, submitted alone and waited for. The tests reach it (kokiri, market, the menus, the warps); twin: the

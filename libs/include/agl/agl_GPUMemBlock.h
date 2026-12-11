@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
 #include "sead/sead_SafeString.h"
 
@@ -182,6 +183,12 @@ void* GetThreadHeap();
 
 /// Gives the block memory for `copies` copies (ubo_object_block_alloc, not ported)
 bool AllocGPUMemBlock(GPUMemBlockBase& block, const GPUMemBlockDesc& desc, s32 copies);
+/// Gives the block's memory back (gfx_memory_pool_finalize_b), and ends a block of the game's (agl_memory_pool_destruct)
+GUEST_CALL(gfx_memory_pool_finalize_b) void FreeGPUMemBlock(GPUMemBlockBase& block);
+/// AllocGPUMemBlock, then the block takes the request's kind (ubo_object_block_alloc_b)
+GUEST_CALL(ubo_object_block_alloc_b) void AllocGPUMemBlockOfKind(GPUMemBlockBase& block, const GPUMemBlockDesc& desc,
+                                                                 s32 copies);
+GUEST_CALL(agl_memory_pool_destruct) void DestroyGPUMemBlock(GPUMemBlockBase& block);
 
 /// A new block of the heap (null: the calling thread's) with memory of its own (agl_UniformBlockAlloc.cpp)
 GPUMemBlockBase* CreateGPUMemBlock(const GPUMemBlockDesc& desc, s32 copies);

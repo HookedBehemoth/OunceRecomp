@@ -134,6 +134,8 @@
     ENGINE_PLACE(OcclusionDepth) \
     ENGINE_PLACE(OcclusionColor) \
     ENGINE_PLACE(CameraAlphaColor) \
+    ENGINE_PLACE(MovieLuma) \
+    ENGINE_PLACE(MovieChroma) \
     ENGINE_PLACE(CameraAlphaDepth) \
     ENGINE_PLACE(DecalDepth) \
     ENGINE_PLACE(DecalTemporaryA) \
