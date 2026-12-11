@@ -1211,6 +1211,13 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
             if patches.iter().any(|p| p.1.addr == Some(addr)) {
                 return fail(&at, format!("{label}: patched twice (the generator refuses it)"));
             }
+            // (arguments on the stack: the entry reads them at the call's SP, so the function reads SP, which its
+            // callers keep in the context for it as for a PATCH_FUNC's sp operand)
+            let Ok(stack) = c[5].parse::<u32>() else { return fail(&at, format!("{label}: the stack {}", c[5])) };
+            let mut args: Vec<String> = ops.iter().map(|o| o.reg.clone()).collect();
+            if stack > 0 {
+                args.push("sp".into());
+            }
             let func = Func {
                 kind,
                 at: at.clone(),
@@ -1224,7 +1231,7 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
                 // (one function may patch two labels: each has an entry of its own)
                 fname: format!("hos_{}_{label}", c[0]),
                 orig: hook,
-                args: ops.iter().map(|o| o.reg.clone()).collect(),
+                args,
             };
             patches.push((GuestFnDecl { kind, at, addr: Some(addr), result, name: format!("{} {}", c[6], label), ops }, func));
             continue;
@@ -2218,11 +2225,18 @@ mod tests {
         assert_eq!((r.kind, r.addr, r.name.as_str(), r.result.as_deref(), r.orig, r.args.join(",")), ("GUEST_REPLACE", Some(0x8002a580), "hos_replace_b", Some("w0"), false, "x0,s0".into()));
         assert_eq!((h.kind, h.name.as_str(), h.orig_name.as_str(), h.result.as_deref(), h.orig), ("GUEST_HOOK", "hos_hook_c", "hos_orig_c", None, true));
         assert_eq!((r.word, r.body), (None, None));
+        // (a patch with arguments on the stack reads SP: its callers keep it in the context, as for a PATCH_FUNC's sp)
+        let inv = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n\
+                   replace\tm\t0x8002a580\tw0\tx0,x1,x2,x3,x4,x5,x6,x7\t16\thrhost::M\tbool(u64, u64, u64, u64, u64, u64, u64, u64, u64)\thrhost/b.h:6\n";
+        let g = scan_texts(&[("games/g/boundary.tsv".into(), inv.into())]).unwrap();
+        assert_eq!(g.funcs[0].args.join(","), "x0,x1,x2,x3,x4,x5,x6,x7,sp");
+        assert_eq!(g.game_fns[0].reads(), 0xff);
         let bad = |row: &str| e(&[("b.tsv", &format!("kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n{row}"))]);
         assert!(bad("replace\tb\t0x8002a580\tx0_x1\tx0\t0\tB\tv()\tb.h:1").contains("one register"));
         assert!(bad("replace\tb\t0x8002a580\tnone\tx0\t0\tB\tv()\tb.h:1\nhook\tc\t0x8002a580\tnone\tx0\t0\tC\tv()\tb.h:2").contains("patched twice"));
         assert!(bad("guest_call\tb\t0x8002a580\tnone\tx0,w0\t0\tB\tv()\tb.h:1").contains("given twice"));
         assert!(bad("guest_call\tb\t0x8002a580\ts1_s2\tx0\t0\tB\tv()\tb.h:1").contains("the result s1_s2"));
+        assert!(bad("replace\tb\t0x8002a580\tnone\tx0\tsome\tB\tv()\tb.h:1").contains("the stack some"));
         assert!(bad("guest_call\tf_8002a580\t0x8002a580\tnone\tx0\t0\tB\tv()\tb.h:1").contains("label the function"));
         assert!(e(&[("p.c", "IMAGE_FN(0x80001000, f_x);")]).contains("one image header"));
         assert!(e(&[("a.h", "IMAGE_FN(0x80001000, f_x);"), ("b.h", "IMAGE_FN(0x80001004, f_y);")]).contains("image_symbols), a.h"));

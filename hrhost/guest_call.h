@@ -177,7 +177,8 @@ private:
 }
 
 /// A patch's entry: the game's call of a function that libs replaces (GUEST_REPLACE) or runs before (GUEST_HOOK), its
-/// arguments read from the call's context and its result written there, where AAPCS64 puts them. Nothing else of the
+/// arguments read from the call's context (and the guest's stack at its SP) and its result written there, where AAPCS64
+/// puts them. Nothing else of the
 /// context is written: the caller sees the registers PATCH_FUNC's adapter leaves (runtime/patch.h). The context's layout:
 /// hos_guest.h HOS_CTX_X and HOS_CTX_V, which the runtime checks against its own
 class PatchEntry {
@@ -207,6 +208,21 @@ public:
         static_assert(sizeof(T) <= 16);
         const uint64_t words[2] = {X(reg), sizeof(T) > 8 ? X(reg + 1) : 0};
         return detail::FromBytes<T>(words);
+    }
+
+    /// an argument on the guest's stack at offset from the call's SP (AAPCS64's stage C: the caller wrote it there, and
+    /// the lift keeps SP in the context for a patch that takes one): a whole number, an enum, a bool, a pointer or a
+    /// reference read as its register would hold it (an 8-byte slot, the bits above a narrower one undefined)
+    template <typename T>
+    T StackWhole(uint32_t offset) const {
+        uint64_t word;
+        std::memcpy(&word, reinterpret_cast<const void*>(X(31) + offset), sizeof word);
+        return detail::FromWord<T>(word);
+    }
+    /// the same of anything else (a float, a composite of 16 bytes or fewer): its bytes there
+    template <typename T>
+    T StackBytes(uint32_t offset) const {
+        return detail::FromBytes<T>(reinterpret_cast<const void*>(X(31) + offset));
     }
 
     /// the result in x0: a whole number of 4 bytes or fewer zero-extended from 32 bits (w0), a bool 0 or 1

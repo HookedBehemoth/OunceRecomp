@@ -172,6 +172,7 @@ void Sample(TwinSite& site, uint32_t number, GuestContext* pContext, void (*pGam
     call.pGame = pGame;
     call.pPort = pPort;
     call.result = site.result;
+    call.stackSize = site.stackSize;
     call.pRanges = s_Ranges;
     call.rangeCount = count;
     // (the pools whose memory is a Vulkan mapping, which a fork shares: whole pages, in order, those that touch joined)

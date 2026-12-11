@@ -528,8 +528,9 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
     }
 }
 
-/// What a declaration of its kind cannot be: a call's that has a hook's result parameter, a patch's whose arguments or
-/// result PATCH_FUNC's operands cannot hold (the stack; a result of two or more registers)
+/// What a declaration of its kind cannot be: a call's that has a hook's result parameter, a patch's whose result
+/// PATCH_FUNC's operands cannot hold (a result of two or more registers). A patch's arguments on the stack are read
+/// from the guest's stack at the call's SP, which the lift keeps in the context for it (the inventory's stack column)
 pub fn patch_error(d: &Decl) -> Option<String> {
     let hook_result = d.result.as_ref().is_some_and(|r| r.0 == PATCH_RESULT);
     match d.kind.as_str() {
@@ -551,9 +552,6 @@ pub fn patch_error(d: &Decl) -> Option<String> {
     }
     if !d.is_patch() {
         return None;
-    }
-    if d.stack > 0 || d.places.iter().any(|p| matches!(p, Place::Stack(_) | Place::CopyStack(_))) {
-        return Some("an argument on the stack: a patch's arguments are in x0-x7 and v0-v7".into());
     }
     if d.game_result().is_some_and(|r| (r.1.kind == Kind::Hfa || (r.1.kind == Kind::Composite && r.1.size > 8)) && !d.indirect) {
         return Some(format!("the result in {}: a patch's result is one register (x0, w0, s0, d0) or the memory at x8", d.result_regs));
@@ -837,9 +835,10 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
     let mut s = if d.kind == "wrap" { original(d) + "\n" } else { String::new() };
     let _ = writeln!(
         s,
-        "// {}: {} -> {}{} ({}{})",
+        "// {}: {}{} -> {}{} ({}{})",
         d.label,
         if regs.is_empty() { "no registers".into() } else { regs.join(", ") },
+        if d.stack > 0 { format!(", {} bytes of stack at SP", d.stack) } else { String::new() },
         d.result_regs,
         if d.indirect { " (in memory at x8)" } else { "" },
         d.at,
@@ -873,7 +872,11 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
             Place::Hfa(r, c) => format!("entry.Fractions<{}>({r}, {c}, {})", ti(t), sh.elem),
             Place::Words(r, _) => format!("entry.Words<{}>({r})", ti(t)),
             Place::CopyX(r) => format!("entry.Whole<const {}&>({r})", ti(&format!("std::remove_cvref_t<{t}>"))),
-            Place::CopyStack(_) | Place::Stack(_) => unreachable!("refused by patch_error"),
+            // (on the guest's stack at the call's SP: a whole number, a pointer or a reference as its register would
+            // hold it, anything else its bytes; a large composite's copy by its address there)
+            Place::Stack(o) if sh.kind == Kind::Int => format!("entry.StackWhole<{}>({o})", ti(t)),
+            Place::Stack(o) => format!("entry.StackBytes<{}>({o})", ti(t)),
+            Place::CopyStack(o) => format!("entry.StackWhole<const {}&>({o})", ti(&format!("std::remove_cvref_t<{t}>"))),
         });
     }
     let callee = match d.method {
@@ -952,7 +955,7 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
     if twin {
         let _ = writeln!(s, "// {}: the twin's entry: the game's body against the port at a sampled call", d.label);
         let _ = writeln!(s, "extern \"C\" void {}(GuestContext* pContext) {{", d.entry());
-        let _ = writeln!(s, "    static hrhost::TwinSite s_Site{{\"{}\", {}}};", d.label, twin_result(d));
+        let _ = writeln!(s, "    static hrhost::TwinSite s_Site{{\"{}\", {}, {}}};", d.label, twin_result(d), d.stack);
         let _ = writeln!(s, "    hrhost::Twin(s_Site, pContext, hos_orig_{0}, hos_port_{0});\n}}", d.label);
     }
     s
@@ -1519,7 +1522,7 @@ mod tests {
         // result's bytes: a bool's one in x0)
         let t = patch_entry(&d[0], true);
         assert!(t.contains("static void hos_port_t_draw(GuestContext* pContext) {\n    hrhost::PatchEntry entry(pContext);"), "{t}");
-        assert!(t.contains("extern \"C\" void hos_replace_t_draw(GuestContext* pContext) {\n    static hrhost::TwinSite s_Site{\"t_draw\", {'x', 1}};\n    hrhost::Twin(s_Site, pContext, hos_orig_t_draw, hos_port_t_draw);\n}"), "{t}");
+        assert!(t.contains("extern \"C\" void hos_replace_t_draw(GuestContext* pContext) {\n    static hrhost::TwinSite s_Site{\"t_draw\", {'x', 1}, 0};\n    hrhost::Twin(s_Site, pContext, hos_orig_t_draw, hos_port_t_draw);\n}"), "{t}");
         let tc = cpp(&d, false, true);
         assert!(tc.contains("#include \"twin.h\"") && tc.contains("extern \"C\" void hos_orig_t_draw(struct GuestContext *);"), "{tc}");
         assert!(!cpp(&d, false, false).contains("hos_orig_t_draw") && !cpp(&d, false, false).contains("twin"));
@@ -1542,7 +1545,16 @@ mod tests {
         assert!(err(&hook.replace("engine::PatchResult", "int")).contains("a GUEST_HOOK returns engine::PatchResult"));
         assert!(err(&hook.replace("hook:", "replace:")).contains("engine::HookResult<T>& parameter is a GUEST_HOOK's"));
         let many = format!("decl\thookshot.replace:t_many\tM\t/r/hrhost/p.h\t5\t-\t0\t0\t0\n{}result\tvoid\tvoid\t0\t0\t0\t0\n", "param\tunsigned long\tint\t8\t8\t0\t0\n".repeat(9));
-        assert!(err(&many).contains("an argument on the stack"));
+        // (arguments past the registers: read at the call's SP, a whole number as its register would hold it, a float,
+        // a composite its bytes, a large composite's copy by its address there; the twin's body gets the bytes)
+        let m = parse_scan(&format!("{}param\tfloat\tfp\t4\t4\t0\t0\n{}param\tgsys::P\tcomposite\t12\t4\t0\t0\nparam\tgsys::B\tcomposite\t24\t8\t0\t0\nresult\tvoid\tvoid\t0\t0\t0\t0\n", many.trim_end_matches("result\tvoid\tvoid\t0\t0\t0\t0\n"), "param\tfloat\tfp\t4\t4\t0\t0\n".repeat(8)), root).unwrap();
+        assert_eq!((m[0].stack, m[0].places[8], m[0].places[17], m[0].places[18], m[0].places[19]), (48, Place::Stack(0), Place::Stack(8), Place::Stack(16), Place::CopyStack(32)));
+        let e = patch_entry(&m[0], false);
+        assert!(e.contains("// t_many: x0, x1, x2, x3, x4, x5, x6, x7, s0, s1, s2, s3, s4, s5, s6, s7, 48 bytes of stack at SP -> none"), "{e}");
+        assert!(e.contains("entry.Whole<std::type_identity_t<unsigned long>>(7), entry.StackWhole<std::type_identity_t<unsigned long>>(0), entry.Fraction<std::type_identity_t<float>>(0)"), "{e}");
+        assert!(e.contains("entry.StackBytes<std::type_identity_t<float>>(8), entry.StackBytes<std::type_identity_t<gsys::P>>(16), entry.StackWhole<const std::type_identity_t<std::remove_cvref_t<gsys::B>>&>(32))"), "{e}");
+        assert!(patch_entry(&m[0], true).contains("static hrhost::TwinSite s_Site{\"t_many\", {0, 0}, 48};"));
+        assert!(inventory(&m).contains("replace\tt_many\t0x00000000\tnone\tx0,x1,x2,x3,x4,x5,x6,x7,s0,s1,s2,s3,s4,s5,s6,s7\t48\t"), "{}", inventory(&m));
         assert!(err(&text.replace("result\tbool\tint\t1\t1\t0\t0", "result\tV\thfa\t12\t4\t4\t3")).contains("the result in s0_s2"));
         // (two patches of one label; a call and a patch of one agree)
         let mut two = parse_scan(&format!("{text}{}", text.replace("gsys::Layer::Draw", "gsys::Other")), root).unwrap();

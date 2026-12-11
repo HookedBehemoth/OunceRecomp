@@ -55,9 +55,10 @@ On the calling thread, synchronously, at the call:
    guest's are.
 3. The child forks again: the game's body (`hos_orig_<label>`) runs in a process of its own, on the call's registers
    and a stack of its own. (A lifted call of a replaced function leaves SP in the context as the caller's entry had it:
-   the lift stores SP for a callee that reads it, and a replace's declared registers do not include it. The caller's
-   locals, an argument's object among them, may lie below that SP, where the body's frames would go. A patched
-   function takes no arguments on the stack.) It keeps the bytes of each page it wrote and the result register, in memory it shares with the child,
+   the lift stores SP for a callee that reads it, a replace with arguments on the stack among them. The caller's
+   locals, an argument's object among them, may lie below that SP, where the body's frames would go. The arguments
+   the call put on the stack, the bytes the inventory's `stack` column gives, are copied to the top of the body's
+   stack, where it reads them; the port reads them at the call's SP.) It keeps the bytes of each page it wrote and the result register, in memory it shares with the child,
    and exits. The two sides so start from one state, the host's memory too: the runtime's books of the guest's memory
    (a region the body frees with `nn::os::FreeAddressRegion` is free for the port again), libs' statics, the stand-ins'
    counts. Nothing is put back between them.

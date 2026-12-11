@@ -576,9 +576,12 @@ void Sort(uint32_t* pOrder, uint32_t n) {
     prctl(PR_SET_PDEATHSIG, SIGKILL);   // (the parent kills the port's process when it is late: this one goes with it)
     if (getppid() != port) _exit(2);
     // (a stack of its own: a lifted call of a replaced function leaves SP in the context as the caller's entry had it,
-    // since the replace's declared registers do not include SP, and the caller's locals, an argument's object among
-    // them, may lie below it; a patched function takes no arguments on the stack)
-    const uint64_t sp = (s_BodyStack.base + s_BodyStack.size - kPage) & ~uint64_t(15);
+    // and the caller's locals, an argument's object among them, may lie below it. The arguments the call put on the
+    // stack at its SP are copied to the top of the body's, where the body reads them)
+    uint64_t callSp;
+    std::memcpy(&callSp, reinterpret_cast<const unsigned char*>(c.pContext) + HOS_CTX_X + 31 * 8, sizeof callSp);
+    const uint64_t sp = (s_BodyStack.base + s_BodyStack.size - kPage - c.stackSize) & ~uint64_t(15);
+    if (c.stackSize) std::memcpy(reinterpret_cast<void*>(sp), reinterpret_cast<const void*>(callSp), c.stackSize);
     std::memcpy(reinterpret_cast<unsigned char*>(c.pContext) + HOS_CTX_X + 31 * 8, &sp, sizeof sp);
     Filter();
     s_Phase = 1;

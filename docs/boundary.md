@@ -77,9 +77,11 @@ struct Module {
   one with `isHead`), not a wrapper that adapts. Read the game's function (`tools/re/re`) when in doubt.
 - A `bool` parameter is the register's lowest bit, a narrower whole number (`u8`, `u16`, `s8`) its low bits: AAPCS64
   leaves the bits above undefined, and the entry drops them. Declare them as what they are.
-- A patch's arguments are in registers (`x0`-`x7`, `v0`-`v7`), and its result is one register (`x0`, `w0`, `s0`,
-  `d0`; a composite of 8 bytes or fewer is its bytes in `x0`) or the memory `x8` names (a result above 16 bytes):
-  the generator refuses stack arguments and results of two or more registers.
+- A patch's arguments are where AAPCS64 puts them: in registers (`x0`-`x7`, `v0`-`v7`), and past them on the stack
+  at the call's SP (`gpu_pool_create`'s ten arguments, say), which the entry reads there (`PatchEntry::StackWhole`,
+  `StackBytes`: an 8-byte slot or more each, a whole number as its register would hold it). Its result is one
+  register (`x0`, `w0`, `s0`, `d0`; a composite of 8 bytes or fewer is its bytes in `x0`) or the memory `x8` names
+  (a result above 16 bytes): the generator refuses results of two or more registers.
 - A class that is not trivially copyable (a user-provided copy constructor or destructor) is returned in memory at
   `x8`, whatever its size, as the C++ ABI returns it; the entry makes it there (`std::construct_at`). Where the game
   returns a small struct through `x8`, its class was such a class: libs' mirror is one too. Only a `GUEST_REPLACE` or
@@ -96,7 +98,8 @@ layout is `HOS_CTX_X` and `HOS_CTX_V` of `runtime/hos_guest.h`, which the runtim
 build, `game.toml`'s `[identity]`, pins what a label names): the lifted `f_<label>` tail-calls the entry, a hook's and a
 wrap's with `orig` (the game's body, `hos_orig_<label>`, which a hook's entry calls on `Continue` and a wrap's
 original calls). The callers keep what the declared
-registers say, as for any `PATCH_FUNC`, and the registers are checked against the game function's summary as a call's
+registers say, as for any `PATCH_FUNC` (a row whose `stack` column is not 0 adds `sp`: the callers keep SP in the
+context, where the entry finds the arguments the call put on the stack), and the registers are checked against the game function's summary as a call's
 are: a result the function does not write on every path, or an argument register its code reads that the declaration
 lacks, fails the build. A `PATCH_FUNC` and a patch of one function fail it too.
 
@@ -105,7 +108,7 @@ or 1, a whole number of 4 bytes or fewer is zero-extended from 32 bits (`w0`). `
 see the entries, which the generator writes: `libs/tests/test_boundary.cpp` checks them (arguments of each class, narrow
 ones, a reference, members plain, `const`, `static`, `virtual` and overloaded, a result in `v0` and through `x8`, one
 function for two labels, a hook that continues and one that replaces, a wrap whose original runs with other arguments,
-of a function and of a member with a result in memory, a composite in `x0`, a class returned in memory).
+of a function and of a member with a result in memory, a composite in `x0`, a class returned in memory, arguments on the stack).
 
 These replace the C relays of `games/oot/patches` (a `PATCH_FUNC` that converted the registers and called an
 `extern "C"` entry of `hrhost/hr_host.h`, which cast its `void*` parameters to libs' types): the relay, its entry and

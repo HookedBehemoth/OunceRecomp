@@ -81,6 +81,7 @@ void hos_replace_test_replace(GuestContext*);
 void hos_replace_test_replace_big(GuestContext*);
 void hos_replace_test_replace_big_b(GuestContext*);
 void hos_replace_test_member(GuestContext*);
+void hos_replace_test_replace_stack(GuestContext*);
 void hos_hook_test_hook(GuestContext*);
 void hos_hook_test_hook_result(GuestContext*);
 void hos_wrap_test_wrap(GuestContext*);
@@ -118,6 +119,15 @@ f32 Replaced(u64 a, u32 b, f32 c, bool d, const Vec3& v, f64 e, s8 f) {
     return 2.5f;
 }
 Big ReplacedBig(u64 a, Pair p) { return Big{a, p.a, p.b}; }
+u64 g_Stacked[8] = {};
+f64 g_StackedD = 0;
+const Pair* g_pStackedPair = nullptr;
+u64 ReplacedStack(u64 a0, u64, u64, u64, u64, u64, u64, u64 a7, u32 s0, bool s1, s8 s2, const Pair& s3, f64 d, Pair s4, Big s5) {
+    g_Stacked[0] = a0 + a7, g_Stacked[1] = s0, g_Stacked[2] = s1, g_Stacked[3] = u64(s64(s2)), g_Stacked[4] = s4.a, g_Stacked[5] = s4.b;
+    g_Stacked[6] = s5.a + s5.b, g_Stacked[7] = s5.c;
+    g_StackedD = d, g_pStackedPair = &s3;
+    return 0x55;
+}
 u32 Object::Add(u32 more) { return value += more; }
 engine::PatchResult g_Hook = engine::PatchResult::Continue;
 void* g_pHooked = nullptr;
@@ -269,6 +279,29 @@ int main() {
         c.SetX(0, 4), c.SetX(1, 0xaaaaaaaa00000005), c.SetX(2, 6), c.SetX(8, reinterpret_cast<u64>(&filled));
         pEntry(c.Get());
         NN_TEST_CHECK(filled.a == 4 && filled.b == 5 && filled.c == 6);
+    }
+
+    // arguments on the stack: at the call's SP (x31), 8-byte slots (a narrow one its low bits, a bool its lowest), a
+    // reference as its address, a 16-byte composite its bytes, a large one's copy by its address; a double still in d0
+    {
+        const Pair byRef{1, 2};
+        const Big big{10, 20, 30};
+        alignas(16) u64 stack[6];
+        stack[0] = 0xffffffff00000011;   // s0 (u32)
+        stack[1] = 0xfe;                 // s1 (bool: the lowest bit, 0)
+        stack[2] = 0x1ff;                // s2 (s8: -1)
+        stack[3] = reinterpret_cast<u64>(&byRef);
+        stack[4] = 0x44, stack[5] = 0x66;   // s4 (Pair: a in the low 4 bytes of the first word, b the second)
+        alignas(16) u64 more[8];
+        std::memcpy(more, stack, sizeof stack);
+        more[6] = reinterpret_cast<u64>(&big);
+        for (int i = 0; i < 8; i++) c.SetX(i, 100 + i);
+        c.SetV(0, 6.5);
+        c.SetX(31, reinterpret_cast<u64>(more));
+        hos_replace_test_replace_stack(c.Get());
+        NN_TEST_CHECK(g_Stacked[0] == 207 && g_Stacked[1] == 0x11 && g_Stacked[2] == 0 && g_Stacked[3] == u64(-1) && g_StackedD == 6.5);
+        NN_TEST_CHECK(g_pStackedPair == &byRef && g_Stacked[4] == 0x44 && g_Stacked[5] == 0x66 && g_Stacked[6] == 30 && g_Stacked[7] == 30);
+        NN_TEST_CHECK(c.GetX(0) == 0x55 && c.GetX(31) == reinterpret_cast<u64>(more));
     }
 
     // a member function: the object from x0; a w0 result zero-extended into x0

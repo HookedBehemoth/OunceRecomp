@@ -37,6 +37,7 @@ struct Call {
     void (*pGame)(GuestContext*);          // the game's body (hos_orig_<label>)
     void (*pPort)(GuestContext*);          // libs' port (the normal entry)
     ResultSpec result;
+    uint32_t stackSize;                    // the bytes of the call's arguments on the stack at its SP, which the body's stack gets
     const Range* pRanges;
     int rangeCount;
     /// memory the process shares with the GPU, page-aligned (a Vulkan mapping the game uses as a pool's memory): a fork

@@ -146,6 +146,17 @@ void PortReadsArg(GuestContext* p) {
     ObjectOf(p).c = *reinterpret_cast<const unsigned*>(Of(p).x[1]);
     Of(p).x[0] = 7;
 }
+// (an argument on the stack at the call's SP, AAPCS64's stage C: the game's body reads it at its own SP, the port at
+// the context's)
+void GameReadsStack(GuestContext* p) {
+    ObjectOf(p).c = *reinterpret_cast<const unsigned*>(Of(p).x[31] + 8);
+    Push(p);
+    Of(p).x[0] = 7;
+}
+void PortReadsStack(GuestContext* p) {
+    ObjectOf(p).c = *reinterpret_cast<const unsigned*>(Of(p).x[31] + 8);
+    Of(p).x[0] = 7;
+}
 // (memory shared with the GPU, a pool's Vulkan mapping: the game's body reads a counter back and clears it; the port
 // must read what the game's body read, and the parent's memory must stay as it was)
 unsigned char* s_pPool;   // (two pages, MAP_SHARED)
@@ -191,7 +202,7 @@ int main() {
                  {"gpu_right", GpuRight, GameGpu}, {"gpu_wrong_count", GpuWrongCount, GameGpu},
                  {"gpu_missing", GpuMissing, GameGpu}, {"gpu_extra", GpuExtra, GameGpu}, {"calls_the_os", CallsTheOs}, {"faults", Faults},
                  {"unmapped_range", Right}, {"frees", PortFrees, GameFrees}, {"frees_not", PortKeeps, GameFrees},
-                 {"stale_sp", PortReadsArg, GameReadsArg}, {"shared_right", PortReadsBack, GameReadsBack},
+                 {"stale_sp", PortReadsArg, GameReadsArg}, {"stack_args", PortReadsStack, GameReadsStack}, {"shared_right", PortReadsBack, GameReadsBack},
                  {"shared_wrong", PortReadsBackWrong, GameReadsBack}};
     s_pPool = static_cast<unsigned char*>(mmap(nullptr, 0x2000, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0));
     const hrhost::twin::Range pool = {reinterpret_cast<uint64_t>(s_pPool), 0x2000};
@@ -213,6 +224,10 @@ int main() {
             s_Context.x[1] = s_Context.x[31] - 32;
             *reinterpret_cast<unsigned*>(s_Context.x[1]) = 42;
         }
+        if (std::strcmp(k.pName, "stack_args") == 0) {
+            reinterpret_cast<unsigned*>(s_Context.x[31])[0] = 41;
+            reinterpret_cast<unsigned*>(s_Context.x[31])[2] = 42;
+        }
         hrhost::twin::Call call = {};
         call.pLabel = k.pName;
         call.number = 1;
@@ -221,6 +236,7 @@ int main() {
         call.pGame = k.pGame;
         call.pPort = k.pPort;
         call.result = {'x', 4};
+        call.stackSize = std::strcmp(k.pName, "stack_args") == 0 ? 16 : 0;
         const bool hole = std::strcmp(k.pName, "unmapped_range") == 0;
         call.pRanges = hole ? holey : ranges;
         call.rangeCount = hole ? 2 : 1;

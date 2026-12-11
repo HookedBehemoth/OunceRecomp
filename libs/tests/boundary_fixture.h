@@ -65,6 +65,9 @@ GUEST_CODE(test_code) f64 RunCallback(engine::GuestCode code, u32 a, f32 b);
 // write the result there; test_boundary.cpp defines the functions and calls the entries with a stand-in context
 GUEST_REPLACE(test_replace) f32 Replaced(u64 a, u32 b, f32 c, bool d, const Vec3& v, f64 e, s8 f);
 GUEST_REPLACE(test_replace_big) GUEST_REPLACE(test_replace_big_b) Big ReplacedBig(u64 a, Pair p);
+// (arguments past x7 and v7: read from the guest's stack at the call's SP, each in a slot of 8 bytes or more; a large
+// composite's copy by its address there)
+GUEST_REPLACE(test_replace_stack) u64 ReplacedStack(u64 a0, u64 a1, u64 a2, u64 a3, u64 a4, u64 a5, u64 a6, u64 a7, u32 s0, bool s1, s8 s2, const Pair& s3, f64 d, Pair s4, Big s5);
 GUEST_HOOK(test_hook) engine::PatchResult Hooked(void* p);
 GUEST_HOOK(test_hook_result) engine::PatchResult HookedResult(u32 a, engine::HookResult<u64>& result);
 

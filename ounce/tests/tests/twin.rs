@@ -56,6 +56,9 @@ fn a_wrong_port_is_caught() {
     // (the game's body on a stack of its own: an argument below the context's SP is the caller's, not the body's frame)
     let st = get("stale_sp");
     assert!(st.starts_with("same\nstale_sp call 1: same"), "{st}");
+    // (arguments on the stack at the call's SP: copied to the top of the body's own stack, where it reads them)
+    let sa = get("stack_args");
+    assert!(sa.starts_with("same\nstack_args call 1: same"), "{sa}");
     let s = get("calls_the_os");
     assert!(s.starts_with("failed\n") && s.contains("failed: the port: made the system call"), "{s}");
     let x = get("faults");
