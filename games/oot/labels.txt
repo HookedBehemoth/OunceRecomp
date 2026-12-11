@@ -562,6 +562,7 @@
 803a1860 foliage_bone_segment_push_b      # docs/graphics/injection.md "The foliage at the seam": as foliage_bone_segment_push_a, the other variant
 803b1910 volume_fog_record_pack           # hr/palette.cpp: one 0x1a0-byte fog record: +0 = P+0x70 | P+0x71<<1 | P+0x72<<2 (cGlobalFogParams for the global one), matrices, shape, noise (bits 0/1), Fog1 / Fog2 through f_803b1a20
 803b1a20 volume_fog_set_pack               # slice 57 (implementer), checked: packs a fog set (flag bits 0..6, clamp ±0.99 at +0x30, pow(10, −x) of +0x34) into the GPU record
+803b3eb0 depth_grid_occluder_boxes_draw   # libs/src/agl/agl_DepthBufferEx.cpp (agl::DepthBufferEx::DrawOccluderBoxes): a box per cell, depth tested, the DepthBufferExDrawOcclusion variation of its first option, when +0x10 bit 1 and +0xc bit 5 # ?
 803baa30 camera_water_surface_rate        # docs/graphics/vfx-sim.md "The Camera user": water point / ray for the camera; no water: rate = -1.0, returns 0
 803bc780 frame_heap_create                # docs/graphics/vfx-sim.md "EmissionSettings": (info: +4 block count, +0x10 name; memory; size): a heap in the given memory, its header 0x140 + 0x10 per block # ?
 803bd550 shape_query_context_init         # docs/graphics/vfx-sim.md "EmissionSettings": (context, s0 a size, at least the world's +0x22c, at most 2000): a query context with 0x400 bytes inline at +0x10; +8 what a query uses

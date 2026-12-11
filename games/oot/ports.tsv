@@ -316,6 +316,7 @@ address	label	how	symbol	file
 803a1360	model_bone_world_matrix_get	citation	gsys::ModelUnit::CalcBoneWorldMatrix	libs/include/gsys/gsys_ModelUnit.h
 803b1910	volume_fog_record_pack	citation	gsys::PackVolumeFogRecord	libs/include/gsys/gsys_VolumeFog.h
 803b1a20	volume_fog_set_pack	citation	gsys::PackVolumeFogSet	libs/include/gsys/gsys_VolumeFog.h
+803b3eb0	depth_grid_occluder_boxes_draw	replace	agl::DepthBufferEx::DrawOccluderBoxes	libs/include/agl/agl_OcclusionDepth.h
 803bc780	frame_heap_create	citation	gsys::CreateQueryFrameHeap	libs/include/gsys/gsys_VfxEmissionSettings.h
 803bd550	shape_query_context_init	citation	gsys::InitShapeQueryContext	libs/include/gsys/gsys_VfxEmissionSettings.h
 803ce120	scene_env_wm_update	citation	gsys::WorldEnv::Update	libs/include/gsys/gsys_WorldEnv.h

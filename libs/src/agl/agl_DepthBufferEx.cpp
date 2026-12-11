@@ -65,6 +65,25 @@ void DepthBufferEx::DrawOccluders(DrawHolder& holder) const {
     record::DrawIndices(mesh, holder, mesh.primitive, gridY * gridX);
 }
 
+void DepthBufferEx::DrawOccluderBoxes(DrawHolder& holder) const {
+    if ((flags10 & Flag10_GridValid) == 0 || (flags0c & Flag0c_Unk5) == 0) return;
+    DrawState state;
+    record::Initialize(state);
+    state.depthTest = 1;
+    state.depthWrite = 0;
+    record::Apply(state, holder);
+    const ShaderProgramVariations& variations =
+        *record::GetSystemProgram(SystemShaderProgram::DepthBufferExDrawOcclusion).pVariations;
+    const ShaderProgram& program = *variations.GetVariation(variations.pOptions[0].stride);
+    record::BindProgram(program, holder);
+    BindDepthGrid(holder, program, previousSlot);
+    const VertexArray& box = record::GetShapeVertexArrays().box;
+    record::BindVertexStates(box, holder);
+    record::BindVertexBuffers(box, holder);
+    const IndexStream& mesh = record::GetShapeMeshes().boxTriangles;
+    record::DrawIndices(mesh, holder, mesh.primitive, gridY * gridX);
+}
+
 void DepthBufferEx::DrawOcclusionDepth(DrawHolder& holder, OcclusionQueryContext& queries, const OcclusionDepthView& view) {
     const auto allocate = [&](const char* pName, TextureFormat format, engine::TexturePlace place) {
         constexpr u32 kPixelsPerCellShift = 3;

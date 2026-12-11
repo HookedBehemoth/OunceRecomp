@@ -335,6 +335,9 @@ struct DepthBufferEx {
     GUEST_REPLACE(depth_grid_result_read) void ReadDepthWork(u32 view);
     // depth_grid_pass_bind: the view, the work and (unless slot is -1) the occlusion data of the slot
     void BindDepthGrid(DrawHolder& holder, const ShaderProgram& program, u32 slot) const;
+    // The occluders' boxes, one instance a cell, depth tested and not written, with the occlusion program's variation
+    // of its first option's stride, when a grid was read and +0xc bit 5 is set
+    GUEST_REPLACE(depth_grid_occluder_boxes_draw) void DrawOccluderBoxes(DrawHolder& holder) const;
 
 private:
     void DrawOccluders(DrawHolder& holder) const;

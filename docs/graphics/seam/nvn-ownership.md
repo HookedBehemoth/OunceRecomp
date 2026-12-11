@@ -145,8 +145,10 @@ decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked)
   them: twinned through a harness (8 normal maps' height textures, each path read, written back and read again): 5 of 5
   samples of each the same but the copy list's holder ([twin.md](../../twin.md#known-differences)), the copy paths among
   them; and the hashes of every read and the copy buffer count the same as the game's build's.
-- **Left (none ran in a test):** `terrain_tera_polish` (421), `texture_mip_chain_draw` (partly), `f_803b3eb0` (a depth
-  grid draw). The grid's streams (`terrain_streams_create`) and `terrain_tile_load` are counted under mesh data. The polish
+- **Done, occluder boxes:** `depth_grid_occluder_boxes_draw` (was `f_803b3eb0`, 86:
+  `agl::DepthBufferEx::DrawOccluderBoxes`, a box a grid cell, depth tested). No test reaches it (its +0xc bit 5 is
+  never set): twinned through a harness that set the two flags it asks for after the occlusion depth: 6 of 6 the same.
+- **Left (none ran in a test):** `terrain_tera_polish` (421), `texture_mip_chain_draw` (partly). The grid's streams (`terrain_streams_create`) and `terrain_tile_load` are counted under mesh data. The polish
   functions look like tools (guess).
 - **Game logic:** height and material queries (`tera_ground_height`, `tera_ground_material`) read texels.
   **Test:** Hyrule Field, Death Mountain, walking across tiles.
