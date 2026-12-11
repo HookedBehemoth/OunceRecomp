@@ -84,11 +84,11 @@ replace	draw_targets_begin	0x809ebaf0	none	x0,x1,x2,w3	0	agl::record::BeginTarge
 replace	draw_texture_handle	0x80104de0	none	x0,w1,w2,x3,x4	0	nn::gfx::CommandBuffer::SetTextureAndSamplerOfGame	void(int, nn::gfx::ShaderStage, const nn::gfx::DescriptorSlot &, const nn::gfx::DescriptorSlot &) const	libs/include/nn/gfx/gfx_CommandBuffer.h:315
 replace	draw_viewport	0x80265350	none	x0,x1	0	agl::record::BeginView	void(const agl::record::ViewTargets &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:134
 replace	draw_viewport_scissor	0x802a46e0	none	x0,x1,x2	0	agl::record::SetViewport	void(const agl::Viewport &, agl::DrawHolder &, const agl::RenderBuffer &)	libs/include/agl/agl_DrawRecord.h:59
-replace	dta_alloc_b	0x80065b10	none	x0,x1,w2	0	agl::DynamicTexture::Place	void(const agl::GPUMemAddress &, unsigned int)	libs/include/agl/agl_DynamicTextureAllocator.h:320
+replace	dta_alloc_b	0x80065b10	none	x0,x1,w2	0	agl::DynamicTexture::Place	void(const agl::GPUMemAddress &, unsigned int)	libs/include/agl/agl_DynamicTextureAllocator.h:323
 guest_call	dta_check_leaks	0x83558ab0	none	x0	0	agl::CheckTextureLeaks	void(void *)	libs/include/agl/agl_GameLayer.h:27
-replace	dta_free	0x802737a0	none	x0,x1	0	agl::DynamicTextureAllocator::Free	void(agl::DynamicTexture &)	libs/include/agl/agl_DynamicTextureAllocator.h:371
+replace	dta_free	0x802737a0	none	x0,x1	0	agl::DynamicTextureAllocator::Free	void(agl::DynamicTexture &)	libs/include/agl/agl_DynamicTextureAllocator.h:374
 guest_call	dta_pool_record_create	0x80c49380	none	x0,w1,w2,w3,w4,x5,w6,x7	0	agl::CreateTexturePoolRecord	void(void *, unsigned int, unsigned int, unsigned int, unsigned int, unsigned long, unsigned int, void *)	libs/include/agl/agl_GameLayer.h:26
-replace	dta_resize_a	0x80064180	none	x0	0	agl::DynamicTexture::ResetSwizzle	void()	libs/include/agl/agl_DynamicTextureAllocator.h:313
+replace	dta_resize_a	0x80064180	none	x0	0	agl::DynamicTexture::ResetSwizzle	void()	libs/include/agl/agl_DynamicTextureAllocator.h:316
 replace	dynres_config_update	0x80825aa0	x0	x0,x1	0	gsys::ResolutionControl::Update	gsys::ResolutionChoice(const gsys::ResolutionFrame &)	libs/include/gsys/gsys_ResolutionControl.h:121
 replace	dynres_fixed_flag	0x831f41d0	none	x0	0	gsys::RestartResolution	void(gsys::RmScene &)	libs/include/gsys/gsys_ResolutionControl.h:160
 replace	dynres_gpu_timestamps	0x8074b190	none	x0,x1	0	agl::lyr::LayerItemCall::InvokeGpuTimesItem	void(agl::lyr::LayerStep &)	libs/include/agl/agl_Layer.h:75
@@ -537,6 +537,7 @@ replace	texres_load_file	0x801b4260	x0	x0,x1,x2,x3	0	engine::res::Handle::Load	v
 guest_call	texres_note_requested_path	0x811552e0	none	x0	0	agl::NoteRequestedPath	void(const sead::SafeString &)	libs/include/agl/agl_TextureRetry.h:33
 replace	texres_release	0x80517d80	w0	x0,x1,x2	0	agl::TextureDataMgr::Release	int(const agl::TexNameKey &, agl::TextureListener *)	libs/include/agl/agl_TextureData.h:344
 replace	texres_retry_thread	0x83ad18e0	none	x0,x1,x2	0	agl::TexResMgr::OnRetryMessage	void(sead::Thread *, long)	libs/include/agl/agl_TexResMgr.h:451
+replace	texture_cpu_invalidate	0x8353c2d0	none	x0,x1,x2	0	agl::TextureData::InvalidateCpuCache	void(unsigned long, unsigned long) const	libs/include/agl/agl_DynamicTextureAllocator.h:274
 replace	texture_image_show	0x802b2020	none	x0,x1,w2,w3	0	agl::TextureImage::Show	void(const agl::TextureData &, unsigned int, unsigned int)	libs/include/agl/agl_TextureSampling.h:98
 replace	texture_sampler_init	0x8093b8b0	none	x0,x1	0	agl::TextureSamplerData::Initialize	void(const agl::TextureData &)	libs/include/agl/agl_TextureSampling.h:43
 replace	texture_sampler_refresh	0x834c1070	w0	x0,x1	0	agl::TextureSamplerData::Refresh	bool(unsigned int &, agl::TextureSamplerData &)	libs/include/agl/agl_TextureSampling.h:53

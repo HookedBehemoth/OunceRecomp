@@ -1300,6 +1300,7 @@ address	label	how	symbol	file
 835397a0	layer_list_submit	replace	agl::SubmitLayerList	libs/include/agl/agl_ComputeList.h
 83539880	layer_lists_submit	replace	agl::GpuJobs::SubmitLists	libs/include/agl/agl_ComputeList.h
 8353a260	-	citation	gsys::ReflectionChannels::ReflectionChannels	libs/include/gsys/gsys_Reflection.h
+8353c2d0	texture_cpu_invalidate	replace	agl::TextureData::InvalidateCpuCache	libs/include/agl/agl_DynamicTextureAllocator.h
 8353c990	-	citation	agl::env::ClearCubeTextureLayers	libs/include/agl/agl_CubeMap.h
 8353c990	-	citation	agl::record::CompressTexture	libs/include/agl/agl_CompressedCopy.h
 8353e930	-	citation	agl::env::BeginCubeArrayFace	libs/include/agl/agl_CubeMap.h

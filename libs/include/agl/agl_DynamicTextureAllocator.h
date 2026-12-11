@@ -269,6 +269,9 @@ struct TextureData {
     GUEST_REPLACE(desc_reregister) void Reregister(const void* pView, bool isForced);
     u32 GetWidth() const;
     u32 GetHeight() const;
+    /// The CPU's cache of a range of the memory (from its start), and of all the second memory, made stale, where their
+    /// pools are CPU-cached: what the CPU reads next comes from the memory
+    GUEST_REPLACE(texture_cpu_invalidate) void InvalidateCpuCache(u64 offset, u64 size) const;
     /// The other's texture, and a reference of its registration; the one had before is given back
     void Show(const TextureData& texture);
     /// A texture of the format it has, without memory (gfx_texture_info_init)
