@@ -756,7 +756,7 @@
 80521420 model_lds_casters_add_a          # hr/port/lds_casters_add.cpp: the material bit a2 shapes into the LocalDepthShadow's casters' list +0xb28 (pool +0xb40, < 0x2000) and the model into +0xb38; gate b+0xbfc / +0xbfd bit 0
 805215b0 ubo_object_pool_alloc            # docs/direct/uniform-rings.md, work/assets/native/uniform-buffers.md, work/assets/native/second-map.md: a ubo object's block (object, heap, copies, elements), copies x elements aligned members through ubo_object_block_alloc; +0x4a holds the copy count (low nibble) and the current copy (high nibble), which writers flip before they write (copy = 1 - copy at f_80366e00, f_80493950; f_8034cea0); per-object uniform pool (28 KB per render view)
 80521830 ubo_object_name                  # docs/direct/engine-classes.md: agl::UniformBlock's getName virtual ("agl::UniformBlock")
-80521840 ubo_object_set_buffer            # docs/direct/engine-classes.md: gives a UniformBlock its memory (x1: offset +0x20, size +0x28, pool +0x30, block +0x38; x2 the copies into +0x4a, x3 the elements into +0x48), the total size +0x44, the NVNbuffer at +0x50 and its GPU address +0x80, the CPU address +0x18; as DKB's agl_ssb_set_storage
+80521840 ubo_object_set_buffer            # libs/src/agl/agl_UniformBlockAlloc.cpp (agl::UniformBlock::SetBuffer): gives a UniformBlock its memory (x1: offset +0x20, size +0x28, pool +0x30, block +0x38; x2 the copies into +0x4a, x3 the elements into +0x48), the total size +0x44, the NVNbuffer at +0x50 and its GPU address +0x80, the CPU address +0x18
 80521a70 draw_binding_entries_init        # docs/graphics/program-selection.md "Parts the zoo does not model": a draw binding: copies the shape resource's 23 slot -> entry bytes (+0x5d0) to +0x3b, the entries' program and locations from the pass descriptors, pass -> slot identity map at +0x2c
 80521e20 shape_binding_entries_alloc      # libs/src/gsys/gsys_ModelItems.cpp: (resource, &entries, &count, &stride, ctx) the shape item's binding entries behind their GPU memory block
 80522050 ubo_object_block_alloc           # work/assets/native/uniform-buffers.md; games/oot/patches/pools.c: claimed per call site (the allocation table)
@@ -1361,7 +1361,7 @@
 80c4a1c0 dta_create                       # work/assets/native/rt-alloc.md, games/oot/patches/oot_probes.c: -> DTA::initialize
 80c4ab80 agl_dynamic_block_alloc_b        # work/assets/native/engine-layers.md: (same group)
 80c4cad0 agl_driver_mgr_dl                # work/assets/native/engine-layers.md: agl::driver::GraphicsDriverMgr TemporaryDL / CopyDL / Condition
-80c4d6e0 agl_ssb_set_storage              # docs/direct/pool-users.md: an agl buffer (NVN buffer at +0x50) over a block span, as DKB's agl_ssb_set_storage
+80c4d6e0 agl_ssb_set_storage              # libs/src/agl/agl_UniformBlockAlloc.cpp (agl::ShaderStorageBlock::SetStorage): an agl buffer (NVN buffer at +0x50) over a block span of w2 bytes, one copy of one element
 80c4da80 agl_dynamic_block_alloc_c        # work/assets/native/engine-layers.md: (same group)
 80c4df00 agl_span_invalidate              # libs/src/agl/agl_MappedRange.cpp (agl::GPUMemAddress::InvalidateCpuCache): (place, size) InvalidateMappedRange over the place's span when its pool is CPU-cached
 80c4df80 list_end_commands                 # replaced by libs' agl::lyr::LayerList::EndRecordedCommands (GUEST_REPLACE)
@@ -2296,11 +2296,11 @@
 834bb8a0 draw_holder_wait  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 834bbd40 list_event_signal                 # replaced by libs' agl::ListEvent::Signal (GUEST_REPLACE)
 834bbe40 list_event_wait                   # replaced by libs' agl::ListEvent::Wait (GUEST_REPLACE)
-834bc040 storage_block_barrier             # agl::ShaderStorageBlock vfunc +0x58 (vtables 0x84c1ab08, 0x84c52470): nvnCommandBufferBarrier (bits 0x21 for the arg's +4 = 1) when the block's +0x30 is set
-834bc090 ssb_flush_for_read               # libs/src/agl/agl_DrawRecord.cpp FlushForRead: agl::ShaderStorageBlock's vtable +0x10 (block, holder): its +0x58 with the indirect barrier, storage_block_barrier inlined
+834bc040 storage_block_barrier            # libs/src/agl/agl_UniformBlockAlloc.cpp (agl::ShaderStorageBlock::RecordBarrier): agl::ShaderStorageBlock vfunc +0x58 (vtables 0x84c1ab08, 0x84c52470): nvnCommandBufferBarrier (bits 0x21 for the arg's +4 = 1) when the block's +0x30 is set
+834bc090 ssb_flush_for_read               # libs/src/agl/agl_UniformBlockAlloc.cpp (agl::ShaderStorageBlock::RecordFlushForRead): agl::ShaderStorageBlock's vtable +0x10 (block, holder): its +0x58 with the indirect barrier, storage_block_barrier inlined
 834bc100 ssb_object_name                  # docs/direct/engine-classes.md: agl::ShaderStorageBlock's getName virtual ("agl::ShaderStorageBlock")
 834bc140 ssb_invalidate_none              # games/oot/patches/cull_lists.c: an empty virtual (ret), the blocks' vtable +0x40 the culling code skips when it is this one (an invalidate hook) # ?
-834bc160 ssb_bind_stage                   # libs/src/agl/agl_DrawRecord.cpp BindBlockStage: agl::ShaderStorageBlock's vtable +0x50: nvnCommandBufferBindStorageBuffer of its arguments 1..5
+834bc160 ssb_bind_stage                   # libs/src/agl/agl_UniformBlockAlloc.cpp (agl::ShaderStorageBlock::BindStageOfGame): agl::ShaderStorageBlock's vtable +0x50: nvnCommandBufferBindStorageBuffer of its arguments 1..5
 834bc250 cull_occluder_rect_mode1         # libs gsys::CalcOccluderRectMode1: a sphere rectangle (b[O+0x6de] is 1): the two corners a radius away across the line to its centre
 834bc460 cull_occluder_rect_mode2         # libs gsys::CalcOccluderRectMode2: a sphere rectangle (b[O+0x6de] is 2): the perspective box, then rows and columns dropped by their planes
 834bca90 cull_occluder_sphere_test        # libs/docs/gsys-culling.md: (r, nearest depth, O, view-space centre): the sphere's screen rectangle against the occluder's min/max pyramid and depth cells; bit 0 set = not proven visible; b[O+0x6de] >= 3 leaves the rectangle at sp+0x10 unwritten (the only store seen is 0, 0x80ec8cf4)
@@ -2372,7 +2372,7 @@
 8353e3f0 gfx_texture_format_byte10        # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x10
 8353e420 gfx_texture_format_byte11        # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x11
 8353e480 gfx_texture_format_byte13        # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x13
-8353e5d0 uniform_block_bind              # agl::UniformBlock's vtable +0x50 (g_84cb56e8), inlined by the instance drawers as nvnCommandBufferBindUniformBuffer # ? the class name
+8353e5d0 uniform_block_bind               # libs/src/agl/agl_UniformBlockAlloc.cpp (agl::UniformBlock::BindStageOfGame): agl::UniformBlock's vtable +0x50 (g_84cb56e8): marks the NVN command buffer (+0x10), nvnCommandBufferBindUniformBuffer; inlined by the instance drawers # ? the class name
 8354c2e0 bloom_debug_draw  # named by its place in libs (gsys_Bloom.cpp)
 8354c700 output_object_draw  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
 83550fc0 dof_level_draw  # named by its place in libs (gsys_DofFinal.cpp)

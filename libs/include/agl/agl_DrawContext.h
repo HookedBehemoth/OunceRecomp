@@ -21,6 +21,8 @@ class Heap;
 
 namespace agl {
 
+struct DrawHolder;
+
 namespace GeometryMode {
 constexpr u8 kMode1 = 1;
 }  // namespace GeometryMode
@@ -232,8 +234,13 @@ public:
     /// The kind of memory it asks for
     virtual u32 GetMemoryKind() const { return 2; }
 
-    /// The copies lie in the range; the first is the current one
-    void SetBuffer(const GPUMemAddress& desc, s32 copies, s32 elements);
+    /// The copies lie in the range; the first is the current one. The block's NVN buffer is made over the range
+    /// (made again when it had one)
+    GUEST_REPLACE(ubo_object_set_buffer) void SetBuffer(const GPUMemAddress& desc, s32 copies, s32 elements);
+    /// The game's bind of a range of the block to a stage's slot (the command buffer an NVN one, the stage NVN's): the
+    /// buffer marked as one that binds uniform buffers, the range bound (its table's +0x50)
+    GUEST_REPLACE(uniform_block_bind) void BindStageOfGame(void* pNvnCommands, u32 nvnStage, s32 slot, u64 address,
+                                                           u64 size) const;
     /// Without memory yet
     void InitLayout(const UniformBlockLayout* pLayout, u32 size) {
         m_pLayout = pLayout;
@@ -276,6 +283,8 @@ public:
 
     /// One copy of one element in memory of the game's ring, its NVN buffer made again (agl_UniformRing.cpp)
     void PlaceInRing(const GPUMemAddress& address, u32 size);
+    /// The NVN buffer over the block's memory, the one it had finalized, and its GPU address (agl_UniformBlockAlloc.cpp)
+    void MakeBuffer();
     /// Starts the block's layout (its members follow)
     void Declare(u32 memberCapacity, sead::Heap* pHeap);
     /// The layout's next member, at the next multiple of the alignment; the last one rounds the size up
@@ -441,6 +450,20 @@ public:
     virtual void Barrier(JobHolder& holder, const BarrierOption& option) const;
     // Before a dispatch or draw reads the block as indirect arguments: the indirect-data barrier
     virtual void FlushForRead(JobHolder& holder, s32 unk) const;
+
+    /// The size bytes of the range are the block's one copy of one element; its NVN buffer is made over them
+    GUEST_REPLACE(agl_ssb_set_storage) void SetStorage(const GPUMemAddress& address, u32 size);
+    /// The game's bind of a range of the block to a stage's slot (its table's +0x50)
+    GUEST_REPLACE(ssb_bind_stage) void BindStageOfGame(void* pNvnCommands, u32 nvnStage, s32 slot, u64 address,
+                                                       u64 size) const;
+    /// The game's barrier after a dispatch that wrote the block, when the GPU writes it (its table's +0x58), and the
+    /// indirect-data barrier before a read of it (+0x10: the barrier through +0x58)
+    GUEST_REPLACE(storage_block_barrier) void RecordBarrier(DrawHolder& holder, const BarrierOption& option) const;
+    GUEST_REPLACE(ssb_flush_for_read) void RecordFlushForRead(DrawHolder& holder) const;
+    /// The two through the block's table, as the game calls them (its own functions run inline)
+    GUEST_VIRTUAL_DEFAULT(0x58, storage_block_barrier, RecordBarrier) void CallBarrier(DrawHolder& holder,
+                                                                                       const BarrierOption& option) const;
+    GUEST_VIRTUAL_DEFAULT(0x10, ssb_flush_for_read, RecordFlushForRead) void CallFlushForRead(DrawHolder& holder) const;
 
     void SetAlignment(u32 alignment) { m_Alignment = alignment; }
     u32 GetStorageAlignment() const { return m_Alignment; }

@@ -584,17 +584,9 @@ const PrimitiveShapeVertexArrays& GetShapeVertexArrays() {
 }
 
 void Barrier(const ShaderStorageBlock& block, DrawHolder& holder, const ShaderStorageBlock::BarrierOption& option) {
-    if (!block.HasOwnBarrier()) {
-        engine::Fatal("a storage block of an unknown class");   // DEVIATION(engine-classes-known-only)
-    }
-    if (block.IsGpuWritten()) nn::gfx::CommandBuffer(holder.pCommands).Barrier(ShaderStorageBlock::GetBarrierBits(option));
+    block.CallBarrier(holder, option);
 }
 
-void FlushForRead(DrawHolder& holder, const ShaderStorageBlock& block) {
-    if (!block.HasOwnFlushForRead()) {
-        engine::Fatal("a storage block of an unknown class");   // DEVIATION(engine-classes-known-only)
-    }
-    Barrier(block, holder, {0, ShaderStorageBlock::BarrierFlag_Indirect});
-}
+void FlushForRead(DrawHolder& holder, const ShaderStorageBlock& block) { block.CallFlushForRead(holder); }
 
 }  // namespace agl::record

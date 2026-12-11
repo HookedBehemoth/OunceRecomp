@@ -1,8 +1,19 @@
 #include <new>
 
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_DrawHolder.h"
+#include "nn/gfx/gfx_Buffer.h"
+#include "nn/gfx/gfx_ResourceBackend.h"
 
 namespace agl {
+
+namespace {
+
+struct NvnBufferBuilder {
+    alignas(8) u8 data[0x100] = {};
+};
+
+}  // namespace
 
 GPUMemBlockBase* CreateGPUMemBlock(const GPUMemBlockDesc& desc, s32 copies) {
     void* pMemory = detail::AllocHeapMemory(desc.pHeap, sizeof(GPUMemBlockBase), alignof(GPUMemBlockBase));
@@ -43,15 +54,59 @@ void UniformBlock::SetBuffer(const GPUMemAddress& desc, s32 copies, s32 elements
     m_PoolSerial = desc.poolSerial;
     m_pMemoryPool = desc.pPool;
     m_pMemBlock = desc.pBlock;
-    if (m_pLayout != nullptr) m_BufferSize = GetAlignedSize() * static_cast<u32>(elements * copies);
-
-    if (m_pMemoryPool != nullptr) {
-        if (m_LayoutFlags & LayoutFlag_HasBuffer) detail::FinalizeBuffer(m_Buffer, BufferOwner::UniformBlock);
-        detail::InitializeBuffer(m_Buffer, BufferOwner::UniformBlock, *m_pMemoryPool, m_MemoryPoolOffset, m_BufferSize);
-        m_BaseAddress = detail::GetBufferAddress(m_Buffer);
-        m_LayoutFlags |= LayoutFlag_HasBuffer;
+    // (the last element added to the ones before it, as the game sums them)
+    if (m_pLayout != nullptr) {
+        const u32 elementSize = GetAlignedSize();
+        m_BufferSize = GetAlignedSize() + elementSize * static_cast<u32>(elements * copies - 1);
     }
+    if (m_pMemoryPool != nullptr) MakeBuffer();
     SetCurrentCopy(0);
+}
+
+void ShaderStorageBlock::SetStorage(const GPUMemAddress& address, u32 size) {
+    m_Size = size;
+    m_BufferSize = size;
+    m_Copies = 1;
+    m_ElementCount = 1;
+    m_MemoryPoolOffset = address.offset;
+    m_PoolSerial = address.poolSerial;
+    m_pMemoryPool = address.pPool;
+    m_pMemBlock = address.pBlock;
+    if (m_pLayout != nullptr) m_BufferSize = GetAlignedSize();
+    if (m_pMemoryPool != nullptr) MakeBuffer();
+    SetCurrentCopy(0);
+}
+
+void UniformBlock::MakeBuffer() {
+    RenderManager& manager = GetRenderManager();
+    if ((m_LayoutFlags & LayoutFlag_HasBuffer) != 0) manager.FinalizeBuffer(m_Buffer, RenderManager::ObjectKind_Buffer);
+    NvnBufferBuilder builder;
+    nn::gfx::GetResourceBackend().BufferBuilderFill(builder.data, GetGraphicsDevice().pNvnDevice, m_pMemoryPool,
+                                                    static_cast<s64>(m_MemoryPoolOffset), m_BufferSize);
+    manager.InitializeBuffer(m_Buffer, builder.data, RenderManager::ObjectKind_Buffer);
+    m_BaseAddress = nn::gfx::Buffer::GetAddress(m_Buffer);
+    m_LayoutFlags |= LayoutFlag_HasBuffer;
+}
+
+void UniformBlock::BindStageOfGame(void* pNvnCommands, u32 nvnStage, s32 slot, u64 address, u64 size) const {
+    static_cast<u8*>(pNvnCommands)[0x10] = 1;
+    // (the game writes the command itself where g_84ca2dd8 is set, and the start check stops a game that sets it)
+    nn::gfx::CommandBuffer cmd(pNvnCommands);
+    cmd.GetBackend()->BindUniformBuffer(pNvnCommands, nvnStage, slot, address, size);
+}
+
+void ShaderStorageBlock::BindStageOfGame(void* pNvnCommands, u32 nvnStage, s32 slot, u64 address, u64 size) const {
+    nn::gfx::CommandBuffer cmd(pNvnCommands);
+    cmd.GetBackend()->BindStorageBuffer(pNvnCommands, nvnStage, slot, address, size);
+}
+
+void ShaderStorageBlock::RecordBarrier(DrawHolder& holder, const BarrierOption& option) const {
+    if (IsGpuWritten()) nn::gfx::CommandBuffer(holder.pCommands).Barrier(GetBarrierBits(option));
+}
+
+void ShaderStorageBlock::RecordFlushForRead(DrawHolder& holder) const {
+    const BarrierOption option{0, BarrierFlag_Indirect};
+    CallBarrier(holder, option);
 }
 
 }  // namespace agl

@@ -7,18 +7,6 @@
 
 namespace agl {
 
-/// Where a block's memory lies
-struct GPUMemSpan {
-    u64 offset = 0;                              // +0x00: in the pool
-    u32 poolSerial = 0;                          // +0x08
-    const detail::MemoryPool* pPool = nullptr;   // +0x10
-    const GPUMemBlockBase* pBlock = nullptr;     // +0x18
-};
-static_assert(sizeof(GPUMemSpan) == 0x20);
-
-/// agl_ssb_set_storage: makes the block's buffer over a span (not ported)
-void SetBlockStorage(ShaderStorageBlock& block, const GPUMemSpan& span, u32 size);
-
 }  // namespace agl
 
 namespace gsys {

@@ -29,12 +29,12 @@ void BakeRecordBuffer::Allocate(sead::Heap* pHeap, s32 recordCount) {
     agl::AllocGPUMemBlock(memory, desc, RecordSize);
     memory.SetKind(static_cast<u16>(desc.kind));
 
-    agl::GPUMemSpan span;
-    span.pBlock = &memory;
-    span.pPool = memory.GetMemoryPool();
-    if (span.pPool != nullptr) span.poolSerial = span.pPool->GetSerial();
-    span.offset = memory.GetMemoryPoolOffset();
-    agl::SetBlockStorage(block, span, static_cast<u32>(memory.GetSize()));
+    agl::GPUMemAddress address;
+    address.pBlock = &memory;
+    address.pPool = memory.GetMemoryPool();
+    if (address.pPool != nullptr) address.poolSerial = address.pPool->GetSerial();
+    address.offset = memory.GetMemoryPoolOffset();
+    block.SetStorage(address, static_cast<u32>(memory.GetSize()));
 }
 
 void BakeRecordBuffer::Flush(u64 size) const {
