@@ -24,6 +24,8 @@ you read early stays in your context for the whole task.
 - Never re-record a test's goldens unless your change alters its pictures or counts on purpose; then say which and why,
   and record them from a clean build of one commit ([Re-record the goldens](testing.md#re-record-the-goldens)).
 - Stop at a committed point when your context gets heavy, and report what is left.
+- Other agents share the scratch directories: give your temporary files names no one else would pick (your worktree's
+  name in them).
 
 ## Worktrees and landing
 
