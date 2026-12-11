@@ -4,7 +4,7 @@
 code (libs) then owns all memory the GPU uses, every upload, and every read of GPU results.
 
 - **Counted by `ounce nvn oot`** from the image and libs' side of the boundary, joined with the coverage runs (how:
-  [below](#how-it-is-counted)). Refreshed at `565ae413a` (the first count, at `c7ce5de32`, was read by hand).
+  [below](#how-it-is-counted)). Refreshed at `d9fe43b4f` (the first count, at `c7ce5de32`, was read by hand).
 - **Every function left is in [nvn-ownership.tsv](nvn-ownership.tsv)**: address, name, NVN procs, size, callers, pointers,
   owner, section, the tests in which it called NVN, and why we think libs has it. `ounce nvn oot --write` rewrites it;
   the section and evidence columns are people's and are kept by address. This page lists sections only.
@@ -13,15 +13,15 @@ code (libs) then owns all memory the GPU uses, every upload, and every read of G
 
 ## What is left
 
-743 game functions (329,280 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
+740 game functions (328,175 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
 libs' by the first count's reading (`libs (first count)`: reached only through listeners and tables that libs answers
-itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **383 functions
-(171,077 instructions)**: 274 the game's, 14 more that libs calls as the game's, 12 that libs hooks or wraps (their body
+itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **380 functions
+(169,972 instructions)**: 272 the game's, 13 more that libs calls as the game's, 12 that libs hooks or wraps (their body
 still runs), 32 with libs code that is not connected, 51 partly (some known callers are libs', others the game's or a
 pointer).
 
-**156 of them (101,007 instructions) called NVN in the twelve tests' coverage runs** (`ounce coverage oot`). The other
-227 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
+**155 of them (100,789 instructions) called NVN in the twelve tests' coverage runs** (`ounce coverage oot`). The other
+225 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
 
 - The movie upscale network ("NDVE"): its one way in is `movie_player_renderer_init`'s branch for a player that holds an
   NDVE resource, which `hrhost/game_movie.h`'s wrap of `movie_module_play` keeps from being taken
@@ -55,7 +55,7 @@ called NVN in a coverage run.
 | D. View, environment and light blocks | 13 / 3,443 | 7 / 2,440 | views |
 | E. Foliage and the GPU cull lists | 34 / 28,032 | 11 / 18,307 | foliage |
 | F. Terrain | 14 / 4,670 | 3 / 2,248 | terrain |
-| G. Effects (Vfx3) | 3 / 1,105 | 1 / 218 | effects |
+| G. Effects (Vfx3) | – | – | – |
 | H. CPU cull and occlusion queries | 21 / 22,579 | 9 / 17,233 | cull |
 | I. Models, skeletons, instances | 30 / 26,540 | 25 / 17,499 | models |
 | J. Shape lists recorded ahead | 18 / 12,951 | 15 / 12,269 | shape lists |
@@ -139,11 +139,13 @@ decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked)
   `nn::gfx::InitializeState`) and `draw_state_depth` (`agl::record::ApplyDepth`). Twin: the inits and
   `draw_state_depth` the same in kokiri, hyrule_field and trail_warps, `draw_state_depth` in market and vfx_static too;
   no test calls the wrappers through the game (`test_gfx` checks them).
-- **Left:** `gsys_vfx_compute` (218: the effects' compute pass, which libs calls as the game's and the menus' scene
-  pipeline runs; a port needs its camera vectors and the call of `f_83539260`), and `f_80105170` (827: the game's
-  `VfxSystemCallback` renderer bind, slot +0x130 of its table; libs' `gsys::VfxSystemCallback::OnRendererBind` ports it
-  for libs' own callback object, so the game's is reached only through its table) with `f_80105080` (60), its polygon
-  state. Earlier: `vfx_resource_load` (libs has the `Resource` load) and the renderers' buffers (`f_81298aa0`).
+- **Done last:** `gsys_vfx_compute` (218: `gsys::VfxManager::DispatchCompute`, the effects' compute pass; libs calls
+  it directly, so a twin samples nothing: every compute camera block hashed at the bind matched the game's in kokiri,
+  kokiri_menu and hyrule_field), and `vfx_gsys_renderer_bind` (827, was `f_80105170`) with
+  `vfx_gsys_renderer_polygon_state` (60, was `f_80105080`): `gsys::VfxSystemCallback::OnRendererBind` and
+  `BindCascadeOffset`. libs' callback takes over the game's object and table, so the game's slot is never called and no
+  twin is possible. Earlier: `vfx_resource_load` (libs has the `Resource` load) and the renderers' buffers
+  (`f_81298aa0`).
 - **Game logic:** ELink starts and ends sets and gives transforms. Collision rays go to the physics.
 - **Risk:** large: random numbers must match. **Test:** fire, rain, boss scenes, menus with effects.
 

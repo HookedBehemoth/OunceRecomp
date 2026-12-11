@@ -40,8 +40,6 @@ address	name	nvn procs (without nvn)	instructions	caller count	callers (* = repl
 800cc4b0	f_800cc4b0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	1304	1	actor_model_calc	0	game	models	-	-
 800cdbe0	actor_model_calc	MemoryPoolFlushMappedRange MemoryPoolGetFlags	6234	2	actor_player_calc; actor_baseproc_post_phys_job	1	game	models	-	-
 800dcfb0	f_800dcfb0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	185	3	f_800cbeb0; f_800cc4b0; actor_model_calc	0	game	models	grass_cut hyrule_field hyrule_field_grass_cut kokiri kokiri_menu kokiri_outdoor market options_menu sword_slash trail_warps vfx_static water_splash	-
-80105080	f_80105080	CommandBufferBindPolygonState CommandBufferSetPolygonOffsetClamp PolygonStateSetCullFace PolygonStateSetFrontFace PolygonStateSetPolygonMode PolygonStateSetPolygonOffsetEnables	60	1	f_80105170	0	game	effects	-	-
-80105170	f_80105170	CommandBufferBindTexturesDeferred CommandBufferSetDepthClamp TextureViewSetDefaults TextureViewSetSwizzle	827	0	-	1	game	effects	-	-
 801a2d70	mesh_bind_name4	CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer	995	11	foliage_blade_draw; foliage_draw_leaf_near; mesh_drawer_a; mesh_drawer_b; foliage_draw_stalk; foliage_forest_draw; +5	0	libs, not connected	foliage	-	test foliage_bind
 801a3d00	foliage_blade_draw	CommandBufferDrawMeshTasksIndirect	228	0	-	1	game	foliage	-	-
 801a4090	foliage_draw_leaf_near	CommandBufferDrawMeshTasksIndirect	212	0	-	1	game	foliage	-	-
@@ -141,7 +139,6 @@ address	name	nvn procs (without nvn)	instructions	caller count	callers (* = repl
 80660190	pass_sun_occlusion_clear	CommandBufferDispatchCompute	82	1	pass_scene_pipeline	0	libs (first count)	libs (first count)	-	-
 80660320	pass_scene_pipeline	CommandBufferBarrier CommandBufferBindShadingRateImage CommandBufferSetDepthRange CommandBufferSetScissor CommandBufferSetViewport CommandBufferShadingRateImagePalette CommandBufferSignalEvent CommandBufferWaitEvent MemoryPoolFlushMappedRange MemoryPoolGetFlags	3428	1	pass_scene_pipeline_entry	0	libs (first count)	libs (first count)	-	-
 806638b0	shading_rate_finish	CommandBufferBarrier	50	1	pass_scene_pipeline	0	game	leftover draws	-	-
-80664210	gsys_vfx_compute	CommandBufferSetGeometryProcessingMode(run)	218	3	pass_scene_pipeline; pass_opaque_xlu*; pass_gbuffer_vfx*	0	game, called by libs	effects	kokiri_menu options_menu	-
 806650d0	frame_compute_list_begin	CommandBufferAddCommandMemory CommandBufferAddControlMemory CommandBufferBeginRecording CommandBufferInitialize CommandBufferReportCounter CommandBufferSetCommandMemoryCallbackEnabled CommandBufferSetComputeOverlapMode CommandBufferSetMemoryCallback CommandBufferSetMemoryCallbackData CommandBufferSetRecordingMode	499	7	pass_vrs_bilateral*; pass_vegetation_compute*; pass_scene_pipeline; pass_compute_242*; pass_soft_edge_depth*; pass_occlusion_grid_gather; +1	0	libs (first count)	libs (first count)	-	-
 80669b80	pass_wet_mask	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	2256	1	pass_scene_pipeline	0	libs (first count)	libs (first count)	-	-
 8066bec0	pass_deferred_lighting	CommandBufferBarrier CommandBufferDrawArrays	3792	1	pass_scene_pipeline	0	libs (first count)	libs (first count)	-	-
