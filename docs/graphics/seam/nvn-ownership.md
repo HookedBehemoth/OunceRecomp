@@ -4,7 +4,7 @@
 code (libs) then owns all memory the GPU uses, every upload, and every read of GPU results.
 
 - **Counted by `ounce nvn oot`** from the image and libs' side of the boundary, joined with the coverage runs (how:
-  [below](#how-it-is-counted)). Refreshed at `2ae64d6bd` (the first count, at `c7ce5de32`, was read by hand).
+  [below](#how-it-is-counted)). Refreshed at `a844a85da` (the first count, at `c7ce5de32`, was read by hand).
 - **Every function left is in [nvn-ownership.tsv](nvn-ownership.tsv)**: address, name, NVN procs, size, callers, pointers,
   owner, section, the tests in which it called NVN, and why we think libs has it. `ounce nvn oot --write` rewrites it;
   the section and evidence columns are people's and are kept by address. This page lists sections only.
@@ -13,15 +13,15 @@ code (libs) then owns all memory the GPU uses, every upload, and every read of G
 
 ## What is left
 
-737 game functions (326,725 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
+734 game functions (325,056 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
 libs' by the first count's reading (`libs (first count)`: reached only through listeners and tables that libs answers
-itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **377 functions
-(168,522 instructions)**: 271 the game's, 13 more that libs calls as the game's, 10 that libs hooks or wraps (their body
-still runs), 32 with libs code that is not connected, 51 partly (some known callers are libs', others the game's or a
+itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **374 functions
+(166,853 instructions)**: 269 the game's, 13 more that libs calls as the game's, 10 that libs hooks or wraps (their body
+still runs), 31 with libs code that is not connected, 51 partly (some known callers are libs', others the game's or a
 pointer).
 
-**154 of them (100,161 instructions) called NVN in the twelve tests' coverage runs** (`ounce coverage oot`). The other
-223 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
+**152 of them (98,541 instructions) called NVN in the twelve tests' coverage runs** (`ounce coverage oot`). The other
+222 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
 
 - The movie upscale network ("NDVE"): its one way in is `movie_player_renderer_init`'s branch for a player that holds an
   NDVE resource, which `hrhost/game_movie.h`'s wrap of `movie_module_play` keeps from being taken
@@ -54,7 +54,7 @@ called NVN in a coverage run.
 | C. Resolution and GPU timing | – | – | – |
 | D. View, environment and light blocks | 13 / 3,443 | 7 / 2,440 | views |
 | E. Foliage and the GPU cull lists | 34 / 28,032 | 11 / 18,307 | foliage |
-| F. Terrain | 11 / 3,220 | 2 / 1,620 | terrain |
+| F. Terrain | 8 / 1,551 | 0 / 0 | terrain |
 | G. Effects (Vfx3) | – | – | – |
 | H. CPU cull and occlusion queries | 21 / 22,579 | 9 / 17,233 | cull |
 | I. Models, skeletons, instances | 30 / 26,540 | 25 / 17,499 | models |
@@ -125,17 +125,22 @@ decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked)
 ### F. Terrain
 - **Done:** the drawer (`draw_deformable_model` → `tera::Drawable`), the normal maps, the view block and its frame
   values, the view update and the tile choice (`terrain_spine.c`).
-- **Done last:** `tera_graphics_frame_blocks` (628, was `f_8068e390`: `tera::GraphicsConfig::WriteFrameBlocks`, slot
+- **Done before:** `tera_graphics_frame_blocks` (628, was `f_8068e390`: `tera::GraphicsConfig::WriteFrameBlocks`, slot
   +0x2a8 of `vt_stub_model_c`): the views' cascade blocks, the frame block, `tera_scene_frame_begin` and the scenes'
   view frames. `tera_scene_view_frame_write` (286) and `tera_scene_view_refresh` (536) are replaced whole (they were
   hooks). Twin: the frame step 6 of 6 the same in hyrule_field and kokiri_outdoor, the refresh 3 of 3; the view frame,
   which only the frame step calls, 6 of 6 in each with the frame step left to the game for the check.
-- **Left:** `tera_scene_init` (1,065: the view blocks are made and flushed inline; `ubo_object_init`,
-  `ubo_object_add_member` and `ubo_object_pool_alloc` are the game's), `f_809f2f10` (555: the per-core context's end),
-  `terrain_read_texels` / `terrain_write_texels` and `f_8353c2d0` (the texel paths of `tera_ground_height` and
-  `tera_ground_material`), `texture_mip_chain_draw` (partly), `f_803b3eb0` (a depth grid draw). The grid's streams
-  (`terrain_streams_create`) and `terrain_tile_load` are counted under mesh data. The polish functions look like tools
-  (guess).
+- **Done last:** `tera_scene_init` (1,065: `tera::Scene::Init`; the game's `ubo_object_init` and
+  `ubo_object_pool_alloc` still make the view blocks; no twin, the game's body makes a pool: the state it leaves hashed
+  in both builds, the same in hyrule_field, kokiri and kokiri_outdoor but the pool serial), `tera_targets_end` (555,
+  was `f_809f2f10`: `tera::DrawGlobals::EndTargets`; no test reaches it, twinned through a harness: 10 of 10, 6 with
+  a stand-in), `texture_cpu_invalidate` (49, was `f_8353c2d0`: `agl::TextureData::InvalidateCpuCache`, the
+  invalidate before `tera_ground_height` and `tera_ground_material` read texels; harness twin 11 of 11).
+- **Left (none ran in a test):** `terrain_read_texels` / `terrain_write_texels` (235 / 234: a pool and buffer made for
+  the copy, `f_834c0030`, `f_834c0050`, `f_834c00a0`; callers `terrain_polish_readback`, `terrain_tile_load` and
+  `terrain_tera_polish`), `terrain_tera_polish` (421), `texture_mip_chain_draw` (partly), `f_803b3eb0` (a depth grid
+  draw). The grid's streams (`terrain_streams_create`) and `terrain_tile_load` are counted under mesh data. The polish
+  functions look like tools (guess).
 - **Game logic:** height and material queries (`tera_ground_height`, `tera_ground_material`) read texels.
   **Test:** Hyrule Field, Death Mountain, walking across tiles.
 
