@@ -147,7 +147,7 @@ void RmViewRecord::WriteSceneView(s32 copy) {
     }
     for (ViewTextureTable& table : textureTables) {
         table.copy = static_cast<u8>(copy);
-        table.current = 0;
+        table.written = 0;
     }
 }
 

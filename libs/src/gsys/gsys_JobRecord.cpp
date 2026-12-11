@@ -587,7 +587,7 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     c.cascade = static_cast<u8>(k.cascade);
     if (k.tableIndex != -1 && p.textureTables.size() > 0) {
         const ViewTextureTable& te = p.textureTables[k.tableIndex < p.textureTables.size() ? k.tableIndex : 0];
-        const s32 ii = te.current < te.copies.size() ? te.current : 0;
+        const s32 ii = te.copy < te.copies.size() ? te.copy : 0;
         c.tableItem = reinterpret_cast<u64>(te.copies[ii]);
     }
 

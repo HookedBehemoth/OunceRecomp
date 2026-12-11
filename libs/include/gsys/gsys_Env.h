@@ -1425,8 +1425,8 @@ static_assert(sizeof(ViewDrawList) == 0x18);
 /// A table of texture handles with its copies
 struct ViewTextureTable {
     sead::Buffer<u64*> copies{};         // +0x00: the words of each copy
-    u8 copy;                             // +0x10: the copy of the frame
-    u8 current = 0;                      // +0x11
+    u8 copy;                             // +0x10: the copy of the frame, which the passes write and read
+    u8 written = 0;                      // +0x11: 1 once a pass wrote the frame's copy (not an index)
 };
 static_assert(sizeof(ViewTextureTable) == 0x18);
 
@@ -1676,7 +1676,7 @@ struct RmViewRecord {
             if (sampler.HasIds()) pHandles[static_cast<s8>(slot.tableIndex)] = sampler.GetHandle();
             isWritten[static_cast<s8>(slot.tableIndex)] = true;
         }
-        target.current |= 1;
+        target.written |= 1;
     }
 };
 static_assert(NN_OFFSETOF(RmViewRecord, viewSlot) == 0x8);
