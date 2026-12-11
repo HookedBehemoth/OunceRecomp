@@ -4,7 +4,7 @@
 code (libs) then owns all memory the GPU uses, every upload, and every read of GPU results.
 
 - **Counted by `ounce nvn oot`** from the image and libs' side of the boundary, joined with the coverage runs (how:
-  [below](#how-it-is-counted)). Refreshed at `086f72a51` (the first count, at `c7ce5de32`, was read by hand).
+  [below](#how-it-is-counted)). Refreshed at `ad7b0a9b7` (the first count, at `c7ce5de32`, was read by hand).
 - **Every function left is in [nvn-ownership.tsv](nvn-ownership.tsv)**: address, name, NVN procs, size, callers, pointers,
   owner, section, the tests in which it called NVN, and why we think libs has it. `ounce nvn oot --write` rewrites it;
   the section and evidence columns are people's and are kept by address. This page lists sections only.
@@ -13,15 +13,15 @@ code (libs) then owns all memory the GPU uses, every upload, and every read of G
 
 ## What is left
 
-773 game functions (332,254 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
+765 game functions (330,752 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
 libs' by the first count's reading (`libs (first count)`: reached only through listeners and tables that libs answers
-itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **413 functions
-(174,051 instructions)**: 293 the game's, 14 more that libs calls as the game's, 12 that libs hooks or wraps (their body
+itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **405 functions
+(172,549 instructions)**: 285 the game's, 14 more that libs calls as the game's, 12 that libs hooks or wraps (their body
 still runs), 33 with libs code that is not connected, 61 partly (some known callers are libs', others the game's or a
 pointer).
 
-**169 of them (103,265 instructions) called NVN in the twelve tests' coverage runs** (`ounce coverage oot`). The other
-244 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
+**164 of them (101,980 instructions) called NVN in the twelve tests' coverage runs** (`ounce coverage oot`). The other
+241 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
 
 - The movie upscale network ("NDVE"): its one way in is `movie_player_renderer_init`'s branch for a player that holds an
   NDVE resource, which `hrhost/game_movie.h`'s wrap of `movie_module_play` keeps from being taken
@@ -51,7 +51,7 @@ called NVN in a coverage run.
 |---|---|---|---|
 | A. Submit, waits, command memory | 3 / 307 | 0 / 0 | submit |
 | B. Present, window, display buffers | – | – | – |
-| C. Resolution and GPU timing | 8 / 1,502 | 5 / 1,285 | dynres |
+| C. Resolution and GPU timing | – | – | – |
 | D. View, environment and light blocks | 13 / 3,443 | 7 / 2,440 | views |
 | E. Foliage and the GPU cull lists | 34 / 28,032 | 11 / 18,307 | foliage |
 | F. Terrain | 14 / 4,670 | 3 / 2,248 | terrain |
