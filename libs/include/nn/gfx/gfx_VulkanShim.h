@@ -8,18 +8,9 @@ namespace nn::gfx::vk {
 
 using VkDevice = struct VkDevice_T*;
 using VkCommandBuffer = struct VkCommandBuffer_T*;
-using VkBuffer = struct VkBuffer_T*;
-using VkDeviceMemory = struct VkDeviceMemory_T*;
 using VkPipeline = struct VkPipeline_T*;
 using VkPipelineLayout = struct VkPipelineLayout_T*;
 using VkDescriptorSet = struct VkDescriptorSet_T*;
-
-struct VulkanBufferHandle {
-    VkDevice device = nullptr;
-    VkBuffer buffer = nullptr;
-    VkDeviceMemory memory = nullptr;
-    void* pMapped = nullptr;
-};
 
 struct VulkanDispatch {
     void (*cmdBindBlendState)(VkCommandBuffer cmd, const BlendTargetState* pState) = nullptr;
@@ -59,8 +50,6 @@ struct VulkanDispatch {
     void (*cmdDrawIndexed)(VkCommandBuffer cmd, u32 topology, u32 indexType, u64 indexBufferAddr, s32 indexCount,
                            s32 vertexOffset, s32 instanceCount, s32 firstInstance) = nullptr;
 
-    void* (*mapBuffer)(VulkanBufferHandle* pHandle) = nullptr;
-    void (*flushBuffer)(VulkanBufferHandle* pHandle, isize offset, usize size) = nullptr;
 };
 
 class VulkanCommandBufferBackend final : public CommandBufferBackend {

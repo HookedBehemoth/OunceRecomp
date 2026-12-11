@@ -7,6 +7,7 @@
 #include "gsys/gsys_Water.h"
 #include "nn/util/util_Memory.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nvn/nvn_Enum.h"
 #include "test_harness.h"
 
 namespace {
@@ -35,16 +36,13 @@ u64 g_LastFlushSize = 0;
 
 }  // namespace
 
-namespace agl::detail {
-
-void InvalidateMappedRange(MemoryPool*, s64, s64) {}
-void FlushMappedRange(MemoryPool*, s64 offset, s64 size) {
+// (the NVN stand-in's: every pool CPU-cached, its flushes counted)
+extern "C" uint32_t hr_nvn_MemoryPoolGetFlags(void*) { return nvn::MemoryPoolFlags_CpuCached; }
+extern "C" void hr_nvn_MemoryPoolFlushMappedRange(void*, int64_t offset, uint64_t size) {
     ++g_FlushCalls;
     g_LastFlushOffset = static_cast<u64>(offset);
-    g_LastFlushSize = static_cast<u64>(size);
+    g_LastFlushSize = size;
 }
-
-}  // namespace agl::detail
 
 // (the environment update's, which the test does not run)
 void agl::BeginViewFrustumClusterFrame(ViewFrustumCluster&, const sead::Frustum&) {}

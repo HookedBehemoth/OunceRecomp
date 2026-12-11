@@ -195,30 +195,3 @@ void VulkanCommandBufferBackend::DrawElementsInstanced(void* pCmd, u32 topology,
 }
 
 }  // namespace nn::gfx::vk
-
-namespace nn::gfx::detail {
-
-void* MapBufferHandle(void* pHandle) {
-    if (void* pMapped = GetResourceBackend().BufferMap(pHandle)) return pMapped;
-    const auto* pDispatch = vk::GetActiveVulkanDispatch();
-    if (pDispatch && pDispatch->mapBuffer) {
-        return pDispatch->mapBuffer(static_cast<vk::VulkanBufferHandle*>(pHandle));
-    }
-    auto* pBuf = static_cast<vk::VulkanBufferHandle*>(pHandle);
-    return pBuf ? pBuf->pMapped : nullptr;
-}
-
-void FlushBufferHandle(void* pHandle, isize offset, usize size) {
-    GetResourceBackend().BufferFlushMappedRange(pHandle, offset, size);
-    const auto* pDispatch = vk::GetActiveVulkanDispatch();
-    if (pDispatch && pDispatch->flushBuffer) {
-        pDispatch->flushBuffer(static_cast<vk::VulkanBufferHandle*>(pHandle), offset, size);
-    }
-}
-
-void InvalidateBufferHandle(void* pHandle, isize offset, usize size) {
-    GetResourceBackend().BufferInvalidateMappedRange(pHandle, offset, size);
-    // Host-visible Vulkan memory here is coherent: nothing to invalidate.
-}
-
-}  // namespace nn::gfx::detail

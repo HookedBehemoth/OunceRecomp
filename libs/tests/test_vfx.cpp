@@ -53,17 +53,9 @@ nn::util::MatrixColumnMajor4x3f nn::vfx::ParticleRenderer::CalcParticleMatrix(Re
     return {};
 }
 
+NN_TEST_BUFFER_MAP()
+
 namespace {
-
-s32 g_FlushCount = 0;
-
-void* TestMapBuffer(nn::gfx::vk::VulkanBufferHandle* pHandle) {
-    return pHandle ? pHandle->pMapped : nullptr;
-}
-
-void TestFlushBuffer(nn::gfx::vk::VulkanBufferHandle*, isize, usize) {
-    ++g_FlushCount;
-}
 
 class MockVfxBackend final : public nn::gfx::CommandBufferBackend {
 public:
@@ -129,13 +121,8 @@ public:
 };
 
 void TestTemporaryBufferUpload() {
-    nn::gfx::vk::VulkanDispatch vkDispatch;
-    vkDispatch.mapBuffer = &TestMapBuffer;
-    vkDispatch.flushBuffer = &TestFlushBuffer;
-    nn::gfx::vk::SetActiveVulkanDispatch(&vkDispatch);
-
     u8 backing[0x1000] = {};
-    nn::gfx::vk::VulkanBufferHandle bufHandle;
+    nn::test::TestNativeBuffer bufHandle;
     bufHandle.pMapped = backing;
 
     alignas(8) u8 bufStorage[sizeof(nn::vfx::TemporaryBuffer)] = {};

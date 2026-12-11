@@ -219,21 +219,15 @@ u32 TextureData::GetHeight() const {
     return nn::util::Max<u32>(shape.height, least);
 }
 
-namespace {
-
-void InvalidateCpuRange(detail::MemoryPool* pPool, u64 offset, u64 size) {
-    constexpr u64 kCacheLineMask = 0x3f;
-    if (pPool == nullptr || (pPool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
-    const u64 first = offset & ~kCacheLineMask;
-    const u64 end = (offset + size + kCacheLineMask) & ~kCacheLineMask;
-    detail::InvalidateMappedRange(pPool, static_cast<s64>(first), static_cast<s64>(end - first));
+// (the second memory through a copy of its place, as the game passes it)
+void TextureData::InvalidateCpuCache(u64 offset, u64 size) const {
+    detail::InvalidateCpuCache(memory.pPool, memory.offset + offset, size);
+    if (secondMemory.pPool != nullptr) secondMemory.InvalidateCpuCache(shape.secondSize);
 }
 
-}  // namespace
-
-void TextureData::InvalidateCpuCache(u64 offset, u64 size) const {
-    InvalidateCpuRange(memory.pPool, memory.offset + offset, size);
-    InvalidateCpuRange(secondMemory.pPool, secondMemory.offset, shape.secondSize);
+void TextureData::FlushCpuCache(u64 offset, u64 size) const {
+    detail::FlushCpuCache(memory.pPool, memory.offset + offset, size);
+    if (secondMemory.pPool != nullptr) secondMemory.FlushCpuCache(shape.secondSize);
 }
 
 void TextureData::Show(const TextureData& texture) {

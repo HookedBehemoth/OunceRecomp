@@ -3,6 +3,7 @@ address	label	how	symbol	file
 800201f0	-	citation	nn::gfx::VertexBufferStateInfo::SetDefault	libs/include/nn/gfx/gfx_StateInfo.h
 80020200	-	citation	nn::gfx::VertexAttributeStateInfo::SetDefault	libs/include/nn/gfx/gfx_StateInfo.h
 8002a590	vfx_handle_eset	citation+replace	nn::vfx::EmitterSetHandle::GetEmitterSet	libs/include/nn/vfx/vfx_System.h
+8002a5f0	gpu_buffer_address_get	replace	nn::gfx::Buffer::GetGpuAddress	libs/include/nn/gfx/gfx_Buffer.h
 8002b0a0	math_vec3_normalize	citation	game::Normalize	libs/src/game/game_WaterRipple.cpp
 8002b300	-	citation	gsys::EnvBe8::Update	libs/include/gsys/gsys_SceneJobs.h
 8002d440	vfx_emitter_ubo_write	citation+replace	nn::gfx::CommandBuffer::SetConstantBufferOfGame	libs/include/nn/gfx/gfx_CommandBuffer.h
@@ -56,7 +57,9 @@ address	label	how	symbol	file
 8009bb80	cull_cpu_shapes	citation	gsys::CullModel	libs/include/gsys/gsys_ShapeCull.h
 800a8ae0	shape_user_param_write	citation	gsys::WriteShapeUserParam	libs/include/gsys/gsys_ModelComponent.h
 800a8ae0	shape_user_param_write	citation	nn::g3d::WriteShapeUnitRow	libs/include/nn/g3d/g3d_ShapeObj.h
+800a8df0	gfx_buffer_map	replace	nn::gfx::Buffer::Map	libs/include/nn/gfx/gfx_Buffer.h
 800a8e20	model_list_bounds_write	citation	gsys::WriteModelListScale	libs/include/gsys/gsys_ModelComponent.h
+800a9510	gfx_buffer_flush_cached	replace	nn::gfx::Buffer::FlushMappedRange	libs/include/nn/gfx/gfx_Buffer.h
 800ac970	model_unit_spheres_prepare	citation	gsys::PrepareUnitPoints	libs/include/gsys/gsys_ModelGroup.h
 800ad840	vfx_write_group_gpu_data	replace	nn::vfx::System::WriteGroupGpuData	libs/include/nn/vfx/vfx_System.h
 80101ec0	sysbind_system	citation+replace	gsys::BindVfxSystemResources	libs/include/gsys/gsys_VfxSystemBind.h
@@ -645,6 +648,7 @@ address	label	how	symbol	file
 80939d90	-	citation	agl::record::CompressLevel	libs/src/agl/agl_CompressedCopy.cpp
 8093a160	-	citation	agl::record::DrawSource	libs/src/agl/agl_CompressedCopy.cpp
 8093b8b0	texture_sampler_init	citation+replace	agl::TextureSamplerData::Initialize	libs/include/agl/agl_TextureSampling.h
+8093d130	gpu_storage_cpu_flush	replace	agl::TextureData::FlushCpuCache	libs/include/agl/agl_DynamicTextureAllocator.h
 8093d2e0	gfx_buffer_finalize	citation+replace	nn::gfx::Buffer::Finalize	libs/include/nn/gfx/gfx_Buffer.h
 80941b40	texheap_mover_destruct	citation	agl::ConstructHeapMover	libs/include/agl/agl_TextureData.h
 80946670	model_variant_flag_set_all	citation	gsys::SetModelVariantFlagAll	libs/include/gsys/gsys_ModelComponent.h
@@ -726,13 +730,14 @@ address	label	how	symbol	file
 80c32140	-	citation	nn::vfx::Renderer::Init	libs/include/nn/vfx/vfx_Renderer.h
 80c35060	-	citation	gsys::BakeFileHandle::Release	libs/include/gsys/gsys_BakeStream.h
 80c4d6e0	agl_ssb_set_storage	citation	agl::SetBlockStorage	libs/include/gsys/gsys_BakeRecords.h
-80c4df00	agl_span_invalidate	citation	agl::InvalidateCpuCache	libs/src/agl/agl_TextureTexels.cpp
+80c4df00	agl_span_invalidate	replace	agl::GPUMemAddress::InvalidateCpuCache	libs/include/agl/agl_GPUMemBlock.h
 80c4df80	list_end_commands	citation+replace	agl::lyr::LayerList::EndRecordedCommands	libs/include/agl/agl_LayerList.h
-80c4e1d0	-	citation	agl::FlushCpuCache	libs/src/agl/agl_TextureTexels.cpp
+80c4e1d0	agl_span_flush	replace	agl::GPUMemAddress::FlushCpuCache	libs/include/agl/agl_GPUMemBlock.h
 80c4e250	storage_block_create	citation	gsys::BakeRecordManager::Initialize	libs/include/gsys/gsys_BakeRecords.h
 80c4e570	bake_records_first_index	citation	gsys::BakeRecordManager::GetFirstRecord	libs/include/gsys/gsys_BakeRecords.h
 80c4fc60	-	citation	gsys::GpuTimestampSet::Clear	libs/include/gsys/gsys_DynamicResolution.h
 80c55150	model_view_param_set	citation	gsys::SetModelViewParam	libs/include/gsys/gsys_ModelUnit.h
+80c583d0	ubo_object_flush	replace	agl::UniformBlock::FlushElement	libs/include/agl/agl_DrawContext.h
 80c58d70	view_frustum_cluster_data_clear	citation	agl::ViewFrustumCluster::ClearData	libs/include/agl/agl_ViewFrustumCluster.h
 80c5da90	cull_task_block_create	citation	gsys::FoliageUnitRecord::CreateTaskBlocks	libs/include/gsys/gsys_Foliage.h
 80c5ea90	view_frustum_cluster_init	citation	agl::ViewFrustumCluster::Create	libs/include/agl/agl_ViewFrustumCluster.h
@@ -764,6 +769,7 @@ address	label	how	symbol	file
 80f29b20	-	citation	gsys::WaterVolumeItem::SetFromBody	libs/include/gsys/gsys_Water.h
 80f69970	window_interval	replace	agl::BlitWindow::SetPresentInterval	libs/include/agl/agl_WindowBlit.h
 80f6a950	-	citation	ui2d::ConstantMemory::Init	libs/include/ui2d/ui2d_Constants.h
+80f6ab00	gfx_buffer_info_alignment_get	replace	nn::gfx::Buffer::GetBufferAlignment	libs/include/nn/gfx/gfx_Buffer.h
 80f6bbb0	-	citation	nn::vfx::StandardHeap::GetSize	libs/include/nn/vfx/vfx_StandardHeap.h
 80f6bbe0	-	citation	nn::vfx::StandardHeap::Initialize	libs/include/nn/vfx/vfx_StandardHeap.h
 80f6bcb0	vfx_runtime_mgr_init	replace	hrhost::InitVfxRuntime	hrhost/game_vfx.h
@@ -1042,7 +1048,8 @@ address	label	how	symbol	file
 812bd130	-	citation	nn::vfx::FindComputeSlot	libs/src/vfx/vfx_ComputeProgram.cpp
 812bd190	gfx_res_shader_file_rescast	citation	nn::gfx::ResShaderFile::ResCast	libs/include/nn/gfx/gfx_Shader.h
 812bd1d0	gfx_sampler_info_default	citation	nn::gfx::SamplerInfo::SetDefault	libs/include/nn/gfx/gfx_StateInfo.h
-812bd260	-	citation	nn::gfx::GetBufferAlignment	libs/include/nn/gfx/gfx_Buffer.h
+812bd260	gfx_buffer_alignment_get	replace	nn::gfx::GetBufferAlignment	libs/include/nn/gfx/gfx_Buffer.h
+812bd450	gfx_buffer_invalidate_cached	replace	nn::gfx::Buffer::InvalidateMappedRange	libs/include/nn/gfx/gfx_Buffer.h
 812bd810	gfx_draw_arrays	citation+replace	nn::gfx::CommandBuffer::DrawOfGame	libs/include/nn/gfx/gfx_CommandBuffer.h
 812bd870	gfx_draw_arrays_instanced	citation+replace	nn::gfx::CommandBuffer::DrawOfGame	libs/include/nn/gfx/gfx_CommandBuffer.h
 812bd8e0	gfx_bind_polygon_state	citation+replace	nn::gfx::CommandBuffer::SetRasterizerStateOfGame	libs/include/nn/gfx/gfx_CommandBuffer.h
@@ -1278,6 +1285,7 @@ address	label	how	symbol	file
 83518b00	-	citation	gsys::Stretch	libs/src/gsys/gsys_Smaa.cpp
 8351c410	-	citation	agl::TextureDataUnit::LockState	libs/include/agl/agl_TextureData.h
 8351c470	-	citation	agl::TextureDataUnit::LockState	libs/include/agl/agl_TextureData.h
+8351cef0	ubo_object_invalidate	replace	agl::UniformBlock::InvalidateElement	libs/include/agl/agl_DrawContext.h
 8351d020	-	citation	agl::DepthBufferDraw::DrawByCells	libs/include/agl/agl_DepthBufferDraw.h
 8351d190	-	citation	agl::DepthBufferDraw::ReleaseRaw	libs/include/agl/agl_DepthBufferDraw.h
 8351d260	-	citation	agl::DepthBufferDraw::AllocateAdjust	libs/include/agl/agl_DepthBufferDraw.h

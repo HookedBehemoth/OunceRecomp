@@ -127,8 +127,9 @@ ENGINE_FUNCTION_LIST(ENGINE_STUB)
 ENGINE_SYSTEM_LIST(ENGINE_STUB)
 #undef ENGINE_STUB
 
+// (weak: a test that needs a proc to answer defines its own)
 #define NVN_STUB(result, name, parameters, ...) \
-    result hr_nvn_##name parameters { return (result)0; }
+    __attribute__((weak)) result hr_nvn_##name parameters { return (result)0; }
 NVN_PROC_LIST(NVN_STUB)
 #undef NVN_STUB
 

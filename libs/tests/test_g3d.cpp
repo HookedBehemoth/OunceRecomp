@@ -14,6 +14,8 @@ namespace nn::g3d {
 void ReleaseShapeHandle(s32*) {}
 }  // namespace nn::g3d
 
+NN_TEST_BUFFER_MAP()
+
 namespace {
 
 void TestShaderParamConverters() {
@@ -201,7 +203,7 @@ nn::g3d::ShapeObj MakeShapeObj(const ShapeObjImage& image) {
     return shape;
 }
 
-nn::gfx::Buffer MakeBuffer(nn::gfx::vk::VulkanBufferHandle* pHandle) {
+nn::gfx::Buffer MakeBuffer(nn::test::TestNativeBuffer* pHandle) {
     nn::gfx::Buffer buffer;
     buffer.SetHandle(pHandle);
     return buffer;
@@ -249,9 +251,9 @@ void TestShapeBlendShape() {
     }
     outVertices[1].normal.w = 1;
 
-    vk::VulkanBufferHandle outHandle;
+    nn::test::TestNativeBuffer outHandle;
     outHandle.pMapped = outVertices;
-    vk::VulkanBufferHandle keyHandle;
+    nn::test::TestNativeBuffer keyHandle;
     keyHandle.pMapped = keyVertices;
     const Buffer outBuffer = MakeBuffer(&outHandle);
     const Buffer keyBuffer = MakeBuffer(&keyHandle);
@@ -337,7 +339,7 @@ void TestShapeBlock() {
     res.vertexSkinCount = 4;
     const u32 userArea[3] = {7u, 8u, 9u};
     nn::g3d::ShapeBlock blocks[2];
-    nn::gfx::vk::VulkanBufferHandle handles[2];
+    nn::test::TestNativeBuffer handles[2];
     nn::gfx::Buffer buffers[2];
     for (s32 i = 0; i < 2; ++i) {
         handles[i].pMapped = &blocks[i];

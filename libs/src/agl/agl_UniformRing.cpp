@@ -98,10 +98,7 @@ void UniformBlock::PlaceInRing(const GPUMemAddress& address, u32 size) {
     m_Copies &= 0xf;
     m_pCpuAddress = GetElementAddress(0, 0);
 
-    if (pPool == nullptr || (nn::gfx::MemoryPool::GetFlags(pPool) & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
-    const u64 first = m_MemoryPoolOffset & ~CacheLineMask;
-    const u64 end = (m_MemoryPoolOffset + m_Size + CacheLineMask) & ~CacheLineMask;
-    nn::gfx::MemoryPool::FlushMappedRange(pPool, static_cast<s64>(first), end - first);
+    detail::FlushCpuCache(pPool, m_MemoryPoolOffset, m_Size);
 }
 
 }  // namespace agl

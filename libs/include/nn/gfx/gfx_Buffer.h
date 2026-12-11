@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
+#include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/types.h"
 
@@ -21,14 +22,8 @@ enum BufferUsage : u32 {
     BufferUsage_TextureOrImage = 0x1a0,   // three uses
 };
 
-/// f_812bd260: the alignment a buffer of this use needs
-u32 GetBufferAlignment(const Device* pDevice, u32 usage);
-
-namespace detail {
-void* MapBufferHandle(void* pHandle);
-void FlushBufferHandle(void* pHandle, isize offset, usize size);
-void InvalidateBufferHandle(void* pHandle, isize offset, usize size);
-}  // namespace detail
+/// The alignment a buffer of this use needs: the largest of the device's for each use
+GUEST_REPLACE(gfx_buffer_alignment_get) u32 GetBufferAlignment(const Device* pDevice, u32 usage);
 
 /// A buffer's description in resource files (nn::gfx::BufferInfo's data): the size and the GPU access flags.
 struct BufferInfoData {
@@ -65,20 +60,17 @@ public:
     bool IsInitialized() const { return m_IsInitialized != 0; }
     u64 GetGpuAddress() const;
     void SetHandle(void* pHandle) { m_pHandle = pHandle; }
+    /// The GPU address of the buffer's start
+    GUEST_REPLACE(gpu_buffer_address_get) void GetGpuAddress(GpuAddress* pOut) const;
+    /// The alignment a buffer of the description needs (GetBufferAlignment of its GPU access flags)
+    GUEST_REPLACE(gfx_buffer_info_alignment_get) static u32 GetBufferAlignment(const Device* pDevice, const BufferInfoData& info);
 
-    void* Map() const { return detail::MapBufferHandle(m_pHandle); }
-
-    void FlushMappedRange(isize offset, usize size) const {
-        if (IsCpuCached()) {
-            detail::FlushBufferHandle(m_pHandle, offset, size);
-        }
-    }
-
-    void InvalidateMappedRange(isize offset, usize size) const {
-        if (IsCpuCached()) {
-            detail::InvalidateBufferHandle(m_pHandle, offset, size);
-        }
-    }
+    /// The buffer's CPU mapping
+    GUEST_REPLACE(gfx_buffer_map) void* Map() const;
+    /// The range written by the CPU made visible to the GPU, when the buffer's pool is CPU-cached
+    GUEST_REPLACE(gfx_buffer_flush_cached) void FlushMappedRange(isize offset, usize size) const;
+    /// The CPU's cached copy of the range dropped before it reads what the GPU wrote, when the pool is CPU-cached
+    GUEST_REPLACE(gfx_buffer_invalidate_cached) void InvalidateMappedRange(isize offset, usize size) const;
 
     static void Finalize(void* pNativeBuffer) { GetResourceBackend().BufferFinalize(pNativeBuffer); }
     static u64 GetAddress(const void* pNativeBuffer) { return GetResourceBackend().BufferGetAddress(pNativeBuffer); }

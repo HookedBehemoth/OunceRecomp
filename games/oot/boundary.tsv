@@ -14,12 +14,14 @@ replace	agl_index_mesh_draw	0x809f0900	none	x0,x1,w2,w3	0	agl::record::DrawIndic
 guest_call	agl_memory_pool_bind_context	0x80f6cf10	none	x0,x1	0	hrhost::guest::BindMemoryPool	void(void *, void *)	hrhost/game_functions.h:32
 guest_call	agl_memory_pool_construct	0x80c4bd70	none	x0	0	hrhost::guest::ConstructMemoryPool	void(void *)	hrhost/game_functions.h:30
 guest_call	agl_memory_pool_create	0x80f6c9d0	none	x0,x1,x2,x3,w4	0	hrhost::guest::CreateMemoryPool	void(void *, unsigned long, void *, void *, unsigned int)	hrhost/game_functions.h:31
-guest_call	agl_memory_pool_destruct	0x80b5b7a0	none	x0	0	agl::DestroyGPUMemBlock	void(agl::GPUMemBlockBase &)	libs/include/agl/agl_GPUMemBlock.h:191
+guest_call	agl_memory_pool_destruct	0x80b5b7a0	none	x0	0	agl::DestroyGPUMemBlock	void(agl::GPUMemBlockBase &)	libs/include/agl/agl_GPUMemBlock.h:196
 guest_call	agl_memory_pool_destruct	0x80b5b7a0	none	x0	0	hrhost::guest::DestroyMemoryPool	void(void *)	hrhost/game_functions.h:34
 replace	agl_quad_texture_draw	0x8028ffc0	none	x0,x1,x2	0	agl::record::DrawTexture	void(agl::DrawHolder &, const agl::ShaderProgram &, const agl::record::TextureDraw &)	libs/include/agl/agl_TextureDraw.h:24
 replace	agl_rm_buffer_finalize	0x834c00a0	none	x0,x1,w2	0	agl::RenderManager::FinalizeBuffer	void(void *, int)	libs/include/agl/agl_DrawHolder.h:298
 replace	agl_rm_buffer_initialize	0x834c0050	none	x0,x1,x2,w3	0	agl::RenderManager::InitializeBuffer	void(void *, const void *, int)	libs/include/agl/agl_DrawHolder.h:296
 replace	agl_rm_pool_initialize	0x834c0030	none	x0,x1,x2	0	agl::RenderManager::InitializePool	void(void *, const void *)	libs/include/agl/agl_DrawHolder.h:294
+replace	agl_span_flush	0x80c4e1d0	none	x0,x1	0	agl::GPUMemAddress::FlushCpuCache	void(unsigned long) const	libs/include/agl/agl_GPUMemBlock.h:223
+replace	agl_span_invalidate	0x80c4df00	none	x0,x1	0	agl::GPUMemAddress::InvalidateCpuCache	void(unsigned long) const	libs/include/agl/agl_GPUMemBlock.h:225
 replace	agl_texture_heap_create	0x80f6c580	none	x0,x1	0	agl::TextureDataMgr::InitializeHeap	void(const agl::TextureDataMgrArg &)	libs/include/agl/agl_TextureData.h:381
 replace	agl_vertex_array_buffers_bind	0x809f0a20	none	x0,x1	0	agl::record::BindVertexBuffers	void(const agl::VertexArray &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:138
 guest_call	bake_light_lists	0x801b1a30	x0	x0	0	gsys::GetBakeLightLists	void *(void *)	libs/include/gsys/gsys_GameScene.h:27
@@ -88,11 +90,11 @@ replace	draw_targets_begin	0x809ebaf0	none	x0,x1,x2,w3	0	agl::record::BeginTarge
 replace	draw_texture_handle	0x80104de0	none	x0,w1,w2,x3,x4	0	nn::gfx::CommandBuffer::SetTextureAndSamplerOfGame	void(int, nn::gfx::ShaderStage, const nn::gfx::DescriptorSlot &, const nn::gfx::DescriptorSlot &) const	libs/include/nn/gfx/gfx_CommandBuffer.h:315
 replace	draw_viewport	0x80265350	none	x0,x1	0	agl::record::BeginView	void(const agl::record::ViewTargets &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:134
 replace	draw_viewport_scissor	0x802a46e0	none	x0,x1,x2	0	agl::record::SetViewport	void(const agl::Viewport &, agl::DrawHolder &, const agl::RenderBuffer &)	libs/include/agl/agl_DrawRecord.h:59
-replace	dta_alloc_b	0x80065b10	none	x0,x1,w2	0	agl::DynamicTexture::Place	void(const agl::GPUMemAddress &, unsigned int)	libs/include/agl/agl_DynamicTextureAllocator.h:325
+replace	dta_alloc_b	0x80065b10	none	x0,x1,w2	0	agl::DynamicTexture::Place	void(const agl::GPUMemAddress &, unsigned int)	libs/include/agl/agl_DynamicTextureAllocator.h:327
 guest_call	dta_check_leaks	0x83558ab0	none	x0	0	agl::CheckTextureLeaks	void(void *)	libs/include/agl/agl_GameLayer.h:27
-replace	dta_free	0x802737a0	none	x0,x1	0	agl::DynamicTextureAllocator::Free	void(agl::DynamicTexture &)	libs/include/agl/agl_DynamicTextureAllocator.h:376
+replace	dta_free	0x802737a0	none	x0,x1	0	agl::DynamicTextureAllocator::Free	void(agl::DynamicTexture &)	libs/include/agl/agl_DynamicTextureAllocator.h:378
 guest_call	dta_pool_record_create	0x80c49380	none	x0,w1,w2,w3,w4,x5,w6,x7	0	agl::CreateTexturePoolRecord	void(void *, unsigned int, unsigned int, unsigned int, unsigned int, unsigned long, unsigned int, void *)	libs/include/agl/agl_GameLayer.h:26
-replace	dta_resize_a	0x80064180	none	x0	0	agl::DynamicTexture::ResetSwizzle	void()	libs/include/agl/agl_DynamicTextureAllocator.h:318
+replace	dta_resize_a	0x80064180	none	x0	0	agl::DynamicTexture::ResetSwizzle	void()	libs/include/agl/agl_DynamicTextureAllocator.h:320
 replace	dynres_config_update	0x80825aa0	x0	x0,x1	0	gsys::ResolutionControl::Update	gsys::ResolutionChoice(const gsys::ResolutionFrame &)	libs/include/gsys/gsys_ResolutionControl.h:121
 replace	dynres_fixed_flag	0x831f41d0	none	x0	0	gsys::RestartResolution	void(gsys::RmScene &)	libs/include/gsys/gsys_ResolutionControl.h:160
 replace	dynres_gpu_timestamps	0x8074b190	none	x0,x1	0	agl::lyr::LayerItemCall::InvokeGpuTimesItem	void(agl::lyr::LayerStep &)	libs/include/agl/agl_Layer.h:75
@@ -138,15 +140,20 @@ replace	gfx_bind_polygon_state	0x812bd8e0	none	x0,x1	0	nn::gfx::CommandBuffer::S
 replace	gfx_bind_program	0x812bd9d0	none	x0,x1,w2	0	nn::gfx::CommandBuffer::SetShaderOfGame	void(const nn::gfx::Shader *, unsigned int) const	libs/include/nn/gfx/gfx_CommandBuffer.h:296
 replace	gfx_bind_storage	0x812be080	none	x0,w1,w2,x3,x4	0	nn::gfx::CommandBuffer::SetUnorderedAccessBufferOfGame	void(int, nn::gfx::ShaderStage, const nn::gfx::GpuAddress &, unsigned long) const	libs/include/nn/gfx/gfx_CommandBuffer.h:312
 replace	gfx_blend_state_init	0x80881780	none	x0,x1,x2	0	nn::gfx::InitializeState	void(nn::gfx::BlendState *, const nn::gfx::Device *, const nn::gfx::BlendStateInfo &)	libs/include/nn/gfx/gfx_State.h:22
-replace	gfx_buffer_finalize	0x8093d2e0	none	x0	0	nn::gfx::Buffer::Finalize	void()	libs/include/nn/gfx/gfx_Buffer.h:64
-replace	gfx_buffer_init	0x80905130	none	x0,x1,x2,x3,x4	0	nn::gfx::Buffer::Init	void(const nn::gfx::Device *, const nn::gfx::BufferInfoData &, const nn::gfx::MemoryPool *, long)	libs/include/nn/gfx/gfx_Buffer.h:62
+replace	gfx_buffer_alignment_get	0x812bd260	w0	x0,w1	0	nn::gfx::GetBufferAlignment	unsigned int(const nn::gfx::Device *, unsigned int)	libs/include/nn/gfx/gfx_Buffer.h:26
+replace	gfx_buffer_finalize	0x8093d2e0	none	x0	0	nn::gfx::Buffer::Finalize	void()	libs/include/nn/gfx/gfx_Buffer.h:59
+replace	gfx_buffer_flush_cached	0x800a9510	none	x0,x1,x2	0	nn::gfx::Buffer::FlushMappedRange	void(long, unsigned long) const	libs/include/nn/gfx/gfx_Buffer.h:71
+replace	gfx_buffer_info_alignment_get	0x80f6ab00	w0	x0,x1	0	nn::gfx::Buffer::GetBufferAlignment	unsigned int(const nn::gfx::Device *, const nn::gfx::BufferInfoData &)	libs/include/nn/gfx/gfx_Buffer.h:66
+replace	gfx_buffer_init	0x80905130	none	x0,x1,x2,x3,x4	0	nn::gfx::Buffer::Init	void(const nn::gfx::Device *, const nn::gfx::BufferInfoData &, const nn::gfx::MemoryPool *, long)	libs/include/nn/gfx/gfx_Buffer.h:57
+replace	gfx_buffer_invalidate_cached	0x812bd450	none	x0,x1,x2	0	nn::gfx::Buffer::InvalidateMappedRange	void(long, unsigned long) const	libs/include/nn/gfx/gfx_Buffer.h:73
+replace	gfx_buffer_map	0x800a8df0	x0	x0	0	nn::gfx::Buffer::Map	void *() const	libs/include/nn/gfx/gfx_Buffer.h:69
 replace	gfx_depth_stencil_state_init	0x808815d0	none	x0,x1,x2	0	nn::gfx::InitializeState	void(nn::gfx::DepthStencilState *, const nn::gfx::Device *, const nn::gfx::DepthStencilStateInfo &)	libs/include/nn/gfx/gfx_State.h:20
 replace	gfx_draw_arrays	0x812bd810	none	x0,w1,w2,w3	0	nn::gfx::CommandBuffer::DrawOfGame	void(nn::gfx::PrimitiveTopology, int, int) const	libs/include/nn/gfx/gfx_CommandBuffer.h:319
 replace	gfx_draw_arrays_instanced	0x812bd870	none	x0,w1,w2,w3,w4,w5	0	nn::gfx::CommandBuffer::DrawOfGame	void(nn::gfx::PrimitiveTopology, int, int, int, int) const	libs/include/nn/gfx/gfx_CommandBuffer.h:321
 replace	gfx_immediate_end	0x80bd2690	none	x0,x1,x2,w3	0	agl::DrawHolder::EndImmediate	void(unsigned long *, unsigned long *, bool)	libs/include/agl/agl_DrawHolder.h:378
 guest_call	gfx_immediate_wait	0x83539990	none	x0	0	engine::gfx_immediate_wait	void(void *)	libs/include/engine/engine_Calls.h:155
 replace	gfx_memory_pool_finalize	0x8079cb90	none	x0	0	nn::gfx::MemoryPool::Finalize	void()	libs/include/nn/gfx/gfx_MemoryPool.h:25
-guest_call	gfx_memory_pool_finalize_b	0x80941b20	none	x0	0	agl::FreeGPUMemBlock	void(agl::GPUMemBlockBase &)	libs/include/agl/agl_GPUMemBlock.h:187
+guest_call	gfx_memory_pool_finalize_b	0x80941b20	none	x0	0	agl::FreeGPUMemBlock	void(agl::GPUMemBlockBase &)	libs/include/agl/agl_GPUMemBlock.h:192
 guest_call	gfx_memory_pool_finalize_b	0x80941b20	none	x0	0	hrhost::guest::FinalizeMemoryPool	void(void *)	hrhost/game_functions.h:33
 replace	gfx_query_begin	0x812bdc10	none	x0,w1	0	nn::gfx::CommandBuffer::BeginQuery	void(nn::gfx::QueryTarget) const	libs/include/nn/gfx/gfx_CommandBuffer.h:298
 replace	gfx_query_end	0x812bdc60	none	x0,x1,w2	0	nn::gfx::CommandBuffer::EndQuery	void(const nn::gfx::GpuAddress &, nn::gfx::QueryTarget) const	libs/include/nn/gfx/gfx_CommandBuffer.h:300
@@ -158,8 +165,10 @@ guest_call	gfx_shader_initialize	0x812c42c0	w0	x0,x1,x2	0	nn::gfx::InitializeSha
 guest_call	gfx_texture_initialize	0x80798920	none	x0,x1,x2,x3,x4,w5	0	agl::InitializeGfxTexture	void(nn::gfx::Texture &, void *, const void *, void *, long, unsigned int)	libs/include/agl/agl_TextureData.h:438
 guest_call	gfx_texture_view_initialize	0x80798a20	none	x0,x1,x2	0	agl::InitializeGfxTextureView	void(nn::gfx::TextureView &, void *, const void *)	libs/include/agl/agl_TextureData.h:440
 replace	gfx_write_timestamp	0x812bdcd0	none	x0,x1	0	nn::gfx::CommandBuffer::WriteTimestamp	void(const nn::gfx::GpuAddress &) const	libs/include/nn/gfx/gfx_CommandBuffer.h:302
+replace	gpu_buffer_address_get	0x8002a5f0	none	x0,x1	0	nn::gfx::Buffer::GetGpuAddress	void(nn::gfx::GpuAddress *) const	libs/include/nn/gfx/gfx_Buffer.h:64
 replace	gpu_cull_camera_update	0x80350610	none	x0,x1	0	gsys::GpuCullCamera::Update	void(const gsys::CullCameraEvent &)	libs/include/gsys/gsys_ViewSteps.h:126
 guest_call	gpu_memory_release	0x8093dc50	none	x0	0	agl::ReleaseGpuMemory	void(void *)	libs/include/agl/agl_GameLayer.h:25
+replace	gpu_storage_cpu_flush	0x8093d130	none	x0,x1,x2	0	agl::TextureData::FlushCpuCache	void(unsigned long, unsigned long) const	libs/include/agl/agl_DynamicTextureAllocator.h:278
 replace	gpu_times_update	0x8007a8f0	none	x0	0	gsys::GpuTimes::Update	void()	libs/include/gsys/gsys_DynamicResolution.h:134
 guest_call	grass_cut_owner_event	0x82e39e40	none	x0	0	gsys::FoliageTask::NotifyOwner	void(void *)	libs/include/gsys/gsys_Foliage.h:489
 guest_call	grid_occluder_draw	0x834bd0e0	none	x0,x1,x2,x3	0	gsys::DrawGridOccluder	void(void *, agl::DrawHolder &, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:29
@@ -456,14 +465,14 @@ guest_call	smaa_draw	0x83621ef0	none	x0,x1,w2,x3,x4,x5	0	gsys::SmaaSettings::Dra
 guest_call	smaa_graphics	0x815020a0	none	x0,x1,x2	0	gsys::SmaaNetwork::DrawGraphics	void(void *, const gsys::SmaaGraphicsArguments &)	libs/include/gsys/gsys_Smaa.h:67
 guest_call	snapshot_request_move	0x836ccd80	none	x0,x1	0	gsys::MoveSnapshotRequest	void(void *, void *)	libs/include/gsys/gsys_GameScene.h:34
 guest_call	snapshot_request_repeat	0x836cd3e0	none	x0	0	gsys::RepeatSnapshotRequest	void(void *)	libs/include/gsys/gsys_GameScene.h:33
-name	ssb_alignment_get	0x80365940	w0	x0	0	agl::ShaderStorageBlock::HasStorageAlignment	bool() const	libs/include/agl/agl_DrawContext.h:483
-name	ssb_bind_stage	0x834bc160	w0	x0	0	agl::ShaderStorageBlock::HasStorageBind	bool() const	libs/include/agl/agl_DrawContext.h:484
-name	ssb_flush_for_read	0x834bc090	w0	x0	0	agl::ShaderStorageBlock::HasOwnFlushForRead	bool() const	libs/include/agl/agl_DrawContext.h:486
+name	ssb_alignment_get	0x80365940	w0	x0	0	agl::ShaderStorageBlock::HasStorageAlignment	bool() const	libs/include/agl/agl_DrawContext.h:449
+name	ssb_bind_stage	0x834bc160	w0	x0	0	agl::ShaderStorageBlock::HasStorageBind	bool() const	libs/include/agl/agl_DrawContext.h:450
+name	ssb_flush_for_read	0x834bc090	w0	x0	0	agl::ShaderStorageBlock::HasOwnFlushForRead	bool() const	libs/include/agl/agl_DrawContext.h:452
 replace	static_shadow_bias	0x806ae3a0	none	x0,x1	0	gsys::LocalShadowManager::DrawStaticBiasPerShape	void(const gsys::PassShapeDraw &)	libs/include/gsys/gsys_LocalShadow.h:635
 guest_call	std_cxx_atomic_notify_all	0x85786920	none	x0	0	engine::AtomicNotifyAll	void(const void *)	libs/include/engine/engine_System.h:20
 guest_call	std_libcpp_atomic_monitor	0x85786980	x0	x0	0	engine::AtomicMonitor	unsigned long(const void *)	libs/include/engine/engine_System.h:18
 guest_call	std_libcpp_atomic_wait	0x857869d0	none	x0,x1	0	engine::AtomicWait	void(const void *, unsigned long)	libs/include/engine/engine_System.h:19
-name	storage_block_barrier	0x834bc040	w0	x0	0	agl::ShaderStorageBlock::HasOwnBarrier	bool() const	libs/include/agl/agl_DrawContext.h:485
+name	storage_block_barrier	0x834bc040	w0	x0	0	agl::ShaderStorageBlock::HasOwnBarrier	bool() const	libs/include/agl/agl_DrawContext.h:451
 replace	submit_waiting_and_handle	0x80527e90	none	x0,x1	0	agl::GpuJobs::SubmitWaitingAndHandle	void(void *, const unsigned long *)	libs/include/agl/agl_ComputeList.h:110
 replace	sysbind_system	0x80101ec0	none	x0	0	gsys::BindVfxSystemResources	void(const nn::vfx::CameraBlock &)	libs/include/gsys/gsys_VfxSystemBind.h:9
 replace	system_texture_table_write	0x80667d20	none	x0,w1	0	agl::SystemTextureTable::Write	void(unsigned int)	libs/include/agl/agl_TextureSampling.h:137
@@ -566,8 +575,10 @@ replace	ubo_env_block_write	0x808a3050	none	x0,w1	0	gsys::RmViewRecord::WriteEnv
 replace	ubo_model_scene_view_write	0x80364ee0	none	x0,w1	0	gsys::RmViewRecord::WriteSceneView	void(int)	libs/include/gsys/gsys_Env.h:1634
 replace	ubo_object_bind	0x80296c30	w0	x0,x1,w2,w3	0	agl::record::BindBlock	bool(const agl::UniformBlock &, agl::DrawHolder &, unsigned int, int)	libs/include/agl/agl_DrawRecord.h:34
 replace	ubo_object_bind_uniform	0x8029f590	w0	x0,x1,x2,w3	0	agl::record::BindBlockAt	bool(const agl::UniformBlock &, agl::DrawHolder &, const unsigned int &, int)	libs/include/agl/agl_DrawRecord.h:36
-guest_call	ubo_object_block_alloc_b	0x80522910	none	x0,x1,w2	0	agl::AllocGPUMemBlockOfKind	void(agl::GPUMemBlockBase &, const agl::GPUMemBlockDesc &, int)	libs/include/agl/agl_GPUMemBlock.h:189
+guest_call	ubo_object_block_alloc_b	0x80522910	none	x0,x1,w2	0	agl::AllocGPUMemBlockOfKind	void(agl::GPUMemBlockBase &, const agl::GPUMemBlockDesc &, int)	libs/include/agl/agl_GPUMemBlock.h:194
+replace	ubo_object_flush	0x80c583d0	none	x0,w1	0	agl::UniformBlock::FlushElement	void(int) const	libs/include/agl/agl_DrawContext.h:359
 guest_call	ubo_object_init	0x80c5f080	none	x0,w1,x2	0	agl::UniformBlock::DeclareOfGame	void(unsigned int, sead::Heap *)	libs/include/agl/agl_DrawContext.h:296
+replace	ubo_object_invalidate	0x8351cef0	none	x0,w1	0	agl::UniformBlock::InvalidateElement	void(int) const	libs/include/agl/agl_DrawContext.h:361
 guest_call	ubo_object_pool_alloc	0x805215b0	none	x0,x1,w2,w3	0	agl::UniformBlock::AllocateMemoryOfGame	void(sead::Heap *, int, int)	libs/include/agl/agl_DrawContext.h:298
 replace	ubo_ring_16mb	0x802a8fc0	none	x0,x1,x2	0	agl::UniformRing::Allocate	void(agl::UniformBlock *&, const void *, unsigned long)	libs/include/agl/agl_UniformRing.h:21
 replace	ubo_view_copy_flip	0x80364ac0	none	x0,x1,x2	0	gsys::LocalShadowManager::BeginFrame	void(gsys::RenderPipeline &, const gsys::EnvLightState *)	libs/include/gsys/gsys_LocalShadow.h:601
@@ -906,10 +917,10 @@ virtual	vt_sead_nin_file_device+0xb8	0x84c166c0	w0	x0,x1,x2	0	sead::FileDevice::
 virtual	vt_sead_perspective_projection+0x0	0x84c18c70	x0	x0,x1	0	sead::ProjectionRoot::Cast	void *(const void *) const	libs/include/sead/sead_Projection.h:15
 virtual	vt_sead_root_task+0x0	0x84c16c00	x0	x0,x1	0	sead::TaskBase::Cast	void *(const void *) const	libs/include/sead/sead_Framework.h:25
 virtual	vt_sead_task_base+0x0	0x84c16ca0	x0	x0,x1	0	sead::TaskBase::Cast	void *(const void *) const	libs/include/sead/sead_Framework.h:25
-virtual_is	vt_shader_storage_block+0x10=ssb_flush_for_read	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasOwnFlushForRead	bool() const	libs/include/agl/agl_DrawContext.h:486
-virtual_is	vt_shader_storage_block+0x28=ssb_alignment_get	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasStorageAlignment	bool() const	libs/include/agl/agl_DrawContext.h:483
-virtual_is	vt_shader_storage_block+0x50=ssb_bind_stage	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasStorageBind	bool() const	libs/include/agl/agl_DrawContext.h:484
-virtual_is	vt_shader_storage_block+0x58=storage_block_barrier	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasOwnBarrier	bool() const	libs/include/agl/agl_DrawContext.h:485
+virtual_is	vt_shader_storage_block+0x10=ssb_flush_for_read	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasOwnFlushForRead	bool() const	libs/include/agl/agl_DrawContext.h:452
+virtual_is	vt_shader_storage_block+0x28=ssb_alignment_get	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasStorageAlignment	bool() const	libs/include/agl/agl_DrawContext.h:449
+virtual_is	vt_shader_storage_block+0x50=ssb_bind_stage	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasStorageBind	bool() const	libs/include/agl/agl_DrawContext.h:450
+virtual_is	vt_shader_storage_block+0x58=storage_block_barrier	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasOwnBarrier	bool() const	libs/include/agl/agl_DrawContext.h:451
 virtual_is	vt_shape_item+0x58=draw_occlusion_helper	0x84c2a130	w0	x0	0	gsys::ShapeItemOfModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1323
 virtual	vt_smaa_output_delegate+0x0	0x84baa360	none	x0,x1,x2	0	gsys::SmaaOutput::Draw	void(agl::DrawHolder &, gsys::SmaaInput &)	libs/include/gsys/gsys_Smaa.h:223
 virtual_is	vt_stub_model_a+0x308=model_stub_draw_nothing_a	0x84bab8e0	w0	x0	0	gsys::EmptyStubModelA::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1348

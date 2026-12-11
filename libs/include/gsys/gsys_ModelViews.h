@@ -147,15 +147,7 @@ inline u32 AlignedElementSize(const agl::UniformBlock& block) {
 }
 
 /// Flushes an element of the block's current copy when its memory pool is CPU-cached
-inline void FlushElement(const agl::UniformBlock& block, u32 element) {
-    const u32 stride = AlignedElementSize(block);   // (asked for before the test, as the engine)
-    const agl::detail::MemoryPool* pPool = block.GetMemoryPool();
-    if (pPool == nullptr || !IsCpuCached(*pPool)) return;
-    constexpr u64 FlushMask = 0x3f;
-    const u64 start = block.GetMemoryPoolOffset() + static_cast<u64>(stride) * (block.GetCurrentCopy() * block.GetElementCount() + element);
-    const u64 first = start & ~FlushMask;
-    FlushMappedRange(*pPool, first, ((start + block.GetSize() + FlushMask) & ~FlushMask) - first);
-}
+inline void FlushElement(const agl::UniformBlock& block, u32 element) { block.FlushElement(static_cast<s32>(element)); }
 
 struct QueryBlockHead {
     u8 reserved00[0x08] = {};                       // +0x00: the query's vtable

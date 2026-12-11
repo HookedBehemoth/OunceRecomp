@@ -61,6 +61,11 @@ private:
 
 /// nvnMemoryPoolFlushMappedRange on the pool's mapping (the host's memory is coherent: a no-op unless a test supplies one)
 void FlushMappedRange(MemoryPool* pPool, s64 offset, s64 size);
+/// The CPU's cache of the pool's range written back, to whole cache lines, where the pool is CPU-cached (its NVN flags
+/// asked), as agl's blocks and textures flush a range they wrote
+void FlushCpuCache(MemoryPool* pPool, u64 offset, u64 size);
+/// The same made stale: what the CPU reads next comes from the memory
+void InvalidateCpuCache(MemoryPool* pPool, u64 offset, u64 size);
 /// nvnMemoryPoolInvalidateMappedRange (a no-op as well)
 void InvalidateMappedRange(MemoryPool* pPool, s64 offset, s64 size);
 
@@ -213,6 +218,11 @@ struct GPUMemAddress {
         pBlock = other.pBlock;
         return *this;
     }
+
+    /// The CPU's cache of the size bytes from the place written back, where its pool is CPU-cached
+    GUEST_REPLACE(agl_span_flush) void FlushCpuCache(u64 size) const;
+    /// The same made stale: what the CPU reads next comes from the memory
+    GUEST_REPLACE(agl_span_invalidate) void InvalidateCpuCache(u64 size) const;
 };
 static_assert(sizeof(GPUMemAddress) == 0x20);
 static_assert(NN_OFFSETOF(GPUMemAddress, pPool) == 0x10);

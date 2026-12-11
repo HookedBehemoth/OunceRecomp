@@ -21,7 +21,6 @@ extern "C" const TextureFormatInfo hr_pFormatInfos[];
 namespace {
 
 constexpr u64 kPageSize = 0x1000;
-constexpr u64 kCacheLineMask = 0x3f;
 // The jobs' kind of the copies: one submitted and waited for at once, which may have a queue of its own
 constexpr u8 kCopyJobKind = DrawHolder::Job_WaitedB;
 // The staging pool: the CPU caches it, the GPU copies into or from it
@@ -65,26 +64,6 @@ void SetUpView(NvnTextureView& view, const TexelRegion& region) {
 
 const void* GetNvnTexture(const TextureData& texture) {
     return GetRenderManager().GetTexture(texture.textureId).pNvnTexture;
-}
-
-// The CPU's cache of the memory's first size bytes written back, where its pool is CPU-cached (f_80c4e1d0)
-void FlushCpuCache(const GPUMemAddress& memory, u64 size) {
-    if (memory.pPool == nullptr) return;
-    void* pPool = memory.pPool->GetNvnMemoryPool();
-    if ((nn::gfx::MemoryPool::GetFlags(pPool) & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
-    const u64 first = memory.offset & ~kCacheLineMask;
-    nn::gfx::MemoryPool::FlushMappedRange(pPool, static_cast<s64>(first),
-                                          ((size + memory.offset + kCacheLineMask) & ~kCacheLineMask) - first);
-}
-
-// The same made stale: what the CPU reads next comes from the memory (agl_span_invalidate)
-void InvalidateCpuCache(const GPUMemAddress& memory, u64 size) {
-    if (memory.pPool == nullptr) return;
-    void* pPool = memory.pPool->GetNvnMemoryPool();
-    if ((nn::gfx::MemoryPool::GetFlags(pPool) & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
-    const u64 first = memory.offset & ~kCacheLineMask;
-    nn::gfx::MemoryPool::InvalidateMappedRange(pPool, static_cast<s64>(first),
-                                               ((size + memory.offset + kCacheLineMask) & ~kCacheLineMask) - first);
 }
 
 // A buffer of its own for one copy: a pool over scratch memory, the buffer over all of it
@@ -181,7 +160,7 @@ void ReadTexels(void* pOut, const TextureData& texture, const TexelRegion& regio
         nn::gfx::Texture::ReadTexels(GetNvnTexture(texture), view.data, &copyRegion, pOut);
         return;
     }
-    if (path == TexelPath_CopyCoherent) FlushCpuCache(texture.memory, texture.shape.size);
+    if (path == TexelPath_CopyCoherent) texture.memory.FlushCpuCache(texture.shape.size);
 
     const s64 size = CalcTexelBytes(region.width, region.height, region.depth, static_cast<u32>(texture.format));
     NvnTextureView view;
@@ -227,7 +206,7 @@ void WriteTexels(const TextureData& texture, const TexelRegion& region, const vo
         EndCopyList(holder, pCopyList);
     }
     staging.Release();
-    if (path == TexelPath_CopyCoherent) InvalidateCpuCache(texture.memory, texture.shape.size);
+    if (path == TexelPath_CopyCoherent) texture.memory.InvalidateCpuCache(texture.shape.size);
 }
 
 }  // namespace agl

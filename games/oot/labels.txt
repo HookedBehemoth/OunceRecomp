@@ -24,7 +24,7 @@
 8002a580 ubo_alignment_get                # games/oot/patches/cull_lists.c: agl::UniformBlock's vtable +0x28: returns 0x100
 8002a590 vfx_handle_eset                  # docs/graphics/injection.md "The effect system at the seam": the eset handle to E; 76 call sites
 8002a5a0 shape_model_skeleton_palette_write # hr/port/block/skeleton_palette_block.h: (ShapeModel = unit + 0xd8, copy) tail call of ubo_shape_block_write 0x81500200 with the model's skeleton [x0+0x20]
-8002a5f0 gpu_buffer_address_get          # hr/port/render/cull_cpu_shapes.h index_buffer_address: (wrapper, out) out = {nvnBufferGetAddress([wrapper+8]), 0}
+8002a5f0 gpu_buffer_address_get           # libs/src/gfx/gfx_Memory.cpp (nn::gfx::Buffer::GetGpuAddress): (buffer, out) out = {nvnBufferGetAddress([buffer+8]), 0}
 8002b0a0 math_vec3_normalize              # hr/port/shadow/local_shadow_sources.cpp normalise_8002b0a0: v / |v| in place (x² first); 0 when |v| <= 9.09e-14 (b.ls); an infinite |v| rescaled by 3.13e-20 first; returns |v| (the rescaled one × 3.2e19)
 8002ceb0 vfx_emitter_buffer_bind_slots    # hr/port/vfx/emitter_buffers.cpp: an emitter buffer's slot pair by kind (4 storage, 3 uniform)
 8002cf90 vfx_emitter_buffer_bind_storage  # hr/port/vfx/emitter_buffers.cpp: storage bind of an emitter buffer's copy (copy > 0, else 0)
@@ -140,9 +140,9 @@
 800a8780 shape_item_pass_word             # hr/port/ccs_shapes.h: shape item vfunc +0x60 default (item, k) = w[[item+0x68] + 0x40k + 0x38]; cull_cpu_shapes' record sort-key pass word (k 0/3 main, 2 second, 8 shadow, 9 third)
 800a87a0 shape_unit_seed_write            # hr/port/shape_block.h: (s0, unit) c4 +0x34 (member 2) = s0 in every shape's next copy; s0 the RNG (f_80516bf0) or the placement hash * 2^-32
 800a8ae0 shape_user_param_write           # libs/src/gsys/gsys_ModelList.cpp WriteShapeUserParam: STOPGAP(probe-slot-owner): (unit, k, float4): member 0xe + k*16 (k < 8) of the shape uniform block (I: c4 +0x80 + 16k)
-800a8df0 gfx_buffer_map                   # hr/port/material_block.h: nvnBufferMap of the buffer record's +8
+800a8df0 gfx_buffer_map                   # libs/src/gfx/gfx_Memory.cpp (nn::gfx::Buffer::Map): nvnBufferMap of the buffer record's +8
 800a8e20 model_list_bounds_write          # libs/src/gsys/gsys_ModelList.cpp WriteModelListBounds: (_, list, box, vec3) shape block rows 2, 3, 4
-800a9510 gfx_buffer_flush_cached          # hr/port/material_block.h: nvnBufferFlushMappedRange(+8, x1, x2) when b+1 bit 1
+800a9510 gfx_buffer_flush_cached          # libs/src/gfx/gfx_Memory.cpp (nn::gfx::Buffer::FlushMappedRange): nvnBufferFlushMappedRange(+8, x1, x2) when b+1 bit 1
 800a9540 shape_block_lod_seed_write       # docs/graphics/blocks-camera.md "Other shape and material words": per item model, c4 member 2 (+0x34) = (float)[[m+0x18]+8] * 2^-32; reads the byml GameModelController_LodStartDistCoef (default 1)
 800ac0c0 event_listener_default          # hr/port/render/cull_cpu_shapes.h: the model event listener's default function (event kind 1 path first) # ?
 800ac970 model_unit_spheres_prepare     # libs/src/gsys/gsys_ModelList.cpp PrepareModelPoint: model_shape_spheres_update inlined behind its checks
@@ -1158,7 +1158,7 @@
 8093aea0 layer_capture_begin              # libs/include/agl/agl_GameLayer.h: agl::BeginLayerCapture, which libs calls (its GUEST_CALL); the game's own
 8093b0d0 sky_lut_textures_create          # hr/sky.h, sky.cpp: the sky LUT set's textures through nvnTextureBuilder (no packaged layout: the driver's automatic block-linear layout, runtime/nvn_layout.c)
 8093b8b0 texture_sampler_init             # libs/include/agl/agl_TextureSampling.h TextureSamplerData::Initialize: (sampler, texture) first state, then shows the texture
-8093d130 gpu_storage_cpu_flush            # games/oot/patches/tex_cpu.c: (obj, off, size): nvnMemoryPoolFlushMappedRange of a CPU_CACHED pool's range after a CPU write into a texture's or buffer's storage
+8093d130 gpu_storage_cpu_flush            # libs/src/agl/agl_TextureRegistry.cpp (agl::TextureData::FlushCpuCache): (texture, off, size): FlushMappedRange of the range of its memory, and agl_span_flush of its second memory, where CPU_CACHED
 8093d2e0 gfx_buffer_finalize               # libs nn::gfx::Buffer::Finalize (replaced)
 8093dc50 gpu_memory_release               # libs/include/agl/agl_GameLayer.h: agl::ReleaseGpuMemory, which libs calls (its GUEST_CALL); the game's own
 8093e7c0 tera_unit_textures_init          # games/oot/patches/tex_cpu.c: 1x1 format 0x25 textures by dta_alloc_b, cleared with memset at 0x8093ea3c # ?
@@ -1363,8 +1363,9 @@
 80c4cad0 agl_driver_mgr_dl                # work/assets/native/engine-layers.md: agl::driver::GraphicsDriverMgr TemporaryDL / CopyDL / Condition
 80c4d6e0 agl_ssb_set_storage              # docs/direct/pool-users.md: an agl buffer (NVN buffer at +0x50) over a block span, as DKB's agl_ssb_set_storage
 80c4da80 agl_dynamic_block_alloc_c        # work/assets/native/engine-layers.md: (same group)
-80c4df00 agl_span_invalidate              # docs/direct/pool-users.md: InvalidateMappedRange over a block span when its pool is CPU-cached
+80c4df00 agl_span_invalidate              # libs/src/agl/agl_MappedRange.cpp (agl::GPUMemAddress::InvalidateCpuCache): (place, size) InvalidateMappedRange over the place's span when its pool is CPU-cached
 80c4df80 list_end_commands                 # replaced by libs' agl::lyr::LayerList::EndRecordedCommands (GUEST_REPLACE)
+80c4e1d0 agl_span_flush                   # libs/src/agl/agl_MappedRange.cpp (agl::GPUMemAddress::FlushCpuCache): (place, size) FlushMappedRange over the place's span, to whole cache lines, when its pool is CPU-cached
 80c4e250 storage_block_create             # docs/graphics/light-probes.md "Open questions": the bake-records manager (0x130, vtable 0x84c7d550) init: +0x120 R, +0x124 R*S, +0x128 S, +0x12c K (<3); a buffer of R*S*K+1 32-byte records (gsys_user2), zeroed; S slots of 0x78 (+0x70 i, +0x30/+0x60 = f_80c4e570(i, 0/1))
 80c4e570 bake_records_first_index         # docs/graphics/light-probes.md "Open questions": the manager's vtable +0x48 (ptr 0x84c7d5a8): [x0+0x118]*a1 + [x0+0x11c]*a2 + 1, the first record of slot a1, data element a2 (x0 = the manager + 8, so R and R*S # ?)
 80c4e590 bake_records_register            # docs/graphics/light-probes.md "Open questions": the bake-records manager's vtable +0x10: checks a bkres's counts, takes the first free slot (+0x68 == 0), requests its textures (f_80c4ee30), writes element 0 (sub +8) and 1 (sub +0x38) records; returns the slot
@@ -1387,7 +1388,7 @@
 80c57410 ubo_context_layout_init          # docs/graphics/blocks-camera.md: gsys_context's member list: ubo_object_init(26) and 26 ubo_object_add_member calls, ending at 0x34f0 (13,552)
 80c576b0 cull_gather_lists_create         # games/oot/patches/pools.c: object b's "GatherLeaf", "GatherUndergrowth", "GatherTurf" lists (ubo blocks 0x1e000 and 0x2000) the GPU appends to and actor_records_read_a reads and zeroes
 80c57cd0 cull_list_leaf_create           # hr/foliage.cpp: culling object a's leaf instance list (+0x38, SsboMeshPlacement_Leaf): [list+0x30] = 0x37000 (the value cull_gpu_lists_reset sets member 10 to), members 5 x (mesh record, count) then counts and arrays
-80c583d0 ubo_object_flush                 # docs/direct/pool-users.md: flushes one frame of a ubo object (FlushMappedRange when the pool is CPU-cached)
+80c583d0 ubo_object_flush                 # libs/src/agl/agl_UniformBlock.cpp (agl::UniformBlock::FlushElement): flushes one element (w1) of a ubo object's current copy (FlushMappedRange when the pool is CPU-cached)
 80c587e0 cull_list_flower_create         # hr/foliage.cpp: culling object a's flower instance list (+0x8, FoliageSsboFlower): one (mesh record, count) then 0x5000 0x30-byte instances
 80c58a80 cull_gpu_object_a_create         # games/oot/patches/pools.c: a GPU culling object's pools by ubo_object_pool_alloc: lists, instance buffers, indirect arguments (30 MB, 8.6 MB x2, ...), its result lists by f_80c612a0
 80c58d70 view_frustum_cluster_data_clear   # (obj, ClusterData block): memset of the first X*Y*Z*types*2 words of its current copy, flush; once at setup (job_list_build_b 0x80c7df08 from model_scene_create)
@@ -1567,6 +1568,7 @@
 80f69040 sead_device_queue_pools          # work/assets/native/engine-layers.md, games/oot/patches/pools.c: the queue, the display's buffers, the events' pool (0x12, 4 KB), the command memory (0x12) with 32-byte mapped buffers at its end, the shader scratch memory (0x21)
 80f69970 window_interval                   # replaced by libs' agl::BlitWindow::SetPresentInterval (GUEST_REPLACE)
 80f6a7e0 memory_pool_allocator_heap_init  # games/oot/patches/pools.c survey: "MemoryPoolAllocatorMgrHeap": a gfx_memory_pool_init pool (0xa2, 8 MB) under a NumberLineAllocator
+80f6ab00 gfx_buffer_info_alignment_get    # libs/src/gfx/gfx_Memory.cpp (nn::gfx::Buffer::GetBufferAlignment): (device, BufferInfo) gfx_buffer_alignment_get of the info's GPU access flags (+4)
 80f6b850 gsys_vfx_system_ctor             # libs/include/nn/vfx/vfx_System.h: the game's vfx System (0x22e0 bytes, from gsys_vfx_mgr_init): memset of the first 0xeb0 bytes, base ctor f_80f6beb0, vtable 0x84c1fd38 at +0; then System::Initialize is f_81236160
 80f6c580 agl_texture_heap_create          # docs/direct/texture-streaming.md: the one caller that makes the texture heap (pool 127)
 80f6c940 texres_dict_init                 # docs/direct/texture-streaming.md: free dictionary nodes
@@ -1745,7 +1747,8 @@
 812bcfd0 vfx_ring_buffer_flush_thunk      # hr/port/vfx/gfx_bind.cpp: b vfx_ring_buffer_flush
 812bd190 gfx_res_shader_file_rescast      # libs/src/gfx/gfx_Shader.cpp: nn::gfx ResShaderFile::ResCast (relocates the file if not yet)
 812bd1d0 gfx_sampler_info_default         # hr/renderer.cpp: writes the default sampler info: 02 02 02 00 00 01 2a, lod -1000..1000, +0x10 = 0
-812bd450 gfx_buffer_invalidate_cached     # hr/port/block/shape_weights.h: nvnBufferInvalidateMappedRange(+8, x1, x2) when b+1 bit 1
+812bd260 gfx_buffer_alignment_get         # libs/src/gfx/gfx_Memory.cpp (nn::gfx::GetBufferAlignment): (device, GPU access flags) the largest alignment of the uses, nvnDeviceGetInteger for each use that the device sets
+812bd450 gfx_buffer_invalidate_cached     # libs/src/gfx/gfx_Memory.cpp (nn::gfx::Buffer::InvalidateMappedRange): nvnBufferInvalidateMappedRange(+8, x1, x2) when b+1 bit 1
 812bd720 vfx_noise_list_begin             # runtime/render_lists.c: begins the command buffer of vfx_curl_noise_staging's one-shot upload (its only caller), which submits and finishes it
 812bd7f0 vfx_dispatch_compute             # hr/port/vfx/compute.cpp: nvnCommandBufferDispatchCompute on [cmd+0xd0]
 812bd810 gfx_draw_arrays                  # libs/src/gfx/gfx_CommandBuffer.cpp: nn::gfx Draw(cmd, primitive, count, first): nvnCommandBufferDrawArrays
@@ -2326,7 +2329,7 @@
 83518ac0 ndsr_stage_pass_scaled           # games/oot/patches/ndsr.c: the same when the entry's scale is not 1.0 (patched as ndsr_stage_pass)
 83519420 sky_bake_on_demand               # docs/graphics/sky.md: an on-demand sky bake (6 target set-ups by f_802a41f0); not seen in the captures # ?
 8351c280 sys_abort_budget                 # games/oot/patches/oot_probes.c: aborts below zero budget
-8351cef0 ubo_object_invalidate            # docs/graphics/injection.md "GPU results the CPU reads": nvnMemoryPoolInvalidateMappedRange of one element (w1) of a ubo object's current copy, when its pool is CPU_CACHED; callers depth_grid_result_read, f_806dc370, f_807ce630, f_8353f4c0, f_83572370
+8351cef0 ubo_object_invalidate            # libs/src/agl/agl_UniformBlock.cpp (agl::UniformBlock::InvalidateElement): nvnMemoryPoolInvalidateMappedRange of one element (w1) of a ubo object's current copy, when its pool is CPU_CACHED
 8351d360 reduced_depth_draw  # named by its place in libs (gsys_Layer3DEffects.cpp)
 8351dd30 shadow_reduced_release           # libs/include/agl/agl_GameLayer.h: agl::ReleaseReducedShadow, which libs calls (its GUEST_CALL); the game's own
 8351dda0 shadow_reduced_allocate          # libs/include/agl/agl_GameLayer.h: agl::AllocateReducedShadow, which libs calls (its GUEST_CALL); the game's own

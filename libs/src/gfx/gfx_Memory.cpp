@@ -68,6 +68,22 @@ void Buffer::Finalize() {
 
 u64 Buffer::GetGpuAddress() const { return GetResourceBackend().BufferGetAddress(m_pHandle); }
 
+void Buffer::GetGpuAddress(GpuAddress* pOut) const { *pOut = GpuAddress(GetResourceBackend().BufferGetAddress(m_pHandle), 0); }
+
+u32 Buffer::GetBufferAlignment(const Device* pDevice, const BufferInfoData& info) {
+    return nn::gfx::GetBufferAlignment(pDevice, info.gpuAccessFlags);
+}
+
+void* Buffer::Map() const { return GetResourceBackend().BufferMap(m_pHandle); }
+
+void Buffer::FlushMappedRange(isize offset, usize size) const {
+    if (IsCpuCached()) GetResourceBackend().BufferFlushMappedRange(m_pHandle, offset, size);
+}
+
+void Buffer::InvalidateMappedRange(isize offset, usize size) const {
+    if (IsCpuCached()) GetResourceBackend().BufferInvalidateMappedRange(m_pHandle, offset, size);
+}
+
 void MemoryPool::Init(const Device* pDevice, const MemoryPoolInfoData& info) {
     constexpr u32 NotNvnFlag = 0x10000;
     m_pHandle = m_Pool;

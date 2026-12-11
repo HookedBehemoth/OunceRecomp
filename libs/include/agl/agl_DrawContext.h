@@ -355,39 +355,13 @@ public:
         u8* pBase = pPool != nullptr ? static_cast<u8*>(pPool->GetCpuAddress()) : nullptr;
         return pBase != nullptr ? pBase + GetElementOffset(copy, element) : nullptr;
     }
-    /// Flushes the current copy's first element when its memory pool is CPU-cached
-    void FlushCurrentCopy() const {
-        detail::MemoryPool* pPool = m_pMemoryPool;
-        if (pPool == nullptr || (pPool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
-        const u64 first = GetCurrentCacheLines();
-        detail::FlushMappedRange(pPool, static_cast<s64>(first), static_cast<s64>(GetCurrentCacheLinesEnd() - first));
-    }
-    /// The same for an element of the current copy
-    void FlushElement(u32 element) const {
-        detail::MemoryPool* pPool = m_pMemoryPool;
-        if (pPool == nullptr || (pPool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
-        const u64 offset = GetElementOffset(GetCurrentCopy(), static_cast<s32>(element));
-        const u64 first = offset & ~CacheLineMask;
-        const u64 end = (offset + m_Size + CacheLineMask) & ~CacheLineMask;
-        detail::FlushMappedRange(pPool, static_cast<s64>(first), static_cast<s64>(end - first));
-    }
-    /// Drops the CPU cache's lines of the current copy's first element when its memory pool is CPU-cached
-    void InvalidateCurrentCopy() const {
-        detail::MemoryPool* pPool = m_pMemoryPool;
-        if (pPool == nullptr || (pPool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
-        const u64 first = GetCurrentCacheLines();
-        detail::InvalidateMappedRange(pPool, static_cast<s64>(first),
-                                      static_cast<s64>(GetCurrentCacheLinesEnd() - first));
-    }
-    /// The same for an element of the current copy
-    void InvalidateElement(u32 element) const {
-        detail::MemoryPool* pPool = m_pMemoryPool;
-        if (pPool == nullptr || (pPool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
-        const u64 offset = GetElementOffset(GetCurrentCopy(), static_cast<s32>(element));
-        const u64 first = offset & ~CacheLineMask;
-        const u64 end = (offset + m_Size + CacheLineMask) & ~CacheLineMask;
-        detail::InvalidateMappedRange(pPool, static_cast<s64>(first), static_cast<s64>(end - first));
-    }
+    /// Flushes an element of the current copy when its memory pool is CPU-cached
+    GUEST_REPLACE(ubo_object_flush) void FlushElement(s32 element) const;
+    /// Drops the CPU cache's lines of an element of the current copy when its memory pool is CPU-cached
+    GUEST_REPLACE(ubo_object_invalidate) void InvalidateElement(s32 element) const;
+    /// The same for the current copy's first element
+    void FlushCurrentCopy() const { FlushElement(0); }
+    void InvalidateCurrentCopy() const { InvalidateElement(0); }
     /// The copy after the current one, round the ring
     u32 GetNextCopy() const {
         const u32 next = GetCurrentCopy() + 1;
@@ -421,14 +395,6 @@ public:
         const u32 member = padded & (0u - AskAlignment());
         const u32 index = static_cast<u32>(m_ElementCount) * static_cast<u32>(m_Copies >> kCurrentCopyShift);
         return static_cast<u64>(index) * static_cast<u64>(member) + m_BaseAddress;
-    }
-
-private:
-    /// The current copy's first element in the memory pool, to whole cache lines
-    static constexpr u64 CacheLineMask = 0x3f;
-    u64 GetCurrentCacheLines() const { return GetElementOffset(GetCurrentCopy(), 0) & ~CacheLineMask; }
-    u64 GetCurrentCacheLinesEnd() const {
-        return (GetElementOffset(GetCurrentCopy(), 0) + m_Size + CacheLineMask) & ~CacheLineMask;
     }
 
 protected:
