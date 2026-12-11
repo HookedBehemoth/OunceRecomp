@@ -140,13 +140,14 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 # unified draw list's ENABLE_GRASS_CUT variant, SsboGrassCut read back), and Plnt_Foliage_Break_00 places its particles
 # on the gathered cut leaves. The turf around it cannot be cut (no EnableGrassCut in the game's data), so a swing on bare
 # field turf cuts nothing. The scenario asserts the break was made and drawn, then teleports Link to hyrule_field's
-# spot on the bridge: the pictures are compared there (the wheat at the cut differs from run to run). It ends about
-# present 2150; alone, as hyrule_field
+# spot on the bridge: the pictures are compared there (the wheat at the cut differs from run to run), from 1680:
+# its last ZL is about present 1340 (1490 after a slower load) and the camera settles about 150 presents later. The
+# scenario ends about present 2200; alone, as hyrule_field
 [tests.hyrule_field_grass_cut]
 alone = true
 seconds = 50
-smoke_skip = 1560
-smoke_last = 2040
+smoke_skip = 1680
+smoke_last = 2160
 smoke_window = 240
 scenario = "hyrule_field_grass_cut.txt"
 saves = "{golden}/../sword_slash/user"
