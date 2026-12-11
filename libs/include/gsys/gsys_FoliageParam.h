@@ -8,7 +8,11 @@
 namespace gsys {
 
 // A reflected array: its own elements after the `$parent` array's
-struct FoliageParamArray {
+// (its classes are not known: nothing checks the slot)
+struct GUEST_CLASS() FoliageParamArray {
+    /// Its own element (the first one for an index past the end) (+0x78)
+    GUEST_VIRTUAL(0x78) const void* GetOwnElement(s32 index) const;
+
     const void* pVtable = nullptr;               // +0x00
     u8 unk08[8] = {};
     const FoliageParamArray* pParent = nullptr;  // +0x10
@@ -23,8 +27,6 @@ static_assert(NN_OFFSETOF(FoliageParamArray, pParent) == 0x10);
 static_assert(NN_OFFSETOF(FoliageParamArray, ownCount) == 0x24);
 static_assert(sizeof(FoliageParamArray) == 0x28);
 
-// The array's own element (its virtual +0x78; the first one for an index past the end): the engine's
-const void* GetOwnArrayElement(const FoliageParamArray& array, s32 index);
 
 struct FoliageNameArray : FoliageParamArray {
     const char* At(s32 index) const { return *static_cast<const char* const*>(GetElement(index)); }

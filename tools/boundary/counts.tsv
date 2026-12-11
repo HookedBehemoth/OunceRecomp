@@ -26,7 +26,7 @@ guest_call	agl	36
 guest_call	engine	17
 guest_call	game	4
 guest_call	gfx	6
-guest_call	gsys	89
+guest_call	gsys	90
 guest_call	hrhost	14
 guest_call	sead	8
 guest_call	tera	4
@@ -39,7 +39,7 @@ hook	tera	1
 hr_host_entry	hr_host	17
 hr_host_import	hr_host	21
 hr_p_use	agl	58
-hr_p_use	gsys	150
+hr_p_use	gsys	151
 hr_p_use	hrhost	1
 hr_p_use	tera	5
 hrhost_cast	hrhost	20
@@ -56,7 +56,7 @@ replace	agl	178
 replace	engine	105
 replace	game	5
 replace	gfx	26
-replace	gsys	99
+replace	gsys	100
 replace	hrhost	4
 replace	sead	9
 replace	tera	8
@@ -73,7 +73,7 @@ virtual	vfx	7
 virtual_is	agl	11
 virtual_is	engine	9
 virtual_is	gsys	18
-virtual_unchecked	gsys	9
+virtual_unchecked	gsys	10
 weak	agl	13
 weak	engine	144
 weak	game	10

@@ -3,12 +3,26 @@
 // vegetation_shoot_param_register, vegetation_tex_record_pack,
 // vegetation_tex_param_block_pack, f_80caf250)
 #include "gsys/gsys_FoliageParam.h"
+#include "engine/engine_Calls.h"
+#include "gsys/gsys_Env.h"
+#include "gsys/gsys_WorldMgr.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Hash.h"
 
 namespace gsys {
+
+const agl::utl::ParameterTypeId FoliageResModColor::TypeId{&FoliageResModColor::TypeId};
+const agl::utl::ParameterTypeId FoliageResShapeParamEx::TypeId{&FoliageResShapeParamEx::TypeId};
+const agl::utl::ParameterTypeId FoliageResShootBranch::TypeId{&FoliageResShootBranch::TypeId};
+const agl::utl::ParameterTypeId FoliageResShootLeaf::TypeId{&FoliageResShootLeaf::TypeId};
+const agl::utl::ParameterTypeId FoliageResDefaultLeaf::TypeId{&FoliageResDefaultLeaf::TypeId};
+const agl::utl::ParameterTypeId FoliageResFlower::TypeId{&FoliageResFlower::TypeId};
+const agl::utl::ParameterTypeId FoliageResTexture::TypeId{&FoliageResTexture::TypeId};
+const agl::utl::ParameterTypeId FoliageResTexSet::TypeId{&FoliageResTexSet::TypeId};
+const agl::utl::ParameterTypeId FoliageResTexArray::TypeId{&FoliageResTexArray::TypeId};
 
 namespace {
 
@@ -23,15 +37,26 @@ const V& Get(const T& object, V T::*pValue, u8 T::*pOwn) {
     return agl::utl::GetInheritedValue(&object, pValue, pOwn, T::TypeId);
 }
 
-// A handle kept alive while its resource is read
+// The handle is the engine's referenced parameter resource, as the stage's is (its name at +0x38, the resource at
+// +0x150, the count at +0x164): released the same way, its name read the same way
+template <typename T>
+GameBancParamResource* AsParamResource(FoliageResHandle<T>* pHandle) {
+    static_assert(NN_OFFSETOF(FoliageResHandle<T>, pResource) == NN_OFFSETOF(GameBancParamResource, pParam));
+    static_assert(NN_OFFSETOF(FoliageResHandle<T>, refCount) == NN_OFFSETOF(GameBancParamResource, refCount));
+    return reinterpret_cast<GameBancParamResource*>(pHandle);
+}
+
+// A handle kept alive while its resource is read; the last reference queues the resource's release
 template <typename T>
 class ResourceRef {
 public:
     explicit ResourceRef(FoliageResHandle<T>* pHandle) : m_pHandle(pHandle) {
-        if (m_pHandle != nullptr) __atomic_fetch_add(&m_pHandle->refCount, 1u, __ATOMIC_RELAXED);
+        if (m_pHandle != nullptr) nn::os::AtomicRef<u32>(m_pHandle->refCount).fetch_add(1);
     }
     ~ResourceRef() {
-        if (m_pHandle != nullptr) __atomic_fetch_sub(&m_pHandle->refCount, 1u, __ATOMIC_RELEASE);
+        if (m_pHandle != nullptr) {
+            ReleaseStageResource(AsParamResource(m_pHandle), static_cast<ResourceReleaseQueue*>(hr_pReleaseQueue));
+        }
     }
     ResourceRef(const ResourceRef&) = delete;
     ResourceRef& operator=(const ResourceRef&) = delete;
@@ -309,7 +334,7 @@ const void* FoliageParamArray::GetElement(s32 index) const {
         if (index < parentCount) return pParent->GetElement(index);
         index -= parentCount;
     }
-    return GetOwnArrayElement(*this, index);
+    return GetOwnElement(index);
 }
 
 const FoliageResTexture& FoliageTexSetList::At(s32 index) const {
@@ -321,12 +346,15 @@ const FoliageResTexture& FoliageTexSetList::At(s32 index) const {
     return *ppTextures[index];
 }
 
-s32 FoliageTexTable::FindId(const char* pName) const {
-    if (pName[0] == '\0') return 0;
+const FoliageParamIdSlot* FoliageTexTable::Find(const char* pName) const {
+    if (pName[0] == '\0') return nullptr;
     char stem[0x100];
     ExtractFoliageParamPathStem(pName, stem, sizeof(stem));
-    const u32 hash = nn::util::CalculateMurmur3Hash32(stem, 0u);
-    const FoliageParamIdSlot* pSlot = ids.FindSlot(hash);
+    return ids.FindSlot(nn::util::CalculateMurmur3Hash32(stem, 0u));
+}
+
+s32 FoliageTexTable::FindId(const char* pName) const {
+    const FoliageParamIdSlot* pSlot = Find(pName);
     return pSlot != nullptr ? static_cast<s32>(pSlot->value) : 0;
 }
 
@@ -346,18 +374,27 @@ void PackFoliageTexRecord(const FoliageTexTable& table, u32 index, FoliageTexRec
     for (s32 i = 0; i < 3; i++) pOut->unk30[i] = PackPoint(points38.At(i));
 }
 
-void VegetationManager::UpdateShootBranchParams() {
+void VegetationManager::UpdateShootBranchParams(u32 flags) {
     using Branch = FoliageResShootBranch;
     using Leaf = FoliageResShootLeaf;
+    // Flag 0: the name of a branch that misses its node tree, leaf or texture is read (and not used)
+    const bool readsNames = (flags & 1) != 0;
+    const auto readName = [](FoliageResHandle<Branch>* pHandle) {
+        ResourceNameBuffer name;
+        GetResourceName(*AsParamResource(pHandle), name);
+    };
     for (u32 i = 0; i < nn::util::Min(shootBranches.ids.used, ParamCountMax); i++) {
-        const ResourceRef<Branch> ref(GetHandle(shootBranches, static_cast<s32>(i)));
+        FoliageResHandle<Branch>* const pHandle = GetHandle(shootBranches, static_cast<s32>(i));
+        const ResourceRef<Branch> ref(pHandle);
         if (ref.Get() == nullptr) continue;
         const Branch& branch = *ref.Get();
         const ResourceRef<FoliageResShapeParamEx> shape(FindShapeParam(branchShapeParams, shootBranches, i));
 
-        const s32 nodeTree =
-            branchNodeTrees.ids.LookupByPath(Get(branch, &Branch::resNodeTree, &Branch::ownResNodeTree));
+        const char* pNodeTree = Get(branch, &Branch::resNodeTree, &Branch::ownResNodeTree);
+        if (pNodeTree[0] == '\0' && readsNames) readName(pHandle);
+        const s32 nodeTree = branchNodeTrees.ids.LookupByPath(pNodeTree);
         const FoliageNameArray& leafNames = Get(branch, &Branch::shootLeafList, &Branch::ownShootLeafList);
+        if (leafNames.GetCount() < 1 && readsNames) readName(pHandle);
         const s32 leafId =
             leafNames.GetCount() >= 1 ? nn::util::Max(shootLeaves.ids.LookupByPath(leafNames.At(0)), 0) : 0;
         const ResourceRef<Leaf> leaf(GetHandle(shootLeaves, leafId));
@@ -365,8 +402,14 @@ void VegetationManager::UpdateShootBranchParams() {
         FoliageShootBranchRecord& record = GetMemberArray<FoliageShootBranchRecord>(shootBranchParam, 0)[i];
         record.nodeTree = static_cast<u16>(nn::util::Max(nodeTree, 0));
         record.shootLeaf = static_cast<u16>(leafId);
-        record.boneTexture =
-            static_cast<u8>(shootTextures.FindId(Get(branch, &Branch::boneTexName, &Branch::ownBoneTexName)));
+        const FoliageParamIdSlot* pBoneTexture;
+        {
+            const ResourceRef<Branch> texRef(pHandle);
+            pBoneTexture = shootTextures.Find(Get(branch, &Branch::boneTexName, &Branch::ownBoneTexName));
+            // (the game also formats a message naming the missing texture into a local string, which it drops)
+            if (pBoneTexture == nullptr && readsNames) readName(pHandle);
+        }
+        record.boneTexture = static_cast<u8>(pBoneTexture != nullptr ? pBoneTexture->value : 0);
 
         const auto flag = [&](u8 Branch::*pValue, u8 Branch::*pOwn, u32 bit) {
             return static_cast<u8>(Get(branch, pValue, pOwn) << bit);

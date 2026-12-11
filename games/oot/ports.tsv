@@ -766,6 +766,8 @@ address	label	how	symbol	file
 80c7b180	resource_pack_load	citation+replace	engine::res::LoadPackResource	libs/include/engine/engine_Resource.h
 80c97390	-	citation	gsys::VolumeRenderer::OnParticleInit	libs/src/gsys/gsys_VfxVolumeRenderer.cpp
 80c973c0	-	citation	gsys::RadialBlurRenderer::OnParticleInit	libs/src/gsys/gsys_VfxMeshRenderer.cpp
+80cabe50	vegetation_shootbranch_params	replace	gsys::VegetationManager::UpdateShootBranchParams	libs/include/gsys/gsys_Foliage.h
+80cb21f0	-	citation	gsys::FoliageTexTable::Find	libs/include/gsys/gsys_Foliage.h
 80cb2a40	cull_task_block_fill	replace	gsys::FoliageUnitRecord::Fill	libs/include/gsys/gsys_Foliage.h
 80d322a0	texdata_mgr_create_instance	replace	agl::CreateTextureDataMgr	libs/include/agl/agl_TextureData.h
 80d80430	-	citation	gsys::BoneEmissionModule::OnStart	libs/src/gsys/gsys_VfxBoneEmission.cpp

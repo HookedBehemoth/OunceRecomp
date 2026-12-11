@@ -160,6 +160,8 @@ struct FoliageTexTable {
 
     // The id of the texture a name (a path) refers to, 0 for none
     s32 FindId(const char* pName) const;
+    // Its slot, null for none (f_80cb21f0)
+    const FoliageParamIdSlot* Find(const char* pName) const;
 };
 static_assert(NN_OFFSETOF(FoliageTexTable, handleCount) == 0x18);
 static_assert(sizeof(FoliageTexTable) == 0x40);
@@ -179,8 +181,8 @@ struct FoliageShootKind {
 static_assert(sizeof(FoliageShootKind) == 0x10);
 
 struct VegetationManager {
-    // Pack the parameters of each kind into the GPU blocks
-    void UpdateShootBranchParams();
+    // Pack the parameters of each kind into the GPU blocks (flags: bit 0 reads the names of what misses a part)
+    GUEST_REPLACE(vegetation_shootbranch_params) void UpdateShootBranchParams(u32 flags);
     void UpdateShootLeafParams();
     // The defaults' shoot leaf parameters, after the slots above (four leaves, then eight)
     void UpdateDefault4LeafParams();

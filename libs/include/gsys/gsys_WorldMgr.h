@@ -55,8 +55,8 @@ struct ResourceNameBuffer {
 };
 static_assert(NN_OFFSETOF(ResourceNameBuffer, text) == 0xc);
 
-/// Writes the resource's name (f_80cb1480, not ported)
-void GetResourceName(const GameBancParamResource& resource, ResourceNameBuffer& name);
+/// Writes the resource's name
+GUEST_CALL(param_resource_name_get) void GetResourceName(const GameBancParamResource& resource, ResourceNameBuffer& name);
 
 /// The default world's name ([g_84c9e618])
 extern const char* const DefaultWorldName;
