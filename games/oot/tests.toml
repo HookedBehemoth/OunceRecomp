@@ -27,7 +27,10 @@ smoke_last = 2040
 smoke_window = 1200
 set = ["fs.overlay={golden}/overlay", "flicker_from=1200"]
 
+# alone: the market's VRAM need leaves too little for a run beside it (two failures "stall (few shots)" at 51 fps with
+# 7 MB of VRAM free, beside another test's run)
 [tests.market]
+alone = true
 seconds = 40
 smoke_skip = 1500
 smoke_last = 2040
