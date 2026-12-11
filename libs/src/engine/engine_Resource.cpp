@@ -542,7 +542,7 @@ s32 ResourceMgr::RequestLoad(Handle& handle, const sead::SafeString& path, const
         job.priority = isRaised || isHeld ? 4 : request.priority;
         job.pThread = pMainThread;
         job.pGroup = &loadJobGroup;
-        job.pName = "Load(ForSync)";
+        job.pName = engine::pLoadForSyncJobName;
         job.pHandle = &handle;
         job.pLabel = request.pLabel;
         job.pRequest = &request;
@@ -592,7 +592,7 @@ void HandleJob::ReleaseHandle() {
         job.pGroup = &pMgr->unloadGroup;
         job.tag = reinterpret_cast<u64>(pUnit);
         job.pDoneListener = &pMgr->unloadDoneListener;
-        job.pName = "Unload(ForSync)";
+        job.pName = engine::pUnloadForSyncJobName;
         job.pLabel = engine::pEmptyString;
         engine::JobSubmit submit;
         submit.pArg = &job;

@@ -90,7 +90,7 @@ ResourceUnit* ResourceMgr::AllocateUnit(const UnitAllocArg& arg) {
             clear.tag = reinterpret_cast<u64>(&tag);
             clear.pRunListener = nullptr;
             clear.pDoneListener = nullptr;
-            clear.pName = "ClearCaches";
+            clear.pName = engine::pClearCachesJobName;
             engine::QueueJob(*pClearCachesJob, clear);
             pUnit = units.Take();
             if (pUnit == nullptr) pUnit = TakeAfterUrgentJobs(*this);
@@ -261,7 +261,7 @@ void ResourceUnit::QueueRelease(engine::JobDoneResult& result, const engine::Job
     arg.tag = reinterpret_cast<u64>(this);
     arg.pRunListener = nullptr;
     arg.pDoneListener = &pMgr->releaseDoneListener;
-    arg.pName = "ClearCache";
+    arg.pName = engine::pClearCacheJobName;
     arg.pHandle = nullptr;
     arg.pLabel = engine::pEmptyString;
     arg.pRequest = nullptr;
@@ -688,7 +688,7 @@ void ResourceMgr::SubmitUnloads() {
     arg.tag = 0;
     arg.pRunListener = nullptr;
     arg.pDoneListener = &unloadUnitDoneListener;
-    arg.pName = "Unload";
+    arg.pName = engine::pUnloadJobName;
     // the units queued when it began, at most
     const s32 queued = static_cast<s32>(tail - head);
     for (s32 taken = 1; taken <= queued; ++taken) {

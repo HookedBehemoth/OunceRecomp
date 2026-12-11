@@ -56,6 +56,12 @@ __attribute__((weak)) extern const s8 pCurlNoiseTable[];   // 32 x 32 x 32 cells
 __attribute__((weak)) extern const f32 pDivide32Vertices[];   // the tables of 2, 3, 4, 6, 8, 12, 20, 32 xyz (EmitterDivide32)
 __attribute__((weak)) extern const f32 pDivide64Vertices[];   // the tables of 2..64 xyz (EmitterDivide64)
 __attribute__((weak)) extern const char pEmptyString[];
+// the resource jobs' names, the game's own strings (a job's +0x80 holds the pointer)
+__attribute__((weak)) extern const char pUnloadJobName[];            // "Unload"
+__attribute__((weak)) extern const char pUnloadForSyncJobName[];     // "Unload(ForSync)"
+__attribute__((weak)) extern const char pLoadForSyncJobName[];       // "Load(ForSync)"
+__attribute__((weak)) extern const char pClearCacheJobName[];        // "ClearCache"
+__attribute__((weak)) extern const char pClearCachesJobName[];       // "ClearCaches"
 __attribute__((weak)) extern unsigned char pDefaultCamera[];
 __attribute__((weak)) extern unsigned char pDefaultProjection[];
 __attribute__((weak)) extern const char pConstantsBlockName[];

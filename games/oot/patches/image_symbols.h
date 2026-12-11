@@ -127,6 +127,11 @@ IMAGE_ALIAS(0x83e41ad8, engine::pDivide32Vertices);
 IMAGE_ALIAS(0x83e41f6c, engine::pDivide64Vertices);
 IMAGE_DATA(0x84ea1878, void *, hr_pBlitOverlay);
 IMAGE_ALIAS(0x83f04f8c, engine::pEmptyString);
+IMAGE_ALIAS(0x83dfcc22, engine::pUnloadJobName);          /* "Unload" (resource_mgr_submit_unloads) */
+IMAGE_ALIAS(0x83d88ff5, engine::pUnloadForSyncJobName);   /* "Unload(ForSync)" (job_release_handle) */
+IMAGE_ALIAS(0x83cfc9e5, engine::pLoadForSyncJobName);     /* "Load(ForSync)" (resource_mgr_request) */
+IMAGE_ALIAS(0x83defa53, engine::pClearCacheJobName);      /* "ClearCache" (resource_unit_queue_release) */
+IMAGE_ALIAS(0x83e09a72, engine::pClearCachesJobName);     /* "ClearCaches" (resource_mgr_allocate_unit) */
 IMAGE_ALIAS(0x84ea1c80, engine::pDefaultCamera);
 IMAGE_ALIAS(0x84ea1bd0, engine::pDefaultProjection);
 IMAGE_DATA(0x84cb5c28, void *, hr_pItemDrawLayer3d);

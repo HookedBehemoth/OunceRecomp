@@ -2275,6 +2275,11 @@ u64 Heap::Adjust() {
 }
 }  // namespace sead
 const char engine::pEmptyString[] = "";
+const char engine::pUnloadJobName[] = "Unload";
+const char engine::pUnloadForSyncJobName[] = "Unload(ForSync)";
+const char engine::pLoadForSyncJobName[] = "Load(ForSync)";
+const char engine::pClearCacheJobName[] = "ClearCache";
+const char engine::pClearCachesJobName[] = "ClearCaches";
 
 int main() {
     TestUnloadLastHolder();
