@@ -226,7 +226,7 @@ name	model_stub_draw_nothing_a	0x831f1f00	w0	x0	0	gsys::EmptyStubModelA::IsKind	
 name	model_stub_draw_nothing_b	0x82c230e0	w0	x0	0	gsys::EmptyStubModelB::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1351
 name	model_stub_draw_nothing_c	0x83acbd40	w0	x0	0	gsys::EmptyStubModelC::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1354
 name	model_stub_draw_nothing_d	0x83acbdb0	w0	x0	0	gsys::EmptyStubModelD::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1357
-wrap	movie_module_play	0x83b7c020	w0	x0,x1,x2	0	hrhost::PlayMovie	bool(hrhost::MovieModule *, const char *, const hrhost::NdveResource *, engine::Original<bool (hrhost::MovieModule *, const char *, const hrhost::NdveResource *)>)	hrhost/game_movie.h:15
+wrap	movie_module_play	0x83b7c020	w0	x0,x1,x2	0	hrhost::PlayMovie	bool(hrhost::MovieModule *, const char *, const hrhost::NdveResource *, engine::Original<bool (hrhost::MovieModule *, const char *, const hrhost::NdveResource *)>)	hrhost/game_movie.h:18
 replace	ndsr_layer_draw	0x802711b0	none	x0,x1,x2	0	gsys::SmaaLayer::Draw	void(agl::DrawHolder &, const gsys::SmaaLayer::Target &)	libs/include/gsys/gsys_Smaa.h:171
 wrap	ndsr_network_build	0x80f718a0	x0	x0,x1,x2,x3,x4,x5	0	hrhost::BuildUpscaleNetwork	gsys::UpscaleNetwork *(hrhost::NdsrRatios *, unsigned long, unsigned long, unsigned long, unsigned long, unsigned long, engine::Original<gsys::UpscaleNetwork *(hrhost::NdsrRatios *, unsigned long, unsigned long, unsigned long, unsigned long, unsigned long)>)	hrhost/game_ndsr.h:25
 guest_call	ndsr_network_run_kind1	0x81502210	none	x0,x1,x2	0	gsys::UpscaleNetwork::RunFixed	void(void *, const gsys::UpscaleArguments &)	libs/include/gsys/gsys_Smaa.h:81
