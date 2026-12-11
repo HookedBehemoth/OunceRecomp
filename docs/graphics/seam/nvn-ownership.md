@@ -4,7 +4,7 @@
 code (libs) then owns all memory the GPU uses, every upload, and every read of GPU results.
 
 - **Counted by `ounce nvn oot`** from the image and libs' side of the boundary, joined with the coverage runs (how:
-  [below](#how-it-is-counted)). Refreshed at `ad7b0a9b7` (the first count, at `c7ce5de32`, was read by hand).
+  [below](#how-it-is-counted)). Refreshed at `f60934c12` (the first count, at `c7ce5de32`, was read by hand).
 - **Every function left is in [nvn-ownership.tsv](nvn-ownership.tsv)**: address, name, NVN procs, size, callers, pointers,
   owner, section, the tests in which it called NVN, and why we think libs has it. `ounce nvn oot --write` rewrites it;
   the section and evidence columns are people's and are kept by address. This page lists sections only.
@@ -13,14 +13,14 @@ code (libs) then owns all memory the GPU uses, every upload, and every read of G
 
 ## What is left
 
-765 game functions (330,752 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
+764 game functions (330,504 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
 libs' by the first count's reading (`libs (first count)`: reached only through listeners and tables that libs answers
-itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **405 functions
-(172,549 instructions)**: 285 the game's, 14 more that libs calls as the game's, 12 that libs hooks or wraps (their body
+itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **404 functions
+(172,301 instructions)**: 284 the game's, 14 more that libs calls as the game's, 12 that libs hooks or wraps (their body
 still runs), 33 with libs code that is not connected, 61 partly (some known callers are libs', others the game's or a
 pointer).
 
-**164 of them (101,980 instructions) called NVN in the twelve tests' coverage runs** (`ounce coverage oot`). The other
+**163 of them (101,732 instructions) called NVN in the twelve tests' coverage runs** (`ounce coverage oot`). The other
 241 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
 
 - The movie upscale network ("NDVE"): its one way in is `movie_player_renderer_init`'s branch for a player that holds an
@@ -72,7 +72,7 @@ called NVN in a coverage run.
 | U. Leftover draws and draw helpers | 80 / 24,852 | 12 / 5,643 | leftover draws |
 | V. Upscaler network (NDSR) | 15 / 2,414 | 4 / 995 | upscaler |
 | W. Movie drawing | 25 / 12,486 | 3 / 298 | movie |
-| X. Save picture and captures | 1 / 248 | 1 / 248 | capture |
+| X. Save picture and captures | – | – | – |
 | Y. Device, queues, boot | 24 / 9,018 | 10 / 8,000 | boot |
 
 ### A. Submit, waits and command memory
