@@ -12,6 +12,7 @@ mod clang;
 mod cache;
 mod commands;
 mod compile;
+mod affected;
 mod coverage;
 mod crash;
 mod dlist;
@@ -81,11 +82,13 @@ const HELP: &str = "ounce <command> ...
                                          once); a crash writes the run folder's crash.txt either way;
                                          --twin: the twin build's (ounce build --twin), its runs in work/<game>-twin/
                                          (--coverage: the coverage build's, in work/<game>-coverage/)
-  twin <game> [--name T] [--only <label>[,<label>...]] [--samples N] [--seconds N] [--set key=value]...
+  twin <game> [--name T] [--only <label>[,<label>...]] [--samples N] [--presents N] [--seconds N] [--set key=value]...
                                          twin runs (docs/twin.md): test T's scene from the twin build, the game's
                                          bodies of the replaced functions (--only: labels, a trailing * a prefix;
                                          default all) against libs' ports at sampled calls; a line a function and
-                                         the differences, in the run folder's twin.txt; exits 1 on a difference
+                                         the differences, in the run folder's twin.txt; exits 1 on a difference.
+                                         Three times the test's presents (--presents) within three times its
+                                         seconds (--seconds)
   coverage <game> [--name T]... [--no-run] [--twin <report or folder>]...
                                          which ports the smoke tests run (docs/ports.md#coverage): each test (default
                                          all) from the coverage build, joined with ports.tsv and the twin runs'
@@ -97,11 +100,13 @@ const HELP: &str = "ounce <command> ...
                                          a smoke test of games/<game>/tests.toml (without --name: its default ones):
                                          a short headless run against the golden runs, then a verdict
                                          --run: the run folder's name (default test-<test>), for one test
-  verify <game> [--level quick|standard|full] [--exclusive]
+  verify <game> [--level quick|standard|full] [--affected [<base>]] [--exclusive]
                                          the checks a change passes before it lands (docs/agents.md): quick = the
                                          build, libs' tests, ounce lint, ounce's tests; standard = + the default smoke
                                          tests; full = + the other smoke tests and a crash on purpose; a summary in
-                                         work/<game>/verify.txt
+                                         work/<game>/verify.txt. --affected (standard): + the other smoke tests that
+                                         run what changed since <base> (default HEAD~1), from the coverage report;
+                                         every test when it cannot tell
   profile <game> [--scene S]... [--size WxH] [--frames N] [--shaders] [--census <stages.jsonl>] [--superluminal <capture>]
                                          the scenes of games/<game>/profile.toml, a headless benchmark each: frame
                                          time, CPU a frame by part, GPU a frame by pass; --shaders adds a per-draw run

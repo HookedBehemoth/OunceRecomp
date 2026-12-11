@@ -77,9 +77,16 @@ runs once more. The levels add up:
 - **quick**: docs, comments, and `ounce` changes that leave the game and the verdict alone.
 - **standard**, plus the tests that run what you changed when they are not default ones: each commit that changes
   what runs in the game (libs, the runtime, the renderer, the game patches, `hrhost`, labels, settings, generated
-  code).
+  code). `--affected [<base>]` adds them for you: the libs and `hrhost` functions and the labels the diff since
+  `<base>` (default `HEAD~1`, plus what is not committed) changed, looked up in the coverage report's `tests`
+  column, and the tests whose `tests.toml` section or scenario changed. It runs every test when the coverage is
+  missing or stale or the change reaches beyond those (the runtime, the renderer, the patches), and says why.
 - **full**: once on a branch's last commit before it lands, and on a change to the tests themselves, to what a scene
   draws on purpose, or to threads, locks or memory that every scene shares.
+
+A smoke test with `input.fixed_step` ends soon after the last present its verdict needs, and presents as fast as the
+PC allows while the scene is settled (Link in play, no load or streaming); its `seconds` are only a time limit.
+`--set pacing=on` paces it throughout: a failure that goes away paced is the unpaced run's (report it).
 
 Known flakes, rerun once alone before you look further: `trail_warps` pictures (Navi's wander), `water_splash` and
 `sword_slash` load stalls, single `kokiri_menu` and `options_menu` picture misses, `market` load stalls,
@@ -95,9 +102,9 @@ Known flakes, rerun once alone before you look further: `trail_warps` pictures (
 | Reason | Means |
 |---|---|
 | `crash` | A `CRASH:` report or a `FATAL:` line: the `CRASH` line's summary, then `crash.txt` |
-| `exit` | The game did not run to `--seconds` (the `EXIT` line says why) |
+| `exit` | The game did not run to its end (the `EXIT` line says why) |
 | `fatal` | A fatal log line that is not a crash |
-| `stall (few shots)`, `stall (presents)` | The game stopped presenting |
+| `stall (few shots)`, `stall (presents)` | The game stopped presenting, or did not reach its last present in its time |
 | `counts` | Draws a frame or the vfx totals out of the golden runs' range |
 | `pictures` | A screenshot differs from every golden run's |
 | `flicker` | Single-present glitches |

@@ -8,6 +8,10 @@
 //! - full: then its other smoke tests, and a crash on purpose (debug.crash) that the verdict must fail and crash.txt
 //!   must name: the safety net itself checked.
 //!
+//! `--affected [<base>]` (standard): the other smoke tests that run what changed since <base> as well (affected.rs: the
+//! diff's functions and labels in the coverage report), or all of them when it cannot tell; the output says which and
+//! why.
+//!
 //! Every step is its own process; build and test are this ounce again, given --exclusive when verify has it, so the
 //! machine's lock is taken by each step and never held between them. A failed build ends it; other failures are
 //! counted and the rest still run. The summary goes to work/<game>/verify.txt, and the exit code is 0 only when every
@@ -110,8 +114,8 @@ pub fn command(args: &[String]) {
         fail(format!("verify <game>: the games are {}", games::list(&root).join(", ")))
     };
     let game = Game::load(&root, name).unwrap_or_else(|e| fail(e));
-    let (mut level, mut exclusive) = (Level::Standard, false);
-    let mut it = args[1..].iter();
+    let (mut level, mut exclusive, mut affected) = (Level::Standard, false, None::<String>);
+    let mut it = args[1..].iter().peekable();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--level" => {
@@ -123,6 +127,8 @@ pub fn command(args: &[String]) {
                 }
             }
             "--exclusive" => exclusive = true,
+            // (a base commit may follow)
+            "--affected" => affected = Some(it.next_if(|b| !b.starts_with("--")).cloned().unwrap_or_else(|| "HEAD~1".into())),
             _ => fail(format!("verify: what is {a}? (ounce help)")),
         }
     }
@@ -155,6 +161,25 @@ pub fn command(args: &[String]) {
         for t in &game.default_tests {
             steps.push(Step { smoke: smoke(t, format!("test-{t}"), None), ..step(format!("smoke test {t}"), ounce(&["test", name, "--name", t])) });
         }
+    }
+    // (--affected: the other tests that run what changed, at standard; at full they all run)
+    let mut affected_lines = Vec::new();
+    if let Some(base) = &affected {
+        if level != Level::Standard {
+            fail("verify: --affected adds smoke tests to --level standard (quick runs none, full runs them all)");
+        }
+        let a = crate::affected::affected(&root, &game, base);
+        for l in &a.lines {
+            println!("{l}");
+        }
+        let extra: Vec<String> = match a.tests {
+            Some(t) => t.into_iter().collect(),
+            None => game.tests.keys().filter(|t| !game.default_tests.contains(t)).cloned().collect(),
+        };
+        for t in &extra {
+            steps.push(Step { smoke: smoke(t, format!("test-{t}"), None), ..step(format!("smoke test {t} (affected)"), ounce(&["test", name, "--name", t])) });
+        }
+        affected_lines = a.lines;
     }
     if level >= Level::Full {
         for t in game.tests.keys().filter(|t| !game.default_tests.contains(t)) {
@@ -336,7 +361,13 @@ pub fn command(args: &[String]) {
         rows.push("  (the build failed: nothing after it ran)".into());
     }
     let verdict = if failed == 0 { "PASS".to_string() } else { format!("FAIL ({failed} step(s))") };
-    let text = format!("verify {name} --level {lname} at {head}: {} s, smoke tests {width} at a time\n{}\nVERIFY: {verdict}\n", t0.elapsed().as_secs(), rows.join("\n"));
+    let affected_text = if affected_lines.is_empty() { String::new() } else { affected_lines.join("\n") + "\n" };
+    let text = format!(
+        "verify {name} --level {lname}{} at {head}: {} s, smoke tests {width} at a time\n{affected_text}{}\nVERIFY: {verdict}\n",
+        affected.as_deref().map_or(String::new(), |b| format!(" --affected {b}")),
+        t0.elapsed().as_secs(),
+        rows.join("\n")
+    );
     println!("\n{text}");
     let out = work.join("verify.txt");
     if let Ok(mut f) = std::fs::File::create(&out) {

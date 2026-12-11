@@ -206,12 +206,14 @@ fn function_name(stmt: &str, cls: Option<&str>) -> Option<String> {
 }
 
 /// a function declared or defined at namespace or class scope: its name, the first and last line (0-based) of the
-/// declarator up to its ; or {, the enclosing namespaces and classes
+/// declarator up to its ; or {, the line of a definition's closing } (a declaration's: `last`), the enclosing
+/// namespaces and classes
 #[derive(Debug)]
 pub(crate) struct Decl {
     pub name: String,
     pub first: usize,
     pub last: usize,
+    pub end: usize,
     pub scope: Vec<String>,
 }
 
@@ -240,7 +242,8 @@ fn pieces(code: &str) -> Vec<&str> {
 
 pub(crate) fn declarations(lines: &[(String, String)]) -> Vec<Decl> {
     let mut out = Vec::new();
-    let mut stack: Vec<(Scope, Option<String>)> = Vec::new();
+    // (a scope, its name, and for a function's body its Decl in out)
+    let mut stack: Vec<(Scope, Option<String>, Option<usize>)> = Vec::new();
     let mut stmt = String::new();
     let mut first: Option<usize> = None;
     let mut cont = false; // (a preprocessor line continued)
@@ -259,8 +262,8 @@ pub(crate) fn declarations(lines: &[(String, String)]) -> Vec<Decl> {
                 if top == Scope::Ns || top == Scope::Class {
                     let f = if text.contains('(') { function_name(text, cls) } else { None };
                     if let Some(f) = f {
-                        let scope = stack.iter().filter(|(k, n)| matches!(k, Scope::Ns | Scope::Class) && n.as_deref().is_some_and(|n| !n.is_empty()));
-                        out.push(Decl { name: f, first: first.unwrap_or(ln), last: ln, scope: scope.map(|(_, n)| n.clone().unwrap()).collect() });
+                        let scope = stack.iter().filter(|(k, n, _)| matches!(k, Scope::Ns | Scope::Class) && n.as_deref().is_some_and(|n| !n.is_empty()));
+                        out.push(Decl { name: f, first: first.unwrap_or(ln), last: ln, end: ln, scope: scope.map(|(_, n, _)| n.clone().unwrap()).collect() });
                         kind = Scope::Func;
                     } else if piece == "{" {
                         let t = clean_decl(text);
@@ -274,12 +277,15 @@ pub(crate) fn declarations(lines: &[(String, String)]) -> Vec<Decl> {
                     }
                 }
                 if piece == "{" {
-                    stack.push((kind, name));
+                    let body = (kind == Scope::Func).then(|| out.len() - 1);
+                    stack.push((kind, name, body));
                 }
                 stmt.clear();
                 first = None;
             } else if piece == "}" {
-                stack.pop();
+                if let Some((_, _, Some(d))) = stack.pop() {
+                    out[d].end = ln;
+                }
                 stmt.clear();
                 first = None;
             } else if piece == ":" && stack.last().is_some_and(|s| s.0 == Scope::Class) && matches!(stmt.trim(), "public" | "private" | "protected") {
