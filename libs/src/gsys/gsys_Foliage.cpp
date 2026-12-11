@@ -678,99 +678,6 @@ void FoliageCullContext::DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRe
     }
 }
 
-// ---- The gather draws ----
-
-bool FoliageGatherDrawer::IsDrawable() const {
-    const FoliageSystem& system = *s_pFoliageSystem;
-    if (!(system.flags31 & FoliageSystemFlag31::GatherDraw)) return false;
-    if (system.flags & FoliageSystemFlag::TurfOff) return false;
-    return (pCullContext->pScene->grids[3].loaded & 1u) != 0;
-}
-
-void FoliageGatherDrawer::Draw(const MeshDrawRecord& record, u32 viewIndex) const {
-    const FoliageSystem& system = *s_pFoliageSystem;
-    if (!(system.flags31 & FoliageSystemFlag31::GatherDraw)) return;
-    const FoliageCullContext& context = *pCullContext;
-    agl::DrawContext& drawContext = *record.pContext;
-    const u8 pass = drawContext.passByte;
-    const FoliageScene& scene = *context.pScene;
-    const u32 view = viewIndex < context.viewCount ? viewIndex : 0u;
-
-    // The UboCtx slot: a shadow pass's cascade 0..2 its slot 1..3, any other pass slot 0
-    bool anyPass = true;
-    u32 ctxSlot = 0;
-    if (pass == 8 || pass == 1) {
-        if (drawContext.cascadeIndex == 0) {
-            anyPass = false;
-            ctxSlot = 1;
-        } else if (drawContext.cascadeIndex == 1) {
-            anyPass = false;
-            ctxSlot = 2;
-        } else if (drawContext.cascadeIndex == 2) {
-            anyPass = false;
-            ctxSlot = 3;
-        }
-    }
-    if (scene.grids[3].loaded != 1) return;
-    const FoliageCullView& cullView = context.pViews[static_cast<s32>(view)];
-    const FoliageMeshObjects& objects = *context.pMeshObjects;
-    if (!anyPass && !(flags & FoliageMeshDrawerFlag::ShadowPasses)) return;
-
-    agl::JobHolder& holder = *drawContext.pJob;
-    const u32 tiled = static_cast<u32>(pass == 0) & tiledCache;
-    if (tiled == 1) {
-        const TiledCacheSettings& settings = GetTiledCacheSettings();
-        if ((settings.flags & 3u) == 0) {
-            const bool ownTileSize = (settings.flags & 4u) == 0;
-            const u32 width = ownTileSize ? tileWidth : settings.tileWidth;
-            const u32 height = ownTileSize ? tileHeight : settings.tileHeight;
-            holder.commandBuffer.SetTiledCacheAction(1);
-            holder.commandBuffer.SetTiledCacheTileSize(width, height);
-        }
-    }
-
-    BindMeshDrawRecord(holder, record);
-    BindMeshDrawSettings(holder, record, pSettings);
-    const u32 ctxBlock = ctxSlot < static_cast<u32>(cullView.ctxBlockCount) ? ctxSlot : 0u;
-    BindMeshUniformBlock(holder, record, 9, cullView.pCtxBlocks[ctxBlock], 0);
-    if (pass == 0xa || pass == 0) {
-        BindMeshStorageBlockList(holder, record, 4, scene.drawGather.blocks, 0);
-        BindMeshStorageBlock(holder, record, 5, scene.grids[3].unitPlacement, 0);
-        BindMeshUniformBlock(holder, record, 0xb, system.pManager->turfParam, 0);
-    }
-
-    // The flush of the indirect arguments: in every pass, or by the drawer's kind and the pass
-    const u64 systemFlags = system.flags;
-    bool flushByKind = false;
-    if (systemFlags & FoliageSystemFlag::GatherDrawFlushByKind) {
-        if (kind > 0xf) {
-            flushByKind = true;
-        } else {
-            const u32 kindBit = 1u << kind;
-            if (kindBit & 0x3f8fu) flushByKind = pass == 2;
-            else if (!(kindBit & 0x70u)) flushByKind = false;
-            else if (static_cast<u32>(pass) - 1u < 2u) flushByKind = true;
-            else if (pass != 8) flushByKind = false;
-            else flushByKind = drawContext.cascadeIndex == 0;
-        }
-    }
-    if (!(systemFlags & FoliageSystemFlag::GatherDrawAnyPass) &&
-        ((systemFlags & FoliageSystemFlag::GatherDrawFlush) || flushByKind)) {
-        objects.meshPlacement1.GetCurrentBlock().FlushForRead(holder, 0);
-    }
-
-    BindMeshStorageBlockList(holder, record, 7, objects.meshPlacement1, 0);
-    if (pSettings->flags & 1u) {
-        const agl::ShaderStorageBlock& arguments = objects.meshPlacement1.GetCurrentBlock();
-        holder.commandBuffer.DrawMeshTasksIndirect(arguments.GetCurrentGpuAddress());
-    }
-    drawContext.triangleCount =
-        static_cast<s32>(static_cast<u32>(drawContext.triangleCount) + objects.gatherTriangleCount);
-    if (tiled == 0) return;
-    if (GetTiledCacheSettings().flags & 3u) return;
-    holder.commandBuffer.SetTiledCacheAction(2);
-}
-
 // ---- The UboCtx update ----
 
 const agl::utl::ParameterTypeId FoliageLodSettingTypeId{&FoliageLodSettingTypeId};
@@ -1583,18 +1490,6 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
 
 // ---- The engine's (weak defaults: the integration defines them) ----
 
-__attribute__((weak)) const FoliageFluidTexture& GetFoliageFluidTexture() {   // DEVIATION(foliage-unbound-defaults)
-    static const FoliageFluidTexture s_Texture{};
-    return s_Texture;
-}
-__attribute__((weak)) const FoliageDefaultTextures& GetFoliageDefaultTextures() {   // DEVIATION(foliage-unbound-defaults)
-    static const FoliageDefaultTextures s_Textures{};
-    return s_Textures;
-}
-__attribute__((weak)) const SceneDepthResources& GetSceneDepthResources() {   // DEVIATION(foliage-unbound-defaults)
-    static const SceneDepthResources s_Resources{};
-    return s_Resources;
-}
 __attribute__((weak)) const f32* GetEnvValue(const void* pValue) {   // DEVIATION(foliage-weak-defaults)
     return static_cast<const f32*>(pValue);
 }
@@ -1602,12 +1497,6 @@ __attribute__((weak)) bool GetGameDataBool(const NamedFlagTable&, bool* pOut, u3
     *pOut = false;
     return false;
 }
-__attribute__((weak)) const TiledCacheSettings& GetTiledCacheSettings() {   // DEVIATION(foliage-unbound-defaults)
-    static const TiledCacheSettings s_Settings{};
-    return s_Settings;
-}
-__attribute__((weak)) void BindMeshDrawRecord(agl::JobHolder&, const MeshDrawRecord&) {}   // DEVIATION(foliage-unbound-defaults)
-__attribute__((weak)) void BindMeshDrawSettings(agl::JobHolder&, const MeshDrawRecord&, const FoliageMeshDrawSettings*) {}   // DEVIATION(foliage-unbound-defaults)
 
 FoliageTaskBlockLayout CalcFoliageTaskBlockLayout(u32 n, s32 sWords, s32 bBytes, bool strideCol3) {
     FoliageTaskBlockLayout out{};

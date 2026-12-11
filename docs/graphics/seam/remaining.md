@@ -20,7 +20,6 @@ This page keeps what those sections do not name, and the count of what the effec
 | `gpu_calc_block_create` 0x80c5c5a0 | 1,082 | Creates the light probe blocks | Set-up |
 | `scene_banc_shadow_setting_apply` 0x80839fc0 | 361 | Applies a stage's shadow settings | 25 tiny getters |
 | `terrain_scene_load` 0x80b0c4e0, `tera_scene_init` 0x80a38800, `tera_scene_ctor` 0x80a31e80, `0x80a320e0`, `tera_residency_nodes_change` 0x80a3a6a0 | 585, 1,065, 152, 1,104, 333 | Terrain scene set-up and the residency's node requests | Not found in libs by address; libs has the end of `terrain_scene_load` (`tera_SceneList.h`). See [tera](../../../libs/docs/tera.md) |
-| `0x801a7a60`, `0x801a5d00` | 1,625, 250 | Bind a foliage mesh draw record and its draw settings | Empty weak stand-ins in `gsys_Foliage.cpp` (`BindMeshDrawRecord`, `BindMeshDrawSettings`) |
 | `cull_gpu_lists_reset` 0x80361c80, `report_reader_b` 0x80362ff0 | 1,241, 435 | Reset every GPU cull list and read the counts | `games/oot/patches/cull_lists.c` puts the records in Vulkan's layout here |
 | `cull_object_b_frame` 0x80586fd0 | 639 | Cull object b's frame step (the grass cut read) | The grass cut goes back to game logic ([answers](answers.md)) |
 | `foliage_actor_contacts_update` 0x8058cb20 | 2,468 | Player and actor contacts pushed to the foliage | Game logic, called from `player_movement` |

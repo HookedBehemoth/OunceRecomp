@@ -77,7 +77,8 @@ called NVN in a coverage run.
 
 ### A. Submit, waits and command memory
 Done: the frame's submits, fence, gate, list ends and command memory are libs' (`libs/src/agl/agl_GpuJobs.cpp`,
-`games/oot/patches/frame_submit.c`). Left: the waits inside jobs (`job_sync_pre_draw_a/b`, `job_sync_water_wait`).
+`games/oot/patches/frame_submit.c`). Left: the water's wait inside a job (`job_sync_water_wait`); the foliage's two wait drawers
+(`foliage_culling_wait_draw`, `foliage_placement_wait_draw`) are libs' (E).
 - **The wait decides when the next frame may write memory.** A wrong wait breaks memory rarely and far from the cause.
   **Test:** long play, scene changes, 30/60/unlocked rate, low memory.
 - `frame_proc_calc` is in the same function table as `frame_proc_draw` (0x84c168a0..0x84c16910) and stays the game's.
@@ -113,13 +114,23 @@ decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked)
 ### E. Foliage and the GPU cull lists
 - **Done:** the frame (`cull_frame_begin` → `FoliageCullContext::BeginFrame`, a `GUEST_REPLACE`):
   lists, gather, reset, context blocks, the grass cut, and the dispatches.
-- **Still the game's:** the kinds' **draws** (14 functions like `foliage_blade_draw`, 2,853; plus `f_801a7a60` 1,625),
-  and the load (`vegetation_res_lists_load` 12,394, `cull_scene_blocks_init` 1,287), with the parameter and task blocks
-  made at the load (libs has `CreateTaskBlocks`, `Fill`, the parameter packers: not connected).
-- **Cut:** the drawers' slot +0x58 (tables 0x84b41da8..0x84b424b0), and the load from `foliage_mgr_update`.
+- **Done, the kinds' draws** (`gsys_FoliageDraws.h`): the 16 drawer classes' virtual +0x58 (kinds 0..15 of
+  `foliage_drawer_create`: `foliage_leaf_draw`, `foliage_draw_leaf_near`, `foliage_blade_draw`, `foliage_draw_stalk`,
+  the three impostors, `foliage_moss_draw`, `foliage_frost_draw`, `foliage_turf_draw`, `foliage_turf1_draw`,
+  `foliage_flower_draw`, `foliage_stone_draw`, `foliage_forest_draw`, and the two waits of A) are `FoliageDrawer`'s and
+  `FoliageTurfDrawer`'s, with the six helpers they share: `foliage_mesh_item_bind` (was `f_801a7a60`, 1,625),
+  `foliage_mesh_uniform_bind` (970), `foliage_mesh_storage_list_bind` (995), `foliage_mesh_storage_bind` (1,025),
+  `foliage_mesh_textures_bind` (250), `foliage_mesh_tasks_draw` (68). Twinned through a harness (the delegate's gate
+  left to the game, so the classes' slots run through their labels; the helpers called through their labels; the frost,
+  which no test draws, called after each moss draw): hyrule_field, 6 of 6 the same each; the two waits 4 of 6, the other
+  two a job's WaitEvent and Barrier that libs keeps for the list that calls the job ([twin](../../twin.md#known-differences)).
+- **Still the game's:** the load (`vegetation_res_lists_load` 12,394, `cull_scene_blocks_init` 1,287), with the
+  parameter and task blocks made at the load (libs has `CreateTaskBlocks`, `Fill`, the parameter packers: not
+  connected).
+- **Cut:** the load from `foliage_mgr_update`.
 - **Game logic:** wind, contacts and the player come in; the grass cut goes out.
-- **Patches:** `mesh_binds.c` (3), two rows of `job_sync.c`. **Test:** Hyrule Field turning and walking, cutting grass,
-  leaving and entering.
+- **Patches:** none (`mesh_binds.c` and `job_sync.c`'s rows in the wait drawers went with the draws). **Test:** Hyrule
+  Field turning and walking, cutting grass, leaving and entering.
 - **Unclear:** the load reads files the game keeps. Cutting inside the 12,394 (file part / GPU part) was not worked out.
 
 ### F. Terrain

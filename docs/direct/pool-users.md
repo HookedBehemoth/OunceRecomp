@@ -32,7 +32,7 @@ to 2000 queries a frame and dispatches; the program keeps state per id. The CPU 
   is the vegetation culling ("GatherLeaf", "GatherUndergrowth", "GatherTurf"). A list starts with records of two counts:
   mesh-draw groups and appended items.
 - **CPU:** `cull_gpu_lists_reset` (main thread, from `cull_frame_begin`) reads the counts that the GPU filled two frames
-  ago and resets the lists (details in [engine classes](engine-classes.md#the-gsys-gpu-culling-lists)). `mesh_drawer_d`
+  ago and resets the lists (details in [engine classes](engine-classes.md#the-gsys-gpu-culling-lists)). `foliage_ornament_impostor_draw`
   uses the counts while it records draws.
 - **GPU:** the culling programs append with atomics (group count by max, items by add) and reset the other records.
   Indirect mesh draws read the records.

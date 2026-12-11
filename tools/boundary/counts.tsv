@@ -29,7 +29,7 @@ guest_call	gsys	84
 guest_call	hrhost	14
 guest_call	sead	7
 guest_call	tera	4
-guest_fn	patches	16
+guest_fn	patches	14
 has_virtuals	agl	2
 has_virtuals	engine	1
 has_virtuals	gsys	9
@@ -48,14 +48,14 @@ image_fn	image_symbols	29
 is_engine_object	agl	2
 is_engine_object	engine	1
 is_engine_object	gsys	4
-patch_at	patches	205
-patch_at_site	patches	37
+patch_at	patches	201
+patch_at_site	patches	34
 patch_func	patches	30
 replace	agl	169
 replace	engine	105
 replace	game	5
 replace	gfx	26
-replace	gsys	66
+replace	gsys	88
 replace	hrhost	4
 replace	sead	9
 replace	tera	8
@@ -76,7 +76,7 @@ virtual_unchecked	gsys	5
 weak	agl	13
 weak	engine	133
 weak	game	10
-weak	gsys	74
+weak	gsys	68
 weak	sead	3
 weak	tera	6
 wrap	hrhost	5

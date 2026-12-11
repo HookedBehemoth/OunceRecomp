@@ -73,7 +73,7 @@ bool IsStageSwitchSet(const FoliageDrawer& drawer, u8 FoliageStageParam::*pValue
 
 bool IsGridLoaded(const FoliageScene& scene, s32 grid) { return scene.grids[grid].loaded == 1; }
 
-/// The same for every kind: whether there is anything of it to draw
+/// The same for every kind (the classes' virtual +0x20): whether there is anything of it to draw
 bool HasAnythingToDraw(const FoliageDrawer& drawer) {
     const FoliageSystem& system = *s_pFoliageSystem;
     const FoliageScene& scene = *drawer.pCullContext->pScene;
@@ -109,9 +109,9 @@ bool HasUndergrowth(const FoliageScene& scene) {
 }
 
 /// A drawer's draw of a record, for one culling view
-class Draw {
+class KindDraw {
 public:
-    Draw(const FoliageDrawer& drawer, const FoliageShapeDraw& record, u32 viewIndex)
+    KindDraw(const FoliageDrawer& drawer, const FoliageShapeDraw& record, u32 viewIndex)
         : m_Drawer(drawer), m_Record(record), m_Ctx(*record.pContext), m_Holder(*m_Ctx.job),
           m_Context(*drawer.pCullContext), m_Scene(*m_Context.pScene), m_Meshes(*m_Context.pMeshObjects),
           m_Manager(*s_pFoliageSystem->pManager), m_View(m_Context.pViews[viewIndex < m_Context.viewCount ? viewIndex : 0]) {
@@ -119,66 +119,140 @@ public:
         if (m_IsShadow && m_Ctx.cascade < kShadowCascades) m_Shadow = m_Ctx.cascade + 1u;
     }
 
-    void Run() {
-        switch (m_Drawer.kind) {
-            case FoliageDrawerKind::Leaf:
-                return DrawLeaf();
-            case FoliageDrawerKind::LeafNear:
-                return DrawLeafNear();
-            case FoliageDrawerKind::Blade:
-                return DrawBladeOrStalk(m_Meshes.blade, m_Meshes.bladeCount * 4);
-            case FoliageDrawerKind::Stalk:
-                return DrawBladeOrStalk(m_Meshes.stalk, m_Meshes.stalkCount * 2);
-            case FoliageDrawerKind::Ornament:
-                return DrawImpostor(GetPlacements().shootLeafOrnament, kUnitsOrnament, kDrawnOrnament);
-            case FoliageDrawerKind::LowTreeShootLeaf:
-                return DrawImpostor(GetPlacements().shootLeafLowTree, kUnitsLowTree, kDrawnLowTreeShootLeaf);
-            case FoliageDrawerKind::LowTree:
-                return DrawImpostor(GetPlacements().shootBranchLowTree, kUnitsLowTree, kDrawnLowTree);
-            case FoliageDrawerKind::Moss:
-                return DrawGrid(kFrostGrid, m_Manager.mossParam, kMossTriangles, false);
-            case FoliageDrawerKind::Frost:
-                return DrawGrid(kFrostGrid, m_Manager.mossParam, kFrostTriangles, false);
-            case FoliageDrawerKind::Stone:
-                return DrawGrid(kStoneGrid, m_Manager.stoneParam, kStoneTriangles, true);
-            case FoliageDrawerKind::Forest:
-                return DrawGrid(kForestGrid, m_Manager.texSetParam, kForestTriangles, false);
-            case FoliageDrawerKind::Turf:
-                return DrawTurf(m_Meshes.meshPlacement4, m_IsShadow ? m_Meshes.placement4Count : m_Meshes.placement4Count * 4, false);
-            case FoliageDrawerKind::Turf1:
-                return DrawTurf(m_Meshes.meshPlacement1, m_Meshes.gatherTriangleCount, true);
-            case FoliageDrawerKind::Flower:
-                return DrawFlower();
-            case FoliageDrawerKind::SystemWait:
-                return WaitForLists(GetScene().foliageCullingEvent);
-            case FoliageDrawerKind::SystemWait2:
-                return WaitForLists(GetScene().foliagePlacementEvent);
+    void DrawLeaf() {
+        BindShape();
+        if (!HasUndergrowth(m_Scene)) return;
+        BindUniform(BlockName::ShootTexParam, m_Manager.shootTexParam);
+        BindUniform(BlockName::Param, m_Manager.shootLeafDrawParam);
+        BindPlacement(m_Meshes.leaf);
+        DrawMeshTasks(m_Holder, *m_Drawer.pSettings, m_Meshes.leaf, m_Shadow);
+        AddTriangles(m_Meshes.leafCount * 2);
+    }
+
+    void DrawLeafNear() {
+        if (m_Shadow != 0) return;
+        BindShape();
+        if (!HasUndergrowth(m_Scene)) return;
+        BindUniform(BlockName::ShootTexParam, m_Manager.shootTexParam);
+        BindUniform(BlockName::Param, m_Manager.shootLeafDrawParam);
+        BindUniform(BlockName::ShootBranchParam, m_Manager.shootBranchParam);
+        BindPlacement(m_Meshes.leaf);
+        DrawMeshTasks(m_Holder, *m_Drawer.pSettings, m_Meshes.leaf, kLeafNearArguments);
+    }
+
+    void DrawBladeOrStalk(const StorageBlockList& list, u32 triangles) {
+        if (IsLastCascade()) return;
+        BindShape();
+        if (!HasUndergrowth(m_Scene)) return;
+        BindUniform(BlockName::ShootTexParam, m_Manager.shootTexParam);
+        BindUniform(BlockName::Param, m_Manager.shootLeafDrawParam);
+        BindUniform(BlockName::ShootBranchParam, m_Manager.shootBranchParam);
+        BindPlacement(list);
+        DrawMeshTasks(m_Holder, *m_Drawer.pSettings, list, m_Shadow);
+        AddTriangles(triangles);
+    }
+
+    void DrawFlower() {
+        if (IsLastCascade()) return;
+        BindShape();
+        BindUniform(BlockName::Param, m_Manager.flowerParam);
+        BindPlacement(m_Meshes.flower);
+        DrawMeshTasks(m_Holder, *m_Drawer.pSettings, m_Meshes.flower, 0);
+        AddTriangles(m_Meshes.flowerCount * 4);
+    }
+
+    void DrawImpostor(bool isOrnament, u32 kindBit) {
+        if ((m_Manager.drawnMeshes & kindBit) == 0) return;
+        BindShape();
+        BindStorage(BlockName::NodeTree, m_Manager.nodeTree);
+        if (!m_IsShadow && m_Ctx.passByte != PassByte::DepthOnly) {
+            BindUniform(BlockName::ShootTexParam, m_Manager.shootTexParam);
+            BindUniform(BlockName::Param, m_Manager.shootLeafDrawParam);
+        }
+        if (!m_Scene.GetFileUnits(isOrnament ? kUnitsOrnament : kUnitsLowTree).HasUnits()) return;
+        const FoliageMeshPlacementSet& placements = m_Meshes.placements[m_IsShadow ? 1 : 0];
+        const FoliageMeshPlacement& placement = isOrnament                         ? placements.shootLeafOrnament
+                                                : kindBit == kDrawnLowTreeShootLeaf ? placements.shootLeafLowTree
+                                                                                    : placements.shootBranchLowTree;
+        Flush(placement.block);
+        BindStorage(BlockName::MeshPlacement, placement.block);
+        DrawMeshes(placement.block, m_Shadow);
+        AddTriangles(placement.unk98 * 4);
+    }
+
+    /// The plants of a grid file (only the stones have shadows)
+    void DrawGrid(s32 grid, const agl::UniformBlock& param, s32 triangles, bool drawsShadows) {
+        const FoliageGridRecord& record = m_Scene.grids[grid];
+        if (!IsGridLoaded(m_Scene, grid) || (m_IsShadow && !drawsShadows)) return;
+        BindShape();
+        BindUniform(BlockName::Param, param);
+        BindStorage(BlockName::Gather, m_Scene.gridGather.blocks);
+        BindStorage(BlockName::UnitPlacement, record.unitPlacement);
+        BindPlacement(record.drawList.blocks);
+        DrawMeshTasks(m_Holder, *m_Drawer.pSettings, record.drawList.blocks, 0);
+        if (m_Ctx.passByte == PassByte::Main) AddTriangles(m_Scene.gridGather.triangleCounts[triangles]);
+    }
+
+    void DrawTurf(const StorageBlockList& list, u32 triangles, bool bindsUnits) {
+        if (!IsGridLoaded(m_Scene, kTurfGrid)) return;
+        if (m_Shadow != 0 && (m_Drawer.flags & FoliageMeshDrawerFlag::ShadowPasses) == 0) return;
+        const auto& turf = static_cast<const FoliageTurfDrawer&>(m_Drawer);
+        const auto& cache = *static_cast<const TiledCacheSettings*>(hr_pTiledCache);
+        const bool isTiled = m_Ctx.passByte == PassByte::Main && (turf.tiledCache & 1u) != 0;
+        if (isTiled && (cache.flags & TiledCacheSettings::Flags_Off) == 0) {
+            const bool hasOwnSize = (cache.flags & TiledCacheSettings::Flag_TileSize) == 0;
+            nn::gfx::CommandBuffer(m_Holder.pCommands).SetTiledCacheAction(kTiledCacheEnable);
+            nn::gfx::CommandBuffer(m_Holder.pCommands).SetTiledCacheTileSize(hasOwnSize ? turf.tileWidth : cache.tileWidth,
+                                                                              hasOwnSize ? turf.tileHeight : cache.tileHeight);
+        }
+        BindShape();
+        if (m_Ctx.passByte == PassByte::Main || m_Ctx.passByte == PassByte::Pass10) {
+            BindStorage(BlockName::Gather, m_Scene.drawGather.blocks);
+            if (bindsUnits) BindStorage(BlockName::UnitPlacement, m_Scene.grids[kTurfGrid].unitPlacement);
+            BindUniform(BlockName::Param, m_Manager.turfParam);
+        }
+        BindPlacement(list);
+        DrawMeshTasks(m_Holder, *m_Drawer.pSettings, list, 0);
+        AddTriangles(triangles);
+        if (isTiled && (cache.flags & TiledCacheSettings::Flags_Off) == 0) {
+            nn::gfx::CommandBuffer(m_Holder.pCommands).SetTiledCacheAction(kTiledCacheDisable);
         }
     }
 
-private:
+    /// Before the depth's draws: the GPU waits for the compute lists that cull and place the plants
+    void WaitForLists(agl::ListEvent& event) {
+        if (m_Ctx.passByte != PassByte::DepthOnly) return;
+        event.Wait(m_Holder);
+        if ((s_pFoliageSystem->flags & FoliageSystemFlag::SystemWaitFlushOff) != 0) return;
+        const agl::ShaderStorageBlock& block = m_Meshes.leaf.GetCurrentBlock();
+        if (block.IsGpuWritten()) {
+            const s32 bits = agl::ShaderStorageBlock::GetBarrierBits({0, agl::ShaderStorageBlock::BarrierFlag_Indirect});
+            if (agl::JobWork::KeepBarrier(m_Holder.pCommands, static_cast<u32>(bits))) return;
+        }
+        agl::record::FlushForRead(m_Holder, block);
+    }
+
     static ColorCopyPass& GetScene() {
         return *reinterpret_cast<ColorCopyPass*>(static_cast<const EnvPlayer*>(hr_pWorld)->pScene);
     }
 
-    const FoliageMeshPlacementSet& GetPlacements() const { return m_Meshes.placements[m_IsShadow ? 1 : 0]; }
+    const FoliageMeshObjects& GetMeshes() const { return m_Meshes; }
+    const VegetationManager& GetManager() const { return m_Manager; }
+
+private:
     /// A shadow's last cascade has no draws of these kinds
     bool IsLastCascade() const { return m_Shadow == kShadowCascades; }
 
     // ---- The binds
 
-    void BindUniform(s32 name, const agl::UniformBlock& block) {
-        agl::BindBlock(m_Holder.pCommands, block, m_Record.pSlot->pLocations->GetUniformLocation(name), 0);
-    }
-    void BindStorage(s32 name, const agl::ShaderStorageBlock& block) {
-        agl::BindBlock(m_Holder.pCommands, block, m_Record.pSlot->pLocations->GetStorageLocation(name), 0);
-    }
-    void BindStorage(s32 name, const StorageBlockList& list) { BindStorage(name, list.GetCurrentBlock()); }
+    void BindUniform(s32 name, const agl::UniformBlock& block) { BindMeshUniformBlock(m_Holder, m_Record, name, block, 0); }
+    void BindStorage(s32 name, const agl::ShaderStorageBlock& block) { BindMeshStorageBlock(m_Holder, m_Record, name, block, 0); }
+    void BindStorage(s32 name, const StorageBlockList& list) { BindMeshStorageBlockList(m_Holder, m_Record, name, list, 0); }
 
     /// The shape's own blocks and textures, and the view's
     void BindShape() {
-        BindItemBlocks(*m_Record.pItem, m_Holder, m_Record.pSlot->pLocations, m_Ctx.viewSlot);
-        BindItemTextures(*m_Record.pItem, m_Holder, m_Ctx.passByte);
+        BindMeshItem(m_Holder, m_Record);
+        BindMeshTextures(m_Holder, m_Record);
         BindUniform(BlockName::Context, m_View.pCtxBlocks[m_Shadow < static_cast<u32>(m_View.ctxBlockCount) ? m_Shadow : 0]);
     }
 
@@ -201,136 +275,24 @@ private:
     }
 
     /// The meshes' block as the shader reads it, after the compute work that fills it
-    void BindPlacement(const agl::ShaderStorageBlock& block) {
+    void Flush(const agl::ShaderStorageBlock& block) {
         const u64 flags = s_pFoliageSystem->flags;
         const bool flushes = (flags & FoliageSystemFlag::GatherDrawFlush) != 0 ||
                              ((flags & FoliageSystemFlag::GatherDrawFlushByKind) != 0 && FlushesInPass());
         if (flushes && (flags & FoliageSystemFlag::GatherDrawAnyPass) == 0) agl::record::FlushForRead(m_Holder, block);
-        BindStorage(BlockName::MeshPlacement, block);
+    }
+    void BindPlacement(const StorageBlockList& list) {
+        Flush(list.GetCurrentBlock());
+        BindStorage(BlockName::MeshPlacement, list);
     }
 
     /// The meshes, as many as the block's indirect arguments say
     void DrawMeshes(const agl::ShaderStorageBlock& block, u32 arguments) {
         if ((m_Drawer.pSettings->flags & FoliageMeshDrawSettings::Flag_Indirect) == 0) return;
-        nn::gfx::CommandBuffer(m_Holder.nvnCommands).DrawMeshTasksIndirect(block.GetCurrentGpuAddress() + arguments * kArgumentsSize);
+        nn::gfx::CommandBuffer(m_Holder.pCommands).DrawMeshTasksIndirect(block.GetCurrentGpuAddress() + arguments * kArgumentsSize);
     }
 
     void AddTriangles(u32 count) { m_Ctx.triangleCount = static_cast<s32>(static_cast<u32>(m_Ctx.triangleCount) + count); }
-
-    // ---- The kinds
-
-    void DrawLeaf() {
-        BindShape();
-        if (!HasUndergrowth(m_Scene)) return;
-        BindUniform(BlockName::ShootTexParam, m_Manager.shootTexParam);
-        BindUniform(BlockName::Param, m_Manager.shootLeafDrawParam);
-        const agl::ShaderStorageBlock& block = m_Meshes.leaf.GetCurrentBlock();
-        BindPlacement(block);
-        DrawMeshes(block, m_Shadow);
-        AddTriangles(m_Meshes.leafCount * 2);
-    }
-
-    void DrawLeafNear() {
-        if (m_Shadow != 0) return;
-        BindShape();
-        if (!HasUndergrowth(m_Scene)) return;
-        BindUniform(BlockName::ShootTexParam, m_Manager.shootTexParam);
-        BindUniform(BlockName::Param, m_Manager.shootLeafDrawParam);
-        BindUniform(BlockName::ShootBranchParam, m_Manager.shootBranchParam);
-        const agl::ShaderStorageBlock& block = m_Meshes.leaf.GetCurrentBlock();
-        BindPlacement(block);
-        DrawMeshes(block, kLeafNearArguments);
-    }
-
-    void DrawBladeOrStalk(const StorageBlockList& list, u32 triangles) {
-        if (IsLastCascade()) return;
-        BindShape();
-        if (!HasUndergrowth(m_Scene)) return;
-        BindUniform(BlockName::ShootTexParam, m_Manager.shootTexParam);
-        BindUniform(BlockName::Param, m_Manager.shootLeafDrawParam);
-        BindUniform(BlockName::ShootBranchParam, m_Manager.shootBranchParam);
-        const agl::ShaderStorageBlock& block = list.GetCurrentBlock();
-        BindPlacement(block);
-        DrawMeshes(block, m_Shadow);
-        AddTriangles(triangles);
-    }
-
-    void DrawFlower() {
-        if (IsLastCascade()) return;
-        BindShape();
-        BindUniform(BlockName::Param, m_Manager.flowerParam);
-        const agl::ShaderStorageBlock& block = m_Meshes.flower.GetCurrentBlock();
-        BindPlacement(block);
-        DrawMeshes(block, 0);
-        AddTriangles(m_Meshes.flowerCount * 4);
-    }
-
-    void DrawImpostor(const FoliageMeshPlacement& placement, s32 units, u32 kindBit) {
-        if ((m_Manager.drawnMeshes & kindBit) == 0) return;
-        BindShape();
-        BindStorage(BlockName::NodeTree, m_Manager.nodeTree);
-        if (!m_IsShadow && m_Ctx.passByte != PassByte::DepthOnly) {
-            BindUniform(BlockName::ShootTexParam, m_Manager.shootTexParam);
-            BindUniform(BlockName::Param, m_Manager.shootLeafDrawParam);
-        }
-        if (!m_Scene.GetFileUnits(static_cast<u32>(units)).HasUnits()) return;
-        BindPlacement(placement.block);
-        DrawMeshes(placement.block, m_Shadow);
-        AddTriangles(placement.unk98 * 4);
-    }
-
-    /// The plants of a grid file (only the stones have shadows)
-    void DrawGrid(s32 grid, const agl::UniformBlock& param, s32 triangles, bool drawsShadows) {
-        if (m_IsShadow && !drawsShadows) return;
-        const FoliageGridRecord& record = m_Scene.grids[grid];
-        BindShape();
-        BindUniform(BlockName::Param, param);
-        BindStorage(BlockName::Gather, m_Scene.gridGather.blocks);
-        BindStorage(BlockName::UnitPlacement, record.unitPlacement);
-        const agl::ShaderStorageBlock& block = record.drawList.blocks.GetCurrentBlock();
-        BindPlacement(block);
-        DrawMeshes(block, 0);
-        if (m_Ctx.passByte == PassByte::Main) AddTriangles(m_Scene.gridGather.triangleCounts[triangles]);
-    }
-
-    void DrawTurf(const StorageBlockList& list, u32 triangles, bool bindsUnits) {
-        if (m_Shadow != 0 && (m_Drawer.flags & FoliageMeshDrawerFlag::ShadowPasses) == 0) return;
-        const auto& turf = static_cast<const FoliageTurfDrawer&>(m_Drawer);
-        const auto& cache = *static_cast<const TiledCacheSettings*>(hr_pRecordOptions);
-        const bool isTiled = m_Ctx.passByte == PassByte::Main && (turf.tiledCache & 1u) != 0;
-        if (isTiled && (cache.flags & TiledCacheSettings::Flags_Off) == 0) {
-            const bool hasOwnSize = (cache.flags & TiledCacheSettings::Flag_TileSize) == 0;
-            nn::gfx::CommandBuffer(m_Holder.nvnCommands).SetTiledCacheAction(kTiledCacheEnable);
-            nn::gfx::CommandBuffer(m_Holder.nvnCommands).SetTiledCacheTileSize(hasOwnSize ? turf.tileWidth : cache.tileWidth,
-                                                     hasOwnSize ? turf.tileHeight : cache.tileHeight);
-        }
-        BindShape();
-        if (m_Ctx.passByte == PassByte::Main || m_Ctx.passByte == PassByte::Pass10) {
-            BindStorage(BlockName::Gather, m_Scene.drawGather.blocks);
-            if (bindsUnits) BindStorage(BlockName::UnitPlacement, m_Scene.grids[kTurfGrid].unitPlacement);
-            BindUniform(BlockName::Param, m_Manager.turfParam);
-        }
-        const agl::ShaderStorageBlock& block = list.GetCurrentBlock();
-        BindPlacement(block);
-        DrawMeshes(block, 0);
-        AddTriangles(triangles);
-        if (isTiled && (cache.flags & TiledCacheSettings::Flags_Off) == 0) {
-            nn::gfx::CommandBuffer(m_Holder.nvnCommands).SetTiledCacheAction(kTiledCacheDisable);
-        }
-    }
-
-    /// Before the depth's draws: the GPU waits for the compute lists that cull and place the plants
-    void WaitForLists(agl::ListEvent& event) {
-        if (m_Ctx.passByte != PassByte::DepthOnly) return;
-        event.Wait(m_Holder);
-        if ((s_pFoliageSystem->flags & FoliageSystemFlag::SystemWaitFlushOff) != 0) return;
-        const agl::ShaderStorageBlock& block = m_Meshes.leaf.GetCurrentBlock();
-        if (block.IsGpuWritten()) {
-            const s32 bits = agl::ShaderStorageBlock::GetBarrierBits({0, agl::ShaderStorageBlock::BarrierFlag_Indirect});
-            if (agl::JobWork::KeepBarrier(m_Holder.pCommands, static_cast<u32>(bits))) return;
-        }
-        agl::record::FlushForRead(m_Holder, block);
-    }
 
     const FoliageDrawer& m_Drawer;
     const FoliageShapeDraw& m_Record;
@@ -361,7 +323,144 @@ void FoliageDrawer::DrawShape(const FoliageShapeDraw& record) const {
     const FoliageDrawView& view = pCullContext->pDrawViews[slot];
     if (view.enabled != 1 || view.viewIndex < 0) return;
     if (reinterpret_cast<const void*>(record.pItem->pShape) != static_cast<const void*>(pSettings->pShape)) return;
-    Draw(*this, record, static_cast<u32>(view.viewIndex)).Run();
+    Draw(record, static_cast<u32>(view.viewIndex));
+}
+
+void FoliageDrawer::Draw(const FoliageShapeDraw& record, u32 viewIndex) const {
+    const auto& turf = static_cast<const FoliageTurfDrawer&>(*this);
+    switch (kind) {
+        case FoliageDrawerKind::Leaf: return DrawLeaf(record, viewIndex);
+        case FoliageDrawerKind::LeafNear: return DrawLeafNear(record, viewIndex);
+        case FoliageDrawerKind::Blade: return DrawBlade(record, viewIndex);
+        case FoliageDrawerKind::Stalk: return DrawStalk(record, viewIndex);
+        case FoliageDrawerKind::Ornament: return DrawOrnament(record, viewIndex);
+        case FoliageDrawerKind::LowTreeShootLeaf: return DrawLowTreeShootLeaf(record, viewIndex);
+        case FoliageDrawerKind::LowTree: return DrawLowTree(record, viewIndex);
+        case FoliageDrawerKind::Moss: return DrawMoss(record, viewIndex);
+        case FoliageDrawerKind::Frost: return DrawFrost(record, viewIndex);
+        case FoliageDrawerKind::Turf: return turf.DrawTurf(record, viewIndex);
+        case FoliageDrawerKind::Turf1: return turf.DrawTurf1(record, viewIndex);
+        case FoliageDrawerKind::Flower: return DrawFlower(record, viewIndex);
+        case FoliageDrawerKind::Stone: return DrawStone(record, viewIndex);
+        case FoliageDrawerKind::Forest: return DrawForest(record, viewIndex);
+        case FoliageDrawerKind::SystemWait: return WaitForCulling(record, viewIndex);
+        case FoliageDrawerKind::SystemWait2: return WaitForPlacement(record, viewIndex);
+    }
+}
+
+void FoliageDrawer::DrawLeaf(const FoliageShapeDraw& record, u32 viewIndex) const { KindDraw(*this, record, viewIndex).DrawLeaf(); }
+
+void FoliageDrawer::DrawLeafNear(const FoliageShapeDraw& record, u32 viewIndex) const {
+    KindDraw(*this, record, viewIndex).DrawLeafNear();
+}
+
+void FoliageDrawer::DrawBlade(const FoliageShapeDraw& record, u32 viewIndex) const {
+    KindDraw draw(*this, record, viewIndex);
+    draw.DrawBladeOrStalk(draw.GetMeshes().blade, draw.GetMeshes().bladeCount * 4);
+}
+
+void FoliageDrawer::DrawStalk(const FoliageShapeDraw& record, u32 viewIndex) const {
+    KindDraw draw(*this, record, viewIndex);
+    draw.DrawBladeOrStalk(draw.GetMeshes().stalk, draw.GetMeshes().stalkCount * 2);
+}
+
+void FoliageDrawer::DrawOrnament(const FoliageShapeDraw& record, u32 viewIndex) const {
+    KindDraw(*this, record, viewIndex).DrawImpostor(true, kDrawnOrnament);
+}
+
+void FoliageDrawer::DrawLowTreeShootLeaf(const FoliageShapeDraw& record, u32 viewIndex) const {
+    KindDraw(*this, record, viewIndex).DrawImpostor(false, kDrawnLowTreeShootLeaf);
+}
+
+void FoliageDrawer::DrawLowTree(const FoliageShapeDraw& record, u32 viewIndex) const {
+    KindDraw(*this, record, viewIndex).DrawImpostor(false, kDrawnLowTree);
+}
+
+void FoliageDrawer::DrawMoss(const FoliageShapeDraw& record, u32 viewIndex) const {
+    const FoliageSystem& system = *s_pFoliageSystem;
+    if ((system.flags30 & FoliageSystem::Flag30_MossDraw) == 0 || (system.flags & FoliageSystemFlag::MossOff) != 0) return;
+    KindDraw draw(*this, record, viewIndex);
+    draw.DrawGrid(kFrostGrid, draw.GetManager().mossParam, kMossTriangles, false);
+}
+
+void FoliageDrawer::DrawFrost(const FoliageShapeDraw& record, u32 viewIndex) const {
+    KindDraw draw(*this, record, viewIndex);
+    draw.DrawGrid(kFrostGrid, draw.GetManager().mossParam, kFrostTriangles, false);
+}
+
+void FoliageDrawer::DrawFlower(const FoliageShapeDraw& record, u32 viewIndex) const {
+    KindDraw(*this, record, viewIndex).DrawFlower();
+}
+
+void FoliageDrawer::DrawStone(const FoliageShapeDraw& record, u32 viewIndex) const {
+    const FoliageSystem& system = *s_pFoliageSystem;
+    if ((system.flags31 & FoliageSystemFlag31::StoneDraw) == 0 || (system.flags & FoliageSystemFlag::StoneOff) != 0) return;
+    KindDraw draw(*this, record, viewIndex);
+    draw.DrawGrid(kStoneGrid, draw.GetManager().stoneParam, kStoneTriangles, true);
+}
+
+void FoliageDrawer::DrawForest(const FoliageShapeDraw& record, u32 viewIndex) const {
+    const FoliageSystem& system = *s_pFoliageSystem;
+    if ((system.flags31 & FoliageSystemFlag31::ForestDraw) == 0 || (system.ctxArg.forestOff & 1u) != 0 ||
+        (system.flags & FoliageSystemFlag::ForestOff) != 0) {
+        return;
+    }
+    KindDraw draw(*this, record, viewIndex);
+    draw.DrawGrid(kForestGrid, draw.GetManager().texSetParam, kForestTriangles, false);
+}
+
+void FoliageDrawer::WaitForCulling(const FoliageShapeDraw& record, u32 viewIndex) const {
+    KindDraw(*this, record, viewIndex).WaitForLists(KindDraw::GetScene().foliageCullingEvent);
+}
+
+void FoliageDrawer::WaitForPlacement(const FoliageShapeDraw& record, u32 viewIndex) const {
+    KindDraw(*this, record, viewIndex).WaitForLists(KindDraw::GetScene().foliagePlacementEvent);
+}
+
+void FoliageTurfDrawer::DrawTurf(const FoliageShapeDraw& record, u32 viewIndex) const {
+    if ((s_pFoliageSystem->flags31 & FoliageSystemFlag31::GatherDraw) == 0) return;
+    KindDraw draw(*this, record, viewIndex);
+    const FoliageMeshObjects& meshes = draw.GetMeshes();
+    const bool isShadow = record.pContext->passByte == PassByte::Shadow || record.pContext->passByte == PassByte::DepthShadow;
+    draw.DrawTurf(meshes.meshPlacement4, isShadow ? meshes.placement4Count : meshes.placement4Count * 4, false);
+}
+
+void FoliageTurfDrawer::DrawTurf1(const FoliageShapeDraw& record, u32 viewIndex) const {
+    if ((s_pFoliageSystem->flags31 & FoliageSystemFlag31::GatherDraw) == 0) return;
+    KindDraw draw(*this, record, viewIndex);
+    draw.DrawTurf(draw.GetMeshes().meshPlacement1, draw.GetMeshes().gatherTriangleCount, true);
+}
+
+// ---- The binds and the draw that the drawers share
+
+void BindMeshUniformBlock(agl::DrawHolder& holder, const FoliageShapeDraw& record, s32 name, const agl::UniformBlock& block,
+                          s32 element) {
+    agl::BindBlock(holder.pCommands, block, record.pSlot->pLocations->GetUniformLocation(name), element);
+}
+
+void BindMeshStorageBlockList(agl::DrawHolder& holder, const FoliageShapeDraw& record, s32 name, const StorageBlockList& list,
+                              s32 element) {
+    BindMeshStorageBlock(holder, record, name, list.GetCurrentBlock(), element);
+}
+
+void BindMeshStorageBlock(agl::DrawHolder& holder, const FoliageShapeDraw& record, s32 name,
+                          const agl::ShaderStorageBlock& block, s32 element) {
+    agl::BindBlock(holder.pCommands, block, record.pSlot->pLocations->GetStorageLocation(name), element);
+}
+
+void BindMeshItem(agl::DrawHolder& holder, const FoliageShapeDraw& record) {
+    BindItemBlocks(*record.pItem, holder, record.pSlot->pLocations, record.pContext->viewSlot);
+}
+
+void BindMeshTextures(agl::DrawHolder& holder, const FoliageShapeDraw& record) {
+    BindItemTextures(*record.pItem, holder, record.pContext->passByte);
+}
+
+void DrawMeshTasks(agl::DrawHolder& holder, const FoliageMeshDrawSettings& settings, const StorageBlockList& list,
+                   u32 arguments) {
+    const agl::ShaderStorageBlock& block = list.GetCurrentBlock();
+    if ((settings.flags & FoliageMeshDrawSettings::Flag_Indirect) == 0) return;
+    nn::gfx::CommandBuffer(holder.pCommands).DrawMeshTasksIndirect(block.GetCurrentGpuAddress() + arguments * kArgumentsSize);
 }
 
 }  // namespace gsys

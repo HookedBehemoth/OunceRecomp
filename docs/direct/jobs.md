@@ -42,8 +42,8 @@ Vulkan secondary starts from nothing. The game's jobs set almost everything them
     job's own view's two blocks, the probes' addresses and the scene's tint.
     The environment cube's 128x128 faces have the default block at slots 0 and 1. Which block the console has there in
     those jobs is not proven.
-  - `games/oot/patches/mesh_binds.c` makes three culled-mesh drawers bind the two buffers that the culled-instance drawer
-    binds for itself. A binder binds nothing when the program has no slot for the name, so other programs don't change.
+  - The foliage's drawers are libs' (`gsys_FoliageDraws.h`) and bind what the game's bind: `foliage_stone_draw` binds
+    names 4 and 5, the flower, leaf and shoot leaf drawers do not.
 
 ## Work moved out of jobs
 

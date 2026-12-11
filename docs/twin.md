@@ -163,6 +163,11 @@ has no way to leave them out.
   `DefaultMemoryPoolHeap::Swap` locks the heap's mutex, whose word (`x0+0x600->+0x1b8`) so differs. Whether game
   code that libs leaves to the game reaches these virtual functions is not settled: the two getters have 11 more
   callers, most not replaced themselves.
+- `foliage_culling_wait_draw`, `foliage_placement_wait_draw`: in the depth pass inside a render job, the game's body makes
+  `nvnCommandBufferWaitEvent` and `nvnCommandBufferBarrier` (0x28) on the job's command buffer; the port asks
+  `agl::JobWork` first (`ListEvent::Wait`, `KeepBarrier`), which keeps them for the list that calls the job, as
+  `job_sync.c`'s rows kept the game's own before: the port makes neither. Outside of a job the two are the same (4 of 6
+  samples in hyrule_field).
 
 Each difference is a run of bytes, named by where it is: `x<n>+0x<offset>` (from an argument register's pointer: the
 field of the object), `g_<address>` (the game's data in the image, as `tools/re` names it), `x<n>+0x<field>->+0x<offset>`

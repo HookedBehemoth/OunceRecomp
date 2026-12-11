@@ -18,7 +18,10 @@ Marks are explained in the [index](README.md#marks-and-addresses).
   block).
 - `FoliageScene`: grids, unit records, lists of one scene. `FoliageUnitRecord`: one unit kind; its task blocks.
 - `FoliageGatherList`, `FoliageGatherQuery`: results that go back to the CPU.
-- `FoliageMeshDrawer`, `FoliageGatherDrawer`: the draws.
+
+[gsys_FoliageDraws.h](../include/gsys/gsys_FoliageDraws.h): `FoliageDrawer`, `FoliageTurfDrawer`, the drawers (one class a
+kind, `FoliageDrawerKind`): the delegate's gate (`DrawShape`) and each kind's draw (the class's virtual +0x58), and the
+binds they share by a block's name.
 
 [gsys_FoliageParam.h](../include/gsys/gsys_FoliageParam.h): the parameter objects of the files and their packed records.
 
@@ -60,7 +63,6 @@ Marks are explained in the [index](README.md#marks-and-addresses).
 | `vegetation_res_lists_load` (about 0x82c2cc88) | the impostor part of the node pool |
 | `vegetation_ctx_update`'s callers, `cull_frame_begin` 0x805879e0, `cull_pass_calls_a` 0x80290f20 | the frame's order |
 | `foliage_placement_file_load` 0x80388c00, `foliage_grid_block_fill` 0x80c63e70 | grid files |
-| the drawers' `foliage_*_draw` | the rest of the draws |
 
 ## Open questions
 

@@ -112,6 +112,28 @@ guest_call	event_release_link	0x8022b6f0	none	x0	0	game::ProcLink::Release	void(
 replace	exposure_light_readback	0x80357060	none	x0,w1	0	gsys::SceneShadingAnalyzer::Update	void(unsigned int)	libs/include/gsys/gsys_SceneShadingAnalyzer.h:143
 guest_call	fluid_area_calc	0x811417c0	none	x0	0	gsys::CalcFluidArea	void(void *)	libs/include/gsys/gsys_GameScene.h:40
 guest_call	fluid_area_unregister	0x80e0ed90	none	x0	0	gsys::UnregisterFluidArea	void(void *)	libs/include/gsys/gsys_GameScene.h:41
+replace	foliage_blade_draw	0x801a3d00	none	x0,x1,w2	0	gsys::FoliageDrawer::DrawBlade	void(const gsys::FoliageShapeDraw &, unsigned int) const	libs/include/gsys/gsys_FoliageDraws.h:54
+replace	foliage_culling_wait_draw	0x82c02f20	none	x0,x1,w2	0	gsys::FoliageDrawer::WaitForCulling	void(const gsys::FoliageShapeDraw &, unsigned int) const	libs/include/gsys/gsys_FoliageDraws.h:66
+replace	foliage_draw_leaf_near	0x801a4090	none	x0,x1,w2	0	gsys::FoliageDrawer::DrawLeafNear	void(const gsys::FoliageShapeDraw &, unsigned int) const	libs/include/gsys/gsys_FoliageDraws.h:53
+replace	foliage_draw_stalk	0x801a4a30	none	x0,x1,w2	0	gsys::FoliageDrawer::DrawStalk	void(const gsys::FoliageShapeDraw &, unsigned int) const	libs/include/gsys/gsys_FoliageDraws.h:55
+replace	foliage_flower_draw	0x801a43e0	none	x0,x1,w2	0	gsys::FoliageDrawer::DrawFlower	void(const gsys::FoliageShapeDraw &, unsigned int) const	libs/include/gsys/gsys_FoliageDraws.h:62
+replace	foliage_forest_draw	0x82c01af0	none	x0,x1,w2	0	gsys::FoliageDrawer::DrawForest	void(const gsys::FoliageShapeDraw &, unsigned int) const	libs/include/gsys/gsys_FoliageDraws.h:64
+replace	foliage_frost_draw	0x82c01f10	none	x0,x1,w2	0	gsys::FoliageDrawer::DrawFrost	void(const gsys::FoliageShapeDraw &, unsigned int) const	libs/include/gsys/gsys_FoliageDraws.h:61
+replace	foliage_leaf_draw	0x801a46a0	none	x0,x1,w2	0	gsys::FoliageDrawer::DrawLeaf	void(const gsys::FoliageShapeDraw &, unsigned int) const	libs/include/gsys/gsys_FoliageDraws.h:52
+replace	foliage_low_tree_impostor_draw	0x801a60f0	none	x0,x1,w2	0	gsys::FoliageDrawer::DrawLowTree	void(const gsys::FoliageShapeDraw &, unsigned int) const	libs/include/gsys/gsys_FoliageDraws.h:59
+replace	foliage_low_tree_shootleaf_impostor_draw	0x801a6720	none	x0,x1,w2	0	gsys::FoliageDrawer::DrawLowTreeShootLeaf	void(const gsys::FoliageShapeDraw &, unsigned int) const	libs/include/gsys/gsys_FoliageDraws.h:58
+replace	foliage_mesh_item_bind	0x801a7a60	none	x0,x1	0	gsys::BindMeshItem	void(agl::DrawHolder &, const gsys::FoliageShapeDraw &)	libs/include/gsys/gsys_FoliageDraws.h:99
+replace	foliage_mesh_storage_bind	0x801a6a40	none	x0,x1,w2,x3,w4	0	gsys::BindMeshStorageBlock	void(agl::DrawHolder &, const gsys::FoliageShapeDraw &, int, const agl::ShaderStorageBlock &, int)	libs/include/gsys/gsys_FoliageDraws.h:96
+replace	foliage_mesh_storage_list_bind	0x801a2d70	none	x0,x1,w2,x3,w4	0	gsys::BindMeshStorageBlockList	void(agl::DrawHolder &, const gsys::FoliageShapeDraw &, int, const gsys::StorageBlockList &, int)	libs/include/gsys/gsys_FoliageDraws.h:93
+replace	foliage_mesh_tasks_draw	0x82c01010	none	x0,x1,x2,w3	0	gsys::DrawMeshTasks	void(agl::DrawHolder &, const gsys::FoliageMeshDrawSettings &, const gsys::StorageBlockList &, unsigned int)	libs/include/gsys/gsys_FoliageDraws.h:105
+replace	foliage_mesh_textures_bind	0x801a5d00	none	x0,x1	0	gsys::BindMeshTextures	void(agl::DrawHolder &, const gsys::FoliageShapeDraw &)	libs/include/gsys/gsys_FoliageDraws.h:101
+replace	foliage_mesh_uniform_bind	0x801a4dd0	none	x0,x1,w2,x3,w4	0	gsys::BindMeshUniformBlock	void(agl::DrawHolder &, const gsys::FoliageShapeDraw &, int, const agl::UniformBlock &, int)	libs/include/gsys/gsys_FoliageDraws.h:89
+replace	foliage_moss_draw	0x82c024f0	none	x0,x1,w2	0	gsys::FoliageDrawer::DrawMoss	void(const gsys::FoliageShapeDraw &, unsigned int) const	libs/include/gsys/gsys_FoliageDraws.h:60
+replace	foliage_ornament_impostor_draw	0x801a6410	none	x0,x1,w2	0	gsys::FoliageDrawer::DrawOrnament	void(const gsys::FoliageShapeDraw &, unsigned int) const	libs/include/gsys/gsys_FoliageDraws.h:56
+replace	foliage_placement_wait_draw	0x82c03170	none	x0,x1,w2	0	gsys::FoliageDrawer::WaitForPlacement	void(const gsys::FoliageShapeDraw &, unsigned int) const	libs/include/gsys/gsys_FoliageDraws.h:67
+replace	foliage_stone_draw	0x82c02bc0	none	x0,x1,w2	0	gsys::FoliageDrawer::DrawStone	void(const gsys::FoliageShapeDraw &, unsigned int) const	libs/include/gsys/gsys_FoliageDraws.h:63
+replace	foliage_turf1_draw	0x82c039c0	none	x0,x1,w2	0	gsys::FoliageTurfDrawer::DrawTurf1	void(const gsys::FoliageShapeDraw &, unsigned int) const	libs/include/gsys/gsys_FoliageDraws.h:82
+replace	foliage_turf_draw	0x82c03470	none	x0,x1,w2	0	gsys::FoliageTurfDrawer::DrawTurf	void(const gsys::FoliageShapeDraw &, unsigned int) const	libs/include/gsys/gsys_FoliageDraws.h:81
 replace	font_glyph_tex_init	0x8152f260	none	x0,x1	0	ui2d::GlyphTexture::Make	void(const ui2d::GlyphTexture::MakeInfo &)	libs/include/ui2d/ui2d_GlyphTexture.h:143
 replace	font_glyph_tex_reset	0x8152f4d0	none	x0	0	ui2d::GlyphTexture::BeginPlots	void()	libs/include/ui2d/ui2d_GlyphTexture.h:147
 code	frame_end_callback	0x80441560	none	w0	0	agl::DisplayFrame::CallSyncCallback	void(unsigned int)	libs/include/agl/agl_DisplayFrame.h:118
