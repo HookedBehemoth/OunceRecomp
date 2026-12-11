@@ -13,14 +13,14 @@ code (libs) then owns all memory the GPU uses, every upload, and every read of G
 
 ## What is left
 
-656 game functions (310,392 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
+647 game functions (305,766 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
 libs' by the first count's reading (`libs (first count)`: reached only through listeners and tables that libs answers
-itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **296 functions
-(152,189 instructions)**: 206 the game's, 14 more that libs calls as the game's, 10 that libs hooks or wraps (their body
-still runs), 25 with libs code that is not connected, 41 partly (some known callers are libs', others the game's or a
+itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **287 functions
+(147,563 instructions)**: 201 the game's, 14 more that libs calls as the game's, 10 that libs hooks or wraps (their body
+still runs), 21 with libs code that is not connected, 41 partly (some known callers are libs', others the game's or a
 pointer).
 
-**116 of them (99,572 instructions) called NVN in the thirteen tests' coverage runs** (`ounce coverage oot`). The other
+**107 of them (94,946 instructions) called NVN in the thirteen tests' coverage runs** (`ounce coverage oot`). The other
 180 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
 
 - The movie upscale network ("NDVE"): its one way in is `movie_player_renderer_init`'s branch for a player that holds an
@@ -53,7 +53,7 @@ called NVN in a coverage run.
 | B. Present, window, display buffers | – | – | – |
 | C. Resolution and GPU timing | – | – | – |
 | D. View, environment and light blocks | 13 / 3,443 | 7 / 2,440 | views |
-| E. Foliage and the GPU cull lists | 15 / 20,314 | 11 / 18,307 | foliage |
+| E. Foliage and the GPU cull lists | 6 / 15,688 | 2 / 13,681 | foliage |
 | F. Terrain | 1 / 421 | 0 / 0 | terrain |
 | G. Effects (Vfx3) | – | – | – |
 | H. CPU cull and occlusion queries | 18 / 22,162 | 6 / 16,816 | cull |
@@ -131,15 +131,28 @@ decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked)
   left to the game, so the classes' slots run through their labels; the helpers called through their labels; the frost,
   which no test draws, called after each moss draw): hyrule_field, 6 of 6 the same each; the two waits 4 of 6, the other
   two a job's WaitEvent and Barrier that libs keeps for the list that calls the job ([twin](../../twin.md#known-differences)).
-- **Still the game's:** the load (`vegetation_res_lists_load` 12,394, `cull_scene_blocks_init` 1,287), with the
-  parameter and task blocks made at the load (libs has `CreateTaskBlocks`, `Fill`, the parameter packers: not
-  connected).
+- **Done, the load's blocks** (`gsys_FoliageTaskBlock.cpp`): the unit records' task blocks (`cull_task_block_create`,
+  `cull_task_block_fill`, with `f_803616d0` inlined as the game's is), the grids' (`foliage_grid_block_fill`,
+  `cull_address_block_create`), the draw lists' arguments (`cull_draw_list_args_init`, was `f_80c642c0`), the mesh
+  placements' results (`cull_gpu_results_create`) and the gather lists' counters (`cull_gather_counters_init`, was
+  `f_80c59d20`). The twin samples the last two (the same); the others allocate from a pool, so the hash harness of
+  docs/twin.md compared every block they leave against a build of the base, through both loads of
+  `hyrule_field_reenter`: the same. And the shoot branches' parameters (`vegetation_shootbranch_params` →
+  `VegetationManager::UpdateShootBranchParams`; twin: the same, it runs once per load).
+- **Still the game's:** the load (`vegetation_res_lists_load` 12,394, `cull_scene_blocks_init` 1,287); libs' other
+  parameter packers (`UpdateShootLeafParams` and the rest of `gsys_FoliageParam.cpp`) are not connected. Left too,
+  no test calls NVN in them: `cull_gpu_lists_reset` (hooked) with `cull_gpu_list_reset_one` and `report_reader_b`,
+  and `f_82c201c0`.
 - **Cut:** the load from `foliage_mgr_update`.
 - **Game logic:** wind, contacts and the player come in; the grass cut goes out.
 - **Patches:** none (`mesh_binds.c` and `job_sync.c`'s rows in the wait drawers went with the draws). **Test:** Hyrule
   Field turning and walking, cutting grass, leaving and entering (`hyrule_field`, `hyrule_field_grass_cut`,
   `hyrule_field_reenter`).
-- **Unclear:** the load reads files the game keeps. Cutting inside the 12,394 (file part / GPU part) was not worked out.
+- **The load's cut:** `vegetation_res_lists_load` reads its files first (the six texture tables, the parameter lists,
+  eight resource lists and their hash maps, to the three `f_8002f220` calls ending about 0x82c2cec0), then makes its GPU
+  blocks from 0x82c2cf50 (`ubo_object_init` of the node tree, fourteen blocks' members and pools, the node trees copied
+  in and flushed, `vegetation_shoot_param_pack`). One function cannot be cut at the boundary: it is ported whole (its
+  eight list loads are one template), the file reads through the game's resource calls.
 
 ### F. Terrain
 - **Done:** the drawer (`draw_deformable_model` → `tera::Drawable`), the normal maps, the view block and its frame
