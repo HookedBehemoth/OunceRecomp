@@ -1,5 +1,6 @@
 #include "sead/sead_Frustum.h"
 
+#include "engine/engine_Calls.h"
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
@@ -75,6 +76,31 @@ inline f32 PlaneCornerEval(const nn::util::Float4& plane, const BoundBox3f& box)
 }
 
 }  // namespace
+
+void Frustum::ConstructOfGame(u8 depthRange) {
+    engineVtable = reinterpret_cast<u64>(engine::pFrustumVirtuals);
+    for (nn::util::Float4& plane : sidePlanes) plane = {1.0f, 0.0f, 0.0f, 0.0f};
+    for (nn::util::Float3& corner : nearCorners) corner = {0.0f, 0.0f, 0.0f};
+    for (nn::util::Float3& corner : farCorners) corner = {0.0f, 0.0f, 0.0f};
+    view = kIdentity43;
+    inverseView = kIdentity43;
+    view44 = kIdentity44;
+    projection = kIdentity44;
+    inverseProjection = kIdentity44;
+    nearZ = 1.0f;
+    farZ = 1000.0f;
+    fovy = 0.785398185f;
+    aspect = 1.77777779f;
+    tanFovy = 1.0f;
+    tanHalfFovy = 1.0f;
+    invTanHalfFovy = 1.0f;
+    invDepthRange = 0.001001001f;
+    offset = {0.0f, 0.0f};
+    for (nn::util::Float4& plane : worldPlanes) plane = {1.0f, 0.0f, 0.0f, 0.0f};
+    worldBox = {{kBoxUndefMin, kBoxUndefMin, kBoxUndefMin}, {kBoxUndefMax, kBoxUndefMax, kBoxUndefMax}};
+    flags = 0;
+    depthRangeZeroToOne = depthRange;
+}
 
 void Frustum::ComputeOrthoCorners(const nn::util::MatrixRowMajor4x4f& invProj, DepthMode depthMode) {
     const f32 zNear = depthMode != DepthMode::kMinusOneToOne ? 0.0f : -1.0f;

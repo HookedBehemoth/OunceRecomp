@@ -53,7 +53,7 @@ replace	color_target_init	0x8028c7b0	none	x0,x1,w2,w3	0	agl::RenderTargetDepth::
 replace	conservative_raster	0x834bf260	none	x0,x1,w2,w3	0	agl::RenderManager::SetConservativeRaster	void(agl::DrawHolder &, unsigned int, unsigned int) const	libs/include/agl/agl_DrawHolder.h:310
 replace	cull_frame_begin	0x805879e0	none	x0,x1,w2	0	gsys::FoliageCullContext::BeginFrame	void(const gsys::ModelView *, int)	libs/include/gsys/gsys_Foliage.h:1663
 replace	cull_pass_mark	0x834bb770	none	x0,w1	0	agl::DrawHolder::SetRecordingMode	void(unsigned char)	libs/include/agl/agl_DrawHolder.h:377
-guest_call	debug_clear_color_bytes	0x836144b0	x0	x0	0	engine::debug_clear_color	const unsigned char *(void *)	libs/include/engine/engine_Calls.h:153
+guest_call	debug_clear_color_bytes	0x836144b0	x0	x0	0	engine::debug_clear_color	const unsigned char *(void *)	libs/include/engine/engine_Calls.h:155
 guest_call	debug_object_draw_a	0x835725b0	none	x0,x1,w2,x3	0	gsys::DrawDebugObject	void(void *, agl::DrawHolder &, unsigned int, void *)	libs/include/gsys/gsys_GameLayer3D.h:20
 guest_call	debug_values_make	0x836143e0	none	x0,x1,x2	0	gsys::MakeDebugValues	void(void *, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:19
 guest_call	debug_view_flip	0x806dc370	none	x0,x1	0	gsys::FlipDebugView	void(void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:26
@@ -174,7 +174,7 @@ replace	gfx_depth_stencil_state_init	0x808815d0	none	x0,x1,x2	0	nn::gfx::Initial
 replace	gfx_draw_arrays	0x812bd810	none	x0,w1,w2,w3	0	nn::gfx::CommandBuffer::DrawOfGame	void(nn::gfx::PrimitiveTopology, int, int) const	libs/include/nn/gfx/gfx_CommandBuffer.h:319
 replace	gfx_draw_arrays_instanced	0x812bd870	none	x0,w1,w2,w3,w4,w5	0	nn::gfx::CommandBuffer::DrawOfGame	void(nn::gfx::PrimitiveTopology, int, int, int, int) const	libs/include/nn/gfx/gfx_CommandBuffer.h:321
 replace	gfx_immediate_end	0x80bd2690	none	x0,x1,x2,w3	0	agl::DrawHolder::EndImmediate	void(unsigned long *, unsigned long *, bool)	libs/include/agl/agl_DrawHolder.h:378
-guest_call	gfx_immediate_wait	0x83539990	none	x0	0	engine::gfx_immediate_wait	void(void *)	libs/include/engine/engine_Calls.h:155
+guest_call	gfx_immediate_wait	0x83539990	none	x0	0	engine::gfx_immediate_wait	void(void *)	libs/include/engine/engine_Calls.h:157
 replace	gfx_memory_pool_finalize	0x8079cb90	none	x0	0	nn::gfx::MemoryPool::Finalize	void()	libs/include/nn/gfx/gfx_MemoryPool.h:25
 guest_call	gfx_memory_pool_finalize_b	0x80941b20	none	x0	0	agl::FreeGPUMemBlock	void(agl::GPUMemBlockBase &)	libs/include/agl/agl_GPUMemBlock.h:192
 guest_call	gfx_memory_pool_finalize_b	0x80941b20	none	x0	0	hrhost::guest::FinalizeMemoryPool	void(void *)	hrhost/game_functions.h:33
@@ -196,10 +196,10 @@ replace	gpu_times_update	0x8007a8f0	none	x0	0	gsys::GpuTimes::Update	void()	libs
 guest_call	grass_cut_owner_event	0x82e39e40	none	x0	0	gsys::FoliageTask::NotifyOwner	void(void *)	libs/include/gsys/gsys_Foliage.h:489
 guest_call	grid_occluder_draw	0x834bd0e0	none	x0,x1,x2,x3	0	gsys::DrawGridOccluder	void(void *, agl::DrawHolder &, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:29
 replace	gsys_vfx_compute	0x80664210	none	x0,x1,x2,x3,w4	0	gsys::VfxManager::DispatchCompute	void(agl::DrawHolder &, const gsys::RmViewRecord &, const gsys::RenderPassConfig &, unsigned int)	libs/include/gsys/gsys_VfxDraw.h:387
-guest_call	heap_aligned_alloc	0x8005eca0	x0	x0,x1	0	sead::AlignedAlloc	void *(long, unsigned long)	libs/include/sead/sead_Heap.h:90
+guest_call	heap_aligned_alloc	0x8005eca0	x0	x0,x1	0	sead::AlignedAlloc	void *(long, unsigned long)	libs/include/sead/sead_Heap.h:88
 guest_call	heap_alloc_ptr	0x8005ebe0	x0	x0,x1,w2	0	agl::AllocateObject	void *(unsigned long, sead::Heap *, int)	libs/include/agl/agl_TexResMgr.h:565
-guest_call	heap_alloc_ptr	0x8005ebe0	x0	x0,x1,w2	0	engine::heap_alloc	void *(unsigned long, void *, int)	libs/include/engine/engine_Calls.h:156
-guest_call	heap_operator_delete_array	0x8021f7c0	none	x0	0	sead::DeleteArray	void(void *)	libs/include/sead/sead_Heap.h:92
+guest_call	heap_alloc_ptr	0x8005ebe0	x0	x0,x1,w2	0	engine::heap_alloc	void *(unsigned long, void *, int)	libs/include/engine/engine_Calls.h:158
+guest_call	heap_operator_delete_array	0x8021f7c0	none	x0	0	sead::DeleteArray	void(void *)	libs/include/sead/sead_Heap.h:90
 guest_call	heap_operator_delete_size	0x8021dea0	none	x0,x1	0	agl::DeleteObject	void(void *, unsigned long)	libs/include/agl/agl_TextureData.h:450
 guest_call	heap_operator_new_array_heap_nothrow	0x83488d20	x0	x0,x1,w2	0	hrhost::guest::NewArray	void *(unsigned long, sead::Heap *, int)	hrhost/game_functions.h:42
 replace	holder_submit	0x834c0540	none	x0,x1,w2,w3	0	agl::GpuJobs::Submit	void(agl::DrawHolder &, bool, bool)	libs/include/agl/agl_ComputeList.h:106
@@ -457,8 +457,8 @@ guest_call	sead_file_device_try_close	0x80108c90	w0	x0,x1	0	sead::FileDevice::Tr
 replace	sead_file_device_try_open	0x80108a40	x0	x0,x1,x2,w3,w4	0	sead::FileDevice::TryOpen	sead::FileDevice *(sead::FileHandle *, const sead::SafeString &, int, unsigned int)	libs/include/sead/sead_FileDevice.h:72
 replace	sead_file_handle_get_file_size	0x809d9c50	w0	x0	0	sead::FileHandle::GetFileSize	unsigned int()	libs/include/sead/sead_FileDevice.h:33
 guest_call	sead_frame_heap_create_b	0x809e00b0	x0	x0,x1,x2,w3,w4,w5	0	engine::res::MakeFrameHeap	sead::Heap *(unsigned long, const sead::SafeString *, sead::Heap *, int, int, bool)	libs/include/engine/engine_Resource.h:1387
-guest_call	sead_method_tree_call	0x802eacc0	none	x0	0	engine::sead_method_tree_call	void(void *)	libs/include/engine/engine_Calls.h:154
-guest_call	sead_persp_proj_inline_a	0x8025b910	x0	x0	0	engine::projection_matrix	const void *(void *)	libs/include/engine/engine_Calls.h:152
+guest_call	sead_method_tree_call	0x802eacc0	none	x0	0	engine::sead_method_tree_call	void(void *)	libs/include/engine/engine_Calls.h:156
+guest_call	sead_persp_proj_inline_a	0x8025b910	x0	x0	0	engine::projection_matrix	const void *(void *)	libs/include/engine/engine_Calls.h:154
 replace	sead_string_find_index	0x809d78c0	w0	x0,x1	0	sead::SafeString::findIndex	int(const sead::SafeString &) const	libs/include/sead/sead_SafeString.h:61
 replace	sead_szs_decomp_from_device	0x836de2b0	x0	x0,x1,x2,x3,x4,x5	0	sead::SzsDecompressor::TryDecompFromDevice	unsigned char *(const sead::ResourceLoadArg &, engine::res::Resource *, unsigned int *, unsigned int *, bool *)	libs/include/sead/sead_Decompressor.h:220
 virtual_default	sead_thread_send_message	0x801c5ea0	w0	x0,x1,w2	0	engine::JobThread::SendMessage	bool(unsigned long, int)	libs/include/engine/engine_Job.h:106
@@ -611,6 +611,7 @@ guest_call	ubo_object_pool_alloc	0x805215b0	none	x0,x1,w2,w3	0	agl::UniformBlock
 replace	ubo_object_set_buffer	0x80521840	none	x0,x1,w2,w3	0	agl::UniformBlock::SetBuffer	void(const agl::GPUMemAddress &, int, int)	libs/include/agl/agl_DrawContext.h:239
 replace	ubo_ring_16mb	0x802a8fc0	none	x0,x1,x2	0	agl::UniformRing::Allocate	void(agl::UniformBlock *&, const void *, unsigned long)	libs/include/agl/agl_UniformRing.h:21
 replace	ubo_view_copy_flip	0x80364ac0	none	x0,x1,x2	0	gsys::LocalShadowManager::BeginFrame	void(gsys::RenderPipeline &, const gsys::EnvLightState *)	libs/include/gsys/gsys_LocalShadow.h:601
+replace	ubo_view_env_blocks_create	0x80c5b2b0	none	x0,x1,x2	0	gsys::CreateViewBlocks	void(gsys::RmViewRecord &, const gsys::ViewBlocksSetup &, sead::Heap *)	libs/include/gsys/gsys_ViewCreate.h:43
 replace	ubo_view_pool_write	0x80354ac0	none	x0,w1,x2,x3,x4,w5,w6	0	gsys::RmViewRecord::WriteViewPool	void(unsigned int, const nn::util::MatrixRowMajor4x3f &, const nn::util::MatrixRowMajor4x4f &, const sead::Frustum &, bool, bool)	libs/include/gsys/gsys_Env.h:1642
 replace	ubo_view_small_block_write	0x80075d40	none	x0	0	agl::ViewFrustumCluster::WriteBlock	void()	libs/include/agl/agl_ViewFrustumCluster.h:159
 replace	ui_constants_write	0x8155e9c0	none x8	x0,x1,x2,x8	0	ui2d::PaneConstants::Write	ui2d::ConstantsRef(ui2d::ConstantRing &, unsigned long) const	libs/include/ui2d/ui2d_Constants.h:158
@@ -674,6 +675,7 @@ code	vfx_texture_release_callback	0x805c5420	none	x0,x1	0	nn::vfx::CallTextureRe
 code	vfx_texture_view_register_callback	0x81031870	none	x0,x1,x2	0	nn::vfx::CallTextureViewRegister	void(nn::gfx::DescriptorSlot *, const void *, unsigned long)	libs/include/nn/vfx/vfx_System.h:1703
 guest_call	vfx_view_has_method	0x83613830	w0	x0,w1	0	gsys::HasVfxMethod	bool(const void *, unsigned int)	libs/include/gsys/gsys_GameScene.h:35
 replace	vfx_write_group_gpu_data	0x800ad840	none	x0,w1,w2	0	nn::vfx::System::WriteGroupGpuData	void(int, int)	libs/include/nn/vfx/vfx_System.h:2031
+replace	view_frustum_cluster_init	0x80c5ea90	none	x0,x1,x2	0	agl::ViewFrustumCluster::Create	void(const agl::ViewFrustumClusterSetup &, sead::Heap *)	libs/include/agl/agl_ViewFrustumCluster.h:161
 guest_call	view_helper_object78_draw	0x83579320	none	x0,x1,w2,x3,x4	0	gsys::DrawViewObject78	void(void *, agl::DrawHolder &, unsigned int, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:18
 guest_call	view_item_object90_end	0x834c2000	none	x0,w1	0	gsys::EndViewObject90	void(void *, int)	libs/include/gsys/gsys_GameLayer3D.h:15
 guest_call	view_targets_free	0x802731c0	none	x0,w1,w2	0	gsys::FreeViewTargets	void(void *, unsigned int, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:16
@@ -903,33 +905,33 @@ virtual	vt_sead_file_device_c+0x90	0x84c23970	w0	x0,x1,x2,x3,w4	0	sead::FileDevi
 virtual	vt_sead_file_device_c+0xb8	0x84c23970	w0	x0,x1,x2	0	sead::FileDevice::DoGetFileSize	bool(unsigned int *, sead::FileHandle *)	libs/include/sead/sead_FileDevice.h:88
 virtual	vt_sead_frame_buffer+0x0	0x84c169d0	x0	x0,x1	0	sead::FrameBuffer::Cast	void *(const void *) const	libs/include/sead/sead_Framework.h:19
 virtual	vt_sead_framework+0x0	0x84c16a18	x0	x0,x1	0	sead::Framework::Cast	void *(const void *) const	libs/include/sead/sead_Framework.h:13
-virtual	vt_sead_heap+0x10	0x84c17508	x0	x0,x1	0	sead::HeapRoot::Cast	void *(const void *) const	libs/include/sead/sead_Heap.h:49
-virtual	vt_sead_heap_a+0x10	0x84c172c8	x0	x0,x1	0	sead::HeapRoot::Cast	void *(const void *) const	libs/include/sead/sead_Heap.h:49
-virtual	vt_sead_heap_a+0x20	0x84c172c8	none	x0	0	sead::Heap::Destroy	void()	libs/include/sead/sead_Heap.h:57
-virtual	vt_sead_heap_a+0x28	0x84c172c8	x0	x0	0	sead::Heap::Adjust	unsigned long()	libs/include/sead/sead_Heap.h:59
-virtual	vt_sead_heap_a+0x30	0x84c172c8	x0	x0,x1,w2	0	sead::Heap::TryAlloc	void *(unsigned long, int)	libs/include/sead/sead_Heap.h:61
-virtual	vt_sead_heap_a+0x38	0x84c172c8	none	x0,x1	0	sead::Heap::Free	void(void *)	libs/include/sead/sead_Heap.h:63
-virtual	vt_sead_heap_a+0x78	0x84c172c8	x0	x0	0	sead::Heap::GetSize	unsigned long() const	libs/include/sead/sead_Heap.h:65
-virtual	vt_sead_heap_a+0x80	0x84c172c8	x0	x0	0	sead::Heap::GetFreeSize	unsigned long() const	libs/include/sead/sead_Heap.h:67
-virtual	vt_sead_heap_a+0x88	0x84c172c8	x0	x0	0	sead::Heap::GetAllocatedSize	unsigned long() const	libs/include/sead/sead_Heap.h:69
-virtual	vt_sead_heap_a+0x90	0x84c172c8	x0	x0,w1	0	sead::Heap::GetMaxAllocatableSize	unsigned long(int)	libs/include/sead/sead_Heap.h:71
-virtual	vt_sead_heap_a+0xa0	0x84c172c8	w0	x0,x1	0	sead::Heap::IsInside	bool(const void *)	libs/include/sead/sead_Heap.h:73
-virtual	vt_sead_heap_a+0xb8	0x84c172c8	w0	x0	0	sead::Heap::IsResizable	bool() const	libs/include/sead/sead_Heap.h:76
-virtual	vt_sead_heap_a+0xc0	0x84c172c8	w0	x0	0	sead::Heap::IsAdjustable	bool() const	libs/include/sead/sead_Heap.h:78
-virtual	vt_sead_heap_a+0xf0	0x84c172c8	x0	x0,w1	0	sead::Heap::DestroyToParent	unsigned long(int)	libs/include/sead/sead_Heap.h:81
-virtual	vt_sead_heap_b+0x10	0x84c17400	x0	x0,x1	0	sead::HeapRoot::Cast	void *(const void *) const	libs/include/sead/sead_Heap.h:49
-virtual	vt_sead_heap_b+0x20	0x84c17400	none	x0	0	sead::Heap::Destroy	void()	libs/include/sead/sead_Heap.h:57
-virtual	vt_sead_heap_b+0x28	0x84c17400	x0	x0	0	sead::Heap::Adjust	unsigned long()	libs/include/sead/sead_Heap.h:59
-virtual	vt_sead_heap_b+0x30	0x84c17400	x0	x0,x1,w2	0	sead::Heap::TryAlloc	void *(unsigned long, int)	libs/include/sead/sead_Heap.h:61
-virtual	vt_sead_heap_b+0x38	0x84c17400	none	x0,x1	0	sead::Heap::Free	void(void *)	libs/include/sead/sead_Heap.h:63
-virtual	vt_sead_heap_b+0x78	0x84c17400	x0	x0	0	sead::Heap::GetSize	unsigned long() const	libs/include/sead/sead_Heap.h:65
-virtual	vt_sead_heap_b+0x80	0x84c17400	x0	x0	0	sead::Heap::GetFreeSize	unsigned long() const	libs/include/sead/sead_Heap.h:67
-virtual	vt_sead_heap_b+0x88	0x84c17400	x0	x0	0	sead::Heap::GetAllocatedSize	unsigned long() const	libs/include/sead/sead_Heap.h:69
-virtual	vt_sead_heap_b+0x90	0x84c17400	x0	x0,w1	0	sead::Heap::GetMaxAllocatableSize	unsigned long(int)	libs/include/sead/sead_Heap.h:71
-virtual	vt_sead_heap_b+0xa0	0x84c17400	w0	x0,x1	0	sead::Heap::IsInside	bool(const void *)	libs/include/sead/sead_Heap.h:73
-virtual	vt_sead_heap_b+0xb8	0x84c17400	w0	x0	0	sead::Heap::IsResizable	bool() const	libs/include/sead/sead_Heap.h:76
-virtual	vt_sead_heap_b+0xc0	0x84c17400	w0	x0	0	sead::Heap::IsAdjustable	bool() const	libs/include/sead/sead_Heap.h:78
-virtual	vt_sead_heap_b+0xf0	0x84c17400	x0	x0,w1	0	sead::Heap::DestroyToParent	unsigned long(int)	libs/include/sead/sead_Heap.h:81
+virtual	vt_sead_heap+0x10	0x84c17508	x0	x0,x1	0	sead::HeapRoot::Cast	void *(const void *) const	libs/include/sead/sead_Heap.h:47
+virtual	vt_sead_heap_a+0x10	0x84c172c8	x0	x0,x1	0	sead::HeapRoot::Cast	void *(const void *) const	libs/include/sead/sead_Heap.h:47
+virtual	vt_sead_heap_a+0x20	0x84c172c8	none	x0	0	sead::Heap::Destroy	void()	libs/include/sead/sead_Heap.h:55
+virtual	vt_sead_heap_a+0x28	0x84c172c8	x0	x0	0	sead::Heap::Adjust	unsigned long()	libs/include/sead/sead_Heap.h:57
+virtual	vt_sead_heap_a+0x30	0x84c172c8	x0	x0,x1,w2	0	sead::Heap::TryAlloc	void *(unsigned long, int)	libs/include/sead/sead_Heap.h:59
+virtual	vt_sead_heap_a+0x38	0x84c172c8	none	x0,x1	0	sead::Heap::Free	void(void *)	libs/include/sead/sead_Heap.h:61
+virtual	vt_sead_heap_a+0x78	0x84c172c8	x0	x0	0	sead::Heap::GetSize	unsigned long() const	libs/include/sead/sead_Heap.h:63
+virtual	vt_sead_heap_a+0x80	0x84c172c8	x0	x0	0	sead::Heap::GetFreeSize	unsigned long() const	libs/include/sead/sead_Heap.h:65
+virtual	vt_sead_heap_a+0x88	0x84c172c8	x0	x0	0	sead::Heap::GetAllocatedSize	unsigned long() const	libs/include/sead/sead_Heap.h:67
+virtual	vt_sead_heap_a+0x90	0x84c172c8	x0	x0,w1	0	sead::Heap::GetMaxAllocatableSize	unsigned long(int)	libs/include/sead/sead_Heap.h:69
+virtual	vt_sead_heap_a+0xa0	0x84c172c8	w0	x0,x1	0	sead::Heap::IsInside	bool(const void *)	libs/include/sead/sead_Heap.h:71
+virtual	vt_sead_heap_a+0xb8	0x84c172c8	w0	x0	0	sead::Heap::IsResizable	bool() const	libs/include/sead/sead_Heap.h:74
+virtual	vt_sead_heap_a+0xc0	0x84c172c8	w0	x0	0	sead::Heap::IsAdjustable	bool() const	libs/include/sead/sead_Heap.h:76
+virtual	vt_sead_heap_a+0xf0	0x84c172c8	x0	x0,w1	0	sead::Heap::DestroyToParent	unsigned long(int)	libs/include/sead/sead_Heap.h:79
+virtual	vt_sead_heap_b+0x10	0x84c17400	x0	x0,x1	0	sead::HeapRoot::Cast	void *(const void *) const	libs/include/sead/sead_Heap.h:47
+virtual	vt_sead_heap_b+0x20	0x84c17400	none	x0	0	sead::Heap::Destroy	void()	libs/include/sead/sead_Heap.h:55
+virtual	vt_sead_heap_b+0x28	0x84c17400	x0	x0	0	sead::Heap::Adjust	unsigned long()	libs/include/sead/sead_Heap.h:57
+virtual	vt_sead_heap_b+0x30	0x84c17400	x0	x0,x1,w2	0	sead::Heap::TryAlloc	void *(unsigned long, int)	libs/include/sead/sead_Heap.h:59
+virtual	vt_sead_heap_b+0x38	0x84c17400	none	x0,x1	0	sead::Heap::Free	void(void *)	libs/include/sead/sead_Heap.h:61
+virtual	vt_sead_heap_b+0x78	0x84c17400	x0	x0	0	sead::Heap::GetSize	unsigned long() const	libs/include/sead/sead_Heap.h:63
+virtual	vt_sead_heap_b+0x80	0x84c17400	x0	x0	0	sead::Heap::GetFreeSize	unsigned long() const	libs/include/sead/sead_Heap.h:65
+virtual	vt_sead_heap_b+0x88	0x84c17400	x0	x0	0	sead::Heap::GetAllocatedSize	unsigned long() const	libs/include/sead/sead_Heap.h:67
+virtual	vt_sead_heap_b+0x90	0x84c17400	x0	x0,w1	0	sead::Heap::GetMaxAllocatableSize	unsigned long(int)	libs/include/sead/sead_Heap.h:69
+virtual	vt_sead_heap_b+0xa0	0x84c17400	w0	x0,x1	0	sead::Heap::IsInside	bool(const void *)	libs/include/sead/sead_Heap.h:71
+virtual	vt_sead_heap_b+0xb8	0x84c17400	w0	x0	0	sead::Heap::IsResizable	bool() const	libs/include/sead/sead_Heap.h:74
+virtual	vt_sead_heap_b+0xc0	0x84c17400	w0	x0	0	sead::Heap::IsAdjustable	bool() const	libs/include/sead/sead_Heap.h:76
+virtual	vt_sead_heap_b+0xf0	0x84c17400	x0	x0,w1	0	sead::Heap::DestroyToParent	unsigned long(int)	libs/include/sead/sead_Heap.h:79
 virtual	vt_sead_look_at_camera+0x0	0x84c18a88	x0	x0,x1	0	sead::CameraRoot::Cast	void *(const void *) const	libs/include/sead/sead_Camera.h:14
 virtual	vt_sead_look_at_camera_b+0x0	0x84c18ac0	x0	x0,x1	0	sead::CameraRoot::Cast	void *(const void *) const	libs/include/sead/sead_Camera.h:14
 virtual	vt_sead_main_file_device+0x0	0x84c165a8	x0	x0,x1	0	sead::FileDeviceRoot::Cast	void *(const void *) const	libs/include/sead/sead_FileDevice.h:61

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "gsys/gsys_Env.h"
 
 namespace gsys {
@@ -28,18 +29,18 @@ static_assert(NN_OFFSETOF(SceneViewLayout, viewBlock) == 0x08);
 static_assert(NN_OFFSETOF(SceneViewLayout, textureIds) == 0x380);
 static_assert(NN_OFFSETOF(SceneViewLayout, unk3a0) == 0x3a0);
 
-/// The engine's globals: the shared layout, the id of system texture `slot`, the default block, and whether the depth
-/// range is 0..1
-const SceneViewLayout& GetSceneViewLayout();
-s32 GetSystemTextureId(s32 slot);
+/// The engine's globals: the shared layout, the ids of the system textures, the default block
+__attribute__((weak)) extern const SceneViewLayout* const s_pSceneViewLayout;
+__attribute__((weak)) extern const s32 s_SystemTextureIds[];
+inline const SceneViewLayout& GetSceneViewLayout() { return *s_pSceneViewLayout; }
+inline s32 GetSystemTextureId(s32 slot) { return s_SystemTextureIds[slot]; }
 const void* GetPrimitiveTexture(s32 index);
 const agl::UniformBlock* GetDefaultBlock();
 /// The setup member's 16 colours, red in the top byte (who sets them: U)
 const u32* GetViewSetupColors();
-u8 GetDepthRangeZeroToOne();
 
 /// The view's environment blocks, cameras and texture tables (gsys_ViewBlocksCreate.cpp)
-void CreateViewBlocks(RmViewRecord& view, const ViewBlocksSetup& setup, sead::Heap* pHeap);
+GUEST_REPLACE(ubo_view_env_blocks_create) void CreateViewBlocks(RmViewRecord& view, const ViewBlocksSetup& setup, sead::Heap* pHeap);
 /// The effects' default textures put into the core's slots (engine function, not ported)
 void BindVfxDefaultTextures();
 /// The frame's number (the frame object's +0xc; not ported)

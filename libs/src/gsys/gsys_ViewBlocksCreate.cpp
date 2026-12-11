@@ -1,4 +1,9 @@
-// A view's uniform blocks, cameras and texture tables, made with the view.
+// A view's uniform blocks, cameras and texture tables, made with the view (ubo_view_env_blocks_create). The objects are
+// the engine's, made in place as its inlined constructors make them: the game's code reads them too.
+#include <new>
+
+#include "agl/agl_OcclusionDepth.h"
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_EnvUniformBlock.h"
 #include "gsys/gsys_ViewCreate.h"
 #include "nn/util/util_Hash.h"
@@ -17,6 +22,8 @@ constexpr s32 kEnvMemberLights = 3;
 constexpr s32 kEnvLightCount = 4;
 constexpr s32 kViewMemberOnes = 12;
 constexpr s32 kMaxTableWords = 30;   // a texture table copy
+constexpr u16 kNewCameraFlags = agl::ViewCamera::Flag468_Unk6;
+constexpr f32 kCameraViewParam = 2.0f;
 
 // The members' types (agl's numbers)
 constexpr u8 kTypeVec3 = 7;
@@ -32,8 +39,25 @@ struct EnvBlockLight {
 };
 static_assert(sizeof(EnvBlockLight) == 0x30);
 
+/// sead's nothrow array allocation on the heap (the thread's current one for null): null when it fails
+void* AllocateArray(usize size, sead::Heap* pHeap, s32 alignment) {
+    return ::operator new[](size, pHeap, alignment, std::nothrow);
+}
+
+/// The empty writer (sead's dummy delegate, its table only), as the engine's AnyDelegate1 holds it
+void ClearEnvWriter(EnvUniformBlock& env) {
+    *reinterpret_cast<const void**>(&env.onWrite) = engine::pEnvWriteDummyVirtuals;
+}
+
+/// An environment block as the inlined constructor leaves it
+void ConstructEnvBlock(EnvUniformBlock& env) {
+    env.block.ConstructOfGame();
+    ClearEnvWriter(env);
+    env.writeClaimed = 0;
+}
+
 void DeclareEnvBlock(agl::UniformBlock& block, u32 userDataSize, sead::Heap* pHeap) {
-    block.Declare(kEnvMemberCount, pHeap);
+    block.DeclareOfGame(kEnvMemberCount, pHeap);
     block.AddMember(1, 4, kTypeWords, kMemberAlignment);
     block.AddMember(1, 12, kTypeWords, kMemberAlignment);
     block.AddMember(2, 12, kTypeWords, kMemberAlignment);
@@ -46,6 +70,7 @@ void DeclareEnvBlock(agl::UniformBlock& block, u32 userDataSize, sead::Heap* pHe
     if (userDataSize != 0) block.AddMember(1, userDataSize / sizeof(u32), kTypeWords, kMemberAlignment);
 }
 
+/// The lights of the current copy, flushed; the first copy is the current one after
 void InitEnvLights(agl::UniformBlock& block) {
     auto* pLights = reinterpret_cast<EnvBlockLight*>(block.GetMemberData(kEnvMemberLights));
     for (s32 i = 0; i < kEnvLightCount; ++i) {
@@ -59,25 +84,43 @@ void InitEnvLights(agl::UniformBlock& block) {
 
 void CreateEnvBlocks(RmViewRecord& view, s32 count, s32 copies, sead::Heap* pHeap) {
     if (count > 0) {
-        if (auto* pBlocks = new (pHeap, kAlignment, std::nothrow) EnvUniformBlock[static_cast<usize>(count)]) {
+        auto* pBlocks = static_cast<EnvUniformBlock*>(AllocateArray(static_cast<usize>(count) * sizeof(EnvUniformBlock), pHeap, kAlignment));
+        if (pBlocks != nullptr) {
+            for (s32 i = 0; i < count; ++i) ConstructEnvBlock(pBlocks[i]);
             view.envBlocks.setBuffer(count, pBlocks);
         }
     }
     for (s32 i = 0; i < view.envBlocks.size(); ++i) {
-        agl::UniformBlock& block = view.envBlocks[i].block;
+        agl::UniformBlock& block = view.envBlocks.mBuffer[i].block;
         if (i == 0) {
             DeclareEnvBlock(block, view.envUserDataSize, pHeap);
         } else {
-            block.ShareLayout(view.envBlocks[0].block);
+            block.ShareLayout(view.envBlocks.mBuffer[0].block);
         }
-        block.AllocateMemory(pHeap, copies, 1);
+        block.AllocateMemoryOfGame(pHeap, copies, 1);
         InitEnvLights(block);
 
         EnvUniformBlock& env = view.envBlocks[i];
         env.pUserData = nullptr;
         env.userDataSize = 0;
-        env.onWrite = sead::AnyDelegate1<EnvUserDataArg&>();
+        ClearEnvWriter(env);
     }
+}
+
+/// A camera as the inlined constructor leaves it (the cull volume, the user data and the padding as they were)
+void ConstructCamera(agl::ViewCamera& camera) {
+    camera.viewMatrix = sead::Frustum::kIdentity43;
+    camera.inverseView = sead::Frustum::kIdentity43;
+    camera.frustum.ConstructOfGame(static_cast<u8>(agl::s_GraphicsDepthMode));   // (its low byte)
+    camera.pOccluder = nullptr;
+    camera.pCluster = nullptr;
+    camera.pDepthGrid = nullptr;
+    camera.unk2e8 = 0;
+    camera.viewParam = kCameraViewParam;
+    camera.viewBlock.ConstructOfGame();
+    camera.flags468 = 0;
+    camera.flags46a = 0;
+    camera.id = 0xffffffffu;
 }
 
 void InitCameraCopy(agl::UniformBlock& block, u32 copy) {
@@ -89,8 +132,9 @@ void InitCameraCopy(agl::UniformBlock& block, u32 copy) {
 
 void CreateCameras(RmViewRecord& view, s32 count, s32 copies, sead::Heap* pHeap) {
     if (count > 0) {
-        if (auto* pCameras = new (pHeap, kCameraAlignment, std::nothrow) agl::ViewCamera[static_cast<usize>(count)]) {
-            for (s32 i = 0; i < count; ++i) pCameras[i].frustum.depthRangeZeroToOne = GetDepthRangeZeroToOne();
+        auto* pCameras = static_cast<agl::ViewCamera*>(AllocateArray(static_cast<usize>(count) * sizeof(agl::ViewCamera), pHeap, kCameraAlignment));
+        if (pCameras != nullptr) {
+            for (s32 i = 0; i < count; ++i) ConstructCamera(pCameras[i]);
             view.cameraCount = static_cast<u32>(count);
             view.pCameras = pCameras;
         }
@@ -99,10 +143,10 @@ void CreateCameras(RmViewRecord& view, s32 count, s32 copies, sead::Heap* pHeap)
     for (u32 i = 0; i < view.cameraCount; ++i) {
         agl::ViewCamera& camera = view.pCameras[i];
         camera.viewBlock.ShareLayout(GetSceneViewLayout().viewBlock);
-        camera.viewBlock.AllocateMemory(pHeap, copies, 1);
+        camera.viewBlock.AllocateMemoryOfGame(pHeap, copies, 1);
         for (s32 copy = 0; copy < copies; ++copy) InitCameraCopy(camera.viewBlock, static_cast<u32>(copy));
         camera.id = ~nn::util::UpdateCrc32(viewHash, reinterpret_cast<u64>(&camera));
-        camera.flags468 = agl::ViewCamera::Flag468_Unk6;
+        camera.flags468 = kNewCameraFlags;
     }
 }
 
@@ -113,19 +157,31 @@ u64* TakeTableWords(u64* pWords, u64 count) {
     return pTaken;
 }
 
+/// A texture table as the inlined constructor leaves it
+void ConstructTextureTable(ViewTextureTable& table) {
+    table.copies.mSize = 0;
+    table.copies.mBuffer = nullptr;
+    table.written = 0;
+}
+
 void CreateTextureTables(RmViewRecord& view, s32 count, s32 copies, sead::Heap* pHeap) {
     const SceneViewLayout& layout = GetSceneViewLayout();
-    view.pTextureTableWords = new (pHeap, kAlignment, std::nothrow) u64[static_cast<usize>(count * copies * kMaxTableWords + 1)];
+    const s32 tableCopies = count * copies;
+    // (as the engine's new[] of a negative count: a size of all ones)
+    const usize wordsSize = tableCopies < 0 ? ~usize{0} : static_cast<usize>(tableCopies * kMaxTableWords + 1) * sizeof(u64);
+    view.pTextureTableWords = static_cast<u64*>(AllocateArray(wordsSize, pHeap, kAlignment));
     view.pTextureTableWords[0] = 1;
 
     if (count > 0) {
-        if (auto* pTables = new (pHeap, kAlignment, std::nothrow) ViewTextureTable[static_cast<usize>(count)]) {
+        auto* pTables = static_cast<ViewTextureTable*>(AllocateArray(static_cast<usize>(count) * sizeof(ViewTextureTable), pHeap, kAlignment));
+        if (pTables != nullptr) {
+            for (s32 i = 0; i < count; ++i) ConstructTextureTable(pTables[i]);
             view.textureTables.setBuffer(count, pTables);
         }
     }
     for (ViewTextureTable& table : view.textureTables) {
         if (copies > 0) {
-            if (auto** ppWords = new (pHeap, kAlignment, std::nothrow) u64*[static_cast<usize>(copies)]) {
+            if (auto** ppWords = static_cast<u64**>(AllocateArray(static_cast<usize>(copies) * sizeof(u64*), pHeap, kAlignment))) {
                 table.copies.setBuffer(copies, ppWords);
             }
         }
@@ -139,7 +195,7 @@ void CreateTextureTables(RmViewRecord& view, s32 count, s32 copies, sead::Heap* 
 
 u8 FindTableIndex(const SceneViewLayout& layout, s32 textureId) {
     for (s32 i = 0; i < layout.textureIds.size(); ++i) {
-        if (layout.textureIds[i] == textureId) return static_cast<u8>(i);
+        if (layout.textureIds.mBuffer[i] == textureId) return static_cast<u8>(i);
     }
     return RmViewTextureState::NotInTable;
 }

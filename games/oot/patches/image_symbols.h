@@ -236,6 +236,10 @@ IMAGE_ALIAS(0x836cfac0, engine::pEmptyItemMethod);
 IMAGE_ALIAS(0x84c85aa0, engine::pMovieRendererVtable);
 IMAGE_ALIAS(0x84baa038, engine::pGpuMemBlockVtable);    /* an empty layer item method, which the item's delegate skips */
 IMAGE_ALIAS(0x84c201c0, engine::pUniformBlockVirtuals); /* vt_uniform_block (GOT slot 0x84cb56f0 + 0x10): the blocks tera_scene_init makes */
+IMAGE_ALIAS(0x84b4a8f8, engine::pFrustumVirtuals);       /* sead::Frustum's (GOT slot 0x84ca49f8 + 0x10): the cameras ubo_view_env_blocks_create makes */
+IMAGE_ALIAS(0x84c29820, engine::pEnvWriteDummyVirtuals); /* sead::DummyDelegate1's, an environment block's empty write delegate (ubo_view_env_blocks_create) */
+IMAGE_ALIAS(0x84ea25f0, gsys::s_pSceneViewLayout);      /* the scene views' shared layout (GOT slot 0x84cb5a08) */
+IMAGE_ALIAS(0x84ea285c, gsys::s_SystemTextureIds);      /* the 44 system textures' ids, as the views' texture tables look them up */
 IMAGE_ALIAS(0x83d9606e, engine::pTeraSceneHeapName);    /* "tera::Scene" (tera_scene_init's heap) */
 IMAGE_ALIAS(0x84c2bb68, engine::pDebugMemberShapeDraw);
 IMAGE_ALIAS(0x84baa450, engine::pMemberShapeDraw);

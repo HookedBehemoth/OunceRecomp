@@ -78,6 +78,9 @@ struct Frustum {
     u8 depthRangeZeroToOne = 0;                            // +0x269: the matrix maps to a 0..1 depth range
     u8 pad26a[6] = {};                                     // +0x26a
 
+    /// The engine's frustum made in place, as its inlined constructor makes it: the game's table of virtual functions,
+    /// the defaults above, the depth range given (the padding left as it was)
+    void ConstructOfGame(u8 depthRange);
     /// The frustum of the camera (a view matrix) and the projection; brings the projection's attributes and matrices up
     /// to date first.
     void Set(const nn::util::MatrixRowMajor4x3f& cameraView, Projection& proj, DepthMode globalDepthMode);

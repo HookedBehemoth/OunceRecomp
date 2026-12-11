@@ -753,8 +753,9 @@ address	label	how	symbol	file
 80c55150	model_view_param_set	citation	gsys::SetModelViewParam	libs/include/gsys/gsys_ModelUnit.h
 80c583d0	ubo_object_flush	replace	agl::UniformBlock::FlushElement	libs/include/agl/agl_DrawContext.h
 80c58d70	view_frustum_cluster_data_clear	citation	agl::ViewFrustumCluster::ClearData	libs/include/agl/agl_ViewFrustumCluster.h
+80c5b2b0	ubo_view_env_blocks_create	replace	gsys::CreateViewBlocks	libs/include/gsys/gsys_ViewCreate.h
 80c5da90	cull_task_block_create	citation	gsys::FoliageUnitRecord::CreateTaskBlocks	libs/include/gsys/gsys_Foliage.h
-80c5ea90	view_frustum_cluster_init	citation	agl::ViewFrustumCluster::Create	libs/include/agl/agl_ViewFrustumCluster.h
+80c5ea90	view_frustum_cluster_init	replace	agl::ViewFrustumCluster::Create	libs/include/agl/agl_ViewFrustumCluster.h
 80c63b80	foliage_unit_placement_file_load	citation	gsys::LoadFoliageUnitPlacementFile	libs/include/gsys/gsys_Foliage.h
 80c7b180	resource_pack_load	citation+replace	engine::res::LoadPackResource	libs/include/engine/engine_Resource.h
 80c97390	-	citation	gsys::VolumeRenderer::OnParticleInit	libs/src/gsys/gsys_VfxVolumeRenderer.cpp

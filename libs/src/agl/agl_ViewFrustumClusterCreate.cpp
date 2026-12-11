@@ -23,26 +23,26 @@ constexpr s32 kIndicesPerCluster = 2;
 }  // namespace
 
 void ViewFrustumCluster::CreateBlocks(sead::Heap* pHeap) {
-    headerBlock.Declare(3, pHeap);
+    headerBlock.DeclareOfGame(3, pHeap);
     headerBlock.AddMember(1, kHeaderWords, kTypeStruct, 16);
     headerBlock.AddMember(3, 4, kTypeVec4, 16);    // the view matrix
     headerBlock.AddMember(4, 4, kTypeUvec4, 16);   // the counters
-    headerBlock.AllocateMemory(pHeap, kCopies, 1);
+    headerBlock.AllocateMemoryOfGame(pHeap, kCopies, 1);
 
-    indexBlock.Declare(1, pHeap);
+    indexBlock.DeclareOfGame(1, pHeap);
     indexBlock.AddMember(types * kIndicesPerType, 4, kTypeStruct, 16);
-    indexBlock.AllocateMemory(pHeap, kCopies, 1);
+    indexBlock.AllocateMemoryOfGame(pHeap, kCopies, 1);
 
-    tempBlock.Declare(1, pHeap);
+    tempBlock.DeclareOfGame(1, pHeap);
     tempBlock.AddMember(1, 1, kTypeUint, 4);
-    tempBlock.AllocateMemory(pHeap, 1, 1);
+    tempBlock.AllocateMemoryOfGame(pHeap, 1, 1);
     *reinterpret_cast<u32*>(tempBlock.GetMemberAddress(0)) = 0;
     tempBlock.FlushCurrentCopy();
 }
 
 void ViewFrustumCluster::Create(const ViewFrustumClusterSetup& setup, sead::Heap* pHeap) {
     const sead::Heap& heap = pHeap != nullptr ? *pHeap : *sead::GetCurrentHeap();
-    const s64 freeBefore = sead::GetFreeSize(heap);
+    const s64 freeBefore = static_cast<s64>(heap.GetFreeSize());
 
     maxX = setup.sizeX;
     maxY = setup.sizeY;
@@ -65,7 +65,7 @@ void ViewFrustumCluster::Create(const ViewFrustumClusterSetup& setup, sead::Heap
 
     CreateBlocks(pHeap);
     UpdateHeader(false);
-    heapSize = freeBefore - sead::GetFreeSize(heap);
+    heapSize = freeBefore - static_cast<s64>(heap.GetFreeSize());
     flags = (flags & ~ViewFrustumClusterFlag::kGateEnabled) | setup.gate;
 }
 

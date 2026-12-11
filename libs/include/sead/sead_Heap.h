@@ -19,8 +19,6 @@ static_assert(offsetof(HeapMgr, pUnk08) == 0x08);
 /// The heap manager (null until it is made)
 __attribute__((weak)) extern HeapMgr* const s_pHeapMgr;
 
-/// The heap's free size (its virtual +0x80; not ported)
-s64 GetFreeSize(const Heap& heap);
 /// The thread's current heap: a sead thread's own, else the heap manager's (HeapMgr::getCurrentHeap, inlined where the
 /// engine asks)
 Heap* GetCurrentHeap();

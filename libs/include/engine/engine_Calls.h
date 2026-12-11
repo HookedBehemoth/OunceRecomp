@@ -115,6 +115,8 @@ __attribute__((weak)) extern unsigned char pEmptyItemMethod[];
 __attribute__((weak)) extern unsigned char pMovieRendererVtable[];   // the plain movie renderer's, from its first function
 __attribute__((weak)) extern unsigned char pGpuMemBlockVtable[];     // agl's GPU memory block's
 __attribute__((weak)) extern const unsigned char pUniformBlockVirtuals[];   // agl::UniformBlock's, its address point
+__attribute__((weak)) extern const unsigned char pFrustumVirtuals[];        // sead::Frustum's, its address point
+__attribute__((weak)) extern const unsigned char pEnvWriteDummyVirtuals[];  // the empty delegate an environment block starts with
 __attribute__((weak)) extern const char pTeraSceneHeapName[];               // "tera::Scene"
 __attribute__((weak)) extern unsigned char pDebugMemberShapeDraw[];
 __attribute__((weak)) extern unsigned char pMemberShapeDraw[];
