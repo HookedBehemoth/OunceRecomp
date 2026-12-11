@@ -31,10 +31,18 @@ ounce dlist diff work/oot/runs/a work/oot/runs/b   # two runs' first frames
   - the guest's return addresses (`nvn_guest_frames`);
   - and the host's return addresses (exe-relative, Linux `backtrace`).
 
-  `ounce dlist` names the host frames from the executable's symbols, skipping the NVN procs and the renderer. So most
-  commands read as "libs ... in gsys::DrawShapeItem<..." even where no boundary entry was crossed (libs calling libs).
-- **Cost when off.** Nothing runs without the setting. Each command tests `l->dl` beside `l->packet`; each generated
-  patch entry and each libs NVN call tests `hos_issuer_armed` (a predicted-false branch). The setting is DEV.
+  `ounce dlist` names the host frames from the executable's symbols, skipping the NVN procs, the runtime's helpers
+  (`draw_idx`, ...), libs' `nn::gfx` layer over them and the renderer. So most commands read as "libs ... in
+  gsys::DrawShapeItem<..." even where no boundary entry was crossed (libs calling libs).
+- **What the renderer did not run.** The capture records what the game asked for; where the renderer then did not run a
+  command, the record gets a note (`dlist_skip`) with the renderer's reason: a draw it skipped (`vk_draw.cpp`'s reasons:
+  a variant being translated, a buffer not in a region, ...), a dispatch with no variant to run (`vk_compute.cpp`), a
+  buffer copy or clear not in a region, a job list the caller did not execute (formats differ, not ended: `vk_pass.cpp`).
+  The note is keyed by the record's offset in the list (`DlCap::cur`: the record `dlist_put` or `dlist_call` appended
+  last, or a packet's record as `cmd_replay_packet` runs it, `dlist_replay_at`).
+- **Cost when off.** Nothing runs without the setting. Each command tests `l->dl` beside `l->packet`, and so does each
+  record of a packet replayed; a skip tests it on its own path only; each generated patch entry and each libs NVN call
+  tests `hos_issuer_armed` (a predicted-false branch). The setting is DEV.
 
 ## The file
 
@@ -49,6 +57,7 @@ One line per item. Indentation is not written: `l`/`k` open a level and `e` clos
 | `@ <id>` | the issuer of the records after it |
 | `rt`, `vp`, `sc`, `prog`, `blend`, `ds`, `tex`, `smp`, `img`, `ubo`, `pc`, `va`/`vs`/`vb`, ... | state: render targets (`x<serial>` objects), viewports, scissor, program serial and stages, handles `id/sampler` (`~` deferred: read at write time), uniform blocks `addr+size#hash`, push constants `stage offset size #hash` |
 | `draw`, `drawx`, `drawind`, `mesh`, `disp`, `dispind`, `clr*`, `cp*`, `uub` | the work |
+| `! <why>` | the renderer did not run the command on the line before, or (after an `l` or `k` line) the list or packet: why |
 | `i <id> libs\|game <labels> <guest frames> <host frames>` | the issuers used |
 | `x <serial> WxH f<fmt> t<target> L<levels> s<samples> gpu=` | the texture objects named |
 | `t <id> <brief>` | the pool's textures: size, format, levels, asset name or no-image/target/copied |
@@ -60,17 +69,19 @@ One line per item. Indentation is not written: `l`/`k` open a level and `e` clos
 `<game>/<run>` for `work/<game>/runs/<run>`.
 
 - **show** `[--depth N] [--state]` prints the tree: frame, submissions (1), lists (2), passes (3, a render-target set),
-  issuer groups (4) and commands (5). Each node gives its draws, dispatches, other commands and the `#first-#last`
-  command numbers. `--state` lists state commands too.
+  issuer groups (4) and commands (5). Each node gives its draws, dispatches, other commands, `not-run=N` when the
+  renderer did not run some, and the `#first-#last` command numbers. `--state` lists state commands too.
 - **find** `--prog --tex --issuer --rt --op` (substrings) and `--region x,y[,w,h]` (the first viewport within the
   scissor) prints one line per command:
-  `#n s<sub> <list path> p<pass> <command> prog=... tex=<stage>:<slot>=<name>,... rt=... | @<id> <issuer>`.
+  `#n s<sub> <list path> p<pass> <command> prog=... tex=<stage>:<slot>=<name>,... rt=... [!not run: <why>] | @<id> <issuer>`.
+  `--skipped` keeps the commands the renderer did not run (those of a list not run among them).
 - **diff** aligns two frames' commands with Myers. The key is the command, its primitive, program, render targets and
   issuer (labels and host functions, not the guest frames, which change with the worker thread that ran a job).
   - Each aligned pair is then compared by its arguments (addresses left out) and the state its program's stages use
     (textures by name, uniform blocks by size and hash).
   - Output: `-` only in A, `+` only in B, `~` changed with the fields `key a>b`. A state difference is named at the
-    first command it reaches only.
+    first command it reaches only. A command one frame ran and the other did not is changed in `not-run`; the header
+    counts each frame's commands not run.
   - `first:` and `first issuer:` name the first difference; `by issuer:` counts them.
   - `--ignore ubo,pc` leaves state kinds out (uniform bytes change every frame for animated things).
   - The alignment gives up past 2048 edits (its trace is at most 16.8 MB). It then prints the first differing command
@@ -87,6 +98,20 @@ by issuer: 31 libs - in gsys::DrawShapeItem<void gsys:: ...
 The water simulation ran one more step in 1001. The other differences are shadow and foliage-pass draws that one frame
 draws and the other does not (`--ignore ubo,pc`; with the uniform blocks compared, 154 commands also changed their
 uniform data, the foliage culling's among them).
+
+What differs from frame to frame, found by an audit of hyrule_field, kokiri_outdoor and market (the table with its
+evidence is in the field notes): all of it is the game's own variation, none a port bug.
+
+- **The environment cube** (the 128x128x6 target): one face a frame, then its filter, a cycle of 8 frames
+  (`env_cube_frame_setup` clamps the end face to 7), so the scene listeners, deformable models and shape items drawn
+  into it go from about 200 to 16; the probe blend draws 2 faces a frame over its mips (`probe_cube_copy_ctor`).
+- **Particles**: `nn::vfx` mesh draws and instance counts follow the particles alive.
+- **`DrawEndViewImages`** (the game's own code): one point per request in the view's list, 0 to 2 a frame.
+- **Occlusion**: while the camera turns, `DrawUnoccludedSubmeshRuns` runs come and go with the depth grid, which is
+  one or two frames old in the game too (`report_reader_a`).
+- **The water simulation**: its step count carries a fraction between frames (the port's patch to the game's
+  whole-frame steps), so it runs 7 or 8 dispatches.
+- **Uniform data**: views, scene, models and particles every frame (the twins of the block writers agree).
 
 ## The viewer (renderer/vk_dlview.cpp)
 

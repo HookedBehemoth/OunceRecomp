@@ -19,6 +19,7 @@
 #include "vk_check.h"
 #include "vk_cmd.h"
 #include "vk_counters.h"
+#include "vk_dlist.h"
 #include "vk_marks.h"
 #include "vk_pstats.h"
 #include "vk_draw.h"
@@ -1360,6 +1361,7 @@ void count(List* l, Reason r) {
     if (cap_pass(l)) logf("capture: a draw into the 543x306 target: %s (list kind %u, present %llu)", kReasons[r], l->info.kind,
                           (unsigned long long)present_count());
     if (r != R_DRAWN && strict_on()) strict_draw(l, r);
+    if (r != R_DRAWN && l->dl) dlist_skip(l, kReasons[r]);   // (debug.dlist: beside the draw's record)
     if (r == R_DRAWN) l->n_drawn++;
     else if (r == R_MESH || r == R_TASK_MESH) l->n_mesh++;
     else if (r == R_STEP_A) l->n_step_a++;

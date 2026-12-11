@@ -30,6 +30,7 @@ void list_cmd_ticks(uint32_t, uint64_t) {}
 void list_bad_op() { g_bad_ops++; }
 // (debug.dlist's records, vk_dlist.cpp: no list here is captured)
 void dlist_put(List*, uint32_t, const void*, size_t, const void*, size_t) {}
+void dlist_replay_at(List*, size_t) {}
 
 DState& draw_state_mut(List*) { return g_state; }
 void draw_update_uniform_buffer(List*, uint64_t dst, uint64_t size, const void* data) {

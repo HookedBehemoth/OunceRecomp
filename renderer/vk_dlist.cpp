@@ -36,6 +36,11 @@ struct DlCap {
     uint64_t frames[3]{};
     uint64_t host[kHostFrames]{};   // (the host's return addresses, from the executable's start: libs' functions)
     uint32_t issuer = UINT32_MAX;
+    // (what the renderer did not run: the offset of the command's record being run now (dlist_put, dlist_call, a packet's
+    // record by dlist_replay_at), each packet record's offset, and the records not run with why)
+    uint32_t cur = UINT32_MAX;
+    std::vector<uint32_t> pkt_at;
+    std::vector<std::pair<uint32_t, const char*>> skips;
 };
 
 namespace {
@@ -237,7 +242,7 @@ struct Writer {
     const std::vector<uint32_t>* hashes = nullptr;   // (this submission's uniform blocks', in record order)
     size_t hash_at = 0;
     uint32_t next_hash() { return hashes && hash_at < hashes->size() ? (*hashes)[hash_at++] : 0; }
-    uint64_t draws = 0, dispatches = 0, lists = 0, uncaptured = 0;
+    uint64_t draws = 0, dispatches = 0, lists = 0, uncaptured = 0, not_run = 0;
     std::vector<uint32_t> issuers_used;
     std::unordered_map<uint64_t, nvn_tex> objects;   // (by serial)
     std::vector<uint32_t> ids;                        // (texture ids bound by handle)
@@ -447,13 +452,24 @@ struct Writer {
         }
     }
 
-    void records(const uint8_t* data, size_t size, int depth) {
+    /// A list's records; after each that the renderer did not run, a line `! <why>` (after a call's `l` line)
+    void records(const DlCap& cap, int depth) {
+        const uint8_t* data = cap.buf.data();
+        const size_t size = cap.buf.size();
+        std::vector<std::pair<uint32_t, const char*>> marks(cap.skips);
+        std::stable_sort(marks.begin(), marks.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        size_t mi = 0;
+        const auto why_at = [&](size_t rec) -> const char* {
+            while (mi < marks.size() && marks[mi].first < rec) mi++;
+            return mi < marks.size() && marks[mi].first == rec ? marks[mi].second : nullptr;
+        };
         for (size_t at = 0; at + sizeof(PktHdr) <= size;) {
             PktHdr h;
             std::memcpy(&h, data + at, sizeof h);
             const uint8_t* p = data + at + sizeof h;
             const size_t step = sizeof h + ((h.size + 7) & ~(size_t)7);
             if (at + step > size) break;
+            const size_t rec = at;
             at += step;
             switch (h.kind) {
             case DL_ISSUER: {
@@ -465,12 +481,13 @@ struct Writer {
             case DL_PACKET: {
                 const auto r = pkt_get<DlPacket>(p);
                 std::fprintf(o, "k %u %s/%u lr=%llx\n", r.serial, kKinds[std::min<uint32_t>(r.kind, 7)], r.load_kind, (unsigned long long)r.lr);
+                if (const char* why = why_at(rec)) std::fprintf(o, "! %s\n", why);
                 break;
             }
             case DL_END: std::fputs("e\n", o); break;
             case DL_CALL: {
                 const List* c = pkt_get<const List*>(p);
-                if (depth < 8) list(c, depth + 1);
+                if (depth < 8) list(c, depth + 1, why_at(rec));
                 break;
             }
             case DL_TEX: {
@@ -479,19 +496,23 @@ struct Writer {
                 objects.try_emplace(r.t.serial, r.t);
                 break;
             }
-            default: record(h.kind, p, h.size); break;
+            default:
+                record(h.kind, p, h.size);
+                if (const char* why = why_at(rec)) not_run++, std::fprintf(o, "! %s\n", why);
+                break;
             }
             if (h.kind < DL_ISSUER) std::memset(slot_serial, 0, sizeof slot_serial);
         }
     }
-    void list(const List* l, int depth) {
+    void list(const List* l, int depth, const char* why = nullptr) {
         lists++;
         std::fprintf(o, "l %u %s", l->serial, kKinds[std::min<uint32_t>(l->info.kind, 7)]);
         if (l->info.kind == GPU_LIST_LOAD) std::fprintf(o, "/%u", l->info.load_kind);
         std::fprintf(o, " lr=%llx", (unsigned long long)l->info.lr);
         if (l->info.kind == GPU_LIST_JOB) std::fprintf(o, " key=%llx", (unsigned long long)l->info.pass_key);
         std::fputc('\n', o);
-        if (l->dl) records(l->dl->buf.data(), l->dl->buf.size(), depth);
+        if (why) not_run++, std::fprintf(o, "! %s\n", why);
+        if (l->dl) records(*l->dl, depth);
         else uncaptured++, std::fputs("- not captured\n", o);
         std::fputs("e\n", o);
     }
@@ -555,9 +576,10 @@ void write_frame(Frame f) {
         }
         w.tables();
         std::fclose(w.o);
-        logf("dlist: present %llu: %zu submissions, %llu lists (%llu not captured), %llu draws, %llu dispatches, written to %s",
+        logf("dlist: present %llu: %zu submissions, %llu lists (%llu not captured), %llu draws, %llu dispatches, %llu commands "
+             "not run, written to %s",
              (unsigned long long)f.present, f.subs.size(), (unsigned long long)w.lists, (unsigned long long)w.uncaptured,
-             (unsigned long long)w.draws, (unsigned long long)w.dispatches, path);
+             (unsigned long long)w.draws, (unsigned long long)w.dispatches, (unsigned long long)w.not_run, path);
     } else {
         logf("dlist: %s could not be written", path);
     }
@@ -582,6 +604,7 @@ void dlist_put(List* l, uint32_t kind, const void* rec, size_t n, const void* ex
     if (!c) return;
     note_issuer(*c);
     note_textures(*c, kind, static_cast<const uint8_t*>(rec));
+    c->cur = (uint32_t)c->buf.size();
     append(*c, kind, rec, n, extra, extra_n);
 }
 
@@ -590,6 +613,8 @@ void dlist_packet(List* l, const List* packet) {
     if (!c) return;
     note_issuer(*c);
     const DlPacket r{packet->serial, packet->info.kind, packet->info.load_kind, 0, packet->info.lr};
+    c->cur = (uint32_t)c->buf.size();
+    c->pkt_at.clear();
     append(*c, DL_PACKET, &r, sizeof r);
     const uint8_t* data = packet->pkt.data();
     const size_t size = packet->pkt.size();
@@ -599,6 +624,7 @@ void dlist_packet(List* l, const List* packet) {
         const size_t step = sizeof h + ((h.size + 7) & ~(size_t)7);
         if (at + step > size) break;
         note_textures(*c, h.kind, data + at + sizeof h);
+        c->pkt_at.push_back((uint32_t)c->buf.size());
         append(*c, h.kind, data + at + sizeof h, h.size);
         at += step;
     }
@@ -609,7 +635,19 @@ void dlist_call(List* l, const List* callee) {
     DlCap* c = l->dl;
     if (!c) return;
     note_issuer(*c);
+    c->cur = (uint32_t)c->buf.size();
     append(*c, DL_CALL, &callee, sizeof callee);
+}
+
+void dlist_replay_at(List* l, size_t k) {
+    DlCap* c = l->dl;
+    if (c && k < c->pkt_at.size()) c->cur = c->pkt_at[k];
+}
+
+void dlist_skip(List* l, const char* why) {
+    DlCap* c = l->dl;
+    if (!c || c->cur == UINT32_MAX || (!c->skips.empty() && c->skips.back().first == c->cur)) return;
+    c->skips.emplace_back(c->cur, why);
 }
 
 void dlist_free(List* l) {

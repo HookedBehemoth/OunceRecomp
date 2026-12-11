@@ -319,6 +319,7 @@ extern "C" void gpu_list_call(void* list, void* const* callees, uint32_t n) {
             cmd_replay_packet(l, c->pkt.data(), c->pkt.size());
             continue;
         }
+        if (l->dl) dlist_call(l, c);   // (first: what pass_call does not run is noted at the call's record)
         pass_call(l, c);
         c->called.store(true, std::memory_order_release);
         list_ref(c);
@@ -327,7 +328,6 @@ extern "C" void gpu_list_call(void* list, void* const* callees, uint32_t n) {
         o.kind = FrameOpKind::Call, o.callee = c, o.seg = (uint32_t)l->segs.size();
         l->ops.push_back(o);
         l->counts[CMD_CALL]++;
-        if (l->dl) dlist_call(l, c);
     }
 }
 

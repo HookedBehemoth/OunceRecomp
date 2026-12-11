@@ -677,13 +677,14 @@ namespace {
 }  // namespace
 
 void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
-    for (size_t at = 0; at + sizeof(PktHdr) <= size;) {
+    for (size_t at = 0, k = 0; at + sizeof(PktHdr) <= size; k++) {
         PktHdr h;
         std::memcpy(&h, data + at, sizeof h);
         const uint8_t* p = data + at + sizeof h;
         const size_t step = sizeof h + ((h.size + 7) & ~(size_t)7);
         if (at + step > size) break;
         at += step;
+        if (l->dl) dlist_replay_at(l, k);   // (debug.dlist: the record a skip is noted at)
         switch ((CmdKind)h.kind) {
         case CMD_SIGNAL_EVENT: { const auto r = pkt_get<PEvent>(p); exec_signal_event(l, r.gpu, r.mode, r.value); break; }
         case CMD_WAIT_EVENT: { const auto r = pkt_get<PEvent>(p); exec_wait_event(l, r.gpu, r.mode, r.value); break; }

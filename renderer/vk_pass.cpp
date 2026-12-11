@@ -25,6 +25,7 @@
 #include "vk_check.h"
 #include "vk_cmd.h"
 #include "vk_compute.h"
+#include "vk_dlist.h"
 #include "vk_draw.h"
 #include "vk_dump.h"
 #include "vk_fence.h"
@@ -769,13 +770,17 @@ void pass_call(List* l, const List* callee) {
              l->pass.color[0].im->id, callee->info.kind, (unsigned long long)callee->info.lr, (int)callee->has_cmds, (int)callee->draws,
              (int)callee->secondary, (int)callee->ended, callee->sec != VK_NULL_HANDLE, (unsigned)callee->n_drawn);
     if (callee->info.kind == GPU_LIST_JOB) {   // (M3a: executed inside the caller's rendering; the key's formats noted)
-        if (!records(l) || !l->pass.noted || l->secondary) return jcount(J_NO_PASS);
+        const auto not_executed = [l](int k) {   // (debug.dlist: noted at the call's record)
+            jcount(k);
+            if (l->dl) dlist_skip(l, kJobNames[k]);
+        };
+        if (!records(l) || !l->pass.noted || l->secondary) return not_executed(J_NO_PASS);
         const PassFormats now = formats_of(l->pass);
-        if (!callee->secondary) return jcount(J_NOT_SECONDARY), key_put(callee->info.pass_key, now);
+        if (!callee->secondary) return not_executed(J_NOT_SECONDARY), key_put(callee->info.pass_key, now);
         KeySlot* ks = key_slot(callee->info.pass_key, true);
-        if (!callee->ended || !callee->sec) return jcount(J_UNENDED);
+        if (!callee->ended || !callee->sec) return not_executed(J_UNENDED);
         if (!callee->fmt.same(now)) {
-            jcount(J_MISMATCH);
+            not_executed(J_MISMATCH);
             if (ks) ks->set.store(0, std::memory_order_release), ks->forgotten.fetch_add(1, std::memory_order_relaxed);
             static std::atomic<int> told{0};
             if (told++ < 12)

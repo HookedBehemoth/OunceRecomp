@@ -27,6 +27,7 @@
 #include "vk_passtime.h"
 #include "vk_pstats.h"
 #include "vk_check.h"
+#include "vk_dlist.h"
 #include "shader_recompiler/backend/bindings.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "shader_recompiler/backend/spirv/mma_layout.h"
@@ -880,7 +881,9 @@ ListComp& ctx(List* l) {
 void strict_dispatch(List* l, Reason r);
 void count(List* l, Reason r) {
     bump(me().by_kind[l->info.kind][r]);
-    if (strict_on() && r != D_DRAWN && r != D_INDIRECT && r != D_EMPTY) strict_dispatch(l, r);   // (M6b; an empty grid is NVN's no-op too)
+    if (r == D_DRAWN || r == D_INDIRECT || r == D_EMPTY) return;   // (an empty grid is NVN's no-op too)
+    if (strict_on()) strict_dispatch(l, r);                         // (M6b)
+    if (l->dl) dlist_skip(l, kReasons[r]);
 }
 
 /// A dispatch not recorded, for strict mode: its program as the list's state names it and its list
@@ -1237,10 +1240,12 @@ void compute_copy_buffer(List* l, uint64_t src, uint64_t dst, uint64_t size, Cmd
                  (unsigned long long)present_count(), (unsigned long long)src, (unsigned long long)dst, (unsigned long long)size,
                  l->info.kind, (unsigned long long)l->info.lr);
     if (!size || !memory_span(l, MU_COPY_SRC, src, size, sb, so) || !memory_span(l, MU_COPY_DST, dst, size, db, dof)) {
-        if (size)
+        if (size) {
             strict_event("buffer copies skipped (not in a region)", "copy %#llx -> %#llx (%#llx bytes), list kind %u lr %#llx",
                          (unsigned long long)src, (unsigned long long)dst, (unsigned long long)size, l->info.kind,
                          (unsigned long long)l->info.lr);
+            if (l->dl) dlist_skip(l, "a buffer copy not in a region");
+        }
         return bump(me().buf_ops[1]);
     }
     VkCommandBuffer cb = cmd(l);
@@ -1255,9 +1260,11 @@ void compute_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value, 
     VkBuffer db;
     VkDeviceSize dof;
     if (!size || (dst & 3) || (size & 3) || !memory_span(l, MU_FILL, dst, size, db, dof)) {
-        if (size)
+        if (size) {
             strict_event("buffer clears skipped (unaligned or not in a region)", "clear %#llx (%#llx bytes), list kind %u lr %#llx",
                          (unsigned long long)dst, (unsigned long long)size, l->info.kind, (unsigned long long)l->info.lr);
+            if (l->dl) dlist_skip(l, "a buffer clear unaligned or not in a region");
+        }
         return bump(me().buf_ops[3]);
     }
     VkCommandBuffer cb = cmd(l);

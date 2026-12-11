@@ -3,7 +3,8 @@
 // (l->dl) keeps each command as a record (vk_packet.h's, the packets' format; vk_cmd_api.cpp) besides running it, with
 // who issued it (hos_issuer_get: the patches' labels of libs' functions, or the game's return addresses). Without the
 // setting a command costs one more test of l->dl, and nothing here runs. The viewer (vk_dlview.h) captures its frame the
-// same way and walks the records below.
+// same way and walks the records below. What the renderer then did not run (a draw it skipped, a dispatch with no
+// variant, a job it did not execute) is noted beside its record (dlist_skip), so show, find and diff name it.
 #pragma once
 
 #include <cstddef>
@@ -41,6 +42,11 @@ void dlist_put(List* l, uint32_t kind, const void* rec, size_t n, const void* ex
 /// (gpu_list_call) a packet expanded into the captured l, and a list l calls
 void dlist_packet(List* l, const List* packet);
 void dlist_call(List* l, const List* callee);
+/// (cmd_replay_packet) a captured list runs the k-th record of the packet dlist_packet expanded into it last
+void dlist_replay_at(List* l, size_t k);
+/// (vk_draw.cpp, vk_compute.cpp, vk_pass.cpp) the renderer did not run the command of a captured list being run now (a
+/// call: the callee), for this reason (a static string): written as a `!` line after it
+void dlist_skip(List* l, const char* why);
 /// (list_unref) l is freed
 void dlist_free(List* l);
 /// (gpu_submit) lists submitted on a queue

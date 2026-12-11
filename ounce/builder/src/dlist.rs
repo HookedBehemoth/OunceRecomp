@@ -14,12 +14,14 @@ pub const HELP: &str = "ounce dlist <show|find|diff> ... (docs/dlist.md)
            or <game>/<run> for work/<game>/runs/<run>
   show <frame> [--depth N] [--state]     the tree: 1 submissions, 2 command lists, 3 passes (render targets),
                                          4 issuers, 5 commands (default 3); --state: state commands too
-  find <frame> [--prog S] [--tex S] [--issuer S] [--rt S] [--op S] [--region x,y[,w,h]] [--max N]
-                                         the commands that match all of them, one line each (S: a substring)
+  find <frame> [--prog S] [--tex S] [--issuer S] [--rt S] [--op S] [--region x,y[,w,h]] [--skipped] [--max N]
+                                         the commands that match all of them, one line each (S: a substring);
+                                         --skipped: those the renderer did not run (`!not run: <why>`)
   diff <frame> [<frame>] [--max N] [--ignore ubo,pc,...]
                                          two frames aligned: the commands only in one (-, +) and those changed (~),
                                          the first named with its issuer; one folder alone: its first two frames;
-                                         --ignore: state kinds not compared (ubo: the uniform blocks' bytes)";
+                                         --ignore: state kinds not compared (ubo: the uniform blocks' bytes);
+                                         a command one frame ran and the other did not is changed (not-run)";
 
 /// An issuer: the game's or libs' code that recorded the commands after it
 struct Issuer {
@@ -37,7 +39,12 @@ pub struct Names {
 
 /// The NVN procs', the renderer's and the capture's own frames: not who issued the command
 fn plumbing(f: &str) -> bool {
-    const P: &[&str] = &["hsd::", "gpu_", "hr_nvn", "nvn", "Nvn", "call_", "dlist", "renderer_", "rx_", "backtrace", "hos_", "(anonymous namespace)::call", "std::", "__"];
+    // (runtime/nvn_native.c's helpers (draw_idx, ...) and libs' nn::gfx, a thin layer over the procs, too: the function
+    // past them names the issuer, where "draw_idx<nn::gfx::" named most of a frame's draws alike)
+    const P: &[&str] = &[
+        "hsd::", "gpu_", "hr_nvn", "nvn", "Nvn", "call_", "dlist", "renderer_", "rx_", "backtrace", "hos_", "{anon}::call", "std::", "__", "draw_idx",
+        "draw_indirect", "draw_mesh", "push_const", "bind_bufs_deferred", "clear_tex", "watch_", "nn::gfx::",
+    ];
     P.iter().any(|p| f.starts_with(p))
 }
 
@@ -51,6 +58,8 @@ struct Action {
     pass: usize,
     issuer: Option<u32>,
     state: Rc<BTreeMap<String, String>>,
+    /// Why the renderer did not run it (the file's `!` line after it, or after the list or packet that holds it)
+    skip: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -73,6 +82,7 @@ struct Node {
     draws: u32,
     disp: u32,
     other: u32,
+    skipped: u32,
     first: usize,
     last: usize,
 }
@@ -160,7 +170,7 @@ impl Frame {
 
     fn node(&mut self, kind: Kind, head: String, parent: usize) -> usize {
         let i = self.nodes.len();
-        self.nodes.push(Node { kind, head, kids: Vec::new(), parent, draws: 0, disp: 0, other: 0, first: usize::MAX, last: 0 });
+        self.nodes.push(Node { kind, head, kids: Vec::new(), parent, draws: 0, disp: 0, other: 0, skipped: 0, first: usize::MAX, last: 0 });
         if i != parent {
             self.nodes[parent].kids.push(i);
         }
@@ -174,6 +184,7 @@ impl Frame {
             issuer_node: Option<(usize, Option<u32>)>,
             issuer: Option<u32>,
             path: String,
+            skip: Option<String>,   // (the list or packet, or one it is in, was not run: why)
         }
         let root = self.node(Kind::Frame, String::new(), 0);
         let mut stack: Vec<Level> = Vec::new();
@@ -182,9 +193,39 @@ impl Frame {
         let mut state: Rc<BTreeMap<String, String>> = Rc::new(BTreeMap::new());
         let mut text_lines = text.lines();
         text_lines.next();
+        // (what a `!` line is about: the action, or the list or packet, of the line before it)
+        enum Prev {
+            None,
+            Action(usize, usize),
+            Open,
+        }
+        let mut prev = Prev::None;
         for l in text_lines {
             let (op, rest) = l.split_once(' ').unwrap_or((l, ""));
+            let was = std::mem::replace(&mut prev, Prev::None);
             match op {
+                "!" => match was {
+                    Prev::Action(n, node) => {
+                        // (one in a list not run is counted already)
+                        let counted = self.actions[n].skip.replace(rest.to_string()).is_some();
+                        let _ = write!(self.nodes[node].head, " !{rest}");
+                        let mut at = node;
+                        while !counted {
+                            self.nodes[at].skipped += 1;
+                            if at == root {
+                                break;
+                            }
+                            at = self.nodes[at].parent;
+                        }
+                    }
+                    Prev::Open => {
+                        if let Some(lv) = stack.last_mut() {
+                            let _ = write!(self.nodes[lv.node].head, " !{rest}");
+                            lv.skip.get_or_insert_with(|| format!("in a list not run: {rest}"));
+                        }
+                    }
+                    Prev::None => {}
+                },
                 "s" => {
                     stack.clear();
                     sub = rest.split(' ').next().and_then(|s| s.parse().ok()).unwrap_or(sub);
@@ -206,7 +247,9 @@ impl Frame {
                     }
                     let node = self.node(kind, format!("{op}{serial} {}", rest.split_once(' ').map_or("", |x| x.1)), parent);
                     let issuer = if op == "k" { stack.last().and_then(|lv| lv.issuer) } else { None };
-                    stack.push(Level { node, pass_node: None, issuer_node: None, issuer, path });
+                    let skip = stack.last().and_then(|lv| lv.skip.clone());
+                    stack.push(Level { node, pass_node: None, issuer_node: None, issuer, path, skip });
+                    prev = Prev::Open;
                 }
                 "e" => {
                     stack.pop();
@@ -241,7 +284,7 @@ impl Frame {
                         let head = format!("p{pass} {}", state.get("rt").map(|r| self.rt(r)).unwrap_or_else(|| "rt?".into()));
                         let i = {
                             let n = self.nodes.len();
-                            self.nodes.push(Node { kind: Kind::Pass, head, kids: Vec::new(), parent: node_of_level, draws: 0, disp: 0, other: 0, first: usize::MAX, last: 0 });
+                            self.nodes.push(Node { kind: Kind::Pass, head, kids: Vec::new(), parent: node_of_level, draws: 0, disp: 0, other: 0, skipped: 0, first: usize::MAX, last: 0 });
                             self.nodes[node_of_level].kids.push(n);
                             n
                         };
@@ -258,19 +301,22 @@ impl Frame {
                         };
                         let p = lv.pass_node.unwrap().0;
                         let n = self.nodes.len();
-                        self.nodes.push(Node { kind: Kind::Issuer, head, kids: Vec::new(), parent: p, draws: 0, disp: 0, other: 0, first: usize::MAX, last: 0 });
+                        self.nodes.push(Node { kind: Kind::Issuer, head, kids: Vec::new(), parent: p, draws: 0, disp: 0, other: 0, skipped: 0, first: usize::MAX, last: 0 });
                         self.nodes[p].kids.push(n);
                         lv.issuer_node = Some((n, lv.issuer));
                     }
                     let parent = lv.issuer_node.unwrap().0;
                     if action {
                         let n = self.actions.len();
-                        let a = Action { n, op: op.to_string(), args: rest.to_string(), sub, list: lv.path.clone(), pass, issuer: lv.issuer, state: Rc::clone(&state) };
+                        let skip = lv.skip.clone();
+                        let skipped = skip.is_some() as u32;
+                        let a = Action { n, op: op.to_string(), args: rest.to_string(), sub, list: lv.path.clone(), pass, issuer: lv.issuer, state: Rc::clone(&state), skip };
                         let head = format!("#{n} {}", self.action_text(&a, false));
                         self.actions.push(a);
                         let k = self.nodes.len();
-                        self.nodes.push(Node { kind: Kind::Action, head, kids: Vec::new(), parent, draws: 0, disp: 0, other: 0, first: n, last: n });
+                        self.nodes.push(Node { kind: Kind::Action, head, kids: Vec::new(), parent, draws: 0, disp: 0, other: 0, skipped: 0, first: n, last: n });
                         self.nodes[parent].kids.push(k);
+                        prev = Prev::Action(n, k);
                         // (the counts of each node above it)
                         let (d, c) = (DRAWS.contains(&op) as u32, op.starts_with("disp") as u32);
                         let mut at = parent;
@@ -279,6 +325,7 @@ impl Frame {
                             nd.draws += d;
                             nd.disp += c;
                             nd.other += 1 - d - c;
+                            nd.skipped += skipped;
                             nd.first = nd.first.min(n);
                             nd.last = nd.last.max(n);
                             if at == root {
@@ -288,7 +335,7 @@ impl Frame {
                         }
                     } else {
                         let k = self.nodes.len();
-                        self.nodes.push(Node { kind: Kind::State, head: format!(". {op} {rest}"), kids: Vec::new(), parent, draws: 0, disp: 0, other: 0, first: usize::MAX, last: 0 });
+                        self.nodes.push(Node { kind: Kind::State, head: format!(". {op} {rest}"), kids: Vec::new(), parent, draws: 0, disp: 0, other: 0, skipped: 0, first: usize::MAX, last: 0 });
                         self.nodes[parent].kids.push(k);
                     }
                 }
@@ -429,7 +476,8 @@ impl Frame {
 
     fn line(&self, a: &Action) -> String {
         let iss = a.issuer.map(|i| format!("@{i} {}", self.issuer_text(i))).unwrap_or_else(|| "@?".into());
-        format!("#{} s{} {} p{} {} | {iss}", a.n, a.sub, a.list, a.pass, self.action_text(a, true))
+        let skip = a.skip.as_ref().map(|s| format!(" !not run: {s}")).unwrap_or_default();
+        format!("#{} s{} {} p{} {}{skip} | {iss}", a.n, a.sub, a.list, a.pass, self.action_text(a, true))
     }
 
     /// Arguments without addresses (they differ between frames and runs), objects named by their size and format
@@ -476,6 +524,9 @@ impl Frame {
     fn detail(&self, a: &Action, ignore: &[String]) -> BTreeMap<String, String> {
         let mut d = BTreeMap::new();
         d.insert("args".to_string(), self.normal_args(&a.args));
+        if let Some(s) = &a.skip {
+            d.insert("not-run".to_string(), s.clone());
+        }
         let tex: HashMap<String, String> = self.textures(a, true).into_iter().collect();
         for (k, v) in a.state.iter() {
             if k == "prog" || k == "rt" || !self.stage_used(a, k) || ignore.iter().any(|p| k.starts_with(p.as_str())) {
@@ -607,6 +658,9 @@ fn show(f: &Frame, depth: usize) {
         let _ = write!(out, "{}{}", "  ".repeat(level), n.head);
         if !matches!(n.kind, Kind::Action | Kind::State) {
             let _ = write!(out, " draws={} disp={} other={}", n.draws, n.disp, n.other);
+            if n.skipped != 0 {
+                let _ = write!(out, " not-run={}", n.skipped);
+            }
             if n.first != usize::MAX {
                 let _ = write!(out, " #{}-#{}", n.first, n.last);
             }
@@ -668,10 +722,11 @@ fn host_symbols(exe: &Path) -> BTreeMap<u64, String> {
             if !matches!(t, "t" | "T" | "W" | "w") || n.starts_with("f_") || n.contains(".f_") {
                 return None;
             }
-            // (the arguments of a C++ name dropped: shorter lines)
+            // (the arguments of a C++ name dropped: shorter lines; an anonymous namespace kept as {anon})
+            let n = n.replace("(anonymous namespace)", "{anon}");
             let n = match n.find('(') {
                 Some(p) if !n.starts_with('(') => &n[..p],
-                _ => n,
+                _ => &n[..],
             };
             Some((u64::from_str_radix(a, 16).ok()?, n.to_string()))
         })
@@ -685,8 +740,8 @@ pub fn command(argv: &[String]) {
     let mut it = argv[1..].iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--state" => {
-                opts.insert("state".into(), String::new());
+            "--state" | "--skipped" => {
+                opts.insert(a[2..].to_string(), String::new());
             }
             s if s.starts_with("--") => {
                 let v = it.next().unwrap_or_else(|| fail(format!("{a} wants a value")));
@@ -715,7 +770,7 @@ pub fn command(argv: &[String]) {
             let (mut shown, mut total) = (0, 0);
             for a in &f.actions {
                 let has = |k: &str, hay: &str| opts.get(k).is_none_or(|s| hay.contains(s.as_str()));
-                if !has("op", &a.op) || !has("prog", &f.prog(a).0) {
+                if !has("op", &a.op) || !has("prog", &f.prog(a).0) || (opts.contains_key("skipped") && a.skip.is_none()) {
                     continue;
                 }
                 if opts.contains_key("tex") && !f.textures(a, true).iter().any(|(_, t)| has("tex", t)) {
@@ -899,7 +954,11 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String]) {
         Edit::Change(..) => (c.0, c.1, c.2 + 1),
     });
     println!("diff A={} (present {}) B={} (present {})", fa.path.display(), fa.present, fb.path.display(), fb.present);
-    println!("A {} commands, B {}: {dels} only in A (-), {ins} only in B (+), {chg} changed (~)", fa.actions.len(), fb.actions.len());
+    let not_run = |f: &Frame| match f.actions.iter().filter(|a| a.skip.is_some()).count() {
+        0 => String::new(),
+        n => format!(" ({n} not run)"),
+    };
+    println!("A {} commands{}, B {}{}: {dels} only in A (-), {ins} only in B (+), {chg} changed (~)", fa.actions.len(), not_run(fa), fb.actions.len(), not_run(fb));
     if edits.is_empty() {
         println!("same");
         return;
@@ -977,6 +1036,24 @@ mod tests {
         let c: Vec<u64> = (0..300_000).collect();
         assert!(myers(&a, &c).is_none());
         assert!(t.elapsed().as_secs() < 10, "{:?}", t.elapsed());
+    }
+
+    /// The renderer's `!` lines: on the command before them, or on every command of the list they follow; found, counted
+    /// up the tree and compared
+    #[test]
+    fn not_run_commands_are_read_and_compared() {
+        let a = "dlist 1 present 1\ns 0 q1\nl 1 job lr=0 key=0\nrt 1 c0=- d=-\ndraw tris 0 3 i1 b0\n! variant being translated\ndraw tris 0 6 i1 b0\nl 2 job lr=0 key=0\n! not executed: not ended at the call\ndisp 1,1,1\ne\ne\n";
+        let fa = Frame::parse(Path::new("a"), a, None);
+        let skips: Vec<Option<&str>> = fa.actions.iter().map(|x| x.skip.as_deref()).collect();
+        assert_eq!(skips, [Some("variant being translated"), None, Some("in a list not run: not executed: not ended at the call")]);
+        assert_eq!(fa.nodes[0].skipped, 2);
+        assert!(fa.line(&fa.actions[0]).contains("!not run: variant being translated"));
+        let b = a.replace("! variant being translated\n", "");
+        let fb = Frame::parse(Path::new("b"), &b, None);
+        assert_eq!(fb.nodes[0].skipped, 1);
+        let (da, db) = (fa.detail(&fa.actions[0], &[]), fb.detail(&fb.actions[0], &[]));
+        assert_eq!(da.get("not-run").map(String::as_str), Some("variant being translated"));
+        assert!(!db.contains_key("not-run"));
     }
 
     #[test]
