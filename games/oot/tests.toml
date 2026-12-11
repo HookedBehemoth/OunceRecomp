@@ -122,6 +122,20 @@ scenario = "water_splash.txt"
 saves = "{golden}/../sword_slash/user"
 set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
 
+# Hyrule Field at noon from the bridge in front of the market, warped into from the save: the water and the far wheat
+# sample the volume fog's volumes through the texture table of the frame's copy; read from the other copy, they changed
+# brightness each present (flicker). Link stands from about present 900 (1050 after a slower load) and the camera
+# settles behind him about 150 presents later. alone: the field's view needs about as much VRAM as the market's
+[tests.hyrule_field]
+alone = true
+seconds = 40
+smoke_skip = 1200
+smoke_last = 1680
+smoke_window = 240
+scenario = "hyrule_field.txt"
+saves = "{golden}/../sword_slash/user"
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "flicker_from=1100"]
+
 # Effects of the resident effect file (Effect/static) made by name at Link, a set for each kind of renderer and module
 # that no other test runs (docs/ports.md#coverage): the second kind of stripe, radial blur, the volume renderer,
 # magnetic force, convergence, spin, curl noise, confetti and accumulation; it ran 39 ports no other test runs. The

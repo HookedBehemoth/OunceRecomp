@@ -1,0 +1,13 @@
+# Hyrule Field at noon, Link on the bridge in front of the market: the water below the bridge and the wheat toward Lon
+# Lon in view. Both are drawn late and sample the volume fog's summed volumes through the view's texture table, whose
+# copies alternate by frame; a job that read the other frame's copy drew them a frame stale every other present, so
+# they changed brightness each present (the flicker check's single-present glitches)
+wait_until in_play 60
+warp HyruleField_Child HyruleField_FrontOfMarket
+wait_until in_play 60
+teleport -25.21 150.5 42.92
+time 12
+wait 30
+press ZL 10
+log hyrule_field: noon
+wait 800
