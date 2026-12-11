@@ -136,6 +136,22 @@ scenario = "hyrule_field.txt"
 saves = "{golden}/../sword_slash/user"
 set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "flicker_from=1100"]
 
+# Hyrule Field's wheat in front of the market: three swings on a unit of ShootLeaf kind 13 cut it on the GPU (the
+# unified draw list's ENABLE_GRASS_CUT variant, SsboGrassCut read back), and Plnt_Foliage_Break_00 places its particles
+# on the gathered cut leaves. The turf around it cannot be cut (no EnableGrassCut in the game's data), so a swing on bare
+# field turf cuts nothing. The scenario asserts the break was made and drawn, then teleports Link to hyrule_field's
+# spot on the bridge: the pictures are compared there (the wheat at the cut differs from run to run). It ends about
+# present 2150; alone, as hyrule_field
+[tests.hyrule_field_grass_cut]
+alone = true
+seconds = 50
+smoke_skip = 1560
+smoke_last = 2040
+smoke_window = 240
+scenario = "hyrule_field_grass_cut.txt"
+saves = "{golden}/../sword_slash/user"
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
+
 # Effects of the resident effect file (Effect/static) made by name at Link, a set for each kind of renderer and module
 # that no other test runs (docs/ports.md#coverage): the second kind of stripe, radial blur, the volume renderer,
 # magnetic force, convergence, spin, curl noise, confetti and accumulation; it ran 39 ports no other test runs. The

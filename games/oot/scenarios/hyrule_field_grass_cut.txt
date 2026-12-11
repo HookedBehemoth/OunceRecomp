@@ -1,0 +1,30 @@
+# Swings in Hyrule Field's wheat in front of the market, on a unit of ShootLeaf kind 13 (25.83 150.19 133.99, x y z): its
+# leaves are cut on the GPU (foliage_draw_list_unified's ENABLE_GRASS_CUT variant, SsboGrassCut read back two frames
+# later), the cut leaves are gathered and Plnt_Foliage_Break_00 places its particles on them (gsys_VfxFoliage.cpp).
+# Only the ShootBranch and ShootLeaf units can be cut: the turf (the grid grass) has no EnableGrassCut in the game's
+# data, so swings on bare turf cut nothing, as in the game. A cut can drop an item (Obj_ItemDrop_00).
+wait_until in_play 60
+warp HyruleField_Child HyruleField_FrontOfMarket
+wait_until in_play 60
+time 12
+teleport 25.83 150.4 133.99
+wait 30
+# The camera behind Link, or the break's set is culled
+press ZL 10
+wait 150
+press ZL 10
+wait 60
+mark
+repeat 3
+  press Y
+  wait 60
+end
+assert sets_created[Plnt_Foliage_Break] > 0
+assert particles[Plnt_Foliage_Break] > 0
+assert particles[Wpn_Sword_Slash] > 0
+log hyrule_field_grass_cut: swung
+# The pictures are compared on the bridge, where hyrule_field stands: the wheat around the cut differs from run to run
+teleport -25.21 150.5 42.92
+wait 30
+press ZL 10
+wait 800
