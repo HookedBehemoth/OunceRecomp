@@ -9,15 +9,23 @@ default = ["kokiri", "kokiri_outdoor"]
 # present compared (every run reaches it); smoke_window: Link stands still but Navi flies about, so a shot is compared
 # with the golden shots up to this many presents from its own; flicker_from: 600 presents from this one are checked for
 # single-present glitches; alone: the test runs with no other game run beside it (`--exclusive` takes the whole PC and
-# `ounce verify` runs it by itself), for a verdict that compares timing (gate_cost needs it)
+# `ounce verify` runs it by itself), for a verdict that compares timing (gate_cost needs it); anchor = "in_play": the
+# shots and smoke_skip, smoke_last and smoke_window count presents from the first present after Link is in play
+# (shots_from=in_play), not from the run's first, for a scene that moves from its load's end on
 
-# Link's house (indoors)
+# Link's house (indoors). Navi flies one of a few paths from the load's end on (about her place by Link's head, or off
+# round the room from about 90 or 840 presents after it), each at the same present after Link is in play in every run
+# that takes it, while Link is in play at presents 360 to 425 of a run. Shots at the run's own presents caught her at
+# other points of a path than the golden runs' shots did, and failed (8 to 16 cells off), so this test's presents count
+# from Link in play, and game time steps 1/60 s a frame (input.fixed_step) so that present N after it is the same game
+# time on a busy PC. The window of a shot either side takes the wind in the leaves and the hash's noise in the dark room
 [tests.kokiri]
 seconds = 40
-smoke_skip = 900
-smoke_last = 2040
-smoke_window = 1200
-set = ["fs.overlay={golden}/overlay", "flicker_from=1200"]
+anchor = "in_play"
+smoke_skip = 480
+smoke_last = 1560
+smoke_window = 120
+set = ["fs.overlay={golden}/overlay", "flicker_from=1200", "input.fixed_step=60"]
 
 # the bridge in Kokiri Forest (outdoors: grass, ivy and trees, drawn from the culling pass's lists)
 [tests.kokiri_outdoor]

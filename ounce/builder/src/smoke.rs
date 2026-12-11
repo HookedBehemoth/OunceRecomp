@@ -752,6 +752,10 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
         if past > 0 {
             notes.push_str(&format!(", {past} after present {} (not compared)", span.last.unwrap_or(0)));
         }
+        // (shots_from=in_play: the renderer's line names the present the shots count from)
+        if let Some(a) = lines(&run.join("log.txt")).iter().find_map(|l| l.split_once("] direct: shots counted from present ")?.1.split(',').next()?.parse::<u64>().ok()) {
+            notes.push_str(&format!(", presents counted from {a} (Link in play)"));
+        }
         out.push(format!(
             "pictures: {} compared against {} golden run(s), worst distance {} (present {}), {} bad{notes}",
             common.len() - alone,
@@ -907,6 +911,11 @@ mod tests {
         assert!(ok1 && ok2, "{l1:?} {l2:?}");
         assert!(l1[1].starts_with("pictures: 3 compared") && l1[1].ends_with(", 1 after present 480 (not compared)"), "{l1:?}");
         assert!(l2[1].starts_with("pictures: 3 compared") && l2[1].ends_with("0 bad"), "{l2:?}");
+        // (shots_from=in_play: the line names the present the shots count from)
+        let anchored = "[hos 10.4 p383 Presentation Thread] direct: shots counted from present 383, the first after Link is in play (shots_from=in_play)\n";
+        std::fs::write(tmp.join("r2/log.txt"), anchored).unwrap();
+        let (l4, _) = verdict(&tmp.join("r2"), &gd, span, false, false).unwrap();
+        assert!(l4[1].ends_with("0 bad, presents counted from 383 (Link in play)"), "{l4:?}");
         // (without the window, the same present only: the moved scene is bad)
         let (l3, ok3) = verdict(&tmp.join("r1"), &gd, Span { window: 0, ..span }, false, false).unwrap();
         assert!(!ok3 && l3[1].contains("3 bad"), "{l3:?}");

@@ -94,7 +94,12 @@ int shot_every = 0;
 VkImage shot_image = VK_NULL_HANDLE;
 Mem* shot_image_mem = nullptr;
 bool shot_failed = false;
-int64_t run_count = 0;   // (presents run: the shots' numbers)
+int64_t run_count = 0;   // (presents run)
+// shots_from=in_play: the shots count their presents from the first present after the game's patches report Link in
+// play (gpu_shots_in_play, runtime/scenario.c), and none is taken before it, so a test's shot N is the same moment
+// after its scene's load whatever present the load ended at
+std::atomic<bool> in_play_seen{false};
+int64_t shot_origin = 0;   // (the present the shots' numbers count from; -1: waiting for Link in play)
 Frame frames[3];
 uint32_t frame_index = 0;
 
@@ -563,7 +568,12 @@ void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu h
     if (gputime_on()) gputime_read();   // 
     shot_write(f);   // (M4d: the shot this slot took three presents ago)
     const int64_t number = ++run_count;
-    const bool shot = shot_every && number % shot_every == 0 && (dev.offscreen || swap_src) && shots_ready();
+    if (shot_origin < 0 && in_play_seen.load(std::memory_order_relaxed)) {
+        shot_origin = number;
+        logf("direct: shots counted from present %lld, the first after Link is in play (shots_from=in_play)", (long long)number);
+    }
+    const int64_t shot_n = shot_origin < 0 ? 0 : number - shot_origin;   // (the shot's number)
+    const bool shot = shot_every && shot_n > 0 && shot_n % shot_every == 0 && (dev.offscreen || swap_src) && shots_ready();
     const int64_t map_from = shot_every ? setting_int(SET_FLICKER_FROM) : 0;
     const bool map = map_from && number >= map_from && number < map_from + setting_int(SET_FLICKER_PRESENTS) && (dev.offscreen || swap_src) && shots_ready();
     uint32_t index = 0;
@@ -628,7 +638,7 @@ void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu h
     fault_present_note((uint64_t)number, src && from.w && from.h && rect.w && rect.h ? (uint64_t)src->image : 0, src ? src->width : 0,
                        src ? src->height : 0, (uint64_t)dst);   // (HOOKSHOT_GPU_FAULT: what this present reads)
     if (shot || map) shot_record(f, dst);
-    if (shot) f.shot_present = number;
+    if (shot) f.shot_present = shot_n;
     if (map) f.map_present = number;
     if (!dev.offscreen)
         barrier(f.cmd, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
@@ -674,4 +684,7 @@ void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu h
 extern "C" void gpu_shots(const char* dir, int every) {   // (before the renderer starts)
     if (!dir || !*dir || every <= 0) return;
     hsd::shot_dir = dir, hsd::shot_every = every;
+    if (setting_int(SET_SHOTS_FROM) == 1) hsd::shot_origin = -1;
 }
+
+extern "C" void gpu_shots_in_play(void) { hsd::in_play_seen.store(true, std::memory_order_relaxed); }

@@ -479,6 +479,9 @@ pub(crate) fn test_options(game: &Game, name: &str, t: &games::Test, gd: &Path, 
         }
         settings.push(("input.scenario".into(), f.to_string_lossy().into_owned()));
     }
+    if t.anchor == Some(games::Anchor::InPlay) {
+        settings.push(("shots_from".into(), "in_play".into()));
+    }
     settings.extend(set.iter().cloned());
     ounce_core::run::Options {
         headless: true,

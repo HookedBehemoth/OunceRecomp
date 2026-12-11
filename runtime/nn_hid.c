@@ -545,8 +545,8 @@ static void read_input(uint64_t *buttons, int32_t stick[4]) {
    Format 3:
    - '#' lines are notes. The first, "# ounce input record 3 build=<version> <key>=<value> ...", names the settings the
      session ran with: every setting the options file or --set gave but a run's own (input.*, shots, shot_every,
-     headless, audio, present_trace, bench, debug.dump*, debug.resize), window_size (the window's size at the start,
-     which the game's frame follows) and input.fixed_step (the frame rate cap). ounce run --replay passes them as --set.
+     shots_from, headless, audio, present_trace, bench, debug.dump*, debug.resize), window_size (the window's size at the
+     start, which the game's frame follows) and input.fixed_step (the frame rate cap). ounce run --replay passes them as --set.
    Every read is keyed by the game frame it is in (rec_frame: the game's clock moved), and each kind gives the game one
    state a frame, latched at its first read in the frame.
    - The pad state of each game frame (read_input's for pad No.1: pads, keys and mouse after their mapping, and any
@@ -611,8 +611,8 @@ int hos_input_fixed_step(void) {
 
 /* a setting given to the run that a replay is to have too */
 static int rec_setting_kept(const char *key) {
-    static const char *const own[] = {"shots", "shot_every", "headless", "audio", "present_trace", "bench", "debug.dump",
-                                      "debug.dumpdir", "debug.dumpw", "debug.dumpraw", "debug.resize"};
+    static const char *const own[] = {"shots", "shot_every", "shots_from", "headless", "audio", "present_trace", "bench",
+                                      "debug.dump", "debug.dumpdir", "debug.dumpw", "debug.dumpraw", "debug.resize"};
     if (!strncmp(key, "input.", 6)) return 0;
     for (unsigned i = 0; i < sizeof own / sizeof *own; i++)
         if (!strcmp(key, own[i])) return 0;

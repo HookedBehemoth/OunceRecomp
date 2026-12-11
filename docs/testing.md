@@ -233,6 +233,16 @@ reported as not compared. Present N is not the same moment of the scene in two r
 different time, and things move while the player stands still (Navi flies about). `smoke_window` lets a shot match
 any golden shot up to that many presents away.
 
+A test with `anchor = "in_play"` counts its presents from the load's end instead: the run takes its shots from the
+first present after the game's patches report Link in play (`shots_from=in_play`, [Switches](switches.md)), each named
+by its present counted from there, and `smoke_skip`, `smoke_last` and `smoke_window` count the same way. Its verdict's
+pictures line names the present the shots count from. Use it for a scene that moves from its load's end on, the same way
+in every run, and give the test `input.fixed_step=60` too, so that a present is the same game time on a busy PC.
+OoT's `kokiri` does: Navi flies one of a few paths from the load's end, each at the same present after it in every run,
+while the load ends at presents 360 to 425; counted from present 0, a shot caught her at another point of a path than
+any golden shot, and the test failed in about half the full verifies, where it runs beside another test. The anchor
+moves only the shots: the counts are totals and medians of the whole run, and `flicker_from` counts from present 0.
+
 The flicker check catches a layer that is missing or wrong for one present at a time, which shots every 120 presents
 miss. A test that sets `flicker_from=<present>` ([Switches](switches.md)) has the renderer write a 16 x 9 brightness
 map of each of the 600 presents from there. A glitch is a present that jumps against the present before it and
@@ -258,7 +268,7 @@ cp ounce/target/release/ounce work/wt/golden/ounce/target/release/   # (ounce fi
 cd work/wt/golden
 ./ounce/target/release/ounce build oot --exclusive
 ./ounce/target/release/ounce test oot --name kokiri --golden-reset --exclusive   # the set starts anew
-for i in 1 2 3 4 5; do ./ounce/target/release/ounce test oot --name kokiri --golden --exclusive; done
+for i in 1 2 3 4 5 6 7; do ./ounce/target/release/ounce test oot --name kokiri --golden --exclusive; done
 ./ounce/target/release/ounce test oot --name kokiri_outdoor --golden-reset --exclusive
 for i in 1 2 3; do ./ounce/target/release/ounce test oot --name kokiri_outdoor --golden --exclusive; done
 cd - && git worktree remove --force work/wt/golden
@@ -266,8 +276,8 @@ cd - && git worktree remove --force work/wt/golden
 
 `--golden` and `--golden-reset` take the whole PC under `--exclusive`: golden runs are recorded with no run beside them.
 
-Navi flies about and the camera drifts while Link stands, so a shot differs from run to run: kokiri needs about six
-golden runs before a run of the same build passes every time, kokiri_outdoor four. Two were not enough. A test with
+Navi flies about and the camera drifts while Link stands, so a shot differs from run to run: kokiri needs about eight
+golden runs to hold each of Navi's paths, kokiri_outdoor four. Two were not enough. A test with
 `--name` (`kokiri_menu`, `market`, `options_menu`) is re-recorded the same way when `ounce verify --level full` fails
 it on old goldens.
 

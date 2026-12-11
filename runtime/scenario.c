@@ -31,6 +31,7 @@
 #include <string.h>
 #include "hos.h"
 #include "os.h"
+#include "vk_list_api.h"
 
 int hos_hid_button(const char *name, size_t n);   /* (nn_hid.c: a button's bit, -1 for no button of that name) */
 
@@ -42,7 +43,8 @@ void hos_player_update(int loading, int event_playing) {
     const int state = loading ? 2 : event_playing ? 1 : 0;
     if (!state) os_atomic_store(&play_present, present);
     else os_atomic_store(&play_present, -1000);
-    static volatile int last = -1, said;
+    static volatile int last = -1, said, seen;
+    if (!state && !os_atomic_xchg(&seen, 1)) gpu_shots_in_play();   /* (shots_from=in_play: the shots count from here) */
     if (os_atomic_xchg(&last, state) != state && os_atomic_inc(&said) <= 100)
         hos_log("player: %s (present %lld)", state == 2 ? "a map loads" : state ? "an event plays" : "in play", present);
 }

@@ -284,8 +284,8 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
 /// it makes (runtime/nn_hid.c rec_setting_kept)
 fn own_setting(key: &str) -> bool {
     key.starts_with("input.")
-        || ["shots", "shot_every", "headless", "audio", "present_trace", "bench", "debug.dump", "debug.dumpdir", "debug.dumpw",
-            "debug.dumpraw", "debug.resize"]
+        || ["shots", "shot_every", "shots_from", "headless", "audio", "present_trace", "bench", "debug.dump", "debug.dumpdir",
+            "debug.dumpw", "debug.dumpraw", "debug.resize"]
             .contains(&key)
 }
 

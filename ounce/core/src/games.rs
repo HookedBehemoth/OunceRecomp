@@ -87,6 +87,19 @@ pub struct Test {
     /// golden folder): a save to continue
     #[serde(default)]
     pub saves: Option<String>,
+    /// what the presents of the shots and of smoke_skip, smoke_last and smoke_window count from: the run's first present
+    /// (none), or the first after Link is in play (shots_from=in_play), for a scene that moves from its load's end on
+    /// while the load ends at another present each run
+    #[serde(default)]
+    pub anchor: Option<Anchor>,
+}
+
+/// A test's anchor (Test::anchor)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Anchor {
+    /// the first present after the game's patches report Link in play (runtime/scenario.c hos_player_update)
+    InPlay,
 }
 
 #[derive(Debug, Default, Deserialize)]

@@ -63,6 +63,7 @@ extern "C" {
     B(HEADLESS, "headless", DEV, 0, "no window: the frames drawn offscreen")                                                  \
     S(SHOTS, "shots", DEV, "", "a folder: screenshots of the presented frames")                                               \
     I(SHOT_EVERY, "shot_every", DEV, 300, 1, 1000000000, "a screenshot every this many presents")                             \
+    E(SHOTS_FROM, "shots_from", DEV, 0, "start|in_play", "with shots: their presents counted from the first present, or from the first after Link is in play (the game's patches say when: OoT), none taken before it") \
     I(FLICKER_FROM, "flicker_from", DEV, 0, 0, 1000000000, "with shots: from this present on, every present's brightness map in the shots folder's flicker.txt") \
     I(FLICKER_PRESENTS, "flicker_presents", DEV, 600, 1, 100000, "how many presents flicker_from maps")                        \
     S(BENCH, "bench", DEV, "", "<frames>,<settled>[,...]: a benchmark (runtime/bench.c)")                                     \
