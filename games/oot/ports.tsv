@@ -23,6 +23,7 @@ address	label	how	symbol	file
 80041530	-	citation	nn::vfx::EmitterSet::SetMethodBit	libs/include/nn/vfx/vfx_System.h
 80057580	texdata_init_from_desc	citation	agl::DynamicTexture::Initialize	libs/include/agl/agl_DynamicTextureAllocator.h
 80057c40	texdata_init_from_desc_b	citation+replace	agl::MeasureTexture	libs/include/agl/agl_TextureRegistry.h
+8005e700	-	citation	gsys::AllocateItems	libs/src/gsys/gsys_DepthPick.cpp
 800634b0	desc_reregister	citation+replace	agl::TextureData::Reregister	libs/include/agl/agl_DynamicTextureAllocator.h
 80064180	dta_resize_a	replace	agl::DynamicTexture::ResetSwizzle	libs/include/agl/agl_DynamicTextureAllocator.h
 80064920	desc_register_texture	citation+replace	agl::RegisterTexture	libs/include/agl/agl_TextureRegistry.h
@@ -792,6 +793,7 @@ address	label	how	symbol	file
 80ea3470	ndsr_stage_settings	citation	gsys::UpdateUpscaleSettings	libs/include/gsys/gsys_ResolutionControl.h
 80ebd5d0	fluid_area_param_init	citation	gsys::VolumeRenderer::OnStart	libs/src/gsys/gsys_VfxVolumeRenderer.cpp
 80ebd5d0	fluid_area_param_init	citation	gsys::VolumeRenderer::ReadArea	libs/src/gsys/gsys_VfxVolumeRenderer.cpp
+80ece560	gpu_result_block_b_create	replace	gsys::DepthPicks::Create	libs/include/gsys/gsys_DepthPick.h
 80efd180	-	citation	gsys::WorldEnvState::Reload	libs/include/gsys/gsys_WorldMgr.h
 80f29b20	-	citation	gsys::WaterVolumeItem::SetFromBody	libs/include/gsys/gsys_Water.h
 80f69970	window_interval	replace	agl::BlitWindow::SetPresentInterval	libs/include/agl/agl_WindowBlit.h

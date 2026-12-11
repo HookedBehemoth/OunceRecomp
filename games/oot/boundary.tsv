@@ -5,13 +5,13 @@ code	-	0x00000000	none	-	0	agl::DisplayFrame::CallPresentCallback	void()	libs/in
 code	-	0x00000000	none	x0,x1	0	nn::vfx::CallPassDraw	void(nn::gfx::CommandBuffer *, nn::vfx::PassDrawArgs &)	libs/include/nn/vfx/vfx_System.h:432
 virtual	-+0x10	0x00000000	none	x0,x1,w2,x3,x4,w5,w6,x7	0	gsys::XluDecalItem::Draw	void(agl::DrawHolder &, unsigned int, agl::RenderTargetDepth *, agl::TextureSamplerData *, unsigned int, int, unsigned long)	libs/include/gsys/gsys_RenderPipeline.h:849
 virtual	-+0x18	0x00000000	none	x0	0	gsys::DecalAoItem::BeginDraw	void()	libs/include/gsys/gsys_DecalAo.h:27
-virtual	-+0x18	0x00000000	none	x0,x1	0	gsys::DepthPickItem::SetWord	void(unsigned long)	libs/include/gsys/gsys_DepthPick.h:34
+virtual	-+0x18	0x00000000	none	x0,x1	0	gsys::DepthPickItem::SetWord	void(unsigned long)	libs/include/gsys/gsys_DepthPick.h:46
 virtual	-+0x20	0x00000000	none	x0,x1,x2,x3	0	gsys::DecalAoItem::Draw	void(agl::DrawHolder &, agl::RenderBuffer &, const agl::Viewport &)	libs/include/gsys/gsys_DecalAo.h:29
 virtual	-+0x20	0x00000000	w0	x0	0	gsys::NamedFlagObject::GetReadyCount	int() const	libs/include/gsys/gsys_Env.h:1152
 virtual	-+0x20	0x00000000	w0	x0,x1	0	gsys::ResourceReleaseFilter::Accepts	bool(const gsys::GameBancParamResource *) const	libs/include/gsys/gsys_Env.h:1189
-virtual	-+0x28	0x00000000	none	x0,s0	0	gsys::DepthPickItem::SetDepth	void(float)	libs/include/gsys/gsys_DepthPick.h:35
-virtual	-+0x38	0x00000000	none	x0,x1	0	gsys::DepthPickItem::SetPosition	void(const nn::util::Float3 &)	libs/include/gsys/gsys_DepthPick.h:36
-virtual	-+0x48	0x00000000	none	x0,x1	0	gsys::DepthPickItem::SetRecord	void(const gsys::DepthPickRecord &)	libs/include/gsys/gsys_DepthPick.h:37
+virtual	-+0x28	0x00000000	none	x0,s0	0	gsys::DepthPickItem::SetDepth	void(float)	libs/include/gsys/gsys_DepthPick.h:47
+virtual	-+0x38	0x00000000	none	x0,x1	0	gsys::DepthPickItem::SetPosition	void(const nn::util::Float3 &)	libs/include/gsys/gsys_DepthPick.h:48
+virtual	-+0x48	0x00000000	none	x0,x1	0	gsys::DepthPickItem::SetRecord	void(const gsys::DepthPickRecord &)	libs/include/gsys/gsys_DepthPick.h:49
 virtual	-+0x78	0x00000000	x0	x0,w1	0	gsys::FoliageParamArray::GetOwnElement	const void *(int) const	libs/include/gsys/gsys_FoliageParam.h:14
 guest_call	actor_model_list	0x83af0640	x0	x0	0	gsys::GetActorModels	void *(void *)	libs/include/gsys/gsys_GameScene.h:31
 replace	agl_cmdbuf_begin	0x804581b0	w0	x0,x1	0	agl::lyr::LayerList::BeginImmediate	bool(const void *)	libs/include/agl/agl_LayerList.h:30
@@ -229,7 +229,8 @@ replace	gpu_cull_camera_update	0x80350610	none	x0,x1	0	gsys::GpuCullCamera::Upda
 replace	gpu_mem_block_own_pool_free	0x80f6cbb0	none	x0	0	agl::GPUMemBlockBase::FreeOwnPool	void()	libs/include/agl/agl_GPUMemBlock.h:199
 replace	gpu_mem_block_set_up	0x834bbc80	none	x0,x1,x2,x3	0	agl::GPUMemBlockBase::SetUp	void(void *, unsigned long, agl::detail::MemoryPool *)	libs/include/agl/agl_GPUMemBlock.h:190
 guest_call	gpu_memory_release	0x8093dc50	none	x0	0	agl::ReleaseGpuMemory	void(void *)	libs/include/agl/agl_GameLayer.h:25
-replace	gpu_result_block_b_read	0x807068e0	none	x0,x1,w2,w3	0	gsys::DepthPicks::ReadItem	void(gsys::DepthPickItem &, unsigned int, unsigned int)	libs/include/gsys/gsys_DepthPick.h:70
+replace	gpu_result_block_b_create	0x80ece560	none	x0,x1,w2,w3	0	gsys::DepthPicks::Create	void(sead::Heap *, int, int)	libs/include/gsys/gsys_DepthPick.h:94
+replace	gpu_result_block_b_read	0x807068e0	none	x0,x1,w2,w3	0	gsys::DepthPicks::ReadItem	void(gsys::DepthPickItem &, unsigned int, unsigned int)	libs/include/gsys/gsys_DepthPick.h:96
 replace	gpu_storage_cpu_flush	0x8093d130	none	x0,x1,x2	0	agl::TextureData::FlushCpuCache	void(unsigned long, unsigned long) const	libs/include/agl/agl_DynamicTextureAllocator.h:278
 replace	gpu_times_update	0x8007a8f0	none	x0	0	gsys::GpuTimes::Update	void()	libs/include/gsys/gsys_DynamicResolution.h:142
 guest_call	grass_cut_owner_event	0x82e39e40	none	x0	0	gsys::FoliageTask::NotifyOwner	void(void *)	libs/include/gsys/gsys_Foliage.h:498

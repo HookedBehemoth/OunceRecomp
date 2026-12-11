@@ -4,6 +4,16 @@
 #include "engine/engine_Boundary.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
+#include "sead/sead_Buffer.h"
+#include "sead/sead_OffsetList.h"
+#include "sead/sead_PtrArray.h"
+
+namespace sead {
+class Heap;
+}
+namespace agl {
+struct ShaderProgram;
+}
 
 namespace gsys {
 
@@ -27,7 +37,9 @@ struct GUEST_CLASS() DepthPickItem {
     u8 reserved09[3] = {};
     f32 screenX = 0.0f;              // +0x0c: 0..1
     f32 screenY = 0.0f;              // +0x10: 0..1, down
-    u8 reserved14[0x21] = {};
+    u8 reserved14[4] = {};
+    sead::ListNode listNode;         // +0x18: in its view's pending list
+    u8 reserved28[0xd] = {};
     u8 slots[2] = {};                // +0x35: its element in the results block, by copy
     u8 skip = 0;                     // +0x37: not read while set
 
@@ -37,6 +49,7 @@ struct GUEST_CLASS() DepthPickItem {
     GUEST_VIRTUAL(0x48) void SetRecord(const DepthPickRecord& record);
 };
 static_assert(NN_OFFSETOF(DepthPickItem, screenX) == 0x0c);
+static_assert(NN_OFFSETOF(DepthPickItem, listNode) == 0x18);
 static_assert(NN_OFFSETOF(DepthPickItem, slots) == 0x35);
 
 /// A view's camera as the picks were drawn with it
@@ -53,22 +66,38 @@ static_assert(sizeof(DepthPickCamera) == 0x40);
 /// registered items
 struct DepthPickView {
     DepthPickCamera cameras[2];               // +0x000: by copy
-    agl::ShaderStorageBlock results;          // +0x080
-    u8 reserved110[0x158 - 0x110] = {};       // the items' list and the copy byte (+0x155)
+    agl::ShaderStorageBlock results;          // +0x080: one element per item and copy
+    sead::Buffer<DepthPickItem*> slotItems;   // +0x110: the item of each slot
+    sead::OffsetList<DepthPickItem> pending;  // +0x120: linked at the item's +0x18
+    sead::PtrArray<DepthPickItem> items;      // +0x138
+    u8 unk148[0xd] = {};
+    u8 copy = 0;                              // +0x155
+    u8 reserved156[2] = {};
 };
 static_assert(NN_OFFSETOF(DepthPickView, results) == 0x80);
+static_assert(NN_OFFSETOF(DepthPickView, slotItems) == 0x110);
+static_assert(NN_OFFSETOF(DepthPickView, pending) == 0x120);
+static_assert(NN_OFFSETOF(DepthPickView, items) == 0x138);
+static_assert(NN_OFFSETOF(DepthPickView, copy) == 0x155);
 static_assert(sizeof(DepthPickView) == 0x158);
 
-/// A pick object (f_80ece4a0 makes three)
+/// A pick object (f_80ece4a0 makes three: for 4, 0xc0 and 0x80 items; its constructor f_80d336b0 is the game's)
 struct DepthPicks {
-    u8 reserved00[8] = {};
-    u32 viewCount = 0;                        // +0x08
-    u8 reserved0c[4] = {};
-    DepthPickView* pViews = nullptr;          // +0x10
+    const void* pVirtuals = nullptr;
+    sead::Buffer<DepthPickView> views;        // +0x08
+    const agl::ShaderProgram* pProgram = nullptr;   // +0x18: agl's system program TexturePick
+    s32 itemCapacity = 0;                     // +0x20
+    s32 slotCount = 0;                        // +0x24: an element per item and copy
+    u8 unk28[0x28] = {};                      // +0x28: the mutex (f_80d33650)
 
+    /// The views, each with its slots, its lists and its results block: every element cleared and flushed
+    GUEST_REPLACE(gpu_result_block_b_create) void Create(sead::Heap* pHeap, s32 viewCount, s32 itemCapacity);
     /// One item's result of a view, from the copy's element: invalidated, read, handed to the item by its flags
     GUEST_REPLACE(gpu_result_block_b_read) void ReadItem(DepthPickItem& item, u32 view, u32 copy);
 };
-static_assert(NN_OFFSETOF(DepthPicks, pViews) == 0x10);
+static_assert(NN_OFFSETOF(DepthPicks, views) == 0x08);
+static_assert(NN_OFFSETOF(DepthPicks, pProgram) == 0x18);
+static_assert(NN_OFFSETOF(DepthPicks, slotCount) == 0x24);
+static_assert(sizeof(DepthPicks) == 0x50);
 
 }  // namespace gsys

@@ -1567,6 +1567,7 @@
 80ecd530 camera_alpha_construct            # hr/port/render/camera_alpha.h: X's constructor (texdata_model_procedural 0x80ddafb4): +0x28 = 2, the item list head +0x40, +0x124 = 0x50
 80ecdc20 gpu_result_block_a_create        # docs/direct/pool-users.md: gsys::GeometryCullingMgr's memory (job_list_build_b): per-view address arrays the CPU writes every frame, and the block the GPU writes through those addresses
 80ecdd80 sun_occlusion_init               # texdata_model_procedural +0x724: the sun occlusion object's items (stride 0x118: +0 the Occlusion storage 0x10 bytes x1, +0x90 0x10 bytes x2) and +0x18 the program entry "effect_sun_occlusion_cs" (g_84baa198)
+80ece4a0 depth_picks_create                # the three depth pick objects of an owner (+8, +0x10, +0x18: f_80d336b0, then gpu_result_block_b_create for 4, 0xc0 and 0x80 items)
 80ece560 gpu_result_block_b_create         # games/oot/patches/pools.c: small result blocks (items of 0x158, a ubo at +0x80) the GPU writes and gpu_result_block_b_read invalidates and reads; Readback # ? which system
 80ed7770 instance_array_alloc             # libs/docs/gsys-culling.md: allocates n 0x98-byte instances: +0x70 = 0xffffffff, +0x86 = 0x43, +0x88 = 8
 80ed84a0 sead_thread_set_affinity         # (thread, &cores): +0xb0, nn::os::SetThreadCoreMask
