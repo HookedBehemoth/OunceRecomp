@@ -29,7 +29,8 @@ leaves alone. Two things differ:
 
 The twin run is switched on per run: `--set debug.twin=<label>[,<label>...][@<samples>]`, a label ending in `*` a
 prefix (`debug.twin=ui_*,blocks_*@4`, or `*` for every replaced function). Each function is sampled at its calls 1, 2, 5,
-10, 20, 50, ... up to `samples` times (default 6). Without the setting the twin build runs as the normal one does.
+10, 20, 50, ... up to `samples` times (default 6). One twin runs at a time: a sampled call that comes while another
+thread's twin runs is put off to the function's next call. Without the setting the twin build runs as the normal one does.
 
 ## One sample
 
@@ -126,6 +127,30 @@ and the comment beside it must say so.
 | Functions | Field | Why |
 |---|---|---|
 | `font_glyph_tex_init`, `font_glyph_tex_reset`, `ui_glyphs_end` | `x0+0xf0` (8) | `ui2d::GlyphTexture`: the game maps the texture's memory there from the reset to the unmap and plots with CPU stores through it; libs keeps its own texels there and sends them with an NVN copy ([terrain texels](direct/terrain-texels.md#the-font-glyph-cache)). The plot (`font_glyph_cell_write_b`) and the unmap are libs' (`ui_spine.c`) |
+
+### Known differences
+
+Differences a twin run reports that are not a port's mistake, each with what shows it. They stay reported: the twin
+has no way to leave them out.
+
+- `tera_normalmap_resource_draw`: the game makes 168 GPU calls, the port 152, and the binds of the levels below the
+  first name other samplers. `texture_mip_chain_draw`'s sampler on its stack leaves its description's byte +0x25
+  (`agl::SamplerDesc::unk25`, padding) unwritten (the stores at 0x809f1474..0x809f1478 skip it), and the sampler
+  pool's hash (`SamplerDesc::GetHash`, CRC32C of the first 0x26 bytes) takes it in. In the game's body the byte is
+  what its own frames left there, byte 5 of a host pointer (0x7e or 0x7f, as the run's addresses begin 0x7e.. or
+  0x7f..); a pointer of the console's (addresses below 2^39) has 0 there, as the port's zeroed description has. So
+  the body misses the samplers the port registered (the same description but that byte) and registers one per level:
+  `nvnSamplerInitialize` and `nvnSamplerPoolRegisterSampler` more each, 16 for 8 levels. The levels' LODs, filters
+  and draws are the same. Besides, the game draws the first level through the terrain system's per-core context
+  (`f_809f3900`, `f_809f2c40`'s sampler at +0xaa0, `f_809f2f10`) and keeps the heights' sampler and view registered
+  there until the next draw takes the context; libs draws it with a target and a sampler on the stack and gives them
+  back at its end (a sampler's or a view's references differ by one). The GPU calls of the first level are the same.
+- `vfx_system_swap`: the game's body swaps the context's GPU heaps through their virtual function +0x20 (the heaps
+  of `f_81277610` and `f_81277620`), but the heaps are libs' `DefaultMemoryPoolHeap`, a C++ class of the host's
+  with the host's virtual table. The body leaves the heap's page unwritten; the port's
+  `DefaultMemoryPoolHeap::Swap` locks the heap's mutex, whose word (`x0+0x600->+0x1b8`) so differs. Whether game
+  code that libs leaves to the game reaches these virtual functions is not settled: the two getters have 11 more
+  callers, most not replaced themselves.
 
 Each difference is a run of bytes, named by where it is: `x<n>+0x<offset>` (from an argument register's pointer: the
 field of the object), `g_<address>` (the game's data in the image, as `tools/re` names it), `x<n>+0x<field>->+0x<offset>`

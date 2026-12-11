@@ -16,6 +16,8 @@ struct TwinSite {
     twin::ResultSpec result;
     std::atomic<uint32_t> calls{0};
     std::atomic<uint32_t> samples{0};
+    /// a sampled call came while another thread's twin ran: the next call is sampled instead
+    std::atomic<bool> pending{false};
     /// debug.twin names it: -1 not read yet, 0 no, 1 yes
     std::atomic<int8_t> chosen{-1};
 };

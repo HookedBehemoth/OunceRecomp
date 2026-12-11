@@ -232,11 +232,17 @@ void Twin(TwinSite& site, GuestContext* pContext, void (*pGame)(GuestContext*), 
     }
     if (chosen && !twin::InChild()) {
         const uint32_t number = site.calls.fetch_add(1, std::memory_order_relaxed) + 1;
-        // (one twin at a time: a sampled call while another thread's runs is not sampled)
-        if (SampledNumber(number) && site.samples.load(std::memory_order_relaxed) < Chosen().samples && !s_Busy.test_and_set()) {
-            site.samples.fetch_add(1, std::memory_order_relaxed);
-            Sample(site, number, pContext, pGame, pPort);
-            s_Busy.clear();
+        // (one twin at a time: a sampled call while another thread's runs is put off to the function's next call)
+        const bool due = SampledNumber(number) || site.pending.load(std::memory_order_relaxed);
+        if (due && site.samples.load(std::memory_order_relaxed) < Chosen().samples) {
+            if (!s_Busy.test_and_set()) {
+                site.pending.store(false, std::memory_order_relaxed);
+                site.samples.fetch_add(1, std::memory_order_relaxed);
+                Sample(site, number, pContext, pGame, pPort);
+                s_Busy.clear();
+            } else {
+                site.pending.store(true, std::memory_order_relaxed);
+            }
         }
     }
     pPort(pContext);
