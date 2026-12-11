@@ -35,6 +35,8 @@ vt_layer_item_delegate	84c2bb18	3	0x20	f_83613cf0
 vt_cube_filter_curve	84c1b2e8	5	-	-
 vt_depth_work_listener_none	84babe38	3	-	-
 vt_tera_residency_filler	84c77b08	5	-	-
+vt_tera_view_block_writer	84bfbc18	5	-	-
+vt_tera_drawer_unit	84c78140	20	-	-
 vt_texres_member_call	84ba9708	5	-	-
 vt_texres_retry_call_none	84ba96d0	5	-	-
 vt_texres_retry_call	84ba9af8	5	-	-

@@ -927,7 +927,9 @@
 80688120 banc_simultaneous_groups_parse   # docs/graphics/pre-actor.md "The deletion rule": banc "SimultaneousGroups": a 0x30-byte group per entry, stored at slot+0xe0 of each member; byte +0x2c bit 1 when a member's slot+0x98 bit 13 is clear
 80689bf0 util_hash_murmur64a_cstr         # the heavy-functions analysis (agent/heavy-funcs): MurmurHash64A over a NUL-terminated string (multiplier 0xc6a4a7935bd1e995)
 8068d9b0 actor_preactor_compose_job       # docs/graphics/pre-actor.md: the PreActorModelCompose job: loads PreActorRenderInfo models, builds the type models
-8068eee0 tera_scene_view_frame_write      # libs/src/tera/tera_View.cpp: Scene::WriteViewBlock: the frame values of a view block
+8068e390 tera_graphics_frame_blocks       # libs/src/tera/tera_GraphicsFrame.cpp: GraphicsConfig::WriteFrameBlocks (vt_stub_model_c +0x2a8): the views' cascade blocks, the frame block, the scenes' view blocks
+8068ed60 tera_scene_frame_begin           # libs/src/tera/tera_View.cpp: Scene::BeginFrame: the view blocks' copy flips, the deformables' records
+8068eee0 tera_scene_view_frame_write      # libs/src/tera/tera_View.cpp: Scene::WriteViewFrame: the frame values of a view block
 80696910 color_copy_second_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80696dd0 color_copy_end_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80697170 color_copy_texture_part_draw  # named by its place in libs (gsys_ColorCopy.cpp)
@@ -2597,6 +2599,7 @@
 83a72dc0 tera_height_range_from_record    # hr/port/terrain/height_bounds.cpp: HeightMapResource vfunc +0xa0: resource +0x1c / +0x1e = floor / ceil(record +0x20 / +0x24 x 2^14), int16 saturated
 83a741c0 tera_scene_precull               # hr/port/terrain/precull.cpp: (scene, drawer view, tera view, camera index, &stamp, camera) each drawable of the scene list +0x2c90 (link offset +0x2ca4): its vfunc +0x38, tera_drawable_precull inlined
 83a79610 tera_scene_mark_second_folder    # libs/src/tera/tera_SceneFolders.cpp (a visitor of nodes)
+83a7a220 tera_deformable_flip             # libs/src/tera/tera_View.cpp: Deformable::FlipRecords: flags bit 30 flips, +0x98 / +0xa0 the current and the other record of +0x78
 83ab6450 tera_height_sample_bounded      # libs/src/tera/tera_Height.cpp: (args {sampler, &bound level, view, &eye t}, u, v) the eye t clamped by one texel's two u16 bounds of the given level, as a height of the view's range; called 4x by tera_ground_node_test
 83ab6580 tera_height_sample              # libs/src/tera/tera_Height.cpp: (view, sampler, u, v) one patch corner height: bounds level 0's four texels bilinear (float or u16 / 65535), view +0x20 + (+0x24 - +0x20) * h; called 4x by tera_ground_node_test in mode 3D
 83ac67a0 tera_reset_layout_misses         # libs/src/tera/tera_SceneMaterials.cpp StreamManager::ResetLayoutMisses

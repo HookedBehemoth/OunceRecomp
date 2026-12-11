@@ -209,12 +209,21 @@ struct Deformable {
     f32 offset_hi;
     f32 height_lo;
     f32 height_hi;
-    u8 unk_070[0xa8 - 0x70];
+    u8 unk_070[0x78 - 0x70];
+    u8 records[2][0x10];         // +0x78: one a frame, by flags bit 30
+    const u8* current_record;    // +0x98
+    const u8* other_record;      // +0xa0
     CpuImage image;      // +0xa8
     u8 unk_290[0x4];
-    u32 flags;
+    u32 flags;           // +0x294
+
+    static constexpr u32 Flag_SecondRecord = 1u << 30;
+
+    /// The frame's turn: the other record becomes the current one (tera_deformable_flip)
+    void FlipRecords();
 };
 static_assert(NN_OFFSETOF(Deformable, height_lo) == 0x68);
+static_assert(NN_OFFSETOF(Deformable, current_record) == 0x98);
 static_assert(NN_OFFSETOF(Deformable, flags) == 0x294);
 
 using DeformableList = sead::OffsetList<Deformable>;

@@ -37,6 +37,8 @@
 84c1b2e8 vt_cube_filter_curve         # the cube filter's roughness curve (+0 f_834c55c0, +0x8 f_834c55d0 false): agl::CubeFilterCurve
 84babe38 vt_depth_work_listener_none  # the depth buffer's work listener that is none (+0 f_831f59a0, +0x10 f_831f59b0 false): agl::DepthWorkListener
 84c77b08 vt_tera_residency_filler     # the terrain's residency filler (+0 tera_residency_fill): tera::ResidencyFiller
+84bfbc18 vt_tera_view_block_writer    # the terrain module's writer of more view block values (+0 f_833981b0 nothing; f_80eee030 puts it at the module's +0x3e0, f_80945fd0 at a scene's +0x1e40): tera::ViewBlockWriter
+84c78140 vt_tera_drawer_unit          # the terrain drawer's unit, a scene's view slot (+0 its run-time cast, f_83ac9520 a thunk of f_83ac95e0): tera::SceneView
 84ba9708 vt_texres_member_call        # the texture manager's member call that is not set (+0 f_831e0420, +0x8 f_831e0430 false): agl::TextureMemberCall
 84ba96d0 vt_texres_retry_call_none    # the texture manager's retry call before gfx_system_init sets it (+0x8 f_831e03e0 false): agl::TextureMemberCall
 84ba9af8 vt_texres_retry_call         # the texture manager's retry call (+0 texres_retry_call_invoke, +0x8 f_831e0410 true): agl::TextureMemberCall

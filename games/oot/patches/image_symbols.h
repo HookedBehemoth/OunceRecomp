@@ -169,6 +169,9 @@ IMAGE_ALIAS(0x84e42540, gsys::s_pFoliageSystem);
 IMAGE_ALIAS(0x84e41e60, engine::pFoliageStageType);
 IMAGE_DATA(0x84ea2758, uint8_t[], hr_pNoBindingEntry);
 IMAGE_ALIAS(0x84df43d0, engine::pCubeQueryType);
+/* the terrain drawer unit's type object and its vtable (tera_scene_view_refresh's cast; GOT slots 0x84cac558, 0x84cac568) */
+IMAGE_ALIAS(0x84e97e90, engine::pTeraDrawerUnitType);
+IMAGE_ALIAS(0x84bfbe30, engine::pTeraDrawerUnitTypeVtable);
 IMAGE_ALIAS(0x849a5638, engine::pCubeQueryTypeVtable);
 IMAGE_ALIAS(0x84d61fcc, engine::pDeviceDepthScale);
 IMAGE_ALIAS(0x84e9f6bc, engine::pDeviceDepthOffset);

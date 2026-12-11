@@ -520,7 +520,9 @@ address	label	how	symbol	file
 80684b20	occlusion_queries	citation+replace	agl::OcclusionQuerySet::Draw	libs/include/agl/agl_OcclusionQuery.h
 80689bf0	util_hash_murmur64a_cstr	citation	gsys::CalcMurmurHash64A	libs/include/gsys/gsys_Env.h
 80689bf0	util_hash_murmur64a_cstr	citation	gsys::CalcResourceNameHash	libs/include/gsys/gsys_ResourceName.h
-8068eee0	tera_scene_view_frame_write	hook	tera::Scene::WriteViewFrameIfOwned	libs/include/tera/tera_Node.h
+8068e390	tera_graphics_frame_blocks	replace	tera::GraphicsConfig::WriteFrameBlocks	libs/include/tera/tera_GroundDraw.h
+8068ed60	tera_scene_frame_begin	citation	tera::Scene::BeginFrame	libs/include/tera/tera_Node.h
+8068eee0	tera_scene_view_frame_write	replace	tera::Scene::WriteViewFrame	libs/include/tera/tera_Node.h
 80696330	texmem_free	citation+replace	agl::TextureMemory::Free	libs/include/agl/agl_TextureData.h
 80696390	texheap_free	replace	agl::CompactibleHeap::Free	libs/include/agl/agl_CompactibleHeap.h
 80697370	pass_copy_color_buffer	citation	gsys::ColorCopyPass::Handle	libs/include/gsys/gsys_ColorCopy.h
@@ -697,7 +699,7 @@ address	label	how	symbol	file
 809f1bf0	texture_mip_level_draw_2d	citation	agl::record::DrawTextureLevel	libs/src/agl/agl_TextureLevels.cpp
 809f1e10	tera_normalmap_resource_draw	replace	tera::NormalMapResource::Draw	libs/include/tera/tera_NormalMap.h
 809f1e80	tera_normalmap_draw	citation	tera::DrawNormalMap	libs/include/tera/tera_NormalMap.h
-80a33ad0	tera_scene_view_refresh	hook	tera::Scene::RefreshViewIfOwned	libs/include/tera/tera_Node.h
+80a33ad0	tera_scene_view_refresh	citation+replace	tera::Scene::ViewRefresh	libs/include/tera/tera_Node.h
 80a3bbd0	tera_view_update	hook	tera::DrawView::UpdateIfAllGround	libs/include/tera/tera_Height.h
 80a475c0	phys_box_shape_default_radius	default	game::BoxColliderShape::CalcDefaultRadius	libs/include/game/game_WaterRipple.h
 80a47660	pass_opaque_xlu	citation	gsys::DrawLayer3DOpaqueXlu	libs/include/gsys/gsys_Layer3D.h
@@ -1395,6 +1397,7 @@ address	label	how	symbol	file
 8387e420	-	citation	gsys::QueryFrameHeap::Destroy	libs/include/gsys/gsys_VfxEmissionSettings.h
 838d01d0	-	citation	gsys::PhysWorld::GetLockSpace	libs/include/gsys/gsys_VfxEmissionSettings.h
 83a3b760	-	citation	gsys::RayQuery::IsBodyThere	libs/src/gsys/gsys_VfxEmissionSettings.cpp
+83a7a220	tera_deformable_flip	citation	tera::Deformable::FlipRecords	libs/include/tera/tera_Height.h
 83ad18e0	texres_retry_thread	replace	agl::TexResMgr::OnRetryMessage	libs/include/agl/agl_TexResMgr.h
 83ad1c90	texres_bind_anim_texture	replace	agl::TexResMgr::BindMaterialAnimTexture	libs/include/agl/agl_TexResMgr.h
 83ad1ea0	texres_anim_texture_release	citation+replace	agl::TexResMgr::ReleaseMaterialAnimTexture	libs/include/agl/agl_TexResMgr.h

@@ -765,7 +765,8 @@ struct System {
     u8 scene_listener[0x8];         // +0x438: a SceneListener
     u8 unk_440[0x4d0 - 0x440];
     InlineString<char, 0x100> cache_root;  // +0x4d0: the folder of the cache
-    u8 unk_5e0[0x928 - 0x5e0];
+    u8 unk_5e0[0x920 - 0x5e0];
+    f64 unk_920;                    // +0x920: the cascade blocks' time
     f64 time;                       // +0x928
     u8 unk_930[0xa40 - 0x930];
     const DrawOverride* draw_override;   // +0xa40

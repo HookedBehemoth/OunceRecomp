@@ -130,6 +130,7 @@ enum class SceneFlag : u32 {
     kUnk12 = 1u << 12,
     kNodesChanged = 1u << 10,
     kClassify = 1u << 9,
+    kFrameBegun = 1u << 15,   // cleared by the frame's begin
 };
 
 
@@ -473,7 +474,7 @@ struct MaterialTextureRef {
 static_assert(NN_OFFSETOF(MaterialTextureRef::Textures, items) == 0x18);
 
 // A scene view slot: active when its +0x10 is set.
-struct SceneView {
+struct GUEST_CLASS(vt_tera_drawer_unit) SceneView {
     u8 unk_00[0x10];
     const void* active;  // +0x10
     u8 unk_18[0x568 - 0x18];
@@ -484,6 +485,8 @@ struct SceneView {
     // Its virtuals +0x70 and +0x58 (the engine's)
     void SetMaterialCount(u32 count);
     const MaterialTextureRef* GetMaterialTexture(u32 index);
+    /// The run-time cast (sead's RuntimeTypeInfo): the view itself when it is of the class of the type object, else null
+    GUEST_VIRTUAL(0x0) void* Cast(const void* pType) const;
 };
 static_assert(NN_OFFSETOF(SceneView, layers) == 0x588);
 static_assert(NN_OFFSETOF(SceneView, material_count) == 0x568);
@@ -518,10 +521,10 @@ struct MaterialParams {
 };
 static_assert(sizeof(MaterialParams) == 0x1c);
 
-// Writes more into a view block after the scene's own values.
-class ViewBlockWriter {
-public:
-    virtual void Write(const Scene& scene, u32 copy, agl::UniformBlock& block) = 0;
+// Writes more into a view block after the scene's own values: the terrain module's (whose function does nothing)
+struct GUEST_CLASS(vt_tera_view_block_writer) ViewBlockWriter {
+    /// index: the view's, from the frame's write; the copy's, from a refresh
+    GUEST_VIRTUAL(0x0) void Write(const Scene& scene, u32 index, agl::UniformBlock& block);
 };
 
 struct Scene {
@@ -584,12 +587,12 @@ struct Scene {
 
     Node* FindNodeBySerial(u32 serial);
     const Descriptor* FindDescriptor(u8 id) const;
-    /// The frame's values of a view's block, and the whole block when it is out of date (f_8068eee0). The views' read lock is held
     bool HasViewBlocks() const;
-    void WriteViewBlock(u32 viewIndex);
-    /// f_8068eee0's place: WriteViewBlock under the views' read lock when the scene has view blocks that libs writes;
-    /// else the game's function
-    GUEST_HOOK(tera_scene_view_frame_write) engine::PatchResult WriteViewFrameIfOwned(u32 viewIndex);
+    /// The frame's values of a view's block under the views' read lock, and the whole block when it is out of date
+    GUEST_REPLACE(tera_scene_view_frame_write) void WriteViewFrame(u32 viewIndex);
+    /// The frame's turn: each view's block takes the frame's copy, each deformable its next record
+    /// (tera_scene_frame_begin)
+    void BeginFrame();
     u32 GetNodeCount() const { return level_ends[max_level]; }
 
     void RequestResource(Node& node, const Descriptor& desc);
@@ -629,10 +632,8 @@ struct Scene {
     void DeleteNode(Node* node, bool isStreaming);
     // Makes sure that nothing loads a node's resources any more
     void WaitForLoads(const Node& node);
-    // Writes a view's block: both copies, or the current one
-    void ViewRefresh(u32 viewIndex, bool allCopies);
-    /// ViewRefresh in the game's when libs writes the view blocks (no other writer); else the game's function
-    GUEST_HOOK(tera_scene_view_refresh) engine::PatchResult RefreshViewIfOwned(u32 viewIndex, bool allCopies);
+    /// Writes a view's block: both copies, or the current one (tera_scene_view_refresh)
+    GUEST_REPLACE(tera_scene_view_refresh) void ViewRefresh(u32 viewIndex, bool allCopies);
 };
 static_assert(NN_OFFSETOF(Scene, offset_z) == 0x38);
 static_assert(NN_OFFSETOF(Scene, node_table) == 0x50);

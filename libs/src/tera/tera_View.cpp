@@ -192,8 +192,14 @@ void Scene::ViewRefresh(u32 viewIndex, bool allCopies) {
     agl::UniformBlock& block = entry.view_block;
 
     const f32 heightRange = height_hi - height_lo;
-    const Descriptor& normalMap = *FindDescriptor(kNormalKind);
-    const f32 normalMapSize = static_cast<f32>(normalMap.texels + normalMap.border * 2);
+    const Descriptor* normalMap = Descriptor::Default();
+    for (const Descriptor* desc : descriptors) {
+        if (desc->id == kNormalKind) {
+            normalMap = desc;
+            break;
+        }
+    }
+    const f32 normalMapSize = static_cast<f32>(normalMap->texels + normalMap->border * 2);
     const System& system = System::GetInstance();
     const u32 materialCount = view_slots[0] != nullptr ? view_slots[0]->material_count : 0;
 
@@ -202,7 +208,8 @@ void Scene::ViewRefresh(u32 viewIndex, bool allCopies) {
     std::fill(std::begin(colors), std::end(colors), nn::util::Float4{1.0f, 0.0f, 0.0f, 1.0f});
     for (u32 i = 0; i < materialCount; i++) {
         params[i] = PackMaterial(materials[i]);
-        colors[i] = GetMaterialColor(static_cast<const DrawerUnit*>(view_slots[0]), i);
+        const SceneView* view = view_slots[0];
+        colors[i] = GetMaterialColor(view != nullptr ? DrawerUnit::CastFrom(view) : nullptr, i);
     }
     // (one copy alone gets the whole arrays)
     const u32 written = allCopies ? materialCount : kMaterialCount;
@@ -229,13 +236,39 @@ void Scene::ViewRefresh(u32 viewIndex, bool allCopies) {
     if (allCopies) block.SetCurrentCopy(block_copy);
 }
 
+DrawerUnit* DrawerUnit::CastFrom(const SceneView* view) {
+    return static_cast<DrawerUnit*>(
+        view->Cast(engine::MakeTypeObject(engine::pTeraDrawerUnitType, engine::pTeraDrawerUnitTypeVtable)));
+}
+
 bool Scene::HasViewBlocks() const {
     constexpr u32 kReady = static_cast<u32>(SceneFlag::kCreated) | static_cast<u32>(SceneFlag::kStreaming);
     return (flags & kReady) == kReady && root != nullptr;
 }
 
-void Scene::WriteViewBlock(u32 viewIndex) {
+void Scene::BeginFrame() {
+    if (!HasViewBlocks()) return;
+    block_copy = static_cast<u8>(1 - block_copy);
+    const s32 count = views.size();
+    for (s32 i = 0; i < count; i++) views.get(i).view_block.SetCurrentCopy(block_copy);
+
+    nn::os::LockMutex(&deformables_mutex);
+    for (Deformable* deformable : deformables) deformable->FlipRecords();
+    nn::os::UnlockMutex(&deformables_mutex);
+    flags &= ~static_cast<u32>(SceneFlag::kFrameBegun);
+}
+
+void Deformable::FlipRecords() {
+    const u32 was = flags;
+    flags = was ^ Flag_SecondRecord;
+    current_record = records[(was & Flag_SecondRecord) != 0 ? 1 : 0];
+    other_record = records[(flags & Flag_SecondRecord) != 0 ? 1 : 0];
+}
+
+void Scene::WriteViewFrame(u32 viewIndex) {
     constexpr u32 kViewSlots = 3;
+    if (!HasViewBlocks()) return;
+    nn::os::AcquireReadLock(&views_lock);
     const System& system = System::GetInstance();
     const bool isUpdating = (system.flags & System::Flag_UpdateViews) == System::Flag_UpdateViews;
     DrawViewEntry& entry = views.get(static_cast<s32>(viewIndex));
@@ -263,28 +296,16 @@ void Scene::WriteViewBlock(u32 viewIndex) {
     const f32 unk0 = system.unk_0b0 + system.unk_0b0;
     const f32 unk1 = system.unk_0bc + system.unk_0bc;
 
-    const agl::UniformBlock& block = entry.view_block;
+    agl::UniformBlock& block = entry.view_block;
     block.WriteMember(ViewMember::Eye, {entry.eye[0], entry.eye[1], entry.eye[2], 0.0f});
     block.WriteMember(ViewMember::Unk5, {0.0f, system.unk_0a0, updating, 1.0f - updating});
     block.WriteMember(ViewMember::Unk6, {system.unk_0b8 * 0.5f, unk0, unk1, -(unk1 * unk0)});
     block.WriteMember(ViewMember::Phase, {phase, first, second, weight});
     block.WriteMember(ViewMember::SystemParam, {system.unk_0a8, system.unk_0ac, 0.0f, 0.0f});
     block.WriteMember(ViewMember::Override, {shift, shift, isUnk25, updating});
+    if (view_block_writer != nullptr) view_block_writer->Write(*this, viewIndex, block);
     block.FlushCurrentCopy();
-}
-
-engine::PatchResult Scene::WriteViewFrameIfOwned(u32 viewIndex) {
-    if (!HasViewBlocks() || view_block_writer != nullptr) return engine::PatchResult::Continue;
-    nn::os::AcquireReadLock(&views_lock);
-    WriteViewBlock(viewIndex);
     nn::os::ReleaseReadLock(&views_lock);
-    return engine::PatchResult::Replace;
-}
-
-engine::PatchResult Scene::RefreshViewIfOwned(u32 viewIndex, bool allCopies) {
-    if (view_block_writer != nullptr) return engine::PatchResult::Continue;
-    ViewRefresh(viewIndex, allCopies);
-    return engine::PatchResult::Replace;
 }
 
 engine::PatchResult DrawView::UpdateIfAllGround(f32 rangeScale, Scene& scene, const f32* pEye, engine::HookResult<bool>& result) {
