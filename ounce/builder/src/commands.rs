@@ -465,6 +465,30 @@ pub(crate) fn test_need_mb(config: &ounce_core::config::Config, gd: &Path) -> u6
     }
 }
 
+/// Presents a test's run goes past the last one its verdict needs: the shot taken at a present is written three
+/// presents later, and the counts line of a present is logged as it is shown
+const STOP_MARGIN: u64 = 30;
+
+/// Where a test's run ends (Test::ends_on_presents; None: on its seconds): soon after the last present its verdict
+/// needs, the latest of its last shot compared (smoke_last; counted from the anchor when it has one, stop_in_play), the
+/// flicker check's last present, the scenario's end (stop_scenario) and the golden runs' last counts line
+/// (smoke::golden_presents), so the medians are of the lines the golden runs have
+pub(crate) fn test_stop(t: &games::Test, gd: &Path) -> Option<ounce_core::run::Stop> {
+    if !t.ends_on_presents() {
+        return None;
+    }
+    let setting = |k: &str| t.set.iter().find_map(|s| s.strip_prefix(k)?.strip_prefix('=')?.parse::<u64>().ok());
+    let flicker = setting("flicker_from").map(|f| f + setting("flicker_presents").unwrap_or(600));
+    let anchored = t.anchor == Some(games::Anchor::InPlay);
+    let shots = t.smoke_last.map(u64::from);
+    let at = [crate::smoke::golden_presents(gd), flicker, shots.filter(|_| !anchored)].into_iter().flatten().max().unwrap_or(0);
+    Some(ounce_core::run::Stop {
+        at: at + STOP_MARGIN,
+        in_play: shots.filter(|_| anchored).map_or(0, |s| s + STOP_MARGIN),
+        scenario: if t.scenario.is_some() { STOP_MARGIN } else { 0 },
+    })
+}
+
 /// A smoke test's run: headless, its length, its settings (`{golden}` its golden folder `gd`), its scenario and saves,
 /// then `set`
 pub(crate) fn test_options(game: &Game, name: &str, t: &games::Test, gd: &Path, set: &[(String, String)], run_name: String, core: bool) -> ounce_core::run::Options {
@@ -482,10 +506,16 @@ pub(crate) fn test_options(game: &Game, name: &str, t: &games::Test, gd: &Path, 
     if t.anchor == Some(games::Anchor::InPlay) {
         settings.push(("shots_from".into(), "in_play".into()));
     }
+    // (a run that ends on presents: unpaced where the scene is settled; --set pacing=on paces it throughout)
+    let stop = test_stop(t, gd);
+    if stop.is_some() {
+        settings.push(("pacing".into(), "settled".into()));
+    }
     settings.extend(set.iter().cloned());
     ounce_core::run::Options {
         headless: true,
         seconds: Some(t.seconds),
+        stop,
         name: Some(run_name),
         shot_every: Some(120),
         set: settings,
@@ -495,8 +525,9 @@ pub(crate) fn test_options(game: &Game, name: &str, t: &games::Test, gd: &Path, 
     }
 }
 
-/// `ounce twin <game> [--name T] [--only <label>[,<label>...]] [--samples N] [--seconds N] [--set key=value]...`: the
-/// smoke test T's scene (default the game's first default test; three times its length unless --seconds) run from the twin build (`ounce build <game> --twin`)
+/// `ounce twin <game> [--name T] [--only <label>[,<label>...]] [--samples N] [--presents N] [--seconds N] [--set key=value]...`:
+/// the smoke test T's scene (default the game's first default test; three times its length, its last present or its
+/// seconds, unless --presents or --seconds) run from the twin build (`ounce build <game> --twin`)
 /// with debug.twin (docs/twin.md); its `twin:` lines summed up a function each, the differences after them, all of it
 /// in the run folder's twin.txt. Exits 1 when a sample differs or fails (rounding alone does not)
 pub fn twin(args: &[String]) {
@@ -504,6 +535,7 @@ pub fn twin(args: &[String]) {
     layout.kind = Kind::Twin;
     let config = config();
     let (mut name, mut only, mut samples, mut seconds, mut set) = (game.default_tests.first().cloned(), "*".to_string(), None::<u32>, None::<u64>, Vec::new());
+    let mut presents = None::<u64>;
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().unwrap_or_else(|| fail(format!("{a} wants a value")));
@@ -512,6 +544,7 @@ pub fn twin(args: &[String]) {
             "--only" => only = val(),
             "--samples" => samples = Some(val().parse().unwrap_or_else(|_| fail("--samples N"))),
             "--seconds" => seconds = Some(val().parse().unwrap_or_else(|_| fail("--seconds N"))),
+            "--presents" => presents = Some(val().parse().unwrap_or_else(|_| fail("--presents N"))),
             "--set" => set.push(switch(&val())),
             _ => fail(format!("twin: what is {a}? (ounce help)")),
         }
@@ -523,8 +556,10 @@ pub fn twin(args: &[String]) {
         None => only.clone(),
     }));
     let mut o = test_options(&game, &name, t, &layout.golden(&config).join(&name), &set, format!("twin-{name}"), false);
-    // (three times the test's length by default: a function's later sampled calls, 500 or 1000, come only then)
+    // (three times the test's length by default: a function's later sampled calls, 500 or 1000, come only then; a test
+    // that ends on presents keeps its seconds as the time limit)
     o.seconds = Some(seconds.unwrap_or(t.seconds * 3));
+    o.stop = presents.or(o.stop.map(|s| s.at.max(s.in_play) * 3)).map(|at| ounce_core::run::Stop { at, ..Default::default() });
     crate::exclusive::wait_memory(test_need_mb(&config, &layout.golden(&config).join(&name)));
     let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
     println!("{}", r.summary);

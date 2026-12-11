@@ -53,7 +53,8 @@ struct Raw {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Test {
-    /// how long the run is
+    /// how long the run is, paced throughout, for a test that does not end on presents (Test::ends_on_presents); else
+    /// its time limit (a run that has not reached its last present by then stalled)
     pub seconds: u64,
     /// the presents left out before pictures are compared (the load differs run to run)
     pub smoke_skip: u32,
@@ -92,6 +93,18 @@ pub struct Test {
     /// while the load ends at another present each run
     #[serde(default)]
     pub anchor: Option<Anchor>,
+}
+
+impl Test {
+    /// The run ends soon after the last present its verdict needs (ounce test: the shots', the flicker check's, the
+    /// scenario's end, the golden runs' last counts line), presenting as fast as the PC allows wherever the scene is
+    /// settled (pacing=settled: Link in play, no load, no texture, shader, file or resource work). That needs game
+    /// time stepped 1/60 s a frame (input.fixed_step), so that a present is the same game time however fast it comes,
+    /// and no frame cost gated (the golden runs' frames were paced). Else the run lasts `seconds`, paced throughout
+    /// (also an input script timed by the wall clock: its test has no fixed step)
+    pub fn ends_on_presents(&self) -> bool {
+        !self.gate_cost && self.set.iter().any(|s| s.starts_with("input.fixed_step="))
+    }
 }
 
 /// A test's anchor (Test::anchor)
@@ -183,7 +196,7 @@ impl Game {
             Ok(t) => toml::from_str(&t).map_err(|e| format!("{}: {e}", tf.display()))?,
             Err(_) => TestsFile::default(),
         };
-        // (a frame cost gated is a frame cost measured alone)
+        // (a frame cost gated is a frame cost measured alone, and paced: the golden runs' frames were)
         if let Some((t, _)) = tests.tests.iter().find(|(_, t)| t.gate_cost && !t.alone) {
             return Err(format!("{}: test {t} gates on its frame cost: it needs alone = true", tf.display()));
         }

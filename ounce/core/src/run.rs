@@ -15,8 +15,10 @@ use std::time::{Duration, Instant};
 #[derive(Default)]
 pub struct Options {
     pub headless: bool,
-    /// stop the game after this long
+    /// stop the game after this long (with `stop`: its time limit)
     pub seconds: Option<u64>,
+    /// end the run at a present: the game stops before the next frame (stop_at) and logs it, and the run ends it
+    pub stop: Option<Stop>,
     /// record the input into the data folder's rec/<name>
     pub record: Option<String>,
     /// replay rec/<name> (from its copy of the saves, with the switches its header names)
@@ -68,22 +70,40 @@ fn short(commit: &str) -> &str {
 /// (MemAvailable, Shmem) in MB
 use crate::sys::{meminfo, rss_mb};
 
-/// The last "] vk: <n> presents" in the log's text since `pos`.
-fn presents_since(log: &Path, pos: &mut u64, last: &mut u64) {
-    let Ok(mut f) = std::fs::File::open(log) else { return };
+/// Where a run ends (Options::stop): at present `at`, and not before `in_play` presents after the shots' anchor (the
+/// present after Link is first in play) nor `scenario` after the scenario's end, when those are not 0 (the runtime's
+/// stop_at, stop_in_play, stop_scenario)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stop {
+    pub at: u64,
+    pub in_play: u64,
+    pub scenario: u64,
+}
+
+/// The game's line at the present it stops at (runtime/nn_vi.c), after which it waits for the run to end it
+const STOP_LINE: &str = "] stop_at: present ";
+
+/// The last "] vk: <n> presents" in the log's text since `pos`; Some(the present) when the text holds the stop_at line.
+fn presents_since(log: &Path, pos: &mut u64, last: &mut u64) -> Option<u64> {
+    let Ok(mut f) = std::fs::File::open(log) else { return None };
     if f.seek(std::io::SeekFrom::Start(*pos)).is_err() {
-        return;
+        return None;
     }
     let mut buf = Vec::new();
     let _ = f.read_to_end(&mut buf);
     // (only whole lines: the rest is read again next time)
     let end = buf.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
     *pos += end as u64;
+    let mut stopped = None;
     for line in String::from_utf8_lossy(&buf[..end]).lines() {
         if let Some(Ok(n)) = line.split("] vk: ").nth(1).and_then(|r| r.split_once(" presents")).map(|(n, _)| n.parse()) {
             *last = n;
         }
+        if let Some(r) = line.split(STOP_LINE).nth(1) {
+            stopped = Some(r.split(' ').next().and_then(|n| n.parse().ok()).unwrap_or(0));
+        }
     }
+    stopped
 }
 
 fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
@@ -185,6 +205,11 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
     if let Some(n) = o.bench {
         set.push(("bench".into(), format!("{n},60")));
     }
+    if let Some(s) = o.stop {
+        set.push(("stop_at".into(), s.at.to_string()));
+        set.push(("stop_in_play".into(), s.in_play.to_string()));
+        set.push(("stop_scenario".into(), s.scenario.to_string()));
+    }
     if let Some(like) = &o.like {
         let log = like.join("log.txt");
         let text = std::fs::read(&log).map_err(|e| format!("--like: {}: {e}", log.display()))?;
@@ -235,8 +260,11 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
     let pid = child.id();
     let (mut timeline, mut mem) = (file("timeline.txt")?, file("mem.txt")?);
     let (mut pos, mut presents, mut peak) = (0u64, 0u64, 0u64);
-    let mut how = None;
-    for t in 0.. {
+    let (mut how, mut reached) = (None, None);
+    // (the log looked at every 100 ms, for the stop_at line; the timeline and memory sampled once a second, counted
+    // from the start)
+    let mut sampled = 0u64;
+    loop {
         if let Some(st) = child.try_wait().map_err(|e| e.to_string())? {
             how = Some(match st.code() {
                 Some(c) => format!("exited with {c}"),
@@ -244,22 +272,32 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
             });
             break;
         }
+        let t = t0.elapsed().as_secs();
         if o.seconds.is_some_and(|n| t >= n) {
             break;
         }
-        let rss = rss_mb(pid);
-        peak = peak.max(rss);
-        presents_since(&dir.join("log.txt"), &mut pos, &mut presents);
-        let (avail, shm) = meminfo();
-        let _ = writeln!(timeline, "{t} {presents} {rss}");
-        let _ = writeln!(mem, "{avail} {shm}");
-        // (one sample a second, counted from the start)
-        let next = Duration::from_secs(t + 1);
-        std::thread::sleep(next.saturating_sub(t0.elapsed()));
+        reached = presents_since(&dir.join("log.txt"), &mut pos, &mut presents).filter(|_| o.stop.is_some());
+        if reached.is_some() {
+            // (a coverage build writes its profile every two seconds: one more of them, of the stopped game)
+            if layout.kind == crate::layout::Kind::Coverage {
+                std::thread::sleep(Duration::from_millis(2500));
+            }
+            break;
+        }
+        if t >= sampled {
+            let rss = rss_mb(pid);
+            peak = peak.max(rss);
+            let (avail, shm) = meminfo();
+            let _ = writeln!(timeline, "{t} {presents} {rss}");
+            let _ = writeln!(mem, "{avail} {shm}");
+            sampled = t + 1;
+        }
+        std::thread::sleep(Duration::from_millis(100));
     }
     let how = match how {
         Some(h) => h,
         None => {
+            peak = peak.max(rss_mb(pid));
             crate::sys::stop(&mut child);
             let t = Instant::now();
             while child.try_wait().map_err(|e| e.to_string())?.is_none() {
@@ -270,7 +308,11 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
                 }
                 std::thread::sleep(Duration::from_millis(100));
             }
-            format!("stopped after {} s", o.seconds.unwrap_or(0))
+            match (o.stop, reached) {
+                (_, Some(n)) => format!("ran to present {n}"),
+                (Some(s), None) => format!("stopped after {} s, before present {}", o.seconds.unwrap_or(0), s.at),
+                (None, None) => format!("stopped after {} s", o.seconds.unwrap_or(0)),
+            }
         }
     };
     for l in gpu_resets(start_epoch) {

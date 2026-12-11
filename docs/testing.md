@@ -227,9 +227,20 @@ the GPU (a run beside another measures about a third more CPU a frame, a warning
 focus so the help line changes, and stands idle; it gates on its frame cost. It is not a default test: run it with
 `--name options_menu`.
 
-A run ends on wall time, so the number of presents it reaches varies. The test compares the screenshots from
-`smoke_skip` through `smoke_last`, a present every run reaches, so every run compares the same shots; later shots are
-reported as not compared. Present N is not the same moment of the scene in two runs, because the load takes a
+A test with `input.fixed_step` (game time a fixed 1/60 s a frame) and no `gate_cost` ends soon after the last
+present its verdict needs: the latest of its last shot compared (`smoke_last`, from Link in play for an anchored test),
+the flicker check's last present, its scenario's end and the golden runs' last counts line (the numbers and the draws'
+median are read from the lines up to it, the lines both have). The game stops there (`stop_at`, `stop_in_play`,
+`stop_scenario`, [Switches](switches.md)), and `seconds` is only its time limit: a run that has not reached its last
+present by then fails `stall (presents)`. It presents as fast as the PC allows while the scene is settled and at the
+display's pace otherwise (`pacing=settled`: Link in play, no load, no texture, shader, file or resource work; the log
+says how many presents of each 600 were unpaced and what held the others), so the boot, a load and an event take the
+presents they take in a paced run, and the rest are the same frames, sooner. `--set pacing=on` paces the whole run.
+Its `fps` and frame cost are its own, not comparable with the paced golden runs'. A run that ends sooner than the
+golden runs may miss a vfx total's last power of ten, which the comparison allows. A test without a fixed step (an
+input script timed by the wall clock) or gated on its frame cost runs paced for `seconds`. The test compares the
+screenshots from `smoke_skip` through `smoke_last`, a present every run reaches, so every run compares the same shots;
+later shots are reported as not compared. Present N is not the same moment of the scene in two runs, because the load takes a
 different time, and things move while the player stands still (Navi flies about). `smoke_window` lets a shot match
 any golden shot up to that many presents away.
 

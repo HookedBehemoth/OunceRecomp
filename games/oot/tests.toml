@@ -5,13 +5,17 @@
 
 default = ["kokiri", "kokiri_outdoor"]
 
-# smoke_skip: the presents left out before pictures are compared (the load differs run to run); smoke_last: the last
-# present compared (every run reaches it); smoke_window: Link stands still but Navi flies about, so a shot is compared
-# with the golden shots up to this many presents from its own; flicker_from: 600 presents from this one are checked for
-# single-present glitches; alone: the test runs with no other game run beside it (`--exclusive` takes the whole PC and
-# `ounce verify` runs it by itself), for a verdict that compares timing (gate_cost needs it); anchor = "in_play": the
-# shots and smoke_skip, smoke_last and smoke_window count presents from the first present after Link is in play
-# (shots_from=in_play), not from the run's first, for a scene that moves from its load's end on
+# seconds: a test with input.fixed_step (and no gate_cost) ends soon after the last present its verdict needs (its last
+# shot compared, its flicker check's end, its scenario's end, the golden runs' last counts line: commands.rs test_stop),
+# presenting as fast as the PC allows wherever the scene is settled (pacing=settled: the boot, loads and streaming keep
+# the display's pace), and seconds is its time limit; any other runs paced for its seconds. smoke_skip: the presents
+# left out before pictures are compared (the load differs run to run); smoke_last: the last present compared (every run
+# reaches it); smoke_window: Link stands still but Navi flies about, so a shot is compared with the golden shots up to
+# this many presents from its own; flicker_from: 600 presents from this one are checked for single-present glitches;
+# alone: the test runs with no other game run beside it (`--exclusive` takes the whole PC and `ounce verify` runs it by
+# itself), for a verdict that compares timing (gate_cost needs it); anchor = "in_play": the shots and smoke_skip,
+# smoke_last and smoke_window count presents from the first present after Link is in play (shots_from=in_play), not from
+# the run's first, for a scene that moves from its load's end on
 
 # Link's house (indoors). Navi flies one of a few paths from the load's end on (about her place by Link's head, or off
 # round the room from about 90 or 840 presents after it), each at the same present after Link is in play in every run
@@ -20,7 +24,7 @@ default = ["kokiri", "kokiri_outdoor"]
 # from Link in play, and game time steps 1/60 s a frame (input.fixed_step) so that present N after it is the same game
 # time on a busy PC. The window of a shot either side takes the wind in the leaves and the hash's noise in the dark room
 [tests.kokiri]
-seconds = 40
+seconds = 80
 anchor = "in_play"
 smoke_skip = 480
 smoke_last = 1560
@@ -29,21 +33,21 @@ set = ["fs.overlay={golden}/overlay", "flicker_from=1200", "input.fixed_step=60"
 
 # the bridge in Kokiri Forest (outdoors: grass, ivy and trees, drawn from the culling pass's lists)
 [tests.kokiri_outdoor]
-seconds = 40
+seconds = 80
 smoke_skip = 900
 smoke_last = 2040
 smoke_window = 1200
-set = ["fs.overlay={golden}/overlay", "flicker_from=1200"]
+set = ["fs.overlay={golden}/overlay", "flicker_from=1200", "input.fixed_step=60"]
 
 # alone: the market's VRAM need leaves too little for a run beside it (two failures "stall (few shots)" at 51 fps with
 # 7 MB of VRAM free, beside another test's run)
 [tests.market]
 alone = true
-seconds = 40
+seconds = 80
 smoke_skip = 1500
 smoke_last = 2040
 smoke_window = 1200
-set = ["fs.overlay={golden}/overlay", "flicker_from=1200"]
+set = ["fs.overlay={golden}/overlay", "flicker_from=1200", "input.fixed_step=60"]
 
 # Link's house with the pause menu open (PLUS), then R through its pages: the UI beyond the HUD (text boxes, the full
 # pane set). Not a default test. The presses are timed in presents (input.frame_clock, 60 a second from present 0) and
@@ -52,7 +56,7 @@ set = ["fs.overlay={golden}/overlay", "flicker_from=1200"]
 # last page, from 960. On the wall clock a press fell near a shot, in the page switch at another phase each run. The
 # page switches are transitions, so no flicker check
 [tests.kokiri_menu]
-seconds = 30
+seconds = 60
 smoke_skip = 720
 smoke_last = 1200
 smoke_window = 0
@@ -63,7 +67,8 @@ set = ["fs.overlay={golden}/overlay", "input.exclusive=1", "input.frame_clock=pr
 # changes (changing text renders). Its button rows set their text every frame (docs/direct/terrain-texels.md), so the
 # frame cost gates this test: CPU and GPU ms a frame against the golden run's, and glyph uploads a frame at idle. The
 # overlay's pause menu opens on Equipment: two R to System. Not a default test. A run beside it would share the CPU and
-# the GPU, so it runs alone.
+# the GPU, so it runs alone, and paced for its seconds (no presents): its frame cost is held to paced golden runs, and
+# its presses are timed by the wall clock.
 [tests.options_menu]
 seconds = 70
 smoke_skip = 1920
@@ -80,14 +85,14 @@ set = ["fs.overlay={golden}/../kokiri_menu/overlay", "input.exclusive=1",
 # continued in Kokiri Forest, then the scenario of games/oot/scenarios/ drives Link and asserts what the effects drew.
 # The verdict fails a FAIL line and a scenario that did not reach its end. Pictures are compared once Link stands
 # again. They step game time 1/60 s a frame and seed the boot tick and the effects (input.fixed_step, debug.seed), so
-# Link ends each run where the last did. Not default tests. Those that start from this save run 40 s: their numbers and
-# draws are medians of the lines every 600 presents, and the golden runs logged present 1800 at 34 s, so at 35 s a load
-# 2.4 s slower (a stall at present 217 on a busy PC) lost that line and the medians took the load's. At 40 s every run
-# logs 600, 1200 and 1800 and none 2400, as the golden runs did.
+# Link ends each run where the last did. Not default tests. Their numbers and draws are medians of the lines every 600
+# presents: a run goes on to the golden runs' last (600, 1200 and 1800 for those of 40 s), so the medians are of the
+# same lines. Ended on the wall clock, a run at 35 s whose load was 2.4 s slower (a stall at present 217 on a busy PC)
+# lost the 1800 line and the medians took the load's.
 
 # Y swung four times: the sword's slash (Wpn_Sword_Slash_00, its blur module) drawn
 [tests.sword_slash]
-seconds = 40
+seconds = 80
 smoke_skip = 1080
 smoke_last = 1680
 smoke_window = 240
@@ -100,7 +105,7 @@ set = ["fs.overlay={golden}/overlay", "input.fixed_step=60", "debug.seed=1"]
 # after a load 2.6 s slower, and Link's view settles (the camera behind him, Navi back) about 150 presents after its last
 # ZL: the pictures are compared from 1200, not 1080, where such a run caught the camera still turning (30 cells off)
 [tests.grass_cut]
-seconds = 40
+seconds = 80
 smoke_skip = 1200
 smoke_last = 1680
 smoke_window = 240
@@ -112,7 +117,7 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 # Atk ripple tracker (AtkRippleTracker::Update) read the player's "Atk" collider bodies with the wrong stride: a crash
 # on the trail or a hang in Goron City within the first two warps. Pictures are compared in the last stand
 [tests.trail_warps]
-seconds = 90
+seconds = 180
 smoke_skip = 3720
 smoke_last = 4320
 smoke_window = 240
@@ -122,7 +127,7 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 
 # Link dropped into shallow water, then running through it: the splashes (RctFld_WaterSplash_*) drawn
 [tests.water_splash]
-seconds = 40
+seconds = 80
 smoke_skip = 1080
 smoke_last = 1680
 smoke_window = 240
@@ -136,7 +141,7 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 # settles behind him about 150 presents later. alone: the field's view needs about as much VRAM as the market's
 [tests.hyrule_field]
 alone = true
-seconds = 40
+seconds = 80
 smoke_skip = 1200
 smoke_last = 1680
 smoke_window = 240
@@ -157,7 +162,7 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 # draw list empty: the whole field's foliage vanished for one present
 [tests.hyrule_field_grass_cut]
 alone = true
-seconds = 50
+seconds = 100
 smoke_skip = 1680
 smoke_last = 2160
 smoke_window = 240
@@ -171,7 +176,7 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 # scenario ends about present 1320, 60 presents after its last set; the pictures are compared from there, with the
 # looping sets (the dust, the falling leaves, the volume's fog) still drawn
 [tests.vfx_static]
-seconds = 40
+seconds = 80
 smoke_skip = 1320
 smoke_last = 1680
 smoke_window = 240

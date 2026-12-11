@@ -2,7 +2,8 @@
 //!
 //! Against the test's golden folder (the data folder's `<game>/golden/<test>/`: golden.json, known.txt) it checks:
 //! - a crash: the runtime's CRASH: report or a FATAL: line in log.txt (the run's crash.txt, crash.rs, is printed), and a
-//!   run that did not run to its time (run.out: it exited or a signal ended it before --seconds);
+//!   run that did not run to its end (run.out: it exited or a signal ended it before --seconds or its last present),
+//!   and one that did not reach its last present within its seconds (`stall (presents)`);
 //! - fatal signs in log.txt (device lost, Vulkan errors, traps) and a run that stopped presenting;
 //! - pictures from present `skip` through `last` (Span): a 64-bit DCT perceptual hash of each screenshot against the
 //!   golden runs' shots near the same present (Hamming distance; two near-black shots are equal, one black and one not
@@ -333,10 +334,14 @@ const COLS: [&str; 12] =
 const COST_RATIO: f64 = 1.25;
 const COST: [(&str, f64); 3] = [("cpu_ms", 1.0), ("cpu_top_ms", 1.0), ("gpu_ms", 0.5)];
 
-fn numbers(p: &Patterns, run: &Path) -> Map<String, Value> {
+/// `upto`: only the log's lines before this present count (golden_presents)
+fn numbers(p: &Patterns, run: &Path, upto: Option<u64>) -> Map<String, Value> {
     let (mut fps, mut submit, mut draw, mut presents) = (Vec::new(), Vec::new(), Vec::new(), 0u64);
     let (mut cpu, mut top, mut sender, mut gpu, mut glyph) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for l in lines(&run.join("log.txt")) {
+        if upto.is_some_and(|u| line_present(&l).is_some_and(|n| n >= u)) {
+            continue;
+        }
         if let Some(c) = p.cpu.captures(&l) {
             cpu.push(c[1].parse().unwrap_or(0.0));
             top.push(c[3].parse().unwrap_or(0.0));
@@ -416,12 +421,13 @@ fn groups(p: &Patterns, run: &Path) -> Groups {
     Groups { g, ex, fatal, crash, crash_lines }
 }
 
-/// The run's counts: "draws" (draws a frame: the median of the last four lines) and "vfx <what>" (the last total
-/// logged: a power of ten reached)
-fn counts(p: &Patterns, run: &Path) -> Map<String, Value> {
+/// The run's counts: "draws" (draws a frame: the median of the last four lines before `upto`, golden_presents) and
+/// "vfx <what>" (the last total logged: a power of ten reached; a run that ends sooner than the golden runs may miss
+/// their last, within the power of ten the comparison allows)
+fn counts(p: &Patterns, run: &Path, upto: Option<u64>) -> Map<String, Value> {
     let (mut draws, mut vfx) = (Vec::new(), BTreeMap::new());
     for l in lines(&run.join("log.txt")) {
-        if let Some(c) = p.draws.captures(&l) {
+        if let Some(c) = p.draws.captures(&l).filter(|_| upto.is_none_or(|u| line_present(&l).is_none_or(|n| n < u))) {
             draws.push(c[1].parse().unwrap_or(0.0));
         }
         if let Some(c) = p.vfx.captures(&l) {
@@ -533,6 +539,18 @@ pub fn golden_peak_rss_mb(gd: &Path) -> Option<u64> {
     golden_runs(gd).iter().filter_map(|r| r.get("numbers")?.get("rss_mb")?.as_u64()).filter(|&m| m > 0).max()
 }
 
+/// The golden runs' last counts line: the most presents they logged ("vk: <n> presents", every 600). A run's numbers
+/// and counts are read from its lines up to it, the lines both have (a run that goes on adds none to its medians), and
+/// a run that ends on presents runs to it (commands.rs test_stop)
+pub fn golden_presents(gd: &Path) -> Option<u64> {
+    golden_runs(gd).iter().filter_map(|r| r.get("numbers")?.get("presents")?.as_u64()).filter(|&n| n > 0).max()
+}
+
+/// A log line's present ("[hos <seconds> p<present> <thread>] ...")
+fn line_present(l: &str) -> Option<u64> {
+    l.strip_prefix("[hos ")?.split(' ').nth(1)?.strip_prefix('p')?.parse().ok()
+}
+
 fn show(v: Option<&Value>) -> String {
     match v {
         None | Some(Value::Null) => "-".into(),
@@ -541,8 +559,9 @@ fn show(v: Option<&Value>) -> String {
 }
 
 /// Which shots a verdict compares: those from present `skip` through `last` (None: the run's last), each against the
-/// golden runs' shots (from `skip` on) within `window` presents of its own. A run ends on wall time, so how many
-/// presents it reaches varies; `last` keeps the compared shots the same in every run. Present N is not the same game
+/// golden runs' shots (from `skip` on) within `window` presents of its own. How many presents a run reaches varies (one
+/// on wall time; one to its last present, from an anchor that varies), and `last` keeps the compared shots the same in
+/// every run. Present N is not the same game
 /// time in two runs (the load's length varies), so a scene that moves while the player stands still (OoT's Navi) needs
 /// a window. `gate_cost`: a frame cost past the golden run's fails the test (else it is a warning); `max_glyph_up`: the
 /// most glyph uploads a frame the test allows.
@@ -595,14 +614,17 @@ fn scenario(run: &Path) -> Option<(Vec<String>, bool)> {
 pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> Result<(Vec<String>, bool), String> {
     let p = Patterns::new();
     std::fs::create_dir_all(gd).map_err(|e| format!("{}: {e}", gd.display()))?;
-    let num = numbers(&p, run);
-    let cnt = counts(&p, run);
+    // (the lines both the run and the golden runs have)
+    let upto = if reset { None } else { golden_presents(gd) };
+    let num = numbers(&p, run, upto);
+    let cnt = counts(&p, run, upto);
     let sh = shots(run);
     let Groups { g, ex, fatal, crash, crash_lines } = groups(&p, run);
     let build = lines(&run.join("log.txt")).iter().find_map(|l| p.build.captures(l).map(|c| c[1].to_string()));
-    // (how the run ended, from run.out: a test's run must run to its time)
+    // (how the run ended, from run.out: a test's run must run to its time, or to its last present within its time)
     let status = lines(&run.join("run.out")).pop();
-    let early = status.as_deref().filter(|s| !s.contains("stopped after"));
+    let early = status.as_deref().filter(|s| !s.contains("stopped after") && !s.contains("ran to present"));
+    let short = status.as_deref().filter(|s| s.contains(", before present "));
     let mut out = Vec::new();
     let scen = scenario(run);
     if record {
@@ -610,8 +632,12 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
             out.push(format!("golden NOT recorded: the run's scenario failed: {}", l.join(" ")));
             return Ok((out, false));
         }
-        if !crash.is_empty() || early.is_some() {
-            out.push(format!("golden NOT recorded: the run {}", if crash.is_empty() { format!("ended early ({})", early.unwrap_or("")) } else { format!("crashed: {}", crash[0]) }));
+        if !crash.is_empty() || early.is_some() || short.is_some() {
+            let why = match (crash.first(), early.or(short)) {
+                (Some(c), _) => format!("crashed: {c}"),
+                (None, e) => format!("ended early ({})", e.unwrap_or("")),
+            };
+            out.push(format!("golden NOT recorded: the run {why}"));
             return Ok((out, false));
         }
         if reset {
@@ -664,6 +690,10 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
     if let Some(e) = early {
         fails.push("exit");
         out.push(format!("EXIT: the run did not run to its time ({e})"));
+    }
+    if let Some(s) = short {
+        fails.push("stall (presents)");
+        out.push(format!("STALL: the run did not reach its last present within its time ({s})"));
     }
     if !crash.is_empty() {
         fails.push("crash");
@@ -835,7 +865,7 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
         }
     }
     let gp = gn.and_then(|g| g.get("presents")).and_then(Value::as_u64).unwrap_or(0);
-    if gp > 0 && (num["presents"].as_u64().unwrap_or(0) as f64) < 0.6 * gp as f64 {
+    if gp > 0 && short.is_none() && (num["presents"].as_u64().unwrap_or(0) as f64) < 0.6 * gp as f64 {
         fails.push("stall (presents)");
     }
     let known = Known::load(gd);
@@ -970,6 +1000,15 @@ mod tests {
         assert!(!ok && l.last().unwrap() == "VERDICT: FAIL (exit, crash)", "{l:?}");
         let (l, ok) = verdict(&tmp.join("abort"), &gd, span, false, false).unwrap();
         assert!(!ok && l.last().unwrap() == "VERDICT: FAIL (exit)", "{l:?}");
+        // (a run to its last present: reaching it is running to its time; its time limit first is a stall)
+        logged_run(&tmp.join("ran"), fine, "run 'ran': 21 s, ran to present 2340, peak RSS 1 MB");
+        logged_run(&tmp.join("short"), fine, "run 'short': 80 s, stopped after 80 s, before present 2340, peak RSS 1 MB");
+        let (l, ok) = verdict(&tmp.join("ran"), &gd, span, false, false).unwrap();
+        assert!(ok, "{l:?}");
+        let (l, ok) = verdict(&tmp.join("short"), &gd, span, false, false).unwrap();
+        assert!(!ok && l.last().unwrap() == "VERDICT: FAIL (stall (presents))" && l.iter().any(|x| x.starts_with("STALL:")), "{l:?}");
+        let (l, ok) = verdict(&tmp.join("short"), &gd, span, true, false).unwrap();
+        assert!(!ok && l[0].starts_with("golden NOT recorded: the run ended early"), "{l:?}");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
