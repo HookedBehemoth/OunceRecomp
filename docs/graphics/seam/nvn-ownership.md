@@ -13,15 +13,15 @@ code (libs) then owns all memory the GPU uses, every upload, and every read of G
 
 ## What is left
 
-727 game functions (323,926 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
+690 game functions (320,688 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
 libs' by the first count's reading (`libs (first count)`: reached only through listeners and tables that libs answers
-itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **367 functions
-(165,723 instructions)**: 261 the game's, 13 more that libs calls as the game's, 10 that libs hooks or wraps (their body
-still runs), 31 with libs code that is not connected, 52 partly (some known callers are libs', others the game's or a
+itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **330 functions
+(162,485 instructions)**: 235 the game's, 13 more that libs calls as the game's, 10 that libs hooks or wraps (their body
+still runs), 31 with libs code that is not connected, 41 partly (some known callers are libs', others the game's or a
 pointer).
 
-**152 of them (98,541 instructions) called NVN in the twelve tests' coverage runs** (`ounce coverage oot`). The other
-215 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
+**123 of them (95,495 instructions) called NVN in the twelve tests' coverage runs** (`ounce coverage oot`). The other
+207 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
 
 - The movie upscale network ("NDVE"): its one way in is `movie_player_renderer_init`'s branch for a player that holds an
   NDVE resource, which `hrhost/game_movie.h`'s wrap of `movie_module_play` keeps from being taken
@@ -56,11 +56,11 @@ called NVN in a coverage run.
 | E. Foliage and the GPU cull lists | 34 / 28,032 | 11 / 18,307 | foliage |
 | F. Terrain | 1 / 421 | 0 / 0 | terrain |
 | G. Effects (Vfx3) | – | – | – |
-| H. CPU cull and occlusion queries | 21 / 22,579 | 9 / 17,233 | cull |
-| I. Models, skeletons, instances | 30 / 26,540 | 25 / 17,499 | models |
-| J. Shape lists recorded ahead | 18 / 12,951 | 15 / 12,269 | shape lists |
+| H. CPU cull and occlusion queries | 18 / 22,162 | 6 / 16,816 | cull |
+| I. Models, skeletons, instances | 17 / 24,783 | 12 / 15,742 | models |
+| J. Shape lists recorded ahead | 16 / 12,837 | 13 / 12,155 | shape lists |
 | K. Vertex and index data | 6 / 701 | 6 / 701 | mesh data |
-| L. Uniform and storage block helpers | 26 / 1,285 | 13 / 916 | blocks |
+| L. Uniform and storage block helpers | 8 / 384 | 3 / 207 | blocks |
 | M. Memory pools and heaps | 26 / 3,101 | 7 / 1,186 | pools |
 | N. Descriptor pools, texture views, samplers | 16 / 1,817 | 7 / 624 | descriptors |
 | O. Shader programs | 6 / 1,580 | 5 / 1,546 | programs |
@@ -69,7 +69,7 @@ called NVN in a coverage run.
 | R. Light probes and bake records | 7 / 2,386 | 7 / 2,386 | probes |
 | S. Local shadows | 2 / 6,200 | 1 / 5,961 | shadows |
 | T. 2D: layouts, text, HUD | – | – | – |
-| U. Leftover draws and draw helpers | 80 / 24,852 | 12 / 5,643 | leftover draws |
+| U. Leftover draws and draw helpers | 79 / 24,803 | 11 / 5,594 | leftover draws |
 | V. Upscaler network (NDSR) | 15 / 2,414 | 4 / 995 | upscaler |
 | W. Movie drawing | 21 / 12,161 | 0 / 0 | movie |
 | X. Save picture and captures | – | – | – |
@@ -203,7 +203,7 @@ decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked)
 | | Owns | libs has | Cut | Game side |
 |---|---|---|---|---|
 | K. Vertex and index data | terrain streams, agl's primitive shapes | `agl_PrimitiveShape` (box, cylinder, two arrays), `tera_GridMesh` | `agl_index_buffer_setup` (19 callers), `f_80906bd0` (23) | none |
-| L. Block helpers | each block's buffers | `agl_UniformBlock`, `agl_UniformBlockAlloc`, `agl_UniformRing` | `ubo_object_set_buffer`, `ubo_object_flush` (58 callers), `gfx_buffer_map` (44) | game blocks use them too |
+| L. Block helpers | each block's buffers | `agl_UniformBlock`, `agl_UniformBlockAlloc`, `agl_UniformRing`, `agl_MappedRange`, `gfx_Memory`: the buffers' map, flush, address and alignment, the blocks' flush, buffers, binds and barriers | left: the blocks' and buffers' ends (`f_80a30a00`, 48 callers, and six destructors), `f_80c4acc0` | game blocks use them too: libs' code is theirs |
 | M. Pools and heaps | 4,574 heap pools; TextureHeap 2,400 + 32 MB; transient targets 305 MB on the console, at least 512 MB here; agl's allocator 8 MB | `agl_GPUMemBlock.h` describes a block; no allocator | `gpu_pool_create` 733, `ubo_heap_block_alloc`, `agl_memory_pool_create` | the game's heaps own the address ranges; `pools.c` gives roles |
 | N. Descriptors, views, samplers | the texture and sampler pools | registration (hooked) | `desc_pools_create` 161 (a virtual of sead's graphics class) | UI shaders hold texture and sampler ids, so ids must stay |
 | O. Shader programs | shader memory of each file | program creation (hooked) | `gfx_shader_initialize` 778, `shader_sharcb_load` 197, `sharcb_programs_build` 349 | files stay the game's |
