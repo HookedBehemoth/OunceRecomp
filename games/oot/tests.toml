@@ -170,6 +170,21 @@ scenario = "hyrule_field_grass_cut.txt"
 saves = "{golden}/../sword_slash/user"
 set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "flicker_from=1050", "flicker_presents=230"]
 
+# Hyrule Field left for Kakariko Village and entered again, warped from the save: the foliage's load runs on each way
+# in, and the field is drawn from what the second load made (the parameter and task blocks, the placement files'
+# blocks). Pictures are compared on hyrule_field's spot on the bridge after the return: Link is in play there about
+# present 1700 and the camera settles about 150 presents after its ZL; the shots start 300 presents later, for slower
+# loads. The scenario ends about present 2640. alone, as hyrule_field
+[tests.hyrule_field_reenter]
+alone = true
+seconds = 140
+smoke_skip = 2160
+smoke_last = 2580
+smoke_window = 240
+scenario = "hyrule_field_reenter.txt"
+saves = "{golden}/../sword_slash/user"
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
+
 # Effects of the resident effect file (Effect/static) made by name at Link, a set for each kind of renderer and module
 # that no other test runs (docs/ports.md#coverage): the second kind of stripe, radial blur, the volume renderer,
 # magnetic force, convergence, spin, curl noise, confetti and accumulation; it ran 39 ports no other test runs. The
