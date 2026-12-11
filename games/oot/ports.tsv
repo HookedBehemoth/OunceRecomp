@@ -1030,6 +1030,11 @@ address	label	how	symbol	file
 812bd190	gfx_res_shader_file_rescast	citation	nn::gfx::ResShaderFile::ResCast	libs/include/nn/gfx/gfx_Shader.h
 812bd1d0	gfx_sampler_info_default	citation	nn::gfx::SamplerInfo::SetDefault	libs/include/nn/gfx/gfx_StateInfo.h
 812bd260	-	citation	nn::gfx::GetBufferAlignment	libs/include/nn/gfx/gfx_Buffer.h
+812bd8e0	gfx_bind_polygon_state	citation+replace	nn::gfx::CommandBuffer::SetRasterizerStateOfGame	libs/include/nn/gfx/gfx_CommandBuffer.h
+812bd9d0	gfx_bind_program	citation+replace	nn::gfx::CommandBuffer::SetShaderOfGame	libs/include/nn/gfx/gfx_CommandBuffer.h
+812bdc10	gfx_query_begin	citation+replace	nn::gfx::CommandBuffer::BeginQuery	libs/include/nn/gfx/gfx_CommandBuffer.h
+812bdc60	gfx_query_end	citation+replace	nn::gfx::CommandBuffer::EndQuery	libs/include/nn/gfx/gfx_CommandBuffer.h
+812bdcd0	gfx_write_timestamp	citation+replace	nn::gfx::CommandBuffer::WriteTimestamp	libs/include/nn/gfx/gfx_CommandBuffer.h
 812c3380	-	citation	nn::gfx::ToNvnAttributeFormat	libs/src/gfx/gfx_StateInfo.cpp
 812c33f0	-	citation	nn::gfx::ToNvnCompare	libs/src/gfx/gfx_StateInfo.cpp
 812c3400	-	citation	nn::gfx::ToNvnCompare	libs/src/gfx/gfx_StateInfo.cpp
@@ -1040,6 +1045,7 @@ address	label	how	symbol	file
 812c3450	-	citation	nn::gfx::ToNvnFrontFace	libs/src/gfx/gfx_StateInfo.cpp
 812c3460	-	citation	nn::gfx::ToNvnFace	libs/src/gfx/gfx_StateInfo.cpp
 812c34f0	-	citation	nn::gfx::ToNvnFace	libs/src/gfx/gfx_StateInfo.cpp
+812c3510	-	citation	nn::gfx::ToNvnCounterType	libs/include/nn/gfx/gfx_Enum.h
 812c3d60	gfx_shader_binary_pool_init	citation	nn::gfx::ResShaderContainer::Initialize	libs/include/nn/gfx/gfx_Shader.h
 812c4040	gfx_shader_container_finalize	citation	nn::gfx::ResShaderContainer::Finalize	libs/include/nn/gfx/gfx_Shader.h
 812c40a0	gfx_shader_max_scratch_size	citation	nn::gfx::GetMaxRecommendedScratchMemorySize	libs/include/nn/gfx/gfx_Shader.h

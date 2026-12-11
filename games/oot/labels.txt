@@ -1740,6 +1740,9 @@
 812bd8e0 gfx_bind_polygon_state           # docs/graphics/ui.md: polygon, polygon offset clamp, multisample state and sample mask from one state object
 812bd9d0 gfx_bind_program                 # docs/graphics/ui.md: (holder, nn::gfx shader, stages) -> nvnCommandBufferBindProgram of [shader + 8]
 812bda40 gfx_copy_buffer_to_texture       # work/assets/native/block-linear.md: CopyBufferToTexture (Vfx3 noise)
+812bdc10 gfx_query_begin                  # libs/src/gfx/gfx_CommandBuffer.cpp: nn::gfx BeginQuery: nvnCommandBufferResetCounter of the target's counter (f_812c3510's table), none for target 12 (compute invocations)
+812bdc60 gfx_query_end                    # libs/src/gfx/gfx_CommandBuffer.cpp: nn::gfx EndQuery(cmd, &gpu address, target): nvnCommandBufferReportCounter of the target's counter, none for target 12
+812bdcd0 gfx_write_timestamp              # libs/src/gfx/gfx_CommandBuffer.cpp: nn::gfx WriteTimestamp(cmd, &gpu address): nvnCommandBufferReportCounter(0)
 812be080 gfx_bind_storage                 # docs/graphics/ui.md: (holder, slot, agl stage, &{address}, size) -> nvnCommandBufferBindStorageBuffer
 812be240 gfx_memory_pool_map              # docs/direct/terrain-texels.md: nvnMemoryPoolMap of [x0]
 812be260 gfx_memory_pool_unmap            # docs/direct/terrain-texels.md: a bare ret

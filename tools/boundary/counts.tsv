@@ -52,7 +52,7 @@ patch_func	patches	30
 replace	agl	149
 replace	engine	105
 replace	game	5
-replace	gfx	4
+replace	gfx	9
 replace	gsys	64
 replace	hrhost	4
 replace	sead	9

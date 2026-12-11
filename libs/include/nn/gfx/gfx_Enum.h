@@ -529,6 +529,38 @@ enum class CounterType : u32 {
     TimestampTop = 16,
 };
 
+/// nn::gfx's query targets (BeginQuery, EndQuery)
+enum class QueryTarget : u32 {
+    Timestamp = 0,
+    SamplesPassed = 1,
+    InputVertices = 2,
+    InputPrimitives = 3,
+    VertexShaderInvocations = 4,
+    GeometryShaderInvocations = 5,
+    GeometryShaderPrimitives = 6,
+    ClippingInputPrimitives = 7,
+    ClippingOutputPrimitives = 8,
+    PixelShaderInvocations = 9,
+    HullShaderInvocations = 10,
+    DomainShaderInvocations = 11,
+    ComputeShaderInvocations = 12,
+};
+
+/// The NVN counter of a query target; compute invocations have none (f_812c3510)
+inline constexpr bool ToNvnCounterType(QueryTarget target, CounterType* pOut) {
+    constexpr CounterType kTable[12] = {
+        CounterType::Timestamp, CounterType::SamplesPassed, CounterType::InputVertices, CounterType::InputPrimitives,
+        CounterType::VertexShaderInvocations, CounterType::GeometryShaderInvocations,
+        CounterType::GeometryShaderPrimitives, CounterType::ClipperInputPrimitives,
+        CounterType::ClipperOutputPrimitives, CounterType::FragmentShaderInvocations,
+        CounterType::TessControlShaderInvocations, CounterType::TessEvaluationShaderInvocations,
+    };
+    const u32 index = static_cast<u32>(target);
+    if (index >= 12) return false;
+    *pOut = kTable[index];
+    return true;
+}
+
 enum class ConditionalRenderMode : u32 {
     RenderIfEqual = 0,
     RenderIfNotEqual = 1,

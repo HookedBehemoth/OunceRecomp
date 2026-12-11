@@ -47,6 +47,11 @@ public:
     s32 copyCalls = 0;
     u32 lastBarrierBits = 0;
     u32 lastRecordingMode = 0;
+    const void* lastCmd = nullptr;
+    s32 counterResets = 0;
+    s32 counterReports = 0;
+    u32 lastCounterType = ~0u;
+    u64 lastCounterAddress = 0;
 
     void BindBlendState(void*, const nn::gfx::BlendTargetState*) override { ++blendBinds; }
     void BindChannelMaskState(void*, const void*) override {}
@@ -117,6 +122,19 @@ public:
     }
     void SignalEvent(void*, void*, u32, u32, u32, u32) override { ++eventCalls; }
     void WaitEvent(void*, void*, u32, u32) override { ++eventCalls; }
+    void ResetCounter(void* pCmd) override { ResetCounter(pCmd, 1); }
+    void ResetCounter(void* pCmd, u32 type) override {
+        lastCmd = pCmd;
+        ++counterResets;
+        lastCounterType = type;
+    }
+    void ReportCounter(void* pCmd, u64 address) override { ReportCounter(pCmd, 1, address); }
+    void ReportCounter(void* pCmd, u32 type, u64 address) override {
+        lastCmd = pCmd;
+        ++counterReports;
+        lastCounterType = type;
+        lastCounterAddress = address;
+    }
 };
 
 class MockResourceBackend final : public nn::gfx::ResourceBackend {
@@ -291,6 +309,44 @@ void TestCommandBuffer() {
     NN_TEST_CHECK(backend.eventCalls == 2);
 }
 
+// The game's own command buffer holds no backend of libs': its calls go through the default one, to its NVN object
+void TestGameCommandBuffer() {
+    MockBackend backend;
+    nn::gfx::SetDefaultCommandBackend(&backend);
+    u32 nvnCommandBuffer = 0;
+    nn::gfx::CommandBuffer cmd;
+    cmd.SetNativeCommandBuffer(&nvnCommandBuffer);
+
+    nn::gfx::RasterizerState raster;
+    cmd.SetRasterizerStateOfGame(&raster);
+    NN_TEST_CHECK(backend.depthClamp && backend.rasterDiscard && !backend.conservativeRaster);
+    NN_TEST_CHECK(backend.sampleMaskCalls == 0);
+
+    u32 program = 0;
+    nn::gfx::Shader shader;
+    shader.SetProgram(&program, 0x13u, true);
+    cmd.SetShaderOfGame(&shader, 0x1ffu);   // nvn_stage_bits_from_g3d: every stage
+    NN_TEST_CHECK(backend.boundProgram == &program && backend.boundStageBits == 0x1ffu);
+    cmd.SetShaderOfGame(nullptr, nn::gfx::ShaderStageBit_Pixel | (1u << 1) | (1u << 7));
+    NN_TEST_CHECK(backend.boundProgram == nullptr && backend.boundStageBits == ((1u << 1) | (1u << 3) | (1u << 6)));
+
+    const nn::gfx::GpuAddress address(0x2000u, 7u);
+    cmd.BeginQuery(nn::gfx::QueryTarget::SamplesPassed);
+    NN_TEST_CHECK(backend.counterResets == 1 && backend.lastCounterType == 1u && backend.lastCmd == &nvnCommandBuffer);
+    cmd.BeginQuery(nn::gfx::QueryTarget::PixelShaderInvocations);
+    NN_TEST_CHECK(backend.counterResets == 2 && backend.lastCounterType == 8u);
+    cmd.BeginQuery(nn::gfx::QueryTarget::ComputeShaderInvocations);   // NVN has no such counter: nothing
+    NN_TEST_CHECK(backend.counterResets == 2);
+    cmd.EndQuery(address, nn::gfx::QueryTarget::GeometryShaderPrimitives);
+    NN_TEST_CHECK(backend.counterReports == 1 && backend.lastCounterType == 10u && backend.lastCounterAddress == 0x2000u);
+    cmd.EndQuery(address, nn::gfx::QueryTarget::ComputeShaderInvocations);
+    NN_TEST_CHECK(backend.counterReports == 1);
+    cmd.WriteTimestamp(nn::gfx::GpuAddress(0x3010u));
+    NN_TEST_CHECK(backend.counterReports == 2 && backend.lastCounterType == 0u && backend.lastCounterAddress == 0x3010u);
+
+    nn::gfx::SetDefaultCommandBackend(nullptr);
+}
+
 void TestResourceBackendAndQueue() {
     MockResourceBackend res;
     nn::gfx::SetResourceBackend(&res);
@@ -373,6 +429,7 @@ void TestResTextureFileRelocation() {
 int main() {
     TestEnumConversions();
     TestCommandBuffer();
+    TestGameCommandBuffer();
     TestResourceBackendAndQueue();
     TestResTextureFileRelocation();
     return nn::test::g_Failures == 0 ? 0 : 1;

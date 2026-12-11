@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/gfx/gfx_Shader.h"
@@ -283,6 +284,20 @@ public:
     void BindChannelMasks(u32 colorMask);
     void BindDepthStencilDesc(const DepthStencilDesc& desc);
     void BindPolygonDesc(const PolygonDesc& desc);
+
+    // The game's nn::gfx on a command buffer of its own, which holds no backend of libs' (+0x10): each call goes
+    // through the default backend to the NVN command buffer at +0xd0, as Wrap does
+    /// The rasterizer state: polygon, offset clamp, multisample, the sample mask when enabled, depth clamp, rasterizer
+    /// discard and conservative raster (gfx_bind_polygon_state)
+    GUEST_REPLACE(gfx_bind_polygon_state) void SetRasterizerStateOfGame(const RasterizerState* pRasterizerState) const;
+    /// The shader's program for the stages (gfx_bind_program)
+    GUEST_REPLACE(gfx_bind_program) void SetShaderOfGame(const Shader* pShader, u32 stageBits) const;
+    /// Resets the target's counter; none for compute invocations, which NVN does not count (gfx_query_begin)
+    GUEST_REPLACE(gfx_query_begin) void BeginQuery(QueryTarget target) const;
+    /// Reports the target's counter to the address; none for compute invocations (gfx_query_end)
+    GUEST_REPLACE(gfx_query_end) void EndQuery(const GpuAddress& address, QueryTarget target) const;
+    /// Reports the time stamp counter to the address (gfx_write_timestamp)
+    GUEST_REPLACE(gfx_write_timestamp) void WriteTimestamp(const GpuAddress& address) const;
 
     void SetBackend(CommandBufferBackend* pBackend) { m_pBackend = pBackend; }
     CommandBufferBackend* GetBackend() const { return m_pBackend; }

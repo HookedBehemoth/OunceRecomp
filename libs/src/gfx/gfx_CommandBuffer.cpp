@@ -538,4 +538,28 @@ void CommandBuffer::BindPolygonDesc(const PolygonDesc& desc) {
     m_pBackend->BindPolygonDesc(m_pNativeCommandBuffer, desc);
 }
 
+void CommandBuffer::SetRasterizerStateOfGame(const RasterizerState* pRasterizerState) const {
+    Wrap(*this).SetRasterizerState(pRasterizerState);
+}
+
+void CommandBuffer::SetShaderOfGame(const Shader* pShader, u32 stageBits) const {
+    Wrap(*this).SetShader(pShader, stageBits);
+}
+
+void CommandBuffer::BeginQuery(QueryTarget target) const {
+    CounterType type;
+    if (!ToNvnCounterType(target, &type)) return;
+    Wrap(*this).ResetCounter(static_cast<u32>(type));
+}
+
+void CommandBuffer::EndQuery(const GpuAddress& address, QueryTarget target) const {
+    CounterType type;
+    if (!ToNvnCounterType(target, &type)) return;
+    Wrap(*this).ReportCounter(static_cast<u32>(type), address.GetValue());
+}
+
+void CommandBuffer::WriteTimestamp(const GpuAddress& address) const {
+    Wrap(*this).ReportCounter(static_cast<u32>(CounterType::Timestamp), address.GetValue());
+}
+
 }  // namespace nn::gfx
