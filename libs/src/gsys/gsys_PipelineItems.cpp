@@ -42,7 +42,7 @@ void DispatchDepthGrid(RenderPipeline& pipeline, const JobContext& ctx) {
     agl::DepthBufferDraw& depth = agl::DepthBufferDraw::Get(entry.depthBuffer);
     const bool readsTable = (ctx.flags & kJobFlag_TextureHandles) != 0;
     // A render job cannot dispatch: the list that calls it does
-    if (agl::JobWork::KeepGridDispatch(holder.pCommands, depth, !isDepthOnly, readsTable)) return;
+    if (agl::JobWork::KeepGridDispatch(holder.pCommands, depth, !isDepthOnly, readsTable)) return;   // DEVIATION(job-work-kept)
     depth.DispatchNearest(holder, !isDepthOnly, readsTable);
 }
 

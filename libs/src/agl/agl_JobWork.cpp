@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "agl/agl_DepthBufferDraw.h"
+#include "engine/engine_Deviation.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace agl::JobWork {
@@ -39,9 +40,11 @@ thread_local CurrentJob t_Job;
 std::mutex s_Mutex;
 std::unordered_map<const void*, Work> s_Works;   // by owner; an entry lives until the owner's jobs are called
 
+// DEVIATION(job-work-kept): the game records each on the job's own command buffer
 template <typename F>
 bool Keep(const void* pCommands, F&& add) {
     if (t_Job.pOwner == nullptr || t_Job.pCommands != pCommands) return false;
+    OUNCE_DEVIATION(job-work-kept);
     if (t_Job.isDropped) return true;
     const std::lock_guard lock(s_Mutex);
     add(s_Works[t_Job.pOwner]);
@@ -64,15 +67,15 @@ DropScope::DropScope() { t_Job.isDropped = true; }
 
 DropScope::~DropScope() { t_Job.isDropped = false; }
 
-bool KeepWait(const void* pCommands, void* pEvent, u32 mode, u32 value) {
+bool KeepWait(const void* pCommands, void* pEvent, u32 mode, u32 value) {   // DEVIATION(job-work-kept)
     return Keep(pCommands, [&](Work& work) { work.waits.push_back({pEvent, mode, value}); });
 }
 
-bool KeepBarrier(const void* pCommands, u32 bits) {
+bool KeepBarrier(const void* pCommands, u32 bits) {   // DEVIATION(job-work-kept)
     return Keep(pCommands, [&](Work& work) { work.barrierBits |= bits; });
 }
 
-bool KeepGridDispatch(const void* pCommands, DepthBufferDraw& depth, bool isZPrePass, bool readsTable) {
+bool KeepGridDispatch(const void* pCommands, DepthBufferDraw& depth, bool isZPrePass, bool readsTable) {   // DEVIATION(job-work-kept)
     return Keep(pCommands, [&](Work& work) { work.dispatches.push_back({&depth, isZPrePass, readsTable}); });
 }
 

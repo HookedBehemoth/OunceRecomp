@@ -227,7 +227,7 @@ public:
         const agl::ShaderStorageBlock& block = m_Meshes.leaf.GetCurrentBlock();
         if (block.IsGpuWritten()) {
             const s32 bits = agl::ShaderStorageBlock::GetBarrierBits({0, agl::ShaderStorageBlock::BarrierFlag_Indirect});
-            if (agl::JobWork::KeepBarrier(m_Holder.pCommands, static_cast<u32>(bits))) return;
+            if (agl::JobWork::KeepBarrier(m_Holder.pCommands, static_cast<u32>(bits))) return;   // DEVIATION(job-work-kept)
         }
         agl::record::FlushForRead(m_Holder, block);
     }
