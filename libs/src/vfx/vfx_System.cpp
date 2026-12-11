@@ -606,6 +606,7 @@ bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetH
 
     if (info.maxEmitterSetCount > 0) {
         const s32 bitWordCount = (info.maxEmitterSetCount + 63) / 64;
+        m_SetBitWordCount = bitWordCount;
         m_pCopiedSetBits = AllocateZeroedWords(alloc, bitWordCount);
         if (m_pCopiedSetBits == nullptr) return false;
         std::memset(m_pCopiedSetBits, 0xff, static_cast<u64>(bitWordCount) * sizeof(u64));
@@ -802,11 +803,10 @@ void System::Swap() {
     if (m_Context.pGpuHeap2 != nullptr) m_Context.pGpuHeap2->Swap();
     m_DeferredRefQueue.Swap();
 
-    if (m_MaskEntryCount > 0) {
-        const u64 byteCount = static_cast<u64>(m_MaskEntryCount) * sizeof(u64);
-        if (m_pCopiedSetBits != nullptr) std::memset(m_pCopiedSetBits, 0xff, byteCount);
-        if (m_pCalcedSetBits != nullptr) std::memset(m_pCalcedSetBits, 0, byteCount);
-    }
+    // Every set's bits: the pool's words (+0x18), not the cores'
+    const u64 byteCount = static_cast<u64>(m_SetBitWordCount) * sizeof(u64);
+    if (m_pCopiedSetBits != nullptr) std::memset(m_pCopiedSetBits, 0xff, byteCount);
+    if (m_pCalcedSetBits != nullptr) std::memset(m_pCalcedSetBits, 0, byteCount);
 
     EmitterSetDestroyInfo destroyInfo{};
     destroyInfo.pContext = &m_Context;
@@ -946,6 +946,7 @@ EmitterSetHandle System::CreateEmitterSet(s32 resourceId, s32 emitterSetId, s32 
         if (!m_EmitterSetPool.pSets[candidate].IsAlive()) {
             pSet = &m_EmitterSetPool.pSets[candidate];
             setSlot = candidate;
+            pSet->SetIndex(candidate);   // (the pool's take, f_812bae00: its slot is its bit in the copied and calced bits)
             break;
         }
     }

@@ -2047,7 +2047,8 @@ private:
     u8 m_Reserved0000[8] = {};
     u64* m_pCopiedSetBits = nullptr;    // +0x08: one bit per set: the GPU copied its data since its last frame (?)
     u64* m_pCalcedSetBits = nullptr;
-    u8 m_Reserved0018[8] = {};
+    s32 m_SetBitWordCount = 0;          // +0x18: the two bit fields' words (a bit for each set of the pool)
+    u8 m_Reserved001c[4] = {};
     GroupEsets* m_pGroupEsets = nullptr;
     s32 m_GroupCount = 0;
     u8 m_Reserved002c[0x38 - 0x2c] = {};
@@ -2361,6 +2362,7 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(Emitter, m_CopyDirtyBegin) == 0x110);
     static_assert(NN_OFFSETOF(Emitter, m_CopyRenderers) == 0x578);
     static_assert(NN_OFFSETOF(System, m_pCalcedSetBits) == 0x10);
+    static_assert(NN_OFFSETOF(System, m_SetBitWordCount) == 0x18);
     static_assert(NN_OFFSETOF(System, m_GpuInfo) == 0x4f0);
     static_assert(NN_OFFSETOF(System, m_CurlNoiseStorageSize) == 0x8a0);
     static_assert(NN_OFFSETOF(System, m_pCorePoolMemories) == 0x730);
