@@ -19,6 +19,10 @@ uint64_t hos_ticks(void);
 int64_t hos_now_ns(void);
 /* [p, p + n) is mapped host memory (runtime/hos_mem.c) */
 int hos_mapped_range(const void *p, size_t n);
+/* (runtime/hos_mem.c) the host ranges the guest's memory is mapped at, as base and size pairs: the static image, the
+   heap, the address space regions, the system region (debug.dlist's frame header: an address in a uniform block is
+   compared by its offset there, which does not change from run to run) */
+void hos_memory_regions(uint64_t out[8]);
 /* (runtime/nvn_native.c) the guest's call of nvnTextureInitialize on this thread, for the texture the back end is told of
    now: its return address and its caller's (0 for a texture told of later) */
 void nvn_texture_site(uint64_t out[2]);

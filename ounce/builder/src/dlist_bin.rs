@@ -337,6 +337,10 @@ pub fn read(b: &[u8]) -> Result<Text, String> {
                     return Err(format!("frame file version {} (ounce reads {VERSION}): rebuild ounce or capture again", r.u32(0)));
                 }
                 o.line(&format!("dlist 1 present {}", r.u64(8)));
+                // (the guest memory's host ranges, base+size: the static image, the heap, the regions, the system's)
+                if p.len() >= 80 {
+                    o.line(&format!("mem {}", (0..4).map(|i| format!("{:x}+{:x}", r.u64(16 + 16 * i), r.u64(24 + 16 * i))).collect::<Vec<_>>().join(" ")));
+                }
             }
             DLF_BLOB => {}
             DLF_SUB => {

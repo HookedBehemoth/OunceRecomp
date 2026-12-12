@@ -256,7 +256,7 @@ std::vector<Frame> frames_open;
 // frame, the uniform blocks' bytes, each submission's lists with their records as captured, then the tables. ounce
 // (ounce/builder/src/dlist_bin.rs) reads it and mirrors these kinds and the packets' layouts (asserted below).
 enum : uint32_t {
-    DLF_FRAME = 96,   // {u32 version, pad; u64 present}
+    DLF_FRAME = 96,   // {u32 version, pad; u64 present; u64 base, size[4]: hos_memory_regions}
     DLF_SUB,          // {u64 queue}: a submission; its lists follow
     DLF_LIST,         // {u32 serial, kind, load_kind, captured; u64 lr, pass_key}: a list, its records, DL_END
     DLF_SKIP,         // why the renderer did not run the record (or list, packet) before it: text
@@ -499,7 +499,8 @@ void write_frame(Frame f) {
     std::snprintf(path, sizeof path, "dlist/%llu.bin", (unsigned long long)f.present);
     Writer w;
     w.frame = &f;
-    const uint32_t hd[4] = {kFileVersion, 0, (uint32_t)f.present, (uint32_t)(f.present >> 32)};
+    uint64_t hd[10] = {kFileVersion, f.present};
+    hos_memory_regions(&hd[2]);
     w.put(DLF_FRAME, hd, sizeof hd);
     for (size_t i = 0; i < f.blobs.size(); i++) {
         const uint64_t ix = i;

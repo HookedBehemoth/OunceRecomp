@@ -114,6 +114,8 @@ struct Node {
 pub struct Frame {
     pub path: PathBuf,
     present: u64,
+    /// The guest memory's host ranges in the run (the file's `mem` line: base and size each)
+    mem: Vec<(u64, u64)>,
     issuers: HashMap<u32, Issuer>,
     objs: HashMap<u64, String>,
     texs: HashMap<u32, String>,
@@ -147,6 +149,7 @@ impl Frame {
         let mut f = Frame {
             path: path.to_path_buf(),
             present: 0,
+            mem: Vec::new(),
             issuers: HashMap::new(),
             objs: HashMap::new(),
             texs: HashMap::new(),
@@ -161,6 +164,10 @@ impl Frame {
             let (op, rest) = l.split_once(' ').unwrap_or((l, ""));
             match op {
                 "dlist" => f.present = rest.rsplit(' ').next().and_then(|p| p.parse().ok()).unwrap_or(0),
+                "mem" => {
+                    let range = |t: &str| t.split_once('+').and_then(|(b, s)| Some((u64::from_str_radix(b, 16).ok()?, u64::from_str_radix(s, 16).ok()?)));
+                    f.mem = rest.split(' ').filter_map(range).collect();
+                }
                 "i" => {
                     let w: Vec<&str> = rest.splitn(5, ' ').collect();
                     if w.len() >= 4 {
@@ -1372,7 +1379,7 @@ fn compare(fa: &Frame, aa: &Action, fb: &Frame, ab: &Action, ignore: &[String]) 
             let site = WordSite { key: k, size, issuer: aa.issuer.map(|i| fa.issuer_text(i)).unwrap_or_default() };
             let left: Vec<Word> = word_pairs(&x.0[x.1.clone()], &y.0[y.1.clone()], x.2)
                 .into_iter()
-                .filter(|w| match renamed.iter().find(|r| r.1 == w.off && r.4.is_ok()).map(|r| r.0).or_else(|| rule_of(&site, w, presents)) {
+                .filter(|w| match renamed.iter().find(|r| r.1 == w.off && r.4.is_ok()).map(|r| r.0).or_else(|| rule_of(&site, w, presents)).or_else(|| address_rule(fa, &x.0, fb, &y.0, w.off)) {
                     Some(r) => {
                         EXPLAINED.with(|e| *e.borrow_mut().entry(r).or_default() += 1);
                         false
@@ -1419,11 +1426,18 @@ fn word_pairs(a: &[u8], b: &[u8], base: usize) -> Vec<Word> {
 
 /// The ignore rules (docs/dlist.md, "Ignore rules"): why a word may differ between two frames of one frozen world
 /// that the game draws alike. Each is named; the diff counts the words each explained.
-pub const RULES: &[(&str, &str)] = &[(
-    "presents",
-    "an integer word (below 2^24) larger in B by exactly the presents between the two frames: a frame counter, which the \
-     game advances each frame whatever the world's step (gsys' view and scene frame numbers, the foliage's frame count)",
-)];
+pub const RULES: &[(&str, &str)] = &[
+    (
+        "presents",
+        "an integer word (below 2^24) larger in B by exactly the presents between the two frames: a frame counter, which the \
+         game advances each frame whatever the world's step (gsys' view and scene frame numbers, the foliage's frame count)",
+    ),
+    (
+        "address",
+        "an 8-byte word that holds, in both frames, an address in one range of the guest memory's host mapping at one \
+         offset in it (the frame file's mem line): the system maps the ranges elsewhere each run",
+    ),
+];
 
 /// The renaming rules (docs/dlist.md, "Ignore rules"): a word that only numbers things in the order they were made,
 /// compared up to one renaming of its values over the whole frame (a bijection between A's values and B's): the uniform
@@ -1481,6 +1495,19 @@ fn rule_of(site: &WordSite, w: &Word, presents: i64) -> Option<&'static str> {
         return Some("presents");
     }
     None
+}
+
+/// Rule `address` for the word at off: the 8-byte word holding it is, in A and in B, an address in the same range of
+/// the guest memory's host mapping at the same offset there (the system maps the ranges elsewhere each run)
+fn address_rule(fa: &Frame, a: &[u8], fb: &Frame, b: &[u8], off: usize) -> Option<&'static str> {
+    if !RULES_ON.with(|r| r.get()) {
+        return None;
+    }
+    let at = off & !7;
+    let word = |s: &[u8]| s.get(at..at + 8).map(|w| u64::from_le_bytes(w.try_into().unwrap()));
+    let (va, vb) = (word(a)?, word(b)?);
+    let place = |mem: &[(u64, u64)], v: u64| mem.iter().position(|&(base, size)| size != 0 && v >= base && v - base < size).map(|i| (i, v - mem[i].0));
+    (place(&fa.mem, va)? == place(&fb.mem, vb)?).then_some("address")
 }
 
 /// The words as runs of floats: " @0x40: 1,0.5>1,0.75; @0x80: ..." (at most `max` runs, each up to 4 words shown)

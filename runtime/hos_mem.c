@@ -88,6 +88,12 @@ void hos_mem_discard(uint64_t addr, uint64_t size) {
     os_cpu_mapping_discard(GP(addr), (size_t)size);
 }
 
+void hos_memory_regions(uint64_t out[8]) {
+    const os_cpu_mapping *maps[] = {&heap_map, &vamm_map, &sys_map};
+    out[0] = (uint64_t)(uintptr_t)hos_image_mem, out[1] = hos_program_size;
+    for (int i = 0; i < 3; i++) out[2 + 2 * i] = (uint64_t)(uintptr_t)maps[i]->data, out[3 + 2 * i] = (uint64_t)maps[i]->size;
+}
+
 int hos_mapped_range(const void *p, size_t n) {
     if (!p) return 0;
     const uintptr_t a = (uintptr_t)p;
