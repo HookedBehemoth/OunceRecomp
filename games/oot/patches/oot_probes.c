@@ -113,18 +113,63 @@ uint32_t oot_display_refresh(uint64_t config) { return scene_mode(config, 0x100)
 
 /* ---- frame seconds, movie frames */
 
-/* after fdiv: the quotient, or base * the frame's seconds while the host gives them */
-PATCH_AT(0x83b6eaf8, word(0x1e201820), after, s0, hos_oot_frame_step, as(s1, base), as(s0, quotient)) {   /* fdiv s0, s1, s0 */
+/* The world frozen (test-only: the scenario's freeze and unfreeze, oot_scenario.c; DEVIATION(world-freeze)): both
+   steps 0, so game logic runs each frame but advances nothing, and the actors still hand their models to the walk lists
+   (actor_model_calc), which skipping their update would empty. Taken at the global step, the frame's first divide, so
+   that a frame's two steps agree whenever the scenario asks (it asks in Link's update, mid-frame) */
+volatile int hos_oot_freeze_asked;
+static int frozen;
+
+/* the quotient, or base * the frame's seconds while the host gives them; 0 while frozen */
+static float frame_step(float base, float quotient) {
+    if (frozen) return 0.0f;
     const uint32_t s = hos_frame_seconds_bits;
     float secs;
     memcpy(&secs, &s, 4);
     return s ? base * secs : quotient;
 }
 
+/* after fdiv: the global step */
+PATCH_AT(0x83b6eaf8, word(0x1e201820), after, s0, hos_oot_frame_step, as(s1, base), as(s0, quotient)) {   /* fdiv s0, s1, s0 */
+    frozen = hos_oot_freeze_asked;
+    return frame_step(base, quotient);
+}
+
+/* While frozen, the other clocks that do not take the two steps: the gsys system task's frame step (+0xa68: the model
+   scene's step, the wind, fog and caustics clocks of the environment, dynres_a), the WorldMgr's update (wm_mgr_update:
+   the time of day, the palette blend, and the wind's speed and direction, which f_803e9130 moves towards their targets
+   by a share an update, not a share of the step), and the game cameras' views as they hand them over (camera_view_loop:
+   the camera eases towards Link by a share a frame, and the eye still moved 0.017 in the 1700 frames after a freeze) */
+PATCH_AT(0x80528c34, word(0xbd400420), after, s0, hos_oot_freeze_task_step, as(s0, step)) {   /* ldr s0, [x1, #4] */
+    return frozen ? 0.0f : step;
+}
+PATCH_FUNC(0x803ec480, word(0xd503237f), body(0x5f5c50eef44f424a), aapcs, none, hos_oot_freeze_wm_update, orig, as(x0, wm), as(x1, frame)) {
+    if (!frozen) guest_orig(orig, wm, frame);
+}
+enum { FROZEN_VIEWS = 8, VIEW_FROM = 0x10, VIEW_TO = 0x90 };
+static struct { uint64_t view; uint8_t bytes[VIEW_TO - VIEW_FROM]; } frozen_views[FROZEN_VIEWS];
+static os_mutex frozen_views_lock = OS_MUTEX_INIT;
+/* at the view's hand-over (its matrix, eye, target and up written): while frozen, the view as it was handed over first */
+PATCH_AT(0x804e506c, word(0xb4005868), before, none, hos_oot_freeze_view, as(x20, view)) {   /* cbz x8, ... */
+    static int was;
+    os_mutex_lock(&frozen_views_lock);
+    if (frozen != was) memset(frozen_views, 0, sizeof frozen_views), was = frozen;
+    if (frozen) {
+        int i = 0;
+        while (i < FROZEN_VIEWS && frozen_views[i].view && frozen_views[i].view != view) i++;
+        if (i < FROZEN_VIEWS) {
+            uint8_t *v = (uint8_t *)GP(view + VIEW_FROM);
+            if (frozen_views[i].view) memcpy(v, frozen_views[i].bytes, sizeof frozen_views[i].bytes);
+            else frozen_views[i].view = view, memcpy(frozen_views[i].bytes, v, sizeof frozen_views[i].bytes);
+        }
+    }
+    os_mutex_unlock(&frozen_views_lock);
+}
+
 /* f_80706be0's divide, which also tells the host its x19 (the module with the game clock) */
 PATCH_AT(0x80706cc4, word(0x1e201828), after, s8, hos_oot_frame_step_probe, as(s1, base), as(s8, quotient), as(x19, module)) {   /* fdiv s8, s1, s0 */
     hos_step_probe = module;
-    return hos_oot_frame_step(base, quotient);
+    return frame_step(base, quotient);
 }
 
 /* f_83b7c710: the movie player's count after its add of one: that one is the frames' time instead */

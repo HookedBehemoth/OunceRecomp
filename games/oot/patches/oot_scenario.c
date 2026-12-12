@@ -22,6 +22,9 @@
                                   NextBanc, NextStartPos, BootEventName Dm_SY_BancChangeArrive and IsCheckAir false
                                   (docs/parked-patches.md "teleport and age"). Refused while a map loads or an event plays;
                                   answered once the request is made (wait_until in_play waits for the new map)
+     freeze, unfreeze             (test-only) the world's two steps 0 from the next frame on, or the game's again: game
+                                  logic runs but advances nothing, rendering goes on (oot_probes.c frame_step;
+                                  deviations.tsv world-freeze)
 
    Each answers through hos_scenario_answer; a command it does not know is answered as an error.
 
@@ -226,6 +229,14 @@ static int warp(uint64_t actor, uint64_t sp, const char *args) {
     return 1;
 }
 
+/* freeze, unfreeze: the world's steps 0 from the next frame on, or the game's again (oot_probes.c frame_step) */
+static int freeze(int on) {
+    extern volatile int hos_oot_freeze_asked;
+    hos_oot_freeze_asked = on;
+    hos_scenario_answer(1, "%s: from the next frame on", on ? "freeze" : "unfreeze");
+    return 1;
+}
+
 /* (oot_probes.c) each update of Link while a scenario runs: a command the scenario passed on, run here */
 void oot_scenario_player(uint64_t actor, uint64_t sp, int in_play) {
     if (in_play) start_hour();
@@ -242,6 +253,7 @@ void oot_scenario_player(uint64_t actor, uint64_t sp, int in_play) {
     else if (!strcmp(word, "equip")) ok = equip(args);
     else if (!strcmp(word, "warp")) ok = warp(actor, sp, args);
     else if (!strcmp(word, "effect")) ok = effect(actor, args);
+    else if (!strcmp(word, "freeze") || !strcmp(word, "unfreeze")) ok = freeze(word[0] == 'f');
     if (ok < 0) hos_scenario_answer(0, "what is %s? (games/oot/patches/oot_scenario.c lists OoT's commands)", word);
     else if (!ok) hos_scenario_answer(0, "%s: wrong arguments (games/oot/patches/oot_scenario.c)", word);
 }

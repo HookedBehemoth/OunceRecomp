@@ -20,13 +20,14 @@ use super::{re, read_lossy, read_utf8, rel, splitlines, walk, SUFFIXES};
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
-const KINDS: [(&str, &str); 6] = [
+const KINDS: [(&str, &str); 7] = [
     ("stand-in", "libs does something simpler, or nothing, where the game does more"),
     ("own-layout", "libs keeps its own data or places where the game has others"),
     ("policy", "a difference chosen on purpose (the result only has to be equivalent)"),
     ("unported-path", "libs stops the game (engine::Fatal) on a path of the game's it does not have"),
     ("weak-default", "a weak body that runs only when the integration defines no strong one"),
     ("platform", "the host does what the console needs done another way"),
+    ("test-only", "a switch for checks and captures, off unless a test or a run asks for it"),
 ];
 const REGISTRY: &str = "games/oot/deviations.tsv";
 const STUBS: &str = "libs/tools/stub_bodies.txt";

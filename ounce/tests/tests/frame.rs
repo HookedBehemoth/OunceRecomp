@@ -202,8 +202,16 @@ fn frame_rate_cap_step() {
         let line = &oot[s..s + find(&oot[s..], "\n")];
         if line.trim_end().ends_with('}') { line.to_string() } else { block_top(&oot, m).to_string() }
     };
-    let hooks = ["PATCH_AT(0x83b6eaf8, word(0x1e201820), after, s0, hos_oot_frame_step,",
-                 "PATCH_AT(0x80706cc4, word(0x1e201828), after, s8, hos_oot_frame_step_probe,"]
+    // (the freeze's flag and the step both hooks share, then the hooks)
+    let line_of = |m: &str| {
+        let s = find(&oot, m);
+        oot[s..s + find(&oot[s..], "\n")].to_string()
+    };
+    let shared = [line_of("volatile int hos_oot_freeze_asked;"), line_of("static int frozen;"),
+                  block_top(&oot, "static float frame_step(").to_string()]
+        .join("\n");
+    let hooks = shared + "\n" + &["PATCH_AT(0x83b6eaf8, word(0x1e201820), after, s0, hos_oot_frame_step,",
+                                  "PATCH_AT(0x80706cc4, word(0x1e201828), after, s8, hos_oot_frame_step_probe,"]
         .map(definition)
         .join("\n");
     let vi = read("runtime/nn_vi.c");

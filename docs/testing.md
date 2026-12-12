@@ -162,6 +162,7 @@ goes to the game, which takes it while it updates Link (`games/oot/patches/oot_s
 | `equip <slot> <item>` | Puts the item on an equipment slot, e.g. `equip Weapon Weapon_Sword_Kokiri`. It does not check that the save owns it |
 | `warp <map> [<start>]` | Changes the map as an entrance does, e.g. `warp InsideTheDekuTree Entrance` (the start is a StartPos's `Name` in the banc; without one Link can land out of bounds). Follow it with `wait_until in_play` |
 | `effect <set> [<x> <y> <z>]` | Makes an emitter set by name, at Link or at that place |
+| `freeze`, `unfreeze` | (test-only) The world stands still from the next frame on, while it is drawn: the two frame steps and the gsys system task's step are 0, the WorldMgr does not update (time of day, palette, wind) and the game cameras' views stay as they were handed over first; `unfreeze` lets it go on. For comparing frames of one run ([dlist.md](dlist.md)) |
 
 The log names each step as it starts (`scenario: line N at present P: <command>`), each assert that held, each failure
 (`scenario: FAIL line N: <why>`: an assert that did not hold, or a game command refused), and the end
