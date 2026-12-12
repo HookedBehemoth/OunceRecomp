@@ -1133,6 +1133,18 @@ struct ShapeResource {
     /// what they record measured in the render manager's immediate memory: the first time their size, later the lists
     /// recorded when they fit, else marked not recorded
     GUEST_REPLACE(shape_list_vertex_scratch_driver) void SetupVertexLists(const ShapeSetupArg& arg);
+    /// The bytes of a slot's binding cache (SetupShapeItem::RecordBindingCaches): its commands', 4-aligned (the slot's
+    /// cacheListSize), and its control memory's, 0x80-aligned (the largest of a shape's slots is cacheDataSize)
+    struct BindingCacheSize {
+        u64 commandSize;
+        u64 controlSize;
+    };
+    /// A slot's binding cache measured (none without a program, for NoVertexListSlot or with ListFlag_NoLodLists): what
+    /// RecordBindingCaches records, with stand-ins, recorded once into the render manager's immediate memory under its
+    /// lock. The scene layout's stand-in list is called in place of the vertex list, the primitive White2D bound at the
+    /// program's texture locations, the render manager's slot block at its uniform locations and its default block at
+    /// its storage locations, then each linked shape's draw and blocks
+    GUEST_REPLACE(shape_list_build_material) BindingCacheSize CalcBindingCacheSize(s32 slot) const;
     static constexpr s32 NoVertexListSlot = 10;   // a slot that records no vertex list (meaning unknown)
     static constexpr u8 ListFlag_NoLodLists = 1u << 0;   // no LOD draw is recorded ahead
     /// What a slot's vertex list holds: its vertex input and buffers, its blocks

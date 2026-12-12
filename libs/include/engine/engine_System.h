@@ -32,7 +32,7 @@ namespace LoadListKind {
 constexpr u32 VertexList = 1;          // a shape slot's vertex list (ShapeResource::BuildVertexLists)
 constexpr u32 DrawList = 2;            // a shape LOD's draw (ShapeResource::BuildDrawLists)
 constexpr u32 InstanceList = 3;        // a per-instance shape list (shape_list_build_instance)
-constexpr u32 MaterialList = 4;        // a material list (shape_list_build_material)
+constexpr u32 BindingCacheMeasure = 4; // a slot's binding cache measured (ShapeResource::CalcBindingCacheSize)
 constexpr u32 VertexListMeasure = 5;   // a vertex list measured (agl::lyr::CommandList::BeginInMemory)
 constexpr u32 DrawListMeasure = 6;     // a LOD's draw measured (ShapeResource::CalcDrawListSize)
 }  // namespace LoadListKind

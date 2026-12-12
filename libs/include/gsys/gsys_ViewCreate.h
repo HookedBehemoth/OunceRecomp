@@ -35,7 +35,10 @@ struct SceneViewLayout {
     agl::UniformBlock viewBlock;             // +0x008: a layout without memory
     u8 reserved090[0x10] = {};
     const InstanceUniformLayout* const* ppInstanceLayout = nullptr;   // +0x0a0: (the game loads it twice)
-    u8 reserved0a8[0x380 - 0xa8] = {};
+    u8 reserved0a8[0x168 - 0xa8] = {};
+    u64 unk168 = 0;                          // +0x168: a command handle, which a binding cache's measure calls in place
+                                             // of the vertex list (ShapeResource::CalcBindingCacheSize)
+    u8 reserved170[0x380 - 0x170] = {};
     sead::Buffer<s32> textureIds{};          // +0x380: a texture handle each
     s32 unk390 = 0;                          // two words each
     u8 reserved394[0xc] = {};
@@ -43,6 +46,7 @@ struct SceneViewLayout {
 };
 static_assert(NN_OFFSETOF(SceneViewLayout, viewBlock) == 0x08);
 static_assert(NN_OFFSETOF(SceneViewLayout, ppInstanceLayout) == 0xa0);
+static_assert(NN_OFFSETOF(SceneViewLayout, unk168) == 0x168);
 static_assert(NN_OFFSETOF(SceneViewLayout, textureIds) == 0x380);
 static_assert(NN_OFFSETOF(SceneViewLayout, unk3a0) == 0x3a0);
 

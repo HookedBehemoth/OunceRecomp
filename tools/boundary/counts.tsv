@@ -52,13 +52,13 @@ is_engine_object	agl	2
 is_engine_object	engine	1
 is_engine_object	gsys	4
 patch_at	patches	176
-patch_at_site	patches	25
+patch_at_site	patches	24
 patch_func	patches	24
 replace	agl	213
 replace	engine	105
 replace	game	5
 replace	gfx	38
-replace	gsys	140
+replace	gsys	141
 replace	hrhost	4
 replace	sead	9
 replace	tera	8

@@ -100,6 +100,12 @@ with the control memory behind the entries (each entry's copies of `cacheDataSiz
 moving on by `cacheCount` x `cacheDataSize` per slot recorded). It holds the slot's vertex list's call and
 `BindItemResources` of view 0 (the uncached path's binds without the vertex input's fallback or the system textures).
 The cache takes the handle and `Flag_HasCommands` | `Flag_Valid` when the list has commands, else it is zeroed.
+A slot's `cacheListSize` and the shape's `cacheDataSize` come from `ShapeResource::CalcBindingCacheSize`
+(`shape_list_build_material`, from `shape_material_list_driver`): the same binds measured once with stand-ins in the
+render manager's immediate memory, as `CalcDrawListSize` measures. The scene layout's `unk168` list is called in
+place of the vertex list, the primitive White2D is bound at every texture location, the render manager's slot block at
+every uniform location and its default block at the storage locations, so a cache's size depends on the program's
+locations only. It returns two sizes, x0 and x1 (a `GUEST_REPLACE`'s 16-byte result).
 
 **Skeletal auto-play.** A unit's own animation (`StepModelAnim`) starts at a random frame when its file flag says so. No
 game code touches it after that.
@@ -115,7 +121,6 @@ game code touches it after that.
 | `f_815001c0` | bones to world matrices, with the calculator bone |
 | `model_component_models_build` 0x82e78ec0 | an actor's models |
 | `model_prev_transform_write` 0x80021ca0, `actor_model_calc` 0x800cdbe0 | the previous world matrices; the actor's calc, game logic and GPU writes mixed (the shape, skeleton, material and instance blocks: 0.55 to 0.97 MB bound; libs' `gsys_Model*`, `g3d_*`, `game_PreActor*` are not connected) |
-| `shape_list_build_material` 0x80445020 | the material lists recorded once and called often, reached from `shape_material_list_driver`. libs has their calls and the vertex lists' and the LOD lists' makers (`SetupVertexLists`, `BuildVertexLists`, `BuildDrawLists`, `CalcDrawListSize`); if libs' recorder draws the shapes directly, the makers can go, at a cost in recording time |
 
 ## Open questions
 

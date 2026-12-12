@@ -1,9 +1,13 @@
+#include "agl/agl_BlockBind.h"
 #include "agl/agl_DrawHolder.h"
+#include "agl/agl_DrawRecord.h"
 #include "agl/agl_LayerList.h"
+#include "agl/agl_TextureSampling.h"
 #include "engine/engine_System.h"
 #include "gsys/gsys_MaterialBind.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_RenderJob.h"
+#include "gsys/gsys_ViewCreate.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_MinMax.h"
 #include "sead/sead_Heap.h"
@@ -17,6 +21,7 @@ namespace gsys {
 namespace {
 
 constexpr u64 kMaxListSize = 0x2000000;   // (agl::lyr::ListMemory::MaxCommandSize)
+constexpr s32 kWhite2D = 7;               // among the primitive textures (agl_primitive_texture)
 
 u64 AlignList(u64 cursor) { return (cursor + 3u) & ~u64{3}; }
 
@@ -205,6 +210,59 @@ void ShapeResource::SetupVertexLists(const ShapeSetupArg& arg) {
         }
     }
     vertexListCount = static_cast<u8>(ownerCount);
+}
+
+ShapeResource::BindingCacheSize ShapeResource::CalcBindingCacheSize(s32 slot) const {
+    const ShapeProgramSlot& programSlot = slots[slot];
+    const auto* pProgram = static_cast<const DrawProgram*>(programSlot.pProgramObject);
+    if (pProgram == nullptr || slot == NoVertexListSlot || (listFlags & ListFlag_NoLodLists) != 0) return {0, 0};
+    // (the stand-ins: the render manager's blocks and the primitive White2D)
+    const SceneViewLayout& layout = GetSceneViewLayout();
+    agl::RenderManager& rm = agl::GetRenderManager();
+    const agl::UniformBlock& uniformBlock = *rm.pSlotBlock;
+    const agl::UniformBlock& storageBlock = *rm.pDefaultBlock;
+    auto& white = *static_cast<agl::TextureSamplerData*>(const_cast<void*>(GetPrimitiveTexture(kWhite2D)));
+
+    agl::DrawHolder holder;
+    agl::lyr::OwnControlList list;
+    // (the render manager's immediate memory, under its lock: what the binds record there is only measured)
+    nn::os::LockMutex(&rm.immediateMutex);
+    holder.SetList(&list);
+    const agl::lyr::LayerList& immediate = rm.GetImmediateList();
+    list.SetMemory(GetImmediateMemory(immediate), immediate.commandSize, true);
+    engine::NameLoadList(engine::LoadListKind::BindingCacheMeasure);
+    list.BeginImmediate(nullptr);
+    MarkCallsLists(holder.pCommands);
+    nn::gfx::CommandBuffer(holder.pCommands).CallCommands(1, &layout.unk168);
+
+    const auto bindWhite = [&](u32 location) {
+        if (location == agl::LocationWord::kNone) return;
+        white.Refresh();
+        agl::BindTextureIds(holder, location, white.textureId, white.samplerId);
+    };
+    bindWhite(pProgram->pTextures->materialA);
+    bindWhite(pProgram->pTextures->materialB);
+    const auto& programTextures = *static_cast<const ProgramTextures*>(programSlot.pTextures);
+    for (s32 i = 0; i < programTextures.count; ++i) bindWhite(programTextures.entries[i].location);
+
+    // (the material's block, the model's set of blocks, then the shape's and the skeleton's of the copy and the copy
+    // before, in the game's order)
+    const UniformLocations& uniforms = *pProgram->pUniforms;
+    agl::record::BindBlock(uniformBlock, holder, uniforms.material, 0);
+    for (const u32 location : uniforms.set) agl::record::BindBlock(uniformBlock, holder, location, 0);
+    for (const u32 location : pProgram->pStorages->set) agl::record::BindBlock(storageBlock, holder, location, 0);
+    agl::record::BindBlock(uniformBlock, holder, uniforms.shape, 0);
+    agl::record::BindBlock(uniformBlock, holder, uniforms.skeleton, 0);
+    agl::record::BindBlock(uniformBlock, holder, uniforms.shapeBefore, 0);
+    agl::record::BindBlock(uniformBlock, holder, uniforms.skeletonBefore, 0);
+    for (const ShapeLink* pLink = pLinks; pLink != nullptr; pLink = pLink->pNext) {
+        DrawShapeLod(*this, holder, 0, 1);
+        agl::record::BindBlock(uniformBlock, holder, uniforms.shape, 0);
+        agl::record::BindBlock(uniformBlock, holder, uniforms.shapeBefore, 0);
+    }
+    list.EndRecordedCommands();
+    EndMeasure(rm);
+    return {MeasuredSize(list), (static_cast<u64>(list.controlUsed) + 0x7fu) & 0x1ffffff80ull};
 }
 
 void SetupShapeItem::RecordBindingCaches(s32 copy) {
