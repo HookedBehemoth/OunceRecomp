@@ -57,10 +57,16 @@ git merge --ff-only wt/<name>
 The generated tables do not conflict: their rows merge (a count adds both sides' changes), and `ounce regen` checks
 the result against the tree (it rewrites `boundary.tsv` as the build does, then `counts.tsv` and `ports.tsv` as
 `ounce lint --write-counts --write-ports` do). A conflict left in one is a merge without the driver (set up above):
-take either side, finish the rebase, run `ounce regen oot` and commit what it rewrote. `nvn-ownership.tsv` merges by
-address but is not regenerated (it needs coverage runs); the counts in `nvn-ownership.md`'s prose and table are
-written by hand and still conflict: take theirs (the commit being replayed) and recount with `ounce nvn oot` once
-`nvn-ownership.tsv` is current.
+take either side, finish the rebase, run `ounce regen oot` and commit what it rewrote.
+
+Agents do not recount who calls NVN, and post no status in docs: what a commit did is in its message. The coordinator
+recounts `nvn-ownership.tsv` in main after it lands a batch, and commits what it rewrote:
+
+```sh
+ounce build oot --coverage --exclusive
+ounce coverage oot --exclusive     # every test's nvn_calls.tsv
+ounce nvn oot --write              # rewrites nvn-ownership.tsv only; then ounce nvn oot prints the sections' totals
+```
 
 ## Port a game function
 
@@ -164,7 +170,7 @@ frames (`f_<address>+offset`, its label, `[replaced by a PATCH_FUNC]`); the regi
 | Compare what a port's calls leave, when the twin can't run the body | `ounce statecmp oot --label <label> --ref <commit> --test <test> --dump <root>:<size or class> [--follow D:S]` |
 | Which ports run where | `ounce build oot --coverage`; `ounce coverage oot` → `work/oot-coverage/coverage.tsv` |
 | What the GPU was asked to draw | `--set debug.dlist=<present>[+n]`; `ounce dlist show`, `find`, `diff`; `debug.dlist_view`, F9 |
-| Who still calls NVN | `ounce nvn oot [--write] [--why <label>]` (after a coverage run) |
+| Who still calls NVN | `ounce nvn oot` (each section's totals), `--section <letter>` (its functions), `--why <label>` |
 | Lint, census | `ounce lint`, `--write-counts`, `--write-ports` |
 | The generated files after a rebase | `ounce regen oot` |
 
@@ -177,7 +183,7 @@ frames (`f_<address>+offset`, its label, `[replaced by a PATCH_FUNC]`); the regi
 | run a twin, or it reports a difference | [twin.md](twin.md) |
 | compare frames or chase a draw | [dlist.md](dlist.md) |
 | need coverage beyond the `tests` column | [ports.md](ports.md) |
-| port a function that calls NVN | your section of [nvn-ownership.md](graphics/seam/nvn-ownership.md), then [gpu-memory.md](graphics/seam/gpu-memory.md) or [frame-spine.md](graphics/seam/frame-spine.md) only for the memory or frame facts it points to |
+| port a function that calls NVN | `ounce nvn oot --section <X>` (your section's functions, their callers, tests and notes; the letters are in [nvn-ownership.md](graphics/seam/nvn-ownership.md#the-sections)) and your subsystem's [libs/docs](../libs/docs/README.md) page; [gpu-memory.md](graphics/seam/gpu-memory.md) or [frame-spine.md](graphics/seam/frame-spine.md) only for the memory or frame facts they point to |
 | work on the lifter or the builder | [lifter-build.md](lifter-build.md) |
 
 ## Notes are not rules
