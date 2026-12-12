@@ -247,7 +247,11 @@ ounce statecmp oot --label agl_memory_pool_create --ref 72ad180f2^ --test kokiri
   `@<path>+<off>`, one into a region `<kind>+<off>` (image, heap, sys, vamm, region, gpu), a host function pointer
   the game holds `code <guest address>`: the two builds' addresses differ, these do not.
 - A word the two reference runs leave different (padding the game never writes, a host pointer, a time) is not a
-  difference: the report counts it as `differ in the reference itself too`.
+  difference: the report counts it as `differ in the reference itself too`. Nor are GPU addresses (NVN's, no CPU
+  pointer) that all lie the same distance from the reference's: an earlier GPU allocation's size differs, not the call.
+- The result is compared when `games/oot/boundary.tsv` gives the label one (or `--ret`), and the argument registers it
+  lists, made relative the same way, are named when they differ (`called otherwise`). `--no-run` compares the last
+  runs' dumps again, with nothing built or run.
 
 The report, `work/oot-statecmp/statecmp/<label>.txt`, has a line a call: `same`, or `different` with the first 8
 words that differ (`<object>+<off>: reference ..., this build ...`), and a summary. It exits 1 on a difference, a call
