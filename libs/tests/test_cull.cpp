@@ -75,7 +75,7 @@ void TestViewBlockCopiesAndDepthGrid() {
     agl::GPUMemBlockBase memBlocks[2];
     gsys::RenderViewCamera views[2];
     for (s32 i = 0; i < 2; ++i) {
-        memBlocks[i].SetUp(pools[i].GetCpuAddress(), &pools[i], 0x3000);
+        memBlocks[i].SetUpMapped(pools[i].GetCpuAddress(), 0x3000, &pools[i]);
         views[i].viewBlock.SetLayout(&layout);
         views[i].viewBlock.SetMemBlock(&memBlocks[i]);
         views[i].viewBlock.SetCpuAddress(pools[i].GetCpuAddress());

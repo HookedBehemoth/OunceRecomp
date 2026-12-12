@@ -801,7 +801,7 @@ address	label	how	symbol	file
 80f6bbe0	-	citation	nn::vfx::StandardHeap::Initialize	libs/include/nn/vfx/vfx_StandardHeap.h
 80f6bcb0	vfx_runtime_mgr_init	replace	hrhost::InitVfxRuntime	hrhost/game_vfx.h
 80f6c580	agl_texture_heap_create	citation+replace	agl::TextureDataMgr::InitializeHeap	libs/include/agl/agl_TextureData.h
-80f6c9d0	agl_memory_pool_create	citation	agl::GPUMemBlockBase::CreateOwnPool	libs/src/agl/agl_GPUMemBlock.cpp
+80f6c9d0	agl_memory_pool_create	citation+replace	agl::GPUMemBlockBase::CreateOwnPool	libs/include/agl/agl_GPUMemBlock.h
 80f6cbb0	gpu_mem_block_own_pool_free	citation+replace	agl::GPUMemBlockBase::FreeOwnPool	libs/include/agl/agl_GPUMemBlock.h
 80f6db80	texheap_calc_record_area_size	citation+replace	agl::CompactibleHeap::CalcRecordAreaSize	libs/include/agl/agl_CompactibleHeap.h
 80f6dcf0	texheap_compactible_create	citation+replace	agl::CompactibleHeap::Create	libs/include/agl/agl_CompactibleHeap.h

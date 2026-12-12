@@ -86,7 +86,7 @@ struct TestBlockMemory {
 
     void SetUp(agl::UniformBlock& block, u32 size) {
         pool.InitializeMapped(bytes, nn::gfx::MemoryPoolProperty_CpuCached);
-        memBlock.SetUp(bytes, &pool, Size);
+        memBlock.SetUpMapped(bytes, Size, &pool);
         block.SetLayout(&layout);
         block.SetMemBlock(&memBlock);
         block.SetMemoryPool(&pool);

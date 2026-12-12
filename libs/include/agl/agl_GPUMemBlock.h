@@ -188,6 +188,13 @@ public:
     /// The block's memory, its size and its pool (f_834bbc80): with a pool, Flag_HasPool, the pool's range flushed and the
     /// block linked at the head of the pool's heap's list
     GUEST_REPLACE(gpu_mem_block_set_up) void SetUp(void* pMemory, u64 size, detail::MemoryPool* pMemoryPool);
+    /// The fields SetUp sets for a block of a mirrored pool (MemoryPool::InitializeMapped: no NVN pool to flush, no heap)
+    void SetUpMapped(void* pMemory, u64 size, detail::MemoryPool* pMemoryPool) {
+        m_Size = size;
+        m_pMemory = pMemory;
+        m_pMemoryPool = pMemoryPool;
+        if (pMemoryPool != nullptr) m_Flags |= Flag_HasPool;
+    }
     /// The pool the block owns (Flag_OwnsPool) finalized and given back (f_80f6cbb0)
     GUEST_REPLACE(gpu_mem_block_own_pool_free) void FreeOwnPool();
     /// A pool of the block's own in place (agl_memory_pool_create): the pool it owned given back, the block cleared, and
