@@ -1,4 +1,5 @@
 #include "gsys/gsys_ModelInstance.h"
+#include "nn/util/util_Math.h"
 
 #include <cstring>
 #include <new>
@@ -76,7 +77,9 @@ void SetModelWorldMatrixFull(f32 radius, ModelInstance& inst, const f32* pCenter
     } else {
         for (s32 row = 0; row < 3; ++row) {
             const f32* pRow = &pWorld[4 * row];
-            pSphere[row] = pRow[0] * pCenter[0] + pRow[1] * pCenter[1] + pRow[2] * pCenter[2] + pRow[3];
+            // (fused as model_world_matrix_set_full's fmul / fmadd: the y product first)
+            const f32 xy = nn::util::math::fma(pRow[0], pCenter[0], pRow[1] * pCenter[1]);
+            pSphere[row] = pRow[3] + nn::util::math::fma(pRow[2], pCenter[2], xy);
         }
         const f32 xz = pScale[0] > pScale[2] ? pScale[0] : pScale[2];
         const f32 yz = pScale[1] > pScale[2] ? pScale[1] : pScale[2];
@@ -91,14 +94,16 @@ void SetModelWorldMatrixFull(f32 radius, ModelInstance& inst, const f32* pCenter
         inst.flags = static_cast<u16>(inst.flags & ~ModelInstanceFlag::kSplitOffset);
     }
 
-    // then the model's matrix
+    // then the model's matrix: each row's columns fused (fmul, fmla, fmla), then added to (0, 0, 0, translation) as
+    // the game's vector add (a -0 column becomes +0)
     for (s32 row = 0; row < 3; ++row) {
         f32* pRow = &pWorld[4 * row];
-        const f32 x = pRow[0], y = pRow[1], z = pRow[2], translation = pRow[3];
+        const f32 x = pRow[0], y = pRow[1], z = pRow[2];
+        const f32 add[4] = {0.0f, 0.0f, 0.0f, pRow[3]};
         for (s32 column = 0; column < 4; ++column) {
-            pRow[column] = x * pModelMtx[column] + y * pModelMtx[4 + column] + z * pModelMtx[8 + column];
+            const f32 xy = nn::util::math::fma(pModelMtx[4 + column], y, pModelMtx[column] * x);
+            pRow[column] = add[column] + nn::util::math::fma(pModelMtx[8 + column], z, xy);
         }
-        pRow[3] += translation;
     }
     inst.flags = static_cast<u16>(inst.flags & ~ModelInstanceFlag::kWorldPending);
 

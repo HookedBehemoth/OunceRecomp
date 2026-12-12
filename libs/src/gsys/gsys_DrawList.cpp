@@ -139,10 +139,11 @@ void UpdateSubmeshWorldBoxes(sead::CullBox* pWorldBoxes,
         const ShapeLocalBox& b = pSrc[j];
         f32 c[4] = {};
         f32 e[4] = {};
-        // The box's center through the matrix (columns m[0..3], m[4..7], m[8..11], translation m[12..15]); its
-        // extent as the absolute matrix times the half extent.
+        // The box's center through the matrix (columns m[0..3], m[4..7], m[8..11], translation m[12..15]; the first
+        // three fused as the game's fmul / fmla); its extent as the absolute matrix times the half extent (not fused).
         for (s32 i = 0; i < 4; ++i) {
-            c[i] = m[i] * b.center.x + m[4 + i] * b.center.y + m[8 + i] * b.center.z + m[12 + i];
+            const f32 t = nn::util::math::fma(m[4 + i], b.center.y, m[i] * b.center.x);
+            c[i] = nn::util::math::fma(m[8 + i], b.center.z, t) + m[12 + i];
             e[i] = nn::util::math::fabs(m[i]) * b.halfExtent.x + nn::util::math::fabs(m[4 + i]) * b.halfExtent.y +
                    nn::util::math::fabs(m[8 + i]) * b.halfExtent.z;
         }

@@ -126,7 +126,10 @@ seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
 - A shape's world sphere (`shape_sphere_world_update`, the cull's model sphere from it) fuses the center's first three
   columns (`fma(c2, z, fma(c1, y, c0 * x)) + c3`) and takes the radius's scale as the longest of the first three columns,
   each the sum of its four lanes squared in pairs, `(2 + 0) + (3 + 1)`. Plain products put the model sphere an ulp off
-  (twin of `cull_cpu_shapes` in hyrule_field).
+  (twin of `cull_cpu_shapes` in hyrule_field). The submesh world boxes (`submesh_boxes_world_update`) fuse their
+  center the same way and add the extent unfused (`|c0| hx + |c1| hy + |c2| hz`). An instance's world matrix
+  (`model_world_matrix_set_full`) fuses its sphere's rows as `t + fma(r2, cz, fma(r0, cx, r1 * cy))` (the y product
+  first) and the model's matrix as `(0, 0, 0, t) + fma(M2, z, fma(M1, y, M0 * x))` (a vector add: a -0 column is +0).
 - The workers cull models at once: the appends to a view's queues (`RenderQueue::recordCount` +0x2c), the cube faces'
   record counter and key lists, and the query blocks' push list take their places by relaxed atomic adds. Plain adds
   lose records, a model missing for a present now and then.
