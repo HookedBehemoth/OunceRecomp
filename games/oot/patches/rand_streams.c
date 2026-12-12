@@ -15,10 +15,10 @@
    +0x28; actor_baseproc_post_phys_job: the actor itself) points the cell at the actor's own stream for its length and
    back after. A stream (0x20 guest bytes: +0 the sead::Random*, +8 its four words) is made the first time its actor is
    updated, and again in the first update after the anchor (debug.dlist=@k's: the scenario's anchor or the first present
-   in play), from MurmurHash3 of the actor's address with debug.seed (0 without) as sead_random_init_tick expands a u32,
-   so what an actor draws after the anchor depends only on its own updates. The actor's address is its id: two runs of
-   one build place the actors alike as long as their loads do (the log line at the window's end gives the actors seen
-   and a sum of their addresses to compare). Draws outside an actor's update (the main thread, the module workers,
+   in play), from MurmurHash3 of the actor's id (actor_id: its placement's Hash, or its name and rank) with debug.seed
+   (0 without) as sead_random_init_tick expands a u32, so what an actor draws after the anchor depends only on its own
+   updates. The ids are the same in every run of one build, where the actors' addresses are not (the log line at the
+   window's end gives the actors seen and a hash of their ids to compare). Draws outside an actor's update (the main thread, the module workers,
    libs' own uses of hr_pRandom) stay the game's. */
 #include <stdlib.h>
 #include <string.h>
@@ -29,7 +29,7 @@
 PATCH_REDIRECT(0x84e9f788, 8, rand_stream_cell, slots(0x84c9df08), "the global sead::Random*: an actor's own generator with debug.rand=actor");
 
 enum { kStreams = 8192 };
-typedef struct { uint64_t actor, block; uint32_t epoch; } Stream;
+typedef struct { uint64_t actor, block, id, vt, slot; uint32_t epoch, placed, proc, name; } Stream;
 static Stream streams[kStreams];
 static os_mutex lock = OS_MUTEX_INIT;
 static int mode = -1;   /* (0 the game's, 1 actor) */
@@ -49,9 +49,33 @@ static int rand_mode(void) {
     return mode;
 }
 
+/* An actor's id, the same in every run of one build: its placement's Hash (the slot [actor+0x3d8], its u64 at +0x88:
+   placement_slot_seed_init 0x805cf110 reads it there). An actor made at run time has the Hash ~0 (kokiri: 39, each
+   with a slot of its own); its id is its name's hash (+0x160, murmur3_32 of the name at +0x20: the BaseProc constructor
+   f_80b17e20) and its rank among the actors of that name by proc id (+0x18: the order the manager made them in, a
+   counter at its +0x448). The proc ids themselves differ between runs (the procs of the load are made on several
+   threads: kokiri's unplaced actors 110 and 114, 173 and 131), the order of one name's actors did not. Called with
+   the lock held. */
+static uint64_t actor_id(uint64_t actor, uint32_t *placed) {
+    const uint64_t slot = G64(actor + 0x3d8);
+    const uint64_t hash = slot ? G64(slot + 0x88) : 0;
+    *placed = hash && hash != ~0ull;
+    if (*placed) return hash;
+    const uint32_t name = *(const uint32_t *)GP(actor + 0x160), proc = *(const uint32_t *)GP(actor + 0x18);
+    uint64_t id = (uint64_t)name << 32 | 0x80000000u;
+    for (int i = 0; i < kStreams; i++)
+        if (streams[i].actor && streams[i].actor != actor && !streams[i].placed && streams[i].name == name && streams[i].proc < proc) id++;
+    for (int again = 1; again;) {
+        again = 0;
+        for (int i = 0; i < kStreams; i++)
+            if (streams[i].actor && streams[i].actor != actor && streams[i].id == id) { id++; again = 1; break; }
+    }
+    return id;
+}
+
 /* the expansion sead_random_init_tick makes of a u32 (0x80fd7098..0x80fd70d4) */
-static void seed_block(uint64_t block, uint64_t actor) {
-    uint32_t v = murmur3_32((const char *)&actor, sizeof actor, seed);
+static void seed_block(uint64_t block, uint64_t id) {
+    uint32_t v = murmur3_32((const char *)&id, sizeof id, seed);
     G64(block) = block + 8;
     for (int i = 0; i < 4; i++) {
         v = (v ^ v >> 30) * 0x6c078965u + (uint32_t)(i + 1);
@@ -72,8 +96,14 @@ static uint64_t stream_of(uint64_t actor) {
             s->block = hos_sys_alloc(0x20, 16);
             made++;
         }
+        if (s->vt != G64(actor) || s->slot != G64(actor + 0x3d8)) {   /* (new, or another actor at the address) */
+            s->vt = G64(actor), s->slot = G64(actor + 0x3d8);
+            s->proc = *(uint32_t *)GP(actor + 0x18), s->name = *(uint32_t *)GP(actor + 0x160);
+            s->id = actor_id(actor, &s->placed);
+            s->epoch = 0;
+        }
         if (s->epoch != epoch) {
-            seed_block(s->block, actor);
+            seed_block(s->block, s->id);
             s->epoch = epoch;
         }
         block = s->block;
@@ -137,11 +167,15 @@ void rand_present(long long present) {
     if (present < anchor + k + n) return;
     done = 1;
     os_mutex_lock(&lock);
-    uint32_t seen = 0;
+    uint32_t seen = 0, placed = 0;
     uint64_t sum = 0;
     for (int i = 0; i < kStreams; i++)
-        if (streams[i].actor && streams[i].epoch == epoch) seen++, sum += streams[i].actor;
+        if (streams[i].actor && streams[i].epoch == epoch) seen++, placed += streams[i].placed, sum += streams[i].id * 0x9e3779b97f4a7c15ull ^ streams[i].id >> 29;
+    uint32_t dups = 0;
+    for (int i = 0; i < kStreams; i++)
+        for (int j = i + 1; streams[i].actor && streams[i].epoch == epoch && j < kStreams; j++)
+            if (streams[j].actor && streams[j].epoch == epoch && streams[j].id == streams[i].id) dups++;
     os_mutex_unlock(&lock);
-    hos_log("rand: at present %lld: %u actor streams, %u updated since the anchor, their addresses' sum %#llx", present, made, seen,
-            (unsigned long long)sum);
+    hos_log("rand: at present %lld: %u actor streams, %u updated since the anchor (%u placed), their ids' hash %#llx, %u ids twice", present,
+            made, seen, placed, (unsigned long long)sum, dups);
 }

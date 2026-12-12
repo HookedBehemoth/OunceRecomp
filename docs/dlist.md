@@ -222,9 +222,13 @@ commands needs runs that are deterministic first (the random generator, the load
 
 `debug.rand=actor` sends the global generator's draws (every access the lift places: the 346 loads of its GOT slot and
 123 of the variable, a `PATCH_REDIRECT`) through a thread-local cell an actor's update points at the actor's own
-stream. The actor's address is its id for now, and two runs place the actors differently (the sums of their addresses
-the log gives at the window's end differ), so the streams start differently in each run: a stable id (the proc's or its
-placement's) is next, then the module workers' jobs and libs' own uses of `hr_pRandom`.
+stream, seeded from the actor's id: its placement's Hash (`[actor+0x3d8]+0x88`), or for an actor made at run time (Hash
+~0) its name's hash and its rank among that name's actors by proc id. Not the address, which differs between runs, nor
+the proc id itself: the load makes procs on several threads, so the ids differ (kokiri: 110 and 114 for one actor),
+while the order of one name's actors did not. Kokiri, two runs: the same 370 ids updated after the anchor (331 placed),
+the log's hash of them equal. The counts did not move with it (`--ignore ubo,pc --loose` 45 to 57 only in one run,
+5 to 19 changed besides the blend state's 160 to 178; another pair 27 to 36 and 4 to 6): what is left there is not
+the actors' draws (below).
 
 A trial gave each of the global `sead::Random`'s 346 inlined draw sites a generator of its own (test-only): kokiri ran
 59 sites, 4 to 15732 draws in the 600 presents after the anchor, the busy ones each reached by six threads; it changed
