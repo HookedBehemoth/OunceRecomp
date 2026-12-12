@@ -217,6 +217,29 @@ A trial gave each of the global `sead::Random`'s 346 inlined draw sites a genera
 59 sites, 4 to 15732 draws in the 600 presents after the anchor, the busy ones each reached by six threads; it changed
 none of the counts, so it was not kept.
 
+### Frozen early
+
+Two runs frozen alike (the scenario's `freeze early`, [testing.md](testing.md); then `wait_until settled 60`, `wait 30`,
+`anchor`, `debug.dlist=@0+16`), kokiri, `diff --rules` (one pair; `--frames` counts a state difference at every
+command it reaches, so its "changed" is about twice this):
+
+| runs | only in A / only in B | changed |
+|---|---|---|
+| frozen at ~764 after `wait_until settled 60` | 45 / 40 | 315 (`--frames`) |
+| `freeze early 10` | 38 / 36 | 219 |
+| the same, rule `serial` | 38 / 36 | 117 |
+| `freeze early` with the clocks and the WorldMgr held until 4 frames before it | 61 / 59 | 121 |
+| the same, `debug.seed=1` | 55 / 53 | 98 |
+
+Within one such run 12 commands change from the first frame to the 16th (the drifts below). What still differs
+between the runs: the exposure (the environment block's +0x4c light intensities and +0x374..+0x38c, the 512 block's
++0x40, +0x60): EV' is set in the WorldMgr's update (scene_env_wm_apply, exposure_env_set) from the shading analyzer's
+moving averages of the GPU's light sums, so it holds what the frames before the freeze had read; a word of the shape
+block's extra rows at +0xe0 (0x193 against 0x20d: an index, I); the terrain's GridMesh 320 block (+0xc, +0x5c, +0x6c);
+128 +0x60; the fluid's 704 block; and commands of one key (DrawRuns, RunRecords, InstanceLoop::Draw) that the
+canonical order places apart because their uniform bytes differ. Without `debug.seed`, also the wind's direction (the
+environment block's +0x264, the foliage block's +0x80) and the main camera block's +0x230.
+
 ## Game code and ports in one run (debug.orig, a twin build)
 
 A frozen world (the scenario's `freeze`, [testing.md](testing.md)) draws the same frame again and again, so frames of
