@@ -36,6 +36,7 @@ mod probe;
 mod shaders;
 mod profile;
 mod progress;
+mod regen;
 mod smoke;
 mod static_llvm;
 mod statecmp;
@@ -99,6 +100,8 @@ const HELP: &str = "ounce <command> ...
                                          both built with --statecmp (the reference kept in the main checkout's
                                          work/statecmp/<commit>/), T run twice from it and once from this checkout;
                                          a line a call: same, or the words that differ; exits 1 on a difference
+  regen <game>                           the generated files (boundary.tsv, counts.tsv, ports.tsv) rewritten from the
+                                         tree, as the build and ounce lint write them; after a rebase (docs/agents.md)
   coverage <game> [--name T]... [--no-run] [--twin <report or folder>]...
                                          which ports the smoke tests run (docs/ports.md#coverage): each test (default
                                          all) from the coverage build, joined with ports.tsv and the twin runs'
@@ -183,6 +186,9 @@ const TOOL_HELP: &str = "ounce tool <command> ...
                                        shader archives' (--all: every program, the census's seed)
   shaders --precompile <game folder> [--exe <name>]
                                        the game's renderer fills the folder's shader caches from its shaders.pack
+  merge-table <base> <ours> <theirs> <path>
+                                       git's merge driver of the generated tables (regen.rs; .gitattributes'
+                                       merge=ounce-table, docs/agents.md): rows, counts or cells merged
   objeq <a.o> <b.o>                    equal as linker input: allocated sections, symbols but FILE ones, relocations
   weak-check <libs.a> <link map> <allowed.txt> [--name <what>] [--undefined <linked file> <undefined_allowed.txt>]
                                        the weak check ounce build runs after the game's link (weakcheck.rs; needs
@@ -319,6 +325,7 @@ fn main() {
         Some("test") => commands::test(&argv[1..]),
         Some("twin") => commands::twin(&argv[1..]),
         Some("statecmp") => statecmp::command(&argv[1..]),
+        Some("regen") => regen::command(&argv[1..]),
         Some("coverage") => coverage::command(&argv[1..]),
         Some("nvn") => nvn::command(&argv[1..]),
         Some("verify") => verify::command(&argv[1..]),
@@ -392,6 +399,7 @@ fn tool(argv: &[String]) {
         #[cfg(feature = "clang")]
         Some("build") => build(&argv[1..]),
         Some("weak-check") => weak_check(&argv[1..]),
+        Some("merge-table") => regen::merge_driver(&argv[1..]),
         Some("objeq") => {
             let [a, b] = &argv[1..] else { fail("objeq <a.o> <b.o>") };
             let read = |p: &String| std::fs::read(p).unwrap_or_else(|e| fail(format!("{p}: {e}")));

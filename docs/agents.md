@@ -39,12 +39,25 @@ meson setup build/zoo --native-file renderer/meson/clang.ini           # libs' u
 mkdir -p work && for d in re venv ghidra; do ln -s ../../../$d work/$d; done   # tools/re's export, Python, Ghidra
 ```
 
+Once for the repository (every worktree shares it): the generated tables (`boundary.tsv`, `ports.tsv`, `counts.tsv`,
+`nvn-ownership.tsv`) merge as rows, by each worktree's own `ounce` (`.gitattributes`, `ounce tool merge-table`):
+
+```sh
+git config merge.ounce-table.driver 'ounce/target/release/ounce tool merge-table %O %A %B %P'
+```
+
 Rebase onto the branch you work for when it moves. To land:
 
 ```sh
 git -C work/wt/<name> rebase <branch>
+ounce regen oot                    # in the worktree: the generated files as the tree gives them; commit what it rewrites
 git merge --ff-only wt/<name>
 ```
+
+The generated tables do not conflict: their rows merge (a count adds both sides' changes), and `ounce regen` checks
+the result against the tree (it rewrites `boundary.tsv` as the build does, then `counts.tsv` and `ports.tsv` as
+`ounce lint --write-counts --write-ports` do). A conflict left in one is a merge without the driver (set up above):
+take either side, finish the rebase, run `ounce regen oot` and commit what it rewrote.
 
 ## Port a game function
 
@@ -150,6 +163,7 @@ frames (`f_<address>+offset`, its label, `[replaced by a PATCH_FUNC]`); the regi
 | What the GPU was asked to draw | `--set debug.dlist=<present>[+n]`; `ounce dlist show`, `find`, `diff`; `debug.dlist_view`, F9 |
 | Who still calls NVN | `ounce nvn oot [--write] [--why <label>]` (after a coverage run) |
 | Lint, census | `ounce lint`, `--write-counts`, `--write-ports` |
+| The generated files after a rebase | `ounce regen oot` |
 
 ## Read only when
 

@@ -10,7 +10,7 @@
 //!
 //! `ounce lint [--repo <checkout>] [--write-stubs] [--write-counts] [--write-ports] [--census]`
 
-mod census;
+pub(crate) mod census;
 mod deviations;
 pub(crate) mod ports;
 mod vtables;

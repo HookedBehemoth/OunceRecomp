@@ -224,7 +224,9 @@ A patch row in a function a `GUEST_REPLACE` replaces never runs (the game's body
 wrap's original), so a diagnosis row there is dead: remove it rather than add an exception.
 
 The inventory is committed, like a lockfile. The step rewrites it only when it changes, so its diff shows each change
-to the boundary. Its `replace`, `hook` and `virtual_default` rows are also ports, and `games/oot/ports.tsv` maps
+to the boundary. Two branches' changes to it merge as rows, as do the counts' and the ports map's (`.gitattributes`,
+`ounce tool merge-table`), and `ounce regen oot` rewrites all three from the tree ([after a
+rebase](agents.md#worktrees-and-landing)). Its `replace`, `hook` and `virtual_default` rows are also ports, and `games/oot/ports.tsv` maps
 them with the f_ citations in libs' comments. `games/oot/vtable_facts.tsv` checks `vtables.txt` and the classes'
 sizes against the image ([the ports map and the vtable checks](ports.md)). The census (`ounce lint --census`) counts its rows
 (`guest_call`, `replace`, `hook`, `wrap`, `virtual`, `virtual_is`, `code`, `code_unchecked`, `virtual_unchecked`, a
