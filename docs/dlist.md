@@ -77,6 +77,7 @@ The text has one line per item. Indentation is not written: `l`/`k` open a level
 | line | meaning |
 |---|---|
 | `dlist 1 present P` | header |
+| `mem <base>+<size> ...` | the guest memory's host ranges in the run: the static image, the heap, the address regions, the system region (`hos_memory_regions`) |
 | `s <i> q<queue>` | a submission |
 | `l <serial> <kind>[/<load>] lr=<hex> [key=<hex>]` ... `e` | a command list (kinds: packet load job layer gate compute head immediate); `- not captured` when it began before the window |
 | `k <serial> <kind>/<load> lr=<hex>` ... `e` | a packet expanded into the list |
@@ -235,6 +236,7 @@ command it reaches, so its "changed" is about twice this):
 | the same, `debug.seed=1` | 55 / 53 | 98 |
 | the same, the exposure's averages read as 1 and the WorldMgr's last 4 updates reset to their targets | 70 / 68 | 31 |
 | the same, rule `rowid` and the commands placed apart compared with their like | 2 / 0 | 18 |
+| the same, rule `address`, the clocks' last 4 frames counted in frames, the WorldMgr's 4 updates given two minutes' frames (another pair: the palette's values differed again) | 3 / 0 | 128 (86 of them the palette's HumidityWetRatio and 2^-ExposureValue, env +0x374, +0x380, +0x388) |
 
 Within one such run 12 commands change from the first frame to the 16th (the drifts below). What still differs
 between the runs: the exposure (the environment block's +0x4c light intensities and +0x374..+0x38c, the 512 block's
@@ -283,6 +285,7 @@ that breaks it (two of A's Serials drawn as one of B's, or a port that writes 0 
 | rule | explains | why not held at its source |
 |---|---|---|
 | `presents` | an integer word (below 2^24) larger in B by exactly the presents between the two frames | the frame numbers (agl's frame counter, gsys' view and scene frames: the camera block's m15 +0x428, the fog's +0x1c4, the depth block's +0x338) pick the copies of double-buffered blocks and the textures' last use; held, they would turn those over wrongly |
+| `address` | an 8-byte word that holds, in A and in B, an address in one of the guest memory's host ranges (the file's `mem` line) at the same offset in it | the system maps the ranges elsewhere each run: the foliage's 5120 block holds two such words at +0x40 and +0x48 (bytes its writer leaves, the heap's and the image's), 0x7fb3a5348fb0 against 0x7f130d348fb0 |
 | `rowid` (a renaming) | the shape block's Id row (slot 1, 256 bytes, +0xe0: row 6 of the instance rows, which shape_block_lod_seed_write takes from its list entry's +0x18), compared as `serial` is | a number each placed instance is given as it is registered, in the order the loading threads register them: two kokiri runs whose Serials agree differ in it (0x21b against 0x200, 0x293 against 0x276), one run's frames do not, and the renaming held over a frame (21 words) |
 | `serial` (a renaming) | the shape block's Serial (slot 1, 256 bytes, +0x4c: nn::g3d's shape member 6), compared up to one renaming of its values over the whole frame: each of A's values stands for one of B's and no other, at every command of the pair | each model unit and instance is numbered as it is made (`gsys::SceneList::instanceSerial`), in the order the loading threads make them, which differs from run to run (two of three kokiri pairs); ordering their making would order the loads |
 

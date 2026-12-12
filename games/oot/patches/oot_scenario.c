@@ -239,13 +239,15 @@ static int warp(uint64_t actor, uint64_t sp, const char *args) {
    frames on. The default count leaves room for the load's arrival event, which starts 4 or 5 updates into play: one
    begun frozen never ends, and it starts the count again */
 enum { EARLY_UPDATES = 10, EARLY_CLOCKS = 4 };
-static int early_armed, early_wait, early_after, early_taken;   /* (1 armed, 2 counting; the updates to wait; those left) */
+/* (1 armed, 2 counting Link's updates, 3 counting the clocks' frames; the updates to wait; those left; the frames left) */
+static volatile int early_armed, early_wait, early_after, early_taken, early_frames;
 
 /* (oot_probes.c, at a frame's start) whether the system task's clocks are held for an early freeze still to come */
 int oot_freeze_early_clocks_held(void) {
-    if (early_armed == 2) return early_after >= EARLY_CLOCKS;
+    if (early_armed == 3) return 0;
     return early_armed || (!early_taken && hos_scenario_has("freeze early"));
 }
+
 /* (oot_probes.c, at a frame's start) whether an early freeze is still to come: from the run's start until it is taken */
 int oot_freeze_early_pending(void) {
     return early_armed || (!early_taken && hos_scenario_has("freeze early"));
@@ -253,6 +255,16 @@ int oot_freeze_early_pending(void) {
 static void freeze_now(int on) {
     extern volatile int hos_oot_freeze_asked;
     hos_oot_freeze_asked = on;
+}
+
+/* (oot_probes.c, at a frame's start, before it reads the freeze) the last EARLY_CLOCKS frames before an early freeze are
+   counted in frames, not in Link's updates: an update a frame skips or doubles would give the clocks and the WorldMgr a
+   frame more or less (one run of two had the WorldMgr's time 2 seconds on) */
+void oot_freeze_early_frame(void) {
+    if (early_armed != 3 || early_frames-- > 0) return;
+    early_armed = 0;
+    freeze_now(1);
+    hos_log("scenario: freeze early: from this frame on (present %lld)", hos_vi_present_number() + 1);
 }
 static int freeze(int on, const char *args, int first_in_play) {
     int after = EARLY_UPDATES, n = 0;
@@ -276,12 +288,8 @@ void oot_scenario_player(uint64_t actor, uint64_t sp, int in_play) {
     was_in_play = in_play;
     if (in_play) start_hour();
     if (early_armed == 1 && first_in_play) early_armed = 2, early_after = early_wait;
-    else if (early_armed == 2 && !in_play) early_armed = 1;   /* (a load or an event between: from its end again) */
-    if (early_armed == 2 && early_after-- <= 0) {
-        early_armed = 0;
-        freeze_now(1);
-        hos_log("scenario: freeze early: from the next frame on (present %lld)", hos_vi_present_number() + 1);
-    }
+    else if (early_armed >= 2 && !in_play) early_armed = 1;   /* (a load or an event between: from its end again) */
+    if (early_armed == 2 && early_after-- <= EARLY_CLOCKS) early_frames = EARLY_CLOCKS, early_armed = 3;
     char text[256];
     if (!hos_scenario_take(text, sizeof text)) return;
     char word[32] = "";

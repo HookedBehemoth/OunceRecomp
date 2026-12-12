@@ -122,11 +122,13 @@ static int frozen;
 static int clocks_held;   /* (an early freeze to come holds the system task's clocks and the WorldMgr: oot_scenario.c) */
 static int exposure_held;   /* (frozen, or an early freeze to come: the eye adaptation's averages as EV' reads them) */
 int oot_freeze_early_clocks_held(void), oot_freeze_early_pending(void);   /* (oot_scenario.c) */
+void oot_freeze_early_frame(void);
 
 /* at the frame's start (its global step): what the scenario asked for, for the whole frame: the freeze, and the code
    (the game's bodies of debug.orig's functions or libs' ports: runtime/scenario.c code, hrhost/twin.cpp) */
 static void frame_start(void) {
     extern volatile int hos_code_game_asked, hos_code_game;
+    oot_freeze_early_frame();
     frozen = hos_oot_freeze_asked;
     clocks_held = !frozen && oot_freeze_early_clocks_held();
     exposure_held = frozen || oot_freeze_early_pending();
@@ -197,12 +199,18 @@ PATCH_AT(0x803d9590, word(0xbd434d03), after, s3, hos_oot_freeze_exposure_b, as(
 }
 
 /* With an early freeze to come, the WorldMgr's updates in the frames before it (oot_scenario.c freeze early) take its
-   environment to its targets at once (scene_env_wm_update's input, WorldEnvState.isReset: what a load or a time skip
-   asks): it eases its palette's layers, its fades and its lights towards their targets by a share an update, from what
-   it held when it last ran, so the frames before the freeze would set values that follow what ran before the hold
-   (DEVIATION(world-freeze)) */
+   environment to its targets at once: scene_env_wm_update's input asks for a reset (WorldEnvState.isReset, what a load
+   asks, and the frame's jumpsLight) and says two minutes have passed (the frame's frames). The environment eases its
+   palette and its layers, its fades and its lights towards their targets by a share of the frames an update, from what
+   it held when it last ran and from layers the actors ask for as they come, so the four updates would leave values that
+   follow what ran before the hold (two kokiri runs: HumidityWetRatio 0.18 against 0.018). The time of day is the
+   WorldMgr's own, 2 seconds an update (DEVIATION(world-freeze)) */
 PATCH_AT(0x803ce170, word(0xa94026a8), before, none, hos_oot_freeze_wm_reset, as(x21, input)) {   /* ldp x8, x9, [x21] */
-    if (!frozen && !clocks_held && oot_freeze_early_pending()) *(uint8_t *)GP(input) = 1;
+    if (frozen || clocks_held || !oot_freeze_early_pending()) return;
+    uint8_t *in = (uint8_t *)GP(input);
+    const float frames = 3600.0f;   /* (two minutes: past the slowest palette speed, 300 frames) */
+    in[0] = 1, in[0x1c] = 1;        /* (WorldEnvState.isReset; its frame's jumpsLight) */
+    memcpy(in + 0x20, &frames, 4);  /* (the frame's frames, of 1/30 s) */
 }
 
 /* While frozen, the counters and the stack bytes a frame takes from what ran before it, so that the frozen world draws
