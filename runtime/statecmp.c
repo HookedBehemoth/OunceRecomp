@@ -5,7 +5,9 @@
    hos_statecmp_leave (ounce/lift part.rs). Every call that reaches f_<label> is seen: a BL, a tail branch, a code
    pointer, a GUEST_CALL's body. A libs function that calls libs' port by its C++ name does not reach it.
 
-   Off unless the environment has HOS_STATECMP (the spec, its lines separated by ';') and HOS_STATECMP_OUT (the file):
+   Off unless debug.statecmp (the spec, its lines separated by ';') and debug.statecmp_out (the file) are set (ounce
+   statecmp sets both; a reference older than this file gets a copy that reads HOS_STATECMP and HOS_STATECMP_OUT from
+   the environment instead, statecmp.rs):
      calls N              the first N calls only (0: all)
      follow D S           from each object dumped, every word that points into the heap, the system region, the VAMM
                           region, an address region or a pool mapped from Vulkan is followed D levels deep, S bytes there
@@ -42,7 +44,7 @@ static uint64_t num(const char **p) {
     return v;
 }
 
-/* the spec (HOS_STATECMP): a malformed line stops the game, naming it */
+/* the spec (debug.statecmp): a malformed line stops the game, naming it */
 static void parse(const char *spec) {
     for (const char *p = spec; p && *p;) {
         const char *e = strchr(p, ';');
@@ -62,13 +64,13 @@ static void parse(const char *spec) {
             const char *path = q;
             if (q[0] == 'x' && q[1] >= '0' && q[1] <= '7') o->root = q[1] - '0', q += 2;
             else if (!strncmp(q, "ret", 3)) o->root = -1, q += 3;
-            else hos_fatal(NULL, "statecmp: HOS_STATECMP: %s: the root is x0..x7 or ret", line);
+            else hos_fatal(NULL, "statecmp: debug.statecmp: %s: the root is x0..x7 or ret", line);
             while (*q == ',' && o->hops < SPEC_HOPS) q++, o->off[o->hops++] = num(&q);
             snprintf(o->text, sizeof o->text, "%.*s", (int)(q - path), path);
             o->size = num(&q);
-            if (!o->size) hos_fatal(NULL, "statecmp: HOS_STATECMP: %s: no size", line);
+            if (!o->size) hos_fatal(NULL, "statecmp: debug.statecmp: %s: no size", line);
         } else if (*q) {
-            hos_fatal(NULL, "statecmp: HOS_STATECMP: %s: calls N, follow D S or obj ROOT[,OFF]... N", line);
+            hos_fatal(NULL, "statecmp: debug.statecmp: %s: calls N, follow D S or obj ROOT[,OFF]... N", line);
         }
         p = e ? e + 1 : NULL;
     }
@@ -79,12 +81,12 @@ static int on(void) {
     if (s) return s > 0;
     while (__atomic_exchange_n(&sc_once, 1, __ATOMIC_ACQUIRE)) {}
     if (!sc.state) {
-        const char *spec = getenv("HOS_STATECMP"), *path = getenv("HOS_STATECMP_OUT");
+        const char *spec = setting_str(SET_DBG_STATECMP), *path = setting_str(SET_DBG_STATECMP_OUT);
         s = -1;
         if (spec && *spec && path && *path) {
             parse(spec);
             sc.out = fopen(path, "w");
-            if (!sc.out) hos_fatal(NULL, "statecmp: HOS_STATECMP_OUT %s cannot be written", path);
+            if (!sc.out) hos_fatal(NULL, "statecmp: debug.statecmp_out %s cannot be written", path);
             hos_log("statecmp: on, the calls written to %s", path);
             s = 1;
         }

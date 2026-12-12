@@ -235,7 +235,8 @@ ounce statecmp oot --label agl_memory_pool_create --ref 72ad180f2^ --test kokiri
   built and run. A commit older than `runtime/statecmp.c` gets this checkout's copy. Remove the folder and `git worktree
   prune` to free it.
 - The test runs twice from the reference and once from this build (`ounce test --build`; their verdicts do not
-  matter), each with the spec in `HOS_STATECMP`. At each call's end the runtime writes what the spec names, as the
+  matter), each with the spec in `--set debug.statecmp=...` (a reference older than `runtime/statecmp.c` gets a copy that
+  reads it from the environment). At each call's end the runtime writes what the spec names, as the
   call left it, to `work/oot-statecmp/statecmp/<label>-{ref1,ref2,this}.txt`.
 - `--dump <root>[+<off>->]...:<size>`: `<size>` bytes at a root, `x0`..`x7` (the register at the call) or `ret` (`x0`
   after it), each `+<off>->` first the pointer at that offset of what the call left. The size is bytes or a class of

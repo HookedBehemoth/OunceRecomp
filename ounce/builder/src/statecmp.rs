@@ -231,7 +231,10 @@ fn reference_checkout(root: &Path, dir: &Path, commit: &str) -> Result<(), Strin
         git(&main, &["worktree", "add", "--detach", &dir.to_string_lossy(), commit])?;
     }
     if !dir.join("runtime/statecmp.c").is_file() {
-        std::fs::copy(root.join("runtime/statecmp.c"), dir.join("runtime/statecmp.c")).map_err(|e| format!("runtime/statecmp.c: {e}"))?;
+        // (its settings are this checkout's, unknown to that runtime: the copy reads the environment, as run_both gives it)
+        let c = std::fs::read_to_string(root.join("runtime/statecmp.c")).map_err(|e| format!("runtime/statecmp.c: {e}"))?;
+        let c = c.replace("setting_str(SET_DBG_STATECMP_OUT)", "getenv(\"HOS_STATECMP_OUT\")").replace("setting_str(SET_DBG_STATECMP)", "getenv(\"HOS_STATECMP\")");
+        std::fs::write(dir.join("runtime/statecmp.c"), c).map_err(|e| format!("runtime/statecmp.c: {e}"))?;
         let list = dir.join("runtime/sources.txt");
         let t = std::fs::read_to_string(&list).map_err(|e| e.to_string())?;
         let t = if t.contains("\ntexwatch.c\n") { t.replacen("\ntexwatch.c\n", "\ntexwatch.c\nstatecmp.c\n", 1) } else { t + "statecmp.c\n" };
@@ -369,6 +372,7 @@ fn run_both(o: &Opts, layout: &Layout, game: &ounce_core::games::Game, entry: u6
         std::fs::write(&stamp, &wrap).unwrap_or_else(|e| fail(e));
     }
 
+    let env_copy = std::fs::read_to_string(refdir.join("runtime/statecmp.c")).is_ok_and(|c| c.contains("getenv(\"HOS_STATECMP\")"));
     // (the test: twice from the reference, once from this build, as the lock gives them slots)
     let runs = [("ref1", theirs.game_dir()), ("ref2", theirs.game_dir()), ("this", mine.game_dir())];
     let results: Vec<Result<String, String>> = std::thread::scope(|s| {
@@ -383,7 +387,12 @@ fn run_both(o: &Opts, layout: &Layout, game: &ounce_core::games::Game, entry: u6
                     a.extend(["--set".into(), kv.clone()]);
                 }
                 a.extend(ex.iter().cloned());
-                let env = vec![("HOS_STATECMP", spec.to_string()), ("HOS_STATECMP_OUT", file.to_string_lossy().into_owned())];
+                // (the spec as settings, or for a reference's copy of runtime/statecmp.c that reads the environment, there)
+                let by_env = *side != "this" && env_copy;
+                let env = if by_env { vec![("HOS_STATECMP", spec.to_string()), ("HOS_STATECMP_OUT", file.to_string_lossy().into_owned())] } else { Vec::new() };
+                if !by_env {
+                    a.extend(["--set".into(), format!("debug.statecmp={spec}"), "--set".into(), format!("debug.statecmp_out={}", file.display())]);
+                }
                 let log = out.join(format!("{}-{side}.log", o.label));
                 let root = layout.root.clone();
                 s.spawn(move || {
