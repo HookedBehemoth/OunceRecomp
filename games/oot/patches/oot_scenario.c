@@ -258,13 +258,14 @@ static void freeze_now(int on) {
 }
 
 /* (oot_probes.c, at a frame's start, before it reads the freeze) the last EARLY_CLOCKS frames before an early freeze are
-   counted in frames, not in Link's updates: an update a frame skips or doubles would give the clocks and the WorldMgr a
-   frame more or less (one run of two had the WorldMgr's time 2 seconds on) */
-void oot_freeze_early_frame(void) {
-    if (early_armed != 3 || early_frames-- > 0) return;
+   counted in frames, not in Link's updates: an update a frame skips or doubles would give the clocks a frame more or
+   less; 1 in the frame the freeze begins */
+int oot_freeze_early_frame(void) {
+    if (early_armed != 3 || early_frames-- > 0) return 0;
     early_armed = 0;
     freeze_now(1);
     hos_log("scenario: freeze early: from this frame on (present %lld)", hos_vi_present_number() + 1);
+    return 1;
 }
 static int freeze(int on, const char *args, int first_in_play) {
     int after = EARLY_UPDATES, n = 0;

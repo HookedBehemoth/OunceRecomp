@@ -119,18 +119,22 @@ uint32_t oot_display_refresh(uint64_t config) { return scene_mode(config, 0x100)
    that a frame's two steps agree whenever the scenario asks (it asks in Link's update, mid-frame) */
 volatile int hos_oot_freeze_asked;
 static int frozen;
-static int clocks_held;   /* (an early freeze to come holds the system task's clocks and the WorldMgr: oot_scenario.c) */
+static int clocks_held;   /* (an early freeze to come holds the system task's clocks: oot_scenario.c) */
+static int wm_held;       /* (an early freeze to come holds the WorldMgr until it: oot_scenario.c) */
+static int wm_reset_asked;            /* (the first frame frozen early: its WorldMgr update is the one reset) */
+static volatile int wm_resetting;     /* (that update runs) */
 static int exposure_held;   /* (frozen, or an early freeze to come: the eye adaptation's averages as EV' reads them) */
 int oot_freeze_early_clocks_held(void), oot_freeze_early_pending(void);   /* (oot_scenario.c) */
-void oot_freeze_early_frame(void);
+int oot_freeze_early_frame(void);
 
 /* at the frame's start (its global step): what the scenario asked for, for the whole frame: the freeze, and the code
    (the game's bodies of debug.orig's functions or libs' ports: runtime/scenario.c code, hrhost/twin.cpp) */
 static void frame_start(void) {
     extern volatile int hos_code_game_asked, hos_code_game;
-    oot_freeze_early_frame();
+    if (oot_freeze_early_frame()) __atomic_store_n(&wm_reset_asked, 1, __ATOMIC_RELEASE);
     frozen = hos_oot_freeze_asked;
     clocks_held = !frozen && oot_freeze_early_clocks_held();
+    wm_held = !frozen && oot_freeze_early_pending();
     exposure_held = frozen || oot_freeze_early_pending();
     const int code = hos_code_game_asked;
     if (code != hos_code_game)
@@ -158,12 +162,28 @@ PATCH_AT(0x83b6eaf8, word(0x1e201820), after, s0, hos_oot_frame_step, as(s1, bas
    the time of day, the palette blend, and the wind's speed and direction, which f_803e9130 moves towards their targets
    by a share an update, not a share of the step), and the game cameras' views as they hand them over (camera_view_loop:
    the camera eases towards Link by a share a frame, and the eye still moved 0.017 in the 1700 frames after a freeze). The
-   task's step is also 0 before an early freeze, until a fixed count of frames before it (oot_scenario.c freeze early) */
+   task's step is also 0 before an early freeze, until a fixed count of frames before it (oot_scenario.c freeze early).
+   The WorldMgr does not update at all before an early freeze: its first frozen frame runs it once, as a reset with no
+   time step (hos_oot_freeze_wm_reset, hos_oot_freeze_wm_step), so that the time of day, the palette and the exposure
+   are what the save and the scene give, not what the count of updates before the freeze gave */
 PATCH_AT(0x80528c34, word(0xbd400420), after, s0, hos_oot_freeze_task_step, as(s0, step)) {   /* ldr s0, [x1, #4] */
     return frozen || clocks_held ? 0.0f : step;
 }
 PATCH_FUNC(0x803ec480, word(0xd503237f), body(0x5f5c50eef44f424a), aapcs, none, hos_oot_freeze_wm_update, orig, as(x0, wm), as(x1, frame)) {
-    if (!frozen && !clocks_held) guest_orig(orig, wm, frame);
+    if (__atomic_exchange_n(&wm_reset_asked, 0, __ATOMIC_ACQ_REL)) {
+        const uint64_t clock = *(const uint64_t *)GP(wm + 0x510);
+        const uint32_t before = *(const uint32_t *)GP(clock + 0x28);
+        wm_resetting = 1;
+        guest_orig(orig, wm, frame);
+        wm_resetting = 0;
+        hos_log("freeze early: the WorldMgr's one update, a reset: time of day %u s (%u before)",
+                *(const uint32_t *)GP(clock + 0x28), before);
+    } else if (!frozen && !wm_held) guest_orig(orig, wm, frame);
+}
+/* in wm_mgr_update, the scale of the frame's step (+0x3768) that gives the time manager's step (f_803edf70: the time of
+   day goes on by twice it, in seconds) and the environment's frames: 0 in the reset update, so no time passes */
+PATCH_AT(0x803ecd38, word(0xbd776a61), after, s1, hos_oot_freeze_wm_step, as(s1, scale)) {   /* ldr s1, [x19, #0x3768] */
+    return wm_resetting ? 0.0f : scale;
 }
 enum { FROZEN_VIEWS = 8, VIEW_FROM = 0x10, VIEW_TO = 0x90 };
 static struct { uint64_t view; uint8_t bytes[VIEW_TO - VIEW_FROM]; } frozen_views[FROZEN_VIEWS];
@@ -198,15 +218,14 @@ PATCH_AT(0x803d9590, word(0xbd434d03), after, s3, hos_oot_freeze_exposure_b, as(
     return exposure_held ? 1.0f : average;
 }
 
-/* With an early freeze to come, the WorldMgr's updates in the frames before it (oot_scenario.c freeze early) take its
-   environment to its targets at once: scene_env_wm_update's input asks for a reset (WorldEnvState.isReset, what a load
-   asks, and the frame's jumpsLight) and says two minutes have passed (the frame's frames). The environment eases its
-   palette and its layers, its fades and its lights towards their targets by a share of the frames an update, from what
-   it held when it last ran and from layers the actors ask for as they come, so the four updates would leave values that
-   follow what ran before the hold (two kokiri runs: HumidityWetRatio 0.18 against 0.018). The time of day is the
-   WorldMgr's own, 2 seconds an update (DEVIATION(world-freeze)) */
+/* The WorldMgr's one update in the first frame frozen early takes its environment to its targets at once:
+   scene_env_wm_update's input asks for a reset (WorldEnvState.isReset, what a load asks, and the frame's jumpsLight)
+   and says two minutes have passed (the frame's frames). The environment eases its palette and its layers, its fades
+   and its lights towards their targets by a share of the frames an update, from what it held when it last ran and from
+   layers the actors ask for as they come, so an update without would leave values that follow what ran before (two
+   kokiri runs: HumidityWetRatio 0.18 against 0.018) (DEVIATION(world-freeze)) */
 PATCH_AT(0x803ce170, word(0xa94026a8), before, none, hos_oot_freeze_wm_reset, as(x21, input)) {   /* ldp x8, x9, [x21] */
-    if (frozen || clocks_held || !oot_freeze_early_pending()) return;
+    if (!wm_resetting) return;
     uint8_t *in = (uint8_t *)GP(input);
     const float frames = 3600.0f;   /* (two minutes: past the slowest palette speed, 300 frames) */
     in[0] = 1, in[0x1c] = 1;        /* (WorldEnvState.isReset; its frame's jumpsLight) */
