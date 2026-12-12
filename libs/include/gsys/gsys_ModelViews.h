@@ -390,60 +390,10 @@ struct ShadowCascadePlanes {
 };
 static_assert(sizeof(ShadowCascadePlanes) == 0x184);
 
-/// A cascade's entry of the calc context's skip limits: an object no larger on the screen is in no cascade.
-struct CascadeSkipLimit {
-    f32 limit = 0.0f;   // +0x00
-    u32 unk04 = 0;      // +0x04
-};
-static_assert(sizeof(CascadeSkipLimit) == 0x8);
-
-/// A view's sun shadow as the cull reads it: its cascades' planes. The two tests give a bit per cascade the geometry is
-/// in; the cascades in the skip mask are not tested.
-struct SunShadowCullSet {
-    virtual ~SunShadowCullSet() = default;
-    s32 cascadeCount = 0;                                  // +0x250
-    s32 unk2b0 = 0;                                        // +0x2b0: 2: a shape is tested by its sphere, not its parts
-    u32 planesCount = 0;                                   // +0x388: an index at or past it reads entry 0
-    const ShadowCascadePlanes* pCascadePlanes = nullptr;   // +0x390
-
-    virtual u32 TestBox(const f32 box[6], u32 arena, u32 skipMask) const;
-    virtual u32 TestSphere(const f32 sphere[4], u32 arena, u32 skipMask) const;
-};
-
-struct ShadowCullContext {
-    u32 setCount = 0;
-    const SunShadowCullSet* pSets = nullptr;               // one per view; a view at or past the count uses the first
-    const CascadeSkipLimit* pSkipLimits = nullptr;         // one per cascade
-};
-
-namespace ReadbackKind {
-constexpr u8 kModel = 0;
-constexpr u8 kInstance = 1;
-}  // namespace ReadbackKind
-
-struct ReadbackEntry {
-    u8 kind = ReadbackKind::kModel;
-    const void* pSubject = nullptr;
-};
-
-struct ReadbackQueue {
-    u32 capacity = 0;
-    ReadbackEntry* pEntries = nullptr;
-    u32 counter = 0;
-};
-
-struct ReadbackRecord {
-    u16 flags = 0;
-    u8 queueIndex = 0;
-    ReadbackQueue* pQueues = nullptr;
-};
-
-constexpr u32 kReadbackRequested = 0x600;
-
-struct ReadbackSet {
-    u32 recordCount = 0;
-    ReadbackRecord* pRecords = nullptr;
-};
+// The cull's views of the frame, its readback (the views' draw lists) and its sun shadows' cascades are the render
+// pipeline's (gsys_RenderPipeline.h): the game passes the pipeline itself
+class RenderPipeline;
+struct SunShadowModule;
 
 // ---- Views & model views ----------------------------------------------------
 
@@ -539,21 +489,6 @@ constexpr s32 kNoViewsBit = 9;
 
 struct CullModelUnit;   // gsys_ShapeCull.h
 
-struct CullCalc {
-    u32 readbackCount = 0;
-    ReadbackRecord* pReadback = nullptr;
-    ShadowCullContext cascades{};
-};
-
-struct ModelInstanceCullArgs {
-    const ModelUnit* pModel = nullptr;
-    ModelViewRecord* pRecord = nullptr;
-    s32 count = 0;
-    ReadbackSet* pReadback = nullptr;
-    const ShadowCullContext* pCascades = nullptr;
-    u32 flags = 0;
-    s32 arena = 0;
-};
 
 // ---- Cube cull types --------------------------------------------------------
 
@@ -606,21 +541,29 @@ void RotateQueryRecord(const ModelUnit* pModel, InstanceViewRecord& q, u32 view,
 s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ShapeListItem& shape, u32 mask, u32 lod);
 u32 CullModelCubeFaces(ModelUnit& model, ModelCubeFaceSet& set, bool box);
 
-/// The cascades of the view's sun shadow a box / sphere of the given screen size is in, out of those in castMask
-u32 TestCascadeBox(const ShadowCullContext& ctx, f32 screenSize, u32 view, const f32 box[6], u32 castMask, u32 arena);
-u32 TestCascadeSphere(const ShadowCullContext& ctx, f32 screenSize, u32 view, const f32 sphere[4], u32 castMask,
-                      u32 arena);
 void TestModelSphereView(f32 viewZ, ModelViewRecord& rec, const f32 sphere[4], u32 cullFlags);
-void CalcModelCascadeMaskSphere(f32 screenSize, ModelViewRecord& rec, const ShadowCullContext& ctx,
+/// The record's cascade bits (with its cascade test) from the view's sun shadow of the pipeline's shadow module
+void CalcModelCascadeMaskSphere(f32 screenSize, ModelViewRecord& rec, const SunShadowModule& shadows,
                                 const f32 sphere[4], u32 arena);
-void CalcModelCascadeMaskBox(f32 screenSize, ModelViewRecord& rec, const ShadowCullContext& ctx, const f32 box[6],
+void CalcModelCascadeMaskBox(f32 screenSize, ModelViewRecord& rec, const SunShadowModule& shadows, const f32 box[6],
                              u32 arena);
-void CalcModelCascadeMaskInstance(f32 screenSize, ModelViewRecord& rec, const ShadowCullContext& ctx,
+/// The instances' cull's: the plane test inline, whatever the shadow's class functions
+void CalcModelCascadeMaskInstance(f32 screenSize, ModelViewRecord& rec, const SunShadowModule& shadows,
                                   const f32 sphere[4]);
 
-u32 CallModelInstancesView(u32 entry, const ModelInstanceCullArgs& args);
+/// The instances' cull of a view: the engine's table of the template's entries (the model's CallInstancesView with its
+/// arguments, the pipeline in x3); whether an instance is visible
+u32 CallModelInstancesView(u32 entry, const ModelUnit& model, ModelViewRecord& record, s32 count,
+                           const RenderPipeline& pipeline, u32 flags, s32 arena);
+/// The entries the game reaches, libs' in the game's place: entry 79 and entry 111
+GUEST_REPLACE(cull_cpu_occlusion_reader) bool CullInstancesView79(const ModelUnit& model, ModelViewRecord& record,
+                                                                  s32 count, const RenderPipeline& pipeline, u32 flags,
+                                                                  s32 arena);
+GUEST_REPLACE(cull_instances_view_e111) bool CullInstancesView111(const ModelUnit& model, ModelViewRecord& record,
+                                                                  s32 count, const RenderPipeline& pipeline, u32 flags,
+                                                                  s32 arena);
 
 u32 CallModelViews(u32 index, CullModelUnit& model, ModelView* pViews, s32 count, ModelViewRecord* pRecs,
-                   CullCalc* pCalc, u32 mask, u64 flags, s32 arena);
+                   const RenderPipeline& pipeline, u32 mask, u64 flags, s32 arena);
 
 }  // namespace gsys

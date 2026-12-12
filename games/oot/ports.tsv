@@ -885,6 +885,7 @@ address	label	how	symbol	file
 8121d820	phys_query_cast	citation	gsys::PhysRayQuery::Cast	libs/include/gsys/gsys_VfxEmissionSettings.h
 8122ce20	vfx_blur_module_primitive	citation	gsys::VfxBlurDrawModule::FindPrimitive	libs/include/gsys/gsys_VfxBlurModule.h
 81232ed0	-	citation	gsys::PhysRayQuery::EndCast	libs/include/gsys/gsys_VfxEmissionSettings.h
+812342c0	cull_cpu_occlusion_reader	replace	gsys::CullInstancesView79	libs/include/gsys/gsys_ModelViews.h
 81236090	cull_arena_commit	replace	gsys::CommitCullArena	libs/include/gsys/gsys_ModelViews.h
 81236160	vfx_system_init	replace	nn::vfx::System::InitializeOverEngineHeaps	libs/include/nn/vfx/vfx_System.h
 8124df00	-	citation	nn::vfx::Module::Finalize	libs/include/nn/vfx/vfx_Renderer.h
@@ -1501,6 +1502,7 @@ address	label	how	symbol	file
 83626d20	pass_shadow_mask_temp	citation	gsys::ShadowMaskView::SetUpTargets	libs/src/gsys/gsys_ShadowMaskDraw.cpp
 83626e70	pass_shadow_mask_temp_draw	citation	gsys::ShadowMask::Draw	libs/include/gsys/gsys_SunShadow.h
 83628800	model_unit_draw_items_count	citation	gsys::NotifyModelInstancesChanged	libs/include/gsys/gsys_ModelItems.h
+83647b20	cull_instances_view_e111	replace	gsys::CullInstancesView111	libs/include/gsys/gsys_ModelViews.h
 8366d570	cull_query_block_alloc	replace	gsys::AllocQueryBlock	libs/include/gsys/gsys_ModelViews.h
 836c4530	-	citation	gsys::FrameOutput::Copy	libs/src/gsys/gsys_FrameOutput.cpp
 836c4ab0	reduced_target_end	citation	gsys::EndReducedTarget	libs/include/gsys/gsys_ReducedTarget.h

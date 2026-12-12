@@ -388,6 +388,7 @@ nn_sources = files(
     'src/gsys/gsys_DebugColorDraw.cpp',
     'src/gsys/gsys_ShadowTextureSampler.cpp',
     'src/gsys/gsys_SunShadowCascades.cpp',
+    'src/gsys/gsys_SunShadowCull.cpp',
     'src/gsys/gsys_SunShadowPass.cpp',
     'src/gsys/gsys_LocalShadow.cpp',
     'src/gsys/gsys_LocalShadowComponent.cpp',

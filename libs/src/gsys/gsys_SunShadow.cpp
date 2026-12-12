@@ -983,29 +983,7 @@ void SunShadow::SetupCascades(const nn::util::MatrixRowMajor4x3f& cameraView,
         }
     }
 
-    switch (boundingCalcType) {
-    case ShadowBoundingCalcType::PlanesOnly:
-        boxTest = &SunShadow::TestBoxPlanes;
-        sphereTest = &SunShadow::TestSpherePlanes;
-        break;
-    case ShadowBoundingCalcType::Type0:
-        boxTest = &SunShadow::TestBoxBounds;
-        sphereTest = &SunShadow::TestSphereBounds;
-        break;
-    case ShadowBoundingCalcType::Type1:
-        if (hasLightFit == 1) {
-            boxTest = &SunShadow::TestBoxLightFit;
-            sphereTest = &SunShadow::TestSphereLightFit;
-        } else {
-            boxTest = &SunShadow::TestBoxRecordBounds;
-            sphereTest = &SunShadow::TestSphereRecordBounds;
-        }
-        break;
-    default:
-        boxTest = &SunShadow::TestBoxAll;
-        sphereTest = &SunShadow::TestSphereAll;
-        break;
-    }
+    SetCullTests();
 }
 
 void RefitShadowCascade(ShadowCascadeRecord& record) {

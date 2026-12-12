@@ -3,7 +3,7 @@ addresses_use	engine	5
 addresses_use	gsys	7
 code	agl	2
 code	engine	2
-code	gsys	1
+code	gsys	3
 code	vfx	7
 code_unchecked	agl	2
 code_unchecked	vfx	1
@@ -44,7 +44,7 @@ hr_p_use	gsys	151
 hr_p_use	hrhost	1
 hr_p_use	tera	5
 hrhost_cast	hrhost	20
-image_alias	image_symbols	230
+image_alias	image_symbols	240
 image_data	image_symbols	106
 image_fn	image_symbols	27
 is_engine_object	agl	2
@@ -57,7 +57,7 @@ replace	agl	207
 replace	engine	105
 replace	game	5
 replace	gfx	35
-replace	gsys	136
+replace	gsys	138
 replace	hrhost	4
 replace	sead	9
 replace	tera	8
@@ -78,7 +78,7 @@ virtual_unchecked	gsys	11
 weak	agl	15
 weak	engine	158
 weak	game	10
-weak	gsys	83
+weak	gsys	93
 weak	sead	3
 weak	tera	6
 wrap	hrhost	5

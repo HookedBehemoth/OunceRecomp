@@ -15,6 +15,7 @@
 #include "gsys/gsys_PointerRing.h"
 #include "gsys/gsys_RenderPassKey.h"
 #include "gsys/gsys_SceneActors.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
@@ -1405,11 +1406,17 @@ using RenderViewCamera = agl::ViewCamera;
 /// A view's light clusters, as the view phases name them
 using SmallViewBlock = agl::ViewFrustumCluster;
 
-/// An entry of a view's draw lists
+/// ViewDrawEntry::kind: what the cull put in the list
+namespace ViewDrawKind {
+constexpr u8 Model = 0;      // a model unit (the model views' loop)
+constexpr u8 Instance = 1;   // a model instance (the instances' cull)
+}  // namespace ViewDrawKind
+
+/// An entry of a view's draw lists: a model or an instance the cull found visible in the view, by no occluder cell
 struct ViewDrawEntry {
-    u8 unk00 = 0;
+    u8 kind = ViewDrawKind::Model;
     u8 reserved01[7];
-    u64 sortKey = 0;                     // +0x08: the list is sorted by it, ascending
+    u64 sortKey = 0;                     // +0x08: the subject's address; the list is sorted by it, ascending
 };
 static_assert(sizeof(ViewDrawEntry) == 0x10);
 
@@ -1647,6 +1654,17 @@ struct RmViewRecord {
                     const nn::util::Float2& point);
     /// Last frame's draw entries listed and sorted
     void SortDrawEntries();
+    /// The cull's entry of a visible subject in the draw list being filled, when the view has draw lists: the list's
+    /// count taken atomically (it counts on past the capacity), the entry written while it is under it
+    void AddDrawEntry(u8 kind, const void* pSubject) {
+        if ((Flag54dc_DrawLists & ~static_cast<u32>(flags54dc)) != 0) return;
+        ViewDrawList& list = drawLists[drawListIndex];
+        const s32 slot = nn::os::AtomicRef<s32>(list.count).fetch_add(1, nn::os::MemoryOrder_Relaxed);
+        if (static_cast<u32>(slot) >= list.capacity) return;
+        ViewDrawEntry& entry = list.pEntries[slot];
+        entry.kind = kind;
+        entry.sortKey = reinterpret_cast<u64>(pSubject);
+    }
 
     /// Texture table slot `slot` set to the texture (its state's stale bit cleared), unless the view keeps its textures
     void SetTexture(s32 slot, const void* pTexture) {

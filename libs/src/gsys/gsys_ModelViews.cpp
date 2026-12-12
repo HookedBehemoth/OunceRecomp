@@ -27,9 +27,29 @@ inline f32 PlaneCorner(const nn::util::Float4& p, const f32 mn[3], const f32 mx[
     return p.x * x + p.y * y + p.z * z + p.w;
 }
 
-/// The sphere centre's view-space coordinate on the camera's view matrix row.
-inline f32 ViewRow(const ViewCamera& c, s32 row, const f32 s[3]) {
-    return c.view.m[row][0] * s[0] + c.view.m[row][1] * s[1] + c.view.m[row][2] * s[2] + c.view.m[row][3];
+/// The sphere centre's view-space coordinate on a row of the camera's view, fused as the cull's code computes the depth
+/// (row 2) and the occluder test's rows 0 and 1: (m0 s0 after m1 s1, then m2 s2) + m3
+inline f32 ViewRowFused(const ViewCamera& c, s32 row, const f32 s[3]) {
+    const f32* m = c.view.m[row];
+    return nn::util::math::fma(m[2], s[2], nn::util::math::fma(m[0], s[0], m[1] * s[1])) + m[3];
+}
+
+/// Rows 0 and 1 of the side planes' test without the occluder (two lanes at once in the cull's code): m3 + (m0 s0,
+/// then m1 s1, then m2 s2)
+inline f32 ViewRowLanes(const ViewCamera& c, s32 row, const f32 s[3]) {
+    const f32* m = c.view.m[row];
+    return m[3] + nn::util::math::fma(m[2], s[2], nn::util::math::fma(m[1], s[1], m[0] * s[0]));
+}
+
+/// The cull's side planes' test (four lanes at once in its code): each plane's distance (x, then y, then z fused) - w
+/// under the radius
+inline bool InsideSidePlanesFused(const ViewCamera& c, f32 x, f32 y, f32 z, f32 radius) {
+    for (s32 i = 0; i < 4; ++i) {
+        const nn::util::Float4& p = c.sidePlanes[i];
+        const f32 d = nn::util::math::fma(p.z, z, nn::util::math::fma(p.y, y, p.x * x)) - p.w;
+        if (!(d < radius)) return false;
+    }
+    return true;
 }
 
 /// Whether a view-space sphere centre (x, y, z) lies within the radius of all four side planes of the camera.
@@ -48,12 +68,12 @@ bool IsSphereCulled(const ViewCamera& c, const GridOccluder* pOccluder, const f3
     const f32 radius = sphere[3];
     if (pOccluder == nullptr) {
         if (c.nearZ - radius > -viewZ) return true;
-        return !InsideSidePlanes(c, ViewRow(c, 0, sphere), ViewRow(c, 1, sphere), viewZ, radius);
+        return !InsideSidePlanesFused(c, ViewRowLanes(c, 0, sphere), ViewRowLanes(c, 1, sphere), viewZ, radius);
     }
-    if (!(c.nearZ <= radius - viewZ)) return true;
-    const f32 x = ViewRow(c, 0, sphere);
-    const f32 y = ViewRow(c, 1, sphere);
-    if (!InsideSidePlanes(c, x, y, viewZ, radius)) return true;
+    if (c.nearZ > radius - viewZ) return true;
+    const f32 x = ViewRowFused(c, 0, sphere);
+    const f32 y = ViewRowFused(c, 1, sphere);
+    if (!InsideSidePlanesFused(c, x, y, viewZ, radius)) return true;
     const f32 nearest = -viewZ - radius;
     if (nearest < pOccluder->minDepth) return false;
     const sead::Sphere3f viewSphere{{x, y, viewZ}, radius};
@@ -91,39 +111,6 @@ inline u32 MergePassedBit(u32 o, u64 res, u32 bit) {
     return ne ? (o | bit) : (o & ~bit);
 }
 
-bool IsBoxInsideCascade(const ShadowCascadePlanes& cascade, const f32 box[6]) {
-    const f32* lo = box;
-    const f32* hi = box + 3;
-    for (s32 p = 0; p < cascade.planeCount; ++p) {
-        const f32* plane = cascade.planes[p < MaxCascadePlanes ? p : 0];
-        const f32 x = plane[0] > 0.0f ? lo[0] : hi[0];
-        const f32 y = plane[1] > 0.0f ? lo[1] : hi[1];
-        const f32 z = plane[2] > 0.0f ? lo[2] : hi[2];
-        if (plane[0] * x + plane[1] * y + plane[2] * z > plane[3]) return false;
-    }
-    return true;
-}
-
-/// The sphere is inside the cascade's planes: no plane has it farther out than its radius.
-bool IsSphereInsideCascade(const ShadowCascadePlanes& cascade, const f32 sphere[4]) {
-    for (s32 p = 0; p < cascade.planeCount; ++p) {
-        const f32* plane = cascade.planes[p < MaxCascadePlanes ? p : 0];
-        const f32 d = plane[0] * sphere[0] + plane[1] * sphere[1] + plane[2] * sphere[2] - plane[3];
-        if (sphere[3] < d) return false;
-    }
-    return true;
-}
-
-/// The cascades not to test: those not cast into, and those whose skip limit the screen size does not exceed
-u32 CalcCascadeSkipMask(const ShadowCullContext& ctx, const SunShadowCullSet& set, f32 screenSize, u32 castMask) {
-    u32 skip = ~castMask & 0xffu;
-    for (s32 c = 0; c < set.cascadeCount; ++c) {
-        const u32 bit = (1u << (c & 31)) & 0xffu;
-        if ((skip & bit) == 0 && screenSize <= ctx.pSkipLimits[c].limit) skip |= bit;
-    }
-    return skip;
-}
-
 void SetRecordCascades(ModelViewRecord& rec, u32 cascades) {
     rec.mask = (rec.mask & ~ModelViewMask::kCascades) | ((cascades & 0xffu) << ModelViewMask::kCascade0Bit);
 }
@@ -135,17 +122,17 @@ void FlushIfLodChanged(ModelInstance& inst) {
 }
 
 template <bool G0, bool G1>
-void InstanceRecordTail(const ModelInstanceCullArgs& a, InstanceViewRecord& rec, u32 view) {
+void InstanceRecordTail(const ModelUnit& model, s32 count, InstanceViewRecord& rec, u32 view) {
     if constexpr (G0 && G1) {
-        RotateQueryRecord(a.pModel, rec, view, a.count, true);
+        RotateQueryRecord(&model, rec, view, count, true);
     } else if constexpr (G0) {
-        RotateQueryRecord(a.pModel, rec, view, a.count, false);
+        RotateQueryRecord(&model, rec, view, count, false);
     } else if constexpr (G1) {
         rec.resultSum = 0;
         rec.resultRatio = 0.0f;
         rec.readbackFrame = 0;
-        const s32 qcount = a.pModel ? a.pModel->GetShapeCount() : 0;
-        const s32 slots = static_cast<s32>(static_cast<u32>(qcount) * static_cast<u32>(a.count));
+        const s32 qcount = model.GetShapeCount();
+        const s32 slots = static_cast<s32>(static_cast<u32>(qcount) * static_cast<u32>(count));
         rec.querySlotCount = static_cast<u32>(slots);
         rec.pQueryBlock = (slots >= 1 && s_pQueryPool) ? &AllocQueryBlock(*s_pQueryPool, slots) : nullptr;
     } else {
@@ -157,8 +144,14 @@ void InstanceRecordTail(const ModelInstanceCullArgs& a, InstanceViewRecord& rec,
     }
 }
 
+/// The view of the pipeline whose draw lists take the cull's entries (a view at or past the count: the first)
+RmViewRecord& DrawListView(const RenderPipeline& pipeline, u32 view) {
+    return pipeline.pViews[static_cast<u32>(pipeline.viewCount) > view ? view : 0u];
+}
+
 template <u32 E>
-bool CullInstancesViewEntry(const ModelInstanceCullArgs& a) {
+bool CullInstancesViewEntry(const ModelUnit& model, ModelViewRecord& ctx, s32 instanceCount,
+                            const RenderPipeline& pipeline, u32 cullFlags, s32 arena) {
     constexpr u32 G = E >> 2;
     constexpr bool First = (E & 2u) != 0;
     constexpr bool Last = (E & 1u) != 0;
@@ -168,21 +161,19 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a) {
     constexpr bool G3 = (G & 8u) != 0;
     constexpr bool G4 = (G & 16u) != 0;
 
-    const ModelUnit& model = *a.pModel;
-    ModelViewRecord& ctx = *a.pRecord;
     const ModelView* pV = ctx.pView;
-    const u32 flags16 = a.flags & 0xffffu;
+    const u32 flags16 = cullFlags & 0xffffu;
     const u32 view = pV->viewIndex;
     const LodTable* pT = &model.pLodBlocks[view].lodTable;
     const ViewCamera* pC = pV->ppCameras[model.pMaterialSet->cameraIndex];
     [[maybe_unused]] const GridOccluder* pO = nullptr;
-    if constexpr (G4) pO = ((a.flags >> ModelCullFlags::kOccluderBit) & 1u) ? pV->pOccluder : nullptr;
+    if constexpr (G4) pO = ((cullFlags >> ModelCullFlags::kOccluderBit) & 1u) ? pV->pOccluder : nullptr;
 
     ModelInstanceSet* pM = model.pInstanceSet;
     ModelVisibleList& L = pM->pVisibleLists[pM->viewCount > view ? view : 0u];
     L.pEntries = nullptr;
     L.count = 0;
-    L.pEntries = reinterpret_cast<ModelVisibleEntry*>(s_pArenaSlots[a.arena].cursor);
+    L.pEntries = reinterpret_cast<ModelVisibleEntry*>(s_pArenaSlots[arena].cursor);
     const s32 n = (flags16 & ModelCullFlags::kLodCount) ? model.lodCount : 1;
     const u32 gate = model.HasListeners();
 
@@ -204,7 +195,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a) {
             if (!((inst.flags >> ModelInstanceFlag::kHasRecordsBit) & 1u)) continue;
             InstanceViewRecord& rec = inst.pViewRecords[view];
             rec.visibilityMask = 0;
-            if constexpr (First) InstanceRecordTail<G0, G1>(a, rec, view);
+            if constexpr (First) InstanceRecordTail<G0, G1>(model, instanceCount, rec, view);
             if (!(inst.flags & ModelInstanceFlag::kDraw)) {
                 if constexpr (Last) FlushIfLodChanged(inst);
                 continue;
@@ -230,7 +221,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a) {
                 model.Invoke(h);
             }
 
-            const f32 z = ViewRow(*pC, 2, pSp);
+            const f32 z = ViewRowFused(*pC, 2, pSp);
             rec.viewDepth = z;
             f32 ps = 0.0f;
             if (z >= 0.0f || nn::util::math::isnan(z)) ps = 3.4028235e38f;
@@ -269,7 +260,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a) {
             }
 
             if constexpr (G3) {
-                CalcModelCascadeMaskInstance(rec.screenSize, ctx, *a.pCascades, pSp);
+                CalcModelCascadeMaskInstance(rec.screenSize, ctx, pipeline.shadowModule, pSp);
             }
             const u32 mask = ctx.mask;
             if (mask == 0) continue;
@@ -280,21 +271,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a) {
             if constexpr (Last) FlushIfLodChanged(inst);
             u32 m3 = rec.visibilityMask;
             if (m3 & ModelViewMask::kView) {
-                if (rec.occluderBits == 0 && a.pReadback != nullptr) {
-                    ReadbackSet* pRb = a.pReadback;
-                    const u32 ri = pRb->recordCount > view ? view : 0u;
-                    ReadbackRecord& R = pRb->pRecords[ri];
-                    if ((kReadbackRequested & ~static_cast<u32>(R.flags)) == 0) {
-                        ReadbackQueue& Q = R.pQueues[R.queueIndex];
-                        const u32 slot = Q.counter;
-                        Q.counter = slot + 1u;
-                        if (slot < Q.capacity) {
-                            ReadbackEntry& e = Q.pEntries[static_cast<s32>(slot)];
-                            e.kind = ReadbackKind::kInstance;
-                            e.pSubject = &inst;
-                        }
-                    }
-                }
+                if (rec.occluderBits == 0) DrawListView(pipeline, view).AddDrawEntry(ViewDrawKind::Instance, &inst);
                 m3 = rec.visibilityMask;
             }
             if (m3 == 0) continue;
@@ -305,12 +282,12 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a) {
             }
         }
     }
-    CommitCullArena(L, a.arena);
+    CommitCullArena(L, arena);
     ctx.mask = static_cast<u32>(visible);
     return visible != 0;
 }
 
-using InstanceViewEntryFn = bool (*)(const ModelInstanceCullArgs&);
+using InstanceViewEntryFn = bool (*)(const ModelUnit&, ModelViewRecord&, s32, const RenderPipeline&, u32, s32);
 
 template <u32... I>
 constexpr std::array<InstanceViewEntryFn, sizeof...(I)> MakeInstanceViewTable(std::integer_sequence<u32, I...>) {
@@ -346,22 +323,14 @@ void ModelQueryTail(ModelUnit& model, ModelLodBlock& T, u32 view, s32 count) {
     }
 }
 
-void RequestModelReadback(const ModelUnit& model, const ModelLodBlock& T, const CullCalc& k, u32 view) {
+void RequestModelReadback(const ModelUnit& model, const ModelLodBlock& T, const RenderPipeline& pipeline, u32 view) {
     if (!(T.record.visibilityMask & ModelViewMask::kView) || T.record.occluderBits != 0) return;
-    ReadbackRecord& rr = k.pReadback[k.readbackCount > view ? view : 0u];
-    if ((kReadbackRequested & ~static_cast<u32>(rr.flags)) != 0) return;
-    ReadbackQueue& q = rr.pQueues[rr.queueIndex];
-    const u32 slot = q.counter;
-    q.counter = slot + 1u;
-    if (slot >= q.capacity) return;
-    ReadbackEntry& e = q.pEntries[static_cast<s32>(slot)];
-    e.kind = ReadbackKind::kModel;
-    e.pSubject = &model;
+    DrawListView(pipeline, view).AddDrawEntry(ViewDrawKind::Model, &model);
 }
 
 template <u32 Index>
-u32 CullModelViewsEntry(CullModelUnit& model, ModelView* pViews, s32 count, ModelViewRecord* pRecs, CullCalc* pCalc,
-                        u32 mask, u64 flags, s32 arena) {
+u32 CullModelViewsEntry(CullModelUnit& model, ModelView* pViews, s32 count, ModelViewRecord* pRecs,
+                        const RenderPipeline& pipeline, u32 mask, u64 flags, s32 arena) {
     constexpr bool B0 = (Index & 1u) != 0;
     constexpr bool B1 = (Index & 2u) != 0;
     constexpr bool B2 = (Index & 4u) != 0;
@@ -504,19 +473,19 @@ u32 CullModelViewsEntry(CullModelUnit& model, ModelView* pViews, s32 count, Mode
                 }
                 if constexpr (B3 && !B5) {
                     if (!(pLo[0] > pHi[0]) && !(pLo[1] > pHi[1]) && !(pLo[2] > pHi[2])) {
-                        CalcModelCascadeMaskBox(1.0f, R, pCalc->cascades, &pX->bounds.min.x, static_cast<u32>(arena));
+                        CalcModelCascadeMaskBox(1.0f, R, pipeline.shadowModule, &pX->bounds.min.x, static_cast<u32>(arena));
                     }
                 }
                 T.record.visibilityMask = R.mask;
                 if (T.record.visibilityMask != 0 || ((model.pMaterialSet->summary >> ModelCullFlag::kKeepEmptyBit) & 1u)) {
                     const u32 entry = kGroup * 4u + (kk == 0 ? 2u : 0u) + (kk == n - 1 ? 1u : 0u);
-                    const u32 r = model.CallInstancesView(entry, R, count, *pCalc, F, arena);
+                    const u32 r = model.CallInstancesView(entry, R, count, pipeline, F, arena);
                     keep = (r & 1u) != 0;
                 }
             }
         } else {
             const ViewCamera& c = *pC;
-            const f32 z = ViewRow(c, 2, pSph);
+            const f32 z = ViewRowFused(c, 2, pSph);
             T.record.viewDepth = z;
             f32 ps = 0.0f;
             if (z < 0.0f) ps = -(c.invTanHalfFovy * pSph[3]) / z;
@@ -526,7 +495,7 @@ u32 CullModelViewsEntry(CullModelUnit& model, ModelView* pViews, s32 count, Mode
             R.maxDepth = z + pSph[3];
             if constexpr (B4) TestModelSphereView(T.record.viewDepth, R, pSph, F);
             if constexpr (B3 && !B5) {
-                CalcModelCascadeMaskSphere(R.screenSize, R, pCalc->cascades, pSph, static_cast<u32>(arena));
+                CalcModelCascadeMaskSphere(R.screenSize, R, pipeline.shadowModule, pSph, static_cast<u32>(arena));
             }
             T.record.visibilityMask = R.mask;
             const bool doLod =
@@ -558,7 +527,7 @@ u32 CullModelViewsEntry(CullModelUnit& model, ModelView* pViews, s32 count, Mode
                 if constexpr (B2) {
                     if (R.maxDepth < R.pView->nearFlagDepth) R.flags |= ModelRecordFlag::kNearDepth;
                 }
-                RequestModelReadback(model, T, *pCalc, view);
+                RequestModelReadback(model, T, pipeline, view);
                 ModelQueryTail<B0, B1>(model, T, view, count);
                 keep = true;
             }
@@ -592,7 +561,8 @@ u32 CullModelViewsEntry(CullModelUnit& model, ModelView* pViews, s32 count, Mode
     return result;
 }
 
-using ModelViewsEntryFn = u32 (*)(CullModelUnit&, ModelView*, s32, ModelViewRecord*, CullCalc*, u32, u64, s32);
+using ModelViewsEntryFn = u32 (*)(CullModelUnit&, ModelView*, s32, ModelViewRecord*, const RenderPipeline&, u32, u64,
+                                  s32);
 
 template <u32... I>
 constexpr std::array<ModelViewsEntryFn, sizeof...(I)> MakeModelViewsTable(std::integer_sequence<u32, I...>) {
@@ -893,7 +863,7 @@ void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& b) {
     if (!(inst.flags & ModelInstanceFlag::kLodChanged)) return;
     const u32 copy = inst.GetCopy();
     const u32 element = inst.GetElement(copy);
-    std::memcpy(b.GetCpuAddress() + static_cast<u64>(b.GetAlignedSize()) * element + GetSceneViewLayout().pInstanceLayout->lodMemberOffset,
+    std::memcpy(b.GetCpuAddress() + static_cast<u64>(b.GetAlignedSize()) * element + (*GetSceneViewLayout().ppInstanceLayout)->lodMemberOffset,
                 &inst.lodNibbles, 4);
     FlushElement(b, element);
 
@@ -1174,40 +1144,6 @@ u32 CullModelCubeFaces(ModelUnit& model, ModelCubeFaceSet& set, bool box) {
     return 1u;
 }
 
-u32 SunShadowCullSet::TestBox(const f32 box[6], u32, u32 skipMask) const {
-    u32 cascades = 0;
-    for (s32 c = 0; c < cascadeCount; ++c) {
-        const u32 bit = 1u << (c & 31);
-        if ((skipMask & bit) != 0) continue;
-        const u32 idx = static_cast<u32>(c) < planesCount ? static_cast<u32>(c) : 0u;
-        if (IsBoxInsideCascade(pCascadePlanes[idx], box)) cascades |= bit;
-    }
-    return cascades;
-}
-
-u32 SunShadowCullSet::TestSphere(const f32 sphere[4], u32, u32 skipMask) const {
-    if (sphere[3] <= 0.0f) return 0;
-    u32 cascades = 0;
-    for (s32 c = 0; c < cascadeCount; ++c) {
-        const u32 bit = 1u << (c & 31);
-        if ((skipMask & bit) != 0) continue;
-        const u32 idx = static_cast<u32>(c) < planesCount ? static_cast<u32>(c) : 0u;
-        if (IsSphereInsideCascade(pCascadePlanes[idx], sphere)) cascades |= bit;
-    }
-    return cascades;
-}
-
-u32 TestCascadeBox(const ShadowCullContext& ctx, f32 screenSize, u32 view, const f32 box[6], u32 castMask, u32 arena) {
-    const SunShadowCullSet& set = ctx.pSets[view < ctx.setCount ? view : 0u];
-    return set.TestBox(box, arena, CalcCascadeSkipMask(ctx, set, screenSize, castMask));
-}
-
-u32 TestCascadeSphere(const ShadowCullContext& ctx, f32 screenSize, u32 view, const f32 sphere[4], u32 castMask,
-                      u32 arena) {
-    const SunShadowCullSet& set = ctx.pSets[view < ctx.setCount ? view : 0u];
-    return set.TestSphere(sphere, arena, CalcCascadeSkipMask(ctx, set, screenSize, castMask));
-}
-
 void TestModelSphereView(f32 viewZ, ModelViewRecord& rec, const f32 sphere[4], u32 cullFlags) {
     const ModelView& view = *rec.pView;
     const ViewCamera& camera = *view.ppCameras[rec.pMaterialSet->cameraIndex];
@@ -1220,40 +1156,50 @@ void TestModelSphereView(f32 viewZ, ModelViewRecord& rec, const f32 sphere[4], u
     }
 }
 
-void CalcModelCascadeMaskSphere(f32 screenSize, ModelViewRecord& rec, const ShadowCullContext& ctx,
+void CalcModelCascadeMaskSphere(f32 screenSize, ModelViewRecord& rec, const SunShadowModule& shadows,
                                 const f32 sphere[4], u32 arena) {
     if (!(rec.flags & ModelRecordFlag::kCascadeTest)) return;
-    SetRecordCascades(rec, TestCascadeSphere(ctx, screenSize, rec.pView->viewIndex, sphere, rec.pMaterialSet->cullBits,
-                                             arena));
+    SetRecordCascades(rec, shadows.TestCascadeSphere(screenSize, rec.pView->viewIndex, sphere,
+                                                     rec.pMaterialSet->cullBits, arena));
 }
 
-void CalcModelCascadeMaskBox(f32 screenSize, ModelViewRecord& rec, const ShadowCullContext& ctx, const f32 box[6],
+void CalcModelCascadeMaskBox(f32 screenSize, ModelViewRecord& rec, const SunShadowModule& shadows, const f32 box[6],
                              u32 arena) {
     if (!(rec.flags & ModelRecordFlag::kCascadeTest)) return;
-    SetRecordCascades(rec, TestCascadeBox(ctx, screenSize, rec.pView->viewIndex, box, rec.pMaterialSet->cullBits,
-                                          arena));
+    SetRecordCascades(rec, shadows.TestCascadeBox(screenSize, rec.pView->viewIndex, box, rec.pMaterialSet->cullBits,
+                                                  arena));
 }
 
-void CalcModelCascadeMaskInstance(f32 screenSize, ModelViewRecord& rec, const ShadowCullContext& ctx,
+void CalcModelCascadeMaskInstance(f32 screenSize, ModelViewRecord& rec, const SunShadowModule& shadows,
                                   const f32 sphere[4]) {
     if (!(rec.flags & ModelRecordFlag::kCascadeTest)) return;
-    const u32 view = rec.pView->viewIndex;
-    const SunShadowCullSet& set = ctx.pSets[view < ctx.setCount ? view : 0u];
+    const SunShadow& shadow = shadows.GetShadow(rec.pView->viewIndex);
     u32 skip = ~static_cast<u32>(rec.pMaterialSet->cullBits) & 0xffu;
-    for (s32 c = 0; c < set.cascadeCount; ++c) {
-        if (!(ctx.pSkipLimits[c].limit < screenSize)) skip |= 1u << (c & 31);
+    for (s32 c = 0; c < shadow.cascadeCount; ++c) {
+        if (!(shadows.cascadeLimits[c].skipLimit < screenSize)) skip |= 1u << (c & 31);
     }
-    // (the plane test itself, whatever the set's class)
-    SetRecordCascades(rec, set.SunShadowCullSet::TestSphere(sphere, 0, skip));
+    // (the plane test itself, whatever the shadow's class functions)
+    SetRecordCascades(rec, shadow.TestSpherePlanes(sphere, skip));
 }
 
-u32 CallModelInstancesView(u32 entry, const ModelInstanceCullArgs& args) {
-    return kInstanceViewTable[entry & 127u](args) ? 1u : 0u;
+u32 CallModelInstancesView(u32 entry, const ModelUnit& model, ModelViewRecord& record, s32 count,
+                           const RenderPipeline& pipeline, u32 flags, s32 arena) {
+    return kInstanceViewTable[entry & 127u](model, record, count, pipeline, flags, arena) ? 1u : 0u;
+}
+
+bool CullInstancesView79(const ModelUnit& model, ModelViewRecord& record, s32 count, const RenderPipeline& pipeline,
+                         u32 flags, s32 arena) {
+    return CullInstancesViewEntry<79>(model, record, count, pipeline, flags, arena);
+}
+
+bool CullInstancesView111(const ModelUnit& model, ModelViewRecord& record, s32 count, const RenderPipeline& pipeline,
+                          u32 flags, s32 arena) {
+    return CullInstancesViewEntry<111>(model, record, count, pipeline, flags, arena);
 }
 
 u32 CallModelViews(u32 index, CullModelUnit& model, ModelView* pViews, s32 count, ModelViewRecord* pRecs,
-                   CullCalc* pCalc, u32 mask, u64 flags, s32 arena) {
-    return kModelViewsTable[index & 63u](model, pViews, count, pRecs, pCalc, mask, flags, arena);
+                   const RenderPipeline& pipeline, u32 mask, u64 flags, s32 arena) {
+    return kModelViewsTable[index & 63u](model, pViews, count, pRecs, pipeline, mask, flags, arena);
 }
 
 }  // namespace gsys

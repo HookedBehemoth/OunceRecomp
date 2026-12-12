@@ -3,6 +3,7 @@
 #include "gsys/gsys_Cull.h"
 #include "agl/agl_DrawContext.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_View.h"
 #include "nn/util/util_Memory.h"
 #include "test_harness.h"
@@ -175,23 +176,28 @@ void TestCascadeTestsAndCubeRecord() {
     c0.planes[4][2] =  1.0f; c0.planes[4][3] = 10.0f;
     c0.planes[5][2] = -1.0f; c0.planes[5][3] = 10.0f;
 
-    gsys::SunShadowCullSet shadowSet;
-    shadowSet.cascadeCount = 1;
-    shadowSet.planesCount = 1;
-    shadowSet.pCascadePlanes = &c0;
-    const gsys::CascadeSkipLimit skipLimits[1] = {{0.2f}};
-    gsys::ShadowCullContext ctx{1u, &shadowSet, skipLimits};
+    // (the plane tests: the shadow's class functions hold the plane tests' code, here no image's: 0)
+    static gsys::ShadowCascadeRecord s_Record{};
+    s_Record.planes = c0;
+    static gsys::SunShadow s_Shadow{};
+    s_Shadow.cascadeCount = 1;
+    s_Shadow.recordCount = 1;
+    s_Shadow.pRecords = &s_Record;
+    static gsys::SunShadowModule s_Module{};
+    s_Module.shadowCount = 1;
+    s_Module.pShadows = &s_Shadow;
+    s_Module.cascadeLimits[0].skipLimit = 0.2f;
 
     const f32 insideBox[6] = {-2.0f, -2.0f, -2.0f, 2.0f, 2.0f, 2.0f};
     const f32 outsideBox[6] = {15.0f, 0.0f, 0.0f, 20.0f, 2.0f, 2.0f};
-    NN_TEST_CHECK(gsys::TestCascadeBox(ctx, 0.5f, 0u, insideBox, 0xffu, 0u) == 1u);
-    NN_TEST_CHECK(gsys::TestCascadeBox(ctx, 0.1f, 0u, insideBox, 0xffu, 0u) == 0u);  // below skip limit
-    NN_TEST_CHECK(gsys::TestCascadeBox(ctx, 0.5f, 0u, outsideBox, 0xffu, 0u) == 0u);
+    NN_TEST_CHECK(s_Module.TestCascadeBox(0.5f, 0u, insideBox, 0xffu, 0u) == 1u);
+    NN_TEST_CHECK(s_Module.TestCascadeBox(0.1f, 0u, insideBox, 0xffu, 0u) == 0u);  // below skip limit
+    NN_TEST_CHECK(s_Module.TestCascadeBox(0.5f, 0u, outsideBox, 0xffu, 0u) == 0u);
 
     const f32 insideSph[4] = {0.0f, 0.0f, 0.0f, 2.0f};
     const f32 outsideSph[4] = {15.0f, 0.0f, 0.0f, 2.0f};
-    NN_TEST_CHECK(gsys::TestCascadeSphere(ctx, 1.0f, 0u, insideSph, 0xffu, 0u) == 1u);
-    NN_TEST_CHECK(gsys::TestCascadeSphere(ctx, 1.0f, 0u, outsideSph, 0xffu, 0u) == 0u);
+    NN_TEST_CHECK(s_Module.TestCascadeSphere(1.0f, 0u, insideSph, 0xffu, 0u) == 1u);
+    NN_TEST_CHECK(s_Module.TestCascadeSphere(1.0f, 0u, outsideSph, 0xffu, 0u) == 0u);
 
     // Cube record add routes to key list 1 when material nibble has bit 1 or 2 set
     gsys::MaterialSetEntry materials[2] = {};
@@ -451,9 +457,11 @@ void TestCullInstancesView() {
     ctx.pMaterialSet = &mp;
     ctx.fullMask = 1u;
 
-    gsys::ModelInstanceCullArgs args{};
-    args.pModel = &model;
-    args.pRecord = &ctx;
+    // (the pipeline's one view, with no draw lists)
+    static gsys::RmViewRecord s_View{};
+    static gsys::RenderPipeline s_Pipeline{};
+    s_Pipeline.viewCount = 1;
+    s_Pipeline.pViews = &s_View;
     // (arena 0's cursor names the entries; slots enough for any core's low-water mark)
     gsys::ArenaSlot slots[8]{};
     slots[0].cursor = reinterpret_cast<u64>(entries);
@@ -461,7 +469,7 @@ void TestCullInstancesView() {
     static agl::FrameCounter s_Frame{};
     hr_pFrameCounter = &s_Frame;
     // entry 64: the view tests only
-    const u32 any = gsys::CallModelInstancesView(64u, args);
+    const u32 any = gsys::CallModelInstancesView(64u, model, ctx, 0, s_Pipeline, 0u, 0);
     NN_TEST_CHECK(any == 1u);
     NN_TEST_CHECK(vl.count == 1);
     NN_TEST_CHECK((rec0.visibilityMask & 1u) != 0u);

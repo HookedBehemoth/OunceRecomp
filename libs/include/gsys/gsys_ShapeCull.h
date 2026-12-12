@@ -174,23 +174,14 @@ struct CullModelUnit : ModelUnit {
     /// null when it is not one)
     virtual const ModelUnit* AsPlacementModel() const { return this; }
     /// The view loop (the engine calls the table's entry)
-    virtual u32 CullViews(u32 entry, ModelView* pViews, s32 count, ModelViewRecord* pRecords, CullCalc& calc, u32 viewMask,
-                          u32 flags, s32 arena) {
-        return CallModelViews(entry, *this, pViews, count, pRecords, &calc, viewMask, flags, arena);
+    virtual u32 CullViews(u32 entry, ModelView* pViews, s32 count, ModelViewRecord* pRecords,
+                          const RenderPipeline& pipeline, u32 viewMask, u32 flags, s32 arena) {
+        return CallModelViews(entry, *this, pViews, count, pRecords, pipeline, viewMask, flags, arena);
     }
     /// The instances' cull of a view (entry: the table's, by the pass set's and the view's place)
-    virtual u32 CallInstancesView(u32 entry, ModelViewRecord& record, s32 count, const CullCalc& calc, u32 flags,
-                                  s32 arena) const {
-        ReadbackSet readback{calc.readbackCount, calc.pReadback};
-        ModelInstanceCullArgs args{};
-        args.pModel = this;
-        args.pRecord = &record;
-        args.count = count;
-        args.pReadback = &readback;
-        args.pCascades = &calc.cascades;
-        args.flags = flags;
-        args.arena = arena;
-        return CallModelInstancesView(entry, args);
+    virtual u32 CallInstancesView(u32 entry, ModelViewRecord& record, s32 count, const RenderPipeline& pipeline,
+                                  u32 flags, s32 arena) const {
+        return CallModelInstancesView(entry, *this, record, count, pipeline, flags, arena);
     }
     /// Its cube cull: by default its shapes' records for the faces its box (or sphere) is seen in
     virtual u32 CullCubeFaces(ModelCubeFaceSet& set, bool box) { return CullModelCubeFaces(*this, set, box); }
@@ -294,7 +285,7 @@ struct PushList {
 
 struct ShapeListContext {
     virtual ~ShapeListContext() = default;
-    ShadowCullContext shadows{};
+    const SunShadowModule* pShadows = nullptr;   // the pipeline's
     PushList* pPushList = nullptr;
     const void* pSlotContext = nullptr;
 
@@ -353,10 +344,9 @@ void CullCpuShapesBlocks(CullModelUnit& m, void* pCtx, u32 frameWord, const Mode
 /// What CullModel reads of the render pipeline (the engine passes the pipeline itself)
 struct ModelCullContext {
     ShapeCullContext prepare{};
-    CullCalc calc{};
+    RenderPipeline* pPipeline = nullptr;
     CubeCaptureContext cubes{};
     const ShapeListContext* pLists = nullptr;
-    void* pPipeline = nullptr;
     u32 frame = 0;
 };
 

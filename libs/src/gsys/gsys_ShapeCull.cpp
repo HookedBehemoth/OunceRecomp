@@ -1,5 +1,6 @@
 #include "gsys/gsys_ShapeCull.h"
 #include "gsys/gsys_ModelInstance.h"
+#include "gsys/gsys_RenderPipeline.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "nn/util/util_Math.h"
 
@@ -283,19 +284,18 @@ void ShapeItemSphere(const ShapeListItem& si, f32 sph[4]) {
 
 u32 ShapeCascadeBits(const ShapeListItem& si, const ShapeListContext& ctx, u32 view, u32 castMask, u32 arena) {
     const s32 n = si.GetPartCount(0);
-    const SunShadowCullSet& set = ctx.shadows.pSets[view < ctx.shadows.setCount ? view : 0u];
-    if (n >= 2 && set.unk2b0 != 2) {
+    if (n >= 2 && ctx.pShadows->GetShadow(view).boundingCalcType != ShadowBoundingCalcType::PlanesOnly) {
         f32 box[6] = {FLT_MAX, FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, -FLT_MAX};
         u32 bits = 0;
         for (s32 p = 0; p != n; ++p) {
             si.GetPartBox(0, p, box);
-            bits |= TestCascadeBox(ctx.shadows, 1.0f, view, box, castMask, arena) & 0xffu;
+            bits |= ctx.pShadows->TestCascadeBox(1.0f, view, box, castMask, arena) & 0xffu;
         }
         return bits;
     }
     f32 sph[4];
     ShapeItemSphere(si, sph);
-    return TestCascadeSphere(ctx.shadows, 1.0f, view, sph, castMask, arena) & 0xdfu;
+    return ctx.pShadows->TestCascadeSphere(1.0f, view, sph, castMask, arena) & 0xdfu;
 }
 
 u16 ShapeRecordState(const ShapeListItem& si, u32 nib6) {
@@ -945,7 +945,7 @@ void CullModel(CullModelUnit& model, u32 flags, ModelView* pViews, u32 viewCount
 
     ModelViewRecord records[MaxCullViews + 1];
     const s32 count = static_cast<s32>(viewCount);
-    const u32 viewResult = model.CullViews(entry, pViews, count, records, ctx.calc, frame.viewMask, frame.flags,
+    const u32 viewResult = model.CullViews(entry, pViews, count, records, *ctx.pPipeline, frame.viewMask, frame.flags,
                                            static_cast<s32>(arena));
 
     u32 taken = CullCpuShapesCubeFaces(model, viewResult, ctx.cubes, frame.viewTests).result;
