@@ -63,9 +63,9 @@ struct GUEST_CLASS() AnimItem {
     AnimParam* pParam = nullptr;   // +0x08
 
     /// After the owner's step of the frame: the curves at it
-    GUEST_VIRTUAL(0xc0) void StepOwner();
+    GUEST_VIRTUAL(0x18) void StepOwner();
     /// Its values applied to the model's part (ModelUnit::animTarget)
-    GUEST_VIRTUAL(0x1c0) void Apply(void* pTarget);
+    GUEST_VIRTUAL(0x38) void Apply(void* pTarget);
 };
 
 namespace AnimFlag {
@@ -273,6 +273,7 @@ void CullCpuShapesBlocks(ModelUnit& m, const RenderPipeline& pipeline, const Mod
 
 /// One model's cull for the views: its preparation (event, pass bits, animation, spheres, instances), the view loop,
 /// its cube faces, the shadow lists, the views' shape lists and, when anything took it, its blocks
+GUEST_REPLACE(cull_cpu_shapes)
 void CullModel(ModelUnit& model, u32 flags, ModelView* pViews, u32 viewCount, const RenderPipeline& pipeline, u32 arena);
 
 }  // namespace gsys

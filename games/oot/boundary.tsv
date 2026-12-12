@@ -9,18 +9,18 @@ code	-	0x00000000	none x8	x8	0	nn::gfx::detail::CallGlslcGetVersion	nn::gfx::det
 code	-	0x00000000	none	x0,x1	0	nn::vfx::CallPassDraw	void(nn::gfx::CommandBuffer *, nn::vfx::PassDrawArgs &)	libs/include/nn/vfx/vfx_System.h:432
 virtual	-+0x10	0x00000000	w0	x0,x1	0	gsys::ModelManagerLink::SubmitShadowLists	unsigned int(gsys::ModelUnit &)	libs/include/gsys/gsys_ShapeCull.h:158
 virtual	-+0x10	0x00000000	none	x0,x1,w2,x3,x4,w5,w6,x7	0	gsys::XluDecalItem::Draw	void(agl::DrawHolder &, unsigned int, agl::RenderTargetDepth *, agl::TextureSamplerData *, unsigned int, int, unsigned long)	libs/include/gsys/gsys_RenderPipeline.h:844
+virtual	-+0x18	0x00000000	none	x0	0	gsys::AnimItem::StepOwner	void()	libs/include/gsys/gsys_ShapeCull.h:66
 virtual	-+0x18	0x00000000	none	x0	0	gsys::DecalAoItem::BeginDraw	void()	libs/include/gsys/gsys_DecalAo.h:27
 virtual	-+0x18	0x00000000	none	x0,x1	0	gsys::DepthPickItem::SetWord	void(unsigned long)	libs/include/gsys/gsys_DepthPick.h:46
-virtual	-+0x1c0	0x00000000	none	x0,x1	0	gsys::AnimItem::Apply	void(void *)	libs/include/gsys/gsys_ShapeCull.h:68
 virtual	-+0x20	0x00000000	none	x0,x1,x2,x3	0	gsys::DecalAoItem::Draw	void(agl::DrawHolder &, agl::RenderBuffer &, const agl::Viewport &)	libs/include/gsys/gsys_DecalAo.h:29
 virtual	-+0x20	0x00000000	w0	x0	0	gsys::NamedFlagObject::GetReadyCount	int() const	libs/include/gsys/gsys_Env.h:1153
 virtual	-+0x20	0x00000000	w0	x0,x1	0	gsys::ResourceReleaseFilter::Accepts	bool(const gsys::GameBancParamResource *) const	libs/include/gsys/gsys_Env.h:1190
 virtual	-+0x28	0x00000000	none	x0,s0	0	gsys::DepthPickItem::SetDepth	void(float)	libs/include/gsys/gsys_DepthPick.h:47
+virtual	-+0x38	0x00000000	none	x0,x1	0	gsys::AnimItem::Apply	void(void *)	libs/include/gsys/gsys_ShapeCull.h:68
 virtual	-+0x38	0x00000000	none	x0,x1	0	gsys::DepthPickItem::SetPosition	void(const nn::util::Float3 &)	libs/include/gsys/gsys_DepthPick.h:48
 virtual	-+0x48	0x00000000	none	x0,x1	0	gsys::DepthPickItem::SetRecord	void(const gsys::DepthPickRecord &)	libs/include/gsys/gsys_DepthPick.h:49
 virtual	-+0x58	0x00000000	x0	x0,x1	0	gsys::ViewBlockOwnerBase::Cast	gsys::ViewBlockOwner *(const void *)	libs/include/gsys/gsys_ViewBlockShapeItem.h:26
 virtual	-+0x78	0x00000000	x0	x0,w1	0	gsys::FoliageParamArray::GetOwnElement	const void *(int) const	libs/include/gsys/gsys_FoliageParam.h:14
-virtual	-+0xc0	0x00000000	none	x0	0	gsys::AnimItem::StepOwner	void()	libs/include/gsys/gsys_ShapeCull.h:66
 guest_call	actor_model_list	0x83af0640	x0	x0	0	gsys::GetActorModels	void *(void *)	libs/include/gsys/gsys_GameScene.h:31
 replace	agl_cmdbuf_begin	0x804581b0	w0	x0,x1	0	agl::lyr::CommandList::BeginImmediate	bool(const void *)	libs/include/agl/agl_LayerList.h:30
 replace	agl_dynamic_ubo_buffer_init	0x80c4acc0	none	x0,x1	0	agl::DynamicUniformBlock::Init	void(sead::Heap *)	libs/include/agl/agl_UniformRing.h:63
@@ -84,6 +84,7 @@ replace	cull_address_block_create	0x80c64650	w0	x0,x1,w2,w3	0	gsys::FoliageGridR
 replace	cull_arena_commit	0x81236090	none	x0,w1	0	gsys::CommitCullArena	void(const gsys::ModelVisibleList &, int)	libs/include/gsys/gsys_ModelViews.h:537
 guest_call	cull_block_list_release	0x82c21d60	none	x0	0	gsys::FoliageGridRecord::ReleaseBlocks	void(gsys::StorageBlockList *)	libs/include/gsys/gsys_Foliage.h:667
 replace	cull_cpu_occlusion_reader	0x812342c0	w0	x0,x1,w2,x3,w4,w5	0	gsys::CullInstancesView79	bool(const gsys::ModelUnit &, gsys::ModelViewRecord &, int, const gsys::RenderPipeline &, unsigned int, int)	libs/include/gsys/gsys_ModelViews.h:562
+replace	cull_cpu_shapes	0x8009bb80	none	x0,w1,x2,w3,x4,w5	0	gsys::CullModel	void(gsys::ModelUnit &, unsigned int, gsys::ModelView *, unsigned int, const gsys::RenderPipeline &, unsigned int)	libs/include/gsys/gsys_ShapeCull.h:277
 replace	cull_draw_list_args_init	0x80c642c0	none	x0	0	gsys::FoliageCounterList::InitArguments	void()	libs/include/gsys/gsys_Foliage.h:633
 replace	cull_frame_begin	0x805879e0	none	x0,x1,w2	0	gsys::FoliageCullContext::BeginFrame	void(const gsys::ModelView *, int)	libs/include/gsys/gsys_Foliage.h:1829
 replace	cull_gather_counters_init	0x80c59d20	none	x0	0	gsys::InitGatherCounters	void(gsys::StorageBlockList *)	libs/include/gsys/gsys_Foliage.h:827

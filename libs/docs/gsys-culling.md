@@ -110,11 +110,25 @@ seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
 - A shape's stored list (its culled index stream) is drawn by `ShapeOcclusionQuery::DrawIndexStream` (`occl_gating_c`):
   one indirect draw of the view's first LOD between the render manager's primitive restart on (`agl_rm_primitive_restart`)
   and off.
+- `cull_cpu_shapes` (x0 the model, w1 the cull flags, x2 the views, w3 their count, x4 the render pipeline, w5 the
+  arena) reads its context from the pipeline: the view mask +0x3b2c, the clock step +0x3b40 (the animations' step times
+  the controller's rate), the frame +0x3bf8, the shadow module, the probes (`pProbes` +0x30f0: the cube faces at the
+  cube manager's +0xf18, culled only when `pProbeOptions->probeJobs` is 1), the push list of the query blocks +0x3b70
+  and the geometry cull +0x3b78. A view's cull volume is `ModelView::ppCullVolumes[camera]`.
+- The model's slots it calls (ModelUnit): +0 the type cast, +0x68 the instance set's scale, +0xc8 the material count,
+  +0x1e8 / +0x1f0 the shape items (with a getter not the class's own it asks for the next item ahead, its result
+  unused), +0x258 the cube cull, +0x2a0 the animation step, +0x2a8 the blocks update (inline when it is
+  `model_unit_blocks_update`), +0x2b0 the pre-update, +0x2e8 the shape spheres, +0x320 the units. An animation item's
+  slots are +0x18 (after the owner's frame step) and +0x38 (applied to the model's +0xd8); the frame's curve is the
+  parameter's +0x10, nn::g3d's play policy. The shape items' (ShapeItemOfGame): +0x30 the part count (1 without LOD
+  meshes), +0x38 a part's box, +0x40 the sphere, +0x50 the LOD test (`shape_item_lod_test`, which itself inlines the
+  default +0x40 and +0x30), +0x60 the pass word (program slot k's +0x28 of the item's ShapeResource at +0x68).
+- The workers cull models at once: the appends to a view's queues (`RenderQueue::recordCount` +0x2c), the cube faces'
+  record counter and key lists, and the query blocks' push list take their places by relaxed atomic adds. Plain adds
+  lose records, a model missing for a present now and then.
 
 ## Still engine code
 
-- `cull_cpu_shapes` 0x8009bb80 as a whole is the engine's entry. Its parts are ported. `gsys_ShapeCull`,
-  `gsys_ModelViews`, `gsys_ShapeOcclusionQuery` and `gsys_RenderPipelineCreate` are not connected yet.
 - The depth grid's GPU passes; the box test of `[view+0x180]`, 0x8356d490 (not read).
 
 ## Addresses

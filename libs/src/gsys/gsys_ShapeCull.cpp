@@ -1,6 +1,7 @@
 #include "gsys/gsys_ShapeCull.h"
 #include "agl/agl_CubeMap.h"
 #include "engine/engine_Calls.h"
+#include "nn/os/os_Atomic.h"
 #include "gsys/gsys_ViewCreate.h"
 #include "gsys/gsys_ModelInstance.h"
 #include "gsys/gsys_RenderPipeline.h"
@@ -831,8 +832,8 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, cons
             const u16 n = R.queues[q].count;
             if (n == 0) continue;
             RenderQueue& L = V.queues[q];
-            const s32 old = L.recordCount;
-            L.recordCount = static_cast<s32>(static_cast<u32>(old) + n);
+            // (other workers append to the view's queues at once)
+            const s32 old = nn::os::AtomicRef<s32>(L.recordCount).fetch_add(n, nn::os::MemoryOrder_Relaxed);
             std::memcpy(L.ppRecords + old, R.queues[q].ppRecords, static_cast<usize>(n) * sizeof(ShapeListRecord*));
         }
     }
@@ -840,8 +841,7 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, cons
     if (model.pQueryBlock != nullptr && model.pQueryBlock->nearViews != 0) {
         QueryBlockPushList& P = *static_cast<QueryBlockPushList*>(pipeline.pObject3b70);
         auto push = [&](const void* pObj) {
-            const s32 i = P.count;
-            P.count = i + 1;
+            const s32 i = nn::os::AtomicRef<s32>(P.count).fetch_add(1, nn::os::MemoryOrder_Relaxed);
             if (i < P.capacity) P.ppEntries[i] = pObj;
         };
         if (model.pInstanceSet == nullptr) {

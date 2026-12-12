@@ -1041,7 +1041,8 @@ constexpr s32 CubePassWord = 7;   // the cube maps' word of a shape's sort key
 }
 
 s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ShapeListItem& shape, u32 mask, u32 lod) {
-    const s32 index = (*set.pRecordCounter)++;
+    // (other workers take records and push them at once)
+    const s32 index = nn::os::AtomicRef<s32>(*set.pRecordCounter).fetch_add(1, nn::os::MemoryOrder_Relaxed);
     ModelCubeRecordBuffer& buffer = *set.pRecordBuffer;
     if (buffer.capacity <= index) return -1;
 
@@ -1058,7 +1059,7 @@ s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ShapeListItem& shape, u32 ma
 
     const u32 sel = (stateClass & 6u) != 0 ? 1u : 0u;
     RenderQueue& list = *set.pKeyLists[sel];
-    list.ppRecords[list.recordCount++] = &rec;
+    list.ppRecords[nn::os::AtomicRef<s32>(list.recordCount).fetch_add(1, nn::os::MemoryOrder_Relaxed)] = &rec;
     return static_cast<s32>(sel);
 }
 

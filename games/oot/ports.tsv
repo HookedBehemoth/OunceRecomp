@@ -59,6 +59,7 @@ address	label	how	symbol	file
 8008f840	draw_elements_instanced	citation+replace	nn::gfx::CommandBuffer::DrawIndexedOfGame	libs/include/nn/gfx/gfx_CommandBuffer.h
 8008fc00	draw_material_bind	replace	gsys::BindMaterial	libs/include/gsys/gsys_MaterialBind.h
 80099050	depth_grid_frame_begin	citation	agl::DepthBufferEx::BeginFrame	libs/include/agl/agl_OcclusionDepth.h
+8009bb80	cull_cpu_shapes	replace	gsys::CullModel	libs/include/gsys/gsys_ShapeCull.h
 800a8770	model_event_delegate_listens	citation+default	gsys::ModelEventHandler::DelegateListens	libs/include/gsys/gsys_ModelUnit.h
 800a8780	shape_item_pass_word	citation	gsys::ShapeItemOfGame::GetPassWord	libs/include/gsys/gsys_ModelUnit.h
 800a8780	shape_item_pass_word	default	gsys::ShapeItemOfGame::GetPassWordOwn	libs/include/gsys/gsys_ModelUnit.h
