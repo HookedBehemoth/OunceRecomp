@@ -86,6 +86,8 @@ game code touches it after that.
 | `anim_skeletal_apply_records` 0x802c8520, `anim_blend_apply_records` 0x814f9460 | poses |
 | `f_815001c0` | bones to world matrices, with the calculator bone |
 | `model_component_models_build` 0x82e78ec0 | an actor's models |
+| `model_prev_transform_write` 0x80021ca0, `actor_model_calc` 0x800cdbe0 | the previous world matrices; the actor's calc, game logic and GPU writes mixed (the shape, skeleton, material and instance blocks: 0.55 to 0.97 MB bound; libs' `gsys_Model*`, `g3d_*`, `game_PreActor*` are not connected) |
+| `shape_list_build_material` 0x80445020, `shape_list_build_instance` 0x806002e0, three scratch makers | the shape lists recorded once and called often. libs has their calls, not the makers; if libs' recorder draws the shapes directly, the makers can go, at a cost in recording time. They are reached from `shape_list_draw_driver`, `shape_material_list_driver`, `cull_cpu_shapes` and `f_835b8550` |
 
 ## Open questions
 

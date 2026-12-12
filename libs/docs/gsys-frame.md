@@ -49,6 +49,19 @@ All worker threads run the same two functions together. Each thread takes the ne
   blend functions only for modes 2 and 5. A material's state class (`MaterialSetEntry::stateClass`) is its
   resource's `flags158`, copied when the unit is made (`SetupMaterialStateClass`).
 - **Depth bias per pass** is in [gsys: shadows](gsys-shadows.md) and its other page.
+- **The scene's phases.** libs' listener (`gsys_PipelineListener.cpp`) answers the scene's phase event only for a view's.
+  For any other (the menus' scene) the game's `pass_scene_pipeline` runs, and with it its local shadows, the reduce
+  prepass and the fog's half depth. `pass_copy_color_buffer` is libs' only while no capture runs (the warps run it as
+  the game's).
+- **GPU times.** `gpu_times_update` keeps, for the two last frames, the GPU's microseconds and their share of a 60 fps
+  frame, and a ring of samples. `ResolutionControl` reads the share (`times[0]`); the game's dynamic resolution update
+  `f_807f6960` reads it too. The renderer writes the time stamps (`vk_query.cpp`): the game sees the host GPU's time
+  for the work a console's GPU would report.
+- **Colour reduction** (NVN's ColorReduction procs) is not in the renderer: the camera alpha items stop there
+  (`DEVIATION(color-reduction)`). No test reaches it.
+- **The frame's waits** decide when the next frame may write memory. A wrong wait breaks memory rarely and far from
+  the cause: test long play, scene changes, 30, 60 and unlocked rates, low memory. The present and the window: resize,
+  full screen, HDR formats, docked and handheld sizes, suspend.
 - The main view's camera is the layer's. `SetCameraView` takes the matrix and the projection that the game handed over
   last. See [the camera at the seam](../../docs/graphics/seam/camera.md).
 
@@ -60,6 +73,7 @@ All worker threads run the same two functions together. Each thread takes the ne
 | `layer_item_step` 0x8006e160 | the steps of a layer |
 | `cull_cpu_shapes` 0x8009bb80 | the cull of one model as a whole |
 | `UpdateViewFlags`, `UpdateViewSlot` | declared in the pipeline header |
+| `job_sync_water_wait` 0x831fa4a0 | the water's wait inside a job |
 
 ## Addresses
 

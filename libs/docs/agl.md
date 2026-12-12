@@ -57,6 +57,31 @@ The GPU copies a 32 × 18 depth grid to the CPU. `ReadDepthGrid` reads it one or
 A parameter object has a byte per value that says "set here". Otherwise the value is the one of the `$parent` file, and
 at the end the class default. `GetInheritedValue` does the walk.
 
+## GPU memory, textures and programs
+
+What the game still owns of them, and where libs stands.
+
+- **Pools.** The game's heaps own the address ranges; `games/oot/patches/pools.c` gives the other pools their roles. The
+  heap's pools (`gpu_pool_create`), the texture heap (2,400 MB, and a 32 MB compaction work heap), the transient targets (305 MB on the
+  console, at least 512 MB here) and agl's allocator (8 MB). libs has `agl_GPUMemBlock`: a pool's making, a block's
+  set-up, memory, free and end. The heap groups' lock, free and removal and `gpu_mem_block_new` are the game's.
+- **Blocks.** libs' block helpers (`agl_UniformBlock`, `agl_UniformRing`, `agl_MappedRange`, `gfx_Memory`) serve the
+  game's blocks too. libs' own `UniformBlock::AllocateMemory` is gone: its callers use the game's
+  `ubo_object_pool_alloc`. Many functions call the block and pool helpers: the bottom function is easy to replace early,
+  with the same arguments; the state (who holds which block) moves with each user. Test: scene changes over an hour,
+  memory numbers in the log, unloads.
+- **Vertex and index data.** libs has `agl_PrimitiveShape` (box, cylinder, two arrays) and `tera_GridMesh`;
+  `agl_index_buffer_setup` and `f_80906bd0`, each with many callers, are the game's entries.
+- **Descriptors.** The texture and sampler pools (`desc_pools_create`) are the game's; registration is hooked. The UI's
+  shaders hold texture and sampler ids, so the ids must stay.
+- **Programs.** Each shader file's memory, `gfx_shader_initialize`, `shader_sharcb_load`, `sharcb_programs_build` are
+  the game's; program creation is hooked. The files stay the game's.
+- **Textures.** libs has names, requests, retries and rollback (`agl_Tex*.cpp`), no load. The texture heap's contents
+  (loads, compaction, replacements, aliases, CPU-made tables) are the game's: `texdata_create`, `texdata_destroy`,
+  `texdata_frame_update`; game logic asks through `texres_request`. The patches `assets.c`, `texdata.c`,
+  `tex_dedup.c`, `tex_cpu.c` and `sky_lut.c` feed our texture store, and their work is to move into libs. Test: Market,
+  fast travel, the texture budget, `debug.nodata`.
+
 ## Still engine code
 
 - `shader_program_find_by_name` 0x809e5914 and the archives; texture streaming; the frame's ring of uniform memory

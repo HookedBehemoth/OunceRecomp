@@ -72,10 +72,15 @@ writer is not read. All passes use tera view 0 (C, mirror_draw_26).
 
 **Shadow.** Terrain casts none (see [shadows](gsys-shadows.md)).
 
+**Texels the game reads.** The height and material queries (`tera_ground_height`, `tera_ground_material`) read the
+tiles' texels on the CPU, after an invalidate. Tests: Hyrule Field, Death Mountain, walking across tiles.
+
 ## Still engine code
 
 - The stage set and the module (vtables 0x84bfbd90, 0x84bfba18), the meshes' GPU streams (`terrain_streams_create`), the
   normal map's passes, the heaps and threads of the loader.
+- `Scene::Init`'s view blocks are still made by the game's `ubo_object_init` and `ubo_object_pool_alloc`.
+- `terrain_tera_polish` 0x80d7e090 and the other polish functions (they look like tools, I).
 
 ## Addresses
 

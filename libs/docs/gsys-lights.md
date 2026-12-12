@@ -87,6 +87,7 @@ cube faces, and into the scene where its flag is set (`BakeLightDraw::Draw`, 0x8
 | `bake_scene_stream_update` 0x8083fba0, `bake_entry_bind` 0x80431560, `bake_entry_words_build` 0x83b0e200 | bake files and words |
 | `probe_stream_*`, `probe_meta_parse` | probe streaming |
 | `pass_env_cubemap` 0x8025fee0 | the probe cube copy |
+| `gpu_calc_block_create` 0x80c5c5a0 (from `probe_calc_block_init`), `probe_calc_*`, `probe_calc_stream_gate`, `probe_bake_records_write`, `bake_records_register`, `f_835a4e60` (capture) | the probe block (150 MB: 116 MB zeroed, 35 MB of constants) and its values, the bake records (0x580020 bytes); `LightProbeStorage::Create`, `gsys_ProbeStream` and `gsys_Bake*` are not connected |
 | the light rig classes, `light_component_set_on` 0x82dfa2c0 | game-side lights |
 
 ## Addresses

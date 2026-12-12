@@ -45,6 +45,10 @@ All C from the calls.
 
 ## Facts the code does not show
 
+**The renderer bind.** libs' `VfxSystemCallback` takes over the game's callback object and its table, so the game's
+renderer bind slot (`vfx_gsys_renderer_bind`) is never called. Random numbers must match the game's for an effect to
+look the same. Tests: fire, rain, boss scenes, menus with effects.
+
 **Draw methods.** A renderer's `DrawPass` channel is its method. Where each is drawn:
 
 | Method | `_0` variation | `_1` variation |
@@ -119,7 +123,6 @@ left over from the engine's stack. Whether a shader reads it is U.
 | `vfx_emission_settings_*` (gsys EmissionSettings) | ground rays at birth |
 | the divided circle shape (vtable 0x848953b8), other shapes, Spin, GpuNoise | modules not ported |
 | LightRenderer, HistoricalStripe and StripeConnection renderers | drawing not ported |
-| `f_80105170` | gsys texture binds |
 
 ## Addresses
 

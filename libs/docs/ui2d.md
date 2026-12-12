@@ -38,6 +38,18 @@ game then writes before the memory's begin.)
 its characters are plotted again into libs' own memory. The texels go to the texture as an NVN copy, and only when they are
 not the same as before. The texture's memory is not written. The game still says which characters and where the text goes.
 
+## The game's side
+
+- The image has no type names for the library. Its files are `UI/Layout2Archive` (`.buil` layouts, a Layout2
+  `.bfsha`); the game's side names itself `engine::ui`, `eui::ArcResourceMgr` and `game::ui`. Whether it is
+  NintendoWare's lyt under another name is a guess.
+- The game builds the layouts and sets text and panes every frame; that stays the game's.
+- The nn::gfx wrappers the game's pane draws call (`...OfGame`, `BeginQuery`, `EndQuery`, `WriteTimestamp`) cannot
+  be reached: their 2D callers (`ui_text_draw`, `ui_picture_draw`, `ui_capture_draw`, a pane's draw) lie under
+  `ui_layout_draw`, which libs replaces whole, and libs' pane draws call none of the pane contents' draw slots. Their
+  effect callers are renderer-resource tables libs' vfx draw never calls. `test_gfx` checks their NVN calls.
+- Tests: the title, the pause menus, every text speed, item get, the save icon, the map, capture panes.
+
 ## Not seen running
 
 A picture's masks and own mask draw, a capture pane drawn as a picture, captures with their own texture, copies between

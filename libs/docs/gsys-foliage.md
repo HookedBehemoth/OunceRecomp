@@ -72,12 +72,16 @@ results (`FoliageMeshPlacement::Create`) and the gather lists' counters (`InitGa
   list's class, found by the murmur3 hash of the name's stem. The impostors' info files are
   `Foliage/ImpostorInfo/<OrnamentShootLeaf, LowTreeShootLeaf or LowTreeShootBranch>.flnt`; one read sets its bit of
   `drawnMeshes`.
+- The node tree block has words the game never writes (the impostor info records' fourth words): they hold what the
+  pool's memory held before, so two runs of the same build differ there.
+- What comes in from the game: wind, contacts and the player. What goes out: the grass cut. Tests: `hyrule_field`
+  (turning, walking), `hyrule_field_grass_cut`, `hyrule_field_reenter` (leaving and entering).
 
 ## Still engine code
 
 | Function | Job |
 |---|---|
-| `vegetation_shoot_param_pack` 0x80cb14e0, `vegetation_shoot_param_register` 0x80cb5d30, `vegetation_tex_record_pack` 0x80cae3f0, f_80caf250 (flower), `vegetation_tex_param_block_pack` (texture sets), f_80cb0340 (stone), f_80cb0c40 (turf), f_80cadc10 | the packing's order, one shoot leaf's records, the texture records, the packers of the other parameter lists (libs' flower and texture set packers are not connected) |
+| `vegetation_shoot_param_pack` 0x80cb14e0, `vegetation_shoot_param_register` 0x80cb5d30, `vegetation_tex_record_pack` 0x80cae3f0, f_80caf250 (flower), `vegetation_tex_param_block_pack` (texture sets), f_80cb0340 (stone), f_80cb0c40 (turf), f_80cadc10 | the packing's order, one shoot leaf's records, the texture records, the packers of the other parameter lists (libs' flower and texture set packers, `UpdateShootLeafParams` and the rest of `gsys_FoliageParam.cpp` are not connected) |
 | `vegetation_ctx_update`'s callers, `cull_frame_begin` 0x805879e0, `cull_pass_calls_a` 0x80290f20 | the frame's order |
 | `foliage_placement_file_load` 0x80388c00, `foliage_unit_placement_file_load` 0x80c63b80 | the placement files' loads |
 

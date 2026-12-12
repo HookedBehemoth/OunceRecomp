@@ -107,7 +107,7 @@ models and for the water, or a black texture when the stage has none.
 | `f_803e9130` | the wind into the scene |
 | `ubo_env_block_write` 0x808a3050, `env_light_set_fill` 0x8049c200 | the block's light members, the light set |
 | `exposure_pass_sum_a` 0x80293f10, `_b` 0x80294720, `_c` 0x802b69c0 | the GPU sums |
-| `sky_lut_set_construct` 0x80cfc060, `sky_param_list_apply` 0x80f04250, the sky passes | the sky |
+| `sky_lut_set_construct` 0x80cfc060, `sky_param_list_apply` 0x80f04250, the sky passes, `sky_bake_on_demand` 0x83519420, `sky_model_draw` 0x802b9490, `sky_lut_copy` 0x80846070 (patched: `sky_lut.c`) | the sky (tests: Zora's Domain, the Water Temple, rain, dawn) |
 | `pass_fog_water` 0x8028b110, `pass_fluid_fog` 0x80295650, `pass_fog_type3` 0x802a54e0, the fog volumes | fog drawing |
 | `scene_height_map_load` 0x80843bd0, `system_texture_table_write` 0x80667d20 | textures |
 

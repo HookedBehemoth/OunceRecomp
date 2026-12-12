@@ -99,6 +99,7 @@ passes 1 and 8). The Blade drawer casts into cascades 0 and 1 only.
 
 | Function | Job |
 |---|---|
+| `pass_local_shadow` 0x80255be0 (from `f_8065fe30`) | the game's local shadows: `LocalShadowManager::DrawShadows` runs for a view's event, and for any other the scene's phases are the game's ([frame](gsys-frame.md)) |
 | `pass_shadow_prepass` 0x8065e180, `pass_deferred_lighting` 0x8066bec0 | the mask's target, the merge |
 | `pass_screen_space_shadow` 0x80664830, 0x8065e9a0 | the target and the dispatch |
 | `layer_decals_static_shadow` 0x8006f9c0 | the static picture's passes (unread in part) |

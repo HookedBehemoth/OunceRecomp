@@ -58,10 +58,17 @@ seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
   and side tests. 84 were made by another cull that is not known.
 - Cold copies: the template functions at 0x812342c0, 0x83647b20 and the drawers at 0x8366d820..0x836a83b0 hold the same
   code.
+- What the cull owns on the GPU side: the shapes' visibility words, the query memory (a ring), the item lists.
+  `cull_cpu_shapes`, `cull_cpu_occlusion_reader` and `cull_instances_view_e111` call NVN only through what they inline
+  (the query blocks' buffer set-up, the query reads' invalidates, the LOD flushes): connecting the template bodies
+  (`CallModelInstancesView`) takes them from the game. The cull is entered from `job_calc_runner` and
+  `cull_population_worker`; tables 0x84c2f838 and 0x84c30038 are its variants. Test: every scene, and a frozen
+  comparison of the lists.
 
 ## Still engine code
 
-- `cull_cpu_shapes` 0x8009bb80 as a whole is the engine's entry. Its parts are ported.
+- `cull_cpu_shapes` 0x8009bb80 as a whole is the engine's entry. Its parts are ported. `gsys_ShapeCull`,
+  `gsys_ModelViews`, `gsys_ShapeOcclusionQuery` and `gsys_RenderPipelineCreate` are not connected yet.
 - The depth grid's GPU passes; the box test of `[view+0x180]`, 0x8356d490 (not read).
 
 ## Addresses
