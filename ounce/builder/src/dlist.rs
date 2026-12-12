@@ -18,7 +18,7 @@ pub const HELP: &str = "ounce dlist <show|find|diff> ... (docs/dlist.md)
   find <frame> [--prog S] [--tex S] [--issuer S] [--rt S] [--op S] [--region x,y[,w,h]] [--skipped] [--max N]
                                          the commands that match all of them, one line each (S: a substring);
                                          --skipped: those the renderer did not run (`!not run: <why>`)
-  diff <frame> [<frame>] [--max N] [--ignore ubo,pc,...] [--ordered] [--loose] [--leaked]
+  diff <frame> [<frame>] [--max N] [--ignore ubo,pc,...] [--ordered] [--loose] [--leaked] [--rules] [--words]
                                          two frames aligned: the commands only in one (-, +) and those changed (~),
                                          the first named with its issuer; one folder alone: its first two frames;
                                          each frame's commands in a canonical order first (those that commute sorted
@@ -29,7 +29,10 @@ pub const HELP: &str = "ounce dlist <show|find|diff> ... (docs/dlist.md)
                                          --loose: opaque draws tested against depth commute too (equal depths
                                          on one pixel assumed absent);
                                          --ignore: state kinds not compared (ubo: the uniform blocks' bytes);
-                                         a command one frame ran and the other did not is changed (not-run)
+                                         a command one frame ran and the other did not is changed (not-run);
+                                         --rules: the ignore rules explain the words they name (docs/dlist.md
+                                         \"Ignore rules\"; the words each explained counted); --words: every run of
+                                         differing words, not the first four
   diff --frames <run A> <run B> [...]    every frame of two runs paired (the pairing that matches the most frames'
                                          command counts: the environment cube's cycle), a line each and a total
   order <frame> [--at N] [--loose]       the canonical order's segments (commands, those that must keep their order);
@@ -942,7 +945,7 @@ pub fn command(argv: &[String]) {
     let mut it = argv[1..].iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--state" | "--skipped" | "--ordered" | "--loose" | "--leaked" | "--frames" => {
+            "--state" | "--skipped" | "--ordered" | "--loose" | "--leaked" | "--frames" | "--rules" | "--words" => {
                 opts.insert(a[2..].to_string(), String::new());
             }
             s if s.starts_with("--") => {
@@ -956,6 +959,8 @@ pub fn command(argv: &[String]) {
     SHOW_STATE.with(|s| *s.borrow_mut() = opts.contains_key("state"));
     LOOSE.with(|l| l.set(opts.contains_key("loose")));
     LEAKED.with(|l| l.set(opts.contains_key("leaked")));
+    RULES_ON.with(|r| r.set(opts.contains_key("rules")));
+    ALL_WORDS.with(|a| a.set(opts.contains_key("words")));
     let load = |p: &Path| Frame::read(p, namer(p).map(Rc::new));
     match cmd.as_str() {
         "show" => {
@@ -1151,28 +1156,17 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String], canonical: bool) 
         }
         if px < ka.len() {
             let (aa, ab) = (va[px], vb[py]);
-            let (da, db) = (fa.detail(aa, ignore), fb.detail(ab, ignore));
             let mut what = Vec::new();
-            for k in da.keys().chain(db.keys().filter(|k| !da.contains_key(*k))) {
-                // (state either side has from another list: not compared)
-                let lk = format!("~{k}");
-                if k.starts_with('~') || da.contains_key(&lk) || db.contains_key(&lk) {
-                    continue;
-                }
-                let (xa, xb) = (da.get(k), db.get(k));
-                if xa != xb {
-                    // (a uniform block's or push's bytes: the words that differ, as floats)
-                    let words = match (fa.used_bytes(aa, k), fb.used_bytes(ab, k)) {
-                        (Some(x), Some(y)) => words_diff(&x.0[x.1.clone()], &y.0[y.1.clone()], x.2),
-                        _ => String::new(),
-                    };
-                    let w = format!("{k} {}>{}{words}", xa.map_or("-", |s| s), xb.map_or("-", |s| s));
-                    if k == "args" || seen.get(k.as_str()) != Some(&w) {
-                        seen.insert(k.clone(), w.clone());
+            for (k, w) in compare(fa, aa, fb, ab, ignore) {
+                match w {
+                    Some(w) if k == "args" || seen.get(k.as_str()) != Some(&w) => {
+                        seen.insert(k, w.clone());
                         what.push(w);
                     }
-                } else {
-                    seen.remove(k.as_str());
+                    Some(_) => {}
+                    None => {
+                        seen.remove(k.as_str());
+                    }
                 }
             }
             if !what.is_empty() {
@@ -1200,6 +1194,9 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String], canonical: bool) 
         n => format!(" ({n} not run)"),
     };
     println!("A {} commands{}, B {}{}: {dels} only in A (-), {ins} only in B (+), {chg} changed (~)", fa.actions.len(), not_run(fa), fb.actions.len(), not_run(fb));
+    if let Some(r) = rules_report() {
+        println!("{r}");
+    }
     if edits.is_empty() {
         println!("same");
         return;
@@ -1241,11 +1238,7 @@ fn diff_counts(fa: &Frame, fb: &Frame, ignore: &[String], canonical: bool) -> Op
     let pairs = myers(&ka, &kb)?;
     let changed = pairs
         .iter()
-        .filter(|&&(x, y)| {
-            let (a, b) = (&fa.actions[oa[x]], &fb.actions[ob[y]]);
-            let (da, db) = (fa.detail(a, ignore), fb.detail(b, ignore));
-            da.keys().chain(db.keys()).any(|k| !k.starts_with('~') && !da.contains_key(&format!("~{k}")) && !db.contains_key(&format!("~{k}")) && da.get(k) != db.get(k))
-        })
+        .filter(|&&(x, y)| compare(fa, &fa.actions[oa[x]], fb, &fb.actions[ob[y]], ignore).iter().any(|(_, w)| w.is_some()))
         .count();
     Some((ka.len() - pairs.len(), kb.len() - pairs.len(), changed))
 }
@@ -1283,40 +1276,148 @@ fn diff_frames(na: &[PathBuf], nb: &[PathBuf], ignore: &[String], canonical: boo
         }
     }
     println!("frames: {equal} of {total} the same (B offset {best})");
+    if let Some(r) = rules_report() {
+        println!("{r}");
+    }
 }
 
-/// The 4-byte words two blocks differ in, as runs of floats: " @0x40: 1,0.5>1,0.75; @0x80: ..." (at most four runs)
-fn words_diff(a: &[u8], b: &[u8], base: usize) -> String {
+/// What two aligned commands' compared state holds, key by key (the state either side has from another list left
+/// out): None where alike, else "<key> <a>><b>" and, for a uniform block or push, the words that differ (those an
+/// ignore rule explains left out: a key whose words the rules all explain is alike)
+fn compare(fa: &Frame, aa: &Action, fb: &Frame, ab: &Action, ignore: &[String]) -> Vec<(String, Option<String>)> {
+    let (da, db) = (fa.detail(aa, ignore), fb.detail(ab, ignore));
+    let presents = fb.present as i64 - fa.present as i64;
+    let mut out = Vec::new();
+    for k in da.keys().chain(db.keys().filter(|k| !da.contains_key(*k))) {
+        let lk = format!("~{k}");
+        if k.starts_with('~') || da.contains_key(&lk) || db.contains_key(&lk) {
+            continue;
+        }
+        let (xa, xb) = (da.get(k), db.get(k));
+        if xa == xb {
+            out.push((k.clone(), None));
+            continue;
+        }
+        // (a uniform block's or push's bytes: the words that differ, as floats; those a rule explains left out)
+        let mut words = String::new();
+        if let (Some(x), Some(y)) = (fa.used_bytes(aa, k), fb.used_bytes(ab, k)) {
+            let size = aa.bytes.get(k).map_or(0, |b| b.len());
+            let site = WordSite { key: k, size, issuer: aa.issuer.map(|i| fa.issuer_text(i)).unwrap_or_default() };
+            let left: Vec<Word> = word_pairs(&x.0[x.1.clone()], &y.0[y.1.clone()], x.2)
+                .into_iter()
+                .filter(|w| match rule_of(&site, w, presents) {
+                    Some(r) => {
+                        EXPLAINED.with(|e| *e.borrow_mut().entry(r).or_default() += 1);
+                        false
+                    }
+                    None => true,
+                })
+                .collect();
+            if left.is_empty() {
+                out.push((k.clone(), None));
+                continue;
+            }
+            words = words_text(&left, if ALL_WORDS.with(|a| a.get()) { usize::MAX } else { 4 });
+        }
+        out.push((k.clone(), Some(format!("{k} {}>{}{words}", xa.map_or("-", |s| s), xb.map_or("-", |s| s)))));
+    }
+    out
+}
+
+/// A word of a uniform block or push that differs: its byte offset in the block, and A's and B's word (None: past the
+/// end of that side's bytes)
+struct Word {
+    off: usize,
+    a: Option<u32>,
+    b: Option<u32>,
+}
+
+/// Where a word is: the state key ("ubo:<stage>:<slot>", "pc:<stage>:<offset>"), the block's size, the command's issuer
+struct WordSite<'a> {
+    key: &'a str,
+    size: usize,
+    #[allow(dead_code)]
+    issuer: String,
+}
+
+fn word_pairs(a: &[u8], b: &[u8], base: usize) -> Vec<Word> {
     let word = |s: &[u8], i: usize| s.get(4 * i..4 * i + 4).map(|w| u32::from_le_bytes(w.try_into().unwrap()));
+    (0..a.len().max(b.len()).div_ceil(4)).filter(|&i| word(a, i) != word(b, i)).map(|i| Word { off: base + 4 * i, a: word(a, i), b: word(b, i) }).collect()
+}
+
+/// The ignore rules (docs/dlist.md, "Ignore rules"): why a word may differ between two frames of one frozen world
+/// that the game draws alike. Each is named; the diff counts the words each explained.
+pub const RULES: &[(&str, &str)] = &[(
+    "presents",
+    "an integer word (below 2^24) larger in B by exactly the presents between the two frames: a frame counter, which the \
+     game advances each frame whatever the world's step (gsys' view and scene frame numbers, the foliage's frame count)",
+)];
+
+/// The rule that explains a differing word, when the rules are on (--rules)
+fn rule_of(site: &WordSite, w: &Word, presents: i64) -> Option<&'static str> {
+    if !RULES_ON.with(|r| r.get()) {
+        return None;
+    }
+    let _ = (site.key, site.size);
+    let (a, b) = (w.a?, w.b?);
+    if presents != 0 && a < 1 << 24 && b < 1 << 24 && i64::from(b) - i64::from(a) == presents {
+        return Some("presents");
+    }
+    None
+}
+
+/// The words as runs of floats: " @0x40: 1,0.5>1,0.75; @0x80: ..." (at most `max` runs, each up to 4 words shown)
+fn words_text(words: &[Word], max: usize) -> String {
     let show = |w: Option<u32>| match w {
         None => "-".to_string(),
         Some(w) => {
             let f = f32::from_bits(w);
             // (a word that is no ordinary float, an integer or a pattern: hex)
-            if f.is_finite() && (f == 0.0 || (1e-12..1e12).contains(&f.abs())) { dlist_bin::g(f as f64) } else { format!("{w:#x}") }
+            // (--words: each float to the last bit, the shortest text that reads back as it)
+            if !(f.is_finite() && (f == 0.0 || (1e-12..1e12).contains(&f.abs()))) {
+                format!("{w:#x}")
+            } else if ALL_WORDS.with(|a| a.get()) {
+                format!("{f}")
+            } else {
+                dlist_bin::g(f as f64)
+            }
         }
     };
-    let n = a.len().max(b.len()).div_ceil(4);
-    let mut runs: Vec<(usize, usize)> = Vec::new();
-    for i in 0..n {
-        if word(a, i) != word(b, i) {
-            match runs.last_mut() {
-                Some(r) if r.1 == i => r.1 = i + 1,
-                _ => runs.push((i, i + 1)),
-            }
+    let mut runs: Vec<&[Word]> = Vec::new();
+    let mut lo = 0;
+    for i in 1..=words.len() {
+        if i == words.len() || words[i].off != words[i - 1].off + 4 {
+            runs.push(&words[lo..i]);
+            lo = i;
         }
     }
     let mut s = String::new();
-    for (k, &(lo, hi)) in runs.iter().enumerate() {
-        if k == 4 {
-            let _ = write!(s, "; {} more runs", runs.len() - 4);
+    for (k, run) in runs.iter().enumerate() {
+        if k == max {
+            let _ = write!(s, "; {} more runs", runs.len() - max);
             break;
         }
-        let hi_shown = hi.min(lo + 4);
-        let side = |x: &[u8]| (lo..hi_shown).map(|i| show(word(x, i))).collect::<Vec<_>>().join(",");
-        let _ = write!(s, "{}@{:#x}: {}>{}{}", if k == 0 { " " } else { "; " }, base + 4 * lo, side(a), side(b), if hi > hi_shown { format!(" (+{} words)", hi - hi_shown) } else { String::new() });
+        let shown = &run[..run.len().min(4)];
+        let side = |a: bool| shown.iter().map(|w| show(if a { w.a } else { w.b })).collect::<Vec<_>>().join(",");
+        let more = if run.len() > 4 { format!(" (+{} words)", run.len() - 4) } else { String::new() };
+        let _ = write!(s, "{}@{:#x}: {}>{}{more}", if k == 0 { " " } else { "; " }, run[0].off, side(true), side(false));
     }
     s
+}
+
+thread_local! {
+    /// --rules: the ignore rules explain the words they name
+    static RULES_ON: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// --words: every run of differing words, not the first four
+    static ALL_WORDS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// the words each rule explained since the last report
+    static EXPLAINED: std::cell::RefCell<BTreeMap<&'static str, usize>> = const { std::cell::RefCell::new(BTreeMap::new()) };
+}
+
+/// "rules: presents 412 words, ..." (the words each rule explained since the last call), or nothing
+fn rules_report() -> Option<String> {
+    let e = EXPLAINED.with(|e| std::mem::take(&mut *e.borrow_mut()));
+    RULES_ON.with(|r| r.get()).then(|| format!("rules: {}", if e.is_empty() { "none applied".into() } else { e.iter().map(|(r, n)| format!("{r} {n} words")).collect::<Vec<_>>().join(", ") }))
 }
 
 // ---- the canonical order: within a segment, commands that commute sorted by content (docs/dlist.md "Order") ----
