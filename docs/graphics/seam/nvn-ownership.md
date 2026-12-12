@@ -13,15 +13,15 @@ code (libs) then owns all memory the GPU uses, every upload, and every read of G
 
 ## What is left
 
-630 game functions (288,845 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
+627 game functions (288,633 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
 libs' by the first count's reading (`libs (first count)`: reached only through listeners and tables that libs answers
-itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **270 functions
-(130,642 instructions)**: 190 the game's, 14 more that libs calls as the game's, 8 that libs hooks or wraps (their body
+itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **267 functions
+(130,430 instructions)**: 189 the game's, 13 more that libs calls as the game's, 7 that libs hooks or wraps (their body
 still runs), 17 with libs code that is not connected, 41 partly (some known callers are libs', others the game's or a
 pointer).
 
 **99 of them (80,174 instructions) called NVN in the thirteen tests' coverage runs** (`ounce coverage oot`). The other
-171 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
+168 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
 
 - The movie upscale network ("NDVE"): its one way in is `movie_player_renderer_init`'s branch for a player that holds an
   NDVE resource, which `hrhost/game_movie.h`'s wrap of `movie_module_play` keeps from being taken
@@ -265,7 +265,7 @@ decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked)
 |---|---|---|---|---|
 | K. Vertex and index data | terrain streams, agl's primitive shapes | `agl_PrimitiveShape` (box, cylinder, two arrays), `tera_GridMesh` | `agl_index_buffer_setup` (19 callers), `f_80906bd0` (23) | none |
 | L. Block helpers | each block's buffers | `agl_UniformBlock`, `agl_UniformBlockAlloc`, `agl_UniformRing`, `agl_MappedRange`, `gfx_Memory`: the buffers' map, flush, address and alignment, the blocks' flush, buffers, binds, barriers and ends (`ubo_object_finalize`), the vertex buffers', index streams', occlusion queries' and timestamp sets' ends, the dynamic uniform block's buffer | none left (libs' own `UniformBlock::AllocateMemory` is gone: its callers use the game's `ubo_object_pool_alloc`; the dynamic uniform block's buffer, which the twin cannot sample, hash-checked against the game's body) | game blocks use them too: libs' code is theirs |
-| M. Pools and heaps | 4,574 heap pools; TextureHeap 2,400 + 32 MB; transient targets 305 MB on the console, at least 512 MB here; agl's allocator 8 MB | `agl_GPUMemBlock` (libs): a pool's making (`agl_memory_pool_init`), a block's set-up with its flush and heap link (`gpu_mem_block_set_up`), a block's own pool's end (`gpu_mem_block_own_pool_free`) and agl's pool wrapper (`agl_memory_pool_create`, its Shared role with it) | `gpu_pool_create` 733 (10 arguments, 2 on the stack), `ubo_heap_block_alloc` (9, 1 on the stack), `ubo_object_block_alloc` (31 callers); a GUEST_REPLACE reads its stack arguments at the call's SP ([boundary.md](../../boundary.md)), so they can go one at a time | the game's heaps own the address ranges; `pools.c` gives the other roles |
+| M. Pools and heaps | 4,574 heap pools; TextureHeap 2,400 + 32 MB; transient targets 305 MB on the console, at least 512 MB here; agl's allocator 8 MB | `agl_GPUMemBlock` (libs): a pool's making (`agl_memory_pool_init`), a block's set-up with its flush and heap link (`gpu_mem_block_set_up`), a block's own pool's end (`gpu_mem_block_own_pool_free`) agl's pool wrapper (`agl_memory_pool_create`, its Shared role with it), a heap block's making (`ubo_heap_block_alloc`, its Heap role with it), a block's memory (`ubo_object_block_alloc`), its free, release and destructor (`gpu_mem_block_free`, `gfx_memory_pool_finalize_b`, `agl_memory_pool_destruct`) | `gpu_pool_create` 733 (10 arguments, 2 on the stack; libs calls it as the game's), the heap groups' lock, free and removal (`gpu_pool_group_lock`, `gpu_pool_group_block_free`, `gpu_pool_group_remove_empty`), `gpu_mem_block_new` (34 callers) | the game's heaps own the address ranges; `pools.c` gives the other roles |
 | N. Descriptors, views, samplers | the texture and sampler pools | registration (hooked) | `desc_pools_create` 161 (a virtual of sead's graphics class) | UI shaders hold texture and sampler ids, so ids must stay |
 | O. Shader programs | shader memory of each file | program creation (hooked) | `gfx_shader_initialize` 778, `shader_sharcb_load` 197, `sharcb_programs_build` 349 | files stay the game's |
 
