@@ -1130,6 +1130,7 @@ enum Edit {
 
 fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String], canonical: bool) {
     RENAMED.with(|m| m.borrow_mut().clear());
+    FRAME_SHIFTS.with(|m| m.borrow_mut().clear());
     // (the commands in the order compared: canonical, or as recorded)
     let (oa, ob) = if canonical { (fa.order(ignore), fb.order(ignore)) } else { ((0..fa.actions.len()).collect(), (0..fb.actions.len()).collect()) };
     let (va, vb): (Vec<&Action>, Vec<&Action>) = (oa.iter().map(|&i| &fa.actions[i]).collect(), ob.iter().map(|&i| &fb.actions[i]).collect());
@@ -1284,6 +1285,7 @@ fn moved_pairs(ka: &[u64], kb: &[u64], sa: &[usize], sb: &[usize], pairs: &[(usi
 /// The differences of two frames: (only in A, only in B, changed)
 fn diff_counts(fa: &Frame, fb: &Frame, ignore: &[String], canonical: bool) -> Option<(usize, usize, usize)> {
     RENAMED.with(|m| m.borrow_mut().clear());
+    FRAME_SHIFTS.with(|m| m.borrow_mut().clear());
     let (oa, ob) = if canonical { (fa.order(ignore), fb.order(ignore)) } else { ((0..fa.actions.len()).collect(), (0..fb.actions.len()).collect()) };
     let ka: Vec<u64> = oa.iter().map(|&i| hash(&fa.key(&fa.actions[i]))).collect();
     let kb: Vec<u64> = ob.iter().map(|&i| hash(&fb.key(&fb.actions[i]))).collect();
@@ -1343,7 +1345,6 @@ fn diff_frames(na: &[PathBuf], nb: &[PathBuf], ignore: &[String], canonical: boo
 /// ignore rule explains left out: a key whose words the rules all explain is alike)
 fn compare(fa: &Frame, aa: &Action, fb: &Frame, ab: &Action, ignore: &[String]) -> Vec<(String, Option<String>)> {
     let (da, db) = (fa.detail(aa, ignore), fb.detail(ab, ignore));
-    let presents = fb.present as i64 - fa.present as i64;
     let mut out = Vec::new();
     for k in da.keys().chain(db.keys().filter(|k| !da.contains_key(*k))) {
         let lk = format!("~{k}");
@@ -1379,7 +1380,7 @@ fn compare(fa: &Frame, aa: &Action, fb: &Frame, ab: &Action, ignore: &[String]) 
             let site = WordSite { key: k, size, issuer: aa.issuer.map(|i| fa.issuer_text(i)).unwrap_or_default() };
             let left: Vec<Word> = word_pairs(&x.0[x.1.clone()], &y.0[y.1.clone()], x.2)
                 .into_iter()
-                .filter(|w| match renamed.iter().find(|r| r.1 == w.off && r.4.is_ok()).map(|r| r.0).or_else(|| rule_of(&site, w, presents)).or_else(|| address_rule(fa, &x.0, fb, &y.0, w.off)) {
+                .filter(|w| match renamed.iter().find(|r| r.1 == w.off && r.4.is_ok()).map(|r| r.0).or_else(|| rule_of(&site, w)).or_else(|| address_rule(fa, &x.0, fb, &y.0, w.off)) {
                     Some(r) => {
                         EXPLAINED.with(|e| *e.borrow_mut().entry(r).or_default() += 1);
                         false
@@ -1428,15 +1429,22 @@ fn word_pairs(a: &[u8], b: &[u8], base: usize) -> Vec<Word> {
 /// that the game draws alike. Each is named; the diff counts the words each explained.
 pub const RULES: &[(&str, &str)] = &[
     (
-        "presents",
-        "an integer word (below 2^24) larger in B by exactly the presents between the two frames: a frame counter, which the \
-         game advances each frame whatever the world's step (gsys' view and scene frame numbers, the foliage's frame count)",
+        "frames",
+        "a frame counter (a word of FRAMES, below 2^24) larger in B by one amount at every command of the frame pair: the \
+         game advances it each frame whatever the world's step, from a start that follows the load's length",
     ),
     (
         "address",
         "an 8-byte word that holds, in both frames, an address in one range of the guest memory's host mapping at one \
          offset in it (the frame file's mem line): the system maps the ranges elsewhere each run",
     ),
+];
+
+/// Rule `frames`'s words, the game's frame counters: (the uniform block's size, the word's offset, what it counts)
+pub const FRAMES: &[(usize, usize, &str)] = &[
+    (13568, 0x428, "the camera block's m15: agl's frame counter"),
+    (14848, 0x1c4, "the fog block's frame (gsys' scene frames)"),
+    (960, 0x338, "the depth block's frame (gsys' view frames)"),
 ];
 
 /// The renaming rules (docs/dlist.md, "Ignore rules"): a word that only numbers things in the order they were made,
@@ -1485,14 +1493,17 @@ fn rename(rule: &'static str, a: u32, b: u32) -> Result<(), String> {
 }
 
 /// The rule that explains a differing word, when the rules are on (--rules)
-fn rule_of(site: &WordSite, w: &Word, presents: i64) -> Option<&'static str> {
+fn rule_of(site: &WordSite, w: &Word) -> Option<&'static str> {
     if !RULES_ON.with(|r| r.get()) {
         return None;
     }
     let _ = (site.key, site.size);
     let (a, b) = (w.a?, w.b?);
-    if presents != 0 && a < 1 << 24 && b < 1 << 24 && i64::from(b) - i64::from(a) == presents {
-        return Some("presents");
+    if a < 1 << 24 && b < 1 << 24 && FRAMES.iter().any(|f| f.0 == site.size && f.1 == w.off) {
+        let d = i64::from(b) - i64::from(a);
+        if FRAME_SHIFTS.with(|m| *m.borrow_mut().entry((site.size, w.off)).or_insert(d) == d) {
+            return Some("frames");
+        }
     }
     None
 }
@@ -1558,9 +1569,11 @@ thread_local! {
     static EXPLAINED: std::cell::RefCell<BTreeMap<&'static str, usize>> = const { std::cell::RefCell::new(BTreeMap::new()) };
     /// each renaming rule's pairs in the frames compared: A's value to B's and back
     static RENAMED: std::cell::RefCell<HashMap<&'static str, (HashMap<u32, u32>, HashMap<u32, u32>)>> = std::cell::RefCell::new(HashMap::new());
+    /// (rule frames: each counter word's B - A over the frame pair, (block size, offset) to it)
+    static FRAME_SHIFTS: std::cell::RefCell<HashMap<(usize, usize), i64>> = std::cell::RefCell::new(HashMap::new());
 }
 
-/// "rules: presents 412 words, ..." (the words each rule explained since the last call), or nothing
+/// "rules: frames 412 words, ..." (the words each rule explained since the last call), or nothing
 fn rules_report() -> Option<String> {
     let e = EXPLAINED.with(|e| std::mem::take(&mut *e.borrow_mut()));
     RULES_ON.with(|r| r.get()).then(|| format!("rules: {}", if e.is_empty() { "none applied".into() } else { e.iter().map(|(r, n)| format!("{r} {n} words")).collect::<Vec<_>>().join(", ") }))
@@ -1937,6 +1950,7 @@ mod tests {
     #[test]
     fn a_renaming_stays_a_bijection() {
         RENAMED.with(|m| m.borrow_mut().clear());
+    FRAME_SHIFTS.with(|m| m.borrow_mut().clear());
         assert!(rename("serial", 1, 7).is_ok() && rename("serial", 2, 8).is_ok() && rename("serial", 1, 7).is_ok());
         assert!(rename("serial", 1, 8).is_err(), "A's 1 is B's 7 already");
         assert!(rename("serial", 3, 7).is_err(), "B's 7 is A's 1 already");

@@ -282,7 +282,7 @@ not run; name the labels, or except vfx_.
 
 `ounce dlist diff --rules` lets named rules explain words of a uniform block or push that differ between two frames
 of one frozen world; a key whose differing words the rules all explain counts as alike, and the diff ends with the
-words each rule explained (`rules: presents 209 words`). A rule is for a difference the game itself makes from frame
+words each rule explained (`rules: frames 217 words`). A rule is for a difference the game itself makes from frame
 to frame while frozen, or from run to run, which no hold at its source can take out without changing what the game
 draws or how its buffers turn over. `--words` prints every run of differing words, each float to its last bit. A renaming rule's word is left out of the
 hash that orders and aligns the commands, and the pair's values of it must stay one bijection over the frame: a value
@@ -291,7 +291,7 @@ that breaks it (two of A's Serials drawn as one of B's, or a port that writes 0 
 
 | rule | explains | why not held at its source |
 |---|---|---|
-| `presents` | an integer word (below 2^24) larger in B by exactly the presents between the two frames | the frame numbers (agl's frame counter, gsys' view and scene frames: the camera block's m15 +0x428, the fog's +0x1c4, the depth block's +0x338) pick the copies of double-buffered blocks and the textures' last use; held, they would turn those over wrongly |
+| `frames` | a frame counter word (`FRAMES` in dlist.rs: the camera block's m15 +0x428, agl's frame counter; the fog's +0x1c4 and the depth block's +0x338, gsys' scene and view frames; each below 2^24) larger in B by one amount at every command of the frame pair, an amount for each word | the counters pick the copies of double-buffered blocks and the textures' last use; held, they would turn those over wrongly. They count from starts that follow the load's length, and not all by the presents: two kokiri runs frozen alike, 63 presents apart, had m15 63 apart and the fog's and depth block's 62 (another pair: 4 and 6), so the amount is learned from the frame pair, not taken from the presents
 | `address` | an 8-byte word that holds, in A and in B, an address in one of the guest memory's host ranges (the file's `mem` line) at the same offset in it | the system maps the ranges elsewhere each run: the foliage's 5120 block holds two such words at +0x40 and +0x48 (bytes its writer leaves, the heap's and the image's), 0x7fb3a5348fb0 against 0x7f130d348fb0 |
 | `rowid` (a renaming) | the shape block's Id row (slot 1, 256 bytes, +0xe0: row 6 of the instance rows, which shape_block_lod_seed_write takes from its list entry's +0x18), compared as `serial` is | a number each placed instance is given as it is registered, in the order the loading threads register them: two kokiri runs whose Serials agree differ in it (0x21b against 0x200, 0x293 against 0x276), one run's frames do not, and the renaming held over a frame (21 words) |
 | `serial` (a renaming) | the shape block's Serial (slot 1, 256 bytes, +0x4c: nn::g3d's shape member 6), compared up to one renaming of its values over the whole frame: each of A's values stands for one of B's and no other, at every command of the pair | each model unit and instance is numbered as it is made (`gsys::SceneList::instanceSerial`), in the order the loading threads make them, which differs from run to run (two of three kokiri pairs); ordering their making would order the loads |
