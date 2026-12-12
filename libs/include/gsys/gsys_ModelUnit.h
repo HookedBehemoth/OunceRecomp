@@ -58,22 +58,21 @@ static_assert(NN_OFFSETOF(ModelEvent, pCamera) == 0x28);
 static_assert(NN_OFFSETOF(ModelEvent, pSphere) == 0x30);
 static_assert(NN_OFFSETOF(ModelEvent, pBoxMax) == 0x40);
 
-/// A listener of a model's events (the engine's delegate: an object and its member function)
-struct ModelEventListener {
-    virtual ~ModelEventListener() = default;
-    virtual void Invoke(ModelEvent& event) = 0;
-};
+/// The model's part at +0x90: whether anyone listens to its events, and an event's delivery. The game's objects: the
+/// model unit's own (vt_model_event_handler: none listens, an event is dropped) and the pre-actor model's delegate
+/// (vt_model_event_delegate: an object and its member function, which an event is delivered to)
+struct GUEST_CLASS(vt_model_event_handler, vt_model_event_delegate) ModelEventHandler {
+    const void* pVirtuals = nullptr;          // +0x00: the game's vtable
+    const void* pDelegateObject = nullptr;    // +0x08: a delegate's object (its member function's at +0x10)
 
-/// The model's part at +0x90: whether anyone listens, and an event's delivery (by default to the listener)
-struct ModelEventHandler {
-    virtual ~ModelEventHandler() = default;
-    virtual bool HasListeners() const { return true; }
-    virtual void Invoke(ModelEvent& event) const {
-        if (pListener != nullptr) pListener->Invoke(event);
-    }
-
-    ModelEventListener* pListener = nullptr;
+    /// An event's delivery (not devirtualized: the cull templates call the slot)
+    GUEST_VIRTUAL(0x0) void Invoke(ModelEvent& event) const;
+    /// Whether anyone listens, devirtualized as the cull templates do it against model_event_delegate_listens
+    GUEST_VIRTUAL_DEFAULT(0x10, model_event_delegate_listens, DelegateListens) bool HasListeners() const;
+    /// The delegate's: model_event_delegate_listens
+    bool DelegateListens() const { return true; }   // f_800a8770
 };
+static_assert(sizeof(ModelEventHandler) == 0x10);
 
 // ---- Material parameter & model unit ----------------------------------------
 
@@ -396,8 +395,12 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     static constexpr u8 Billboard_Model = 1;
 
     virtual s32 GetMaterialCount() const { return materialCount; }
-    virtual s32 GetShapeCount() const { return shapeCount; }
-    virtual ShapeListItem* GetShapeItem(u16 index) const { return ppShapes[index]; }
+    /// Its count of shape items, as a count (GetShapeItemCount)
+    s32 GetShapeCount() const { return static_cast<s32>(GetShapeItemCount()); }
+    /// Its shape item k, devirtualized as the game does it
+    GUEST_VIRTUAL_DEFAULT(0x1f0, model_shape_item_get, GetShapeItemOwn) ShapeListItem* GetShapeItem(s32 k) const;
+    /// The class's own: model_shape_item_get
+    ShapeListItem* GetShapeItemOwn(s32 k) const { return ppShapes[k]; }
     bool HasInlineSphere() const { return pSphere == inlineSphere; }
 
     // (the game's virtual functions libs calls on the engine's units: its skeleton's bones and its scale)
@@ -432,7 +435,7 @@ static_assert(NN_OFFSETOF(ModelUnit, inlineSphere) == 0x068);
 static_assert(NN_OFFSETOF(ModelUnit, pParams) == 0x078);
 static_assert(NN_OFFSETOF(ModelUnit, pManager) == 0x080);
 static_assert(NN_OFFSETOF(ModelUnit, pLodOwner) == 0x088);
-static_assert(NN_OFFSETOF(ModelUnit, pListener) == 0x098);
+static_assert(NN_OFFSETOF(ModelUnit, pDelegateObject) == 0x098);
 static_assert(NN_OFFSETOF(ModelUnit, billboard) == 0x0f1);
 static_assert(NN_OFFSETOF(ModelUnit, shapeCount) == 0x0f4);
 static_assert(NN_OFFSETOF(ModelUnit, materialCount) == 0x0f6);
@@ -1575,15 +1578,15 @@ constexpr u8 ForceKind2 = 1u << 7;
 struct InstanceViewRecord;
 struct LodQuery;
 
-/// The scene as the LOD owner ([model+0x88]): the words the LOD choice reads, at the scene's offsets.
-struct SceneLodSettings {
+/// The scene as the LOD owner ([model+0x88], the scene's part of vtable vt_scene_lod_owner): the words the LOD choice
+/// reads, named by the part's offsets (the fields below are libs' model of them, not at those offsets).
+struct GUEST_CLASS(vt_scene_lod_owner) SceneLodSettings {
     virtual ~SceneLodSettings() = default;
-    /// The owner's LOD of one subject in one view (the vtable's first LOD function): the scene's rule.
-    virtual s32 CalcLod(InstanceViewRecord& rec, const LodQuery& query) const;
-    /// The owner's LOD entry (the vtable's second LOD function, the one the cull calls): CalcLod
-    virtual s32 SelectLod(InstanceViewRecord& rec, const LodQuery& query) const {
-        return CalcLod(rec, query);
-    }
+    /// The owner's LOD of one subject in one view (the vtable's first LOD function, f_831f48b0): the scene's rule.
+    s32 CalcLod(InstanceViewRecord& rec, const LodQuery& query) const;
+    /// The owner's LOD entry (the vtable's second, f_831f4d80, the one the cull calls; it runs the first inline when
+    /// the slot holds it). Not devirtualized: libs' CalcLod reads its model's fields, not the scene's.
+    GUEST_VIRTUAL(0x8) s32 SelectLod(InstanceViewRecord& rec, const LodQuery& query) const;
 
     const LodSceneParams* pParams = nullptr;  // +0xd50
     f32 distanceOffset = 0.0f;                // +0xd84: added to the distance limit by the fovy rule

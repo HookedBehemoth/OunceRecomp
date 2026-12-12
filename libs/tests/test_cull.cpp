@@ -12,6 +12,13 @@
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "engine/engine_Calls.h"
 
+// (the game's virtual functions the cull calls on its objects, as libs' objects here answer them: the scene's LOD rule,
+// a model's own shape items, a handler that listens)
+s32 gsys::SceneLodSettings::SelectLod(InstanceViewRecord& rec, const LodQuery& query) const { return CalcLod(rec, query); }
+u32 gsys::ModelUnit::GetShapeItemCount() const { return GetShapeItemCountOwn(); }
+gsys::ShapeListItem* gsys::ModelUnit::GetShapeItem(s32 k) const { return GetShapeItemOwn(k); }
+bool gsys::ModelEventHandler::HasListeners() const { return DelegateListens(); }
+
 
 namespace {
 

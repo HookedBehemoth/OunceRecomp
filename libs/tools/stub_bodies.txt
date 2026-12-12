@@ -33,7 +33,6 @@ libs/include/gsys/gsys_ModelItems.h	OnMaterialSetUp
 libs/include/gsys/gsys_ModelItems.h	OnUnitMade
 libs/include/gsys/gsys_ModelUnit.h	GetBounds
 libs/include/gsys/gsys_ModelUnit.h	GetHeapName
-libs/include/gsys/gsys_ModelUnit.h	HasListeners
 libs/include/gsys/gsys_ModelUnit.h	OnModelObjMade
 libs/include/gsys/gsys_ModelUnit.h	SetMaterialParamBool
 libs/include/gsys/gsys_ModelUnit.h	SetMaterialParamFloat

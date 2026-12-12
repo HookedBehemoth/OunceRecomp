@@ -140,6 +140,7 @@
 800a8000 shape_sphere_merge               # hr/port/shape_sphere_world_update.h: (out, a, b) the smallest sphere around two 0x20-byte sphere records; cull_cpu_shapes's model sphere accumulator [model+0x118]
 800a8120 cull_submesh_next_visible        # docs/direct/frame-loop.md: next sub-mesh bounds (0x20-byte AABBs) of a shape's LOD that passes the frustum test of f_80029240
 800a8400 shape_sphere_world_update        # libs/docs/gsys-culling.md: rec = M[S+0x54] * the shape's local sphere S+0x40
+800a8770 model_event_delegate_listens     # libs/include/gsys/gsys_ModelUnit.h ModelEventHandler::DelegateListens: returns 1; a model event handler's +0x10 (vt_model_event_delegate's, the abstract delegate 0x84c7d020's) the cull templates compare [[model+0x90]+0x10] with (GOT 0x84cb5d20)
 800a8780 shape_item_pass_word             # hr/port/ccs_shapes.h: shape item vfunc +0x60 default (item, k) = w[[item+0x68] + 0x40k + 0x38]; cull_cpu_shapes' record sort-key pass word (k 0/3 main, 2 second, 8 shadow, 9 third)
 800a87a0 shape_unit_seed_write            # hr/port/shape_block.h: (s0, unit) c4 +0x34 (member 2) = s0 in every shape's next copy; s0 the RNG (f_80516bf0) or the placement hash * 2^-32
 800a8ae0 shape_user_param_write           # libs/src/gsys/gsys_ModelList.cpp WriteShapeUserParam: STOPGAP(probe-slot-owner): (unit, k, float4): member 0xe + k*16 (k < 8) of the shape uniform block (I: c4 +0x80 + 16k)
@@ -2609,7 +2610,7 @@
 8365d720 cull_model_views_31              # hr/port/ccs_model_views.h: the model view loop, entry 31 (index bits 0..4, every call)
 83665810 cull_model_views_51              # hr/port/ccs_model_views.h: the model view loop, entry 51 (index bits 0, 1, 4, 5); inlined in cull_cpu_shapes at 0x8009be0c
 8366c1d0 model_cube_cull                  # hr/port/model_cube_cull.cpp: the default model vfunc +0x258: the model's sphere / instance AABB against the env cube face cameras, then cull_cube_record_add per casting shape; cull_cpu_shapes inlines it at 0x8009fb70
-8366cb30 cull_cube_query_gate_off         # hr/port/ccs_cascades.cpp: returns 0; a [[model+0x90]+0x10] gate value cull_cpu_shapes devirtualizes (0x800a2754)
+8366cb30 cull_cube_query_gate_off         # hr/port/ccs_cascades.cpp: returns 0; a [[model+0x90]+0x10] gate value cull_cpu_shapes devirtualizes (0x800a2754): vt_model_event_handler's +0x10 (gsys::ModelEventHandler::HasListeners of the model unit's own handler: none listens)
 8366cb40 cull_query_rotate                # hr/port/ccs_query_records.h: (model, Q, view, count) the previous query block read back into the model's query objects' view bits, the blocks rotated, a new one allocated
 8366cdc0 cull_query_rotate_pair           # hr/port/ccs_query_records.h: cull_query_rotate with Q+0x28 = n·count and (n + n)·count slots
 8366d170 cull_visible_list_add            # libs/docs/gsys-culling.md: appends a 0x28-byte entry (mask +0x1c, [I+0x80] +0x20, LOD +0x26) to the view's visible list [X+0x38] + 0x10 * view

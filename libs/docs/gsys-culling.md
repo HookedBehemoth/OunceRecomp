@@ -69,13 +69,17 @@ seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
   (w5), and returns whether an instance is visible. state_snap.c's diagnosis rows at both entries take every register;
   the lift's check of a `GUEST_REPLACE` takes the function's code without its own rows, so they read no operand.
 - The instance and model templates (`CullInstancesViewEntry`, the model views' and the records' helpers) call the
-  model's `GetShapeCount`, `GetShapeItem`, `HasListeners`, `Invoke` and the LOD owner's `SelectLod` as C++
-  virtual functions of libs' classes. On the game's objects their vtables are the game's: the call takes a host slot's
-  index into the game's table (entry 79 under a twin ran `f_80517850` for the shape count and crashed). The game
-  devirtualizes them against its defaults: the shape count is slot +0x1e8 (`model_shape_item_count`, h[model+0xf4]),
-  a shape item +0x1f0 (`model_shape_item_get`), the handler at +0x90 slot +0x10 (default 0x800a8770) whether anyone
-  listens. Each must be a `GUEST_VIRTUAL_DEFAULT` before entries 79 and 111 can be libs'
-  (`ModelUnit::GetShapeItemCount` is one already).
+  model's shape count and shape items, its event handler's `HasListeners` and `Invoke` and the LOD owner's `SelectLod`
+  on the game's objects through the game's vtables (a C++ virtual of libs' class would index the game's table at a host
+  slot: entry 79 under a twin ran `f_80517850` for the shape count and crashed). As the game devirtualizes them: the
+  shape count is `ModelUnit::GetShapeItemCount` (slot +0x1e8, `model_shape_item_count`, h[model+0xf4]), a shape item
+  `ModelUnit::GetShapeItem` (+0x1f0, `model_shape_item_get`, a signed index); the handler at +0x90 is
+  `ModelEventHandler` (vtables `vt_model_event_handler`, the unit's own, which none listens to and which drops an
+  event, and `vt_model_event_delegate`, the pre-actor model's): `HasListeners` is slot +0x10 against
+  `model_event_delegate_listens` (0x800a8770, returns 1), `Invoke` slot +0 called. `SceneLodSettings::SelectLod` is
+  slot +8 of the scene's LOD owner part (`vt_scene_lod_owner`, a model's +0x88), called: the game compares it with
+  f_831f4d80 and that one's slot +0 with f_831f48b0 to run the scene's rule inline, and libs' `CalcLod` reads its own
+  model of the scene, not the part's offsets.
 - A visible list's entries start at its arena's cursor (`s_pArenaSlots[arena].cursor`, 0x84ea2998);
   `cull_arena_commit` moves the cursor past them. The LOD nibbles' frame half is the frame counter's parity, their
   offset in an instance's uniform block the scene layout's `[+0xa0]+0x64`.

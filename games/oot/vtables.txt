@@ -161,3 +161,6 @@
 84c78010 vt_tera_move_comparator  # the tera manager's compaction movers' comparator (agl_memory_pool_create_b sets it at a mover's +0x68; +0 f_83ac8f70 compares the u32 at +0x10 of two jobs' work): agl::HeapMoveComparator
 84baa028 vt_gpu_mem_block       # agl's GPU memory block as the engine makes it in place (+0 f_8093f380 its destructor, +8 f_8093f430 the deleting one): agl::GameGPUMemBlock
 84c85aa0 vt_movie_renderer      # the movie player's plain renderer (+0 movie_renderer_destruct, +0x10 movie_renderer_finalize, +0x18 movie_renderer_draw_plain): game::MovieRenderer
+84c30448 vt_model_event_handler  # the model unit's own event handler at its +0x90 (model_unit_construct; +0 f_8366cb20 drops the event, +0x10 cull_cube_query_gate_off: none listens): gsys::ModelEventHandler
+84c7cff8 vt_model_event_delegate  # the pre-actor model's event handler (actor_preactor_model_build; +0 f_800ac070 calls its member function, +8 f_83b0a4e0 its copy, +0x10 model_event_delegate_listens): gsys::ModelEventHandler
+84babc00 vt_scene_lod_owner     # the scene's LOD owner part, a model's +0x88 (+0 f_831f48b0 the scene's LOD rule, +8 f_831f4d80 the entry the cull calls, which runs +0 inline when it holds it): gsys::SceneLodSettings

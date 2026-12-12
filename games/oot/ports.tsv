@@ -60,6 +60,7 @@ address	label	how	symbol	file
 8008fc00	draw_material_bind	replace	gsys::BindMaterial	libs/include/gsys/gsys_MaterialBind.h
 80099050	depth_grid_frame_begin	citation	agl::DepthBufferEx::BeginFrame	libs/include/agl/agl_OcclusionDepth.h
 8009bb80	cull_cpu_shapes	citation	gsys::CullModel	libs/include/gsys/gsys_ShapeCull.h
+800a8770	model_event_delegate_listens	citation+default	gsys::ModelEventHandler::DelegateListens	libs/include/gsys/gsys_ModelUnit.h
 800a8ae0	shape_user_param_write	citation	gsys::WriteShapeUserParam	libs/include/gsys/gsys_ModelComponent.h
 800a8ae0	shape_user_param_write	citation	nn::g3d::WriteShapeUnitRow	libs/include/nn/g3d/g3d_ShapeObj.h
 800a8df0	gfx_buffer_map	replace	nn::gfx::Buffer::Map	libs/include/nn/gfx/gfx_Buffer.h
@@ -436,6 +437,7 @@ address	label	how	symbol	file
 80516d50	model_lod_table_write	citation	gsys::WriteModelLodTables	libs/include/gsys/gsys_ModelUnit.h
 80516f10	material_set_build	citation	gsys::BuildModelMaterialSet	libs/include/gsys/gsys_ModelInit.h
 80517330	model_shape_item_count	default	gsys::ModelUnit::GetShapeItemCountOwn	libs/include/gsys/gsys_ModelUnit.h
+80517340	model_shape_item_get	default	gsys::ModelUnit::GetShapeItemOwn	libs/include/gsys/gsys_ModelUnit.h
 80517d80	texres_release	citation+replace	agl::TextureDataMgr::Release	libs/include/agl/agl_TextureData.h
 80518380	model_shape_flags_from_material	citation	gsys::SetupMaterialFlags	libs/include/gsys/gsys_ModelInit.h
 80519aa0	-	citation	gsys::SyncMaterialStateOption	libs/include/gsys/gsys_ModelUnit.h
