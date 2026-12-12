@@ -239,6 +239,25 @@ with `debug.dlist=@0+72`: frames +0..+23 libs' ports, +25..+47 the game's bodies
 vfx_calc_job stops the game (nn::detail::UnexpectedDefaultImpl: libs' vfx keeps its own heaps), so `debug.orig=*` does
 not run; name the labels, or except vfx_.
 
+### Ignore rules
+
+`ounce dlist diff --rules` lets named rules explain words of a uniform block or push that differ between two frames
+of one frozen world; a key whose differing words the rules all explain counts as alike, and the diff ends with the
+words each rule explained (`rules: presents 209 words`). A rule is for a difference the game itself makes from frame
+to frame while frozen, which no hold at its source can take out without changing what the game draws or how its
+buffers turn over. `--words` prints every run of differing words, each float to its last bit.
+
+| rule | explains | why not held at its source |
+|---|---|---|
+| `presents` | an integer word (below 2^24) larger in B by exactly the presents between the two frames | the frame numbers (agl's frame counter, gsys' view and scene frames: the camera block's m15 +0x428, the fog's +0x1c4, the depth block's +0x338) pick the copies of double-buffered blocks and the textures' last use; held, they would turn those over wrongly |
+
+What the frozen world no longer varies in, by its holds (`deviations.tsv` world-freeze, `oot_probes.c`): the foliage's
+frame count (1792 +0x64), and the stack bytes three of the game's block writers upload without writing them
+(the camera block's m25 local lights from +0x31b0, the SSAO search block's +0x34 and +0x258..+0x280, the light
+clusters' type counters, 256 +0xc8: the game's stack, libs' ports 0). Kokiri, game code against game code (frames 8
+apart, `debug.orig=blocks_*,ubo_*`): 661 or 662 commands a frame, the same commands but `DrawEndViewImages`'
+points; with the rules, 13 to 24 changed a pair, all floats that move by 1e-5 or less (below).
+
 ## The viewer (renderer/vk_dlview.cpp)
 
 `debug.dlist_view=<present>[+<k>][x<n>]`, or F9 in a window (the frame three presents on), captures one frame as
