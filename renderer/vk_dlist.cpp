@@ -597,6 +597,37 @@ void dlist_free(List* l) {
     l->dl = nullptr;
 }
 
+/// The uniform blocks a frame's submissions bind, read once the frame is done (at the present after it): a list is
+/// submitted while the game still runs later steps of the same frame, which can write a block it binds (e.g.
+/// ubo_view_camera_write's c3 m21 in layer step 1), and the GPU reads the block after those; the copy is not written again
+/// before the frame after the next. A block bound again in the frame is read once (uniform memory is mapped
+/// write-combined, where a CPU read is slow, and a frame binds the same blocks thousands of times)
+void read_ubos(Frame& f) {
+    std::vector<uint8_t> b;
+    std::unordered_map<uint64_t, std::pair<uint32_t, uint32_t>> read;
+    for (const auto& sub : f.subs) {
+        std::vector<uint32_t>& h = f.ubo_hashes.emplace_back();
+        std::vector<uint32_t>& ix = f.ubo_blobs.emplace_back();
+        for (const List* l : sub.second)
+            each_ubo(l, [&](uint64_t addr, uint64_t size, bool ubo) {
+                const uint64_t at = addr ^ size * 0x9E3779B97F4A7C15ull;
+                if (ubo) {
+                    if (auto it = read.find(at); it != read.end()) return void(h.push_back(it->second.first)), void(ix.push_back(it->second.second));
+                }
+                if (!ubo || !ubo_read(addr, size, b)) return void(h.push_back(0)), void(ix.push_back(UINT32_MAX));
+                h.push_back(fnv_bytes(b.data(), b.size()));
+                // (each block's bytes kept once a frame: the same block is bound by many draws)
+                uint64_t key = 14695981039346656037ull;
+                for (uint8_t c : b) key = (key ^ c) * 1099511628211ull;
+                key ^= b.size() * 0x9E3779B97F4A7C15ull;
+                auto [it, made] = f.blob_ids.try_emplace(key, (uint32_t)f.blobs.size());
+                if (made) f.blobs.push_back(b);
+                ix.push_back(it->second);
+                read.emplace(at, std::make_pair(h.back(), it->second));
+            }, 0);
+    }
+}
+
 void dlist_submit(uint64_t queue, const std::vector<List*>& lists) {
     const uint64_t n = present_count();
     if (!submitting(n)) return;
@@ -605,29 +636,6 @@ void dlist_submit(uint64_t queue, const std::vector<List*>& lists) {
     for (List* l : lists) list_ref(l);
     Frame& f = frames_open.back();
     f.subs.emplace_back(queue, lists);
-    std::vector<uint32_t>& h = f.ubo_hashes.emplace_back();
-    std::vector<uint32_t>& ix = f.ubo_blobs.emplace_back();
-    static thread_local std::vector<uint8_t> b;
-    // (a block bound again in the submission is read once: uniform memory is mapped write-combined, where a CPU read is
-    // slow, and the frame binds the same blocks thousands of times; nothing writes them between the binds)
-    std::unordered_map<uint64_t, std::pair<uint32_t, uint32_t>> read;
-    for (const List* l : lists)
-        each_ubo(l, [&](uint64_t addr, uint64_t size, bool ubo) {
-            const uint64_t at = addr ^ size * 0x9E3779B97F4A7C15ull;
-            if (ubo) {
-                if (auto it = read.find(at); it != read.end()) return void(h.push_back(it->second.first)), void(ix.push_back(it->second.second));
-            }
-            if (!ubo || !ubo_read(addr, size, b)) return void(h.push_back(0)), void(ix.push_back(UINT32_MAX));
-            h.push_back(fnv_bytes(b.data(), b.size()));
-            // (each block's bytes kept once a frame: the same block is bound by many draws)
-            uint64_t key = 14695981039346656037ull;
-            for (uint8_t c : b) key = (key ^ c) * 1099511628211ull;
-            key ^= b.size() * 0x9E3779B97F4A7C15ull;
-            auto [it, made] = f.blob_ids.try_emplace(key, (uint32_t)f.blobs.size());
-            if (made) f.blobs.push_back(b);
-            ix.push_back(it->second);
-            read.emplace(at, std::make_pair(h.back(), it->second));
-        }, 0);
     std::vector<uint64_t>& hs = f.handles.emplace_back();
     for (const List* l : lists)
         each_record(l, [&](uint32_t kind, const uint8_t* p) {
@@ -660,6 +668,7 @@ void dlist_present(uint64_t n) {
     }
     // (written beside the game: the lists are held until then; the viewer's frame is handed to it too, with its own references)
     for (Frame& f : done) {
+        read_ubos(f);
         if ((int64_t)f.present == view_from.load(std::memory_order_relaxed)) {
             view_from.store(-1, std::memory_order_relaxed);
             dlview_frame(f);

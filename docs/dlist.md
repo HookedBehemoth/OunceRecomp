@@ -27,8 +27,10 @@ ounce dlist diff work/oot/runs/a work/oot/runs/b   # two runs' first frames
   packets (`renderer/vk_packet.h`). A packet expanded into a captured list is kept whole (`k`). A job list it calls
   is kept as a call (a nested `l`). Texture objects are copied when named, because the game's objects change later.
 - **Submissions.** Each submission while `present_count()` is in the window holds its lists (`dlist_submit`). The
-  uniform blocks they bind are copied then, from the bytes the game wrote before submitting (kept once per distinct
-  content: `DlFrame::blobs`), and so are the handles of each deferred texture, sampler and image bind (the game's array
+  uniform blocks they bind are copied at the present after the frame (`read_ubos`), once a frame each (kept once per
+  distinct content: `DlFrame::blobs`): a list is submitted while the game still runs later steps of the frame that can
+  write a block it binds (`ubo_view_camera_write`'s c3 m21, the light clusters, in layer step 1), as the GPU reads it
+  after them, and so are the handles of each deferred texture, sampler and image bind (the game's array
   as it holds it at the submission, `DlFrame::handles`). At the present after the frame, a detached thread writes the
   file and releases the lists.
 - **Programs' interfaces.** For each program bound, the file carries what each stage reads (`DlStageUse`, from the
