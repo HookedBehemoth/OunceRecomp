@@ -34,6 +34,10 @@ bool BindTextureAt(DrawHolder& holder, u32 location, TextureSampler& sampler);
 GUEST_REPLACE(ubo_object_bind) bool BindBlock(const UniformBlock& block, DrawHolder& holder, u32 location, s32 element);
 /// The same with the location read from where it is kept (ubo_object_bind_uniform)
 GUEST_REPLACE(ubo_object_bind_uniform) bool BindBlockAt(const UniformBlock& block, DrawHolder& holder, const u32& location, s32 element);
+/// A range of the block's memory, from a base address and an offset, at a location by the block's bind; false for no
+/// location (agl_block_range_bind)
+GUEST_REPLACE(agl_block_range_bind) bool BindBlockRange(const UniformBlock& block, DrawHolder& holder, const u64& baseAddress,
+                                                        u32 location, u32 offset, u64 size);
 
 /// What drawing with the depth grid binds (depth_grid_pass_bind)
 struct DepthGridBlocks {

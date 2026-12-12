@@ -86,6 +86,17 @@ void BindStorageBuffer(DrawHolder& holder, u32 location, const nn::gfx::Buffer& 
     });
 }
 
+void BindUniformBuffer(DrawHolder& holder, u32 location, const nn::gfx::Buffer& buffer, u64 size) {
+    if (size == 0) return;
+    const u64 address = buffer.GetGpuAddress();
+    // (the game binds the size's low word)
+    const u32 boundSize = static_cast<u32>(size);
+    ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
+        nn::gfx::CommandBuffer(Marked(holder.pCommands))
+            .SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), boundSize);
+    });
+}
+
 bool BindTextureIds(DrawHolder& holder, u32 location, const s32& textureId, const s16& samplerId) {
     return BindTextureIds(holder.pCommands, location, textureId, static_cast<u16>(samplerId));
 }

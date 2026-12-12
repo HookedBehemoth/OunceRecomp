@@ -1470,6 +1470,7 @@ address	label	how	symbol	file
 83559770	-	citation	agl::record::DrawGammaTexture	libs/include/agl/agl_TextureDraw.h
 83559ab0	-	citation	agl::record::FillColor	libs/include/agl/agl_TextureDraw.h
 83559c60	-	citation	agl::record::DrawSource	libs/src/agl/agl_CompressedCopy.cpp
+83564aa0	agl_uniform_buffer_bind	replace	agl::BindUniformBuffer	libs/include/agl/agl_BlockBind.h
 83565190	agl_gpu_timestamp_set_destruct	replace	gsys::GpuTimestampSet::Destruct	libs/include/gsys/gsys_DynamicResolution.h
 83567f70	-	citation	gsys::SunShadowTarget::ReleaseDepth	libs/include/gsys/gsys_SunShadow.h
 83568010	pass_shadow_reduce_depth	citation	gsys::SunShadowTarget::DrawReduced	libs/include/gsys/gsys_SunShadow.h
@@ -1501,6 +1502,7 @@ address	label	how	symbol	file
 83607630	shape_item_sphere_get	default	gsys::ShapeItemOfGame::GetSphereOwn	libs/include/gsys/gsys_ModelUnit.h
 83607670	shape_item_part_box_get	citation	gsys::ShapeItemOfGame::GetPartBox	libs/include/gsys/gsys_ModelUnit.h
 83607e80	occl_gating_c	replace	gsys::ShapeOcclusionQuery::DrawIndexStream	libs/include/gsys/gsys_ModelUnit.h
+83608040	agl_block_range_bind	citation+replace	agl::record::BindBlockRange	libs/include/agl/agl_DrawRecord.h
 8360a1b0	pass_pre_deferred_xlu	citation	gsys::OpaqueXluStep::DrawPreDeferredXlu	libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp
 8360a9b0	-	citation	agl::OcclusionQuerySet::DrawTests	libs/include/agl/agl_OcclusionQuery.h
 8360b600	pass_reflection	citation	gsys::Reflection::Draw	libs/include/gsys/gsys_Reflection.h

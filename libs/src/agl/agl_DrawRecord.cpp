@@ -34,6 +34,8 @@ void BindBlockStage(const UniformBlock& block, void* pCmd, agl::ShaderStage stag
     nn::gfx::CommandBuffer cmd(pCmd);
     const nn::gfx::ShaderStage gfxStage = ToGfxShaderStage(stage);
     if (block.HasUniformBind()) {
+        // (uniform_block_bind marks the command buffer first, as UniformBlock::BindStageOfGame does)
+        static_cast<u8*>(pCmd)[0x10] = 1;
         cmd.SetConstantBuffer(slot, gfxStage, nn::gfx::GpuAddress(address), size);
     } else if (static_cast<const ShaderStorageBlock&>(block).HasStorageBind()) {
         cmd.SetUnorderedAccessBuffer(slot, gfxStage, nn::gfx::GpuAddress(address), size);
@@ -144,6 +146,15 @@ bool BindBlock(const UniformBlock& block, DrawHolder& holder, u32 location, s32 
 
 bool BindBlockAt(const UniformBlock& block, DrawHolder& holder, const u32& location, s32 element) {
     return BindBlock(block, holder, location, element);
+}
+
+bool BindBlockRange(const UniformBlock& block, DrawHolder& holder, const u64& baseAddress, u32 location, u32 offset, u64 size) {
+    if (location == LocationWord::kNone) return false;
+    const u64 address = baseAddress + offset;
+    ForEachStage(location, [&](agl::ShaderStage stage, s32 slot) {
+        BindBlockStage(block, holder.pCommands, stage, slot, address, size);
+    });
+    return true;
 }
 
 ViewportCorner CalcTurnedCorner(const Viewport& viewport, const RenderBuffer& buffer) {

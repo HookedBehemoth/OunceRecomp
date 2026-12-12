@@ -62,6 +62,10 @@ struct DrawHolder;
 /// the holder; nothing for size 0
 GUEST_REPLACE(agl_storage_buffer_bind) void BindStorageBuffer(DrawHolder& holder, u32 location,
                                                               const nn::gfx::Buffer& buffer, u64 size);
+/// The game's: the buffer from its start, the size's low word, bound as a uniform buffer at the location's stages of
+/// the holder (the command buffer marked before each); nothing for size 0
+GUEST_REPLACE(agl_uniform_buffer_bind) void BindUniformBuffer(DrawHolder& holder, u32 location,
+                                                              const nn::gfx::Buffer& buffer, u64 size);
 /// The game's: a texture sampler's ids (its +0x68 and +0xf2) bound at the location's stages of the holder
 GUEST_REPLACE(agl_texture_ids_bind) bool BindTextureIds(DrawHolder& holder, u32 location, const s32& textureId,
                                                         const s16& samplerId);
