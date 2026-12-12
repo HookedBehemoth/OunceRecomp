@@ -25,7 +25,10 @@ Local shadows ([gsys_LocalShadow.h](../include/gsys/gsys_LocalShadow.h),
 
 - `LocalShadowManager`: the lights, the casters' lists, the pass (`DrawShadows`).
 - `LocalShadowLight`: one light: its box, camera and settings.
-- `SubmitModelShadowLists`: puts a model's shapes into the lists.
+- `ModelManagerLink::SubmitShadowListsOwn` (`gsys_ShapeCull.h`, the cull's call of `model_mgr_shadow_lists_submit`):
+  puts a model's shapes into the lights' pass lists, the casters' list and the scene's shape and material lists
+  (`gsys_LocalShadowCasters.cpp`). Its model info is `ModelInfo` (the light +0x28, the sign +0x2c, the flags +0x88,
+  +0x8c).
 
 Screen-space shadow: `ScreenSpaceShadow` ([gsys_ScreenSpaceShadow.h](../include/gsys/gsys_ScreenSpaceShadow.h)).
 

@@ -1,10 +1,14 @@
-
 #include "gsys/gsys_LocalShadow.h"
+#include "gsys/gsys_Env.h"
+#include "gsys/gsys_ModelUnit.h"
+#include "gsys/gsys_RenderQueue.h"
+#include "gsys/gsys_SceneJobs.h"
 #include "gsys/gsys_ShapeCull.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 
-// model_mgr_shadow_lists_submit and the casters' lists it fills (model_lds_casters_add_a / _b,
-// model_scene_b08_shapes_add); cull_cpu_shapes inlines the same code as its region F.
+// model_mgr_shadow_lists_submit and the lists it fills: the light's pass list (inline), the casters' list
+// (model_lds_casters_add_a / _b), the scene's shape list (inline) and material list (model_scene_b08_shapes_add).
 
 namespace gsys {
 
@@ -27,12 +31,12 @@ f32 MaxOrNan(f32 a, f32 b) {
 }
 
 /// The box's distance past the plane (nx, ny, nz, d) at the corner nearest the plane's back: per axis the maximum
-/// where the normal is negative, else the minimum
+/// where the normal is negative, else the minimum (fused as the game's fmul / fmla)
 f32 PlaneBoxDistance(const nn::util::Float4& plane, const sead::BoundBox3f& box) {
     const f32 x = plane.x < 0.0f ? box.max.x : box.min.x;
     const f32 y = plane.y < 0.0f ? box.max.y : box.min.y;
     const f32 z = plane.z < 0.0f ? box.max.z : box.min.z;
-    return plane.w + (plane.x * x + y * plane.y + z * plane.z);
+    return plane.w + nn::util::math::fma(z, plane.z, nn::util::math::fma(y, plane.y, plane.x * x));
 }
 
 /// Whether the light's world box is out of the cull camera: off its box on an axis, or past one of its six planes
@@ -51,37 +55,49 @@ bool IsOutOfCullCamera(const LocalShadowCullCamera& camera, const sead::BoundBox
     return extra > 0.0f;
 }
 
-/// The light's sign bits from the model's sign value (with kSignToLight; else both cleared). Returns false when the
-/// value is 0 or NaN (both cleared)
-bool UpdateLightSignBits(LocalShadowLight& light, const ModelShadowParams& params) {
-    if ((params.flags & ModelShadowFlag::kSignToLight) == 0) {
-        light.flags &= ~LocalLightFlag::kPositiveSign;
-        light.flags &= ~LocalLightFlag::kNegativeSign;
+/// The light's sign bits from the model's sign value, by atomic ors and ands (with kSignToLight; else both cleared).
+/// Returns false when the value is 0 or NaN (both cleared)
+bool UpdateLightSignBits(LocalShadowLight& light, const ModelInfo& info) {
+    nn::os::AtomicRef<u32> flags(light.flags);
+    constexpr auto kRelaxed = nn::os::MemoryOrder_Relaxed;
+    if ((info.flags & ModelShadowFlag::kSignToLight) == 0) {
+        flags.fetch_and(~LocalLightFlag::kPositiveSign, kRelaxed);
+        flags.fetch_and(~LocalLightFlag::kNegativeSign, kRelaxed);
         return true;
     }
-    if (params.signValue > 0.0f) {
-        light.flags |= LocalLightFlag::kPositiveSign;
-        light.flags &= ~LocalLightFlag::kNegativeSign;
+    if (info.shadowSign > 0.0f) {
+        flags.fetch_or(LocalLightFlag::kPositiveSign, kRelaxed);
+        flags.fetch_and(~LocalLightFlag::kNegativeSign, kRelaxed);
         return true;
     }
-    if (params.signValue < 0.0f) {
-        light.flags &= ~LocalLightFlag::kPositiveSign;
-        light.flags |= LocalLightFlag::kNegativeSign;
+    if (info.shadowSign < 0.0f) {
+        flags.fetch_and(~LocalLightFlag::kPositiveSign, kRelaxed);
+        flags.fetch_or(LocalLightFlag::kNegativeSign, kRelaxed);
         return true;
     }
-    light.flags &= ~LocalLightFlag::kPositiveSign;
-    light.flags &= ~LocalLightFlag::kNegativeSign;
+    flags.fetch_and(~LocalLightFlag::kPositiveSign, kRelaxed);
+    flags.fetch_and(~LocalLightFlag::kNegativeSign, kRelaxed);
     return false;
 }
 
-/// A record's state: the shape's own material's class, its group bit and the LOD nibble
+/// A record's state: the shape's own model's material class, its group bit and the LOD bits
 u16 CasterRecordState(const ShapeListItem& shape, u32 lodBits) {
     const u32 stateClass = shape.pModel->pMaterialSet->pMaterials[shape.materialIndex].stateClass & RecordState::kClassMask;
     const u32 group = (static_cast<u32>(shape.flags) >> 2) & 1u;
     return static_cast<u16>(stateClass | group << RecordState::kGroupBit | lodBits);
 }
 
-/// A record taken from the pool (an index at or past the capacity takes record 0), set up for the shape
+/// The model's LOD nibble in a record's state (its first view's LOD)
+u32 CasterLodBits(const ModelUnit& model) {
+    return (model.pLodBlocks->record.lod & RecordState::kLodMask) << RecordState::kLodShift;
+}
+
+/// A shape's pass flags, by the material set of the model the list takes
+u16 ShapePassFlags(const ModelUnit& model, const ShapeListItem& shape) {
+    return model.pMaterialSet->pMaterials[shape.materialIndex].passFlags;
+}
+
+/// The pool's record for the place taken (a place at or past the capacity takes record 0), set up for the shape
 ShapeListRecord& TakeRecord(RecordPool& pool, u32 index, const ShapeListItem* pShape) {
     ShapeListRecord& record = pool.pRecords[index < pool.capacity ? index : 0u];
     record.pItem = pShape;
@@ -91,78 +107,79 @@ ShapeListRecord& TakeRecord(RecordPool& pool, u32 index, const ShapeListItem* pS
     return record;
 }
 
+/// A place taken in a counter by a relaxed atomic add (the cull's workers fill the lists at once)
+s32 TakePlace(s32& counter) { return nn::os::AtomicRef<s32>(counter).fetch_add(1, nn::os::MemoryOrder_Relaxed); }
+u32 TakePlace(u32& counter) { return nn::os::AtomicRef<u32>(counter).fetch_add(1u, nn::os::MemoryOrder_Relaxed); }
+
 /// The record appended to the queue's records
-void AppendRecord(RenderQueue& queue, ShapeListRecord* pRecord) {
-    const s32 i = queue.recordCount;
-    queue.recordCount = i + 1;
-    queue.ppRecords[i] = pRecord;
-}
+void AppendRecord(RenderQueue& queue, ShapeListRecord* pRecord) { queue.ppRecords[TakePlace(queue.recordCount)] = pRecord; }
+
+const ModelInfo* GetModelInfo(const ModelUnit& model) { return model.pParams != nullptr ? model.pParams->pInfo : nullptr; }
 
 }  // namespace
 
-u32 LocalShadowManager::AddLightCasters(const CasterModel& model, ModelShadowParams& params) {
-    const s32 lightIndex = params.lightIndex;
+u32 LocalShadowManager::AddLightCasters(ModelUnit& model, const ModelInfo& info) {
+    const s32 lightIndex = info.localShadowLight;
     if (lightIndex == -1) return 0;
     const u32 slotIndex = static_cast<u32>(lightIndex) < slotCount ? static_cast<u32>(lightIndex) : 0u;
     LocalShadowLightSlot& slot = pSlots[slotIndex];
     if (slot.pLight == nullptr) return 0;
     LocalShadowLight& light = *slot.pLight;
 
-    // The light's pass list and its view slot in it
+    // The light's pass list and its view slot in it (a division by 0 gives 0, as the game's sdiv)
     const s32 perList = kLocalShadowLightsPerList[lightsPerListIndex];
     const s32 list = perList != 0 ? lightIndex / perList : 0;
     const u32 listIndex = static_cast<u32>(list) < passListCount ? static_cast<u32>(list) : 0u;
-    const LightPassListEntry& entry = pPassList[listIndex];
+    const LightPassListEntry* pPassLists = pPassList;
 
     if ((light.flags & LocalLightFlag::kBoxUpdated) == 0) return 0;
     if ((light.flags & LocalLightFlag::kNoBox4) != 0) return 0;
     if ((light.flags & LocalLightFlag::kNoBox9) != 0) return 0;
     if (IsOutOfCullCamera(*pCullCamera, light.boxWorld)) return 0;
-    if ((TestOccluderBox(*pOccluder, light.boxWorld) & 1u) == 0) return 0;
+    const sead::BoundBox3f& box = light.boxWorld;
+    if ((TestOccluderBox(pOccluder, box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z) & 1u) == 0) return 0;
     if (light.intensity == 0.0f) return 0;
     if (light.distanceFade == 0.0f) return 0;
 
-    const u16 shapeCount = model.pShapes->shapeIndexCount;
+    const u16 shapeCount = model.shapeIndexCount;
     if (shapeCount == 0) {
-        UpdateLightSignBits(light, params);
+        UpdateLightSignBits(light, info);
         return 0;
     }
     const u16 viewSlot = static_cast<u16>(lightIndex - perList * list);
-    const u32 lodBits = (model.lod & RecordState::kLodMask) << RecordState::kLodShift;
+    const u32 lodBits = CasterLodBits(model);
+    RenderQueue& queue = *pPassLists[listIndex].pQueue;
     bool any = false;
     for (u32 k = 0; k < shapeCount; k++) {
-        const ShapeListItem* pShape = model.pShapes->GetShapeItem(model.pShapes->pShapeIndices[k]);
-        if ((model.pMaterials[pShape->materialIndex].passFlags & ShadowListPassFlag::kLightCaster) == 0) continue;
-        const s32 taken = recordsTaken;
-        recordsTaken = taken + 1;
+        // (the getter through the model's vtable: the game does not devirtualize it here)
+        const ShapeListItem* pShape = model.GetShapeItem(model.pShapeIndices[k]);
+        if ((ShapePassFlags(model, *pShape) & ShadowListPassFlag::kLightCaster) == 0) continue;
+        const s32 taken = TakePlace(recordsTaken);
         if (taken >= kMaxRecords) continue;
         ShapeListRecord& record = TakeRecord(*pRecordPool, static_cast<u32>(taken), pShape);
-        any = true;
         record.state = CasterRecordState(*pShape, lodBits);
+        any = true;
         record.subIndex = viewSlot;
-        AppendRecord(*entry.pQueue, &record);
+        AppendRecord(queue, &record);
     }
-    if (!UpdateLightSignBits(light, params)) return 0;
+    if (!UpdateLightSignBits(light, info)) return 0;
     if (!any) return 0;
-    const u32 before = light.flags;
-    light.flags = before | LocalLightFlag::kDrawDepth;
+    const u32 before = nn::os::AtomicRef<u32>(light.flags).fetch_or(LocalLightFlag::kDrawDepth, nn::os::MemoryOrder_Relaxed);
     if ((before & LocalLightFlag::kDrawDepth) != 0) return 1;
-    const s32 i = casterLightCount;
-    casterLightCount = i + 1;
+    const s32 i = TakePlace(casterLightCount);
     if (i < casterLightCapacity) ppCasterLights[i] = &slot;
     return 1;
 }
 
-u32 LocalShadowManager::AddCasterShapes(const CasterModel& model, s32 passFlagBit) {
-    const u16 shapeCount = model.pShapes->shapeIndexCount;
+u32 LocalShadowManager::AddCasterShapes(ModelUnit& model, s32 passFlagBit) {
+    const u16 shapeCount = model.shapeIndexCount;
     if (shapeCount == 0) return 0;
     const u32 passMask = (1u << (passFlagBit & 31)) & 0xffffu;
     bool any = false;
     for (u32 k = 0; k < shapeCount; k++) {
-        const ShapeListItem* pShape = model.pShapes->GetShapeItem(model.pShapes->pShapeIndices[k]);
-        if ((model.pMaterials[pShape->materialIndex].passFlags & passMask) == 0) continue;
-        const s32 taken = recordsTaken;
-        recordsTaken = taken + 1;
+        const ShapeListItem* pShape = model.GetShapeItem(model.pShapeIndices[k]);
+        if ((ShapePassFlags(model, *pShape) & passMask) == 0) continue;
+        const s32 taken = TakePlace(recordsTaken);
         if (taken >= kMaxRecords) continue;
         any = true;
         ShapeListRecord& record = TakeRecord(*pRecordPool, static_cast<u32>(taken), pShape);
@@ -170,83 +187,80 @@ u32 LocalShadowManager::AddCasterShapes(const CasterModel& model, s32 passFlagBi
         AppendRecord(*pCasterQueue, &record);
     }
     if (!any) return 0;
-    const s32 i = casterModelCount;
-    casterModelCount = i + 1;
+    const s32 i = TakePlace(casterModelCount);
     if (i < casterModelCapacity) ppCasterModels[i] = &model;
     return 1;
 }
 
-u32 LocalShadowManager::AddCastersByModeA(const CasterModel& model, s32 passFlagBit) {
+u32 LocalShadowManager::AddCastersByModeA(ModelUnit& model, s32 passFlagBit) {
     if ((modeA & 1u) == 0 && (modeB & 1u) == 0) return 0;
     return AddCasterShapes(model, passFlagBit);
 }
 
-u32 LocalShadowManager::AddCastersByModeC(const CasterModel& model, s32 passFlagBit) {
+u32 LocalShadowManager::AddCastersByModeC(ModelUnit& model, s32 passFlagBit) {
     if (modeC != 1) return 0;
     if ((modeD & 1u) != 0) return 0;
     return AddCasterShapes(model, passFlagBit);
 }
 
-u32 AddSceneMaterialShapes(SceneMaterialList& list, const CasterModel& model) {
-    const u16 shapeCount = model.pShapes->shapeIndexCount;
+u32 AddSceneMaterialShapes(EnvB08& list, ModelUnit& model) {
+    const u16 shapeCount = model.shapeIndexCount;
     if (shapeCount == 0) return 0;
-    const u32 lodBits = (model.lod & RecordState::kLodMask) << RecordState::kLodShift;
+    const u32 lodBits = CasterLodBits(model);
     u32 any = 0;
     for (u32 k = 0; k < shapeCount; k++) {
-        const ShapeListItem* pShape = model.pShapes->GetShapeItem(model.pShapes->pShapeIndices[k]);
-        if ((model.pMaterials[pShape->materialIndex].passFlags & ShadowListPassFlag::kSceneMaterialList) == 0) continue;
+        const ShapeListItem* pShape = model.GetShapeItem(model.pShapeIndices[k]);
+        if ((ShapePassFlags(model, *pShape) & ShadowListPassFlag::kSceneMaterialList) == 0) continue;
         any = 1;
-        const u32 taken = list.recordsTaken;
-        list.recordsTaken = taken + 1;
-        ShapeListRecord& record = TakeRecord(*list.pRecordPool, taken, pShape);
+        ShapeListRecord& record = TakeRecord(*list.pRecordPool, TakePlace(list.count), pShape);
         record.state = CasterRecordState(*pShape, lodBits);
         AppendRecord(*list.pQueue, &record);
     }
     return any;
 }
 
-u32 SubmitModelShadowLists(CasterModel& model, ShadowListsScene& scene) {
-    if (scene.pSignSource != nullptr && (model.passFlagsAny & ShadowListPassFlag::kSignUpdate) != 0)
-        UpdateModelShadowSign(scene.pSignSource, model);
-    ModelShadowParams& params = *model.pShadowParams;
+u32 ModelManagerLink::SubmitShadowListsOwn(ModelUnit& model) {
+    const RmScene& scene = *s_pRmGraphicsState->pScene;
+    const u16 passFlags = model.pMaterialSet->passFlagsAny;
+    if (scene.pB90 != nullptr && (passFlags & ShadowListPassFlag::kSignUpdate) != 0) UpdateModelShadowSign(scene.pB90, model);
+    const ModelInfo* pInfo = GetModelInfo(model);
     LocalShadowManager* pShadow =
-        (params.flags & ModelShadowFlag::kSecondShadow) != 0 ? scene.pSecondLocalShadow : scene.pLocalShadow;
+        (pInfo->flags & ModelShadowFlag::kSecondShadow) != 0 ? scene.pSecondLocalShadow : scene.pLocalShadow;
 
     u32 result = 0;
     if (pShadow != nullptr && (pShadow->flags & LocalManagerFlag::kEnabled) != 0) {
         LocalShadowManager& shadow = *pShadow;
-        if ((model.passFlagsAny & ShadowListPassFlag::kLightCaster) != 0 && (shadow.modeA & 1u) == 0 &&
-            (shadow.modeB & 1u) == 0)
-            result = shadow.AddLightCasters(model, params);
-        if ((model.passFlagsAny & ShadowListPassFlag::kDepthShadowCaster) != 0 &&
-            (params.flags & ModelShadowFlag::kSkipCasters) == 0) {
+        if ((passFlags & ShadowListPassFlag::kLightCaster) != 0 && (shadow.modeA & 1u) == 0 && (shadow.modeB & 1u) == 0)
+            result = shadow.AddLightCasters(model, *pInfo);
+        if ((passFlags & ShadowListPassFlag::kDepthShadowCaster) != 0 && (pInfo->flags & ModelShadowFlag::kSkipCasters) == 0) {
             const u8 byModeA = (shadow.modeA & 1u) != 0 ? 1 : shadow.modeB;
             if (byModeA != 0) {
                 result |= shadow.AddCastersByModeA(model, ShadowListPassFlag::kDepthShadowCasterBit);
             } else {
                 const u8 modeCBlocks = shadow.modeC == 1 ? shadow.modeD : 1;
-                if ((modeCBlocks & 1u) == 0 && (params.castersB & kModelCastersByModeC) != 0)
+                if ((modeCBlocks & 1u) == 0 && (pInfo->flags8c & ModelInfo::Flag8c_CastersByModeC) != 0)
                     result |= shadow.AddCastersByModeC(model, ShadowListPassFlag::kDepthShadowCasterBit);
             }
         }
     }
 
-    if (scene.pShapeList != nullptr && (model.passFlagsAny & ShadowListPassFlag::kSceneShapeList) != 0) {
-        SceneShapeList& list = *scene.pShapeList;
-        const u16 shapeCount = model.pShapes->shapeIndexCount;
-        for (u32 k = 0; k < shapeCount; k++) {
-            const ShapeListItem* pShape = model.pShapes->GetShapeItem(model.pShapes->pShapeIndices[k]);
-            const u32 taken = list.recordsTaken;
-            list.recordsTaken = taken + 1;
-            ShapeListRecord& record = TakeRecord(*list.pRecordPool, taken, pShape);
-            record.subIndex = static_cast<u16>(params.shapeListSubIndex);
-            record.state = CasterRecordState(*pShape, 0u);
-            AppendRecord(*list.pQueue, &record);
+    if (scene.pViewBlocks != nullptr && (passFlags & ShadowListPassFlag::kSceneShapeList) != 0) {
+        EnvViewBlocks& list = *scene.pViewBlocks;
+        const u16 shapeCount = model.shapeIndexCount;
+        if (shapeCount != 0) {
+            const u16 subIndex = static_cast<u16>(GetModelInfo(model)->shapeListSubIndex);
+            for (u32 k = 0; k < shapeCount; k++) {
+                const ShapeListItem* pShape = model.GetShapeItem(model.pShapeIndices[k]);
+                ShapeListRecord& record = TakeRecord(*list.pRecordPool, TakePlace(list.recordsTaken), pShape);
+                record.subIndex = subIndex;
+                record.state = CasterRecordState(*pShape, 0u);
+                AppendRecord(*list.pQueue, &record);
+            }
         }
         result = 1;
     }
-    if (scene.pMaterialList != nullptr && (model.passFlagsAny & ShadowListPassFlag::kSceneMaterialList) != 0)
-        result |= AddSceneMaterialShapes(*scene.pMaterialList, model);
+    if (scene.pB08 != nullptr && (passFlags & ShadowListPassFlag::kSceneMaterialList) != 0)
+        result |= AddSceneMaterialShapes(*scene.pB08, model);
     return result & 1u;
 }
 

@@ -451,14 +451,15 @@ address	label	how	symbol	file
 80518380	model_shape_flags_from_material	citation	gsys::SetupMaterialFlags	libs/include/gsys/gsys_ModelInit.h
 80519830	model_material_count	default	gsys::ModelUnit::GetMaterialCountOwn	libs/include/gsys/gsys_ModelUnit.h
 80519aa0	-	citation	gsys::SyncMaterialStateOption	libs/include/gsys/gsys_ModelUnit.h
-8051a860	model_scene_b08_shapes_add	citation	gsys::AddSceneMaterialShapes	libs/include/gsys/gsys_LocalShadow.h
+8051a860	model_scene_b08_shapes_add	replace	gsys::AddSceneMaterialShapes	libs/include/gsys/gsys_LocalShadow.h
+8051a9a0	model_mgr_shadow_lists_submit	default+replace	gsys::ModelManagerLink::SubmitShadowListsOwn	libs/include/gsys/gsys_ShapeCull.h
 8051c740	model_unit_init	citation	gsys::InitModelUnit	libs/include/gsys/gsys_ModelInit.h
 8051d530	gfx_memory_pool_attach	citation+replace	nn::gfx::MemoryPool::Attach	libs/include/nn/gfx/gfx_MemoryPool.h
 8051d560	texres_acquire	citation+replace	agl::TextureDataMgr::Acquire	libs/include/agl/agl_TextureData.h
 8051d820	texdata_alloc	citation	agl::TextureDataMgr::AllocateData	libs/include/agl/agl_TextureData.h
 8051d980	shape_item_view_lists_alloc	citation	gsys::AllocShapeItemViewLists	libs/include/gsys/gsys_ModelUnit.h
 80520a20	-	citation	gsys::BoneEmissionModule::OnCalcBegin	libs/src/gsys/gsys_VfxBoneEmission.cpp
-80521420	model_lds_casters_add_a	citation	gsys::LocalShadowManager::AddCastersByModeA	libs/include/gsys/gsys_LocalShadow.h
+80521420	model_lds_casters_add_a	replace	gsys::LocalShadowManager::AddCastersByModeA	libs/include/gsys/gsys_LocalShadow.h
 80521840	ubo_object_set_buffer	replace	agl::UniformBlock::SetBuffer	libs/include/agl/agl_DrawContext.h
 80521a70	draw_binding_entries_init	citation	gsys::SetupShapeItem::InitBindings	libs/include/gsys/gsys_ModelUnit.h
 80521e20	shape_binding_entries_alloc	citation	gsys::AllocShapeBindingEntries	libs/src/gsys/gsys_ModelItems.cpp
@@ -792,7 +793,7 @@ address	label	how	symbol	file
 80b65f00	shader_sharcb_load	citation+replace	agl::ResBinaryShaderArchive::SetUp	libs/include/agl/agl_ShaderProgramArchive.h
 80b66400	sharcb_programs_build	citation+replace	agl::ShaderProgramArchive::CreateWithOption	libs/include/agl/agl_ShaderProgramArchive.h
 80b7e970	job_is_running_here	citation+replace	engine::Job::IsRunningHere	libs/include/engine/engine_Job.h
-80b96390	model_lds_casters_add_b	citation	gsys::LocalShadowManager::AddCastersByModeC	libs/include/gsys/gsys_LocalShadow.h
+80b96390	model_lds_casters_add_b	replace	gsys::LocalShadowManager::AddCastersByModeC	libs/include/gsys/gsys_LocalShadow.h
 80ba1070	-	citation	gsys::BlurDrawModuleResource::CreateModule	libs/src/gsys/gsys_VfxModuleFactory.cpp
 80ba1070	-	citation	gsys::VfxActorBone::VfxActorBone	libs/include/gsys/gsys_VfxBlurModule.h
 80bd22b0	texdata_copy_to_buffer	replace	agl::utl::CopyTextureToBuffer	libs/include/agl/agl_TextureSerializer.h

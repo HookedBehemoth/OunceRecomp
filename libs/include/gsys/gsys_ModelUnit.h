@@ -725,6 +725,7 @@ struct ModelInfoRecord {
     static constexpr u16 CastField = 3u << CastShift;
     static constexpr u16 WaterBehave = 1u << 6;        // o_special_material_behave 2 with o_water_type 1
     static constexpr u16 SpecialBehave5 = 1u << 7;
+    static constexpr u16 OtherShadowBias = SpecialBehave5;   // the local shadow's casters take its other bias pair
     static constexpr u16 SpecialBehave7 = 1u << 8;
     static constexpr u16 OccluderAllowed = 1u << 9;
     static constexpr u16 Occluder = 1u << 10;   // set with the item's OccluderSubmeshes
@@ -780,7 +781,7 @@ constexpr u8 NoDeviation = Kind3;  // the deviations are not used
 /// The model unit's info ([[unit+0x78]+0x18]): the ActorInfo row's and the model file's user data the setup, the LOD
 /// choice and the cascade masks read. The defaults are its constructor's.
 struct ModelInfo {
-    static constexpr u32 Flag8c_Unk0 = 1u << 0;
+    static constexpr u32 Flag8c_CastersByModeC = 1u << 0;   // the model goes into the local shadow's casters' list of its second gate (LocalShadowManager::AddCastersByModeC); cleared after the stored maps drew
     static constexpr u32 Flag8c_Unk1 = 1u << 1;
 
     const void* vtable = nullptr;                      // +0x00
@@ -789,9 +790,9 @@ struct ModelInfo {
     ModelInfoRecord* pRecords = nullptr;               // +0x18: one per material
     f32 displayRadius = 0.0f;                          // +0x20: the ActorInfo's DisplayRadius, -1 without a row
     f32 halfDiagonal = 0.0f;                           // +0x24: half the ActorInfo's model box diagonal
-    s32 unk28 = -1;                                    // +0x28
-    s32 unk2c = 0;                                     // +0x2c
-    s32 unk30 = -1;                                    // +0x30
+    s32 localShadowLight = -1;                         // +0x28: the light's slot in the local shadow (-1: none)
+    f32 shadowSign = 0.0f;                             // +0x2c: written by model_scene_b90_update; its sign picks the light's sign bits
+    s32 shapeListSubIndex = -1;                        // +0x30: the sub-index of the model's records in the scene's shape list
     f32 lodDistance = 0.0f;                            // +0x34: WriteModelLodTables' distance
     s32 raisedStartLod = 0;                            // +0x38 (not set by the constructor)
     u8 raiseStart = 0;                                 // +0x3c

@@ -28,7 +28,7 @@ guest_call	agl	47
 guest_call	engine	27
 guest_call	game	4
 guest_call	gfx	6
-guest_call	gsys	124
+guest_call	gsys	126
 guest_call	hrhost	14
 guest_call	sead	8
 guest_call	tera	4
@@ -58,7 +58,7 @@ replace	agl	219
 replace	engine	105
 replace	game	5
 replace	gfx	41
-replace	gsys	146
+replace	gsys	150
 replace	hrhost	4
 replace	mem	1
 replace	sead	9
@@ -68,7 +68,7 @@ replace	vfx	19
 virtual	agl	36
 virtual	engine	34
 virtual	game	2
-virtual	gsys	58
+virtual	gsys	59
 virtual	sead	30
 virtual	tera	4
 virtual	ui2d	9
@@ -76,7 +76,7 @@ virtual	vfx	7
 virtual_is	agl	11
 virtual_is	engine	9
 virtual_is	gsys	20
-virtual_unchecked	gsys	14
+virtual_unchecked	gsys	13
 weak	agl	15
 weak	engine	167
 weak	g3d	2

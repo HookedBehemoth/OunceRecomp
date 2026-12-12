@@ -10,6 +10,7 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "gsys/gsys_LocalShadow.h"
+#include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RenderJob.h"
 #include "gsys/gsys_JobRecord.h"
@@ -65,14 +66,14 @@ static_assert(NN_OFFSETOF(CasterItems, count) == 0x22);
 struct CasterUnit {
     struct ParamsHolder {
         u8 unk00[0x18] = {};
-        ModelShadowParams* pParams = nullptr;   // +0x18
+        ModelInfo* pParams = nullptr;   // +0x18
     };
     u8 unk00[0x48] = {};
     const CasterItems* pItems = nullptr;             // +0x48
     u8 unk50[0x28] = {};
     const ParamsHolder* pParamsHolder = nullptr;     // +0x78
 
-    ModelShadowParams* GetParams() const { return pParamsHolder != nullptr ? pParamsHolder->pParams : nullptr; }
+    ModelInfo* GetParams() const { return pParamsHolder != nullptr ? pParamsHolder->pParams : nullptr; }
 };
 static_assert(NN_OFFSETOF(CasterUnit, pItems) == 0x48);
 static_assert(NN_OFFSETOF(CasterUnit, pParamsHolder) == 0x78);
@@ -80,7 +81,7 @@ static_assert(NN_OFFSETOF(CasterUnit, pParamsHolder) == 0x78);
 /// The shapes' queries get Flag_Drawn. With onlyUpdatable: only of those that have both updatable flags
 void MarkDrawn(const CasterUnit& unit, u32 viewSlot, bool onlyUpdatable) {
     const CasterItems* pItems = unit.pItems;
-    ModelShadowParams* pParams = unit.GetParams();
+    ModelInfo* pParams = unit.GetParams();
     if (pItems == nullptr) {
         pParams->flags |= ModelShadowFlag::kSkipCasters;
     } else {
@@ -93,7 +94,7 @@ void MarkDrawn(const CasterUnit& unit, u32 viewSlot, bool onlyUpdatable) {
             __atomic_fetch_or(&item.pQuery->flags, CasterQuery::Flag_Drawn, __ATOMIC_RELAXED);
         }
     }
-    __atomic_fetch_and(&pParams->castersB, ~kModelCastersByModeC, __ATOMIC_RELAXED);
+    __atomic_fetch_and(&pParams->flags8c, ~ModelInfo::Flag8c_CastersByModeC, __ATOMIC_RELAXED);
 }
 
 /// The polygon state of a pass key's job with another offset
@@ -113,7 +114,7 @@ void ApplyPolygonOffset(JobContext& ctx, f32 factor, f32 units) {
     cmd.GetBackend()->SetPolygonOffsetClamp(pCommands, factor, units, 0.0f);
 }
 
-const ModelShadowParams& GetParams(const PassShapeDraw& draw) { return *reinterpret_cast<const CasterUnit*>(draw.pItem->pModel)->GetParams(); }
+const ModelInfo& GetParams(const PassShapeDraw& draw) { return *reinterpret_cast<const CasterUnit*>(draw.pItem->pModel)->GetParams(); }
 
 // DEVIATION(local-shadow-size-classes)
 // ---- (ours, not the game's) The sizes of the maps' textures. The game sizes a map by its light's distance, anew most
@@ -264,11 +265,11 @@ void ShadowBiasCall::Invoke(const PassShapeDraw& draw) const { pShadows->DrawBia
 
 void LocalShadowManager::DrawBiasPerShape(const PassShapeDraw& draw) {
     if (draw.phase != PassShapeDraw::Phase::BeforeItem) return;
-    const ModelShadowParams& params = GetParams(draw);
+    const ModelInfo& params = GetParams(draw);
     const u32 material = draw.pItem->materialIndex;
-    const ModelShadowParams::Material& entry = params.pMaterials[material < params.materialCount ? material : 0u];
+    const ModelInfoRecord& entry = params.pRecords[material < params.recordCount ? material : 0u];
     JobContext& ctx = *draw.pContext;
-    const bool hasOther = (entry.flags & ModelShadowParams::Material::Flag_OtherBias) != 0;
+    const bool hasOther = (entry.flags & ModelInfoRecord::OtherShadowBias) != 0;
     constexpr u32 kBiasMode = 1;   // (the casters' view's depthBias)
     if (hasOther) {
         ApplyPolygonOffset(ctx, otherBias.x, otherBias.y);

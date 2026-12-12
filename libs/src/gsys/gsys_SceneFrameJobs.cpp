@@ -34,7 +34,7 @@ void EnvStars::Update(const RenderPipeline& pipeline, f32 frameStep) {
 void EnvViewBlocks::BeginFrame(RenderPipeline& pipeline) {
     constexpr u32 kProbeUnit = 2;
     mutex.Lock();
-    unk4c = 0;
+    recordsTaken = 0;
     pQueue->Clear();
     pipeline.ListQueue(*pQueue);
     agl::env::CubeUnitPool& pool = pipeline.pProbes->pool;

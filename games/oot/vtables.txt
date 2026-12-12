@@ -170,3 +170,4 @@
 84c1acb8 vt_gpu_pool_range_heap # a ranged heap pool's sead heap of offsets (gpu_pool_range_heap_construct): agl::detail::PoolRangeHeap
 84c7a298 vt_bake_data_element   # bkdat DataElement (bake_data_element_parse): +0x70 its record total (+0x84, f_80861430), +0x88 bake_records_fill
 84c7d598 vt_bake_record_source  # the bake-records manager's second base, at its +0x08 (primary vtable 0x84c7d550): +0x00 its record buffer (f_80c4e9e0, +0x10 of the manager), +0x10 bake_records_first_index
+84bab508 vt_model_manager_lists  # the model manager's second base (model_mgr_ctor; at its +8, a model's +0x80): +0x10 model_mgr_shadow_lists_submit: gsys::ModelManagerLink

@@ -731,6 +731,7 @@ static_assert(NN_OFFSETOF(EnvBa0, elementBlock) == 0x1c830);
 
 struct EnvSmallViewBlock;
 struct RenderQueue;
+struct RecordPool;   // gsys_LocalShadow.h
 class RenderPipeline;
 
 /// The small view blocks' owner ([scene+0xc18]).
@@ -742,9 +743,9 @@ struct EnvViewBlocks {
     RmMutex mutex;                   // +0x28
     u8 refresh = 0;                  // +0x48: 1: the probe is captured again
     u8 pad49[3] = {};
-    s32 unk4c = 0;                   // +0x4c (zeroed each frame)
-    u8 reserved50[8] = {};
-    RenderQueue* pQueue = nullptr;   // +0x58
+    u32 recordsTaken = 0;            // +0x4c: the scene shape list's records (zeroed each frame)
+    RecordPool* pRecordPool = nullptr;   // +0x50: the pool they come from
+    RenderQueue* pQueue = nullptr;   // +0x58: the list the casters' lists append to (ShadowListPassFlag::kSceneShapeList)
 
     /// The frame's step (f_80353460)
     void BeginFrame(RenderPipeline& pipeline);

@@ -45,7 +45,7 @@ void RegisterWaterVolumes(SceneActor& actor, const ModelUnit& model, ModelInfo& 
     constexpr u16 kPassFlagAny2 = 1u << 2;
     const bool hasPass2 = (model.pMaterialSet->passFlagsAny & kPassFlagAny2) != 0;
     if ((info.flags & ModelInfoFlag::Unk30) != 0 || !hasPass2 || (actor.flags & SceneActor::Flag_Unk19) != 0) return;
-    nn::os::AtomicRef<u32>(info.flags8c).fetch_or(ModelInfo::Flag8c_Unk0);
+    nn::os::AtomicRef<u32>(info.flags8c).fetch_or(ModelInfo::Flag8c_CastersByModeC);
     nn::os::AtomicRef<u32>(info.flags8c).fetch_and(~ModelInfo::Flag8c_Unk1);
     nn::os::AtomicRef<u32>(actor.flags).fetch_or(SceneActor::Flag_Unk21);
 }

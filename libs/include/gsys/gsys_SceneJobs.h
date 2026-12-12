@@ -54,10 +54,13 @@ struct EnvC40 {
 /// The scene's +0xb08 object
 struct EnvB08 {
     u8 reserved00[8] = {};
-    u32 count = 0;                   // +0x08 (zeroed each frame)
-    u8 reserved0c[0xc] = {};
-    RenderQueue* pQueue = nullptr;   // +0x18
+    u32 count = 0;                   // +0x08: the records taken (zeroed each frame)
+    u8 reserved0c[4] = {};
+    RecordPool* pRecordPool = nullptr;   // +0x10: the pool they come from
+    RenderQueue* pQueue = nullptr;   // +0x18: the scene's material list (ShadowListPassFlag::kSceneMaterialList)
 };
+static_assert(NN_OFFSETOF(EnvB08, pRecordPool) == 0x10);
+static_assert(NN_OFFSETOF(EnvB08, pQueue) == 0x18);
 
 /// The scene's +0xb98 object: the white balance's rows
 struct EnvB98 {

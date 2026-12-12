@@ -41,14 +41,15 @@ namespace gsys {
 
 // The pass queues are the shadow module's; the view elements are RmViewRecord (gsys_PassKeyDraw.h).
 struct PassQueue;
-// The casters' side of the model unit (model/unit_draw.h's ShadowModel, RecordPool) and the culling occluder
-// (the cull's occluder).
-struct CasterModel;
+// The casters' lists' record pool and the culling occluder (the cull's occluder).
 struct RecordPool;
 struct Occluder;
-// The cull's view of a model's shapes (gsys_ShapeCull.h): the casters' lists take the shapes through its getter.
+// The model the casters' lists take (gsys_ModelUnit.h), its info (ModelInfo: the light, the sign, the flags), and the
+// scene's objects they fill (gsys_Env.h, gsys_SceneJobs.h).
 struct ModelUnit;
-struct ModelShadowParams;
+struct ModelInfo;
+struct EnvB08;
+struct EnvB90;
 // The light-shadow config of the scene env ([[manager+0xc18]+0x150]); its words are read through getters.
 struct LightShadowConfig;
 class RenderPipeline;
@@ -82,8 +83,8 @@ constexpr u32 kBoxUpdated = 1u << 1;         // set by the box update; the caste
 constexpr u32 kDrawDepth = 1u << 2;          // a caster went into the light's list: the pass draws its depth map
 constexpr u32 kDrawn = 1u << 3;              // set by the pass after the light
 constexpr u32 kNoBox4 = 1u << 4;             // set: the box is not updated (meaning U)
-constexpr u32 kPositiveSign = 1u << 5;       // ModelShadowParams::sign_value > 0 (written by the casters' lists)
-constexpr u32 kNegativeSign = 1u << 6;       // ModelShadowParams::sign_value < 0
+constexpr u32 kPositiveSign = 1u << 5;       // ModelInfo::shadowSign > 0 (written by the casters' lists)
+constexpr u32 kNegativeSign = 1u << 6;       // ModelInfo::shadowSign < 0
 constexpr u32 kDirBelow = 1u << 7;           // IsDirBelow: Length 100, the min depth and the fade words take other values
 constexpr u32 kRangeExtend = kDirBelow;      // the resolve's name for the same bit
 constexpr u32 kOwnBias = 1u << 8;            // the casters' bias pair is the light's ownBias
@@ -542,11 +543,11 @@ struct LocalShadowManager {
     RenderQueue* pCasterQueue = nullptr;             // +0xb28: the casters' list (the queue the casters' records go to)
     s32 casterModelCount = 0;                         // +0xb30
     s32 casterModelCapacity = 0;                      // +0xb34
-    const CasterModel** ppCasterModels = nullptr;     // +0xb38: the models that went into the casters' list
+    const ModelUnit** ppCasterModels = nullptr;       // +0xb38: the models that went into the casters' list
     RecordPool* pRecordPool = nullptr;                // +0xb40: the pool of all the lists above
     s32 recordsTaken = 0;                             // +0xb48: at most kMaxRecords (compared signed)
     nn::util::Float2 defaultBias = {};                // +0xb4c: the casters' default bias pair
-    nn::util::Float2 otherBias = {};                  // +0xb54: with ModelShadowParams::Material::Flag_OtherBias
+    nn::util::Float2 otherBias = {};                  // +0xb54: with ModelInfoRecord::OtherShadowBias
     f32 sceneBiasX = 0.0f;                            // +0xb5c: the scene's, by the mode
     f32 sceneBiasY = 0.0f;                            // +0xb60
     u8 reserved0b64[0xb7c - 0xb64] = {};
@@ -636,23 +637,24 @@ struct LocalShadowManager {
     void DrawLight(const LocalShadowLightSlot& slot, agl::JobHolder* pHolder, const LocalShadowEntryInputs& in,
                    LocalShadowTargets* pTargets);
 
-    /// The model's light caster shapes into its light's pass list (SubmitModelShadowLists' light part): the model's
-    /// light (its slot by params.lightIndex, its pass list by the index over kLocalShadowLightsPerList) when the light
-    /// has kBoxUpdated and neither kNoBox4 nor kNoBox9, its world box meets the cull camera's box, is inside the
-    /// camera's planes and passes the occluder, and has an intensity and a distance fade; then each shape with
-    /// ShadowListPassFlag::kLightCaster takes a record (at most kMaxRecords), the light's sign bits follow the
-    /// model's sign value, and a light that took a shape gets kDrawDepth and, the first time, a place in the casters'
-    /// light list. Returns 1 when a shape went in and the sign value is not 0 or NaN (with kSignToLight).
-    u32 AddLightCasters(const CasterModel& model, ModelShadowParams& params);
+    /// The model's light caster shapes into its light's pass list (model_mgr_shadow_lists_submit's light part): the
+    /// model's light (its slot by ModelInfo::localShadowLight, its pass list by the index over
+    /// kLocalShadowLightsPerList) when the light has kBoxUpdated and neither kNoBox4 nor kNoBox9, its world box meets
+    /// the cull camera's box, is inside the camera's planes and passes the occluder, and has an intensity and a
+    /// distance fade; then each shape with ShadowListPassFlag::kLightCaster takes a record (at most kMaxRecords), the
+    /// light's sign bits follow the model's sign value, and a light that took a shape gets kDrawDepth and, the first
+    /// time, a place in the casters' light list. Returns 1 when a shape went in and the sign value is not 0 or NaN
+    /// (with kSignToLight).
+    u32 AddLightCasters(ModelUnit& model, const ModelInfo& info);
     /// The casters' list body (model_lds_casters_add_a / _b after their gates): each shape of the model whose
     /// material has pass flag bit `passFlagBit` takes a record (at most kMaxRecords, counted even when refused) and goes
     /// into the casters' list; when one went, the model goes into the casters' models (when there is room). Returns
     /// 1 when a shape went in.
-    u32 AddCasterShapes(const CasterModel& model, s32 passFlagBit);
-    /// model_lds_casters_add_a: AddCasterShapes when modeA or modeB has bit 0 set, else 0
-    u32 AddCastersByModeA(const CasterModel& model, s32 passFlagBit);
-    /// model_lds_casters_add_b: AddCasterShapes when modeC is 1 and modeD's bit 0 is clear, else 0
-    u32 AddCastersByModeC(const CasterModel& model, s32 passFlagBit);
+    u32 AddCasterShapes(ModelUnit& model, s32 passFlagBit);
+    /// AddCasterShapes when modeA or modeB has bit 0 set, else 0
+    GUEST_REPLACE(model_lds_casters_add_a) u32 AddCastersByModeA(ModelUnit& model, s32 passFlagBit);
+    /// AddCasterShapes when modeC is 1 and modeD's bit 0 is clear, else 0
+    GUEST_REPLACE(model_lds_casters_add_b) u32 AddCastersByModeC(ModelUnit& model, s32 passFlagBit);
 
     /// A light of the type from a free slot, its environment object enabled: its index, NoLight when there is none
     s32 CreateLight(const void* arg, u32 arg2, s32 type, const void* arg4);
@@ -925,14 +927,16 @@ void FillLocalShadowBlock(LocalShadowBlock* pBlock, const LocalShadowLight& ligh
                           const ResolveTargetSize& size);
 
 // ---- the casters' lists ------------------------------------------------------------------------------------------
-// model_mgr_shadow_lists_submit (cull_cpu_shapes inlines the same code as its region F): a model's shapes into its
-// local shadow's light pass list and casters' list, and into the scene's shape and material lists.
+// model_mgr_shadow_lists_submit (ModelManagerLink::SubmitShadowListsOwn, gsys_ShapeCull.h; cull_cpu_shapes inlines the
+// same code): a model's shapes into its local shadow's light pass list and casters' list, and into the scene's shape
+// and material lists. The records' and the queues' counters are taken by relaxed atomic adds (the cull's workers run
+// it at once), the light's sign bits set and cleared by atomic ors and ands.
 
 /// The lights per pass list, by LocalShadowManager::lightsPerListIndex: a light's pass list is its index over this,
 /// its view slot in the list the remainder
 constexpr s32 kLocalShadowLightsPerList[] = {0xfa, 0x10, 0x5460, 0x11940};
 
-/// The material pass flags the lists test (MaterialSetEntry::passFlags; CasterModel::passFlagsAny is their OR)
+/// The material pass flags the lists test (MaterialSetEntry::passFlags; PassMaterialSet::passFlagsAny is their OR)
 namespace ShadowListPassFlag {
 constexpr u16 kSignUpdate = 1u << 0;          // (passFlagsAny) the model's sign value is updated first
 constexpr u16 kLightCaster = 1u << 1;         // the shape casts into its light's pass list
@@ -942,46 +946,13 @@ constexpr u16 kSceneShapeList = 1u << 3;      // (passFlagsAny) every shape goes
 constexpr u16 kSceneMaterialList = 1u << 5;   // the shape goes into the scene's material list
 }  // namespace ShadowListPassFlag
 
-/// ModelShadowParams::flags (+0x88)
+/// ModelInfo::flags (+0x88) as the local shadows read them
 namespace ModelShadowFlag {
-constexpr u32 kSignToLight = 1u << 16;     // the sign of signValue goes into the light's kPositiveSign / kNegativeSign
+constexpr u32 kSignToLight = 1u << 16;     // the sign of shadowSign goes into the light's kPositiveSign / kNegativeSign
 constexpr u32 kSecondShadow = 1u << 27;    // the model casts into the scene's second local shadow
 constexpr u32 kOtherStaticBias = 1u << 28; // the second pair of the stored maps' bias
 constexpr u32 kSkipCasters = 1u << 30;     // the model stays out of the casters' list
 }  // namespace ModelShadowFlag
-
-/// ModelShadowParams::castersB bit 0: the model goes into the casters' list of the second gate (AddCastersByModeC)
-constexpr u32 kModelCastersByModeC = 1u << 0;
-
-/// The model's shadow parameters ([[model+0x78]+0x18])
-struct ModelShadowParams {
-    struct Material {
-        static constexpr u16 Flag_OtherBias = 1u << 7;
-
-        u8 unk0[8] = {};
-        u16 flags = 0;   // +0x8
-        u16 unka = 0;
-    };
-    static_assert(sizeof(Material) == 0xc);
-
-    u8 reserved00[0x10] = {};
-    u32 materialCount = 0;                      // +0x10
-    u8 reserved14[4] = {};
-    const Material* pMaterials = nullptr;       // +0x18
-    u8 reserved20[8] = {};
-    s32 lightIndex = -1;            // +0x28: the light's slot (-1: none)
-    f32 signValue = 0.0f;           // +0x2c: written by UpdateModelShadowSign
-    u32 shapeListSubIndex = 0;      // +0x30: the sub-index of the model's records in the scene's shape list
-    u8 reserved34[0x88 - 0x34] = {};
-    u32 flags = 0;                  // +0x88: ModelShadowFlag
-    u32 castersB = 0;               // +0x8c: kModelCastersByModeC
-};
-static_assert(NN_OFFSETOF(ModelShadowParams, lightIndex) == 0x28);
-static_assert(NN_OFFSETOF(ModelShadowParams, signValue) == 0x2c);
-static_assert(NN_OFFSETOF(ModelShadowParams, shapeListSubIndex) == 0x30);
-static_assert(NN_OFFSETOF(ModelShadowParams, flags) == 0x88);
-static_assert(NN_OFFSETOF(ModelShadowParams, castersB) == 0x8c);
-static_assert(sizeof(ModelShadowParams) == 0x90);
 
 /// The record pool the lists take their records from
 struct RecordPool {
@@ -993,63 +964,14 @@ struct RecordPool {
 static_assert(NN_OFFSETOF(RecordPool, capacity) == 0x08);
 static_assert(NN_OFFSETOF(RecordPool, pRecords) == 0x10);
 
-/// The scene's shape list ([scene+0xc18]): every shape of a kSceneShapeList model (meaning U)
-struct SceneShapeList {
-    u8 reserved00[0x4c] = {};
-    u32 recordsTaken = 0;                  // +0x4c (no limit but the pool's capacity)
-    RecordPool* pRecordPool = nullptr;     // +0x50
-    RenderQueue* pQueue = nullptr;        // +0x58
-};
-static_assert(NN_OFFSETOF(SceneShapeList, recordsTaken) == 0x4c);
-static_assert(NN_OFFSETOF(SceneShapeList, pRecordPool) == 0x50);
-static_assert(NN_OFFSETOF(SceneShapeList, pQueue) == 0x58);
-
-/// The scene's material list ([scene+0xb08]): the kSceneMaterialList shapes (meaning U)
-struct SceneMaterialList {
-    u8 reserved00[8] = {};
-    u32 recordsTaken = 0;                  // +0x08 (no limit but the pool's capacity)
-    u8 reserved0c[4] = {};
-    RecordPool* pRecordPool = nullptr;     // +0x10
-    RenderQueue* pQueue = nullptr;        // +0x18
-};
-static_assert(NN_OFFSETOF(SceneMaterialList, recordsTaken) == 0x08);
-static_assert(NN_OFFSETOF(SceneMaterialList, pRecordPool) == 0x10);
-static_assert(NN_OFFSETOF(SceneMaterialList, pQueue) == 0x18);
-
-/// The model as the lists read it (the cull's model: the fields its region F reads)
-struct CasterModel {
-    const ModelUnit* pShapes = nullptr;         // the shapes: h[model+0x24], the ids [model+0x30], the getter
-    const MaterialSetEntry* pMaterials = nullptr;   // [[model+0x38]+0x08]: the pass flags by a shape's material
-    u16 passFlagsAny = 0;                            // h[[model+0x38]+0x2a]: the OR of the materials' pass flags
-    u8 lod = 0;                                      // b[[model+0x40]+0x64]: the light records' LOD nibble
-    ModelShadowParams* pShadowParams = nullptr;      // [[model+0x78]+0x18]
-};
-
-/// The scene as the lists read it (the graphics scene's +0x1e8 object)
-struct ShadowListsScene {
-    SceneMaterialList* pMaterialList = nullptr;          // +0xb08
-    void* pSignSource = nullptr;                         // +0xb90: UpdateModelShadowSign's object
-    LocalShadowManager* pLocalShadow = nullptr;          // +0xba8
-    SceneShapeList* pShapeList = nullptr;                // +0xc18
-    LocalShadowManager* pSecondLocalShadow = nullptr;    // +0xcc0: with ModelShadowFlag::kSecondShadow
-};
-
-/// A model's shapes into the shadow lists (model_mgr_shadow_lists_submit): the sign value's update
-/// (kSignUpdate, with a sign source); with the model's local shadow enabled, its light pass list (kLightCaster, unless
-/// modeA or modeB has bit 0) and its casters' list (kDepthShadowCaster, unless kSkipCasters: AddCastersByModeA when
-/// modeA's bit 0 or modeB is set, else AddCastersByModeC with kModelCastersByModeC unless modeC is 1 with modeD's
-/// bit 0, or modeC is not 1); then the scene's shape list (kSceneShapeList) and material list. Returns 1 when a
-/// list took the model.
-u32 SubmitModelShadowLists(CasterModel& model, ShadowListsScene& scene);
-/// model_scene_b08_shapes_add: each kSceneMaterialList shape takes a record (state with the model's LOD nibble) into
-/// the list. Returns 1 when one went in.
-u32 AddSceneMaterialShapes(SceneMaterialList& list, const CasterModel& model);
-
-/// The model's sign value from the sign source (model_scene_b90_update; engine function, not ported)
-void UpdateModelShadowSign(void* pSignSource, CasterModel& model);
-/// The light's world box against the local shadow's occluder (cull_occluder_aabb_test; engine function, not ported):
-/// bit 0 set when the box is visible
-u32 TestOccluderBox(const Occluder& occluder, const sead::BoundBox3f& box);
+/// The model's sign value (ModelInfo::shadowSign) from the scene's +0xb90 object
+GUEST_CALL(model_scene_b90_update) void UpdateModelShadowSign(const EnvB90* pSource, ModelUnit& model);
+/// The light's world box against the local shadow's occluder: bit 0 set when the box is visible
+GUEST_CALL(cull_occluder_aabb_test)
+u32 TestOccluderBox(const Occluder* pOccluder, f32 minX, f32 minY, f32 minZ, f32 maxX, f32 maxY, f32 maxZ);
+/// Each kSceneMaterialList shape of the model takes a record (state with the model's LOD nibble) into the scene's
+/// material list. Returns 1 when one went in.
+GUEST_REPLACE(model_scene_b08_shapes_add) u32 AddSceneMaterialShapes(EnvB08& list, ModelUnit& model);
 
 // ---- layout checks -----------------------------------------------------------------------------------------------
 
