@@ -246,6 +246,10 @@ int oot_freeze_early_clocks_held(void) {
     if (early_armed == 2) return early_after >= EARLY_CLOCKS;
     return early_armed || (!early_taken && hos_scenario_has("freeze early"));
 }
+/* (oot_probes.c, at a frame's start) whether an early freeze is still to come: from the run's start until it is taken */
+int oot_freeze_early_pending(void) {
+    return early_armed || (!early_taken && hos_scenario_has("freeze early"));
+}
 static void freeze_now(int on) {
     extern volatile int hos_oot_freeze_asked;
     hos_oot_freeze_asked = on;

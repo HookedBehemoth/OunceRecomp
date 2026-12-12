@@ -230,6 +230,7 @@ command it reaches, so its "changed" is about twice this):
 | the same, rule `serial` | 38 / 36 | 117 |
 | `freeze early` with the clocks and the WorldMgr held until 4 frames before it | 61 / 59 | 121 |
 | the same, `debug.seed=1` | 55 / 53 | 98 |
+| the same, the exposure's averages read as 1 and the WorldMgr's last 4 updates reset to their targets | 70 / 68 | 31 |
 
 Within one such run 12 commands change from the first frame to the 16th (the drifts below). What still differs
 between the runs: the exposure (the environment block's +0x4c light intensities and +0x374..+0x38c, the 512 block's

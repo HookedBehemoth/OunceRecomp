@@ -120,7 +120,8 @@ uint32_t oot_display_refresh(uint64_t config) { return scene_mode(config, 0x100)
 volatile int hos_oot_freeze_asked;
 static int frozen;
 static int clocks_held;   /* (an early freeze to come holds the system task's clocks and the WorldMgr: oot_scenario.c) */
-int oot_freeze_early_clocks_held(void);   /* (oot_scenario.c) */
+static int exposure_held;   /* (frozen, or an early freeze to come: the eye adaptation's averages as EV' reads them) */
+int oot_freeze_early_clocks_held(void), oot_freeze_early_pending(void);   /* (oot_scenario.c) */
 
 /* at the frame's start (its global step): what the scenario asked for, for the whole frame: the freeze, and the code
    (the game's bodies of debug.orig's functions or libs' ports: runtime/scenario.c code, hrhost/twin.cpp) */
@@ -128,6 +129,7 @@ static void frame_start(void) {
     extern volatile int hos_code_game_asked, hos_code_game;
     frozen = hos_oot_freeze_asked;
     clocks_held = !frozen && oot_freeze_early_clocks_held();
+    exposure_held = frozen || oot_freeze_early_pending();
     const int code = hos_code_game_asked;
     if (code != hos_code_game)
         hos_log("code: %s from the frame of present %lld", code ? "the game's bodies" : "libs' ports", hos_vi_present_number() + 1);
@@ -179,6 +181,28 @@ PATCH_AT(0x804e506c, word(0xb4005868), before, none, hos_oot_freeze_view, as(x20
         }
     }
     os_mutex_unlock(&frozen_views_lock);
+}
+
+/* While frozen or an early freeze is to come, the eye adaptation's two averages as EV' reads them (scene_env_value_adjusted,
+   index 0xd: EV' = EV + weightA * averageA + weightB * averageB, the shading analyzer's +0x32c and +0x34c) are 1, the
+   values the analyzer adds when it has no reading (its mode One for A, 1 - 0 for B when its range is empty): the averages
+   follow the GPU's light sums of every frame since the run's start (the load's frames among them), so the WorldMgr's
+   last update before the freeze would set an exposure that follows the load's length. The analyzer itself runs as the
+   game's (libs' gsys::SceneShadingAnalyzer::Update), only EV' does not read it (DEVIATION(world-freeze)) */
+PATCH_AT(0x803d9580, word(0xbd432d01), after, s1, hos_oot_freeze_exposure_a, as(s1, average)) {   /* ldr s1, [x8, #0x32c] */
+    return exposure_held ? 1.0f : average;
+}
+PATCH_AT(0x803d9590, word(0xbd434d03), after, s3, hos_oot_freeze_exposure_b, as(s3, average)) {   /* ldr s3, [x8, #0x34c] */
+    return exposure_held ? 1.0f : average;
+}
+
+/* With an early freeze to come, the WorldMgr's updates in the frames before it (oot_scenario.c freeze early) take its
+   environment to its targets at once (scene_env_wm_update's input, WorldEnvState.isReset: what a load or a time skip
+   asks): it eases its palette's layers, its fades and its lights towards their targets by a share an update, from what
+   it held when it last ran, so the frames before the freeze would set values that follow what ran before the hold
+   (DEVIATION(world-freeze)) */
+PATCH_AT(0x803ce170, word(0xa94026a8), before, none, hos_oot_freeze_wm_reset, as(x21, input)) {   /* ldp x8, x9, [x21] */
+    if (!frozen && !clocks_held && oot_freeze_early_pending()) *(uint8_t *)GP(input) = 1;
 }
 
 /* While frozen, the counters and the stack bytes a frame takes from what ran before it, so that the frozen world draws
