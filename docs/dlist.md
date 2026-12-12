@@ -246,12 +246,16 @@ not run; name the labels, or except vfx_.
 `ounce dlist diff --rules` lets named rules explain words of a uniform block or push that differ between two frames
 of one frozen world; a key whose differing words the rules all explain counts as alike, and the diff ends with the
 words each rule explained (`rules: presents 209 words`). A rule is for a difference the game itself makes from frame
-to frame while frozen, which no hold at its source can take out without changing what the game draws or how its
-buffers turn over. `--words` prints every run of differing words, each float to its last bit.
+to frame while frozen, or from run to run, which no hold at its source can take out without changing what the game
+draws or how its buffers turn over. `--words` prints every run of differing words, each float to its last bit. A renaming rule's word is left out of the
+hash that orders and aligns the commands, and the pair's values of it must stay one bijection over the frame: a value
+that breaks it (two of A's Serials drawn as one of B's, or a port that writes 0 for all) is a difference, named
+`serial @0x4c: a>b breaks the renaming (...)`.
 
 | rule | explains | why not held at its source |
 |---|---|---|
 | `presents` | an integer word (below 2^24) larger in B by exactly the presents between the two frames | the frame numbers (agl's frame counter, gsys' view and scene frames: the camera block's m15 +0x428, the fog's +0x1c4, the depth block's +0x338) pick the copies of double-buffered blocks and the textures' last use; held, they would turn those over wrongly |
+| `serial` (a renaming) | the shape block's Serial (slot 1, 256 bytes, +0x4c: nn::g3d's shape member 6), compared up to one renaming of its values over the whole frame: each of A's values stands for one of B's and no other, at every command of the pair | each model unit and instance is numbered as it is made (`gsys::SceneList::instanceSerial`), in the order the loading threads make them, which differs from run to run (two of three kokiri pairs); ordering their making would order the loads |
 
 What the frozen world no longer varies in, by its holds (`deviations.tsv` world-freeze, `oot_probes.c`): the foliage's
 frame count (1792 +0x64), the pre-actor display set (its timer composes the instance records into the manager's other

@@ -723,7 +723,16 @@ impl Frame {
                 // (the bytes it reads: "+<size> #<hash>", or "<size> #<hash>" pushed)
                 let size = v.split(['+', '#', ' ']).nth(if k0.starts_with("ubo") { 1 } else { 0 }).unwrap_or("");
                 let pre = if k0.starts_with("ubo") { "+" } else { "" };
-                d.insert(k.clone(), format!("{pre}{size} #{:08x}", dlist_bin::fnv(&b[r])));
+                // (a word a renaming rule names is left out of the hash: compare checks it is renamed consistently)
+                let hashed = match rename_site(k0, b.len()).filter(|&(_, off)| r.contains(&off) && off + 4 <= r.end) {
+                    Some((_, off)) => {
+                        let mut m = b[r.clone()].to_vec();
+                        m[off - r.start..off - r.start + 4].fill(0);
+                        dlist_bin::fnv(&m)
+                    }
+                    None => dlist_bin::fnv(&b[r]),
+                };
+                d.insert(k.clone(), format!("{pre}{size} #{hashed:08x}"));
                 continue;
             }
             d.insert(k.clone(), self.normal_args(v));
@@ -1116,6 +1125,7 @@ enum Edit {
 }
 
 fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String], canonical: bool) {
+    RENAMED.with(|m| m.borrow_mut().clear());
     // (the commands in the order compared: canonical, or as recorded)
     let (oa, ob) = if canonical { (fa.order(ignore), fb.order(ignore)) } else { ((0..fa.actions.len()).collect(), (0..fb.actions.len()).collect()) };
     let (va, vb): (Vec<&Action>, Vec<&Action>) = (oa.iter().map(|&i| &fa.actions[i]).collect(), ob.iter().map(|&i| &fb.actions[i]).collect());
@@ -1232,6 +1242,7 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String], canonical: bool) 
 
 /// The differences of two frames: (only in A, only in B, changed)
 fn diff_counts(fa: &Frame, fb: &Frame, ignore: &[String], canonical: bool) -> Option<(usize, usize, usize)> {
+    RENAMED.with(|m| m.borrow_mut().clear());
     let (oa, ob) = if canonical { (fa.order(ignore), fb.order(ignore)) } else { ((0..fa.actions.len()).collect(), (0..fb.actions.len()).collect()) };
     let ka: Vec<u64> = oa.iter().map(|&i| hash(&fa.key(&fa.actions[i]))).collect();
     let kb: Vec<u64> = ob.iter().map(|&i| hash(&fb.key(&fb.actions[i]))).collect();
@@ -1294,7 +1305,21 @@ fn compare(fa: &Frame, aa: &Action, fb: &Frame, ab: &Action, ignore: &[String]) 
             continue;
         }
         let (xa, xb) = (da.get(k), db.get(k));
-        if xa == xb {
+        // (a word a renaming rule names: A's and B's value one pair of the frame's renaming, which must stay a bijection)
+        let renamed = match (fa.used_bytes(aa, k), fb.used_bytes(ab, k)) {
+            (Some(x), Some(y)) => rename_site(k, x.0.len()).filter(|_| y.0.len() == x.0.len()).and_then(|(rule, off)| {
+                let word = |b: &(Rc<[u8]>, std::ops::Range<usize>, usize)| {
+                    (b.1.contains(&off) && off + 4 <= b.1.end).then(|| u32::from_le_bytes(b.0[off..off + 4].try_into().unwrap()))
+                };
+                let (wa, wb) = (word(&x)?, word(&y)?);
+                Some((rule, off, wa, wb, rename(rule, wa, wb)))
+            }),
+            _ => None,
+        };
+        if xa == xb && renamed.as_ref().is_none_or(|r| r.4.is_ok()) {
+            if let Some((rule, ..)) = renamed.as_ref().filter(|r| r.2 != r.3) {
+                EXPLAINED.with(|e| *e.borrow_mut().entry(rule).or_default() += 1);
+            }
             out.push((k.clone(), None));
             continue;
         }
@@ -1305,7 +1330,7 @@ fn compare(fa: &Frame, aa: &Action, fb: &Frame, ab: &Action, ignore: &[String]) 
             let site = WordSite { key: k, size, issuer: aa.issuer.map(|i| fa.issuer_text(i)).unwrap_or_default() };
             let left: Vec<Word> = word_pairs(&x.0[x.1.clone()], &y.0[y.1.clone()], x.2)
                 .into_iter()
-                .filter(|w| match rule_of(&site, w, presents) {
+                .filter(|w| match renamed.as_ref().filter(|r| r.1 == w.off && r.4.is_ok()).map(|r| r.0).or_else(|| rule_of(&site, w, presents)) {
                     Some(r) => {
                         EXPLAINED.with(|e| *e.borrow_mut().entry(r).or_default() += 1);
                         false
@@ -1318,6 +1343,9 @@ fn compare(fa: &Frame, aa: &Action, fb: &Frame, ab: &Action, ignore: &[String]) 
                 continue;
             }
             words = words_text(&left, if ALL_WORDS.with(|a| a.get()) { usize::MAX } else { 4 });
+        }
+        if let Some((rule, off, wa, wb, Err(was))) = &renamed {
+            let _ = write!(words, "; {rule} @{off:#x}: {wa:#x}>{wb:#x} breaks the renaming ({was})");
         }
         out.push((k.clone(), Some(format!("{k} {}>{}{words}", xa.map_or("-", |s| s), xb.map_or("-", |s| s)))));
     }
@@ -1352,6 +1380,44 @@ pub const RULES: &[(&str, &str)] = &[(
     "an integer word (below 2^24) larger in B by exactly the presents between the two frames: a frame counter, which the \
      game advances each frame whatever the world's step (gsys' view and scene frame numbers, the foliage's frame count)",
 )];
+
+/// The renaming rules (docs/dlist.md, "Ignore rules"): a word that only numbers things in the order they were made,
+/// compared up to one renaming of its values over the whole frame (a bijection between A's values and B's): the uniform
+/// slot, the block's size, the word's offset in it
+pub const RENAMES: &[(&str, usize, usize, usize, &str)] = &[(
+    "serial",
+    1,
+    256,
+    0x4c,
+    "the shape block's Serial (nn::g3d's shape member 6): each model unit and instance numbered as made \
+     (gsys::SceneList::instanceSerial), in the order the loading threads made them",
+)];
+
+/// The renaming rule of a uniform block's word, when the rules are on: (its name, the word's offset)
+fn rename_site(key: &str, size: usize) -> Option<(&'static str, usize)> {
+    if !RULES_ON.with(|r| r.get()) {
+        return None;
+    }
+    let slot: usize = key.strip_prefix("ubo:")?.split(':').nth(1)?.parse().ok()?;
+    RENAMES.iter().find(|r| r.1 == slot && r.2 == size).map(|r| (r.0, r.3))
+}
+
+/// A's value a renamed to B's b by a rule: Ok while the frame's renaming stays a bijection, else what a or b was paired with
+fn rename(rule: &'static str, a: u32, b: u32) -> Result<(), String> {
+    RENAMED.with(|m| {
+        let mut m = m.borrow_mut();
+        let (ab, ba) = m.entry(rule).or_default();
+        match (ab.get(&a).copied(), ba.get(&b).copied()) {
+            (Some(x), _) if x != b => Err(format!("A's {a:#x} is B's {x:#x} elsewhere")),
+            (_, Some(y)) if y != a => Err(format!("B's {b:#x} is A's {y:#x} elsewhere")),
+            _ => {
+                ab.insert(a, b);
+                ba.insert(b, a);
+                Ok(())
+            }
+        }
+    })
+}
 
 /// The rule that explains a differing word, when the rules are on (--rules)
 fn rule_of(site: &WordSite, w: &Word, presents: i64) -> Option<&'static str> {
@@ -1412,6 +1478,8 @@ thread_local! {
     static ALL_WORDS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// the words each rule explained since the last report
     static EXPLAINED: std::cell::RefCell<BTreeMap<&'static str, usize>> = const { std::cell::RefCell::new(BTreeMap::new()) };
+    /// each renaming rule's pairs in the frames compared: A's value to B's and back
+    static RENAMED: std::cell::RefCell<HashMap<&'static str, (HashMap<u32, u32>, HashMap<u32, u32>)>> = std::cell::RefCell::new(HashMap::new());
 }
 
 /// "rules: presents 412 words, ..." (the words each rule explained since the last call), or nothing
@@ -1788,6 +1856,15 @@ mod tests {
     }
 
     /// Two large, very different frames: given up, in bounded time (the trace is at most (MAX_EDITS + 1)^2 i32s)
+    #[test]
+    fn a_renaming_stays_a_bijection() {
+        RENAMED.with(|m| m.borrow_mut().clear());
+        assert!(rename("serial", 1, 7).is_ok() && rename("serial", 2, 8).is_ok() && rename("serial", 1, 7).is_ok());
+        assert!(rename("serial", 1, 8).is_err(), "A's 1 is B's 7 already");
+        assert!(rename("serial", 3, 7).is_err(), "B's 7 is A's 1 already");
+        assert!(rename("serial", 3, 3).is_ok());
+    }
+
     #[test]
     fn myers_gives_up_on_very_different_inputs() {
         let t = std::time::Instant::now();
