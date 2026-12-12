@@ -237,6 +237,10 @@ command it reaches, so its "changed" is about twice this):
 | the same, the exposure's averages read as 1 and the WorldMgr's last 4 updates reset to their targets | 70 / 68 | 31 |
 | the same, rule `rowid` and the commands placed apart compared with their like | 2 / 0 | 18 |
 | the same, rule `address`, the clocks' last 4 frames counted in frames, the WorldMgr's 4 updates given two minutes' frames (another pair: the palette's values differed again) | 3 / 0 | 128 (86 of them the palette's HumidityWetRatio and 2^-ExposureValue, env +0x374, +0x380, +0x388) |
+| the WorldMgr held to the freeze and updated once in its first frame as a reset, `mem.fixed`, rule `frames` (5 pairs) | 0 to 3 | 29 to 77 (the palette's in 4 of 5) |
+| that update in the freeze's 30th frame, once the shading analyzer's average C holds frozen frames (5 pairs) | 0 to 5 | 30 to 46 (the palette's in none) |
+| the same, rule `volume` (the same 5 pairs, address regions by thread) | 0 to 3 | 22 to 31 |
+| the same, address regions by thread and size (5 new pairs) | 0 to 3 | 25 to 44 |
 
 Other scenes, as the last kokiri row (one pair each): kokiri_outdoor 5 / 13 only in one, 97 changed (the local
 shadow's light camera, 64 +0x0, the vfx 464 blocks, 128 +0x0..+0x28; in another pair the WorldMgr's time of day was
@@ -245,8 +249,19 @@ early`) 4 / 0, 659 changed, 471 of them the main camera block's +0x234 and the f
 warp the camera still turns behind Link when the world stands still, and how far it has turned follows the frames
 since the load.
 
-Within one such run 12 commands change from the first frame to the 16th (the drifts below). What still differs
-between the runs: the exposure (the environment block's +0x4c light intensities and +0x374..+0x38c, the 512 block's
+What still differs between two kokiri runs (the last row): in every pair the player's local shadow (its light, 256
++0x0..+0x8; the light view's camera block, 13568 +0xc..+0x9c, in its depth draws; its box, 512 +0x50..+0x8c and
++0xb4..+0x118), by 1e-5 or less: the casters' bones, which the frames before the freeze leave a little apart; the
+vfx 464 blocks (+0x16c, the emitters' matrices) and the particle draws' instance counts (the particles alive); the
+fluid's 704 +0x250 (the last bit); the stars' time (256 +0xcc, `Stars` +0x540: 6.650032 against 6.633365, a frame of
+1/60 apart, about 399 frames since it started: a clock the holds before the freeze do not reach); in 2 or 3 of 5 the
+terrain's 5024 block +0x70 (0.5, 0.5, 0, 0 against 0.5166667, 0.5166667, 0.0166667, 0.0333334: also frames of 1/60)
+and its GridMesh 320 blocks, whose patch draws then pair crosswise; in 2 of 5 the main camera block's depth grid
+(13568 +0x1234, +0x12c0, +0x12ec); now and then two InstanceLoop::Draw or DrawShapeItem draws of one key in the
+other order, the foliage's 384 block, and DrawEndViewImages' point.
+
+Before the holds above, within one such run 12 commands changed from the first frame to the 16th (the drifts below). What differed
+between the runs then: the exposure (the environment block's +0x4c light intensities and +0x374..+0x38c, the 512 block's
 +0x40, +0x60): EV' is set in the WorldMgr's update (scene_env_wm_apply, exposure_env_set) from the shading analyzer's
 moving averages of the GPU's light sums, so it holds what the frames before the freeze had read; a word of the shape
 block's extra rows at +0xe0 (0x193 against 0x20d: an index, I); the terrain's GridMesh 320 block (+0xc, +0x5c, +0x6c);
