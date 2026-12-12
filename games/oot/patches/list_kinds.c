@@ -1,8 +1,8 @@
 /* The kinds of the game's command lists for the direct back end (runtime/render_lists.c gpu_name_next_list): the function that
    begins a recording names it, by an At row just before its BeginRecording call.
-   1-6: the game's load-time lists (the list's load kind): 3 per-instance shape list (f_806002e0 <- f_8009bb80), 4 material
-   list (f_80445020 <- f_80443000); 1 (the vertex lists), 2 (the LOD draws), 5 and 6 (their measuring copies) are
-   libs' (engine::LoadListKind); 16 JOB (f_80084de0, the render-job recorder), 17 LAYER (f_8006cd60, an
+   1-6: the game's load-time lists (the list's load kind): 4 material list (f_80445020 <- f_80443000); 1 (the vertex
+   lists), 2 (the LOD draws), 3 (the per-instance shape lists, SetupShapeItem::RecordBindingCaches), 5 and 6 (their
+   measuring copies) are libs' (engine::LoadListKind); 16 JOB (f_80084de0, the render-job recorder), 17 LAYER (f_8006cd60, an
    agl::lyr layer's list; f_8007ad40; f_8007b520, a layer job's too: 5 a frame, never called, M1 run), 18 GATE
    (the gate primary: libs' agl::PrimaryQueue::BeginPrimaryGate names it), 19 COMPUTE (f_806650d0, an async-compute list), 20 HEAD (f_80665980, a queue's head,
    command-lists.md), 21 IMMEDIATE (a one-shot list the game submits itself and waits for: agl_cmdbuf_begin's other
@@ -10,8 +10,8 @@
    f_804581b0 is shared, so its callers name the kind at their call, not a row inside it. */
 #include "patches.h"
 
-/* (the per-instance shape list's row; the rows below call it too) */
-PATCH_AT(0x806006d0, word(0xf9400108), after, none, list_kind, as(k(3), kind)) {
+/* (the material list's row; the rows below call it too) */
+PATCH_AT(0x8044530c, word(0xf9400108), after, none, list_kind, as(k(4), kind)) {
     if (kind >= 1 && kind <= 6) {
         gpu_name_next_list(GPU_LIST_LOAD, kind);
         return;
@@ -25,7 +25,6 @@ PATCH_AT(0x806006d0, word(0xf9400108), after, none, list_kind, as(k(3), kind)) {
     case 21: gpu_name_next_list(GPU_LIST_IMMEDIATE, 0); break;
     }
 }
-PATCH_AT_SITE(0x8044530c, word(0xf9400108), after, none, list_kind, k(4));
 PATCH_AT_SITE(0x8007b0c0, word(0xf9400108), after, none, list_kind, k(17));
 PATCH_AT_SITE(0x8007b9f8, word(0xf9400108), after, none, list_kind, k(17));
 PATCH_AT_SITE(0x834bb874, word(0x973e724f), before, none, list_kind, k(21));

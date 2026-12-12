@@ -224,8 +224,8 @@ struct ShapeBindingEntries {
 
 void ClearCaches(ShapeBindingEntry& entry, s32 count) {
     for (s32 i = 0; i < count; ++i) {
-        entry.GetCaches()[i].unk00 = 0;
-        entry.GetCaches()[i].unk08 = 0;
+        entry.GetCaches()[i].commandHandle = 0;
+        entry.GetCaches()[i].flags = 0;
     }
 }
 

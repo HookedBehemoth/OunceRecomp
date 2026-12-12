@@ -1002,7 +1002,11 @@ struct ShapeProgramSlot {
     u8 reserved28[5] = {};                    // +0x28
     u8 owner = 0;                             // +0x2d: the slot whose entry this one shares (its own index: none)
     u8 vertexListOwner = 0;                   // +0x2e: the slot whose vertex list this one calls (its own index: it records one)
-    u8 reserved2f[9] = {};                    // +0x2f
+    u8 reserved2f = 0;                        // +0x2f
+    u16 cacheListSize = 0;                    // +0x30: the bytes of one copy's binds recorded ahead (0: none), in the
+                                              // item's entry block (SetupShapeItem::RecordBindingCaches)
+    u8 reserved32[2] = {};                    // +0x32
+    u32 cacheListOffset = 0;                  // +0x34: where the slot's copies begin there
     u8 vertexInput = 0;                       // +0x38: among ShapeResource::ppVertexInputs
     u8 reserved39[7] = {};                    // +0x39
 };
@@ -1010,6 +1014,8 @@ static_assert(sizeof(ShapeProgramSlot) == 0x40);
 static_assert(NN_OFFSETOF(ShapeProgramSlot, pVertexList) == 0x18);
 static_assert(NN_OFFSETOF(ShapeProgramSlot, owner) == 0x2d);
 static_assert(NN_OFFSETOF(ShapeProgramSlot, vertexListOwner) == 0x2e);
+static_assert(NN_OFFSETOF(ShapeProgramSlot, cacheListSize) == 0x30);
+static_assert(NN_OFFSETOF(ShapeProgramSlot, cacheListOffset) == 0x34);
 
 constexpr s32 ShapeProgramSlots = 23;
 
@@ -1202,10 +1208,14 @@ struct ShapeOcclusionQueryView {
 static_assert(sizeof(ShapeOcclusionQueryView) == 0x20);
 
 /// The program that draws a shape in a pass, as the shape item keeps it. The caches follow the entry, one per
-/// ShapeResource::cacheCount
+/// ShapeResource::cacheCount: each the binds of one copy of the item's blocks, recorded ahead
+/// (SetupShapeItem::RecordBindingCaches)
 struct ShapeBindingCache {
-    u64 unk00 = 0;
-    u8 unk08 = 0;
+    static constexpr u8 Flag_Valid = 1u << 0;         // recorded, and ended
+    static constexpr u8 Flag_HasCommands = 1u << 1;   // commandHandle calls them
+
+    u64 commandHandle = 0;   // +0x00
+    u8 flags = 0;            // +0x08: Flag_*
     u8 pad09[7];
 };
 static_assert(sizeof(ShapeBindingCache) == 0x10);
@@ -1266,6 +1276,12 @@ struct SetupShapeItem {
     /// The item's program bindings, from its resource and material as they are now (draw_binding_entries_init)
     virtual void InitBindings(SetupAllocContext* pCtx);
 
+    /// What each program slot binds of the item's copy recorded ahead into its entry's cache of the copy, for a slot
+    /// that owns its entry and has a program and room in the entry block: a list (named after the item) of the slot's
+    /// vertex list and the item's textures and blocks (BindItemResources), in the entry block's GPU memory and the
+    /// caches' control memory. Nothing with FixedEntries or without entries
+    GUEST_REPLACE(shape_list_build_instance) void RecordBindingCaches(s32 copy);
+
     SetupUnit* pModel = nullptr;              // +0x08
     u32 unk10 = 0;                            // +0x10
     u16 viewParamMask = 0;                    // +0x14: view 0's ModelLodBlock::viewParamMask
@@ -1315,6 +1331,12 @@ static_assert(NN_OFFSETOF(SetupShapeItem, pathFlags) == 0x54);
 static_assert(NN_OFFSETOF(SetupShapeItem, instanceCount) == 0x5c);
 static_assert(NN_OFFSETOF(SetupShapeItem, pShape) == 0x68);
 static_assert(NN_OFFSETOF(SetupShapeItem, pOcclusionQuery) == 0x80);
+
+/// The engine's shape items as their classes' virtual functions see them
+struct GUEST_CLASS(vt_shape_item, vt_instanced_shape_item, vt_delegate_shape_item, vt_owner_shape_item) ShapeItemOfGame {
+    /// The name of what it draws, terminated (a model's item: its shape resource's; shape_item_name_get)
+    GUEST_VIRTUAL(0x18) const char* const* GetName() const;
+};
 
 /// Whether an engine object is of the class Kind (Kind::IsKind: the game's test of a slot of its vtable)
 template <typename Kind>

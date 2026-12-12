@@ -95,6 +95,12 @@ s32 GetProgramSlot(const JobContext& ctx, const SetupShapeItem& item);
 /// The item's material for the context's pass; false: the shape has no program there
 GUEST_REPLACE(draw_material_bind) bool BindMaterial(JobContext& ctx, const SetupShapeItem& item);
 
+/// The item's textures and blocks for a program (a program slot's pProgramObject; nothing without one), of the model's
+/// first view and a view's own shape blocks: the material's two scene textures, the textures (the system's in place of
+/// the material's when overridden), the material's block, the model's set of blocks, the skeleton's and the shape's
+/// blocks of the copy and the copy before, then each linked shape's draw and blocks
+void BindItemResources(const SetupShapeItem& item, agl::DrawHolder& holder, const DrawProgram* pProgram,
+                       const ProgramTextures* pTextures, u32 view, u32 copy, bool overridden);
 /// What a program reads of the item besides the pass's blocks and the material's textures, of the model's first view:
 /// the material's and the model's blocks, the skeleton and the shape (program: a program slot's pProgramObject)
 void BindItemBlocks(const SetupShapeItem& item, agl::DrawHolder& holder, const void* pProgramObject, u32 view);

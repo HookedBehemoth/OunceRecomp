@@ -37,12 +37,6 @@ struct SharedLocations {
     u32 pass[2] = {};
 };
 
-/// What a cache of an entry holds: the blocks and textures of one copy, recorded ahead
-namespace CacheFlag {
-constexpr u8 Valid = 1u << 0;
-constexpr u8 HasCommands = 1u << 1;
-}  // namespace CacheFlag
-
 extern "C" const ShapeBindingEntry hr_pNoBindingEntry;
 extern "C" const SharedLocations hr_pSharedLocations;
 
@@ -462,7 +456,8 @@ void BindMaterialTextures(const SetupShapeItem& item, agl::DrawHolder& holder, c
     }
 }
 
-/// The item's textures and blocks, of the model's first view
+}  // namespace
+
 void BindItemResources(const SetupShapeItem& item, agl::DrawHolder& holder, const DrawProgram* pProgram,
                        const ProgramTextures* pTextures, u32 view, u32 copy, bool overridden) {
     if (pProgram == nullptr) return;
@@ -506,6 +501,8 @@ void BindItemResources(const SetupShapeItem& item, agl::DrawHolder& holder, cons
         BindShapeBlock(pCmd, linked, locations.shapeBefore, view, before);
     }
 }
+
+namespace {
 
 /// The shape's own blocks of a view after the first
 void BindViewShapeBlocks(const SetupShapeItem& item, void* pCmd, const DrawProgram& program, u32 view, u32 copy) {
@@ -575,8 +572,10 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
     const u32 copy = GetCopy(unit);
     const auto& program = *static_cast<const DrawProgram*>(ctx.pBoundProgram);
     const ShapeBindingCache& cache = const_cast<ShapeBindingEntry&>(entry).GetCaches()[copy];
-    if ((ctx.flags & ContextBits::EntryCaches) != 0 && (cache.unk08 & CacheFlag::Valid) != 0) {
-        if ((cache.unk08 & CacheFlag::HasCommands) != 0) nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(1, &cache.unk00);
+    if ((ctx.flags & ContextBits::EntryCaches) != 0 && (cache.flags & ShapeBindingCache::Flag_Valid) != 0) {
+        if ((cache.flags & ShapeBindingCache::Flag_HasCommands) != 0) {
+            nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(1, &cache.commandHandle);
+        }
         if (ctx.viewSlot != 0 && (item.pathFlags & ItemPathFlag::PerViewShapeBlocks) != 0) {
             BindViewShapeBlocks(item, pCmd, program, ctx.viewSlot, copy);
         }

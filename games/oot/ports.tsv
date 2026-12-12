@@ -497,6 +497,7 @@ address	label	how	symbol	file
 805eb620	vfx_emission_settings_particle_init	citation	gsys::EmissionSettingsModule::OnParticleInit	libs/src/gsys/gsys_VfxEmissionSettings.cpp
 805ec900	-	citation	nn::vfx::Emitter::GetDirectionAttribute	libs/include/nn/vfx/vfx_System.h
 805efbc0	vfx_emission_ray_cast	citation	gsys::CastEmissionRay	libs/include/gsys/gsys_VfxEmissionSettings.h
+806002e0	shape_list_build_instance	replace	gsys::SetupShapeItem::RecordBindingCaches	libs/include/gsys/gsys_ModelUnit.h
 80602520	shape_model_texture_bind	replace	gsys::ProgramTextures::BindMaterialTexture	libs/include/gsys/gsys_MaterialBind.h
 80652a80	depth_grid_result_read	citation+replace	agl::DepthBufferEx::ReadDepthWork	libs/include/agl/agl_OcclusionDepth.h
 80653a60	noise_render_common	citation	gsys::NoiseTexture::DrawSlices	libs/include/gsys/gsys_NoiseTexture.h

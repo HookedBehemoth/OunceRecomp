@@ -90,6 +90,17 @@ without a list gets an `OwnControlList` on the set-up's heap, named after the sh
 way: the first call sets +0x668, a later one records them when they still fit, else clears their `Flag_HasCommands` and
 `Flag_Ended` so no item calls them. +0x678 counts the owners.
 
+**The binding caches.** An item's entry (one per program slot that owns it, `ShapeBindingEntry`) keeps a cache per copy
+of the blocks: what the slot binds of the item, recorded ahead (`SetupShapeItem::RecordBindingCaches`,
+`shape_list_build_instance`, from `cull_cpu_shapes` and `f_835b8550`). `BindMaterial` calls a valid cache instead of
+binding (`ContextBits::EntryCaches`). A cache's list is an `OwnControlList` on the stack, named after the item (its
+virtual function +0x18), recorded into the entry block's GPU memory (the `GPUMemBlockBase` right before the entries: its
+pool offset + the slot's `cacheListOffset` (+0x34) + copy x `cacheListSize` (+0x30); a slot of size 0 records none)
+with the control memory behind the entries (each entry's copies of `cacheDataSize` one after another, the cursor
+moving on by `cacheCount` x `cacheDataSize` per slot recorded). It holds the slot's vertex list's call and
+`BindItemResources` of view 0 (the uncached path's binds without the vertex input's fallback or the system textures).
+The cache takes the handle and `Flag_HasCommands` | `Flag_Valid` when the list has commands, else it is zeroed.
+
 **Skeletal auto-play.** A unit's own animation (`StepModelAnim`) starts at a random frame when its file flag says so. No
 game code touches it after that.
 
@@ -104,7 +115,7 @@ game code touches it after that.
 | `f_815001c0` | bones to world matrices, with the calculator bone |
 | `model_component_models_build` 0x82e78ec0 | an actor's models |
 | `model_prev_transform_write` 0x80021ca0, `actor_model_calc` 0x800cdbe0 | the previous world matrices; the actor's calc, game logic and GPU writes mixed (the shape, skeleton, material and instance blocks: 0.55 to 0.97 MB bound; libs' `gsys_Model*`, `g3d_*`, `game_PreActor*` are not connected) |
-| `shape_list_build_material` 0x80445020, `shape_list_build_instance` 0x806002e0 | the shape lists recorded once and called often. libs has their calls, the vertex lists' and the LOD lists' makers (`SetupVertexLists`, `BuildVertexLists`, `BuildDrawLists`, `CalcDrawListSize`), not these two; if libs' recorder draws the shapes directly, the makers can go, at a cost in recording time. They are reached from `shape_list_draw_driver`, `shape_material_list_driver`, `cull_cpu_shapes` and `f_835b8550` |
+| `shape_list_build_material` 0x80445020 | the material lists recorded once and called often, reached from `shape_material_list_driver`. libs has their calls and the vertex lists' and the LOD lists' makers (`SetupVertexLists`, `BuildVertexLists`, `BuildDrawLists`, `CalcDrawListSize`); if libs' recorder draws the shapes directly, the makers can go, at a cost in recording time |
 
 ## Open questions
 

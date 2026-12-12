@@ -8,6 +8,7 @@
 #include "nn/util/util_MinMax.h"
 #include "sead/sead_Heap.h"
 
+#include <cstdint>
 #include <new>
 
 // The shape lists recorded ahead: what a shape's draw calls instead of recording it again
@@ -35,6 +36,9 @@ void EndMeasure(agl::RenderManager& rm) {
 
 /// The 4-aligned size of a measured list
 u64 MeasuredSize(const agl::lyr::CommandList& list) { return (static_cast<u64>(list.commandUsed) + 3u) & 0x1fffffffcull; }
+
+/// The command buffer marked as one that calls lists (its +0x10), as the game marks it before it calls one
+void MarkCallsLists(void* pCmd) { static_cast<u8*>(pCmd)[0x10] = 1; }
 
 /// The program's object block and mesh indices are bound at the same locations as the other's
 bool BindsLike(const DrawProgram& program, const DrawProgram& other) {
@@ -201,6 +205,84 @@ void ShapeResource::SetupVertexLists(const ShapeSetupArg& arg) {
         }
     }
     vertexListCount = static_cast<u8>(ownerCount);
+}
+
+void SetupShapeItem::RecordBindingCaches(s32 copy) {
+    if ((bindingFlags & ItemBindingFlag::FixedEntries) != 0 || pEntries == nullptr) return;
+    const ShapeResource& shape = *pShape;
+    // (the entries' GPU memory block lies right before them: AllocShapeBindingEntries)
+    const auto& block = *(reinterpret_cast<const agl::GPUMemBlockBase*>(pEntries) - 1);
+    agl::detail::MemoryPool* pPool = block.GetMemoryPool();
+    const u64 poolOffset = block.GetMemoryPoolOffset();
+    const u32 poolSerial = pPool != nullptr ? pPool->GetSerial() : 0u;
+    // (the caches' control memory: behind the entries, each entry's copies one after another)
+    const u16 dataSize = shape.cacheDataSize;
+    const u32 shapeEntryStride = static_cast<u32>(shape.cacheCount) * sizeof(ShapeBindingCache) + sizeof(ShapeBindingEntry);
+    u8* pControl = pEntries + static_cast<u64>(shapeEntryStride) * shape.entryCount + static_cast<s64>(dataSize) * copy;
+
+    agl::lyr::OwnControlList list;
+    list.pName = *reinterpret_cast<const ShapeItemOfGame*>(this)->GetName();
+    list.flags |= agl::lyr::CommandList::Flag_NoCommandCallback;
+    for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {
+        const s8 entryIndex = slotEntries[slot];
+        if (entryIndex == NoEntry || pShape->slots[slot].owner != slot) continue;
+        ShapeBindingEntry& entry = GetEntry(entryIndex);
+        if (entry.pProgram == nullptr) continue;
+        const ShapeProgramSlot& programSlot = shape.slots[slot];
+        const u16 listSize = programSlot.cacheListSize;
+        if (listSize == 0) continue;
+
+        // (no control memory of the caches: the list's own; the game asks the list's class for it)
+        u8* pListControl = pControl;
+        u32 controlSize = dataSize;
+        if (pControl == nullptr) {
+            list.flags &= static_cast<u8>(~agl::lyr::CommandList::Flag_HasControlMemory);
+            pListControl = reinterpret_cast<u8*>((reinterpret_cast<std::uintptr_t>(list.controlMemory) + 7u) & ~std::uintptr_t{7});
+            controlSize = agl::lyr::OwnControlList::ControlSize;
+        } else {
+            list.flags |= agl::lyr::CommandList::Flag_HasControlMemory;
+        }
+        list.flags &= static_cast<u8>(~(agl::lyr::CommandList::Flag_HasCommands | agl::lyr::CommandList::Flag_Ended));
+        list.controlSize = controlSize;
+        list.controlUsed = 0;
+        // (the copy's place in 32 bits, then the block's offset in its pool)
+        list.commandOffset = poolOffset + (static_cast<u32>(copy) * listSize + programSlot.cacheListOffset);
+        list.commandSize = pPool != nullptr ? listSize : 0u;
+        list.commandUsed = 0;
+        list.unk10 = poolSerial;
+        list.pCommandPool = pPool;
+        list.unk20 = reinterpret_cast<u64>(&block);
+        list.pControlMemory = pListControl;
+
+        agl::DrawHolder holder;
+        holder.SetList(&list);
+        engine::NameLoadList(engine::LoadListKind::InstanceList);
+        list.BeginImmediate(nullptr);
+        const agl::lyr::OwnControlList* pVertexList = pShape->slots[slot].pVertexList;
+        if (pVertexList != nullptr && (pVertexList->flags & agl::lyr::CommandList::Flag_HasCommands) != 0) {
+            MarkCallsLists(holder.pCommands);
+            nn::gfx::CommandBuffer(holder.pCommands).CallCommands(1, &pVertexList->commandHandle);
+        }
+        BindItemResources(*this, holder, static_cast<const DrawProgram*>(programSlot.pProgramObject),
+                          static_cast<const ProgramTextures*>(programSlot.pTextures), 0, static_cast<u32>(copy), false);
+        list.EndRecordedCommands();
+
+        ShapeBindingCache& cache = entry.GetCaches()[copy];
+        if ((list.flags & agl::lyr::CommandList::Flag_HasCommands) != 0) {
+            cache.flags |= ShapeBindingCache::Flag_HasCommands;
+            // (valid when the list ended)
+            if ((list.flags & agl::lyr::CommandList::Flag_Ended) != 0) {
+                cache.flags |= ShapeBindingCache::Flag_Valid;
+            } else {
+                cache.flags &= static_cast<u8>(~ShapeBindingCache::Flag_Valid);
+            }
+            cache.commandHandle = list.commandHandle;
+        } else {
+            cache.flags = 0;
+            cache.commandHandle = 0;
+        }
+        pControl += static_cast<u64>(shape.cacheCount) * dataSize;
+    }
 }
 
 }  // namespace gsys
