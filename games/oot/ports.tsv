@@ -763,6 +763,7 @@ address	label	how	symbol	file
 80c5da90	cull_task_block_create	replace	gsys::FoliageUnitRecord::CreateTaskBlocks	libs/include/gsys/gsys_Foliage.h
 80c5ea90	view_frustum_cluster_init	replace	agl::ViewFrustumCluster::Create	libs/include/agl/agl_ViewFrustumCluster.h
 80c612a0	cull_gpu_results_create	replace	gsys::FoliageMeshPlacement::Create	libs/include/gsys/gsys_Foliage.h
+80c62260	cull_scene_blocks_init	replace	gsys::FoliageScene::Load	libs/include/gsys/gsys_Foliage.h
 80c63e70	foliage_grid_block_fill	replace	gsys::FoliageGridRecord::Fill	libs/include/gsys/gsys_Foliage.h
 80c642c0	cull_draw_list_args_init	replace	gsys::FoliageCounterList::InitArguments	libs/include/gsys/gsys_Foliage.h
 80c64650	cull_address_block_create	replace	gsys::FoliageGridRecord::CreateBlocks	libs/include/gsys/gsys_Foliage.h

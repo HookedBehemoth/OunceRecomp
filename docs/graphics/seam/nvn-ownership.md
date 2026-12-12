@@ -139,7 +139,11 @@ decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked)
   docs/twin.md compared every block they leave against a build of the base, through both loads of
   `hyrule_field_reenter`: the same. And the shoot branches' parameters (`vegetation_shootbranch_params` →
   `VegetationManager::UpdateShootBranchParams`; twin: the same, it runs once per load).
-- **Still the game's:** the load (`vegetation_res_lists_load` 12,394, `cull_scene_blocks_init` 1,287); libs' other
+- **Done, the scene's load:** `cull_scene_blocks_init` → `FoliageScene::Load` (`GUEST_REPLACE`; the six stage flag
+  getters and the two file loads stay the game's, `GUEST_CALL`s). The twin cannot run it (the file loads wait); a hash
+  of what it leaves (the scene's state, the unit and grid records, the eight state lists and their blocks' contents, the
+  stage resource's references) matched a build of the base through the four loads of `hyrule_field_reenter`.
+- **Still the game's:** the load (`vegetation_res_lists_load` 12,394); libs' other
   parameter packers (`UpdateShootLeafParams` and the rest of `gsys_FoliageParam.cpp`) are not connected. Left too,
   no test calls NVN in it: `f_82c201c0`, a debug dump of the mesh placements (`f_82c1f950`, behind debug flags).
 - **Done, the list resets:** `cull_gpu_lists_reset` → `FoliageMeshObjects::ResetLists`, `cull_gpu_list_reset_one` →

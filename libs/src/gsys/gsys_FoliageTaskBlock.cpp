@@ -2,6 +2,7 @@
 // the draw lists' indirect arguments, the mesh placements' results and the gather lists' counters
 #include "engine/engine_Calls.h"
 #include "engine/engine_Resource.h"
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_Foliage.h"
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_MinMax.h"
@@ -409,4 +410,147 @@ void InitGatherCounters(StorageBlockList* pBlocks) {
     pBlocks->GetCurrentBlock().FlushCurrentCopy();
 }
 
+namespace {
+
+constexpr u32 kStateWords = 4;           // a lie or impostor state: a vec4
+constexpr u8 kLieStateType = 8;
+constexpr u32 kLieStateAlignment = 0x10;
+constexpr u32 kTransStateAlignment = 4;
+constexpr u32 kLieStatesPerUnk580 = 64;
+constexpr u32 kLowTreeStateShift = 5;    // a LowTree unit has 32 leaf states
+
+// An impostor's first state: {0, -1, -1, 1.0}
+struct TransState {
+    u32 unk0 = 0;
+    u32 unk1 = 0xffffffffu;
+    u32 unk2 = 0xffffffffu;
+    f32 unk3 = 1.0f;
+};
+struct LieState {
+    u64 unk0 = 0;
+    u64 unk8 = 0;
+};
+
+// The states of the list's current block: the lie states at the member's stride, the impostor states packed
+void FillStates(const StorageBlockList& list, u32 count, bool isTrans) {
+    const agl::ShaderStorageBlock& block = list.GetCurrentBlock();
+    for (u32 i = 0; i < count; i++) {
+        if (isTrans) {
+            const TransState state;
+            nn::util::CopyMemory(block.GetMemberData(0) + i * sizeof(TransState), &state, sizeof(state));
+        } else {
+            const LieState state;
+            nn::util::CopyMemory(block.GetMemberData(0) + i * block.GetMemberStride(0) * sizeof(u32), &state,
+                                 sizeof(state));
+        }
+    }
+}
+
+// A state list of count states, filled with their first state. The engine takes the load's argument by value here:
+// its copy holds a reference to the stage resource, and reads its names (their last bytes written)
+void CreateStateList(const FoliageScene& scene, StorageBlockList& list, u32 count, bool isTrans,
+                     const FoliageSceneLoadArg& arg) {
+    if (scene.unk00c > 0) FoliageGridRecord::ReleaseBlocks(&list);
+    if (arg.pStage != nullptr) nn::os::AtomicRef<u32>(arg.pStage->refCount).fetch_add(1, nn::os::MemoryOrder_Relaxed);
+    arg.folder.Get();
+    arg.banc.Get();
+    arg.area.Get();
+
+    sead::Heap* pHeap = arg.pHeap;
+    MakeOneBlockList(list, pHeap);
+    if (list.bufferCount != 0) {
+        agl::ShaderStorageBlock& block = list.pBlocks[0];
+        block.DeclareOfGame(1, pHeap);
+        if (isTrans) {
+            block.AddMember(count, kStateWords, kRawType, kTransStateAlignment);
+        } else {
+            block.AddMember(count, kStateWords, kLieStateType, kLieStateAlignment);
+        }
+        block.AllocateMemoryOfGame(pHeap, 1, 1);
+        AllocateOtherBlocks(list, pHeap);
+    }
+    if (arg.pStage != nullptr) ReleaseStageResource(arg.pStage, s_pReleaseQueue);
+
+    FillStates(list, count, isTrans);
+    list.GetCurrentBlock().FlushCurrentCopy();
+    if (list.bufferCount > 1) {
+        list.SwapBuffer();
+        FillStates(list, count, isTrans);
+        list.GetCurrentBlock().FlushElement(0);
+    }
+}
+
+// The states of a unit record: one a unit (a LowTree unit's leaves: 32), one when the record is not filled
+u32 GetStateCount(const FoliageUnitRecord& record, bool isLowTreeLeaves) {
+    const u32 count = record.IsFilled() ? record.unitCount : 1u;
+    return isLowTreeLeaves ? count << kLowTreeStateShift : count;
+}
+
+}  // namespace
+
+void FoliageScene::Load(FoliageSceneLoadArg& arg) {
+    constexpr u32 kGridCount = sizeof(grids) / sizeof(grids[0]);
+    constexpr u32 LowTree = 0;
+    constexpr u32 Ornament = 1;
+
+    u8 gridEnabled[kGridCount] = {};   // (bit 0)
+    if (arg.pStage != nullptr && arg.pStage->pParam != nullptr) {
+        const void* pParam = arg.pStage->pParam;
+        gridEnabled[0] = *GetStageGridFlag0(pParam);
+        gridEnabled[1] = *GetStageGridFlag1(pParam);
+        gridEnabled[2] = *GetStageGridFlag2(pParam);
+        gridEnabled[3] = *GetStageGridFlag3(pParam);
+        gridEnabled[4] = *GetStageGridFlag4(pParam);
+        gridEnabled[5] = *GetStageGridFlag5(pParam);
+    }
+
+    FoliageUnitRecord& lowTree = units[1][LowTree];
+    FoliageUnitRecord& ornament = units[1][Ornament];
+    ResourceLoadHandle unitHandles[2];
+    for (u32 kind = 0; kind < 2; kind++) {
+        const char* pFolder = arg.folder.Get();
+        const char* pBanc = arg.banc.Get();
+        units[1][kind].LoadFile(&unitHandles[kind], pFolder, pBanc);
+    }
+    ResourceLoadHandle gridHandles[kGridCount];
+    for (u32 i = 0; i < kGridCount; i++) {
+        const char* pFolder = arg.folder.Get();
+        const char* pBanc = arg.banc.Get();
+        const char* pArea = arg.area.Get();
+        grids[i].LoadFile(&gridHandles[i], pFolder, pBanc, pArea, (gridEnabled[i] & 1u) != 0);
+    }
+    // (each fill reads the area's name first)
+    for (u32 kind = 0; kind < 2; kind++) {
+        arg.area.Get();
+        units[1][kind].Fill(unitHandles[kind], arg.pHeap);
+    }
+    for (u32 i = 0; i < kGridCount; i++) {
+        arg.area.Get();
+        grids[i].Fill(gridHandles[i], gridEnabled[i] & 1u, arg.pHeap);
+    }
+
+    // The leaf meshes' lie states: Ornament's (and 64 for each of unk580), LowTree's
+    CreateStateList(*this, lieStateOrnament, GetStateCount(ornament, false) + unk580 * kLieStatesPerUnk580, false, arg);
+    CreateStateList(*this, lieStateLowTree, GetStateCount(lowTree, true), false, arg);
+
+    // The impostors' states: Ornament's leaves, LowTree's leaves and branches, each for the main pass and the depth
+    // shadow
+    StorageBlockList* const transStates[2][3] = {
+        {&transStateShootLeafOrnament, &transStateShootLeafLowTree, &transStateShootBranchLowTree},
+        {&transStateShootLeafOrnamentShadow, &transStateShootLeafLowTreeShadow, &transStateShootBranchLowTreeShadow},
+    };
+    for (u32 kind = 0; kind < 3; kind++) {
+        const FoliageUnitRecord& record = kind == 0 ? ornament : lowTree;
+        for (u32 pass = 0; pass < 2; pass++) {
+            CreateStateList(*this, *transStates[pass][kind], GetStateCount(record, kind == 1), true, arg);
+        }
+    }
+
+    nn::os::AtomicRef<u32>(state).fetch_or(FoliageSceneState::Ready, nn::os::MemoryOrder_Acquire);
+    for (u32 i = kGridCount; i-- > 0;) gridHandles[i].Finalize();
+    unitHandles[Ornament].Finalize();
+    unitHandles[LowTree].Finalize();
+}
+
 }  // namespace gsys
+

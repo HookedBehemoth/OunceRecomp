@@ -25,6 +25,9 @@ class Heap;
 
 namespace gsys {
 
+struct GameBancParamResource;
+
+
 struct RmViewRecord;   // gsys_Env.h
 
 struct NamedFlagTable;   // (gsys_Env.h)
@@ -543,6 +546,8 @@ struct FoliageUnitRecord {
     GUEST_REPLACE(cull_task_block_create) void CreateTaskBlocks(sead::Heap* pHeap, s32 n, s32 sWords, s32 bBytes);
     // An enabled record's blocks, from its placement file when it is loaded, else empty
     GUEST_REPLACE(cull_task_block_fill) void Fill(ResourceLoadHandle& handle, sead::Heap* pHeap);
+    // The engine's: its kind's placement file (Foliage/Placement/<folder>/<banc>.<kind>.flnt) asked for in the handle
+    GUEST_CALL(foliage_unit_placement_file_load) void LoadFile(ResourceLoadHandle* pHandle, const char* pFolder, const char* pBanc);
     // The engine's: the blocks given back
     GUEST_CALL(cull_task_blocks_destroy) void DestroyTaskBlocks();
     bool HasUnits() const { return IsFilled() && unitCount != 0; }
@@ -612,6 +617,9 @@ struct FoliageGridRecord {
     GUEST_REPLACE(cull_address_block_create) s32 CreateBlocks(sead::Heap* pHeap, s32 cellCount, s32 extraCount);
     // The engine's: the cells' blocks given back
     GUEST_CALL(cull_block_list_release) static void ReleaseBlocks(StorageBlockList* pList);
+    // The engine's: its type's placement file (Foliage/Placement/<folder>/<banc>.<area>.<kind>.flnt) asked for in the
+    // handle when the type is enabled
+    GUEST_CALL(foliage_placement_file_load) void LoadFile(ResourceLoadHandle* pHandle, const char* pFolder, const char* pBanc, const char* pArea, bool enabled);
 };
 static_assert(NN_OFFSETOF(FoliageGridRecord, loaded) == 0x08);
 static_assert(NN_OFFSETOF(FoliageGridRecord, cellCount) == 0x14);
@@ -779,6 +787,42 @@ constexpr u32 TasksChanged = 1u << 0;   // (cleared when the dynamic units' bloc
 constexpr u32 Ready = 1u << 1;
 }  // namespace FoliageSceneState
 
+// The scene load's argument (foliage_scene_setup's, 0x350 bytes)
+struct FoliageSceneLoadArg {
+    // A name in its own buffer (0x110 bytes)
+    struct Name {
+        char* pBuffer = nullptr;                 // +0x00
+        s32 bufferSize = 0;                      // +0x08
+        u8 unk0c[0x110 - 0x0c] = {};
+
+        // The name, cut at the buffer's end (the engine writes the last byte each time it reads one)
+        const char* Get() const {
+            pBuffer[bufferSize - 1] = '\0';
+            return pBuffer;
+        }
+    };
+
+    sead::Heap* pHeap = nullptr;                 // +0x000: the blocks' heap
+    u8 unk008[0x18 - 0x08] = {};
+    GameBancParamResource* pStage = nullptr;     // +0x018: the stage's parameter resource (null: none)
+    Name folder;                                 // +0x020: the placement folder
+    Name banc;                                   // +0x130: the banc
+    Name area;                                   // +0x240: the grid files' third part
+};
+static_assert(NN_OFFSETOF(FoliageSceneLoadArg, pStage) == 0x18);
+static_assert(NN_OFFSETOF(FoliageSceneLoadArg, banc) == 0x130);
+static_assert(NN_OFFSETOF(FoliageSceneLoadArg, area) == 0x240);
+static_assert(sizeof(FoliageSceneLoadArg) == 0x350);
+
+// The engine's: the stage parameter's foliage grid flags, one a grid type (the parameter's own byte, else its
+// $parent's); pParam is the stage resource's parameter object
+GUEST_CALL(foliage_stage_grid0_flag) const u8* GetStageGridFlag0(const void* pParam);
+GUEST_CALL(foliage_stage_grid1_flag) const u8* GetStageGridFlag1(const void* pParam);
+GUEST_CALL(foliage_stage_grid2_flag) const u8* GetStageGridFlag2(const void* pParam);
+GUEST_CALL(foliage_stage_grid3_flag) const u8* GetStageGridFlag3(const void* pParam);
+GUEST_CALL(foliage_stage_grid4_flag) const u8* GetStageGridFlag4(const void* pParam);
+GUEST_CALL(foliage_stage_grid5_flag) const u8* GetStageGridFlag5(const void* pParam);
+
 // The scene culling object: the unit and grid placements, the draw lists, the gather lists
 struct FoliageScene {
     u8 unk000[8] = {};
@@ -793,7 +837,9 @@ struct FoliageScene {
     FoliageGatherList gridGather;                // +0x1a8: the grid leaf meshes' FoliageSsboGather
     FoliageGatherList drawGather;                // +0x2d0: the gather draws' list
     FoliageTaskList tasks[2];                    // +0x3f8: the dynamic units' (LowTree, Ornament)
-    u8 unk528[0x598 - 0x528] = {};
+    u8 unk528[0x580 - 0x528] = {};
+    u32 unk580 = 0;                              // +0x580: the Ornament lie states have 64 more for each
+    u8 unk584[0x598 - 0x584] = {};
     FoliageUnitRecord units[2][2];               // +0x598: [set][kind]
     FoliageCounterList drawListLowTree;          // +0x6b8: SsboUnitPlacement_DrawList of LowTree
     FoliageCounterList drawListOrnament;         // +0x6f8: of Ornament
@@ -810,6 +856,9 @@ struct FoliageScene {
     // The frame's start: the dynamic units' blocks written, the counters and what the GPU cut and gathered taken, the
     // next cut posted
     void BeginFrame(const FoliageSystem& system, sead::Random& random);
+    // The scene's load: the placement files read into the unit and grid records' blocks, the lie and impostor state
+    // lists made and filled; then the scene is ready
+    GUEST_REPLACE(cull_scene_blocks_init) void Load(FoliageSceneLoadArg& arg);
 
     const FoliageUnitRecord& GetDynamicUnits(u32 kind) const { return units[0][kind]; }
     const FoliageUnitRecord& GetFileUnits(u32 kind) const { return units[1][kind]; }

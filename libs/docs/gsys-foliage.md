@@ -25,7 +25,8 @@ binds they share by a block's name.
 
 [gsys_FoliageParam.h](../include/gsys/gsys_FoliageParam.h): the parameter objects of the files and their packed records.
 
-[gsys_FoliageTaskBlock.cpp](../src/gsys/gsys_FoliageTaskBlock.cpp): the blocks the load makes: the unit records' task blocks
+[gsys_FoliageTaskBlock.cpp](../src/gsys/gsys_FoliageTaskBlock.cpp): the scene's load (`FoliageScene::Load`: the eight
+placement files asked for, the records filled, the lie and impostor state lists made) and the blocks it makes: the unit records' task blocks
 (`FoliageUnitRecord::CreateTaskBlocks`, `Fill` from a placement file), the grids' (`FoliageGridRecord::Fill`,
 `CreateBlocks`), the draw lists' indirect arguments (`FoliageCounterList::InitArguments`), the mesh placements'
 results (`FoliageMeshPlacement::Create`) and the gather lists' counters (`InitGatherCounters`).
@@ -58,6 +59,9 @@ results (`FoliageMeshPlacement::Create`) and the gather lists' counters (`InitGa
   ([fluid](../../docs/graphics/fluid.md)).
 - All ids are limited to 0x11f. Shoot leaf ids are 0..202 (undergrowth), 203..263 (default 4 leaf), 264..276 (default 8
   leaf).
+- The six grid types are enabled by the stage parameter's flags (`foliage_stage_grid0_flag`..`5`: its own byte, else its
+  `$parent`'s through `foliage_stage_param_parent`, which casts with the game's guarded static type id). The stage
+  resource's parameter here is not the `GameBancParam` libs knows (its bytes +0x8a..+0x90 are these flags).
 - Placement files: one per stage, loaded once: `Foliage/Placement/<folder>/<banc>.<LowTree or Ornament>.flnt`.
 
 ## Still engine code
@@ -68,7 +72,6 @@ results (`FoliageMeshPlacement::Create`) and the gather lists' counters (`InitGa
 | `vegetation_res_lists_load` (about 0x82c2cc88) | the impostor part of the node pool |
 | `vegetation_ctx_update`'s callers, `cull_frame_begin` 0x805879e0, `cull_pass_calls_a` 0x80290f20 | the frame's order |
 | `foliage_placement_file_load` 0x80388c00, `foliage_unit_placement_file_load` 0x80c63b80 | the placement files' loads |
-| `cull_scene_blocks_init` 0x80c62260 | the scene's load: the files read into the blocks below, the impostor and lie states |
 
 ## Open questions
 
