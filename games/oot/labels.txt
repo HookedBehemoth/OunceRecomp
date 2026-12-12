@@ -105,7 +105,7 @@
 80077cc0 lyr_hook_20                      # work/assets/native/engine-layers.md 6.1: pipeline hook slot +0x20 (not run)
 80077d60 draw_state_bind_d                # work/assets/native/nvn-callpaths.md: state objects built on the stack and bound
 80078fc0 draw_occlusion_helper            # docs/direct/jobs.md: the recorder's occlusion helper
-8007a8f0 gpu_times_update                 # libs/src/gsys/gsys_DynamicResolution.cpp GpuTimes::Update: the GPU timer singleton [g_84ea1dd0]: reads the 3D's start and end timestamps of two frames back (microseconds, percent of a 60 fps frame), passes the report sets on, adds a sample (job_scheduler, node bit 0 with [[x27+0xd0]+8] bit 4)
+8007a8f0 gpu_times_update                 # libs/src/gsys/gsys_DynamicResolution.cpp GpuTimes::Update: the GPU timer singleton [g_84ea1dd0]: reads the 3D's start and end timestamps of two frames back (microseconds, percent of a 60 fps frame), passes the report sets on, adds a sample (job_scheduler, node bit 0 with [[x27+0xd0]+8] bit 4); the share (times[0]) is read by libs' ResolutionControl and by the game's f_807f6960 (dynamic resolution's update)
 8007ad40 layer_list_record_b              # runtime/render_lists.c, agl::lyr::Renderer layer list begun at 0x8007b0c8 (the long list)
 8007b3c0 ubo_view_m19_write               # work/re-scratch/p2: c3 m19 (0x160 B, c3 +0x7c0) of view [a0+0x18]: a1..a4 as floats, 16 colours /255 from 0x84ea2788, +0x150 (c3 +0x910) = w[a0+0x5d0] (pipeline flags; bit 2 the task's force-visible); from job_scheduler via f_8007b2d0 when [S+0x32f0] is set
 8007b520 layer_list_begin_unused          # docs/direct/jobs.md, begins a list for every layer job; never submitted
@@ -159,7 +159,7 @@
 800b73d0 actor_calc_one_c                 # games/oot/patches/oot_probes.c (ring owner): the same per-core ring push and pop as actor_calc_one (role)
 800bca80 actor_presence_judge             # libs game::ActorJudge::JudgePresence; docs/graphics/pre-actor.md "actor_presence_judge": J vfunc +0x68, gates then actor_presence_distance
 800bcd80 actor_presence_distance          # libs game::ActorJudge::JudgePresenceDistance; docs/graphics/pre-actor.md "actor_presence_distance": create radius, per-Hash offsets, points 0 and 2..6
-800cdbe0 actor_model_calc                 # docs/graphics/injection.md "Who puts a group in the walk lists": the actor's per-frame model calc (actor_baseproc_post_phys_job, actor_player_calc): inlined walk-list adds over [[actor+0x270]+0x1d0] entries with byte +8 == 1; calls actor_model_state_update
+800cdbe0 actor_model_calc                 # docs/graphics/injection.md "Who puts a group in the walk lists": the actor's per-frame model calc (actor_baseproc_post_phys_job, actor_player_calc): inlined walk-list adds over [[actor+0x270]+0x1d0] entries with byte +8 == 1; calls actor_model_state_update; with f_800cc4b0 it mixes game logic and GPU writes (MemoryPoolFlushMappedRange): to take it from the game, split the write off, or let the actor write a CPU copy that libs uploads (the cut is not settled)
 800d4120 actor_link_unit_view_bit0        # docs/graphics/injection.md "Other writers of bit 0 of w[mu+8]": (_, A) bit 0 of the linked units' w[mu+8] = (A+0x98 & 0x800f83) == 0x800
 800d43d0 actor_model_state_update         # docs/graphics/injection.md "Who clears view bit 0": the actor's draw state D; on D+0x120 bit 11 writes bit 0 of w[mu+8] = D+0xe5 for the main group's and the holder list's units
 800db740 pcc_hash_hidden                  # libs game::PrecomputedCulling::IsHidden; docs/graphics/pre-actor.md "Recipe: precomputed culling": true when the manager's gate is on and the u64 a1 is in the set of every active list entry; the actor code calls it with actor+0x6c0 (its area box's id)
@@ -473,7 +473,7 @@
 802dc200 event_copy_link                  # libs/src/game/game_ProcLink.cpp: ProcLink::CopyFrom: releases the old link, then event_set_link to the source's proc when it is alive
 802dc440 event_set_link                   # docs/parked-patches.md (the teleport cheat): used by the teleport cheat (set_link)
 802eaa40 sead_task_mgr_prepare_next       # a queued task's prepare on the calling thread
-802eabd0 frame_proc_calc                  # task create, the calc tree
+802eabd0 frame_proc_calc                  # task create, the calc tree; in the same function table as frame_proc_draw (0x84c168a0..0x84c16910), and stays the game's
 802eacc0 sead_method_tree_call            # docs/direct/frame-loop.md: the method tree's recursive call (calc and draw trees)
 802ead80 sead_task_mgr_create_next        # creates the queue's next task, or starts a prepared one
 802eaf10 frame_task_mgr_pre               # the TaskMgr's tree and destroy requests
@@ -576,7 +576,7 @@
 803a1860 foliage_bone_segment_push_b      # docs/graphics/injection.md "The foliage at the seam": as foliage_bone_segment_push_a, the other variant
 803b1910 volume_fog_record_pack           # hr/palette.cpp: one 0x1a0-byte fog record: +0 = P+0x70 | P+0x71<<1 | P+0x72<<2 (cGlobalFogParams for the global one), matrices, shape, noise (bits 0/1), Fog1 / Fog2 through f_803b1a20
 803b1a20 volume_fog_set_pack               # slice 57 (implementer), checked: packs a fog set (flag bits 0..6, clamp ±0.99 at +0x30, pow(10, −x) of +0x34) into the GPU record
-803b3eb0 depth_grid_occluder_boxes_draw   # libs/src/agl/agl_DepthBufferEx.cpp (agl::DepthBufferEx::DrawOccluderBoxes): a box per cell, depth tested, the DepthBufferExDrawOcclusion variation of its first option, when +0x10 bit 1 and +0xc bit 5 # ?
+803b3eb0 depth_grid_occluder_boxes_draw   # libs/src/agl/agl_DepthBufferEx.cpp (agl::DepthBufferEx::DrawOccluderBoxes): a box per cell, depth tested, the DepthBufferExDrawOcclusion variation of its first option, when +0x10 bit 1 and +0xc bit 5; no test sets +0xc bit 5 # ?
 803baa30 camera_water_surface_rate        # docs/graphics/vfx-sim.md "The Camera user": water point / ray for the camera; no water: rate = -1.0, returns 0
 803bc780 frame_heap_create                # docs/graphics/vfx-sim.md "EmissionSettings": (info: +4 block count, +0x10 name; memory; size): a heap in the given memory, its header 0x140 + 0x10 per block # ?
 803bd550 shape_query_context_init         # docs/graphics/vfx-sim.md "EmissionSettings": (context, s0 a size, at least the world's +0x22c, at most 2000): a query context with 0x400 bytes inline at +0x10; +8 what a query uses
@@ -879,7 +879,7 @@
 8065fa70 pass_scene_dispatch              # docs/graphics/frame-passes.md M37c: the sun occlusion dispatch (stage 0x10, x0 = [scene+0xb50]): per item binds the program entry's variation +0x10 (effect_sun_occlusion_cs TYPE 0, 600f56f6), cReducedBuffer (f_802a67c0 slot 0: the fog object's BeforeWater, fog view +0x28, when [obj+0x20] is the fog object with +0x18 == 1 and +0x38 bit 0 clear), cParameters (the item's +0x90 ubo object) and Occlusion (item +0); one 1x1x1 dispatch that atomic-mins 1000 x cReducedBuffer.a around the sun into the item's Occlusion word
 80660010 pass_ssao_work                   # docs/direct/render-targets.md: "ssao_work" (R8, scene / 2)
 80660190 pass_sun_occlusion_clear         # stage 8 tail of pass_scene_pipeline (x0 = [scene+0xb50]): per item binds variation +0x20 (82a3a0b9) and the item's Occlusion storage, one 1x1x1 dispatch that writes (1000, 0, 0, 0); not exposure
-806602e0 pass_scene_pipeline_entry        # work/assets/native/engine-layers.md 6.1: hook +0x58 listener: calls the 3D scene pipeline
+806602e0 pass_scene_pipeline_entry        # work/assets/native/engine-layers.md 6.1: hook +0x58 listener: calls the 3D scene pipeline; libs' listener answers it only for a view's event (libs/src/gsys/gsys_PipelineListener.cpp); for any other (the menus' scene) the game's pass_scene_pipeline runs, and with it f_8065fe30 and its pass_local_shadow, pass_reduce_prepass and pass_fog_half_depth (seen in kokiri_menu and options_menu)
 80660320 pass_scene_pipeline              # work/assets/native/engine-frame.md, the 3D render pipeline (stage driver: 9 SignalEvent / 10 WaitEvent)
 806638b0 shading_rate_finish  # named by its place in libs (gsys_SceneLights.cpp)
 80663980 pass_stars                       # docs/graphics/frame-passes.md M37b: stage 0x10 ([x21+0xc38]): vfx_star_ctx "StarCtx", "StarFieldCtx"
@@ -929,6 +929,7 @@
 8067acb0 depth_buffer_set_depth  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: stores x3 at +0x408 of the slot and level, registers its views
 8067c110 occl_grid_item_callback          # docs/direct/jobs.md: an item's draw callback; tail-calls the grid dispatch
 8067c310 job_occlusion_grid_dispatch      # docs/direct/jobs.md: the occlusion grid's DispatchCompute
+8067c560 occl_grid_job_texture_binds      # (from job_occlusion_grid_dispatch) the occlusion grid job's deferred texture binds: writes NVN commands (nvnCommandBufferBindTexturesDeferred) into the command memory itself
 8067c9a0 linear_depth_steps  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: pass_nld_levels, names NLD(half), Depth(Half); w2 0..2: where in the frame
 8067d7a0 pass_linear_depth_grid           # work/assets/native/engine-frame.md: linear depth, HalfNld, grid dispatches
 8067d890 pass_occlusion_grid_gather        # the deleted claims-era patches/depth_grid.c: agl::utl::DepthBufferEx's grid pass (render): binds slot [+0x13] (depth_grid_pass_bind), dispatches the grid programs, then a 1x1x1 dispatch; the camera copies are recorded after 0x8067d944, when its command buffer is chosen (the scene's, or its own frame_compute_list_begin list)
@@ -950,7 +951,7 @@
 80696910 color_copy_second_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80696dd0 color_copy_end_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80697170 color_copy_texture_part_draw  # named by its place in libs (gsys_ColorCopy.cpp)
-80697370 pass_copy_color_buffer           # work/assets/native/engine-frame.md, work/assets/native/rt-alloc.md: copy_color_buffer
+80697370 pass_copy_color_buffer           # work/assets/native/engine-frame.md, work/assets/native/rt-alloc.md: copy_color_buffer; libs answers it only while no capture runs: during a capture (the warps) it runs as the game's (docs/graphics/seam/nvn-cuts.tsv)
 80697ce0 color_copy_last_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80697e10 color_copy_first_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80697fd0 color_copy_middle_draw  # named by its place in libs (gsys_ColorCopy.cpp)
@@ -1066,9 +1067,10 @@
 807cd380 layer_lists_call                 # work/assets/native/engine-frame.md, gpu/legacy/vk/eng_pass.h: calls the 9 layer lists
 807cd670 cull_view_setup                  # libs/docs/gsys-culling.md: fills a 0x830-byte cull view from the view data: +0 the view index, +0x18.. the camera records' frustums, +0x818 the occluder [VR+0x2d0]
 807ce270 view_bias_table_update           # docs/graphics/shadows.md "The depth bias": per view entry ([scene+0x138], stride 0x5548, +0x54dc bit 0): +0x4d0..+0x504 (units, factor) per mode from [scene+0x168] +0x1008/+0x1028 ... cascades +0x1c38/+0x1c58
+807ce630 render_view_debug_settings       # (from view_bias_table_update) debug only: a view's debug settings, its colours and a callback per record; flushes their blocks; libs has no port
 807cfa00 draw_visible_list_queried       # libs gsys::ModelInstanceSet: drawer table 0x84c304a0 entry 0x8c (inlined in draw_occlusion_gated_b): per visible instance its LOD list between ResetCounter and ReportCounter into its query block slot
 807d2fa0 pass_cubemap_filter_mips         # docs/graphics/ambient-probe.md "Open questions": vtable g_84c1b298 slot 0: pass_cubemap_filter(tex, cmd, layer 0 for a 6-layer cube, first mip 1, last -1)
-807d3000 pass_cubemap_filter              # hr/renderer.cpp: the raw env cube's mips: agl_common cubemap_mipmap (program table index 183, USE_CUBEARRAY 0), per mip from arg3: 6-layer MRT, ubo 0x130 (six face bases from constants, +0x120 = layer), ubo 0x10 = (mip - 1)
+807d3000 pass_cubemap_filter              # hr/renderer.cpp: the raw env cube's mips: agl_common cubemap_mipmap (program table index 183, USE_CUBEARRAY 0), per mip from arg3: 6-layer MRT, ubo 0x130 (six face bases from constants, +0x120 = layer), ubo 0x10 = (mip - 1); with pass_cubemap_filter_b, f_8025ece0, f_80261b40 and f_83556710 used only for a filter object of another class
 807d45e0 pass_cubemap_filter_b            # work/assets/native/engine-frame.md
 807d6550 stream_largest_free # the largest free cpu and gpu parts over all heaps: tera::StreamManager::GetLargestFree
 807d66b0 texheap_find_free # the largest free part that fits; libs CompactibleHeap::FindFree (agl_HeapCompaction.cpp) for the compaction, the game's other callers (stream_largest_free, f_835386b0) still call this
@@ -1187,7 +1189,7 @@
 80942d20 tera_drawer_material_slots       # libs/include/tera/tera_GroundDraw.h: U+0x1264: the material dictionary indices of OpaqueNear..ZOnlyDeformable (-1 absent) # ?: the sampler indices at U+0x1284 too
 80946670 model_variant_flag_set_all       # libs/src/gsys/gsys_ModelList.cpp SetModelVariantFlagAll: (set, flag, value, view) every material
 80947090 pass_ao_bilateral                # docs/graphics/frame-passes.md M25: via f_80947380 "ao_buffer", "bilateral(tmp)"
-80966440 desc_pools_create                # work/assets/native/engine-materials.md: the texture pool (33,068 ids) and the sampler pool
+80966440 desc_pools_create                # work/assets/native/engine-materials.md: the texture pool (33,068 ids) and the sampler pool; a virtual of sead's graphics class
 809667b0 frame_main_loop                  # for (;;) procFrame
 80966800 frame_startup_loop               # 10 ms polls of the TaskMgr until the root task runs
 80972f70 actor_info_bounds_calc       # libs/src/gsys/gsys_ActorInfoParam.cpp CalcActorInfoBounds
@@ -1209,7 +1211,7 @@
 809dcd00 model_group_create               # docs/graphics/injection.md "Model lifetime": allocates and constructs a model group (0x258 bytes, vtables 0x84c288a0 / 0x84c288e0): nodes of 0x38 at +0x18 (count from [x1+0]), identity 3x4 at +0x1f8, scale 1 at +0x228 / +0x234, flag bytes +0x240..+0x242 from the config x1 (+9, +10, +0xb, +0x19); 14 callers
 809ddf00 sead_heap_mgr_init               # the root heap on nninitStartup's arena, the ThreadMgr
 809ddfc0 sead_random_global_create        # docs/graphics/fluid.md 5a: makes the global xorshift128 [g_84c9df08] once (heap 0x30) and seeds it with sead_random_init_tick (GetSystemTick); from sead_heap_mgr_init 0x809ddf94
-809de920 gpu_pool_create                  # work/assets/native/alloc-transfer.md: made 4,574 of the game's GPU pools ("gpu")
+809de920 gpu_pool_create                  # work/assets/native/alloc-transfer.md: made 4,574 of the game's GPU pools ("gpu"); 10 arguments, 2 on the stack; libs calls it as the game's
 809df700 sead_exp_heap_create             # work/assets/native/engine-layers.md: sead::ExpHeap::create(size, name, parent, align, dir, lock)
 809df710 sead_exp_heap_create_b           # games/oot/patches/oot_probes.c: the module heaps' create (patched for the Graphics heap)
 809e00a0 sead_frame_heap_create           # work/assets/native/engine-layers.md: FrameHeap::create
@@ -1263,6 +1265,7 @@
 809f2f10 tera_targets_end                 # libs/src/tera/tera_DrawTargets.cpp (DrawGlobals::EndTargets): x0 the draw globals ([g_84c9f1e8]), the core's target set (+0x1c8 + core * 0x1268): draw_target_end inlined, a barrier 0x12 / 0x112 for each color slot set, the stand-ins (+0x118 of a slot) compressed (f_8353c6c0) and freed, the slots emptied
 809f37c0 tera_targets_set                 # libs/include/tera/tera_DrawTargets.h: (globals, holder, texture, level, layer, slot, flags): the slot's texture, level and layer (clamped to the layers), bit slot of +0x1260, flags 2: bit 30; flags 1: bit 31 and f_809f3900 (the targets begun)
 80a252c0 frame_filter_draw                # libs/include/gsys/gsys_GameLayer3D.h: gsys::DrawFrameFilter, which libs calls (its GUEST_CALL); the game's own
+80a25570 draw_lines                       # (from frame_filter_draw) line drawing: vertex buffers and states, uniform updates, DrawElements
 80a30a00 ubo_object_finalize              # libs/src/agl/agl_UniformBlockAlloc.cpp (agl::UniformBlock::Finalize): the block's end: its NVN buffer +0x50 finalized (+0x4b bit 2; counted at the render manager's +0xd2c), its own layout (bit 0: the members' table given back as 12 bytes, the layout as 16) and its own memory (bit 1: gpu_memory_release inlined on +0x20 when it has a pool); +0x10, +0x18 and +0x40 cleared
 80a31030 cull_task_blocks_destroy         # libs/include/gsys/gsys_Foliage.h FoliageUnitRecord::DestroyTaskBlocks (GUEST_CALL): an enabled record's blocks finalized (ubo_object_finalize) and destroyed through their tables, the headers (+0x30), the rings (+0x40), their arrays given back; +0x18 cleared
 80a31e80 tera_scene_ctor                  # docs/graphics/terrain.md STOPGAP(terrain-normal-k): the tera scene's constructor: +0x20..+0x2c = 1.0 (+0x2c the normal map scale)
@@ -1399,6 +1402,7 @@
 80c4ee30 bake_records_textures_request    # docs/graphics/light-probes.md "Open questions": requests a registered bkres's TextureNames by name and builds the record handles # ?
 80c4f3f0 local_shadow_memory_remake       # libs/include/gsys/gsys_GameScene.h: gsys::RemakeLocalShadowMemory, which libs calls (its GUEST_CALL); the game's own
 80c4fd10 agl_gpu_timestamp_array          # work/assets/native/engine-layers.md: agl::perf::GPUTimeStampArray
+80c51190 gfx_device_queues_events_init    # (boot) the device's queues (QueueBuilder: command, compute and control memory) and events (nvnEventInitialize)
 80c51a00 lyr_hook_alloc                   # work/assets/native/engine-layers.md 6.1: the hook vtable's slot 2: allocates
 80c53800 agl_render_dl_buffer             # work/assets/native/engine-layers.md: agl::lyr::RenderDLBuffer (the jobs' command memory)
 80c54290 exposure_light_buffers_create    # exposure_light_readback's object: four buffers by ubo_object_pool_alloc (+0xc0 0x90 bytes, +0x30, +0x1d8, +0x268 0x1010 bytes each, filled from a 0x1010 template, +0x150 0x40 x2), the averages' histories (+0x320, +0x340, +0x360)
@@ -1454,7 +1458,7 @@
 80c7b0c0 env_set_find_by_name             # docs/graphics/injection.md "The environment at the seam": (E, &name, d): the env set row index by name, or -1
 80c7b180 resource_pack_load                # libs/src/engine/engine_ResourceUnit.cpp LoadPackResource (GUEST_REPLACE): texres_load_file, then the class cast (virtual 0) to the pack resource class 0x84e42578
 80c7b590 env_set_apply                    # docs/graphics/injection.md "The environment at the seam": (E = scene+0x1c8, set, reset, data set d): row [D+0x538]+0x278*set of D = [E+0x670]+0x6e0*d; 64 env objects [D+0x300+8k] take [R+0x60+8k] (virtuals +0x70/+0x80/+0x90/+0x78); D+0x588 = set
-80c7bd00 job_list_build_b                 # work/assets/native/engine-jobs.md: builds the render-job list
+80c7bd00 job_list_build_b                 # work/assets/native/engine-jobs.md: builds the render-job list; its job scratch is 16.5 MB
 80c8c660 xlink_property_table_load        # docs/graphics/vfx-sim.md "The runtime rules": RSDB XLinkPropertyTable loader; float definitions 0x68 bytes (+0x58 type 2, +0x60 min, +0x64 max)
 80cabe50 vegetation_shootbranch_params    # libs/src/gsys/gsys_FoliageParam.cpp VegetationManager::UpdateShootBranchParams (GUEST_REPLACE): (mgr, flags) per ShootBranch id (map mgr+0x820..+0x848) packs the UboShootBranchParam block mgr+0xa8 and writes SsboVegeBehaviour_LowTree (mgr+0x610) member 0 word id = EnableGrassCut (+0xaf) | DisableDepthShadow (+0xac) << 1, each through the param walk; flags bit 0 reads the name (param_resource_name_get) of a branch missing its node tree, leaf or texture; from vegetation_shoot_param_pack
 80cae3f0 vegetation_tex_record_pack        # libs/include/gsys/gsys_FoliageParam.h PackFoliageTexRecord (GUEST_CALL): (texture table, out, index; past the table: 0) one 0x80-byte texture record from the table's handle (+0x20, count +0x18); the shoot leaf packer's (shootTexParam), the flower's and the texture sets'
@@ -1491,7 +1495,7 @@
 80d5ba00 zstd_get_error_code              # work/assets/zstd.md
 80d5ba70 resource_unit_load_of_tag         # (message) resource_unit_load(the message's tag, null): a function group's function
 80d666a0 ui_item_key_resolve              # (found for the menus' mouse, since removed): (key, 0): the key's string object
-80d7e090 terrain_tera_polish              # docs/direct/terrain-texels.md: tera polish
+80d7e090 terrain_tera_polish              # docs/direct/terrain-texels.md: tera polish; the polish functions look like tools # ?
 80d98ff0 job_event_timed_wait             # libs/src/engine/engine_JobQueue.cpp JobEvent::TimedWait (GUEST_REPLACE): (event, ticks) TimedWaitLightEvent of +0x20 for the ticks' time span
 80d99030 resource_ticket_release          # libs/src/engine/engine_Job.cpp JobTicket::Release (GUEST_REPLACE): (ticket) under its queue's lock: waiters (+4) less one; none left (or none counted), its job let go (job_release) and +8 cleared
 80d99f10 event_make_arg                   # docs/parked-patches.md (the teleport cheat): used by the teleport cheat
@@ -1674,7 +1678,7 @@
 8121d820 phys_query_cast                 # docs/graphics/vfx-sim.md "The collision filter": the ray query object's vfunc +0x70: casts through the hknp world ([[[g_84c9df00]+0xc0]+200]+0xe0, vfunc +0x448) with the query as the filter user data
 8121f060 actor_condition_enable_table_init      # docs/graphics/run-requests.md "Start states": the per-type enable callables at 0x84e4e280 + type * 0x20
 81222cd0 sys_nn_main                      # tools/re/image.py exports (main): nnMain
-81222ce0 sys_nn_main_body                 # games/oot/patches/oot_probes.c: nnMain per the patch notes (display size into the framework create arg) # ? the export table puts nnMain at 0x81222cd0
+81222ce0 sys_nn_main_body                 # games/oot/patches/oot_probes.c: nnMain per the patch notes (display size into the framework create arg); the device and boot's graphics set-up (nvn_procs_load, sead_framework_graphics_init) hangs off one call of it # ? the export table puts nnMain at 0x81222cd0
 81227610 game_banc_param_visit_b          # docs/graphics/shadows.md "The rendering mode": a second GameBancParam field visitor with the same field list (vtable 0x84c14f48 +0x90)
 8122ce20 vfx_blur_module_primitive        # libs/src/gsys/gsys_VfxBlurModule.cpp: VfxBlurDrawModule::FindPrimitive: the frame's trail from the track's keys, in the pool of VfxGsysState +0x868
 812342c0 cull_cpu_occlusion_reader        # libs/docs/gsys-culling.md: table 0x84c2f838 entry 79, cull_instances_view for a single view with its callees inlined (near, 4 planes, the occluder test, LOD, the visible list), all compared equal to the out-of-line bodies (hr/port/cull/instances_view.h, hr/port/README.md row 21); also reads the shapes' occlusion report slots
@@ -1806,7 +1810,7 @@
 812be080 gfx_bind_storage                 # docs/graphics/ui.md: (holder, slot, agl stage, &{address}, size) -> nvnCommandBufferBindStorageBuffer
 812be240 gfx_memory_pool_map              # docs/direct/terrain-texels.md: nvnMemoryPoolMap of [x0]
 812be260 gfx_memory_pool_unmap            # docs/direct/terrain-texels.md: a bare ret
-812be290 nvn_procs_load                   # fills the NVN proc pointers
+812be290 nvn_procs_load                   # fills the NVN proc pointers; one long list that looks each proc's address up by its name (735 slots)
 812c3470 nvn_primitive_from_g3d          # hr/port/rjr_submesh_draw.h: g_83e79c60[prim]
 812c3480 nvn_shader_stage_from_g3d        # hr/port/draw/nvn_types.h: table g_83e79c9c {0,3,4,2,1,5,8,6,7}
 812c3490 nvn_stage_bits_from_g3d          # hr/port/draw/nvn_types.h: the same permutation on a stage bit mask
@@ -2058,7 +2062,7 @@
 820d94ac phys_ai_avoidance_b              # work/assets/native/engine-layers.md: Havok AI collision avoidance
 820da77c phys_ai_avoidance_a              # work/assets/native/cpu-to-gpu.md, work/assets/native/engine-layers.md: Havok AI collision avoidance (NavMesh step)
 82104d10 ndve_network_build_default       # games/oot/game.toml: ndve_network_build(x0, x1, 0, 1), from movie_ndve_renderer_setup # ?
-82104d20 ndve_network_build               # games/oot/game.toml: builds the NDVE network (its memory pool, textures and programs: ndve_programs_init_a/b via f_82105d20, f_82106a40, f_82106be0); only from ndve_create and f_82104d10, both under movie_ndve_renderer_setup, so no NDVE program is made without a movie's NDVE resource
+82104d20 ndve_network_build               # games/oot/game.toml: builds the NDVE network (its memory pool, textures and programs: ndve_programs_init_a/b via f_82105d20, f_82106a40, f_82106be0); only from ndve_create and f_82104d10, both under movie_ndve_renderer_setup, so no NDVE program is made without a movie's NDVE resource; its network object's vtable 0x84948c18, the table of kernel types through which alone the compute kernels are reached, is named only here and in f_82105ad0, both behind movie_ndve_renderer_setup (docs/graphics/seam/nvn-cuts.tsv)
 821056c0 ndve_create                      # docs/direct/movie-player.md: makes the NDVE network from the resource blob and the movie's size (movie_player_renderer_init)
 821056f0 ndve_destroy                     # docs/direct/movie-player.md: frees the NDVE object (movie_renderer release, f_83b82dc0)
 821057c0 ndve_output_size                 # docs/direct/movie-player.md: the network's output size, stored at renderer+0x2e0 # ?
@@ -2131,6 +2135,7 @@
 82c1d750 actor_records_read_a             # work/assets/native/alloc-transfer.md, games/oot/patches/cull_lists.c, hr/port/foliage/gather_list_reset.cpp (the flip and the count zeroes: the CPU writer of the moss / forest gsys_user3 = b+0x1b0): a gather list of object b (f_80586fd0's +0x80, +0x1a8, +0x2d0): flips ([L+0x14] >= 2), reads eleven counts of the current copy (m1 and m4 only when its first byte is 1; rows after the loads) and min(m1, 0x400) m13 records, zeroes the counts' first words (the patch's rows make the stores), then builds actor records from m0's count of m12 records
 82c1ef30 cull_gather_query_submit      # hr/port/foliage/README.md: (query): state +8 0 -> 1 and cull_gather_query_post; state 2 (done) returns 4, busy 2 # ? caller f_8324a1b0 (no direct callers)
 82c1efd0 cull_gather_query_readback    # hr/port/foliage/README.md: (query) from cull_frame_begin's pop of C+0x2af8: +0x38 = min(the +0x10 ring block's member 0 word 0, 0x400), state 1 -> 2
+82c201c0 vegetation_mesh_placement_dump   # (from f_82c1f950, behind debug flags) a debug dump of the foliage's mesh placements: invalidates and reads their GPU memory
 82c20a40 foliage_mgr_update               # docs/graphics/injection.md "The foliage at the seam": F's vtable slot 0x84b44810; loads the Res lists and packs the parameter blocks, calls the cut debug step f_82c21f00
 82c21140 cull_pass_calls_a_scene          # games/oot/patches/cull_lists.c: pass_vegetation_compute's other path's first culling call (calls cull_pass_calls_a) # ?
 82c213e0 cull_gather_query_post        # hr/port/foliage/README.md: (holder [g_84c9f2c8], query): C = [holder+0xc0] - [holder+0xcc] (the +0xb8 list's first context; 1 when empty), cull_gather_query_enqueue; 0 queued, 2 full
@@ -2141,7 +2146,7 @@
 82c235c0 cull_gather_done_push            # libs gsys_Foliage.h: (C+0x2af8, item): appends the taken gather query to the done list
 82c23d00 grass_cut_task_notify            # docs/graphics/injection.md "Rows 4 and 5": item+0xc |= 1; with item+0x60, f_82e39e40: the actor's component [[A+0x270]+0x1c0] gets event 10, else the actor is deleted; libs/src/gsys/gsys_FoliageScene.cpp
 82c248a0 grass_cut_task_match             # docs/graphics/injection.md "Rows 4 and 5": matches a GPU grass-cut record (position, word +0xc) against a task list's items; notifies each match; true when a match was not cut before; libs/src/gsys/gsys_FoliageScene.cpp
-82c24db0 vegetation_res_lists_load        # libs/src/gsys/gsys_FoliageResLists.cpp VegetationManager::LoadResLists (GUEST_REPLACE): (mgr, heap, work heap, flags) the six texture tables, the six resource lists (mgr+0xac0..+0xbb0, 0x30 each), the node tree file lists, the seven parameter lists from the foliage pack (system+0x178), the impostors' info files; then the fourteen blocks, the node trees and impostor info copied in, vegetation_shoot_param_pack
+82c24db0 vegetation_res_lists_load        # libs/src/gsys/gsys_FoliageResLists.cpp VegetationManager::LoadResLists (GUEST_REPLACE): (mgr, heap, work heap, flags) the six texture tables, the six resource lists (mgr+0xac0..+0xbb0, 0x30 each), the node tree file lists, the seven parameter lists from the foliage pack (system+0x178), the impostors' info files; then the fourteen blocks, the node trees and impostor info copied in, vegetation_shoot_param_pack; the cut: it reads its files first (the texture tables, the parameter lists, eight resource lists and their hash maps, to the three f_8002f220 calls ending about 0x82c2cec0), then makes its GPU blocks from 0x82c2cf50 (ubo_object_init of the node tree, the fourteen blocks' members and pools, the node trees copied in and flushed, vegetation_shoot_param_pack); its eight list loads are one template, so it cannot be cut at the boundary and is ported whole
 82c3fab0 actor_player_calc                # work/assets/native/cpu-to-gpu.md: actor/player calc # ? docs/direct/frame-loop.md: called for every actor (~50 a frame) from actor_calc_one
 82c415e0 player_movement                  # docs/parked-patches.md: movement step (the flight's sites)
 82c43780 actor_baseproc_post_phys_job     # one actor's post-physics step, ~90 a frame after the physics phase of the second step
@@ -2386,7 +2391,7 @@
 835187a0 ndsr_layer_update                # games/oot/patches/ndsr.c: the layer's per-frame update (vtable): ndsr_stage_update when +0x2f8 is set
 835187c0 ndsr_stage_update                # games/oot/patches/ndsr.c: the stage from the layer's config (+0x1c0: +0x70 enable, +0x90): picks its network and ratio
 83518ac0 ndsr_stage_pass_scaled           # games/oot/patches/ndsr.c: the same when the entry's scale is not 1.0 (patched as ndsr_stage_pass)
-83519420 sky_bake_on_demand               # docs/graphics/sky.md: an on-demand sky bake (6 target set-ups by f_802a41f0); not seen in the captures # ?
+83519420 sky_bake_on_demand               # docs/graphics/sky.md: an on-demand sky bake (6 target set-ups by f_802a41f0); not seen in the captures; one caller, a gate that libs calls # ?
 8351c280 sys_abort_budget                 # games/oot/patches/oot_probes.c: aborts below zero budget
 8351cef0 ubo_object_invalidate            # libs/src/agl/agl_UniformBlock.cpp (agl::UniformBlock::InvalidateElement): nvnMemoryPoolInvalidateMappedRange of one element (w1) of a ubo object's current copy, when its pool is CPU_CACHED
 8351d360 reduced_depth_draw  # named by its place in libs (gsys_Layer3DEffects.cpp)
@@ -2416,7 +2421,7 @@
 83539e90 blit_overlay  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
 8353a290 render_target_color_view_update  # libs/src/agl/agl_DrawRecord.cpp UpdateView: agl::RenderTargetColor's vtable +0x18: its NVNtextureView (+0xc8) set to its level (+0xde, one) and layer (+0xdc)
 8353a610 program_shaders_select          # libs agl_ShaderProgramCreate.cpp: the shaders of a program's variation again, by its options' values
-8353c2d0 texture_cpu_invalidate           # libs/src/agl/agl_TextureRegistry.cpp (agl::TextureData::InvalidateCpuCache): (texture, offset, size): nvnMemoryPoolInvalidateMappedRange over [offset, offset + size) of +0x00's pool, 64-byte lines, when it is CPU-cached; agl_span_invalidate of +0x20 with +0x5c when +0x30 is set
+8353c2d0 texture_cpu_invalidate           # libs/src/agl/agl_TextureRegistry.cpp (agl::TextureData::InvalidateCpuCache): (texture, offset, size): nvnMemoryPoolInvalidateMappedRange over [offset, offset + size) of +0x00's pool, 64-byte lines, when it is CPU-cached; agl_span_invalidate of +0x20 with +0x5c when +0x30 is set; the invalidate before tera_ground_height and tera_ground_material read texels
 8353cbc0 texture_levels_make  # libs: engine_CallList.h: makes a texture's lower levels (pass_ssao_chain)
 8353d560 texdata_cpu_copy_region          # work/assets/native/block-linear.md: ReadTexels from one texture, WriteTexels into another
 8353da20 texdata_serialize_tga            # work/assets/native/block-linear.md: TextureDataSerializer TGA
@@ -2554,6 +2559,7 @@
 8360e740 pass_key_gbuffer_xlu_seal        # hr/port/render/pass_setup.cpp: (L+0x1b58, key, E) index 8's key "Model(GBuffer/XluSeal)"
 8360e870 pass_key_gbuffer_opa_blend       # hr/port/render/pass_setup.cpp: (L+0x1b58, key, E) index 9's key "Model(GBuffer/Opa+AlphaMask/Blend)"
 8360e9a0 pass_key_gbuffer_xlu_to_opa      # hr/port/render/pass_setup.cpp: (L+0x1b58, key, E) index 0xa's key "Model(GBuffer/XluToOpa)"
+8360f9a0 draw_lines_states                # (from draw_lines) line drawing's vertex attribute and stream states
 83613830 vfx_view_has_method  # named by its place in libs (gsys_Snapshot.cpp, gsys_SnapshotModels.cpp)
 83613900 layer_3d_draw_method             # docs/graphics/injection.md "The three roots of 3D recording": the 3D layer's draw method (layer, step context): step 0/1/2/4/5/7/9 -> layer_step_kind0, layer_step_kind1, layer_decals_static_shadow, pass_opaque_xlu, layer_scene_layers, layer_post_effects, layer_step_kind9 with ([layer+0x888] the scene, ctx, byte [layer+0x8e8] the view); also inlined in layer_item_step (0x8006e35c) and layer_3d_delegate_invoke
 83614030 pass_visualize_opa_debug         # "Model(Visualize/Opa)" (debug, [x21+0x32f0])
