@@ -480,14 +480,29 @@ impl Base {
                 .chain(self.labels.iter().filter(|(_, l)| l.as_str() == "std_cxa_pure_virtual").map(|(a, _)| *a))
                 .collect();
             let tables = self.image_vtables();
+            // (the relocated words and the HLE'd entries, once: a vtable is read a slot at a time)
+            let slots: HashSet<u64> = self.facts.reloc_slots.iter().copied().collect();
+            let img_hooks: HashSet<u64> = self.img.hooks.iter().map(|h| h.addr).collect();
+            // (each class's vtable and the image's vtables derived from it, once a class: many slots name one class)
+            let mut classes: HashMap<u64, (Vec<u64>, Vec<usize>)> = HashMap::new();
+            let mut class = |vt: u64| -> (Vec<u64>, Vec<usize>) {
+                classes
+                    .entry(vt)
+                    .or_insert_with(|| {
+                        let own = self.vtable_at(vt, &slots, &img_hooks);
+                        let derived = tables.iter().enumerate().filter(|(_, (at, t))| *at != vt && derives(t, &own, &hooked)).map(|(i, _)| i).collect();
+                        (own, derived)
+                    })
+                    .clone()
+            };
             // (a class test: the function in that slot of the class's vtable or of one derived from it)
             for (g, slot, held) in &ps.slot_holds {
                 let (vt, k) = (g.addr.unwrap(), (*slot / 8) as usize);
-                let own = self.vtable_at(vt);
+                let (own, derived) = class(vt);
                 let what = format!("GUEST_VIRTUAL_IS {} ({vt:#x} + {slot:#x})", g.name);
                 if k >= own.len() {
                     errs.push((g.at.clone(), format!("{what}: outside the vtable, {:#x} bytes of code pointers", 8 * own.len())));
-                } else if own[k] != *held && !tables.iter().any(|(at, t)| *at != vt && t.len() > k && t[k] == *held && derives(t, &own, &hooked)) {
+                } else if own[k] != *held && !derived.iter().map(|&i| &tables[i].1).any(|t| t.len() > k && t[k] == *held) {
                     errs.push((g.at.clone(), format!("{what}: neither the vtable nor one derived from it holds {held:#x} there")));
                 }
             }
@@ -495,7 +510,7 @@ impl Base {
                 let (vt, k) = (g.addr.unwrap(), (*slot / 8) as usize);
                 let what = format!("GUEST_VIRTUAL {} ({vt:#x} + {slot:#x})", g.name);
                 // (the named vtable: its code pointers from its address on)
-                let own = self.vtable_at(vt);
+                let (own, derived_tables) = class(vt);
                 if k >= own.len() {
                     errs.push((g.at.clone(), format!("{what}: outside the vtable, {:#x} bytes of code pointers", 8 * own.len())));
                     continue;
@@ -510,7 +525,7 @@ impl Base {
                 };
                 check(own[k], format!("{vt:#x}"), &mut n);
                 let mut derived = 0;
-                for (at, t) in tables.iter().filter(|(at, t)| *at != vt && t.len() > k && derives(t, &own, &hooked)) {
+                for (at, t) in derived_tables.iter().map(|&i| &tables[i]).filter(|(_, t)| t.len() > k) {
                     derived += 1;
                     check(t[k], format!("the derived vtable {at:#x}"), &mut n);
                 }
@@ -524,9 +539,7 @@ impl Base {
 
     /// the code pointers of a vtable from its address on: relocated words that each hold a lifted function's entry or an
     /// HLE'd one (a pure virtual function's stand-in)
-    fn vtable_at(&self, at: u64) -> Vec<u64> {
-        let slots: HashSet<u64> = self.facts.reloc_slots.iter().copied().collect();
-        let hooked: HashSet<u64> = self.img.hooks.iter().map(|h| h.addr).collect();
+    fn vtable_at(&self, at: u64, slots: &HashSet<u64>, hooked: &HashSet<u64>) -> Vec<u64> {
         let word = |a: u64| self.img.read(a, 8).map(|b| u64::from_le_bytes(b.try_into().unwrap()));
         let mut out = Vec::new();
         while let Some(w) = slots.contains(&(at + 8 * out.len() as u64)).then(|| word(at + 8 * out.len() as u64)).flatten() {
