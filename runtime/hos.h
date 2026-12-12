@@ -82,6 +82,7 @@ void hos_count(int kind, int64_t amount, const char *effect);
    take it (1 and its text) where they can run it and answer it once, ok or not, with what happened */
 int hos_scenario_input(uint64_t *buttons, int32_t stick[4]);
 int hos_scenario_take(char *out, size_t cap);
+int hos_scenario_has(const char *text);   /* (a game command of the scenario starts with the text) */
 void hos_scenario_answer(int ok, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 /* bench (runtime/bench.c): the frames to measure, 0 when off; the presents */
 int hos_bench_on(void);

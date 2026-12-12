@@ -147,6 +147,7 @@ typedef struct {
 #define MAX_STEPS 512
 static Step steps[MAX_STEPS];
 static int nsteps = -1, pc, entered, failures, held_asserts, done;
+static volatile int loaded;   /* (the file read: steps and nsteps stay as they are) */
 static long long step_start, run_from;
 static int64_t marked[HOS_COUNT_KINDS], marked_named[WATCHES][HOS_COUNT_KINDS];
 static uint64_t buttons_held, buttons_pressed;
@@ -312,6 +313,16 @@ static void load(void) {
     if (depth) hos_log("scenario: %s: a repeat has no end", path), errors++;
     if (errors) hos_fatal(NULL, "scenario: %s: %d lines not understood (the log names them)", path, errors);
     hos_log("scenario: %s: %d commands", path, nsteps);
+    os_atomic_store(&loaded, 1);
+}
+
+/* whether a game command of the scenario starts with the text, before its turn (OoT's freeze early holds the clocks
+   from the run's start): 0 until the file is read, at the first controller read */
+int hos_scenario_has(const char *text) {
+    if (!os_atomic_load(&loaded)) return 0;
+    for (int i = 0; i < nsteps; i++)
+        if (steps[i].op == OP_GAME && !strncmp(steps[i].text, text, strlen(text))) return 1;
+    return 0;
 }
 
 static int quiet(void) {   /* (a loop's later rounds: not logged line by line) */

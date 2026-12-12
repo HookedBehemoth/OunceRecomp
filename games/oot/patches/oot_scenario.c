@@ -22,9 +22,10 @@
                                   NextBanc, NextStartPos, BootEventName Dm_SY_BancChangeArrive and IsCheckAir false
                                   (docs/parked-patches.md "teleport and age"). Refused while a map loads or an event plays;
                                   answered once the request is made (wait_until in_play waits for the new map)
-     freeze, unfreeze             (test-only) the world's two steps 0 from the next frame on, or the game's again: game
+     freeze [early], unfreeze     (test-only) the world's two steps 0 from the next frame on, or the game's again: game
                                   logic runs but advances nothing, rendering goes on (oot_probes.c frame_step;
-                                  deviations.tsv world-freeze)
+                                  deviations.tsv world-freeze); early [<n>]: from the frame after Link's n-th update in
+                                  play in a row after a map load (10; the run's first load counts)
 
    Each answers through hos_scenario_answer; a command it does not know is answered as an error.
 
@@ -229,17 +230,54 @@ static int warp(uint64_t actor, uint64_t sp, const char *args) {
     return 1;
 }
 
-/* freeze, unfreeze: the world's steps 0 from the next frame on, or the game's again (oot_probes.c frame_step) */
-static int freeze(int on) {
+/* freeze, unfreeze: the world's steps 0 from the next frame on, or the game's again (oot_probes.c frame_step). freeze early
+   [<n>]: from the frame after Link's n-th update in play in a row after a map load (10; the run's first load counts; a
+   load or an event between starts the count again), so that two runs stand still before their game logic has run apart.
+   The gsys system task's clocks (the scene clocks, the environment's wind, fog and caustics) count from the run's start,
+   so their values at the freeze would follow the load's length: from the run's start until the last EARLY_CLOCKS of
+   those updates their step is 0 (oot_probes.c hos_oot_freeze_task_step), so each run freezes with them EARLY_CLOCKS
+   frames on. The default count leaves room for the load's arrival event, which starts 4 or 5 updates into play: one
+   begun frozen never ends, and it starts the count again */
+enum { EARLY_UPDATES = 10, EARLY_CLOCKS = 4 };
+static int early_armed, early_wait, early_after, early_taken;   /* (1 armed, 2 counting; the updates to wait; those left) */
+
+/* (oot_probes.c, at a frame's start) whether the system task's clocks are held for an early freeze still to come */
+int oot_freeze_early_clocks_held(void) {
+    if (early_armed == 2) return early_after >= EARLY_CLOCKS;
+    return early_armed || (!early_taken && hos_scenario_has("freeze early"));
+}
+static void freeze_now(int on) {
     extern volatile int hos_oot_freeze_asked;
     hos_oot_freeze_asked = on;
+}
+static int freeze(int on, const char *args, int first_in_play) {
+    int after = EARLY_UPDATES, n = 0;
+    if (on && (sscanf(args, "early %d %n", &after, &n) == 1 ? !args[n] && after >= EARLY_CLOCKS : !strcmp(args, "early"))) {
+        early_wait = after, early_taken = 1;
+        early_armed = 1 + first_in_play, early_after = after - first_in_play;
+        hos_scenario_answer(1, "freeze early: after %d updates in play in a row after the %s load", after, first_in_play ? "last" : "next");
+        return 1;
+    }
+    if (*args) return 0;
+    early_armed = 0;
+    freeze_now(on);
     hos_scenario_answer(1, "%s: from the next frame on", on ? "freeze" : "unfreeze");
     return 1;
 }
 
 /* (oot_probes.c) each update of Link while a scenario runs: a command the scenario passed on, run here */
 void oot_scenario_player(uint64_t actor, uint64_t sp, int in_play) {
+    static int was_in_play;
+    const int first_in_play = in_play && !was_in_play;
+    was_in_play = in_play;
     if (in_play) start_hour();
+    if (early_armed == 1 && first_in_play) early_armed = 2, early_after = early_wait;
+    else if (early_armed == 2 && !in_play) early_armed = 1;   /* (a load or an event between: from its end again) */
+    if (early_armed == 2 && early_after-- <= 0) {
+        early_armed = 0;
+        freeze_now(1);
+        hos_log("scenario: freeze early: from the next frame on (present %lld)", hos_vi_present_number() + 1);
+    }
     char text[256];
     if (!hos_scenario_take(text, sizeof text)) return;
     char word[32] = "";
@@ -253,7 +291,7 @@ void oot_scenario_player(uint64_t actor, uint64_t sp, int in_play) {
     else if (!strcmp(word, "equip")) ok = equip(args);
     else if (!strcmp(word, "warp")) ok = warp(actor, sp, args);
     else if (!strcmp(word, "effect")) ok = effect(actor, args);
-    else if (!strcmp(word, "freeze") || !strcmp(word, "unfreeze")) ok = freeze(word[0] == 'f');
+    else if (!strcmp(word, "freeze") || !strcmp(word, "unfreeze")) ok = freeze(word[0] == 'f', args, first_in_play);
     if (ok < 0) hos_scenario_answer(0, "what is %s? (games/oot/patches/oot_scenario.c lists OoT's commands)", word);
     else if (!ok) hos_scenario_answer(0, "%s: wrong arguments (games/oot/patches/oot_scenario.c)", word);
 }
