@@ -275,7 +275,10 @@ struct RenderManager {
     u16 firstTextureId = 0;       // +0xa62
     u32 textureCursor = 0;        // +0xa64: where the next search for a free one begins
     s32 registeredCount = 0;      // +0xa68
-    u8 reserveda6c[0xbd8 - 0xa6c] = {};
+    u8 reserveda6c[0xac0 - 0xa6c] = {};
+    char* pLogFilter = nullptr;   // +0xac0: the name texture_objects_log looks for in the textures' names (a buffer)
+    s32 logFilterSize = 0;        // +0xac8: its buffer's size
+    u8 reservedacc[0xbd8 - 0xacc] = {};
     nn::os::MutexType samplerMutex;   // +0xbd8: for the samplers
     u32 samplerCount = 0;         // +0xbf8
     u8 reservedbfc[4] = {};
@@ -339,6 +342,7 @@ static_assert(NN_OFFSETOF(RenderManager, copyBufferCount) == 0xd30);
 static_assert(NN_OFFSETOF(RenderManager, vertexBufferCount) == 0xd28);
 static_assert(NN_OFFSETOF(RenderManager, indexBufferCount) == 0xd38);
 static_assert(NN_OFFSETOF(RenderManager, pDevice) == 0x4b8);
+static_assert(NN_OFFSETOF(RenderManager, pLogFilter) == 0xac0);
 static_assert(NN_OFFSETOF(RenderManager, programMutex) == 0x4c0);
 static_assert(NN_OFFSETOF(RenderManager, pSlotBlock) == 0x998);
 static_assert(NN_OFFSETOF(RenderManager, pDefaultBlock) == 0x9a0);

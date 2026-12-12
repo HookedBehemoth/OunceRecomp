@@ -15,6 +15,7 @@
 #include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Tick.h"
+#include "sead/sead_SafeString.h"
 
 extern "C" const agl::TextureFormatInfo hr_pFormatInfos[];
 
@@ -97,8 +98,11 @@ auto TryWithReleases(RenderManager& manager, F&& tryOnce) {
         result = tryOnce();
         if (result.isFound) return result;
     }
-    const Lock lock(manager.textureMutex);
-    DrainReleasedTextures(manager, manager.otherReleasedList & 1u);
+    {
+        const Lock lock(manager.textureMutex);
+        DrainReleasedTextures(manager, manager.otherReleasedList & 1u);
+    }
+    LogTextureObjects(manager, false);
     return result;
 }
 
@@ -300,6 +304,25 @@ void MeasureTexture(DynamicTextureShape& shape) {
     if ((shape.flags & DynamicTextureShape::Flag_Linear) != 0) shape.stride = static_cast<u16>(GetLinearStride(shape));
 }
 
+void LogTextureObjects(RenderManager& manager, bool isFiltered) {
+    const s64 count = static_cast<s32>(manager.textureCount);
+    nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
+    for (s64 i = 0; i < count; ++i) {
+        const RegisteredTexture& texture = manager.pTextures[i];
+        if (texture.references < 1) continue;
+        const sead::SafeString name(texture.pName != nullptr ? texture.pName : "untitled");
+        if (isFiltered) {
+            manager.pLogFilter[manager.logFilterSize - 1] = '\0';
+            if (name.findIndex(sead::SafeString(manager.pLogFilter)) == -1) continue;
+        }
+        if (texture.pNvnTexture == nullptr) continue;
+        // (its format's agl index, agl_format_index_from_nvn, a table search: the stripped log drops it as the rest)
+        backend.TextureGetFormat(texture.pNvnTexture);
+        backend.TextureGetWidth(texture.pNvnTexture);
+        backend.TextureGetHeight(texture.pNvnTexture);
+    }
+}
+
 void DrainReleasedTextures(RenderManager& manager, u32 list) {
     const Lock lock(manager.textureMutex);
     UnusedList<RegisteredTexture>& released = manager.releasedTextures[list < 2 ? list : 0];
@@ -371,7 +394,10 @@ s32 RegisterTexture(RenderManager& manager, const void* pNvnTexture, const void*
     texture.pName = pName;
     texture.pHandle = nullptr;
     texture.pNvnTexture = nullptr;
-    texture.lastFrame = (static_cast<FrameCounter*>(hr_pFrameCounter))->frame;
+    // (a slot registered again in the frame it was registered: the log)
+    const u32 frame = (static_cast<FrameCounter*>(hr_pFrameCounter))->frame;
+    if (frame == texture.lastFrame) LogTextureObjects(manager, false);
+    texture.lastFrame = frame;
     const s32 id = static_cast<s32>(index) + manager.firstTextureId;
 
     GraphicsDevice& device = GetGraphicsDevice();

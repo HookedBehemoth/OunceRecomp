@@ -35,10 +35,10 @@ replace	agl_memory_pool_init	0x834be840	none	x0,x1,x2,x3	0	agl::detail::MemoryPo
 replace	agl_occlusion_query_delete	0x8093f200	none	x0	0	agl::OcclusionQuery::DestructAndDelete	void()	libs/include/agl/agl_OcclusionQuery.h:66
 replace	agl_occlusion_query_destruct	0x8356c550	none	x0	0	agl::OcclusionQuery::Destruct	void()	libs/include/agl/agl_OcclusionQuery.h:64
 replace	agl_quad_texture_draw	0x8028ffc0	none	x0,x1,x2	0	agl::record::DrawTexture	void(agl::DrawHolder &, const agl::ShaderProgram &, const agl::record::TextureDraw &)	libs/include/agl/agl_TextureDraw.h:24
-replace	agl_rm_buffer_finalize	0x834c00a0	none	x0,x1,w2	0	agl::RenderManager::FinalizeBuffer	void(void *, int)	libs/include/agl/agl_DrawHolder.h:321
-replace	agl_rm_buffer_initialize	0x834c0050	none	x0,x1,x2,w3	0	agl::RenderManager::InitializeBuffer	void(void *, const void *, int)	libs/include/agl/agl_DrawHolder.h:319
-replace	agl_rm_pool_initialize	0x834c0030	none	x0,x1,x2	0	agl::RenderManager::InitializePool	void(void *, const void *)	libs/include/agl/agl_DrawHolder.h:317
-replace	agl_rm_primitive_restart	0x834bf480	none	x0,x1,w2	0	agl::RenderManager::SetPrimitiveRestart	void(agl::DrawHolder &, unsigned int) const	libs/include/agl/agl_DrawHolder.h:335
+replace	agl_rm_buffer_finalize	0x834c00a0	none	x0,x1,w2	0	agl::RenderManager::FinalizeBuffer	void(void *, int)	libs/include/agl/agl_DrawHolder.h:324
+replace	agl_rm_buffer_initialize	0x834c0050	none	x0,x1,x2,w3	0	agl::RenderManager::InitializeBuffer	void(void *, const void *, int)	libs/include/agl/agl_DrawHolder.h:322
+replace	agl_rm_pool_initialize	0x834c0030	none	x0,x1,x2	0	agl::RenderManager::InitializePool	void(void *, const void *)	libs/include/agl/agl_DrawHolder.h:320
+replace	agl_rm_primitive_restart	0x834bf480	none	x0,x1,w2	0	agl::RenderManager::SetPrimitiveRestart	void(agl::DrawHolder &, unsigned int) const	libs/include/agl/agl_DrawHolder.h:338
 replace	agl_span_flush	0x80c4e1d0	none	x0,x1	0	agl::GPUMemAddress::FlushCpuCache	void(unsigned long) const	libs/include/agl/agl_GPUMemBlock.h:361
 replace	agl_span_invalidate	0x80c4df00	none	x0,x1	0	agl::GPUMemAddress::InvalidateCpuCache	void(unsigned long) const	libs/include/agl/agl_GPUMemBlock.h:363
 replace	agl_ssb_set_storage	0x80c4d6e0	none	x0,x1,w2	0	agl::ShaderStorageBlock::SetStorage	void(const agl::GPUMemAddress &, unsigned int)	libs/include/agl/agl_DrawContext.h:458
@@ -75,7 +75,7 @@ guest_call	color_copy_second_draw	0x80696910	none	x0,x1,w2,x3,x4,x5	0	gsys::Draw
 guest_call	color_copy_texture_part_draw	0x80697170	none	x0,x1,w2,x3	0	gsys::DrawTexturePart	void(void *, agl::DrawHolder &, unsigned int, void *)	libs/include/gsys/gsys_GameScene.h:19
 guest_call	color_copy_textures_draw	0x831fb660	none	x0,x1,w2,x3	0	gsys::DrawColorCopyTextures	void(void *, agl::DrawHolder &, unsigned int, const void *)	libs/include/gsys/gsys_GameScene.h:16
 replace	color_target_init	0x8028c7b0	none	x0,x1,w2,w3	0	agl::RenderTargetDepth::InitializeColor	void(const agl::TextureData &, unsigned int, unsigned int)	libs/include/agl/agl_RenderTarget.h:101
-replace	conservative_raster	0x834bf260	none	x0,x1,w2,w3	0	agl::RenderManager::SetConservativeRaster	void(agl::DrawHolder &, unsigned int, unsigned int) const	libs/include/agl/agl_DrawHolder.h:333
+replace	conservative_raster	0x834bf260	none	x0,x1,w2,w3	0	agl::RenderManager::SetConservativeRaster	void(agl::DrawHolder &, unsigned int, unsigned int) const	libs/include/agl/agl_DrawHolder.h:336
 replace	cull_address_block_create	0x80c64650	w0	x0,x1,w2,w3	0	gsys::FoliageGridRecord::CreateBlocks	int(sead::Heap *, int, int)	libs/include/gsys/gsys_Foliage.h:665
 replace	cull_arena_commit	0x81236090	none	x0,w1	0	gsys::CommitCullArena	void(const gsys::ModelVisibleList &, int)	libs/include/gsys/gsys_ModelViews.h:534
 guest_call	cull_block_list_release	0x82c21d60	none	x0	0	gsys::FoliageGridRecord::ReleaseBlocks	void(gsys::StorageBlockList *)	libs/include/gsys/gsys_Foliage.h:667
@@ -87,7 +87,7 @@ replace	cull_gpu_list_reset_one	0x80361a00	none	x0	0	gsys::FoliageCountedList::R
 replace	cull_gpu_lists_reset	0x80361c80	none	x0	0	gsys::FoliageMeshObjects::ResetLists	void()	libs/include/gsys/gsys_Foliage.h:1001
 replace	cull_gpu_results_create	0x80c612a0	none	x0,w1,w2,x3	0	gsys::FoliageMeshPlacement::Create	void(unsigned int, unsigned int, sead::Heap *)	libs/include/gsys/gsys_Foliage.h:943
 replace	cull_instances_view_e111	0x83647b20	w0	x0,x1,w2,x3,w4,w5	0	gsys::CullInstancesView111	bool(const gsys::ModelUnit &, gsys::ModelViewRecord &, int, const gsys::RenderPipeline &, unsigned int, int)	libs/include/gsys/gsys_ModelViews.h:562
-replace	cull_pass_mark	0x834bb770	none	x0,w1	0	agl::DrawHolder::SetRecordingMode	void(unsigned char)	libs/include/agl/agl_DrawHolder.h:404
+replace	cull_pass_mark	0x834bb770	none	x0,w1	0	agl::DrawHolder::SetRecordingMode	void(unsigned char)	libs/include/agl/agl_DrawHolder.h:408
 replace	cull_query_block_alloc	0x8366d570	x0	x0,w1	0	gsys::AllocQueryBlock	gsys::QueryBlock &(gsys::QueryPool &, int)	libs/include/gsys/gsys_ModelViews.h:526
 replace	cull_query_result_read	0x8356ae30	w0	x0,x1,w2,w3	0	gsys::ReadQueryResult	bool(const gsys::QueryBlock &, unsigned long &, int, int)	libs/include/gsys/gsys_ModelViews.h:529
 replace	cull_scene_blocks_init	0x80c62260	none	x0,x1	0	gsys::FoliageScene::Load	void(gsys::FoliageSceneLoadArg &)	libs/include/gsys/gsys_Foliage.h:903
@@ -105,7 +105,7 @@ replace	depth_grid_pass_bind	0x8067e350	none	x0,x1,x2,w3	0	agl::record::DepthGri
 replace	depth_grid_result_read	0x80652a80	none	x0,w1	0	agl::DepthBufferEx::ReadDepthWork	void(unsigned int)	libs/include/agl/agl_OcclusionDepth.h:339
 replace	depth_level_draw	0x80038030	none	x0,x1,w2,w3	0	agl::DepthBufferDraw::Draw	void(agl::DrawHolder &, unsigned int, unsigned int)	libs/include/agl/agl_DepthBufferDraw.h:169
 replace	depth_target_set	0x809ecae0	none	x0,x1,w2,w3	0	agl::RenderTarget::Show	void(const agl::TextureData &, unsigned int, unsigned int)	libs/include/agl/agl_RenderTarget.h:59
-replace	desc_deferred_free_drain	0x80557420	none	x0,w1	0	agl::DrainReleasedTextures	void(agl::RenderManager &, unsigned int)	libs/include/agl/agl_TextureRegistry.h:27
+replace	desc_deferred_free_drain	0x80557420	none	x0,w1	0	agl::DrainReleasedTextures	void(agl::RenderManager &, unsigned int)	libs/include/agl/agl_TextureRegistry.h:30
 replace	desc_pools_create	0x80966440	none	x0,x1	0	agl::GraphicsDevice::CreateDescriptorPools	void(void *)	libs/include/agl/agl_DrawHolder.h:116
 replace	desc_register_texture	0x80064920	w0	x0,x1,x2,x3	0	agl::RegisterTexture	int(agl::RenderManager &, const void *, const void *, const char *)	libs/include/agl/agl_TextureRegistry.h:22
 replace	desc_register_view	0x834bf750	w0	x0,x1,x2,x3,x4	0	agl::RegisterTextureView	int(agl::RenderManager &, const agl::GPUMemAddress &, const agl::DynamicTextureShape &, const void *, const char *)	libs/include/agl/agl_TextureRegistry.h:24
@@ -235,7 +235,7 @@ replace	gfx_draw_arrays	0x812bd810	none	x0,w1,w2,w3	0	nn::gfx::CommandBuffer::Dr
 replace	gfx_draw_arrays_instanced	0x812bd870	none	x0,w1,w2,w3,w4,w5	0	nn::gfx::CommandBuffer::DrawOfGame	void(nn::gfx::PrimitiveTopology, int, int, int, int) const	libs/include/nn/gfx/gfx_CommandBuffer.h:321
 guest_call	gfx_glslc_procs_get	0x812c3ae0	x0	-	0	nn::gfx::detail::GetGlslcProcs	nn::gfx::detail::GlslcProcs *()	libs/include/nn/gfx/gfx_Shader.h:325
 guest_call	gfx_glslc_procs_load	0x812c5990	w0	x0	0	nn::gfx::detail::LoadGlslcProcs	bool(nn::gfx::detail::GlslcProcs *)	libs/include/nn/gfx/gfx_Shader.h:327
-replace	gfx_immediate_end	0x80bd2690	none	x0,x1,x2,w3	0	agl::DrawHolder::EndImmediate	void(unsigned long *, unsigned long *, bool)	libs/include/agl/agl_DrawHolder.h:405
+replace	gfx_immediate_end	0x80bd2690	none	x0,x1,x2,w3	0	agl::DrawHolder::EndImmediate	void(unsigned long *, unsigned long *, bool)	libs/include/agl/agl_DrawHolder.h:409
 guest_call	gfx_immediate_wait	0x83539990	none	x0	0	engine::gfx_immediate_wait	void(void *)	libs/include/engine/engine_Calls.h:182
 replace	gfx_memory_pool_finalize	0x8079cb90	none	x0	0	nn::gfx::MemoryPool::Finalize	void()	libs/include/nn/gfx/gfx_MemoryPool.h:25
 replace	gfx_memory_pool_finalize_b	0x80941b20	none	x0	0	agl::GPUMemBlockBase::Release	void()	libs/include/agl/agl_GPUMemBlock.h:279
@@ -722,10 +722,11 @@ guest_call	texres_note_requested_path	0x811552e0	none	x0	0	agl::NoteRequestedPat
 replace	texres_release	0x80517d80	w0	x0,x1,x2	0	agl::TextureDataMgr::Release	int(const agl::TexNameKey &, agl::TextureListener *)	libs/include/agl/agl_TextureData.h:344
 replace	texres_retry_thread	0x83ad18e0	none	x0,x1,x2	0	agl::TexResMgr::OnRetryMessage	void(sead::Thread *, long)	libs/include/agl/agl_TexResMgr.h:451
 replace	texture_cpu_invalidate	0x8353c2d0	none	x0,x1,x2	0	agl::TextureData::InvalidateCpuCache	void(unsigned long, unsigned long) const	libs/include/agl/agl_DynamicTextureAllocator.h:276
-replace	texture_handle_object_release	0x834bf030	none	x0,x1	0	agl::ReleaseHandleObject	void(agl::TextureHandle &, agl::UnusedList<agl::TextureObject> &)	libs/include/agl/agl_TextureRegistry.h:33
+replace	texture_handle_object_release	0x834bf030	none	x0,x1	0	agl::ReleaseHandleObject	void(agl::TextureHandle &, agl::UnusedList<agl::TextureObject> &)	libs/include/agl/agl_TextureRegistry.h:36
 replace	texture_image_show	0x802b2020	none	x0,x1,w2,w3	0	agl::TextureImage::Show	void(const agl::TextureData &, unsigned int, unsigned int)	libs/include/agl/agl_TextureSampling.h:98
 replace	texture_mip_chain_draw	0x809f13a0	none	x0,x1	0	agl::record::DrawTextureLevels	void(const agl::TextureData &, agl::DrawHolder &)	libs/include/agl/agl_TextureLevels.h:14
-replace	texture_object_finalize	0x80064bf0	none	x0,x1	0	agl::FinalizeTextureObject	void(agl::RenderManager &, agl::TextureObject &)	libs/include/agl/agl_TextureRegistry.h:31
+replace	texture_object_finalize	0x80064bf0	none	x0,x1	0	agl::FinalizeTextureObject	void(agl::RenderManager &, agl::TextureObject &)	libs/include/agl/agl_TextureRegistry.h:34
+replace	texture_objects_log	0x834bf650	none	x0,w1	0	agl::LogTextureObjects	void(agl::RenderManager &, bool)	libs/include/agl/agl_TextureRegistry.h:28
 replace	texture_sampler_init	0x8093b8b0	none	x0,x1	0	agl::TextureSamplerData::Initialize	void(const agl::TextureData &)	libs/include/agl/agl_TextureSampling.h:43
 replace	texture_sampler_refresh	0x834c1070	w0	x0,x1	0	agl::TextureSamplerData::Refresh	bool(unsigned int &, agl::TextureSamplerData &)	libs/include/agl/agl_TextureSampling.h:53
 replace	texture_sampler_set	0x809e8270	none	x0,x1	0	agl::TextureSamplerData::Show	void(const agl::TextureData &)	libs/include/agl/agl_TextureSampling.h:45

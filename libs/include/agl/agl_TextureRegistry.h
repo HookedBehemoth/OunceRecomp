@@ -23,6 +23,9 @@ GUEST_REPLACE(desc_register_texture) s32 RegisterTexture(RenderManager& manager,
 /// A new texture over the memory, seen through the view (null: as it is): its id, -1: none is left (desc_register_view)
 GUEST_REPLACE(desc_register_view) s32 RegisterTextureView(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const void* pView,
                         const char* pName);
+/// The registered textures with references, each its name (filtered: only those holding the manager's log filter) and its
+/// NVN texture's format, width and height, all dropped: a log stripped from the game (texture_objects_log)
+GUEST_REPLACE(texture_objects_log) void LogTextureObjects(RenderManager& manager, bool isFiltered);
 /// Makes the objects of released textures usable again (desc_deferred_free_drain)
 GUEST_REPLACE(desc_deferred_free_drain) void DrainReleasedTextures(RenderManager& manager, u32 list);
 /// Gives up a registration's reference: once none is left, its id is released (with the frames that may use it)

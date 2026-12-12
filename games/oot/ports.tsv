@@ -1386,6 +1386,7 @@ address	label	how	symbol	file
 834bf140	-	citation	agl::ClearTextureAtUse	libs/include/agl/agl_TextureRegistry.h
 834bf260	conservative_raster	replace	agl::RenderManager::SetConservativeRaster	libs/include/agl/agl_DrawHolder.h
 834bf480	agl_rm_primitive_restart	replace	agl::RenderManager::SetPrimitiveRestart	libs/include/agl/agl_DrawHolder.h
+834bf650	texture_objects_log	citation+replace	agl::LogTextureObjects	libs/include/agl/agl_TextureRegistry.h
 834bf750	desc_register_view	citation+replace	agl::RegisterTextureView	libs/include/agl/agl_TextureRegistry.h
 834c0030	agl_rm_pool_initialize	replace	agl::RenderManager::InitializePool	libs/include/agl/agl_DrawHolder.h
 834c0050	agl_rm_buffer_initialize	replace	agl::RenderManager::InitializeBuffer	libs/include/agl/agl_DrawHolder.h
