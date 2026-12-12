@@ -124,48 +124,72 @@ const ShaderProgram* OcclusionQuery::GetProgram() const {
     return nullptr;
 }
 
-void OcclusionQuery::Bind(DrawHolder& holder, const UniformBlock& viewBlock) const {
-    const PrimitiveShapeVertexArrays& arrays = record::GetShapeVertexArrays();
-    const VertexArray* pArray = nullptr;
-    switch (GetShape(*this)) {
-    case QueryShape::Cylinder: pArray = &arrays.cylinder; break;
-    case QueryShape::Box: pArray = &arrays.box; break;
-    case QueryShape::Sphere: pArray = &arrays.unk968; break;
-    }
-    const ShaderProgram& program = *GetProgram();
+namespace {
+
+void BindShape(const OcclusionQuery& query, DrawHolder& holder, const UniformBlock& viewBlock, const VertexArray& array) {
+    const ShaderProgram& program = *query.GetProgram();
     record::BindProgram(program, holder);
     record::ResolveProgram(program.state.lock, program);
     record::BindBlock(viewBlock, holder, program.GetUniformBlockLocation(0), 0);
-    record::BindVertexStates(*pArray, holder);
-    record::BindVertexBuffers(*pArray, holder);
+    record::BindVertexStates(array, holder);
+    record::BindVertexBuffers(array, holder);
+}
+
+/// The object's element of the objects block (the program's block objectsSlot) and the shape's mesh
+void DrawShape(const OcclusionQuery& query, DrawHolder& holder, const UniformBlock& objectsBlock, s32 index,
+               u32 objectsSlot, const IndexStream& mesh) {
+    const ShaderProgram& program = *query.GetProgram();
+    record::ResolveProgram(program.state.lock, program);
+    record::BindBlock(objectsBlock, holder, program.GetUniformBlockLocation(objectsSlot), index);
+    record::DrawIndices(mesh, holder, mesh.primitive, 1);
+}
+
+constexpr u32 kBoxesSlot = 1;
+constexpr u32 kSpheresSlot = 2;
+constexpr u32 kCylindersSlot = 3;
+
+}  // namespace
+
+void CylinderQuery::Bind(DrawHolder& holder, const UniformBlock& viewBlock) const {
+    BindShape(*this, holder, viewBlock, record::GetShapeVertexArrays().cylinder);
+}
+
+void BoxQuery::Bind(DrawHolder& holder, const UniformBlock& viewBlock) const {
+    BindShape(*this, holder, viewBlock, record::GetShapeVertexArrays().box);
+}
+
+void SphereQuery::Bind(DrawHolder& holder, const UniformBlock& viewBlock) const {
+    BindShape(*this, holder, viewBlock, record::GetShapeVertexArrays().unk968);
+}
+
+void CylinderQuery::Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const {
+    const u32 level = meshKind < 3u ? meshKind : 0u;
+    DrawShape(*this, holder, objectsBlock, index, kCylindersSlot, record::GetShapeMeshes().cylinders[level]);
+}
+
+void BoxQuery::Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const {
+    DrawShape(*this, holder, objectsBlock, index, kBoxesSlot, record::GetShapeMeshes().boxTriangles);
+}
+
+void SphereQuery::Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const {
+    const u32 level = meshKind < 3u ? meshKind : 0u;
+    DrawShape(*this, holder, objectsBlock, index, kSpheresSlot, record::GetShapeMeshes().spheres[level].unkd0);
+}
+
+void OcclusionQuery::Bind(DrawHolder& holder, const UniformBlock& viewBlock) const {
+    switch (GetShape(*this)) {
+    case QueryShape::Cylinder: return static_cast<const CylinderQuery&>(*this).Bind(holder, viewBlock);
+    case QueryShape::Box: return static_cast<const BoxQuery&>(*this).Bind(holder, viewBlock);
+    case QueryShape::Sphere: return static_cast<const SphereQuery&>(*this).Bind(holder, viewBlock);
+    }
 }
 
 void OcclusionQuery::Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const {
-    constexpr u32 kBoxesSlot = 1;
-    constexpr u32 kSpheresSlot = 2;
-    constexpr u32 kCylindersSlot = 3;
-    const PrimitiveShapeMeshes& meshes = record::GetShapeMeshes();
-    const u32 level = meshKind < 3u ? meshKind : 0u;
-    u32 objectsSlot = 0;
-    const IndexStream* pMesh = nullptr;
     switch (GetShape(*this)) {
-    case QueryShape::Cylinder:
-        objectsSlot = kCylindersSlot;
-        pMesh = &meshes.cylinders[level];
-        break;
-    case QueryShape::Box:
-        objectsSlot = kBoxesSlot;
-        pMesh = &meshes.boxTriangles;
-        break;
-    case QueryShape::Sphere:
-        objectsSlot = kSpheresSlot;
-        pMesh = &meshes.spheres[level].unkd0;
-        break;
+    case QueryShape::Cylinder: return static_cast<const CylinderQuery&>(*this).Draw(holder, objectsBlock, index);
+    case QueryShape::Box: return static_cast<const BoxQuery&>(*this).Draw(holder, objectsBlock, index);
+    case QueryShape::Sphere: return static_cast<const SphereQuery&>(*this).Draw(holder, objectsBlock, index);
     }
-    const ShaderProgram& program = *GetProgram();
-    record::ResolveProgram(program.state.lock, program);
-    record::BindBlock(objectsBlock, holder, program.GetUniformBlockLocation(objectsSlot), index);
-    record::DrawIndices(*pMesh, holder, pMesh->primitive, 1);
 }
 
 void OcclusionQuery::DrawBox(DrawHolder& holder) {

@@ -559,6 +559,7 @@ address	label	how	symbol	file
 80680b80	pass_xlu_zprepass	replace	gsys::DrawXluZPrePass	libs/include/gsys/gsys_XluZPrePass.h
 806811d0	-	citation	gsys::GroupsDraw::Draw	libs/src/gsys/gsys_XluZPrePass.cpp
 80681320	pass_draw_inline	replace	gsys::RecordPassInline	libs/include/gsys/gsys_RenderJob.h
+80684790	occl_query_cylinder_bind	replace	agl::CylinderQuery::Bind	libs/include/agl/agl_OcclusionQuery.h
 80684a40	-	citation	agl::OcclusionQueryContext::DrawQueries	libs/include/agl/agl_OcclusionQuery.h
 80684b20	occlusion_queries	citation+replace	agl::OcclusionQuerySet::Draw	libs/include/agl/agl_OcclusionQuery.h
 80689bf0	util_hash_murmur64a_cstr	citation	gsys::CalcMurmurHash64A	libs/include/gsys/gsys_Env.h
@@ -1453,6 +1454,11 @@ address	label	how	symbol	file
 83569da0	-	citation	gsys::PrepassDraw::Blur	libs/src/gsys/gsys_ShadowPrepassDraw.cpp
 8356a160	-	citation	gsys::PrepassDraw::DrawHalf	libs/src/gsys/gsys_ShadowPrepassDraw.cpp
 8356ae30	cull_query_result_read	replace	gsys::ReadQueryResult	libs/include/gsys/gsys_ModelViews.h
+8356aff0	occl_query_box_bind	replace	agl::BoxQuery::Bind	libs/include/agl/agl_OcclusionQuery.h
+8356b0b0	occl_query_box_draw	replace	agl::BoxQuery::Draw	libs/include/agl/agl_OcclusionQuery.h
+8356b2a0	occl_query_sphere_bind	replace	agl::SphereQuery::Bind	libs/include/agl/agl_OcclusionQuery.h
+8356b360	occl_query_sphere_draw	replace	agl::SphereQuery::Draw	libs/include/agl/agl_OcclusionQuery.h
+8356b640	occl_query_cylinder_draw	replace	agl::CylinderQuery::Draw	libs/include/agl/agl_OcclusionQuery.h
 8356c550	agl_occlusion_query_destruct	replace	agl::OcclusionQuery::Destruct	libs/include/agl/agl_OcclusionQuery.h
 8356dec0	shape_item_view_blocks_write	replace	gsys::ViewBlockShapeItem::WriteViewBlocks	libs/include/gsys/gsys_ViewBlockShapeItem.h
 83572370	-	citation	gsys::ViewWorkEndD8::Update	libs/include/gsys/gsys_RenderPipeline.h

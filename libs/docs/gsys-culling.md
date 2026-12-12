@@ -86,6 +86,9 @@ seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
 - The CPU-cached tests before the query reads' invalidates and the blocks' flushes (`IsCpuCached`) ask NVN for the pool's
   flags (`nvnMemoryPoolGetFlags` on the pool's NVN object), as the game's inlined test does; agl's kept flags can differ
   from them.
+- agl's occlusion queries (`agl::OcclusionQuery`) are three classes: cylinder, box and sphere. Their virtual function
+  +0x30 is the program, +0x38 binds the program, the view block and the shape's vertex array, +0x40 binds the object's
+  element of the objects block and draws the shape. The scenes of the tests make cylinder queries only.
 - A shape's stored list (its culled index stream) is drawn by `ShapeOcclusionQuery::DrawIndexStream` (`occl_gating_c`):
   one indirect draw of the view's first LOD between the render manager's primitive restart on (`agl_rm_primitive_restart`)
   and off.

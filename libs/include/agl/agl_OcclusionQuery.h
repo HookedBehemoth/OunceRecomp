@@ -48,9 +48,9 @@ public:
     }
     // A variation of program 134
     const ShaderProgram* GetProgram() const;
-    // The program, the view block and the shape's vertex array (cylinder f_80684790, box f_8356aff0, sphere f_8356b2a0)
+    // The program, the view block and the shape's vertex array: the class's virtual function +0x38
     void Bind(DrawHolder& holder, const UniformBlock& viewBlock) const;
-    // The object's element of the objects block and the shape (cylinder f_8356b640, box f_8356b0b0, sphere f_8356b360)
+    // The object's element of the objects block and the shape: the class's virtual function +0x40
     void Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const;
     // The box, with program 134's third variation
     static void DrawBox(DrawHolder& holder);
@@ -72,6 +72,9 @@ public:
     nn::util::Float3 position;    // +0x80
     f32 unk8c;                    // +0x8c: half of the first size
     f32 unk90;                    // +0x90
+
+    GUEST_REPLACE(occl_query_cylinder_bind) void Bind(DrawHolder& holder, const UniformBlock& viewBlock) const;
+    GUEST_REPLACE(occl_query_cylinder_draw) void Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const;
 };
 static_assert(sizeof(CylinderQuery) == 0x98);
 
@@ -79,6 +82,9 @@ class BoxQuery : public OcclusionQuery {
 public:
     nn::util::Float3 min;         // +0x80
     nn::util::Float3 max;         // +0x8c
+
+    GUEST_REPLACE(occl_query_box_bind) void Bind(DrawHolder& holder, const UniformBlock& viewBlock) const;
+    GUEST_REPLACE(occl_query_box_draw) void Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const;
 };
 static_assert(sizeof(BoxQuery) == 0x98);
 
@@ -86,6 +92,9 @@ class SphereQuery : public OcclusionQuery {
 public:
     nn::util::Float3 center;      // +0x80
     f32 radius;                   // +0x8c
+
+    GUEST_REPLACE(occl_query_sphere_bind) void Bind(DrawHolder& holder, const UniformBlock& viewBlock) const;
+    GUEST_REPLACE(occl_query_sphere_draw) void Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const;
 };
 static_assert(sizeof(SphereQuery) == 0x90);
 

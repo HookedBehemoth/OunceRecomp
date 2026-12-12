@@ -53,7 +53,7 @@ replace	blocks_effects_view	0x8048fee0	none	x0,w1,x2,x3	0	gsys::VfxGsysState::Up
 replace	blocks_grid_view	0x80351bb0	none	x0,w1,x2	0	gsys::EnvAf8::UpdateView	void(unsigned int, const sead::Frustum &)	libs/include/gsys/gsys_ViewSteps.h:92
 replace	blocks_item_camera	0x80350060	none	x0,w1,x2,x3	0	gsys::EnvItemCamera::Update	void(unsigned int, const nn::util::MatrixRowMajor4x3f &, const nn::util::MatrixRowMajor4x4f &)	libs/include/gsys/gsys_ViewSteps.h:138
 replace	blocks_local_shadow_lights	0x803521d0	none	x0,w1,x2	0	gsys::EnvBa0::WriteLights	void(unsigned int, gsys::LocalShadowManager &)	libs/include/gsys/gsys_Env.h:705
-replace	blocks_shape_block	0x8034fc80	none	x0	0	agl::OcclusionQuerySet::UpdateObjects	void()	libs/include/agl/agl_OcclusionQuery.h:134
+replace	blocks_shape_block	0x8034fc80	none	x0	0	agl::OcclusionQuerySet::UpdateObjects	void()	libs/include/agl/agl_OcclusionQuery.h:143
 replace	blocks_ssao_blur	0x80350840	none	x0	0	gsys::Ssao::UpdateBlur	void()	libs/include/gsys/gsys_Ssao.h:69
 replace	blocks_ssao_view	0x80355990	none	x0,x1,w2	0	gsys::Ssao::UpdateView	void(const sead::Frustum &, unsigned int)	libs/include/gsys/gsys_Ssao.h:71
 replace	blocks_sun_occlusion_view	0x8034f8c0	none	x0,w1,x2,x3	0	gsys::SunOcclusion::UpdateView	void(unsigned int, const sead::Frustum &, const nn::util::Float3 &)	libs/include/gsys/gsys_ViewSteps.h:46
@@ -368,8 +368,14 @@ guest_call	ndsr_stage_settings	0x80ea3470	none	x0	0	gsys::UpdateUpscaleSettings	
 guest_call	object3100_view_end	0x835a5a20	none	x0,w1	0	gsys::EndViewObject3100	void(void *, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:13
 replace	occl_gating_c	0x83607e80	none	x0,x1,w2	0	gsys::ShapeOcclusionQuery::DrawIndexStream	void(agl::DrawHolder &, unsigned int) const	libs/include/gsys/gsys_ModelUnit.h:1238
 name	occl_grid_item_callback	0x8067c110	w0	x0	0	gsys::PipelineAsModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1355
-replace	occl_query_result_read	0x80825460	none	x0	0	agl::VisibilityQuery::ReadResult	void()	libs/include/agl/agl_OcclusionQuery.h:109
-replace	occlusion_queries	0x80684b20	w0	x0,x1,w2,w3	0	agl::OcclusionQuerySet::Draw	bool(agl::DrawHolder &, unsigned int, bool)	libs/include/agl/agl_OcclusionQuery.h:136
+replace	occl_query_box_bind	0x8356aff0	none	x0,x1,x2	0	agl::BoxQuery::Bind	void(agl::DrawHolder &, const agl::UniformBlock &) const	libs/include/agl/agl_OcclusionQuery.h:86
+replace	occl_query_box_draw	0x8356b0b0	none	x0,x1,x2,w3	0	agl::BoxQuery::Draw	void(agl::DrawHolder &, const agl::UniformBlock &, int) const	libs/include/agl/agl_OcclusionQuery.h:87
+replace	occl_query_cylinder_bind	0x80684790	none	x0,x1,x2	0	agl::CylinderQuery::Bind	void(agl::DrawHolder &, const agl::UniformBlock &) const	libs/include/agl/agl_OcclusionQuery.h:76
+replace	occl_query_cylinder_draw	0x8356b640	none	x0,x1,x2,w3	0	agl::CylinderQuery::Draw	void(agl::DrawHolder &, const agl::UniformBlock &, int) const	libs/include/agl/agl_OcclusionQuery.h:77
+replace	occl_query_result_read	0x80825460	none	x0	0	agl::VisibilityQuery::ReadResult	void()	libs/include/agl/agl_OcclusionQuery.h:118
+replace	occl_query_sphere_bind	0x8356b2a0	none	x0,x1,x2	0	agl::SphereQuery::Bind	void(agl::DrawHolder &, const agl::UniformBlock &) const	libs/include/agl/agl_OcclusionQuery.h:96
+replace	occl_query_sphere_draw	0x8356b360	none	x0,x1,x2,w3	0	agl::SphereQuery::Draw	void(agl::DrawHolder &, const agl::UniformBlock &, int) const	libs/include/agl/agl_OcclusionQuery.h:97
+replace	occlusion_queries	0x80684b20	w0	x0,x1,w2,w3	0	agl::OcclusionQuerySet::Draw	bool(agl::DrawHolder &, unsigned int, bool)	libs/include/agl/agl_OcclusionQuery.h:145
 replace	occlusion_query_alloc	0x805224d0	none	x0,x1,w2,w3	0	gsys::QueryBlock::Allocate	void(void *, int, int)	libs/include/gsys/gsys_ModelViews.h:164
 guest_call	output_object_draw	0x8354c700	none	x0,x1,w2,x3	0	agl::DrawOutputObject	void(void *, agl::DrawHolder &, unsigned int, void *)	libs/include/agl/agl_GameLayer.h:22
 guest_call	param_resource_name_get	0x80cb1480	none	x0,x1	0	gsys::GetResourceName	void(const gsys::GameBancParamResource &, gsys::ResourceNameBuffer &)	libs/include/gsys/gsys_WorldMgr.h:59

@@ -944,6 +944,7 @@
 80680730 depth_grid_constants_write        # the deleted claims-era patches/depth_grid.c: writes the 0x390 bytes of DepthBufferEx's constants into the current copy (+0x2ab0) and flushes the block
 80680b80 pass_xlu_zprepass                # docs/graphics/frame-passes.md P12: "Model(XluZPrePass/...)"
 80681320 pass_draw_inline                 # docs/direct-backend-plan.md, docs/direct/jobs.md: the layer list drawing a pass itself
+80684790 occl_query_cylinder_bind         # libs/src/agl/agl_OcclusionQuery.cpp (agl::CylinderQuery::Bind): the cylinder query's virtual function +0x38 (vtable 0x84c22bd8): its program (+0x30), the view block (the program's resolve and the vertex buffers' binds inlined), the cylinder's vertex array
 80684b20 occlusion_queries                 # libs agl::OcclusionQuerySet::Draw (replaced): a view's occlusion queries
 806876c0 banc_far_delete_groups_parse     # docs/graphics/pre-actor.md "The deletion rule": banc "FarDeleteGroups": a 0x38-byte group per entry, stored at slot+0xe8 of each member
 80688120 banc_simultaneous_groups_parse   # docs/graphics/pre-actor.md "The deletion rule": banc "SimultaneousGroups": a 0x30-byte group per entry, stored at slot+0xe0 of each member; byte +0x2c bit 1 when a member's slot+0x98 bit 13 is clear
@@ -2487,6 +2488,11 @@
 8356aa20 math_view_forward_dir            # hr/port/shadow/cascade_light_basis.cpp neg_unit (whole): -unit(a 3x4 view's row 2)
 8356aad0 math_up_choose                   # hr/port/shadow/cascade_light_basis.cpp up_choose (whole): up, or (0,1,0) / (0,0,1) when |dir x up| < 2^-23
 8356ae30 cull_query_result_read           # hr/port/ccs_query_records.h: (B, &res, a2, a3) the 64-bit result of a query slot; returns res != 0 (hooked)
+8356aff0 occl_query_box_bind              # libs/src/agl/agl_OcclusionQuery.cpp (agl::BoxQuery::Bind): the box query's virtual function +0x38 (vtable 0x84c22c58): its program (+0x30), the view block, the box's vertex array
+8356b0b0 occl_query_box_draw              # libs/src/agl/agl_OcclusionQuery.cpp (agl::BoxQuery::Draw): the box query's virtual function +0x40: its element of the objects block (the program's block 1), the box's triangles
+8356b2a0 occl_query_sphere_bind           # libs/src/agl/agl_OcclusionQuery.cpp (agl::SphereQuery::Bind): the sphere query's virtual function +0x38 (vtable 0x84c22cb8): its program (+0x30), the view block, the sphere's vertex array ([g_84ca9c38]+0x968)
+8356b360 occl_query_sphere_draw           # libs/src/agl/agl_OcclusionQuery.cpp (agl::SphereQuery::Draw): the sphere query's virtual function +0x40: its element of the objects block (the program's block 2), the sphere of its level (+0x10, above 2: 0)
+8356b640 occl_query_cylinder_draw         # libs/src/agl/agl_OcclusionQuery.cpp (agl::CylinderQuery::Draw): the cylinder query's virtual function +0x40: its element of the objects block (the program's block 3; the block's bind inlined per stage), the cylinder of its level (+0x10, above 2: 0)
 8356c550 agl_occlusion_query_destruct     # libs/src/agl/agl_OcclusionQuery.cpp (agl::OcclusionQuery::Destruct): the occlusion queries' base destructor (vtable 0x84c22b88, made by f_80c4d990): where it owns them (+0x11 bit 1) the slot flags +0x20 (delete[]) and the report memory +0x30 (gpu_memory_release); the report buffer +0x50 finalized (bit 0; counted at the render manager's +0xd34)
 8356d390 cull_camera_aabb_test            # hr/port/camera_aabb_test.cpp: an AABB (min x1, max x2) against a camera record's world box +0x250..+0x264 and six world planes +0x1f0 (n-vertex); cull_cpu_shapes inlines it at 0x800a1efc
 8356d490 cull_camera_aabb_test5           # hr/port/ccs_camera_aabb.h: (C, lo, hi) cull_camera_aabb_test without the plane C+0x220 (mov v6.s[3], wzr): box overlap, planes 0..2 and 4..5; the model view loop's second-camera test
