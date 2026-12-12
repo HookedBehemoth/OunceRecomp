@@ -41,8 +41,43 @@ impl Ident {
     }
 }
 
-/// the reads while a recording is on: (path, the file's Ident just before it was read; None: there was no file)
-static RECORD: Mutex<Option<Vec<(PathBuf, Option<Ident>)>>> = Mutex::new(None);
+/// What of a file the lift's key holds
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum View {
+    /// its bytes
+    Whole,
+    /// the boundary's inventory without each line's last column (`declared`, where the declaration is): the lift names
+    /// that place in its errors only, so a header whose declarations moved (a line added above them) makes the same
+    /// lift, and its key stays the same (read_inventory)
+    WithoutDeclared,
+}
+
+impl View {
+    /// the bytes of the file's contents its key is made of
+    pub fn bytes(self, data: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+        match self {
+            View::Whole => std::borrow::Cow::Borrowed(data),
+            View::WithoutDeclared => {
+                let mut out = Vec::with_capacity(data.len());
+                for line in data.split(|&b| b == b'\n') {
+                    let keep = match line.iter().rposition(|&b| b == b'\t') {
+                        Some(k) if line.first() != Some(&b'#') => &line[..k],
+                        _ => line,
+                    };
+                    out.extend_from_slice(keep);
+                    out.push(b'\n');
+                }
+                std::borrow::Cow::Owned(out)
+            }
+        }
+    }
+}
+
+/// a file read: its path, its Ident just before it was read (None: there was no file), what of it the key holds
+pub type Read = (PathBuf, Option<Ident>, View);
+
+/// the reads while a recording is on
+static RECORD: Mutex<Option<Vec<Read>>> = Mutex::new(None);
 
 /// Starts recording the reads (a recording going on starts again)
 pub fn record() {
@@ -51,27 +86,33 @@ pub fn record() {
 
 /// Ends the recording: every file read since `record`, once each, in the order of the first read (with the Ident of
 /// that first read)
-pub fn take() -> Vec<(PathBuf, Option<Ident>)> {
+pub fn take() -> Vec<Read> {
     let all = RECORD.lock().unwrap().take().unwrap_or_default();
     let mut seen = std::collections::HashSet::new();
-    all.into_iter().filter(|(p, _)| seen.insert(p.clone())).collect()
+    all.into_iter().filter(|(p, _, _)| seen.insert(p.clone())).collect()
 }
 
-fn note(p: &Path) {
+fn note(p: &Path, view: View) {
     if let Some(r) = RECORD.lock().unwrap().as_mut() {
-        r.push((p.to_path_buf(), Ident::of(p)));
+        r.push((p.to_path_buf(), Ident::of(p), view));
     }
 }
 
 /// std::fs::read, recorded (a file that is not there too: making it changes the input)
 pub fn read(p: &Path) -> std::io::Result<Vec<u8>> {
-    note(p);
+    note(p, View::Whole);
+    std::fs::read(p)
+}
+
+/// std::fs::read of the boundary's inventory, recorded without its `declared` column (View::WithoutDeclared)
+pub fn read_inventory(p: &Path) -> std::io::Result<Vec<u8>> {
+    note(p, View::WithoutDeclared);
     std::fs::read(p)
 }
 
 /// std::fs::read_to_string, recorded
 pub fn read_to_string(p: &Path) -> std::io::Result<String> {
-    note(p);
+    note(p, View::Whole);
     std::fs::read_to_string(p)
 }
 
@@ -170,7 +211,7 @@ mod tests {
         game.labels().unwrap();
         crate::exefs::Exefs::read_dir(&exefs).unwrap();
         let got = take();
-        let has = |p: &Path| got.iter().any(|(q, _)| q == p);
+        let has = |p: &Path| got.iter().any(|(q, _, _)| q == p);
         let mut want = vec![root.join("games/oot/game.toml"), root.join("runtime/sources.txt"), root.join("ounce/lift/data/horizon.toml")];
         want.extend(game.sources(&root).unwrap());
         want.extend(game.image_symbols.iter().chain(&game.boundary).cloned());
@@ -179,8 +220,18 @@ mod tests {
         for w in &want {
             assert!(has(w), "{} is not recorded: {:?}", w.display(), got.iter().map(|g| &g.0).collect::<Vec<_>>());
         }
-        assert!(got.iter().any(|(p, i)| p == &exefs.join("main") && i.is_some_and(|i| i.len == 4)));
-        assert!(got.iter().any(|(p, i)| p.ends_with("subsdk9") && i.is_none()), "a module that is not there is recorded as missing");
+        assert!(got.iter().any(|(p, i, _)| p == &exefs.join("main") && i.is_some_and(|i| i.len == 4)));
+        assert!(got.iter().any(|(p, i, _)| p.ends_with("subsdk9") && i.is_none()), "a module that is not there is recorded as missing");
+        // (the boundary's inventory without its declared column, every other file whole)
+        for (p, _, v) in &got {
+            let want = if game.boundary.as_ref() == Some(p) { View::WithoutDeclared } else { View::Whole };
+            assert_eq!(*v, want, "{}", p.display());
+        }
+        let inv = b"# x\tdo not edit\nkind\tlabel\tdeclared\nreplace\ta\tlibs/a.h:3\n";
+        assert_eq!(&*View::WithoutDeclared.bytes(inv), b"# x\tdo not edit\nkind\tlabel\nreplace\ta\n\n");
+        let moved = b"# x\tdo not edit\nkind\tlabel\tdeclared\nreplace\ta\tlibs/a.h:4\n";
+        assert_eq!(View::WithoutDeclared.bytes(inv), View::WithoutDeclared.bytes(moved));
+        assert_ne!(View::WithoutDeclared.bytes(inv), View::WithoutDeclared.bytes(b"# x\tdo not edit\nkind\tlabel\tdeclared\nreplace\tb\tlibs/a.h:3\n"));
         assert!(take().is_empty(), "the recording ended");
         let _ = std::fs::remove_dir_all(&exefs);
     }

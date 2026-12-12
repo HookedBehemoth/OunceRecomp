@@ -818,6 +818,7 @@ fn build(args: &[String]) {
             m
         }
         Err(why) => {
+            let known = liftstamp::known(&stamp);
             let _ = std::fs::remove_file(&stamp);
             println!("lift: {why}");
             if let Some(g) = gen.as_deref() {
@@ -830,7 +831,7 @@ fn build(args: &[String]) {
                 }
             }
             let process = liftstamp::process_files();
-            let process: Vec<_> = process.iter().map(|p| (p.clone(), ounce_lift::input::Ident::of(p))).collect();
+            let process: Vec<_> = process.iter().map(|p| (p.clone(), ounce_lift::input::Ident::of(p), ounce_lift::input::View::Whole)).collect();
             ounce_lift::input::record();
             let d = lift::lift_compile(&run, &obj, cjobs, Some(&cache), check.as_deref(), &aux).unwrap_or_else(|e| fail(e));
             let mut read = ounce_lift::input::take();
@@ -849,7 +850,7 @@ fn build(args: &[String]) {
             if stampable {
                 read.extend(process);
                 let t = Instant::now();
-                match liftstamp::write(&stamp, &fixed, &read, &d.wrote, &m) {
+                match liftstamp::write(&stamp, &fixed, &read, &d.wrote, &m, &known) {
                     Ok(()) => println!("lift: its stamp, {} files read, written in {:.2} s", read.len(), t.elapsed().as_secs_f64()),
                     Err(e) => println!("lift: no stamp ({e}): the next build lifts again"),
                 }

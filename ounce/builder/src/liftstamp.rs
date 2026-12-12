@@ -15,7 +15,7 @@
 //! The first thing that differs is named, and the build lifts. The stamp is removed before a lift and written only after
 //! one that succeeded, and only when no input changed while the lift ran. Remove it to make the next build lift.
 
-use ounce_lift::input::Ident;
+use ounce_lift::input::{Ident, View};
 use sha1::{Digest, Sha1};
 use std::path::{Path, PathBuf};
 
@@ -85,6 +85,22 @@ pub fn process_files() -> Vec<PathBuf> {
     out
 }
 
+/// the key of a file's contents as the lift read it (View): the SHA-1 of its bytes, or of the inventory without its
+/// declared column, `nodecl:` before it
+fn key_of(p: &Path, view: View) -> std::io::Result<String> {
+    match view {
+        View::Whole => sha1_of(p),
+        View::WithoutDeclared => Ok(format!("{NODECL}{}", hex(&Sha1::digest(view.bytes(&std::fs::read(p)?))))),
+    }
+}
+
+const NODECL: &str = "nodecl:";
+
+/// the View a stamp's key was made with
+fn view_of(key: &str) -> View {
+    if key.starts_with(NODECL) { View::WithoutDeclared } else { View::Whole }
+}
+
 fn ident_text(i: &Ident) -> String {
     format!("{}\t{}\t{}\t{}\t{}", i.len, i.mtime_ns, i.ctime_ns, i.ino, i.dev)
 }
@@ -97,10 +113,35 @@ fn shown(p: &Path) -> String {
     p.display().to_string()
 }
 
+/// The contents' hashes of the files a stamp records, by path, with the Ident each had: what `write` need not read again
+/// (the stamp of the last lift, read before it is removed for the next one)
+pub type Known = std::collections::HashMap<PathBuf, (Ident, String)>;
+
+/// The files a stamp records with their Idents and hashes (none when there is no stamp, or it is of another format)
+pub fn known(stamp: &Path) -> Known {
+    let mut out = Known::new();
+    let Ok(text) = std::fs::read_to_string(stamp) else { return out };
+    let mut lines = text.lines();
+    if lines.next() != Some(HEAD) {
+        return out;
+    }
+    for l in lines {
+        let f: Vec<&str> = l.split('\t').collect();
+        if f[0] == "in" && f.len() == 8 {
+            if let Some(i) = parse_ident(&f[1..6]) {
+                out.insert(PathBuf::from(f[7]), (i, f[6].to_string()));
+            }
+        }
+    }
+    out
+}
+
 /// Writes the stamp of a lift that succeeded: `fixed`, the files it read (with the Ident each had when it was read,
 /// ounce_lift::input::take, and the process's files), the files it wrote and its modules. Err (and no stamp) when a
-/// file read changed since it was read, or a file written is not there
-pub fn write(stamp: &Path, fixed: &str, read: &[(PathBuf, Option<Ident>)], wrote: &[PathBuf], modules: &[Module]) -> Result<(), String> {
+/// file read changed since it was read, or a file written is not there. A file whose Ident is the one `known` (the last
+/// stamp's) has, and says enough (Ident::telling), keeps that stamp's hash unread, as `check` takes it unread: the
+/// executable, its LLVM libraries and the exefs after a lift of a changed declaration
+pub fn write(stamp: &Path, fixed: &str, read: &[ounce_lift::input::Read], wrote: &[PathBuf], modules: &[Module], known: &Known) -> Result<(), String> {
     let bad = |p: &Path| p.to_string_lossy().contains(['\t', '\n']);
     if let Some(p) = read.iter().map(|r| &r.0).chain(wrote).find(|p| bad(p)) {
         return Err(format!("{}: a path with a tab or a newline", shown(p)));
@@ -111,11 +152,14 @@ pub fn write(stamp: &Path, fixed: &str, read: &[(PathBuf, Option<Ident>)], wrote
         let chunks: Vec<_> = read.chunks(read.len().div_ceil(n).max(1)).map(|c| {
             s.spawn(move || {
                 c.iter()
-                    .map(|(p, before)| match before {
+                    .map(|(p, before, view)| match before {
                         None if Ident::of(p).is_none() => Ok(None),
                         None => Err(format!("{} was made while the lift ran", shown(p))),
                         Some(b) => {
-                            let h = sha1_of(p).map_err(|e| format!("{}: {e}", shown(p)))?;
+                            let h = match known.get(p) {
+                                Some((i, h)) if i == b && b.telling() && view_of(h) == *view => h.clone(),
+                                _ => key_of(p, *view).map_err(|e| format!("{}: {e}", shown(p)))?,
+                            };
                             if Ident::of(p).as_ref() != Some(b) {
                                 return Err(format!("{} changed while the lift ran", shown(p)));
                             }
@@ -128,7 +172,7 @@ pub fn write(stamp: &Path, fixed: &str, read: &[(PathBuf, Option<Ident>)], wrote
         chunks.into_iter().flat_map(|h| h.join().unwrap()).collect()
     });
     let mut s = format!("{HEAD}\nfixed\t{fixed}\n");
-    for ((p, before), h) in read.iter().zip(hashed) {
+    for ((p, before, _), h) in read.iter().zip(hashed) {
         match (before, h?) {
             (Some(i), Some(h)) => s.push_str(&format!("in\t{}\t{h}\t{}\n", ident_text(i), shown(p))),
             _ => s.push_str(&format!("in\t-\t{}\n", shown(p))),
@@ -181,7 +225,7 @@ pub fn check(stamp: &Path, fixed: &str) -> Result<Vec<Module>, String> {
                 let (was, p) = (parse_ident(&f[1..6]).ok_or_else(broken)?, Path::new(f[7]));
                 let now = Ident::of(p).ok_or_else(|| format!("{} is gone", f[7]))?;
                 if now != was || !now.telling() {
-                    if sha1_of(p).map_err(|e| format!("{}: {e}", f[7]))? != f[6] {
+                    if key_of(p, view_of(f[6])).map_err(|e| format!("{}: {e}", f[7]))? != f[6] {
                         return Err(format!("{} changed", f[7]));
                     }
                     if now != was {
@@ -224,6 +268,9 @@ mod tests {
         }
     }
 
+    /// the tests that record reads (ounce_lift::input's recording is the process's) run one at a time
+    static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     fn dir(name: &str) -> Dir {
         let d = std::env::temp_dir().join(format!("ounce-liftstamp-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
@@ -243,7 +290,7 @@ mod tests {
             std::fs::write(w, b"object").unwrap();
         }
         let modules = vec![Module { name: "lift_0".into(), ir: 42, key: "ab".repeat(20) }];
-        write(&d.join("lift.stamp"), fixed_key, &read, &wrote, &modules).unwrap();
+        write(&d.join("lift.stamp"), fixed_key, &read, &wrote, &modules, &Known::new()).unwrap();
         modules
     }
 
@@ -260,6 +307,7 @@ mod tests {
     /// rewritten with the same contents (a checkout, a touch) does not, and its new Ident is written into the stamp
     #[test]
     fn each_input_changed_lifts_again() {
+        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let d = dir("each");
         let d = d.0.as_path();
         let names = ["game.toml", "boundary.tsv", "patch.c", "labels.txt", "hot_funcs.bin", "main", "exe"];
@@ -320,6 +368,7 @@ mod tests {
     /// A file the lift read that changed before its stamp was written (while the lift ran) leaves no stamp
     #[test]
     fn a_change_during_the_lift_leaves_no_stamp() {
+        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let d = dir("during");
         let d = d.0.as_path();
         let p = d.join("boundary.tsv");
@@ -330,9 +379,67 @@ mod tests {
         rewrite(&p, b"two");
         std::fs::write(d.join("lift_0.o"), b"o").unwrap();
         let m = [Module { name: "lift_0".into(), ir: 1, key: "k".into() }];
-        let e = write(&d.join("lift.stamp"), "k", &read, &[d.join("lift_0.o")], &m).unwrap_err();
+        let e = write(&d.join("lift.stamp"), "k", &read, &[d.join("lift_0.o")], &m, &Known::new()).unwrap_err();
         assert!(e.contains("changed while the lift ran"), "{e}");
         assert!(!d.join("lift.stamp").exists());
+    }
+
+    /// A file the last stamp recorded whose Ident is the same keeps that stamp's hash unread; one whose Ident moved
+    /// is read again (its hash in the stamp is the contents'), and a stamp of other Idents gives nothing
+    #[test]
+    fn the_last_stamps_hashes_of_unmoved_files_are_kept() {
+        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let d = dir("known");
+        let d = d.0.as_path();
+        let (a, b) = (d.join("a.tsv"), d.join("b.tsv"));
+        std::fs::write(&a, b"one").unwrap();
+        std::fs::write(&b, b"two").unwrap();
+        ounce_lift::input::record();
+        let _ = ounce_lift::input::read(&a);
+        let _ = ounce_lift::input::read(&b);
+        let read = ounce_lift::input::take();
+        std::fs::write(d.join("lift_0.o"), b"o").unwrap();
+        let m = [Module { name: "lift_0".into(), ir: 1, key: "k".into() }];
+        let stamp = d.join("lift.stamp");
+        write(&stamp, "k", &read, &[d.join("lift_0.o")], &m, &Known::new()).unwrap();
+        let mut k = known(&stamp);
+        assert_eq!(k.len(), 2);
+        assert_eq!(k[&a].1, sha1_of(&a).unwrap());
+        // (a's hash made up in the last stamp: kept while its Ident is the same; b's Ident moved: read again)
+        k.get_mut(&a).unwrap().1 = "made up".into();
+        k.get_mut(&b).unwrap().0.mtime_ns += 1;
+        k.get_mut(&b).unwrap().1 = "made up too".into();
+        write(&stamp, "k", &read, &[d.join("lift_0.o")], &m, &k).unwrap();
+        let k2 = known(&stamp);
+        assert_eq!(k2[&a].1, "made up");
+        assert_eq!(k2[&b].1, sha1_of(&b).unwrap());
+        assert!(known(&d.join("none")).is_empty());
+    }
+
+    /// The boundary's inventory is keyed without its declared column: a declaration that moved (its header's lines)
+    /// makes no lift, any other column changed does
+    #[test]
+    fn the_inventorys_declared_column_is_no_input() {
+        let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let d = dir("inventory");
+        let d = d.0.as_path();
+        let p = d.join("boundary.tsv");
+        let row = |label: &str, line: u32| format!("# x\nkind\tlabel\taddress\tdeclared\nreplace\t{label}\t0x80001000\tlibs/a.h:{line}\n");
+        std::fs::write(&p, row("a", 3)).unwrap();
+        ounce_lift::input::record();
+        let _ = ounce_lift::input::read_inventory(&p);
+        let read = ounce_lift::input::take();
+        std::fs::write(d.join("lift_0.o"), b"o").unwrap();
+        let m = [Module { name: "lift_0".into(), ir: 1, key: "k".into() }];
+        let stamp = d.join("lift.stamp");
+        write(&stamp, "k", &read, &[d.join("lift_0.o")], &m, &Known::new()).unwrap();
+        assert!(known(&stamp)[&p].1.starts_with(NODECL));
+        rewrite(&p, row("a", 4).as_bytes());
+        assert_eq!(check(&stamp, "k"), Ok(m.to_vec()), "only the declared column moved");
+        rewrite(&p, row("b", 4).as_bytes());
+        assert!(check(&stamp, "k").unwrap_err().contains("boundary.tsv changed"));
+        rewrite(&p, row("a", 3).replace("0x80001000", "0x80001004").as_bytes());
+        assert!(check(&stamp, "k").unwrap_err().contains("boundary.tsv changed"));
     }
 
     /// The stamp of the build's own lift records the files of the game's description and the process's: the

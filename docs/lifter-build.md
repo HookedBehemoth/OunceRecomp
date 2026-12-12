@@ -15,7 +15,7 @@ inspect and test what the lifter produced. For the general build and run loop, s
 
 There is no separate lift step: a build lifts the game (about 16 s) when something the lift reads changed, the game
 description and its patches, the runtime's sources, the image header, the boundary's inventory (`boundary.tsv`, which a
-`GUEST_REPLACE` or a `GUEST_CALL` changes), the hot list, the labels, the dump's exefs or `ounce` itself. Otherwise it
+`GUEST_REPLACE` or a `GUEST_CALL` changes; not its `declared` column, which moves with the header's lines), the hot list, the labels, the dump's exefs or `ounce` itself. Otherwise it
 reuses the last lift's objects: `work/<game>/obj/lift.stamp` records what the lift read ([liftstamp.rs](../ounce/builder/src/liftstamp.rs)),
 and removing it makes the next build lift. `ounce build` builds the checkout it
 is in, and its log is `work/<game>/build.log`. A game that runs from the build folder keeps going: each new file is

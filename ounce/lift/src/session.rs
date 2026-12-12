@@ -49,8 +49,13 @@ pub fn host_texts(root: &Path, game: &Game) -> Result<Vec<(String, String)>, Str
         let b = crate::input::read(&p).map_err(|e| format!("patch declarations: {}: {e}", p.display()))?;
         texts.push((crate::game::shown(root, &p), String::from_utf8_lossy(&b).into_owned()));
     }
-    for p in game.image_symbols.iter().chain(&game.boundary) {
+    if let Some(p) = &game.image_symbols {
         let b = crate::input::read(p).map_err(|e| format!("patch declarations: {}: {e}", p.display()))?;
+        texts.push((crate::game::shown(root, p), String::from_utf8_lossy(&b).into_owned()));
+    }
+    // (the inventory's declared column is in the lift's errors only: its key leaves it out, input::View)
+    if let Some(p) = &game.boundary {
+        let b = crate::input::read_inventory(p).map_err(|e| format!("patch declarations: {}: {e}", p.display()))?;
         texts.push((crate::game::shown(root, p), String::from_utf8_lossy(&b).into_owned()));
     }
     Ok(texts)
