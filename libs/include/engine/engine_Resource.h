@@ -95,7 +95,13 @@ struct GUEST_CLASS(vt_res_binary, vt_res_binary_b) BinaryResource : Resource {
 struct GUEST_CLASS(vt_res_pack) PackResource : Resource {
     /// The pack's file of the name (its index by the name, then the file of the index), or null
     GUEST_VIRTUAL(0x30) void* FindFile(const sead::SafeString& name, void* pUnk);
+    /// The name of its file of the index (false: no such file)
+    GUEST_VIRTUAL(0x40) bool GetFileName(sead::SafeString* pName, s32 index) const;
+
+    u8 unk28[0x38 - 0x28];
+    s32 fileCount;         // +0x38
 };
+static_assert(offsetof(PackResource, fileCount) == 0x38);
 
 /// What the engine reads and sets of a heap of its own (a sead heap: a unit's allocator, a paged heap): its lock and
 /// flags
@@ -276,6 +282,9 @@ struct Handle {
     GUEST_REPLACE(resource_handle_unload) void Unload();
     /// Unload, then the ticket's job is waited for and let go (texres_handle_release)
     GUEST_REPLACE(texres_handle_release) void Finalize();
+    /// Lets the resource go as Unload does, the unit's holder let go by a job of the manager's when this is not its
+    /// thread (f_801b5430)
+    GUEST_CALL(res_handle_unload_queued) void UnloadQueued();
 
     u8 flags = 1;               // +0x00: the state (bits 0..2), Flag_Requested, bit 3 the state final
     u8 kind = 0;                // +0x01: the load argument's kind
@@ -1089,6 +1098,8 @@ public:
     /// argument, its job run on the queue and waited for, the handle updated and the listener told; the status
     /// (f_80383e80)
     GUEST_REPLACE(resource_mgr_request) s32 RequestLoad(Handle& handle, const sead::SafeString& path, const LoadArg* pArg);
+    /// RequestLoad's request and job, not waited for (f_8002f220)
+    GUEST_CALL(res_mgr_request_async) s32 RequestLoadAsync(Handle& handle, const sead::SafeString& path, const LoadArg* pArg);
     /// The request from the argument; a file's request gets a ready pack (the thread's or the manager's, which then
     /// counts a user in *ppPackOwner) (f_836dc5b0)
     GUEST_REPLACE(resource_mgr_fill_request) void FillRequest(FileLoadArg& request, ResourceMgr** ppPackOwner, const sead::SafeString& path, const LoadArg* pArg,
@@ -1408,6 +1419,9 @@ GUEST_CALL(res_pack_path_make) void MakePackPath(ResourceMgr* pMgr, PathBuffer* 
 const ResourceFactory* CastFactory(const Factory* pFactory);
 /// The resource as a pack's resource (its class check against the class's description), or null
 PackResource* CastPackResource(Resource* pResource);
+/// The handle's resource as the class a pack's resource is made as (its class check against the engine's guarded
+/// description), or null (f_80fd3640)
+GUEST_CALL(res_handle_pack_archive) PackResource* GetPackArchive(const Handle& handle);
 /// Whether the request's device (unk38) is of the class that marks a unit's flags0c bit 5 (its class check against
 /// the class's description)
 bool IsUnk80Marked(sead::FileDevice* pDevice);

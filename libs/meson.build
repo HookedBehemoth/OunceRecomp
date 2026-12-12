@@ -346,6 +346,7 @@ nn_sources = files(
     'src/gsys/gsys_FoliageGatherList.cpp',
     'src/gsys/gsys_FoliageGatherQuery.cpp', 'src/gsys/gsys_FoliageGatherQueue.cpp', 'src/gsys/gsys_FoliageCounters.cpp',
     'src/gsys/gsys_FoliageParam.cpp',
+    'src/gsys/gsys_FoliageResLists.cpp',
     'src/gsys/gsys_FoliageTaskBlock.cpp',
     'src/agl/agl_RenderTarget.cpp',
     'src/agl/agl_ShaderProgram.cpp',

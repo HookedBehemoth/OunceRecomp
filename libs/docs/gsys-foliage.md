@@ -63,13 +63,17 @@ results (`FoliageMeshPlacement::Create`) and the gather lists' counters (`InitGa
   `$parent`'s through `foliage_stage_param_parent`, which casts with the game's guarded static type id). The stage
   resource's parameter here is not the `GameBancParam` libs knows (its bytes +0x8a..+0x90 are these flags).
 - Placement files: one per stage, loaded once: `Foliage/Placement/<folder>/<banc>.<LowTree or Ornament>.flnt`.
+- The parameter lists (`VegetationManager::LoadResLists`) are the foliage pack's files of a folder and an ending; each
+  is read from `Work/<name up to its extension>.gyml`, and its id is its place among the files whose resource is of the
+  list's class, found by the murmur3 hash of the name's stem. The impostors' info files are
+  `Foliage/ImpostorInfo/<OrnamentShootLeaf, LowTreeShootLeaf or LowTreeShootBranch>.flnt`; one read sets its bit of
+  `drawnMeshes`.
 
 ## Still engine code
 
 | Function | Job |
 |---|---|
 | `vegetation_default4leaf_params` 0x80cb4c40, `vegetation_default8leaf_params` 0x80cb4350, f_80cb0340 (stone), f_80cb0c40 (turf), f_80cadc10 | packers of the other parameter lists |
-| `vegetation_res_lists_load` (about 0x82c2cc88) | the impostor part of the node pool |
 | `vegetation_ctx_update`'s callers, `cull_frame_begin` 0x805879e0, `cull_pass_calls_a` 0x80290f20 | the frame's order |
 | `foliage_placement_file_load` 0x80388c00, `foliage_unit_placement_file_load` 0x80c63b80 | the placement files' loads |
 

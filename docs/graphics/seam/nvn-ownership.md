@@ -147,9 +147,20 @@ decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked)
   getters and the two file loads stay the game's, `GUEST_CALL`s). The twin cannot run it (the file loads wait); a hash
   of what it leaves (the scene's state, the unit and grid records, the eight state lists and their blocks' contents, the
   stage resource's references) matched a build of the base through the four loads of `hyrule_field_reenter`.
-- **Still the game's:** the load (`vegetation_res_lists_load` 12,394); libs' other
-  parameter packers (`UpdateShootLeafParams` and the rest of `gsys_FoliageParam.cpp`) are not connected. Left too,
-  no test calls NVN in it: `f_82c201c0`, a debug dump of the mesh placements (`f_82c1f950`, behind debug flags).
+- **Done, the load:** `vegetation_res_lists_load` → `VegetationManager::LoadResLists` (`gsys_FoliageResLists.cpp`,
+  `GUEST_REPLACE`, ported whole): the six texture tables, the six resource lists (one template), the seven parameter
+  lists from the foliage pack (one template each for finding the files and giving them ids), the impostors' info files,
+  then the fourteen blocks, the node trees and impostor info copied in, and `vegetation_shoot_param_pack`. The
+  resource binding batch, the file lists, the texture tables' three steps, the asynchronous file request, the impostor
+  info packer and the list classes' item getters stay the game's (`GUEST_CALL`s, labelled). The twin cannot run it
+  (the file loads wait); a hash of what it leaves (every list's ids, hashes, resources and their counts, the texture
+  tables, the six resource lists, the fourteen blocks' layouts, the node tree block's contents, the drawn impostors, the
+  leaf slots) matched a build of the base through `hyrule_field_reenter`, but for the node tree block's words the game
+  never writes (the impostor info records' fourth words): they hold what the pool's memory held before, which differs
+  between two runs of the base too.
+- **Still the game's:** libs' other parameter packers (`UpdateShootLeafParams` and the rest of
+  `gsys_FoliageParam.cpp`) are not connected. Left too, no test calls NVN in it: `f_82c201c0`, a debug dump of the
+  mesh placements (`f_82c1f950`, behind debug flags).
 - **Done, the list resets:** `cull_gpu_lists_reset` → `FoliageMeshObjects::ResetLists`, `cull_gpu_list_reset_one` →
   `FoliageCountedList::Reset`, `report_reader_b` → `FoliageMeshPlacement::ReadBack` (`GUEST_REPLACE`s; libs' frame
   calls them directly, so no game code does). `cull_lists.c`'s hook went: libs writes Vulkan's record layout itself

@@ -12,6 +12,7 @@
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Hash.h"
 
+
 namespace gsys {
 
 const agl::utl::ParameterTypeId FoliageResModColor::TypeId{&FoliageResModColor::TypeId};
@@ -473,12 +474,12 @@ void VegetationManager::UpdateShootLeafParams() {
 }
 
 void VegetationManager::UpdateDefault4LeafParams() {
-    shootLeafEnd = shootLeafCount + default4LeafCount;
-    UpdateDefaultLeaves(*this, shootLeafCount, default4LeafCount, ppDefault4Leaves, 4);
+    shootLeafEnd = shootLeafCount + default4Leaves.itemCount;
+    UpdateDefaultLeaves(*this, shootLeafCount, default4Leaves.itemCount, default4Leaves.ppItems, 4);
 }
 
 void VegetationManager::UpdateDefault8LeafParams() {
-    UpdateDefaultLeaves(*this, shootLeafEnd, default8LeafCount, ppDefault8Leaves, 8);
+    UpdateDefaultLeaves(*this, shootLeafEnd, default8Leaves.itemCount, default8Leaves.ppItems, 8);
 }
 
 void VegetationManager::UpdateFlowerParams() {
@@ -511,7 +512,7 @@ void VegetationManager::UpdateTexSetParams() {
     using TexSet = FoliageResTexSet;
     FoliageTexSetRecord record{};
     for (u32 i = 0; i < TexSetCount; i++) {
-        const ResourceRef<TexSet> ref(i < texSetCount ? ppTexSets[i] : nullptr);
+        const ResourceRef<TexSet> ref(i < static_cast<u32>(texSets.itemCount) ? texSets.ppItems[i] : nullptr);
         const FoliageTexSetList* pList =
             ref.Get() != nullptr ? &Get(*ref.Get(), &TexSet::texList, &TexSet::ownTexList) : nullptr;
         if (pList != nullptr && pList->GetCount() != 0) {

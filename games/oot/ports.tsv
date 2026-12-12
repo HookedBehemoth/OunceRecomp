@@ -8,6 +8,7 @@ address	label	how	symbol	file
 8002b300	-	citation	gsys::EnvBe8::Update	libs/include/gsys/gsys_SceneJobs.h
 8002d440	vfx_emitter_ubo_write	citation+replace	nn::gfx::CommandBuffer::SetConstantBufferOfGame	libs/include/nn/gfx/gfx_CommandBuffer.h
 8002e240	vfx_gsys_renderer_draw_check	citation	gsys::VfxSystemCallback::CheckRendererDraw	libs/src/gsys/gsys_VfxCallback.cpp
+8002f220	res_mgr_request_async	citation	engine::res::ResourceMgr::RequestLoadAsync	libs/include/engine/engine_Resource.h
 8002f420	job_release	citation+replace	engine::PoolJob::Release	libs/include/engine/engine_Job.h
 80036550	job_queue_signal	citation+replace	engine::JobQueue::Signal	libs/include/engine/engine_Job.h
 80036920	job_wait	citation+replace	engine::WaitJob	libs/include/engine/engine_Job.h
@@ -96,6 +97,8 @@ address	label	how	symbol	file
 801a6720	foliage_low_tree_shootleaf_impostor_draw	replace	gsys::FoliageDrawer::DrawLowTreeShootLeaf	libs/include/gsys/gsys_FoliageDraws.h
 801a6a40	foliage_mesh_storage_bind	replace	gsys::BindMeshStorageBlock	libs/include/gsys/gsys_FoliageDraws.h
 801a7a60	foliage_mesh_item_bind	replace	gsys::BindMeshItem	libs/include/gsys/gsys_FoliageDraws.h
+801a9790	res_file_list_release	citation	gsys::FoliageFileList::Load	libs/include/gsys/gsys_FoliageRes.h
+801ac7e0	res_binder_wait	citation	gsys::FoliageResBinder::Wait	libs/include/gsys/gsys_FoliageRes.h
 801adae0	resource_mgr_count_queued	replace	engine::res::ResourceMgr::CountQueuedUnits	libs/include/engine/engine_Resource.h
 801adf90	resource_mgr_release_unit_of	citation+replace	engine::res::ResourceMgr::ReleaseUnit	libs/include/engine/engine_Resource.h
 801ae2a0	resource_unit_ring_pop	citation+replace	engine::res::UnitRing::Pop	libs/include/engine/engine_Resource.h
@@ -110,9 +113,11 @@ address	label	how	symbol	file
 801b4090	resource_handle_unload	citation+replace	engine::res::Handle::Unload	libs/include/engine/engine_Resource.h
 801b4260	texres_load_file	citation+replace	engine::res::Handle::Load	libs/include/engine/engine_Resource.h
 801b4630	resource_mgr_drain_free_units	citation+replace	engine::res::ResourceMgr::DrainFreeUnits	libs/include/engine/engine_Resource.h
-801b4870	-	citation	gsys::BakeConfigHandle::Load	libs/include/gsys/gsys_BakeStream.h
+801b4870	res_binder_request	citation	gsys::BakeConfigHandle::Load	libs/include/gsys/gsys_BakeStream.h
+801b4870	res_binder_request	citation	gsys::FoliageResBinder::Request	libs/include/gsys/gsys_FoliageRes.h
 801b50c0	resource_unit_change_holders	replace	engine::res::ChangeUnitHolders	libs/include/engine/engine_Resource.h
 801b52d0	job_release_handle	citation+replace	engine::res::HandleJob::ReleaseHandle	libs/include/engine/engine_Resource.h
+801b5430	res_handle_unload_queued	citation	engine::res::Handle::UnloadQueued	libs/include/engine/engine_Resource.h
 801b5590	job_queue_submit	citation+replace	engine::SubmitJob	libs/include/engine/engine_Job.h
 801b5b60	job_queue_push	citation+replace	engine::JobQueue::Push	libs/include/engine/engine_Job.h
 801b6120	job_pool_return	replace	engine::JobPool::Return	libs/include/engine/engine_Job.h
@@ -562,6 +567,7 @@ address	label	how	symbol	file
 8070ac00	res_factory_find	citation+replace	engine::res::FindFactory	libs/include/engine/engine_Resource.h
 8070ad40	res_factory_find_extension	citation	engine::res::FindFactoryByExtension	libs/include/engine/engine_Resource.h
 80717dd0	resource_handle_is_failed	citation+replace	engine::res::Handle::IsFailed	libs/include/engine/engine_Resource.h
+8071d890	res_bind_batch_finalize	citation	gsys::FoliageResBatch::Init	libs/include/gsys/gsys_FoliageRes.h
 8071de80	job_queue_move_job	citation	engine::res::MoveJob	libs/include/engine/engine_Resource.h
 8071e260	job_queue_unlock_own	citation+default+replace	engine::JobQueue::UnlockOwn	libs/include/engine/engine_Job.h
 8071e270	job_queue_lock_own	citation+default+replace	engine::JobQueue::LockOwn	libs/include/engine/engine_Job.h
@@ -734,6 +740,7 @@ address	label	how	symbol	file
 80a47660	pass_opaque_xlu	citation	gsys::DrawLayer3DOpaqueXlu	libs/include/gsys/gsys_Layer3D.h
 80a54870	-	citation	gsys::BoneEmissionModule::OnParticleInit	libs/src/gsys/gsys_VfxBoneEmission.cpp
 80a54f40	-	citation	gsys::FindOwnerModels	libs/src/gsys/gsys_VfxBoneEmission.cpp
+80a6a7c0	res_bind_node_release	citation	gsys::FoliageResBindNode::Release	libs/include/gsys/gsys_FoliageRes.h
 80ad5850	env_blocks_view_bind	citation	gsys::RunSceneViewJob	libs/include/gsys/gsys_SceneJobs.h
 80af4440	-	citation	gsys::RadialBlurRenderer::OnCalc	libs/src/gsys/gsys_VfxMeshRenderer.cpp
 80b021e0	gfx_volume_flags_read	citation	gsys::GraphicsVolume::ReadParams	libs/include/gsys/gsys_VolumeFlags.h
@@ -775,8 +782,11 @@ address	label	how	symbol	file
 80c97390	-	citation	gsys::VolumeRenderer::OnParticleInit	libs/src/gsys/gsys_VfxVolumeRenderer.cpp
 80c973c0	-	citation	gsys::RadialBlurRenderer::OnParticleInit	libs/src/gsys/gsys_VfxMeshRenderer.cpp
 80cabe50	vegetation_shootbranch_params	replace	gsys::VegetationManager::UpdateShootBranchParams	libs/include/gsys/gsys_Foliage.h
+80cb14e0	vegetation_shoot_param_pack	citation	gsys::VegetationManager::PackShootParams	libs/include/gsys/gsys_Foliage.h
 80cb21f0	-	citation	gsys::FoliageTexTable::Find	libs/include/gsys/gsys_Foliage.h
+80cb2690	vegetation_impostor_info_pack	citation	gsys::PackImpostorInfo	libs/include/gsys/gsys_FoliageRes.h
 80cb2a40	cull_task_block_fill	replace	gsys::FoliageUnitRecord::Fill	libs/include/gsys/gsys_Foliage.h
+80cb3150	vegetation_leaf_slots_fill	citation	gsys::VegetationManager::FillLeafSlots	libs/include/gsys/gsys_Foliage.h
 80d322a0	texdata_mgr_create_instance	replace	agl::CreateTextureDataMgr	libs/include/agl/agl_TextureData.h
 80d80430	-	citation	gsys::BoneEmissionModule::OnStart	libs/src/gsys/gsys_VfxBoneEmission.cpp
 80d98ff0	job_event_timed_wait	citation+replace	engine::JobEvent::TimedWait	libs/include/engine/engine_Job.h
@@ -816,6 +826,7 @@ address	label	how	symbol	file
 80f96870	vfx_blur_animation_name	citation	gsys::GetAnimationResourceName	libs/include/gsys/gsys_VfxBlurModule.h
 80fcabe0	resource_source_clear_cache	citation+replace	engine::res::ResourceSource::ClearCache	libs/include/engine/engine_Resource.h
 80fd2c00	-	citation	gsys::ProbeManager::LoadScene	libs/include/gsys/gsys_BakeStream.h
+80fd3640	res_handle_pack_archive	citation	engine::res::GetPackArchive	libs/include/engine/engine_Resource.h
 81002bd0	pass_static_shadow_end	citation	gsys::StaticShadowDraw::End	libs/include/gsys/gsys_SunShadow.h
 8100abf0	-	citation	gsys::GpuTime::PushSample	libs/include/gsys/gsys_DynamicResolution.h
 81038b90	resource_handle_take_failure	citation+replace	engine::res::Handle::TakeFailure	libs/include/engine/engine_Resource.h
@@ -1272,10 +1283,12 @@ address	label	how	symbol	file
 82c03170	foliage_placement_wait_draw	replace	gsys::FoliageDrawer::WaitForPlacement	libs/include/gsys/gsys_FoliageDraws.h
 82c03470	foliage_turf_draw	replace	gsys::FoliageTurfDrawer::DrawTurf	libs/include/gsys/gsys_FoliageDraws.h
 82c039c0	foliage_turf1_draw	replace	gsys::FoliageTurfDrawer::DrawTurf1	libs/include/gsys/gsys_FoliageDraws.h
+82c04a00	vegetation_tex_table_bind	citation	gsys::FoliageTexTable::Request	libs/include/gsys/gsys_Foliage.h
 82c222a0	vegetation_draw_list_dispatch	citation	gsys::FoliageCullContext::DispatchDrawLists	libs/include/gsys/gsys_Foliage.h
 82c22820	vegetation_grid_draw_list_dispatch	citation	gsys::FoliageCullContext::DispatchGridDrawLists	libs/include/gsys/gsys_Foliage.h
 82c23d00	grass_cut_task_notify	citation	gsys::FoliageTask::NotifyCut	libs/include/gsys/gsys_Foliage.h
 82c248a0	grass_cut_task_match	citation	gsys::FoliageTaskList::NotifyCut	libs/include/gsys/gsys_Foliage.h
+82c24db0	vegetation_res_lists_load	replace	gsys::VegetationManager::LoadResLists	libs/include/gsys/gsys_Foliage.h
 82d03180	bake_light_resource_request	citation	gsys::BakeLightResourceManager::Request	libs/include/gsys/gsys_BakeStream.h
 82ee19d0	player_atk_ripple_update	replace	game::AtkRippleTracker::Update	libs/include/game/game_WaterRipple.h
 831b0320	-	citation	gsys::UpdateSceneEf8	libs/include/gsys/gsys_Env.h

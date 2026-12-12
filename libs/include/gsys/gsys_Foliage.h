@@ -10,6 +10,7 @@
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_TextureSampling.h"
 #include "gsys/gsys_EnvUniformBlock.h"
+#include "gsys/gsys_FoliageRes.h"
 #include "gsys/gsys_PointerRing.h"
 #include "gsys/gsys_ResourceLoad.h"
 #include "nn/os/os_Atomic.h"
@@ -130,32 +131,37 @@ struct FoliageResShapeParamEx;
 struct FoliageResTexSet;
 struct FoliageResTexArray;
 
-// A counted resource handle
-template <typename T>
-struct FoliageResHandle {
-    u8 unk000[0x150] = {};
-    const T* pResource = nullptr;   // +0x150
-    u8 unk158[0x164 - 0x158] = {};
-    u32 refCount = 0;               // +0x164
-};
-static_assert(NN_OFFSETOF(FoliageResHandle<void>, pResource) == 0x150);
-static_assert(NN_OFFSETOF(FoliageResHandle<void>, refCount) == 0x164);
-
 // The parameters of one kind: their ids by name, and the resources by id
 template <typename T>
 struct FoliageParamList {
     FoliageParamIdMap ids;                              // +0x00
     u32 shapeParamHashCount = 0;                        // +0x10
-    const u32* pShapeParamHashes = nullptr;             // +0x18: the ShapeParamEx hash of each parameter
+    u32* pShapeParamHashes = nullptr;                   // +0x18: the hash of each parameter's file name's stem (a
+                                                        // ShapeParamEx's: what branches and leaves refer to it by)
     s32 handleCount = 0;                                // +0x20
-    FoliageResHandle<T>* const* ppHandles = nullptr;    // +0x28
-    u8 unk30[0x60 - 0x30] = {};
+    FoliageResHandle<T>** ppHandles = nullptr;          // +0x28
+    s32 fileCount = 0;                                  // +0x30
+    u32 pad34 = 0;
+    FoliageResFileRef* pFiles = nullptr;                // +0x38: the pack's files of the list, during the load
+    u8 unk40[8] = {};
+    const char* pSuffix = nullptr;                      // +0x48: the end of the list's file names in the pack
+    const char* pPrefix = nullptr;                      // +0x50: their start (a folder)
+    u8 unk58[8] = {};
 };
+static_assert(NN_OFFSETOF(FoliageParamList<void>, pFiles) == 0x38);
+static_assert(NN_OFFSETOF(FoliageParamList<void>, pPrefix) == 0x50);
 static_assert(sizeof(FoliageParamList<void>) == 0x60);
 
 // The textures of one kind: their ids by name, and the resources by id
 struct FoliageTexTable {
-    u8 unk00[0x8] = {};
+    // Its textures' list file asked for through the batch (f_82c04000); the list read, its textures asked for and
+    // their ids made (f_82c04200); the textures' resources taken (f_82c04a00)
+    GUEST_CALL(vegetation_tex_table_request) void Request(FoliageResBatch* pBatch);
+    GUEST_CALL(vegetation_tex_table_load) void Load(FoliageResBatch* pBatch, sead::Heap* pHeap, sead::Heap* pWorkHeap);
+    GUEST_CALL(vegetation_tex_table_bind) void Bind();
+
+    u32 kind = 0;                                                       // +0x00: 0..5, the table's list file
+    u32 unk04 = 0;
     FoliageParamIdMap ids;                                              // +0x08
     u32 handleCount = 0;                                                // +0x18
     FoliageResHandle<FoliageResTexArray>* const* ppHandles = nullptr;   // +0x20
@@ -183,7 +189,31 @@ struct FoliageShootKind {
 };
 static_assert(sizeof(FoliageShootKind) == 0x10);
 
+// VegetationManager::drawnMeshes: an impostor kind whose info file was read
+namespace VegetationDrawnMesh {
+constexpr u32 Ornament = 1u << 0;
+constexpr u32 LowTreeShootLeaf = 1u << 1;
+constexpr u32 LowTree = 1u << 2;
+}  // namespace VegetationDrawnMesh
+
+// Eight bytes a parameter, cleared (f_810aaab0)
+struct FoliageLeafSlots {
+    s32 count = 0;          // +0x0
+    u32 pad04 = 0;
+    u64* pSlots = nullptr;  // +0x8
+
+    GUEST_CALL(vegetation_leaf_slots_create) void Create(s32 slotCount, sead::Heap* pHeap);
+};
+static_assert(sizeof(FoliageLeafSlots) == 0x10);
+
 struct VegetationManager {
+    // The parameter lists, resource lists and node trees read from their files, and the GPU blocks made and filled
+    // (flags bit 0: the files' handles kept for a load of the same files after this one)
+    GUEST_REPLACE(vegetation_res_lists_load) void LoadResLists(sead::Heap* pHeap, sead::Heap* pWorkHeap, u32 flags);
+    // The engine's packing of every parameter block from the lists (vegetation_shoot_param_pack)
+    GUEST_CALL(vegetation_shoot_param_pack) void PackShootParams(u32 flags);
+    // leafSlots and branchSlots filled from the shoot leaves and branches (f_80cb3150)
+    GUEST_CALL(vegetation_leaf_slots_fill) void FillLeafSlots();
     // Pack the parameters of each kind into the GPU blocks (flags: bit 0 reads the names of what misses a part)
     GUEST_REPLACE(vegetation_shootbranch_params) void UpdateShootBranchParams(u32 flags);
     void UpdateShootLeafParams();
@@ -194,8 +224,8 @@ struct VegetationManager {
     void UpdateTexSetParams();
 
     u8 unk000[4] = {};
-    u8 drawnMeshes = 0;                          // +0x004: which impostors are drawn: bit 0 Ornament, 1 LowTreeShootLeaf, 2 LowTree
-    u8 unk005[0x18 - 5] = {};
+    u32 drawnMeshes = 0;                         // +0x004: which impostors are drawn (VegetationDrawnMesh: their info read)
+    u8 unk008[0x18 - 8] = {};
     agl::ShaderStorageBlock nodeTree;            // +0x018: SsboNodeTree
     agl::UniformBlock shootBranchParam;          // +0x0a8: UboShootBranchParam
     agl::UniformBlock shootLeafParam;            // +0x130: UboShootLeafParam
@@ -225,23 +255,20 @@ struct VegetationManager {
     FoliageParamList<void> leafNodeTrees;                         // +0x9a0
     FoliageParamList<FoliageResShapeParamEx> leafShapeParams;     // +0xa00
     FoliageParamList<FoliageResShapeParamEx> branchShapeParams;   // +0xa60
-    u8 unkac0[0xae0 - 0xac0] = {};
-    u32 default4LeafCount = 0;                                    // +0xae0
-    u32 unkae4 = 0;
-    FoliageResHandle<FoliageResDefaultLeaf>* const* ppDefault4Leaves = nullptr;   // +0xae8
-    u8 unkaf0[0xb10 - 0xaf0] = {};
-    u32 default8LeafCount = 0;                                    // +0xb10
-    u32 unkb14 = 0;
-    FoliageResHandle<FoliageResDefaultLeaf>* const* ppDefault8Leaves = nullptr;   // +0xb18
-    u8 unkb20[0xbd0 - 0xb20] = {};
-    u32 texSetCount = 0;                                          // +0xbd0
-    FoliageResHandle<FoliageResTexSet>* const* ppTexSets = nullptr;   // +0xbd8
+    FoliageResList<FoliageResDefaultLeaf> default4Leaves;        // +0xac0: ResShootLeafUndergrowthList/Default4Leaf
+    FoliageResList<FoliageResDefaultLeaf> default8Leaves;        // +0xaf0: ResShootLeafUndergrowthList/Default8Leaf
+    FoliageResList<void> stones;                                 // +0xb20: ResStoneList/Default
+    FoliageResList<void> mosses;                                 // +0xb50: ResMossList/Default
+    FoliageResList<void> turfs;                                  // +0xb80: ResTurfList/Default
+    FoliageResList<FoliageResTexSet> texSets;                    // +0xbb0: ResForestList/Default
     u32 unitKindCount = 0;                                        // +0xbe0: what the cut plants are to the game
     u32 unkbe4 = 0;
     const FoliageUnitKind* pUnitKinds = nullptr;                  // +0xbe8
     u32 shootKindCount = 0;                                       // +0xbf0
     u32 unkbf4 = 0;
     const FoliageShootKind* pShootKinds = nullptr;                // +0xbf8
+    FoliageLeafSlots leafSlots;                                   // +0xc00: one a shoot leaf parameter (f_80cb3150)
+    FoliageLeafSlots branchSlots;                                 // +0xc10: one a shoot branch parameter
 };
 static_assert(NN_OFFSETOF(VegetationManager, nodeTree) == 0x18);
 static_assert(NN_OFFSETOF(VegetationManager, shootBranchParam) == 0xa8);
@@ -253,10 +280,10 @@ static_assert(NN_OFFSETOF(VegetationManager, behaviourLowTree) == 0x610);
 static_assert(NN_OFFSETOF(VegetationManager, shootTextures) == 0x6a0);
 static_assert(NN_OFFSETOF(VegetationManager, shootBranches) == 0x820);
 static_assert(NN_OFFSETOF(VegetationManager, branchShapeParams) == 0xa60);
-static_assert(NN_OFFSETOF(VegetationManager, default4LeafCount) == 0xae0);
-static_assert(NN_OFFSETOF(VegetationManager, ppDefault8Leaves) == 0xb18);
-static_assert(NN_OFFSETOF(VegetationManager, ppTexSets) == 0xbd8);
+static_assert(NN_OFFSETOF(VegetationManager, default4Leaves) == 0xac0);
+static_assert(NN_OFFSETOF(VegetationManager, texSets) == 0xbb0);
 static_assert(NN_OFFSETOF(VegetationManager, pShootKinds) == 0xbf8);
+static_assert(NN_OFFSETOF(VegetationManager, branchSlots) == 0xc10);
 
 // The stride of a block member's elements in words, the member in the current copy, the flush of the current copy to
 // the GPU (when its pool is CPU cached)
@@ -358,7 +385,9 @@ struct FoliageSystem {
     VegetationManager* pManager = nullptr;       // +0x120
     u8 unk128[0x140 - 0x128] = {};
     FoliageCtxArg ctxArg;                        // +0x140: the contexts' argument of the frame
-    u8 unk174[0x2b0 - 0x174] = {};
+    u8 unk174[0x178 - 0x174] = {};
+    engine::res::Handle pack;                    // +0x178: the foliage's pack (its parameter files)
+    u8 unk1a0[0x2b0 - 0x1a0] = {};
     u64 flags = 0;                               // +0x2b0: FoliageSystemFlag
     u64 lodFlags = 0;                            // +0x2b8: FoliageSystemLodFlag
 
@@ -384,6 +413,7 @@ static_assert(NN_OFFSETOF(FoliageSystem, pCullContext) == 0xf0);
 static_assert(NN_OFFSETOF(FoliageSystem, pShaderTable) == 0xf8);
 static_assert(NN_OFFSETOF(FoliageSystem, pManager) == 0x120);
 static_assert(NN_OFFSETOF(FoliageSystem, ctxArg) == 0x140);
+static_assert(NN_OFFSETOF(FoliageSystem, pack) == 0x178);
 static_assert(NN_OFFSETOF(FoliageSystem, flags) == 0x2b0);
 static_assert(NN_OFFSETOF(FoliageSystem, lodFlags) == 0x2b8);
 

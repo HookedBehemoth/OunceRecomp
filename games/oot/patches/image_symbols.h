@@ -164,6 +164,23 @@ IMAGE_ALIAS(0x84eb62b8, engine::pNamedProcs);
 IMAGE_ALIAS(0x84ea41b0, engine::pXLinkSlotBases);
 IMAGE_ALIAS(0x84ea41c0, engine::pXLinkSlotStrides);
 IMAGE_ALIAS(0x84e42540, gsys::s_pFoliageSystem);
+IMAGE_ALIAS(0x84e42310, gsys::s_pFoliageUndergrowthListType);   /* the foliage's ResShootLeafUndergrowthList type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e423a0, gsys::s_pFoliageStoneListType);   /* the foliage's ResStoneList type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e42068, gsys::s_pFoliageMossListType);   /* the foliage's ResMossList type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e424f0, gsys::s_pFoliageTurfListType);   /* the foliage's ResTurfList type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e41f20, gsys::s_pFoliageForestListType);   /* the foliage's ResForestList type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e422c8, gsys::s_pFoliageDefaultLeafType);   /* the foliage's a ResShootLeafUndergrowth type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e42358, gsys::s_pFoliageStoneType);   /* the foliage's a ResStone type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e42020, gsys::s_pFoliageMossType);   /* the foliage's a ResMoss type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e42498, gsys::s_pFoliageTurfType);   /* the foliage's a ResTurf type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e41ec8, gsys::s_pFoliageTexSetType);   /* the foliage's a ResForest type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e420b0, gsys::s_pFoliageBranchNodeTreeType);   /* the foliage's ResNodeTreeShootBranch type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e420f8, gsys::s_pFoliageLeafNodeTreeType);   /* the foliage's ResNodeTreeShootLeaf type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e42218, gsys::s_pFoliageShootBranchType);   /* the foliage's ResShootBranch type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e42270, gsys::s_pFoliageShootLeafType);   /* the foliage's ResShootLeaf type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e41e08, gsys::s_pFoliageFlowerType);   /* the foliage's ResFlower type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e421d0, gsys::s_pFoliageLeafShapeType);   /* the foliage's ResShootLeafShape type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e42188, gsys::s_pFoliageBranchShapeType);   /* the foliage's ResShootBranchShape type object (vegetation_res_lists_load) */
 IMAGE_ALIAS(0x84e41e60, engine::pFoliageStageType);
 IMAGE_DATA(0x84ea2758, uint8_t[], hr_pNoBindingEntry);
 IMAGE_ALIAS(0x84df43d0, engine::pCubeQueryType);
