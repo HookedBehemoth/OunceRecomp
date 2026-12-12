@@ -1449,7 +1449,7 @@ pub const FRAMES: &[(usize, usize, &str)] = &[
 
 /// The renaming rules (docs/dlist.md, "Ignore rules"): a word that only numbers things in the order they were made,
 /// compared up to one renaming of its values over the whole frame (a bijection between A's values and B's): the uniform
-/// slot, the block's size, the word's offset in it
+/// slot (ANY_SLOT: any), the block's size, the word's offset in it
 pub const RENAMES: &[(&str, usize, usize, usize, &str)] = &[(
     "serial",
     1,
@@ -1464,13 +1464,22 @@ pub const RENAMES: &[(&str, usize, usize, usize, &str)] = &[(
     0xe0,
     "the shape block's Id row (row 6 of its instance rows: shape_block_lod_seed_write, from its list entry's +0x18): a \
      number each placed instance gets as it is registered, in the order the loading threads register them",
+), (
+    "volume",
+    ANY_SLOT,
+    128,
+    0x60,
+    "the water volume block's index (gsys::WaterVolumeBlock +0x60, a float: the volume's slot, +0x40 for a model's): \
+     the slot each volume takes as its actor or model registers it, in the order the loading threads register them",
 )];
+/// (a renaming rule's block at whatever slot its programs bind it: the water volume block's programs take it at 0 to 3)
+const ANY_SLOT: usize = usize::MAX;
 
 /// The renaming rules of a uniform block's words, when the rules are on: (each one's name, its word's offset)
 fn rename_sites(key: &str, size: usize) -> Vec<(&'static str, usize)> {
     let slot: Option<usize> = key.strip_prefix("ubo:").and_then(|k| k.split(':').nth(1)?.parse().ok());
     match slot {
-        Some(slot) if RULES_ON.with(|r| r.get()) => RENAMES.iter().filter(|r| r.1 == slot && r.2 == size).map(|r| (r.0, r.3)).collect(),
+        Some(slot) if RULES_ON.with(|r| r.get()) => RENAMES.iter().filter(|r| (r.1 == slot || r.1 == ANY_SLOT) && r.2 == size).map(|r| (r.0, r.3)).collect(),
         _ => Vec::new(),
     }
 }
