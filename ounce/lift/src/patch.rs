@@ -996,16 +996,18 @@ impl GuestFnDecl {
     }
     /// the summary bits of its result registers
     pub fn writes(&self) -> u128 {
-        match self.result.as_deref() {
-            None => 0,
-            Some(r) => match r.split_once('_') {
-                Some((a, b)) => {
-                    let last: u32 = b[1..].parse().unwrap_or(0);
-                    (0..=last).map(|n| var_bit(&var(&format!("{}{n}", &a[..1])))).sum()
-                }
-                None => var_bit(&var(r)),
-            },
+        self.result.as_deref().map_or(0, result_bits)
+    }
+}
+
+/// the summary bits of a result: one register (x0) or a run of them from 0 (x0_x1)
+fn result_bits(r: &str) -> u128 {
+    match r.split_once('_') {
+        Some((a, b)) => {
+            let last: u32 = b[1..].parse().unwrap_or(0);
+            (0..=last).map(|n| var_bit(&var(&format!("{}{n}", &a[..1])))).sum()
         }
+        None => var_bit(&var(r)),
     }
 }
 
@@ -1205,8 +1207,9 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
                 "wrap" => ("GUEST_WRAP", true),
                 _ => ("GUEST_REPLACE", false),
             };
-            if result.as_deref().is_some_and(|r| r.contains('_')) {
-                return fail(&at, format!("{label}: a patch's result is one register, not {}", result.unwrap()));
+            // (a replacement's composite of 16 bytes or fewer: x0 and x1, which its entry writes)
+            if result.as_deref().is_some_and(|r| r.contains('_') && !(kind == "GUEST_REPLACE" && r == "x0_x1")) {
+                return fail(&at, format!("{label}: a patch's result is one register (a GUEST_REPLACE's pair x0_x1), not {}", result.unwrap()));
             }
             if patches.iter().any(|p| p.1.addr == Some(addr)) {
                 return fail(&at, format!("{label}: patched twice (the generator refuses it)"));
@@ -1965,7 +1968,7 @@ pub fn func_facts(found: &BTreeMap<u64, &Func>) -> (Vec<PatchDecl>, Vec<(u64, St
         .iter()
         .map(|(&e, f)| {
             let reads: BTreeSet<String> = f.args.iter().map(|a| var(a)).collect();
-            PatchDecl(e, reads.iter().map(|v| var_bit(v)).sum(), f.result.as_deref().map_or(0, |r| var_bit(&var(r))), f.orig)
+            PatchDecl(e, reads.iter().map(|v| var_bit(v)).sum(), f.result.as_deref().map_or(0, result_bits), f.orig)
         })
         .collect();
     let names = found.iter().map(|(&e, f)| (e, f.name.clone(), f.orig_name.clone())).collect();
@@ -2232,7 +2235,12 @@ mod tests {
         assert_eq!(g.funcs[0].args.join(","), "x0,x1,x2,x3,x4,x5,x6,x7,sp");
         assert_eq!(g.game_fns[0].reads(), 0xff);
         let bad = |row: &str| e(&[("b.tsv", &format!("kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n{row}"))]);
-        assert!(bad("replace\tb\t0x8002a580\tx0_x1\tx0\t0\tB\tv()\tb.h:1").contains("one register"));
+        // (a replacement's pair x0_x1: both written; another run, or a hook's pair, is refused)
+        let pair = scan_texts(&[("b.tsv".into(), "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\nreplace\tb\t0x8002a580\tx0_x1\tx0\t0\tB\tv()\tb.h:1".into())]).unwrap();
+        assert_eq!(pair.game_fns[0].writes(), 3);
+        assert_eq!(func_facts(&pair.funcs.iter().map(|f| (f.addr.unwrap(), f)).collect()).0[0].2, 3);
+        assert!(bad("replace\tb\t0x8002a580\ts0_s1\tx0\t0\tB\tv()\tb.h:1").contains("one register"));
+        assert!(bad("hook\tb\t0x8002a580\tx0_x1\tx0\t0\tB\tv()\tb.h:1").contains("one register"));
         assert!(bad("replace\tb\t0x8002a580\tnone\tx0\t0\tB\tv()\tb.h:1\nhook\tc\t0x8002a580\tnone\tx0\t0\tC\tv()\tb.h:2").contains("patched twice"));
         assert!(bad("guest_call\tb\t0x8002a580\tnone\tx0,w0\t0\tB\tv()\tb.h:1").contains("given twice"));
         assert!(bad("guest_call\tb\t0x8002a580\ts1_s2\tx0\t0\tB\tv()\tb.h:1").contains("the result s1_s2"));

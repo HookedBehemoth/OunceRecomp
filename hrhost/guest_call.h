@@ -238,13 +238,14 @@ public:
         std::memset(m_pBytes + HOS_CTX_V, 0, 16);
         std::memcpy(m_pBytes + HOS_CTX_V, &value, sizeof value);
     }
-    /// a composite of 8 bytes or fewer: its bytes in x0, the rest of the register zero
+    /// a composite of 16 bytes or fewer: its bytes in x0 and, past 8 bytes, x1, the rest of the register zero (a
+    /// GUEST_REPLACE's pair: the lift takes x1 as written too)
     template <typename T>
     void SetWords(const T& value) {
-        static_assert(sizeof(T) <= sizeof(uint64_t) && IsPlain<T>);
-        uint64_t word = 0;
-        std::memcpy(&word, &value, sizeof value);
-        std::memcpy(m_pBytes + HOS_CTX_X, &word, sizeof word);
+        static_assert(sizeof(T) <= 2 * sizeof(uint64_t) && IsPlain<T>);
+        uint64_t words[2] = {};
+        std::memcpy(words, &value, sizeof value);
+        std::memcpy(m_pBytes + HOS_CTX_X, words, sizeof(T) > sizeof(uint64_t) ? sizeof words : sizeof words[0]);
     }
     /// a result of a class that is not trivially copyable: made in the memory the caller gave in x8, as the C++ ABI
     /// returns one

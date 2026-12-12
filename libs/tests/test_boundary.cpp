@@ -88,6 +88,7 @@ void hos_wrap_test_wrap(GuestContext*);
 void hos_wrap_test_wrap_member(GuestContext*);
 void hos_replace_test_small(GuestContext*);
 void hos_replace_test_kept(GuestContext*);
+void hos_replace_test_two_words(GuestContext*);
 void hos_replace_test_const(GuestContext*);
 void hos_replace_test_overload(GuestContext*);
 void hos_replace_test_static(GuestContext*);
@@ -147,6 +148,7 @@ Big Wrapper::Around(u64 a, engine::Original<Big(Wrapper*, u64)> original) {
     return big;
 }
 Choice Choose(u32 state) { return Choice{0.5f, state}; }
+TwoWords MakeTwoWords(u32 seed) { return TwoWords{u64(seed) << 32 | 1, seed + 1}; }
 Kept::Kept(const Kept& other) { std::memcpy(bytes, other.bytes, sizeof bytes); }
 Kept MakeKept(u8 first) {
     Kept kept;
@@ -380,6 +382,10 @@ int main() {
     c.SetX(0, 0xabcd00000007);
     hos_replace_test_small(c.Get());
     NN_TEST_CHECK(c.GetX(0) == (u64(7) << 32 | std::bit_cast<u32>(0.5f)));
+    // a replacement's composite of 16 bytes: its bytes in x0 and x1
+    c.SetX(0, 0xabcd00000009), c.SetX(1, ~u64(0));
+    hos_replace_test_two_words(c.Get());
+    NN_TEST_CHECK(c.GetX(0) == (u64(9) << 32 | 1) && (c.GetX(1) & 0xffffffff) == 10);
     {
         alignas(Kept) unsigned char memory[sizeof(Kept)];
         std::memset(memory, 0xee, sizeof memory);

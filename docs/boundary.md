@@ -81,7 +81,9 @@ struct Module {
   at the call's SP (`gpu_pool_create`'s ten arguments, say), which the entry reads there (`PatchEntry::StackWhole`,
   `StackBytes`: an 8-byte slot or more each, a whole number as its register would hold it). Its result is one
   register (`x0`, `w0`, `s0`, `d0`; a composite of 8 bytes or fewer is its bytes in `x0`) or the memory `x8` names
-  (a result above 16 bytes): the generator refuses results of two or more registers.
+  (a result above 16 bytes). A `GUEST_REPLACE`'s composite of 9 to 16 bytes is its bytes in `x0` and `x1` (`x0_x1`:
+  the entry writes both, and the lift takes both as written); the generator refuses other results of two or more
+  registers.
 - A class that is not trivially copyable (a user-provided copy constructor or destructor) is returned in memory at
   `x8`, whatever its size, as the C++ ABI returns it; the entry makes it there (`std::construct_at`). Where the game
   returns a small struct through `x8`, its class was such a class: libs' mirror is one too. Only a `GUEST_REPLACE` or

@@ -85,6 +85,12 @@ struct Choice {
     u32 state;
 };
 GUEST_REPLACE(test_small) Choice Choose(u32 state);
+// A replacement's result of 16 bytes: two registers, x0 and x1
+struct TwoWords {
+    u64 first;
+    u32 second;
+};
+GUEST_REPLACE(test_two_words) TwoWords MakeTwoWords(u32 seed);
 // A result of a class that is not trivially copyable: the C++ ABI returns it in memory at x8, whatever its size
 struct Kept {
     Kept() = default;

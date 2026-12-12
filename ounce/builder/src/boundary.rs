@@ -529,7 +529,8 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
 }
 
 /// What a declaration of its kind cannot be: a call's that has a hook's result parameter, a patch's whose result
-/// PATCH_FUNC's operands cannot hold (a result of two or more registers). A patch's arguments on the stack are read
+/// PATCH_FUNC's operands cannot hold (a result of two or more registers, but a GUEST_REPLACE's composite of 16 bytes or
+/// fewer in x0 and x1, which its entry writes and the lift takes as written). A patch's arguments on the stack are read
 /// from the guest's stack at the call's SP, which the lift keeps in the context for it (the inventory's stack column)
 pub fn patch_error(d: &Decl) -> Option<String> {
     let hook_result = d.result.as_ref().is_some_and(|r| r.0 == PATCH_RESULT);
@@ -553,8 +554,12 @@ pub fn patch_error(d: &Decl) -> Option<String> {
     if !d.is_patch() {
         return None;
     }
-    if d.game_result().is_some_and(|r| (r.1.kind == Kind::Hfa || (r.1.kind == Kind::Composite && r.1.size > 8)) && !d.indirect) {
-        return Some(format!("the result in {}: a patch's result is one register (x0, w0, s0, d0) or the memory at x8", d.result_regs));
+    let pair = |s: &Shape| d.kind == "replace" && s.kind == Kind::Composite && s.size <= 16;
+    if d.game_result().is_some_and(|r| (r.1.kind == Kind::Hfa || (r.1.kind == Kind::Composite && r.1.size > 8 && !pair(&r.1))) && !d.indirect) {
+        return Some(format!(
+            "the result in {}: a patch's result is one register (x0, w0, s0, d0), a GUEST_REPLACE's composite of 16 bytes or fewer (x0 and x1) or the memory at x8",
+            d.result_regs
+        ));
     }
     None
 }
@@ -897,7 +902,7 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
         } else if sh.kind == Kind::Fp {
             writeln!(s, "entry.SetFraction<{}>({value});", ti(r))
         } else if sh.kind == Kind::Composite {
-            // (a composite of 8 bytes or fewer: its bytes in x0)
+            // (a composite of 8 bytes or fewer: its bytes in x0; a replacement's of 16 or fewer: in x0 and x1)
             writeln!(s, "entry.SetWords<{}>({value});", ti(r))
         } else if r.contains('&') {
             // (a reference is returned as the address of what it names)
@@ -1581,12 +1586,16 @@ mod tests {
         assert!(err(&wrap.replace("original\tengine::Original<bool (gsys::Movie *, const char *, float)>\n", "")).contains("a GUEST_WRAP's last parameter is the game's function"));
         assert!(err(&wrap.replace("hookshot.wrap:", "hookshot.replace:")).contains("an engine::Original<F> parameter is a GUEST_WRAP's"));
         assert!(err(&wrap.replace("\nresult\tbool", "\nparam\tint\tint\t4\t4\t0\t0\nresult\tbool")).contains("a wrap's original comes last"));
-        // (a composite of 8 bytes: one register, x0; a larger one in two is refused)
+        // (a composite of 8 bytes: one register, x0; a replacement's of 16 or fewer in two, x0 and x1; a hook's or a
+        // wrap's in two is refused)
         let small = "decl\thookshot.replace:t_small\tgsys::Choose\t/r/hrhost/p.h\t6\t-\t0\t0\t0\nparam\tint\tint\t4\t4\t0\t0\nresult\tgsys::Choice\tcomposite\t8\t4\t0\t0\n";
         let s = parse_scan(small, root).unwrap();
         assert_eq!(s[0].result_regs, "x0");
         assert!(patch_entry(&s[0], false).contains("entry.SetWords<std::type_identity_t<gsys::Choice>>(gsys::Choose(entry.Whole<std::type_identity_t<int>>(0)));"));
-        assert!(err(&small.replace("composite\t8\t4", "composite\t12\t4")).contains("a patch's result is one register"));
+        let pair = parse_scan(&small.replace("composite\t8\t4", "composite\t12\t4"), root).unwrap();
+        assert_eq!(pair[0].result_regs, "x0_x1");
+        assert!(patch_entry(&pair[0], false).contains("entry.SetWords<std::type_identity_t<gsys::Choice>>(gsys::Choose("));
+        assert!(err(&wrap.replace("result\tbool\tint\t1\t1", "result\tgsys::Choice\tcomposite\t12\t4")).contains("a patch's result is one register"));
         // (a class not trivially copyable: returned in memory at x8, made there; refused as a parameter, and as a call's
         // result)
         let kept = small.replace("composite\t8\t4", "memory\t10\t1");
