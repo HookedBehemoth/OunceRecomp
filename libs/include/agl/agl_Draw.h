@@ -190,6 +190,10 @@ static_assert(NN_OFFSETOF(ShaderProgramVariations, pPrograms) == 0x20);
 static_assert(NN_OFFSETOF(ShaderProgramVariations, optionCount) == 0x28);
 static_assert(NN_OFFSETOF(ShaderProgramVariations, pOptions) == 0x30);
 
+/// What a program's variations hold past their head (+8) released: the variations' programs destroyed and freed, the
+/// options' value lists and the options freed (the game's)
+GUEST_CALL(shader_variations_release) void ReleaseVariationPrograms(void* pVariationsBody);
+
 struct ShaderProgram {
     static constexpr u8 Flag_Ready = 1u << 0;
     static constexpr u8 Flag_Tried = 1u << 1;   // it was made, or could not be
@@ -261,6 +265,11 @@ struct ShaderProgram {
 
     /// Makes the NVN program of the variation's shaders (shader_program_create)
     GUEST_REPLACE(shader_program_create) void Create();
+    /// Its destructor: the location tables freed, the variations (the default program's) released and deleted, the NVN
+    /// program ended when it was made (shader_program_dtor)
+    GUEST_REPLACE(shader_program_dtor) void Destroy();
+    /// Its location tables and its variations' freed (the game's)
+    GUEST_CALL(shader_program_locations_free) void FreeLocations();
     /// Dirty_*: makes the program, or finds those locations (f_80654d70)
     GUEST_REPLACE(shader_program_resolve) void Resolve(u32 dirty);
 

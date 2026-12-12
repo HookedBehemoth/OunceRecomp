@@ -2,8 +2,8 @@
 
 #include "nn/gfx/gfx_ResourceBackend.h"
 
-// The ResourceBackend members the tests' backends answer with nothing: the descriptor pools' and the samplers' NVN
-// procs, which no test reaches (inside a mock backend's class, public)
+// The ResourceBackend members the tests' backends answer with nothing: the descriptor pools', the samplers' and the
+// shader code pools' NVN procs, which no test reaches (inside a mock backend's class, public)
 #define TEST_RESOURCE_BACKEND_NVN_PROCS \
     void NvnDeviceGetInteger(const void*, u32, s32*) override {} \
     u64 TextureBuilderGetZCullStorageSize(const void*) override { return 0; } \
@@ -29,3 +29,4 @@
     bool SamplerPoolInitialize(void*, void*, s64, s32) override { return true; } \
     bool TexturePoolInitialize(void*, void*, s64, s32) override { return true; } \
     bool SamplerInitFiltered(void*, void*, u32, u32) override { return true; } \
+    u64 MemoryPoolGetBufferAddress(const void*) override { return 0; } \

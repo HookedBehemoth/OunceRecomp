@@ -10,9 +10,49 @@
 
 namespace nn::gfx {
 
+class Shader;
+class Device;
+class MemoryPool;
+struct ResShaderProgram;
+
+/// What gfx_shader_initialize keeps of a shader compiled from source (0x190 bytes, the game's heap): the code's own pool
+/// and memory, the compiler's output, and each stage's NVN shader data
+struct OnlineCompiledShader {
+    /// An NVNshaderData: a stage's code address and control section
+    struct StageData {
+        u64 codeAddress;
+        const void* pControl;
+    };
+
+    u8 nvnMemoryPool[0x100];         // +0x000: the NVNmemoryPool of the code
+    void* pMemory;                   // +0x100: the code's memory (heap_malloc)
+    void* pAlignedMemory;            // +0x108: its first page
+    void* pOutput;                   // +0x110: the compiler's output, copied (heap_malloc)
+    StageData stages[6];             // +0x118
+    s32 stageCount;                  // +0x178
+    u8 reserved17c[4];
+    u64 scratchMemory;               // +0x180: the stages' largest scratch memory (their section's +0xe8)
+    const void* pComputeSection;     // +0x188: the output's section of kind 3
+};
+static_assert(NN_OFFSETOF(OnlineCompiledShader, pMemory) == 0x100);
+static_assert(NN_OFFSETOF(OnlineCompiledShader, pOutput) == 0x110);
+static_assert(NN_OFFSETOF(OnlineCompiledShader, stages) == 0x118);
+static_assert(NN_OFFSETOF(OnlineCompiledShader, stageCount) == 0x178);
+static_assert(NN_OFFSETOF(OnlineCompiledShader, pComputeSection) == 0x188);
+static_assert(sizeof(OnlineCompiledShader) == 0x190);
+
+/// gfx_shader_initialize: 0 made, 1 a code type it cannot make, 3 NVN or the compiler refused it (the game's, with its
+/// compiler; the host claims its pool)
+GUEST_CALL(gfx_shader_initialize) s32 InitializeShader(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram);
+/// gfx_shader_finalize: the NVN program and what a compile kept, ended
+GUEST_REPLACE(gfx_shader_finalize) void FinalizeShader(Shader* pShader, const Device* pDevice);
+
+/// nn::gfx's NVN shader (0xe0 bytes, in a shader file's program, ResShaderProgram::pShader)
 class Shader {
 public:
     static constexpr u8 Flag_Separation = 1u << 0;
+    /// m_StageBits of a shader that holds the stage-6 code's shader data in place of an NVN program
+    static constexpr u32 StageBits_ShaderData = 0x100;
 
     bool IsInitialized() const { return m_State != 0; }
     const void* GetProgram() const { return m_pProgram; }
@@ -31,28 +71,49 @@ private:
     u8 m_Flags = 0;                            // +0x01
     [[maybe_unused]] u8 m_Reserved02[2] = {};  // +0x02
     u32 m_StageBits = 0;                       // +0x04
-    const void* m_pProgram = nullptr;          // +0x08
+    const void* m_pProgram = nullptr;          // +0x08: m_NvnProgram, or (StageBits_ShaderData) its three words
+    u8 m_NvnProgram[0xc0] = {};                // +0x10: the NVNprogram
+    const void* m_pReflection = nullptr;       // +0xd0: the program's reflection (ResShaderProgram +0x78)
+    OnlineCompiledShader* m_pOnlineCompiled = nullptr;   // +0xd8: a shader compiled from source
 
     friend struct ShaderLayoutAssert;
+    friend s32 InitializeShader(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram);
+    friend void FinalizeShader(Shader* pShader, const Device* pDevice);
 };
-static_assert(sizeof(Shader) == 0x10);
-
-class Device;
-class MemoryPool;
+static_assert(sizeof(Shader) == 0xe0);
 
 /// A stage's code in a shader file
 struct ResShaderCode {
-    u8 reserved00[0x28] = {};
+    u64 codeAddress = 0;                // +0x00: the code's GPU address (gfx_shader_binary_pool_init sets it)
+    const void* pControl = nullptr;     // +0x08: the control section
+    const u8* pCode = nullptr;          // +0x10: the code in the file
+    u32 codeSize = 0;                   // +0x18
+    u32 reserved1c = 0;
+    const void* pDecomposed = nullptr;  // +0x20: the code's parts, which a separable program's initialize joins
     u32 scratchMemoryRecommended = 0;   // +0x28
     u32 scratchMemoryPerWarp = 0;       // +0x2c
+    u64 unk30 = 0;                      // +0x30: a separable program's third word of the stage
 };
+static_assert(NN_OFFSETOF(ResShaderCode, codeSize) == 0x18);
+static_assert(NN_OFFSETOF(ResShaderCode, scratchMemoryRecommended) == 0x28);
+static_assert(NN_OFFSETOF(ResShaderCode, unk30) == 0x30);
 
 struct ResShaderProgram {
-    u8 reserved00[0x08] = {};
-    const ResShaderCode* pCodes[9]{};   // +0x08: the stages' codes
+    static constexpr u8 Flag_Separation = 1u << 0;
+    static constexpr u8 Flag_Decomposed = 1u << 1;   // the stages' code in parts (ResShaderCode::pDecomposed)
+
+    u8 flags = 0;                       // +0x00
+    u8 codeType = 0;                    // +0x01: 0 binary, 1 intermediate, 2 source
+    u8 reserved02 = 0;
+    u8 stage6Kind = 0;                  // +0x03: the stage-6 code's NVN stage, through nn::gfx's table
+    u8 reserved04[4] = {};
+    ResShaderCode* pCodes[9]{};         // +0x08: the stages' codes
     u8 reserved50[0x18] = {};
-    Shader* pShader = nullptr;
+    Shader* pShader = nullptr;          // +0x68
+    u8 reserved70[8] = {};
+    const void* pReflection = nullptr;  // +0x78
 };
+static_assert(NN_OFFSETOF(ResShaderProgram, pReflection) == 0x78);
 static_assert(NN_OFFSETOF(ResShaderProgram, pCodes) == 0x08);
 static_assert(NN_OFFSETOF(ResShaderProgram, pShader) == 0x68);
 
@@ -72,15 +133,17 @@ struct ResShaderMemoryPoolData {
 static_assert(NN_OFFSETOF(ResShaderMemoryPoolData, pCurrentMemoryPool) == 0x30);
 
 struct ResShaderContainer : nn::util::BinaryBlockHeader {
-    u8 reserved10[0x0c] = {};
+    u8 reserved10[4] = {};
+    u8 unk14 = 0;                       // +0x14: cleared by Initialize
+    u8 reserved15[7] = {};
     s32 variationCount = 0;
     ResShaderVariation* pVariations = nullptr;
     ResShaderMemoryPoolData* pMemoryPoolData = nullptr;   // +0x28
 
-    /// gfx_shader_binary_pool_init (the game's; the host claims the pool): the code's pool, the file's own without one
-    /// given
-    GUEST_CALL(gfx_shader_binary_pool_init) void Initialize(const Device* pDevice, MemoryPool* pMemoryPool,
-                                                            std::ptrdiff_t offset, std::size_t size);
+    /// gfx_shader_binary_pool_init: the code's pool, the file's own (flags 0x64, a host pool) without one given, and each
+    /// binary program's stages' code addresses in it (offset: where the container lies in the given pool)
+    GUEST_REPLACE(gfx_shader_binary_pool_init) void Initialize(const Device* pDevice, MemoryPool* pMemoryPool,
+                                                               std::ptrdiff_t offset, std::size_t size);
     void Initialize(const Device* pDevice) { Initialize(pDevice, nullptr, 0, 0); }
     /// f_812c4040: the file's own pool ended if the code is in it
     void Finalize(const Device* pDevice);
@@ -99,12 +162,6 @@ struct ResShaderFile {
     /// f_812bd190: the file, relocated if it was not
     static ResShaderFile* ResCast(ResShaderFile* pFile);
 };
-
-/// gfx_shader_initialize, gfx_shader_finalize: the game's nn::gfx Shader (with its compiler; the host claims its pool).
-/// 0: made, 1 to 3: why not
-GUEST_CALL(gfx_shader_initialize) s32 InitializeShader(Shader* pShader, const Device* pDevice,
-                                                      const ResShaderProgram* pProgram);
-GUEST_CALL(gfx_shader_finalize) void FinalizeShader(Shader* pShader, const Device* pDevice);
 
 /// f_812c40a0 (nn::gfx's NvnGetMaxRecommendedScratchMemorySize): the scratch memory the files' first programs want,
 /// in the device's granularity

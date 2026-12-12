@@ -74,8 +74,12 @@ What the game still owns of them, and where libs stands.
   `agl_index_buffer_setup` and `f_80906bd0`, each with many callers, are the game's entries.
 - **Descriptors.** The texture and sampler pools (`desc_pools_create`) are the game's; registration is hooked. The UI's
   shaders hold texture and sampler ids, so the ids must stay.
-- **Programs.** Each shader file's memory, `gfx_shader_initialize`, `shader_sharcb_load`, `sharcb_programs_build` are
-  the game's; program creation is hooked. The files stay the game's.
+- **Programs.** A binary shader archive's set-up (`agl::ResBinaryShaderArchive::SetUp`: the code's 0x62 pool and buffer,
+  the byte order, the stage records' relocation) and agl's program archive (`ShaderProgramArchive::CreateWithOption`:
+  the 0x170-byte programs, their variations' kind, stage records and code address, every program marked to be made) are
+  libs' (`agl_ShaderProgramArchive.cpp`), as is a program's destructor; the variations' build, the byte-order helpers,
+  the stage relocation and the source archive's set-up are the game's. Each shader file's memory and
+  `gfx_shader_initialize` are the game's. The files stay the game's.
 - **Textures.** libs has names, requests, retries and rollback (`agl_Tex*.cpp`), no load. The texture heap's contents
   (loads, compaction, replacements, aliases, CPU-made tables) are the game's: `texdata_create`, `texdata_destroy`,
   `texdata_frame_update`; game logic asks through `texres_request`. The patches `assets.c`, `texdata.c`,

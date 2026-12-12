@@ -143,6 +143,10 @@ __attribute__((weak)) extern const u32 pGfxAddressModes[];         // nn::gfx's 
 __attribute__((weak)) extern const u32 pGfxComparisonFunctions[];  // nn::gfx's ComparisonFunction to NVN's compare function
 __attribute__((weak)) extern const u32 pGfxReductionFilters[];     // a sampler's filter mode bits 8-9 to NVN's reduction filter
 __attribute__((weak)) extern const f32 pGfxBorderColors[];         // nn::gfx's TextureBorderColorType to RGBA, 4 floats each
+// nn::gfx's ResShaderVariation members by preference, as byte offsets: the binary program's (0x10), the intermediate
+// one's (8), the source one's (0)
+__attribute__((weak)) extern const s64 pGfxVariationProgramOffsets[];
+__attribute__((weak)) extern const unsigned char pShaderProgramVirtuals[];   // agl::ShaderProgram's, its address point
 __attribute__((weak)) extern const s32 pSampleClassOffsets[];
 __attribute__((weak)) extern unsigned char pLayer3DVirtuals[];
 __attribute__((weak)) extern unsigned char pWindowBufferVirtuals[];
@@ -176,6 +180,8 @@ GUEST_CALL(sead_method_tree_call) void sead_method_tree_call(void* pNode);
 GUEST_CALL(gfx_immediate_wait) void gfx_immediate_wait(void* pList);
 GUEST_CALL(heap_alloc_ptr) void* heap_alloc(u64 size, void* pHeap, s32 align);
 GUEST_CALL(heap_new_in_heap) void* heap_new(u64 size, void* pHeap, s32 align);
+GUEST_CALL(heap_malloc) void* heap_malloc(u64 size);   // the game's malloc
+GUEST_CALL(heap_free) void heap_free(void* pMemory);   // the game's free
 
 struct Addresses {
 #define ENGINE_ADDRESS(name) void* name = nullptr;

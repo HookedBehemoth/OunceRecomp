@@ -288,6 +288,12 @@ IMAGE_ALIAS(0x83e79c88, engine::pGfxAddressModes);
 IMAGE_ALIAS(0x83e7a420, engine::pGfxComparisonFunctions);
 IMAGE_ALIAS(0x83e7a994, engine::pGfxReductionFilters);
 IMAGE_ALIAS(0x83e7a9a0, engine::pGfxBorderColors);
+/* nn::gfx's program members of a shader variation, in the order it takes them (gfx_shader_binary_pool_init: the first) */
+IMAGE_ALIAS(0x84cf0008, engine::pGfxVariationProgramOffsets);
+/* agl::ShaderProgram's vtable (GOT slot 0x84cb56d8 + 0x10): sharcb_programs_build's programs, shader_program_dtor */
+IMAGE_ALIAS(0x84c20090, engine::pShaderProgramVirtuals);
+/* the object whose +0x10, when set, has sharcb_programs_build set up the source archive (sharcb_source_archive_setup) */
+IMAGE_ALIAS(0x84ea1d90, agl::s_pShaderSourceCompile);
 IMAGE_DATA(0x83f47b44, uint8_t[], hr_pFormatInfos);
 IMAGE_ALIAS(0x83f49570, engine::pSampleClassOffsets);
 IMAGE_DATA(0x83f47554, uint8_t[], hr_pFormatSwizzles);

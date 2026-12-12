@@ -1200,6 +1200,9 @@
 80966800 frame_startup_loop               # 10 ms polls of the TaskMgr until the root task runs
 80972f70 actor_info_bounds_calc       # libs/src/gsys/gsys_ActorInfoParam.cpp CalcActorInfoBounds
 809856a0 model_unit_material_param_set_by_name # hr/port/material_param_set.h: (s0, mu, name) sets the named param in every material of the unit via vfuncs +0xc8, +0xe0, +0x128
+8098a900 shader_variations_release        # libs/include/agl/agl_Draw.h: (variations + 8): the variation programs (+0x18, count +0x10) destroyed through their vtable and freed, the options' (+0x28, 0x28 each, count +0x20) value lists and the options freed
+8098a9f0 shader_program_dtor              # libs/include/agl/agl_Draw.h (agl::ShaderProgram::Destroy): agl::ShaderProgram's destructor (vtable 0x84c20090): shader_program_locations_free, the default's (+0x22 0) variations (+8, 0x38) released and deleted, nvnProgramFinalize (+0xc0) when +0x20 bit 0
+8098aa80 shader_program_locations_free    # libs/include/agl/agl_Draw.h: a program's six location tables (+0x30..+0x80, counts 8 before) and each variation's freed (heap_free_found)
 8098bff0 bake_light_cube_draw             # docs/graphics/lights.md 4: env cube face phase 2 ([scene+0xb10], gate byte +0x11 bit 1): the bklight resource's lists drawn with bake_light_resource (UBO 0x40 points, 0x50 spots with cos of the angles, 0x40 area); each point culled by the face's near/far (+0x1c8/+0x1cc) and planes, its radius clamped to [f_831b08a0, f_831b0900], optional distance fades by bits 2..4 of +0x11
 809bd550 model_autoplay_anim_bind        # docs/graphics/injection.md "Where a pose crosses the seam": builds the [mu+0x168] auto-play animation lists
 809ccbc0 shadow_module_init               # (A, views, ..., heap holder) from job_list_build_b: with cfg+0xa40 == 1 depth_shadow_set_init, then per view A+0x360 |= 1 << v and F+0x2b0 = cfg byte +0x1bb8 != 0 ? 2 : 1 (0x809ccc64..0x809cccb0)
@@ -1361,9 +1364,9 @@
 80b64d80 gfx_volume_fog_init             # hr/renderer.cpp; docs/graphics/fog.md "Fog": the volume fog object's set-up (model-procedural +0xc50, 0x12a0 B): the froxel images via gfx_volume_fog_tex3d_create (4x 128x72x96 fmt 0x1a, 2x fmt 9, 2x 64x36x96, 2x 64x36x48) and the SceneContext UBO at +0x11c8 (one 0x39e0 B member)
 80b653d0 gfx_volume_fog_tex3d_create     # hr/renderer.cpp: (texture object, heap, w | h << 32, depth, agl format): a 3D texture for the volume fog
 80b659c0 pass_key_base                    # hr/port/render/pass_setup.cpp: (key, name, w2, w3, w4, x5, w6) a key's fields over the defaults
-80b65f00 shader_sharcb_load               # work/assets/native/shader-stream.md: agl's sharcb loader
+80b65f00 shader_sharcb_load               # libs/include/agl/agl_ShaderProgramArchive.h (agl::ResBinaryShaderArchive::SetUp): the code's pool (0x62, from the file's +0x1c, its size +0x18 in pages, at file+0x20) and NVNbuffer (+0x120) made when the pool's buffer address is 0, the words swapped once (flags +0xc bit 0), the stage records' reflection lists relocated (bit 1; names from file+0x150 with bit 2)
 80b66220 sharcb_stage_relocate             # a sharcb stage record's reflection lists: offsets from R+0x10 made pointers, names from the file + 0x150 (header +0xc bit 2) or R+0x10
-80b66400 sharcb_programs_build            # an archive's program objects (0x170 each, A+0x38, count A+0x30): per variation the kind byte [P+0x21] and the stage slots [P+0x88 / +0x98 / +0xa8] (record + 0x10) from the program's kind bits and first stage (hr/sharcb.cpp Sharcb::location)
+80b66400 sharcb_programs_build            # libs/include/agl/agl_ShaderProgramArchive.h (agl::ShaderProgramArchive::CreateWithOption): an archive's program objects (0x170 each, A+0x38, count A+0x30): per variation the kind byte [P+0x21] and the stage slots [P+0x88 / +0x98 / +0xa8] (record + 0x10) from the program's kind bits and first stage (hr/sharcb.cpp Sharcb::location); then every program and variation's +0x10 |= 1, +0x14 |= 0x7e (relaxed ldset), A+0x40 += variations + 1
 80b66980 shader_program_variations_build   # a program's variation holder H (0x38, at P+8): H+0x10 = P (variation 0), H+0x20 the variations 1.. (0x170 each, H+0x18 = product of the option value counts - 1)
 80b68480 foliage_shader_setup             # hr/foliage_port.cpp kSamplerNames: FoliageShader.sharcb's five programs' block and sampler names (draw_list / unified: the projection shadows; turf / impostor: fluid, height map; leaf: fluid, shadow 0, shadow 1, height map)
 80b68b30 shader_program_find_by_name      # docs/graphics/water.md "The object": finds an AglShader program by name ("water_volume")
@@ -1828,11 +1831,11 @@
 812c3490 nvn_stage_bits_from_g3d          # hr/port/draw/nvn_types.h: the same permutation on a stage bit mask
 812c34e0 nvn_index_type_from_g3d         # hr/port/rjr_submesh_draw.h: g_83e7a994[fmt]
 812c3900 gfx_sampler_builder_fill         # libs/src/gfx/gfx_Sampler.cpp (nn::gfx::FillSamplerBuilder): an NVN sampler builder of nn::gfx's SamplerInfo (defaults, filters, wraps, LODs, compare, border colour, anisotropy, reduction)
-812c3d60 gfx_shader_binary_pool_init      # games/oot/patches/pools.c: the in-place shader binaries' nn::gfx pools (flags 0x64), claimed host
+812c3d60 gfx_shader_binary_pool_init      # libs/include/nn/gfx/gfx_Shader.h (nn::gfx::ResShaderContainer::Initialize): the in-place shader binaries' nn::gfx pool (flags 0x64, a host pool) or the one given at an offset, and each variation's binary program's (pGfxVariationProgramOffsets[0]) stage codes' GPU addresses (code +0x0 from +0x10, 0 when the size +0x18 is 0)
 812c4040 gfx_shader_container_finalize    # libs/src/gfx/gfx_Shader.cpp: the container's pool data (+0x28): its own pool (+0x20) finalized if current (+0x30), current cleared
 812c40a0 gfx_shader_max_scratch_size      # libs/src/gfx/gfx_Shader.cpp: nn::gfx NvnGetMaxRecommendedScratchMemorySize(device, files, count): the first programs' codes +0x28/+0x2c, device info 0x18/0x1a
 812c42c0 gfx_shader_initialize            # work/assets/native/shader-stream.md, work/assets/native/engine-materials.md: nn::gfx Shader::Initialize (NVN2)
-812c4f00 gfx_shader_finalize              # work/assets/native/shader-stream.md: nvnProgramFinalize
+812c4f00 gfx_shader_finalize              # libs/include/nn/gfx/gfx_Shader.h (nn::gfx::FinalizeShader): nvnProgramFinalize unless the stage bits are 0x100 (stage-6 shader data), the compiled shader's (+0xd8) pool and memory freed
 812c5b00 gfx_sampler_initialize           # libs/src/gfx/gfx_Sampler.cpp (nn::gfx::SamplerImpl::Initialize): (sampler, device, info): its NVN sampler at +0x10
 812c5b90 gfx_sampler_finalize             # libs/src/gfx/gfx_Sampler.cpp (nn::gfx::SamplerImpl::Finalize)
 812c6030 vfx_channel_float3_const         # docs/graphics/vfx.md "Where the game reads the channels": a constant Float3 channel's value: kind 0xd inline, 0xe..0x14 int16, 0x15..0x1b vfx_const_table, 0x1c..0x22 payload f32; masks x, y, z, xy, yz, xz, xyz
@@ -2438,6 +2441,11 @@
 83539e90 blit_overlay  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
 8353a290 render_target_color_view_update  # libs/src/agl/agl_RenderTarget.cpp (agl::RenderTargetColor::UpdateView): agl::RenderTargetColor's vtable +0x18: its NVNtextureView (+0xc8) set to its level (+0xde, one) and layer (+0xdc)
 8353a610 program_shaders_select          # libs agl_ShaderProgramCreate.cpp: the shaders of a program's variation again, by its options' values
+8353b0a0 sharcb_list_swap_c               # libs/include/agl/agl_ShaderProgramArchive.h: the same code as sharcb_list_swap
+8353b1d0 sharcb_list_swap                 # libs/include/agl/agl_ShaderProgramArchive.h: (&list, keep): a sharcb list's 8-byte head and each record's first 0x10 bytes swapped (sharcb_words_swap)
+8353b240 sharcb_words_swap                # libs/include/agl/agl_ShaderProgramArchive.h: (keep, words, bytes): each 32-bit word through agl's byte-order function ([0x84ca9da8] + 0x20, by keep's low bit)
+8353b580 sharcb_source_archive_setup      # libs/include/agl/agl_ShaderProgramArchive.h: (archive, source, heap): agl's source archive (archive +0x28) set up beside the binary one; sharcb_programs_build calls it when [[0x84ea1d90]+0x10] is set # ?
+8353c0b0 sharcb_list_swap_b               # libs/include/agl/agl_ShaderProgramArchive.h: sharcb_list_swap with keep 0
 8353c2d0 texture_cpu_invalidate           # libs/src/agl/agl_TextureRegistry.cpp (agl::TextureData::InvalidateCpuCache): (texture, offset, size): nvnMemoryPoolInvalidateMappedRange over [offset, offset + size) of +0x00's pool, 64-byte lines, when it is CPU-cached; agl_span_invalidate of +0x20 with +0x5c when +0x30 is set; the invalidate before tera_ground_height and tera_ground_material read texels
 8353cbc0 texture_levels_make  # libs: engine_CallList.h: makes a texture's lower levels (pass_ssao_chain)
 8353d560 texdata_cpu_copy_region          # work/assets/native/block-linear.md: ReadTexels from one texture, WriteTexels into another

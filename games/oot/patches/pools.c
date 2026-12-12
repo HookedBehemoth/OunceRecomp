@@ -74,14 +74,9 @@ PATCH_AT(0x82105598, word(0xd63f0100), before, none, pools_ndve_textures) { nvn_
 PATCH_AT(0x82105598, word(0xd63f0100), after, none, pools_ndve_textures_end) { nvn_pool_role_end(); }
 
 /* ---- read by the host only: shader code, command memory, event words, descriptors, CPU tables ---- */
-/* the shader archives' code (0x62, 0x80b65fe0) */
-PATCH_FUNC(0x80b65f00, word(0xd503237f), body(0x1688e4429b5f5bb0), aapcs, x0, pools_sharcb, orig) {
-    ROLE("shader_sharcb_load", NVN_POOL_ROLE_HOST);
-}
-/* the in-place shader binaries (nn::gfx pools of flags 0x64, through gfx_memory_pool_init) */
-PATCH_FUNC(0x812c3d60, word(0xd503237f), body(0x29df94e62f1665a4), aapcs, x0, pools_shader_binary, orig) {
-    ROLE("gfx_shader_binary_pool_init", NVN_POOL_ROLE_HOST);
-}
+/* the shader archives' code (0x62): libs' (agl::ResBinaryShaderArchive::SetUp) declares its role, Host */
+/* the in-place shader binaries (nn::gfx pools of flags 0x64): libs' (nn::gfx::ResShaderContainer::Initialize) declares
+   their role, Host */
 /* nn::gfx Shader::Initialize's own pool (0x812c4c94) and NDVE's programs' (0x64, ndve_programs_init_b 0x82105ec8) */
 PATCH_AT(0x812c4c9c, word(0xd63f0100), before, none, pools_gfx_shader) { nvn_pool_role_begin(NVN_POOL_ROLE_HOST, "gfx_shader_initialize"); }
 PATCH_AT(0x812c4c9c, word(0xd63f0100), after, none, pools_gfx_shader_end) { nvn_pool_role_end(); }

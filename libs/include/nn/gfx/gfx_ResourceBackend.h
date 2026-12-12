@@ -30,6 +30,8 @@ public:
     virtual void MemoryPoolBuilderSet(void* pBuilder, void* pNvnDevice, u32 flags, void* pMemory, u64 size) = 0;
     /// The pool's CPU address (the start of its storage as the CPU maps it)
     virtual void* MemoryPoolMap(void* pPool) = 0;
+    /// The GPU address of the pool's start, as its buffers see it (nvnMemoryPoolGetBufferAddress)
+    virtual u64 MemoryPoolGetBufferAddress(const void* pPool) = 0;
 
     // Buffer
     virtual void BufferInit(void* pBuffer, const void* pDevice, void* pPool, s64 offset, u64 size) = 0;

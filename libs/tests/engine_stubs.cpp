@@ -43,6 +43,8 @@ void Fatal(const char* pMessage) {
 
 void CountVfx(VfxCount, s64, const char*) {}
 void DeviationRan(const char*) {}
+void BeginPoolRole(PoolRole, const char*) {}
+void EndPoolRole() {}
 
 }  // namespace engine
 

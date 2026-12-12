@@ -3,6 +3,8 @@
 
 #include <cstring>
 
+#include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/util/util_ResDic.h"
 
@@ -136,10 +138,83 @@ ResShaderFile* ResShaderFile::ResCast(ResShaderFile* pFile) {
     return pFile;
 }
 
+// gfx_shader_binary_pool_init
+void ResShaderContainer::Initialize(const Device* pDevice, MemoryPool* pMemoryPool, std::ptrdiff_t offset, std::size_t) {
+    constexpr u32 ShaderCodePoolFlags = 0x64;   // (f_812c5970: CPU cached, GPU cached, shader code)
+    constexpr s32 StageCount = 9;
+    ResourceBackend& backend = GetResourceBackend();
+    ResShaderMemoryPoolData* pData = pMemoryPoolData;
+    struct {
+        MemoryPoolInfoData info;
+        u64 reserved18;
+    } local;
+    static_assert(sizeof(local) == sizeof(pData->info));   // (the game copies the 0x20 bytes)
+    std::memcpy(&local, pData, sizeof(local));
+    local.info.flags = ShaderCodePoolFlags;
+    u64 poolAddress;
+    if (pMemoryPool == nullptr) {
+        MemoryPool* pOwnPool = pData->pMemoryPool;
+        // (the host reads the code: its pool is the host's)
+        engine::BeginPoolRole(engine::PoolRole::Host, "gfx_shader_binary_pool_init");
+        pOwnPool->Init(pDevice, local.info);
+        engine::EndPoolRole();
+        pData->pCurrentMemoryPool = pOwnPool;
+        poolAddress = backend.MemoryPoolGetBufferAddress(pOwnPool->GetHandle());
+    } else {
+        pData->pCurrentMemoryPool = pMemoryPool;
+        u64 memory;
+        std::memcpy(&memory, pData->info + 8, sizeof(memory));
+        poolAddress = static_cast<u64>(offset - reinterpret_cast<std::intptr_t>(this)) + memory +
+                      backend.MemoryPoolGetBufferAddress(pMemoryPool->GetHandle());
+    }
+    for (s32 i = 0; i < variationCount; ++i) {
+        // (the variation's binary program: the first of nn::gfx's program members, read at each variation)
+        const u8* pVariation = reinterpret_cast<const u8*>(pVariations) + static_cast<u64>(i) * sizeof(ResShaderVariation);
+        ResShaderProgram* pProgram;
+        std::memcpy(&pProgram, pVariation + engine::pGfxVariationProgramOffsets[0], sizeof(pProgram));
+        if (pProgram == nullptr) continue;
+        for (s32 stage = 0; stage < StageCount; ++stage) {
+            ResShaderCode* pCode = pProgram->pCodes[stage];
+            if (pCode == nullptr) continue;
+            pCode->codeAddress = pCode->codeSize != 0
+                                     ? poolAddress - reinterpret_cast<u64>(local.info.pMemory) + reinterpret_cast<u64>(pCode->pCode)
+                                     : 0;
+        }
+    }
+    unk14 = 0;
+}
+
 void ResShaderContainer::Finalize(const Device*) {
     ResShaderMemoryPoolData* pData = pMemoryPoolData;
     if (pData->pCurrentMemoryPool == pData->pMemoryPool) pData->pCurrentMemoryPool->Finalize();
     pData->pCurrentMemoryPool = nullptr;
+}
+
+// gfx_shader_finalize
+void FinalizeShader(Shader* pShader, const Device*) {
+    ResourceBackend& backend = GetResourceBackend();
+    if (pShader->m_StageBits != Shader::StageBits_ShaderData) {
+        backend.ProgramFinalize(const_cast<void*>(pShader->m_pProgram));
+        pShader->m_pProgram = nullptr;
+    }
+    OnlineCompiledShader* pCompiled = pShader->m_pOnlineCompiled;
+    pShader->m_StageBits = 0;
+    if (pCompiled != nullptr) {
+        if (pCompiled->pMemory != nullptr) {
+            backend.MemoryPoolFinalize(pCompiled->nvnMemoryPool);
+            engine::heap_free(pCompiled->pMemory);
+            pCompiled->pMemory = nullptr;
+            pCompiled->pAlignedMemory = nullptr;
+        }
+        if (pCompiled->pOutput != nullptr) {
+            engine::heap_free(pCompiled->pOutput);
+            pCompiled->pOutput = nullptr;
+        }
+        pCompiled->pComputeSection = nullptr;
+        engine::heap_free(pShader->m_pOnlineCompiled);
+        pShader->m_pOnlineCompiled = nullptr;
+    }
+    pShader->m_State = 0;
 }
 
 u32 GetMaxRecommendedScratchMemorySize(const Device* pDevice, ResShaderFile* const* ppFiles, s32 count) {

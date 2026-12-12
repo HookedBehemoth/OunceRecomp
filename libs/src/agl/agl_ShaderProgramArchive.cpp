@@ -1,0 +1,273 @@
+// A binary shader archive's set-up and the programs of agl's program archive
+#include "agl/agl_ShaderProgramArchive.h"
+
+#include <cstring>
+
+#include "agl/agl_DrawHolder.h"
+#include "agl/agl_GPUMemBlock.h"
+#include "engine/engine_System.h"
+#include "nn/gfx/gfx_ResourceBackend.h"
+#include "nn/os/os_Atomic.h"
+
+namespace agl {
+
+namespace {
+
+u32 ReadWord(const u8* p) {
+    u32 value;
+    std::memcpy(&value, p, sizeof(value));
+    return value;
+}
+
+// The record after one (each starts with its size)
+u8* NextRecord(u8* pRecord) { return pRecord + ReadWord(pRecord); }
+
+constexpr u64 RoundUpToPage(u32 size) {
+    return (size & 0xfff) != 0 ? (size & 0xfffff000u) + 0x1000u : size;
+}
+
+// A program's place in the archive's program list
+struct ProgramRecord {
+    static constexpr u64 SizeOffset = 0x0;
+    static constexpr u64 DataSizeOffset = 0x4;   // its variation data's
+    static constexpr u64 KindOffset = 0x8;       // its stages' bits
+    static constexpr u64 FirstStageOffset = 0xc; // its first stage record
+    static constexpr u64 DataOffset = 0x10;
+};
+
+// A program's kind bits (the program record's +8): the stages it has (bit n: stage n), and what they mean
+namespace KindBit {
+constexpr u32 Vertex = 1u << 0;
+constexpr u32 Compute = 1u << 3;
+constexpr u32 Task = 1u << 4;
+constexpr u32 Mesh = 1u << 5;
+constexpr u32 Stage6 = 1u << 6;
+}  // namespace KindBit
+
+// The stage record of a program's variation in stage `stage`: its index among the stage records, -1 for none
+u32 FindStageRecordIndex(u32 kind, u32 firstRecord, u32 stage, u32 variation) {
+    u32 inProgram;
+    if ((kind & (KindBit::Compute | KindBit::Stage6)) != 0) {
+        inProgram = 0;
+    } else if ((kind & KindBit::Task) != 0) {
+        inProgram = stage != 1 ? stage - 3 : 0;
+    } else if ((kind & KindBit::Mesh) != 0) {
+        inProgram = stage != 1 ? 1 : 0;
+    } else if ((kind & KindBit::Vertex) != 0) {
+        inProgram = stage;
+    } else {
+        inProgram = 0;
+    }
+    // (the records a variation takes)
+    s32 perVariation = (kind & KindBit::Mesh) != 0 ? 2 : 1;
+    if ((kind & KindBit::Vertex) != 0) perVariation = 2;
+    if ((kind & (KindBit::Task | 0x4u)) != 0) perVariation = 3;
+    if ((kind & KindBit::Compute) != 0) perVariation = 1;
+    return firstRecord + inProgram + static_cast<u32>(perVariation) * variation;
+}
+
+// A variation's kind, written only when it differs
+void SetKind(ShaderProgram& program, ShaderProgramKind kind) {
+    if (program.kind != kind) program.kind = kind;
+}
+
+}  // namespace
+
+// shader_sharcb_load
+bool ResBinaryShaderArchive::SetUp(bool resolvePointers) {
+    constexpr u32 CodePoolFlags = 0x62;   // CPU uncached, GPU cached, shader code
+    nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
+    const u32 firstFlags = pData->flags;
+    if ((firstFlags & ResBinaryShaderArchiveData::Flag_Swapped) == 0) {
+        SwapArchiveWords(0, pData, ResBinaryShaderArchiveData::BodyOffset);
+    }
+    if (backend.MemoryPoolGetBufferAddress(pData->nvnMemoryPool) == 0) {
+        ResBinaryShaderArchiveData* pFile = pData;
+        const u32 codeOffset = pFile->codeOffset;
+        void* pNvnDevice = GetGraphicsDevice().pNvnDevice;
+        alignas(8) u8 poolBuilder[0x100];   // (an NVNmemoryPoolBuilder)
+        backend.MemoryPoolBuilderSet(poolBuilder, pNvnDevice, CodePoolFlags, reinterpret_cast<u8*>(pFile) + codeOffset,
+                                     RoundUpToPage(pData->codeSize));
+        // (the host reads the code: its pool is the host's)
+        engine::BeginPoolRole(engine::PoolRole::Host, "shader_sharcb_load");
+        backend.MemoryPoolInitialize(pFile->nvnMemoryPool, poolBuilder);
+        engine::EndPoolRole();
+        alignas(8) u8 bufferBuilder[0x100];   // (an NVNbufferBuilder)
+        backend.BufferBuilderFill(bufferBuilder, pNvnDevice, pFile->nvnMemoryPool, 0, RoundUpToPage(pData->codeSize));
+        backend.BufferInitialize(pData->nvnBuffer, bufferBuilder);
+    }
+    const u32 flags = pData->flags;
+    u8* pTable = pData->GetTable();
+    u32 newFlags;
+    if ((firstFlags & ResBinaryShaderArchiveData::Flag_Swapped) == 0) {
+        SwapArchiveList(&pTable, 0);
+        u8* const pFileTable = pData->GetTable();
+        u8* pPrograms = pFileTable + ReadWord(pFileTable);
+        SwapArchiveListKeepNone(&pPrograms);
+        u8* pProgram = pPrograms + 8;
+        for (u32 count = ReadWord(pPrograms + 4); count != 0; --count) {
+            u8* pSubList = pProgram + ReadWord(pProgram + ProgramRecord::DataSizeOffset) + ProgramRecord::DataOffset;
+            SwapArchiveSubList(&pSubList, 0);
+            pProgram = NextRecord(pProgram);
+        }
+        const bool relocate = resolvePointers && (flags & ResBinaryShaderArchiveData::Flag_Relocated) == 0;
+        if (relocate) {
+            u8* pRecord = pTable + 8;
+            for (u32 count = ReadWord(pTable + 4); count != 0; --count) {
+                u8* const pNames = (flags & ResBinaryShaderArchiveData::Flag_NamesInBody) != 0 ? pData->GetBody() : nullptr;
+                u8* pCurrent = pRecord;
+                RelocateStageRecord(&pCurrent, pNames);
+                if (count != 1) pRecord = NextRecord(pRecord);
+            }
+            pData->flags |= ResBinaryShaderArchiveData::Flag_Relocated;
+        }
+        newFlags = pData->flags | ResBinaryShaderArchiveData::Flag_Swapped;
+    } else {
+        if ((flags & ResBinaryShaderArchiveData::Flag_Relocated) != 0) return true;
+        u8* pRecord = pTable + 8;
+        const u32 count = ReadWord(pTable + 4);
+        if (count != 0) {
+            u8* const pNames = (flags & ResBinaryShaderArchiveData::Flag_NamesInBody) != 0 ? pData->GetBody() : nullptr;
+            for (u32 left = count; left != 0; --left) {
+                u8* pCurrent = pRecord;
+                RelocateStageRecord(&pCurrent, pNames);
+                pRecord = NextRecord(pRecord);
+            }
+        }
+        newFlags = pData->flags | ResBinaryShaderArchiveData::Flag_Relocated;
+    }
+    pData->flags = newFlags;
+    return true;
+}
+
+// sharcb_programs_build
+void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary, void* pSourceArchive, u32 createFlags,
+                                            sead::Heap* pHeap) {
+    constexpr u64 StageSlotOffsets[2] = {0, 0x10};   // stages[0], stages[1]
+    nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
+    binary.pData = pBinary;
+    flags = static_cast<u16>(((createFlags >> 1) & 4u) | ((createFlags >> 2) & 1u) | (flags & 0xfffau));
+    if (pBinary != nullptr) {
+        binary.SetUp(true);
+        u8* const pFileTable = binary.pData->GetTable();
+        const u32 count = ReadWord(pFileTable + ReadWord(pFileTable) + 4);
+        if (static_cast<s32>(count) > 0) {
+            void* pMemory = detail::AllocHeapMemory(pHeap, static_cast<u64>(count) * sizeof(ShaderProgram), 8);
+            if (pMemory != nullptr) {
+                auto* pNew = static_cast<ShaderProgram*>(pMemory);
+                // (the constructor, inlined: these members only)
+                for (u32 i = 0; i < count; ++i) {
+                    ShaderProgram& program = pNew[i];
+                    *reinterpret_cast<const void**>(&program) = engine::pShaderProgramVirtuals;
+                    program.pVariations = nullptr;
+                    program.createState.lock = 0;
+                    program.state.lock = 0;
+                    program.usesConstants = 0;
+                    program.constantsLocation = 0xffffffffu;
+                    program.flags = ShaderProgram::Flag_Tried;
+                    program.kind = ShaderProgramKind::kGraphics;
+                    program.variation = 0;
+                    program.slots2cCount = 0;
+                    program.pSlots2c = nullptr;
+                    program.slots38Count = 0;
+                    program.pSlots38 = nullptr;
+                    program.uniformCount = 0;
+                    program.pUniformLocations = nullptr;
+                    program.storageCount = 0;
+                    program.pStorageLocations = nullptr;
+                    program.textureCount = 0;
+                    program.pTextureLocations = nullptr;
+                    program.slots50Count = 0;
+                    program.codeAddress = 0;
+                    program.stageMask = 0;
+                    program.pSlots50 = nullptr;
+                    program.stages[0] = {};
+                    program.stages[1] = {};
+                    program.stages[2] = {};
+                    std::memset(program.unkb8, 0, sizeof(program.unkb8));
+                }
+                programCount = count;
+                pPrograms = pNew;
+            }
+        }
+        u8* const pTable = binary.pData->GetTable();
+        u8* const pList = pTable + ReadWord(pTable);
+        const u32 recordCount = ReadWord(pList + 4);
+        u8* pRecord = pList + 8;
+        for (u32 index = 0; index != recordCount; ++index) {
+            ShaderProgram& program = pPrograms[index < programCount ? index : 0u];
+            const u8* pData = pRecord + ProgramRecord::DataOffset;
+            BuildProgramVariations(&program, &pData, pData + ReadWord(pRecord + ProgramRecord::DataSizeOffset), pHeap);
+            if (static_cast<s32>(program.pVariations->count) >= 0) {
+                for (u32 variation = 0;; ++variation) {
+                    auto& target = const_cast<ShaderProgram&>(*program.pVariations->GetVariation(variation));
+                    target.codeAddress = backend.BufferGetAddress(binary.pData->nvnBuffer);
+                    for (u32 stage = 0; stage != 7; ++stage) {
+                        const u32 kind = ReadWord(pRecord + ProgramRecord::KindOffset);
+                        if (((kind >> stage) & 1u) == 0) continue;
+                        const u32 recordIndex =
+                            FindStageRecordIndex(kind, ReadWord(pRecord + ProgramRecord::FirstStageOffset), stage, variation);
+                        if (recordIndex == 0xffffffffu) continue;
+                        u8* pStage = binary.pData->GetBody() + binary.pData->programsOffset + 8;
+                        for (u32 skip = recordIndex; skip != 0; --skip) pStage = NextRecord(pStage);
+                        u8* pSlot;
+                        switch (stage) {
+                        case 1:
+                            pSlot = reinterpret_cast<u8*>(&target.stages[2]);
+                            if (static_cast<u8>(target.kind) > 1) target.kind = ShaderProgramKind::kGraphics;
+                            break;
+                        case 0:
+                        case 2:
+                            SetKind(target, ShaderProgramKind::kGraphics);
+                            pSlot = reinterpret_cast<u8*>(&target.stages[0]) + StageSlotOffsets[stage == 0 ? 0 : 1];
+                            break;
+                        case 3:
+                            pSlot = reinterpret_cast<u8*>(&target.stages[0]);
+                            SetKind(target, ShaderProgramKind::kCompute);
+                            break;
+                        case 4:
+                        case 5:
+                            SetKind(target, ShaderProgramKind::kMesh);
+                            pSlot = reinterpret_cast<u8*>(&target.stages[0]) + StageSlotOffsets[stage == 4 ? 0 : 1];
+                            break;
+                        default:   // 6
+                            pSlot = reinterpret_cast<u8*>(&target.stages[0]);
+                            SetKind(target, ShaderProgramKind::kStage8);
+                            break;
+                        }
+                        u8* const pReflection = pStage + 0x10;
+                        std::memcpy(pSlot, &pReflection, sizeof(pReflection));
+                    }
+                    if (!(variation < program.pVariations->count)) break;
+                }
+            }
+            pRecord = NextRecord(pRecord);
+        }
+    }
+    if (*reinterpret_cast<void* const*>(s_pShaderSourceCompile + 0x10) != nullptr) {
+        SetUpSourceArchive(this, pSourceArchive, pHeap);
+    }
+    // (every program and variation to be made, and all its locations resolved, at its first use)
+    constexpr u32 AllLocations = ShaderProgram::Dirty_Slots38 | ShaderProgram::Dirty_UniformBlocks |
+                                 ShaderProgram::Dirty_Textures | ShaderProgram::Dirty_Slots50 |
+                                 ShaderProgram::Dirty_StorageBlocks | ShaderProgram::Dirty_Slots2c;
+    const auto markDirty = [&](const ShaderProgram& program) {
+        nn::os::AtomicRef<u32>(program.createState.lock).fetch_or(ShaderProgram::Dirty_Create, nn::os::MemoryOrder_Relaxed);
+        nn::os::AtomicRef<u32>(program.state.lock).fetch_or(AllLocations, nn::os::MemoryOrder_Relaxed);
+    };
+    const s32 count = static_cast<s32>(programCount);
+    for (s32 i = 0; i < count; ++i) {
+        const ShaderProgramVariations& variations = *pPrograms[i].pVariations;
+        markDirty(*variations.pDefault);
+        u32 made;
+        if (static_cast<s32>(variations.count) == 0) {
+            made = 1;
+        } else {
+            for (s32 k = 0; k < static_cast<s32>(variations.count); ++k) markDirty(variations.pPrograms[k]);
+            made = pPrograms[i].pVariations->count + 1;
+        }
+        variationCount += made;
+    }
+}
+
+}  // namespace agl

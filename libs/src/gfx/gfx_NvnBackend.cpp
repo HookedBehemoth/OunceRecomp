@@ -445,6 +445,7 @@ public:
     }
     void* MemoryPoolMap(void* pPool) override { return nvn::MemoryPoolMap(pPool); }
     void MemoryPoolFinalize(void* pPool) override { nvn::MemoryPoolFinalize(pPool); }
+    u64 MemoryPoolGetBufferAddress(const void* pPool) override { return nvn::MemoryPoolGetBufferAddress(pPool); }
     u32 MemoryPoolGetFlags(void* pPool) override { return nvn::MemoryPoolGetFlags(pPool); }
     void MemoryPoolFlushMappedRange(void* pPool, s64 offset, u64 size) override {
         nvn::MemoryPoolFlushMappedRange(pPool, offset, size);

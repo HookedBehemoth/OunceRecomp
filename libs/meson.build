@@ -156,6 +156,7 @@ nn_sources = files(
     'src/agl/agl_GpuJobs.cpp',
     'src/agl/agl_DisplayFrame.cpp',
     'src/agl/agl_UniformRing.cpp',
+    'src/agl/agl_ShaderProgramArchive.cpp',
     'src/agl/agl_ShaderProgramCreate.cpp',
     'src/gsys/gsys_Layer3D.cpp',
     'src/gsys/gsys_Layer3DOpaqueXlu.cpp',

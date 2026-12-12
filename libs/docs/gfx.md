@@ -29,6 +29,11 @@ Vulkan; so far only the tests use it.
 - `nn::gfx::SamplerImpl` (state byte, flag byte, pointer to the NVN sampler it holds at +0x10): `FillSamplerBuilder`
   converts a `SamplerInfo` through the game's tables (`engine::pGfxAddressModes`, `pGfxComparisonFunctions`,
   `pGfxBorderColors`, `pGfxReductionFilters`: image aliases, so NVN gets the image's border colour address).
+- A shader file's code (`ResShaderContainer::Initialize`): the file's own pool takes flags 0x64 (nn::gfx's shader code
+  pool, a host pool) from the file's pool info, else the code lies in a given pool at an offset. Each variation's binary
+  program (the first of `engine::pGfxVariationProgramOffsets`, the game's preference: binary, intermediate, source) gets
+  each stage code's GPU address (0 for an empty code). `FinalizeShader` leaves the NVN program alone when the stage bits
+  are 0x100 (a stage-6 shader's data stands in its place) and frees what a compile from source kept (`+0xd8`).
 - An NVN getter with a float result is a `NVN_FLOAT_RESULT_PROC_LIST` line (`nvn_ProcList.h`): the renderer answers in `v0`.
 - The fixed-function state the game sets in Hyrule Field was compared with hr's
   ([state-audit](../../docs/graphics/state-audit.md)).
