@@ -139,7 +139,16 @@ ResShaderFile* ResShaderFile::ResCast(ResShaderFile* pFile) {
 }
 
 // gfx_shader_binary_pool_init
-void ResShaderContainer::Initialize(const Device* pDevice, MemoryPool* pMemoryPool, std::ptrdiff_t offset, std::size_t) {
+void ResShaderContainer::Initialize(const Device* pDevice, MemoryPool* pMemoryPool, std::ptrdiff_t offset,
+                                    std::size_t size) {
+    // (the host reads the code: its pool is the host's)
+    engine::BeginPoolRole(engine::PoolRole::Host, "gfx_shader_binary_pool_init");
+    InitializeInRole(pDevice, pMemoryPool, offset, size);
+    engine::EndPoolRole();
+}
+
+void ResShaderContainer::InitializeInRole(const Device* pDevice, MemoryPool* pMemoryPool, std::ptrdiff_t offset,
+                                          std::size_t) {
     constexpr u32 ShaderCodePoolFlags = 0x64;   // (f_812c5970: CPU cached, GPU cached, shader code)
     constexpr s32 StageCount = 9;
     ResourceBackend& backend = GetResourceBackend();
@@ -154,10 +163,7 @@ void ResShaderContainer::Initialize(const Device* pDevice, MemoryPool* pMemoryPo
     u64 poolAddress;
     if (pMemoryPool == nullptr) {
         MemoryPool* pOwnPool = pData->pMemoryPool;
-        // (the host reads the code: its pool is the host's)
-        engine::BeginPoolRole(engine::PoolRole::Host, "gfx_shader_binary_pool_init");
         pOwnPool->Init(pDevice, local.info);
-        engine::EndPoolRole();
         pData->pCurrentMemoryPool = pOwnPool;
         poolAddress = backend.MemoryPoolGetBufferAddress(pOwnPool->GetHandle());
     } else {

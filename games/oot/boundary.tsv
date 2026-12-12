@@ -571,7 +571,7 @@ guest_call	shader_program_locations_free	0x8098aa80	none	x0	0	agl::ShaderProgram
 replace	shader_program_resolve	0x80654d70	none	x0,w1	0	agl::ShaderProgram::Resolve	void(unsigned int)	libs/include/agl/agl_Draw.h:274
 replace	shader_program_resolve_dirty	0x80654cc0	w0	x0,x1	0	agl::record::ResolveProgram	bool(unsigned int &, const agl::ShaderProgram &)	libs/include/agl/agl_DrawRecord.h:28
 replace	shader_program_texture_bind	0x802a67c0	w0	x0,x1,w2,x3	0	agl::record::BindTexture	bool(const agl::ShaderProgram &, agl::DrawHolder &, unsigned int, agl::TextureSamplerData &)	libs/include/agl/agl_DrawRecord.h:30
-guest_call	shader_program_variations_build	0x80b66980	none	x0,x1,x2,x3	0	agl::BuildProgramVariations	void(agl::ShaderProgram *, const unsigned char **, const unsigned char *, sead::Heap *)	libs/include/agl/agl_ShaderProgramArchive.h:92
+guest_call	shader_program_variations_build	0x80b66980	none	x0,x1,x2,x3	0	agl::BuildProgramVariations	void(agl::ShaderProgram *, const unsigned char **, const unsigned char *, sead::Heap *)	libs/include/agl/agl_ShaderProgramArchive.h:97
 replace	shader_sharcb_load	0x80b65f00	w0	x0,w1	0	agl::ResBinaryShaderArchive::SetUp	bool(bool)	libs/include/agl/agl_ShaderProgramArchive.h:46
 guest_call	shader_variations_release	0x8098a900	none	x0	0	agl::ReleaseVariationPrograms	void(void *)	libs/include/agl/agl_Draw.h:195
 guest_call	shading_set_bind	0x836c3670	none	x0,x1,w2	0	gsys::BindShadingSet	void(void *, agl::DrawHolder &, int)	libs/include/gsys/gsys_GameLayer3D.h:40
@@ -588,13 +588,13 @@ replace	shape_model_texture_bind	0x80602520	none	x0,x1,x2,w3	0	gsys::ProgramText
 guest_call	shape_query_context_end	0x803bd8d0	none	x0	0	gsys::EndShapeQueryContext	void(void *)	libs/include/gsys/gsys_VfxEmissionSettings.h:61
 guest_call	shape_query_context_init	0x803bd550	none	x0,s0	0	gsys::InitShapeQueryContext	void(void *, float)	libs/include/gsys/gsys_VfxEmissionSettings.h:60
 guest_call	shape_vertex_list_record	0x802a03f0	none	x0,x1,w2	0	gsys::ShapeResource::RecordVertexList	void(agl::DrawHolder &, int) const	libs/include/gsys/gsys_ModelUnit.h:1090
-guest_call	sharcb_list_swap	0x8353b1d0	none	x0,w1	0	agl::SwapArchiveList	void(unsigned char *const *, unsigned int)	libs/include/agl/agl_ShaderProgramArchive.h:86
-guest_call	sharcb_list_swap_b	0x8353c0b0	none	x0	0	agl::SwapArchiveListKeepNone	void(unsigned char *const *)	libs/include/agl/agl_ShaderProgramArchive.h:87
-guest_call	sharcb_list_swap_c	0x8353b0a0	none	x0,w1	0	agl::SwapArchiveSubList	void(unsigned char *const *, unsigned int)	libs/include/agl/agl_ShaderProgramArchive.h:88
-replace	sharcb_programs_build	0x80b66400	none	x0,x1,x2,w3,x4	0	agl::ShaderProgramArchive::CreateWithOption	void(agl::ResBinaryShaderArchiveData *, void *, unsigned int, sead::Heap *)	libs/include/agl/agl_ShaderProgramArchive.h:61
-guest_call	sharcb_source_archive_setup	0x8353b580	none	x0,x1,x2	0	agl::SetUpSourceArchive	void(agl::ShaderProgramArchive *, void *, sead::Heap *)	libs/include/agl/agl_ShaderProgramArchive.h:94
-guest_call	sharcb_stage_relocate	0x80b66220	none	x0,x1	0	agl::RelocateStageRecord	void(unsigned char *const *, unsigned char *)	libs/include/agl/agl_ShaderProgramArchive.h:90
-guest_call	sharcb_words_swap	0x8353b240	none	w0,x1,x2	0	agl::SwapArchiveWords	void(unsigned int, void *, unsigned long)	libs/include/agl/agl_ShaderProgramArchive.h:84
+guest_call	sharcb_list_swap	0x8353b1d0	none	x0,w1	0	agl::SwapArchiveList	void(unsigned char *const *, unsigned int)	libs/include/agl/agl_ShaderProgramArchive.h:91
+guest_call	sharcb_list_swap_b	0x8353c0b0	none	x0	0	agl::SwapArchiveListKeepNone	void(unsigned char *const *)	libs/include/agl/agl_ShaderProgramArchive.h:92
+guest_call	sharcb_list_swap_c	0x8353b0a0	none	x0,w1	0	agl::SwapArchiveSubList	void(unsigned char *const *, unsigned int)	libs/include/agl/agl_ShaderProgramArchive.h:93
+replace	sharcb_programs_build	0x80b66400	none	x0,x1,x2,w3,x4	0	agl::ShaderProgramArchive::CreateWithOption	void(agl::ResBinaryShaderArchiveData *, void *, unsigned int, sead::Heap *)	libs/include/agl/agl_ShaderProgramArchive.h:66
+guest_call	sharcb_source_archive_setup	0x8353b580	none	x0,x1,x2	0	agl::SetUpSourceArchive	void(agl::ShaderProgramArchive *, void *, sead::Heap *)	libs/include/agl/agl_ShaderProgramArchive.h:99
+guest_call	sharcb_stage_relocate	0x80b66220	none	x0,x1	0	agl::RelocateStageRecord	void(unsigned char *const *, unsigned char *)	libs/include/agl/agl_ShaderProgramArchive.h:95
+guest_call	sharcb_words_swap	0x8353b240	none	w0,x1,x2	0	agl::SwapArchiveWords	void(unsigned int, void *, unsigned long)	libs/include/agl/agl_ShaderProgramArchive.h:89
 replace	sky_atmosphere_block_write	0x8049a0c0	none	x0,w1,s0,s1,s2	0	gsys::WriteSkyAtmosphereBlock	void(gsys::RmSkyGround &, unsigned int, float, float, float)	libs/include/gsys/gsys_SkyAtmosphere.h:74
 guest_call	sky_bake_on_demand_gate	0x80291850	none	x0,x1,w2	0	gsys::BakeSkyOnDemand	void(gsys::RmSkyGround &, agl::DrawHolder &, unsigned int)	libs/include/gsys/gsys_SkyTables.h:13
 replace	sky_dims_block_write	0x808462f0	none	x0	0	gsys::WriteSkyDimsBlock	void(gsys::RmSkyGround &)	libs/include/gsys/gsys_SkyAtmosphere.h:72
