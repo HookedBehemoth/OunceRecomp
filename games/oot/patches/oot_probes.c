@@ -128,6 +128,16 @@ static int exposure_held;   /* (frozen, or an early freeze to come: the eye adap
 int oot_freeze_early_clocks_held(void), oot_freeze_early_pending(void);   /* (oot_scenario.c) */
 int oot_freeze_early_frame(void);
 
+/* While the system task's clocks are held for an early freeze to come, the stars' twinkling clock (EnvStars +0x540, the
+   main scene's +0xc38: gsys' stars begin job adds the frame timer's +0x18 to it each frame, a step the task's hold does
+   not reach) is held at 0, so that it counts the same frames before the freeze in every run (DEVIATION(world-freeze)) */
+static void hold_stars(void) {
+    const uint64_t state = g_scene_owner;   /* (gsys::s_pRmGraphicsState) */
+    const uint64_t scene = state ? *(const uint64_t *)GP(state + 0x1e8) : 0;
+    const uint64_t stars = scene ? *(const uint64_t *)GP(scene + 0xc38) : 0;
+    if (stars) *(float *)GP(stars + 0x540) = 0.0f;
+}
+
 /* at the frame's start (its global step): what the scenario asked for, for the whole frame: the freeze, and the code
    (the game's bodies of debug.orig's functions or libs' ports: runtime/scenario.c code, hrhost/twin.cpp) */
 static void frame_start(void) {
@@ -140,6 +150,7 @@ static void frame_start(void) {
     clocks_held = !frozen && oot_freeze_early_clocks_held();
     wm_held = !frozen && oot_freeze_early_pending();
     exposure_held = frozen || oot_freeze_early_pending();
+    if (clocks_held) hold_stars();
     const int code = hos_code_game_asked;
     if (code != hos_code_game)
         hos_log("code: %s from the frame of present %lld", code ? "the game's bodies" : "libs' ports", hos_vi_present_number() + 1);
@@ -275,6 +286,24 @@ PATCH_AT(0x80075d78, word(0x910103fd), before, none, hos_oot_freeze_light_counts
    the frame drawn changed every 301 presents with or without a freeze */
 PATCH_AT(0x8036c8b0, word(0x1e202008), before, s0, hos_oot_freeze_preactor_timer, as(s0, timer), as(x19, g)) {   /* fcmp s0, #0.0 (after the fadd of -1) */
     return frozen ? *(const float *)GP(g + 0xd0) : timer;
+}
+
+/* While the system task's clocks are held for an early freeze to come, the vfx groups' steps (vfx_step_write: group 1
+   the frame ratio, groups 0 and 2 and the system's last group the core record's step) are 0, so that every emitter made
+   before the freeze's last frames has run the same frames at it (DEVIATION(world-freeze)) */
+PATCH_AT(0x82beeaac, word(0xbd142501), before, s1, hos_oot_freeze_vfx_step_1, as(s1, step)) {   /* str s1, [x8, #0x1424] */
+    return clocks_held ? 0.0f : step;
+}
+PATCH_AT(0x82beeabc, word(0x1e201c49), after, s9, hos_oot_freeze_vfx_step, as(s9, step)) {   /* fcsel s9, s2, s0, ne */
+    return clocks_held ? 0.0f : step;
+}
+/* While the system task's clocks are held for an early freeze to come, the terrain's time (tera's system +0x928, in
+   frames: f_80524130 adds its step, 1, each update its caller does not mark paused; the view blocks' Phase is made from
+   it, the 5024-byte block's +0x70) does not go on: it counts from the load's first frames, whose number differs from
+   run to run. Taken one step back before the add, which then leaves it as it was (whole frames: exact)
+   (DEVIATION(world-freeze)) */
+PATCH_AT(0x805241c0, word(0xfd449661), before, none, hos_oot_freeze_tera_time, as(x19, sys), as(s8, step)) {   /* ldr d1, [x19, #0x928] */
+    if (clocks_held) *(double *)GP(sys + 0x928) -= step;
 }
 
 /* f_80706be0's divide, which also tells the host its x19 (the module with the game clock) */
