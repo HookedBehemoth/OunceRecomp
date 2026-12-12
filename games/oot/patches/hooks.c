@@ -20,6 +20,7 @@ void game_frame(void) {
     patches_frame();   /* (the patches' lines) */
     hr_host_spine_frame(hos_present_count);   /* (hrhost/spine_calls.cpp: the spine's calls back into the game counted) */
     determinism_present(hos_vi_present_number());   /* (debug.seed: the fluids' update counts at the dumped present) */
+    rand_present(hos_vi_present_number());   /* (debug.rand=actor: the actor streams seeded again at the anchor) */
 }
 
 /* (agl's DynamicTextureAllocator::alloc, the game's (f_8005ed00 .. its end) or libs': the transient render targets' textures) */

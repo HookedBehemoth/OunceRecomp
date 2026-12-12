@@ -240,6 +240,7 @@ extern "C" {
     S(DBG_RESIZE, "debug.resize", DEV, "", "<w>x<h>@<present>[+...]: the window resized then")                                \
     B(DBG_SJ, "debug.sj", DEV, 0, "setjmp and longjmp logged")                                                                \
     B(DBG_WHOLE, "debug.whole", DEV, 0, "OoT: whole-frame counters")                                                          \
+    E(DBG_RAND, "debug.rand", DEV, 0, "game|actor", "OoT, test-only: the global sead::Random: the game's; actor: each actor's update draws from its own (games/oot/patches/rand_streams.c)") \
     S(DBG_SEED, "debug.seed", DEV, "", "OoT: <u32>: a deterministic run for captures (the boot tick, the fluid's and the Vfx3 seeds), creations logged") \
     S(DBG_ORIG, "debug.orig", DEV, "", "<label>[,<label>...] (a trailing * a prefix; * every one): in a twin build, the replaced functions whose game body runs instead of libs' port in the frames a scenario's code game asks for (docs/dlist.md)") \
     S(DBG_TWIN, "debug.twin", DEV, "", "<label>[,<label>...][@<samples>]: a twin build's twin runs of those replaced functions (a label ending in * a prefix; docs/twin.md)") \

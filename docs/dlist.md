@@ -181,6 +181,9 @@ Two runs of one build do not compare equal yet. kokiri, `--set debug.dlist=@600+
 | the same, uniforms compared | 20 to 31 | 281 to 533 |
 | kokiri_outdoor, as the row above it | 20 to 29 | 11 to 14 |
 | hyrule_field (12 frames paired), so | 51 to 67 | 20 to 79 |
+| kokiri, `--ignore ubo,pc --loose`, `debug.seed=1`, one build (15 frames paired) | 36 to 49 | 14 to 23 (168 to 175 in 5) |
+| the same build and runs with `debug.rand=actor` (an actor's update draws from its own generator: `rand_streams.c`; 10 frames paired) | 21 to 31 | 1 to 2 (156 in 5: the blend state) |
+| the same, uniforms compared | 21 to 31 | 389 to 652 |
 
 The textures in slots 10 to 14 that differed were not read: gsys' programs take the view's system textures from its
 texture table (a uniform block of handles, `ubo=3:65536`) and only some by slot; the interface had such a handle as
@@ -216,6 +219,12 @@ programs' interfaces), kokiri at present 986, 970 commands:
 
 So no normalization of the file makes two runs alike: their game states differ. A comparison of a port by its
 commands needs runs that are deterministic first (the random generator, the load's length, the workers' order).
+
+`debug.rand=actor` sends the global generator's draws (every access the lift places: the 346 loads of its GOT slot and
+123 of the variable, a `PATCH_REDIRECT`) through a thread-local cell an actor's update points at the actor's own
+stream. The actor's address is its id for now, and two runs place the actors differently (the sums of their addresses
+the log gives at the window's end differ), so the streams start differently in each run: a stable id (the proc's or its
+placement's) is next, then the module workers' jobs and libs' own uses of `hr_pRandom`.
 
 A trial gave each of the global `sead::Random`'s 346 inlined draw sites a generator of its own (test-only): kokiri ran
 59 sites, 4 to 15732 draws in the 600 presents after the anchor, the busy ones each reached by six threads; it changed

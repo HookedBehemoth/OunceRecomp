@@ -33,3 +33,5 @@ float oot_local_shadow_scale(void);
 void determinism_present(long long present);
 /* The slot of the sead::Random* the fluid draws from: `slot`, or with debug.seed its own */
 uint64_t determinism_fluid_slot(uint64_t slot, uint64_t fluid);
+/* rand_streams.c : debug.rand=actor: the actor streams' epoch at the anchor, their count logged at the dlist window's end */
+void rand_present(long long present);
