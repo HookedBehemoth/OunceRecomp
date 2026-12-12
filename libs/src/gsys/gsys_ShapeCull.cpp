@@ -31,20 +31,28 @@ inline u64 Lsr64(u64 v, u32 s) { return v >> (s & 63u); }
 
 inline void CopySphere(ShapeSphere& dst, const ShapeSphere& src) { std::memcpy(&dst, &src, sizeof dst); }
 
+// shape_sphere_world_update fuses the first two columns' products into the first (fmla), then adds the translation.
 void CenterThrough(const f32* pM, const f32* pSph, f32 out[4]) {
     for (s32 i = 0; i < 4; ++i) {
-        out[i] = pM[i] * pSph[0] + pM[4 + i] * pSph[1] + pM[8 + i] * pSph[2] + pM[12 + i];
+        const f32 t = nn::util::math::fma(pM[4 + i], pSph[1], pM[i] * pSph[0]);
+        out[i] = nn::util::math::fma(pM[8 + i], pSph[2], t) + pM[12 + i];
     }
 }
 
+// The length of each of the first three columns, all four lanes squared and summed in pairs ((2 + 0) + (3 + 1)), then
+// the largest of the three lengths.
 f32 MaxColumnLength(const f32* pM) {
-    f32 best = 0.0f;
+    f32 len[3];
     for (s32 c = 0; c < 3; ++c) {
         const f32* pCol = pM + 4 * c;
-        const f32 q = pCol[0] * pCol[0] + pCol[1] * pCol[1] + pCol[2] * pCol[2];
-        if (q > best) best = q;
+        f32 q[4];
+        for (s32 i = 0; i < 4; ++i) q[i] = pCol[i] * pCol[i];
+        len[c] = nn::util::math::sqrt((q[2] + q[0]) + (q[3] + q[1]));
     }
-    return nn::util::math::sqrt(best);
+    f32 best = len[0];
+    if (best < len[1]) best = len[1];
+    if (best < len[2]) best = len[2];
+    return best;
 }
 
 // ---- Region A helpers -------------------------------------------------------

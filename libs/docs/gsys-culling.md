@@ -123,6 +123,10 @@ seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
   parameter's +0x10, nn::g3d's play policy. The shape items' (ShapeItemOfGame): +0x30 the part count (1 without LOD
   meshes), +0x38 a part's box, +0x40 the sphere, +0x50 the LOD test (`shape_item_lod_test`, which itself inlines the
   default +0x40 and +0x30), +0x60 the pass word (program slot k's +0x28 of the item's ShapeResource at +0x68).
+- A shape's world sphere (`shape_sphere_world_update`, the cull's model sphere from it) fuses the center's first three
+  columns (`fma(c2, z, fma(c1, y, c0 * x)) + c3`) and takes the radius's scale as the longest of the first three columns,
+  each the sum of its four lanes squared in pairs, `(2 + 0) + (3 + 1)`. Plain products put the model sphere an ulp off
+  (twin of `cull_cpu_shapes` in hyrule_field).
 - The workers cull models at once: the appends to a view's queues (`RenderQueue::recordCount` +0x2c), the cube faces'
   record counter and key lists, and the query blocks' push list take their places by relaxed atomic adds. Plain adds
   lose records, a model missing for a present now and then.
