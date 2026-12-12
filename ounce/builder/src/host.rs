@@ -131,7 +131,10 @@ pub fn compile(jobs: &[CJob], out: &Path, threads: usize, cache: Option<&Cache>,
                             p.done(&j.obj, t.elapsed().as_secs_f64(), hit);
                         }
                         hits.fetch_add(hit as usize, Ordering::Relaxed);
-                        if let Err(e) = std::fs::write(out.join(&j.obj), o) {
+                        // (written when it changed: the link's stamp keys on the objects, linkstamp.rs)
+                        let p = out.join(&j.obj);
+                        let same = std::fs::metadata(&p).is_ok_and(|m| m.len() == o.len() as u64) && std::fs::read(&p).is_ok_and(|b| b == o);
+                        if let Err(e) = if same { Ok(()) } else { std::fs::write(&p, o) } {
                             *err.lock().unwrap() = Some(format!("{}: {e}", j.obj));
                         }
                     }

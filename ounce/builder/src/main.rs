@@ -30,6 +30,7 @@ mod lift;
 mod liftstamp;
 mod liftstats;
 mod link;
+mod linkstamp;
 mod lint;
 mod llvm;
 mod nvn;
@@ -895,20 +896,30 @@ fn build(args: &[String]) {
     let t = Instant::now();
     let link_args = if cfg!(windows) { link::exe_args_windows(&x, &msvc.lib) } else { link::exe_args(&x, &link::Sysroot { root: sysroot_dir.clone().unwrap() }) };
     let _ = std::fs::write(obj.join("link.args"), link_args.join("\n") + "\n");
-    let linked = if cfg!(windows) { link::lld_coff(&link_args) } else { link::lld(&link_args) };
-    if let Err(m) = linked {
-        fail(format!("the link failed:\n{m}"));
-    }
-    // (the labels rename ELF symbols; on Windows the link map names the functions)
-    let n = if cfg!(windows) {
-        0
+    // (the last build's link of the same files, its executable and image installed as it left them: no link, linkstamp.rs)
+    let link_stamp = obj.join("link.stamp");
+    let link_key = linkstamp::key(&link_args, &[game.labels.clone(), obj.join("image.bin")]);
+    let made: Vec<PathBuf> = [out.join(&game.exe), out.join("image.bin"), obj.join(link::LINK_GC), obj.join(link::LINK_EXTRACTED)].into();
+    let relink = cfg!(windows) || !linkstamp::current(&link_stamp, &link_key, &made);
+    if relink {
+        let _ = std::fs::remove_file(&link_stamp);
+        let linked = if cfg!(windows) { link::lld_coff(&link_args) } else { link::lld(&link_args) };
+        if let Err(m) = linked {
+            fail(format!("the link failed:\n{m}"));
+        }
+        // (the labels rename ELF symbols; on Windows the link map names the functions)
+        let n = if cfg!(windows) {
+            0
+        } else {
+            let l = labels::read(&game.labels).unwrap_or_else(|e| fail(e));
+            labels::apply(&exe, &l).unwrap_or_else(|e| fail(e)).0
+        };
+        println!("linked {} ({} MB, {n} functions named) in {:.1} s", out.join(&game.exe).display(), std::fs::metadata(&exe).map_or(0, |m| m.len() >> 20), t.elapsed().as_secs_f64());
     } else {
-        let l = labels::read(&game.labels).unwrap_or_else(|e| fail(e));
-        labels::apply(&exe, &l).unwrap_or_else(|e| fail(e)).0
-    };
-    println!("linked {} ({} MB, {n} functions named) in {:.1} s", out.join(&game.exe).display(), std::fs::metadata(&exe).map_or(0, |m| m.len() >> 20), t.elapsed().as_secs_f64());
+        println!("link: nothing it reads changed, the executable and the image as the last build installed them");
+    }
     // (the folder the game runs from: the image beside the executable, where hos_main.c looks without an argument)
-    let mut installs: Vec<(PathBuf, PathBuf)> = vec![(obj.join("image.bin"), out.join("image.bin"))];
+    let mut installs: Vec<(PathBuf, PathBuf)> = if relink { vec![(obj.join("image.bin"), out.join("image.bin"))] } else { Vec::new() };
     // (Windows: the DLLs the executable links, SDL's and FFmpeg's, beside it)
     if cfg!(windows) {
         installs.push((sdl_dir.join(windows::SDL_DLL), out.join("SDL3.dll")));
@@ -919,7 +930,14 @@ fn build(args: &[String]) {
             install(&from, &to, false).unwrap_or_else(|e| fail(e));
         }
     }
-    install(&exe, &out.join(&game.exe), true).unwrap_or_else(|e| fail(e));
+    if relink {
+        install(&exe, &out.join(&game.exe), true).unwrap_or_else(|e| fail(e));
+        if !cfg!(windows) {
+            if let Err(e) = linkstamp::write(&link_stamp, &link_key, &made) {
+                println!("link: no stamp ({e})");
+            }
+        }
+    }
     // (the window's title and icon, which the runtime reads beside the executable)
     std::fs::write(out.join("title.txt"), format!("{}\n", game.title)).unwrap_or_else(|e| fail(format!("title.txt: {e}")));
     if let Some(icon) = &game.icon {

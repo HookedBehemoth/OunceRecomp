@@ -58,7 +58,10 @@ pub fn order_file(bin: &Path, dir: &Path) -> Result<PathBuf, String> {
     }
     let text: String = d[8..].chunks_exact(4).map(|c| format!("f_{:08x}\n", u32::from_le_bytes(c.try_into().unwrap()))).collect();
     let p = dir.join("hot_order.txt");
-    std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))?;
+    // (written when it changed: the link's stamp keys on the file, linkstamp.rs)
+    if std::fs::read(&p).ok().as_deref() != Some(text.as_bytes()) {
+        std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))?;
+    }
     Ok(p)
 }
 
