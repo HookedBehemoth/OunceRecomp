@@ -133,11 +133,6 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
         return vec![prebuilt.to_string_lossy().into_owned()];
     }
     let dir = layout.renderer_build();
-    for (tool, why) in [("meson", "the renderer's build"), ("ninja", "the renderer's build"), ("clang++", "the renderer's compiler (renderer/meson/clang.ini)")] {
-        if Command::new(tool).arg("--version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_err() {
-            fail(format!("{tool} is not installed: {why} needs it"));
-        }
-    }
     let mut options = Vec::<String>::new();
     let mut cxx_dir = None::<PathBuf>;
     if cfg!(windows) {
@@ -171,6 +166,12 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
     let have = std::fs::read_to_string(&stamp).ok();
     let want = options.join("\n");
     if !dir.join("build.ninja").is_file() || have.as_deref() != Some(want.as_str()) {
+        // (asked only when Meson sets the folder up: a build that only runs Ninja names a missing ninja itself, logged)
+        for (tool, why) in [("meson", "the renderer's build"), ("ninja", "the renderer's build"), ("clang++", "the renderer's compiler (renderer/meson/clang.ini)")] {
+            if Command::new(tool).arg("--version").stdout(Stdio::null()).stderr(Stdio::null()).status().is_err() {
+                fail(format!("{tool} is not installed: {why} needs it"));
+            }
+        }
         let mut c = Command::new("meson");
         c.current_dir(&layout.root).arg("setup").arg("--native-file").arg("renderer/meson/clang.ini").arg(&dir);
         if dir.join("build.ninja").is_file() {
@@ -260,16 +261,9 @@ pub fn build(args: &[String]) {
     let ffmpeg = crate::ffmpeg::find(&layout.root, &config.cache_dir(), jobs.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get())), sysroot.as_ref().unwrap());
     let s = |p: &Path| p.to_string_lossy().into_owned();
     let mut a: Vec<String> = vec!["tool".into(), "build".into()];
-    // (the link's map: the child's default, the object folder's, for a game folder)
-    let mut map = layout.obj_dir().join(format!("{}.map", game.exe));
     match (&out, &dump) {
         (Some(o), Some(d)) => a.extend([s(o), "--dump".into(), d.clone()]),
-        _ => {
-            let lift = layout.lift_dir();
-            map = lift.join(format!("{}.map", game.exe));
-            a.extend([s(&layout.game_dir()), "--exefs".into(), s(exefs.as_ref().unwrap()), "--gen".into(), s(&lift)]);
-            a.extend(["--map".into(), s(&map)]);
-        }
+        _ => a.extend([s(&layout.game_dir()), "--exefs".into(), s(exefs.as_ref().unwrap()), "--gen".into(), s(&layout.lift_dir())]),
     }
     a.extend(["--ffmpeg".into(), s(&ffmpeg), "--game".into(), s(&game.dir), "--root".into(), s(&layout.root)]);
     a.extend(["--obj".into(), s(&layout.obj_dir())]);
@@ -294,21 +288,20 @@ pub fn build(args: &[String]) {
     c.args(&a);
     logged(c, "the build", &log);
     #[cfg(not(windows))]
-    weak_check(&layout, &static_libs, &map, &out.as_deref().map_or(layout.game_dir(), |o| o.to_path_buf()).join(&game.exe), &log);
-    #[cfg(windows)]
-    let _ = map;
+    weak_check(&layout, &static_libs, &layout.obj_dir(), &out.as_deref().map_or(layout.game_dir(), |o| o.to_path_buf()).join(&game.exe), &log);
     println!("built {}; the log is {}", out.as_deref().map_or(layout.game_dir(), |o| o.to_path_buf()).display(), log.display());
 }
 
 /// The weak bodies of libs' that the executable's link kept (weakcheck.rs): one that hrhost/weak_allowed.txt does not
-/// list fails the build. The link drops unused sections (--gc-sections, link.rs), so a weak body in the map is one the
-/// game can run. And libs' weak references that the executable (`exe`) does not define, which are 0 at run time: one
+/// list fails the build. The link drops unused sections (--gc-sections, link.rs), so a weak body in a member it
+/// extracted that its report (in the folder `report`) does not say it dropped is one the game can run. And libs' weak references that the executable (`exe`) does not define, which are 0 at run time: one
 /// the link keeps fails, one in dropped code unless hrhost/weak_undefined_allowed.txt lists it
 #[cfg(not(windows))]
-fn weak_check(layout: &Layout, static_libs: &[String], map: &Path, exe: &Path, log: &Path) {
+fn weak_check(layout: &Layout, static_libs: &[String], report: &Path, exe: &Path, log: &Path) {
+    let report = (report.join(crate::link::LINK_GC), report.join(crate::link::LINK_EXTRACTED));
     let Some(libs) = static_libs.iter().find(|l| l.ends_with("libs/libnn.a") || l.ends_with(NN_COVERAGE_TARGET)) else { return };
     let undefined = layout.root.join("hrhost/weak_undefined_allowed.txt");
-    let r = crate::weakcheck::check(Path::new(libs), map, &layout.root.join("hrhost/weak_allowed.txt"), "the executable", Some((exe, &undefined)));
+    let r = crate::weakcheck::check(Path::new(libs), (&report.0, &report.1), &layout.root.join("hrhost/weak_allowed.txt"), "the executable", Some((exe, &undefined)));
     let (ok, lines) = match r {
         Ok(l) => (true, l),
         Err(l) => (false, l),

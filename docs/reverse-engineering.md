@@ -20,7 +20,7 @@ Everything these tools read or write comes from your dump and stays on your PC.
   patches sequence graphs for test boots ([tools/dump](../tools/dump/README.md)).
 
 A call site, a return address or a patch site lies inside a function. To find which, look the address up in
-the build's link map, `work/<game>/lift/<exe>.map`.
+the executable's symbols, which name each function with its label: `nm -n "work/<game>/game/<exe>"`.
 
 ## Label a function
 

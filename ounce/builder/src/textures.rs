@@ -66,14 +66,19 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// A developer's build's store, `folder`/prepared (tex/ and inputs.key): kept when its key (inputs_key) is current;
+/// The key of a developer's build's store (inputs_key: the romfs's files, their sizes and times, and the settings), as
+/// inputs.key holds it. A walk of the whole romfs: the build makes it beside its other steps
+pub fn dev_key(romfs: &Path, game: &ounce_lift::game::Game, settings: Settings) -> Result<String, String> {
+    let files = GameFiles { zstd_dictionaries: game.assets.zstd_dictionaries.clone(), skip_dirs: game.assets.texture_skip_dirs.clone() };
+    Ok(format!("{:016x}\n", ounce_tex::run::inputs_key(&settings, romfs, &files)?))
+}
+
+/// A developer's build's store, `folder`/prepared (tex/ and inputs.key): kept when its key (dev_key's) is current;
 /// else copied (a reflink) from the first other checkout's build of the game whose key matches (the main checkout
 /// first, then the other worktrees); else
 /// converted from `romfs`. Made beside and renamed over the old one, so a game that maps the old one keeps it.
-pub fn dev_store(root: &Path, folder: &Path, romfs: &Path, game: &ounce_lift::game::Game, settings: Settings, jobs: usize) -> Result<(), String> {
+pub fn dev_store(root: &Path, folder: &Path, romfs: &Path, game: &ounce_lift::game::Game, settings: Settings, jobs: usize, key: String) -> Result<(), String> {
     let at = folder.join("prepared");
-    let files = GameFiles { zstd_dictionaries: game.assets.zstd_dictionaries.clone(), skip_dirs: game.assets.texture_skip_dirs.clone() };
-    let key = format!("{:016x}\n", ounce_tex::run::inputs_key(&settings, romfs, &files)?);
     let current = |d: &Path| d.join("tex/index.bin").is_file() && std::fs::read_to_string(d.join("inputs.key")).ok().as_deref() == Some(key.as_str());
     if current(&at) {
         println!("textures: the store in {} is current", at.display());

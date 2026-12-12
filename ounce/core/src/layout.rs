@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! work/<game>/game/         the game folder: the executable, image.bin, title, icon, build.txt
-//! work/<game>/lift/         the lift's files for the RE tools (gen/, facts.tsv, image/), the link map
+//! work/<game>/lift/         the lift's files for the RE tools (gen/, facts.tsv, image/)
 //! work/<game>/obj/          this build's objects
 //! work/<game>/build.log     the last build's log
 //! work/<game>/runs/<name>/  one run: log.txt, stdout.txt, timeline.txt, shots/, user/

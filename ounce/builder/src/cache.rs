@@ -106,6 +106,17 @@ impl Cache {
         Ok((o, false))
     }
 
+    /// Whether a pruning is due: none in the last hour, by any checkout (the folder's `pruned` stamp, touched here when
+    /// one is). A walk of the cache's tens of thousands of files is half a second; what it removes is days old
+    pub fn prune_due(&self) -> bool {
+        let stamp = self.dir.join("pruned");
+        let fresh = std::fs::metadata(&stamp).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() < 3600);
+        if !fresh {
+            let _ = std::fs::write(&stamp, b"");
+        }
+        !fresh
+    }
+
     /// Removes what no build used for `days` days (OUNCE_OBJCACHE_DAYS, 3): (files removed, bytes, bytes kept)
     pub fn prune(&self, days: f64) -> (usize, u64, u64) {
         let age = std::time::Duration::from_secs_f64(days * 86400.0);

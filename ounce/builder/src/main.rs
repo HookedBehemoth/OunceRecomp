@@ -195,9 +195,9 @@ const TOOL_HELP: &str = "ounce tool <command> ...
                                        git's merge driver of the generated tables (regen.rs; .gitattributes'
                                        merge=ounce-table, docs/agents.md): rows, counts or cells merged
   objeq <a.o> <b.o>                    equal as linker input: allocated sections, symbols but FILE ones, relocations
-  weak-check <libs.a> <link map> <allowed.txt> [--name <what>] [--undefined <linked file> <undefined_allowed.txt>]
-                                       the weak check ounce build runs after the game's link (weakcheck.rs; needs
-                                       readelf and c++filt)
+  weak-check <libs.a> <link-gc.txt> <link-extracted.tsv> <allowed.txt> [--name <what>] [--undefined <linked file> <undefined_allowed.txt>]
+                                       the weak check ounce build runs after the game's link, on its report (its
+                                       --print-gc-sections and --why-extract files: weakcheck.rs; needs c++filt)
   compile-c <out.o> -- <clang args>... a C file compiled in this process by clang's libraries (feature clang)
   boundary --compdb <json> --flags-of <source> --scan <dir>... --cpp <out> [--labels <file>] [--inventory <tsv>] [--depfile <d>]
                                        the bodies of the GUEST_CALL declarations and the boundary's inventory, read by
@@ -360,8 +360,8 @@ fn weak_check(argv: &[String]) {
             _ => files.push(PathBuf::from(a)),
         }
     }
-    let [libs, map, allowed] = &files[..] else { fail(TOOL_HELP) };
-    match weakcheck::check(libs, map, allowed, &name, undefined.as_ref().map(|(l, u)| (l.as_path(), u.as_path()))) {
+    let [libs, gc, extracted, allowed] = &files[..] else { fail(TOOL_HELP) };
+    match weakcheck::check(libs, (gc, extracted), allowed, &name, undefined.as_ref().map(|(l, u)| (l.as_path(), u.as_path()))) {
         Ok(lines) => println!("{}", lines.join("\n")),
         Err(lines) => {
             eprintln!("{}", lines.join("\n"));
@@ -548,7 +548,7 @@ fn link_cmd(args: &[String]) {
     let dir = out.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
     let order = order.map(|b| link::order_file(&b, dir).unwrap_or_else(|e| fail(e)));
     let root = ounce_core::games::root().unwrap_or_else(|e| fail(e));
-    let x = link::Exe { out, map: map.as_deref(), objects: &objects, order: order.as_deref(), libs: &libs };
+    let x = link::Exe { out, map: map.as_deref(), report: None, objects: &objects, order: order.as_deref(), libs: &libs };
     #[cfg(windows)]
     let a = link::exe_args_windows(&x, &windows::msvc().lib);
     #[cfg(not(windows))]
@@ -668,7 +668,7 @@ fn build(args: &[String]) {
     let (mut gen, mut gen_parts, mut progress) = (None::<PathBuf>, false, false);
     let (mut dump_src, mut dump_dir, mut title) = (None::<PathBuf>, None::<PathBuf>, None::<String>);
     let mut settings = ounce_tex::convert::Settings::FAST;
-    let (mut obj_dir, mut no_textures, mut map_file, mut with_shaders) = (None::<PathBuf>, false, None::<PathBuf>, false);
+    let (mut obj_dir, mut no_textures, mut with_shaders) = (None::<PathBuf>, false, false);
     let (mut ffmpeg, mut sdl_dir) = (None::<PathBuf>, None::<PathBuf>);
     let mut static_libs = Vec::<String>::new();
     let mut it = args.iter();
@@ -687,7 +687,6 @@ fn build(args: &[String]) {
             "--gen-parts" => gen_parts = true,
             "--progress" => progress = true,
             "--game" => run.opts.game = val().into(),
-            "--map" => map_file = Some(val().into()),
             "--root" => run.opts.root = val().into(),
             "--exefs" => run.opts.exefs = Some(val().into()),
             "--dump" => dump_src = Some(val().into()),
@@ -771,6 +770,12 @@ fn build(args: &[String]) {
     println!("build: {version}; {cjobs} jobs, the memory gate {}", if std::env::var("OUNCE_MEM_GATE").is_ok_and(|v| v == "0") { "off" } else { "on" });
     compile::init().unwrap_or_else(|e| fail(e));
     let game = ounce_lift::game::Game::load(&run.opts.game).unwrap_or_else(|e| fail(e));
+    // (a developer's build's texture store key: a walk of the romfs, made beside the lift and the link)
+    let tex_key = (!game_folder && !no_textures).then(|| {
+        let romfs_dir = config.dump(&game.name).unwrap_or_else(|e| fail(e)).join("romfs");
+        let g = game.clone();
+        (romfs_dir.clone(), std::thread::spawn(move || textures::dev_key(&romfs_dir, &g, settings)))
+    });
     // (the host's C at LLVM's defaults, then the runtime at its two -mllvm options, then the lift and its compile)
     stage("host", "compiling the host's C");
     let t = Instant::now();
@@ -863,7 +868,9 @@ fn build(args: &[String]) {
     objects.extend(host_jobs.iter().map(|j| obj.join(&j.obj)));
     // (linked and labelled beside, then renamed over the old one: see install)
     let exe = out.join(format!("{}.new", game.exe));
-    let map = map_file.unwrap_or_else(|| obj.join(format!("{}.map", game.exe)));
+    // (the link map on Windows, where it names the functions; on Linux the labels do, and the weak check reads the
+    // link's report, link.rs LINK_GC and LINK_EXTRACTED)
+    let map = obj.join(format!("{}.map", game.exe));
     let game_dir = if run.opts.game.is_dir() { run.opts.game.clone() } else { run.opts.game.parent().unwrap().to_path_buf() };
     let order_bin = game_dir.join("hot_order.bin");
     let order = order_bin.exists().then(|| link::order_file(&order_bin, &obj).unwrap_or_else(|e| fail(e)));
@@ -871,14 +878,12 @@ fn build(args: &[String]) {
     let mut libs: Vec<String> = static_libs;
     libs.extend(ffmpeg_libs.iter().map(|l| ffmpeg.join("lib").join(l).to_string_lossy().into_owned()));
     libs.push(sdl_dir.join(if cfg!(windows) { windows::SDL_LIB } else { sdl::LIB }).to_string_lossy().into_owned());
-    let x = link::Exe { out: &exe, map: Some(&map), objects: &objects, order: order.as_deref(), libs: &libs };
+    let x = link::Exe { out: &exe, map: cfg!(windows).then_some(map.as_path()), report: (!cfg!(windows)).then_some(obj.as_path()), objects: &objects, order: order.as_deref(), libs: &libs };
     stage("link", "linking");
     let t = Instant::now();
-    let linked = if cfg!(windows) {
-        link::lld_coff(&link::exe_args_windows(&x, &msvc.lib))
-    } else {
-        link::lld(&link::exe_args(&x, &link::Sysroot { root: sysroot_dir.clone().unwrap() }))
-    };
+    let link_args = if cfg!(windows) { link::exe_args_windows(&x, &msvc.lib) } else { link::exe_args(&x, &link::Sysroot { root: sysroot_dir.clone().unwrap() }) };
+    let _ = std::fs::write(obj.join("link.args"), link_args.join("\n") + "\n");
+    let linked = if cfg!(windows) { link::lld_coff(&link_args) } else { link::lld(&link_args) };
     if let Err(m) = linked {
         fail(format!("the link failed:\n{m}"));
     }
@@ -923,11 +928,11 @@ fn build(args: &[String]) {
         list.push('\n');
         std::fs::write(&hollowed_list, list).unwrap_or_else(|e| fail(format!("{}: {e}", hollowed_list.display())));
         println!("textures and the romfs's texture files: {:.0} s", t.elapsed().as_secs_f64());
-    } else if !no_textures {
+    } else if let Some((romfs_dir, key)) = tex_key {
         // (a developer's build: its store kept, copied from the main checkout's or converted: textures::dev_store)
         stage("textures", "preparing the textures");
-        let romfs_dir = config.dump(&game.name).unwrap_or_else(|e| fail(e)).join("romfs");
-        textures::dev_store(&root, &out, &romfs_dir, &game, settings, cjobs).unwrap_or_else(|e| fail(e));
+        let key = key.join().unwrap_or_else(|_| fail("the texture store's key: its thread panicked")).unwrap_or_else(|e| fail(e));
+        textures::dev_store(&root, &out, &romfs_dir, &game, settings, cjobs, key).unwrap_or_else(|e| fail(e));
     }
     // (shaders ahead of time: a player's game folder always, a developer's build with --shaders, shaders.rs)
     if game_folder || with_shaders {
@@ -945,14 +950,14 @@ fn build(args: &[String]) {
         .filter(|o| o.status.success()).map_or("unknown".into(), |o| String::from_utf8_lossy(&o.stdout).trim().to_string());
     std::fs::write(out.join("build.txt"), format!("{commit}\n{version}\n")).unwrap_or_else(|e| fail(format!("build.txt: {e}")));
     let days = config.cache_days();
-    let (pn, pf, pk) = cache.prune(days);
+    let pruned = if cache.prune_due() {
+        let (pn, pf, pk) = cache.prune(days);
+        format!("{pn} files unused for {days} days removed ({} MB), {} MB kept", pf >> 20, pk >> 20)
+    } else {
+        "pruned within the hour".into()
+    };
     let (cpu, hwm) = ounce_lift::pipeline::usage();
-    println!(
-        "build: {:.1} s wall, {cpu:.0} s CPU, peak {hwm:.0} MB; cache: {pn} files unused for {days} days removed ({} MB), {} MB kept",
-        t0.elapsed().as_secs_f64(),
-        pf >> 20,
-        pk >> 20
-    );
+    println!("build: {:.1} s wall, {cpu:.0} s CPU, peak {hwm:.0} MB; cache: {pruned}", t0.elapsed().as_secs_f64());
     stage("done", &out.display().to_string());
 }
 
