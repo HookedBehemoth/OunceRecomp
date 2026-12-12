@@ -110,7 +110,7 @@ void DynamicUniformBlock::Init(sead::Heap* pHeap) {
     desc.kind = MemoryKind;
     desc.pName = engine::pDynamicUniformBlockName;
     // (the thread's heap asked again when the memory failed, its answer unused, as the game's check does)
-    if (!AllocGPUMemBlock(memory, desc, 1) && pHeap == nullptr) sead::GetCurrentHeap();
+    if (!memory.Allocate(desc, 1) && pHeap == nullptr) sead::GetCurrentHeap();
     memory.SetKind(static_cast<u16>(MemoryKind));
     detail::MemoryPool* pPool = memory.GetMemoryPool();
     alignas(8) u8 builder[0x100] = {};

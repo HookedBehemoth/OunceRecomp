@@ -163,6 +163,26 @@ void GPUMemBlockBase::FreeOwnPool() {
     m_Flags &= static_cast<u8>(~Flag_OwnsPool);
 }
 
+// ubo_object_block_alloc
+bool GPUMemBlockBase::Allocate(const GPUMemBlockDesc& desc, s64 copies) {
+    FreeOwnPool();
+    m_Size = 0;
+    m_pMemory = nullptr;
+    m_pMemoryPool = nullptr;
+    m_Kind = 0;
+    m_Flags &= static_cast<u8>(~(Flag_PoolInPlace | Flag_4 | Flag_HasPool));
+    if (desc.size == 0) return true;
+    auto* pHeap = desc.pHeap != nullptr ? static_cast<sead::Heap*>(desc.pHeap) : sead::GetCurrentHeap();
+    const u32 poolFlags = static_cast<u32>(desc.unk28) & 1u;
+    if (!detail::s_pMemoryPoolHeapMgr->AllocBlock(*this, pHeap, desc.size * static_cast<u64>(copies),
+                                                  static_cast<s32>(desc.alignment), desc.kind,
+                                                  reinterpret_cast<void*>(desc.unk18), desc.pName, poolFlags)) {
+        return false;
+    }
+    m_Kind = static_cast<u16>(desc.kind);
+    return true;
+}
+
 // agl_memory_pool_create
 void GPUMemBlockBase::CreateOwnPool(u64 size, void* pMemory, void* pPoolPlace, u32 attributes) {
     // (agl's pools are both the CPU's and the GPU's, unless the caller's role says otherwise)

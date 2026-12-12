@@ -115,7 +115,7 @@ void QueryBlock::Allocate(void* pHeap, s32 rows, s32 slots) {
         agl::detail::AllocHeapMemory(pHeap, sizeof(agl::GPUMemBlockBase), BlockAlignment));
     pBlock->Construct(engine::pOcclusionQueryMemoryVirtuals, pHeap != nullptr ? pHeap : sead::GetCurrentHeap());
     // (the thread's heap asked again when the memory failed, its answer unused, as the game's check does)
-    if (!agl::AllocGPUMemBlock(*pBlock, desc, ReportSize) && pHeap == nullptr) sead::GetCurrentHeap();
+    if (!pBlock->Allocate(desc, ReportSize) && pHeap == nullptr) sead::GetCurrentHeap();
     pBlock->SetKind(static_cast<u16>(ReportMemoryKind));
     pMemory = pBlock->GetMemoryPool();
     reportOffset = pMemory ? pBlock->GetMemoryPoolOffset() : 0;

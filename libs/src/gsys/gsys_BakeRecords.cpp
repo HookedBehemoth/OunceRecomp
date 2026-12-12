@@ -26,7 +26,7 @@ void BakeRecordBuffer::Allocate(sead::Heap* pHeap, s32 recordCount) {
     desc.pHeap = pHeap;
     desc.alignment = kMemoryAlignment;
     desc.pName = "Unknown";
-    agl::AllocGPUMemBlock(memory, desc, RecordSize);
+    memory.Allocate(desc, RecordSize);
     memory.SetKind(static_cast<u16>(desc.kind));
 
     agl::GPUMemAddress address;

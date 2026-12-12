@@ -39,7 +39,7 @@ void GPUMemBlockBase::Construct(const void* pVirtuals, void* pHeap) {
 GPUMemBlockBase* CreateGPUMemBlock(const GPUMemBlockDesc& desc, s32 copies) {
     void* pMemory = detail::AllocHeapMemory(desc.pHeap, sizeof(GPUMemBlockBase), alignof(GPUMemBlockBase));
     auto* pBlock = new (pMemory) GPUMemBlockBase(desc.pHeap != nullptr ? desc.pHeap : sead::GetCurrentHeap());
-    AllocGPUMemBlock(*pBlock, desc, copies);
+    pBlock->Allocate(desc, copies);
     pBlock->SetKind(static_cast<u16>(desc.kind));
     return pBlock;
 }

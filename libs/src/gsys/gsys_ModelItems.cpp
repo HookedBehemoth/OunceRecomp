@@ -246,7 +246,7 @@ ShapeBindingEntries AllocShapeBindingEntries(const ShapeResource& resource, Setu
         desc.alignment = EntryBlockAlignment;
         desc.kind = EntryBlockKind;
         desc.pName = "gsys::ShapeDL";
-        agl::AllocGPUMemBlock(*pBlock, desc, 1);
+        pBlock->Allocate(desc, 1);
         pBlock->SetKind(EntryBlockKind);
     }
     entries.pEntries = reinterpret_cast<u8*>(pBlock + 1);

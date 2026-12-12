@@ -217,6 +217,8 @@ private:
 
 namespace agl {
 
+struct GPUMemBlockDesc;
+
 /// A block of GPU memory: its CPU address and the pool it lies in.
 class GPUMemBlockBase {
 public:
@@ -255,6 +257,11 @@ public:
     }
     /// The pool the block owns (Flag_OwnsPool) finalized and given back (f_80f6cbb0)
     GUEST_REPLACE(gpu_mem_block_own_pool_free) void FreeOwnPool();
+    /// Memory for copies times the request's size (ubo_object_block_alloc): the pool it owned given back and the block
+    /// cleared, then with a size a block of the GPU heap's owner (MemoryPoolHeapMgr::AllocBlock) on the request's heap or
+    /// the thread's, the request's kind taken when it got one. Whether it got memory (true for size 0). (The copies a whole
+    /// register: the game multiplies all of x2)
+    GUEST_REPLACE(ubo_object_block_alloc) bool Allocate(const GPUMemBlockDesc& desc, s64 copies);
     /// A pool of the block's own in place (agl_memory_pool_create): the pool it owned given back, the block cleared, and
     /// with a size its memory and a pool over it at the place (the next multiple of 8), its flags from the attributes
     GUEST_REPLACE(agl_memory_pool_create) void CreateOwnPool(u64 size, void* pMemory, void* pPoolPlace, u32 attributes);
@@ -280,12 +287,12 @@ private:
 /// A request for a block's memory
 struct GPUMemBlockDesc {
     u64 size = 0;                // +0x00
-    void* pHeap = nullptr;       // +0x08
+    void* pHeap = nullptr;       // +0x08: null: the thread's current heap
     u32 alignment = 0;           // +0x10
-    u32 kind = 0;                // +0x14
-    u64 unk18 = 0;               // +0x18
+    u32 kind = 0;                // +0x14: the block's kind, and the attributes its pool's flags come from
+    u64 unk18 = 0;               // +0x18: the heap pool's pUnk18 (MemoryPoolHeapMgr::AllocBlock)
     const char* pName = nullptr; // +0x20
-    u64 unk28 = 0;               // +0x28
+    u64 unk28 = 0;               // +0x28: its bit 0 the pool flags' bit 0 (the low word read)
 };
 static_assert(NN_OFFSETOF(GPUMemBlockDesc, pName) == 0x20);
 
@@ -296,11 +303,9 @@ namespace detail {
 void* AllocHeapMemory(void* pHeap, u64 size, s32 alignment);
 }  // namespace detail
 
-/// Gives the block memory for `copies` copies of the request's size (the memory it had given back first)
-GUEST_CALL(ubo_object_block_alloc) bool AllocGPUMemBlock(GPUMemBlockBase& block, const GPUMemBlockDesc& desc, s32 copies);
 /// Gives the block's memory back (gfx_memory_pool_finalize_b), and ends a block of the game's (agl_memory_pool_destruct)
 GUEST_CALL(gfx_memory_pool_finalize_b) void FreeGPUMemBlock(GPUMemBlockBase& block);
-/// AllocGPUMemBlock, then the block takes the request's kind (ubo_object_block_alloc_b)
+/// GPUMemBlockBase::Allocate, then the block takes the request's kind (ubo_object_block_alloc_b)
 GUEST_CALL(ubo_object_block_alloc_b) void AllocGPUMemBlockOfKind(GPUMemBlockBase& block, const GPUMemBlockDesc& desc,
                                                                  s32 copies);
 GUEST_CALL(agl_memory_pool_destruct) void DestroyGPUMemBlock(GPUMemBlockBase& block);

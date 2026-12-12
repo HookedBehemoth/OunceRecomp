@@ -141,7 +141,7 @@ bool LightProbeStorage::CreateBlocks(sead::Heap* pHeap) {
     desc.pName = "Unknown";
     void* pMemory = agl::detail::AllocHeapMemory(pHeap, sizeof(agl::GPUMemBlockBase), kAlignment);
     auto* pBlock = new (pMemory) agl::GPUMemBlockBase(pHeap != nullptr ? pHeap : sead::GetCurrentHeap());
-    if (!agl::AllocGPUMemBlock(*pBlock, desc, 1) || pBlock->GetMemoryPool() == nullptr) {
+    if (!pBlock->Allocate(desc, 1) || pBlock->GetMemoryPool() == nullptr) {
         delete pBlock;
         return false;
     }
