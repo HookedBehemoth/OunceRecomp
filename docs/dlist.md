@@ -171,7 +171,7 @@ Two runs of one build do not compare equal yet. kokiri, `--set debug.dlist=@600+
 | `--ignore ubo,pc` (canonical) | 107 to 227 | 15 to 170 |
 | `--ignore ubo,pc --loose` | 23 to 32 | 16 to 203 |
 | `--loose` (uniforms compared) | 23 to 32 | 365 to 602 |
-| `--ignore ubo,pc --loose`, texture-table handles named by their bytes (`texh=ubo`), `debug.rand=site debug.seed=1` | 20 to 31 | 4 to 7 (159 to 161 in 3 of 16 frames: one blend state another draw left, counted at each command it reaches) |
+| `--ignore ubo,pc --loose`, texture-table handles named by their bytes (`texh=ubo`), a generator per draw site and `debug.seed=1` (a trial, not kept) | 20 to 31 | 4 to 7 (159 to 161 in 3 of 16 frames: one blend state another draw left, counted at each command it reaches) |
 | the same, uniforms compared | 20 to 31 | 281 to 533 |
 | kokiri_outdoor, as the row above it | 20 to 29 | 11 to 14 |
 | hyrule_field (12 frames paired), so | 51 to 67 | 20 to 79 |
@@ -183,8 +183,8 @@ in the order the workers took the draws. ours (the capture's interface), fixed: 
 
 What is left with `--loose`: the `nn::vfx` dispatches and mesh draws (particles alive: other emitters' programs at a
 place), a few foliage mesh draws and the probe cube copy's faces and constants (the cube's and the copy's phases),
-`DrawEndViewImages`' instance count, a blend state, and uniform data (the game's state: below). `debug.rand=site`
-(below) alone changes none of the counts: the generator's busiest sites are each drawn from by all six actor
+`DrawEndViewImages`' instance count, a blend state, and uniform data (the game's state: below). A generator per
+draw site (below) alone changes none of the counts: the generator's busiest sites are each drawn from by all six actor
 executors (`BaseProcExecutor0..5`) or the module workers, in the order they take the actors. The earlier audit (before the canonical order and the
 programs' interfaces), kokiri at present 986, 970 commands:
 
@@ -211,10 +211,9 @@ programs' interfaces), kokiri at present 986, 970 commands:
 So no normalization of the file makes two runs alike: their game states differ. A comparison of a port by its
 commands needs runs that are deterministic first (the random generator, the load's length, the workers' order).
 
-`debug.rand=trace|site` (`games/oot/patches/rand_sites.c`, test-only) counts the global `sead::Random`'s 346 inlined
-draws by site and thread (`rand: site ...` lines at the dlist window's end: before the anchor, within k presents of it,
-within the n captured), and with `site` gives each site a generator of its own. kokiri: 59 sites run, 4 to 15732 draws
-in the 600 presents after the anchor; the busy ones are the actors' and modules', each reached by six threads.
+A trial gave each of the global `sead::Random`'s 346 inlined draw sites a generator of its own (test-only): kokiri ran
+59 sites, 4 to 15732 draws in the 600 presents after the anchor, the busy ones each reached by six threads; it changed
+none of the counts, so it was not kept.
 
 ## The viewer (renderer/vk_dlview.cpp)
 
