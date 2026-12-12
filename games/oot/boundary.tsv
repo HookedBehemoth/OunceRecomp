@@ -280,7 +280,7 @@ guest_call	heap_malloc	0x814e6c90	x0	x0	0	engine::heap_malloc	void *(unsigned lo
 guest_call	heap_new_in_heap	0x8005eb20	x0	x0,x1,w2	0	engine::heap_new	void *(unsigned long, void *, int)	libs/include/engine/engine_Calls.h:184
 guest_call	heap_operator_delete_array	0x8021f7c0	none	x0	0	sead::DeleteArray	void(void *)	libs/include/sead/sead_Heap.h:90
 guest_call	heap_operator_delete_size	0x8021dea0	none	x0,x1	0	agl::DeleteObject	void(void *, unsigned long)	libs/include/agl/agl_TextureData.h:450
-guest_call	heap_operator_delete_size	0x8021dea0	none	x0,x1	0	engine::heap_delete	void(void *, unsigned long)	libs/include/engine/engine_Calls.h:185
+guest_call	heap_operator_delete_size	0x8021dea0	none	x0,x1	0	engine::heap_delete	void(void *, unsigned long)	libs/include/engine/engine_Calls.h:187
 guest_call	heap_operator_new_array_heap_nothrow	0x83488d20	x0	x0,x1,w2	0	hrhost::guest::NewArray	void *(unsigned long, sead::Heap *, int)	hrhost/game_functions.h:42
 replace	holder_submit	0x834c0540	none	x0,x1,w2,w3	0	agl::GpuJobs::Submit	void(agl::DrawHolder &, bool, bool)	libs/include/agl/agl_ComputeList.h:106
 replace	job_complete	0x801bce70	none	x0,x1	0	engine::Job::Complete	void(engine::JobDoneResult &)	libs/include/engine/engine_Job.h:305
@@ -622,9 +622,9 @@ virtual_default	ssb_flush_for_read	0x834bc090	none	x0,x1	0	agl::ShaderStorageBlo
 name	ssb_flush_for_read	0x834bc090	w0	x0	0	agl::ShaderStorageBlock::HasOwnFlushForRead	bool() const	libs/include/agl/agl_DrawContext.h:481
 replace	ssb_flush_for_read	0x834bc090	none	x0,x1	0	agl::ShaderStorageBlock::RecordFlushForRead	void(agl::DrawHolder &) const	libs/include/agl/agl_DrawContext.h:465
 replace	static_shadow_bias	0x806ae3a0	none	x0,x1	0	gsys::LocalShadowManager::DrawStaticBiasPerShape	void(const gsys::PassShapeDraw &)	libs/include/gsys/gsys_LocalShadow.h:635
-guest_call	std_cxa_atexit	0x80e4d090	w0	x0,x1,x2	0	engine::cxa_atexit	int(const void *, void *, const void *)	libs/include/engine/engine_Calls.h:190
-guest_call	std_cxa_guard_acquire	0x857ec268	w0	x0	0	engine::cxa_guard_acquire	int(unsigned long *)	libs/include/engine/engine_Calls.h:187
-guest_call	std_cxa_guard_release	0x857ec2f0	none	x0	0	engine::cxa_guard_release	void(unsigned long *)	libs/include/engine/engine_Calls.h:188
+guest_call	std_cxa_atexit	0x80e4d090	w0	x0,x1,x2	0	engine::cxa_atexit	int(const void *, void *, const void *)	libs/include/engine/engine_Calls.h:192
+guest_call	std_cxa_guard_acquire	0x857ec268	w0	x0	0	engine::cxa_guard_acquire	int(unsigned long *)	libs/include/engine/engine_Calls.h:189
+guest_call	std_cxa_guard_release	0x857ec2f0	none	x0	0	engine::cxa_guard_release	void(unsigned long *)	libs/include/engine/engine_Calls.h:190
 guest_call	std_cxx_atomic_notify_all	0x85786920	none	x0	0	engine::AtomicNotifyAll	void(const void *)	libs/include/engine/engine_System.h:20
 guest_call	std_libcpp_atomic_monitor	0x85786980	x0	x0	0	engine::AtomicMonitor	unsigned long(const void *)	libs/include/engine/engine_System.h:18
 guest_call	std_libcpp_atomic_wait	0x857869d0	none	x0,x1	0	engine::AtomicWait	void(const void *, unsigned long)	libs/include/engine/engine_System.h:19
