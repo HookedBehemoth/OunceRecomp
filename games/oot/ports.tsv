@@ -705,6 +705,9 @@ address	label	how	symbol	file
 8093d2e0	gfx_buffer_finalize	citation+replace	nn::gfx::Buffer::Finalize	libs/include/nn/gfx/gfx_Buffer.h
 8093f0c0	gpu_pool_heap_finalize	citation+replace	agl::detail::MemoryPoolHeap::Finalize	libs/include/agl/agl_GPUMemBlock.h
 8093f200	agl_occlusion_query_delete	replace	agl::OcclusionQuery::DestructAndDelete	libs/include/agl/agl_OcclusionQuery.h
+8093f2d0	occlusion_query_memory_destruct	citation+replace	agl::GPUMemBlockBase::Destruct	libs/include/agl/agl_GPUMemBlock.h
+8093f380	gpu_mem_block_destruct	citation+replace	agl::GPUMemBlockBase::Destruct	libs/include/agl/agl_GPUMemBlock.h
+8093f430	gpu_mem_block_delete	citation+replace	agl::GameGPUMemBlock::Delete	libs/include/agl/agl_GPUMemBlock.h
 8093f4e0	gpu_mem_block_free	citation+replace	agl::GPUMemBlockBase::Free	libs/include/agl/agl_GPUMemBlock.h
 80941b20	gfx_memory_pool_finalize_b	citation+replace	agl::GPUMemBlockBase::Release	libs/include/agl/agl_GPUMemBlock.h
 80941b40	texheap_mover_destruct	citation	agl::ConstructHeapMover	libs/include/agl/agl_TextureData.h
@@ -1593,3 +1596,4 @@ address	label	how	symbol	file
 83badcb0	resource_listener_find_source	citation+default+replace	engine::res::ResourceListener::FindOwnSource	libs/include/engine/engine_Resource.h
 83bb4540	job_on_run_none	citation+default	engine::PoolJob::OnRunNone	libs/include/engine/engine_Job.h
 83bb8da0	job_member_group_tell	replace	engine::JobMemberGroup::Tell	libs/include/engine/engine_Job.h
+85100720	mem_number_line_allocator_get_total_free_size	citation+replace	nn::mem::NumberLineAllocator::GetTotalFreeSize	libs/include/nn/mem/mem_NumberLineAllocator.h

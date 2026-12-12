@@ -375,17 +375,21 @@ void ResourceHeapMemory::CreatePool() {
     flags |= Flag_PoolMade;
 }
 
-// f_80f6cbb0
-void GPUMemBlockBase::FreeOwnPool() {
-    if ((m_Flags & Flag_OwnsPool) == 0) return;
+void GPUMemBlockBase::DeleteOwnPool() {
     detail::MemoryPool* pPool = m_pMemoryPool;
     if (pPool->IsInitialized()) {
         pPool->Finalize();
+        // (the pool read again from the block)
         pPool = m_pMemoryPool;
-        if (pPool != nullptr) DeleteObject(pPool, sizeof(detail::MemoryPool));
-    } else {
-        DeleteObject(pPool, sizeof(detail::MemoryPool));
+        if (pPool == nullptr) return;
     }
+    DeleteObject(pPool, sizeof(detail::MemoryPool));
+}
+
+// f_80f6cbb0
+void GPUMemBlockBase::FreeOwnPool() {
+    if ((m_Flags & Flag_OwnsPool) == 0) return;
+    DeleteOwnPool();
     m_pMemoryPool = nullptr;
     m_Flags &= static_cast<u8>(~Flag_OwnsPool);
 }
@@ -432,11 +436,19 @@ void GPUMemBlockBase::Release() {
     if (m_pMemory != nullptr || m_pListNext != nullptr || m_pListPrev != nullptr) Free();
 }
 
-// agl_memory_pool_destruct
+// agl_memory_pool_destruct, gpu_mem_block_destruct, occlusion_query_memory_destruct
 void GPUMemBlockBase::Destruct() {
     *reinterpret_cast<const void**>(this) = engine::pGPUMemBlockVirtuals;
     Release();
     FreeOwnPool();
+}
+
+// gpu_mem_block_delete
+void GameGPUMemBlock::Delete() {
+    *reinterpret_cast<const void**>(this) = engine::pGPUMemBlockVirtuals;
+    Release();
+    if ((GetFlags() & Flag_OwnsPool) != 0) DeleteOwnPool();
+    DeleteObject(this, sizeof(GPUMemBlockBase));
 }
 
 // agl_memory_pool_create

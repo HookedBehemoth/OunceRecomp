@@ -11,7 +11,7 @@
 #
 # Prefixes: actor_, agl_, async_, audio_, camera_, config_, cull_, desc_, display_, draw_, dta_, dynres_, event_,
 #   exposure_, font_, frame_, fs_, g3d_, gamedata_, gfx_, gfx_shader_, gfx_texture_, gpu_pool_, heap_, hid_, job_,
-#   layer_, libc_, lyr_hook_, map_, math_, mesh_, model_, module_, movie_, ndsr_, ndve_, net_, occl_, os_, pass_,
+#   layer_, libc_, lyr_hook_, map_, math_, mem_, mesh_, model_, module_, movie_, ndsr_, ndve_, net_, occl_, os_, pass_,
 #   phys_, player_, render_, report_, res_, scene_, sead_, seq_, shader_, shape_, sky_, std_, sys_, sysbind_, system_,
 #   terrain_, texdata_, texheap_, texres_, texview_, thread_, ubo_, ui2d_, ui_, util_, vbuf_, vegetation_, vfx_,
 #   world_, zstd_.
@@ -1190,6 +1190,9 @@
 8093e7c0 tera_unit_textures_init          # games/oot/patches/tex_cpu.c: 1x1 format 0x25 textures by dta_alloc_b, cleared with memset at 0x8093ea3c # ?
 8093ef40 gpu_pool_group_remove_empty     # libs/include/agl/agl_GPUMemBlock.h (agl::detail::MemoryPoolHeapMgr::RemoveEmptyGroup): (mgr, heap) under the mgr's lock +0x08, the heap's group found in the sorted list; with no pool left (+0x38 = 0) it is taken out of the list, its +0x20 bit 1 cleared, destroyed (virtual +0x00) and freed on the heap (heap virtual +0x38): 1; else 0 (the group's lock taken and given back)
 8093f200 agl_occlusion_query_delete       # libs/src/agl/agl_OcclusionQuery.cpp (agl::OcclusionQuery::DestructAndDelete): agl_occlusion_query_destruct with gpu_memory_release inlined, then the object's 0x98 bytes given back
+8093f2d0 occlusion_query_memory_destruct  # libs/include/agl/agl_GPUMemBlock.h (agl::GPUMemBlockBase::Destruct): the occlusion queries' report block class's destructor (slot 0 of its vtable 0x84c22d28, occlusion_query_alloc's), agl_memory_pool_destruct's code: its own vtable's store dropped, agl::GPUMemBlockBase's 0x84c1aa90 stored (the GOT word g_84cb4f88 + 0x10)
+8093f380 gpu_mem_block_destruct           # libs/include/agl/agl_GPUMemBlock.h (agl::GPUMemBlockBase::Destruct): vt_gpu_mem_block's destructor (slot 0), agl_memory_pool_destruct's code: agl::GPUMemBlockBase's vtable 0x84c1aa90 stored (g_84cb4f88 + 0x10), gfx_memory_pool_finalize_b and gpu_mem_block_own_pool_free inlined
+8093f430 gpu_mem_block_delete             # libs/include/agl/agl_GPUMemBlock.h (agl::GameGPUMemBlock::Delete): vt_gpu_mem_block's deleting destructor (slot 1): gpu_mem_block_destruct's work, its own pool deleted without +0x10 and flag 2 cleared, then the object's 0x40 bytes (operator delete)
 8093f4e0 gpu_mem_block_free               # libs/include/agl/agl_GPUMemBlock.h (agl::GPUMemBlockBase::Free): a block's memory given back: with flag 4 only its own pool (gpu_mem_block_own_pool_free); with memory and a heap pool, gpu_pool_group_block_free on the pool's group (heap pool +0x10) and, when that leaves the group empty, gpu_pool_group_remove_empty; without a heap pool, the pool's NVN pool finalized and the memory deleted (size 1) unless flags 1 or 2; then its own pool given back (flag 2), +0x08, +0x10, +0x30, +0x38 cleared and the flags & 0xf2
 8093f630 gpu_pool_group_block_free        # libs/include/agl/agl_GPUMemBlock.h (agl::detail::MemoryPoolHeapGroup::FreeBlock): (group, block) under the group's lock (+0x58 when the heap's lock is enabled) the block's range given back to its heap pool (pool virtual +0x10); when the pool holds no block it is unlinked from the group's lists (+0x3c, +0x54 node offsets; counts +0x38, +0x50), finalized (f_8093f0c0), destroyed (virtual +0x48) and freed on the heap: 1 when the group has no pool left; a pool that keeps blocks and has its +0x08 bit 2 goes back into the free list +0x40
 80941b20 gfx_memory_pool_finalize_b       # libs/include/agl/agl_GPUMemBlock.h (agl::GPUMemBlockBase::Release): a block's memory given back (gpu_mem_block_free) when it has memory (+0x08) or a list link (+0x20, +0x28)
@@ -2889,6 +2892,7 @@
 8504ec40 libc_setjmp                      # tools/re/image.py exports (sdk): setjmp
 8504ed50 libc_longjmp                     # tools/re/image.py exports (sdk): longjmp
 85056160 module_nnmusl_init_dso           # docs/lifter-output.md, "Indirect calls and jumps": __nnmusl_init_dso (sdk export), from each module's DT_INIT: tests whether nnMain's address lies in the module's range (cmp/ccmp/b.hi at 0x850565b4); an At row gives it nnMain's guest address
+85100720 mem_number_line_allocator_get_total_free_size # libs/include/nn/mem/mem_NumberLineAllocator.h (nn::mem::NumberLineAllocator::GetTotalFreeSize, sdk export): under the mutex +0x18 when byte +0x38 is 1, the ranges (end +4 - begin +0) of the state's ([+0]) free lists (0x30 bytes each from +0x920, next +0x18, the head the end) summed in 32 bits, list 0 first, then the chain of next indices at +0x820 to list 0xff
 85100f60 os_lock_busy_mutex               # tools/re/image.py exports (sdk): nn::os::LockBusyMutex
 85101010 os_try_lock_busy_mutex           # tools/re/image.py exports (sdk): nn::os::TryLockBusyMutex
 85101080 os_unlock_busy_mutex             # tools/re/image.py exports (sdk): nn::os::UnlockBusyMutex

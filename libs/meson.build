@@ -123,6 +123,7 @@ nn_sources = files(
     'src/vfx/vfx_LinearAllocator.cpp',
     'src/vfx/vfx_StandardHeap.cpp',
     'src/mem/mem_StandardAllocator.cpp',
+    'src/mem/mem_NumberLineAllocator.cpp',
     'src/vfx/vfx_ModuleFactory.cpp',
     'src/vfx/vfx_ModuleSetup.cpp',
     'src/vfx/vfx_EmitterState.cpp',

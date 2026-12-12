@@ -143,7 +143,7 @@ bool LightProbeStorage::CreateBlocks(sead::Heap* pHeap) {
         agl::detail::AllocHeapMemory(pHeap, sizeof(agl::GPUMemBlockBase), kAlignment));
     pBlock->Construct(engine::pGpuMemBlockVirtuals, pHeap != nullptr ? pHeap : sead::GetCurrentHeap());
     if (!pBlock->Allocate(desc, 1) || pBlock->GetMemoryPool() == nullptr) {
-        pBlock->DeleteOfGame();
+        pBlock->Delete();
         return false;
     }
 

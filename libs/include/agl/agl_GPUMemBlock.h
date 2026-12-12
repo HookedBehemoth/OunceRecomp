@@ -370,8 +370,14 @@ public:
     /// Free when the block has memory or is linked in a heap's list (gfx_memory_pool_finalize_b)
     GUEST_REPLACE(gfx_memory_pool_finalize_b) void Release();
     /// The block's end (agl_memory_pool_destruct, agl::GPUMemBlockBase's destructor): the class's virtuals stored, the
-    /// block released and the pool it owns given back
-    GUEST_REPLACE(agl_memory_pool_destruct) void Destruct();
+    /// block released and the pool it owns given back. The derived classes' destructors are the same code (their own
+    /// table's store dropped): vt_gpu_mem_block's (gpu_mem_block_destruct) and the occlusion queries' report block's
+    /// (occlusion_query_memory_destruct)
+    GUEST_REPLACE(agl_memory_pool_destruct) GUEST_REPLACE(gpu_mem_block_destruct)
+    GUEST_REPLACE(occlusion_query_memory_destruct) void Destruct();
+    /// The pool it owns finalized when made and its object given back, the block's fields left as they are
+    /// (FreeOwnPool's work, which a deleting destructor ends with before the object goes)
+    void DeleteOwnPool();
     /// Memory for copies times the request's size (ubo_object_block_alloc): the pool it owned given back and the block
     /// cleared, then with a size a block of the GPU heap's owner (MemoryPoolHeapMgr::AllocBlock) on the request's heap or
     /// the thread's, the request's kind taken when it got one. Whether it got memory (true for size 0). (The copies a whole
@@ -422,10 +428,12 @@ static_assert(NN_OFFSETOF(ResourceHeapMemory, gfxPool) == 0x10);
 static_assert(NN_OFFSETOF(ResourceHeapMemory, block) == 0x130);
 static_assert(NN_OFFSETOF(ResourceHeapMemory, flags) == 0x290);
 
-/// A block as the engine makes it in place (Construct with engine::pGpuMemBlockVirtuals): its table is the game's
+/// A block as the engine makes it in place (Construct with engine::pGpuMemBlockVirtuals, vt_gpu_mem_block's table); its
+/// destructor is GPUMemBlockBase::Destruct
 struct GUEST_CLASS(vt_gpu_mem_block) GameGPUMemBlock : GPUMemBlockBase {
-    /// The deleting destructor: its memory given back, a pool of its own too, and the object freed
-    GUEST_VIRTUAL(0x8) void DeleteOfGame();
+    /// The deleting destructor (gpu_mem_block_delete): GPUMemBlockBase's end (its table stored), the pool it owns deleted
+    /// without the block's fields cleared, then the object's 0x40 bytes freed
+    GUEST_REPLACE(gpu_mem_block_delete) void Delete();
 };
 
 /// A request for a block's memory
