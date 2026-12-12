@@ -14,6 +14,7 @@ void hos_log(const char* fmt, ...);   // (runtime/hos.h)
 int hos_mem_ranges(uint64_t (*out)[3], int cap);   // (runtime/hos_mem.c)
 int hos_gpu_mapped_ranges(uint64_t (*out)[2], int cap);   // (runtime/nvn_native.c: the pools mapped from Vulkan)
 extern const uint64_t hos_image_base;   // (gen/hos_image.ll: the image's address in the game)
+extern volatile int hos_code_game;   // (runtime/scenario.c: this frame runs the game's bodies of debug.orig's functions)
 /// an NVN proc (runtime/patch.h): with debug.twin every proc is its counted entry, which asks hos_proc_hook first
 struct HosProc {
     const char* name;
@@ -113,36 +114,80 @@ struct Choice {
     uint32_t samples;
 };
 
+/// a setting's labels: comma-separated, a trailing * a prefix; @<n> after them the samples
+Choice Parse(const char* pText) {
+    Choice c = {};
+    c.samples = 6;
+    std::strncpy(c.text, pText, sizeof c.text - 1);
+    if (char* pAt = std::strchr(c.text, '@')) {
+        *pAt = 0;
+        c.samples = uint32_t(std::strtoul(pAt + 1, nullptr, 10));
+    }
+    for (char* p = c.text; *p && c.count < kPatterns;) {
+        c.pPatterns[c.count++] = p;
+        char* pComma = std::strchr(p, ',');
+        if (!pComma) break;
+        *pComma = 0;
+        p = pComma + 1;
+    }
+    return c;
+}
+
 const Choice& Chosen() {
     static const Choice s_Choice = [] {
-        Choice c = {};
-        c.samples = 6;
-        std::strncpy(c.text, setting_str(SET_DBG_TWIN), sizeof c.text - 1);
-        if (char* pAt = std::strchr(c.text, '@')) {
-            *pAt = 0;
-            c.samples = uint32_t(std::strtoul(pAt + 1, nullptr, 10));
-        }
-        for (char* p = c.text; *p && c.count < kPatterns;) {
-            c.pPatterns[c.count++] = p;
-            char* pComma = std::strchr(p, ',');
-            if (!pComma) break;
-            *pComma = 0;
-            p = pComma + 1;
-        }
+        const Choice c = Parse(setting_str(SET_DBG_TWIN));
         if (c.count) hos_log("twin: sampling %d pattern(s), %u samples a function (docs/twin.md)", c.count, c.samples);
         return c;
     }();
     return s_Choice;
 }
 
-bool Matches(const char* pLabel) {
-    const Choice& c = Chosen();
+/// debug.orig: the functions whose game body runs in the frames of game code
+const Choice& OrigChosen() {
+    static const Choice s_Choice = [] {
+        const Choice c = Parse(setting_str(SET_DBG_ORIG));
+        if (c.count) hos_log("orig: %d pattern(s) run the game's body in the frames of game code (docs/dlist.md)", c.count);
+        return c;
+    }();
+    return s_Choice;
+}
+
+/// a label one of the patterns names and none of those with a leading - (an exception: *,-vfx_* every one but vfx_'s)
+bool MatchesIn(const Choice& c, const char* pLabel) {
+    bool in = false;
     for (int i = 0; i < c.count; i++) {
         const char* p = c.pPatterns[i];
+        const bool out = *p == '-';
+        p += out;
         const size_t n = std::strlen(p);
-        if (n && p[n - 1] == '*' ? std::strncmp(pLabel, p, n - 1) == 0 : std::strcmp(pLabel, p) == 0) return true;
+        if (n && p[n - 1] == '*' ? std::strncmp(pLabel, p, n - 1) == 0 : std::strcmp(pLabel, p) == 0) {
+            if (out) return false;
+            in = true;
+        }
     }
-    return false;
+    return in;
+}
+
+bool Matches(const char* pLabel) { return MatchesIn(Chosen(), pLabel); }
+
+/// The game's body in place of the port, on a stack of its own: the call's context may hold the caller's entry SP, not
+/// its SP now (docs/twin.md, "One sample"), and the body's frames there would overwrite the caller's. The call's x0-x8,
+/// v0-v7 and its stack arguments go in; x0, x1 and v0-v3 come back, as a port's entry leaves them
+void RunGameBody(const TwinSite& site, GuestContext* pContext, void (*pGame)(GuestContext*)) {
+    auto* pBytes = reinterpret_cast<unsigned char*>(pContext);
+    HosGuestArgs args = {};
+    std::memcpy(args.x, pBytes + HOS_CTX_X, sizeof args.x);
+    std::memcpy(args.v, pBytes + HOS_CTX_V, sizeof args.v);
+    args.xs = 0x1ff, args.vs = 0xff;
+    uint64_t sp;
+    std::memcpy(&sp, pBytes + HOS_CTX_X + 31 * 8, sizeof sp);
+    const uint32_t stackSize = (site.stackSize + 15) & ~15u;
+    HosGuestRet ret;
+    hos_guest_call(site.pLabel, reinterpret_cast<uint64_t>(pGame), &args,
+                   stackSize ? reinterpret_cast<const void*>(sp) : nullptr, stackSize, &ret);
+    std::memcpy(pBytes + HOS_CTX_X, &ret.x0, 8);
+    std::memcpy(pBytes + HOS_CTX_X + 8, &ret.x1, 8);
+    std::memcpy(pBytes + HOS_CTX_V, ret.v, sizeof ret.v);
 }
 
 /// the calls sampled: 1, 2, 5, 10, 20, 50, ...
@@ -229,6 +274,17 @@ void Sample(TwinSite& site, uint32_t number, GuestContext* pContext, void (*pGam
 }  // namespace
 
 void Twin(TwinSite& site, GuestContext* pContext, void (*pGame)(GuestContext*), void (*pPort)(GuestContext*)) {
+    if (hos_code_game) {
+        int8_t orig = site.orig.load(std::memory_order_relaxed);
+        if (orig < 0) {
+            orig = MatchesIn(OrigChosen(), site.pLabel) ? 1 : 0;
+            site.orig.store(orig, std::memory_order_relaxed);
+        }
+        if (orig) {
+            RunGameBody(site, pContext, pGame);
+            return;
+        }
+    }
     int8_t chosen = site.chosen.load(std::memory_order_relaxed);
     if (chosen < 0) {
         chosen = Matches(site.pLabel) ? 1 : 0;

@@ -21,6 +21,8 @@
      log <text>
      effects                       from now on, each emitter set name the first time a set of it is made (to find the
                                    names an action makes: "scenario: effect <name> made at present P")
+     code game|ports               (test-only, a twin build) the frames from the next one on run the game's bodies of the
+                                   replaced functions debug.orig names, or libs' ports again (hrhost/twin.cpp)
      anchor                        the shots' anchor (shots_from=scenario: a smoke test's anchor = "scenario"): the
                                    shots count their presents from the next present, and stop_anchor from here; the
                                    first anchor a run reaches counts
@@ -43,6 +45,12 @@
 int hos_hid_button(const char *name, size_t n);   /* (nn_hid.c: a button's bit, -1 for no button of that name) */
 
 /* ---- the player's state, from the game's patches each time Link is updated */
+
+/* code game | ports: whether the frames from the next one on run the game's bodies of debug.orig's functions (a twin
+   build's replace entries, hrhost/twin.cpp) or libs' ports. The game's patches take the asked value at a frame's start
+   (OoT: oot_probes.c, the global step), so a frame never runs both */
+volatile int hos_code_game_asked;
+volatile int hos_code_game;
 
 static volatile int64_t play_present = -1000;   /* (the present of the last update in play) */
 static volatile int64_t anchor_at = -1;          /* (the shots' anchor: its present, -1 not yet) */
@@ -124,7 +132,7 @@ void hos_scenario_answer(int ok, const char *fmt, ...) {
 
 /* ---- the script */
 
-enum { OP_WAIT_UNTIL, OP_WAIT, OP_PRESS, OP_HOLD, OP_RELEASE, OP_STICK, OP_REPEAT, OP_END, OP_MARK, OP_ASSERT, OP_LOG, OP_EFFECTS, OP_ANCHOR, OP_GAME };
+enum { OP_WAIT_UNTIL, OP_WAIT, OP_PRESS, OP_HOLD, OP_RELEASE, OP_STICK, OP_REPEAT, OP_END, OP_MARK, OP_ASSERT, OP_LOG, OP_EFFECTS, OP_ANCHOR, OP_CODE, OP_GAME };
 typedef struct {
     int op, line;
     int64_t n;        /* (presents, a repeat's count, an assert's value) */
@@ -269,6 +277,9 @@ static int parse_line(char *t, int line, Step *s, int *depth, int *open) {
     } else if (!strcmp(word, "anchor")) {
         if (n != 1) goto bad;
         s->op = OP_ANCHOR;
+    } else if (!strcmp(word, "code")) {
+        if (n != 2 || (strcmp(a, "game") && strcmp(a, "ports"))) goto bad;
+        s->op = OP_CODE, s->kind = !strcmp(a, "game");
     } else {
         s->op = OP_GAME;
     }
@@ -405,6 +416,7 @@ static void step(long long now) {
         case OP_ANCHOR:
             if (setting_int(SET_SHOTS_FROM) == 2) anchor_here(now);   /* (shots_from=scenario) */
             break;
+        case OP_CODE: os_atomic_store(&hos_code_game_asked, s->kind); break;
         case OP_GAME: {
             const int g = os_atomic_load(&game_state);
             if (g == 3) {

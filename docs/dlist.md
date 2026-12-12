@@ -215,6 +215,30 @@ A trial gave each of the global `sead::Random`'s 346 inlined draw sites a genera
 59 sites, 4 to 15732 draws in the 600 presents after the anchor, the busy ones each reached by six threads; it changed
 none of the counts, so it was not kept.
 
+## Game code and ports in one run (debug.orig, a twin build)
+
+A frozen world (the scenario's `freeze`, [testing.md](testing.md)) draws the same frame again and again, so frames of
+one run can be compared with the game's code and with libs' ports. In a twin build (`ounce build oot --twin`) every
+replaced function's entry is hrhost::Twin (hrhost/twin.cpp); `debug.orig=<label>[,<label>...]` (a trailing `*` a
+prefix, a leading `-` an exception: `*,-vfx_*`) names those whose game body (hos_orig_<label>) runs instead of the port
+in the frames the scenario's `code game` asks for, until `code ports`. The game's patches take the asked code at a
+frame's start (OoT: oot_probes.c, the global step), so no frame runs both; the log says
+"code: the game's bodies from the frame of present P". The body runs on a call stack of its own (hos_guest_call).
+
+    wait_until settled 60
+    freeze
+    wait 30
+    anchor
+    wait 24
+    code game
+    wait 24
+    code ports
+
+with `debug.dlist=@0+72`: frames +0..+23 libs' ports, +25..+47 the game's bodies, +49.. ports again; compare
+`ounce dlist diff` across the switch and within one side. Not every function's game body can run with libs' objects:
+vfx_calc_job stops the game (nn::detail::UnexpectedDefaultImpl: libs' vfx keeps its own heaps), so `debug.orig=*` does
+not run; name the labels, or except vfx_.
+
 ## The viewer (renderer/vk_dlview.cpp)
 
 `debug.dlist_view=<present>[+<k>][x<n>]`, or F9 in a window (the frame three presents on), captures one frame as

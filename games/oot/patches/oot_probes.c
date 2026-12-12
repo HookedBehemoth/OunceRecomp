@@ -120,6 +120,17 @@ uint32_t oot_display_refresh(uint64_t config) { return scene_mode(config, 0x100)
 volatile int hos_oot_freeze_asked;
 static int frozen;
 
+/* at the frame's start (its global step): what the scenario asked for, for the whole frame: the freeze, and the code
+   (the game's bodies of debug.orig's functions or libs' ports: runtime/scenario.c code, hrhost/twin.cpp) */
+static void frame_start(void) {
+    extern volatile int hos_code_game_asked, hos_code_game;
+    frozen = hos_oot_freeze_asked;
+    const int code = hos_code_game_asked;
+    if (code != hos_code_game)
+        hos_log("code: %s from the frame of present %lld", code ? "the game's bodies" : "libs' ports", hos_vi_present_number() + 1);
+    hos_code_game = code;
+}
+
 /* the quotient, or base * the frame's seconds while the host gives them; 0 while frozen */
 static float frame_step(float base, float quotient) {
     if (frozen) return 0.0f;
@@ -131,7 +142,7 @@ static float frame_step(float base, float quotient) {
 
 /* after fdiv: the global step */
 PATCH_AT(0x83b6eaf8, word(0x1e201820), after, s0, hos_oot_frame_step, as(s1, base), as(s0, quotient)) {   /* fdiv s0, s1, s0 */
-    frozen = hos_oot_freeze_asked;
+    frame_start();
     return frame_step(base, quotient);
 }
 

@@ -22,9 +22,12 @@ struct TwinSite {
     std::atomic<bool> pending{false};
     /// debug.twin names it: -1 not read yet, 0 no, 1 yes
     std::atomic<int8_t> chosen{-1};
+    /// debug.orig names it (its game body runs in the frames code game asks for): -1 not read yet, 0 no, 1 yes
+    std::atomic<int8_t> orig{-1};
 };
 
-/// the entry of a replaced function in a twin build: the twin on a sampled call, then the port
+/// the entry of a replaced function in a twin build: the twin on a sampled call, then the port; in a frame of game code
+/// (hos_code_game, a scenario's code game) the game's body instead, for a function debug.orig names
 void Twin(TwinSite& site, GuestContext* pContext, void (*pGame)(GuestContext*), void (*pPort)(GuestContext*));
 
 }  // namespace hrhost

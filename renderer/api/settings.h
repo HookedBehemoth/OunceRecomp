@@ -240,6 +240,7 @@ extern "C" {
     B(DBG_SJ, "debug.sj", DEV, 0, "setjmp and longjmp logged")                                                                \
     B(DBG_WHOLE, "debug.whole", DEV, 0, "OoT: whole-frame counters")                                                          \
     S(DBG_SEED, "debug.seed", DEV, "", "OoT: <u32>: a deterministic run for captures (the boot tick, the fluid's and the Vfx3 seeds), creations logged") \
+    S(DBG_ORIG, "debug.orig", DEV, "", "<label>[,<label>...] (a trailing * a prefix; * every one): in a twin build, the replaced functions whose game body runs instead of libs' port in the frames a scenario's code game asks for (docs/dlist.md)") \
     S(DBG_TWIN, "debug.twin", DEV, "", "<label>[,<label>...][@<samples>]: a twin build's twin runs of those replaced functions (a label ending in * a prefix; docs/twin.md)") \
     S(DBG_STATECMP, "debug.statecmp", DEV, "", "<spec>: a statecmp build's dumps of what its wrapped function's calls leave (ounce statecmp writes it; runtime/statecmp.c, docs/twin.md)") \
     S(DBG_STATECMP_OUT, "debug.statecmp_out", DEV, "", "<file>: where debug.statecmp's dumps go")                            \

@@ -208,6 +208,7 @@ fn frame_rate_cap_step() {
         oot[s..s + find(&oot[s..], "\n")].to_string()
     };
     let shared = [line_of("volatile int hos_oot_freeze_asked;"), line_of("static int frozen;"),
+                  "static void frame_start(void) { frozen = hos_oot_freeze_asked; }".to_string(),
                   block_top(&oot, "static float frame_step(").to_string()]
         .join("\n");
     let hooks = shared + "\n" + &["PATCH_AT(0x83b6eaf8, word(0x1e201820), after, s0, hos_oot_frame_step,",
