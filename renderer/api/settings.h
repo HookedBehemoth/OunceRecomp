@@ -63,7 +63,7 @@ extern "C" {
     B(HEADLESS, "headless", DEV, 0, "no window: the frames drawn offscreen")                                                  \
     S(SHOTS, "shots", DEV, "", "a folder: screenshots of the presented frames")                                               \
     I(SHOT_EVERY, "shot_every", DEV, 300, 1, 1000000000, "a screenshot every this many presents")                             \
-    E(SHOTS_FROM, "shots_from", DEV, 0, "start|in_play", "with shots: their presents counted from the first present, or from the first after Link is in play (the game's patches say when: OoT), none taken before it") \
+    E(SHOTS_FROM, "shots_from", DEV, 0, "start|in_play|scenario", "with shots: their presents counted from the first present, from the first after Link is in play (the game's patches say when: OoT), or from the first after the scenario's anchor command; none taken before it") \
     I(FLICKER_FROM, "flicker_from", DEV, 0, 0, 1000000000, "with shots: from this present on, every present's brightness map in the shots folder's flicker.txt") \
     I(FLICKER_PRESENTS, "flicker_presents", DEV, 600, 1, 100000, "how many presents flicker_from maps")                        \
     S(BENCH, "bench", DEV, "", "<frames>,<settled>[,...]: a benchmark (runtime/bench.c)")                                     \
@@ -134,7 +134,7 @@ extern "C" {
     S(PRESENT_TRACE, "present_trace", DEV, "", "a CSV file: each present's times")                                            \
     E(PACING, "pacing", DEV, 0, "on|off|settled", "frames held to the display's rate; off: presented as fast as they come; settled: held only while the scene is not settled (Link not in play, a load, texture, shader, file or resource work)") \
     I(STOP_AT, "stop_at", DEV, 0, 0, 1000000000, "a present: the game stops before the frame after it, logs it, and waits for the run to end it (the last present a test's verdict needs)") \
-    I(STOP_IN_PLAY, "stop_in_play", DEV, 0, 0, 1000000000, "with stop_at: not before this many presents after the shots' anchor (the present after Link is first in play)") \
+    I(STOP_ANCHOR, "stop_anchor", DEV, 0, 0, 1000000000, "with stop_at: not before this many presents after the shots' anchor (shots_from: Link first in play, or the scenario's anchor)") \
     I(STOP_SCENARIO, "stop_scenario", DEV, 0, 0, 1000000000, "with stop_at: not before this many presents after the scenario's end") \
     B(NO_SDL, "no_sdl", DEV, 0, "no SDL controllers")                                                                         \
     /* ---- the NVN layer's diagnostics */                                                                                    \

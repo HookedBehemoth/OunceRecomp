@@ -135,10 +135,11 @@ static void parts_report(const PartRow *a, int na, const PartRow *b, int nb, int
             "threads %.3f ms; recordings %.3f ms; TSC %.4f ns a tick)", logic / f, gdraw / f, hdraw / f, other / f, h_own / f, rec_all / f, tsc_ns);
 }
 
-/* The scene is watched for a benchmark, and for pacing=settled (nn_vi.c): the counters below are kept only then */
+/* The scene is watched for a benchmark, for pacing=settled (nn_vi.c) and for a scenario (its wait_until settled,
+   scenario.c): the counters below are kept only then */
 int hos_scene_watched(void) {
     static int on = -1;
-    if (on < 0) on = hos_bench_on() || setting_int(SET_PACING) == 2;
+    if (on < 0) on = hos_bench_on() || setting_int(SET_PACING) == 2 || *setting_str(SET_INPUT_SCENARIO);
     return on;
 }
 

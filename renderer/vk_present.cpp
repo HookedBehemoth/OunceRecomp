@@ -95,11 +95,11 @@ VkImage shot_image = VK_NULL_HANDLE;
 Mem* shot_image_mem = nullptr;
 bool shot_failed = false;
 int64_t run_count = 0;   // (presents run)
-// shots_from=in_play: the shots count their presents from the first present after the game's patches report Link in
-// play (gpu_shots_in_play, runtime/scenario.c), and none is taken before it, so a test's shot N is the same moment
-// after its scene's load whatever present the load ended at
-std::atomic<bool> in_play_seen{false};
-int64_t shot_origin = 0;   // (the present the shots' numbers count from; -1: waiting for Link in play)
+// shots_from=in_play|scenario: the shots count their presents from the first present after the shots' anchor (Link first
+// in play, or the scenario's anchor command: gpu_shots_anchor, runtime/scenario.c), and none is taken before it, so a
+// test's shot N is the same moment after its anchor whatever present the anchor came at
+std::atomic<bool> anchor_seen{false};
+int64_t shot_origin = 0;   // (the present the shots' numbers count from; -1: waiting for the anchor)
 Frame frames[3];
 uint32_t frame_index = 0;
 
@@ -568,9 +568,10 @@ void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu h
     if (gputime_on()) gputime_read();   // 
     shot_write(f);   // (M4d: the shot this slot took three presents ago)
     const int64_t number = ++run_count;
-    if (shot_origin < 0 && in_play_seen.load(std::memory_order_relaxed)) {
+    if (shot_origin < 0 && anchor_seen.load(std::memory_order_relaxed)) {
         shot_origin = number;
-        logf("direct: shots counted from present %lld, the first after Link is in play (shots_from=in_play)", (long long)number);
+        logf("direct: shots counted from present %lld, the first after the shots' anchor (shots_from=%s)", (long long)number,
+             setting_int(SET_SHOTS_FROM) == 2 ? "scenario" : "in_play");
     }
     const int64_t shot_n = shot_origin < 0 ? 0 : number - shot_origin;   // (the shot's number)
     const bool shot = shot_every && shot_n > 0 && shot_n % shot_every == 0 && (dev.offscreen || swap_src) && shots_ready();
@@ -684,7 +685,7 @@ void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu h
 extern "C" void gpu_shots(const char* dir, int every) {   // (before the renderer starts)
     if (!dir || !*dir || every <= 0) return;
     hsd::shot_dir = dir, hsd::shot_every = every;
-    if (setting_int(SET_SHOTS_FROM) == 1) hsd::shot_origin = -1;
+    if (setting_int(SET_SHOTS_FROM)) hsd::shot_origin = -1;
 }
 
-extern "C" void gpu_shots_in_play(void) { hsd::in_play_seen.store(true, std::memory_order_relaxed); }
+extern "C" void gpu_shots_anchor(void) { hsd::anchor_seen.store(true, std::memory_order_relaxed); }

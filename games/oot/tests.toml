@@ -15,7 +15,8 @@ default = ["kokiri", "kokiri_outdoor"]
 # alone: the test runs with no other game run beside it (`--exclusive` takes the whole PC and `ounce verify` runs it by
 # itself), for a verdict that compares timing (gate_cost needs it); anchor = "in_play": the shots and smoke_skip,
 # smoke_last and smoke_window count presents from the first present after Link is in play (shots_from=in_play), not from
-# the run's first, for a scene that moves from its load's end on
+# the run's first, for a scene that moves from its load's end on; anchor = "scenario": they count from the first present
+# after the scenario's anchor command (shots_from=scenario), for a scenario's last stand after loads of varying length
 
 # Link's house (indoors). Navi flies one of a few paths from the load's end on (about her place by Link's head, or off
 # round the room from about 90 or 840 presents after it), each at the same present after Link is in play in every run
@@ -126,11 +127,13 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 
 # Death Mountain Trail and Goron City (child), warped into in turn three times, then Link standing on the trail. libs'
 # Atk ripple tracker (AtkRippleTracker::Update) read the player's "Atk" collider bodies with the wrong stride: a crash
-# on the trail or a hang in Goron City within the first two warps. Pictures are compared in the last stand
+# on the trail or a hang in Goron City within the first two warps. Pictures are compared in the last stand, counted
+# from the scenario's anchor at its start (after seven loads it began at presents 3510 to 3710)
 [tests.trail_warps]
 seconds = 180
-smoke_skip = 3720
-smoke_last = 4320
+anchor = "scenario"
+smoke_skip = 120
+smoke_last = 840
 smoke_window = 240
 scenario = "trail_warps.txt"
 saves = "{golden}/../sword_slash/user"
@@ -149,12 +152,16 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 # Hyrule Field at noon from the bridge in front of the market, warped into from the save: the water and the far wheat
 # sample the volume fog's volumes through the texture table of the frame's copy; read from the other copy, they changed
 # brightness each present (flicker). Link stands from about present 900 (1050 after a slower load) and the camera
-# settles behind him about 150 presents later. alone: the field's view needs about as much VRAM as the market's
+# settles behind him about 150 presents later; the field then streams in for as long as the PC takes. Shots at the
+# run's own presents from 1200 caught a loaded PC's field still streaming (9 to 11 cells off), so the shots count from
+# the scenario's anchor, once the scene is settled and the clock set to noon again. alone: the field's view needs about
+# as much VRAM as the market's
 [tests.hyrule_field]
 alone = true
 seconds = 80
-smoke_skip = 1200
-smoke_last = 1680
+anchor = "scenario"
+smoke_skip = 120
+smoke_last = 600
 smoke_window = 240
 scenario = "hyrule_field.txt"
 saves = "{golden}/../sword_slash/user"
@@ -184,13 +191,15 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 # Hyrule Field left for Kakariko Village and entered again, warped from the save: the foliage's load runs on each way
 # in, and the field is drawn from what the second load made (the parameter and task blocks, the placement files'
 # blocks). Pictures are compared on hyrule_field's spot on the bridge after the return: Link is in play there about
-# present 1700 and the camera settles about 150 presents after its ZL; the shots start 300 presents later, for slower
-# loads. The scenario ends about present 2640. alone, as hyrule_field
+# present 1700 and the camera settles about 150 presents after its ZL. Shots at the run's own presents from 2160 caught a
+# loaded PC's field still streaming after its three loads (9 to 11 cells off), so they count from the scenario's anchor,
+# once the scene is settled and the clock set to noon again, as hyrule_field's. alone, as hyrule_field
 [tests.hyrule_field_reenter]
 alone = true
 seconds = 140
-smoke_skip = 2160
-smoke_last = 2580
+anchor = "scenario"
+smoke_skip = 120
+smoke_last = 600
 smoke_window = 240
 scenario = "hyrule_field_reenter.txt"
 saves = "{golden}/../sword_slash/user"

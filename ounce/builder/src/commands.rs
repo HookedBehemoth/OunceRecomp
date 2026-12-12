@@ -479,7 +479,7 @@ pub(crate) fn test_need_mb(config: &ounce_core::config::Config, gd: &Path) -> u6
 const STOP_MARGIN: u64 = 30;
 
 /// Where a test's run ends (Test::ends_on_presents; None: on its seconds): soon after the last present its verdict
-/// needs, the latest of its last shot compared (smoke_last; counted from the anchor when it has one, stop_in_play), the
+/// needs, the latest of its last shot compared (smoke_last; counted from the anchor when it has one, stop_anchor), the
 /// flicker check's last present, the scenario's end (stop_scenario) and the golden runs' last counts line
 /// (smoke::golden_presents), so the medians are of the lines the golden runs have
 pub(crate) fn test_stop(t: &games::Test, gd: &Path) -> Option<ounce_core::run::Stop> {
@@ -488,12 +488,12 @@ pub(crate) fn test_stop(t: &games::Test, gd: &Path) -> Option<ounce_core::run::S
     }
     let setting = |k: &str| t.set.iter().find_map(|s| s.strip_prefix(k)?.strip_prefix('=')?.parse::<u64>().ok());
     let flicker = setting("flicker_from").map(|f| f + setting("flicker_presents").unwrap_or(600));
-    let anchored = t.anchor == Some(games::Anchor::InPlay);
+    let anchored = t.anchor.is_some();
     let shots = t.smoke_last.map(u64::from);
     let at = [crate::smoke::golden_presents(gd), flicker, shots.filter(|_| !anchored)].into_iter().flatten().max().unwrap_or(0);
     Some(ounce_core::run::Stop {
         at: at + STOP_MARGIN,
-        in_play: shots.filter(|_| anchored).map_or(0, |s| s + STOP_MARGIN),
+        anchor: shots.filter(|_| anchored).map_or(0, |s| s + STOP_MARGIN),
         scenario: if t.scenario.is_some() { STOP_MARGIN } else { 0 },
     })
 }
@@ -519,8 +519,17 @@ pub(crate) fn test_options(game: &Game, name: &str, t: &games::Test, gd: &Path, 
         }
         settings.push(("input.scenario".into(), f.to_string_lossy().into_owned()));
     }
-    if t.anchor == Some(games::Anchor::InPlay) {
-        settings.push(("shots_from".into(), "in_play".into()));
+    match t.anchor {
+        Some(games::Anchor::InPlay) => settings.push(("shots_from".into(), "in_play".into())),
+        Some(games::Anchor::Scenario) => {
+            // (its scenario's anchor command: without one no shot is taken)
+            let text = t.scenario.as_ref().and_then(|s| std::fs::read_to_string(game.dir.join("scenarios").join(s)).ok()).unwrap_or_default();
+            if !text.lines().any(|l| l.split('#').next().unwrap_or("").trim() == "anchor") {
+                fail(format!("test: {name}: anchor = \"scenario\" wants a scenario with an anchor command"));
+            }
+            settings.push(("shots_from".into(), "scenario".into()));
+        }
+        None => {}
     }
     // (a run that ends on presents: unpaced where the scene is settled; --set pacing=on paces it throughout)
     let stop = test_stop(t, gd);
@@ -575,7 +584,7 @@ pub fn twin(args: &[String]) {
     // (three times the test's length by default: a function's later sampled calls, 500 or 1000, come only then; a test
     // that ends on presents keeps its seconds as the time limit)
     o.seconds = Some(seconds.unwrap_or(t.seconds * 3));
-    o.stop = presents.or(o.stop.map(|s| s.at.max(s.in_play) * 3)).map(|at| ounce_core::run::Stop { at, ..Default::default() });
+    o.stop = presents.or(o.stop.map(|s| s.at.max(s.anchor) * 3)).map(|at| ounce_core::run::Stop { at, ..Default::default() });
     crate::exclusive::wait_memory(test_need_mb(&config, &layout.golden(&config).join(&name)));
     let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
     println!("{}", r.summary);

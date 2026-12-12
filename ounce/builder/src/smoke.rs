@@ -421,13 +421,25 @@ fn groups(p: &Patterns, run: &Path) -> Groups {
     Groups { g, ex, fatal, crash, crash_lines }
 }
 
-/// The run's counts: "draws" (draws a frame: the median of the last four lines before `upto`, golden_presents) and
-/// "vfx <what>" (the last total logged: a power of ten reached; a run that ends sooner than the golden runs may miss
-/// their last, within the power of ten the comparison allows)
+/// The present the run's shots count from (shots_from=in_play|scenario: the renderer's line), None for a run without
+/// an anchor
+fn anchor_present(run: &Path) -> Option<u64> {
+    lines(&run.join("log.txt")).iter().find_map(|l| l.split_once("] direct: shots counted from present ")?.1.split(',').next()?.parse().ok())
+}
+
+/// The run's counts: "draws" (draws a frame: the median of the last four lines before `upto`, golden_presents; in an
+/// anchored run, of those after the shots' anchor, so that a scene still streaming in after a slower load does not
+/// count) and "vfx <what>" (the last total logged: a power of ten reached; a run that ends sooner than the golden runs
+/// may miss their last, within the power of ten the comparison allows)
 fn counts(p: &Patterns, run: &Path, upto: Option<u64>) -> Map<String, Value> {
     let (mut draws, mut vfx) = (Vec::new(), BTreeMap::new());
+    let anchor = anchor_present(run);
+    let counted = |n: Option<u64>| match anchor {
+        Some(a) => n.is_some_and(|n| n >= a),
+        None => upto.is_none_or(|u| n.is_none_or(|n| n < u)),
+    };
     for l in lines(&run.join("log.txt")) {
-        if let Some(c) = p.draws.captures(&l).filter(|_| upto.is_none_or(|u| line_present(&l).is_none_or(|n| n < u))) {
+        if let Some(c) = p.draws.captures(&l).filter(|_| counted(line_present(&l))) {
             draws.push(c[1].parse().unwrap_or(0.0));
         }
         if let Some(c) = p.vfx.captures(&l) {
@@ -782,9 +794,10 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
         if past > 0 {
             notes.push_str(&format!(", {past} after present {} (not compared)", span.last.unwrap_or(0)));
         }
-        // (shots_from=in_play: the renderer's line names the present the shots count from)
-        if let Some(a) = lines(&run.join("log.txt")).iter().find_map(|l| l.split_once("] direct: shots counted from present ")?.1.split(',').next()?.parse::<u64>().ok()) {
-            notes.push_str(&format!(", presents counted from {a} (Link in play)"));
+        // (shots_from=in_play|scenario: the renderer's line names the present the shots count from)
+        if let Some(a) = anchor_present(run) {
+            let scenario = lines(&run.join("log.txt")).iter().any(|l| l.contains("] direct: shots counted from present ") && l.contains("shots_from=scenario"));
+            notes.push_str(&format!(", presents counted from {a} ({})", if scenario { "the scenario's anchor" } else { "Link in play" }));
         }
         out.push(format!(
             "pictures: {} compared against {} golden run(s), worst distance {} (present {}), {} bad{notes}",
@@ -941,11 +954,14 @@ mod tests {
         assert!(ok1 && ok2, "{l1:?} {l2:?}");
         assert!(l1[1].starts_with("pictures: 3 compared") && l1[1].ends_with(", 1 after present 480 (not compared)"), "{l1:?}");
         assert!(l2[1].starts_with("pictures: 3 compared") && l2[1].ends_with("0 bad"), "{l2:?}");
-        // (shots_from=in_play: the line names the present the shots count from)
-        let anchored = "[hos 10.4 p383 Presentation Thread] direct: shots counted from present 383, the first after Link is in play (shots_from=in_play)\n";
+        // (shots_from=in_play|scenario: the line names the present the shots count from)
+        let anchored = "[hos 10.4 p383 Presentation Thread] direct: shots counted from present 383, the first after the shots' anchor (shots_from=in_play)\n";
         std::fs::write(tmp.join("r2/log.txt"), anchored).unwrap();
         let (l4, _) = verdict(&tmp.join("r2"), &gd, span, false, false).unwrap();
         assert!(l4[1].ends_with("0 bad, presents counted from 383 (Link in play)"), "{l4:?}");
+        std::fs::write(tmp.join("r2/log.txt"), anchored.replace("383", "3600").replace("=in_play", "=scenario")).unwrap();
+        let (l5, _) = verdict(&tmp.join("r2"), &gd, span, false, false).unwrap();
+        assert!(l5[1].ends_with("0 bad, presents counted from 3600 (the scenario's anchor)"), "{l5:?}");
         // (without the window, the same present only: the moved scene is bad)
         let (l3, ok3) = verdict(&tmp.join("r1"), &gd, Span { window: 0, ..span }, false, false).unwrap();
         assert!(!ok3 && l3[1].contains("3 bad"), "{l3:?}");
@@ -1048,6 +1064,11 @@ mod tests {
         assert!(!ok && l.iter().any(|x| x.contains("below the golden least")), "{l:?}");
         let (l, ok) = check("layer gone", &[300.0, 450.0, 452.0], &[("particles drawn", 1000001), ("emitter sets drawn", 10000)]);
         assert!(!ok && l.iter().any(|x| x.contains("COUNT draws 450 a frame, below")), "{l:?}");
+        // (an anchored run: only the lines after its anchor, not a scene still streaming in before it)
+        let anchored = |draws: &str| format!("[hos 1 p500 Presentation Thread] direct: shots counted from present 700, the first after the shots' anchor (shots_from=scenario)\n{draws}");
+        let lines = "[hos 1 p600 Presentation Thread] direct: draws a frame: 200 drawn (0.7 ms)\n[hos 1 p1200 Presentation Thread] direct: draws a frame: 300 drawn (0.7 ms)\n[hos 1 p1800 Presentation Thread] direct: draws a frame: 700 drawn (0.7 ms)\n";
+        logged_run(&tmp.join("anchored"), &anchored(lines), stop);
+        assert_eq!(counts(&Patterns::new(), &tmp.join("anchored"), None).get("draws").and_then(Value::as_f64), Some(500.0));
         // (golden runs from before the counts: shown, not compared)
         let old = tmp.join("old");
         std::fs::create_dir_all(&old).unwrap();

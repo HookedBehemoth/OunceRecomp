@@ -139,6 +139,7 @@ ounce run oot --headless --seconds 40 --exclusive --saves ~/.local/share/ounce/o
 | Command | Does |
 |---|---|
 | `wait_until in_play [<n>]` | Waits until Link is in play (no map loading, no event playing), for n presents in a row. It has no time limit: a scenario that never gets there does not end |
+| `wait_until settled [<n>]` | Waits until the scene is settled (Link in play, no load, no texture, shader, file or resource work: what streams in has come), for n presents in a row; no time limit either |
 | `wait <n>` | Waits n presents |
 | `press <button>[+<button>...] [<n>]` | Holds the buttons for n presents (6 by default), then lets go for one |
 | `hold <buttons>`, `release <buttons> \| all` | Holds buttons until they are released |
@@ -148,6 +149,7 @@ ounce run oot --headless --seconds 40 --exclusive --saves ~/.local/share/ounce/o
 | `assert <count>[[<effect>]] <op> <n>` | A count since the start or the last `mark`. The counts are libs' vfx: `sets_created`, `sets_drawn`, `renderer_draws`, `particles`, `stripes`, `computes` (a compute emitter queued for its frame's dispatch: once a frame while its set lives). `[<effect>]` counts only the emitter sets whose name starts with it. `<op>` is one of `> >= < <= == !=` |
 | `log <text>` | Writes the text to the log |
 | `effects` | From now on, logs each emitter set's name the first time one is made, to find what an action makes |
+| `anchor` | The shots' anchor of a test with `anchor = "scenario"` (`shots_from=scenario`): its shots count from the next present. Only the first one counts |
 
 The buttons are `A B X Y L R ZL ZR PLUS MINUS LS RS LEFT UP RIGHT DOWN`. In OoT, Y swings the sword. Any other command
 goes to the game, which takes it while it updates Link (`games/oot/patches/oot_scenario.c`):
@@ -228,9 +230,9 @@ focus so the help line changes, and stands idle; it gates on its frame cost. It 
 `--name options_menu`.
 
 A test with `input.fixed_step` (game time a fixed 1/60 s a frame) and no `gate_cost` ends soon after the last
-present its verdict needs: the latest of its last shot compared (`smoke_last`, from Link in play for an anchored test),
+present its verdict needs: the latest of its last shot compared (`smoke_last`, from the shots' anchor for an anchored test),
 the flicker check's last present, its scenario's end and the golden runs' last counts line (the numbers and the draws'
-median are read from the lines up to it, the lines both have). The game stops there (`stop_at`, `stop_in_play`,
+median are read from the lines up to it, the lines both have). The game stops there (`stop_at`, `stop_anchor`,
 `stop_scenario`, [Switches](switches.md)), and `seconds` is only its time limit: a run that has not reached its last
 present by then fails `stall (presents)`. It presents as fast as the PC allows while the scene is settled and at the
 display's pace otherwise (`pacing=settled`: Link in play, no load, no texture, shader, file or resource work; the log
@@ -252,7 +254,13 @@ in every run, and give the test `input.fixed_step=60` too, so that a present is 
 OoT's `kokiri` does: Navi flies one of a few paths from the load's end, each at the same present after it in every run,
 while the load ends at presents 360 to 425; counted from present 0, a shot caught her at another point of a path than
 any golden shot, and the test failed in about half the full verifies, where it runs beside another test. The anchor
-moves only the shots: the counts are totals and medians of the whole run, and `flicker_from` counts from present 0.
+moves the shots and the draws' median (read from the lines after the anchor, not a scene still streaming in before it); the other counts are totals of the whole run, and `flicker_from` counts from present 0.
+
+A scenario test whose shots show its last stand, after loads whose length varies, takes `anchor = "scenario"`: its
+scenario's `anchor` command marks the shots' anchor (`shots_from=scenario`), and the shots count from the present after
+it as above. Put it where the stand begins, after the last `wait_until in_play` (or the press that turns the camera),
+so that shot N is N presents of game time into the stand whatever present the loads ended at. `ounce test` refuses
+such a test whose scenario has no `anchor`.
 
 The flicker check catches a layer that is missing or wrong for one present at a time, which shots every 120 presents
 miss. A test that sets `flicker_from=<present>` ([Switches](switches.md)) has the renderer write a 16 x 9 brightness

@@ -10,4 +10,10 @@ time 12
 wait 30
 press ZL 10
 log hyrule_field: noon
-wait 800
+# (the camera turns behind Link for about 150 presents; then the field streams in, as long as the PC takes: the shots
+# count from the anchor, once it has come and the clock is at noon again)
+wait 150
+wait_until settled 60
+time 12
+anchor
+wait 660

@@ -93,8 +93,9 @@ pub struct Test {
     #[serde(default)]
     pub saves: Option<String>,
     /// what the presents of the shots and of smoke_skip, smoke_last and smoke_window count from: the run's first present
-    /// (none), or the first after Link is in play (shots_from=in_play), for a scene that moves from its load's end on
-    /// while the load ends at another present each run
+    /// (none), the first after Link is in play (shots_from=in_play), for a scene that moves from its load's end on
+    /// while the load ends at another present each run, or the first after the scenario's `anchor` command
+    /// (shots_from=scenario), for a scenario whose last stand starts at another present each run (its loads)
     #[serde(default)]
     pub anchor: Option<Anchor>,
 }
@@ -117,6 +118,8 @@ impl Test {
 pub enum Anchor {
     /// the first present after the game's patches report Link in play (runtime/scenario.c hos_player_update)
     InPlay,
+    /// the first present after the scenario's `anchor` command (runtime/scenario.c)
+    Scenario,
 }
 
 #[derive(Debug, Default, Deserialize)]

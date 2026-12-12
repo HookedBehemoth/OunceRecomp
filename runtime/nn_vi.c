@@ -119,8 +119,8 @@ HLE(_ZN2nn2vi15GetNativeWindowEPPvPNS0_5LayerE) {
    the wall clock its frames are the same however fast they come; the boot, a load, an event and streaming keep the
    display's pace, so they take the presents they take in a paced run. A benchmark presents unpaced throughout.
    stop_at=<present>: the frame after that present waits for good, once the log says so, until the run ends the game
-   (ounce test: the last present its verdict needs). stop_in_play=<n> holds it until n presents after the shots' anchor
-   (the present after Link is first in play), and stop_scenario=<n> until n after the scenario's end: the presents those
+   (ounce test: the last present its verdict needs). stop_anchor=<n> holds it until n presents after the shots' anchor
+   (shots_from: the present after Link is first in play, or after the scenario's anchor), and stop_scenario=<n> until n after the scenario's end: the presents those
    take vary run to run */
 static volatile int present_interval = 1;
 int hos_display_refresh_mhz(void);   /* (runtime/media/display_sdl.c: the window's display, 0 headless or not known) */
@@ -176,11 +176,11 @@ static volatile int64_t shown_count;
 static volatile int unpaced_frame;   /* (the frame acquired last was not held: it is shown as it comes) */
 void hos_vi_native_acquire(int active) {
     static int pacing = -1;
-    static int64_t stop_at = -1, stop_in_play, stop_scenario;
+    static int64_t stop_at = -1, stop_anchor, stop_scenario;
     if (pacing < 0) pacing = hos_bench_on() ? 1 : (int)setting_int(SET_PACING);   /* (bench: unpaced) */
-    if (stop_at < 0) stop_at = setting_int(SET_STOP_AT), stop_in_play = setting_int(SET_STOP_IN_PLAY), stop_scenario = setting_int(SET_STOP_SCENARIO);
-    const long long present = hos_vi_present_number(), play = hos_player_first_play(), done = hos_scenario_done();
-    if (stop_at && present >= stop_at && (!stop_in_play || (play >= 0 && present >= play + 1 + stop_in_play)) &&
+    if (stop_at < 0) stop_at = setting_int(SET_STOP_AT), stop_anchor = setting_int(SET_STOP_ANCHOR), stop_scenario = setting_int(SET_STOP_SCENARIO);
+    const long long present = hos_vi_present_number(), anchor = hos_shots_anchor(), done = hos_scenario_done();
+    if (stop_at && present >= stop_at && (!stop_anchor || (anchor >= 0 && present >= anchor + 1 + stop_anchor)) &&
         (!stop_scenario || (done >= 0 && present >= done + stop_scenario))) {
         hos_log("stop_at: present %lld reached: the game waits here for the run to end it", present);
         hos_log_flush();

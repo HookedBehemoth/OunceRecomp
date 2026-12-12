@@ -65,11 +65,12 @@ int hos_log_switch(setting_id id);   /* (a debug log: on, or debug.logall) */
 /* scenarios and the player's state (runtime/scenario.c). The game's patches report each update of the player
    (loading: a map loads; event_playing: an event plays): bench's and a scenario's "in play" is an update with neither
    within the last presents. hos_player_play_present: the present of the last update in play (-1000 none);
-   hos_player_first_play: of the first (-1 none yet: the shots' anchor, shots_from=in_play, is the present after it);
+   hos_shots_anchor: the present of the shots' anchor, the first update in play (shots_from=in_play) or the scenario's
+   anchor command (shots_from=scenario), -1 none yet: the shots count from the present after it;
    hos_scenario_done: the present the scenario reached its end at (-1: not yet, or none) */
 void hos_player_update(int loading, int event_playing);
 long long hos_player_play_present(void);
-long long hos_player_first_play(void);
+long long hos_shots_anchor(void);
 long long hos_scenario_done(void);
 /* the counts a scenario's asserts read, added by libs as it makes and draws effects: kind HOS_COUNT_*, effect the
    emitter set's name or NULL */

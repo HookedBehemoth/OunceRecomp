@@ -70,13 +70,13 @@ fn short(commit: &str) -> &str {
 /// (MemAvailable, Shmem) in MB
 use crate::sys::{meminfo, rss_mb};
 
-/// Where a run ends (Options::stop): at present `at`, and not before `in_play` presents after the shots' anchor (the
-/// present after Link is first in play) nor `scenario` after the scenario's end, when those are not 0 (the runtime's
-/// stop_at, stop_in_play, stop_scenario)
+/// Where a run ends (Options::stop): at present `at`, and not before `anchor` presents after the shots' anchor (the
+/// present after Link is first in play, or after the scenario's anchor: shots_from) nor `scenario` after the
+/// scenario's end, when those are not 0 (the runtime's stop_at, stop_anchor, stop_scenario)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Stop {
     pub at: u64,
-    pub in_play: u64,
+    pub anchor: u64,
     pub scenario: u64,
 }
 
@@ -207,7 +207,7 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
     }
     if let Some(s) = o.stop {
         set.push(("stop_at".into(), s.at.to_string()));
-        set.push(("stop_in_play".into(), s.in_play.to_string()));
+        set.push(("stop_anchor".into(), s.anchor.to_string()));
         set.push(("stop_scenario".into(), s.scenario.to_string()));
     }
     if let Some(like) = &o.like {

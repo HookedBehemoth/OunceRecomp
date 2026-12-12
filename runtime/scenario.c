@@ -3,6 +3,9 @@
 
      wait_until in_play [<n>]      until Link is in play (updated, no map loading, no event playing: hos_player_update,
                                    from the game's patches); with n: in play for n presents in a row
+     wait_until settled [<n>]      until the scene is settled (bench.c hos_scene_settled: Link in play, no load, no
+                                   texture, shader, file or resource work: what streams in has come); with n: for n
+                                   presents in a row
      wait <n>                      n presents
      press <button>[+<button>...] [<n>]   held for n presents (default 6), then let go for one
      hold <button>[+...]           held until released
@@ -18,6 +21,9 @@
      log <text>
      effects                       from now on, each emitter set name the first time a set of it is made (to find the
                                    names an action makes: "scenario: effect <name> made at present P")
+     anchor                        the shots' anchor (shots_from=scenario: a smoke test's anchor = "scenario"): the
+                                   shots count their presents from the next present, and stop_anchor from here; the
+                                   first anchor a run reaches counts
      anything else                 a command of the game's patches (OoT: games/oot/patches/oot_scenario.c): passed on, the
                                    game takes it on its own thread and answers; the scenario waits for the answer, at
                                    most 600 presents
@@ -39,22 +45,23 @@ int hos_hid_button(const char *name, size_t n);   /* (nn_hid.c: a button's bit, 
 /* ---- the player's state, from the game's patches each time Link is updated */
 
 static volatile int64_t play_present = -1000;   /* (the present of the last update in play) */
-static volatile int64_t first_play = -1;        /* (of the first) */
+static volatile int64_t anchor_at = -1;          /* (the shots' anchor: its present, -1 not yet) */
+/* the shots' anchor reached at this present: the shots count from the next (shots_from), once */
+static void anchor_here(long long present) {
+    if (os_atomic_cas(&anchor_at, -1, present) == -1) gpu_shots_anchor();
+}
+long long hos_shots_anchor(void) { return os_atomic_load(&anchor_at); }
 void hos_player_update(int loading, int event_playing) {
     const long long present = hos_vi_present_number();
     const int state = loading ? 2 : event_playing ? 1 : 0;
     if (!state) os_atomic_store(&play_present, present);
     else os_atomic_store(&play_present, -1000);
     static volatile int last = -1, said, seen;
-    if (!state && !os_atomic_xchg(&seen, 1)) {
-        os_atomic_store(&first_play, present);
-        gpu_shots_in_play();   /* (shots_from=in_play: the shots count from here) */
-    }
+    if (!state && !os_atomic_xchg(&seen, 1) && setting_int(SET_SHOTS_FROM) == 1) anchor_here(present);   /* (shots_from=in_play) */
     if (os_atomic_xchg(&last, state) != state && os_atomic_inc(&said) <= 100)
         hos_log("player: %s (present %lld)", state == 2 ? "a map loads" : state ? "an event plays" : "in play", present);
 }
 long long hos_player_play_present(void) { return os_atomic_load(&play_present); }
-long long hos_player_first_play(void) { return os_atomic_load(&first_play); }
 static int in_play(long long present) { return present - hos_player_play_present() <= 3; }
 
 /* ---- the counts the asserts read: libs adds what it makes and draws (ounce_Diagnostics.cpp) */
@@ -112,7 +119,7 @@ void hos_scenario_answer(int ok, const char *fmt, ...) {
 
 /* ---- the script */
 
-enum { OP_WAIT_UNTIL, OP_WAIT, OP_PRESS, OP_HOLD, OP_RELEASE, OP_STICK, OP_REPEAT, OP_END, OP_MARK, OP_ASSERT, OP_LOG, OP_EFFECTS, OP_GAME };
+enum { OP_WAIT_UNTIL, OP_WAIT, OP_PRESS, OP_HOLD, OP_RELEASE, OP_STICK, OP_REPEAT, OP_END, OP_MARK, OP_ASSERT, OP_LOG, OP_EFFECTS, OP_ANCHOR, OP_GAME };
 typedef struct {
     int op, line;
     int64_t n;        /* (presents, a repeat's count, an assert's value) */
@@ -187,8 +194,8 @@ static int parse_line(char *t, int line, Step *s, int *depth, int *open) {
     }
     char *end;
     if (!strcmp(word, "wait_until")) {
-        if (strcmp(a, "in_play")) goto bad;
-        s->op = OP_WAIT_UNTIL, s->n = n > 2 ? strtoll(b, &end, 10) : 1;
+        if (strcmp(a, "in_play") && strcmp(a, "settled")) goto bad;
+        s->op = OP_WAIT_UNTIL, s->kind = !strcmp(a, "settled"), s->n = n > 2 ? strtoll(b, &end, 10) : 1;
         if (n > 2 && (*end || s->n < 1)) goto bad;
     } else if (!strcmp(word, "wait")) {
         s->op = OP_WAIT, s->n = strtoll(a, &end, 10);
@@ -254,6 +261,9 @@ static int parse_line(char *t, int line, Step *s, int *depth, int *open) {
     } else if (!strcmp(word, "effects")) {
         if (n != 1) goto bad;
         s->op = OP_EFFECTS;
+    } else if (!strcmp(word, "anchor")) {
+        if (n != 1) goto bad;
+        s->op = OP_ANCHOR;
     } else {
         s->op = OP_GAME;
     }
@@ -322,7 +332,7 @@ static void step(long long now) {
         const long long t = now - step_start;
         switch (s->op) {
         case OP_WAIT_UNTIL:
-            if (!in_play(now)) {
+            if (s->kind ? !hos_scene_settled() : !in_play(now)) {
                 run_from = -1;
                 return;
             }
@@ -387,6 +397,9 @@ static void step(long long now) {
         }
         case OP_LOG: break;
         case OP_EFFECTS: os_atomic_store(&listing, 1); break;
+        case OP_ANCHOR:
+            if (setting_int(SET_SHOTS_FROM) == 2) anchor_here(now);   /* (shots_from=scenario) */
+            break;
         case OP_GAME: {
             const int g = os_atomic_load(&game_state);
             if (g == 3) {
