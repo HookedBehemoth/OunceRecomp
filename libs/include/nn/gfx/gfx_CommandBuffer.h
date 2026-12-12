@@ -322,6 +322,16 @@ public:
                                                              s32 vertexOffset, s32 instanceCount, s32 baseInstance) const;
     /// The channel masks of the 8 targets, 4 bits each (gfx_bind_colour_write_mask)
     GUEST_REPLACE(gfx_bind_colour_write_mask) void BindChannelMasksOfGame(u32 colorMask) const;
+    /// The vertex attributes, then the vertex streams (gfx_bind_vertex_state)
+    GUEST_REPLACE(gfx_bind_vertex_state) void SetVertexStateOfGame(const VertexState* pVertexState) const;
+    /// A vertex buffer of the stream; the stride is not used (gfx_bind_vertex_buffer)
+    GUEST_REPLACE(gfx_bind_vertex_buffer) void SetVertexBufferOfGame(s32 bufferIndex, const GpuAddress& gpuAddress,
+                                                                     usize stride, usize size) const;
+    /// Instances of the indexed vertices, in nn::gfx's order of the arguments (draw_elements_instanced)
+    GUEST_REPLACE(draw_elements_instanced) void DrawIndexedOfGame(PrimitiveTopology topology, IndexFormat indexFormat,
+                                                                  const GpuAddress& indexBufferAddress, s32 indexCount,
+                                                                  s32 baseVertex, s32 instanceCount,
+                                                                  s32 baseInstance) const;
 
     void SetBackend(CommandBufferBackend* pBackend) { m_pBackend = pBackend; }
     CommandBufferBackend* GetBackend() const { return m_pBackend; }

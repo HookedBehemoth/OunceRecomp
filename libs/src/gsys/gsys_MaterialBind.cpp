@@ -83,25 +83,6 @@ struct SharedLocations {
     u32 pass[2] = {};
 };
 
-/// The textures of the material that a program reads
-struct ProgramTextures {
-    struct Entry {
-        u32 location = 0;   // +0x00
-        u8 reserved04[0x0c] = {};
-        u8 index = 0;       // +0x10: the material's sampler
-        u8 reserved11[7] = {};
-    };
-    struct Samplers {
-        u8 reserved00[0x90] = {};
-        const u64* pIds = nullptr;   // +0x90: the low half a sampler's id
-    };
-
-    const Samplers* pSamplers = nullptr;   // +0x000
-    Entry entries[32];                     // +0x008
-    u8 count = 0;                          // +0x308
-};
-static_assert(NN_OFFSETOF(ProgramTextures, count) == 0x308);
-
 /// What a cache of an entry holds: the blocks and textures of one copy, recorded ahead
 namespace CacheFlag {
 constexpr u8 Valid = 1u << 0;
@@ -520,19 +501,18 @@ struct SystemTextures {
 };
 static_assert(NN_OFFSETOF(SystemTextures::Texture, viewId) == 0x98);
 
-void BindMaterialTextures(const SetupShapeItem& item, void* pCmd, const ProgramTextures& textures, bool overridden) {
+void BindMaterialTextures(const SetupShapeItem& item, agl::DrawHolder& holder, const ProgramTextures& textures,
+                          bool overridden) {
     const Material& material = *GetModel(item).GetMaterial(item.materialIndex);
     for (s32 i = 0; i < textures.count; ++i) {
-        const ProgramTextures::Entry& entry = textures.entries[i];
-        const u16 samplerId = static_cast<u16>(textures.pSamplers->pIds[entry.index]);
         if (overridden) {
+            const ProgramTextures::Entry& entry = textures.entries[i];
+            const u16 samplerId = static_cast<u16>(textures.pSamplers->pIds[entry.index]);
             const auto* pSystem = static_cast<const SystemTextures*>(hr_pSystemTextures);
-            agl::BindTextureIds(pCmd, entry.location, pSystem->pTextures[kSystemTexture]->viewId, samplerId);
+            agl::BindTextureIds(holder.pCommands, entry.location, pSystem->pTextures[kSystemTexture]->viewId, samplerId);
             continue;
         }
-        const MaterialTextureEntry* pTexture = material.ppTextures[entry.index];
-        if (pTexture == nullptr || pTexture->pView == nullptr) continue;
-        agl::BindTextureIds(pCmd, entry.location, pTexture->pView->id, samplerId);
+        textures.BindMaterialTexture(holder, material, i);
     }
 }
 
@@ -551,7 +531,7 @@ void BindItemResources(const SetupShapeItem& item, agl::DrawHolder& holder, cons
     if (scene.pTextureB != nullptr && pProgram->pTextures->materialB != agl::LocationWord::kNone) {
         BindSampler(pCmd, pProgram->pTextures->materialB, scene.pTextureB);
     }
-    if (pTextures != nullptr) BindMaterialTextures(item, pCmd, *pTextures, overridden);
+    if (pTextures != nullptr) BindMaterialTextures(item, holder, *pTextures, overridden);
 
     BindMaterialBlock(pCmd, unit, item.materialIndex, locations.material, copy);
     BindBlockSet(GetViewBlocks(unit, 0), pCmd, *pProgram, static_cast<s32>(copy));
@@ -575,7 +555,7 @@ void BindItemResources(const SetupShapeItem& item, agl::DrawHolder& holder, cons
     for (const ShapeLink* pLink = item.pShape->pLinks; pLink != nullptr; pLink = pLink->pNext) {
         const u16 index = reinterpret_cast<const MeshletSource*>(pLink->pTarget)->shapeIndex;
         const nn::g3d::ShapeObj& linked = unit.pShapeEntries[index];
-        DrawShapeLod(*item.pShape, holder.pCommands, 0, 1);
+        DrawShapeLod(*item.pShape, holder, 0, 1);
         BindShapeBlock(pCmd, linked, locations.shape, view, static_cast<s32>(copy));
         BindShapeBlock(pCmd, linked, locations.shapeBefore, view, before);
     }
@@ -593,12 +573,20 @@ void BindViewShapeBlocks(const SetupShapeItem& item, void* pCmd, const DrawProgr
 
 }  // namespace
 
+void ProgramTextures::BindMaterialTexture(agl::DrawHolder& holder, const Material& material, s32 entry) const {
+    const Entry& texture = entries[entry];
+    const MaterialTextureEntry* pTexture = material.ppTextures[texture.index];
+    if (pTexture == nullptr || pTexture->pView == nullptr) return;
+    agl::BindTextureIds(holder.pCommands, texture.location, pTexture->pView->id,
+                        static_cast<u16>(pSamplers->pIds[texture.index]));
+}
+
 void BindItemBlocks(const SetupShapeItem& item, agl::DrawHolder& holder, const void* pProgramObject, u32 view) {
     BindItemResources(item, holder, static_cast<const DrawProgram*>(pProgramObject), nullptr, view, GetCopy(GetModel(item)), false);
 }
 
 void BindItemTextures(const SetupShapeItem& item, agl::DrawHolder& holder, s32 slot) {
-    BindMaterialTextures(item, holder.pCommands, *static_cast<const ProgramTextures*>(item.pShape->slots[slot].pTextures), false);
+    BindMaterialTextures(item, holder, *static_cast<const ProgramTextures*>(item.pShape->slots[slot].pTextures), false);
 }
 
 void BindVertexInput(const ShapeResource& shape, void* pCmd, s32 slot) {

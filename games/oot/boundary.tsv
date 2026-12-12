@@ -38,7 +38,9 @@ replace	agl_rm_primitive_restart	0x834bf480	none	x0,x1,w2	0	agl::RenderManager::
 replace	agl_span_flush	0x80c4e1d0	none	x0,x1	0	agl::GPUMemAddress::FlushCpuCache	void(unsigned long) const	libs/include/agl/agl_GPUMemBlock.h:361
 replace	agl_span_invalidate	0x80c4df00	none	x0,x1	0	agl::GPUMemAddress::InvalidateCpuCache	void(unsigned long) const	libs/include/agl/agl_GPUMemBlock.h:363
 replace	agl_ssb_set_storage	0x80c4d6e0	none	x0,x1,w2	0	agl::ShaderStorageBlock::SetStorage	void(const agl::GPUMemAddress &, unsigned int)	libs/include/agl/agl_DrawContext.h:458
+replace	agl_storage_buffer_bind	0x80af5250	none	x0,w1,x2,x3	0	agl::BindStorageBuffer	void(agl::DrawHolder &, unsigned int, const nn::gfx::Buffer &, unsigned long)	libs/include/agl/agl_BlockBind.h:63
 replace	agl_texture_heap_create	0x80f6c580	none	x0,x1	0	agl::TextureDataMgr::InitializeHeap	void(const agl::TextureDataMgrArg &)	libs/include/agl/agl_TextureData.h:381
+replace	agl_texture_ids_bind	0x80298a70	w0	x0,w1,x2,x3	0	agl::BindTextureIds	bool(agl::DrawHolder &, unsigned int, const int &, const short &)	libs/include/agl/agl_BlockBind.h:66
 replace	agl_vertex_array_buffers_bind	0x809f0a20	none	x0,x1	0	agl::record::BindVertexBuffers	void(const agl::VertexArray &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:138
 replace	agl_vertex_buffer_destruct	0x835517e0	none	x0	0	agl::VertexBuffer::Destruct	void()	libs/include/agl/agl_Draw.h:605
 guest_call	bake_light_lists	0x801b1a30	x0	x0	0	gsys::GetBakeLightLists	void *(void *)	libs/include/gsys/gsys_GameScene.h:27
@@ -108,15 +110,17 @@ replace	display_base_resolution	0x80ea2f30	none	x0,w1	0	gsys::SetBaseResolution	
 replace	display_scale_mode_select	0x806702e0	none	x0,x1	0	gsys::DisplaySettings::Update	void(void *)	libs/include/gsys/gsys_DisplaySettings.h:104
 replace	draw_barrier	0x809ebc00	none	x0,x1,x2	0	agl::record::Barrier	void(const agl::GPUMemAddress &, agl::DrawHolder &, const agl::record::BarrierStages &)	libs/include/agl/agl_DrawRecord.h:159
 replace	draw_deformable_model	0x80435bc0	none	x0,w1,x2	0	tera::Drawable::DrawShape	void(unsigned int, const tera::DrawArgs &)	libs/include/tera/tera_Height.h:504
+replace	draw_elements_instanced	0x8008f840	none	x0,w1,w2,x3,w4,w5,w6,w7	0	nn::gfx::CommandBuffer::DrawIndexedOfGame	void(nn::gfx::PrimitiveTopology, nn::gfx::IndexFormat, const nn::gfx::GpuAddress &, int, int, int, int) const	libs/include/nn/gfx/gfx_CommandBuffer.h:331
 guest_call	draw_holder_finish	0x834bb6b0	none	x0	0	agl::FinishHolder	void(void *)	libs/include/agl/agl_GameLayer.h:14
 guest_call	draw_holder_wait	0x834bb8a0	none	x0	0	agl::WaitForHolder	void(void *)	libs/include/agl/agl_GameLayer.h:13
-replace	draw_material_bind	0x8008fc00	w0	x0,x1	0	gsys::BindMaterial	bool(gsys::JobContext &, const gsys::SetupShapeItem &)	libs/include/gsys/gsys_MaterialBind.h:21
+replace	draw_material_bind	0x8008fc00	w0	x0,x1	0	gsys::BindMaterial	bool(gsys::JobContext &, const gsys::SetupShapeItem &)	libs/include/gsys/gsys_MaterialBind.h:48
 replace	draw_method_dispatch	0x8027c9e0	none	x0,x1,x2,w3,w4,x5,w6	0	gsys::VfxManager::DrawMethodDispatch	void(agl::JobHolder *, const int *, int, unsigned int, nn::vfx::CameraBlock &, bool)	libs/include/gsys/gsys_VfxDraw.h:393
 name	draw_occlusion_gated_b	0x800955a0	w0	x0	0	gsys::ShapeItemOfInstances::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1329
 name	draw_occlusion_helper	0x80078fc0	w0	x0	0	gsys::ShapeItemOfModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1326
 name	draw_owner_shape_item	0x802798a0	w0	x0	0	gsys::ShapeItemOfOwner::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1335
 replace	draw_set_render_targets	0x80265760	none	x0,x1,w2,w3	0	agl::record::SetTargets	void(const agl::RenderBuffer &, agl::DrawHolder &, unsigned int, unsigned int)	libs/include/agl/agl_DrawRecord.h:90
 name	draw_shape	0x8008f8e0	w0	x0	0	gsys::ShapeItemOfCallback::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1332
+replace	draw_shape_lod	0x8359f530	none	x0,x1,w2,w3	0	gsys::DrawShapeLod	void(const gsys::ShapeResource &, agl::DrawHolder &, int, int)	libs/include/gsys/gsys_RenderJob.h:75
 replace	draw_state_blend	0x802a2fc0	none	x0,x1	0	agl::record::Apply	void(const agl::DrawState &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:19
 replace	draw_state_depth	0x805c0d50	none	x0,x1	0	agl::record::ApplyDepth	void(const agl::DrawState &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:23
 replace	draw_state_init	0x802a2bf0	none	x0	0	agl::record::Initialize	void(agl::DrawState &)	libs/include/agl/agl_DrawRecord.h:18
@@ -209,6 +213,8 @@ replace	gfx_bind_depth_state	0x80105ec0	none	x0,x1	0	nn::gfx::CommandBuffer::Set
 replace	gfx_bind_polygon_state	0x812bd8e0	none	x0,x1	0	nn::gfx::CommandBuffer::SetRasterizerStateOfGame	void(const nn::gfx::RasterizerState *) const	libs/include/nn/gfx/gfx_CommandBuffer.h:294
 replace	gfx_bind_program	0x812bd9d0	none	x0,x1,w2	0	nn::gfx::CommandBuffer::SetShaderOfGame	void(const nn::gfx::Shader *, unsigned int) const	libs/include/nn/gfx/gfx_CommandBuffer.h:296
 replace	gfx_bind_storage	0x812be080	none	x0,w1,w2,x3,x4	0	nn::gfx::CommandBuffer::SetUnorderedAccessBufferOfGame	void(int, nn::gfx::ShaderStage, const nn::gfx::GpuAddress &, unsigned long) const	libs/include/nn/gfx/gfx_CommandBuffer.h:312
+replace	gfx_bind_vertex_buffer	0x802a0330	none	x0,w1,x2,x3,x4	0	nn::gfx::CommandBuffer::SetVertexBufferOfGame	void(int, const nn::gfx::GpuAddress &, unsigned long, unsigned long) const	libs/include/nn/gfx/gfx_CommandBuffer.h:328
+replace	gfx_bind_vertex_state	0x802a0390	none	x0,x1	0	nn::gfx::CommandBuffer::SetVertexStateOfGame	void(const nn::gfx::VertexState *) const	libs/include/nn/gfx/gfx_CommandBuffer.h:326
 replace	gfx_blend_state_init	0x80881780	none	x0,x1,x2	0	nn::gfx::InitializeState	void(nn::gfx::BlendState *, const nn::gfx::Device *, const nn::gfx::BlendStateInfo &)	libs/include/nn/gfx/gfx_State.h:22
 replace	gfx_buffer_alignment_get	0x812bd260	w0	x0,w1	0	nn::gfx::GetBufferAlignment	unsigned int(const nn::gfx::Device *, unsigned int)	libs/include/nn/gfx/gfx_Buffer.h:26
 replace	gfx_buffer_finalize	0x8093d2e0	none	x0	0	nn::gfx::Buffer::Finalize	void()	libs/include/nn/gfx/gfx_Buffer.h:59
@@ -561,6 +567,7 @@ guest_call	shadow_reduced_allocate	0x8351dda0	none	x0,x1,x2,w3	0	agl::AllocateRe
 guest_call	shadow_reduced_release	0x8351dd30	none	x0	0	agl::ReleaseReducedShadow	void(void *)	libs/include/agl/agl_GameLayer.h:30
 guest_call	shadow_target_debug_draw	0x835698a0	none	x0,x1,w2,x3,x4,x5	0	gsys::DrawShadowTargetDebug	void(void *, agl::DrawHolder &, unsigned int, const void *, const void *, const void *)	libs/include/gsys/gsys_GameLayer3D.h:44
 replace	shape_item_view_blocks_write	0x8356dec0	none	x0,w1,x2	0	gsys::ViewBlockShapeItem::WriteViewBlocks	void(int, const gsys::ViewBlockContext &)	libs/include/gsys/gsys_ViewBlockShapeItem.h:69
+replace	shape_model_texture_bind	0x80602520	none	x0,x1,x2,w3	0	gsys::ProgramTextures::BindMaterialTexture	void(agl::DrawHolder &, const gsys::Material &, int) const	libs/include/gsys/gsys_MaterialBind.h:33
 guest_call	shape_query_context_end	0x803bd8d0	none	x0	0	gsys::EndShapeQueryContext	void(void *)	libs/include/gsys/gsys_VfxEmissionSettings.h:61
 guest_call	shape_query_context_init	0x803bd550	none	x0,s0	0	gsys::InitShapeQueryContext	void(void *, float)	libs/include/gsys/gsys_VfxEmissionSettings.h:60
 replace	sky_atmosphere_block_write	0x8049a0c0	none	x0,w1,s0,s1,s2	0	gsys::WriteSkyAtmosphereBlock	void(gsys::RmSkyGround &, unsigned int, float, float, float)	libs/include/gsys/gsys_SkyAtmosphere.h:74

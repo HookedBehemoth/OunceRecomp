@@ -56,6 +56,7 @@ address	label	how	symbol	file
 8007de00	job_gpu_sync	replace	agl::GpuJobs::EndList	libs/include/agl/agl_ComputeList.h
 8007f340	vfx_calc_job	citation+replace	nn::vfx::System::CalcEmitterSet	libs/include/nn/vfx/vfx_System.h
 80083580	job_scheduler_sibling	replace	gsys::LayerJob::Run	libs/include/gsys/gsys_FrameRecording.h
+8008f840	draw_elements_instanced	citation+replace	nn::gfx::CommandBuffer::DrawIndexedOfGame	libs/include/nn/gfx/gfx_CommandBuffer.h
 8008fc00	draw_material_bind	replace	gsys::BindMaterial	libs/include/gsys/gsys_MaterialBind.h
 80099050	depth_grid_frame_begin	citation	agl::DepthBufferEx::BeginFrame	libs/include/agl/agl_OcclusionDepth.h
 8009bb80	cull_cpu_shapes	citation	gsys::CullModel	libs/include/gsys/gsys_ShapeCull.h
@@ -242,10 +243,13 @@ address	label	how	symbol	file
 80295f30	view_frustum_cluster_dispatch	citation	agl::DispatchViewFrustumCluster	libs/include/agl/agl_ViewFrustumCluster.h
 80296c30	ubo_object_bind	citation+replace	agl::record::BindBlock	libs/include/agl/agl_DrawRecord.h
 80297a60	volume_fog_882_bind	citation	gsys::VolumeDraw::BindInputs	libs/src/gsys/gsys_VolumeFogDraw.cpp
+80298a70	agl_texture_ids_bind	replace	agl::BindTextureIds	libs/include/agl/agl_BlockBind.h
 80299510	pass_closest_surface	citation	gsys::WaterVolumeObject::Draw	libs/include/gsys/gsys_Water.h
 8029f590	ubo_object_bind_uniform	citation	agl::record::BindBlock	libs/include/agl/agl_DrawRecord.h
 8029f590	ubo_object_bind_uniform	citation+replace	agl::record::BindBlockAt	libs/include/agl/agl_DrawRecord.h
 8029ffa0	water_volume_draw_shape	citation	gsys::DrawModelVolume	libs/src/gsys/gsys_WaterVolumeDraw.cpp
+802a0330	gfx_bind_vertex_buffer	citation+replace	nn::gfx::CommandBuffer::SetVertexBufferOfGame	libs/include/nn/gfx/gfx_CommandBuffer.h
+802a0390	gfx_bind_vertex_state	citation+replace	nn::gfx::CommandBuffer::SetVertexStateOfGame	libs/include/nn/gfx/gfx_CommandBuffer.h
 802a0590	pass_ssao_chain	citation	gsys::Ssao::Dispatch	libs/include/gsys/gsys_Ssao.h
 802a1760	shader_program_bind	citation	agl::ShaderProgram::Activate	libs/include/agl/agl_Draw.h
 802a1760	shader_program_bind	citation+replace	agl::record::BindProgram	libs/include/agl/agl_DrawRecord.h
@@ -486,6 +490,7 @@ address	label	how	symbol	file
 805eb620	vfx_emission_settings_particle_init	citation	gsys::EmissionSettingsModule::OnParticleInit	libs/src/gsys/gsys_VfxEmissionSettings.cpp
 805ec900	-	citation	nn::vfx::Emitter::GetDirectionAttribute	libs/include/nn/vfx/vfx_System.h
 805efbc0	vfx_emission_ray_cast	citation	gsys::CastEmissionRay	libs/include/gsys/gsys_VfxEmissionSettings.h
+80602520	shape_model_texture_bind	replace	gsys::ProgramTextures::BindMaterialTexture	libs/include/gsys/gsys_MaterialBind.h
 80652a80	depth_grid_result_read	citation+replace	agl::DepthBufferEx::ReadDepthWork	libs/include/agl/agl_OcclusionDepth.h
 80653a60	noise_render_common	citation	gsys::NoiseTexture::DrawSlices	libs/include/gsys/gsys_NoiseTexture.h
 80654cc0	shader_program_resolve_dirty	citation+replace	agl::record::ResolveProgram	libs/include/agl/agl_DrawRecord.h
@@ -753,6 +758,7 @@ address	label	how	symbol	file
 80a6a7c0	res_bind_node_release	citation	gsys::FoliageResBindNode::Release	libs/include/gsys/gsys_FoliageRes.h
 80ad5850	env_blocks_view_bind	citation	gsys::RunSceneViewJob	libs/include/gsys/gsys_SceneJobs.h
 80af4440	-	citation	gsys::RadialBlurRenderer::OnCalc	libs/src/gsys/gsys_VfxMeshRenderer.cpp
+80af5250	agl_storage_buffer_bind	replace	agl::BindStorageBuffer	libs/include/agl/agl_BlockBind.h
 80b021e0	gfx_volume_flags_read	citation	gsys::GraphicsVolume::ReadParams	libs/include/gsys/gsys_VolumeFlags.h
 80b24b10	job_queue_cancel	citation	engine::res::CancelJob	libs/include/engine/engine_Resource.h
 80b59e60	-	citation	gsys::ProbeScene::Finalize	libs/include/gsys/gsys_BakeStream.h
@@ -1449,6 +1455,7 @@ address	label	how	symbol	file
 83572bb0	debug_object_draw_b	citation	gsys::ViewWorkEndD8::DrawColor	libs/include/gsys/gsys_RenderPipeline.h
 83572be0	pass_shadow_copy	citation	gsys::ViewWorkEndD8::DrawColor	libs/include/gsys/gsys_RenderPipeline.h
 8357aa80	pass_motion_blur	citation	gsys::MotionBlur::Draw	libs/include/gsys/gsys_MotionBlur.h
+8359f530	draw_shape_lod	replace	gsys::DrawShapeLod	libs/include/gsys/gsys_RenderJob.h
 835b3870	pass_gbuffer_begin	citation	gsys::BeginGBuffer	libs/include/gsys/gsys_GBufferDraw.h
 835b4890	gbuffer_bind	citation	gsys::BindGBuffer	libs/include/gsys/gsys_GBufferDraw.h
 835b48f0	-	citation	gsys::WaitForSet	libs/src/gsys/gsys_GBufferMerge.cpp

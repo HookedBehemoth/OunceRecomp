@@ -1,5 +1,6 @@
 #include "agl/agl_BlockBind.h"
 
+#include "agl/agl_DrawHolder.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -11,11 +12,6 @@ namespace {
 
 constexpr s32 kNoTexture = -1;
 constexpr u16 kNoSampler = 0xffff;
-
-struct GraphicsDevice {
-    u8 reserved000[0x170] = {};
-    void* pNvnDevice = nullptr;   // +0x170
-};
 
 /// (the word the engine sets before it binds a uniform buffer, see gsys_RenderJob.cpp)
 void* Marked(void* pNvnCommands) {
@@ -69,15 +65,29 @@ void BindStorageRange(void* pNvnCommands, u32 location, u64 address, u64 size) {
     });
 }
 
-void BindTextureIds(void* pNvnCommands, u32 location, s32 textureId, u16 samplerId) {
-    if (textureId == kNoTexture || samplerId == kNoSampler) return;
-    const auto* pGfxDevice = static_cast<void*>(hr_pGraphicsDevice);
-    const auto* pDevice = static_cast<const GraphicsDevice*>(pGfxDevice);
-    const u64 handle = nn::gfx::GetTextureHandle(&pDevice->pNvnDevice, textureId, samplerId);
+bool BindTextureIds(void* pNvnCommands, u32 location, s32 textureId, u16 samplerId) {
+    if (textureId == kNoTexture || samplerId == kNoSampler) return false;
+    const u64 handle = nn::gfx::GetTextureHandle(&GetGraphicsDevice().pNvnDevice, textureId, samplerId);
     nn::gfx::CommandBuffer cmd(pNvnCommands);
     ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
         cmd.GetBackend()->BindTexture(pNvnCommands, static_cast<u32>(stage), slot, handle);
     });
+    return true;
+}
+
+void BindStorageBuffer(DrawHolder& holder, u32 location, const nn::gfx::Buffer& buffer, u64 size) {
+    if (size == 0) return;
+    const u64 address = buffer.GetGpuAddress();
+    // (the game binds the size's low word)
+    const u32 boundSize = static_cast<u32>(size);
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
+        cmd.SetUnorderedAccessBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), boundSize);
+    });
+}
+
+bool BindTextureIds(DrawHolder& holder, u32 location, const s32& textureId, const s16& samplerId) {
+    return BindTextureIds(holder.pCommands, location, textureId, static_cast<u16>(samplerId));
 }
 
 }  // namespace agl

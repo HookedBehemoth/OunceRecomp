@@ -602,4 +602,20 @@ void CommandBuffer::BindChannelMasksOfGame(u32 colorMask) const {
     Wrap(*this).BindChannelMasks(colorMask);
 }
 
+void CommandBuffer::SetVertexStateOfGame(const VertexState* pVertexState) const {
+    Wrap(*this).SetVertexState(pVertexState);
+}
+
+void CommandBuffer::SetVertexBufferOfGame(s32 bufferIndex, const GpuAddress& gpuAddress, usize stride,
+                                          usize size) const {
+    Wrap(*this).SetVertexBuffer(bufferIndex, gpuAddress, stride, size);
+}
+
+void CommandBuffer::DrawIndexedOfGame(PrimitiveTopology topology, IndexFormat indexFormat,
+                                      const GpuAddress& indexBufferAddress, s32 indexCount, s32 baseVertex,
+                                      s32 instanceCount, s32 baseInstance) const {
+    Wrap(*this).DrawIndexed(topology, indexFormat, indexBufferAddress, indexCount, instanceCount, baseVertex,
+                            baseInstance);
+}
+
 }  // namespace nn::gfx

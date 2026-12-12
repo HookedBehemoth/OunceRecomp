@@ -39,7 +39,7 @@ hook	hrhost	1
 hook	tera	1
 hr_host_entry	hr_host	17
 hr_host_import	hr_host	21
-hr_p_use	agl	60
+hr_p_use	agl	59
 hr_p_use	gsys	151
 hr_p_use	hrhost	1
 hr_p_use	tera	5
@@ -53,11 +53,11 @@ is_engine_object	gsys	4
 patch_at	patches	199
 patch_at_site	patches	34
 patch_func	patches	26
-replace	agl	195
+replace	agl	197
 replace	engine	105
 replace	game	5
-replace	gfx	30
-replace	gsys	130
+replace	gfx	33
+replace	gsys	132
 replace	hrhost	4
 replace	sead	9
 replace	tera	8

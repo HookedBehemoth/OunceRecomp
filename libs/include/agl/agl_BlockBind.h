@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_DrawContext.h"
+#include "nn/gfx/gfx_Buffer.h"
 
 // Blocks, buffers and textures bound at a location word's stages, by the NVN entry points: for the game's objects
 namespace agl {
@@ -54,7 +55,15 @@ inline bool BindBlock(void* pNvnCommands, const UniformBlock& block, u32 locatio
 }
 void BindUniformRange(void* pNvnCommands, u32 location, u64 address, u64 size);
 void BindStorageRange(void* pNvnCommands, u32 location, u64 address, u64 size);
-/// By the ids of the texture and the sampler; nothing when either is none
-void BindTextureIds(void* pNvnCommands, u32 location, s32 textureId, u16 samplerId);
+/// By the ids of the texture and the sampler; nothing when either is none (false)
+bool BindTextureIds(void* pNvnCommands, u32 location, s32 textureId, u16 samplerId);
+struct DrawHolder;
+/// The game's: the buffer from its start, the size's low word, bound as a storage buffer at the location's stages of
+/// the holder; nothing for size 0
+GUEST_REPLACE(agl_storage_buffer_bind) void BindStorageBuffer(DrawHolder& holder, u32 location,
+                                                              const nn::gfx::Buffer& buffer, u64 size);
+/// The game's: a texture sampler's ids (its +0x68 and +0xf2) bound at the location's stages of the holder
+GUEST_REPLACE(agl_texture_ids_bind) bool BindTextureIds(DrawHolder& holder, u32 location, const s32& textureId,
+                                                        const s16& samplerId);
 
 }  // namespace agl

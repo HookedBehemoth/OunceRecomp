@@ -518,7 +518,7 @@ s32 DrawWholeShape(const SetupShapeItem& item, const ShapeResource& shape, const
         (ctx.flags & ContextBits::PrecompiledLists) != 0) {
         nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(1, &commands.handle);
     } else {
-        DrawShapeLod(shape, pCmd, static_cast<s32>(lod), instances);
+        DrawShapeLod(shape, *ctx.job, static_cast<s32>(lod), instances);
     }
     return commands.triangleCount;
 }
@@ -817,15 +817,15 @@ void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 dra
     ctx.triangleCount += triangles;
 }
 
-void DrawShapeLod(const ShapeResource& shape, void* pNvnCommands, s32 lod, s32 instances) {
+void DrawShapeLod(const ShapeResource& shape, agl::DrawHolder& job, s32 lod, s32 instances) {
     if (shape.meshKind == kMeshKindIndexed) {
         const LodMesh& mesh = reinterpret_cast<const nn::g3d::ResShape*>(shape.pFile)->pMeshArray[lod];
-        nn::gfx::CommandBuffer cmd = MakeDrawCommandBuffer(pNvnCommands);
+        nn::gfx::CommandBuffer cmd = MakeDrawCommandBuffer(job.pCommands);
         DrawMeshSubmeshRange(mesh, &cmd, 0, mesh.submeshCount, instances, 0, GetIndexAddress(mesh));
     } else if (shape.meshKind == kMeshKindTaskGroups) {
-        nn::gfx::CommandBuffer(pNvnCommands).DrawMeshTasks(0, (shape.meshTaskCount + 0x1fu) >> 5);
+        nn::gfx::CommandBuffer(job.pCommands).DrawMeshTasks(0, (shape.meshTaskCount + 0x1fu) >> 5);
     } else if (shape.meshKind == kMeshKindTasks) {
-        nn::gfx::CommandBuffer(pNvnCommands).DrawMeshTasks(0, shape.meshTaskCount);
+        nn::gfx::CommandBuffer(job.pCommands).DrawMeshTasks(0, shape.meshTaskCount);
     }
 }
 
@@ -1160,7 +1160,7 @@ private:
         if (m_Drawing.lodList) {
             nn::gfx::CommandBuffer(Marked(m_pCmd)).CallCommands(1, &commands.handle);
         } else {
-            DrawShapeLod(shape, m_pCmd, entry.lod, 1);
+            DrawShapeLod(shape, *m_Ctx.job, entry.lod, 1);
         }
         if (pCounted != nullptr) {
             if (m_Drawing.counted) ReportSamples(m_Ctx, *pCounted, slot);

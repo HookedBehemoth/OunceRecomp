@@ -15,6 +15,33 @@ constexpr u8 Translucent = 2;
 constexpr u8 Custom = 5;
 }  // namespace MaterialStateMode
 
+/// The textures of the material that a program reads
+struct ProgramTextures {
+    struct Entry {
+        u32 location = 0;   // +0x00
+        u8 reserved04[0x0c] = {};
+        u8 index = 0;       // +0x10: the material's sampler
+        u8 reserved11[7] = {};
+    };
+    struct Samplers {
+        u8 reserved00[0x90] = {};
+        const u64* pIds = nullptr;   // +0x90: the low half a sampler's id
+    };
+
+    /// An entry's texture of the material at its location: nothing when the material has no texture or view there,
+    /// or the view's id or the sampler's is none
+    GUEST_REPLACE(shape_model_texture_bind) void BindMaterialTexture(agl::DrawHolder& holder, const Material& material,
+                                                                     s32 entry) const;
+
+    const Samplers* pSamplers = nullptr;   // +0x000
+    Entry entries[32];                     // +0x008
+    u8 count = 0;                          // +0x308
+};
+static_assert(sizeof(ProgramTextures::Entry) == 0x18);
+static_assert(NN_OFFSETOF(ProgramTextures::Entry, index) == 0x10);
+static_assert(NN_OFFSETOF(ProgramTextures, entries) == 0x008);
+static_assert(NN_OFFSETOF(ProgramTextures, count) == 0x308);
+
 /// The shape's program slot in the context's pass
 s32 GetProgramSlot(const JobContext& ctx, const SetupShapeItem& item);
 /// The item's material for the context's pass; false: the shape has no program there

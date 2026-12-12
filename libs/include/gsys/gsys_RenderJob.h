@@ -70,9 +70,9 @@ void DrawDelegateItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 
 void DrawOwnerItem(const SetupShapeItem& item, JobContext& ctx);
 void DrawInstancedItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
 
-/// A whole LOD of a shape
-void DrawShapeLod(const ShapeResource& shape, void* pNvnCommands, s32 lod, s32 instances);
-
+/// A whole LOD of a shape into the job's command buffer: the LOD mesh's submeshes in one draw of the instances, or
+/// the shape's mesh tasks (in groups of 32 or one each); nothing for another kind
+GUEST_REPLACE(draw_shape_lod) void DrawShapeLod(const ShapeResource& shape, agl::DrawHolder& job, s32 lod, s32 instances);
 /// The context's blend, colour, depth, stencil and polygon state
 void WriteDrawState(const JobContext& ctx);
 /// The polygon state of a group's bits (true: it changed)
