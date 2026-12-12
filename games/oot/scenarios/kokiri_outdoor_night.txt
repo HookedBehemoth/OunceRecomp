@@ -1,0 +1,6 @@
+# The bridge in Kokiri Forest at night: kokiri_outdoor's start, the clock set to 22:00 once Link is in play. The view
+# and environment blocks then hold the night's values (the sky, the lights, the fog), the grass and ivy drawn in the dark
+wait_until in_play 60
+time 22
+log kokiri_outdoor_night: 22:00
+wait 1700

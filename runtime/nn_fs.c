@@ -266,6 +266,9 @@ HLE(_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci) {
     if (want_write && !writable) { RET(R_PATH_NOT_FOUND); return; }
     {   /* fs.overlay=<folder> (a test): a file of the game's data found there is read in place of the game's own */
         const char *ov = setting_str(SET_FS_OVERLAY);
+        static volatile int looked;   /* (a folder that is not there: the run stops, not a run on the game's own files) */
+        if (*ov && !os_atomic_xchg(&looked, 1) && !(os_path_kind(ov) & OS_PATH_DIR))
+            hos_fatal(NULL, "fs: fs.overlay=%s is not a folder", ov);
         const char *rel = !want_write && *ov ? strstr(g, ":/") : NULL;
         if (rel) {
             char alt[HOS_FS_PATH];

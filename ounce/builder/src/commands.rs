@@ -500,11 +500,18 @@ pub(crate) fn test_stop(t: &games::Test, gd: &Path) -> Option<ounce_core::run::S
 
 /// A smoke test's run: headless, its length, its settings (`{golden}` its golden folder `gd`), its scenario and saves,
 /// then `set`
+/// A test's setting or path with `{golden}` its golden folder `gd`. `{golden}/..` is the folder of every test's goldens,
+/// written without `gd`, which a new test does not have until its first golden run: a path through it is not found (a
+/// night variant whose overlay was `{golden}/../kokiri_outdoor/overlay` ran without its overlay, on the title screen)
+pub(crate) fn golden_path(s: &str, gd: &Path) -> String {
+    let root = gd.parent().unwrap_or(gd).to_string_lossy();
+    s.replace("{golden}/..", &root).replace("{golden}", &gd.to_string_lossy())
+}
+
 pub(crate) fn test_options(game: &Game, name: &str, t: &games::Test, gd: &Path, set: &[(String, String)], run_name: String, core: bool) -> ounce_core::run::Options {
-    let gds = gd.to_string_lossy();
     // (every test takes the GPU's timestamps, for the verdict's gpu_ms)
     let mut settings: Vec<(String, String)> = vec![("debug.gputime".into(), "1".into())];
-    settings.extend(t.set.iter().map(|s| switch(&s.replace("{golden}", &gds))));
+    settings.extend(t.set.iter().map(|s| switch(&golden_path(s, gd))));
     if let Some(s) = &t.scenario {
         let f = game.dir.join("scenarios").join(s);
         if !f.is_file() {
@@ -529,7 +536,7 @@ pub(crate) fn test_options(game: &Game, name: &str, t: &games::Test, gd: &Path, 
         shot_every: Some(120),
         set: settings,
         core,
-        saves: t.saves.as_ref().map(|s| std::path::PathBuf::from(s.replace("{golden}", &gds))),
+        saves: t.saves.as_ref().map(|s| std::path::PathBuf::from(golden_path(s, gd))),
         ..Default::default()
     }
 }
@@ -651,6 +658,14 @@ pub fn config_cmd(args: &[String]) {
 
 #[cfg(test)]
 mod tests {
+    /// `{golden}` is the test's golden folder; `{golden}/..` the folder of all tests' goldens, not a path through the
+    /// test's own (which a new test does not have yet)
+    #[test]
+    fn golden_paths_go_round_a_missing_folder() {
+        let gd = std::path::Path::new("/data/golden/kokiri_outdoor_night");
+        assert_eq!(super::golden_path("fs.overlay={golden}/../kokiri_outdoor/overlay", gd), "fs.overlay=/data/golden/kokiri_outdoor/overlay");
+        assert_eq!(super::golden_path("{golden}/user", gd), "/data/golden/kokiri_outdoor_night/user");
+    }
     /// A function a line, the samples that were not the same after, and the verdict: a difference or a failure fails,
     /// rounding alone does not
     #[test]

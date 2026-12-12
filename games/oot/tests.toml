@@ -39,6 +39,17 @@ smoke_last = 2040
 smoke_window = 1200
 set = ["fs.overlay={golden}/overlay", "flicker_from=1200", "input.fixed_step=60"]
 
+# kokiri_outdoor at night (its scenario sets the clock to 22:00 once Link is in play; kokiri_outdoor's overlay): the view
+# and environment blocks' night values. Not a default test
+[tests.kokiri_outdoor_night]
+seconds = 80
+anchor = "in_play"
+smoke_skip = 300
+smoke_last = 1500
+smoke_window = 240
+scenario = "kokiri_outdoor_night.txt"
+set = ["fs.overlay={golden}/../kokiri_outdoor/overlay", "flicker_from=600", "input.fixed_step=60"]
+
 # alone: the market's VRAM need leaves too little for a run beside it (two failures "stall (few shots)" at 51 fps with
 # 7 MB of VRAM free, beside another test's run)
 [tests.market]
