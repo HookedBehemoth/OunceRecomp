@@ -170,7 +170,7 @@ void ShapeResource::SetupVertexLists(const ShapeSetupArg& arg) {
                 auto* pList = new (pMemory) agl::lyr::OwnControlList;
                 programSlot.pVertexList = pList;
                 // (the shape's name: past the length of the file's string)
-                pList->pName = static_cast<const char*>(reinterpret_cast<const nn::g3d::ResShape*>(pFile)->pName) + 2;
+                pList->pName = static_cast<const char*>(pFile->pName) + 2;
             }
         }
         if (!records || programSlot.pProgram == nullptr) continue;

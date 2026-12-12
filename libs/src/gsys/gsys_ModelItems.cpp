@@ -37,7 +37,7 @@ void* AllocShapeItem(SetupUnit& unit, s32 k, ReplacedShapeItem& old, u64 size, v
         delete pOld;
         unit.ppItems[k] = nullptr;
     }
-    if (unit.pShapeEntries[k].pShape->pResource->pFile->index != k) return nullptr;
+    if (unit.pShapeEntries[k].GetResource()->pUserPtr->pFile->index != k) return nullptr;
 
     void* pMemory = AllocSetupMemory(pAllocator, size, ItemAlignment);
     unit.MarkRingCopies();
@@ -128,25 +128,30 @@ u8 HashShapeItemAddress(u64 address) {
 SetupShapeItem::SetupShapeItem() : addressHash(HashShapeItemAddress(reinterpret_cast<std::uintptr_t>(this))) {}
 
 void SetupShapeItem::Init(SetupUnit& unit, s32 k, void* pAllocator) {
-    const SetupShapeEntry& entry = unit.pShapeEntries[k];
+    const nn::g3d::ShapeObj& entry = unit.pShapeEntries[k];
     pModel = &unit;
     shapeIndex = static_cast<u16>(k);
-    materialIndex = entry.pShape->materialIndex;
-    pShape = entry.pShape->pResource;
+    materialIndex = entry.GetResource()->materialIndex;
+    pShape = entry.GetResource()->pUserPtr;
     pMaterialResource = unit.GetMaterial(materialIndex)->pShading->pParams;
     unk1c = static_cast<u16>(pShape->unk6a8);
-    pathFlags &= ~ItemPathFlag::EntryBit2;
-    if (entry.unk0d) pathFlags |= ItemPathFlag::EntryBit2;
+    pathFlags &= ~ItemPathFlag::PerViewShapeBlocks;
+    if (entry.IsPerView()) pathFlags |= ItemPathFlag::PerViewShapeBlocks;
 
     const bool culling = GetMaterialOptionBool(pMaterialResource, GeometryCullingOption) & 1u;
-    const ShapeFile& file = *pShape->pFile;
-    if (file.lodCount == 0 || file.pLods[0].primitive != ShapeLodMesh::TriangleList || !culling) return;
+    const nn::g3d::ResShape& file = *pShape->pFile;
+    if (file.meshCount == 0 || file.pMeshArray[0].primitive != nn::gfx::PrimitiveTopology_TriangleList || !culling) return;
     pOcclusionQuery = new (AllocSetupMemory(pAllocator, sizeof(ShapeOcclusionQuery), 8)) ShapeOcclusionQuery;
     pOcclusionQuery->Init(pAllocator, *this, unit.GetViewCount());
 }
 
+s32 SetupShapeItem::GetSubmeshCount(s32 lod) const {
+    if (pShape->pFile->meshCount == 0) return 1;
+    return pModel->pShapeEntries[shapeIndex].GetResource()->pMeshArray[lod].submeshCount;
+}
+
 bool SetupShapeItem::IsVisible() const {
-    const ShapeFile& file = *pModel->pShapeEntries[shapeIndex].pShape;
+    const nn::g3d::ResShape& file = *pModel->pShapeEntries[shapeIndex].GetResource();
     return IsBitSet(pModel->pMaterialVisibility, file.materialIndex) && IsBitSet(pModel->pBoneVisibility, file.boneIndex);
 }
 
@@ -316,7 +321,7 @@ void FillEntries(SetupShapeItem& item) {
 }  // namespace
 
 void SetupShapeItem::InitBindings(SetupAllocContext* pCtx) {
-    pShape = pModel->pShapeEntries[shapeIndex].pShape->pResource;
+    pShape = pModel->pShapeEntries[shapeIndex].GetResource()->pUserPtr;
     pMaterialResource = pModel->GetMaterial(materialIndex)->pShading->pParams;
     if (!(bindingFlags & ItemBindingFlag::FixedEntries)) {
         PrepareEntries(*this, pCtx);
@@ -348,7 +353,7 @@ void AllocShapeItemViewLists(SetupShapeItem& item, void* pAllocator) {
 SubmeshRun* AllocModelViewRunBuffer(SetupUnit& unit, void* pAllocator) {
     u64 runs = 0;
     const s32 shapes = unit.GetShapeItemCount();
-    for (s32 k = 0; k < shapes; ++k) runs += GetShapeRunCount(*unit.pShapeEntries[k].pShape) + 1;
+    for (s32 k = 0; k < shapes; ++k) runs += GetShapeRunCount(*unit.pShapeEntries[k].GetResource()) + 1;
     auto* pRuns = static_cast<SubmeshRun*>(AllocSetupMemory(pAllocator, sizeof(SubmeshRun) * runs, ListAlignment));
     for (u64 i = 0; i < runs; ++i) pRuns[i] = {};
     return pRuns;

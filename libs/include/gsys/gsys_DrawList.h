@@ -20,16 +20,19 @@ struct LodMesh {
     const MeshSubmesh* pSubmeshes = nullptr;            // +0x00
     u8 reserved08[0x08] = {};                           // +0x08
     const void* pIndexBuffer = nullptr;                 // +0x10
-    u8 reserved18[0x0c] = {};                           // +0x18
+    const nn::gfx::BufferInfoData* pIndexBufferInfo = nullptr;   // +0x18: its size
+    u8 reserved20[0x04] = {};                           // +0x20
     nn::gfx::PrimitiveTopology primitive = nn::gfx::PrimitiveTopology_TriangleList;  // +0x24
     nn::gfx::IndexFormat indexFormat = nn::gfx::IndexFormat_Uint16;                  // +0x28
-    u8 reserved2c[0x04] = {};                           // +0x2c
+    u32 indexCount = 0;                                 // +0x2c
     u32 baseVertex = 0;                                 // +0x30
     u16 submeshCount = 0;                               // +0x34
     u8 pad36[2] = {};                                   // +0x36
 };
 static_assert(sizeof(LodMesh) == 0x38);
 static_assert(NN_OFFSETOF(LodMesh, pIndexBuffer) == 0x10);
+static_assert(NN_OFFSETOF(LodMesh, pIndexBufferInfo) == 0x18);
+static_assert(NN_OFFSETOF(LodMesh, indexCount) == 0x2c);
 static_assert(NN_OFFSETOF(LodMesh, primitive) == 0x24);
 static_assert(NN_OFFSETOF(LodMesh, indexFormat) == 0x28);
 static_assert(NN_OFFSETOF(LodMesh, baseVertex) == 0x30);

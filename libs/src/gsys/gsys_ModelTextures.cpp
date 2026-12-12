@@ -66,7 +66,7 @@ const void* GetTexture(const SetupUnit& unit, s32 material, const SceneTextures&
     if (scene.pPool == nullptr || index == NoTexture) return nullptr;
     bool isRead = false;
     for (s32 k = 0; k < unit.GetShapeItemCount(); ++k) {
-        if (unit.GetShapeMaterialIndex(k) == material) isRead |= HasSampler(*unit.pShapeEntries[k].pShape->pResource, sampler);
+        if (unit.GetShapeMaterialIndex(k) == material) isRead |= HasSampler(*unit.pShapeEntries[k].GetResource()->pUserPtr, sampler);
     }
     if (!isRead) return nullptr;
     return scene.pPool->pTextures[index < scene.pPool->count ? index : 0].object;

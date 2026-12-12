@@ -28,19 +28,19 @@ void MarkFarShape(PassShape& shape) {
 
 }  // namespace
 
-/// The runs a shape's item takes in a view's run buffer: LOD 0's submesh count (Lod0RunsOnly) or the most of any
-/// LOD, halved rounding up when the shape has one LOD or none
-u32 GetShapeRunCount(const ShapeFile& shape) {
+/// The runs a shape's item takes in a view's run buffer: LOD 0's submesh count (every LOD has the same submeshes) or
+/// the most of any LOD, halved rounding up when the shape has one LOD or none
+u32 GetShapeRunCount(const nn::g3d::ResShape& shape) {
     s32 most = 0;
-    if (shape.flags & ShapeFileFlag::Lod0RunsOnly) {
-        most = shape.pLods[0].submeshCount;
+    if (shape.flags & nn::g3d::ResShape::Flag_SubMeshBoundaryConsistent) {
+        most = shape.pMeshArray[0].submeshCount;
     } else {
-        for (u32 l = 0; l < shape.lodCount; ++l) {
-            const s32 c = shape.pLods[l].submeshCount;
+        for (u32 l = 0; l < shape.meshCount; ++l) {
+            const s32 c = shape.pMeshArray[l].submeshCount;
             if (c > most) most = c;
         }
     }
-    if (shape.lodCount <= 1) most = static_cast<s32>((static_cast<u32>(most) + 1) >> 1);
+    if (shape.meshCount <= 1) most = static_cast<s32>((static_cast<u32>(most) + 1) >> 1);
     return static_cast<u32>(most);
 }
 
@@ -95,7 +95,7 @@ constexpr s32 NoDeviationLodCount = 3;
 s32 GetMaxSkinCount(const SetupUnit& unit) {
     s32 most = 0;
     for (s32 k = 0; k < unit.GetShapeItemCount(); ++k) {
-        const s32 count = unit.pShapeEntries[k].pShape->pResource->pFile->pVertex->skinCount;
+        const s32 count = unit.pShapeEntries[k].GetResource()->pUserPtr->pFile->pVertex->vertexSkinCount;
         if (count > most) most = count;
     }
     return most;
@@ -147,15 +147,15 @@ void FinishModelUnitItems(SetupUnit& unit, const ModelInitRecord& record, SetupA
         for (u32 k = 0; k < count; ++k) {
             SetupShapeItem* pItem = unit.ppItems[k];
             if (pItem == nullptr) pItem = unit.CreateShapeItem(static_cast<s32>(k), pCtx->pAllocator);
-            const ShapeFile& shape = *unit.pShapeEntries[k].pShape;
-            const u8 limit = shape.pResource->lodLimit;
+            const nn::g3d::ResShape& shape = *unit.pShapeEntries[k].GetResource();
+            const u8 limit = shape.pUserPtr->lodLimit;
             if (limit > lodLimit) lodLimit = limit;
             if (pItem == nullptr) continue;
             pItem->lodLimitBits = static_cast<u16>((pItem->lodLimitBits & ~SetupShapeItem::LodLimitField) |
                                                    (static_cast<u32>(limit) << SetupShapeItem::LodLimitShift));
             SetupUnit* pOwner = pItem->pModel;
             if (pOwner && pOwner->pMaterialSet) MarkViewCaches(*pOwner->pMaterialSet);
-            if (shape.lodCount != 0 && pItem->GetSubmeshCount(0) >= 2) {
+            if (shape.meshCount != 0 && pItem->GetSubmeshCount(0) >= 2) {
                 unit.unitFlags |= SetupUnitFlag::SubmeshPaths;
                 pItem->pathFlags |= ItemPathFlag::SubmeshesA;
                 if (viewLists) pItem->pathFlags |= ItemPathFlag::ViewList;
@@ -180,7 +180,7 @@ void FinishModelUnitItems(SetupUnit& unit, const ModelInitRecord& record, SetupA
             SetupShapeItem* pItem = unit.ppItems[k];
             if (pItem == nullptr) continue;
             if (pItem->pViewLists) pItem->pViewLists[v].pRuns = pRuns;
-            const u32 runs = GetShapeRunCount(*unit.pShapeEntries[k].pShape);
+            const u32 runs = GetShapeRunCount(*unit.pShapeEntries[k].GetResource());
             pRuns += static_cast<u64>(runs) + 1;
         }
     }
@@ -193,8 +193,8 @@ void SetupModelOccluderFlags(u32 indexBound, SetupUnit& model, SetupUnit& unit, 
         SetupShapeItem* pItem = unit.ppItems[k];
         if (pItem == nullptr) continue;
         pItem->pathFlags &= ~ItemPathFlag::OccluderSubmeshes;
-        const ShapeFile& shape = *unit.pShapeEntries[k].pShape;
-        if (shape.skinned) continue;
+        const nn::g3d::ResShape& shape = *unit.pShapeEntries[k].GetResource();
+        if (shape.vertexSkinCount != 0) continue;
         SetupShapeItem* pOther = model.GetShapeItemB(k);
         if (pOther == nullptr || pOther->GetSubmeshCount(0) < 2) continue;
         // (both options read before the record)
@@ -205,7 +205,7 @@ void SetupModelOccluderFlags(u32 indexBound, SetupUnit& model, SetupUnit& unit, 
         ModelInfoRecord& rec = info.pRecords[info.recordCount > m ? m : 0];
         if (!(rec.flags & ModelInfoRecord::OccluderAllowed)) continue;
         if ((inner | probe) & 1u) continue;
-        if (minIndices > shape.pLods[0].indexCount) continue;
+        if (minIndices > shape.pMeshArray[0].indexCount) continue;
         pItem->pathFlags |= ItemPathFlag::OccluderSubmeshes;
         rec.flags |= ModelInfoRecord::Occluder;
     }

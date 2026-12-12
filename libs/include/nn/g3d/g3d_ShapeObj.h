@@ -52,7 +52,8 @@ struct ResVertex {
     u8 vertexBufferCount = 0;                                                 // +0x4d
     u8 pad4e[2] = {};                                                         // +0x4e
     u32 vertexCount = 0;                                                      // +0x50
-    u8 pad54[4] = {};                                                         // +0x54
+    u8 vertexSkinCount = 0;                                                   // +0x54: the most bones a vertex takes
+    u8 pad55[3] = {};                                                         // +0x55
 };
 static_assert(sizeof(ResVertex) == 0x58);
 static_assert(NN_OFFSETOF(ResVertex, pVertexAttrArray) == 0x08);
@@ -61,6 +62,7 @@ static_assert(NN_OFFSETOF(ResVertex, pVertexBufferInfoArray) == 0x30);
 static_assert(NN_OFFSETOF(ResVertex, pVertexBufferStateInfoArray) == 0x38);
 static_assert(NN_OFFSETOF(ResVertex, vertexBufferCount) == 0x4d);
 static_assert(NN_OFFSETOF(ResVertex, vertexCount) == 0x50);
+static_assert(NN_OFFSETOF(ResVertex, vertexSkinCount) == 0x54);
 
 /// A key shape: per blendable attribute slot (position, normal, 4 tangents, 4 binormals, 8 colors) the index + 1 of
 /// the vertex attribute holding the key shape's values, 0 when the key shape has none.
@@ -74,7 +76,11 @@ static_assert(sizeof(ResKeyShape) == 0x14);
 
 /// The shape resource (bfres FSHP).
 struct ResShape {
-    u8 signature[0x08] = {};                     // +0x00
+    /// flags: every LOD has the same submesh boundaries (the nn::g3d name)
+    static constexpr u32 Flag_SubMeshBoundaryConsistent = 1u << 2;
+
+    u8 signature[0x04] = {};                     // +0x00
+    u32 flags = 0;                               // +0x04: Flag_*
     const void* pName = nullptr;                 // +0x08
     const ResVertex* pVertex = nullptr;          // +0x10
     const gsys::LodMesh* pMeshArray = nullptr;   // +0x18: one per LOD
@@ -85,17 +91,18 @@ struct ResShape {
     const nn::util::Float4* pSphereArray = nullptr;        // +0x40: the local spheres: one, or one per skin bone
     const gsys::ShapeResource* pUserPtr = nullptr;         // +0x48
     u16 index = 0;                               // +0x50: its own number in the model
-    u8 reserved52[2] = {};                       // +0x52
-    u16 boneIndex = 0;                           // +0x54
+    u16 materialIndex = 0;                       // +0x52
+    u16 boneIndex = 0;                           // +0x54: the bone its visibility follows
     u16 vertexIndex = 0;                         // +0x56
     u16 skinBoneIndexCount = 0;                  // +0x58
     u8 vertexSkinCount = 0;                      // +0x5a
-    u8 meshCount = 0;                            // +0x5b
+    u8 meshCount = 0;                            // +0x5b: the LODs
     u8 keyShapeCount = 0;                        // +0x5c
     u8 targetAttribCount = 0;                    // +0x5d
     u8 pad5e[2] = {};                            // +0x5e
 };
 static_assert(sizeof(ResShape) == 0x60);
+static_assert(NN_OFFSETOF(ResShape, flags) == 0x04);
 static_assert(NN_OFFSETOF(ResShape, pVertex) == 0x10);
 static_assert(NN_OFFSETOF(ResShape, pKeyShapeArray) == 0x28);
 static_assert(NN_OFFSETOF(ResShape, pMeshArray) == 0x18);
@@ -103,8 +110,10 @@ static_assert(NN_OFFSETOF(ResShape, pSubMeshBounds) == 0x38);
 static_assert(NN_OFFSETOF(ResShape, pSphereArray) == 0x40);
 static_assert(NN_OFFSETOF(ResShape, pUserPtr) == 0x48);
 static_assert(NN_OFFSETOF(ResShape, index) == 0x50);
+static_assert(NN_OFFSETOF(ResShape, materialIndex) == 0x52);
 static_assert(NN_OFFSETOF(ResShape, boneIndex) == 0x54);
 static_assert(NN_OFFSETOF(ResShape, vertexSkinCount) == 0x5a);
+static_assert(NN_OFFSETOF(ResShape, meshCount) == 0x5b);
 static_assert(NN_OFFSETOF(ResShape, keyShapeCount) == 0x5c);
 
 /// The shape uniform block: the world matrix rows and the skinning count, then the user area.

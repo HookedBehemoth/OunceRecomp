@@ -979,43 +979,7 @@ struct SetupUnit;
 struct SetupShapeItem;
 struct ModelLodBlock;
 
-/// A LOD mesh of the shape's file (ShapeFile::pLods + 0x38 L)
-struct ShapeIndexBufferInfo {
-    u32 size = 0;           // +0x00: in bytes
-};
-
-struct ShapeLodMesh {
-    const ShapeIndexBufferInfo* pIndexBufferInfo = nullptr;   // +0x18
-    u32 primitive = 0;      // +0x24: the index buffer's topology
-    u32 indexFormat = 0;    // +0x28: 0, 1, 2: 8, 16, 32 bits
-    u32 indexCount = 0;     // +0x2c: compared with 3 x the setup's +0x190
-    u16 submeshCount = 0;   // +0x34
-    static constexpr u32 TriangleList = 3;
-};
-
-namespace ShapeFileFlag {
-constexpr u8 Lod0RunsOnly = 1u << 2;   // the per-view run buffer is sized from LOD 0 only (meaning unknown)
-}  // namespace ShapeFileFlag
-
 struct ShapeResource;
-
-/// The shape's vertex buffer file (the bfres FVTX)
-struct ShapeVertexFile {
-    u8 skinCount = 0;                         // +0x54: the most bones a vertex takes
-};
-
-/// The shape's file (the bfres FSHP)
-struct ShapeFile {
-    u8 flags = 0;                             // +0x04: see ShapeFileFlag
-    const ShapeVertexFile* pVertex = nullptr; // +0x10
-    const ShapeLodMesh* pLods = nullptr;      // +0x18: lodCount meshes
-    const ShapeResource* pResource = nullptr; // +0x48
-    u16 index = 0;                            // +0x50: its own index in the model
-    u16 materialIndex = 0;                    // +0x52
-    u16 boneIndex = 0;                        // +0x54: the bone its visibility follows
-    u8 skinned = 0;                           // +0x5a: != 0: skinned
-    u8 lodCount = 0;                          // +0x5b
-};
 
 /// The shape's resource
 /// A program of a shape in one of the pass slots, 0x40 bytes
@@ -1073,7 +1037,7 @@ struct ShapeLink {
 
 struct ShapeResource {
     u8 reserved00[8] = {};                    // +0x000
-    const ShapeFile* pFile = nullptr;         // +0x008: the file that owns it
+    const nn::g3d::ResShape* pFile = nullptr; // +0x008: the file that owns it
     ShapeProgramSlot slots[ShapeProgramSlots];   // +0x010
     s8 slotEntries[ShapeProgramSlots] = {};   // +0x5d0: each slot's binding entry, or SetupShapeItem::NoEntry
     u8 reserved5e7[9] = {};                   // +0x5e7
@@ -1136,12 +1100,6 @@ static_assert(NN_OFFSETOF(ShapeResource, geometryMode) == 0x69e);
 static_assert(NN_OFFSETOF(ShapeResource, meshKind) == 0x69f);
 static_assert(NN_OFFSETOF(ShapeResource, meshTaskCount) == 0x6a4);
 static_assert(NN_OFFSETOF(ShapeResource, unk6a8) == 0x6a8);
-
-/// A shape entry of the unit ([unit+0x100] + 0x70 k)
-struct SetupShapeEntry {
-    const ShapeFile* pShape = nullptr;        // +0x00
-    u8 unk0d = 0;                             // +0x0d: != 0: the item's ItemPathFlag::EntryBit2 (meaning unknown)
-};
 
 /// A user data of the model file
 struct ModelUserData {
@@ -1219,7 +1177,7 @@ constexpr u16 OcclusionQuery = 1u << 8;   // some item has an occlusion query
 namespace ItemPathFlag {
 constexpr u32 SubmeshesA = 1u << 0;
 constexpr u32 ViewList = 1u << 1;
-constexpr u32 EntryBit2 = 1u << 2;        // the shape entry's unk0d
+constexpr u32 PerViewShapeBlocks = 1u << 2;   // the shape's blocks are per view (nn::g3d::ShapeObj::IsPerView)
 constexpr u32 IndexStream = 3u << 3;      // drawn from the indices its occlusion query's culling leaves
 constexpr u32 SubmeshesB = 1u << 6;
 constexpr u32 Occluder = 1u << 7;
@@ -1284,7 +1242,7 @@ static_assert(NN_OFFSETOF(ShapeOcclusionQuery, indexStreamLocation) == 0x2c);
 constexpr s32 ItemPassSlots = 15;
 
 /// The runs a shape's item takes in a view's run buffer (and one more), see gsys_ModelSetup.cpp
-u32 GetShapeRunCount(const ShapeFile& shape);
+u32 GetShapeRunCount(const nn::g3d::ResShape& shape);
 
 /// SetupShapeItem::bindingFlags
 namespace ItemBindingFlag {
@@ -1430,7 +1388,7 @@ struct SetupUnit {
     /// A material's four-component parameter (+0x158; not ported)
     virtual void SetMaterialParamFloat4(s32 material, s32 param, const f32 (&value)[4]) {}
     /// The material of shape k (the default reads the shape file)
-    virtual s32 GetShapeMaterialIndex(s32 k) const { return pShapeEntries[k].pShape->materialIndex; }
+    virtual s32 GetShapeMaterialIndex(s32 k) const { return pShapeEntries[k].GetResource()->materialIndex; }
     virtual void SetLodLimit(u32 limit) { lodCount = static_cast<u8>(limit); }
     virtual SetupShapeItem* CreateShapeItem(s32 k, void* pAllocator) { return CreateModelShapeItem(*this, k, pAllocator); }
     virtual void CreateInstancing(const ModelInstancing& instancing, SetupAllocContext* pCtx) {
@@ -1486,7 +1444,7 @@ struct SetupUnit {
     u8 viewCount = 0;                         // +0x0f0
     u16 shapeCount = 0;                       // +0x0f4
     u16 materialCount = 0;                    // +0x0f6
-    const SetupShapeEntry* pShapeEntries = nullptr;   // +0x100
+    const nn::g3d::ShapeObj* pShapeEntries = nullptr;   // +0x100
     const Material* pMaterials = nullptr;        // +0x108
     const Material* const* ppMaterials = nullptr;   // +0x110
     SetupShapeItem** ppItems = nullptr;       // +0x158
@@ -1495,11 +1453,6 @@ struct SetupUnit {
     f32 unk2dc = 0.0f;                        // +0x2dc: 0.1 from the setup (meaning unknown)
     u16 unitFlags = 0;                        // +0x2fc: see SetupUnitFlag
 };
-
-inline s32 SetupShapeItem::GetSubmeshCount(s32 lod) const {
-    if (pShape->pFile->lodCount == 0) return 1;
-    return pModel->pShapeEntries[shapeIndex].pShape->pLods[lod].submeshCount;
-}
 
 /// model_unit_init's start: the unit's flags and block copies from the record
 void InitModelUnitFlags(SetupUnit& unit, const ModelInitRecord& record);

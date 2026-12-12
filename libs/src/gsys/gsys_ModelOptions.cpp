@@ -229,7 +229,7 @@ void RemoveOccluders(SetupUnit& unit, const char* const (&shapes)[N]) {
     const s32 count = unit.GetShapeItemCount();
     for (s32 k = 0; k < count; ++k) {
         for (const char* pShape : shapes) {
-            if (IsEqual(unit.pShapeEntries[k].pShape->pResource->pName, pShape)) unit.ppItems[k]->pathFlags &= ~ItemPathFlag::Occluder;
+            if (IsEqual(unit.pShapeEntries[k].GetResource()->pUserPtr->pName, pShape)) unit.ppItems[k]->pathFlags &= ~ItemPathFlag::Occluder;
         }
     }
 }

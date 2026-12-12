@@ -391,23 +391,15 @@ struct ManagerBlocks {
     const agl::UniformBlock* pDefaultObject = nullptr;   // +0x998
 };
 
-/// (a shape's file: the index buffer of its mesh with meshlets)
-struct MeshletSource {
-    struct Mesh {
-        u8 reserved00[8] = {};
-        const nn::gfx::Buffer* pIndexBuffer = nullptr;    // +0x08
-        const u32* pIndexBufferSize = nullptr;            // +0x10
-        u8 reserved18[0x20] = {};
-    };
-    u8 reserved00[0x18] = {};
-    const Mesh* pMeshes = nullptr;   // +0x18
-    u8 reserved20[0x30] = {};
-    u16 shapeIndex = 0;              // +0x50
-    u8 reserved52[9] = {};
-    u8 meshletMesh = 0;              // +0x5b
+/// The mesh behind a shape file's LODs (nn::g3d::ResShape::pMeshArray[meshCount]) when the shape has meshlets: the
+/// meshlets' index buffer
+struct MeshletMesh {
+    u8 reserved00[8] = {};
+    const nn::gfx::Buffer* pIndexBuffer = nullptr;    // +0x08
+    const u32* pIndexBufferSize = nullptr;            // +0x10
+    u8 reserved18[0x20] = {};
 };
-static_assert(NN_OFFSETOF(MeshletSource, shapeIndex) == 0x50);
-static_assert(NN_OFFSETOF(MeshletSource, meshletMesh) == 0x5b);
+static_assert(sizeof(MeshletMesh) == sizeof(LodMesh));
 
 const VertexInput& GetVertexInput(const ShapeResource& shape, s32 slot) {
     return *static_cast<const VertexInput*>(shape.ppVertexInputs[shape.slots[slot].vertexInput]);
@@ -437,8 +429,8 @@ void BindShapeInputs(const ShapeResource& shape, void* pCmd, s32 slot) {
 
     const u8 meshKind = shape.meshKind;
     if (meshKind >= 1 && meshKind <= 3 && program.pStorages->meshIndices != agl::LocationWord::kNone) {
-        const auto& file = *reinterpret_cast<const MeshletSource*>(shape.pFile);
-        const MeshletSource::Mesh& mesh = file.pMeshes[file.meshletMesh];
+        const nn::g3d::ResShape& file = *shape.pFile;
+        const MeshletMesh& mesh = reinterpret_cast<const MeshletMesh*>(file.pMeshArray)[file.meshCount];
         agl::BindStorageRange(pCmd, program.pStorages->meshIndices, GetBufferAddress(*mesh.pIndexBuffer), *mesh.pIndexBufferSize);
     }
 }
@@ -507,7 +499,7 @@ void BindItemResources(const SetupShapeItem& item, agl::DrawHolder& holder, cons
         agl::BindUniformRange(pCmd, locations.shapeBefore, GetBufferAddress(*shape.GetShapeBlockSlot(before)), kShapeBlockSize);
     }
     for (const ShapeLink* pLink = item.pShape->pLinks; pLink != nullptr; pLink = pLink->pNext) {
-        const u16 index = reinterpret_cast<const MeshletSource*>(pLink->pTarget)->shapeIndex;
+        const u16 index = pLink->pTarget->index;
         const nn::g3d::ShapeObj& linked = unit.pShapeEntries[index];
         DrawShapeLod(*item.pShape, holder, 0, 1);
         BindShapeBlock(pCmd, linked, locations.shape, view, static_cast<s32>(copy));
@@ -585,7 +577,7 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
     const ShapeBindingCache& cache = const_cast<ShapeBindingEntry&>(entry).GetCaches()[copy];
     if ((ctx.flags & ContextBits::EntryCaches) != 0 && (cache.unk08 & CacheFlag::Valid) != 0) {
         if ((cache.unk08 & CacheFlag::HasCommands) != 0) nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(1, &cache.unk00);
-        if (ctx.viewSlot != 0 && (item.pathFlags & ItemPathFlag::EntryBit2) != 0) {
+        if (ctx.viewSlot != 0 && (item.pathFlags & ItemPathFlag::PerViewShapeBlocks) != 0) {
             BindViewShapeBlocks(item, pCmd, program, ctx.viewSlot, copy);
         }
     } else {

@@ -41,14 +41,14 @@ void ShapeOcclusionQuery::Init(void* pAllocator, const SetupShapeItem& item, s32
         }
     }
 
-    const ShapeFile& shape = *item.pModel->pShapeEntries[item.shapeIndex].pShape;
-    if (shape.lodCount != 0) {
-        void* pMemory = AllocSetupMemory(pAllocator, sizeof(u64) * shape.lodCount, BufferAlignment);
-        if (pMemory) lodIndexBufferSizes.setBuffer(shape.lodCount, static_cast<u64*>(pMemory));
-        for (s32 lod = 0; lod < shape.lodCount; ++lod) lodIndexBufferSizes.get(lod) = shape.pLods[lod].pIndexBufferInfo->size;
+    const nn::g3d::ResShape& shape = *item.pModel->pShapeEntries[item.shapeIndex].GetResource();
+    if (shape.meshCount != 0) {
+        void* pMemory = AllocSetupMemory(pAllocator, sizeof(u64) * shape.meshCount, BufferAlignment);
+        if (pMemory) lodIndexBufferSizes.setBuffer(shape.meshCount, static_cast<u64*>(pMemory));
+        for (s32 lod = 0; lod < shape.meshCount; ++lod) lodIndexBufferSizes.get(lod) = shape.pMeshArray[lod].pIndexBufferInfo->size;
     }
 
-    const u32 format = shape.pLods[0].indexFormat;
+    const u32 format = static_cast<u32>(shape.pMeshArray[0].indexFormat);
     if (format < IndexFormatCount) {
         indexFormat = static_cast<s32>(format);
         restartIndex = RestartIndices[format];

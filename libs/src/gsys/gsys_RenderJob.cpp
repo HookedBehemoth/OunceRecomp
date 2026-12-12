@@ -795,7 +795,7 @@ void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 dra
     if ((item.pathFlags & SubmeshPathFlag::kGateB) != 0) BindBlendShapeBuffers(item, ctx);
 
     const u32 path = item.pathFlags & drawFlags;
-    const auto& resource = *reinterpret_cast<const nn::g3d::ResShape*>(shape.pFile);
+    const nn::g3d::ResShape& resource = *shape.pFile;
     s32 triangles = 0;
     if ((path & SubmeshPathFlag::kNotWholeMesh) == 0) {
         triangles = DrawWholeShape(item, shape, ctx, lod);
@@ -819,7 +819,7 @@ void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 dra
 
 void DrawShapeLod(const ShapeResource& shape, agl::DrawHolder& job, s32 lod, s32 instances) {
     if (shape.meshKind == kMeshKindIndexed) {
-        const LodMesh& mesh = reinterpret_cast<const nn::g3d::ResShape*>(shape.pFile)->pMeshArray[lod];
+        const LodMesh& mesh = shape.pFile->pMeshArray[lod];
         nn::gfx::CommandBuffer cmd = MakeDrawCommandBuffer(job.pCommands);
         DrawMeshSubmeshRange(mesh, &cmd, 0, mesh.submeshCount, instances, 0, GetIndexAddress(mesh));
     } else if (shape.meshKind == kMeshKindTaskGroups) {
