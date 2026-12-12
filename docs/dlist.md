@@ -230,6 +230,14 @@ the log's hash of them equal. The counts did not move with it (`--ignore ubo,pc 
 5 to 19 changed besides the blend state's 160 to 178; another pair 27 to 36 and 4 to 6): what is left there is not
 the actors' draws (below).
 
+Each call of an actor's update (`actor_calc_one`, `actor_calc_late_one`, `actor_baseproc_post_phys_job`) seeds its
+stream again from the id, the call and the game frame (the counter at `[[0x84ca40d0]]+0x1c4` the updates stamp
+actors with; it runs with the presents) counted from two frames after the first update that saw the anchor, so a
+draw no longer depends on how often the actor was updated before. Kokiri, two runs: 17 to 26 only in one run, 3 to 5
+changed (156 to 158 in 6 of 13 frames: the blend state); uniforms compared 415 to 593. The frames pair 3 apart
+from the anchor's (`B offset`): the environment cube's phase (`EnvBf8`, one of 8 frames since the scene was made)
+is not the anchor's, so no pairing meets both it and the game state.
+
 A trial gave each of the global `sead::Random`'s 346 inlined draw sites a generator of its own (test-only): kokiri ran
 59 sites, 4 to 15732 draws in the 600 presents after the anchor, the busy ones each reached by six threads; it changed
 none of the counts, so it was not kept.

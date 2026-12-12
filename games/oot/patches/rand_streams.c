@@ -14,11 +14,12 @@
    more per draw). With debug.rand=actor, an actor's update (actor_calc_one, actor_calc_late_one: the item's actor at
    +0x28; actor_baseproc_post_phys_job: the actor itself) points the cell at the actor's own stream for its length and
    back after. A stream (0x20 guest bytes: +0 the sead::Random*, +8 its four words) is made the first time its actor is
-   updated, and again in the first update after the anchor (debug.dlist=@k's: the scenario's anchor or the first present
-   in play), from MurmurHash3 of the actor's id (actor_id: its placement's Hash, or its name and rank) with debug.seed
-   (0 without) as sead_random_init_tick expands a u32, so what an actor draws after the anchor depends only on its own
-   updates. The ids are the same in every run of one build, where the actors' addresses are not (the log line at the
-   window's end gives the actors seen and a hash of their ids to compare). Draws outside an actor's update (the main thread, the module workers,
+   updated, and seeded again at each call, from MurmurHash3 of the actor's id (actor_id: its placement's Hash, or its
+   name and rank), the call (which of the three) and the game frame (frame_number, counted from the anchor's: the
+   scenario's anchor or the first update in play), with debug.seed (0 without), expanded as sead_random_init_tick
+   expands a u32. So what an actor draws depends on nothing but these, not on how often it was updated before nor on
+   the executors' order. The ids are the same in every run of one build, where the actors' addresses are not (the log
+   line at the dlist window's end gives the actors seen and a hash of their ids to compare). Draws outside an actor's update (the main thread, the module workers,
    libs' own uses of hr_pRandom) stay the game's. */
 #include <stdlib.h>
 #include <string.h>
@@ -29,11 +30,11 @@
 PATCH_REDIRECT(0x84e9f788, 8, rand_stream_cell, slots(0x84c9df08), "the global sead::Random*: an actor's own generator with debug.rand=actor");
 
 enum { kStreams = 8192 };
-typedef struct { uint64_t actor, block, id, vt, slot; uint32_t epoch, placed, proc, name; } Stream;
+typedef struct { uint64_t actor, block, id, vt, slot; uint32_t since, placed, proc, name; } Stream;
 static Stream streams[kStreams];
 static os_mutex lock = OS_MUTEX_INIT;
 static int mode = -1;   /* (0 the game's, 1 actor) */
-static uint32_t seed, epoch = 1, made, full;
+static uint32_t seed, made, full;
 
 static int rand_mode(void) {
     if (__builtin_expect(mode >= 0, 1)) return mode;
@@ -74,8 +75,7 @@ static uint64_t actor_id(uint64_t actor, uint32_t *placed) {
 }
 
 /* the expansion sead_random_init_tick makes of a u32 (0x80fd7098..0x80fd70d4) */
-static void seed_block(uint64_t block, uint64_t id) {
-    uint32_t v = murmur3_32((const char *)&id, sizeof id, seed);
+static void seed_block(uint64_t block, uint32_t v) {
     G64(block) = block + 8;
     for (int i = 0; i < 4; i++) {
         v = (v ^ v >> 30) * 0x6c078965u + (uint32_t)(i + 1);
@@ -83,8 +83,27 @@ static void seed_block(uint64_t block, uint64_t id) {
     }
 }
 
-/* the cell for the actor's update: its stream (made or seeded again in this epoch), or 0 when the table is full */
-static uint64_t stream_of(uint64_t actor) {
+/* The game's frame counter: the u32 at +0x1c4 of the object [[0x84ca40d0]] (actor_calc_one 0x800b3f24..0x800b3f2c
+   reads it as the frame an actor's update stamps into its +0x4b0). Read inside an actor's update it is the frame's. */
+static uint32_t frame_number(void) { return *(volatile uint32_t *)GP(G64(IMG64(0x84ca40d0)) + 0x1c4); }
+
+/* The frame the streams count from: two after the frame of the first update that saw the anchor (the scenario's or the
+   first update in play), so every executor's updates of one frame agree on it; -1 before. */
+static volatile int64_t anchor_frame = -1;
+
+/* The cell for one call of an actor's update: the actor's block, seeded again for this call from its id, the frame
+   (counted from anchor_frame, or the game's counter before it) and which of the three calls it is, so what an actor
+   draws depends on nothing but these: not on how often it was updated before, nor on the executors' order. 0 when the
+   table is full. */
+static uint64_t stream_of(uint64_t actor, uint32_t call) {
+    const uint32_t f = frame_number();
+    if (anchor_frame < 0) {
+        const long long a = setting_int(SET_SHOTS_FROM) == 2 ? hos_shots_anchor() : hos_first_in_play();
+        if (a >= 0 && os_atomic_cas(&anchor_frame, -1, (int64_t)f + 2) == -1)
+            hos_log("rand: the anchor (present %lld) seen in game frame %u: the actor streams count from frame %u", a, f, f + 2);
+    }
+    const int64_t af = anchor_frame;
+    const uint32_t frame = af >= 0 && (int64_t)f >= af ? (uint32_t)(f - af) : f | 0x80000000u;
     os_mutex_lock(&lock);
     uint32_t i = murmur3_32((const char *)&actor, sizeof actor, 0) & (kStreams - 1);
     for (uint32_t n = 0; n < kStreams && streams[i].actor && streams[i].actor != actor; n++) i = (i + 1) & (kStreams - 1);
@@ -100,12 +119,10 @@ static uint64_t stream_of(uint64_t actor) {
             s->vt = G64(actor), s->slot = G64(actor + 0x3d8);
             s->proc = *(uint32_t *)GP(actor + 0x18), s->name = *(uint32_t *)GP(actor + 0x160);
             s->id = actor_id(actor, &s->placed);
-            s->epoch = 0;
         }
-        if (s->epoch != epoch) {
-            seed_block(s->block, s->id);
-            s->epoch = epoch;
-        }
+        if (af >= 0 && (int64_t)f >= af) s->since = 1;   /* (updated since the anchor: the log's count) */
+        const struct { uint64_t id; uint32_t frame, call; } key = {s->id, frame, call};
+        seed_block(s->block, murmur3_32((const char *)&key, sizeof key, seed));
         block = s->block;
     } else if (!full++) {
         hos_log("rand: the %d actor streams are taken: further actors draw from the game's generator", kStreams);
@@ -114,35 +131,35 @@ static uint64_t stream_of(uint64_t actor) {
     return block;
 }
 
-static uint64_t enter(uint64_t actor) {
+static uint64_t enter(uint64_t actor, uint32_t call) {
     const uint64_t prev = rand_stream_cell;
-    if (rand_mode() && actor) rand_stream_cell = stream_of(actor);
+    if (rand_mode() && actor) rand_stream_cell = stream_of(actor, call);
     return prev;
 }
 
 /* one actor's calc on a BaseProc executor (x0 the item: +0x28 the actor) */
 PATCH_FUNC(0x800b3ce0, word(0xd503237f), body(0x84ff46d2f881eade), aapcs, x0, rand_actor_calc, orig, as(x0, item)) {
-    const uint64_t prev = enter(G64(item + 0x28));
+    const uint64_t prev = enter(G64(item + 0x28), 0);
     const uint64_t r = guest_orig(orig, item);
     rand_stream_cell = prev;
     return r;
 }
 /* one actor's late calc in the second BaseProc step (the same item) */
 PATCH_FUNC(0x83af6150, word(0xd503237f), body(0x158ffec265dc77f4), aapcs, x0, rand_actor_calc_late, orig, as(x0, item)) {
-    const uint64_t prev = enter(G64(item + 0x28));
+    const uint64_t prev = enter(G64(item + 0x28), 1);
     const uint64_t r = guest_orig(orig, item);
     rand_stream_cell = prev;
     return r;
 }
 /* one actor's post-physics step (x0 the actor) */
 PATCH_FUNC(0x82c43780, word(0xd503237f), body(0x9b08ce6773f84a2b), aapcs, x0, rand_actor_post_phys, orig, as(x0, actor)) {
-    const uint64_t prev = enter(actor);
+    const uint64_t prev = enter(actor, 2);
     const uint64_t r = guest_orig(orig, actor);
     rand_stream_cell = prev;
     return r;
 }
 
-/* each present (game_frame): the epoch moves at the anchor; the actors seen are logged at the dlist window's end */
+/* each present (game_frame): the actors seen since the anchor are logged at the dlist window's end */
 void rand_present(long long present) {
     if (!rand_mode()) return;
     static long long anchor = -1, k = 600, n = 16;
@@ -151,17 +168,13 @@ void rand_present(long long present) {
     if (anchor < 0) {
         const long long a = setting_int(SET_SHOTS_FROM) == 2 ? hos_shots_anchor() : hos_first_in_play();
         if (a < 0) return;
-        anchor = present;
+        anchor = a;
         const char *d = setting_str(SET_DBG_DLIST);
         if (d && *d == '@') {
             char *end;
             k = strtoll(d + 1, &end, 10);
             n = *end == '+' ? strtoll(end + 1, NULL, 10) : 1;
         }
-        os_mutex_lock(&lock);
-        epoch++;
-        os_mutex_unlock(&lock);
-        hos_log("rand: the actor streams seeded again from the anchor (present %lld), %u made", present, made);
         return;
     }
     if (present < anchor + k + n) return;
@@ -170,12 +183,13 @@ void rand_present(long long present) {
     uint32_t seen = 0, placed = 0;
     uint64_t sum = 0;
     for (int i = 0; i < kStreams; i++)
-        if (streams[i].actor && streams[i].epoch == epoch) seen++, placed += streams[i].placed, sum += streams[i].id * 0x9e3779b97f4a7c15ull ^ streams[i].id >> 29;
+        if (streams[i].actor && streams[i].since) seen++, placed += streams[i].placed, sum += streams[i].id * 0x9e3779b97f4a7c15ull ^ streams[i].id >> 29;
     uint32_t dups = 0;
     for (int i = 0; i < kStreams; i++)
-        for (int j = i + 1; streams[i].actor && streams[i].epoch == epoch && j < kStreams; j++)
-            if (streams[j].actor && streams[j].epoch == epoch && streams[j].id == streams[i].id) dups++;
+        for (int j = i + 1; streams[i].actor && streams[i].since && j < kStreams; j++)
+            if (streams[j].actor && streams[j].since && streams[j].id == streams[i].id) dups++;
     os_mutex_unlock(&lock);
-    hos_log("rand: at present %lld: %u actor streams, %u updated since the anchor (%u placed), their ids' hash %#llx, %u ids twice", present,
+    hos_log("rand: at present %lld (anchor %lld; game frame %u, the streams' frame %lld): %u actor streams, %u updated since the anchor "
+            "(%u placed), their ids' hash %#llx, %u ids twice", present, anchor, frame_number(), (long long)frame_number() - (long long)anchor_frame,
             made, seen, placed, (unsigned long long)sum, dups);
 }
