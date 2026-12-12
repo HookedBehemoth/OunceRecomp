@@ -520,12 +520,12 @@ void TestShapeCullHelpers() {
     NN_TEST_NEAR(worldSphere.center[2], 5.0f, 1e-5f);
     NN_TEST_NEAR(worldSphere.radius, 2.0f, 1e-5f);
 
-    // ShapeListItem::GetPassWord (the default reads passWords[k])
-    gsys::ItemSlots slots{};
-    slots.passWords[2] = 0x12345678u;
+    // ShapeItemOfGame::GetPassWordOwn (the default reads the program slot k's pass word)
+    static gsys::ShapeResource s_Shape{};
+    s_Shape.slots[2].passWord = 0x12345678u;
     gsys::ShapeListItem si{};
-    si.pSlots = &slots;
-    NN_TEST_CHECK(si.GetPassWord(2) == 0x12345678u);
+    si.pShape = &s_Shape;
+    NN_TEST_CHECK(si.GetPassWordOwn(2) == 0x12345678u);
 }
 
 }  // namespace

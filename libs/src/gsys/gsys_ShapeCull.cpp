@@ -576,7 +576,7 @@ u32 CullCpuShapesCubeFaces(ModelUnit& model, const RenderPipeline& pipeline, u32
 // ---- Region E2: the shape items' defaults -----------------------------------
 
 s32 CalcShapeItemPartCount(const ShapeListItem& item, s32 lod) {
-    if (item.pSlots->pFshp->meshCount == 0) return 0;
+    if (item.pShape->pFile->meshCount == 0) return 1;
     return item.pModel->pShapeEntries[item.entryIndex].GetResource()->pMeshArray[lod].submeshCount;
 }
 
@@ -665,7 +665,22 @@ u32 TestShapeItemLod(const ShapeListItem& item, ShapeViewLocals& loc) {
 }
 
 u32 GetShapeItemSlotPassWord(const ShapeListItem& item, s32 k) {
-    return item.pSlots->passWords[k];
+    return item.pShape->slots[k].passWord;
+}
+
+// ---- ShapeItemOfGame: the shape items' own ----------------------------------
+
+s32 ShapeItemOfGame::GetPartCountOwn(s32 lod) const {
+    return CalcShapeItemPartCount(static_cast<const ShapeListItem&>(*this), lod);
+}
+void ShapeItemOfGame::GetSphereOwn(f32 sph[4]) const {
+    GetShapeItemEntrySphere(static_cast<const ShapeListItem&>(*this), sph);
+}
+bool ShapeItemOfGame::TestLodOwn(ShapeViewLocals& locals) const {
+    return TestShapeItemLod(static_cast<const ShapeListItem&>(*this), locals) != 0;
+}
+u32 ShapeItemOfGame::GetPassWordOwn(s32 k) const {
+    return GetShapeItemSlotPassWord(static_cast<const ShapeListItem&>(*this), k);
 }
 
 void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, const RenderPipeline& pipeline, u32 arena) {

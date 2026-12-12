@@ -2,7 +2,6 @@
 # path, then the function. Read each against the game; then cite it, note it or tag it, and remove its line.
 libs/include/agl/agl_DrawContext.h	BeginCpuRead
 libs/include/agl/agl_DrawContext.h	GetMemoryKind
-libs/include/gsys/gsys_DrawList.h	GetPartBox
 libs/include/gsys/gsys_DynamicResolution.h	Apply
 libs/include/gsys/gsys_DynamicResolution.h	Begin
 libs/include/gsys/gsys_DynamicResolution.h	Reset

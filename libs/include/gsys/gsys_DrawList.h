@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_Occluder.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
@@ -179,11 +180,6 @@ static_assert(NN_OFFSETOF(ShapeListRecord, subIndex) == 0x0c);
 static_assert(NN_OFFSETOF(ShapeListRecord, state) == 0x0e);
 static_assert(NN_OFFSETOF(ShapeListRecord, pItem) == 0x10);
 
-struct ItemSlots {
-    const nn::g3d::ResShape* pFshp = nullptr;
-    u32 passWords[10] = {};
-};
-
 struct ItemSubmeshRuns {
     SubmeshRun* pRuns = nullptr;               // +0x00
     const SubmeshRun* pSecondRuns = nullptr;   // +0x08
@@ -198,18 +194,16 @@ static_assert(NN_OFFSETOF(ItemSubmeshRuns, pSecondRuns) == 0x08);
 static_assert(NN_OFFSETOF(ItemSubmeshRuns, lod) == 0x10);
 static_assert(NN_OFFSETOF(ItemSubmeshRuns, flags) == 0x11);
 
-struct MaterialResource;   // gsys_ModelUnit.h
-struct ModelUnit;
-struct ShapeViewLocals;
 struct ShapeListItem;
 
-/// The shape items' default part count, sphere, LOD test and pass word (their virtuals' base bodies)
+/// The shape items' default part count, sphere, LOD test and pass word (the bodies of ShapeItemOfGame's own)
 s32 CalcShapeItemPartCount(const ShapeListItem& item, s32 lod);
 void GetShapeItemEntrySphere(const ShapeListItem& item, f32 sph[4]);
 u32 TestShapeItemLod(const ShapeListItem& item, ShapeViewLocals& locals);
 u32 GetShapeItemSlotPassWord(const ShapeListItem& item, s32 k);
 
-struct ShapeListItem {
+/// An engine shape item as the cull reads it (its virtual functions: ShapeItemOfGame's)
+struct ShapeListItem : ShapeItemOfGame {
     virtual ~ShapeListItem() = default;
     const ModelUnit* pModel = nullptr;          // +0x08
     u32 unk10 = 0;                              // +0x10
@@ -225,22 +219,11 @@ struct ShapeListItem {
     u8 reserved2c[0x28] = {};                   // +0x2c
     u32 drawFlags = 0;                          // +0x54
     u8 reserved58[0x10] = {};                   // +0x58
-    const ItemSlots* pSlots = nullptr;          // +0x68
+    const ShapeResource* pShape = nullptr;      // +0x68
     const MaterialResource* pMaterial = nullptr;   // +0x70
     ItemSubmeshRuns* pSubmeshRuns = nullptr;    // +0x78
     const void* pSlotObject = nullptr;          // +0x80
     u8 reserved88[8] = {};                      // +0x88
-
-    /// The parts (submeshes) at `lod`: by default the fshp's LOD mesh's submesh count, 0 without LOD meshes
-    virtual s32 GetPartCount(s32 lod) const { return CalcShapeItemPartCount(*this, lod); }
-    virtual void GetPartBox(u32 a1, s32 part, f32 box[6]) const {}
-    /// The world sphere when the model's is not inline: by default the cull entry's (centre, radius at +0x10)
-    virtual void GetSphere(f32 sph[4]) const { GetShapeItemEntrySphere(*this, sph); }
-    /// A view's LOD test, whether the item is drawn: by default the near and side planes, the parts' submesh runs
-    /// against the view's occluder and cull volume, and the geometry slot's allocation
-    virtual u32 TestLod(ShapeViewLocals& locals) const { return TestShapeItemLod(*this, locals); }
-    /// The pass word k: by default the slots' word
-    virtual u32 GetPassWord(s32 k) const { return GetShapeItemSlotPassWord(*this, k); }
 };
 static_assert(sizeof(ShapeListItem) == 0x90);
 static_assert(NN_OFFSETOF(ShapeListItem, entryIndex) == 0x18);
@@ -248,7 +231,7 @@ static_assert(NN_OFFSETOF(ShapeListItem, flags) == 0x1e);
 static_assert(NN_OFFSETOF(ShapeListItem, keyHigh) == 0x22);
 static_assert(NN_OFFSETOF(ShapeListItem, passedViews) == 0x24);
 static_assert(NN_OFFSETOF(ShapeListItem, drawFlags) == 0x54);
-static_assert(NN_OFFSETOF(ShapeListItem, pSlots) == 0x68);
+static_assert(NN_OFFSETOF(ShapeListItem, pShape) == 0x68);
 static_assert(NN_OFFSETOF(ShapeListItem, pSubmeshRuns) == 0x78);
 static_assert(NN_OFFSETOF(ShapeListItem, pSlotObject) == 0x80);
 

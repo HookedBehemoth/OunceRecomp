@@ -19,6 +19,7 @@ s32 gsys::SceneLodSettings::SelectLod(InstanceViewRecord& rec, const LodQuery& q
 u32 gsys::ModelUnit::GetShapeItemCount() const { return GetShapeItemCountOwn(); }
 gsys::ShapeListItem* gsys::ModelUnit::GetShapeItem(s32 k) const { return GetShapeItemOwn(k); }
 bool gsys::ModelEventHandler::HasListeners() const { return DelegateListens(); }
+u32 gsys::ShapeItemOfGame::GetPassWord(s32 k) const { return GetPassWordOwn(k); }
 
 
 namespace {
@@ -206,10 +207,10 @@ void TestCascadeTestsAndCubeRecord() {
     mparams.pMaterials = materials;
     gsys::ModelUnit model{};
     model.pMaterialSet = &mparams;
-    gsys::ItemSlots slots{};
-    slots.passWords[7] = 0x55;
+    static gsys::ShapeResource s_Shape{};
+    s_Shape.slots[7].passWord = 0x55;
     gsys::ShapeListItem shape{};
-    shape.pSlots = &slots;
+    shape.pShape = &s_Shape;
     shape.pModel = &model;
     shape.materialIndex = 0;
     shape.flags = 1u << 2;

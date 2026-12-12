@@ -113,8 +113,8 @@ void DrawModelVolume(agl::DrawHolder& holder, const agl::ShaderProgram& program,
             BindShapeBlock(holder.pCommands, object, program.GetUniformBlockLocation(kSlot_Shape), viewSlot, 0);
         }
     }
-    BindVertexInput(reinterpret_cast<const ShapeResource&>(*pShape->pSlots), holder.pCommands, 0);
-    DrawShapeLod(reinterpret_cast<const ShapeResource&>(*pShape->pSlots), holder, 0, 1);
+    BindVertexInput(*pShape->pShape, holder.pCommands, 0);
+    DrawShapeLod(*pShape->pShape, holder, 0, 1);
 }
 
 /// The program of a step and its blocks

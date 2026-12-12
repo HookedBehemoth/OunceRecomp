@@ -313,6 +313,7 @@ struct QueryBlock;          // gsys_ModelViews.h
 struct SceneLodSettings;    // gsys_ModelViews.h
 struct ShapeListItem;       // gsys_DrawList.h
 struct ModelManagerLink;    // gsys_ShapeCull.h
+struct ShapeViewLocals;     // gsys_ShapeCull.h
 struct ModelView;           // gsys_ModelViews.h
 struct ModelCubeFaceSet;    // gsys_ModelViews.h
 class RenderPipeline;       // gsys_RenderPipeline.h
@@ -1044,7 +1045,8 @@ struct ShapeProgramSlot {
     const void* pProgramObject = nullptr;     // +0x10
     agl::lyr::OwnControlList* pVertexList = nullptr;   // +0x18: the vertex input recorded ahead (ShapeResource::BuildVertexLists)
     const void* pTextures = nullptr;          // +0x20: the textures the program reads (gsys_MaterialBind.cpp)
-    u8 reserved28[5] = {};                    // +0x28
+    u32 passWord = 0;                         // +0x28: the sort key's pass word of the slot (shape_item_pass_word)
+    u8 reserved2c = 0;                        // +0x2c
     u8 owner = 0;                             // +0x2d: the slot whose entry this one shares (its own index: none)
     u8 vertexListOwner = 0;                   // +0x2e: the slot whose vertex list this one calls (its own index: it records one)
     u8 reserved2f = 0;                        // +0x2f
@@ -1381,6 +1383,21 @@ static_assert(NN_OFFSETOF(SetupShapeItem, pOcclusionQuery) == 0x80);
 struct GUEST_CLASS(vt_shape_item, vt_instanced_shape_item, vt_delegate_shape_item, vt_owner_shape_item) ShapeItemOfGame {
     /// The name of what it draws, terminated (a model's item: its shape resource's; shape_item_name_get)
     GUEST_VIRTUAL(0x18) const char* const* GetName() const;
+    /// The parts (submeshes) at lod: the shape's LOD mesh's submesh count, 1 without LOD meshes (shape_item_submesh_count)
+    GUEST_VIRTUAL_DEFAULT(0x30, shape_item_submesh_count, GetPartCountOwn) s32 GetPartCount(s32 lod) const;
+    s32 GetPartCountOwn(s32 lod) const;
+    /// Part part's box (shape_item_part_box_get)
+    GUEST_VIRTUAL(0x38) void GetPartBox(u32 unk, s32 part, f32 box[6]) const;
+    /// The world sphere when the model's is not inline: the cull entry's (shape_item_sphere_get)
+    GUEST_VIRTUAL_DEFAULT(0x40, shape_item_sphere_get, GetSphereOwn) void GetSphere(f32 sph[4]) const;
+    void GetSphereOwn(f32 sph[4]) const;
+    /// A view's LOD test, whether the item is drawn: the near and side planes, the parts' submesh runs against the
+    /// view's occluder and cull volume, and the geometry slot's allocation (shape_item_lod_test)
+    GUEST_VIRTUAL_DEFAULT(0x50, shape_item_lod_test, TestLodOwn) bool TestLod(ShapeViewLocals& locals) const;
+    bool TestLodOwn(ShapeViewLocals& locals) const;
+    /// The pass word k: the program slot k's (shape_item_pass_word)
+    GUEST_VIRTUAL_DEFAULT(0x60, shape_item_pass_word, GetPassWordOwn) u32 GetPassWord(s32 k) const;
+    u32 GetPassWordOwn(s32 k) const;
 };
 
 /// Whether an engine object is of the class Kind (Kind::IsKind: the game's test of a slot of its vtable)
