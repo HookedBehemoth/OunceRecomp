@@ -191,7 +191,7 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 | `cull_task_block_create` 0x80c5da90 | the same blocks made | write | once a scene | libs, not connected | `CreateTaskBlocks`; hook it | 743 |
 | `foliage_grid_block_fill` 0x80c63e70 | foliage grid record (with f_80c642c0) | write | per file | game | libs describes the record only; port | 274 |
 | `cull_address_block_create` 0x80c64650 | a block that holds a GPU address | write | once | game | port; if the address is lost no grass is drawn | 320 |
-| `vegetation_shootbranch_params` 0x80cabe50 | foliage parameter blocks (with f_80caf250, 80cb3c40, 80cb56e0) | write | once a scene | libs, not connected | gsys_FoliageParam.cpp; hook it | 1759 |
+| `vegetation_shootbranch_params` 0x80cabe50 | foliage parameter blocks (with f_80caf250, 80cb3c40, 80cb56e0) | write | once a scene | libs (the branches', shoot leaves' and default leaves' packers; f_80caf250 and 80cb3c40 not connected) | twin the flower and texture set packers, then connect | 1759 |
 | `vegetation_shoot_param_pack` 0x80cb14e0 | foliage shoot parameters | write | once a scene | game | not named in libs; port | 710 |
 | `cull_scene_blocks_init` 0x80c62260 | a scene's GPU cull blocks | write | once a scene | game | port | 1287 |
 | `vegetation_res_lists_load` 0x82c24db0 | foliage resource lists, 12394 instructions | write | once a scene | game | port | 12394 |

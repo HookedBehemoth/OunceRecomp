@@ -1,8 +1,9 @@
 // The packing of the foliage parameter resources into the GPU blocks (vegetation_shootbranch_params,
-// vegetation_undergrowth_leaf_params, vegetation_default4leaf_params, vegetation_default8leaf_params,
-// vegetation_shoot_param_register, vegetation_tex_record_pack,
-// vegetation_tex_param_block_pack, f_80caf250)
+// vegetation_undergrowth_leaf_params, vegetation_default4leaf_params, vegetation_default8leaf_params; the flower and
+// texture set packers f_80caf250, vegetation_tex_param_block_pack are not connected)
 #include "gsys/gsys_FoliageParam.h"
+
+#include <cstring>
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_WorldMgr.h"
@@ -52,7 +53,7 @@ template <typename T>
 class ResourceRef {
 public:
     explicit ResourceRef(FoliageResHandle<T>* pHandle) : m_pHandle(pHandle) {
-        if (m_pHandle != nullptr) nn::os::AtomicRef<u32>(m_pHandle->refCount).fetch_add(1);
+        if (m_pHandle != nullptr) nn::os::AtomicRef<u32>(m_pHandle->refCount).fetch_add(1, nn::os::MemoryOrder_Relaxed);
     }
     ~ResourceRef() {
         if (m_pHandle != nullptr) {
@@ -90,9 +91,11 @@ void WriteBehaviour(const agl::ShaderStorageBlock& block, u32 index, u32 value) 
     GetMemberArray<u32>(block, 0)[index * GetMemberStride(block, 0)] = value;
 }
 
-// A value from 0 to 1 as a byte
+// A value from 0 to 1 as a byte, clamped as the game does (a NaN gives 0)
 u8 PackUnit(f32 value) {
-    return static_cast<u8>(nn::util::math::floor(nn::util::Clamp(value, 0.0f, 1.0f) * 255.0f));
+    const f32 scaled = 0.0f <= value ? (value <= 1.0f ? value : 1.0f) * 255.0f : 0.0f;
+    const s32 floored = static_cast<s32>(nn::util::math::floor(scaled));
+    return static_cast<u8>(nn::util::Min(nn::util::Max(floored, 0), 0xff));
 }
 
 // A value from -1 to 1 as a byte
@@ -108,28 +111,6 @@ FoliagePoint PackPoint(const FoliagePoint& point) {
     return {point.x * 2.0f - 1.0f, point.y};
 }
 
-// The modulation colour, when it is on
-void PackModColor(const FoliageResShootLeaf& leaf, u8 FoliageResShootLeaf::*pEnable,
-                  u8 FoliageResShootLeaf::*pOwnEnable, const FoliageResModColor* FoliageResShootLeaf::*pColor,
-                  u8 FoliageResShootLeaf::*pOwnColor, u32 flagBit, FoliageModColorRecord* pOut, u8* pFlags) {
-    using Color = FoliageResModColor;
-    if (Get(leaf, pEnable, pOwnEnable) != 1) {
-        pOut->alpha = 0.0f;
-        return;
-    }
-    const Color& modColor = *Get(leaf, pColor, pOwnColor);
-    const nn::util::Float4& color = Get(modColor, &Color::color, &Color::ownColor);
-    pOut->color.x = color.x * color.x;
-    pOut->color.y = color.y * color.y;
-    pOut->color.z = color.z * color.z;
-    pOut->alpha = color.w;
-    pOut->albExtractBias = Get(modColor, &Color::albExtractBias, &Color::ownAlbExtractBias);
-    *pFlags |= Get(modColor, &Color::albExtractReverse, &Color::ownAlbExtractReverse) << flagBit;
-    pOut->ageRange = Get(modColor, &Color::ageRange, &Color::ownAgeRange);
-    const f32 ageGrad = Get(modColor, &Color::ageGrad, &Color::ownAgeGrad) * 2.0f;
-    pOut->ageGradInverse = 1.0f / nn::util::Max(ageGrad, 0.001f);
-}
-
 template <typename Record>
 void PackShapeParam(const FoliageResShapeParamEx* pShape, Record* pOut) {
     using Shape = FoliageResShapeParamEx;
@@ -143,93 +124,7 @@ void PackShapeParam(const FoliageResShapeParamEx* pShape, Record* pOut) {
 }
 
 void PackTexRecords(const FoliageTexTable& table, FoliageTexRecord* pOut) {
-    for (u32 i = 0; i < nn::util::Min(table.handleCount, ParamCountMax); i++) PackFoliageTexRecord(table, i, &pOut[i]);
-}
-
-void PackShootLeaf(const VegetationManager& manager, const FoliageResShootLeaf& leaf,
-                   const FoliageResShapeParamEx* pShape, FoliageShootLeafRecord* pOut,
-                   FoliageShootLeafDrawRecord* pDraw) {
-    using Leaf = FoliageResShootLeaf;
-    const s32 nodeTree = manager.leafNodeTrees.ids.LookupByPath(Get(leaf, &Leaf::resNodeTree, &Leaf::ownResNodeTree));
-    pOut->nodeTree = static_cast<u16>(nn::util::Max(nodeTree, 0));
-    const s32 flower = manager.flowers.ids.LookupByPath(Get(leaf, &Leaf::flower, &Leaf::ownFlower));
-    pOut->flower = static_cast<u8>(flower < 0 ? 0xff : flower);
-    pDraw->boneTexture =
-        static_cast<u8>(manager.shootTextures.FindId(Get(leaf, &Leaf::boneTexName, &Leaf::ownBoneTexName)));
-    pDraw->leafTexture =
-        static_cast<u8>(manager.shootTextures.FindId(Get(leaf, &Leaf::leafTexName, &Leaf::ownLeafTexName)));
-
-    const auto flag = [&](u8 Leaf::*pValue, u8 Leaf::*pOwn, u32 bit) {
-        return static_cast<u8>(Get(leaf, pValue, pOwn) << bit);
-    };
-    pOut->flags02 = Get(leaf, &Leaf::windType, &Leaf::ownWindType) > 0 ? 1 : 0;
-    pOut->flags02 |= flag(&Leaf::isNotGrounded, &Leaf::ownIsNotGrounded, 1);
-    pOut->flags02 |= flag(&Leaf::isDekuTree2, &Leaf::ownIsDekuTree2, 2);
-    pOut->flags02 |= flag(&Leaf::ignoreVfocForShadow, &Leaf::ownIgnoreVfocForShadow, 3);
-    pOut->flags02 |= flag(&Leaf::extendBounding, &Leaf::ownExtendBounding, 4);
-    pOut->flags02 |= flag(&Leaf::frost, &Leaf::ownFrost, 5);
-    pOut->flags02 |= flag(&Leaf::enableImpostor, &Leaf::ownEnableImpostor, 6);
-    pOut->flags02 |= flag(&Leaf::isLeafBlade, &Leaf::ownIsLeafBlade, 7);
-    pOut->flags03 = flag(&Leaf::isDekuTree, &Leaf::ownIsDekuTree, 0);
-    pOut->flags03 |= flag(&Leaf::isWheatField, &Leaf::ownIsWheatField, 1);
-    pOut->flags03 |= flag(&Leaf::leafDangleNormalize, &Leaf::ownLeafDangleNormalize, 2);
-    pOut->flags03 |= flag(&Leaf::disableStalk, &Leaf::ownDisableStalk, 3);
-    pOut->flags03 |= flag(&Leaf::onWall, &Leaf::ownOnWall, 4);
-    pOut->flags03 |= flag(&Leaf::extendDrawDist, &Leaf::ownExtendDrawDist, 5);
-    pOut->flags03 |= flag(&Leaf::maybeUnderwater, &Leaf::ownMaybeUnderwater, 6);
-    pOut->flags03 |= flag(&Leaf::extendShadow, &Leaf::ownExtendShadow, 7);
-    pOut->flags09 = flag(&Leaf::jabuJabu, &Leaf::ownJabuJabu, 0);
-    pOut->flags09 |= flag(&Leaf::flipUpsideDown, &Leaf::ownFlipUpsideDown, 1);
-    pOut->flags09 |= flag(&Leaf::leafWaterPlane, &Leaf::ownLeafWaterPlane, 2);
-    pOut->flags09 |= flag(&Leaf::impostorBend, &Leaf::ownImpostorBend, 3);
-    pOut->flags09 |= flag(&Leaf::ignoreCamera, &Leaf::ownIgnoreCamera, 4);
-    pOut->flags09 |= flag(&Leaf::grassCutBoost, &Leaf::ownGrassCutBoost, 5);
-    pDraw->flags = flag(&Leaf::isDekuTree, &Leaf::ownIsDekuTree, 4);
-    pDraw->flags |= flag(&Leaf::isDekuTree2, &Leaf::ownIsDekuTree2, 5);
-
-    const f32 boneWidthScale = Get(leaf, &Leaf::boneWidthScale, &Leaf::ownBoneWidthScale);
-    pOut->rootSizeScale = PackUnit(Get(leaf, &Leaf::rootSizeScale, &Leaf::ownRootSizeScale) * 0.25f);
-    pOut->boneLengthScale = PackUnit(Get(leaf, &Leaf::boneLengthScale, &Leaf::ownBoneLengthScale));
-    pOut->boneWidthScale = PackUnit(boneWidthScale * 10.0f);
-    pOut->boneWidthLeafClamp =
-        PackUnit(Get(leaf, &Leaf::boneWidthLeafClamp, &Leaf::ownBoneWidthLeafClamp) / boneWidthScale);
-    pOut->boneBendScale = PackSigned(Get(leaf, &Leaf::boneBendScale, &Leaf::ownBoneBendScale));
-    pOut->boneWindScale = PackUnit(Get(leaf, &Leaf::boneWindScale, &Leaf::ownBoneWindScale) * 0.25f);
-    pOut->boneLieScale = PackUnit(Get(leaf, &Leaf::boneLieScale, &Leaf::ownBoneLieScale) * 0.5f);
-    pOut->boneThinningLen = PackUnit(Get(leaf, &Leaf::boneThinningLen, &Leaf::ownBoneThinningLen) * 0.25f);
-    pOut->boneThinningRange = PackUnit(Get(leaf, &Leaf::boneThinningRange, &Leaf::ownBoneThinningRange) * 0.25f);
-    pOut->boneThinningRate = PackUnit(Get(leaf, &Leaf::boneThinningRate, &Leaf::ownBoneThinningRate));
-    pOut->minGrowth = PackUnit(Get(leaf, &Leaf::minGrowth, &Leaf::ownMinGrowth));
-    pOut->maxWither = PackUnit(Get(leaf, &Leaf::maxWither, &Leaf::ownMaxWither));
-
-    const f32 leafSize = Get(leaf, &Leaf::leafSizeScale, &Leaf::ownLeafSizeScale) * 0.5f;
-    const f32 leafDangle = Get(leaf, &Leaf::leafDangleScale, &Leaf::ownLeafDangleScale);
-    pOut->leafRootOffset = Get(leaf, &Leaf::leafRootOfsV3, &Leaf::ownLeafRootOfsV3);
-    pOut->leafSizeScale = PackUnit(leafSize);
-    pOut->leafWidth = PackUnit(leafSize * Get(leaf, &Leaf::leafAspect, &Leaf::ownLeafAspect));
-    pOut->leafDangleScale = PackSigned(leafDangle);
-    pOut->leafWindScale = PackUnit(Get(leaf, &Leaf::leafWindScale, &Leaf::ownLeafWindScale) * 0.25f);
-    pOut->leafAgeRandRange = PackUnit(Get(leaf, &Leaf::leafAgeRandRange, &Leaf::ownLeafAgeRandRange));
-    pOut->flowerScale = PackUnit(Get(leaf, &Leaf::flowerScale, &Leaf::ownFlowerScale) * 0.25f);
-    pOut->flowerWind = Get(leaf, &Leaf::flowerWind, &Leaf::ownFlowerWind);
-    pOut->impostorShadowOfs = PackUnit(Get(leaf, &Leaf::impostorShadowOfs, &Leaf::ownImpostorShadowOfs));
-    pOut->impostorWindDetail = PackUnit(Get(leaf, &Leaf::impostorWindDetail, &Leaf::ownImpostorWindDetail));
-    pOut->grassCutEffectEmitRate =
-        PackUnit(Get(leaf, &Leaf::grassCutEffectEmitRate, &Leaf::ownGrassCutEffectEmitRate));
-    PackShapeParam(pShape, pOut);
-
-    pDraw->leafFeature = PackUnit(Get(leaf, &Leaf::leafFeature, &Leaf::ownLeafFeature));
-    pDraw->leafDangleScale = PackSigned(leafDangle);
-    pDraw->leafRootOffset = pOut->leafRootOffset;
-    pDraw->boneTransRate = PackTransRate(Get(leaf, &Leaf::boneTransRate, &Leaf::ownBoneTransRate));
-    PackModColor(leaf, &Leaf::boneModColorEnable, &Leaf::ownBoneModColorEnable, &Leaf::boneModColor,
-                 &Leaf::ownBoneModColor, 0, &pDraw->boneModColor, &pDraw->flags);
-    PackModColor(leaf, &Leaf::boneWitherColorEnable, &Leaf::ownBoneWitherColorEnable, &Leaf::boneWitherColor,
-                 &Leaf::ownBoneWitherColor, 1, &pDraw->boneWitherColor, &pDraw->flags);
-    PackModColor(leaf, &Leaf::leafModColorEnable, &Leaf::ownLeafModColorEnable, &Leaf::leafModColor,
-                 &Leaf::ownLeafModColor, 2, &pDraw->leafModColor, &pDraw->flags);
-    PackModColor(leaf, &Leaf::leafWitherColorEnable, &Leaf::ownLeafWitherColorEnable, &Leaf::leafWitherColor,
-                 &Leaf::ownLeafWitherColor, 3, &pDraw->leafWitherColor, &pDraw->flags);
+    for (u32 i = 0; i < nn::util::Min(table.handleCount, ParamCountMax); i++) PackFoliageTexRecord(table, &pOut[i], i);
 }
 
 void PackTexSet(const FoliageTexTable& table, const FoliageTexSetList& list, FoliageTexSetRecord* pOut) {
@@ -268,57 +163,55 @@ void PackTexSet(const FoliageTexTable& table, const FoliageTexSetList& list, Fol
     }
 }
 
-u8 PackLeafValue(s32 value, s32 max) { return static_cast<u8>(nn::util::Min(value, max)); }
+// The bytes of a leaf's records the game clears before each register: its locals keep the rest from the leaf before
+// (the register leaves them)
+constexpr usize RecordClearA = 0x2, RecordClearACount = 0x9;     // +0x2..+0xa
+constexpr usize RecordClearB = 0xc, RecordClearBCount = 0x14;    // +0xc..+0x1f
+constexpr usize DrawClearA = 0x0, DrawClearB = 0x6;              // a byte, a halfword
 
-// What a leaf's packing does not write stays as the last one left it.
-void ClearDefaultLeaf(FoliageShootLeafRecord* pOut, FoliageShootLeafDrawRecord* pDraw) {
-    const u16 nodeTree = pOut->nodeTree;
-    const u8 flower = pOut->flower;
-    const nn::util::Float3 leafRootOffset = pOut->leafRootOffset;
-    const f32 flowerWind = pOut->flowerWind;
-    const f32 boundingRadius = pOut->boundingRadius;
-    const nn::util::Float3 boundingCenter = pOut->boundingCenter;
-    *pOut = {};
-    pOut->nodeTree = nodeTree;
-    pOut->flower = flower;
-    pOut->leafRootOffset = leafRootOffset;
-    pOut->flowerWind = flowerWind;
-    pOut->boundingRadius = boundingRadius;
-    pOut->boundingCenter = boundingCenter;
-    pDraw->flags = 0;
-    pDraw->leafFeature = 0;
-    pDraw->leafDangleScale = 0;
+void ClearRegisterRecords(FoliageShootLeafRecord* pRecord, FoliageShootLeafDrawRecord* pDraw) {
+    auto* pRecordBytes = reinterpret_cast<u8*>(pRecord);
+    std::memset(pRecordBytes + RecordClearA, 0, RecordClearACount);
+    std::memset(pRecordBytes + RecordClearB, 0, RecordClearBCount);
+    auto* pDrawBytes = reinterpret_cast<u8*>(pDraw);
+    pDrawBytes[DrawClearA] = 0;
+    std::memset(pDrawBytes + DrawClearB, 0, 2);
 }
 
-// Leaves of the default kinds: a shoot leaf found by its name, with a few values of their own
-void UpdateDefaultLeaves(VegetationManager& manager, u32 first, u32 count,
-                         FoliageResHandle<FoliageResDefaultLeaf>* const* ppLeaves, s32 max) {
+// A default leaf's count values, at most max (a signed compare: no floor)
+u8 PackLeafCount(s32 value, s32 max) { return static_cast<u8>(value > max - 1 ? max : value); }
+
+// The leaves of a default list (four or eight leaves): each one's shoot leaf, found by its name, registered, then a
+// few values of its own; slots from first
+void UpdateDefaultLeaves(VegetationManager& manager, u32 flags, u32 first, const FoliageResList<FoliageResDefaultLeaf>& list,
+                         s32 max) {
     using Default = FoliageResDefaultLeaf;
+    using Leaf = FoliageResShootLeaf;
+    constexpr usize RecordNullA = 0x0, RecordNullB = 0x4;   // (a halfword and a byte the null case clears as well)
+    // (the game's locals, not set up: what is not written stays the leaf before's; zero before the first, as the
+    // game's stack held in the twin runs)
     FoliageShootLeafRecord record{};
     FoliageShootLeafDrawRecord drawRecord{};
-    for (u32 i = 0; i < count; i++) {
+    for (u32 i = 0; i < static_cast<u32>(list.itemCount); i++) {
         const u32 slot = first + i;
         if (slot >= ShootLeafSlotCount) return;
-        const ResourceRef<Default> ref(ppLeaves[i]);
-        ClearDefaultLeaf(&record, &drawRecord);
+        const ResourceRef<Default> ref(list.ppItems[i]);
+        ClearRegisterRecords(&record, &drawRecord);
         if (ref.Get() == nullptr) {
-            record.nodeTree = 0;
+            auto* pRecordBytes = reinterpret_cast<u8*>(&record);
+            std::memset(pRecordBytes + RecordNullA, 0, 2);
+            pRecordBytes[RecordNullB] = 0;
         } else {
             const Default& values = *ref.Get();
-            const s32 id =
-                manager.shootLeaves.ids.LookupByPath(Get(values, &Default::shootLeafName, &Default::ownShootLeafName));
-            const ResourceRef<FoliageResShootLeaf> leaf(GetHandle(manager.shootLeaves, id));
-            if (leaf.Get() != nullptr) {
-                PackShootLeaf(manager, *leaf.Get(), nullptr, &record, &drawRecord);
-            } else {
-                record.nodeTree = 0;
-                record.flower = 0;
-                drawRecord.boneTexture = 0;
-                drawRecord.leafTexture = 0;
-            }
-            record.unk1c = PackLeafValue(Get(values, &Default::unk40, &Default::ownUnk40), max);
-            record.unk1d = PackLeafValue(Get(values, &Default::unk48, &Default::ownUnk48), max);
-            record.unk1b = PackLeafValue(Get(values, &Default::unk44, &Default::ownUnk44), max);
+            const char* pName = Get(values, &Default::shootLeafName, &Default::ownShootLeafName);
+            FoliageResHandle<Leaf>* pLeaf =
+                pName[0] != '\0' ? GetHandle(manager.shootLeaves, manager.shootLeaves.ids.LookupByPath(pName)) : nullptr;
+            const ResourceRef<Leaf> leaf(pLeaf);
+            FoliageResHandle<FoliageResShapeParamEx>* pShape = nullptr;
+            manager.RegisterShootLeaf(flags & 1, &record, &drawRecord, &pLeaf, &pShape);
+            record.unk1c = PackLeafCount(Get(values, &Default::unk40, &Default::ownUnk40), max);
+            record.unk1d = PackLeafCount(Get(values, &Default::unk48, &Default::ownUnk48), max);
+            record.unk1b = PackLeafCount(Get(values, &Default::unk44, &Default::ownUnk44), max);
             record.unk1e = PackUnit(Get(values, &Default::unk50, &Default::ownUnk50) * 0.5f);
             record.unk1f = PackUnit(Get(values, &Default::unk4c, &Default::ownUnk4c) * 0.5f);
         }
@@ -357,22 +250,6 @@ const FoliageParamIdSlot* FoliageTexTable::Find(const char* pName) const {
 s32 FoliageTexTable::FindId(const char* pName) const {
     const FoliageParamIdSlot* pSlot = Find(pName);
     return pSlot != nullptr ? static_cast<s32>(pSlot->value) : 0;
-}
-
-void PackFoliageTexRecord(const FoliageTexTable& table, u32 index, FoliageTexRecord* pOut) {
-    using Tex = FoliageResTexArray;
-    const ResourceRef<Tex> ref(table.ppHandles[index < table.handleCount ? index : 0u]);
-    *pOut = FoliageTexRecord{};
-    if (ref.Get() == nullptr) {
-        pOut->unk00 = {1.0f, 1.0f, 1.0f};
-        return;
-    }
-    const Tex& tex = *ref.Get();
-    pOut->unk00 = Get(tex, &Tex::unk88, &Tex::ownUnk88);
-    const FoliagePointArray& points60 = Get(tex, &Tex::unk60, &Tex::ownUnk60);
-    for (s32 i = 0; i < 4; i++) pOut->unk10[i] = PackPoint(points60.At(i));
-    const FoliagePointArray& points38 = Get(tex, &Tex::unk38, &Tex::ownUnk38);
-    for (s32 i = 0; i < 3; i++) pOut->unk30[i] = PackPoint(points38.At(i));
 }
 
 void VegetationManager::UpdateShootBranchParams(u32 flags) {
@@ -448,38 +325,49 @@ void VegetationManager::UpdateShootBranchParams(u32 flags) {
     FlushCurrentCopy(behaviourLowTree);
 }
 
-void VegetationManager::UpdateShootLeafParams() {
+void VegetationManager::UpdateShootLeafParams(u32 flags) {
     using Leaf = FoliageResShootLeaf;
+    using Shape = FoliageResShapeParamEx;
     shootLeafFirst = 0;
     shootLeafCount = shootLeaves.ids.used;
+    // (the game's locals, not set up: what is not written stays the leaf before's; zero before the first, as the
+    // game's stack held in the twin runs)
     FoliageShootLeafRecord record{};
     FoliageShootLeafDrawRecord drawRecord{};
     for (u32 i = 0; i < shootLeaves.ids.used; i++) {
         const u32 slot = shootLeafFirst + i;
         if (slot >= ShootLeafSlotCount) break;
-        const ResourceRef<Leaf> ref(GetHandle(shootLeaves, static_cast<s32>(i)));
+        FoliageResHandle<Leaf>* pLeaf = GetHandle(shootLeaves, static_cast<s32>(i));
+        const ResourceRef<Leaf> ref(pLeaf);
         if (ref.Get() == nullptr) continue;
         const Leaf& leaf = *ref.Get();
-        const ResourceRef<FoliageResShapeParamEx> shape(FindShapeParam(leafShapeParams, shootLeaves, i));
-        PackShootLeaf(*this, leaf, shape.Get(), &record, &drawRecord);
+        FoliageResHandle<Shape>* pShape = FindShapeParam(leafShapeParams, shootLeaves, i);
+        const ResourceRef<Shape> shape(pShape);
+        ClearRegisterRecords(&record, &drawRecord);
+        RegisterShootLeaf(flags & 1, &record, &drawRecord, &pLeaf, &pShape);
         GetMemberArray<FoliageShootLeafRecord>(shootLeafParam, 1)[slot] = record;
         GetMemberArray<FoliageShootLeafDrawRecord>(shootLeafDrawParam, 1)[slot] = drawRecord;
 
-        const u32 behaviour = Get(leaf, &Leaf::enableGrassCut, &Leaf::ownEnableGrassCut) |
-                              Get(leaf, &Leaf::disableDepthShadow, &Leaf::ownDisableDepthShadow) << 1;
-        WriteBehaviour(behaviourOrnament, i, behaviour);
+        const u32 grassCut = Get(leaf, &Leaf::enableGrassCut, &Leaf::ownEnableGrassCut);
+        const u32 noDepthShadow = Get(leaf, &Leaf::disableDepthShadow, &Leaf::ownDisableDepthShadow);
+        WriteBehaviour(behaviourOrnament, i, grassCut | noDepthShadow << 1);
     }
-    PackTexRecords(shootTextures, GetMemberArray<FoliageTexRecord>(shootTexParam, 0));
+    // (the records are packed in the draw record's local, as the game does)
+    auto* pTexRecord = reinterpret_cast<FoliageTexRecord*>(&drawRecord);
+    for (u32 i = 0; i < nn::util::Min(shootTextures.handleCount, ParamCountMax); i++) {
+        PackFoliageTexRecord(shootTextures, pTexRecord, i);
+        GetMemberArray<FoliageTexRecord>(shootTexParam, 0)[i] = *pTexRecord;
+    }
     FlushCurrentCopy(behaviourOrnament);
 }
 
-void VegetationManager::UpdateDefault4LeafParams() {
+void VegetationManager::UpdateDefault4LeafParams(u32 flags) {
     shootLeafEnd = shootLeafCount + default4Leaves.itemCount;
-    UpdateDefaultLeaves(*this, shootLeafCount, default4Leaves.itemCount, default4Leaves.ppItems, 4);
+    UpdateDefaultLeaves(*this, flags, shootLeafCount, default4Leaves, 4);
 }
 
-void VegetationManager::UpdateDefault8LeafParams() {
-    UpdateDefaultLeaves(*this, shootLeafEnd, default8Leaves.itemCount, default8Leaves.ppItems, 8);
+void VegetationManager::UpdateDefault8LeafParams(u32 flags) {
+    UpdateDefaultLeaves(*this, flags, shootLeafEnd, default8Leaves, 8);
 }
 
 void VegetationManager::UpdateFlowerParams() {

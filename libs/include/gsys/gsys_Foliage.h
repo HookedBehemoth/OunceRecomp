@@ -126,6 +126,8 @@ static_assert(NN_OFFSETOF(FoliageShaderTable, ppPrograms) == 0x18);
 
 struct FoliageResShootBranch;
 struct FoliageResShootLeaf;
+struct FoliageShootLeafRecord;       // gsys_FoliageParam.h
+struct FoliageShootLeafDrawRecord;
 struct FoliageResDefaultLeaf;
 struct FoliageResFlower;
 struct FoliageResShapeParamEx;
@@ -217,10 +219,15 @@ struct VegetationManager {
     GUEST_CALL(vegetation_leaf_slots_fill) void FillLeafSlots();
     // Pack the parameters of each kind into the GPU blocks (flags: bit 0 reads the names of what misses a part)
     GUEST_REPLACE(vegetation_shootbranch_params) void UpdateShootBranchParams(u32 flags);
-    void UpdateShootLeafParams();
+    GUEST_REPLACE(vegetation_undergrowth_leaf_params) void UpdateShootLeafParams(u32 flags);
     // The defaults' shoot leaf parameters, after the slots above (four leaves, then eight)
-    void UpdateDefault4LeafParams();
-    void UpdateDefault8LeafParams();
+    GUEST_REPLACE(vegetation_default4leaf_params) void UpdateDefault4LeafParams(u32 flags);
+    GUEST_REPLACE(vegetation_default8leaf_params) void UpdateDefault8LeafParams(u32 flags);
+    // One shoot leaf's two records packed from its handle and its shape's (the engine's; flags bit 0 as above)
+    GUEST_CALL(vegetation_shoot_param_register) void RegisterShootLeaf(u32 flags, FoliageShootLeafRecord* pRecord,
+                                                                      FoliageShootLeafDrawRecord* pDraw,
+                                                                      FoliageResHandle<FoliageResShootLeaf>* const* ppLeaf,
+                                                                      FoliageResHandle<FoliageResShapeParamEx>* const* ppShape);
     void UpdateFlowerParams();
     void UpdateTexSetParams();
 

@@ -795,6 +795,9 @@ address	label	how	symbol	file
 80cb2690	vegetation_impostor_info_pack	citation	gsys::PackImpostorInfo	libs/include/gsys/gsys_FoliageRes.h
 80cb2a40	cull_task_block_fill	replace	gsys::FoliageUnitRecord::Fill	libs/include/gsys/gsys_Foliage.h
 80cb3150	vegetation_leaf_slots_fill	citation	gsys::VegetationManager::FillLeafSlots	libs/include/gsys/gsys_Foliage.h
+80cb4350	vegetation_default8leaf_params	replace	gsys::VegetationManager::UpdateDefault8LeafParams	libs/include/gsys/gsys_Foliage.h
+80cb4c40	vegetation_default4leaf_params	replace	gsys::VegetationManager::UpdateDefault4LeafParams	libs/include/gsys/gsys_Foliage.h
+80cb56e0	vegetation_undergrowth_leaf_params	replace	gsys::VegetationManager::UpdateShootLeafParams	libs/include/gsys/gsys_Foliage.h
 80d322a0	texdata_mgr_create_instance	replace	agl::CreateTextureDataMgr	libs/include/agl/agl_TextureData.h
 80d80430	-	citation	gsys::BoneEmissionModule::OnStart	libs/src/gsys/gsys_VfxBoneEmission.cpp
 80d98ff0	job_event_timed_wait	citation+replace	engine::JobEvent::TimedWait	libs/include/engine/engine_Job.h

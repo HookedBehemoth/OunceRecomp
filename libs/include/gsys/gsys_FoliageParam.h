@@ -532,7 +532,7 @@ struct FoliageTexSetRecord {
 static_assert(NN_OFFSETOF(FoliageTexSetRecord, colors) == 0x10);
 static_assert(sizeof(FoliageTexSetRecord) == 0x50);
 
-// Packs a texture's record
-void PackFoliageTexRecord(const FoliageTexTable& table, u32 index, FoliageTexRecord* pOut);
+// Packs a texture's record (the engine's; index past the table: its first)
+GUEST_CALL(vegetation_tex_record_pack) void PackFoliageTexRecord(const FoliageTexTable& table, FoliageTexRecord* pOut, u32 index);
 
 }  // namespace gsys

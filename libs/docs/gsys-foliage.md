@@ -23,7 +23,10 @@ Marks are explained in the [index](README.md#marks-and-addresses).
 kind, `FoliageDrawerKind`): the delegate's gate (`DrawShape`) and each kind's draw (the class's virtual +0x58), and the
 binds they share by a block's name.
 
-[gsys_FoliageParam.h](../include/gsys/gsys_FoliageParam.h): the parameter objects of the files and their packed records.
+[gsys_FoliageParam.h](../include/gsys/gsys_FoliageParam.h): the parameter objects of the files and their packed records. [gsys_FoliageParam.cpp](../src/gsys/gsys_FoliageParam.cpp): the
+packers the load calls through `vegetation_shoot_param_pack`: the shoot branches', the shoot leaves' and the default four-
+and eight-leaf lists' (`UpdateShootBranchParams`, `UpdateShootLeafParams`, `UpdateDefault4LeafParams`,
+`UpdateDefault8LeafParams`); a leaf's two records are the game's `vegetation_shoot_param_register`.
 
 [gsys_FoliageTaskBlock.cpp](../src/gsys/gsys_FoliageTaskBlock.cpp): the scene's load (`FoliageScene::Load`: the eight
 placement files asked for, the records filled, the lie and impostor state lists made) and the blocks it makes: the unit records' task blocks
@@ -74,7 +77,7 @@ results (`FoliageMeshPlacement::Create`) and the gather lists' counters (`InitGa
 
 | Function | Job |
 |---|---|
-| `vegetation_default4leaf_params` 0x80cb4c40, `vegetation_default8leaf_params` 0x80cb4350, f_80cb0340 (stone), f_80cb0c40 (turf), f_80cadc10 | packers of the other parameter lists |
+| `vegetation_shoot_param_pack` 0x80cb14e0, `vegetation_shoot_param_register` 0x80cb5d30, `vegetation_tex_record_pack` 0x80cae3f0, f_80caf250 (flower), `vegetation_tex_param_block_pack` (texture sets), f_80cb0340 (stone), f_80cb0c40 (turf), f_80cadc10 | the packing's order, one shoot leaf's records, the texture records, the packers of the other parameter lists (libs' flower and texture set packers are not connected) |
 | `vegetation_ctx_update`'s callers, `cull_frame_begin` 0x805879e0, `cull_pass_calls_a` 0x80290f20 | the frame's order |
 | `foliage_placement_file_load` 0x80388c00, `foliage_unit_placement_file_load` 0x80c63b80 | the placement files' loads |
 
