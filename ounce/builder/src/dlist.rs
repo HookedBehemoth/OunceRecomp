@@ -1156,6 +1156,9 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String], canonical: bool) 
     let mut pairs: Vec<(usize, usize)> = (0..pre).map(|i| (i, i)).collect();
     pairs.extend(mid.into_iter().map(|(x, y)| (x + pre, y + pre)));
     pairs.extend((0..suf).map(|i| (ka.len() - suf + i, kb.len() - suf + i)));
+    if canonical {
+        swap_pairs(fa, &va, fb, &vb, &ka, &mut pairs, ignore);
+    }
     // (a command the canonical order put elsewhere in its segment, its bytes differing: compared with its like)
     let moved: HashMap<usize, usize> = if canonical {
         let (sa, sb): (Vec<usize>, Vec<usize>) = (va.iter().map(|a| a.seg).collect(), vb.iter().map(|a| a.seg).collect());
@@ -1164,6 +1167,8 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String], canonical: bool) 
         HashMap::new()
     };
     let moved_b: HashSet<usize> = moved.values().copied().collect();
+    // (rule swap pairs some crosswise: B's commands paired are not inserted wherever the walk meets them)
+    let paired_b: HashSet<usize> = pairs.iter().map(|p| p.1).collect();
     let mut edits = Vec::new();
     let (mut x, mut y) = (0, 0);
     // (a state difference is named at the first command it reaches, not again at each after it)
@@ -1182,7 +1187,7 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String], canonical: bool) 
             x += 1;
         }
         while y < py {
-            if !moved_b.contains(&y) {
+            if !moved_b.contains(&y) && !paired_b.contains(&y) {
                 edits.push(Edit::Ins(y));
             }
             y += 1;
@@ -1206,7 +1211,7 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String], canonical: bool) 
                 edits.push(Edit::Change(px, py, what));
             }
             x = px + 1;
-            y = py + 1;
+            y = y.max(py + 1);
         }
     }
     let (dels, ins, chg) = edits.iter().fold((0, 0, 0), |c, e| match e {
@@ -1263,6 +1268,65 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String], canonical: bool) 
     }
 }
 
+/// Rule `swap`: aligned pairs that differ, in a run of one key in one segment, whose commands match crosswise: each
+/// frame's commands of the run commute as `--loose` lets them (opaque draws tested against depth, no two at one depth on
+/// a pixel), so the job workers' order of them leaves the picture alike. The pairs are taken crosswise, matched by
+/// their content (the canonical order's: the key, the arguments, the used state); the count is the commands re-paired
+fn swap_pairs(fa: &Frame, va: &[&Action], fb: &Frame, vb: &[&Action], ka: &[u64], pairs: &mut [(usize, usize)], ignore: &[String]) -> usize {
+    if !RULES_ON.with(|r| r.get()) {
+        return 0;
+    }
+    // (a pair alike as compare finds it, the rules' state left as it was)
+    let alike = |a: &Action, b: &Action| {
+        let saved = (RENAMED.with(|m| m.borrow().clone()), FRAME_SHIFTS.with(|m| m.borrow().clone()), EXPLAINED.with(|e| e.borrow().clone()));
+        let same = compare(fa, a, fb, b, ignore).iter().all(|(_, w)| w.is_none());
+        RENAMED.with(|m| *m.borrow_mut() = saved.0);
+        FRAME_SHIFTS.with(|m| *m.borrow_mut() = saved.1);
+        EXPLAINED.with(|e| *e.borrow_mut() = saved.2);
+        same
+    };
+    let commute = |f: &Frame, run: &[&Action]| {
+        LOOSE.with(|l| {
+            let was = l.replace(true);
+            let acc: Vec<Vec<Access>> = run.iter().map(|a| f.accesses(a)).collect();
+            l.set(was);
+            (0..acc.len()).all(|j| (0..j).all(|i| !conflict(&acc[i], &acc[j])))
+        })
+    };
+    let mut swapped = 0;
+    let mut lo = 0;
+    while lo < pairs.len() {
+        let (x0, y0) = pairs[lo];
+        let mut hi = lo + 1;
+        while hi < pairs.len() && pairs[hi] == (x0 + hi - lo, y0 + hi - lo) && ka[pairs[hi].0] == ka[x0] && va[pairs[hi].0].seg == va[x0].seg && vb[pairs[hi].1].seg == vb[y0].seg {
+            hi += 1;
+        }
+        if hi - lo >= 2 {
+            let (ra, rb): (Vec<&Action>, Vec<&Action>) = (pairs[lo..hi].iter().map(|p| va[p.0]).collect(), pairs[lo..hi].iter().map(|p| vb[p.1]).collect());
+            if (0..ra.len()).any(|i| !alike(ra[i], rb[i])) && commute(fa, &ra) && commute(fb, &rb) {
+                let mut used = vec![false; rb.len()];
+                let mut to = Vec::with_capacity(ra.len());
+                for a in &ra {
+                    let Some(j) = (0..rb.len()).find(|&j| !used[j] && alike(a, rb[j])) else { break };
+                    used[j] = true;
+                    to.push(j);
+                }
+                if to.len() == ra.len() {
+                    for (i, &j) in to.iter().enumerate() {
+                        swapped += usize::from(j != i);
+                        pairs[lo + i].1 = y0 + j;
+                    }
+                }
+            }
+        }
+        lo = hi;
+    }
+    if swapped > 0 {
+        EXPLAINED.with(|e| *e.borrow_mut().entry("swap").or_default() += swapped);
+    }
+    swapped
+}
+
 /// The commands Myers left unaligned that are one command placed apart: A's and B's of one key in segments the aligned
 /// pairs match, taken in order (the canonical order sorts a segment's commuting commands by their content, so one whose
 /// uniform bytes differ lands elsewhere in it, and its like in the other frame is then only in one)
@@ -1291,6 +1355,8 @@ fn diff_counts(fa: &Frame, fb: &Frame, ignore: &[String], canonical: bool) -> Op
     let kb: Vec<u64> = ob.iter().map(|&i| hash(&fb.key(&fb.actions[i]))).collect();
     let mut pairs = myers(&ka, &kb)?;
     if canonical {
+        let (va, vb): (Vec<&Action>, Vec<&Action>) = (oa.iter().map(|&i| &fa.actions[i]).collect(), ob.iter().map(|&i| &fb.actions[i]).collect());
+        swap_pairs(fa, &va, fb, &vb, &ka, &mut pairs, ignore);
         let (sa, sb): (Vec<usize>, Vec<usize>) = (oa.iter().map(|&i| fa.actions[i].seg).collect(), ob.iter().map(|&i| fb.actions[i].seg).collect());
         let moved = moved_pairs(&ka, &kb, &sa, &sb, &pairs);
         pairs.extend(moved);
@@ -1449,12 +1515,14 @@ pub const FRAMES: &[(usize, usize, &str)] = &[
 
 /// The renaming rules (docs/dlist.md, "Ignore rules"): a word that only numbers things in the order they were made,
 /// compared up to one renaming of its values over the whole frame (a bijection between A's values and B's): the uniform
-/// slot (ANY_SLOT: any), the block's size, the word's offset in it
-pub const RENAMES: &[(&str, usize, usize, usize, &str)] = &[(
+/// slot (ANY_SLOT: any), the block's size, the word's offset in it, the stride of its like words after it to the
+/// block's end (0: none)
+pub const RENAMES: &[(&str, usize, usize, usize, usize, &str)] = &[(
     "serial",
     1,
     256,
     0x4c,
+    0,
     "the shape block's Serial (nn::g3d's shape member 6): each model unit and instance numbered as made \
      (gsys::SceneList::instanceSerial), in the order the loading threads made them",
 ), (
@@ -1462,6 +1530,7 @@ pub const RENAMES: &[(&str, usize, usize, usize, &str)] = &[(
     1,
     256,
     0xe0,
+    0,
     "the shape block's Id row (row 6 of its instance rows: shape_block_lod_seed_write, from its list entry's +0x18): a \
      number each placed instance gets as it is registered, in the order the loading threads register them",
 ), (
@@ -1469,8 +1538,18 @@ pub const RENAMES: &[(&str, usize, usize, usize, &str)] = &[(
     ANY_SLOT,
     128,
     0x60,
+    0,
     "the water volume block's index (gsys::WaterVolumeBlock +0x60, a float: the volume's slot, +0x40 for a model's): \
      the slot each volume takes as its actor or model registers it, in the order the loading threads register them",
+), (
+    "bindless",
+    1,
+    384,
+    0,
+    4,
+    "the foliage's UboBindless (gsys::FoliageBindlessData, every word: the GPU addresses of the scene's placement \
+     blocks and draw lists, 16 bytes each): where the storage blocks were allocated, in the order the loading threads \
+     made them; the commands' own bindings of them are compared without their addresses",
 )];
 /// (a renaming rule's block at whatever slot its programs bind it: the water volume block's programs take it at 0 to 3)
 const ANY_SLOT: usize = usize::MAX;
@@ -1479,7 +1558,11 @@ const ANY_SLOT: usize = usize::MAX;
 fn rename_sites(key: &str, size: usize) -> Vec<(&'static str, usize)> {
     let slot: Option<usize> = key.strip_prefix("ubo:").and_then(|k| k.split(':').nth(1)?.parse().ok());
     match slot {
-        Some(slot) if RULES_ON.with(|r| r.get()) => RENAMES.iter().filter(|r| (r.1 == slot || r.1 == ANY_SLOT) && r.2 == size).map(|r| (r.0, r.3)).collect(),
+        Some(slot) if RULES_ON.with(|r| r.get()) => RENAMES
+            .iter()
+            .filter(|r| (r.1 == slot || r.1 == ANY_SLOT) && r.2 == size)
+            .flat_map(|r| (r.3..size).step_by(if r.4 == 0 { size } else { r.4 }).map(move |off| (r.0, off)))
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -1585,7 +1668,7 @@ thread_local! {
 /// "rules: frames 412 words, ..." (the words each rule explained since the last call), or nothing
 fn rules_report() -> Option<String> {
     let e = EXPLAINED.with(|e| std::mem::take(&mut *e.borrow_mut()));
-    RULES_ON.with(|r| r.get()).then(|| format!("rules: {}", if e.is_empty() { "none applied".into() } else { e.iter().map(|(r, n)| format!("{r} {n} words")).collect::<Vec<_>>().join(", ") }))
+    RULES_ON.with(|r| r.get()).then(|| format!("rules: {}", if e.is_empty() { "none applied".into() } else { e.iter().map(|(r, n)| format!("{r} {n} {}", if *r == "swap" { "commands" } else { "words" })).collect::<Vec<_>>().join(", ") }))
 }
 
 // ---- the canonical order: within a segment, commands that commute sorted by content (docs/dlist.md "Order") ----
@@ -1972,6 +2055,16 @@ mod tests {
         let (ka, kb) = ([7, 1, 2, 9], [1, 2, 7]);
         let (sa, sb) = ([0, 0, 0, 1], [0, 0, 0]);
         assert_eq!(moved_pairs(&ka, &kb, &sa, &sb, &[(1, 0), (2, 1)]), vec![(0, 2)]);
+    }
+
+    #[test]
+    fn rename_sites_cover_a_strided_rule_to_the_blocks_end() {
+        RULES_ON.with(|r| r.set(true));
+        let bindless: Vec<usize> = rename_sites("ubo:5:1", 384).into_iter().filter(|s| s.0 == "bindless").map(|s| s.1).collect();
+        assert_eq!(bindless, (0..384).step_by(4).collect::<Vec<_>>());
+        assert_eq!(rename_sites("ubo:0:1", 256), vec![("serial", 0x4c), ("rowid", 0xe0)]);
+        RULES_ON.with(|r| r.set(false));
+        assert!(rename_sites("ubo:5:1", 384).is_empty());
     }
 
     #[test]
