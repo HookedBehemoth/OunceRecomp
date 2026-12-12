@@ -9,9 +9,9 @@ use crate::export::{GuestCalls, HleFact, MetaAt, MetaValue, PatchDecl, RowEffect
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
-pub const KINDS: [&str; 17] = [
+pub const KINDS: [&str; 18] = [
     "PATCH_AT", "PATCH_AT_SITE", "PATCH_FUNC", "PATCH_FUNC_SYM", "HLE", "NV", "HLE_EFFECTS", "PATCH_ANSWER", "SVC", "PATCH_WORD", "PATCH_NOP",
-    "PATCH_SKIP", "IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN", "GUEST_FN", "GUEST_FN_PTR",
+    "PATCH_SKIP", "IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN", "GUEST_FN", "GUEST_FN_PTR", "PATCH_REDIRECT",
 ];
 /// the kinds of the image header (Game::image_symbols): no record in the objects (a header's declaration is in every
 /// file that includes it); the link checks them (each names a symbol the lift defines)
@@ -950,6 +950,44 @@ impl WordPatch {
     }
 }
 
+/// a PATCH_REDIRECT: the guest's accesses of [addr, addr + size) whose address the lift knows, and its 8-byte loads of
+/// each slot (a relocated word that holds addr: a GOT entry), go through the host's thread-local cell (redirect.rs)
+#[derive(Clone, Debug)]
+pub struct Redirect {
+    pub at: Where,
+    pub addr: u64,
+    pub size: u64,
+    pub cell: String,
+    pub slots: Vec<u64>,
+}
+
+impl Redirect {
+    fn new(d: &Decl) -> Res<Redirect> {
+        const FORM: &str = "PATCH_REDIRECT(addr, size, cell, slots(slot, ...), \"why\")";
+        let (a, at) = (&d.args, &d.at);
+        if a.len() != 5 {
+            return fail(at, FORM);
+        }
+        let addr = num(&a[0], at, "the address")? as u64;
+        let size = num(&a[1], at, "the size")?;
+        if !(1..=4096).contains(&size) {
+            return fail(at, format!("PATCH_REDIRECT: the size {size} is not 1 to 4096 bytes"));
+        }
+        let cell = ident(&a[2], at, "the cell")?;
+        let Some(inner) = call(&a[3], "slots") else {
+            return fail(at, FORM);
+        };
+        let mut slots = Vec::new();
+        for s in inner.iter().filter(|s| !s.is_empty()) {
+            slots.push(num(&owned(s), at, "a slot")? as u64);
+        }
+        if a[4].len() != 1 || a[4][0].kind != TK::Str || a[4][0].text.chars().count() <= 2 {
+            return fail(at, "PATCH_REDIRECT(...): the reason as a string");
+        }
+        Ok(Redirect { at: at.clone(), addr, size: size as u64, cell, slots })
+    }
+}
+
 /// an IMAGE_DATA: a name for the image's bytes at addr, of a C type (its tokens)
 #[derive(Clone, Debug)]
 pub struct ImageData {
@@ -1117,6 +1155,8 @@ pub struct PatchSet {
     /// the boundary's class tests (GUEST_VIRTUAL_IS): (the declaration, its slot, the function it compares the slot
     /// with), which a vtable of the class or one derived from it holds there
     pub slot_holds: Vec<(GuestFnDecl, u64, u64)>,
+    /// the PATCH_REDIRECTs, in declaration order
+    pub redirects: Vec<Redirect>,
 }
 
 /// the boundary's inventory (game.toml boundary; ounce tool boundary writes it, docs/boundary.md): a guest_call row is a
@@ -1272,6 +1312,7 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
     let (mut sites, mut replaced, mut funcs, mut answers) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut svcs: BTreeMap<u32, Svc> = BTreeMap::new();
     let mut words: Vec<WordPatch> = Vec::new();
+    let mut redirects: Vec<Redirect> = Vec::new();
     let (mut data, mut image_fns, mut guest_fns, mut game_fns) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut virtual_slots: Vec<(GuestFnDecl, u64)> = Vec::new();
     let mut slot_holds: Vec<(GuestFnDecl, u64, u64)> = Vec::new();
@@ -1351,6 +1392,18 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
                 "PATCH_FUNC" | "PATCH_FUNC_SYM" => funcs.push(Func::new(&d)?),
                 "PATCH_ANSWER" => answers.push(Answer::new(&d)?),
                 "PATCH_WORD" | "PATCH_NOP" | "PATCH_SKIP" => words.push(WordPatch::new(&d)?),
+                "PATCH_REDIRECT" => {
+                    let r = Redirect::new(&d)?;
+                    for o in &redirects {
+                        if r.addr < o.addr + o.size && o.addr < r.addr + r.size {
+                            return fail(&r.at, format!("PATCH_REDIRECT of {:#x}: it overlaps the one at {}:{}", r.addr, o.at.0, o.at.1));
+                        }
+                        if let Some(s) = r.slots.iter().find(|s| o.slots.contains(s)) {
+                            return fail(&r.at, format!("PATCH_REDIRECT: the slot {s:#x} is the one's at {}:{} too", o.at.0, o.at.1));
+                        }
+                    }
+                    redirects.push(r);
+                }
                 "SVC" => {
                     let s = Svc::new(&d)?;
                     if let Some(o) = svcs.get(&s.number) {
@@ -1483,7 +1536,7 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
             fns.insert((&g.at.0, a), &g.at);
         }
     }
-    let mut ps = PatchSet { sites, funcs, svcs, words, data, image_fns, guest_fns, game_fns, virtual_slots, slot_holds, ..Default::default() };
+    let mut ps = PatchSet { sites, funcs, svcs, words, data, image_fns, guest_fns, game_fns, virtual_slots, slot_holds, redirects, ..Default::default() };
     // (dict by symbol: a later declaration of one kind would replace an earlier, but the checks above refuse those)
     for r in replaced {
         let m = match r.kind {

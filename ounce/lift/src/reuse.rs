@@ -203,6 +203,8 @@ pub struct Global<'a> {
     pub svcs: &'a [(u32, u32, u32)],
     pub plt: &'a [(u64, u64)],
     pub wrap: &'a [u64],
+    /// the PATCH_REDIRECTs (redirect.rs): a function's lift reads them
+    pub redirects: &'a [crate::export::MetaRedirect],
     pub skip: bool,
 }
 
@@ -214,8 +216,8 @@ impl Global<'_> {
         let nan = std::env::var("LIFT2_DEFAULT_NAN").unwrap_or_default();
         let _ = write!(
             h,
-            "{}|{:#x}|{:?}|{}|{:?}|{:?}|{:?}|{}|{nan:?}|",
-            self.identity, self.img_base, self.sj_rets, self.omit, self.svcs, self.plt, self.wrap, self.skip
+            "{}|{:#x}|{:?}|{}|{:?}|{:?}|{:?}|{:?}|{}|{nan:?}|",
+            self.identity, self.img_base, self.sj_rets, self.omit, self.svcs, self.plt, self.wrap, self.redirects, self.skip
         );
         for t in self.code_targets {
             h.0.update(t.to_le_bytes());

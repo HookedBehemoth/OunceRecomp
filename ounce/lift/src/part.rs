@@ -32,6 +32,8 @@ pub struct Lifted {
     pub sites: usize,
     /// reason -> functions skipped for it
     pub skipped: BTreeMap<String, usize>,
+    /// (entry, accesses of a range, loads of a slot) of each function a PATCH_REDIRECT rewrote (redirect.rs)
+    pub redirected: Vec<(u64, u32, u32)>,
 }
 
 /// `aliases`: {entry: names} of the lifted functions (runtime/patch.h IMAGE_FN, GUEST_FN), each defined beside its
@@ -49,6 +51,7 @@ pub fn lift_part(w: &mut Worker, meta: &Meta, img_base: u64, sj_rets: &[[u64; 5]
     let mut lifted = 0;
     let mut skipped = BTreeMap::new();
     let mut wrapped: Vec<u64> = Vec::new();
+    let mut redirected = Vec::new();
     for f in &part.functions {
         let fname = Sym::Entry(f.entry);
         if skip && f.plt.is_none() {
@@ -72,6 +75,10 @@ pub fn lift_part(w: &mut Worker, meta: &Meta, img_base: u64, sj_rets: &[[u64; 5]
             Err(e) => std::panic::resume_unwind(e),
         }
         n_code += fun.code_sites;
+        let (ranges, slots) = crate::redirect::apply(fun, &meta.redirects);
+        if ranges + slots > 0 {
+            redirected.push((f.entry, ranges, slots));
+        }
         let wraps = wrap.contains(&f.entry);
         if wraps {
             wrapped.push(f.entry);
@@ -163,5 +170,5 @@ pub fn lift_part(w: &mut Worker, meta: &Meta, img_base: u64, sj_rets: &[[u64; 5]
     }
     write!(body, "\n; code pointer sites: {n_code}\n").unwrap();
     w.body = body;
-    Lifted { head, lifted, sites: n_code as usize, skipped }
+    Lifted { head, lifted, sites: n_code as usize, skipped, redirected }
 }

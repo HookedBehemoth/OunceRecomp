@@ -727,21 +727,25 @@ impl Em<'_, '_> {
                 self.s(" to i64)");
             }
             Op::ImgAddr(a) => {
-                self.m.declare(Decl::Fixed(HOS_IMAGE_MEM));
-                let off = a.wrapping_sub(self.m.img_base) as i64;
-                if off == 0 {
-                    self.s("ptrtoint (ptr @hos_image_mem to i64)");
-                } else {
-                    self.s("ptrtoint (ptr getelementptr (i8, ptr @hos_image_mem, i64 ");
-                    sdec(&mut self.m.body, off as i128);
-                    self.s(") to i64)");
-                }
+                self.img(a);
             }
             _ => {
                 self.v(v);
             }
         }
         self
+    }
+    /// the image address a as a constant
+    fn img(&mut self, a: u64) -> &mut Self {
+        self.m.declare(Decl::Fixed(HOS_IMAGE_MEM));
+        let off = a.wrapping_sub(self.m.img_base) as i64;
+        if off == 0 {
+            self.s("ptrtoint (ptr @hos_image_mem to i64)")
+        } else {
+            self.s("ptrtoint (ptr getelementptr (i8, ptr @hos_image_mem, i64 ");
+            sdec(&mut self.m.body, off as i128);
+            self.s(") to i64)")
+        }
     }
     /// an operand with its type
     fn t(&mut self, v: ValueId) -> &mut Self {
@@ -1097,6 +1101,13 @@ fn emit_op(e: &mut Em, v: ValueId) {
                 e.s(", i1 false");
             }
             e.s(")").call_nl();
+        }
+        Op::Redirect { cell, addr } => {
+            // (redirect.rs: the cell's guest address, or the image's address when it holds 0)
+            e.m.declare(Decl::Fixed(crate::redirect::intern(&format!("@{cell} = external thread_local(initialexec) global i64"))));
+            e.l().v(v).s(".t = load i64, ptr @").s(cell).s(", align 8").nl();
+            e.l().v(v).s(".z = icmp eq i64 ").v(v).s(".t, 0").nl();
+            e.l().v(v).s(" = select i1 ").v(v).s(".z, i64 ").img(addr).s(", i64 ").v(v).s(".t").nl();
         }
         Op::Load => {
             e.l().v(v).s(".p").gep(a[0]);

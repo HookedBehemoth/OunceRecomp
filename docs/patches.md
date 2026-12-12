@@ -20,6 +20,7 @@ host function's prototype. The authoritative description of every macro, mode an
 | Implement an SDK function the game imports | `HLE(symbol, effect...) { ... }` | Yes |
 | Answer an SDK function with a constant (no host code: each direct call becomes the constant) | `PATCH_ANSWER(symbol, value, "why");` | Yes |
 | Implement an NVN proc | `NV(name, effect...) { ... }` in `runtime/nvn_native.c` | No |
+| Send the guest's accesses of an image variable through a thread-local address (a per-thread copy) | `PATCH_REDIRECT(addr, size, cell, slots(slot, ...), "why");` | Yes |
 | Replace one instruction word, no-op an instruction, or branch over a range | `PATCH_WORD(pc, word(W), new, "why");`, `PATCH_NOP(pc, word(W), "why");`, `PATCH_SKIP(pc, word(W), to, "why");` | Yes |
 | Name the image's data or a lifted function | `IMAGE_DATA(addr, type, name);`, `IMAGE_FN(addr, f_label);` in the image header | Yes |
 | Call a guest function, or a code pointer, from C | `GUEST_FN(addr, result, fn, as(reg, type, name)...);`, `GUEST_FN_PTR(fn, result, as(...)...);` (C++: `GUEST_CALL(label)`, `GUEST_VIRTUAL`, [the typed boundary](boundary.md)) | Yes |

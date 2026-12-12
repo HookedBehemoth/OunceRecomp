@@ -184,6 +184,9 @@ pub enum Op {
     CodeAddr(u64),
     /// an address in the relocated static guest image (@hos_image_mem + (a - hos_image_base))
     ImgAddr(u64),
+    /// a PATCH_REDIRECT's address (redirect.rs): the guest address in the host's thread-local cell, or the image
+    /// address addr when the cell holds 0
+    Redirect { cell: &'static str, addr: u64 },
     Param(Var),
     Bin(BinOp),
     Icmp(&'static str),
@@ -403,6 +406,18 @@ impl Function {
     }
     pub fn ty(&self, v: ValueId) -> Ty {
         self.v(v).ty
+    }
+    /// v's k-th operand is now a (a rewrite after the build: redirect.rs)
+    pub fn set_arg(&mut self, v: ValueId, k: usize, a: ValueId) {
+        let x = &self.values[v.n() as usize - 1];
+        assert!(k < x.an as usize, "set_arg: %v{} has {} operands", v.n(), x.an);
+        self.args[x.a0 as usize + k] = a;
+    }
+    /// v is now the operation op of no operands, of the same type (a rewrite after the build: redirect.rs)
+    pub fn set_op(&mut self, v: ValueId, op: Op) {
+        let x = &mut self.values[v.n() as usize - 1];
+        x.op = op;
+        x.an = 0;
     }
     /// the function as text to read (ounce-lift dump's ir.txt): each live block with its parameters, operations and
     /// terminator

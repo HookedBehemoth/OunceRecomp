@@ -1164,4 +1164,72 @@ PATCH_FUNC(0x80001000, word(0xb4000040), body({h:#018x}), aapcs, x0, t_f, orig) 
     fn prototype_of_operands() {
         assert_eq!(prototype("PATCH_AT(0x1000, word(0x8b020020), after, w0, f, w1, s2, q3, ld(x4, 8))"), "uint32_t f(uint32_t w1, float s2, hos_q q3, uint64_t ld_x4_8)");
     }
+    /// adrp x8, D; cbz x0, +12; ldr x9, [x8, #0x10]; ldr x10, [x8, #8]; ldr x11, [x8, #0x18]; str x9, [x10]; ret:
+    /// the range at D + 0x10 (16 bytes) read at both of its words, the second after the branch (x8 a parameter both
+    /// predecessors pass the page in), and its slot at D + 8; the store through the slot's value is no known address
+    fn redirect_base(decls: &str, slot_holds: u64, relocated: bool, data: &str) -> Base {
+        let code = vec![(F, vec![0xb000_0008, 0xb400_0060, 0xf940_0909, 0xf940_050a, 0xf940_0d0b, 0xf900_0149, 0xd65f_03c0])];
+        let mut b = Base::synthetic(&code, &[("runtime/t.c".into(), decls.into())], &root()).unwrap();
+        let d = b.img.end;
+        b.img.mem.resize(b.img.mem.len() + 0x1000, 0);
+        b.img.end += 0x1000;
+        // (the segments by position: .text, .rodata, .data; an empty .rodata before a .data page)
+        if data != ".rodata" {
+            b.img.modules[0].segments.push(ounce_lift::image::Segment { name: ".rodata".into(), addr: d, size: 0 });
+        }
+        b.img.modules[0].segments.push(ounce_lift::image::Segment { name: data.into(), addr: d, size: 0x1000 });
+        b.img.modules[0].size += 0x1000;
+        let at = (d + 8 - b.img.base) as usize;
+        b.img.mem[at..at + 8].copy_from_slice(&slot_holds.to_le_bytes());
+        if relocated {
+            b.facts.reloc_slots.push(d + 8);
+        }
+        b
+    }
+
+    fn lift_one(b: &Base) -> (ounce_lift::part::Lifted, String) {
+        let pa = b.patches(&b.ps).unwrap();
+        analysis!(b, pa, prog, sums);
+        let rec = Records::new(&prog, &sums, &b.plan.sj_rets);
+        let targets: HashSet<u64> = pa.parts.code_targets.iter().copied().collect();
+        let part = pa.parts.parts.iter().find(|p| p.functions.iter().any(|f| f.entry == F)).unwrap();
+        let mut w = Worker::default();
+        let l = lift_part(&mut w, &pa.meta, b.img.base, &b.plan.sj_rets, &targets, &rec, part, false, &pa.names.fns, &[]);
+        let text = String::from_utf8(l.head.iter().chain(w.body.iter()).copied().collect()).unwrap();
+        (l, text)
+    }
+
+    #[test]
+    fn a_redirect_sends_the_known_accesses_and_the_slot_loads_through_the_cell() {
+        const D: u64 = 0x8000_2000;
+        let decl = "PATCH_REDIRECT(0x80002010, 16, t_cell, slots(0x80002008), \"t\");\n";
+        let b = redirect_base(decl, D + 0x10, true, ".data");
+        assert!(errs(&b).is_empty(), "{:?}", errs(&b));
+        let (l, text) = lift_one(&b);
+        assert_eq!(l.redirected, vec![(F, 2, 1)], "{text}");
+        assert!(text.contains("@t_cell = external thread_local(initialexec) global i64"), "{text}");
+        assert_eq!(text.matches("load i64, ptr @t_cell, align 8").count(), 3, "{text}");
+        // (the second word at the cell's address + 8; with the cell 0, the image's addresses)
+        assert!(text.contains(", 8\n") || text.contains(", 8\r"), "{text}");
+        assert!(text.contains("ptrtoint (ptr getelementptr (i8, ptr @hos_image_mem, i64 4112) to i64)"), "{text}");
+        // (without the declaration: no cell)
+        let (l, text) = lift_one(&redirect_base("", D + 0x10, true, ".data"));
+        assert!(l.redirected.is_empty() && !text.contains("thread_local"), "{text}");
+    }
+
+    #[test]
+    fn a_redirect_is_checked_against_the_image() {
+        let decl = "PATCH_REDIRECT(0x80002010, 16, t_cell, slots(0x80002008), \"t\");\n";
+        let e = errs(&redirect_base(decl, 0x8000_2010, false, ".data"));
+        assert!(e[0].contains("runtime/t.c:1: PATCH_REDIRECT of 0x80002010: the slot 0x80002008 is no relocated word holding it (it holds 0x80002010)"), "{e:?}");
+        let e = errs(&redirect_base(decl, 0x8000_2018, true, ".data"));
+        assert!(e[0].contains("(it holds 0x80002018)"), "{e:?}");
+        let e = errs(&redirect_base(decl, 0x8000_2010, true, ".rodata"));
+        assert!(e[0].contains("PATCH_REDIRECT of 0x80002010: 16 bytes there are not the image's writable data"), "{e:?}");
+        let scan = |t: &str| patch::scan_texts(&[("t.c".into(), t.into())]).unwrap_err();
+        assert!(scan("PATCH_REDIRECT(0x1000, 0, c, slots(), \"t\");").contains("the size 0 is not 1 to 4096 bytes"));
+        assert!(scan("PATCH_REDIRECT(0x1000, 8, c, 0x2000, \"t\");").contains("PATCH_REDIRECT(addr, size, cell, slots(slot, ...), \"why\")"));
+        let e = scan("PATCH_REDIRECT(0x1000, 8, c, slots(), \"t\");\nPATCH_REDIRECT(0x1004, 8, d, slots(), \"t\");");
+        assert!(e.contains("t.c:2: PATCH_REDIRECT of 0x1004: it overlaps the one at t.c:1"), "{e}");
+    }
 }

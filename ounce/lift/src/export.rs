@@ -39,6 +39,19 @@ pub struct Meta {
     pub row_effects: Vec<RowEffect>,
     /// the PATCH_FUNCs' declarations, by entry
     pub patch_funcs: Vec<PatchDecl>,
+    /// the PATCH_REDIRECTs, in declaration order (redirect.rs)
+    #[serde(default)]
+    pub redirects: Vec<MetaRedirect>,
+}
+
+/// a PATCH_REDIRECT as the lift applies it: the accesses of [addr, addr + size) and the 8-byte loads of the slots go
+/// through the host's thread-local cell (redirect.rs)
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+pub struct MetaRedirect {
+    pub addr: u64,
+    pub size: u64,
+    pub cell: String,
+    pub slots: Vec<u64>,
 }
 
 #[derive(Deserialize, Debug, PartialEq)]

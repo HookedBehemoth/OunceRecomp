@@ -53,6 +53,16 @@
        author's to keep. One word patch per pc; a PATCH_AT at a patched pc runs before it (mode before) and asserts the
        game's word; word(...) and body(...) of every declaration assert the game's words; a function with a word patch
        is lifted unless a PATCH_FUNC without orig replaces it (an error).
+     PATCH_REDIRECT(addr, size, cell, slots(slot, ...), "why");
+       the guest's plain and atomic loads and stores of [addr, addr + size) in the image's writable data whose address the
+       lift knows (an ADRP, ADR or literal address, plus or minus constants, through block parameters every predecessor
+       passes it in), and its 8-byte loads of each slot (a relocated word holding addr: a GOT entry; checked), take
+       their address from the host's thread-local uint64_t cell (defined by the declaration, 0 at each thread's start):
+       the guest address there, or addr while it holds 0 (ounce/lift/src/redirect.rs). The game reaches the bytes as
+       before while every cell is 0, at one thread-local load and a select per access. An address the lift does not
+       know (loaded from memory, or in a register a call left) is not redirected: the lift prints the accesses and
+       slot loads it rewrote and writes the functions to work/<game>/lift/redirects.tsv. Exclusive accesses (LDXR,
+       STXR) are not redirected.
      SVC(number, name, inputs, results) { body }
        the host's answer to the guest's `svc #number` (number: 0x and two upper-case hex digits), unsigned __int128
        hos_svc_<number>(x0..x7, pc, uint64_t *more), which the lifter calls with the registers x0 up to inputs as
@@ -1011,6 +1021,8 @@ typedef struct SvcCall {
     HOS_PATCH_RECORD("PATCH_ANSWER", #sym "," #value "," #why "," #__VA_ARGS__) _Static_assert(1, #sym)
 #define PATCH_WORD(pc, word, new, why) HOS_PATCH_RECORD("PATCH_WORD", #pc "," #word "," #new "," #why) _Static_assert(1, #pc)
 #define PATCH_NOP(pc, word, why) HOS_PATCH_RECORD("PATCH_NOP", #pc "," #word "," #why) _Static_assert(1, #pc)
+#define PATCH_REDIRECT(addr, size, cell, slots, why)                                                                   \
+    HOS_PATCH_RECORD("PATCH_REDIRECT", #addr "," #size "," #cell "," #slots "," #why) __thread uint64_t cell
 #define PATCH_SKIP(pc, word, to, why) HOS_PATCH_RECORD("PATCH_SKIP", #pc "," #word "," #to "," #why) _Static_assert(1, #pc)
 #define HLE_EFFECTS(sym, ...) HOS_PATCH_RECORD("HLE_EFFECTS", #sym "," #__VA_ARGS__) _Static_assert(1, #sym)
 #define PATCH_AT_SITE(pc, word, mode, result, fn, ...)                                                                \

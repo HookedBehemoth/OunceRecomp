@@ -329,6 +329,7 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
         svcs: &pa.svcs,
         plt: &prog.plt,
         wrap: &r.opts.wrap,
+        redirects: &meta.redirects,
         skip,
     }
     .key();
@@ -365,6 +366,7 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
     let (c_lift0, _) = usage();
     let tl = Instant::now();
     let total = Mutex::new((reused_fns, BTreeMap::<String, usize>::new(), 0f64, 0f64));
+    let redirected: Mutex<Vec<(u64, u32, u32)>> = Mutex::new(Vec::new());
     // (hot_first: the hot partitions all handed over before the first cold one, so a compile of a cold one never
     // takes the place of a hot one)
     let nhot = if r.hot_first { names.iter().take_while(|n| n.starts_with("lift_h")).count() } else { 0 };
@@ -389,6 +391,7 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
                     assert_eq!(l.sites as u64, pp.census[pk].0, "{}: code pointer sites translated differ from the census", part.name);
                     let tl = t.elapsed().as_secs_f64();
                     out.part(&phase[k], &l.head, &w.body);
+                    redirected.lock().unwrap().extend_from_slice(&l.redirected);
                     let mut g = total.lock().unwrap();
                     g.0 += l.lifted;
                     for (why, n) in l.skipped {
@@ -416,6 +419,20 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
     }
     let g = total.into_inner().unwrap();
     let nskip: usize = g.1.values().sum();
+    if !meta.redirects.is_empty() && nreused > 0 {
+        println!("redirect: {nreused} partitions reused, redirects.tsv kept from the lift that made them");
+    } else if !meta.redirects.is_empty() {
+        // (redirects.tsv: each function a PATCH_REDIRECT rewrote, what its author checks against the image's references)
+        let mut red = redirected.into_inner().unwrap();
+        red.sort_unstable();
+        let (ranges, slots): (u32, u32) = red.iter().fold((0, 0), |a, r| (a.0 + r.1, a.1 + r.2));
+        println!("redirect: {ranges} accesses and {slots} slot loads in {} functions (redirects.tsv)", red.len());
+        let mut t = String::from("function\taccesses\tslot_loads\n");
+        for (e, a, s) in &red {
+            t.push_str(&format!("{e:#010x}\t{a}\t{s}\n"));
+        }
+        out.file("redirects.tsv", t.into_bytes());
+    }
     let (c_lift, _) = usage();
     let (lift_s, wall_s) = (tl.elapsed().as_secs_f64(), t0.elapsed().as_secs_f64());
     println!(

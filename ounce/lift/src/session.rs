@@ -5,7 +5,7 @@
 
 use crate::discover::Discovery;
 use crate::eden::{self, Facts};
-use crate::export::{Hle, Meta};
+use crate::export::{Hle, Meta, MetaRedirect};
 use crate::game::Game;
 use crate::image::Image;
 use crate::nso::Nso;
@@ -310,7 +310,28 @@ impl Base {
         out.extend(self.word_errors(ps, &found));
         out.extend(self.errors_effects(ps));
         out.extend(self.image_names(ps).1);
+        out.extend(self.redirect_errors(ps));
         Ok(out)
+    }
+
+    /// the PATCH_REDIRECTs against the image: the range in its writable data (not .text or .rodata), each slot a
+    /// relocated word that holds the range's address
+    pub fn redirect_errors(&self, ps: &PatchSet) -> Vec<(Where, String)> {
+        let slots: HashSet<u64> = self.facts.reloc_slots.iter().copied().collect();
+        let mut out = Vec::new();
+        for r in &ps.redirects {
+            if self.img.read(r.addr, r.size).is_none() || self.img.read_only(r.addr, r.size) {
+                out.push((r.at.clone(), format!("PATCH_REDIRECT of {:#x}: {} bytes there are not the image's writable data", r.addr, r.size)));
+            }
+            for &s in &r.slots {
+                let word = self.img.read(s, 8).map(|b| u64::from_le_bytes(b.try_into().unwrap()));
+                if !slots.contains(&s) || word != Some(r.addr) {
+                    let held = word.map_or("nothing".to_string(), |w| format!("{w:#x}"));
+                    out.push((r.at.clone(), format!("PATCH_REDIRECT of {:#x}: the slot {s:#x} is no relocated word holding it (it holds {held})", r.addr)));
+                }
+            }
+        }
+        out
     }
 
     /// ps without the declarations Base::errors finds wrong: what the tools analyse while some are being written
@@ -388,6 +409,9 @@ impl Base {
         if let Some((w, m)) = errs.first() {
             return patch::fail(w, m);
         }
+        if let Some((w, m)) = self.redirect_errors(ps).first() {
+            return patch::fail(w, m);
+        }
         let (patch_funcs, func_names) = patch::func_facts(&found);
         let (values, at_rows) = patch::meta_rows(&rows);
         let mut hle_syms: Vec<&str> = hle_at.iter().map(|h| h.1.as_str()).collect();
@@ -413,6 +437,7 @@ impl Base {
             hle: hle_syms.iter().map(|s| ps.hle_fact(s)).collect(),
             row_effects: patch::row_effects(&rows),
             patch_funcs,
+            redirects: ps.redirects.iter().map(|r| MetaRedirect { addr: r.addr, size: r.size, cell: r.cell.clone(), slots: r.slots.clone() }).collect(),
         };
         let continuations: HashMap<u64, u32> = self.game.local_continuations.iter().copied().collect();
         let parts = plan::parts(&self.plan, &meta, &self.img, &continuations);
