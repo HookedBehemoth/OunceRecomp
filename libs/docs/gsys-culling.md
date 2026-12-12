@@ -64,6 +64,17 @@ seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
   (`CallModelInstancesView`) takes them from the game. The cull is entered from `job_calc_runner` and
   `cull_population_worker`; tables 0x84c2f838 and 0x84c30038 are its variants. Test: every scene, and a frozen
   comparison of the lists.
+- An entry of table 0x84c2f838 takes the arguments of `ModelUnit::CallInstancesView` without the entry: the model (x0),
+  the record (x1), the count (w2), the cull calc (x3, not a `ModelInstanceCullArgs`), the flags (w4) and the arena
+  (w5), and returns whether an instance is visible. A `GUEST_REPLACE` of entries 79 and 111 in that shape is refused by
+  the lift: the summaries of both read x9..x18 and v16..v31 at the entry, which no operand gives (a callee's facts carried
+  back to the entry; which callee is not found).
+- The CPU-cached tests before the query reads' invalidates and the blocks' flushes (`IsCpuCached`) ask NVN for the pool's
+  flags (`nvnMemoryPoolGetFlags` on the pool's NVN object), as the game's inlined test does; agl's kept flags can differ
+  from them.
+- A shape's stored list (its culled index stream) is drawn by `ShapeOcclusionQuery::DrawIndexStream` (`occl_gating_c`):
+  one indirect draw of the view's first LOD between the render manager's primitive restart on (`agl_rm_primitive_restart`)
+  and off.
 
 ## Still engine code
 
