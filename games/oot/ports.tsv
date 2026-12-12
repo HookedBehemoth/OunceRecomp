@@ -369,6 +369,7 @@ address	label	how	symbol	file
 8043f950	camera_alpha_item_draw	citation	gsys::CameraAlphaItem::Draw	libs/include/gsys/gsys_CameraAlpha.h
 80441ee0	-	citation	nn::gfx::VertexStateInfo::CalcMemorySize	libs/include/nn/gfx/gfx_StateInfo.h
 80442be0	-	citation	nn::gfx::InitializeState	libs/src/gfx/gfx_StateInfo.cpp
+8044e020	shape_list_vertex_scratch_driver	replace	gsys::ShapeResource::SetupVertexLists	libs/include/gsys/gsys_ModelUnit.h
 8044e8e0	shape_list_build_vertex_scratch	replace	agl::lyr::CommandList::BeginInMemory	libs/include/agl/agl_LayerList.h
 80451ba0	shader_params_update	replace	ui2d::ShaderParams::Update	libs/include/ui2d/ui2d_Resources.h
 80457e60	shape_list_vertex_driver	replace	gsys::ShapeResource::BuildVertexLists	libs/include/gsys/gsys_ModelUnit.h

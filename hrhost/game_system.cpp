@@ -26,6 +26,7 @@ void NameComputeList() { ounce::NameComputeList(); }
 void NameGateList() { ounce::NameGateList(); }
 void NameHeadList() { ounce::NameHeadList(); }
 void NameImmediateList() { ounce::NameImmediateList(); }
+void NameLoadList(u32 kind) { ounce::NameLoadList(kind); }
 void BeginPoolRole(PoolRole role, const char* pMaker) { ounce::BeginPoolRole(static_cast<u32>(role), pMaker); }
 void EndPoolRole() { ounce::EndPoolRole(); }
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight) { CALL_HOST(hr_host_adjust_viewport, pX, pY, pWidth, pHeight); }

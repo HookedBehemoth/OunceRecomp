@@ -26,6 +26,16 @@ void NameComputeList();
 void NameGateList();
 void NameHeadList();
 void NameImmediateList();
+void NameLoadList(u32 kind);   // a list the game records once at load: LoadListKind
+// The load lists' kinds (the renderer's names of them, as list_kinds.c gives the game's)
+namespace LoadListKind {
+constexpr u32 VertexList = 1;          // a shape slot's vertex list (ShapeResource::BuildVertexLists)
+constexpr u32 DrawList = 2;            // a shape LOD's draw (ShapeResource::BuildDrawLists)
+constexpr u32 InstanceList = 3;        // a per-instance shape list (shape_list_build_instance)
+constexpr u32 MaterialList = 4;        // a material list (shape_list_build_material)
+constexpr u32 VertexListMeasure = 5;   // a vertex list measured (agl::lyr::CommandList::BeginInMemory)
+constexpr u32 DrawListMeasure = 6;     // a LOD's draw measured (ShapeResource::CalcDrawListSize)
+}  // namespace LoadListKind
 // The role of the memory pools made until EndPoolRole (the renderer's nvn_pool_role.h: what it backs a pool with)
 enum class PoolRole : u32 {
     Shared,   // the CPU and the GPU both write or read it

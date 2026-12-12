@@ -11,6 +11,7 @@
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_ResDic.h"
 #include "sead/sead_Buffer.h"
+#include "sead/sead_Heap.h"
 
 namespace nn::g3d {
 class SkeletonObj;
@@ -1032,7 +1033,7 @@ struct ShapeProgramSlot {
     u64 unk00 = 0;                            // +0x00
     const nn::g3d::ResShaderProgram* pProgram = nullptr;   // +0x08
     const void* pProgramObject = nullptr;     // +0x10
-    agl::lyr::LayerList* pVertexList = nullptr;   // +0x18: the vertex input recorded ahead (ShapeResource::BuildVertexLists)
+    agl::lyr::OwnControlList* pVertexList = nullptr;   // +0x18: the vertex input recorded ahead (ShapeResource::BuildVertexLists)
     const void* pTextures = nullptr;          // +0x20: the textures the program reads (gsys_MaterialBind.cpp)
     u8 reserved28[5] = {};                    // +0x28
     u8 owner = 0;                             // +0x2d: the slot whose entry this one shares (its own index: none)
@@ -1057,6 +1058,13 @@ struct ShapeLodCommands : agl::lyr::OwnControlList {
 static_assert(NN_OFFSETOF(ShapeLodCommands, triangleCount) == 0x268);
 static_assert(sizeof(ShapeLodCommands) == 0x270);
 
+/// What a shape's set-up is given, as far as its lists read it
+struct ShapeSetupArg {
+    u8 reserved00[8] = {};
+    sead::Heap* pHeap = nullptr;   // +0x08: what its lists are made on (none: the thread's current heap)
+};
+static_assert(NN_OFFSETOF(ShapeSetupArg, pHeap) == 0x08);
+
 /// A shape of the same part as another (one of a list)
 struct ShapeLink {
     const nn::g3d::ResShape* pTarget = nullptr;   // +0x00
@@ -1080,7 +1088,8 @@ struct ShapeResource {
     u16 cacheDataSize = 0;                    // +0x674: the bytes of a cache behind the entries
     u8 entryCount = 0;                        // +0x676
     u8 cacheCount = 0;                        // +0x677: the caches of an entry
-    u8 reserved678[8] = {};                   // +0x678
+    u8 vertexListCount = 0;                   // +0x678: the slots that own a vertex list (SetupVertexLists)
+    u8 reserved679[7] = {};                   // +0x679
     const char* pName = nullptr;              // +0x680: "<mesh>__<material>"
     u8 reserved688[0x14] = {};                // +0x688
     u8 lodLimit = 0;                          // +0x69c: into the item's LOD limit bits
@@ -1102,6 +1111,12 @@ struct ShapeResource {
     /// The bytes BuildDrawLists needs: each LOD's draw recorded once into the render manager's immediate memory to
     /// measure it, 4-aligned, and the vertex lists' size
     GUEST_REPLACE(shape_list_build_scratch) u64 CalcDrawListSize() const;
+    /// Each slot's vertex list owner (its own, or an earlier slot's whose program binds the object block and the mesh
+    /// indices at the same locations, whose list it shares), each owner's list made on the heap when it has none, and
+    /// what they record measured in the render manager's immediate memory: the first time their size, later the lists
+    /// recorded when they fit, else marked not recorded
+    GUEST_REPLACE(shape_list_vertex_scratch_driver) void SetupVertexLists(const ShapeSetupArg& arg);
+    static constexpr s32 NoVertexListSlot = 10;   // a slot that records no vertex list (meaning unknown)
     static constexpr u8 ListFlag_NoLodLists = 1u << 0;   // no LOD draw is recorded ahead
     /// What a slot's vertex list holds: its vertex input and buffers, its blocks
     GUEST_CALL(shape_vertex_list_record) void RecordVertexList(agl::DrawHolder& holder, s32 slot) const;
@@ -1113,7 +1128,9 @@ static_assert(NN_OFFSETOF(ShapeResource, pLinks) == 0x640);
 static_assert(NN_OFFSETOF(ShapeResource, vertexListMemory) == 0x648);
 static_assert(NN_OFFSETOF(ShapeResource, vertexListSize) == 0x668);
 static_assert(NN_OFFSETOF(ShapeResource, unk66c) == 0x66c);
+static_assert(NN_OFFSETOF(ShapeResource, vertexListCount) == 0x678);
 static_assert(NN_OFFSETOF(ShapeResource, pName) == 0x680);
+static_assert(NN_OFFSETOF(ShapeResource, listFlags) == 0x69d);
 static_assert(NN_OFFSETOF(ShapeResource, lodLimit) == 0x69c);
 static_assert(NN_OFFSETOF(ShapeResource, geometryMode) == 0x69e);
 static_assert(NN_OFFSETOF(ShapeResource, meshKind) == 0x69f);

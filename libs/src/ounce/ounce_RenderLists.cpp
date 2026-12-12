@@ -98,6 +98,7 @@ void NameComputeList() { gpu_name_next_list(GPU_LIST_COMPUTE, 0); }
 void NameGateList() { gpu_name_next_list(GPU_LIST_GATE, 0); }
 void NameHeadList() { gpu_name_next_list(GPU_LIST_HEAD, 0); }
 void NameImmediateList() { gpu_name_next_list(GPU_LIST_IMMEDIATE, 0); }
+void NameLoadList(u32 kind) { gpu_name_next_list(GPU_LIST_LOAD, kind); }
 
 void NameJobList(const void* pKeyRecord) {
     gpu_name_next_list(GPU_LIST_JOB, 0);

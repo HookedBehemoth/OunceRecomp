@@ -15,6 +15,54 @@ constexpr u8 Translucent = 2;
 constexpr u8 Custom = 5;
 }  // namespace MaterialStateMode
 
+// ---- A program as it is drawn: its locations, by kind (a program slot's pProgramObject) -----------
+
+struct UniformLocations {
+    u32 table = 0;           // +0x00: the same for the same view, material and env locations
+    u32 view = 0;            // +0x04
+    u32 sceneMaterial = 0;   // +0x08
+    u32 env = 0;             // +0x0c
+    u32 material = 0;        // +0x10
+    u32 object = 0;          // +0x14: the program slot's own block
+    u32 skeleton = 0;        // +0x18
+    u32 skeletonBefore = 0;  // +0x1c: the previous frame's
+    u32 shape = 0;           // +0x20
+    u32 shapeBefore = 0;     // +0x24
+    u32 set[4] = {};         // +0x28: DrawBlockSet::pUniforms
+};
+struct StorageLocations {
+    u32 table = 0;           // +0x00
+    u32 unk04 = 0;
+    u32 set[8] = {};         // +0x08: DrawBlockSet::pStorages
+    u32 pass[2] = {};        // +0x28
+    u32 meshIndices = 0;     // +0x30
+};
+struct TextureLocations {
+    static constexpr s32 Count = 30;   // a pass's textures
+
+    u32 table = 0;                        // +0x00
+    u32 mask = 0;                         // +0x04: the pass's textures it reads
+    u32 locations[Count] = {};            // +0x08
+    u32 materialA = 0;                    // +0x80
+    u32 materialB = 0;                    // +0x84
+};
+static_assert(NN_OFFSETOF(TextureLocations, materialA) == 0x80);
+
+struct DrawProgram {
+    static constexpr u16 Flag_SharedUniforms = 1u << 7;
+    static constexpr u16 Flag_SharedStorages = 1u << 8;
+
+    const UniformLocations* pUniforms = nullptr;   // +0x00
+    const StorageLocations* pStorages = nullptr;   // +0x08
+    const TextureLocations* pTextures = nullptr;   // +0x10
+    u64 unk18 = 0;
+    const void* pNvnProgram = nullptr;             // +0x20
+    u32 stages = 0;                                // +0x28
+    u32 unk2c = 0;
+    u16 flags = 0;                                 // +0x30
+};
+static_assert(NN_OFFSETOF(DrawProgram, flags) == 0x30);
+
 /// The textures of the material that a program reads
 struct ProgramTextures {
     struct Entry {

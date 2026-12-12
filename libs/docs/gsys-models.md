@@ -83,7 +83,12 @@ memory. A record is 0x270 bytes: an `agl::lyr::OwnControlList` (a command list w
 memory, named "untitled", vtable 0x84c1ae60; `shape_resource_init_from_fshp` makes them) and the LOD's triangles at
 +0x268. `ShapeResource::CalcDrawListSize` (`shape_list_build_scratch`) measures the same draws on such a list on the
 stack, recorded into the render manager's immediate memory (its list +0x500's, under its lock +0x4e0), and adds the
-vertex lists' size.
+vertex lists' size. `ShapeResource::SetupVertexLists` (`shape_list_vertex_scratch_driver`) picks each slot's vertex
+list owner: a later slot shares an earlier one's list when both programs bind the object block and the mesh indices at
+the same locations (slot 10 and a resource with `ListFlag_NoLodLists` share none, and slot 10 records none). Each owner
+without a list gets an `OwnControlList` on the set-up's heap, named after the shape. The lists are measured the same
+way: the first call sets +0x668, a later one records them when they still fit, else clears their `Flag_HasCommands` and
+`Flag_Ended` so no item calls them. +0x678 counts the owners.
 
 **Skeletal auto-play.** A unit's own animation (`StepModelAnim`) starts at a random frame when its file flag says so. No
 game code touches it after that.
@@ -99,7 +104,7 @@ game code touches it after that.
 | `f_815001c0` | bones to world matrices, with the calculator bone |
 | `model_component_models_build` 0x82e78ec0 | an actor's models |
 | `model_prev_transform_write` 0x80021ca0, `actor_model_calc` 0x800cdbe0 | the previous world matrices; the actor's calc, game logic and GPU writes mixed (the shape, skeleton, material and instance blocks: 0.55 to 0.97 MB bound; libs' `gsys_Model*`, `g3d_*`, `game_PreActor*` are not connected) |
-| `shape_list_build_material` 0x80445020, `shape_list_build_instance` 0x806002e0, `shape_list_vertex_scratch_driver` 0x8044e020 | the shape lists recorded once and called often. libs has their calls, the vertex lists' maker and the LOD lists' (`BuildDrawLists`, `CalcDrawListSize`), not the others; if libs' recorder draws the shapes directly, the makers can go, at a cost in recording time. They are reached from `shape_list_draw_driver`, `shape_material_list_driver`, `cull_cpu_shapes` and `f_835b8550` |
+| `shape_list_build_material` 0x80445020, `shape_list_build_instance` 0x806002e0 | the shape lists recorded once and called often. libs has their calls, the vertex lists' and the LOD lists' makers (`SetupVertexLists`, `BuildVertexLists`, `BuildDrawLists`, `CalcDrawListSize`), not these two; if libs' recorder draws the shapes directly, the makers can go, at a cost in recording time. They are reached from `shape_list_draw_driver`, `shape_material_list_driver`, `cull_cpu_shapes` and `f_835b8550` |
 
 ## Open questions
 

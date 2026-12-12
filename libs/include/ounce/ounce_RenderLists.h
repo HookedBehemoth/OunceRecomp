@@ -27,6 +27,7 @@ void NameComputeList();
 void NameGateList();
 void NameImmediateList();
 void NameHeadList();
+void NameLoadList(u32 kind);
 void NameJobList(const void* pKeyRecord);
 
 }  // namespace ounce

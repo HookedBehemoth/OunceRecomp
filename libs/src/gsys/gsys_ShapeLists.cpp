@@ -1,9 +1,14 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_LayerList.h"
+#include "engine/engine_System.h"
+#include "gsys/gsys_MaterialBind.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_RenderJob.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_MinMax.h"
+#include "sead/sead_Heap.h"
+
+#include <new>
 
 // The shape lists recorded ahead: what a shape's draw calls instead of recording it again
 namespace gsys {
@@ -14,6 +19,29 @@ constexpr u64 kMaxListSize = 0x2000000;   // (agl::lyr::ListMemory::MaxCommandSi
 
 u64 AlignList(u64 cursor) { return (cursor + 3u) & ~u64{3}; }
 
+/// Where the render manager's immediate list records
+agl::GPUMemAddress GetImmediateMemory(const agl::lyr::LayerList& immediate) {
+    return agl::GPUMemAddress(immediate.commandOffset, immediate.unk10,
+                              static_cast<agl::detail::MemoryPool*>(immediate.pCommandPool),
+                              reinterpret_cast<const agl::GPUMemBlockBase*>(immediate.unk20));
+}
+
+/// After a list measured in the render manager's immediate memory: its high mark takes the immediate list's own use
+/// (not the measured list's), and the lock is let go
+void EndMeasure(agl::RenderManager& rm) {
+    rm.maxImmediateCommandUsed = nn::util::Max<u64>(rm.maxImmediateCommandUsed, rm.immediateCommandUsed);
+    nn::os::UnlockMutex(&rm.immediateMutex);
+}
+
+/// The 4-aligned size of a measured list
+u64 MeasuredSize(const agl::lyr::CommandList& list) { return (static_cast<u64>(list.commandUsed) + 3u) & 0x1fffffffcull; }
+
+/// The program's object block and mesh indices are bound at the same locations as the other's
+bool BindsLike(const DrawProgram& program, const DrawProgram& other) {
+    return program.pUniforms->object == other.pUniforms->object &&
+           program.pStorages->meshIndices == other.pStorages->meshIndices;
+}
+
 }  // namespace
 
 void ShapeResource::BuildVertexLists() {
@@ -22,7 +50,7 @@ void ShapeResource::BuildVertexLists() {
     for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {
         const ShapeProgramSlot& programSlot = slots[slot];
         if (programSlot.vertexListOwner != slot || programSlot.pProgram == nullptr) continue;
-        agl::lyr::LayerList* pList = programSlot.pVertexList;
+        agl::lyr::OwnControlList* pList = programSlot.pVertexList;
         if (pList == nullptr) continue;
 
         agl::DrawHolder holder;
@@ -37,6 +65,7 @@ void ShapeResource::BuildVertexLists() {
         pList->unk10 = vertexListMemory.poolSerial;
         pList->pCommandPool = vertexListMemory.pPool;
         pList->unk20 = reinterpret_cast<u64>(vertexListMemory.pBlock);
+        engine::NameLoadList(engine::LoadListKind::VertexList);
         if (pList->BeginImmediate(nullptr)) {
             RecordVertexList(holder, slot);
             pList->EndRecordedCommands();
@@ -61,6 +90,7 @@ u64 ShapeResource::BuildDrawLists(const agl::GPUMemAddress& memory, u64 size) {
             pList->unk10 = memory.poolSerial;
             pList->pCommandPool = memory.pPool;
             pList->unk20 = reinterpret_cast<u64>(memory.pBlock);
+            engine::NameLoadList(engine::LoadListKind::DrawList);
             if (pList->BeginImmediate(nullptr)) {
                 DrawShapeLod(*this, holder, static_cast<s32>(lod), 1);
                 pList->EndRecordedCommands();
@@ -90,19 +120,87 @@ u64 ShapeResource::CalcDrawListSize() const {
         nn::os::LockMutex(&rm.immediateMutex);
         holder.SetList(&list);
         const agl::lyr::LayerList& immediate = rm.GetImmediateList();
-        const agl::GPUMemAddress memory(immediate.commandOffset, immediate.unk10,
-                                        static_cast<agl::detail::MemoryPool*>(immediate.pCommandPool),
-                                        reinterpret_cast<const agl::GPUMemBlockBase*>(immediate.unk20));
-        if (list.BeginInMemory(memory, immediate.commandSize, true)) {
+        // (shape_list_build_vertex_scratch inlined, named as a draw's measure)
+        list.SetMemory(GetImmediateMemory(immediate), immediate.commandSize, true);
+        engine::NameLoadList(engine::LoadListKind::DrawListMeasure);
+        if (list.BeginImmediate(nullptr)) {
             DrawShapeLod(*this, holder, static_cast<s32>(lod), 1);
             list.EndRecordedCommands();
         }
-        // (the immediate list's own use, not the measured list's)
-        rm.maxImmediateCommandUsed = nn::util::Max<u64>(rm.maxImmediateCommandUsed, rm.immediateCommandUsed);
-        nn::os::UnlockMutex(&rm.immediateMutex);
-        total += (static_cast<u64>(list.commandUsed) + 3u) & 0x1fffffffcull;
+        EndMeasure(rm);
+        total += MeasuredSize(list);
     }
     return total + ((vertexListSize + 3u) & ~3u);
+}
+
+void ShapeResource::SetupVertexLists(const ShapeSetupArg& arg) {
+    u64 measured = 0;
+    u32 ownerCount = 0;
+    for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {
+        ShapeProgramSlot& programSlot = slots[slot];
+        const bool records = (listFlags & ListFlag_NoLodLists) == 0 && slot != NoVertexListSlot;
+        u8 owner = programSlot.vertexListOwner;
+        if (owner == 0xff) {
+            owner = static_cast<u8>(slot);
+            programSlot.vertexListOwner = owner;
+        }
+        if (records && slot != 0 && programSlot.pProgramObject != nullptr) {
+            const auto& program = *static_cast<const DrawProgram*>(programSlot.pProgramObject);
+            for (s32 other = 0; other < slot; ++other) {
+                const ShapeProgramSlot& otherSlot = slots[other];
+                if (otherSlot.pProgramObject == nullptr) continue;
+                if (!BindsLike(program, *static_cast<const DrawProgram*>(otherSlot.pProgramObject))) continue;
+                owner = otherSlot.vertexListOwner;
+                programSlot.vertexListOwner = owner;
+                if (programSlot.pVertexList == nullptr) programSlot.pVertexList = otherSlot.pVertexList;
+                break;
+            }
+        }
+        if (slot != owner) continue;
+
+        if (slot != NoVertexListSlot) {
+            ++ownerCount;
+            if (programSlot.pVertexList == nullptr) {
+                constexpr usize kSize = sizeof(agl::lyr::OwnControlList);
+                constexpr s32 kAlignment = 8;
+                // (the heap manager's heap unchecked: the game calls its tryAlloc and uses what it gives)
+                void* pMemory = sead::s_pHeapMgr == nullptr
+                                    ? sead::AlignedAlloc(kAlignment, kSize)
+                                    : (arg.pHeap != nullptr ? arg.pHeap : sead::GetCurrentHeap())->TryAlloc(kSize, kAlignment);
+                auto* pList = new (pMemory) agl::lyr::OwnControlList;
+                programSlot.pVertexList = pList;
+                // (the shape's name: past the length of the file's string)
+                pList->pName = static_cast<const char*>(reinterpret_cast<const nn::g3d::ResShape*>(pFile)->pName) + 2;
+            }
+        }
+        if (!records || programSlot.pProgram == nullptr) continue;
+
+        agl::DrawHolder holder;
+        agl::lyr::OwnControlList list;
+        agl::RenderManager& rm = agl::GetRenderManager();
+        nn::os::LockMutex(&rm.immediateMutex);
+        holder.SetList(&list);
+        const agl::lyr::LayerList& immediate = rm.GetImmediateList();
+        list.BeginInMemory(GetImmediateMemory(immediate), immediate.commandSize, true);
+        RecordVertexList(holder, slot);
+        list.EndRecordedCommands();
+        EndMeasure(rm);
+        measured += MeasuredSize(list);
+    }
+
+    if (vertexListSize == 0) {
+        vertexListSize = static_cast<u32>(measured);
+    } else if (measured - 1u < vertexListSize) {
+        BuildVertexLists();
+    } else {
+        // (they do not fit the memory they were measured for the first time: none is called)
+        constexpr u8 kRecorded = agl::lyr::CommandList::Flag_HasCommands | agl::lyr::CommandList::Flag_Ended;
+        for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {
+            agl::lyr::OwnControlList* pList = slots[slot].pVertexList;
+            if (slots[slot].vertexListOwner == slot && pList != nullptr) pList->flags &= ~kRecorded;
+        }
+    }
+    vertexListCount = static_cast<u8>(ownerCount);
 }
 
 }  // namespace gsys

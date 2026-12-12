@@ -31,6 +31,9 @@ struct CommandList {
     /// Begins recording into the bank's memory from its start, the size's low word (none without a pool), without a
     /// label; first, when asked, the CPU's cached copy of that memory is dropped if the pool is CPU-cached
     GUEST_REPLACE(shape_list_build_vertex_scratch) bool BeginInMemory(const GPUMemAddress& memory, u64 size, bool invalidate);
+    /// BeginInMemory's memory step, without the begin: the bank's memory from its start, the size's low word (none
+    /// without a pool), its CPU-cached copy dropped first when asked
+    void SetMemory(const GPUMemAddress& memory, u64 size, bool invalidate);
 
     const void* pVtable = nullptr; // +0x00: OwnControlList's (the recorder's lists: unknown)
     u64 commandOffset = 0;         // +0x08: in the pool

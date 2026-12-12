@@ -255,6 +255,13 @@ bool CommandList::BeginImmediate(const void* pLabel) {
 }
 
 bool CommandList::BeginInMemory(const GPUMemAddress& memory, u64 size, bool invalidate) {
+    SetMemory(memory, size, invalidate);
+    // (a load list's measuring copy, list_kinds.c's kind 5: a vertex list's, or ubo_view_block_templates_init's)
+    engine::NameLoadList(engine::LoadListKind::VertexListMeasure);
+    return BeginImmediate(nullptr);
+}
+
+void CommandList::SetMemory(const GPUMemAddress& memory, u64 size, bool invalidate) {
     void* pPool = memory.pPool;
     if (invalidate && pPool != nullptr && (nn::gfx::MemoryPool::GetFlags(pPool) & kPoolCpuCached) != 0) {
         const u64 first = memory.offset & ~(kCacheLine - 1);
@@ -266,7 +273,6 @@ bool CommandList::BeginInMemory(const GPUMemAddress& memory, u64 size, bool inva
     pCommandPool = pPool;
     unk20 = reinterpret_cast<u64>(memory.pBlock);
     commandSize = pPool != nullptr ? static_cast<u32>(size) : 0u;
-    return BeginImmediate(nullptr);
 }
 
 OwnControlList::OwnControlList() {
