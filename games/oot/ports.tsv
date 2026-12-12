@@ -29,6 +29,7 @@ address	label	how	symbol	file
 800634b0	desc_reregister	citation+replace	agl::TextureData::Reregister	libs/include/agl/agl_DynamicTextureAllocator.h
 80064180	dta_resize_a	replace	agl::DynamicTexture::ResetSwizzle	libs/include/agl/agl_DynamicTextureAllocator.h
 80064920	desc_register_texture	citation+replace	agl::RegisterTexture	libs/include/agl/agl_TextureRegistry.h
+80064bf0	texture_object_finalize	citation+replace	agl::FinalizeTextureObject	libs/include/agl/agl_TextureRegistry.h
 800656b0	desc_texture_slot_b	citation+replace	agl::TakeTextureHandle	libs/include/agl/agl_TextureRegistry.h
 80065880	desc_texture_slot_c	citation+replace	agl::FillTextureBuilder	libs/include/agl/agl_TextureRegistry.h
 80065880	desc_texture_slot_c	citation	agl::MakeTextureDesc	libs/include/agl/agl_TextureRegistry.h
@@ -157,6 +158,7 @@ address	label	how	symbol	file
 801c5ea0	sead_thread_send_message	citation+default+replace	engine::JobThread::SendThreadMessage	libs/include/engine/engine_Job.h
 801d3620	-	citation	gsys::FindModelBone	libs/src/gsys/gsys_VfxBlurModule.cpp
 80255be0	pass_local_shadow	citation	gsys::LocalShadowManager::Draw	libs/include/gsys/gsys_LocalShadow.h
+8025d9f0	render_target_depth_view_update	citation+replace	agl::RenderTargetDepth::UpdateView	libs/include/agl/agl_RenderTarget.h
 8025dae0	pass_set_rt_b	replace	agl::record::BeginTargets	libs/include/agl/agl_DrawRecord.h
 8025e740	pass_env_cube_camera	citation	gsys::BeginFace	libs/src/gsys/gsys_EnvCubeDraw.cpp
 8025eb40	pass_cubemap_depth_alloc	citation	agl::env::AllocCubeDepthTarget	libs/include/agl/agl_CubeMap.h
@@ -168,6 +170,7 @@ address	label	how	symbol	file
 80263b60	pass_clear_helper	citation	agl::env::ClearRenderBuffer	libs/include/agl/agl_CubeMap.h
 80263b60	pass_clear_helper	replace	agl::record::ClearTarget	libs/include/agl/agl_DrawRecord.h
 802640a0	pass_local_shadow_depth	replace	gsys::LocalShadowMap::Begin	libs/include/gsys/gsys_LocalShadow.h
+80264bb0	render_target_depth_texture_changed	citation+replace	agl::RenderTargetDepth::MeasureZcull	libs/include/agl/agl_RenderTarget.h
 802650f0	pass_ui_layer_b	replace	agl::lyr::TargetBegin::Begin	libs/include/agl/agl_Layer.h
 80265350	draw_viewport	replace	agl::record::BeginView	libs/include/agl/agl_DrawRecord.h
 80265760	draw_set_render_targets	citation+replace	agl::record::SetTargets	libs/include/agl/agl_DrawRecord.h
@@ -685,6 +688,8 @@ address	label	how	symbol	file
 80946670	model_variant_flag_set_all	citation	gsys::SetModelVariantFlagAll	libs/include/gsys/gsys_ModelComponent.h
 80947090	pass_ao_bilateral	citation	gsys::DrawSsOcclusion	libs/include/gsys/gsys_ScreenSpaceOcclusion.h
 80947380	-	citation	gsys::ScreenSpaceOcclusion::Draw	libs/include/gsys/gsys_ScreenSpaceOcclusion.h
+80966440	desc_pools_create	citation+replace	agl::GraphicsDevice::CreateDescriptorPools	libs/include/agl/agl_DrawHolder.h
+809666e0	gfx_device_features	citation+replace	nn::gfx::GetDeviceFeatures	libs/include/nn/gfx/gfx_Device.h
 8098bff0	bake_light_cube_draw	citation	gsys::BakeLightDraw::Draw	libs/include/gsys/gsys_BakeLightDraw.h
 8098dc60	-	citation	agl::record::SetScissor	libs/include/agl/agl_DrawRecord.h
 809bd550	model_autoplay_anim_bind	citation	gsys::BindModelAutoAnims	libs/include/gsys/gsys_ModelAnims.h
@@ -820,6 +825,7 @@ address	label	how	symbol	file
 80ea27b0	sun_shadow_quality_reset	citation	gsys::SunShadowQuality::Reset	libs/include/gsys/gsys_SunShadow.h
 80ea2f30	display_base_resolution	citation+replace	gsys::SetBaseResolution	libs/include/gsys/gsys_ResolutionControl.h
 80ea3470	ndsr_stage_settings	citation	gsys::UpdateUpscaleSettings	libs/include/gsys/gsys_ResolutionControl.h
+80eb3400	sampler_desc_from_nvn	citation+replace	agl::SamplerDesc::SetFromNvnSampler	libs/include/agl/agl_DrawHolder.h
 80ebd5d0	fluid_area_param_init	citation	gsys::VolumeRenderer::OnStart	libs/src/gsys/gsys_VfxVolumeRenderer.cpp
 80ebd5d0	fluid_area_param_init	citation	gsys::VolumeRenderer::ReadArea	libs/src/gsys/gsys_VfxVolumeRenderer.cpp
 80ece560	gpu_result_block_b_create	replace	gsys::DepthPicks::Create	libs/include/gsys/gsys_DepthPick.h
@@ -1130,6 +1136,7 @@ address	label	how	symbol	file
 812c3460	-	citation	nn::gfx::ToNvnFace	libs/src/gfx/gfx_StateInfo.cpp
 812c34f0	-	citation	nn::gfx::ToNvnFace	libs/src/gfx/gfx_StateInfo.cpp
 812c3510	-	citation	nn::gfx::ToNvnCounterType	libs/include/nn/gfx/gfx_Enum.h
+812c3900	gfx_sampler_builder_fill	citation+replace	nn::gfx::FillSamplerBuilder	libs/include/nn/gfx/gfx_Texture.h
 812c3d60	gfx_shader_binary_pool_init	citation	nn::gfx::ResShaderContainer::Initialize	libs/include/nn/gfx/gfx_Shader.h
 812c4040	gfx_shader_container_finalize	citation	nn::gfx::ResShaderContainer::Finalize	libs/include/nn/gfx/gfx_Shader.h
 812c40a0	gfx_shader_max_scratch_size	citation	nn::gfx::GetMaxRecommendedScratchMemorySize	libs/include/nn/gfx/gfx_Shader.h
@@ -1137,6 +1144,8 @@ address	label	how	symbol	file
 812c4f00	gfx_shader_finalize	citation	nn::gfx::InitializeShader	libs/include/nn/gfx/gfx_Shader.h
 812c5600	-	citation	nn::gfx::GetWorkGroupSize	libs/include/nn/gfx/gfx_Shader.h
 812c5600	-	citation	nn::vfx::GetComputeGroupSize	libs/src/vfx/vfx_ComputeProgram.cpp
+812c5b00	gfx_sampler_initialize	citation+replace	nn::gfx::SamplerImpl::Initialize	libs/include/nn/gfx/gfx_Texture.h
+812c5b90	gfx_sampler_finalize	citation+replace	nn::gfx::SamplerImpl::Finalize	libs/include/nn/gfx/gfx_Texture.h
 812c5d80	-	citation	nn::vfx::ReadFloatRange	libs/src/vfx/vfx_Channel.cpp
 812c5e40	-	citation	nn::vfx::ReadFloat2Range	libs/src/vfx/vfx_Channel.cpp
 812c5fb0	-	citation	nn::vfx::ReadFloat3Range	libs/src/vfx/vfx_Channel.cpp
@@ -1351,6 +1360,7 @@ address	label	how	symbol	file
 834bc090	ssb_flush_for_read	default+replace	agl::ShaderStorageBlock::RecordFlushForRead	libs/include/agl/agl_DrawContext.h
 834bc160	ssb_bind_stage	replace	agl::ShaderStorageBlock::BindStageOfGame	libs/include/agl/agl_DrawContext.h
 834be840	agl_memory_pool_init	citation+replace	agl::detail::MemoryPool::Initialize	libs/include/agl/agl_GPUMemBlock.h
+834bf030	texture_handle_object_release	citation+replace	agl::ReleaseHandleObject	libs/include/agl/agl_TextureRegistry.h
 834bf140	-	citation	agl::ClearTextureAtUse	libs/include/agl/agl_TextureRegistry.h
 834bf260	conservative_raster	replace	agl::RenderManager::SetConservativeRaster	libs/include/agl/agl_DrawHolder.h
 834bf480	agl_rm_primitive_restart	replace	agl::RenderManager::SetPrimitiveRestart	libs/include/agl/agl_DrawHolder.h
@@ -1394,6 +1404,7 @@ address	label	how	symbol	file
 835397a0	layer_list_submit	replace	agl::SubmitLayerList	libs/include/agl/agl_ComputeList.h
 83539880	layer_lists_submit	replace	agl::GpuJobs::SubmitLists	libs/include/agl/agl_ComputeList.h
 8353a260	-	citation	gsys::ReflectionChannels::ReflectionChannels	libs/include/gsys/gsys_Reflection.h
+8353a290	render_target_color_view_update	citation+replace	agl::RenderTargetColor::UpdateView	libs/include/agl/agl_RenderTarget.h
 8353c2d0	texture_cpu_invalidate	replace	agl::TextureData::InvalidateCpuCache	libs/include/agl/agl_DynamicTextureAllocator.h
 8353c990	-	citation	agl::env::ClearCubeTextureLayers	libs/include/agl/agl_CubeMap.h
 8353c990	-	citation	agl::record::CompressTexture	libs/include/agl/agl_CompressedCopy.h

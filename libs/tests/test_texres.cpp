@@ -2,6 +2,7 @@
 // agl_TexResMgr.cpp): name keys, the UnifyTex lookup, references and the cache, which texture a failed load gets, the
 // heap, making and evicting textures, and a Replace's steps
 #include <cstdlib>
+#include "test_resource_backend.h"
 #include <cstring>
 #include <set>
 
@@ -278,6 +279,7 @@ namespace {
 // ---- the heap, and a manager over it ----
 
 struct MockResBackend final : nn::gfx::ResourceBackend {
+        TEST_RESOURCE_BACKEND_NVN_PROCS
     u32 GetDeviceInteger(const void*, u32) override { return 0; }
     u64 GetTextureHandle(const void*, s32, s32) override { return 0; }
     u64 GetImageHandle(const void*, s32) override { return 0; }

@@ -12,7 +12,9 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "nn/os/os_Tick.h"
 
 extern "C" const agl::TextureFormatInfo hr_pFormatInfos[];
 
@@ -80,11 +82,6 @@ s64 FindSlot(RenderManager& manager) {
         index = next();
     } while (index != first);
     return -1;
-}
-
-void FinalizeObject(RenderManager& manager, TextureObject& object) {
-    nn::gfx::Texture::Finalize(object.nvnTexture);
-    nn::os::AtomicRef<s32>(manager.textureObjectCount).fetch_sub(1);
 }
 
 /// tryOnce(), after releases of the manager's lists in turn; the last result when all fail
@@ -318,13 +315,23 @@ void DrainReleasedTextures(RenderManager& manager, u32 list) {
     released.count = 0;
 }
 
-void ReleaseTextureHandle(RenderManager& manager, TextureHandle& handle) {
-    TextureObject* pObject = handle.pObject;
-    if (nn::os::AtomicRef<s32>(pObject->references).fetch_sub(1) == 1) {
-        FinalizeObject(manager, *pObject);
-        manager.unusedObjects.Add(pObject);
+// texture_object_finalize
+void FinalizeTextureObject(RenderManager& manager, TextureObject& object) {
+    nn::gfx::Texture::Finalize(object.nvnTexture);
+    nn::os::AtomicRef<s32>(manager.textureObjectCount).fetch_sub(1, nn::os::MemoryOrder_Relaxed);
+}
+
+// texture_handle_object_release
+void ReleaseHandleObject(TextureHandle& handle, UnusedList<TextureObject>& unusedObjects) {
+    if (nn::os::AtomicRef<s32>(handle.pObject->references).fetch_sub(1, nn::os::MemoryOrder_Relaxed) == 1) {
+        FinalizeTextureObject(GetRenderManager(), *handle.pObject);
+        unusedObjects.Add(handle.pObject);
     }
     handle.pObject = nullptr;
+}
+
+void ReleaseTextureHandle(RenderManager& manager, TextureHandle& handle) {
+    ReleaseHandleObject(handle, manager.unusedObjects);
     manager.unusedHandles.Add(&handle);
 }
 
@@ -391,6 +398,55 @@ void ClearTextureAtUse(RenderManager& manager, DrawHolder& holder, const Dynamic
                                      static_cast<s32>(shape.type == DynamicTextureShape::Type_1dArray ? shape.height : atLeastOne(shape.height)),
                                      static_cast<s32>(isLayered ? shape.depth : atLeastOne(shape.depth))};
     nn::gfx::CommandBuffer(holder.pCommands).ClearTexture(registered.pNvnTexture, nullptr, &region, color, kClearAllChannels);
+}
+
+// desc_pools_create
+void GraphicsDevice::CreateDescriptorPools(void* pHeap) {
+    constexpr u32 kDeviceInfo_TextureDescriptorSize = 0xf;
+    constexpr u32 kDeviceInfo_SamplerDescriptorSize = 0x10;
+    constexpr u32 kDeviceInfo_ReservedTextureDescriptors = 0x11;
+    constexpr u32 kDeviceInfo_ReservedSamplerDescriptors = 0x12;
+    constexpr u32 kDescriptorPoolFlags = 0x22;   // CPU uncached, GPU cached
+    constexpr u32 kPage = 0x1000;
+    constexpr u32 kMinFilter_LinearMipmapNearest = 3;
+    constexpr u32 kMagFilter_Linear = 1;
+    constexpr u64 kNvnMemoryPoolSize = 0x100;
+
+    auto* pDevice = static_cast<nn::gfx::Device*>(engine::heap_alloc(sizeof(nn::gfx::Device), pHeap, 8));
+    std::memset(pDevice, 0, sizeof(nn::gfx::Device));
+    pGfxDevice = pDevice;
+    pDevice->pNvnDevice = pNvnDevice;
+    pDevice->isInitialized = true;
+    pDevice->features = nn::gfx::GetDeviceFeatures(pNvnDevice);
+
+    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
+    s32 textureSize, samplerSize, reservedTextures, reservedSamplers;
+    gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_TextureDescriptorSize, &textureSize);
+    gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_SamplerDescriptorSize, &samplerSize);
+    gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_ReservedTextureDescriptors, &reservedTextures);
+    gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_ReservedSamplerDescriptors, &reservedSamplers);
+    pDescriptorPool = engine::heap_alloc(kNvnMemoryPoolSize, pHeap, 8);
+    // (whole pages, rounded up in 32 bits; the last page's start where that would wrap)
+    u32 size = static_cast<u32>(samplerSize) * static_cast<u32>(samplerCount) +
+               static_cast<u32>(textureSize) * static_cast<u32>(textureCount);
+    if ((size & (kPage - 1)) != 0) size = size < 0u - kPage ? (size & ~(kPage - 1)) + kPage : 0u - kPage;
+    void* pStorage = engine::heap_new(size, pHeap, static_cast<s32>(kPage));
+    alignas(8) u8 builder[0x100];   // (an NVNmemoryPoolBuilder, which its defaults fill)
+    gfx.MemoryPoolBuilderSet(builder, pNvnDevice, kDescriptorPoolFlags, pStorage, size);
+    engine::BeginPoolRole(engine::PoolRole::Host, "desc_pools_create");
+    gfx.MemoryPoolInitialize(pDescriptorPool, builder);
+    engine::EndPoolRole();
+    gfx.SamplerPoolInitialize(samplerPool, pDescriptorPool, 0, samplerCount);
+    gfx.TexturePoolInitialize(texturePool, pDescriptorPool, static_cast<s64>(samplerSize) * samplerCount, textureCount);
+    nextSamplerId = reservedSamplers;
+    nextTextureId = reservedTextures;
+    // (the game reads the tick and keeps nothing of it)
+    nn::os::GetSystemTick();
+    gfx.SamplerInitFiltered(defaultSampler, pNvnDevice, kMinFilter_LinearMipmapNearest, kMagFilter_Linear);
+    nn::os::LockMutex(&samplerPoolMutex);
+    defaultSamplerId = nn::os::AtomicRef<s32>(nextSamplerId).fetch_add(1, nn::os::MemoryOrder_Relaxed);
+    gfx.RegisterSampler(samplerPool, defaultSamplerId, defaultSampler);
+    nn::os::UnlockMutex(&samplerPoolMutex);
 }
 
 }  // namespace agl

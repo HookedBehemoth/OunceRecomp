@@ -95,10 +95,8 @@ PATCH_AT(0x80f69474, word(0xd63f0100), before, none, pools_sead_commands) { nvn_
 PATCH_AT(0x80f69474, word(0xd63f0100), after, none, pools_sead_commands_end) { nvn_pool_role_end(); }
 PATCH_AT(0x80f6971c, word(0xd63f0100), before, none, pools_sead_scratch) { nvn_pool_role_begin(NVN_POOL_ROLE_SHARED, "sead_device_queue_pools scratch"); }
 PATCH_AT(0x80f6971c, word(0xd63f0100), after, none, pools_sead_scratch_end) { nvn_pool_role_end(); }
-/* the texture and sampler descriptor pools' memory (0x22, 0x809665b8): the host translates the descriptors */
-PATCH_FUNC(0x80966440, word(0xd503237f), body(0x2abbf2d96dca7f84), aapcs, x0, pools_desc, orig) {
-    ROLE("desc_pools_create", NVN_POOL_ROLE_HOST);
-}
+/* the texture and sampler descriptor pools' memory (0x22): libs' (agl::GraphicsDevice::CreateDescriptorPools) declares
+   its role, Host: the host translates the descriptors */
 /* agl pools never bound: f_80f6dc20's (0x24, 202 MB) and the terrain tile cache's (agl_memory_pool_create_b in
    terrain_tera_mgr_init), which terrain_tile_load fills and reads */
 PATCH_AT(0x80f6dc5c, word(0x97fffb5d), before, none, pools_80f6dc20) { nvn_pool_role_begin(NVN_POOL_ROLE_HOST, "f_80f6dc20 pool"); }

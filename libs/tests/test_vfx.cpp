@@ -1,4 +1,5 @@
 #include <cmath>
+#include "test_resource_backend.h"
 #include <cstddef>
 #include <memory>
 #include <cstring>
@@ -233,6 +234,7 @@ void TestGpuHeapAndValueSources() {
     };
 
     struct MockResBackend final : nn::gfx::ResourceBackend {
+        TEST_RESOURCE_BACKEND_NVN_PROCS
         u32 GetDeviceInteger(const void*, u32) override { return 0; }
         u64 GetTextureHandle(const void*, s32, s32) override { return 0; }
         u64 GetImageHandle(const void*, s32) override { return 0; }
@@ -768,6 +770,7 @@ void TestResourceLoadAndRelease() {
     };
 
     struct MockResBackend final : nn::gfx::ResourceBackend {
+        TEST_RESOURCE_BACKEND_NVN_PROCS
         u32 GetDeviceInteger(const void*, u32) override { return 0x100; }
         u64 GetTextureHandle(const void*, s32, s32) override { return 0; }
         u64 GetImageHandle(const void*, s32) override { return 0; }

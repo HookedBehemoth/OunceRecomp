@@ -139,6 +139,10 @@ __attribute__((weak)) extern unsigned char pCubeFilterVirtuals[];
 __attribute__((weak)) extern unsigned char pCaptureAllocatorVirtuals[];
 __attribute__((weak)) extern unsigned char pCaptureFormatsVirtuals[];
 __attribute__((weak)) extern const u32 pNvnFormats[];
+__attribute__((weak)) extern const u32 pGfxAddressModes[];         // nn::gfx's TextureAddressMode to NVN's wrap mode
+__attribute__((weak)) extern const u32 pGfxComparisonFunctions[];  // nn::gfx's ComparisonFunction to NVN's compare function
+__attribute__((weak)) extern const u32 pGfxReductionFilters[];     // a sampler's filter mode bits 8-9 to NVN's reduction filter
+__attribute__((weak)) extern const f32 pGfxBorderColors[];         // nn::gfx's TextureBorderColorType to RGBA, 4 floats each
 __attribute__((weak)) extern const s32 pSampleClassOffsets[];
 __attribute__((weak)) extern unsigned char pLayer3DVirtuals[];
 __attribute__((weak)) extern unsigned char pWindowBufferVirtuals[];
@@ -171,6 +175,7 @@ GUEST_CALL(debug_clear_color_bytes) const u8* debug_clear_color(void* pDebug);
 GUEST_CALL(sead_method_tree_call) void sead_method_tree_call(void* pNode);
 GUEST_CALL(gfx_immediate_wait) void gfx_immediate_wait(void* pList);
 GUEST_CALL(heap_alloc_ptr) void* heap_alloc(u64 size, void* pHeap, s32 align);
+GUEST_CALL(heap_new_in_heap) void* heap_new(u64 size, void* pHeap, s32 align);
 
 struct Addresses {
 #define ENGINE_ADDRESS(name) void* name = nullptr;

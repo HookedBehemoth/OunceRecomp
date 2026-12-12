@@ -1,4 +1,5 @@
 #include <cstring>
+#include "test_resource_backend.h"
 
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -140,6 +141,8 @@ public:
 };
 
 class MockResourceBackend final : public nn::gfx::ResourceBackend {
+public:
+        TEST_RESOURCE_BACKEND_NVN_PROCS
 public:
     s32 queueSubmits = 0;
     s32 syncWaits = 0;

@@ -154,6 +154,34 @@ public:
     static void Finalize(void* pNativeSampler) { GetResourceBackend().SamplerFinalize(pNativeSampler); }
 };
 
+struct SamplerInfo;
+class Device;
+
+/// nn::gfx's sampler as the engine keeps it: a state byte, a flag byte, a pointer to its NVN sampler, which it holds in
+/// itself right after
+class SamplerImpl {
+public:
+    /// The NVN sampler of the info on the device (gfx_sampler_initialize)
+    GUEST_REPLACE(gfx_sampler_initialize) void Initialize(Device* pDevice, const SamplerInfo& info);
+    /// The NVN sampler finalized (gfx_sampler_finalize)
+    GUEST_REPLACE(gfx_sampler_finalize) void Finalize(Device* pDevice);
+
+private:
+    static constexpr u8 State_Initialized = 1;
+    static constexpr u8 Flag_0 = 1u << 0;   // cleared by the initialization
+
+    u8 m_State = 0;                   // +0x00
+    u8 m_Flags = 0;                   // +0x01: Flag_*
+    u8 m_Reserved02[6] = {};
+    void* m_pNvnSampler = nullptr;    // +0x08: m_NvnSampler once initialized
+    u8 m_NvnSampler[0x40] = {};       // +0x10: the NVNsampler
+};
+static_assert(sizeof(SamplerImpl) == 0x50);
+
+/// An NVN sampler builder of nn::gfx's sampler info: the defaults, then the info's filters, wraps, LODs, comparison,
+/// border colour, anisotropy and reduction (gfx_sampler_builder_fill)
+GUEST_REPLACE(gfx_sampler_builder_fill) void FillSamplerBuilder(void* pBuilder, const SamplerInfo& info);
+
 /// Bindless descriptor pool & handle helpers.
 inline void RegisterTexture(void* pTexturePool, s32 id, const void* pTexture, const void* pView) {
     GetResourceBackend().RegisterTexture(pTexturePool, id, pTexture, pView);

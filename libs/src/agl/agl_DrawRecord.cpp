@@ -301,19 +301,16 @@ void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName) {
 namespace {
 
 /// The target's NVN view of its texture's level and layer, made again when it is out of date (the class's update, its
-/// slot +0x18, is the one ported here: RenderTargetColor's of one level, RenderTargetDepth's of every level from it)
+/// slot +0x18, is the one ported: RenderTargetColor::UpdateView, RenderTargetDepth::UpdateView)
 template <class Target>
-void UpdateView(Target& target, s32 levels) {
+void UpdateView(Target& target) {
     UpdateDirty(target.GetViewUpdate(), [&](u32) {
         if (!target.HasOwnViewUpdate()) engine::Fatal("a render target of an unknown class");   // DEVIATION(engine-classes-known-only)
-        void* pView = target.GetNvnTextureView();
-        nn::gfx::TextureView::SetDefaults(pView);
-        nn::gfx::TextureView::SetLevels(pView, target.GetMipLevel(), levels);
-        nn::gfx::TextureView::SetLayers(pView, target.GetLayer(), 1);
+        target.UpdateView();
     });
 }
-void UpdateView(RenderTargetColor& target) { UpdateView(target, 1); }
-void UpdateView(RenderTargetDepth& target) { UpdateView(target, 0); }
+void UpdateView(RenderTargetColor& target) { UpdateView<RenderTargetColor>(target); }
+void UpdateView(RenderTargetDepth& target) { UpdateView<RenderTargetDepth>(target); }
 
 void ReportUse(void* pCmd, UseReport report, u64 address) {
     nn::gfx::CommandBuffer cmd(pCmd);

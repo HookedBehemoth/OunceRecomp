@@ -1,4 +1,5 @@
 #include "agl/agl_CubeMap.h"
+#include "test_resource_backend.h"
 #include "agl/agl_DisplayFrame.h"
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
@@ -199,6 +200,7 @@ void TestDisplayFrameAndWindow() {
         void WaitEvent(void*, void*, u32, u32) override { ++s_Log.waitEvents; }
     };
     struct MockResBackend final : nn::gfx::ResourceBackend {
+        TEST_RESOURCE_BACKEND_NVN_PROCS
         u32 GetDeviceInteger(const void*, u32) override { return 0; }
         u64 GetTextureHandle(const void*, s32, s32) override { return 0; }
         u64 GetImageHandle(const void*, s32) override { return 0; }

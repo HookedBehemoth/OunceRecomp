@@ -30,6 +30,7 @@ void NameImmediateList();
 enum class PoolRole : u32 {
     Shared,   // the CPU and the GPU both write or read it
     Heap,     // the gsys GPU heap's: the pool's class from its NVN flags alone
+    Host,     // read by the host only: descriptors, shader code
 };
 void BeginPoolRole(PoolRole role, const char* pMaker);
 void EndPoolRole();

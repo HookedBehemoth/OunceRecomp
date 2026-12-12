@@ -75,6 +75,8 @@ class GUEST_CLASS(vt_render_target_color) RenderTargetColor : public RenderTarge
 public:
     GUEST_VIRTUAL_IS(0x10, render_target_color_texture_changed) bool HasOwnTextureChanged() const;
     GUEST_VIRTUAL_IS(0x18, render_target_color_view_update) bool HasOwnViewUpdate() const;
+    /// Its NVN view made again: its level alone and its layer (render_target_color_view_update, the class's slot +0x18)
+    GUEST_REPLACE(render_target_color_view_update) void UpdateView();
 
     // The engine's (f_809ec680): the target's view of the texture at the mip level and layer
     void ApplyTextureData(const TextureData* pData, u32 mipLevel, u32 layer);
@@ -83,6 +85,12 @@ class GUEST_CLASS(vt_render_target_depth) RenderTargetDepth : public RenderTarge
 public:
     GUEST_VIRTUAL_IS(0x10, render_target_depth_texture_changed) bool HasOwnTextureChanged() const;
     GUEST_VIRTUAL_IS(0x18, render_target_depth_view_update) bool HasOwnViewUpdate() const;
+    /// Its NVN view made again: every level from its level on, and its layer (render_target_depth_view_update, the
+    /// class's slot +0x18)
+    GUEST_REPLACE(render_target_depth_view_update) void UpdateView();
+    /// What the GPU's skip memory of its new texture needs: its alignment and size (render_target_depth_texture_changed,
+    /// the class's slot +0x10)
+    GUEST_REPLACE(render_target_depth_texture_changed) void MeasureZcull();
 
     // The engine's (f_80264e70): the target's view of the texture (its size, dimension and level)
     void ApplyTextureData(const TextureData* pData, u32 mipLevel, u32 layer);

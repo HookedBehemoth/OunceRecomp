@@ -67,9 +67,12 @@ constexpr GpuProc ProcOf(const char* pName, R (*)(A...)) {
 }
 #define TWIN_PROC(result, name, parameters, ...) ProcOf("nvn" #name, static_cast<result(*) parameters>(nullptr)),
 #define TWIN_FLOAT_PROC(name, parameters, ...) ProcOf("nvn" #name, static_cast<void(*) parameters>(nullptr)),
-constexpr GpuProc kGpuProcs[] = {NVN_PROC_LIST(TWIN_PROC) NVN_FLOAT_PROC_LIST(TWIN_FLOAT_PROC) NVN_MIXED_PROC_LIST(TWIN_FLOAT_PROC)};
+#define TWIN_FLOAT_RESULT_PROC(name, parameters, ...) ProcOf("nvn" #name, static_cast<float(*) parameters>(nullptr)),
+constexpr GpuProc kGpuProcs[] = {NVN_PROC_LIST(TWIN_PROC) NVN_FLOAT_PROC_LIST(TWIN_FLOAT_PROC) NVN_MIXED_PROC_LIST(TWIN_FLOAT_PROC)
+                                     NVN_FLOAT_RESULT_PROC_LIST(TWIN_FLOAT_RESULT_PROC)};
 #undef TWIN_PROC
 #undef TWIN_FLOAT_PROC
+#undef TWIN_FLOAT_RESULT_PROC
 
 /// a proc the child makes as it is: it reads or writes the guest's own objects, and reaches no GPU
 bool RunsAsItIs(const char* pName) {

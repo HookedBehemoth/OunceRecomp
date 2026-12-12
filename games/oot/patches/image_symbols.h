@@ -278,6 +278,11 @@ IMAGE_ALIAS(0x84c1b298, engine::pCubeFilterVirtuals);
 IMAGE_ALIAS(0x84c419f8, engine::pCaptureAllocatorVirtuals);
 IMAGE_ALIAS(0x84c41b18, engine::pCaptureFormatsVirtuals);
 IMAGE_ALIAS(0x83f4848c, engine::pNvnFormats);
+/* nn::gfx's sampler tables, which gfx_sampler_builder_fill reads */
+IMAGE_ALIAS(0x83e79c88, engine::pGfxAddressModes);
+IMAGE_ALIAS(0x83e7a420, engine::pGfxComparisonFunctions);
+IMAGE_ALIAS(0x83e7a994, engine::pGfxReductionFilters);
+IMAGE_ALIAS(0x83e7a9a0, engine::pGfxBorderColors);
 IMAGE_DATA(0x83f47b44, uint8_t[], hr_pFormatInfos);
 IMAGE_ALIAS(0x83f49570, engine::pSampleClassOffsets);
 IMAGE_DATA(0x83f47554, uint8_t[], hr_pFormatSwizzles);

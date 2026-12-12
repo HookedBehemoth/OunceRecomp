@@ -57,7 +57,15 @@ struct PrimaryQueue {
     void* pNvnDevice = nullptr;             // +0x170
     void* pGfxDevice = nullptr;             // +0x178
     u8 texturePool[0x20] = {};              // +0x180: the NVNtexturePool
-    u8 samplerPool[0x220 - 0x1a0] = {};     // +0x1a0: the NVNsamplerPool
+    u8 samplerPool[0x20] = {};              // +0x1a0: the NVNsamplerPool
+    u8 defaultSampler[0x40] = {};           // +0x1c0: the NVNsampler registered first
+    s32 defaultSamplerId = 0;               // +0x200
+    u8 reserved204[4] = {};
+    void* pDescriptorPool = nullptr;        // +0x208: the NVNmemoryPool both pools' descriptors lie in (samplers first)
+    s32 nextSamplerId = 0;                  // +0x210: from NVN's reserved ones on
+    s32 nextTextureId = 0;                  // +0x214
+    s32 textureCount = 0;                   // +0x218: the texture pool's descriptors
+    s32 samplerCount = 0;                   // +0x21c: the sampler pool's
     nn::os::MutexType queueMutex;           // +0x220
     nn::os::MutexType texturePoolMutex;     // +0x240
     nn::os::MutexType samplerPoolMutex;     // +0x260
@@ -87,6 +95,9 @@ static_assert(NN_OFFSETOF(PrimaryQueue, recordIndex) == 0x164 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, waitIndex) == 0x168 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, pNvnDevice) == 0x170 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, samplerPool) == 0x1a0 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, defaultSampler) == 0x1c0 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, pDescriptorPool) == 0x208 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, samplerCount) == 0x21c - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, queueMutex) == 0x220 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, texturePoolMutex) == 0x240 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, samplerPoolMutex) == 0x260 - 0x30);
@@ -98,7 +109,11 @@ struct GraphicsDeviceHead {
 };
 static_assert(sizeof(GraphicsDeviceHead) == 0x30);
 
-struct GraphicsDevice : GraphicsDeviceHead, PrimaryQueue {};
+struct GraphicsDevice : GraphicsDeviceHead, PrimaryQueue {
+    /// The nn::gfx device, the texture and sampler pools in a memory pool of their own from the heap, and the default
+    /// sampler, registered first (desc_pools_create, a virtual function of sead's graphics)
+    GUEST_REPLACE(desc_pools_create) void CreateDescriptorPools(void* pHeap);
+};
 static_assert(sizeof(GraphicsDevice) == 0x30 + sizeof(PrimaryQueue));
 
 /// The render manager's fields the recording uses
@@ -180,6 +195,8 @@ struct SamplerDesc {
 
     static constexpr u16 Flag_Compare = 1u << 0;
     u16 GetHash() const;
+    /// The description an NVN sampler's getters give back; the flags only Flag_Compare (sampler_desc_from_nvn)
+    GUEST_REPLACE(sampler_desc_from_nvn) void SetFromNvnSampler(const void* pNvnSampler);
     bool IsSame(const SamplerDesc& other) const;
 };
 static_assert(NN_OFFSETOF(SamplerDesc, maxAnisotropy) == 0x22);

@@ -134,6 +134,34 @@ u16 SamplerDesc::GetHash() const {
     return static_cast<u16>(~crc);
 }
 
+// sampler_desc_from_nvn
+void SamplerDesc::SetFromNvnSampler(const void* pNvnSampler) {
+    constexpr u32 kNvnMin_NearestMipmapNearest = 2;   // NVNminFilter: from here on with mipmaps
+    constexpr u32 kNvnMin_NearestMipmapLinear = 4;
+    constexpr u32 kNvnCompare_RToTexture = 1;
+    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
+    u32 nvnMin, nvnMag;
+    gfx.SamplerGetMinMagFilter(pNvnSampler, &nvnMin, &nvnMag);
+    // (linear: NVN's 1, 3 and 5; the nearest ones are 0, 2 and 4)
+    minFilter = (nvnMin & ~2u) != 0 && nvnMin != kNvnMin_NearestMipmapLinear;
+    magFilter = static_cast<u8>(nvnMag);
+    mipFilter = nvnMin < kNvnMin_NearestMipmapNearest ? 0 : (nvnMin & ~1u) == kNvnMin_NearestMipmapNearest ? 1 : 2;
+    u32 wrapS, wrapT, wrapR;
+    gfx.SamplerGetWrapMode(pNvnSampler, &wrapS, &wrapT, &wrapR);
+    wrap[0] = static_cast<u8>(wrapS);
+    wrap[1] = static_cast<u8>(wrapT);
+    wrap[2] = static_cast<u8>(wrapR);
+    gfx.SamplerGetLodClamp(pNvnSampler, &minLod, &maxLod);
+    lodBias = gfx.SamplerGetLodBias(pNvnSampler);
+    u32 compareMode, compareFunction;
+    gfx.SamplerGetCompare(pNvnSampler, &compareMode, &compareFunction);
+    flags = compareMode == kNvnCompare_RToTexture ? Flag_Compare : 0;
+    compareFunc = static_cast<u8>(compareFunction);
+    gfx.SamplerGetBorderColor(pNvnSampler, borderColor);
+    maxAnisotropy = static_cast<u8>(static_cast<s32>(gfx.SamplerGetMaxAnisotropy(pNvnSampler)));
+    reductionFilter = static_cast<u8>(gfx.SamplerGetReductionFilter(pNvnSampler));
+}
+
 bool SamplerDesc::IsSame(const SamplerDesc& other) const {
     return flags == other.flags && magFilter == other.magFilter && minFilter == other.minFilter && mipFilter == other.mipFilter &&
            std::equal(wrap, wrap + 3, other.wrap) && minLod == other.minLod && maxLod == other.maxLod && lodBias == other.lodBias &&
@@ -329,13 +357,7 @@ void RenderTarget::TellTextureChanged() {
         const bool isMultisample = texture.shape.type == DynamicTextureShape::Type_2dMultisample;
         flags = static_cast<u8>((flags & ~Flag_Multisample) | (isMultisample ? Flag_Multisample : 0));
     } else if (static_cast<const RenderTargetDepth*>(this)->HasOwnTextureChanged()) {
-        constexpr u32 kDeviceInfo_ZcullAlignment = 0x36;
-        auto* pDepth = static_cast<RenderTargetDepth*>(this);
-        pDepth->zcullAlignment = nn::gfx::GetResourceBackend().GetDeviceInteger(GetGraphicsDevice().pGfxDevice, kDeviceInfo_ZcullAlignment);
-        const nn::gfx::TextureDesc desc = MakeTextureDesc(texture.shape);
-        u64 zcull = 0;
-        nn::gfx::Texture::CalcSizes(GetGraphicsDevice().pGfxDevice, desc, nullptr, nullptr, &zcull);
-        pDepth->zcullSize = static_cast<u32>(zcull);
+        static_cast<RenderTargetDepth*>(this)->MeasureZcull();
     } else {
         engine::Fatal("a render target of an unknown class");   // DEVIATION(engine-classes-known-only)
     }

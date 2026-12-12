@@ -96,6 +96,24 @@ NVN_FLOAT_PROC_LIST(NVN_FLOAT_STUB)
         call_nvn_mixed(&proc, "nvn" #name, args, sizeof args / sizeof *args, values, sizeof values / sizeof *values); \
     }
 NVN_MIXED_PROC_LIST(NVN_MIXED_STUB)
+static float call_nvn_float_result(uint64_t *proc, const char *name, const uint64_t *args, size_t count) {
+    uint64_t p = __atomic_load_n(proc, __ATOMIC_RELAXED);
+    if (!p) __atomic_store_n(proc, p = nvn_native_proc(name), __ATOMIC_RELAXED);
+    Ctx c;
+    memset(&c, 0, sizeof c);
+    for (size_t i = 0; i < count; i++) c.x[i] = args[i];
+    call_proc((A64Fn)(uintptr_t)p, &c);
+    float result;
+    memcpy(&result, c.vreg[0], sizeof result);
+    return result;
+}
+#define NVN_FLOAT_RESULT_STUB(name, parameters, ...)                                                         \
+    float hr_nvn_##name parameters {                                                                         \
+        static uint64_t proc;                                                                                \
+        const uint64_t args[] = {ARGS(__VA_ARGS__)};                                                         \
+        return call_nvn_float_result(&proc, "nvn" #name, args, sizeof args / sizeof *args);                  \
+    }
+NVN_FLOAT_RESULT_PROC_LIST(NVN_FLOAT_RESULT_STUB)
 
 /* ---- the game's functions that are not translated yet (the others are libs' GUEST_CALL declarations) */
 /* (a link's proc with its use count raised: {proc, counted} through x8, a class the boundary's calls cannot return) */

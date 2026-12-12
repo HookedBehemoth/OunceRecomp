@@ -136,6 +136,14 @@
     NVN_PROC(uint32_t, SamplerInitialize, (void* pSampler, const void* pBuilder), pSampler, pBuilder) \
     NVN_PROC(void, SamplerFinalize, (void* pSampler), pSampler) \
     NVN_PROC(void, SamplerPoolRegisterSampler, (void* pPool, int32_t id, const void* pSampler), pPool, id, pSampler) \
+    NVN_PROC(void, SamplerGetMinMagFilter, (const void* pSampler, uint32_t* pMin, uint32_t* pMag), pSampler, pMin, pMag) \
+    NVN_PROC(void, SamplerGetWrapMode, (const void* pSampler, uint32_t* pS, uint32_t* pT, uint32_t* pR), pSampler, pS, pT, pR) \
+    NVN_PROC(void, SamplerGetLodClamp, (const void* pSampler, float* pMin, float* pMax), pSampler, pMin, pMax) \
+    NVN_PROC(void, SamplerGetCompare, (const void* pSampler, uint32_t* pMode, uint32_t* pFunc), pSampler, pMode, pFunc) \
+    NVN_PROC(void, SamplerGetBorderColor, (const void* pSampler, float* pColor), pSampler, pColor) \
+    NVN_PROC(uint32_t, SamplerGetReductionFilter, (const void* pSampler), pSampler) \
+    NVN_PROC(uint32_t, SamplerPoolInitialize, (void* pPool, void* pMemoryPool, int64_t offset, int32_t count), pPool, pMemoryPool, offset, count) \
+    NVN_PROC(uint32_t, TexturePoolInitialize, (void* pPool, void* pMemoryPool, int64_t offset, int32_t count), pPool, pMemoryPool, offset, count) \
     NVN_PROC(void, TextureViewSetDefaults, (void* pView), pView) \
     NVN_PROC(void, TextureViewSetLevels, (void* pView, int32_t base, int32_t count), pView, base, count) \
     NVN_PROC(void, TextureViewSetLayers, (void* pView, int32_t first, int32_t count), pView, first, count) \
@@ -233,6 +241,11 @@
     NVN_PROC(CommandBufferSetPointSize, (void* pCmd, float size), pCmd, size) \
     NVN_PROC(CommandBufferSetDepthRange, (void* pCmd, float nearValue, float farValue), pCmd, nearValue, farValue) \
     NVN_PROC(CommandBufferSetPolygonOffsetClamp, (void* pCmd, float factor, float units, float clamp), pCmd, factor, units, clamp)
+
+// The getters whose result is a float: NVN_PROC(name after "nvn", parameters, arguments)
+#define NVN_FLOAT_RESULT_PROC_LIST(NVN_PROC) \
+    NVN_PROC(SamplerGetLodBias, (const void* pSampler), pSampler) \
+    NVN_PROC(SamplerGetMaxAnisotropy, (const void* pSampler), pSampler)
 
 // The same with floats and integers: NVN_PROC(name after "nvn", parameters, command buffer, (floats), integers)
 #define NVN_MIXED_PROC_LIST(NVN_PROC) \

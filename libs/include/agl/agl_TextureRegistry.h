@@ -27,6 +27,10 @@ GUEST_REPLACE(desc_register_view) s32 RegisterTextureView(RenderManager& manager
 GUEST_REPLACE(desc_deferred_free_drain) void DrainReleasedTextures(RenderManager& manager, u32 list);
 /// Gives up a registration's reference: once none is left, its id is released (with the frames that may use it)
 void UnregisterTexture(RenderManager& manager, s32 id);
+/// The object's NVN texture finalized, no longer counted (texture_object_finalize)
+GUEST_REPLACE(texture_object_finalize) void FinalizeTextureObject(RenderManager& manager, TextureObject& object);
+/// Gives up a handle's reference of its object: the last one finalizes it and adds it to the list (texture_handle_object_release)
+GUEST_REPLACE(texture_handle_object_release) void ReleaseHandleObject(TextureHandle& handle, UnusedList<TextureObject>& unusedObjects);
 /// Gives up a handle and its reference of its object; under the manager's lock
 void ReleaseTextureHandle(RenderManager& manager, TextureHandle& handle);
 /// Clears the texture when textures are cleared at their first use (f_834bf140)
