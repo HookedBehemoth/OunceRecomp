@@ -80,6 +80,14 @@ seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
   slot +8 of the scene's LOD owner part (`vt_scene_lod_owner`, a model's +0x88), called: the game compares it with
   f_831f4d80 and that one's slot +0 with f_831f48b0 to run the scene's rule inline, and libs' `CalcLod` reads its own
   model of the scene, not the part's offsets.
+- The x3 of the instance entries (and of the model view loops) is the render pipeline (`RenderPipeline`), not libs'
+  `CullCalc`: the readback records are its views (`RmViewRecord`, +0x130 the count, +0x138 the array, 0x5548 each): the
+  flags h[+0x54dc] (both bits 0x600: requested), the queue index b[+0x54e1], the queues at +0x54e8 + 0x18 k (capacity w+0,
+  entries q+8, counter w+0x10), an entry 0x10 bytes (kind b+0, subject q+8). The cascades are the pipeline's +0xd58 (the
+  count), +0xd60 (the views' `SunShadow`s, 0x15d0 each) and +0xd88 (the skip limits). libs' `CullCalc`, `ReadbackSet`,
+  `ReadbackRecord`, `ReadbackQueue`, `ShadowCullContext` and `SunShadowCullSet` are packed host structs: entry 79 under
+  a twin read the readback record from them and crashed. They must be the game's types before entries 79 and 111 (and
+  `cull_cpu_shapes`, which passes the pipeline on) can be libs'.
 - A visible list's entries start at its arena's cursor (`s_pArenaSlots[arena].cursor`, 0x84ea2998);
   `cull_arena_commit` moves the cursor past them. The LOD nibbles' frame half is the frame counter's parity, their
   offset in an instance's uniform block the scene layout's `[+0xa0]+0x64`.
