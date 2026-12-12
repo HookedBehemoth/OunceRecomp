@@ -238,7 +238,8 @@ ShapeBindingEntries AllocShapeBindingEntries(const ShapeResource& resource, Setu
     entries.stride = static_cast<s32>(sizeof(ShapeBindingEntry) + sizeof(ShapeBindingCache) * resource.cacheCount);
     const s32 dataSize = resource.cacheDataSize * resource.cacheCount;
     const u64 size = sizeof(agl::GPUMemBlockBase) + static_cast<u64>((entries.stride + dataSize) * resource.entryCount);
-    auto* pBlock = new (AllocSetupMemory(pCtx->pAllocator, size, ListAlignment)) agl::GPUMemBlockBase;
+    auto* pBlock = static_cast<agl::GPUMemBlockBase*>(AllocSetupMemory(pCtx->pAllocator, size, ListAlignment));
+    pBlock->Construct(engine::pGpuMemBlockVirtuals, nullptr);
     if (resource.entryBlockSize != 0) {
         agl::GPUMemBlockDesc desc;
         desc.size = resource.entryBlockSize;

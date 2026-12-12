@@ -139,10 +139,11 @@ bool LightProbeStorage::CreateBlocks(sead::Heap* pHeap) {
     desc.alignment = kMemoryAlignment;
     desc.kind = kMemoryKind;
     desc.pName = "Unknown";
-    void* pMemory = agl::detail::AllocHeapMemory(pHeap, sizeof(agl::GPUMemBlockBase), kAlignment);
-    auto* pBlock = new (pMemory) agl::GPUMemBlockBase(pHeap != nullptr ? pHeap : sead::GetCurrentHeap());
+    auto* pBlock = static_cast<agl::GameGPUMemBlock*>(
+        agl::detail::AllocHeapMemory(pHeap, sizeof(agl::GPUMemBlockBase), kAlignment));
+    pBlock->Construct(engine::pGpuMemBlockVirtuals, pHeap != nullptr ? pHeap : sead::GetCurrentHeap());
     if (!pBlock->Allocate(desc, 1) || pBlock->GetMemoryPool() == nullptr) {
-        delete pBlock;
+        pBlock->DeleteOfGame();
         return false;
     }
 

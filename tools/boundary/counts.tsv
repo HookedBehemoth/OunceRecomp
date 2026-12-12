@@ -13,7 +13,7 @@ engine_call	engine_CallList	3
 engine_p_use	agl	52
 engine_p_use	engine	23
 engine_p_use	game	3
-engine_p_use	gsys	125
+engine_p_use	gsys	127
 engine_p_use	hrhost	1
 engine_p_use	sead	1
 engine_p_use	tera	3
@@ -43,7 +43,7 @@ hr_p_use	gsys	152
 hr_p_use	hrhost	1
 hr_p_use	tera	5
 hrhost_cast	hrhost	20
-image_alias	image_symbols	214
+image_alias	image_symbols	215
 image_data	image_symbols	107
 image_fn	image_symbols	27
 is_engine_object	agl	2
@@ -62,7 +62,7 @@ replace	sead	9
 replace	tera	8
 replace	ui2d	12
 replace	vfx	19
-virtual	agl	31
+virtual	agl	32
 virtual	engine	34
 virtual	game	2
 virtual	gsys	36
@@ -75,7 +75,7 @@ virtual_is	engine	9
 virtual_is	gsys	18
 virtual_unchecked	gsys	11
 weak	agl	14
-weak	engine	149
+weak	engine	150
 weak	game	10
 weak	gsys	82
 weak	sead	3

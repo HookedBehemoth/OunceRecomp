@@ -251,6 +251,7 @@ IMAGE_ALIAS(0x84ea1dd0, engine::pGpuTimes);
 IMAGE_ALIAS(0x836cf230, engine::pGpuTimesItemDraw);   /* perf_item_draw: the "Perf" layer item's method */
 IMAGE_ALIAS(0x836cfac0, engine::pEmptyItemMethod);
 IMAGE_ALIAS(0x84c85aa0, engine::pMovieRendererVtable);
+IMAGE_ALIAS(0x84baa028, engine::pGpuMemBlockVirtuals);  /* agl's GPU memory block's table ([GOT 0x84ca9c98] + 0x10: gpu_mem_block_new, f_80521e20, gpu_calc_block_create) */
 IMAGE_ALIAS(0x84baa038, engine::pGpuMemBlockVtable);    /* an empty layer item method, which the item's delegate skips */
 IMAGE_ALIAS(0x84c21b78, engine::pVertexBufferVirtuals);  /* agl_vertex_buffer_destruct's table */
 IMAGE_ALIAS(0x84c21b98, engine::pIndexStreamVirtuals);   /* agl_index_stream_destruct's table */

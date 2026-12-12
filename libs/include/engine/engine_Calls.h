@@ -116,6 +116,7 @@ __attribute__((weak)) extern unsigned char pGpuTimesItemDraw[];
 __attribute__((weak)) extern unsigned char pEmptyItemMethod[];
 __attribute__((weak)) extern unsigned char pMovieRendererVtable[];   // the plain movie renderer's, from its first function
 __attribute__((weak)) extern unsigned char pGpuMemBlockVtable[];     // agl's GPU memory block's
+__attribute__((weak)) extern const unsigned char pGpuMemBlockVirtuals[];   // agl's GPU memory block's, its address point (vt_gpu_mem_block)
 __attribute__((weak)) extern const unsigned char pUniformBlockVirtuals[];   // agl::UniformBlock's, its address point
 __attribute__((weak)) extern const unsigned char pFrustumVirtuals[];        // sead::Frustum's, its address point
 __attribute__((weak)) extern const unsigned char pEnvWriteDummyVirtuals[];  // the empty delegate an environment block starts with

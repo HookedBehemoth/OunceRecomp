@@ -307,6 +307,12 @@ private:
     friend struct detail::GPUMemLayoutAssert;
 };
 
+/// A block as the engine makes it in place (Construct with engine::pGpuMemBlockVirtuals): its table is the game's
+struct GUEST_CLASS(vt_gpu_mem_block) GameGPUMemBlock : GPUMemBlockBase {
+    /// The deleting destructor: its memory given back, a pool of its own too, and the object freed
+    GUEST_VIRTUAL(0x8) void DeleteOfGame();
+};
+
 /// A request for a block's memory
 struct GPUMemBlockDesc {
     u64 size = 0;                // +0x00
