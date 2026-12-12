@@ -107,9 +107,12 @@ const HELP: &str = "ounce <command> ...
                                          which ports the smoke tests run (docs/ports.md#coverage): each test (default
                                          all) from the coverage build, joined with ports.tsv and the twin runs'
                                          reports (default the twin build's runs); in work/<game>-coverage/coverage.txt
-  nvn <game> [--write]                   which game functions still call NVN (docs/graphics/seam/nvn-ownership.md):
-                                         from the tools/re export and libs' side of the boundary, joined with the
-                                         coverage runs' NVN call sites (ounce coverage); --write rewrites its TSV
+  nvn <game> [--section <letter>] [--write] [--why <label>]
+                                         which game functions still call NVN (docs/graphics/seam/nvn-ownership.md):
+                                         each section's totals from nvn-ownership.tsv, or --section's rows; --write
+                                         counts again (the tools/re export and libs' side of the boundary, joined with
+                                         the coverage runs' NVN call sites of ounce coverage) and rewrites the TSV;
+                                         --why: why a function is taken as libs' or not
   test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--core] [--run <folder>] [--build <game folder>] [--set key=value]...
                                          a smoke test of games/<game>/tests.toml (without --name: its default ones):
                                          a short headless run against the golden runs, then a verdict
