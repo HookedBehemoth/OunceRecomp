@@ -117,7 +117,7 @@ pub fn vulkan_headers(cache_dir: &Path, log: &Path) -> PathBuf {
 /// is libhrhost_twin.a, a coverage build's libhrhost_cov.a and libnn_cov.a with clang's profile runtime.
 fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, spine: bool) -> Vec<String> {
     let module = match layout.kind {
-        Kind::Normal => MODULE_STATIC_TARGET,
+        Kind::Normal | Kind::Statecmp => MODULE_STATIC_TARGET,
         Kind::Twin => MODULE_TWIN_TARGET,
         Kind::Coverage => MODULE_COVERAGE_TARGET,
     };
@@ -214,6 +214,7 @@ pub fn build(args: &[String]) {
     let (mut layout, game, rest) = game_args("build", args);
     let config = config();
     let (mut out, mut dump, mut pass) = (None::<PathBuf>, None::<String>, Vec::<String>::new());
+    let mut wrap = None::<String>;
     let mut jobs = config.jobs();
     let mut it = rest.iter();
     while let Some(a) = it.next() {
@@ -226,6 +227,7 @@ pub fn build(args: &[String]) {
             "--gen-parts" | "--progress" | "--shaders" => pass.push(a.clone()),
             "--twin" => layout.kind = Kind::Twin,
             "--coverage" => layout.kind = Kind::Coverage,
+            "--statecmp" => (layout.kind, wrap) = (Kind::Statecmp, Some(val())),
             _ => fail(format!("build: what is {a}? (ounce help)")),
         }
     }
@@ -233,7 +235,12 @@ pub fn build(args: &[String]) {
         fail("build: --out and --dump go together (a player's game folder made from a dump)");
     }
     if layout.kind != Kind::Normal && out.is_some() {
-        fail("build: --twin and --coverage are the checkout's builds beside the normal one (work/<game>-twin/, -coverage/), not a player's game folder");
+        fail("build: --twin, --coverage and --statecmp are the checkout's builds beside the normal one (work/<game>-twin/, -coverage/, -statecmp/), not a player's game folder");
+    }
+    // (--statecmp: the functions whose f_ the lift wraps, by label or address, statecmp.rs)
+    if let Some(w) = &wrap {
+        let addrs = crate::statecmp::entries(&game.dir, w).unwrap_or_else(|e| fail(format!("build --statecmp: {e}")));
+        pass.extend(["--wrap".into(), addrs.iter().map(|a| format!("{a:#x}")).collect::<Vec<_>>().join(",")]);
     }
     // (a missing dump stops the build before anything runs)
     let exefs = if dump.is_none() { Some(config.dump(&game.name).unwrap_or_else(|e| fail(e)).join("exefs")) } else { None };
@@ -378,7 +385,7 @@ pub fn test(args: &[String]) {
     let (layout, game, rest) = game_args("test", args);
     let config = config();
     let (mut names, mut golden, mut reset, mut keep, mut set) = (game.default_tests.clone(), false, false, false, Vec::new());
-    let (mut kept, mut core, mut run_name) = (false, false, None::<String>);
+    let (mut kept, mut core, mut run_name, mut build) = (false, false, None::<String>, None::<PathBuf>);
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().unwrap_or_else(|| fail(format!("{a} wants a value")));
@@ -390,6 +397,7 @@ pub fn test(args: &[String]) {
             "--golden-kept" => kept = true,
             "--core" => core = true,
             "--run" => run_name = Some(val()),
+            "--build" => build = Some(PathBuf::from(val())),
             "--set" => set.push(switch(&val())),
             _ => fail(format!("test: what is {a}? (ounce help)")),
         }
@@ -436,7 +444,8 @@ pub fn test(args: &[String]) {
             }
             return;
         }
-        let o = test_options(&game, name, t, &gd, &set, run_name, core);
+        let mut o = test_options(&game, name, t, &gd, &set, run_name, core);
+        o.build = build.clone();
         crate::exclusive::wait_memory(test_need_mb(&config, &gd));
         let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
         std::fs::write(r.dir.join("run.out"), format!("{}\n", r.summary)).unwrap_or_else(|e| fail(e));

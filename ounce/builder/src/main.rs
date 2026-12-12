@@ -38,6 +38,7 @@ mod profile;
 mod progress;
 mod smoke;
 mod static_llvm;
+mod statecmp;
 mod sdl;
 mod sysroot;
 mod textures;
@@ -62,12 +63,14 @@ use std::time::Instant;
 const LLVM_MAJOR: u32 = 23;
 
 const HELP: &str = "ounce <command> ...
-  build <game> [-j N] [--gen-parts] [--shaders] [--twin | --coverage]
+  build <game> [-j N] [--gen-parts] [--shaders] [--twin | --coverage | --statecmp <label>]
                                          the game's build into work/<game>/ (game/, lift/, obj/, build.log);
                                          --shaders: its shader pack and caches too, as a player's folder has;
                                          --twin: the twin build into work/<game>-twin/ (docs/twin.md)
                                          --coverage: libs with profile counters into work/<game>-coverage/
                                          (docs/ports.md#coverage)
+                                         --statecmp: f_<label> wrapped by runtime/statecmp.c, into
+                                         work/<game>-statecmp/ (ounce statecmp)
   build <game> --out <dir> --dump <file.nup|folder> [--quality fast|high]
                                          a portable player's game folder made from a dump
   run <game> [--headless] [--seconds N] [--record R | --replay R] [--bench N] [--shots N] [--name N]
@@ -89,6 +92,13 @@ const HELP: &str = "ounce <command> ...
                                          the differences, in the run folder's twin.txt; exits 1 on a difference.
                                          Three times the test's presents (--presents) within three times its
                                          seconds (--seconds)
+  statecmp <game> --label <label> --ref <commit> --test T [--only N] [--dump <root>[+<off>->]...:<size or class>]...
+           [--follow D:S] [--set key=value]...
+                                         what the label's calls leave, compared with a build of <commit>'s sources
+                                         where the game's body runs (docs/twin.md, when the twin can't run the body):
+                                         both built with --statecmp (the reference kept in the main checkout's
+                                         work/statecmp/<commit>/), T run twice from it and once from this checkout;
+                                         a line a call: same, or the words that differ; exits 1 on a difference
   coverage <game> [--name T]... [--no-run] [--twin <report or folder>]...
                                          which ports the smoke tests run (docs/ports.md#coverage): each test (default
                                          all) from the coverage build, joined with ports.tsv and the twin runs'
@@ -96,10 +106,11 @@ const HELP: &str = "ounce <command> ...
   nvn <game> [--write]                   which game functions still call NVN (docs/graphics/seam/nvn-ownership.md):
                                          from the tools/re export and libs' side of the boundary, joined with the
                                          coverage runs' NVN call sites (ounce coverage); --write rewrites its TSV
-  test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--core] [--run <folder>] [--set key=value]...
+  test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--core] [--run <folder>] [--build <game folder>] [--set key=value]...
                                          a smoke test of games/<game>/tests.toml (without --name: its default ones):
                                          a short headless run against the golden runs, then a verdict
                                          --run: the run folder's name (default test-<test>), for one test
+                                         --build: another build's game folder runs (ounce statecmp's reference)
   verify <game> [--level quick|standard|full] [--affected [<base>]] [--exclusive]
                                          the checks a change passes before it lands (docs/agents.md): quick = the
                                          build, libs' tests, ounce lint, ounce's tests; standard = + the default smoke
@@ -127,7 +138,7 @@ const HELP: &str = "ounce <command> ...
                                          limits.cache_days, limits.run_mem_gb, limits.run_mem_margin_gb,
                                          limits.run_slots, limits.build_mem)
   tool ...                               the low-level commands (ounce tool help)
-build, run, test, twin, coverage, verify, profile and tool also take:
+build, run, test, twin, statecmp, coverage, verify, profile and tool also take:
   --exclusive                            the PC's lock: a build, a benchmark, a profile or a test that must run alone
                                          takes the whole PC; a game run (run, test, twin, coverage) one of
                                          limits.run_slots (2) slots; each waits for it (a child ounce of the one
@@ -236,8 +247,8 @@ fn stage(key: &str, what: &str) {
 /// `--exclusive` and `--mem <size>` of build, run and test, taken out of the arguments: the memory-capped scope (ounce
 /// runs again inside it), then the lock, before the command runs (exclusive.rs).
 fn exclusive_flags(argv: &mut Vec<String>) {
-    // (verify gives --exclusive to each step it runs, verify.rs)
-    if argv.first().is_some_and(|c| c == "verify") {
+    // (verify and statecmp give --exclusive to each step they run, verify.rs, statecmp.rs)
+    if argv.first().is_some_and(|c| c == "verify" || c == "statecmp") {
         return;
     }
     let (mut exclusive, mut mem) = (false, None::<String>);
@@ -307,6 +318,7 @@ fn main() {
         Some("run") => commands::run(&argv[1..]),
         Some("test") => commands::test(&argv[1..]),
         Some("twin") => commands::twin(&argv[1..]),
+        Some("statecmp") => statecmp::command(&argv[1..]),
         Some("coverage") => coverage::command(&argv[1..]),
         Some("nvn") => nvn::command(&argv[1..]),
         Some("verify") => verify::command(&argv[1..]),
@@ -667,6 +679,13 @@ fn build(args: &[String]) {
             "--no-textures" => no_textures = true,
             "--shaders" => with_shaders = true,
             "--obj" => obj_dir = Some(val().into()),
+            "--wrap" => {
+                let v = val();
+                for a in v.split(',') {
+                    let n = a.strip_prefix("0x").and_then(|h| u64::from_str_radix(h, 16).ok());
+                    run.opts.wrap.push(n.unwrap_or_else(|| fail(format!("--wrap <0x address>[,...], not {a}"))));
+                }
+            }
             _ if out.is_none() && !a.starts_with('-') => out = Some(PathBuf::from(a)),
             _ => fail(format!("build: what is {a}?")),
         }

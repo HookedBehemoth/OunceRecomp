@@ -200,8 +200,7 @@ ounce twin oot --name kokiri --only 'blocks_*,ubo_*' --exclusive
 A replaced function no test reaches: call its label from libs for the run only (a `GUEST_CALL` of the label in a
 header, called where a test passes, e.g. in `tera::DrawNormalMap`), `ounce build oot` first (the label's row in
 `games/oot/boundary.tsv` comes from that build), then the twin build and run. Where the game's body makes a system call
-that the twin cannot run, log a hash of what the function leaves (its output, the counts it keeps) from the same
-harness in a build of the branch's base (a worktree of its own, with its own `ounce`) and in yours. Commit neither.
+that the twin cannot run, compare what its calls leave with `ounce statecmp` ([below](#when-the-twin-cant-run-the-body)).
 
 `ounce twin` runs a smoke test's scene (overlay, saves, scenario) from the twin build with `debug.twin`, for three times
 the test's length unless `--seconds` says otherwise (a function's later sampled calls, the 500th or the 1000th, come only
@@ -212,6 +211,47 @@ one line per function (samples, same, different, failed) and the differences, an
 executable +0x...`): `addr2line -f -e <the game's executable> <offset>` names the function, a lifted `f_<address>` or
 libs'. It exits 1 when a sample differs or fails. `ounce run oot --build work/oot-twin/game --set debug.twin=...`
 runs it as any run.
+
+## When the twin can't run the body
+
+A function whose game body makes a system call the twin stops at (a memory pool's creation, a wait on a file's load) has
+no sample. `ounce statecmp` compares what its calls leave instead, in two whole runs of a test: one from a build where the
+label runs the game's body (the reference: the sources of a commit before the port), one from this checkout.
+
+~~~sh
+ounce statecmp oot --label agl_memory_pool_create --ref 72ad180f2^ --test kokiri \
+    --dump x0:0x40 --dump 'x0+0x10->:agl::MemoryPool' --follow 1:0x118 --exclusive
+~~~
+
+- Both are statecmp builds (`ounce build oot --statecmp <label>`): the lift makes `f_<label>` call
+  `hos_statecmp_enter`, then the function (the lifted body, or the tail call of libs' entry), then
+  `hos_statecmp_leave` (`runtime/statecmp.c`, ounce/lift part.rs). Every call that reaches `f_<label>` is seen: the
+  game's BLs and tail branches, code pointers, a `GUEST_CALL`'s body. A libs function that calls libs' port by its C++
+  name is not: when this build makes no call, wrap a caller the game keeps (`depth_picks_create` for
+  `DepthPicks::Create`).
+- This ounce builds both. This checkout's goes to `work/oot-statecmp/`, beside the normal build. The reference is a
+  detached worktree of the commit in the main checkout's `work/statecmp/<commit>/` with its own build, made once and
+  kept for every worktree (rebuilt when the label or this ounce changes); `<commit>.lock` beside it is held while it is
+  built and run. A commit older than `runtime/statecmp.c` gets this checkout's copy. Remove the folder and `git worktree
+  prune` to free it.
+- The test runs twice from the reference and once from this build (`ounce test --build`; their verdicts do not
+  matter), each with the spec in `HOS_STATECMP`. At each call's end the runtime writes what the spec names, as the
+  call left it, to `work/oot-statecmp/statecmp/<label>-{ref1,ref2,this}.txt`.
+- `--dump <root>[+<off>->]...:<size>`: `<size>` bytes at a root, `x0`..`x7` (the register at the call) or `ret` (`x0`
+  after it), each `+<off>->` first the pointer at that offset of what the call left. The size is bytes or a class of
+  libs, by its `static_assert(sizeof(<class>) == <n>)` (`agl::MemoryPool` looks in `libs/include/agl` first). Default
+  `x0:0x100`. `--follow D:S` (default `1:0x100`): every word of a dumped object that points into the heap, the system
+  region, the VAMM region, an address region or a pool mapped from Vulkan is followed, `D` levels deep, `S` bytes
+  there. `--only N`: the first N calls. `--set` goes to the runs.
+- The calls pair by their number. Before comparing, a word that points into an object of the same call is
+  `@<path>+<off>`, one into a region `<kind>+<off>` (image, heap, sys, vamm, region, gpu), a host function pointer
+  the game holds `code <guest address>`: the two builds' addresses differ, these do not.
+- A word the two reference runs leave different (padding the game never writes, a host pointer, a time) is not a
+  difference: the report counts it as `differ in the reference itself too`.
+
+The report, `work/oot-statecmp/statecmp/<label>.txt`, has a line a call: `same`, or `different` with the first 8
+words that differ (`<object>+<off>: reference ..., this build ...`), and a summary. It exits 1 on a difference, a call
+without a partner, or no calls. Its unit tests: `cargo test --release -p ounce statecmp`.
 
 Which replaced functions the twin runs sampled, and which ports no test runs at all: [coverage](ports.md#coverage-the-ports-the-tests-run).
 

@@ -10,6 +10,10 @@ use std::path::{Path, PathBuf};
 /// executable, else above the current folder, that holds `games/` and `runtime/sources.txt`.
 pub fn root() -> Result<PathBuf, String> {
     let is_root = |d: &Path| d.join("games").is_dir() && d.join("runtime/sources.txt").is_file();
+    // (another checkout's sources built by this ounce: ounce statecmp's reference, statecmp.rs)
+    if let Some(d) = std::env::var_os("OUNCE_CHECKOUT").map(PathBuf::from).filter(|d| is_root(d)) {
+        return Ok(d);
+    }
     let exe = std::env::current_exe().ok();
     let cwd = std::env::current_dir().ok();
     // (a release keeps the sources beside its programs: <prefix>/bin/ounce and <prefix>/share/ounce, the AppImage's usr/)

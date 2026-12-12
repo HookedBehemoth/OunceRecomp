@@ -24,11 +24,15 @@ pub struct Opts {
     /// the exefs already in memory (a builder's dump); before `exefs`
     pub exefs_files: Option<std::sync::Arc<crate::exefs::Exefs>>,
     pub max_func: usize,
+    /// the entries whose f_<entry> calls hos_statecmp_enter and hos_statecmp_leave around the function, whatever it is
+    /// (its lifted body, or the tail call of a patch's entry): a statecmp build's (ounce build --statecmp,
+    /// runtime/statecmp.c)
+    pub wrap: Vec<u64>,
 }
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { game: PathBuf::new(), root: PathBuf::from("."), exefs: None, exefs_files: None, max_func: 0 }
+        Opts { game: PathBuf::new(), root: PathBuf::from("."), exefs: None, exefs_files: None, max_func: 0, wrap: Vec::new() }
     }
 }
 

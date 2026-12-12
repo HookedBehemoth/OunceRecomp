@@ -324,7 +324,7 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
                     let (pk, part) = by_name[phase[k].as_str()];
                     let tr = 0.0;
                     let t = Instant::now();
-                    let l = lift_part(&mut w, meta, img.base, &plan.sj_rets, &targets, &rec, part, skip, &pa.names.fns);
+                    let l = lift_part(&mut w, meta, img.base, &plan.sj_rets, &targets, &rec, part, skip, &pa.names.fns, &r.opts.wrap);
                     // (every code pointer site of the census translated, and no other: game.prepare's check)
                     assert_eq!(l.sites as u64, pp.census[pk].0, "{}: code pointer sites translated differ from the census", part.name);
                     let tl = t.elapsed().as_secs_f64();

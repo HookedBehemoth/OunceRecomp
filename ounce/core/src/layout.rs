@@ -8,6 +8,7 @@
 //! work/<game>/runs/<name>/  one run: log.txt, stdout.txt, timeline.txt, shots/, user/
 //! work/<game>-twin/          a twin build's (`ounce build <game> --twin`, docs/twin.md): game/, lift/, obj/, runs/
 //! work/<game>-coverage/      a coverage build's (`ounce build <game> --coverage`, docs/ports.md#coverage), the same
+//! work/<game>-statecmp/      a statecmp build's (`ounce build <game> --statecmp <label>`, docs/twin.md), the same
 //! work/renderer/            the renderer's Meson build, shared by the games (it is the same for each)
 //! ```
 //!
@@ -30,6 +31,8 @@ pub enum Kind {
     Twin,
     /// a coverage build (docs/ports.md#coverage): work/<game>-coverage/
     Coverage,
+    /// a statecmp build (ounce statecmp, docs/twin.md): the normal one with f_<label> wrapped, work/<game>-statecmp/
+    Statecmp,
 }
 
 pub struct Layout {
@@ -59,6 +62,7 @@ impl Layout {
             Kind::Normal => self.game.clone(),
             Kind::Twin => format!("{}-twin", self.game),
             Kind::Coverage => format!("{}-coverage", self.game),
+            Kind::Statecmp => format!("{}-statecmp", self.game),
         })
     }
 

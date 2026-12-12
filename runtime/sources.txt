@@ -7,6 +7,7 @@ game_hooks.c
 code_ptrs.c
 cxx_throw.c
 texwatch.c
+statecmp.c
 hos_fp.c
 hos_hostcall.c
 hos_main.c

@@ -64,8 +64,9 @@ git merge --ff-only wt/<name>
 5. **Compare it with the game's own code:** `ounce build oot --twin --exclusive`, then
    `ounce twin oot --name <test> --only <label>[,<label>...] --exclusive`; `twin.txt` in the run folder says `same`, or
    what differs. Look a difference up in [twin.md, Known differences](twin.md) before you chase it. When the twin
-   samples nothing (libs calls its port directly, so the game's function is never called), compare what the function
-   writes some other way: hash the blocks it writes at the point of use, in the twin build and yours.
+   cannot run the game's body (a system call) or samples nothing, compare what the calls leave with the commit before
+   the port: `ounce statecmp oot --label <label> --ref <commit> --test <test> --dump x0:<class> --exclusive`
+   ([twin.md](twin.md#when-the-twin-cant-run-the-body)).
 6. **Find the tests that run it:** the `tests` column of `work/oot-coverage/coverage.tsv` (after `ounce build oot
    --coverage --exclusive` and `ounce coverage oot --exclusive`; [ports.md](ports.md#coverage-the-ports-the-tests-run)). Run those with
    `ounce test oot --name <test> --exclusive`.
@@ -144,6 +145,7 @@ frames (`f_<address>+offset`, its label, `[replaced by a PATCH_FUNC]`); the regi
 | Run a scene | `ounce run oot --headless --seconds N --exclusive [--set k=v]...` (`input.scenario=<file>`, `fs.overlay=<dir>`) |
 | Test | `ounce test oot --name <test> --exclusive` |
 | Compare a port with the game | `ounce build oot --twin`; `ounce twin oot --name <test> --only <labels>` |
+| Compare what a port's calls leave, when the twin can't run the body | `ounce statecmp oot --label <label> --ref <commit> --test <test> --dump <root>:<size or class> [--follow D:S]` |
 | Which ports run where | `ounce build oot --coverage`; `ounce coverage oot` → `work/oot-coverage/coverage.tsv` |
 | What the GPU was asked to draw | `--set debug.dlist=<present>[+n]`; `ounce dlist show`, `find`, `diff`; `debug.dlist_view`, F9 |
 | Who still calls NVN | `ounce nvn oot [--write] [--why <label>]` (after a coverage run) |
