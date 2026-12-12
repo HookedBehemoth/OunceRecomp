@@ -689,3 +689,4 @@ extern "C" void gpu_shots(const char* dir, int every) {   // (before the rendere
 }
 
 extern "C" void gpu_shots_anchor(void) { hsd::anchor_seen.store(true, std::memory_order_relaxed); }
+bool hsd::shots_anchor_seen() { return anchor_seen.load(std::memory_order_relaxed); }

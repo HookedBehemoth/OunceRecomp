@@ -184,6 +184,7 @@ void present_resize(int width, int height);
 void present(const nvn_tex* t, const int crop[4]);   // (the host's call: noted, run in the queue's order)
 /// The present's GPU work, when every submission handed to its queue before it has been sent (vk_sync.cpp's mu held)
 void present_run(const nvn_tex& t, const int crop[4]);
+bool shots_anchor_seen();   // (the shots' anchor was reached: gpu_shots_anchor)
 uint64_t present_count();   // (presents the host asked for so far: the frame number)
 
 // ---- vk_memory.cpp: the memory pools' Vulkan backing by class (renderer/api/nvn_pool_role.h, docs/graphics/memory.md) ----

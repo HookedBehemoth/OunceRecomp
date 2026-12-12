@@ -5,6 +5,11 @@ writes each frame to `dlist/<present>.txt` in the run folder. `ounce dlist show|
 frame as a tree, the commands that match a query, and two frames aligned to name the first command that differs.
 Agents are the main readers: every output line is self-contained and greppable.
 
+`debug.dlist=@<k>[+<frames>]` counts from the shots' anchor instead (`shots_from=in_play|scenario`, a test's `anchor`;
+[testing.md](testing.md#run-the-smoke-test)): the frames from k presents after the present the renderer first sees the
+anchor at, so that two runs whose loads took different times capture the same time after it. The log line
+`dlist: the shots' anchor seen at present P` names the presents.
+
 ```sh
 ounce run oot --headless --seconds 32 --exclusive --name hf --set fs.overlay=<field overlay> --set debug.dlist=1000+2
 ounce dlist show oot/hf --depth 3          # frame 1000: submissions, lists, passes
@@ -112,6 +117,33 @@ evidence is in the field notes): all of it is the game's own variation, none a p
 - **The water simulation**: its step count carries a fraction between frames (the port's patch to the game's
   whole-frame steps), so it runs 7 or 8 dispatches.
 - **Uniform data**: views, scene, models and particles every frame (the twins of the block writers agree).
+
+## From run to run
+
+Two runs of one build, captured at the same present (`--set debug.dlist=@600+16` in kokiri and kokiri_outdoor, each
+run twice; the frames paired by present), differ in most of their commands. An audit, kokiri at present 986, 970
+commands:
+
+- **Uniform data** (about 370 commands differ in it alone, nearly every draw with `ubo` compared): the game's state is
+  not the same, not the capture. Navi flies off the global sead::Random, which the actor and module workers draw from
+  unsynchronized (its xorshift state leaves its orbit 16 to 41 times a run, even with `debug.seed`), and the camera,
+  Navi and the time since boot follow the load's length: a frame 8 presents on in the same run differs in 172 commands
+  with `ubo`, 7 without.
+- **Textures** (about 360 commands, `tex` only): the texture bound to a slot of a stage the program has. The file
+  does not say which slots a program reads, so every slot of its stages is compared, one left over from the commands
+  before it too, and those are other commands in another run (below). Not yet told apart from a real difference.
+- **Order** (about 160 commands, Myers' `-`/`+` pairs of the same command): the gsys draws on the job workers
+  (`InstanceLoop::Draw`, `RunRecords`, `DrawMeshSubmeshRangeTris`, `DrawVisibleSubmeshRuns`) and the vfx
+  dispatches land in another job list, or in another order, as the workers take the items.
+- **Commands** (about 54 as a multiset, addresses and textures left out): particles (`nn::vfx` dispatches and draws
+  follow the particles alive, the random generators'), the probe cube copy's faces (`CubeProbeCopy::Draw`,
+  `DrawWhole`), the foliage's indirect dispatches, `DrawEndViewImages`.
+- **Phase**: the environment cube's cycle of 8 frames follows the present from boot, so frames counted from the
+  anchor (`@k`) are at another point of it when the loads took other times modulo 8 (kokiri's frames repeat their
+  command counts every 8 presents: 1002, 970, 784, 769, 1010, 996, 896, 813).
+
+So no normalization of the file makes two runs alike: their game states differ. A comparison of a port by its
+commands needs runs that are deterministic first (the random generator, the load's length, the workers' order).
 
 ## The viewer (renderer/vk_dlview.cpp)
 

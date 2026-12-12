@@ -45,32 +45,36 @@ struct DlCap {
 
 namespace {
 
+// (@k: k presents after the shots' anchor, the present the anchor is seen at once known (dlist_present); from is -1
+// until then)
 struct Window {
-    int64_t from = -1, frames = 1;
+    std::atomic<int64_t> from{-1};
+    int64_t frames = 1, after_anchor = -1;
 };
-const Window& window() {
-    static const Window w = [] {
-        Window w;
+Window& window() {
+    static Window w;
+    static const bool read = [] {
         const char* v = dbg_value(SET_DBG_DLIST);
-        if (!v || !*v) return w;
+        if (!v || !*v) return true;
         char* end = nullptr;
-        w.from = std::strtoll(v, &end, 0);
+        if (*v == '@') w.after_anchor = std::strtoll(v + 1, &end, 0);
+        else w.from.store(std::strtoll(v, &end, 0), std::memory_order_relaxed);
         if (end && *end == '+') w.frames = std::max<int64_t>(1, std::strtoll(end + 1, nullptr, 0));
-        return w;
+        return true;
     }();
+    (void)read;
     return w;
-}
-std::atomic<int64_t> view_from{-1};   // (the viewer's frame, dlist_capture; -1 none)
+}std::atomic<int64_t> view_from{-1};   // (the viewer's frame, dlist_capture; -1 none)
 // (lists begun from two presents before the first frame on: a frame's lists are recorded while the one before is presented)
 bool recording(uint64_t n) {
     const Window& w = window();
-    const int64_t v = view_from.load(std::memory_order_relaxed);
-    return (w.from >= 0 && (int64_t)n + 2 >= w.from && (int64_t)n < w.from + w.frames) || (v >= 0 && (int64_t)n + 2 >= v && (int64_t)n <= v);
+    const int64_t v = view_from.load(std::memory_order_relaxed), from = w.from.load(std::memory_order_relaxed);
+    return (from >= 0 && (int64_t)n + 2 >= from && (int64_t)n < from + w.frames) || (v >= 0 && (int64_t)n + 2 >= v && (int64_t)n <= v);
 }
 bool submitting(uint64_t n) {
     const Window& w = window();
-    const int64_t v = view_from.load(std::memory_order_relaxed);
-    return (w.from >= 0 && (int64_t)n >= w.from && (int64_t)n < w.from + w.frames) || (v >= 0 && (int64_t)n == v);
+    const int64_t v = view_from.load(std::memory_order_relaxed), from = w.from.load(std::memory_order_relaxed);
+    return (from >= 0 && (int64_t)n >= from && (int64_t)n < from + w.frames) || (v >= 0 && (int64_t)n == v);
 }
 std::atomic<bool> armed{false};
 void arm(bool on) {
@@ -589,7 +593,10 @@ void write_frame(Frame f) {
 
 }  // namespace
 
-bool dlist_enabled() { return window().from >= 0 || view_from.load(std::memory_order_relaxed) >= 0; }
+bool dlist_enabled() {
+    const Window& w = window();
+    return w.from.load(std::memory_order_relaxed) >= 0 || w.after_anchor >= 0 || view_from.load(std::memory_order_relaxed) >= 0;
+}
 
 void dlist_begin(List* l) {
     if (l->packet || l->dl || !dlist_enabled()) return;
@@ -668,6 +675,12 @@ void dlist_submit(uint64_t queue, const std::vector<List*>& lists) {
 
 void dlist_present(uint64_t n) {
     if (!dlist_enabled()) return;
+    Window& w = window();
+    if (w.after_anchor >= 0 && w.from.load(std::memory_order_relaxed) < 0 && shots_anchor_seen()) {
+        w.from.store((int64_t)n + w.after_anchor, std::memory_order_relaxed);
+        logf("dlist: the shots' anchor seen at present %llu: presents %lld to %lld are captured", (unsigned long long)n,
+             (long long)n + w.after_anchor, (long long)n + w.after_anchor + w.frames - 1);
+    }
     if (armed.load(std::memory_order_relaxed) != recording(n)) arm(recording(n));
     std::vector<Frame> done;
     {
