@@ -126,6 +126,9 @@ The text has one line per item. Indentation is not written: `l`/`k` open a level
     not this list's or a caller's) is not compared (`--leaked` compares it).
   - **Field diffs.** A uniform block or push constant that differs is named with its words:
     `ubo:1:3 @0x70: 0.30>0.38, @0x84: 3>4` (a float where the word reads as one, else hex; at most 4 runs).
+  - **Placed apart.** The canonical order sorts a segment's commuting commands by their content, so a command whose
+    uniform bytes differ lands elsewhere in its segment and Myers leaves it and its like unaligned. Those of one key, in
+    segments the aligned commands pair, are then compared with each other in order (`moved_pairs`): a `~` line or none.
   - Output: `-` only in A, `+` only in B, `~` changed with the fields `key a>b`. A state difference is named at the
     first command it reaches only. A command one frame ran and the other did not is changed in `not-run`; the header
     counts each frame's commands not run.
@@ -231,6 +234,7 @@ command it reaches, so its "changed" is about twice this):
 | `freeze early` with the clocks and the WorldMgr held until 4 frames before it | 61 / 59 | 121 |
 | the same, `debug.seed=1` | 55 / 53 | 98 |
 | the same, the exposure's averages read as 1 and the WorldMgr's last 4 updates reset to their targets | 70 / 68 | 31 |
+| the same, rule `rowid` and the commands placed apart compared with their like | 2 / 0 | 18 |
 
 Within one such run 12 commands change from the first frame to the 16th (the drifts below). What still differs
 between the runs: the exposure (the environment block's +0x4c light intensities and +0x374..+0x38c, the 512 block's
@@ -279,6 +283,7 @@ that breaks it (two of A's Serials drawn as one of B's, or a port that writes 0 
 | rule | explains | why not held at its source |
 |---|---|---|
 | `presents` | an integer word (below 2^24) larger in B by exactly the presents between the two frames | the frame numbers (agl's frame counter, gsys' view and scene frames: the camera block's m15 +0x428, the fog's +0x1c4, the depth block's +0x338) pick the copies of double-buffered blocks and the textures' last use; held, they would turn those over wrongly |
+| `rowid` (a renaming) | the shape block's Id row (slot 1, 256 bytes, +0xe0: row 6 of the instance rows, which shape_block_lod_seed_write takes from its list entry's +0x18), compared as `serial` is | a number each placed instance is given as it is registered, in the order the loading threads register them: two kokiri runs whose Serials agree differ in it (0x21b against 0x200, 0x293 against 0x276), one run's frames do not, and the renaming held over a frame (21 words) |
 | `serial` (a renaming) | the shape block's Serial (slot 1, 256 bytes, +0x4c: nn::g3d's shape member 6), compared up to one renaming of its values over the whole frame: each of A's values stands for one of B's and no other, at every command of the pair | each model unit and instance is numbered as it is made (`gsys::SceneList::instanceSerial`), in the order the loading threads make them, which differs from run to run (two of three kokiri pairs); ordering their making would order the loads |
 
 What the frozen world no longer varies in, by its holds (`deviations.tsv` world-freeze, `oot_probes.c`): the foliage's

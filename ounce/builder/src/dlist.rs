@@ -5,7 +5,7 @@ use crate::dlist_bin::{self, StageUse};
 use crate::fail;
 use ounce_core::games::{self, Game};
 use ounce_core::layout::Layout;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -724,14 +724,11 @@ impl Frame {
                 let size = v.split(['+', '#', ' ']).nth(if k0.starts_with("ubo") { 1 } else { 0 }).unwrap_or("");
                 let pre = if k0.starts_with("ubo") { "+" } else { "" };
                 // (a word a renaming rule names is left out of the hash: compare checks it is renamed consistently)
-                let hashed = match rename_site(k0, b.len()).filter(|&(_, off)| r.contains(&off) && off + 4 <= r.end) {
-                    Some((_, off)) => {
-                        let mut m = b[r.clone()].to_vec();
-                        m[off - r.start..off - r.start + 4].fill(0);
-                        dlist_bin::fnv(&m)
-                    }
-                    None => dlist_bin::fnv(&b[r]),
-                };
+                let mut m = b[r.clone()].to_vec();
+                for (_, off) in rename_sites(k0, b.len()).into_iter().filter(|&(_, off)| r.contains(&off) && off + 4 <= r.end) {
+                    m[off - r.start..off - r.start + 4].fill(0);
+                }
+                let hashed = dlist_bin::fnv(&m);
                 d.insert(k.clone(), format!("{pre}{size} #{hashed:08x}"));
                 continue;
             }
@@ -1151,17 +1148,35 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String], canonical: bool) 
     let mut pairs: Vec<(usize, usize)> = (0..pre).map(|i| (i, i)).collect();
     pairs.extend(mid.into_iter().map(|(x, y)| (x + pre, y + pre)));
     pairs.extend((0..suf).map(|i| (ka.len() - suf + i, kb.len() - suf + i)));
+    // (a command the canonical order put elsewhere in its segment, its bytes differing: compared with its like)
+    let moved: HashMap<usize, usize> = if canonical {
+        let (sa, sb): (Vec<usize>, Vec<usize>) = (va.iter().map(|a| a.seg).collect(), vb.iter().map(|a| a.seg).collect());
+        moved_pairs(&ka, &kb, &sa, &sb, &pairs).into_iter().collect()
+    } else {
+        HashMap::new()
+    };
+    let moved_b: HashSet<usize> = moved.values().copied().collect();
     let mut edits = Vec::new();
     let (mut x, mut y) = (0, 0);
     // (a state difference is named at the first command it reaches, not again at each after it)
     let mut seen: HashMap<String, String> = HashMap::new();
     for &(px, py) in pairs.iter().chain(std::iter::once(&(ka.len(), kb.len()))) {
         while x < px {
-            edits.push(Edit::Del(x));
+            match moved.get(&x) {
+                Some(&my) => {
+                    let what: Vec<String> = compare(fa, va[x], fb, vb[my], ignore).into_iter().filter_map(|(_, w)| w).collect();
+                    if !what.is_empty() {
+                        edits.push(Edit::Change(x, my, what));
+                    }
+                }
+                None => edits.push(Edit::Del(x)),
+            }
             x += 1;
         }
         while y < py {
-            edits.push(Edit::Ins(y));
+            if !moved_b.contains(&y) {
+                edits.push(Edit::Ins(y));
+            }
             y += 1;
         }
         if px < ka.len() {
@@ -1240,13 +1255,37 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String], canonical: bool) 
     }
 }
 
+/// The commands Myers left unaligned that are one command placed apart: A's and B's of one key in segments the aligned
+/// pairs match, taken in order (the canonical order sorts a segment's commuting commands by their content, so one whose
+/// uniform bytes differ lands elsewhere in it, and its like in the other frame is then only in one)
+fn moved_pairs(ka: &[u64], kb: &[u64], sa: &[usize], sb: &[usize], pairs: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    let mut segs: HashMap<usize, usize> = HashMap::new();
+    for &(x, y) in pairs {
+        segs.entry(sa[x]).or_insert(sb[y]);
+    }
+    let (in_a, in_b): (HashSet<usize>, HashSet<usize>) = (pairs.iter().map(|p| p.0).collect(), pairs.iter().map(|p| p.1).collect());
+    let mut free: HashMap<(u64, usize), std::collections::VecDeque<usize>> = HashMap::new();
+    for y in (0..kb.len()).filter(|y| !in_b.contains(y)) {
+        free.entry((kb[y], sb[y])).or_default().push_back(y);
+    }
+    (0..ka.len())
+        .filter(|x| !in_a.contains(x))
+        .filter_map(|x| Some((x, free.get_mut(&(ka[x], *segs.get(&sa[x])?))?.pop_front()?)))
+        .collect()
+}
+
 /// The differences of two frames: (only in A, only in B, changed)
 fn diff_counts(fa: &Frame, fb: &Frame, ignore: &[String], canonical: bool) -> Option<(usize, usize, usize)> {
     RENAMED.with(|m| m.borrow_mut().clear());
     let (oa, ob) = if canonical { (fa.order(ignore), fb.order(ignore)) } else { ((0..fa.actions.len()).collect(), (0..fb.actions.len()).collect()) };
     let ka: Vec<u64> = oa.iter().map(|&i| hash(&fa.key(&fa.actions[i]))).collect();
     let kb: Vec<u64> = ob.iter().map(|&i| hash(&fb.key(&fb.actions[i]))).collect();
-    let pairs = myers(&ka, &kb)?;
+    let mut pairs = myers(&ka, &kb)?;
+    if canonical {
+        let (sa, sb): (Vec<usize>, Vec<usize>) = (oa.iter().map(|&i| fa.actions[i].seg).collect(), ob.iter().map(|&i| fb.actions[i].seg).collect());
+        let moved = moved_pairs(&ka, &kb, &sa, &sb, &pairs);
+        pairs.extend(moved);
+    }
     let changed = pairs
         .iter()
         .filter(|&&(x, y)| compare(fa, &fa.actions[oa[x]], fb, &fb.actions[ob[y]], ignore).iter().any(|(_, w)| w.is_some()))
@@ -1306,19 +1345,22 @@ fn compare(fa: &Frame, aa: &Action, fb: &Frame, ab: &Action, ignore: &[String]) 
         }
         let (xa, xb) = (da.get(k), db.get(k));
         // (a word a renaming rule names: A's and B's value one pair of the frame's renaming, which must stay a bijection)
-        let renamed = match (fa.used_bytes(aa, k), fb.used_bytes(ab, k)) {
-            (Some(x), Some(y)) => rename_site(k, x.0.len()).filter(|_| y.0.len() == x.0.len()).and_then(|(rule, off)| {
-                let word = |b: &(Rc<[u8]>, std::ops::Range<usize>, usize)| {
-                    (b.1.contains(&off) && off + 4 <= b.1.end).then(|| u32::from_le_bytes(b.0[off..off + 4].try_into().unwrap()))
-                };
-                let (wa, wb) = (word(&x)?, word(&y)?);
-                Some((rule, off, wa, wb, rename(rule, wa, wb)))
-            }),
-            _ => None,
+        let renamed: Vec<_> = match (fa.used_bytes(aa, k), fb.used_bytes(ab, k)) {
+            (Some(x), Some(y)) if y.0.len() == x.0.len() => rename_sites(k, x.0.len())
+                .into_iter()
+                .filter_map(|(rule, off)| {
+                    let word = |b: &(Rc<[u8]>, std::ops::Range<usize>, usize)| {
+                        (b.1.contains(&off) && off + 4 <= b.1.end).then(|| u32::from_le_bytes(b.0[off..off + 4].try_into().unwrap()))
+                    };
+                    let (wa, wb) = (word(&x)?, word(&y)?);
+                    Some((rule, off, wa, wb, rename(rule, wa, wb)))
+                })
+                .collect(),
+            _ => Vec::new(),
         };
-        if xa == xb && renamed.as_ref().is_none_or(|r| r.4.is_ok()) {
-            if let Some((rule, ..)) = renamed.as_ref().filter(|r| r.2 != r.3) {
-                EXPLAINED.with(|e| *e.borrow_mut().entry(rule).or_default() += 1);
+        if xa == xb && renamed.iter().all(|r| r.4.is_ok()) {
+            for (rule, ..) in renamed.iter().filter(|r| r.2 != r.3) {
+                EXPLAINED.with(|e| *e.borrow_mut().entry(*rule).or_default() += 1);
             }
             out.push((k.clone(), None));
             continue;
@@ -1330,7 +1372,7 @@ fn compare(fa: &Frame, aa: &Action, fb: &Frame, ab: &Action, ignore: &[String]) 
             let site = WordSite { key: k, size, issuer: aa.issuer.map(|i| fa.issuer_text(i)).unwrap_or_default() };
             let left: Vec<Word> = word_pairs(&x.0[x.1.clone()], &y.0[y.1.clone()], x.2)
                 .into_iter()
-                .filter(|w| match renamed.as_ref().filter(|r| r.1 == w.off && r.4.is_ok()).map(|r| r.0).or_else(|| rule_of(&site, w, presents)) {
+                .filter(|w| match renamed.iter().find(|r| r.1 == w.off && r.4.is_ok()).map(|r| r.0).or_else(|| rule_of(&site, w, presents)) {
                     Some(r) => {
                         EXPLAINED.with(|e| *e.borrow_mut().entry(r).or_default() += 1);
                         false
@@ -1344,8 +1386,10 @@ fn compare(fa: &Frame, aa: &Action, fb: &Frame, ab: &Action, ignore: &[String]) 
             }
             words = words_text(&left, if ALL_WORDS.with(|a| a.get()) { usize::MAX } else { 4 });
         }
-        if let Some((rule, off, wa, wb, Err(was))) = &renamed {
-            let _ = write!(words, "; {rule} @{off:#x}: {wa:#x}>{wb:#x} breaks the renaming ({was})");
+        for (rule, off, wa, wb, was) in &renamed {
+            if let Err(was) = was {
+                let _ = write!(words, "; {rule} @{off:#x}: {wa:#x}>{wb:#x} breaks the renaming ({was})");
+            }
         }
         out.push((k.clone(), Some(format!("{k} {}>{}{words}", xa.map_or("-", |s| s), xb.map_or("-", |s| s)))));
     }
@@ -1391,15 +1435,22 @@ pub const RENAMES: &[(&str, usize, usize, usize, &str)] = &[(
     0x4c,
     "the shape block's Serial (nn::g3d's shape member 6): each model unit and instance numbered as made \
      (gsys::SceneList::instanceSerial), in the order the loading threads made them",
+), (
+    "rowid",
+    1,
+    256,
+    0xe0,
+    "the shape block's Id row (row 6 of its instance rows: shape_block_lod_seed_write, from its list entry's +0x18): a \
+     number each placed instance gets as it is registered, in the order the loading threads register them",
 )];
 
-/// The renaming rule of a uniform block's word, when the rules are on: (its name, the word's offset)
-fn rename_site(key: &str, size: usize) -> Option<(&'static str, usize)> {
-    if !RULES_ON.with(|r| r.get()) {
-        return None;
+/// The renaming rules of a uniform block's words, when the rules are on: (each one's name, its word's offset)
+fn rename_sites(key: &str, size: usize) -> Vec<(&'static str, usize)> {
+    let slot: Option<usize> = key.strip_prefix("ubo:").and_then(|k| k.split(':').nth(1)?.parse().ok());
+    match slot {
+        Some(slot) if RULES_ON.with(|r| r.get()) => RENAMES.iter().filter(|r| r.1 == slot && r.2 == size).map(|r| (r.0, r.3)).collect(),
+        _ => Vec::new(),
     }
-    let slot: usize = key.strip_prefix("ubo:")?.split(':').nth(1)?.parse().ok()?;
-    RENAMES.iter().find(|r| r.1 == slot && r.2 == size).map(|r| (r.0, r.3))
 }
 
 /// A's value a renamed to B's b by a rule: Ok while the frame's renaming stays a bijection, else what a or b was paired with
@@ -1863,6 +1914,14 @@ mod tests {
         assert!(rename("serial", 1, 8).is_err(), "A's 1 is B's 7 already");
         assert!(rename("serial", 3, 7).is_err(), "B's 7 is A's 1 already");
         assert!(rename("serial", 3, 3).is_ok());
+    }
+
+    #[test]
+    fn moved_pairs_pair_one_key_in_matched_segments() {
+        // (A: x p q, B: p q x', segment 0 throughout; x and x' one key: paired; y only in A, in a segment B does not have)
+        let (ka, kb) = ([7, 1, 2, 9], [1, 2, 7]);
+        let (sa, sb) = ([0, 0, 0, 1], [0, 0, 0]);
+        assert_eq!(moved_pairs(&ka, &kb, &sa, &sb, &[(1, 0), (2, 1)]), vec![(0, 2)]);
     }
 
     #[test]
