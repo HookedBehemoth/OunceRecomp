@@ -78,8 +78,8 @@ What the game still owns of them, and where libs stands.
   the byte order, the stage records' relocation) and agl's program archive (`ShaderProgramArchive::CreateWithOption`:
   the 0x170-byte programs, their variations' kind, stage records and code address, every program marked to be made) are
   libs' (`agl_ShaderProgramArchive.cpp`), as is a program's destructor; the variations' build, the byte-order helpers,
-  the stage relocation and the source archive's set-up are the game's. Each shader file's memory and
-  `gfx_shader_initialize` are the game's. The files stay the game's.
+  the stage relocation and the source archive's set-up are the game's. Each shader file's memory is the game's;
+  a shader's set-up (`gfx_shader_initialize`) is libs' (`gfx_Shader.cpp`). The files stay the game's.
 - **Textures.** libs has names, requests, retries and rollback (`agl_Tex*.cpp`), no load. The texture heap's contents
   (loads, compaction, replacements, aliases, CPU-made tables) are the game's: `texdata_create`, `texdata_destroy`,
   `texdata_frame_update`; game logic asks through `texres_request`. The patches `assets.c`, `texdata.c`,

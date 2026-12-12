@@ -1162,7 +1162,7 @@ address	label	how	symbol	file
 812c3d60	gfx_shader_binary_pool_init	citation+replace	nn::gfx::ResShaderContainer::Initialize	libs/include/nn/gfx/gfx_Shader.h
 812c4040	gfx_shader_container_finalize	citation	nn::gfx::ResShaderContainer::Finalize	libs/include/nn/gfx/gfx_Shader.h
 812c40a0	gfx_shader_max_scratch_size	citation	nn::gfx::GetMaxRecommendedScratchMemorySize	libs/include/nn/gfx/gfx_Shader.h
-812c42c0	gfx_shader_initialize	citation	nn::gfx::InitializeShader	libs/include/nn/gfx/gfx_Shader.h
+812c42c0	gfx_shader_initialize	citation+replace	nn::gfx::InitializeShader	libs/include/nn/gfx/gfx_Shader.h
 812c4f00	gfx_shader_finalize	citation+replace	nn::gfx::FinalizeShader	libs/include/nn/gfx/gfx_Shader.h
 812c5600	-	citation	nn::gfx::GetWorkGroupSize	libs/include/nn/gfx/gfx_Shader.h
 812c5600	-	citation	nn::vfx::GetComputeGroupSize	libs/src/vfx/vfx_ComputeProgram.cpp

@@ -122,6 +122,11 @@
     NVN_PROC(uint32_t, ProgramInitialize, (void* pProgram, void* pDevice), pProgram, pDevice) \
     NVN_PROC(void, ProgramFinalize, (void* pProgram), pProgram) \
     NVN_PROC(uint8_t, ProgramSetShaders, (void* pProgram, int32_t count, const void* pShaders), pProgram, count, pShaders) \
+    NVN_PROC(uint8_t, ProgramSetShadersExt, (void* pProgram, int32_t count, const void* pShaders), pProgram, count, pShaders) \
+    NVN_PROC(void, ProgramBuilderSetDefaults, (void* pBuilder), pBuilder) \
+    NVN_PROC(void, ProgramBuilderSetDevice, (void* pBuilder, void* pDevice), pBuilder, pDevice) \
+    NVN_PROC(void, ProgramBuilderSetShaders, (void* pBuilder, int32_t count, const void* pShaders), pBuilder, count, pShaders) \
+    NVN_PROC(uint8_t, ProgramInitializeFromBuilder, (void* pProgram, const void* pBuilder), pProgram, pBuilder) \
     NVN_PROC(uint64_t, DeviceGetImageHandle, (const void* pDevice, int32_t texture), pDevice, texture) \
     NVN_PROC(void, CommandBufferBindImage, (void* pCmd, uint32_t stage, int32_t slot, uint64_t handle), pCmd, stage, slot, handle) \
     NVN_PROC(void, TextureViewSetTarget, (void* pView, uint32_t target), pView, target) \

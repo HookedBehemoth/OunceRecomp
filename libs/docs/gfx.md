@@ -34,6 +34,12 @@ Vulkan; so far only the tests use it.
   program (the first of `engine::pGfxVariationProgramOffsets`, the game's preference: binary, intermediate, source) gets
   each stage code's GPU address (0 for an empty code). `FinalizeShader` leaves the NVN program alone when the stage bits
   are 0x100 (a stage-6 shader's data stands in its place) and frees what a compile from source kept (`+0xd8`).
+- A shader's set-up (`InitializeShader`, `gfx_shader_initialize`): a binary program's stages go to
+  `nvnProgramSetShaders` as (code address, control), or, decomposed (program flag bit 1), to `nvnProgramSetShadersExt`
+  as (code address, control, code +0x30) after each code's control parts are copied together into its control
+  section, in place in the file. A stage-6 code makes no NVN program: its words stand in the program's place. A source
+  program goes through GLSLC (`detail::GlslcProcs`, the executable's imports, null in the retail image) under a static
+  mutex; its output's GPU code sections get a 0x64 pool of their own (Host role) in the record at `+0xd8`.
 - An NVN getter with a float result is a `NVN_FLOAT_RESULT_PROC_LIST` line (`nvn_ProcList.h`): the renderer answers in `v0`.
 - The fixed-function state the game sets in Hyrule Field was compared with hr's
   ([state-audit](../../docs/graphics/state-audit.md)).

@@ -2,6 +2,10 @@
 kind	label	address	result	registers	stack	symbol	signature	declared
 code	-	0x00000000	none	w0	0	agl::DisplayFrame::CallDrawBoundaryCallback	void(unsigned int)	libs/include/agl/agl_DisplayFrame.h:119
 code	-	0x00000000	none	-	0	agl::DisplayFrame::CallPresentCallback	void()	libs/include/agl/agl_DisplayFrame.h:120
+code	-	0x00000000	w0	x0	0	nn::gfx::detail::CallGlslc	unsigned char(nn::gfx::detail::GlslcCompileObject *)	libs/include/nn/gfx/gfx_Shader.h:328
+code	-	0x00000000	none	x0	0	nn::gfx::detail::CallGlslcFinalize	void(nn::gfx::detail::GlslcCompileObject *)	libs/include/nn/gfx/gfx_Shader.h:329
+code	-	0x00000000	none x8	x8	0	nn::gfx::detail::CallGlslcGetDefaultOptions	nn::gfx::detail::GlslcOptions()	libs/include/nn/gfx/gfx_Shader.h:331
+code	-	0x00000000	none x8	x8	0	nn::gfx::detail::CallGlslcGetVersion	nn::gfx::detail::GlslcVersion()	libs/include/nn/gfx/gfx_Shader.h:330
 code	-	0x00000000	none	x0,x1	0	nn::vfx::CallPassDraw	void(nn::gfx::CommandBuffer *, nn::vfx::PassDrawArgs &)	libs/include/nn/vfx/vfx_System.h:432
 virtual	-+0x10	0x00000000	none	x0,x1,w2,x3,x4,w5,w6,x7	0	gsys::XluDecalItem::Draw	void(agl::DrawHolder &, unsigned int, agl::RenderTargetDepth *, agl::TextureSamplerData *, unsigned int, int, unsigned long)	libs/include/gsys/gsys_RenderPipeline.h:849
 virtual	-+0x18	0x00000000	none	x0	0	gsys::DecalAoItem::BeginDraw	void()	libs/include/gsys/gsys_DecalAo.h:27
@@ -229,6 +233,8 @@ replace	gfx_depth_stencil_state_init	0x808815d0	none	x0,x1,x2	0	nn::gfx::Initial
 replace	gfx_device_features	0x809666e0	w0	x0	0	nn::gfx::GetDeviceFeatures	unsigned int(const void *)	libs/include/nn/gfx/gfx_Device.h:27
 replace	gfx_draw_arrays	0x812bd810	none	x0,w1,w2,w3	0	nn::gfx::CommandBuffer::DrawOfGame	void(nn::gfx::PrimitiveTopology, int, int) const	libs/include/nn/gfx/gfx_CommandBuffer.h:319
 replace	gfx_draw_arrays_instanced	0x812bd870	none	x0,w1,w2,w3,w4,w5	0	nn::gfx::CommandBuffer::DrawOfGame	void(nn::gfx::PrimitiveTopology, int, int, int, int) const	libs/include/nn/gfx/gfx_CommandBuffer.h:321
+guest_call	gfx_glslc_procs_get	0x812c3ae0	x0	-	0	nn::gfx::detail::GetGlslcProcs	nn::gfx::detail::GlslcProcs *()	libs/include/nn/gfx/gfx_Shader.h:325
+guest_call	gfx_glslc_procs_load	0x812c5990	w0	x0	0	nn::gfx::detail::LoadGlslcProcs	bool(nn::gfx::detail::GlslcProcs *)	libs/include/nn/gfx/gfx_Shader.h:327
 replace	gfx_immediate_end	0x80bd2690	none	x0,x1,x2,w3	0	agl::DrawHolder::EndImmediate	void(unsigned long *, unsigned long *, bool)	libs/include/agl/agl_DrawHolder.h:405
 guest_call	gfx_immediate_wait	0x83539990	none	x0	0	engine::gfx_immediate_wait	void(void *)	libs/include/engine/engine_Calls.h:182
 replace	gfx_memory_pool_finalize	0x8079cb90	none	x0	0	nn::gfx::MemoryPool::Finalize	void()	libs/include/nn/gfx/gfx_MemoryPool.h:25
@@ -241,9 +247,9 @@ replace	gfx_res_texture_file	0x80792df0	x0	x0	0	nn::gfx::ResTextureFile::ResCast
 replace	gfx_sampler_builder_fill	0x812c3900	none	x0,x1	0	nn::gfx::FillSamplerBuilder	void(void *, const nn::gfx::SamplerInfo &)	libs/include/nn/gfx/gfx_Texture.h:183
 replace	gfx_sampler_finalize	0x812c5b90	none	x0,x1	0	nn::gfx::SamplerImpl::Finalize	void(nn::gfx::Device *)	libs/include/nn/gfx/gfx_Texture.h:167
 replace	gfx_sampler_initialize	0x812c5b00	none	x0,x1,x2	0	nn::gfx::SamplerImpl::Initialize	void(nn::gfx::Device *, const nn::gfx::SamplerInfo &)	libs/include/nn/gfx/gfx_Texture.h:165
-replace	gfx_shader_binary_pool_init	0x812c3d60	none	x0,x1,x2,x3,x4	0	nn::gfx::ResShaderContainer::Initialize	void(const nn::gfx::Device *, nn::gfx::MemoryPool *, long, unsigned long)	libs/include/nn/gfx/gfx_Shader.h:145
-replace	gfx_shader_finalize	0x812c4f00	none	x0,x1	0	nn::gfx::FinalizeShader	void(nn::gfx::Shader *, const nn::gfx::Device *)	libs/include/nn/gfx/gfx_Shader.h:48
-guest_call	gfx_shader_initialize	0x812c42c0	w0	x0,x1,x2	0	nn::gfx::InitializeShader	int(nn::gfx::Shader *, const nn::gfx::Device *, const nn::gfx::ResShaderProgram *)	libs/include/nn/gfx/gfx_Shader.h:46
+replace	gfx_shader_binary_pool_init	0x812c3d60	none	x0,x1,x2,x3,x4	0	nn::gfx::ResShaderContainer::Initialize	void(const nn::gfx::Device *, nn::gfx::MemoryPool *, long, unsigned long)	libs/include/nn/gfx/gfx_Shader.h:159
+replace	gfx_shader_finalize	0x812c4f00	none	x0,x1	0	nn::gfx::FinalizeShader	void(nn::gfx::Shader *, const nn::gfx::Device *)	libs/include/nn/gfx/gfx_Shader.h:49
+replace	gfx_shader_initialize	0x812c42c0	w0	x0,x1,x2	0	nn::gfx::InitializeShader	int(nn::gfx::Shader *, const nn::gfx::Device *, const nn::gfx::ResShaderProgram *)	libs/include/nn/gfx/gfx_Shader.h:47
 guest_call	gfx_texture_initialize	0x80798920	none	x0,x1,x2,x3,x4,w5	0	agl::InitializeGfxTexture	void(nn::gfx::Texture &, void *, const void *, void *, long, unsigned int)	libs/include/agl/agl_TextureData.h:438
 guest_call	gfx_texture_view_initialize	0x80798a20	none	x0,x1,x2	0	agl::InitializeGfxTextureView	void(nn::gfx::TextureView &, void *, const void *)	libs/include/agl/agl_TextureData.h:440
 replace	gfx_write_timestamp	0x812bdcd0	none	x0,x1	0	nn::gfx::CommandBuffer::WriteTimestamp	void(const nn::gfx::GpuAddress &) const	libs/include/nn/gfx/gfx_CommandBuffer.h:302
@@ -274,6 +280,7 @@ guest_call	heap_malloc	0x814e6c90	x0	x0	0	engine::heap_malloc	void *(unsigned lo
 guest_call	heap_new_in_heap	0x8005eb20	x0	x0,x1,w2	0	engine::heap_new	void *(unsigned long, void *, int)	libs/include/engine/engine_Calls.h:184
 guest_call	heap_operator_delete_array	0x8021f7c0	none	x0	0	sead::DeleteArray	void(void *)	libs/include/sead/sead_Heap.h:90
 guest_call	heap_operator_delete_size	0x8021dea0	none	x0,x1	0	agl::DeleteObject	void(void *, unsigned long)	libs/include/agl/agl_TextureData.h:450
+guest_call	heap_operator_delete_size	0x8021dea0	none	x0,x1	0	engine::heap_delete	void(void *, unsigned long)	libs/include/engine/engine_Calls.h:185
 guest_call	heap_operator_new_array_heap_nothrow	0x83488d20	x0	x0,x1,w2	0	hrhost::guest::NewArray	void *(unsigned long, sead::Heap *, int)	hrhost/game_functions.h:42
 replace	holder_submit	0x834c0540	none	x0,x1,w2,w3	0	agl::GpuJobs::Submit	void(agl::DrawHolder &, bool, bool)	libs/include/agl/agl_ComputeList.h:106
 replace	job_complete	0x801bce70	none	x0,x1	0	engine::Job::Complete	void(engine::JobDoneResult &)	libs/include/engine/engine_Job.h:305
@@ -615,9 +622,13 @@ virtual_default	ssb_flush_for_read	0x834bc090	none	x0,x1	0	agl::ShaderStorageBlo
 name	ssb_flush_for_read	0x834bc090	w0	x0	0	agl::ShaderStorageBlock::HasOwnFlushForRead	bool() const	libs/include/agl/agl_DrawContext.h:481
 replace	ssb_flush_for_read	0x834bc090	none	x0,x1	0	agl::ShaderStorageBlock::RecordFlushForRead	void(agl::DrawHolder &) const	libs/include/agl/agl_DrawContext.h:465
 replace	static_shadow_bias	0x806ae3a0	none	x0,x1	0	gsys::LocalShadowManager::DrawStaticBiasPerShape	void(const gsys::PassShapeDraw &)	libs/include/gsys/gsys_LocalShadow.h:635
+guest_call	std_cxa_atexit	0x80e4d090	w0	x0,x1,x2	0	engine::cxa_atexit	int(const void *, void *, const void *)	libs/include/engine/engine_Calls.h:190
+guest_call	std_cxa_guard_acquire	0x857ec268	w0	x0	0	engine::cxa_guard_acquire	int(unsigned long *)	libs/include/engine/engine_Calls.h:187
+guest_call	std_cxa_guard_release	0x857ec2f0	none	x0	0	engine::cxa_guard_release	void(unsigned long *)	libs/include/engine/engine_Calls.h:188
 guest_call	std_cxx_atomic_notify_all	0x85786920	none	x0	0	engine::AtomicNotifyAll	void(const void *)	libs/include/engine/engine_System.h:20
 guest_call	std_libcpp_atomic_monitor	0x85786980	x0	x0	0	engine::AtomicMonitor	unsigned long(const void *)	libs/include/engine/engine_System.h:18
 guest_call	std_libcpp_atomic_wait	0x857869d0	none	x0,x1	0	engine::AtomicWait	void(const void *, unsigned long)	libs/include/engine/engine_System.h:19
+guest_call	std_string_assign	0x812c5680	x0	x0,x1,x2	0	nn::gfx::detail::AssignString	nn::gfx::detail::GameString *(nn::gfx::detail::GameString *, const char *, unsigned long)	libs/include/nn/gfx/gfx_Shader.h:332
 virtual_default	storage_block_barrier	0x834bc040	none	x0,x1,x2	0	agl::ShaderStorageBlock::CallBarrier	void(agl::DrawHolder &, const agl::ShaderStorageBlock::BarrierOption &) const	libs/include/agl/agl_DrawContext.h:467
 name	storage_block_barrier	0x834bc040	w0	x0	0	agl::ShaderStorageBlock::HasOwnBarrier	bool() const	libs/include/agl/agl_DrawContext.h:480
 replace	storage_block_barrier	0x834bc040	none	x0,x1,x2	0	agl::ShaderStorageBlock::RecordBarrier	void(agl::DrawHolder &, const agl::ShaderStorageBlock::BarrierOption &) const	libs/include/agl/agl_DrawContext.h:464

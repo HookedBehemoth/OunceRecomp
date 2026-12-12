@@ -77,9 +77,9 @@ PATCH_AT(0x82105598, word(0xd63f0100), after, none, pools_ndve_textures_end) { n
 /* the shader archives' code (0x62): libs' (agl::ResBinaryShaderArchive::SetUp) declares its role, Host */
 /* the in-place shader binaries (nn::gfx pools of flags 0x64): libs' (nn::gfx::ResShaderContainer::Initialize) declares
    their role, Host */
-/* nn::gfx Shader::Initialize's own pool (0x812c4c94) and NDVE's programs' (0x64, ndve_programs_init_b 0x82105ec8) */
-PATCH_AT(0x812c4c9c, word(0xd63f0100), before, none, pools_gfx_shader) { nvn_pool_role_begin(NVN_POOL_ROLE_HOST, "gfx_shader_initialize"); }
-PATCH_AT(0x812c4c9c, word(0xd63f0100), after, none, pools_gfx_shader_end) { nvn_pool_role_end(); }
+/* nn::gfx Shader::Initialize's own pool of a compiled program's code: libs' (nn::gfx::InitializeShader) declares its
+   role, Host */
+/* NDVE's programs' pool (0x64, ndve_programs_init_b 0x82105ec8) */
 PATCH_AT(0x82105ed4, word(0xd63f0100), before, none, pools_ndve_programs) { nvn_pool_role_begin(NVN_POOL_ROLE_HOST, "ndve_programs_init_b"); }
 PATCH_AT(0x82105ed4, word(0xd63f0100), after, none, pools_ndve_programs_end) { nvn_pool_role_end(); }
 /* sead_device_queue_pools: the events' words (0x12, 0x80f692d4; written by the host) and the command memory (0x12,

@@ -612,6 +612,27 @@ public:
     bool ProgramSetShaders(void* pProgram, s32 count, const void* pShaders) override {
         return nvn::ProgramSetShaders(pProgram, count, pShaders) != 0;
     }
+    bool ProgramSetShadersExt(void* pProgram, s32 count, const void* pShaders) override {
+        return nvn::ProgramSetShadersExt(pProgram, count, pShaders) != 0;
+    }
+    void ProgramBuilderSetDefaults(void* pBuilder) override { nvn::ProgramBuilderSetDefaults(pBuilder); }
+    void ProgramBuilderSetDevice(void* pBuilder, void* pNvnDevice) override {
+        nvn::ProgramBuilderSetDevice(pBuilder, pNvnDevice);
+    }
+    void ProgramBuilderSetShaders(void* pBuilder, s32 count, const void* pShaders) override {
+        nvn::ProgramBuilderSetShaders(pBuilder, count, pShaders);
+    }
+    u8 ProgramInitializeFromBuilder(void* pProgram, const void* pBuilder) override {
+        return nvn::ProgramInitializeFromBuilder(pProgram, pBuilder);
+    }
+    void MemoryPoolBuilderSetDevice(void* pBuilder, void* pNvnDevice) override {
+        nvn::MemoryPoolBuilderSetDevice(pBuilder, pNvnDevice);
+    }
+    void MemoryPoolBuilderSetDefaults(void* pBuilder) override { nvn::MemoryPoolBuilderSetDefaults(pBuilder); }
+    void MemoryPoolBuilderSetFlags(void* pBuilder, u32 flags) override { nvn::MemoryPoolBuilderSetFlags(pBuilder, flags); }
+    void MemoryPoolBuilderSetStorage(void* pBuilder, void* pMemory, u64 size) override {
+        nvn::MemoryPoolBuilderSetStorage(pBuilder, pMemory, size);
+    }
 
     void QueueSubmitCommands(void* pQueue, s32 count, const u64* pHandles) override {
         nvn::QueueSubmitCommands(pQueue, count, pHandles);

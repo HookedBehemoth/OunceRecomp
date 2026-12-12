@@ -211,6 +211,15 @@ public:
     bool ProgramInit(void*, const void*) override { return true; }
     void ProgramFinalize(void*) override {}
     bool ProgramSetShaders(void*, s32, const void*) override { return true; }
+    bool ProgramSetShadersExt(void*, s32, const void*) override { return true; }
+    void ProgramBuilderSetDefaults(void*) override {}
+    void ProgramBuilderSetDevice(void*, void*) override {}
+    void ProgramBuilderSetShaders(void*, s32, const void*) override {}
+    u8 ProgramInitializeFromBuilder(void*, const void*) override { return 1; }
+    void MemoryPoolBuilderSetDevice(void*, void*) override {}
+    void MemoryPoolBuilderSetDefaults(void*) override {}
+    void MemoryPoolBuilderSetFlags(void*, u32) override {}
+    void MemoryPoolBuilderSetStorage(void*, void*, u64) override {}
 
     void QueueSubmitCommands(void*, s32, const u64*) override { ++queueSubmits; }
     void QueueFlush(void*) override {}

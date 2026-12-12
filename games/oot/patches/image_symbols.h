@@ -304,6 +304,12 @@ IMAGE_ALIAS(0x83e7a994, engine::pGfxReductionFilters);
 IMAGE_ALIAS(0x83e7a9a0, engine::pGfxBorderColors);
 /* nn::gfx's program members of a shader variation, in the order it takes them (gfx_shader_binary_pool_init: the first) */
 IMAGE_ALIAS(0x84cf0008, engine::pGfxVariationProgramOffsets);
+/* gfx_shader_initialize's compile from source (libs/src/gfx/gfx_Shader.cpp): its static mutex, the mutex's guard, the
+   mutex's destructor (the thunk of nn::os::FinalizeMutex it registers) and the executable's DSO handle */
+IMAGE_ALIAS(0x84cf0030, nn::gfx::detail::s_ShaderCompileMutex);
+IMAGE_ALIAS(0x84d68648, nn::gfx::detail::s_ShaderCompileMutexGuard);
+IMAGE_ALIAS(0x812c5670, nn::gfx::detail::s_ShaderCompileMutexFinalize);
+IMAGE_ALIAS(0x848801b8, engine::pDsoHandle);
 /* agl::ShaderProgram's vtable (GOT slot 0x84cb56d8 + 0x10): sharcb_programs_build's programs, shader_program_dtor */
 IMAGE_ALIAS(0x84c20090, engine::pShaderProgramVirtuals);
 /* the object whose +0x10, when set, has sharcb_programs_build set up the source archive (sharcb_source_archive_setup) */

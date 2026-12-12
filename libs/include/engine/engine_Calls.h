@@ -184,6 +184,13 @@ GUEST_CALL(heap_alloc_ptr) void* heap_alloc(u64 size, void* pHeap, s32 align);
 GUEST_CALL(heap_new_in_heap) void* heap_new(u64 size, void* pHeap, s32 align);
 GUEST_CALL(heap_malloc) void* heap_malloc(u64 size);   // the game's malloc
 GUEST_CALL(heap_free) void heap_free(void* pMemory);   // the game's free
+GUEST_CALL(heap_operator_delete_size) void heap_delete(void* pObject, u64 size);   // the game's sized operator delete
+// A guarded static's start and end (libc++abi's): the start is non-zero when the caller makes the static
+GUEST_CALL(std_cxa_guard_acquire) s32 cxa_guard_acquire(u64* pGuard);
+GUEST_CALL(std_cxa_guard_release) void cxa_guard_release(u64* pGuard);
+// A static's destructor registered for the exit (the game's __cxa_atexit): 0, or -1 when its table is full
+GUEST_CALL(std_cxa_atexit) s32 cxa_atexit(const void* pFunction, void* pObject, const void* pDsoHandle);
+__attribute__((weak)) extern const unsigned char pDsoHandle[];   // the executable's DSO handle, as its statics register
 
 struct Addresses {
 #define ENGINE_ADDRESS(name) void* name = nullptr;

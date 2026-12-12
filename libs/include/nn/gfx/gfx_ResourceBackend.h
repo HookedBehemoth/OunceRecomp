@@ -112,6 +112,18 @@ public:
     virtual bool ProgramInit(void* pProgram, const void* pDevice) = 0;
     virtual void ProgramFinalize(void* pProgram) = 0;
     virtual bool ProgramSetShaders(void* pProgram, s32 count, const void* pShaders) = 0;
+    /// nvnProgramSetShadersExt: 0x18-byte stage records (code address, control, a third word)
+    virtual bool ProgramSetShadersExt(void* pProgram, s32 count, const void* pShaders) = 0;
+    /// An NVN program builder's procs, one each, and the program made of it (its NVNboolean as NVN gives it)
+    virtual void ProgramBuilderSetDefaults(void* pBuilder) = 0;
+    virtual void ProgramBuilderSetDevice(void* pBuilder, void* pNvnDevice) = 0;
+    virtual void ProgramBuilderSetShaders(void* pBuilder, s32 count, const void* pShaders) = 0;
+    virtual u8 ProgramInitializeFromBuilder(void* pProgram, const void* pBuilder) = 0;
+    /// An NVN memory pool builder's procs, one each, for a caller whose order no fill above has
+    virtual void MemoryPoolBuilderSetDevice(void* pBuilder, void* pNvnDevice) = 0;
+    virtual void MemoryPoolBuilderSetDefaults(void* pBuilder) = 0;
+    virtual void MemoryPoolBuilderSetFlags(void* pBuilder, u32 flags) = 0;
+    virtual void MemoryPoolBuilderSetStorage(void* pBuilder, void* pMemory, u64 size) = 0;
 
     // The fixed-function states' native objects (gfx_StateInfo.cpp builds them)
     virtual void BlendStateSetDefaults(void*) {}

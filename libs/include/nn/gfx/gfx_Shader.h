@@ -5,6 +5,7 @@
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/util/util_BinaryFormat.h"
 
@@ -31,19 +32,19 @@ struct OnlineCompiledShader {
     StageData stages[6];             // +0x118
     s32 stageCount;                  // +0x178
     u8 reserved17c[4];
-    u64 scratchMemory;               // +0x180: the stages' largest scratch memory (their section's +0xe8)
-    const void* pComputeSection;     // +0x188: the output's section of kind 3
+    u64 scratchMemory;               // +0x180: the stages' largest scratch memory (their section's +0x40)
+    const void* pReflectionSection;  // +0x188: the output's section of kind 3, the reflection (FindInterfaceSlot)
 };
 static_assert(NN_OFFSETOF(OnlineCompiledShader, pMemory) == 0x100);
 static_assert(NN_OFFSETOF(OnlineCompiledShader, pOutput) == 0x110);
 static_assert(NN_OFFSETOF(OnlineCompiledShader, stages) == 0x118);
 static_assert(NN_OFFSETOF(OnlineCompiledShader, stageCount) == 0x178);
-static_assert(NN_OFFSETOF(OnlineCompiledShader, pComputeSection) == 0x188);
+static_assert(NN_OFFSETOF(OnlineCompiledShader, pReflectionSection) == 0x188);
 static_assert(sizeof(OnlineCompiledShader) == 0x190);
 
-/// gfx_shader_initialize: 0 made, 1 a code type it cannot make, 3 NVN or the compiler refused it (the game's, with its
-/// compiler; the host claims its pool)
-GUEST_CALL(gfx_shader_initialize) s32 InitializeShader(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram);
+/// gfx_shader_initialize: the program's NVN program (or, with a stage-6 code, its shader data) of its binary code, or
+/// of its source through GLSLC. 0 made, 1 a code type it cannot make (intermediate), 3 NVN or the compiler refused it
+GUEST_REPLACE(gfx_shader_initialize) s32 InitializeShader(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram);
 /// gfx_shader_finalize: the NVN program and what a compile kept, ended
 GUEST_REPLACE(gfx_shader_finalize) void FinalizeShader(Shader* pShader, const Device* pDevice);
 
@@ -78,18 +79,19 @@ private:
 
     friend struct ShaderLayoutAssert;
     friend s32 InitializeShader(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram);
+    friend struct ShaderBuilder;   // (gfx_shader_initialize's steps)
     friend void FinalizeShader(Shader* pShader, const Device* pDevice);
 };
 static_assert(sizeof(Shader) == 0xe0);
 
-/// A stage's code in a shader file
+/// A stage's code in a shader file (a source program's: +0x00 the source's length as a word, +0x08 the source)
 struct ResShaderCode {
     u64 codeAddress = 0;                // +0x00: the code's GPU address (gfx_shader_binary_pool_init sets it)
     const void* pControl = nullptr;     // +0x08: the control section
     const u8* pCode = nullptr;          // +0x10: the code in the file
     u32 codeSize = 0;                   // +0x18
     u32 reserved1c = 0;
-    const void* pDecomposed = nullptr;  // +0x20: the code's parts, which a separable program's initialize joins
+    const void* pDecomposed = nullptr;  // +0x20: the code's parts (ResShaderDecomposedCode), which initialize joins
     u32 scratchMemoryRecommended = 0;   // +0x28
     u32 scratchMemoryPerWarp = 0;       // +0x2c
     u64 unk30 = 0;                      // +0x30: a separable program's third word of the stage
@@ -98,14 +100,26 @@ static_assert(NN_OFFSETOF(ResShaderCode, codeSize) == 0x18);
 static_assert(NN_OFFSETOF(ResShaderCode, scratchMemoryRecommended) == 0x28);
 static_assert(NN_OFFSETOF(ResShaderCode, unk30) == 0x30);
 
+/// A stage code's control section in parts (ResShaderCode::pDecomposed): gfx_shader_initialize copies them together
+/// into the control section, each at its offset in the header part's words
+struct ResShaderDecomposedCode {
+    const u8* pHeader = nullptr;   // +0x00: copied first, its word +0x14 bytes
+    const void* pParts[5]{};       // +0x08..+0x28: each where the header's words say (ShaderPartPlaces)
+};
+static_assert(sizeof(ResShaderDecomposedCode) == 0x30);
+
 struct ResShaderProgram {
     static constexpr u8 Flag_Separation = 1u << 0;
     static constexpr u8 Flag_Decomposed = 1u << 1;   // the stages' code in parts (ResShaderCode::pDecomposed)
 
+    static constexpr u8 CodeType_Binary = 0;
+    static constexpr u8 CodeType_Intermediate = 1;
+    static constexpr u8 CodeType_Source = 2;
+
     u8 flags = 0;                       // +0x00
     u8 codeType = 0;                    // +0x01: 0 binary, 1 intermediate, 2 source
     u8 reserved02 = 0;
-    u8 stage6Kind = 0;                  // +0x03: the stage-6 code's NVN stage, through nn::gfx's table
+    u8 stage6Kind = 0;                  // +0x03: a compiled stage-6 code's kind for GLSLC, through nn::gfx's table
     u8 reserved04[4] = {};
     ResShaderCode* pCodes[9]{};         // +0x08: the stages' codes
     u8 reserved50[0x18] = {};
@@ -173,6 +187,157 @@ struct ShaderLayoutAssert {
     static_assert(NN_OFFSETOF(Shader, m_StageBits) == 0x04);
     static_assert(NN_OFFSETOF(Shader, m_pProgram) == 0x08);
 };
+
+namespace detail {
+
+// GLSLC, NVN's online shader compiler, as gfx_shader_initialize drives it for a program of source code. The game takes
+// its procs from the executable's imports, which the retail executable leaves null (its GOT words are 0 in the image)
+
+/// GLSLC's version (its getVersion's result)
+struct GlslcVersion {
+    u32 apiMajor;
+    u32 apiMinor;
+    u32 gpuCodeMajor;   // +0x08
+    u32 gpuCodeMinor;   // +0x0c
+    u32 reserved10[9];
+};
+static_assert(sizeof(GlslcVersion) == 0x34);
+
+/// GLSLC's options (its getDefaultOptions' result), as far as gfx_shader_initialize writes them
+struct GlslcOptions {
+    u64 unk00;                       // cleared after the defaults
+    u64 flags;                       // +0x08
+    u8 reserved10[0x18];
+    u64 unk28;                       // cleared
+    u32 unk30;                       // cleared
+    u8 reserved34[0x24];
+    u64 unk58;                       // cleared
+    u32 unk60;                       // cleared
+    u8 reserved64[0x3c];
+    s32 unkA0;                       // +0xa0: the device's integer 0x7d
+    u8 reservedA4[0xc];
+};
+static_assert(NN_OFFSETOF(GlslcOptions, unk28) == 0x28);
+static_assert(NN_OFFSETOF(GlslcOptions, unk58) == 0x58);
+static_assert(NN_OFFSETOF(GlslcOptions, unkA0) == 0xa0);
+static_assert(sizeof(GlslcOptions) == 0xb0);
+
+/// GLSLC's input: each stage's source and NVN stage
+struct GlslcInput {
+    const char* const* ppSources;    // +0x00
+    const u32* pStages;              // +0x08: NVN stages
+    u32 count;                       // +0x10
+    u8 reserved14[0x1c];
+    const u32* pStage6Kind;          // +0x30: a stage-6 code's kind, else null
+    u8 reserved38[8];
+    u64 unk40;                       // cleared
+    u8 reserved48[0x18];
+};
+static_assert(NN_OFFSETOF(GlslcInput, pStage6Kind) == 0x30);
+static_assert(sizeof(GlslcInput) == 0x60);
+
+/// A compile's status (only the bytes gfx_shader_initialize reads)
+struct GlslcCompilationStatus {
+    u8 reserved00[0xc];
+    u8 success;                      // +0x0c
+    u8 allocationError;              // +0x0d
+};
+
+/// A section of GLSLC's output, 0x98 bytes from the output's +0xa8: kind 0 a stage's GPU code, 3 the reflection
+struct GlslcSection {
+    static constexpr u32 Type_GpuCode = 0;
+    static constexpr u32 Type_Reflection = 3;
+
+    u32 size;
+    u32 dataOffset;                  // +0x04: the section's data, from the output's start
+    u32 type;                        // +0x08
+    u8 reserved0c[0x24];
+    u32 controlOffset;               // +0x30: a GPU code's control section, from the data
+    u32 codeOffset;                  // +0x34: its code, from the data
+    u32 codeSize;                    // +0x38
+    u32 reserved3c;
+    u32 scratchMemory;               // +0x40
+    u8 reserved44[0x54];
+};
+static_assert(NN_OFFSETOF(GlslcSection, controlOffset) == 0x30);
+static_assert(NN_OFFSETOF(GlslcSection, scratchMemory) == 0x40);
+static_assert(sizeof(GlslcSection) == 0x98);
+
+/// GLSLC's output (only the words gfx_shader_initialize reads): its size, its sections
+struct GlslcOutput {
+    u8 reserved00[0x5c];
+    u32 size;                        // +0x5c: of the whole output
+    u8 reserved60[4];
+    s32 sectionCount;                // +0x64
+    u8 reserved68[0x40];
+    GlslcSection sections[1];        // +0xa8
+};
+static_assert(NN_OFFSETOF(GlslcOutput, sectionCount) == 0x64);
+static_assert(NN_OFFSETOF(GlslcOutput, sections) == 0xa8);
+
+/// What a compile left: its status and output
+struct GlslcResults {
+    const GlslcCompilationStatus* pStatus;
+    const GlslcOutput* pOutput;
+};
+
+/// GLSLC's compile object (0x150 bytes)
+struct GlslcCompileObject {
+    static constexpr s32 InitStatus_Success = 1;
+
+    const GlslcResults* pLastResults;   // +0x000
+    u8 reserved08[0x10];
+    GlslcOptions options;               // +0x018
+    GlslcInput input;                   // +0x0c8
+    s32 initStatus;                     // +0x128
+    u8 reserved12c[0x24];
+};
+static_assert(NN_OFFSETOF(GlslcCompileObject, options) == 0x18);
+static_assert(NN_OFFSETOF(GlslcCompileObject, input) == 0xc8);
+static_assert(NN_OFFSETOF(GlslcCompileObject, initStatus) == 0x128);
+static_assert(sizeof(GlslcCompileObject) == 0x150);
+
+/// nn::gfx's table of GLSLC's procs (gfx_glslc_procs_get's guarded static)
+struct GlslcProcs {
+    engine::GuestCode unk00;            // (the table counts as loaded when it is set)
+    engine::GuestCode unk08;
+    engine::GuestCode initialize;       // +0x10: (compile object) -> success
+    engine::GuestCode finalize;         // +0x18: (compile object)
+    engine::GuestCode compile;          // +0x20: (compile object) -> success
+    engine::GuestCode getVersion;       // +0x28: () -> GlslcVersion
+    engine::GuestCode unk30;
+    engine::GuestCode getDefaultOptions;   // +0x38: () -> GlslcOptions
+};
+static_assert(sizeof(GlslcProcs) == 0x40);
+
+/// libc++'s std::string in the game's code: short, byte 0 is the length * 2 and the characters follow it; long, word 0
+/// is the capacity | 1, word 1 the length, word 2 the characters
+struct GameString {
+    u64 capacity;
+    u64 length;
+    char* pData;
+
+    bool IsLong() const { return (capacity & 1) != 0; }
+    const char* CStr() const { return IsLong() ? pData : reinterpret_cast<const char*>(this) + 1; }
+};
+static_assert(sizeof(GameString) == 0x18);
+
+GUEST_CALL(gfx_glslc_procs_get) GlslcProcs* GetGlslcProcs();
+/// The table's procs from the executable's imports: whether all are set
+GUEST_CALL(gfx_glslc_procs_load) bool LoadGlslcProcs(GlslcProcs* pProcs);
+GUEST_CODE() u8 CallGlslc(engine::GuestCode code, GlslcCompileObject* pObject);
+GUEST_CODE() void CallGlslcFinalize(engine::GuestCode code, GlslcCompileObject* pObject);
+GUEST_CODE() GlslcVersion CallGlslcGetVersion(engine::GuestCode code);
+GUEST_CODE() GlslcOptions CallGlslcGetDefaultOptions(engine::GuestCode code);
+GUEST_CALL(std_string_assign) GameString* AssignString(GameString* pString, const char* pText, u64 length);
+
+/// The compile's lock (a static nn::os::Mutex of gfx_shader_initialize's), its guard, and its destructor's code
+/// (nn::os::FinalizeMutex's), which the first lock registers with std_cxa_atexit
+__attribute__((weak)) extern os::MutexType s_ShaderCompileMutex;
+__attribute__((weak)) extern u64 s_ShaderCompileMutexGuard;
+__attribute__((weak)) extern const unsigned char s_ShaderCompileMutexFinalize[];
+
+}  // namespace detail
 
 /// A resource's slot in a shader's stage (f_812c4fa0), from its reflection: kind 0 an input, 1 an output, 2 a
 /// sampler, 3 a constant buffer, 4 a storage buffer, 5 to 8 images and others. -1: none
