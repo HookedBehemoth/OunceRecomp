@@ -840,6 +840,7 @@ bool os_stderr_shown(void) {
     DWORD mode;
     return t == FILE_TYPE_CHAR && GetConsoleMode(h, &mode);   /* (a console is; NUL is a character device too) */
 }
+int os_no_aslr(char **argv) { (void)argv; return 0; }
 char **os_args(int *argc, char **argv) {
     (void)argv;
     setlocale(LC_CTYPE, ".UTF8");   /* (the UCRT's narrow file names, fopen's, as UTF-8) */

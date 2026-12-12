@@ -235,6 +235,9 @@ bool os_stderr_shown(void);   /* stderr goes somewhere a person sees (a terminal
 /* the process's arguments as UTF-8 (main's argv, on Linux; Windows: its UTF-16 command line, and the C library's
    narrow file calls (fopen) set to take UTF-8 too): call first in main */
 char **os_args(int *argc, char **argv);
+/* the process without address randomization (Linux: personality ADDR_NO_RANDOMIZE, as setarch -R; the process executes
+   itself again with argv once, before any thread starts, and returns there with it set); 1 when it runs so (Windows: 0) */
+int os_no_aslr(char **argv);
 /* the user's own data folder for programs (Linux: $XDG_DATA_HOME, else ~/.local/share; Windows: %LOCALAPPDATA%),
    made if missing: its length, 0 when there is none */
 int os_data_home(char *out, size_t cap);

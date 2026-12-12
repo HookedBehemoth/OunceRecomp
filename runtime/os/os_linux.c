@@ -19,6 +19,7 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/mman.h>
+#include <sys/personality.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
@@ -685,6 +686,15 @@ void os_dir_close(os_dir *d) {
     free(d);
 }
 char **os_args(int *argc, char **argv) { (void)argc; return argv; }
+int os_no_aslr(char **argv) {
+    const int p = personality(0xffffffff);
+    if (p < 0) return 0;
+    if (p & ADDR_NO_RANDOMIZE) return 1;
+    if (personality((unsigned long)p | ADDR_NO_RANDOMIZE) < 0) return 0;
+    execv("/proc/self/exe", argv);
+    personality((unsigned long)p);   /* (not executed again: as it was) */
+    return 0;
+}
 int os_data_home(char *out, size_t cap) {
     const char *xdg = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
     if (!cap) return 0;

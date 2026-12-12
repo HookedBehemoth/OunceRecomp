@@ -22,6 +22,22 @@ uint64_t hos_sys_base, hos_sys_size, hos_vamm_base, hos_vamm_size;
 static os_cpu_mapping sys_map, heap_map, vamm_map;
 static uint64_t sys_used;
 
+/* mem.fixed: the guest's memory at the same addresses each run, so that what the game keeps of them (its pointers, a
+   heap's order) is the same, with the process's own (the executable, the libraries, the threads' memory) not
+   randomized (hos_main.c). Far below the executable and the libraries' mappings (0x5555... and 0x7fff... without
+   randomization); the address regions bump up from REGIONS_AT, freed ones not reused */
+enum { FIXED_SYS_AT = 0x010000000000ULL, FIXED_HEAP_AT = 0x020000000000ULL, FIXED_VAMM_AT = 0x030000000000ULL,
+       FIXED_REGIONS_AT = 0x040000000000ULL, FIXED_REGIONS_END = 0x050000000000ULL };
+static int fixed;
+static uint64_t fixed_next = FIXED_REGIONS_AT;   /* (under the lock) */
+static int reserve(os_cpu_mapping *m, uint64_t at, size_t size, size_t align) {
+    if (!fixed) return os_cpu_mapping_reserve(m, size, align);
+    const int r = os_cpu_mapping_reserve_at(m, at, size);
+    if (r < 0) hos_fatal(NULL, "mem: the fixed address %#llx (%#zx bytes) is taken (mem.fixed=0 lets the system choose)",
+                         (unsigned long long)at, size);
+    return r;
+}
+
 static os_cpu_mapping *regions;
 static uint8_t **region_bits;   /* (per region: a bit a page AllocateMemoryPages mapped, made at its first map) */
 static int nregions, capregions;
@@ -42,19 +58,20 @@ void hos_mem_init(uint64_t image_end) {
     /* Switch 2 application memory budget: 9809 MB (12 GB arrangement), unless overridden by memory_mb */
     hos_total_memory = (mb ? mb : 9809ULL) << 20;
 
-    if (os_cpu_mapping_reserve(&sys_map, (size_t)HOS_SYS_BYTES, 0x1000) < 0 ||
+    fixed = setting_bool(SET_FIXED_ADDRESSES);
+    if (reserve(&sys_map, FIXED_SYS_AT, (size_t)HOS_SYS_BYTES, 0x1000) < 0 ||
         os_cpu_mapping_commit(&sys_map, 0, sys_map.size) < 0)
         hos_fatal(NULL, "mem: cannot allocate system region (%llu MB)", (unsigned long long)(HOS_SYS_BYTES >> 20));
     hos_sys_base = (uint64_t)(uintptr_t)sys_map.data;
     hos_sys_size = (uint64_t)sys_map.size;
 
     const uint64_t heap_want = hos_total_memory > HOS_HEAP_MIN ? hos_total_memory : HOS_HEAP_MIN;
-    if (os_cpu_mapping_reserve(&heap_map, (size_t)heap_want, 0x200000) < 0)
+    if (reserve(&heap_map, FIXED_HEAP_AT, (size_t)heap_want, 0x200000) < 0)
         hos_fatal(NULL, "mem: cannot reserve heap (%llu MB)", (unsigned long long)(heap_want >> 20));
     hos_heap_base = (uint64_t)(uintptr_t)heap_map.data;
     hos_heap_cap = (uint64_t)heap_map.size;
 
-    if (os_cpu_mapping_reserve(&vamm_map, (size_t)HOS_VAMM_BYTES, 0x200000) < 0)
+    if (reserve(&vamm_map, FIXED_VAMM_AT, (size_t)HOS_VAMM_BYTES, 0x200000) < 0)
         hos_fatal(NULL, "mem: cannot reserve VAMM region (%llu MB)", (unsigned long long)(HOS_VAMM_BYTES >> 20));
     hos_vamm_base = (uint64_t)(uintptr_t)vamm_map.data;
     hos_vamm_size = (uint64_t)vamm_map.size;
@@ -242,7 +259,15 @@ uint64_t hos_region_alloc(uint64_t size, uint64_t align) {
     if (align < 0x1000) align = 0x1000;
     size = (size + 0xFFF) & ~0xFFFULL;
     os_cpu_mapping m;
-    if (os_cpu_mapping_reserve(&m, (size_t)size, (size_t)align) < 0 ||
+    uint64_t at = 0;
+    if (fixed) {
+        LOCK();
+        at = (fixed_next + align - 1) & ~(align - 1);
+        fixed_next = at + size;
+        UNLOCK();
+        if (fixed_next > FIXED_REGIONS_END) hos_fatal(NULL, "mem: the fixed address regions are used up (%#llx)", (unsigned long long)at);
+    }
+    if (reserve(&m, at, (size_t)size, (size_t)align) < 0 ||
         os_cpu_mapping_commit(&m, 0, m.size) < 0)
         hos_fatal(NULL, "address region allocation failed (%#llx bytes, align %#llx)",
                   (unsigned long long)size, (unsigned long long)align);

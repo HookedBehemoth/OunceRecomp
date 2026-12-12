@@ -62,6 +62,23 @@ int os_cpu_mapping_reserve(os_cpu_mapping *mapping, size_t size, size_t alignmen
     return OS_OK;
 }
 
+int os_cpu_mapping_reserve_at(os_cpu_mapping *mapping, uint64_t addr, size_t size) {
+    if (!mapping || !size || (addr & 4095) || size > SIZE_MAX - 4095) return OS_EINVAL;
+    const size_t rounded = (size + 4095) & ~(size_t)4095;
+    void *p = mmap((void *)(uintptr_t)addr, rounded, PROT_READ | PROT_WRITE,
+                   MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
+    if (p == MAP_FAILED) return errno == ENOMEM ? OS_ENOMEM : OS_EFAIL;
+    if (p != (void *)(uintptr_t)addr) {   /* (a kernel before 4.17 takes the flag as a hint) */
+        munmap(p, rounded);
+        return OS_EFAIL;
+    }
+    madvise(p, rounded, MADV_NOHUGEPAGE);
+    madvise(p, rounded, MADV_DONTDUMP);
+    mapping->data = mapping->allocation = p;
+    mapping->size = mapping->allocation_size = rounded;
+    return OS_OK;
+}
+
 int os_cpu_mapping_commit(os_cpu_mapping *mapping, size_t offset, size_t size) {
     if (!mapping || offset > mapping->size || size > mapping->size - offset) return OS_EINVAL;
     return OS_OK; /* MAP_NORESERVE mappings commit on first touch. */

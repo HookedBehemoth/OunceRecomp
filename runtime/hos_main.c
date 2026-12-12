@@ -22,6 +22,8 @@ const char *hos_version(void) { return OUNCE_VERSION; }
 #include "os.h"
 #include "os_guest.h"
 #include "hos_sdl.h"
+
+static int no_aslr;   /* (mem.fixed: the process runs without address randomization: main) */
 /* (linux) the separator of the paths the executable's folder is joined with */
 
 #define IMAGE_BASE hos_image_base   /* (the lift's: original guest base) */
@@ -334,6 +336,9 @@ static int game_main(int argc, char **argv) {
     hos_total_memory += game_memory_extra();   /* (game_hooks.h) */
     hos_log("boot: image %zu MB at %p (orig %#llx), %llu MB of memory for the game", n >> 20, (void *)hos_image_mem,
             (unsigned long long)IMAGE_BASE, (unsigned long long)(hos_total_memory >> 20));
+    if (setting_bool(SET_FIXED_ADDRESSES))
+        hos_log("boot: mem.fixed: the guest's memory at fixed addresses (heap %#llx), the process %s", (unsigned long long)hos_heap_base,
+                no_aslr ? "without address randomization" : "randomized (the system refused to turn it off)");
 #ifndef A64_MEM_ZERO
     memory_notice();
 #endif
@@ -380,7 +385,10 @@ int main(int argc, char **argv) {
     int hos_display_init(void);
     void hos_display_loop(void);
     argv = os_args(&argc, argv);
+    char **const args = (char **)calloc((size_t)argc + 1, sizeof *args);   /* (as given: settings_init takes some out) */
+    if (args) memcpy(args, argv, (size_t)argc * sizeof *args);
     game_argc = settings_init(argc, argv), game_argv = argv;   /* (the settings first: --options and --set taken out) */
+    no_aslr = args && setting_bool(SET_FIXED_ADDRESSES) && os_no_aslr(args);   /* (mem.fixed: before any thread starts) */
     /* --precompile: the builder's last step, the shader pack beside the executable into its shader caches
        (renderer/vk_precompile.cpp); no window, nothing of the game runs */
     if (game_argc == 2 && !strcmp(argv[1], "--precompile")) {

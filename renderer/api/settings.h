@@ -131,6 +131,7 @@ extern "C" {
     B(HOSTCALL_SLOW, "hostcall.slow", DEV, 0, "host calls that take long")                                                    \
     B(KEEP_FREED_PAGES, "mem.keep_freed", DEV, 0, "freed guest pages are kept, not released")                                 \
     B(ZERO_ALL_PAGES, "mem.zero_all", DEV, 0, "every page given to the guest zeroed")                                         \
+    B(FIXED_ADDRESSES, "mem.fixed", DEV, 1, "the same addresses each run: no address randomization (Linux: the process executes itself again once) and the guest's memory at fixed addresses") \
     S(PRESENT_TRACE, "present_trace", DEV, "", "a CSV file: each present's times")                                            \
     E(PACING, "pacing", DEV, 0, "on|off|settled", "frames held to the display's rate; off: presented as fast as they come; settled: held only while the scene is not settled (Link not in play, a load, texture, shader, file or resource work)") \
     I(STOP_AT, "stop_at", DEV, 0, 0, 1000000000, "a present: the game stops before the frame after it, logs it, and waits for the run to end it (the last present a test's verdict needs)") \

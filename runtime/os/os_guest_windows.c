@@ -28,6 +28,16 @@ int os_cpu_mapping_reserve(os_cpu_mapping *mapping, size_t size, size_t alignmen
     return OS_OK;
 }
 
+int os_cpu_mapping_reserve_at(os_cpu_mapping *mapping, uint64_t addr, size_t size) {
+    if (!mapping || !size || (addr & 0xffff)) return OS_EINVAL;
+    const size_t rounded = (size + 4095) & ~(size_t)4095;
+    void *p = VirtualAlloc((void *)(uintptr_t)addr, rounded, MEM_RESERVE | MEM_WRITE_WATCH, PAGE_READWRITE);
+    if (!p) return OS_EFAIL;
+    mapping->data = mapping->allocation = p;
+    mapping->size = mapping->allocation_size = rounded;
+    return OS_OK;
+}
+
 int os_cpu_mapping_commit(os_cpu_mapping *mapping, size_t offset, size_t size) {
     if (!mapping || offset > mapping->size || size > mapping->size - offset) return OS_EINVAL;
     if (!size) return OS_OK;

@@ -16,6 +16,8 @@ typedef struct os_cpu_mapping {
 } os_cpu_mapping;
 
 int os_cpu_mapping_reserve(os_cpu_mapping *mapping, size_t size, size_t alignment);
+/* the same at a fixed address (page-aligned): OS_EFAIL when anything is mapped in [addr, addr + size) */
+int os_cpu_mapping_reserve_at(os_cpu_mapping *mapping, uint64_t addr, size_t size);
 int os_cpu_mapping_commit(os_cpu_mapping *mapping, size_t offset, size_t size);
 void os_cpu_mapping_discard(void *p, size_t n);
 uint64_t os_cpu_mapping_resident(const os_cpu_mapping *mapping);
