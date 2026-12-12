@@ -800,11 +800,14 @@ address	label	how	symbol	file
 80c97390	-	citation	gsys::VolumeRenderer::OnParticleInit	libs/src/gsys/gsys_VfxVolumeRenderer.cpp
 80c973c0	-	citation	gsys::RadialBlurRenderer::OnParticleInit	libs/src/gsys/gsys_VfxMeshRenderer.cpp
 80cabe50	vegetation_shootbranch_params	replace	gsys::VegetationManager::UpdateShootBranchParams	libs/include/gsys/gsys_Foliage.h
-80cb14e0	vegetation_shoot_param_pack	citation	gsys::VegetationManager::PackShootParams	libs/include/gsys/gsys_Foliage.h
+80cae3f0	vegetation_tex_record_pack	replace	gsys::PackFoliageTexRecord	libs/include/gsys/gsys_FoliageParam.h
+80caf250	vegetation_flower_params	replace	gsys::VegetationManager::UpdateFlowerParams	libs/include/gsys/gsys_Foliage.h
+80cb14e0	vegetation_shoot_param_pack	replace	gsys::VegetationManager::PackShootParams	libs/include/gsys/gsys_Foliage.h
 80cb21f0	-	citation	gsys::FoliageTexTable::Find	libs/include/gsys/gsys_Foliage.h
 80cb2690	vegetation_impostor_info_pack	citation	gsys::PackImpostorInfo	libs/include/gsys/gsys_FoliageRes.h
 80cb2a40	cull_task_block_fill	replace	gsys::FoliageUnitRecord::Fill	libs/include/gsys/gsys_Foliage.h
 80cb3150	vegetation_leaf_slots_fill	citation	gsys::VegetationManager::FillLeafSlots	libs/include/gsys/gsys_Foliage.h
+80cb3c40	vegetation_tex_param_block_pack	replace	gsys::VegetationManager::UpdateTexSetParams	libs/include/gsys/gsys_Foliage.h
 80cb4350	vegetation_default8leaf_params	replace	gsys::VegetationManager::UpdateDefault8LeafParams	libs/include/gsys/gsys_Foliage.h
 80cb4c40	vegetation_default4leaf_params	replace	gsys::VegetationManager::UpdateDefault4LeafParams	libs/include/gsys/gsys_Foliage.h
 80cb56e0	vegetation_undergrowth_leaf_params	replace	gsys::VegetationManager::UpdateShootLeafParams	libs/include/gsys/gsys_Foliage.h

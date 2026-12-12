@@ -80,7 +80,7 @@ unread. "libs:" names the port. Marks: C read in the code; I inferred. `f_<addr>
 | ID | Game producer | Not read yet |
 |---|---|---|
 | `foliage-ctx` | `vegetation_ctx_update` 0x80587c80 (libs: `gsys::FoliageCullContext::UpdateCtxBlocks`) | – |
-| `foliage-blocks` | the manager's blocks `[[g_84e42540]+0x120]` +0x18 / +0xa8 / +0x130 / +0x1b8 / +0x250 / +0x2d8 / +0x3e8 (moss) / +0x4f8 (forest): `vegetation_shoot_param_register`, `f_80cabe50`, `f_80cae3f0`, `f_80caf250` (libs: `gsys_FoliageParam.cpp`) | – |
+| `foliage-blocks` | the manager's blocks `[[g_84e42540]+0x120]` +0x18 / +0xa8 / +0x130 / +0x1b8 / +0x250 / +0x2d8 / +0x3e8 (moss) / +0x4f8 (forest): `vegetation_shoot_param_register`, `f_80cabe50`, `f_80cae3f0`, `vegetation_flower_params` (libs: `gsys_FoliageParam.cpp`) | – |
 | `moss-user3` | the moss and forest stages' `gsys_user3` (0x1840) is the gather list `b+0x1b0`: `actor_records_read_a` 0x82c1d750 resets its counters, the GPU gather writes the rest (libs: `gsys_FoliageGather*.cpp`) | – |
 | `forest-params` | the forest's 0x5400 block: `vegetation_tex_param_block_pack` 0x80cb3c40 (libs: `gsys_FoliageParam.cpp`) | – |
 

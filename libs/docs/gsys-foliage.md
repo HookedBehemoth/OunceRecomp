@@ -24,9 +24,13 @@ kind, `FoliageDrawerKind`): the delegate's gate (`DrawShape`) and each kind's dr
 binds they share by a block's name.
 
 [gsys_FoliageParam.h](../include/gsys/gsys_FoliageParam.h): the parameter objects of the files and their packed records. [gsys_FoliageParam.cpp](../src/gsys/gsys_FoliageParam.cpp): the
-packers the load calls through `vegetation_shoot_param_pack`: the shoot branches', the shoot leaves' and the default four-
-and eight-leaf lists' (`UpdateShootBranchParams`, `UpdateShootLeafParams`, `UpdateDefault4LeafParams`,
-`UpdateDefault8LeafParams`); a leaf's two records are the game's `vegetation_shoot_param_register`.
+packing the load calls (`PackShootParams`, the game's `vegetation_shoot_param_pack`): the shoot branches', the shoot
+leaves', the default four- and eight-leaf lists', the flowers' and the texture sets' packers (`UpdateShootBranchParams`,
+`UpdateShootLeafParams`, `UpdateDefault4LeafParams`, `UpdateDefault8LeafParams`, `UpdateFlowerParams`,
+`UpdateTexSetParams`), then the cut plants' kinds (`FoliageUnitKind` a shoot leaf, `FoliageShootKind` a flower). A texture's
+record is `PackFoliageTexRecord`. A leaf's two records are the game's `vegetation_shoot_param_register`; the stones',
+moss's and turf's packers are the game's. The parameter classes' type
+objects are the game's statics (`TypeId`, image aliases).
 
 [gsys_FoliageTaskBlock.cpp](../src/gsys/gsys_FoliageTaskBlock.cpp): the scene's load (`FoliageScene::Load`: the eight
 placement files asked for, the records filled, the lie and impostor state lists made) and the blocks it makes: the unit records' task blocks
@@ -81,7 +85,7 @@ results (`FoliageMeshPlacement::Create`) and the gather lists' counters (`InitGa
 
 | Function | Job |
 |---|---|
-| `vegetation_shoot_param_pack` 0x80cb14e0, `vegetation_shoot_param_register` 0x80cb5d30, `vegetation_tex_record_pack` 0x80cae3f0, f_80caf250 (flower), `vegetation_tex_param_block_pack` (texture sets), f_80cb0340 (stone), f_80cb0c40 (turf), f_80cadc10 | the packing's order, one shoot leaf's records, the texture records, the packers of the other parameter lists (libs' flower and texture set packers, `UpdateShootLeafParams` and the rest of `gsys_FoliageParam.cpp` are not connected) |
+| `vegetation_shoot_param_register` 0x80cb5d30, `vegetation_stone_params` 0x80cb0340, `vegetation_turf_params` 0x80cb0c40, `vegetation_moss_params` 0x80cadc10 | one shoot leaf's records, the packers of the other parameter lists |
 | `vegetation_ctx_update`'s callers, `cull_frame_begin` 0x805879e0, `cull_pass_calls_a` 0x80290f20 | the frame's order |
 | `foliage_placement_file_load` 0x80388c00, `foliage_unit_placement_file_load` 0x80c63b80 | the placement files' loads |
 

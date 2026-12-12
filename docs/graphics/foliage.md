@@ -29,9 +29,9 @@ file (0x1477e0100; I: the `Model/Foliage` carrier), and if ResFoliageScene `IsEn
 
 ## STOPGAP(foliage-blocks): parameter blocks
 
-libs has the packers `VegetationManager::UpdateShootBranchParams`, `UpdateShootLeafParams`, `UpdateFlowerParams`,
-`UpdateTexSetParams`; the order of the calls is `vegetation_shoot_param_pack` 0x80cb14e0. Still engine code: the
-default-leaf, stone, turf and moss packers ([list](../../libs/docs/gsys-foliage.md#still-engine-code)). The blocks:
+libs packs them: `VegetationManager::PackShootParams` (`vegetation_shoot_param_pack`) runs the branch, shoot leaf,
+default leaf, flower and texture set packers. Still engine code: a leaf's two records, the stone, turf and moss packers
+([list](../../libs/docs/gsys-foliage.md#still-engine-code)). The blocks:
 ShootLeaf 0x80 bytes of id offsets + 0x120 × 0x40; the 0xa280 block 0x80 + 0x120 × 0x90; heads (0, 203, 264).
 
 - The ShootLeaf, ShootBranch and flower blocks are equal in Kokiri, Deku and HF; the 0xa280 block differs in 388 bytes,

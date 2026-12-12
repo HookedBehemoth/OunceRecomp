@@ -189,13 +189,13 @@ void FoliageGatherList::ReadCutItems(const VegetationManager& manager, sead::Ran
         item.unk1c = gpu.unk3c;
         if (gpu.kind == 1 || gpu.kind == 2) {
             const FoliageShootKind& kind = manager.pShootKinds[gpu.index < manager.shootKindCount ? gpu.index : 0u];
-            item.unk14 = kind.unk00;
-            item.unk18 = kind.scales[0] * gpu.unk2c;
-            item.unk1c = kind.scales[1] * gpu.unk3c;
-            item.kind = kind.unk04 != 0 ? 2 : 1;
+            item.unk14 = kind.texture;
+            item.unk18 = kind.width * gpu.unk2c;
+            item.unk1c = kind.height * gpu.unk3c;
+            item.kind = kind.shapeType != 0 ? 2 : 1;
         } else if (gpu.kind == 0) {
             item.unitKind = gpu.index;
-            item.unk14 = manager.pUnitKinds[gpu.index < manager.unitKindCount ? gpu.index : 0u].unk00;
+            item.unk14 = manager.pUnitKinds[gpu.index < manager.unitKindCount ? gpu.index : 0u].leafTexture;
         }
         if (chance < 1.0f && !(chance >= random.GetF32())) continue;
 

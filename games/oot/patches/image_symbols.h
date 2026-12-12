@@ -181,6 +181,10 @@ IMAGE_ALIAS(0x84e42270, gsys::s_pFoliageShootLeafType);   /* the foliage's ResSh
 IMAGE_ALIAS(0x84e41e08, gsys::s_pFoliageFlowerType);   /* the foliage's ResFlower type object (vegetation_res_lists_load) */
 IMAGE_ALIAS(0x84e421d0, gsys::s_pFoliageLeafShapeType);   /* the foliage's ResShootLeafShape type object (vegetation_res_lists_load) */
 IMAGE_ALIAS(0x84e42188, gsys::s_pFoliageBranchShapeType);   /* the foliage's ResShootBranchShape type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e42140, gsys::s_pFoliageShapeParamType);   /* the foliage's ShapeParamEx type object (its parent getter f_82c108c0; GOT slot 0x84ca3338) */
+IMAGE_ALIAS(0x84e41fd8, gsys::s_pFoliageModColorType);   /* the foliage's ResModColor type object (vegetation_shoot_param_register; GOT slot 0x84ca32e8) */
+IMAGE_ALIAS(0x84e41ed8, gsys::s_pFoliageTextureType);   /* the foliage's texture set texture type object (its parent getter f_82c0d1a0; GOT slot 0x84ca32a8) */
+IMAGE_ALIAS(0x84e41ca0, gsys::s_pFoliageTexArrayType);   /* the foliage's ResTexArray type object (its parent getter f_82c04f10; GOT slot 0x84ca31a0) */
 IMAGE_ALIAS(0x84e41e60, engine::pFoliageStageType);
 IMAGE_DATA(0x84ea2758, uint8_t[], hr_pNoBindingEntry);
 IMAGE_ALIAS(0x84df43d0, engine::pCubeQueryType);

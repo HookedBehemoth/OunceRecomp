@@ -178,17 +178,19 @@ struct FoliageTexTable {
 static_assert(NN_OFFSETOF(FoliageTexTable, handleCount) == 0x18);
 static_assert(sizeof(FoliageTexTable) == 0x40);
 
-// The vegetation manager's parameter blocks
+// What a cut plant is to the game: a shoot leaf's (one a shoot leaf parameter, vegetation_shoot_param_pack)
 struct FoliageUnitKind {
-    u32 unk00;
-    u32 unk04;
+    u32 leafTexture;               // its leaf texture's id in the shoot textures
+    f32 grassCutEffectEmitRate;    // GrassCutEffectEmitRate
 };
 static_assert(sizeof(FoliageUnitKind) == 0x8);
 
+// A flower's (one a flower parameter)
 struct FoliageShootKind {
-    u32 unk00;
-    u32 unk04;       // 0: the cut plant's kind is 1, else 2
-    f32 scales[2];   // of the cut plant's unk18 and unk1c
+    u32 texture;      // its texture's id in the flower textures
+    s32 shapeType;    // ShapeType; 0: the cut plant's kind is 1, else 2
+    f32 width;        // FlowerWidth, of the cut plant's unk18
+    f32 height;       // FlowerHeight, of the cut plant's unk1c
 };
 static_assert(sizeof(FoliageShootKind) == 0x10);
 
@@ -213,8 +215,9 @@ struct VegetationManager {
     // The parameter lists, resource lists and node trees read from their files, and the GPU blocks made and filled
     // (flags bit 0: the files' handles kept for a load of the same files after this one)
     GUEST_REPLACE(vegetation_res_lists_load) void LoadResLists(sead::Heap* pHeap, sead::Heap* pWorkHeap, u32 flags);
-    // The engine's packing of every parameter block from the lists (vegetation_shoot_param_pack)
-    GUEST_CALL(vegetation_shoot_param_pack) void PackShootParams(u32 flags);
+    // Every parameter block packed from the lists, then the cut plants' kinds (flags bit 0: the names of what misses
+    // a part read)
+    GUEST_REPLACE(vegetation_shoot_param_pack) void PackShootParams(u32 flags);
     // leafSlots and branchSlots filled from the shoot leaves and branches (f_80cb3150)
     GUEST_CALL(vegetation_leaf_slots_fill) void FillLeafSlots();
     // Pack the parameters of each kind into the GPU blocks (flags: bit 0 reads the names of what misses a part)
@@ -228,8 +231,14 @@ struct VegetationManager {
                                                                       FoliageShootLeafDrawRecord* pDraw,
                                                                       FoliageResHandle<FoliageResShootLeaf>* const* ppLeaf,
                                                                       FoliageResHandle<FoliageResShapeParamEx>* const* ppShape);
-    void UpdateFlowerParams();
-    void UpdateTexSetParams();
+    // The flowers' records and their textures' records (flowerParam), the texture sets' and their textures'
+    // (texSetParam); flags bit 0 as above
+    GUEST_REPLACE(vegetation_flower_params) void UpdateFlowerParams(u32 flags);
+    GUEST_REPLACE(vegetation_tex_param_block_pack) void UpdateTexSetParams(u32 flags);
+    // The stones' (stoneParam), the moss's (mossParam) and the turf's (turfParam) parameters: the engine's
+    GUEST_CALL(vegetation_stone_params) void UpdateStoneParams(u32 flags);
+    GUEST_CALL(vegetation_moss_params) void UpdateMossParams(u32 flags);
+    GUEST_CALL(vegetation_turf_params) void UpdateTurfParams(u32 flags);
 
     u8 unk000[4] = {};
     u32 drawnMeshes = 0;                         // +0x004: which impostors are drawn (VegetationDrawnMesh: their info read)
@@ -271,10 +280,10 @@ struct VegetationManager {
     FoliageResList<FoliageResTexSet> texSets;                    // +0xbb0: ResForestList/Default
     u32 unitKindCount = 0;                                        // +0xbe0: what the cut plants are to the game
     u32 unkbe4 = 0;
-    const FoliageUnitKind* pUnitKinds = nullptr;                  // +0xbe8
+    FoliageUnitKind* pUnitKinds = nullptr;                        // +0xbe8
     u32 shootKindCount = 0;                                       // +0xbf0
     u32 unkbf4 = 0;
-    const FoliageShootKind* pShootKinds = nullptr;                // +0xbf8
+    FoliageShootKind* pShootKinds = nullptr;                      // +0xbf8
     FoliageLeafSlots leafSlots;                                   // +0xc00: one a shoot leaf parameter (f_80cb3150)
     FoliageLeafSlots branchSlots;                                 // +0xc10: one a shoot branch parameter
 };
@@ -292,6 +301,7 @@ static_assert(NN_OFFSETOF(VegetationManager, default4Leaves) == 0xac0);
 static_assert(NN_OFFSETOF(VegetationManager, texSets) == 0xbb0);
 static_assert(NN_OFFSETOF(VegetationManager, pShootKinds) == 0xbf8);
 static_assert(NN_OFFSETOF(VegetationManager, branchSlots) == 0xc10);
+
 
 // The stride of a block member's elements in words, the member in the current copy, the flush of the current copy to
 // the GPU (when its pool is CPU cached)

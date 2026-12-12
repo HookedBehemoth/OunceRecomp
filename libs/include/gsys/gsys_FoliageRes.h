@@ -218,5 +218,9 @@ __attribute__((weak)) extern const void* s_pFoliageShootLeafType;
 __attribute__((weak)) extern const void* s_pFoliageFlowerType;
 __attribute__((weak)) extern const void* s_pFoliageLeafShapeType;         // ResShootLeafShape
 __attribute__((weak)) extern const void* s_pFoliageBranchShapeType;       // ResShootBranchShape
+__attribute__((weak)) extern const void* s_pFoliageShapeParamType;        // a shape's ShapeParamEx
+__attribute__((weak)) extern const void* s_pFoliageModColorType;          // ResModColor
+__attribute__((weak)) extern const void* s_pFoliageTextureType;           // a texture set's texture
+__attribute__((weak)) extern const void* s_pFoliageTexArrayType;          // ResTexArray
 
 }  // namespace gsys

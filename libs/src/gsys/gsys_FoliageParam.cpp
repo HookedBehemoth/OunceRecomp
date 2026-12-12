@@ -1,6 +1,6 @@
 // The packing of the foliage parameter resources into the GPU blocks (vegetation_shootbranch_params,
-// vegetation_undergrowth_leaf_params, vegetation_default4leaf_params, vegetation_default8leaf_params; the flower and
-// texture set packers f_80caf250, vegetation_tex_param_block_pack are not connected)
+// vegetation_undergrowth_leaf_params, vegetation_default4leaf_params, vegetation_default8leaf_params,
+// vegetation_flower_params, vegetation_tex_param_block_pack)
 #include "gsys/gsys_FoliageParam.h"
 
 #include <cstring>
@@ -16,15 +16,15 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId FoliageResModColor::TypeId{};
-const agl::utl::ParameterTypeId FoliageResShapeParamEx::TypeId{};
+const agl::utl::ParameterTypeId FoliageResModColor::TypeId{&s_pFoliageModColorType, engine::pParamTypeVtable};
+const agl::utl::ParameterTypeId FoliageResShapeParamEx::TypeId{&s_pFoliageShapeParamType, engine::pParamTypeVtable};
 const agl::utl::ParameterTypeId FoliageResShootBranch::TypeId{&s_pFoliageShootBranchType, engine::pParamTypeVtable};
 const agl::utl::ParameterTypeId FoliageResShootLeaf::TypeId{&s_pFoliageShootLeafType, engine::pParamTypeVtable};
 const agl::utl::ParameterTypeId FoliageResDefaultLeaf::TypeId{&s_pFoliageDefaultLeafType, engine::pParamTypeVtable};
 const agl::utl::ParameterTypeId FoliageResFlower::TypeId{&s_pFoliageFlowerType, engine::pParamTypeVtable};
-const agl::utl::ParameterTypeId FoliageResTexture::TypeId{};
-const agl::utl::ParameterTypeId FoliageResTexSet::TypeId{};
-const agl::utl::ParameterTypeId FoliageResTexArray::TypeId{};
+const agl::utl::ParameterTypeId FoliageResTexture::TypeId{&s_pFoliageTextureType, engine::pParamTypeVtable};
+const agl::utl::ParameterTypeId FoliageResTexSet::TypeId{&s_pFoliageTexSetType, engine::pParamTypeVtable};
+const agl::utl::ParameterTypeId FoliageResTexArray::TypeId{&s_pFoliageTexArrayType, engine::pParamTypeVtable};
 
 namespace {
 
@@ -69,6 +69,24 @@ private:
     FoliageResHandle<T>* m_pHandle;
 };
 
+// The resource's name read into a local string (the game reads it for a parameter that misses a part, and drops it)
+template <typename T>
+void ReadResourceName(FoliageResHandle<T>* pHandle) {
+    ResourceNameBuffer name;
+    GetResourceName(*AsParamResource(pHandle), name);
+}
+
+// The id of the texture a parameter names, 0 for none: the parameter's handle referenced around the lookup, its name
+// read for a texture not found when names are read (the game also formats a message naming the texture into a local
+// string, which it drops)
+template <typename T>
+u32 FindTextureId(const FoliageTexTable& table, FoliageResHandle<T>* pHandle, const char* pName, bool readsNames) {
+    const ResourceRef<T> ref(pHandle);
+    const FoliageParamIdSlot* pSlot = table.Find(pName);
+    if (pSlot == nullptr && readsNames) ReadResourceName(pHandle);
+    return pSlot != nullptr ? pSlot->value : 0u;
+}
+
 template <typename T>
 FoliageResHandle<T>* GetHandle(const FoliageParamList<T>& list, s32 index) {
     return index >= 0 && index < list.handleCount ? list.ppHandles[index] : nullptr;
@@ -87,7 +105,8 @@ T* GetMemberArray(const agl::UniformBlock& block, s32 member) {
     return reinterpret_cast<T*>(GetMemberData(block, member));
 }
 
-void WriteBehaviour(const agl::ShaderStorageBlock& block, u32 index, u32 value) {
+// A word of member 0's element index (at the member's stride)
+void WriteElementWord(const agl::UniformBlock& block, u32 index, u32 value) {
     GetMemberArray<u32>(block, 0)[index * GetMemberStride(block, 0)] = value;
 }
 
@@ -108,7 +127,7 @@ f32 PackTransRate(f32 value) {
 }
 
 FoliagePoint PackPoint(const FoliagePoint& point) {
-    return {point.x * 2.0f - 1.0f, point.y};
+    return {nn::util::math::fma(point.x, 2.0f, -1.0f), point.y};
 }
 
 template <typename Record>
@@ -127,38 +146,52 @@ void PackTexRecords(const FoliageTexTable& table, FoliageTexRecord* pOut) {
     for (u32 i = 0; i < nn::util::Min(table.handleCount, ParamCountMax); i++) PackFoliageTexRecord(table, &pOut[i], i);
 }
 
-void PackTexSet(const FoliageTexTable& table, const FoliageTexSetList& list, FoliageTexSetRecord* pOut) {
+// A weight from 0 to 255 as a byte, clamped as the game does (a NaN passes the clamp and converts to 0)
+u32 PackWeight(f32 weight) {
+    const f32 high = weight > 255.0f ? 255.0f : weight;
+    const f32 clamped = weight < 0.0f ? 0.0f : high;
+    return clamped == clamped ? static_cast<u32>(clamped) : 0u;
+}
+
+// A texture set of at least one texture: its first four textures' ids, weights (the largest 255) and colours
+void PackTexSet(const FoliageTexTable& table, FoliageResHandle<FoliageResTexSet>* pHandle, const FoliageTexSetList& list,
+                bool readsNames, FoliageTexSetRecord* pOut) {
     using Texture = FoliageResTexture;
-    const s32 count = nn::util::Min(list.GetCount(), TexSetTextureMax);
-    pOut->count = static_cast<u32>(count);
+    const u32 total = static_cast<u32>(list.GetCount());
+    const u32 count = total > static_cast<u32>(TexSetTextureMax) ? static_cast<u32>(TexSetTextureMax) : total;
+    pOut->count = count;
 
-    pOut->textures = 0;
-    f32 weightMax = 0.0f;
-    f32 weightSum = 0.0f;
-    for (s32 i = 0; i < count; i++) {
-        const Texture& texture = list.At(i);
-        const s32 id = nn::util::Clamp(table.FindId(Get(texture, &Texture::tex, &Texture::ownTex)), 0, 0xff);
-        pOut->textures |= static_cast<u32>(id) << (i * 8);
-        const f32 weight = Get(texture, &Texture::weight, &Texture::ownWeight);
-        weightSum += weight;
-        weightMax = nn::util::Max(weightMax, weight);
+    u32 textures = 0;
+    for (u32 i = 0; i < count; i++) {
+        const char* pName = Get(list.At(static_cast<s32>(i)), &Texture::tex, &Texture::ownTex);
+        const s32 id = static_cast<s32>(FindTextureId(table, pHandle, pName, readsNames));
+        textures |= static_cast<u32>(nn::util::Clamp(id, 0, 0xff)) << ((i & 3) * 8);
     }
+    pOut->textures = textures;
 
+    f32 weightSum = 0.0f;
+    f32 weightMax = 0.0f;
+    for (u32 i = 0; i < count; i++) {
+        const f32 weight = Get(list.At(static_cast<s32>(i)), &Texture::weight, &Texture::ownWeight);
+        weightSum = weight + weightSum;
+        weightMax = weightMax > weight ? weightMax : weight;
+    }
     if (weightSum <= 0.0f) {
         pOut->weights = 0xffffffffu;
         pOut->weightSum = static_cast<f32>(count) * 255.0f;
     } else {
-        pOut->weights = 0;
         pOut->weightSum = weightSum * 255.0f / weightMax;
-        const f32 weightScale = 1.0f / weightMax * 255.0f;
-        for (s32 i = 0; i < count; i++) {
-            const f32 weight = Get(list.At(i), &Texture::weight, &Texture::ownWeight) * weightScale;
-            pOut->weights |= static_cast<u32>(nn::util::Clamp(weight, 0.0f, 255.0f)) << (i * 8);
+        const f32 weightInverse = 1.0f / weightMax;
+        u32 weights = 0;
+        for (u32 i = 0; i < count; i++) {
+            const f32 weight = Get(list.At(static_cast<s32>(i)), &Texture::weight, &Texture::ownWeight);
+            weights |= PackWeight(weight * (255.0f * weightInverse)) << ((i & 3) * 8);
         }
+        pOut->weights = weights;
     }
 
-    for (s32 i = 0; i < count; i++) {
-        const nn::util::Float4& color = Get(list.At(i), &Texture::colorScale, &Texture::ownColorScale);
+    for (u32 i = 0; i < count; i++) {
+        const nn::util::Float4& color = Get(list.At(static_cast<s32>(i)), &Texture::colorScale, &Texture::ownColorScale);
         pOut->colors[i] = {color.w * color.x, color.w * color.y, color.w * color.z, 0.0f};
     }
 }
@@ -222,6 +255,22 @@ void UpdateDefaultLeaves(VegetationManager& manager, u32 flags, u32 first, const
 
 }  // namespace
 
+void PackFoliageTexRecord(const FoliageTexTable& table, FoliageTexRecord* pOut, u32 index) {
+    using Tex = FoliageResTexArray;
+    const ResourceRef<Tex> ref(table.ppHandles[index < table.handleCount ? index : 0u]);
+    if (ref.Get() == nullptr) {
+        pOut->unk00 = {1.0f, 1.0f, 1.0f};
+        std::memset(&pOut->unk0c, 0, sizeof(FoliageTexRecord) - NN_OFFSETOF(FoliageTexRecord, unk0c));
+        return;
+    }
+    const Tex& tex = *ref.Get();
+    pOut->unk00 = Get(tex, &Tex::unk88, &Tex::ownUnk88);
+    pOut->unk0c = 0.0f;
+    for (s32 k = 0; k < 4; k++) pOut->unk10[k] = PackPoint(Get(tex, &Tex::unk60, &Tex::ownUnk60).At(k));
+    for (s32 k = 0; k < 3; k++) pOut->unk30[k] = PackPoint(Get(tex, &Tex::unk38, &Tex::ownUnk38).At(k));
+    std::memset(pOut->unk48, 0, sizeof(pOut->unk48));
+}
+
 const void* FoliageParamArray::GetElement(s32 index) const {
     if (pParent != nullptr) {
         const s32 parentCount = pParent->GetCount();
@@ -257,10 +306,6 @@ void VegetationManager::UpdateShootBranchParams(u32 flags) {
     using Leaf = FoliageResShootLeaf;
     // Flag 0: the name of a branch that misses its node tree, leaf or texture is read (and not used)
     const bool readsNames = (flags & 1) != 0;
-    const auto readName = [](FoliageResHandle<Branch>* pHandle) {
-        ResourceNameBuffer name;
-        GetResourceName(*AsParamResource(pHandle), name);
-    };
     for (u32 i = 0; i < nn::util::Min(shootBranches.ids.used, ParamCountMax); i++) {
         FoliageResHandle<Branch>* const pHandle = GetHandle(shootBranches, static_cast<s32>(i));
         const ResourceRef<Branch> ref(pHandle);
@@ -269,10 +314,10 @@ void VegetationManager::UpdateShootBranchParams(u32 flags) {
         const ResourceRef<FoliageResShapeParamEx> shape(FindShapeParam(branchShapeParams, shootBranches, i));
 
         const char* pNodeTree = Get(branch, &Branch::resNodeTree, &Branch::ownResNodeTree);
-        if (pNodeTree[0] == '\0' && readsNames) readName(pHandle);
+        if (pNodeTree[0] == '\0' && readsNames) ReadResourceName(pHandle);
         const s32 nodeTree = branchNodeTrees.ids.LookupByPath(pNodeTree);
         const FoliageNameArray& leafNames = Get(branch, &Branch::shootLeafList, &Branch::ownShootLeafList);
-        if (leafNames.GetCount() < 1 && readsNames) readName(pHandle);
+        if (leafNames.GetCount() < 1 && readsNames) ReadResourceName(pHandle);
         const s32 leafId =
             leafNames.GetCount() >= 1 ? nn::util::Max(shootLeaves.ids.LookupByPath(leafNames.At(0)), 0) : 0;
         const ResourceRef<Leaf> leaf(GetHandle(shootLeaves, leafId));
@@ -280,14 +325,8 @@ void VegetationManager::UpdateShootBranchParams(u32 flags) {
         FoliageShootBranchRecord& record = GetMemberArray<FoliageShootBranchRecord>(shootBranchParam, 0)[i];
         record.nodeTree = static_cast<u16>(nn::util::Max(nodeTree, 0));
         record.shootLeaf = static_cast<u16>(leafId);
-        const FoliageParamIdSlot* pBoneTexture;
-        {
-            const ResourceRef<Branch> texRef(pHandle);
-            pBoneTexture = shootTextures.Find(Get(branch, &Branch::boneTexName, &Branch::ownBoneTexName));
-            // (the game also formats a message naming the missing texture into a local string, which it drops)
-            if (pBoneTexture == nullptr && readsNames) readName(pHandle);
-        }
-        record.boneTexture = static_cast<u8>(pBoneTexture != nullptr ? pBoneTexture->value : 0);
+        record.boneTexture = static_cast<u8>(FindTextureId(
+            shootTextures, pHandle, Get(branch, &Branch::boneTexName, &Branch::ownBoneTexName), readsNames));
 
         const auto flag = [&](u8 Branch::*pValue, u8 Branch::*pOwn, u32 bit) {
             return static_cast<u8>(Get(branch, pValue, pOwn) << bit);
@@ -320,7 +359,7 @@ void VegetationManager::UpdateShootBranchParams(u32 flags) {
 
         const u32 behaviour = Get(branch, &Branch::enableGrassCut, &Branch::ownEnableGrassCut) |
                               Get(branch, &Branch::disableDepthShadow, &Branch::ownDisableDepthShadow) << 1;
-        WriteBehaviour(behaviourLowTree, i, behaviour);
+        WriteElementWord(behaviourLowTree, i, behaviour);
     }
     FlushCurrentCopy(behaviourLowTree);
 }
@@ -350,7 +389,7 @@ void VegetationManager::UpdateShootLeafParams(u32 flags) {
 
         const u32 grassCut = Get(leaf, &Leaf::enableGrassCut, &Leaf::ownEnableGrassCut);
         const u32 noDepthShadow = Get(leaf, &Leaf::disableDepthShadow, &Leaf::ownDisableDepthShadow);
-        WriteBehaviour(behaviourOrnament, i, grassCut | noDepthShadow << 1);
+        WriteElementWord(behaviourOrnament, i, grassCut | noDepthShadow << 1);
     }
     // (the records are packed in the draw record's local, as the game does)
     auto* pTexRecord = reinterpret_cast<FoliageTexRecord*>(&drawRecord);
@@ -370,41 +409,60 @@ void VegetationManager::UpdateDefault8LeafParams(u32 flags) {
     UpdateDefaultLeaves(*this, flags, shootLeafEnd, default8Leaves, 8);
 }
 
-void VegetationManager::UpdateFlowerParams() {
+void VegetationManager::UpdateFlowerParams(u32 flags) {
     using Flower = FoliageResFlower;
     using Tex = FoliageResTexArray;
+    const bool readsNames = (flags & 1) != 0;
     for (u32 i = 0; i < nn::util::Min(flowers.ids.used, ParamCountMax); i++) {
-        const ResourceRef<Flower> ref(GetHandle(flowers, static_cast<s32>(i)));
+        FoliageResHandle<Flower>* const pHandle = GetHandle(flowers, static_cast<s32>(i));
+        const ResourceRef<Flower> ref(pHandle);
         if (ref.Get() == nullptr) continue;
         const Flower& flower = *ref.Get();
-        FoliageFlowerRecord& record = GetMemberArray<FoliageFlowerRecord>(flowerParam, 0)[i];
-        record.texture =
-            static_cast<u32>(flowerTextures.FindId(Get(flower, &Flower::flowerTexName, &Flower::ownFlowerTexName)));
-        record.width = Get(flower, &Flower::flowerWidth, &Flower::ownFlowerWidth);
-        record.height = Get(flower, &Flower::flowerHeight, &Flower::ownFlowerHeight);
-        record.shapeType = Get(flower, &Flower::shapeType, &Flower::ownShapeType);
-        record.rootOffsetY = Get(flower, &Flower::rootOfsY, &Flower::ownRootOfsY);
-        record.rootOffsetX = Get(flower, &Flower::rootOfsX, &Flower::ownRootOfsX);
-        record.isWheatField = Get(flower, &Flower::isWheatField, &Flower::ownIsWheatField);
+        const u32 texture = FindTextureId(flowerTextures, pHandle,
+                                          Get(flower, &Flower::flowerTexName, &Flower::ownFlowerTexName), readsNames);
+        const f32 width = Get(flower, &Flower::flowerWidth, &Flower::ownFlowerWidth);
+        const f32 height = Get(flower, &Flower::flowerHeight, &Flower::ownFlowerHeight);
+        const s32 shapeType = Get(flower, &Flower::shapeType, &Flower::ownShapeType);
+        const f32 rootOffsetY = Get(flower, &Flower::rootOfsY, &Flower::ownRootOfsY);
+        const f32 rootOffsetX = Get(flower, &Flower::rootOfsX, &Flower::ownRootOfsX);
+        const u8 isWheatField = Get(flower, &Flower::isWheatField, &Flower::ownIsWheatField);
 
-        const ResourceRef<Tex> tex(
-            flowerTextures.ppHandles[record.texture < flowerTextures.handleCount ? record.texture : 0u]);
-        const FoliagePointArray& points = Get(*tex.Get(), &Tex::unk60, &Tex::ownUnk60);
-        for (s32 k = 0; k < 4; k++) record.points[k] = PackPoint(points.At(k));
+        // (the texture by its id, the first past the table; the game reads its points without a test for none)
+        FoliagePoint points[4];
+        {
+            const ResourceRef<Tex> tex(
+                flowerTextures.ppHandles[texture < flowerTextures.handleCount ? texture : 0u]);
+            const Tex& texArray = *tex.Get();
+            for (s32 k = 0; k < 4; k++) points[k] = PackPoint(Get(texArray, &Tex::unk60, &Tex::ownUnk60).At(k));
+        }
+
+        FoliageFlowerRecord& record = GetMemberArray<FoliageFlowerRecord>(flowerParam, 0)[i];
+        record.texture = texture;
+        record.width = width;
+        record.height = height;
+        record.shapeType = shapeType;
+        record.rootOffsetY = rootOffsetY;
+        record.rootOffsetX = rootOffsetX;
+        record.isWheatField = isWheatField;
+        for (s32 k = 0; k < 4; k++) record.points[k] = points[k];
     }
     PackTexRecords(flowerTextures, GetMemberArray<FoliageTexRecord>(flowerParam, 1));
     FlushCurrentCopy(flowerParam);
 }
 
-void VegetationManager::UpdateTexSetParams() {
+void VegetationManager::UpdateTexSetParams(u32 flags) {
     using TexSet = FoliageResTexSet;
+    const bool readsNames = (flags & 1) != 0;
+    // (the game's local, not set up: what a set does not write stays the set before's; zero before the first, as
+    // the other packers' locals)
     FoliageTexSetRecord record{};
     for (u32 i = 0; i < TexSetCount; i++) {
-        const ResourceRef<TexSet> ref(i < static_cast<u32>(texSets.itemCount) ? texSets.ppItems[i] : nullptr);
+        FoliageResHandle<TexSet>* const pHandle = i < static_cast<u32>(texSets.itemCount) ? texSets.ppItems[i] : nullptr;
+        const ResourceRef<TexSet> ref(pHandle);
         const FoliageTexSetList* pList =
             ref.Get() != nullptr ? &Get(*ref.Get(), &TexSet::texList, &TexSet::ownTexList) : nullptr;
         if (pList != nullptr && pList->GetCount() != 0) {
-            PackTexSet(setTextures, *pList, &record);
+            PackTexSet(setTextures, pHandle, *pList, readsNames, &record);
         } else {
             record.count = 1;
             record.textures = 0;
@@ -415,6 +473,70 @@ void VegetationManager::UpdateTexSetParams() {
     }
     PackTexRecords(setTextures, GetMemberArray<FoliageTexRecord>(texSetParam, 1));
     FlushCurrentCopy(texSetParam);
+}
+
+void VegetationManager::PackShootParams(u32 flags) {
+    using Leaf = FoliageResShootLeaf;
+    using Flower = FoliageResFlower;
+    UpdateShootBranchParams(flags);
+    UpdateShootLeafParams(flags);
+    UpdateDefault4LeafParams(flags);
+    UpdateDefault8LeafParams(flags);
+    // The leaf slots' ranges, the first three elements of both leaf blocks' member 0: the first slot, the count of
+    // the leaf parameters, the slot after the default four-leaf ones
+    WriteElementWord(shootLeafParam, 0, shootLeafFirst);
+    WriteElementWord(shootLeafDrawParam, 0, shootLeafFirst);
+    WriteElementWord(shootLeafParam, 1, shootLeafCount);
+    WriteElementWord(shootLeafDrawParam, 1, shootLeafCount);
+    WriteElementWord(shootLeafParam, 2, shootLeafEnd);
+    WriteElementWord(shootLeafDrawParam, 2, shootLeafEnd);
+    FlushCurrentCopy(shootLeafParam);
+    FlushCurrentCopy(shootLeafDrawParam);
+    FlushCurrentCopy(shootTexParam);
+    UpdateFlowerParams(flags);
+    UpdateStoneParams(flags);
+    UpdateMossParams(flags);
+    UpdateTurfParams(flags);
+    UpdateTexSetParams(flags);
+
+    // The cut plants' kinds: a shoot leaf's and a flower's textures and values (the names of those whose texture is
+    // missing read whatever the flags)
+    if (static_cast<s32>(unitKindCount) > 0) {
+        for (u32 i = 0; i < unitKindCount; i++) {
+            FoliageResHandle<Leaf>* const pHandle = GetHandle(shootLeaves, static_cast<s32>(i));
+            const ResourceRef<Leaf> ref(pHandle);
+            FoliageUnitKind& kind = pUnitKinds[i < unitKindCount ? i : 0u];
+            if (ref.Get() == nullptr) {
+                kind.leafTexture = 0;
+                kind.grassCutEffectEmitRate = 0.0f;
+                continue;
+            }
+            const Leaf& leaf = *ref.Get();
+            kind.leafTexture =
+                FindTextureId(shootTextures, pHandle, Get(leaf, &Leaf::leafTexName, &Leaf::ownLeafTexName), true);
+            kind.grassCutEffectEmitRate = Get(leaf, &Leaf::grassCutEffectEmitRate, &Leaf::ownGrassCutEffectEmitRate);
+        }
+    }
+    if (static_cast<s32>(shootKindCount) > 0) {
+        for (u32 i = 0; i < shootKindCount; i++) {
+            FoliageResHandle<Flower>* const pHandle = GetHandle(flowers, static_cast<s32>(i));
+            const ResourceRef<Flower> ref(pHandle);
+            FoliageShootKind& kind = pShootKinds[i < shootKindCount ? i : 0u];
+            if (ref.Get() == nullptr) {
+                kind.texture = 0;
+                kind.shapeType = 0;
+                kind.width = 1.0f;
+                kind.height = 1.0f;
+                continue;
+            }
+            const Flower& flower = *ref.Get();
+            kind.texture = FindTextureId(flowerTextures, pHandle,
+                                         Get(flower, &Flower::flowerTexName, &Flower::ownFlowerTexName), true);
+            kind.shapeType = Get(flower, &Flower::shapeType, &Flower::ownShapeType);
+            kind.width = Get(flower, &Flower::flowerWidth, &Flower::ownFlowerWidth);
+            kind.height = Get(flower, &Flower::flowerHeight, &Flower::ownFlowerHeight);
+        }
+    }
 }
 
 }  // namespace gsys
