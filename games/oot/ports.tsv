@@ -1213,9 +1213,9 @@ address	label	how	symbol	file
 81464bc0	-	citation	nn::vfx::RotateYToAxis	libs/include/nn/vfx/vfx_EmitterShape.h
 81464ec0	-	citation	nn::vfx::IsInsideLatitude	libs/src/vfx/vfx_EmitterShapeDivided.cpp
 81464fd0	-	citation	nn::vfx::GetCurveFunctions	libs/src/vfx/vfx_Curve.cpp
-814d30f0	-	citation	nn::vfx::Mix	libs/src/vfx/vfx_Curve.cpp
-814d3180	-	citation	nn::vfx::Mix	libs/src/vfx/vfx_Curve.cpp
-814d32a0	-	citation	nn::vfx::Mix	libs/src/vfx/vfx_Curve.cpp
+814d30f0	-	citation	nn::vfx::Mix	libs/src/vfx/vfx_CurveTable.h
+814d3180	-	citation	nn::vfx::Mix	libs/src/vfx/vfx_CurveTable.h
+814d32a0	-	citation	nn::vfx::Mix	libs/src/vfx/vfx_CurveTable.h
 814e5ba0	-	citation	nn::vfx::EngineHeap::IsFreeNeeded	libs/include/nn/vfx/vfx_EngineHeap.h
 814e5ba0	-	citation	nn::vfx::StandardHeap::IsFreeNeeded	libs/include/nn/vfx/vfx_StandardHeap.h
 814e6540	-	citation	nn::vfx::MemorySizeCounter::Add	libs/include/nn/vfx/vfx_LinearAllocator.h
