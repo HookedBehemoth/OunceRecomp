@@ -2,9 +2,11 @@
 
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_TextureData.h"
+#include "engine/engine_Resource.h"
 #include "engine/engine_System.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "sead/sead_Heap.h"
 
 extern "C" void* hr_pRecordOptions;
 
@@ -26,6 +28,14 @@ struct PoolSettings {
 constexpr u8 kCompressibleCpuCached = 1u << 5;
 
 constexpr u32 kPhysicalPoolFlags = 0x18c;   // physical, compressible, no GPU access, CPU-cached
+
+/// The attributes whose blocks a heap pool counts in units of 0x400 bytes, the others' in 0x100
+constexpr u32 kLargeUnitAttributes = 0x8d;
+constexpr u64 kSmallUnit = 0x100;
+constexpr u64 kLargeUnit = 0x400;
+
+/// A heap block's pool is sized and aligned in whole pages
+constexpr u64 kPoolPage = 0x1000;
 
 }  // namespace
 
@@ -69,6 +79,45 @@ void MemoryPool::Finalize() {
     nn::gfx::GetResourceBackend().MemoryPoolFinalize(m_NvnMemoryPool);
     m_Serial = 0;
     m_Flags &= ~Flag_Initialized;
+}
+
+// ubo_heap_block_alloc
+bool MemoryPoolHeapMgr::AllocBlock(GPUMemBlockBase& block, sead::Heap* pHeap, u64 size, s32 alignment, u32 attributes,
+                                   void* pUnk18, const char* pName, u32 poolFlags) {
+    const u64 poolSize = (size + kPoolPage - 1) & ~(kPoolPage - 1);
+    // (the alignment's magnitude rounded up to pages in 32 bits, its sign kept)
+    const u32 magnitude = alignment < 0 ? 0u - static_cast<u32>(alignment) : static_cast<u32>(alignment);
+    const u32 pageMagnitude = (magnitude + static_cast<u32>(kPoolPage) - 1) & 0x7ffff000u;
+    const s32 poolAlignment = static_cast<s32>(alignment < 0 ? 0u - pageMagnitude : pageMagnitude);
+    const u8 ownerFlags = flags;
+    MemoryPoolRequest request;
+    request.nvnFlags = MemoryPoolFlagsOf(attributes);
+    request.unit = (attributes & kLargeUnitAttributes) != 0 ? kLargeUnit : kSmallUnit;
+    request.shares = (ownerFlags & Flag_Shares) != 0;
+    if ((ownerFlags & Flag_OwnPools) == 0) {
+        MemoryPoolHeapGroup* pGroup = LockGroup(pHeap);
+        void* pOwner = pUnk18 != nullptr ? pUnk18 : pUnk38;
+        const u32 createFlags = (poolFlags & ~PoolFlagsOfMgr) | ((static_cast<u32>(flags) >> PoolFlagsShift) & PoolFlagsOfMgr);
+        engine::BeginPoolRole(engine::PoolRole::Heap, "gpu_pool_create");
+        const u32 made = pGroup->CreateBlock(block, poolSize, poolAlignment, size, alignment, pOwner, request, pName,
+                                             createFlags);
+        engine::EndPoolRole();
+        using engine::res::HeapHeader;
+        if ((static_cast<const HeapHeader*>(pGroup->GetHeap())->flags & HeapHeader::Flag_Locked) != 0) {
+            nn::os::UnlockMutex(pGroup->GetMutex());
+        }
+        return (made & 1) != 0;
+    }
+    // (the pool object right after the block's memory, in the same allocation)
+    void* pMemory = pHeap->TryAlloc(poolSize | sizeof(MemoryPool), poolAlignment);
+    if (pMemory == nullptr) return false;
+    auto* pPool = reinterpret_cast<MemoryPool*>(static_cast<u8*>(pMemory) + poolSize);
+    pPool->Reset();
+    engine::BeginPoolRole(engine::PoolRole::Heap, "ubo_heap_block_alloc block");
+    pPool->Initialize(pMemory, poolSize, request);
+    engine::EndPoolRole();
+    block.SetUp(pMemory, size, pPool);
+    return true;
 }
 
 void MemoryPoolHeap::LinkBlock(GPUMemBlockBase& block) {

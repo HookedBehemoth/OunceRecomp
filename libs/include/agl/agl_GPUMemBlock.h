@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "sead/sead_SafeString.h"
 
@@ -18,6 +19,10 @@
 namespace agl {
 class GPUMemBlockBase;
 }  // namespace agl
+
+namespace sead {
+class Heap;
+}  // namespace sead
 
 namespace agl::detail {
 
@@ -96,12 +101,61 @@ private:
 };
 static_assert(sizeof(MemoryPool) == 0x118);
 
-/// The gsys GPU heap's pools' owner (s_pMemoryPoolHeapMgr, f_80056b30's object): the pools by heap, and a count of the pools
-/// made, each pool's serial
+/// The heap pools of one heap (0x90 bytes, gpu_pool_group_lock makes it), which gpu_pool_create carves blocks from
+class MemoryPoolHeapGroup {
+public:
+    /// The heap whose pools it holds (an engine::HeapHeader: its lock taken when Flag_Locked)
+    void* GetHeap() const { return m_pHeap; }
+    /// Taken while the heap's is (gpu_pool_group_lock takes it)
+    nn::os::MutexType* GetMutex() { return &m_Mutex; }
+
+    /// A block of the request's pool (gpu_pool_create): carved from one of the group's pools of the request's flags
+    /// when the request and the flags let it share one, else from a new pool; the pool size and alignment are the
+    /// block's rounded to pages, the name stored into a new pool (+0x178). Its low bit: whether the block got memory
+    GUEST_CALL(gpu_pool_create) u32 CreateBlock(GPUMemBlockBase& block, u64 poolSize, s32 poolAlignment, u64 size,
+                                                s32 alignment, void* pUnk18, const MemoryPoolRequest& request,
+                                                const char* pName, u32 flags);
+
+private:
+    u8 m_Vtable[8];                // +0x00
+    void* m_pHeap;                 // +0x08
+    u8 unk10[0x48];
+    nn::os::MutexType m_Mutex;     // +0x58
+    u8 unk78[0x18];
+
+    friend struct GPUMemLayoutAssert;
+};
+
+/// The gsys GPU heap's pools' owner (s_pMemoryPoolHeapMgr): the pool groups by heap (gpu_pool_group_lock finds them),
+/// how its blocks take pools, and a count of the pools made, each pool's serial
 struct MemoryPoolHeapMgr {
-    u8 unk0[0x48];
+    /// A block takes a pool of its own, made over memory of the block's heap right after the block's
+    static constexpr u8 Flag_OwnPools = 1u << 0;
+    /// A block may share a heap pool (the request's shares)
+    static constexpr u8 Flag_Shares = 1u << 1;
+    /// (bits 2 to 4: gpu_pool_create's flags 2, 4 and 8)
+    static constexpr u8 PoolFlagsShift = 1;
+    static constexpr u32 PoolFlagsOfMgr = 0xeu;
+
+    /// The block memory of the size (the request's alignment and attributes, ubo_heap_block_alloc): with Flag_OwnPools
+    /// a pool of its own after the block's memory in the heap, else a block of a pool of the heap's group
+    /// (gpu_pool_create, which takes the name, pUnk18 or else the owner's, and the pool flags beyond the owner's bits).
+    /// Whether the block got memory
+    GUEST_REPLACE(ubo_heap_block_alloc) bool AllocBlock(GPUMemBlockBase& block, sead::Heap* pHeap, u64 size, s32 alignment,
+                                                        u32 attributes, void* pUnk18, const char* pName, u32 poolFlags);
+    /// The heap's group, found by its heap in the sorted list or made and added, locked when the heap's lock is enabled
+    /// (gpu_pool_group_lock; the owner's own lock +0x08 held meanwhile)
+    GUEST_CALL(gpu_pool_group_lock) MemoryPoolHeapGroup* LockGroup(sead::Heap* pHeap);
+
+    u8 unk0[0x38];
+    void* pUnk38;     // +0x38: a block's pUnk18 where it gives none
+    u8 flags;         // +0x40: Flag_*
+    u8 unk41[7];
     u32 poolSerial;   // +0x48
 };
+static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, pUnk38) == 0x38);
+static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, flags) == 0x40);
+static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, poolSerial) == 0x48);
 __attribute__((weak)) extern MemoryPoolHeapMgr* const s_pMemoryPoolHeapMgr;
 
 /// nvnMemoryPoolFlushMappedRange on the pool's mapping (the host's memory is coherent: a no-op unless a test supplies one)
@@ -312,6 +366,9 @@ struct GPUMemLayoutAssert {
     static_assert(NN_OFFSETOF(GPUMemBlockBase, m_pListNext) == 0x20);
     static_assert(NN_OFFSETOF(GPUMemBlockBase, m_Size) == 0x30);
     static_assert(NN_OFFSETOF(GPUMemBlockBase, m_Flags) == 0x3a);
+    static_assert(NN_OFFSETOF(MemoryPoolHeapGroup, m_pHeap) == 0x08);
+    static_assert(NN_OFFSETOF(MemoryPoolHeapGroup, m_Mutex) == 0x58);
+    static_assert(sizeof(MemoryPoolHeapGroup) == 0x90);
 };
 
 }  // namespace agl::detail

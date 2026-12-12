@@ -25,6 +25,7 @@ address	label	how	symbol	file
 80057580	texdata_init_from_desc	citation	agl::DynamicTexture::Initialize	libs/include/agl/agl_DynamicTextureAllocator.h
 80057c40	texdata_init_from_desc_b	citation+replace	agl::MeasureTexture	libs/include/agl/agl_TextureRegistry.h
 8005e700	-	citation	gsys::AllocateItems	libs/src/gsys/gsys_DepthPick.cpp
+8005e7c0	ubo_heap_block_alloc	citation+replace	agl::detail::MemoryPoolHeapMgr::AllocBlock	libs/include/agl/agl_GPUMemBlock.h
 800634b0	desc_reregister	citation+replace	agl::TextureData::Reregister	libs/include/agl/agl_DynamicTextureAllocator.h
 80064180	dta_resize_a	replace	agl::DynamicTexture::ResetSwizzle	libs/include/agl/agl_DynamicTextureAllocator.h
 80064920	desc_register_texture	citation+replace	agl::RegisterTexture	libs/include/agl/agl_TextureRegistry.h

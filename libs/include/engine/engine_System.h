@@ -27,7 +27,10 @@ void NameGateList();
 void NameHeadList();
 void NameImmediateList();
 // The role of the memory pools made until EndPoolRole (the renderer's nvn_pool_role.h: what it backs a pool with)
-enum class PoolRole : u32 { Shared };   // the CPU and the GPU both write or read it
+enum class PoolRole : u32 {
+    Shared,   // the CPU and the GPU both write or read it
+    Heap,     // the gsys GPU heap's: the pool's class from its NVN flags alone
+};
 void BeginPoolRole(PoolRole role, const char* pMaker);
 void EndPoolRole();
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight);

@@ -20,14 +20,9 @@
     nvn_pool_role_end();                      \
     return r
 
-/* ---- the gsys GPU heap: gpu_pool_create's three nvnMemoryPoolInitialize sites (0x809deddc, 0x809df14c, 0x809df2a0), and
-   ubo_heap_block_alloc's other path, a pool made over an allocator's block by f_834be840 (0x834be8e0): 0x12, 0x22, 0x24,
-   0xa1, and the 0x18c physical pool agl's DynamicTextureAllocator grows ---- */
-PATCH_FUNC(0x809de920, word(0xd503237f), body(0x02d1932cc850ce16), aapcs, x0, pools_gpu_heap, orig) {
-    ROLE("gpu_pool_create", NVN_POOL_ROLE_HEAP);
-}
-PATCH_AT(0x8005e9a4, word(0x94d17fa7), before, none, pools_heap_block) { nvn_pool_role_begin(NVN_POOL_ROLE_HEAP, "ubo_heap_block_alloc block"); }
-PATCH_AT(0x8005e9a4, word(0x94d17fa7), after, none, pools_heap_block_end) { nvn_pool_role_end(); }
+/* ---- the gsys GPU heap (gpu_pool_create's three nvnMemoryPoolInitialize sites, and ubo_heap_block_alloc's pool of a
+   block's own by agl_memory_pool_init: 0x12, 0x22, 0x24, 0xa1, and the 0x18c physical pool agl's DynamicTextureAllocator
+   grows): libs' (agl::detail::MemoryPoolHeapMgr::AllocBlock) declares their role, Heap ---- */
 
 /* ---- generic wrappers: their defaults, which their callers' roles override ---- */
 /* gfx_memory_pool_init (0x80792e9c), nn::gfx's MemoryPool: in-place files' GPU sections (res_inplace_pool: BFRES vertex and

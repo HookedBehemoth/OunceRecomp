@@ -46,9 +46,10 @@
 8004aae0 thread_baseproc_executor_calc    # BaseProcExecutor's calc_: runs the executor
 8004ab40 actor_baseproc_executor          # work/assets/native/cpu-to-gpu.md: BaseProc executor: actors, physics, animation
 8004fa40 actor_baseproc_job_ready         # the executor job graph: a node whose predecessors are done is queued (inferred)
+80056b30 gpu_pool_group_lock              # libs/include/agl/agl_GPUMemBlock.h (agl::detail::MemoryPoolHeapMgr::LockGroup): (mgr, heap) the heap's pool group (0x90 bytes, vtable 0x84c1ab88: its heap +0x08, its pools' list +0x40 with node offset +0x54 = 0x168, lock +0x58), found by heap in the mgr's sorted list (+0x30, count +0x28, capacity +0x2c) or made (on the heap manager's heap, linked into the heap, added and the list sorted); returned with its lock taken when the heap's lock is enabled (+0xa8 bit 0), the mgr's lock +0x08 held meanwhile; ubo_heap_block_alloc's
 80057580 texdata_init_from_desc           # work/assets/native/rt-alloc.md: agl::TextureData from a descriptor (storage size/alignment)
 80057c40 texdata_init_from_desc_b         # work/assets/native/rt-alloc.md: its sibling
-8005e7c0 ubo_heap_block_alloc             # docs/direct/uniform-rings.md, work/assets/native/engine-layers.md: ubo_object_block_alloc's pool helper: pool flags from the block's attributes, then gpu_pool_create (a sub-allocation of a shared pool, or a pool of its own); not a ring
+8005e7c0 ubo_heap_block_alloc             # libs/include/agl/agl_GPUMemBlock.h (agl::detail::MemoryPoolHeapMgr::AllocBlock), docs/direct/uniform-rings.md: ubo_object_block_alloc's pool helper (mgr, block, heap, size, alignment, attributes, unk18, name; flags on the stack): pool flags from the block's attributes, then gpu_pool_create (a sub-allocation of a shared pool, or a pool of its own) or, with the mgr's +0x40 bit 0, a pool of the block's own after its memory in the heap; not a ring
 8005ea70 sead_heap_try_alloc              # (heap, size, align): the heap's tryAlloc (its virtual +0x30), the thread's current heap for null
 8005eb20 heap_new_in_heap                 # work/assets/native/engine-layers.md: operator new(size, heap, align), 276 callers
 8005ebe0 heap_alloc_ptr                   # (size, heap, align): sead's operator new on a heap (frame_spine.c; libs AllocateObject)
