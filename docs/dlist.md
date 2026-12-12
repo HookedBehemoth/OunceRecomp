@@ -238,6 +238,13 @@ command it reaches, so its "changed" is about twice this):
 | the same, rule `rowid` and the commands placed apart compared with their like | 2 / 0 | 18 |
 | the same, rule `address`, the clocks' last 4 frames counted in frames, the WorldMgr's 4 updates given two minutes' frames (another pair: the palette's values differed again) | 3 / 0 | 128 (86 of them the palette's HumidityWetRatio and 2^-ExposureValue, env +0x374, +0x380, +0x388) |
 
+Other scenes, as the last kokiri row (one pair each): kokiri_outdoor 5 / 13 only in one, 97 changed (the local
+shadow's light camera, 64 +0x0, the vfx 464 blocks, 128 +0x0..+0x28; in another pair the WorldMgr's time of day was
+8 against 10 seconds and the main camera block's +0x230..+0x244 differed); hyrule_field (warped to, then `freeze
+early`) 4 / 0, 659 changed, 471 of them the main camera block's +0x234 and the foliage's 1792 +0x234, +0x244: after a
+warp the camera still turns behind Link when the world stands still, and how far it has turned follows the frames
+since the load.
+
 Within one such run 12 commands change from the first frame to the 16th (the drifts below). What still differs
 between the runs: the exposure (the environment block's +0x4c light intensities and +0x374..+0x38c, the 512 block's
 +0x40, +0x60): EV' is set in the WorldMgr's update (scene_env_wm_apply, exposure_env_set) from the shading analyzer's
