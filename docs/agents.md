@@ -84,15 +84,23 @@ runs once more. The levels add up:
 | `standard` | quick, then the default smoke tests (`ounce test <game>`) | 3 min |
 | `full` | standard, then the other smoke tests, and a crash on purpose that the verdict must fail and `crash.txt` must name | 10 min |
 
-- **quick**: docs, comments, and `ounce` changes that leave the game and the verdict alone.
-- **standard**, plus the tests that run what you changed when they are not default ones: each commit that changes
-  what runs in the game (libs, the runtime, the renderer, the game patches, `hrhost`, labels, settings, generated
-  code). `--affected [<base>]` adds them for you: the libs and `hrhost` functions and the labels the diff since
+The run slots are shared by every agent, so test as little as still catches a mistake:
+
+- **Each commit:** `quick`, the twin (or state comparison) of what you ported, and `ounce test` of the one or two
+  tests that run the changed code most (step 6; for code every scene runs, `kokiri` alone). No `standard` per commit.
+- **A branch's last commit:** `standard --affected <the branch's base>` once (the base: `git merge-base HEAD
+  renderer-rewrite`), so it covers every commit of the branch. Not `full`: the coordinator runs `full` once on
+  main for each batch of branches it lands.
+- **full** yourself only for a change to the tests themselves, to what a scene draws on purpose, or to threads, locks
+  or memory that every scene shares.
+- **Docs, comments, `ounce` changes that leave the game and the verdict alone:** `quick`.
+- While a run of yours goes, keep working without building: read and label the next function, write its port in your
+  head or in scratch. A build replaces the game the run is using.
+
+`--affected [<base>]` adds them for you: the libs and `hrhost` functions and the labels the diff since
   `<base>` (default `HEAD~1`, plus what is not committed) changed, looked up in the coverage report's `tests`
   column, and the tests whose `tests.toml` section or scenario changed. It runs every test when the coverage is
   missing or stale or the change reaches beyond those (the runtime, the renderer, the patches), and says why.
-- **full**: once on a branch's last commit before it lands, and on a change to the tests themselves, to what a scene
-  draws on purpose, or to threads, locks or memory that every scene shares.
 
 A smoke test with `input.fixed_step` ends soon after the last present its verdict needs, and presents as fast as the
 PC allows while the scene is settled (Link in play, no load or streaming); its `seconds` are only a time limit.
