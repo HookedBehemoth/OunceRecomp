@@ -636,10 +636,10 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
         }
     } else {
         const ShapeProgramSlot& programSlot = item.pShape->slots[slot];
-        if ((ctx.flags & ContextBits::RecordedInputs) != 0 && programSlot.pState != nullptr &&
-            (item.bindingFlags & ItemBindingFlag::Variation) != 0) {
-            if ((programSlot.pState->flags & ShapeProgramState::Recorded) != 0) {
-                nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(1, &programSlot.pState->commands);
+        if ((ctx.flags & ContextBits::RecordedInputs) != 0 && programSlot.pVertexList != nullptr &&
+            (item.bindingFlags & ItemBindingFlag::VertexListEnded) != 0) {
+            if ((programSlot.pVertexList->flags & agl::lyr::LayerList::Flag_HasCommands) != 0) {
+                nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(1, &programSlot.pVertexList->commandHandle);
             }
         } else {
             BindShapeInputs(*item.pShape, pCmd, slot);

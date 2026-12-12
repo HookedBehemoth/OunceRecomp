@@ -294,7 +294,7 @@ void PrepareEntries(SetupShapeItem& item, SetupAllocContext* pCtx) {
         ShapeBindingEntry& entry = item.GetEntry(i);
         if (entry.pProgram) ClearCaches(entry, resource.cacheCount);
     }
-    item.bindingFlags &= static_cast<u8>(~ItemBindingFlag::Variation);
+    item.bindingFlags &= static_cast<u8>(~ItemBindingFlag::VertexListEnded);
     item.pathFlags &= ~ItemPathFlag::IndexStream;
 }
 
@@ -306,7 +306,9 @@ void FillEntries(SetupShapeItem& item) {
         ShapeBindingEntry& entry = item.GetEntry(static_cast<u8>(item.slotEntries[i]));
         entry.pProgram = slot.pProgram;
         entry.pProgramObject = slot.pProgramObject;
-        if (slot.pState && (slot.pState->flags & ShapeProgramState::Variation)) item.bindingFlags |= ItemBindingFlag::Variation;
+        if (slot.pVertexList && (slot.pVertexList->flags & agl::lyr::LayerList::Flag_Ended)) {
+            item.bindingFlags |= ItemBindingFlag::VertexListEnded;
+        }
         if (item.pOcclusionQuery && item.pOcclusionQuery->ResolveIndexStream(entry)) item.pathFlags |= ItemPathFlag::IndexStream;
     }
 }

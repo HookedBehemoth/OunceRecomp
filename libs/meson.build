@@ -424,6 +424,7 @@ nn_sources = files(
     'src/gsys/gsys_SceneVfx.cpp',
     'src/gsys/gsys_InstanceDraw.cpp',
     'src/gsys/gsys_ShapeCull.cpp',
+    'src/gsys/gsys_ShapeLists.cpp',
     'src/tera/tera_GraphicsFrame.cpp',
     'src/tera/tera_Node.cpp',
     'src/tera/tera_NodeIds.cpp',

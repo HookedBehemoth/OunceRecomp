@@ -3,6 +3,7 @@
 
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_DrawHolder.h"
+#include "agl/agl_GPUMemBlock.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/os/os_Mutex.h"
@@ -250,6 +251,21 @@ bool LayerList::BeginImmediate(const void* pLabel) {
     if (pLabel != nullptr) SetLabel(*this);
     flags |= Flag_Recording;
     return true;
+}
+
+bool LayerList::BeginInMemory(const GPUMemAddress& memory, u64 size, bool invalidate) {
+    void* pPool = memory.pPool;
+    if (invalidate && pPool != nullptr && (nn::gfx::MemoryPool::GetFlags(pPool) & kPoolCpuCached) != 0) {
+        const u64 first = memory.offset & ~(kCacheLine - 1);
+        const u64 end = (size + memory.offset + kCacheLine - 1) & ~(kCacheLine - 1);
+        nn::gfx::MemoryPool::InvalidateMappedRange(pPool, static_cast<s64>(first), end - first);
+    }
+    commandOffset = memory.offset;
+    unk10 = memory.poolSerial;
+    pCommandPool = pPool;
+    unk20 = reinterpret_cast<u64>(memory.pBlock);
+    commandSize = pPool != nullptr ? static_cast<u32>(size) : 0u;
+    return BeginImmediate(nullptr);
 }
 
 void LayerList::CopyRecorded(const LayerList& list) {

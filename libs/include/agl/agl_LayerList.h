@@ -7,6 +7,7 @@
 namespace agl {
 
 struct DrawHolder;
+struct GPUMemAddress;
 struct JobHolder;
 
 namespace lyr {
@@ -28,6 +29,9 @@ struct LayerList {
     GUEST_REPLACE(list_end_commands) u32 EndRecordedCommands();
     /// Begins recording an immediate command buffer (agl_cmdbuf_begin)
     GUEST_REPLACE(agl_cmdbuf_begin) bool BeginImmediate(const void* pLabel);
+    /// Begins recording into the bank's memory from its start, the size's low word (none without a pool), without a
+    /// label; first, when asked, the CPU's cached copy of that memory is dropped if the pool is CPU-cached
+    GUEST_REPLACE(shape_list_build_vertex_scratch) bool BeginInMemory(const GPUMemAddress& memory, u64 size, bool invalidate);
 
     u64 unk00 = 0;
     u64 commandOffset = 0;         // +0x08: in the pool

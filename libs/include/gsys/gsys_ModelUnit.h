@@ -1,6 +1,8 @@
 #pragma once
 
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_GPUMemBlock.h"
+#include "agl/agl_LayerList.h"
 #include "engine/engine_Boundary.h"
 #include "agl/agl_Parameter.h"
 #include "nn/g3d/g3d_ResShaderProgram.h"
@@ -1013,15 +1015,6 @@ struct ShapeFile {
 
 /// The shape's resource
 /// A program of a shape in one of the pass slots, 0x40 bytes
-struct ShapeProgramState {
-    u8 reserved00[0x50] = {};
-    u64 commands = 0;                         // +0x50: the shape's vertex input, recorded ahead
-    u8 flags = 0;                             // +0x58
-    static constexpr u8 Recorded = 1u << 0;
-    static constexpr u8 Variation = 1u << 1;  // (meaning unknown)
-};
-static_assert(NN_OFFSETOF(ShapeProgramState, flags) == 0x58);
-
 /// The samplers a program reads: the place of each, or -1
 struct ProgramSamplers {
     u8 reserved00[8] = {};
@@ -1036,16 +1029,19 @@ struct ShapeProgramSlot {
     u64 unk00 = 0;                            // +0x00
     const nn::g3d::ResShaderProgram* pProgram = nullptr;   // +0x08
     const void* pProgramObject = nullptr;     // +0x10
-    const ShapeProgramState* pState = nullptr;   // +0x18
+    agl::lyr::LayerList* pVertexList = nullptr;   // +0x18: the vertex input recorded ahead (ShapeResource::BuildVertexLists)
     const void* pTextures = nullptr;          // +0x20: the textures the program reads (gsys_MaterialBind.cpp)
     u8 reserved28[5] = {};                    // +0x28
     u8 owner = 0;                             // +0x2d: the slot whose entry this one shares (its own index: none)
-    u8 reserved2e[0x0a] = {};                 // +0x2e
+    u8 vertexListOwner = 0;                   // +0x2e: the slot whose vertex list this one calls (its own index: it records one)
+    u8 reserved2f[9] = {};                    // +0x2f
     u8 vertexInput = 0;                       // +0x38: among ShapeResource::ppVertexInputs
     u8 reserved39[7] = {};                    // +0x39
 };
 static_assert(sizeof(ShapeProgramSlot) == 0x40);
+static_assert(NN_OFFSETOF(ShapeProgramSlot, pVertexList) == 0x18);
 static_assert(NN_OFFSETOF(ShapeProgramSlot, owner) == 0x2d);
+static_assert(NN_OFFSETOF(ShapeProgramSlot, vertexListOwner) == 0x2e);
 
 constexpr s32 ShapeProgramSlots = 23;
 
@@ -1065,7 +1061,8 @@ struct ShapeResource {
     u8 reserved5f8[0x638 - 0x5f8] = {};       // +0x5f8
     const void* pLodDrawLists = nullptr;      // +0x638
     const ShapeLink* pLinks = nullptr;        // +0x640: the shapes its world sphere takes in as well
-    u8 reserved648[0x24] = {};                // +0x648
+    agl::GPUMemAddress vertexListMemory{};    // +0x648: where the slots' vertex lists are recorded, one after another
+    u32 vertexListSize = 0;                   // +0x668: the bytes there (0: none recorded)
     u32 unk66c = 0;                           // +0x66c: into the item's +0x10 (meaning unknown)
     u32 entryBlockSize = 0;                   // +0x670: the entries' GPU memory, 0 for none
     u16 cacheDataSize = 0;                    // +0x674: the bytes of a cache behind the entries
@@ -1081,10 +1078,20 @@ struct ShapeResource {
     u32 reserved6a0 = 0;                      // +0x6a0
     u32 meshTaskCount = 0;                    // +0x6a4
     u32 unk6a8 = 0;                           // +0x6a8: its low half into the item's +0x1c (meaning unknown)
+
+    /// The vertex lists of the slots that record their own (a program, a list, and the slot its own vertex list
+    /// owner), one after another in the resource's memory, each from a 4-aligned start: on a holder of its own, the
+    /// list begun, the slot's vertex input recorded, the list ended
+    GUEST_REPLACE(shape_list_vertex_driver) void BuildVertexLists();
+    /// What a slot's vertex list holds: its vertex input and buffers, its blocks
+    GUEST_CALL(shape_vertex_list_record) void RecordVertexList(agl::DrawHolder& holder, s32 slot) const;
 };
 static_assert(NN_OFFSETOF(ShapeResource, slotEntries) == 0x5d0);
+static_assert(NN_OFFSETOF(ShapeResource, ppVertexInputs) == 0x5f0);
 static_assert(NN_OFFSETOF(ShapeResource, pLodDrawLists) == 0x638);
 static_assert(NN_OFFSETOF(ShapeResource, pLinks) == 0x640);
+static_assert(NN_OFFSETOF(ShapeResource, vertexListMemory) == 0x648);
+static_assert(NN_OFFSETOF(ShapeResource, vertexListSize) == 0x668);
 static_assert(NN_OFFSETOF(ShapeResource, unk66c) == 0x66c);
 static_assert(NN_OFFSETOF(ShapeResource, pName) == 0x680);
 static_assert(NN_OFFSETOF(ShapeResource, lodLimit) == 0x69c);
@@ -1246,7 +1253,7 @@ u32 GetShapeRunCount(const ShapeFile& shape);
 namespace ItemBindingFlag {
 constexpr u8 HasEntries = 1u << 0;     // the entries are allocated
 constexpr u8 FixedEntries = 1u << 1;   // the entries are not touched
-constexpr u8 Variation = 1u << 2;      // a program's state has ShapeProgramState::Variation
+constexpr u8 VertexListEnded = 1u << 2;   // a program slot's vertex list was recorded (agl::lyr::LayerList::Flag_Ended)
 }  // namespace ItemBindingFlag
 
 /// The shape item as the setup sees it
