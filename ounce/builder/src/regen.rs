@@ -120,6 +120,15 @@ pub fn merge(mode: &str, base: &str, ours: &str, theirs: &str) -> Result<String,
                     *e >= 0
                 })
             });
+            // (a table both sides keep sorted by a column, as the inventory is by its label: the merge too, as the step
+            // that writes it would)
+            let col = |r: &str, c: usize| r.split('\t').nth(c).unwrap_or("").to_string();
+            let sorted_by = |rs: &[&str], c: usize| rs.windows(2).all(|w| col(w[0], c) <= col(w[1], c));
+            let width = ro.first().map_or(0, |r| r.split('\t').count());
+            let mut merged = merged;
+            if let Some(c) = (0..width).find(|&c| ro.len() > 1 && rt.len() > 1 && sorted_by(&ro, c) && sorted_by(&rt, c)) {
+                merged.sort_by_key(|r| col(r, c));
+            }
             merged.into_iter().map(String::from).collect()
         }
         "counts" => {
@@ -190,7 +199,7 @@ pub fn merge_driver(args: &[String]) {
     match merge(&mode, &read(base), &read(ours), &read(theirs)) {
         Ok(text) => {
             std::fs::write(ours, text).unwrap_or_else(|e| fail(format!("{ours}: {e}")));
-            eprintln!("merge-table: {path} merged as {mode} rows (ounce regen checks it against the tree)");
+            eprintln!("merge-table: {path} merged ({mode}; ounce regen checks it against the tree)");
         }
         Err(e) => {
             eprintln!("merge-table: {path}: {e}");
@@ -215,6 +224,15 @@ mod tests {
         // (both add the same row: once)
         let both = format!("{H}a\t1\nc\t3\ne\t5\nf\t6\n");
         assert_eq!(merge("rows", &base, &both, &both).unwrap(), both);
+    }
+
+    #[test]
+    fn rows_stay_sorted_by_the_column_both_sides_sort_by() {
+        let base = "h\nx\ta\t1\nx\tc\t1\nx\te\t1\n";
+        // (ours adds b; theirs changes c's last cell and adds d)
+        let ours = "h\nx\ta\t1\nx\tb\t1\nx\tc\t1\nx\te\t1\n";
+        let theirs = "h\nx\ta\t1\nx\tc\t2\nx\td\t1\nx\te\t1\n";
+        assert_eq!(merge("rows", base, ours, theirs).unwrap(), "h\nx\ta\t1\nx\tb\t1\nx\tc\t2\nx\td\t1\nx\te\t1\n");
     }
 
     #[test]

@@ -434,7 +434,12 @@ fn tool(argv: &[String]) {
         Some("cache-keys") => {
             println!("sysroot={}\nffmpeg={}\nsdl={}\nstatic_llvm={}", sysroot::key(), ffmpeg::key(), sdl::key(), static_llvm::key())
         }
-        _ => println!("{TOOL_HELP}"),
+        None | Some("help" | "--help" | "-h") => println!("{TOOL_HELP}"),
+        // (an error, not the help: git's merge driver run by an ounce without merge-table would take ours as merged)
+        Some(c) => {
+            eprintln!("{TOOL_HELP}");
+            fail(format!("tool {c}: no such tool command (an older ounce? cargo build --release)"))
+        }
     }
 }
 

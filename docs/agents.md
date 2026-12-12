@@ -57,7 +57,10 @@ git merge --ff-only wt/<name>
 The generated tables do not conflict: their rows merge (a count adds both sides' changes), and `ounce regen` checks
 the result against the tree (it rewrites `boundary.tsv` as the build does, then `counts.tsv` and `ports.tsv` as
 `ounce lint --write-counts --write-ports` do). A conflict left in one is a merge without the driver (set up above):
-take either side, finish the rebase, run `ounce regen oot` and commit what it rewrote.
+take either side, finish the rebase, run `ounce regen oot` and commit what it rewrote. `nvn-ownership.tsv` merges by
+address but is not regenerated (it needs coverage runs); the counts in `nvn-ownership.md`'s prose and table are
+written by hand and still conflict: take theirs (the commit being replayed) and recount with `ounce nvn oot` once
+`nvn-ownership.tsv` is current.
 
 ## Port a game function
 
