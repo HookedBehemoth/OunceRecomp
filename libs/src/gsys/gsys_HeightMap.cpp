@@ -7,7 +7,7 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId HeightMapParamTypeId{&HeightMapParamTypeId};
+const agl::utl::ParameterTypeId HeightMapParamTypeId{&engine::pHeightMapParamType, engine::pParamTypeVtable};
 
 namespace {
 

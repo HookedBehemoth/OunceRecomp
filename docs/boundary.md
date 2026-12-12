@@ -178,6 +178,8 @@ A run-time cast (sead's `RuntimeTypeInfo`: the object itself when it is of the c
 `sead::TaskBase`, `sead::HeapRoot`, `sead::FileDeviceRoot`, `sead::CameraRoot`, `sead::ProjectionRoot`, `agl::lyr::Layer`,
 `agl::utl::ParameterObjHeader`, `engine::res::Resource`, `engine::res::Factory`, `engine::Job`. Its argument is the
 address of the class's type object, a guarded static of the game's that `engine::MakeTypeObject` makes as the game does.
+A parameter class's static and its table are an `agl::utl::ParameterTypeId` (the parent casts of `GetInheritedValue`
+and `CastParameterObject` take it); one whose static is not named yet is empty, and a cast to it is fatal.
 
 ### Banned
 

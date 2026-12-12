@@ -774,7 +774,15 @@ address	label	how	symbol	file
 80c5da90	cull_task_block_create	replace	gsys::FoliageUnitRecord::CreateTaskBlocks	libs/include/gsys/gsys_Foliage.h
 80c5ea90	view_frustum_cluster_init	replace	agl::ViewFrustumCluster::Create	libs/include/agl/agl_ViewFrustumCluster.h
 80c612a0	cull_gpu_results_create	replace	gsys::FoliageMeshPlacement::Create	libs/include/gsys/gsys_Foliage.h
+80c61b80	foliage_stage_grid1_flag	replace	gsys::FoliageStageParam::GetGridFlag1	libs/include/gsys/gsys_Foliage.h
+80c61be0	foliage_stage_flag8b	replace	gsys::FoliageStageParam::GetFlag8b	libs/include/gsys/gsys_Foliage.h
+80c61c40	foliage_stage_param_parent	replace	gsys::FoliageStageParam::GetParentOf	libs/include/gsys/gsys_Foliage.h
+80c61d50	foliage_stage_grid5_flag	replace	gsys::FoliageStageParam::GetGridFlag5	libs/include/gsys/gsys_Foliage.h
+80c620e0	foliage_stage_grid2_flag	replace	gsys::FoliageStageParam::GetGridFlag2	libs/include/gsys/gsys_Foliage.h
+80c62140	foliage_stage_grid0_flag	replace	gsys::FoliageStageParam::GetGridFlag0	libs/include/gsys/gsys_Foliage.h
+80c621a0	foliage_stage_grid4_flag	replace	gsys::FoliageStageParam::GetGridFlag4	libs/include/gsys/gsys_Foliage.h
 80c62260	cull_scene_blocks_init	replace	gsys::FoliageScene::Load	libs/include/gsys/gsys_Foliage.h
+80c63810	foliage_stage_grid3_flag	replace	gsys::FoliageStageParam::GetGridFlag3	libs/include/gsys/gsys_Foliage.h
 80c63e70	foliage_grid_block_fill	replace	gsys::FoliageGridRecord::Fill	libs/include/gsys/gsys_Foliage.h
 80c642c0	cull_draw_list_args_init	replace	gsys::FoliageCounterList::InitArguments	libs/include/gsys/gsys_Foliage.h
 80c64650	cull_address_block_create	replace	gsys::FoliageGridRecord::CreateBlocks	libs/include/gsys/gsys_Foliage.h

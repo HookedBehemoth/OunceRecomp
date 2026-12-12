@@ -2,8 +2,8 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId VolumeParamTypeId{&VolumeParamTypeId};
-const agl::utl::ParameterTypeId VolumeRangeParamTypeId{&VolumeRangeParamTypeId};
+const agl::utl::ParameterTypeId VolumeParamTypeId{};
+const agl::utl::ParameterTypeId VolumeRangeParamTypeId{};
 
 namespace {
 

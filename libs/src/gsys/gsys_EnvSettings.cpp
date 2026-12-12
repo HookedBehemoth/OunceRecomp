@@ -2,7 +2,7 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId EnvSettingsParamTypeId{&EnvSettingsParamTypeId};
+const agl::utl::ParameterTypeId EnvSettingsParamTypeId{};
 
 bool EnvSettings::HasGroup(u64 flag, u8 EnvSettingsParam::*pSets, u8 EnvSettingsParam::*pOwn) const {
     if (pResult != nullptr) return (pResult->flags & flag) != 0;

@@ -469,7 +469,7 @@ void CreateStateList(const FoliageScene& scene, StorageBlockList& list, u32 coun
         block.AllocateMemoryOfGame(pHeap, 1, 1);
         AllocateOtherBlocks(list, pHeap);
     }
-    if (arg.pStage != nullptr) ReleaseStageResource(arg.pStage, s_pReleaseQueue);
+    if (arg.pStage != nullptr) ReleaseStageResource(arg.pStage->AsParamResource(), s_pReleaseQueue);
 
     FillStates(list, count, isTrans);
     list.GetCurrentBlock().FlushCurrentCopy();
@@ -495,13 +495,13 @@ void FoliageScene::Load(FoliageSceneLoadArg& arg) {
 
     u8 gridEnabled[kGridCount] = {};   // (bit 0)
     if (arg.pStage != nullptr && arg.pStage->pParam != nullptr) {
-        const void* pParam = arg.pStage->pParam;
-        gridEnabled[0] = *GetStageGridFlag0(pParam);
-        gridEnabled[1] = *GetStageGridFlag1(pParam);
-        gridEnabled[2] = *GetStageGridFlag2(pParam);
-        gridEnabled[3] = *GetStageGridFlag3(pParam);
-        gridEnabled[4] = *GetStageGridFlag4(pParam);
-        gridEnabled[5] = *GetStageGridFlag5(pParam);
+        const FoliageStageParam& param = *arg.pStage->pParam;
+        gridEnabled[0] = *param.GetGridFlag0();
+        gridEnabled[1] = *param.GetGridFlag1();
+        gridEnabled[2] = *param.GetGridFlag2();
+        gridEnabled[3] = *param.GetGridFlag3();
+        gridEnabled[4] = *param.GetGridFlag4();
+        gridEnabled[5] = *param.GetGridFlag5();
     }
 
     FoliageUnitRecord& lowTree = units[1][LowTree];

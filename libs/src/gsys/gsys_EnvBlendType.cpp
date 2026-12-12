@@ -2,7 +2,7 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId WmGlobalParamTypeId{&WmGlobalParamTypeId};
+const agl::utl::ParameterTypeId WmGlobalParamTypeId{};
 
 const WmParamSet* WmParamSet::s_pInstance = nullptr;
 

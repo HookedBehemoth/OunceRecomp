@@ -527,10 +527,10 @@ void CalcCascadeLightBasisType2(const CascadeFitState& state, f32 lightView[12],
 
 // ---- The environment's parameter objects ----------------------------------------------------------------------------
 
-const agl::utl::ParameterTypeId EnvParamTypeId{&EnvParamTypeId};
-const agl::utl::ParameterTypeId GameBancParamTypeId{&GameBancParamTypeId};
-const agl::utl::ParameterTypeId SceneShadowParamTypeId{&SceneShadowParamTypeId};
-const agl::utl::ParameterTypeId ShadowCasterTypeId{&ShadowCasterTypeId};
+const agl::utl::ParameterTypeId EnvParamTypeId{};
+const agl::utl::ParameterTypeId GameBancParamTypeId{&engine::pStageParamType, engine::pStageParamTypeVtable};
+const agl::utl::ParameterTypeId SceneShadowParamTypeId{};
+const agl::utl::ParameterTypeId ShadowCasterTypeId{};
 
 const s32& WaterFogParam::GetType() const {
     return agl::utl::GetInheritedValue(this, &WaterFogParam::type, &WaterFogParam::ownType, EnvParamTypeId);

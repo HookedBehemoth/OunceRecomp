@@ -6,7 +6,7 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId CloudLayerParamTypeId{&CloudLayerParamTypeId};
+const agl::utl::ParameterTypeId CloudLayerParamTypeId{};
 
 namespace {
 

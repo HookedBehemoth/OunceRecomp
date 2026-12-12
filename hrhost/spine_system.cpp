@@ -27,18 +27,8 @@ namespace agl {
 
 namespace utl {
 const void* CastParameterObject(const void* pObject, const ParameterTypeId& type) {
-    const void** pType = nullptr;
-    const void* const* pVtable = engine::pParamTypeVtable;
-    if (&type == &gsys::GameBancParamTypeId) {
-        pType = &engine::pStageParamType;
-        pVtable = engine::pStageParamTypeVtable;
-    } else if (&type == &gsys::HeightMapParamTypeId) {
-        pType = &engine::pHeightMapParamType;
-    } else if (&type == &gsys::WaterSurfaceParamTypeId) {
-        pType = &engine::pWaterSurfaceParamType;
-    }
-    if (pType == nullptr) engine::Fatal("CastParameterObject: a type without its engine type object");
-    return ParameterObjHeader::Of(pObject).Cast(engine::MakeTypeObject(*pType, pVtable));
+    if (type.ppType == nullptr) engine::Fatal("CastParameterObject: a parameter class without its type object");
+    return ParameterObjHeader::Of(pObject).Cast(engine::MakeTypeObject(*type.ppType, type.pTypeVtable));
 }
 }  // namespace utl
 

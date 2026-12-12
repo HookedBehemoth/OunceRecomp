@@ -10,9 +10,9 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId BakeSceneLayerConfigTypeId{&BakeSceneLayerConfigTypeId};
-const agl::utl::ParameterTypeId BakeGridEntryTypeId{&BakeGridEntryTypeId};
-const agl::utl::ParameterTypeId BakeNamedEntryTypeId{&BakeNamedEntryTypeId};
+const agl::utl::ParameterTypeId BakeSceneLayerConfigTypeId{};
+const agl::utl::ParameterTypeId BakeGridEntryTypeId{};
+const agl::utl::ParameterTypeId BakeNamedEntryTypeId{};
 
 namespace {
 

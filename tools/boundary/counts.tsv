@@ -13,8 +13,8 @@ engine_call	engine_CallList	3
 engine_p_use	agl	51
 engine_p_use	engine	23
 engine_p_use	game	3
-engine_p_use	gsys	113
-engine_p_use	hrhost	6
+engine_p_use	gsys	125
+engine_p_use	hrhost	1
 engine_p_use	sead	1
 engine_p_use	tera	3
 engine_p_use	ui2d	3
@@ -26,7 +26,7 @@ guest_call	agl	36
 guest_call	engine	20
 guest_call	game	4
 guest_call	gfx	6
-guest_call	gsys	117
+guest_call	gsys	111
 guest_call	hrhost	14
 guest_call	sead	8
 guest_call	tera	4
@@ -56,7 +56,7 @@ replace	agl	182
 replace	engine	105
 replace	game	5
 replace	gfx	26
-replace	gsys	113
+replace	gsys	121
 replace	hrhost	4
 replace	sead	9
 replace	tera	8

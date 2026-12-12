@@ -205,7 +205,7 @@ void WriteViewSystemSlotsEnv(const SlotSource& source, const RmScene& scene, con
 
 // ---- The water surface simulation -------------------------------------------
 
-const agl::utl::ParameterTypeId WaterSurfaceParamTypeId{&WaterSurfaceParamTypeId};
+const agl::utl::ParameterTypeId WaterSurfaceParamTypeId{&engine::pWaterSurfaceParamType, engine::pParamTypeVtable};
 
 namespace {
 

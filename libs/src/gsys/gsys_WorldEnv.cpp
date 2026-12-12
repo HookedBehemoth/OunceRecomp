@@ -13,8 +13,8 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId VolumeFogNoiseParamTypeId{&VolumeFogNoiseParamTypeId};
-const agl::utl::ParameterTypeId WorldParamTypeId{&WorldParamTypeId};
+const agl::utl::ParameterTypeId VolumeFogNoiseParamTypeId{};
+const agl::utl::ParameterTypeId WorldParamTypeId{};
 
 namespace {
 

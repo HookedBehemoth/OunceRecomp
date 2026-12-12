@@ -15,15 +15,15 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId FoliageResModColor::TypeId{&FoliageResModColor::TypeId};
-const agl::utl::ParameterTypeId FoliageResShapeParamEx::TypeId{&FoliageResShapeParamEx::TypeId};
-const agl::utl::ParameterTypeId FoliageResShootBranch::TypeId{&FoliageResShootBranch::TypeId};
-const agl::utl::ParameterTypeId FoliageResShootLeaf::TypeId{&FoliageResShootLeaf::TypeId};
-const agl::utl::ParameterTypeId FoliageResDefaultLeaf::TypeId{&FoliageResDefaultLeaf::TypeId};
-const agl::utl::ParameterTypeId FoliageResFlower::TypeId{&FoliageResFlower::TypeId};
-const agl::utl::ParameterTypeId FoliageResTexture::TypeId{&FoliageResTexture::TypeId};
-const agl::utl::ParameterTypeId FoliageResTexSet::TypeId{&FoliageResTexSet::TypeId};
-const agl::utl::ParameterTypeId FoliageResTexArray::TypeId{&FoliageResTexArray::TypeId};
+const agl::utl::ParameterTypeId FoliageResModColor::TypeId{};
+const agl::utl::ParameterTypeId FoliageResShapeParamEx::TypeId{};
+const agl::utl::ParameterTypeId FoliageResShootBranch::TypeId{&s_pFoliageShootBranchType, engine::pParamTypeVtable};
+const agl::utl::ParameterTypeId FoliageResShootLeaf::TypeId{&s_pFoliageShootLeafType, engine::pParamTypeVtable};
+const agl::utl::ParameterTypeId FoliageResDefaultLeaf::TypeId{&s_pFoliageDefaultLeafType, engine::pParamTypeVtable};
+const agl::utl::ParameterTypeId FoliageResFlower::TypeId{&s_pFoliageFlowerType, engine::pParamTypeVtable};
+const agl::utl::ParameterTypeId FoliageResTexture::TypeId{};
+const agl::utl::ParameterTypeId FoliageResTexSet::TypeId{};
+const agl::utl::ParameterTypeId FoliageResTexArray::TypeId{};
 
 namespace {
 

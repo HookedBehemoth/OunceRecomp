@@ -27,6 +27,7 @@ class Heap;
 namespace gsys {
 
 struct GameBancParamResource;
+struct FoliageStage;
 
 
 struct RmViewRecord;   // gsys_Env.h
@@ -834,7 +835,7 @@ struct FoliageSceneLoadArg {
 
     sead::Heap* pHeap = nullptr;                 // +0x000: the blocks' heap
     u8 unk008[0x18 - 0x08] = {};
-    GameBancParamResource* pStage = nullptr;     // +0x018: the stage's parameter resource (null: none)
+    FoliageStage* pStage = nullptr;              // +0x018: the stage object (null: none)
     Name folder;                                 // +0x020: the placement folder
     Name banc;                                   // +0x130: the banc
     Name area;                                   // +0x240: the grid files' third part
@@ -844,14 +845,8 @@ static_assert(NN_OFFSETOF(FoliageSceneLoadArg, banc) == 0x130);
 static_assert(NN_OFFSETOF(FoliageSceneLoadArg, area) == 0x240);
 static_assert(sizeof(FoliageSceneLoadArg) == 0x350);
 
-// The engine's: the stage parameter's foliage grid flags, one a grid type (the parameter's own byte, else its
-// $parent's); pParam is the stage resource's parameter object
-GUEST_CALL(foliage_stage_grid0_flag) const u8* GetStageGridFlag0(const void* pParam);
-GUEST_CALL(foliage_stage_grid1_flag) const u8* GetStageGridFlag1(const void* pParam);
-GUEST_CALL(foliage_stage_grid2_flag) const u8* GetStageGridFlag2(const void* pParam);
-GUEST_CALL(foliage_stage_grid3_flag) const u8* GetStageGridFlag3(const void* pParam);
-GUEST_CALL(foliage_stage_grid4_flag) const u8* GetStageGridFlag4(const void* pParam);
-GUEST_CALL(foliage_stage_grid5_flag) const u8* GetStageGridFlag5(const void* pParam);
+extern const agl::utl::ParameterTypeId FoliageStageParamTypeId;
+
 
 // The scene culling object: the unit and grid placements, the draw lists, the gather lists
 struct FoliageScene {
@@ -1058,7 +1053,6 @@ static_assert(NN_OFFSETOF(FoliageCullView, ctxBlockCount) == 0x480);
 static_assert(NN_OFFSETOF(FoliageCullView, pCtxBlocks) == 0x488);
 static_assert(sizeof(FoliageCullView) == 0x498);
 
-extern const agl::utl::ParameterTypeId FoliageStageParamTypeId;
 extern const agl::utl::ParameterTypeId FoliageLodSettingTypeId;
 
 // The LOD distances of a stage (game::foliage::ResLodSetting, a parameter object)
@@ -1102,8 +1096,21 @@ static_assert(NN_OFFSETOF(FoliageLodSetting, ownDistUndergrowth0) == 0x5c);
 static_assert(NN_OFFSETOF(FoliageLodSetting, ownTurf1PolyLen) == 0x64);
 static_assert(sizeof(FoliageLodSetting) == 0x68);
 
-// The stage's foliage parameters (game::foliage::ResSceneParam, a parameter object)
+// The stage's foliage parameters (game::foliage::ResSceneParam, a parameter object; its type object is the game's
+// static engine::pFoliageStageType). It is not the stage's GameBancParam (that one has pBakeName at +0x90).
 struct FoliageStageParam : agl::utl::ParameterObjHeader {
+    /// The flags' getters: the flag's byte in the object of the `$parent` chain that holds it
+    GUEST_REPLACE(foliage_stage_grid0_flag) const u8* GetGridFlag0() const;
+    GUEST_REPLACE(foliage_stage_grid1_flag) const u8* GetGridFlag1() const;
+    GUEST_REPLACE(foliage_stage_grid2_flag) const u8* GetGridFlag2() const;
+    GUEST_REPLACE(foliage_stage_grid3_flag) const u8* GetGridFlag3() const;
+    GUEST_REPLACE(foliage_stage_grid4_flag) const u8* GetGridFlag4() const;
+    GUEST_REPLACE(foliage_stage_grid5_flag) const u8* GetGridFlag5() const;
+    /// The flag foliage_scene_setup keeps as the foliage system's flag bit 8 (F+0x30), between grid types 2 and 3
+    GUEST_REPLACE(foliage_stage_flag8b) const u8* GetFlag8b() const;
+    /// The object's `$parent` as this class (null: none, or not one); the game passes the object's hasParent field
+    GUEST_REPLACE(foliage_stage_param_parent) static const FoliageStageParam* GetParentOf(const u64* pHasParent);
+
     u8 unk28[0x40 - 0x28] = {};
     const FoliageLodSetting* pLodSetting = nullptr;          // +0x40: LodSetting
     const FoliageLodSetting* pLodSettingHandheld = nullptr;  // +0x48: LodSetting_hh
@@ -1125,10 +1132,24 @@ struct FoliageStageParam : agl::utl::ParameterObjHeader {
     u8 disableVfocImpostor = 0;                  // +0x87: DisableVfocImpostor
     u8 unk88 = 0;
     u8 disableStone = 0;                         // +0x89: no stones are drawn, at the handheld settings (a guess, as well)
-    u8 unk8a[0x92 - 0x8a] = {};
+    u8 gridFlag5 = 0;                            // +0x8a: the grid types' enables (foliage_scene_setup, FoliageScene::Load)
+    u8 flag8b = 0;                               // +0x8b
+    u8 gridFlag2 = 0;                            // +0x8c
+    u8 gridFlag4 = 0;                            // +0x8d
+    u8 gridFlag3 = 0;                            // +0x8e
+    u8 gridFlag0 = 0;                            // +0x8f
+    u8 gridFlag1 = 0;                            // +0x90
+    u8 unk91 = 0;
     u8 mossBoost = 0;                            // +0x92: MossBoost
     u8 stoneBoost = 0;                           // +0x93: StoneBoost
-    u8 unk94[0x9c - 0x94] = {};
+    u8 ownGridFlag0 = 0;                         // +0x94
+    u8 ownGridFlag1 = 0;                         // +0x95
+    u8 ownGridFlag2 = 0;                         // +0x96
+    u8 ownGridFlag3 = 0;                         // +0x97
+    u8 ownGridFlag4 = 0;                         // +0x98
+    u8 ownGridFlag5 = 0;                         // +0x99
+    u8 ownFlag8b = 0;                            // +0x9a
+    u8 unk9b = 0;
     u8 ownTurfDensity = 0;                       // +0x9c
     u8 ownTurfMinBlades = 0;                     // +0x9d
     u8 ownTurfRoughness = 0;                     // +0x9e
@@ -1156,17 +1177,27 @@ static_assert(NN_OFFSETOF(FoliageStageParam, frostEmissionRate) == 0x50);
 static_assert(NN_OFFSETOF(FoliageStageParam, turfMinBlades) == 0x70);
 static_assert(NN_OFFSETOF(FoliageStageParam, undergrowth8DistCoef) == 0x80);
 static_assert(NN_OFFSETOF(FoliageStageParam, disableVfocImpostor) == 0x87);
+static_assert(NN_OFFSETOF(FoliageStageParam, gridFlag5) == 0x8a);
+static_assert(NN_OFFSETOF(FoliageStageParam, gridFlag1) == 0x90);
 static_assert(NN_OFFSETOF(FoliageStageParam, mossBoost) == 0x92);
+static_assert(NN_OFFSETOF(FoliageStageParam, ownGridFlag0) == 0x94);
+static_assert(NN_OFFSETOF(FoliageStageParam, ownFlag8b) == 0x9a);
 static_assert(NN_OFFSETOF(FoliageStageParam, ownTurfDensity) == 0x9c);
 static_assert(NN_OFFSETOF(FoliageStageParam, ownDisableVfocImpostor) == 0xaa);
 static_assert(NN_OFFSETOF(FoliageStageParam, ownLodSettingHandheld) == 0xb3);
 
-// The stage object the culling context holds while a stage is loaded
+// The stage object the culling context holds while a stage is loaded: the engine's referenced parameter resource
+// (laid out as GameBancParamResource, released the same way), whose object is the stage's foliage parameters
 struct FoliageStage {
     u8 unk000[0x150] = {};
     const FoliageStageParam* pParam = nullptr;   // +0x150
+    u8 unk158[0x164 - 0x158] = {};
+    u32 refCount = 0;                            // +0x164
+
+    GameBancParamResource* AsParamResource() { return reinterpret_cast<GameBancParamResource*>(this); }
 };
 static_assert(NN_OFFSETOF(FoliageStage, pParam) == 0x150);
+static_assert(NN_OFFSETOF(FoliageStage, refCount) == 0x164);
 
 // What a submit of a gather query gave.
 enum class FoliageGatherSubmit : u32 {

@@ -11,8 +11,8 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId LocalShadowSceneBiasParamTypeId{&LocalShadowSceneBiasParamTypeId};
-const agl::utl::ParameterTypeId LightShadowConfigTypeId{&LightShadowConfigTypeId};
+const agl::utl::ParameterTypeId LocalShadowSceneBiasParamTypeId{};
+const agl::utl::ParameterTypeId LightShadowConfigTypeId{};
 
 namespace {
 

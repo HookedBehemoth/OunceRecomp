@@ -8,8 +8,8 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId ActorParamTypeId{&ActorParamTypeId};
-const agl::utl::ParameterTypeId ActorSystemSettingTypeId{&ActorSystemSettingTypeId};
+const agl::utl::ParameterTypeId ActorParamTypeId{};
+const agl::utl::ParameterTypeId ActorSystemSettingTypeId{};
 
 namespace {
 

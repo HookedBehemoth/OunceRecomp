@@ -2,7 +2,7 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId VolumeLightParamTypeId{&VolumeLightParamTypeId};
+const agl::utl::ParameterTypeId VolumeLightParamTypeId{};
 
 namespace {
 

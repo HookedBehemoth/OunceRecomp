@@ -44,10 +44,13 @@ static_assert(NN_OFFSETOF(ParameterNode, ownFovyScale) == 0x5b);
 static_assert(NN_OFFSETOF(ParameterNode, ownMaxLevelDistScale) == 0x5d);
 static_assert(sizeof(ParameterNode) == 0x60);
 
+/// A parameter class's type object: the game's guarded static whose address its run-time cast compares (an image
+/// alias), and the table of virtual functions the game stores in it at its first use. Empty for a class whose static
+/// is not named yet (CastParameterObject's cast to it is fatal).
 struct ParameterTypeId {
-    const void* pId = nullptr;
+    const void** ppType = nullptr;
+    const void* const* pTypeVtable = nullptr;
 };
-static_assert(sizeof(ParameterTypeId) == 0x08);
 
 using ParameterCastFn = const ParameterNode* (*)(const void* pObject, const ParameterTypeId& type);
 

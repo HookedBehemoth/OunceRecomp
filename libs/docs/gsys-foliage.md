@@ -59,9 +59,10 @@ results (`FoliageMeshPlacement::Create`) and the gather lists' counters (`InitGa
   ([fluid](../../docs/graphics/fluid.md)).
 - All ids are limited to 0x11f. Shoot leaf ids are 0..202 (undergrowth), 203..263 (default 4 leaf), 264..276 (default 8
   leaf).
-- The six grid types are enabled by the stage parameter's flags (`foliage_stage_grid0_flag`..`5`: its own byte, else its
-  `$parent`'s through `foliage_stage_param_parent`, which casts with the game's guarded static type id). The stage
-  resource's parameter here is not the `GameBancParam` libs knows (its bytes +0x8a..+0x90 are these flags).
+- The six grid types are enabled by the stage's foliage parameters (`FoliageStageParam`, game::foliage::ResSceneParam,
+  the stage object's +0x150; not the stage's `GameBancParam`): bytes +0x8a..+0x90, each its own byte, else its
+  `$parent`'s (`GetGridFlag0`..`5`, `GetParentOf`, which casts with the game's type static
+  `engine::pFoliageStageType`). foliage_scene_setup keeps them, and +0x8b (`GetFlag8b`), as the foliage system's flag bits 5..11 (F+0x30).
 - Placement files: one per stage, loaded once: `Foliage/Placement/<folder>/<banc>.<LowTree or Ornament>.flnt`.
 - The parameter lists (`VegetationManager::LoadResLists`) are the foliage pack's files of a folder and an ending; each
   is read from `Work/<name up to its extension>.gyml`, and its id is its place among the files whose resource is of the

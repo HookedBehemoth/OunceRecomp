@@ -2,7 +2,7 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId VolumeFogAreaParamTypeId{&VolumeFogAreaParamTypeId};
+const agl::utl::ParameterTypeId VolumeFogAreaParamTypeId{};
 
 namespace {
 

@@ -160,7 +160,42 @@ void FoliageGatherList::ClearCounters() {
 
 // ---- The compute dispatches ----
 
-const agl::utl::ParameterTypeId FoliageStageParamTypeId{&FoliageStageParamTypeId};
+const agl::utl::ParameterTypeId FoliageStageParamTypeId{&engine::pFoliageStageType, engine::pParamTypeVtable};
+
+// ---- The stage's foliage parameter ----
+
+namespace {
+
+constexpr usize HasParentOffset = 0x10;   // (the field the game passes to foliage_stage_param_parent)
+
+// A flag's byte in the object of the $parent chain that holds it (the getters call themselves on the parent)
+const u8* GetStageFlag(const FoliageStageParam* pParam, u8 FoliageStageParam::*pFlag, u8 FoliageStageParam::*pOwn) {
+    while (!(pParam->*pOwn & agl::utl::kOwnParameterValue)) {
+        const FoliageStageParam* pParent = FoliageStageParam::GetParentOf(&pParam->hasParent);
+        if (pParent == nullptr) break;
+        pParam = pParent;
+    }
+    return &(pParam->*pFlag);
+}
+
+}  // namespace
+
+const FoliageStageParam* FoliageStageParam::GetParentOf(const u64* pHasParent) {
+    static_assert(NN_OFFSETOF(FoliageStageParam, hasParent) == HasParentOffset);
+    const auto* pParam = reinterpret_cast<const FoliageStageParam*>(reinterpret_cast<const u8*>(pHasParent) - HasParentOffset);
+    if (pParam->hasParent == 0) return nullptr;
+    const agl::utl::ParameterNodeLink* pLink = pParam->pParentLink;
+    if (pLink == nullptr || pLink->generation != pParam->linkGeneration || pLink->pObject == nullptr) return nullptr;
+    return static_cast<const FoliageStageParam*>(agl::utl::CastParameterObject(pLink->pObject, FoliageStageParamTypeId));
+}
+
+const u8* FoliageStageParam::GetGridFlag0() const { return GetStageFlag(this, &FoliageStageParam::gridFlag0, &FoliageStageParam::ownGridFlag0); }
+const u8* FoliageStageParam::GetGridFlag1() const { return GetStageFlag(this, &FoliageStageParam::gridFlag1, &FoliageStageParam::ownGridFlag1); }
+const u8* FoliageStageParam::GetGridFlag2() const { return GetStageFlag(this, &FoliageStageParam::gridFlag2, &FoliageStageParam::ownGridFlag2); }
+const u8* FoliageStageParam::GetGridFlag3() const { return GetStageFlag(this, &FoliageStageParam::gridFlag3, &FoliageStageParam::ownGridFlag3); }
+const u8* FoliageStageParam::GetGridFlag4() const { return GetStageFlag(this, &FoliageStageParam::gridFlag4, &FoliageStageParam::ownGridFlag4); }
+const u8* FoliageStageParam::GetGridFlag5() const { return GetStageFlag(this, &FoliageStageParam::gridFlag5, &FoliageStageParam::ownGridFlag5); }
+const u8* FoliageStageParam::GetFlag8b() const { return GetStageFlag(this, &FoliageStageParam::flag8b, &FoliageStageParam::ownFlag8b); }
 
 namespace {
 
@@ -679,7 +714,7 @@ void FoliageCullContext::DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRe
 
 // ---- The UboCtx update ----
 
-const agl::utl::ParameterTypeId FoliageLodSettingTypeId{&FoliageLodSettingTypeId};
+const agl::utl::ParameterTypeId FoliageLodSettingTypeId{};
 
 namespace {
 

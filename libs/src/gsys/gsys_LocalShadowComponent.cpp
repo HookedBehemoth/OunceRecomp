@@ -5,8 +5,8 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId LocalDepthShadowParamTypeId{&LocalDepthShadowParamTypeId};
-const agl::utl::ParameterTypeId LocalShadowBiasParamTypeId{&LocalShadowBiasParamTypeId};
+const agl::utl::ParameterTypeId LocalDepthShadowParamTypeId{};
+const agl::utl::ParameterTypeId LocalShadowBiasParamTypeId{};
 
 namespace {
 

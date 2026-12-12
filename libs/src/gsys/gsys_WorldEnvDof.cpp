@@ -5,7 +5,7 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId DofLensParamTypeId{&DofLensParamTypeId};
+const agl::utl::ParameterTypeId DofLensParamTypeId{};
 
 namespace {
 
