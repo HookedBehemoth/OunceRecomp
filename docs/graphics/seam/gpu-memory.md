@@ -242,7 +242,7 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 | `pass_local_shadow` 0x80255be0 | local shadow maps' draws, one flush | GPU write, flush | every frame with such lights | not proven | libs has the parts (gsys_LocalShadow.h); its caller f_8065fe30 is called by pass_scene_pipeline_entry, for which no caller was found | 5961 |
 | `f_8065fe30` | a flush (f_8065fe30) | flush | see the row above | not proven | the same | 120 |
 | `pass_fog_half_depth` 0x80289590 | fog's half depth copy | GPU copy | every frame | not proven | libs has it (`gsys_FogPrepass.cpp`); also called from f_8065fe30 | 834 |
-| `occlusion_query_alloc` 0x805224d0 | occlusion report memory | create, write | once per query set | libs, not connected | `QueryBlock::Allocate`; hook it | 270 |
+| `occlusion_query_alloc` 0x805224d0 | occlusion report memory | create, write | once per query set | libs | `QueryBlock::Allocate` | 270 |
 | `tera_scene_init` 0x80a38800 | terrain scene's blocks | write | once a scene | game | port ([tera](../../../libs/docs/tera.md) "Still engine code") | 1065 |
 | `job_list_build_b` 0x80c7bd00 | job list's blocks | write | once a scene | game | port | 2420 |
 | `ubo_view_env_blocks_create` 0x80c5b2b0 | environment blocks made | write | once a scene | libs | `CreateViewBlocks` | 1126 |

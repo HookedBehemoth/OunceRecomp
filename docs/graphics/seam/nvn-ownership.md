@@ -13,14 +13,14 @@ code (libs) then owns all memory the GPU uses, every upload, and every read of G
 
 ## What is left
 
-633 game functions (301,679 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
+631 game functions (301,239 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
 libs' by the first count's reading (`libs (first count)`: reached only through listeners and tables that libs answers
-itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **273 functions
-(143,476 instructions)**: 191 the game's, 14 more that libs calls as the game's, 8 that libs hooks or wraps (their body
-still runs), 19 with libs code that is not connected, 41 partly (some known callers are libs', others the game's or a
+itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **271 functions
+(143,036 instructions)**: 191 the game's, 14 more that libs calls as the game's, 8 that libs hooks or wraps (their body
+still runs), 17 with libs code that is not connected, 41 partly (some known callers are libs', others the game's or a
 pointer).
 
-**102 of them (93,008 instructions) called NVN in the thirteen tests' coverage runs** (`ounce coverage oot`). The other
+**100 of them (92,568 instructions) called NVN in the thirteen tests' coverage runs** (`ounce coverage oot`). The other
 171 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
 
 - The movie upscale network ("NDVE"): its one way in is `movie_player_renderer_init`'s branch for a player that holds an
@@ -56,7 +56,7 @@ called NVN in a coverage run.
 | E. Foliage and the GPU cull lists | 2 / 12,571 | 1 / 12,394 | foliage |
 | F. Terrain | 1 / 421 | 0 / 0 | terrain |
 | G. Effects (Vfx3) | – | – | – |
-| H. CPU cull and occlusion queries | 17 / 22,120 | 5 / 16,774 | cull |
+| H. CPU cull and occlusion queries | 15 / 21,680 | 3 / 16,334 | cull |
 | I. Models, skeletons, instances | 17 / 24,783 | 13 / 21,976 | models |
 | J. Shape lists recorded ahead | 16 / 12,837 | 13 / 12,155 | shape lists |
 | K. Vertex and index data | 6 / 701 | 6 / 701 | mesh data |
@@ -221,8 +221,15 @@ decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked)
 
 ### H. CPU cull and occlusion queries
 - **Owns:** the shapes' visibility words, query memory (a ring), the item lists. Job scratch 16.5 MB (`job_list_build_b`).
+- **Done:** the query reports' read (`cull_query_result_read`), the cull's query blocks (`cull_query_block_alloc`) and an
+  instance's own query (`occlusion_query_alloc`, its GPU memory block made as the game inlines it) (libs' functions,
+  `GUEST_REPLACE`; the two allocations twinned, `occlusion_query_alloc`'s first 1048 calls of hyrule_field also hashed
+  against a wrap of the game's body).
 - **libs has:** almost all (`gsys_ShapeCull`, `gsys_ModelViews`, `gsys_ShapeOcclusionQuery`, `gsys_RenderPipelineCreate`),
-  not connected. `cull_cpu_shapes` alone is 12,451.
+  not connected. `cull_cpu_shapes` alone is 12,451. The three left that called NVN in the tests
+  (`cull_cpu_shapes`, `cull_cpu_occlusion_reader`, `cull_instances_view_e111`) reach it through what they inline
+  (the query blocks' buffer set-up, the query reads' invalidates, the LOD flushes): connecting the cull's template
+  bodies (`CallModelInstancesView`) takes them.
 - **Cut:** `job_calc_runner`'s calls and `cull_population_worker`; tables 0x84c2f838 and 0x84c30038 (the cull's variants).
 - **Game logic:** it asks whether models are visible (answers.md). **Risk:** largest single step. **Test:** every scene;
   frozen comparison of the lists.
