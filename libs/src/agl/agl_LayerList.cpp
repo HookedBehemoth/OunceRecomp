@@ -25,6 +25,7 @@ constexpr u32 kCounterTimestampEnd = 0;
 constexpr u32 kPoolCpuCached = 1u << 2;
 constexpr u64 kCacheLine = 0x40;
 constexpr u32 kReportSize = 0x28;
+constexpr usize kVtableHeader = 0x10;   // (a vtable symbol's address to its first function)
 
 struct RecordOptions {
     static constexpr u8 Flag_MemoryCallback = 1u << 5;
@@ -97,7 +98,7 @@ void BeginCommands(LayerList& list, const ListRecorder::BeginInfo& info) {
     }
 }
 
-void SetLabel(LayerList& list) {
+void SetLabel(CommandList& list) {
     DrawHolder& holder = *list.pHolder;
     holder.labels[0] = list.pName;
     holder.savedFlags |= DrawHolder::SavedFlag_State;
@@ -112,13 +113,13 @@ void RestoreState(DrawHolder& holder) {
     SetFlag(holder.stateFlags, DrawHolder::StateFlag_Saved, (saved & DrawHolder::SavedFlag_Label) != 0);
 }
 
-void EndCommands(LayerList& list) {
+void EndCommands(CommandList& list) {
     nn::gfx::CommandBuffer cmd(list.pHolder->pCommands);
     list.commandHandle = cmd.EndRecording();
     list.controlUsed = static_cast<u32>(cmd.GetControlMemoryUsed());
     const u64 commandUsed = cmd.GetCommandMemoryUsed();
     list.commandUsed = static_cast<u32>(commandUsed);
-    SetFlag(list.flags, LayerList::Flag_HasCommands, commandUsed != 0 || list.controlUsed != 0);
+    SetFlag(list.flags, CommandList::Flag_HasCommands, commandUsed != 0 || list.controlUsed != 0);
     cmd.FinalizeNative();
     __atomic_fetch_sub(&GetRenderManager().openCommandBuffers, 1, __ATOMIC_ACQ_REL);
     if (list.pCommandPool == nullptr || (nn::gfx::MemoryPool::GetFlags(list.pCommandPool) & kPoolCpuCached) == 0) return;
@@ -219,7 +220,7 @@ LayerList& ListRecorder::End(DrawHolder& holder, s32 index) {
     return list;
 }
 
-u32 LayerList::EndRecordedCommands() {
+u32 CommandList::EndRecordedCommands() {
     RestoreState(*pHolder);
     EndCommands(*this);
     SetFlag(flags, Flag_Recording, false);
@@ -227,7 +228,7 @@ u32 LayerList::EndRecordedCommands() {
     return commandUsed;
 }
 
-bool LayerList::BeginImmediate(const void* pLabel) {
+bool CommandList::BeginImmediate(const void* pLabel) {
     const bool hasControl = controlUsed != 0;
     commandUsed = 0;
     controlUsed = 0;
@@ -253,7 +254,7 @@ bool LayerList::BeginImmediate(const void* pLabel) {
     return true;
 }
 
-bool LayerList::BeginInMemory(const GPUMemAddress& memory, u64 size, bool invalidate) {
+bool CommandList::BeginInMemory(const GPUMemAddress& memory, u64 size, bool invalidate) {
     void* pPool = memory.pPool;
     if (invalidate && pPool != nullptr && (nn::gfx::MemoryPool::GetFlags(pPool) & kPoolCpuCached) != 0) {
         const u64 first = memory.offset & ~(kCacheLine - 1);
@@ -266,6 +267,13 @@ bool LayerList::BeginInMemory(const GPUMemAddress& memory, u64 size, bool invali
     unk20 = reinterpret_cast<u64>(memory.pBlock);
     commandSize = pPool != nullptr ? static_cast<u32>(size) : 0u;
     return BeginImmediate(nullptr);
+}
+
+OwnControlList::OwnControlList() {
+    pVtable = engine::pOwnControlListVtable + kVtableHeader;
+    pName = engine::pUntitledName;
+    pControlMemory = controlMemory;
+    controlSize = ControlSize;
 }
 
 void LayerList::CopyRecorded(const LayerList& list) {

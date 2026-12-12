@@ -59,7 +59,7 @@ void DrawHolder::Detach() {
     listIndex = -1;
 }
 
-void DrawHolder::SetList(lyr::LayerList* pNewList) {
+void DrawHolder::SetList(lyr::CommandList* pNewList) {
     if (pList != nullptr) pList->pHolder = nullptr;
     if (pNewList != nullptr) pNewList->pHolder = this;
     pList = pNewList;
@@ -105,7 +105,7 @@ void DrawHolder::EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits) 
     constexpr u32 kPoolCpuCached = 1u << 2;
     constexpr u64 kCacheLine = 0x40;
 
-    lyr::LayerList& list = *pList;
+    lyr::CommandList& list = *pList;
     DrawHolder& listHolder = *list.pHolder;
     const u8 saved = listHolder.savedFlags;
     if ((saved & (SavedFlag_Label | SavedFlag_State)) != 0) {
@@ -119,9 +119,9 @@ void DrawHolder::EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits) 
     const u64 commandUsed = cmd.GetCommandMemoryUsed();
     list.commandUsed = static_cast<u32>(commandUsed);
     if (commandUsed != 0 || list.controlUsed != 0) {
-        list.flags |= lyr::LayerList::Flag_HasCommands;
+        list.flags |= lyr::CommandList::Flag_HasCommands;
     } else {
-        list.flags &= ~lyr::LayerList::Flag_HasCommands;
+        list.flags &= ~lyr::CommandList::Flag_HasCommands;
     }
     cmd.FinalizeNative();
     RenderManager& rm = GetRenderManager();
@@ -132,7 +132,7 @@ void DrawHolder::EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits) 
         nn::gfx::MemoryPool::FlushMappedRange(list.pCommandPool, static_cast<s64>(first), end - first);
     }
 
-    list.flags = static_cast<u8>((list.flags & ~lyr::LayerList::Flag_Recording) | lyr::LayerList::Flag_Ended);
+    list.flags = static_cast<u8>((list.flags & ~lyr::CommandList::Flag_Recording) | lyr::CommandList::Flag_Ended);
     if (pCommandUsed != nullptr) *pCommandUsed = list.commandUsed;
     if (pControlUsed != nullptr) *pControlUsed = list.controlUsed;
     if (waits) engine::gfx_immediate_wait(&list);

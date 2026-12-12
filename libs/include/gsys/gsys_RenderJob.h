@@ -26,20 +26,6 @@ struct RenderJobRange {
 };
 static_assert(sizeof(RenderJobRange) == 0x8);
 
-/// A whole LOD's draw of a shape, recorded ahead (0x270 bytes)
-struct ShapeLodCommands {
-    static constexpr u8 Flag_Valid = 1u << 0;
-
-    u8 reserved00[0x50] = {};
-    u64 handle = 0;            // +0x50
-    u8 flags = 0;              // +0x58
-    u8 reserved59[0x268 - 0x59] = {};
-    s32 triangleCount = 0;     // +0x268
-    u32 reserved26c = 0;
-};
-static_assert(NN_OFFSETOF(ShapeLodCommands, triangleCount) == 0x268);
-static_assert(sizeof(ShapeLodCommands) == 0x270);
-
 /// What a key's shape delegate is called with
 struct PassShapeDraw {
     enum class Phase : u32 { Begin, BeforeItem, AfterItem, End };

@@ -1048,6 +1048,15 @@ static_assert(NN_OFFSETOF(ShapeProgramSlot, vertexListOwner) == 0x2e);
 
 constexpr s32 ShapeProgramSlots = 23;
 
+/// A whole LOD's draw of a shape, recorded ahead (ShapeResource::BuildDrawLists; 0x270 bytes): a command list with its
+/// own control memory, the LOD's triangles behind it
+struct ShapeLodCommands : agl::lyr::OwnControlList {
+    s32 triangleCount = 0;     // +0x268
+    u32 reserved26c = 0;
+};
+static_assert(NN_OFFSETOF(ShapeLodCommands, triangleCount) == 0x268);
+static_assert(sizeof(ShapeLodCommands) == 0x270);
+
 /// A shape of the same part as another (one of a list)
 struct ShapeLink {
     const nn::g3d::ResShape* pTarget = nullptr;   // +0x00
@@ -1062,7 +1071,7 @@ struct ShapeResource {
     u8 reserved5e7[9] = {};                   // +0x5e7
     const void* const* ppVertexInputs = nullptr;   // +0x5f0
     u8 reserved5f8[0x638 - 0x5f8] = {};       // +0x5f8
-    const void* pLodDrawLists = nullptr;      // +0x638
+    ShapeLodCommands* pLodDrawLists = nullptr;   // +0x638: one for each LOD (lodLimit)
     const ShapeLink* pLinks = nullptr;        // +0x640: the shapes its world sphere takes in as well
     agl::GPUMemAddress vertexListMemory{};    // +0x648: where the slots' vertex lists are recorded, one after another
     u32 vertexListSize = 0;                   // +0x668: the bytes there (0: none recorded)
@@ -1075,7 +1084,7 @@ struct ShapeResource {
     const char* pName = nullptr;              // +0x680: "<mesh>__<material>"
     u8 reserved688[0x14] = {};                // +0x688
     u8 lodLimit = 0;                          // +0x69c: into the item's LOD limit bits
-    u8 reserved69d = 0;                       // +0x69d
+    u8 listFlags = 0;                         // +0x69d: ListFlag_*
     u8 geometryMode = 0;                      // +0x69e
     u8 meshKind = 0;                          // +0x69f
     u32 reserved6a0 = 0;                      // +0x6a0
@@ -1086,6 +1095,14 @@ struct ShapeResource {
     /// owner), one after another in the resource's memory, each from a 4-aligned start: on a holder of its own, the
     /// list begun, the slot's vertex input recorded, the list ended
     GUEST_REPLACE(shape_list_vertex_driver) void BuildVertexLists();
+    /// The LODs' whole draws recorded ahead into the memory from its start (size: the bytes there), each list from the
+    /// 4-aligned cursor on a holder of its own, then the slots' vertex lists in the rest when it has them; returns the
+    /// bytes used
+    GUEST_REPLACE(shape_list_build_draw) u64 BuildDrawLists(const agl::GPUMemAddress& memory, u64 size);
+    /// The bytes BuildDrawLists needs: each LOD's draw recorded once into the render manager's immediate memory to
+    /// measure it, 4-aligned, and the vertex lists' size
+    GUEST_REPLACE(shape_list_build_scratch) u64 CalcDrawListSize() const;
+    static constexpr u8 ListFlag_NoLodLists = 1u << 0;   // no LOD draw is recorded ahead
     /// What a slot's vertex list holds: its vertex input and buffers, its blocks
     GUEST_CALL(shape_vertex_list_record) void RecordVertexList(agl::DrawHolder& holder, s32 slot) const;
 };

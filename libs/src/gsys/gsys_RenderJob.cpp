@@ -512,11 +512,11 @@ constexpr u8 kMeshKindTaskGroups = 2;
 
 s32 DrawWholeShape(const SetupShapeItem& item, const ShapeResource& shape, const JobContext& ctx, u32 lod) {
     void* pCmd = CommandBufferOf(ctx);
-    const ShapeLodCommands& commands = static_cast<const ShapeLodCommands*>(shape.pLodDrawLists)[lod];
+    const ShapeLodCommands& commands = shape.pLodDrawLists[lod];
     const s32 instances = nn::util::Max<s32>(item.instanceCount, 1);
-    if (item.instanceCount < 2 && (commands.flags & ShapeLodCommands::Flag_Valid) != 0 &&
+    if (item.instanceCount < 2 && (commands.flags & ShapeLodCommands::Flag_HasCommands) != 0 &&
         (ctx.flags & ContextBits::PrecompiledLists) != 0) {
-        nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(1, &commands.handle);
+        nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(1, &commands.commandHandle);
     } else {
         DrawShapeLod(shape, *ctx.job, static_cast<s32>(lod), instances);
     }
@@ -801,7 +801,7 @@ void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 dra
         triangles = DrawWholeShape(item, shape, ctx, lod);
     } else if ((path & SubmeshPathFlag::kStoredList) != 0) {
         item.pOcclusionQuery->DrawIndexStream(*ctx.job, ctx.viewSlot);
-        triangles = static_cast<const ShapeLodCommands*>(shape.pLodDrawLists)[lod].triangleCount;
+        triangles = shape.pLodDrawLists[lod].triangleCount;
     } else if ((path & SubmeshPathFlag::kPerSubmesh) != 0) {
         const ItemSubmeshRuns* pList = nullptr;
         if ((path & SubmeshPathFlag::kViewList) != 0 && item.pViewLists != nullptr) {
@@ -1021,7 +1021,7 @@ struct InstanceDrawing {
         secondBind = (path & kPathBit9) != 0;
         visibleList = (ctx.flags & Flag_VisibleList) != 0;
         lodList = (ctx.flags & ContextBits::PrecompiledLists) != 0 &&
-                  (static_cast<const ShapeLodCommands*>(shape.pLodDrawLists)->flags & ShapeLodCommands::Flag_Valid) != 0;
+                  (shape.pLodDrawLists->flags & ShapeLodCommands::Flag_HasCommands) != 0;
         queryCondition = (ctx.flags & Flag_QueryCondition) != 0;
         modelCondition = !queryCondition && (ctx.pPass->queueFlags & 1u) != 0;
         counted = (ctx.flags & Flag_Counted) != 0;
@@ -1156,9 +1156,9 @@ private:
             BeginUnitConditionalRender(m_Ctx, entry.pModelBlock);
         }
 
-        const ShapeLodCommands& commands = static_cast<const ShapeLodCommands*>(shape.pLodDrawLists)[entry.lod];
+        const ShapeLodCommands& commands = shape.pLodDrawLists[entry.lod];
         if (m_Drawing.lodList) {
-            nn::gfx::CommandBuffer(Marked(m_pCmd)).CallCommands(1, &commands.handle);
+            nn::gfx::CommandBuffer(Marked(m_pCmd)).CallCommands(1, &commands.commandHandle);
         } else {
             DrawShapeLod(shape, *m_Ctx.job, entry.lod, 1);
         }

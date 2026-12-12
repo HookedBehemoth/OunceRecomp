@@ -14,8 +14,9 @@ namespace lyr {
 
 struct Layer;
 
-/// A list a worker thread recorded for a layer, or a step of one
-struct LayerList {
+/// A command list: its command memory in a pool, its control memory, its holder while it records, the handle of what it
+/// recorded (0x60 bytes)
+struct CommandList {
     static constexpr u8 Flag_HasCommands = 1u << 0;
     static constexpr u8 Flag_Ended = 1u << 1;
     static constexpr u8 Flag_Recording = 1u << 2;
@@ -23,8 +24,6 @@ struct LayerList {
     static constexpr u8 Flag_Kind = 1u << 4;
     static constexpr u8 Flag_NoCommandCallback = 1u << 5;
 
-    /// What another list recorded (the display's copy of it)
-    void CopyRecorded(const LayerList& list);
     /// Ends recording on its holder's command buffer, flushes if cached, and returns bytes used (f_80c4df80)
     GUEST_REPLACE(list_end_commands) u32 EndRecordedCommands();
     /// Begins recording an immediate command buffer (agl_cmdbuf_begin)
@@ -33,7 +32,7 @@ struct LayerList {
     /// label; first, when asked, the CPU's cached copy of that memory is dropped if the pool is CPU-cached
     GUEST_REPLACE(shape_list_build_vertex_scratch) bool BeginInMemory(const GPUMemAddress& memory, u64 size, bool invalidate);
 
-    u64 unk00 = 0;
+    const void* pVtable = nullptr; // +0x00: OwnControlList's (the recorder's lists: unknown)
     u64 commandOffset = 0;         // +0x08: in the pool
     u32 unk10 = 0;                 // +0x10
     u8 reserved14[4] = {};
@@ -49,6 +48,35 @@ struct LayerList {
     u64 commandHandle = 0;         // +0x50: of the list's command buffer
     u8 flags = 0;                  // +0x58: Flag_*
     u8 reserved59[7] = {};
+};
+static_assert(NN_OFFSETOF(CommandList, commandOffset) == 0x08);
+static_assert(NN_OFFSETOF(CommandList, pCommandPool) == 0x18);
+static_assert(NN_OFFSETOF(CommandList, commandSize) == 0x28);
+static_assert(NN_OFFSETOF(CommandList, pName) == 0x30);
+static_assert(NN_OFFSETOF(CommandList, pControlMemory) == 0x40);
+static_assert(NN_OFFSETOF(CommandList, commandHandle) == 0x50);
+static_assert(NN_OFFSETOF(CommandList, flags) == 0x58);
+static_assert(sizeof(CommandList) == 0x60);
+
+/// A command list with its own control memory behind it, named "untitled" (0x268 bytes): a shape LOD's draw recorded
+/// ahead (shape_resource_init_from_fshp makes them), or a list on the stack that measures a draw
+struct OwnControlList : CommandList {
+    static constexpr u32 ControlSize = 0x200;
+
+    /// Zeroed, its control memory its own (the image's vtable and name)
+    OwnControlList();
+
+    u8 controlMemory[ControlSize] = {};   // +0x060
+    u64 unk260 = 0;                       // +0x260: zeroed with the control memory
+};
+static_assert(NN_OFFSETOF(OwnControlList, controlMemory) == 0x60);
+static_assert(sizeof(OwnControlList) == 0x268);
+
+/// A list a worker thread recorded for a layer, or a step of one
+struct LayerList : CommandList {
+    /// What another list recorded (the display's copy of it)
+    void CopyRecorded(const LayerList& list);
+
     Layer* pLayer = nullptr;       // +0x60
     s32 sortKey = 0;               // +0x68
     u8 memoryIndex = 0;            // +0x6c: the recorder's memory the list is in
@@ -58,13 +86,6 @@ struct LayerList {
     u64 unk70[2] = {};             // +0x70
     const u64* pReports[3] = {};   // +0x80: the GPU addresses of the counters' reports (begin, begin, end)
 };
-static_assert(NN_OFFSETOF(LayerList, commandOffset) == 0x08);
-static_assert(NN_OFFSETOF(LayerList, pCommandPool) == 0x18);
-static_assert(NN_OFFSETOF(LayerList, commandSize) == 0x28);
-static_assert(NN_OFFSETOF(LayerList, pName) == 0x30);
-static_assert(NN_OFFSETOF(LayerList, pControlMemory) == 0x40);
-static_assert(NN_OFFSETOF(LayerList, commandHandle) == 0x50);
-static_assert(NN_OFFSETOF(LayerList, flags) == 0x58);
 static_assert(NN_OFFSETOF(LayerList, pLayer) == 0x60);
 static_assert(NN_OFFSETOF(LayerList, sortKey) == 0x68);
 static_assert(NN_OFFSETOF(LayerList, memoryIndex) == 0x6c);

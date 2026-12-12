@@ -13,6 +13,7 @@ namespace agl {
 struct DrawHolder;
 
 namespace lyr {
+struct CommandList;
 struct LayerList;
 }
 
@@ -399,7 +400,7 @@ struct DrawHolder {
     /// Records no list any more: what comes goes to the device's own command buffer
     void Detach();
     /// Records into the list (none: no list), which it takes from the one it had
-    void SetList(lyr::LayerList* pNewList);
+    void SetList(lyr::CommandList* pNewList);
     GUEST_REPLACE(cull_pass_mark) void SetRecordingMode(u8 mode);
     GUEST_REPLACE(gfx_immediate_end) void EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits);
 
@@ -420,7 +421,7 @@ struct DrawHolder {
     const void* labels[4] = {};           // +0x148
     u8 savedFlags = 0;                    // +0x168: SavedFlag_*
     u8 reserved169[7] = {};
-    lyr::LayerList* pList = nullptr;      // +0x170: the list recorded
+    lyr::CommandList* pList = nullptr;    // +0x170: the list recorded
     lyr::LayerList* pLastList = nullptr;  // +0x178
     s16 listIndex = 0;                    // +0x180: -1: none
     u8 jobKind = 0;                       // +0x182

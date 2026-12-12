@@ -236,6 +236,8 @@ address	label	how	symbol	file
 80291c60	noise_gen_holder_render	citation	gsys::NoiseTextureSet::Draw	libs/include/gsys/gsys_NoiseTexture.h
 80291fc0	pass_camera_alpha	citation	gsys::CameraAlphaRenderer::Draw	libs/include/gsys/gsys_CameraAlpha.h
 80292ef0	camera_alpha_depth_draw	citation	gsys::CameraAlphaRenderer::DrawDepthItems	libs/include/gsys/gsys_CameraAlpha.h
+80293190	shape_list_build_scratch	replace	gsys::ShapeResource::CalcDrawListSize	libs/include/gsys/gsys_ModelUnit.h
+80293890	shape_list_build_draw	replace	gsys::ShapeResource::BuildDrawLists	libs/include/gsys/gsys_ModelUnit.h
 80293f10	exposure_pass_sum_a	citation	gsys::LightExposure::SumA	libs/include/gsys/gsys_LightExposure.h
 80294720	exposure_pass_sum_b	citation	gsys::LightExposure::SumB	libs/include/gsys/gsys_LightExposure.h
 80295060	pass_env_cube_compute	citation	gsys::ColorCopyPass::DrawCubeExposure	libs/include/gsys/gsys_ColorCopy.h
@@ -367,10 +369,10 @@ address	label	how	symbol	file
 8043f950	camera_alpha_item_draw	citation	gsys::CameraAlphaItem::Draw	libs/include/gsys/gsys_CameraAlpha.h
 80441ee0	-	citation	nn::gfx::VertexStateInfo::CalcMemorySize	libs/include/nn/gfx/gfx_StateInfo.h
 80442be0	-	citation	nn::gfx::InitializeState	libs/src/gfx/gfx_StateInfo.cpp
-8044e8e0	shape_list_build_vertex_scratch	replace	agl::lyr::LayerList::BeginInMemory	libs/include/agl/agl_LayerList.h
+8044e8e0	shape_list_build_vertex_scratch	replace	agl::lyr::CommandList::BeginInMemory	libs/include/agl/agl_LayerList.h
 80451ba0	shader_params_update	replace	ui2d::ShaderParams::Update	libs/include/ui2d/ui2d_Resources.h
 80457e60	shape_list_vertex_driver	replace	gsys::ShapeResource::BuildVertexLists	libs/include/gsys/gsys_ModelUnit.h
-804581b0	agl_cmdbuf_begin	citation+replace	agl::lyr::LayerList::BeginImmediate	libs/include/agl/agl_LayerList.h
+804581b0	agl_cmdbuf_begin	citation+replace	agl::lyr::CommandList::BeginImmediate	libs/include/agl/agl_LayerList.h
 8045fd50	xlink_emit_event	citation	gsys::EmitXLinkEvent	libs/include/gsys/gsys_VfxEmissionSettings.h
 8048b8a0	fluid_update	citation	gsys::EnvFluid::Update	libs/include/gsys/gsys_Env.h
 8048b8a0	fluid_update	citation	gsys::UpdateFluid	libs/include/gsys/gsys_Fluid.h
@@ -785,7 +787,7 @@ address	label	how	symbol	file
 80c4acc0	agl_dynamic_ubo_buffer_init	replace	agl::DynamicUniformBlock::Init	libs/include/agl/agl_UniformRing.h
 80c4d6e0	agl_ssb_set_storage	replace	agl::ShaderStorageBlock::SetStorage	libs/include/agl/agl_DrawContext.h
 80c4df00	agl_span_invalidate	replace	agl::GPUMemAddress::InvalidateCpuCache	libs/include/agl/agl_GPUMemBlock.h
-80c4df80	list_end_commands	citation+replace	agl::lyr::LayerList::EndRecordedCommands	libs/include/agl/agl_LayerList.h
+80c4df80	list_end_commands	citation+replace	agl::lyr::CommandList::EndRecordedCommands	libs/include/agl/agl_LayerList.h
 80c4e1d0	agl_span_flush	replace	agl::GPUMemAddress::FlushCpuCache	libs/include/agl/agl_GPUMemBlock.h
 80c4e250	storage_block_create	citation	gsys::BakeRecordManager::Initialize	libs/include/gsys/gsys_BakeRecords.h
 80c4e570	bake_records_first_index	citation	gsys::BakeRecordManager::GetFirstRecord	libs/include/gsys/gsys_BakeRecords.h

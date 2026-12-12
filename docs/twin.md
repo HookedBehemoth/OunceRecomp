@@ -151,11 +151,12 @@ has no way to leave them out.
   render manager's +0x990 list +0x38, reported as a host address). Both sides record the copy through a `DrawHolder` on their stack and leave the list naming it after the call
   (`gfx_immediate_end` does not clear it, in the game as in libs): the game's body's stack address against the
   port's host stack address. The GPU calls (17) and every other byte are the same.
-- `shape_list_vertex_driver`: 5 bytes at a slot's vertex list +0x38 (`agl::lyr::LayerList::pHolder`, reported as
-  `x0+0x28->+0x38` or as the list's host address). Each list records through a `DrawHolder` on the caller's stack and
-  keeps naming it after the call (the holder's destructor does not clear it, in the game as in libs): the game's body's
-  stack address against the port's host stack address. The GPU calls (11 a sample in kokiri) and every other byte are
-  the same.
+- `shape_list_vertex_driver`, `shape_list_build_draw`: 4 or 5 bytes at a list's +0x38
+  (`agl::lyr::CommandList::pHolder`): a slot's vertex list (reported as `x0+0x28->+0x38` or as the list's address)
+  and, for `shape_list_build_draw`, each LOD's record at `[x0+0x638]` (often reported as `x0+0x780`: the records lie
+  behind the resource). Each list records through a `DrawHolder` on the caller's stack and keeps naming it after the
+  call (the holder's destructor does not clear it, in the game as in libs): the game's body's stack address against the
+  port's host stack address. The GPU calls (9 to 20 a sample in kokiri) and every other byte are the same.
 - `movie_renderer_copy_frame`: the frame's draw (the renderer's virtual function +0x18, `movie_renderer_draw_plain`, the
   game's in both) describes its sampler on its stack and leaves byte +0x25 (`agl::SamplerDesc::unk25`) unwritten, as
   `texture_mip_chain_draw` does (above): it is what the caller's frames left there, the game's body's or the port's. On
