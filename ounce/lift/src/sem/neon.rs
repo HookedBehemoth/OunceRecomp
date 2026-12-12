@@ -669,7 +669,8 @@ fn t_simd_3same(b: &mut Builder, i: &Insn, _pc: u64) {
         let t = VT(0, i.f(Fld::Q), false);
         let n = vread(b, i.f(Fld::Rn), t);
         let m = vread(b, i.f(Fld::Rm), t);
-        let d = vread(b, i.f(Fld::Rd), t);
+        // (only the bit selects read the destination: and, orr, eor, bic and orn write all of it, so the summaries'
+        // liveness takes no read of Rd there; `mov vd.16b, vn.16b` is an orr)
         let r = match mn {
             "and" => bin(b, BinOp::And, n, m),
             "orr" => bin(b, BinOp::Or, n, m),
@@ -679,18 +680,21 @@ fn t_simd_3same(b: &mut Builder, i: &Insn, _pc: u64) {
                 bin(b, if mn == "bic" { BinOp::And } else { BinOp::Or }, n, nm)
             }
             "bsl" => {
+                let d = vread(b, i.f(Fld::Rd), t);
                 let a = bin(b, BinOp::And, d, n);
                 let nd = b.not(d);
                 let c = bin(b, BinOp::And, nd, m);
                 bin(b, BinOp::Or, a, c)
             }
             "bit" => {
+                let d = vread(b, i.f(Fld::Rd), t);
                 let a = bin(b, BinOp::And, n, m);
                 let nm = b.not(m);
                 let c = bin(b, BinOp::And, d, nm);
                 bin(b, BinOp::Or, a, c)
             }
             _ => {
+                let d = vread(b, i.f(Fld::Rd), t);
                 let a = bin(b, BinOp::And, d, m);
                 let nm = b.not(m);
                 let c = bin(b, BinOp::And, n, nm);
