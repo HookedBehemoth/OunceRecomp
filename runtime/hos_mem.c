@@ -25,17 +25,89 @@ static uint64_t sys_used;
 /* mem.fixed: the guest's memory at the same addresses each run, so that what the game keeps of them (its pointers, a
    heap's order) is the same, with the process's own (the executable, the libraries, the threads' memory) not
    randomized (hos_main.c). Far below the executable and the libraries' mappings (0x5555... and 0x7fff... without
-   randomization); the address regions bump up from REGIONS_AT, freed ones not reused */
+   randomization). An address region comes from a window of its own for each asking thread and size: the window that
+   the thread's name, how many threads took that name before it, and the size hash to (a taken one: the next), bumped
+   up by that thread's asks of that size alone, freed regions not reused. So a region's address follows only its own
+   thread's asks of its size, not how the threads' asks interleave nor the other sizes' (kokiri: some 7,400 regions a
+   run in 535 such windows, 5,560 of them the "Resource Memory" thread's for the loads, of the same sizes in another
+   order each run; the largest 306 MiB) */
 enum { FIXED_SYS_AT = 0x010000000000ULL, FIXED_HEAP_AT = 0x020000000000ULL, FIXED_VAMM_AT = 0x030000000000ULL,
-       FIXED_REGIONS_AT = 0x040000000000ULL, FIXED_REGIONS_END = 0x050000000000ULL };
+       FIXED_REGIONS_AT = 0x040000000000ULL, WINDOW_BITS = 29, WINDOWS = 1 << 17,   /* (512 MiB each, to 0x440000000000) */
+       KEYS = 4096, NAMES = 256 };
 static int fixed;
-static uint64_t fixed_next = FIXED_REGIONS_AT;   /* (under the lock) */
+/* (under the lock) the windows taken, each by its key; the threads' names, each owner's index among those of its name */
+static uint32_t *window_used;   /* (a bit a window) */
+static struct { const void *owner; uint64_t name, size; uint32_t window; uint64_t next; } keys[KEYS];
+static int nkeys;
+static struct { const void *owner; uint64_t name; int index; } names[NAMES];
+static int nnames;
+static uint64_t name_hash(const char *s) {
+    uint64_t h = 1469598103934665603ULL;   /* (FNV-1a) */
+    while (*s) h = (h ^ (uint8_t)*s++) * 1099511628211ULL;
+    return h;
+}
+static int name_index(const void *owner, uint64_t name) {
+    int index = 0;
+    for (int i = 0; i < nnames; i++) {
+        if (names[i].name != name) continue;
+        if (names[i].owner == owner) return names[i].index;
+        index++;
+    }
+    if (nnames < NAMES) names[nnames].owner = owner, names[nnames].name = name, names[nnames++].index = index;
+    return index;
+}
+static uint32_t window_claim(uint64_t h, const char *nm, uint64_t size) {
+    if (!window_used) window_used = (uint32_t *)calloc(WINDOWS / 32, sizeof *window_used);
+    const uint32_t first = (uint32_t)(h >> 40) % WINDOWS;
+    uint32_t w = first;
+    int probes = 0;
+    while (window_used[w / 32] & 1u << (w % 32)) {
+        if (++probes == WINDOWS) hos_fatal(NULL, "mem: the fixed address regions' %d windows are taken", WINDOWS);
+        w = (w + 1) % WINDOWS;
+    }
+    window_used[w / 32] |= 1u << (w % 32);
+    if (probes) hos_log("mem: thread %s, size %#llx: its address window %u was taken, %d on", nm, (unsigned long long)size, first, probes);
+    return w;
+}
 static int reserve(os_cpu_mapping *m, uint64_t at, size_t size, size_t align) {
     if (!fixed) return os_cpu_mapping_reserve(m, size, align);
     const int r = os_cpu_mapping_reserve_at(m, at, size);
     if (r < 0) hos_fatal(NULL, "mem: the fixed address %#llx (%#zx bytes) is taken (mem.fixed=0 lets the system choose)",
                          (unsigned long long)at, size);
     return r;
+}
+
+/* the next fixed address for the asking thread and size (under the lock) */
+static uint64_t window_take(uint64_t size, uint64_t align) {
+    HosThread *self = hos_self();
+    const char *nm = self ? hos_thread_name(self) : "(host)";
+    const uint64_t name = name_hash(nm);
+    int k = 0;
+    while (k < nkeys && !(keys[k].owner == (const void *)self && keys[k].name == name && keys[k].size == size)) k++;
+    if (k == nkeys) {
+        if (nkeys == KEYS) hos_fatal(NULL, "mem: more than %d fixed address windows asked for", KEYS);
+        const uint64_t h = (name ^ (uint64_t)name_index(self, name) * 0x9e3779b97f4a7c15ULL ^ size * 0xc2b2ae3d27d4eb4fULL) * 0xff51afd7ed558ccdULL;
+        keys[k].owner = self, keys[k].name = name, keys[k].size = size, keys[k].window = window_claim(h, nm, size);
+        keys[k].next = FIXED_REGIONS_AT + ((uint64_t)keys[k].window << WINDOW_BITS);
+        nkeys++;
+    }
+    uint64_t at = (keys[k].next + align - 1) & ~(align - 1);
+    if (at + size > FIXED_REGIONS_AT + ((uint64_t)(keys[k].window + 1) << WINDOW_BITS)) {
+        /* (a full window, or a region larger than one: the next windows free in a row, for this key from now on) */
+        const uint64_t n = (size + align + (1ULL << WINDOW_BITS) - 1) >> WINDOW_BITS;
+        uint32_t w = (keys[k].window + 1) % WINDOWS;
+        for (;;) {
+            uint64_t i = 0;
+            while (i < n && w + i < WINDOWS && !(window_used[(w + i) / 32] & 1u << ((w + i) % 32))) i++;
+            if (i == n) break;
+            w = (uint32_t)((w + i + 1) % WINDOWS);
+        }
+        for (uint64_t i = 0; i < n; i++) window_used[(w + i) / 32] |= 1u << ((w + i) % 32);
+        keys[k].window = (uint32_t)(w + n - 1);
+        at = (FIXED_REGIONS_AT + ((uint64_t)w << WINDOW_BITS) + align - 1) & ~(align - 1);
+    }
+    keys[k].next = at + size;
+    return at;
 }
 
 static os_cpu_mapping *regions;
@@ -262,11 +334,8 @@ uint64_t hos_region_alloc(uint64_t size, uint64_t align) {
     uint64_t at = 0;
     if (fixed) {
         LOCK();
-        at = (fixed_next + align - 1) & ~(align - 1);
-        fixed_next = at + size;
-        UNLOCK();
-        if (fixed_next > FIXED_REGIONS_END) hos_fatal(NULL, "mem: the fixed address regions are used up (%#llx)", (unsigned long long)at);
-    }
+        at = window_take(size, align);
+        UNLOCK();    }
     if (reserve(&m, at, (size_t)size, (size_t)align) < 0 ||
         os_cpu_mapping_commit(&m, 0, m.size) < 0)
         hos_fatal(NULL, "address region allocation failed (%#llx bytes, align %#llx)",
