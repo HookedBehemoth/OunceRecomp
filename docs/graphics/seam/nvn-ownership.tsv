@@ -243,7 +243,6 @@ address	name	nvn procs (without nvn)	instructions	caller count	callers (* = repl
 82116610	f_82116610	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute	789	0	-	1	game	movie	-	-
 82117310	f_82117310	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute	809	0	-	1	game	movie	-	-
 82c201c0	f_82c201c0	MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	177	1	f_82c1f950	0	game	foliage	-	-
-82c24db0	vegetation_res_lists_load	MemoryPoolFlushMappedRange MemoryPoolGetFlags	12394	2	f_82c205a0; foliage_mgr_update	0	game	foliage	grass_cut hyrule_field hyrule_field_grass_cut hyrule_field_reenter kokiri kokiri_menu kokiri_outdoor market options_menu sword_slash trail_warps vfx_static water_splash	-
 831e1200	f_831e1200	MemoryPoolFlushMappedRange MemoryPoolGetFlags	229	1	f_800cbeb0	0	game	models	-	-
 831e29a0	f_831e29a0	CommandBufferUpdateUniformBuffer	107	15	color_copy_second_draw; f_834c28e0; f_834c2ee0; f_834c3570; f_834c3ee0; f_834c49f0; +9	0	partly	leftover draws	-	-
 831e2b50	f_831e2b50	CommandBufferUpdateUniformBuffer	109	33	f_8025d260; pass_vrs_bilateral*; f_80289240; color_copy_second_draw; f_80a25570; grid_occluder_draw; +27	0	partly	leftover draws	-	-

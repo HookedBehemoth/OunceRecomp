@@ -13,14 +13,14 @@ code (libs) then owns all memory the GPU uses, every upload, and every read of G
 
 ## What is left
 
-631 game functions (301,239 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
+630 game functions (288,845 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
 libs' by the first count's reading (`libs (first count)`: reached only through listeners and tables that libs answers
-itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **271 functions
-(143,036 instructions)**: 191 the game's, 14 more that libs calls as the game's, 8 that libs hooks or wraps (their body
+itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **270 functions
+(130,642 instructions)**: 190 the game's, 14 more that libs calls as the game's, 8 that libs hooks or wraps (their body
 still runs), 17 with libs code that is not connected, 41 partly (some known callers are libs', others the game's or a
 pointer).
 
-**100 of them (92,568 instructions) called NVN in the thirteen tests' coverage runs** (`ounce coverage oot`). The other
+**99 of them (80,174 instructions) called NVN in the thirteen tests' coverage runs** (`ounce coverage oot`). The other
 171 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
 
 - The movie upscale network ("NDVE"): its one way in is `movie_player_renderer_init`'s branch for a player that holds an
@@ -53,7 +53,7 @@ called NVN in a coverage run.
 | B. Present, window, display buffers | – | – | – |
 | C. Resolution and GPU timing | – | – | – |
 | D. View, environment and light blocks | 3 / 822 | 0 / 0 | views |
-| E. Foliage and the GPU cull lists | 2 / 12,571 | 1 / 12,394 | foliage |
+| E. Foliage and the GPU cull lists | 1 / 177 | 0 / 0 | foliage |
 | F. Terrain | 1 / 421 | 0 / 0 | terrain |
 | G. Effects (Vfx3) | – | – | – |
 | H. CPU cull and occlusion queries | 15 / 21,680 | 3 / 16,334 | cull |
