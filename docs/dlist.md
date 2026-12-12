@@ -252,7 +252,10 @@ buffers turn over. `--words` prints every run of differing words, each float to 
 | `presents` | an integer word (below 2^24) larger in B by exactly the presents between the two frames | the frame numbers (agl's frame counter, gsys' view and scene frames: the camera block's m15 +0x428, the fog's +0x1c4, the depth block's +0x338) pick the copies of double-buffered blocks and the textures' last use; held, they would turn those over wrongly |
 
 What the frozen world no longer varies in, by its holds (`deviations.tsv` world-freeze, `oot_probes.c`): the foliage's
-frame count (1792 +0x64), and the stack bytes three of the game's block writers upload without writing them
+frame count (1792 +0x64), the pre-actor display set (its timer composes the instance records into the manager's other
+buffer every 301 presents, frozen or not, and the two buffers' instances carry the serials of their own making in their
+shape blocks: kokiri's instanced models' 256 +0x4c, 0x2cf8 apart, which ports against game showed in 124 to 153
+commands when the switch fell between the two sides), and the stack bytes three of the game's block writers upload without writing them
 (the camera block's m25 local lights from +0x31b0, the SSAO search block's +0x34 and +0x258..+0x280, the light
 clusters' type counters, 256 +0xc8: the game's stack, libs' ports 0). Kokiri, game code against game code (frames 8
 apart, `debug.orig=blocks_*,ubo_*`): 661 or 662 commands a frame, the same commands but `DrawEndViewImages`'

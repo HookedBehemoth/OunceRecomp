@@ -205,6 +205,14 @@ PATCH_AT(0x803559c0, word(0xb941c008), before, none, hos_oot_freeze_ssao, sp) { 
 PATCH_AT(0x80075d78, word(0x910103fd), before, none, hos_oot_freeze_light_counts, sp) {   /* add x29, sp, #0x40 */
     if (frozen) memset(GP(sp), 0, 0x40);
 }
+/* While frozen, the pre-actor display set's timer (actor_preactor_traverse_update, G+0xd0: one less each frame, then at
+   0 the display set again from G+0xd4, 300: docs/graphics/pre-actor.md "When the display set updates"), held: each
+   update composes the instance records into the other of the manager's two buffers (f_80ed6f00), whose instances' shape
+   blocks hold the serials of their own making (0x2cf8 apart in kokiri's instanced models: the shape block's +0x4c), so
+   the frame drawn changed every 301 presents with or without a freeze */
+PATCH_AT(0x8036c8b0, word(0x1e202008), before, s0, hos_oot_freeze_preactor_timer, as(s0, timer), as(x19, g)) {   /* fcmp s0, #0.0 (after the fadd of -1) */
+    return frozen ? *(const float *)GP(g + 0xd0) : timer;
+}
 
 /* f_80706be0's divide, which also tells the host its x19 (the module with the game clock) */
 PATCH_AT(0x80706cc4, word(0x1e201828), after, s8, hos_oot_frame_step_probe, as(s1, base), as(s8, quotient), as(x19, module)) {   /* fdiv s8, s1, s0 */
