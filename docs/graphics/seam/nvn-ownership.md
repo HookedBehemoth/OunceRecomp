@@ -13,15 +13,15 @@ code (libs) then owns all memory the GPU uses, every upload, and every read of G
 
 ## What is left
 
-647 game functions (305,766 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
+643 game functions (302,649 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
 libs' by the first count's reading (`libs (first count)`: reached only through listeners and tables that libs answers
-itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **287 functions
-(147,563 instructions)**: 201 the game's, 14 more that libs calls as the game's, 10 that libs hooks or wraps (their body
+itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **283 functions
+(144,446 instructions)**: 198 the game's, 14 more that libs calls as the game's, 9 that libs hooks or wraps (their body
 still runs), 21 with libs code that is not connected, 41 partly (some known callers are libs', others the game's or a
 pointer).
 
-**107 of them (94,946 instructions) called NVN in the thirteen tests' coverage runs** (`ounce coverage oot`). The other
-180 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
+**106 of them (93,659 instructions) called NVN in the thirteen tests' coverage runs** (`ounce coverage oot`). The other
+177 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
 
 - The movie upscale network ("NDVE"): its one way in is `movie_player_renderer_init`'s branch for a player that holds an
   NDVE resource, which `hrhost/game_movie.h`'s wrap of `movie_module_play` keeps from being taken
@@ -53,7 +53,7 @@ called NVN in a coverage run.
 | B. Present, window, display buffers | – | – | – |
 | C. Resolution and GPU timing | – | – | – |
 | D. View, environment and light blocks | 13 / 3,443 | 7 / 2,440 | views |
-| E. Foliage and the GPU cull lists | 6 / 15,688 | 2 / 13,681 | foliage |
+| E. Foliage and the GPU cull lists | 2 / 12,571 | 1 / 12,394 | foliage |
 | F. Terrain | 1 / 421 | 0 / 0 | terrain |
 | G. Effects (Vfx3) | – | – | – |
 | H. CPU cull and occlusion queries | 18 / 22,162 | 6 / 16,816 | cull |
