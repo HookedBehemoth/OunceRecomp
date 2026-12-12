@@ -815,7 +815,7 @@
 8058c800 foliage_contact_segment_push     # docs/graphics/injection.md "The foliage at the seam": (id, F, p0, p1, flag, flag) into the back buffer of C+0x13f8 under mutex C+0x13d0
 8058cb20 foliage_actor_contacts_update    # docs/graphics/injection.md "The foliage at the seam": pushes an actor's contact points and bone segments; called from player_movement
 8058f340 foliage_contact_point_push       # docs/graphics/injection.md "The foliage at the seam": (C, record {pos, word +0xc, half +0x10, byte +0x12}) into the back buffer of C+0x3d0 under mutex C+0x3a8, nearest to C+0x348 kept
-805902c0 frame_present_submit             # work/assets/native/engine-frame.md: Presentation thread: QueueWaitSync, submit, FenceSync; its event poll SleepThread (bl at 0x8059051c) replaced by an At row (runtime/hos_thread.c hos_oot_present_sleep, HOS_PRESENT_POLL)
+805902c0 frame_present_submit             # work/assets/native/engine-frame.md: Presentation thread: QueueWaitSync, submit, FenceSync; its event poll SleepThread (bl at 0x8059051c); libs' agl::DisplayFrame::SubmitPresent replaces it
 805b63e0 ui_pouch_count                   # docs/parked-patches.md: (pouch manager, &name, 0, 0) counts one content
 805b8be0 actor_after_calcs_job_c         # the third (role)
 805c0d50 draw_state_depth  # named by its place in libs (gsys_DofFinal.cpp)

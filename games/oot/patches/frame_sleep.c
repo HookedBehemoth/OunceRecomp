@@ -9,10 +9,6 @@ void hos_sleep_logged(int64_t ns, uint64_t lr);   /* (hos_thread.c) */
 uint64_t hos_tick_read(uint64_t lr);             /* (hos_thread.c) */
 extern volatile uint64_t hos_gfx_module;         /* (frame_rate.c) */
 
-/* (an At row in place of f_805902c0 frame_present_submit's SleepThread call at 0x8059051c, the present's event poll: ~1.6 ms
-   between looks; log.sleep counts it by caller. Polling the event between yields instead was measured: no fps change, and a
-   core kept busy) */
-PATCH_AT(0x8059051c, word(0x94db4a31), instead, none, hos_oot_present_sleep, as(x0, ns)) { hos_sleep_logged(ns, 0x80590520); }
 /* The calc jobs' runner f_800998a0 (label job_calc_runner: main and ModuleSystemWorker1-5 in calc stage C,
    docs/direct/frame-loop.md) waits for its sub-stages by SleepThread(20 us) and looking again, at three
    sites, ~30 times a frame on each of its six threads: the five others wait while one thread builds the occlusion grid

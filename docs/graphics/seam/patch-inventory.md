@@ -62,7 +62,7 @@ not a drawing pass.
 | `diag_trace.c` | Logs entries of chosen game functions (`debug.trace`, `modelwalk`, `cullplanes`) | **Drop**: its large parts fed mirror questions. Off by default |
 | `state_snap.c` | Copies memory at a function, to test ports offline (`debug.snap`) | **Drop** when no more ports need it. Off by default |
 | `determinism.c` | Fixed random numbers and two start aids (`debug.seed`, `start_tunic`, `start_noheat`) | **Keep**: a frozen-scene comparison needs a fixed start |
-| `diag_env.c` | Logs exposure inputs; read-back check (`debug.envlog`, `debug.capture`) | **Drop**: both are for finished questions |
+| `diag_env.c` | Read-back check (`debug.capture`) | **Drop**: for a finished question |
 | `diag_nodata.c` | Logs textures with no data (`debug.nodata`) | **Drop**, unless textures still go missing |
 | `oot_probes.c`, ring rows | Warns when two threads write one ring | **Keep, or drop by choice**. Always on. It checks our threads, not drawing |
 | `frame_spine.c`, 0x80083960 | Logs whether `job_scheduler_virtual` runs | **Drop** once it is proven never called ([frame-spine](frame-spine.md): never called in two scenes) |

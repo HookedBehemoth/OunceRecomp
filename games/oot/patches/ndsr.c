@@ -105,12 +105,3 @@ PATCH_AT(0x80674f60, word(0x94000038), instead, x0, ndsr_render_size, guest(0x80
     const uint32_t w = (uint32_t)((float)(uint32_t)x1 * s0 + 0.5f), h = (uint32_t)((float)(uint32_t)(x1 >> 32) * s1 + 0.5f);
     return (uint64_t)w | (uint64_t)h << 32;
 }
-
-/* scene_resolution_update's per-view scale (+0x5328 of each view): the 3D scale (+0xe5c) kept, not cut to the one that
-   renders at the output's size (fcsel s1 = min(scale, 1 / the view's base scale)) */
-PATCH_AT(0x831f3fec, word(0x1e204c21), after, s1, scene_scale_above_output, as(ld(x20, 0xe5c), bits)) {   /* fcsel s1, s1, s0, mi */
-    float scale;
-    const uint32_t b = (uint32_t)bits;
-    __builtin_memcpy(&scale, &b, 4);
-    return scale;
-}

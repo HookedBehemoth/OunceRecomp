@@ -203,11 +203,6 @@ PATCH_AT(0x8029fef0, word(0xd503237f), before, none, diag_trace_8029fef0, x0, x1
     const uint64_t x[4] = {x0, x4, x2, x3};   /* (x1 slot: w4, the count; trace items name it x1 / w1) */
     trace_hit(0x8029fef0, x, x29, x30);
 }
-PATCH_AT(0x80265760, word(0xd503237f), before, none, diag_trace_80265760, x0, x1, x2, x3, x29, x30) {
-    if (!*setting_str(SET_DBG_TRACE) || !trace_dump_window()) return;
-    const uint64_t x[4] = {x0, x1, x2, x3};
-    trace_hit(0x80265760, x, x29, x30);
-}
 
 /* debug.modelwalk (diagnosis only): at the dump's present (debug.dump, else debug.blockdump, else debug.drawlog), each
    model of the render job lists: R = [[g_84ca9cc0]], R+0x30 the list count, R+0x38 the lists L; L+0x3290 the chain heads,
@@ -857,19 +852,6 @@ PATCH_AT(0x80ddc350, word(0xd503237f), before, none, diag_cull_group_node_add, x
             (unsigned long long)x1, name, (unsigned long long)x2, (unsigned long long)x3, chain, (long long)hos_present_count);
 }
 
-/* (FarWheat's instance buffer records [I+0x10], from diag_instance_test at debug.dump's present: diag_ubo_bind_uniform's filter) */
-static uint64_t farwheat_recs[512];
-static int n_farwheat_recs;
-static void farwheat_record_add(uint64_t r) {
-    for (int i = 0; i < n_farwheat_recs; i++)
-        if (farwheat_recs[i] == r) return;
-    if (n_farwheat_recs < 512) farwheat_recs[n_farwheat_recs++] = r;
-}
-static int farwheat_record(uint64_t r) {
-    for (int i = 0; i < n_farwheat_recs; i++)
-        if (farwheat_recs[i] == r) return 1;
-    return 0;
-}
 
 /* (draw_bind_object_ubo's bit 3 test, at 0x80071710 (ldrh w8, [x8, #0x10]; x8 = [X+8] just loaded at 0x8007170c),
    reached for each live instance in the mask: x23 X, x25 I. At debug.dump's present, once per model named
@@ -907,7 +889,6 @@ PATCH_AT(0x80071718, word(0xf9401728), before, none, diag_instance_test, x25, x2
     const uint64_t model = rd(x23 + 8, 8);
     char name[96];
     model_name(model, name, sizeof name);
-    if (strstr(name, "FarWheat")) farwheat_record_add(rd(x25 + 0x10, 8));
     static int any;
     if (!strstr(name, "FarWheat") && !strstr(name, "ShadowBoard") && !strstr(name, "Fence_A_02") && any++ >= 200) return;
     const uint64_t VR = x10 - 0x60;
@@ -1031,68 +1012,6 @@ PATCH_AT(0x806524d4, word(0xd61f0080), before, none, diag_seed_call, x0, x1, x2,
                 (unsigned)x3, (unsigned long long)c->x4);
 }
 
-/* (ubo_object_bind 0x80296c30, after its pacibsp (sub sp, sp, #0x70; the entry is a tail-call target): at debug.dump's
-   present, once per distinct return address, x0, and, by draw_bind_object_ubo's register convention at 0x80071718
-   (x22 the draw context D, x23 X with its model at [X+8]) b[x22+0x38] and the model's name: the caller may not keep
-   that convention, so both are read only if readable) */
-PATCH_AT(0x80296c34, word(0xd101c3ff), before, none, diag_ubo_bind, x0, x22, x23, x29, x30) {
-    if (!modelwalk_on() || diag_dump_present() < 0 || hos_present_count != diag_dump_present()) return;
-    static uint64_t lrs[4096];
-    static int nlr;
-    const uint64_t lr = guest_of(x30);
-    for (int i = 0; i < nlr; i++)
-        if (lrs[i] == lr) return;
-    if (nlr >= 4096) return;
-    lrs[nlr++] = lr;
-    uint8_t d38 = 0xff;
-    const int d_ok = sread(x22 + 0x38, &d38, 1);
-    char name[96], chain[256];
-    model_name(rd(x23 + 8, 8), name, sizeof name);
-    lr_chain(chain, sizeof chain, x29, x30, 5);
-    hos_log("uboobject: x0 %#llx x22 %#llx b[x22+0x38] %s%u x23 %#llx model %s; %s", (unsigned long long)x0, (unsigned long long)x22,
-            d_ok ? "" : "(not readable) ", d_ok ? d38 : 0, (unsigned long long)x23, name, chain);
-}
-
-/* (the proj_shadow_bias_animate call 0x8052847c (bl), reached when b[x28+0x5d1] == 1: x20 the item, its dt s0 =
-   s[x28+0x5cc] * s[x19+0x230]. At debug.dump's present, the first 3 calls per item: x20, the dt's factors, f[x20+0x3a0],
-   +0x3a4, +0x440, w[x20+0x3c0], +0x3e0, w[x28+0x2c4] and +0x2d4 before; diag_proj_after (0x80528480, the return) logs
-   the same two words after) */
-static int proj_logged(uint64_t item, int bump) {
-    static uint64_t items[64];
-    static int counts[64], n;
-    for (int i = 0; i < n; i++)
-        if (items[i] == item) return bump ? counts[i]++ : counts[i];
-    if (n >= 64) return 99;
-    items[n] = item, counts[n] = bump;
-    return n++, 0;
-}
-PATCH_AT(0x8052847c, word(0x940000f9), before, none, diag_proj_animate, x19, x20, x28) {
-    if (!modelwalk_on()) return;
-    static int proj_rooted;
-    if (!proj_rooted) {   /* (the first item animated: item 0 ($proj0, debug.watch +0x420 BiasTrans)) */
-        proj_rooted = 1, texwatch_root_set("proj0", x20);
-        hos_log("projanim: $proj0 = %#llx at present %lld", (unsigned long long)x20, (long long)hos_present_count);
-    }
-    if (diag_dump_present() < 0 || hos_present_count != diag_dump_present()) return;
-    if (proj_logged(x20, 1) >= 3) return;
-    if (proj_logged(x20, 0) == 1)
-        hos_log("projanim: item %#llx +0x2e8 %g +0x2ec %g +0x2f4 %g +0x2f8 %g +0x420 %g +0x424 %g", (unsigned long long)x20, rf(x20 + 0x2e8),
-                rf(x20 + 0x2ec), rf(x20 + 0x2f4), rf(x20 + 0x2f8), rf(x20 + 0x420), rf(x20 + 0x424));
-    uint8_t b5d1 = 0xff;
-    sread(x28 + 0x5d1, &b5d1, 1);
-    const float a = rf(x28 + 0x5cc), c = rf(x19 + 0x230);
-    hos_log("projanim: item %#llx b[x28+0x5d1] %u dt %g (s[x28+0x5cc] %g * s[x19+0x230] %g) f3a0 %g f3a4 %g f440 %g w3c0 %#llx w3e0 %#llx "
-            "before: w[x28+0x2c4] %#llx (%g) w[x28+0x2d4] %#llx (%g) x28 %#llx at present %lld",
-            (unsigned long long)x20, b5d1, a * c, a, c, rf(x20 + 0x3a0), rf(x20 + 0x3a4), rf(x20 + 0x440), (unsigned long long)rd(x20 + 0x3c0, 4),
-            (unsigned long long)rd(x20 + 0x3e0, 4), (unsigned long long)rd(x28 + 0x2c4, 4), rf(x28 + 0x2c4), (unsigned long long)rd(x28 + 0x2d4, 4),
-            rf(x28 + 0x2d4), (unsigned long long)x28, (long long)hos_present_count);
-}
-PATCH_AT(0x80528480, word(0xf9424e88), before, none, diag_proj_after, x20, x28) {
-    if (!modelwalk_on() || diag_dump_present() < 0 || hos_present_count != diag_dump_present()) return;
-    if (proj_logged(x20, 0) > 3) return;
-    hos_log("projanim: item %#llx after: w[x28+0x2c4] %#llx (%g) w[x28+0x2d4] %#llx (%g)", (unsigned long long)x20,
-            (unsigned long long)rd(x28 + 0x2c4, 4), rf(x28 + 0x2c4), (unsigned long long)rd(x28 + 0x2d4, 4), rf(x28 + 0x2d4));
-}
 
 /* ---- bake_entry_resolve 0x80431960's lookups (debug.modelwalk; the first 300 hits of each, any present) ---- */
 static int bake_cap(int *n) { return (*n)++ < 300; }
@@ -1270,23 +1189,6 @@ static void lr_count(LrCount *c, uint64_t lr) {
     for (int i = 0; i < c->k; i++)
         if (c->lr[i] == lr) return (void)c->n[i]++;
     if (c->k < 64) c->lr[c->k] = lr, c->n[c->k++] = 1;
-}
-
-/* (ubo_object_bind_uniform 0x8029f590 (pacibsp): x0 the UBO object, w1. At debug.dump's present: every caller lr
-   counted; for FarWheat's instance records (farwheat_record), the lr chain, w1, h[x0+0x48], b[x0+0x4a]) */
-PATCH_AT(0x8029f590, word(0xd503237f), before, none, diag_ubo_bind_uniform, x0, x1, x29, x30) {
-    if (!modelwalk_on()) return;
-    static LrCount c = {"ubobinduniform"};
-    lr_count(&c, x30);
-    if (!at_dump() || !farwheat_record(x0)) return;
-    static int lines;
-    if (lines++ > 400) return;
-    char chain[256];
-    lr_chain(chain, sizeof chain, x29, x30, 4);
-    uint8_t b4a = 0xff;
-    sread(x0 + 0x4a, &b4a, 1);
-    hos_log("ubobinduniform: FarWheat record %#llx w1 %#x h48 %#llx b4a %u; %s", (unsigned long long)x0, (unsigned)x1,
-            (unsigned long long)(rd(x0 + 0x48, 2) & 0xffff), b4a, chain);
 }
 
 /* (actor_slot_create_update 0x800b6c20 (pacibsp): x1 the slot; [x1+0x58]+0x10 the type, w[x1+0x98], q[x1+0x88] the

@@ -3,16 +3,9 @@
    guest addresses in, a value out; no guest context. Each is a runtime switch where it can be, so the game's own path
    stays reachable.
 
-   - Dynamic resolution (Lichii's built-in "Max Resolution" patch, main+0x805BD0): the engine's config flag at +0x94 picks
-     the path that follows the GPU-time controller; while the resolution is fixed (hos_fixed_resolution) it takes the
-     other path, the 3D at full scale. The controller made a new set of render targets at each size, ~11 images a frame
-     at times, and held the GPU near its budget.
-   - The fixed path's scale (hos_fixed_scale_bits, 1.0 until there is a host upscaler) reaching the 3D, in the scene's update
-     f_831f3200. It recomputes the 3D's scale (+0xe5c = scale * +0xe58 / +0xe50) only while +0xe2c bit 3 is set. The
-     dynamic path sets it on a level change; the fixed path's flag 1 calls f_831f41d0, whose bit 3 the apply block clears
-     in the same frame, before any recompute. So the fixed path kept the dynamic path's last scale (0.75 docked: 1536x864
-     at every setting). Flag 1 now also asks for the recompute, and on the fixed path the flags +0xe20 bits 3/4 (a
-     hardcoded 0.75 / 0.5 in place of the scale) are not looked at.
+   - Dynamic and fixed resolution, and the fixed path's scale reaching the 3D: libs' gsys::ResolutionControl::Update and
+     the scene's update (hrhost::UpdateScene), which replace dynres_config_update and scene_resolution_update, ask the host
+     (frame_spine.c, frame_rate.c).
    - Native scene resolution (oscarrc91's PR #578 and i900gaming's PR #329): the graphics configuration has a scale table
      apart from the GPU-time controller, (1.0, 0.8, 2/3) for each axis in two profiles, and the game runs in mode 1, so
      even the fixed path's 100% sized the scene at 0.8 of the picture. With hos_native_scene (scene_native) mode 1's
@@ -47,9 +40,9 @@
 #include <stdint.h>
 #include <string.h>
 
-extern volatile int hos_fixed_resolution, hos_dynres_runs, hos_native_scene;
-extern volatile uint32_t hos_fixed_scale_bits, hos_frame_seconds_bits;
-extern volatile uint64_t hos_res_module, hos_step_probe;
+extern volatile int hos_native_scene;
+extern volatile uint32_t hos_frame_seconds_bits;
+extern volatile uint64_t hos_step_probe;
 uint32_t hos_output_size(int height);
 uint64_t hos_rt_pool_size(uint64_t game);
 uint32_t hos_movie_frames(uint64_t player);
@@ -58,24 +51,6 @@ uint32_t hos_movie_frames(uint64_t player);
    the same alignments). The lifted code reaches the same memory through other types and the host's C is built with
    strict aliasing (ounce/builder host_fl, unlike the lifted code's -fno-strict-aliasing): the structs are may_alias. */
 #define GUEST(type, addr) ((type *)A64_PTR(addr))
-
-/* scene_resolution_update's object (f_831f3200: the scene's update; runtime/nn_vi.c logs its scale) */
-typedef struct __attribute__((may_alias)) {
-    uint8_t _0[0xe20];
-    uint64_t flags;        /* +0xe20: bits 3/4, a hardcoded 0.75 / 0.5 in place of the scale */
-    uint8_t _1[0xe2c - 0xe28];
-    uint32_t apply;        /* +0xe2c: bit 3, recompute the scale */
-    uint8_t _2[0xe50 - 0xe30];
-    float against;         /* +0xe50: the size the scale is taken against */
-    float _e54;
-    float reference;       /* +0xe58 */
-    float scale;           /* +0xe5c: the 3D's scale, = requested * +0xe58 / +0xe50 */
-} OotSceneResolution;
-_Static_assert(offsetof(OotSceneResolution, flags) == 0xe20, "flags");
-_Static_assert(offsetof(OotSceneResolution, apply) == 0xe2c, "apply");
-_Static_assert(offsetof(OotSceneResolution, against) == 0xe50, "against");
-_Static_assert(offsetof(OotSceneResolution, reference) == 0xe58, "reference");
-_Static_assert(offsetof(OotSceneResolution, scale) == 0xe5c, "scale");
 
 /* display_scale_mode_select's configuration (f_806702e0): a scale table per profile, (x, y) for modes 0..2 */
 typedef struct __attribute__((may_alias)) { float mode[3][2]; } OotScaleTable;
@@ -103,36 +78,6 @@ _Static_assert(offsetof(OotGraphicsConfig, rt_pool_size) == 1464, "rt_pool_size"
 
 typedef uint64_t __attribute__((may_alias)) GuestU64;
 
-static float fixed_scale(void) { float f; const uint32_t u = hos_fixed_scale_bits; memcpy(&f, &u, 4); return f; }
-
-/* ---- dynamic resolution and the fixed scale */
-
-/* f_80825aa0, after the config's flags load (bit 0: the dynamic path): bit 0 clear while the resolution is fixed */
-PATCH_AT(0x80825bcc, word(0xb9409508), after, w8, hos_oot_dynres_flags, as(w8, flags)) {   /* ldr w8, [x8, #148] */
-    if (hos_fixed_resolution) return flags & ~1u;
-    if (flags & 1) hos_dynres_runs++;   /* (the dynamic path's frames: runtime/nn_vi.c waits for 30 before fixing it) */
-    return flags;
-}
-
-/* f_80825aa0's fixed path: its scale (mov w9, #1.0: the float's bits in a W register), 1.0 as shipped */
-PATCH_AT(0x80826420, word(0x52a7f009), after, w9, hos_oot_fixed_scale) { return hos_fixed_scale_bits; }
-
-/* f_831f3200 (module: x20), w8 the bits about to be or-ed into +0xe2c: bit 3 (recompute) too while +0xe5c is not the
-   chosen scale (only then: a recompute every frame remade the targets) */
-PATCH_AT(0x831f3efc, word(0xb94e2e89), after, w8, hos_oot_scale_recompute, as(x20, module), as(w8, bits)) {   /* ldr w9, [x20, #3628] */
-    if (!hos_fixed_resolution) return bits;
-    const OotSceneResolution *m = GUEST(OotSceneResolution, module);
-    const float want = fixed_scale();
-    const float d = m->scale - (m->against != 0 ? want * m->reference / m->against : want);
-    return d > 1e-4f || d < -1e-4f ? bits | 8 : bits;
-}
-
-/* f_831f3200, its flags +0xe20 just loaded: bits 3/4 (0.75 / 0.5 in place of the scale) not looked at while fixed */
-PATCH_AT(0x831f3f08, word(0xf9471288), after, x8, hos_oot_scale_flags, as(x20, module), as(x8, flags)) {   /* ldr x8, [x20, #3616] */
-    hos_res_module = module;   /* (runtime/nn_vi.c logs the 3D's scale from it) */
-    return hos_fixed_resolution ? flags & ~0x18ULL : flags;
-}
-
 /* ---- native scene (scene_native) */
 
 /* f_806702e0 (config: x0), w14 the current mode: mode 1's base scale 0.8 -> 1.0 in a stock table, and the mode made to
@@ -141,7 +86,7 @@ PATCH_AT(0x831f3f08, word(0xf9471288), after, x8, hos_oot_scale_flags, as(x20, m
 static volatile int frame_refresh;   /* (game_frame_size: the game's frame to be sized again) */
 static void hud_rescale(void);
 static void hud_follow(void);
-PATCH_AT(0x80670308, word(0x3955280e), after, w14, hos_oot_scene_mode, as(x0, config), as(w14, mode)) {   /* ldrb w14, [x0, #1354] */
+static uint32_t scene_mode(uint64_t config, uint32_t mode) {
     if (__atomic_exchange_n(&frame_refresh, 0, __ATOMIC_ACQ_REL)) {   /* (on the game's thread, in the frame it sizes again) */
         mode = 0xff;
         hud_rescale();
@@ -162,8 +107,9 @@ PATCH_AT(0x80670308, word(0x3955280e), after, w14, hos_oot_scene_mode, as(x0, co
     return mode;
 }
 
-/* libs' code asks (frame_spine.c): whether the mode counts as changed; the HUD's part is done here */
-uint32_t oot_display_refresh(uint64_t config) { return hos_oot_scene_mode(config, 0x100) != 0x100; }
+/* libs' code asks (frame_spine.c, from gsys::DisplaySettings::Update, which replaces display_scale_mode_select): whether
+   the mode counts as changed; the HUD's part is done here */
+uint32_t oot_display_refresh(uint64_t config) { return scene_mode(config, 0x100) != 0x100; }
 
 /* ---- frame seconds, movie frames */
 
@@ -219,22 +165,6 @@ PATCH_AT(0x810a7b8c, word(0xaa0103f4), after, none, hos_oot_output_config, as(x2
     const uint32_t pw = pic ? (uint32_t)pic : hos_output_size(0), ph = pic ? (uint32_t)(pic >> 32) : hos_output_size(1);
     if (pw != 2560 && c->docked_width == 2560) c->docked_width = pw, c->docked_height = ph;
 }
-
-/* f_80ea2f30: BaseResolution's width (height 0) or height (1) scaled with the output */
-PATCH_AT(0x80ea2ffc, word(0x29406418), after, w24, hos_oot_base_size, as(w24, v), as(k(0), height)) {   /* ldp w24, w25, [x0] */
-    if (picture_size(0) == 2560 && picture_size(1) == 1440) return v;
-    return height ? v * picture_size(1) / 1440 : v * picture_size(0) / 2560;
-}
-PATCH_AT_SITE(0x80ea2ffc, word(0x29406418), after, w25, hos_oot_base_size, w25, k(1));   /* ldp w24, w25, [x0] */
-
-/* f_80ea2f30: the constants 1920.0 / 1080.0, 3/4 of the output (mov w8, #<float>: the float's bits in a W register) */
-PATCH_AT(0x80ea303c, word(0x52a89e08), after, w8, hos_oot_base_size_bits, as(k(0), height)) {   /* mov w8, #1920.0 */
-    const float f = (float)(picture_size((int)height) * 3 / 4);
-    uint32_t u;
-    memcpy(&u, &f, 4);
-    return u;
-}
-PATCH_AT_SITE(0x80ea3044, word(0x52a890e8), after, w8, hos_oot_base_size_bits, k(1));   /* mov w8, #1080.0 */
 
 /* ---- the render targets' pool */
 
@@ -375,22 +305,6 @@ PATCH_AT(0x82c41728, word(0xf9000bea), after, none, hos_oot_player_update, guest
 
 extern volatile uint64_t hos_wide_out, hos_wide_scene;
 extern volatile float hos_wide_ratio, hos_wide_margin, hos_wide_squeeze;
-
-/* f_806702e0's frame size, the scale mode's size times its scale and clamped (w8, w9 before the stp to its argument of
-   f_810a7f40): the window's pixels while the frame follows the window */
-PATCH_AT(0x806705f8, word(0x1a89b2c9), after, none, hos_oot_frame_window, io(w8, w9)) {   /* csel w9, w22, w9, lt */
-    const uint64_t f = frame_size;
-    if (f) io->w8 = (uint32_t)f, io->w9 = (uint32_t)(f >> 32);
-}
-
-/* f_80ea2f30 (display_base_resolution), the scale mode's size times its scale (w23 width, w21 height): the frame's
-   while it follows the window. The 3D's scale is taken against the height (+0xe50), so a frame of another size than the
-   mode's made the 3D scale with its height: a short wide frame rendered its 3D far below its pixels */
-PATCH_AT(0x80ea2f94, word(0x1e380017), after, w23, hos_oot_base_frame, as(w23, v), as(k(0), height)) {   /* fcvtzs w23, s0 */
-    const uint64_t f = frame_size;
-    return f ? (uint32_t)(height ? f >> 32 : f) : v;
-}
-PATCH_AT_SITE(0x80ea2fa4, word(0x1e380015), after, w21, hos_oot_base_frame, w21, k(1));   /* fcvtzs w21, s0 */
 
 /* f_8114c5e0, the frame's largest size by mode, from a table of 16:9 sizes ({2560, 1440} docked): as wide as the
    picture's shape at that height, so a wider picture's frame is not cut to 16:9's width */
@@ -778,4 +692,3 @@ void game_bench_report(void) {
                       rings[k].pops / frames);
     hos_log("%s", line);
 }
-
