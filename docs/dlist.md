@@ -261,7 +261,18 @@ commands when the switch fell between the two sides), and the stack bytes three 
 (the camera block's m25 local lights from +0x31b0, the SSAO search block's +0x34 and +0x258..+0x280, the light
 clusters' type counters, 256 +0xc8: the game's stack, libs' ports 0). Kokiri, game code against game code (frames 8
 apart, `debug.orig=blocks_*,ubo_*`): 661 or 662 commands a frame, the same commands but `DrawEndViewImages`'
-points; with the rules, 13 to 24 changed a pair, all floats that move by 1e-5 or less (below).
+points; with the rules, 13 to 24 changed a pair, all floats that move by 1e-5 or less. Ports only, frozen, 120
+frames (after the two holds above and the capture's reading of the blocks at the frame's end), 9 to 21 commands a pair,
+none held yet:
+
+- the player's local depth shadow: its light (256 +0x0, the 384 block's +0x0), the light view's camera block (13568
+  +0xc..+0x11c, the draws of its pass) and its box draw (512 +0x50..): the box is fitted to the casters' world spheres
+  (`light_caster_list_bounds`: `shape_sphere_world_update` from each caster's skeleton), which still move by about 1e-6
+  a frame while frozen (I: a bone sim that does not take the step; the skinned draws' palettes are storage buffers,
+  which the comparison does not read);
+- the main camera block's depth grid (13568 +0x1250, +0x125c, +0x11c8, +0x12d8 among others), now and then;
+- the fluid's block (704 +0x18, +0x250), for some 300 frames after the freeze;
+- `DrawEndViewImages`' point (0 or 1 a frame: the game's own code).
 
 ## The viewer (renderer/vk_dlview.cpp)
 
