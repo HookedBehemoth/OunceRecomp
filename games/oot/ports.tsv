@@ -1155,7 +1155,7 @@ address	label	how	symbol	file
 812c34f0	-	citation	nn::gfx::ToNvnFace	libs/src/gfx/gfx_StateInfo.cpp
 812c3510	-	citation	nn::gfx::ToNvnCounterType	libs/include/nn/gfx/gfx_Enum.h
 812c3900	gfx_sampler_builder_fill	citation+replace	nn::gfx::FillSamplerBuilder	libs/include/nn/gfx/gfx_Texture.h
-812c3d60	gfx_shader_binary_pool_init	citation	nn::gfx::ResShaderContainer::Initialize	libs/include/nn/gfx/gfx_Shader.h
+812c3d60	gfx_shader_binary_pool_init	citation+replace	nn::gfx::ResShaderContainer::Initialize	libs/include/nn/gfx/gfx_Shader.h
 812c4040	gfx_shader_container_finalize	citation	nn::gfx::ResShaderContainer::Finalize	libs/include/nn/gfx/gfx_Shader.h
 812c40a0	gfx_shader_max_scratch_size	citation	nn::gfx::GetMaxRecommendedScratchMemorySize	libs/include/nn/gfx/gfx_Shader.h
 812c42c0	gfx_shader_initialize	citation	nn::gfx::InitializeShader	libs/include/nn/gfx/gfx_Shader.h
