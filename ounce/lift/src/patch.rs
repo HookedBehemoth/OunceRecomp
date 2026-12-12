@@ -1503,7 +1503,7 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
 pub fn scan(root: &Path, files: &[std::path::PathBuf]) -> Res<PatchSet> {
     let mut texts = Vec::new();
     for p in files {
-        let b = std::fs::read(p).map_err(|e| format!("patch declarations: {}: {e}", p.display()))?;
+        let b = crate::input::read(p).map_err(|e| format!("patch declarations: {}: {e}", p.display()))?;
         texts.push((crate::game::shown(root, p), String::from_utf8_lossy(&b).into_owned()));
     }
     scan_texts(&texts)
@@ -2295,7 +2295,7 @@ pub struct Horizon {
 impl Horizon {
     pub fn load(root: &Path) -> Res<Horizon> {
         let p = root.join("ounce/lift/data/horizon.toml");
-        let t = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        let t = crate::input::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
         toml::from_str(&t).map_err(|e| format!("{}: {e}", p.display()))
     }
 }
@@ -2304,7 +2304,7 @@ impl Horizon {
 
 /// the bytes of an object's sections named `name` (none: empty): a 64-bit ELF object, or an x86-64 COFF one (Windows)
 fn elf_sections(path: &Path, name: &[u8]) -> Res<Vec<u8>> {
-    let data = std::fs::read(path).map_err(|e| format!("patch declarations: {}: {e}", path.display()))?;
+    let data = crate::input::read(path).map_err(|e| format!("patch declarations: {}: {e}", path.display()))?;
     if data.len() >= 20 && data[..2] == [0x64, 0x86] {
         return Ok(coff_sections(&data, name));
     }
@@ -2379,7 +2379,7 @@ pub fn check_records(root: &Path, files: &[std::path::PathBuf], objects: &[std::
     }
     let mut want: BTreeMap<Vec<String>, i64> = BTreeMap::new();
     for p in files {
-        let b = std::fs::read(p).map_err(|e| format!("patch declarations: {}: {e}", p.display()))?;
+        let b = crate::input::read(p).map_err(|e| format!("patch declarations: {}: {e}", p.display()))?;
         let text = String::from_utf8_lossy(&b);
         for d in declarations(&text, &crate::game::shown(root, p))? {
             let canon = format!(

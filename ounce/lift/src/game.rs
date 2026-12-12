@@ -141,7 +141,7 @@ impl Game {
     /// Loads games/<game>/game.toml; `path` is the folder or the file.
     pub fn load(path: &Path) -> Result<Game, String> {
         let file = if path.is_dir() { path.join("game.toml") } else { path.to_path_buf() };
-        let text = std::fs::read_to_string(&file).map_err(|e| format!("no game description at {}: {e}", file.display()))?;
+        let text = crate::input::read_to_string(&file).map_err(|e| format!("no game description at {}: {e}", file.display()))?;
         let raw: Raw = toml::from_str(&text).map_err(|e| format!("{}: {e}", file.display()))?;
         let folder = file.parent().unwrap_or(Path::new(""));
         if raw.exe.is_empty() || raw.exe.contains(['/', '\\', ':']) || raw.exe.starts_with('.') {
@@ -179,7 +179,7 @@ impl Game {
     /// relative to runtime/ a line) and then the game's patch files. The patch scan reads all of them.
     pub fn sources(&self, root: &Path) -> Result<Vec<PathBuf>, String> {
         let list = root.join("runtime/sources.txt");
-        let text = std::fs::read_to_string(&list).map_err(|e| format!("{}: {e}", list.display()))?;
+        let text = crate::input::read_to_string(&list).map_err(|e| format!("{}: {e}", list.display()))?;
         let runtime = text.lines().map(|l| l.split('#').next().unwrap().trim()).filter(|l| !l.is_empty());
         Ok(runtime.map(|f| root.join("runtime").join(f)).chain(self.patches.iter().cloned()).collect())
     }
@@ -190,7 +190,7 @@ impl Game {
         if self.labels.as_os_str().is_empty() {
             return Ok(Default::default());
         }
-        let text = std::fs::read_to_string(&self.labels).map_err(|e| format!("{}: {e}", self.labels.display()))?;
+        let text = crate::input::read_to_string(&self.labels).map_err(|e| format!("{}: {e}", self.labels.display()))?;
         Ok(text
             .lines()
             .filter_map(|l| {
@@ -204,7 +204,7 @@ impl Game {
     /// the hot list's guest addresses (the file's format: docs/lifter.md, "Game description files")
     pub fn hot_list(&self) -> Result<Vec<u64>, String> {
         let p = &self.hot;
-        let d = std::fs::read(p)
+        let d = crate::input::read(p)
             .map_err(|e| format!("game {}: no hot list {} (the description's `hot`, beside game.toml): {e}", self.name, p.display()))?;
         let n = if d.len() >= 8 && &d[..4] == b"HOTF" { u32::from_le_bytes([d[4], d[5], d[6], d[7]]) as usize } else { usize::MAX };
         if n == usize::MAX || d.len() != 8 + 4 * n {

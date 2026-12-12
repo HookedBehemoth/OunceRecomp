@@ -27,6 +27,7 @@ mod gate;
 mod host;
 mod labels;
 mod lift;
+mod liftstamp;
 mod liftstats;
 mod link;
 mod lint;
@@ -766,15 +767,6 @@ fn build(args: &[String]) {
     if gen_parts && gen.is_none() {
         fail("--gen-parts wants --gen <dir>");
     }
-    if let Some(g) = gen.as_deref() {
-        // (an earlier lift's partitions: the count changes with the code, and without --gen-parts none are current)
-        for e in std::fs::read_dir(g).into_iter().flatten().flatten() {
-            let n = e.file_name().to_string_lossy().into_owned();
-            if n.starts_with("lift_") && n.ends_with(".ll") {
-                let _ = std::fs::remove_file(e.path());
-            }
-        }
-    }
     let aux = lift::Aux { gen: gen.as_deref(), gen_parts, gate: &gate, progress: Some(&prog) };
     println!("build: {version}; {cjobs} jobs, the memory gate {}", if std::env::var("OUNCE_MEM_GATE").is_ok_and(|v| v == "0") { "off" } else { "on" });
     compile::init().unwrap_or_else(|e| fail(e));
@@ -795,22 +787,75 @@ fn build(args: &[String]) {
         Err(e) => fail(e),
     }
     stage("lift", "lifting and compiling the game's code");
-    let d = lift::lift_compile(&run, &obj, cjobs, Some(&cache), check.as_deref(), &aux).unwrap_or_else(|e| fail(e));
-    println!(
-        "lift and compile: {} modules ({} from the cache), the lift's state freed at {:.0} s; {:.0} s",
-        d.objects.len(),
-        d.cached,
-        d.lift_s,
-        t0.elapsed().as_secs_f64()
-    );
-    if !d.differ.is_empty() {
-        fail(format!("objects unlike the check folder's: {}", d.differ.join(" ")));
-    }
-    prog.save();
+    // (the last lift's modules when nothing it reads changed, liftstamp.rs: not for a check against a folder, the
+    // partitions' IR or a game folder's exefs in memory)
+    let stamp = obj.join("lift.stamp");
+    let fixed = liftstamp::fixed(&[
+        ("compiler", cache::compiler_id()),
+        ("game", run.opts.game.display().to_string()),
+        ("root", run.opts.root.display().to_string()),
+        ("exefs", format!("{:?}", run.opts.exefs)),
+        ("max_func", run.opts.max_func.to_string()),
+        ("wrap", format!("{:?}", run.opts.wrap)),
+        ("only", format!("{:?} {}", run.only, run.skip)),
+        ("gen", format!("{:?}", gen)),
+        ("LIFT2_DEFAULT_NAN", std::env::var("LIFT2_DEFAULT_NAN").unwrap_or_default()),
+    ]);
+    let stampable = check.is_none() && !gen_parts && run.opts.exefs_files.is_none() && run.opts.exefs.is_some();
+    let t = Instant::now();
+    let reused = if stampable { liftstamp::check(&stamp, &fixed) } else { Err("a check, --gen-parts or a game folder's build".into()) };
+    let modules: Vec<liftstamp::Module> = match reused {
+        Ok(m) => {
+            for x in &m {
+                cache.touch_key(&x.key);
+            }
+            println!("lift and compile: nothing the lift reads changed: the last lift's {} modules ({:.2} s)", m.len(), t.elapsed().as_secs_f64());
+            m
+        }
+        Err(why) => {
+            let _ = std::fs::remove_file(&stamp);
+            println!("lift: {why}");
+            if let Some(g) = gen.as_deref() {
+                // (an earlier lift's partitions: the count changes with the code, and without --gen-parts none are current)
+                for e in std::fs::read_dir(g).into_iter().flatten().flatten() {
+                    let n = e.file_name().to_string_lossy().into_owned();
+                    if n.starts_with("lift_") && n.ends_with(".ll") {
+                        let _ = std::fs::remove_file(e.path());
+                    }
+                }
+            }
+            let process = liftstamp::process_files();
+            let process: Vec<_> = process.iter().map(|p| (p.clone(), ounce_lift::input::Ident::of(p))).collect();
+            ounce_lift::input::record();
+            let d = lift::lift_compile(&run, &obj, cjobs, Some(&cache), check.as_deref(), &aux).unwrap_or_else(|e| fail(e));
+            let mut read = ounce_lift::input::take();
+            println!(
+                "lift and compile: {} modules ({} from the cache), the lift's state freed at {:.0} s; {:.0} s",
+                d.objects.len(),
+                d.cached,
+                d.lift_s,
+                t0.elapsed().as_secs_f64()
+            );
+            if !d.differ.is_empty() {
+                fail(format!("objects unlike the check folder's: {}", d.differ.join(" ")));
+            }
+            prog.save();
+            let m: Vec<liftstamp::Module> = d.objects.iter().map(|(name, ir, key)| liftstamp::Module { name: name.clone(), ir: *ir, key: key.clone() }).collect();
+            if stampable {
+                read.extend(process);
+                let t = Instant::now();
+                match liftstamp::write(&stamp, &fixed, &read, &d.wrote, &m) {
+                    Ok(()) => println!("lift: its stamp, {} files read, written in {:.2} s", read.len(), t.elapsed().as_secs_f64()),
+                    Err(e) => println!("lift: no stamp ({e}): the next build lifts again"),
+                }
+            }
+            m
+        }
+    };
     // (the link's order: the partitions largest IR first, the generated code, the runtime, the host)
-    let mut parts: Vec<&(String, usize)> = d.objects.iter().filter(|o| o.0.starts_with("lift_")).collect();
-    parts.sort_by_key(|o| std::cmp::Reverse(o.1));
-    let mut objects: Vec<PathBuf> = parts.iter().map(|o| obj.join(format!("{}.o", o.0))).collect();
+    let mut parts: Vec<&liftstamp::Module> = modules.iter().filter(|o| o.name.starts_with("lift_")).collect();
+    parts.sort_by_key(|o| std::cmp::Reverse(o.ir));
+    let mut objects: Vec<PathBuf> = parts.iter().map(|o| obj.join(format!("{}.o", o.name))).collect();
     for g in ["a64_table", "a64_hooks", "a64_code_slots", "a64_data_slots", "a64_stubs", "hos_image", "nvn2_exports"] {
         objects.push(obj.join(format!("{g}.o")));
     }

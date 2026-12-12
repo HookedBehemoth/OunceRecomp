@@ -12,6 +12,7 @@ pub mod fp_estimate;
 pub mod game;
 pub mod gen;
 pub mod image;
+pub mod input;
 pub mod ir;
 pub mod nso;
 pub mod part;

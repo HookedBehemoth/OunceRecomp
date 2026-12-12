@@ -26,6 +26,8 @@ struct Queue<'a> {
     gen: Option<&'a Path>,
     /// the partitions' IR there too (lift_*.ll: diffout, dump.py)
     gen_parts: bool,
+    /// the files written (image.bin, the RE tools' files): the lift's stamp checks they are still the ones written
+    wrote: Mutex<Vec<PathBuf>>,
 }
 
 impl Queue<'_> {
@@ -57,6 +59,7 @@ impl Out for Queue<'_> {
         if let Some(g) = self.gen {
             let p = g.join(rel);
             std::fs::create_dir_all(p.parent().unwrap()).and_then(|_| std::fs::write(&p, &data)).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+            self.wrote.lock().unwrap().push(p);
         }
         if let Some(stem) = rel.strip_suffix(".ll") {
             let job = Self::job(stem.rsplit('/').next().unwrap(), &[&data], Level::Cold);
@@ -71,6 +74,7 @@ impl Out for Queue<'_> {
         } else if rel == "image/image.bin" {
             let p = self.dir.join(rel.rsplit('/').next().unwrap());
             std::fs::write(&p, data).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+            self.wrote.lock().unwrap().push(p);
         }
     }
 
@@ -78,6 +82,7 @@ impl Out for Queue<'_> {
         if let Some(g) = self.gen.filter(|_| self.gen_parts) {
             let p = g.join(format!("{name}.ll"));
             std::fs::write(&p, [head, body].concat()).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+            self.wrote.lock().unwrap().push(p);
         }
         let level = if name.starts_with("lift_h") { Level::Hot } else { Level::Cold };
         if level == Level::Cold {
@@ -94,8 +99,11 @@ impl Out for Queue<'_> {
 /// What the compile threads did
 #[derive(Default)]
 pub struct Done {
-    /// (name, its IR's size in bytes: the link takes the partitions largest first) of every object made
-    pub objects: Vec<(String, usize)>,
+    /// (name, its IR's size in bytes: the link takes the partitions largest first, its object cache key) of every
+    /// object made
+    pub objects: Vec<(String, usize, String)>,
+    /// every file written: the objects (`out`/<name>.o), image.bin, the RE tools' files
+    pub wrote: Vec<PathBuf>,
     pub cached: usize,
     pub compile_s: f64,
     pub differ: Vec<String>,
@@ -123,7 +131,7 @@ pub fn lift_compile(run: &pipeline::Run, out: &Path, jobs: usize, cache: Option<
     compile::init()?;
     let (tx, rx) = channel::<Job>();
     let rx = Mutex::new(rx);
-    let q = Queue { tx: Mutex::new(Some(tx)), held: Mutex::new(Some(Vec::new())), dir: out, gen: aux.gen, gen_parts: aux.gen_parts };
+    let q = Queue { tx: Mutex::new(Some(tx)), held: Mutex::new(Some(Vec::new())), dir: out, gen: aux.gen, gen_parts: aux.gen_parts, wrote: Mutex::new(Vec::new()) };
     let done = Mutex::new(Done::default());
     let t0 = Instant::now();
     let lifted = std::thread::scope(|s| {
@@ -138,6 +146,7 @@ pub fn lift_compile(run: &pipeline::Run, out: &Path, jobs: usize, cache: Option<
     });
     let mut d = done.into_inner().unwrap();
     d.lift = lifted?;
+    d.wrote.extend(q.wrote.into_inner().unwrap());
     Ok(d)
 }
 
@@ -161,8 +170,10 @@ fn compile_thread(rx: &Mutex<Receiver<Job>>, out: &Path, cache: Option<&Cache>, 
             let _lease = aux.gate.enter(crate::gate::need_ir_mb(n));
             compile::partition(&ir, "<stdin>", level)
         };
+        let key = ir_key(&ir, level);
+        let hex = key.clone().hex();
         let (o, hit) = match cache {
-            Some(c) => c.get_or(ir_key(&ir, level), make),
+            Some(c) => c.get_or(key, make),
             None => make().map(|o| (o, false)),
         }
         .unwrap_or_else(|e| crate::fail(format!("{name}: {e}")));
@@ -185,7 +196,8 @@ fn compile_thread(rx: &Mutex<Receiver<Job>>, out: &Path, cache: Option<&Cache>, 
         }
         let st = if hit { [0.0; 4] } else { crate::llvm::stage_seconds() };
         let mut d = done.lock().unwrap();
-        d.objects.push((name.clone(), n));
+        d.objects.push((name.clone(), n, hex));
+        d.wrote.push(path);
         d.cached += hit as usize;
         d.compile_s += dt;
         *if level == Level::Hot { &mut d.hot_bytes } else { &mut d.cold_bytes } += o.len() as u64;

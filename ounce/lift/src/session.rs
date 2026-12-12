@@ -46,11 +46,11 @@ pub fn dump_exefs(game: &Game) -> Result<PathBuf, String> {
 pub fn host_texts(root: &Path, game: &Game) -> Result<Vec<(String, String)>, String> {
     let mut texts = Vec::new();
     for p in game.sources(root)? {
-        let b = std::fs::read(&p).map_err(|e| format!("patch declarations: {}: {e}", p.display()))?;
+        let b = crate::input::read(&p).map_err(|e| format!("patch declarations: {}: {e}", p.display()))?;
         texts.push((crate::game::shown(root, &p), String::from_utf8_lossy(&b).into_owned()));
     }
     for p in game.image_symbols.iter().chain(&game.boundary) {
-        let b = std::fs::read(p).map_err(|e| format!("patch declarations: {}: {e}", p.display()))?;
+        let b = crate::input::read(p).map_err(|e| format!("patch declarations: {}: {e}", p.display()))?;
         texts.push((crate::game::shown(root, p), String::from_utf8_lossy(&b).into_owned()));
     }
     Ok(texts)

@@ -17,6 +17,7 @@ pub struct Cache {
 }
 
 /// A key under construction
+#[derive(Clone)]
 pub struct Key(Sha1);
 
 impl Key {
@@ -82,6 +83,14 @@ impl Cache {
     #[cfg_attr(not(feature = "clang"), allow(dead_code))]
     pub fn put_manifest(&self, key: Key, deps: &[String]) -> Result<(), String> {
         self.write(&self.path(&key.hex()).with_extension("deps"), deps.join("\n").as_bytes())
+    }
+
+    /// marks the object of a key (Key::hex) used: a build that reuses the last lift's objects (liftstamp.rs) keeps them
+    /// from the pruning, for the lift that comes after a change
+    pub fn touch_key(&self, hex: &str) {
+        if hex.len() > 2 {
+            touch(&self.path(hex));
+        }
     }
 
     /// the object for `key` when the cache has it, else `make`'s (stored); whether it was a hit

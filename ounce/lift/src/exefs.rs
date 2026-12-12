@@ -19,7 +19,7 @@ impl Exefs {
         let mut files = BTreeMap::new();
         for n in crate::nso::MODULE_ORDER.iter().copied().chain(["main.npdm"]) {
             let p = dir.join(n);
-            match std::fs::read(&p) {
+            match crate::input::read(&p) {
                 Ok(b) => {
                     files.insert(n.to_string(), b);
                 }

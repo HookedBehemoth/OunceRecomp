@@ -11,9 +11,13 @@ inspect and test what the lifter produced. For the general build and run loop, s
 | A file in `runtime/` or `games/<game>/patches`, including `PATCH_AT`, `PATCH_FUNC` and `NV` declarations | `ounce build <game>` | Seconds; plus the partitions a declaration touches |
 | A file in `renderer/`, `libs/` or `hrhost/` | `ounce build <game>` | Those files (Ninja), then the link |
 | The lifter (`ounce/lift`) | `ounce build <game>` | Every partition whose IR changed is compiled again: up to three minutes |
-| The hot list, the dump or the toolchain | `ounce build <game>` | The same: every build lifts, and the cache finds what changed |
+| The hot list, the dump or the toolchain | `ounce build <game>` | The same: the build lifts again, and the cache finds what changed |
 
-Every build lifts the game first (about 8 s), so there is no separate lift step. `ounce build` builds the checkout it
+There is no separate lift step: a build lifts the game (about 16 s) when something the lift reads changed, the game
+description and its patches, the runtime's sources, the image header, the boundary's inventory (`boundary.tsv`, which a
+`GUEST_REPLACE` or a `GUEST_CALL` changes), the hot list, the labels, the dump's exefs or `ounce` itself. Otherwise it
+reuses the last lift's objects: `work/<game>/obj/lift.stamp` records what the lift read ([liftstamp.rs](../ounce/builder/src/liftstamp.rs)),
+and removing it makes the next build lift. `ounce build` builds the checkout it
 is in, and its log is `work/<game>/build.log`. A game that runs from the build folder keeps going: each new file is
 renamed over the old one, so the game keeps the files it started with. Pass `--exclusive` when other builds or runs
 may be going ([Rules for agents](agents.md)).

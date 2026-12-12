@@ -445,7 +445,7 @@ pub fn rt64(root: &Path) -> Result<Vec<(&'static str, String)>, String> {
     let mut out = Vec::new();
     for (name, subs) in subst {
         let p = root.join("third_party/a64-kit/rt").join(name);
-        let mut text = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        let mut text = crate::input::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
         for (old, new) in subs {
             let n = text.matches(old).count();
             if n != 1 {

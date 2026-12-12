@@ -65,10 +65,10 @@ pub struct Image {
 impl Image {
     pub fn load(dir: &Path) -> Result<Image, String> {
         let j = dir.join("image.json");
-        let raw: Raw = serde_json::from_slice(&std::fs::read(&j).map_err(|e| format!("{}: {e}", j.display()))?)
+        let raw: Raw = serde_json::from_slice(&crate::input::read(&j).map_err(|e| format!("{}: {e}", j.display()))?)
             .map_err(|e| format!("{}: {e}", j.display()))?;
         let b = dir.join("image.bin");
-        let mem = std::fs::read(&b).map_err(|e| format!("{}: {e}", b.display()))?;
+        let mem = crate::input::read(&b).map_err(|e| format!("{}: {e}", b.display()))?;
         assert_eq!(mem.len() as u64, raw.end - raw.base, "image.bin's size");
         let code = raw.modules.iter().map(|m| (m.segments[0].addr, m.segments[0].addr + m.segments[0].size)).collect();
         Ok(Image { base: raw.base, end: raw.end, mem, modules: raw.modules, hooks: raw.hooks, code })
