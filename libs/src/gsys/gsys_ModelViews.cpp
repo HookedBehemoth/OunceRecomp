@@ -1,5 +1,6 @@
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_ShapeCull.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 
 #include <array>
@@ -797,27 +798,39 @@ QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots) {
     const u32 capacity = pool.capacity;
     const u32 ring = pool.blockRingSize;
 
-    const u32 index = pool.blockIndex;
-    const bool overflow = index == mark;
-    const u32 next = index + 1u;
-    const u32 q = ring != 0 ? next / ring : 0u;
-    pool.blockIndex = next - q * ring;
-
-    const u32 c = pool.cursor;
-    const u32 end = c + n;
-    const bool covers = c <= pending && pending < end;
-    bool hit = covers;
-    u32 start = 0, stored = 0;
-    if (end <= capacity) {
-        start = c;
-        stored = end;
-    } else {
-        hit = (pending < n) || hit;
-        start = 0;
-        stored = n;
+    // The block's index, the next of the ring, by a compare-and-swap loop (relaxed); it overflows when it reaches the
+    // mark of the copy the GPU may still be reading (any try that saw it counts)
+    nn::os::AtomicRef<u32> blockIndex(pool.blockIndex);
+    bool overflow = false;
+    u32 index = 0;
+    for (;;) {
+        index = blockIndex.load(nn::os::MemoryOrder_Relaxed);
+        overflow = (index == mark) | overflow;
+        const u32 next = index + 1u;
+        const u32 q = ring != 0 ? next / ring : 0u;
+        u32 expected = index;
+        if (blockIndex.compare_exchange_strong(expected, next - q * ring, nn::os::MemoryOrder_Relaxed, nn::os::MemoryOrder_Relaxed)) break;
     }
-    pool.cursor = stored;
-    if (overflow || hit) pool.status |= kQueryPoolOverflow;
+
+    // The slots, from the cursor or from the start when they would pass the capacity, by a compare-and-swap loop
+    // (relaxed); they hit the slots of that copy when they cover its cursor (any try that did counts)
+    nn::os::AtomicRef<u32> cursor(pool.cursor);
+    bool hit = false;
+    u32 start = 0;
+    for (;;) {
+        const u32 c = cursor.load(nn::os::MemoryOrder_Relaxed);
+        u32 end = c + n;
+        hit = (c <= pending && pending < end) | hit;
+        start = c;
+        if (end > capacity) {
+            hit = (pending < n) | hit;
+            start = 0;
+            end = n;
+        }
+        u32 expected = c;
+        if (cursor.compare_exchange_strong(expected, end, nn::os::MemoryOrder_Relaxed, nn::os::MemoryOrder_Relaxed)) break;
+    }
+    if (overflow | hit) nn::os::AtomicRef<u32>(pool.status).fetch_or(kQueryPoolOverflow, nn::os::MemoryOrder_Relaxed);
 
     QueryBlock& B = pool.pBlocks[static_cast<s64>(static_cast<s32>(index < pool.blockCount ? index : 0u))];
     const agl::detail::MemoryPool* pMemoryPool = pool.reportMemory.GetMemoryPool();
@@ -855,8 +868,8 @@ QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots) {
     if (s_pQueryLiveBuffers) *s_pQueryLiveBuffers += 1u;
     B.state = static_cast<u8>(B.state | kQueryBlockBufferLive);
     B.issueFrame = s_QueryFrame;
-    pool.allocationCount += 1u;
-    pool.allocatedSlots += n;
+    nn::os::AtomicRef<u32>(pool.allocationCount).fetch_add(1u, nn::os::MemoryOrder_Relaxed);
+    nn::os::AtomicRef<u32>(pool.allocatedSlots).fetch_add(n, nn::os::MemoryOrder_Relaxed);
     return B;
 }
 
