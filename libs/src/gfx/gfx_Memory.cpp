@@ -90,7 +90,7 @@ void MemoryPool::Init(const Device* pDevice, const MemoryPoolInfoData& info) {
     m_pMemory = info.pMemory;
     GetResourceBackend().MemoryPoolInit(m_pHandle, pDevice, info.flags & ~NotNvnFlag, info.pMemory,
                                         info.largeSize != 0 ? info.largeSize : info.size);
-    m_Flags &= static_cast<u8>(~Flag_1);
+    m_Flags &= static_cast<u8>(~Flag_Attached);
     m_IsInitialized = 1;
 }
 
@@ -98,6 +98,19 @@ void MemoryPool::Finalize() {
     GetResourceBackend().MemoryPoolFinalize(m_pHandle);
     m_pMemory = nullptr;
     m_IsInitialized = 0;
+}
+
+// gfx_memory_pool_set_debug_label
+void MemoryPool::SetDebugLabel(const Device* /*pDevice*/, const char* pLabel) {
+    GetResourceBackend().MemoryPoolSetDebugLabel(m_pHandle, pLabel);
+}
+
+// gfx_memory_pool_attach
+void MemoryPool::Attach(void* pNvnPool, void* pMemory) {
+    m_pHandle = pNvnPool;
+    m_pMemory = pMemory;
+    m_IsInitialized = 1;
+    m_Flags |= Flag_Attached;
 }
 
 }  // namespace nn::gfx

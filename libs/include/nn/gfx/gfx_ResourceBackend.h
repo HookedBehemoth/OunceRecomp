@@ -32,6 +32,11 @@ public:
     virtual void* MemoryPoolMap(void* pPool) = 0;
     /// The GPU address of the pool's start, as its buffers see it (nvnMemoryPoolGetBufferAddress)
     virtual u64 MemoryPoolGetBufferAddress(const void* pPool) = 0;
+    /// nvnMemoryPoolSetDebugLabel
+    virtual void MemoryPoolSetDebugLabel(void* pPool, const char* pLabel) = 0;
+    /// nvnMemoryPoolMapVirtual: the requests' (NVNmappingRequest, 0x28 bytes each) physical ranges mapped into a virtual
+    /// pool
+    virtual void MemoryPoolMapVirtual(void* pPool, s32 count, const void* pRequests) = 0;
 
     // Buffer
     virtual void BufferInit(void* pBuffer, const void* pDevice, void* pPool, s64 offset, u64 size) = 0;

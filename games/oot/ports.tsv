@@ -446,6 +446,7 @@ address	label	how	symbol	file
 80519aa0	-	citation	gsys::SyncMaterialStateOption	libs/include/gsys/gsys_ModelUnit.h
 8051a860	model_scene_b08_shapes_add	citation	gsys::AddSceneMaterialShapes	libs/include/gsys/gsys_LocalShadow.h
 8051c740	model_unit_init	citation	gsys::InitModelUnit	libs/include/gsys/gsys_ModelInit.h
+8051d530	gfx_memory_pool_attach	citation+replace	nn::gfx::MemoryPool::Attach	libs/include/nn/gfx/gfx_MemoryPool.h
 8051d560	texres_acquire	citation+replace	agl::TextureDataMgr::Acquire	libs/include/agl/agl_TextureData.h
 8051d820	texdata_alloc	citation	agl::TextureDataMgr::AllocateData	libs/include/agl/agl_TextureData.h
 8051d980	shape_item_view_lists_alloc	citation	gsys::AllocShapeItemViewLists	libs/include/gsys/gsys_ModelUnit.h
@@ -695,6 +696,7 @@ address	label	how	symbol	file
 8093b8b0	texture_sampler_init	citation+replace	agl::TextureSamplerData::Initialize	libs/include/agl/agl_TextureSampling.h
 8093d130	gpu_storage_cpu_flush	replace	agl::TextureData::FlushCpuCache	libs/include/agl/agl_DynamicTextureAllocator.h
 8093d2e0	gfx_buffer_finalize	citation+replace	nn::gfx::Buffer::Finalize	libs/include/nn/gfx/gfx_Buffer.h
+8093f0c0	gpu_pool_heap_finalize	citation+replace	agl::detail::MemoryPoolHeap::Finalize	libs/include/agl/agl_GPUMemBlock.h
 8093f200	agl_occlusion_query_delete	replace	agl::OcclusionQuery::DestructAndDelete	libs/include/agl/agl_OcclusionQuery.h
 8093f4e0	gpu_mem_block_free	citation+replace	agl::GPUMemBlockBase::Free	libs/include/agl/agl_GPUMemBlock.h
 80941b20	gfx_memory_pool_finalize_b	citation+replace	agl::GPUMemBlockBase::Release	libs/include/agl/agl_GPUMemBlock.h
@@ -716,6 +718,7 @@ address	label	how	symbol	file
 809d7c10	sead_file_device_mgr_get_drive_name	replace	sead::FileDeviceMgr::GetDriveName	libs/include/sead/sead_FileDevice.h
 809d9c50	sead_file_handle_get_file_size	replace	sead::FileHandle::GetFileSize	libs/include/sead/sead_FileDevice.h
 809de920	gpu_pool_create	citation	agl::detail::MemoryPoolHeap::GetGroup	libs/include/agl/agl_GPUMemBlock.h
+809de920	gpu_pool_create	citation+replace	agl::detail::MemoryPoolHeapGroup::CreateBlock	libs/include/agl/agl_GPUMemBlock.h
 809e81e0	-	citation	gsys::StaticShadowDraw::SetUpTexture	libs/include/gsys/gsys_SunShadow.h
 809e8270	texture_sampler_set	citation+replace	agl::TextureSamplerData::Show	libs/include/agl/agl_TextureSampling.h
 809e9140	gfx_texture_info_init	citation	agl::TextureData::SetUpShape	libs/include/agl/agl_DynamicTextureAllocator.h
@@ -862,6 +865,7 @@ address	label	how	symbol	file
 80f6c9d0	agl_memory_pool_create	citation+replace	agl::GPUMemBlockBase::CreateOwnPool	libs/include/agl/agl_GPUMemBlock.h
 80f6cbb0	gpu_mem_block_own_pool_free	citation+replace	agl::GPUMemBlockBase::FreeOwnPool	libs/include/agl/agl_GPUMemBlock.h
 80f6db80	texheap_calc_record_area_size	citation+replace	agl::CompactibleHeap::CalcRecordAreaSize	libs/include/agl/agl_CompactibleHeap.h
+80f6dc20	agl_res_memory_pool_create	citation+replace	agl::ResourceHeapMemory::CreatePool	libs/include/agl/agl_GPUMemBlock.h
 80f6dcf0	texheap_compactible_create	citation+replace	agl::CompactibleHeap::Create	libs/include/agl/agl_CompactibleHeap.h
 80f6e000	texheap_reset	replace	agl::CompactibleHeap::Reset	libs/include/agl/agl_CompactibleHeap.h
 80f6e460	texheap_insert_in_table	replace	agl::CompactibleHeap::InsertInTable	libs/include/agl/agl_CompactibleHeap.h
@@ -878,6 +882,7 @@ address	label	how	symbol	file
 81144d30	resource_count_ring_drain	citation+replace	engine::res::DrainResourceCountRing	libs/include/engine/engine_Resource.h
 81144f10	resource_unit_count_queued	citation+replace	engine::res::ResourceUnit::CountQueued	libs/include/engine/engine_Resource.h
 8114e4f0	display_buffers_pool_init	citation	agl::BlitWindow::InitBuffers	libs/include/agl/agl_WindowBlit.h
+811c9ba0	dta_virtual_pool_create	citation+replace	agl::GPUMemBlockBase::CreateVirtualPool	libs/include/agl/agl_GPUMemBlock.h
 811fc010	-	citation	gsys::HeightMapParam::GetLayers	libs/include/gsys/gsys_HeightMap.h
 81207a50	frame_wait_present_acquire	replace	agl::DisplayFrame::WaitPresentAcquire	libs/include/agl/agl_DisplayFrame.h
 81207c80	window_active_textures	replace	agl::BlitWindow::SetNumActiveTextures	libs/include/agl/agl_WindowBlit.h
@@ -1148,6 +1153,7 @@ address	label	how	symbol	file
 812bdc60	gfx_query_end	citation+replace	nn::gfx::CommandBuffer::EndQuery	libs/include/nn/gfx/gfx_CommandBuffer.h
 812bdcd0	gfx_write_timestamp	citation+replace	nn::gfx::CommandBuffer::WriteTimestamp	libs/include/nn/gfx/gfx_CommandBuffer.h
 812be080	gfx_bind_storage	citation+replace	nn::gfx::CommandBuffer::SetUnorderedAccessBufferOfGame	libs/include/nn/gfx/gfx_CommandBuffer.h
+812be270	gfx_memory_pool_set_debug_label	citation+replace	nn::gfx::MemoryPool::SetDebugLabel	libs/include/nn/gfx/gfx_MemoryPool.h
 812c3380	-	citation	nn::gfx::ToNvnAttributeFormat	libs/src/gfx/gfx_StateInfo.cpp
 812c33f0	-	citation	nn::gfx::ToNvnCompare	libs/src/gfx/gfx_StateInfo.cpp
 812c3400	-	citation	nn::gfx::ToNvnCompare	libs/src/gfx/gfx_StateInfo.cpp
@@ -1375,6 +1381,7 @@ address	label	how	symbol	file
 834a5670	draw_state_blend_only	citation	agl::record::ApplyBlend	libs/include/agl/agl_DrawRecord.h
 834bb770	cull_pass_mark	replace	agl::DrawHolder::SetRecordingMode	libs/include/agl/agl_DrawHolder.h
 834bb9b0	-	citation	agl::record::Barrier	libs/include/agl/agl_DrawRecord.h
+834bbc10	gpu_mem_block_clear	citation+replace	agl::GPUMemBlockBase::Reset	libs/include/agl/agl_GPUMemBlock.h
 834bbc80	gpu_mem_block_set_up	citation+replace	agl::GPUMemBlockBase::SetUp	libs/include/agl/agl_GPUMemBlock.h
 834bbc80	gpu_mem_block_set_up	citation	agl::detail::MemoryPoolHeap::LinkBlock	libs/include/agl/agl_GPUMemBlock.h
 834bbd40	list_event_signal	replace	agl::ListEvent::Signal	libs/include/agl/agl_GpuEvent.h

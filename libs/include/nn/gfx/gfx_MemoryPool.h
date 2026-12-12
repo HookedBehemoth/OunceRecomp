@@ -23,6 +23,14 @@ public:
     void Init(const Device* pDevice, const MemoryPoolInfoData& info);
     /// f_8079cb90
     GUEST_REPLACE(gfx_memory_pool_finalize) void Finalize();
+    /// The NVN pool's debug label (gfx_memory_pool_set_debug_label; the device is not read)
+    GUEST_REPLACE(gfx_memory_pool_set_debug_label) void SetDebugLabel(const Device* pDevice, const char* pLabel);
+    /// The pool as a view of an NVN pool made elsewhere (gfx_memory_pool_attach: agl's pools, a model unit's): the NVN pool
+    /// as its handle, the memory, initialized and Flag_Attached
+    GUEST_REPLACE(gfx_memory_pool_attach) void Attach(void* pNvnPool, void* pMemory);
+    bool IsInitialized() const { return m_IsInitialized != 0; }
+    /// No longer initialized (only the flag: as agl clears a pool before it attaches it again)
+    void ClearInitialized() { m_IsInitialized = 0; }
     void* GetHandle() const { return m_pHandle; }
     u32 GetFlags() const { return GetResourceBackend().MemoryPoolGetFlags(m_pHandle); }
     void FlushMappedRange(s64 offset, u64 size) const {
@@ -45,7 +53,8 @@ public:
     }
 
 private:
-    static constexpr u8 Flag_1 = 1u << 0;
+    /// Its NVN pool is another's (Attach); Init clears it
+    static constexpr u8 Flag_Attached = 1u << 0;
 
     void* m_pHandle = nullptr;
     void* m_pMemory = nullptr;

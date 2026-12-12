@@ -64,7 +64,15 @@ What the game still owns of them, and where libs stands.
 - **Pools.** The game's heaps own the address ranges; `games/oot/patches/pools.c` gives the other pools their roles. The
   heap's pools (`gpu_pool_create`), the texture heap (2,400 MB, and a 32 MB compaction work heap), the transient targets (305 MB on the
   console, at least 512 MB here) and agl's allocator (8 MB). libs has `agl_GPUMemBlock`: a pool's making, a block's
-  set-up, memory, free and end. The heap groups' lock, free and removal and `gpu_mem_block_new` are the game's.
+  set-up, memory, free and end; a heap group's blocks (`gpu_pool_create`) and a heap pool's end; the
+  DynamicTextureAllocator's virtual pools (`dta_virtual_pool_create`) and the terrain resource heaps' pool
+  (`agl_res_memory_pool_create`). The heap groups' lock, free and removal and `gpu_mem_block_new` are the game's.
+- **Heap pools.** A group shares a pool between blocks only when its byte +0x20, the request and the caller's flags
+  allow it; it picks, among the pools of the request's NVN flags that still have room, the one with the fewest free
+  units. A new pool is at least the request's least size in pages (`MemoryPoolHeapMgr` +0x38 by default) and holds
+  `(size - block) / min(block, unit) + 1` blocks, at most the least size / 64. One block: `vt_gpu_pool_heap`; more,
+  on a heap whose blocks cannot be freed alone (sead heap +0xb0): bumped (`vt_gpu_pool_heap_fixed`); else a sead
+  heap of offsets from 0x100000 with a 0x20-byte record a block (`vt_gpu_pool_heap_ranged`).
 - **Blocks.** libs' block helpers (`agl_UniformBlock`, `agl_UniformRing`, `agl_MappedRange`, `gfx_Memory`) serve the
   game's blocks too. libs' own `UniformBlock::AllocateMemory` is gone: its callers use the game's
   `ubo_object_pool_alloc`. Many functions call the block and pool helpers: the bottom function is easy to replace early,

@@ -69,6 +69,9 @@ public:
     GUEST_VIRTUAL(0x90) u64 GetMaxAllocatableSize(s32 alignment);
     /// isInside: whether the address is in its memory
     GUEST_VIRTUAL(0xa0) bool IsInside(const void* pAddress);
+    /// Whether a block's memory can be given back alone (gpu_pool_create makes a ranged heap pool where it can, a bumped
+    /// one where it cannot; the name a guess by that use)
+    GUEST_VIRTUAL(0xb0) bool IsFreeable() const;
     /// Whether a heap made in it can be shrunk to what it holds (the names by sead's order of the slots, a guess; both
     /// heap classes' answer true, the resources' allocators' false)
     GUEST_VIRTUAL(0xb8) bool IsResizable() const;

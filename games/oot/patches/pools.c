@@ -48,9 +48,7 @@ PATCH_AT(0x80f6aa08, word(0x97e0a10a), after, none, pools_agl_alloc_b_end) { nvn
 PATCH_FUNC(0x80c49380, word(0xd503237f), body(0x3b0566baade1f62c), aapcs, x0, pools_dta_record, orig) {
     ROLE("dta_pool_record_create", NVN_POOL_ROLE_IMAGES);
 }
-/* dta_alloc's virtual pool (0x8005f71c, no storage) and dta_virtual_pool_create's (0x811c9d04) */
-PATCH_AT(0x811c9d0c, word(0xd63f0100), before, none, pools_dta_virtual) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "dta_virtual_pool_create"); }
-PATCH_AT(0x811c9d0c, word(0xd63f0100), after, none, pools_dta_virtual_end) { nvn_pool_role_end(); }
+/* dta_virtual_pool_create's virtual pool is libs' (agl::GPUMemBlockBase::CreateVirtualPool): it declares its role, Images */
 /* the display's buffers at boot (0x21, 95.6 MB): window textures (0x8114e7ac) */
 PATCH_FUNC(0x8114e4f0, word(0xd503237f), body(0xb3560c600e03da68), aapcs, none, pools_display, orig, as(x0, window), as(x1, heap)) {
     nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "display_buffers_pool_init");
@@ -92,10 +90,9 @@ PATCH_AT(0x80f6971c, word(0xd63f0100), before, none, pools_sead_scratch) { nvn_p
 PATCH_AT(0x80f6971c, word(0xd63f0100), after, none, pools_sead_scratch_end) { nvn_pool_role_end(); }
 /* the texture and sampler descriptor pools' memory (0x22): libs' (agl::GraphicsDevice::CreateDescriptorPools) declares
    its role, Host: the host translates the descriptors */
-/* agl pools never bound: f_80f6dc20's (0x24, 202 MB) and the terrain tile cache's (agl_memory_pool_create_b in
-   terrain_tera_mgr_init), which terrain_tile_load fills and reads */
-PATCH_AT(0x80f6dc5c, word(0x97fffb5d), before, none, pools_80f6dc20) { nvn_pool_role_begin(NVN_POOL_ROLE_HOST, "f_80f6dc20 pool"); }
-PATCH_AT(0x80f6dc5c, word(0x97fffb5d), after, none, pools_80f6dc20_end) { nvn_pool_role_end(); }
+/* agl pools never bound: agl_res_memory_pool_create's (0x24, 202 MB: libs' agl::ResourceHeapMemory::CreatePool declares
+   its role, Host) and the terrain tile cache's (agl_memory_pool_create_b in terrain_tera_mgr_init), which
+   terrain_tile_load fills and reads */
 PATCH_AT(0x809e3684, word(0x94162633), before, none, pools_terrain_tiles) { nvn_pool_role_begin(NVN_POOL_ROLE_HOST, "terrain_tera_mgr_init tiles"); }
 PATCH_AT(0x809e3684, word(0x94162633), after, none, pools_terrain_tiles_end) { nvn_pool_role_end(); }
 

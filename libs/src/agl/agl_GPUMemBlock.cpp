@@ -8,6 +8,8 @@
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "sead/sead_Heap.h"
 
+#include <cstring>
+
 extern "C" void* hr_pRecordOptions;
 
 namespace agl {
@@ -75,6 +77,33 @@ void MemoryPool::Initialize(void* pStorage, u64 size, const MemoryPoolRequest& r
     Make(pStorage, size, flags & 0x0fffffffu, flags);
 }
 
+void MemoryPool::MakeVirtual(u64 size, u32 flags, MemoryPool* pPhysical, u32 storageClass) {
+    constexpr u32 kVirtualCpuNoAccess = 0x201;   // NVN's Virtual and CPU no access
+    constexpr u32 kKeptFlags = 0x1f8;            // the GPU's, compressible, physical
+    alignas(8) u8 builder[0x100] = {};   // (an NVNmemoryPoolBuilder)
+    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
+    gfx.MemoryPoolBuilderSet(builder, GetGraphicsDevice().pNvnDevice, (flags & kKeptFlags) | kVirtualCpuNoAccess, nullptr,
+                             size);
+    gfx.MemoryPoolInitialize(m_NvnMemoryPool, builder);
+    m_Flags = flags | Flag_Initialized;
+    m_Serial = __atomic_fetch_add(&s_pMemoryPoolHeapMgr->poolSerial, 1u, __ATOMIC_RELAXED);
+    // (an NVNmappingRequest: the physical pool and offset, the virtual offset, the size, the storage class; its last
+    // four bytes not written)
+    struct MappingRequest {
+        void* pPhysicalPool;
+        s64 physicalOffset;
+        s64 virtualOffset;
+        u64 size;
+        u32 storageClass;
+    } request;
+    request.pPhysicalPool = pPhysical;
+    request.physicalOffset = 0;
+    request.virtualOffset = 0;
+    request.size = size;
+    request.storageClass = storageClass & 0xffffu;
+    gfx.MemoryPoolMapVirtual(m_NvnMemoryPool, 1, &request);
+}
+
 void MemoryPool::Finalize() {
     nn::gfx::GetResourceBackend().MemoryPoolFinalize(m_NvnMemoryPool);
     m_Serial = 0;
@@ -83,7 +112,7 @@ void MemoryPool::Finalize() {
 
 // ubo_heap_block_alloc
 bool MemoryPoolHeapMgr::AllocBlock(GPUMemBlockBase& block, sead::Heap* pHeap, u64 size, s32 alignment, u32 attributes,
-                                   void* pUnk18, const char* pName, u32 poolFlags) {
+                                   u64 minPoolSize, const char* pName, u32 poolFlags) {
     const u64 poolSize = (size + kPoolPage - 1) & ~(kPoolPage - 1);
     // (the alignment's magnitude rounded up to pages in 32 bits, its sign kept)
     const u32 magnitude = alignment < 0 ? 0u - static_cast<u32>(alignment) : static_cast<u32>(alignment);
@@ -96,10 +125,10 @@ bool MemoryPoolHeapMgr::AllocBlock(GPUMemBlockBase& block, sead::Heap* pHeap, u6
     request.shares = (ownerFlags & Flag_Shares) != 0;
     if ((ownerFlags & Flag_OwnPools) == 0) {
         MemoryPoolHeapGroup* pGroup = LockGroup(pHeap);
-        void* pOwner = pUnk18 != nullptr ? pUnk18 : pUnk38;
+        const u64 poolMinimum = minPoolSize != 0 ? minPoolSize : this->minPoolSize;
         const u32 createFlags = (poolFlags & ~PoolFlagsOfMgr) | ((static_cast<u32>(flags) >> PoolFlagsShift) & PoolFlagsOfMgr);
         engine::BeginPoolRole(engine::PoolRole::Heap, "gpu_pool_create");
-        const u32 made = pGroup->CreateBlock(block, poolSize, poolAlignment, size, alignment, pOwner, request, pName,
+        const u32 made = pGroup->CreateBlock(block, poolSize, poolAlignment, size, alignment, poolMinimum, request, pName,
                                              createFlags);
         engine::EndPoolRole();
         using engine::res::HeapHeader;
@@ -120,15 +149,170 @@ bool MemoryPoolHeapMgr::AllocBlock(GPUMemBlockBase& block, sead::Heap* pHeap, u6
     return true;
 }
 
-void MemoryPoolHeap::LinkBlock(GPUMemBlockBase& block) {
-    // (the node in the block at the list's node offset, at the list's head)
-    auto* pNode = reinterpret_cast<void**>(reinterpret_cast<u8*>(&block) + static_cast<s32>(m_BlockNodeOffset));
-    void** pNext = static_cast<void**>(m_pBlockListHead);
-    m_pBlockListHead = pNode;
-    pNode[0] = pNext;
-    pNode[1] = &m_pBlockListHead;
-    if (pNext != nullptr) pNext[1] = pNode;
-    m_BlockCount++;
+void MemoryPoolHeap::LinkBlock(GPUMemBlockBase& block) { m_Blocks.pushBack(&block); }
+
+void MemoryPoolHeap::Make(MemoryPoolHeapGroup* pGroup, void* pStorage, u64 size, u64 blockSize,
+                          const MemoryPoolRequest& request) {
+    constexpr u32 kSizedFlags = Flag_SkipStorageCalls | Flag_HasRoom;
+    m_pGroup = pGroup;
+    m_pStorage = pStorage;
+    m_MemoryPool.Reset();
+    m_MemoryPool.SetHeap(this);
+    m_GroupNode = {};
+    m_RoomNode = {};
+    m_pVirtuals = engine::pPoolHeapVirtuals;
+    // (the node offset -1 until the class's own is set)
+    m_Blocks.count = 0;
+    m_Blocks.offset = -1;
+    m_Size = size;
+    m_Blocks.head.prev = &m_Blocks.head;
+    m_Blocks.head.next = &m_Blocks.head;
+    m_Flags = blockSize == 0 ? kSizedFlags | Flag_NoBlockSize : kSizedFlags;
+    // (the game's empty name, which the caller's replaces before anything reads it, is not stored)
+    m_MemoryPool.Initialize(pStorage, size, request);
+    // (Flag_SkipStorageCalls is set: gpu_pool_storage_attach, an empty function, is not called)
+}
+
+// gpu_pool_heap_finalize
+void MemoryPoolHeap::Finalize() {
+    auto* pHeap = static_cast<sead::Heap*>(m_pGroup->GetHeap());
+    if (static_cast<s32>(m_Blocks.count) > 0) {
+        for (GPUMemBlockBase* pBlock : m_Blocks) pBlock->Reset();
+        m_Blocks.clear();
+    }
+    if (m_MemoryPool.IsInitialized()) m_MemoryPool.Finalize();
+    if (m_pStorage == nullptr) return;
+    // (gpu_pool_storage_detach, an empty function, only without Flag_SkipStorageCalls)
+    pHeap->Free(m_pStorage);
+    m_pStorage = nullptr;
+}
+
+nn::os::MutexType* MemoryPoolHeapGroup::LockIfEnabled() {
+    using engine::res::HeapHeader;
+    if ((static_cast<const HeapHeader*>(m_pHeap)->flags & HeapHeader::Flag_Locked) == 0) return nullptr;
+    nn::os::LockMutex(&m_Mutex);
+    return &m_Mutex;
+}
+
+void MemoryPoolHeapGroup::TrackPeak() {
+    u64 used = 0;
+    for (MemoryPoolHeap* pPool : m_Pools) {
+        const u64 poolSize = pPool->m_Size;
+        used = poolSize + used - pPool->GetFreeSize();
+    }
+    m_PeakUsed = used > m_PeakUsed ? used : m_PeakUsed;
+}
+
+// gpu_pool_create
+u32 MemoryPoolHeapGroup::CreateBlock(GPUMemBlockBase& block, u64 poolSize, s32 poolAlignment, u64 size, s32 alignment,
+                                     u64 minPoolSize, const MemoryPoolRequest& request, const char* pName, u32 flags) {
+    // (the blocks' node in a GPUMemBlockBase)
+    constexpr s32 kBlockNodeOffset = 0x20;
+    constexpr u32 kFlagsCompared = 0x7fffffffu;
+    // (a pool's block count is at most its least size in 64-byte blocks)
+    constexpr u32 kMinimumBlockShift = 6;
+    const u32 alignmentMagnitude = alignment < 0 ? 0u - static_cast<u32>(alignment) : static_cast<u32>(alignment);
+    nn::os::MutexType* pLocked = LockIfEnabled();
+    const bool shares = (m_SharesPools & 1) != 0 && request.shares && (flags & CreateFlag_Private) == 0;
+    if (shares && !m_PoolsWithRoom.empty()) {
+        // the fullest pool of the request's flags the block fits in (the ranged class's functions inlined by the game)
+        u64 fewestUnits = ~u64{0};
+        MemoryPoolHeap* pBest = nullptr;
+        for (MemoryPoolHeap* pPool : m_PoolsWithRoom) {
+            if (((static_cast<u32>(request.nvnFlags) ^ pPool->m_MemoryPool.GetFlags()) & kFlagsCompared) != 0) continue;
+            if (!pPool->CanAlloc(size, alignmentMagnitude)) continue;
+            if (pPool->GetFreeUnits() >= fewestUnits) continue;
+            fewestUnits = pPool->GetFreeUnits();
+            pBest = pPool;
+        }
+        if (pBest != nullptr) {
+            block.SetUp(pBest->Alloc(size, alignmentMagnitude), size, &pBest->m_MemoryPool);
+            if ((pBest->m_Flags & MemoryPoolHeap::Flag_HasRoom) == 0) m_PoolsWithRoom.erase(pBest);
+            if ((flags & CreateFlag_TrackPeak) != 0) TrackPeak();
+            if (pLocked != nullptr) nn::os::UnlockMutex(pLocked);
+            return 1;
+        }
+    }
+
+    auto* pHeap = static_cast<sead::Heap*>(m_pHeap);
+    const u64 pageMinimum = (minPoolSize + kPoolPage - 1) & ~(kPoolPage - 1);
+    const u64 storageSize = poolSize > pageMinimum ? poolSize : pageMinimum;
+    void* pStorage = pHeap->TryAlloc(storageSize, poolAlignment);
+    if (pStorage == nullptr) {
+        if (pLocked != nullptr) nn::os::UnlockMutex(pLocked);
+        return 0;
+    }
+    u64 blockCount = 1;
+    if (request.shares) {
+        const u64 unit = size < request.unit ? size : request.unit;
+        blockCount = (unit != 0 ? (storageSize - size) / unit : 0) + 1;
+    }
+    const u64 blockLimit = minPoolSize >> kMinimumBlockShift;
+    if (!(blockCount < blockLimit)) blockCount = blockLimit;
+
+    MemoryPoolHeap* pPool;
+    if (blockCount == 1) {
+        pPool = static_cast<MemoryPoolHeap*>(pHeap->TryAlloc(sizeof(MemoryPoolHeap), 8));
+        if (pPool == nullptr) {
+            pHeap->Free(pStorage);
+            if (pLocked != nullptr) nn::os::UnlockMutex(pLocked);
+            return 0;
+        }
+        pPool->Make(this, pStorage, storageSize, size, request);
+        pPool->m_Blocks.offset = kBlockNodeOffset;
+    } else if (!pHeap->IsFreeable()) {
+        auto* pFixed = static_cast<MemoryPoolHeapFixed*>(pHeap->TryAlloc(sizeof(MemoryPoolHeapFixed), 8));
+        if (pFixed == nullptr) {
+            pHeap->Free(pStorage);
+            if (pLocked != nullptr) nn::os::UnlockMutex(pLocked);
+            return 0;
+        }
+        pFixed->Make(this, pStorage, storageSize, size, request);
+        pFixed->m_Used = 0;
+        pFixed->m_AllocCount = 0;
+        pFixed->m_Blocks.offset = kBlockNodeOffset;
+        pFixed->m_pVirtuals = engine::pPoolHeapFixedVirtuals;
+        pPool = pFixed;
+    } else {
+        const u64 recordBytes = blockCount * PoolRangeHeap::RecordSize;
+        auto* pRanged = static_cast<MemoryPoolHeapRanged*>(
+            pHeap->TryAlloc(recordBytes + sizeof(MemoryPoolHeapRanged) + PoolRangeHeap::HeaderSize, 8));
+        if (pRanged == nullptr) {
+            pHeap->Free(pStorage);
+            if (pLocked != nullptr) nn::os::UnlockMutex(pLocked);
+            return 0;
+        }
+        pRanged->Make(this, pStorage, storageSize, size, request);
+        pRanged->m_MaxAllocatable = 0;
+        pRanged->m_FreeUnits = 0;
+        pRanged->m_Blocks.offset = kBlockNodeOffset;
+        pRanged->m_pVirtuals = engine::pPoolHeapRangedVirtuals;
+        pRanged->m_Alignment = -1;
+        const char* pRangeName = engine::pPoolRangeHeapName;
+        void* pPlace = pRanged + 1;
+        ConstructPoolRangeHeap(&pRangeName, pPlace, recordBytes + PoolRangeHeap::HeaderSize, PoolRangeHeap::Start,
+                               storageSize, false, m_pHeap);
+        auto* pRanges = static_cast<PoolRangeHeap*>(pPlace);
+        pRanged->m_pRanges = pRanges;
+        constexpr s32 kFirstAlignment = 8;
+        pRanged->m_Alignment = kFirstAlignment;
+        const u32 maxAllocatable = static_cast<u32>(pRanges->GetMaxAllocatableSize(kFirstAlignment));
+        pRanged->m_MaxAllocatable = maxAllocatable;
+        const u32 records = pRanges->GetRecordCount();
+        pRanged->m_FreeUnits = records != 0 ? maxAllocatable / records : 0;
+        pPool = pRanged;
+    }
+    if (!shares) pPool->m_Flags |= MemoryPoolHeap::Flag_NotShared;
+    pPool->m_pName = pName;
+    block.SetUp(pPool->Alloc(size, alignmentMagnitude), size, &pPool->m_MemoryPool);
+    // (the group's lock taken again for its lists)
+    nn::os::MutexType* pListLock = LockIfEnabled();
+    m_Pools.pushBack(pPool);
+    if ((pPool->m_Flags & MemoryPoolHeap::Flag_HasRoom) != 0) m_PoolsWithRoom.pushBack(pPool);
+    if (pListLock != nullptr) nn::os::UnlockMutex(pListLock);
+    if ((flags & CreateFlag_TrackPeak) != 0) TrackPeak();
+    if (pLocked != nullptr) nn::os::UnlockMutex(pLocked);
+    return 1;
 }
 
 }  // namespace detail
@@ -146,6 +330,49 @@ void GPUMemBlockBase::SetUp(void* pMemory, u64 size, detail::MemoryPool* pMemory
     // (the heap read again from the block's pool, as the game reads it)
     detail::MemoryPoolHeap* pHeap = m_pMemoryPool->GetHeap();
     if (pHeap != nullptr) pHeap->LinkBlock(*this);
+}
+
+// gpu_mem_block_clear
+void GPUMemBlockBase::Reset() {
+    FreeOwnPool();
+    Clear();
+}
+
+// dta_virtual_pool_create
+void GPUMemBlockBase::CreateVirtualPool(u64 size, void* pHeap, u32 attributes, const GPUMemAddress& physical,
+                                        u32 storageClass) {
+    if (size == 0) return;
+    m_Size = size;
+    m_pMemory = physical.pBlock->GetMemory();
+    auto* pPool = static_cast<detail::MemoryPool*>(detail::AllocHeapMemory(pHeap, sizeof(detail::MemoryPool), 8));
+    pPool->Reset();
+    m_pMemoryPool = pPool;
+    const u32 flags = detail::MemoryPoolFlagsOf(attributes);
+    engine::BeginPoolRole(engine::PoolRole::Images, "dta_virtual_pool_create");
+    pPool->MakeVirtual(size, flags, physical.pBlock->GetMemoryPool(), storageClass);
+    engine::EndPoolRole();
+    m_Flags |= Flag_OwnsPool;
+}
+
+// agl_res_memory_pool_create
+void ResourceHeapMemory::CreatePool() {
+    constexpr u32 kPoolAttributes = detail::MemoryAttribute_CpuCached;
+    if ((flags & Flag_PoolMade) != 0) return;
+    std::memset(poolPlace, 0, sizeof(poolPlace));
+    // (never bound: the host reads it alone)
+    engine::BeginPoolRole(engine::PoolRole::Host, "agl_res_memory_pool_create");
+    block.CreateOwnPool(size, reinterpret_cast<void*>(start), poolPlace, kPoolAttributes);
+    engine::EndPoolRole();
+    // the nn::gfx view of the agl pool (agl_memory_pool_bind_context, inlined)
+    if (gfxPool.IsInitialized()) gfxPool.ClearInitialized();
+    detail::MemoryPool* pPool = block.GetMemoryPool();
+    void* pBase = pPool != nullptr && pPool->GetHeap() != nullptr ? pPool->GetHeap()->GetStorage() : block.GetMemory();
+    gfxPool.Attach(pPool, pBase);
+    // (bit 1 of the flags: the block's Flag_HasPool, inverted)
+    flags = static_cast<u8>((((block.GetFlags() >> 2) & Flag_NoPool) | (flags & ~Flag_NoPool)) ^ Flag_NoPool);
+    // (its answer dropped)
+    nn::gfx::GetResourceBackend().MemoryPoolGetBufferAddress(block.GetMemoryPool());
+    flags |= Flag_PoolMade;
 }
 
 // f_80f6cbb0
@@ -172,7 +399,7 @@ bool GPUMemBlockBase::Allocate(const GPUMemBlockDesc& desc, s64 copies) {
     const u32 poolFlags = static_cast<u32>(desc.unk28) & 1u;
     if (!detail::s_pMemoryPoolHeapMgr->AllocBlock(*this, pHeap, desc.size * static_cast<u64>(copies),
                                                   static_cast<s32>(desc.alignment), desc.kind,
-                                                  reinterpret_cast<void*>(desc.unk18), desc.pName, poolFlags)) {
+                                                  desc.minPoolSize, desc.pName, poolFlags)) {
         return false;
     }
     m_Kind = static_cast<u16>(desc.kind);
@@ -182,8 +409,7 @@ bool GPUMemBlockBase::Allocate(const GPUMemBlockDesc& desc, s64 copies) {
 // gpu_mem_block_free
 void GPUMemBlockBase::Free() {
     if ((m_Flags & Flag_4) != 0) {
-        FreeOwnPool();
-        Clear();
+        Reset();
         return;
     }
     if (m_pMemory == nullptr) return;

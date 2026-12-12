@@ -40,6 +40,8 @@ Vulkan; so far only the tests use it.
   section, in place in the file. A stage-6 code makes no NVN program: its words stand in the program's place. A source
   program goes through GLSLC (`detail::GlslcProcs`, the executable's imports, null in the retail image) under a static
   mutex; its output's GPU code sections get a 0x64 pool of their own (Host role) in the record at `+0xd8`.
+- `nn::gfx::MemoryPool::Attach` (`gfx_memory_pool_attach`) makes a pool a view of an NVN pool made elsewhere (agl's
+  pools): the handle is the other pool, flag bit 0 (+0x111) set, which `Init` clears.
 - An NVN getter with a float result is a `NVN_FLOAT_RESULT_PROC_LIST` line (`nvn_ProcList.h`): the renderer answers in `v0`.
 - The fixed-function state the game sets in Hyrule Field was compared with hr's
   ([state-audit](../../docs/graphics/state-audit.md)).

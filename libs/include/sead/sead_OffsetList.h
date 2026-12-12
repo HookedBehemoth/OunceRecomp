@@ -95,6 +95,20 @@ struct OffsetList {
         return itemOf(pNode);
     }
 
+    /// Every node unlinked and the list emptied (sead's ListImpl::clear, sead_list_clear)
+    void clear() {
+        ListNode* pNode = head.next;
+        while (pNode != &head) {
+            ListNode* pNext = pNode->next;
+            pNode->prev = nullptr;
+            pNode->next = nullptr;
+            pNode = pNext;
+        }
+        count = 0;
+        head.prev = &head;
+        head.next = &head;
+    }
+
     u32 size() const { return count; }
     bool empty() const { return head.next == &head; }
 
