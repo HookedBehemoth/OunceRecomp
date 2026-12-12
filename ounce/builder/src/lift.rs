@@ -28,6 +28,13 @@ struct Queue<'a> {
     gen_parts: bool,
     /// the files written (image.bin, the RE tools' files): the lift's stamp checks they are still the ones written
     wrote: Mutex<Vec<PathBuf>>,
+    /// the object cache, what the last lift's stamp says it wrote, and what the compile threads did: a partition the
+    /// last lift made of the same inputs takes its object from there (reuse)
+    cache: Option<&'a Cache>,
+    last: &'a crate::liftstamp::Last,
+    done: &'a Mutex<Done>,
+    /// what this lift leaves for the next one (pipeline::Out::deps)
+    deps: Mutex<Option<ounce_lift::reuse::Deps>>,
 }
 
 impl Queue<'_> {
@@ -94,6 +101,30 @@ impl Out for Queue<'_> {
     fn wants_facts(&self) -> bool {
         self.gen.is_some()
     }
+
+    fn reuse(&self, name: &str, ir: usize, key: &str) -> bool {
+        let p = self.dir.join(format!("{name}.o"));
+        let ok = if self.last.holds(&p, name, key) {
+            if let Some(c) = self.cache {
+                c.touch_key(key);
+            }
+            true
+        } else {
+            self.cache.and_then(|c| c.get_hex(key)).is_some_and(|o| std::fs::write(&p, o).is_ok())
+        };
+        if ok {
+            let mut d = self.done.lock().unwrap();
+            d.objects.push((name.to_string(), ir, key.to_string()));
+            d.wrote.push(p);
+            d.cached += 1;
+            d.reused += 1;
+        }
+        ok
+    }
+
+    fn deps(&self, deps: ounce_lift::reuse::Deps) {
+        *self.deps.lock().unwrap() = Some(deps);
+    }
 }
 
 /// What the compile threads did
@@ -105,6 +136,10 @@ pub struct Done {
     /// every file written: the objects (`out`/<name>.o), image.bin, the RE tools' files
     pub wrote: Vec<PathBuf>,
     pub cached: usize,
+    /// of them the last lift's partitions taken without a lift (pipeline::Out::reuse)
+    pub reused: usize,
+    /// what the lift leaves for the next one, the objects' sizes and keys filled in (a whole lift's)
+    pub deps: Option<ounce_lift::reuse::Deps>,
     pub compile_s: f64,
     pub differ: Vec<String>,
     /// seconds from the start until the lift returned (its state freed)
@@ -126,13 +161,25 @@ pub struct Aux<'a> {
     pub progress: Option<&'a crate::progress::Progress>,
 }
 
-pub fn lift_compile(run: &pipeline::Run, out: &Path, jobs: usize, cache: Option<&Cache>, check: Option<&Path>, aux: &Aux) -> Result<Done, String> {
+/// `last`: what the last lift's stamp says it wrote (the objects a reused partition keeps)
+pub fn lift_compile(run: &pipeline::Run, out: &Path, jobs: usize, cache: Option<&Cache>, check: Option<&Path>, aux: &Aux, last: &crate::liftstamp::Last) -> Result<Done, String> {
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     compile::init()?;
     let (tx, rx) = channel::<Job>();
     let rx = Mutex::new(rx);
-    let q = Queue { tx: Mutex::new(Some(tx)), held: Mutex::new(Some(Vec::new())), dir: out, gen: aux.gen, gen_parts: aux.gen_parts, wrote: Mutex::new(Vec::new()) };
     let done = Mutex::new(Done::default());
+    let q = Queue {
+        tx: Mutex::new(Some(tx)),
+        held: Mutex::new(Some(Vec::new())),
+        dir: out,
+        gen: aux.gen,
+        gen_parts: aux.gen_parts,
+        wrote: Mutex::new(Vec::new()),
+        cache,
+        last,
+        done: &done,
+        deps: Mutex::new(None),
+    };
     let t0 = Instant::now();
     let lifted = std::thread::scope(|s| {
         for _ in 0..jobs.max(1) {
@@ -144,9 +191,21 @@ pub fn lift_compile(run: &pipeline::Run, out: &Path, jobs: usize, cache: Option<
         done.lock().unwrap().lift_s = t0.elapsed().as_secs_f64();
         r
     });
+    let lifted = lifted?;
+    let (wrote, deps) = (q.wrote.into_inner().unwrap(), q.deps.into_inner().unwrap());
     let mut d = done.into_inner().unwrap();
-    d.lift = lifted?;
-    d.wrote.extend(q.wrote.into_inner().unwrap());
+    d.lift = lifted;
+    d.wrote.extend(wrote);
+    // (each partition's object: its IR's size and key)
+    d.deps = deps.map(|mut deps| {
+        let by: std::collections::HashMap<&str, (usize, &str)> = d.objects.iter().map(|(n, ir, k)| (n.as_str(), (*ir, k.as_str()))).collect();
+        for p in &mut deps.parts {
+            if let Some((ir, k)) = by.get(p.name.as_str()) {
+                (p.ir, p.key) = (*ir, k.to_string());
+            }
+        }
+        deps
+    });
     Ok(d)
 }
 

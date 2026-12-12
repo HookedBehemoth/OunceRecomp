@@ -598,7 +598,7 @@ fn lift_compile(args: &[String]) {
     let cache = cache_dir.map(|d| cache::Cache::open(&d).unwrap_or_else(|e| fail(e)));
     let gate = gate::Gate::new();
     let aux = lift::Aux { gen: None, gen_parts: false, gate: &gate, progress: None };
-    let d = lift::lift_compile(&run, &out, cjobs, cache.as_ref(), check.as_deref(), &aux).unwrap_or_else(|e| fail(e));
+    let d = lift::lift_compile(&run, &out, cjobs, cache.as_ref(), check.as_deref(), &aux, &liftstamp::Last::default()).unwrap_or_else(|e| fail(e));
     let (cpu, hwm) = ounce_lift::pipeline::usage();
     if let Some(p) = stats {
         let m = liftstats::metrics(&d, t.elapsed().as_secs_f64(), cpu, hwm);
@@ -818,8 +818,12 @@ fn build(args: &[String]) {
             m
         }
         Err(why) => {
-            let known = liftstamp::known(&stamp);
+            let (known, last) = (liftstamp::known(&stamp), liftstamp::last(&stamp));
             let _ = std::fs::remove_file(&stamp);
+            // (what the last lift left: the partitions of the same inputs taken from it, ounce_lift::reuse)
+            let deps_file = obj.join("lift.deps");
+            run.identity = liftstamp::identity(&known);
+            run.prev = stampable.then(|| std::fs::read(&deps_file).ok().and_then(|b| ounce_lift::reuse::Deps::decode(&b).ok())).flatten().map(std::sync::Arc::new);
             println!("lift: {why}");
             if let Some(g) = gen.as_deref() {
                 // (an earlier lift's partitions: the count changes with the code, and without --gen-parts none are current)
@@ -833,12 +837,13 @@ fn build(args: &[String]) {
             let process = liftstamp::process_files();
             let process: Vec<_> = process.iter().map(|p| (p.clone(), ounce_lift::input::Ident::of(p), ounce_lift::input::View::Whole)).collect();
             ounce_lift::input::record();
-            let d = lift::lift_compile(&run, &obj, cjobs, Some(&cache), check.as_deref(), &aux).unwrap_or_else(|e| fail(e));
+            let d = lift::lift_compile(&run, &obj, cjobs, Some(&cache), check.as_deref(), &aux, &last).unwrap_or_else(|e| fail(e));
             let mut read = ounce_lift::input::take();
             println!(
-                "lift and compile: {} modules ({} from the cache), the lift's state freed at {:.0} s; {:.0} s",
+                "lift and compile: {} modules ({} from the cache, {} of them partitions not lifted again), the lift's state freed at {:.0} s; {:.0} s",
                 d.objects.len(),
                 d.cached,
+                d.reused,
                 d.lift_s,
                 t0.elapsed().as_secs_f64()
             );
@@ -853,6 +858,12 @@ fn build(args: &[String]) {
                 match liftstamp::write(&stamp, &fixed, &read, &d.wrote, &m, &known) {
                     Ok(()) => println!("lift: its stamp, {} files read, written in {:.2} s", read.len(), t.elapsed().as_secs_f64()),
                     Err(e) => println!("lift: no stamp ({e}): the next build lifts again"),
+                }
+                if let Some(deps) = &d.deps {
+                    let tmp = deps_file.with_extension("deps.tmp");
+                    if let Err(e) = std::fs::write(&tmp, deps.encode()).and_then(|_| std::fs::rename(&tmp, &deps_file)) {
+                        println!("lift: {}: {e}", deps_file.display());
+                    }
                 }
             }
             m

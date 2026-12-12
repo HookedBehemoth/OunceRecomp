@@ -17,7 +17,10 @@ There is no separate lift step: a build lifts the game (about 16 s) when somethi
 description and its patches, the runtime's sources, the image header, the boundary's inventory (`boundary.tsv`, which a
 `GUEST_REPLACE` or a `GUEST_CALL` changes; not its `declared` column, which moves with the header's lines), the hot list, the labels, the dump's exefs or `ounce` itself. Otherwise it
 reuses the last lift's objects: `work/<game>/obj/lift.stamp` records what the lift read ([liftstamp.rs](../ounce/builder/src/liftstamp.rs)),
-and removing it makes the next build lift. `ounce build` builds the checkout it
+and removing it makes the next build lift. A lift after a change takes from the last one the partitions whose inputs are
+the same (their functions, the call-boundary records they read, what every partition reads alike: `work/<game>/obj/lift.deps`,
+[reuse.rs](../ounce/lift/src/reuse.rs)), with their objects, and lifts only the others: a `GUEST_REPLACE` its function's
+partition. Removing `lift.deps` makes the next lift lift every partition. `ounce build` builds the checkout it
 is in, and its log is `work/<game>/build.log`. A game that runs from the build folder keeps going: each new file is
 renamed over the old one, so the game keeps the files it started with. Pass `--exclusive` when other builds or runs
 may be going ([Rules for agents](agents.md)).

@@ -19,6 +19,7 @@ pub mod part;
 pub mod patch;
 pub mod pipeline;
 pub mod plan;
+pub mod reuse;
 pub mod session;
 pub mod sem;
 pub mod summary;

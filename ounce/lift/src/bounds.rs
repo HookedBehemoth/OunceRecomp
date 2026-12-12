@@ -9,6 +9,23 @@ use crate::summary::{Program, Summary, ORIG_ARGS, X0, X30, ABI_RESULTS};
 /// x19-x29, SP: the registers a BL may keep in SSA
 pub const KEEP_ALL: u128 = 0xbff8_0000;
 
+thread_local! {
+    /// the queries of this thread's Records::bound and own while `asking` (reuse.rs: the records a partition reads)
+    static ASKED: std::cell::RefCell<Option<std::collections::HashSet<u64>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Starts recording this thread's queries of the records (a recording going on starts again)
+pub fn asking() {
+    ASKED.with(|a| *a.borrow_mut() = Some(Default::default()));
+}
+
+/// Ends the recording: the queries since `asking` (an address, reuse::OWN for own), sorted
+pub fn asked() -> Vec<u64> {
+    let mut v: Vec<u64> = ASKED.with(|a| a.borrow_mut().take()).unwrap_or_default().into_iter().collect();
+    v.sort_unstable();
+    v
+}
+
 pub struct Records<'a> {
     pub prog: &'a Program<'a>,
     pub sums: &'a [Summary],
@@ -47,7 +64,17 @@ impl<'a> Records<'a> {
         self.make(c, true)
     }
 
+    /// a query's record (asked: an address, reuse::OWN for own)
+    pub fn query(&self, q: u64) -> Bound {
+        self.make(q & !crate::reuse::OWN, q & crate::reuse::OWN != 0)
+    }
+
     fn make(&self, c: u64, body: bool) -> Bound {
+        ASKED.with(|a| {
+            if let Some(s) = a.borrow_mut().as_mut() {
+                s.insert(c | if body { crate::reuse::OWN } else { 0 });
+            }
+        });
         let sym = Sym::Entry(c);
         let tail = sym;
         if self.sj.binary_search(&c).is_ok() {

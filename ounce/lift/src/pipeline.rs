@@ -8,6 +8,7 @@ use crate::gen;
 use crate::part::{lift_part, Worker};
 use crate::session::{Base, Opts};
 use crate::summary::{summarise, Program};
+use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -25,6 +26,10 @@ pub struct Run {
     pub skip: bool,
     /// the hot partitions (lift_h*) lifted first: a caller compiling as they come starts its longest compiles early
     pub hot_first: bool,
+    /// the lifter's identity (its executable's hash: reuse::Global), and what the last lift left (reuse.rs): its
+    /// partitions whose inputs are the same are not lifted again when the caller has their objects (Out::reuse)
+    pub identity: String,
+    pub prev: Option<std::sync::Arc<crate::reuse::Deps>>,
 }
 
 /// Where the lift's output goes. `part` is called from the lift's threads as each partition is made; it may block
@@ -38,6 +43,13 @@ pub trait Out: Sync {
     fn wants_facts(&self) -> bool {
         true
     }
+    /// a partition the last lift made of the same inputs (Run::prev): whether the caller has its object, by its IR's
+    /// size and its object's key; false, and it is lifted
+    fn reuse(&self, _name: &str, _ir: usize, _key: &str) -> bool {
+        false
+    }
+    /// what this lift leaves for the next one (a whole lift's), the objects' sizes and keys the caller's to fill
+    fn deps(&self, _deps: crate::reuse::Deps) {}
 }
 
 /// What a lift did: counts, and seconds of wall time by stage (`ounce tool lift-stats` reports them)
@@ -305,9 +317,54 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
         summaries_s, c_sum - c_plan, b_sum, m_sum
     );
     let by_name: HashMap<&str, (usize, &Part)> = parts.iter().enumerate().map(|(k, p)| (p.name.as_str(), (k, p))).collect();
+    // (the partitions the last lift made of the same inputs, taken from it: reuse.rs)
+    let tr = Instant::now();
+    let whole = only.is_none();
+    let global = crate::reuse::Global {
+        identity: &r.identity,
+        img_base: img.base,
+        sj_rets: &plan.sj_rets,
+        omit: meta.omit,
+        code_targets: &pp.code_targets,
+        svcs: &pa.svcs,
+        plt: &prog.plt,
+        wrap: &r.opts.wrap,
+        skip,
+    }
+    .key();
+    let digests: HashMap<&str, [u8; 20]> =
+        if whole { parts.par_iter().map(|p| (p.name.as_str(), crate::reuse::part_digest(p, &pa.names.fns))).collect() } else { HashMap::new() };
+    let prev = r.prev.as_deref().filter(|p| whole && p.global == global);
+    let changed: HashSet<u64> = prev
+        .map(|p| p.bounds.par_iter().filter(|(q, h)| crate::reuse::bound_hash(&rec.query(*q)) != *h).map(|(q, _)| *q).collect())
+        .unwrap_or_default();
+    let mut asked: HashMap<String, Vec<u64>> = HashMap::new();
+    for d in prev.iter().flat_map(|p| p.parts.iter()) {
+        if by_name.contains_key(d.name.as_str())
+            && digests.get(d.name.as_str()) == Some(&d.digest)
+            && !d.queries.iter().any(|q| changed.contains(q))
+            && out.reuse(&d.name, d.ir, &d.key)
+        {
+            asked.insert(d.name.clone(), d.queries.clone());
+        }
+    }
+    let nreused = asked.len();
+    let reused_fns: usize = asked.keys().map(|n| by_name[n.as_str()].1.functions.len()).sum();
+    let all_names = names.clone();
+    names.retain(|n| !asked.contains_key(n));
+    println!(
+        "reuse: {}; {:.2} s",
+        match (r.prev.is_some(), prev.is_some()) {
+            (false, _) => "nothing of the last lift".to_string(),
+            (true, false) => "the last lift's inputs common to every partition differ, every partition lifted".to_string(),
+            (true, true) => format!("{nreused} of {} partitions the last lift's ({} records changed)", all_names.len(), changed.len()),
+        },
+        tr.elapsed().as_secs_f64()
+    );
+    let lifted_asked = Mutex::new(Vec::<(String, Vec<u64>)>::new());
     let (c_lift0, _) = usage();
     let tl = Instant::now();
-    let total = Mutex::new((0usize, BTreeMap::<String, usize>::new(), 0f64, 0f64));
+    let total = Mutex::new((reused_fns, BTreeMap::<String, usize>::new(), 0f64, 0f64));
     // (hot_first: the hot partitions all handed over before the first cold one, so a compile of a cold one never
     // takes the place of a hot one)
     let nhot = if r.hot_first { names.iter().take_while(|n| n.starts_with("lift_h")).count() } else { 0 };
@@ -325,7 +382,9 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
                     let (pk, part) = by_name[phase[k].as_str()];
                     let tr = 0.0;
                     let t = Instant::now();
+                    crate::bounds::asking();
                     let l = lift_part(&mut w, meta, img.base, &plan.sj_rets, &targets, &rec, part, skip, &pa.names.fns, &r.opts.wrap);
+                    lifted_asked.lock().unwrap().push((phase[k].clone(), crate::bounds::asked()));
                     // (every code pointer site of the census translated, and no other: game.prepare's check)
                     assert_eq!(l.sites as u64, pp.census[pk].0, "{}: code pointer sites translated differ from the census", part.name);
                     let tl = t.elapsed().as_secs_f64();
@@ -342,12 +401,25 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
             }
         });
     }
+    // (what this lift leaves for the next: every partition's digest and the records it asked for, with their hashes)
+    if whole {
+        asked.extend(lifted_asked.into_inner().unwrap());
+        let mut all: Vec<u64> = asked.values().flatten().copied().collect();
+        all.par_sort_unstable();
+        all.dedup();
+        let bounds: Vec<(u64, u128)> = all.par_iter().map(|&q| (q, crate::reuse::bound_hash(&rec.query(q)))).collect();
+        let parts = all_names
+            .iter()
+            .map(|n| crate::reuse::PartDeps { name: n.clone(), digest: digests[n.as_str()], queries: asked.remove(n).unwrap_or_default(), ir: 0, key: String::new() })
+            .collect();
+        out.deps(crate::reuse::Deps { global, bounds, parts });
+    }
     let g = total.into_inner().unwrap();
     let nskip: usize = g.1.values().sum();
     let (c_lift, _) = usage();
     let (lift_s, wall_s) = (tl.elapsed().as_secs_f64(), t0.elapsed().as_secs_f64());
     println!(
-        "lift: {} partitions, {} functions lifted, {} skipped; {:.2} s wall, {:.2} s CPU (lift+emit {:.2} s in the workers)",
+        "lift: {} partitions ({nreused} more the last lift's), {} functions lifted, {} skipped; {:.2} s wall, {:.2} s CPU (lift+emit {:.2} s in the workers)",
         names.len(),
         g.0,
         nskip,
@@ -381,7 +453,7 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
         println!("  skipped: {why}: {n}");
     }
     Ok(Stats {
-        partitions: names.len(),
+        partitions: all_names.len(),
         lifted: g.0,
         skipped: nskip,
         functions: f.0,

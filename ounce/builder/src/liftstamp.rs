@@ -136,6 +136,57 @@ pub fn known(stamp: &Path) -> Known {
     out
 }
 
+/// What the last lift's stamp says it wrote: each file's Ident (the objects among them), and its modules
+#[derive(Default)]
+pub struct Last {
+    pub outs: std::collections::HashMap<PathBuf, Ident>,
+    pub modules: Vec<Module>,
+}
+
+/// The last stamp's files written and modules (nothing when there is no stamp, or it is of another format)
+pub fn last(stamp: &Path) -> Last {
+    let mut out = Last::default();
+    let Ok(text) = std::fs::read_to_string(stamp) else { return out };
+    let mut lines = text.lines();
+    if lines.next() != Some(HEAD) {
+        return out;
+    }
+    for l in lines {
+        let f: Vec<&str> = l.split('\t').collect();
+        match (f[0], f.len()) {
+            ("out", 7) => {
+                if let Some(i) = parse_ident(&f[1..6]) {
+                    out.outs.insert(PathBuf::from(f[6]), i);
+                }
+            }
+            ("mod", 4) => {
+                if let Ok(ir) = f[1].parse() {
+                    out.modules.push(Module { name: f[3].to_string(), ir, key: f[2].to_string() });
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+impl Last {
+    /// whether `p` is still the object of `name` the last lift wrote, of the cache key `key`
+    pub fn holds(&self, p: &Path, name: &str, key: &str) -> bool {
+        let same = Ident::of(p).is_some_and(|i| i.telling() && self.outs.get(p) == Some(&i));
+        same && self.modules.iter().any(|m| m.name == name && m.key == key)
+    }
+}
+
+/// The lifter's identity for reuse.rs: the SHA-1 of this executable, the last stamp's when its Ident is the same
+pub fn identity(known: &Known) -> String {
+    let Some(p) = process_files().into_iter().next() else { return String::new() };
+    match (Ident::of(&p), known.get(&p)) {
+        (Some(i), Some((k, h))) if i == *k && i.telling() => h.clone(),
+        _ => sha1_of(&p).unwrap_or_default(),
+    }
+}
+
 /// Writes the stamp of a lift that succeeded: `fixed`, the files it read (with the Ident each had when it was read,
 /// ounce_lift::input::take, and the process's files), the files it wrote and its modules. Err (and no stamp) when a
 /// file read changed since it was read, or a file written is not there. A file whose Ident is the one `known` (the last

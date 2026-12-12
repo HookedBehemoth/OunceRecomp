@@ -85,6 +85,17 @@ impl Cache {
         self.write(&self.path(&key.hex()).with_extension("deps"), deps.join("\n").as_bytes())
     }
 
+    /// the object of a key (Key::hex) when the cache has it (marked used)
+    pub fn get_hex(&self, hex: &str) -> Option<Vec<u8>> {
+        if hex.len() <= 2 {
+            return None;
+        }
+        let p = self.path(hex);
+        let o = std::fs::read(&p).ok()?;
+        touch(&p);
+        Some(o)
+    }
+
     /// marks the object of a key (Key::hex) used: a build that reuses the last lift's objects (liftstamp.rs) keeps them
     /// from the pruning, for the lift that comes after a change
     pub fn touch_key(&self, hex: &str) {

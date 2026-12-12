@@ -191,6 +191,10 @@ impl Names {
     pub fn name(&self, k: u32) -> &str {
         &self.list[k as usize]
     }
+    /// every name, in the order of their symbols
+    pub fn list(&self) -> &[Box<str>] {
+        &self.list
+    }
 }
 
 #[derive(Clone)]
