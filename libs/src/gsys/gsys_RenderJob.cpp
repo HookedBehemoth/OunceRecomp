@@ -470,7 +470,7 @@ void DrawRecords(JobContext& ctx, RenderQueue& queue, agl::DrawHolder& holder, c
     JobContextInputs inputs;
     inputs.job = &holder;
     inputs.unkC0 = reinterpret_cast<u64>(pInlineArg);
-    inputs.pSlots = static_cast<const ArenaSlot*>(hr_pArenaSlots);
+    inputs.pSlots = s_pArenaSlots;
     inputs.coreIndex = engine::worker_index();
     inputs.sizeCoreIndex = engine::worker_index();
     inputs.flag80 = flag80;

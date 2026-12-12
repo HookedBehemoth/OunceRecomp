@@ -1,7 +1,9 @@
 #include "gsys/gsys_ModelViews.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ShapeCull.h"
+#include "gsys/gsys_ViewCreate.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 
@@ -180,7 +182,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a) {
     ModelVisibleList& L = pM->pVisibleLists[pM->viewCount > view ? view : 0u];
     L.pEntries = nullptr;
     L.count = 0;
-    L.pEntries = s_pArenaCursor;
+    L.pEntries = reinterpret_cast<ModelVisibleEntry*>(s_pArenaSlots[a.arena].cursor);
     const s32 n = (flags16 & ModelCullFlags::kLodCount) ? model.lodCount : 1;
     const u32 gate = model.HasListeners();
 
@@ -274,7 +276,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a) {
 
             rec.visibilityMask = mask;
             ChooseInstanceLod(rec, P);
-            StoreModelInstanceLodNibble(inst, rec.lod, view, s_FrameParity);
+            StoreModelInstanceLodNibble(inst, rec.lod, view, GetFrame());
             if constexpr (Last) FlushIfLodChanged(inst);
             u32 m3 = rec.visibilityMask;
             if (m3 & ModelViewMask::kView) {
@@ -303,7 +305,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a) {
             }
         }
     }
-    if (s_pArena != nullptr) CommitCullArena(L, a.arena, *s_pArena);
+    CommitCullArena(L, a.arena);
     ctx.mask = static_cast<u32>(visible);
     return visible != 0;
 }
@@ -891,7 +893,8 @@ void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& b) {
     if (!(inst.flags & ModelInstanceFlag::kLodChanged)) return;
     const u32 copy = inst.GetCopy();
     const u32 element = inst.GetElement(copy);
-    std::memcpy(b.GetCpuAddress() + static_cast<u64>(b.GetAlignedSize()) * element + s_LodMemberOffset, &inst.lodNibbles, 4);
+    std::memcpy(b.GetCpuAddress() + static_cast<u64>(b.GetAlignedSize()) * element + GetSceneViewLayout().pInstanceLayout->lodMemberOffset,
+                &inst.lodNibbles, 4);
     FlushElement(b, element);
 
     // the copies of the instance's uniform block to update
@@ -909,14 +912,15 @@ void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& b) {
     inst.flags = static_cast<u16>(inst.flags & ~ModelInstanceFlag::kLodChanged);
 }
 
-void CommitCullArena(const ModelVisibleList& list, s32 arena, const ArenaGlobals& g) {
-    if (list.pEntries == nullptr || g.pSlots == nullptr) return;
-    CullArenaSlot& s = g.pSlots[static_cast<s64>(arena)];
+void CommitCullArena(const ModelVisibleList& list, s32 arena) {
+    if (list.pEntries == nullptr) return;
+    ArenaSlot& s = s_pArenaSlots[static_cast<s64>(arena)];
     s.cursor += static_cast<u64>(static_cast<s64>(list.count) * 0x28);
-    s.cursor = (s.cursor + 0x3fu) & ~0x3full;
-    const u64 t = g.GetTlsValue(g.coreTlsSlot);
-    const s32 core = t != 0 ? static_cast<s32>(static_cast<u32>(t) - 1u) : g.GetCurrentCoreNumber();
-    CullArenaSlot* const pC = &g.pSlots[static_cast<s64>(core)];
+    // (the game reads the global again)
+    ArenaSlot* const pSlots = s_pArenaSlots;
+    pSlots[static_cast<s64>(arena)].cursor = (pSlots[static_cast<s64>(arena)].cursor + 0x3fu) & ~0x3full;
+    const s32 core = static_cast<s32>(GetCoreIndex(s_CoreIndexSlot));
+    ArenaSlot* const pC = &pSlots[static_cast<s64>(core)];
     const u32 v = pC[1].unk00 + (pC[0].unk08 - static_cast<u32>(pC[0].cursor));
     if (v < pC[1].unk04) pC[1].unk04 = v;
 }

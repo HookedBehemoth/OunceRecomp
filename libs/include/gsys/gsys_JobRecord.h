@@ -3,6 +3,7 @@
 #include "sead/sead_Delegate1.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_DrawHolder.h"
+#include "gsys/gsys_Arena.h"
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_EnvUniformBlock.h"
@@ -14,17 +15,6 @@
 namespace gsys {
 
 // ---- Layout-exact job context setup types -----------------------------------
-
-/// A core's slot of the cull arena (gsys::CullArenaSlot's layout): the job's scratch is its visible entries' cursor.
-struct ArenaSlot {
-    u32 unk00 = 0;        // +0x00: read from the next slot: added to the scratch size
-    u32 unk04 = 0;        // +0x04
-    u32 unk08 = 0;        // +0x08
-    u32 unk0c = 0;        // +0x0c
-    u64 cursor = 0;       // +0x10
-};
-static_assert(sizeof(ArenaSlot) == 0x18);
-static_assert(NN_OFFSETOF(ArenaSlot, cursor) == 0x10);
 
 using JobPassView = agl::ViewCamera;
 using JobPassTableEntry = ViewTextureTable;

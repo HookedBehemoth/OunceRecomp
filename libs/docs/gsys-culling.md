@@ -68,6 +68,17 @@ seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
   the record (x1), the count (w2), the cull calc (x3, not a `ModelInstanceCullArgs`), the flags (w4) and the arena
   (w5), and returns whether an instance is visible. state_snap.c's diagnosis rows at both entries take every register;
   the lift's check of a `GUEST_REPLACE` takes the function's code without its own rows, so they read no operand.
+- The instance and model templates (`CullInstancesViewEntry`, the model views' and the records' helpers) call the
+  model's `GetShapeCount`, `GetShapeItem`, `HasListeners`, `Invoke` and the LOD owner's `SelectLod` as C++
+  virtual functions of libs' classes. On the game's objects their vtables are the game's: the call takes a host slot's
+  index into the game's table (entry 79 under a twin ran `f_80517850` for the shape count and crashed). The game
+  devirtualizes them against its defaults: the shape count is slot +0x1e8 (`model_shape_item_count`, h[model+0xf4]),
+  a shape item +0x1f0 (`model_shape_item_get`), the handler at +0x90 slot +0x10 (default 0x800a8770) whether anyone
+  listens. Each must be a `GUEST_VIRTUAL_DEFAULT` before entries 79 and 111 can be libs'
+  (`ModelUnit::GetShapeItemCount` is one already).
+- A visible list's entries start at its arena's cursor (`s_pArenaSlots[arena].cursor`, 0x84ea2998);
+  `cull_arena_commit` moves the cursor past them. The LOD nibbles' frame half is the frame counter's parity, their
+  offset in an instance's uniform block the scene layout's `[+0xa0]+0x64`.
 - The CPU-cached tests before the query reads' invalidates and the blocks' flushes (`IsCpuCached`) ask NVN for the pool's
   flags (`nvnMemoryPoolGetFlags` on the pool's NVN object), as the game's inlined test does; agl's kept flags can differ
   from them.

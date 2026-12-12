@@ -9,6 +9,8 @@
 #include <cstdlib>
 #include "gsys/gsys_Occluder.h"
 #include "agl/agl_OcclusionDepth.h"
+#include "agl/agl_DynamicTextureAllocator.h"
+#include "engine/engine_Calls.h"
 
 
 namespace {
@@ -445,7 +447,12 @@ void TestCullInstancesView() {
     gsys::ModelInstanceCullArgs args{};
     args.pModel = &model;
     args.pRecord = &ctx;
-    gsys::s_pArenaCursor = entries;
+    // (arena 0's cursor names the entries; slots enough for any core's low-water mark)
+    gsys::ArenaSlot slots[8]{};
+    slots[0].cursor = reinterpret_cast<u64>(entries);
+    gsys::s_pArenaSlots = slots;
+    static agl::FrameCounter s_Frame{};
+    hr_pFrameCounter = &s_Frame;
     // entry 64: the view tests only
     const u32 any = gsys::CallModelInstancesView(64u, args);
     NN_TEST_CHECK(any == 1u);

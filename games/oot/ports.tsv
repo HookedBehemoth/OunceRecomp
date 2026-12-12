@@ -868,6 +868,7 @@ address	label	how	symbol	file
 8121d820	phys_query_cast	citation	gsys::PhysRayQuery::Cast	libs/include/gsys/gsys_VfxEmissionSettings.h
 8122ce20	vfx_blur_module_primitive	citation	gsys::VfxBlurDrawModule::FindPrimitive	libs/include/gsys/gsys_VfxBlurModule.h
 81232ed0	-	citation	gsys::PhysRayQuery::EndCast	libs/include/gsys/gsys_VfxEmissionSettings.h
+81236090	cull_arena_commit	replace	gsys::CommitCullArena	libs/include/gsys/gsys_ModelViews.h
 81236160	vfx_system_init	replace	nn::vfx::System::InitializeOverEngineHeaps	libs/include/nn/vfx/vfx_System.h
 8124df00	-	citation	nn::vfx::Module::Finalize	libs/include/nn/vfx/vfx_Renderer.h
 8124df50	-	citation	nn::vfx::Module::OnFinalize	libs/include/nn/vfx/vfx_Renderer.h

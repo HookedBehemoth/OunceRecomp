@@ -143,7 +143,6 @@ IMAGE_DATA(0x84ea17f0, uint8_t[], hr_pDefaultClearValues);
 IMAGE_DATA(0x84e9fcb8, void *, hr_pTiledCache);
 IMAGE_DATA(0x84caa498, void *, hr_pEffectsNoCallback);
 IMAGE_DATA(0x84caa4a0, void *, hr_pEffectsWait);
-IMAGE_DATA(0x84ea2998, void *, hr_pArenaSlots);
 IMAGE_DATA(0x84ca3008, void *, hr_pDrawFoliageShape);
 IMAGE_ALIAS(0x84c22bd8, engine::pCylinderQueryVtable);
 IMAGE_ALIAS(0x84c22c58, engine::pBoxQueryVtable);
@@ -262,6 +261,8 @@ IMAGE_ALIAS(0x84c21b98, engine::pIndexStreamVirtuals);   /* agl_index_stream_des
 IMAGE_ALIAS(0x84c22b88, engine::pOcclusionQueryVirtuals); /* agl_occlusion_query_destruct's table */
 IMAGE_ALIAS(0x84c22d28, engine::pOcclusionQueryMemoryVirtuals); /* the reports' block's table (occlusion_query_alloc) */
 IMAGE_ALIAS(0x83e246b4, engine::pOcclusionQueryName);   /* "agl::cull::OcclusionQuery" (occlusion_query_alloc) */
+IMAGE_ALIAS(0x84ea2998, gsys::s_pArenaSlots);           /* the arenas' slots (cull_arena_commit, the render jobs' scratch; GOT slot 0x84cb5a10) */
+IMAGE_ALIAS(0x84ea2cd0, gsys::s_OwnerlessDistanceRule);  /* 1: an instance with no LOD owner takes its LOD from its view depth (the instance culls' LOD choice) */
 IMAGE_ALIAS(0x84ea2cc8, gsys::s_pQueryPool);            /* the occlusion queries' pool (cull_query_rotate, cull_query_block_alloc's callers) */
 IMAGE_ALIAS(0x84c229a8, engine::pGpuTimestampSetVirtuals); /* agl_gpu_timestamp_set_destruct's table */
 IMAGE_ALIAS(0x84c1af40, engine::pGpuTimestampMemoryVirtuals); /* its memory block's (0x84c1af30 + 0x10) */

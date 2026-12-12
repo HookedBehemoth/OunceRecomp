@@ -106,12 +106,8 @@ const u64 s_LoaderTlsHigh = 0;
 const u64 s_CurrentTls = 0;
 const agl::utl::ParameterTypeId s_LodParamType{};
 const agl::utl::ParameterCastFn s_LodParamCast = nullptr;
-const u32 s_LodMemberOffset = 0;
 QueryPool* const s_pQueryPool = nullptr;
-ModelVisibleEntry* s_pArenaCursor = nullptr;
-const u32 s_FrameParity = 0;
-static const ArenaGlobals s_StubArenaGlobals{};
-const ArenaGlobals* const s_pArena = &s_StubArenaGlobals;
+ArenaSlot* s_pArenaSlots = nullptr;
 
 }  // namespace gsys
 

@@ -5,6 +5,7 @@
 #include "agl/agl_OcclusionQueryReports.h"
 #include "agl/agl_ViewCamera.h"
 #include "gsys/gsys_DrawList.h"
+#include "gsys/gsys_Arena.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_RenderQueue.h"
@@ -233,30 +234,11 @@ static_assert(NN_OFFSETOF(QueryPool, frameSlot) == 0x138);
 
 constexpr u32 kQueryPoolOverflow = 1u << 0;
 
-__attribute__((weak)) extern const u32 s_LodMemberOffset;
-
 namespace InstanceStateBit {
 constexpr u64 kSlot1 = 1ull << 8;
 constexpr u64 kSlot0 = 1ull << 26;
 constexpr u64 kNotSlot2 = 1ull << 44;
 }  // namespace InstanceStateBit
-
-struct CullArenaSlot {
-    u32 unk00 = 0;
-    u32 unk04 = 0;
-    u32 unk08 = 0;
-    u32 unk0c = 0;
-    u64 cursor = 0;
-};
-
-struct ArenaGlobals {
-    virtual ~ArenaGlobals() = default;
-    CullArenaSlot* pSlots = nullptr;
-    u32 coreTlsSlot = 0;
-
-    virtual u64 GetTlsValue(u32 slot) const { return 0; }
-    virtual s32 GetCurrentCoreNumber() const { return 0; }
-};
 
 // ---- Instances & visible list -----------------------------------------------
 
@@ -573,10 +555,6 @@ struct ModelInstanceCullArgs {
     s32 arena = 0;
 };
 
-__attribute__((weak)) extern ModelVisibleEntry* s_pArenaCursor;
-__attribute__((weak)) extern const u32 s_FrameParity;
-__attribute__((weak)) extern const ArenaGlobals* const s_pArena;
-
 // ---- Cube cull types --------------------------------------------------------
 
 /// MaterialSetEntry::state bits 2..3: the material casts into the cube map.
@@ -616,7 +594,9 @@ GUEST_REPLACE(cull_query_block_alloc) QueryBlock& AllocQueryBlock(QueryPool& poo
 GUEST_REPLACE(cull_query_result_read) bool ReadQueryResult(const QueryBlock& block, u64& result, s32 row, s32 slot);
 void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& block);
 
-void CommitCullArena(const ModelVisibleList& list, s32 arena, const ArenaGlobals& g);
+/// The arena's cursor past the list's entries (0x28 bytes each), aligned to 64 bytes; the current core's low-water mark
+/// of what is left (a list with no entries: nothing)
+GUEST_REPLACE(cull_arena_commit) void CommitCullArena(const ModelVisibleList& list, s32 arena);
 
 void ChooseInstanceLod(InstanceViewRecord& rec, const LodQuery& query);
 void StoreModelInstanceLodNibble(ModelInstance& inst, u8 lod, u32 view, u32 parity);
