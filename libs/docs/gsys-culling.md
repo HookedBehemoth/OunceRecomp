@@ -66,9 +66,8 @@ seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
   comparison of the lists.
 - An entry of table 0x84c2f838 takes the arguments of `ModelUnit::CallInstancesView` without the entry: the model (x0),
   the record (x1), the count (w2), the cull calc (x3, not a `ModelInstanceCullArgs`), the flags (w4) and the arena
-  (w5), and returns whether an instance is visible. A `GUEST_REPLACE` of entries 79 and 111 in that shape is refused by
-  the lift: the summaries of both read x9..x18 and v16..v31 at the entry, which no operand gives (a callee's facts carried
-  back to the entry; which callee is not found).
+  (w5), and returns whether an instance is visible. state_snap.c's diagnosis rows at both entries take every register;
+  the lift's check of a `GUEST_REPLACE` takes the function's code without its own rows, so they read no operand.
 - The CPU-cached tests before the query reads' invalidates and the blocks' flushes (`IsCpuCached`) ask NVN for the pool's
   flags (`nvnMemoryPoolGetFlags` on the pool's NVN object), as the game's inlined test does; agl's kept flags can differ
   from them.

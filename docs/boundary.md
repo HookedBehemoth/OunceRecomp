@@ -205,7 +205,8 @@ class's member, `GUEST_CODE` for a code pointer.
 4. The lift reads the inventory (`game.toml` `boundary`). A call's row names `f_<label>`, a patch's replaces the function,
    and the registers of each are checked against the function's summary as `GUEST_FN`'s are. Example: a declared result in `s0` that the function does
    not write on every path fails the build. The error names the header and line, and for a register the code reads
-   that no operand gives, where: the instruction, or the call whose callee (up to 4 calls deep) reads it.
+   that no operand gives, where: the instruction (`(a patch row)` when a row's operand reads it), or the call whose
+   callee (up to 4 calls deep) reads it.
 
 ### The register check's exceptions
 
@@ -222,8 +223,10 @@ the declaration. The kinds there today:
 - a branch that repeats an earlier test of the same register, taken only on the way that loaded the register;
 - a diagnosis row (`state_snap.c`, `debug.snap`) that takes every register as it is at a function's entry.
 
-A patch row in a function a `GUEST_REPLACE` replaces never runs (the game's body is only reached as a hook's or a
-wrap's original), so a diagnosis row there is dead: remove it rather than add an exception.
+A `GUEST_REPLACE`'s function is checked without its own rows (`PATCH_AT`, `PATCH_AT_SITE`; `summary::code_entry_reads`):
+its body runs only in the twin (`hos_orig_<label>`, on the call's whole context), so a row there, such as a diagnosis
+row at the entry that takes every register, reads no operand of the declaration and needs no exception. Its callees'
+rows count, as for any call.
 
 The inventory is committed, like a lockfile. The step rewrites it only when it changes, so its diff shows each change
 to the boundary. Two branches' changes to it merge as rows, as do the counts' and the ports map's (`.gitattributes`,

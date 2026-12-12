@@ -267,15 +267,16 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
     // (the typed calls and the vtables' slots against the summaries of their functions)
     let memo = std::cell::RefCell::new(Default::default());
     let written = crate::summary::WrittenAt { at: pa.names.written.iter().copied().collect(), ..Default::default() };
-    let mut errs = crate::session::guest_check(&pa.names, &|f| {
+    let mut errs = crate::session::guest_check(&pa.names, &|f, rows| {
         prog.fns.binary_search(&f).ok().map(|k| {
-            let own = crate::summary::entry_reads(&prog, k as u32, 4, &mut memo.borrow_mut(), &written);
+            let reads = if rows { crate::summary::entry_reads } else { crate::summary::code_entry_reads };
+            let own = reads(&prog, k as u32, 4, &mut memo.borrow_mut(), &written);
             (sums[k].mustdef, sums[k].returns, own)
         })
-    }, &|f, bits| {
+    }, &|f, bits, rows| {
         prog.fns
             .binary_search(&f)
-            .map(|k| crate::summary::entry_read_sites(&prog, k as u32, bits, 4, &mut memo.borrow_mut(), &written).join("; "))
+            .map(|k| crate::summary::entry_read_sites(&prog, k as u32, bits, 4, &mut memo.borrow_mut(), &written, rows).join("; "))
             .unwrap_or_default()
     });
     // (each exception reached by a check, its registers used or live there)

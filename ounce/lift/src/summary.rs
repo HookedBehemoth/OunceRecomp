@@ -569,6 +569,8 @@ pub struct Flow {
     local: Vec<Result<u32, u64>>,
     is_ent: Vec<bool>,
     row_k: Vec<u32>,
+    /// (build: the rows left out, the function's code alone: code_entry_reads)
+    pub without_rows: bool,
 }
 
 fn sx(v: u32, bits: u32) -> i64 {
@@ -632,6 +634,7 @@ impl Flow {
         let mut ri = prog.rows.partition_point(|r| r.pc < pcs.first().copied().unwrap_or(0));
         let mut row_k = std::mem::take(&mut self.row_k);
         row_k.clear();
+        let with_rows = !self.without_rows;
         for &pc in pcs {
             while ei < prog.entries.len() && prog.entries[ei] < pc {
                 ei += 1;
@@ -640,7 +643,7 @@ impl Flow {
             while ri < prog.rows.len() && prog.rows[ri].pc < pc {
                 ri += 1;
             }
-            row_k.push(if ri < prog.rows.len() && prog.rows[ri].pc == pc { ri as u32 } else { u32::MAX });
+            row_k.push(if with_rows && ri < prog.rows.len() && prog.rows[ri].pc == pc { ri as u32 } else { u32::MAX });
         }
         // to(tg, None): a local index, or a tail exit to callee(tg); j: tg's index if known
         let to = |tg: u64, j: Option<usize>| -> Result<u32, u64> {
@@ -2166,7 +2169,12 @@ fn propagate_results(sums: &mut [Summary], passes: &[(FnId, FnId, u128)]) {
 
 /// a function's flow as the summaries see it
 pub fn flow_of(prog: &Program, me: FnId) -> Flow {
-    let mut f = Flow::default();
+    flow_with(prog, me, true)
+}
+
+/// a function's flow with its rows, or its code alone (without_rows)
+fn flow_with(prog: &Program, me: FnId, rows: bool) -> Flow {
+    let mut f = Flow { without_rows: !rows, ..Flow::default() };
     DU.with(|du| f.build(prog, &mut du.borrow_mut(), me));
     f
 }
@@ -2224,11 +2232,26 @@ pub fn live_in_out(f: &Flow, s: &Sums, ret_live: u128) -> (Vec<u128>, Vec<u128>)
 /// registers are left out
 /// (written: the check's exceptions, game.toml boundary_written: registers taken as written just before an instruction)
 pub fn entry_reads(prog: &Program, f: FnId, depth: u32, memo: &mut std::collections::HashMap<(FnId, u32), u128>, written: &WrittenAt) -> u128 {
-    if let Some(&m) = memo.get(&(f, depth)) {
-        return m;
+    entry_reads_of(prog, f, depth, memo, written, true)
+}
+
+/// entry_reads of the function's code without its rows (PATCH_AT, PATCH_AT_SITE), its callees' with theirs: the check of
+/// a GUEST_REPLACE, whose function's body runs only in the twin (hos_orig_<label>, on the call's whole context). A row
+/// there is the host's, not the game's code that the declaration's operands must cover: a diagnosis row at the entry
+/// (state_snap.c) takes every register
+pub fn code_entry_reads(prog: &Program, f: FnId, depth: u32, memo: &mut std::collections::HashMap<(FnId, u32), u128>, written: &WrittenAt) -> u128 {
+    entry_reads_of(prog, f, depth, memo, written, false)
+}
+
+/// entry_reads with the function's own rows or without them (memo: with them)
+fn entry_reads_of(prog: &Program, f: FnId, depth: u32, memo: &mut std::collections::HashMap<(FnId, u32), u128>, written: &WrittenAt, rows: bool) -> u128 {
+    if rows {
+        if let Some(&m) = memo.get(&(f, depth)) {
+            return m;
+        }
+        memo.insert((f, depth), 0);
     }
-    memo.insert((f, depth), 0);
-    let flow = flow_of(prog, f);
+    let flow = flow_with(prog, f, rows);
     let mut of = |t: &Tgt| match t.cls {
         Cls::Fn if depth > 0 => entry_reads(prog, t.id, depth - 1, memo, written),
         Cls::Patch => prog.patches[t.aux as usize].reads,
@@ -2278,7 +2301,9 @@ pub fn entry_reads(prog: &Program, f: FnId, depth: u32, memo: &mut std::collecti
     if m & vm(0, 8) == vm(0, 8) {
         m &= !ARGS;   // (variable arguments: it stores all of them, the given ones and the others)
     }
-    memo.insert((f, depth), m);
+    if rows {
+        memo.insert((f, depth), m);
+    }
     m
 }
 
@@ -2319,9 +2344,10 @@ impl WrittenAt {
 
 /// where the function's code reads the registers of `bits` on entry (entry_reads' reads): each instruction that uses
 /// one before the code writes it, or a call whose callee reads it (`depth` calls deep, as entry_reads): "0x8000_1000"
-/// or "0x8000_1000 (f_80002000)", at most 4 a register (the typed calls' check names them)
-pub fn entry_read_sites(prog: &Program, f: FnId, bits: u128, depth: u32, memo: &mut std::collections::HashMap<(FnId, u32), u128>, written: &WrittenAt) -> Vec<String> {
-    let flow = flow_of(prog, f);
+/// or "0x8000_1000 (f_80002000)", or a row's operand, "0x8000_1000 (a patch row)", at most 4 a register (the typed calls'
+/// check names them); rows: with the function's own rows (entry_reads) or without them (code_entry_reads)
+pub fn entry_read_sites(prog: &Program, f: FnId, bits: u128, depth: u32, memo: &mut std::collections::HashMap<(FnId, u32), u128>, written: &WrittenAt, rows: bool) -> Vec<String> {
+    let flow = flow_with(prog, f, rows);
     let pcs = &prog.bodies[f as usize].pcs;
     let (mut use_, mut dfn) = (flow.use_.clone(), flow.dfn.clone());
     written.apply(pcs, &mut use_, &mut dfn);
@@ -2339,7 +2365,8 @@ pub fn entry_read_sites(prog: &Program, f: FnId, bits: u128, depth: u32, memo: &
                 continue;
             }
             if use_[k] & m != 0 {
-                sites.push(format!("{:#x}", pcs[k]));
+                let row = flow.row_k[k] != u32::MAX && { let r = &prog.rows[flow.row_k[k] as usize]; (r.bu | r.au) & m != 0 };
+                sites.push(if row { format!("{:#x} (a patch row)", pcs[k]) } else { format!("{:#x}", pcs[k]) });
             }
             let mut callees: Vec<Tgt> = match flow.callee[k] {
                 Callee::None => vec![],

@@ -1055,6 +1055,26 @@ PATCH_AT(0x80001004, word(0x8b020020), after, x19, t_x19, x1) { return x1; }
     }
 
     #[test]
+    fn a_replaced_functions_code_without_its_rows() {
+        // (a diagnosis row at F's entry that takes x9 and v16, as state_snap.c's take every register: F's code reads x0
+        // (the cbz), x1 and x2 (the add, and C's x1); with its rows x9 and v16 too, at the entry, a patch row's)
+        let b = base("PATCH_AT(0x80001000, word(0xb4000040), before, none, t_snap, x0, x9, q16) {}\n");
+        let pa = b.patches(&b.ps).unwrap();
+        analysis!(b, pa, prog, _sums);
+        let f = prog.fn_id(F).unwrap();
+        let (written, mut memo) = (summary::WrittenAt::default(), HashMap::new());
+        let (x9, v16) = (1u128 << 9, 1u128 << (36 + 16));
+        let with = summary::entry_reads(&prog, f, 4, &mut memo, &written);
+        let code = summary::code_entry_reads(&prog, f, 4, &mut memo, &written);
+        assert_eq!(with, 0b111 | x9 | v16, "{}", regs(with));
+        assert_eq!(code, 0b111, "{}", regs(code));
+        // (the code alone is not kept for entry_reads: the callers' checks and the callees' reads keep the rows)
+        assert_eq!(summary::entry_reads(&prog, f, 4, &mut memo, &written), with);
+        assert_eq!(summary::entry_read_sites(&prog, f, x9 | 0b10, 4, &mut memo, &written, true), vec!["x1 at 0x80001004, 0x80001008 (f_80002000)".to_string(), "x9 at 0x80001000 (a patch row)".to_string()]);
+        assert_eq!(summary::entry_read_sites(&prog, f, x9, 4, &mut memo, &written, false), vec!["x9 at ".to_string()]);
+    }
+
+    #[test]
     fn live_out() {
         let b = base("");
         let pa = b.patches(&b.ps).unwrap();
