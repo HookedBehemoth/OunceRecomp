@@ -608,8 +608,15 @@ void dlist_submit(uint64_t queue, const std::vector<List*>& lists) {
     std::vector<uint32_t>& h = f.ubo_hashes.emplace_back();
     std::vector<uint32_t>& ix = f.ubo_blobs.emplace_back();
     static thread_local std::vector<uint8_t> b;
+    // (a block bound again in the submission is read once: uniform memory is mapped write-combined, where a CPU read is
+    // slow, and the frame binds the same blocks thousands of times; nothing writes them between the binds)
+    std::unordered_map<uint64_t, std::pair<uint32_t, uint32_t>> read;
     for (const List* l : lists)
         each_ubo(l, [&](uint64_t addr, uint64_t size, bool ubo) {
+            const uint64_t at = addr ^ size * 0x9E3779B97F4A7C15ull;
+            if (ubo) {
+                if (auto it = read.find(at); it != read.end()) return void(h.push_back(it->second.first)), void(ix.push_back(it->second.second));
+            }
             if (!ubo || !ubo_read(addr, size, b)) return void(h.push_back(0)), void(ix.push_back(UINT32_MAX));
             h.push_back(fnv_bytes(b.data(), b.size()));
             // (each block's bytes kept once a frame: the same block is bound by many draws)
@@ -619,6 +626,7 @@ void dlist_submit(uint64_t queue, const std::vector<List*>& lists) {
             auto [it, made] = f.blob_ids.try_emplace(key, (uint32_t)f.blobs.size());
             if (made) f.blobs.push_back(b);
             ix.push_back(it->second);
+            read.emplace(at, std::make_pair(h.back(), it->second));
         }, 0);
     std::vector<uint64_t>& hs = f.handles.emplace_back();
     for (const List* l : lists)
