@@ -1250,19 +1250,24 @@ fn diff_counts(fa: &Frame, fb: &Frame, ignore: &[String], canonical: bool) -> Op
     Some((ka.len() - pairs.len(), kb.len() - pairs.len(), changed))
 }
 
-/// Two runs' frames paired, a line each: the offset whose pairs agree most in their command counts
+/// Two runs' frames paired, a line each: the offset whose pairs' command counts are nearest
 fn diff_frames(na: &[PathBuf], nb: &[PathBuf], ignore: &[String], canonical: bool) {
     // (the issuers named, once a run: their host functions align the commands, not the worker's return addresses)
     let names = |ps: &[PathBuf]| ps.first().and_then(|p| namer(p)).map(Rc::new);
     let (xa, xb) = (names(na), names(nb));
     let fa: Vec<Frame> = na.iter().map(|p| Frame::read(p, xa.clone())).collect();
     let fb: Vec<Frame> = nb.iter().map(|p| Frame::read(p, xb.clone())).collect();
+    // (the counts differ by a few where particles do: the offset whose paired counts are nearest, per pair, wins; then
+    // the most pairs, then the smallest offset)
     let best = (-8i64..=8)
-        .max_by_key(|&k| {
-            let same = (0..fa.len() as i64).filter(|&i| fb.get((i + k) as usize).filter(|_| i + k >= 0).is_some_and(|b| b.actions.len() == fa[i as usize].actions.len())).count();
-            (same, -k.abs())
+        .filter_map(|k| {
+            let d: Vec<u64> = (0..fa.len() as i64)
+                .filter_map(|i| fb.get((i + k) as usize).filter(|_| i + k >= 0).map(|b| b.actions.len().abs_diff(fa[i as usize].actions.len()) as u64))
+                .collect();
+            (!d.is_empty()).then(|| (d.iter().sum::<u64>() * 1000 / d.len() as u64, std::cmp::Reverse(d.len()), k.abs(), k))
         })
-        .unwrap_or(0);
+        .min()
+        .map_or(0, |x| x.3);
     let (mut equal, mut total) = (0, 0);
     for (i, a) in fa.iter().enumerate() {
         let j = i as i64 + best;

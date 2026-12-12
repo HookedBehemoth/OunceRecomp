@@ -129,8 +129,8 @@ The text has one line per item. Indentation is not written: `l`/`k` open a level
     counts each frame's commands not run.
   - `first:` and `first issuer:` name the first difference; `by issuer:` counts them.
   - `--ignore ubo,pc` leaves state kinds out (uniform bytes change every frame for animated things).
-  - `diff --frames <run A> <run B>` pairs every frame of two runs (the offset whose pairs agree most in their command
-    counts, which finds the environment cube's cycle) and prints a line each and the frames the same.
+  - `diff --frames <run A> <run B>` pairs every frame of two runs (the offset whose pairs' command counts are nearest,
+    which finds the environment cube's cycle where particles make the counts differ by a few) and prints a line each and the frames the same.
   - The alignment gives up past 2048 edits (its trace is at most 16.8 MB). It then prints the first differing command
     and its pass. Compare smaller parts with `find`.
 
@@ -173,6 +173,8 @@ Two runs of one build do not compare equal yet. kokiri, `--set debug.dlist=@600+
 | `--loose` (uniforms compared) | 23 to 32 | 365 to 602 |
 | `--ignore ubo,pc --loose`, texture-table handles named by their bytes (`texh=ubo`), `debug.rand=site debug.seed=1` | 20 to 31 | 4 to 7 (159 to 161 in 3 of 16 frames: one blend state another draw left, counted at each command it reaches) |
 | the same, uniforms compared | 20 to 31 | 281 to 533 |
+| kokiri_outdoor, as the row above it | 20 to 29 | 11 to 14 |
+| hyrule_field (12 frames paired), so | 51 to 67 | 20 to 79 |
 
 The textures in slots 10 to 14 that differed were not read: gsys' programs take the view's system textures from its
 texture table (a uniform block of handles, `ubo=3:65536`) and only some by slot; the interface had such a handle as
