@@ -1318,6 +1318,10 @@ bool compute_uses(uint64_t serial, DlStageUse& u, uint64_t& key) {
     // (c0's packed tables, layout_of: the slots by their place in it)
     for (const auto& t : info.texture_descriptors) {
         const uint32_t o = t.cbuf_offset;
+        if (t.handle_program != ~0u || (t.cbuf_index >= 3 && (!t.has_secondary || t.secondary_cbuf_index >= 3))) {
+            u.flags |= DLU_TEX_BUF;   // (a handle in a game uniform block or computed from a storage buffer: those bytes name it)
+            continue;
+        }
         if (t.handle_program != ~0u || t.cbuf_index != 0 || t.has_secondary || o < lay.tex_at() || o >= lay.img_at()) {
             u.flags |= DLU_TEX_ANY;
             continue;

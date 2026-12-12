@@ -158,6 +158,8 @@ pub struct StageUse {
     pub ubo_used: [u32; 16],
     pub push_used: u32,
     pub tex_any: bool,
+    /// a texture handle read from a game uniform block or a storage buffer (those bytes name the texture, no slot)
+    pub tex_buf: bool,
     pub img_any: bool,
     pub global_read: bool,
     pub global_write: bool,
@@ -192,11 +194,12 @@ impl StageUse {
         u.img_any = flags & 4 != 0;
         u.global_read = flags & 8 != 0;
         u.global_write = flags & 16 != 0;
+        u.tex_buf = flags & 32 != 0;
         u
     }
 
     /// The text: "<stage> tex=<slots> smp= img= imgw= ubo=<slot>:<bytes>,... ssbo= ssbow= pc=<bytes> va=<attributes> any=tex,img
-    /// global=r|rw"
+    /// texh=ubo global=r|rw"
     pub fn text(&self) -> String {
         let m16 = |m: u16| list(&(0..16).filter(|i| m >> i & 1 != 0).collect::<Vec<_>>());
         let ubo: Vec<String> = (0..16).filter(|i| self.ubo >> i & 1 != 0).map(|i| format!("{i}:{}", self.ubo_used[i])).collect();
@@ -216,6 +219,9 @@ impl StageUse {
         let any: Vec<&str> = [(self.tex_any, "tex"), (self.img_any, "img")].iter().filter(|x| x.0).map(|x| x.1).collect();
         if !any.is_empty() {
             let _ = write!(s, " any={}", any.join(","));
+        }
+        if self.tex_buf {
+            s.push_str(" texh=ubo");
         }
         if self.global_read || self.global_write {
             let _ = write!(s, " global={}{}", if self.global_read { "r" } else { "" }, if self.global_write { "w" } else { "" });
@@ -257,6 +263,7 @@ impl StageUse {
                     u.tex_any = v.contains("tex");
                     u.img_any = v.contains("img");
                 }
+                "texh" => u.tex_buf = v == "ubo",
                 "global" => {
                     u.global_read = v.contains('r');
                     u.global_write = v.contains('w');

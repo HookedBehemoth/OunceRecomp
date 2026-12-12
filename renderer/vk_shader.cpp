@@ -1512,6 +1512,14 @@ bool shader_uses(uint64_t serial, std::vector<DlStageUse>& out) {
         // samplers at 0x568; vk_state.cpp bank_word)
         for (const auto& t : info.texture_descriptors) {
             const uint32_t n = std::max<uint32_t>(t.count, 1);
+            // (a handle in a game uniform block, c3 on, or computed from a storage buffer's word: those bytes name the
+            // texture, no slot does; its sampler may be a slot's)
+            if (t.handle_program != ~0u || (t.cbuf_index >= 3 && (!t.has_secondary || t.secondary_cbuf_index >= 3 || t.secondary_cbuf_index == 2))) {
+                u.flags |= DLU_TEX_BUF;
+                if (t.has_secondary && t.secondary_cbuf_index == 2 && t.secondary_cbuf_offset >= 0x568)
+                    for (uint32_t j = 0; j < n; j++) bit(u.samp, (t.secondary_cbuf_offset - 0x568) / 8 + j);
+                continue;
+            }
             if (t.handle_program != ~0u || t.cbuf_index != 2 || (t.has_secondary && t.secondary_cbuf_index != 2)) {
                 u.flags |= DLU_TEX_ANY;
                 continue;

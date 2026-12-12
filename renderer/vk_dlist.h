@@ -42,10 +42,11 @@ struct DlStageUse {
 static_assert(sizeof(DlStageUse) == 128, "ounce dlist reads DlStageUse as 128 bytes");
 enum : uint32_t {
     DLU_KNOWN = 1,          // (translated: the rest holds)
-    DLU_TEX_ANY = 2,        // (a texture handle from a game buffer or computed: any slot of the stage may be read)
+    DLU_TEX_ANY = 2,        // (a texture handle from a bank word no slot has: any slot of the stage may be read)
     DLU_IMG_ANY = 4,        // (an image handle so: any image slot, written)
     DLU_GLOBAL_READ = 8,    // (memory by a pointer from a game buffer: anywhere)
     DLU_GLOBAL_WRITE = 16,  // (written so: anywhere)
+    DLU_TEX_BUF = 32,       // (a texture handle from a game uniform block or a storage buffer: its bytes name it, no slot)
 };
 
 /// A captured frame: its submissions in order (each list held by a reference), and per submission its uniform blocks'
