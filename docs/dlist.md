@@ -138,9 +138,11 @@ commands:
 - **Commands** (about 54 as a multiset, addresses and textures left out): particles (`nn::vfx` dispatches and draws
   follow the particles alive, the random generators'), the probe cube copy's faces (`CubeProbeCopy::Draw`,
   `DrawWhole`), the foliage's indirect dispatches, `DrawEndViewImages`.
-- **Phase**: the environment cube's cycle of 8 frames follows the present from boot, so frames counted from the
-  anchor (`@k`) are at another point of it when the loads took other times modulo 8 (kokiri's frames repeat their
-  command counts every 8 presents: 1002, 970, 784, 769, 1010, 996, 896, 813).
+- **Phase**: the environment cube's cycle of 8 frames (kokiri's frames repeat their command counts every 8 presents:
+  1002, 970, 784, 769, 1010, 996, 896, 813) is at another point in each run, tied neither to the present (one pair of
+  runs met it at the same present, another 3 apart modulo 8) nor to the anchor; nor is the probe cube copy's.
+- `debug.seed=1` changes none of it: two seeded runs paired at the same point of the cube's cycle differ in 348 and
+  346 commands only in one, 362 changed (73 without `ubo`, `pc`, `tex`), 56 as a multiset.
 
 So no normalization of the file makes two runs alike: their game states differ. A comparison of a port by its
 commands needs runs that are deterministic first (the random generator, the load's length, the workers' order).
