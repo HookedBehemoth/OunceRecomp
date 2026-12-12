@@ -46,5 +46,9 @@ void compute_program_set(const nvn_prog* p);
 /// The 600-present lines
 void compute_log(double frames);
 int64_t compute_objects_made();   // (none is ever destroyed)
+/// (debug.dlist) what a compute program reads of the bound state (its first variant's interface, slots by its layout) and
+/// its code key; false while it is not read or translated, or not a compute program
+struct DlStageUse;
+bool compute_uses(uint64_t serial, DlStageUse& out, uint64_t& key);
 
 }  // namespace hsd

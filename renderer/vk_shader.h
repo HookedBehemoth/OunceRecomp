@@ -110,6 +110,10 @@ void shader_task_mesh_log(double frames);
 void shader_describe(const DState& s, char* out, size_t cap);
 /// (debug.dlist) a program by its serial: "<NVN stage>:<code key>" per stage (h: header-only), or "?" while unread
 void shader_brief(uint64_t serial, char* out, size_t cap);
+/// (debug.dlist) what a graphics program's stages read of the bound state (its first variant's interface); false while
+/// it is not read or translated, or not a graphics program
+struct DlStageUse;
+bool shader_uses(uint64_t serial, std::vector<DlStageUse>& out);
 void shader_stats(char* out, size_t cap, double frames);
 /// A stage of a program made ahead of its draws: its control section (0xd8 bytes) and code area
 struct PreStage {

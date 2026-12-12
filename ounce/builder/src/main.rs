@@ -16,6 +16,7 @@ mod affected;
 mod coverage;
 mod crash;
 mod dlist;
+mod dlist_bin;
 mod dump;
 mod elf;
 mod exclusive;

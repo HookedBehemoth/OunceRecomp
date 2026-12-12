@@ -56,6 +56,7 @@
 #include "vk_pool.h"
 #include "vk_image.h"
 #include "vk_compute.h"
+#include "vk_dlist.h"
 #include "vk_shader.h"
 #include "vk_state.h"
 #include "vk_shader_parts.h"
@@ -1492,6 +1493,73 @@ void shader_brief(uint64_t serial, char* out, size_t cap) {
             k += std::snprintf(out + k, cap - k, "%s%s%d:%016llx", k ? " " : "", slot->stages[i] >= 100 ? "h" : "", slot->stages[i] % 100,
                                (unsigned long long)slot->keys[i]);
     if (!k) std::snprintf(out, cap, "?");
+}
+
+bool shader_uses(uint64_t serial, std::vector<DlStageUse>& out) {
+    const Slot* slot = slot_find(serial);
+    const int state = slot ? slot->state.load(std::memory_order_acquire) : -1;
+    if ((state != 1 && state != 4) || !slot->fam) return false;
+    const Variant* v = slot->fam->variants.load(std::memory_order_acquire);
+    if (!v) return false;
+    const auto bit = [](uint32_t* m, uint32_t i) {
+        if (i < 128) m[i / 32] |= 1u << (i % 32);
+    };
+    for (const VStage& st : v->stages) {
+        const Shader::Info& info = st.info;
+        DlStageUse u;
+        u.stage = st.nvn_stage, u.flags = DLU_KNOWN;
+        // (bank 2 holds the bound handles' low words: textures at 0x20 (32 slots) and 0x168 (128), images at 0x120,
+        // samplers at 0x568; vk_state.cpp bank_word)
+        for (const auto& t : info.texture_descriptors) {
+            const uint32_t n = std::max<uint32_t>(t.count, 1);
+            if (t.handle_program != ~0u || t.cbuf_index != 2 || (t.has_secondary && t.secondary_cbuf_index != 2)) {
+                u.flags |= DLU_TEX_ANY;
+                continue;
+            }
+            const uint32_t o = t.cbuf_offset;
+            for (uint32_t j = 0; j < n; j++) {
+                if (o >= 0x168 && o < 0x568) bit(u.tex, (o - 0x168) / 8 + j);
+                else if (o >= 0x20 && o < 0x120) bit(u.tex, (o - 0x20) / 8 + j);
+                else u.flags |= DLU_TEX_ANY;
+                if (t.has_secondary && t.secondary_cbuf_offset >= 0x568) bit(u.samp, (t.secondary_cbuf_offset - 0x568) / 8 + j);
+            }
+        }
+        for (const auto& im : info.image_descriptors) {
+            if (im.handle_program != ~0u || im.cbuf_index != 2 || im.cbuf_offset < 0x120 || im.cbuf_offset >= 0x168) {
+                u.flags |= DLU_IMG_ANY;
+                continue;
+            }
+            for (uint32_t j = 0; j < std::max<uint32_t>(im.count, 1) && (im.cbuf_offset - 0x120) / 8 + j < 32; j++) {
+                u.img |= 1u << ((im.cbuf_offset - 0x120) / 8 + j);
+                if (im.is_written) u.img_written |= 1u << ((im.cbuf_offset - 0x120) / 8 + j);
+            }
+        }
+        for (const auto& c : info.constant_buffer_descriptors) {
+            const uint32_t used = c.index < info.constant_buffer_used_sizes.size() ? info.constant_buffer_used_sizes[c.index] : 0;
+            if (c.index >= 3 && c.index < 3 + 16) u.ubo |= (uint16_t)(1u << (c.index - 3)), u.ubo_used[c.index - 3] = used;
+            else if (c.index == (uint32_t)kRootBank) u.push_used = used;
+        }
+        // (storage buffers: bank 0's table of the stage, 16 bytes a slot; a pointer from anywhere else reaches any memory)
+        static constexpr uint32_t kSsboTable[8] = {0x110, 0x510, 0x410, 0x210, 0x310, 0, 0x670, 0x770};
+        const uint32_t base = st.nvn_stage >= 0 && st.nvn_stage < 8 ? kSsboTable[st.nvn_stage] : 0;
+        for (const auto& sb : info.storage_buffers_descriptors) {
+            if (base && sb.cbuf_index == 0 && sb.cbuf_offset >= base && sb.cbuf_offset < base + 256) {
+                for (uint32_t j = 0; j < std::max<uint32_t>(sb.count, 1) && (sb.cbuf_offset - base) / 16 + j < 16; j++) {
+                    u.ssbo |= (uint16_t)(1u << ((sb.cbuf_offset - base) / 16 + j));
+                    if (sb.is_written) u.ssbo_written |= (uint16_t)(1u << ((sb.cbuf_offset - base) / 16 + j));
+                }
+            } else {
+                u.flags |= sb.is_written ? DLU_GLOBAL_READ | DLU_GLOBAL_WRITE : DLU_GLOBAL_READ;
+            }
+        }
+        if (info.uses_global_memory) u.flags |= DLU_GLOBAL_READ;
+        if (info.stores_global_memory) u.flags |= DLU_GLOBAL_WRITE;
+        if (st.vk_stage == VK_SHADER_STAGE_VERTEX_BIT)
+            for (uint32_t i = 0; i < 16; i++)
+                if (info.loads.Generic(i)) u.attrs |= (uint16_t)(1u << i);
+        out.push_back(u);
+    }
+    return true;
 }
 
 void shader_task_mesh_draw(const DState& s, bool indirect, bool drawn) {

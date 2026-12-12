@@ -1300,6 +1300,65 @@ void compute_list_submitted(const List* l) {
     }
 }
 
+bool compute_uses(uint64_t serial, DlStageUse& u, uint64_t& key) {
+    const Slot* slot = slot_find(serial);
+    if (!slot || slot->state.load(std::memory_order_acquire) != 1 || !slot->fam) return false;
+    const Family& fam = *slot->fam;
+    const VariantSet* set = fam.variants.load(std::memory_order_acquire);
+    const Variant* v = nullptr;
+    if (set)
+        for (const Variant* x : set->by_mask)
+            if ((v = x)) break;
+    if (!v) return false;
+    key = fam.key;
+    const Shader::Info& info = v->info;
+    const Layout& lay = fam.lay;
+    u = DlStageUse{};
+    u.stage = 5, u.flags = DLU_KNOWN;
+    // (c0's packed tables, layout_of: the slots by their place in it)
+    for (const auto& t : info.texture_descriptors) {
+        const uint32_t o = t.cbuf_offset;
+        if (t.handle_program != ~0u || t.cbuf_index != 0 || t.has_secondary || o < lay.tex_at() || o >= lay.img_at()) {
+            u.flags |= DLU_TEX_ANY;
+            continue;
+        }
+        for (uint32_t j = 0; j < std::max<uint32_t>(t.count, 1); j++)
+            if ((o - lay.tex_at()) / 8 + j < 128) u.tex[((o - lay.tex_at()) / 8 + j) / 32] |= 1u << (((o - lay.tex_at()) / 8 + j) % 32);
+    }
+    for (const auto& im : info.image_descriptors) {
+        const uint32_t o = im.cbuf_offset;
+        if (im.handle_program != ~0u || im.cbuf_index != 0 || o < lay.img_at() || o >= lay.end()) {
+            u.flags |= DLU_IMG_ANY;
+            continue;
+        }
+        for (uint32_t j = 0; j < std::max<uint32_t>(im.count, 1) && (o - lay.img_at()) / 8 + j < 32; j++) {
+            u.img |= 1u << ((o - lay.img_at()) / 8 + j);
+            if (im.is_written) u.img_written |= 1u << ((o - lay.img_at()) / 8 + j);
+        }
+    }
+    for (const auto& c : info.constant_buffer_descriptors) {
+        const uint32_t used = c.index < info.constant_buffer_used_sizes.size() ? info.constant_buffer_used_sizes[c.index] : 0;
+        if (c.index >= 3 && c.index < 3 + 16) u.ubo |= (uint16_t)(1u << (c.index - 3)), u.ubo_used[c.index - 3] = used;
+    }
+    // (the pushed constants are c0's words from 0x10: what it reads of them)
+    if (lay.push && !info.constant_buffer_used_sizes.empty() && info.constant_buffer_used_sizes[0] > 0x10)
+        u.push_used = std::min(lay.push, info.constant_buffer_used_sizes[0] - 0x10);
+    for (const auto& sb : info.storage_buffers_descriptors) {
+        const uint32_t o = sb.cbuf_offset;
+        if (sb.cbuf_index == 0 && o >= lay.ssbo_at() && o < lay.tex_at()) {
+            for (uint32_t j = 0; j < std::max<uint32_t>(sb.count, 1) && (o - lay.ssbo_at()) / 16 + j < 16; j++) {
+                u.ssbo |= (uint16_t)(1u << ((o - lay.ssbo_at()) / 16 + j));
+                if (sb.is_written) u.ssbo_written |= (uint16_t)(1u << ((o - lay.ssbo_at()) / 16 + j));
+            }
+        } else {
+            u.flags |= sb.is_written ? DLU_GLOBAL_READ | DLU_GLOBAL_WRITE : DLU_GLOBAL_READ;
+        }
+    }
+    if (info.uses_global_memory) u.flags |= DLU_GLOBAL_READ;
+    if (info.stores_global_memory) u.flags |= DLU_GLOBAL_WRITE;
+    return true;
+}
+
 void compute_program_set(const nvn_prog* p) {
     if (!p || !pool_on() || !p->nstage) return;
     nvn_prog copy;

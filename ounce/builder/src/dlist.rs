@@ -1,6 +1,7 @@
 //! ounce dlist show|find|diff: the frames debug.dlist wrote (docs/dlist.md), read back as a tree (submission, command
 //! list, pass, issuer, command), searched, and two of them aligned (Myers) to name the first command that differs.
 
+use crate::dlist_bin::{self, StageUse};
 use crate::fail;
 use ounce_core::games::{self, Game};
 use ounce_core::layout::Layout;
@@ -17,11 +18,23 @@ pub const HELP: &str = "ounce dlist <show|find|diff> ... (docs/dlist.md)
   find <frame> [--prog S] [--tex S] [--issuer S] [--rt S] [--op S] [--region x,y[,w,h]] [--skipped] [--max N]
                                          the commands that match all of them, one line each (S: a substring);
                                          --skipped: those the renderer did not run (`!not run: <why>`)
-  diff <frame> [<frame>] [--max N] [--ignore ubo,pc,...]
+  diff <frame> [<frame>] [--max N] [--ignore ubo,pc,...] [--ordered] [--loose] [--leaked]
                                          two frames aligned: the commands only in one (-, +) and those changed (~),
                                          the first named with its issuer; one folder alone: its first two frames;
+                                         each frame's commands in a canonical order first (those that commute sorted
+                                         by content); --ordered: as recorded; only the slots each program reads are
+                                         compared, a uniform block by the bytes it reads (the words that differ named);
+                                         state a command has from a list that is not its own or one it is in
+                                         (whatever a worker recorded before) is not compared; --leaked: it is;
+                                         --loose: opaque draws tested against depth commute too (equal depths
+                                         on one pixel assumed absent);
                                          --ignore: state kinds not compared (ubo: the uniform blocks' bytes);
-                                         a command one frame ran and the other did not is changed (not-run)";
+                                         a command one frame ran and the other did not is changed (not-run)
+  diff --frames <run A> <run B> [...]    every frame of two runs paired (the pairing that matches the most frames'
+                                         command counts: the environment cube's cycle), a line each and a total
+  order <frame> [--at N] [--loose]       the canonical order's segments (commands, those that must keep their order);
+                                         --at: command #N's accesses and what it must keep its order with, and why
+  text <frame>                           the frame as text lines (one a record: docs/dlist.md \"The file\")";
 
 /// An issuer: the game's or libs' code that recorded the commands after it
 struct Issuer {
@@ -58,6 +71,14 @@ struct Action {
     pass: usize,
     issuer: Option<u32>,
     state: Rc<BTreeMap<String, String>>,
+    /// The bytes of the state's uniform blocks and pushed constants (by state key), as the submission left them
+    bytes: Rc<BTreeMap<String, Rc<[u8]>>>,
+    /// The list (path) that set each state key last: one not this command's list or a list it is in is state left by
+    /// whatever list ran before it, not compared (a worker's job list follows whichever the worker recorded last)
+    owner: Rc<BTreeMap<String, Rc<str>>>,
+    /// Its segment: commands between two barriers, clears, render-target changes, events or submissions (the
+    /// canonical order sorts within one)
+    seg: usize,
     /// Why the renderer did not run it (the file's `!` line after it, or after the list or packet that holds it)
     skip: Option<String>,
 }
@@ -94,9 +115,11 @@ pub struct Frame {
     objs: HashMap<u64, String>,
     texs: HashMap<u32, String>,
     progs: HashMap<u64, String>,
+    /// What each program's stages read (the file's `pu` lines; None: not known when written)
+    uses: HashMap<u64, Option<Vec<StageUse>>>,
     actions: Vec<Action>,
     nodes: Vec<Node>,
-    names: Option<Names>,
+    names: Option<Rc<Names>>,
 }
 
 const ACTIONS: &[&str] = &["draw", "drawx", "drawind", "mesh", "disp", "dispind", "clr", "clrds", "clrt", "clrb", "cpbb", "cpbt", "cptb", "cptt", "uub"];
@@ -107,12 +130,17 @@ fn is_hexish(s: &str) -> bool {
 }
 
 impl Frame {
-    pub fn read(path: &Path, names: Option<Names>) -> Frame {
-        let text = std::fs::read_to_string(path).unwrap_or_else(|e| fail(format!("{}: {e}", path.display())));
-        Frame::parse(path, &text, names)
+    pub fn read(path: &Path, names: Option<Rc<Names>>) -> Frame {
+        let t = read_text(path);
+        Frame::parse_with(path, &t.text, &t.bytes, names)
     }
 
-    pub fn parse(path: &Path, text: &str, names: Option<Names>) -> Frame {
+    #[cfg(test)]
+    pub fn parse(path: &Path, text: &str, names: Option<Rc<Names>>) -> Frame {
+        Frame::parse_with(path, text, &[], names)
+    }
+
+    pub fn parse_with(path: &Path, text: &str, bytes: &[Vec<Rc<[u8]>>], names: Option<Rc<Names>>) -> Frame {
         let mut f = Frame {
             path: path.to_path_buf(),
             present: 0,
@@ -120,6 +148,7 @@ impl Frame {
             objs: HashMap::new(),
             texs: HashMap::new(),
             progs: HashMap::new(),
+            uses: HashMap::new(),
             actions: Vec::new(),
             nodes: Vec::new(),
             names,
@@ -161,10 +190,21 @@ impl Frame {
                         }
                     }
                 }
+                "pu" => {
+                    if let Some((s, b)) = rest.split_once(' ') {
+                        if let Ok(s) = s.parse() {
+                            let e = f.uses.entry(s).or_insert_with(|| Some(Vec::new()));
+                            match (StageUse::parse(b), e.as_mut()) {
+                                (Some(u), Some(v)) => v.push(u),
+                                _ => *e = None,
+                            }
+                        }
+                    }
+                }
                 _ => {}
             }
         }
-        f.build(text);
+        f.build(text, bytes);
         f
     }
 
@@ -177,7 +217,7 @@ impl Frame {
         i
     }
 
-    fn build(&mut self, text: &str) {
+    fn build(&mut self, text: &str, line_bytes: &[Vec<Rc<[u8]>>]) {
         struct Level {
             node: usize,
             pass_node: Option<(usize, usize)>,  // (node, pass number)
@@ -191,8 +231,9 @@ impl Frame {
         let (mut sub, mut sub_node, mut pass, mut lists, mut uncaptured) = (0usize, root, 0usize, 0usize, 0usize);
         // (shared by the commands while it does not change)
         let mut state: Rc<BTreeMap<String, String>> = Rc::new(BTreeMap::new());
-        let mut text_lines = text.lines();
-        text_lines.next();
+        let mut bytes: Rc<BTreeMap<String, Rc<[u8]>>> = Rc::new(BTreeMap::new());
+        let mut owner: Rc<BTreeMap<String, Rc<str>>> = Rc::new(BTreeMap::new());
+        let (mut seg, mut seg_rt) = (0usize, String::new());
         // (what a `!` line is about: the action, or the list or packet, of the line before it)
         enum Prev {
             None,
@@ -200,9 +241,37 @@ impl Frame {
             Open,
         }
         let mut prev = Prev::None;
-        for l in text_lines {
+        for (ln, l) in text.lines().enumerate().skip(1) {
             let (op, rest) = l.split_once(' ').unwrap_or((l, ""));
             let was = std::mem::replace(&mut prev, Prev::None);
+            // (the segments: a barrier, an event, a submission or a clear ends one; render targets
+            // that are other objects than before too)
+            match op {
+                "bar" | "sig" | "wait" | "s" => seg += 1,
+                "clr" | "clrds" | "clrt" | "clrb" => seg += 1,
+                "rt" if rest != seg_rt => {
+                    seg += 1;
+                    seg_rt = rest.to_string();
+                }
+                _ => {}
+            }
+            let lb = line_bytes.get(ln).map(Vec::as_slice).unwrap_or(&[]);
+            match op {
+                "ubo" | "pc" if !lb.is_empty() => {
+                    let w: Vec<&str> = rest.split(' ').collect();
+                    if w.len() >= 2 {
+                        Rc::make_mut(&mut bytes).insert(format!("{op}:{}:{}", w[0], w[1]), lb[0].clone());
+                    }
+                }
+                "dubo" => {
+                    let w: Vec<&str> = rest.split(' ').collect();
+                    let first: usize = w.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+                    for (k, b) in lb.iter().enumerate() {
+                        Rc::make_mut(&mut bytes).insert(format!("ubo:{}:{}", w[0], first + k), b.clone());
+                    }
+                }
+                _ => {}
+            }
             match op {
                 "!" => match was {
                     Prev::Action(n, node) => {
@@ -273,7 +342,14 @@ impl Frame {
                         pass += 1;
                         Rc::make_mut(&mut state).insert("rt".into(), rest.to_string());
                     } else if !action {
+                        let before = Rc::clone(&state);
                         note_state(Rc::make_mut(&mut state), op, rest);
+                        let path: Rc<str> = Rc::from(lv.path.as_str());
+                        for (k, v) in state.iter() {
+                            if before.get(k) != Some(v) {
+                                Rc::make_mut(&mut owner).insert(k.clone(), Rc::clone(&path));
+                            }
+                        }
                     }
                     if !action && op != "rt" && !SHOW_STATE.with(|s| *s.borrow()) {
                         continue;
@@ -310,7 +386,23 @@ impl Frame {
                         let n = self.actions.len();
                         let skip = lv.skip.clone();
                         let skipped = skip.is_some() as u32;
-                        let a = Action { n, op: op.to_string(), args: rest.to_string(), sub, list: lv.path.clone(), pass, issuer: lv.issuer, state: Rc::clone(&state), skip };
+                        let a = Action {
+                            n,
+                            op: op.to_string(),
+                            args: rest.to_string(),
+                            sub,
+                            list: lv.path.clone(),
+                            pass,
+                            issuer: lv.issuer,
+                            state: Rc::clone(&state),
+                            bytes: Rc::clone(&bytes),
+                            owner: Rc::clone(&owner),
+                            seg,
+                            skip,
+                        };
+                        if op.starts_with("clr") {
+                            seg += 1;
+                        }
                         let head = format!("#{n} {}", self.action_text(&a, false));
                         self.actions.push(a);
                         let k = self.nodes.len();
@@ -425,13 +517,77 @@ impl Frame {
         (self.progs.get(&serial).cloned().unwrap_or_else(|| format!("serial{serial}")), stages)
     }
 
-    /// Whether a state key of a stage ("tex:<stage>:<slot>", "ubo:...", "pc:...") is one the program has
+    /// What the bound program's stages read, when the file says
+    fn uses_of(&self, a: &Action) -> Option<&Vec<StageUse>> {
+        let p = a.state.get("prog")?;
+        let serial: u64 = p.split(' ').next()?.parse().ok()?;
+        self.uses.get(&serial)?.as_ref()
+    }
+
+    /// Whether a state key of a stage ("tex:<stage>:<slot>", "ubo:...", "pc:<stage>:<offset>") is one the program reads:
+    /// by its interface where the file has it, else any slot of a stage it has
     fn stage_used(&self, a: &Action, key: &str) -> bool {
         const STAGED: &[&str] = &["tex", "smp", "img", "ubo", "ssbo", "pc"];
         let mut w = key.split(':');
         let (Some(kind), Some(stage)) = (w.next(), w.next().and_then(|s| s.parse::<u32>().ok())) else { return true };
+        if !STAGED.contains(&kind) {
+            return true;
+        }
+        let slot: usize = w.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+        if let Some(uses) = self.uses_of(a) {
+            let Some(u) = uses.iter().find(|u| u.stage == stage as i32) else { return false };
+            let bit = |m: &[u32]| slot < 32 * m.len() && m[slot / 32] >> (slot % 32) & 1 != 0;
+            return match kind {
+                "tex" => u.tex_any || bit(&u.tex),
+                "smp" => u.tex_any || bit(&u.samp),
+                "img" => u.img_any || bit(&[u.img]),
+                "ubo" => slot < 16 && u.ubo >> slot & 1 != 0,
+                "ssbo" => slot < 16 && u.ssbo >> slot & 1 != 0,
+                _ => (slot as u32) < u.push_used,
+            };
+        }
+        // (NVN's stage bits: vertex 1, fragment 2, geometry 4, tessellation 8 and 16, compute 32)
         let stages = self.prog(a).1;
-        !STAGED.contains(&kind) || stages == 0 || stages & (1 << stage) != 0
+        stages == 0 || stages & (1 << stage) != 0
+    }
+
+    /// Whether a vertex input key ("va:<attribute>", "vs:<stream>", "vb:<stream>") is one the draw reads: none for a mesh
+    /// draw; the attributes its vertex stage loads and their streams, where the file says
+    fn vertex_input_used(&self, a: &Action, key: &str) -> bool {
+        let Some((kind, i)) = key.split_once(':') else { return true };
+        if !matches!(kind, "va" | "vs" | "vb") {
+            return true;
+        }
+        if a.op == "mesh" {
+            return false;
+        }
+        let Some(attrs) = self.uses_of(a).and_then(|v| v.iter().find(|u| u.stage == 0)).map(|u| u.attrs) else { return true };
+        let Ok(i) = i.parse::<u32>() else { return true };
+        if kind == "va" {
+            return i < 16 && attrs >> i & 1 != 0;
+        }
+        // (a stream: one a loaded attribute reads, "va:<k>" = "<format>:<offset>:<stream>")
+        (0..16).filter(|k| attrs >> k & 1 != 0).any(|k| a.state.get(&format!("va:{k}")).and_then(|v| v.rsplit(':').next()).and_then(|s| s.parse::<u32>().ok()) == Some(i))
+    }
+
+    /// The bytes of a uniform block or pushed constants the program reads (the state key's), and where they start in the
+    /// block (a push's offset)
+    fn used_bytes(&self, a: &Action, key: &str) -> Option<(Rc<[u8]>, std::ops::Range<usize>, usize)> {
+        let b = a.bytes.get(key)?.clone();
+        let mut w = key.split(':');
+        let (kind, stage, slot) = (w.next()?, w.next()?.parse::<i32>().ok()?, w.next()?.parse::<usize>().ok()?);
+        let u = self.uses_of(a).and_then(|v| v.iter().find(|u| u.stage == stage));
+        let n = b.len();
+        match kind {
+            "ubo" => {
+                let used = u.map_or(0, |u| u.ubo_used[slot.min(15)] as usize);
+                Some((b, 0..if used == 0 { n } else { used.min(n) }, 0))
+            }
+            _ => {
+                let end = u.map_or(n, |u| (u.push_used as usize).saturating_sub(slot).min(n));
+                Some((b, 0..end, slot))
+            }
+        }
     }
 
     /// The textures bound for the program's stages: "<stage>:<slot>=<name>"
@@ -508,8 +664,12 @@ impl Frame {
 
     /// What aligns two frames' commands: the command, its primitive, program, render targets and issuer
     fn key(&self, a: &Action) -> String {
-        let prim = if DRAWS.contains(&a.op.as_str()) { a.args.split(' ').next().unwrap_or("") } else { "" };
-        format!("{} {prim} | {} | {} | {}", a.op, self.prog(a).0, a.state.get("rt").map(|r| self.rt(r)).unwrap_or_default(), self.issuer_key(a.issuer))
+        let draw = DRAWS.contains(&a.op.as_str());
+        let prim = if draw { a.args.split(' ').next().unwrap_or("") } else { "" };
+        // (a program for the work that runs one, render targets for what draws or clears them)
+        let prog = if draw || a.op.starts_with("disp") { self.prog(a).0 } else { String::new() };
+        let rt = if draw || a.op == "clr" || a.op == "clrds" { a.state.get("rt").map(|r| self.rt(r)).unwrap_or_default() } else { String::new() };
+        format!("{} {prim} | {prog} | {rt} | {}", a.op, self.issuer_key(a.issuer))
     }
 
     /// What is compared once aligned: its arguments and state, addresses left out
@@ -528,18 +688,39 @@ impl Frame {
             d.insert("not-run".to_string(), s.clone());
         }
         let tex: HashMap<String, String> = self.textures(a, true).into_iter().collect();
+        let (draw, disp) = (DRAWS.contains(&a.op.as_str()), a.op.starts_with("disp"));
         for (k, v) in a.state.iter() {
             if k == "prog" || k == "rt" || !self.stage_used(a, k) || ignore.iter().any(|p| k.starts_with(p.as_str())) {
                 continue;
             }
-            if k.starts_with("img:") {
+            // (what each command uses of the state: a draw all of it, a dispatch its stage's bindings, a clear the
+            // scissor; a copy none)
+            let staged = k.contains(':') && ["tex:", "smp:", "img:", "ubo:", "ssbo:", "pc:"].iter().any(|p| k.starts_with(p));
+            if !draw && !(disp && staged) && !(a.op.starts_with("clr") && k == "sc") {
+                continue;
+            }
+            if draw && !self.vertex_input_used(a, k) {
+                continue;
+            }
+            // (state left by another list: kept as "~<key>", so the pair leaves it out when either side has it so)
+            let leaked = !LEAKED.with(|l| l.get()) && !a.owner.get(k).is_some_and(|o| a.list == **o || a.list.starts_with(&format!("{o}>")));
+            let k = &if leaked { format!("~{k}") } else { k.clone() };
+            let k0 = k.trim_start_matches('~');
+            if k0.starts_with("img:") {
                 d.insert(k.clone(), self.handle(v));
                 continue;
             }
-            if let Some(r) = k.strip_prefix("tex:") {
+            if let Some(r) = k0.strip_prefix("tex:") {
                 if let Some(t) = tex.get(r) {
                     d.insert(k.clone(), t.clone());
                 }
+                continue;
+            }
+            if let Some((b, r, _)) = self.used_bytes(a, k0) {
+                // (the bytes it reads: "+<size> #<hash>", or "<size> #<hash>" pushed)
+                let size = v.split(['+', '#', ' ']).nth(if k0.starts_with("ubo") { 1 } else { 0 }).unwrap_or("");
+                let pre = if k0.starts_with("ubo") { "+" } else { "" };
+                d.insert(k.clone(), format!("{pre}{size} #{:08x}", dlist_bin::fnv(&b[r])));
                 continue;
             }
             d.insert(k.clone(), self.normal_args(v));
@@ -594,6 +775,11 @@ fn note_state(state: &mut BTreeMap<String, String>, op: &str, rest: &str) {
         }
         "vb" | "va" | "vs" if !w.is_empty() => {
             let first: usize = w[0].parse().unwrap_or(0);
+            // (attributes and streams are bound as a whole: those past the bind are off)
+            if op != "vb" {
+                let pre = format!("{op}:");
+                state.retain(|k, _| !k.starts_with(&pre));
+            }
             for (k, v) in w[1..].iter().enumerate() {
                 state.insert(format!("{op}:{}", first + k), v.to_string());
             }
@@ -611,6 +797,11 @@ fn note_state(state: &mut BTreeMap<String, String>, op: &str, rest: &str) {
             state.insert("vp".into(), rest.to_string());
         }
         "sig" | "wait" | "bar" | "rep" | "rst" | "stride" => {}
+        // (a render condition holds for the draws until rendering is enabled again)
+        "ren" => {
+            state.remove("cond");
+            state.insert(op.to_string(), rest.to_string());
+        }
         _ => {
             state.insert(op.to_string(), rest.to_string());
         }
@@ -636,12 +827,14 @@ fn frames_of(arg: &str) -> (Vec<PathBuf>, Option<u64>) {
         .filter_map(|e| {
             let p = e.ok()?.path();
             let n = p.file_stem()?.to_str()?.parse::<u64>().ok()?;
-            (p.extension()? == "txt").then_some((n, p))
+            matches!(p.extension()?.to_str()?, "bin" | "txt").then_some((n, p))
         })
         .collect();
-    files.sort();
+    // (a frame written both ways: its binary file)
+    files.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| (a.1.extension() != Some("bin".as_ref())).cmp(&(b.1.extension() != Some("bin".as_ref())))));
+    files.dedup_by_key(|f| f.0);
     if files.is_empty() {
-        fail(format!("{}: no frames (dlist/<present>.txt; a run with --set debug.dlist=<present>[+frames] writes them)", dir.display()));
+        fail(format!("{}: no frames (dlist/<present>.bin; a run with --set debug.dlist=<present>[+frames] writes them)", dir.display()));
     }
     if let Some(n) = at {
         let Some(i) = files.iter().position(|f| f.0 == n) else {
@@ -675,6 +868,15 @@ fn show(f: &Frame, depth: usize) {
     let mut out = String::new();
     walk(f, 0, 0, depth, &mut out);
     print!("{out}");
+}
+
+/// A frame file's text: a binary frame read (dlist_bin), a text one as it is
+fn read_text(path: &Path) -> dlist_bin::Text {
+    let b = std::fs::read(path).unwrap_or_else(|e| fail(format!("{}: {e}", path.display())));
+    if b.starts_with(b"HSDLIST") {
+        return dlist_bin::read(&b).unwrap_or_else(|e| fail(format!("{}: {e}", path.display())));
+    }
+    dlist_bin::Text { text: String::from_utf8_lossy(&b).into_owned(), bytes: Vec::new() }
 }
 
 /// <game>/<run>: the run's folder in the game's work folder
@@ -740,7 +942,7 @@ pub fn command(argv: &[String]) {
     let mut it = argv[1..].iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--state" | "--skipped" => {
+            "--state" | "--skipped" | "--ordered" | "--loose" | "--leaked" | "--frames" => {
                 opts.insert(a[2..].to_string(), String::new());
             }
             s if s.starts_with("--") => {
@@ -752,7 +954,9 @@ pub fn command(argv: &[String]) {
     }
     let num = |k: &str, d: usize| opts.get(k).map(|v| v.parse().unwrap_or_else(|_| fail(format!("--{k} N")))).unwrap_or(d);
     SHOW_STATE.with(|s| *s.borrow_mut() = opts.contains_key("state"));
-    let load = |p: &Path| Frame::read(p, namer(p));
+    LOOSE.with(|l| l.set(opts.contains_key("loose")));
+    LEAKED.with(|l| l.set(opts.contains_key("leaked")));
+    let load = |p: &Path| Frame::read(p, namer(p).map(Rc::new));
     match cmd.as_str() {
         "show" => {
             let [a] = pos[..] else { fail(HELP) };
@@ -808,7 +1012,23 @@ pub fn command(argv: &[String]) {
                 _ => fail(HELP),
             };
             let ignore: Vec<String> = opts.get("ignore").map(|s| s.split(',').map(|p| format!("{p}:")).collect()).unwrap_or_default();
-            diff(&load(&fa), &load(&fb), num("max", 40), &ignore);
+            if opts.contains_key("frames") {
+                let [a, b] = pos[..] else { fail("diff --frames <run A> <run B>") };
+                let (na, nb) = (frames_of(a).0, frames_of(b).0);
+                diff_frames(&na, &nb, &ignore, !opts.contains_key("ordered"));
+                return;
+            }
+            diff(&load(&fa), &load(&fb), num("max", 40), &ignore, !opts.contains_key("ordered"));
+        }
+        "order" => {
+            let [a] = pos[..] else { fail(HELP) };
+            let (files, _) = frames_of(a);
+            order_report(&load(&files[0]), opts.get("at").map(|v| v.trim_start_matches('#').parse().unwrap_or_else(|_| fail("--at N"))));
+        }
+        "text" => {
+            let [a] = pos[..] else { fail(HELP) };
+            let (files, _) = frames_of(a);
+            print!("{}", read_text(&files[0]).text);
         }
         _ => fail(HELP),
     }
@@ -890,9 +1110,12 @@ enum Edit {
     Change(usize, usize, Vec<String>),
 }
 
-fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String]) {
-    let ka: Vec<u64> = fa.actions.iter().map(|a| hash(&fa.key(a))).collect();
-    let kb: Vec<u64> = fb.actions.iter().map(|a| hash(&fb.key(a))).collect();
+fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String], canonical: bool) {
+    // (the commands in the order compared: canonical, or as recorded)
+    let (oa, ob) = if canonical { (fa.order(ignore), fb.order(ignore)) } else { ((0..fa.actions.len()).collect(), (0..fb.actions.len()).collect()) };
+    let (va, vb): (Vec<&Action>, Vec<&Action>) = (oa.iter().map(|&i| &fa.actions[i]).collect(), ob.iter().map(|&i| &fb.actions[i]).collect());
+    let ka: Vec<u64> = va.iter().map(|a| hash(&fa.key(a))).collect();
+    let kb: Vec<u64> = vb.iter().map(|a| hash(&fb.key(a))).collect();
     // (the same start and end aligned first: Myers on the middle)
     let pre = ka.iter().zip(&kb).take_while(|(x, y)| x == y).count();
     let suf = ka[pre..].iter().rev().zip(kb[pre..].iter().rev()).take_while(|(x, y)| x == y).count();
@@ -900,12 +1123,12 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String]) {
         // (too different to align: the first command that differs, and where)
         println!("diff A={} (present {}) B={} (present {})", fa.path.display(), fa.present, fb.path.display(), fb.present);
         println!("A {} commands, B {}: they differ in more than {MAX_EDITS} commands after their first {pre} alike; not aligned", fa.actions.len(), fb.actions.len());
-        if let Some(a) = fa.actions.get(pre) {
+        if let Some(a) = va.get(pre) {
             println!("first: A{}", fa.line(a));
             let rt = a.state.get("rt").map(|r| fa.rt(r)).unwrap_or_default();
             println!("first pass: p{} {rt} (ounce dlist show <frame> --depth 3: the passes, to diff a part with find)", a.pass);
         }
-        if let Some(b) = fb.actions.get(pre) {
+        if let Some(b) = vb.get(pre) {
             println!("first: B{}", fb.line(b));
         }
         return;
@@ -927,12 +1150,23 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String]) {
             y += 1;
         }
         if px < ka.len() {
-            let (da, db) = (fa.detail(&fa.actions[px], ignore), fb.detail(&fb.actions[py], ignore));
+            let (aa, ab) = (va[px], vb[py]);
+            let (da, db) = (fa.detail(aa, ignore), fb.detail(ab, ignore));
             let mut what = Vec::new();
             for k in da.keys().chain(db.keys().filter(|k| !da.contains_key(*k))) {
-                let (va, vb) = (da.get(k), db.get(k));
-                if va != vb {
-                    let w = format!("{k} {}>{}", va.map_or("-", |s| s), vb.map_or("-", |s| s));
+                // (state either side has from another list: not compared)
+                let lk = format!("~{k}");
+                if k.starts_with('~') || da.contains_key(&lk) || db.contains_key(&lk) {
+                    continue;
+                }
+                let (xa, xb) = (da.get(k), db.get(k));
+                if xa != xb {
+                    // (a uniform block's or push's bytes: the words that differ, as floats)
+                    let words = match (fa.used_bytes(aa, k), fb.used_bytes(ab, k)) {
+                        (Some(x), Some(y)) => words_diff(&x.0[x.1.clone()], &y.0[y.1.clone()], x.2),
+                        _ => String::new(),
+                    };
+                    let w = format!("{k} {}>{}{words}", xa.map_or("-", |s| s), xb.map_or("-", |s| s));
                     if k == "args" || seen.get(k.as_str()) != Some(&w) {
                         seen.insert(k.clone(), w.clone());
                         what.push(w);
@@ -953,7 +1187,14 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String]) {
         Edit::Ins(_) => (c.0, c.1 + 1, c.2),
         Edit::Change(..) => (c.0, c.1, c.2 + 1),
     });
-    println!("diff A={} (present {}) B={} (present {})", fa.path.display(), fa.present, fb.path.display(), fb.present);
+    println!(
+        "diff A={} (present {}) B={} (present {}){}",
+        fa.path.display(),
+        fa.present,
+        fb.path.display(),
+        fb.present,
+        if canonical { " in canonical order" } else { "" }
+    );
     let not_run = |f: &Frame| match f.actions.iter().filter(|a| a.skip.is_some()).count() {
         0 => String::new(),
         n => format!(" ({n} not run)"),
@@ -964,13 +1205,13 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String]) {
         return;
     }
     let line = |e: &Edit| match e {
-        Edit::Del(i) => format!("- A{}", fa.line(&fa.actions[*i])),
-        Edit::Ins(i) => format!("+ B{}", fb.line(&fb.actions[*i])),
-        Edit::Change(i, j, w) => format!("~ A#{i} B{}: {}", fb.line(&fb.actions[*j]), w.join("; ")),
+        Edit::Del(i) => format!("- A{}", fa.line(va[*i])),
+        Edit::Ins(i) => format!("+ B{}", fb.line(vb[*i])),
+        Edit::Change(i, j, w) => format!("~ A#{} B{}: {}", va[*i].n, fb.line(vb[*j]), w.join("; ")),
     };
     let issuer = |e: &Edit| match e {
-        Edit::Del(i) => fa.actions[*i].issuer.map(|k| fa.issuer_text(k)),
-        Edit::Ins(i) | Edit::Change(_, i, _) => fb.actions[*i].issuer.map(|k| fb.issuer_text(k)),
+        Edit::Del(i) => va[*i].issuer.map(|k| fa.issuer_text(k)),
+        Edit::Ins(i) | Edit::Change(_, i, _) => vb[*i].issuer.map(|k| fb.issuer_text(k)),
     }
     .unwrap_or_else(|| "?".into());
     println!("first: {}", line(&edits[0]));
@@ -989,6 +1230,420 @@ fn diff(fa: &Frame, fb: &Frame, max: usize, ignore: &[String]) {
     }
     if edits.len() > max {
         println!("... {} more (--max N)", edits.len() - max);
+    }
+}
+
+/// The differences of two frames: (only in A, only in B, changed)
+fn diff_counts(fa: &Frame, fb: &Frame, ignore: &[String], canonical: bool) -> Option<(usize, usize, usize)> {
+    let (oa, ob) = if canonical { (fa.order(ignore), fb.order(ignore)) } else { ((0..fa.actions.len()).collect(), (0..fb.actions.len()).collect()) };
+    let ka: Vec<u64> = oa.iter().map(|&i| hash(&fa.key(&fa.actions[i]))).collect();
+    let kb: Vec<u64> = ob.iter().map(|&i| hash(&fb.key(&fb.actions[i]))).collect();
+    let pairs = myers(&ka, &kb)?;
+    let changed = pairs
+        .iter()
+        .filter(|&&(x, y)| {
+            let (a, b) = (&fa.actions[oa[x]], &fb.actions[ob[y]]);
+            let (da, db) = (fa.detail(a, ignore), fb.detail(b, ignore));
+            da.keys().chain(db.keys()).any(|k| !k.starts_with('~') && !da.contains_key(&format!("~{k}")) && !db.contains_key(&format!("~{k}")) && da.get(k) != db.get(k))
+        })
+        .count();
+    Some((ka.len() - pairs.len(), kb.len() - pairs.len(), changed))
+}
+
+/// Two runs' frames paired, a line each: the offset whose pairs agree most in their command counts
+fn diff_frames(na: &[PathBuf], nb: &[PathBuf], ignore: &[String], canonical: bool) {
+    // (the issuers named, once a run: their host functions align the commands, not the worker's return addresses)
+    let names = |ps: &[PathBuf]| ps.first().and_then(|p| namer(p)).map(Rc::new);
+    let (xa, xb) = (names(na), names(nb));
+    let fa: Vec<Frame> = na.iter().map(|p| Frame::read(p, xa.clone())).collect();
+    let fb: Vec<Frame> = nb.iter().map(|p| Frame::read(p, xb.clone())).collect();
+    let best = (-8i64..=8)
+        .max_by_key(|&k| {
+            let same = (0..fa.len() as i64).filter(|&i| fb.get((i + k) as usize).filter(|_| i + k >= 0).is_some_and(|b| b.actions.len() == fa[i as usize].actions.len())).count();
+            (same, -k.abs())
+        })
+        .unwrap_or(0);
+    let (mut equal, mut total) = (0, 0);
+    for (i, a) in fa.iter().enumerate() {
+        let j = i as i64 + best;
+        let Some(b) = (j >= 0).then(|| fb.get(j as usize)).flatten() else { continue };
+        total += 1;
+        match diff_counts(a, b, ignore, canonical) {
+            Some((0, 0, 0)) => {
+                equal += 1;
+                println!("A@{} B@{}: same ({} commands)", a.present, b.present, a.actions.len());
+            }
+            Some((d, n, c)) => println!("A@{} B@{}: {d} only in A, {n} only in B, {c} changed (of {} and {})", a.present, b.present, a.actions.len(), b.actions.len()),
+            None => println!("A@{} B@{}: more than {MAX_EDITS} commands differ", a.present, b.present),
+        }
+    }
+    println!("frames: {equal} of {total} the same (B offset {best})");
+}
+
+/// The 4-byte words two blocks differ in, as runs of floats: " @0x40: 1,0.5>1,0.75; @0x80: ..." (at most four runs)
+fn words_diff(a: &[u8], b: &[u8], base: usize) -> String {
+    let word = |s: &[u8], i: usize| s.get(4 * i..4 * i + 4).map(|w| u32::from_le_bytes(w.try_into().unwrap()));
+    let show = |w: Option<u32>| match w {
+        None => "-".to_string(),
+        Some(w) => {
+            let f = f32::from_bits(w);
+            // (a word that is no ordinary float, an integer or a pattern: hex)
+            if f.is_finite() && (f == 0.0 || (1e-12..1e12).contains(&f.abs())) { dlist_bin::g(f as f64) } else { format!("{w:#x}") }
+        }
+    };
+    let n = a.len().max(b.len()).div_ceil(4);
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    for i in 0..n {
+        if word(a, i) != word(b, i) {
+            match runs.last_mut() {
+                Some(r) if r.1 == i => r.1 = i + 1,
+                _ => runs.push((i, i + 1)),
+            }
+        }
+    }
+    let mut s = String::new();
+    for (k, &(lo, hi)) in runs.iter().enumerate() {
+        if k == 4 {
+            let _ = write!(s, "; {} more runs", runs.len() - 4);
+            break;
+        }
+        let hi_shown = hi.min(lo + 4);
+        let side = |x: &[u8]| (lo..hi_shown).map(|i| show(word(x, i))).collect::<Vec<_>>().join(",");
+        let _ = write!(s, "{}@{:#x}: {}>{}{}", if k == 0 { " " } else { "; " }, base + 4 * lo, side(a), side(b), if hi > hi_shown { format!(" (+{} words)", hi - hi_shown) } else { String::new() });
+    }
+    s
+}
+
+// ---- the canonical order: within a segment, commands that commute sorted by content (docs/dlist.md "Order") ----
+
+/// How a command touches a resource; two writes of one commuting kind commute
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Use {
+    Read,
+    Write,
+    DepthMin,
+    DepthMax,
+    BlendAdd,
+    BlendMin,
+    BlendMax,
+    StencilWrap,
+    /// (--loose) colour written where the depth test passes, the depth not written
+    Tested,
+}
+
+/// A resource: a texture object (its serial, view, aspect: 0 colour, 1 depth, 2 stencil, 255 all), a pool texture by id
+/// (u32::MAX: any), or memory by address
+#[derive(Clone, PartialEq, Debug)]
+enum Res {
+    Obj(u64, String, u8),
+    Tex(u32),
+    Mem(u64, u64),
+}
+
+#[derive(Debug)]
+struct Access(Res, Use);
+
+fn overlap(a: &Res, b: &Res) -> bool {
+    match (a, b) {
+        (Res::Obj(s, v, x), Res::Obj(t, w, y)) => s == t && (v == w || v == "*" || w == "*") && (x == y || *x == 255 || *y == 255),
+        (Res::Tex(i), Res::Tex(j)) => i == j || *i == u32::MAX || *j == u32::MAX,
+        (Res::Mem(a0, a1), Res::Mem(b0, b1)) => a0 < b1 && b0 < a1,
+        _ => false,
+    }
+}
+
+/// Two commands must keep their order: they touch one resource and one writes it, unless both write it alike in a
+/// way that commutes (depth-only tests of one direction, additive, min or max blending, wrapping stencil counts)
+fn conflict(x: &[Access], y: &[Access]) -> bool {
+    x.iter().any(|p| {
+        y.iter().any(|q| {
+            overlap(&p.0, &q.0) && !(p.1 == Use::Read && q.1 == Use::Read) && !(p.1 == q.1 && !matches!(p.1, Use::Read | Use::Write))
+        })
+    })
+}
+
+thread_local! {
+    /// --leaked: state left by another list compared too
+    static LEAKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// --loose: opaque draws tested against depth commute too (no two at the same depth on one pixel assumed)
+    static LOOSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// "x12:0.3" -> (12, "0.3"); "-" -> None
+fn obj_ref(v: &str) -> Option<(u64, String)> {
+    let (o, view) = v.split_once(':').unwrap_or((v, ""));
+    Some((o.strip_prefix('x')?.parse().ok()?, view.to_string()))
+}
+
+/// "<addr>+<size>[#hash]" -> the range
+fn mem_range(v: &str) -> Option<Res> {
+    let (a, s) = v.split_once('+')?;
+    let s = s.split('#').next()?;
+    let (a, s) = (u64::from_str_radix(a, 16).ok()?, s.parse::<u64>().ok()?);
+    (a != 0).then(|| Res::Mem(a, a + s.max(1)))
+}
+
+fn hex_arg(args: &str, key: &str) -> Option<u64> {
+    args.split(' ').find_map(|w| w.strip_prefix(key)).and_then(|v| u64::from_str_radix(v, 16).ok()).filter(|v| *v != 0)
+}
+
+impl Frame {
+    /// What a command reads and writes, from its state and arguments
+    fn accesses(&self, a: &Action) -> Vec<Access> {
+        let st = &a.state;
+        let mut out = Vec::new();
+        let words: Vec<&str> = a.args.split(' ').collect();
+        let draw = DRAWS.contains(&a.op.as_str());
+        let num = |s: Option<&String>, d: u64| s.and_then(|v| v.split(' ').next()).and_then(|v| u64::from_str_radix(v.trim_start_matches("0x"), 16).ok()).unwrap_or(d);
+        // (render targets: "N c0=x1 c1=- d=x2")
+        let rt: Vec<(String, Option<(u64, String)>)> = st
+            .get("rt")
+            .map(|r| r.split(' ').skip(1).filter_map(|w| w.split_once('=')).map(|(k, v)| (k.to_string(), obj_ref(v))).collect())
+            .unwrap_or_default();
+        let target = |k: &str| rt.iter().find(|t| t.0 == k).and_then(|t| t.1.clone());
+        if draw {
+            let discard = st.get("rdisc").is_some_and(|v| v == "1");
+            let mask = num(st.get("chmask"), 0xffff_ffff);
+            let blend_en = num(st.get("cstate"), 0);
+            let mut colour = false;
+            for i in 0..8 {
+                let Some((s, view)) = target(&format!("c{i}")) else { continue };
+                if discard || (mask >> (4 * i)) & 15 == 0 {
+                    continue;
+                }
+                colour = true;
+                // ("blend <target> <src_rgb>,<dst_rgb>,<src_a>,<dst_a> <eq_rgb>,<eq_a>": ONE is 2; ADD 1, MIN 4, MAX 5)
+                let how = st.get(&format!("blend:{i}")).filter(|_| blend_en >> i & 1 != 0).map(|b| {
+                    let v: Vec<u64> = b.split([' ', ',']).filter_map(|x| x.parse().ok()).collect();
+                    match v[..] {
+                        [2, 2, 2, 2, 1, 1] => Use::BlendAdd,
+                        [_, _, _, _, 4, 4] => Use::BlendMin,
+                        [_, _, _, _, 5, 5] => Use::BlendMax,
+                        _ => Use::Write,
+                    }
+                });
+                out.push(Access(Res::Obj(s, view, 0), how.unwrap_or(Use::Write)));
+            }
+            // ("ds t<test> w<write> f<func> s<stencil> <func f>,<func b> <fail>,<zfail>,<zpass> <fail>,<zfail>,<zpass>")
+            if let (Some((s, view)), false) = (target("d"), discard) {
+                let ds: Vec<u64> = st.get("ds").map(|d| d.split([' ', ',']).filter_map(|w| w.trim_start_matches(['t', 'w', 'f', 's']).parse().ok()).collect()).unwrap_or_default();
+                let ds = if ds.len() == 12 { ds } else { vec![0, 1, 2, 0, 8, 8, 1, 1, 1, 1, 1, 1] };
+                if ds[0] != 0 {
+                    // (depth only: no colour written, the nearest (or farthest) depth kept whatever the order)
+                    let loose = LOOSE.with(|l| l.get()) && matches!(ds[2], 2 | 3 | 4 | 5 | 7);
+                    let how = match (ds[1] != 0, colour || loose, ds[2]) {
+                        (false, _, _) => Use::Read,
+                        (true, false, 2 | 4) => Use::DepthMin,
+                        (true, false, 5 | 7) => Use::DepthMax,
+                        _ => Use::Write,
+                    };
+                    out.push(Access(Res::Obj(s, view.clone(), 1), how));
+                    if loose && ds[1] == 0 && ds[2] != 8 {
+                        for x in out.iter_mut().filter(|x| matches!(x.0, Res::Obj(_, _, 0)) && x.1 == Use::Write) {
+                            x.1 = Use::Tested;
+                        }
+                    }
+                    if loose && ds[1] != 0 {
+                        // (its colour writes then are as the depth test decides: one kind of write, commuting)
+                        for x in out.iter_mut().filter(|x| matches!(x.0, Res::Obj(_, _, 0)) && x.1 == Use::Write) {
+                            x.1 = if matches!(ds[2], 2 | 4) { Use::DepthMin } else { Use::DepthMax };
+                        }
+                        out.last_mut().unwrap().1 = if matches!(ds[2], 2 | 4) { Use::DepthMin } else { Use::DepthMax };
+                    }
+                }
+                if ds[3] != 0 {
+                    // (KEEP 1, INCR_WRAP 7, DECR_WRAP 8; ALWAYS 8)
+                    let ops = &ds[6..12];
+                    let (writes, reads) = (ops.iter().any(|o| *o != 1), ds[4] != 8 || ds[5] != 8);
+                    let how = if writes && !reads && ops.iter().all(|o| matches!(o, 1 | 7 | 8)) {
+                        Some(Use::StencilWrap)
+                    } else if writes {
+                        Some(Use::Write)
+                    } else if reads {
+                        Some(Use::Read)
+                    } else {
+                        None
+                    };
+                    if let Some(how) = how {
+                        out.push(Access(Res::Obj(s, view, 2), how));
+                    }
+                }
+            }
+            for (k, v) in st.range("vb:".to_string()..) {
+                if !k.starts_with("vb:") {
+                    break;
+                }
+                out.extend(mem_range(v).map(|r| Access(r, Use::Read)));
+            }
+            // (a render condition: the query result it reads)
+            if let Some(x) = st.get("cond").and_then(|c| c.split(' ').nth(1)).and_then(|v| u64::from_str_radix(v, 16).ok()) {
+                out.push(Access(Res::Mem(x, x + 16), Use::Read));
+            }
+            for key in ["ib=", "args=", "count="] {
+                if let Some(x) = hex_arg(&a.args, key) {
+                    out.push(Access(Res::Mem(x, x + 16), Use::Read));
+                }
+            }
+        }
+        if draw || a.op.starts_with("disp") {
+            let uses = self.uses_of(a);
+            for (k, v) in st.iter() {
+                let kind = k.split(':').next().unwrap_or("");
+                if !matches!(kind, "tex" | "img" | "ssbo" | "ubo") || !self.stage_used(a, k) {
+                    continue;
+                }
+                let stage: i32 = k.split(':').nth(1).and_then(|s| s.parse().ok()).unwrap_or(-1);
+                let slot: usize = k.split(':').nth(2).and_then(|s| s.parse().ok()).unwrap_or(0);
+                let u = uses.and_then(|v| v.iter().find(|u| u.stage == stage));
+                let id = || v.trim_start_matches('~').split('/').next().and_then(|i| i.parse::<u32>().ok()).filter(|i| *i != 0);
+                match kind {
+                    "tex" => out.extend(id().map(|i| Access(Res::Tex(i), Use::Read))),
+                    "img" => {
+                        let w = u.is_none_or(|u| u.img_any || (slot < 32 && u.img_written >> slot & 1 != 0));
+                        out.extend(id().map(|i| Access(Res::Tex(i), if w { Use::Write } else { Use::Read })));
+                    }
+                    "ssbo" => {
+                        let w = u.is_none_or(|u| slot < 16 && u.ssbo_written >> slot & 1 != 0);
+                        out.extend(mem_range(v).map(|r| Access(r, if w { Use::Write } else { Use::Read })));
+                    }
+                    _ => out.extend(mem_range(v).map(|r| Access(r, Use::Read))),
+                }
+            }
+            if let Some(uses) = uses {
+                // (memory by pointers from game buffers: anywhere; an image by a handle from one: any texture)
+                if uses.iter().any(|u| u.global_write) {
+                    out.push(Access(Res::Mem(0, u64::MAX), Use::Write));
+                } else if uses.iter().any(|u| u.global_read) {
+                    out.push(Access(Res::Mem(0, u64::MAX), Use::Read));
+                }
+                if uses.iter().any(|u| u.img_any) {
+                    out.push(Access(Res::Tex(u32::MAX), Use::Write));
+                }
+            } else {
+                // (a program the file does not describe: it may write anything)
+                out.push(Access(Res::Mem(0, u64::MAX), Use::Write));
+                out.push(Access(Res::Tex(u32::MAX), Use::Write));
+            }
+            if a.op == "dispind" {
+                if let Some(x) = words.first().and_then(|w| u64::from_str_radix(w, 16).ok()) {
+                    out.push(Access(Res::Mem(x, x + 12), Use::Read));
+                }
+            }
+        }
+        let addr = |i: usize| words.get(i).and_then(|w| u64::from_str_radix(w, 16).ok()).unwrap_or(0);
+        let size = |i: usize| words.get(i).and_then(|w| w.parse::<u64>().ok()).unwrap_or(1).max(1);
+        let whole = |v: &str| obj_ref(v).map(|(s, _)| Res::Obj(s, "*".into(), 255));
+        match a.op.as_str() {
+            "cpbb" => {
+                out.push(Access(Res::Mem(addr(0), addr(0) + size(2)), Use::Read));
+                out.push(Access(Res::Mem(addr(1), addr(1) + size(2)), Use::Write));
+            }
+            "clrb" | "uub" => out.push(Access(Res::Mem(addr(0), addr(0) + size(1)), Use::Write)),
+            "cpbt" => {
+                out.push(Access(Res::Mem(addr(0), u64::MAX), Use::Read));
+                out.extend(words.get(1).and_then(|w| whole(w)).map(|r| Access(r, Use::Write)));
+            }
+            "cptb" => {
+                out.extend(words.first().and_then(|w| whole(w)).map(|r| Access(r, Use::Read)));
+                out.push(Access(Res::Mem(addr(1), u64::MAX), Use::Write));
+            }
+            "cptt" => {
+                out.extend(words.first().and_then(|w| whole(w)).map(|r| Access(r, Use::Read)));
+                out.extend(words.get(1).and_then(|w| whole(w)).map(|r| Access(r, Use::Write)));
+            }
+            "clrt" => out.extend(words.first().and_then(|w| whole(w)).map(|r| Access(r, Use::Write))),
+            "clr" => {
+                if let Some((s, view)) = target(&format!("c{}", words.first().unwrap_or(&"0"))) {
+                    out.push(Access(Res::Obj(s, view, 0), Use::Write));
+                }
+            }
+            "clrds" => {
+                if let Some((s, view)) = target("d") {
+                    out.push(Access(Res::Obj(s, view, 255), Use::Write));
+                }
+            }
+            _ => {}
+        }
+        out
+    }
+
+    /// The commands in canonical order: segment by segment, each a topological order of its commands' conflicts
+    /// (conflict), the ready command least by its content first (what aligns it, then its compared state); so two
+    /// frames that issue the same commands in an order that does not matter list them alike
+    fn order(&self, ignore: &[String]) -> Vec<usize> {
+        use std::cmp::Reverse;
+        use std::collections::BinaryHeap;
+        let mut out = Vec::with_capacity(self.actions.len());
+        let mut at = 0;
+        while at < self.actions.len() {
+            let seg = self.actions[at].seg;
+            let end = at + self.actions[at..].iter().take_while(|a| a.seg == seg).count();
+            let part = &self.actions[at..end];
+            let acc: Vec<Vec<Access>> = part.iter().map(|a| self.accesses(a)).collect();
+            let prio: Vec<(u64, u64)> = part
+                .iter()
+                .map(|a| {
+                    let d: Vec<(String, String)> = self.detail(a, ignore).into_iter().filter(|(k, _)| !k.starts_with('~')).collect();
+                    (hash(&format!("{}|{}", self.key(a), self.normal_args(&a.args))), hash(&format!("{d:?}")))
+                })
+                .collect();
+            let n = part.len();
+            let mut succ: Vec<Vec<usize>> = vec![Vec::new(); n];
+            let mut indeg = vec![0usize; n];
+            for j in 0..n {
+                for i in 0..j {
+                    if conflict(&acc[i], &acc[j]) {
+                        succ[i].push(j);
+                        indeg[j] += 1;
+                    }
+                }
+            }
+            let mut ready: BinaryHeap<Reverse<(u64, u64, usize)>> = (0..n).filter(|&i| indeg[i] == 0).map(|i| Reverse((prio[i].0, prio[i].1, i))).collect();
+            while let Some(Reverse((_, _, i))) = ready.pop() {
+                out.push(at + i);
+                for &j in &succ[i] {
+                    indeg[j] -= 1;
+                    if indeg[j] == 0 {
+                        ready.push(Reverse((prio[j].0, prio[j].1, j)));
+                    }
+                }
+            }
+            at = end;
+        }
+        out
+    }
+}
+
+/// The segments and their conflicts (ounce dlist order)
+fn order_report(f: &Frame, at: Option<usize>) {
+    let mut i = 0;
+    while i < f.actions.len() {
+        let seg = f.actions[i].seg;
+        let end = i + f.actions[i..].iter().take_while(|a| a.seg == seg).count();
+        let acc: Vec<Vec<Access>> = f.actions[i..end].iter().map(|a| f.accesses(a)).collect();
+        let edges: usize = (0..acc.len()).map(|j| (0..j).filter(|&k| conflict(&acc[k], &acc[j])).count()).sum();
+        let a = &f.actions[i];
+        println!("segment {seg} #{}-#{} p{}: {} commands, {edges} pairs keep their order", i, end - 1, a.pass, end - i);
+        if let Some(n) = at.filter(|n| (i..end).contains(n)) {
+            let me = &acc[n - i];
+            println!("#{n} {}", f.line(&f.actions[n]));
+            for x in me {
+                println!("  {:?} {:?}", x.1, x.0);
+            }
+            for (k, other) in acc.iter().enumerate() {
+                if k + i == n {
+                    continue;
+                }
+                let why: Vec<String> = me
+                    .iter()
+                    .flat_map(|p| other.iter().filter(move |q| conflict(std::slice::from_ref(p), std::slice::from_ref(q))).map(move |q| format!("{:?} {:?} / {:?}", p.0, p.1, q.1)))
+                    .collect();
+                if !why.is_empty() {
+                    println!("  with #{}: {}", k + i, why.join("; "));
+                }
+            }
+        }
+        i = end;
     }
 }
 

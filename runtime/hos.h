@@ -71,6 +71,7 @@ int hos_log_switch(setting_id id);   /* (a debug log: on, or debug.logall) */
 void hos_player_update(int loading, int event_playing);
 long long hos_player_play_present(void);
 long long hos_shots_anchor(void);
+long long hos_first_in_play(void);   /* (the first update in play, -1 none yet, whatever shots_from says) */
 long long hos_scenario_done(void);
 /* the counts a scenario's asserts read, added by libs as it makes and draws effects: kind HOS_COUNT_*, effect the
    emitter set's name or NULL */

@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -25,12 +26,41 @@ enum : uint32_t { DL_ISSUER = 64, DL_PACKET, DL_END, DL_CALL, DL_TEX };
 struct DlPacket { uint32_t serial, kind, load_kind, pad; uint64_t lr; };
 struct DlTex { uint32_t slot, pad; nvn_tex t; };   // (a texture object the next command names, as it was then)
 
+/// What a program's stage reads of the state bound for it (the file's program table: ounce dlist compares only those
+/// slots). Slots by kind as the commands bind them; the texture masks cover 128 slots
+struct DlStageUse {
+    int32_t stage = -1;   // (NVN's: 0 vertex, 1 fragment, 2 geometry, 3 and 4 tessellation, 5 compute)
+    uint32_t flags = 0;   // (DLU_*)
+    uint32_t tex[4]{}, samp[4]{};
+    uint32_t img = 0, img_written = 0;
+    uint16_t ubo = 0, ssbo = 0, ssbo_written = 0;
+    uint16_t attrs = 0;        // (a vertex stage: the vertex attributes it loads)
+    uint32_t ubo_used[16]{};   // (the bytes of each uniform slot it reads)
+    uint32_t push_used = 0;    // (the bytes of its pushed constants it reads)
+    uint32_t pad2 = 0;
+};
+static_assert(sizeof(DlStageUse) == 128, "ounce dlist reads DlStageUse as 128 bytes");
+enum : uint32_t {
+    DLU_KNOWN = 1,          // (translated: the rest holds)
+    DLU_TEX_ANY = 2,        // (a texture handle from a game buffer or computed: any slot of the stage may be read)
+    DLU_IMG_ANY = 4,        // (an image handle so: any image slot, written)
+    DLU_GLOBAL_READ = 8,    // (memory by a pointer from a game buffer: anywhere)
+    DLU_GLOBAL_WRITE = 16,  // (written so: anywhere)
+};
+
 /// A captured frame: its submissions in order (each list held by a reference), and per submission its uniform blocks'
 /// hashes at the submission, in record order
 struct DlFrame {
     uint64_t present = 0;
     std::vector<std::pair<uint64_t, std::vector<List*>>> subs;
     std::vector<std::vector<uint32_t>> ubo_hashes;
+    // (per submission, the uniform blocks' bytes in record order: an index in blobs, UINT32_MAX unreadable; each block
+    // kept once a frame)
+    std::vector<std::vector<uint32_t>> ubo_blobs;
+    std::vector<std::vector<uint8_t>> blobs;
+    std::unordered_map<uint64_t, uint32_t> blob_ids;   // (by the bytes' hash)
+    // (per submission, the handles of its deferred handle binds as the game's arrays held them then, in record order)
+    std::vector<std::vector<uint64_t>> handles;
 };
 
 /// debug.dlist is given, or the viewer asked for a frame
