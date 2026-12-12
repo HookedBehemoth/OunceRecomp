@@ -121,7 +121,8 @@ volatile int hos_oot_freeze_asked;
 static int frozen;
 static int clocks_held;   /* (an early freeze to come holds the system task's clocks: oot_scenario.c) */
 static int wm_held;       /* (an early freeze to come holds the WorldMgr until it: oot_scenario.c) */
-static int wm_reset_asked;            /* (the first frame frozen early: its WorldMgr update is the one reset) */
+static int wm_reset_in;               /* (frames frozen early until the WorldMgr's one update, a reset) */
+static int wm_reset_asked;            /* (that frame) */
 static volatile int wm_resetting;     /* (that update runs) */
 static int exposure_held;   /* (frozen, or an early freeze to come: the eye adaptation's averages as EV' reads them) */
 int oot_freeze_early_clocks_held(void), oot_freeze_early_pending(void);   /* (oot_scenario.c) */
@@ -131,8 +132,11 @@ int oot_freeze_early_frame(void);
    (the game's bodies of debug.orig's functions or libs' ports: runtime/scenario.c code, hrhost/twin.cpp) */
 static void frame_start(void) {
     extern volatile int hos_code_game_asked, hos_code_game;
-    if (oot_freeze_early_frame()) __atomic_store_n(&wm_reset_asked, 1, __ATOMIC_RELEASE);
+    enum { WM_RESET_FRAMES = 30 };   /* (past the shading analyzer's 15 frames of averages and their readback) */
+    if (oot_freeze_early_frame()) wm_reset_in = WM_RESET_FRAMES;
     frozen = hos_oot_freeze_asked;
+    if (!frozen) wm_reset_in = 0;
+    else if (wm_reset_in > 0 && --wm_reset_in == 0) __atomic_store_n(&wm_reset_asked, 1, __ATOMIC_RELEASE);
     clocks_held = !frozen && oot_freeze_early_clocks_held();
     wm_held = !frozen && oot_freeze_early_pending();
     exposure_held = frozen || oot_freeze_early_pending();
@@ -163,9 +167,13 @@ PATCH_AT(0x83b6eaf8, word(0x1e201820), after, s0, hos_oot_frame_step, as(s1, bas
    by a share an update, not a share of the step), and the game cameras' views as they hand them over (camera_view_loop:
    the camera eases towards Link by a share a frame, and the eye still moved 0.017 in the 1700 frames after a freeze). The
    task's step is also 0 before an early freeze, until a fixed count of frames before it (oot_scenario.c freeze early).
-   The WorldMgr does not update at all before an early freeze: its first frozen frame runs it once, as a reset with no
+   The WorldMgr does not update at all before an early freeze: its 30th frozen frame runs it once, as a reset with no
    time step (hos_oot_freeze_wm_reset, hos_oot_freeze_wm_step), so that the time of day, the palette and the exposure
-   are what the save and the scene give, not what the count of updates before the freeze gave */
+   are what the save and the scene give, not what the count of updates before the freeze gave. Not the first frozen
+   frame: the palette's ExposureValue blends the scene's first palette in by the shading analyzer's average C
+   (f_80477aa0 at 0x80478028: the scene's lightDirectionBlend, +0x1530, averageC.mean), a mean of the frames since the
+   load's restart of it (8 or 9 of them at the freeze, the load's frames among them: EV 7.51 to 7.70 in kokiri); 30
+   frames on, its 15 frames are frozen ones, whose sums (counts of 0/1 samples, exact in floats) leave the same mean */
 PATCH_AT(0x80528c34, word(0xbd400420), after, s0, hos_oot_freeze_task_step, as(s0, step)) {   /* ldr s0, [x1, #4] */
     return frozen || clocks_held ? 0.0f : step;
 }
@@ -176,8 +184,8 @@ PATCH_FUNC(0x803ec480, word(0xd503237f), body(0x5f5c50eef44f424a), aapcs, none, 
         wm_resetting = 1;
         guest_orig(orig, wm, frame);
         wm_resetting = 0;
-        hos_log("freeze early: the WorldMgr's one update, a reset: time of day %u s (%u before)",
-                *(const uint32_t *)GP(clock + 0x28), before);
+        hos_log("freeze early: the WorldMgr's one update, a reset: time of day %u s (%u before), EV %.6f",
+                *(const uint32_t *)GP(clock + 0x28), before, *(const float *)GP(*(const uint64_t *)GP(wm + 0x578) + 0x10 + 0x6b4));
     } else if (!frozen && !wm_held) guest_orig(orig, wm, frame);
 }
 /* in wm_mgr_update, the scale of the frame's step (+0x3768) that gives the time manager's step (f_803edf70: the time of
