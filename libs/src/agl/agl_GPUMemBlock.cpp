@@ -166,11 +166,7 @@ void GPUMemBlockBase::FreeOwnPool() {
 // ubo_object_block_alloc
 bool GPUMemBlockBase::Allocate(const GPUMemBlockDesc& desc, s64 copies) {
     FreeOwnPool();
-    m_Size = 0;
-    m_pMemory = nullptr;
-    m_pMemoryPool = nullptr;
-    m_Kind = 0;
-    m_Flags &= static_cast<u8>(~(Flag_PoolInPlace | Flag_4 | Flag_HasPool));
+    Clear();
     if (desc.size == 0) return true;
     auto* pHeap = desc.pHeap != nullptr ? static_cast<sead::Heap*>(desc.pHeap) : sead::GetCurrentHeap();
     const u32 poolFlags = static_cast<u32>(desc.unk28) & 1u;
@@ -181,6 +177,40 @@ bool GPUMemBlockBase::Allocate(const GPUMemBlockDesc& desc, s64 copies) {
     }
     m_Kind = static_cast<u16>(desc.kind);
     return true;
+}
+
+// gpu_mem_block_free
+void GPUMemBlockBase::Free() {
+    if ((m_Flags & Flag_4) != 0) {
+        FreeOwnPool();
+        Clear();
+        return;
+    }
+    if (m_pMemory == nullptr) return;
+    detail::MemoryPool* pPool = m_pMemoryPool;
+    if (pPool != nullptr && pPool->GetHeap() != nullptr) {
+        detail::MemoryPoolHeapGroup* pGroup = pPool->GetHeap()->GetGroup();
+        detail::MemoryPoolHeapMgr* pMgr = detail::s_pMemoryPoolHeapMgr;
+        if ((pGroup->FreeBlock(*this) & 1) != 0) pMgr->RemoveEmptyGroup(pGroup->GetHeap());
+    } else {
+        // (a block with memory and no pool is not expected: the game reads the null pool's flags here)
+        if (pPool->IsInitialized()) pPool->Finalize();
+        if ((m_Flags & (Flag_PoolInPlace | Flag_OwnsPool)) == 0 && m_pMemory != nullptr) DeleteObject(m_pMemory, 1);
+    }
+    FreeOwnPool();
+    Clear();
+}
+
+// gfx_memory_pool_finalize_b
+void GPUMemBlockBase::Release() {
+    if (m_pMemory != nullptr || m_pListNext != nullptr || m_pListPrev != nullptr) Free();
+}
+
+// agl_memory_pool_destruct
+void GPUMemBlockBase::Destruct() {
+    *reinterpret_cast<const void**>(this) = engine::pGPUMemBlockVirtuals;
+    Release();
+    FreeOwnPool();
 }
 
 // agl_memory_pool_create

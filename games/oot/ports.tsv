@@ -678,6 +678,8 @@ address	label	how	symbol	file
 8093d130	gpu_storage_cpu_flush	replace	agl::TextureData::FlushCpuCache	libs/include/agl/agl_DynamicTextureAllocator.h
 8093d2e0	gfx_buffer_finalize	citation+replace	nn::gfx::Buffer::Finalize	libs/include/nn/gfx/gfx_Buffer.h
 8093f200	agl_occlusion_query_delete	replace	agl::OcclusionQuery::DestructAndDelete	libs/include/agl/agl_OcclusionQuery.h
+8093f4e0	gpu_mem_block_free	citation+replace	agl::GPUMemBlockBase::Free	libs/include/agl/agl_GPUMemBlock.h
+80941b20	gfx_memory_pool_finalize_b	citation+replace	agl::GPUMemBlockBase::Release	libs/include/agl/agl_GPUMemBlock.h
 80941b40	texheap_mover_destruct	citation	agl::ConstructHeapMover	libs/include/agl/agl_TextureData.h
 80946670	model_variant_flag_set_all	citation	gsys::SetModelVariantFlagAll	libs/include/gsys/gsys_ModelComponent.h
 80947090	pass_ao_bilateral	citation	gsys::DrawSsOcclusion	libs/include/gsys/gsys_ScreenSpaceOcclusion.h
@@ -692,6 +694,7 @@ address	label	how	symbol	file
 809d7b00	sead_file_device_mgr_find_device	replace	sead::FileDeviceMgr::FindDeviceFromPath	libs/include/sead/sead_FileDevice.h
 809d7c10	sead_file_device_mgr_get_drive_name	replace	sead::FileDeviceMgr::GetDriveName	libs/include/sead/sead_FileDevice.h
 809d9c50	sead_file_handle_get_file_size	replace	sead::FileHandle::GetFileSize	libs/include/sead/sead_FileDevice.h
+809de920	gpu_pool_create	citation	agl::detail::MemoryPoolHeap::GetGroup	libs/include/agl/agl_GPUMemBlock.h
 809e81e0	-	citation	gsys::StaticShadowDraw::SetUpTexture	libs/include/gsys/gsys_SunShadow.h
 809e8270	texture_sampler_set	citation+replace	agl::TextureSamplerData::Show	libs/include/agl/agl_TextureSampling.h
 809e9140	gfx_texture_info_init	citation	agl::TextureData::SetUpShape	libs/include/agl/agl_DynamicTextureAllocator.h
@@ -747,7 +750,7 @@ address	label	how	symbol	file
 80b021e0	gfx_volume_flags_read	citation	gsys::GraphicsVolume::ReadParams	libs/include/gsys/gsys_VolumeFlags.h
 80b24b10	job_queue_cancel	citation	engine::res::CancelJob	libs/include/engine/engine_Resource.h
 80b59e60	-	citation	gsys::ProbeScene::Finalize	libs/include/gsys/gsys_BakeStream.h
-80b5b7a0	agl_memory_pool_destruct	citation	agl::FreeGPUMemBlock	libs/include/agl/agl_GPUMemBlock.h
+80b5b7a0	agl_memory_pool_destruct	citation+replace	agl::GPUMemBlockBase::Destruct	libs/include/agl/agl_GPUMemBlock.h
 80b7e970	job_is_running_here	citation+replace	engine::Job::IsRunningHere	libs/include/engine/engine_Job.h
 80b96390	model_lds_casters_add_b	citation	gsys::LocalShadowManager::AddCastersByModeC	libs/include/gsys/gsys_LocalShadow.h
 80ba1070	-	citation	gsys::BlurDrawModuleResource::CreateModule	libs/src/gsys/gsys_VfxModuleFactory.cpp

@@ -112,6 +112,9 @@ public:
     /// A block of the request's pool (gpu_pool_create): carved from one of the group's pools of the request's flags
     /// when the request and the flags let it share one, else from a new pool; the pool size and alignment are the
     /// block's rounded to pages, the name stored into a new pool (+0x178). Its low bit: whether the block got memory
+    /// The block's range given back to its heap pool (gpu_pool_group_block_free): the pool unlinked, finalized and
+    /// freed when it holds no block any more. Its low bit: whether the group has no pool left
+    GUEST_CALL(gpu_pool_group_block_free) u32 FreeBlock(GPUMemBlockBase& block);
     GUEST_CALL(gpu_pool_create) u32 CreateBlock(GPUMemBlockBase& block, u64 poolSize, s32 poolAlignment, u64 size,
                                                 s32 alignment, void* pUnk18, const MemoryPoolRequest& request,
                                                 const char* pName, u32 flags);
@@ -146,6 +149,9 @@ struct MemoryPoolHeapMgr {
     /// The heap's group, found by its heap in the sorted list or made and added, locked when the heap's lock is enabled
     /// (gpu_pool_group_lock; the owner's own lock +0x08 held meanwhile)
     GUEST_CALL(gpu_pool_group_lock) MemoryPoolHeapGroup* LockGroup(sead::Heap* pHeap);
+    /// The heap's group taken out of the list and destroyed when it has no pool left (gpu_pool_group_remove_empty);
+    /// whether it was
+    GUEST_CALL(gpu_pool_group_remove_empty) u32 RemoveEmptyGroup(void* pHeap);
 
     u8 unk0[0x38];
     void* pUnk38;     // +0x38: a block's pUnk18 where it gives none
@@ -179,8 +185,8 @@ public:
     s32 GetBlockCount() const { return m_BlockCount; }
     /// 6, or 7 for a pool made without a block size
     u32 GetKind() const { return m_Kind; }
-    /// The heap that made it
-    void* GetOwner() const { return m_pOwner; }
+    /// The group that made it (gpu_pool_create)
+    MemoryPoolHeapGroup* GetGroup() const { return m_pGroup; }
     /// The blocks' list (self-linked when empty): its head and tail, and the list node's offset in a GPUMemBlockBase
     void* GetBlockListHead() const { return m_pBlockListHead; }
     void* GetBlockListTail() const { return m_pBlockListTail; }
@@ -196,7 +202,7 @@ public:
 
 private:
     u32 m_Kind = 0;                   // +0x08: 6, or 7 for a pool made without a block size
-    void* m_pOwner = nullptr;         // +0x10: the heap that made it
+    MemoryPoolHeapGroup* m_pGroup = nullptr;   // +0x10: the group that made it
     void* m_pStorage = nullptr;       // +0x18
     void* m_pBlockListHead = nullptr; // +0x20: the blocks' list (self-linked when empty)
     void* m_pBlockListTail = nullptr; // +0x28
@@ -248,6 +254,14 @@ public:
     /// The block's memory, its size and its pool (f_834bbc80): with a pool, Flag_HasPool, the pool's range flushed and the
     /// block linked at the head of the pool's heap's list
     GUEST_REPLACE(gpu_mem_block_set_up) void SetUp(void* pMemory, u64 size, detail::MemoryPool* pMemoryPool);
+    /// No memory, pool or kind, and of the flags only the ones beyond the pool's (as the game ends a block's memory)
+    void Clear() {
+        m_Size = 0;
+        m_pMemory = nullptr;
+        m_pMemoryPool = nullptr;
+        m_Kind = 0;
+        m_Flags &= static_cast<u8>(~(Flag_PoolInPlace | Flag_4 | Flag_HasPool));
+    }
     /// The fields SetUp sets for a block of a mirrored pool (MemoryPool::InitializeMapped: no NVN pool to flush, no heap)
     void SetUpMapped(void* pMemory, u64 size, detail::MemoryPool* pMemoryPool) {
         m_Size = size;
@@ -257,6 +271,15 @@ public:
     }
     /// The pool the block owns (Flag_OwnsPool) finalized and given back (f_80f6cbb0)
     GUEST_REPLACE(gpu_mem_block_own_pool_free) void FreeOwnPool();
+    /// The block's memory given back (gpu_mem_block_free): a block of a heap pool's range to its pool's group, else its
+    /// pool's NVN pool finalized and the memory deleted unless it lies in the caller's place or the block's own pool;
+    /// the pool it owns given back too, then the block cleared. With Flag_4 only its own pool and the clearing
+    GUEST_REPLACE(gpu_mem_block_free) void Free();
+    /// Free when the block has memory or is linked in a heap's list (gfx_memory_pool_finalize_b)
+    GUEST_REPLACE(gfx_memory_pool_finalize_b) void Release();
+    /// The block's end (agl_memory_pool_destruct, agl::GPUMemBlockBase's destructor): the class's virtuals stored, the
+    /// block released and the pool it owns given back
+    GUEST_REPLACE(agl_memory_pool_destruct) void Destruct();
     /// Memory for copies times the request's size (ubo_object_block_alloc): the pool it owned given back and the block
     /// cleared, then with a size a block of the GPU heap's owner (MemoryPoolHeapMgr::AllocBlock) on the request's heap or
     /// the thread's, the request's kind taken when it got one. Whether it got memory (true for size 0). (The copies a whole
@@ -303,12 +326,9 @@ namespace detail {
 void* AllocHeapMemory(void* pHeap, u64 size, s32 alignment);
 }  // namespace detail
 
-/// Gives the block's memory back (gfx_memory_pool_finalize_b), and ends a block of the game's (agl_memory_pool_destruct)
-GUEST_CALL(gfx_memory_pool_finalize_b) void FreeGPUMemBlock(GPUMemBlockBase& block);
 /// GPUMemBlockBase::Allocate, then the block takes the request's kind (ubo_object_block_alloc_b)
 GUEST_CALL(ubo_object_block_alloc_b) void AllocGPUMemBlockOfKind(GPUMemBlockBase& block, const GPUMemBlockDesc& desc,
                                                                  s32 copies);
-GUEST_CALL(agl_memory_pool_destruct) void DestroyGPUMemBlock(GPUMemBlockBase& block);
 
 /// A new block of the heap (null: the calling thread's) with memory of its own (agl_UniformBlockAlloc.cpp)
 GPUMemBlockBase* CreateGPUMemBlock(const GPUMemBlockDesc& desc, s32 copies);

@@ -135,7 +135,7 @@ void GpuTimestampSet::Destruct() {
     }
     nn::gfx::Buffer::Finalize(&buffer);
     *reinterpret_cast<const void**>(&memory) = engine::pGpuTimestampMemoryVirtuals;
-    agl::DestroyGPUMemBlock(memory);
+    memory.Destruct();
 }
 
 void GpuTimestampSet::Clear(u32 index) {

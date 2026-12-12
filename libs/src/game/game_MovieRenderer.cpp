@@ -64,7 +64,7 @@ void MovieRenderer::Finalize() {
     for (s32 i = 0; i < CopyCount; i++) {
         nn::gfx::Buffer::Finalize(&lumaBuffers[i]);
         nn::gfx::Buffer::Finalize(&chromaBuffers[i]);
-        agl::FreeGPUMemBlock(memory[i]);
+        memory[i].Release();
     }
 }
 
@@ -74,11 +74,11 @@ void MovieRenderer::Destruct() {
     for (s32 i = 0; i < CopyCount; i++) {
         nn::gfx::Buffer::Finalize(&lumaBuffers[i]);
         nn::gfx::Buffer::Finalize(&chromaBuffers[i]);
-        agl::FreeGPUMemBlock(memory[i]);
+        memory[i].Release();
     }
     for (s32 i = CopyCount - 1; i >= 0; i--) {
         *reinterpret_cast<void**>(&memory[i]) = engine::pGpuMemBlockVtable + kVtableHeader;
-        agl::DestroyGPUMemBlock(memory[i]);
+        memory[i].Destruct();
     }
     nn::os::FinalizeMutex(&mutex);
 }
