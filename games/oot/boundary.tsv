@@ -66,8 +66,10 @@ replace	conservative_raster	0x834bf260	none	x0,x1,w2,w3	0	agl::RenderManager::Se
 replace	cull_address_block_create	0x80c64650	w0	x0,x1,w2,w3	0	gsys::FoliageGridRecord::CreateBlocks	int(sead::Heap *, int, int)	libs/include/gsys/gsys_Foliage.h:612
 guest_call	cull_block_list_release	0x82c21d60	none	x0	0	gsys::FoliageGridRecord::ReleaseBlocks	void(gsys::StorageBlockList *)	libs/include/gsys/gsys_Foliage.h:614
 replace	cull_draw_list_args_init	0x80c642c0	none	x0	0	gsys::FoliageCounterList::InitArguments	void()	libs/include/gsys/gsys_Foliage.h:580
-replace	cull_frame_begin	0x805879e0	none	x0,x1,w2	0	gsys::FoliageCullContext::BeginFrame	void(const gsys::ModelView *, int)	libs/include/gsys/gsys_Foliage.h:1697
+replace	cull_frame_begin	0x805879e0	none	x0,x1,w2	0	gsys::FoliageCullContext::BeginFrame	void(const gsys::ModelView *, int)	libs/include/gsys/gsys_Foliage.h:1702
 replace	cull_gather_counters_init	0x80c59d20	none	x0	0	gsys::InitGatherCounters	void(gsys::StorageBlockList *)	libs/include/gsys/gsys_Foliage.h:771
+replace	cull_gpu_list_reset_one	0x80361a00	none	x0	0	gsys::FoliageCountedList::Reset	void()	libs/include/gsys/gsys_Foliage.h:875
+replace	cull_gpu_lists_reset	0x80361c80	none	x0	0	gsys::FoliageMeshObjects::ResetLists	void()	libs/include/gsys/gsys_Foliage.h:910
 replace	cull_gpu_results_create	0x80c612a0	none	x0,w1,w2,x3	0	gsys::FoliageMeshPlacement::Create	void(unsigned int, unsigned int, sead::Heap *)	libs/include/gsys/gsys_Foliage.h:852
 replace	cull_pass_mark	0x834bb770	none	x0,w1	0	agl::DrawHolder::SetRecordingMode	void(unsigned char)	libs/include/agl/agl_DrawHolder.h:384
 replace	cull_task_block_create	0x80c5da90	none	x0,x1,w2,w3,w4	0	gsys::FoliageUnitRecord::CreateTaskBlocks	void(sead::Heap *, int, int, int)	libs/include/gsys/gsys_Foliage.h:543
@@ -125,8 +127,8 @@ replace	env_c10_view_update	0x80499dd0	none	x0,w1	0	gsys::EnvC10::Update	void(un
 guest_call	env_cube_entry_release	0x808a9970	none	x0,w1	0	gsys::ReleaseEnvCubeEntry	void(void *, unsigned int)	libs/include/gsys/gsys_GameScene.h:37
 replace	env_light_gather	0x80366e00	none	x0,w1	0	gsys::EnvLightScene::Gather	void(unsigned int)	libs/include/gsys/gsys_EnvLightGather.h:91
 replace	env_light_gather_one	0x80366a20	none	x0,x1	0	gsys::EnvLightGatherCall::Invoke	void(gsys::SceneLight &) const	libs/include/gsys/gsys_EnvLightGather.h:113
-guest_call	env_value_find	0x802d4280	x0	x0	0	gsys::FindEnvValue	const void *(const unsigned long *)	libs/include/gsys/gsys_Foliage.h:1545
-guest_call	env_value_key_current	0x803e2a60	x0	-	0	gsys::GetCurrentEnvValueKey	unsigned long()	libs/include/gsys/gsys_Foliage.h:1544
+guest_call	env_value_find	0x802d4280	x0	x0	0	gsys::FindEnvValue	const void *(const unsigned long *)	libs/include/gsys/gsys_Foliage.h:1550
+guest_call	env_value_key_current	0x803e2a60	x0	-	0	gsys::GetCurrentEnvValueKey	unsigned long()	libs/include/gsys/gsys_Foliage.h:1549
 guest_call	event_acquire_link	0x8022e220	x0	x0,x1,x2	0	game::ProcLink::TakeProc	void *(void *, unsigned char *)	libs/include/game/game_ProcLink.h:54
 guest_call	event_copy_link	0x802dc200	w0	x0,x1,w2	0	game::ProcLink::CopyFrom	bool(const game::ProcLink &, unsigned short)	libs/include/game/game_ProcLink.h:46
 guest_call	event_release_link	0x8022b6f0	none	x0	0	game::ProcLink::Release	void()	libs/include/game/game_ProcLink.h:51
@@ -378,6 +380,7 @@ name	render_target_color_view_update	0x8353a290	w0	x0	0	agl::RenderTargetColor::
 name	render_target_depth_texture_changed	0x80264bb0	w0	x0	0	agl::RenderTargetDepth::HasOwnTextureChanged	bool() const	libs/include/agl/agl_RenderTarget.h:84
 name	render_target_depth_view_update	0x8025d9f0	w0	x0	0	agl::RenderTargetDepth::HasOwnViewUpdate	bool() const	libs/include/agl/agl_RenderTarget.h:85
 replace	report_reader_a	0x80365f00	none	x0	0	agl::DepthBufferEx::ReadDepthGrid	void()	libs/include/agl/agl_OcclusionDepth.h:336
+replace	report_reader_b	0x80362ff0	none	x0	0	gsys::FoliageMeshPlacement::ReadBack	void()	libs/include/gsys/gsys_Foliage.h:849
 guest_call	res_effect_model_request	0x83b50540	x0	x0,x1,x2,x3,w4	0	gsys::RequestEffectModel	const gsys::EffectModelResource *(void *, const char *, const char *, const char *, bool)	libs/include/gsys/gsys_VfxModelRenderer.h:30
 replace	res_extension_find	0x836e0860	x0	x0,x1,x2	0	engine::res::FindExtension	engine::res::ExtensionEntry *(engine::res::ExtensionTable *, const sead::SafeString *, const sead::SafeString *)	libs/include/engine/engine_Resource.h:1330
 replace	res_factories_rebuild	0x836e2190	none	x0	0	engine::res::RebuildFactories	void(engine::res::FactoryTable *)	libs/include/engine/engine_Resource.h:884
@@ -663,7 +666,7 @@ replace	uniform_block_bind	0x8353e5d0	none	x0,x1,w2,w3,x4,x5	0	agl::UniformBlock
 name	uniform_block_bind	0x8353e5d0	w0	x0	0	agl::UniformBlock::HasUniformBind	bool() const	libs/include/agl/agl_DrawContext.h:349
 replace	unit_tree_erase	0x801bb5c0	none	x0,x1,x2	0	engine::res::EraseUnitNode	void(sead::TreeNode **, engine::res::UnitTreeNode *, engine::res::UnitTree **)	libs/include/engine/engine_Resource.h:1334
 replace	unit_tree_insert	0x836e3080	none	x0,x1,x2	0	engine::res::InsertUnitNode	void(sead::TreeNode **, engine::res::UnitTreeNode *, engine::res::UnitTree **)	libs/include/engine/engine_Resource.h:1327
-name	vegetation_drawer_dispatch_none	0x82c01530	w0	x0	0	gsys::FoliageCtxObject::HasNoDispatch	bool() const	libs/include/gsys/gsys_Foliage.h:1236
+name	vegetation_drawer_dispatch_none	0x82c01530	w0	x0	0	gsys::FoliageCtxObject::HasNoDispatch	bool() const	libs/include/gsys/gsys_Foliage.h:1241
 guest_call	vegetation_shootbranch_id_lookup	0x80cb2560	w0	x0,x1	0	gsys::FoliageParamIdMap::FindShootBranchId	int(const char *) const	libs/include/gsys/gsys_Foliage.h:52
 replace	vegetation_shootbranch_params	0x80cabe50	none	x0,w1	0	gsys::VegetationManager::UpdateShootBranchParams	void(unsigned int)	libs/include/gsys/gsys_Foliage.h:185
 guest_call	vegetation_shootleaf_id_lookup	0x80cb20c0	w0	x0,x1	0	gsys::FoliageParamIdMap::FindShootLeafId	int(const char *) const	libs/include/gsys/gsys_Foliage.h:53
@@ -748,7 +751,7 @@ virtual	vt_display_frame+0x108	0x84c83f80	none	x0,w1	0	agl::DisplayFrame::ClearF
 virtual	vt_display_frame+0x118	0x84c83f80	none	x0	0	agl::DisplayFrame::UpdateGpuTime	void()	libs/include/agl/agl_DisplayFrame.h:116
 virtual	vt_display_frame+0xf8	0x84c83f80	none	x0	0	agl::DisplayFrame::SubmitFrame	void()	libs/include/agl/agl_DisplayFrame.h:113
 virtual_is	vt_effect_model+0x308=model_effect_draw	0x84c36d70	w0	x0	0	gsys::EffectsAsModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1339
-virtual_is	vt_foliage_drawer+0x60=vegetation_drawer_dispatch_none	0x84b41d18	w0	x0	0	gsys::FoliageCtxObject::HasNoDispatch	bool() const	libs/include/gsys/gsys_Foliage.h:1236
+virtual_is	vt_foliage_drawer+0x60=vegetation_drawer_dispatch_none	0x84b41d18	w0	x0	0	gsys::FoliageCtxObject::HasNoDispatch	bool() const	libs/include/gsys/gsys_Foliage.h:1241
 virtual	vt_frame_submit_delegate+0x0	0x84c36b48	none	x0,x1,x2	0	agl::FrameSubmitter::Invoke	void(void *, unsigned long *)	libs/include/agl/agl_DisplayFrame.h:16
 virtual	vt_frame_submit_delegate+0x10	0x84c36b48	w0	x0	0	agl::FrameSubmitter::IsNoDummy	bool() const	libs/include/agl/agl_DisplayFrame.h:18
 virtual	vt_game_banc_param+0x0	0x84c14f48	x0	x0,x1	0	agl::utl::ParameterObjHeader::Cast	const void *(const void *) const	libs/include/agl/agl_Parameter.h:80
@@ -1057,7 +1060,7 @@ virtual	vt_view_work_item_f+0x28	0x84c2ede0	none	x0,x1	0	gsys::ViewWorkItem::Beg
 virtual	vt_view_work_item_f+0x38	0x84c2ede0	none	x0,x1	0	gsys::ViewWorkItem::RunView	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:967
 virtual	vt_view_work_item_f+0x48	0x84c2ede0	none	x0,x1	0	gsys::ViewWorkItem::WriteCamera	void(gsys::RmViewRecord &)	libs/include/gsys/gsys_RenderPipeline.h:969
 virtual	vt_view_work_item_f+0x60	0x84c2ede0	none	x0,x1	0	gsys::ViewWorkItem::OnItemsChanged	void(gsys::RenderPipeline &)	libs/include/gsys/gsys_RenderPipeline.h:971
-virtual	vt_wind_source+0x148	0x84c12040	x0	x0,w1	0	gsys::FoliageWindSource::GetWind	const nn::util::Float4 &(int) const	libs/include/gsys/gsys_Foliage.h:1458
+virtual	vt_wind_source+0x148	0x84c12040	x0	x0,w1	0	gsys::FoliageWindSource::GetWind	const nn::util::Float4 &(int) const	libs/include/gsys/gsys_Foliage.h:1463
 virtual	vt_window_frame_buffer+0x0	0x84c17078	x0	x0,x1	0	sead::FrameBuffer::Cast	void *(const void *) const	libs/include/sead/sead_Framework.h:19
 virtual	vt_window_frame_buffer+0x20	0x84c17078	none	x0,x1	0	agl::RenderBuffer::BindFrame	void(agl::DrawHolder &) const	libs/include/agl/agl_RenderTarget.h:111
 virtual	vt_window_frame_buffer+0x28	0x84c17078	none	x0,x1	0	agl::RenderBuffer::UnbindFrame	void(agl::DrawHolder &) const	libs/include/agl/agl_RenderTarget.h:112

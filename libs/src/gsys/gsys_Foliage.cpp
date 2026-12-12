@@ -553,8 +553,8 @@ void FoliageCullContext::DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRe
             if (step != 0) {
                 BindEnv(holder, program, view);
                 BindUniformBlockByName(holder, program, "UboShootLeafParam", 2, manager.turfParam, 0);
-                BindStorageBlockListByName(holder, program, "SsboMeshPlacement1", objects.meshPlacement1, 0);
-                BindStorageBlockListByName(holder, program, "SsboMeshPlacement4", objects.meshPlacement4, 0);
+                BindStorageBlockListByName(holder, program, "SsboMeshPlacement1", objects.meshPlacement1.list, 0);
+                BindStorageBlockListByName(holder, program, "SsboMeshPlacement4", objects.meshPlacement4.list, 0);
                 BindTexture(holder, program, 0, fluid);
                 BindTexture(holder, program, 1, heightMap);
                 FlushAndDispatchIndirect(holder, objects.turfTemp);
@@ -611,7 +611,7 @@ void FoliageCullContext::DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRe
                     BindUniformBlockByName(holder, program, "UboShootLeafParam", 2, manager.shootLeafParam, 0);
                     BindStorageBlockListByName(holder, program, "SsboMeshPlacement_Leaf", objects.leaf, 0);
                     BindStorageBlockListByName(holder, program, "SsboMeshPlacement_Stalk", objects.stalk, 0);
-                    BindStorageBlockListByName(holder, program, "FoliageSsboFlower", objects.flower, 0);
+                    BindStorageBlockListByName(holder, program, "FoliageSsboFlower", objects.flower.list, 0);
                     BindStorageBlockListByName(holder, program, "FoliageSsboGather", scene.gridGather.blocks, 0);
                     FlushAndDispatchIndirect(holder, meshTemp);
                 } else {
@@ -635,7 +635,7 @@ void FoliageCullContext::DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRe
                     BindStorageBlockListByName(holder, program, "SsboMeshPlacement_Blade", objects.blade, 0);
                     BindStorageBlockListByName(holder, program, "SsboMeshPlacement_Stalk", objects.stalk, 0);
                     BindStorageBlockListByName(holder, program, "SsboLieState", scene.lieStateLowTree, 0);
-                    BindStorageBlockListByName(holder, program, "FoliageSsboFlower", objects.flower, 0);
+                    BindStorageBlockListByName(holder, program, "FoliageSsboFlower", objects.flower.list, 0);
                     BindStorageBlockListByName(holder, program, "FoliageSsboGather", scene.gather.blocks, 0);
                     FlushAndDispatchIndirect(holder, objects.meshTempLowTree);
                 } else {
@@ -662,7 +662,7 @@ void FoliageCullContext::DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRe
                 BindStorageBlockListByName(holder, program, "SsboMeshPlacement_Blade", objects.blade, 0);
                 BindStorageBlockListByName(holder, program, "SsboMeshPlacement_Stalk", objects.stalk, 0);
                 BindStorageBlockListByName(holder, program, "SsboLieState", scene.lieStateOrnament, 0);
-                BindStorageBlockListByName(holder, program, "FoliageSsboFlower", objects.flower, 0);
+                BindStorageBlockListByName(holder, program, "FoliageSsboFlower", objects.flower.list, 0);
                 BindStorageBlockListByName(holder, program, "FoliageSsboGather", scene.gather.blocks, 0);
                 if (vfoc) {
                     BindStorageBlockByName(holder, program, "AglOcclusionDepthData", depth.GetOcclusionDepthData(),

@@ -141,8 +141,11 @@ decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked)
   `VegetationManager::UpdateShootBranchParams`; twin: the same, it runs once per load).
 - **Still the game's:** the load (`vegetation_res_lists_load` 12,394, `cull_scene_blocks_init` 1,287); libs' other
   parameter packers (`UpdateShootLeafParams` and the rest of `gsys_FoliageParam.cpp`) are not connected. Left too,
-  no test calls NVN in them: `cull_gpu_lists_reset` (hooked) with `cull_gpu_list_reset_one` and `report_reader_b`,
-  and `f_82c201c0`.
+  no test calls NVN in it: `f_82c201c0`, a debug dump of the mesh placements (`f_82c1f950`, behind debug flags).
+- **Done, the list resets:** `cull_gpu_lists_reset` → `FoliageMeshObjects::ResetLists`, `cull_gpu_list_reset_one` →
+  `FoliageCountedList::Reset`, `report_reader_b` → `FoliageMeshPlacement::ReadBack` (`GUEST_REPLACE`s; libs' frame
+  calls them directly, so no game code does). `cull_lists.c`'s hook went: libs writes Vulkan's record layout itself
+  (`DEVIATION(cull-list-vulkan-records)`). Checked against the listings; the twin samples nothing (no game caller).
 - **Cut:** the load from `foliage_mgr_update`.
 - **Game logic:** wind, contacts and the player come in; the grass cut goes out.
 - **Patches:** none (`mesh_binds.c` and `job_sync.c`'s rows in the wait drawers went with the draws). **Test:** Hyrule

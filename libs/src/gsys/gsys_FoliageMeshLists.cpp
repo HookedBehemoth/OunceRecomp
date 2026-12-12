@@ -1,3 +1,4 @@
+#include "engine/engine_Deviation.h"
 #include "gsys/gsys_Foliage.h"
 #include "nn/util/util_Memory.h"
 
@@ -6,7 +7,7 @@ namespace {
 
 constexpr u32 kArgumentSize = 0x10;
 
-// An indirect dispatch's arguments as a list's first use finds them
+// An indirect dispatch's arguments as a list's first use finds them (the game's own for the temporary lists)
 struct DispatchArguments {
     u32 x = 0;
     u32 y = 1;
@@ -32,7 +33,10 @@ void WriteWord(const agl::ShaderStorageBlock& block, s32 member, u32 value) {
     nn::util::CopyMemory(block.GetMemberAddress(member), &value, sizeof(value));
 }
 
+// DEVIATION(cull-list-vulkan-records): the game zeroes NVN's record, {count, first}; Vulkan reads {x, y, z}, whose y and
+// z are 1
 void ClearDraw(const agl::ShaderStorageBlock& block, s32 member) {
+    OUNCE_DEVIATION(cull-list-vulkan-records);
     const DrawArguments arguments;
     nn::util::CopyMemory(block.GetMemberAddress(member), &arguments, sizeof(arguments));
 }
@@ -49,15 +53,6 @@ void ReadCounts(const StorageBlockList& list, s32 countMember, u32* pCount, u32*
     *pCount = ReadWord(block, countMember);
     block.AskCpuRead(kReadSize);
     *pDrawn = ReadWord(block, 0);
-}
-
-void ResetPlacementList(StorageBlockList& list, u32* pCount, u32* pDrawn) {
-    list.SwapBuffer();
-    ReadCounts(list, 1, pCount, pDrawn);
-    const agl::ShaderStorageBlock& block = list.GetCurrentBlock();
-    ClearDraw(block, 0);
-    WriteWord(block, 1, 0);
-    block.FlushCurrentCopy();
 }
 
 void ResetBladeList(StorageBlockList& list, u32* pCount, u32* pDrawn, u32 max) {
@@ -112,6 +107,8 @@ void FoliageMeshPlacement::ReadBack() {
         }
     }
 
+    // DEVIATION(cull-list-vulkan-records): the game zeroes the four records; Vulkan's dispatch reads y and z, which are 1
+    OUNCE_DEVIATION(cull-list-vulkan-records);
     const DispatchArguments arguments;
     nn::util::CopyMemory(block.GetMemberAddress(0), &arguments, sizeof(arguments));
     for (u32 i = 0; i < ArgumentCount; i++) {
@@ -120,16 +117,26 @@ void FoliageMeshPlacement::ReadBack() {
     block.FlushCurrentCopy();
 }
 
+void FoliageCountedList::Reset() {
+    list.SwapBuffer();
+    ReadCounts(list, 1, &count, &drawn);
+    const agl::ShaderStorageBlock& block = list.GetCurrentBlock();
+    ClearDraw(block, 0);
+    WriteWord(block, 1, 0);
+    block.FlushCurrentCopy();
+}
+
 void FoliageMeshObjects::ResetLists() {
-    flower.SwapBuffer();
-    const agl::ShaderStorageBlock& flowers = flower.GetCurrentBlock();
-    flowerCount = ReadWord(flowers, 1);
+    // (the flowers' list: no read of what was drawn)
+    flower.list.SwapBuffer();
+    const agl::ShaderStorageBlock& flowers = flower.list.GetCurrentBlock();
+    flower.count = ReadWord(flowers, 1);
     ClearDraw(flowers, 0);
     WriteWord(flowers, 1, 0);
     flowers.FlushCurrentCopy();
 
-    ResetPlacementList(meshPlacement1, &gatherTriangleCount, &unk1b4);
-    ResetPlacementList(meshPlacement4, &placement4Count, &unk1ec);
+    meshPlacement1.Reset();
+    meshPlacement4.Reset();
     ResetLeafList(leaf, &leafCount, &unk064, leafMax);
     ResetLeafTemp(meshTempUndergrowth4);
     ResetLeafTemp(meshTempUndergrowth8);

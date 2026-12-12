@@ -34,14 +34,15 @@ and a count that the CPU sets. A list declares up to 12 members: mesh draw recor
 
 - **Reset** is inlined per list in `cull_gpu_lists_reset`, and called twice as `cull_gpu_list_reset_one`: flip, read the
   counts of the copy the GPU filled, zero records and counts, set a count, set a dispatch record to {0, 1, 1, 0}, flush.
-  Which members are reset differs per list (the table in `games/oot/patches/cull_lists.c`).
+  Which members are reset differs per list (libs' `gsys::FoliageMeshObjects::ResetLists`, `gsys_FoliageMeshLists.cpp`).
 - **Headers:** `report_reader_b`, six calls: flip a two-copy block, read its 0x40-byte header, zero it.
 - **Gather lists:** `actor_records_read_a` reads and zeroes eleven counts. Two are zeroed only when the list's first byte is
   1. The culling pass writes two of the three lists before its event signals. The render jobs that also append to them
   wait for those signals.
 - **`actor_records_read_b`** writes object b's own indirect records on the CPU.
 
-`cull_lists.c` always gives the indirect records Vulkan's layout ([task and mesh shaders](task-mesh.md)).
+libs' resets give the indirect records Vulkan's layout (`DEVIATION(cull-list-vulkan-records)`), and `cull_lists.c`
+object b's CPU-built records ([task and mesh shaders](task-mesh.md)).
 
 ## agl::utl::DynamicUniformBlockAllocator
 

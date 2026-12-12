@@ -156,9 +156,9 @@ public:
         if (IsLastCascade()) return;
         BindShape();
         BindUniform(BlockName::Param, m_Manager.flowerParam);
-        BindPlacement(m_Meshes.flower);
-        DrawMeshTasks(m_Holder, *m_Drawer.pSettings, m_Meshes.flower, 0);
-        AddTriangles(m_Meshes.flowerCount * 4);
+        BindPlacement(m_Meshes.flower.list);
+        DrawMeshTasks(m_Holder, *m_Drawer.pSettings, m_Meshes.flower.list, 0);
+        AddTriangles(m_Meshes.flower.count * 4);
     }
 
     void DrawImpostor(bool isOrnament, u32 kindBit) {
@@ -422,13 +422,13 @@ void FoliageTurfDrawer::DrawTurf(const FoliageShapeDraw& record, u32 viewIndex) 
     KindDraw draw(*this, record, viewIndex);
     const FoliageMeshObjects& meshes = draw.GetMeshes();
     const bool isShadow = record.pContext->passByte == PassByte::Shadow || record.pContext->passByte == PassByte::DepthShadow;
-    draw.DrawTurf(meshes.meshPlacement4, isShadow ? meshes.placement4Count : meshes.placement4Count * 4, false);
+    draw.DrawTurf(meshes.meshPlacement4.list, isShadow ? meshes.meshPlacement4.count : meshes.meshPlacement4.count * 4, false);
 }
 
 void FoliageTurfDrawer::DrawTurf1(const FoliageShapeDraw& record, u32 viewIndex) const {
     if ((s_pFoliageSystem->flags31 & FoliageSystemFlag31::GatherDraw) == 0) return;
     KindDraw draw(*this, record, viewIndex);
-    draw.DrawTurf(draw.GetMeshes().meshPlacement1, draw.GetMeshes().gatherTriangleCount, true);
+    draw.DrawTurf(draw.GetMeshes().meshPlacement1.list, draw.GetMeshes().meshPlacement1.count, true);
 }
 
 // ---- The binds and the draw that the drawers share

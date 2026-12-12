@@ -310,6 +310,9 @@ address	label	how	symbol	file
 80358820	-	citation	gsys::WaterVolumeItem::FindShapes	libs/include/gsys/gsys_Water.h
 8035a410	view_camera_set	citation	agl::env::CubeViewArray::SetViewCamera	libs/include/agl/agl_CubeMap.h
 8035d5a0	mtx34_inverse	citation	gsys::Invert	libs/src/gsys/gsys_VfxBlurPrimitive.cpp
+80361a00	cull_gpu_list_reset_one	replace	gsys::FoliageCountedList::Reset	libs/include/gsys/gsys_Foliage.h
+80361c80	cull_gpu_lists_reset	replace	gsys::FoliageMeshObjects::ResetLists	libs/include/gsys/gsys_Foliage.h
+80362ff0	report_reader_b	replace	gsys::FoliageMeshPlacement::ReadBack	libs/include/gsys/gsys_Foliage.h
 80364080	cull_gpu_dispatch	citation	gsys::GpuCull::Dispatch	libs/include/gsys/gsys_GpuCull.h
 80364ac0	ubo_view_copy_flip	replace	gsys::LocalShadowManager::BeginFrame	libs/include/gsys/gsys_LocalShadow.h
 80364ee0	ubo_model_scene_view_write	citation	agl::env::CubeViewArray::WriteSceneView	libs/include/agl/agl_CubeMap.h

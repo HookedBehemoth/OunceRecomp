@@ -30,7 +30,7 @@ with the rows below.
 | File, rows | What it does | Function to port | Note |
 |---|---|---|---|
 | `job_sync.c`, all | Moves waits and dispatches out of a job into the list that calls it | the water wait in 0x831fa4a0, `job_occlusion_grid_dispatch` 0x8067c310 (147, reached from the item callback 0x8067c110) | The callbacks are game code. libs' own jobs keep their work in libs (`agl_JobWork.h`); a job the game records and libs calls, or the other way round, loses its kept work |
-| `cull_lists.c`, both | Puts the GPU cull records in Vulkan's layout | `cull_gpu_lists_reset` 0x80361c80 (1,241), `actor_records_read_b` 0x82c1d4c8 | Runs: game code before the hand-over ([remaining](remaining.md)) |
+| `cull_lists.c` | Puts object b's CPU-built cull records in Vulkan's layout (the GPU lists' resets are libs') | `actor_records_read_b` 0x82c1d4c8 | Runs: game code before the hand-over ([remaining](remaining.md)) |
 | `ndsr.c`, 5 of 8 | Picks the upscaler; allows a 3D size above the output | 0x80271448, 0x83518ad8, 0x8027176c, 0x80674f60, 0x831f3fec | Settings package (resolution) |
 | `oot_probes.c`: 3D scale, refresh row, output size, target pool | 3D and output resolution; room for larger targets | 0x80825bcc, 0x80826420, 0x831f3efc, 0x831f3f08, 0x80670308, 0x81222ee4, 0x810a7b8c, 0x80ea2ffc.., 0x836cea54.. | Settings package. They were made to stop re-made targets: test the churn (turn the camera, walk in Hyrule Field) before removing |
 | `oot_probes.c`: widescreen sizes and camera shape | Window shape for the picture and the 3D; the main camera's shape | 0x806705f8, 0x80ea2f94, 0x80ea2fa4, 0x8114c604, 0x81222ee4 (second row), 0x832139f8, 0x83213a04, 0x804e5334 | Settings package (camera) |

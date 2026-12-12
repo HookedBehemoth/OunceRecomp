@@ -42,8 +42,6 @@ IMAGE_DATA(0x84c061c8, const uint64_t[], g_84c061c8);
 IMAGE_DATA(0x84c07b30, const uint64_t[], g_84c07b30);
 
 /* ---- functions compared as code pointers */
-IMAGE_FN(0x80365940, f_ssb_alignment_get);          /* agl::ShaderStorageBlock's vtable +0x28 */
-IMAGE_FN(0x834bc140, f_ssb_invalidate_none);        /* the blocks' vtable +0x40, empty */
 IMAGE_FN(0x801e9390, f_shape_item_submesh_count);   /* diag_trace.c: a vtable +0x30 (GOT slot 0x84cb5d60) */
 IMAGE_FN(0x83607670, f_shape_item_part_box_get);    /* diag_trace.c: vtable 0x84c29760's +0x38 */
 
