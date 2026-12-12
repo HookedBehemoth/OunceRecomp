@@ -73,6 +73,14 @@ class of the wind list's elements, and what [A+0x460] and [A+0x1b0] are.
 **Texture matrices.** The sine table is 256 entries of the game's data, and not exact: 228 can be computed, the others
 must be copied.
 
+**The shapes' vertex lists.** A shape resource's program slot +0x18 is an `agl::lyr::LayerList`: the slot's vertex
+input recorded ahead (`shape_vertex_list_record`), by `ShapeResource::BuildVertexLists` into the resource's memory at
++0x648 (a `GPUMemAddress`, its size +0x668), only for a slot that owns its list (slot +0x2e is its own index). An item
+takes `ItemBindingFlag::VertexListEnded` from the list's `Flag_Ended` and binds the list's command handle (+0x50)
+when it has commands. `shape_list_build_draw` lays the LODs' draw lists out first and gives the vertex lists the rest
+of its memory; `shape_list_build_scratch` measures both in the render manager's immediate list (its +0x118, memory
++0x508).
+
 **Skeletal auto-play.** A unit's own animation (`StepModelAnim`) starts at a random frame when its file flag says so. No
 game code touches it after that.
 
@@ -87,7 +95,7 @@ game code touches it after that.
 | `f_815001c0` | bones to world matrices, with the calculator bone |
 | `model_component_models_build` 0x82e78ec0 | an actor's models |
 | `model_prev_transform_write` 0x80021ca0, `actor_model_calc` 0x800cdbe0 | the previous world matrices; the actor's calc, game logic and GPU writes mixed (the shape, skeleton, material and instance blocks: 0.55 to 0.97 MB bound; libs' `gsys_Model*`, `g3d_*`, `game_PreActor*` are not connected) |
-| `shape_list_build_material` 0x80445020, `shape_list_build_instance` 0x806002e0, three scratch makers | the shape lists recorded once and called often. libs has their calls, not the makers; if libs' recorder draws the shapes directly, the makers can go, at a cost in recording time. They are reached from `shape_list_draw_driver`, `shape_material_list_driver`, `cull_cpu_shapes` and `f_835b8550` |
+| `shape_list_build_material` 0x80445020, `shape_list_build_instance` 0x806002e0, `shape_list_build_scratch` 0x80293190, `shape_list_build_draw` 0x80293890, `shape_list_vertex_scratch_driver` 0x8044e020 | the shape lists recorded once and called often. libs has their calls and the vertex lists' maker, not the others; if libs' recorder draws the shapes directly, the makers can go, at a cost in recording time. They are reached from `shape_list_draw_driver`, `shape_material_list_driver`, `cull_cpu_shapes` and `f_835b8550` |
 
 ## Open questions
 
