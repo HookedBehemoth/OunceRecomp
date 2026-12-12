@@ -38,12 +38,12 @@ hook	hrhost	1
 hook	tera	1
 hr_host_entry	hr_host	17
 hr_host_import	hr_host	21
-hr_p_use	agl	58
+hr_p_use	agl	60
 hr_p_use	gsys	151
 hr_p_use	hrhost	1
 hr_p_use	tera	5
 hrhost_cast	hrhost	20
-image_alias	image_symbols	190
+image_alias	image_symbols	191
 image_data	image_symbols	108
 image_fn	image_symbols	27
 is_engine_object	agl	2
@@ -51,8 +51,8 @@ is_engine_object	engine	1
 is_engine_object	gsys	4
 patch_at	patches	201
 patch_at_site	patches	34
-patch_func	patches	29
-replace	agl	178
+patch_func	patches	28
+replace	agl	181
 replace	engine	105
 replace	game	5
 replace	gfx	26
@@ -74,7 +74,7 @@ virtual_is	agl	11
 virtual_is	engine	9
 virtual_is	gsys	18
 virtual_unchecked	gsys	10
-weak	agl	13
+weak	agl	14
 weak	engine	144
 weak	game	10
 weak	gsys	69

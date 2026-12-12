@@ -15,10 +15,31 @@
 // cpuAddress. Names: agl's (GPUMemBlockBase) where the engine's strings give them; MemoryPool / MemoryPoolHeap are
 // named by what they hold.
 
+namespace agl {
+class GPUMemBlockBase;
+}  // namespace agl
+
 namespace agl::detail {
 
 class MemoryPoolHeap;
 struct GPUMemLayoutAssert;
+
+/// What a pool is asked for (ubo_heap_block_alloc's, on its stack, for gpu_pool_create and f_834be840): the NVN flags,
+/// the unit a heap pool's blocks are counted in, whether the block may share a heap pool
+struct MemoryPoolRequest {
+    u64 nvnFlags = 0;      // +0x00: the low 32 bits (f_834be840 stores the 8 bytes, the high 4 then overwritten)
+    u64 unit = 0;          // +0x08
+    bool shares = false;   // +0x10
+};
+
+/// A block's memory attributes (agl_memory_pool_create's and ubo_heap_block_alloc's last word) that pick the pool's flags
+/// beyond the settings' masks (MemoryPoolFlagsOf)
+constexpr u32 MemoryAttribute_Compressible = 1u << 2;
+constexpr u32 MemoryAttribute_CpuCached = 1u << 3;
+constexpr u32 MemoryAttribute_Physical = 1u << 8;
+/// The NVN flags of a pool for a block's attributes, as agl_memory_pool_create and ubo_heap_block_alloc compute them
+/// (agl_GPUMemBlock.cpp)
+u32 MemoryPoolFlagsOf(u32 attributes);
 
 /// An NVN memory pool and its CPU mapping.
 class MemoryPool {
@@ -39,6 +60,21 @@ public:
     u32 GetSerial() const { return m_Serial; }
     MemoryPoolHeap* GetHeap() const { return m_pHeap; }
 
+    /// Makes the NVN pool over the storage (f_834be840): the builder's defaults, the device, the request's NVN flags (their
+    /// low 28 bits) and the storage; the pool initialized and mapped, the flags with Flag_Initialized, the next serial
+    GUEST_REPLACE(agl_memory_pool_init) void Initialize(void* pStorage, u64 size, const MemoryPoolRequest& request);
+    /// The same with the builder's flags and the flags kept given apart (agl_GPUMemBlock.cpp)
+    void Make(void* pStorage, u64 size, u32 builderFlags, u32 flags);
+    /// The fields after the NVN pool cleared, as agl_memory_pool_create clears them before it makes the pool
+    void Reset() {
+        m_pCpuAddress = nullptr;
+        m_Flags = 0;
+        m_Serial = 0;
+        m_pHeap = nullptr;
+    }
+    /// Its NVN pool finalized, the serial and Flag_Initialized cleared (the pool's end, inlined in the game)
+    void Finalize();
+
     /// The state f_834be840 leaves for a pool that is already mapped (a mirror of a pool made elsewhere): the CPU
     /// mapping, the NVN flags with Flag_Initialized, no heap. (The NVN pool object itself is not made.)
     void InitializeMapped(void* pCpuAddress, u32 nvnFlags) {
@@ -58,6 +94,15 @@ private:
 
     friend struct GPUMemLayoutAssert;
 };
+static_assert(sizeof(MemoryPool) == 0x118);
+
+/// The gsys GPU heap's pools' owner (s_pMemoryPoolHeapMgr, f_80056b30's object): the pools by heap, and a count of the pools
+/// made, each pool's serial
+struct MemoryPoolHeapMgr {
+    u8 unk0[0x48];
+    u32 poolSerial;   // +0x48
+};
+__attribute__((weak)) extern MemoryPoolHeapMgr* const s_pMemoryPoolHeapMgr;
 
 /// nvnMemoryPoolFlushMappedRange on the pool's mapping (the host's memory is coherent: a no-op unless a test supplies one)
 void FlushMappedRange(MemoryPool* pPool, s64 offset, s64 size);
@@ -92,6 +137,8 @@ public:
     u64 GetUnk168() const { return m_Unk168; }
     u64 GetUnk170() const { return m_Unk170; }
     const sead::SafeString& GetName() const { return m_Name; }
+    /// The block linked at the head of the heap's list (f_834bbc80)
+    void LinkBlock(GPUMemBlockBase& block);
 
 private:
     u32 m_Kind = 0;                   // +0x08: 6, or 7 for a pool made without a block size
@@ -138,14 +185,19 @@ public:
     u16 GetKind() const { return m_Kind; }
     void SetKind(u16 kind) { m_Kind = kind; }
 
-    /// The fields f_834bbc80 sets on a block: its memory, its pool (flag bit 3) and its size. (The heap's block list
-    /// link is not made: a block set up here belongs to no heap.)
-    void SetUp(void* pMemory, detail::MemoryPool* pMemoryPool, u64 size) {
-        m_pMemory = pMemory;
-        m_pMemoryPool = pMemoryPool;
-        m_Size = size;
-        if (pMemoryPool != nullptr) m_Flags |= 8u;
-    }
+    /// The block's memory, its size and its pool (f_834bbc80): with a pool, Flag_HasPool, the pool's range flushed and the
+    /// block linked at the head of the pool's heap's list
+    GUEST_REPLACE(gpu_mem_block_set_up) void SetUp(void* pMemory, u64 size, detail::MemoryPool* pMemoryPool);
+    /// The pool the block owns (Flag_OwnsPool) finalized and given back (f_80f6cbb0)
+    GUEST_REPLACE(gpu_mem_block_own_pool_free) void FreeOwnPool();
+    /// A pool of the block's own in place (agl_memory_pool_create): the pool it owned given back, the block cleared, and
+    /// with a size its memory and a pool over it at the place (the next multiple of 8), its flags from the attributes
+    GUEST_REPLACE(agl_memory_pool_create) void CreateOwnPool(u64 size, void* pMemory, void* pPoolPlace, u32 attributes);
+
+    static constexpr u8 Flag_PoolInPlace = 1u << 0;   // its pool lies in the caller's memory (agl_memory_pool_create)
+    static constexpr u8 Flag_OwnsPool = 1u << 1;      // its pool is its own, given back with it
+    static constexpr u8 Flag_4 = 1u << 2;             // (cleared with the block's pool; its meaning not found)
+    static constexpr u8 Flag_HasPool = 1u << 3;
 
 private:
     void* m_pMemory = nullptr;                    // +0x08

@@ -45,10 +45,8 @@ PATCH_AT(0x80f6a894, word(0x97e0a167), before, none, pools_agl_alloc_heap) { nvn
 PATCH_AT(0x80f6a894, word(0x97e0a167), after, none, pools_agl_alloc_heap_end) { nvn_pool_role_end(); }
 PATCH_AT(0x80f6aa08, word(0x97e0a10a), before, none, pools_agl_alloc_b) { nvn_pool_role_begin(NVN_POOL_ROLE_DYNAMIC, "f_80f6a950 allocator pool"); }
 PATCH_AT(0x80f6aa08, word(0x97e0a10a), after, none, pools_agl_alloc_b_end) { nvn_pool_role_end(); }
-/* agl_memory_pool_create (0x80f6cb14), agl's pool wrapper: its callers but f_83bada70 declare their own */
-PATCH_FUNC(0x80f6c9d0, word(0xd503237f), body(0x698a26829c189947), aapcs, x0, pools_agl, orig) {
-    ROLE("agl_memory_pool_create", NVN_POOL_ROLE_SHARED);
-}
+/* agl_memory_pool_create, agl's pool wrapper, is libs' (agl::GPUMemBlockBase::CreateOwnPool): its default, Shared, is
+   declared there; its callers but f_83bada70 declare their own */
 
 /* ---- render targets and texture storage: no GPU buffer ---- */
 /* agl::utl::DynamicTextureAllocator's pool record: one physical pool (0x18c, the heap's) and one virtual pool of its size */

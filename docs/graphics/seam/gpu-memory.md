@@ -224,8 +224,8 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 | Function | What memory | Access | How often | Owner now | Needed to connect it | Size |
 |---|---|---|---|---|---|---|
 | `gpu_pool_create` 0x809de920 | all pools of the GPU heap (4,574 of them) | create, map | on load | game, with a patch | pools.c gives the role; port | 733 |
-| `ubo_heap_block_alloc` 0x8005e7c0 | block out of the GPU heap (with 80522050, 834be840, 834bbc80) | create | on load | game, with a patch | agl_GPUMemBlock.h describes the block; the allocator is not ported | 131 |
-| `agl_memory_pool_create` 0x80f6c9d0 | agl's pools: texture heap, terrain, 'ForResourceG' | create, map | on load | game, with a patch | pools.c gives the role | 119 |
+| `ubo_heap_block_alloc` 0x8005e7c0 | block out of the GPU heap (with 80522050; its allocator path's pool, agl_memory_pool_init 834be840, and block set-up, gpu_mem_block_set_up 834bbc80, are libs') | create | on load | game, with a patch | agl_GPUMemBlock.h describes the block; the allocator is not ported | 131 |
+| `agl_memory_pool_create` 0x80f6c9d0 | agl's pools: texture heap, terrain, 'ForResourceG' | create, map | on load | libs (agl::GPUMemBlockBase::CreateOwnPool) | its role, Shared unless a caller's, is libs' | 119 |
 | `sead_device_queue_pools` 0x80f69040 | queue's, display's and event's pools; buffers mapped | create, map | once | game, with a patch | pools.c gives the role | 577 |
 | `dta_virtual_pool_create` 0x811c9ba0 | transient textures' virtual pool | create | once | game, with a patch | pools.c gives the role; called by dta_pool_record_create, which libs calls as the game's | 151 |
 | `dta_pool_record_create` 0x80c49380 | transient textures' memory record | create | rare | game, with a patch | libs calls it as the game's; port | 166 |

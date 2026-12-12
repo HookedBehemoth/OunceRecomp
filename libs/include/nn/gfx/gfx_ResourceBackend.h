@@ -23,6 +23,11 @@ public:
     /// A pool's builder as the engine's texel copies fill it: the NVN device, the defaults, the storage, the flags
     virtual void MemoryPoolBuilderFill(void* pBuilder, void* pNvnDevice, void* pMemory, u64 size, u32 flags) = 0;
     virtual bool MemoryPoolInitialize(void* pPool, const void* pBuilder) = 0;
+    /// A pool's builder as agl fills it (agl_memory_pool_init, agl_memory_pool_create): the defaults, the NVN device, the
+    /// flags, the storage
+    virtual void MemoryPoolBuilderSet(void* pBuilder, void* pNvnDevice, u32 flags, void* pMemory, u64 size) = 0;
+    /// The pool's CPU address (the start of its storage as the CPU maps it)
+    virtual void* MemoryPoolMap(void* pPool) = 0;
 
     // Buffer
     virtual void BufferInit(void* pBuffer, const void* pDevice, void* pPool, s64 offset, u64 size) = 0;

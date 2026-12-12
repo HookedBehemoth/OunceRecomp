@@ -183,6 +183,8 @@ public:
     void TextureFlushTexels(const void*, const void*, const nn::gfx::CopyRegion*) override {}
     void TextureInvalidateTexels(const void*, const void*, const nn::gfx::CopyRegion*) override {}
     void MemoryPoolBuilderFill(void*, void*, void*, u64, u32) override {}
+    void MemoryPoolBuilderSet(void*, void*, u32, void*, u64) override {}
+    void* MemoryPoolMap(void*) override { return nullptr; }
     bool MemoryPoolInitialize(void*, const void*) override { return true; }
     void BufferBuilderFill(void*, void*, void*, s64, u64) override {}
     bool BufferInitialize(void*, const void*) override { return true; }

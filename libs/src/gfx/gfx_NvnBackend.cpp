@@ -434,6 +434,13 @@ public:
     bool MemoryPoolInitialize(void* pPool, const void* pBuilder) override {
         return nvn::MemoryPoolInitialize(pPool, pBuilder) != 0;
     }
+    void MemoryPoolBuilderSet(void* pBuilder, void* pNvnDevice, u32 flags, void* pMemory, u64 size) override {
+        nvn::MemoryPoolBuilderSetDefaults(pBuilder);
+        nvn::MemoryPoolBuilderSetDevice(pBuilder, pNvnDevice);
+        nvn::MemoryPoolBuilderSetFlags(pBuilder, flags);
+        nvn::MemoryPoolBuilderSetStorage(pBuilder, pMemory, size);
+    }
+    void* MemoryPoolMap(void* pPool) override { return nvn::MemoryPoolMap(pPool); }
     void MemoryPoolFinalize(void* pPool) override { nvn::MemoryPoolFinalize(pPool); }
     u32 MemoryPoolGetFlags(void* pPool) override { return nvn::MemoryPoolGetFlags(pPool); }
     void MemoryPoolFlushMappedRange(void* pPool, s64 offset, u64 size) override {
