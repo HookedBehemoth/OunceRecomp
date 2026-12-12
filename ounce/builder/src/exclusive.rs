@@ -12,7 +12,9 @@
 //!
 //! A run's memory: before it starts, a run waits until the memory free, less what the runs beside it may still grow
 //! to, holds its need (`wait_memory`; its test's golden peak RSS and a margin, commands.rs). Each slot's holder file
-//! names its need, so the others count it.
+//! names its need, so the others count it; while it waits, also `waiting`: a run waiting in a lower slot holds its need
+//! against one in a higher slot, not the other way round, so two runs that wait do not each keep the memory from the
+//! other for ever.
 //!
 //! It cannot deadlock on itself:
 //! - a child ounce inherits `OUNCE_EXCLUSIVE=<holder pid>` and goes on without waiting while that holder is its
@@ -278,15 +280,20 @@ fn tree_rss_mb(pid: u32) -> u64 {
     sum
 }
 
-/// What the runs in the other slots may still grow by (MB): each holder's need less what it holds now.
+/// What the runs in the other slots may still grow by (MB): each holder's need less what it holds now; a run that still
+/// waits in a higher slot than this one's holds none (wait_memory)
 fn others_pending_mb() -> u64 {
     let mine = std::process::id();
+    let my_slot = SLOT.get().copied();
     (0..slots())
         .filter_map(|k| {
             let f = File::open(slot_path(k)).ok()?;
             let (pid, lines) = read_holder(&slot_holder_path(k))?;
             // (a holder file left by a run that ended, or this one's, does not count)
             if pid == mine || (cfg!(target_os = "linux") && !lock_holders(&f).contains(&pid)) {
+                return None;
+            }
+            if lines.iter().any(|l| l == "waiting") && my_slot.is_some_and(|m| k > m) {
                 return None;
             }
             let need: u64 = lines.iter().find_map(|l| l.strip_prefix("need ")?.trim().parse().ok())?;
@@ -302,17 +309,28 @@ pub fn wait_memory(need_mb: u64) {
         let p = slot_holder_path(k);
         if let Some((pid, lines)) = read_holder(&p) {
             let cmd = lines.first().cloned().unwrap_or_default();
-            let _ = std::fs::write(&p, format!("{pid}\n{cmd}\nneed {need_mb}\n"));
+            let _ = std::fs::write(&p, format!("{pid}\n{cmd}\nneed {need_mb}\n{}", if need_mb > 0 { "waiting\n" } else { "" }));
         }
     }
     if need_mb == 0 {
         return;
     }
+    // (the need held, no longer waiting)
+    let started = || {
+        if let Some(&k) = SLOT.get() {
+            let p = slot_holder_path(k);
+            if let Some((pid, lines)) = read_holder(&p) {
+                let cmd = lines.first().cloned().unwrap_or_default();
+                let _ = std::fs::write(&p, format!("{pid}\n{cmd}\nneed {need_mb}\n"));
+            }
+        }
+    };
     let (t0, mut said) = (Instant::now(), None::<Instant>);
     loop {
         let (avail, _) = ounce_core::sys::meminfo();
         let pending = others_pending_mb();
         if avail.saturating_sub(pending) >= need_mb {
+            started();
             break;
         }
         if said.is_none_or(|t| t.elapsed() >= Duration::from_secs(30)) {
