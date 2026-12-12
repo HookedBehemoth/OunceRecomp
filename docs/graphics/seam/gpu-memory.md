@@ -50,7 +50,7 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 | `gpu_result_block_b_read` 0x807068e0 | small result blocks (0x40 bytes), one item | read | every frame (guess) | libs | `DepthPicks::ReadItem` | 175 |
 | `dynres_gpu_timing_read` 0x8034f440 | misnamed: not GPU times. Pixel counts per registered object, from the `active_camera_alpha_renderer` shaders, made into a number from 0 to 1 (the colour item's +0x9c; its reader is not traced) | read, write | every frame (counts only with registered objects) | libs | done: `CameraAlphaRenderer::ReadResults` | 285 |
 | `gpu_times_update` 0x8007a8f0 | GPU time stamps of the frame | read | every frame | libs | done: `GpuTimes::Update`; the game's dynamic resolution (`f_807f6960`) and libs' read its times | 271 |
-| `f_807ce630` | a view table from the GPU, flips and writes a block | read, write | from view_bias_table_update, often not traced | libs, not connected | `ViewWorkEnd::BeginView`; hook it | 480 |
+| `f_807ce630` | a view table from the GPU, flips and writes a block | read, write | from view_bias_table_update, often not traced | game | none (debug only: a view's debug settings, its colours and a callback per record) | 480 |
 | `f_83572370` | the debug object's result, flips its block | read, write | from 807ce630 | libs, not connected | `ViewWorkEndD8::Update`; hook it | 133 |
 | `f_806dc370` | the debug view's block: flip, then read | read | every frame, when the object is there | game | libs calls it as the game's; port (104 instructions) | 104 |
 | `f_8353f4c0` | a cube target's light sums | read | when a cube is finished (guess) | game | libs has the draw (`GatherSums`), not the read; port (small) | 166 |

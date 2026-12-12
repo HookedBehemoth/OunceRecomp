@@ -4,7 +4,7 @@
 code (libs) then owns all memory the GPU uses, every upload, and every read of GPU results.
 
 - **Counted by `ounce nvn oot`** from the image and libs' side of the boundary, joined with the coverage runs (how:
-  [below](#how-it-is-counted)). Refreshed at `a844a85da` (the first count, at `c7ce5de32`, was read by hand).
+  [below](#how-it-is-counted)). Refreshed at `e820cda1f` (the first count, at `c7ce5de32`, was read by hand).
 - **Every function left is in [nvn-ownership.tsv](nvn-ownership.tsv)**: address, name, NVN procs, size, callers, pointers,
   owner, section, the tests in which it called NVN, and why we think libs has it. `ounce nvn oot --write` rewrites it;
   the section and evidence columns are people's and are kept by address. This page lists sections only.
@@ -13,15 +13,15 @@ code (libs) then owns all memory the GPU uses, every upload, and every read of G
 
 ## What is left
 
-639 game functions (302,392 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
+633 game functions (301,679 instructions) still name an NVN proc and may run as the game's. 360 of them (158,203) are
 libs' by the first count's reading (`libs (first count)`: reached only through listeners and tables that libs answers
-itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **279 functions
-(144,189 instructions)**: 195 the game's, 14 more that libs calls as the game's, 8 that libs hooks or wraps (their body
-still runs), 21 with libs code that is not connected, 41 partly (some known callers are libs', others the game's or a
+itself, which the walk cannot follow) and called no NVN proc in any coverage run. That leaves **273 functions
+(143,476 instructions)**: 191 the game's, 14 more that libs calls as the game's, 8 that libs hooks or wraps (their body
+still runs), 19 with libs code that is not connected, 41 partly (some known callers are libs', others the game's or a
 pointer).
 
-**105 of them (93,540 instructions) called NVN in the thirteen tests' coverage runs** (`ounce coverage oot`). The other
-174 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
+**102 of them (93,008 instructions) called NVN in the thirteen tests' coverage runs** (`ounce coverage oot`). The other
+171 were not seen: dead, or reached in scenes the tests do not play (saves, other maps, menus the tests do not open).
 
 - The movie upscale network ("NDVE"): its one way in is `movie_player_renderer_init`'s branch for a player that holds an
   NDVE resource, which `hrhost/game_movie.h`'s wrap of `movie_module_play` keeps from being taken
@@ -52,11 +52,11 @@ called NVN in a coverage run.
 | A. Submit, waits, command memory | 1 / 63 | 0 / 0 | submit |
 | B. Present, window, display buffers | – | – | – |
 | C. Resolution and GPU timing | – | – | – |
-| D. View, environment and light blocks | 13 / 3,443 | 7 / 2,440 | views |
+| D. View, environment and light blocks | 3 / 822 | 0 / 0 | views |
 | E. Foliage and the GPU cull lists | 2 / 12,571 | 1 / 12,394 | foliage |
 | F. Terrain | 1 / 421 | 0 / 0 | terrain |
 | G. Effects (Vfx3) | – | – | – |
-| H. CPU cull and occlusion queries | 18 / 22,162 | 6 / 16,816 | cull |
+| H. CPU cull and occlusion queries | 17 / 22,120 | 5 / 16,774 | cull |
 | I. Models, skeletons, instances | 17 / 24,783 | 13 / 21,976 | models |
 | J. Shape lists recorded ahead | 16 / 12,837 | 13 / 12,155 | shape lists |
 | K. Vertex and index data | 6 / 701 | 6 / 701 | mesh data |
@@ -106,17 +106,21 @@ decision is libs' (`dynres_config_update`, `scene_resolution_update` are hooked)
 ### D. View, environment and light blocks
 - **Done:** the per-view and environment blocks (`frame_spine_blocks.c`), the depth grid and its write into the
   occlusion data (`depth_grid_camera_write`), light visibility and exposure read-backs, the blocks' making
-  (`ubo_view_env_blocks_create`, `view_frustum_cluster_init`: checked by hashing what each call leaves against a
-  build of the game's, the twin cannot sample a body that allocates), the G-buffer merge block
-  (`gbuffer_merge_block_write`) and the depth picks' read (`gpu_result_block_b_read`) (libs' functions,
-  `GUEST_REPLACE`).
-- **Left:** the depth picks' making (`gpu_result_block_b_create`, once; it allocates, so the
-  hash harness of docs/twin.md checks it), `f_8356dec0` (a
-  virtual writing eleven members of an item's block, behind a sead RTTI cast), `f_807ce630` (debug only, libs has
-  `ViewWorkEnd::BeginView`), `f_8067c560` (deferred texture binds of the occlusion grid's job) and three untraced
-  virtuals that flush a block's current copy (`f_803636c0`, `f_80366930`, `f_839f4b50`).
+  (`ubo_view_env_blocks_create`, `view_frustum_cluster_init`), the depth picks' making
+  (`gpu_result_block_b_create`; these three checked by hashing what each call leaves against a build of the game's,
+  the twin cannot sample a body that allocates), the G-buffer merge block (`gbuffer_merge_block_write`), the depth
+  picks' read (`gpu_result_block_b_read`), the shape items' view blocks (`shape_item_view_blocks_write`, a virtual
+  of four shape item tables behind a sead run-time cast) and the block holders' flushes (`block_holder_flush`,
+  `block_holder_item_flush`, `block_holder_job_run`: no test reaches them, twinned through a harness) (libs'
+  functions, `GUEST_REPLACE`).
+- **Left:** `f_807ce630` (debug only, 480 instructions: a view's debug settings, its colours and a callback per
+  record; libs has no port of it), `f_8067c560` (deferred texture binds of the occlusion grid's job, writing NVN
+  commands into the command memory itself) and `local_shadow_handle_write` (S's).
 - **Game logic:** the environment values come in from the world manager; that update stays with the game for now.
-  **Test:** block bytes against the game's, in frozen scenes; underground, rain, night.
+  **Test:** block bytes against the game's, in frozen scenes; underground, rain, night (a night variant of
+  kokiri_outdoor, its scenario's `time 22`, is not a test yet: its overlay path through its own golden folder,
+  `{golden}/../kokiri_outdoor/overlay`, does not resolve before that folder exists, so its first run booted to the
+  title, 16 draws a frame).
 
 ### E. Foliage and the GPU cull lists
 - **Done:** the frame (`cull_frame_begin` → `FoliageCullContext::BeginFrame`, a `GUEST_REPLACE`):
