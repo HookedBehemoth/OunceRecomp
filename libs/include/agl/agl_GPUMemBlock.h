@@ -330,9 +330,6 @@ void* AllocHeapMemory(void* pHeap, u64 size, s32 alignment);
 GUEST_CALL(ubo_object_block_alloc_b) void AllocGPUMemBlockOfKind(GPUMemBlockBase& block, const GPUMemBlockDesc& desc,
                                                                  s32 copies);
 
-/// A new block of the heap (null: the calling thread's) with memory of its own (agl_UniformBlockAlloc.cpp)
-GPUMemBlockBase* CreateGPUMemBlock(const GPUMemBlockDesc& desc, s32 copies);
-
 /// A place in GPU memory: the pool with the offset in it, and the block it was taken as. Copied member by member, as
 /// the game copies it (dta_alloc_b, texture_sampler_show_default): the four bytes after poolSerial are left as they were
 struct GPUMemAddress {
@@ -362,8 +359,25 @@ struct GPUMemAddress {
 static_assert(sizeof(GPUMemAddress) == 0x20);
 static_assert(NN_OFFSETOF(GPUMemAddress, pPool) == 0x10);
 
-/// A new block's place: CreateGPUMemBlock with one copy (agl_UniformBlockAlloc.cpp)
-GPUMemAddress NewGPUMemBlock(const GPUMemBlockDesc& desc);
+/// gpu_mem_block_new's result as it writes it (the memory x8 names): a GPUMemAddress's members, the word after the
+/// serial left as it was
+struct NewGPUMemBlockResult {
+    u64 offset;
+    u32 poolSerial;
+    u32 unk0c;
+    detail::MemoryPool* pPool;
+    const GPUMemBlockBase* pBlock;
+};
+static_assert(sizeof(NewGPUMemBlockResult) == sizeof(GPUMemAddress));
+/// A new block (gpu_mem_block_new): a block object (0x40 bytes, agl's block class, on the request's heap or the
+/// thread's, or heap_aligned_alloc before sead's heap manager is made) given memory for one copy (Allocate) and the
+/// request's kind; its pool, offset and serial, and the block
+GUEST_CALL(gpu_mem_block_new) NewGPUMemBlockResult NewGPUMemBlockOfGame(const GPUMemBlockDesc& desc);
+/// The new block's place (gpu_mem_block_new's, copied member by member as a GPUMemAddress is)
+inline GPUMemAddress NewGPUMemBlock(const GPUMemBlockDesc& desc) {
+    const NewGPUMemBlockResult result = NewGPUMemBlockOfGame(desc);
+    return GPUMemAddress(result.offset, result.poolSerial, result.pPool, result.pBlock);
+}
 
 inline u64 GPUMemBlockBase::GetMemoryPoolOffset() const {
     const detail::MemoryPoolHeap* pHeap = m_pMemoryPool != nullptr ? m_pMemoryPool->GetHeap() : nullptr;

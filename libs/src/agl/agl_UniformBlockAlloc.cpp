@@ -1,5 +1,3 @@
-#include <new>
-
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_GameLayer.h"
@@ -34,26 +32,6 @@ void GPUMemBlockBase::Construct(const void* pVirtuals, void* pHeap) {
     m_Size = 0;
     m_Kind = 0;
     m_Flags = 0;
-}
-
-GPUMemBlockBase* CreateGPUMemBlock(const GPUMemBlockDesc& desc, s32 copies) {
-    void* pMemory = detail::AllocHeapMemory(desc.pHeap, sizeof(GPUMemBlockBase), alignof(GPUMemBlockBase));
-    auto* pBlock = new (pMemory) GPUMemBlockBase(desc.pHeap != nullptr ? desc.pHeap : sead::GetCurrentHeap());
-    pBlock->Allocate(desc, copies);
-    pBlock->SetKind(static_cast<u16>(desc.kind));
-    return pBlock;
-}
-
-GPUMemAddress NewGPUMemBlock(const GPUMemBlockDesc& desc) {
-    const GPUMemBlockBase* pBlock = CreateGPUMemBlock(desc, 1);
-    GPUMemAddress address;
-    address.pPool = pBlock->GetMemoryPool();
-    if (address.pPool != nullptr) {
-        address.offset = pBlock->GetMemoryPoolOffset();
-        address.poolSerial = address.pPool->GetSerial();
-    }
-    address.pBlock = pBlock;
-    return address;
 }
 
 void UniformBlock::SetBuffer(const GPUMemAddress& desc, s32 copies, s32 elements) {
