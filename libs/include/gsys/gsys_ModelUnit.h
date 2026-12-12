@@ -1212,9 +1212,12 @@ struct ModelInitRecord {
 
 /// The allocation context (+8 the allocator, null the thread's default heap)
 struct SetupAllocContext {
-    void* pAllocator = nullptr;   // +0x08
+    u8 reserved00[8] = {};        // +0x00
+    void* pAllocator = nullptr;   // +0x08: a sead::Heap
     void* pGpuHeap = nullptr;     // +0x10
 };
+static_assert(NN_OFFSETOF(SetupAllocContext, pAllocator) == 0x08);
+static_assert(NN_OFFSETOF(SetupAllocContext, pGpuHeap) == 0x10);
 
 /// The unit's flags (+0x2fc) the setup writes
 namespace SetupUnitFlag {

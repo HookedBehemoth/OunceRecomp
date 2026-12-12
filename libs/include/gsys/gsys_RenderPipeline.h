@@ -37,6 +37,8 @@ constexpr s32 RenderQueueCount = 6;
 
 struct OutlineDepth;
 struct Reflection;
+class ModelMaterialListener;   // gsys_ModelItems.h
+class ModelInstanceListener;
 
 /// A channel of a render target format (0x128 bytes): its byte and its place in a pass key's channel bytes
 struct RenderTargetChannel {
@@ -1788,9 +1790,14 @@ struct RenderPipelineManager {
     s32 pipelineCount = 0;                        // +0x30
     u8 reserved034[4] = {};
     RenderPipeline* const* ppPipelines = nullptr; // +0x38
-    u8 reserved040[0x58 - 0x40] = {};
+    ModelMaterialListener* pMaterialListener = nullptr;   // +0x40: who hears of a material's new flags, or null
+    u8 reserved048[8] = {};
+    ModelInstanceListener* pInstanceListener = nullptr;   // +0x50: who hears of new instance sets and units, or null
     DynamicResolution dynamicResolution;          // +0x058
-    u8 reserved088[0x1d0 - 0x88] = {};
+    u8 reserved088[0x98 - 0x88] = {};
+    u32 nextGroupId = 0;                          // +0x98: the material groups' id counter (ModelGroup::AddNode)
+    u32 instanceSerial = 0;                       // +0x9c: the next model instance's serial (shape block member 6)
+    u8 reserved0a0[0x1d0 - 0xa0] = {};
     u32 singleSteps = 0;                          // +0x1d0: SingleStep_* claimed
     u32 unk1d4 = 0;
     u32 resolutionDone = 0;                       // +0x1d8: the calc's steps, bit i: pipeline i's claimed or done
@@ -1830,12 +1837,21 @@ struct RenderPipelineManager {
 };
 static_assert(NN_OFFSETOF(RenderPipelineManager, pipelineCount) == 0x30);
 static_assert(NN_OFFSETOF(RenderPipelineManager, ppPipelines) == 0x38);
+static_assert(NN_OFFSETOF(RenderPipelineManager, pMaterialListener) == 0x40);
+static_assert(NN_OFFSETOF(RenderPipelineManager, pInstanceListener) == 0x50);
+static_assert(NN_OFFSETOF(RenderPipelineManager, dynamicResolution) == 0x58);
+static_assert(NN_OFFSETOF(RenderPipelineManager, nextGroupId) == 0x98);
+static_assert(NN_OFFSETOF(RenderPipelineManager, instanceSerial) == 0x9c);
 static_assert(NN_OFFSETOF(RenderPipelineManager, singleSteps) == 0x1d0);
 static_assert(NN_OFFSETOF(RenderPipelineManager, visibleHeadsDone) == 0x208);
 static_assert(NN_OFFSETOF(RenderPipelineManager, setupStarted) == 0x20c);
 static_assert(NN_OFFSETOF(RenderPipelineManager, setupDone) == 0x210);
 static_assert(NN_OFFSETOF(RenderPipelineManager, gatherDone) == 0x218);
 static_assert(sizeof(RenderPipelineManager) == 0x220);
+
+/// The engine's manager
+__attribute__((weak)) extern RenderPipelineManager* const s_pPipelineManager;
+inline RenderPipelineManager& GetPipelineManager() { return *s_pPipelineManager; }
 
 /// The queue of pass `index` in a view's queue set (by the view's Flag54dc_Queue5)
 u32 GetPassQueueIndex(s32 index, u16 viewFlags54dc);

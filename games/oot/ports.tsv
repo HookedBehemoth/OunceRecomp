@@ -665,6 +665,9 @@ address	label	how	symbol	file
 8080c610	resource_handle_wait_load	citation+replace	engine::res::Handle::WaitLoad	libs/include/engine/engine_Resource.h
 80825460	occl_query_result_read	citation+replace	agl::VisibilityQuery::ReadResult	libs/include/agl/agl_OcclusionQuery.h
 80825aa0	dynres_config_update	citation+replace	gsys::ResolutionControl::Update	libs/include/gsys/gsys_ResolutionControl.h
+80827830	instance_array_init	replace	gsys::InitModelInstances	libs/include/gsys/gsys_ModelItems.h
+80827cd0	model_instance_elements_init	replace	gsys::InitInstanceElements	libs/include/gsys/gsys_ModelItems.h
+80828170	model_world_matrix_set_full	replace	gsys::SetModelWorldMatrixFull	libs/include/gsys/gsys_ModelInstance.h
 80836fd0	-	citation	gsys::LightRenderer::OnStart	libs/src/gsys/gsys_VfxLightRenderer.cpp
 80839f60	scene_shadow_setting_ss_enable	citation	gsys::SceneShadowSetting::GetSsEnable	libs/include/gsys/gsys_Env.h
 8083ad30	shadow_box_list_add	citation	gsys::RmShadowBoxList::AddBox	libs/include/gsys/gsys_Env.h

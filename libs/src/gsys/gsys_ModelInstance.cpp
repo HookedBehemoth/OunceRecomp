@@ -1,4 +1,5 @@
 #include "gsys/gsys_ModelInstance.h"
+#include "gsys/gsys_ViewCreate.h"
 #include "nn/util/util_Math.h"
 
 #include <cstring>
@@ -59,8 +60,8 @@ void ConstructModelInstance(ModelInstance* pInstance) {
 
 // ---- World matrix & ring copies ---------------------------------------------
 
-void SetModelWorldMatrixFull(f32 radius, ModelInstance& inst, const f32* pCenter, const f32* pModelMtx, u32 flags,
-                             const ShapeMemberTable& tab) {
+void SetModelWorldMatrixFull(f32 radius, ModelInstance& inst, const f32* pCenter, const f32* pModelMtx, u32 flags) {
+    const ShapeMemberTable tab = ReadShapeMembers();
     // the instance's rows, scaled
     f32 local[12];
     f32* pWorld = inst.pWorldMatrix ? inst.pWorldMatrix : local;

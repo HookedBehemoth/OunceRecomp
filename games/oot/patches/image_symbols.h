@@ -299,6 +299,7 @@ IMAGE_ALIAS(0x83dae026, engine::pDynamicUniformBlockName); /* "agl::detail::Dyna
 IMAGE_ALIAS(0x84c201c0, engine::pUniformBlockVirtuals); /* vt_uniform_block (GOT slot 0x84cb56f0 + 0x10): the blocks tera_scene_init makes */
 IMAGE_ALIAS(0x84b4a8f8, engine::pFrustumVirtuals);       /* sead::Frustum's (GOT slot 0x84ca49f8 + 0x10): the cameras ubo_view_env_blocks_create makes */
 IMAGE_ALIAS(0x84c29820, engine::pEnvWriteDummyVirtuals); /* sead::DummyDelegate1's, an environment block's empty write delegate (ubo_view_env_blocks_create) */
+IMAGE_ALIAS(0x84ea2780, gsys::s_pPipelineManager);      /* the render pipelines' manager (GOT slot 0x84ca9cc0) */
 IMAGE_ALIAS(0x84ea25f0, gsys::s_pSceneViewLayout);      /* the scene views' shared layout (GOT slot 0x84cb5a08) */
 IMAGE_ALIAS(0x84ea285c, gsys::s_SystemTextureIds);      /* the 44 system textures' ids, as the views' texture tables look them up */
 IMAGE_ALIAS(0x84c1aab0, engine::pStorageBlockVirtuals); /* vt_shader_storage_block (GOT slot 0x84cb4fc0 + 0x10): the foliage load's blocks, the depth picks' results blocks (gpu_result_block_b_create) */
@@ -350,7 +351,6 @@ IMAGE_ALIAS(0x84ea1ac8, engine::pEnvIndexHemisphereLight);
 IMAGE_ALIAS(0x84ea1ab8, engine::pEnvIndexFog);
 IMAGE_ALIAS(0x84ea2678, engine::pShadowEntryKind);
 IMAGE_DATA(0x84ea2848, uint8_t[], hr_pSharedLocations);
-IMAGE_DATA(0x84ea2780, void *, hr_pPipelineManager);
 IMAGE_ALIAS(0x84ea1cf0, engine::pCameraLayers);
 IMAGE_DATA(0x84eb0f80, void *, hr_pProbeAddresses);
 IMAGE_DATA(0x84ea2de0, void *, hr_pLayerRenderer);

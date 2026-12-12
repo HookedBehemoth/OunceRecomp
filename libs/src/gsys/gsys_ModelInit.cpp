@@ -1,4 +1,5 @@
 #include "gsys/gsys_ModelInit.h"
+#include "gsys/gsys_RenderPipeline.h"
 
 #include <cstring>
 
@@ -179,7 +180,7 @@ void InitModelUnit(ModelInitUnit& unit, const ModelInitRecord& record, ModelInit
     InitAnims(unit, record, env, pCtx);
     setup.SetWorldMatrix(Identity, UnitScale);
     if (unit.cull.NeedsShapeSpheres()) unit.cull.UpdateShapeSpheres();
-    if (ModelInstanceListener* pListener = GetSceneList().pInstanceListener) pListener->OnUnitMade(setup, pCtx);
+    if (ModelInstanceListener* pListener = GetPipelineManager().pInstanceListener) pListener->OnUnitMade(setup, pCtx);
     setup.MarkBlockCopies();
     setup.MarkMaterialCopies();
 

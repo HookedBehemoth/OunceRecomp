@@ -7,6 +7,7 @@
 
 #include "agl/agl_GPUMemBlock.h"
 #include "gsys/gsys_DrawList.h"
+#include "gsys/gsys_RenderPipeline.h"
 
 namespace gsys {
 
@@ -178,7 +179,7 @@ SetupShapeItem* CreateInstancedShapeItem(ModelInstanceSet& set, s32 k, SetupAllo
 // ---- The instance set -------------------------------------------------------
 
 void RegisterModelInstanceSet(SetupUnit& unit, ModelInstanceSet& set, SetupAllocContext* pCtx) {
-    if (ModelInstanceListener* pListener = GetSceneList().pInstanceListener) pListener->OnInstanceSetCreated(unit, set, pCtx);
+    if (ModelInstanceListener* pListener = GetPipelineManager().pInstanceListener) pListener->OnInstanceSetCreated(unit, set, pCtx);
 }
 
 ModelInstanceSet* CreateModelInstanceSet(SetupUnit& unit, const ModelInstancing& instancing, SetupAllocContext* pCtx) {

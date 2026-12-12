@@ -863,7 +863,7 @@ void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& b) {
     if (!(inst.flags & ModelInstanceFlag::kLodChanged)) return;
     const u32 copy = inst.GetCopy();
     const u32 element = inst.GetElement(copy);
-    std::memcpy(b.GetCpuAddress() + static_cast<u64>(b.GetAlignedSize()) * element + (*GetSceneViewLayout().ppInstanceLayout)->members[nn::g3d::ShapeMemberTable::Member_Unk8].offset,
+    std::memcpy(b.GetCpuAddress() + static_cast<u64>(b.GetAlignedSize()) * element + GetSceneViewLayout().shapeBlock.GetLayout()->pMembers[nn::g3d::ShapeMemberTable::Member_Unk8].offset,
                 &inst.lodNibbles, 4);
     FlushElement(b, element);
 

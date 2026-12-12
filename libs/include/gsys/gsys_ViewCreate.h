@@ -17,25 +17,13 @@ struct ViewBlocksSetup {
 static_assert(sizeof(ViewBlocksSetup) == 0x18);
 
 /// The scene views' shared layout: the camera blocks' members and what a texture table holds
-/// What the scene layout's +0xa0 points to the pointer of: the members of an instance's (and a shape's) uniform block,
-/// by nn::g3d::ShapeMemberTable's numbers. The LOD nibbles' (ModelInstance::lodNibbles, which FlushInstanceLod copies
-/// there) are member 8's, at +0x64
-struct InstanceUniformLayout {
-    struct Member {
-        u32 unk00 = 0;
-        u32 offset = 0;   // +0x04: in bytes
-        u32 unk08 = 0;
-    };
-    Member members[nn::g3d::ShapeMemberTable::MemberCount] = {};
-};
-static_assert(NN_OFFSETOF(InstanceUniformLayout, members[nn::g3d::ShapeMemberTable::Member_Unk8].offset) == 0x64);
-
 struct SceneViewLayout {
     u8 reserved000[8] = {};
     agl::UniformBlock viewBlock;             // +0x008: a layout without memory
-    u8 reserved090[0x10] = {};
-    const InstanceUniformLayout* const* ppInstanceLayout = nullptr;   // +0x0a0: (the game loads it twice)
-    u8 reserved0a8[0x168 - 0xa8] = {};
+    /// +0x090: the instances' and shapes' block (gsys_shape), a layout without memory: its members by
+    /// nn::g3d::ShapeMemberTable's numbers (the LOD nibbles, ModelInstance::lodNibbles, are member 8's)
+    agl::UniformBlock shapeBlock;
+    u8 reserved118[0x168 - 0x118] = {};
     u64 unk168 = 0;                          // +0x168: a command handle, which a binding cache's measure calls in place
                                              // of the vertex list (ShapeResource::CalcBindingCacheSize)
     u8 reserved170[0x380 - 0x170] = {};
@@ -45,7 +33,7 @@ struct SceneViewLayout {
     s32 unk3a0 = 0;                          // two words each
 };
 static_assert(NN_OFFSETOF(SceneViewLayout, viewBlock) == 0x08);
-static_assert(NN_OFFSETOF(SceneViewLayout, ppInstanceLayout) == 0xa0);
+static_assert(NN_OFFSETOF(SceneViewLayout, shapeBlock) == 0x90);
 static_assert(NN_OFFSETOF(SceneViewLayout, unk168) == 0x168);
 static_assert(NN_OFFSETOF(SceneViewLayout, textureIds) == 0x380);
 static_assert(NN_OFFSETOF(SceneViewLayout, unk3a0) == 0x3a0);

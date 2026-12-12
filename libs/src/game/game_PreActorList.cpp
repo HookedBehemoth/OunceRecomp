@@ -68,7 +68,7 @@ void PreActorRenderer::FillGroup(PreActorGroup& group, u32 listIndex, const PreA
         PlaceInstance(instance, slot, context.pParents);
         if (pModel->pInstanceSet != nullptr) {
             const u32 flags = (pModel->placementFlags & SplitOffsetPlacement) != 0 ? gsys::WorldMatrixSplitOffset : 0;
-            gsys::SetModelWorldMatrixFull(pModel->pSphere[3], instance, pModel->pSphere, pModel->pInstanceSet->rows, flags, members);
+            gsys::SetModelWorldMatrixFull(pModel->pSphere[3], instance, pModel->pSphere, pModel->pInstanceSet->rows, flags);
             UpdateInstanceFade(instance, &slot, members);
         }
         instance.SetBakeWords(gsys::BakeWords{}, s_pBakeSystem->files.instanceRow, members);

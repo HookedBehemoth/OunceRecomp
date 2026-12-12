@@ -250,7 +250,7 @@ void UpdateInstanceSet(ModelUnit& model, ModelInstanceSet& X, const nn::g3d::Sha
             }
             const u32 rebuild = (iflags & ModelInstanceFlag::kWorldPending) ? 1u : (mode & 1u);
             if (rebuild) {
-                SetModelWorldMatrixFull(model.pSphere[3], I, model.pSphere, model.pInstanceSet->rows, mode >> 3, table);
+                SetModelWorldMatrixFull(model.pSphere[3], I, model.pSphere, model.pInstanceSet->rows, mode >> 3);
             } else if (iflags & ModelInstanceFlag::kMembersStored) {
                 AdvanceInstanceCopy(I, table);
             }
@@ -983,9 +983,9 @@ void CullModel(ModelUnit& model, u32 flags, ModelView* pViews, u32 viewCount, co
 }
 
 nn::g3d::ShapeMemberTable ReadShapeMembers() {
-    const InstanceUniformLayout& layout = **GetSceneViewLayout().ppInstanceLayout;
+    const agl::UniformBlockMember* pMembers = GetSceneViewLayout().shapeBlock.GetLayout()->pMembers;
     nn::g3d::ShapeMemberTable table;
-    for (s32 k = 0; k < nn::g3d::ShapeMemberTable::MemberCount; ++k) table.offset[k] = layout.members[k].offset;
+    for (s32 k = 0; k < nn::g3d::ShapeMemberTable::MemberCount; ++k) table.offset[k] = pMembers[k].offset;
     return table;
 }
 

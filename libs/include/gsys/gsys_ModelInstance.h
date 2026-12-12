@@ -13,8 +13,11 @@ void ConstructModelInstance(ModelInstance* pInstance);
 /// SetModelWorldMatrixFull's flags: the instance's translation goes into the offset member, not into the matrix
 constexpr u32 WorldMatrixSplitOffset = 1u << 0;
 
-void SetModelWorldMatrixFull(f32 radius, ModelInstance& instance, const f32* pCenter, const f32* pModelMtx, u32 flags,
-                             const nn::g3d::ShapeMemberTable& table);
+/// The instance's world matrix (its rows scaled, then the model's 3x4 matrix) and its world sphere (the center through
+/// the scaled rows, the radius by the largest scale), into the ring's next copy: the matrix, the offset and the
+/// translation members (the identity and zeros for a ModelInstanceFlag::kIdentity instance)
+GUEST_REPLACE(model_world_matrix_set_full) void SetModelWorldMatrixFull(f32 radius, ModelInstance& instance,
+                                                                        const f32* pCenter, const f32* pModelMtx, u32 flags);
 /// The instance's next copy becomes the current one, its members from the newest copies (an identity instance's
 /// matrix members written)
 void AdvanceInstanceCopy(ModelInstance& instance, const nn::g3d::ShapeMemberTable& table);

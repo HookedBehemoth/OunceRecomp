@@ -93,7 +93,7 @@ void LayerJobs::Run() {
 }
 
 void RecordFrame(u32 parts) {
-    auto* pManager = static_cast<RenderPipelineManager*>(hr_pPipelineManager);
+    RenderPipelineManager* pManager = s_pPipelineManager;
     if ((parts & FramePart::SortRenderJobs) != 0 && pManager != nullptr) {
         for (s32 i = 0; i < pManager->pipelineCount; ++i) SortRenderJobs(*pManager->ppPipelines[i]);
     }

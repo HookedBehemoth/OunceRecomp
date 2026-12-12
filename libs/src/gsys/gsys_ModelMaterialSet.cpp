@@ -3,6 +3,7 @@
 #include <new>
 
 #include "gsys/gsys_ModelInit.h"
+#include "gsys/gsys_RenderPipeline.h"
 
 namespace gsys {
 
@@ -114,7 +115,7 @@ void SetupMaterialStateClass(PassUnit& unit, s32 material) {
         set.pMaterials[material].stateClass = resource.flags158;
         MarkChanged(set, material);
     }
-    if (ModelMaterialListener* pListener = GetSceneList().pMaterialListener) pListener->OnMaterialChanged(unit, material);
+    if (ModelMaterialListener* pListener = GetPipelineManager().pMaterialListener) pListener->OnMaterialChanged(unit, material);
 }
 
 void SetupMaterialFlags(ModelSetupUnit& unit, s32 material, SetupAllocContext* pCtx) {
@@ -136,7 +137,7 @@ void SetupMaterialFlags(ModelSetupUnit& unit, s32 material, SetupAllocContext* p
         if (unit.setup.GetShapeMaterialIndex(k) != material) continue;
         if (SetupShapeItem* pItem = unit.setup.GetShapeItem(k)) pItem->InitBindings(pCtx);
     }
-    if (ModelInstanceListener* pListener = GetSceneList().pInstanceListener) {
+    if (ModelInstanceListener* pListener = GetPipelineManager().pInstanceListener) {
         pListener->OnMaterialSetUp(unit.setup, material, pCtx->pAllocator);
     }
 }

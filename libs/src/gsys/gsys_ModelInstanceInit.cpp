@@ -1,8 +1,9 @@
 #include <cstring>
-#include <new>
 
 #include "gsys/gsys_ModelItems.h"
 #include "agl/agl_DrawHolder.h"
+#include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_ViewCreate.h"
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "sead/sead_Heap.h"
@@ -60,31 +61,73 @@ void WriteShapeBlockDefaults(u8* pElement, s32 skinCount, s32 index, u32 serial)
     }
 }
 
-namespace {
+const agl::UniformBlock& GetShapeBlock() { return GetSceneViewLayout().shapeBlock; }
 
-/// Every copy of the instance's element, in date
-void InitInstanceElements(ModelInstance& instance, s32 index, u32 serial) {
-    instance.outdated = 0;
-    for (u32 copy = 0; copy < instance.GetCopyCount(); ++copy) {
-        WriteShapeBlockDefaults(instance.MapElement(copy), 0, index, serial);
-        FlushElement(*instance.pUniformBlock, instance.GetElement(copy));
+void InitInstanceElements(const InstanceElementRef& ref, s32 skinCount, s32 index, u32 serial) {
+    *ref.pOutdated = 0;
+    const u32 copies = (*ref.pRing >> nn::g3d::RingState::CountShift) & 3u;
+    for (u32 copy = 0; copy < copies; ++copy) {
+        const agl::UniformBlock& block = *ref.pBlock;
+        const s32 element = static_cast<s32>(copy) + ref.firstElement;
+        WriteShapeBlockDefaults(block.GetCpuAddress() + static_cast<s64>(block.GetAlignedSize()) * element, skinCount, index,
+                                serial);
+        FlushElement(block, static_cast<u32>(element));
     }
 }
 
-void InitViewRecords(ModelInstance& instance, s32 viewCount, ModelInstanceHeap& heap) {
-    instance.pViewRecords = nullptr;
-    if (viewCount < 1) return;
-    void* pMemory = AllocFromModelInstanceHeap(heap, sizeof(InstanceViewRecord) * static_cast<u64>(viewCount), InstanceAlignment);
-    instance.pViewRecords = static_cast<InstanceViewRecord*>(pMemory);
-    if (pMemory == nullptr) return;
-    for (s32 v = 0; v < viewCount; ++v) {
-        InstanceViewRecord& record = *new (&instance.pViewRecords[v]) InstanceViewRecord;
-        record.pLodSource = &record.lod;
-        record.visibilityMask = 0xffffffff;
-        record.screenSize = 1.0f;
-        record.querySlotCount = 0xffffffff;
-        record.previousSlotCount = 0xffffffff;
+namespace {
+
+/// The instances' memory, taken in order from one allocation (the engine's allocator on the stack: no bound checked)
+struct InstanceArena {
+    u8* pBase = nullptr;
+    u64 used = 0;
+
+    void* Alloc(u64 size, u64 alignment) {
+        const u64 cursor = reinterpret_cast<u64>(pBase) + used;
+        const u64 aligned = (cursor + alignment - 1) / alignment * alignment;
+        used = used + size + (aligned - cursor);
+        return reinterpret_cast<void*>(aligned);
     }
+};
+
+/// A view record at its start: no LOD forced, seen in every view, no queries (its byte +0x17 left as it was)
+void InitViewRecord(InstanceViewRecord& record) {
+    record.querySlotCount = 0xffffffff;
+    record.previousSlotCount = 0xffffffff;
+    record.resultSum = 0;
+    record.viewDepth = 0.0f;
+    record.lod = 0;
+    record.occluderBits = 0;
+    record.flags = 0;
+    record.pQueryBlock = nullptr;
+    record.pPreviousBlock = nullptr;
+    record.resultRatio = 0.0f;
+    record.readbackFrame = 0;
+    record.pLodSource = &record.lod;
+    record.visibilityMask = 0xffffffff;
+    record.screenSize = 1.0f;
+}
+
+/// An instance's own query, a sphere query (its inlined constructor: the shape's center and radius are the instance's
+/// sphere; +0x14, +0x1c, +0x3c and the report buffer +0x50 left as they were)
+void ConstructInstanceQuery(InstanceConditionalBlock& query) {
+    *reinterpret_cast<const void**>(&query) = engine::pSphereQueryVtable + agl::kVirtualTableHeader;
+    query.reportBytes = 0;
+    query.slotsPerRow = 0;
+    query.rowCount = 0;
+    query.row = 0;
+    query.meshKind = 2;
+    query.state = 0;
+    query.nearViews = 0;
+    query.flagCount = 0;
+    query.pSlotFlags = nullptr;
+    query.slotTotal = 0;
+    query.issueFrame = 0;
+    query.reportOffset = 0;
+    query.poolSerial = 0;
+    query.pMemory = nullptr;
+    query.pReportMemory = nullptr;
+    std::memset(query.sphere, 0, sizeof(query.sphere));
 }
 
 }  // namespace
@@ -149,38 +192,42 @@ void QueryBlock::Allocate(void* pHeap, s32 rows, s32 slots) {
 }
 
 void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstanceParams& params, SetupAllocContext* pCtx) {
-    const bool ownQueries = params.ownQueries == 1;
-    const u64 sphereSize = ownQueries ? sizeof(InstanceConditionalBlock) : sizeof(f32) * 4;
-    // (any nonzero value asks for the queries' room)
-    const u64 sphereRoom = params.ownQueries != 0 ? sizeof(InstanceConditionalBlock) : sizeof(f32) * 4;
+    // (the queries' room for any nonzero ownQueries, the queries made for 1 only)
+    const s64 sphereRoom = params.ownQueries != 0 ? static_cast<s64>(count) * static_cast<s64>(sizeof(InstanceConditionalBlock))
+                                                  : static_cast<s64>(count) * static_cast<s64>(sizeof(f32) * 4);
     const s32 recordSize = params.viewCount * count * static_cast<s32>(sizeof(InstanceViewRecord));
-    ModelInstanceHeap heap;
-    InitModelInstanceHeap(heap, pCtx->pAllocator, static_cast<s64>(sphereRoom * count) + recordSize + sizeof(agl::UniformBlock),
-                          InstanceAlignment);
-    auto* pUniformBlock = new (AllocFromModelInstanceHeap(heap, sizeof(agl::UniformBlock), InstanceAlignment)) agl::UniformBlock;
+    const s64 size = sphereRoom + recordSize + static_cast<s64>(sizeof(agl::UniformBlock));
+    auto* pHeap = static_cast<sead::Heap*>(pCtx->pAllocator != nullptr ? pCtx->pAllocator : sead::GetCurrentHeap());
+    InstanceArena arena;
+    arena.pBase = static_cast<u8*>(pHeap->TryAlloc(static_cast<usize>(size), InstanceAlignment));
+
     // (the engine's block: its memory is the game's ubo_object_pool_alloc's, which calls the block's own virtual functions)
-    pUniformBlock->ConstructOfGame();
+    auto* pUniformBlock = static_cast<agl::UniformBlock*>(arena.Alloc(sizeof(agl::UniformBlock), InstanceAlignment));
+    if (pUniformBlock != nullptr) pUniformBlock->ConstructOfGame();
     if (count < 1) {
         FlushElement(*pUniformBlock, 0);
         return;
     }
-    u8* pSpheres = static_cast<u8*>(AllocFromModelInstanceHeap(heap, sphereSize * count, InstanceAlignment));
-    for (s32 i = 0; i < count; ++i) {
-        if (ownQueries) {
-            new (pSpheres + sphereSize * i) InstanceConditionalBlock;
-        } else {
-            std::memcpy(pSpheres + sphereSize * i, Zero, sizeof(Zero));
+
+    const bool ownQueries = params.ownQueries == 1;
+    InstanceConditionalBlock* pQueries = nullptr;
+    f32 (*pSpheres)[4] = nullptr;
+    if (ownQueries) {
+        pQueries = static_cast<InstanceConditionalBlock*>(arena.Alloc(sizeof(InstanceConditionalBlock) * static_cast<u64>(count),
+                                                                      InstanceAlignment));
+        if (pQueries != nullptr) {
+            for (s32 i = 0; i < count; ++i) ConstructInstanceQuery(pQueries[i]);
         }
+    } else {
+        pSpheres = static_cast<f32(*)[4]>(arena.Alloc(sizeof(f32) * 4 * static_cast<u64>(count), InstanceAlignment));
+        if (pSpheres != nullptr) std::memset(pSpheres, 0, sizeof(f32) * 4 * static_cast<u64>(count));
     }
 
     const agl::UniformBlock& shape = GetShapeBlock();
-    ShapeMemberTable table;
-    for (s32 member = 0; member < ShapeMemberTable::MemberCount; ++member) table.offset[member] = shape.GetLayout()->pMembers[member].offset;
-
     for (s32 i = 0; i < count; ++i) {
         ModelInstance& instance = pFirst[i];
         instance.index = static_cast<u16>(i);
-        const u32 serial = GetSceneList().instanceSerial++;
+        const u32 serial = GetPipelineManager().instanceSerial++;
         if (i == 0) {
             pUniformBlock->InitLayout(shape.GetLayout(), shape.GetSize());
             pUniformBlock->AllocateMemoryOfGame(static_cast<sead::Heap*>(pCtx->pGpuHeap), 1, static_cast<s32>(params.copyCount) * count);
@@ -188,17 +235,35 @@ void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstancePar
         instance.pUniformBlock = pUniformBlock;
         instance.ring = static_cast<u16>((instance.ring & ~nn::g3d::RingState::CountMask) |
                                          (params.copyCount << nn::g3d::RingState::CountShift));
-        InitViewRecords(instance, params.viewCount, heap);
 
-        instance.pConditionalBlock = reinterpret_cast<InstanceConditionalBlock*>(pSpheres + sphereSize * i);
+        InstanceViewRecord* pRecords = nullptr;
+        if (params.viewCount >= 1) {
+            pRecords = static_cast<InstanceViewRecord*>(
+                arena.Alloc(sizeof(InstanceViewRecord) * static_cast<u64>(params.viewCount), InstanceAlignment));
+            if (pRecords != nullptr) {
+                for (s32 v = 0; v < params.viewCount; ++v) InitViewRecord(pRecords[v]);
+            }
+        }
+        instance.pViewRecords = pRecords;
+
         if (ownQueries) {
             instance.flags |= ModelInstanceFlag::kEntryFrom90;
+            instance.pConditionalBlock = &pQueries[i];
             instance.pConditionalBlock->Allocate(pCtx->pGpuHeap, OwnQueryRows, OwnQuerySlots);
             instance.pConditionalBlock->nearViews = 0;
+            instance.pWorldSphere = instance.pConditionalBlock->sphere;
+        } else {
+            instance.pConditionalBlock = reinterpret_cast<InstanceConditionalBlock*>(pSpheres[i]);
+            instance.pWorldSphere = pSpheres[i];
         }
-        instance.pWorldSphere = instance.GetComputedSphere();
-        InitInstanceElements(instance, i, serial);
-        SetModelWorldMatrixFull(1.0f, instance, Zero, &Identity[0][0], 0, table);
+
+        InstanceElementRef ref;
+        ref.pBlock = instance.pUniformBlock;
+        ref.firstElement = static_cast<s32>(instance.GetCopyCount() * instance.index);
+        ref.pOutdated = &instance.outdated;
+        ref.pRing = &instance.ring;
+        InitInstanceElements(ref, 0, i, serial);
+        SetModelWorldMatrixFull(1.0f, instance, Zero, &Identity[0][0], 0);
     }
     FlushElement(*pUniformBlock, 0);
 }

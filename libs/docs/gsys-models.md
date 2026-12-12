@@ -107,6 +107,22 @@ place of the vertex list, the primitive White2D is bound at every texture locati
 every uniform location and its default block at the storage locations, so a cache's size depends on the program's
 locations only. It returns two sizes, x0 and x1 (a `GUEST_REPLACE`'s 16-byte result).
 
+**The instances' memory** (`InitModelInstances`, `instance_array_init`). One allocation of the set-up context's heap
+(`SetupAllocContext` +0x08; null: the thread's current heap) holds the instances' `agl::UniformBlock`, then their
+spheres, then each instance's view records, taken in order by a bump allocator on the stack. The block takes the layout
+and size of the scene layout's shape block (`SceneViewLayout::shapeBlock`, +0x90, the block the members' offsets are
+read from everywhere) and copies x count elements. An instance's own query (`ModelInstanceParams::ownQueries` == 1) is
+an `agl::SphereQuery` whose center and radius are the instance's sphere (`InstanceConditionalBlock`); any other
+nonzero value takes the queries' room but makes plain spheres. A view record's byte +0x17 is never written. Each
+instance takes the next serial of the render pipeline manager (+0x9c; its +0x40 and +0x50 are the material and
+instance listeners), its elements at the origin (`InitInstanceElements`), then `SetModelWorldMatrixFull` with the
+identity.
+
+**The world matrix of an instance** (`SetModelWorldMatrixFull`). The game fuses: the sphere's center is
+`t + fma(r2, c2, fma(r0, c0, r1 * c1))` per row, the model's matrix is applied to each scaled row as a vector (`M0 * x`,
+`fma(M1, y)`, `fma(M2, z)`, then `+ (0, 0, 0, t)`, so the first three columns get a `+ 0.0`). The radius is
+`radius * (sx > sy ? max(sx, sz) : max(sy, sz))`, a tie taking the later.
+
 **Skeletal auto-play.** A unit's own animation (`StepModelAnim`) starts at a random frame when its file flag says so. No
 game code touches it after that.
 

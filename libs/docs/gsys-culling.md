@@ -97,7 +97,7 @@ seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
   s0))` (two lanes), each side plane `fma(z, pz, fma(y, py, x * px)) - pw` (four lanes, their largest against the
   radius). Plain products and sums differ from the game's by an ulp or two (twin of entries 79 and 111).
 - The LOD word's offset in an instance's uniform block is loaded through two pointers: the scene layout's +0xa0, its
-  +0, then +0x64 (`SceneViewLayout::ppInstanceLayout`).
+  +0, then +0x64 (the layout of `SceneViewLayout::shapeBlock`, the block at +0x90: member 8's offset).
 - A visible list's entries start at its arena's cursor (`s_pArenaSlots[arena].cursor`, 0x84ea2998);
   `cull_arena_commit` moves the cursor past them. The LOD nibbles' frame half is the frame counter's parity, their
   offset in an instance's uniform block the scene layout's `[+0xa0]+0x64`.

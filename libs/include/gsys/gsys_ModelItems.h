@@ -40,8 +40,7 @@ void InitModelInstanceHeap(ModelInstanceHeap& heap, void* pAllocator, s64 size, 
 void* AllocFromModelInstanceHeap(ModelInstanceHeap& heap, u64 size, s32 alignment);
 /// Closes the heap (the memory stays)
 void FinishModelInstanceHeap(ModelInstanceHeap& heap);
-void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstanceParams& params, SetupAllocContext* pCtx);
-/// The shape block: its size, its layout (gsys_shape)
+/// The shape block: its size, its layout (gsys_shape, the scene layout's)
 const agl::UniformBlock& GetShapeBlock();
 
 /// Who is told of a new instance set
@@ -60,17 +59,26 @@ public:
     virtual void OnMaterialChanged(PassUnit& unit, s32 material) = 0;   // +0x18
 };
 
-/// The scene list (some of it)
-struct SceneList {
-    ModelMaterialListener* pMaterialListener = nullptr;   // +0x40: or null
-    ModelInstanceListener* pInstanceListener = nullptr;   // +0x50: or null
-    u32 instanceSerial = 0;                               // +0x9c: of the next model instance
-};
-SceneList& GetSceneList();
 
 // ---- gsys_ModelInstanceInit.cpp ----
 
-/// The instances of an array: their uniform block, view records and spheres (or queries), at the origin
+/// An instance's copies of its element as the engine hands them to the functions that write them (on the stack)
+struct InstanceElementRef {
+    const agl::UniformBlock* pBlock = nullptr;   // +0x00: ModelInstance::pUniformBlock
+    s32 firstElement = 0;                        // +0x08: the copy count x the instance's index
+    u32 reserved0c = 0;
+    u64* pOutdated = nullptr;                    // +0x10: ModelInstance::outdated
+    u16* pRing = nullptr;                        // +0x18: ModelInstance::ring
+};
+static_assert(sizeof(InstanceElementRef) == 0x20);
+
+/// Every copy of the instance's element at the origin (WriteShapeBlockDefaults), none out of date
+GUEST_REPLACE(model_instance_elements_init) void InitInstanceElements(const InstanceElementRef& ref, s32 skinCount,
+                                                                      s32 index, u32 serial);
+/// The instances of an array: their uniform block (a copy count of elements each), view records and spheres (or
+/// queries of their own), in one allocation of the context's heap; each at the origin
+GUEST_REPLACE(instance_array_init) void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstanceParams& params,
+                                                          SetupAllocContext* pCtx);
 
 /// A shape block's members of a shape or an instance at the origin
 void WriteShapeBlockDefaults(u8* pBlock, s32 skinCount, s32 index, u32 serial);
