@@ -663,11 +663,6 @@ struct ModelGroup;
 struct ModelGroupNode;
 struct ModelUnit;
 
-/// The cull of one model for every view: CullModel of gsys_ShapeCull.h on the pipeline's fields (the context from the
-/// pipeline is not ported)
-void CullModel(ModelUnit& unit, u16 queueBuildFlags, ModelView* pQueueSets, u8 setCount,
-               const RenderPipeline& pipeline, s32 core);
-
 /// The block that stands for the environment objects' without one (a word of the graphics system; not ported)
 const agl::ShaderStorageBlock* GetDefaultEnvObjectBlock();
 

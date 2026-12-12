@@ -313,6 +313,9 @@ struct QueryBlock;          // gsys_ModelViews.h
 struct SceneLodSettings;    // gsys_ModelViews.h
 struct ShapeListItem;       // gsys_DrawList.h
 struct ModelManagerLink;    // gsys_ShapeCull.h
+struct ModelView;           // gsys_ModelViews.h
+struct ModelCubeFaceSet;    // gsys_ModelViews.h
+class RenderPipeline;       // gsys_RenderPipeline.h
 struct ShapeSphere;         // gsys_ShapeCull.h
 struct AnimController;      // gsys_ShapeCull.h
 
@@ -367,7 +370,8 @@ static_assert(sizeof(ModelUnitBase) == 0x90);
 
 /// A model's unit: the engine's model object, its event handler at +0x90
 struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
-    u8 reserveda0[0x51] = {};                 // +0x0a0: the rest of the listener's delegate among it
+    u8 reserveda0[0x38] = {};                 // +0x0a0: the rest of the listener's delegate among it
+    u8 animTarget[0x19] = {};                 // +0x0d8: what its animations are applied to (AnimItem::Apply)
     u8 billboard = 0;                         // +0x0f1
     u8 reservedf2[0x02] = {};                 // +0x0f2
     u16 shapeCount = 0;                       // +0x0f4
@@ -395,13 +399,18 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
 
     static constexpr u8 Billboard_Model = 1;
 
-    virtual s32 GetMaterialCount() const { return materialCount; }
+    /// Its count of materials, devirtualized as the game does it
+    GUEST_VIRTUAL_DEFAULT(0xc8, model_material_count, GetMaterialCountOwn) s32 GetMaterialCount() const;
+    /// The class's own: model_material_count
+    s32 GetMaterialCountOwn() const { return materialCount; }
     /// Its count of shape items, as a count (GetShapeItemCount)
     s32 GetShapeCount() const { return static_cast<s32>(GetShapeItemCount()); }
     /// Its shape item k, devirtualized as the game does it
     GUEST_VIRTUAL_DEFAULT(0x1f0, model_shape_item_get, GetShapeItemOwn) ShapeListItem* GetShapeItem(s32 k) const;
     /// The class's own: model_shape_item_get
     ShapeListItem* GetShapeItemOwn(s32 k) const { return ppShapes[k]; }
+    /// Whether GetShapeItem is the class's own (the cull asks for the next item ahead otherwise)
+    GUEST_VIRTUAL_IS(0x1f0, model_shape_item_get) bool HasOwnShapeItemGetter() const;
     bool HasInlineSphere() const { return pSphere == inlineSphere; }
 
     // (the game's virtual functions libs calls on the engine's units: its skeleton's bones and its scale)
@@ -416,6 +425,42 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     Material* GetMaterial(s32 index) const {
         return ppMaterials ? ppMaterials[index] : (pMaterials + index);
     }
+
+    // ---- the cull's (cull_cpu_shapes), devirtualized as it does it ----
+    /// The model as the class of the type object (sead's run-time cast): itself, or null
+    GUEST_VIRTUAL_DEFAULT(0x0, model_unit_type_cast, CastOwn) const ModelUnit* Cast(const void* pType) const;
+    /// The class's own: model_unit_type_cast (the model unit's type object or its base's)
+    const ModelUnit* CastOwn(const void* pType) const;
+    /// The model as the placement model the instance set's matrix mode is read from (Cast to the model unit's type)
+    const ModelUnit* AsPlacementModel() const;
+    /// The scale of the instance set's rows (pRows: the set's +0x40), the three columns' factors into pScale
+    GUEST_VIRTUAL(0x68) void GetInstanceSetScale(const f32* pRows, f32* pScale, u32 unk) const;
+    /// Its cube cull: its shapes' records for the faces its box (or sphere) is seen in
+    GUEST_VIRTUAL_DEFAULT(0x258, model_cube_cull, CullCubeFacesOwn) u32 CullCubeFaces(ModelCubeFaceSet& set, bool viewTests);
+    /// The class's own: model_cube_cull
+    u32 CullCubeFacesOwn(ModelCubeFaceSet& set, bool viewTests);
+    /// Its animations' step (the controller's three lists)
+    GUEST_VIRTUAL_DEFAULT(0x2a0, model_anim_step, StepAnimOwn) void StepAnim(const RenderPipeline& pipeline, u32 flags,
+                                                                             u32 viewMask, const ModelView* pViews,
+                                                                             u32 viewCount);
+    /// The class's own: model_anim_step, on the pipeline's clock step
+    void StepAnimOwn(const RenderPipeline& pipeline, u32 flags, u32 viewMask, const ModelView* pViews, u32 viewCount);
+    /// Its blocks' update for the views (the billboard and LOD words, the units, the shapes' lists, the materials)
+    GUEST_VIRTUAL(0x2a8) void UpdateBlocks(const RenderPipeline& pipeline, const ModelView* pViews, s32 count);
+    /// Whether UpdateBlocks is the class's own, model_unit_blocks_update (the cull runs it inline then)
+    GUEST_VIRTUAL_IS(0x2a8, model_unit_blocks_update) bool HasOwnBlocksUpdate() const;
+    /// The update before the blocks' (once, when the state asks for it)
+    GUEST_VIRTUAL(0x2b0) void PreUpdate(const RenderPipeline& pipeline);
+    /// Its shapes' world spheres and boxes, their union its sphere
+    GUEST_VIRTUAL_DEFAULT(0x2e8, model_shape_spheres_update, UpdateShapeSpheresOwn) void UpdateShapeSpheres();
+    /// The class's own: model_shape_spheres_update
+    void UpdateShapeSpheresOwn();
+    /// Its own sphere (not another's) is out of date
+    bool NeedsShapeSpheres() const;
+    /// Its units' update: the shapes' placement members, the skeleton's palette and the world units
+    GUEST_VIRTUAL_DEFAULT(0x320, model_unit_block_update_default, UpdateUnitsOwn) void UpdateUnits();
+    /// The class's own: model_unit_block_update_default
+    void UpdateUnitsOwn();
 };
 static_assert(sizeof(ModelUnit) == 0x308);   // scene_stages_init allocates 0x308 for model_unit_construct
 static_assert(NN_OFFSETOF(ModelUnit, hasTextures) == 0x300);

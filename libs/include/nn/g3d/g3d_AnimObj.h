@@ -109,20 +109,21 @@ constexpr u32 Loop = 1u << 2;
 
 // ---- The animations -----------------------------------------------------------
 
-/// The next frame from the stepped one (gsys::AnimCurveFunc)
-f32 PlayOnce(f32 frame, f32 start, f32 end, u64 arg);
-f32 PlayLoop(f32 frame, f32 start, f32 end, u64 arg);
+/// The play policies: the next frame from the stepped one (the game's, called through gsys::CallAnimCurve)
+__attribute__((weak)) extern const u32 s_PlayPolicyOnetime[];
+__attribute__((weak)) extern const u32 s_PlayPolicyLoop[];
+inline engine::GuestCode PlayPolicy(const u32* pCode) { return static_cast<engine::GuestCode>(reinterpret_cast<uintptr_t>(pCode)); }
 
 /// The frame an animation is at
 struct AnimFrameCtrl : gsys::AnimParam {
     AnimFrameCtrl() {
         step = 1.0f;
-        pFunction = PlayOnce;
+        pFunction = PlayPolicy(s_PlayPolicyOnetime);
     }
     /// From the first of the frames on
     void Initialize(s32 frameCount, bool loop);
     f32 GetEndFrame() const { return unk08; }
-    void SetFrame(f32 frame) { value = pFunction(frame, unk04, unk08, functionArg); }
+    void SetFrame(f32 frame) { value = gsys::CallAnimCurve(pFunction, frame, unk04, unk08, functionArg); }
 };
 static_assert(sizeof(AnimFrameCtrl) == 0x20);
 
@@ -219,8 +220,6 @@ public:
     /// The results into the model (+0x38)
     virtual void ApplyTo(ModelObj& model) const = 0;
 
-    void StepOwner() override { Calculate(); }
-    void Apply(gsys::CullModelUnit& model) override { ApplyTo(*model.GetModelObj()); }
 
     AnimFrameCtrl& GetFrameCtrl() { return m_FrameCtrl; }
     AnimBindTable& GetBind() { return m_Bind; }

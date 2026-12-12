@@ -58,10 +58,6 @@ _ZN4gsys14s_pSceneModelsE  gsys::s_pSceneModels
 # libs/src/gsys/gsys_SceneFrameJobs.cpp
 _ZN4gsys16s_pIsLastOfEightE  gsys::s_pIsLastOfEight
 
-# libs/src/gsys/gsys_ShapeCull.cpp
-_ZN4gsys11s_FrameHalfE  gsys::s_FrameHalf
-_ZN4gsys14s_ShapeMembersE  gsys::s_ShapeMembers
-
 # libs/src/gsys/gsys_WorldEnv.cpp
 _ZN4gsys11s_pRainRateE  gsys::s_pRainRate
 _ZN4gsys12s_pWorldGsysE  gsys::s_pWorldGsys

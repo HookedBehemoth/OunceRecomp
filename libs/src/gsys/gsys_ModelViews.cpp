@@ -329,7 +329,7 @@ void RequestModelReadback(const ModelUnit& model, const ModelLodBlock& T, const 
 }
 
 template <u32 Index>
-u32 CullModelViewsEntry(CullModelUnit& model, ModelView* pViews, s32 count, ModelViewRecord* pRecs,
+u32 CullModelViewsEntry(ModelUnit& model, ModelView* pViews, s32 count, ModelViewRecord* pRecs,
                         const RenderPipeline& pipeline, u32 mask, u64 flags, s32 arena) {
     constexpr bool B0 = (Index & 1u) != 0;
     constexpr bool B1 = (Index & 2u) != 0;
@@ -479,7 +479,7 @@ u32 CullModelViewsEntry(CullModelUnit& model, ModelView* pViews, s32 count, Mode
                 T.record.visibilityMask = R.mask;
                 if (T.record.visibilityMask != 0 || ((model.pMaterialSet->summary >> ModelCullFlag::kKeepEmptyBit) & 1u)) {
                     const u32 entry = kGroup * 4u + (kk == 0 ? 2u : 0u) + (kk == n - 1 ? 1u : 0u);
-                    const u32 r = model.CallInstancesView(entry, R, count, pipeline, F, arena);
+                    const u32 r = CallModelInstancesView(entry, model, R, count, pipeline, F, arena);
                     keep = (r & 1u) != 0;
                 }
             }
@@ -561,7 +561,7 @@ u32 CullModelViewsEntry(CullModelUnit& model, ModelView* pViews, s32 count, Mode
     return result;
 }
 
-using ModelViewsEntryFn = u32 (*)(CullModelUnit&, ModelView*, s32, ModelViewRecord*, const RenderPipeline&, u32, u64,
+using ModelViewsEntryFn = u32 (*)(ModelUnit&, ModelView*, s32, ModelViewRecord*, const RenderPipeline&, u32, u64,
                                   s32);
 
 template <u32... I>
@@ -863,7 +863,7 @@ void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& b) {
     if (!(inst.flags & ModelInstanceFlag::kLodChanged)) return;
     const u32 copy = inst.GetCopy();
     const u32 element = inst.GetElement(copy);
-    std::memcpy(b.GetCpuAddress() + static_cast<u64>(b.GetAlignedSize()) * element + (*GetSceneViewLayout().ppInstanceLayout)->lodMemberOffset,
+    std::memcpy(b.GetCpuAddress() + static_cast<u64>(b.GetAlignedSize()) * element + (*GetSceneViewLayout().ppInstanceLayout)->members[nn::g3d::ShapeMemberTable::Member_Unk8].offset,
                 &inst.lodNibbles, 4);
     FlushElement(b, element);
 
@@ -1057,8 +1057,8 @@ s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ShapeListItem& shape, u32 ma
     rec.state = static_cast<u16>(((shape.flags << 2) & 0x10u) | ((lod & 0xfu) << 6) | (stateClass & 0xfu));
 
     const u32 sel = (stateClass & 6u) != 0 ? 1u : 0u;
-    ModelCubeKeyList& list = *set.pKeyLists[sel];
-    list.ppEntries[list.count++] = &rec;
+    RenderQueue& list = *set.pKeyLists[sel];
+    list.ppRecords[list.recordCount++] = &rec;
     return static_cast<s32>(sel);
 }
 
@@ -1197,7 +1197,7 @@ bool CullInstancesView111(const ModelUnit& model, ModelViewRecord& record, s32 c
     return CullInstancesViewEntry<111>(model, record, count, pipeline, flags, arena);
 }
 
-u32 CallModelViews(u32 index, CullModelUnit& model, ModelView* pViews, s32 count, ModelViewRecord* pRecs,
+u32 CallModelViews(u32 index, ModelUnit& model, ModelView* pViews, s32 count, ModelViewRecord* pRecs,
                    const RenderPipeline& pipeline, u32 mask, u64 flags, s32 arena) {
     return kModelViewsTable[index & 63u](model, pViews, count, pRecs, pipeline, mask, flags, arena);
 }

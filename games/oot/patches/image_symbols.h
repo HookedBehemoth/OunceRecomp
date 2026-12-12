@@ -191,6 +191,14 @@ IMAGE_DATA(0x84ea2758, uint8_t[], hr_pNoBindingEntry);
 IMAGE_ALIAS(0x84df43d0, engine::pCubeQueryType);
 /* the terrain drawer unit's type object and its vtable (tera_scene_view_refresh's cast; GOT slots 0x84cac558, 0x84cac568) */
 IMAGE_ALIAS(0x84e97e90, engine::pTeraDrawerUnitType);
+/* the model unit's type object (model_unit_type_cast, cull_cpu_shapes) and its base's, each with the vtable it is made of */
+IMAGE_ALIAS(0x84e41c70, engine::pModelUnitType);
+IMAGE_ALIAS(0x84b41d80, engine::pModelUnitTypeVtable);
+IMAGE_ALIAS(0x84e41c80, engine::pModelUnitBaseType);
+IMAGE_ALIAS(0x849946e0, engine::pModelUnitBaseTypeVtable);
+/* nn::g3d's play policies, an animation frame's curves (g3d_play_policy_onetime, g3d_play_policy_loop) */
+IMAGE_ALIAS(0x814fb980, nn::g3d::s_PlayPolicyOnetime);
+IMAGE_ALIAS(0x814fb9a0, nn::g3d::s_PlayPolicyLoop);
 IMAGE_ALIAS(0x84bfbe30, engine::pTeraDrawerUnitTypeVtable);
 IMAGE_ALIAS(0x849a5638, engine::pCubeQueryTypeVtable);
 IMAGE_ALIAS(0x84ea1d38, engine::pViewBlockOwnerType);         /* the type object shape_item_view_blocks_write casts its owner to (GOT slot 0x84cb5990) */

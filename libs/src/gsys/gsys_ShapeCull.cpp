@@ -1,4 +1,7 @@
 #include "gsys/gsys_ShapeCull.h"
+#include "agl/agl_CubeMap.h"
+#include "engine/engine_Calls.h"
+#include "gsys/gsys_ViewCreate.h"
 #include "gsys/gsys_ModelInstance.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
@@ -45,7 +48,7 @@ f32 MaxColumnLength(const f32* pM) {
 
 // ---- Region A helpers -------------------------------------------------------
 
-void ReportModelEvent(CullModelUnit& model, ShapePrepareFrame& fr) {
+void ReportModelEvent(ModelUnit& model, ShapePrepareFrame& fr) {
     if (!model.HasListeners()) return;
     ModelEvent& r = fr.event;
     r.kind = ModelEventKind::Model;
@@ -58,27 +61,27 @@ void ReportModelEvent(CullModelUnit& model, ShapePrepareFrame& fr) {
     model.Invoke(r);
 }
 
-void AnimListStep(CullModelUnit& model, AnimController& a, AnimItem* const* ppList, u32 n, f32 step) {
+void AnimListStep(ModelUnit& model, AnimController& a, AnimItem* const* ppList, u32 n, f32 step) {
     for (u32 i = 0; i < n; ++i) {
         AnimItem* pT = ppList[i];
         if (&model == a.pOwner) {
             pT->pParam->step = step;
             AnimParam* pP = pT->pParam;
             const f32 s0 = pP->value + pP->step;
-            pP->value = pP->pFunction(s0, pP->unk04, pP->unk08, pP->functionArg);
+            pP->value = CallAnimCurve(pP->pFunction, s0, pP->unk04, pP->unk08, pP->functionArg);
             pT->StepOwner();
         }
-        pT->Apply(model);
+        pT->Apply(model.animTarget);
     }
 }
 
 }  // namespace
 
-void StepModelAnim(CullModelUnit& model, ShapeCullContext& ctx) {
+void StepModelAnim(ModelUnit& model, f32 timeStep) {
     AnimController* pA = model.pAnim;
     if (!pA) return;
     if (!((pA->flags >> AnimFlag::kEnabledBit) & 1u)) return;
-    const f32 step = ctx.timeStep * pA->rate;
+    const f32 step = timeStep * pA->rate;
     if (!((pA->flags >> AnimFlag::kSkipList0Bit) & 1u) && pA->list0Count >= 1) {
         AnimListStep(model, *pA, pA->ppList0, static_cast<u32>(pA->list0Count), step);
         model.state = static_cast<u16>(model.state | ShapeModelState::kAnimStepped);
@@ -98,12 +101,12 @@ void StepModelAnim(CullModelUnit& model, ShapeCullContext& ctx) {
 
 namespace {
 
-void AddModelOffset(const CullModelUnit& model, f32 v[4]) {
+void AddModelOffset(const ModelUnit& model, f32 v[4]) {
     const f32 o[4] = {model.offset[0], model.offset[1], model.offset[2], 0.0f};
     for (s32 i = 0; i < 4; ++i) v[i] += o[i];
 }
 
-void OffsetLodBoxes(const CullModelUnit& model, const nn::g3d::ShapeObj& e, u32 k, sead::CullBox*& pBox) {
+void OffsetLodBoxes(const ModelUnit& model, const nn::g3d::ShapeObj& e, u32 k, sead::CullBox*& pBox) {
     const u32 n = e.GetResource()->pMeshArray[k].submeshCount;
     if (n == 0) return;
     u32 j = 0;
@@ -119,7 +122,7 @@ void OffsetLodBoxes(const CullModelUnit& model, const nn::g3d::ShapeObj& e, u32 
     } while (j < e.GetResource()->pMeshArray[k].submeshCount);
 }
 
-void UpdateShapeWorld(CullModelUnit& model, u32 idx, const ShapeListItem* pDef, bool first) {
+void UpdateShapeWorld(ModelUnit& model, u32 idx, const ShapeListItem* pDef, bool first) {
     nn::g3d::ShapeObj& e = model.pShapeEntries[idx];
     const nn::g3d::SkeletonObj& skeleton = *model.pSkeleton;
     UpdateShapeWorldSphere(e, skeleton);
@@ -150,7 +153,7 @@ void UpdateShapeWorld(CullModelUnit& model, u32 idx, const ShapeListItem* pDef, 
 
 }  // namespace
 
-void UpdateModelShapeSpheres(CullModelUnit& model) {
+void UpdateModelShapeSpheres(ModelUnit& model) {
     model.state = static_cast<u16>(model.state & ~ShapeModelState::kSpheresDirty);
     if (model.shapeIndexCount == 0) return;
     bool first = true;
@@ -177,7 +180,7 @@ void UpdateModelShapeSpheres(CullModelUnit& model) {
 
 namespace {
 
-void UpdateInstanceSet(CullModelUnit& model, ModelInstanceSet& X, const nn::g3d::ShapeMemberTable& table,
+void UpdateInstanceSet(ModelUnit& model, ModelInstanceSet& X, const nn::g3d::ShapeMemberTable& table,
                        ShapePrepareFrame& fr) {
     u32 setFlags = X.flags;
     if (setFlags & ModelInstanceSetFlag::Done) {
@@ -185,7 +188,7 @@ void UpdateInstanceSet(CullModelUnit& model, ModelInstanceSet& X, const nn::g3d:
         model.state = static_cast<u16>(model.state & ~ShapeModelState::kAnimStepped);
         return;
     }
-    CullModelUnit* pM = &model;
+    ModelUnit* pM = &model;
     ModelEvent& r = fr.event;
     r.unk18 = 0;
     r.pCamera = nullptr;
@@ -282,20 +285,20 @@ void ShapeItemSphere(const ShapeListItem& si, f32 sph[4]) {
     si.GetSphere(sph);
 }
 
-u32 ShapeCascadeBits(const ShapeListItem& si, const ShapeListContext& ctx, u32 view, u32 castMask, u32 arena) {
+u32 ShapeCascadeBits(const ShapeListItem& si, const SunShadowModule& shadows, u32 view, u32 castMask, u32 arena) {
     const s32 n = si.GetPartCount(0);
-    if (n >= 2 && ctx.pShadows->GetShadow(view).boundingCalcType != ShadowBoundingCalcType::PlanesOnly) {
+    if (n >= 2 && shadows.GetShadow(view).boundingCalcType != ShadowBoundingCalcType::PlanesOnly) {
         f32 box[6] = {FLT_MAX, FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, -FLT_MAX};
         u32 bits = 0;
         for (s32 p = 0; p != n; ++p) {
             si.GetPartBox(0, p, box);
-            bits |= ctx.pShadows->TestCascadeBox(1.0f, view, box, castMask, arena) & 0xffu;
+            bits |= shadows.TestCascadeBox(1.0f, view, box, castMask, arena) & 0xffu;
         }
         return bits;
     }
     f32 sph[4];
     ShapeItemSphere(si, sph);
-    return ctx.pShadows->TestCascadeSphere(1.0f, view, sph, castMask, arena) & 0xdfu;
+    return shadows.TestCascadeSphere(1.0f, view, sph, castMask, arena) & 0xdfu;
 }
 
 u16 ShapeRecordState(const ShapeListItem& si, u32 nib6) {
@@ -329,7 +332,7 @@ nn::gfx::Buffer* BlocksSlotAt(const nn::g3d::ShapeObj& item, u32 copy, u32 k) {
 void BlocksPlacementWrite(const ModelUnit& m, const nn::g3d::ShapeObj& item, ShapeCopyRecord& rec, s32 member,
                           const void* pWords, u32 nWords) {
     const u32 cur = m.ring & nn::g3d::RingState::CopyMask;
-    const u64 off = static_cast<u64>(s_ShapeMembers.offset[member]);
+    const u64 off = static_cast<u64>(ReadShapeMembers().offset[member]);
     for (u32 k = 0; k < item.GetCopyCount(); ++k) {
         nn::gfx::Buffer* pSlot = BlocksSlotAt(item, cur, k);
         u8* pBlk = pSlot ? static_cast<u8*>(pSlot->Map()) : nullptr;
@@ -341,7 +344,7 @@ void BlocksPlacementWrite(const ModelUnit& m, const nn::g3d::ShapeObj& item, Sha
 
 }  // namespace
 
-void UpdateModelUnits(CullModelUnit& m) {
+void UpdateModelUnits(ModelUnit& m) {
     const u32 ring = m.ring;
     if (m.placementFlags & BlocksPlacement::kAny) {
         const s32 n = m.GetShapeCount();
@@ -364,8 +367,8 @@ void UpdateModelUnits(CullModelUnit& m) {
         const u32 written = ~(0xffffffffu << ((h >> nn::g3d::RingState::CountShift) & 3u));
         m.ring = static_cast<u16>((h & 0xffffff8fu) | (written << nn::g3d::RingState::WrittenShift));
     }
-    m.WriteSkeletonPalette(ring & nn::g3d::RingState::CopyMask);
-    m.WriteWorldUnits(ring & nn::g3d::RingState::CopyMask);
+    WriteSkeletonPalette(m.animTarget, ring & nn::g3d::RingState::CopyMask);
+    WriteWorldUnits(m.animTarget, ring & nn::g3d::RingState::CopyMask);
 }
 
 namespace {
@@ -383,7 +386,7 @@ void BlocksShapeRefresh(const nn::g3d::ShapeObj& item, ShapeCopyRecord& rec, u32
     const u64 curStale = Lsl64(nn::g3d::ShapeMemberTable::CopyMemberBits, sh);
     u64 d = rec.dirty;
     if (!(curStale & d) || count < 2) return;
-    const nn::g3d::ShapeMemberTable& tab = s_ShapeMembers;
+    const nn::g3d::ShapeMemberTable tab = ReadShapeMembers();
     for (u32 i = 1;;) {
         const u32 other = (i > cur ? count : 0u) + (cur - i);
         const u32 osh = (other + (other << 3)) << 1;
@@ -523,23 +526,20 @@ u32 CalcModelViewsIndex(u32 flags, bool hasInstanceSet, u32 modelCullBits, const
 
 }  // namespace
 
-u32 PrepareCpuShapes(CullModelUnit& model, u32 flags, const FirstView* pViews, u32 viewCount,
-                     ShapeCullContext& ctx, u32 arenaSlot, const nn::g3d::ShapeMemberTable& table, ShapePrepareFrame& fr) {
+u32 PrepareCpuShapes(ModelUnit& model, u32 flags, const ModelView* pViews, u32 viewCount, const RenderPipeline& pipeline,
+                     const nn::g3d::ShapeMemberTable& table, ShapePrepareFrame& fr) {
     model.flags16 = static_cast<u8>(model.flags16 & ~ModelUnit::Flag16_Visible);
-    fr.arenaSlot = arenaSlot;
-    fr.pContext = &ctx;
-    fr.viewCount = viewCount;
     if (model.state & ShapeModelState::kEvent) ReportModelEvent(model, fr);
 
     PassMaterialSet& set = *model.pMaterialSet;
     set.queuesUsed = 0;
     if (set.flags & MaterialSetRebuildFlag) {
-        model.BuildPassBits(set);
+        BuildShapePassBits(&set, &model);
         set.flags = static_cast<u8>(set.flags & ~MaterialSetRebuildFlag);
         set.RebuildViewCaches();
     }
 
-    const u32 viewMask = model.viewMask & ctx.viewMask;
+    const u32 viewMask = model.viewMask & pipeline.viewMask;
     const u32 F = flags & model.cullFlags;
     fr.viewMask = viewMask;
     fr.flags = F;
@@ -549,8 +549,7 @@ u32 PrepareCpuShapes(CullModelUnit& model, u32 flags, const FirstView* pViews, u
         model.ring = static_cast<u16>((h & (0xffffu & ~ShapeModelCycle::kPhaseMask)) | phase);
     }
 
-    fr.pViews = pViews;
-    model.StepAnim(ctx, F, viewMask, pViews, viewCount);
+    model.StepAnim(pipeline, F, viewMask, pViews, viewCount);
 
     if (model.NeedsShapeSpheres()) model.UpdateShapeSpheres();
     if (ModelInstanceSet* pX = model.pInstanceSet) {
@@ -566,16 +565,12 @@ u32 ComputeModelViewsIndex(u32 F, const ModelUnit& model, const ModelView* pView
     return CalcModelViewsIndex(F, model.pInstanceSet != nullptr, model.pMaterialSet->cullBits, *pViews);
 }
 
-CubeFacesResult CullCpuShapesCubeFaces(CullModelUnit& model, u32 viewsResult, const CubeCaptureContext& ctx,
-                                       u32 viewTests) {
-    CubeFacesResult res{};
-    model.viewResult = viewsResult;
-    if (!((model.pMaterialSet->summary >> ModelCullFlag::kCubeFacesBit) & 1u)) return res;
-    if (ctx.pFaceSet == nullptr) return res;
-    if (ctx.pState == nullptr || ctx.pState->capturing != 1) return res;
-    ModelCubeFaceSet& set = *ctx.pFaceSet;
-    res.result = model.CullCubeFaces(set, viewTests != 0);
-    return res;
+u32 CullCpuShapesCubeFaces(ModelUnit& model, const RenderPipeline& pipeline, u32 viewTests) {
+    if (!((model.pMaterialSet->summary >> ModelCullFlag::kCubeFacesBit) & 1u)) return 0;
+    if (pipeline.pProbes == nullptr || pipeline.pProbeOptions->probeJobs != 1) return 0;
+    // (the cube manager's faces from its +0xf18, as the cull reads them)
+    ModelCubeFaceSet& set = *reinterpret_cast<ModelCubeFaceSet*>(&pipeline.pProbes->cameraCount);
+    return model.CullCubeFaces(set, viewTests != 0);
 }
 
 // ---- Region E2: the shape items' defaults -----------------------------------
@@ -664,7 +659,7 @@ u32 TestShapeItemLod(const ShapeListItem& item, ShapeViewLocals& loc) {
         }
     }
     if (item.drawFlags & ShapeItemFlag::kSlotAlloc) {
-        loc.pListContext->AllocGeometrySlot(item.pSlotObject, loc.view, loc.lod, 1, geometryUsed);
+        AllocGeometrySlot(loc.pGeometryCull, item.pSlotObject, loc.view, loc.lod, 1, geometryUsed);
     }
     return visible;
 }
@@ -673,7 +668,7 @@ u32 GetShapeItemSlotPassWord(const ShapeListItem& item, s32 k) {
     return item.pSlots->passWords[k];
 }
 
-void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, const ShapeListContext& ctx, u32 a5) {
+void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, const RenderPipeline& pipeline, u32 arena) {
     for (const ModelViewRecord* pVr = pVrs; pVr->pView != nullptr; ++pVr) {
         ModelView& V = *pVr->pView;
         PassMaterialSet& D = *model.pMaterialSet;
@@ -685,16 +680,16 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, cons
             for (auto& q : R.queues) q.count = 0;
             const u32 view = V.viewIndex;
             const u32 cam = D.cameraIndex;
+            f32 lodDistance = 0.0f;
             ShapeViewLocals loc{};
             loc.view = view;
             loc.camera = cam;
             loc.lod = pVr->lod;
             loc.pCam = V.ppCameras[cam];
             loc.pOccluder = V.pOccluder;
-            loc.pCullVolume = loc.pCam ? &loc.pCam->cullVolume : nullptr;
-            loc.pSlot = ctx.pSlotContext;
-            loc.pListContext = &ctx;
-            loc.pLodDistanceOut = &loc.lodDistance;
+            loc.pCullVolume = V.ppCullVolumes[cam];
+            loc.pGeometryCull = pipeline.pObject3b78;
+            loc.pLodDistanceOut = &lodDistance;
             const u32 u57 = pVr->mask, u55 = pVr->unk14;
             const u8 b10 = pVr->flags, b11 = pVr->biasedLod;
             const s32 lod = loc.lod;
@@ -708,10 +703,10 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, cons
             s32 cnt = 0;
             const u32 count = model.shapeIndexCount;
             for (u32 k = 0; k < count;) {
-                // (I: with a getter other than its own, the engine asks for the next item here as well, its result
-                // unused; the getters have no side effects, so libs asks once)
                 ShapeListItem& si = *model.GetShapeItem(model.pShapeIndices[k]);
                 ++k;
+                // (the next item asked for ahead, its result unused: with the class's own getter only a prefetch)
+                if (k < count && !model.HasOwnShapeItemGetter()) model.GetShapeItem(model.pShapeIndices[k]);
                 const u32 mat = si.materialIndex;
                 if (!(V.unk03 & D.pMaterials[mat].viewMask)) continue;
                 const MaterialViewEntry& e = D.pViews[static_cast<u32>(D.viewCount * mat + view)];
@@ -720,13 +715,13 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, cons
                 const u32 i46 = si.GetPassWord((e4 & ShapeVariantFlag::kPassWord3) ? 3 : 0);
                 const u32 b9 = si.keyLow;
                 const u64 h22 = si.keyHigh;
-                loc.lodDistance = pVr->fade;
+                lodDistance = pVr->fade;
                 const u32 u146src = e.passBits;
                 u32 w21 = e.castBits & S;
                 if ((b10 & ShapeViewRecordByte::kCascades) && (w21 & 0x20u)) {
                     const u32 T = (S & 0xfu) & e.castBits;
                     w21 &= 0x30u;
-                    w21 |= ShapeCascadeBits(si, ctx, view, T, a5);
+                    w21 |= ShapeCascadeBits(si, pipeline.shadowModule, view, T, arena);
                 }
                 if (w21 != 0) {
                     const u32 i58 = si.GetPassWord(8);
@@ -827,8 +822,8 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, cons
         }
     }
 
-    if (model.pQueryBlock != nullptr && model.pQueryBlock->nearViews != 0 && ctx.pPushList != nullptr) {
-        PushList& P = *ctx.pPushList;
+    if (model.pQueryBlock != nullptr && model.pQueryBlock->nearViews != 0) {
+        QueryBlockPushList& P = *static_cast<QueryBlockPushList*>(pipeline.pObject3b70);
         auto push = [&](const void* pObj) {
             const s32 i = P.count;
             P.count = i + 1;
@@ -849,13 +844,15 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, cons
     }
 }
 
-void CullCpuShapesBlocks(CullModelUnit& m, void* pCtx, u32 frameWord, const ModelView* pViews, s32 count, ModelEvent& rec) {
-    m.frame = frameWord;
+void CullCpuShapesBlocks(ModelUnit& m, const RenderPipeline& pipeline, const ModelView* pViews, s32 count, ModelEvent& rec) {
+    m.frame = pipeline.frame;
     if ((m.state >> BlocksState::kPreUpdateBit) & 1u) {
-        m.PreUpdate(pCtx);
+        m.PreUpdate(pipeline);
         m.state &= static_cast<u16>(~(1u << BlocksState::kPreUpdateBit));
     }
-    m.UpdateBlocks(pCtx, pViews, count, rec);
+    // (the class's own update inline: the billboard rows' scratch is the event's record)
+    if (m.HasOwnBlocksUpdate()) UpdateModelBlocks(m, pViews, count, rec);
+    else m.UpdateBlocks(pipeline, pViews, count);
     if ((m.state >> BlocksState::kEventBit) & 1u) {
         if (m.HasListeners()) {
             rec.kind = ModelEventKind::Blocks;
@@ -871,7 +868,7 @@ void CullCpuShapesBlocks(CullModelUnit& m, void* pCtx, u32 frameWord, const Mode
     m.state &= BlocksState::kEndClear;
 }
 
-void UpdateModelBlocks(CullModelUnit& m, const ModelView* pViews, s32 count,
+void UpdateModelBlocks(ModelUnit& m, const ModelView* pViews, s32 count,
                        ModelEvent& rec) {
     const u32 cur = m.ring & nn::g3d::RingState::CopyMask;
     if (m.pInstanceSet == nullptr) {
@@ -889,7 +886,7 @@ void UpdateModelBlocks(CullModelUnit& m, const ModelView* pViews, s32 count,
                 }
                 std::memcpy(&rec.unk04, &t[1], 4);
                 std::memcpy(&rec.unk24, &t[9], 4);
-                m.WriteWorldBillboard(v.viewIndex, t, cur);
+                WriteWorldBillboard(m.animTarget, v.viewIndex, t, cur);
             }
         }
         u32 lod = 0;
@@ -897,7 +894,7 @@ void UpdateModelBlocks(CullModelUnit& m, const ModelView* pViews, s32 count,
             const u32 idx = pViews[i].viewIndex;
             lod |= static_cast<u32>(m.pLodBlocks[idx].record.lod) << ((idx << 2) & 31);
         }
-        const u32 s = (s_FrameHalf & 1u) << 4;
+        const u32 s = (static_cast<const agl::FrameCounter*>(hr_pFrameCounter)->frame & 1u) << 4;
         const u32 mask = 0xffffu << s;
         lod <<= s;
         if ((mask & m.lodMask) != lod) {
@@ -916,7 +913,7 @@ void UpdateModelBlocks(CullModelUnit& m, const ModelView* pViews, s32 count,
             u32 pending = srec.copyMask;
             const u32 bit = 1u << cur;
             if (pShape != nullptr && (pending & bit)) {
-                m.BuildShapeList(pShape, cur);
+                reinterpret_cast<SetupShapeItem*>(pShape)->RecordBindingCaches(static_cast<s32>(cur));
                 pending = srec.copyMask & (bit ^ 0xffu);
                 srec.copyMask = static_cast<u8>(pending);
             }
@@ -930,7 +927,7 @@ void UpdateModelBlocks(CullModelUnit& m, const ModelView* pViews, s32 count,
         m.ring = static_cast<u16>(h & ~(0x80u << cur));
         const s32 n = m.GetMaterialCount();
         for (u32 i = 0; n >= 1 && i < static_cast<u32>(n); ++i) {
-            m.WriteMaterialCopy(m.GetMaterial(static_cast<s32>(i)), cur);
+            WriteMaterialCopy(m.GetMaterial(static_cast<s32>(i)), cur);
         }
     }
 }
@@ -939,26 +936,59 @@ namespace {
 constexpr s32 MaxCullViews = 32;
 }
 
-void CullModel(CullModelUnit& model, u32 flags, ModelView* pViews, u32 viewCount, ModelCullContext& ctx, u32 arena) {
+void CullModel(ModelUnit& model, u32 flags, ModelView* pViews, u32 viewCount, const RenderPipeline& pipeline, u32 arena) {
     ShapePrepareFrame frame;
-    const u32 entry = PrepareCpuShapes(model, flags, pViews, viewCount, ctx.prepare, arena, s_ShapeMembers, frame);
+    const nn::g3d::ShapeMemberTable members = ReadShapeMembers();
+    const u32 entry = PrepareCpuShapes(model, flags, pViews, viewCount, pipeline, members, frame);
 
     ModelViewRecord records[MaxCullViews + 1];
     const s32 count = static_cast<s32>(viewCount);
-    const u32 viewResult = model.CullViews(entry, pViews, count, records, *ctx.pPipeline, frame.viewMask, frame.flags,
-                                           static_cast<s32>(arena));
+    model.viewResult = CallModelViews(entry, model, pViews, count, records, pipeline, frame.viewMask, frame.flags,
+                                      static_cast<s32>(arena));
 
-    u32 taken = CullCpuShapesCubeFaces(model, viewResult, ctx.cubes, frame.viewTests).result;
+    u32 taken = CullCpuShapesCubeFaces(model, pipeline, frame.viewTests);
     if (model.pMaterialSet->passFlagsAny != 0 && model.pManager != nullptr) {
         taken |= model.pManager->SubmitShadowLists(model);
     }
-    if (model.viewResult != 0) CullCpuShapesShapeLists(model, records, *ctx.pLists, arena);
+    if (model.viewResult != 0) CullCpuShapesShapeLists(model, records, pipeline, arena);
 
     if (model.viewResult != 0 || (taken & 1u) != 0) {
-        CullCpuShapesBlocks(model, ctx.pPipeline, ctx.frame, pViews, count, frame.event);
+        CullCpuShapesBlocks(model, pipeline, pViews, count, frame.event);
     } else {
         model.state &= BlocksState::kEndClear;
     }
 }
+
+nn::g3d::ShapeMemberTable ReadShapeMembers() {
+    const InstanceUniformLayout& layout = **GetSceneViewLayout().ppInstanceLayout;
+    nn::g3d::ShapeMemberTable table;
+    for (s32 k = 0; k < nn::g3d::ShapeMemberTable::MemberCount; ++k) table.offset[k] = layout.members[k].offset;
+    return table;
+}
+
+// ---- ModelUnit: the cull's functions of the class's own ---------------------
+
+const ModelUnit* ModelUnit::CastOwn(const void* pType) const {
+    if (pType == engine::MakeTypeObject(engine::pModelUnitType, engine::pModelUnitTypeVtable)) return this;
+    return pType == engine::MakeTypeObject(engine::pModelUnitBaseType, engine::pModelUnitBaseTypeVtable) ? this : nullptr;
+}
+
+const ModelUnit* ModelUnit::AsPlacementModel() const {
+    return Cast(engine::MakeTypeObject(engine::pModelUnitType, engine::pModelUnitTypeVtable));
+}
+
+u32 ModelUnit::CullCubeFacesOwn(ModelCubeFaceSet& set, bool viewTests) { return CullModelCubeFaces(*this, set, viewTests); }
+
+void ModelUnit::StepAnimOwn(const RenderPipeline& pipeline, u32, u32, const ModelView*, u32) {
+    StepModelAnim(*this, pipeline.clockStep);
+}
+
+void ModelUnit::UpdateShapeSpheresOwn() { UpdateModelShapeSpheres(*this); }
+
+bool ModelUnit::NeedsShapeSpheres() const {
+    return ((state >> ShapeModelState::kSpheresDirtyBit) & 1u) && HasInlineSphere();
+}
+
+void ModelUnit::UpdateUnitsOwn() { UpdateModelUnits(*this); }
 
 }  // namespace gsys

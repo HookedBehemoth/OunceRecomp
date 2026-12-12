@@ -1,10 +1,8 @@
 #pragma once
 
-#include <cstdio>
-#include <cstdlib>
-
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_ModelViews.h"
+#include "engine/engine_Boundary.h"
 #include "gsys/gsys_Occluder.h"
 #include "nn/g3d/g3d_ShapeObj.h"
 #include "nn/types.h"
@@ -28,8 +26,6 @@ static_assert(NN_OFFSETOF(ShapeSphere, radius) == 0x10);
 
 // ---- Region A: Prepare ------------------------------------------------------
 
-struct CullModelUnit;
-
 struct ShapeViewCache;
 
 namespace ShapePassViewFlag {
@@ -43,15 +39,13 @@ constexpr u32 kWorldBoxes = (1u << 0) | (1u << 6);
 constexpr u32 kOccluderTest = 1u << 7;
 }  // namespace ShapeItemFlag
 
-/// An animation parameter's curve: the next value from the stepped one and the parameter's two words
-using AnimCurveFunc = f32 (*)(f32 value, f32 unk04, f32 unk08, u64 arg);
-
+/// An animation's frame (nn::g3d's AnimFrameCtrl as the cull reads it): the curve takes the stepped value to the next
 struct AnimParam {
     f32 value = 0.0f;
-    f32 unk04 = 0.0f;
-    f32 unk08 = 0.0f;
+    f32 unk04 = 0.0f;                       // +0x04: the start
+    f32 unk08 = 0.0f;                       // +0x08: the end
     f32 step = 0.0f;
-    AnimCurveFunc pFunction = nullptr;
+    engine::GuestCode pFunction{};          // +0x10: the game's curve (g3d_play_policy_onetime, g3d_play_policy_loop)
     u64 functionArg = 0;
 };
 static_assert(sizeof(AnimParam) == 0x20);
@@ -59,14 +53,19 @@ static_assert(NN_OFFSETOF(AnimParam, step) == 0x0c);
 static_assert(NN_OFFSETOF(AnimParam, pFunction) == 0x10);
 static_assert(NN_OFFSETOF(AnimParam, functionArg) == 0x18);
 
-struct AnimItem {
-    virtual ~AnimItem() = default;
-    AnimParam* pParam = nullptr;
+/// The curve of an animation's frame: the next value from the stepped one, the start and the end
+GUEST_CODE(g3d_play_policy_onetime, g3d_play_policy_loop)
+f32 CallAnimCurve(engine::GuestCode code, f32 value, f32 start, f32 end, u64 arg);
 
-    /// After the owner's step of the parameter
-    virtual void StepOwner() {}
-    /// The item's value applied to the model
-    virtual void Apply(CullModelUnit& model) {}
+/// An animation of a model's controller (its class is not known)
+struct GUEST_CLASS() AnimItem {
+    virtual ~AnimItem() = default;
+    AnimParam* pParam = nullptr;   // +0x08
+
+    /// After the owner's step of the frame: the curves at it
+    GUEST_VIRTUAL(0xc0) void StepOwner();
+    /// Its values applied to the model's part (ModelUnit::animTarget)
+    GUEST_VIRTUAL(0x1c0) void Apply(void* pTarget);
 };
 
 namespace AnimFlag {
@@ -78,7 +77,7 @@ constexpr s32 kEnabledBit = 4;
 
 struct AnimController {
     u8 reserved00[8] = {};
-    const CullModelUnit* pOwner = nullptr;   // +0x08
+    const ModelUnit* pOwner = nullptr;       // +0x08: the model that steps the frames
     s32 list0Count = 0;                      // +0x10: skeletal animations
     s32 list0Capacity = 0;
     AnimItem** ppList0 = nullptr;
@@ -129,79 +128,34 @@ constexpr u32 kWorldMatrixMode = 1u << 7;
 constexpr s32 kAddOffsetBit = 8;
 }  // namespace ShapePlacementFlag
 
-struct ShapeCullContext;
-
-struct ShapeCullContext;
-
-struct CullModelUnit;
-
-/// The models' default animation step (the controller's three lists) and shape sphere update (each listed shape's
-/// world sphere and box, their union the model's sphere)
-void StepModelAnim(CullModelUnit& model, ShapeCullContext& ctx);
-void UpdateModelShapeSpheres(CullModelUnit& model);
+/// The models' default animation step (the controller's three lists, by the time step) and shape sphere update (each
+/// listed shape's world sphere and box, their union the model's sphere)
+void StepModelAnim(ModelUnit& model, f32 timeStep);
+void UpdateModelShapeSpheres(ModelUnit& model);
 
 /// The units' default block update (the billboard and LOD words, the unit placements, the shapes' instance lists and
-/// the materials' copies) and unit update (the shapes' placement members)
-void UpdateModelBlocks(CullModelUnit& m, const ModelView* pViews, s32 count, ModelEvent& rec);
-void UpdateModelUnits(CullModelUnit& m);
+/// the materials' copies; model_unit_blocks_update, the cull's event its billboard rows' scratch) and unit update (the
+/// shapes' placement members, the palette and the world units)
+void UpdateModelBlocks(ModelUnit& m, const ModelView* pViews, s32 count, ModelEvent& rec);
+void UpdateModelUnits(ModelUnit& m);
 
-/// A model's manager
-struct ModelManagerLink {
-    virtual ~ModelManagerLink() = default;
-    /// The model's shapes into the shadow lists, bit 0 set when a list took it (the engine's default is
-    /// SubmitModelShadowLists on the manager's scene, inlined in its CullModel)
-    virtual u32 SubmitShadowLists(CullModelUnit& model) = 0;
-};
+/// The game's writers of a model part's blocks (ModelUnit::animTarget), for the ring copy
+GUEST_CALL(shape_world_write_billboard) void WriteWorldBillboard(void* pPart, u32 view, const f32* pColumns, u32 copy);
+GUEST_CALL(shape_model_skeleton_palette_write) void WriteSkeletonPalette(void* pPart, u32 copy);
+GUEST_CALL(shape_world_write_units) void WriteWorldUnits(void* pPart, u32 copy);
+/// A material's block copy (ring copy copy)
+GUEST_CALL(ubo_material_copy_write) void WriteMaterialCopy(Material* pMaterial, u32 copy);
+/// The material set's pass bits from the model's materials
+GUEST_CALL(model_shape_pass_bits_build) void BuildShapePassBits(PassMaterialSet* pSet, ModelUnit* pModel);
+/// A shape's slice of the geometry cull's block for a view (GeometryCullingMgr; the pipeline's +0x3b78)
+GUEST_CALL(cull_geometry_slot_alloc)
+void AllocGeometrySlot(const void* pManager, const void* pObject, u32 view, s32 lod, u32 one, u32 used);
 
-/// A model's unit with the cull's functions (in the engine they are ModelUnit's own: here the units of the other code
-/// do without them)
-struct CullModelUnit : ModelUnit {
-    /// Its model object (its part +0xd8). A unit whose animations apply themselves to it must say where it is: the base's
-    /// parts of it are fields of ModelUnit (pSkeleton, pMaterials ...)
-    virtual nn::g3d::ModelObj* GetModelObj() {
-        std::fputs("gsys::CullModelUnit::GetModelObj: an animation is applied to a unit whose class does not override this\n", stderr);
-        std::abort();
-    }
-    virtual void BuildPassBits(PassMaterialSet& set) {}
-    virtual void StepAnim(ShapeCullContext& ctx, u32 flags, u32 viewMask, const FirstView* pViews, u32 viewCount) {
-        StepModelAnim(*this, ctx);
-    }
-    virtual void UpdateShapeSpheres() { UpdateModelShapeSpheres(*this); }
-    /// Its own sphere (not another's) is out of date
-    bool NeedsShapeSpheres() const { return ((state >> ShapeModelState::kSpheresDirtyBit) & 1u) && HasInlineSphere(); }
-    virtual void GetInstanceSetScale(f32* pRows, f32 out[3], u32 w3) {}
-    /// The model as the placement model the instance set's matrix mode is read from (a runtime type cast: itself, or
-    /// null when it is not one)
-    virtual const ModelUnit* AsPlacementModel() const { return this; }
-    /// The view loop (the engine calls the table's entry)
-    virtual u32 CullViews(u32 entry, ModelView* pViews, s32 count, ModelViewRecord* pRecords,
-                          const RenderPipeline& pipeline, u32 viewMask, u32 flags, s32 arena) {
-        return CallModelViews(entry, *this, pViews, count, pRecords, pipeline, viewMask, flags, arena);
-    }
-    /// The instances' cull of a view (entry: the table's, by the pass set's and the view's place)
-    virtual u32 CallInstancesView(u32 entry, ModelViewRecord& record, s32 count, const RenderPipeline& pipeline,
-                                  u32 flags, s32 arena) const {
-        return CallModelInstancesView(entry, *this, record, count, pipeline, flags, arena);
-    }
-    /// Its cube cull: by default its shapes' records for the faces its box (or sphere) is seen in
-    virtual u32 CullCubeFaces(ModelCubeFaceSet& set, bool box) { return CullModelCubeFaces(*this, set, box); }
-    /// The update before the blocks' (once, when the state asks for it)
-    virtual void PreUpdate(void* pCtx) {}
-    /// The blocks' update; the globals and the event are the engine's statics the default reads
-    virtual void UpdateBlocks(void* pCtx, const ModelView* pViews, s32 count, ModelEvent& rec) {
-        UpdateModelBlocks(*this, pViews, count, rec);
-    }
-    virtual void UpdateUnits() { UpdateModelUnits(*this); }
-    virtual void WriteWorldBillboard(u32 view, const f32 colMajor[16], u32 copy) {}
-    virtual void WriteSkeletonPalette(u32 copy) {}
-    virtual void WriteWorldUnits(u32 copy) {}
-    virtual void BuildShapeList(ShapeListItem* pShape, u32 copy) {}
-    virtual void WriteMaterialCopy(Material* pMaterial, u32 copy) {}
-};
-
-struct ShapeCullContext {
-    u32 viewMask = 0;
-    f32 timeStep = 0.0f;
+/// A model's manager, as its second base (the model's +0x80)
+struct GUEST_CLASS() ModelManagerLink {
+    /// The model's shapes into the shadow lists, bit 0 set when a list took it (model_mgr_shadow_lists_submit, which
+    /// the cull runs inline: the game's, libs' SubmitModelShadowLists is not connected)
+    GUEST_VIRTUAL(0x10) u32 SubmitShadowLists(ModelUnit& model);
 };
 
 namespace ShapeCullFlag {
@@ -215,32 +169,13 @@ constexpr u32 kViewTestsNoCascade = kViewTests | kSkipCascadeCalls;
 constexpr s32 kCycleStepBit = 7;
 }  // namespace ShapeCullFlag
 
+/// What the cull's preparation leaves for the rest: the flags and views it settled on, and the event record the cull's
+/// events share
 struct ShapePrepareFrame {
     u32 flags = 0;
     u32 viewMask = 0;
-    u32 arenaSlot = 0;
-    ShapeCullContext* pContext = nullptr;
-    u32 viewCount = 0;
-    const FirstView* pViews = nullptr;
     u32 viewTests = 0;
     ModelEvent event{};
-};
-
-// ---- Region E1: Cube faces --------------------------------------------------
-
-struct CubeCaptureState {
-    u8 capturing = 0;
-};
-
-struct CubeCaptureContext {
-    ModelCubeFaceSet* pFaceSet = nullptr;
-    const CubeCaptureState* pState = nullptr;
-};
-
-struct CubeFacesResult {
-    u32 result = 0;
-    u32 faceMask = 0;
-    bool faceMaskSet = false;
 };
 
 // ---- Region E2: Shape lists -------------------------------------------------
@@ -277,33 +212,31 @@ constexpr s32 kSecondRecordBit = 5;
 constexpr u32 kShadowLow = 1u << 6;
 }  // namespace ShapeViewRecordByte
 
-struct PushList {
-    s32 count = 0;
-    s32 capacity = 0;
-    const void** ppEntries = nullptr;
+/// The query blocks the cull pushes for the near views (the pipeline's object +0x3b70): counted on past the capacity
+struct QueryBlockPushList {
+    u8 reserved00[8] = {};
+    s32 count = 0;                       // +0x08
+    s32 capacity = 0;                    // +0x0c
+    const void** ppEntries = nullptr;    // +0x10
 };
+static_assert(NN_OFFSETOF(QueryBlockPushList, count) == 0x08);
+static_assert(NN_OFFSETOF(QueryBlockPushList, ppEntries) == 0x10);
 
-struct ShapeListContext {
-    virtual ~ShapeListContext() = default;
-    const SunShadowModule* pShadows = nullptr;   // the pipeline's
-    PushList* pPushList = nullptr;
-    const void* pSlotContext = nullptr;
-
-    virtual void AllocGeometrySlot(const void* pObj, u32 view, s32 lod, u32 one, u32 b44) const {}
-};
-
+/// A view's locals of the shape lists, as the cull lays them out on its stack for a shape item's LOD test
 struct ShapeViewLocals {
-    u32 view = 0;
-    u32 camera = 0;
-    s32 lod = 0;
-    const ViewCamera* pCam = nullptr;
-    const GridOccluder* pOccluder = nullptr;
-    const sead::CameraVolume* pCullVolume = nullptr;
-    const void* pSlot = nullptr;
-    const ShapeListContext* pListContext = nullptr;   // (the default LOD test's geometry slot allocation)
-    f32* pLodDistanceOut = nullptr;
-    f32 lodDistance = 0.0f;
+    u32 view = 0;                                       // +0x00
+    u32 camera = 0;                                     // +0x04
+    s32 lod = 0;                                        // +0x08
+    u8 pad0c[4] = {};                                   // +0x0c
+    const ViewCamera* pCam = nullptr;                   // +0x10
+    const GridOccluder* pOccluder = nullptr;            // +0x18
+    const sead::CameraVolume* pCullVolume = nullptr;    // +0x20: the view's of the camera
+    const void* pGeometryCull = nullptr;                // +0x28: the pipeline's object +0x3b78 (AllocGeometrySlot)
+    f32* pLodDistanceOut = nullptr;                     // +0x30
 };
+static_assert(sizeof(ShapeViewLocals) == 0x38);
+static_assert(NN_OFFSETOF(ShapeViewLocals, pCam) == 0x10);
+static_assert(NN_OFFSETOF(ShapeViewLocals, pLodDistanceOut) == 0x30);
 
 // ---- Region G: Unit blocks --------------------------------------------------
 
@@ -321,37 +254,25 @@ constexpr u16 kAny = 0x1a00u;
 constexpr u16 kClear = 0xe5ffu;
 }  // namespace BlocksPlacement
 
-__attribute__((weak)) extern const u32 s_FrameHalf;
-__attribute__((weak)) extern const nn::g3d::ShapeMemberTable s_ShapeMembers;
 
 // ---- Functions --------------------------------------------------------------
 
 void MergeShapeSphere(ShapeSphere& out, const ShapeSphere& a, const ShapeSphere& b);
 void UpdateShapeWorldSphere(const nn::g3d::ShapeObj& entry, const nn::g3d::SkeletonObj& skeleton);
 
-u32 PrepareCpuShapes(CullModelUnit& model, u32 flags, const FirstView* pViews, u32 viewCount,
-                     ShapeCullContext& ctx, u32 arenaSlot, const nn::g3d::ShapeMemberTable& table, ShapePrepareFrame& fr);
+u32 PrepareCpuShapes(ModelUnit& model, u32 flags, const ModelView* pViews, u32 viewCount, const RenderPipeline& pipeline,
+                     const nn::g3d::ShapeMemberTable& table, ShapePrepareFrame& fr);
 u32 ComputeModelViewsIndex(u32 F, const ModelUnit& model, const ModelView* pViews);
 
-CubeFacesResult CullCpuShapesCubeFaces(CullModelUnit& model, u32 viewsResult, const CubeCaptureContext& ctx,
-                                       u32 viewTests);
+/// The model's cube cull for the pipeline's cube faces, when its material set casts into them and a capture runs
+u32 CullCpuShapesCubeFaces(ModelUnit& model, const RenderPipeline& pipeline, u32 viewTests);
 
-void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, const ShapeListContext& ctx, u32 a5);
+void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, const RenderPipeline& pipeline, u32 arena);
 
-void CullCpuShapesBlocks(CullModelUnit& m, void* pCtx, u32 frameWord, const ModelView* pViews, s32 count,
-                         ModelEvent& rec);
+void CullCpuShapesBlocks(ModelUnit& m, const RenderPipeline& pipeline, const ModelView* pViews, s32 count, ModelEvent& rec);
 
-/// What CullModel reads of the render pipeline (the engine passes the pipeline itself)
-struct ModelCullContext {
-    ShapeCullContext prepare{};
-    RenderPipeline* pPipeline = nullptr;
-    CubeCaptureContext cubes{};
-    const ShapeListContext* pLists = nullptr;
-    u32 frame = 0;
-};
-
-/// cull_cpu_shapes: one model's cull for the views. Its preparation (event, pass bits, animation, spheres, instances),
-/// the view loop, its cube faces, the shadow lists, the views' shape lists and, when anything took it, its blocks
-void CullModel(CullModelUnit& model, u32 flags, ModelView* pViews, u32 viewCount, ModelCullContext& ctx, u32 arena);
+/// One model's cull for the views: its preparation (event, pass bits, animation, spheres, instances), the view loop,
+/// its cube faces, the shadow lists, the views' shape lists and, when anything took it, its blocks
+void CullModel(ModelUnit& model, u32 flags, ModelView* pViews, u32 viewCount, const RenderPipeline& pipeline, u32 arena);
 
 }  // namespace gsys

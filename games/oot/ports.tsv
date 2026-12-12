@@ -59,7 +59,6 @@ address	label	how	symbol	file
 8008f840	draw_elements_instanced	citation+replace	nn::gfx::CommandBuffer::DrawIndexedOfGame	libs/include/nn/gfx/gfx_CommandBuffer.h
 8008fc00	draw_material_bind	replace	gsys::BindMaterial	libs/include/gsys/gsys_MaterialBind.h
 80099050	depth_grid_frame_begin	citation	agl::DepthBufferEx::BeginFrame	libs/include/agl/agl_OcclusionDepth.h
-8009bb80	cull_cpu_shapes	citation	gsys::CullModel	libs/include/gsys/gsys_ShapeCull.h
 800a8770	model_event_delegate_listens	citation+default	gsys::ModelEventHandler::DelegateListens	libs/include/gsys/gsys_ModelUnit.h
 800a8ae0	shape_user_param_write	citation	gsys::WriteShapeUserParam	libs/include/gsys/gsys_ModelComponent.h
 800a8ae0	shape_user_param_write	citation	nn::g3d::WriteShapeUnitRow	libs/include/nn/g3d/g3d_ShapeObj.h
@@ -436,6 +435,7 @@ address	label	how	symbol	file
 8050d9f0	model_probe_point_update	citation	gsys::UpdateModelComponent	libs/include/gsys/gsys_ModelComponent.h
 8050fb60	model_unit_env_record_apply	citation	gsys::ApplyEnvRecord	libs/include/gsys/gsys_ModelComponent.h
 80511b90	model_unit_actor_info_flags	citation	gsys::SetModelActorInfo	libs/include/gsys/gsys_ModelUnit.h
+805132f0	model_unit_type_cast	default	gsys::ModelUnit::CastOwn	libs/include/gsys/gsys_ModelUnit.h
 805134c0	model_instance_setup	citation	gsys::SetupModelInstance	libs/include/gsys/gsys_ModelOptions.h
 80516d50	model_lod_table_write	citation	gsys::WriteModelLodTables	libs/include/gsys/gsys_ModelUnit.h
 80516f10	material_set_build	citation	gsys::BuildModelMaterialSet	libs/include/gsys/gsys_ModelInit.h
@@ -443,6 +443,7 @@ address	label	how	symbol	file
 80517340	model_shape_item_get	default	gsys::ModelUnit::GetShapeItemOwn	libs/include/gsys/gsys_ModelUnit.h
 80517d80	texres_release	citation+replace	agl::TextureDataMgr::Release	libs/include/agl/agl_TextureData.h
 80518380	model_shape_flags_from_material	citation	gsys::SetupMaterialFlags	libs/include/gsys/gsys_ModelInit.h
+80519830	model_material_count	default	gsys::ModelUnit::GetMaterialCountOwn	libs/include/gsys/gsys_ModelUnit.h
 80519aa0	-	citation	gsys::SyncMaterialStateOption	libs/include/gsys/gsys_ModelUnit.h
 8051a860	model_scene_b08_shapes_add	citation	gsys::AddSceneMaterialShapes	libs/include/gsys/gsys_LocalShadow.h
 8051c740	model_unit_init	citation	gsys::InitModelUnit	libs/include/gsys/gsys_ModelInit.h
@@ -1485,6 +1486,9 @@ address	label	how	symbol	file
 835b3870	pass_gbuffer_begin	citation	gsys::BeginGBuffer	libs/include/gsys/gsys_GBufferDraw.h
 835b4890	gbuffer_bind	citation	gsys::BindGBuffer	libs/include/gsys/gsys_GBufferDraw.h
 835b48f0	-	citation	gsys::WaitForSet	libs/src/gsys/gsys_GBufferMerge.cpp
+835b6d70	model_anim_step	default	gsys::ModelUnit::StepAnimOwn	libs/include/gsys/gsys_ModelUnit.h
+835b97a0	model_shape_spheres_update	default	gsys::ModelUnit::UpdateShapeSpheresOwn	libs/include/gsys/gsys_ModelUnit.h
+835b9b00	model_unit_block_update_default	default	gsys::ModelUnit::UpdateUnitsOwn	libs/include/gsys/gsys_ModelUnit.h
 83607e80	occl_gating_c	replace	gsys::ShapeOcclusionQuery::DrawIndexStream	libs/include/gsys/gsys_ModelUnit.h
 8360a1b0	pass_pre_deferred_xlu	citation	gsys::OpaqueXluStep::DrawPreDeferredXlu	libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp
 8360a9b0	-	citation	agl::OcclusionQuerySet::DrawTests	libs/include/agl/agl_OcclusionQuery.h
@@ -1512,6 +1516,7 @@ address	label	how	symbol	file
 83626e70	pass_shadow_mask_temp_draw	citation	gsys::ShadowMask::Draw	libs/include/gsys/gsys_SunShadow.h
 83628800	model_unit_draw_items_count	citation	gsys::NotifyModelInstancesChanged	libs/include/gsys/gsys_ModelItems.h
 83647b20	cull_instances_view_e111	replace	gsys::CullInstancesView111	libs/include/gsys/gsys_ModelViews.h
+8366c1d0	model_cube_cull	default	gsys::ModelUnit::CullCubeFacesOwn	libs/include/gsys/gsys_ModelUnit.h
 8366d570	cull_query_block_alloc	replace	gsys::AllocQueryBlock	libs/include/gsys/gsys_ModelViews.h
 836c4530	-	citation	gsys::FrameOutput::Copy	libs/src/gsys/gsys_FrameOutput.cpp
 836c4ab0	reduced_target_end	citation	gsys::EndReducedTarget	libs/include/gsys/gsys_ReducedTarget.h

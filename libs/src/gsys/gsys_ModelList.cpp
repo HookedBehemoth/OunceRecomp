@@ -151,7 +151,7 @@ void WriteModelListBounds(ModelList& list, const f32 (&box)[6], const f32 (&row4
 
 void PrepareModelPoint(ModelList& list) {
     for (s32 i = 0; i < list.pointUnitCount; ++i) {
-        CullModelUnit& model = *list.pPointUnits[i].pPrepare;
+        ModelUnit& model = *list.pPointUnits[i].pPrepare;
         if (model.NeedsShapeSpheres()) model.UpdateShapeSpheres();
     }
 }

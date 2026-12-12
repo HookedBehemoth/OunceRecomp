@@ -2,6 +2,7 @@
 
 #include "gsys/gsys_ModelGroup.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_ShapeCull.h"
 #include "nn/os/os_Atomic.h"
 #include "sead/sead_PtrArray.h"
 

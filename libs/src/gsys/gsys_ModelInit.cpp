@@ -112,8 +112,7 @@ void SetTexturesBound(PassMaterialSet& set, s32 m) {
 void InitAnims(ModelInitUnit& unit, const ModelInitRecord& record, ModelInitEnv& env, SetupAllocContext* pCtx) {
     if (record.pAnim != nullptr) {
         unit.cull.pAnim = record.pAnim;
-        ShapeCullContext start;   // (no time passes)
-        StepModelAnim(unit.cull, start);
+        StepModelAnim(unit.cull, 0.0f);   // (no time passes)
     } else if (record.autoAnims == 1 && env.HasAutoAnims()) {
         unit.cull.pAnim = env.MakeAutoAnims(unit.setup, pCtx);
     }

@@ -45,17 +45,6 @@ libs/include/gsys/gsys_RenderPipeline.h	OnFrameEvent
 libs/include/gsys/gsys_RenderPipeline.h	OnItemsChanged
 libs/include/gsys/gsys_SceneActors.h	OnFreed
 libs/include/gsys/gsys_SceneActors.h	OnTaken
-libs/include/gsys/gsys_ShapeCull.h	AllocGeometrySlot
-libs/include/gsys/gsys_ShapeCull.h	Apply
-libs/include/gsys/gsys_ShapeCull.h	BuildPassBits
-libs/include/gsys/gsys_ShapeCull.h	BuildShapeList
-libs/include/gsys/gsys_ShapeCull.h	GetInstanceSetScale
-libs/include/gsys/gsys_ShapeCull.h	PreUpdate
-libs/include/gsys/gsys_ShapeCull.h	StepOwner
-libs/include/gsys/gsys_ShapeCull.h	WriteMaterialCopy
-libs/include/gsys/gsys_ShapeCull.h	WriteSkeletonPalette
-libs/include/gsys/gsys_ShapeCull.h	WriteWorldBillboard
-libs/include/gsys/gsys_ShapeCull.h	WriteWorldUnits
 libs/include/gsys/gsys_VfxCallback.h	OnEmitterSetDrawBegin
 libs/include/gsys/gsys_VfxCallback.h	OnEmitterSetDrawEnd
 libs/include/gsys/gsys_VfxCallback.h	OnProgramBind

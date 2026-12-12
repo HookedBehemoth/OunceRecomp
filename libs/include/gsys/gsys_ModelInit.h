@@ -91,7 +91,7 @@ public:
 struct ModelInitUnit {
     ModelSetupUnit setup;
     nn::g3d::ModelObj& obj;   // its part +0xd8
-    CullModelUnit& cull;
+    ModelUnit& cull;
 };
 
 /// The places of a unit's parts in its one piece of memory

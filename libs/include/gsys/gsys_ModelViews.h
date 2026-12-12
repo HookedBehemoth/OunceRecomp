@@ -487,9 +487,6 @@ namespace ViewsModelFlag {
 constexpr s32 kNoViewsBit = 9;
 }  // namespace ViewsModelFlag
 
-struct CullModelUnit;   // gsys_ShapeCull.h
-
-
 // ---- Cube cull types --------------------------------------------------------
 
 /// MaterialSetEntry::state bits 2..3: the material casts into the cube map.
@@ -497,24 +494,30 @@ constexpr u32 MaterialCastsIntoCube = 0xcu;
 /// PassMaterialSet::queuesUsed: key list sel sets bit 5 + sel.
 constexpr u32 CubeListBit0 = 1u << 5;
 
+/// The records the cube cull takes (the cube manager's +0x30): an index at or past the capacity takes none
 struct ModelCubeRecordBuffer {
-    s32 capacity = 0;
-    ShapeListRecord* pRecords = nullptr;
+    u8 reserved00[8] = {};
+    s32 capacity = 0;                        // +0x08
+    u8 reserved0c[4] = {};
+    ShapeListRecord* pRecords = nullptr;     // +0x10
 };
+static_assert(NN_OFFSETOF(ModelCubeRecordBuffer, capacity) == 0x08);
+static_assert(NN_OFFSETOF(ModelCubeRecordBuffer, pRecords) == 0x10);
 
-struct ModelCubeKeyList {
-    s32 count = 0;
-    ShapeListRecord** ppEntries = nullptr;
-};
+constexpr s32 ModelCubeFaceMax = 64;
 
+/// The cube faces a capture culls models for (the cube manager's +0xf18)
 struct ModelCubeFaceSet {
-    s32 faceCount = 0;
-    s32 lodLimit = 0;
-    const CubeFaceCamera* const* ppFaceCameras = nullptr;
-    s32* pRecordCounter = nullptr;
-    ModelCubeRecordBuffer* pRecordBuffer = nullptr;
-    ModelCubeKeyList* pKeyLists[2] = {};
+    s32 faceCount = 0;                                        // +0x000
+    s32 lodLimit = 0;                                         // +0x004
+    const CubeFaceCamera* ppFaceCameras[ModelCubeFaceMax] = {};   // +0x008
+    s32* pRecordCounter = nullptr;                            // +0x208
+    ModelCubeRecordBuffer* pRecordBuffer = nullptr;           // +0x210
+    RenderQueue* pKeyLists[2] = {};                           // +0x218: the records of the faces' first and second keys
 };
+static_assert(NN_OFFSETOF(ModelCubeFaceSet, ppFaceCameras) == 0x008);
+static_assert(NN_OFFSETOF(ModelCubeFaceSet, pRecordCounter) == 0x208);
+static_assert(NN_OFFSETOF(ModelCubeFaceSet, pKeyLists) == 0x218);
 
 
 
@@ -563,7 +566,7 @@ GUEST_REPLACE(cull_instances_view_e111) bool CullInstancesView111(const ModelUni
                                                                   s32 count, const RenderPipeline& pipeline, u32 flags,
                                                                   s32 arena);
 
-u32 CallModelViews(u32 index, CullModelUnit& model, ModelView* pViews, s32 count, ModelViewRecord* pRecs,
+u32 CallModelViews(u32 index, ModelUnit& model, ModelView* pViews, s32 count, ModelViewRecord* pRecs,
                    const RenderPipeline& pipeline, u32 mask, u64 flags, s32 arena);
 
 }  // namespace gsys

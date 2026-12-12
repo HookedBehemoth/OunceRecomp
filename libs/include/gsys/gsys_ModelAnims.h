@@ -38,7 +38,7 @@ static_assert(NN_OFFSETOF(ModelAutoAnims, count) == 0x390);
 sead::Random& GetAnimRandom();
 
 /// model_autoplay_anim_bind: makes the file's animations, puts them on the model and shows their first frame
-void BindModelAutoAnims(AnimController& controller, const ModelAutoAnims& anims, CullModelUnit& model, nn::g3d::ModelObj& obj,
+void BindModelAutoAnims(AnimController& controller, const ModelAutoAnims& anims, ModelUnit& model, nn::g3d::ModelObj& obj,
                         const nn::g3d::ResModel& res, void* pHeap);
 
 }  // namespace gsys

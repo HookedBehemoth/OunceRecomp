@@ -2,6 +2,7 @@
 
 #include "engine/engine_Boundary.h"
 #include "gsys/gsys_Env.h"
+#include "nn/g3d/g3d_ShapeObj.h"
 
 namespace gsys {
 
@@ -16,12 +17,18 @@ struct ViewBlocksSetup {
 static_assert(sizeof(ViewBlocksSetup) == 0x18);
 
 /// The scene views' shared layout: the camera blocks' members and what a texture table holds
-/// What the scene layout's +0xa0 points to the pointer of: +0x64 the byte offset of the LOD nibbles in an instance's
-/// uniform block (ModelInstance::lodNibbles, which FlushInstanceLod copies there)
+/// What the scene layout's +0xa0 points to the pointer of: the members of an instance's (and a shape's) uniform block,
+/// by nn::g3d::ShapeMemberTable's numbers. The LOD nibbles' (ModelInstance::lodNibbles, which FlushInstanceLod copies
+/// there) are member 8's, at +0x64
 struct InstanceUniformLayout {
-    u8 unk00[0x64] = {};
-    u32 lodMemberOffset = 0;   // +0x64
+    struct Member {
+        u32 unk00 = 0;
+        u32 offset = 0;   // +0x04: in bytes
+        u32 unk08 = 0;
+    };
+    Member members[nn::g3d::ShapeMemberTable::MemberCount] = {};
 };
+static_assert(NN_OFFSETOF(InstanceUniformLayout, members[nn::g3d::ShapeMemberTable::Member_Unk8].offset) == 0x64);
 
 struct SceneViewLayout {
     u8 reserved000[8] = {};
@@ -36,7 +43,6 @@ struct SceneViewLayout {
 };
 static_assert(NN_OFFSETOF(SceneViewLayout, viewBlock) == 0x08);
 static_assert(NN_OFFSETOF(SceneViewLayout, ppInstanceLayout) == 0xa0);
-static_assert(NN_OFFSETOF(InstanceUniformLayout, lodMemberOffset) == 0x64);
 static_assert(NN_OFFSETOF(SceneViewLayout, textureIds) == 0x380);
 static_assert(NN_OFFSETOF(SceneViewLayout, unk3a0) == 0x3a0);
 
@@ -44,6 +50,8 @@ static_assert(NN_OFFSETOF(SceneViewLayout, unk3a0) == 0x3a0);
 __attribute__((weak)) extern const SceneViewLayout* const s_pSceneViewLayout;
 __attribute__((weak)) extern const s32 s_SystemTextureIds[];
 inline const SceneViewLayout& GetSceneViewLayout() { return *s_pSceneViewLayout; }
+/// The members' offsets of the instances' uniform block, from the scene layout
+nn::g3d::ShapeMemberTable ReadShapeMembers();
 inline s32 GetSystemTextureId(s32 slot) { return s_SystemTextureIds[slot]; }
 const void* GetPrimitiveTexture(s32 index);
 const agl::UniformBlock* GetDefaultBlock();

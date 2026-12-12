@@ -55,7 +55,7 @@ T* MakeAnim(typename T::InitializeArgument& arg, u32 fileFlags, const Res& file,
 
 }  // namespace
 
-void BindModelAutoAnims(AnimController& controller, const ModelAutoAnims& anims, CullModelUnit& model, nn::g3d::ModelObj& obj,
+void BindModelAutoAnims(AnimController& controller, const ModelAutoAnims& anims, ModelUnit& model, nn::g3d::ModelObj& obj,
                         const nn::g3d::ResModel& res, void* pHeap) {
     AnimList skeletal{controller.list0Count, controller.list0Capacity, controller.ppList0};
     AnimList material{controller.list1Count, controller.list1Capacity, controller.ppList1};
@@ -98,8 +98,7 @@ void BindModelAutoAnims(AnimController& controller, const ModelAutoAnims& anims,
         StartAnim(*pAnim, anims.GetStart(index) == ModelAutoAnims::StartRandom);
         boneVisibility.PushBack(pAnim);
     }
-    ShapeCullContext start;   // (no time passes)
-    StepModelAnim(model, start);
+    StepModelAnim(model, 0.0f);   // (no time passes)
 }
 
 }  // namespace gsys

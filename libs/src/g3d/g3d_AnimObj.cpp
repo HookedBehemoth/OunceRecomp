@@ -36,32 +36,12 @@ agl::CurveCache MakeEmptyCache() {
 
 }  // namespace
 
-f32 PlayOnce(f32 frame, f32 start, f32 end, u64) {
-    if (!(frame < end)) return end;
-    return frame < start ? start : frame;
-}
-
-f32 PlayLoop(f32 frame, f32 start, f32 end, u64) {
-    const f32 length = end - start;
-    if (frame >= end) {
-        if (length == 0.0f) return start;
-        const f32 past = frame - end;
-        return start + (past - length * static_cast<f32>(static_cast<s32>(past / length)));
-    }
-    if (frame < start) {
-        if (length == 0.0f) return start;
-        const f32 before = start - frame;
-        return end - (before - length * static_cast<f32>(static_cast<s32>(before / length)));
-    }
-    return frame;
-}
-
 void AnimFrameCtrl::Initialize(s32 frameCount, bool loop) {
     value = 0.0f;
     unk04 = 0.0f;
     unk08 = static_cast<f32>(frameCount);
     step = 1.0f;
-    pFunction = loop ? PlayLoop : PlayOnce;
+    pFunction = PlayPolicy(loop ? s_PlayPolicyLoop : s_PlayPolicyOnetime);
     functionArg = 0;
 }
 

@@ -218,11 +218,15 @@ void TestCascadeTestsAndCubeRecord() {
 
     s32 counter = 0;
     gsys::ShapeListRecord records[4] = {};
-    gsys::ModelCubeRecordBuffer recBuf{4, records};
+    gsys::ModelCubeRecordBuffer recBuf{};
+    recBuf.capacity = 4;
+    recBuf.pRecords = records;
     gsys::ShapeListRecord* list0Arr[4] = {};
     gsys::ShapeListRecord* list1Arr[4] = {};
-    gsys::ModelCubeKeyList list0{0, list0Arr};
-    gsys::ModelCubeKeyList list1{0, list1Arr};
+    gsys::RenderQueue list0{};
+    gsys::RenderQueue list1{};
+    list0.ppRecords = list0Arr;
+    list1.ppRecords = list1Arr;
     gsys::ModelCubeFaceSet faceSet{};
     faceSet.pRecordCounter = &counter;
     faceSet.pRecordBuffer = &recBuf;
@@ -231,7 +235,7 @@ void TestCascadeTestsAndCubeRecord() {
 
     const s32 sel = gsys::AddModelCubeRecord(faceSet, shape, 0x3fu, 2u);
     NN_TEST_CHECK(sel == 1);
-    NN_TEST_CHECK(list1.count == 1);
+    NN_TEST_CHECK(list1.recordCount == 1);
     NN_TEST_CHECK(records[0].mask == 0x3fu);
     NN_TEST_CHECK(records[0].sortKey == ((0x22ull << 48) | (static_cast<u64>(0x11u | (0x55u << 8)) << 12)));
     NN_TEST_CHECK(records[0].state == ((2u << 6) | 0x10u | 0x2u));
