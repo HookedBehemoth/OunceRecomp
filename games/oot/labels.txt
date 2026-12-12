@@ -2372,6 +2372,7 @@
 834bd0e0 grid_occluder_draw  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: x0 = the view's GridOccluder (+0x608)
 834be840 agl_memory_pool_init             # libs/include/agl/agl_GPUMemBlock.h (agl::detail::MemoryPool::Initialize): (pool, storage, size, request) the NVN pool made over the storage (builder: defaults, device, the request's flags & 0xfffffff, storage), mapped to +0x100, the flags | 0x80000000 at +0x108 and the next serial ([0x84e9fc58]+0x48) at +0x10c; ubo_heap_block_alloc's allocator path
 834bf260 conservative_raster               # replaced by libs' agl::RenderManager::SetConservativeRaster (GUEST_REPLACE)
+834bf480 agl_rm_primitive_restart          # libs/include/agl/agl_DrawHolder.h agl::RenderManager::SetPrimitiveRestart: (manager [GOT 0x84ca2d60] = hr_pRenderManager, not read; holder, index) nvnCommandBufferSetPrimitiveRestart(holder+0xd8, index != 0, index)
 834bf510 sampler_pool_check  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
 834bf750 desc_register_view               # docs/direct/texture-streaming.md: a texture object of the manager's own over a TextureData copy, initialized and registered: a new id (local shadows, sun cascades)
 834bf9b0 desc_id_release                  # docs/direct/texture-streaming.md: an id's count down; at 0 onto the deferred list (+0xa00 by +0xa60) that f_80557420 drains
@@ -2530,7 +2531,7 @@
 83607c20 shape_occlusion_query_construct  # libs/src/gsys/gsys_ShapeOcclusionQuery.cpp
 83607ce0 shape_occlusion_query_init       # libs/src/gsys/gsys_ShapeOcclusionQuery.cpp: (query, allocator, item, views)
 83607df0 shape_occlusion_query_index_stream # libs/src/gsys/gsys_ShapeOcclusionQuery.cpp ResolveIndexStream: (query, material, entry) the program's culled index block into +0x2c
-83607e80 occl_gating_c                    # work/assets/native/engine-jobs.md
+83607e80 occl_gating_c                    # libs/src/gsys/gsys_MaterialBind.cpp gsys::ShapeOcclusionQuery::DrawIndexStream: (query, holder, view) the view's (clamped) index stream, LOD 0, in one DrawElementsIndirect between agl_rm_primitive_restart(restart index) and (0); nothing when its block is null
 83607f40 draw_stored_list_restart        # hr/port/render/instance_drawers.h stored_list_primitive_restart: (q, job, on) SetPrimitiveRestart(on ? w[q+0x30] : 0) (hooked)
 83607f60 draw_stored_list_indirect       # hr/port/render/instance_drawers.h stored_list_draw_indirect: (q, job, view, k) DrawElementsIndirect from the query's per-view argument record (hooked)
 83607fc0 occl_gating_a                    # work/assets/native/engine-jobs.md: occlusion gating (ResetCounter, ReportCounter)

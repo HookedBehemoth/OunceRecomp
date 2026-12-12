@@ -313,6 +313,8 @@ struct RenderManager {
         return pTextures[index < textureCount ? index : 0u];
     }
     GUEST_REPLACE(conservative_raster) void SetConservativeRaster(DrawHolder& holder, u32 mode, u32 bits) const;
+    /// The holder's primitive restart: on with the index, off for index 0
+    GUEST_REPLACE(agl_rm_primitive_restart) void SetPrimitiveRestart(DrawHolder& holder, u32 restartIndex) const;
 };
 static_assert(NN_OFFSETOF(RenderManager, barrierFlags) == 0x9cc);
 static_assert(NN_OFFSETOF(RenderManager, copyBufferCount) == 0xd30);

@@ -704,12 +704,11 @@ void DrawIndexStreamLod(const ShapeOcclusionQuery& query, void* pNvnCommands, u3
         arguments + kIndirectArgumentBytes, arguments);
 }
 
-void DrawIndexStream(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view) {
-    if (GetStreamView(query, view).pBlock == nullptr) return;
-    nn::gfx::CommandBuffer cmd(pNvnCommands);
-    cmd.SetPrimitiveRestart(query.restartIndex != 0, query.restartIndex);
-    DrawIndexStreamLod(query, pNvnCommands, view, 0);
-    cmd.SetPrimitiveRestart(false, 0);
+void ShapeOcclusionQuery::DrawIndexStream(agl::DrawHolder& holder, u32 view) const {
+    if (GetStreamView(*this, view).pBlock == nullptr) return;
+    agl::GetRenderManager().SetPrimitiveRestart(holder, restartIndex);
+    DrawIndexStreamLod(*this, holder.pCommands, view, 0);
+    agl::GetRenderManager().SetPrimitiveRestart(holder, 0);
 }
 
 void BindBlendShapeBuffers(const SetupShapeItem& item, JobContext& ctx) {

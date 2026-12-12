@@ -92,6 +92,10 @@ void RenderManager::FinalizeBuffer(void* pBuffer, s32 kind) {
     nn::os::AtomicRef<s32>(GetObjectCount(kind)).fetch_sub(1, nn::os::MemoryOrder_Relaxed);
 }
 
+void RenderManager::SetPrimitiveRestart(DrawHolder& holder, u32 restartIndex) const {
+    nn::gfx::CommandBuffer(holder.pCommands).SetPrimitiveRestart(restartIndex != 0, restartIndex);
+}
+
 void DrawHolder::SetRecordingMode(u8 mode) {
     if (mode <= 2) nn::gfx::CommandBuffer(nvnCommands).SetRecordingMode(mode);
     recordingMode = mode;

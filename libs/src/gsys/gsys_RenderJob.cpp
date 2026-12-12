@@ -800,7 +800,7 @@ void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 dra
     if ((path & SubmeshPathFlag::kNotWholeMesh) == 0) {
         triangles = DrawWholeShape(item, shape, ctx, lod);
     } else if ((path & SubmeshPathFlag::kStoredList) != 0) {
-        DrawIndexStream(*item.pOcclusionQuery, pCmd, ctx.viewSlot);
+        item.pOcclusionQuery->DrawIndexStream(*ctx.job, ctx.viewSlot);
         triangles = static_cast<const ShapeLodCommands*>(shape.pLodDrawLists)[lod].triangleCount;
     } else if ((path & SubmeshPathFlag::kPerSubmesh) != 0) {
         const ItemSubmeshRuns* pList = nullptr;

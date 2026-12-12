@@ -35,7 +35,6 @@ void BindShapeBlock(void* pNvnCommands, const nn::g3d::ShapeObj& shape, u32 loca
 bool BindIndexStream(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view, s32 lod);
 /// ... the draw alone, of one of the stream's LODs (the primitive restart is set)
 void DrawIndexStreamLod(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view, s32 lod);
-void DrawIndexStream(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view);
 /// The vertex buffers that the shape's key shapes blend
 void BindBlendShapeBuffers(const SetupShapeItem& item, JobContext& ctx);
 

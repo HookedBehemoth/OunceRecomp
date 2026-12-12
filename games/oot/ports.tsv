@@ -1353,6 +1353,7 @@ address	label	how	symbol	file
 834be840	agl_memory_pool_init	citation+replace	agl::detail::MemoryPool::Initialize	libs/include/agl/agl_GPUMemBlock.h
 834bf140	-	citation	agl::ClearTextureAtUse	libs/include/agl/agl_TextureRegistry.h
 834bf260	conservative_raster	replace	agl::RenderManager::SetConservativeRaster	libs/include/agl/agl_DrawHolder.h
+834bf480	agl_rm_primitive_restart	replace	agl::RenderManager::SetPrimitiveRestart	libs/include/agl/agl_DrawHolder.h
 834bf750	desc_register_view	citation+replace	agl::RegisterTextureView	libs/include/agl/agl_TextureRegistry.h
 834c0030	agl_rm_pool_initialize	replace	agl::RenderManager::InitializePool	libs/include/agl/agl_DrawHolder.h
 834c0050	agl_rm_buffer_initialize	replace	agl::RenderManager::InitializeBuffer	libs/include/agl/agl_DrawHolder.h
@@ -1436,6 +1437,7 @@ address	label	how	symbol	file
 835b3870	pass_gbuffer_begin	citation	gsys::BeginGBuffer	libs/include/gsys/gsys_GBufferDraw.h
 835b4890	gbuffer_bind	citation	gsys::BindGBuffer	libs/include/gsys/gsys_GBufferDraw.h
 835b48f0	-	citation	gsys::WaitForSet	libs/src/gsys/gsys_GBufferMerge.cpp
+83607e80	occl_gating_c	replace	gsys::ShapeOcclusionQuery::DrawIndexStream	libs/include/gsys/gsys_ModelUnit.h
 8360a1b0	pass_pre_deferred_xlu	citation	gsys::OpaqueXluStep::DrawPreDeferredXlu	libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp
 8360a9b0	-	citation	agl::OcclusionQuerySet::DrawTests	libs/include/agl/agl_OcclusionQuery.h
 8360b600	pass_reflection	citation	gsys::Reflection::Draw	libs/include/gsys/gsys_Reflection.h

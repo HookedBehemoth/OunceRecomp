@@ -1223,6 +1223,9 @@ struct ShapeOcclusionQuery {
     void Init(void* pAllocator, const SetupShapeItem& item, s32 viewCount);
     /// Takes the program's block for the index stream; false when it has none
     bool ResolveIndexStream(const ShapeBindingEntry& entry);
+    /// The view's culled indices (the first LOD's) in one indirect draw, the primitive restart on around it; nothing
+    /// when the view has no block
+    GUEST_REPLACE(occl_gating_c) void DrawIndexStream(agl::DrawHolder& holder, u32 view) const;
 
     sead::Buffer<ShapeOcclusionQueryView> views{};   // +0x08
     sead::Buffer<u64> lodIndexBufferSizes{};         // +0x18: each LOD's, in bytes
