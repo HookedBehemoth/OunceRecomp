@@ -92,11 +92,6 @@ u32 gsys::SunShadow::TestSphereRecordBounds(const nn::util::Float4&, u32, u32) c
 u32 gsys::SunShadow::TestBoxAll(const ShadowBox&, u32, u32) const { return 0; }
 u32 gsys::SunShadow::TestSphereAll(const nn::util::Float4&, u32, u32) const { return 0; }
 
-namespace {
-int g_QueryBufferInits = 0;
-}  // namespace
-void gsys::FinalizeQueryBuffer(gsys::QueryBlock&) {}
-void gsys::InitializeQueryBuffer(gsys::QueryBlock&, u64, const agl::detail::MemoryPool*, u64, u32) { ++g_QueryBufferInits; }
 
 // agl's engine functions the linked units declare (not called here)
 void agl::ShaderProgram::Activate(agl::JobHolder&) const {}
@@ -109,8 +104,6 @@ void agl::RenderTargetColor::ApplyTextureData(const TextureData*, u32, u32) {}
 void agl::ApplyViewportScissor(const Viewport&, agl::JobHolder&, const RenderBuffer&) {}
 void agl::SetupRenderBuffer(const RenderBuffer&, agl::JobHolder&, const Viewport&, u32, u32, const RenderBufferClearValues&) {}
 void agl::RenderBuffer::End(agl::JobHolder&) const {}
-agl::DrawState::DrawState() {}
-void agl::DrawState::Apply(agl::JobHolder&) const {}
 void agl::VertexArray::Bind(agl::JobHolder&) const {}
 void agl::IndexStream::Draw(agl::JobHolder&) const {}
 void agl::IndexStream::DrawInstanced(agl::JobHolder&, s32, s32, u32) const {}

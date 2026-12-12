@@ -6,6 +6,7 @@
 #include "agl/agl_TextureData.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "sead/sead_Heap.h"
 
 namespace agl {
 
@@ -17,9 +18,27 @@ struct NvnBufferBuilder {
 
 }  // namespace
 
+void* detail::AllocHeapMemory(void* pHeap, u64 size, s32 alignment) {
+    if (sead::s_pHeapMgr == nullptr) return sead::AlignedAlloc(alignment, size);
+    sead::Heap* pAllocHeap = pHeap != nullptr ? static_cast<sead::Heap*>(pHeap) : sead::GetCurrentHeap();
+    return pAllocHeap != nullptr ? pAllocHeap->TryAlloc(size, alignment) : nullptr;
+}
+
+void GPUMemBlockBase::Construct(const void* pVirtuals, void* pHeap) {
+    *reinterpret_cast<const void**>(this) = pVirtuals;
+    m_pMemory = nullptr;
+    m_pMemoryPool = nullptr;
+    m_pHeap = pHeap;
+    m_pListNext = nullptr;
+    m_pListPrev = nullptr;
+    m_Size = 0;
+    m_Kind = 0;
+    m_Flags = 0;
+}
+
 GPUMemBlockBase* CreateGPUMemBlock(const GPUMemBlockDesc& desc, s32 copies) {
     void* pMemory = detail::AllocHeapMemory(desc.pHeap, sizeof(GPUMemBlockBase), alignof(GPUMemBlockBase));
-    auto* pBlock = new (pMemory) GPUMemBlockBase(desc.pHeap != nullptr ? desc.pHeap : detail::GetThreadHeap());
+    auto* pBlock = new (pMemory) GPUMemBlockBase(desc.pHeap != nullptr ? desc.pHeap : sead::GetCurrentHeap());
     AllocGPUMemBlock(*pBlock, desc, copies);
     pBlock->SetKind(static_cast<u16>(desc.kind));
     return pBlock;

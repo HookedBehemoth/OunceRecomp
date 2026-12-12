@@ -1,5 +1,6 @@
 // The light probes' memory, made with the probes' file.
 #include "gsys/gsys_LightProbeStorage.h"
+#include "sead/sead_Heap.h"
 
 #include <new>
 
@@ -139,7 +140,7 @@ bool LightProbeStorage::CreateBlocks(sead::Heap* pHeap) {
     desc.kind = kMemoryKind;
     desc.pName = "Unknown";
     void* pMemory = agl::detail::AllocHeapMemory(pHeap, sizeof(agl::GPUMemBlockBase), kAlignment);
-    auto* pBlock = new (pMemory) agl::GPUMemBlockBase(pHeap != nullptr ? pHeap : agl::detail::GetThreadHeap());
+    auto* pBlock = new (pMemory) agl::GPUMemBlockBase(pHeap != nullptr ? pHeap : sead::GetCurrentHeap());
     if (!agl::AllocGPUMemBlock(*pBlock, desc, 1) || pBlock->GetMemoryPool() == nullptr) {
         delete pBlock;
         return false;

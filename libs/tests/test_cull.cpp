@@ -11,13 +11,6 @@
 #include "agl/agl_OcclusionDepth.h"
 
 
-// Fakes of the engine functions the cull calls: the query blocks' report buffers (counted).
-namespace {
-int g_QueryBufferInits = 0;
-}  // namespace
-void gsys::FinalizeQueryBuffer(gsys::QueryBlock&) {}
-void gsys::InitializeQueryBuffer(gsys::QueryBlock&, u64, const agl::detail::MemoryPool*, u64, u32) { ++g_QueryBufferInits; }
-
 namespace {
 
 void TestSceneClocks() {

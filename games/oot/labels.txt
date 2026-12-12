@@ -2566,7 +2566,7 @@
 8366cb40 cull_query_rotate                # hr/port/ccs_query_records.h: (model, Q, view, count) the previous query block read back into the model's query objects' view bits, the blocks rotated, a new one allocated
 8366cdc0 cull_query_rotate_pair           # hr/port/ccs_query_records.h: cull_query_rotate with Q+0x28 = n·count and (n + n)·count slots
 8366d170 cull_visible_list_add            # libs/docs/gsys-culling.md: appends a 0x28-byte entry (mask +0x1c, [I+0x80] +0x20, LOD +0x26) to the view's visible list [X+0x38] + 0x10 * view
-8366d570 cull_query_block_alloc           # hr/port/ccs_query_records.h: (pool, slots) a block of query slots from the pool g_84ea2cc8 (hooked, body not read: ?)
+8366d570 cull_query_block_alloc           # libs/src/gsys/gsys_ModelViews.cpp AllocQueryBlock: (pool, slots) a block of query slots from the pool [0x84ea2cc8]: the ring's next block, its slots from the cursor, its report buffer made anew
 83670280 draw_instance_loop               # work/assets/native/engine-materials.md: instance loop (with the 0x836a.. family)
 836a8da0 draw_stored_list_begin          # hr/port/render/instance_drawers.h stored_list_begin: (SI, ctx, &loc, &loc2, second) geometry mode, material, the program's location word(s), primitive restart on; the stored-list instance loops' first instance
 836a8e40 draw_instance_lod_list          # hr/port/render/instance_drawers.h instance_lod_list_draw: (SI, job, ctx, lod) [[M]+0x1e8], the LOD's precompiled list (inline copy or CallCommands), triangles counted; the per-instance draw of drawer key 2

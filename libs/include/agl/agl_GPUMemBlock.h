@@ -170,6 +170,10 @@ public:
     explicit GPUMemBlockBase(void* pHeap) : m_pHeap(pHeap) {}
     virtual ~GPUMemBlockBase() = default;
 
+    /// Made in place as the engine makes a block it allocated: the class's table (an image address), the heap, no
+    /// memory, pool, list, size, kind or flags (the byte after the flags left as it was)
+    void Construct(const void* pVirtuals, void* pHeap);
+
     void* GetMemory() const { return m_pMemory; }
     detail::MemoryPool* GetMemoryPool() const { return m_pMemoryPool; }
     u64 GetSize() const { return m_Size; }
@@ -231,18 +235,11 @@ struct GPUMemBlockDesc {
 };
 static_assert(NN_OFFSETOF(GPUMemBlockDesc, pName) == 0x20);
 
-enum class BufferOwner : u32 { UniformBlock, QueryBlock };
-
-// ---- driver and heap calls (not ported) ----
-
 namespace detail {
-/// Makes the NVN buffer over the pool's range, counting it under its owner; and undoes it
-void InitializeBuffer(void* pBuffer, BufferOwner owner, const MemoryPool& pool, u64 offset, u32 size);
-void FinalizeBuffer(void* pBuffer, BufferOwner owner);
-u64 GetBufferAddress(const void* pBuffer);
-/// Memory of the heap; null: of the calling thread's heap
+/// Memory of the heap (null: the thread's current heap) as sead's allocation does it, inlined where the engine
+/// allocates: the game's aligned_alloc before the heap manager is made; null when there is no heap or it is full
+/// (agl_UniformBlockAlloc.cpp)
 void* AllocHeapMemory(void* pHeap, u64 size, s32 alignment);
-void* GetThreadHeap();
 }  // namespace detail
 
 /// Gives the block memory for `copies` copies of the request's size (the memory it had given back first)

@@ -158,8 +158,12 @@ struct QueryBlock : QueryBlockHead, agl::cull::OcclusionQueryReports {
     u8 reserved58[0x28] = {};                       // +0x58
     static constexpr u8 kSlotIssued = 1;
 
-    /// Its own report memory, `rows` rows of `slots` reports, none issued (gsys_ModelInstanceInit.cpp)
-    void Allocate(void* pHeap, s32 rows, s32 slots);
+    /// Its own report memory, `rows` rows of `slots` reports, none issued, in a GPU memory block of the heap (null:
+    /// the thread's current heap) (gsys_ModelInstanceInit.cpp)
+    GUEST_REPLACE(occlusion_query_alloc) void Allocate(void* pHeap, s32 rows, s32 slots);
+    /// The report buffer (+0x50) made anew over the reports' range: the one it had finalized, each counted as the render
+    /// manager's query buffers (inlined where the engine makes it)
+    void MakeBuffer();
 
     u64 GetBufferAddress() const { return buffer; }
 };
@@ -179,11 +183,6 @@ static_assert(NN_OFFSETOF(QueryBlock, poolSerial) == 0x38);
 static_assert(NN_OFFSETOF(QueryBlock, pMemory) == 0x40);
 static_assert(NN_OFFSETOF(QueryBlock, pReportMemory) == 0x48);
 static_assert(NN_OFFSETOF(QueryBlock, buffer) == 0x50);
-
-/// Engine functions on the block's report buffer (+0x50): its finalization, and its initialization on the pool's
-/// memory (the buffer info's device, defaults and storage, then nn::gfx::Buffer::Initialize).
-void FinalizeQueryBuffer(QueryBlock& block);
-void InitializeQueryBuffer(QueryBlock& block, u64 device, const agl::detail::MemoryPool* pMemory, u64 offset, u32 size);
 
 constexpr u8 kQueryBlockBufferLive = 1u << 0;
 constexpr u8 kQueryBlockOwnsMemory = 1u << 1;
@@ -234,9 +233,6 @@ static_assert(NN_OFFSETOF(QueryPool, frameSlot) == 0x138);
 
 constexpr u32 kQueryPoolOverflow = 1u << 0;
 
-__attribute__((weak)) extern const u64 s_QueryDevice;
-__attribute__((weak)) extern u32* const s_pQueryLiveBuffers;
-__attribute__((weak)) extern const u32 s_QueryAllocFrame;
 __attribute__((weak)) extern const u32 s_LodMemberOffset;
 
 namespace InstanceStateBit {
@@ -398,7 +394,7 @@ static_assert(NN_OFFSETOF(ModelInstanceSet, sphere) == 0x8c);
 using InstanceDrawer = void (ModelInstanceSet::*)(JobDrawContext& ctx, const JobShapeItem& item, u32 lod,
                                                   u32 mask) const;
 
-__attribute__((weak)) extern const u32 s_QueryFrame;
+/// The occlusion queries' pool, which the cull's query blocks come from
 __attribute__((weak)) extern QueryPool* const s_pQueryPool;
 
 // ---- Cascades & readback ----------------------------------------------------
@@ -611,7 +607,10 @@ struct ModelCubeFaceSet {
 
 // ---- Functions --------------------------------------------------------------
 
-QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots);
+/// A block of `slots` query slots of the pool: the ring's next block, its slots from the cursor (from the start
+/// when they would pass the capacity; the pool marked overflowed where they reach what the GPU may still be reading),
+/// none issued, its report buffer made anew, issued this frame
+GUEST_REPLACE(cull_query_block_alloc) QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots);
 /// The 64-bit report of a query's slot (its row and slot), its cache lines dropped first when its pool is CPU-cached;
 /// whether it is not zero
 GUEST_REPLACE(cull_query_result_read) bool ReadQueryResult(const QueryBlock& block, u64& result, s32 row, s32 slot);

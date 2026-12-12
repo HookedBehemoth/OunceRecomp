@@ -1,4 +1,6 @@
 #include "gsys/gsys_ModelViews.h"
+#include "agl/agl_DynamicTextureAllocator.h"
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_ShapeCull.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
@@ -11,6 +13,9 @@
 namespace gsys {
 
 namespace {
+
+/// The engine's frame
+u32 GetFrame() { return static_cast<const agl::FrameCounter*>(hr_pFrameCounter)->frame; }
 
 /// The plane's distance to the box corner furthest along its normal (> 0: the box is outside).
 inline f32 PlaneCorner(const nn::util::Float4& p, const f32 mn[3], const f32 mx[3]) {
@@ -860,14 +865,8 @@ QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots) {
         std::memset(pFlags, 0, static_cast<usize>(static_cast<s64>(slots)));
     }
 
-    if (B.state & kQueryBlockBufferLive) {
-        FinalizeQueryBuffer(B);
-        if (s_pQueryLiveBuffers) *s_pQueryLiveBuffers -= 1u;
-    }
-    InitializeQueryBuffer(B, s_QueryDevice, B.pMemory, B.reportOffset, B.reportBytes);
-    if (s_pQueryLiveBuffers) *s_pQueryLiveBuffers += 1u;
-    B.state = static_cast<u8>(B.state | kQueryBlockBufferLive);
-    B.issueFrame = s_QueryFrame;
+    B.MakeBuffer();
+    B.issueFrame = GetFrame();
     nn::os::AtomicRef<u32>(pool.allocationCount).fetch_add(1u, nn::os::MemoryOrder_Relaxed);
     nn::os::AtomicRef<u32>(pool.allocatedSlots).fetch_add(n, nn::os::MemoryOrder_Relaxed);
     return B;
@@ -987,7 +986,7 @@ void AddModelVisibleListEntry(ModelVisibleList& list, const ModelInstance& inst,
 namespace {
 void RotateQueryRecordImpl(const ModelUnit* pModel, InstanceViewRecord& q, u32 view, s32 count,
                            bool pair) {
-    const u32 frame = s_QueryFrame;
+    const u32 frame = GetFrame();
     q.resultSum = 0;
     q.resultRatio = 0.0f;
     q.readbackFrame = 0;

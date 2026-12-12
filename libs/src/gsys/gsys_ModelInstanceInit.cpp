@@ -2,6 +2,10 @@
 #include <new>
 
 #include "gsys/gsys_ModelItems.h"
+#include "agl/agl_DrawHolder.h"
+#include "engine/engine_Calls.h"
+#include "nn/gfx/gfx_ResourceBackend.h"
+#include "sead/sead_Heap.h"
 
 namespace gsys {
 
@@ -10,6 +14,10 @@ namespace {
 using nn::g3d::ShapeMemberTable;
 
 constexpr s32 InstanceAlignment = 8;
+/// A GPU memory block's alignment on its heap
+constexpr s32 BlockAlignment = 8;
+/// The bytes of an NVN buffer builder
+constexpr usize BufferBuilderSize = 0x100;
 constexpr s32 ReportSize = 0x20;
 constexpr u32 ReportAlignment = 0x10;
 constexpr u32 ReportMemoryKind = 0x20;
@@ -81,21 +89,41 @@ void InitViewRecords(ModelInstance& instance, s32 viewCount, ModelInstanceHeap& 
 
 }  // namespace
 
+void QueryBlock::MakeBuffer() {
+    agl::RenderManager& manager = agl::GetRenderManager();
+    if (state & kQueryBlockBufferLive) manager.FinalizeBuffer(&buffer, agl::RenderManager::ObjectKind_QueryBuffer);
+    alignas(8) u8 builder[BufferBuilderSize];
+    nn::gfx::GetResourceBackend().BufferBuilderFill(builder, agl::GetGraphicsDevice().pNvnDevice,
+                                                    const_cast<agl::detail::MemoryPool*>(pMemory),
+                                                    static_cast<s64>(reportOffset), reportBytes);
+    manager.InitializeBuffer(&buffer, builder, agl::RenderManager::ObjectKind_QueryBuffer);
+    state |= kQueryBlockBufferLive;
+}
+
 void QueryBlock::Allocate(void* pHeap, s32 rows, s32 slots) {
     const s32 count = slots * rows;
+    const u64 size = static_cast<u64>(static_cast<s64>(count));
     agl::GPUMemBlockDesc desc;
-    desc.size = static_cast<u32>(count);
+    desc.size = size;
     desc.pHeap = pHeap;
     desc.alignment = ReportAlignment;
     desc.kind = ReportMemoryKind;
-    desc.pName = "agl::cull::OcclusionQuery";
-    const agl::GPUMemBlockBase* pBlock = agl::CreateGPUMemBlock(desc, ReportSize);
+    desc.pName = engine::pOcclusionQueryName;
+
+    // (the block made as the engine inlines its making: agl's block of the query's reports, its memory `count` reports)
+    auto* pBlock = static_cast<agl::GPUMemBlockBase*>(
+        agl::detail::AllocHeapMemory(pHeap, sizeof(agl::GPUMemBlockBase), BlockAlignment));
+    pBlock->Construct(engine::pOcclusionQueryMemoryVirtuals, pHeap != nullptr ? pHeap : sead::GetCurrentHeap());
+    // (the thread's heap asked again when the memory failed, its answer unused, as the game's check does)
+    if (!agl::AllocGPUMemBlock(*pBlock, desc, ReportSize) && pHeap == nullptr) sead::GetCurrentHeap();
+    pBlock->SetKind(static_cast<u16>(ReportMemoryKind));
     pMemory = pBlock->GetMemoryPool();
     reportOffset = pMemory ? pBlock->GetMemoryPoolOffset() : 0;
     poolSerial = pMemory ? pMemory->GetSerial() : 0;
     pReportMemory = pBlock;
 
-    auto* pFlags = static_cast<u8*>(agl::detail::AllocHeapMemory(pHeap, static_cast<u64>(count), InstanceAlignment));
+    auto* pFlags = static_cast<u8*>(agl::detail::AllocHeapMemory(pHeap, size, InstanceAlignment));
+    if (count != 0) std::memset(pFlags, 0, size);
     state |= kQueryBlockOwnsMemory;
     if (count > 0 && pFlags != nullptr) {
         flagCount = static_cast<u32>(count);
@@ -103,12 +131,10 @@ void QueryBlock::Allocate(void* pHeap, s32 rows, s32 slots) {
     }
     rowCount = static_cast<u8>(rows);
     slotsPerRow = static_cast<u16>(slots);
-    reportBytes = static_cast<u32>(count * ReportSize);
-    std::memset(pSlotFlags, 0, static_cast<usize>(count));
+    reportBytes = static_cast<u32>(count) * ReportSize;
+    std::memset(pSlotFlags, 0, size);
 
-    if (state & kQueryBlockBufferLive) agl::detail::FinalizeBuffer(&buffer, agl::BufferOwner::QueryBlock);
-    agl::detail::InitializeBuffer(&buffer, agl::BufferOwner::QueryBlock, *pMemory, reportOffset, reportBytes);
-    state |= kQueryBlockBufferLive;
+    MakeBuffer();
 
     // (every report says the object was seen)
     u8* pReports = pReportMemory->GetMemoryPool() ? static_cast<u8*>(pReportMemory->GetMemoryPool()->GetCpuAddress()) : nullptr;
