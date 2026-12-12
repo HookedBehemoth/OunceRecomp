@@ -296,8 +296,6 @@ public:
         m_Size = block.m_Size;
         m_LayoutFlags &= static_cast<u8>(~LayoutFlag_OwnsLayout);
     }
-    /// Allocates the copies, each of the elements, from the heap's GPU memory (agl_UniformBlockAlloc.cpp)
-    void AllocateMemory(sead::Heap* pHeap, s32 copies, s32 elements);
     /// The block's end: its NVN buffer finalized, the layout and the memory it owns given back, the CPU address, the
     /// sizes and the layout cleared (agl_UniformBlockAlloc.cpp)
     GUEST_REPLACE(ubo_object_finalize) void Finalize();
@@ -307,7 +305,8 @@ public:
     void ConstructOfGame();
     /// The engine's own: the layout's table for that many members, from the heap (the members are not cleared)
     GUEST_CALL(ubo_object_init) void DeclareOfGame(u32 memberCapacity, sead::Heap* pHeap);
-    /// The engine's own: the copies' memory from the heap's GPU memory, for a block of the game's
+    /// The engine's own: the copies' memory from the heap's GPU memory (its alignment, kind and name by the block's own
+    /// virtual functions), every block's, libs' and the game's
     GUEST_CALL(ubo_object_pool_alloc) void AllocateMemoryOfGame(sead::Heap* pHeap, s32 copies, s32 elements);
 
     void SetLayout(const UniformBlockLayout* pLayout) { m_pLayout = pLayout; }

@@ -37,18 +37,6 @@ GPUMemAddress NewGPUMemBlock(const GPUMemBlockDesc& desc) {
     return address;
 }
 
-void UniformBlock::AllocateMemory(sead::Heap* pHeap, s32 copies, s32 elements) {
-    GPUMemBlockDesc desc;
-    desc.size = GetAlignedSize() * static_cast<u32>(elements * copies);
-    desc.pHeap = pHeap;
-    desc.kind = GetMemoryKind();
-    desc.pName = GetTypeName();
-    desc.alignment = GetAlignment();
-    const GPUMemAddress address = NewGPUMemBlock(desc);
-    m_LayoutFlags |= LayoutFlag_OwnsMemory;
-    SetBuffer(address, copies, elements);
-}
-
 void UniformBlock::SetBuffer(const GPUMemAddress& desc, s32 copies, s32 elements) {
     m_Copies = static_cast<u8>(copies);
     m_ElementCount = static_cast<u16>(elements);

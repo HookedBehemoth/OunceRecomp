@@ -17,6 +17,8 @@ constexpr s32 kEnvObjectCopies = 2;
 
 agl::ShaderStorageBlock* NewStorageBlock(u32 memberCount, sead::Heap* pHeap) {
     auto* pBlock = new (pHeap, kAlignment) agl::ShaderStorageBlock;
+    // (the engine's block: its memory is the game's ubo_object_pool_alloc's, which calls the block's own virtual functions)
+    pBlock->ConstructOfGame();
     pBlock->SetLayoutFlags(agl::UniformBlock::LayoutFlag_Std430);
     pBlock->SetAlignment(kStorageAlignment);
     pBlock->Declare(memberCount, pHeap);
@@ -37,7 +39,7 @@ void RenderPipeline::CreateEnvObjectBlocks(sead::Heap* pHeap) {
         pEnvObjectBlock = NewStorageBlock(2, pHeap);
         pEnvObjectBlock->AddMember(1, WordCount<EnvObjectElementBlock>, kTypeWords, kMemberAlignment);
         pEnvObjectBlock->AddMember(static_cast<u32>(capacity - 1), WordCount<EnvObjectElement>, kTypeWords, kMemberAlignment);
-        pEnvObjectBlock->AllocateMemory(pHeap, kEnvObjectCopies, 1);
+        pEnvObjectBlock->AllocateMemoryOfGame(pHeap, kEnvObjectCopies, 1);
         for (u32 copy = 0; copy < kEnvObjectCopies; ++copy) {
             pEnvObjectBlock->SetCurrentCopy(copy);
             auto* pHeader = reinterpret_cast<EnvObjectElementBlock*>(pEnvObjectBlock->GetMemberData(0));
@@ -49,7 +51,7 @@ void RenderPipeline::CreateEnvObjectBlocks(sead::Heap* pHeap) {
 
         pEnvObjectDataBlock = NewStorageBlock(1, pHeap);
         pEnvObjectDataBlock->AddMember(static_cast<u32>(capacity), WordCount<EnvObjectBounds>, kTypeWords, kMemberAlignment);
-        pEnvObjectDataBlock->AllocateMemory(pHeap, kEnvObjectCopies, 1);
+        pEnvObjectDataBlock->AllocateMemoryOfGame(pHeap, kEnvObjectCopies, 1);
         flags3b16 |= Flag3b16_EnvObjectBlocks;
     }
     flags3b16 |= Flag3b16_Queue5;
@@ -86,7 +88,7 @@ void RenderPipeline::CreateClusterData(sead::Heap* pHeap) {
     constexpr u32 kVectorWords = 4;
     pClusterData = NewStorageBlock(1, pHeap);
     pClusterData->AddMember(static_cast<u32>(pViews[0].smallBlock.indexVectorCount), kVectorWords, kTypeWords, kMemberAlignment);
-    pClusterData->AllocateMemory(pHeap, 1, 1);
+    pClusterData->AllocateMemoryOfGame(pHeap, 1, 1);
 
     for (s32 i = 0; i < viewCount; ++i) {
         pViews[i].pBlocks538[1] = pClusterData;

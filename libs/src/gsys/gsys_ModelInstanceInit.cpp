@@ -132,6 +132,8 @@ void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstancePar
     InitModelInstanceHeap(heap, pCtx->pAllocator, static_cast<s64>(sphereRoom * count) + recordSize + sizeof(agl::UniformBlock),
                           InstanceAlignment);
     auto* pUniformBlock = new (AllocFromModelInstanceHeap(heap, sizeof(agl::UniformBlock), InstanceAlignment)) agl::UniformBlock;
+    // (the engine's block: its memory is the game's ubo_object_pool_alloc's, which calls the block's own virtual functions)
+    pUniformBlock->ConstructOfGame();
     if (count < 1) {
         FlushElement(*pUniformBlock, 0);
         return;
@@ -155,7 +157,7 @@ void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstancePar
         const u32 serial = GetSceneList().instanceSerial++;
         if (i == 0) {
             pUniformBlock->InitLayout(shape.GetLayout(), shape.GetSize());
-            pUniformBlock->AllocateMemory(static_cast<sead::Heap*>(pCtx->pGpuHeap), 1, static_cast<s32>(params.copyCount) * count);
+            pUniformBlock->AllocateMemoryOfGame(static_cast<sead::Heap*>(pCtx->pGpuHeap), 1, static_cast<s32>(params.copyCount) * count);
         }
         instance.pUniformBlock = pUniformBlock;
         instance.ring = static_cast<u16>((instance.ring & ~nn::g3d::RingState::CountMask) |

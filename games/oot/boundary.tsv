@@ -33,7 +33,7 @@ replace	agl_rm_buffer_initialize	0x834c0050	none	x0,x1,x2,w3	0	agl::RenderManage
 replace	agl_rm_pool_initialize	0x834c0030	none	x0,x1,x2	0	agl::RenderManager::InitializePool	void(void *, const void *)	libs/include/agl/agl_DrawHolder.h:299
 replace	agl_span_flush	0x80c4e1d0	none	x0,x1	0	agl::GPUMemAddress::FlushCpuCache	void(unsigned long) const	libs/include/agl/agl_GPUMemBlock.h:223
 replace	agl_span_invalidate	0x80c4df00	none	x0,x1	0	agl::GPUMemAddress::InvalidateCpuCache	void(unsigned long) const	libs/include/agl/agl_GPUMemBlock.h:225
-replace	agl_ssb_set_storage	0x80c4d6e0	none	x0,x1,w2	0	agl::ShaderStorageBlock::SetStorage	void(const agl::GPUMemAddress &, unsigned int)	libs/include/agl/agl_DrawContext.h:459
+replace	agl_ssb_set_storage	0x80c4d6e0	none	x0,x1,w2	0	agl::ShaderStorageBlock::SetStorage	void(const agl::GPUMemAddress &, unsigned int)	libs/include/agl/agl_DrawContext.h:458
 replace	agl_texture_heap_create	0x80f6c580	none	x0,x1	0	agl::TextureDataMgr::InitializeHeap	void(const agl::TextureDataMgrArg &)	libs/include/agl/agl_TextureData.h:381
 replace	agl_vertex_array_buffers_bind	0x809f0a20	none	x0,x1	0	agl::record::BindVertexBuffers	void(const agl::VertexArray &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:138
 replace	agl_vertex_buffer_destruct	0x835517e0	none	x0	0	agl::VertexBuffer::Destruct	void()	libs/include/agl/agl_Draw.h:605
@@ -527,19 +527,19 @@ guest_call	smaa_draw	0x83621ef0	none	x0,x1,w2,x3,x4,x5	0	gsys::SmaaSettings::Dra
 guest_call	smaa_graphics	0x815020a0	none	x0,x1,x2	0	gsys::SmaaNetwork::DrawGraphics	void(void *, const gsys::SmaaGraphicsArguments &)	libs/include/gsys/gsys_Smaa.h:67
 guest_call	snapshot_request_move	0x836ccd80	none	x0,x1	0	gsys::MoveSnapshotRequest	void(void *, void *)	libs/include/gsys/gsys_GameScene.h:34
 guest_call	snapshot_request_repeat	0x836cd3e0	none	x0	0	gsys::RepeatSnapshotRequest	void(void *)	libs/include/gsys/gsys_GameScene.h:33
-name	ssb_alignment_get	0x80365940	w0	x0	0	agl::ShaderStorageBlock::HasStorageAlignment	bool() const	libs/include/agl/agl_DrawContext.h:479
-replace	ssb_bind_stage	0x834bc160	none	x0,x1,w2,w3,x4,x5	0	agl::ShaderStorageBlock::BindStageOfGame	void(void *, unsigned int, int, unsigned long, unsigned long) const	libs/include/agl/agl_DrawContext.h:461
-name	ssb_bind_stage	0x834bc160	w0	x0	0	agl::ShaderStorageBlock::HasStorageBind	bool() const	libs/include/agl/agl_DrawContext.h:480
-virtual_default	ssb_flush_for_read	0x834bc090	none	x0,x1	0	agl::ShaderStorageBlock::CallFlushForRead	void(agl::DrawHolder &) const	libs/include/agl/agl_DrawContext.h:470
-name	ssb_flush_for_read	0x834bc090	w0	x0	0	agl::ShaderStorageBlock::HasOwnFlushForRead	bool() const	libs/include/agl/agl_DrawContext.h:482
-replace	ssb_flush_for_read	0x834bc090	none	x0,x1	0	agl::ShaderStorageBlock::RecordFlushForRead	void(agl::DrawHolder &) const	libs/include/agl/agl_DrawContext.h:466
+name	ssb_alignment_get	0x80365940	w0	x0	0	agl::ShaderStorageBlock::HasStorageAlignment	bool() const	libs/include/agl/agl_DrawContext.h:478
+replace	ssb_bind_stage	0x834bc160	none	x0,x1,w2,w3,x4,x5	0	agl::ShaderStorageBlock::BindStageOfGame	void(void *, unsigned int, int, unsigned long, unsigned long) const	libs/include/agl/agl_DrawContext.h:460
+name	ssb_bind_stage	0x834bc160	w0	x0	0	agl::ShaderStorageBlock::HasStorageBind	bool() const	libs/include/agl/agl_DrawContext.h:479
+virtual_default	ssb_flush_for_read	0x834bc090	none	x0,x1	0	agl::ShaderStorageBlock::CallFlushForRead	void(agl::DrawHolder &) const	libs/include/agl/agl_DrawContext.h:469
+name	ssb_flush_for_read	0x834bc090	w0	x0	0	agl::ShaderStorageBlock::HasOwnFlushForRead	bool() const	libs/include/agl/agl_DrawContext.h:481
+replace	ssb_flush_for_read	0x834bc090	none	x0,x1	0	agl::ShaderStorageBlock::RecordFlushForRead	void(agl::DrawHolder &) const	libs/include/agl/agl_DrawContext.h:465
 replace	static_shadow_bias	0x806ae3a0	none	x0,x1	0	gsys::LocalShadowManager::DrawStaticBiasPerShape	void(const gsys::PassShapeDraw &)	libs/include/gsys/gsys_LocalShadow.h:635
 guest_call	std_cxx_atomic_notify_all	0x85786920	none	x0	0	engine::AtomicNotifyAll	void(const void *)	libs/include/engine/engine_System.h:20
 guest_call	std_libcpp_atomic_monitor	0x85786980	x0	x0	0	engine::AtomicMonitor	unsigned long(const void *)	libs/include/engine/engine_System.h:18
 guest_call	std_libcpp_atomic_wait	0x857869d0	none	x0,x1	0	engine::AtomicWait	void(const void *, unsigned long)	libs/include/engine/engine_System.h:19
-virtual_default	storage_block_barrier	0x834bc040	none	x0,x1,x2	0	agl::ShaderStorageBlock::CallBarrier	void(agl::DrawHolder &, const agl::ShaderStorageBlock::BarrierOption &) const	libs/include/agl/agl_DrawContext.h:468
-name	storage_block_barrier	0x834bc040	w0	x0	0	agl::ShaderStorageBlock::HasOwnBarrier	bool() const	libs/include/agl/agl_DrawContext.h:481
-replace	storage_block_barrier	0x834bc040	none	x0,x1,x2	0	agl::ShaderStorageBlock::RecordBarrier	void(agl::DrawHolder &, const agl::ShaderStorageBlock::BarrierOption &) const	libs/include/agl/agl_DrawContext.h:465
+virtual_default	storage_block_barrier	0x834bc040	none	x0,x1,x2	0	agl::ShaderStorageBlock::CallBarrier	void(agl::DrawHolder &, const agl::ShaderStorageBlock::BarrierOption &) const	libs/include/agl/agl_DrawContext.h:467
+name	storage_block_barrier	0x834bc040	w0	x0	0	agl::ShaderStorageBlock::HasOwnBarrier	bool() const	libs/include/agl/agl_DrawContext.h:480
+replace	storage_block_barrier	0x834bc040	none	x0,x1,x2	0	agl::ShaderStorageBlock::RecordBarrier	void(agl::DrawHolder &, const agl::ShaderStorageBlock::BarrierOption &) const	libs/include/agl/agl_DrawContext.h:464
 replace	submit_waiting_and_handle	0x80527e90	none	x0,x1	0	agl::GpuJobs::SubmitWaitingAndHandle	void(void *, const unsigned long *)	libs/include/agl/agl_ComputeList.h:110
 replace	sysbind_system	0x80101ec0	none	x0	0	gsys::BindVfxSystemResources	void(const nn::vfx::CameraBlock &)	libs/include/gsys/gsys_VfxSystemBind.h:9
 replace	system_texture_table_write	0x80667d20	none	x0,w1	0	agl::SystemTextureTable::Write	void(unsigned int)	libs/include/agl/agl_TextureSampling.h:137
@@ -637,7 +637,7 @@ replace	thread_pack_scope_enter	0x8080bec0	none	x0,x1	0	engine::res::ThreadPackS
 replace	thread_pack_scope_leave	0x8080bdf0	none	x0	0	engine::res::ThreadPackScope::Leave	void()	libs/include/engine/engine_Resource.h:1376
 replace	thread_resource_calc	0x801be6e0	none	x0,x1	0	engine::ResourceThread::Calc	void(unsigned long)	libs/include/engine/engine_Job.h:145
 guest_call	thread_sead_construct	0x8069dbe0	none	x0,x1,x2,w3,w4,x5,w6,w7	0	agl::ConstructThread	void(void *, const sead::SafeString &, sead::Heap *, int, int, long, int, int)	libs/include/agl/agl_TexResMgr.h:567
-name	ubo_alignment_get	0x8002a580	w0	x0	0	agl::UniformBlock::HasUniformAlignment	bool() const	libs/include/agl/agl_DrawContext.h:348
+name	ubo_alignment_get	0x8002a580	w0	x0	0	agl::UniformBlock::HasUniformAlignment	bool() const	libs/include/agl/agl_DrawContext.h:347
 replace	ubo_env_block_write	0x808a3050	none	x0,w1	0	gsys::RmViewRecord::WriteEnvBlock	void(int)	libs/include/gsys/gsys_Env.h:1636
 guest_call	ubo_member_words_write	0x80cb30c0	none	x0,x1,w2,x3,w4,w5	0	gsys::WriteMemberWordsOfGame	void(const agl::UniformBlock *, unsigned char *, int, const void *, unsigned int, unsigned int)	libs/include/gsys/gsys_Foliage.h:782
 replace	ubo_model_scene_view_write	0x80364ee0	none	x0,w1	0	gsys::RmViewRecord::WriteSceneView	void(int)	libs/include/gsys/gsys_Env.h:1634
@@ -645,11 +645,11 @@ replace	ubo_object_bind	0x80296c30	w0	x0,x1,w2,w3	0	agl::record::BindBlock	bool(
 replace	ubo_object_bind_uniform	0x8029f590	w0	x0,x1,x2,w3	0	agl::record::BindBlockAt	bool(const agl::UniformBlock &, agl::DrawHolder &, const unsigned int &, int)	libs/include/agl/agl_DrawRecord.h:36
 guest_call	ubo_object_block_alloc	0x80522050	w0	x0,x1,w2	0	agl::AllocGPUMemBlock	bool(agl::GPUMemBlockBase &, const agl::GPUMemBlockDesc &, int)	libs/include/agl/agl_GPUMemBlock.h:190
 guest_call	ubo_object_block_alloc_b	0x80522910	none	x0,x1,w2	0	agl::AllocGPUMemBlockOfKind	void(agl::GPUMemBlockBase &, const agl::GPUMemBlockDesc &, int)	libs/include/agl/agl_GPUMemBlock.h:194
-replace	ubo_object_finalize	0x80a30a00	none	x0	0	agl::UniformBlock::Finalize	void()	libs/include/agl/agl_DrawContext.h:303
-replace	ubo_object_flush	0x80c583d0	none	x0,w1	0	agl::UniformBlock::FlushElement	void(int) const	libs/include/agl/agl_DrawContext.h:372
-guest_call	ubo_object_init	0x80c5f080	none	x0,w1,x2	0	agl::UniformBlock::DeclareOfGame	void(unsigned int, sead::Heap *)	libs/include/agl/agl_DrawContext.h:309
-replace	ubo_object_invalidate	0x8351cef0	none	x0,w1	0	agl::UniformBlock::InvalidateElement	void(int) const	libs/include/agl/agl_DrawContext.h:374
-guest_call	ubo_object_pool_alloc	0x805215b0	none	x0,x1,w2,w3	0	agl::UniformBlock::AllocateMemoryOfGame	void(sead::Heap *, int, int)	libs/include/agl/agl_DrawContext.h:311
+replace	ubo_object_finalize	0x80a30a00	none	x0	0	agl::UniformBlock::Finalize	void()	libs/include/agl/agl_DrawContext.h:301
+replace	ubo_object_flush	0x80c583d0	none	x0,w1	0	agl::UniformBlock::FlushElement	void(int) const	libs/include/agl/agl_DrawContext.h:371
+guest_call	ubo_object_init	0x80c5f080	none	x0,w1,x2	0	agl::UniformBlock::DeclareOfGame	void(unsigned int, sead::Heap *)	libs/include/agl/agl_DrawContext.h:307
+replace	ubo_object_invalidate	0x8351cef0	none	x0,w1	0	agl::UniformBlock::InvalidateElement	void(int) const	libs/include/agl/agl_DrawContext.h:373
+guest_call	ubo_object_pool_alloc	0x805215b0	none	x0,x1,w2,w3	0	agl::UniformBlock::AllocateMemoryOfGame	void(sead::Heap *, int, int)	libs/include/agl/agl_DrawContext.h:310
 replace	ubo_object_set_buffer	0x80521840	none	x0,x1,w2,w3	0	agl::UniformBlock::SetBuffer	void(const agl::GPUMemAddress &, int, int)	libs/include/agl/agl_DrawContext.h:240
 replace	ubo_ring_16mb	0x802a8fc0	none	x0,x1,x2	0	agl::UniformRing::Allocate	void(agl::UniformBlock *&, const void *, unsigned long)	libs/include/agl/agl_UniformRing.h:22
 replace	ubo_view_copy_flip	0x80364ac0	none	x0,x1,x2	0	gsys::LocalShadowManager::BeginFrame	void(gsys::RenderPipeline &, const gsys::EnvLightState *)	libs/include/gsys/gsys_LocalShadow.h:601
@@ -672,7 +672,7 @@ replace	ui_scratch_empty	0x8156ab70	none	x0	0	ui2d::ConstantMemory::Scratch::Emp
 replace	ui_text_glyphs	0x81532340	none	x0,x1	0	ui2d::TextGlyphs::Write	void(ui2d::ConstantRing &)	libs/include/ui2d/ui2d_TextBox.h:41
 replace	ui_view_constants	0x802f2ba0	none	x0,x1	0	ui2d::View::WriteConstants	void(ui2d::ConstantRing &)	libs/include/ui2d/ui2d_View.h:25
 replace	uniform_block_bind	0x8353e5d0	none	x0,x1,w2,w3,x4,x5	0	agl::UniformBlock::BindStageOfGame	void(void *, unsigned int, int, unsigned long, unsigned long) const	libs/include/agl/agl_DrawContext.h:243
-name	uniform_block_bind	0x8353e5d0	w0	x0	0	agl::UniformBlock::HasUniformBind	bool() const	libs/include/agl/agl_DrawContext.h:349
+name	uniform_block_bind	0x8353e5d0	w0	x0	0	agl::UniformBlock::HasUniformBind	bool() const	libs/include/agl/agl_DrawContext.h:348
 replace	unit_tree_erase	0x801bb5c0	none	x0,x1,x2	0	engine::res::EraseUnitNode	void(sead::TreeNode **, engine::res::UnitTreeNode *, engine::res::UnitTree **)	libs/include/engine/engine_Resource.h:1334
 replace	unit_tree_insert	0x836e3080	none	x0,x1,x2	0	engine::res::InsertUnitNode	void(sead::TreeNode **, engine::res::UnitTreeNode *, engine::res::UnitTree **)	libs/include/engine/engine_Resource.h:1327
 name	vegetation_drawer_dispatch_none	0x82c01530	w0	x0	0	gsys::FoliageCtxObject::HasNoDispatch	bool() const	libs/include/gsys/gsys_Foliage.h:1290
@@ -994,12 +994,12 @@ virtual	vt_sead_nin_file_device+0xb8	0x84c166c0	w0	x0,x1,x2	0	sead::FileDevice::
 virtual	vt_sead_perspective_projection+0x0	0x84c18c70	x0	x0,x1	0	sead::ProjectionRoot::Cast	void *(const void *) const	libs/include/sead/sead_Projection.h:15
 virtual	vt_sead_root_task+0x0	0x84c16c00	x0	x0,x1	0	sead::TaskBase::Cast	void *(const void *) const	libs/include/sead/sead_Framework.h:25
 virtual	vt_sead_task_base+0x0	0x84c16ca0	x0	x0,x1	0	sead::TaskBase::Cast	void *(const void *) const	libs/include/sead/sead_Framework.h:25
-virtual	vt_shader_storage_block+0x10	0x84c1aab0	none	x0,x1	0	agl::ShaderStorageBlock::CallFlushForRead	void(agl::DrawHolder &) const	libs/include/agl/agl_DrawContext.h:470
-virtual_is	vt_shader_storage_block+0x10=ssb_flush_for_read	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasOwnFlushForRead	bool() const	libs/include/agl/agl_DrawContext.h:482
-virtual_is	vt_shader_storage_block+0x28=ssb_alignment_get	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasStorageAlignment	bool() const	libs/include/agl/agl_DrawContext.h:479
-virtual_is	vt_shader_storage_block+0x50=ssb_bind_stage	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasStorageBind	bool() const	libs/include/agl/agl_DrawContext.h:480
-virtual	vt_shader_storage_block+0x58	0x84c1aab0	none	x0,x1,x2	0	agl::ShaderStorageBlock::CallBarrier	void(agl::DrawHolder &, const agl::ShaderStorageBlock::BarrierOption &) const	libs/include/agl/agl_DrawContext.h:468
-virtual_is	vt_shader_storage_block+0x58=storage_block_barrier	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasOwnBarrier	bool() const	libs/include/agl/agl_DrawContext.h:481
+virtual	vt_shader_storage_block+0x10	0x84c1aab0	none	x0,x1	0	agl::ShaderStorageBlock::CallFlushForRead	void(agl::DrawHolder &) const	libs/include/agl/agl_DrawContext.h:469
+virtual_is	vt_shader_storage_block+0x10=ssb_flush_for_read	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasOwnFlushForRead	bool() const	libs/include/agl/agl_DrawContext.h:481
+virtual_is	vt_shader_storage_block+0x28=ssb_alignment_get	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasStorageAlignment	bool() const	libs/include/agl/agl_DrawContext.h:478
+virtual_is	vt_shader_storage_block+0x50=ssb_bind_stage	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasStorageBind	bool() const	libs/include/agl/agl_DrawContext.h:479
+virtual	vt_shader_storage_block+0x58	0x84c1aab0	none	x0,x1,x2	0	agl::ShaderStorageBlock::CallBarrier	void(agl::DrawHolder &, const agl::ShaderStorageBlock::BarrierOption &) const	libs/include/agl/agl_DrawContext.h:467
+virtual_is	vt_shader_storage_block+0x58=storage_block_barrier	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasOwnBarrier	bool() const	libs/include/agl/agl_DrawContext.h:480
 virtual_is	vt_shape_item+0x58=draw_occlusion_helper	0x84c2a130	w0	x0	0	gsys::ShapeItemOfModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1323
 virtual	vt_smaa_output_delegate+0x0	0x84baa360	none	x0,x1,x2	0	gsys::SmaaOutput::Draw	void(agl::DrawHolder &, gsys::SmaaInput &)	libs/include/gsys/gsys_Smaa.h:223
 virtual_is	vt_stub_model_a+0x308=model_stub_draw_nothing_a	0x84bab8e0	w0	x0	0	gsys::EmptyStubModelA::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1348
@@ -1036,8 +1036,8 @@ virtual	vt_ui_texture_allocator+0x10	0x84c421e0	x0	x0,x1,w2,x3,x4,x5,x6	0	ui2d::
 virtual	vt_ui_texture_allocator+0x28	0x84c421e0	none	x0,x1,x2,w3,x4,x5	0	ui2d::TextureAllocator::Free	void(void *, long, int, unsigned long, unsigned long)	libs/include/ui2d/ui2d_GlyphTexture.h:88
 virtual	vt_ui_texture_registrar+0x10	0x84c41fb0	w0	x0,x1,x2	0	ui2d::TextureRegistrar::Register	bool(nn::gfx::DescriptorSlot *, const nn::gfx::TextureViewObject *)	libs/include/ui2d/ui2d_GlyphTexture.h:94
 virtual	vt_ui_texture_registrar+0x18	0x84c41fb0	none	x0,x1,x2	0	ui2d::TextureRegistrar::Unregister	void(nn::gfx::DescriptorSlot *, const nn::gfx::TextureViewObject *)	libs/include/ui2d/ui2d_GlyphTexture.h:95
-virtual_is	vt_uniform_block+0x28=ubo_alignment_get	0x84c201c0	w0	x0	0	agl::UniformBlock::HasUniformAlignment	bool() const	libs/include/agl/agl_DrawContext.h:348
-virtual_is	vt_uniform_block+0x50=uniform_block_bind	0x84c201c0	w0	x0	0	agl::UniformBlock::HasUniformBind	bool() const	libs/include/agl/agl_DrawContext.h:349
+virtual_is	vt_uniform_block+0x28=ubo_alignment_get	0x84c201c0	w0	x0	0	agl::UniformBlock::HasUniformAlignment	bool() const	libs/include/agl/agl_DrawContext.h:347
+virtual_is	vt_uniform_block+0x50=uniform_block_bind	0x84c201c0	w0	x0	0	agl::UniformBlock::HasUniformBind	bool() const	libs/include/agl/agl_DrawContext.h:348
 virtual	vt_vfx_standard_heap+0x10	0x8489a2d8	none	x0,x1	0	nn::vfx::GameStandardHeap::Free	void(void *)	libs/include/nn/vfx/vfx_EngineHeap.h:10
 virtual	vt_vfx_standard_heap+0x30	0x8489a2d8	x0	x0,x1,x2	0	nn::vfx::GameStandardHeap::Allocate	void *(unsigned long, unsigned long)	libs/include/nn/vfx/vfx_EngineHeap.h:11
 virtual	vt_vfx_standard_heap+0x38	0x8489a2d8	x0	x0	0	nn::vfx::GameStandardHeap::GetUsedSize	unsigned long() const	libs/include/nn/vfx/vfx_EngineHeap.h:12
