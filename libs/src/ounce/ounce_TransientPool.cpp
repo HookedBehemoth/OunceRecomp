@@ -62,7 +62,8 @@ void TargetGiven(const void* pNvnTexture, u64 address) {
 }
 
 void BeginPoolRole(u32 role, const char* pMaker) {
-    constexpr int kRoles[] = {NVN_POOL_ROLE_SHARED, NVN_POOL_ROLE_HEAP, NVN_POOL_ROLE_HOST, NVN_POOL_ROLE_IMAGES};   // engine::PoolRole's
+    constexpr int kRoles[] = {NVN_POOL_ROLE_SHARED, NVN_POOL_ROLE_HEAP, NVN_POOL_ROLE_HOST, NVN_POOL_ROLE_IMAGES,
+                              NVN_POOL_ROLE_GPU_INPUT};   // engine::PoolRole's
     nvn_pool_role_begin(kRoles[role], pMaker);
 }
 

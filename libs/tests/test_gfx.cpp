@@ -154,7 +154,6 @@ public:
     }
     u64 GetImageHandle(const void*, s32 tex) override { return static_cast<u64>(tex); }
 
-    void MemoryPoolInit(void*, const void*, u32, void*, u64) override {}
     void MemoryPoolFinalize(void*) override {}
     u32 MemoryPoolGetFlags(void*) override { return 0; }
     void MemoryPoolFlushMappedRange(void*, s64, u64) override {}

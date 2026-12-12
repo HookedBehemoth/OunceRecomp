@@ -1037,7 +1037,7 @@
 807923a0 ui_screen_name                   # (found for the menus' mouse, since removed): a screen's name (obj+128 -> +248 -> +24)
 80792bd0 texdata_load_in_place_b          # docs/direct/texture-streaming.md, games/oot/patches/assets.c: BNTX in place (in-place files)
 80792df0 gfx_res_texture_file             # libs/src/gfx/gfx_ResTextureFile.cpp nn::gfx::ResTextureFile::ResCast (GUEST_REPLACE): the BNTX relocated on its first use
-80792e30 gfx_memory_pool_init             # work/assets/native/shader-stream.md, work/assets/native/asset-loading.md: nn::gfx MemoryPool init (in-place pools: bfsha, BNSH, BFRES)
+80792e30 gfx_memory_pool_init             # libs/include/nn/gfx/gfx_MemoryPool.h (nn::gfx::MemoryPool::Init): (pool, device, info) nn::gfx MemoryPool init (in-place pools: bfsha, BNSH, BFRES): handle +0 = +0x10, memory +8, a zeroed builder given the device [x1] and gfx_memory_pool_builder_set_info, nvnMemoryPoolInitialize, +0x111 bit 0 cleared, +0x110 = 1
 80794330 ui2d_canvas_setup                # games/oot/patches/oot_probes.c hos_oot_wide_hud: the 2D canvas setup, the layout's projection rows (HUD site 0x80794368); runs when a screen is made, not each frame; stores projection x view at canvas + 8 and its y-negated copy at + 72
 80794b00 ui_text_skip                     # games/oot/patches/oot_probes.c (text speed): the game's own skip on A
 80795090 ui_screen_set_focus_caller       # (found for the menus' mouse, since removed): how the screens call the focus setter
@@ -1681,7 +1681,7 @@
 81144f10 resource_unit_count_queued        # libs/src/engine/engine_Resource.cpp ResourceUnit::CountQueued (GUEST_REPLACE): (unit) with an allocator (+0x390): the path terminated, the allocator's virtual +0x28, +0xc bit 3 set, resource_unit_count_memory; returns 1
 8114c5e0 display_frame_max_size           # games/oot/patches/oot_probes.c hos_oot_frame_max: the frame's largest size by mode and operation mode, from a table of 16:9 sizes at 0x83f78540 (640x480 ... 3840x2160)
 8114c760 elink_find_call_by_name          # docs/graphics/vfx-sim.md "The runtime rules": binary search by strcmp over the user's sorted call keys (used for "Always")
-8114e4f0 display_buffers_pool_init        # games/oot/patches/pools.c: the display's buffers at boot (flags 0x21, 95.6 MB) # ?
+8114e4f0 display_buffers_pool_init        # libs/include/agl/agl_WindowBlit.h (agl::BlitWindow::InitBuffers): the display's buffers at boot (flags 0x21): the largest texture of the formats (+0x18, +0x20) times the textures (+0xaa) in one pool (+0xc0), up to 3 textures of format +0x68 (+0x88), the sync (+0x78), the NVN window (+0x70) and its first texture acquired (+0x80)
 81152940 gfx_res_user_data_size           # libs/src/agl/agl_TextureData.cpp CalcUserDataSize: the bytes of a texture's user data entries (0x40 each: name, values +0x08, count +0x10, type +0x14), names and strings 8-aligned
 81154da0 texres_retry_call_invoke         # the retry member call's invoke (TextureRetryCall slot 0), TextureRetry::Request inlined
 811552e0 texres_note_requested_path       # libs/src/agl/agl_TextureRetry.cpp NoteRequestedPath: a path's murmur64 into the thread's list (its TLS slot g_84eb7e50), when the thread has one
@@ -1829,13 +1829,14 @@
 812bdc60 gfx_query_end                    # libs/src/gfx/gfx_CommandBuffer.cpp: nn::gfx EndQuery(cmd, &gpu address, target): nvnCommandBufferReportCounter of the target's counter, none for target 12
 812bdcd0 gfx_write_timestamp              # libs/src/gfx/gfx_CommandBuffer.cpp: nn::gfx WriteTimestamp(cmd, &gpu address): nvnCommandBufferReportCounter(0)
 812be080 gfx_bind_storage                 # docs/graphics/ui.md: (holder, slot, agl stage, &{address}, size) -> nvnCommandBufferBindStorageBuffer
-812be240 gfx_memory_pool_map              # docs/direct/terrain-texels.md: nvnMemoryPoolMap of [x0]
+812be240 gfx_memory_pool_map              # libs/include/nn/gfx/gfx_MemoryPool.h (nn::gfx::MemoryPool::Map): nvnMemoryPoolMap of [x0]
 812be260 gfx_memory_pool_unmap            # docs/direct/terrain-texels.md: a bare ret
 812be290 nvn_procs_load                   # fills the NVN proc pointers; one long list that looks each proc's address up by its name (735 slots)
 812c3470 nvn_primitive_from_g3d          # hr/port/rjr_submesh_draw.h: g_83e79c60[prim]
 812c3480 nvn_shader_stage_from_g3d        # hr/port/draw/nvn_types.h: table g_83e79c9c {0,3,4,2,1,5,8,6,7}
 812c3490 nvn_stage_bits_from_g3d          # hr/port/draw/nvn_types.h: the same permutation on a stage bit mask
 812c34e0 nvn_index_type_from_g3d         # hr/port/rjr_submesh_draw.h: g_83e7a994[fmt]
+812c35f0 gfx_memory_pool_builder_set_info # libs/include/nn/gfx/gfx_MemoryPool.h (nn::gfx::SetUpMemoryPoolBuilder): (builder, MemoryPoolInfo) nvnMemoryPoolBuilderSetDefaults, SetFlags (info +0 without bit 16), SetStorage (info +8, the size +0x10, or +4 when that is 0); gfx_memory_pool_init's
 812c3900 gfx_sampler_builder_fill         # libs/src/gfx/gfx_Sampler.cpp (nn::gfx::FillSamplerBuilder): an NVN sampler builder of nn::gfx's SamplerInfo (defaults, filters, wraps, LODs, compare, border colour, anisotropy, reduction)
 812c3ae0 gfx_glslc_procs_get              # libs/include/nn/gfx/gfx_Shader.h (nn::gfx::detail::GetGlslcProcs): nn::gfx's table of GLSLC's eight procs, a guarded static at 0x84d68600 that f_812c3b50 clears
 812c3d60 gfx_shader_binary_pool_init      # libs/include/nn/gfx/gfx_Shader.h (nn::gfx::ResShaderContainer::Initialize): the in-place shader binaries' nn::gfx pool (flags 0x64, a host pool) or the one given at an offset, and each variation's binary program's (pGfxVariationProgramOffsets[0]) stage codes' GPU addresses (code +0x0 from +0x10, 0 when the size +0x18 is 0)

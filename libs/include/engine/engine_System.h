@@ -42,6 +42,7 @@ enum class PoolRole : u32 {
     Heap,     // the gsys GPU heap's: the pool's class from its NVN flags alone
     Host,     // read by the host only: descriptors, shader code
     Images,   // texture or render-target storage: the host's images, never a GPU buffer
+    GpuInput, // data the CPU writes and the GPU only reads: in-place files' vertex and index data
 };
 void BeginPoolRole(PoolRole role, const char* pMaker);
 void EndPoolRole();

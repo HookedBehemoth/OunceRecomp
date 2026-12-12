@@ -1,6 +1,8 @@
 // Buffers and memory pools: made, mapped and ended through nn::gfx::ResourceBackend.
 
+#include "engine/engine_System.h"
 #include "nn/gfx/gfx_Buffer.h"
+#include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/util/util_MinMax.h"
@@ -84,15 +86,35 @@ void Buffer::InvalidateMappedRange(isize offset, usize size) const {
     if (IsCpuCached()) GetResourceBackend().BufferInvalidateMappedRange(m_pHandle, offset, size);
 }
 
-void MemoryPool::Init(const Device* pDevice, const MemoryPoolInfoData& info) {
+// gfx_memory_pool_builder_set_info
+void SetUpMemoryPoolBuilder(void* pBuilder, const MemoryPoolInfoData& info) {
     constexpr u32 NotNvnFlag = 0x10000;
+    ResourceBackend& gfx = GetResourceBackend();
+    gfx.MemoryPoolBuilderSetDefaults(pBuilder);
+    gfx.MemoryPoolBuilderSetFlags(pBuilder, info.flags & ~NotNvnFlag);
+    gfx.MemoryPoolBuilderSetStorage(pBuilder, info.pMemory, info.largeSize != 0 ? info.largeSize : info.size);
+}
+
+// gfx_memory_pool_init
+void MemoryPool::Init(const Device* pDevice, const MemoryPoolInfoData& info) {
+    constexpr usize BuilderSize = 0x40;   // an NVNmemoryPoolBuilder
+    // (in-place files' GPU sections: data the CPU loads and then only reads)
+    engine::BeginPoolRole(engine::PoolRole::GpuInput, "gfx_memory_pool_init");
+    alignas(8) u8 builder[BuilderSize] = {};
     m_pHandle = m_Pool;
     m_pMemory = info.pMemory;
-    GetResourceBackend().MemoryPoolInit(m_pHandle, pDevice, info.flags & ~NotNvnFlag, info.pMemory,
-                                        info.largeSize != 0 ? info.largeSize : info.size);
+    ResourceBackend& gfx = GetResourceBackend();
+    gfx.MemoryPoolBuilderSetDevice(builder, pDevice->pNvnDevice);
+    SetUpMemoryPoolBuilder(builder, info);
+    // (the result not looked at, as the game does not)
+    gfx.MemoryPoolInitialize(m_pHandle, builder);
     m_Flags &= static_cast<u8>(~Flag_Attached);
     m_IsInitialized = 1;
+    engine::EndPoolRole();
 }
+
+// gfx_memory_pool_map
+void* MemoryPool::Map() const { return GetResourceBackend().MemoryPoolMap(m_pHandle); }
 
 void MemoryPool::Finalize() {
     GetResourceBackend().MemoryPoolFinalize(m_pHandle);

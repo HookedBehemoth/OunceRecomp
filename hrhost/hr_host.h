@@ -23,7 +23,6 @@ void hr_host_spine_ui_constants_swap(void *memory);
 void hr_host_spine_ui_glyphs_plot(void *texture, const void *picture, void *place, int missing, const void *style, const void *sizes, int character);
 int hr_host_spine_ui_glyphs_end_plots(void *texture);
 /* (the check) the texels that are plotted, at a row */
-void hr_host_spine_gfx_pool_init(void *pool, void *device, const void *info);
 int32_t hr_host_spine_vfx_system_entry_resource(void *system, const void *data, int32_t id, const char *name, uint64_t name_len,
                                                   uint64_t user_data);
 uint32_t hr_host_spine_vfx_handle_is_alive(const void *handle);
@@ -43,7 +42,6 @@ void hr_host_spine_texture_places_present(void);   /* (at each present) */
 void hr_host_spine_texture_places(hr_texture_places *out);
 /* (the submits: spine_submit.cpp) */
 void hr_host_spine_submit_counts(uint32_t counts[12]);   /* (agl::SubmitCounts) */
-void hr_host_spine_window_init_buffers(void *window, void *heap);
 void hr_host_spine_fluid(void *fluid, const void *scene, const void *view, void *random);
 void hr_host_spine_render_job(void *queue, void *holder, void *pool, const void *key, void *pass, const void *range,
                               void *inline_arg);

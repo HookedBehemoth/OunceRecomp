@@ -121,6 +121,7 @@ replace	desc_reregister	0x800634b0	none	x0,x1,w2	0	agl::TextureData::Reregister	
 replace	desc_texture_slot_b	0x800656b0	x0	x0,x1	0	agl::TakeTextureHandle	agl::TextureHandle *(agl::RenderManager &, const int &)	libs/include/agl/agl_TextureRegistry.h:20
 replace	desc_texture_slot_c	0x80065880	none	x0,x1	0	agl::FillTextureBuilder	void(const agl::DynamicTextureShape &, void *)	libs/include/agl/agl_TextureRegistry.h:15
 replace	display_base_resolution	0x80ea2f30	none	x0,w1	0	gsys::SetBaseResolution	void(gsys::RmScene &, int)	libs/include/gsys/gsys_ResolutionControl.h:158
+replace	display_buffers_pool_init	0x8114e4f0	none	x0,x1	0	agl::BlitWindow::InitBuffers	void(void *)	libs/include/agl/agl_WindowBlit.h:54
 replace	display_scale_mode_select	0x806702e0	none	x0,x1	0	gsys::DisplaySettings::Update	void(void *)	libs/include/gsys/gsys_DisplaySettings.h:104
 replace	draw_barrier	0x809ebc00	none	x0,x1,x2	0	agl::record::Barrier	void(const agl::GPUMemAddress &, agl::DrawHolder &, const agl::record::BarrierStages &)	libs/include/agl/agl_DrawRecord.h:163
 replace	draw_deformable_model	0x80435bc0	none	x0,w1,x2	0	tera::Drawable::DrawShape	void(unsigned int, const tera::DrawArgs &)	libs/include/tera/tera_Height.h:504
@@ -248,11 +249,14 @@ guest_call	gfx_glslc_procs_get	0x812c3ae0	x0	-	0	nn::gfx::detail::GetGlslcProcs	
 guest_call	gfx_glslc_procs_load	0x812c5990	w0	x0	0	nn::gfx::detail::LoadGlslcProcs	bool(nn::gfx::detail::GlslcProcs *)	libs/include/nn/gfx/gfx_Shader.h:327
 replace	gfx_immediate_end	0x80bd2690	none	x0,x1,x2,w3	0	agl::DrawHolder::EndImmediate	void(unsigned long *, unsigned long *, bool)	libs/include/agl/agl_DrawHolder.h:409
 guest_call	gfx_immediate_wait	0x83539990	none	x0	0	engine::gfx_immediate_wait	void(void *)	libs/include/engine/engine_Calls.h:190
-replace	gfx_memory_pool_attach	0x8051d530	none	x0,x1,x2	0	nn::gfx::MemoryPool::Attach	void(void *, void *)	libs/include/nn/gfx/gfx_MemoryPool.h:30
-replace	gfx_memory_pool_finalize	0x8079cb90	none	x0	0	nn::gfx::MemoryPool::Finalize	void()	libs/include/nn/gfx/gfx_MemoryPool.h:25
+replace	gfx_memory_pool_attach	0x8051d530	none	x0,x1,x2	0	nn::gfx::MemoryPool::Attach	void(void *, void *)	libs/include/nn/gfx/gfx_MemoryPool.h:38
+replace	gfx_memory_pool_builder_set_info	0x812c35f0	none	x0,x1	0	nn::gfx::SetUpMemoryPoolBuilder	void(void *, const nn::gfx::MemoryPoolInfoData &)	libs/include/nn/gfx/gfx_MemoryPool.h:22
+replace	gfx_memory_pool_finalize	0x8079cb90	none	x0	0	nn::gfx::MemoryPool::Finalize	void()	libs/include/nn/gfx/gfx_MemoryPool.h:33
 replace	gfx_memory_pool_finalize_b	0x80941b20	none	x0	0	agl::GPUMemBlockBase::Release	void()	libs/include/agl/agl_GPUMemBlock.h:371
 guest_call	gfx_memory_pool_finalize_b	0x80941b20	none	x0	0	hrhost::guest::FinalizeMemoryPool	void(void *)	hrhost/game_functions.h:33
-replace	gfx_memory_pool_set_debug_label	0x812be270	none	x0,x1,x2	0	nn::gfx::MemoryPool::SetDebugLabel	void(const nn::gfx::Device *, const char *)	libs/include/nn/gfx/gfx_MemoryPool.h:27
+replace	gfx_memory_pool_init	0x80792e30	none	x0,x1,x2	0	nn::gfx::MemoryPool::Init	void(const nn::gfx::Device *, const nn::gfx::MemoryPoolInfoData &)	libs/include/nn/gfx/gfx_MemoryPool.h:29
+replace	gfx_memory_pool_map	0x812be240	x0	x0	0	nn::gfx::MemoryPool::Map	void *() const	libs/include/nn/gfx/gfx_MemoryPool.h:31
+replace	gfx_memory_pool_set_debug_label	0x812be270	none	x0,x1,x2	0	nn::gfx::MemoryPool::SetDebugLabel	void(const nn::gfx::Device *, const char *)	libs/include/nn/gfx/gfx_MemoryPool.h:35
 replace	gfx_query_begin	0x812bdc10	none	x0,w1	0	nn::gfx::CommandBuffer::BeginQuery	void(nn::gfx::QueryTarget) const	libs/include/nn/gfx/gfx_CommandBuffer.h:298
 replace	gfx_query_end	0x812bdc60	none	x0,x1,w2	0	nn::gfx::CommandBuffer::EndQuery	void(const nn::gfx::GpuAddress &, nn::gfx::QueryTarget) const	libs/include/nn/gfx/gfx_CommandBuffer.h:300
 replace	gfx_rasterizer_state_init	0x80880530	none	x0,x1,x2	0	nn::gfx::InitializeState	void(nn::gfx::RasterizerState *, const nn::gfx::Device *, const nn::gfx::RasterizerStateInfo &)	libs/include/nn/gfx/gfx_State.h:23
@@ -429,7 +433,7 @@ guest_call	pass_deferred_shading_end	0x8360dbe0	none	x0,x1,x2	0	gsys::EndDeferre
 replace	pass_draw_inline	0x80681320	none	x0,x1,x2,x3,x4,w5,x6,x7	0	gsys::RecordPassInline	void(gsys::RenderQueue &, agl::DrawHolder &, const gsys::RenderPassKey &, gsys::RmViewRecord &, const gsys::RenderJobRange &, unsigned int, unsigned int *, gsys::PassInlineArg *)	libs/include/gsys/gsys_RenderJob.h:48
 replace	pass_draw_main_screen	0x802ab6c0	x0	x0,x1	0	agl::MainScreen::Draw	agl::RenderBuffer *(agl::DrawHolder &) const	libs/include/agl/agl_MainScreen.h:56
 guest_call	pass_end_view_images	0x80291950	none	x0,x1,w2,x3,x4,x5	0	gsys::DrawEndViewImages	void(void *, agl::DrawHolder &, unsigned int, void *, void *, void *)	libs/include/gsys/gsys_GameScene.h:25
-replace	pass_final_blit	0x80285b00	none	x0,x1,x2	0	agl::WindowBlit::Draw	void(agl::DrawHolder &, agl::BlitWindow &) const	libs/include/agl/agl_WindowBlit.h:85
+replace	pass_final_blit	0x80285b00	none	x0,x1,x2	0	agl::WindowBlit::Draw	void(agl::DrawHolder &, agl::BlitWindow &) const	libs/include/agl/agl_WindowBlit.h:88
 replace	pass_job_caller	0x806688c0	w0	x0,x1,w2	0	gsys::CallPassJobs	bool(gsys::RmViewRecord &, agl::DrawHolder &, unsigned int)	libs/include/gsys/gsys_PassJobs.h:11
 replace	pass_key_draw	0x8028a2a0	none	x0,x1,x2	0	gsys::DrawPassKey	void(gsys::RmViewRecord &, agl::DrawHolder &, const gsys::PassCallKey &)	libs/include/gsys/gsys_PassJobs.h:14
 replace	pass_local_shadow_depth	0x802640a0	none	x0,x1,w2	0	gsys::LocalShadowMap::Begin	void(agl::DrawHolder &, bool)	libs/include/gsys/gsys_LocalShadow.h:466

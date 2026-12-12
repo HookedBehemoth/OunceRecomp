@@ -7,6 +7,16 @@
 #define TEST_RESOURCE_BACKEND_NVN_PROCS \
     void NvnDeviceGetInteger(const void*, u32, s32*) override {} \
     u64 TextureBuilderGetZCullStorageSize(const void*) override { return 0; } \
+    void TextureBuilderSetDevice(void*, void*) override {} \
+    void TextureBuilderSetDefaults(void*) override {} \
+    void TextureBuilderSetSize2D(void*, s32, s32) override {} \
+    void TextureBuilderSetTarget(void*, u32) override {} \
+    void TextureBuilderSetFormat(void*, u32) override {} \
+    void TextureBuilderSetFlags(void*, u32) override {} \
+    void TextureBuilderSetStorage(void*, void*, s64) override {} \
+    u64 TextureBuilderGetStorageSize(const void*) override { return 0; } \
+    u64 TextureBuilderGetStorageAlignment(const void*) override { return 0; } \
+    bool TextureInitialize(void*, const void*) override { return true; } \
     void SamplerBuilderSetDevice(void*, void*) override {} \
     void SamplerBuilderSetDefaults(void*) override {} \
     void SamplerBuilderSetMinMagFilter(void*, u32, u32) override {} \

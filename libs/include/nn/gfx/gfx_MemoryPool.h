@@ -17,10 +17,18 @@ struct MemoryPoolInfoData {
 };
 static_assert(sizeof(MemoryPoolInfoData) == 0x18);
 
+/// A pool builder given the info (gfx_memory_pool_builder_set_info): the defaults, the flags but bit 16 (nn::gfx's, not
+/// NVN's), the memory and its size (the large size when it has one)
+GUEST_REPLACE(gfx_memory_pool_builder_set_info) void SetUpMemoryPoolBuilder(void* pBuilder, const MemoryPoolInfoData& info);
+
 class MemoryPool {
 public:
-    /// gfx_memory_pool_init
-    void Init(const Device* pDevice, const MemoryPoolInfoData& info);
+    /// The NVN pool over the info's memory (gfx_memory_pool_init): its builder (zeroed) given the device, then the info
+    /// (SetUpMemoryPoolBuilder), the pool made in the object, initialized and no longer attached. A pool's role: GpuInput,
+    /// unless a caller's says otherwise
+    GUEST_REPLACE(gfx_memory_pool_init) void Init(const Device* pDevice, const MemoryPoolInfoData& info);
+    /// The pool's CPU mapping (gfx_memory_pool_map: nvnMemoryPoolMap of the handle)
+    GUEST_REPLACE(gfx_memory_pool_map) void* Map() const;
     /// f_8079cb90
     GUEST_REPLACE(gfx_memory_pool_finalize) void Finalize();
     /// The NVN pool's debug label (gfx_memory_pool_set_debug_label; the device is not read)

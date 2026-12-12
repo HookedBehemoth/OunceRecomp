@@ -66,7 +66,10 @@ What the game still owns of them, and where libs stands.
   console, at least 512 MB here) and agl's allocator (8 MB). libs has `agl_GPUMemBlock`: a pool's making, a block's
   set-up, memory, free and end; a heap group's blocks (`gpu_pool_create`) and a heap pool's end; the
   DynamicTextureAllocator's virtual pools (`dta_virtual_pool_create`) and the terrain resource heaps' pool
-  (`agl_res_memory_pool_create`). The heap groups' lock, free and removal and `gpu_mem_block_new` are the game's.
+  (`agl_res_memory_pool_create`). The block classes' destructors are `agl_memory_pool_destruct`'s code (they store agl::GPUMemBlockBase's vtable),
+  so one libs function replaces them. The heap groups' lock, free and removal and `gpu_mem_block_new` are the game's.
+  The display's buffers (`display_buffers_pool_init`, `agl::BlitWindow::InitBuffers`): one 0x21 pool of the largest
+  texture of the window's formats times its textures, sizes rounded up with a cap at 2^64's last multiple.
 - **Heap pools.** A group shares a pool between blocks only when its byte +0x20, the request and the caller's flags
   allow it; it picks, among the pools of the request's NVN flags that still have room, the one with the fewest free
   units. A new pool is at least the request's least size in pages (`MemoryPoolHeapMgr` +0x38 by default) and holds

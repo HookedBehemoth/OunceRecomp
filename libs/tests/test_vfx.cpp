@@ -1,5 +1,6 @@
 #include <cmath>
 #include "test_resource_backend.h"
+#include "nn/gfx/gfx_Device.h"
 #include <cstddef>
 #include <memory>
 #include <cstring>
@@ -55,6 +56,9 @@ nn::util::MatrixColumnMajor4x3f nn::vfx::ParticleRenderer::CalcParticleMatrix(Re
 }
 
 NN_TEST_BUFFER_MAP()
+
+// The device the pools' builders read the NVN device from, as the game's do (nn::gfx::MemoryPool::Init)
+static nn::gfx::Device g_TestDevice{};
 
 namespace {
 
@@ -238,7 +242,6 @@ void TestGpuHeapAndValueSources() {
         u32 GetDeviceInteger(const void*, u32) override { return 0; }
         u64 GetTextureHandle(const void*, s32, s32) override { return 0; }
         u64 GetImageHandle(const void*, s32) override { return 0; }
-        void MemoryPoolInit(void*, const void*, u32, void*, u64) override {}
         void MemoryPoolFinalize(void*) override {}
         u32 MemoryPoolGetFlags(void*) override { return 0; }
         void MemoryPoolFlushMappedRange(void*, s64, u64) override {}
@@ -311,7 +314,7 @@ void TestGpuHeapAndValueSources() {
     TestAllocator allocator;
     {
         nn::vfx::DefaultMemoryPoolHeap gpuHeap;
-        NN_TEST_CHECK(gpuHeap.Init(nullptr, allocator, 0x22, 0x10000, 0x1000, 2));
+        NN_TEST_CHECK(gpuHeap.Init(&g_TestDevice, allocator, 0x22, 0x10000, 0x1000, 2));
         NN_TEST_CHECK(gpuHeap.GetMemoryPool() != nullptr);
         NN_TEST_CHECK(gpuHeap.GetMemoryPoolType() == 0x22u);
 
@@ -783,7 +786,6 @@ void TestResourceLoadAndRelease() {
         u32 GetDeviceInteger(const void*, u32) override { return 0x100; }
         u64 GetTextureHandle(const void*, s32, s32) override { return 0; }
         u64 GetImageHandle(const void*, s32) override { return 0; }
-        void MemoryPoolInit(void*, const void*, u32, void*, u64) override { ++poolInitCount; }
         void MemoryPoolFinalize(void*) override { ++poolFinalizeCount; }
         u32 MemoryPoolGetFlags(void*) override { return 0x24; }
         void MemoryPoolFlushMappedRange(void*, s64, u64) override {}
@@ -812,7 +814,10 @@ void TestResourceLoadAndRelease() {
         void MemoryPoolBuilderFill(void*, void*, void*, u64, u32) override {}
         void MemoryPoolBuilderSet(void*, void*, u32, void*, u64) override {}
         void* MemoryPoolMap(void*) override { return nullptr; }
-        bool MemoryPoolInitialize(void*, const void*) override { return true; }
+        bool MemoryPoolInitialize(void*, const void*) override {
+            ++poolInitCount;
+            return true;
+        }
         void BufferBuilderFill(void*, void*, void*, s64, u64) override {}
         bool BufferInitialize(void*, const void*) override { return true; }
         void TextureViewSetDefaults(void*) override {}
@@ -908,7 +913,7 @@ void TestResourceLoadAndRelease() {
     fullTexFile.reloc.thisOffset = offsetof(FullMockTextureFile, reloc);
     fullTexFile.file.pTextureDataBlock = &texBlock.header;
     fullTexFile.file.pMemoryPool = &texPool;
-    nn::vfx::TextureFile* pLoadedTex = nn::vfx::LoadTextureFile(nullptr, &fullTexFile.file);
+    nn::vfx::TextureFile* pLoadedTex = nn::vfx::LoadTextureFile(&g_TestDevice, &fullTexFile.file);
     NN_TEST_CHECK(pLoadedTex == &fullTexFile.file);
     NN_TEST_CHECK(fullTexFile.file.header.IsRelocated());
     NN_TEST_CHECK(backend.poolInitCount == 1);
@@ -948,7 +953,7 @@ void TestResourceLoadAndRelease() {
     meshData.attributeData[6].pData = uvs;
 
     nn::vfx::MeshPrimitive mesh;
-    NN_TEST_CHECK(mesh.Init(nullptr, &heap, reinterpret_cast<const nn::vfx::MeshFileHeader*>(&meshData), "TriMesh",
+    NN_TEST_CHECK(mesh.Init(&g_TestDevice, &heap, reinterpret_cast<const nn::vfx::MeshFileHeader*>(&meshData), "TriMesh",
                             "TriMesh"));
     NN_TEST_CHECK(mesh.GetVertexBufferCount() == 3);
     NN_TEST_CHECK(backend.bufferInitCount == 3);
@@ -1042,7 +1047,7 @@ void TestResourceLoadAndRelease() {
 
     nn::vfx::CalcResource calcRes{};
     nn::vfx::System initSystem{};
-    NN_TEST_CHECK(initSystem.Initialize(nullptr, &heap, &heap, &calcRes, sysInfo, "TestVfxSystem"));
+    NN_TEST_CHECK(initSystem.Initialize(&g_TestDevice, &heap, &heap, &calcRes, sysInfo, "TestVfxSystem"));
     NN_TEST_CHECK(initSystem.IsInitialized());
     NN_TEST_CHECK(initSystem.GetBufferCount() == 2);
     NN_TEST_CHECK(initSystem.GetGroupCount() == 4);

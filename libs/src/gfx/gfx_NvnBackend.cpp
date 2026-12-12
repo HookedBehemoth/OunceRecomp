@@ -420,14 +420,6 @@ public:
         return nvn::DeviceGetImageHandle(GetNvnDevice(pDevice), textureId);
     }
 
-    void MemoryPoolInit(void* pPool, const void* pDevice, u32 flags, void* pMemory, u64 size) override {
-        NvnBuilder builder;
-        nvn::MemoryPoolBuilderSetDefaults(builder.data);
-        nvn::MemoryPoolBuilderSetDevice(builder.data, GetNvnDevice(pDevice));
-        nvn::MemoryPoolBuilderSetFlags(builder.data, flags);
-        nvn::MemoryPoolBuilderSetStorage(builder.data, pMemory, size);
-        nvn::MemoryPoolInitialize(pPool, builder.data);
-    }
     void MemoryPoolBuilderFill(void* pBuilder, void* pNvnDevice, void* pMemory, u64 size, u32 flags) override {
         nvn::MemoryPoolBuilderSetDevice(pBuilder, pNvnDevice);
         nvn::MemoryPoolBuilderSetDefaults(pBuilder);
@@ -634,6 +626,24 @@ public:
         nvn::MemoryPoolBuilderSetDevice(pBuilder, pNvnDevice);
     }
     void MemoryPoolBuilderSetDefaults(void* pBuilder) override { nvn::MemoryPoolBuilderSetDefaults(pBuilder); }
+    void TextureBuilderSetDevice(void* pBuilder, void* pNvnDevice) override { nvn::TextureBuilderSetDevice(pBuilder, pNvnDevice); }
+    void TextureBuilderSetDefaults(void* pBuilder) override { nvn::TextureBuilderSetDefaults(pBuilder); }
+    void TextureBuilderSetSize2D(void* pBuilder, s32 width, s32 height) override {
+        nvn::TextureBuilderSetSize2D(pBuilder, width, height);
+    }
+    void TextureBuilderSetTarget(void* pBuilder, u32 target) override { nvn::TextureBuilderSetTarget(pBuilder, target); }
+    void TextureBuilderSetFormat(void* pBuilder, u32 format) override { nvn::TextureBuilderSetFormat(pBuilder, format); }
+    void TextureBuilderSetFlags(void* pBuilder, u32 flags) override { nvn::TextureBuilderSetFlags(pBuilder, flags); }
+    void TextureBuilderSetStorage(void* pBuilder, void* pNvnPool, s64 offset) override {
+        nvn::TextureBuilderSetStorage(pBuilder, pNvnPool, offset);
+    }
+    u64 TextureBuilderGetStorageSize(const void* pBuilder) override { return nvn::TextureBuilderGetStorageSize(pBuilder); }
+    u64 TextureBuilderGetStorageAlignment(const void* pBuilder) override {
+        return nvn::TextureBuilderGetStorageAlignment(pBuilder);
+    }
+    bool TextureInitialize(void* pTexture, const void* pBuilder) override {
+        return nvn::TextureInitialize(pTexture, pBuilder) != 0;
+    }
     void MemoryPoolBuilderSetFlags(void* pBuilder, u32 flags) override { nvn::MemoryPoolBuilderSetFlags(pBuilder, flags); }
     void MemoryPoolBuilderSetStorage(void* pBuilder, void* pMemory, u64 size) override {
         nvn::MemoryPoolBuilderSetStorage(pBuilder, pMemory, size);

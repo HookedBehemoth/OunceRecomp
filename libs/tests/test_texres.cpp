@@ -283,7 +283,6 @@ struct MockResBackend final : nn::gfx::ResourceBackend {
     u32 GetDeviceInteger(const void*, u32) override { return 0; }
     u64 GetTextureHandle(const void*, s32, s32) override { return 0; }
     u64 GetImageHandle(const void*, s32) override { return 0; }
-    void MemoryPoolInit(void*, const void*, u32, void*, u64) override {}
     void MemoryPoolFinalize(void*) override {}
     u32 MemoryPoolGetFlags(void*) override { return 0; }
     void MemoryPoolFlushMappedRange(void*, s64, u64) override {}

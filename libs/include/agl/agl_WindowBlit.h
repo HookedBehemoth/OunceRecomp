@@ -48,7 +48,10 @@ struct BlitWindow {
     void AcquireTexture(u32& waitIndex, u32& recordIndex, u32 ringCount);
     void ApplyCropIfDirty();
     GUEST_REPLACE(window_recreate) void RecreateIfDirty();
-    void InitBuffers(void* pHeap);                // display_buffers_pool_init
+    /// The window's textures, their pool, its sync and the NVN window (display_buffers_pool_init): the pool of the
+    /// largest texture of the formats times the textures, each texture an object of the heap in it, the first texture
+    /// acquired; the crop the whole texture
+    GUEST_REPLACE(display_buffers_pool_init) void InitBuffers(void* pHeap);
 };
 static_assert(NN_OFFSETOF(BlitWindow, width) == 0x08);
 static_assert(NN_OFFSETOF(BlitWindow, formatCount) == 0x18);

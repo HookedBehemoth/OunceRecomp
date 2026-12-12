@@ -610,7 +610,7 @@ address	label	how	symbol	file
 8078adf0	-	citation	gsys::VfxBlurPrimitive::DrawInstanced	libs/include/gsys/gsys_VfxBlurPrimitive.h
 8078ae80	-	citation	gsys::VfxBlurPrimitive::BindVertexBuffer	libs/include/gsys/gsys_VfxBlurPrimitive.h
 80792df0	gfx_res_texture_file	replace	nn::gfx::ResTextureFile::ResCast	libs/include/nn/gfx/gfx_ResTextureFile.h
-80792e30	gfx_memory_pool_init	citation	nn::gfx::MemoryPool::Init	libs/include/nn/gfx/gfx_MemoryPool.h
+80792e30	gfx_memory_pool_init	citation+replace	nn::gfx::MemoryPool::Init	libs/include/nn/gfx/gfx_MemoryPool.h
 80797240	texdata_cache_reject_per_frame	citation+replace	agl::TextureDataMgr::Update	libs/include/agl/agl_TextureData.h
 807974f0	texdata_make_alias	replace	agl::TextureDataMgr::MakeAlias	libs/include/agl/agl_TextureData.h
 80797da0	texdata_frame_update	citation+replace	agl::TextureDataMgr::ApplyMoves	libs/include/agl/agl_TextureData.h
@@ -891,7 +891,7 @@ address	label	how	symbol	file
 811417c0	fluid_area_calc	citation	gsys::VolumeRenderer::OnCalc	libs/src/gsys/gsys_VfxVolumeRenderer.cpp
 81144d30	resource_count_ring_drain	citation+replace	engine::res::DrainResourceCountRing	libs/include/engine/engine_Resource.h
 81144f10	resource_unit_count_queued	citation+replace	engine::res::ResourceUnit::CountQueued	libs/include/engine/engine_Resource.h
-8114e4f0	display_buffers_pool_init	citation	agl::BlitWindow::InitBuffers	libs/include/agl/agl_WindowBlit.h
+8114e4f0	display_buffers_pool_init	citation+replace	agl::BlitWindow::InitBuffers	libs/include/agl/agl_WindowBlit.h
 811c9ba0	dta_virtual_pool_create	citation+replace	agl::GPUMemBlockBase::CreateVirtualPool	libs/include/agl/agl_GPUMemBlock.h
 811fc010	-	citation	gsys::HeightMapParam::GetLayers	libs/include/gsys/gsys_HeightMap.h
 81207a50	frame_wait_present_acquire	replace	agl::DisplayFrame::WaitPresentAcquire	libs/include/agl/agl_DisplayFrame.h
@@ -1163,6 +1163,7 @@ address	label	how	symbol	file
 812bdc60	gfx_query_end	citation+replace	nn::gfx::CommandBuffer::EndQuery	libs/include/nn/gfx/gfx_CommandBuffer.h
 812bdcd0	gfx_write_timestamp	citation+replace	nn::gfx::CommandBuffer::WriteTimestamp	libs/include/nn/gfx/gfx_CommandBuffer.h
 812be080	gfx_bind_storage	citation+replace	nn::gfx::CommandBuffer::SetUnorderedAccessBufferOfGame	libs/include/nn/gfx/gfx_CommandBuffer.h
+812be240	gfx_memory_pool_map	citation+replace	nn::gfx::MemoryPool::Map	libs/include/nn/gfx/gfx_MemoryPool.h
 812be270	gfx_memory_pool_set_debug_label	citation+replace	nn::gfx::MemoryPool::SetDebugLabel	libs/include/nn/gfx/gfx_MemoryPool.h
 812c3380	-	citation	nn::gfx::ToNvnAttributeFormat	libs/src/gfx/gfx_StateInfo.cpp
 812c33f0	-	citation	nn::gfx::ToNvnCompare	libs/src/gfx/gfx_StateInfo.cpp
@@ -1175,6 +1176,7 @@ address	label	how	symbol	file
 812c3460	-	citation	nn::gfx::ToNvnFace	libs/src/gfx/gfx_StateInfo.cpp
 812c34f0	-	citation	nn::gfx::ToNvnFace	libs/src/gfx/gfx_StateInfo.cpp
 812c3510	-	citation	nn::gfx::ToNvnCounterType	libs/include/nn/gfx/gfx_Enum.h
+812c35f0	gfx_memory_pool_builder_set_info	citation+replace	nn::gfx::SetUpMemoryPoolBuilder	libs/include/nn/gfx/gfx_MemoryPool.h
 812c3900	gfx_sampler_builder_fill	citation+replace	nn::gfx::FillSamplerBuilder	libs/include/nn/gfx/gfx_Texture.h
 812c3d60	gfx_shader_binary_pool_init	citation+replace	nn::gfx::ResShaderContainer::Initialize	libs/include/nn/gfx/gfx_Shader.h
 812c4040	gfx_shader_container_finalize	citation	nn::gfx::ResShaderContainer::Finalize	libs/include/nn/gfx/gfx_Shader.h

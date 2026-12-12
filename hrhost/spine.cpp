@@ -15,7 +15,6 @@
 #include "gsys/gsys_EnvBlendType.h"
 #include "gsys/gsys_Foliage.h"
 #include "nn/gfx/gfx_Buffer.h"
-#include "nn/gfx/gfx_MemoryPool.h"
 #include "gsys/gsys_VfxDraw.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxModuleFactory.h"
@@ -92,10 +91,6 @@ void hr_host_spine_ui_glyphs_plot(void* texture, const void* picture, void* plac
 }
 int hr_host_spine_ui_glyphs_end_plots(void* texture) {
     return static_cast<ui2d::GlyphTexture*>(texture)->EndPlots() ? 1 : 0;
-}
-void hr_host_spine_gfx_pool_init(void* pool, void* device, const void* info) {
-    static_cast<nn::gfx::MemoryPool*>(pool)->Init(static_cast<const nn::gfx::Device*>(device),
-                                                  *static_cast<const nn::gfx::MemoryPoolInfoData*>(info));
 }
 // (hrhost/game_vfx.h)
 static_assert(sizeof(nn::vfx::DefaultModuleFactory) == 8);

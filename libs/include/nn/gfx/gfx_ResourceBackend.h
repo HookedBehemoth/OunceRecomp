@@ -17,7 +17,6 @@ public:
     virtual u64 GetImageHandle(const void* pDevice, s32 textureId) = 0;
 
     // Memory pool
-    virtual void MemoryPoolInit(void* pPool, const void* pDevice, u32 flags, void* pMemory, u64 size) = 0;
     virtual void MemoryPoolFinalize(void* pPool) = 0;
     virtual u32 MemoryPoolGetFlags(void* pPool) = 0;
     virtual void MemoryPoolFlushMappedRange(void* pPool, s64 offset, u64 size) = 0;
@@ -129,6 +128,18 @@ public:
     virtual void MemoryPoolBuilderSetDefaults(void* pBuilder) = 0;
     virtual void MemoryPoolBuilderSetFlags(void* pBuilder, u32 flags) = 0;
     virtual void MemoryPoolBuilderSetStorage(void* pBuilder, void* pMemory, u64 size) = 0;
+    /// An NVN texture builder's procs, one each, and the texture made of it, for a caller whose order TextureBuilderFill
+    /// does not have (the display's buffers)
+    virtual void TextureBuilderSetDevice(void* pBuilder, void* pNvnDevice) = 0;
+    virtual void TextureBuilderSetDefaults(void* pBuilder) = 0;
+    virtual void TextureBuilderSetSize2D(void* pBuilder, s32 width, s32 height) = 0;
+    virtual void TextureBuilderSetTarget(void* pBuilder, u32 target) = 0;
+    virtual void TextureBuilderSetFormat(void* pBuilder, u32 format) = 0;
+    virtual void TextureBuilderSetFlags(void* pBuilder, u32 flags) = 0;
+    virtual void TextureBuilderSetStorage(void* pBuilder, void* pNvnPool, s64 offset) = 0;
+    virtual u64 TextureBuilderGetStorageSize(const void* pBuilder) = 0;
+    virtual u64 TextureBuilderGetStorageAlignment(const void* pBuilder) = 0;
+    virtual bool TextureInitialize(void* pTexture, const void* pBuilder) = 0;
 
     // The fixed-function states' native objects (gfx_StateInfo.cpp builds them)
     virtual void BlendStateSetDefaults(void*) {}

@@ -9,6 +9,3 @@
 static_assert(sizeof(agl::SubmitCounts) == 12 * sizeof(uint32_t));
 void hr_host_spine_submit_counts(uint32_t counts[12]) { __builtin_memcpy(counts, &agl::g_SubmitCounts, sizeof agl::g_SubmitCounts); }
 
-void hr_host_spine_window_init_buffers(void* window, void* heap) {
-    static_cast<agl::BlitWindow*>(window)->InitBuffers(heap);
-}

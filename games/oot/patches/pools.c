@@ -11,7 +11,6 @@
 #include "hos.h"
 #include "patches.h"
 #include "nvn_pool_role.h"
-#include "../../../hrhost/hr_host.h"
 
 
 #define ROLE(fn, role)                        \
@@ -25,14 +24,8 @@
    grows): libs' (agl::detail::MemoryPoolHeapMgr::AllocBlock) declares their role, Heap ---- */
 
 /* ---- generic wrappers: their defaults, which their callers' roles override ---- */
-/* gfx_memory_pool_init (0x80792e9c), nn::gfx's MemoryPool: in-place files' GPU sections (res_inplace_pool: BFRES vertex and
-   index data, 0x24): data the CPU loads and then only reads, uploaded at the points the GPU's copy needs it */
-PATCH_FUNC(0x80792e30, word(0xd503237f), body(0xba09850595f0fa65), aapcs, none, pools_gfx, orig, as(x0, pool), as(x1, device), as(x2, info)) {
-    nvn_pool_role_begin(NVN_POOL_ROLE_GPU_INPUT, "gfx_memory_pool_init");
-    (void)orig;
-    hr_host_spine_gfx_pool_init(GP(pool), GP(device), GP(info));
-    nvn_pool_role_end();
-}
+/* gfx_memory_pool_init, nn::gfx's MemoryPool, is libs' (nn::gfx::MemoryPool::Init): its default, GpuInput (in-place files'
+   GPU sections: res_inplace_pool's BFRES vertex and index data, 0x24), is declared there */
 /* agl's pool allocators, which f_80f6a510 makes at boot over gfx_memory_pool_init: memory_pool_allocator_heap_init's
    "MemoryPoolAllocatorMgrHeap" (0xa2, 8 MB, a NumberLineAllocator: FontWork and the like) and f_80f6a950's (0x22). The CPU
    fills them while the game runs (its first write came 1.5 s into the boot): mapped, as the heap's CPU-written pools */
@@ -49,13 +42,8 @@ PATCH_FUNC(0x80c49380, word(0xd503237f), body(0x3b0566baade1f62c), aapcs, x0, po
     ROLE("dta_pool_record_create", NVN_POOL_ROLE_IMAGES);
 }
 /* dta_virtual_pool_create's virtual pool is libs' (agl::GPUMemBlockBase::CreateVirtualPool): it declares its role, Images */
-/* the display's buffers at boot (0x21, 95.6 MB): window textures (0x8114e7ac) */
-PATCH_FUNC(0x8114e4f0, word(0xd503237f), body(0xb3560c600e03da68), aapcs, none, pools_display, orig, as(x0, window), as(x1, heap)) {
-    nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "display_buffers_pool_init");
-    (void)orig;
-    hr_host_spine_window_init_buffers(GP(window), heap ? GP(heap) : NULL);
-    nvn_pool_role_end();
-}
+/* the display's buffers at boot (0x21, 95.6 MB: window textures) are libs' (agl::BlitWindow::InitBuffers): it declares
+   their role, Images */
 /* sead_framework_graphics_init's texture pool (f_8348fcc0, 0xa1, 0x8348fef0) */
 PATCH_AT(0x8348fef8, word(0xd63f0100), before, none, pools_sead_textures) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "f_8348fcc0 textures"); }
 PATCH_AT(0x8348fef8, word(0xd63f0100), after, none, pools_sead_textures_end) { nvn_pool_role_end(); }
