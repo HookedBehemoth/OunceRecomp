@@ -19,6 +19,7 @@
 namespace agl {
 struct DrawHolder;
 struct TextureData;
+struct TextureSamplerData;
 }  // namespace agl
 
 namespace tera {
@@ -488,6 +489,8 @@ struct GUEST_CLASS(vt_tera_drawer_unit) SceneView {
 
     // Its virtuals +0x70 and +0x58 (the engine's)
     void SetMaterialCount(u32 count);
+    /// Its sampler of the index (the drawer's: its +0x40 array; 0: the materials' texture)
+    GUEST_VIRTUAL(0x50) agl::TextureSamplerData* GetSampler(s32 index);
     const MaterialTextureRef* GetMaterialTexture(u32 index);
     /// The run-time cast (sead's RuntimeTypeInfo): the view itself when it is of the class of the type object, else null
     GUEST_VIRTUAL(0x0) void* Cast(const void* pType) const;

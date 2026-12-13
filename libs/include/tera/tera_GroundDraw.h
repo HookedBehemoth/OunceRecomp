@@ -240,10 +240,16 @@ struct DrawerUnit : SceneView {
     static constexpr u32 kColorCount = 127;
 
     u8 unk_590[0x9a8 - sizeof(SceneView)];
-    u32 material_vector_count;                            // +0x9a8: of the materials' block
-    u8 unk_9ac[0xa70 - 0x9ac];
+    u32 color_bake_step;                                  // +0x9a8: two a material (drawn, then read back); done at (count + 1) * 2
+    u8 unk_9ac[0x9b0 - 0x9ac];
+    agl::TextureData color_bake_texture;                  // +0x9b0: a material's colour drawn into it, read back by the CPU
     nn::util::Float4 material_colors[kColorCount];        // +0xa70
     u8 colors_changed;                                    // +0x1260
+
+    /// One step of the material colours' bake (its virtual +0x88): a material's colour drawn from the materials'
+    /// texture at its layer into color_bake_texture, the step after read back from it into material_colors; whether the
+    /// colours changed (once all are baked)
+    GUEST_REPLACE(tera_material_colors_bake) bool BakeMaterialColors(agl::DrawHolder& holder);
     u8 unk_1261[0x3];
     u32 material_indices[kMaterialCount];                 // +0x1264
     MaterialTextureSlots texture_slots[kMaterialCount];   // +0x1284
@@ -253,6 +259,7 @@ struct DrawerUnit : SceneView {
     /// The view as a drawer unit, else null (the view's run-time cast)
     static DrawerUnit* CastFrom(const SceneView* view);
 };
+static_assert(NN_OFFSETOF(DrawerUnit, color_bake_texture) == 0x9b0);
 static_assert(NN_OFFSETOF(DrawerUnit, material_colors) == 0xa70);
 static_assert(NN_OFFSETOF(DrawerUnit, material_indices) == 0x1264);
 static_assert(NN_OFFSETOF(DrawerUnit, texture_slots) == 0x1284);
@@ -352,7 +359,8 @@ struct DrawGlobals {
     struct Programs {
         u8 unk_000[0x718];
         const agl::ShaderProgram* bake;         // +0x718: the third one-time draw's
-        u8 unk_720[0x750 - 0x720];
+        const agl::ShaderProgram* color_bake;   // +0x720: the material colours' bake (its variation of options 0 and 1)
+        u8 unk_728[0x750 - 0x728];
         const agl::ShaderProgram* normal_map;   // +0x750
         u8 unk_758[0x2bc8 - 0x758];
         agl::TextureSamplerData bake_target_a;  // +0x2bc8: its two layers drawn
@@ -394,6 +402,7 @@ struct DrawGlobals {
 };
 static_assert(NN_OFFSETOF(DrawGlobals, busy) == 0x90);
 static_assert(NN_OFFSETOF(DrawGlobals::Programs, bake) == 0x718);
+static_assert(NN_OFFSETOF(DrawGlobals::Programs, color_bake) == 0x720);
 static_assert(NN_OFFSETOF(DrawGlobals::Programs, normal_map) == 0x750);
 static_assert(NN_OFFSETOF(DrawGlobals::Programs, bake_target_a) == 0x2bc8);
 static_assert(NN_OFFSETOF(DrawGlobals::Programs, bake_target_b) == 0x2cc0);

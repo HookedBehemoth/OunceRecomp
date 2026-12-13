@@ -1,4 +1,7 @@
 
+#include "agl/agl_DrawRecord.h"
+#include "agl/agl_PrimitiveDraw.h"
+#include "agl/agl_TextureDraw.h"
 #include "nn/util/util_MinMax.h"
 #include "tera/tera_GroundDraw.h"
 #include "tera/tera_Height.h"
@@ -6,6 +9,65 @@
 #include "tera/tera_System.h"
 
 namespace tera {
+
+bool DrawerUnit::BakeMaterialColors(agl::DrawHolder& holder) {
+    enum class Constant : u32 { Constant2 = 2, Constant3 = 3, Layer = 4 };
+    constexpr u32 kStepsPerMaterial = 2;
+    constexpr f32 kLayerConstantY = 15.0f;
+    if (color_bake_texture.memory.pPool == nullptr) return false;
+    const u32 end = material_count + 1;
+    const u32 step = color_bake_step;
+    const u32 index = step / kStepsPerMaterial;
+    if (index >= end) return (colors_changed & 1) != 0;
+    if (step % kStepsPerMaterial == 0) {
+        if (layers == nullptr) {
+            color_bake_step = end * kStepsPerMaterial;
+        } else {
+            if (step >= kStepsPerMaterial) {   // the last material's colour read back
+                color_bake_texture.InvalidateCpuCache(0, color_bake_texture.shape.size);
+                const agl::GPUMemAddress& memory = color_bake_texture.memory;
+                const agl::detail::MemoryPool* pPool = memory.pBlock != nullptr ? memory.pBlock->GetMemoryPool() : nullptr;
+                const u8* pTexel = static_cast<const u8*>(pPool != nullptr ? pPool->GetCpuAddress() : nullptr) + memory.offset;
+                const auto channel = [](u8 value) {
+                    const f32 x = static_cast<f32>(value) / 255.0f;
+                    return x > 1.0f ? 1.0f : x;
+                };
+                const u32 last = index - 1;
+                material_colors[last < kColorCount ? last : 0] = {channel(pTexel[0]), channel(pTexel[1]), channel(pTexel[2]),
+                                                                  channel(pTexel[3])};
+            }
+            if (index != material_count) {   // this material's colour drawn
+                DrawGlobals& globals = DrawGlobals::Get();
+                globals.SetTarget(holder, &color_bake_texture, 0, 0, 0, 1);
+                agl::DrawState state;
+                agl::record::Initialize(state);
+                state.depthTest = 0;
+                state.depthWrite = 0;
+                state.flags = 0;
+                state.cullMode = 0;
+                state.colorMask = 0xffffffffu;
+                agl::record::Apply(state, holder);
+                agl::TextureSamplerData& sampler = *GetSampler(0);
+                const f32 layer = index < material_count ? static_cast<f32>(layers->items[index]) : 0.0f;
+                const agl::ShaderProgramVariations& variations = *globals.programs->color_bake->pVariations;
+                const agl::ShaderProgram& program = *variations.GetVariation(variations.GetOptionStride(1) + variations.GetOptionStride(0));
+                agl::record::BindProgram(program, holder);
+                const nn::util::Float4 zero = {0.0f, 0.0f, 0.0f, 0.0f};
+                agl::record::SetConstantVec4(program, holder, Constant::Constant3, &zero.x);
+                const nn::util::Float4 layerValue = {layer, kLayerConstantY, 0.0f, 0.0f};
+                agl::record::SetConstantVec4(program, holder, Constant::Layer, &layerValue.x);
+                agl::record::SetConstantVec4(program, holder, Constant::Constant2, &zero.x);
+                const nn::util::Float4 ones = {1.0f, 1.0f, 0.0f, 0.0f};
+                agl::record::DrawTexturedShape(&globals, holder, program, sampler, ones, ones, true);
+                globals.EndTargets(holder);
+            }
+        }
+    }
+    color_bake_step++;
+    if (color_bake_step / kStepsPerMaterial != end) return (colors_changed & 1) != 0;
+    colors_changed = 1;
+    return true;
+}
 
 void SetUpMaterialTextures(Scene& scene, const SceneFile& file) {
     const bool isPolishing = (System::GetInstance().flags & System::Flag_Polishing) != 0;
@@ -23,7 +85,7 @@ void SetUpMaterialTextures(Scene& scene, const SceneFile& file) {
                                                                           record.tint[2], 1.0f};
             unit->colors_changed = 1;
         }
-        unit->material_vector_count = unit->material_count * 2 + 2;
+        unit->color_bake_step = unit->material_count * 2 + 2;
     }
 
     // The editor wants as many textures as materials; else there must be no textures left over
