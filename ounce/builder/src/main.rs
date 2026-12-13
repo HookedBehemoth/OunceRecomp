@@ -43,6 +43,7 @@ mod regen;
 mod smoke;
 mod static_llvm;
 mod statecmp;
+mod check;
 mod sdl;
 mod sysroot;
 mod textures;
@@ -103,6 +104,11 @@ const HELP: &str = "ounce <command> ...
                                          both built with --statecmp (the reference kept in the main checkout's
                                          work/statecmp/<commit>/), T run twice from it and once from this checkout;
                                          a line a call: same, or the words that differ; exits 1 on a difference
+  check <game> [--scenes S[,S...]] [--ref <commit>] [--frames N]
+                                         the game in a known state against a stored capture of <commit>'s build
+                                         (default HEAD; docs/dlist.md, ounce check): each scene frozen early and
+                                         settled, N frames (4) compared with the rules; a verdict per difference,
+                                         a known exception or new; exits 1 on a new one
   regen <game>                           the generated files (boundary.tsv, counts.tsv, ports.tsv) rewritten from the
                                          tree, as the build and ounce lint write them; after a rebase (docs/agents.md)
   coverage <game> [--name T]... [--no-run] [--twin <report or folder>]...
@@ -259,8 +265,8 @@ fn stage(key: &str, what: &str) {
 /// `--exclusive` and `--mem <size>` of build, run and test, taken out of the arguments: the memory-capped scope (ounce
 /// runs again inside it), then the lock, before the command runs (exclusive.rs).
 fn exclusive_flags(argv: &mut Vec<String>) {
-    // (verify and statecmp give --exclusive to each step they run, verify.rs, statecmp.rs)
-    if argv.first().is_some_and(|c| c == "verify" || c == "statecmp") {
+    // (verify, statecmp and check give --exclusive to each step they run, verify.rs, statecmp.rs, check.rs)
+    if argv.first().is_some_and(|c| c == "verify" || c == "statecmp" || c == "check") {
         return;
     }
     let (mut exclusive, mut mem) = (false, None::<String>);
@@ -331,6 +337,7 @@ fn main() {
         Some("test") => commands::test(&argv[1..]),
         Some("twin") => commands::twin(&argv[1..]),
         Some("statecmp") => statecmp::command(&argv[1..]),
+        Some("check") => check::command(&argv[1..]),
         Some("regen") => regen::command(&argv[1..]),
         Some("coverage") => coverage::command(&argv[1..]),
         Some("nvn") => nvn::command(&argv[1..]),

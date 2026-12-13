@@ -208,13 +208,13 @@ struct Opts {
 }
 
 /// The main checkout (the worktrees' common one), where work/statecmp/ is shared
-fn main_checkout(root: &Path) -> PathBuf {
+pub(crate) fn main_checkout(root: &Path) -> PathBuf {
     let out = Command::new("git").arg("-C").arg(root).args(["rev-parse", "--path-format=absolute", "--git-common-dir"]).output();
     let dir = out.ok().filter(|o| o.status.success()).map(|o| PathBuf::from(String::from_utf8_lossy(&o.stdout).trim()));
     dir.and_then(|d| d.parent().map(Path::to_path_buf)).unwrap_or_else(|| fail("statecmp: no git checkout (git rev-parse --git-common-dir)"))
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String, String> {
     let o = Command::new("git").arg("-C").arg(root).args(args).output().map_err(|e| format!("git: {e}"))?;
     if !o.status.success() {
         return Err(format!("git {}: {}", args.join(" "), String::from_utf8_lossy(&o.stderr).trim()));
@@ -224,7 +224,7 @@ fn git(root: &Path, args: &[&str]) -> Result<String, String> {
 
 /// The reference's checkout at <commit>, made once: a worktree of the main checkout, detached, with runtime/statecmp.c
 /// (this checkout's, when the commit is older than it) and this ounce where its Meson build looks for one
-fn reference_checkout(root: &Path, dir: &Path, commit: &str) -> Result<(), String> {
+pub(crate) fn reference_checkout(root: &Path, dir: &Path, commit: &str) -> Result<(), String> {
     if !dir.join("runtime/sources.txt").is_file() {
         let main = main_checkout(root);
         let _ = git(&main, &["worktree", "prune"]);
@@ -252,7 +252,7 @@ fn reference_checkout(root: &Path, dir: &Path, commit: &str) -> Result<(), Strin
 }
 
 /// This ounce again in `root` (OUNCE_CHECKOUT), its output in `log`; Err: the log's last lines
-fn child(root: &Path, args: &[String], env: &[(&str, String)], log: &Path) -> Result<String, String> {
+pub(crate) fn child(root: &Path, args: &[String], env: &[(&str, String)], log: &Path) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let f = std::fs::File::create(log).map_err(|e| format!("{}: {e}", log.display()))?;
     let st = Command::new(exe)

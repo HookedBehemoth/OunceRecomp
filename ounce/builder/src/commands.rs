@@ -324,6 +324,15 @@ fn switch(v: &str) -> (String, String) {
     (k.to_string(), v.to_string())
 }
 
+/// `--stop <at>[,<anchor>[,<scenario>]]`: where the run ends itself (ounce_core::run::Stop)
+fn stop_arg(v: &str) -> ounce_core::run::Stop {
+    let n: Vec<u64> = v.split(',').map(|x| x.parse().unwrap_or_else(|_| fail(format!("--stop {v}: <at>[,<anchor>[,<scenario>]] in presents")))).collect();
+    if n.is_empty() || n.len() > 3 {
+        fail(format!("--stop {v}: <at>[,<anchor>[,<scenario>]] in presents"));
+    }
+    ounce_core::run::Stop { at: n[0], anchor: n.get(1).copied().unwrap_or(0), scenario: n.get(2).copied().unwrap_or(0) }
+}
+
 /// `ounce run <game> ...`
 pub fn run(args: &[String]) {
     let (mut layout, game, rest) = game_args("run", args);
@@ -340,6 +349,7 @@ pub fn run(args: &[String]) {
             "--bench" => o.bench = Some(val().parse().unwrap_or_else(|_| fail("--bench <frames>"))),
             "--shots" => o.shot_every = Some(val().parse().unwrap_or_else(|_| fail("--shots <every N presents>"))),
             "--name" => o.name = Some(val()),
+            "--stop" => o.stop = Some(stop_arg(&val())),
             "--set" => o.set.push(switch(&val())),
             "--build" => o.build = Some(PathBuf::from(val())),
             "--like" => o.like = Some(PathBuf::from(val())),

@@ -269,6 +269,41 @@ block's extra rows at +0xe0 (0x193 against 0x20d: an index, I); the terrain's Gr
 canonical order places apart because their uniform bytes differ. Without `debug.seed`, also the wind's direction (the
 environment block's +0x264, the foliage block's +0x80) and the main camera block's +0x230.
 
+## ounce check
+
+`ounce check <game> [--scenes S[,S...]] [--ref <commit>] [--frames N] --exclusive` (ounce/builder/src/check.rs) brings
+the game into a known state and compares its frames with a known, stored capture of a reference build:
+
+1. **Build** this checkout (`ounce build`).
+2. **The reference**: the sources of `<commit>` (default `HEAD`), checked out and built once in statecmp's cache, the
+   main checkout's `work/statecmp/<commit>/`, under its lock. Its run (below) is kept there, in the run folder
+   `check-<scene>` with a `check.txt` stamp, and reused by every worktree; its issuers are named by its own build.
+3. **Run** each scene once from this build: the smoke test's overlay, saves and settings (`kokiri`: the kokiri test's),
+   with the check's scenario (`freeze early`, `wait_until settled 60`, `wait 30`, `anchor`), `debug.seed=1`,
+   `debug.dlist=@0+N` (N = 4); the run ends itself after the capture (`ounce run --stop`).
+4. **Compare** frame k with the reference's frame k (`dlist diff --rules --words`) and give each difference a verdict:
+   its command, the issuer's first function, the blocks and offsets, and `known <name>` or `NEW`. A known exception
+   (`KNOWN` in check.rs) is a source two runs of one build still differ by and no hold takes out yet; it is named and
+   matched narrowly (issuer, block size, offsets, the shadow map's target), never by a whole issuer of ports. The report
+   (`work/<game>/check/check.txt`) ends with the known exceptions' reasons, the wall time of each phase and
+   `CHECK: PASS` (exit 0) or `CHECK: FAIL` (a new difference, or frames too different to align; exit 1).
+
+The known exceptions (kokiri):
+
+| name | covers | why |
+|---|---|---|
+| `companion` | gsys::LocalShadowManager's commands; the 1280x1280 depth pass's camera block, +0x0..+0x400; the box | the player's local light follows the companion fairy, whose flight before the freeze draws from the global sead::Random, which the actor workers share unsynchronized (I: her flare's emitter, 464 +0x0..+0x4c, is at her place, 1.1 above Link) |
+| `particles` | nn::vfx's draws: instance counts, a draw only in one frame, the 464-byte emitter blocks | the ambient emitters' particles alive at the freeze (FishMigration, Grain_Shape_Dust, Glow_Sphere) and the fairy's flare |
+| `end-view-point` | gsys::DrawEndViewImages' point draw | the game's own code (pass_end_view_images): 0 or 1 a frame within one frozen run |
+| `depth-grid` | the camera block's occlusion depth grid, 13568 +0xc20..+0x3030 | ubo_view_camera_write's copy of the GPU's depth readback, which differs where the depth of what the sources above move does (I) |
+
+Kokiri against HEAD with nothing changed, 8 checks in a row (one of them ended by an amdgpu reset of the PC, not
+counted): 5 passed (16 to 52 known differences), 2 failed with new ones. One of them was a fast run (in play after 10
+s, against 20 s): the fluid's 704 +0x250 (the wind's speed, the last bit) and a Smoke_Thin emitter's 512 +0x150 came
+back. The other differed in many shape blocks' +0x38 and +0x4c (InstanceLoop::Draw's 256 blocks), the terrain's patch
+blocks (GridMesh 320, crosswise: other patches' levels) and the order of five DrawMeshSubmeshRangeTris: a different
+state at the freeze, not chased yet (I: the pre-actor display set's buffer, or the terrain's streaming).
+
 ## Game code and ports in one run (debug.orig, a twin build)
 
 A frozen world (the scenario's `freeze`, [testing.md](testing.md)) draws the same frame again and again, so frames of

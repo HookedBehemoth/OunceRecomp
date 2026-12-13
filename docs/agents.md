@@ -116,6 +116,14 @@ The run slots are shared by every agent, so test as little as still catches a mi
   main for each batch of branches it lands.
 - **full** yourself only for a change to the tests themselves, to what a scene draws on purpose, or to threads, locks
   or memory that every scene shares.
+- **A port of a function that writes what the GPU is asked to draw** (a uniform block, a draw's arguments or state):
+  also `ounce check oot --exclusive` (about 3 minutes; the first run against a commit builds and runs the reference
+  once, about 1 more). It freezes kokiri early, captures 4 frames and compares them with a stored capture of
+  `HEAD`'s build (`--ref <commit>`: another), giving each difference a verdict: `known <name>` (a source two runs of
+  one build still differ by, named in its report) or `NEW`. It ends with `CHECK: PASS` or `CHECK: FAIL` and the
+  report `work/oot/check/check.txt`; a `NEW` line names the command, the issuer and the block's offsets to chase
+  ([dlist.md, ounce check](dlist.md#ounce-check)). Against `HEAD` it checks what is not committed; against the
+  branch's base, the whole branch.
 - **Docs, comments, `ounce` changes that leave the game and the verdict alone:** `quick`.
 - While a run of yours goes, keep working without building: read and label the next function, write its port in your
   head or in scratch. A build replaces the game the run is using.
@@ -167,6 +175,7 @@ frames (`f_<address>+offset`, its label, `[replaced by a PATCH_FUNC]`); the regi
 | Run a scene | `ounce run oot --headless --seconds N --exclusive [--set k=v]...` (`input.scenario=<file>`, `fs.overlay=<dir>`) |
 | Test | `ounce test oot --name <test> --exclusive` |
 | Compare a port with the game | `ounce build oot --twin`; `ounce twin oot --name <test> --only <labels>` |
+| Compare the frames with a stored reference build's | `ounce check oot [--ref <commit>] --exclusive` |
 | Compare what a port's calls leave, when the twin can't run the body | `ounce statecmp oot --label <label> --ref <commit> --test <test> --dump <root>:<size or class> [--follow D:S]` |
 | Which ports run where | `ounce build oot --coverage`; `ounce coverage oot` → `work/oot-coverage/coverage.tsv` |
 | What the GPU was asked to draw | `--set debug.dlist=<present>[+n]`; `ounce dlist show`, `find`, `diff`; `debug.dlist_view`, F9 |
