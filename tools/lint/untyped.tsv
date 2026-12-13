@@ -270,7 +270,7 @@ libs/src/agl/agl_CompressedCopy.cpp	0	0	1
 libs/src/agl/agl_ComputeList.cpp	0	0	2
 libs/src/agl/agl_CubeFilter.cpp	5	1	0
 libs/src/agl/agl_CubeMap.cpp	23	0	0
-libs/src/agl/agl_CubeTarget.cpp	9	0	10
+libs/src/agl/agl_CubeTarget.cpp	9	0	7
 libs/src/agl/agl_DepthBufferDraw.cpp	1	1	28
 libs/src/agl/agl_DepthBufferEx.cpp	1	0	0
 libs/src/agl/agl_DepthBufferExCamera.cpp	14	0	0

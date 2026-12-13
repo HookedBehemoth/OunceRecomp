@@ -398,6 +398,11 @@ static_assert(NN_OFFSETOF(CubeTarget, flags) == 0x7a8);
 GUEST_REPLACE(agl_texture_sphere_draw) void DrawTextureSphere(DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler,
                                                               const nn::util::MatrixRowMajor4x3f& model,
                                                               const nn::util::MatrixRowMajor4x4f& viewProjection, const nn::util::Float4& color);
+/// A cube's face at a level drawn into the bound target: the first program of the cube's kind (the default one for level
+/// -1), constants cube 0, the face and the level, then the texture sphere through viewProjection * model in white
+GUEST_REPLACE(cube_face_draw) void DrawCubeFace(f32 level, DrawHolder& holder, TextureSamplerData& source,
+                                                const nn::util::MatrixRowMajor4x3f& model,
+                                                const nn::util::MatrixRowMajor4x4f& viewProjection, u32 face);
 /// A face of an array cube's level blurred in one direction (2: to the side, 3: down), the sphere drawn into the bound
 /// target (CubemapGaussian's first program; constants the swizzle, face, cube, level, size, amount and direction)
 GUEST_REPLACE(cube_array_face_blur_draw) void DrawBlurredArrayFace(f32 amount, DrawHolder& holder, TextureSamplerData& source, u32 cube,

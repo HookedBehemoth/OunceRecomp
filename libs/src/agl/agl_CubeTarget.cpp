@@ -484,28 +484,37 @@ void CubeTarget::EndDrawing(DrawHolder& holder) {
     flags = static_cast<u8>(flags & ~FaceBufferFlags);
 }
 
-namespace {
-
-/// A cube's face over the whole target (f_83556710)
-void DrawCubeFace(DrawHolder& holder, TextureSamplerData& source, u32 face, u32 level) {
-    constexpr u32 kConstant_Level = 3;
-    constexpr u32 kConstant_Cube = 4;
-    constexpr u32 kConstant_Face = 18;
+void DrawCubeFace(f32 level, DrawHolder& holder, TextureSamplerData& source, const nn::util::MatrixRowMajor4x3f& model,
+                  const nn::util::MatrixRowMajor4x4f& viewProjection, u32 face) {
+    enum class Constant : u32 { Level = 3, Cube = 4, Face = 18 };
+    constexpr f32 kDefaultLevel = -1.0f;
+    static constexpr nn::util::Float4 kWhite = {1.0f, 1.0f, 1.0f, 1.0f};
     const bool isArray = source.shape.type == DynamicTextureShape::Type_CubeArray;
-    const ShaderProgram& program =
-        *record::GetSystemProgramVariations(isArray ? SystemShaderProgram::TextureCubeMapArray : SystemShaderProgram::TextureCubeMap).pPrograms;
+    const ShaderProgramVariations& variations =
+        record::GetSystemProgramVariations(isArray ? SystemShaderProgram::TextureCubeMapArray : SystemShaderProgram::TextureCubeMap);
+    const ShaderProgram& program = level != kDefaultLevel ? *variations.pPrograms : *variations.pDefault;
     record::BindProgram(program, holder);
     const s32 cubeIndex = 0;
-    const f32 levelValue = static_cast<f32>(level);
-    record::SetConstant(holder, program, kConstant_Cube, &cubeIndex, sizeof cubeIndex);
-    record::SetConstant(holder, program, kConstant_Face, &face, sizeof face);
-    record::SetConstant(holder, program, kConstant_Level, &levelValue, sizeof levelValue);
-    DrawWhole(holder, program, source);
+    record::SetConstant(holder, program, Constant::Cube, &cubeIndex, sizeof cubeIndex);
+    record::SetConstant(holder, program, Constant::Face, &face, sizeof face);
+    record::SetConstant(holder, program, Constant::Level, &level, sizeof level);
+    DrawTextureSphere(holder, program, source, model, viewProjection, kWhite);
+}
+
+namespace {
+
+/// A cube's face over the whole target, as the game draws it: the sphere scaled by 2 (the model pass_env_cube_face_table
+/// sets once), no view
+void DrawWholeCubeFace(DrawHolder& holder, TextureSamplerData& source, u32 face, u32 level) {
+    static constexpr nn::util::MatrixRowMajor4x3f kModel = {{{2.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 2.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 2.0f, 0.0f}}};
+    static constexpr nn::util::MatrixRowMajor4x4f kIdentity = {
+        {{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}}};
+    DrawCubeFace(static_cast<f32>(level), holder, source, kModel, kIdentity, face);
 }
 
 }  // namespace
 
-void CubeProbeCopy::DrawFace(DrawHolder& holder, TextureSamplerData& source, u32 face, u32 level) { DrawCubeFace(holder, source, face, level); }
+void CubeProbeCopy::DrawFace(DrawHolder& holder, TextureSamplerData& source, u32 face, u32 level) { DrawWholeCubeFace(holder, source, face, level); }
 
 void CubeProbeCopy::Draw(DrawHolder& holder) {
     if ((flags & CubeCopyFlag::kEnabled) == 0 || (flags & CubeCopyFlag::kDisabled) != 0) return;
@@ -696,7 +705,7 @@ void CubeTargetRef::CopyTo(CubeTarget& to, DrawHolder& holder, u32 index, CubeUn
             BeginWhole(holder, buffer, target.Get());
             ApplyBlurState(holder);
             if (unit.unk29d0 == 0) {
-                DrawCubeFace(holder, source, face, level);
+                DrawWholeCubeFace(holder, source, face, level);
             } else {
                 DrawChangedFace(holder, unit, source, reduced, face, level, static_cast<f32>(size));
             }
