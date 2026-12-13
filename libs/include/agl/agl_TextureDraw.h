@@ -54,6 +54,47 @@ GUEST_REPLACE(shader_constant_mtx44_set) bool SetConstantMatrix44(const ShaderPr
 /// A float or a word constant of the program, given by value; false when it has none
 GUEST_REPLACE(shader_constant_float_set) bool SetConstantFloat(const ShaderProgram& program, DrawHolder& holder, u32 index, f32 value);
 GUEST_REPLACE(shader_constant_word_set) bool SetConstantWord(const ShaderProgram& program, DrawHolder& holder, u32 index, u32 value);
+/// The same by a program's own enum class of its constant indices
+template <typename Constant>
+    requires __is_enum(Constant)
+inline void SetConstant(DrawHolder& holder, const ShaderProgram& program, Constant index, const void* pData, u64 size) {
+    SetConstant(holder, program, static_cast<u32>(index), pData, size);
+}
+template <typename Constant>
+    requires __is_enum(Constant)
+inline bool SetConstantVec4(const ShaderProgram& program, DrawHolder& holder, Constant index, const f32* pValues) {
+    return SetConstantVec4(program, holder, static_cast<u32>(index), pValues);
+}
+template <typename Constant>
+    requires __is_enum(Constant)
+inline bool SetConstantVec4Copy(const ShaderProgram& program, DrawHolder& holder, Constant index, const f32* pValues) {
+    return SetConstantVec4Copy(program, holder, static_cast<u32>(index), pValues);
+}
+template <typename Constant>
+    requires __is_enum(Constant)
+inline bool SetConstantVec2(const ShaderProgram& program, DrawHolder& holder, Constant index, const f32* pValues) {
+    return SetConstantVec2(program, holder, static_cast<u32>(index), pValues);
+}
+template <typename Constant>
+    requires __is_enum(Constant)
+inline bool SetConstantMatrix34(const ShaderProgram& program, DrawHolder& holder, Constant index, const f32* pValues) {
+    return SetConstantMatrix34(program, holder, static_cast<u32>(index), pValues);
+}
+template <typename Constant>
+    requires __is_enum(Constant)
+inline bool SetConstantMatrix44(const ShaderProgram& program, DrawHolder& holder, Constant index, const f32* pValues) {
+    return SetConstantMatrix44(program, holder, static_cast<u32>(index), pValues);
+}
+template <typename Constant>
+    requires __is_enum(Constant)
+inline bool SetConstantFloat(const ShaderProgram& program, DrawHolder& holder, Constant index, f32 value) {
+    return SetConstantFloat(program, holder, static_cast<u32>(index), value);
+}
+template <typename Constant>
+    requires __is_enum(Constant)
+inline bool SetConstantWord(const ShaderProgram& program, DrawHolder& holder, Constant index, u32 value) {
+    return SetConstantWord(program, holder, static_cast<u32>(index), value);
+}
 /// `wordCount` words of the system's constants at the offset kept in `offset` (shader_constant_words_set)
 GUEST_REPLACE(shader_constant_words_set) void SetConstantWords(const u32& offset, DrawHolder& holder, u32 wordCount, const void* pData);
 /// The texture's size as constant 1 and the texture at slot 0 (shader_whole_texture_set)

@@ -9,6 +9,10 @@
 // agl's immediate primitives (system program DrawImm): points, lines and triangles of a colour, their positions given as
 // constants
 
+namespace tera {
+struct DrawGlobals;
+}  // namespace tera
+
 namespace agl::record {
 
 /// The most positions SetConstantPositions takes (its buffer)
@@ -17,6 +21,12 @@ constexpr s32 kMaxConstantPositions = 0x100;
 /// Positions as vec4s of w 0 at the program's constant index (one position: three words); false when it has none
 GUEST_REPLACE(agl_constant_positions_set) bool SetConstantPositions(const ShaderProgram& program, DrawHolder& holder, u32 index,
                                                                     const nn::util::Float3* pPositions, s32 count);
+template <typename Constant>
+    requires __is_enum(Constant)
+inline bool SetConstantPositions(const ShaderProgram& program, DrawHolder& holder, Constant index, const nn::util::Float3* pPositions,
+                                 s32 count) {
+    return SetConstantPositions(program, holder, static_cast<u32>(index), pPositions, count);
+}
 /// A line from `from` to `to` of the width
 GUEST_REPLACE(agl_imm_line_draw) void DrawImmLine(f32 width, DrawHolder& holder, const nn::util::Float3& from,
                                                   const nn::util::Float3& to, const nn::util::Float4& color);
@@ -76,8 +86,8 @@ GUEST_REPLACE(agl_shaded_arrow_draw) void DrawShadedArrow(f32 radius, DrawHolder
                                                           const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection);
 
 /// The primitive mesh the textured sphere draws, with the program the caller bound: the texture at slot 0, two vec4
-/// constants (0, 1), its vertex arrays bound first when asked (the terrain's bakes)
-GUEST_REPLACE(agl_textured_shape_draw) void DrawTexturedShape(const void* pUnused, DrawHolder& holder, const ShaderProgram& program,
+/// constants (0, 1), its vertex arrays bound first when asked (the terrain's bakes, which pass their draw globals, unread)
+GUEST_REPLACE(agl_textured_shape_draw) void DrawTexturedShape(const tera::DrawGlobals* pGlobals, DrawHolder& holder, const ShaderProgram& program,
                                                               TextureSamplerData& sampler, const nn::util::Float4& constant0,
                                                               const nn::util::Float4& constant1, bool bindsVertices);
 
@@ -104,9 +114,9 @@ GUEST_REPLACE(agl_capsule_draw) void DrawCapsule(f32 radius, DrawHolder& holder,
                                                  const nn::util::Float4& color, const nn::util::MatrixRowMajor4x3f& view,
                                                  const nn::util::MatrixRowMajor4x4f& projection, bool isSolid);
 /// A light's direction at the origin, size long: a line and a lit cone along it in the colour, and when asked a lit
-/// sphere at the origin lit from it (a light's debug marker)
+/// sphere at the origin lit from it (a light's debug marker; the light's back colour is passed, unread)
 GUEST_REPLACE(agl_light_direction_draw) void DrawLightDirection(f32 size, DrawHolder& holder, const nn::util::Float3& direction,
-                                                                const nn::util::Float4& color, const void* pUnused,
+                                                                const nn::util::Float4& color, const nn::util::Float4& backColor,
                                                                 const nn::util::MatrixRowMajor4x3f& view,
                                                                 const nn::util::MatrixRowMajor4x4f& projection, bool drawsSphere);
 /// A lit sphere of the radius at the centre, in the colour (system program DevUtil)
