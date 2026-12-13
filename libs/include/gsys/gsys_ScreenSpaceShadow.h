@@ -14,7 +14,8 @@
 
 namespace gsys {
 
-/// The pass's context block (member 0 of contextBlock): the view and the march's parameters
+/// The pass's context block (member 0 of contextBlock): the view and the march's parameters (screen_space_shadow's
+/// cCommon; from +0x30 the names of its reflection)
 struct ScreenSpaceShadowContext {
     nn::util::Float3 lightDirection = {};   // +0x00: the light in the view, x and y scaled by the projection
     f32 nearZ = 0.0f;                       // +0x0c
@@ -28,8 +29,8 @@ struct ScreenSpaceShadowContext {
     u32 stepCount = 0;                      // +0x30
     f32 nearDepth = 0.0f;                   // +0x34: the depth buffer's value at nearDistance
     f32 farDepth = 0.0f;                    // +0x38: and at farDistance
-    f32 unk3C = 0.0f;                       // +0x3c
-    f32 unk40 = 0.0f;                       // +0x40
+    f32 bias = 0.0f;                        // +0x3c: cBias
+    f32 thickness = 0.0f;                   // +0x40: cThickness
 };
 static_assert(sizeof(ScreenSpaceShadowContext) == 0x44);
 
@@ -61,8 +62,8 @@ struct ScreenSpaceShadow {
     u8 reserved319[3] = {};
     f32 rayLength = 0.0f;                   // +0x31c: in screen heights
     u32 stepCount = 0;                      // +0x320
-    f32 unk324 = 0.0f;                      // +0x324
-    f32 unk328 = 0.0f;                      // +0x328
+    f32 thickness = 0.0f;                   // +0x324: the context's
+    f32 bias = 0.0f;                        // +0x328: the context's
     f32 nearDistance = 0.0f;                // +0x32c: no shadow nearer than it
     f32 farDistance = 0.0f;                 // +0x330: nor beyond it
 

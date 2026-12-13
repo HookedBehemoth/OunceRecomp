@@ -62,8 +62,8 @@ void ScreenSpaceShadow::WriteContext(const nn::util::Float3& lightDirection, con
     context.stepCount = stepCount;
     context.nearDepth = DistanceToDepth(camera, nn::util::Min(nn::util::Max(nearDistance, nearZ), farZ));
     context.farDepth = DistanceToDepth(camera, nn::util::Min(nn::util::Max(farDistance, nearZ), farZ));
-    context.unk3C = unk328;
-    context.unk40 = unk324;
+    context.bias = bias;
+    context.thickness = thickness;
     contextBlock.FlushCurrentCopy();
 }
 
