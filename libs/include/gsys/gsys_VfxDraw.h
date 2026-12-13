@@ -510,19 +510,19 @@ struct VfxWaterDrawer {
     u8 reserved000[0x128] = {};
     const VfxWaterScene* pScene = nullptr;        // +0x128
     u8 reserved130[8] = {};
-    // Functions of the game around the draws (null: none). libs knows those two the game sets: an empty one and a wait
-    void* pBeforeKind3 = nullptr;                 // +0x138
-    void* pAfterKind3 = nullptr;                  // +0x140
-    void* pBeforeKind4 = nullptr;                 // +0x148: the empty one
-    void* pPreDraw = nullptr;                     // +0x150: the wait
-    void* pBeforeShadow = nullptr;                // +0x158
+    // Functions of the game around the draws (0: none). libs knows those two the game sets: an empty one and a wait
+    engine::GuestCode beforeKind3{};              // +0x138
+    engine::GuestCode afterKind3{};               // +0x140
+    engine::GuestCode beforeKind4{};              // +0x148: the empty one
+    engine::GuestCode preDraw{};                  // +0x150: the wait
+    engine::GuestCode beforeShadow{};             // +0x158
 
     /// Stops the game when one of them is another
     void CheckCallbacks() const;
 };
-static_assert(NN_OFFSETOF(VfxWaterDrawer, pBeforeKind3) == 0x138);
+static_assert(NN_OFFSETOF(VfxWaterDrawer, beforeKind3) == 0x138);
 static_assert(NN_OFFSETOF(VfxWaterDrawer, pScene) == 0x128);
-static_assert(NN_OFFSETOF(VfxWaterDrawer, pPreDraw) == 0x150);
+static_assert(NN_OFFSETOF(VfxWaterDrawer, preDraw) == 0x150);
 
 // The colour write mask of all eight targets (gsys_VfxColorMask.cpp)
 void SetVfxColorWriteMask(nn::gfx::CommandBuffer* pCmd, u32 mask);
@@ -546,7 +546,7 @@ void DrawVfxMethods14And15(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, 
 void DrawVfxMethods11And12(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
                            VfxManager* pMgr, const VfxPrimitiveTextures& prims);
 
-/// The wait before the water (job_sync_water_wait, the function the game sets in VfxWaterDrawer::pPreDraw): for what the
+/// The wait before the water (job_sync_water_wait, the function the game sets in VfxWaterDrawer::preDraw): for what the
 /// effects' compute lists made, the scene's effects event waited on in the holder
 GUEST_REPLACE(job_sync_water_wait) void WaitForEffectLists(agl::DrawHolder& holder);
 
