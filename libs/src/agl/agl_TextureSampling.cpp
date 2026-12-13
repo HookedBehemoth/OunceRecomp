@@ -313,7 +313,7 @@ void TextureSamplerData::ShowDefault() {
         u8 unk00[0x18] = {};
         const TextureData* pBlack = nullptr;
     };
-    const auto* pTextures = static_cast<const Textures*>(hr_pPrimitiveTextures);
+    const auto* pTextures = static_cast<const Textures*>(hr_pSystemTextures);
     if (pTextures != nullptr) Show(*pTextures->pBlack);
 }
 

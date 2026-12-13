@@ -135,7 +135,7 @@ int oot_freeze_early_frame(void);
    main scene's +0xc38: gsys' stars begin job adds the frame timer's +0x18 to it each frame, a step the task's hold does
    not reach) is held at 0, so that it counts the same frames before the freeze in every run (DEVIATION(world-freeze)) */
 static void hold_stars(void) {
-    const uint64_t state = g_scene_owner;   /* (gsys::s_pRmGraphicsState) */
+    const uint64_t state = (uint64_t)(uintptr_t)hr_pWorld;   /* (gsys::s_pRmGraphicsState) */
     const uint64_t scene = state ? *(const uint64_t *)GP(state + 0x1e8) : 0;
     const uint64_t stars = scene ? *(const uint64_t *)GP(scene + 0xc38) : 0;
     if (stars) *(float *)GP(stars + 0x540) = 0.0f;
@@ -477,7 +477,7 @@ PATCH_AT(0x82c41728, word(0xf9000bea), after, none, hos_oot_player_update, guest
     if (!hos_guest_range(link, sizeof(OotLifeActor)) || GUEST(OotLifeActor, link)->vtable != (uint64_t)(uintptr_t)g_life_actor_vtbl) return;
     const uint64_t res = GUEST(OotLifeActor, link)->resource;   /* (other actors share the vtable: Link's resource is "Player") */
     if (!res || !hos_guest_range(res, sizeof(OotActorResource)) || memcmp(GUEST(OotActorResource, res)->name, "Player", 7)) return;
-    const uint64_t ev = singleton(&g_oot_event_mgr);
+    const uint64_t ev = (uint64_t)(uintptr_t)hr_pEventManager;
     const int event = ev && hos_guest_range(ev, sizeof(OotEventMgr)) && GUEST(OotEventMgr, ev)->playing;
     const int loading = gamedata_bool(OOT_SEQUENCE_IS_LOADING_BANC) == 1;
     hos_player_update(loading, event);
@@ -835,7 +835,7 @@ static struct {
 static volatile int64_t ring_conflicts;
 
 PATCH_AT(0x8004c820, word(0xb9002128), after, none, hos_oot_ring_write, as(x9, elem), as(k(0), pop), as(k(0x8004c820), pc)) {
-    const uint64_t obj = singleton(&g_oot_ring_owner);
+    const uint64_t obj = (uint64_t)(uintptr_t)hr_pFrameTimer;
     const uint64_t k = (elem - obj - 0x20) / 0x30;
     if (!obj || elem < obj + 0x20 || k >= OOT_RINGS) return;
     HosThread *self = hos_self();

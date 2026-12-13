@@ -96,7 +96,7 @@ void ColorCopyPass::SampledViews::DrawFirst(agl::DrawHolder& holder, u32 viewSlo
             u8 reserved00[0x18] = {};
             agl::TextureSamplerData* pPlain = nullptr;   // +0x18
         };
-        pSource = static_cast<const Textures*>(hr_pPrimitiveTextures)->pPlain;
+        pSource = static_cast<const Textures*>(hr_pSystemTextures)->pPlain;
     }
 
     agl::DrawState state;

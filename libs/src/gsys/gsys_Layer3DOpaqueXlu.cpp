@@ -120,7 +120,7 @@ struct PrimitiveTextures {
 VfxManager* GetVfxManager() { return static_cast<VfxManager*>(hr_pVfxManager); }
 
 const void* GetDefaultSsOcclusion() {
-    const auto* pTextures = static_cast<const PrimitiveTextures*>(hr_pPrimitiveTextures);
+    const auto* pTextures = static_cast<const PrimitiveTextures*>(hr_pSystemTextures);
     return pTextures->pTextures[kDefaultTexture_SsOcclusion];
 }
 

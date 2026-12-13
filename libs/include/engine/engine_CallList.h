@@ -232,9 +232,6 @@
     ENGINE_SLOT(pFoliageObjectDispatch) \
     ENGINE_SLOT(pLayerRenderer) \
     ENGINE_SLOT(pPipelineManager) \
-    ENGINE_SLOT(pPrimitiveTextures) \
-    ENGINE_SLOT(pProbeAddresses) \
-    ENGINE_SLOT(pScaledDrawPrograms) \
     ENGINE_SLOT(pVfxManager) \
     ENGINE_SLOT(pCameraManager) \
     ENGINE_SLOT(pRandom) \
@@ -244,7 +241,6 @@
     ENGINE_SLOT(pRecordOptions) \
     ENGINE_SLOT(pAglPrograms) \
     ENGINE_SLOT(pDynamicTextures) \
-    ENGINE_SLOT(pEventCounter) \
     ENGINE_SLOT(pDisplayRenderer) \
     ENGINE_SLOT(pProfiler) \
     ENGINE_SLOT(pDrawGlobals) \
@@ -258,11 +254,10 @@
     ENGINE_SLOT(pSystemConstants) \
     ENGINE_SLOT(pUniformRing) \
     ENGINE_SLOT(pFrameCounter) \
-    ENGINE_SLOT(pTiledCache) \
     ENGINE_SLOT(pArenaSlots) \
     ENGINE_SLOT(pConsoleMode) \
     ENGINE_SLOT(pGameFlags) \
-    ENGINE_SLOT(pStageHolder) \
+    ENGINE_SLOT(pEventManager) \
     ENGINE_SLOT(pPictureSettings) \
     ENGINE_SLOT(pStageOwner) \
     ENGINE_SLOT(pReleaseQueue) \

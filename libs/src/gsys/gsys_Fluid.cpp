@@ -85,7 +85,7 @@ const char* GetEventName(const EnvNameString& event) {
 
 /// In the hiding hole's entry the area and the height map's layer stay as they are, for a while
 void UpdateEvent(EnvFluid& fluid) {
-    const auto* pEvent = static_cast<const EnvEvent*>(hr_pStageHolder);
+    const auto* pEvent = static_cast<const EnvEvent*>(hr_pEventManager);
     const bool inEvent = pEvent != nullptr && pEvent->pName != nullptr;
     if (inEvent && std::strcmp(GetEventName(*pEvent->pName), "HidingHole_Entry_01") == 0 &&
         fluid.eventTime < EventTimeMax) {

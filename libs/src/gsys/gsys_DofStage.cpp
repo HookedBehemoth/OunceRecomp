@@ -50,7 +50,7 @@ void FreeTexture(agl::DynamicTexture* pTexture) {
     agl::record::FreeTexture(pOld);
 }
 
-const TiledCacheSettings& GetTiledCache() { return *static_cast<const TiledCacheSettings*>(hr_pTiledCache); }
+const TiledCacheSettings& GetTiledCache() { return *static_cast<const TiledCacheSettings*>(hr_pRecordOptions); }
 
 void BeginTiledCache(agl::DrawHolder& holder) {
     const TiledCacheSettings& settings = GetTiledCache();

@@ -113,7 +113,7 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
             u8 unk00[0x40] = {};
             agl::TextureSamplerData* pBakeLight = nullptr;   // +0x40
         };
-        agl::TextureSamplerData* pTexture = static_cast<Textures*>(hr_pPrimitiveTextures)->pBakeLight;
+        agl::TextureSamplerData* pTexture = static_cast<Textures*>(hr_pSystemTextures)->pBakeLight;
         if (light.pTexture != nullptr) {
             constexpr u8 kSwizzledBit = 1u << 0;
             pTexture = reinterpret_cast<agl::TextureSamplerData*>(light.pTexture->pTexture);

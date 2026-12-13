@@ -28,7 +28,7 @@ u32 GetFrame() { return (static_cast<FrameCounter*>(hr_pFrameCounter))->frame; }
 }  // namespace
 
 s32 GpuEventManager::TakeValue() {
-    EventCounter& counter = *static_cast<EventCounter*>(hr_pEventCounter);
+    EventCounter& counter = *static_cast<EventCounter*>(hr_pFrameCounter);
     return nn::os::AtomicRef<s32>(counter.values).fetch_add(1, nn::os::MemoryOrder_Relaxed);
 }
 

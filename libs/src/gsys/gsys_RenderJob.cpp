@@ -602,7 +602,7 @@ void BindInheritedStorages(const JobPass& pass, const agl::DrawHolder& holder) {
     const agl::UniformBlock* const pBlocks[4] = {
         pass.pBlocks538[0],
         pass.pBlocks538[1],
-        static_cast<const agl::UniformBlock*>(hr_pProbeAddresses),
+        static_cast<const agl::UniformBlock*>(hr_pSceneStorage),
         pScene != nullptr && pScene->pShadingAnalyzer != nullptr ? &pScene->pShadingAnalyzer->tint : nullptr,
     };
     for (u32 i = 0; i < 4; ++i) {

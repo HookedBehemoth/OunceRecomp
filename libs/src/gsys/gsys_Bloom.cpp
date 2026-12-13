@@ -114,7 +114,7 @@ void DrawColored(agl::DrawHolder& holder, f32 value, ShadowTextureSampler& sourc
             u8 reserved00[0x40] = {};
             const void* pWhite = nullptr;   // +0x40
         };
-        pMask = static_cast<Textures*>(hr_pPrimitiveTextures)->pWhite;
+        pMask = static_cast<Textures*>(hr_pSystemTextures)->pWhite;
     }
     agl::record::BindTexture(program, holder, kTexture_Mask, *static_cast<agl::TextureSampler*>(const_cast<void*>(pMask)));
 

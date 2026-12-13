@@ -197,7 +197,7 @@ public:
         if (!IsGridLoaded(m_Scene, kTurfGrid)) return;
         if (m_Shadow != 0 && (m_Drawer.flags & FoliageMeshDrawerFlag::ShadowPasses) == 0) return;
         const auto& turf = static_cast<const FoliageTurfDrawer&>(m_Drawer);
-        const auto& cache = *static_cast<const TiledCacheSettings*>(hr_pTiledCache);
+        const auto& cache = *static_cast<const TiledCacheSettings*>(hr_pRecordOptions);
         const bool isTiled = m_Ctx.passByte == PassByte::Main && (turf.tiledCache & 1u) != 0;
         if (isTiled && (cache.flags & TiledCacheSettings::Flags_Off) == 0) {
             const bool hasOwnSize = (cache.flags & TiledCacheSettings::Flag_TileSize) == 0;

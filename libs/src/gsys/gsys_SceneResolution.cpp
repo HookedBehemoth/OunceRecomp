@@ -261,7 +261,7 @@ bool IsDemoEnding() {
         u8 reserved00[0x68] = {};
         const DemoPlayer* pDemos = nullptr;   // +0x68
     };
-    const DemoPlayer* pDemos = static_cast<const StageHolder*>(hr_pStageHolder)->pDemos;
+    const DemoPlayer* pDemos = static_cast<const StageHolder*>(hr_pEventManager)->pDemos;
     if (pDemos == nullptr || pDemos->ppDemos == nullptr || pDemos->demoCount < 1) return false;
     if (pDemos->current >= static_cast<u32>(pDemos->demoCount)) return false;
     const DemoPlayer::Demo* pDemo = pDemos->ppDemos[pDemos->current];

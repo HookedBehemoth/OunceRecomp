@@ -136,7 +136,7 @@ typed symbol instead of looking an address up at run time (`hos_img_addr`, `IMG6
 include it. The header uses `#pragma once`, not an include guard: a declaration never stands inside `#if`.
 
 ```c
-IMAGE_DATA(0x84e5e258, uint64_t, g_scene_owner);    /* extern uint64_t g_scene_owner: the image's bytes there */
+IMAGE_DATA(0x84e5e258, void *, hr_pWorld);          /* extern void *hr_pWorld: the image's bytes there */
 IMAGE_FN(0x8002a580, f_ubo_alignment_get);          /* the lifted function: vt[5] == CODE_PTR(f_ubo_alignment_get) */
 ```
 

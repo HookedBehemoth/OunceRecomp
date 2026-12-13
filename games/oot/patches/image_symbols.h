@@ -6,22 +6,15 @@
 #include <stdint.h>
 #include "patch.h"
 
-/* the object whose +0x1e8 is the scene (docs/graphics/fluid.md, sky.md: [[g_84c9e740]+0x1e8]; 0x84c9e740 is its GOT
-   slot): a guest pointer */
-IMAGE_DATA(0x84e5e258, uint64_t, g_scene_owner);
-
 /* agl::UniformBlock's vtable +0x28 (the alignment, 0x100), as the blocks' vtables hold it */
 IMAGE_FN(0x8002a580, f_ubo_alignment_get);
 
 /* ---- data */
 IMAGE_DATA(0x84ea42a8, uint64_t, g_oot_gamedata);       /* GameData (games/oot/patches/oot_probes.c; its GOT slot 0x84c9e180) */
-IMAGE_DATA(0x84eb4840, uint64_t, g_oot_event_mgr);      /* the event manager (oot_probes.c; its GOT slot 0x84c9e090) */
 IMAGE_DATA(0x84e9eab0, uint64_t, g_oot_world);          /* the world manager: +0x510 its clock (oot_scenario.c; its GOT slot 0x84c9e898) */
 IMAGE_DATA(0x84e98e28, uint64_t, g_oot_player_status);  /* the pouch and PlayerStatus manager (oot_scenario.c; its GOT slot 0x84c9e0d0) */
-IMAGE_DATA(0x84ea2ea8, uint64_t, g_oot_vfx_mgr);        /* gsys's vfx manager: +0x1030 the vfx system (oot_scenario.c; its GOT slot 0x84ca2bc8) */
 IMAGE_DATA(0x84c54f10, const uint64_t[], g_cct_vtbl);         /* a character controller's: +0xe8 phys_cct_change_position (oot_scenario.c) */
 IMAGE_DATA(0x84994b20, const uint64_t[], g_event_link_vtbl);  /* an event request's actor link's, as SeqOneShotRequestEvent resets it (oot_scenario.c) */
-IMAGE_DATA(0x84eb4b20, uint64_t, g_oot_ring_owner);     /* the object whose +0x20 holds the 7 task rings (oot_probes.c; its GOT slot 0x84c9e890) */
 IMAGE_DATA(0x84e9cfa8, struct GameUiSingleton *, g_ui_singleton);   /* the UI singleton (hrhost/game_options.h, +0x500 the option table; GOT slot 0x84c9e2a8) */
 IMAGE_DATA(0x84ea2780, uint64_t, g_render_job_lists);   /* the frame's render-job lists (diag_trace.c: +0x30 count, +0x38 the lists; GOT slot 0x84ca9cc0) */
 IMAGE_DATA(0x84e9f7ac, uint32_t, g_worker_tls_slot);    /* the TLS slot of the engine's worker index (frame_spine.c) */
@@ -102,7 +95,6 @@ IMAGE_ALIAS(0x84c1ffe0, engine::pColorTargetVtable);
 IMAGE_DATA(0x84ea1dc0, void *, hr_pAglPrograms);
 IMAGE_ALIAS(0x83f28798, engine::pClearColor);
 IMAGE_DATA(0x84ea1b80, void *, hr_pDynamicTextures);
-IMAGE_DATA(0x84e9fc78, void *, hr_pEventCounter);
 IMAGE_ALIAS(0x84e9fc40, engine::pRenderBufferType);
 IMAGE_ALIAS(0x84c170c0, engine::pRenderBufferTypeVtable);
 IMAGE_DATA(0x84ea1cf0, void *, hr_pDisplayRenderer);
@@ -119,7 +111,7 @@ IMAGE_DATA(0x84ea2d50, void *, hr_pProfiler);
 IMAGE_DATA(0x84eb0cf8, void *, hr_pDrawGlobals);
 IMAGE_DATA(0x84eb0920, uint8_t[], hr_pTerrainDescriptor);
 IMAGE_DATA(0x84e97e68, void *, hr_pTerrainManager);
-IMAGE_DATA(0x84e5e258, void *, hr_pWorld);
+IMAGE_DATA(0x84e5e258, void *, hr_pWorld);    /* +0x1e8 the scene (docs/graphics/fluid.md, sky.md: [[g_84c9e740]+0x1e8]; 0x84c9e740 is its GOT slot) */
 IMAGE_ALIAS(0x84e5e258, gsys::s_pFoliageGameScene);
 IMAGE_ALIAS(0x84e5e258, gsys::s_pEnvPlayer);
 IMAGE_ALIAS(0x84e5e258, gsys::s_pRmGraphicsState);
@@ -151,7 +143,6 @@ IMAGE_ALIAS(0x84c20010, engine::pDepthTargetVirtuals);
 IMAGE_DATA(0x84ea1470, void *, hr_pUniformRing);
 IMAGE_DATA(0x84e9fc78, void *, hr_pFrameCounter);
 IMAGE_DATA(0x84ea17f0, uint8_t[], hr_pDefaultClearValues);
-IMAGE_DATA(0x84e9fcb8, void *, hr_pTiledCache);
 IMAGE_DATA(0x84caa498, void *, hr_pEffectsNoCallback);
 IMAGE_DATA(0x84caa4a0, void *, hr_pEffectsWait);
 IMAGE_DATA(0x84ca3008, void *, hr_pDrawFoliageShape);
@@ -225,7 +216,7 @@ IMAGE_ALIAS(0x84dffa70, engine::pPerspectiveType);
 IMAGE_ALIAS(0x849df440, engine::pPerspectiveTypeVtable);
 IMAGE_DATA(0x84eb7dd8, void *, hr_pConsoleMode);
 IMAGE_DATA(0x84eb7e38, void *, hr_pGameFlags);
-IMAGE_DATA(0x84eb4840, void *, hr_pStageHolder);
+IMAGE_DATA(0x84eb4840, void *, hr_pEventManager);    /* the event manager: +0x68 the demos (oot_probes.c; its GOT slot 0x84c9e090) */
 IMAGE_ALIAS(0x84eb4840, gsys::s_pEnvEvent);
 IMAGE_DATA(0x84ea2a68, void *, hr_pPictureSettings);
 IMAGE_ALIAS(0x84df44c0, engine::pStageParamType);
@@ -253,7 +244,7 @@ IMAGE_ALIAS(0x84e5d1b8, engine::pResolutionModesType);
 IMAGE_ALIAS(0x84e5d160, engine::pResolutionSetType);
 IMAGE_ALIAS(0x84e5d108, engine::pResolutionLevelType);
 IMAGE_ALIAS(0x84e5d9b0, engine::pLodParamType);
-IMAGE_DATA(0x84eb4b20, void *, hr_pFrameTimer);
+IMAGE_DATA(0x84eb4b20, void *, hr_pFrameTimer);    /* the frame timer; +0x20 holds the 7 task rings (oot_probes.c; its GOT slot 0x84c9e890) */
 IMAGE_ALIAS(0x84eb4b20, gsys::s_pFrameTimer);
 IMAGE_ALIAS(0x84eb0d90, gsys::s_pThreadSystem);
 IMAGE_ALIAS(0x84e9f668, gsys::s_pThreadRegistry);
@@ -386,16 +377,14 @@ IMAGE_ALIAS(0x84ea1ab8, engine::pEnvIndexFog);
 IMAGE_ALIAS(0x84ea2678, engine::pShadowEntryKind);
 IMAGE_DATA(0x84ea2848, uint8_t[], hr_pSharedLocations);
 IMAGE_ALIAS(0x84ea1cf0, engine::pCameraLayers);
-IMAGE_DATA(0x84eb0f80, void *, hr_pProbeAddresses);
 IMAGE_DATA(0x84ea2de0, void *, hr_pLayerRenderer);
-IMAGE_DATA(0x84ea2ea8, void *, hr_pVfxManager);
+IMAGE_DATA(0x84ea2ea8, void *, hr_pVfxManager);    /* gsys's vfx manager: +0x1030 the vfx system (oot_scenario.c; its GOT slot 0x84ca2bc8) */
 IMAGE_ALIAS(0x84ea2ea8, gsys::s_pVfxManager);
 IMAGE_ALIAS(0x84eb3030, gsys::s_pVfxGsysDefaults);
 IMAGE_ALIAS(0x84994a90, game::s_ProcLinkVtable);       /* the links' vtable 0x84994a80, its address point */
 IMAGE_ALIAS(0x84994b20, game::s_ProcLinkBaseVtable);   /* the base link's address point */
 IMAGE_ALIAS(0x84c1b000, engine::pComputeListNames);
 IMAGE_ALIAS(0x84ea18c0, engine::pCubeFaceBasis);
-IMAGE_DATA(0x84ea1ba8, void *, hr_pPrimitiveTextures);
 IMAGE_ALIAS(0x84c16a00, engine::pDrawTreeTagValue);
 
 /* the texture manager (hrhost/game_texture.cpp, libs/src/agl/agl_TextureRequest.cpp) */

@@ -153,7 +153,7 @@ static int effect(uint64_t actor, const char *args) {
     const int n = sscanf(args, "%127s %f %f %f", name, &at[0], &at[1], &at[2]);
     if (n != 1 && n != 4) return 0;
     if (n == 1) memcpy(at, GP(actor + POSITION), sizeof at);
-    const uint64_t mgr = g_oot_vfx_mgr, system = mgr ? G64(mgr + 0x1030) : 0;
+    const uint64_t mgr = (uint64_t)(uintptr_t)hr_pVfxManager, system = mgr ? G64(mgr + 0x1030) : 0;
     if (!system) {
         hos_scenario_answer(0, "effect: no vfx system yet");
         return 1;
@@ -183,7 +183,7 @@ static int effect(uint64_t actor, const char *args) {
 static int warp(uint64_t actor, uint64_t sp, const char *args) {
     char banc[128] = "", start[128] = "";
     if (sscanf(args, "%127s %127s", banc, start) < 1) return 0;
-    const uint64_t events = g_oot_event_mgr;
+    const uint64_t events = (uint64_t)(uintptr_t)hr_pEventManager;
     if (!events || G64(events + 104)) {
         hos_scenario_answer(0, "warp: an event plays (wait_until in_play first)");
         return 1;

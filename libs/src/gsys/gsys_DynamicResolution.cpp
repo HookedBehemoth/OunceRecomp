@@ -41,7 +41,7 @@ constexpr u32 kColorReduction = 1u << 3;
 constexpr u32 kTiledCacheEnable = 1;
 constexpr u32 kTiledCacheDisable = 2;
 
-const TiledCacheSettings& GetTiledCache() { return *static_cast<const TiledCacheSettings*>(hr_pTiledCache); }
+const TiledCacheSettings& GetTiledCache() { return *static_cast<const TiledCacheSettings*>(hr_pRecordOptions); }
 
 /// Color reduction is a hint of NVN's the renderer does not have: the game's call of it stops the game too
 void StopForColorReduction() {
