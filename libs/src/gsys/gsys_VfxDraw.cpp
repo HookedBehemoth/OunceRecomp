@@ -49,7 +49,7 @@ void ResetGeometryModeIfNeeded(nn::vfx::CameraBlock& cb, const SetMode& setMode)
         if (pPassCtx->pGfx) {
             setMode(*pPassCtx->pGfx);
         }
-        pPassCtx->flags &= ~VfxPassContext::Flag_GeometryModeActive;
+        pPassCtx->flags &= ~VfxPassFlag::GeometryModeActive;
     }
 }
 
@@ -121,7 +121,7 @@ void VfxManager::CallBindFunction(nn::vfx::CameraBlock& cb) {
 
 void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask, nn::vfx::CameraBlock& cb,
                                   bool includeLastGroup) {
-    if ((flags & Flag_NoDraw) != 0) return;
+    if (nn::util::HasAny(flags, VfxManagerFlag::NoDraw)) return;
     // A holder the engine made (the layer step's, which the end pass's methods 6, 29 and 31 draw with) has no host
     // backend in its command buffer's spare word: every effect draw through it went nowhere
     if (pGfx->commandBuffer.GetBackend() == nullptr) {
@@ -195,7 +195,7 @@ void VfxManager::DispatchCompute(agl::DrawHolder& holder, const RmViewRecord& vi
     cb.pGroups = view.pShadowHolder;
     cb.pGfxContext = &holder.GetJobHolder();
     CallBindFunction(cb);
-    // (with Flag_NoTailCall clear the game calls f_83539260 here, an empty function)
+    // (with NoTailCall clear the game calls f_83539260 here, an empty function)
     endProfile();
 
     beginProfile(VfxProfileSlot::Compute);
@@ -284,9 +284,9 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
 
     const VfxViewRecord& viewRec = views.GetRecord(view.viewSlot);
     const VfxRenderTarget* pTarget = nullptr;
-    if (pPassCtx && (pPassCtx->flags & VfxPassContext::Flag_OwnTargets) != 0) {
+    if (pPassCtx && nn::util::HasAny(pPassCtx->flags, VfxPassFlag::OwnTargets)) {
         u32 idx = VfxPassTargets::DefaultTargetIndex;
-        if ((pMgr->flags & Flag_AltTargets) != 0) {
+        if (nn::util::HasAny(pMgr->flags, VfxManagerFlag::AltTargets)) {
             const bool useAlt = kind == VfxViewKind::None
                 ? (method == VfxDrawMethod_23 || method == VfxDrawMethod_8 ||
                    (view.vfxFlags & RmViewRecord::Flag_AltTarget) != 0)
@@ -294,7 +294,7 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
             idx = useAlt ? VfxPassTargets::SecondaryAltTargetIndex : VfxPassTargets::PrimaryAltTargetIndex;
         }
         pTarget = pPassCtx->pTargets->pTargets[idx];
-    } else if ((pMgr->flags & Flag_AltTargets) == 0) {
+    } else if (!nn::util::HasAny(pMgr->flags, VfxManagerFlag::AltTargets)) {
         pTarget = &viewRec.defaultTarget;
     } else {
         pTarget = &viewRec.altTargets[SelectTargetSetIndex(kind, method, view.vfxFlags)].target;
@@ -320,7 +320,7 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
         cb.eye[i] = nn::util::math::fma(-m[2][i], m[2][3], nn::util::math::fma(-m[0][i], m[0][3], -m[1][3] * m[1][i]));
     }
 
-    const u32 targetSetIdx = (pMgr->flags & Flag_AltTargets) != 0 ? SelectTargetSetIndex(kind, method, view.vfxFlags) : 0u;
+    const u32 targetSetIdx = nn::util::HasAny(pMgr->flags, VfxManagerFlag::AltTargets) ? SelectTargetSetIndex(kind, method, view.vfxFlags) : 0u;
     const nn::util::Float2 vpSize = viewRec.viewportSlots[targetSetIdx].viewport.GetSize();
     cb.width = vpSize.x;
     cb.height = vpSize.y;
@@ -328,8 +328,8 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
     cb.pPassContext = pPassCtx;
     cb.texture = GetVfxTableSlot(view.textureTables[0]);
 
-    if (pPassCtx && (pPassCtx->flags & VfxPassContext::Flag_OwnTargets) != 0) {
-        const u32 slotIdx = (pMgr->flags & Flag_AltTargets) == 0
+    if (pPassCtx && nn::util::HasAny(pPassCtx->flags, VfxPassFlag::OwnTargets)) {
+        const u32 slotIdx = !nn::util::HasAny(pMgr->flags, VfxManagerFlag::AltTargets)
             ? VfxPassTargets::DefaultTargetIndex
             : (targetSetIdx == 0 ? VfxPassTargets::PrimaryAltTargetIndex : VfxPassTargets::SecondaryAltTargetIndex);
         cb.texture = pPassCtx->texture;

@@ -930,7 +930,7 @@ void DrawShadowEffects(const EffectModel& model, JobContext& ctx) {
                               VfxViewKind::Kind4, record.planesView.m, record.planesProj.m, nullptr, static_cast<s32>(cascade), pManager, textures);
     };
     draw(VfxDrawMethod_SceneOpaque);
-    if ((pManager->flags & VfxManager::Flag_NoViewMethods) != 0) return;
+    if (nn::util::HasAny(pManager->flags, VfxManagerFlag::NoViewMethods)) return;
     draw(VfxDrawMethod_20);
     draw(VfxDrawMethod_17);
 }

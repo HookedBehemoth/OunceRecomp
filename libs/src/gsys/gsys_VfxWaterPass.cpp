@@ -22,7 +22,7 @@ constexpr u32 kWaterSurfaceBits = 0x1f;
 void DrawVfxMethodPair(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
                        u32 methodA, u32 methodB, VfxViewKind kind, VfxManager* pMgr,
                        const VfxPrimitiveTextures& prims) {
-    if (pMgr && (pMgr->flags & VfxManager::Flag_NoViewMethods) != 0) return;
+    if (pMgr && nn::util::HasAny(pMgr->flags, VfxManagerFlag::NoViewMethods)) return;
     if (!drawView) {
         VfxManager::DrawSceneMethod(view, pGfx, *holder.pViews, methodA, 0, nullptr, VfxViewKind::None, pMgr, pMgr);
         VfxManager::DrawSceneMethod(view, pGfx, *holder.pViews, methodB, 0, nullptr, VfxViewKind::None, pMgr, pMgr);
@@ -164,7 +164,7 @@ void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const V
     const VfxWaterObject* pWater = views.GetRecord(index).pWater;
     const u32 surfaces = (pWater->surfaceMaskA | pWater->surfaceMaskB) & kWaterSurfaceBits;
     if (surfaces != 0 && !pMgr) return;   // the engine faults here (it reads the manager's flags)
-    const bool drawPairs = surfaces == 0 || (pMgr->flags & VfxManager::Flag_WaterEffectsAlways) != 0;
+    const bool drawPairs = surfaces == 0 || nn::util::HasAny(pMgr->flags, VfxManagerFlag::WaterEffectsAlways);
     if (drawPairs) {
         const VfxViewSetHolder& holder = drawer.pScene->viewSetHolder;
         DrawVfxMethods14And15(holder, pGfx, view, true, pMgr, prims);
@@ -186,7 +186,7 @@ void DrawVfxWaterPassEntry(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, co
     if (passCtx.passKey == 1) {
         VfxManager::DrawSceneMethod(view, pGfx, views, VfxDrawMethod_SceneOpaque, 0, &passCtx, VfxViewKind::None, &gateMgr, pMgr);
         VfxManager::DrawSceneMethod(view, pGfx, views, VfxDrawMethod_SceneMask, 0, &passCtx, VfxViewKind::None, &gateMgr, pMgr);
-        const bool methods14And15 = (gateMgr.flags & (1u << 3)) != 0 && (gateMgr.flags & VfxManager::Flag_NoViewMethods) == 0;
+        const bool methods14And15 = nn::util::HasAny(gateMgr.flags, VfxManagerFlag::ViewMethods14And15) && !nn::util::HasAny(gateMgr.flags, VfxManagerFlag::NoViewMethods);
         if (!methods14And15) return;
         VfxManager::DrawSceneMethod(view, pGfx, views, VfxDrawMethod_20, 0, &passCtx, VfxViewKind::None, &gateMgr, pMgr);
         VfxManager::DrawSceneMethod(view, pGfx, views, VfxDrawMethod_FogPrePassHalf, 0, &passCtx, VfxViewKind::None, &gateMgr, pMgr);

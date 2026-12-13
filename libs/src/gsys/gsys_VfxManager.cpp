@@ -60,7 +60,7 @@ void VfxManager::Init(const VfxManagerConfig& startConfig) {
     }
     unk1360 = 0;
     unk1364 = 1;
-    flags = 0;
+    flags = {};
     pBindFunction = BindNoVfxSystem;
     unk1388 = 0;
     unk1390 = 0;

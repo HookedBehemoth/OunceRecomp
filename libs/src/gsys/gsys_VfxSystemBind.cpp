@@ -112,7 +112,7 @@ public:
 private:
     /// A compute calc's block has no draw method
     bool IsCompute() const { return m_Camera.method == VfxDrawMethod_None; }
-    bool HasHandles() const { return m_pContext != nullptr && (m_pContext->flags & VfxPassContext::Flag_OwnTargets) != 0; }
+    bool HasHandles() const { return m_pContext != nullptr && nn::util::HasAny(m_pContext->flags, VfxPassFlag::OwnTargets); }
     bool IsOpaque() const { return m_Camera.method == VfxDrawMethod_SceneOpaque || m_Camera.method == VfxDrawMethod_SceneMask; }
     void* Commands() const { return m_Holder.commandBuffer.GetNativeCommandBuffer(); }
 

@@ -87,9 +87,7 @@ constexpr usize kStaticShadowTexture = 0x480;   // in SunShadowModule::staticSha
 constexpr usize kLightReceiverItems = 0xe50;    // in LightDirectionRecord
 constexpr u8 kVfxDrawsView = 3;
 constexpr u8 kCameraKind = 1u << 2;             // of ViewCamera::flags46a (meaning U)
-constexpr u32 kVfxComputeMask = 3u << 10;       // of VfxManager::flags: when the effects' compute runs
-constexpr u32 kVfxComputeEarly = 1u << 10;
-constexpr u32 kVfxComputeInGBuffer = 1u << 11;
+constexpr VfxManagerFlag kVfxComputeMask = VfxManagerFlag::ComputeEarly | VfxManagerFlag::ComputeInGBuffer;   // when the effects' compute runs
 constexpr u32 kVfxComputeAtGBuffer = 2;
 
 
@@ -296,7 +294,7 @@ void OpaqueXluStep::BeginVfxCompute() {
     if ((pipeline.flags3b16 & RenderPipeline::Flag3b16_VfxCompute) == 0) return;
     vfxCompute = true;
     VfxManager* pVfx = GetVfxManager();
-    if ((pVfx->flags & kVfxComputeMask) == kVfxComputeEarly) pVfx->DispatchCompute(holder, view, config, 1);
+    if ((pVfx->flags & kVfxComputeMask) == VfxManagerFlag::ComputeEarly) pVfx->DispatchCompute(holder, view, config, 1);
 }
 
 void OpaqueXluStep::DrawReflection() {
@@ -434,7 +432,7 @@ bool OpaqueXluStep::DrawGBuffer() {
 bool OpaqueXluStep::HasGBufferVfxCompute() const {
     const VfxManager* pVfx = GetVfxManager();
     if (pVfx == nullptr || (view.vfxFlags & kVfxDrawsView) != kVfxDrawsView) return false;
-    if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) == 0 || (pVfx->flags & kVfxComputeInGBuffer) == 0) return false;
+    if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) == 0 || !nn::util::HasAny(pVfx->flags, VfxManagerFlag::ComputeInGBuffer)) return false;
     const auto* pLayer = reinterpret_cast<const agl::lyr::Layer*>(view.pCameraHolder);
     const RenderPipeline* pLayerPipeline = pLayer != nullptr ? pLayer->pPipeline : nullptr;
     return pLayerPipeline == nullptr || (pLayerPipeline->flags3b16 & RenderPipeline::Flag3b16_VfxCompute) != 0;
@@ -709,7 +707,7 @@ void OpaqueXluStep::End() {
     TellListener(kPoint_End);
     if (!vfxCompute) return;
     VfxManager* pVfx = GetVfxManager();
-    if ((pVfx->flags & kVfxComputeMask) == 0) pVfx->DispatchCompute(holder, view, config, 1);
+    if (nn::util::IsNone(pVfx->flags & kVfxComputeMask)) pVfx->DispatchCompute(holder, view, config, 1);
 }
 
 void OpaqueXluStep::FreeLightTexture() {

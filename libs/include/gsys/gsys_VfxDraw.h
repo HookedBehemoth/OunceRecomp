@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
+#include "nn/util/util_EnumFlags.h"
 #include "agl/agl_DrawContext.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -81,9 +82,14 @@ struct VfxPassTargets {
 static_assert(NN_OFFSETOF(VfxPassTargets, pTargets) == 0x020);
 static_assert(NN_OFFSETOF(VfxPassTargets, slots) == 0x180);
 
+/// A pass context's flags
+enum class VfxPassFlag : u32 {
+    OwnTargets = 1u << 7,
+    GeometryModeActive = 1u << 14,
+};
+NN_UTIL_ENUM_FLAGS(VfxPassFlag)
+
 struct VfxPassContext {
-    static constexpr u32 Flag_OwnTargets = 1u << 7;
-    static constexpr u32 Flag_GeometryModeActive = 1u << 14;
 
     u8 reserved00[0x18] = {};
     const VfxPassTargets* pTargets = nullptr;     // +0x18
@@ -93,7 +99,7 @@ struct VfxPassContext {
     u8 reserved38[0x3b - 0x38] = {};
     u8 geometryModeDirty = 0;                     // +0x3b
     u8 reserved3c[0x5c - 0x3c] = {};
-    u32 flags = 0;                                // +0x5c
+    VfxPassFlag flags = {};                       // +0x5c
     u8 reserved60[3] = {};
     u8 cameraIndex = 0;                           // +0x63
     u8 reserved64[0x9c - 0x64] = {};
@@ -288,6 +294,22 @@ struct VfxGroupEffects {
 };
 static_assert(sizeof(VfxGroupEffects) == 0x50);
 
+/// The effect manager's flags (+0x1378)
+enum class VfxManagerFlag : u32 {
+    AltTargets = 1u << 0,
+    NoDraw = 1u << 1,
+    ViewMethods14And15 = 1u << 3,   // pass_water: the per-view methods 14 and 15
+    ComputeEarly = 1u << 10,        // the compute dispatch runs before the opaque step (neither bit: after it)
+    ComputeInGBuffer = 1u << 11,    // or in the G-buffer step
+    NoTailCall = 1u << 17,          // (clear: the compute dispatch's binds end in an empty call of the game's)
+    TailFlag = 1u << 18,
+    WaterEffectsAlways = 1u << 20,  // pass_water: the kind 1 / 2 pairs despite a water mask
+    Unk21 = 1u << 21,               // (with Unk23 clear: the calc runs the groups' items without the profile)
+    Unk23 = 1u << 23,
+    NoViewMethods = 1u << 24,       // the kind 1 / 2 pairs: none
+};
+NN_UTIL_ENUM_FLAGS(VfxManagerFlag)
+
 /// The effects' profile's slots, of the manager's ticks
 enum class VfxProfileSlot : s32 {
     None = -1,   // a core's: nothing timed
@@ -299,14 +321,6 @@ enum class VfxProfileSlot : s32 {
 
 struct VfxManager {
     static constexpr s32 GroupCount = 16;
-    static constexpr u32 Flag_Unk21 = 1u << 21;
-    static constexpr u32 Flag_Unk23 = 1u << 23;
-    static constexpr u32 Flag_AltTargets = 1u << 0;
-    static constexpr u32 Flag_NoDraw = 1u << 1;
-    static constexpr u32 Flag_NoTailCall = 1u << 17;
-    static constexpr u32 Flag_TailFlag = 1u << 18;
-    static constexpr u32 Flag_WaterEffectsAlways = 1u << 20;   // pass_water: the kind 1 / 2 pairs despite a water mask
-    static constexpr u32 Flag_NoViewMethods = 1u << 24;        // the kind 1 / 2 pairs: none
     static constexpr s32 MaxCores = 6;
 
     const void* pVtable = nullptr;
@@ -327,7 +341,7 @@ struct VfxManager {
     u8 unk1364 = 1;
     u8 reserved1365[0xb] = {};
     u64 esetMask = 0;                             // +0x1370
-    u32 flags = 0;                                // +0x1378
+    VfxManagerFlag flags = {};                    // +0x1378
     u8 reserved137c[4] = {};
     VfxBindFunction pBindFunction = nullptr;      // +0x1380
     u64 unk1388 = 0;

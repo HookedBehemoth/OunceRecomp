@@ -54,7 +54,7 @@ void DrawEffects(agl::DrawHolder& holder, const RmViewRecord& view, RenderPassCo
     if (!view.IsVfxEnabled() || pManager == nullptr) return;
     const VfxViewRecord& entry = reinterpret_cast<const VfxViewSet&>(config).GetRecord(view.viewSlot);
     const u32 set = size.isHalf ? 1u : 0u;
-    const bool hasSets = (pManager->flags & VfxManager::Flag_AltTargets) != 0;
+    const bool hasSets = nn::util::HasAny(pManager->flags, VfxManagerFlag::AltTargets);
     const VfxRenderTarget& depth = hasSets ? entry.altTargets[set].target : entry.defaultTarget;
     const s32 core = static_cast<s32>(engine::WorkerIndex());
     pManager->pSystem->SetCoreSlot(core, nn::gfx::DescriptorSlot(static_cast<u64>(coreTextureId)));
