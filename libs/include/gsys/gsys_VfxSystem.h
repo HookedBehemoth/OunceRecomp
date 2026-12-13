@@ -4,14 +4,19 @@
 // (gsys_vfx_mgr_init allocates 0x22e0 bytes, its ctor f_80f6b850) and game code reaches its heaps and its manager
 // through their engine vtables, so the members after the System stay the engine's objects: libs reads this layout
 // and calls their virtual functions through the game's vtables. Nothing here is constructed by the host.
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
+
+namespace sead {
+class Heap;
+}  // namespace sead
 
 namespace gsys {
 
 /// The defaults (f_80f6b770) the manager overwrites from its caller's first 0x105 bytes
 struct VfxSystemInfo {
     u8 systemInfo[0xc8] = {};   // nn::vfx::SystemInfo (defaults as f_8087bf90 + f_80f6b770)
-    void* pHeaps[5] = {};       // +0xc8: sead heaps; 3 and 4 only together
+    sead::Heap* pHeaps[5] = {};   // +0xc8: 3 and 4 only together
     u32 unkF0 = 0x100;
     u32 setHeapSize = 0x300000;    // +0xf4: heap A's size + a 0x100000 reserve
     u32 unkF8 = 0x500000;          // copied to VfxSystem +0x2268
@@ -29,8 +34,8 @@ static_assert(NN_OFFSETOF(VfxSystemInfo, keepFlag) == 0x104);
 struct VfxHeapAdaptor {
     const void* pHeapVtable = nullptr;
     const void* pAllocatorVtable = nullptr;
-    void* pTarget = nullptr;   // +0x10: the sead heap (+0x30 allocate, +0x38 free, +0x78 free size, +0x88/+0x90
-                               // allocatable size, +0xc8 dump)
+    sead::Heap* pHeap = nullptr;   // +0x10: (its vtable's +0x30 allocate, +0x38 free, +0x78 free size, +0x88/+0x90
+                                   // allocatable size, +0xc8 dump)
 };
 static_assert(sizeof(VfxHeapAdaptor) == 0x18);
 
@@ -56,10 +61,10 @@ struct VfxSystem {
     u32 heap2FreeSize;                  // +0x2274: heaps[2]'s free size at construction
     u8 counters2278[0x2290 - 0x2278];
     u8 mutex[0x20];                     // +0x2290: nn::os::MutexType (recursive)
-    const void* pRegisterTexture;       // +0x22b0: the descriptor callbacks the manager stores
-    const void* pReleaseTexture;
-    const void* pRegisterSampler;       // +0x22c0
-    const void* pReleaseSampler;
+    engine::GuestCode registerTexture;  // +0x22b0: the descriptor callbacks the manager stores
+    engine::GuestCode releaseTexture;
+    engine::GuestCode registerSampler;  // +0x22c0
+    engine::GuestCode releaseSampler;
     f32 unk22d0;                        // 1.57
     u8 reserved22d4[0x22e0 - 0x22d4];
 };
@@ -74,8 +79,8 @@ static_assert(NN_OFFSETOF(VfxSystem, pModuleFactoryVtable) == 0x2230);
 static_assert(NN_OFFSETOF(VfxSystem, setHeapSize) == 0x2264);
 static_assert(NN_OFFSETOF(VfxSystem, heap2FreeSize) == 0x2274);
 static_assert(NN_OFFSETOF(VfxSystem, mutex) == 0x2290);
-static_assert(NN_OFFSETOF(VfxSystem, pRegisterTexture) == 0x22b0);
-static_assert(NN_OFFSETOF(VfxSystem, pReleaseSampler) == 0x22c8);
+static_assert(NN_OFFSETOF(VfxSystem, registerTexture) == 0x22b0);
+static_assert(NN_OFFSETOF(VfxSystem, releaseSampler) == 0x22c8);
 static_assert(NN_OFFSETOF(VfxSystem, unk22d0) == 0x22d0);
 
 }  // namespace gsys
