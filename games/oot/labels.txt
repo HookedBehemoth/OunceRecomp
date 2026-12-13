@@ -886,9 +886,10 @@
 8065f190 pass_shading_rate_image          # docs/direct/render-targets.md: "shading_rate_image" (R8UI, scene / 16)
 8065f690 shading_rate_set  # named by its place in libs (gsys_SceneLights.cpp)
 8065fa70 pass_scene_dispatch              # docs/graphics/frame-passes.md M37c: the sun occlusion dispatch (stage 0x10, x0 = [scene+0xb50]): per item binds the program entry's variation +0x10 (effect_sun_occlusion_cs TYPE 0, 600f56f6), cReducedBuffer (f_802a67c0 slot 0: the fog object's BeforeWater, fog view +0x28, when [obj+0x20] is the fog object with +0x18 == 1 and +0x38 bit 0 clear), cParameters (the item's +0x90 ubo object) and Occlusion (item +0); one 1x1x1 dispatch that atomic-mins 1000 x cReducedBuffer.a around the sun into the item's Occlusion word
+8065fe30 pass_scene_second_phase           # libs/include/gsys/gsys_ColorCopy.h ColorCopyPass::DrawSecondPhase (GUEST_REPLACE): (pass, event) of the second kind (from pass_scene_pipeline_entry): phase 0xc: pass_local_shadow of pass +0xcc0 (views +0x9a0, 0x648 each, count +0x998; no post pass), the flush of [pass+0xcc8]+0x1c830's block, pass_fog_half_depth and pass_reduce_prepass of pass +0xce0; phase 9: view texture slot 9 = [hr_pSystemTextures+0x18] when set
 80660010 pass_ssao_work                   # docs/direct/render-targets.md: "ssao_work" (R8, scene / 2)
 80660190 pass_sun_occlusion_clear         # stage 8 tail of pass_scene_pipeline (x0 = [scene+0xb50]): per item binds variation +0x20 (82a3a0b9) and the item's Occlusion storage, one 1x1x1 dispatch that writes (1000, 0, 0, 0); not exposure
-806602e0 pass_scene_pipeline_entry        # work/assets/native/engine-layers.md 6.1: hook +0x58 listener: calls the 3D scene pipeline; libs' listener answers it only for a view's event (libs/src/gsys/gsys_PipelineListener.cpp); for any other (the menus' scene) the game's pass_scene_pipeline runs, and with it f_8065fe30 and its pass_local_shadow, pass_reduce_prepass and pass_fog_half_depth (seen in kokiri_menu and options_menu)
+806602e0 pass_scene_pipeline_entry         # libs/include/gsys/gsys_ColorCopy.h ColorCopyPass::DrawScenePhase (GUEST_REPLACE): hook +0x58 listener (work/assets/native/engine-layers.md 6.1): event kind 0 (a view's) pass_scene_pipeline, kind 1 (the menus' scene) pass_scene_second_phase; returns 1
 80660320 pass_scene_pipeline              # work/assets/native/engine-frame.md, the 3D render pipeline (stage driver: 9 SignalEvent / 10 WaitEvent)
 806638b0 shading_rate_finish  # named by its place in libs (gsys_SceneLights.cpp)
 80663980 pass_stars                       # docs/graphics/frame-passes.md M37b: stage 0x10 ([x21+0xc38]): vfx_star_ctx "StarCtx", "StarFieldCtx"
@@ -967,6 +968,7 @@
 80697fd0 color_copy_middle_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80698290 color_copy_layers_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 806986e0 color_copy_draw  # named by its place in libs (gsys_ColorCopy.cpp)
+80698e20 agl_quad_texture_draw_p50         # libs/include/agl/agl_TextureDraw.h agl::record::DrawTextureWithValues (GUEST_REPLACE): (holder, sampler, viewport, &c5, &c7, scale, position, s0) agl's program 50 ([[hr_pScaledDrawPrograms]+0x10]+0x190) with constants 5 and 7 (8 bytes each) and 6 (s0), then agl_quad_texture_draw
 8069b6a0 job_thread_ctor                  # libs/include/engine/engine_Job.h JobThread (not ported): (thread 0x120, description) sead thread constructed, table 0x84c37be8 (calc +0x70 thread_general_format_calc), +0xd4 6, +0xe0 yield 3; the ARes Compose threads (f_836d8ad0)
 8069db80 sead_delegate_thread_construct   # libs/src/agl/agl_TexResInit.cpp CreateRetryThread: thread_sead_construct, then its table g_84c188d0 and its member call at +0xd8
 8069dbe0 thread_sead_construct            # a sead thread object
@@ -1275,12 +1277,14 @@
 809ee850 texdata_from_texture_info_caller # docs/direct/texture-streaming.md
 809ee930 texdata_from_texture_info        # docs/direct/texture-streaming.md: a TextureData made from a TextureInfo (DummyTextureForEvent)
 809ef7f0 output_object_begin  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
+809f04e0 shader_whole_texture_set          # libs/include/agl/agl_TextureDraw.h agl::record::SetWholeTexture (GUEST_REPLACE): (holder, program, sampler) the sampler's size (w, h, 1/w, 1/h; at least 1, a 1D array its height) as constant 1, the texture at slot 0
 809f0790 full_texture_draw  # named by its place in libs (gsys_DofFinal.cpp)
-809f0850 draw_fullscreen_quad             # docs/direct/movie-player.md: binds a texture, then draws the full-screen quad (vertex buffer and count from [0x84ca9c30]) # ?
+809f0850 draw_fullscreen_quad              # libs/include/agl/agl_TextureDraw.h agl::record::DrawWholeTexture (GUEST_REPLACE): (holder, program, sampler) shader_whole_texture_set, then the primitive shapes' screen quad (arrays +0x12c8, meshes +0x4a8) drawn
 809f0900 agl_index_mesh_draw               # hr/port/render/camera_alpha.h: (mesh, holder, primitive, instances): nothing at count +0x30 0, else DrawElements (instanced when instances > 1)
 809f0a20 agl_vertex_array_buffers_bind     # hr/port/render/camera_alpha.h: (array, holder): BindVertexBuffer for each non-null buffer of +0x110 (+0x108 of them)
+809f0b30 shader_constant_words_set         # libs/include/agl/agl_TextureDraw.h agl::record::SetConstantWords (GUEST_REPLACE): (&offset, holder, words, data) UpdateUniformBuffer of the system constants ([sys+0x78], [sys+0x38]) at the offset kept at x0, words * 4 bytes; the caller tests the offset for -1
 809f1180 vertex_states_bind               # libs/include/agl/agl_DrawRecord.h BindVertexStates: (array, holder) the vertex array's states
-809f11e0 shader_uniform_block_bind        # docs/direct/movie-player.md: a program's uniform block by index (0x17, 0x18 for the movie) # ?
+809f11e0 shader_uniform_block_bind         # libs/include/agl/agl_TextureDraw.h agl::record::SetConstantVec4 (GUEST_REPLACE): (program, holder, index, vec4) the program's constant `index` (its offset table +0x40, count +0x38; past it the first) written with 16 bytes; false when it has none
 809f13a0 texture_mip_chain_draw           # libs/src/agl/agl_TextureLevels.cpp (agl::record::DrawTextureLevels): (texture, holder) levels 1..n-1, each layer of each drawn from level l-1 (the view's min/max LOD l-1) at max(w>>l,1); type 1 by texture_mip_level_draw_2d, 2 / 4 / 8 / 9 by their own; barrier 0x12/0x112 before each level's draws when target +0x10, one after
 809f1bf0 texture_mip_level_draw_2d        # hr/port/terrain/normalmap_draw.h: type 1's level of texture_mip_chain_draw: agl_common "texture" variation 2, uMipLevel = s0, then agl_quad_texture_draw
 809f1e10 tera_normalmap_resource_draw     # docs/graphics/terrain.md STOPGAP(terrain-normal-k): NormalMapResource vfunc +0x40: the first ready input of the list, tera_normalmap_draw with s = this +8

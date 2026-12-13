@@ -23,6 +23,15 @@ namespace gsys {
 
 using namespace scene;
 
+bool ColorCopyPass::DrawScenePhase(const ColorCopyEvent& event) {
+    if (event.kind == ColorCopyEvent::Kind_View) {
+        DrawPhase(event);
+    } else if (event.kind == ColorCopyEvent::Kind_Second) {
+        DrawSecondPhase(event);
+    }
+    return true;
+}
+
 void ColorCopyPass::DrawPhase(const ColorCopyEvent& event) {
     switch (event.phase) {
         case Phase_Start: return DrawStart(event);

@@ -25,19 +25,6 @@ void DrawScreenQuad(agl::DrawHolder& holder) {
     agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 
-/// The texture on the whole target, with a bound program (draw_fullscreen_quad)
-void DrawWholeTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, agl::TextureSamplerData& sampler) {
-    constexpr u32 kConstant_Size = 1;
-    constexpr u16 k1dArray = 3;
-    const u32 least = sampler.shape.type == k1dArray ? sampler.shape.height : 1u;
-    const auto width = static_cast<f32>(nn::util::Max<u32>(sampler.shape.width, 1));
-    const auto height = static_cast<f32>(nn::util::Max<u32>(sampler.shape.height, least));
-    const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
-    agl::record::SetConstant(holder, program, kConstant_Size, size, sizeof size);
-    agl::record::BindTexture(program, holder, 0, sampler);
-    DrawScreenQuad(holder);
-}
-
 agl::DrawState MakePlainState() {
     agl::DrawState state;
     agl::record::Initialize(state);
@@ -183,7 +170,7 @@ void FrameOutput::DrawDepthAsAlpha() {
                            (m_View.pCameras->flags46a & agl::ViewCamera::Flag46a_ProjectionSign) != 0);
     const agl::ShaderProgram& copy = *agl::record::GetSystemProgram(agl::SystemShaderProgram::DepthMask).pVariations->pPrograms;
     agl::record::BindProgram(copy, m_Holder);
-    DrawWholeTexture(m_Holder, copy, agl::DepthBufferDraw::Get(m_Entry.depthBuffer).levels[0].kinds[agl::DepthLevel::Raw].samplers[1]);
+    agl::record::DrawWholeTexture(m_Holder, copy, agl::DepthBufferDraw::Get(m_Entry.depthBuffer).levels[0].kinds[agl::DepthLevel::Raw].samplers[1]);
     if (m_View.pViewport != nullptr) agl::record::PopTarget(m_Holder);
     if (HasFilter()) {
         DrawFilter(*m_View.pViewport, *m_View.pViewport528);
@@ -196,7 +183,7 @@ void FrameOutput::DrawDepthAsAlpha() {
     const agl::ShaderProgram& fill = *agl::record::GetSystemProgram(agl::SystemShaderProgram::Luminance).pVariations->pPrograms;
     agl::record::BindProgram(fill, m_Holder);
     agl::record::SetConstant(m_Holder, fill, kConstant_Color, kColor, sizeof kColor);
-    DrawWholeTexture(m_Holder, fill, GetColor());
+    agl::record::DrawWholeTexture(m_Holder, fill, GetColor());
     agl::record::PopTarget(m_Holder);
 }
 

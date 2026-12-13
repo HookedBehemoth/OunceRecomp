@@ -42,6 +42,7 @@ replace	agl_memory_pool_init	0x834be840	none	x0,x1,x2,x3	0	agl::detail::MemoryPo
 replace	agl_occlusion_query_delete	0x8093f200	none	x0	0	agl::OcclusionQuery::DestructAndDelete	void()	libs/include/agl/agl_OcclusionQuery.h:66
 replace	agl_occlusion_query_destruct	0x8356c550	none	x0	0	agl::OcclusionQuery::Destruct	void()	libs/include/agl/agl_OcclusionQuery.h:64
 replace	agl_quad_texture_draw	0x8028ffc0	none	x0,x1,x2	0	agl::record::DrawTexture	void(agl::DrawHolder &, const agl::ShaderProgram &, const agl::record::TextureDraw &)	libs/include/agl/agl_TextureDraw.h:24
+replace	agl_quad_texture_draw_p50	0x80698e20	none	x0,x1,x2,x3,x4,x5,x6,s0	0	agl::record::DrawTextureWithValues	void(agl::DrawHolder &, agl::TextureSamplerData *, const agl::Viewport *, const void *, const void *, const float *, const float *, float)	libs/include/agl/agl_TextureDraw.h:53
 replace	agl_res_memory_pool_create	0x80f6dc20	none	x0	0	agl::ResourceHeapMemory::CreatePool	void()	libs/include/agl/agl_GPUMemBlock.h:413
 replace	agl_rm_buffer_finalize	0x834c00a0	none	x0,x1,w2	0	agl::RenderManager::FinalizeBuffer	void(void *, int)	libs/include/agl/agl_DrawHolder.h:324
 replace	agl_rm_buffer_initialize	0x834c0050	none	x0,x1,x2,w3	0	agl::RenderManager::InitializeBuffer	void(void *, const void *, int)	libs/include/agl/agl_DrawHolder.h:322
@@ -137,6 +138,7 @@ replace	display_scale_mode_select	0x806702e0	none	x0,x1	0	gsys::DisplaySettings:
 replace	draw_barrier	0x809ebc00	none	x0,x1,x2	0	agl::record::Barrier	void(const agl::GPUMemAddress &, agl::DrawHolder &, const agl::record::BarrierStages &)	libs/include/agl/agl_DrawRecord.h:163
 replace	draw_deformable_model	0x80435bc0	none	x0,w1,x2	0	tera::Drawable::DrawShape	void(unsigned int, const tera::DrawArgs &)	libs/include/tera/tera_Height.h:504
 replace	draw_elements_instanced	0x8008f840	none	x0,w1,w2,x3,w4,w5,w6,w7	0	nn::gfx::CommandBuffer::DrawIndexedOfGame	void(nn::gfx::PrimitiveTopology, nn::gfx::IndexFormat, const nn::gfx::GpuAddress &, int, int, int, int) const	libs/include/nn/gfx/gfx_CommandBuffer.h:331
+replace	draw_fullscreen_quad	0x809f0850	none	x0,x1,x2	0	agl::record::DrawWholeTexture	void(agl::DrawHolder &, const agl::ShaderProgram &, agl::TextureSamplerData &)	libs/include/agl/agl_TextureDraw.h:50
 guest_call	draw_holder_finish	0x834bb6b0	none	x0	0	agl::FinishHolder	void(void *)	libs/include/agl/agl_GameLayer.h:14
 guest_call	draw_holder_wait	0x834bb8a0	none	x0	0	agl::WaitForHolder	void(void *)	libs/include/agl/agl_GameLayer.h:13
 replace	draw_material_bind	0x8008fc00	w0	x0,x1	0	gsys::BindMaterial	bool(gsys::JobContext &, const gsys::SetupShapeItem &)	libs/include/gsys/gsys_MaterialBind.h:96
@@ -476,6 +478,8 @@ guest_call	pass_pre_deferred_begin	0x8360d6e0	w0	x0,x1,x2,x3	0	gsys::BeginPreDef
 guest_call	pass_pre_deferred_bind	0x8360d7b0	none	x0,x1,x2,x3	0	gsys::BindPreDeferred	void(void *, agl::DrawHolder &, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:39
 replace	pass_reflection_channels	0x8360c100	none x8	x0,x8	0	gsys::Reflection::GetChannels	gsys::ReflectionChannels() const	libs/include/gsys/gsys_Reflection.h:26
 replace	pass_rt_setup	0x8028f500	none	x0,x1,x2,w3,w4,x5	0	agl::record::SetUpTargets	void(agl::RenderBuffer &, agl::DrawHolder &, const agl::Viewport &, unsigned int, unsigned int, const agl::RenderBufferClearValues &)	libs/include/agl/agl_DrawRecord.h:119
+replace	pass_scene_pipeline_entry	0x806602e0	w0	x0,x1	0	gsys::ColorCopyPass::DrawScenePhase	bool(const gsys::ColorCopyEvent &)	libs/include/gsys/gsys_ColorCopy.h:652
+replace	pass_scene_second_phase	0x8065fe30	none	x0,x1	0	gsys::ColorCopyPass::DrawSecondPhase	void(const gsys::ColorCopyEvent &)	libs/include/gsys/gsys_ColorCopy.h:657
 replace	pass_set_rt_b	0x8025dae0	none	x0,x1	0	agl::record::BeginTargets	void(agl::RenderBuffer &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:100
 replace	pass_shadow_prepass_light	0x8065dca0	x0	x0,x1,w2,w3,w4	0	gsys::scene::ReceiverWithMode::AllocateTextures	agl::RenderBuffer *(agl::DrawHolder &, unsigned int, unsigned int, unsigned int)	libs/include/gsys/gsys_ShadowPrepass.h:154
 replace	pass_sun_shadow_quality_init	0x80ea2450	none	x0,x1,x2	0	gsys::SunShadowQuality::Init	void(gsys::ShadowCalcContext &, void *)	libs/include/gsys/gsys_SunShadow.h:1754
@@ -612,7 +616,7 @@ name	scene_light_navi_cast	0x831ebfb0	w0	x0	0	gsys::VfxNaviLight::IsKind	bool() 
 name	scene_light_point_cast	0x831ec340	w0	x0	0	gsys::VfxPointLight::IsKind	bool() const	libs/include/gsys/gsys_VfxLightRenderer.h:50
 name	scene_light_spot_cast	0x831ee3e0	w0	x0	0	gsys::VfxSpotLight::IsKind	bool() const	libs/include/gsys/gsys_VfxLightRenderer.h:63
 name	scene_light_volume_cast	0x831e7580	w0	x0	0	gsys::VfxLightVolume::IsKind	bool() const	libs/include/gsys/gsys_VfxLightRenderer.h:78
-replace	scene_listener_draw	0x80279e10	w0	x0,x1	0	gsys::ColorCopyPass::DrawCubeFace	bool(const gsys::CubeFaceDrawEvent &)	libs/include/gsys/gsys_ColorCopy.h:645
+replace	scene_listener_draw	0x80279e10	w0	x0,x1	0	gsys::ColorCopyPass::DrawCubeFace	bool(const gsys::CubeFaceDrawEvent &)	libs/include/gsys/gsys_ColorCopy.h:660
 replace	scene_resolution_update	0x831f3200	none	x0,w1	0	hrhost::UpdateScene	void(gsys::RmScene &, bool)	hrhost/game_scene.h:14
 replace	scene_water_push_splash	0x831fb020	none	x0,x1,x2,w3,s0,s1,s2	0	gsys::WaterPushes::PushSplash	void(const nn::util::Float3 &, const nn::util::Float3 &, bool, float, float, float)	libs/include/gsys/gsys_PushQueues.h:98
 replace	scene_water_push_weapon	0x805db6f0	none	x0,x1,x2,x3,s0	0	gsys::WaterPushes::PushWeapon	void(const nn::util::Float3 &, const nn::util::Float3 &, const nn::util::Float3 &, float)	libs/include/gsys/gsys_PushQueues.h:95
@@ -642,6 +646,7 @@ virtual_default	sead_thread_send_message	0x801c5ea0	w0	x0,x1,w2	0	engine::JobThr
 replace	sead_thread_send_message	0x801c5ea0	w0	x0,x1,w2	0	engine::JobThread::SendThreadMessage	bool(unsigned long, int)	libs/include/engine/engine_Job.h:110
 guest_call	sead_thread_set_affinity	0x80ed84a0	none	x0,x1	0	agl::SetThreadAffinity	void(void *, const unsigned int &)	libs/include/agl/agl_TexResMgr.h:585
 virtual_default	seq_demo_is_ending	0x82bfe3b0	w0	x0	0	gsys::DemoSequence::IsEnding	bool() const	libs/include/gsys/gsys_SceneResolution.h:19
+replace	shader_constant_words_set	0x809f0b30	none	x0,x1,w2,x3	0	agl::record::SetConstantWords	void(const unsigned int &, agl::DrawHolder &, unsigned int, const void *)	libs/include/agl/agl_TextureDraw.h:46
 replace	shader_params_update	0x80451ba0	none	x0,w1	0	ui2d::ShaderParams::Update	void(int)	libs/include/ui2d/ui2d_Resources.h:115
 replace	shader_program_bind	0x802a1760	none	x0,x1	0	agl::record::BindProgram	void(const agl::ShaderProgram &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:26
 replace	shader_program_create	0x806569a0	none	x0	0	agl::ShaderProgram::Create	void()	libs/include/agl/agl_Draw.h:267
@@ -652,7 +657,9 @@ replace	shader_program_resolve_dirty	0x80654cc0	w0	x0,x1	0	agl::record::ResolveP
 replace	shader_program_texture_bind	0x802a67c0	w0	x0,x1,w2,x3	0	agl::record::BindTexture	bool(const agl::ShaderProgram &, agl::DrawHolder &, unsigned int, agl::TextureSamplerData &)	libs/include/agl/agl_DrawRecord.h:30
 guest_call	shader_program_variations_build	0x80b66980	none	x0,x1,x2,x3	0	agl::BuildProgramVariations	void(agl::ShaderProgram *, const unsigned char **, const unsigned char *, sead::Heap *)	libs/include/agl/agl_ShaderProgramArchive.h:97
 replace	shader_sharcb_load	0x80b65f00	w0	x0,w1	0	agl::ResBinaryShaderArchive::SetUp	bool(bool)	libs/include/agl/agl_ShaderProgramArchive.h:46
+replace	shader_uniform_block_bind	0x809f11e0	w0	x0,x1,w2,x3	0	agl::record::SetConstantVec4	bool(const agl::ShaderProgram &, agl::DrawHolder &, unsigned int, const float *)	libs/include/agl/agl_TextureDraw.h:44
 guest_call	shader_variations_release	0x8098a900	none	x0	0	agl::ReleaseVariationPrograms	void(void *)	libs/include/agl/agl_Draw.h:195
+replace	shader_whole_texture_set	0x809f04e0	none	x0,x1,x2	0	agl::record::SetWholeTexture	void(agl::DrawHolder &, const agl::ShaderProgram &, agl::TextureSamplerData &)	libs/include/agl/agl_TextureDraw.h:48
 guest_call	shading_set_bind	0x836c3670	none	x0,x1,w2	0	gsys::BindShadingSet	void(void *, agl::DrawHolder &, int)	libs/include/gsys/gsys_GameLayer3D.h:40
 guest_call	shading_set_bind_cleared	0x836c36f0	none	x0,x1,w2	0	gsys::BindClearedShadingSet	void(void *, agl::DrawHolder &, int)	libs/include/gsys/gsys_GameLayer3D.h:41
 replace	shadow_bias_call	0x806ae220	none	x0,x1	0	gsys::ShadowBiasCall::Invoke	void(const gsys::PassShapeDraw &) const	libs/include/gsys/gsys_LocalShadow.h:1094

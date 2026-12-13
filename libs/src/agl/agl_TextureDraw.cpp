@@ -44,15 +44,78 @@ struct Programs {
     const ShaderProgram* const* ppPrograms = nullptr;   // +0x10
 };
 
-}  // namespace
+/// One of agl's own programs by its index
+const ShaderProgram& GetScaledDrawProgram(u32 index) {
+    return *static_cast<Programs*>(hr_pScaledDrawPrograms)->ppPrograms[index];
+}
 
-void SetConstant(DrawHolder& holder, const ShaderProgram& program, u32 index, const void* pData, u64 size) {
-    ResolveProgram(program.state.lock, program);
-    const u32 offset = program.GetConstantOffset(index);
-    if (offset == LocationWord::kNone) return;
+/// The system's constants at an offset
+void UpdateConstants(DrawHolder& holder, u32 offset, u64 size, const void* pData) {
     const auto& constants = *static_cast<SystemConstants*>(hr_pSystemConstants);
     nn::gfx::CommandBuffer(holder.pCommands).UpdateUniformBuffer(constants.address, constants.size,
                                                                     static_cast<s32>(offset), size, pData);
+}
+
+}  // namespace
+
+void SetConstant(DrawHolder& holder, const ShaderProgram& program, u32 index, const void* pData, u64 size) {
+    SetConstantVec(holder, program, index, pData, size);
+}
+
+bool SetConstantVec(DrawHolder& holder, const ShaderProgram& program, u32 index, const void* pData, u64 size) {
+    ResolveProgram(program.state.lock, program);
+    const u32 offset = program.GetConstantOffset(index);
+    if (offset == LocationWord::kNone) return false;
+    UpdateConstants(holder, offset, size, pData);
+    return true;
+}
+
+bool SetConstantVec4(const ShaderProgram& program, DrawHolder& holder, u32 index, const f32* pValues) {
+    return SetConstantVec(holder, program, index, pValues, 4 * sizeof(f32));
+}
+
+void SetConstantWords(const u32& offset, DrawHolder& holder, u32 wordCount, const void* pData) {
+    UpdateConstants(holder, offset, static_cast<u64>(wordCount) * sizeof(u32), pData);
+}
+
+void SetWholeTexture(DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler) {
+    constexpr u16 kType_1dArray = 3;
+    const DynamicTextureShape& shape = sampler.shape;
+    const u32 least = shape.type == kType_1dArray ? shape.height : 1u;
+    const auto width = static_cast<f32>(nn::util::Max<u32>(shape.width, 1));
+    const auto height = static_cast<f32>(nn::util::Max<u32>(shape.height, least));
+    const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
+    SetConstant(holder, program, kConstant_Size, size, sizeof size);
+    BindTexture(program, holder, 0, sampler);
+}
+
+void DrawWholeTexture(DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler) {
+    SetWholeTexture(holder, program, sampler);
+    const VertexArray& quad = GetShapeVertexArrays().screenQuad;
+    BindVertexStates(quad, holder);
+    BindVertexBuffers(quad, holder);
+    const IndexStream& mesh = GetShapeMeshes().screenQuad;
+    DrawIndices(mesh, holder, mesh.primitive, 1);
+}
+
+void DrawTextureWithValues(DrawHolder& holder, TextureSamplerData* pSampler, const Viewport* pViewport, const void* pConstant5,
+                           const void* pConstant7, const f32* pScale, const f32* pPosition, f32 value) {
+    constexpr u32 kProgram = 50;
+    constexpr u32 kConstant_5 = 5;
+    constexpr u32 kConstant_Value = 6;
+    constexpr u32 kConstant_7 = 7;
+    constexpr u64 kPairSize = 2 * sizeof(f32);
+    const ShaderProgram& program = GetScaledDrawProgram(kProgram);
+    BindProgram(program, holder);
+    SetConstant(holder, program, kConstant_5, pConstant5, kPairSize);
+    SetConstant(holder, program, kConstant_Value, &value, sizeof value);
+    SetConstant(holder, program, kConstant_7, pConstant7, kPairSize);
+    TextureDraw draw;
+    draw.pSampler = pSampler;
+    draw.pViewport = pViewport;
+    draw.pScale = pScale;
+    draw.pPosition = pPosition;
+    DrawTexture(holder, program, draw);
 }
 
 void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const TextureDraw& draw) {
@@ -95,7 +158,7 @@ void DrawReducedTexture(DrawHolder& holder, const TextureDraw& draw, u32 reducti
     constexpr u32 kConstant_Value = 12;
     const bool hasProgram = reduction >= 1 && reduction <= kMaxReduction;
     const u32 index = kFirstProgram + (hasProgram ? reduction : 0u);
-    const ShaderProgram& program = *static_cast<Programs*>(hr_pScaledDrawPrograms)->ppPrograms[index];
+    const ShaderProgram& program = GetScaledDrawProgram(index);
     BindProgram(program, holder);
     SetConstant(holder, program, kConstant_Value, &value, sizeof value);
 

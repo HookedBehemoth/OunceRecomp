@@ -249,6 +249,25 @@ void ColorCopyPass::DrawLocalShadows(const ColorCopyEvent& event) {
     FlushBlock(reinterpret_cast<const agl::UniformBlock&>(static_cast<LightBlocks*>(pLayerDraw)->block));
 }
 
+void ColorCopyPass::DrawSecondPhase(const ColorCopyEvent& event) {
+    RmViewRecord& view = *event.pView;
+    if (event.phase == Phase_Lights) {
+        agl::DrawHolder& holder = *event.pHolder;
+        RenderPipeline& pipeline = *event.pPipeline;
+        const u8 viewSlot = view.viewSlot;
+        RenderPassConfig& config = *pipeline.pPassConfig;
+        const SecondLocalShadowView& camera = pSecondLocalShadowViews[viewSlot < secondLocalShadowViewCount ? viewSlot : 0u];
+        pSecondLocalShadows->Draw(holder, view, pipeline, {static_cast<const LightCamera*>(camera.pCamera), camera.pProjection}, false);
+        FlushBlock(reinterpret_cast<const agl::UniformBlock&>(static_cast<LightBlocks*>(pSecondLayerDraw)->block));
+        pFogSource->DrawHalfDepth(holder, viewSlot, view, config);
+        pFogSource->DrawReducePrepass(holder, viewSlot, view, config);
+        return;
+    }
+    if (event.phase != Phase_Shadows) return;
+    // (the system's default of the water surface's simulation)
+    if (const void* pDefault = GetSystemTextures().pFluid) SetTexture(view, kTexture_Surfaces, pDefault);
+}
+
 void ColorCopyPass::DrawSky(const ColorCopyEvent& event) {
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;

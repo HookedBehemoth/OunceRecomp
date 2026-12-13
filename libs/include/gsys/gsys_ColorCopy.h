@@ -396,6 +396,14 @@ struct ColorCopyPass {
         u8 reserved018[0x8d0 - 0x18] = {};
     };
     static_assert(sizeof(LocalShadowView) == 0x8d0);
+    /// The same of the second kind of event
+    struct SecondLocalShadowView {
+        u8 reserved000[8] = {};
+        void* pCamera = nullptr;             // +0x008
+        void* pProjection = nullptr;         // +0x010
+        u8 reserved018[0x648 - 0x18] = {};
+    };
+    static_assert(sizeof(SecondLocalShadowView) == 0x648);
     struct DepthSources {
         struct View {
             u8 reserved0000[0x7400] = {};
@@ -497,7 +505,10 @@ struct ColorCopyPass {
     u32 localShadowViewCount = 0;                      // +0x0988
     u8 reserved098c[4] = {};
     LocalShadowView* pLocalShadowViews = nullptr;      // +0x0990
-    u8 reserved0998[0x68] = {};
+    u32 secondLocalShadowViewCount = 0;                // +0x0998
+    u8 reserved099c[4] = {};
+    SecondLocalShadowView* pSecondLocalShadowViews = nullptr;   // +0x09a0
+    u8 reserved09a8[0x58] = {};
     void* pSkyModel = nullptr;                         // +0x0a00: null: none
     u8 reserved0a08[8] = {};
     void* pCubeSkyModel = nullptr;                     // +0x0a10: drawn alone into some of the cubes
@@ -637,9 +648,13 @@ struct ColorCopyPass {
     static constexpr u32 ListOption_ScreenSpaceShadow = 1u << 8;
     static constexpr u32 ListOption_Vfx = 1u << 14;
 
-    /// The passes of a phase (pass_scene_pipeline)
+    /// The passes of a phase, by the event's kind; true (pass_scene_pipeline_entry)
+    GUEST_REPLACE(pass_scene_pipeline_entry) bool DrawScenePhase(const ColorCopyEvent& event);
+    /// The passes of a phase of a view's event (pass_scene_pipeline)
     void DrawPhase(const ColorCopyEvent& event);
-    /// The compute work before the scene, and the passes it needs (pass_vegetation_compute)
+    /// The passes of a phase of the second kind's event: its local shadows, the fog's half depth and reduce prepass at
+    /// the lights' phase, the surfaces' default texture at the shadows' (pass_scene_second_phase)
+    GUEST_REPLACE(pass_scene_second_phase) void DrawSecondPhase(const ColorCopyEvent& event);    /// The compute work before the scene, and the passes it needs (pass_vegetation_compute)
     void Prepare(const ColorCopyEvent& event);
     /// What the scene adds to a face of an environment cube; true (scene_listener_draw)
     GUEST_REPLACE(scene_listener_draw) bool DrawCubeFace(const CubeFaceDrawEvent& event);
@@ -728,6 +743,8 @@ static_assert(NN_OFFSETOF(ColorCopyPass, pFogSource) == 0xce0);
 static_assert(NN_OFFSETOF(ColorCopyPass, switches) == 0xe20);
 static_assert(NN_OFFSETOF(ColorCopyPass, captureFlags) == 0xe30);
 static_assert(NN_OFFSETOF(ColorCopyPass, pLocalShadowViews) == 0x990);
+static_assert(NN_OFFSETOF(ColorCopyPass, secondLocalShadowViewCount) == 0x998);
+static_assert(NN_OFFSETOF(ColorCopyPass, pSecondLocalShadowViews) == 0x9a0);
 static_assert(NN_OFFSETOF(ColorCopyPass, pSkyModel) == 0xa00);
 static_assert(NN_OFFSETOF(ColorCopyPass, pDepthSources) == 0xb28);
 static_assert(NN_OFFSETOF(ColorCopyPass, pLocalShadows) == 0xba8);
