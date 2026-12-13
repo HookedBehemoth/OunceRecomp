@@ -330,8 +330,8 @@ struct CubeTarget {
     void BlurLevels(DrawHolder& holder, f32 amount, u32 index, u32 firstLevel, u32 levelEnd, u32 times);
     /// The first cube of the source becomes this one's, blurred so many times (f_8353fda0)
     void CopyBlurred(DrawHolder& holder, TextureSamplerData& source, u32 times);
-    /// Gives the textures back
-    void EndDrawing(DrawHolder& holder);
+    /// Gives the textures back, once the cube is written (cube_target_end_drawing)
+    GUEST_REPLACE(cube_target_end_drawing) void EndDrawing(DrawHolder& holder);
     /// The cube over its memory (and its second memory, where there is one), written back from the CPU's cache, and
     /// shown by the sampler
     GUEST_REPLACE(cube_target_show_cube) void ShowCube();

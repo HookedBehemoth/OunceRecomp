@@ -2539,6 +2539,7 @@
 8353e450 agl_format_index_from_nvn        # the index of an NVN format in the agl format table (pNvnFormats 0x83f4848c, 0x5f entries), 0 when it is not there
 8353e480 gfx_texture_format_byte13        # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x13
 8353e5d0 uniform_block_bind               # libs/src/agl/agl_UniformBlockAlloc.cpp (agl::UniformBlock::BindStageOfGame): agl::UniformBlock's vtable +0x50 (g_84cb56e8): marks the NVN command buffer (+0x10), nvnCommandBufferBindUniformBuffer; inlined by the instance drawers # ? the class name
+8353f220 cube_target_end_drawing          # libs/include/agl/agl_CubeMap.h agl::CubeTarget::EndDrawing (GUEST_REPLACE): (target, holder) when +0x7a8 bit 3: the cube's barrier, both face buffers freed, the zcull memory cleared, bits 3..6 cleared
 83540a00 shader_constant_word_set         # libs/include/agl/agl_TextureDraw.h agl::record::SetConstantWord (GUEST_REPLACE): the same with the word in w3 (4 bytes)
 8354c2e0 bloom_debug_draw  # named by its place in libs (gsys_Bloom.cpp)
 8354c700 output_object_draw  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
