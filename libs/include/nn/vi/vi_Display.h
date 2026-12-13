@@ -1,0 +1,21 @@
+#pragma once
+// The SDK's display queries (nn::vi): those whose result the game takes are libs' (vi_Display.cpp, as the runtime
+// answers the game's imports: runtime/nn_vi.c, nn_answers.c), the others the game's imports
+
+#include "engine/engine_Boundary.h"
+#include "nn/types.h"
+
+namespace nn::vi {
+
+struct Display;
+
+/// The display's refresh rate and the flag the query gives beside it; 0 on success
+u32 QueryDisplayCurrentRefreshRate(s32* pRate, u8* pFlag, const Display* pDisplay);
+/// Whether the display has a variable refresh; 0 on success
+u32 QueryDisplayVrrSupported(u8* pSupported, const Display* pDisplay);
+/// Whether HDR is on, its output format and its largest brightness in nits (the result, 0 on success, not taken)
+GUEST_CALL(sys_vi_query_hdr_status) void QueryDisplayHdrStatus(u8* pIsOn, u32* pFormat, u16* pMaxNits, const Display* pDisplay);
+/// HDR's paper white in nits (the result not taken)
+GUEST_CALL(sys_vi_query_hdr_paper_white) void QueryDisplayHdrPaperWhite(u16* pNits, const Display* pDisplay);
+
+}  // namespace nn::vi

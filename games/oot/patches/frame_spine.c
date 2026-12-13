@@ -135,6 +135,10 @@ uint64_t hr_host_picture_size(void) { return oot_picture_size(); }
 uint32_t oot_display_refresh(uint64_t config);
 uint32_t hr_host_display_refresh_wanted(void *settings) { return oot_display_refresh(ARG(settings)); }
 uint64_t hr_host_window_frame_size(void) { return oot_window_frame_size(); }
+float hos_oot_frame_step(float base, float quotient);   /* (oot_probes.c: the patch at frame_global_step's divide) */
+float hr_host_global_step(float base, float quotient) { return hos_oot_frame_step(base, quotient); }
+uint64_t hos_oot_frame_end_tick(uint64_t module);       /* (frame_sleep.c: the patch at frame_body's frame-end tick) */
+uint64_t hr_host_frame_end_tick(void *module) { return hos_oot_frame_end_tick(ARG(module)); }
 float hr_host_sun_shadow_scale(void) { return oot_sun_shadow_scale(); }
 /* (while libs' version is compared, the game's has updated the object already) */
 /* (while libs' version is compared, the game's has told the listener already) */
@@ -391,6 +395,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x81261320, 165, "vfx_emitter_draw"}, {0x81291e00, 177, "vfx_particle_renderer_inst_draw"}, {0x805e5a30, 102, "vfx_renderer_draw_setup"}, {0x812902e0, 146, "vfx_particle_renderer_draw"}, {0x81269c40, 71, "vfx_compute_program_bind"}, {0x80105170, 827, "f_80105170"},
     {0x81270c20, 73, "vfx_set_write"}, {0x81260600, 620, "vfx_particle_stream_write"}, {0x81299720, 172, "f_81299720"}, {0x812a3dc0, 90, "f_812a3dc0"}, {0x812a87c0, 90, "f_812a87c0"},
     {0x802740c0, 715, "pass_vrs_bilateral"}, {0x802757d0, 219, "pass_vrs_bilateral's draw"}, {0x80274bf0, 148, "the closest surfaces' end"}, {0x80274e40, 151, "the texture part's end"}, {0x802750a0, 268, "the texture part's mask's end"},
+    {0x83b6ea90, 40, "frame_global_step"}, {0x8348c680, 145, "frame_body"},
     {0x80271420, 99, "ndsr_stage_pass"}, {0x83518ac0, 13, "ndsr_stage_pass_scaled"}, {0x802715b0, 300, "pass_smaa_output"},
 };
 static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
@@ -403,6 +408,7 @@ static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x8005fb74, "libs' DynamicTexturePlaces"}, {0x80061814, "libs' DynamicTexturePlaces"}, {0x8005f724, "dta_pool_record_create (pools.c's role there)"},
     {0x80264128, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"}, {0x802640a0, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"},
     {0x80669460, "libs' SunShadowQuality"}, {0x80ea2508, "libs' SunShadowQuality"}, {0x80825bcc, "libs' ResolutionControl"}, {0x80826420, "libs' ResolutionControl"}, {0x8027176c, "upscale"}, {0x80271448, "libs' SmaaRenderer::DrawTo"}, {0x83518ad8, "libs' SmaaRenderer::DrawTo"}, {0x80101ec0, "libs' BindInheritedStorages"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},
+    {0x83b6eaf8, "libs' DisplayFrame::RunFrame"}, {0x8348c76c, "libs' DisplayFrame::RunFrameBody"},
 };
 extern const char __start_hos_patch[], __stop_hos_patch[];   /* (patch.h: the declarations' text, one string each) */
 static void log_lost_patches(void) {

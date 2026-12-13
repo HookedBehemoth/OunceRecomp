@@ -80,8 +80,9 @@ HLE(_ZN2nn2vi25QueryDisplayHdrPaperWhiteEPtPKNS0_7DisplayE) {
    freely (a Frame rate cap above 60), so a game that has a variable-rate path takes it; the fixed 60 Hz display
    otherwise, as before */
 static int fps_max(void);
+int hos_vi_vrr_supported(void) { return fps_max() > 60; }   /* (libs' nn::vi::QueryDisplayVrrSupported too) */
 HLE(_ZN2nn2vi24QueryDisplayVrrSupportedEPbPKNS0_7DisplayE) {
-    *(uint8_t *)GP(ARG(0)) = fps_max() > 60;
+    *(uint8_t *)GP(ARG(0)) = (uint8_t)hos_vi_vrr_supported();
     RET(0);
 }
 HLE(_ZN2nn2vi23SetDisplayVrrCapabilityEPNS0_7DisplayEb) { RET(0); }

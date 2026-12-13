@@ -2913,6 +2913,8 @@
 83bf4030 vfx_elink_preactor_update        # libs game::PreActorSlotObserver::Update (GUEST_CALL): (effect link manager +0x160) under +0x30, after the frame's placements
 83bf9db0 config_address_table_load        # region language, System/AddressTable
 83c61df0 libcxx_verbose_abort             # docs/lifter2-abi-census.md: called with the message by both aborts above (role)
+83c62ad0 sys_vi_query_hdr_status          # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::QueryDisplayHdrStatus's import stub, which frame_body calls; the runtime answers it (runtime/nn_vi.c)
+83c62ae0 sys_vi_query_hdr_paper_white     # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::QueryDisplayHdrPaperWhite's import stub (runtime/nn_vi.c)
 83f47554 gfx_format_swizzles # 4 x u32 by agl format
 83f4848c gfx_nvn_formats # u32 by agl format, 95: NVN's number
 84eb0cf0 tera_size_hook # object that changes those sizes

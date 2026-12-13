@@ -30,11 +30,11 @@ The main loop calls the frame's procFrame (its virtual +0xe0) forever. A frame i
 
 | Step | Function | Size | Owner |
 |---|---|---|---|
-| the loop | `frame_main_loop`: `for (;;)` vt +0xe0 | 10 | game |
-| procFrame | `frame_global_step` (vt +0xe0): the display's refresh rate and VRR (nn::vi), the rate update (vt +0x128), the global step (60 / the presentation interval: `g_84d61fc8`; the freeze's and the frame seconds' patch at its divide, `oot_probes.c` `hos_oot_frame_step`), the system's messages, then a tail call of the body | 40 | game |
+| the loop | `frame_main_loop`: `for (;;)` vt +0xe0 | 10 | libs `sead::GameFramework::RunLoop` |
+| procFrame | `frame_global_step` (vt +0xe0): the display's refresh rate and VRR (nn::vi), the rate update (vt +0x128), the global step (60 / the game's rate, +0x2c8: `g_84d61fc8`; the freeze's and the frame seconds' step from the host, `engine::GlobalStep`: `oot_probes.c` `hos_oot_frame_step`), the system's messages, then the body | 40 | libs `agl::DisplayFrame::RunFrame` |
 | the rate update | `f_804fbd60` (vt +0x128): `frame_rate_controller` under VRR, else `f_83b6ef60` (the fixed-rate controller); `frame_variable_refresh` | 15, 210, 128, 89 | game |
 | the system's messages | `frame_app_messages`: nn::oe's notifications (focus, operation and performance mode, graphics scale) | 111 | game |
-| the body | `frame_body` (procFrame_ of sead's GameFrameworkNx): the HDR state (nn::vi), then the steps below, the frame's ticks, the suspend request (+0x24e, +0x24f). Its frame-end tick is a patch (`frame_sleep.c` `hos_oot_frame_end_tick`) | 145 | game |
+| the body | `frame_body` (procFrame_ of sead's GameFrameworkNx): the HDR state (nn::vi), then the steps below, the frame's ticks, the suspend request (+0x24e, +0x24f). Its frame-end tick is the host's (`engine::FrameEndTick`: `frame_sleep.c` `hos_oot_frame_end_tick`) | 145 | libs `agl::DisplayFrame::RunFrameBody` |
 | the task manager | `frame_task_mgr_pre`: the TaskMgr's pre method tree, its destroy and create requests | 68 | game |
 | **calc** | `frame_proc_calc` (vt +0xf0, thunk `f_83b6eb40`): the task manager's next tasks (`sead_task_mgr_prepare_next`, `sead_task_mgr_create_next`), the root task's calc method tree | 58 | game |
 | reset | `frame_proc_reset` (vt +0x70): the reset requests | 34 | game |

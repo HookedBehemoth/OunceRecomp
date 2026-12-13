@@ -14,6 +14,8 @@ u64 PictureSize();   // the settings' picture: the width, and the height above i
 u32 DisplayRefreshWanted(void* pSettings);   // the mode counts as changed (and what the HUD needs is done)
 u64 WindowFrameSize();   // the same of the frame that follows the window, 0: it does not
 f32 SunShadowScale();   // the player's setting
+f32 GlobalStep(f32 base, f32 quotient);   // the frame's global step: base / the rate (the quotient), base x the frame's seconds, or 0 frozen
+s64 FrameEndTick(void* pGraphicsModule);   // the frame body's tick before its end wait (the host's clock read)
 // (the SDK's waits for a value, which the game's threads wait with too: its functions, through the boundary)
 GUEST_CALL(std_libcpp_atomic_monitor) u64 AtomicMonitor(const void* pValue);   // a wait's state, read before the value
 GUEST_CALL(std_libcpp_atomic_wait) void AtomicWait(const void* pValue, u64 monitor);

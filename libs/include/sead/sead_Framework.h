@@ -13,6 +13,21 @@ struct GUEST_CLASS(vt_sead_framework, vt_window_framework, vt_display_frame) Fra
     GUEST_VIRTUAL(0x0) void* Cast(const void* pType) const;
 };
 
+/// sead::GameFramework, the two frameworks with a frame: the window's and the frame's (agl::DisplayFrame)
+struct GUEST_CLASS(vt_window_framework, vt_display_frame) GameFramework : Framework {
+    /// One frame (procFrame, +0xe0: the frame's agl::DisplayFrame::RunFrame, the window's its own)
+    GUEST_VIRTUAL(0xe0) void ProcFrame();
+
+    /// The main loop (mainLoop, +0xd8 of both): procFrame for ever
+    [[noreturn]] GUEST_REPLACE(frame_main_loop) void RunLoop();
+};
+
+/// sead::TaskMgr, the tasks' manager (the frame's +0x38)
+struct TaskMgr {
+    /// Before a frame's calc: its pre method tree under its lock, then its destroy and create requests
+    GUEST_CALL(frame_task_mgr_pre) void BeforeFrame();
+};
+
 /// sead::FrameBuffer, the frame buffers' root: agl's render buffers and the window's frame buffer (agl::RenderBuffer)
 struct GUEST_CLASS(vt_sead_frame_buffer, vt_render_buffer, vt_render_buffer_b, vt_window_frame_buffer) FrameBuffer {
     /// The object as the class of the type object, else null (+0x0)
