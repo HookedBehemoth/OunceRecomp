@@ -8,6 +8,7 @@
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
 #include "nn/vfx/vfx_ModuleResource.h"
+#include "ounce/ounce_Diagnostics.h"
 
 namespace nn::vfx {
 namespace {
@@ -199,6 +200,7 @@ bool RandomnessModule::OnCreate(ModuleResource&, ModuleCreateInfo& info) {
     switch (*m_pRandomType) {
     case RandomType_System:
         m_Seed = info.pContext->random.GetU32Below(~0u);
+        ounce::StableVfxModuleSeed(info.pEmitterSet, &m_Seed);   // DEVIATION(rand-vfx-seeds)
         break;
     case RandomType_Set:
         m_Seed = info.pEmitterSet->GetRandomSeed();

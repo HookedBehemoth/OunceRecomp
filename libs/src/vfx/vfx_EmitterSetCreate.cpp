@@ -9,6 +9,7 @@
 #include "nn/util/util_BitUtil.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "nn/vfx/vfx_Renderer.h"
+#include "ounce/ounce_Diagnostics.h"
 
 namespace nn::vfx {
 namespace {
@@ -288,6 +289,7 @@ bool EmitterSet::Create(const EmitterSetOwner& owner, s32 number, const EmitterS
     m_Number = number;
     m_Duration = info.pSystem->GetDuration();
     m_RandomSeed = info.pContext->random.Random::GetU32Below(~0u);
+    ounce::StableVfxSetSeed(this, owner.pName, &m_RandomSeed);   // DEVIATION(rand-vfx-seeds)
     m_Value4c0 = info.unk28;
     m_GroupIndex = info.groupIndex;
     m_OccluderCull = owner.isOccluderCulled & 1;

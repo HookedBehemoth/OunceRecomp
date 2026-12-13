@@ -1,8 +1,12 @@
 #include "ounce/ounce_Diagnostics.h"
 
 #include <atomic>
+#include <cstdint>
+#include <cstdlib>
+#include <mutex>
 
 #include "hos.h"
+#include "settings.h"
 
 namespace ounce {
 
@@ -37,5 +41,66 @@ void CountVfx(s32 count, s64 amount, const char* pEffect) {
 
 // Once an id (OUNCE_DEVIATION): a run's log says which of the known deviations from the game it went through
 void DeviationRan(const char* pId) { hos_log("deviation: %s (games/oot/deviations.tsv)", pId); }
+
+
+namespace {
+
+u32 Mix(u32 h, u32 v) {
+    h ^= v * 0xcc9e2d51u;
+    h = (h << 13 | h >> 19) * 5u + 0xe6546b64u;
+    h ^= h >> 16;
+    h *= 0x85ebca6bu;
+    h ^= h >> 13;
+    return h;
+}
+
+struct VfxSeeds {
+    std::mutex mutex;
+    struct Name { u32 hash = 0, made = 0; } names[1024];
+    struct Set { const void* pSet = nullptr; u32 seed = 0, emitters = 0; } sets[4096];
+    u32 base = 0;
+};
+VfxSeeds& Seeds() {
+    static VfxSeeds s;
+    return s;
+}
+bool StableSeeds() {
+    static const bool on = setting_int(SET_DBG_RAND) == 1;
+    return on;
+}
+
+}  // namespace
+
+void StableVfxSetSeed(const void* pSet, const char* pName, u32* pSeed) {
+    if (!StableSeeds()) return;
+    VfxSeeds& s = Seeds();
+    u32 hash = 2166136261u;
+    for (const char* p = pName != nullptr ? pName : ""; *p != 0; p++) hash = (hash ^ static_cast<u8>(*p)) * 16777619u;
+    std::lock_guard<std::mutex> lock(s.mutex);
+    if (s.base == 0) {
+        const char* pBase = setting_str(SET_DBG_SEED);
+        s.base = Mix(0x9e3779b9u, pBase != nullptr && *pBase != 0 ? static_cast<u32>(strtoull(pBase, nullptr, 0)) : 0u);
+    }
+    u32 i = hash & 1023u;
+    while (s.names[i].made != 0 && s.names[i].hash != hash) i = (i + 1) & 1023u;
+    s.names[i].hash = hash;
+    const u32 rank = s.names[i].made++;
+    *pSeed = Mix(Mix(s.base, hash), rank);
+    u32 k = static_cast<u32>(reinterpret_cast<uintptr_t>(pSet) >> 4) & 4095u;
+    while (s.sets[k].pSet != nullptr && s.sets[k].pSet != pSet) k = (k + 1) & 4095u;
+    s.sets[k] = {pSet, *pSeed, 0};
+}
+
+void StableVfxModuleSeed(const void* pSet, u32* pSeed) {
+    if (!StableSeeds()) return;
+    VfxSeeds& s = Seeds();
+    std::lock_guard<std::mutex> lock(s.mutex);
+    u32 k = static_cast<u32>(reinterpret_cast<uintptr_t>(pSet) >> 4) & 4095u;
+    for (u32 n = 0; n < 4096u && s.sets[k].pSet != nullptr; n++, k = (k + 1) & 4095u)
+        if (s.sets[k].pSet == pSet) {
+            *pSeed = Mix(s.sets[k].seed, ++s.sets[k].emitters);
+            return;
+        }
+}
 
 }  // namespace ounce
