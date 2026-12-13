@@ -172,8 +172,11 @@ void CompressLevel(DrawHolder& holder, SystemShaderProgram programIndex, const T
     Barrier(from, holder, {BarrierStages::OrderMask | BarrierStages::ZCull});
 }
 
+/// Of each level the range's layers, or those both textures have
+enum class Layers { OfRange, Common };
+
 void Compress(DrawHolder& holder, SystemShaderProgram programIndex, const TextureData& from, const TextureData& to,
-              const TextureCopyRange& range) {
+              const TextureCopyRange& range, Layers layers) {
     Barrier(from, holder, {BarrierStages::OrderMask | BarrierStages::ZCull});
     DrawState state;
     Initialize(state);
@@ -194,8 +197,8 @@ void Compress(DrawHolder& holder, SystemShaderProgram programIndex, const Textur
     for (s32 level = 0; level < range.levelCount; level++) {
         const s32 toLevel = nn::util::Clamp<s32>(level + range.toLevel, 0, nn::util::Max<s32>(to.shape.levels - 1, 0));
         const s32 fromLevel = nn::util::Clamp<s32>(level + range.fromLevel, 0, nn::util::Max<s32>(from.shape.levels - 1, 0));
-        const s32 layerCount = range.layerCount == TextureCopyRange::kAllLayers
-                                   ? nn::util::Max(GetLevelLayerCount(from.shape, level), GetLevelLayerCount(to.shape, level))
+        const s32 layerCount = layers == Layers::Common
+                                   ? nn::util::Min(GetLevelLayerCount(from.shape, level), GetLevelLayerCount(to.shape, level))
                                    : range.layerCount;
         for (s32 layer = 0; layer < layerCount; layer++) {
             const s32 toLayer = nn::util::Clamp<s32>(layer + range.toLayer, 0, nn::util::Max<s32>(GetLayerCount(to.shape) - 1, 0));
@@ -209,14 +212,37 @@ void Compress(DrawHolder& holder, SystemShaderProgram programIndex, const Textur
 }  // namespace
 
 void CompressTexture(DrawHolder& holder, const TextureData& from, const TextureData& to, const TextureCopyRange& range) {
-    Compress(holder, SystemShaderProgram::TextureCompress, from, to, range);
+    Compress(holder, SystemShaderProgram::TextureCompress, from, to, range, Layers::OfRange);
+}
+
+void CompressTextureRange(const TextureData& from, DrawHolder& holder, const TextureData& to, s32 layerCount, s32 levelCount, s32 toLayer,
+                          s32 toLevel, s32 fromLayer, s32 fromLevel) {
+    TextureCopyRange range;
+    range.layerCount = layerCount;
+    range.levelCount = levelCount;
+    range.toLayer = toLayer;
+    range.toLevel = toLevel;
+    range.fromLayer = fromLayer;
+    range.fromLevel = fromLevel;
+    CompressTexture(holder, from, to, range);
+}
+
+namespace {
+
+void CompressCommonLevelsBy(DrawHolder& holder, SystemShaderProgram programIndex, const TextureData& from, const TextureData& to) {
+    TextureCopyRange range;
+    range.levelCount = nn::util::Min<s32>(from.shape.levels, to.shape.levels);
+    Compress(holder, programIndex, from, to, range, Layers::Common);
+}
+
+}  // namespace
+
+void CompressCommonLevels(const TextureData& from, DrawHolder& holder, const TextureData& to) {
+    CompressCommonLevelsBy(holder, SystemShaderProgram::TextureCompress, from, to);
 }
 
 void CompressTextureLevels(DrawHolder& holder, const TextureData& from, const TextureData& to) {
-    TextureCopyRange range;
-    range.layerCount = TextureCopyRange::kAllLayers;
-    range.levelCount = nn::util::Min<s32>(from.shape.levels, to.shape.levels);
-    Compress(holder, SystemShaderProgram::TextureCompressHq, from, to, range);
+    CompressCommonLevelsBy(holder, SystemShaderProgram::TextureCompressHq, from, to);
 }
 
 }  // namespace agl::record

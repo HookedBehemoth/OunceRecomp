@@ -23,8 +23,5 @@ GUEST_CALL(tera_polish_edges) u32 PolishEdges(Node* node, agl::DrawHolder& holde
                                               u32 unk);
 // The engine's: the node's texels read back to the CPU
 GUEST_CALL(terrain_polish_readback_caller) void ReadBackPolished(Node* node, const Descriptor* desc);
-// The engine's: each level of a texture drawn into another
-GUEST_CALL(texture_levels_copy_draw) void CopyTextureLevels(const agl::TextureData& source, agl::DrawHolder& holder,
-                                                           const agl::TextureData& target);
 
 }  // namespace tera

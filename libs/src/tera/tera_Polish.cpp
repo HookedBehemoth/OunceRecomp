@@ -1,4 +1,5 @@
 #include "tera/tera_Polish.h"
+#include "agl/agl_CompressedCopy.h"
 
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_RecordTexture.h"
@@ -155,7 +156,7 @@ s32 PolishTexture(void* /*pOwner*/, agl::DrawHolder& holder, const StreamNotice&
     const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
     nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kOrder | nn::gfx::BarrierBit_InvalidateL2Cache : kOrder);
 
-    CopyTextureLevels(*pTemp, holder, resource.data->GetGpuTexture());
+    agl::record::CompressCommonLevels(*pTemp, holder, resource.data->GetGpuTexture());
     agl::record::FreeTexture(pTemp);
     return FinishPolish(resource);
 }

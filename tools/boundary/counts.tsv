@@ -32,7 +32,7 @@ guest_call	gsys	140
 guest_call	hrhost	13
 guest_call	image	7
 guest_call	sead	9
-guest_call	tera	13
+guest_call	tera	12
 guest_call	vi	2
 guest_fn	patches	14
 has_virtuals	agl	2
@@ -56,7 +56,7 @@ is_engine_object	gsys	4
 patch_at	patches	176
 patch_at_site	patches	68
 patch_func	patches	26
-replace	agl	288
+replace	agl	287
 replace	engine	105
 replace	game	12
 replace	gfx	47
