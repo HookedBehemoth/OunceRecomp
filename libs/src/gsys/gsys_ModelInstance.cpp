@@ -25,6 +25,44 @@ void WriteRingMember(ModelInstance& instance, const ShapeMemberTable& tab, s32 m
     instance.MarkOtherCopies(member, copy);
 }
 
+/// A member's offset in an element: a row member (14..21) at member 14's offset + rowBytes each
+u32 RingMemberOffset(u32 member, u32 rowBytes) {
+    const agl::UniformBlockMember* pMembers = GetSceneViewLayout().shapeBlock.GetLayout()->pMembers;
+    const u32 row = member - ShapeMemberTable::Member_Rows;
+    if (row < static_cast<u32>(ShapeMemberTable::RowCount)) return pMembers[ShapeMemberTable::Member_Rows].offset + row * rowBytes;
+    return pMembers[member].offset;
+}
+
+/// A member's dirty bit in copy 0, as the engine's tables give it: members 0..9 and the rows 14..21 have one (bits 0..17
+/// of the copy's 18), any other takes the 32 low bits
+u32 RingMemberBits(u32 member) {
+    if (member < static_cast<u32>(ShapeMemberTable::SingleMemberBits)) return 1u << member;
+    const u32 row = member - ShapeMemberTable::Member_Rows;
+    if (row < static_cast<u32>(ShapeMemberTable::RowCount)) return 1u << (ShapeMemberTable::SingleMemberBits + row);
+    return 0xffffffffu;
+}
+
+/// The member current in copy `copy` and out of date in the others, copy 0's bits first (a word of the 32 low bits
+/// overlaps the next copies')
+void MarkRingMember(u64& outdated, u32 member, u32 copy) {
+    u64 mask = outdated;
+    for (u32 other = 0; other < static_cast<u32>(ShapeMemberTable::CopyMax); ++other) {
+        const u64 bits = static_cast<u64>(RingMemberBits(member)) << (ShapeMemberTable::MemberBitsPerCopy * other);
+        mask = other == copy ? (mask & ~bits) : (mask | bits);
+    }
+    outdated = mask;
+}
+
+/// Where member `member` of the element's copy `copy` is written
+u8* RingMemberAddress(const InstanceRingRef& ref, u32 member, u32 rowBytes, s32 element) {
+    const agl::UniformBlock& block = *ref.pBlock;
+    const u32 offset = RingMemberOffset(member, rowBytes);
+    return block.GetCpuAddress() + static_cast<u64>(block.GetAlignedSize()) * static_cast<s64>(element) + offset;
+}
+
+constexpr u32 kRingMatrixBytes = 0x30;
+constexpr u32 kRingVectorBytes = 0xc;
+
 /// The current copy's members that are out of date, from the other copies
 void RefreshCurrentCopy(ModelInstance& instance, const ShapeMemberTable& tab) {
     const u64 copyMembers = ShapeMemberTable::CopyMemberBits << (ShapeMemberTable::MemberBitsPerCopy * instance.GetCopy());
@@ -113,13 +151,37 @@ void SetModelWorldMatrixFull(f32 radius, ModelInstance& inst, const f32* pCenter
     inst.ring = static_cast<u16>((inst.ring & ~nn::g3d::RingState::CopyMask) | copy);
     const f32 rowTranslation[3] = {inst.matrix.m[0][3], inst.matrix.m[1][3], inst.matrix.m[2][3]};
     const f32 worldTranslation[3] = {pWorld[3], pWorld[7], pWorld[11]};
-    const bool identity = inst.flags & ModelInstanceFlag::kIdentity;
-    const bool split = inst.flags & ModelInstanceFlag::kSplitOffset;
-    WriteRingMember(inst, tab, ShapeMemberTable::Member_World, identity ? Identity : pWorld, 12, copy);
-    WriteRingMember(inst, tab, ShapeMemberTable::Member_Offset, !identity && split ? rowTranslation : Zero, 3, copy);
-    WriteRingMember(inst, tab, ShapeMemberTable::Member_Translation, identity ? Zero : worldTranslation, 3, copy);
+    if (inst.flags & ModelInstanceFlag::kIdentity) {
+        // (the identity and zeros through the ring writers, the copy read again from the ring for the vectors)
+        const InstanceRingRef ref = {inst.pUniformBlock, static_cast<s32>(inst.GetElement(0)), &inst.outdated};
+        WriteRingMatrix(ref, ShapeMemberTable::Member_World, Identity, copy);
+        WriteRingVector(ref, ShapeMemberTable::Member_Offset, Zero, inst.GetCopy());
+        WriteRingVector(ref, ShapeMemberTable::Member_Translation, Zero, inst.GetCopy());
+    } else {
+        const bool split = inst.flags & ModelInstanceFlag::kSplitOffset;
+        WriteRingMember(inst, tab, ShapeMemberTable::Member_World, pWorld, 12, copy);
+        WriteRingMember(inst, tab, ShapeMemberTable::Member_Offset, split ? rowTranslation : Zero, 3, copy);
+        WriteRingMember(inst, tab, ShapeMemberTable::Member_Translation, worldTranslation, 3, copy);
+    }
 
     RefreshCurrentCopy(inst, tab);
+}
+
+void WriteRingMatrix(const InstanceRingRef& ref, u32 member, const f32* pSrc, u32 copy) {
+    const s32 element = static_cast<s32>(static_cast<u32>(ref.element) + copy);
+    std::memmove(RingMemberAddress(ref, member, kRingMatrixBytes, element), pSrc, kRingMatrixBytes);
+    ref.pBlock->FlushElement(element);
+    MarkRingMember(*ref.pOutdated, member, copy);
+}
+
+void WriteRingVector(const InstanceRingRef& ref, u32 member, const f32* pSrc, u32 copy) {
+    const agl::UniformBlock& block = *ref.pBlock;
+    const s32 element = static_cast<s32>(static_cast<u32>(ref.element) + copy);
+    std::memcpy(RingMemberAddress(ref, member, kRingVectorBytes, element), pSrc, kRingVectorBytes);
+    const agl::GPUMemAddress place(block.GetElementOffset(block.GetCurrentCopy(), element), block.GetPoolSerial(),
+                                   block.GetMemoryPool(), block.GetMemBlock());
+    place.FlushCpuCache(block.GetSize());
+    MarkRingMember(*ref.pOutdated, member, copy);
 }
 
 void AdvanceInstanceCopy(ModelInstance& inst, const ShapeMemberTable& tab) {

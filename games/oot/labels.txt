@@ -1356,6 +1356,7 @@
 80a3c1e0 tera_view_select                 # libs/src/tera/tera_View.cpp (also hr/terrain.cpp): per tera view: max level view +0x37 from the eye height (0x80a3c46c), min shader class view +0x39 = clamp(data+7 - view+0x37, 0, 2) (0x80a3c488), the stages' vfunc +0x40 with {view+0xc, eye}
 80a3c690 tera_ground_height               # (f32* out, point xz, scene, max level, image level, material, deformables): the ground's height at a point (libs/src/tera/tera_GroundHeight.cpp)
 80a3d180 tera_find_loaded_node            # the node at a point with a loaded texture of a kind; adds a user to the resource; starts at scene +0x10 (the last search's node)
+80a3dfc0 instance_ring_matrix_write       # libs/src/gsys/gsys_ModelInstance.cpp WriteRingMatrix: (x0 {block, element, &outdated}, w1 member, x2 0x30 bytes, w3 copy): member (rows 14..21 at member 14 + 0x30 each) of element + copy, ubo_object_flush inlined (nvnMemoryPoolGetFlags, FlushMappedRange), then the dirty bits by the tables 0x83f4aeb0.. (copy 0, 1, 2 in order); model_world_matrix_set_full's identity
 80a475c0 phys_box_shape_default_radius    # libs/src/game/game_WaterRipple.cpp: default PhysicsShape vtable +0x38 radius getter (+0xcc scaled/clamped by PhysicsWorld +0xc0)
 80a47660 pass_opaque_xlu                  # work/assets/native/engine-layers.md, work/assets/native/engine-frame.md: gsys pipeline: opaque / XLU (raises hook +0x58)
 80a634d0 player_param_env_words_set       # docs/graphics/blocks-environment.md player words: G+0x2a8 = the PlayerGameParam sub-struct +0x3d0 word 0 (f_80621d80), G+0x2ed = arg+0xf6; also [g_84c9e2a8]+0x5c4
@@ -2632,6 +2633,7 @@
 835b1fb0 model_instance_construct         # libs/src/gsys/gsys_ModelInstance.cpp ConstructModelInstance (0x98 bytes)
 835b2190 cull_instance_lod_nibble_store   # hr/port/cull_visible.cpp: (I, lod, view) the view's LOD into the nibble of [I+0x6c] at (parity<<4)+4·view, sets I+0x86 bit 5 on a change
 835b21f0 cull_instance_lod_flush          # libs/src/gsys/gsys_ModelViews.cpp FlushInstanceLod: (I) when I+0x86 bit 5, I+0x6c into the shape block's member 8 of the current copy of [I+0x10], flushed; I+0x78's copy bits (0x4000000, 0x100, 0x100000000000) by the copy, bit 5 cleared; the per-view instance cull's last-view entries
+835b2450 instance_ring_vector_write       # libs/src/gsys/gsys_ModelInstance.cpp WriteRingVector: instance_ring_matrix_write's 12-byte twin (rows 12 apart), flushed by agl_span_flush; model_world_matrix_set_full's zeros (members 5, 7)
 835b3870 pass_gbuffer_begin  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: dta_alloc of the targets, draw_viewport_scissor; w0 bit 0: the view has a G-buffer # ? the name
 835b4280 gbuffer_depth_resolve            # libs/include/gsys/gsys_GameLayer3D.h: gsys::ResolveGBufferDepth, which libs calls (its GUEST_CALL); the game's own
 835b4890 gbuffer_bind  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: draw_viewport_scissor, then the targets of the set

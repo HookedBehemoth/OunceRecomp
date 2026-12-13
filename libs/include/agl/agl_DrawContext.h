@@ -268,6 +268,7 @@ public:
     u64 GetMemoryPoolOffset() const { return m_MemoryPoolOffset; }
     void SetMemoryPool(detail::MemoryPool* pPool) { m_pMemoryPool = pPool; }
     detail::MemoryPool* GetMemoryPool() const { return m_pMemoryPool; }
+    u32 GetPoolSerial() const { return m_PoolSerial; }
     /// A block with a memory pool is one the GPU writes (I: the barrier's test of +0x30; a barrier orders its next use)
     bool IsGpuWritten() const { return m_pMemoryPool != nullptr; }
 
