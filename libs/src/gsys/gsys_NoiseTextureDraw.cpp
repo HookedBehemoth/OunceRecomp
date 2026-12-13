@@ -3,12 +3,13 @@
 #include "agl/agl_DirtyWord.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_LocalTargets.h"
+#include "agl/agl_TextureLevels.h"
 #include "agl/agl_UniformRing.h"
 #include "gsys/gsys_NoiseTexture.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/util/util_MinMax.h"
 
-// The noises are drawn. The engine makes all of them three-dimensional and with one level; only those are drawn here
+// The noises are drawn. The engine makes all of them three-dimensional and with one level
 
 namespace gsys {
 
@@ -57,6 +58,10 @@ void NoiseTexture::DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram&
     namespace record = agl::record;
     constexpr u32 kTargetsUsed = 1;
     constexpr u32 kAllColors = 0xf;
+    constexpr u32 kCubeFaceCount = 6;
+    const u16 type = texture.shape.type;
+    const bool isCube = (type & ~1u) == agl::DynamicTextureShape::Type_Cube;   // (a cube array: its first cube)
+    if (!isCube && type != agl::DynamicTextureShape::Type_3d && type != agl::DynamicTextureShape::Type_2d) return;
     agl::DrawState state;
     record::Initialize(state);
     state.depthTest = 0;
@@ -71,9 +76,10 @@ void NoiseTexture::DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram&
     record::LocalBuffer buffer;
     buffer.buffer.SetRenderTargetColor(0, &target.Get());
     const auto& indices = record::GetShapeMeshes().screenQuad;
-    const u32 sliceCount = nn::util::Max<u32>(shown.shape.depth, 1);
-    for (u32 slice = 0; slice < sliceCount; slice++) {
-        target.Get().Show(shown, 0, slice);
+    const bool is3d = shown.shape.type == agl::DynamicTextureShape::Type_3d;
+    const u32 layerCount = isCube ? kCubeFaceCount : is3d ? nn::util::Max<u32>(shown.shape.depth, 1) : 1;
+    for (u32 layer = 0; layer < layerCount; layer++) {
+        target.Get().Show(shown, 0, layer);
         buffer.SetSize(record::GetSize(target.Get()));
         record::BeginTargets(buffer.buffer, holder, kTargetsUsed);
         record::SetViewport(buffer.viewport, holder, buffer.buffer);
@@ -81,7 +87,8 @@ void NoiseTexture::DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram&
         CommonValues values;
         values.scale = coordScale.ref();
         values.offset = coordOffset.ref();
-        values.z = (static_cast<f32>(slice) + 0.5f) / static_cast<f32>(sliceCount);
+        if (is3d) values.z = (static_cast<f32>(layer) + 0.5f) / static_cast<f32>(layerCount);
+        if (isCube) values.face = static_cast<s32>(layer);
         BindValues(holder, program, "ProceduralNoiseCommon", values);
 
         record::BindVertexStates(record::GetShapeVertexArrays().screenQuad, holder);
@@ -90,6 +97,7 @@ void NoiseTexture::DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram&
         record::PopTarget(holder);
     }
     record::Barrier(texture, holder, {nn::gfx::BarrierBit_OrderFragments});
+    record::DrawTextureLevels(texture, holder);
 }
 
 void CausticsNoiseTexture::Draw(agl::DrawHolder& holder) const {

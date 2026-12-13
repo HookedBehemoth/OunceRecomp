@@ -933,7 +933,7 @@
 80652a80 depth_grid_result_read           # docs/graphics/shadows.md "The focus measurement": maps the 0x5b40-byte result buffer (+0x2b20) and stores n + (f - n) * d: grid points [+0x2f28], centre +0x2f30, list +0x2f3c from +0x5b30
 80653910 noise_gradient_render           # hr/renderer.cpp: gradient generator vtable +0x70: agl technique entry 220 noise_gradient, variation type*w22 (4), c4 GradientNoiseParam (value_scale, feature_intensity), then noise_render_common
 80653a40 texture_is_cube                   # slice 57 (implementer), checked: (dim +0x82 & ~1) == 8
-80653a60 noise_render_common             # hr/renderer.cpp: per slice z: c3 ProceduralNoiseCommon (coord scale, (z+0.5)/depth, offset), colour target = layer z, agl fullscreen triangle
+80653a60 noise_render_common             # libs/include/gsys/gsys_NoiseTexture.h gsys::NoiseTexture::DrawSlices (GUEST_REPLACE): (noise, holder, program) per layer (3D: the slices, c3 ProceduralNoiseCommon z = (z+0.5)/depth; cube / cube array: 6 faces, face in its last word; 2D: one) the colour target = that layer, the screen quad; then draw_barrier and texture_mip_chain_draw; other types: nothing
 80654cc0 shader_program_resolve_dirty      # libs agl::record::ResolveProgram (replaced)
 80654d70 shader_program_resolve            # libs agl::ShaderProgram::Resolve (replaced)
 806553f0 program_sampler_locations_resolve # hr/sharcb.h Sharcb::sampler_location: a program's sampler location words by name from each stage's sampler list (R+0x54 count, R+0x58 12-byte entries), the word modes of program_uniform_locations_resolve

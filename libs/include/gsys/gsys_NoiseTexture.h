@@ -52,6 +52,10 @@ public:
 
     static constexpr u32 Dirty_Parameter = 1u << 0;
 
+    /// Draws the texture with the bound program, a draw for each of its layers: a volume's slices (constant z their middle),
+    /// a cube's faces (the face), a 2D texture's one; then its levels from the first
+    GUEST_REPLACE(noise_render_common) void DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram& program) const;
+
     ShadowViewSource texture;                             // +0x038
     ShadowTextureSampler sampler;                         // +0x0f8
     s32 swizzle = 0;                                      // +0x1f0: the channel the sampler reads (SetSwizzle)
@@ -63,8 +67,6 @@ public:
 protected:
     /// Makes the volume texture, its memory and its sampler.
     void CreateVolume(s32 format, const NoiseTextureSize& size, bool mips, sead::Heap* pHeap);
-    /// Draws the volume's slices with the bound program (noise_render_common)
-    void DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram& program) const;
 };
 static_assert(sizeof(NoiseTexture) == 0x270);
 
