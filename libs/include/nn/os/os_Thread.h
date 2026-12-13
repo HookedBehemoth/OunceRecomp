@@ -9,7 +9,8 @@ namespace nn::os {
 struct ThreadType;
 /// That thread's ideal core (-1: kept) and the cores it may run on (the import's stub: runtime/hos_thread.c)
 GUEST_CALL(sys_os_set_thread_core_mask) void SetThreadCoreMask(ThreadType* pThread, s32 idealCore, u64 affinityMask);
-
+/// That thread's id (the import's stub)
+GUEST_CALL(sys_os_get_thread_id) u64 GetThreadIdOfGame(const ThreadType* pThread);
 /// A thread-local storage slot of the SDK
 struct TlsSlot {
     u32 innerValue = 0;

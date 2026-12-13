@@ -7,6 +7,8 @@ namespace ounce {
 void CountStep(s32 step);
 void CountVfx(s32 count, s64 amount, const char* pEffect);
 void DeviationRan(const char* pId);
+// A message one of the game's threads waited for and took (the benchmarks' scene counts them: runtime/bench.c)
+void CountSceneMessage();
 
 // Test-only (debug.rand=actor, DEVIATION(rand-vfx-seeds)): an emitter set's seed and its emitters' system seeds from
 // the set's name, its rank among the sets of that name made so far and the count of the set's emitters seeded so far,

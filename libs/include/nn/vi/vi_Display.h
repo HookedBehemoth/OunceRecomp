@@ -31,4 +31,16 @@ GUEST_CALL(sys_vi_query_hdr_status) void QueryDisplayHdrStatus(u8* pIsOn, u32* p
 /// HDR's paper white in nits (the result not taken)
 GUEST_CALL(sys_vi_query_hdr_paper_white) void QueryDisplayHdrPaperWhite(u16* pNits, const Display* pDisplay);
 
+// The HDR metadata of the layer's next frame (the Presentation Thread's, at each present in HDR): the imports' stubs,
+// which the runtime answers (nn_answers.c: the host presents SDR); their results not taken
+GUEST_CALL(sys_vi_set_layer_hdr_standard_luminance) void SetLayerNextHdrStandardContentLuminanceRangeMetadata(
+    Layer* pLayer, u16 minNits, u16 maxNits);
+GUEST_CALL(sys_vi_set_layer_hdr_extended_luminance) void SetLayerNextHdrExtendedContentLuminanceRangeMetadata(
+    Layer* pLayer, u16 minNits, u16 maxNits);
+/// (gamut: an nn::vi::HdrContentGamut)
+GUEST_CALL(sys_vi_set_layer_hdr_gamut) void SetLayerNextHdrContentGamutMetadata(Layer* pLayer, u32 gamut);
+/// (toneMapping: an nn::vi::HdrToneMapping)
+GUEST_CALL(sys_vi_set_layer_hdr_tone_mapping) void SetLayerNextHdrToSdrToneMappingMetadata(Layer* pLayer,
+                                                                                           u32 toneMapping);
+
 }  // namespace nn::vi

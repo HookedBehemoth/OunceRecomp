@@ -174,7 +174,8 @@
 800ad2b0 job_calc_once_a                  # docs/direct/frame-loop.md: once a frame in the calc runner (one thread, ~0.3 ms): f_836c06d0 over 14 object lists of [0x84ca2bc8]
 800ad840 vfx_write_group_gpu_data          # libs nn::vfx::System::WriteGroupGpuData (replaced)
 800ad910 model_group_frame_update         # docs/graphics/injection.md "Who puts a group in the walk lists": per listed group from cull_population_worker: returns the G2 test; on a pass g+0x241 &= 0xbc, group_calc_job on bit 2, parent bone, |= 0x68, units h[mu+0x12] |= 0x40 on a new scene epoch (g+0x240 bit 5)
-800ae150 frame_present_thread_proc        # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): the Presentation Thread's member function (its delegate's, the framework's); sead_framework_graphics_init and gfx_device_construct store it
+800ae110 frame_present_call_invoke         # libs/include/sead/sead_Thread.h sead::ThreadCall::InvokeMember (GUEST_REPLACE): the Presentation Thread's call's invoke (vt_present_thread_call +0): sead::Delegate2's, the frame's member function (frame_present_thread_proc) with the thread and the message
+800ae150 frame_present_thread_proc         # libs/include/agl/agl_DisplayFrame.h agl::DisplayFrame::RunPresentThread (GUEST_REPLACE; engine::addresses' pPresentThreadMethod, IMAGE_FN): the Presentation Thread's member function: the frame's +0xf8 (frame_present_submit); sead_framework_graphics_init stores it
 800aff80 actor_calc_one_b                 # games/oot/patches/oot_probes.c (ring owner): pushes and pops the per-core ring of the singleton at **0x84c9e890 around its work, as actor_calc_one (role)
 800b3ce0 actor_calc_one                   # one actor's calc on a BaseProc executor (calls actor_player_calc for every actor)
 800b6c20 actor_slot_create_update         # docs/graphics/pre-actor.md "The create pass": judge, slot state, create
@@ -856,6 +857,7 @@
 805229c0 actor_model_param_fade_frames    # (param) &frames of the fade toward a lower target (actor_model_fade_update)
 80523890 draw_instance_k34               # hr/port/render/instance_draws.h instance_draw<34>: (SI, job, ctx, query block, slots, lod) the template's key 34 (list, kMaskSel80) outside the region
 80524c50 sead_file_device_mgr_get_path_without_drive # libs/src/sead/sead_FileDevice.cpp FileDeviceMgr::GetPathWithoutDrive (GUEST_REPLACE): (out path, path) cleared; the path after "://" (copyAt 0), the whole path without one
+80527e70 frame_submit_delegate_invoke      # libs/include/agl/agl_DisplayFrame.h agl::FrameSubmitter::InvokeFunction (GUEST_REPLACE): the frame's submit delegate's invoke (vt_frame_submit_delegate +0): its function (+8, submit_waiting_and_handle) with the queue and the handle, none without one
 80527e90 submit_waiting_and_handle         # replaced by libs' agl::GpuJobs::SubmitWaitingAndHandle (GUEST_REPLACE)
 80527f00 frame_submit_queues              # work/assets/native/command-lists.md, work/assets/native/engine-frame.md: Presentation thread: submits compute + heads
 805283d0 proj_shadow_items_update         # libs/docs/gsys-shadows.md: per item, the enabled byte +0x5d0, the rows +0x578..+0x5b0 = the item's bias rows x the projector's 4x4 (+0x2a8), the texture view into +0x1c0
@@ -1455,7 +1457,7 @@
 80a475c0 phys_box_shape_default_radius    # libs/src/game/game_WaterRipple.cpp: default PhysicsShape vtable +0x38 radius getter (+0xcc scaled/clamped by PhysicsWorld +0xc0)
 80a47660 pass_opaque_xlu                  # work/assets/native/engine-layers.md, work/assets/native/engine-frame.md: gsys pipeline: opaque / XLU (raises hook +0x58)
 80a634d0 player_param_env_words_set       # docs/graphics/blocks-environment.md player words: G+0x2a8 = the PlayerGameParam sub-struct +0x3d0 word 0 (f_80621d80), G+0x2ed = arg+0xf6; also [g_84c9e2a8]+0x5c4
-80a65370 thread_delegate_calc             # a delegate thread's calc_
+80a65370 thread_delegate_calc              # libs/include/sead/sead_Thread.h sead::Thread::CalcDelegate (GUEST_REPLACE): sead::DelegateThread::calc_ (vt_sead_delegate_thread +0x70): its call (+0xd8) invoked with the thread and the message (the game inlines f_83a695d0, the vibration thread's, when its slot holds it)
 80a6a7c0 res_bind_node_release             # libs/include/gsys/gsys_FoliageRes.h FoliageResBindNode::Release (GUEST_CALL): (node) its entry (+8) counted down: the last waits for the ticket, releases the resource (entry +0x28) and puts the entry's index back on the batch's free ring; entry +8 set: f_83bb4990; node +8 cleared
 80a78b80 texheap_compaction_job_num       # docs/direct/texture-streaming.md: getter of TextureCompactionJobNum
 80a86f70 ui_msg_ref_clear                 # agent/gameui game-ui.md, not re-read: a message reference {text, bytes, attribute} emptied
@@ -1722,7 +1724,7 @@
 80defa60 foliage_drawer_create            # libs/include/gsys/gsys_FoliageDraws.h FoliageDrawerKind: (kind, heap) a drawer of the kind, 0xb0 bytes (0xc0 the two turfs, 0xa0 the waits), its class's constructor
 80df0710 shape_item_create_c              # (unit, k, ..., owner, name) item vtable 0x84c29760, 0x98 bytes (+0x88 owner, +0x90 a name copy), drawer draw_shape; from f_80df0600 # ? args past k
 80df25c0 thread_sead_loop_a               # work/assets/native/engine-layers.md: thread loop (every sead thread)
-80df2680 thread_sead_loop_b               # work/assets/native/engine-layers.md: thread loop (every sead thread; the Presentation thread's)
+80df2680 thread_sead_loop_b                # libs/include/sead/sead_Thread.h sead::Thread::RunMessages (GUEST_REPLACE): sead::Thread::run_ (every sead thread's +0x68 but loop_a's; the Presentation Thread's): messages from +0x28 (block type +0x98) until the quit message (+0xa0), calc_ (+0x70) on each
 80df5410 ui_screen_button_of_layout       # agent/gameui game-ui.md, not re-read: the button object whose part layout is this one
 80df5690 thread_adopt_main                # the nn main thread becomes sead::MainThread, priority 16
 80df5760 thread_sead_main                 # work/assets/native/engine-layers.md: sead::MainThread
@@ -2604,8 +2606,8 @@
 834907f0 primary_memory_callback          # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): the primary command buffer's memory callback (code that returns); sead_framework_graphics_init and gfx_device_construct store it
 83490800 primary_signal                    # games/oot/patches/frame_submit.c: signals the primary list's event (hr_host_spine_primary_signal)
 8349fef0 zstd_dict_file_read              # work/assets/zstd.md: fills a buffer from the dict file
-834a2e50 thread_sead_entry                # work/assets/native/engine-layers.md: sead thread entry
-834a3060 sead_message_queue_receive       # docs/direct/frame-loop.md, runtime/bench.c: sead's message-queue receive (queue, w1 0: blocking, else a try); where every idle worker thread waits (lr 0x834a3084)
+834a2e50 thread_sead_entry                 # libs/include/sead/sead_Thread.h sead::Thread::Entry (GUEST_REPLACE): every sead thread's SDK thread function (thread_sead_construct gives it): the thread in the thread manager's TLS slot, a one-core thread's core + 1 in the core index's, its id (+0xa8), running (+0xac 1), run_ (+0x68), terminated (3)
+834a3060 sead_message_queue_receive        # libs/include/sead/sead_Thread.h sead::MessageQueue::Pop (GUEST_REPLACE): sead's message-queue receive (queue, w1 0: blocking, else a try: 0 when none); where every idle worker thread waits; a blocking one counted for runtime/bench.c (ounce::CountSceneMessage)
 834a5280 math_vec4_scale                  # four floats at x0 times s0, returned in s0..s3
 834a5500 draw_state_color_mask  # named by its place in libs (gsys_DofFinal.cpp)
 834a5670 draw_state_blend_only  # named by its place in libs (gsys_DofFinal.cpp)
@@ -2988,6 +2990,7 @@
 836ce9d0 dta_pool_config_read             # games/oot/patches/oot_probes.c: reads the render-target pool size, makes the pools
 836cf230 perf_item_draw                   # libs/src/gsys/gsys_DynamicResolution.cpp DrawGpuTimesItem: the "Perf" layer item's method (dta_pool_config_read binds it): step 0 the tiled cache, a barrier, the default slots (f_8074b560, f_8074b820) and the start timestamps, step 1 the end timestamp; inlined in dynres_gpu_timestamps
 836cf4b0 gfx_graphics_init                # games/oot/patches/oot_probes.c: the graphics init
+836cfdd0 sead_delegate_is_no_dummy         # libs/include/agl/agl_DisplayFrame.h agl::FrameSubmitter::IsNoDummyOwn (GUEST_REPLACE): true (vt_frame_submit_delegate +0x10, and 0x84c36b70's +0x10)
 836d35c0 vfx_shader_program_callback_nothing # libs/include/nn/vfx/vfx_System.h (CallShaderProgramCallback): the vfx system's shader program callback (+0x948) that gsys_vfx_mgr_init sets (f_8087ae40); returns at once
 836d35d0 vfx_manager_bind_default         # libs/include/gsys/gsys_VfxDraw.h (CallVfxBind): the vfx manager's first bind function (+0x1380, vfx_manager_init): BindNoVfxSystem
 836d39c0 vfx_compute_after                # libs/include/gsys/gsys_GameLayer3D.h: gsys::DispatchVfxAfter, which libs calls (its GUEST_CALL); the game's own
@@ -3205,7 +3208,12 @@
 83c62aa0 sys_vi_get_native_window         # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::GetNativeWindow's import stub, which sead_framework_graphics_init calls
 83c62ad0 sys_vi_query_hdr_status          # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::QueryDisplayHdrStatus's import stub, which frame_body calls; the runtime answers it (runtime/nn_vi.c)
 83c62ae0 sys_vi_query_hdr_paper_white     # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::QueryDisplayHdrPaperWhite's import stub (runtime/nn_vi.c)
+83c62af0 sys_vi_set_layer_hdr_standard_luminance # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetLayerNextHdrStandardContentLuminanceRangeMetadata's import stub, which frame_present_submit calls
+83c62b00 sys_vi_set_layer_hdr_extended_luminance # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetLayerNextHdrExtendedContentLuminanceRangeMetadata's import stub, which frame_present_submit calls
+83c62b10 sys_vi_set_layer_hdr_gamut        # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetLayerNextHdrContentGamutMetadata's import stub, which frame_present_submit calls
+83c62b20 sys_vi_set_layer_hdr_tone_mapping # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetLayerNextHdrToSdrToneMappingMetadata's import stub, which frame_present_submit calls
 83c62b80 sys_vi_set_display_120hz_capability # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetDisplay120HzRefreshRateCapability's import stub, which sead_framework_graphics_init calls
+83c62e10 sys_os_get_thread_id              # libs/include/nn/os/os_Thread.h (GUEST_CALL): nn::os::GetThreadId's import stub, which thread_sead_entry calls
 83c62e40 sys_os_set_thread_core_mask      # libs/include/nn/os/os_Thread.h (GUEST_CALL): nn::os::SetThreadCoreMask's import stub, which sead_framework_graphics_init calls
 83c62f30 sys_image_jpeg_decoder_ctor      # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::JpegDecoder's import stub, which texdata_init_jpg calls
 83c62f40 sys_image_jpeg_set_image_data    # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::SetImageData's import stub, which texdata_init_jpg calls

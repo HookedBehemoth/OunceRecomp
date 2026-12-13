@@ -43,12 +43,7 @@ constexpr f32 kFrameSlackSeconds = 1.0f / 3000.0f;
 static_assert(__builtin_bit_cast(u32, kSecondsPerInterval) == 0x3c888889);
 static_assert(__builtin_bit_cast(u32, kFrameSlackSeconds) == 0x39aec33e);
 
-/// The Presentation Thread (a sead::DelegateThread: its member call at +0xd8, its cores at +0xb0, its SDK thread at
-/// +0xb8)
-constexpr u64 kPresentThreadSize = 0xe0;
-constexpr u64 kThreadCoresOffset = 0xb0;
-constexpr u64 kThreadTypeOffset = 0xb8;
-constexpr u64 kThreadCallOffset = 0xd8;
+/// The Presentation Thread (a sead::DelegateThread)
 constexpr s32 kThreadBlockType = 0;
 constexpr s64 kThreadQuitMessage = 0x7fffffff;
 constexpr s32 kThreadStackSize = 0x10000;
@@ -179,24 +174,23 @@ void DisplayFrame::InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevt
     }
 
     // the Presentation Thread: its member call this frame's present function
-    void* pThread = detail::AllocHeapMemory(pHeap, kPresentThreadSize, kAlignment);
+    void* pThreadMemory = detail::AllocHeapMemory(pHeap, sizeof(sead::Thread), kAlignment);
     const sead::SafeString threadName("Presentation Thread");
-    auto* pCall = static_cast<DelegateOfGame*>(detail::AllocHeapMemory(pHeap, sizeof(DelegateOfGame), kAlignment));
-    pCall->pMethod = engine::addresses.pPresentThreadMethod;
-    pCall->methodAdjust = 0;
+    auto* pCall = static_cast<sead::ThreadCall*>(detail::AllocHeapMemory(pHeap, sizeof(sead::ThreadCall), kAlignment));
+    pCall->function = reinterpret_cast<uintptr_t>(engine::addresses.pPresentThreadMethod);
+    pCall->adjustment = 0;
     pCall->pVtable = engine::pPresentDelegateVtable;
     pCall->pObject = this;
-    ConstructThread(pThread, threadName, pHeap, presentThreadPriority, kThreadBlockType, kThreadQuitMessage,
+    ConstructThread(pThreadMemory, threadName, pHeap, presentThreadPriority, kThreadBlockType, kThreadQuitMessage,
                     kThreadStackSize, kThreadQueueSize);
-    auto* pBytes = static_cast<u8*>(pThread);
-    *reinterpret_cast<DelegateOfGame**>(pBytes + kThreadCallOffset) = pCall;
-    *reinterpret_cast<const void**>(pBytes) = s_DelegateThreadVirtuals;
-    pPresentThread = static_cast<sead::Thread*>(pThread);
+    auto* pThread = static_cast<sead::Thread*>(pThreadMemory);
+    pThread->pCall = pCall;
+    pThread->pVtable = s_DelegateThreadVirtuals;
+    pPresentThread = pThread;
     const u32 cores = presentThreadCores;
-    *reinterpret_cast<u32*>(pBytes + kThreadCoresOffset) = cores;
+    pThread->coreMask = cores;
     nn::os::GetThreadAvailableCoreMask();
-    nn::os::SetThreadCoreMask(*reinterpret_cast<nn::os::ThreadType**>(pBytes + kThreadTypeOffset), kIdealCoreKept,
-                              cores);
+    nn::os::SetThreadCoreMask(pThread->pThreadType, kIdealCoreKept, cores);
     pPresentThread->Start();
 }
 

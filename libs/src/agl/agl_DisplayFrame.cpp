@@ -13,6 +13,7 @@
 #include "nn/gfx/gfx_Queue.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Tick.h"
+#include "nn/vi/vi_Display.h"
 #include "ounce/ounce_Diagnostics.h"
 
 namespace agl {
@@ -171,7 +172,14 @@ void DisplayFrame::SubmitPresent() {
     nn::gfx::Queue::FenceSync(device.pQueue, device.GetRecordFence(), kFenceAllCommands, 0);
     nn::gfx::Queue::Flush(device.pQueue);
 
-    UpdateWindowFormatForHdr(*pWindow, hdrEnabled == 1 && hdrAllowed != 0, hdrScrgb != 0);
+    const bool isHdr = hdrEnabled == 1 && hdrAllowed != 0;
+    UpdateWindowFormatForHdr(*pWindow, isHdr, hdrScrgb != 0);
+    if (isHdr) {
+        nn::vi::SetLayerNextHdrStandardContentLuminanceRangeMetadata(pLayer, 0, hdrPaperWhiteScaled);
+        nn::vi::SetLayerNextHdrExtendedContentLuminanceRangeMetadata(pLayer, 0, hdrNits);
+        nn::vi::SetLayerNextHdrContentGamutMetadata(pLayer, hdrGamutChoice == 0 ? 1u : 0u);
+        nn::vi::SetLayerNextHdrToSdrToneMappingMetadata(pLayer, 0);
+    }
 
     if (waitsGpuEvent == 1) {
         const s64 sleepSpan = nn::os::ConvertToTimeSpan(nn::os::GetSystemTickFrequency() / 1000);
@@ -182,6 +190,14 @@ void DisplayFrame::SubmitPresent() {
     nn::os::UnlockMutex(&device.queueMutex);
     nn::os::SignalEvent(reinterpret_cast<nn::os::EventType*>(presentDoneEvent));
 }
+
+void DisplayFrame::RunPresentThread(sead::Thread*, s64) { SubmitFrame(); }
+
+void FrameSubmitter::InvokeFunction(NvnQueueObject* pQueue, u64* pCommandHandle) {
+    if (function != engine::GuestCode{}) CallFunction(function, pQueue, pCommandHandle);
+}
+
+bool FrameSubmitter::IsNoDummyOwn() const { return true; }   // (f_836cfdd0: mov w0, #1)
 
 void DisplayFrame::WaitVsync() {
     nn::os::WaitSystemEvent(reinterpret_cast<nn::os::SystemEventType*>(vsyncEvent));

@@ -3,6 +3,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_RenderTarget.h"
 #include "engine/engine_Boundary.h"
+#include "nn/gfx/gfx_NvnObject.h"
 #include "agl/agl_WindowBlit.h"
 #include "nn/types.h"
 #include "sead/sead_Framework.h"
@@ -19,6 +20,14 @@ struct GUEST_CLASS(vt_frame_submit_delegate) FrameSubmitter {
     GUEST_VIRTUAL(0x0) void Invoke(void* pQueue, u64* pCommandHandle);
     /// Whether it is one (+0x10: the engine's is)
     GUEST_VIRTUAL(0x10) bool IsNoDummy() const;
+    /// The engine's class's (sead::Delegate2Func's invoke): its function called with the queue and the handle, none
+    GUEST_REPLACE(frame_submit_delegate_invoke) /// without one
+    void InvokeFunction(NvnQueueObject* pQueue, u64* pCommandHandle);
+    /// Its class's and another delegate's (sead's IsNoDummy of a delegate): true
+    GUEST_REPLACE(sead_delegate_is_no_dummy) bool IsNoDummyOwn() const;
+    /// The engine's function (GpuJobs::SubmitWaitingAndHandle's)
+    GUEST_CODE(submit_waiting_and_handle) static void CallFunction(engine::GuestCode code, NvnQueueObject* pQueue,
+                                                                   u64* pCommandHandle);
 
     const void* pVtable = nullptr;       // +0x00
     engine::GuestCode function{};        // +0x08
@@ -145,7 +154,7 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     u16 hdrNits = 0;                                        // +0x23c: min(hdrMaxNits, hdrMaxNitsLimit)
     u16 hdrPaperWhiteScaled = 0;                            // +0x23e: hdrPaperWhite x hdrPaperWhiteScale
     f32 hdrPaperWhiteScale = 0.0f;                          // +0x240
-    u8 reserved244[0x248 - 0x244] = {};
+    u32 hdrGamutChoice = 1;                                 // +0x244: the layer's HDR content gamut: 0 when it is set, else 1
     State state = State::Active;                            // +0x248
     StateRequest stateRequest = StateRequest::None;         // +0x24c
     ActiveTextureMode activeTextureMode = ActiveTextureMode::Double;   // +0x24d
@@ -180,6 +189,8 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     GUEST_REPLACE(frame_queue_present) GUEST_REPLACE(frame_present_b) void Present();
     GUEST_REPLACE(frame_timestamps_a) GUEST_REPLACE(frame_timestamps_b) void ReadGpuTimestamps();
     GUEST_REPLACE(frame_present_submit) void SubmitPresent();
+    /// The Presentation Thread's member function, run on each message: the present submitted (SubmitFrame)
+    GUEST_REPLACE(frame_present_thread_proc) void RunPresentThread(sead::Thread* pThread, s64 message);
     GUEST_REPLACE(frame_end_wait_and_gate) void EndWaitAndGate();
     GUEST_REPLACE(frame_wait_present_acquire) void WaitPresentAcquire();
     void WaitVsync();                                       // frame_wait_vsync
