@@ -317,7 +317,12 @@ IMAGE_ALIAS(0x83d471ad, engine::pPoolRangeHeapName);       /* "gpu": the range h
 IMAGE_ALIAS(0x83e26a1c, engine::pUnknownName);             /* "Unknown": the pool name of texture_sampler_create_rgba16f's block */
 IMAGE_ALIAS(0x83e3e954, engine::pTextureJpgInitializerName);   /* "agl::utl::TextureDataInitializerJPG": texdata_init_jpg's blocks' name */
 IMAGE_ALIAS(0x84c20150, engine::pHeapMemoryResourceVirtuals);  /* a sead heap's nn::MemoryResource adapter (texdata_init_jpg's decoder) */
-IMAGE_ALIAS(0x84c2f440, engine::pModelShaderSetVirtuals);      /* gsys::ModelShaderSet's table (model_shader_set_destruct stores it) */
+IMAGE_ALIAS(0x84c2f440, engine::pModelShaderSetVirtuals);
+IMAGE_ALIAS(0x84c2a1e0, engine::pModelResourceVirtuals);             /* gsys::ModelResource's table (model_resource_destruct) */
+IMAGE_ALIAS(0x84c2a208, engine::pModelResourceSecondVirtuals);       /* its second base's table in it */
+IMAGE_ALIAS(0x84c23828, engine::pModelResourceSecondBaseVirtuals);   /* the second base's own table, stored at the end */
+IMAGE_ALIAS(0x84c2a230, engine::pModelResourceMemberVirtuals);       /* the table its members +0x280, +0x288 get at the end */
+IMAGE_ALIAS(0x84c28878, engine::pModelResourceBufferVirtuals);       /* the table its members +0xa0, +0xc0 get at the end */      /* gsys::ModelShaderSet's table (model_shader_set_destruct stores it) */
 IMAGE_ALIAS(0x83dae026, engine::pDynamicUniformBlockName); /* "agl::detail::DynamicUniformBlock" (agl_dynamic_ubo_buffer_init) */
 IMAGE_ALIAS(0x84c201c0, engine::pUniformBlockVirtuals); /* vt_uniform_block (GOT slot 0x84cb56f0 + 0x10): the blocks tera_scene_init makes */
 IMAGE_ALIAS(0x84b4a8f8, engine::pFrustumVirtuals);       /* sead::Frustum's (GOT slot 0x84ca49f8 + 0x10): the cameras ubo_view_env_blocks_create makes */

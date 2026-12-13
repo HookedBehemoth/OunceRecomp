@@ -203,11 +203,14 @@ struct ResFileTex {
     u8 unk00[0x20] = {};
     const ResString* pName = nullptr;
     ResModelTex* pModels = nullptr;
-    u8 unk30[0x38] = {};
+    u8 unk30[0x28] = {};
+    u8* pSkeletalAnims = nullptr;                    // +0x58: 0x50 bytes each (nn::g3d's ResSkeletalAnim)
+    u8 unk60[8] = {};
     const ResMaterialAnim* pMaterialAnims = nullptr;
     u8 unk70[0x6c] = {};
     u16 modelCount = 0;
-    u8 unkDe[6] = {};
+    u8 unkDe[4] = {};
+    u16 skeletalAnimCount = 0;                       // +0xe2
     u16 materialAnimCount = 0;
     u8 unkE6[2] = {};
 };
@@ -215,6 +218,8 @@ static_assert(NN_OFFSETOF(ResFileTex, pName) == 0x20);
 static_assert(NN_OFFSETOF(ResFileTex, pModels) == 0x28);
 static_assert(NN_OFFSETOF(ResFileTex, pMaterialAnims) == 0x68);
 static_assert(NN_OFFSETOF(ResFileTex, modelCount) == 0xdc);
+static_assert(NN_OFFSETOF(ResFileTex, pSkeletalAnims) == 0x58);
+static_assert(NN_OFFSETOF(ResFileTex, skeletalAnimCount) == 0xe2);
 static_assert(NN_OFFSETOF(ResFileTex, materialAnimCount) == 0xe4);
 static_assert(sizeof(ResFileTex) == 0xe8);
 

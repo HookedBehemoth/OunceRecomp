@@ -1,0 +1,118 @@
+#pragma once
+// A model resource: a model file's objects, its memory and its textures (0x2e0 bytes; model_resource_destruct is its
+// destructor, slot 0 of its table, model_resource_delete the deleting one)
+
+#include "engine/engine_Boundary.h"
+#include "agl/agl_GPUMemBlock.h"
+#include "agl/agl_TexResMgr.h"
+#include "nn/os/os_Mutex.h"
+#include "sead/sead_OffsetList.h"
+
+namespace gsys {
+
+struct ModelResource;
+
+/// The object the resources are listed in (hr_pPictureSettings: libs' PictureSettings is another view of it)
+struct ModelResourceList {
+    u8 unk00[0x18];
+    sead::OffsetList<ModelResource> resources;   // +0x18
+    u8 unk30[0x50 - 0x30];
+    nn::os::MutexType mutex;                     // +0x50
+};
+static_assert(NN_OFFSETOF(ModelResourceList, resources) == 0x18);
+static_assert(NN_OFFSETOF(ModelResourceList, mutex) == 0x50);
+
+/// What the resource's end tells the observer at +0x98
+struct ModelResourceEndArg {
+    const agl::ResFileTex* pResFile;   // +0x00
+    ModelResource* pResource;          // +0x08
+};
+
+/// An observer of a resource's end (the game's object; its second virtual is called)
+class ModelResourceObserver {
+public:
+    virtual void unk_00() = 0;
+    virtual void OnResourceEnd(const ModelResourceEndArg& arg) = 0;   // +0x08
+};
+
+/// The pipeline manager's instance listener as the resource's end calls it (its second virtual, with the resource)
+class ModelResourceEndListener {
+public:
+    virtual void unk_00() = 0;
+    virtual void OnResourceEnd(ModelResource* pResource) = 0;   // +0x08
+};
+
+/// An object the resource made, ended through its first virtual
+class ModelResourceObject {
+public:
+    virtual void Destruct() = 0;   // +0x00
+};
+
+/// One of the resource's model objects (0x430 bytes, one for each model of the file)
+struct ModelResourceModel : ModelResourceObject {
+    u8 unk008[0x430 - 0x8];
+};
+static_assert(sizeof(ModelResourceModel) == 0x430);
+
+/// One of its parts (0x38 bytes)
+struct ModelResourcePart : ModelResourceObject {
+    u8 unk08[0x38 - 0x8];
+};
+static_assert(sizeof(ModelResourcePart) == 0x38);
+
+struct ModelResource {
+    static constexpr u8 Flag_TexturesHeld = 1u << 6;   // flags2ac: its textures are held in the texture manager
+
+    const void* pVirtuals;                 // +0x000: engine::pModelResourceVirtuals
+    const void* pSecondVirtuals;           // +0x008: engine::pModelResourceSecondVirtuals
+    const agl::ResFileTex* pResFile;       // +0x010
+    ModelResourceModel* pModels;           // +0x018
+    u8 unk020[0x78 - 0x20];
+    s32 partCount;                         // +0x078
+    u8 unk07c[4];
+    ModelResourcePart* pParts;             // +0x080
+    u64 unk088;
+    void* pUnk090;                         // +0x090: freed with +0x88 cleared
+    ModelResourceObserver* pObserver;      // +0x098
+    const void* pUnk0a0Virtuals;           // +0x0a0
+    void* pUnk0a8;                         // +0x0a8: deleted with the size 1
+    u8 unk0b0[0xc0 - 0xb0];
+    const void* pUnk0c0Virtuals;           // +0x0c0
+    void* pUnk0c8;                         // +0x0c8: deleted with the size 1
+    u8 unk0d0[0xe0 - 0xd0];
+    agl::GPUMemBlockBase memory;           // +0x0e0
+    agl::GPUMemBlockBase secondMemory;     // +0x120
+    u8 unk160[0x280 - 0x160];              // +0x160: its destructor (f_8021d670) is empty
+    const void* pUnk280Virtuals;           // +0x280
+    const void* pUnk288Virtuals;           // +0x288
+    u8 unk290[0x2ac - 0x290];
+    u8 flags2ac;                           // +0x2ac: Flag_*
+    u8 unk2ad[0x2b8 - 0x2ad];
+    nn::os::MutexType mutex;               // +0x2b8
+    u8 unk2d8[0x2e0 - 0x2d8];
+
+    /// The resource's end (model_resource_destruct): taken out of the list, its textures given back to the texture
+    /// manager, the listener told, its objects and memory ended
+    GUEST_REPLACE(model_resource_destruct) void Destruct();
+};
+static_assert(NN_OFFSETOF(ModelResource, partCount) == 0x78);
+static_assert(NN_OFFSETOF(ModelResource, pObserver) == 0x98);
+static_assert(NN_OFFSETOF(ModelResource, memory) == 0xe0);
+static_assert(NN_OFFSETOF(ModelResource, secondMemory) == 0x120);
+static_assert(NN_OFFSETOF(ModelResource, pUnk280Virtuals) == 0x280);
+static_assert(NN_OFFSETOF(ModelResource, flags2ac) == 0x2ac);
+static_assert(NN_OFFSETOF(ModelResource, mutex) == 0x2b8);
+static_assert(sizeof(ModelResource) == 0x2e0);
+
+// ---- the file's own (nn::g3d's ResFile, not ported) ----
+
+/// The texture count of the file's "textures.bntx", 0 without one
+GUEST_CALL(res_file_bntx_texture_count) u32 GetBntxTextureCount(const agl::ResFileTex* pResFile);
+/// The file's textures unregistered and their memory finalized
+GUEST_CALL(res_file_textures_finalize) void FinalizeResFileTextures(const agl::ResFileTex* pResFile);
+/// The file's models and animations cleaned up (nn::g3d's ResFile::Cleanup)
+GUEST_CALL(res_file_cleanup) void CleanupResFile(const agl::ResFileTex* pResFile);
+/// A skeletal animation's binding undone: the memory of its baked curves, to be deleted (null for none)
+GUEST_CALL(res_skeletal_anim_release) void* ReleaseSkeletalAnim(u8* pAnim);
+
+}  // namespace gsys

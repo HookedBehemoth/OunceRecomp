@@ -145,7 +145,12 @@ __attribute__((weak)) extern const char pPoolRangeHeapName[];                // 
 __attribute__((weak)) extern const char pUnknownName[];                      // "Unknown": a pool's name where none is given
 __attribute__((weak)) extern const char pTextureJpgInitializerName[];        // "agl::utl::TextureDataInitializerJPG"
 __attribute__((weak)) extern const unsigned char pHeapMemoryResourceVirtuals[];   // a sead heap's nn::MemoryResource adapter's
-__attribute__((weak)) extern const unsigned char pModelShaderSetVirtuals[];   // gsys::ModelShaderSet's, its address point
+__attribute__((weak)) extern const unsigned char pModelShaderSetVirtuals[];
+__attribute__((weak)) extern const unsigned char pModelResourceVirtuals[];         // gsys::ModelResource's, its address point
+__attribute__((weak)) extern const unsigned char pModelResourceSecondVirtuals[];   // its second base's in it
+__attribute__((weak)) extern const unsigned char pModelResourceSecondBaseVirtuals[];   // the second base's own
+__attribute__((weak)) extern const unsigned char pModelResourceMemberVirtuals[];   // its members' at +0x280, +0x288
+__attribute__((weak)) extern const unsigned char pModelResourceBufferVirtuals[];   // its members' at +0xa0, +0xc0, at their end   // gsys::ModelShaderSet's, its address point
 __attribute__((weak)) extern const char pDynamicUniformBlockName[];         // "agl::detail::DynamicUniformBlock"
 __attribute__((weak)) extern const unsigned char pStorageBlockVirtuals[];   // agl::ShaderStorageBlock's, its address point
 __attribute__((weak)) extern const unsigned char pStorageBlockListVirtuals[];   // a ring of storage blocks', its address point
