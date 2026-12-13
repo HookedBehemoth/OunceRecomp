@@ -19,6 +19,7 @@ Unpack the SARCs with `tools/dump/sarc.py` (run from `tools/dump/`, so that it f
 work/venv/bin/python -I tools/dump/sharcb.py AglShader.sharcb                                      # programs and options
 work/venv/bin/python -I tools/dump/sharcb.py AglShader.sharcb --key 73320e720a317817 --dump out/   # one stage
 work/venv/bin/python -I tools/dump/sharcb.py <folder> --index > index.tsv                          # every stage
+work/venv/bin/python -I tools/dump/sharcb.py AglShader.sharcb --blocks --program volume_fog        # each block's members
 ```
 
 On the Kokiri manifest frame, 80 of the 120 non-BFSHA programs have every stage in a BAHS archive. Most of the other
@@ -27,8 +28,12 @@ On the Kokiri manifest frame, 80 of the 120 non-BFSHA programs have every stage 
 
 ## Open questions
 
-- The reflection lists' exact headers: the counts, and the meaning of each list's second and third word for
-  attributes. `sharcb.py` finds names by checking each word against the string pool, a heuristic that can show a stray
-  short name.
+- The reflection lists: their headers are read (`Sharcb.lists`), but a uniform's block is not recorded; `--blocks`
+  assigns the uniforms to the blocks by order and offset, which a block whose first used member comes after the
+  previous block's last could get wrong. The listing without `--blocks` still finds names by checking each word against
+  the string pool, a heuristic that can show a stray short name.
+- The vfx shaders (the effect files' BNSHs) are not here: their nn::gfx reflection names blocks and samplers only, so
+  a vfx block's members (gsys::VfxViewBlock, the custom slot NnVfx3CustomShaderConstantBuffer3) have no names in the
+  game's files.
 - The fourth word of an option entry.
 - The three `{8, 0}` pairs after the options (empty in the programs seen).

@@ -20,8 +20,12 @@ The archives live inside Lib/{agl,gsys,Terrain}/*_resource.*.sarc.zs and Shader/
   Variation v selects option values in mixed radix with the last option varying fastest (checked on hdr_compose: the
   tonemap FS is variation 1920 = BLOOM_COMPOSE 2, TONEMAPPING 1, the rest 0, which its code matches; first-fastest
   contradicts it).
-  Reflection triples {name offset, u32, u32}: a uniform block (0, location L -> c(3+L)); a uniform (its block index,
-  its byte offset); a sampler (0, location L -> c2 + 0x20 + 8L); an attribute / varying (?, its location).
+  Reflection: from record+0x24, six lists {u32 count, u32 offset from record+0x10, u32 0}: uniform blocks
+  ({name, 0, location L -> c(3+L), size}), storage buffers (four words), attributes / varyings ({name, 0, location}),
+  uniforms ({name, 0, byte offset in its block}), samplers ({name, 0, location L -> c2 + 0x20 + 8L}), images ({name,
+  0, location}); names are string-pool offsets. A uniform's block is not recorded: the uniforms come block by block in
+  the blocks' order, each block's in offset order, and only those the stage uses (blocks() splits them where the offset
+  goes back or passes the block's size; a struct array's [0] shares its offset with its first member).
 
 Stage keys are the renderer's code keys (tools/dump/pass_manifest.py code_key: FNV-1a over the 0xd8 control bytes then
 the code area up to the control's +0x44), so a manifest program's stage codes find their archive entry directly.
@@ -110,6 +114,31 @@ class Sharcb:
             v //= n
         return dict(reversed(list(out.items())))
 
+    def lists(self, stage):
+        """The stage's six reflection lists as (name, word, word, ...) tuples (the layout in the module doc)"""
+        w = stage['words']
+        out = {}
+        for k, i, width in (('blocks', 9, 4), ('storage', 12, 4), ('attributes', 15, 3), ('uniforms', 18, 3),
+                            ('samplers', 21, 3), ('images', 24, 3)):
+            n, off = w[i], w[i + 1]
+            a = (0x10 + off) // 4
+            out[k] = [(self.string(w[a + width * j]),) + tuple(w[a + width * j + 1:a + width * (j + 1)]) for j in range(n)]
+        return out
+
+    def blocks(self, stage):
+        """The stage's uniform blocks: {name, location, size, members [(name, offset)]}, members assigned in order"""
+        ls = self.lists(stage)
+        blocks = [dict(name=n, location=loc, size=size, members=[]) for n, _, loc, size in ls['blocks']]
+        k, prev = 0, None
+        for name, _, off in ls['uniforms']:
+            if prev is not None and (off < prev[1] or (off == prev[1] and not prev[0].endswith('[0]'))):
+                k += 1
+            while k < len(blocks) and off >= blocks[k]['size']:
+                k += 1
+            if k < len(blocks): blocks[k]['members'].append((name, off))
+            prev = (name, off)
+        return blocks
+
     def reflection(self, stage):
         """Name references in a stage record: (name, the two words after it). For the records checked, uniform blocks
         appear as (block name, slot, size?), uniforms as (name, block, byte offset), samplers as (name, 0, location)."""
@@ -124,12 +153,31 @@ class Sharcb:
         return out
 
 
+def print_blocks(s, program=None):
+    """Each block of each program (or one), its members merged over the variations: a member a variation does not use
+    is missing from that variation's list, so a block's members are the union."""
+    for p in s.programs:
+        if program and p['name'] != program: continue
+        merged = {}
+        for st in s.stages[p['first']:p['last']]:
+            for b in s.blocks(st):
+                m = merged.setdefault(b['name'], dict(location=b['location'], sizes=set(), members={}))
+                m['sizes'].add(b['size'])
+                for name, off in b['members']:
+                    m['members'].setdefault(name, set()).add(off)
+        for bname, m in merged.items():
+            print('%s %s location %d size %s' % (p['name'], bname, m['location'], '/'.join('%#x' % x for x in sorted(m['sizes']))))
+            for name, offs in sorted(m['members'].items(), key=lambda x: (min(x[1]), not x[0].endswith(']'))):
+                print('  +%-8s %s' % ('/'.join('%#x' % o for o in sorted(offs)), name))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('file')
     ap.add_argument('--program')
     ap.add_argument('--key', action='append', default=[])
     ap.add_argument('--index', action='store_true', help='file is a folder: every stage key of every .sharcb under it, as TSV (key, file, program, variation, kind)')
+    ap.add_argument('--blocks', action='store_true', help="each uniform block's members with their offsets (with --program: of all its variations; else of every program)")
     ap.add_argument('--dump', help='write each selected stage as <key>.bin (control + code, the seed format)')
     a = ap.parse_args()
     if a.index:
@@ -143,6 +191,9 @@ def main():
                         print('%s\t%s\t%s\t%s\t%s' % (st['key'], os.path.relpath(f, a.file), p['name'] if p else '?', v, st['kind']))
         return
     s = Sharcb(open(a.file, 'rb').read())
+    if a.blocks:
+        print_blocks(s, a.program)
+        return
     if not a.program and not a.key:
         for p in s.programs:
             print('%-40s kinds %#x stages %d-%d variations %d options %s' % (p['name'], p['kinds'], p['first'], p['last'],
