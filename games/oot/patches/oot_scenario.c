@@ -272,6 +272,10 @@ static int freeze(int on, const char *args, int first_in_play) {
     if (on && (sscanf(args, "early %d %n", &after, &n) == 1 ? !args[n] && after >= EARLY_CLOCKS : !strcmp(args, "early"))) {
         early_wait = after, early_taken = 1;
         early_armed = 1 + first_in_play, early_after = after - first_in_play;
+        if (first_in_play) {   /* (taken in Link's first update in play: the actor streams count from it) */
+            void rand_anchor_next_frame(void);   /* (rand_streams.c) */
+            rand_anchor_next_frame();
+        }
         hos_scenario_answer(1, "freeze early: after %d updates in play in a row after the %s load", after, first_in_play ? "last" : "next");
         return 1;
     }

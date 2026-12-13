@@ -12,15 +12,17 @@
    through the thread-local cell rand_stream_cell: the guest address of a slot that holds a sead::Random*, or the
    variable itself while the cell is 0 (always, with the setting off: the game's behaviour at one thread-local load
    more per draw). With debug.rand=actor, an actor's update (actor_calc_one, actor_calc_late_one: the item's actor at
-   +0x28; actor_baseproc_post_phys_job: the actor itself) points the cell at the actor's own stream for its length and
-   back after. A stream (0x20 guest bytes: +0 the sead::Random*, +8 its four words) is made the first time its actor is
-   updated, and seeded again at each call, from MurmurHash3 of the actor's id (actor_id: its placement's Hash, or its
-   name and rank), the call (which of the three) and the game frame (frame_number, counted from the anchor's: the
-   scenario's anchor or the first update in play), with debug.seed (0 without), expanded as sead_random_init_tick
-   expands a u32. So what an actor draws depends on nothing but these, not on how often it was updated before nor on
-   the executors' order. The ids are the same in every run of one build, where the actors' addresses are not (the log
-   line at the dlist window's end gives the actors seen and a hash of their ids to compare). Draws outside an actor's update (the main thread, the module workers,
-   libs' own uses of hr_pRandom) stay the game's. */
+   +0x28; actor_baseproc_post_phys_job: the actor itself), each of its steps the executors call (below) and its making
+   (f_83af21f0, f_83af2000) point the cell at the actor's own stream for their length and back after. A stream (0x20
+   guest bytes: +0 the sead::Random*, +8 its four words) is made the first time its actor is made or updated, and seeded
+   again at each call, from MurmurHash3 of the actor's id (actor_id: its placement's Hash, or its name and rank), the
+   call (which of the three, the step's vtable slot, or the making's) and the game frame (frame_number, counted from the
+   anchor's: the scenario's anchor or the first update in play; before it, the frames since the stream's first call; 0
+   for the making), with debug.seed (0 without), expanded as sead_random_init_tick expands a u32. So what an actor draws
+   depends on nothing but these, not on how often it was updated before, nor on the executors' order, nor on the load's
+   length. The ids are the same in every run of one build, where the actors' addresses are not (the log line at the
+   dlist window's end gives the actors seen and a hash of their ids to compare). Draws outside an actor's update and
+   making (the main thread, the module workers, the pre-actor display set, libs' own uses of hr_pRandom) stay the game's. */
 #include <stdlib.h>
 #include <string.h>
 #include "hos.h"
@@ -29,8 +31,8 @@
 
 PATCH_REDIRECT(0x84e9f788, 8, rand_stream_cell, slots(0x84c9df08), "the global sead::Random*: an actor's own generator with debug.rand=actor");
 
-enum { kStreams = 8192 };
-typedef struct { uint64_t actor, block, id, vt, slot; uint32_t since, placed, proc, name; } Stream;
+enum { kStreams = 8192, kMake = 0x1000 };   /* (the calls from kMake on: a proc's making, f_8080bb00) */
+typedef struct { uint64_t actor, block, id, vt, slot; uint32_t since, placed, proc, name, first; } Stream;
 static Stream streams[kStreams];
 static os_mutex lock = OS_MUTEX_INIT;
 static int mode = -1;   /* (0 the game's, 1 actor) */
@@ -59,7 +61,7 @@ static int rand_mode(void) {
    the lock held. */
 static uint64_t actor_id(uint64_t actor, uint32_t *placed) {
     const uint64_t slot = G64(actor + 0x3d8);
-    const uint64_t hash = slot ? G64(slot + 0x88) : 0;
+    const uint64_t hash = slot && hos_guest_range(slot + 0x88, 8) ? G64(slot + 0x88) : 0;
     *placed = hash && hash != ~0ull;
     if (*placed) return hash;
     const uint32_t name = *(const uint32_t *)GP(actor + 0x160), proc = *(const uint32_t *)GP(actor + 0x18);
@@ -117,7 +119,6 @@ static uint64_t stream_of(uint64_t actor, uint32_t call) {
             hos_log("rand: the anchor (present %lld) seen in game frame %u: the actor streams count from frame %u", a, f, f + 2);
     }
     const int64_t af = anchor_frame;
-    const uint32_t frame = af >= 0 && (int64_t)f >= af ? (uint32_t)(f - af) : f | 0x80000000u;
     os_mutex_lock(&lock);
     uint32_t i = murmur3_32((const char *)&actor, sizeof actor, 0) & (kStreams - 1);
     for (uint32_t n = 0; n < kStreams && streams[i].actor && streams[i].actor != actor; n++) i = (i + 1) & (kStreams - 1);
@@ -133,7 +134,11 @@ static uint64_t stream_of(uint64_t actor, uint32_t call) {
             s->vt = G64(actor), s->slot = G64(actor + 0x3d8);
             s->proc = *(uint32_t *)GP(actor + 0x18), s->name = *(uint32_t *)GP(actor + 0x160);
             s->id = actor_id(actor, &s->placed);
+            s->first = f;
         }
+        /* (before the anchor, the frames since the stream's first call, not the game's counter, which follows the
+           load's length; a proc's making is one call whatever its frame) */
+        const uint32_t frame = call >= kMake ? 0 : af >= 0 && (int64_t)f >= af ? (uint32_t)(f - af) : (f - s->first) | 0x80000000u;
         if (af >= 0 && (int64_t)f >= af) s->since = 1;   /* (updated since the anchor: the log's count) */
         const struct { uint64_t id; uint32_t frame, call; } key = {s->id, frame, call};
         seed_block(s->block, murmur3_32((const char *)&key, sizeof key, seed));
@@ -169,6 +174,87 @@ PATCH_FUNC(0x83af6150, word(0xd503237f), body(0x158ffec265dc77f4), aapcs, x0, ra
 PATCH_FUNC(0x82c43780, word(0xd503237f), body(0x9b08ce6773f84a2b), aapcs, x0, rand_actor_post_phys, orig, as(x0, actor)) {
     const uint64_t prev = enter(actor, 2);
     const uint64_t r = guest_orig(orig, actor);
+    rand_stream_cell = prev;
+    return r;
+}
+
+/* An actor's own steps, each a virtual call of the actor (x0) at a slot of its vtable, wherever the BaseProc executors
+   make it: inlined in actor_baseproc_executor, in the batch of actor_calc_one_b, in actor_calc_one_c, actor_calc_one,
+   actor_calc_late_one and actor_calc_late_one_b (the same slots in each: +0xf0, +0x110, +0x190, +0x198 the step before
+   the calc, +0x1a0 the calc, +0x1a8, +0x1b0, +0x1c0). The three calls above do not reach all of them: the executor runs
+   most actors' steps inline, and the player's +0x198 (f_82c3d740) updates its animation controllers, each of which draws
+   a float from the global generator (f_80833760 0x808338bc, the controller's +0x1f8) on whichever executor took the
+   actor first, so Link's and Navi's poses at an early freeze came out one of two ways. Each step's call seeds the
+   actor's stream from its id, the frame and the slot, so the same step reached by another path draws alike. */
+static __thread uint64_t step_prev[16];
+static __thread int step_depth;
+PATCH_AT(0x8004bcc8, word(0xd63f0100), before, none, rand_actor_step, as(x0, actor), as(k(0xf0), slot)) {   /* blr x8: actor_baseproc_executor +0xf0 */
+    const int d = step_depth++;
+    const uint64_t prev = enter(actor, (uint32_t)slot);
+    if (d < 16) step_prev[d] = prev;
+}
+PATCH_AT(0x8004bcc8, word(0xd63f0100), after, none, rand_actor_step_end) {
+    const int d = --step_depth;
+    if (d < 16) rand_stream_cell = step_prev[d];
+}
+PATCH_AT_SITE(0x8004bf60, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x190));   /* blr x8: +0x190 */
+PATCH_AT_SITE(0x8004bf60, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x8004c038, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x198));   /* blr x8: +0x198 */
+PATCH_AT_SITE(0x8004c038, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x8004c0d0, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x1b0));   /* blr x8: +0x1b0 */
+PATCH_AT_SITE(0x8004c0d0, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x8004c364, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x1a8));   /* blr x8: +0x1a8 */
+PATCH_AT_SITE(0x8004c364, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x8004ccf4, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x1c0));   /* blr x8: +0x1c0 */
+PATCH_AT_SITE(0x8004ccf4, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x8004cd0c, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x1c0));   /* blr x8: +0x1c0 */
+PATCH_AT_SITE(0x8004cd0c, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x8004d31c, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x110));   /* blr x8: +0x110 */
+PATCH_AT_SITE(0x8004d31c, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x800b0248, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x190));   /* blr x8: actor_calc_one_b +0x190 */
+PATCH_AT_SITE(0x800b0248, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x800b0324, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x198));   /* blr x8: +0x198 */
+PATCH_AT_SITE(0x800b0324, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x800b03bc, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x1b0));   /* blr x8: +0x1b0 */
+PATCH_AT_SITE(0x800b03bc, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x800b0650, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x1a8));   /* blr x8: +0x1a8 */
+PATCH_AT_SITE(0x800b0650, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x800b1210, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x1c0));   /* blr x8: +0x1c0 */
+PATCH_AT_SITE(0x800b1210, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x800b1240, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x1c0));   /* blr x8: +0x1c0 */
+PATCH_AT_SITE(0x800b1240, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x800b17fc, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x110));   /* blr x8: +0x110 */
+PATCH_AT_SITE(0x800b17fc, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x800b1a08, word(0xd63f0100), before, none, rand_actor_step, x0, k(0xf0));   /* blr x8: +0xf0 */
+PATCH_AT_SITE(0x800b1a08, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x800b74bc, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x190));   /* blr x8: actor_calc_one_c +0x190 */
+PATCH_AT_SITE(0x800b74bc, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x800b77c8, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x198));   /* blr x8: +0x198 */
+PATCH_AT_SITE(0x800b77c8, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x800b7c74, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x110));   /* blr x8: +0x110 */
+PATCH_AT_SITE(0x800b7c74, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x800b43b4, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x1a0));   /* blr x8: actor_calc_one +0x1a0 */
+PATCH_AT_SITE(0x800b43b4, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x83af64f4, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x1c0));   /* blr x8: actor_calc_late_one +0x1c0 */
+PATCH_AT_SITE(0x83af64f4, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x83af6564, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x1b0));   /* blr x8: +0x1b0 */
+PATCH_AT_SITE(0x83af6564, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x83af6670, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x1c0));   /* blr x8: +0x1c0 */
+PATCH_AT_SITE(0x83af6670, word(0xd63f0100), after, none, rand_actor_step_end);
+PATCH_AT_SITE(0x83af5ce8, word(0xd63f0100), before, none, rand_actor_step, x0, k(0x1a8));   /* blr x8: actor_calc_late_one_b +0x1a8 */
+PATCH_AT_SITE(0x83af5ce8, word(0xd63f0100), after, none, rand_actor_step_end);
+/* An actor's making on BaseProcCreateAndDeleteThread (f_8080bb00 calls a proc's +0x60, then its +0x50): the actors' +0x60
+   (f_83af21f0: its heap, models and animation controllers) and +0x50 (f_83af2000) draw from the actor's stream, one call
+   each whatever the frame, not from the generator the module workers and the main thread draw from meanwhile */
+PATCH_FUNC(0x83af21f0, word(0xd503237f), body(0xa56650d601af6843), aapcs, x0, rand_actor_make, orig, as(x0, actor), as(x1, heap)) {
+    const uint64_t prev = enter(actor, kMake + 0x60);
+    const uint64_t r = guest_orig(orig, actor, heap);
+    rand_stream_cell = prev;
+    return r;
+}
+PATCH_FUNC(0x83af2000, word(0xd503237f), body(0xe4e003a7b7d14313), aapcs, x0, rand_actor_init, orig, as(x0, actor), as(x1, arg)) {
+    const uint64_t prev = enter(actor, kMake + 0x50);
+    const uint64_t r = guest_orig(orig, actor, arg);
     rand_stream_cell = prev;
     return r;
 }
