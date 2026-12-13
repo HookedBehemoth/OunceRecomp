@@ -129,6 +129,13 @@ struct WindowFrameBuffer {
     GUEST_REPLACE(window_frame_buffer_clear) void Clear(DrawHolder& holder, u32 flags, const f32* pColor, f32 depth, s32 stencil);
 };
 static_assert(NN_OFFSETOF(WindowFrameBuffer, physicalArea) == 0x10);
+static_assert(sizeof(WindowFrameBuffer) == 0x30);
+
+/// The window's frame buffer made on the heap: its colour (RGBA8) and depth textures of the size in one pool, each
+/// registered in the device's texture pool; its virtual size the given one's, its area the size
+/// (sead_framework_graphics_init's when the window draws through it; its frame's +0x110)
+GUEST_REPLACE(window_frame_buffer_create) WindowFrameBuffer* CreateWindowFrameBuffer(void* pHeap, const f32* pVirtualSize,
+                                                                                   u32 width, u32 height);
 static_assert(NN_OFFSETOF(WindowFrameBuffer, pDepthTexture) == 0x28);
 
 }  // namespace agl

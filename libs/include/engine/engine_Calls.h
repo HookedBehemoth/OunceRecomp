@@ -46,7 +46,8 @@ __attribute__((weak)) extern unsigned char pHolderVtable[];
 __attribute__((weak)) extern unsigned char pHolderBaseVtable[];
 __attribute__((weak)) extern unsigned char pGraphicsDeviceVtable[];     // sead's graphics device (agl::GraphicsDevice)
 __attribute__((weak)) extern unsigned char pGraphicsDelegateVtable[];   // its delegate's class
-__attribute__((weak)) extern unsigned char pGraphicsDeviceNoOp[];       // the delegate's method (code that returns)
+__attribute__((weak)) extern unsigned char pGraphicsDeviceNoOp[];
+__attribute__((weak)) extern unsigned char pWindowFrameBufferVtable[];  // sead's frame buffer of the window (agl::WindowFrameBuffer)       // the delegate's method (code that returns)
 __attribute__((weak)) extern unsigned char pOwnControlListVtable[];   // agl::lyr::OwnControlList's
 __attribute__((weak)) extern const char pUntitledName[];              // "untitled": its name
 __attribute__((weak)) extern unsigned char pViewportVtable[];

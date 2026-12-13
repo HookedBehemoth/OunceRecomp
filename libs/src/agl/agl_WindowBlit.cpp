@@ -1,6 +1,7 @@
 #include <utility>
 
 #include "agl/agl_WindowBlit.h"
+#include "nn/util/util_Memory.h"
 #include "nn/util/util_MinMax.h"
 
 #include "agl/agl_DrawRecord.h"
@@ -423,6 +424,80 @@ void WindowFrameBuffer::Clear(DrawHolder& holder, u32 flags, const f32* pColor, 
     if ((flags & Clear_Color) != 0) commands.ClearColor(0, pColor, nn::gfx::ClearColorMask_Rgba);
     if ((flags & (Clear_Depth | Clear_Stencil)) == 0) return;
     commands.ClearDepthStencil(depth, (flags & Clear_Depth) != 0 ? 1u : 0u, stencil, (flags & Clear_Stencil) != 0 ? 1u : 0u);
+}
+
+WindowFrameBuffer* CreateWindowFrameBuffer(void* pHeap, const f32* pVirtualSize, u32 width, u32 height) {
+    constexpr u32 kTarget2d = 1;                 // NVN_TEXTURE_TARGET_2D
+    constexpr u32 kColorFormat = 0x25;           // NVN_FORMAT_RGBA8
+    constexpr u32 kDepthFormat = 0x35;
+    constexpr u32 kTextureFlags = 8;
+    constexpr u32 kPoolFlags = 0xa1;
+    constexpr u64 kPage = 0x1000;
+    constexpr usize kPoolObjectSize = 0x100;
+    constexpr usize kTextureObjectSize = 0x80;
+    constexpr usize kBuilderSize = 0x80;
+
+    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
+    void* const pNvnDevice = GetGraphicsDevice().pNvnDevice;
+    alignas(8) u8 colorBuilder[kBuilderSize];
+    gfx.TextureBuilderSetDevice(colorBuilder, pNvnDevice);
+    gfx.TextureBuilderSetDefaults(colorBuilder);
+    gfx.TextureBuilderSetSize2D(colorBuilder, static_cast<s32>(width), static_cast<s32>(height));
+    gfx.TextureBuilderSetTarget(colorBuilder, kTarget2d);
+    gfx.TextureBuilderSetFormat(colorBuilder, kColorFormat);
+    gfx.TextureBuilderSetFlags(colorBuilder, kTextureFlags);
+    alignas(8) u8 depthBuilder[kBuilderSize];
+    nn::util::CopyMemory(depthBuilder, colorBuilder, kBuilderSize);
+    gfx.TextureBuilderSetFormat(depthBuilder, kDepthFormat);
+
+    void* pPool = engine::heap_alloc(kPoolObjectSize, pHeap, 8);
+    void* pColorTexture = engine::heap_alloc(kTextureObjectSize, pHeap, 8);
+    void* pDepthTexture = engine::heap_alloc(kTextureObjectSize, pHeap, 8);
+    // (the colour texture's size rounded to the depth texture's alignment, a signed word widened)
+    auto colorSize = [&]() {
+        const u64 size = gfx.TextureBuilderGetStorageSize(colorBuilder);
+        const s32 alignment = static_cast<s32>(gfx.TextureBuilderGetStorageAlignment(depthBuilder));
+        return AlignUpSaturated(size, static_cast<u64>(static_cast<s64>(alignment)));
+    };
+    const u64 colorBytes = colorSize();
+    const u64 total = gfx.TextureBuilderGetStorageSize(depthBuilder) + colorBytes;
+    u64 poolSize = total;
+    if ((total & (kPage - 1)) != 0) poolSize = total < ~(kPage - 1) ? (total & ~(kPage - 1)) + kPage : ~(kPage - 1);
+    alignas(8) u8 poolBuilder[kBuilderSize];
+    gfx.MemoryPoolBuilderSetDefaults(poolBuilder);
+    gfx.MemoryPoolBuilderSetDevice(poolBuilder, pNvnDevice);
+    gfx.MemoryPoolBuilderSetFlags(poolBuilder, kPoolFlags);
+    void* pStorage = engine::heap_new(poolSize, pHeap, static_cast<s32>(kPage));
+    gfx.MemoryPoolBuilderSetStorage(poolBuilder, pStorage, poolSize);
+    gfx.MemoryPoolInitialize(pPool, poolBuilder);
+
+    auto registerTexture = [&](const void* pTexture) {
+        GraphicsDevice& device = GetGraphicsDevice();
+        nn::os::LockMutex(&device.texturePoolMutex);
+        const s32 id = __atomic_fetch_add(&device.nextTextureId, 1, __ATOMIC_SEQ_CST);
+        gfx.RegisterTexture(device.texturePool, id, pTexture, nullptr);
+        nn::os::UnlockMutex(&device.texturePoolMutex);
+    };
+    gfx.TextureBuilderSetStorage(colorBuilder, pPool, 0);
+    const u64 depthOffset = colorSize();
+    gfx.TextureInitialize(pColorTexture, colorBuilder);
+    registerTexture(pColorTexture);
+    gfx.TextureBuilderSetStorage(depthBuilder, pPool, static_cast<s64>(depthOffset));
+    gfx.TextureInitialize(pDepthTexture, depthBuilder);
+    registerTexture(pDepthTexture);
+
+    auto* pBuffer = static_cast<WindowFrameBuffer*>(engine::heap_alloc(sizeof(WindowFrameBuffer), pHeap, 8));
+    constexpr usize kVtableHeader = 0x10;   // (a vtable symbol's address to its first function)
+    pBuffer->pVirtuals = engine::pWindowFrameBufferVtable + kVtableHeader;
+    pBuffer->virtualSize[0] = pVirtualSize[0];
+    pBuffer->virtualSize[1] = pVirtualSize[1];
+    pBuffer->physicalArea[0] = 0.0f;
+    pBuffer->physicalArea[1] = 0.0f;
+    pBuffer->physicalArea[2] = static_cast<f32>(width);
+    pBuffer->physicalArea[3] = static_cast<f32>(height);
+    pBuffer->pColorTexture = pColorTexture;
+    pBuffer->pDepthTexture = pDepthTexture;
+    return pBuffer;
 }
 
 }  // namespace agl

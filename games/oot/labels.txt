@@ -2525,6 +2525,7 @@
 8348fb00 window_frame_buffer_bind         # libs/include/agl/agl_WindowBlit.h agl::WindowFrameBuffer::Bind (GUEST_REPLACE): vt_window_frame_buffer +0x20: pushed ("sead"), nvnCommandBufferSetRenderTargets of its color (+0x20) and depth (+0x28) textures
 8348fb70 window_frame_buffer_clear        # libs/include/agl/agl_WindowBlit.h agl::WindowFrameBuffer::Clear (GUEST_REPLACE): vt_window_frame_buffer +0x38: (holder, flags, color, depth, stencil): bit 0 the colour, bits 1/2 depth/stencil
 8348fc10 window_frame_buffer_copy         # libs/include/agl/agl_WindowBlit.h agl::WindowFrameBuffer::CopyToWindow (GUEST_REPLACE): vt_window_frame_buffer +0x30: its texture onto the window's texture of the frame, linear
+8348fcc0 window_frame_buffer_create       # libs/include/agl/agl_WindowBlit.h agl::CreateWindowFrameBuffer (GUEST_REPLACE): (heap, virtual size, width, height) the window's frame buffer: RGBA8 and 0x35 textures in one pool (0xa1), registered; vt_window_frame_buffer
 83490800 primary_signal                    # games/oot/patches/frame_submit.c: signals the primary list's event (hr_host_spine_primary_signal)
 8349fef0 zstd_dict_file_read              # work/assets/zstd.md: fills a buffer from the dict file
 834a2e50 thread_sead_entry                # work/assets/native/engine-layers.md: sead thread entry
