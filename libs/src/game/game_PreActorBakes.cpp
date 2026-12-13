@@ -18,12 +18,12 @@ gsys::BakeEntry* BakeEntryPool::Allocate() {
     }
 }
 
-void PreActorBakes::BeginFrame(u32 configFlags) {
+void PreActorBakes::BeginFrame(BakeConfigFlag configFlags) {
     isInFrame = 1;
     ++serial;
-    const bool isOn = (configFlags & ConfigFlag_Enabled) && (configFlags & ConfigFlag_PreActors);
+    const bool isOn = nn::util::HasAny(configFlags, BakeConfigFlag::Enabled) && nn::util::HasAny(configFlags, BakeConfigFlag::PreActors);
     isEnabled = isOn ? unk10 & 1 : 0;
-    unk13 = (configFlags & ConfigFlag_Unk3) != 0;
+    unk13 = nn::util::HasAny(configFlags, BakeConfigFlag::Unk3);
 }
 
 u32 PreActorBakes::AcquireIndex(ActorSlot& slot) {

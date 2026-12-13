@@ -81,15 +81,19 @@ __attribute__((weak)) extern const bool s_UsesBakeFileIndices;
 /// The key of a placement's model: hashes of its id's digits, '_' and the number's digits (f_805d2520)
 gsys::BakeKey MakeBakeKey(u64 id, u32 number);
 
+/// The bake system's config flags (its files' +0x08, gsys::BakeFiles::configFlags)
+enum class BakeConfigFlag : u32 {
+    Enabled = 1u << 0,
+    PreActors = 1u << 2,
+    Unk3 = 1u << 3,
+};
+NN_UTIL_ENUM_FLAGS(BakeConfigFlag)
+
 /// The baked lighting and the probe points of the displayed placements
 class PreActorBakes {
 public:
-    static constexpr u32 ConfigFlag_Enabled = 1u << 0;
-    static constexpr u32 ConfigFlag_PreActors = 1u << 2;
-    static constexpr u32 ConfigFlag_Unk3 = 1u << 3;
-
     /// Before the frame's placements
-    void BeginFrame(u32 configFlags);
+    void BeginFrame(BakeConfigFlag configFlags);
     /// A displayed placement's words and probe point into the record of the frame's list (the game's)
     GUEST_CALL(actor_preactor_bakes_update) void Update(u32 list, ActorSlot* pSlot, gsys::ModelInstance* pInstance,
                                                         const gsys::ModelUnit* pModel);
@@ -105,7 +109,7 @@ public:
     u8 unk10 = 0;                                            // +0x10
     u8 isInFrame = 0;                                        // +0x11
     u8 isEnabled = 0;                                        // +0x12
-    u8 unk13 = 0;                                            // +0x13: ConfigFlag_Unk3
+    u8 unk13 = 0;                                            // +0x13: BakeConfigFlag::Unk3
     s32 entryCount = 0;                                      // +0x14: taken from the pool
     nn::os::MutexType releaseMutex;                          // +0x18
     nn::os::MutexType mutex;                                 // +0x38

@@ -312,7 +312,7 @@ bool PreActorRenderer::Update(const sead::Buffer<ActorSlot*>& frameSlots) {
 
     PreActorParentList* const pParents = static_cast<const PreActorPhysicsSystem*>(engine::pPhysicsSystem)->pWorld->pParents;
     PreActorBakes& bakes = *s_pBakeSystem->pPreActorBakes;
-    bakes.BeginFrame(s_pBakeSystem->files.configFlags);
+    bakes.BeginFrame(static_cast<BakeConfigFlag>(s_pBakeSystem->files.configFlags));
 
     nn::os::LockMutex(&listMutex);
     filledList = drawnList;
