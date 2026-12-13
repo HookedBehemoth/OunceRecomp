@@ -207,4 +207,14 @@ void DrawTextureLevels(const TextureData& texture, DrawHolder& holder) {
     Barrier(texture, holder, kAfterFragments);
 }
 
+void DrawTextureLevel2d(f32 level, DrawHolder& holder, TextureSamplerData* pSampler, const Viewport* pViewport, const f32* pScale,
+                        const f32* pPosition) {
+    TextureDraw draw;
+    draw.pSampler = pSampler;
+    draw.pViewport = pViewport;
+    draw.pScale = pScale;
+    draw.pPosition = pPosition;
+    DrawTextureLevel(holder, level, draw);
+}
+
 }  // namespace agl::record
