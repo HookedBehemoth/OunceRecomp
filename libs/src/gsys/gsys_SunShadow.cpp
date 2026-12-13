@@ -77,7 +77,7 @@ nn::util::Float3 ViewEye(const nn::util::MatrixRowMajor4x3f& view) {
 /// up, or a world axis when it is parallel to dir: y for a mostly horizontal dir, else z
 nn::util::Float3 ChooseUp(const nn::util::Float3& dir, const nn::util::Float3& up) {
     nn::util::Float3 side = {};
-    nn::util::VectorCross(&side, dir, up);
+    side = nn::util::VectorCross(dir, up);
     if (nn::util::math::sqrt(nn::util::VectorDot(side, side)) < FLT_EPSILON) {
         if (nn::util::math::sqrt(dir.x * dir.x + dir.z * dir.z) > nn::util::math::fabs(dir.y)) return {0.0f, 1.0f, 0.0f};
         return {0.0f, 0.0f, 1.0f};
@@ -616,11 +616,11 @@ void ShadowCascadeRecord::ClipBodyByBoxFaces(const nn::util::Float3 corners[8], 
         const BoxFace& face = kBoxFaces[k];
         const nn::util::Float3& a = corners[face.a];
         nn::util::Float3 u = {}, v = {}, n = {};
-        nn::util::VectorSubtract(&u, corners[face.c], a);
+        u = nn::util::VectorSubtract(corners[face.c], a);
         nn::util::VectorNormalize(&u, u);
-        nn::util::VectorSubtract(&v, corners[face.b], a);
+        v = nn::util::VectorSubtract(corners[face.b], a);
         nn::util::VectorNormalize(&v, v);
-        nn::util::VectorCross(&n, u, v);
+        n = nn::util::VectorCross(u, v);
         if (!(nn::util::VectorNormalize(&n, n) > 0.0f) || !IsUnit(n)) continue;
 
         // The face's plane, turned away from the centre
@@ -710,10 +710,10 @@ void CalcSunLightFit(ShadowCascadeFitState* pState, const nn::util::Float3& ligh
 
     // The up: the x axis crossed with the light, or, when that is (nearly) zero or parallel to it, the z axis'
     nn::util::Float3 up = {};
-    nn::util::VectorCross(&up, dir, kAxisX);
+    up = nn::util::VectorCross(dir, kAxisX);
     const f32 length = nn::util::VectorNormalize(&up, up);
     if (length < FLT_EPSILON || nn::util::math::fabs(nn::util::VectorDot(up, dir)) > kParallelCosine) {
-        nn::util::VectorCross(&up, dir, kAxisZ);
+        up = nn::util::VectorCross(dir, kAxisZ);
     }
     CalcLightViewLookAt(&pState->lightView, {0.0f, 0.0f, 0.0f}, lightDir, up);
     pState->lightProj = kLookDownZ;
@@ -1062,11 +1062,11 @@ void BuildCascadePlanes(ShadowCascadePlanes& planes,
         const nn::util::Float3& b = corners[face.b];
         const nn::util::Float3& c = corners[face.c];
         nn::util::Float3 u = {}, v = {}, n = {};
-        nn::util::VectorSubtract(&u, c, a);
+        u = nn::util::VectorSubtract(c, a);
         nn::util::VectorNormalize(&u, u);
-        nn::util::VectorSubtract(&v, b, a);
+        v = nn::util::VectorSubtract(b, a);
         nn::util::VectorNormalize(&v, v);
-        nn::util::VectorCross(&n, u, v);
+        n = nn::util::VectorCross(u, v);
         if (!(nn::util::VectorNormalize(&n, n) > 0.0f) || !IsUnit(n)) continue;
 
         // The face's plane, turned away from the centre
@@ -1085,9 +1085,9 @@ void BuildCascadePlanes(ShadowCascadePlanes& planes,
         // plane of the light and the face normal
         const nn::util::Float3& light = *pLight;
         nn::util::Float3 side = {}, m = {};
-        nn::util::VectorCross(&side, light, n);
+        side = nn::util::VectorCross(light, n);
         nn::util::VectorNormalize(&side, side);
-        nn::util::VectorCross(&m, side, light);
+        m = nn::util::VectorCross(side, light);
         if (!(nn::util::VectorNormalize(&m, m) > 0.0f) || !IsUnit(m)) continue;
         f32* pEdge = PlaneAt(planes, planes.planeCount);
         const f32 da = nn::util::VectorDot(m, a);

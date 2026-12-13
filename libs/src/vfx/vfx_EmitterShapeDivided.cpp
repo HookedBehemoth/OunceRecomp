@@ -310,7 +310,7 @@ bool EmitterDivideCircleModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::
     const nn::util::Float3& radius = *m_pRadius;
     const nn::util::Float3 scale{setScale.x * m_pShapeScale->x, setScale.y * m_pShapeScale->y,
                                  setScale.z * m_pShapeScale->z};
-    CalcRingPosition(pOutPosition, sin, cos, radius, scale, *m_pPositionRandom, info.pRandom);
+    *pOutPosition = CalcRingPosition(sin, cos, radius, scale, *m_pPositionRandom, info.pRandom);
     // the ring's direction (f_81464530): normalized twice
     *pOutDirection = NormalizeEst(NormalizeEst({sin, 0.0f, cos}));
 

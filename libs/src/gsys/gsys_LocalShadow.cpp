@@ -80,8 +80,7 @@ void LocalShadowLight::UpdateCamera(sead::DepthMode globalDepthMode, const nn::u
     sead::BoundBox3f bounds;
     bounds.SetUndef();
     for (s32 k = 0; k < 8; k++) {
-        nn::util::Float3 p;
-        nn::util::VectorTransform(&p, BoxCorner(cameraBox, k), view);
+        nn::util::Float3 p = nn::util::VectorTransform(BoxCorner(cameraBox, k), view);
         if (p.x > bounds.max.x) bounds.max.x = p.x;
         if (p.y > bounds.max.y) bounds.max.y = p.y;
         if (p.z > bounds.max.z) bounds.max.z = p.z;
@@ -99,9 +98,8 @@ void LocalShadowLight::UpdateCamera(sead::DepthMode globalDepthMode, const nn::u
         globalDepthMode == sead::DepthMode::kMinusOneToOne ? kBiasDepthMode0
         : globalDepthMode == sead::DepthMode::kZeroToOne   ? kBiasDepthMode1
                                                            : kBiasIdentity;
-    nn::util::MatrixRowMajor4x4f projView;
-    nn::util::MatrixMultiply(&projView, proj, view);
-    nn::util::MatrixMultiply(&shadowMatrix, bias, projView);
+    const nn::util::MatrixRowMajor4x4f projView = nn::util::MatrixMultiply(proj, view);
+    shadowMatrix = nn::util::MatrixMultiply(bias, projView);
 
     // The box matrix: V's inverse on the projection's volume (2 right x 2 top x (far - near), its near face at the
     // eye's near distance)
@@ -115,15 +113,14 @@ void LocalShadowLight::UpdateCamera(sead::DepthMode globalDepthMode, const nn::u
         {0.0f, nn::util::math::fabs(projection.GetTop() + projection.GetTop()), 0.0f, 0.0f},
         {0.0f, 0.0f, depth, centerZ},
     }};
-    nn::util::MatrixMultiply(&boxMatrix, inverse, volume);
+    boxMatrix = nn::util::MatrixMultiply(inverse, volume);
 
     // The box matrix's unit cube, world bounds
     boxWorld.SetUndef();
     for (s32 k = 0; k < 8; k++) {
         const nn::util::Float3 corner = {(k & 1) != 0 ? 0.5f : -0.5f, (k & 2) != 0 ? 0.5f : -0.5f,
                                          (k & 4) != 0 ? 0.5f : -0.5f};
-        nn::util::Float3 p;
-        nn::util::VectorTransform(&p, corner, boxMatrix);
+        const nn::util::Float3 p = nn::util::VectorTransform(corner, boxMatrix);
         if (boxWorld.min.x > p.x) boxWorld.min.x = p.x;
         if (boxWorld.min.y > p.y) boxWorld.min.y = p.y;
         if (boxWorld.min.z > p.z) boxWorld.min.z = p.z;

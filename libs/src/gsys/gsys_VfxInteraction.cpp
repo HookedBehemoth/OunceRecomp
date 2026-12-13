@@ -147,8 +147,7 @@ void InteractionModule::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle,
     const nn::vfx::Emitter& emitter = *info.pEmitter;
     const nn::vfx::EmitterSet& set = *info.pEmitterSet;
 
-    nn::util::Float3 world;
-    nn::util::VectorTransform(&world, ReadParticleFloat3(particle, emitter.GetPositionAttribute()),
+    const nn::util::Float3 world = nn::util::VectorTransform(ReadParticleFloat3(particle, emitter.GetPositionAttribute()),
                               emitter.CalcParticleEmitterMatrix(particle));
 
     // the scale: the base, less up to its randomness in percent, times its animation

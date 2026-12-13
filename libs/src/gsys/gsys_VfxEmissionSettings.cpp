@@ -224,8 +224,7 @@ nn::util::Float3 ReadParticleFloat3(const nn::vfx::ParticleAccessor& particle, c
 }
 
 nn::util::Float3 Transform(const nn::util::MatrixColumnMajor4x3f& matrix, const nn::util::Float3& v) {
-    nn::util::Float3 out;
-    nn::util::VectorTransform(&out, v, matrix);
+    const nn::util::Float3 out = nn::util::VectorTransform(v, matrix);
     return out;
 }
 
@@ -388,13 +387,11 @@ void EmissionSettingsModule::InheritActorVelocity(nn::vfx::ParticleAccessor& par
     const nn::vfx::ParticleAttributeRef velocityAttr = emitter.GetDirectionAttribute();
     const nn::util::Float3 velocity = ReadParticleFloat3(particle, velocityAttr);
     const nn::util::MatrixColumnMajor4x3f rotation = emitter.CalcParticleEmitterRotation(particle);
-    nn::util::Float3 world;
-    nn::util::VectorTransformNormal(&world, velocity, rotation);
+    nn::util::Float3 world = nn::util::VectorTransformNormal(velocity, rotation);
     world = {world.x + xz * actor.x, world.y + y * actor.y, world.z + xz * actor.z};
     nn::util::MatrixColumnMajor4x3f inverse;
     nn::util::MatrixInverse(&inverse, emitter.CalcParticleEmitterRotation(particle));
-    nn::util::Float3 local;
-    nn::util::VectorTransformNormal(&local, world, inverse);
+    nn::util::Float3 local = nn::util::VectorTransformNormal(world, inverse);
     particle.SetFloat3(velocityAttr, local);
     if (pUseLock != nullptr) nn::os::UnlockMutex(pUseLock);
 }

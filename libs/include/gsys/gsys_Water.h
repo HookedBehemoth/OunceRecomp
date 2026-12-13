@@ -57,7 +57,7 @@ struct WaterVolumeModel {
     /// The world matrix of a model of libs' own (the tests')
     virtual void GetWorldMatrix(nn::util::MatrixRowMajor4x3f* pOut, const nn::util::MatrixRowMajor4x3f* pPost) const = 0;
     /// The model's world matrix, for a model the game made too (a ModelUnit: its bone 0's)
-    void AskWorldMatrix(nn::util::MatrixRowMajor4x3f* pOut) const;
+    nn::util::MatrixRowMajor4x3f AskWorldMatrix() const;
 
     u32 viewMask = 0;                                // +0x08
     u32 viewResult = 0;                              // +0x0c: the views the model was not culled from
@@ -326,8 +326,7 @@ const ModelControllerParams& GetDefaultControllerParams();
 
 
 /// An instance's matrix with its scale, times `pPost` when there is one
-void CalcScaledInstanceMatrix(nn::util::MatrixRowMajor4x3f* pOut, const ModelInstance& instance,
-                              const nn::util::MatrixRowMajor4x3f* pPost);
+nn::util::MatrixRowMajor4x3f CalcScaledInstanceMatrix(const ModelInstance& instance, const nn::util::MatrixRowMajor4x3f* pPost);
 /// Lists the volumes view `view` sees, and writes their blocks and table entries
 GUEST_REPLACE(water_volume_view_list_build) void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::Frustum& frustum);
 

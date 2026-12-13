@@ -68,7 +68,7 @@ void CalcRingRim(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection
     f32 sin = 0.0f;
     f32 cos = 0.0f;
     SinCosDegrees(&sin, &cos, CalcArcDegrees(info.batchRandom, arc, startArc, isStartRandom, info.pRandom));
-    CalcRingPosition(pOutPosition, sin, cos, radius, scale, jitter, info.pRandom);
+    *pOutPosition = CalcRingPosition(sin, cos, radius, scale, jitter, info.pRandom);
     *pOutDirection = NormalizeEst(NormalizeEst({sin, 0.0f, cos}));   // f_81464530
 }
 
@@ -80,7 +80,7 @@ void CalcDisc(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, E
     f32 cos = 0.0f;
     SinCosDegrees(&sin, &cos, CalcArcDegrees(info.batchRandom, arc, startArc, isStartRandom, info.pRandom));
     const f32 fill = CalcFillRadius(voidRatio, info.pRandom);
-    CalcRingPosition(pOutPosition, sin * fill, cos * fill, radius, scale, jitter, info.pRandom);
+    *pOutPosition = CalcRingPosition(sin * fill, cos * fill, radius, scale, jitter, info.pRandom);
     const f32 radiusX = radius.x * scale.x;
     const f32 radiusZ = radius.z * scale.z;
     if (radiusX * radiusX < MinRadiusSq) {
@@ -119,17 +119,19 @@ nn::util::Float3 CalcSpherePoint(EmitShapeInfo& info, s32 arcOpeningType, f32 lo
 }  // namespace
 
 // f_81464360: a point of the ring, and a random point of a ball around it
-void CalcRingPosition(nn::util::Float3* pOut, f32 sinA, f32 cosA, const nn::util::Float3& radius,
-                      const nn::util::Float3& scale, f32 jitter, Random* pRandom) {
+nn::util::Float3 CalcRingPosition(f32 sinA, f32 cosA, const nn::util::Float3& radius, const nn::util::Float3& scale,
+                                  f32 jitter, Random* pRandom) {
     const f32 height = pRandom->GetF32Signed();
     const f32 ring = nn::util::math::sqrt(nn::util::math::fma(-height, height, 1.0f));
     const f32 turn = pRandom->GetF32();
     f32 sin = 0.0f;
     f32 cos = 0.0f;
     nn::util::VectorSinCosEst(&sin, &cos, (turn + turn) * Pi);
-    pOut->z = nn::util::math::fma(cosA, radius.z * scale.z, jitter * (ring * sin));
-    pOut->x = nn::util::math::fma(sinA, radius.x * scale.x, jitter * (ring * cos));
-    pOut->y = jitter * height + 0.0f;
+    return {
+        nn::util::math::fma(sinA, radius.x * scale.x, jitter * (ring * cos)),
+        jitter * height + 0.0f,
+        nn::util::math::fma(cosA, radius.z * scale.z, jitter * (ring * sin)),
+    };
 }
 
 // f_81464bc0: turns +y to the axis (0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z) by the shortest rotation

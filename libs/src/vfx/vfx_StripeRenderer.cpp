@@ -574,8 +574,7 @@ nn::util::MatrixColumnMajor4x3f StripeARenderer::CalcPointMatrix(const ParticleA
         r1.w = setMatrix[3].y + p.y;
         r2.w = setMatrix[3].z + p.z;
     } else if (followType != 1) {
-        nn::util::MatrixIdentity(&out);
-        return out;
+        return nn::util::MatrixColumnMajor4x3f::Identity();
     }
     out.c[0] = {r0.x, r1.x, r2.x, 0.0f};
     out.c[1] = {r0.y, r1.y, r2.y, 0.0f};
@@ -868,8 +867,7 @@ Matrix CalcStripePointMatrix(s32 followType, const RendererPostCalcInfo& info, s
     if (followType == 0) return CalcEmitterMatrix(emitter, set, true);
     Matrix out;
     if (followType != 1 && followType != 2) {
-        nn::util::MatrixIdentity(&out);
-        return out;
+        return Matrix::Identity();
     }
     const ParticleAttributeBuffer& attributes = *info.pAttributes;
     const u8* pRecord = attributes.pData + attributes.stride * static_cast<u64>(static_cast<s64>(slot));

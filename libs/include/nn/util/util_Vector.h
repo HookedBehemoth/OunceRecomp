@@ -9,52 +9,35 @@ inline f32 VectorDot(const Float3& a, const Float3& b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
-inline void VectorCross(Float3* pOut, const Float3& a, const Float3& b) {
-    const f32 x = a.y * b.z - a.z * b.y;
-    const f32 y = a.z * b.x - a.x * b.z;
-    const f32 z = a.x * b.y - a.y * b.x;
-    pOut->x = x;
-    pOut->y = y;
-    pOut->z = z;
+inline Float3 VectorCross(const Float3& a, const Float3& b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
 
-inline void VectorSubtract(Float3* pOut, const Float3& a, const Float3& b) {
-    pOut->x = a.x - b.x;
-    pOut->y = a.y - b.y;
-    pOut->z = a.z - b.z;
+inline Float3 VectorSubtract(const Float3& a, const Float3& b) {
+    return {a.x - b.x, a.y - b.y, a.z - b.z};
 }
 
-inline void VectorAdd(Float3* pOut, const Float3& a, const Float3& b) {
-    pOut->x = a.x + b.x;
-    pOut->y = a.y + b.y;
-    pOut->z = a.z + b.z;
+inline Float3 VectorAdd(const Float3& a, const Float3& b) {
+    return {a.x + b.x, a.y + b.y, a.z + b.z};
 }
 
-inline void VectorMultiply(Float3* pOut, const Float3& v, f32 scale) {
-    pOut->x = v.x * scale;
-    pOut->y = v.y * scale;
-    pOut->z = v.z * scale;
+inline Float3 VectorMultiply(const Float3& v, f32 scale) {
+    return {v.x * scale, v.y * scale, v.z * scale};
 }
 
 /// a + (b - a) * t
-inline void VectorLerp(Float3* pOut, const Float3& a, const Float3& b, f32 t) {
-    pOut->x = a.x + (b.x - a.x) * t;
-    pOut->y = a.y + (b.y - a.y) * t;
-    pOut->z = a.z + (b.z - a.z) * t;
+inline Float3 VectorLerp(const Float3& a, const Float3& b, f32 t) {
+    return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t};
 }
 
 /// The smaller of each component
-inline void VectorMinimum(Float3* pOut, const Float3& a, const Float3& b) {
-    pOut->x = b.x < a.x ? b.x : a.x;
-    pOut->y = b.y < a.y ? b.y : a.y;
-    pOut->z = b.z < a.z ? b.z : a.z;
+inline Float3 VectorMinimum(const Float3& a, const Float3& b) {
+    return {b.x < a.x ? b.x : a.x, b.y < a.y ? b.y : a.y, b.z < a.z ? b.z : a.z};
 }
 
 /// The larger of each component
-inline void VectorMaximum(Float3* pOut, const Float3& a, const Float3& b) {
-    pOut->x = a.x < b.x ? b.x : a.x;
-    pOut->y = a.y < b.y ? b.y : a.y;
-    pOut->z = a.z < b.z ? b.z : a.z;
+inline Float3 VectorMaximum(const Float3& a, const Float3& b) {
+    return {a.x < b.x ? b.x : a.x, a.y < b.y ? b.y : a.y, a.z < b.z ? b.z : a.z};
 }
 
 inline f32 VectorLengthSquared(const Float3& v) {
@@ -66,9 +49,7 @@ inline f32 VectorLength(const Float3& v) {
 }
 
 inline f32 VectorDistance(const Float3& a, const Float3& b) {
-    Float3 d;
-    VectorSubtract(&d, a, b);
-    return VectorLength(d);
+    return VectorLength(VectorSubtract(a, b));
 }
 
 inline f32 VectorDot(const Float4& a, const Float4& b) {

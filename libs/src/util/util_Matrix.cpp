@@ -114,7 +114,7 @@ bool MatrixInverse(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x4f& valu
     return true;
 }
 
-void MatrixMultiply(MatrixColumnMajor4x3f* pOutValue, const MatrixColumnMajor4x3f& a, const MatrixColumnMajor4x3f& b) {
+MatrixColumnMajor4x3f MatrixMultiply(const MatrixColumnMajor4x3f& a, const MatrixColumnMajor4x3f& b) {
     MatrixColumnMajor4x3f r;
     for (s32 col = 0; col < 4; ++col) {
         const Float4& bc = b.c[col];
@@ -123,7 +123,7 @@ void MatrixMultiply(MatrixColumnMajor4x3f* pOutValue, const MatrixColumnMajor4x3
         r.c[col].z = a.c[0].z * bc.x + a.c[1].z * bc.y + a.c[2].z * bc.z + (col == 3 ? a.c[3].z : 0.0f);
         r.c[col].w = 0.0f;
     }
-    *pOutValue = r;
+    return r;
 }
 
 bool MatrixInverse(MatrixColumnMajor4x3f* pOutValue, const MatrixColumnMajor4x3f& value) {
@@ -180,7 +180,7 @@ bool MatrixInverse(MatrixColumnMajor4x4f* pOutValue, const MatrixColumnMajor4x4f
     return true;
 }
 
-void MatrixMultiply(MatrixColumnMajor4x4f* pOutValue, const MatrixColumnMajor4x4f& a, const MatrixColumnMajor4x3f& b) {
+MatrixColumnMajor4x4f MatrixMultiply(const MatrixColumnMajor4x4f& a, const MatrixColumnMajor4x3f& b) {
     MatrixColumnMajor4x4f out;
     for (s32 col = 0; col < 4; ++col) {
         const Float4& bc = b.c[col];
@@ -194,7 +194,7 @@ void MatrixMultiply(MatrixColumnMajor4x4f* pOutValue, const MatrixColumnMajor4x4
     out.c[3].y = a.c[3].y + out.c[3].y;
     out.c[3].z = a.c[3].z + out.c[3].z;
     out.c[3].w = a.c[3].w + out.c[3].w;
-    *pOutValue = out;
+    return out;
 }
 
 void MatrixLookAtRightHanded(MatrixRowMajor4x3f* pOutValue, const Double3& eye, const Double3& at, const Float3& up) {
@@ -208,11 +208,11 @@ void MatrixLookAtRightHanded(MatrixRowMajor4x3f* pOutValue, const Double3& eye, 
     VectorNormalize(&z, z);
 
     Float3 x = {};
-    VectorCross(&x, up, z);
+    x = VectorCross(up, z);
     VectorNormalize(&x, x);
 
     Float3 y = {};
-    VectorCross(&y, z, x);
+    y = VectorCross(z, x);
 
     const f64 tx = eye.x * static_cast<f64>(x.x) + eye.y * static_cast<f64>(x.y) + eye.z * static_cast<f64>(x.z);
     const f64 ty = eye.x * static_cast<f64>(y.x) + eye.y * static_cast<f64>(y.y) + eye.z * static_cast<f64>(y.z);
@@ -242,7 +242,7 @@ void MatrixLookAtRightHanded(MatrixRowMajor4x3f* pOutValue, const Float3& eye, c
 
 // ---- Products, conversions and vector transforms --------------------------------------------------------------------
 
-void MatrixMultiply(MatrixRowMajor4x3f* pOutValue, const MatrixRowMajor4x3f& a, const MatrixRowMajor4x3f& b) {
+MatrixRowMajor4x3f MatrixMultiply(const MatrixRowMajor4x3f& a, const MatrixRowMajor4x3f& b) {
     MatrixRowMajor4x3f out;
     for (s32 r = 0; r < 3; ++r) {
         for (s32 c = 0; c < 4; ++c) {
@@ -250,20 +250,20 @@ void MatrixMultiply(MatrixRowMajor4x3f* pOutValue, const MatrixRowMajor4x3f& a, 
         }
         out.m[r][3] += a.m[r][3];
     }
-    *pOutValue = out;
+    return out;
 }
 
-void MatrixMultiply(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x4f& a, const MatrixRowMajor4x4f& b) {
+MatrixRowMajor4x4f MatrixMultiply(const MatrixRowMajor4x4f& a, const MatrixRowMajor4x4f& b) {
     MatrixRowMajor4x4f out;
     for (s32 r = 0; r < 4; ++r) {
         for (s32 c = 0; c < 4; ++c) {
             out.m[r][c] = a.m[r][0] * b.m[0][c] + a.m[r][1] * b.m[1][c] + a.m[r][2] * b.m[2][c] + a.m[r][3] * b.m[3][c];
         }
     }
-    *pOutValue = out;
+    return out;
 }
 
-void MatrixMultiply(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x4f& a, const MatrixRowMajor4x3f& b) {
+MatrixRowMajor4x4f MatrixMultiply(const MatrixRowMajor4x4f& a, const MatrixRowMajor4x3f& b) {
     // (a's last column first, then each product added in one rounding: as the engine's code)
     MatrixRowMajor4x4f out;
     for (s32 r = 0; r < 4; ++r) {
@@ -273,19 +273,19 @@ void MatrixMultiply(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x4f& a, 
             out.m[r][c] = sum;
         }
     }
-    *pOutValue = out;
+    return out;
 }
 
-void MatrixIdentity(MatrixRowMajor4x3f* pOutValue) {
-    *pOutValue = {{
+MatrixRowMajor4x3f MatrixRowMajor4x3f::Identity() {
+    return {{
         {1.0f, 0.0f, 0.0f, 0.0f},
         {0.0f, 1.0f, 0.0f, 0.0f},
         {0.0f, 0.0f, 1.0f, 0.0f},
     }};
 }
 
-void MatrixIdentity(MatrixRowMajor4x4f* pOutValue) {
-    *pOutValue = {{
+MatrixRowMajor4x4f MatrixRowMajor4x4f::Identity() {
+    return {{
         {1.0f, 0.0f, 0.0f, 0.0f},
         {0.0f, 1.0f, 0.0f, 0.0f},
         {0.0f, 0.0f, 1.0f, 0.0f},
@@ -293,33 +293,34 @@ void MatrixIdentity(MatrixRowMajor4x4f* pOutValue) {
     }};
 }
 
-void MatrixIdentity(MatrixColumnMajor4x3f* pOutValue) {
-    pOutValue->c[0] = {1.0f, 0.0f, 0.0f, 0.0f};
-    pOutValue->c[1] = {0.0f, 1.0f, 0.0f, 0.0f};
-    pOutValue->c[2] = {0.0f, 0.0f, 1.0f, 0.0f};
-    pOutValue->c[3] = {0.0f, 0.0f, 0.0f, 0.0f};
+MatrixColumnMajor4x3f MatrixColumnMajor4x3f::Identity() {
+    MatrixColumnMajor4x3f out;
+    out.c[0] = {1.0f, 0.0f, 0.0f, 0.0f};
+    out.c[1] = {0.0f, 1.0f, 0.0f, 0.0f};
+    out.c[2] = {0.0f, 0.0f, 1.0f, 0.0f};
+    out.c[3] = {0.0f, 0.0f, 0.0f, 0.0f};
+    return out;
 }
 
-void MatrixConvert(MatrixRowMajor4x3f* pOutValue, const MatrixColumnMajor4x3f& value) {
-    const Float4* c = value.c;
-    *pOutValue = {{
+MatrixRowMajor4x3f MatrixColumnMajor4x3f::ToRowMajor() const {
+    return {{
         {c[0].x, c[1].x, c[2].x, c[3].x},
         {c[0].y, c[1].y, c[2].y, c[3].y},
         {c[0].z, c[1].z, c[2].z, c[3].z},
     }};
 }
 
-void MatrixConvert(MatrixColumnMajor4x3f* pOutValue, const MatrixRowMajor4x3f& value) {
-    const auto& m = value.m;
-    pOutValue->c[0] = {m[0][0], m[1][0], m[2][0], 0.0f};
-    pOutValue->c[1] = {m[0][1], m[1][1], m[2][1], 0.0f};
-    pOutValue->c[2] = {m[0][2], m[1][2], m[2][2], 0.0f};
-    pOutValue->c[3] = {m[0][3], m[1][3], m[2][3], 0.0f};
+MatrixColumnMajor4x3f MatrixRowMajor4x3f::ToColumnMajor() const {
+    MatrixColumnMajor4x3f out;
+    out.c[0] = {m[0][0], m[1][0], m[2][0], 0.0f};
+    out.c[1] = {m[0][1], m[1][1], m[2][1], 0.0f};
+    out.c[2] = {m[0][2], m[1][2], m[2][2], 0.0f};
+    out.c[3] = {m[0][3], m[1][3], m[2][3], 0.0f};
+    return out;
 }
 
-void MatrixConvert(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x3f& value) {
-    const auto& m = value.m;
-    *pOutValue = {{
+MatrixRowMajor4x4f MatrixRowMajor4x3f::ToRowMajor4x4() const {
+    return {{
         {m[0][0], m[0][1], m[0][2], m[0][3]},
         {m[1][0], m[1][1], m[1][2], m[1][3]},
         {m[2][0], m[2][1], m[2][2], m[2][3]},
@@ -327,74 +328,70 @@ void MatrixConvert(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x3f& valu
     }};
 }
 
-void MatrixConvert(MatrixColumnMajor4x4f* pOutValue, const MatrixColumnMajor4x3f& value) {
-    pOutValue->c[0] = {value.c[0].x, value.c[0].y, value.c[0].z, 0.0f};
-    pOutValue->c[1] = {value.c[1].x, value.c[1].y, value.c[1].z, 0.0f};
-    pOutValue->c[2] = {value.c[2].x, value.c[2].y, value.c[2].z, 0.0f};
-    pOutValue->c[3] = {value.c[3].x, value.c[3].y, value.c[3].z, 1.0f};
+MatrixColumnMajor4x4f MatrixColumnMajor4x3f::ToColumnMajor4x4() const {
+    MatrixColumnMajor4x4f out;
+    out.c[0] = {c[0].x, c[0].y, c[0].z, 0.0f};
+    out.c[1] = {c[1].x, c[1].y, c[1].z, 0.0f};
+    out.c[2] = {c[2].x, c[2].y, c[2].z, 0.0f};
+    out.c[3] = {c[3].x, c[3].y, c[3].z, 1.0f};
+    return out;
 }
 
-void MatrixTranspose(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x4f& value) {
+MatrixRowMajor4x4f MatrixRowMajor4x4f::Transposed() const {
     MatrixRowMajor4x4f out;
     for (s32 r = 0; r < 4; ++r) {
         for (s32 c = 0; c < 4; ++c) {
-            out.m[r][c] = value.m[c][r];
+            out.m[r][c] = m[c][r];
         }
     }
-    *pOutValue = out;
+    return out;
 }
 
-void VectorTransform(Float3* pOutValue, const Float3& v, const MatrixRowMajor4x3f& m) {
-    const Float3 out = {
+Float3 VectorTransform(const Float3& v, const MatrixRowMajor4x3f& m) {
+    return {
         m.m[0][0] * v.x + m.m[0][1] * v.y + m.m[0][2] * v.z + m.m[0][3],
         m.m[1][0] * v.x + m.m[1][1] * v.y + m.m[1][2] * v.z + m.m[1][3],
         m.m[2][0] * v.x + m.m[2][1] * v.y + m.m[2][2] * v.z + m.m[2][3],
     };
-    *pOutValue = out;
 }
 
-void VectorTransform(Float3* pOutValue, const Float3& v, const MatrixColumnMajor4x3f& m) {
-    const Float3 out = {
+Float3 VectorTransform(const Float3& v, const MatrixColumnMajor4x3f& m) {
+    return {
         m.c[0].x * v.x + m.c[1].x * v.y + m.c[2].x * v.z + m.c[3].x,
         m.c[0].y * v.x + m.c[1].y * v.y + m.c[2].y * v.z + m.c[3].y,
         m.c[0].z * v.x + m.c[1].z * v.y + m.c[2].z * v.z + m.c[3].z,
     };
-    *pOutValue = out;
 }
 
-void VectorTransform(Float4* pOutValue, const Float4& v, const MatrixRowMajor4x4f& m) {
-    const Float4 out = {
+Float4 VectorTransform(const Float4& v, const MatrixRowMajor4x4f& m) {
+    return {
         m.m[0][0] * v.x + m.m[0][1] * v.y + m.m[0][2] * v.z + m.m[0][3] * v.w,
         m.m[1][0] * v.x + m.m[1][1] * v.y + m.m[1][2] * v.z + m.m[1][3] * v.w,
         m.m[2][0] * v.x + m.m[2][1] * v.y + m.m[2][2] * v.z + m.m[2][3] * v.w,
         m.m[3][0] * v.x + m.m[3][1] * v.y + m.m[3][2] * v.z + m.m[3][3] * v.w,
     };
-    *pOutValue = out;
 }
 
-void VectorTransformCoord(Float3* pOutValue, const Float3& v, const MatrixRowMajor4x4f& m) {
-    Float4 h;
-    VectorTransform(&h, {v.x, v.y, v.z, 1.0f}, m);
+Float3 VectorTransformCoord(const Float3& v, const MatrixRowMajor4x4f& m) {
+    const Float4 h = VectorTransform({v.x, v.y, v.z, 1.0f}, m);
     const f32 invW = 1.0f / h.w;
-    *pOutValue = {h.x * invW, h.y * invW, h.z * invW};
+    return {h.x * invW, h.y * invW, h.z * invW};
 }
 
-void VectorTransformNormal(Float3* pOutValue, const Float3& v, const MatrixRowMajor4x3f& m) {
-    const Float3 out = {
+Float3 VectorTransformNormal(const Float3& v, const MatrixRowMajor4x3f& m) {
+    return {
         m.m[0][0] * v.x + m.m[0][1] * v.y + m.m[0][2] * v.z,
         m.m[1][0] * v.x + m.m[1][1] * v.y + m.m[1][2] * v.z,
         m.m[2][0] * v.x + m.m[2][1] * v.y + m.m[2][2] * v.z,
     };
-    *pOutValue = out;
 }
 
-void VectorTransformNormal(Float3* pOutValue, const Float3& v, const MatrixColumnMajor4x3f& m) {
-    const Float3 out = {
+Float3 VectorTransformNormal(const Float3& v, const MatrixColumnMajor4x3f& m) {
+    return {
         m.c[0].x * v.x + m.c[1].x * v.y + m.c[2].x * v.z,
         m.c[0].y * v.x + m.c[1].y * v.y + m.c[2].y * v.z,
         m.c[0].z * v.x + m.c[1].z * v.y + m.c[2].z * v.z,
     };
-    *pOutValue = out;
 }
 
 }  // namespace nn::util

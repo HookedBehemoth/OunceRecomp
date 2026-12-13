@@ -94,12 +94,12 @@ void VfxGsysState::UpdateMatrixHistory(VfxViewBlock& block, const EnvCameraRecor
     const nn::util::MatrixRowMajor4x4f& projection = camera.camera.projection;
     const bool jumped = nn::util::math::sqrt(x * x + y * y + z * z) / frameStep > kCameraJumpDistance;
     block.previousViewProjection = previousViewProjection;
-    nn::util::MatrixMultiply(&previousViewProjection, projection, camera.viewMatrix);
+    previousViewProjection = nn::util::MatrixMultiply(projection, camera.viewMatrix);
     if (jumped) {
         block.previousViewProjection = previousViewProjection;
         block.translatedViewProjection = previousViewProjection;
     } else {
-        nn::util::MatrixMultiply(&block.translatedViewProjection, projection, CalcViewAt(camera, previous));
+        block.translatedViewProjection = nn::util::MatrixMultiply(projection, CalcViewAt(camera, previous));
     }
     translatedViewProjection = block.translatedViewProjection;
 }

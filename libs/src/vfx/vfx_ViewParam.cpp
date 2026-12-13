@@ -9,21 +9,21 @@ namespace nn::vfx {
 // f_8027d040
 void ViewParam::Build(s32 width, s32 height, const nn::util::MatrixColumnMajor4x3f& viewMatrix,
                       const nn::util::MatrixColumnMajor4x4f& projectionMatrix, f32 nearValue, f32 farValue) {
-    nn::util::MatrixConvert(&view, viewMatrix);
+    view = viewMatrix.ToColumnMajor4x4();
 
     nn::util::MatrixColumnMajor4x3f inverse;
     nn::util::MatrixInverse(&inverse, viewMatrix);
-    nn::util::MatrixConvert(&inverseView, inverse);
+    inverseView = inverse.ToColumnMajor4x4();
 
     projection = projectionMatrix;
-    nn::util::MatrixMultiply(&viewProjection, projectionMatrix, viewMatrix);
+    viewProjection = nn::util::MatrixMultiply(projectionMatrix, viewMatrix);
     nn::util::MatrixInverse(&inverseProjection, projection);
     nn::util::MatrixInverse(&inverseViewProjection, viewProjection);
 
     nn::util::MatrixColumnMajor4x3f rotation = viewMatrix;
     rotation.c[3] = {0.0f, 0.0f, 0.0f, 0.0f};
     nn::util::MatrixInverse(&inverse, rotation);
-    nn::util::MatrixConvert(&inverseViewRotation, inverse);
+    inverseViewRotation = inverse.ToColumnMajor4x4();
 
     eyePosition.x = inverseView.c[3].x;
     eyePosition.y = inverseView.c[3].y;

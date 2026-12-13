@@ -35,21 +35,17 @@ void CalcOccluderRectMode1(const GridProjSetup& proj, OccluderRect& rect, const 
     // the plane across the line to its centre.
     nn::util::Float3 toEye = {-center.x, -center.y, -center.z};
     nn::util::VectorNormalize(&toEye, toEye);
-    nn::util::Float3 right;
-    nn::util::VectorCross(&right, {0.0f, 1.0f, 0.0f}, toEye);
+    nn::util::Float3 right = nn::util::VectorCross({0.0f, 1.0f, 0.0f}, toEye);
     nn::util::VectorNormalize(&right, right);
-    nn::util::Float3 up;
-    nn::util::VectorCross(&up, toEye, right);
-    nn::util::Float3 side;
-    nn::util::VectorCross(&side, up, toEye);
+    const nn::util::Float3 up = nn::util::VectorCross(toEye, right);
+    const nn::util::Float3 side = nn::util::VectorCross(up, toEye);
 
-    nn::util::Float3 offset;
-    nn::util::VectorAdd(&offset, up, side);
-    nn::util::VectorMultiply(&offset, offset, radius);
+    nn::util::Float3 offset = nn::util::VectorAdd(up, side);
+    offset = nn::util::VectorMultiply(offset, radius);
 
     nn::util::Float3 corners[2];
-    nn::util::VectorSubtract(&corners[0], center, offset);
-    nn::util::VectorAdd(&corners[1], center, offset);
+    corners[0] = nn::util::VectorSubtract(center, offset);
+    corners[1] = nn::util::VectorAdd(center, offset);
     CalcOccluderRectPoints(proj, rect, corners, 2);
 }
 

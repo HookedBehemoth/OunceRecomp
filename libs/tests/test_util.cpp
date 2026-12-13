@@ -102,13 +102,13 @@ void TestVectorAndLookAt() {
     NN_TEST_NEAR(nn::util::VectorDot(a, b), 11.0f, 1e-6f);
 
     nn::util::Float3 sub = {};
-    nn::util::VectorSubtract(&sub, a, b);
+    sub = nn::util::VectorSubtract(a, b);
     NN_TEST_NEAR(sub.x, 2.0f, 1e-6f);
     NN_TEST_NEAR(sub.y, 2.0f, 1e-6f);
     NN_TEST_NEAR(sub.z, -3.0f, 1e-6f);
 
     nn::util::Float3 cross = {};
-    nn::util::VectorCross(&cross, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f});
+    cross = nn::util::VectorCross({1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f});
     NN_TEST_NEAR(cross.x, 0.0f, 1e-6f);
     NN_TEST_NEAR(cross.y, 0.0f, 1e-6f);
     NN_TEST_NEAR(cross.z, 1.0f, 1e-6f);
@@ -178,7 +178,7 @@ void TestMatrixInverse() {
     nn::util::MatrixColumnMajor4x3f invCm = {};
     NN_TEST_CHECK(nn::util::MatrixInverse(&invCm, cm));
     nn::util::MatrixColumnMajor4x3f prod = {};
-    nn::util::MatrixMultiply(&prod, cm, invCm);
+    prod = nn::util::MatrixMultiply(cm, invCm);
     NN_TEST_NEAR(prod.c[0].x, 1.0f, 1e-5f);
     NN_TEST_NEAR(prod.c[1].y, 1.0f, 1e-5f);
     NN_TEST_NEAR(prod.c[2].z, 1.0f, 1e-5f);

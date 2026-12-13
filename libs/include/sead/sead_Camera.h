@@ -26,14 +26,14 @@ public:
 
     /// The camera's position, its look direction (toward -z of camera space), right and up vectors in world space,
     /// read from the view matrix.
-    void getWorldPosByMatrix(nn::util::Float3* pDst) const;
-    void getLookVectorByMatrix(nn::util::Float3* pDst) const;
-    void getRightVectorByMatrix(nn::util::Float3* pDst) const;
-    void getUpVectorByMatrix(nn::util::Float3* pDst) const;
+    nn::util::Float3 getWorldPosByMatrix() const;
+    nn::util::Float3 getLookVectorByMatrix() const;
+    nn::util::Float3 getRightVectorByMatrix() const;
+    nn::util::Float3 getUpVectorByMatrix() const;
     /// A world position in camera space.
-    void worldPosToCameraPosByMatrix(nn::util::Float3* pDst, const nn::util::Float3& worldPos) const;
+    nn::util::Float3 worldPosToCameraPosByMatrix(const nn::util::Float3& worldPos) const;
     /// A camera space position in world space.
-    void cameraPosToWorldPosByMatrix(nn::util::Float3* pDst, const nn::util::Float3& cameraPos) const;
+    nn::util::Float3 cameraPosToWorldPosByMatrix(const nn::util::Float3& cameraPos) const;
 
 protected:
     nn::util::MatrixRowMajor4x3f m_Matrix = {};  // +0x08

@@ -77,26 +77,28 @@ nn::util::MatrixRowMajor4x3f MakeSurfaceMatrix() {
 
 // ---- Water volume view list -------------------------------------------------
 
-void CalcScaledInstanceMatrix(nn::util::MatrixRowMajor4x3f* pOut, const ModelInstance& instance,
-                              const nn::util::MatrixRowMajor4x3f* pPost) {
+nn::util::MatrixRowMajor4x3f CalcScaledInstanceMatrix(const ModelInstance& instance, const nn::util::MatrixRowMajor4x3f* pPost) {
     const auto& m = instance.matrix.m;
     const nn::util::Float3& scale = instance.scale;
+    nn::util::MatrixRowMajor4x3f out;
     for (s32 r = 0; r < 3; ++r) {
-        pOut->m[r][0] = m[r][0] * scale.x;
-        pOut->m[r][1] = m[r][1] * scale.y;
-        pOut->m[r][2] = m[r][2] * scale.z;
-        pOut->m[r][3] = m[r][3];
+        out.m[r][0] = m[r][0] * scale.x;
+        out.m[r][1] = m[r][1] * scale.y;
+        out.m[r][2] = m[r][2] * scale.z;
+        out.m[r][3] = m[r][3];
     }
-    if (pPost != nullptr) *pOut = Multiply(*pOut, *pPost);
+    return pPost != nullptr ? Multiply(out, *pPost) : out;
 }
 
-void WaterVolumeModel::AskWorldMatrix(nn::util::MatrixRowMajor4x3f* pOut) const {
+nn::util::MatrixRowMajor4x3f WaterVolumeModel::AskWorldMatrix() const {
+    nn::util::MatrixRowMajor4x3f out;
     if (engine::IsEngineObject(this)) {
         // (the engine's model is a unit: its bone 0's)
-        reinterpret_cast<const ModelUnit*>(this)->CalcBoneWorldMatrix(pOut, 0);
+        reinterpret_cast<const ModelUnit*>(this)->CalcBoneWorldMatrix(&out, 0);
     } else {
-        GetWorldMatrix(pOut, nullptr);
+        GetWorldMatrix(&out, nullptr);
     }
+    return out;
 }
 
 void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::Frustum& frustum) {
@@ -131,9 +133,9 @@ void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::F
             block.surface = Multiply(item.world, surface);
         } else {
             if (item.pModel->pInstanceSet == nullptr) {
-                item.pModel->AskWorldMatrix(&block.world);
+                block.world = item.pModel->AskWorldMatrix();
             } else {
-                CalcScaledInstanceMatrix(&block.world, *item.pInstance, nullptr);
+                block.world = CalcScaledInstanceMatrix(*item.pInstance, nullptr);
             }
             block.surface = block.world;
         }

@@ -15,9 +15,9 @@ inline nn::util::Float4 MakeSidePlane(const nn::util::Float3& p0, const nn::util
     nn::util::Float3 e0 = {};
     nn::util::Float3 e1 = {};
     nn::util::Float3 n = {};
-    nn::util::VectorSubtract(&e0, p0, p2);
-    nn::util::VectorSubtract(&e1, p1, p2);
-    nn::util::VectorCross(&n, e0, e1);
+    e0 = nn::util::VectorSubtract(p0, p2);
+    e1 = nn::util::VectorSubtract(p1, p2);
+    n = nn::util::VectorCross(e0, e1);
     nn::util::VectorNormalize(&n, n);
     const f32 d = nn::util::VectorDot(n, p0);
     return {n.x, n.y, n.z, d};

@@ -262,8 +262,7 @@ void BoneEmissionModule::Place(nn::vfx::ParticleAccessor& particle, const nn::vf
 
     nn::util::MatrixColumnMajor4x3f inverse;
     nn::util::MatrixInverse(&inverse, world);
-    nn::util::Float3 inEmitter;
-    nn::util::VectorTransform(&inEmitter, placement.position, inverse);
+    const nn::util::Float3 inEmitter = nn::util::VectorTransform(placement.position, inverse);
     particle.SetFloat3(emitter.GetPositionAttribute(), inEmitter);
 
     if (!m_HasDefaultAttribute) return;

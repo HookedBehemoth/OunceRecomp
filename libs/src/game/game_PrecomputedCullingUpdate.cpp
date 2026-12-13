@@ -229,7 +229,7 @@ void PrecomputedCulling::ClearLists() {
 }
 
 void PrecomputedCulling::UpdateEye(const sead::Camera* pCamera) {
-    if (pCamera != nullptr) pCamera->getWorldPosByMatrix(&eye);
+    if (pCamera != nullptr) eye = pCamera->getWorldPosByMatrix();
 }
 
 void PrecomputedCulling::CollectPositions(PrecomputedCullingPositions* pPositions, bool isEventRunning) {

@@ -191,7 +191,7 @@ void Stars::DrawSingle(agl::DrawHolder& holder, const StarContext& context) cons
     const s32 count = hasData ? nn::util::Min(single.count, starDataCount) : single.count;
     const Camera& camera = *context.pCamera;
     SingleStarBlock block;
-    nn::util::MatrixMultiply(&block.viewProjection, camera.projection, camera.viewMatrix);
+    block.viewProjection = nn::util::MatrixMultiply(camera.projection, camera.viewMatrix);
     block.toWorld = context.toWorld;
     block.starParam0 = single.starParam0;
     block.starParam1 = single.starParam1;

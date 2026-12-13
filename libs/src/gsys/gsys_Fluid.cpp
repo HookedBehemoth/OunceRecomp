@@ -314,7 +314,7 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
     SetGrid(block, fluidView, move, eye);
     SetTextures(block, area, fluidView.time, lastTime, *pRandom);
     const sead::Frustum& frustum = view.pCameras->camera;
-    nn::util::MatrixMultiply(&block.viewProjection, frustum.projection, frustum.view);
+    block.viewProjection = nn::util::MatrixMultiply(frustum.projection, frustum.view);
 
     const RmScene& scene = *static_cast<const EnvPlayer*>(hr_pWorld)->pScene;
     if (scene.pVolumeFog != nullptr) {

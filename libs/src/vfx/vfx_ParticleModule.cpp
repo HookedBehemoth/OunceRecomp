@@ -78,8 +78,7 @@ bool InheritVelocityModule::OnParticleInit(ParticleAccessor& particle, ParticleI
     const Emitter& emitter = *info.pEmitter;
     if (emitter.GetTime() == 0.0f) return true;
 
-    nn::util::MatrixColumnMajor4x3f world;
-    nn::util::MatrixMultiply(&world, info.setMatrix, info.emitterMatrix);
+    const nn::util::MatrixColumnMajor4x3f world = nn::util::MatrixMultiply(info.setMatrix, info.emitterMatrix);
     const nn::util::Float4 last = TransformPoint(emitter.GetPreviousSetMatrix(), emitter.GetPreviousLocalMatrix().c[3]);
     const nn::util::Float3 moved = {world.c[3].x - last.x, world.c[3].y - last.y, world.c[3].z - last.z};
 

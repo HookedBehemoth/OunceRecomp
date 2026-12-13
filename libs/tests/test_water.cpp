@@ -102,7 +102,7 @@ void TestScaledInstanceMatrix() {
     inst.scale = {2.0f, 3.0f, 4.0f};
 
     nn::util::MatrixRowMajor4x3f out;
-    gsys::CalcScaledInstanceMatrix(&out, inst, nullptr);
+    out = gsys::CalcScaledInstanceMatrix(inst, nullptr);
     NN_TEST_NEAR(out.m[0][0], 2.0f, 1e-6f);
     NN_TEST_NEAR(out.m[1][1], 3.0f, 1e-6f);
     NN_TEST_NEAR(out.m[2][2], 4.0f, 1e-6f);
@@ -113,7 +113,7 @@ void TestScaledInstanceMatrix() {
     // Times a 90-degree rotation around z with a translation (1, 0, 0)
     const nn::util::MatrixRowMajor4x3f post = {
         {{0.0f, -1.0f, 0.0f, 1.0f}, {1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}}};
-    gsys::CalcScaledInstanceMatrix(&out, inst, &post);
+    out = gsys::CalcScaledInstanceMatrix(inst, &post);
     NN_TEST_NEAR(out.m[0][1], -2.0f, 1e-5f);
     NN_TEST_NEAR(out.m[0][3], 7.0f, 1e-5f);  // 5 + 2*1
     NN_TEST_NEAR(out.m[1][0], 3.0f, 1e-5f);

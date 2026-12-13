@@ -308,21 +308,19 @@ void SkeletonObj::CalculateBillboardMtx(nn::util::MatrixColumnMajor4x3f* pOutMtx
     const ResBone& bone = m_pBones[boneIndex];
     const BoneBillboardState& state = m_pBillboardStates[boneIndex];
 
-    nn::util::MatrixColumnMajor4x3f viewWorld;
-    nn::util::MatrixMultiply(&viewWorld, cameraMtx, worldMtx);
+    nn::util::MatrixColumnMajor4x3f viewWorld = nn::util::MatrixMultiply(cameraMtx, worldMtx);
 
     ApplyBillboardMode(bone.GetBillboardMode(), &viewWorld, cameraMtx, worldMtx, state, pCustomCallback);
 
     nn::util::MatrixColumnMajor4x3f invCamera;
     nn::util::MatrixInverse(&invCamera, cameraMtx);
 
-    nn::util::MatrixColumnMajor4x3f result;
-    nn::util::MatrixMultiply(&result, invCamera, viewWorld);
+    nn::util::MatrixColumnMajor4x3f result = nn::util::MatrixMultiply(invCamera, viewWorld);
 
     if (!combineWorld) {
         nn::util::MatrixColumnMajor4x3f invWorld;
         nn::util::MatrixInverse(&invWorld, worldMtx);
-        nn::util::MatrixMultiply(&result, result, invWorld);
+        result = nn::util::MatrixMultiply(result, invWorld);
     }
 
     nn::util::CopyMemory(pOutMtx, &result, sizeof(result));
@@ -340,14 +338,13 @@ void SkeletonObj::CalculateMtxBlock(void* pOutBlock) const {
 
     if (smoothCount > 0 && res.inverseModel) {
         for (u32 i = 0; i < smoothCount; ++i) {
-            nn::util::MatrixRowMajor4x3f world;
-            nn::util::MatrixConvert(&world, m_pWorldMatrices[res.matrixToBone[i]]);
-            nn::util::MatrixMultiply(&pPalette[i], world, res.inverseModel[i]);
+            const nn::util::MatrixRowMajor4x3f world = m_pWorldMatrices[res.matrixToBone[i]].ToRowMajor();
+            pPalette[i] = nn::util::MatrixMultiply(world, res.inverseModel[i]);
         }
     }
 
     for (u32 i = smoothCount; i < totalCount; ++i) {
-        nn::util::MatrixConvert(&pPalette[i], m_pWorldMatrices[res.matrixToBone[i]]);
+        pPalette[i] = m_pWorldMatrices[res.matrixToBone[i]].ToRowMajor();
     }
 }
 

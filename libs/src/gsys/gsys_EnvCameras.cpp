@@ -48,7 +48,7 @@ void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const sead::LookAtCamera* pLightAnc
         agl::utl::CastParameterObject(pHolder->pProjection, ShadowCasterTypeId)));
     if (view.pProjection == nullptr) return;
 
-    view.pCamera->getWorldPosByMatrix(&view.position);
+    view.position = view.pCamera->getWorldPosByMatrix();
     view.viewProjection = MultiplyProjectionView(view.pProjection->GetProjectionMatrix(agl::GetGraphicsDepthMode()),
                                                  view.pCamera->getViewMatrix());
     view.halfHeight = nn::util::math::tan(view.pProjection->GetFovy() * 0.5f);

@@ -103,8 +103,7 @@ bool EmitterMatrixPerParticleModule::OnParticleInit(ParticleAccessor& particle, 
     for (s32 i = 0; i < 3; ++i) matrix.c[i] = CombineColumns(set, local.c[i]);
     const nn::util::Float4 moved = CombineColumns(set, local.c[3]);
     matrix.c[3] = {set.c[3].x + moved.x, set.c[3].y + moved.y, set.c[3].z + moved.z, set.c[3].w + moved.w};
-    nn::util::MatrixRowMajor4x3f rows;
-    nn::util::MatrixConvert(&rows, matrix);
+    const nn::util::MatrixRowMajor4x3f rows = matrix.ToRowMajor();
     for (s32 i = 0; i < 3; ++i) {
         particle.SetFloat4(m_RowAttributes[i], {rows.m[i][0], rows.m[i][1], rows.m[i][2], rows.m[i][3]});
     }

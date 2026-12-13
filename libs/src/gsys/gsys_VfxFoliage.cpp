@@ -242,8 +242,7 @@ bool FoliageModule::OnParticleInit(nn::vfx::ParticleAccessor& particle, nn::vfx:
     }
     nn::util::MatrixColumnMajor4x3f inverse;
     nn::util::MatrixInverse(&inverse, info.pEmitter->CalcParticleEmitterMatrix(particle));
-    nn::util::Float3 local;
-    nn::util::VectorTransform(&local, world, inverse);
+    const nn::util::Float3 local = nn::util::VectorTransform(world, inverse);
     particle.SetFloat3(info.pEmitter->GetPositionAttribute(), local);
     return true;
 }

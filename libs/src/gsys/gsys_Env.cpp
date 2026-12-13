@@ -1363,7 +1363,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     // the local light's position: the view's camera, else the item's anchor
     nn::util::Float3 lightPosition;
     if (const sead::Camera* pCamera = record.pCameraHolder->pCamera) {
-        pCamera->getWorldPosByMatrix(&lightPosition);
+        lightPosition = pCamera->getWorldPosByMatrix();
     } else {
         const RmItem& item = ViewRecord(pScene->pItems, pScene->itemCount, viewIndex);
         if (item.pLightAnchor) {

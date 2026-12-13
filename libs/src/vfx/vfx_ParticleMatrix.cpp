@@ -9,8 +9,7 @@ namespace {
 
 // The emitter's matrix in its set
 nn::util::MatrixColumnMajor4x3f CalcEmitterMatrix(const Emitter* pEmitter, const EmitterSet* pEmitterSet) {
-    nn::util::MatrixColumnMajor4x3f matrix;
-    nn::util::MatrixMultiply(&matrix, pEmitterSet->GetMatrix(), pEmitter->CalcLocalMatrix());
+    const nn::util::MatrixColumnMajor4x3f matrix = nn::util::MatrixMultiply(pEmitterSet->GetMatrix(), pEmitter->CalcLocalMatrix());
     return matrix;
 }
 
@@ -35,8 +34,7 @@ nn::util::MatrixColumnMajor4x3f ParticleRenderer::CalcParticleMatrix(RenderInfo&
     nn::util::MatrixRowMajor4x3f kept;
     if (followType == EmitterFollowType_PosOnly) {
         // the kept axes at the emitter's position now
-        nn::util::Float3 position;
-        nn::util::VectorTransform(&position, pEmitter->CalcTranslate(), info.pEmitterSet->GetMatrix());
+        const nn::util::Float3 position = nn::util::VectorTransform(pEmitter->CalcTranslate(), info.pEmitterSet->GetMatrix());
         kept = {{{row0.x, row0.y, row0.z, position.x},
                  {row1.x, row1.y, row1.z, position.y},
                  {row2.x, row2.y, row2.z, position.z}}};
@@ -45,11 +43,9 @@ nn::util::MatrixColumnMajor4x3f ParticleRenderer::CalcParticleMatrix(RenderInfo&
                  {row1.x, row1.y, row1.z, row1.w},
                  {row2.x, row2.y, row2.z, row2.w}}};
     } else {
-        nn::util::MatrixIdentity(&matrix);
-        return matrix;
+        return nn::util::MatrixColumnMajor4x3f::Identity();
     }
-    nn::util::MatrixConvert(&matrix, kept);
-    return matrix;
+    return kept.ToColumnMajor();
 }
 
 }  // namespace nn::vfx

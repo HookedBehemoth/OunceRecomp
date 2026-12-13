@@ -143,8 +143,9 @@ u32 FindModelBone(const GameModel& model, const char* const* ppName) {
 }
 
 // The axis-angle rotation and translation of a key (f_82bedc90; f_82bedab0 inlines the same)
-void MakeKeyMatrix(Matrix34* pOut, const f32* pTranslation, const f32* pRotation) {
-    auto& m = pOut->m;
+Matrix34 MakeKeyMatrix(const f32* pTranslation, const f32* pRotation) {
+    Matrix34 out;
+    auto& m = out.m;
     m[0][0] = 1.0f, m[0][1] = 0.0f, m[0][2] = 0.0f, m[0][3] = 0.0f;
     m[1][0] = 0.0f, m[1][1] = 1.0f, m[1][2] = 0.0f, m[1][3] = 0.0f;
     m[2][0] = 0.0f, m[2][1] = 0.0f, m[2][2] = 1.0f, m[2][3] = 0.0f;
@@ -177,20 +178,20 @@ void MakeKeyMatrix(Matrix34* pOut, const f32* pTranslation, const f32* pRotation
     m[0][3] = pTranslation[0];
     m[1][3] = pTranslation[1];
     m[2][3] = pTranslation[2];
+    return out;
 }
 
 /// f_82bedab0: a key of a track as a matrix
-void SampleKey(Matrix34* pOut, const GameAnimationData& data, u32 track, u32 key) {
+Matrix34 SampleKey(const GameAnimationData& data, u32 track, u32 key) {
     if (data.isPacked == 1) {
         const f32* pKey = data.GetPacked(track).keys[key];
         f32 translation[3], rotation[3];
         std::memcpy(translation, pKey, sizeof(translation));
         std::memcpy(rotation, pKey + 3, sizeof(rotation));
-        MakeKeyMatrix(pOut, translation, rotation);
-    } else {
-        const f32* pKeys = data.pTracks[track].pKeys;
-        MakeKeyMatrix(pOut, pKeys + key * 6, pKeys + key * 6 + 3);
+        return MakeKeyMatrix(translation, rotation);
     }
+    const f32* pKeys = data.pTracks[track].pKeys;
+    return MakeKeyMatrix(pKeys + key * 6, pKeys + key * 6 + 3);
 }
 
 constexpr s32 MaxKeyCount = 0x400;
@@ -422,7 +423,7 @@ nn::vfx::Primitive* VfxBlurDrawModule::FindPrimitive(nn::vfx::RenderInfo& info) 
     const f32 width = *m_pWidth;
 
     Matrix34* pKeys = t_Keys;
-    for (u32 key = 0; key != keyCount; ++key) SampleKey(&pKeys[key], *pData, track, key);
+    for (u32 key = 0; key != keyCount; ++key) pKeys[key] = SampleKey(*pData, track, key);
 
     // Each five keys between the group's ends: the rotation slerped, the translation halfway to the blend
     if (keyCount >= 10) {
@@ -453,10 +454,10 @@ nn::vfx::Primitive* VfxBlurDrawModule::FindPrimitive(nn::vfx::RenderInfo& info) 
         f32 translation[3], rotation[3];
         std::memcpy(translation, pKey, sizeof(translation));
         std::memcpy(rotation, pKey + 3, sizeof(rotation));
-        MakeKeyMatrix(&base, translation, rotation);
+        base = MakeKeyMatrix(translation, rotation);
     } else {
         const f32* pBaseKeys = pData->pTracks[track].pBaseKeys;
-        MakeKeyMatrix(&base, pBaseKeys + baseKey * 6, pBaseKeys + baseKey * 6 + 3);
+        base = MakeKeyMatrix(pBaseKeys + baseKey * 6, pBaseKeys + baseKey * 6 + 3);
     }
     if (!BuildVfxBlurPrimitive(scale * width, &record, s_pVfxGsysDefaults->pBlurHeap, &pKeys[skipped], &base,
                                static_cast<u32>(used), info)) {

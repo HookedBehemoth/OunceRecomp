@@ -69,8 +69,7 @@ void ScreenSpaceShadow::WriteContext(const nn::util::Float3& lightDirection, con
 
 void ScreenSpaceShadow::UpdateLightScreen(const nn::util::Float3& lightDirection, const sead::Frustum& camera) {
     // The light's clip position: where the light comes from, endlessly far away
-    nn::util::MatrixRowMajor4x4f viewProjection;
-    nn::util::MatrixMultiply(&viewProjection, camera.projection, camera.view);
+    const nn::util::MatrixRowMajor4x4f viewProjection = nn::util::MatrixMultiply(camera.projection, camera.view);
     f32 clip[4];
     for (s32 row = 0; row < 4; ++row) {
         const auto& m = viewProjection.m[row];
