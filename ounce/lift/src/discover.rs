@@ -781,7 +781,11 @@ impl<'r> Resolver<'r> {
             other => panic!("jump table at {br_pc:#x}: a table address of shape {other:?} (Python fails here too)"),
         };
         let (lo, hi) = self.function_extent(br_pc);
-        let count = bound.and_then(|b| b.1).or_else(|| self.branch_bound(ld.pc, idx)).filter(|&c| c > 0 && c <= 4096);
+        let count = bound
+            .and_then(|b| b.1)
+            .or_else(|| self.branch_bound(ld.pc, idx))
+            .or_else(|| self.counter_bound(ld.pc, idx))
+            .filter(|&c| c > 0 && c <= 4096);
         let read = |table: u64, limit: u64, strict: bool| -> Option<Vec<u64>> {
             let mut out = Vec::new();
             for i in 0..limit {
@@ -883,6 +887,94 @@ impl<'r> Resolver<'r> {
             3 => Some(imm),
             _ => None,
         }
+    }
+
+    /// the entry count a loop counter gives (a switch inside a loop over its index, the bound tested after the switch:
+    /// agl_primitive_texture's): every definition of idx reaching the load at ld_pc is a constant below N, or comes
+    /// round the loop through `cmp idx, #N; b.ne` (or `b.lo`) back towards the load, where the compared value is the
+    /// load's own or that plus 1 (`add idx, idx, #1`, nothing else writing idx on the way). The index is then below N
+    fn counter_bound(&mut self, ld_pc: u64, idx: u32) -> Option<u64> {
+        let img = self.img;
+        let (lo, hi) = self.function_extent(ld_pc);
+        if Self::too_big(lo, hi) {
+            return None;
+        }
+        if writes(img.word(ld_pc), idx) {
+            return None;
+        }
+        self.preds(lo, hi);
+        let preds = &self.preds[&lo];
+        let clobbers = |w: u32, p: u64| matches!(classify(w, p), Ck::Bl(_) | Ck::Blr(_)) && (idx <= 18 || idx == 30);
+        // (writes, and the data processing (register) words with bit 22 clear that writes takes for pairs: ORR, ANDS,
+        // ADDS, SUBS; `mov idx, xzr` is one)
+        let writes_idx = |w: u32| writes(w, idx) || ((w >> 27) & 7 == 5 && (w >> 25) & 1 != 0 && w & 31 == idx);
+        // (the value of idx at pc, walked back: with edges, the edges `cmp; b.cond` it comes in by, which end the walk;
+        // the constants and the increments (`add idx, idx, #1`, when incs) written on the way; whether it reaches stop
+        // unwritten. None: another write, a call that clobbers it, or the function's entry: an argument)
+        let values = |at: u64, stop: Option<u64>, edges_too: bool, incs_too: bool| -> Option<(Vec<u64>, Vec<(u64, u64)>, Vec<u64>, bool)> {
+            let (mut consts, mut edges, mut incs, mut stopped) = (Vec::new(), Vec::new(), Vec::new(), false);
+            let mut seen: HashSet<u64> = HashSet::new();
+            let mut todo = vec![at];
+            while let Some(q) = todo.pop() {
+                let ps = preds.get(&q).map(|v| &v[..]).unwrap_or(&[]);
+                if ps.is_empty() {
+                    return None;
+                }
+                for &p in ps {
+                    if !seen.insert(p) {
+                        continue;
+                    }
+                    if Some(p) == stop {
+                        stopped = true;
+                        continue;
+                    }
+                    let w = img.word(p);
+                    if edges_too {
+                        if let Ck::Bcond(t) = classify(w, p) {
+                            let c = img.word(p.wrapping_sub(4));
+                            let is_cmp = c & 0x7FC0001F == 0x7100001F && (c >> 5) & 31 == idx;
+                            if t == q && t != p + 4 && is_cmp && matches!(w & 15, 1 | 3) {
+                                edges.push((p - 4, ((c >> 10) & 0xFFF) as u64));
+                                continue;
+                            }
+                        }
+                    }
+                    if clobbers(w, p) {
+                        return None;
+                    }
+                    if !writes_idx(w) {
+                        todo.push(p);
+                        continue;
+                    }
+                    if edges_too && w & 0x7FE0FFE0 == 0x2A0003E0 && (w >> 16) & 31 == 31 {
+                        consts.push(0);   // mov idx, xzr
+                    } else if edges_too && w & 0x7F800000 == 0x52800000 {
+                        consts.push((((w >> 5) & 0xFFFF) as u64) << (16 * ((w >> 21) & 3)));   // movz
+                    } else if incs_too && w & 0x7FFFFFFF == 0x11000400 | (idx << 5) | idx {
+                        incs.push(p);
+                    } else {
+                        return None;
+                    }
+                }
+            }
+            Some((consts, edges, incs, stopped))
+        };
+        let (consts, edges, _, _) = values(ld_pc, None, true, false)?;
+        let n = edges.iter().map(|e| e.1).max()?;
+        if edges.iter().any(|e| e.1 != n) || consts.iter().any(|&c| c >= n) {
+            return None;
+        }
+        for &(cmp_pc, _) in &edges {
+            // (the compared value: the load's, or the load's plus 1)
+            let (_, _, incs, _) = values(cmp_pc, Some(ld_pc), false, true)?;
+            for add_pc in incs {
+                match values(add_pc, Some(ld_pc), false, false)? {
+                    (_, _, _, true) => {}
+                    _ => return None,
+                }
+            }
+        }
+        Some(n)
     }
 
     fn preds(&mut self, lo: u64, hi: u64) -> &Map<u64, Vec<u64>> {
@@ -1239,6 +1331,50 @@ mod tests {
         assert_eq!(classify(0x94000002, 0x1000), Ck::Bl(0x1008));
         assert_eq!(classify(0x17FFFFFF, 0x1000), Ck::B(0xFFC));
         assert_eq!(classify(0xD61F0200, 0), Ck::Br(16));
+    }
+
+    /// a switch on a loop counter whose bound is tested after the switch reads the counter's entries only
+    #[test]
+    fn counter_bound_table() {
+        use crate::image::{Module, Segment};
+        let (lo, hi) = (0x1000u64, 0x2000u64);
+        let b = |from: u64, to: u64| 0x14000000 | (((to as i64 - from as i64) / 4) as u32 & 0x3FFFFFF);
+        let mut code: Vec<(u64, u32)> = vec![
+            (0x1000, 0xAA1F03F9),               // mov x25, xzr
+            (0x1004, 0x100007EA),               // adr x10, 0x1100 (the table)
+            (0x1008, 0x38796949),               // ldrb w9, [x10, x25]
+            (0x100C, 0x10000068),               // adr x8, 0x1018
+            (0x1010, 0x8B090908),               // add x8, x8, x9, lsl #2
+            (0x1014, 0xD61F0100),               // br x8
+            (0x1028, 0x91000739),               // add x25, x25, #1
+            (0x102C, 0xF100133F),               // cmp x25, #4
+            (0x1030, 0x54FFFEC1),               // b.ne 0x1008
+            (0x1034, 0xD65F03C0),               // ret
+            (0x1200, 0xD65F03C0),               // the next function
+        ];
+        for k in 0..4 {
+            code.push((0x1018 + 4 * k, b(0x1018 + 4 * k, 0x1028)));
+        }
+        let mut mem = vec![0u8; (hi - lo) as usize];
+        for (a, w) in &code {
+            mem[(a - lo) as usize..(a - lo) as usize + 4].copy_from_slice(&w.to_le_bytes());
+        }
+        // (the 4 entries, then bytes whose targets are mid-block: 0x102c, 0x1030)
+        mem[0x100..0x108].copy_from_slice(&[0, 1, 2, 3, 5, 6, 5, 6]);
+        let module = Module {
+            name: "main".into(),
+            base: lo,
+            size: hi - lo,
+            build_id: String::new(),
+            init: 0,
+            fini: 0,
+            segments: vec![Segment { name: ".text".into(), addr: lo, size: hi - lo }],
+            bss: [0, 0],
+        };
+        let img = Image { base: lo, end: hi, mem, modules: vec![module], hooks: Vec::new(), code: vec![(lo, hi)] };
+        let mut d = Discovery::new(&img, &[0x1000, 0x1200], &[], &[], Vec::new());
+        d.discover(0);
+        assert_eq!(d.jt.get(&0x1014), Some(&vec![0x1018, 0x101C, 0x1020, 0x1024]));
     }
 
     #[test]
