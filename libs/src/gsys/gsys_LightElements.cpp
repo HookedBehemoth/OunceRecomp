@@ -30,7 +30,7 @@ bool LocalShadowLight::UpdateResolve(const LocalShadowManager& manager) {
     const bool hasAo = wantsAo && !(aoStrength <= 0.0f);
     if (hasAo) ao = isFullBox || isOverridden ? AoType_Full : isLowBlend ? AoType_LowBlend : AoType_Normal;
 
-    f32 strength = distanceFade * intensity * unk7c4;
+    f32 strength = distanceFade * intensity * alphaScale;
     if (manager.windMode != 0 && isWindLight) strength = manager.unkAc0 * strength;
     const f32 shadow = isOutside && (manager.isSunOn & 1) != 0 ? strength : 0.0f;
     if (!hasAo && shadow <= 0.0f) return false;

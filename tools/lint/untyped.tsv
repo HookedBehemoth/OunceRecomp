@@ -75,7 +75,7 @@ libs/include/gsys/gsys_DofSettings.h	6	0	0
 libs/include/gsys/gsys_DrawList.h	3	0	0
 libs/include/gsys/gsys_DynamicResolution.h	0	0	15
 libs/include/gsys/gsys_EndViewPoints.h	11	0	3
-libs/include/gsys/gsys_Env.h	387	9	97
+libs/include/gsys/gsys_Env.h	357	9	97
 libs/include/gsys/gsys_EnvBaseSource.h	1	0	3
 libs/include/gsys/gsys_EnvBlendType.h	4	0	1
 libs/include/gsys/gsys_EnvBlock.h	3	0	0
@@ -88,7 +88,7 @@ libs/include/gsys/gsys_EnvUniformBlock.h	2	0	0
 libs/include/gsys/gsys_EnvValues.h	4	1	12
 libs/include/gsys/gsys_EnvViewBlocks.h	0	0	2
 libs/include/gsys/gsys_Fluid.h	10	0	0
-libs/include/gsys/gsys_FogRecord.h	53	0	0
+libs/include/gsys/gsys_FogRecord.h	21	0	0
 libs/include/gsys/gsys_Foliage.h	260	3	17
 libs/include/gsys/gsys_FoliageDraws.h	3	0	0
 libs/include/gsys/gsys_FoliageParam.h	68	0	0
@@ -103,8 +103,8 @@ libs/include/gsys/gsys_JobRecord.h	41	0	0
 libs/include/gsys/gsys_LensFlare.h	32	0	6
 libs/include/gsys/gsys_LightProbePoints.h	1	0	1
 libs/include/gsys/gsys_LightProbeStorage.h	23	0	1
-libs/include/gsys/gsys_LocalShadow.h	51	2	3
-libs/include/gsys/gsys_LocalShadowComponent.h	82	0	0
+libs/include/gsys/gsys_LocalShadow.h	44	2	3
+libs/include/gsys/gsys_LocalShadowComponent.h	5	0	0
 libs/include/gsys/gsys_LodParam.h	5	0	0
 libs/include/gsys/gsys_MaterialBind.h	3	1	2
 libs/include/gsys/gsys_ModelActorInfo.h	26	0	0
@@ -165,8 +165,7 @@ libs/include/gsys/gsys_ViewCameraHolder.h	12	0	11
 libs/include/gsys/gsys_ViewCreate.h	5	0	0
 libs/include/gsys/gsys_ViewSteps.h	4	0	0
 libs/include/gsys/gsys_VolumeFlags.h	27	0	0
-libs/include/gsys/gsys_VolumeFog.h	21	0	1
-libs/include/gsys/gsys_VolumeFogArea.h	23	0	0
+libs/include/gsys/gsys_VolumeFog.h	6	0	1
 libs/include/gsys/gsys_Water.h	18	1	24
 libs/include/gsys/gsys_WetMask.h	12	0	2
 libs/include/gsys/gsys_WhiteBalance.h	0	0	2
@@ -360,7 +359,7 @@ libs/src/gsys/gsys_DofFinal.cpp	14	0	3
 libs/src/gsys/gsys_DofPasses.cpp	9	1	2
 libs/src/gsys/gsys_DofSettings.cpp	18	0	0
 libs/src/gsys/gsys_EndViewPoints.cpp	1	0	8
-libs/src/gsys/gsys_Env.cpp	462	0	0
+libs/src/gsys/gsys_Env.cpp	368	0	0
 libs/src/gsys/gsys_EnvBaseSource.cpp	2	0	0
 libs/src/gsys/gsys_EnvBlockWrite.cpp	8	0	0
 libs/src/gsys/gsys_EnvCameras.cpp	2	1	0
@@ -368,7 +367,7 @@ libs/src/gsys/gsys_EnvCubeDraw.cpp	15	1	1
 libs/src/gsys/gsys_EnvObjectCast.cpp	0	2	0
 libs/src/gsys/gsys_EnvObjectUpdate.cpp	1	0	0
 libs/src/gsys/gsys_EnvObjects.cpp	29	0	0
-libs/src/gsys/gsys_EnvPalette.cpp	18	0	0
+libs/src/gsys/gsys_EnvPalette.cpp	3	0	0
 libs/src/gsys/gsys_Fluid.cpp	12	0	0
 libs/src/gsys/gsys_FluidFog.cpp	1	1	23
 libs/src/gsys/gsys_FluidSim.cpp	5	3	1
@@ -394,12 +393,12 @@ libs/src/gsys/gsys_JobRecord.cpp	58	0	0
 libs/src/gsys/gsys_Layer3DEffects.cpp	11	3	20
 libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp	5	0	56
 libs/src/gsys/gsys_LensFlare.cpp	29	0	5
-libs/src/gsys/gsys_LightElements.cpp	4	0	0
+libs/src/gsys/gsys_LightElements.cpp	3	0	0
 libs/src/gsys/gsys_LightExposure.cpp	1	1	0
 libs/src/gsys/gsys_LightPrepass.cpp	4	0	3
 libs/src/gsys/gsys_LightProbePoints.cpp	3	0	0
 libs/src/gsys/gsys_LightProbeStorage.cpp	8	0	0
-libs/src/gsys/gsys_LocalShadowComponent.cpp	21	0	0
+libs/src/gsys/gsys_LocalShadowComponent.cpp	3	0	0
 libs/src/gsys/gsys_LocalShadowDraw.cpp	5	0	0
 libs/src/gsys/gsys_LocalShadowFrame.cpp	5	0	0
 libs/src/gsys/gsys_LocalShadowLightCreate.cpp	0	2	0
@@ -509,9 +508,8 @@ libs/src/gsys/gsys_ViewFrame.cpp	8	0	1
 libs/src/gsys/gsys_ViewSteps.cpp	2	0	0
 libs/src/gsys/gsys_VolumeFlags.cpp	6	0	0
 libs/src/gsys/gsys_VolumeFog.cpp	11	0	0
-libs/src/gsys/gsys_VolumeFogArea.cpp	40	0	0
 libs/src/gsys/gsys_VolumeFogDraw.cpp	3	1	0
-libs/src/gsys/gsys_VolumeFogPack.cpp	55	0	0
+libs/src/gsys/gsys_VolumeFogPack.cpp	16	0	0
 libs/src/gsys/gsys_VolumeLight.cpp	24	0	0
 libs/src/gsys/gsys_Water.cpp	18	0	0
 libs/src/gsys/gsys_WaterSim.cpp	3	1	5
@@ -521,7 +519,7 @@ libs/src/gsys/gsys_WaterVolumeItem.cpp	1	0	0
 libs/src/gsys/gsys_WaterVolumeRegister.cpp	7	0	0
 libs/src/gsys/gsys_WaterVolumeUpdate.cpp	13	1	0
 libs/src/gsys/gsys_WetMask.cpp	25	0	3
-libs/src/gsys/gsys_WorldEnv.cpp	122	0	0
+libs/src/gsys/gsys_WorldEnv.cpp	116	0	0
 libs/src/gsys/gsys_WorldEnvPalette.cpp	3	0	0
 libs/src/gsys/gsys_WorldEnvSun.cpp	2	0	0
 libs/src/gsys/gsys_WorldEnvUpdate.cpp	15	0	0
