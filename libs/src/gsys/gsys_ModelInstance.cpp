@@ -17,6 +17,8 @@ constexpr u16 NewInstanceRing = 2u << nn::g3d::RingState::CountShift;   // two c
 constexpr u32 AllViewsMask = 0xffffffff;
 constexpr f32 Identity[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
 constexpr f32 Zero[3] = {0, 0, 0};
+constexpr nn::util::MatrixRowMajor4x3f IdentityMatrix = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}}};
+constexpr nn::util::Float3 ZeroVector = {0, 0, 0};
 
 /// A member's floats into the instance's copy
 void WriteRingMember(ModelInstance& instance, const ShapeMemberTable& tab, s32 member, const f32* pSrc, u32 count, u32 copy) {
@@ -154,9 +156,9 @@ void SetModelWorldMatrixFull(f32 radius, ModelInstance& inst, const f32* pCenter
     if (inst.flags & ModelInstanceFlag::kIdentity) {
         // (the identity and zeros through the ring writers, the copy read again from the ring for the vectors)
         const InstanceRingRef ref = {inst.pUniformBlock, static_cast<s32>(inst.GetElement(0)), &inst.outdated};
-        WriteRingMatrix(ref, ShapeMemberTable::Member_World, Identity, copy);
-        WriteRingVector(ref, ShapeMemberTable::Member_Offset, Zero, inst.GetCopy());
-        WriteRingVector(ref, ShapeMemberTable::Member_Translation, Zero, inst.GetCopy());
+        WriteRingMatrix(ref, ShapeMemberTable::Member_World, IdentityMatrix, copy);
+        WriteRingVector(ref, ShapeMemberTable::Member_Offset, ZeroVector, inst.GetCopy());
+        WriteRingVector(ref, ShapeMemberTable::Member_Translation, ZeroVector, inst.GetCopy());
     } else {
         const bool split = inst.flags & ModelInstanceFlag::kSplitOffset;
         WriteRingMember(inst, tab, ShapeMemberTable::Member_World, pWorld, 12, copy);
@@ -167,17 +169,17 @@ void SetModelWorldMatrixFull(f32 radius, ModelInstance& inst, const f32* pCenter
     RefreshCurrentCopy(inst, tab);
 }
 
-void WriteRingMatrix(const InstanceRingRef& ref, u32 member, const f32* pSrc, u32 copy) {
+void WriteRingMatrix(const InstanceRingRef& ref, u32 member, const nn::util::MatrixRowMajor4x3f& value, u32 copy) {
     const s32 element = static_cast<s32>(static_cast<u32>(ref.element) + copy);
-    std::memmove(RingMemberAddress(ref, member, kRingMatrixBytes, element), pSrc, kRingMatrixBytes);
+    std::memmove(RingMemberAddress(ref, member, kRingMatrixBytes, element), &value, kRingMatrixBytes);
     ref.pBlock->FlushElement(element);
     MarkRingMember(*ref.pOutdated, member, copy);
 }
 
-void WriteRingVector(const InstanceRingRef& ref, u32 member, const f32* pSrc, u32 copy) {
+void WriteRingVector(const InstanceRingRef& ref, u32 member, const nn::util::Float3& value, u32 copy) {
     const agl::UniformBlock& block = *ref.pBlock;
     const s32 element = static_cast<s32>(static_cast<u32>(ref.element) + copy);
-    std::memcpy(RingMemberAddress(ref, member, kRingVectorBytes, element), pSrc, kRingVectorBytes);
+    std::memcpy(RingMemberAddress(ref, member, kRingVectorBytes, element), &value, kRingVectorBytes);
     const agl::GPUMemAddress place(block.GetElementOffset(block.GetCurrentCopy(), element), block.GetPoolSerial(),
                                    block.GetMemoryPool(), block.GetMemBlock());
     place.FlushCpuCache(block.GetSize());

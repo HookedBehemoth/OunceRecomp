@@ -27,11 +27,13 @@ struct InstanceRingRef {
 };
 static_assert(sizeof(InstanceRingRef) == 0x18);
 
-/// Member `member` of the element's copy `copy` from pSrc, its pool's cache written back, then the member current in
+/// Member `member` of the element's copy `copy` from value, its pool's cache written back, then the member current in
 /// that copy and out of date in the others: a matrix of 0x30 bytes (a row member, 14..21, at member 14's offset + 0x30
 /// each), the element flushed as the block flushes one; a vector of 12 bytes (a row 12 each), flushed through the place
-GUEST_REPLACE(instance_ring_matrix_write) void WriteRingMatrix(const InstanceRingRef& ref, u32 member, const f32* pSrc, u32 copy);
-GUEST_REPLACE(instance_ring_vector_write) void WriteRingVector(const InstanceRingRef& ref, u32 member, const f32* pSrc, u32 copy);
+GUEST_REPLACE(instance_ring_matrix_write) void WriteRingMatrix(const InstanceRingRef& ref, u32 member,
+                                                               const nn::util::MatrixRowMajor4x3f& value, u32 copy);
+GUEST_REPLACE(instance_ring_vector_write) void WriteRingVector(const InstanceRingRef& ref, u32 member,
+                                                               const nn::util::Float3& value, u32 copy);
 
 /// The instance's next copy becomes the current one, its members from the newest copies (an identity instance's
 /// matrix members written)
