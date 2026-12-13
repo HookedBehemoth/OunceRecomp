@@ -4,6 +4,7 @@
 //! - libs' own rules (this file): no raw guest addresses (0x8xxxxxxx) or A64 shim names in libs' sources, nvn_Procs.h
 //!   only in gfx_NvnBackend.cpp, the GPU through nn::gfx, no heavy standard header in a header of libs/include;
 //! - the image's names (this file): one IMAGE_DATA an address in games/oot/patches/image_symbols.h;
+//! - the C++ virtual calls (virtuals.rs): each on a class whose objects libs alone makes, tools/lint/host-virtuals.tsv;
 //! - the untyped names (untyped.rs): per libs file, the unk-named identifiers, void * parameters and loose prefixed
 //!   constants may not grow past tools/lint/untyped.tsv (--write-counts raises a row only with --accept-untyped);
 //! - the deviations (deviations.rs): games/oot/deviations.tsv, the DEVIATION tags, and the stub bodies;
@@ -20,6 +21,7 @@ pub(crate) mod census;
 mod deviations;
 pub(crate) mod ports;
 mod untyped;
+mod virtuals;
 mod vtables;
 
 use crate::fail;
@@ -259,6 +261,11 @@ pub(crate) fn errors(repo: &Path, inventory: &str, write_stubs: bool) -> Vec<Str
     let mut errors = lint_sources(&repo.join("libs"));
     errors.extend(image_names(repo));
     errors.extend(untyped::check(repo));
+    let (calls, note) = virtuals::check(repo);
+    if let Some(note) = note {
+        eprintln!("{note}");
+    }
+    errors.extend(calls);
     errors.extend(deviations::check(repo, write_stubs));
     // (the boundary's counts against tools/boundary/counts.tsv: none may grow; the ports map's citations; the vtables
     // against the game's image, games/oot/vtable_facts.tsv: docs/ports.md)

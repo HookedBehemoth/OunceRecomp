@@ -641,7 +641,7 @@ fn lift_compile(args: &[String]) {
 /// beside `<prefix>/bin/ounce`, as clang's own driver finds them; a development build's are the system clang's, the
 /// folder llvm-config named when it was built
 #[cfg(feature = "clang")]
-fn resource_dir() -> PathBuf {
+pub(crate) fn resource_dir() -> PathBuf {
     #[cfg(feature = "static-llvm")]
     let dir = std::env::current_exe()
         .ok()

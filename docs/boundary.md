@@ -183,6 +183,22 @@ address of the class's type object, a guarded static of the game's that `engine:
 A parameter class's static and its table are an `agl::utl::ParameterTypeId` (the parent casts of `GetInheritedValue`
 and `CastParameterObject` take it); one whose static is not named yet is empty, and a cast to it is fatal.
 
+### C++ virtual calls
+
+A plain C++ virtual call reads the object's vtable as the host's. On an object the game made, whose vtable holds the
+lifted functions' addresses, it jumps to the function in the C++ slot (not the game's) with the object where that
+function's context belongs: a crash, or worse, only when it runs (the polish's, 7e3ece67a; the pipeline listener's, whose
+fifth C++ virtual was the game's slot +0x20, e64d96dff). `ounce lint` finds them (`ounce/builder/src/lint/virtuals.rs`):
+it parses libs/src and hrhost with the build's compile database, `work/renderer/compile_commands.json`, and fails on
+each call through a vtable (not qualified, not final, and each delete of a class with a virtual destructor) on a class
+libs constructs no object of (nor of a class derived from it), in a function the boundary's entries reach
+(`GUEST_REPLACE`, `GUEST_HOOK`, `GUEST_WRAP`, hrhost's functions, and what they call, reference, construct or
+override). The calls nothing reaches yet are counted in a note: they fail once a function that reaches them is connected.
+Convert such a call: the class a `GUEST_CLASS` (its vtable labels when known) and the function a `GUEST_VIRTUAL` at the
+game's slot. A class whose objects libs alone makes where the scan does not see it goes in
+`tools/lint/host-virtuals.tsv` with why; `tools/lint/game-virtuals-todo.tsv` counts those found and not converted yet,
+and may only fall.
+
 ### Banned
 
 The untyped calls these forms replaced (`CallVirtual<`, `CallCode<`, `GetVirtual(`, the slot constants) are gone.

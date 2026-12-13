@@ -30,6 +30,7 @@ use std::path::{Path, PathBuf};
 
 extern "C" {
     fn hk_boundary_scan(argv: *const *const c_char, argc: c_int, err: *mut *mut c_char) -> *mut c_char;
+    fn hk_virtual_calls_scan(argv: *const *const c_char, argc: c_int, root: *const c_char, err: *mut *mut c_char) -> *mut c_char;
     fn hk_free(p: *mut c_void);
 }
 
@@ -1132,37 +1133,103 @@ pub fn compile_args(compdb: &Path, source: &Path) -> Result<Vec<String>, String>
     let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", compdb.display()))?;
     let want = source.canonicalize().map_err(|e| format!("{}: {e}", source.display()))?;
     for e in v.as_array().into_iter().flatten() {
-        let dir = PathBuf::from(e["directory"].as_str().unwrap_or("."));
-        let f = dir.join(e["file"].as_str().unwrap_or(""));
-        if f.canonicalize().ok().as_deref() != Some(want.as_path()) {
-            continue;
+        if entry_file(e).canonicalize().ok().as_deref() == Some(want.as_path()) {
+            return Ok(entry_args(e, &want));
         }
-        let args: Vec<String> = match e["arguments"].as_array() {
-            Some(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
-            None => shell_words(e["command"].as_str().unwrap_or("")),
-        };
-        let abs = |p: &str| dir.join(p).to_string_lossy().into_owned();
-        let mut out = Vec::new();
-        let mut it = args.into_iter().skip(1);
-        while let Some(a) = it.next() {
-            match a.as_str() {
-                "-o" | "-MQ" | "-MF" | "-MT" => {
-                    it.next();
-                }
-                "-c" | "-MD" | "-MMD" => {}
-                "-I" | "-isystem" => {
-                    let p = it.next().unwrap_or_default();
-                    out.extend([a.clone(), abs(&p)]);
-                }
-                a if a.starts_with("-fdiagnostics-color") => {}
-                a if a.starts_with("-I") => out.push(format!("-I{}", abs(&a[2..]))),
-                a if dir.join(a).canonicalize().ok().as_deref() == Some(want.as_path()) => {}
-                a => out.push(a.to_string()),
-            }
-        }
-        return Ok(out);
     }
     Err(format!("{}: no entry for {}", compdb.display(), source.display()))
+}
+
+/// A compile database entry's source
+fn entry_file(e: &serde_json::Value) -> PathBuf {
+    PathBuf::from(e["directory"].as_str().unwrap_or(".")).join(e["file"].as_str().unwrap_or(""))
+}
+
+/// A compile database entry's flags, without its output, its depfile and its source (`want`, canonical), paths absolute
+fn entry_args(e: &serde_json::Value, want: &Path) -> Vec<String> {
+    let dir = PathBuf::from(e["directory"].as_str().unwrap_or("."));
+    let args: Vec<String> = match e["arguments"].as_array() {
+        Some(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
+        None => shell_words(e["command"].as_str().unwrap_or("")),
+    };
+    let abs = |p: &str| dir.join(p).to_string_lossy().into_owned();
+    let mut out = Vec::new();
+    let mut it = args.into_iter().skip(1);
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "-o" | "-MQ" | "-MF" | "-MT" => {
+                it.next();
+            }
+            "-c" | "-MD" | "-MMD" => {}
+            "-I" | "-isystem" => {
+                let p = it.next().unwrap_or_default();
+                out.extend([a.clone(), abs(&p)]);
+            }
+            a if a.starts_with("-fdiagnostics-color") => {}
+            a if a.starts_with("-I") => out.push(format!("-I{}", abs(&a[2..]))),
+            a if dir.join(a).canonicalize().ok().as_deref() == Some(want) => {}
+            a => out.push(a.to_string()),
+        }
+    }
+    out
+}
+
+/// The C++ virtual calls of the sources under `folders` (relative to `root`) that the compile database compiles, each
+/// parsed once in this process (src/boundary_shim.cpp, VirtualCalls), on every core: rows of file (relative to the
+/// root), line, the object's class and the function (lint/virtuals.rs)
+pub fn virtual_calls(compdb: &Path, root: &Path, folders: &[&str], resource_dir: &Path) -> Result<Vec<String>, String> {
+    let text = std::fs::read_to_string(compdb).map_err(|e| format!("{}: {e}", compdb.display()))?;
+    let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", compdb.display()))?;
+    let root = root.canonicalize().map_err(|e| format!("{}: {e}", root.display()))?;
+    let dirs: Vec<PathBuf> = folders.iter().map(|f| root.join(f)).collect();
+    let mut units: Vec<(PathBuf, Vec<String>)> = Vec::new();
+    for e in v.as_array().into_iter().flatten() {
+        let Ok(f) = entry_file(e).canonicalize() else { continue };
+        if f.extension().is_none_or(|x| x != "cpp") || !dirs.iter().any(|d| f.starts_with(d)) || units.iter().any(|u| u.0 == f) {
+            continue;
+        }
+        let args = entry_args(e, &f);
+        units.push((f, args));
+    }
+    let prefix = format!("{}/", root.display());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let results: Vec<Result<Vec<String>, String>> = std::thread::scope(|s| {
+        let hs: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut rows = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some((f, flags)) = units.get(i) else { return Ok(rows) };
+                        let mut a: Vec<String> = vec!["clang".into(), "-fsyntax-only".into(), "-xc++".into(), "-Wno-everything".into(), "-resource-dir".into(), resource_dir.display().to_string()];
+                        a.extend(flags.iter().cloned());
+                        a.push(f.display().to_string());
+                        let c: Vec<CString> = a.iter().map(|s| CString::new(s.as_str()).unwrap()).collect();
+                        let argv: Vec<*const c_char> = c.iter().map(|s| s.as_ptr()).collect();
+                        let r = CString::new(prefix.as_str()).unwrap();
+                        let mut err = std::ptr::null_mut();
+                        let p = unsafe { hk_virtual_calls_scan(argv.as_ptr(), argv.len() as c_int, r.as_ptr(), &mut err) };
+                        if p.is_null() {
+                            let e = unsafe { CStr::from_ptr(err) }.to_string_lossy().into_owned();
+                            unsafe { hk_free(err as *mut c_void) };
+                            return Err(format!("{}: {e}", f.display()));
+                        }
+                        rows.extend(unsafe { CStr::from_ptr(p) }.to_string_lossy().lines().map(String::from));
+                        unsafe { hk_free(p as *mut c_void) };
+                    }
+                })
+            })
+            .collect();
+        hs.into_iter().map(|h| h.join().unwrap_or_else(|_| Err("a parse panicked".into()))).collect()
+    });
+    let mut rows = Vec::new();
+    for r in results {
+        rows.extend(r?);
+    }
+    rows.sort();
+    rows.dedup();
+    Ok(rows)
 }
 
 /// The headers under the folders that hold an annotation (by their text: any of the macros), but the macros' own, each with

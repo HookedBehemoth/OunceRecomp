@@ -1,0 +1,15 @@
+# The C++ virtual calls on classes whose objects the game makes, in functions the boundary reaches, not yet a
+# GUEST_VIRTUAL of a GUEST_CLASS (ounce/builder/src/lint/virtuals.rs): <class> <reached calls> [# where, what is known].
+# Each is a crash once the call runs on the game's object (the polish's, 7e3ece67a; the pipeline listener's, e64d96dff).
+# A row may only fall: convert the calls (docs/boundary.md "Virtual functions"), or move the class to host-virtuals.tsv
+# with why when libs alone makes its objects.
+gsys::JobDrawModel	3	# libs/src/gsys/gsys_InstanceDraw.cpp:135 GetBlocksPerView, not converted yet (slots unverified)
+gsys::JobOcclusionQuery	6	# libs/src/gsys/gsys_InstanceDraw.cpp:130 BeginInstanceGate, not converted yet (slots unverified)
+gsys::JobRenderPass	1	# libs/src/gsys/gsys_InstanceDraw.cpp:308 GetPassViewCamera, not converted yet (slots unverified)
+gsys::JobShapeItem	2	# libs/src/gsys/gsys_InstanceDraw.cpp:232 BindMaterial, not converted yet (slots unverified)
+gsys::ModelResourceEndListener	1	# libs/src/gsys/gsys_ModelResource.cpp:61 OnResourceEnd, not converted yet (slots unverified)
+gsys::ModelResourceObject	2	# libs/src/gsys/gsys_ModelResource.cpp:65 Destruct, not converted yet (slots unverified)
+gsys::ModelResourceObserver	1	# libs/src/gsys/gsys_ModelResource.cpp:84 OnResourceEnd, not converted yet (slots unverified)
+gsys::ParamArray	2	# libs/src/gsys/gsys_HeightMap.cpp:54 GetItem, not converted yet (slots unverified)
+tera::StreamFrameHeap	1	# libs/src/tera/tera_StreamAlloc.cpp:220 unk_20, not converted yet (slots unverified)
+tera::StreamHeap	5	# libs/src/tera/tera_StreamAlloc.cpp:221 FreeStorage, not converted yet (slots unverified)

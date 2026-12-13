@@ -23,6 +23,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <vector>
 
 using namespace clang;
 
@@ -205,6 +206,169 @@ struct Action : ASTFrontendAction {
     }
 };
 
+
+// The C++ virtual calls of a translation unit (lint/virtuals.rs): each call that dispatches through the object's vtable
+// (not qualified, not of a final function or class), and each delete of a class with a virtual destructor, in a file
+// under the root: file, line, the object's class, the function
+struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
+    ASTContext &ctx;
+    std::string &out;
+    std::string root;
+    std::set<std::string> seen;
+    // the function whose body is traversed (none: a variable's or a field's initializer)
+    std::vector<const FunctionDecl *> within;
+    VirtualCalls(ASTContext &c, std::string &o, std::string r) : ctx(c), out(o), root(std::move(r)) {}
+
+    // (the calls and constructions of templates as instantiated, and of implicit members)
+    bool shouldVisitTemplateInstantiations() const { return true; }
+    bool shouldVisitImplicitCode() const { return true; }
+
+    static std::string name(const NamedDecl *d) { return d ? d->getQualifiedNameAsString() : std::string("?"); }
+
+    // a function, the same in every unit: its qualified name and its type ("" for none)
+    static std::string key(const FunctionDecl *d) {
+        if (!d) return "";
+        d = d->getCanonicalDecl();
+        return d->getQualifiedNameAsString() + " " + d->getType().getCanonicalType().getAsString();
+    }
+
+    void emit(const std::string &line) {
+        if (seen.insert(line).second) out += line;
+    }
+
+    bool under(SourceLocation loc, const char *sub = "") {
+        SourceManager &sm = ctx.getSourceManager();
+        PresumedLoc at = sm.getPresumedLoc(sm.getFileLoc(loc));
+        return at.isValid() && std::string(at.getFilename()).rfind(root + sub, 0) == 0;
+    }
+
+    const FunctionDecl *caller() const { return within.empty() ? nullptr : within.back(); }
+
+    // what the function the traversal is in reaches: a call, a reference (a callback), a construction, a deletion.
+    // Only functions declared under the root; "" for the caller: an initializer, reached
+    void reach(const FunctionDecl *to) {
+        if (!to || !under(to->getCanonicalDecl()->getLocation())) return;
+        emit("edge\t" + key(caller()) + "\t" + key(to) + "\n");
+    }
+
+    bool TraverseDecl(Decl *d) {
+        auto *fn = d ? dyn_cast<FunctionDecl>(d) : nullptr;
+        if (fn && fn->doesThisDeclarationHaveABody()) {
+            within.push_back(fn);
+            bool r = RecursiveASTVisitor::TraverseDecl(d);
+            within.pop_back();
+            return r;
+        }
+        return RecursiveASTVisitor::TraverseDecl(d);
+    }
+
+    // the boundary's entries (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP; hrhost's functions), and a GUEST_VIRTUAL_DEFAULT's
+    // port, reached from its declaration; a virtual function's overriders, from it
+    bool VisitFunctionDecl(FunctionDecl *d) {
+        if (d->isDependentContext()) return true;
+        if (d->doesThisDeclarationHaveABody() && under(d->getLocation(), "hrhost/")) emit("root\t" + key(d) + "\n");
+        for (const AnnotateAttr *a : d->specific_attrs<AnnotateAttr>()) {
+            llvm::StringRef s = a->getAnnotation();
+            if (s.starts_with("hookshot.replace:") || s.starts_with("hookshot.hook:") || s.starts_with("hookshot.wrap:"))
+                emit("root\t" + key(d) + "\n");
+            if (s.consume_front("hookshot.guest_virtual:")) {
+                llvm::SmallVector<llvm::StringRef, 3> parts;
+                s.split(parts, ':');
+                auto *md = dyn_cast<CXXMethodDecl>(d);
+                if (parts.size() == 3 && md)
+                    for (const NamedDecl *port : md->getParent()->lookup(&ctx.Idents.get(parts[2])))
+                        if (const auto *p = dyn_cast<FunctionDecl>(port))
+                            emit("edge\t" + key(d) + "\t" + key(p) + "\n");
+            }
+        }
+        if (const auto *md = dyn_cast<CXXMethodDecl>(d))
+            for (const CXXMethodDecl *base : md->overridden_methods()) emit("edge\t" + key(base) + "\t" + key(md) + "\n");
+        return true;
+    }
+
+    // a virtual call in a file under the root: the file, the line, the class, the function and the caller
+    void row(SourceLocation loc, const CXXRecordDecl *cls, const std::string &fn) {
+        SourceManager &sm = ctx.getSourceManager();
+        PresumedLoc at = sm.getPresumedLoc(sm.getFileLoc(loc));
+        if (!at.isValid()) return;
+        std::string file = at.getFilename();
+        if (file.rfind(root, 0) != 0) return;
+        emit("call\t" + file.substr(root.size()) + "\t" + std::to_string(at.getLine()) + "\t" + name(cls) + "\t" + fn +
+             "\t" + key(caller()) + "\n");
+    }
+
+    bool VisitDeclRefExpr(DeclRefExpr *e) {
+        if (!e->isTypeDependent() && !e->isValueDependent()) reach(dyn_cast<FunctionDecl>(e->getDecl()));
+        return true;
+    }
+
+    bool VisitMemberExpr(MemberExpr *e) {
+        if (!e->isTypeDependent() && !e->isValueDependent()) reach(dyn_cast<FunctionDecl>(e->getMemberDecl()));
+        return true;
+    }
+
+    bool VisitCXXMemberCallExpr(CXXMemberCallExpr *e) {
+        if (e->isTypeDependent() || e->isValueDependent()) return true;
+        const CXXMethodDecl *md = e->getMethodDecl();
+        if (!md || !md->isVirtual()) return true;
+        if (const auto *me = dyn_cast<MemberExpr>(e->getCallee()->IgnoreParens()); me && me->hasQualifier()) return true;
+        const CXXRecordDecl *cls = e->getRecordDecl();
+        if (md->hasAttr<FinalAttr>() || (cls && cls->hasAttr<FinalAttr>())) return true;
+        row(e->getExprLoc(), cls ? cls : md->getParent(), md->getNameAsString());
+        return true;
+    }
+
+    // a construction of a dynamic class declared under the root (anywhere: std::construct_at's is in the library's
+    // header): the class and each of its bases, transitively, as classes whose objects libs makes ("made" rows)
+    bool VisitCXXConstructExpr(CXXConstructExpr *e) {
+        if (e->isTypeDependent() || e->isValueDependent()) return true;
+        const CXXConstructorDecl *c = e->getConstructor();
+        reach(c);
+        const CXXRecordDecl *cls = c ? c->getParent() : nullptr;
+        if (!cls || !cls->hasDefinition() || !cls->getDefinition()->isDynamicClass()) return true;
+        if (!under(cls->getDefinition()->getLocation())) return true;
+        made(cls->getDefinition());
+        return true;
+    }
+
+    void made(const CXXRecordDecl *cls) {
+        std::string line = "made\t" + name(cls) + "\n";
+        if (!seen.insert(line).second) return;
+        out += line;
+        for (const CXXBaseSpecifier &b : cls->bases())
+            if (const CXXRecordDecl *base = b.getType()->getAsCXXRecordDecl(); base && base->hasDefinition()) made(base->getDefinition());
+    }
+
+    bool VisitCXXDeleteExpr(CXXDeleteExpr *e) {
+        if (e->isTypeDependent() || e->isValueDependent()) return true;
+        const QualType t = e->getDestroyedType();
+        if (t.isNull() || t->isDependentType()) return true;
+        const CXXRecordDecl *cls = t->getAsCXXRecordDecl();
+        if (!cls || !cls->hasDefinition()) return true;
+        const CXXDestructorDecl *d = cls->getDestructor();
+        reach(d);
+        if (!d || !d->isVirtual() || cls->hasAttr<FinalAttr>()) return true;
+        row(e->getBeginLoc(), cls, "~" + cls->getNameAsString());
+        return true;
+    }
+};
+
+struct CallsConsumer : ASTConsumer {
+    std::string &out;
+    std::string root;
+    CallsConsumer(std::string &o, std::string r) : out(o), root(std::move(r)) {}
+    void HandleTranslationUnit(ASTContext &ctx) override { VirtualCalls(ctx, out, root).TraverseDecl(ctx.getTranslationUnitDecl()); }
+};
+
+struct CallsAction : ASTFrontendAction {
+    std::string &out;
+    std::string root;
+    CallsAction(std::string &o, std::string r) : out(o), root(std::move(r)) {}
+    std::unique_ptr<ASTConsumer> CreateASTConsumer(CompilerInstance &, llvm::StringRef) override {
+        return std::make_unique<CallsConsumer>(out, root);
+    }
+};
+
 }  // namespace
 
 // argv: clang's driver arguments (argv[0] a clang path, the flags, -fsyntax-only, the file); the declarations as lines
@@ -231,6 +395,35 @@ extern "C" char *hk_boundary_scan(const char *const *argv, int argc, char **err)
     Action act(out);
     if (!ci.ExecuteAction(act) || ci.getDiagnostics().hasErrorOccurred()) {
         *err = dup_str("the headers do not compile:\n" + text);
+        return nullptr;
+    }
+    return dup_str(out);
+}
+
+// argv: clang's driver arguments (-fsyntax-only, the file), root: the checkout's path with its slash; the rows of
+// VirtualCalls (malloc'd), or NULL and *err (malloc'd)
+extern "C" char *hk_virtual_calls_scan(const char *const *argv, int argc, const char *root, char **err) {
+    std::string text;
+    llvm::raw_string_ostream os(text);
+    auto vfs = llvm::vfs::getRealFileSystem();
+    DiagnosticOptions dopts;
+    auto *printer = new TextDiagnosticPrinter(os, dopts);
+    IntrusiveRefCntPtr<DiagnosticsEngine> diags = CompilerInstance::createDiagnostics(*vfs, dopts, printer, true);
+    CreateInvocationOptions co;
+    co.Diags = diags;
+    co.VFS = vfs;
+    std::shared_ptr<CompilerInvocation> inv = createInvocation(llvm::ArrayRef<const char *>(argv, argc), co);
+    if (!inv) {
+        *err = dup_str("the driver made no compiler invocation:\n" + text);
+        return nullptr;
+    }
+    CompilerInstance ci(inv);
+    ci.createDiagnostics(new TextDiagnosticPrinter(os, ci.getDiagnosticOpts()), true);
+    ci.createVirtualFileSystem(vfs);
+    std::string out;
+    CallsAction act(out, root);
+    if (!ci.ExecuteAction(act) || ci.getDiagnostics().hasErrorOccurred()) {
+        *err = dup_str("it does not compile:\n" + text);
         return nullptr;
     }
     return dup_str(out);
