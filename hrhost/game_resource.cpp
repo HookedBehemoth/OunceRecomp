@@ -62,7 +62,7 @@ PackResource* CastPackResource(Resource* pResource) {
     const u64* pClass = GetClassDescription(g_pack_resource_class, g_pack_resource_class_guard, g_pack_resource_class_virtuals);
     return static_cast<PackResource*>(pResource->Cast(pClass));
 }
-bool IsUnk80Marked(sead::FileDevice* pDevice) {
+bool IsMarkedDevice(sead::FileDevice* pDevice) {
     const u64* pClass = GetClassDescription(g_unit_mark_class, g_unit_mark_class_guard, g_unit_mark_class_virtuals);
     return pDevice->Cast(pClass) != nullptr;
 }

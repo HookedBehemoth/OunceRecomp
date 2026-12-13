@@ -22,7 +22,7 @@ namespace {
 
 constexpr s32 kPathCapacity = 0x100;        // a unit's path's copy (its read, its size, its find)
 constexpr s32 kKeyCapacity = 0xa0;          // a size lookup's key (the device's prefix and the path)
-constexpr s32 kMinExtraSize = 0x20;         // what a looked-up size adds at least (ResourceUnit::unk98)
+constexpr s32 kMinExtraSize = 0x20;         // what a looked-up size adds at least (ResourceUnit::sizeExtra)
 constexpr s32 kSizeSlack = 8;               // and more
 constexpr u64 kSmallFileSize = 0x80000;     // the listener's small source's files
 constexpr s32 kOwnHeapAlignment = 8;
@@ -232,7 +232,7 @@ u64 ResourceUnit::ReadFileSize() {
     FixedPathString<kPathCapacity> path;
     CopyPath(*this, path);
     u64 size = 0;
-    if (unk80 == nullptr && pPackResource != nullptr) {
+    if (pDevice == nullptr && pPackResource != nullptr) {
         UnitPathCall call = {s_UnitFileSizeCallVirtuals, this, &size};
         TryPaths(path, true, call);
         if (size != 0) return size;
@@ -249,7 +249,7 @@ u64 ResourceUnit::ReadFileSize() {
 bool ResourceUnit::FindFile() {
     if ((flags0c & Flag0c_Probed) == 0) return false;
     FixedPathString<kPathCapacity> path;
-    if (unk80 != nullptr && IsUnk80Marked(unk80)) {
+    if (pDevice != nullptr && IsMarkedDevice(pDevice)) {
         if (path.length == 0) {
             pPath[pathCapacity - 1] = '\0';
             path.Assign(pPath);
@@ -348,17 +348,17 @@ bool ResourceMgr::PrepareUnitLoad(engine::JobRunMessage::Info& info) {
         unit.isUnheld = 0;
         s_pResourceMgr->ReleaseUnit(unit);
     }
-    u64 size = reinterpret_cast<uintptr_t>(unit.unk88);
+    u64 size = unit.fileSize;
     unit.status = ResourceUnit::Status_Reading;
     if (size == 0) {
         unit.pPath[unit.pathCapacity - 1] = '\0';
         FileSizeHit hit;
         hit.size = 0;
-        const FileSizeQuery query = {unit.pPath, unit.unk80};
+        const FileSizeQuery query = {unit.pPath, unit.pDevice};
         s_pResourceMgr->FindFileSize(&hit, query);
         if (hit.size != 0) {
             // the size and the request's extra (its magnitude at least kMinExtraSize, its sign kept)
-            const s32 extra = static_cast<s32>(unit.unk98);
+            const s32 extra = unit.sizeExtra;
             u32 magnitude = extra < 0 ? 0u - static_cast<u32>(extra) : static_cast<u32>(extra);
             if (magnitude <= static_cast<u32>(kMinExtraSize)) magnitude = kMinExtraSize;
             size = static_cast<u32>(hit.size) + (extra < 0 ? 0u - magnitude : magnitude) + kSizeSlack;
@@ -377,7 +377,7 @@ bool ResourceMgr::PrepareUnitLoad(engine::JobRunMessage::Info& info) {
         desc.pUnit = &unit;
         unit.pPath[unit.pathCapacity - 1] = '\0';
         desc.pName = unit.pPath;
-        desc.pSource = static_cast<ResourceSource*>(unit.unk28);
+        desc.pSource = unit.pRequestedSource;
         desc.ppSource = &unit.pSource;
         desc.ppOwner = &unit.pOwner;
         sead::Heap* pAllocator = s_pResourceMgr->AllocateUnitMemory(desc);
@@ -414,7 +414,7 @@ bool ResourceMgr::PrepareUnitLoad(engine::JobRunMessage::Info& info) {
 
     // a unit kept with no holder: the newest of its owner's cache
     ResourceSource* pOwner = unit.pOwner;
-    if (unit.unk02 == 1 && !unit.unkb0.isLinked() && pOwner->units.nodeOf(&unit)->isLinked()) {
+    if (unit.unk02 == 1 && !unit.unheldNode.isLinked() && pOwner->units.nodeOf(&unit)->isLinked()) {
         nn::os::LockMutex(&pOwner->mutex);
         if (pOwner->unheld.nodeOf(&unit)->isLinked()) pOwner->unheld.erase(&unit);
         pOwner->unheld.pushBack(&unit);
@@ -435,15 +435,15 @@ bool ResourceUnit::Load(const LoadArg* pArg) {
     path.AssignBounded(pPath);
     if (path.length != 0) {
         bool isRead = false;
-        void* pDevice = unk80;
-        UnitPathCall call = {s_UnitLoadCallVirtuals, this, &isRead, &pDevice};
+        sead::FileDevice* pReadDevice = pDevice;
+        UnitPathCall call = {s_UnitLoadCallVirtuals, this, &isRead, &pReadDevice};
         bool triesDevice = true;
-        if (pDevice == nullptr) {
+        if (pReadDevice == nullptr) {
             if (pPackResource != nullptr) {
                 // from its pack, read as the manager's pack device
                 ResourceMgr* pMgr = s_pResourceMgr;
                 pMgr->packDevice.pPackResource = pPackResource;
-                pDevice = &pMgr->packDevice;
+                pReadDevice = reinterpret_cast<sead::FileDevice*>(&pMgr->packDevice);   // (a file device to the engine)
                 TryPaths(path, true, call);
                 triesDevice = false;
                 if (!isRead) {
@@ -451,12 +451,12 @@ bool ResourceUnit::Load(const LoadArg* pArg) {
                     packHandle.Unload();
                     flags0c &= ~Flag0c_Probed;
                     triesDevice = path.length != 0;
-                    pDevice = unk80;
+                    pReadDevice = pDevice;
                 }
             }
-            if (triesDevice && pDevice == nullptr) {
-                pDevice = s_pResourceMgr->pDevice;
-                if (pDevice == nullptr) {
+            if (triesDevice && pReadDevice == nullptr) {
+                pReadDevice = s_pResourceMgr->pDevice;
+                if (pReadDevice == nullptr) {
                     flags0c |= Flag0c_NotFound;
                     triesDevice = false;
                 }

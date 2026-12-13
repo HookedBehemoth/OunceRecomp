@@ -115,15 +115,15 @@ void ResourceUnit::Fill(const UnitDesc& desc) {
     pOwner = nullptr;
     priority = desc.priority;
     pPackResource = nullptr;
-    unk28 = settings.unk40;
+    pRequestedSource = settings.pSource;
     pResource = nullptr;
     pTable = desc.pTable;
     pOwnHeap = settings.pHeap;
     pFactory = settings.pFactory;
-    unk80 = settings.unk38;
-    unk88 = desc.unk48;
+    pDevice = settings.pDevice;
+    fileSize = desc.fileSize;
     users = 0;
-    unk98 = settings.unk24;
+    sizeExtra = settings.sizeExtra;
     holders = 0;
     finishers = 0;
     nn::os::ClearLightEvent(&madeEvent);
@@ -144,10 +144,10 @@ void ResourceUnit::Fill(const UnitDesc& desc) {
     treeNode.pKey = pPath;
     unk08 = 0;
 
-    const u32 marked = (unk80 != nullptr && IsUnk80Marked(unk80)) || settings.pPack != nullptr ? 0x20 : 0;
+    const u32 marked = (pDevice != nullptr && IsMarkedDevice(pDevice)) || settings.pPack != nullptr ? 0x20 : 0;
     const u8 splits = desc.unk06 == 1 ? desc.holds ^ 1 : 0;
     u32 flags = flags0c;
-    flags = (flags & ~0x30u) | marked | (desc.unk48 != nullptr ? 0x10u : 0u);
+    flags = (flags & ~0x30u) | marked | (desc.fileSize != 0 ? 0x10u : 0u);
     flags0c = flags;
     flags = (flags & ~0x20040u) | ((splits & 1) != 0 ? 0x20000u : 0u) | (static_cast<u32>(settings.unk1c) << 6);
     flags0c = flags;
@@ -170,8 +170,8 @@ void ResourceUnit::Fill(const UnitDesc& desc) {
     case 3: flags4 = static_cast<u8>((flags4 & 0xf1) | 8); break;
     default: break;
     }
-    flags4 = static_cast<u8>((flags4 & 0xdf) | (desc.unk0b == 1 ? 0x20 : 0));
-    flags4 = static_cast<u8>((flags4 & 0xbf) | (desc.unk0b == 2 ? 0x40 : 0));
+    flags4 = static_cast<u8>((flags4 & 0xdf) | (desc.heapKind == 1 ? 0x20 : 0));
+    flags4 = static_cast<u8>((flags4 & 0xbf) | (desc.heapKind == 2 ? 0x40 : 0));
     flags04 = static_cast<u8>((flags4 & 0x7f) | (desc.settlesSecond << 7));
     isUnheld = desc.isUnheld;
     flags05 = static_cast<u8>((flags05 & 0xfe) | (splits & 1));
@@ -558,7 +558,7 @@ s32 UnitTable::FindOrAllocate(UnitRequest& request) {
     // the factory's settings
     u8 noSetUp;
     u8 unk85;
-    u8 unk84;
+    u8 heapKind;
     s32 alignment;
     if (settings.pFactory == nullptr) {
         FactoryTable* pTable = pMgr->pFactories;
@@ -569,22 +569,22 @@ s32 UnitTable::FindOrAllocate(UnitRequest& request) {
         }
         const FactoryEntry* pEntry = FindFactory(s_pResourceMgr->pFactories, &label);
         settings.pFactory = pEntry->pFactory;
-        if (settings.unk24 == 0) settings.unk24 = pEntry->unk08;
+        if (settings.sizeExtra == 0) settings.sizeExtra = pEntry->sizeExtra;
         unk85 = pEntry->unk11;
         noSetUp = pEntry->noSetUp;
         alignment = pEntry->alignment;
-        unk84 = pEntry->unk10;
+        heapKind = pEntry->heapKind;
     } else if (const ResourceFactory* pFactory = CastFactory(settings.pFactory); pFactory != nullptr) {
-        if (settings.unk24 == 0) settings.unk24 = pFactory->unk7c;
+        if (settings.sizeExtra == 0) settings.sizeExtra = pFactory->sizeExtra;
         unk85 = pFactory->unk85;
         noSetUp = pFactory->noSetUp;
         alignment = pFactory->alignment;
-        unk84 = pFactory->unk84;
+        heapKind = pFactory->heapKind;
     } else {
         noSetUp = 0;
         unk85 = 0;
-        if (settings.unk24 == 0) settings.unk24 = 8;
-        unk84 = 2;
+        if (settings.sizeExtra == 0) settings.sizeExtra = 8;
+        heapKind = 2;
         alignment = 0;
     }
     if (alignment == 0) alignment = settings.pHeap != nullptr ? settings.pHeap->GetCopySize() : 0;
@@ -604,17 +604,17 @@ s32 UnitTable::FindOrAllocate(UnitRequest& request) {
     desc.isUnheld = pHandle == nullptr;
     desc.unk09 = settings.unk22[0];
     desc.priority = request.priority;
-    desc.unk0b = unk84;
+    desc.heapKind = heapKind;
     desc.unk0c = extensionValue;
     desc.alignment = alignment;
     desc.pHandle = pHandle;
     desc.pTable = this;
     desc.pRequest = &arg;
-    desc.unk40 = settings.unk40;
-    desc.unk48 = settings.unk28;
+    desc.pSource = settings.pSource;
+    desc.fileSize = settings.fileSize;
     desc.pPath = arg.pLabel;
     desc.pName = engine::pEmptyString;
-    const UnitAllocArg allocArg = {&desc, settings.unk40};
+    const UnitAllocArg allocArg = {&desc, settings.pSource};
     ResourceUnit* pUnit = s_pResourceMgr->AllocateUnit(allocArg);
     if (pUnit == nullptr) return 7;
 

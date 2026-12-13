@@ -315,7 +315,7 @@ void ResourceMgr::CacheUnit(ResourceUnit& unit) {
 void ResourceSource::ReleaseAllocator(sead::Heap** ppAllocator, ResourceUnit* pUnit) {
     if (pHeap == nullptr) return;
     nn::os::LockMutex(&mutex);
-    // the factory's kind (UnitDesc::unk0b) 1 or 2: the allocator is given back as it is, else as the paged heap it is
+    // the factory's kind (UnitDesc::heapKind) 1 or 2: the allocator is given back as it is, else as the paged heap it is
     bool isCast = true;
     if (pUnit != nullptr) {
         const u8 heapKind = (pUnit->flags04 & 0x20) != 0 ? 1 : (pUnit->flags04 >> 5) & 2;

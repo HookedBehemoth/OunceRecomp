@@ -152,8 +152,8 @@ struct Fixture {
         pMgr->pJobPool = reinterpret_cast<engine::JobPool*>(uintptr_t{0x90});
         pMgr->pMainThreadJob = reinterpret_cast<engine::Job*>(uintptr_t{0xa0});
         pMgr->pMainThread = reinterpret_cast<engine::JobThread*>(uintptr_t{0x3000});
-        pMgr->pLoaderThreadsBegin = reinterpret_cast<const void*>(uintptr_t{0x1000});
-        pMgr->pLoaderThreadsEnd = reinterpret_cast<const void*>(uintptr_t{0x2000});
+        pMgr->pLoaderThreadsBegin = reinterpret_cast<const gsys::ThreadObject*>(uintptr_t{0x1000});
+        pMgr->pLoaderThreadsEnd = reinterpret_cast<const gsys::ThreadObject*>(uintptr_t{0x2000});
         nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0);   // this thread: not a loader
         engine::res::s_pResourceMgr = pMgr.get();
     }
@@ -874,14 +874,14 @@ void TestFillRequest() {
         arg.priority = 3;
         arg.unk0a = 0;
         arg.pOwnerName = "Owner";
-        arg.settings.unk24 = 7;
-        arg.settings.unk38 = reinterpret_cast<sead::FileDevice*>(&other);   // no pack looked for
+        arg.settings.sizeExtra = 7;
+        arg.settings.pDevice = reinterpret_cast<sead::FileDevice*>(&other);   // no pack looked for
         arg.pLabel = "Label";
         engine::res::FileLoadArg request;
         ResourceMgr* pOwner = nullptr;
         mgr.FillRequest(request, &pOwner, path, &arg, false);
         NN_TEST_CHECK(request.priority == 3 && request.unk0a == 0 && std::strcmp(request.pOwnerName, "Owner") == 0);
-        NN_TEST_CHECK(request.settings.unk24 == 7 && request.settings.unk38 == reinterpret_cast<sead::FileDevice*>(&other));
+        NN_TEST_CHECK(request.settings.sizeExtra == 7 && request.settings.pDevice == reinterpret_cast<sead::FileDevice*>(&other));
         NN_TEST_CHECK(std::strcmp(request.pLabel, "Label") == 0 && request.settings.pPack == nullptr && pOwner == nullptr);
         NN_TEST_CHECK(request.settings.unk1f == 1 && request.settings.unk21 == 0);   // (no list: +0x21 cleared)
         arg.pLabel = "";
@@ -1925,13 +1925,13 @@ struct FakeFactory {
     bool isResource = true;
 
     engine::res::ResourceFactory& Get() { return *reinterpret_cast<engine::res::ResourceFactory*>(bytes); }
-    void Set(const char* pName, u32 unk7c, s32 alignment, u8 noSetUp) {
+    void Set(const char* pName, s32 sizeExtra, s32 alignment, u8 noSetUp) {
         new (&Get().name) sead::BufferedSafeString(name, sizeof(name));
         Get().name.copy(pName);
         name[sizeof(name) - 1] = 'x';   // the table ends it in its buffer itself
-        Get().unk7c = unk7c;
+        Get().sizeExtra = sizeExtra;
         Get().alignment = alignment;
-        Get().unk84 = 3;
+        Get().heapKind = 3;
         Get().unk85 = 4;
         Get().noSetUp = noSetUp;
     }
@@ -1998,10 +1998,10 @@ void TestFactories() {
     NN_TEST_CHECK(std::strcmp(f.names[0].name.cstr(), "e11w2") == 0 && f.names[0].index == 4);
     for (s32 i = 0; i < 7; ++i) NN_TEST_CHECK(f.entries[i] == &f.pool[i]);
     const engine::res::FactoryEntry& bfres = *f.entries[0];
-    NN_TEST_CHECK(bfres.pFactory == reinterpret_cast<const engine::res::Factory*>(&factories[0]) && bfres.unk08 == 0x10 && bfres.alignment == 0x100);
-    NN_TEST_CHECK(bfres.unk10 == 3 && bfres.unk11 == 4 && bfres.noSetUp == 0 && f.entries[1]->noSetUp == 1);
+    NN_TEST_CHECK(bfres.pFactory == reinterpret_cast<const engine::res::Factory*>(&factories[0]) && bfres.sizeExtra == 0x10 && bfres.alignment == 0x100);
+    NN_TEST_CHECK(bfres.heapKind == 3 && bfres.unk11 == 4 && bfres.noSetUp == 0 && f.entries[1]->noSetUp == 1);
     const engine::res::FactoryEntry& zs = *f.entries[2];   // not a resource factory: the defaults
-    NN_TEST_CHECK(zs.pFactory == reinterpret_cast<const engine::res::Factory*>(&factories[2]) && zs.unk08 == 8 && zs.alignment == 0 && zs.unk10 == 2 && zs.unk11 == 0);
+    NN_TEST_CHECK(zs.pFactory == reinterpret_cast<const engine::res::Factory*>(&factories[2]) && zs.sizeExtra == 8 && zs.alignment == 0 && zs.heapKind == 2 && zs.unk11 == 0);
     NN_TEST_CHECK(f.entries[6]->pFactory == reinterpret_cast<const engine::res::Factory*>(&replacement) && f.entries[6]->alignment == 0x1000);
 
     NN_TEST_CHECK(f.Find("Model/Link.bfres") == f.entries[0]);

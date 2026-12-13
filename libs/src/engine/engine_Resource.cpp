@@ -467,7 +467,7 @@ void ResourceMgr::FillRequest(FileLoadArg& request, ResourceMgr** ppPackOwner, c
     }
     if (request.pLabel[0] == '\0') request.pLabel = path.cstr();
 
-    if (isFile && request.settings.unk38 == nullptr && request.settings.pPack == nullptr) {
+    if (isFile && request.settings.pDevice == nullptr && request.settings.pPack == nullptr) {
         const auto* pPack = static_cast<const Handle*>(GetThreadContext(*ppPackContexts));
         if (pPack == nullptr || !pPack->IsReady()) {
             pPack = nullptr;

@@ -18,8 +18,8 @@ constexpr u8 kNoIndex = 0xff;
 constexpr u32 kNoHash = ~u32{0};
 constexpr s32 kNameSize = 32;
 // a factory that is not of the resource factory class
-constexpr u32 kDefaultUnk08 = 8;
-constexpr u8 kDefaultUnk10 = 2;
+constexpr s32 kDefaultSizeExtra = 8;
+constexpr u8 kDefaultHeapKind = 2;
 // the path's scan: a dot's extension ends at the end; a space or a slash in it is no extension
 constexpr u64 kNotInExtension = (u64{1} << (' ' - 0x20)) | (u64{1} << ('/' - 0x20)) | (u64{1} << ('\\' - 0x20));
 constexpr u32 kMaxPathSteps = 0x400001;
@@ -38,9 +38,9 @@ sead::BufferedSafeString& GetFactoryName(const FactoryEntry* pEntry) {
 FactoryEntry* TakeEntry(FactoryTable* pTable) {
     FactoryEntry* pEntry = pTable->pFreeEntries;
     if (pEntry != nullptr) pTable->pFreeEntries = *reinterpret_cast<FactoryEntry**>(pEntry);
-    pEntry->unk08 = 0;
+    pEntry->sizeExtra = 0;
     pEntry->alignment = 0;
-    std::memset(&pEntry->unk10, 0, 8);
+    std::memset(&pEntry->heapKind, 0, 8);
     pEntry->pFactory = nullptr;
     return pEntry;
 }
@@ -170,15 +170,15 @@ void RebuildFactories(FactoryTable* pTable) {
                 pEntry->pFactory = pFactory;
                 const ResourceFactory* pCast = pFactory != nullptr ? CastFactory(pFactory) : nullptr;
                 if (pCast != nullptr) {
-                    pEntry->unk08 = pCast->unk7c;
+                    pEntry->sizeExtra = pCast->sizeExtra;
                     pEntry->alignment = pCast->alignment;
-                    pEntry->unk10 = pCast->unk84;
+                    pEntry->heapKind = pCast->heapKind;
                     pEntry->unk11 = pCast->unk85;
                     pEntry->noSetUp = pCast->noSetUp;
                 } else {
-                    pEntry->unk08 = kDefaultUnk08;
+                    pEntry->sizeExtra = kDefaultSizeExtra;
                     pEntry->alignment = 0;
-                    pEntry->unk10 = kDefaultUnk10;
+                    pEntry->heapKind = kDefaultHeapKind;
                     pEntry->unk11 = 0;
                     pEntry->noSetUp = 0;
                 }

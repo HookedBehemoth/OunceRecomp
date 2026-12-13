@@ -87,7 +87,7 @@ TextureFileLoadArg::TextureFileLoadArg(u8 secondRequest) {
     pOwnerName = "shaftTextureResourceMgr";
     settings.unk18 = secondRequest;
     settings.unk1e = 0;
-    settings.unk24 = 0x1000;
+    settings.sizeExtra = 0x1000;
     settings.pFactory = &s_TextureLoadTarget;
 }
 
