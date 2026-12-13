@@ -195,6 +195,7 @@ nn_sources = files(
     'src/gsys/gsys_ModelAnims.cpp',
   'src/gsys/gsys_ModelResource.cpp',
   'src/gsys/gsys_ModelShaderSet.cpp',
+  'src/gsys/gsys_StarField.cpp',
     'src/gsys/gsys_ModelInit.cpp',
     'src/gsys/gsys_ModelItems.cpp',
     'src/gsys/gsys_ModelMaterialSet.cpp',

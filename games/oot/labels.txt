@@ -260,6 +260,7 @@
 801ae480 resource_mgr_allocate_unit        # libs/src/engine/engine_ResourceUnit.cpp ResourceMgr::AllocateUnit (GUEST_REPLACE): (mgr, {desc, unk40}) resource_unit_pool_take, else after the main thread ran its queue's jobs of priority 7 and up, else after the "ClearCaches" job (mgr +0x1c0, waited); the unit filled from the description and its request (desc +0x38): paths, flags, kind, heap, the pack's unit (texres_load_file, shared)
 801aee20 job_run_on_thread                # libs/src/engine/engine_JobThread.cpp RunJobOnThread (GUEST_REPLACE): (job, thread) under the thread's queue's (+0x118) lock: job +0x28 = thread, state 2; virtual +0x30 then state 5 (as f_801b8730); virtual +0x38 under the lock; job_complete with the answer {0x84c37c88, 0}; then job_settle under the lock unless the answer's +8
 801aef70 resource_unit_pool_take           # libs/src/engine/engine_Resource.cpp UnitPool::Take (GUEST_REPLACE): (mgr + 0x3f8) a free entry (tagged index list +0/+8, capacity +0x10) as a unit (+0x48, count +0x40), else a released one off the ring (+0x18) once its release job (+0x1e0) ran, pushed back first; else null
+801b06d0 byml_get_iter_by_index           # libs/include/gsys/gsys_StarField.h (gsys::GetBymlIterAt): (iter, &out iter, index) a container's element
 801b13c0 resource_handle_is_ready         # libs/src/engine/engine_Resource.cpp Handle::IsReady (GUEST_REPLACE): requested, the ticket not pending, the unit settled; final with a unit ready (14), or read (8) with its resource and set up
 801b1520 resource_handle_resource         # libs/include/engine/engine_Resource.h Handle::GetResource (GUEST_CALL): a requested handle (+0 bit 1) whose unit (+8) settled: a final one (+0 bit 3) gives the unit's resource (+0x30) when its state (+0x10) is 0xe, or 8 and not failed; else null
 801b1a30 bake_light_lists  # libs: BakeLightDraw: the loaded bake light file's lists, null when it is not loaded
@@ -845,9 +846,11 @@
 805c5ca0 texres_request                   # libs/src/agl/agl_TextureRequest.cpp TexResMgr::Request (replaced); (mgr, TexRequest, flags) -> {TexData*, status} in x0/x1; murmur3 UnifyTex table at mgr+0x190 (flag +0x2a9); flag bit 0 the retry call at mgr+0x198 (TextureRetry::Request inlined)
 805ca930 actor_info_row_parse             # zoo/scene.cpp: RSDB ActorInfo row (IsFarActor +0x73, IsForceEnableStaticDepthShadow +0x74, IsBakeCaster +0x6e, ...)
 805cb760 actor_info_row_fields_parse      # docs/graphics/foliage.md: ActorInfo row fields; DisplayRadius +0xa8, ModelAabbMax +0xbc, ModelAabbMin +0xc8
+805cc370 byml_try_get_iter_by_key         # libs/include/gsys/gsys_StarField.h (gsys::TryGetBymlIter): (iter, &out iter, key) a dictionary's container
 805cd570 bake_data_element_parse          # docs/graphics/light-probes.md "Open questions": bkdat DataElement (0x88, vtable 0x84c7a298) +0xa8: ModelElements (stride 0x38: +0x20 the prefix sum of earlier OriginalMaterialCounts, +0x24 count, +0x28 Guid, +0x30 ModelName), MaterialElements (stride 0x28), +0x84 the record total
 805ce4c0 byml_try_get_int                 # libs/src/agl/agl_Byml.cpp: (iter, out, key) a BYML dictionary's int (0xd1) by binary search; false when absent
 805cf0e0 placement_slot_seed_init         # docs/graphics/blocks-camera.md "Other shape and material words": slot+8 = murmur3_32(decimal(slot+0x88 Hash)), at banc load
+805d01b0 byml_try_get_bool_by_key         # libs/include/gsys/gsys_StarField.h (gsys::TryGetBymlBool): (iter, &out, key) a dictionary's bool
 805d26b0 u64_to_decimal                   # docs/graphics/blocks-camera.md "Other shape and material words": writes a u64 as decimal digits, returns the end
 805d3de0 actor_info_fill                  # libs/src/gsys/gsys_ActorInfoParam.cpp FillActorInfoRecord; docs/graphics/pre-actor.md: fills an actor info entry from its ActorInfo row; packs +0xe0..+0xe6 into info+0xbc
 805d4680 tagged_file_find             # libs/src/gsys/gsys_ActorInfoParam.cpp TaggedFileList::Find: the index of a path among sorted files of three texts
@@ -876,6 +879,7 @@
 80623ba0 actor_condition_can_start              # docs/graphics/run-requests.md "Start states": (cond, type): 0 when disabled, active, or resisted ([cond+0x4a8]+8 bit 1 for type 5)
 80625940 player_height_write_a             # slice 57 (implementer): one of the two player height writers
 80628a10 gamedata_struct_set_bool         # agent/gameui game-ui.md, not re-read
+806372e0 resource_path_skip_root          # libs/include/gsys/gsys_StarField.h (gsys::SkipResourceRoot): (path) the path past a root or device prefix (a leading '/' or '?', "wo..." checked case-blind; the name is a guess)
 80644c80 camera_player_update             # games/oot/patches/mouse_native.c: the player camera's update (patched: mouse look)
 80649c10 camera_stick_yaw                 # games/oot/patches/mouse_native.c: turns yaw by the right stick
 8064b770 camera_stick_pitch               # games/oot/patches/mouse_native.c: turns pitch by the right stick
@@ -1437,6 +1441,7 @@
 80b71d40 shader_program_sampler_count_set # hr/foliage_port.cpp kSamplerNames: (prog, count, heap) the sampler table [prog+0x70] (count x 16 bytes, words -1) and [prog+0x68] = count, for the program and its variations
 80b72340 heap_graphics_rest               # games/oot/patches/oot_probes.c: a heap of what the Graphics heap can still give; also (C) agl's system shader programs' setup: loads the 7 archives at sys+0x868, fills the program table [sys+0x10] from the name table 0x84c23b50 ({u32 archive, char* name} x 0x10a) by strcmp (0x80b72548), then per entry its slot names (jump table 0x83f49a54: entry 249 view_frustum_cluster at 0x80b76978) (the name: a misnomer)
 80b7e970 job_is_running_here               # libs/src/engine/engine_JobQueue.cpp Job::IsRunningHere (GUEST_REPLACE): job +0x28 thread set, state (+0xb) 5 and the thread this one
+80b83f10 byml_try_get_float_by_index      # libs/include/gsys/gsys_StarField.h (gsys::TryGetBymlFloatAt): (iter, &out, index) an array's float
 80b96390 model_lds_casters_add_b          # libs/src/gsys/gsys_LocalShadowCasters.cpp LocalShadowManager::AddCastersByModeC: model_lds_casters_add_a's body; gate b+0xbfe == 1 and b+0xbff bit 0 clear
 80ba37a0 model_bounds_get                 # docs/graphics/injection.md "What hr must answer": ModelUnit +0x2f0, the min / max box over the shapes' resource bounds through their bones' world matrices
 80ba7590 env_block_material_reset       # libs/src/gsys/gsys_ModelComponent.cpp IsEnvBlockMaterialReset
@@ -1551,6 +1556,7 @@
 80cb56e0 vegetation_undergrowth_leaf_params# libs/src/gsys/gsys_FoliageParam.cpp VegetationManager::UpdateShootLeafParams (GUEST_REPLACE): (mgr, flags) [mgr+0x240] = 0, [mgr+0x244] = the ResShootLeaf count [mgr+0x888]; per leaf i (slot i, <= 0x11f) with its shape (hash mgr+0x898, map mgr+0xa00) vegetation_shoot_param_register, 0x40 bytes to mgr+0x130 and 0x90 to mgr+0x1b8 (member 1), SsboVegeBehaviour_Ornament (mgr+0x580) word i = EnableGrassCut (+0x10c) | DisableDepthShadow (+0x10a) << 1; then the shoot textures' records (mgr+0x250, vegetation_tex_record_pack, in the draw record's local)
 80cb5d30 vegetation_shoot_param_register   # libs/include/gsys/gsys_Foliage.h VegetationManager::RegisterShootLeaf (GUEST_CALL): (mgr, flags bit 0, 0x40 record, 0x90 draw record, &leaf handle, &shape handle) packs one ResShootLeaf's two records (4368 instructions, its getters inlined); a null or empty handle clears record +0, +0xb, +4 and draw +4
 80cc1f90 byml_iter_size                   # libs/src/agl/agl_Byml.cpp: (iter) the container's count (0xc0/0xc8, 0xc1, 0xc4, (type & 0xe0) == 0x20), 0 otherwise; reads only
+80cc35e0 byml_resolve_root                # libs/include/gsys/gsys_StarField.h (gsys::ResolveBymlRoot): (file, root offset + 4, big endian) the node of a root that is not a container
 80cd0ea0 gamedata_get_string              # docs/parked-patches.md: GameDataMgr String64 by MurMur3 name hash
 80cf8c50 ndsr_layer_ctor                  # games/oot/patches/ndsr.c: the "aglndsr" layer (a model scene's +0x200, a graphics scene's +0x1d58): its stage pointer +0x2f8 = 0
 80cf8cc0 ndsr_layer_params_init           # games/oot/patches/ndsr.c: the "aglndsr" layer's parameters: enable +0x70, view_enable_mask +0x90, upscale_ratio +0xb0, two_step_upscale_ratio_threshold +0xd0, vr_upscale_ratio "倍率 (dynamic ratio)" +0xf0, vr_enable_dithering +0x110, vr_sharpening_amount +0x130 (read by ndsr_stage_update)
@@ -1594,6 +1600,7 @@
 80ddc350 cull_group_node_add              # libs/docs/gsys-culling.md: appends a model's node to a cull group (+0x18 nodes, +0x28 heads)
 80ddda00 sun_shadow_quality_ctor          # hr/shadows.h, shadows.cpp: the 0x138-byte shadow quality object (env +0xb30): flags +0x24 = 0x01501e40, split params +0x98..+0xdc (focus cap 400, offset 4 x 1.5, far 120 / 60, pad 20 / 40, min gap 5, near 0.1..2, split2 t 0.2), cascade count +0xe8 = 3
 80dde4f0 sky_lut_set_setup                # libs/include/gsys/gsys_SkyTables.h: a LUT set's textures; calls sky_lut_copy only for a blob in its argument block (+0x48), which texdata_model_procedural's two calls leave zero
+80ddecc0 star_field_load                  # libs/src/gsys/gsys_StarField.cpp (gsys::StarField::Load): (object, &name) the stars' BYML ("game::gfx::Star") through the handle +0x708: "has_color_data", "data"'s records of 8 floats (4 and the default color +0x7cc without colors) into the uniform block +0x738 (0x20 each, count +0x7c8), the block flushed, +0x730 = 1 (0 without a file), the handle unloaded
 80de7c30 volume_fog_noise_param_ctor       # slice 57 (implementer): VolumeFogNoiseParam, 0x88 bytes
 80ded650 cull_ctx_init                    # libs gsys_Foliage.h: the culling context's fields (vtable 0x84b44a70): zeroes +0x138 (0x80ded6b8) then ORs 0x17c (0x80dee0b0), C+0x118 |= 0xd00a, +0x2a9c..+0x2ab0 = NaN 0x7fc00000; from f_80ded490
 80deeb90 cull_gpu_objects_create          # games/oot/patches/pools.c: makes the two GPU culling objects (f_80c58a80 at +0xa78, f_80c594e0 at +0xa48)

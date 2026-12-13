@@ -28,7 +28,7 @@ guest_call	agl	54
 guest_call	engine	27
 guest_call	game	21
 guest_call	gfx	5
-guest_call	gsys	134
+guest_call	gsys	140
 guest_call	hrhost	13
 guest_call	sead	9
 guest_call	tera	9
@@ -59,7 +59,7 @@ replace	agl	264
 replace	engine	105
 replace	game	11
 replace	gfx	47
-replace	gsys	181
+replace	gsys	182
 replace	hrhost	4
 replace	mem	1
 replace	sead	10
