@@ -32,7 +32,7 @@ vt_uniform_block	84c201c0	11	0x88	agl_driver_mgr_dl,f_80c56600,f_80d032a0
 vt_shader_storage_block	84c1aab0	12	0x90	agl_driver_mgr_dl
 vt_render_target_color	84c1fff0	4	-	-
 vt_render_target_depth	84c20020	4	-	-
-vt_layer_profiler_listener	84c33918	7	0xb8	f_80fb25c0
+vt_layer_profiler_listener	84c33918	7	0xb8	agl_layer_profiler_create
 vt_layer_item_delegate	84c2bb18	3	0x20	f_83613cf0
 vt_cube_filter_curve	84c1b2e8	5	-	-
 vt_depth_work_listener_none	84babe38	3	-	-
@@ -146,6 +146,7 @@ vt_sead_frame_buffer	84c169d0	4	-	-
 vt_render_buffer_b	84c1ff40	9	-	-
 vt_sead_task_base	84c16ca0	8	-	-
 vt_sead_root_task	84c16c00	8	0x418	f_80f47b80
+vt_gsys_system_task	84c36a18	22	0xaf0	agl_init_params
 vt_sead_heap	84c17508	30	-	-
 vt_res_factory	84c18188	7	-	-
 vt_sead_file_device	84c16470	33	-	-

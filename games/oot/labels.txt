@@ -540,7 +540,7 @@
 802dbd90 actor_info_lookup                # docs/graphics/pre-actor.md: actor info cache entry by name (murmur3); creates the PreActorRenderInfo when UsePreActorRenderer
 802dc200 event_copy_link                  # libs/src/game/game_ProcLink.cpp: ProcLink::CopyFrom: releases the old link, then event_set_link to the source's proc when it is alive
 802dc440 event_set_link                   # docs/parked-patches.md (the teleport cheat): used by the teleport cheat (set_link)
-802eaa40 sead_task_mgr_prepare_next       # a queued task's prepare on the calling thread
+802eaa40 sead_task_mgr_prepare_next       # libs/include/sead/sead_Framework.h sead::TaskMgr::PrepareNext (GUEST_REPLACE): doPrepare_: a queued task's prepare on the calling thread (its primary heap current), its heaps adjusted by its record's policies, its state Prepared
 802eabd0 frame_proc_calc                  # task create, the calc tree; in the same function table as frame_proc_draw (0x84c168a0..0x84c16910), and stays the game's
 802eacc0 sead_method_tree_call            # docs/direct/frame-loop.md: the method tree's recursive call (calc and draw trees)
 802ead80 sead_task_mgr_create_next        # creates the queue's next task, or starts a prepared one
@@ -1342,6 +1342,8 @@
 809d9a90 config_romconfig_load            # System/GameRomConfig
 809d9c50 sead_file_handle_get_file_size # libs/src/sead/sead_FileDevice.cpp FileHandle::GetFileSize (GUEST_REPLACE): (handle) 0 without a device (+8); with its +0x58 == 1 the device's virtual +0xb8 (size out, handle), else 0
 809db6a0 sead_framework_init_systems      # heap mgr, thread mgr, resource mgr, file device mgr (romfs mount)
+809dbe90 sead_task_adjust_heap            # libs/include/sead/sead_Framework.h sead::TaskBase::AdjustHeap: (task, index, slack) adjustHeapWithSlack: the heap adjusted once, the slack allocated over the adjust then freed
+809dbf40 sead_task_mgr_change_state       # libs/include/sead/sead_Framework.h sead::TaskMgr::ChangeTaskState: (manager, task, state) changeTaskState_ under the lock
 809dcd00 model_group_create               # docs/graphics/injection.md "Model lifetime": allocates and constructs a model group (0x258 bytes, vtables 0x84c288a0 / 0x84c288e0): nodes of 0x38 at +0x18 (count from [x1+0]), identity 3x4 at +0x1f8, scale 1 at +0x228 / +0x234, flag bytes +0x240..+0x242 from the config x1 (+9, +10, +0xb, +0x19); 14 callers
 809ddf00 sead_heap_mgr_init               # the root heap on nninitStartup's arena, the ThreadMgr
 809ddfc0 sead_random_global_create        # docs/graphics/fluid.md 5a: makes the global xorshift128 [g_84c9df08] once (heap 0x30) and seeds it with sead_random_init_tick (GetSystemTick); from sead_heap_mgr_init 0x809ddf94
