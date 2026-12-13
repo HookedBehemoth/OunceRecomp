@@ -14,12 +14,16 @@ there is no default game.
    question.
 2. Find the code with the one-line commands (each after `re --game <game>`): `re callers <fn>`, `re tree <fn> [--depth N]`, `re xref <string|addr>`,
    `re field <offset>`.
-3. Understand the function with `re dec <fn>` (oot): Ghidra's decompiled C, compacted, about a third of `fn`'s size,
-   with no size limit. Every line ends with its lowest instruction address (`@80583f54`); every offset in it is a
-   byte offset (`a0[0x2aa0].w` is the 4-byte word at a0 + 0x2aa0; pointer arithmetic is rewritten as bytes). Read
-   the `CHECK BEFORE TRUSTING` block at its top first: decompiler warnings, missed arguments (IN_REG, UNAFF),
-   untyped splits (CONCAT), switches, a function Ghidra had to create, and UNSCALED variables whose offsets you must
-   read in `fn`. The function's extent is the lifter's, as in `fn`: a branch out of it is shown as a tail call.
+3. Understand the function with `re dec <fn>` (oot): Ghidra's decompiled C, compacted, with no size limit, typed
+   from libs' headers (tools/re/README.md, "Typed dec"; `--raw` for none). Every line ends with its lowest
+   instruction address (`@80583f54`). A libs field reads `x->name/*+0x18*/` (byte 0x18 from the pointer x, a struct
+   member's member counted in), a virtual call `x->vt->Slot/*+0x50*/(...)`, an index on a typed pointer `p[i]/*x0x98*/`
+   (elements of 0x98 bytes); what libs does not cover stays a byte offset (`a0[0x2aa0].w` is the 4-byte word at
+   a0 + 0x2aa0). Read the `CHECK BEFORE TRUSTING` block at its top first: decompiler warnings, missed arguments
+   (IN_REG, UNAFF), untyped splits (CONCAT), switches, a function Ghidra had to create, UNSCALED variables whose
+   offsets you must read in `fn`, and what libs' types did: TYPED (the signature, from which libs function), GROWN /
+   GAP (the object is larger than libs' struct), WIDTH (libs' field type disagrees with the access), GUESS (a type
+   Ghidra inferred onto arithmetic). A field shows up by name once its libs header has it. The function's extent is the lifter's, as in `fn`: a branch out of it is shown as a tail call.
    Register-built bases (e.g. a struct address kept in x26) can stay unresolved: read those offsets in `asm`.
    Several functions in one call: `re dec f1 f2 f3` (one Ghidra start, ~10 s).
 4. Cite from `re fn <fn>` or `re asm <addr> <n>`: check the instructions a claim rests on (a gate, an offset, a call's

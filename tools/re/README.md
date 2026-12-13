@@ -15,7 +15,7 @@ games. The project skill `.claude/skills/re` says how to use it.
 | `field <offset> [--all]` | functions that load, store or add that offset |
 | `fieldname <offset> <name>` | a name `fn` shows at that offset |
 | `asm <addr> [n]` | raw instructions with their words, for patch sites |
-| `dec <fn>...` | Ghidra's decompiled C, compacted (oot: `work/ghidra`'s analyzed project, read only; `ghidra/ReDec.java`): byte offsets only, the lifter's function extents (a branch out of the body is a tail call), each line's instruction address, and a `CHECK BEFORE TRUSTING` block of everything that could make it wrong |
+| `dec <fn>... [--raw]` | Ghidra's decompiled C, compacted (oot: `work/ghidra`'s analyzed project, read only; `ghidra/ReDec.java`), typed from libs ([below](#typed-dec)): the lifter's function extents (a branch out of the body is a tail call), each line's instruction address, and a `CHECK BEFORE TRUSTING` block of everything that could make it wrong. `--raw`: no libs types, every access a byte offset |
 | `export` | refresh the lifter's view |
 
 The lifter's view (function bodies, jump tables, PLT, symbols) comes from `ounce-lift re-export` and is cached in
@@ -32,6 +32,36 @@ string as its argument whose result is stored to a fixed address, as in nvnDevic
 `work/re/<game>/procs.tsv`.
 
 The exefs is `--exefs`, else the game's dump in the user's config (`ounce config set <game>.dump <folder>`).
+
+## Typed dec
+
+`re dec` names fields, virtual calls and parameters from libs' own layouts; libs is the only source, nothing is typed
+into the Ghidra project by hand. `retypes.py` compiles every header under `libs/include` with clang into DWARF
+(`-fno-eliminate-unused-debug-types`, a few translation units when two headers define one name differently), with
+typedefs clang works out from libs' declarations: each ported or declared game function's type (`boundary.tsv`'s
+signature and registers; `ports.tsv`'s libs function), each `GUEST_CLASS`'s vtable (its `GUEST_VIRTUAL` slots, and
+`GUEST_VIRTUAL_IS` slots named by the game function they hold) and each `IMAGE_ALIAS`'s type. Ghidra's DWARF importer
+writes them to a data type archive (`ghidra/RetypesExport.java`), cached in `work/re/<game>/types/<key>.gdt` by the
+hash of the headers, the tables and these scripts: the first `re dec` after a libs change rebuilds it (~40 s, under a
+lock), later ones only open it (~2 s on top of the untyped run). `<key>.txt` lists what could not be typed. libs'
+C++ `virtual` functions give no vtable: their order is libs' own, not the game's.
+
+ReDec applies the function's libs signature, the signatures of its callees and the image aliases; a pointer to one of
+libs' structs keeps its type, any other is a byte-addressed long as in `--raw`. Reading it:
+
+- `x->name/*+0x18*/`: libs' field, at byte 0x18 from the pointer `x` (`(x->a).b/*+o*/`: `o` counts `a`'s offset
+  in; a constant array index is counted in too: `m[1][2]/*+0x48*/`). `x->vt->Slot/*+0x50*/(...)` is a virtual call.
+- `p[i]/*x0x98*/`, `p + n/*x0x98*/`: an index or added count on a typed pointer counts elements of that size.
+  `x->bytes/*+0xc*/ + 0x4c/*=+0x58*/`: an offset inside an array field, its byte offset from `x`.
+- `x[0x98].w`: bytes libs' layout does not cover, as in `--raw`.
+
+The `CHECK BEFORE TRUSTING` block adds: `TYPED` (the signature applied and the libs function it comes from), `NOSIG`
+(a port whose type clang could not work out), `GROWN` (the code reaches past libs' struct: a larger object or a derived
+class; the variable gets a copy grown to cover it), `INDEXED` (an array of libs' structs), `GAP` (bytes no libs field
+covers: add the field to the libs header), `INSIDE` (an access inside a reserved or array field), `WIDTH` (a field read
+at another width or type than libs declares: libs or the access is wrong), `GUESS` (a libs type Ghidra cast onto
+computed arithmetic), `CONFLICT` (two libs definitions of one name), `ALIAS` (one address, several libs names). A
+type shows up once libs has it: add the field to the struct in its libs header, or the `GUEST_VIRTUAL` to its class.
 
 `lost_patches.py` finds the patches inside functions that libs replaced, which do not run any more. `list` names them;
 `count` and `compare <run on> <run off>` count each patch's runs with `hr.spine` on and off.

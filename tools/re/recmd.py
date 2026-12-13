@@ -12,9 +12,10 @@ budget (cut with a note). Run through tools/re/re (work/venv's python -I).
     field <offset> [--all]            functions that load, store or add that offset (not sp/fp based), one line each
     fieldname <offset> <name>         a name fn shows at that offset
     asm <addr|label> [n]              raw instructions with their words: for patch sites only
-    dec <addr|label>...               Ghidra's decompiled C, compacted (oot only: work/ghidra's analyzed project): about
-                                      a third of fn's size, no FN_LIMIT. A reading aid: cite addresses from fn / asm,
-                                      and check what a claim rests on there (the decompiler can merge or drop details)
+    dec <addr|label>... [--raw]       Ghidra's decompiled C, compacted (oot only: work/ghidra's analyzed project), no
+                                      FN_LIMIT, typed from libs' headers (retypes.py; --raw: untyped, byte offsets
+                                      only). A reading aid: cite addresses from fn / asm, and check what a claim rests
+                                      on there (the decompiler can merge or drop details)
     export                            refresh the lifter's view (work/re/<game>/export, ounce-lift re-export)
 
 There is no default game. The lifter's view (function bodies, jump tables, PLT,
@@ -1009,7 +1010,12 @@ def dec_unscale(text, ptrs):
     return text.replace(M, " "), bad
 
 
-def dec_compact(g, text):
+def dec_name(v):
+    """a Ghidra variable name as dec_compact writes it"""
+    return regex.sub(r"^(p{0,3}_?[A-Za-z]{1,2})Var(\d+)$", r"\1\2", regex.sub(r"^param_(\d+)$", lambda m: "a%d" % (int(m.group(1)) - 1), v))
+
+
+def dec_compact(g, text, typed=()):
     """Ghidra's C made smaller, without changing what it says. The local declarations dropped (a variable keeps Ghidra's
     type prefix instead: r a former pointer ReDec retyped as long, l long, u unsigned / undefined, i int, f float, b byte, c char, s short, d double, pX a pointer
     to X, ppX a pointer to one, au a vector; so pl3[2] is the 8-byte word at pl3 + 0x10). A byte-addressed base (a
@@ -1030,19 +1036,65 @@ def dec_compact(g, text):
     s = "\n".join(out)
     s = regex.sub(r"\bin_[wx]zr\b", "0", s)   # (the zero register, which Ghidra shows as an input)
     s = regex.sub(r"\bparam_(\d+)\b", lambda m: "a%d" % (int(m.group(1)) - 1), s)
-    s = regex.sub(r"\b(p{0,3}[a-z]{1,2})Var(\d+)\b", lambda m: "%s%s" % (m.group(1), m.group(2)), s)
+    s = regex.sub(r"\b(p{0,3}_?[A-Za-z]{1,2})Var(\d+)\b", lambda m: "%s%s" % (m.group(1), m.group(2)), s)
     t = lambda k: DEC_TYPES.get(k, k)
     byte_base = r"(a\d+|[lur]\d+)"
     s = regex.sub(r"\*\((\w+) \*+\)\(" + byte_base + r" \+ (0x[0-9a-f]+|\d+)\)",
                   lambda m: "%s[%s].%s" % (m.group(2), m.group(3), t(m.group(1))), s)
     s = regex.sub(r"\*\((\w+) \*+\)" + byte_base + r"\b", lambda m: "%s[0].%s" % (m.group(2), t(m.group(1))), s)
     s = regex.sub(r"\((\w+)( \*+)\)", lambda m: "(%s%s)" % (t(m.group(1)), m.group(2).replace(" ", "")), s)
-    s = regex.sub(r"\((?:long|ulong|longlong|ulonglong|uint|int|undefined[1248]?)\)", "", s)
+    # (a cast to an integer dropped, but not on a libs-typed pointer: (long)p + 8 is a byte, p + 8 an element)
+    keep = r"(?![(&]|(?:%s)\b)" % "|".join(typed) if typed else ""
+    s = regex.sub(r"\((?:long|ulong|longlong|ulonglong|uint|int|undefined[1248]?)\)" + keep, "", s)
     s = regex.sub(r"\b(?:FUN_|func_0x)([0-9a-f]{8,16})\b", lambda m: g.name(int(m.group(1), 16)), s)
-    s = regex.sub(r"\b(?:[a-z]{1,4}Ram|DAT_|PTR_DAT_|PTR_)0*([0-9a-f]{8})\b", lambda m: "g_" + m.group(1), s)
+    s = regex.sub(r"\b(?:[a-z_]{1,5}Ram|DAT_|PTR_DAT_|PTR_)0*([0-9a-f]{8})\b", lambda m: "g_" + m.group(1), s)
     s = regex.sub(r"\bLAB_([0-9a-f]{8})\b", r"L\1", s)
     s = regex.sub(r"^((?:  )+)", lambda m: " " * (len(m.group(1)) // 2), s, flags=regex.M)
     return s
+
+
+def dec_libs(s):
+    """the compacted C's accesses that libs' layout does not name, as byte offsets (x[o].T), and the flags they raise:
+    GAP (bytes no libs field covers), INSIDE (an offset inside a libs array field, as ReDec wrote it: /*=+o*/), WIDTH
+    (a libs field read at another width or type than libs declares), GUESS (a libs type cast onto computed arithmetic).
+    Returns (text, notes)"""
+    hits = {"GAP": set(), "INSIDE": set(), "WIDTH": set(), "GUESS": set()}
+    T = {"byte": "b", "char": "b", "undefined1": "b", "short": "h", "ushort": "h", "int": "w", "uint": "w", "float": "f",
+         "long": "q", "ulong": "q", "double": "d"}
+
+    # (a C++ virtual class's vtable pointer (libs' own declaration), indexed in code pointers: as bytes)
+    s = regex.sub(r"->_vptr\$\w+/\*\+(0x[0-9a-f]+)\*/\[(\d+)\]", lambda m: "->vptr/*+%s*/[%#x].p" % (m.group(1), int(m.group(2)) * 8), s)
+
+    for m in regex.finditer(r"(\w+(?:->|\.)\w+)/\*\+0x[0-9a-f]+\*/(?:\[[^\]]*\])* [+-] (?:0x[0-9a-f]+|\d+)/\*=\+(0x[0-9a-f]+)\*/", s):
+        hits["INSIDE"].add("%s at +%s" % (m.group(1), m.group(2)))
+
+    def gap(m):
+        hits["GAP"].add("%s+0x%s" % (m.group(2), m.group(3)))
+        return "%s[0x%s].%s" % (m.group(2), m.group(3), m.group(1))
+    s = regex.sub(r"\*\((\w)\*\)&(\w+)->field_0x([0-9a-f]+)/\*\+0x[0-9a-f]+\*/", gap, s)
+    s = regex.sub(r"\((\w+)\)(\w+)->field_0x([0-9a-f]+)/\*\+0x[0-9a-f]+\*/",
+                  lambda m: hits["GAP"].add("%s+0x%s" % (m.group(2), m.group(3)))
+                  or "%s[0x%s].%s" % (m.group(2), m.group(3), T.get(m.group(1), "b")), s)
+    s = regex.sub(r"&(\w+)->field_0x([0-9a-f]+)/\*\+0x[0-9a-f]+\*/",
+                  lambda m: hits["GAP"].add("%s+0x%s" % (m.group(1), m.group(2))) or "((long)%s + 0x%s)" % (m.group(1), m.group(2)), s)
+    s = regex.sub(r"\b(\w+)->field_0x([0-9a-f]+)/\*\+0x[0-9a-f]+\*/",
+                  lambda m: hits["GAP"].add("%s+0x%s" % (m.group(1), m.group(2))) or "%s[0x%s].b" % (m.group(1), m.group(2)), s)
+    for m in regex.finditer(r"\*\((\w)\*\)&(\w+)->(\w+)/\*\+(0x[0-9a-f]+)\*/", s):
+        hits["WIDTH"].add("%s->%s as %s" % (m.group(2), m.group(3), m.group(1)))
+    for m in regex.finditer(r"(\w+(?:->|\.)\w+)(?:/\*\+0x[0-9a-f]+\*/)?\._(\d+)_(\d+)_", s):
+        hits["WIDTH"].add("%s bytes %s..%d" % (m.group(1), m.group(2), int(m.group(2)) + int(m.group(3))))
+    for m in regex.finditer(r"\b(\w+(?:->|\.)field_0x[0-9a-f]+)", s):
+        hits["GAP"].add(m.group(1))
+    # (a libs type cast onto arithmetic: the decompiler's guess from where the value goes, not a libs fact)
+    for m in regex.finditer(r"\(([A-Z]\w*)\*+\)\((\w+ [+|&-] [^)]*)\)", s):
+        hits["GUESS"].add("(%s*)(%s)" % (m.group(1), m.group(2)))
+    what = {"GAP": "bytes no libs field covers (read as x[o].T): add the field to libs' header",
+            "INSIDE": "an access inside a libs array field (reserved bytes, a table): /*=+o*/ is its byte offset; libs names no field there",
+            "WIDTH": "a libs field accessed at another width or type than libs declares: libs' type, or the access, is wrong",
+            "GUESS": "a libs type cast onto an address computed in the code: Ghidra's guess from where the value goes; check in fn"}
+    notes = ["%s x%d: %s: %s" % (k, len(v), what[k], ", ".join(sorted(v)[:8]) + (" ..." if len(v) > 8 else ""))
+             for k, v in hits.items() if v]
+    return s, notes
 
 
 DEC_FLAGS = [
@@ -1067,6 +1119,15 @@ def cmd_dec(g, args):
     proj = os.path.join(ROOT, "work", "ghidra")
     if g.game != "oot" or not os.path.exists(os.path.join(proj, "Hookshot.gpr")):
         sys.exit("re: dec needs work/ghidra's analyzed project of oot's main (Hookshot.gpr)")
+    raw = "--raw" in args
+    args = [t for t in args if t != "--raw"]
+    gdt, type_notes, sig_why = None, [], {}
+    if not raw:
+        import retypes
+        try:
+            gdt, type_notes, sig_why = retypes.archive(g.dir, g.u64)
+        except (Exception, SystemExit) as e:   # (no clang, a header that does not compile: today's untyped output)
+            print("// re dec: libs' types could not be built (%s): untyped output" % str(e).splitlines()[0][:300])
     addrs = []
     for t in args:
         a = g.parse_addr(t)
@@ -1078,6 +1139,8 @@ def cmd_dec(g, args):
     with tempfile.TemporaryDirectory(prefix="redec") as out:
         cmd = ["flock", os.path.join(proj, "decomp.lock"), GHIDRA, proj, "Hookshot", "-process", "main", "-readOnly",
                "-noanalysis", "-scriptPath", os.path.join(HERE, "ghidra"), "-postScript", "ReDec.java", out]
+        if gdt:
+            cmd += ["-types", gdt]
         cmd += ["%08x" % a for a in addrs]
         for a in addrs:   # (the lifter's extent of each, for ReDec: runs "start end", end exclusive)
             pcs, runs = g.body(a), []
@@ -1098,8 +1161,33 @@ def cmd_dec(g, args):
             rep = open(rf).read().splitlines() if os.path.exists(rf) else ["ERROR Ghidra wrote no report"]
             text = open(cf).read() if os.path.exists(cf) else ""
             print("// %s @ %#x: %d insns; Ghidra's C, compacted. Every offset is a byte offset: x[o].T is the T at x + o"
-                  " (q 8 bytes, w 4, h 2, b 1, f float, d double, p code pointer)" % (g.name(a), a, len(g.body(a))))
-            notes = [l for l in rep if not l.startswith(("ROUNDS", "POINTER"))]
+                  " (q 8 bytes, w 4, h 2, b 1, f float, d double, p code pointer)%s" % (g.name(a), a, len(g.body(a)),
+                  "; x->name/*+o*/ is libs' field name at byte o from the pointer x (x->a.b: a's offset plus b's)" if gdt else ""))
+            notes, libs_vars, typed_names = [], [], []
+            for l in rep:
+                w = l.split(" ")
+                if w[0] in ("VAR", "GROWN", "INDEXED"):
+                    typed_names.append(dec_name(w[1]))
+                if w[0] == "TYPED" and len(w) > 2:
+                    typed_names += regex.findall(r"\b(a\d+) [\w:<>,]+\*", l)
+                if l.startswith(("ROUNDS", "POINTER", "ALIAS")):
+                    continue
+                if w[0] == "TYPED":
+                    why = sig_why.get("Sig_%08x_%s" % (a, w[1]), "libs")
+                    notes.append("TYPED %s: libs' signature, from %s" % (" ".join(w[2:]), why))
+                elif w[0] == "CALLEES":
+                    notes.append("TYPED %s callee(s) by their libs signatures: the arguments passed and results used are typed"
+                                 % w[1])
+                elif w[0] == "GROWN":
+                    notes.append("GROWN %s: libs' %s is %#x bytes, the code reaches past it (a larger object or a derived "
+                                 "class): what lies past %#x is no libs field (GAP)" % (dec_name(w[1]), w[2], int(w[3]), int(w[3])))
+                elif w[0] == "INDEXED":
+                    notes.append("INDEXED %s: an array of libs' %s: an index or an added constant on it counts elements "
+                                 "of %#x bytes (/*x%#x*/ beside it)" % (dec_name(w[1]), w[2], int(w[3]), int(w[3])))
+                elif w[0] == "VAR":
+                    libs_vars.append("%s %s" % (dec_name(w[1]), " ".join(w[2:])))
+                else:
+                    notes.append(l)
             for l in log:
                 notes.append("GHIDRA " + l)
             for key, pat, what in DEC_FLAGS:
@@ -1113,9 +1201,33 @@ def cmd_dec(g, args):
                 if m:
                     ptrs[m.group(1)] = (m.group(2), int(m.group(3)))
             text, bad = dec_unscale(text, ptrs)
+            if not any(l.startswith("TYPED ") and not l.startswith("TYPED CALLEES") for l in rep):
+                for c in type_notes:
+                    if regex.match(r"NOTYPE .*\(Sig_%08x_\d+\)" % a, c):
+                        notes.append("NOSIG libs ports this function, but its type could not be worked out: " + c[7:])
+            for c in type_notes:
+                m = regex.match(r"CONFLICT ([\w:<>,* ]+?): (.*)", c)
+                if m and regex.search(r"\b%s\b" % regex.escape(m.group(1).rsplit("::", 1)[-1]), text):
+                    notes.append(c)
+            used, qual = {}, retypes.alias_names(g.dir) if gdt else {}
+            for l in rep:
+                m = regex.match(r"ALIAS ([0-9a-f]{8}) (\w+) (.*)", l)
+                if m:
+                    used.setdefault(m.group(1), []).append((qual.get(m.group(2), m.group(2)), m.group(3)))
+            for at, names in used.items():
+                shown = regex.findall(r"\b(%s)\b" % "|".join(regex.escape(n.replace("::", "_")) for n, _ in names), text)
+                if len(names) > 1 and shown:
+                    notes.append("ALIAS %s has %d libs names and types: %s; the first is shown"
+                                 % (at, len(names), ", ".join("%s (%s)" % nt for nt in names)))
+            for ident, q in qual.items():   # (an image alias by libs' own name)
+                text = regex.sub(r"\b%s\b" % ident, q, text)
             for v in bad:
                 notes.append("UNSCALED %s: pointer arithmetic in element units (%s): read its offsets in fn"
                              % (regex.sub(r"^(p{0,3}[a-z]{1,2})Var(\d+)$", r"\1\2", v), "%s %d bytes" % ptrs[v]))
+            out_c = dec_compact(g, text, sorted(set(typed_names)) or (["(?!)"] if gdt else ())) if text else ""
+            if gdt and out_c:
+                out_c, lnotes = dec_libs(out_c)
+                notes += lnotes
             if notes:
                 print("// re dec CHECK BEFORE TRUSTING (%d):" % len(notes))
                 for l in notes:
@@ -1125,7 +1237,9 @@ def cmd_dec(g, args):
             if not text:
                 failed = True
                 continue
-            print(dec_compact(g, text))
+            if libs_vars:
+                print("// libs-typed variables: " + ", ".join(libs_vars))
+            print(out_c)
     if failed:
         sys.exit(1)
 

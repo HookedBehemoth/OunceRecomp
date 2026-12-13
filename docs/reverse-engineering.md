@@ -19,6 +19,13 @@ Everything these tools read or write comes from your dump and stays on your PC.
 - **The game's files:** `tools/dump` reads the game's formats (BNTX, BFRES, BFSHA, AINB, BYML, SARC, `.zs`) and
   patches sequence graphs for test boots ([tools/dump](../tools/dump/README.md)).
 
+- **Decompiled C:** `tools/re/re --game oot dec <fn>...` names fields, virtual calls and parameters from libs' own
+  headers: `x->name/*+0x18*/` is libs' field at byte 0x18 from `x`, `x->vt->Slot/*+0x50*/(...)` a `GUEST_VIRTUAL`,
+  `x[0x98].w` bytes libs does not cover; its `CHECK BEFORE TRUSTING` block says which types came from libs and where
+  the code disagrees with them ([tools/re, Typed dec](../tools/re/README.md#typed-dec)). To make a type show up, add
+  the field to the struct in its libs header (or the `GUEST_VIRTUAL` to its class): the next `re dec` rebuilds the
+  types from the tree. `--raw` gives the untyped output.
+
 A call site, a return address or a patch site lies inside a function. To find which, look the address up in
 the executable's symbols, which name each function with its label: `nm -n "work/<game>/game/<exe>"`.
 
