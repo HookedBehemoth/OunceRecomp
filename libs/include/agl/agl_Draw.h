@@ -792,7 +792,8 @@ struct PrimitiveShapeMeshes {
     u8 unk2630[0x2e70 - 0x2630] = {};
     IndexStream cones[3]{};                   // +0x2e70: the unit cone's triangles, levels 0..2 (agl_shaded_arrow_draw's head)
     IndexStream coneLines[3]{};               // +0x2fa8: its lines
-    u8 unk30e0[0x3e50 - 0x30e0] = {};
+    u8 unk30e0[0x3de8 - 0x30e0] = {};
+    IndexStream shadedSphereB{};              // +0x3de8: another mesh of the lit sphere's vertex arrays (agl_light_direction_draw)
     IndexStream shadedSphere{};               // +0x3e50: the lit sphere's (agl_shaded_sphere_draw)
 };
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, sphere) == 0x1f0);

@@ -155,6 +155,96 @@ void DrawShadedSphere(f32 radius, DrawHolder& holder, const nn::util::Float3& ce
     DrawIndices(sphere, holder, sphere.primitive, 1);
 }
 
+void SetImmMatrices(DrawHolder& holder, const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection) {
+    constexpr u32 kConstant_Model = 0;
+    constexpr u32 kConstant_View = 1;
+    constexpr u32 kConstant_Projection = 2;
+    const ShaderProgram& program = GetImmProgram();
+    BindProgram(program, holder);
+    const nn::util::MatrixRowMajor4x3f model = nn::util::MatrixRowMajor4x3f::Identity();
+    SetConstantMatrix34(program, holder, kConstant_Model, &model.m[0][0]);
+    SetConstantMatrix34(program, holder, kConstant_View, &view.m[0][0]);
+    SetConstantMatrix44(program, holder, kConstant_Projection, &projection.m[0][0]);
+}
+
+void DrawLightDirection(f32 size, DrawHolder& holder, const nn::util::Float3& direction, const nn::util::Float4& color, const void* pUnused,
+                        const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection, bool drawsSphere) {
+    constexpr f32 kConeRadius = 0.1f;
+    constexpr f32 kConeHeight = 0.2f;
+    constexpr f32 kSphereRadius = 0.95f;   // of the cone's
+    constexpr f32 kAlmostOne = 0.9999999f;
+    constexpr u32 kColorMask_Rgb = 7;
+    constexpr nn::util::Float4 kBlack = {0.0f, 0.0f, 0.0f, 1.0f};
+    constexpr nn::util::Float3 kLight = {-1.0f, -1.0f, -1.0f};
+    static_cast<void>(pUnused);
+    const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+    const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
+    const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::DevUtil);
+
+    nn::util::Float3 d = direction;
+    NormalizeVector(&d);
+    const f32 radius = size * kConeRadius;
+    DrawState state;
+    Initialize(state);
+    state.colorMask = (state.colorMask & ~0xfu) | kColorMask_Rgb;
+    Apply(state, holder);
+    SetImmMatrices(holder, view, projection);
+    const nn::util::Float3 from = {-(radius * d.x), -(radius * d.y), -(radius * d.z)};
+    const nn::util::Float3 to = {size * d.x * -0.5f, size * d.y * -0.5f, size * d.z * -0.5f};
+    DrawImmLine(1.0f, holder, from, to, color);
+
+    // two directions across it
+    nn::util::Float3 side;     // the cone's x
+    nn::util::Float3 other;    // and z
+    if (nn::util::math::fabs(d.z) < kAlmostOne) {
+        side = {d.y + -d.z * 0.0f, nn::util::math::fma(d.z, 0.0f, -d.x), nn::util::math::fma(d.x, 0.0f, d.y * -0.0f)};
+        NormalizeVector(&side);
+        other = {nn::util::math::fma(side.y, d.z, -(d.y * side.z)), nn::util::math::fma(side.z, d.x, -(d.z * side.x)),
+                 nn::util::math::fma(side.x, d.y, -(d.x * side.y))};
+        NormalizeVector(&other);
+    } else {
+        other = {nn::util::math::fma(d.z, 0.0f, d.y * -0.0f), nn::util::math::fma(d.x, 0.0f, -d.z), d.y + d.x * -0.0f};
+        NormalizeVector(&other);
+        side = {nn::util::math::fma(d.y, other.z, -(other.y * d.z)), nn::util::math::fma(d.z, other.x, -(other.z * d.x)),
+                nn::util::math::fma(d.x, other.y, -(other.x * d.y))};
+        NormalizeVector(&side);
+    }
+    const nn::util::MatrixRowMajor4x3f basis = {{
+        {side.x, d.x, other.x, 0.0f},
+        {side.y, d.y, other.y, 0.0f},
+        {side.z, d.z, other.z, 0.0f},
+    }};
+    const nn::util::MatrixRowMajor4x3f lift = {{
+        {1.0f, 0.0f, 0.0f, 0.0f},
+        {0.0f, 1.0f, 0.0f, -(size * kConeRadius) - radius},
+        {0.0f, 0.0f, 1.0f, 0.0f},
+    }};
+    const nn::util::MatrixRowMajor4x3f scale = {{
+        {radius, 0.0f, 0.0f, 0.0f},
+        {0.0f, size * kConeHeight, 0.0f, 0.0f},
+        {0.0f, 0.0f, radius, 0.0f},
+    }};
+    const nn::util::MatrixRowMajor4x3f cone = nn::util::MatrixMultiplyFusedWLast(nn::util::MatrixMultiplyFusedWLast(basis, lift), scale);
+    BindProgram(program, holder);
+    BindVertexStates(arrays.cone, holder);
+    BindVertexBuffers(arrays.cone, holder);
+    SetShadedShapeConstants(holder, cone, view, projection, kBlack, color, kLight);
+    DrawIndices(meshes.cones[1], holder, meshes.cones[1].primitive, 1);
+    if (!drawsSphere) return;
+
+    BindVertexStates(arrays.shadedSphere, holder);
+    BindVertexBuffers(arrays.shadedSphere, holder);
+    const f32 sphereRadius = radius * kSphereRadius;
+    const f32 diameter = sphereRadius + sphereRadius;
+    const nn::util::MatrixRowMajor4x3f sphere = {{
+        {diameter, 0.0f, 0.0f, 0.0f},
+        {0.0f, diameter, 0.0f, 0.0f},
+        {0.0f, 0.0f, diameter, 0.0f},
+    }};
+    SetShadedShapeConstants(holder, sphere, view, projection, kBlack, color, d);
+    DrawIndices(meshes.shadedSphereB, holder, meshes.shadedSphereB.primitive, 1);
+}
+
 void DrawShadedArrow(f32 radius, DrawHolder& holder, const nn::util::Float3& from, const nn::util::Float3& to, const nn::util::Float4& color,
                      const nn::util::Float4& ambient, const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection) {
     constexpr nn::util::Float3 kUp = {0.0f, 1.0f, 0.0f};

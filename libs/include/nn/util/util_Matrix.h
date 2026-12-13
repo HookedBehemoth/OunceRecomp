@@ -30,6 +30,7 @@ MatrixRowMajor4x4f MatrixMultiply(const MatrixRowMajor4x4f& a, const MatrixRowMa
 /// The same, each element the first product, the next two added each in one rounding, then a's w column (agl's
 /// immediate shapes; MatrixMultiply adds the w column first)
 MatrixRowMajor4x4f MatrixMultiplyFusedWLast(const MatrixRowMajor4x4f& a, const MatrixRowMajor4x3f& b);
+MatrixRowMajor4x3f MatrixMultiplyFusedWLast(const MatrixRowMajor4x3f& a, const MatrixRowMajor4x3f& b);
 
 /// m * (v, 1): a point
 Float3 VectorTransform(const Float3& v, const MatrixRowMajor4x3f& m);

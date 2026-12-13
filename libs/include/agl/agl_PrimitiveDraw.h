@@ -96,6 +96,15 @@ GUEST_CALL(agl_shaded_shape_constants_set) void SetShadedShapeConstants(DrawHold
                                                                         const nn::util::MatrixRowMajor4x4f& projection,
                                                                         const nn::util::Float4& color, const nn::util::Float4& ambient,
                                                                         const nn::util::Float3& up);
+/// System program DrawImm bound with the identity model and the view and projection (constants 0, 1, 2)
+GUEST_REPLACE(agl_imm_matrices_set) void SetImmMatrices(DrawHolder& holder, const nn::util::MatrixRowMajor4x3f& view,
+                                                        const nn::util::MatrixRowMajor4x4f& projection);
+/// A light's direction at the origin, size long: a line and a lit cone along it in the colour, and when asked a lit
+/// sphere at the origin lit from it (a light's debug marker)
+GUEST_REPLACE(agl_light_direction_draw) void DrawLightDirection(f32 size, DrawHolder& holder, const nn::util::Float3& direction,
+                                                                const nn::util::Float4& color, const void* pUnused,
+                                                                const nn::util::MatrixRowMajor4x3f& view,
+                                                                const nn::util::MatrixRowMajor4x4f& projection, bool drawsSphere);
 /// A lit sphere of the radius at the centre, in the colour (system program DevUtil)
 GUEST_REPLACE(agl_shaded_sphere_draw) void DrawShadedSphere(f32 radius, DrawHolder& holder, const nn::util::Float3& center,
                                                             const nn::util::Float4& color, const nn::util::MatrixRowMajor4x3f& view,
