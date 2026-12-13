@@ -6,6 +6,7 @@
 #include <limits>
 
 #include "agl/agl_DirtyWord.h"
+#include "agl/agl_Layer.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "agl/agl_StageSlots.h"
@@ -746,6 +747,13 @@ void DebugFont::Print(DrawHolder& holder, sead::ProjectionRoot& projection, cons
     cmd.GetBackend()->BindUniformBuffer(holder.pCommands, nn::gfx::ToNvnShaderStage(nn::gfx::ShaderStage_Pixel), 0,
                                         nn::gfx::Buffer::GetAddress(nvnBuffer) + fragmentOffset, sizeof fragment);
     cmd.DrawArrays(nn::gfx::DrawPrimitive::Quads, 0, glyphCount * 4);
+}
+
+void DebugTextDrawer::DrawStep(const lyr::LayerStep* const& pStep) const {
+    SetViewport(*pStep->pViewport, *pStep->pHolder, *pStep->GetTarget());
+    const DebugFont& font = GetDebugFont();
+    font.Begin(*pStep->pHolder);
+    font.End(*pStep->pHolder);
 }
 
 void BeginDraw(TextWriter& writer) {

@@ -17,6 +17,10 @@ struct ProjectionRoot;
 struct CameraRoot;
 }  // namespace sead
 
+namespace agl::lyr {
+struct LayerStep;
+}  // namespace agl::lyr
+
 namespace agl::record {
 
 /// The state a draw state starts with (f_802a2bf0)
@@ -221,6 +225,8 @@ struct GUEST_CLASS() DebugFont {
     bool Has(DebugFontFlag flag) const { return (static_cast<u8>(flags) & static_cast<u8>(flag)) != 0; }
     /// (the game calls BeginOwn itself when the slot holds it: the slot's call reaches the same port)
     GUEST_VIRTUAL(0x38) void Begin(DrawHolder& holder) const;
+    /// (its own class's does nothing: the game skips the call then)
+    GUEST_VIRTUAL(0x40) void End(DrawHolder& holder) const;
     /// The begin of its own class: the NVN program on every graphics stage but compute, unless it is not to be bound
     GUEST_REPLACE(debug_font_begin) void BeginOwn(DrawHolder& holder) const;
     /// At most 128 characters of the text as quads in the colour (sead's DebugFontMgr print): their glyphs and pen
@@ -236,6 +242,18 @@ static_assert(NN_OFFSETOF(DebugFont, pGlyphCodes) == 0x460);
 static_assert(NN_OFFSETOF(DebugFont, pBufferMemory) == 0x498);
 static_assert(NN_OFFSETOF(DebugFont, flags) == 0x4a0);
 static_assert(NN_OFFSETOF(DebugFont, inUseFrom) == 0x4ac);
+
+/// The font set in place of the default one (none: the default), and the default (sead's debug font manager's
+/// instances; the default's class is another, and frame_proc_draw moves its ring)
+__attribute__((weak)) extern const DebugFont* const s_pDebugFont;
+__attribute__((weak)) extern const DebugFont* const s_pDefaultDebugFont;
+/// The debug text's font, as the text writer takes it
+inline const DebugFont& GetDebugFont() { return s_pDebugFont != nullptr ? *s_pDebugFont : *s_pDefaultDebugFont; }
+/// A game object that draws debug text in a layer's step (its class is not named, its fields are not known)
+struct DebugTextDrawer {
+    /// Its step with no prints left in it (its virtual +0x88): the step's viewport, then the debug font begun and ended
+    GUEST_REPLACE(debug_text_step_draw) void DrawStep(const lyr::LayerStep* const& pStep) const;
+};
 
 /// The debug text writer, as far as its drawing goes
 struct TextWriter {

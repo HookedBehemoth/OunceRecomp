@@ -66,6 +66,8 @@ IMAGE_ALIAS(0x84e9eab0, gsys::s_pFoliageWindManager);
 IMAGE_ALIAS(0x84e8c7a8, gsys::s_pFoliageEnvValues);
 IMAGE_DATA(0x84eb19e0, void *, hr_pCameraManager);
 IMAGE_ALIAS(0x84eb19e0, gsys::s_pCameraManager);
+IMAGE_ALIAS(0x84e9f778, agl::record::s_pDebugFont);   /* the font set in place of the default (GOT slot 0x84cb4d30) */
+IMAGE_ALIAS(0x84e9f338, agl::record::s_pDefaultDebugFont);   /* the default debug font (GOT slot 0x84cb4848) */
 IMAGE_ALIAS(0x84eb1888, game::s_pActorJudgeHolder);   /* the holder of the placements' judge (GOT slot 0x84c9f3e0) */
 IMAGE_ALIAS(0x84eb1940, game::s_pPlacementManager);   /* the placements' manager, PlacementMgr (GOT slot 0x84c9e238) */
 IMAGE_ALIAS(0x84eb8490, game::s_pPreActorEffectLinks);   /* the effect link manager: the pre-actor update's observer at +0x160 */

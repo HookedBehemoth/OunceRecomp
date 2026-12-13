@@ -491,6 +491,7 @@
 802a2bf0 draw_state_init                   # libs agl::record::Initialize (replaced): a draw state set to its defaults
 802a2fc0 draw_state_blend                 # work/assets/native/engine-layers.md: agl driver helper: blend/colour/mask state
 802a3700 pass_half_color                  # work/assets/native/engine-frame.md: "gsys::RenderBuffer::Color(half)"
+802a4600 debug_text_step_draw             # libs/include/agl/agl_DrawRecord.h agl::record::DebugTextDrawer::DrawStep (GUEST_REPLACE): (object, &step) virtual +0x88 of the class of vtable 0x84c82468 (made by f_80eee830): draw_viewport_scissor of the step, the debug font ([0x84e9f778] else [0x84e9f338]) begun (+0x38, debug_font_begin inlined) and ended (+0x40, skipped when f_8348f460, a ret)
 802a46e0 draw_viewport_scissor            # games/oot/patches/oot_probes.c hos_oot_wide_save_picture: SetScissor then SetViewport (At row at 0x802a4824, io w1-w4)
 802a48b0 pass_half_nld_max                # work/assets/native/engine-frame.md: "agl::utl::DepthBufferEx::HalfNld(Max)"
 802a54e0 pass_fog_type3                   # docs/graphics/frame-passes.md P5: fog TYPE 3, the reduce-buffer composite (prog 1371acdc), called from pass_vrs_bilateral+0x404; gate: fog +0x18 == 1, +0x38 bit 0 clear, fog view +0x10 (ReducePrePass's target) set; binds slot 6 the full NLD, 7 the half NLD, 8 fog view +0x310 (ReducePrePass)
