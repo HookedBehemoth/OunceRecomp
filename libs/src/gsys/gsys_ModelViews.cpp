@@ -585,25 +585,6 @@ s32 RampToLod(f32 x) {
     return static_cast<s32>(x);
 }
 
-bool IsResourceReady(u8 flags, const ResourceLoadState* pState) {
-    if (pState != nullptr) {
-        const bool loaderThread = s_LoaderTlsLow <= s_CurrentTls && s_CurrentTls <= s_LoaderTlsHigh;
-        if (pState->stage >= ResourceStage::FirstBusy && pState->stage != ResourceStage::Settled) return false;
-        if (!loaderThread && pState->stage != ResourceStage::One) {
-            if (pState->unk04 & ResourceStateBit::AltStage) {
-                if (pState->unk163 >= ResourceStage::FirstBusy && pState->unk163 != ResourceStage::Settled) return false;
-            } else if (pState->state == ResourceState::Busy) {
-                return false;
-            }
-        }
-    }
-    if (!(flags & ResourceFlag::HasState) || pState == nullptr) return false;
-    if (pState->state == ResourceState::Complete) return true;
-    if (pState->state != ResourceState::HasData || pState->unk30 == 0) return false;
-    if (!(pState->unk0e & ResourceStateBit::CheckPending)) return true;
-    return (pState->unk04 & ResourceStateBit::Pending) == 0;
-}
-
 /// The LOD parameters of the query's subject: the model unit's, or those of the instance's loaded resource.
 const ModelInfo* GetSubjectLodParams(const LodQuery& query) {
     const ModelUnit* pUnit = nullptr;
@@ -626,12 +607,12 @@ const ModelUnit* ResourceSlot::GetReadyUnit() const {
 
 const ModelUnit* ResourceSlot::GetLoadedUnit() const {
     if (pHandle == nullptr) return nullptr;
-    bool ready = (pHandle->flags & ResourceFlag::Tested) && !(pHandle->unk20 != 0 && pHandle->unk18 == 1) &&
-                 IsResourceReady(pHandle->flags, pHandle->pState);
+    // (the game inlines each handle's IsReady; a dependency not asked for is left out)
+    bool ready = pHandle->handle.IsReady();
     for (s32 i = 0; i < pHandle->dependencyCount; ++i) {
-        const ResourceDependency& dep = pHandle->pDependencies[i];
-        if (!(dep.flags & ResourceFlag::Tested)) continue;
-        const bool ok = !(dep.unk18 != 0 && dep.unk10 == 1) && IsResourceReady(dep.flags, dep.pState);
+        const engine::res::Handle& dependency = pHandle->pDependencies[i];
+        if ((dependency.flags & engine::res::Handle::Flag_Requested) == 0) continue;
+        const bool ok = dependency.IsReady();
         ready = ready && ok;
     }
     return ready && (status & ResourceSlotReady) ? pHandle->pUnit : nullptr;

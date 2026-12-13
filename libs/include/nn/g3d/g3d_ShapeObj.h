@@ -283,12 +283,6 @@ struct ShapeUnit {
     u64* pDirty = nullptr;
 };
 
-struct LodSeedUnit {
-    ShapeUnit shapes;
-    gsys::ModelInfo* pInfo = nullptr;
-    bool hasInstanceSet = false;
-};
-
 /// The instance rows of the shape block (ShapeMemberTable::Member_Rows + RowStride * row).
 enum InstanceRow : s32 {
     Row_Scale = 1,

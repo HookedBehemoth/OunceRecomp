@@ -149,7 +149,7 @@
 800a8df0 gfx_buffer_map                   # libs/src/gfx/gfx_Memory.cpp (nn::gfx::Buffer::Map): nvnBufferMap of the buffer record's +8
 800a8e20 model_list_bounds_write          # libs/src/gsys/gsys_ModelList.cpp WriteModelListBounds: (_, list, box, vec3) shape block rows 2, 3, 4
 800a9510 gfx_buffer_flush_cached          # libs/src/gfx/gfx_Memory.cpp (nn::gfx::Buffer::FlushMappedRange): nvnBufferFlushMappedRange(+8, x1, x2) when b+1 bit 1
-800a9540 shape_block_lod_seed_write       # docs/graphics/blocks-camera.md "Other shape and material words": per item model, c4 member 2 (+0x34) = (float)[[m+0x18]+8] * 2^-32; reads the byml GameModelController_LodStartDistCoef (default 1)
+800a9540 shape_block_lod_seed_write       # libs/src/gsys/gsys_ModelInstanceRows.cpp WriteShapeBlockLodSeed (GUEST_REPLACE): (list) each placement's seed and LOD rows (GameModelController_* byml values) into its instance or its ready model's shape blocks
 800ac0c0 event_listener_default          # hr/port/render/cull_cpu_shapes.h: the model event listener's default function (event kind 1 path first) # ?
 800ac330 model_instance_opacity_set       # libs/src/gsys/gsys_ModelInstanceRows.cpp ModelInstance::SetOpacity: (I, s0 opacity) the opacity into shape block member 9 (+0x70 of the layout) of the ring's next copy, flushed; I+0x78's member-9 bits by the copy; I+0x80 bits 0/2 = 1 under 1 (fcmp mi) else 4; I+0x86 = (& ~0x18) | 0x10, | 8 under 1
 800ac970 model_unit_spheres_prepare     # libs/src/gsys/gsys_ModelList.cpp PrepareModelPoint: model_shape_spheres_update inlined behind its checks

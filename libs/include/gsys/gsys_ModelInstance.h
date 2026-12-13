@@ -47,30 +47,29 @@ void RefreshRingCopies(ModelInstance& instance, const nn::g3d::ShapeMemberTable&
 
 // ---- The LOD and seed rows --------------------------------------------------
 
-struct LodSeedPlacement {
-    static constexpr u32 Flag_Written = 0x100000u;
-
-    u32 flags = 0;
-    u32 row5[3] = {};
-    const ActorInfoValues* pBounds = nullptr;
-    nn::g3d::LodSeedUnit* pUnit = nullptr;
-    f32 generalInstanceParams[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-    f32 lodStartDistCoef = 1.0f;
-    f32 lodMaxLevelDistScale = 1.0f;
-    s32 waterFogType = 0;
-};
-
+/// A placement's instance in the LOD and seed list
 struct LodSeedEntry {
-    ModelInstance* pInstance = nullptr;
-    LodSeedPlacement* pPlacement = nullptr;
-    u32 word18 = 0;
+    u8 reserved00[8] = {};
+    ModelInstance* pInstance = nullptr;   // +0x08: its resource is the placement (LodInstanceResource)
+    u8 reserved10[8] = {};
+    u32 id = 0;                           // +0x18: row 6's first word
+    u8 reserved1c[4] = {};
 };
+static_assert(sizeof(LodSeedEntry) == 0x20);
+static_assert(NN_OFFSETOF(LodSeedEntry, id) == 0x18);
 
+/// The placements whose shape blocks get their LOD values and seed (this frame's)
 struct LodSeedList {
-    s32 count = 0;
-    LodSeedEntry* pEntries = nullptr;
+    u32 count = 0;
+    u8 reserved04[4] = {};
+    LodSeedEntry* pEntries = nullptr;     // +0x08
 };
+static_assert(NN_OFFSETOF(LodSeedList, pEntries) == 0x08);
 
-void WriteShapeBlockLodSeed(LodSeedList& list, const nn::g3d::ShapeMemberTable& table);
+/// Each placement's seed (its hash scaled to 0..1) and rows (the scale, the bounds, the GameModelController's general
+/// instance parameters, the position with the water fog type, the id) into its instance's next copy, or, once its
+/// model is ready and has no instance set, into every shape block of the model; the model's info gets the controller's
+/// LOD coefficients. Then the placement is marked written
+GUEST_REPLACE(shape_block_lod_seed_write) void WriteShapeBlockLodSeed(LodSeedList& list);
 
 }  // namespace gsys

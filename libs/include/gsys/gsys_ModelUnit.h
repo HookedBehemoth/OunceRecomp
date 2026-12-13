@@ -4,6 +4,7 @@
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_LayerList.h"
 #include "engine/engine_Boundary.h"
+#include "engine/engine_Resource.h"
 #include "agl/agl_Parameter.h"
 #include "nn/g3d/g3d_ResShaderProgram.h"
 #include "nn/g3d/g3d_ShapeObj.h"
@@ -1699,84 +1700,16 @@ struct GUEST_CLASS(vt_scene_lod_owner) SceneLodSettings {
 
 constexpr s32 NoForcedLod = -1;
 
-enum class ResourceState : u32 {
-    Busy = 7,
-    HasData = 8,
-    Complete = 0xe,
-};
-
-namespace ResourceStage {
-constexpr u8 One = 1;
-constexpr u8 FirstBusy = 2;
-constexpr u8 Settled = 6;
-}  // namespace ResourceStage
-
-namespace ResourceStateBit {
-constexpr u8 AltStage = 1u << 7;
-constexpr u8 Pending = 1u << 4;
-constexpr u8 CheckPending = 1u << 7;
-}  // namespace ResourceStateBit
-
-struct ResourceLoadState {
-    u8 reserved00[4] = {};               // +0x00
-    u8 unk04 = 0;                        // +0x04
-    u8 reserved05[9] = {};               // +0x05
-    u8 unk0e = 0;                        // +0x0e
-    u8 reserved0f = 0;                   // +0x0f
-    ResourceState state = ResourceState{};  // +0x10
-    u8 reserved14[0x1c] = {};            // +0x14
-    u64 unk30 = 0;                       // +0x30
-    u8 reserved38[0xa3] = {};            // +0x38
-    u8 stage = 0;                        // +0xdb
-    u8 reserveddc[0x87] = {};            // +0xdc
-    u8 unk163 = 0;                       // +0x163
-    u8 pad164[4] = {};                   // +0x164
-};
-static_assert(sizeof(ResourceLoadState) == 0x168);
-static_assert(NN_OFFSETOF(ResourceLoadState, unk04) == 0x04);
-static_assert(NN_OFFSETOF(ResourceLoadState, unk0e) == 0x0e);
-static_assert(NN_OFFSETOF(ResourceLoadState, state) == 0x10);
-static_assert(NN_OFFSETOF(ResourceLoadState, unk30) == 0x30);
-static_assert(NN_OFFSETOF(ResourceLoadState, stage) == 0xdb);
-static_assert(NN_OFFSETOF(ResourceLoadState, unk163) == 0x163);
-
-namespace ResourceFlag {
-constexpr u8 Tested = 1u << 1;
-constexpr u8 HasState = 1u << 3;
-}  // namespace ResourceFlag
-
-struct ResourceDependency {
-    u8 flags = 0;                             // +0x00
-    u8 pad01[7] = {};                         // +0x01
-    const ResourceLoadState* pState = nullptr;  // +0x08
-    u32 unk10 = 0;                            // +0x10
-    u8 pad14[4] = {};                         // +0x14
-    u64 unk18 = 0;                            // +0x18
-    u8 reserved20[8] = {};                    // +0x20
-};
-static_assert(sizeof(ResourceDependency) == 0x28);
-static_assert(NN_OFFSETOF(ResourceDependency, pState) == 0x08);
-static_assert(NN_OFFSETOF(ResourceDependency, unk10) == 0x10);
-static_assert(NN_OFFSETOF(ResourceDependency, unk18) == 0x18);
-
+/// A model resource's handle: the model once loaded, the model file's handle and its dependencies' handles
 struct ResourceHandle {
     const ModelUnit* pUnit = nullptr;              // +0x00
-    u8 flags = 0;                                  // +0x08
-    u8 pad09[7] = {};                              // +0x09
-    const ResourceLoadState* pState = nullptr;     // +0x10
-    u32 unk18 = 0;                                 // +0x18
-    u8 pad1c[4] = {};                              // +0x1c
-    u64 unk20 = 0;                                 // +0x20
-    u8 reserved28[8] = {};                         // +0x28
+    engine::res::Handle handle;                    // +0x08
     s32 dependencyCount = 0;                       // +0x30
     u8 pad34[4] = {};                              // +0x34
-    const ResourceDependency* pDependencies = nullptr;  // +0x38
+    const engine::res::Handle* pDependencies = nullptr;  // +0x38
 };
 static_assert(sizeof(ResourceHandle) == 0x40);
-static_assert(NN_OFFSETOF(ResourceHandle, flags) == 0x08);
-static_assert(NN_OFFSETOF(ResourceHandle, pState) == 0x10);
-static_assert(NN_OFFSETOF(ResourceHandle, unk18) == 0x18);
-static_assert(NN_OFFSETOF(ResourceHandle, unk20) == 0x20);
+static_assert(NN_OFFSETOF(ResourceHandle, handle) == 0x08);
 static_assert(NN_OFFSETOF(ResourceHandle, dependencyCount) == 0x30);
 static_assert(NN_OFFSETOF(ResourceHandle, pDependencies) == 0x38);
 
@@ -1806,12 +1739,24 @@ static_assert(NN_OFFSETOF(ResourceSlot, status) == 0x3c);
 
 /// The instance's model resource ([instance+0x18]).
 struct LodInstanceResource {
+    static constexpr u32 Flag_LodSeedWritten = 1u << 20;   // WriteShapeBlockLodSeed's (game::ActorSlot::flags14)
+
     u8 reserved00[8] = {};              // +0x00
     u32 placementHash = 0;              // +0x08
-    u8 reserved0c[0x5c] = {};           // +0x0c
+    u8 reserved0c[8] = {};              // +0x0c
+    u32 flags = 0;                      // +0x14: Flag_*
+    nn::util::Float3 position = {};     // +0x18
+    u8 reserved24[0x58 - 0x24] = {};    // +0x24
+    const ActorInfoRecord* pActorInfo = nullptr;   // +0x58
+    u8 reserved60[8] = {};              // +0x60
     const ResourceSlot* pSlot = nullptr;  // +0x68
+    u8 reserved70[0xb0 - 0x70] = {};    // +0x70
+    agl::utl::BymlIter controllerParams;   // +0xb0: its GameModelController_* values and WaterFogType
 };
+static_assert(NN_OFFSETOF(LodInstanceResource, flags) == 0x14);
+static_assert(NN_OFFSETOF(LodInstanceResource, pActorInfo) == 0x58);
 static_assert(NN_OFFSETOF(LodInstanceResource, pSlot) == 0x68);
+static_assert(NN_OFFSETOF(LodInstanceResource, controllerParams) == 0xb0);
 
 struct QueryBlock;
 
@@ -1891,9 +1836,6 @@ inline s32 SceneLodSettings::CalcLod(InstanceViewRecord& rec, const LodQuery& qu
 }
 
 __attribute__((weak)) extern const u8 s_OwnerlessDistanceRule;
-__attribute__((weak)) extern const u64 s_LoaderTlsLow;
-__attribute__((weak)) extern const u64 s_LoaderTlsHigh;
-__attribute__((weak)) extern const u64 s_CurrentTls;
 __attribute__((weak)) extern const agl::utl::ParameterTypeId s_LodParamType;
 __attribute__((weak)) extern const agl::utl::ParameterCastFn s_LodParamCast;
 
