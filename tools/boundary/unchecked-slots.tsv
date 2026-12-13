@@ -2,24 +2,33 @@
 # its slot (ounce/builder/src/lint/slots.rs): <symbol> <slot> <label>+0x<offset of the ldr>[,...] [# what]
 agl::FilterAACustom::Draw	0x0	agl_filter_aa_draw+0xe44,agl_filter_aa_draw+0x15e4
 agl::record::DebugFont::Begin	0x38	text_writer_begin+0x24
+game::ActorBodyGroupSource::GetGroup	0xd0	model_prev_transform_write+0x47cc
+game::ActorBodyGroupSource::GetGroupCount	0x80	model_prev_transform_write+0x47b8
+game::ActorBodyShape::GetCenter	0x28	model_prev_transform_write+0x1394	# the body's +0x78
 game::ActorCalcComponent::Calc	0x108	actor_model_calc+0x2560	# the holder's +0x1f8, devirtualized against two of the game's
-game::ActorFadeOwner::IsAwake	0x110	actor_model_calc+0x514
 game::ActorFadeOwner::GetRequestA	0x118	actor_post_calc+0x278	# compared with the default, then actor_request_a
 game::ActorFadeOwner::GetRequestB	0x120	actor_post_calc+0x2a4	# compared with the default
 game::ActorFadeOwner::GetRequestD	0x128	actor_post_calc+0x2d8	# compared with the default
-game::ActorFadeOwner::OnCalcUnflagged	0x210	actor_model_calc+0x7e8
+game::ActorFadeOwner::GetTimeGroup	0x1c8	model_prev_transform_write+0x28d8,model_prev_transform_write+0x2ad4	# compared with the default
+game::ActorFadeOwner::IsAwake	0x110	actor_model_calc+0x514,model_prev_transform_write+0x1f2c
 game::ActorFadeOwner::IsStampMarked	0x2e0	actor_post_calc+0xb0	# compared with the default
+game::ActorFadeOwner::OnCalcUnflagged	0x210	actor_model_calc+0x7e8
+game::ActorModelLink::Cast	0x0	model_prev_transform_write+0x24c4	# compared with two of the game's first
+game::ActorModelSwitchTarget::IsSwitchedOff	0x160	model_prev_transform_write+0x8a0,model_prev_transform_write+0x92c	# compared with the default
 game::ActorModelSwitchTarget::SetSwitch	0x158	actor_model_calc+0x574
+game::ActorQueryBounds::Cast	0x0	model_prev_transform_write+0x2890,model_prev_transform_write+0x3044	# the query's block
+game::ActorRigidObject::GetSpeed	0x68	model_prev_transform_write+0x1e4c	# compared with the default
+game::ActorUnitFilter::IsLookedAt	0x30	model_prev_transform_write+0xb18	# the job's +0x950, compared with the default
 game::PreActorListCallback::Invoke	0x0	actor_preactor_render_update+0x15a8
 game::PreActorListCallback::IsSet	0x8	actor_preactor_render_update+0x1570	# the callback in the renderer at +0x6a8
-gsys::AnimItem::StepOwner	0x18	model_anim_step+0xbc
 gsys::AnimItem::Apply	0x38	model_anim_step+0xd0
+gsys::AnimItem::StepOwner	0x18	model_anim_step+0xbc
 gsys::DecalAoItem::BeginDraw	0x18	pass_decal_ao+0x1b8
 gsys::DecalAoItem::Draw	0x20	pass_decal_ao+0x1d4
-gsys::DepthPickItem::SetWord	0x18	gpu_result_block_b_read+0x1d0
 gsys::DepthPickItem::SetDepth	0x28	gpu_result_block_b_read+0x80
 gsys::DepthPickItem::SetPosition	0x38	gpu_result_block_b_read+0x248	# x1: the position on the stack
 gsys::DepthPickItem::SetRecord	0x48	gpu_result_block_b_read+0x180
+gsys::DepthPickItem::SetWord	0x18	gpu_result_block_b_read+0x1d0
 gsys::EnvObject::Cast	0x58	job_list_build_b+0x15c
 gsys::FoliageParamArray::GetOwnElement	0x78	vegetation_shootbranch_params+0x1a84,vegetation_flower_params+0xe70
 gsys::ModelResourceEndListener::OnResourceEnd	0x8	model_resource_destruct+0xf0
@@ -29,19 +38,19 @@ gsys::NamedFlagObject::GetReadyCount	0x20	blocks_effects_view+0xb8c
 gsys::ResourceReleaseFilter::Accepts	0x20	actor_model_group_init+0xc2c
 gsys::ViewBlockOwnerBase::Cast	0x58	shape_item_view_blocks_write+0x80	# compared with the default first
 gsys::XluDecalItem::Draw	0x10	xlu_decal_item_draw+0xb4	# a tail call: the ninth argument, the linear flag, in the stack slot
-tera::ResourceType::Destroy	0x10	tera_scene_load_tscb+0x258,terrain_tile_load+0x2d8
 tera::ResourceType::Clone	0x28	tera_descriptor_copy+0x26c
-tera::ResourceType::Polish	0x40	terrain_tera_polish+0x5a4
-tera::ResourceType::GetExtraSize	0x48	tera_descriptor_size_update+0x254
-tera::ResourceType::MakeExtra	0x50	terrain_tile_load+0x650
-tera::ResourceType::GetExtraVersion	0x58	terrain_tile_load+0x5b8
 tera::ResourceType::DecodeTexels	0x60	terrain_tile_load+0x408
+tera::ResourceType::Destroy	0x10	tera_scene_load_tscb+0x258,terrain_tile_load+0x2d8
+tera::ResourceType::GetExtraSize	0x48	tera_descriptor_size_update+0x254
+tera::ResourceType::GetExtraVersion	0x58	terrain_tile_load+0x5b8
+tera::ResourceType::MakeExtra	0x50	terrain_tile_load+0x650
+tera::ResourceType::Polish	0x40	terrain_tera_polish+0x5a4
 tera::ResourceType::ReadRecord	0xa0	tera_area_file_resource+0x130
-tera::StreamFrameHeap::unk_20	0x20	stream_heaps_remove+0x240
 tera::StreamFrameHeap::Alloc	0x38	stream_allocate_from+0xc8	# the manager's +0x2a0
 tera::StreamFrameHeap::Free	0x40	stream_allocate+0x398,stream_texture_destroy+0x248	# the manager's +0x2a0
-tera::StreamHeap::unk_28	0x28	stream_heaps_remove+0x270
-tera::StreamHeap::FreeStorage	0x38	stream_heaps_remove+0x254
+tera::StreamFrameHeap::unk_20	0x20	stream_heaps_remove+0x240
 tera::StreamHeap::Alloc	0x40	stream_allocate_from+0x78	# the manager's +0x2b0
-tera::StreamHeap::Free	0x48	stream_allocate+0x2f8	# the manager's +0x2a8
 tera::StreamHeap::Contains	0xa0	tera_stream_free+0x58	# the manager's +0x298
+tera::StreamHeap::Free	0x48	stream_allocate+0x2f8	# the manager's +0x2a8
+tera::StreamHeap::FreeStorage	0x38	stream_heaps_remove+0x254
+tera::StreamHeap::unk_28	0x28	stream_heaps_remove+0x270

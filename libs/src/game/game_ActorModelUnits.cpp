@@ -1300,7 +1300,7 @@ bool IsRankable(const ActorModelUnitA& unit) {
     if (pParam != nullptr && (*GetParamUnranked(pParam) & 1) != 0) return false;
     if ((flags & UnitFlag::Stepped) != 0) return false;
     ActorFadeOwner& actor = GetActor(unit);
-    if (!actor.IsRankable()) return false;
+    if (!actor.IsAwake()) return false;
     if ((actor.flags464 & (1u << 5)) != 0 || actor.state == ActorState::Deleting) return false;
     return unit.pLodRequests == nullptr || (unit.pLodRequests->flags & (1u << 6)) == 0;
 }

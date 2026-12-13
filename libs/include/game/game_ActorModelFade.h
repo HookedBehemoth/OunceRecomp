@@ -193,7 +193,8 @@ NN_UTIL_ENUM_FLAGS(ActorFlag760)
 
 /// The actor (an engine actor; its class is not known): the fade's and the model calc's fields
 struct GUEST_CLASS() ActorFadeOwner {
-    /// whether the actor is awake (its model switch follows flags464 then)
+    /// whether the actor is awake: its model switch follows flags464 then, and its model units may be among the nearest
+    /// (the class's own: its request names no function)
     GUEST_VIRTUAL(0x110) bool IsAwake();
     /// the request of the frame for actor_request_a (true: one, its kind in *pKind)
     GUEST_VIRTUAL(0x118) bool GetRequestA(s32* pKind);
@@ -207,8 +208,6 @@ struct GUEST_CLASS() ActorFadeOwner {
     GUEST_VIRTUAL(0x2e0) bool IsStampMarked();
     /// the frame timer's group whose rate steps its model units' time (the class's own: the byte at +0xbf)
     GUEST_VIRTUAL(0x1c8) u8 GetTimeGroup();
-    /// whether its model units may be among the nearest (the class's own: its request names no function)
-    GUEST_VIRTUAL(0x880) bool IsRankable();
 
     u8 reserved000[0x2c];
     ActorState state;                         // +0x2c
