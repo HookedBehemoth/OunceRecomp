@@ -106,4 +106,29 @@ static_assert(NN_OFFSETOF(DebugBlit, lineCount) == 0x04);
 /// The scaled draw programs' debug program over the bound targets, one triangle
 GUEST_REPLACE(blit_debug) void DrawDebugBlit(DrawHolder& holder, const DebugBlit& blit);
 
+/// sead's frame buffer of the window (vt_window_frame_buffer; the frame's +0x110): its own NVN textures in place of a
+/// render buffer's targets
+struct WindowFrameBuffer {
+    static constexpr u32 Clear_Color = 1u << 0;
+    static constexpr u32 Clear_Depth = 1u << 1;
+    static constexpr u32 Clear_Stencil = 1u << 2;
+
+    const void* pVirtuals = nullptr;
+    f32 virtualSize[2] = {};               // +0x08
+    f32 physicalArea[4] = {};              // +0x10: x0, y0, x1, y1
+    const void* pColorTexture = nullptr;   // +0x20: NVNtexture*
+    const void* pDepthTexture = nullptr;   // +0x28: NVNtexture*
+
+    /// Pushed on the holder ("sead"), its textures the targets (its slot +0x20)
+    GUEST_REPLACE(window_frame_buffer_bind) void Bind(DrawHolder& holder);
+    /// Its picture (its physical area's size) copied, filtered, onto the window's texture of this frame at the window's
+    /// size; the window drawn (its slot +0x30)
+    GUEST_REPLACE(window_frame_buffer_copy) void CopyToWindow(DrawHolder& holder, BlitWindow& window) const;
+    /// The bound targets cleared as the flags (Clear_*) say: the colour in every channel, the depth, the stencil (its
+    /// slot +0x38)
+    GUEST_REPLACE(window_frame_buffer_clear) void Clear(DrawHolder& holder, u32 flags, const f32* pColor, f32 depth, s32 stencil);
+};
+static_assert(NN_OFFSETOF(WindowFrameBuffer, physicalArea) == 0x10);
+static_assert(NN_OFFSETOF(WindowFrameBuffer, pDepthTexture) == 0x28);
+
 }  // namespace agl

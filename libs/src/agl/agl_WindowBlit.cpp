@@ -395,4 +395,34 @@ void DrawDebugBlit(DrawHolder& holder, const DebugBlit& blit) {
     nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(nn::gfx::DrawPrimitive::Triangles, 0, 3);
 }
 
+void WindowFrameBuffer::Bind(DrawHolder& holder) {
+    // (the push takes it as a render buffer: the same frame buffer root)
+    record::PushTarget(holder, *reinterpret_cast<RenderBuffer*>(this), "sead");
+    nn::gfx::CommandBuffer(holder.pCommands).SetRenderTargets(1, &pColorTexture, nullptr, pDepthTexture, nullptr);
+}
+
+void WindowFrameBuffer::CopyToWindow(DrawHolder& holder, BlitWindow& window) const {
+    constexpr u32 kCopy_Linear = 1;
+    const auto windowWidth = static_cast<s32>(window.width);
+    const auto windowHeight = static_cast<s32>(window.height);
+    window.isDrawn = 1;
+    nn::gfx::CopyRegion to;
+    to.width = windowWidth;
+    to.height = windowHeight;
+    to.depth = 1;
+    nn::gfx::CopyRegion from;
+    from.width = static_cast<s32>(physicalArea[2] - physicalArea[0]);
+    from.height = static_cast<s32>(physicalArea[3] - physicalArea[1]);
+    from.depth = 1;
+    nn::gfx::CommandBuffer(holder.pCommands).CopyTextureToTexture(pColorTexture, nullptr, &from, *window.GetTexture(), nullptr, &to,
+                                                                  kCopy_Linear);
+}
+
+void WindowFrameBuffer::Clear(DrawHolder& holder, u32 flags, const f32* pColor, f32 depth, s32 stencil) {
+    nn::gfx::CommandBuffer commands(holder.pCommands);
+    if ((flags & Clear_Color) != 0) commands.ClearColor(0, pColor, nn::gfx::ClearColorMask_Rgba);
+    if ((flags & (Clear_Depth | Clear_Stencil)) == 0) return;
+    commands.ClearDepthStencil(depth, (flags & Clear_Depth) != 0 ? 1u : 0u, stencil, (flags & Clear_Stencil) != 0 ? 1u : 0u);
+}
+
 }  // namespace agl

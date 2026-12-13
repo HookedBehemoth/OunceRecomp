@@ -2493,6 +2493,9 @@
 8348cb20 frame_timestamps_a                # replaced by libs' agl::DisplayFrame::ReadGpuTimestamps (GUEST_REPLACE)
 8348d430 frame_proc_reset                 # reset requests
 8348f430 debug_font_begin                 # libs/include/agl/agl_DrawRecord.h agl::record::DebugFont::BeginOwn (GUEST_REPLACE): (font, holder) the debug text writer's font's virtual +0x38: BindProgram(+8, stages 0xdf) unless +0x4a0 bit 0; text_writer_begin and f_802a4600 inline it when the slot is this # ?: the class
+8348fb00 window_frame_buffer_bind         # libs/include/agl/agl_WindowBlit.h agl::WindowFrameBuffer::Bind (GUEST_REPLACE): vt_window_frame_buffer +0x20: pushed ("sead"), nvnCommandBufferSetRenderTargets of its color (+0x20) and depth (+0x28) textures
+8348fb70 window_frame_buffer_clear        # libs/include/agl/agl_WindowBlit.h agl::WindowFrameBuffer::Clear (GUEST_REPLACE): vt_window_frame_buffer +0x38: (holder, flags, color, depth, stencil): bit 0 the colour, bits 1/2 depth/stencil
+8348fc10 window_frame_buffer_copy         # libs/include/agl/agl_WindowBlit.h agl::WindowFrameBuffer::CopyToWindow (GUEST_REPLACE): vt_window_frame_buffer +0x30: its texture onto the window's texture of the frame, linear
 83490800 primary_signal                    # games/oot/patches/frame_submit.c: signals the primary list's event (hr_host_spine_primary_signal)
 8349fef0 zstd_dict_file_read              # work/assets/zstd.md: fills a buffer from the dict file
 834a2e50 thread_sead_entry                # work/assets/native/engine-layers.md: sead thread entry
