@@ -333,19 +333,20 @@ void DrawBlurredArrayFace(f32 amount, DrawHolder& holder, TextureSamplerData& so
     DrawBlurredFaceOf(holder, true, amount, source, cube, level, face, direction == kDirection_Side ? kBlurSide : kBlurDown);
 }
 
-/// To the side into the temporary cube, then down into this one (f_80261b40)
-void CubeTarget::BlurWith(DrawHolder& holder, const BlurStep& step, TextureSamplerData& temporary) {
+/// To the side into the temporary cube, then down into this one (cube_target_blur_with)
+void CubeTarget::BlurWith(DrawHolder& holder, TextureSamplerData& source, TextureSamplerData& temporary, u32 sourceCube, u32 sourceLevel,
+                          u32 toCube, u32 toLevel, f32 amount) {
     for (u32 side = 0; side < kFaceCount; side++) {
         BeginColorTarget(holder, temporary, 0, side);
         if (side == 0) SetWholeViewport(holder, GetBuffer());
-        DrawBlurredFace(holder, step.amount, *step.pSource, step.sourceCube, step.sourceLevel, side, false);
+        DrawBlurredFace(holder, amount, source, sourceCube, sourceLevel, side, false);
         record::PopTarget(holder);
     }
     WaitForTexture(holder, temporary);
     for (u32 side = 0; side < kFaceCount; side++) {
-        BeginColorTarget(holder, cube, step.toLevel, step.toCube * kFaceCount + side);
+        BeginColorTarget(holder, cube, toLevel, toCube * kFaceCount + side);
         if (side == 0) SetWholeViewport(holder, GetBuffer());
-        DrawBlurredFace(holder, step.amount, temporary, 0, 0, side, true);
+        DrawBlurredFace(holder, amount, temporary, 0, 0, side, true);
         record::PopTarget(holder);
     }
     WaitForTexture(holder, cube);
@@ -365,7 +366,7 @@ void CubeTarget::Blur(DrawHolder& holder, const BlurStep& step) {
     desc.width = desc.height = GetSizeAt(step.pSource->shape, step.sourceLevel);
     void* pTexture = &record::AllocateTexture(holder, desc, engine::TexturePlace::CubeBlur);
     temporary.Show(*static_cast<const DynamicTexture*>(pTexture));
-    BlurWith(holder, step, temporary);
+    BlurWith(holder, *step.pSource, temporary, step.sourceCube, step.sourceLevel, step.toCube, step.toLevel, step.amount);
     record::FreeTexture(pTexture);
     if (step.times <= 1) return;
 
@@ -377,7 +378,9 @@ void CubeTarget::Blur(DrawHolder& holder, const BlurStep& step) {
     desc.width = desc.height = GetSizeAt(cube.shape, step.toLevel);
     pTexture = &record::AllocateTexture(holder, desc, engine::TexturePlace::CubeBlurAgain);
     temporary.Show(*static_cast<const DynamicTexture*>(pTexture));
-    for (u32 i = 1; i < step.times; i++) BlurWith(holder, again, temporary);
+    for (u32 i = 1; i < step.times; i++) {
+        BlurWith(holder, *again.pSource, temporary, again.sourceCube, again.sourceLevel, again.toCube, again.toLevel, again.amount);
+    }
     record::FreeTexture(pTexture);
 }
 

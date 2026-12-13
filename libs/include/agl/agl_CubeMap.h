@@ -342,6 +342,11 @@ struct CubeTarget {
     /// The cube over its memory (and its second memory, where there is one), written back from the CPU's cache, and
     /// shown by the sampler
     GUEST_REPLACE(cube_target_show_cube) void ShowCube();
+    /// The source's cube and level blurred to the side into the temporary cube (level 0), then down into this one's cube
+    /// and level; each face is drawn with cube_face_blur_draw or, for an array, cube_array_face_blur_draw
+    /// (cube_target_blur_with)
+    GUEST_REPLACE(cube_target_blur_with) void BlurWith(DrawHolder& holder, TextureSamplerData& source, TextureSamplerData& temporary,
+                                                       u32 sourceCube, u32 sourceLevel, u32 toCube, u32 toLevel, f32 amount);
 
     TextureSamplerData sampler;               // +0x000
     TextureData cube;               // +0x0f8
@@ -375,7 +380,6 @@ private:
     void BeginColorTarget(DrawHolder& holder, const TextureData& texture, u32 textureLevel, u32 layer);
     struct BlurStep;
     void Blur(DrawHolder& holder, const BlurStep& step);
-    void BlurWith(DrawHolder& holder, const BlurStep& step, TextureSamplerData& temporary);
 };
 static_assert(NN_OFFSETOF(CubeTarget, cube) == 0x0f8);
 static_assert(NN_OFFSETOF(CubeTarget, cubeMemory) == 0x1b8);
