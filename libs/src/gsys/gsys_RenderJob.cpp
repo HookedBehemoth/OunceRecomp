@@ -156,6 +156,10 @@ constexpr u32 PrecompiledLists = 1u << 5;
 constexpr u32 NoCull = 1u << 9;
 constexpr u32 GroupCleared = 0xb000;
 constexpr u32 MeshShaders = 1u << 14;
+constexpr u32 VisibleList = 1u << 8;           // the instances come from the visible list
+constexpr u32 Counted = 1u << 16;
+constexpr u32 QueryCondition = 1u << 17;
+constexpr u32 CountedSecond = 1u << 18;
 }  // namespace ContextBits
 
 namespace GroupBits {
@@ -877,6 +881,12 @@ void DrawDelegateItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 
 
 namespace {
 
+/// The owner item's flags (+0x38)
+enum class OwnerItemFlag : u8 {
+    AsksName = 1u << 1,     // its shape item's name is asked for first
+};
+NN_UTIL_ENUM_FLAGS(OwnerItemFlag)
+
 /// The item, which has no shape
 struct OwnerItem {
     const void* pVtable;
@@ -884,9 +894,7 @@ struct OwnerItem {
     u8 reserved10[0xa];
     u16 kind;                // +0x1a: for effects see EffectItem
     u8 reserved1c[0x1c];
-    u8 flags;                // +0x38
-
-    static constexpr u8 Flag_AsksName = 1u << 1;
+    OwnerItemFlag flags;     // +0x38
 };
 static_assert(NN_OFFSETOF(OwnerItem, kind) == 0x1a);
 static_assert(NN_OFFSETOF(OwnerItem, flags) == 0x38);
@@ -974,7 +982,7 @@ void DrawOwnerItem(const SetupShapeItem& shapeItem, JobContext& ctx) {
         ctx.flags &= ~ContextBits::MeshShaders;
     }
     // (the game asks for the item's name here, and drops it)
-    if ((item.flags & OwnerItem::Flag_AsksName) != 0) reinterpret_cast<const ShapeItemOfGame&>(shapeItem).GetName();
+    if (nn::util::HasAny(item.flags, OwnerItemFlag::AsksName)) reinterpret_cast<const ShapeItemOfGame&>(shapeItem).GetName();
     if (IsOfKind<EffectsAsModel>(item.pModel)) {
         DrawEffects(*static_cast<const EffectModel*>(item.pModel), item.kind, ctx);
     } else if (IsOfKind<EmptyStubModelB>(item.pModel)) {
@@ -1000,19 +1008,14 @@ struct InstanceDrawing {
         storedList = ((path >> SubmeshPathFlag::kStoredListBit) & 1u) != 0;
         gate = (path & SubmeshPathFlag::kGateA) != 0;
         secondBind = (path & kPathBit9) != 0;
-        visibleList = (ctx.flags & Flag_VisibleList) != 0;
+        visibleList = (ctx.flags & ContextBits::VisibleList) != 0;
         lodList = (ctx.flags & ContextBits::PrecompiledLists) != 0 &&
                   (shape.pLodDrawLists->flags & ShapeLodCommands::Flag_HasCommands) != 0;
-        queryCondition = (ctx.flags & Flag_QueryCondition) != 0;
+        queryCondition = (ctx.flags & ContextBits::QueryCondition) != 0;
         modelCondition = !queryCondition && (ctx.pPass->queueFlags & 1u) != 0;
-        counted = (ctx.flags & Flag_Counted) != 0;
-        countedSecond = (ctx.flags & Flag_CountedSecond) != 0;
+        counted = (ctx.flags & ContextBits::Counted) != 0;
+        countedSecond = (ctx.flags & ContextBits::CountedSecond) != 0;
     }
-
-    static constexpr u32 Flag_VisibleList = 1u << 8;        // of the context
-    static constexpr u32 Flag_Counted = 1u << 16;
-    static constexpr u32 Flag_QueryCondition = 1u << 17;
-    static constexpr u32 Flag_CountedSecond = 1u << 18;
 };
 
 /// An instance to draw
