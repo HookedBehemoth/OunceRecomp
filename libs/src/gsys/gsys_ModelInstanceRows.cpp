@@ -42,13 +42,13 @@ f32 MaxScale(f32 a, f32 b) { return a > b ? a : b; }
 
 void ModelInstance::SetOpacity(f32 opacity) {
     WriteInstanceMember(*this, ReadShapeMembers(), ShapeMemberTable::Member_Opacity, opacity);
-    unk80 &= ~(Unk80_SeeThrough | Unk80_Opaque);
+    classBits &= ~(InstanceClassBit::SeeThrough | InstanceClassBit::Opaque);
     flags &= static_cast<u16>(~ModelInstanceFlag::kContext);
     if (opacity < 1.0f) {
-        unk80 |= Unk80_SeeThrough;
+        classBits |= InstanceClassBit::SeeThrough;
         flags |= ModelInstanceFlag::kContext;
     } else {
-        unk80 |= Unk80_Opaque;
+        classBits |= InstanceClassBit::Opaque;
     }
 }
 

@@ -642,8 +642,8 @@ void RenderPipeline::GatherQueueSet(s32 claim) {
     ModelView& set = pQueueSets[static_cast<u32>(claim) < queueSetCount ? claim : 0];
     set.materialGroups.Build(set.viewIndex);
     const bool config13 = (pConfigPipeline->pPassConfig->flags & RenderPassConfig::Flag_QueueSet13) != 0;
-    set.queueFlags = static_cast<u8>((set.queueFlags & ~ModelView::QueueFlag_PassConfig13) |
-                                (config13 ? ModelView::QueueFlag_PassConfig13 : 0));
+    set.queueFlags = (set.queueFlags & ~ModelViewQueueFlag::PassConfig13) |
+                     (config13 ? ModelViewQueueFlag::PassConfig13 : ModelViewQueueFlag{});
     for (s32 q = 0; q < RenderQueueCount; q++) {
         RenderQueue& queue = set.queues[q];
         if (queue.recordCount < 1) continue;

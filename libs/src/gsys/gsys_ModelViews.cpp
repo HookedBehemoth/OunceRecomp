@@ -929,7 +929,7 @@ void AddModelVisibleListEntry(ModelVisibleList& list, const ModelInstance& inst,
         ModelVisibleEntry& e = list.pEntries[static_cast<s64>(list.count)];
         e.visibilityMask = mask;
         e.lod = lod;
-        e.unk20 = inst.unk80;
+        e.classBits = inst.classBits;
         e.pUniformBlock = inst.pUniformBlock;
         const u32 h88 = inst.ring;
         e.slot = static_cast<u16>(((h88 >> 2) & 3u) * static_cast<u32>(inst.index) + (h88 & 3u));

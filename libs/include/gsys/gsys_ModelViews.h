@@ -10,6 +10,7 @@
 #include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_RenderQueue.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "sead/sead_BoundBox.h"
 #include "sead/sead_Frustum.h"
@@ -249,6 +250,13 @@ struct ModelCubeFaceSet;
 
 struct BakeWords;   // gsys_BakeEntry.h
 
+/// An instance's classes (+0x80): a pass's instance mask (the draw mask's low half) skips those it shares
+enum class InstanceClassBit : u32 {
+    SeeThrough = 1u << 0,       // the last opacity set was under 1
+    Opaque = 1u << 2,           // it was 1 or more
+};
+NN_UTIL_ENUM_FLAGS(InstanceClassBit)
+
 struct ModelInstance {
     u8 reserved00[0x08] = {};                         // +0x00
     InstanceViewRecord* pViewRecords = nullptr;       // +0x08
@@ -262,7 +270,7 @@ struct ModelInstance {
     u32 viewMask = 0;                                 // +0x70
     u32 reserved74 = 0;                               // +0x74
     u64 outdated = 0;                                 // +0x78: MemberDirtyBit: the members a copy of its element lacks
-    u32 unk80 = 0;                                    // +0x80: Unk80_*
+    InstanceClassBit classBits{};                     // +0x80: the classes a pass's instance mask skips
     u16 index = 0;                                    // +0x84: its number in the uniform block
     u16 flags = 0;                                    // +0x86
     u16 ring = 0;                                     // +0x88: RingState
@@ -279,10 +287,8 @@ struct ModelInstance {
     /// The member (or row) is out of date in the other copies
     void MarkOtherCopies(s32 member, u32 copy);
 
-    static constexpr u32 Unk80_SeeThrough = 1u << 0;   // the last opacity set was under 1
-    static constexpr u32 Unk80_Opaque = 1u << 2;       // it was 1 or more
-    /// The instance's opacity (the shape block's member 9) into its next copy; Unk80_SeeThrough under 1, else
-    /// Unk80_Opaque, and ModelInstanceFlag::kContext under 1
+    /// The instance's opacity (the shape block's member 9) into its next copy; InstanceClassBit::SeeThrough under 1,
+    /// else Opaque, and ModelInstanceFlag::kContext under 1
     GUEST_REPLACE(model_instance_opacity_set) void SetOpacity(f32 opacity);
     /// A number from 0 to 1 of its own
     void SetSeed(f32 seed, const nn::g3d::ShapeMemberTable& table);
@@ -300,7 +306,7 @@ static_assert(NN_OFFSETOF(ModelInstance, matrix) == 0x30);
 static_assert(NN_OFFSETOF(ModelInstance, lodNibbles) == 0x6c);
 static_assert(NN_OFFSETOF(ModelInstance, viewMask) == 0x70);
 static_assert(NN_OFFSETOF(ModelInstance, outdated) == 0x78);
-static_assert(NN_OFFSETOF(ModelInstance, unk80) == 0x80);
+static_assert(NN_OFFSETOF(ModelInstance, classBits) == 0x80);
 static_assert(NN_OFFSETOF(ModelInstance, index) == 0x84);
 static_assert(NN_OFFSETOF(ModelInstance, flags) == 0x86);
 static_assert(NN_OFFSETOF(ModelInstance, ring) == 0x88);
@@ -312,7 +318,7 @@ struct ModelVisibleEntry {
     QueryReportBlock* pQueryBlock = nullptr;
     u32 querySlotCount = 0;
     u32 visibilityMask = 0;
-    u32 unk20 = 0;
+    InstanceClassBit classBits{};     // the instance's (ModelInstance::classBits)
     u16 slot = 0;
     u8 lod = 0;
 };
@@ -398,10 +404,14 @@ struct SunShadowModule;
 constexpr s32 ViewCameraCount = 28;
 constexpr s32 ViewPassCount = 6;
 
+/// The view slot's queue flags (+0x810)
+enum class ModelViewQueueFlag : u8 {
+    PassConfig13 = 1u << 1,     // the pass config's flags bit 13
+};
+NN_UTIL_ENUM_FLAGS(ModelViewQueueFlag)
+
 /// The cull's view slot (0x830 bytes), set up per frame by RenderPipeline::SetupCullView.
 struct ModelView {
-    static constexpr u8 QueueFlag_PassConfig13 = 1u << 1;   // the pass config's flags bit 13
-
     u16 viewIndex = 0;                                       // +0x000
     u8 flags = 0;                                            // +0x002: ModelViewFlag
     u8 unk03 = 0;                                            // +0x003: & PassMaterialSet::layerMask into ModelViewRecord::unk18
@@ -414,7 +424,7 @@ struct ModelView {
     const sead::CameraVolume* ppCullVolumes[ViewCameraCount] = {};  // +0x0f8
     RenderQueue queues[ViewPassCount] = {};                  // +0x1d8: the view's pass queues
     MaterialGroupList materialGroups;                        // +0x7d8
-    u8 queueFlags = 0;                                       // +0x810: QueueFlag_*
+    ModelViewQueueFlag queueFlags{};                         // +0x810
     u8 reserved811[7] = {};
     const GridOccluder* pOccluder = nullptr;                 // +0x818
     const agl::ViewCamera* pCameraRecords = nullptr;         // +0x820: the view's cameras

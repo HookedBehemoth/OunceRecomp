@@ -1077,7 +1077,7 @@ private:
             const ModelInstance& instance = *set.ppInstances[i];
             if ((instance.flags & ModelInstanceFlag::kDraw) == 0) continue;
             if (((instance.viewMask >> m_Ctx.viewSlot) & 1u) == 0) continue;
-            if ((instance.unk80 & mask & 0xffffu) != 0) continue;
+            if ((static_cast<u32>(instance.classBits) & mask & 0xffffu) != 0) continue;
             const u16 unitFlags = *reinterpret_cast<const u16*>(reinterpret_cast<const u8*>(set.pModel) + kUnitFlagsOffset);
             if ((unitFlags & kUnitFlagSphereTest) != 0 && !TestCubeFaceSphere(camera, instance.pWorldSphere)) continue;
             if (!Begin()) return;
@@ -1101,7 +1101,7 @@ private:
         const u32 viewBit = 1u << (m_Ctx.viewIndex & 31);
         for (s32 i = 0; i < list.count; ++i) {
             const ModelVisibleEntry& entry = list.pEntries[i];
-            if ((entry.visibilityMask & viewBit) == 0 || (entry.unk20 & mask & 0xffffu) != 0) continue;
+            if ((entry.visibilityMask & viewBit) == 0 || (static_cast<u32>(entry.classBits) & mask & 0xffffu) != 0) continue;
             if (!Begin()) return;
             Draw({entry.pUniformBlock, entry.slot, entry.pConditionalBlock, entry.pQueryBlock, entry.querySlotCount, entry.lod}, i);
         }

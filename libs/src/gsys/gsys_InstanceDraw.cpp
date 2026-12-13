@@ -310,7 +310,7 @@ s32 DrawInstanceLoopTemplate(const InstanceDrawSet& set, JobDrawContext& ctx, co
             const ModelInstance& inst = *set.ppInstances[k];
             if (!(inst.flags & ModelInstanceFlag::kDraw)) continue;
             if (!((inst.viewMask >> (ctx.viewSlot & 31)) & 1u)) continue;
-            if ((inst.unk80 & instanceMask) != 0) continue;
+            if ((static_cast<u32>(inst.classBits) & instanceMask) != 0) continue;
             if (set.pParams != nullptr && ((set.pParams->flags >> InstanceSetParams::kSphereTestBit) & 1u) &&
                 pCamera != nullptr && !InstanceSphereInCamera(*pCamera, inst.pWorldSphere)) {
                 continue;
@@ -346,7 +346,7 @@ s32 DrawInstanceLoopTemplate(const InstanceDrawSet& set, JobDrawContext& ctx, co
         const u32 viewBit = 1u << (ctx.viewIndex & 31);
         for (u64 k = 0; k < static_cast<u64>(static_cast<u32>(count)); ++k) {
             const ModelVisibleEntry& e = pEntries[k];
-            if ((e.visibilityMask & viewBit) == 0 || (e.unk20 & instanceMask) != 0) continue;
+            if ((e.visibilityMask & viewBit) == 0 || (static_cast<u32>(e.classBits) & instanceMask) != 0) continue;
             if (drawn == 0 && !InstanceLoopBegin<E>(ctx, item, location, secondLocation)) return -1;
             if (e.pUniformBlock) e.pUniformBlock->Bind(CmdOf(pJob), location, e.slot);
             if constexpr (Traits::kSecondBind) {
@@ -401,7 +401,7 @@ void ModelInstanceSet::DrawVisibleListQueried(JobDrawContext& ctx, const JobShap
 
     for (s64 k = 0; k < static_cast<s64>(static_cast<u32>(count)); ++k) {
         const ModelVisibleEntry& e = pEntries[k];
-        if ((e.visibilityMask & viewBit) == 0 || (e.unk20 & instanceMask) != 0) continue;
+        if ((e.visibilityMask & viewBit) == 0 || (static_cast<u32>(e.classBits) & instanceMask) != 0) continue;
         if (drawn == 0 && !FirstInstanceSetup(ctx, item, location)) return;
         nn::gfx::CommandBuffer* pCmd = CmdOf(ctx);
         if (e.pUniformBlock != nullptr) {
@@ -445,7 +445,7 @@ void ModelInstanceSet::DrawVisibleListGated(JobDrawContext& ctx, const JobShapeI
 
     for (s64 k = 0; k < static_cast<s64>(static_cast<u32>(count)); ++k) {
         const ModelVisibleEntry& e = pEntries[k];
-        if ((e.visibilityMask & viewBit) == 0 || (e.unk20 & instanceMask) != 0) continue;
+        if ((e.visibilityMask & viewBit) == 0 || (static_cast<u32>(e.classBits) & instanceMask) != 0) continue;
         if (drawn == 0 && !FirstInstanceSetup(ctx, item, location)) return;
         nn::gfx::CommandBuffer* pCmd = CmdOf(ctx);
         if (e.pUniformBlock != nullptr) {
@@ -507,7 +507,7 @@ void ModelInstanceSet::DrawVisibleListLoop(JobDrawContext& ctx, const JobShapeIt
 
     for (s64 k = 0; k < static_cast<s64>(static_cast<u32>(count)); ++k) {
         const ModelVisibleEntry& e = pEntries[k];
-        if ((e.visibilityMask & viewBit) == 0 || (e.unk20 & instanceMask) != 0) continue;
+        if ((e.visibilityMask & viewBit) == 0 || (static_cast<u32>(e.classBits) & instanceMask) != 0) continue;
         if (drawn == 0 && !FirstInstanceSetup(ctx, item, location)) return;
         nn::gfx::CommandBuffer* pCmd = CmdOf(ctx);
         if (e.pUniformBlock != nullptr) {
