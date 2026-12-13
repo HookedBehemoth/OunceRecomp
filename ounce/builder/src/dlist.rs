@@ -2,6 +2,8 @@
 //! list, pass, issuer, command), searched, and two of them aligned (Myers) to name the first command that differs.
 
 use crate::dlist_bin::{self, StageUse};
+#[path = "dlist_syms.rs"]
+mod dlist_syms;
 use crate::fail;
 use ounce_core::games::{self, Game};
 use ounce_core::layout::Layout;
@@ -50,7 +52,23 @@ struct Issuer {
 /// Names for an issuer's addresses: the guest's (the lifted function and label) and the host's (the executable's symbols)
 pub struct Names {
     guest: Box<dyn Fn(u64) -> String>,
-    host: BTreeMap<u64, String>,
+    host: HostNames,
+}
+
+/// The host's functions: from the executable's ELF symbol table, or nm's listing of another kind of file
+enum HostNames {
+    Elf(dlist_syms::Host),
+    Nm(BTreeMap<u64, String>),
+}
+
+impl HostNames {
+    /// The function the last address below this one is in
+    fn below(&self, a: u64) -> Option<String> {
+        match self {
+            HostNames::Elf(h) => h.below(a),
+            HostNames::Nm(m) => m.range(..a).next_back().map(|x| x.1.clone()),
+        }
+    }
 }
 
 /// The NVN procs', the renderer's and the capture's own frames: not who issued the command
@@ -239,10 +257,10 @@ impl Frame {
         let root = self.node(Kind::Frame, String::new(), 0);
         let mut stack: Vec<Level> = Vec::new();
         let (mut sub, mut sub_node, mut pass, mut lists, mut uncaptured) = (0usize, root, 0usize, 0usize, 0usize);
-        // (shared by the commands while it does not change)
-        let mut state: Rc<BTreeMap<String, String>> = Rc::new(BTreeMap::new());
-        let mut bytes: Rc<BTreeMap<String, Rc<[u8]>>> = Rc::new(BTreeMap::new());
-        let mut owner: Rc<BTreeMap<String, Rc<str>>> = Rc::new(BTreeMap::new());
+        // (kept as they change, and shared by the commands while they do not: a copy made at a command after a change)
+        let mut state: Shared<String> = Shared::default();
+        let mut bytes: Shared<Rc<[u8]>> = Shared::default();
+        let mut owner: Shared<Rc<str>> = Shared::default();
         let (mut seg, mut seg_rt) = (0usize, String::new());
         // (what a `!` line is about: the action, or the list or packet, of the line before it)
         enum Prev {
@@ -270,14 +288,14 @@ impl Frame {
                 "ubo" | "pc" if !lb.is_empty() => {
                     let w: Vec<&str> = rest.split(' ').collect();
                     if w.len() >= 2 {
-                        Rc::make_mut(&mut bytes).insert(format!("{op}:{}:{}", w[0], w[1]), lb[0].clone());
+                        bytes.insert(format!("{op}:{}:{}", w[0], w[1]), lb[0].clone());
                     }
                 }
                 "dubo" => {
                     let w: Vec<&str> = rest.split(' ').collect();
                     let first: usize = w.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
                     for (k, b) in lb.iter().enumerate() {
-                        Rc::make_mut(&mut bytes).insert(format!("ubo:{}:{}", w[0], first + k), b.clone());
+                        bytes.insert(format!("ubo:{}:{}", w[0], first + k), b.clone());
                     }
                 }
                 _ => {}
@@ -350,14 +368,16 @@ impl Frame {
                     let action = ACTIONS.contains(&op);
                     if op == "rt" {
                         pass += 1;
-                        Rc::make_mut(&mut state).insert("rt".into(), rest.to_string());
+                        state.insert("rt".into(), rest.to_string());
                     } else if !action {
-                        let before = Rc::clone(&state);
-                        note_state(Rc::make_mut(&mut state), op, rest);
-                        let path: Rc<str> = Rc::from(lv.path.as_str());
-                        for (k, v) in state.iter() {
-                            if before.get(k) != Some(v) {
-                                Rc::make_mut(&mut owner).insert(k.clone(), Rc::clone(&path));
+                        // (the list that set each key whose value changed is its owner now)
+                        let mut t = Tracked { state: &mut state, before: Vec::new() };
+                        note_state(&mut t, op, rest);
+                        let mut path: Option<Rc<str>> = None;
+                        for (k, was) in t.before {
+                            if state.map.get(&k).is_some_and(|v| Some(v) != was.as_ref()) {
+                                let p = path.get_or_insert_with(|| Rc::from(lv.path.as_str()));
+                                owner.insert(k, Rc::clone(p));
                             }
                         }
                     }
@@ -367,7 +387,7 @@ impl Frame {
                     // (the pass and issuer groups this command falls in, made when they change)
                     let node_of_level = lv.node;
                     if op == "rt" || lv.pass_node.map(|x| x.1) != Some(pass) {
-                        let head = format!("p{pass} {}", state.get("rt").map(|r| self.rt(r)).unwrap_or_else(|| "rt?".into()));
+                        let head = format!("p{pass} {}", state.map.get("rt").map(|r| self.rt(r)).unwrap_or_else(|| "rt?".into()));
                         let i = {
                             let n = self.nodes.len();
                             self.nodes.push(Node { kind: Kind::Pass, head, kids: Vec::new(), parent: node_of_level, draws: 0, disp: 0, other: 0, skipped: 0, first: usize::MAX, last: 0 });
@@ -404,9 +424,9 @@ impl Frame {
                             list: lv.path.clone(),
                             pass,
                             issuer: lv.issuer,
-                            state: Rc::clone(&state),
-                            bytes: Rc::clone(&bytes),
-                            owner: Rc::clone(&owner),
+                            state: state.shared(),
+                            bytes: bytes.shared(),
+                            owner: owner.shared(),
                             seg,
                             skip,
                         };
@@ -474,11 +494,11 @@ impl Frame {
         let Some(n) = &self.names else { return Vec::new() };
         let mut out: Vec<String> = Vec::new();
         for a in &i.host {
-            let Some((_, f)) = n.host.range(..a.saturating_sub(1).max(1)).next_back() else { continue };
-            if plumbing(f) || out.last() == Some(f) {
+            let Some(f) = n.host.below(a.saturating_sub(1).max(1)) else { continue };
+            if plumbing(&f) || out.last() == Some(&f) {
                 continue;
             }
-            out.push(f.clone());
+            out.push(f);
             if out.len() == 2 {
                 break;
             }
@@ -769,8 +789,67 @@ thread_local! {
     static SHOW_STATE: std::cell::RefCell<bool> = const { std::cell::RefCell::new(false) };
 }
 
+/// A map that changes as the file is read, and the copy of it the commands since its last change share
+struct Shared<V: Clone> {
+    map: BTreeMap<String, V>,
+    copy: Option<Rc<BTreeMap<String, V>>>,
+}
+
+impl<V: Clone> Default for Shared<V> {
+    fn default() -> Self {
+        Shared { map: BTreeMap::new(), copy: None }
+    }
+}
+
+impl<V: Clone> Shared<V> {
+    fn insert(&mut self, k: String, v: V) {
+        self.map.insert(k, v);
+        self.copy = None;
+    }
+
+    fn shared(&mut self) -> Rc<BTreeMap<String, V>> {
+        Rc::clone(self.copy.get_or_insert_with(|| Rc::new(self.map.clone())))
+    }
+}
+
+/// What note_state writes to: the state, and the value each key it touched had before (to name the keys that changed)
+struct Tracked<'a> {
+    state: &'a mut Shared<String>,
+    before: Vec<(String, Option<String>)>,
+}
+
+impl Tracked<'_> {
+    fn touch(&mut self, k: &str) {
+        if !self.before.iter().any(|(x, _)| x == k) {
+            self.before.push((k.to_string(), self.state.map.get(k).cloned()));
+        }
+    }
+
+    fn insert(&mut self, k: String, v: String) {
+        self.touch(&k);
+        if self.state.map.get(&k) != Some(&v) {
+            self.state.insert(k, v);
+        }
+    }
+
+    fn remove(&mut self, k: &str) {
+        if self.state.map.contains_key(k) {
+            self.touch(k);
+            self.state.map.remove(k);
+            self.state.copy = None;
+        }
+    }
+
+    fn remove_prefix(&mut self, pre: &str) {
+        let keys: Vec<String> = self.state.map.range(pre.to_string()..).take_while(|(k, _)| k.starts_with(pre)).map(|(k, _)| k.clone()).collect();
+        for k in keys {
+            self.remove(&k);
+        }
+    }
+}
+
 /// The state a command sets, as keys the draws carry
-fn note_state(state: &mut BTreeMap<String, String>, op: &str, rest: &str) {
+fn note_state(state: &mut Tracked, op: &str, rest: &str) {
     let w: Vec<&str> = rest.split(' ').collect();
     match op {
         "tex" | "smp" | "img" if w.len() >= 2 => {
@@ -793,8 +872,7 @@ fn note_state(state: &mut BTreeMap<String, String>, op: &str, rest: &str) {
             let first: usize = w[0].parse().unwrap_or(0);
             // (attributes and streams are bound as a whole: those past the bind are off)
             if op != "vb" {
-                let pre = format!("{op}:");
-                state.retain(|k, _| !k.starts_with(&pre));
+                state.remove_prefix(&format!("{op}:"));
             }
             for (k, v) in w[1..].iter().enumerate() {
                 state.insert(format!("{op}:{}", first + k), v.to_string());
@@ -914,7 +992,11 @@ fn namer(frame: &Path) -> Option<Names> {
     let root = games::root().ok()?;
     let game = Game::load(&root, name).ok()?;
     let exe = work.join("game").join(&game.exe);
-    let funcs = crate::crash::guest_functions(&exe);
+    let syms = dlist_syms::Syms::read(&exe);
+    let funcs = match &syms {
+        Some(s) => s.guest_functions(),
+        None => crate::crash::guest_functions(&exe),
+    };
     if funcs.is_empty() {
         return None;
     }
@@ -926,11 +1008,15 @@ fn namer(frame: &Path) -> Option<Names> {
         }
         None => format!("{a:x}"),
     });
-    Some(Names { guest, host: host_symbols(&exe) })
+    let host = match syms {
+        Some(s) => HostNames::Elf(s.host()),
+        None => HostNames::Nm(host_symbols_nm(&exe)),
+    };
+    Some(Names { guest, host })
 }
 
-/// The executable's functions: address -> demangled name (nm), for the issuers' host frames
-fn host_symbols(exe: &Path) -> BTreeMap<u64, String> {
+/// The executable's functions: address -> demangled name (nm), for the issuers' host frames of a file that is not ELF
+fn host_symbols_nm(exe: &Path) -> BTreeMap<u64, String> {
     let Ok(out) = std::process::Command::new("nm").args(["--defined-only", "-C"]).arg(exe).output() else { return BTreeMap::new() };
     String::from_utf8_lossy(&out.stdout)
         .lines()
