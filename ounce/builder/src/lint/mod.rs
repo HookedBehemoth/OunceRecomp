@@ -3,6 +3,7 @@
 //! the exit code is 1 when there is one, else "lint: ok".
 //! - libs' own rules (this file): no raw guest addresses (0x8xxxxxxx) or A64 shim names in libs' sources, nvn_Procs.h
 //!   only in gfx_NvnBackend.cpp, the GPU through nn::gfx, no heavy standard header in a header of libs/include;
+//! - the image's names (this file): one IMAGE_DATA an address in games/oot/patches/image_symbols.h;
 //! - the deviations (deviations.rs): games/oot/deviations.tsv, the DEVIATION tags, and the stub bodies;
 //! - the boundary's counts (census.rs): none may grow past tools/boundary/counts.tsv; the banned mechanisms;
 //! - the ports map (ports.rs): the labels cited, the addresses cited (the map itself, work/oot/ports.tsv, is the build's);
@@ -221,9 +222,39 @@ fn lint_sources(root: &Path) -> Vec<String> {
     errors
 }
 
+const IMAGE_SYMBOLS: &str = "games/oot/patches/image_symbols.h";
+
+/// The image's names: one IMAGE_DATA an address. A second IMAGE_DATA of an address is a second name of one object
+/// (two names drift apart: two structs, two notes); its C++ names are IMAGE_ALIASes, which may be several.
+fn image_names(repo: &Path) -> Vec<String> {
+    let path = repo.join(IMAGE_SYMBOLS);
+    if !path.exists() {
+        return Vec::new();
+    }
+    let data = re!(r"^\s*IMAGE_DATA\(\s*(0x[0-9a-fA-F]+)\s*,.*,\s*(\w+)\s*\)");
+    let mut first: std::collections::HashMap<u64, (String, usize)> = std::collections::HashMap::new();
+    let mut errors = Vec::new();
+    for (n, line) in splitlines(&read_utf8(&path)).into_iter().enumerate() {
+        let Some(c) = data.captures(line) else { continue };
+        let Some(addr) = hex(&c[1]) else { continue };
+        match first.get(&addr) {
+            Some((other, at)) => errors.push(format!(
+                "{IMAGE_SYMBOLS}:{}: [one-image-name] {} is a second IMAGE_DATA at {addr:#x} ({other}, line {at}): one name an object; C++ names are IMAGE_ALIASes",
+                n + 1,
+                &c[2]
+            )),
+            None => {
+                first.insert(addr, (c[2].to_string(), n + 1));
+            }
+        }
+    }
+    errors
+}
+
 /// Every check's errors, in the order they are printed.
 pub(crate) fn errors(repo: &Path, inventory: &str, write_stubs: bool) -> Vec<String> {
     let mut errors = lint_sources(&repo.join("libs"));
+    errors.extend(image_names(repo));
     errors.extend(deviations::check(repo, write_stubs));
     // (the boundary's counts against tools/boundary/counts.tsv: none may grow; the ports map's citations; the vtables
     // against the game's image, games/oot/vtable_facts.tsv: docs/ports.md)
@@ -314,6 +345,19 @@ mod tests {
         assert!(splitlines("").is_empty());
         assert_eq!(py_repr("id\tkind"), r"'id\tkind'");
         assert_eq!(py_repr("it's"), "\"it's\"");
+    }
+
+    #[test]
+    fn image_names_once() {
+        let t = TempDir::new("image");
+        t.put(
+            IMAGE_SYMBOLS,
+            "IMAGE_DATA(0x84000010, void *, hr_pA);\nIMAGE_ALIAS(0x84000010, gsys::s_pA);\nIMAGE_DATA(0x84000018, uint64_t, g_b);\nIMAGE_DATA(0x84000010, uint64_t, g_a);\n",
+        );
+        assert_eq!(
+            image_names(&t.0),
+            ["games/oot/patches/image_symbols.h:4: [one-image-name] g_a is a second IMAGE_DATA at 0x84000010 (hr_pA, line 1): one name an object; C++ names are IMAGE_ALIASes"]
+        );
     }
 
     #[test]
