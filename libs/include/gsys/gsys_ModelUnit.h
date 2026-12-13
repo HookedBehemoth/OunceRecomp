@@ -1443,29 +1443,27 @@ struct GUEST_CLASS(vt_owner_shape_item) ShapeItemOfOwner {
     GUEST_VIRTUAL_IS(0x58, draw_owner_shape_item) bool IsKind() const;
 };
 
-// The models of the items their models draw (ShapeItemOfOwner), each by its item draw (+0x308): the scene's effects, a
-// render pipeline, a model without shapes whose item sets the blend state of the items after it, and those whose item
-// draws nothing (the third takes and drops a read lock)
+// The models of the items their models draw (ShapeItemOfOwner), each by its item draw (+0x308). DrawOwnerItem runs three
+// inline, as the game does: the scene's effects, a model whose item draws nothing, a render pipeline
 struct GUEST_CLASS(vt_effect_model) EffectsAsModel {
     GUEST_VIRTUAL_IS(0x308, model_effect_draw) bool IsKind() const;
 };
 struct GUEST_CLASS(vt_pipeline_model) PipelineAsModel {
     GUEST_VIRTUAL_IS(0x308, occl_grid_item_callback) bool IsKind() const;
 };
-struct GUEST_CLASS(vt_stub_model_blend) BlendStubModel {
-    GUEST_VIRTUAL_IS(0x308, model_stub_blend_draw) bool IsKind() const;
-};
-struct GUEST_CLASS(vt_stub_model_a) EmptyStubModelA {
-    GUEST_VIRTUAL_IS(0x308, model_stub_draw_nothing_a) bool IsKind() const;
-};
 struct GUEST_CLASS(vt_stub_model_b) EmptyStubModelB {
     GUEST_VIRTUAL_IS(0x308, model_stub_draw_nothing_b) bool IsKind() const;
 };
-struct GUEST_CLASS(vt_stub_model_c) EmptyStubModelC {
-    GUEST_VIRTUAL_IS(0x308, model_stub_draw_nothing_c) bool IsKind() const;
-};
-struct GUEST_CLASS(vt_stub_model_d) EmptyStubModelD {
-    GUEST_VIRTUAL_IS(0x308, model_stub_draw_nothing_d) bool IsKind() const;
+
+struct JobContext;   // gsys_JobRecord.h
+
+/// Any model of an item its model draws: the others are a model without shapes whose item sets the blend state of the
+/// items after it (model_stub_blend_draw) and those whose item draws nothing (model_stub_draw_nothing_a, _c: it takes
+/// and drops a read lock, _d)
+struct GUEST_CLASS(vt_effect_model, vt_pipeline_model, vt_stub_model_blend, vt_stub_model_a, vt_stub_model_b,
+                   vt_stub_model_c, vt_stub_model_d) ItemDrawingModel {
+    /// The item's draw: kind is the item's +0x1a
+    GUEST_VIRTUAL(0x308) void DrawItem(u32 kind, JobContext& ctx);
 };
 
 /// The class of an instanced model's items (it draws the visible instances)

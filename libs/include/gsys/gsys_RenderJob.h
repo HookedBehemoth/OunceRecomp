@@ -53,7 +53,7 @@ void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 dra
 
 /// The draws of the other kinds of item: one whose delegate draws it, one whose model draws it, and an instanced model's
 void DrawDelegateItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
-void DrawOwnerItem(const SetupShapeItem& item, JobContext& ctx);
+GUEST_REPLACE(draw_owner_shape_item) void DrawOwnerItem(const SetupShapeItem& item, JobContext& ctx);
 void DrawInstancedItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
 
 /// A whole LOD of a shape into the job's command buffer: the LOD mesh's submeshes in one draw of the instances, or

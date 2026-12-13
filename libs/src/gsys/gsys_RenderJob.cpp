@@ -880,11 +880,13 @@ namespace {
 /// The item, which has no shape
 struct OwnerItem {
     const void* pVtable;
-    void* pModel;            // +0x08: EffectsAsModel, PipelineAsModel or a stub model
+    void* pModel;            // +0x08: an ItemDrawingModel
     u8 reserved10[0xa];
     u16 kind;                // +0x1a: for effects see EffectItem
     u8 reserved1c[0x1c];
     u8 flags;                // +0x38
+
+    static constexpr u8 Flag_AsksName = 1u << 1;
 };
 static_assert(NN_OFFSETOF(OwnerItem, kind) == 0x1a);
 static_assert(NN_OFFSETOF(OwnerItem, flags) == 0x38);
@@ -964,31 +966,6 @@ void DrawEffects(const EffectModel& model, u16 kind, JobContext& ctx) {
 
 }  // namespace
 
-namespace {
-
-/// A stub model's item: a blend state for the items after it, or nothing
-void DrawStubItem(const void* pModel, u16 kind, JobContext& ctx) {
-    constexpr u8 kOne = 2;
-    constexpr u8 kSrcAlpha = 5;
-    constexpr u8 kOneMinusSrcAlpha = 6;
-    if (IsOfKind<BlendStubModel>(pModel)) {
-        const bool isBlend = kind != 0;
-        ctx.blend[0][0] = isBlend ? kSrcAlpha : kOne;
-        ctx.blend[0][1] = kOne;
-        ctx.blend[0][2] = isBlend ? kOneMinusSrcAlpha : kOne;
-        ctx.blend[0][3] = 1;
-        agl::record::Apply(reinterpret_cast<const agl::DrawState&>(ctx.depthTest), *ctx.job);
-        return;
-    }
-    if (IsOfKind<EmptyStubModelA>(pModel) || IsOfKind<EmptyStubModelB>(pModel) || IsOfKind<EmptyStubModelC>(pModel) ||
-        IsOfKind<EmptyStubModelD>(pModel)) {
-        return;
-    }
-    engine::fatal("gsys: an item of a model of an unknown class");   // DEVIATION(engine-classes-known-only)
-}
-
-}  // namespace
-
 void DrawOwnerItem(const SetupShapeItem& shapeItem, JobContext& ctx) {
     const auto& item = reinterpret_cast<const OwnerItem&>(shapeItem);
     if (ctx.geometryMode != 0) {
@@ -996,12 +973,16 @@ void DrawOwnerItem(const SetupShapeItem& shapeItem, JobContext& ctx) {
         nn::gfx::CommandBuffer(CommandBufferOf(ctx)).SetGeometryMode(0);
         ctx.flags &= ~ContextBits::MeshShaders;
     }
+    // (the game asks for the item's name here, and drops it)
+    if ((item.flags & OwnerItem::Flag_AsksName) != 0) reinterpret_cast<const ShapeItemOfGame&>(shapeItem).GetName();
     if (IsOfKind<EffectsAsModel>(item.pModel)) {
         DrawEffects(*static_cast<const EffectModel*>(item.pModel), item.kind, ctx);
+    } else if (IsOfKind<EmptyStubModelB>(item.pModel)) {
+        return;
     } else if (IsOfKind<PipelineAsModel>(item.pModel)) {
         DrawPipelineItem(*static_cast<RenderPipeline*>(item.pModel), item.kind, ctx);
     } else {
-        DrawStubItem(item.pModel, item.kind, ctx);
+        static_cast<ItemDrawingModel*>(item.pModel)->DrawItem(item.kind, ctx);
     }
 }
 
