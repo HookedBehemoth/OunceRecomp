@@ -117,13 +117,18 @@ The run slots are shared by every agent, so test as little as still catches a mi
 - **full** yourself only for a change to the tests themselves, to what a scene draws on purpose, or to threads, locks
   or memory that every scene shares.
 - **A port of a function that writes what the GPU is asked to draw** (a uniform block, a draw's arguments or state):
-  also `ounce check oot --exclusive` (about 3 minutes; the first run against a commit builds and runs the reference
-  once, about 1 more). It freezes kokiri early, captures 4 frames and compares them with a stored capture of
-  `HEAD`'s build (`--ref <commit>`: another), giving each difference a verdict: `known <name>` (a source two runs of
-  one build still differ by, named in its report) or `NEW`. It ends with `CHECK: PASS` or `CHECK: FAIL` and the
-  report `work/oot/check/check.txt`; a `NEW` line names the command, the issuer and the block's offsets to chase
-  ([dlist.md, ounce check](dlist.md#ounce-check)). Against `HEAD` it checks what is not committed; against the
-  branch's base, the whole branch.
+  also `ounce check oot --exclusive` (about a minute; the first run against a commit builds and runs the reference
+  once, about 2 more). It freezes kokiri early, lets the world stand still for 600 frames, captures 4 frames and
+  compares them with a stored capture of a reference build: by default the branch's base (`git merge-base HEAD
+  renderer-rewrite`), so the whole branch is checked; `--ref <commit>` another (`HEAD`: what is not committed). Two
+  runs of one build give the same frames: kokiri against its own commit's stored capture, 5 checks of 5 with not one
+  command changed in their 4 frames (every command's arguments and state, its uniform blocks and push constants; not
+  the contents of storage buffers or textures). So a difference is the change's: the check gives each one a verdict,
+  `known <name>` (a source two runs of one build still differ by, named in its report: today only
+  `DrawEndViewImages`' point, the game's own) or `NEW`, and ends with `CHECK: PASS` or `CHECK: FAIL` and the report
+  `work/oot/check/check.txt`; a `NEW` line names the command, the issuer and the block's offsets to chase
+  ([dlist.md, ounce check](dlist.md#ounce-check)). A port that matches the game leaves no `NEW` line; fix every one,
+  or show it is the game's own run-to-run difference and name it in check.rs's `KNOWN`.
 - **Docs, comments, `ounce` changes that leave the game and the verdict alone:** `quick`.
 - While a run of yours goes, keep working without building: read and label the next function, write its port in your
   head or in scratch. A build replaces the game the run is using.
