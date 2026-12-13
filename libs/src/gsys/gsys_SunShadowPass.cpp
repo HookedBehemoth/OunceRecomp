@@ -85,7 +85,7 @@ void SunShadowModule::DrawPass(agl::JobHolder* pHolder, RmViewRecord& view) {
                 shadow.target.mapWidth = EntryMapSize(scale, pObject->mapWidth);
                 shadow.target.mapHeight = EntryMapSize(scale, pObject->mapHeight);
 
-                AllocateSunShadowTarget(&shadow.target, pHolder, shadow.GetClampedCascadeCount(), shadow.allocArg);
+                AllocateSunShadowTarget(&shadow.target, pHolder, shadow.GetClampedCascadeCount(), shadow.mipLevels);
                 shadow.DrawCascades(pHolder);
                 if (pObject->GetKind() != ShadowEntryObject::GetBoundKind()) continue;
                 if (pObject->textureSlot > kEntryTextureSlotMax) continue;
@@ -125,18 +125,18 @@ void SunShadowModule::DrawPass(agl::JobHolder* pHolder, RmViewRecord& view) {
     slot.range = kWholeQueue;
     WritePassSystemTextureTable(&view, kSystemTextureMode);
     if (shadow.target.pDepthArray == nullptr)
-        AllocateSunShadowTarget(&shadow.target, pHolder, shadow.GetClampedCascadeCount(), shadow.allocArg);
+        AllocateSunShadowTarget(&shadow.target, pHolder, shadow.GetClampedCascadeCount(), shadow.mipLevels);
     shadow.DrawCascades(pHolder);
 
     view.SetTexture(depthSlot, shadow.target.pSampledView);
     if (depthSlot == kDepthTexture2DSlot || (view.viewFlags & RmViewRecord::ViewFlag_KeepTextures) != 0) return;
     if ((shadow.target.secondTextureBound & 1u) != 0) {
-        view.SetTexture(kSecondTextureSlot, &shadow.target.secondTexture);
+        view.SetTexture(kSecondTextureSlot, &shadow.target.halfDepthView);
         if (shadow.target.thirdTextureBound != 1) return;
     } else if ((shadow.target.thirdTextureBound & 1u) == 0) {
         return;
     }
-    view.SetTexture(kThirdTextureSlot, &shadow.target.thirdTexture);
+    view.SetTexture(kThirdTextureSlot, &shadow.target.quarterDepthView);
 }
 
 }  // namespace gsys

@@ -128,8 +128,8 @@ void SunShadowTarget::DrawVarianceShadowMap(agl::JobHolder* pHolder) {
 void SunShadowTarget::ReleaseDepth() {
     agl::record::FreeTexture(pDepthArray);
     pDepthArray = nullptr;
-    agl::record::FreeTexture(pDepthBlock);
-    agl::record::FreeTexture(pBlock4E0);
+    agl::record::FreeTexture(pHalfDepth);
+    agl::record::FreeTexture(pQuarterDepth);
     ReleaseReduced();
 }
 

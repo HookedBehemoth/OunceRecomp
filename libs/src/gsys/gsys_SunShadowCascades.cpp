@@ -42,7 +42,7 @@ void SunShadowTarget::EndCascade(agl::JobHolder* pHolder, s32 cascade) {
         if (pTop != nullptr) PopShadowRenderTarget(pTop, pHolder);
     }
 
-    if (barrierWord != 0) {
+    if (depthTarget.texture.memory.pPool != nullptr) {
         const u32 bits = (GetGraphicsSystemFlags() & 2) != 0 ? kBarrierBitsExtended : kBarrierBits;
         ShadowBarrier(pHolder, bits);
     }

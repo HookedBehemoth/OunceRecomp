@@ -184,11 +184,6 @@ constexpr u8 SliceByLayers = 1u << 2;    // layer = k % layersPerSlice, slice = 
 }  // namespace ShadowTargetFlag
 
 /// SunShadowTarget::dirty (what changed since the target was last set).
-namespace ShadowTargetDirty {
-constexpr u32 Slice = 1u << 0;
-constexpr u32 Layer = 1u << 1;
-}  // namespace ShadowTargetDirty
-
 /// A render target on the pass holder's stack (opaque: its pop is the engine's virtual function).
 
 /// The engine functions the cascade end calls (not ported): a target's pop off the holder's stack (its virtual
@@ -213,11 +208,11 @@ ShadowViewport CalcCascadeScissor(f32 viewWidth, f32 viewHeight, f32 margin, con
 /// The engine's draw state functions the cascade setup calls (not ported): the device rotation, the viewport and
 /// scissor, the render target's setup with its clear (depth and stencil flags, the 33 clear values), and the free of
 /// a target's block.
-void SetShadowViewport(const ShadowViewport& viewport, agl::JobHolder* pHolder, void* pPassTarget);
-void SetShadowScissor(const ShadowViewport& scissor, agl::JobHolder* pHolder, void* pPassTarget);
-void SetupShadowRenderTarget(void* pPassTarget, agl::JobHolder* pHolder, const ShadowViewport& viewport,
+void SetShadowViewport(const ShadowViewport& viewport, agl::JobHolder* pHolder, agl::RenderBuffer& buffer);
+void SetShadowScissor(const ShadowViewport& scissor, agl::JobHolder* pHolder, agl::RenderBuffer& buffer);
+void SetupShadowRenderTarget(agl::RenderBuffer& buffer, agl::JobHolder* pHolder, const ShadowViewport& viewport,
                              u32 clearDepth, u32 clearStencil, const f32 clearValues[33]);
-void FreeShadowBlock(void* pBlock);
+void FreeShadowBlock(agl::DynamicTexture* pTexture);
 void ShadowBarrier(agl::JobHolder* pHolder, u32 bits);
 
 /// The sun shadow's render target (embedded in SunShadow at +0x398; the member offsets here are target offsets, the
@@ -417,34 +412,15 @@ struct SunShadowTarget {
     agl::TextureData* pSampledView = nullptr;   // +0x1d8: the shadow's sampled texture (depth view, or the VSM view)
     agl::DynamicTexture* pDepthArray = nullptr;   // +0x1e0: the cascades' depth array ("shadow_map_depth")
     ShadowTextureSampler depthView;            // +0x1e8: the depth array's sampler
-    void* pVsmTarget = nullptr;                // +0x2e0: the "vsm" target
+    agl::DynamicTexture* pVsmTarget = nullptr;   // +0x2e0: the "vsm" target
     agl::TextureSamplerData vsmView;           // +0x2e8: its texture view (filled by the view creation)
-    void* pDepthBlock = nullptr;               // +0x3e0: freed and cleared on reallocation
-    agl::TextureSamplerData secondTexture;     // +0x3e8: the second texture (bound when secondTextureBound bit 0)
-    void* pBlock4E0 = nullptr;                 // +0x4e0: likewise
-    agl::TextureSamplerData thirdTexture;      // +0x4e8: the third texture
-    u8 reserved5E0[8] = {};                    // +0x5e0: sub-object whose address is stored at pBindAddress
-    u8 depthArrayQuery[0x10] = {};             // +0x5e8: object the needed-layer-count query takes
-    u64 barrierWord = 0;                       // +0x5f8: != 0: the cascade end issues a barrier
-    u8 reserved600[0x2c] = {};                 // +0x600
-    u16 minLayers = 0;                         // +0x62c: the reallocation's layer count is at least this
-    u8 reserved62E[3] = {};                    // +0x62e
-    u8 allocArg = 0;                           // +0x631: passed to the allocation on reallocation
-    u8 reserved632[0x86] = {};                 // +0x632
-    u32 dirty = 0;                             // +0x6b8: ShadowTargetDirty
-    u16 layer = 0;                             // +0x6bc: the current layer
-    u8 slice = 0;                              // +0x6be: the current slice (cascade / layersPerSlice)
-    u8 reserved6BF = 0;                        // +0x6bf
-    u8 reserved6C0[0x28] = {};                 // +0x6c0
-    u8 passTarget[8] = {};                     // +0x6e8: the render pass target object (its address is passed on)
-    f32 viewWidth = 0.0f;                      // +0x6f0: mapWidth / (slice + 1)
-    f32 viewHeight = 0.0f;                     // +0x6f4
-    f32 viewMinX = 0.0f;                       // +0x6f8: viewWidth > 0 ? 0 : viewWidth
-    f32 viewMinY = 0.0f;                       // +0x6fc
-    f32 viewMaxX = 0.0f;                       // +0x700: max(viewWidth, 0)
-    f32 viewMaxY = 0.0f;                       // +0x704
-    u64 cleared708[8] = {};                    // +0x708: cleared per cascade
-    u64 bindAddress = 0;                       // +0x748: the address of reserved5E0 (set per cascade)
+    agl::DynamicTexture* pHalfDepth = nullptr;   // +0x3e0: the depth array at half size (freed and cleared on reallocation)
+    agl::TextureSamplerData halfDepthView;     // +0x3e8: its view (bound when secondTextureBound bit 0)
+    agl::DynamicTexture* pQuarterDepth = nullptr;   // +0x4e0: at quarter size, likewise
+    agl::TextureSamplerData quarterDepthView;  // +0x4e8: its view
+    agl::RenderTargetDepth depthTarget;        // +0x5e0: the cascades draw into it (its texture's pool: the cascade end's
+                                               // barrier; its depth and levels: the reallocation's least layers and levels)
+    agl::RenderBuffer buffer;                  // +0x6e8: the cascade's (its size the map's over the slices)
     u8 flags750 = 0;                           // +0x750: ShadowTargetFlag
     u8 layerCount = 0;                         // +0x751: after cascade layerCount - 1 the sampled view is the last depth view
     u8 layersPerSlice = 0;                     // +0x752: with ShadowTargetFlag::SliceByLayers
@@ -477,7 +453,7 @@ struct SunShadowTarget {
     void ReleaseDepth();
     void ReleaseReduced();
     /// Ends cascade k: the holder's target stack popped (once, then the target on top), its state reset; a barrier
-    /// when barrierWord is set; after the last layer the sampled view is the depth array's view.
+    /// when the depth target's texture has a pool; after the last layer the sampled view is the depth array's view.
     void EndCascade(agl::JobHolder* pHolder, s32 cascade);
 };
 static_assert(sizeof(SunShadowTarget) == 0x758);
@@ -499,23 +475,12 @@ static_assert(NN_OFFSETOF(SunShadowTarget, pDepthArray) == 0x1e0);
 static_assert(NN_OFFSETOF(SunShadowTarget, depthView) == 0x1e8);
 static_assert(NN_OFFSETOF(SunShadowTarget, pVsmTarget) == 0x2e0);
 static_assert(NN_OFFSETOF(SunShadowTarget, vsmView) == 0x2e8);
-static_assert(NN_OFFSETOF(SunShadowTarget, pDepthBlock) == 0x3e0);
-static_assert(NN_OFFSETOF(SunShadowTarget, secondTexture) == 0x3e8);
-static_assert(NN_OFFSETOF(SunShadowTarget, pBlock4E0) == 0x4e0);
-static_assert(NN_OFFSETOF(SunShadowTarget, thirdTexture) == 0x4e8);
-static_assert(NN_OFFSETOF(SunShadowTarget, reserved5E0) == 0x5e0);
-static_assert(NN_OFFSETOF(SunShadowTarget, depthArrayQuery) == 0x5e8);
-static_assert(NN_OFFSETOF(SunShadowTarget, barrierWord) == 0x5f8);
-static_assert(NN_OFFSETOF(SunShadowTarget, minLayers) == 0x62c);
-static_assert(NN_OFFSETOF(SunShadowTarget, allocArg) == 0x631);
-static_assert(NN_OFFSETOF(SunShadowTarget, dirty) == 0x6b8);
-static_assert(NN_OFFSETOF(SunShadowTarget, layer) == 0x6bc);
-static_assert(NN_OFFSETOF(SunShadowTarget, slice) == 0x6be);
-static_assert(NN_OFFSETOF(SunShadowTarget, passTarget) == 0x6e8);
-static_assert(NN_OFFSETOF(SunShadowTarget, viewWidth) == 0x6f0);
-static_assert(NN_OFFSETOF(SunShadowTarget, viewMaxY) == 0x704);
-static_assert(NN_OFFSETOF(SunShadowTarget, cleared708) == 0x708);
-static_assert(NN_OFFSETOF(SunShadowTarget, bindAddress) == 0x748);
+static_assert(NN_OFFSETOF(SunShadowTarget, pHalfDepth) == 0x3e0);
+static_assert(NN_OFFSETOF(SunShadowTarget, halfDepthView) == 0x3e8);
+static_assert(NN_OFFSETOF(SunShadowTarget, pQuarterDepth) == 0x4e0);
+static_assert(NN_OFFSETOF(SunShadowTarget, quarterDepthView) == 0x4e8);
+static_assert(NN_OFFSETOF(SunShadowTarget, depthTarget) == 0x5e0);
+static_assert(NN_OFFSETOF(SunShadowTarget, buffer) == 0x6e8);
 static_assert(NN_OFFSETOF(SunShadowTarget, flags750) == 0x750);
 static_assert(NN_OFFSETOF(SunShadowTarget, layerCount) == 0x751);
 static_assert(NN_OFFSETOF(SunShadowTarget, layersPerSlice) == 0x752);
@@ -588,7 +553,7 @@ struct SunShadow {
     u8 reserved1E0[0x70] = {};                      // +0x1e0
     s32 cascadeCount = 0;                           // +0x250: cascades in use, clamped to 1..recordCount
     u8 reserved254[0x1c] = {};                      // +0x254
-    u32 allocArg = 0;                               // +0x270: passed to the target allocation (the override path)
+    u32 mipLevels = 0;                              // +0x270: the depth array's (the override path)
     u8 reserved274[0x3c] = {};                      // +0x274
     ShadowBoundingCalcType boundingCalcType = ShadowBoundingCalcType::Type1;  // +0x2b0: selects the cull class functions
     u8 reserved2B4[0x1c] = {};                      // +0x2b4
@@ -665,7 +630,7 @@ static_assert(sizeof(SunShadow) == 0x15d0);
 static_assert(NN_OFFSETOF(SunShadow, boxTest) == 0x1c0);
 static_assert(NN_OFFSETOF(SunShadow, sphereTest) == 0x1d0);
 static_assert(NN_OFFSETOF(SunShadow, cascadeCount) == 0x250);
-static_assert(NN_OFFSETOF(SunShadow, allocArg) == 0x270);
+static_assert(NN_OFFSETOF(SunShadow, mipLevels) == 0x270);
 static_assert(NN_OFFSETOF(SunShadow, boundingCalcType) == 0x2b0);
 static_assert(NN_OFFSETOF(SunShadow, lispsmNearOffset) == 0x2d0);
 static_assert(NN_OFFSETOF(SunShadow, lispsmFarOffset) == 0x2f0);
@@ -695,9 +660,9 @@ static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, scis
 static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, pSampledView) == 0x570);
 static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, pDepthArray) == 0x578);
 static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, depthView) == 0x580);
-static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, secondTexture) == 0x780);
-static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, thirdTexture) == 0x880);
-static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, barrierWord) == 0x990);
+static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, halfDepthView) == 0x780);
+static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, quarterDepthView) == 0x880);
+static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, depthTarget) == 0x978);
 static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, flags750) == 0xae8);
 static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, layerCount) == 0xae9);
 static_assert(NN_OFFSETOF(SunShadow, target) + NN_OFFSETOF(SunShadowTarget, layersPerSlice) == 0xaea);
@@ -1611,7 +1576,7 @@ SunLight* GetSunLight(ShadowLightSource* pSource);
 /// The sun light's update for a view (its virtual +0x88); its directions are read after it.
 void UpdateSunLightView(SunLight* pLight, SunLightViewArgs* pArgs, u32 view);
 /// The sun shadow target's allocation (the override's reallocation).
-void AllocateSunShadowTarget(SunShadowTarget* pTarget, const void* pArg, s32 cascadeCount, u32 allocArg);
+void AllocateSunShadowTarget(SunShadowTarget* pTarget, agl::JobHolder* pHolder, s32 cascadeCount, u32 levels);
 /// The camera and projection of a holder without its own (engine globals).
 const sead::Camera& GetDefaultCamera();
 sead::Projection& GetDefaultProjection();

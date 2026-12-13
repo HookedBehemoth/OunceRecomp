@@ -64,10 +64,10 @@ void SetShadow(MaskView& mask, SunShadow& shadow) {
     mask.pShadowTexture = target.pSampledView;
     if ((target.thirdTextureBound & 1) != 0) {
         mask.cascadeCount = nn::util::Max(target.cascadeCountThird, used);
-        mask.pShadowTexture = &target.thirdTexture;
+        mask.pShadowTexture = &target.quarterDepthView;
     } else if (target.secondTextureBound == 1) {
         mask.cascadeCount = nn::util::Max(target.cascadeCountCopy, used);
-        mask.pShadowTexture = &target.secondTexture;
+        mask.pShadowTexture = &target.halfDepthView;
     }
     for (s32 i = 0; i < kMaxCascades; ++i) {
         mask.distances[i] = i < used && i < mask.cascadeCount ? shadow.pCascadeNear[i] : 0.0f;

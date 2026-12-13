@@ -586,7 +586,7 @@ void OpaqueXluStep::FreeShadowTexture() {
     if (param.createDepthShadow != 1 || param.enableSunShadow != 1 || (param.disableFlags & 1) != 0) return;
     if ((shadow.viewEnable & 1u << (static_cast<u32>(viewIndex) & 31u)) == 0) return;
     SunShadow& sun = GetRecord(shadow.pShadows, shadow.shadowCount, static_cast<u32>(viewIndex));
-    agl::record::FreeTexture(sun.target.pBlock4E0);
+    agl::record::FreeTexture(sun.target.pQuarterDepth);
 }
 
 void OpaqueXluStep::DrawViewItems() {

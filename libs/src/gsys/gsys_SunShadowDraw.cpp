@@ -25,7 +25,6 @@ constexpr usize kReducedOffset = 0x758;   // of the reduced copy, in the target
 
 agl::DrawHolder& Draw(agl::JobHolder* pHolder) { return *reinterpret_cast<agl::DrawHolder*>(pHolder); }
 
-agl::RenderBuffer& Buffer(void* pPassTarget) { return *static_cast<agl::RenderBuffer*>(pPassTarget); }
 
 agl::Viewport MakeViewport(const ShadowViewport& from) {
     agl::Viewport viewport;
@@ -43,10 +42,10 @@ void* GetReduced(SunShadowTarget& target) { return reinterpret_cast<u8*>(&target
 
 /// What the target holds besides the cascades' own depth array
 void ReleaseBlocks(SunShadowTarget& target) {
-    FreeTexture(target.pDepthBlock);
-    target.pDepthBlock = nullptr;
-    FreeTexture(target.pBlock4E0);
-    target.pBlock4E0 = nullptr;
+    FreeTexture(target.pHalfDepth);
+    target.pHalfDepth = nullptr;
+    FreeTexture(target.pQuarterDepth);
+    target.pQuarterDepth = nullptr;
 }
 
 void SetTexture(agl::RenderTargetDepth& target, const ShadowViewSource& source) {
@@ -55,15 +54,15 @@ void SetTexture(agl::RenderTargetDepth& target, const ShadowViewSource& source) 
 
 }  // namespace
 
-void SetShadowViewport(const ShadowViewport& viewport, agl::JobHolder* pHolder, void* pPassTarget) {
-    agl::record::SetViewport(MakeViewport(viewport), Draw(pHolder), Buffer(pPassTarget));
+void SetShadowViewport(const ShadowViewport& viewport, agl::JobHolder* pHolder, agl::RenderBuffer& buffer) {
+    agl::record::SetViewport(MakeViewport(viewport), Draw(pHolder), buffer);
 }
 
-void SetShadowScissor(const ShadowViewport& scissor, agl::JobHolder* pHolder, void* pPassTarget) {
-    agl::record::SetScissor(MakeViewport(scissor), Draw(pHolder), Buffer(pPassTarget));
+void SetShadowScissor(const ShadowViewport& scissor, agl::JobHolder* pHolder, agl::RenderBuffer& buffer) {
+    agl::record::SetScissor(MakeViewport(scissor), Draw(pHolder), buffer);
 }
 
-void SetupShadowRenderTarget(void* pPassTarget, agl::JobHolder* pHolder, const ShadowViewport& viewport, u32 targetFlags,
+void SetupShadowRenderTarget(agl::RenderBuffer& buffer, agl::JobHolder* pHolder, const ShadowViewport& viewport, u32 targetFlags,
                              u32 clearFlags, const f32 clearValues[33]) {
     agl::Viewport view = MakeViewport(viewport);
     agl::RenderBufferClearValues values;
@@ -72,10 +71,10 @@ void SetupShadowRenderTarget(void* pPassTarget, agl::JobHolder* pHolder, const S
         for (f32& channel : color) channel = *pValue++;
     }
     values.depth = *pValue;
-    agl::record::SetUpTargets(Buffer(pPassTarget), Draw(pHolder), view, targetFlags, clearFlags, values);
+    agl::record::SetUpTargets(buffer, Draw(pHolder), view, targetFlags, clearFlags, values);
 }
 
-void FreeShadowBlock(void* pBlock) { FreeTexture(pBlock); }
+void FreeShadowBlock(agl::DynamicTexture* pTexture) { FreeTexture(pTexture); }
 
 u32 GetGraphicsSystemFlags() { return agl::GetRenderManager().barrierFlags; }
 
@@ -88,7 +87,7 @@ void ShadowBarrier(agl::JobHolder* pHolder, u32 bits) {
 }
 
 s32 SunShadowTarget::GetNeededLayerCount() {
-    const auto& shape = reinterpret_cast<const agl::DynamicTexture*>(depthArrayQuery)->shape;
+    const auto& shape = depthTarget.texture.shape;
     switch (shape.type) {
     case agl::DynamicTextureShape::Type_2dArray:
     case agl::DynamicTextureShape::Type_2dMultisampleArray:
@@ -111,12 +110,11 @@ void SunShadowTarget::ReleaseReduced() {
     if ((flags750 & Flag_Reduced) != 0) agl::ReleaseReducedShadow(GetReduced(*this));
 }
 
-void AllocateSunShadowTarget(SunShadowTarget* pTarget, const void* pHolder, s32 cascadeCount, u32 allocArg) {
+void AllocateSunShadowTarget(SunShadowTarget* pTarget, agl::JobHolder* pHolder, s32 cascadeCount, u32 levels) {
     SunShadowTarget& target = *pTarget;
     SunShadowQuality::FollowSizeSetting();
     target.layerCount = static_cast<u8>(cascadeCount);
     u32 layers = static_cast<u32>(cascadeCount);
-    u32 levels = allocArg;
     if (target.layersPerSlice != 0 && (target.flags750 & ShadowTargetFlag::SliceByLayers) != 0) {
         layers = target.layersPerSlice;
         levels = 2;
@@ -134,15 +132,15 @@ void AllocateSunShadowTarget(SunShadowTarget* pTarget, const void* pHolder, s32 
     const bool isTransient = (target.viewOverride & 1) == 0;
     FreeTexture(target.pDepthArray);
     target.pDepthArray = nullptr;
-    auto& holder = *static_cast<agl::DrawHolder*>(const_cast<void*>(pHolder));
+    agl::DrawHolder& holder = Draw(pHolder);
     agl::DynamicTexture* pTexture = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::SunShadow, isTransient);
     target.pDepthArray = pTexture;
     target.flags750 = static_cast<u8>((target.flags750 & ~ShadowTargetFlag::Dirty) | target.viewOverride);
 
-    SetTexture(reinterpret_cast<agl::RenderTargetDepth&>(target.reserved5E0), *pTexture);
+    SetTexture(target.depthTarget, *pTexture);
     target.depthView.ApplyTextureData(*pTexture);
     if ((target.flags750 & Flag_Reduced) != 0) {
-        agl::AllocateReducedShadow(GetReduced(target), *static_cast<agl::DrawHolder*>(const_cast<void*>(pHolder)), pTexture, 1);
+        agl::AllocateReducedShadow(GetReduced(target), holder, pTexture, 1);
     }
 }
 

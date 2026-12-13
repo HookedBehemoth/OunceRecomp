@@ -752,7 +752,7 @@ void SunShadowModule::UpdateSunShadow(const RmViewRecord& element) {
         if (index == overrideShadowView) {
             shadow.target.viewOverride = 1;
             if ((holder.flags8e9 & ViewCameraHolder::Flag8e9_KeepTarget) == 0) {
-                AllocateSunShadowTarget(&shadow.target, nullptr, shadow.GetClampedCascadeCount(), shadow.allocArg);
+                AllocateSunShadowTarget(&shadow.target, nullptr, shadow.GetClampedCascadeCount(), shadow.mipLevels);
             }
             overridden = true;
         }

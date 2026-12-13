@@ -37,14 +37,15 @@ void SunShadowTarget::BeginCascade(agl::JobHolder* pHolder, s32 cascade, const n
     // The depth array reallocated when flagged
     if ((flags750 & ShadowTargetFlag::Reallocate) != 0) {
         const s32 needed = GetNeededLayerCount();
-        const s32 layers = needed > minLayers ? needed : minLayers;
-        const u32 arg = allocArg;
+        const agl::DynamicTextureShape& shape = depthTarget.texture.shape;
+        const s32 layers = needed > shape.depth ? needed : shape.depth;
+        const u32 levels = shape.levels;
         Release();
-        if (pDepthBlock != nullptr) FreeShadowBlock(pDepthBlock);
-        pDepthBlock = nullptr;
-        if (pBlock4E0 != nullptr) FreeShadowBlock(pBlock4E0);
-        pBlock4E0 = nullptr;
-        AllocateSunShadowTarget(this, pHolder, layers, arg);
+        if (pHalfDepth != nullptr) FreeShadowBlock(pHalfDepth);
+        pHalfDepth = nullptr;
+        if (pQuarterDepth != nullptr) FreeShadowBlock(pQuarterDepth);
+        pQuarterDepth = nullptr;
+        AllocateSunShadowTarget(this, pHolder, layers, levels);
         flags750 &= ~ShadowTargetFlag::Reallocate;
     }
 
@@ -54,27 +55,22 @@ void SunShadowTarget::BeginCascade(agl::JobHolder* pHolder, s32 cascade, const n
         newSlice = cascade / static_cast<s32>(layersPerSlice);
         newLayer = cascade - newSlice * static_cast<s32>(layersPerSlice);
     }
-    if (static_cast<u32>(newLayer) != layer) {
-        dirty |= ShadowTargetDirty::Layer;
-        layer = static_cast<u16>(newLayer);
-    }
-    if (static_cast<u32>(newSlice) != slice) {
-        dirty |= ShadowTargetDirty::Slice;
-        slice = static_cast<u8>(newSlice);
-    }
+    // (a slice is a mip level of the depth array)
+    depthTarget.SetLayer(static_cast<u32>(newLayer));
+    depthTarget.SetMipLevel(static_cast<u32>(newSlice));
 
     // The view: the map divided among the slices
-    const f32 scaleBySlice = 1.0f / static_cast<f32>(slice + 1u);
+    const f32 scaleBySlice = 1.0f / static_cast<f32>(depthTarget.level + 1u);
     const f32 width = scaleBySlice * static_cast<f32>(mapWidth);
     const f32 height = scaleBySlice * static_cast<f32>(mapHeight);
-    for (u64& word : cleared708) word = 0;
-    bindAddress = reinterpret_cast<u64>(&reserved5E0);
-    viewWidth = width;
-    viewHeight = height;
-    viewMinX = width > 0.0f ? 0.0f : width;
-    viewMinY = height > 0.0f ? 0.0f : height;
-    viewMaxX = width > 0.0f ? width : 0.0f;
-    viewMaxY = height > 0.0f ? height : 0.0f;
+    for (s32 i = 0; i < agl::RenderBuffer::ColorTargetCount; ++i) buffer.SetRenderTargetColor(i, nullptr);
+    buffer.SetRenderTargetDepth(&depthTarget);
+    buffer.SetVirtualSize(width, height);
+    const f32 viewMinX = width > 0.0f ? 0.0f : width;
+    const f32 viewMinY = height > 0.0f ? 0.0f : height;
+    const f32 viewMaxX = width > 0.0f ? width : 0.0f;
+    const f32 viewMaxY = height > 0.0f ? height : 0.0f;
+    buffer.SetPhysicalArea(viewMinX, viewMinY, viewMaxX, viewMaxY);
 
     // The viewport (x and y swapped for the device rotations 1 and 2; empty past 5)
     ShadowViewport viewport;
@@ -84,18 +80,18 @@ void SunShadowTarget::BeginCascade(agl::JobHolder* pHolder, s32 cascade, const n
     } else if (static_cast<u32>(viewport.rotation) <= static_cast<u32>(sead::DeviceRotation::kFlipY)) {
         viewport.minX = viewMinX, viewport.minY = viewMinY, viewport.maxX = viewMaxX, viewport.maxY = viewMaxY;
     }
-    SetShadowViewport(viewport, pHolder, passTarget);
+    SetShadowViewport(viewport, pHolder, buffer);
     if (scissorEnabled == 1) {
         ShadowViewport scissor = CalcCascadeScissor(width, height, scissorMargin, scissorOffset, scissorScale);
         scissor.rotation = agl::s_ViewportMode;
-        SetShadowScissor(scissor, pHolder, passTarget);
+        SetShadowScissor(scissor, pHolder, buffer);
     }
 
     // The render target, cleared to 1
     f32 clearValues[33];
     for (f32& value : clearValues) value = 1.0f;
     const u32 clearFlags = (clear & 1) != 0 ? 0x100u : 0u;
-    SetupShadowRenderTarget(passTarget, pHolder, viewport, clearFlags, clearFlags, clearValues);
+    SetupShadowRenderTarget(buffer, pHolder, viewport, clearFlags, clearFlags, clearValues);
 }
 
 }  // namespace gsys

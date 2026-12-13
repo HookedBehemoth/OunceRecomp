@@ -178,17 +178,17 @@ void SunShadowTarget::DrawReduced(agl::DrawHolder& holder) {
     };
 
     agl::DynamicTexture& half = drawHalf(cascadeCountCopy);
-    agl::record::FreeTexture(pDepthBlock);
-    pDepthBlock = &half;
-    GetSampler(secondTexture).Show(agl::record::GetShown(half));
+    agl::record::FreeTexture(pHalfDepth);
+    pHalfDepth = &half;
+    GetSampler(halfDepthView).Show(agl::record::GetShown(half));
     source.Set(&half);
     if ((thirdTextureBound & kBound) != 0) {
         agl::DynamicTexture& quarter = drawHalf(cascadeCountThird);
-        agl::record::FreeTexture(pBlock4E0);
-        pBlock4E0 = &quarter;
-        GetSampler(thirdTexture).Show(agl::record::GetShown(quarter));
+        agl::record::FreeTexture(pQuarterDepth);
+        pQuarterDepth = &quarter;
+        GetSampler(quarterDepthView).Show(agl::record::GetShown(quarter));
     }
-    if ((secondTextureBound & kBound) == 0) agl::record::FreeTexture(pDepthBlock);
+    if ((secondTextureBound & kBound) == 0) agl::record::FreeTexture(pHalfDepth);
 }
 
 }  // namespace gsys
