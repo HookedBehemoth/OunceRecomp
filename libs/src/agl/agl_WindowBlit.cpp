@@ -33,6 +33,7 @@ struct ColorRows {
     f32 rows[3][4];
 };
 
+constexpr u32 kConstant_Matrix = 0x19;
 constexpr f32 kScrgbWhite = 80.0f;   // the brightness of 1
 
 // Rec. 709 to Rec. 2020 (Plain), and what WindowBlit::Mode_Wide takes
@@ -54,7 +55,7 @@ void DrawConverted(DrawHolder& holder, const record::TextureDraw& draw, SystemSh
     const ShaderProgramVariations& variations = record::GetSystemProgramVariations(index);
     const ShaderProgram& program = *variations.GetVariation(draw.isOtherVariation == 1 ? variations.pOptions[0].stride : 0u);
     record::BindProgram(program, holder);
-    if (pMatrix != nullptr) record::SetConstant(holder, program, TextureConstant::ConversionMatrix, *pMatrix);
+    if (pMatrix != nullptr) record::SetConstant(holder, program, kConstant_Matrix, pMatrix, sizeof *pMatrix);
     record::DrawTexture(holder, program, draw);
 }
 
@@ -367,12 +368,15 @@ void BlitWindow::InitBuffers(void* pHeap) {
 
 void DrawDebugBlit(DrawHolder& holder, const DebugBlit& blit) {
     if (!blit.isOn) return;
+    constexpr u32 kConstant_IsHdr = 0;
+    constexpr u32 kConstant_IsPlain = 1;
+    constexpr u32 kConstant_Step = 2;
     const f32 step = blit.lineCount == 0 ? 1.0f : 1.0f / static_cast<f32>(blit.lineCount);
     const ShaderProgram& program = record::GetSystemProgram(SystemShaderProgram::DevColorBars);
     record::BindProgram(program, holder);
-    record::SetConstantWord(program, holder, DevColorBarsConstant::TransferType, blit.isHdr);
-    record::SetConstantWord(program, holder, DevColorBarsConstant::IsLinear, blit.isPlain);
-    record::SetConstantFloat(program, holder, DevColorBarsConstant::InvPaperWhiteNits, step);
+    record::SetConstantWord(program, holder, kConstant_IsHdr, blit.isHdr);
+    record::SetConstantWord(program, holder, kConstant_IsPlain, blit.isPlain);
+    record::SetConstantFloat(program, holder, kConstant_Step, step);
     nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(nn::gfx::DrawPrimitive::Triangles, 0, 3);
 }
 

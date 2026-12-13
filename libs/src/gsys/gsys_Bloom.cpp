@@ -18,6 +18,9 @@ namespace {
 using engine::TexturePlace;
 
 constexpr u32 kTexture_Mask = 3;
+constexpr u32 kConstant_Color = 5;
+constexpr u32 kConstant_Texel = 6;
+constexpr u32 kConstant_Value = 8;
 constexpr u32 kKeep_First = 1;        // BeginTargets: nothing is kept of the first target
 constexpr u32 kKeep_Both = 3;
 constexpr u8 kBlend_One = 2;
@@ -103,9 +106,9 @@ void DrawColored(agl::DrawHolder& holder, f32 value, ShadowTextureSampler& sourc
     const agl::ShaderProgram& program = *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::BloomCompose).pDefault;
     agl::record::BindProgram(program, holder);
     const Color multiplied(color);
-    agl::record::SetConstant(holder, program, agl::BloomConstant::ComposeColor, multiplied);
+    agl::record::SetConstant(holder, program, kConstant_Color, &multiplied, sizeof multiplied);
     const f32 values[4] = {value, 0.0f, 0.0f, 0.0f};
-    agl::record::SetConstant(holder, program, agl::BloomConstant::Param6, values);
+    agl::record::SetConstant(holder, program, kConstant_Value, values, sizeof values);
     if (pMask == nullptr) {
         struct Textures {
             u8 reserved00[0x40] = {};
@@ -173,14 +176,16 @@ const agl::ShaderProgram& Bloom::GetDetectProgram(const BloomContext& context, c
 void Bloom::SetDetectConstants(agl::DrawHolder& holder, const agl::ShaderProgram& program, const BloomContext& context,
                                const View& view) const {
     constexpr f32 kLast = 10000.0f;
+    constexpr u32 kConstant_Weights = 0;
+    constexpr u32 kConstant_Limit = 1;
     const auto inverse = [](f32 range) { return range > 0.0f ? 1.0f / range : 0.0f; };
     const f32 first = inverse(view.exposure * context.range);
     const f32 limit[4] = {first * unk560, 0.0f, context.limit, kLast};
     const f32 scaled[4] = {first * weights[0], first * weights[1], first * weights[2], -(view.exposure * context.start) * first};
-    agl::record::SetConstant(holder, program, agl::BloomConstant::ThresholdParam, limit);
-    agl::record::SetConstant(holder, program, agl::BloomConstant::LuminanceWeight, scaled);
+    agl::record::SetConstant(holder, program, kConstant_Limit, limit, sizeof limit);
+    agl::record::SetConstant(holder, program, kConstant_Weights, scaled, sizeof scaled);
     const f32 second[4] = {inverse(view.exposure * context.range2), 0.0f, context.limit2, kLast};
-    agl::record::SetConstant(holder, program, agl::BloomConstant::Param6, second);
+    agl::record::SetConstant(holder, program, kConstant_Value, second, sizeof second);
 }
 
 void Bloom::SetDepthConstants(agl::DrawHolder& holder, const agl::ShaderProgram& program, const BloomContext& context,
@@ -200,10 +205,10 @@ void Bloom::SetDepthConstants(agl::DrawHolder& holder, const agl::ShaderProgram&
     const f32 planes[4] = {1.0f - view.nearZ / view.farZ, view.nearZ * inverse, 1.0f / static_cast<f32>(picture.GetWidth()),
                            1.0f / static_cast<f32>(picture.GetHeight())};
     const f32 third[4] = {thirdRange.factor, thirdRange.offset, context.thirdAmount, context.thirdValue};
-    agl::record::SetConstant(holder, program, agl::BloomConstant::DepthParam0, ranges);
-    agl::record::SetConstant(holder, program, agl::BloomConstant::DepthParam1, amounts);
-    agl::record::SetConstant(holder, program, agl::BloomConstant::NearFarTexSize, planes);
-    agl::record::SetConstant(holder, program, agl::BloomConstant::Param7, third);
+    agl::record::SetConstant(holder, program, 2, ranges, sizeof ranges);
+    agl::record::SetConstant(holder, program, 3, amounts, sizeof amounts);
+    agl::record::SetConstant(holder, program, 4, planes, sizeof planes);
+    agl::record::SetConstant(holder, program, 9, third, sizeof third);
 }
 
 void Bloom::Detect(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg& arg, u32 width, u32 height) {
@@ -279,7 +284,7 @@ void Bloom::Detect(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg& a
             AsData(info).Show(*static_cast<const agl::TextureData*>(arg.pBufferInfo));
             info.Bind(holder, program, 2);
             const f32 values[4] = {unk540 + unk540, 0.0f, 0.0f, 0.0f};
-            agl::record::SetConstant(holder, program, agl::BloomConstant::LuminanceParam, values);
+            agl::record::SetConstant(holder, program, 7, values, sizeof values);
         }
         depth.Bind(holder, program, 1);
         SetDepthConstants(holder, program, context, view, AsData(picture));
@@ -322,7 +327,7 @@ void Bloom::Blur(agl::DrawHolder& holder, View& view, u32 level) const {
     agl::record::BeginTargets(view.buffer, holder, kKeep_First);
     agl::record::BindProgram(*variations.pDefault, holder);
     const f32 rows[4] = {1.0f / static_cast<f32>(width), 0.0f, 0.0f, 0.0f};
-    agl::record::SetConstant(holder, *variations.pDefault, agl::BloomConstant::GaussianParam, rows);
+    agl::record::SetConstant(holder, *variations.pDefault, kConstant_Texel, rows, sizeof rows);
     agl::record::BindTexture(*variations.pDefault, holder, 0, AsSampler(set.sampler));
     DrawQuad(holder);
     agl::record::PopTarget(holder);
@@ -334,7 +339,7 @@ void Bloom::Blur(agl::DrawHolder& holder, View& view, u32 level) const {
     const agl::ShaderProgram& second = variations.pPrograms[0];
     agl::record::BindProgram(second, holder);
     const f32 columns[4] = {0.0f, 1.0f / static_cast<f32>(height), 0.0f, 0.0f};
-    agl::record::SetConstant(holder, second, agl::BloomConstant::GaussianParam, columns);
+    agl::record::SetConstant(holder, second, kConstant_Texel, columns, sizeof columns);
     agl::record::BindTexture(second, holder, 0, AsSampler(set.sampler));
     DrawQuad(holder);
     agl::record::PopTarget(holder);
@@ -403,7 +408,7 @@ void Bloom::DrawStreakStep(agl::DrawHolder& holder, View& view, const BloomConte
     const agl::ShaderProgram& copy = GetCopyProgram();
     agl::record::BindProgram(copy, holder);
     const f32 none[4] = {};
-    agl::record::SetConstant(holder, copy, agl::BloomConstant::ComposeColor, none);
+    agl::record::SetConstant(holder, copy, kConstant_Color, none, sizeof none);
     view.buffer.SetRenderTargetColor(0, &set.target);
     WaitForTexture(holder, AsData(streaks.sampler));
     agl::record::BeginTargets(view.buffer, holder, kKeep_First);
@@ -419,7 +424,7 @@ void Bloom::DrawStreakStep(agl::DrawHolder& holder, View& view, const BloomConte
     const agl::ShaderProgram& program = isWide ? *variations.pDefault : variations.pPrograms[0];
     agl::record::BindProgram(program, holder);
     const f32 texel[4] = {isWide ? 1.0f / width : 0.0f, context.streak == BloomContext::Streak_High ? 1.0f / height : 0.0f, 0.0f, 0.0f};
-    agl::record::SetConstant(holder, program, agl::BloomConstant::GaussianParam, texel);
+    agl::record::SetConstant(holder, program, kConstant_Texel, texel, sizeof texel);
     view.buffer.SetRenderTargetColor(0, &streaks.target);
     WaitForTexture(holder, *pTarget);
     WaitForTexture(holder, AsData(set.sampler));
@@ -486,7 +491,7 @@ void Bloom::DrawResult(agl::DrawHolder& holder, View& view, const BloomContext& 
     const u32 index = variations.GetOptionStride(0) + (drawsOption1 == 1 ? variations.GetOptionStride(1) : 0u);
     const agl::ShaderProgram& program = *variations.GetVariation(index);
     const f32 values[4] = {strength, 0.0f, 0.0f, 0.0f};
-    agl::record::SetConstant(holder, program, agl::BloomConstant::Param6, values);
+    agl::record::SetConstant(holder, program, kConstant_Value, values, sizeof values);
     agl::DrawState state;
     SetPlain(state);
     constexpr u32 kAlpha = 8;

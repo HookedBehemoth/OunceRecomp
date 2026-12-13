@@ -3,7 +3,6 @@
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DynamicTextureAllocator.h"
-#include "agl/agl_ProgramConstant.h"
 #include "engine/engine_Boundary.h"
 #include "nn/util/util_MathTypes.h"
 
@@ -20,8 +19,14 @@ namespace agl::record {
 constexpr s32 kMaxConstantPositions = 0x100;
 
 /// Positions as vec4s of w 0 at the program's constant index (one position: three words); false when it has none
-GUEST_REPLACE(agl_constant_positions_set) bool SetConstantPositions(const ShaderProgram& program, DrawHolder& holder,
-                                                                    ProgramConstant constant, const nn::util::Float3* pPositions, s32 count);
+GUEST_REPLACE(agl_constant_positions_set) bool SetConstantPositions(const ShaderProgram& program, DrawHolder& holder, u32 index,
+                                                                    const nn::util::Float3* pPositions, s32 count);
+template <typename Constant>
+    requires __is_enum(Constant)
+inline bool SetConstantPositions(const ShaderProgram& program, DrawHolder& holder, Constant index, const nn::util::Float3* pPositions,
+                                 s32 count) {
+    return SetConstantPositions(program, holder, static_cast<u32>(index), pPositions, count);
+}
 /// A line from `from` to `to` of the width
 GUEST_REPLACE(agl_imm_line_draw) void DrawImmLine(f32 width, DrawHolder& holder, const nn::util::Float3& from,
                                                   const nn::util::Float3& to, const nn::util::Float4& color);

@@ -19,6 +19,9 @@ namespace {
 
 constexpr u32 kLevelsPerDispatch = 6;
 constexpr u32 kGroupSize = 32;
+constexpr u32 kConstant_Level = 3;
+constexpr u32 kConstant_Layer = 4;   // a float: the layer, or the depth's fraction
+constexpr u32 kConstant_Face = 0x12;
 constexpr s32 kFaces = 6;
 
 struct Values {
@@ -53,7 +56,7 @@ void DrawTextureLevel(DrawHolder& holder, f32 level, const TextureDraw& draw) {
     constexpr u32 kVariation_Level = 2;
     const ShaderProgram& program = *GetSystemProgramVariations(SystemShaderProgram::Texture).GetVariation(kVariation_Level);
     BindProgram(program, holder);
-    SetConstant(holder, program, TextureConstant::MipLevel, level);
+    SetConstant(holder, program, kConstant_Level, &level, sizeof level);
     DrawTexture(holder, program, draw);
 }
 
@@ -64,9 +67,9 @@ void DrawLayerLevel(DrawHolder& holder, SystemShaderProgram index, f32 level, co
     const ShaderProgramVariations& variations = GetSystemProgramVariations(index);
     const ShaderProgram& program = level == -1.0f ? *variations.pDefault : *variations.pPrograms;
     BindProgram(program, holder);
-    if (pLayer != nullptr) SetConstant(holder, program, TextureConstant::Slice, *pLayer);
-    if (pFace != nullptr) SetConstant(holder, program, TextureConstant::CubeMapFace, *pFace);
-    SetConstant(holder, program, TextureConstant::MipLevel, level);
+    if (pLayer != nullptr) SetConstant(holder, program, kConstant_Layer, pLayer, sizeof *pLayer);
+    if (pFace != nullptr) SetConstant(holder, program, kConstant_Face, pFace, sizeof *pFace);
+    SetConstant(holder, program, kConstant_Level, &level, sizeof level);
     DrawTexture(holder, program, draw);
 }
 

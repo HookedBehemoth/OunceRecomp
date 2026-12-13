@@ -11,6 +11,9 @@ namespace agl::record {
 
 namespace {
 
+constexpr u32 kConstant_Matrix = 0;
+constexpr u32 kConstant_Size = 1;
+
 /// The unit rectangle's way to the viewport
 void CalcMatrix(f32 out[4][4], const TextureDraw& draw, f32 width, f32 height) {
     const ViewportBounds& bounds = draw.pViewport->bounds;
@@ -44,44 +47,48 @@ void UpdateConstants(DrawHolder& holder, u32 offset, u64 size, const void* pData
 
 }  // namespace
 
-bool detail::SetConstantBytes(DrawHolder& holder, const ShaderProgram& program, ProgramConstant constant, const void* pData, u64 size) {
+void SetConstant(DrawHolder& holder, const ShaderProgram& program, u32 index, const void* pData, u64 size) {
+    SetConstantVec(holder, program, index, pData, size);
+}
+
+bool SetConstantVec(DrawHolder& holder, const ShaderProgram& program, u32 index, const void* pData, u64 size) {
     ResolveProgram(program.state.lock, program);
-    const u32 offset = program.GetConstantOffset(constant.GetIndex());
+    const u32 offset = program.GetConstantOffset(index);
     if (offset == LocationWord::kNone) return false;
     UpdateConstants(holder, offset, size, pData);
     return true;
 }
 
-bool SetConstantVec4(const ShaderProgram& program, DrawHolder& holder, ProgramConstant constant, const nn::util::Float4& value) {
-    return detail::SetConstantBytes(holder, program, constant, &value, sizeof value);
+bool SetConstantVec4(const ShaderProgram& program, DrawHolder& holder, u32 index, const f32* pValues) {
+    return SetConstantVec(holder, program, index, pValues, 4 * sizeof(f32));
 }
 
-bool SetConstantVec4Copy(const ShaderProgram& program, DrawHolder& holder, ProgramConstant constant, const nn::util::Float4& value) {
-    return detail::SetConstantBytes(holder, program, constant, &value, sizeof value);
+bool SetConstantVec4Copy(const ShaderProgram& program, DrawHolder& holder, u32 index, const f32* pValues) {
+    return SetConstantVec(holder, program, index, pValues, 4 * sizeof(f32));
 }
 
-bool SetConstantVec2(const ShaderProgram& program, DrawHolder& holder, ProgramConstant constant, const nn::util::Float2& value) {
-    return detail::SetConstantBytes(holder, program, constant, &value, sizeof value);
+bool SetConstantVec2(const ShaderProgram& program, DrawHolder& holder, u32 index, const f32* pValues) {
+    return SetConstantVec(holder, program, index, pValues, 2 * sizeof(f32));
 }
 
-bool SetConstantMatrix34(const ShaderProgram& program, DrawHolder& holder, ProgramConstant constant, const nn::util::MatrixRowMajor4x3f& value) {
-    return detail::SetConstantBytes(holder, program, constant, &value, sizeof value);
+bool SetConstantMatrix34(const ShaderProgram& program, DrawHolder& holder, u32 index, const f32* pValues) {
+    return SetConstantVec(holder, program, index, pValues, 3 * 4 * sizeof(f32));
 }
 
-bool SetConstantMatrix44(const ShaderProgram& program, DrawHolder& holder, ProgramConstant constant, const nn::util::MatrixRowMajor4x4f& value) {
-    return detail::SetConstantBytes(holder, program, constant, &value, sizeof value);
+bool SetConstantMatrix44(const ShaderProgram& program, DrawHolder& holder, u32 index, const f32* pValues) {
+    return SetConstantVec(holder, program, index, pValues, 4 * 4 * sizeof(f32));
 }
 
-bool SetConstantFloat(const ShaderProgram& program, DrawHolder& holder, ProgramConstant constant, f32 value) {
-    return detail::SetConstantBytes(holder, program, constant, &value, sizeof value);
+bool SetConstantFloat(const ShaderProgram& program, DrawHolder& holder, u32 index, f32 value) {
+    return SetConstantVec(holder, program, index, &value, sizeof value);
 }
 
-bool SetConstantWord(const ShaderProgram& program, DrawHolder& holder, ProgramConstant constant, u32 value) {
-    return detail::SetConstantBytes(holder, program, constant, &value, sizeof value);
+bool SetConstantWord(const ShaderProgram& program, DrawHolder& holder, u32 index, u32 value) {
+    return SetConstantVec(holder, program, index, &value, sizeof value);
 }
 
-void SetConstantWords(const u32& offset, DrawHolder& holder, u32 wordCount, const nn::util::Float4* pValues) {
-    UpdateConstants(holder, offset, static_cast<u64>(wordCount) * sizeof(u32), pValues);
+void SetConstantWords(const u32& offset, DrawHolder& holder, u32 wordCount, const void* pData) {
+    UpdateConstants(holder, offset, static_cast<u64>(wordCount) * sizeof(u32), pData);
 }
 
 void SetWholeTexture(DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler) {
@@ -91,7 +98,7 @@ void SetWholeTexture(DrawHolder& holder, const ShaderProgram& program, TextureSa
     const auto width = static_cast<f32>(nn::util::Max<u32>(shape.width, 1));
     const auto height = static_cast<f32>(nn::util::Max<u32>(shape.height, least));
     const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
-    SetConstant(holder, program, TextureConstant::TexSize, size);
+    SetConstant(holder, program, kConstant_Size, size, sizeof size);
     BindTexture(program, holder, 0, sampler);
 }
 
@@ -104,14 +111,17 @@ void DrawWholeTexture(DrawHolder& holder, const ShaderProgram& program, TextureS
     DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 
-void DrawTextureWithValues(DrawHolder& holder, TextureSamplerData* pSampler, const Viewport* pViewport,
-                           const nn::util::Float2* pTexScale, const nn::util::Float2* pTexTrans, const f32* pScale, const f32* pPosition,
-                           f32 texRotate) {
+void DrawTextureWithValues(DrawHolder& holder, TextureSamplerData* pSampler, const Viewport* pViewport, const void* pConstant5,
+                           const void* pConstant7, const f32* pScale, const f32* pPosition, f32 value) {
+    constexpr u32 kConstant_5 = 5;
+    constexpr u32 kConstant_Value = 6;
+    constexpr u32 kConstant_7 = 7;
+    constexpr u64 kPairSize = 2 * sizeof(f32);
     const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::TextureTexcoord);
     BindProgram(program, holder);
-    SetConstant(holder, program, TextureConstant::TexScale, *pTexScale);
-    SetConstant(holder, program, TextureConstant::TexRotate, texRotate);
-    SetConstant(holder, program, TextureConstant::TexTrans, *pTexTrans);
+    SetConstant(holder, program, kConstant_5, pConstant5, kPairSize);
+    SetConstant(holder, program, kConstant_Value, &value, sizeof value);
+    SetConstant(holder, program, kConstant_7, pConstant7, kPairSize);
     TextureDraw draw;
     draw.pSampler = pSampler;
     draw.pViewport = pViewport;
@@ -129,11 +139,11 @@ void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const Texture
     const f32 height = static_cast<f32>(nn::util::Max(static_cast<u32>(shape.height) >> level, leastHeight));
 
     const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
-    SetConstant(holder, program, TextureConstant::TexSize, size);
+    SetConstant(holder, program, kConstant_Size, size, sizeof size);
     BindTexture(program, holder, 0, *draw.pSampler);
     f32 matrix[4][4];
     CalcMatrix(matrix, draw, width, height);
-    SetConstant(holder, program, TextureConstant::ProjViewWorld, matrix);
+    SetConstant(holder, program, kConstant_Matrix, matrix, sizeof matrix);
 
     // (the members' names are guesses: this mesh is the unit rectangle)
     const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
@@ -154,11 +164,12 @@ void CopyTexture(DrawHolder& holder, const TextureDraw& draw) {
 
 void DrawReducedTexture(DrawHolder& holder, const TextureDraw& draw, u32 reduction, f32 value) {
     constexpr u32 kMaxReduction = 4;   // Reduce2 .. Reduce16 follow Texture
+    constexpr u32 kConstant_Value = 12;
     const bool hasProgram = reduction >= 1 && reduction <= kMaxReduction;
     const u32 index = static_cast<u32>(SystemShaderProgram::Texture) + (hasProgram ? reduction : 0u);
     const ShaderProgram& program = GetSystemProgram(static_cast<SystemShaderProgram>(index));
     BindProgram(program, holder);
-    SetConstant(holder, program, TextureConstant::TexFetchAdjust, value);
+    SetConstant(holder, program, kConstant_Value, &value, sizeof value);
 
     const f32 reduced = 1.0f / static_cast<f32>(1 << (reduction & 0x1f));
     const f32 scale[2] = {reduced, reduced};
@@ -174,9 +185,10 @@ void DrawPlainTexture(DrawHolder& holder, const TextureDraw& draw) {
 }
 
 void DrawGammaTexture(DrawHolder& holder, const TextureDraw& draw, f32 gamma) {
+    constexpr u32 kConstant_Gamma = 0x1a;
     const ShaderProgram& program = *GetSystemProgramVariations(SystemShaderProgram::TextureGamma).pDefault;
     BindProgram(program, holder);
-    SetConstant(holder, program, TextureConstant::Gamma, gamma);
+    SetConstant(holder, program, kConstant_Gamma, &gamma, sizeof gamma);
     DrawTexture(holder, program, draw);
 }
 
@@ -191,15 +203,16 @@ void DrawBlur(DrawHolder& holder, const TextureDraw& draw, u32 kernel, bool isX)
 }
 
 void FillColor(DrawHolder& holder, const DynamicTextureShape& shape, const f32 (&color)[4]) {
+    constexpr u32 kConstant_Color = 9;
     constexpr u16 kType_1dArray = 3;
     const ShaderProgram& program = GetSystemProgramVariations(SystemShaderProgram::Luminance).pPrograms[0];
     BindProgram(program, holder);
-    SetConstant(holder, program, TextureConstant::Color, color);
+    SetConstant(holder, program, kConstant_Color, color, sizeof color);
     const u32 least = shape.type == kType_1dArray ? shape.height : 1u;
     const auto width = static_cast<f32>(nn::util::Max<u32>(shape.width, 1));
     const auto height = static_cast<f32>(nn::util::Max<u32>(shape.height, least));
     const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
-    SetConstant(holder, program, TextureConstant::TexSize, size);
+    SetConstant(holder, program, kConstant_Size, size, sizeof size);
 
     const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
     const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
@@ -210,17 +223,19 @@ void FillColor(DrawHolder& holder, const DynamicTextureShape& shape, const f32 (
 }
 
 void FillColorLayer(DrawHolder& holder, TextureSamplerData& texture, const f32* pColor, u32 layer) {
+    constexpr u32 kConstant_Color = 9;
+    constexpr u32 kConstant_Layer = 4;
     const ShaderProgram& program = *GetSystemProgram(SystemShaderProgram::Luminance3d).pVariations->pDefault;
     BindProgram(program, holder);
-    const nn::util::Float4 color = {pColor[0], pColor[1], pColor[2], 1.0f};
-    SetConstantVec4Copy(program, holder, TextureConstant::Color, color);
+    const f32 color[4] = {pColor[0], pColor[1], pColor[2], 1.0f};
+    SetConstantVec4Copy(program, holder, kConstant_Color, color);
     const DynamicTextureShape& shape = texture.shape;
     const bool isLayered = shape.type == DynamicTextureShape::Type_2dArray || shape.type == DynamicTextureShape::Type_2dMultisampleArray ||
                            shape.type == DynamicTextureShape::Type_Cube || shape.type == DynamicTextureShape::Type_CubeArray;
     // (the larger of the two is the depth either way)
     const u32 least = isLayered ? shape.depth : 1u;
     const u32 layers = nn::util::Max<u32>(least, shape.depth);
-    SetConstantFloat(program, holder, TextureConstant::Slice, (static_cast<f32>(static_cast<s32>(layer)) + 0.5f) / static_cast<f32>(layers));
+    SetConstantFloat(program, holder, kConstant_Layer, (static_cast<f32>(static_cast<s32>(layer)) + 0.5f) / static_cast<f32>(layers));
     DrawWholeTexture(holder, program, texture);
 }
 

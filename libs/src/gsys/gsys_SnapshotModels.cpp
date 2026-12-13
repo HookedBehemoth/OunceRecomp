@@ -103,9 +103,9 @@ void SnapshotModels::Spread::Draw(agl::DrawHolder& holder, const agl::DynamicTex
     const f32 texel[2] = {x, y};
     // a pixel and the eight around it
     const f32 places[kPlaceCount][2] = {{-x, -y}, {0.0f, -y}, {x, -y}, {-x, 0.0f}, {0.0f, 0.0f}, {x, 0.0f}, {-x, y}, {0.0f, y}, {x, y}};
-    agl::record::SetConstant(holder, program, agl::ExpansionColorConstant::InvViewport, texel);
+    agl::record::SetConstant(holder, program, 0, texel, sizeof texel);
     agl::record::BindTexture(program, holder, 0, source.Get());
-    for (u32 i = 0; i < kPlaceCount; ++i) agl::record::SetConstant(holder, program, agl::ProgramConstant::At(agl::ExpansionColorConstant::TexcoordOffset, i), places[i]);
+    for (u32 i = 0; i < kPlaceCount; ++i) agl::record::SetConstant(holder, program, i + 1, places[i], sizeof places[i]);
     const auto& arrays = *static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& rectangle = meshes.sphere;   // (as in DrawTexture)

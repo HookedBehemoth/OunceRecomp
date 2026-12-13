@@ -161,6 +161,7 @@ bool FrameOutput::HasAlphaInFormat() const {
 
 /// The raw depth into the view's target, then the colour's alpha into the output's
 void FrameOutput::DrawDepthAsAlpha() {
+    constexpr u32 kConstant_Color = 9;
     constexpr f32 kColor[4] = {1.0f, 0.0f, 0.0f, 1.0f};
     agl::DrawState state = MakePlainState();
     state.colorMask |= kNoColor;
@@ -181,7 +182,7 @@ void FrameOutput::DrawDepthAsAlpha() {
     agl::record::Apply(state, m_Holder);
     const agl::ShaderProgram& fill = *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::Luminance).pPrograms;
     agl::record::BindProgram(fill, m_Holder);
-    agl::record::SetConstant(m_Holder, fill, agl::TextureConstant::Color, kColor);
+    agl::record::SetConstant(m_Holder, fill, kConstant_Color, kColor, sizeof kColor);
     agl::record::DrawWholeTexture(m_Holder, fill, GetColor());
     agl::record::PopTarget(m_Holder);
 }
@@ -205,6 +206,7 @@ void FrameOutput::FreeTextures() {
 /// A view that is not drawn in every frame keeps a copy of the output, which it shows until its next turn (f_80278ef0)
 void FrameOutput::KeepForTurn() {
     constexpr u32 kUnk28 = 1;   // of the desc (meaning U)
+    enum Constant : u32 { Constant_Scale = 5, Constant_Unk6 = 6, Constant_Position = 7 };
     constexpr f32 kHalf = 0.5f;
     const u32 slot = m_View.viewSlot;
     ViewTurn& turn = m_Pipeline.pViewTurns[slot < static_cast<u32>(m_Pipeline.viewTurnCount) ? slot : 0];
@@ -248,9 +250,9 @@ void FrameOutput::KeepForTurn() {
     constexpr f32 kZero[2] = {};
     const agl::ShaderProgram& program = agl::record::GetSystemProgram(agl::SystemShaderProgram::TextureTexcoord);
     agl::record::BindProgram(program, m_Holder);
-    agl::record::SetConstant(m_Holder, program, agl::TextureConstant::TexScale, scale);
-    agl::record::SetConstant(m_Holder, program, agl::TextureConstant::TexRotate, kZero[0]);
-    agl::record::SetConstant(m_Holder, program, agl::TextureConstant::TexTrans, position);
+    agl::record::SetConstant(m_Holder, program, Constant_Scale, scale, sizeof scale);
+    agl::record::SetConstant(m_Holder, program, Constant_Unk6, kZero, sizeof kZero[0]);
+    agl::record::SetConstant(m_Holder, program, Constant_Position, position, sizeof position);
     agl::record::TextureDraw draw;
     draw.pSampler = &turn.sampler;
     draw.pViewport = &viewport;

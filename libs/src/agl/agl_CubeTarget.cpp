@@ -46,12 +46,15 @@ void ClearTargets(RenderBuffer& buffer) {
 /// The texture on the sphere mesh through the matrix, in the colour, with the bound program (agl_texture_sphere_draw's)
 void DrawTextureSphereWith(DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler,
                            const nn::util::MatrixRowMajor4x4f& matrix, const nn::util::Float4& color) {
+    constexpr u32 kConstant_Matrix = 0;
+    constexpr u32 kConstant_Color = 9;
+    constexpr u32 kConstant_IsSwizzled = 11;
     constexpr u8 kSwizzledBit = 1u << 0;
     record::BindTexture(program, holder, 0, sampler);
-    record::SetConstant(holder, program, TextureConstant::ProjViewWorld, matrix);
-    record::SetConstant(holder, program, TextureConstant::Color, color);
+    record::SetConstant(holder, program, kConstant_Matrix, &matrix, sizeof matrix);
+    record::SetConstant(holder, program, kConstant_Color, &color, sizeof color);
     const s32 isSwizzled = (sampler.flags & kSwizzledBit) != 0 ? 1 : 0;
-    record::SetConstant(holder, program, TextureConstant::TexFlipY, isSwizzled);
+    record::SetConstant(holder, program, kConstant_IsSwizzled, &isSwizzled, sizeof isSwizzled);
     // (the members' names are guesses: this mesh is the unit rectangle)
     const auto& indices = record::GetShapeMeshes().sphere;
     record::BindVertexStates(record::GetShapeVertexArrays().sphere, holder);
@@ -273,21 +276,24 @@ void ApplyBlurState(DrawHolder& holder) {
 /// cube_array_face_blur_draw)
 void DrawBlurredFaceOf(DrawHolder& holder, bool isArray, f32 amount, TextureSamplerData& source, u32 cube, u32 level, u32 face,
                        const nn::util::Float2& direction) {
+    enum Constant : u32 {
+        Constant_IsSwizzled, Constant_Face, Constant_Cube, Constant_Level, Constant_Size, Constant_Amount, Constant_Direction
+    };
     constexpr u8 kSwizzledBit = 1u << 0;
     const ShaderProgramVariations& variations = record::GetSystemProgramVariations(SystemShaderProgram::CubemapGaussian);
     const ShaderProgram& program = isArray ? *variations.pPrograms : *variations.pDefault;
 
     record::BindProgram(program, holder);
     record::BindTexture(program, holder, 0, source);
-    const auto set = [&](ProgramConstant constant, const auto& value) { record::SetConstant(holder, program, constant, value); };
+    const auto set = [&](Constant constant, const auto& value) { record::SetConstant(holder, program, constant, &value, sizeof value); };
     const s32 isSwizzled = (source.flags & kSwizzledBit) != 0 ? 1 : 0;
-    set(CubemapGaussianConstant::TexFlipY, isSwizzled);
-    set(CubemapGaussianConstant::MipLevel, static_cast<f32>(level));
-    set(CubemapGaussianConstant::CubeMapFace, face);
-    if (isArray) set(CubemapGaussianConstant::CubeMapArrayIndex, cube);
-    set(CubemapGaussianConstant::AngleScale, amount);
-    set(CubemapGaussianConstant::TextureWidth, static_cast<f32>(GetSizeAt(source.shape, level)));
-    set(CubemapGaussianConstant::OffsetScale, direction);
+    set(Constant_IsSwizzled, isSwizzled);
+    set(Constant_Level, static_cast<f32>(level));
+    set(Constant_Face, face);
+    if (isArray) set(Constant_Cube, cube);
+    set(Constant_Amount, amount);
+    set(Constant_Size, static_cast<f32>(GetSizeAt(source.shape, level)));
+    set(Constant_Direction, direction);
     const auto& indices = record::GetShapeMeshes().sphere;
     record::BindVertexStates(record::GetShapeVertexArrays().sphere, holder);
     record::BindVertexBuffers(record::GetShapeVertexArrays().sphere, holder);
@@ -484,6 +490,7 @@ void CubeTarget::EndDrawing(DrawHolder& holder) {
 
 void DrawCubeFace(f32 level, DrawHolder& holder, TextureSamplerData& source, const nn::util::MatrixRowMajor4x3f& model,
                   const nn::util::MatrixRowMajor4x4f& viewProjection, u32 face) {
+    enum class Constant : u32 { Level = 3, Cube = 4, Face = 18 };
     constexpr f32 kDefaultLevel = -1.0f;
     static constexpr nn::util::Float4 kWhite = {1.0f, 1.0f, 1.0f, 1.0f};
     const bool isArray = source.shape.type == DynamicTextureShape::Type_CubeArray;
@@ -492,9 +499,9 @@ void DrawCubeFace(f32 level, DrawHolder& holder, TextureSamplerData& source, con
     const ShaderProgram& program = level != kDefaultLevel ? *variations.pPrograms : *variations.pDefault;
     record::BindProgram(program, holder);
     const s32 cubeIndex = 0;
-    record::SetConstant(holder, program, TextureConstant::Slice, cubeIndex);
-    record::SetConstant(holder, program, TextureConstant::CubeMapFace, face);
-    record::SetConstant(holder, program, TextureConstant::MipLevel, level);
+    record::SetConstant(holder, program, Constant::Cube, &cubeIndex, sizeof cubeIndex);
+    record::SetConstant(holder, program, Constant::Face, &face, sizeof face);
+    record::SetConstant(holder, program, Constant::Level, &level, sizeof level);
     DrawTextureSphere(holder, program, source, model, viewProjection, kWhite);
 }
 
@@ -580,18 +587,20 @@ void DrawRectangle(DrawHolder& holder) {
     record::DrawIndices(indices, holder, indices.primitive, 1);
 }
 
-/// What the programs below read of a cube's face (CubemapHdrEncode's list begins as CubemapHeadExtract's)
+/// What the programs below read of a cube's face
 void SetFaceConstants(DrawHolder& holder, const ShaderProgram& program, u32 face, f32 level, f32 size) {
+    enum Constant : u32 { Constant_0 = 0, Constant_Level = 1, Constant_Face = 2, Constant_Size = 4 };
     const s32 zero = 0;
-    record::SetConstant(holder, program, CubemapHeadExtractConstant::TexFlipY, zero);
-    record::SetConstant(holder, program, CubemapHeadExtractConstant::CubeMapFace, face);
-    record::SetConstant(holder, program, CubemapHeadExtractConstant::MipLevel, level);
-    record::SetConstant(holder, program, CubemapHeadExtractConstant::TextureWidth, size);
+    record::SetConstant(holder, program, Constant_0, &zero, sizeof zero);
+    record::SetConstant(holder, program, Constant_Face, &face, sizeof face);
+    record::SetConstant(holder, program, Constant_Level, &level, sizeof level);
+    record::SetConstant(holder, program, Constant_Size, &size, sizeof size);
 }
 
 /// A cube's face, changed by the unit's reduced pixel
 void DrawChangedFace(DrawHolder& holder, const CubeUnit& unit, TextureSamplerData& source, TextureSamplerData& reduced, u32 face, u32 level,
                      f32 size) {
+    enum Constant : u32 { Constant_5 = 5, Constant_6 = 6 };
     const ShaderProgramVariations& variations = record::GetSystemProgramVariations(SystemShaderProgram::CubemapHdrEncode);
     const s32 kind = static_cast<s32>(unit.unk29d0);
     const ShaderProgram& program = kind <= 1 ? *variations.pDefault : *variations.GetVariation(static_cast<u32>(kind - 2));
@@ -599,8 +608,8 @@ void DrawChangedFace(DrawHolder& holder, const CubeUnit& unit, TextureSamplerDat
     record::BindTexture(program, holder, 0, source);
     record::BindTexture(program, holder, 1, reduced);
     SetFaceConstants(holder, program, face, static_cast<f32>(level), size);
-    record::SetConstant(holder, program, CubemapHdrEncodeConstant::DynamicRange, unit.unk29d4);
-    record::SetConstant(holder, program, CubemapHdrEncodeConstant::HDRDecodePower, unit.unk29d8);
+    record::SetConstant(holder, program, Constant_5, &unit.unk29d4, sizeof unit.unk29d4);
+    record::SetConstant(holder, program, Constant_6, &unit.unk29d8, sizeof unit.unk29d8);
     DrawRectangle(holder);
 }
 
@@ -632,6 +641,7 @@ void CubeTargetRef::DrawFaces(DrawHolder& holder, const DynamicTexture& to) {
 
 /// The faces become smaller by four until one pixel is left, which is copied (f_83540bb0)
 void CubeTargetRef::Reduce(DrawHolder& holder, const TextureData& to) {
+    enum Constant : u32 { Constant_0, Constant_Size };
     RenderBuffer& buffer = pTarget->GetBuffer();
     void* pLast = nullptr;
     u32 size = GetSizeAt(faces.shape, 0);
@@ -653,8 +663,8 @@ void CubeTargetRef::Reduce(DrawHolder& holder, const TextureData& to) {
         record::BindTexture(program, holder, 0, isFirst ? faces : drawn);
         const s32 zero = 0;
         const f32 sizeValue = static_cast<f32>(fromSize);
-        record::SetConstant(holder, program, CubemapHeadConvoluteConstant::TexFlipY, zero);
-        record::SetConstant(holder, program, CubemapHeadConvoluteConstant::TextureWidth, sizeValue);
+        record::SetConstant(holder, program, Constant_0, &zero, sizeof zero);
+        record::SetConstant(holder, program, Constant_Size, &sizeValue, sizeof sizeValue);
         DrawRectangle(holder);
         record::PopTarget(holder);
         WaitForTexture(holder, *static_cast<const DynamicTexture*>(pTexture));

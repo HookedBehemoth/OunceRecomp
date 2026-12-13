@@ -5,13 +5,13 @@
 #include "nn/util/util_MinMax.h"
 #include "tera/tera_GroundDraw.h"
 #include "tera/tera_Height.h"
-#include "tera/tera_ProgramConstant.h"
 #include "tera/tera_SceneFile.h"
 #include "tera/tera_System.h"
 
 namespace tera {
 
 bool DrawerUnit::BakeMaterialColors(agl::DrawHolder& holder) {
+    enum class Constant : u32 { Constant2 = 2, Constant3 = 3, Layer = 4 };
     constexpr u32 kStepsPerMaterial = 2;
     constexpr f32 kLayerConstantY = 15.0f;
     if (color_bake_texture.memory.pPool == nullptr) return false;
@@ -53,10 +53,10 @@ bool DrawerUnit::BakeMaterialColors(agl::DrawHolder& holder) {
                 const agl::ShaderProgram& program = *variations.GetVariation(variations.GetOptionStride(1) + variations.GetOptionStride(0));
                 agl::record::BindProgram(program, holder);
                 const nn::util::Float4 zero = {0.0f, 0.0f, 0.0f, 0.0f};
-                agl::record::SetConstantVec4(program, holder, DrawTextureConstant::TargetInfo, zero);
+                agl::record::SetConstantVec4(program, holder, Constant::Constant3, &zero.x);
                 const nn::util::Float4 layerValue = {layer, kLayerConstantY, 0.0f, 0.0f};
-                agl::record::SetConstantVec4(program, holder, DrawTextureConstant::TextureInfo, layerValue);
-                agl::record::SetConstantVec4(program, holder, DrawTextureConstant::ColorOffset, zero);
+                agl::record::SetConstantVec4(program, holder, Constant::Layer, &layerValue.x);
+                agl::record::SetConstantVec4(program, holder, Constant::Constant2, &zero.x);
                 const nn::util::Float4 ones = {1.0f, 1.0f, 0.0f, 0.0f};
                 agl::record::DrawTexturedShape(&globals, holder, program, sampler, ones, ones, true);
                 globals.EndTargets(holder);

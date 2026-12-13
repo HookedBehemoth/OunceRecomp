@@ -11,6 +11,9 @@ namespace gsys {
 
 namespace {
 
+constexpr u32 kConstant_Size = 0;
+constexpr u32 kConstant_Place = 1;
+constexpr u32 kConstant_Colors = 2;
 constexpr f32 kBorder = 2.83f;   // in pixels
 
 agl::TextureSamplerData& AsData(ShadowTextureSampler& sampler) { return sampler; }
@@ -142,10 +145,10 @@ void RadialBlur::View::Blur(agl::DrawHolder& holder, const Item& item, const Pla
     SetLinear(sampler);
     agl::record::BindProgram(program, holder);
     const PlaceConstant placeConstant = {place.x, place.y, place.depth, item.strength};
-    agl::record::SetConstant(holder, program, agl::RadialBlurConstant::BlurPosition, placeConstant);
+    agl::record::SetConstant(holder, program, kConstant_Place, &placeConstant, sizeof placeConstant);
     const f32 size = kBorder / static_cast<f32>(height) + place.size;
     const f32 sizeConstant[2] = {size, size * static_cast<f32>(width) / static_cast<f32>(height)};
-    agl::record::SetConstant(holder, program, agl::RadialBlurConstant::Radius, sizeConstant);
+    agl::record::SetConstant(holder, program, kConstant_Size, sizeConstant, sizeof sizeConstant);
 
     const auto& arrays = *static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
@@ -163,11 +166,11 @@ void RadialBlur::View::DrawBlurred(agl::DrawHolder& holder, const Item& item, co
     AsData(sampler).Show(blurred);
     agl::record::BindProgram(program, holder);
     const PlaceConstant placeConstant = {place.x, place.y, place.depth, item.strength};
-    agl::record::SetConstant(holder, program, agl::RadialBlurConstant::BlurPosition, placeConstant);
+    agl::record::SetConstant(holder, program, kConstant_Place, &placeConstant, sizeof placeConstant);
     const f32 sizeConstant[2] = {place.size,
                                  place.size * static_cast<f32>(blurred.GetWidth()) / static_cast<f32>(blurred.GetHeight())};
-    agl::record::SetConstant(holder, program, agl::RadialBlurConstant::Radius, sizeConstant);
-    agl::record::SetConstant(holder, program, agl::RadialBlurConstant::VtxColor, item.colors);
+    agl::record::SetConstant(holder, program, kConstant_Size, sizeConstant, sizeof sizeConstant);
+    agl::record::SetConstant(holder, program, kConstant_Colors, item.colors, sizeof item.colors);
 
     agl::record::BindVertexStates(blur.vertices, holder);
     agl::record::BindVertexBuffers(blur.vertices, holder);

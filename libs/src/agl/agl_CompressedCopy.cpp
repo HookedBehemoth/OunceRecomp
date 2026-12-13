@@ -77,6 +77,7 @@ struct LevelSize {
 
 /// Draws a level of a layer to the whole viewport (texture_compress_source_draw, texture_compress_hq_source_draw)
 void DrawSource(DrawHolder& holder, SystemShaderProgram programIndex, TextureSampler& source, const Shape& shape, u32 level, u32 layer, s32 encoding) {
+    enum Constant : u32 { Constant_TexelSize, Constant_Level, Constant_Layer, Constant_Face };
     constexpr s32 kVariationsOfEncoding = 5;
     constexpr u32 kFaceCount = 6;
     const LevelSize size(shape, level);
@@ -103,12 +104,12 @@ void DrawSource(DrawHolder& holder, SystemShaderProgram programIndex, TextureSam
         *GetSystemProgramVariations(programIndex).GetVariation(static_cast<u32>(nn::util::Max(variation + encoding * kVariationsOfEncoding, 0)));
 
     BindProgram(program, holder);
-    const auto set = [&](ProgramConstant constant, const auto& value) { SetConstant(holder, program, constant, value); };
+    const auto set = [&](Constant constant, const auto& value) { SetConstant(holder, program, constant, &value, sizeof value); };
     const f32 texelSize[4] = {1.0f / static_cast<f32>(size.width), 1.0f / static_cast<f32>(size.height)};
-    set(TextureCompressConstant::TexSizeRCP, texelSize);
-    set(TextureCompressConstant::ReferLevel, static_cast<f32>(level));
-    set(TextureCompressConstant::ReferSlice, layerCoordinate);
-    set(TextureCompressConstant::ReferFace, face);
+    set(Constant_TexelSize, texelSize);
+    set(Constant_Level, static_cast<f32>(level));
+    set(Constant_Layer, layerCoordinate);
+    set(Constant_Face, face);
     BindTexture(program, holder, 0, source);
     BindVertexStates(GetShapeVertexArrays().screenQuad, holder);
     BindVertexBuffers(GetShapeVertexArrays().screenQuad, holder);

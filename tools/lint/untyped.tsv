@@ -36,7 +36,7 @@ libs/include/agl/agl_TexNameLock.h	1	0	0
 libs/include/agl/agl_TexResMgr.h	52	2	5
 libs/include/agl/agl_TextureData.h	27	12	16
 libs/include/agl/agl_TextureDataInitializer.h	0	1	0
-libs/include/agl/agl_TextureDraw.h	2	1	1
+libs/include/agl/agl_TextureDraw.h	2	6	1
 libs/include/agl/agl_TextureRegistry.h	0	4	0
 libs/include/agl/agl_TextureRetry.h	2	0	1
 libs/include/agl/agl_TextureSampling.h	12	0	12
@@ -269,7 +269,7 @@ libs/src/agl/agl_CompressedCopy.cpp	0	0	1
 libs/src/agl/agl_ComputeList.cpp	0	0	2
 libs/src/agl/agl_CubeFilter.cpp	5	1	0
 libs/src/agl/agl_CubeMap.cpp	23	0	0
-libs/src/agl/agl_CubeTarget.cpp	7	0	4
+libs/src/agl/agl_CubeTarget.cpp	9	0	7
 libs/src/agl/agl_DepthBufferDraw.cpp	1	1	28
 libs/src/agl/agl_DepthBufferEx.cpp	1	0	0
 libs/src/agl/agl_DepthBufferExCamera.cpp	14	0	0
@@ -280,7 +280,7 @@ libs/src/agl/agl_DrawRecord.cpp	0	11	3
 libs/src/agl/agl_DrawState.cpp	5	0	0
 libs/src/agl/agl_DynamicTextureAllocator.cpp	29	0	5
 libs/src/agl/agl_DynamicTexturePlaces.cpp	4	0	0
-libs/src/agl/agl_FilterAA.cpp	6	0	7
+libs/src/agl/agl_FilterAA.cpp	6	0	8
 libs/src/agl/agl_GPUMemBlock.cpp	1	7	0
 libs/src/agl/agl_GpuJobs.cpp	0	1	0
 libs/src/agl/agl_HeapCompaction.cpp	7	0	0
@@ -301,8 +301,8 @@ libs/src/agl/agl_TexResInit.cpp	10	1	0
 libs/src/agl/agl_TextureData.cpp	26	5	0
 libs/src/agl/agl_TextureDataInitializer.cpp	1	1	1
 libs/src/agl/agl_TextureDataMgrInit.cpp	0	1	0
-libs/src/agl/agl_TextureDraw.cpp	0	2	3
-libs/src/agl/agl_TextureLevels.cpp	0	0	3
+libs/src/agl/agl_TextureDraw.cpp	0	6	13
+libs/src/agl/agl_TextureLevels.cpp	0	0	6
 libs/src/agl/agl_TextureRegistry.cpp	19	8	11
 libs/src/agl/agl_TextureRequest.cpp	2	0	0
 libs/src/agl/agl_TextureSampling.cpp	2	2	5
@@ -312,7 +312,7 @@ libs/src/agl/agl_UniformBlock.cpp	2	0	0
 libs/src/agl/agl_UniformBlockAlloc.cpp	0	5	0
 libs/src/agl/agl_UniformRing.cpp	0	2	0
 libs/src/agl/agl_VertexBuffer.cpp	0	1	0
-libs/src/agl/agl_WindowBlit.cpp	4	7	1
+libs/src/agl/agl_WindowBlit.cpp	4	7	5
 libs/src/engine/engine_Factory.cpp	3	0	0
 libs/src/engine/engine_JobQueue.cpp	6	0	0
 libs/src/engine/engine_JobThread.cpp	10	0	0
@@ -356,21 +356,21 @@ libs/src/gsys/gsys_BakeStage.cpp	2	0	0
 libs/src/gsys/gsys_BakeStream.cpp	4	0	0
 libs/src/gsys/gsys_BeforeWater.cpp	2	0	4
 libs/src/gsys/gsys_BilateralGrid.cpp	2	0	2
-libs/src/gsys/gsys_Bloom.cpp	4	1	5
+libs/src/gsys/gsys_Bloom.cpp	4	1	10
 libs/src/gsys/gsys_CalcJobs.cpp	1	0	0
 libs/src/gsys/gsys_CameraAlphaRenderer.cpp	2	0	0
 libs/src/gsys/gsys_CharaLight.cpp	3	0	0
 libs/src/gsys/gsys_ColorCopy.cpp	2	0	0
 libs/src/gsys/gsys_CubeFaceDraw.cpp	6	1	0
 libs/src/gsys/gsys_Cull.cpp	3	0	0
-libs/src/gsys/gsys_DebugColorDraw.cpp	0	0	2
+libs/src/gsys/gsys_DebugColorDraw.cpp	0	0	8
 libs/src/gsys/gsys_DebugPasses.cpp	0	0	5
 libs/src/gsys/gsys_DecalAo.cpp	2	3	1
 libs/src/gsys/gsys_DeferredLighting.cpp	3	1	4
 libs/src/gsys/gsys_DepthPick.cpp	2	0	0
 libs/src/gsys/gsys_DepthProbes.cpp	1	0	2
 libs/src/gsys/gsys_DisplaySettings.cpp	24	2	4
-libs/src/gsys/gsys_DofFinal.cpp	14	0	3
+libs/src/gsys/gsys_DofFinal.cpp	18	0	3
 libs/src/gsys/gsys_DofPasses.cpp	9	1	2
 libs/src/gsys/gsys_DofSettings.cpp	18	0	0
 libs/src/gsys/gsys_EndViewPoints.cpp	1	0	8
@@ -396,7 +396,7 @@ libs/src/gsys/gsys_FoliageParam.cpp	32	0	0
 libs/src/gsys/gsys_FoliageResLists.cpp	4	2	0
 libs/src/gsys/gsys_FoliageScene.cpp	7	0	2
 libs/src/gsys/gsys_FoliageTaskBlock.cpp	18	0	0
-libs/src/gsys/gsys_FrameOutput.cpp	8	0	1
+libs/src/gsys/gsys_FrameOutput.cpp	10	0	2
 libs/src/gsys/gsys_FrameRecording.cpp	0	1	0
 libs/src/gsys/gsys_FrameTimer.cpp	4	0	0
 libs/src/gsys/gsys_GBufferDraw.cpp	0	0	1
@@ -443,7 +443,7 @@ libs/src/gsys/gsys_PipelineItems.cpp	1	0	8
 libs/src/gsys/gsys_PipelineListener.cpp	2	0	0
 libs/src/gsys/gsys_ProjectionShadow.cpp	13	0	0
 libs/src/gsys/gsys_PushQueues.cpp	11	0	0
-libs/src/gsys/gsys_RadialBlur.cpp	4	0	0
+libs/src/gsys/gsys_RadialBlur.cpp	4	0	3
 libs/src/gsys/gsys_ReducePrepass.cpp	1	0	0
 libs/src/gsys/gsys_ReducedTarget.cpp	0	1	2
 libs/src/gsys/gsys_Reflection.cpp	6	3	0
@@ -466,7 +466,7 @@ libs/src/gsys/gsys_SceneClear.cpp	0	0	2
 libs/src/gsys/gsys_SceneColor.cpp	0	0	2
 libs/src/gsys/gsys_SceneDepth.cpp	2	0	0
 libs/src/gsys/gsys_SceneDispatch.cpp	0	0	18
-libs/src/gsys/gsys_SceneEnd.cpp	2	1	5
+libs/src/gsys/gsys_SceneEnd.cpp	2	1	7
 libs/src/gsys/gsys_SceneFrameJobs.cpp	19	0	0
 libs/src/gsys/gsys_SceneLights.cpp	1	3	3
 libs/src/gsys/gsys_ScenePhases.cpp	1	0	2
@@ -474,7 +474,7 @@ libs/src/gsys/gsys_ScenePrepare.cpp	1	0	2
 libs/src/gsys/gsys_SceneResolution.cpp	12	0	5
 libs/src/gsys/gsys_SceneShadingAnalyzer.cpp	18	0	0
 libs/src/gsys/gsys_SceneViewJobs.cpp	50	0	0
-libs/src/gsys/gsys_ScreenSpaceOcclusion.cpp	31	6	6
+libs/src/gsys/gsys_ScreenSpaceOcclusion.cpp	31	6	9
 libs/src/gsys/gsys_ScreenSpaceShadow.cpp	5	1	0
 libs/src/gsys/gsys_ShadingRateImage.cpp	6	5	13
 libs/src/gsys/gsys_ShadowMaskDraw.cpp	0	0	6
@@ -498,8 +498,8 @@ libs/src/gsys/gsys_StaticShadowDraw.cpp	4	0	0
 libs/src/gsys/gsys_SunShadowDraw.cpp	0	1	0
 libs/src/gsys/gsys_SunShadowInit.cpp	14	0	0
 libs/src/gsys/gsys_SunShadowQuality.cpp	4	1	0
-libs/src/gsys/gsys_SunShadowReduce.cpp	0	0	4
-libs/src/gsys/gsys_SunShadowVariance.cpp	0	0	1
+libs/src/gsys/gsys_SunShadowReduce.cpp	0	0	6
+libs/src/gsys/gsys_SunShadowVariance.cpp	0	0	3
 libs/src/gsys/gsys_SurfaceVfx.cpp	6	1	0
 libs/src/gsys/gsys_TextureView.cpp	0	2	0
 libs/src/gsys/gsys_ToneMapping.cpp	0	0	17
@@ -564,6 +564,7 @@ libs/src/sead/sead_Heap.cpp	1	0	0
 libs/src/sead/sead_SzsDecompressor.cpp	3	0	2
 libs/src/sead/sead_ZstdDecompressor.cpp	5	0	1
 libs/src/tera/tera_DescriptorCopy.cpp	6	0	0
+libs/src/tera/tera_DrawTargets.cpp	0	0	3
 libs/src/tera/tera_GraphicsFrame.cpp	6	0	0
 libs/src/tera/tera_GridMesh.cpp	1	0	0
 libs/src/tera/tera_GroundDraw.cpp	2	0	0

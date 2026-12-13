@@ -72,7 +72,7 @@ void DrawFirstLevel(agl::DrawHolder& holder, const agl::TextureData& output, con
     data.desc.mipFilter = 1;
     data.dirty |= kDirty_Filter;
     sampler.Bind(holder, program, 0);
-    for (GenNormalmapConstant constant : NormalMapBlockOrder) record::SetConstant(holder, program, constant, blocks.block[static_cast<u32>(constant)]);
+    for (u32 i : NormalMapBlockOrder) record::SetConstant(holder, program, i, blocks.block[i], sizeof blocks.block[i]);
 
     record::BindVertexStates(record::GetShapeVertexArrays().screenQuad, holder);
     record::BindVertexBuffers(record::GetShapeVertexArrays().screenQuad, holder);
