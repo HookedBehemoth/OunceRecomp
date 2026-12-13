@@ -406,7 +406,7 @@ void ApplySceneRenderingMode(RmScene* pScene) {
     }
     pScene->unkDc8 = mode == RenderingMode::Dungeon ? 0.0f : 1.0f;
     pScene->pWaterVolumes->flags |= WaterVolumeObject::Flag_Enabled;
-    pScene->unk1555 = mode == RenderingMode::Dungeon ? 1 : 0;
+    pScene->isDungeon = mode == RenderingMode::Dungeon ? 1 : 0;
 
     if (mode == RenderingMode::Viewer || mode == RenderingMode::Unnamed4 || mode == RenderingMode::Unnamed5) {
         pScene->renderFlags |= RmScene::RenderFlag_Bit20;
@@ -1292,10 +1292,10 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->hemisphereColors[1] = pScene->hemisphereColors[1];
     pItem->cloudShadowFadeInStart = pScene->cloudShadowFadeInStart;
     pItem->cloudShadowFadeInRangeInverse = 1.0f / pScene->cloudShadowFadeInRange;
-    pItem->unk1c0 = pScene->unk1555 != 0 ? 1.0f : 0.0f;
+    pItem->isDungeon = pScene->isDungeon != 0 ? 1.0f : 0.0f;
     pItem->unk260 = pScene->unk1534;
     pItem->unk264 = s_pEnvPlayer->renderingMode == 0 ? 0.2f : 0.5f;
-    pItem->unk270 = pScene->unkEd4;
+    pItem->lightColor = pScene->lightColor;
     pItem->unk38 = pScene->unkEd0;
     const nn::util::Float3& sunDirection = pScene->pSkySource->sunDirection;
     pItem->skySunDirection = {sunDirection.x, sunDirection.y, sunDirection.z, 0.0f};
@@ -1305,12 +1305,12 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     RmShadowQuality* pSun = pScene->pQuality;
     const f32 fadeRange = nn::util::math::fmax(param.GetUnkF0() + (pSun->depthShadowFadeOutEnd - pSun->depthShadowFadeOutStart),
                                     1.0f);
-    pItem->unk230 = 1.0f / fadeRange;
-    pItem->unk234 = (pSun->depthShadowFadeOutEnd - fadeRange) * (1.0f / fadeRange);
+    pItem->depthShadowFadeScale = 1.0f / fadeRange;
+    pItem->depthShadowFadeOffset = (pSun->depthShadowFadeOutEnd - fadeRange) * (1.0f / fadeRange);
     pItem->unk498 = pItem->unk640.z;
     pItem->unk49c = pItem->unk640.w;
     for (s32 i = 0; i < 8; ++i) pItem->unk430[i] = 0.0f;
-    pItem->unk420 = static_cast<f32>(pModelScene->pCubeCull->count - 1);
+    pItem->lastCubeIndex = static_cast<f32>(pModelScene->pCubeCull->count - 1);
     pItem->skyFogCopy[0] = pItem->skyFogScale;
     pItem->skyFogCopy[1] = pItem->skyFogOffset;
     pItem->skyFogCopy[2] = pItem->unk608;
@@ -1534,12 +1534,12 @@ void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView*
     const f32 margin = pScene->unkD9c * level;
     const f32 offset = level * (nn::util::math::fmin(scale, 1.0f) * pScene->unkD98);
     const RmShadowParams* pParams = pModelScene->pShadowParams;
-    record.splitDistances[1] = pParams->unk1028 - margin;
-    record.splitDistances[0] = pParams->unk1008 - offset;
-    record.splitDistances[3] = pParams->unk1068 - margin;
-    record.splitDistances[2] = pParams->unk1048 - offset;
-    record.splitDistances[5] = pParams->unk10a8;
-    record.splitDistances[4] = pParams->unk1088;
+    record.splitDistances[1] = pParams->splits[1].distance - margin;
+    record.splitDistances[0] = pParams->splits[0].distance - offset;
+    record.splitDistances[3] = pParams->splits[3].distance - margin;
+    record.splitDistances[2] = pParams->splits[2].distance - offset;
+    record.splitDistances[5] = pParams->splits[5].distance;
+    record.splitDistances[4] = pParams->splits[4].distance;
 
     const f32 staticOffset = agl::utl::GetInheritedValue(pScene->pLodParamResource->pParam, &LodParam::staticOffset,
                                                          &LodParam::ownStaticOffset, EnvParamTypeId);

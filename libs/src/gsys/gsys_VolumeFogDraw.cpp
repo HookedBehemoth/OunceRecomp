@@ -175,7 +175,7 @@ void VolumeDraw::BindInputs(const agl::ShaderProgram& program) {
     EnvUniformBlock& env = m_View.envBlocks[0];
     if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_ACQ_REL) == 0) m_View.WriteEnvBlock(0);
     BindUniforms(program, Uniform_Environment, env.block);
-    if (HasFlag(EnvVolumeFog::Flag_AreaStorages) && m_Scene.unk11a5 == 1) {
+    if (HasFlag(EnvVolumeFog::Flag_AreaStorages) && m_Scene.volumeFogAreaStorages == 1) {
         BindStorage(program, Storage_538, *m_View.pBlocks538[0]);
         BindStorage(program, Storage_540, *m_View.pBlocks538[1]);
     }
@@ -232,7 +232,7 @@ void VolumeDraw::Light() {
     agl::record::Image volumeA(GetCurrent(m_Fog.volumesA));
     agl::record::Image volumeB(GetCurrent(m_Fog.volumesB));
     agl::record::Image volumeC(GetCurrent(m_Fog.volumesC));
-    const u32 areaStorages = HasFlag(EnvVolumeFog::Flag_AreaStorages) ? m_Scene.unk11a5 : 0u;
+    const u32 areaStorages = HasFlag(EnvVolumeFog::Flag_AreaStorages) ? m_Scene.volumeFogAreaStorages : 0u;
     const agl::ShaderProgram& program = Bind(Step_Light, areaStorages, HasOcclusionData());
     BindInputs(program);
     lastA.Bind(m_Holder, program, Texture_LastA);
@@ -285,7 +285,7 @@ void VolumeDraw::ShowVolumes() {
 }  // namespace
 
 void DrawVolumeFogVolumes(EnvVolumeFog& fog, agl::DrawHolder& holder, const VolumeFogDrawInput& input) {
-    fog.unk21 = 1;
+    fog.drewVolumes = 1;
     if (fog.enabled != 1) return;
     VolumeDraw draw(fog, holder, input);
     draw.MakeMedium();

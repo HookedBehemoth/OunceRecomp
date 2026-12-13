@@ -130,7 +130,7 @@ void UpdateViewValues(RmScene& scene, RenderPipeline& pipeline) {
         u8& flags = GetRecord(scene.pBd8->pEntries, scene.pBd8->count, index).pTexture->flags;
         flags = static_cast<u8>((flags & ~1u) | ((cascades.flags7338 & RmCascadeRecord::Flag7338_Unk3) != 0 ? 1u : 0u));
         const f32 base = GetRecord(scene.pB78->pViews, scene.pB78->viewCount, index).focus;
-        GetRecord(pipeline.pViews, static_cast<u32>(pipeline.viewCount), index).occluder.depthFloor = scene.unkEcc + base;
+        GetRecord(pipeline.pViews, static_cast<u32>(pipeline.viewCount), index).occluder.depthFloor = scene.depthFloorOffset + base;
     }
 }
 

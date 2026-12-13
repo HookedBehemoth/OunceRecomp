@@ -130,7 +130,7 @@ void SetSceneLightTemperature(RmScene& scene, f32 kelvin, f32 tint, f32 scale) {
     scene.lightTint = tint;
     scene.lightScale = scale;
     const nn::util::Float4 color = CalcColorTemperature(kelvin, tint);
-    scene.unkEd4 = {color.x * scale, color.y * scale, color.z * scale, 1.0f};
+    scene.lightColor = {color.x * scale, color.y * scale, color.z * scale, 1.0f};
 }
 
 void WorldEnv::ApplyLightColor(RmScene& scene) {
@@ -316,8 +316,8 @@ void WorldEnv::ApplyVolumeFog() {
     fog.clearUnk49c = isOn;
     fog.unk1276 = isOn;
     fog.usesOwnLightColor = 0;
-    fog.unk1260 = 0.4f;
-    fog.unk1264 = 15.0f;
+    fog.nearRatioThreshold = 0.4f;
+    fog.nearDistance = 15.0f;
     fog.ownLightColor = {1.0f, 1.0f, 1.0f};
     fog.unk1284 = 1.0f;
     fog.resScaleMode1 = GetParam(&WorldParam::volumeFogResScale1, &WorldParam::ownVolumeFogResScale1);

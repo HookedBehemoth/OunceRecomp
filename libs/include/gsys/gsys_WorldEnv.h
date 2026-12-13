@@ -845,7 +845,7 @@ void SetDepthShadowWords(RmScene& scene, f32 off, f32 scale);
 s32 GetEnvInt(const EnvValues448& values, s32 index);
 /// The override settings' vector of two (not ported)
 nn::util::Float2 GetEnvVector2(const EnvValues448& values, s32 index);
-/// The scene's unkEd4 from a color temperature (nothing is done when these are the last ones)
+/// The scene's light colour from a color temperature (nothing is done when these are the last ones)
 void SetSceneLightTemperature(RmScene& scene, f32 kelvin, f32 tint, f32 scale);
 
 }  // namespace gsys

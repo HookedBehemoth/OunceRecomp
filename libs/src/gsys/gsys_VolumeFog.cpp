@@ -141,10 +141,10 @@ void UpdateZPower(EnvVolumeFog& fog, const RmScene& scene) {
 
     const RmCascadeRecord& cascades = scene.pCascades->pRecords[0];
     const auto nearCount = std::count_if(std::begin(cascades.fogWords), std::end(cascades.fogWords),
-                                         [&](const auto& word) { return word.value < fog.unk1264; });
+                                         [&](const auto& word) { return word.value < fog.nearDistance; });
     fog.nearRatio = static_cast<f32>(nearCount) * (1.0f / RmCascadeRecord::FogWordCount);
     const f32 change = fog.zPowerSpeed * GetFrameUnk08();
-    fog.zPower = fog.nearRatio <= fog.unk1260 ? nn::util::math::fmax(fog.zPower - change, 0.5f) : nn::util::math::fmin(fog.zPower + change, 1.0f);
+    fog.zPower = fog.nearRatio <= fog.nearRatioThreshold ? nn::util::math::fmax(fog.zPower - change, 0.5f) : nn::util::math::fmin(fog.zPower + change, 1.0f);
 }
 
 void SetDistances(EnvVolumeFog& fog, VolumeFogSceneContext& context) {
@@ -241,7 +241,7 @@ void UpdateVolumeFog(EnvVolumeFog& fog, const RmModelScene& modelScene, const En
     context.resScale = {fog.resScale.x, fog.resScale.y, fog.resScale.z, 0.0f};
     context.frame = fog.frame;
     context.usesHistory = GetUsesHistory(fog, wasEnabled, jumped, modeChanged);
-    if (fog.unk21 == 1) fog.framesWithoutHistory = nn::util::Max(fog.framesWithoutHistory, 1) - 1;
+    if (fog.drewVolumes == 1) fog.framesWithoutHistory = nn::util::Max(fog.framesWithoutHistory, 1) - 1;
     context.unk1cc = 0;
 
     PackVolumeFogRecord(fog.sceneRecord, &context.sceneRecord);
@@ -250,7 +250,7 @@ void UpdateVolumeFog(EnvVolumeFog& fog, const RmModelScene& modelScene, const En
     fog.contextBlock.FlipCopy();
     nn::util::CopyMemory(fog.contextBlock.GetMemberAddress(0), &context, sizeof(context));
     fog.contextBlock.FlushCurrentCopy();
-    fog.unk21 = 0;
+    fog.drewVolumes = 0;
 }
 
 }  // namespace gsys
