@@ -2407,7 +2407,7 @@
 8348c9b0 frame_present_b                   # replaced by libs' agl::DisplayFrame::Present (GUEST_REPLACE)
 8348cb20 frame_timestamps_a                # replaced by libs' agl::DisplayFrame::ReadGpuTimestamps (GUEST_REPLACE)
 8348d430 frame_proc_reset                 # reset requests
-8348f430 program_object_activate          # libs/include/agl/agl_DrawRecord.h ActivateProgramObject (GUEST_REPLACE): (object, holder) its virtual +0x38: BindProgram(+8, stages 0xdf) unless +0x4a0 bit 0; f_834a6950 inlines it when the slot is this # ?: the class
+8348f430 program_object_activate          # libs/include/agl/agl_DrawRecord.h ProgramObject::Activate (GUEST_REPLACE): (object, holder) its virtual +0x38: BindProgram(+8, stages 0xdf) unless +0x4a0 bit 0; text_writer_begin and f_802a4600 inline it when the slot is this; the debug text writer's font # ?: the class
 83490800 primary_signal                    # games/oot/patches/frame_submit.c: signals the primary list's event (hr_host_spine_primary_signal)
 8349fef0 zstd_dict_file_read              # work/assets/zstd.md: fills a buffer from the dict file
 834a2e50 thread_sead_entry                # work/assets/native/engine-layers.md: sead thread entry
@@ -2418,6 +2418,7 @@
 834a57d0 polygon_state_apply              # docs/graphics/shadows.md "The depth bias": binds cull / polygon mode / offset enables (block +0x6d bit 0 -> 7) and SetPolygonOffsetClamp(block +0x58, +0x5c, +0x60)
 834a5cc0 sead_persp_proj_update           # games/oot/patches/oot_probes.c (widescreen): sead's perspective projection's matrix update, ldp s0, s1, [x0, #0xac] first (aspect +0xb0; not patched: the main camera's ratio is set in camera_view_loop)
 834a6160 sead_frustum_proj_matrix_calc     # hr/port/shadow/sun_shadow_lispsm_fit.cpp (frustum_proj_matrix): the frustum projection's matrix (obj+0x98 near, far, top, bottom, left, right) at x1; near / far swapped when byte obj+0xa != 0; the depth row by obj+0xb (2: [[g_84ca5858]]): 0 -1..1, 1 0..1, else +0x28 / +0x2c left; vtable 0x84c18d60 +0x58
+834a6950 text_writer_begin                # libs/include/agl/agl_DrawRecord.h BeginDraw (GUEST_REPLACE): (writer) its font's virtual +0x38 on its holder (+0x20, +0x70), then +0x6c cleared
 834a7d10 pass_viewport_block_init         # hr/port/render/pass_setup.cpp: (out, rect) out+8 the rectangle, then w[g_84e9f6b8], 0.0, 1.0
 834ab2b0 zstd_load_status        # libs/src/sead/sead_Decompressor.cpp GetDecodeStatus (ported with its only caller, fs_ares_load_zstd): a decoding's result as a load status: 0 at or above 0; -1, -2, -3: 1, 2, 3 (table 0x83f44d60); else 11
 834ab420 zstd_free_ddict                  # work/assets/zstd.md: inferred

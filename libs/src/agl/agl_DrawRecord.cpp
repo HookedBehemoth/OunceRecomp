@@ -626,13 +626,18 @@ void DisablePrimitiveRestart(const void*, DrawHolder& holder) {
     nn::gfx::CommandBuffer(holder.pCommands).SetPrimitiveRestart(false, 0);
 }
 
-void ActivateProgramObject(const ProgramObject& object, DrawHolder& holder) {
+void ProgramObject::Activate(DrawHolder& holder) const {
     constexpr u32 kGraphicsStages = nn::gfx::ToNvnShaderStageBits(nn::gfx::ShaderStageBit_AllGraphics | nn::gfx::ShaderStageBit_Task |
                                                                  nn::gfx::ShaderStageBit_Mesh);
     static_assert(kGraphicsStages == 0xdf);
-    if (object.Has(ProgramObjectFlag::NotBound)) return;
+    if (Has(ProgramObjectFlag::NotBound)) return;
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    cmd.GetBackend()->BindProgram(holder.pCommands, object.nvnProgram, kGraphicsStages);
+    cmd.GetBackend()->BindProgram(holder.pCommands, nvnProgram, kGraphicsStages);
+}
+
+void BeginDraw(TextWriter& writer) {
+    writer.pFont->Begin(*writer.pHolder);
+    writer.beginsEachPrint = false;
 }
 
 void Barrier(const RenderBuffer& buffer, DrawHolder& holder, const BarrierStages& stages) {

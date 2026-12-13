@@ -56,7 +56,7 @@ is_engine_object	gsys	4
 patch_at	patches	176
 patch_at_site	patches	68
 patch_func	patches	26
-replace	agl	260
+replace	agl	261
 replace	engine	105
 replace	game	8
 replace	gfx	47
@@ -78,6 +78,7 @@ virtual	vfx	7
 virtual_is	agl	11
 virtual_is	engine	9
 virtual_is	gsys	20
+virtual_unchecked	agl	1
 virtual_unchecked	game	2
 virtual_unchecked	gsys	13
 weak	agl	20

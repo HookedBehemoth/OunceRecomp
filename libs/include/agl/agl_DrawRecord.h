@@ -188,19 +188,37 @@ GUEST_REPLACE(stream_primitive_restart_off) void DisablePrimitiveRestart(const v
 enum class ProgramObjectFlag : u8 {
     NotBound = 1u << 0,   // its activation binds nothing
 };
-/// An object that holds an NVN program (its class is not named), activated through its virtual +0x38
-struct ProgramObject {
+/// An object that holds an NVN program: the debug text writer's font (its class is not named; virtual +0x20 is a
+/// character's width, +0x38 the activation before text is drawn, +0x40 its end)
+struct GUEST_CLASS() ProgramObject {
     const void* pVtable = nullptr;                // +0x00
     u8 nvnProgram[0xc0] = {};                     // +0x08: the NVN program
     u8 reserved_0xc8[0x4a0 - 0xc8] = {};
     ProgramObjectFlag flags = {};                 // +0x4a0
 
     bool Has(ProgramObjectFlag flag) const { return (static_cast<u8>(flags) & static_cast<u8>(flag)) != 0; }
+    /// (the game calls Activate itself when the slot holds it: the slot's call reaches the same port)
+    GUEST_VIRTUAL(0x38) void Begin(DrawHolder& holder) const;
+    /// The activation of its own class: the NVN program on every graphics stage but compute, unless it is not to be bound
+    GUEST_REPLACE(program_object_activate) void Activate(DrawHolder& holder) const;
 };
 static_assert(NN_OFFSETOF(ProgramObject, nvnProgram) == 0x08);
 static_assert(NN_OFFSETOF(ProgramObject, flags) == 0x4a0);
-/// Its activation: the NVN program on every graphics stage but compute, unless it is not to be bound
-GUEST_REPLACE(program_object_activate) void ActivateProgramObject(const ProgramObject& object, DrawHolder& holder);
+
+/// The debug text writer, as far as its drawing goes
+struct TextWriter {
+    u8 reserved_0x00[0x20] = {};
+    ProgramObject* pFont = nullptr;               // +0x20
+    u8 reserved_0x28[0x6c - 0x28] = {};
+    bool beginsEachPrint = false;                 // +0x6c: each print begins and ends the font itself
+    u8 reserved_0x6d[3] = {};
+    DrawHolder* pHolder = nullptr;                // +0x70
+};
+static_assert(NN_OFFSETOF(TextWriter, pFont) == 0x20);
+static_assert(NN_OFFSETOF(TextWriter, beginsEachPrint) == 0x6c);
+static_assert(NN_OFFSETOF(TextWriter, pHolder) == 0x70);
+/// Begins its font once for the prints that follow
+GUEST_REPLACE(text_writer_begin) void BeginDraw(TextWriter& writer);
 /// The same for a buffer's targets, with the stages' shader flags: without a target there is nothing to wait for
 GUEST_REPLACE(agl_buffer_barrier) void Barrier(const RenderBuffer& buffer, DrawHolder& holder, const BarrierStages& stages);
 /// The shapes the system keeps, and its own programs
