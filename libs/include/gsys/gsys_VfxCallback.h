@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
+#include "nn/util/util_EnumFlags.h"
 #include "game/game_ProcLink.h"
 #include "gsys/gsys_VfxBlurPrimitive.h"
 #include "gsys/gsys_Env.h"
@@ -138,16 +139,20 @@ struct VfxNameFilter {
 static_assert(NN_OFFSETOF(VfxNameFilter, recordCount) == 0x48);
 static_assert(sizeof(VfxNameFilter) == 0x58);
 
+/// A scene effect model's flags
+enum class VfxSceneModelFlag : u16 {
+    Moved = 1u << 0,     // a particle moved it this frame
+    Written = 1u << 1,   // its matrix was written straight into it (not queued)
+};
+NN_UTIL_ENUM_FLAGS(VfxSceneModelFlag)
+
 /// One of the scene's effect models (the scene's model pool hands them out, f_836d4de0): what gsys' model renderer moves
 struct VfxSceneModel {
-    static constexpr u16 Flag_Moved = 1u << 0;     // flags: a particle moved it this frame
-    static constexpr u16 Flag_Written = 1u << 1;   // its matrix was written straight into it (not queued)
-
     u8 reserved00[0x48] = {};
     f32 matrix[3][4] = {};          // +0x48: rows, the translation in the last column
     nn::util::Float3 scale{};       // +0x78
     u8 reserved84[0x1a] = {};
-    u16 flags = 0;                  // +0x9e
+    VfxSceneModelFlag flags = {};   // +0x9e
 };
 static_assert(NN_OFFSETOF(VfxSceneModel, matrix) == 0x48);
 static_assert(NN_OFFSETOF(VfxSceneModel, scale) == 0x78);

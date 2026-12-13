@@ -115,7 +115,7 @@ bool ModelRenderer::OnParticleInit(nn::vfx::ParticleAccessor& particle, nn::vfx:
     VfxSceneModel* pModel = CreateEffectModel(m_pScene->pEffectModels, m_ModelIndex, nullptr);
     info.userData = reinterpret_cast<u64>(pModel);
     if (pModel == nullptr) return false;
-    pModel->flags |= VfxSceneModel::Flag_Written;
+    pModel->flags |= VfxSceneModelFlag::Written;
     constexpr f32 kIdentity[3][4] = {{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}};
     std::memcpy(pModel->matrix, kIdentity, sizeof(kIdentity));
     pModel->scale = {1.0f, 1.0f, 1.0f};
@@ -129,7 +129,7 @@ void ModelRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
     if (info.pEmitter == nullptr || info.pEmitterSet == nullptr || s_pVfxGsys->areLightsOn != 1) return;
     auto* pModel = reinterpret_cast<VfxSceneModel*>(info.userData);
     if (pModel == nullptr) return;
-    pModel->flags |= VfxSceneModel::Flag_Moved;
+    pModel->flags |= VfxSceneModelFlag::Moved;
     nn::vfx::Emitter& emitter = *info.pEmitter;
     const auto& local =
         *reinterpret_cast<const nn::util::Float3*>(GetParticleValue(particle, emitter.GetPositionAttribute()));
@@ -173,7 +173,7 @@ void ModelRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
     const f32 matrix[3][4] = {{1.0f, 0.0f, 0.0f, position.x}, {0.0f, 1.0f, 0.0f, position.y}, {0.0f, 0.0f, 1.0f, position.z}};
     const nn::util::Float3 unitScale{1.0f, 1.0f, 1.0f};
     if (s_pVfxGsys->modelMatrices.Push(pModel, matrix, unitScale)) return;
-    pModel->flags |= VfxSceneModel::Flag_Written;
+    pModel->flags |= VfxSceneModelFlag::Written;
     std::memcpy(pModel->matrix, matrix, sizeof(matrix));
     pModel->scale = unitScale;
 }
