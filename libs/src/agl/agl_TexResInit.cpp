@@ -82,9 +82,9 @@ SystemTexture MakeSystemTexture(const SystemTextureArg& arg) {
         constexpr u32 LayeredDimensions = 0x350;
         const u32 depth = pSource->dimension <= 9 && ((1u << pSource->dimension) & LayeredDimensions) != 0 ? pSource->depth : 1;
         info.depth = static_cast<s32>(depth) > static_cast<s32>(pSource->depth) ? depth : pSource->depth;
-        info.mipCount = pSource->unk49;
-        info.alignment = static_cast<u32>(pSource->unk58);
-        info.imageSize = pSource->unk50;
+        info.mipCount = pSource->mipCount;
+        info.alignment = static_cast<u32>(pSource->alignment);
+        info.imageSize = pSource->imageSize;
         info.unk30 = pSource->unkB8;
         info.dimension = pSource->dimension;
         for (s32 i = 0; i < 4; ++i) info.unk38[i] = pSource->unk60[i];

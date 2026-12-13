@@ -323,11 +323,11 @@ struct SystemTextureSource {
     u16 depth = 0;                   // +0x44
     u8 unk46[2] = {};
     u8 unk48 = 0;
-    u8 unk49 = 0;
+    u8 mipCount = 0;                 // +0x49
     u16 dimension = 0;               // +0x4a
     u8 unk4c[4] = {};
-    u64 unk50 = 0;
-    u32 unk58 = 0;
+    u64 imageSize = 0;               // +0x50
+    u32 alignment = 0;               // +0x58
     u8 unk5c[4] = {};
     u8 unk60[4] = {};
     u8 flags64 = 0;                  // +0x64: bit 0
@@ -336,7 +336,7 @@ struct SystemTextureSource {
 };
 static_assert(NN_OFFSETOF(SystemTextureSource, width) == 0x40);
 static_assert(NN_OFFSETOF(SystemTextureSource, dimension) == 0x4a);
-static_assert(NN_OFFSETOF(SystemTextureSource, unk58) == 0x58);
+static_assert(NN_OFFSETOF(SystemTextureSource, alignment) == 0x58);
 static_assert(NN_OFFSETOF(SystemTextureSource, flags64) == 0x64);
 static_assert(NN_OFFSETOF(SystemTextureSource, unkB8) == 0xb8);
 
