@@ -11,6 +11,19 @@ namespace agl::record {
 
 namespace {
 
+/// The rotation of a unit quaternion, as the engine inlines it
+RotationMatrix MakeQuaternionRotation(const nn::util::Float4& q) {
+    const f32 y2 = q.y + q.y, x2 = q.x + q.x, z2 = q.z + q.z, w2 = q.w + q.w;
+    const f32 yy = q.y * y2, xx = q.x * x2, zz = q.z * z2;
+    const f32 xy = q.y * x2, xz = q.z * x2, yz = y2 * q.z;
+    const f32 zw = q.z * w2, xw = q.x * w2, yw = q.y * w2;
+    return {{
+        {(1.0f - yy) - zz, xy - zw, xz + yw},
+        {xy + zw, (1.0f - xx) - zz, yz - xw},
+        {xz - yw, yz + xw, (1.0f - xx) - yy},
+    }};
+}
+
 /// System program DrawImm's constants
 enum class ImmConstant : u32 {
     Model = 0,
@@ -221,6 +234,58 @@ void DrawCapsule(f32 radius, DrawHolder& holder, const nn::util::Float3& from, c
     DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 
+void DrawSpotLight(f32 angle, f32 length, DrawHolder& holder, const nn::util::Float3& position, const nn::util::Float3& direction,
+                   const nn::util::Float4& color, const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection) {
+    enum class Constant : u32 { Matrix = 0, Color = 1, Spread = 2 };
+    constexpr nn::util::Float3 kDown = {-0.0f, -1.0f, -0.0f};
+    const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+    const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
+    const auto diagonal = [](f32 x, f32 y, f32 z) {
+        return nn::util::MatrixRowMajor4x3f{{{x, 0.0f, 0.0f, 0.0f}, {0.0f, y, 0.0f, 0.0f}, {0.0f, 0.0f, z, 0.0f}}};
+    };
+
+    nn::util::Float3 d = direction;
+    NormalizeVector(&d);
+    nn::util::Float4 q;
+    MakeVectorRotation(&q, kDown, d);
+    const RotationMatrix r = MakeQuaternionRotation(q);
+    const nn::util::MatrixRowMajor4x3f rotation = {{
+        {r.rows[0].x, r.rows[0].y, r.rows[0].z, 0.0f},
+        {r.rows[1].x, r.rows[1].y, r.rows[1].z, 0.0f},
+        {r.rows[2].x, r.rows[2].y, r.rows[2].z, 0.0f},
+    }};
+    const nn::util::MatrixRowMajor4x3f translation = {{
+        {1.0f, 0.0f, 0.0f, position.x},
+        {0.0f, 1.0f, 0.0f, position.y},
+        {0.0f, 0.0f, 1.0f, position.z},
+    }};
+    nn::util::MatrixRowMajor4x3f model = nn::util::MatrixMultiplyFusedWLast(translation, rotation);
+    const f32 halfSecant = 1.0f / nn::util::math::cos(angle * 0.5f);
+    const f32 scale = halfSecant * nn::util::math::cos(angle);
+    model = nn::util::MatrixMultiplyFusedWLast(model, diagonal(scale, scale, scale));
+    const f32 spread = halfSecant / scale + -1.0f;
+    model = nn::util::MatrixMultiplyFusedWLast(model, diagonal(length, length, length));
+    const f32 tangent = nn::util::math::tan(angle);
+    const f32 width = tangent + tangent;
+    model = nn::util::MatrixMultiplyFusedWLast(model, diagonal(width, 1.0f, width));
+    const nn::util::MatrixRowMajor4x3f fromApex = {{
+        {1.0f, 0.0f, 0.0f, 0.0f},
+        {0.0f, 1.0f, 0.0f, -0.5f},
+        {0.0f, 0.0f, 1.0f, 0.0f},
+    }};
+    model = nn::util::MatrixMultiplyFusedWLast(model, fromApex);
+
+    const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::LightPrePassDev);
+    BindProgram(program, holder);
+    BindVertexStates(arrays.cone, holder);
+    BindVertexBuffers(arrays.cone, holder);
+    const nn::util::MatrixRowMajor4x4f matrix = nn::util::MatrixMultiplyFusedWLast(projection, nn::util::MatrixMultiplyFusedWLast(view, model));
+    SetConstantMatrix44(program, holder, Constant::Matrix, &matrix.m[0][0]);
+    SetConstantVec4Copy(program, holder, Constant::Color, &color.x);
+    SetConstantFloat(program, holder, Constant::Spread, spread);
+    DrawIndices(meshes.coneLines[2], holder, meshes.coneLines[2].primitive, 1);
+}
+
 void DrawLightDirection(f32 size, DrawHolder& holder, const nn::util::Float3& direction, const nn::util::Float4& color, const nn::util::Float4& backColor,
                         const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection, bool drawsSphere) {
     constexpr f32 kConeRadius = 0.1f;
@@ -313,16 +378,7 @@ void DrawShadedArrow(f32 radius, DrawHolder& holder, const nn::util::Float3& fro
     NormalizeVector(&direction);
     nn::util::Float4 q;
     const bool isTurned = MakeVectorRotation(&q, kUp, direction);
-    // the quaternion's matrix
-    const f32 y2 = q.y + q.y, x2 = q.x + q.x, z2 = q.z + q.z, w2 = q.w + q.w;
-    const f32 yy = q.y * y2, xx = q.x * x2, zz = q.z * z2;
-    const f32 xy = q.y * x2, xz = q.z * x2, yz = y2 * q.z;
-    const f32 zw = q.z * w2, xw = q.x * w2, yw = q.y * w2;
-    RotationMatrix r = {{
-        {(1.0f - yy) - zz, xy - zw, xz + yw},
-        {xy + zw, (1.0f - xx) - zz, yz - xw},
-        {xz - yw, yz + xw, (1.0f - xx) - yy},
-    }};
+    RotationMatrix r = MakeQuaternionRotation(q);
     if (!isTurned) MakeAxisRotation(kHalfTurn, &r, kUp);
 
     const f32 length = nn::util::math::sqrt(nn::util::math::fma(delta.z, delta.z, nn::util::math::fma(delta.x, delta.x, delta.y * delta.y)));

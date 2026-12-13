@@ -113,6 +113,11 @@ GUEST_REPLACE(agl_imm_matrices_set) void SetImmMatrices(DrawHolder& holder, cons
 GUEST_REPLACE(agl_capsule_draw) void DrawCapsule(f32 radius, DrawHolder& holder, const nn::util::Float3& from, const nn::util::Float3& to,
                                                  const nn::util::Float4& color, const nn::util::MatrixRowMajor4x3f& view,
                                                  const nn::util::MatrixRowMajor4x4f& projection, bool isSolid);
+/// A spot light's cone of the angle and the length from the position along the direction, as lines in the colour
+/// (system program LightPrePassDev; the lights' debug draws)
+GUEST_REPLACE(agl_spot_light_draw) void DrawSpotLight(f32 angle, f32 length, DrawHolder& holder, const nn::util::Float3& position,
+                                                      const nn::util::Float3& direction, const nn::util::Float4& color,
+                                                      const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection);
 /// A light's direction at the origin, size long: a line and a lit cone along it in the colour, and when asked a lit
 /// sphere at the origin lit from it (a light's debug marker; the light's back colour is passed, unread)
 GUEST_REPLACE(agl_light_direction_draw) void DrawLightDirection(f32 size, DrawHolder& holder, const nn::util::Float3& direction,
