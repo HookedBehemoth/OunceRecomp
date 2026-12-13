@@ -297,10 +297,10 @@ The known exceptions (kokiri):
 | `end-view-point` | gsys::DrawEndViewImages' point draw | the game's own code (pass_end_view_images): 0 or 1 a frame within one frozen run |
 | `depth-grid` | the camera block's occlusion depth grid, 13568 +0xc20..+0x3030 | ubo_view_camera_write's copy of the GPU's depth readback, which differs where the depth of what the sources above move does (I) |
 
-Kokiri against HEAD with nothing changed, 8 checks in a row (one of them ended by an amdgpu reset of the PC, not
-counted): 5 passed (16 to 52 known differences), 2 failed with new ones. One of them was a fast run (in play after 10
-s, against 20 s): the fluid's 704 +0x250 (the wind's speed, the last bit) and a Smoke_Thin emitter's 512 +0x150 came
-back. The other differed in many shape blocks' +0x38 and +0x4c (InstanceLoop::Draw's 256 blocks), the terrain's patch
+Kokiri against HEAD with nothing changed, 7 checks in a row (one of them ended by an amdgpu reset of the PC, not
+counted): 3 passed (71 to 83 known differences in 4 frames), 3 failed with new ones. One was a fast run (in play
+after 10 s, against 20 s): the fluid's 704 +0x250 (the wind's speed, the last bit) and a Smoke_Thin emitter's 512
++0x150 came back. Two differed in many shape blocks' +0x38 and +0x4c (InstanceLoop::Draw's 256 blocks), the terrain's patch
 blocks (GridMesh 320, crosswise: other patches' levels) and the order of five DrawMeshSubmeshRangeTris: a different
 state at the freeze, not chased yet (I: the pre-actor display set's buffer, or the terrain's streaming).
 
