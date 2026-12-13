@@ -141,7 +141,7 @@ struct ParticleStripe {
     u32 lifespan = 0;         // the particle's (OnParticleInit, and each point it adds)
     f32 birthTime = 0.0f;     // +0x08: the emitter's time at its birth
     nn::util::Float4 random;  // +0x0c: the particle's random0..3
-    nn::util::Float3 unk1c;
+    nn::util::Float3 scale;   // +0x1c: the emitter's, by the particle's randoms and the scale randomness
     s32 firstPoint = 0;       // +0x28: the oldest point
     s32 nextPoint = 0;        // +0x2c: where the next point goes
     s32 pointCount = 0;       // +0x30
@@ -156,7 +156,7 @@ struct ParticleStripe {
     u8 reserved4a[6] = {};
 };
 static_assert(sizeof(ParticleStripe<StripeBPoint>) == 0x50);
-static_assert(NN_OFFSETOF(ParticleStripe<StripeBPoint>, unk1c) == 0x1c);
+static_assert(NN_OFFSETOF(ParticleStripe<StripeBPoint>, scale) == 0x1c);
 static_assert(NN_OFFSETOF(ParticleStripe<StripeBPoint>, nextPoint) == 0x2c);
 static_assert(NN_OFFSETOF(ParticleStripe<StripeBPoint>, isDying) == 0x35);
 static_assert(NN_OFFSETOF(ParticleStripe<StripeBPoint>, pPoints) == 0x38);
@@ -166,21 +166,21 @@ struct StripeVertex {
     nn::util::Float3 position;
     f32 unk0c;
     nn::util::Float3 direction;
-    f32 unk1c;
+    f32 birthTime;          // the point's
     nn::util::Float3 secondDirection;
-    f32 unk2c;
+    f32 distance;           // the StripeB point's; 0 for a StripeC
 };
 static_assert(sizeof(StripeVertex) == 0x30);
 
 /// What comes before a stripe's vertices in the buffer
 struct StripeHeader {
-    nn::util::Float4 unk00;
-    nn::util::Float3 unk10;
+    nn::util::Float4 random;   // the stripe's (ParticleStripe)
+    nn::util::Float3 scale;
     s32 vertexCount;
     s32 maxVertexCount;
-    u32 unk24;
-    u32 unk28;
-    u32 unk2c;
+    u32 lifespan;
+    u32 isDying;
+    f32 birthTime;
 };
 static_assert(sizeof(StripeHeader) == 0x30);
 

@@ -3,7 +3,6 @@
 #include "vfx_VectorEst.h"
 
 #include <algorithm>
-#include <bit>
 #include <cstring>
 #include <memory>
 #include <type_traits>
@@ -90,9 +89,9 @@ StripeVertex LerpVertex(const StripeVertex& a, const StripeVertex& b, f32 t) {
     StripeVertex out;
     out.unk0c = Lerp(a.unk0c, b.unk0c, t);
     out.direction = LerpDirection(a.direction, b.direction, t);
-    out.unk1c = Lerp(a.unk1c, b.unk1c, t);
+    out.birthTime = Lerp(a.birthTime, b.birthTime, t);
     out.secondDirection = LerpDirection(a.secondDirection, b.secondDirection, t);
-    out.unk2c = Lerp(a.unk2c, b.unk2c, t);
+    out.distance = Lerp(a.distance, b.distance, t);
     return out;
 }
 
@@ -238,13 +237,13 @@ void ParticleStripeList<Point>::Write(const TemporaryBuffer& vertices, s32 copy)
 
         auto* pHeader = reinterpret_cast<StripeHeader*>(pMapped + GetStripeSize() * index);
         WriteVertices(reinterpret_cast<StripeVertex*>(pHeader + 1), stripe);
-        pHeader->unk00 = stripe.random;
-        pHeader->unk10 = stripe.unk1c;
+        pHeader->random = stripe.random;
+        pHeader->scale = stripe.scale;
         pHeader->vertexCount = GetVertexCount(stripe.pointCount);
         pHeader->maxVertexCount = GetVertexCount(maxPointCount);
-        pHeader->unk24 = stripe.lifespan;
-        pHeader->unk28 = stripe.isDying;
-        pHeader->unk2c = std::bit_cast<u32>(stripe.birthTime);
+        pHeader->lifespan = stripe.lifespan;
+        pHeader->isDying = stripe.isDying;
+        pHeader->birthTime = stripe.birthTime;
     }
     vertices.Flush();
 }
@@ -639,7 +638,7 @@ bool InitParticleStripe(R& renderer, const ParticleAccessor& particle, const Par
     stripe.pointCount = 0;
     stripe.firstPoint = 0;
     stripe.nextPoint = 0;
-    stripe.unk1c = {scale.x * nn::util::math::fma(-cpu.random0, percent.x / 100.0f, 1.0f),
+    stripe.scale = {scale.x * nn::util::math::fma(-cpu.random0, percent.x / 100.0f, 1.0f),
                     scale.y * nn::util::math::fma(-(isUniform ? cpu.random0 : cpu.random1), percent.y / 100.0f, 1.0f),
                     scale.z * nn::util::math::fma(-(isUniform ? cpu.random0 : cpu.random2), percent.z / 100.0f, 1.0f)};
     stripe.birthTime = info.pEmitter->GetTime();
