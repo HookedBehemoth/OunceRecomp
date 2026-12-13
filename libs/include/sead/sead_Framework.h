@@ -33,11 +33,6 @@ struct TaskBase;
 
 /// sead::TaskMgr, the tasks' manager (the frame's +0x38)
 struct TaskMgr {
-    /// The node of a task in a list of the manager's (sead's TListNode<TaskBase*>)
-    struct TaskNode : ListNode {
-        TaskBase* pTask = nullptr;   // +0x10
-        void* pList = nullptr;       // +0x18
-    };
     /// A heap's policy in a task's creation record (sead's HeapPolicy, as far as the prepare reads it)
     struct HeapPolicy {
         u32 size = 0;          // +0x00
@@ -55,8 +50,8 @@ struct TaskMgr {
         u8 reserved080[0xe0 - 0x80] = {};
         ListNode node{};                      // +0xe0
     };
-    static_assert(__builtin_offsetof(TaskRecord, heapPolicies) == 0x20);
-    static_assert(__builtin_offsetof(TaskRecord, node) == 0xe0);
+    static_assert(NN_OFFSETOF(TaskRecord, heapPolicies) == 0x20);
+    static_assert(NN_OFFSETOF(TaskRecord, node) == 0xe0);
     /// A task's states (changeTaskState_'s)
     enum class TaskState : s32 {
         Prepared = 2,
@@ -65,10 +60,8 @@ struct TaskMgr {
     nn::os::MutexType mutex;           // +0x00: its lock (sead's CriticalSection)
     Framework* pFramework = nullptr;   // +0x20: the game's framework
     u8 reserved28[0x10] = {};
-    ListNode prepareHead{};            // +0x38: the tasks to prepare (TaskNode; sead's ListImpl: the head's next is the
-                                       // first, the head ends it)
-    s32 prepareCount = 0;              // +0x48
-    u8 reserved4c[0xf0 - 0x4c] = {};
+    TList<TaskBase*> prepareList;      // +0x38: the tasks to prepare
+    u8 reserved50[0xf0 - 0x50] = {};
     OffsetList<TaskRecord>* pRecords = nullptr;   // +0xf0: the created tasks' records (at TaskRecord::node)
 
     /// Before a frame's calc: its pre method tree under its lock, then its destroy and create requests
@@ -79,6 +72,10 @@ struct TaskMgr {
     /// A task's state changed, under the lock (changeTaskState_)
     GUEST_CALL(sead_task_mgr_change_state) void ChangeTaskState(TaskBase* pTask, TaskState state);
 };
+
+static_assert(NN_OFFSETOF(TaskMgr, pFramework) == 0x20);
+static_assert(NN_OFFSETOF(TaskMgr, prepareList) == 0x38);
+static_assert(NN_OFFSETOF(TaskMgr, pRecords) == 0xf0);
 
 /// How many heaps a task has (sead's HeapArray's: its policies and heaps are indexed below it)
 __attribute__((weak)) extern const s32 s_TaskHeapCount;
@@ -113,8 +110,8 @@ struct GUEST_CLASS(vt_sead_task_base, vt_sead_root_task) TaskBase {
     s32 primaryHeap = 0;                // +0x0a4: the index of the one it is made in
     TaskMgr* pTaskMgr = nullptr;        // +0x0a8
 };
-static_assert(__builtin_offsetof(TaskBase, pHeaps) == 0x80);
-static_assert(__builtin_offsetof(TaskBase, primaryHeap) == 0xa4);
-static_assert(__builtin_offsetof(TaskBase, pTaskMgr) == 0xa8);
+static_assert(NN_OFFSETOF(TaskBase, pHeaps) == 0x80);
+static_assert(NN_OFFSETOF(TaskBase, primaryHeap) == 0xa4);
+static_assert(NN_OFFSETOF(TaskBase, pTaskMgr) == 0xa8);
 
 }  // namespace sead

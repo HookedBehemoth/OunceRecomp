@@ -112,6 +112,18 @@ struct OffsetList {
     u32 size() const { return count; }
     bool empty() const { return head.next == &head; }
 
+    /// The first item, null when the count is below 1 or the first node is null (sead's front)
+    T* front() const {
+        if (static_cast<s32>(count) < 1 || head.next == nullptr) return nullptr;
+        return const_cast<OffsetList*>(this)->itemOf(head.next);
+    }
+    /// The item after one, null at the end (sead's next)
+    T* next(T* item) const {
+        ListNode* const pNext = const_cast<OffsetList*>(this)->nodeOf(item)->next;
+        if (pNext == &head) return nullptr;
+        return const_cast<OffsetList*>(this)->itemOf(pNext);
+    }
+
     Iterator begin() { return {head.next, offset}; }
     Iterator end() { return {&head, offset}; }
     ConstIterator begin() const { return {head.next, offset}; }
@@ -121,5 +133,28 @@ struct OffsetList {
 static_assert(sizeof(OffsetList<void>) == 0x18);
 static_assert(NN_OFFSETOF(OffsetList<void>, count) == 0x10);
 static_assert(NN_OFFSETOF(OffsetList<void>, offset) == 0x14);
+
+/// sead's list of nodes (ListImpl): the head ends it, its count
+struct ListImpl {
+    ListNode head{&head, &head};
+    s32 count = 0;
+
+    bool empty() const { return head.next == &head; }
+};
+static_assert(NN_OFFSETOF(ListImpl, count) == 0x10);
+
+/// A node of a TList: the node, its datum and its list (sead's TListNode)
+template <typename T>
+struct TListNode : ListNode {
+    T data;
+    ListImpl* pList;
+};
+
+/// A list of TListNode<T> (sead's TList)
+template <typename T>
+struct TList : ListImpl {
+    /// The first node, null when it is empty
+    TListNode<T>* first() const { return empty() ? nullptr : static_cast<TListNode<T>*>(head.next); }
+};
 
 }  // namespace sead

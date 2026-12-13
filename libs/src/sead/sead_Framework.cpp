@@ -11,11 +11,12 @@ void GameFramework::RunLoop() {
 
 void TaskMgr::PrepareNext() {
     nn::os::LockMutex(&mutex);
-    if (prepareHead.next == &prepareHead) {
+    const TListNode<TaskBase*>* const pFirst = prepareList.first();
+    if (pFirst == nullptr) {
         nn::os::UnlockMutex(&mutex);
         return;
     }
-    TaskBase* const pTask = static_cast<TaskNode*>(prepareHead.next)->pTask;
+    TaskBase* const pTask = pFirst->data;
     nn::os::UnlockMutex(&mutex);
     if (pTask == nullptr) return;
 
@@ -23,18 +24,13 @@ void TaskMgr::PrepareNext() {
     ScopedCurrentHeapSetter heapSetter(pTask->pHeaps[pTask->primaryHeap]);
     reinterpret_cast<TaskCalls*>(pTask)->Prepare();
 
-    // Its record (sead's OffsetList: the node in the record; a null node, or the list's own, ends it)
-    constexpr usize kNodeOffset = __builtin_offsetof(TaskRecord, node);
+    // Its record
     TaskRecord* pRecord = nullptr;
-    ListNode* pNode = static_cast<s32>(pRecords->count) > 0 ? pRecords->head.next : nullptr;
-    while (pNode != nullptr) {
-        auto* const pCandidate = reinterpret_cast<TaskRecord*>(reinterpret_cast<u8*>(pNode) - kNodeOffset);
+    for (TaskRecord* pCandidate = pRecords->front(); pCandidate != nullptr; pCandidate = pRecords->next(pCandidate)) {
         if (pCandidate->pTask == pTask) {
             pRecord = pCandidate;
             break;
         }
-        pNode = pCandidate->node.next;
-        if (pNode == &pRecords->head) break;
     }
 
     // Its heaps adjusted as the record's policies say, then its state
