@@ -353,12 +353,43 @@ struct RenderOptionValue {
 static_assert(sizeof(RenderOptionValue) == 0x20);
 
 /// The render options (the pass setup's switches: 1 on)
+/// An environment file's name buffer (the options' file entries' +0x110)
+struct EnvFileName {
+    char* pBuffer = nullptr;
+    s32 size = 0;                         // +0x08: with its terminator
+    u8 reserved0c[4] = {};
+};
+
+/// An environment file the options name, with objects of its own
+struct RenderEnvFileOption {
+    u8 reserved00[0x50] = {};
+    u8 enabled = 0;                       // +0x50: 1: on
+    u8 reserved51[0x1f] = {};
+    s32 count = 0;                        // +0x70: 0: none
+    u8 reserved74[0x1c] = {};
+    s32 ambientCount = 0;                 // +0x90: its objects by type
+    u8 reserved94[0x1c] = {};
+    s32 directionalCount = 0;             // +0xb0
+    u8 reservedb4[0x1c] = {};
+    s32 hemisphereCount = 0;              // +0xd0
+    u8 reservedd4[0x1c] = {};
+    s32 fogCount = 0;                     // +0xf0
+    u8 reservedf4[0x1c] = {};
+    EnvFileName name;                     // +0x110
+};
+static_assert(NN_OFFSETOF(RenderEnvFileOption, fogCount) == 0xf0);
+static_assert(NN_OFFSETOF(RenderEnvFileOption, name) == 0x110);
+
 struct RenderOptions {
     static constexpr s32 SunShadowPoint_First = 0;
     static constexpr s32 SunShadowPoint_AfterOpaque = 1;
     static constexpr s32 SunShadowPoint_AfterDepthGrid = 2;
 
-    u8 reserved000[0x4c0] = {};
+    u8 reserved000[0x48] = {};
+    s32 envBufferCounts[128] = {};                // +0x048: the environment objects by type (the build adds its own)
+    s32 envBufferTotal = 0;                       // +0x248: their sum
+    u32 unk24c = 0;                               // +0x24c
+    u8 reserved250[0x4c0 - 0x250] = {};
     u8 object3b68On = 0;                          // +0x4c0: 1: the pipeline's object +0x3b68 is used
     u8 reserved4c1[0x5a0 - 0x4c1] = {};
     u8 noZPrePassBlend = 0;                       // +0x5a0: bit 0: no pass 6
@@ -385,7 +416,15 @@ struct RenderOptions {
     u8 indirectPasses = 0;                        // +0x800: passes 0x1b..0x1d
     u8 reserved801[0x8c0 - 0x801] = {};
     u8 xluZPrePass = 0;                           // +0x8c0: 1: the translucent z pre-pass of step 7
-    u8 reserved8c1[0x1008 - 0x8c1] = {};
+    u8 reserved8c1[0xa20 - 0x8c1] = {};
+    u8 createObject3b68 = 0;                      // +0xa20: 1: the build makes the object +0x3b68
+    u8 reserveda21[0xbe0 - 0xa21] = {};
+    u8 createObject3b70 = 0;                      // +0xbe0: 1: the build makes the object +0x3b70
+    u8 reservedbe1[0xf30 - 0xbe1] = {};
+    u64 unkF30 = 0;                               // +0xf30: the environment files' setup
+    u8 reservedf38[0xfa8 - 0xf38] = {};
+    RenderEnvFileOption* pEnvFiles[8] = {};       // +0xfa8: null: none
+    u8 reservedfe8[0x1008 - 0xfe8] = {};
     RenderOptionValue depthBiases[6] = {};        // +0x1008: the views' splitDistances
     u8 reserved10c8[0x1188 - 0x10c8] = {};
     u8 option1188 = 0;                            // +0x1188: PipelineObject38's state with a z pre-pass
@@ -405,7 +444,15 @@ struct RenderOptions {
     s32 clusterElementCount = 0;                  // +0x1368
     u8 reserved136c[0x1388 - 0x136c] = {};
     u8 useProbeClusters = 0;                      // +0x1388: bit 0: the probes have clusters too (with useClusters)
-    u8 reserved1389[0x1548 - 0x1389] = {};
+    u8 reserved1389[0x13a8 - 0x1389] = {};
+    u32 unk13a8 = 0;                              // +0x13a8: the probes' capture's (with the next three)
+    u8 reserved13ac[0x13c8 - 0x13ac] = {};
+    u32 unk13c8 = 0;                              // +0x13c8
+    u8 reserved13cc[0x13e8 - 0x13cc] = {};
+    u32 unk13e8 = 0;                              // +0x13e8
+    u8 reserved13ec[0x1408 - 0x13ec] = {};
+    u32 unk1408 = 0;                              // +0x1408
+    u8 reserved140c[0x1548 - 0x140c] = {};
     u8 option1548 = 0;                            // +0x1548: the views' Flag_Unk8
     u8 reserved1549[0x1588 - 0x1549] = {};
     u8 waterReducedTarget = 0;                    // +0x1588: != 0: the water keys take the B blocks
@@ -421,17 +468,38 @@ struct RenderOptions {
     u8 noBloomDepth = 0;                          // +0x1ed8: 1: the bloom has no depth after the translucent z pre-pass
     u8 reserved1ed9[0x1ef8 - 0x1ed9] = {};
     u8 noDepthOfFieldTexture = 0;                 // +0x1ef8: != 0
-    u8 reserved1ef9[0x1fb8 - 0x1ef9] = {};
+    u8 reserved1ef9[0x1f18 - 0x1ef9] = {};
+    u32 unk1f18 = 0;                              // +0x1f18: the view helper's
+    u8 reserved1f1c[0x1fb8 - 0x1f1c] = {};
     u8 keepLightTexture = 0;                      // +0x1fb8: bit 0: the light receiver's texture is kept
-    u8 reserved1fb9[0x1ff8 - 0x1fb9] = {};
+    u8 reserved1fb9[0x1fd8 - 0x1fb9] = {};
+    u32 unk1fd8 = 0;                              // +0x1fd8: the work item +0x1c8's
+    u8 reserved1fdc[0x1ff8 - 0x1fdc] = {};
     s32 envUserDataSize = 0;                      // +0x1ff8: ViewSetup's
     u8 reserved1ffc[0x2018 - 0x1ffc] = {};
     s32 envObjectCapacity = 0;                    // +0x2018: the environment objects the storage blocks hold
     u8 reserved201c[0x2038 - 0x201c] = {};
     u8 useEnvObjectBlocks = 0;                    // +0x2038: bit 0: there are such blocks
-    u8 reserved2039[0x2218 - 0x2039] = {};
+    u8 reserved2039[0x21f8 - 0x2039] = {};
+    s32 queueListCapacity = 0;                    // +0x21f8: the queue build's
+    u8 reserved21fc[0x2218 - 0x21fc] = {};
     s32 drawListCapacity = 0;                     // +0x2218: ViewSetup's
+    u8 reserved221c[0x2238 - 0x221c] = {};
+    s32 unk2238 = 0;                              // +0x2238: the queue build's
+    u8 reserved223c[0x2258 - 0x223c] = {};
+    s32 unk2258 = 0;                              // +0x2258: the object +0x3b70's
+    u8 reserved225c[0x3918 - 0x225c] = {};
+    EnvFileName sceneModelName;                   // +0x3918: the model resource of the scene's material unit
+    u8 reserved3928[0x46a0 - 0x3928] = {};
+    u32 cullUnk46a0 = 0;                          // +0x46a0: the geometry culling's memory (with the next)
+    u8 reserved46a4[0x46c0 - 0x46a4] = {};
+    u32 cullUnk46c0 = 0;                          // +0x46c0
 };
+static_assert(NN_OFFSETOF(RenderOptions, envBufferCounts) == 0x48);
+static_assert(NN_OFFSETOF(RenderOptions, pEnvFiles) == 0xfa8);
+static_assert(NN_OFFSETOF(RenderOptions, unk1408) == 0x1408);
+static_assert(NN_OFFSETOF(RenderOptions, sceneModelName) == 0x3918);
+static_assert(NN_OFFSETOF(RenderOptions, cullUnk46c0) == 0x46c0);
 static_assert(NN_OFFSETOF(RenderOptions, useClusters) == 0x12c8);
 static_assert(NN_OFFSETOF(RenderOptions, clusterElementCount) == 0x1368);
 static_assert(NN_OFFSETOF(RenderOptions, useProbeClusters) == 0x1388);
@@ -664,6 +732,19 @@ bool HasVfxEmitterGroup(const RmViewRecord& view, u32 group);
 struct ModelGroup;
 struct ModelGroupNode;
 struct ModelUnit;
+struct SetupAllocContext;
+struct PipelineBuildArgs;
+
+/// A slot of the pipeline's own shapes (as a model unit; 0x40 bytes)
+struct PipelineShapeSlot {
+    u8 reserved00[0x1e] = {};
+    u16 flags1e = 0;                              // +0x1e
+    u8 reserved20[0x10] = {};
+    const char* pName = nullptr;                  // +0x30
+    u32 flags38 = 0;                              // +0x38
+    u8 reserved3c[4] = {};
+};
+static_assert(sizeof(PipelineShapeSlot) == 0x40);
 
 /// The block that stands for the environment objects' without one (a word of the graphics system; not ported)
 const agl::ShaderStorageBlock* GetDefaultEnvObjectBlock();
@@ -730,7 +811,9 @@ static_assert(NN_OFFSETOF(PipelineObject3300, listIndex) == 0x24a);
 
 /// The pipeline's object +0x3b68: a camera (meaning U)
 struct PipelineObject3b68 {
-    u8 reserved00[0x68] = {};
+    u8 reserved00[0x48] = {};
+    RenderQueue* pQueues[2] = {};           // +0x48: the queue sets' first two queues
+    u8 reserved58[0x10] = {};
     nn::util::MatrixRowMajor4x3f view;      // +0x68
     u8 reserved98[0x30] = {};
     sead::PerspectiveProjection projection; // +0xc8
@@ -955,8 +1038,12 @@ static_assert(sizeof(ViewPhaseClaim) == 8);
 struct GUEST_CLASS(vt_view_work_item_a, vt_view_work_item_b, vt_view_work_item_c, vt_view_work_item_d,
                    vt_view_work_item_e, vt_view_work_item_f) ViewWorkItem {
     const void* pVtable = nullptr;
-    u8 reserved08[0xc] = {};
+    const RenderOptions* pOptions = nullptr;   // +0x08
+    u8 reserved10[4] = {};
     u32 changeCount = 0;   // +0x14: counted up when its settings change
+
+    /// Its making (the build's last step)
+    GUEST_VIRTUAL(0x10) void Create(RenderPassConfig* pConfig, SetupAllocContext* pContext);
 
     /// A view's phases begin
     GUEST_VIRTUAL(0x28) void BeginView(RmViewRecord& view);
@@ -1381,7 +1468,11 @@ public:
 
     u8 reserved0000[0x38] = {};
     PipelineObject38* pObject38 = nullptr;        // +0x038
-    u8 reserved0040[0x130 - 0x40] = {};
+    u8 reserved0040[0xc8 - 0x40] = {};
+    u32 shapeSlotCount = 0;                       // +0x0c8: its own shapes' slots (as a model unit)
+    u8 reserved00cc[4] = {};
+    PipelineShapeSlot* pShapeSlots = nullptr;     // +0x0d0: a slot past the count: the first
+    u8 reserved00d8[0x130 - 0xd8] = {};
     s32 viewCount = 0;                            // +0x130
     u8 reserved0134[4] = {};
     RmViewRecord* pViews = nullptr;               // +0x138
@@ -1389,11 +1480,11 @@ public:
     u8 reserved0163[0x168 - 0x163] = {};
     const RenderOptions* pOptions = nullptr;      // +0x168
     s32 workItemCount = 0;                        // +0x170
-    u8 reserved0174[4] = {};
+    s32 workItemCapacity = 0;                     // +0x174
     ViewWorkItem* const* ppWorkItems = nullptr;   // +0x178
     ViewWorkItem* workItems[MaxWorkItems] = {};   // +0x180: ppWorkItems' memory
     u32 workItemChanges[MaxWorkItems] = {};       // +0x1b0: the items' changeCount the views were told of
-    u8 reserved01c8[0x1f0 - 0x1c8] = {};
+    u8 object01c8[0x1f0 - 0x1c8] = {};            // +0x1c8: a work item (not typed here)
     const void* pProbeTexture = nullptr;          // +0x1f0: the views' texture ProbeTextureSlot
     u8 reserved01f8[0x3b8 - 0x1f8] = {};
     const void* pSnapshotTexture = nullptr;       // +0x3b8: the views' texture 22 while pObject3b68 draws
@@ -1449,7 +1540,8 @@ public:
     u8 reserved2ee3 = 0;
     u32 unusedTargets = 0;                        // +0x2ee4: the targets given back at the end of step 4
     s32 preDeferredCount = 0;                     // +0x2ee8: >= 1: passes 0xa..0xc, 0xe
-    u8 reserved2eec[0x2ef8 - 0x2eec] = {};
+    u8 reserved2eec[4] = {};
+    ModelUnit* const* ppPreDeferredUnits = nullptr;   // +0x2ef0: preDeferredCount
     u8 flags2ef8 = 0;                             // +0x2ef8: Flag2ef8_*
     u8 flags2ef9 = 0;                             // +0x2ef9: Flag2ef9_*
     u8 reserved2efa[0x2f00 - 0x2efa] = {};
@@ -1508,9 +1600,13 @@ public:
     const PipelineObject3308* pObject3308 = nullptr;   // +0x3308
     EnvObjectSet envObjects;                      // +0x3310
     u8 reserved35f8[0x38e0 - 0x35f8] = {};
-    u8 object38e0[0x3af0 - 0x38e0] = {};          // +0x38e0: each view has a pointer to it (not typed here)
+    u8 object38e0[0x3ae8 - 0x38e0] = {};          // +0x38e0: each view has a pointer to it (not typed here)
+    EnvObjectSet* pLinkedEnvSet = nullptr;        // +0x3ae8: (the object's +0x208) its files' objects are linked in
     u32 envBlockCount = 0;                        // +0x3af0: ViewSetup's
-    u8 reserved3af4[0x3b10 - 0x3af4] = {};
+    u8 reserved3af4[0x3b00 - 0x3af4] = {};
+    s32 envFileCount = 0;                         // +0x3b00: (the object +0x38e0's) the environment files made
+    u8 reserved3b04[4] = {};
+    const char* pEnvFileName = nullptr;           // +0x3b08
     u32 settingsChanged = 0;                      // +0x3b10: != 0: the view settings changed (zeroed each frame)
     u8 flags3b14 = 0;                             // +0x3b14: Flag3b14_*
     u8 jobFlags3b15 = 0;                          // +0x3b15
@@ -1592,6 +1688,9 @@ public:
     void CreateViews(const ViewHeaps& heaps);
     void CreateClusterData(sead::Heap* pHeap);
     void CreateViewClaims(s32 count, sead::Heap* pHeap);
+    /// The pipeline's build (gsys_RenderPipelineBuild.cpp): its objects, work items, storage blocks, views, its own
+    /// unit and group, the scene's material unit, the vfx queues and the job list
+    GUEST_REPLACE(job_list_build_b) void Build(const PipelineBuildArgs& args, SetupAllocContext& context);
 
     /// The pipeline's queue setup (the build's first phase; gsys_RenderPipelineSetup.cpp): the views' unused vfx
     /// queues, the environment objects' storage blocks and frame start

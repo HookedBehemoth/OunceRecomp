@@ -29,6 +29,9 @@ struct Reflection : ReflectionTarget {
     f32 reduction[2] = {};         // +0x350
     u8 unk358[0x3a8 - 0x358] = {};
     const void* pVirtuals = nullptr;   // +0x3a8: of the callback that draws the models (an object in here)
+    RenderPipeline* pDrawPipeline = nullptr;   // +0x3b0: the callback's pipeline and member function
+    u64 drawFunction = 0;              // +0x3b8
+    u64 drawFunctionAdjust = 0;        // +0x3c0
 };
 static_assert(NN_OFFSETOF(Reflection, reduction) == 0x350);
 static_assert(NN_OFFSETOF(Reflection, pVirtuals) == 0x3a8);

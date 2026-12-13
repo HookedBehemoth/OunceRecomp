@@ -3,6 +3,7 @@
 // still asks of the game here: the class checks against the engine's guarded class descriptions and the job groups'
 // functions libs has no port of
 #include "engine/engine_Resource.h"
+#include "engine/engine_Calls.h"
 #include "game_functions.h"
 #include "hr_host.h"
 #include "image_symbols.h"
@@ -99,6 +100,8 @@ bool CallJobGroupMember(GuestCode function, void* pObject, JobRunMessage::Info& 
 }
 
 }  // namespace engine
+
+void* operator new(std::size_t size, sead::Heap* pHeap, s32 alignment) { return engine::heap_new(size, pHeap, alignment); }
 
 void* operator new[](std::size_t size, sead::Heap* pHeap, s32 alignment, const std::nothrow_t&) noexcept {
     return hrhost::guest::NewArray(size, pHeap, alignment);

@@ -1632,6 +1632,8 @@ struct RmViewRecord {
 
     /// Makes the view of the slot (gsys_ViewCreate.cpp)
     void Create(u32 slot, const ViewSetup& setup, const ViewHeaps& heaps);
+    /// The game's (view_record_create), which the pipeline's build calls
+    GUEST_CALL(view_record_create) void CreateOfGame(u32 slot, const ViewSetup& setup, const ViewHeaps& heaps);
     /// The view's frame start (gsys_ViewFrame.cpp; nothing but its flags without a caster record)
     void BeginFrame(bool draw, s32 copy);
 

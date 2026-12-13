@@ -1103,6 +1103,7 @@
 807ccda0 layer_lists_call_caller          # work/assets/native/engine-frame.md
 807cd380 layer_lists_call                 # work/assets/native/engine-frame.md, gpu/legacy/vk/eng_pass.h: calls the 9 layer lists
 807cd670 cull_view_setup                  # libs/docs/gsys-culling.md: fills a 0x830-byte cull view from the view data: +0 the view index, +0x18.. the camera records' frustums, +0x818 the occluder [VR+0x2d0]
+807ce1f0 pipeline_items_changed_notify    # libs RenderPipeline::NotifyItemsChanged (gsys_RenderPipelineBiases.cpp): each work item's +0x60, then the listener told
 807ce270 view_bias_table_update           # docs/graphics/shadows.md "The depth bias": per view entry ([scene+0x138], stride 0x5548, +0x54dc bit 0): +0x4d0..+0x504 (units, factor) per mode from [scene+0x168] +0x1008/+0x1028 ... cascades +0x1c38/+0x1c58
 807ce630 render_view_debug_settings       # libs/include/gsys/gsys_RenderPipeline.h gsys::ViewWorkEnd::BeginView: (the pipeline's +0x32f0, the view) the view's flags and debug colour by the object's, the debug lines read back and reset, its debug block flushed and set as the view's third block
 807cfa00 draw_visible_list_queried       # libs gsys::ModelInstanceSet: drawer table 0x84c304a0 entry 0x8c (inlined in draw_occlusion_gated_b): per visible instance its LOD list between ResetCounter and ReportCounter into its query block slot
@@ -1147,6 +1148,7 @@
 808251a0 occl_query_job                   # docs/graphics/injection.md "GPU results the CPU reads" row 11: a job (vtable entry 0x84aaae18): writes a position and three words (+0x80..+0x90) into the component of type 0x84aaae30 of [[job+0x28]+8], queues it in the per-view list of [[[g_84c9e880]]+0x58], occl_query_result_read, stores the visible byte at [job+0x48] # ? what the words are
 80825460 occl_query_result_read          # docs/graphics/injection.md "GPU results the CPU reads" row 11: a three-slot ring of states (+0x22..+0x24: 1 -> 2 -> 3 -> read): invalidates and reads one qword of the pool at [[x0+8]+0x40] (offset +0x30, plus h[+0xc] x 0x20 per slot) into +0x18; +0x20 = 1 when read
 80825aa0 dynres_config_update             # games/oot/patches/oot_probes.c: reads the config flag +0x94 (bit 0: the dynamic path), the fixed path's scale (dynamic resolution patch)
+808269d0 item_renderer_create             # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x1a98, &view count, &set, context)
 80827830 instance_array_init              # libs/src/gsys/gsys_ModelInstanceInit.cpp InitModelInstances: (I array, count, params, ctx) one allocation of [ctx+8] (null: the thread's heap) holds the agl::UniformBlock (the scene layout's +0x90 block's layout and size, ubo_object_pool_alloc of ctx+0x10, copies x count elements), the spheres (0x10 each, or 0x90 agl::SphereQuery each with params+9 == 1, vtable GOT 0x84cb5970 + 0x10, occlusion_query_alloc(3, 1)) and per instance its view records ([I+8], 0x40 each, byte +0x17 unwritten) through a bump allocator on the stack (vtable 0x84c28850, slot 0 f_835ae660); serial [pipeline manager+0x9c]++
 80827cd0 model_instance_elements_init   # libs/src/gsys/gsys_ModelInstanceInit.cpp InitInstanceElements: (ref {block, copies x index, &I+0x78, &I+0x88}, skin count, index, serial) every copy's element at the origin (shape_block_defaults_write) and flushed, I+0x78 = 0
 80827e60 shape_block_defaults_write      # libs/src/gsys/gsys_ModelInstanceInit.cpp WriteShapeBlockDefaults: (x0 unused, x1 element, member 1, index, serial) the shape block's members at the origin; the world rows one memcpy at stride 4, else f_8353e530
@@ -1267,8 +1269,14 @@
 8098bff0 bake_light_cube_draw             # docs/graphics/lights.md 4: env cube face phase 2 ([scene+0xb10], gate byte +0x11 bit 1): the bklight resource's lists drawn with bake_light_resource (UBO 0x40 points, 0x50 spots with cos of the angles, 0x40 area); each point culled by the face's near/far (+0x1c8/+0x1cc) and planes, its radius clamped to [f_831b08a0, f_831b0900], optional distance fades by bits 2..4 of +0x11
 8098dc60 agl_scissor_set                  # libs/include/agl/agl_DrawRecord.h agl::record::SetScissor (GUEST_REPLACE): (viewport, holder, buffer) draw_viewport_scissor's pixel rectangle as the scissor alone
 809bd550 model_autoplay_anim_bind        # docs/graphics/injection.md "Where a pose crosses the seam": builds the [mu+0x168] auto-play animation lists
+809ca880 env_set_typed_object_e           # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the same for type [0x84ea2ac8]
+809ca980 probe_capture_create             # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x2f00, &arg, context)
+809cb140 env_set_shadow_entry             # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the same for the shadow entries' type [0x84ea2678]
+809cb240 env_set_typed_object_f           # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the same for type [0x84ea2680]
+809cc610 pipeline_env_file_add            # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x38e0, &name, &counts, count, heap) an environment file of the options
 809ccbc0 shadow_module_init               # (A, views, ..., heap holder) from job_list_build_b: with cfg+0xa40 == 1 depth_shadow_set_init, then per view A+0x360 |= 1 << v and F+0x2b0 = cfg byte +0x1bb8 != 0 ? 2 : 1 (0x809ccc64..0x809cccb0)
 809cdb90 depth_shadow_set_init           # hr/port/shadow/depth_shadow_set_init.h: (set = A+0x240, views, cfg [A+8], A, heap) once per module: A+0x2a8 + 8k = cfg "depth_shadow_refvalue_threshold_%d" (+0x1c78 + 0x40k, default -1.0; cull_cpu_shapes' cascade skip limits), A+0x2ac + 8k the calc types; per F: cascade count clamp(cfg+0x1d98, 1, F+0x388), splits / margins, delegate
+809cf1d0 env_set_create                   # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (set, &counts by type, heap) the environment object set's objects made
 809d0690 lens_flare_draw  # libs: LensFlare::Draw
 809d3ba0 gamedata_struct_set_enum         # hrhost/game_options.h: (mgr, value hash, &handle, member hash): refuses member 0
 809d3eb0 gamedata_struct_handle           # agent/gameui game-ui.md, not re-read: (mgr, &handle, hash of the struct's name)
@@ -1461,6 +1469,7 @@
 80bfedf0 pcc_bbox_parse                   # docs/graphics/pre-actor.md "Recipe: precomputed culling": parses Boxes.bbox (version 2, count, 44-byte records) into boxes id, min = centre - half-extent, max = centre + half-extent; adds 12 to the x half-extent of box 0x939c55348b5b2455
 80c17040 terrain_tile_load                # docs/direct/terrain-texels.md: its memcpy at +0x544 is an At row (games/oot/patches/assets.c direct_assets_tile)
 80c176ac terrain_tile_upload # inside the tile load: makes the GPU texture and writes its texels: tera::UploadTexels (tera_TileUpload.cpp)
+80c17c20 pipeline_env_files_create        # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x38e0, &setup, &set, heap) the environment files' object: 0x308-byte files
 80c31c10 fluid_area_ctor                  # docs/graphics/fluid.md 3a: the Vfx3 VolumeRenderer (2dVolume area) constructor: vtable 0x84b3f0a0 (fluid_area_param_init is slot +0x340), the record defaults
 80c49070 dta_initialize                   # work/assets/native/rt-alloc.md: DTA::initialize: entries, 7 lanes, pool record
 80c49380 dta_pool_record_create           # work/assets/native/rt-alloc.md: physical pool + 7 arenas + virtual pools
@@ -1487,6 +1496,9 @@
 80c4fd10 agl_gpu_timestamp_array          # work/assets/native/engine-layers.md: agl::perf::GPUTimeStampArray
 80c51190 gfx_device_queues_events_init    # (boot) the device's queues (QueueBuilder: command, compute and control memory) and events (nvnEventInitialize)
 80c51a00 lyr_hook_alloc                   # work/assets/native/engine-layers.md 6.1: the hook vtable's slot 2: allocates
+80c51ac0 pipeline_object3b70_ctor         # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the 0xb8-byte object +0x3b70's constructor
+80c51b20 pipeline_object3b70_create       # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (object, view count, options +0x2258, heap)
+80c51cf0 pipeline_queue_build_create      # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x31f8, pipeline, 0x3f, ...) the queue build's lists; +0x78 the pipeline (its +0x3270)
 80c53800 agl_render_dl_buffer             # work/assets/native/engine-layers.md: agl::lyr::RenderDLBuffer (the jobs' command memory)
 80c54290 exposure_light_buffers_create    # exposure_light_readback's object: four buffers by ubo_object_pool_alloc (+0xc0 0x90 bytes, +0x30, +0x1d8, +0x268 0x1010 bytes each, filled from a 0x1010 template, +0x150 0x40 x2), the averages' histories (+0x320, +0x340, +0x360)
 80c54a20 dynres_timing_block_create        # games/oot/patches/pools.c: dynamic resolution's GPU timing object (texdata_model_procedural, kept at +0xaf8): a 0x2000 x2 block at +0x90 the GPU writes (f_80291fc0's dispatch binds it) and dynres_gpu_timing_read invalidates and reads; per-item 0x90 blocks at [+0x38]+0x10; Readback
@@ -1577,12 +1589,15 @@
 80cfe580 projector_construct              # libs/docs/gsys-shadows.md: agl ProjectorParam env object (0x2e8 bytes, vtable 0x84c21480)
 80cfee50 texdata_noise_caustics_ctor     # docs/graphics/post-chain.md "Open questions": the caustics noise generator (0x330 B, vtable g_84c1f870, type +0x288 picks "コースティクスノイズ[...]"); texdata_noise_generators renders it 512x512x64
 80cff070 texdata_noise_cellular_ctor     # docs/graphics/post-chain.md "Open questions": the cellular noise generator (0x290 B, vtable g_84c1f918, random_scale); rendered 64x64x64
+80d03050 view_helper_create               # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x19e8, &{view count, options +0x1f18}, context)
 80d05a10 local_depth_shadow_ctor          # docs/graphics/shadows.md "The depth bias": the LocalDepthShadow object's init; bias +0xb4c factor 7, +0xb50 units 0.2, +0xb54 factor 5, +0xb58 units 100000
 80d34500 gfx_device_construct             # the graphics device object at [0x84cacc98]
 80d37700 gfx_polygon_offset_ctor          # docs/graphics/shadows.md: game::gfx::PolygonOffset (0x48 bytes): Offset +0x38 = 3, Scale +0x3c = 0.2
+80d377b0 view_work_1c8_create             # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x1c8, &arg, context) the work item +0x1c8 made
 80d5ba00 zstd_get_error_code              # work/assets/zstd.md
 80d5ba70 resource_unit_load_of_tag         # (message) resource_unit_load(the message's tag, null): a function group's function
 80d666a0 ui_item_key_resolve              # (found for the menus' mouse, since removed): (key, 0): the key's string object
+80d7c210 env_set_link_object              # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (set, object) an object of another set linked in
 80d7e090 terrain_tera_polish              # libs/src/tera/tera_Polish.cpp (tera::PolishTexture): the stream manager's request listener 4: dependencies drawn (ResourceType +0x40), or the parent's quarter copied and read back; a compressed texture through a temporary uncompressed one
 80d98ff0 job_event_timed_wait             # libs/src/engine/engine_JobQueue.cpp JobEvent::TimedWait (GUEST_REPLACE): (event, ticks) TimedWaitLightEvent of +0x20 for the ticks' time span
 80d99030 resource_ticket_release          # libs/src/engine/engine_Job.cpp JobTicket::Release (GUEST_REPLACE): (ticket) under its queue's lock: waiters (+4) less one; none left (or none counted), its job let go (job_release) and +8 cleared
@@ -1592,6 +1607,7 @@
 80dbcd70 thread_module_workers_create     # work/assets/native/engine-jobs.md: ModuleSystemWorker pool ("ThreadPoolHeap")
 80dbd050 thread_context_make               # libs/include/engine/engine_Resource.h MakeThreadContext (an engine call) ? (table, thread, caches) an object from the table's ring (+0x50, count +0x58, at +0x5c, left +0x60) put in a node (free list +0x38, used +0x48 of +0x4c; f_836e7960 the insert) for the thread, else the thread's node given it; the TLS slot set when caches
 80dcd3d0 local_depth_shadow_param_ctor    # docs/graphics/shadows.md: game::component::LocalDepthShadowParam (0xb8 bytes, vtable 0x84b60498; PolygonOffset member pointer +0x38)
+80dd71a0 view_record_create               # libs/src/gsys/gsys_RenderPipelineCreate.cpp CreateViews (GUEST_CALL CreateViewRecordOfGame): (view, slot, &ViewSetup, heaps) the view's shadow holder, blocks, draw lists (libs RmViewRecord::Create, not connected)
 80dd8180 texdata_storage_block            # games/oot/patches/pools.c: a 0x30e000 storage block by f_80dd8280 the CPU writes # ?
 80dd8280 texdata_block_alloc              # docs/direct/pool-users.md: a texture-storage block by ubo_object_block_alloc (texdata_storage_block, the PNG and TGA serializers, tera_unit_textures_init)
 80dd9020 ubo_env_user_data_set            # docs/graphics/blocks-environment.md: (pipeline, index, ptr, size) into environment block [+0x598]+index*0xc8 at +0x90/+0x98; ubo_env_block_write copies it into the last member
@@ -1605,6 +1621,8 @@
 80ddab00 texdata_model_procedural         # work/assets/native/block-linear.md: ModelProcedural; makes the two sky LUT sets (games/oot/patches/sky_lut.c)
 80ddc310 probe_cube_copy_ctor             # docs/graphics/ambient-probe.md "Recipe: the probe cube's schedule and blend": the 0x50-byte [R+0xbf0] object: +0x18 W 1.0, +0x1c 0.2, +0x3a 2 faces a frame, +0x40 1
 80ddc350 cull_group_node_add              # libs/docs/gsys-culling.md: appends a model's node to a cull group (+0x18 nodes, +0x28 heads)
+80ddcd50 pipeline_unit_init               # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline, 3, view count, context) the pipeline as a model unit of its own shapes
+80ddd1b0 vfx_queue_set_create             # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (set, heap, &{name, pipeline})
 80ddda00 sun_shadow_quality_ctor          # hr/shadows.h, shadows.cpp: the 0x138-byte shadow quality object (env +0xb30): flags +0x24 = 0x01501e40, split params +0x98..+0xdc (focus cap 400, offset 4 x 1.5, far 120 / 60, pad 20 / 40, min gap 5, near 0.1..2, split2 t 0.2), cascade count +0xe8 = 3
 80dde4f0 sky_lut_set_setup                # libs/include/gsys/gsys_SkyTables.h: a LUT set's textures; calls sky_lut_copy only for a blob in its argument block (+0x48), which texdata_model_procedural's two calls leave zero
 80ddecc0 star_field_load                  # libs/src/gsys/gsys_StarField.cpp (gsys::StarField::Load): (object, &name) the stars' BYML ("game::gfx::Star") through the handle +0x708: "has_color_data", "data"'s records of 8 floats (4 and the default color +0x7cc without colors) into the uniform block +0x738 (0x20 each, count +0x7c8), the block flushed, +0x730 = 1 (0 without a file), the handle unloaded
@@ -1682,6 +1700,8 @@
 80ecdd80 sun_occlusion_init               # texdata_model_procedural +0x724: the sun occlusion object's items (stride 0x118: +0 the Occlusion storage 0x10 bytes x1, +0x90 0x10 bytes x2) and +0x18 the program entry "effect_sun_occlusion_cs" (g_84baa198)
 80ece4a0 depth_picks_create                # the three depth pick objects of an owner (+8, +0x10, +0x18: f_80d336b0, then gpu_result_block_b_create for 4, 0xc0 and 0x80 items)
 80ece560 gpu_result_block_b_create         # games/oot/patches/pools.c: small result blocks (items of 0x158, a ubo at +0x80) the GPU writes and gpu_result_block_b_read invalidates and reads; Readback # ? which system
+80ecee50 view_records_create              # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (&pipeline +0x130, count, heap) the 0x5548-byte view records
+80ed0780 probe_capture_arg_init           # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the probes' capture's arguments' constructor
 80ed7770 instance_array_alloc             # libs/docs/gsys-culling.md: allocates n 0x98-byte instances: +0x70 = 0xffffffff, +0x86 = 0x43, +0x88 = 8
 80ed84a0 sead_thread_set_affinity         # (thread, &cores): +0xb0, nn::os::SetThreadCoreMask
 80eeb4b0 gfx_module_init_register         # work/assets/native/engine-layers.md: the game's gfx module init: registers pipeline hook listeners; the NDSR defaults: request 1, ratio 1.5, param 2.5 (+0x11b0, +0x11ac, +0x11b4; gfx_scene_ext_setup overwrites the first two)
@@ -1737,6 +1757,7 @@
 80fd72f0 res_bind_batch_init               # libs/include/gsys/gsys_FoliageRes.h FoliageResBatch::Init (GUEST_CALL): (batch) counts and pointers zeroed, its 0x500 entries cleared, its arrays at +0x60 (nodes 0x18), +0x7860 (entries 0x30), +0x16860 (items 0x28), +0x23060 (free ring u16) given by f_80fd7200
 80fffd10 water_sim_param_ctor             # docs/graphics/water.md "The cUBO": game::gfx::WaterSurfaceSimulationParam defaults (+0x38..+0x68)
 81002bd0 pass_static_shadow_end           # libs/include/gsys/gsys_SunShadow.h StaticShadowDraw::End: (draw, holder) draw_target_end on +0x20; f_836236b0 (convert, blur) when g_83f0f780[mode +0x7fc] > 1; then byte +0x824 (the module's +0xe2c) bit 0 = its bit 1 (bfxil)
+8101cbe0 pipeline_effects_create          # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (effects, heap, context +0x18)
 8102f6e0 thread_navmesh_worker_b          # work/assets/native/engine-layers.md
 81031870 vfx_texture_view_register_callback # libs/include/nn/vfx/vfx_System.h (CallTextureViewRegister): gsys' texture view descriptor register, the vfx SystemInfo's values[2] (f_8087b940): (slot out, view, user data)
 81038b90 resource_handle_take_failure     # libs/src/engine/engine_Resource.cpp Handle::TakeFailure (GUEST_REPLACE): the status from the failed unit's flags (+0xc bits 7..15), reported, then resource_handle_unload
@@ -2355,6 +2376,7 @@
 831f4490 scene_cull_gate  # named by its place in libs (gsys_ScenePhases.cpp)
 831f44f0 fluid_sim_gate                   # docs/graphics/fluid.md 5: pass_scene_pipeline+0x3080: pass_fluid_sim when fluid +0x30 == 1 and +8 bit 3 (cleared); stores view +0xe70 (the velocity) into ctx+0xa8 when ctx byte +0xa bit 1 is clear
 831f4600 shader_constant_vec4_set         # libs/include/agl/agl_TextureDraw.h agl::record::SetConstantVec4Copy (GUEST_REPLACE): (program, holder, index, values) shader_uniform_block_bind's code again: the program resolved, its constant `index` (offset table +0x40, count +0x38; past it the first) written with 16 bytes; false when it has none
+831f47b0 env_set_fog                      # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the same for the fogs' type
 831f6210 probe_point_msg_attach           # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): message 0xd4b48608: allocates a slot, model -> slot map at +0x218, param 6
 831f6370 probe_point_msg_detach           # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): message 0x31af0dfb: frees the model's slot
 831f7f00 color_copy_optional_draw  # named by its place in libs (gsys_ColorCopy.cpp)
@@ -2718,6 +2740,12 @@
 83607f60 draw_stored_list_indirect       # hr/port/render/instance_drawers.h stored_list_draw_indirect: (q, job, view, k) DrawElementsIndirect from the query's per-view argument record (hooked)
 83607fc0 occl_gating_a                    # work/assets/native/engine-jobs.md: occlusion gating (ResetCounter, ReportCounter)
 83608040 agl_block_range_bind             # libs/src/agl/agl_DrawRecord.cpp agl::record::BindBlockRange: (block, holder, &base address (u64), location, offset (w4), size) -> false for no location; else base + offset and the size bound at each stage of the location by the block's bind (vtable +0x50: ssb_bind_stage inlined, else the virtual); callers occl_gating_a, f_80602830
+83608e60 model_resource_find              # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (list [0x84ea2a68], &{name, length, 0}) a model resource by name (waits for its load)
+83609bd0 env_set_typed_object_a           # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (set, index) the object of type [0x84ea2d38] index, cast; null past the type's count
+83609cd0 env_set_typed_object_b           # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the same for type [0x84ea2dc0]
+83609dd0 env_set_ambient_light            # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the same for the ambient lights' type
+83609ed0 env_set_typed_object_c           # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the same for type [0x84ea1b38]
+83609fc0 env_set_typed_object_d           # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the same for type [0x84ea1b50]
 8360a1b0 pass_pre_deferred_xlu  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: pass_xlu_zprepass between keys 0xb and 0xc
 8360aa50 cull_cube_record_add             # hr/port/cube_record_add.cpp: a shape's 0x18-byte record for the env cube faces (the set [ctx+0x30f0]+0xf18: counter +0x208, buffer +0x210, lists +0x218); returns the list or -1
 8360b600 pass_reflection                  # docs/graphics/frame-passes.md M9: "reflection_color/depth/blur/reduce" (pass_opaque_xlu's [x21+0x30f8] path)
@@ -2756,6 +2784,7 @@
 836189c0 pass_view_items  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: x0 = the item renderer L+0x1a98 # ? the name
 83618cb0 pass_view_items_light  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: x0 = the item renderer, x4 = the light receiver, x5 its record +0xe50 # ? the name
 83618e70 pass_volume_mask                 # docs/graphics/frame-passes.md M23: via f_834c1e80 "volume mask - mask", "%d : depth/mask/raw"
+836191a0 item_renderer_scene_unit_set     # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (renderer, unit) the scene's material unit given to its items
 8361aee0 radial_blur_draw  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 8361b1a0 pass_radial_blur                 # docs/graphics/frame-passes.md P2: via f_8361b290 "radial_blur_HalfBuffer"
 8361b770 radial_blur_begin  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
@@ -2801,6 +2830,8 @@
 836c3670 shading_set_bind  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: draw_viewport_scissor and the shading set's targets
 836c36f0 shading_set_bind_cleared  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: names Diffuse, Misc, Shading, Shadow; then shading_set_bind # ? the name
 836c4ab0 reduced_target_end  # named by its place in libs (gsys_Layer3DEffects.cpp)
+836cc8d0 pipeline_object3b68_ctor         # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the 0x3868-byte object +0x3b68's constructor
+836cc9f0 pipeline_object3b68_create       # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (object, view count, heap)
 836ccd80 snapshot_request_move  # named by its place in libs (gsys_Snapshot.cpp, gsys_SnapshotModels.cpp)
 836ccdf0 pass_snapshot_models             # "Model(SnapShot/...)", "SnapshotColor/Depth" (photo mode)
 836cd3e0 snapshot_request_repeat  # named by its place in libs (gsys_Snapshot.cpp, gsys_SnapshotModels.cpp)

@@ -122,6 +122,32 @@ static_assert(NN_OFFSETOF(ModelGroup, pivotBone) == 0x24e);
 nn::util::MatrixRowMajor4x3f CalcUnitBoneMatrix(const ModelUnit& unit, s32 bone);
 
 // The engine's (not ported)
+/// The group's settings at its making (model_group_create's x1)
+struct ModelGroupCreateArg {
+    u32 unk00 = 0;
+    s32 viewCount = 0;       // +0x04: the pipeline's
+    u8 unk08 = 0;
+    u8 unk09 = 0;
+    u8 unk0a = 0;
+    u8 hasModelBit = 0;      // +0x0b
+    u8 reserved0c[4] = {};
+    u64 unk10 = 0;
+    u8 unk18 = 0;
+    u8 queueSet13 = 0;       // +0x19: the pipeline's pass config flag 13
+    u8 reserved1a[6] = {};
+};
+static_assert(NN_OFFSETOF(ModelGroupCreateArg, queueSet13) == 0x19);
+
+/// A name and its length (model_group_setup's and model_resource_find's x2)
+struct ResourceNameArg {
+    const char* pName = nullptr;
+    u32 length = 0;
+    u32 unk0c = 0;
+};
+
+/// A group made (0x258 bytes) of its name and settings
+GUEST_CALL(model_group_create) ModelGroup* CreateModelGroup(const char* const* ppName, const ModelGroupCreateArg* pArg,
+                                                            const SetupAllocContext* pContext);
 /// The group out of the scene's list, the scene's listeners told
 GUEST_CALL(render_pipeline_group_remove) void RemoveSceneGroup(const RenderPipeline& scene, ModelGroup& group);
 /// The group's models told of its scene (or of none)

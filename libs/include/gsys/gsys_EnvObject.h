@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
@@ -54,8 +55,8 @@ struct EnvObjectElementBlock {
 };
 static_assert(NN_OFFSETOF(EnvObjectElementBlock, elements) == 0x10);
 
-/// An environment object (an engine class)
-struct EnvObject {
+/// An environment object (an engine class; its classes' tables not named)
+struct GUEST_CLASS() EnvObject {
     /// The object as a class, its name (its virtual function) and the classes' type indices in an object set (the
     /// game's globals). The projector, the light with a local depth shadow and the name are not ported.
     EnvObject* AsDirectionalLight();
@@ -81,6 +82,8 @@ struct EnvObject {
 
     /// Puts the object into its set's active ones
     void Enable();
+    /// The object as the class of the type object (sead's run-time cast), else null (+0x58)
+    GUEST_VIRTUAL(0x58) void* Cast(const void* pType);
 
     u8 reserved00[0x40] = {};
     EnvObjectSet* pSet = nullptr;                          // +0x40

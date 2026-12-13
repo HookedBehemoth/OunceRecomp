@@ -23,29 +23,6 @@ const agl::utl::ParameterTypeId ActorModelGroupParamTypeId{&engine::pActorModelG
 constexpr f32 FramesPerSecond = 60.0f;
 constexpr s32 BoneBlockKind = 3;
 
-/// The model group creation's settings (model_group_create's x1)
-struct ModelGroupCreateArg {
-    u32 unk00;
-    s32 viewCount;           // +0x04: the pipeline's
-    u8 unk08;
-    u8 unk09;
-    u8 unk0a;
-    u8 hasModelBit;          // +0x0b
-    u8 reserved0c[4];
-    u64 unk10;
-    u8 unk18;
-    u8 queueSet13;           // +0x19: the pipeline's pass config flag 13
-    u8 reserved1a[6];
-};
-static_assert(NN_OFFSETOF(ModelGroupCreateArg, queueSet13) == 0x19);
-
-/// A name and its length (model_group_setup's x2)
-struct NameArg {
-    const char* pName;
-    u32 length;
-    u32 unk0c;
-};
-
 template <typename T>
 void AddRef(CountedParamResource<T>* pResource) {
     nn::os::AtomicRef<u32>(pResource->refCount).fetch_add(1, nn::os::MemoryOrder_Relaxed);
@@ -205,7 +182,7 @@ bool InitActorModelGroup(ActorModelGroupOwner& owner, ActorModelNameResource* co
     ActorModelResource* pModel = pObj->pModel;
     const bool hasModelBit = HasModelBit(pModel->pFile, *pNameResource);
 
-    ModelGroupCreateArg arg = {};
+    gsys::ModelGroupCreateArg arg;
     arg.unk00 = 1;
     arg.viewCount = pPipeline != nullptr ? pPipeline->viewCount : 0;
     arg.unk08 = 1;
@@ -225,8 +202,8 @@ bool InitActorModelGroup(ActorModelGroupOwner& owner, ActorModelNameResource* co
     context.pAllocator = pHeap;
     context.pGpuHeap = pGpuHeap != nullptr ? pGpuHeap : pHeap;
     context.pUnk18 = agl::s_pScratchHeap != nullptr ? agl::s_pScratchHeap->pUnk80 : nullptr;
-    gsys::ModelGroup* pGroup = CreateModelGroup(&pFileName, &arg, &context);
-    const NameArg name = {pGroupName, pGroupName != nullptr ? static_cast<u32>(std::strlen(pGroupName)) : 0u, 0};
+    gsys::ModelGroup* pGroup = gsys::CreateModelGroup(&pFileName, &arg, &context);
+    const gsys::ResourceNameArg name = {pGroupName, pGroupName != nullptr ? static_cast<u32>(std::strlen(pGroupName)) : 0u, 0};
     SetUpModelGroup(pGroup, pModel, &name, &context);
     owner.pGroup = pGroup;
     if (pPipeline != nullptr) {

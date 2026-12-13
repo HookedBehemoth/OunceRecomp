@@ -313,6 +313,7 @@ nn_sources = files(
     'src/gsys/gsys_SceneFrameJobs.cpp',
     'src/gsys/gsys_GpuDebug.cpp',
     'src/gsys/gsys_RenderPipelineCreate.cpp',
+    'src/gsys/gsys_RenderPipelineBuild.cpp',
     'src/agl/agl_ViewFrustumClusterData.cpp',
     'src/gsys/gsys_RenderPipelineUpdate.cpp',
     'src/gsys/gsys_EnvObjectUpdate.cpp',

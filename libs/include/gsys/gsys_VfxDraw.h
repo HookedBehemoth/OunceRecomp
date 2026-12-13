@@ -447,7 +447,8 @@ extern const char VfxManagerName[];
 
 /// A pipeline's effects: the emitter groups its views draw
 struct PipelineEffects {
-    u8 reserved00[8] = {};
+    u8 reserved00[4] = {};
+    u32 viewCount = 0;                             // +0x04
     u32 groupViews[VfxManager::GroupCount] = {};   // +0x08: by group: a bit per view
     u8 reserved48[0x18] = {};
     class RenderPipeline* pPipeline = nullptr;     // +0x60

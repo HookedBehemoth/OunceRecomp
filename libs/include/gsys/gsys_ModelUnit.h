@@ -402,6 +402,8 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
 
     /// Its count of materials, devirtualized as the game does it
     GUEST_VIRTUAL_DEFAULT(0xc8, model_material_count, GetMaterialCountOwn) s32 GetMaterialCount() const;
+    /// A material's setting +0x1c8 (meaning U; the build sets 0 for each material of the scene's material unit)
+    GUEST_VIRTUAL(0x1c8) void SetMaterialUnk1c8(s32 index, u32 value);
     /// The class's own: model_material_count
     s32 GetMaterialCountOwn() const { return materialCount; }
     /// Its count of shape items, as a count (GetShapeItemCount)
@@ -1220,6 +1222,9 @@ struct SetupAllocContext {
     void* pAllocator = nullptr;      // +0x08: a sead::Heap
     void* pGpuHeap = nullptr;        // +0x10
     void* pUnk18 = nullptr;          // +0x18
+
+    /// The engine's context on the stack: the thread's current heap, the texture work's scratch
+    static SetupAllocContext OfCurrentHeap();
 };
 static_assert(NN_OFFSETOF(SetupAllocContext, pAllocator) == 0x08);
 static_assert(NN_OFFSETOF(SetupAllocContext, pGpuHeap) == 0x10);

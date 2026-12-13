@@ -19,12 +19,7 @@ void PreActorRenderer::RegisterModels(PreActorList& list) {
         gsys::ModelUnit* const pModel = s_pPlacementManager->GetTypeModel(group.range.typeIndex);
         if (pModel == nullptr) continue;
         // (the engine's allocation context on the stack: the thread's current heap)
-        gsys::SetupAllocContext context;
-        context.pVtable = engine::pSetupAllocContextVtable;
-        sead::Heap* const pHeap = sead::GetCurrentHeap();
-        context.pAllocator = pHeap;
-        context.pGpuHeap = pHeap;
-        context.pUnk18 = agl::s_pScratchHeap != nullptr ? agl::s_pScratchHeap->pUnk80 : nullptr;
+        const gsys::SetupAllocContext context = gsys::SetupAllocContext::OfCurrentHeap();
         list.pGroup->AddNode(*pModel, false, &context);
 
         const ActorInfo& info = s_pPlacementManager->infos.get(group.range.typeIndex);

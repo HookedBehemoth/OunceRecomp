@@ -557,7 +557,9 @@ struct CubeManager {
     u8 unk6a0[0x790 - 0x6a0] = {};
     const ShaderStorageBlock* pEnvObjectBlock = nullptr;   // +0x790: (in the views) the environment objects' block
     const ShaderStorageBlock* pClusterData = nullptr;   // +0x798: (in the views) the light clusters' data block
-    u8 unk7a0[0x848 - 0x7a0] = {};
+    u8 unk7a0[0x7e0 - 0x7a0] = {};
+    const void* pSceneMaterialUnit = nullptr;   // +0x7e0: (with the probes' jobs) the scene's material unit
+    u8 unk7e8[0x848 - 0x7e8] = {};
     CubeUnitPool pool{};
     u8 unkEc8[0xee8 - 0xec8] = {};
     s32 entryCount = 0;

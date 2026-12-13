@@ -179,6 +179,47 @@ __attribute__((weak)) extern unsigned char pWindowBufferVirtuals[];
 __attribute__((weak)) extern unsigned char pPerspectiveVirtuals[];
 __attribute__((weak)) extern unsigned char pFrustumProjectionVirtuals[];
 __attribute__((weak)) extern unsigned char pDirectProjectionVirtuals[];
+// The render pipeline's build (gsys_RenderPipelineBuild.cpp): the tables of the objects it constructs inline, the
+// environment objects' type indices and the guarded type objects of its casts, its names
+__attribute__((weak)) extern unsigned char pModelUnitBaseVtable[];   // the engine's model unit base's (the build's inlined constructors)
+__attribute__((weak)) extern unsigned char pModelEventHandlerVtable[];   // a model unit's event handler's (+0x90)
+__attribute__((weak)) extern unsigned char pModelUnitVtable[];   // gsys::ModelUnit's
+__attribute__((weak)) extern unsigned char pModelUnitVtableC0[];   // gsys::ModelUnit's at +0xc0
+__attribute__((weak)) extern unsigned char pModelUnitVtable170[];   // gsys::ModelUnit's at +0x170
+__attribute__((weak)) extern unsigned char pVfxQueueSetBaseVtable[];   // the vfx queue set's base's
+__attribute__((weak)) extern unsigned char pVfxQueueSetVtable[];   // the vfx queue set's
+__attribute__((weak)) extern unsigned char pEnvBufferCountsVtable[];   // the environment objects' counts' (the build's)
+__attribute__((weak)) extern unsigned char pEnvFileCountsVtable[];   // an environment file's counts'
+__attribute__((weak)) extern unsigned char pEnvFileSetupVtable[];   // the environment files' setup's
+__attribute__((weak)) extern unsigned char pEnvPipelineObjectVtable[];   // the type object of the environment objects told their pipeline
+__attribute__((weak)) extern unsigned char pEnvLightTypeVtable[];   // the type object of the directional and hemisphere lights' casts
+__attribute__((weak)) extern unsigned char pEnvCTypeVtable[];   // the type object of the environment object type C's cast
+__attribute__((weak)) extern unsigned char pReflectionDrawModelsVtable[];   // the reflection's models-drawing callback's
+__attribute__((weak)) extern const s32 s_EnvBufferTypeCount;   // the environment object types
+__attribute__((weak)) extern u64 s_EnvPipelineCastGuard;
+__attribute__((weak)) extern const void* s_EnvPipelineCastType;
+__attribute__((weak)) extern u64 s_EnvLightCastGuard;
+__attribute__((weak)) extern const void* s_EnvLightCastType;
+__attribute__((weak)) extern u64 s_EnvCCastGuard;
+__attribute__((weak)) extern const void* s_EnvCCastType;
+__attribute__((weak)) extern u64 s_EnvHemisphereCastGuard;
+__attribute__((weak)) extern const void* s_EnvHemisphereCastType;
+__attribute__((weak)) extern u64 s_EnvDCastGuard;
+__attribute__((weak)) extern const void* s_EnvDCastType;
+__attribute__((weak)) extern const s16* const pEnvIndexA;
+__attribute__((weak)) extern const s16* const pEnvIndexB;
+__attribute__((weak)) extern const s16* const pEnvIndexC;
+__attribute__((weak)) extern const s16* const pEnvIndexD;
+__attribute__((weak)) extern const s16* const pEnvIndexE;
+__attribute__((weak)) extern const s16* const pEnvIndexF;
+__attribute__((weak)) extern const s16* const pEnvIndexG;
+__attribute__((weak)) extern const s16* const pEnvIndexH;
+__attribute__((weak)) extern const char pEnvFileNameString[];
+__attribute__((weak)) extern const char pPipelineShapeName0[];
+__attribute__((weak)) extern const char pPipelineShapeName1[];
+__attribute__((weak)) extern const char pPipelineShapeName2[];
+__attribute__((weak)) extern const char pModelUnitName[];   // "モデル"
+__attribute__((weak)) extern const char pVfxQueueSetName[];   // "vfxDrawProcedural"
 __attribute__((weak)) extern unsigned char pEnvDirectionalLightVtable[];
 __attribute__((weak)) extern unsigned char pEnvAmbientLightVtable[];
 __attribute__((weak)) extern unsigned char pEnvHemisphereLightVtable[];

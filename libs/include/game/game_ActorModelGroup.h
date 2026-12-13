@@ -208,8 +208,6 @@ GUEST_REPLACE(actor_model_group_init) bool InitActorModelGroup(ActorModelGroupOw
 // The game's functions it calls
 GUEST_CALL(actor_model_group_param_name) const ActorModelNameResult* GetActorModelGroupName(const void* pParam);
 GUEST_CALL(actor_model_group_param_value) const s32* GetActorModelGroupValue(const ActorModelGroupParam* pParam);
-GUEST_CALL(model_group_create) gsys::ModelGroup* CreateModelGroup(const char* const* ppName, const void* pArg,
-                                                                  const gsys::SetupAllocContext* pContext);
 GUEST_CALL(model_group_setup) void SetUpModelGroup(gsys::ModelGroup* pGroup, ActorModelResource* pModel,
                                                    const void* pName, const gsys::SetupAllocContext* pContext);
 GUEST_CALL(model_unit_bind_block) void BindModelUnitBlock(gsys::ModelUnit* pUnit, s32 kind, agl::UniformBlock* pBlock,
