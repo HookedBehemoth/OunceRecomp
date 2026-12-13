@@ -12,6 +12,7 @@
 #include "agl/agl_TextureData.h"
 #include "agl/agl_CompactibleHeap.h"
 #include "engine/engine_Calls.h"
+#include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/util/util_Hash.h"
 #include "test_harness.h"
@@ -103,8 +104,6 @@ void TextureNameResolverCall::Resolve(sead::BufferedSafeString&, const char**, c
 void* AllocateObject(u64 size, sead::Heap*, s32 alignment) { return Allocate(size, alignment); }
 void TextureUser::Notify(TexData&, void*) {}
 void ReplaceOwner::OnReplaceDone(const u32&, TexData&, bool finished) { ++g_Notified[finished ? 1 : 0]; }
-void InitializeGfxTexture(nn::gfx::Texture&, void*, const void*, void*, s64, u32) {}
-void InitializeGfxTextureView(nn::gfx::TextureView&, void*, const void*) {}
 void ConstructPoolContext(TexturePoolContext&) {}
 void InitializePoolContext(TexturePoolContext&, u64, void*) {}
 void FinalizePoolContext(TexturePoolContext&) {}
@@ -497,11 +496,13 @@ MockResBackend g_Backend;
 agl::TextureDataMgr& MakeManager() {
     static agl::RenderManager s_RenderManager{};
     static agl::GraphicsDevice s_Device{};
+    static nn::gfx::Device s_GfxDevice{};   // (the textures' objects are made through the mock back end)
     g_NoUnits = false;
     nn::gfx::SetResourceBackend(&g_Backend);
     for (agl::RegisteredTexture& texture : g_Registered) texture.references = -1;
     s_RenderManager.pTextures = g_Registered;
     s_RenderManager.textureCount = 16;
+    s_RenderManager.pDevice = &s_GfxDevice;
     nn::os::InitializeMutex(&s_RenderManager.textureMutex, true, 0);
     nn::os::InitializeMutex(&s_Device.texturePoolMutex, true, 0);
     hr_pRenderManager = &s_RenderManager;

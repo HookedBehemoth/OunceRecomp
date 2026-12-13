@@ -20,6 +20,7 @@
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "gsys/gsys_VolumeFog.h"
 #include "gsys/gsys_Water.h"
+#include "nn/gfx/gfx_Texture.h"
 #include "nvn/nvn_ProcList.h"
 
 /// the program's ticks (runtime/hos_process.c in the game): 31.25 MHz from the first call
@@ -60,6 +61,13 @@ void BeginPoolRole(PoolRole, const char*) {}
 void EndPoolRole() {}
 
 }  // namespace engine
+
+namespace nn::gfx {
+
+/// the host's texture event (games/oot/patches/assets.c in the game): the tests have no back end
+void OnTextureInitialize(const Texture*, const TextureInfoData&) {}
+
+}  // namespace nn::gfx
 
 namespace agl {
 

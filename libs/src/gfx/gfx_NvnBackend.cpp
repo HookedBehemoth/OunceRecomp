@@ -644,6 +644,17 @@ public:
     bool TextureInitialize(void* pTexture, const void* pBuilder) override {
         return nvn::TextureInitialize(pTexture, pBuilder) != 0;
     }
+    void TextureBuilderSetWidth(void* pBuilder, s32 width) override { nvn::TextureBuilderSetWidth(pBuilder, width); }
+    void TextureBuilderSetHeight(void* pBuilder, s32 height) override { nvn::TextureBuilderSetHeight(pBuilder, height); }
+    void TextureBuilderSetDepth(void* pBuilder, s32 depth) override { nvn::TextureBuilderSetDepth(pBuilder, depth); }
+    void TextureBuilderSetLevels(void* pBuilder, s32 levels) override { nvn::TextureBuilderSetLevels(pBuilder, levels); }
+    void TextureBuilderSetSamples(void* pBuilder, s32 samples) override {
+        nvn::TextureBuilderSetSamples(pBuilder, samples);
+    }
+    void TextureBuilderSetStride(void* pBuilder, s64 stride) override { nvn::TextureBuilderSetStride(pBuilder, stride); }
+    void TextureBuilderSetPackagedTextureLayout(void* pBuilder, const void* pLayout) override {
+        nvn::TextureBuilderSetPackagedTextureLayout(pBuilder, pLayout);
+    }
     void MemoryPoolBuilderSetFlags(void* pBuilder, u32 flags) override { nvn::MemoryPoolBuilderSetFlags(pBuilder, flags); }
     void MemoryPoolBuilderSetStorage(void* pBuilder, void* pMemory, u64 size) override {
         nvn::MemoryPoolBuilderSetStorage(pBuilder, pMemory, size);

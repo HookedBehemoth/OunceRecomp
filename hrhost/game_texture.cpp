@@ -5,6 +5,7 @@
 
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_TextureRetry.h"
+#include "nn/gfx/gfx_Texture.h"
 #include "game_call.h"
 #include "game_functions.h"
 #include "hr_host.h"
@@ -50,6 +51,12 @@ void EndTexturePools() { CALL_HOST(hr_host_texture_pools_end); }
 void CopyMovedBytes(u64 to, u64 from, u64 size) { CALL_HOST(hr_host_texheap_copy, to, from, size); }
 
 }  // namespace agl
+
+namespace nn::gfx {
+void OnTextureInitialize(const Texture* pTexture, const TextureInfoData& info) {
+    CALL_HOST(hr_host_texture_object_init, const_cast<Texture*>(pTexture), &info);
+}
+}  // namespace nn::gfx
 
 void* hr_host_spine_texres_request(void* mgr, const void* req, uint32_t flags, uint32_t* status) {
     const agl::TextureRequestResult result = static_cast<agl::TexResMgr*>(mgr)->Request(*static_cast<const agl::TexRequest*>(req), flags);

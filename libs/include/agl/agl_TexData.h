@@ -27,6 +27,10 @@ struct TexData {
     nn::gfx::Texture* pTexture = nullptr;     // +0x80
     const nn::gfx::TextureView* pView = nullptr;   // +0x88
     nn::gfx::DescriptorSlot slot{};           // +0x90
+
+    const nn::gfx::TextureInfoData& GetInfo() const {
+        return *reinterpret_cast<const nn::gfx::TextureInfoData*>(info);
+    }
 };
 static_assert(NN_OFFSETOF(TexData, mipCount) == 0x16);
 static_assert(NN_OFFSETOF(TexData, width) == 0x24);

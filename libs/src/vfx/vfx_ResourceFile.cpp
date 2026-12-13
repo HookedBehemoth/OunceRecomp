@@ -459,16 +459,15 @@ TextureFile* LoadTextureFile(const nn::gfx::Device* pDevice, const void* pFile) 
             if (pRaw == nullptr) continue;
             auto* pTexture = *reinterpret_cast<nn::gfx::Texture* const*>(pRaw + 0x80);
             auto* pTextureView = *reinterpret_cast<nn::gfx::TextureView* const*>(pRaw + 0x88);
-            const void* pTexInfo = pRaw + 0x10;
+            const auto& texInfo = *reinterpret_cast<const nn::gfx::TextureInfoData*>(pRaw + 0x10);
             const u32 dataSize = *reinterpret_cast<const u32*>(pRaw + 0x50);
             const u8* pOwner = *reinterpret_cast<const u8* const*>(pRaw + 0x68);
             const u64* pMipOffset = *reinterpret_cast<const u64* const*>(pRaw + 0x70);
-            void* pPool = *reinterpret_cast<void* const*>(pOwner + 0x28);
+            const auto* pPool = *reinterpret_cast<const nn::gfx::MemoryPool* const*>(pOwner + 0x28);
             const u8* pBase = *reinterpret_cast<const u8* const*>(pOwner + 0x10);
             const u8* pBlock = *reinterpret_cast<const u8* const*>(pOwner + 0x30);
             const s64 offset = static_cast<s64>((pBlock - pBase) + *pMipOffset - 0x10);
-            void* pDeviceObject = const_cast<nn::gfx::Device*>(pDevice);
-            agl::InitializeGfxTexture(*pTexture, pDeviceObject, pTexInfo, pPool, offset, dataSize);
+            pTexture->Initialize(pDevice, texInfo, pPool, offset, dataSize);
 
             u8 viewInfo[0x48]{};
             nn::gfx::SetTextureViewInfoDefault(viewInfo);
@@ -478,7 +477,7 @@ TextureFile* LoadTextureFile(const nn::gfx::Device* pDevice, const void* pFile) 
             std::memcpy(viewInfo + 0x12, pRaw + 0x16, sizeof(u16));
             std::memcpy(viewInfo + 0x24, pRaw + 0x30, sizeof(u32));
             std::memcpy(viewInfo + 0x30, &pTexture, sizeof(pTexture));
-            agl::InitializeGfxTextureView(*pTextureView, pDeviceObject, viewInfo);
+            pTextureView->Initialize(pDevice, *reinterpret_cast<const nn::gfx::TextureViewInfoData*>(viewInfo));
         }
     }
     return pTexFile;
@@ -695,7 +694,7 @@ void Resource::Release(const ResourceLoadInfo& info) {
                 auto* pTexture = *reinterpret_cast<nn::gfx::Texture* const*>(pRaw + 0x80);
                 auto* pTextureView = *reinterpret_cast<nn::gfx::TextureView* const*>(pRaw + 0x88);
                 nn::gfx::FinalizeTextureView(pTextureView, info.pContext->pDevice);
-                nn::gfx::FinalizeTexture(pTexture, info.pContext->pDevice);
+                pTexture->Finalize(info.pContext->pDevice);
             }
         }
         if (entry.pFile != nullptr && entry.pFile->pMemoryPool != nullptr &&

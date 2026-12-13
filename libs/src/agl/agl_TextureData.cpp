@@ -7,6 +7,8 @@
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_TextureRegistry.h"
 #include "gsys/gsys_FrameTimer.h"
+#include "nn/gfx/gfx_Device.h"
+#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Thread.h"
@@ -172,7 +174,12 @@ struct ViewInfo {
     u8 unk28[8] = {};
     nn::gfx::Texture* pTexture = nullptr;   // +0x30
 };
-static_assert(sizeof(ViewInfo) == 0x38);
+static_assert(sizeof(ViewInfo) == sizeof(nn::gfx::TextureViewInfoData));
+
+/// The nn::gfx pool of a texture pool context
+const nn::gfx::MemoryPool* GetGfxPool(const TexturePoolContext& pool) {
+    return reinterpret_cast<const nn::gfx::MemoryPool*>(pool.gfxPool);
+}
 
 template <typename T>
 T ReadAt(const TexData& texture, u64 offset) {
@@ -199,7 +206,8 @@ void InitializeObjects(TexData& texture) {
     TexContainer& container = *texture.pContainer;
     const s64 offset = container.offset - static_cast<s64>(reinterpret_cast<u64>(container.pMemory)) +
                        static_cast<s64>(reinterpret_cast<u64>(texture.ppMips[0])) - static_cast<s64>(TextureMemory::HeaderSize);
-    InitializeGfxTexture(*texture.pTexture, manager.pDevice, texture.info, container.pCurrentPool, offset, texture.imageSize);
+    texture.pTexture->Initialize(static_cast<const nn::gfx::Device*>(manager.pDevice), texture.GetInfo(),
+                                 GetGfxPool(*container.pCurrentPool), offset, texture.imageSize);
     ViewInfo info;
     info.dimension = ReadAt<u8>(texture, 0x5c);
     info.format = ReadAt<u32>(texture, 0x1c);
@@ -208,7 +216,8 @@ void InitializeObjects(TexData& texture) {
     info.layers = ReadAt<u32>(texture, 0x30);
     info.pTexture = texture.pTexture;
     auto& view = *const_cast<nn::gfx::TextureView*>(texture.pView);
-    InitializeGfxTextureView(view, manager.pDevice, &info);
+    view.Initialize(static_cast<const nn::gfx::Device*>(manager.pDevice),
+                    *reinterpret_cast<const nn::gfx::TextureViewInfoData*>(&info));
     const char* pName = reinterpret_cast<const char*>(texture.pName) + 2;
     const s32 id = RegisterTexture(manager, view.GetNvnTexture(), view.GetNvnTextureView(), pName);
     if (id == -1) FinalizeObjects(texture);
@@ -271,8 +280,9 @@ void Rebind(TextureDataUnit& data, u64 block, const TexData& description, Textur
         SetTextureMoving(view.GetNvnTexture());   // DEVIATION(texture-host-events)
         nn::os::LockMutex(&device.texturePoolMutex);
         FinalizeTexture(*data.texture.pTexture);
-        InitializeGfxTexture(*data.texture.pTexture, GetRenderManager().pDevice, data.texture.info, &pool, data.texture.pContainer->offset,
-                             data.texture.imageSize);
+        data.texture.pTexture->Initialize(static_cast<const nn::gfx::Device*>(GetRenderManager().pDevice),
+                                          data.texture.GetInfo(), GetGfxPool(pool), data.texture.pContainer->offset,
+                                          data.texture.imageSize);
         nn::gfx::RegisterTexture(device.texturePool, static_cast<s32>(data.texture.slot.GetIndex()), view.GetNvnTexture(),
                                  view.GetNvnTextureView());
         nn::os::UnlockMutex(&device.texturePoolMutex);

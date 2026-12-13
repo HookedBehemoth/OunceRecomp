@@ -68,6 +68,7 @@ void hr_host_texture_cached(void *data, uint32_t cached);
 void hr_host_texture_destroyed(void *data);
 uint64_t hr_host_texture_eviction_threshold(uint64_t heap_free, uint64_t threshold);
 void hr_host_texture_pools_begin(void);
+void hr_host_texture_object_init(void *object, const void *texture_info);   /* nn::gfx::Texture::Initialize, before it builds */
 void hr_host_texture_pools_end(void);
 void hr_host_texheap_copy(uint64_t to, uint64_t from, uint64_t size);   /* a compaction's copy */
 

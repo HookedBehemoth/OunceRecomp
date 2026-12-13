@@ -10,9 +10,71 @@ namespace nn::gfx {
 // a state byte, a flag byte, then a pointer to the NVN object, which the gfx object holds in itself right after.
 // Only that head is typed here; the NVN objects are opaque (the integration reads them through the NVN procs).
 
+class Device;
+class MemoryPool;
+class Texture;
+
+/// nn::gfx::TextureInfo's data: what a texture is, as resource files and the engine describe it
+struct TextureInfoData {
+    /// What flags holds
+    static constexpr u8 Flag_PackagedLayout = 1u << 0;   // the packaged texture layout below is the texture's
+    static constexpr u8 Flag_Sparse = 1u << 2;
+    static constexpr u8 Flag_4 = 1u << 4;                 // NVN's texture flag 0x800
+    /// The tile mode of a texture laid out in lines
+    static constexpr u16 TileMode_Linear = 1;
+
+    u8 flags;                  // +0x00: Flag_*
+    u8 storageDimension;       // +0x01: 1, 2 or 3 (nn::gfx ImageStorageDimension)
+    u16 tileMode;              // +0x02
+    u16 swizzle;               // +0x04
+    u16 mipCount;              // +0x06
+    u16 sampleCount;           // +0x08
+    u8 reserved0a[2];
+    u32 format;                // +0x0c: ImageFormat
+    u32 gpuAccessFlags;        // +0x10: nn::gfx GpuAccess
+    s32 width;                 // +0x14
+    s32 height;                // +0x18
+    s32 depth;                 // +0x1c
+    s32 arrayLength;           // +0x20
+    u8 packagedLayout[8];      // +0x24: NVN's packaged texture layout
+};
+
+/// nn::gfx::TextureViewInfo's data: a view of a texture's levels and layers
+struct TextureViewInfoData {
+    u8 dimension;              // +0x00: ImageDimension
+    u8 depthStencilMode;       // +0x01: 0 depth, else stencil
+    u8 reserved02[2];
+    u32 format;                // +0x04: ImageFormat
+    u8 channelMapping[4];      // +0x08: nn::gfx ChannelMapping of R, G, B, A
+    u8 reserved0c[4];
+    u16 baseLevel;             // +0x10
+    u16 levelCount;            // +0x12
+    u8 reserved14[0xc];
+    s32 baseLayer;             // +0x20
+    s32 layerCount;            // +0x24
+    u8 reserved28[8];
+    const Texture* pTexture;   // +0x30
+};
+
+/// An NVN texture builder given the info (gfx_texture_builder_set_info): the defaults, the size, the levels, the samples
+/// when more than one, the target, the format, a linear texture's stride, the flags, and the packaged layout when the info
+/// has one (its device is set before)
+GUEST_REPLACE(gfx_texture_builder_set_info) void SetUpTextureBuilder(void* pBuilder, const TextureInfoData& info);
+/// The memory a texture of the info takes and its alignment (gfx_texture_storage_size_get): a builder (zeroed) given the
+/// device and the info, then asked
+GUEST_REPLACE(gfx_texture_storage_size_get) void GetTextureStorageSize(u64* pSize, u64* pAlignment, const Device* pDevice,
+                                                                        const TextureInfoData& info);
+
 /// nn::gfx::Texture (TextureImpl<NVN>): the NVNtexture is at +0x10 and m_pNvnTexture points at it.
 class Texture {
 public:
+    /// The NVN texture of the info in the pool's memory at the offset (gfx_texture_initialize): a builder (zeroed) given
+    /// the device, the info (SetUpTextureBuilder) and the storage, then the texture made in the object, initialized.
+    /// (The size goes only to a sparse texture's set-up, f_812c5950, which does nothing.)
+    GUEST_REPLACE(gfx_texture_initialize) void Initialize(const Device* pDevice, const TextureInfoData& info,
+                                                          const MemoryPool* pPool, s64 offset, u64 size);
+    /// The NVN texture finalized, the object no longer initialized (texdata_finalize_texture; the device is not read)
+    GUEST_REPLACE(texdata_finalize_texture) void Finalize(const Device* pDevice);
     bool IsInitialized() const { return m_State != 0; }
     void* GetNvnTexture() const { return m_pNvnTexture; }
 
@@ -66,6 +128,9 @@ protected:
 /// m_pNvnTextureView points at.
 class TextureView {
 public:
+    /// The NVN view of the info's texture (gfx_texture_view_initialize): the defaults, the levels, the layers unless the
+    /// dimension is 3D, the format, the channels, the depth or stencil mode and the target, each as NVN's; initialized
+    GUEST_REPLACE(gfx_texture_view_initialize) void Initialize(const Device* pDevice, const TextureViewInfoData& info);
     bool IsInitialized() const { return m_State != 0; }
     const void* GetNvnTexture() const { return m_pNvnTexture; }
     void* GetNvnTextureView() const { return m_pNvnTextureView; }
@@ -200,10 +265,14 @@ inline u64 GetImageHandle(const void* pDevice, s32 textureId) {
 
 class Device;
 
+// ---- the host's texture event (the back end: games/oot/patches/assets.c) ----
+
+/// Before a texture's object is built (an in-place file's texture is tied to its record in the host's store)
+void OnTextureInitialize(const Texture* pTexture, const TextureInfoData& info);
+
 /// texview_info_default: a texture view info's defaults (0x48 bytes; its channel mapping R, G, B, A at +8)
 GUEST_CALL(texview_info_default) void SetTextureViewInfoDefault(void* pInfo);
-/// texdata_finalize_texture, texdata_finalize_view: the game's Texture::Finalize and TextureView::Finalize
-GUEST_CALL(texdata_finalize_texture) void FinalizeTexture(Texture* pTexture, const Device* pDevice);
+/// texdata_finalize_view: the game's TextureView::Finalize
 GUEST_CALL(texdata_finalize_view) void FinalizeTextureView(TextureView* pView, const Device* pDevice);
 
 struct TextureLayoutAssert {

@@ -17,6 +17,13 @@
     u64 TextureBuilderGetStorageSize(const void*) override { return 0; } \
     u64 TextureBuilderGetStorageAlignment(const void*) override { return 0; } \
     bool TextureInitialize(void*, const void*) override { return true; } \
+    void TextureBuilderSetWidth(void*, s32) override {} \
+    void TextureBuilderSetHeight(void*, s32) override {} \
+    void TextureBuilderSetDepth(void*, s32) override {} \
+    void TextureBuilderSetLevels(void*, s32) override {} \
+    void TextureBuilderSetSamples(void*, s32) override {} \
+    void TextureBuilderSetStride(void*, s64) override {} \
+    void TextureBuilderSetPackagedTextureLayout(void*, const void*) override {} \
     void SamplerBuilderSetDevice(void*, void*) override {} \
     void SamplerBuilderSetDefaults(void*) override {} \
     void SamplerBuilderSetMinMagFilter(void*, u32, u32) override {} \

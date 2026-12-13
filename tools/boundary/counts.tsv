@@ -24,10 +24,10 @@ engine_p_use	vfx	3
 engine_place	engine_CallList	163
 engine_slot	engine_CallList	55
 extra_name	image_symbols	37
-guest_call	agl	47
+guest_call	agl	45
 guest_call	engine	27
 guest_call	game	4
-guest_call	gfx	6
+guest_call	gfx	5
 guest_call	gsys	126
 guest_call	hrhost	14
 guest_call	sead	8
@@ -39,7 +39,7 @@ has_virtuals	gsys	9
 hook	hrhost	1
 hook	tera	1
 hr_host_entry	hr_host	15
-hr_host_import	hr_host	21
+hr_host_import	hr_host	22
 hr_p_use	agl	59
 hr_p_use	gsys	151
 hr_p_use	hrhost	1
@@ -51,13 +51,13 @@ image_fn	image_symbols	27
 is_engine_object	agl	2
 is_engine_object	engine	1
 is_engine_object	gsys	4
-patch_at	patches	192
+patch_at	patches	191
 patch_at_site	patches	70
 patch_func	patches	28
 replace	agl	219
 replace	engine	105
 replace	game	5
-replace	gfx	41
+replace	gfx	46
 replace	gsys	157
 replace	hrhost	4
 replace	mem	1

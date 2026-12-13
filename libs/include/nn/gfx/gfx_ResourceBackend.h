@@ -140,6 +140,14 @@ public:
     virtual u64 TextureBuilderGetStorageSize(const void* pBuilder) = 0;
     virtual u64 TextureBuilderGetStorageAlignment(const void* pBuilder) = 0;
     virtual bool TextureInitialize(void* pTexture, const void* pBuilder) = 0;
+    /// The rest of an NVN texture builder's procs, for nn::gfx's builder of a texture's info (SetUpTextureBuilder)
+    virtual void TextureBuilderSetWidth(void* pBuilder, s32 width) = 0;
+    virtual void TextureBuilderSetHeight(void* pBuilder, s32 height) = 0;
+    virtual void TextureBuilderSetDepth(void* pBuilder, s32 depth) = 0;
+    virtual void TextureBuilderSetLevels(void* pBuilder, s32 levels) = 0;
+    virtual void TextureBuilderSetSamples(void* pBuilder, s32 samples) = 0;
+    virtual void TextureBuilderSetStride(void* pBuilder, s64 stride) = 0;
+    virtual void TextureBuilderSetPackagedTextureLayout(void* pBuilder, const void* pLayout) = 0;
 
     // The fixed-function states' native objects (gfx_StateInfo.cpp builds them)
     virtual void BlendStateSetDefaults(void*) {}

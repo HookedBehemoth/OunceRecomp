@@ -434,10 +434,6 @@ GUEST_REPLACE(texdata_mgr_holder_destruct) void DestroyTextureDataMgrHolder(void
 
 // ---- engine calls (not ported) ----
 
-/// nn::gfx::Texture's Initialize from a texture's info (gfx_texture_initialize)
-GUEST_CALL(gfx_texture_initialize) void InitializeGfxTexture(nn::gfx::Texture& texture, void* pDevice, const void* pInfo, void* pPool, s64 offset, u32 size);
-/// nn::gfx::TextureView's Initialize (gfx_texture_view_initialize)
-GUEST_CALL(gfx_texture_view_initialize) void InitializeGfxTextureView(nn::gfx::TextureView& view, void* pDevice, const void* pViewInfo);
 /// The pool context's objects made, and its pool over the memory (f_80450a30, agl's memory pool and f_80f6cf10)
 void ConstructPoolContext(TexturePoolContext& pool);
 void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory);

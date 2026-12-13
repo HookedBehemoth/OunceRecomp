@@ -12,8 +12,8 @@
        asset heap is skipped (1: the manager copies nothing; it still initializes the texture): the back end never reads
        texture storage, so for a texture with no record too.
      - f_80798b60 (ui2d) and f_80792bd0 (in-place BNTX) note their file (x0 / x1) for this thread while they run; at
-       f_80798920 (nn::gfx TextureImpl::Initialize(obj, device, info, ...)) inside them, info - 0x10 is the file's own
-       BRTI and obj + 0x10 the NVN texture.
+       gfx_texture_initialize (libs' nn::gfx::Texture::Initialize(obj, device, info, ...), which tells
+       hr_host_texture_object_init) inside them, info - 0x10 is the file's own BRTI and obj + 0x10 the NVN texture.
      - hr_host_texture_rebind(td, res) (a Replace's swap): the object is initialized again: the same record. A move (the
        heap's compaction, a Replace's copy into the heap: texdata_rebind_copy) is no rebind: the object is initialized
        again over its new block inside hr_host_texture_moving, its image kept (texdata.c). The compaction's movers still
@@ -293,8 +293,10 @@ PATCH_FUNC(0x80792bd0, word(0xd503237f), body(0x388a5e46c19d2d62), aapcs, x0, as
     return r;
 }
 
-/* nn::gfx TextureImpl<NVN>::Initialize(obj, device, info, pool, offset, size): an in-place file's texture */
-PATCH_AT(0x80798920, word(0xd503237f), before, none, assets_inplace_init, as(x0, obj), as(x2, info)) {
+/* nn::gfx::Texture::Initialize(obj, device, info, pool, offset, size) (libs, gfx_texture_initialize), before it
+   builds: an in-place file's texture */
+void hr_host_texture_object_init(void *object, const void *texture_info) {   /* DEVIATION(texture-host-events) */
+    const uint64_t obj = (uint64_t)(uintptr_t)object, info = (uint64_t)(uintptr_t)texture_info;
     const uint64_t bntx = tl_inplace;
     if (!bntx || !assets_on()) return;
     const uint64_t brti = info - 0x10;

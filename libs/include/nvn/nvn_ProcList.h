@@ -117,6 +117,7 @@
     NVN_PROC(void, CommandBufferClearTexture, (void* pCmd, const void* pTexture, const void* pView, const void* pRegion, const float* pColor, uint32_t mask), pCmd, pTexture, pView, pRegion, pColor, mask) \
     NVN_PROC(void, TextureBuilderSetStorage, (void* pBuilder, void* pPool, int64_t offset), pBuilder, pPool, offset) \
     NVN_PROC(uint64_t, TextureBuilderGetStorageSize, (const void* pBuilder), pBuilder) \
+    NVN_PROC(void, TextureBuilderSetPackagedTextureLayout, (void* pBuilder, const void* pLayout), pBuilder, pLayout) \
     NVN_PROC(uint32_t, TextureInitialize, (void* pTexture, const void* pBuilder), pTexture, pBuilder) \
     NVN_PROC(void, MemoryPoolInvalidateMappedRange, (void* pPool, int64_t offset, uint64_t size), pPool, offset, size) \
     NVN_PROC(uint32_t, ProgramInitialize, (void* pProgram, void* pDevice), pProgram, pDevice) \

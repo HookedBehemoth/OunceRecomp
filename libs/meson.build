@@ -43,6 +43,7 @@ nn_sources = files(
     'src/gfx/gfx_CommandBuffer.cpp',
     'src/gfx/gfx_Device.cpp',
     'src/gfx/gfx_Sampler.cpp',
+    'src/gfx/gfx_Texture.cpp',
     'src/gfx/gfx_Memory.cpp',
     'src/gfx/gfx_NvnBackend.cpp',
     'src/gfx/gfx_Shader.cpp',
