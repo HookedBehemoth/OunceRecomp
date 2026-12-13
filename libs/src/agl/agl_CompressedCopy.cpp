@@ -74,7 +74,7 @@ struct LevelSize {
     u32 height;
 };
 
-/// Draws a level of a layer to the whole viewport (f_83559c60, f_8093a160)
+/// Draws a level of a layer to the whole viewport (texture_compress_source_draw, texture_compress_hq_source_draw)
 void DrawSource(DrawHolder& holder, SystemShaderProgram programIndex, TextureSampler& source, const Shape& shape, u32 level, u32 layer, s32 encoding) {
     enum Constant : u32 { Constant_TexelSize, Constant_Level, Constant_Layer, Constant_Face };
     constexpr s32 kVariationsOfEncoding = 5;
@@ -115,6 +115,18 @@ void DrawSource(DrawHolder& holder, SystemShaderProgram programIndex, TextureSam
     const auto& indices = GetShapeMeshes().screenQuad;
     DrawIndices(indices, holder, indices.primitive, 1);
 }
+
+}  // namespace
+
+void DrawCompressSource(DrawHolder& holder, TextureSamplerData& source, u32 level, u32 layer, s32 encoding) {
+    DrawSource(holder, SystemShaderProgram::TextureCompress, source, source.shape, level, layer, encoding);
+}
+
+void DrawCompressHqSource(DrawHolder& holder, TextureSamplerData& source, u32 level, u32 layer, s32 encoding) {
+    DrawSource(holder, SystemShaderProgram::TextureCompressHq, source, source.shape, level, layer, encoding);
+}
+
+namespace {
 
 /// A layer's level (f_80939d90)
 void CompressLevel(DrawHolder& holder, SystemShaderProgram programIndex, const TextureData& from, TextureSampler& source, const TextureData& to, u32 toLayer,

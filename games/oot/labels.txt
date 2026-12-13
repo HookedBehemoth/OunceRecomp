@@ -1221,6 +1221,7 @@
 8090ea70 agl_vertex_pack                  # hr/renderer.cpp (the fullscreen triangle): packs a vertex's attributes into the stream by its format (agl_primitive_shape_fullscreen_triangle: 8 halves a vertex); ? the other 46 callers not read
 80911e10 cubemap_unit_pool_init           # docs/graphics/ambient-probe.md STOPGAP(cube-near-far): the cubemap_unit pool at mgr+0x848 (stride 0x2db0) from agl CubeMapMgrParam; unit defaults near 0.1 / far 1000
 80939bd0 texture_copy_levels              # hr/port/terrain/normalmap_draw.h: every common level and layer of src into dst via f_80939d90
+8093a160 texture_compress_hq_source_draw  # libs/include/agl/agl_CompressedCopy.h agl::record::DrawCompressHqSource (GUEST_REPLACE): texture_compress_source_draw by TextureCompressHq
 8093aea0 layer_capture_begin              # libs/include/agl/agl_GameLayer.h: agl::BeginLayerCapture, which libs calls (its GUEST_CALL); the game's own
 8093b0d0 sky_lut_textures_create          # hr/sky.h, sky.cpp: the sky LUT set's textures through nvnTextureBuilder (no packaged layout: the driver's automatic block-linear layout, runtime/nvn_layout.c)
 8093b340 texture_sampler_create_rgba16f   # libs/include/agl/agl_TextureSampling.h (agl::TextureSamplerData::CreateRgba16Float): (sampler, heap, width, height) a 2D RGBA16F texture (agl format 0x2c, NVN 0x29) with every level, a block of its own of the heap (kind 8, "Unknown"), flushed and shown; sky_lut_textures_create's five lookup tables
@@ -2611,6 +2612,7 @@
 83559360 movie_planes_draw                # docs/direct/movie-player.md: the plain draw: program 0 or 2 of a shader archive, colour constants, the UV and Y plane textures, the full-screen draw
 83559480 cube_array_face_blur_draw        # libs/include/agl/agl_CubeMap.h agl::DrawBlurredArrayFace (GUEST_REPLACE): (s0 amount; holder, sampler, cube, level, face, direction 2 side / 3 down) system program 113's first program, the sphere
 835598a0 blit_convert  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
+83559c60 texture_compress_source_draw     # libs/include/agl/agl_CompressedCopy.h agl::record::DrawCompressSource (GUEST_REPLACE): (holder, sampler, level, layer, encoding) TextureCompress variation (type 2d 0, array 1, 3d 2, cube 3, cube array 4) + 5*encoding; constants texel size, level, layer, face; the screen quad
 83562810 layer_debug_draw                 # libs/include/agl/agl_GameLayer.h: agl::DrawLayerDebug, which libs calls (its GUEST_CALL); the game's own
 835632e0 layer_display_draw  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
 83563500 layer_display_restart  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
