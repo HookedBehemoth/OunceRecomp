@@ -1,7 +1,7 @@
 //! ounce dlist show|find|diff: the frames debug.dlist wrote (docs/dlist.md), read back as a tree (submission, command
 //! list, pass, issuer, command), searched, and two of them aligned (Myers) to name the first command that differs.
 
-use crate::dlist_bin::{self, StageUse};
+use crate::dlist_bin::{self, Item, StageUse, TableRec};
 #[path = "dlist_state.rs"]
 mod dlist_state;
 #[path = "dlist_syms.rs"]
@@ -170,20 +170,20 @@ fn is_hexish(s: &str) -> bool {
 
 impl Frame {
     pub fn read(path: &Path, names: Option<Arc<Names>>) -> Frame {
-        let t = read_text(path);
-        Frame::parse_with(path, &t.text, &t.bytes, names)
+        Frame::of(path, &read_capture(path), names)
     }
 
     #[cfg(test)]
     pub fn parse(path: &Path, text: &str, names: Option<Arc<Names>>) -> Frame {
-        Frame::parse_with(path, text, &[], names)
+        Frame::of(path, &dlist_bin::Capture::parse(text), names)
     }
 
-    pub fn parse_with(path: &Path, text: &str, bytes: &[Vec<Arc<[u8]>>], names: Option<Arc<Names>>) -> Frame {
+    /// The frame a capture holds: its tables, then its stream as the tree and the commands with their state
+    fn of(path: &Path, c: &dlist_bin::Capture, names: Option<Arc<Names>>) -> Frame {
         let mut f = Frame {
             path: path.to_path_buf(),
-            present: 0,
-            mem: Vec::new(),
+            present: c.present,
+            mem: c.mem.clone().unwrap_or_default(),
             issuers: HashMap::new(),
             objs: HashMap::new(),
             texs: HashMap::new(),
@@ -196,62 +196,32 @@ impl Frame {
             details: Default::default(),
             orders: Default::default(),
         };
-        // (the tables come last: a first pass reads them)
-        for l in text.lines() {
-            let (op, rest) = l.split_once(' ').unwrap_or((l, ""));
-            match op {
-                "dlist" => f.present = rest.rsplit(' ').next().and_then(|p| p.parse().ok()).unwrap_or(0),
-                "mem" => {
-                    let range = |t: &str| t.split_once('+').and_then(|(b, s)| Some((u64::from_str_radix(b, 16).ok()?, u64::from_str_radix(s, 16).ok()?)));
-                    f.mem = rest.split(' ').filter_map(range).collect();
+        for t in &c.tables {
+            match t {
+                TableRec::Issuer { id, libs, labels, frames, host } => {
+                    f.issuers.insert(*id, Issuer { libs: *libs, labels: labels.clone(), frames: frames.clone(), host: host.clone() });
                 }
-                "i" => {
-                    let w: Vec<&str> = rest.splitn(5, ' ').collect();
-                    if w.len() >= 4 {
-                        let Ok(id) = w[0].parse() else { continue };
-                        let labels = if w[2] == "-" { Vec::new() } else { w[2].split(',').map(String::from).collect() };
-                        let frames = if w[3] == "-" { Vec::new() } else { w[3].split(',').filter_map(|a| u64::from_str_radix(a, 16).ok()).collect() };
-                        let host = w.get(4).filter(|h| **h != "-").map(|h| h.split(',').filter_map(|a| u64::from_str_radix(a, 16).ok()).collect()).unwrap_or_default();
-                        f.issuers.insert(id, Issuer { libs: w[1] == "libs", labels, frames, host });
-                    }
+                TableRec::Obj { serial, words } => {
+                    let w: Vec<&str> = words.iter().map(String::as_str).filter(|w| !w.starts_with("gpu=") && !w.starts_with('L') && *w != "s0" && *w != "s1").collect();
+                    f.objs.insert(*serial, w.join(":"));
                 }
-                "x" => {
-                    if let Some((s, b)) = rest.split_once(' ') {
-                        let b: Vec<&str> = b.split(' ').filter(|w| !w.starts_with("gpu=") && !w.starts_with("L") && *w != "s0" && *w != "s1").collect();
-                        if let Ok(s) = s.parse() {
-                            f.objs.insert(s, b.join(":"));
+                TableRec::PoolTex { id, brief } => {
+                    f.texs.insert(*id, brief.clone());
+                }
+                TableRec::Prog { serial, key, known, stages } => {
+                    f.progs.insert(*serial, key.clone());
+                    // (a program whose interface the file does not give has none: pu ?; one with no stage line, none either)
+                    if !known || !stages.is_empty() {
+                        let e = f.uses.entry(*serial).or_insert_with(|| Some(Vec::new()));
+                        match (known, e.as_mut()) {
+                            (true, Some(v)) => v.extend(stages.iter().cloned()),
+                            _ => *e = None,
                         }
                     }
                 }
-                "t" => {
-                    if let Some((id, b)) = rest.split_once(' ') {
-                        if let Ok(id) = id.parse() {
-                            f.texs.insert(id, b.to_string());
-                        }
-                    }
-                }
-                "p" => {
-                    if let Some((s, b)) = rest.split_once(' ') {
-                        if let Ok(s) = s.parse() {
-                            f.progs.insert(s, b.to_string());
-                        }
-                    }
-                }
-                "pu" => {
-                    if let Some((s, b)) = rest.split_once(' ') {
-                        if let Ok(s) = s.parse() {
-                            let e = f.uses.entry(s).or_insert_with(|| Some(Vec::new()));
-                            match (StageUse::parse(b), e.as_mut()) {
-                                (Some(u), Some(v)) => v.push(u),
-                                _ => *e = None,
-                            }
-                        }
-                    }
-                }
-                _ => {}
             }
         }
-        f.build(text, bytes);
+        f.build(&c.items);
         f
     }
 
@@ -264,7 +234,7 @@ impl Frame {
         i
     }
 
-    fn build(&mut self, text: &str, line_bytes: &[Vec<Arc<[u8]>>]) {
+    fn build(&mut self, items: &[Item]) {
         struct Level {
             node: usize,
             pass_node: Option<(usize, usize)>,  // (node, pass number)
@@ -286,8 +256,8 @@ impl Frame {
             Open,
         }
         let mut prev = Prev::None;
-        for (ln, l) in text.lines().enumerate().skip(1) {
-            let (op, rest) = l.split_once(' ').unwrap_or((l, ""));
+        for it in items {
+            let (op, rest) = (&*it.op, it.rest());
             let was = std::mem::replace(&mut prev, Prev::None);
             // (the segments: a barrier, an event, a submission or a clear ends one; render targets
             // that are other objects than before too)
@@ -300,7 +270,7 @@ impl Frame {
                 }
                 _ => {}
             }
-            let lb = line_bytes.get(ln).map(Vec::as_slice).unwrap_or(&[]);
+            let lb = it.bytes.as_slice();
             match op {
                 "ubo" | "pc" if !lb.is_empty() => {
                     let w: Vec<&str> = rest.split(' ').collect();
@@ -381,7 +351,6 @@ impl Frame {
                         lv.issuer = rest.trim().parse().ok();
                     }
                 }
-                "i" | "x" | "t" | "p" => {}
                 _ => {
                     let Some(lv) = stack.last_mut() else { continue };
                     let action = ACTIONS.contains(&op);
@@ -1054,13 +1023,13 @@ fn show(f: &Frame, depth: usize) {
     print!("{out}");
 }
 
-/// A frame file's text: a binary frame read (dlist_bin), a text one as it is
-fn read_text(path: &Path) -> dlist_bin::Text {
+/// A frame file read: a binary frame (dlist_bin), or one written as text
+fn read_capture(path: &Path) -> dlist_bin::Capture {
     let b = std::fs::read(path).unwrap_or_else(|e| fail(format!("{}: {e}", path.display())));
     if b.starts_with(b"HSDLIST") {
         return dlist_bin::read(&b).unwrap_or_else(|e| fail(format!("{}: {e}", path.display())));
     }
-    dlist_bin::Text { text: String::from_utf8_lossy(&b).into_owned(), bytes: Vec::new() }
+    dlist_bin::Capture::parse(&String::from_utf8_lossy(&b))
 }
 
 /// <game>/<run>: the run's folder in the game's work folder
@@ -1232,7 +1201,7 @@ pub fn command(argv: &[String]) {
         "text" => {
             let [a] = pos[..] else { fail(HELP) };
             let (files, _) = frames_of(a);
-            print!("{}", read_text(&files[0]).text);
+            print!("{}", read_capture(&files[0]).text());
         }
         _ => fail(HELP),
     }
@@ -2296,6 +2265,32 @@ mod tests {
         let (da, db) = (fa.detail(&fa.actions[0], &[]), fb.detail(&fb.actions[0], &[]));
         assert_eq!(da.get("not-run").map(String::as_str), Some("variant being translated"));
         assert!(!db.contains_key("not-run"));
+    }
+
+    /// Frames read from their records, and from the text they print with the bytes beside its lines (as ounce read
+    /// them before it read the records itself): the same text, commands, details and canonical order.
+    /// OUNCE_DLIST_FRAMES: frame files, by spaces
+    #[test]
+    #[ignore]
+    fn frames_read_as_the_text_they_print() {
+        let paths = std::env::var("OUNCE_DLIST_FRAMES").expect("OUNCE_DLIST_FRAMES: frame files");
+        for p in paths.split(' ').filter(|p| !p.is_empty()).map(Path::new) {
+            let c = read_capture(p);
+            let text = c.text();
+            let mut t = dlist_bin::Capture::parse(&text);
+            assert_eq!(t.text(), text, "{}", p.display());
+            assert_eq!(t.items.len(), c.items.len(), "{}", p.display());
+            for (i, j) in t.items.iter_mut().zip(&c.items) {
+                i.bytes = j.bytes.clone();
+            }
+            let (fa, fb) = (Frame::of(p, &c, None), Frame::of(p, &t, None));
+            assert_eq!(fa.actions.len(), fb.actions.len(), "{}", p.display());
+            for (a, b) in fa.actions.iter().zip(&fb.actions) {
+                assert_eq!(fa.line(a), fb.line(b), "{}", p.display());
+                assert_eq!(fa.detail(a, &[]), fb.detail(b, &[]), "{}: {}", p.display(), fa.line(a));
+            }
+            assert_eq!(fa.order(&[]), fb.order(&[]), "{}", p.display());
+        }
     }
 
     #[test]

@@ -1,10 +1,13 @@
 //! The binary frames debug.dlist writes (renderer/vk_dlist.cpp write_frame; docs/dlist.md "The file"): "HSDLIST\0", then
 //! records framed as the capture's (a u32 kind, a u32 payload size, the payload 8-byte aligned). The command records are
 //! renderer/vk_packet.h's as the capture holds them (their layouts are asserted in vk_dlist.cpp); the rest are the file's
-//! own (DLF_*). Read back here as the text lines ounce dlist prints and parses (one line a record), with the bytes the
-//! text only hashes (uniform blocks, pushed and updated constants) beside their lines, and the programs' interfaces.
+//! own (DLF_*). Read here as a Capture: the stream's records as items (an op and the words ounce dlist prints after it,
+//! with the bytes the text only hashes: uniform blocks, pushed and updated constants) and the tables as records, which
+//! Frame builds from directly; Capture::text is the text `ounce dlist text` prints, Capture::parse reads it back.
 
 use std::fmt::Write as _;
+use std::borrow::Cow;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 // (renderer/vk_lists.h CmdKind)
@@ -82,9 +85,151 @@ const PRIMS: [&str; 15] =
     ["points", "lines", "lineloop", "linestrip", "tris", "tristrip", "trifan", "quads", "quadstrip", "polygon", "linesadj", "linestripadj", "trisadj", "tristripadj", "patches"];
 
 /// A frame read: its text (the lines ounce dlist parses) and, by line, the bytes a line hashes
-pub struct Text {
-    pub text: String,
-    pub bytes: Vec<Vec<Arc<[u8]>>>,
+/// A frame read: its present, the guest memory's host ranges, its records in order as items (a line of the text each)
+/// and its tables (issuers, objects, the pool's textures, programs) in the file's order
+pub struct Capture {
+    pub present: u64,
+    pub mem: Option<Vec<(u64, u64)>>,
+    pub items: Vec<Item>,
+    pub tables: Vec<TableRec>,
+}
+
+/// A record of the frame's stream: its op ("s", "l", "tex", "draw", ...), what follows it on its line, and the bytes
+/// it carries (a uniform block's, a push's)
+pub struct Item {
+    pub op: Cow<'static, str>,
+    pub rest: Option<String>,
+    pub bytes: Vec<Arc<[u8]>>,
+}
+
+impl Item {
+    pub fn rest(&self) -> &str {
+        self.rest.as_deref().unwrap_or("")
+    }
+
+    fn of(line: &str, bytes: Vec<Arc<[u8]>>) -> Item {
+        let (op, rest) = match line.split_once(' ') {
+            Some((op, rest)) => (op, Some(rest.to_string())),
+            None => (line, None),
+        };
+        Item { op: OPS.iter().find(|o| **o == op).map_or_else(|| Cow::Owned(op.to_string()), |o| Cow::Borrowed(*o)), rest, bytes }
+    }
+}
+
+/// The ops the file's records read as
+const OPS: &[&str] = &[
+    "s", "l", "k", "e", "!", "-", "@", "sig", "wait", "bar", "rep", "rst", "ren", "cond", "cpbb", "clrb", "uub", "stride", "cpbt", "cptb", "cptt", "clr",
+    "clrds", "clrt", "rt", "vp", "sc", "dr", "prog", "blend", "cstate", "chmask", "ms", "poly", "ds", "bc", "stencil", "pofs", "dclamp", "rdisc",
+    "prestart", "va", "vs", "vb", "ubo", "ssbo", "dubo", "dssbo", "tex", "smp", "img", "pc", "draw", "drawx", "drawind", "mesh", "disp", "dispind",
+];
+
+/// A table entry
+pub enum TableRec {
+    /// The code that recorded commands: the boundary labels on its thread, the guest's and the host's return addresses
+    Issuer { id: u32, libs: bool, labels: Vec<String>, frames: Vec<u64>, host: Vec<u64> },
+    /// A texture object named by a command: what its `x` line says after its serial
+    Obj { serial: u64, words: Vec<String> },
+    PoolTex { id: u32, brief: String },
+    /// A program: its stages' shader keys, and what its stages read (known: the renderer knew when it wrote them)
+    Prog { serial: u64, key: String, known: bool, stages: Vec<StageUse> },
+}
+
+impl Capture {
+    /// The text (docs/dlist.md, "The file"): a line an item, then the tables
+    pub fn text(&self) -> String {
+        let mut s = format!("dlist 1 present {}\n", self.present);
+        if let Some(m) = &self.mem {
+            let _ = writeln!(s, "mem {}", m.iter().map(|(b, n)| format!("{b:x}+{n:x}")).collect::<Vec<_>>().join(" "));
+        }
+        for i in &self.items {
+            s.push_str(&i.op);
+            if let Some(r) = &i.rest {
+                s.push(' ');
+                s.push_str(r);
+            }
+            s.push('\n');
+        }
+        let hexes = |v: &[u64]| if v.is_empty() { "-".to_string() } else { v.iter().map(|a| format!("{a:x}")).collect::<Vec<_>>().join(",") };
+        let mut uses = String::new();
+        for t in &self.tables {
+            match t {
+                TableRec::Issuer { id, libs, labels, frames, host } => {
+                    let labels = if labels.is_empty() { "-".into() } else { labels.join(",") };
+                    let _ = writeln!(s, "i {id} {} {labels} {} {}", if *libs { "libs" } else { "game" }, hexes(frames), hexes(host));
+                }
+                TableRec::Obj { serial, words } => {
+                    let _ = writeln!(s, "x {serial} {}", words.join(" "));
+                }
+                TableRec::PoolTex { id, brief } => {
+                    let _ = writeln!(s, "t {id} {brief}");
+                }
+                TableRec::Prog { serial, key, known, stages } => {
+                    let _ = writeln!(s, "p {serial} {key}");
+                    if !known {
+                        let _ = writeln!(uses, "pu {serial} ?");
+                    }
+                    for x in stages {
+                        let _ = writeln!(uses, "pu {serial} {}", x.text());
+                    }
+                }
+            }
+        }
+        s + &uses
+    }
+
+    /// Read back from text() (a frame written as text by an older ounce)
+    pub fn parse(text: &str) -> Capture {
+        let mut c = Capture { present: 0, mem: None, items: Vec::new(), tables: Vec::new() };
+        let mut progs: HashMap<u64, usize> = HashMap::new();
+        for l in text.lines() {
+            let (op, rest) = l.split_once(' ').unwrap_or((l, ""));
+            match op {
+                "dlist" => c.present = rest.rsplit(' ').next().and_then(|p| p.parse().ok()).unwrap_or(0),
+                "mem" => {
+                    let range = |t: &str| t.split_once('+').and_then(|(b, s)| Some((u64::from_str_radix(b, 16).ok()?, u64::from_str_radix(s, 16).ok()?)));
+                    c.mem = Some(rest.split(' ').filter_map(range).collect());
+                }
+                "i" => {
+                    let w: Vec<&str> = rest.splitn(5, ' ').collect();
+                    let Some(id) = w.first().and_then(|i| i.parse().ok()).filter(|_| w.len() >= 4) else { continue };
+                    let hexes = |s: Option<&&str>| s.filter(|h| **h != "-").map(|h| h.split(',').filter_map(|a| u64::from_str_radix(a, 16).ok()).collect()).unwrap_or_default();
+                    let labels = if w[2] == "-" { Vec::new() } else { w[2].split(',').map(String::from).collect() };
+                    c.tables.push(TableRec::Issuer { id, libs: w[1] == "libs", labels, frames: hexes(w.get(3)), host: hexes(w.get(4)) });
+                }
+                "x" => {
+                    if let Some((s, b)) = rest.split_once(' ').and_then(|(s, b)| Some((s.parse().ok()?, b))) {
+                        c.tables.push(TableRec::Obj { serial: s, words: b.split(' ').map(String::from).collect() });
+                    }
+                }
+                "t" => {
+                    if let Some((id, b)) = rest.split_once(' ').and_then(|(i, b)| Some((i.parse().ok()?, b))) {
+                        c.tables.push(TableRec::PoolTex { id, brief: b.to_string() });
+                    }
+                }
+                "p" => {
+                    if let Some((s, b)) = rest.split_once(' ').and_then(|(s, b)| Some((s.parse().ok()?, b))) {
+                        progs.insert(s, c.tables.len());
+                        c.tables.push(TableRec::Prog { serial: s, key: b.to_string(), known: true, stages: Vec::new() });
+                    }
+                }
+                "pu" => {
+                    let Some((s, b)) = rest.split_once(' ').and_then(|(s, b)| Some((s.parse::<u64>().ok()?, b))) else { continue };
+                    let at = *progs.entry(s).or_insert_with(|| {
+                        c.tables.push(TableRec::Prog { serial: s, key: String::new(), known: true, stages: Vec::new() });
+                        c.tables.len() - 1
+                    });
+                    if let TableRec::Prog { known, stages, .. } = &mut c.tables[at] {
+                        match StageUse::parse(b) {
+                            Some(u) => stages.push(u),
+                            None => *known = false,
+                        }
+                    }
+                }
+                _ => c.items.push(Item::of(l, Vec::new())),
+            }
+        }
+        c
+    }
 }
 
 struct Rd<'a>(&'a [u8]);
@@ -276,18 +421,14 @@ impl StageUse {
 }
 
 struct Out {
-    text: String,
-    bytes: Vec<Vec<Arc<[u8]>>>,
+    items: Vec<Item>,
 }
 impl Out {
     fn line(&mut self, s: &str) {
-        self.text.push_str(s);
-        self.text.push('\n');
-        self.bytes.push(Vec::new());
+        self.items.push(Item::of(s, Vec::new()));
     }
     fn line_with(&mut self, s: &str, b: Vec<Arc<[u8]>>) {
-        self.line(s);
-        *self.bytes.last_mut().unwrap() = b;
+        self.items.push(Item::of(s, b));
     }
 }
 
@@ -311,7 +452,7 @@ fn records(b: &[u8]) -> Result<Vec<(u32, &[u8])>, String> {
     Ok(out)
 }
 
-pub fn read(b: &[u8]) -> Result<Text, String> {
+pub fn read(b: &[u8]) -> Result<Capture, String> {
     let recs = records(b)?;
     let mut blobs: Vec<Arc<[u8]>> = Vec::new();
     for (k, p) in &recs {
@@ -323,9 +464,10 @@ pub fn read(b: &[u8]) -> Result<Text, String> {
             blobs[i] = Arc::from(&p[8..]);
         }
     }
-    let mut o = Out { text: String::new(), bytes: Vec::new() };
+    let mut c = Capture { present: 0, mem: None, items: Vec::new(), tables: Vec::new() };
+    let mut o = Out { items: Vec::with_capacity(recs.len()) };
     let mut slot = [0u64; 9];
-    let (mut sub, mut tables) = (0usize, Vec::new());
+    let mut sub = 0usize;
     let mut i = 0;
     let next_is = |i: usize, k: u32| recs.get(i + 1).filter(|r| r.0 == k).map(|r| r.1);
     while i < recs.len() {
@@ -336,10 +478,10 @@ pub fn read(b: &[u8]) -> Result<Text, String> {
                 if r.u32(0) != VERSION {
                     return Err(format!("frame file version {} (ounce reads {VERSION}): rebuild ounce or capture again", r.u32(0)));
                 }
-                o.line(&format!("dlist 1 present {}", r.u64(8)));
+                c.present = r.u64(8);
                 // (the guest memory's host ranges, base+size: the static image, the heap, the regions, the system's)
                 if p.len() >= 80 {
-                    o.line(&format!("mem {}", (0..4).map(|i| format!("{:x}+{:x}", r.u64(16 + 16 * i), r.u64(24 + 16 * i))).collect::<Vec<_>>().join(" ")));
+                    c.mem = Some((0..4).map(|i| (r.u64(16 + 16 * i), r.u64(24 + 16 * i))).collect());
                 }
             }
             DLF_BLOB => {}
@@ -379,7 +521,33 @@ pub fn read(b: &[u8]) -> Result<Text, String> {
                 }
             }
             DLF_UBO | DLF_HANDLES => {}
-            DLF_ISSUER | DLF_OBJ | DLF_POOLTEX | DLF_PROG => tables.push((kind, p)),
+            DLF_ISSUER => {
+                let (id, libs, nl, nf, nh) = (r.u32(0), r.u32(4), r.u32(8) as usize, r.u32(12) as usize, r.u32(16) as usize);
+                let labels: Vec<String> = r.tail(24 + 8 * (nf + nh)).split(|c| *c == 0).take(nl).map(|s| String::from_utf8_lossy(s).into_owned()).collect();
+                let frames = (0..nf).map(|k| r.u64(24 + 8 * k)).collect();
+                let host = (0..nh).map(|k| r.u64(24 + 8 * (nf + k))).collect();
+                c.tables.push(TableRec::Issuer { id, libs: libs != 0, labels, frames, host });
+            }
+            DLF_OBJ => {
+                let (w, h, d) = (r.u32(16), r.u32(20), r.u32(24));
+                let size = if d > 1 { format!("{w}x{h}x{d}") } else { format!("{w}x{h}") };
+                let words = vec![size, format!("f{}", hx(r.u32(28) as u64)), format!("t{}", r.i32(32)), format!("L{}", r.u32(36)), format!("s{}", r.i32(40)), format!("gpu={:x}", r.u64(8))];
+                c.tables.push(TableRec::Obj { serial: r.u64(0), words });
+            }
+            DLF_POOLTEX => c.tables.push(TableRec::PoolTex { id: r.u32(0), brief: String::from_utf8_lossy(&p[8..]).into_owned() }),
+            DLF_PROG => {
+                let (serial, n) = (r.u64(0), r.u32(16) as usize);
+                let key = String::from_utf8_lossy(r.tail(24 + 128 * n)).into_owned();
+                // (as the text gives them: a uniform slot's bytes only where the stage reads the slot)
+                let stages = (0..n).map(|k| {
+                    let mut u = StageUse::read(&r, 24 + 128 * k);
+                    for s in (0..16).filter(|s| u.ubo >> s & 1 == 0) {
+                        u.ubo_used[s] = 0;
+                    }
+                    u
+                });
+                c.tables.push(TableRec::Prog { serial, key, known: r.u32(20) != 0, stages: stages.collect() });
+            }
             k if k < DL_ISSUER => {
                 // (the uniform blocks and deferred handles after it)
                 let mut ubos: Vec<(u64, u64, Option<Arc<[u8]>>)> = Vec::new();
@@ -403,50 +571,8 @@ pub fn read(b: &[u8]) -> Result<Text, String> {
         }
         i += 1;
     }
-    // (the tables: issuers, objects, the pool's textures, programs and their interfaces)
-    let mut uses = Vec::new();
-    for (kind, p) in tables {
-        let r = Rd(p);
-        match kind {
-            DLF_ISSUER => {
-                let (id, libs, nl, nf, nh) = (r.u32(0), r.u32(4), r.u32(8) as usize, r.u32(12) as usize, r.u32(16) as usize);
-                let hexes = |at: usize, n: usize| if n == 0 { "-".to_string() } else { (0..n).map(|k| format!("{:x}", r.u64(at + 8 * k))).collect::<Vec<_>>().join(",") };
-                let labels: Vec<String> = r.tail(24 + 8 * (nf + nh)).split(|c| *c == 0).take(nl).map(|s| String::from_utf8_lossy(s).into_owned()).collect();
-                o.line(&format!(
-                    "i {id} {} {} {} {}",
-                    if libs != 0 { "libs" } else { "game" },
-                    if labels.is_empty() { "-".into() } else { labels.join(",") },
-                    hexes(24, nf),
-                    hexes(24 + 8 * nf, nh)
-                ));
-            }
-            DLF_OBJ => {
-                let (w, h, d) = (r.u32(16), r.u32(20), r.u32(24));
-                let mut s = format!("x {} {w}x{h}", r.u64(0));
-                if d > 1 {
-                    let _ = write!(s, "x{d}");
-                }
-                let _ = write!(s, " f{} t{} L{} s{} gpu={:x}", hx(r.u32(28) as u64), r.i32(32), r.u32(36), r.i32(40), r.u64(8));
-                o.line(&s);
-            }
-            DLF_POOLTEX => o.line(&format!("t {} {}", r.u32(0), String::from_utf8_lossy(&p[8..]))),
-            DLF_PROG => {
-                let (serial, n) = (r.u64(0), r.u32(16) as usize);
-                o.line(&format!("p {serial} {}", String::from_utf8_lossy(r.tail(24 + 128 * n))));
-                if r.u32(20) == 0 {
-                    uses.push(format!("pu {serial} ?"));
-                }
-                for k in 0..n {
-                    uses.push(format!("pu {serial} {}", StageUse::read(&r, 24 + 128 * k).text()));
-                }
-            }
-            _ => {}
-        }
-    }
-    for u in uses {
-        o.line(&u);
-    }
-    Ok(Text { text: o.text, bytes: o.bytes })
+    c.items = o.items;
+    Ok(c)
 }
 
 /// A command record's line (renderer/vk_packet.h's layouts)
@@ -687,11 +813,13 @@ mod tests {
         prog.extend(u);
         prog.extend(b"4:00ff");
         rec(&mut b, DLF_PROG, &prog);
-        let t = read(&b).unwrap();
+        let c = read(&b).unwrap();
+        let t = c.text();
         let want = "dlist 1 present 7\ns 0 q10\nl 5 job lr=ab key=77\n@ 3\nrt 1 c0=x42 d=-\nubo 4 3 1000+4#5734a87d\ndraw tris 0 3 i1 b0\n! variant being translated\ne\n\
                     i 3 libs gsys::Draw - 1234\np 9 4:00ff\npu 9 4 tex=0,2 smp=- img=- imgw=- ubo=3:64 ssbo=- ssbow=- pc=0 va=- any=tex\n";
-        assert_eq!(t.text, want);
-        assert_eq!(&*t.bytes[5][0], &[1, 2, 3, 4]);
+        assert_eq!(t, want);
+        assert_eq!(Capture::parse(&t).text(), want);
+        assert_eq!((&*c.items[4].op, &*c.items[4].bytes[0]), ("ubo", &[1u8, 2, 3, 4][..]));
         assert_eq!(fnv(&[1, 2, 3, 4]), 0x5734a87d);
         let u = StageUse::parse("4 tex=0,2 smp=- img=- imgw=- ubo=3:64 ssbo=- ssbow=- pc=0 va=- any=tex").unwrap();
         assert_eq!((u.tex[0], u.ubo, u.ubo_used[3], u.tex_any), (0b101, 0b1000, 64, true));
