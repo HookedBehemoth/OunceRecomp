@@ -16,11 +16,11 @@ void Place(StreamGpuMemory* out, const StreamTexture& texture) {
     if (texture.gpu.memory == nullptr) return;
     const StreamHeaps& heaps = *texture.gpu_heaps;
     // (the difference's low 32 bits)
-    out->offset = static_cast<s64>(static_cast<s32>(reinterpret_cast<u64>(texture.gpu.memory) - heaps.gpu_address));
-    out->block = &heaps.gpu_block;
-    out->memory = heaps.gpu_block.memory;
+    out->offset = static_cast<s64>(static_cast<s32>(reinterpret_cast<u64>(texture.gpu.memory) - heaps.memory.start));
+    out->block = &heaps.GetGpuBlock();
+    out->memory = heaps.GetGpuBlock().memory;
     if (out->memory == nullptr) return;
-    if (out->memory->pool != nullptr) out->offset += heaps.gpu_block.address - out->memory->pool->address;
+    if (out->memory->pool != nullptr) out->offset += heaps.GetGpuBlock().address - out->memory->pool->address;
     out->unk_08 = out->memory->unk_10c;
 }
 
@@ -61,7 +61,7 @@ void StreamMemory::SetOwner(u32 offset) {
 
 void StreamTexture::ClearMemory() {
     if (cpu.memory != nullptr) std::memset(cpu.memory, 0, static_cast<usize>(cpu.size));
-    if (gpu.memory != nullptr && (gpu_heaps->flags & StreamHeaps::Flag_GpuOnly) == 0) {
+    if (gpu.memory != nullptr && (gpu_heaps->memory.flags & StreamHeaps::Flag_GpuOnly) == 0) {
         std::memset(gpu.memory, 0, static_cast<usize>(gpu.size));
     }
 }

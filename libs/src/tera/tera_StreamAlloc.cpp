@@ -1,6 +1,8 @@
 #include <cstdlib>
 
+#include "agl/agl_TextureData.h"
 #include "nn/os/os_Atomic.h"
+#include "nn/os/os_Tick.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 #include "tera/tera_System.h"
@@ -142,6 +144,116 @@ void StreamManager::FreeAllocation(StreamAllocation* allocation) {
     if (allocation->gpu_memory != nullptr) {
         allocation->gpu_heaps->gpu->Free(reinterpret_cast<u64>(allocation->gpu_memory));
     }
+}
+
+// ---- A group of heaps taken away ----
+
+namespace {
+
+// How long the removal sleeps between its tries of the drop lock: a 60th of a second (the game's constant)
+constexpr f32 kDropLockSleep = 1.0f / 60.0f;
+
+// The share of the timing's span, at most 1
+f64 ClampShare(f64 share) { return share > 1.0 ? 1.0 : share; }
+
+}  // namespace
+
+// stream_heaps_remove
+bool StreamManager::RemoveHeaps(StreamHeaps* group) {
+    if (!nn::os::TryLockMutex(&drop_mutex)) {
+        do {
+            static const s64 s_Frequency = nn::os::GetSystemTickFrequency();
+            nn::os::SleepThread(nn::os::ConvertToTimeSpan(static_cast<s64>(static_cast<f32>(s_Frequency) * kDropLockSleep)));
+        } while (!nn::os::TryLockMutex(&drop_mutex));
+    }
+    nn::os::LockMutex(&drop_mutex);
+    nn::os::UnlockMutex(&drop_mutex);
+
+    // (the game's arithmetic: with a start the shares are scaled by 0, without one the end lands in +0x28)
+    if (StreamHeapsTiming* record = timing; record != nullptr && record->heaps == group) {
+        const u64 start = record->start;
+        f64 scale;
+        f64 share20;
+        f64 share28;
+        f64 share40;
+        f64 share30;
+        if (start == 0) {
+            scale = static_cast<f64>(record->end);
+            share28 = 1.0;
+            share40 = 0.0;
+            share30 = 0.0;
+            share20 = 0.0;
+        } else {
+            const u64 span = record->end - start;
+            record->unk_08 = 0;
+            record->start = 0;
+            record->end = 0;
+            const f64 length = static_cast<f64>(span);
+            share20 = ClampShare(static_cast<f64>(record->unk_20 - start) / length);
+            share28 = ClampShare(static_cast<f64>(record->unk_28 - start) / length);
+            share40 = ClampShare(static_cast<f64>(record->unk_40 - start) / length);
+            share30 = ClampShare(static_cast<f64>(record->unk_30 - start) / length);
+            scale = 0.0;
+        }
+        record->heaps = nullptr;
+        record->unk_20 = static_cast<u64>(scale * share20);
+        record->unk_28 = static_cast<u64>(scale * share28);
+        record->unk_40 = static_cast<u64>(scale * share40);
+        record->unk_30 = static_cast<u64>(scale * share30);
+    }
+
+    nn::os::LockMutex(&heap_mutex);
+    if ((compaction_cpu != nullptr && group->cpu == compaction_cpu->heap) ||
+        (compaction_gpu != nullptr && group->gpu == compaction_gpu->heap)) {
+        DrainCompaction();
+    }
+    DropTexturesOf(group);
+    DestroyReleased(group, true);
+    heaps.erase(group);
+    if (group != nullptr) {
+        if (group->whole != nullptr) {
+            agl::ResourceHeapMemory& memory = group->memory;
+            if ((memory.flags & agl::ResourceHeapMemory::Flag_PoolMade) != 0) {
+                memory.block.Release();
+                memory.flags &= static_cast<u8>(~(agl::ResourceHeapMemory::Flag_PoolMade | agl::ResourceHeapMemory::Flag_NoPool));
+            }
+            group->frame->unk_20();
+            group->whole->FreeStorage(group->frame);
+            group->frame = nullptr;
+            void* cpuStorage = reinterpret_cast<void*>(group->cpu->first->address);
+            group->cpu->unk_28();
+            group->whole->FreeStorage(cpuStorage);
+            group->cpu = nullptr;
+            void* gpuStorage = reinterpret_cast<void*>(group->gpu->first->address);
+            group->gpu->unk_28();
+            group->whole->FreeStorage(gpuStorage);
+            group->gpu = nullptr;
+            memory.start = 0;
+            memory.size = 0;
+        }
+        group->whole = nullptr;
+        group->memory.block.Destruct();
+        // (the nn::gfx pool's destructor, f_8021d670, is empty)
+        agl::DeleteObject(group, sizeof(StreamHeaps));
+    }
+    nn::os::UnlockMutex(&heap_mutex);
+
+    nn::os::LockMutex(&heap_mutex);
+    range_gpu = 0;
+    range_cpu = 0;
+    used_gpu = 0;
+    used_cpu = 0;
+    for (StreamHeaps* other : heaps) {
+        used_cpu += other->cpu->used;
+        used_gpu += other->gpu->used;
+        range_cpu += other->cpu->last->address - other->cpu->first->address;
+        range_gpu += other->gpu->last->address - other->gpu->first->address;
+    }
+    nn::os::UnlockMutex(&heap_mutex);
+
+    if (void* scenes = System::GetInstance().shown_scenes) InvalidateShownScenes(scenes, false);
+    nn::os::UnlockMutex(&drop_mutex);
+    return true;
 }
 
 }  // namespace tera

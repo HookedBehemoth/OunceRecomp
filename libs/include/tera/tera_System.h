@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_GPUMemBlock.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_ReaderWriterLock.h"
@@ -289,7 +290,8 @@ public:
     virtual void unk_20() = 0;
     virtual void unk_28() = 0;
     virtual void unk_30() = 0;
-    virtual void unk_38() = 0;
+    // (the heap holding the others: the storage of one of them given back)
+    virtual void FreeStorage(void* storage) = 0;                         // +0x38
     virtual void* Alloc(u64 size, s32 align, u32 a, u32 b, u32 c) = 0;   // +0x40
     virtual void Free(u64 address) = 0;                                  // +0x48
     virtual void unk_50() = 0;
@@ -353,20 +355,45 @@ static_assert(NN_OFFSETOF(StreamFrameHeap, first) == 0x1ed8);
 
 // The heaps of one group of textures
 struct StreamHeaps {
-    static constexpr u8 Flag_GpuOnly = 1u << 1;   // the CPU cannot write the GPU memory
+    static constexpr u8 Flag_GpuOnly = agl::ResourceHeapMemory::Flag_NoPool;   // the CPU cannot write the GPU memory
 
-    u64 gpu_address;                    // +0x000
-    u8 unk_008[0x130 - 0x8];
-    StreamGpuMemory::Block gpu_block;   // +0x130
-    u8 unk_148[0x290 - 0x148];
-    u8 flags;                           // +0x290
-    u8 unk_291[0x7];
+    agl::ResourceHeapMemory memory;     // +0x000: the GPU memory (its start the heaps' address) and its pool (0x298)
     StreamHeap* whole;        // +0x298: holds the three
     StreamFrameHeap* frame;   // +0x2a0
     StreamHeap* cpu;      // +0x2a8
     StreamHeap* gpu;      // +0x2b0
+    u8 unk_2b8[0x2d0 - 0x2b8];
+
+    // The block as the textures' GPU memory names it (the game reads the block's memory and pool through this view)
+    const StreamGpuMemory::Block& GetGpuBlock() const {
+        return *reinterpret_cast<const StreamGpuMemory::Block*>(&memory.block);
+    }
 };
 static_assert(NN_OFFSETOF(StreamHeaps, whole) == 0x298);
+static_assert(sizeof(StreamHeaps) == 0x2d0);
+
+// The time a group of heaps took, kept by the stream manager (+0x7fc8; its meaning is a guess)
+struct StreamHeapsTiming {
+    const StreamHeaps* heaps;   // +0x00: whose
+    u64 unk_08;
+    u64 start;                  // +0x10
+    u64 end;                    // +0x18
+    u64 unk_20;
+    u64 unk_28;
+    u64 unk_30;
+    u64 unk_38;
+    u64 unk_40;
+};
+static_assert(NN_OFFSETOF(StreamHeapsTiming, unk_40) == 0x40);
+
+// A compaction of one of the heaps (the manager's +0x7bc8 for the CPU's, +0x7bd0 for the GPU's)
+struct StreamCompaction {
+    u8 unk_00[0xa8];
+    const StreamHeap* heap;     // +0xa8: the heap being compacted (an agl CompactibleHeap)
+};
+
+// The shown scenes' resources marked to be looked at again, with isRefresh their textures' streaming refreshed
+GUEST_CALL(tera_shown_scenes_invalidate) void InvalidateShownScenes(void* pScenes, bool isRefresh);
 
 // A name shared by the jobs and textures that use it
 struct StreamName {
@@ -636,13 +663,19 @@ struct StreamManager {
     };
     LayoutMiss layout_misses[0x10];          // +0x7b20
     StreamFileDevice* file_device;           // +0x7ba0: null: the default one
-    u8 unk_7ba8[0x7ec0 - 0x7ba8];
+    u8 unk_7ba8[0x7bc8 - 0x7ba8];
+    StreamCompaction* compaction_cpu;        // +0x7bc8
+    StreamCompaction* compaction_gpu;        // +0x7bd0
+    u8 unk_7bd8[0x7ec0 - 0x7bd8];
     u64 used_cpu;                            // +0x7ec0: the memory in use at the last allocation
     u64 used_gpu;                            // +0x7ec8
-    u8 unk_7ed0[0x7ee0 - 0x7ed0];
+    u64 range_cpu;                           // +0x7ed0: the heaps' ranges, summed when a group goes
+    u64 range_gpu;                           // +0x7ed8
     u8 request_listeners[6][0x20];           // +0x7ee0: StreamListeners
     u8 unk_7fa0[0x20];
     u16 serial;                              // +0x7fc0
+    u8 unk_7fc2[0x6];
+    StreamHeapsTiming* timing;               // +0x7fc8
 
     StreamListener* GetRequestListener(u32 i) { return reinterpret_cast<StreamListener*>(request_listeners[i]); }
 
@@ -680,6 +713,17 @@ struct StreamManager {
 
     // Loads a terrain texture from its file; false when its node is gone or the file is bad
     bool LoadTile(StreamLoad& load, const u8* file);
+
+    // A group of heaps taken away (stream_heaps_remove): after the drop lock (polled), the timing of the group closed, a
+    // compaction of its heaps finished, its textures dropped and destroyed, the group unlinked, its heaps and memory
+    // ended and the object freed; then the sums of the heaps' use made again and the shown scenes' resources marked
+    GUEST_REPLACE(stream_heaps_remove) bool RemoveHeaps(StreamHeaps* group);
+    // The compactions running finished (the engine's)
+    GUEST_CALL(stream_compaction_drain) void DrainCompaction();
+    // The jobs and present textures of a group retired (the engine's)
+    GUEST_CALL(stream_heaps_drop_textures) void DropTexturesOf(StreamHeaps* group);
+    // The released textures in a group's heaps destroyed (all with a null group), told first with isNotify
+    GUEST_CALL(stream_released_destroy) void DestroyReleased(StreamHeaps* group, bool isNotify);
 
     // The shared names
     const char* AcquireName(const char* text, u32 hash);
@@ -731,6 +775,9 @@ static_assert(NN_OFFSETOF(StreamManager, scenes) == 0x7aa0);
 static_assert(NN_OFFSETOF(StreamManager, pooled_names) == 0x79a8);
 static_assert(NN_OFFSETOF(StreamManager, request_listeners) == 0x7ee0);
 static_assert(NN_OFFSETOF(StreamManager, serial) == 0x7fc0);
+static_assert(NN_OFFSETOF(StreamManager, compaction_cpu) == 0x7bc8);
+static_assert(NN_OFFSETOF(StreamManager, range_gpu) == 0x7ed8);
+static_assert(NN_OFFSETOF(StreamManager, timing) == 0x7fc8);
 
 // The engine's graphics system (a singleton).
 struct System {
