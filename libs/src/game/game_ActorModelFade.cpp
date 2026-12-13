@@ -56,7 +56,7 @@ void ApplyAlpha(const ActorModelFade& fade) {
     const f32 alpha = 0.0f <= fade.fade ? upper : 0.0f;
     if (pModel->alpha != alpha) {
         pModel->alpha = alpha;
-        pModel->flags |= ActorFadeModel::Flag_AlphaChanged;
+        pModel->flags |= ActorFadeModelFlag::AlphaChanged;
     }
 }
 
@@ -131,7 +131,7 @@ void WriteBlocks(ActorModelFade& fade, const ActorModelParam* pParam, const Acto
 void UpdateTarget(ActorModelFade& fade, f32 frameRate) {
     const ActorModelParam* pParam = TakeParam(fade);
     if (fade.pOwner->state != ActorState::Active) return;
-    if ((fade.flags & ActorModelFade::Flag_Fades) == 0) {
+    if (!nn::util::HasAny(fade.flags, ActorModelFadeFlag::Fades)) {
         const f32 step = frameRate * DefaultRate;
         const f32 current = fade.fade;
         if (current < 1.0f) {
@@ -172,7 +172,7 @@ void UpdateVisibility(ActorModelFade& fade, f32 frameRate) {
         fade.frameCounter = 0;
         return;
     }
-    if (fade.flags & ActorModelFade::Flag_Fades) {
+    if (nn::util::HasAny(fade.flags, ActorModelFadeFlag::Fades)) {
         f32 coverage = 0.0f;
         for (s32 i = 0; i < fade.blockCount; ++i) {
             const f32 c = fade.ppBlocks[i]->coverage;
@@ -195,12 +195,14 @@ void UpdateVisibility(ActorModelFade& fade, f32 frameRate) {
         }
     }
 
-    const u16 stateFlags = s_pActorFadeGameState->flags;
-    const bool forced = (stateFlags & (ActorFadeGameState::Flag_ForceA | ActorFadeGameState::Flag_ForceB)) != 0 ||
-                        (stateFlags & ActorFadeGameState::Flag_ForceC) != 0;
-    if ((fade.flags & ActorModelFade::Flag_Fades) && (s_pActorFadeStageHolder->pStage == nullptr || forced)) {
+    // (as plain integers: the helpers' calls, seen before they are inlined, move the test ahead of the stage's)
+    constexpr u16 kForcesAB = nn::util::ToUnderlying(ActorFadeGameFlag::ForceA | ActorFadeGameFlag::ForceB);
+    constexpr u16 kForcesC = nn::util::ToUnderlying(ActorFadeGameFlag::ForceC);
+    const u16 stateFlags = static_cast<u16>(s_pActorFadeGameState->flags);
+    const bool forced = (stateFlags & kForcesAB) != 0 || (stateFlags & kForcesC) != 0;
+    if (nn::util::HasAny(fade.flags, ActorModelFadeFlag::Fades) && (s_pActorFadeStageHolder->pStage == nullptr || forced)) {
         const u8 counter = fade.frameCounter;
-        bool due = counter == ActorModelFade::Counter_Off;
+        bool due = counter == ActorModelFade::kFrameCounterOff;
         if (!due) {
             fade.frameCounter = static_cast<u8>(counter + 1);
             due = counter > 7;

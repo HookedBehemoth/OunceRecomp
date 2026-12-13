@@ -40,13 +40,21 @@ static_assert(NN_OFFSETOF(ActorModelParamResource, refCount) == 0x164);
 
 struct ActorFadeOwner;
 
+/// The fade model's flags (+0x120)
+enum class ActorFadeModelFlag : u32 {
+    AlphaChanged = 1u << 8,
+};
+NN_UTIL_ENUM_FLAGS(ActorFadeModelFlag)
+/// The fade model's state bits (+0x128)
+enum class ActorFadeModelState : u8 {
+    Busy = 1u << 2,         // the actor keeps ActorCalcFlag::ModelBusy while it is set
+    NoShownStep = 0xc,      // either bit: the shown value is not stepped
+    ShownMax = 1u << 7,     // shownMax bounds the shown value (else 1)
+};
+NN_UTIL_ENUM_FLAGS(ActorFadeModelState)
+
 /// The model whose alpha the fade sets
 struct ActorFadeModel {
-    static constexpr u32 Flag_AlphaChanged = 1u << 8;
-    static constexpr u8 State_Busy = 1u << 2;          // the actor keeps CalcFlag_ModelBusy while it is set
-    static constexpr u8 State_NoShownStep = 0xc;       // either bit: the shown value is not stepped
-    static constexpr u8 State_ShownMax = 1u << 7;      // shownMax bounds the shown value (else 1)
-
     u8 reserved000[0x18];
     ActorFadeOwner* pActor;          // +0x18
     u8 reserved020[0x7c - 0x20];
@@ -55,9 +63,9 @@ struct ActorFadeModel {
     u8 reserved084[4];
     f32 shown;                       // +0x88: stepped by 1/6 a frame toward shownMax or 0 (actor_model_shown_set)
     u8 reserved08c[0x120 - 0x8c];
-    u32 flags;                       // +0x120
+    ActorFadeModelFlag flags;        // +0x120
     u8 reserved124[4];
-    u8 state;                        // +0x128: State_*
+    ActorFadeModelState state;       // +0x128
 };
 static_assert(NN_OFFSETOF(ActorFadeModel, pActor) == 0x18);
 static_assert(NN_OFFSETOF(ActorFadeModel, alpha) == 0x7c);
@@ -135,26 +143,33 @@ static_assert(NN_OFFSETOF(ActorFadeModelHolder, pProcWatch) == 0x3d0);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pComponent420) == 0x420);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pPartFlags) == 0x458);
 
+/// The actor record's flags (+0x98)
+enum class ActorRecordFlag : u32 {
+    LinkPending = 1u << 11,
+    Linked = 1u << 13,
+    SwitchOff = 1u << 30,
+};
+NN_UTIL_ENUM_FLAGS(ActorRecordFlag)
+
 /// The actor's record in the placements (actor +0x3d8)
 struct ActorRecord {
-    static constexpr u32 Flag_LinkPending = 1u << 11;
-    static constexpr u32 Flag_Linked = 1u << 13;
-    static constexpr u32 Flag_SwitchOff = 1u << 30;
-
     u8 reserved00[0x98];
-    u32 flags;                               // +0x98
+    ActorRecordFlag flags;                   // +0x98
 };
 static_assert(NN_OFFSETOF(ActorRecord, flags) == 0x98);
 
 /// An attachment of the actor (actor +0x2c0..+0x2d8) and its state (+0x28)
+/// The attachment state's flags (+0x17)
+enum class ActorAttachmentFlag : u8 {
+    Idle = 1u << 1,
+};
+NN_UTIL_ENUM_FLAGS(ActorAttachmentFlag)
 struct ActorAttachmentState {
-    static constexpr u8 Flag_Idle = 1u << 1;
-
     u8 reserved00[0x14];
     u8 lodPeriod;                            // +0x14: the frames between its steps (0: none; the unit's LOD)
     u8 lodPhase;                             // +0x15: the frame its steps count from
     u8 reserved16;
-    u8 flags;                                // +0x17
+    ActorAttachmentFlag flags;               // +0x17
 };
 static_assert(NN_OFFSETOF(ActorAttachmentState, lodPeriod) == 0x14);
 struct ActorAttachment {
@@ -256,10 +271,15 @@ static_assert(NN_OFFSETOF(ActorFadeOwner, calcFlags) == 0x6a4);
 static_assert(NN_OFFSETOF(ActorFadeOwner, calcFrame) == 0x6ac);
 static_assert(NN_OFFSETOF(ActorFadeOwner, flags760) == 0x760);
 
+/// The fade's flags (+0x48)
+enum class ActorModelFadeFlag : u8 {
+    Fades = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(ActorModelFadeFlag)
+
 /// An actor model's fade and its transform blocks (f_800cc4b0's object; its class not known)
 struct ActorModelFade {
-    static constexpr u8 Flag_Fades = 1u << 0;
-    static constexpr u8 Counter_Off = 0xff;   // the frame counter that never counts
+    static constexpr u8 kFrameCounterOff = 0xff;   // the frame counter that never counts
 
     u8 reserved00[0x10];
     ActorModelParamResource* pParamResource;  // +0x10
@@ -270,7 +290,7 @@ struct ActorModelFade {
     u8 reserved30[0x10];
     f32 fade;                                 // +0x40
     f32 targetScale;                          // +0x44: the target mode's scale of the target (cleared each frame)
-    u8 flags;                                 // +0x48
+    ActorModelFadeFlag flags;                 // +0x48
     u8 frameCounter;                          // +0x49
 };
 static_assert(NN_OFFSETOF(ActorModelFade, pParamResource) == 0x10);
@@ -323,14 +343,18 @@ struct ActorFadeWorld {
 };
 static_assert(NN_OFFSETOF(ActorFadeWorld, pScene) == 0x1e8);
 
+/// The game state's flags (+0x250): any of the three keeps the blocks written
+enum class ActorFadeGameFlag : u16 {
+    ForceA = 1u << 4,
+    ForceB = 1u << 5,
+    ForceC = 1u << 7,
+};
+NN_UTIL_ENUM_FLAGS(ActorFadeGameFlag)
+
 /// The game state whose flags keep the blocks written while nothing is shown
 struct ActorFadeGameState {
-    static constexpr u16 Flag_ForceA = 1u << 4;
-    static constexpr u16 Flag_ForceB = 1u << 5;
-    static constexpr u16 Flag_ForceC = 1u << 7;
-
     u8 reserved000[0x250];
-    u16 flags;                                // +0x250
+    ActorFadeGameFlag flags;                  // +0x250
 };
 static_assert(NN_OFFSETOF(ActorFadeGameState, flags) == 0x250);
 

@@ -127,7 +127,7 @@ void UpdateWalkList(ActorWalkList& list) {
 
 /// The model's shown value steps toward its bound, or toward 0 while its unit is hidden
 void StepModelShown(ActorFadeOwner& actor, ActorFadeModel& model, ActorModelUnitA* pUnit) {
-    if ((model.state & ActorFadeModel::State_NoShownStep) != 0) return;
+    if (nn::util::HasAny(model.state, ActorFadeModelState::NoShownStep)) return;
     const ActorFadeModelHolder* pModelHolder = model.pActor->pModelHolder;
     if (pModelHolder == nullptr || pModelHolder->pAppearance == nullptr) return;
     const ActorAppearanceParam* pStart = pModelHolder->pAppearance->pResource->pParam;
@@ -146,7 +146,7 @@ void StepModelShown(ActorFadeOwner& actor, ActorFadeModel& model, ActorModelUnit
                            (pUnit->hiddenFlags & ActorModelUnitA::Hidden_Forced) != 0) &&
                           pUnit->hiddenKind == 1 && !nn::util::HasAny(actor.flags760, ActorFlag760::KeepShown);
     if (!isHidden) {
-        const f32 bound = (model.state & ActorFadeModel::State_ShownMax) != 0 ? model.shownMax : 1.0f;
+        const f32 bound = nn::util::HasAny(model.state, ActorFadeModelState::ShownMax) ? model.shownMax : 1.0f;
         if (model.shown < bound) {
             const f32 next = model.shown + ShownStep;
             SetActorModelShown(&model, next <= bound ? next : bound);
@@ -165,7 +165,7 @@ void UpdateModel(ActorFadeOwner& actor, ActorFadeModelHolder& holder, const Acto
     StepModelShown(actor, *pModel, pUnit);
     UpdateActorModelState(pModel, &rates);
     const ActorCalcFlag flags = actor.calcFlags;
-    if ((pModel->state & ActorFadeModel::State_Busy) != 0) {
+    if (nn::util::HasAny(pModel->state, ActorFadeModelState::Busy)) {
         actor.calcFlags = flags | ActorCalcFlag::ModelBusy;
         return;
     }
@@ -344,7 +344,7 @@ void UpdateModelSwitch(ActorFadeOwner& actor, ActorModelSwitch& modelSwitch) {
 bool IsAnyAttachmentBusy(const ActorFadeOwner& actor) {
     for (const ActorAttachment* pAttachment : actor.pAttachments) {
         if (pAttachment != nullptr && pAttachment->pState != nullptr &&
-            (pAttachment->pState->flags & ActorAttachmentState::Flag_Idle) == 0) {
+            !nn::util::HasAny(pAttachment->pState->flags, ActorAttachmentFlag::Idle)) {
             return true;
         }
     }
@@ -416,15 +416,15 @@ void CalcActorModel(ActorFadeOwner& actor, const ActorCalcArgs& args) {
     if (actor.IsAwake() && !args.pFlags->Test(CalcHashAwakeQuiet)) actor.OnCalcUnflagged();
 
     ActorRecord* pRecord = actor.pRecord;
-    if ((actor.flags4a8 & 1) != 0 && pRecord != nullptr && (pRecord->flags & ActorRecord::Flag_Linked) != 0 &&
+    if ((actor.flags4a8 & 1) != 0 && pRecord != nullptr && nn::util::HasAny(pRecord->flags, ActorRecordFlag::Linked) &&
         static_cast<u32>(nn::util::ToUnderlying(actor.state) - 7) > 4 && !nn::util::HasAny(actor.stateFlags, ActorStateFlag::Deleting)) {
-        pRecord->flags &= ~ActorRecord::Flag_LinkPending;
+        pRecord->flags &= ~ActorRecordFlag::LinkPending;
         if (s_pPlacementManager != nullptr) UpdateActorLinkUnit(s_pPlacementManager->pLinkUnits, actor.pRecord);
         const ActorModelSwitch* pSwitch = actor.pModelHolder != nullptr ? actor.pModelHolder->pSwitch : nullptr;
         if (pSwitch != nullptr && pSwitch->linkState < 0) {
-            actor.pRecord->flags &= ~ActorRecord::Flag_SwitchOff;
+            actor.pRecord->flags &= ~ActorRecordFlag::SwitchOff;
         } else {
-            actor.pRecord->flags |= ActorRecord::Flag_SwitchOff;
+            actor.pRecord->flags |= ActorRecordFlag::SwitchOff;
         }
     }
     actor.flags4a8 &= ~1u;
