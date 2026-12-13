@@ -207,6 +207,7 @@ pub fn command(args: &[String]) {
             reference_checkout(&layout.root, &refdir, &commit).unwrap_or_else(|e| fail(format!("check: the reference's checkout: {e}")));
             println!("check: {scene}: the reference's build ({}, {})", &commit[..12], theirs.work().display());
             std::fs::create_dir_all(refdir.join("work")).unwrap_or_else(|e| fail(e));
+            std::fs::create_dir_all(theirs.work()).unwrap_or_else(|e| fail(e));
             ref_run = theirs.run_dir(&run_name);
             child(&refdir, &[vec!["build".into(), game.name.clone()], ex.clone()].concat(), &[], &theirs.work().join("check-build.log")).unwrap_or_else(|e| fail(format!("check: the reference's build failed: {e}")));
             let tb = secs(t0);
