@@ -233,6 +233,7 @@
     NVN_PROC(void, QueueBuilderSetControlMemorySize, (NvnQueueBuilderObject* pBuilder, int64_t size), pBuilder, size) \
     NVN_PROC(int64_t, QueueBuilderGetQueueMemorySize, (const NvnQueueBuilderObject* pBuilder), pBuilder) \
     NVN_PROC(void, QueueBuilderSetQueueMemory, (NvnQueueBuilderObject* pBuilder, uint8_t* pMemory, int64_t size), pBuilder, pMemory, size) \
+    NVN_PROC(void, QueueBuilderSetPrimaryQueue, (NvnQueueBuilderObject* pBuilder, NvnQueueObject* pQueue), pBuilder, pQueue) \
     NVN_PROC(uint32_t, QueueInitialize, (NvnQueueObject* pQueue, const NvnQueueBuilderObject* pBuilder), pQueue, pBuilder) \
     NVN_PROC(void, EventBuilderSetDefaults, (NvnEventBuilderObject* pBuilder), pBuilder) \
     NVN_PROC(void, EventBuilderSetStorage, (NvnEventBuilderObject* pBuilder, const NvnMemoryPoolObject* pPool, int64_t offset), pBuilder, pPool, offset) \

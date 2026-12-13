@@ -649,7 +649,9 @@ enum class QueueFlags : u32 {
     None = 0,
     NoFragmentInterlock = 1u << 0,
     NoZcull = 1u << 1,
+    Flag2 = 1u << 2,   // (not in renderer/api/nvn_api.h: agl's queues made with a primary queue set it)
     Flag3 = 1u << 3,   // (not in renderer/api/nvn_api.h; sead's queue sets it)
+    Flag4 = 1u << 4,   // (not in renderer/api/nvn_api.h)
 };
 NN_UTIL_ENUM_FLAGS(QueueFlags)
 

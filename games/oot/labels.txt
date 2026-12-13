@@ -1519,13 +1519,16 @@
 80c4ee30 bake_records_textures_request    # libs/include/gsys/gsys_BakeRecords.h (gsys::BakeRecordRange::RequestTextures): a slot range's DataElement textures (vfunc +0x10 count <= 2, +0x18 names) by texres_request, each handle (nvnDeviceGetTextureHandle with the manager's sampler, +0x18) at +0x18; a failure releases those before it
 80c4f140 texdata_holder_name_add          # libs/include/agl/agl_TextureData.h (agl::TextureDataMgr::AddHolderName, the game's): (mgr, key, &name) under the mutex the found unit's ring of holder names (+0x1a0 ring, +0x1a8 capacity, +0x1ac start, +0x1b0 count) gets the name unless f_80c4f340 finds it; whether the unit was found # ?
 80c4f3f0 local_shadow_memory_remake       # libs/include/gsys/gsys_GameScene.h: gsys::RemakeLocalShadowMemory, which libs calls (its GUEST_CALL); the game's own
+80c4fc00 agl_gpu_timestamp_set_construct  # libs/include/gsys/gsys_DynamicResolution.h gsys::GpuTimestampSet::Construct (GUEST_CALL): its class (0x84c229a8), the arrays empty
 80c4fd10 agl_gpu_timestamp_array          # libs/include/gsys/gsys_DynamicResolution.h gsys::GpuTimestampSet::Create (GUEST_REPLACE): work/assets/native/engine-layers.md: agl::perf::GPUTimeStampArray
-80c51190 gfx_device_queues_events_init    # (boot) the device's queues (QueueBuilder: command, compute and control memory) and events (nvnEventInitialize)
+80c51190 gfx_device_queues_events_init    # libs/include/agl/agl_DriverQueues.h agl::driver::DriverQueues::Initialize (GUEST_REPLACE): (boot) the device's queues (QueueBuilder: command, compute and control memory) and events (nvnEventInitialize)
+80c51980 driver_queues_reset              # libs/include/agl/agl_DriverQueues.h agl::driver::DriverQueues::Reset (GUEST_CALL): the frame's lists by turns (+0x280), the counts cleared, the DL buffer's (f_80670840)
 80c51a00 lyr_hook_alloc                   # work/assets/native/engine-layers.md 6.1: the hook vtable's slot 2: allocates
 80c51ac0 pipeline_object3b70_ctor         # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the 0xb8-byte object +0x3b70's constructor
 80c51b20 pipeline_object3b70_create       # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (object, view count, options +0x2258, heap)
 80c51cf0 pipeline_queue_build_create      # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x31f8, pipeline, 0x3f, ...) the queue build's lists; +0x78 the pipeline (its +0x3270)
-80c53800 agl_render_dl_buffer             # work/assets/native/engine-layers.md: agl::lyr::RenderDLBuffer (the jobs' command memory)
+80c51f20 sead_ptr_array_alloc             # libs/include/sead/sead_PtrArray.h sead::AllocPtrArrayBuffer (GUEST_CALL): (array, count, heap, alignment) count pointers' room, empty
+80c53800 agl_render_dl_buffer             # libs/include/agl/agl_DriverQueues.h agl::lyr::RenderDLBuffer::Initialize (GUEST_CALL): work/assets/native/engine-layers.md: agl::lyr::RenderDLBuffer (the jobs' command memory)
 80c54290 exposure_light_buffers_create    # exposure_light_readback's object: four buffers by ubo_object_pool_alloc (+0xc0 0x90 bytes, +0x30, +0x1d8, +0x268 0x1010 bytes each, filled from a 0x1010 template, +0x150 0x40 x2), the averages' histories (+0x320, +0x340, +0x360)
 80c54a20 dynres_timing_block_create        # games/oot/patches/pools.c: dynamic resolution's GPU timing object (texdata_model_procedural, kept at +0xaf8): a 0x2000 x2 block at +0x90 the GPU writes (f_80291fc0's dispatch binds it) and dynres_gpu_timing_read invalidates and reads; per-item 0x90 blocks at [+0x38]+0x10; Readback
 80c55070 ubo_object_set_copy               # docs/direct/pool-users.md: a ubo object's current copy (w1 into the high nibble of +0x4a) and its CPU address (+0x18)
@@ -1617,6 +1620,7 @@
 80cff070 texdata_noise_cellular_ctor     # docs/graphics/post-chain.md "Open questions": the cellular noise generator (0x290 B, vtable g_84c1f918, random_scale); rendered 64x64x64
 80d03050 view_helper_create               # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x19e8, &{view count, options +0x1f18}, context)
 80d05a10 local_depth_shadow_ctor          # docs/graphics/shadows.md "The depth bias": the LocalDepthShadow object's init; bias +0xb4c factor 7, +0xb50 units 0.2, +0xb54 factor 5, +0xb58 units 100000
+80d32e20 render_dl_buffer_construct       # libs/include/agl/agl_DriverQueues.h agl::lyr::RenderDLBuffer::Construct (GUEST_CALL): (0x158 bytes)
 80d34500 gfx_device_construct             # libs/include/agl/agl_DrawHolder.h agl::ConstructGraphicsDevice (GUEST_REPLACE): the graphics device object at [0x84cacc98]
 80d345f0 gfx_device_base_construct        # libs/include/agl/agl_DrawHolder.h agl::ConstructGraphicsDeviceBase (GUEST_CALL): gfx_device_construct's base: sead's disposer (f_8069e370), the class 0x84c18b80, +0x20/+0x28 zero
 80d34630 gfx_primary_queue_reset          # libs/include/agl/agl_DrawHolder.h agl::ResetPrimaryQueue (GUEST_CALL): (device+0x30) its fields cleared, +0x130 1, +0x138 -1

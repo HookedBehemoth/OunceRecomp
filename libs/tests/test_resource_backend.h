@@ -18,6 +18,7 @@
     void QueueBuilderSetControlMemorySize(NvnQueueBuilderObject*, s64) override {} \
     s64 QueueBuilderGetQueueMemorySize(const NvnQueueBuilderObject*) override { return 0; } \
     void QueueBuilderSetQueueMemory(NvnQueueBuilderObject*, u8*, s64) override {} \
+    void QueueBuilderSetPrimaryQueue(NvnQueueBuilderObject*, NvnQueueObject*) override {} \
     bool QueueInitialize(NvnQueueObject*, const NvnQueueBuilderObject*) override { return true; } \
     void EventBuilderSetDefaults(NvnEventBuilderObject*) override {} \
     void EventBuilderSetStorage(NvnEventBuilderObject*, const NvnMemoryPoolObject*, s64) override {} \

@@ -711,6 +711,9 @@ public:
     void QueueBuilderSetQueueMemory(NvnQueueBuilderObject* pBuilder, u8* pMemory, s64 size) override {
         nvn::QueueBuilderSetQueueMemory(pBuilder, pMemory, size);
     }
+    void QueueBuilderSetPrimaryQueue(NvnQueueBuilderObject* pBuilder, NvnQueueObject* pQueue) override {
+        nvn::QueueBuilderSetPrimaryQueue(pBuilder, pQueue);
+    }
     bool QueueInitialize(NvnQueueObject* pQueue, const NvnQueueBuilderObject* pBuilder) override {
         return nvn::QueueInitialize(pQueue, pBuilder) != 0;
     }

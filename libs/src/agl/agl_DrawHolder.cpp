@@ -1,4 +1,5 @@
 #include "agl/agl_DrawHolder.h"
+#include "nn/util/util_BitUtil.h"
 #include "nn/util/util_MinMax.h"
 
 #include "agl/agl_ComputeList.h"
@@ -138,10 +139,8 @@ void PrimaryQueue::Create(NvnDeviceObject* pDevice, NvnTexturePoolObject* pTextu
 
     // the primary command buffer: the ring's commands, then each frame's counter buffer, in one pool
     if (arg.primaryCommandSize != 0) {
-        static const u64 s_CommandPoolSize = [&] {
-            const u64 size = (arg.primaryCommandSize + kCounterSize) * ringCount;
-            return (size & (kPage - 1)) == 0 ? size : (size & 0xfffff000u) + kPage;
-        }();
+        static const u64 s_CommandPoolSize =
+            nn::util::AlignUp(static_cast<u64>((arg.primaryCommandSize + kCounterSize) * ringCount), kPage);
         pImmediateCommands = AllocStorage<NvnCommandBufferObject>(pHeap, kCommandBufferRoom);
         nn::gfx::CommandBuffer cmd(pImmediateCommands);
         cmd.InitializeNative(pDevice);

@@ -211,6 +211,7 @@ public:
     virtual void QueueBuilderSetControlMemorySize(NvnQueueBuilderObject* pBuilder, s64 size) = 0;
     virtual s64 QueueBuilderGetQueueMemorySize(const NvnQueueBuilderObject* pBuilder) = 0;
     virtual void QueueBuilderSetQueueMemory(NvnQueueBuilderObject* pBuilder, u8* pMemory, s64 size) = 0;
+    virtual void QueueBuilderSetPrimaryQueue(NvnQueueBuilderObject* pBuilder, NvnQueueObject* pQueue) = 0;
     virtual bool QueueInitialize(NvnQueueObject* pQueue, const NvnQueueBuilderObject* pBuilder) = 0;
     /// An event's builder: its word at the offset of the pool; nvnEventInitialize
     virtual void EventBuilderSetDefaults(NvnEventBuilderObject* pBuilder) = 0;
