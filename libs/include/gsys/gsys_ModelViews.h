@@ -530,7 +530,9 @@ GUEST_REPLACE(cull_query_block_alloc) QueryBlock& AllocQueryBlock(QueryPool& poo
 /// The 64-bit report of a query's slot (its row and slot), its cache lines dropped first when its pool is CPU-cached;
 /// whether it is not zero
 GUEST_REPLACE(cull_query_result_read) bool ReadQueryResult(const QueryBlock& block, u64& result, s32 row, s32 slot);
-void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& block);
+/// With ModelInstanceFlag::kLodChanged: the LOD nibbles (+0x6c) into the shape block's member 8 of the instance's
+/// current copy, flushed, that copy's members marked current and the others outdated, the flag cleared
+GUEST_REPLACE(cull_instance_lod_flush) void FlushInstanceLod(ModelInstance& inst);
 
 /// The arena's cursor past the list's entries (0x28 bytes each), aligned to 64 bytes; the current core's low-water mark
 /// of what is left (a list with no entries: nothing)

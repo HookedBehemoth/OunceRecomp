@@ -2555,7 +2555,7 @@
 835afcb0 group_calc_job                  # docs/graphics/injection.md "Where a pose crosses the seam": per group with g+0x241 bit 2: anim apply (g+0x243 bit 0), f_802d0ca0 (bit 1), per node (bit 2)
 835b1fb0 model_instance_construct         # libs/src/gsys/gsys_ModelInstance.cpp ConstructModelInstance (0x98 bytes)
 835b2190 cull_instance_lod_nibble_store   # hr/port/cull_visible.cpp: (I, lod, view) the view's LOD into the nibble of [I+0x6c] at (parity<<4)+4·view, sets I+0x86 bit 5 on a change
-835b21f0 cull_instance_lod_flush          # hr/port/ccs_view_cull_variants.h: (I) when I+0x86 bit 5, I+0x6c into the instance's GPU buffer slot (hooked); the per-view instance cull's last-view entries
+835b21f0 cull_instance_lod_flush          # libs/src/gsys/gsys_ModelViews.cpp FlushInstanceLod: (I) when I+0x86 bit 5, I+0x6c into the shape block's member 8 of the current copy of [I+0x10], flushed; I+0x78's copy bits (0x4000000, 0x100, 0x100000000000) by the copy, bit 5 cleared; the per-view instance cull's last-view entries
 835b3870 pass_gbuffer_begin  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: dta_alloc of the targets, draw_viewport_scissor; w0 bit 0: the view has a G-buffer # ? the name
 835b4280 gbuffer_depth_resolve            # libs/include/gsys/gsys_GameLayer3D.h: gsys::ResolveGBufferDepth, which libs calls (its GUEST_CALL); the game's own
 835b4890 gbuffer_bind  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: draw_viewport_scissor, then the targets of the set

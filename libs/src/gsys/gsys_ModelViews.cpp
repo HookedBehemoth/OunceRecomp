@@ -117,7 +117,7 @@ void SetRecordCascades(ModelViewRecord& rec, u32 cascades) {
 
 void FlushIfLodChanged(ModelInstance& inst) {
     if ((inst.flags & ModelInstanceFlag::kLodChanged) && inst.pUniformBlock) {
-        FlushInstanceLod(inst, *inst.pUniformBlock);
+        FlushInstanceLod(inst);
     }
 }
 
@@ -859,8 +859,9 @@ bool ReadQueryResult(const QueryBlock& block, u64& result, s32 row, s32 slot) {
     return result != 0;
 }
 
-void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& b) {
+void FlushInstanceLod(ModelInstance& inst) {
     if (!(inst.flags & ModelInstanceFlag::kLodChanged)) return;
+    const agl::UniformBlock& b = *inst.pUniformBlock;
     const u32 copy = inst.GetCopy();
     const u32 element = inst.GetElement(copy);
     std::memcpy(b.GetCpuAddress() + static_cast<u64>(b.GetAlignedSize()) * element + GetSceneViewLayout().shapeBlock.GetLayout()->pMembers[nn::g3d::ShapeMemberTable::Member_Unk8].offset,

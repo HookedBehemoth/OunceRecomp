@@ -1504,6 +1504,7 @@ address	label	how	symbol	file
 83572be0	pass_shadow_copy	citation	gsys::ViewWorkEndD8::DrawColor	libs/include/gsys/gsys_RenderPipeline.h
 8357aa80	pass_motion_blur	citation	gsys::MotionBlur::Draw	libs/include/gsys/gsys_MotionBlur.h
 8359f530	draw_shape_lod	replace	gsys::DrawShapeLod	libs/include/gsys/gsys_RenderJob.h
+835b21f0	cull_instance_lod_flush	replace	gsys::FlushInstanceLod	libs/include/gsys/gsys_ModelViews.h
 835b3870	pass_gbuffer_begin	citation	gsys::BeginGBuffer	libs/include/gsys/gsys_GBufferDraw.h
 835b4890	gbuffer_bind	citation	gsys::BindGBuffer	libs/include/gsys/gsys_GBufferDraw.h
 835b48f0	-	citation	gsys::WaitForSet	libs/src/gsys/gsys_GBufferMerge.cpp
