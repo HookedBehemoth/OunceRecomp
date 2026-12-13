@@ -15,7 +15,7 @@ void PreActorRenderer::RegisterModels(PreActorList& list) {
     list.animatedCount = 0;
     for (s32 i = 0; i < groupCount; ++i) {
         const PreActorGroup& group = *ppGroups[i];
-        if ((group.range.countAndFlags & PreActorGroup::Flag_ModelReady) == 0) continue;
+        if ((group.range.countAndFlags & nn::util::ToUnderlying(PreActorRangeFlag::ModelReady)) == 0) continue;
         gsys::ModelUnit* const pModel = s_pPlacementManager->GetTypeModel(group.range.typeIndex);
         if (pModel == nullptr) continue;
         // (the engine's allocation context on the stack: the thread's current heap)
@@ -44,14 +44,15 @@ void PreActorRenderer::FinishList(u32 listIndex, s32 recordCount) {
         listCallback.Invoke(&span);
     }
 
-    nn::os::AtomicRef<u32> flags(flags600);
-    u32 old = flags600;
-    while ((old & (Flag600_Unk7 | Flag600_NoModels)) == Flag600_Unk7) {
-        if (flags.compare_exchange_strong(old, old & ~(Flag600_Unk7 | Flag600_NoModels), nn::os::MemoryOrder_Relaxed)) {
+    nn::os::AtomicRef<PreActorRendererFlag> flags(flags600);
+    PreActorRendererFlag old = flags600;
+    constexpr PreActorRendererFlag kFinish = PreActorRendererFlag::Unk7 | PreActorRendererFlag::NoModels;
+    while ((old & kFinish) == PreActorRendererFlag::Unk7) {
+        if (flags.compare_exchange_strong(old, old & ~kFinish, nn::os::MemoryOrder_Relaxed)) {
             break;
         }
     }
-    if ((old & Flag600_NoModels) == 0) {
+    if (!nn::util::HasAny(old, PreActorRendererFlag::NoModels)) {
         nn::os::LockMutex(&list.mutex);
         list.pGroup->Clear();
         RegisterModels(list);

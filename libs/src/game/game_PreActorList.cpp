@@ -131,10 +131,10 @@ void PreActorRenderer::FillGroup(PreActorGroup& group, u32 listIndex, PreActorPa
 
     PreActorRange& range = list.ranges.get(group.range.typeIndex);
     range.first = group.range.first;
-    range.countAndFlags = static_cast<u16>((group.range.countAndFlags & PreActorRange::Flag_HasParents) |
+    range.countAndFlags = static_cast<u16>((group.range.countAndFlags & nn::util::ToUnderlying(PreActorRangeFlag::HasParents)) |
                                            (group.range.countAndFlags & PreActorRange::CountMask));
     if (pModel == nullptr) return;
-    group.range.countAndFlags |= PreActorGroup::Flag_ModelReady;
+    group.range.countAndFlags |= nn::util::ToUnderlying(PreActorRangeFlag::ModelReady);
 
     for (s32 i = first; i < end; ++i) {
         ActorSlot& slot = *ppSlots[i];

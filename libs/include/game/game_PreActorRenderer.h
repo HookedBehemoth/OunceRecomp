@@ -8,6 +8,7 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_ReaderWriterLock.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "sead/sead_Buffer.h"
 
 namespace gsys {
@@ -18,16 +19,21 @@ struct ResourceSlot;    // gsys_ModelUnit.h
 
 namespace game {
 
+/// The flags of a range's count word (countAndFlags), above its count
+enum class PreActorRangeFlag : u16 {
+    ModelReady = 0x4000,    // the group's type model was ready (the group's word only)
+    HasParents = 0x8000,
+};
+NN_UTIL_ENUM_FLAGS(PreActorRangeFlag)
+
 /// The collected placements of one type (a free one holds the next free one)
 union PreActorGroup {
     static constexpr u16 CountMask = 0x3fff;
-    static constexpr u16 Flag_ModelReady = 0x4000;
-    static constexpr u16 Flag_HasParents = 0x8000;
 
     struct Range {
         u16 typeIndex;       // +0x0
         u16 first;           // +0x2: its first placement in the collected list
-        u16 countAndFlags;   // +0x4
+        u16 countAndFlags;   // +0x4: the count (CountMask) and PreActorRangeFlag
         u16 parentsBefore;   // +0x6: the placements with a parent in the groups before it
     };
 
@@ -135,10 +141,9 @@ GUEST_REPLACE(actor_placement_random) f32 CalcPlacementRandom(u64 id);
 /// A type's placements in a list
 struct PreActorRange {
     static constexpr u16 CountMask = 0x3fff;
-    static constexpr u16 Flag_HasParents = 0x8000;
 
     u16 first = 0;           // +0x0
-    u16 countAndFlags = 0;   // +0x2
+    u16 countAndFlags = 0;   // +0x2: the count (CountMask) and PreActorRangeFlag::HasParents
 };
 static_assert(sizeof(PreActorRange) == 4);
 
@@ -183,10 +188,14 @@ struct GUEST_CLASS() PreActorListCallback {
 
 struct ActorLinkUnits;
 
+/// The placement manager's flags (+0x268)
+enum class PlacementManagerFlag : u8 {
+    EveryLoadByReference = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(PlacementManagerFlag)
+
 /// The placements' manager (PlacementMgr; gsys's SceneModelManager is the same object): their types and links
 struct PlacementManager {
-    static constexpr u8 Flag268_EveryLoadByReference = 1u << 0;
-
     /// A type's model when it is loaded and ready; null: none
     GUEST_CALL(actor_preactor_type_model) gsys::ModelUnit* GetTypeModel(u32 typeIndex) const;
 
@@ -197,7 +206,7 @@ struct PlacementManager {
     sead::Buffer<gsys::ResourceSlot> types{};      // +0x0b0: the types' models
     u8 reserved0c0[0x260 - 0xc0] = {};
     const ActorLinkTable* pLinks = nullptr;        // +0x260
-    u8 flags268 = 0;                               // +0x268: Flag268_*
+    PlacementManagerFlag flags268{};               // +0x268
 };
 static_assert(NN_OFFSETOF(PlacementManager, pLinkUnits) == 0x08);
 static_assert(NN_OFFSETOF(PlacementManager, infos) == 0xa0);
@@ -208,14 +217,18 @@ static_assert(NN_OFFSETOF(PlacementManager, flags268) == 0x268);
 __attribute__((weak)) extern const PlacementManager* const s_pPlacementManager;
 __attribute__((weak)) extern PreActorEffectLinks* const s_pPreActorEffectLinks;
 
+/// The pre-actor renderer's flags (+0x600)
+enum class PreActorRendererFlag : u32 {
+    NoLoads = 1u << 2,
+    Unk7 = 1u << 7,         // cleared when a list is finished (and NoModels is not set)
+    NoModels = 1u << 8,     // the group stays as it is
+};
+NN_UTIL_ENUM_FLAGS(PreActorRendererFlag)
+
 /// The pre-actors' renderer: loads the types and groups the displayed placements by type into the list that is not
 /// drawn
 class PreActorRenderer {
 public:
-    static constexpr u32 Flag600_NoLoads = 1u << 2;
-    static constexpr u32 Flag600_Unk7 = 1u << 7;    // cleared when a list is finished
-    static constexpr u32 Flag600_NoModels = 1u << 8;   // the group stays as it is
-
     /// actor_preactor_render_update: the frame's placements collected and their types' loads queued; when the drawn
     /// list is taken, the other one filled from them. False when no list was filled (or there is no manager).
     GUEST_REPLACE(actor_preactor_render_update) bool Update(const sead::Buffer<ActorSlot*>& frameSlots);
@@ -248,7 +261,7 @@ public:
     PreActorGroup* pFreeGroups = nullptr;   // +0x5e8
     u8 reserved5f0[8] = {};
     PreActorLoader* pLoader = nullptr;   // +0x5f8
-    u32 flags600 = 0;                    // +0x600: Flag600_*
+    PreActorRendererFlag flags600{};     // +0x600
     u8 reserved604[0x6a8 - 0x604] = {};
     PreActorListCallback listCallback;   // +0x6a8
 

@@ -140,7 +140,7 @@ void PreActorSlotObserver::BeginFrame() {
 const ActorLinkTable& GetActorLinkTable() { return *s_pPlacementManager->pLinks; }
 
 bool IsEveryLoadByReference() {
-    return (s_pPlacementManager->flags268 & PlacementManager::Flag268_EveryLoadByReference) != 0;
+    return nn::util::HasAny(s_pPlacementManager->flags268, PlacementManagerFlag::EveryLoadByReference);
 }
 
 void PreActorRenderer::CollectSlots(const sead::Buffer<ActorSlot*>& frameSlots, ActorJudge& judge,
@@ -188,7 +188,7 @@ void PreActorRenderer::JudgeTypeLoad(ActorSlot& slot, ActorJudge& judge) {
         return;
     }
     lowest = rank;
-    if ((flags600 & Flag600_NoLoads) == 0 && loadCount < loadCapacity) ppLoads[loadCount++] = slot.pRenderInfo;
+    if (!nn::util::HasAny(flags600, PreActorRendererFlag::NoLoads) && loadCount < loadCapacity) ppLoads[loadCount++] = slot.pRenderInfo;
 }
 
 bool PreActorRenderer::ContainsSlot(const ActorSlot& slot) const {
@@ -269,12 +269,12 @@ void PreActorRenderer::AddGroup(u32 typeIndex, s32 first, s32 count, bool hasPar
     u16 ready = 0;
     if (groupCount < groupCapacity) {
         ppGroups[groupCount++] = pGroup;
-        ready = pGroup->range.countAndFlags & PreActorGroup::Flag_ModelReady;
+        ready = pGroup->range.countAndFlags & nn::util::ToUnderlying(PreActorRangeFlag::ModelReady);
     }
     pGroup->range.first = static_cast<u16>(first);
     pGroup->range.typeIndex = static_cast<u16>(typeIndex);
     pGroup->range.parentsBefore = static_cast<u16>(parentsBefore);
-    pGroup->range.countAndFlags = static_cast<u16>((hasParents ? PreActorGroup::Flag_HasParents : 0) |
+    pGroup->range.countAndFlags = static_cast<u16>((hasParents ? nn::util::ToUnderlying(PreActorRangeFlag::HasParents) : 0) |
                                                    (count & PreActorGroup::CountMask) | ready);
 }
 
