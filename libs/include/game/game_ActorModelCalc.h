@@ -90,6 +90,8 @@ static_assert(NN_OFFSETOF(ActorCalcBody, requestFlags) == 0xb0);
 /// What a model switch's actor sets on or off (its components' +0x70)
 struct GUEST_CLASS() ActorModelSwitchTarget {
     GUEST_VIRTUAL(0x158) void SetSwitch(bool isOn);
+    /// whether it is switched off (the class's own: its signed byte +0x1c is negative)
+    GUEST_VIRTUAL(0x160) bool IsSwitchedOff();
 };
 
 /// The model switch (+0x68)
@@ -102,6 +104,25 @@ struct ActorModelSwitch {
 static_assert(NN_OFFSETOF(ActorModelSwitch, pActor) == 0x10);
 static_assert(NN_OFFSETOF(ActorModelSwitch, linkState) == 0x88);
 
+// What the units' step (game_ActorModelUnits.h) reads of a model unit
+struct ActorModelUnitResource;
+struct ActorModelLink;
+struct ActorShownLinks;
+struct ActorLodRequests;
+struct ActorUnitPhysics;
+struct ActorUnitQuery;
+
+/// A unit's node in the units' step's stack (its mark: the first unit's ends the stack)
+struct ActorUnitStackNode {
+    ActorUnitStackNode* pMark;
+    ActorUnitStackNode* pNext;
+};
+/// A unit's node in the units' step's lists
+struct ActorUnitListNode {
+    ActorUnitListNode* pNext;
+    ActorUnitListNode* pPrev;
+};
+
 /// A model unit of the components (+0xb0): linked while its flag asks it (actor_model_unit_on/off)
 struct ActorModelUnitA {
     static constexpr u64 Flag_Linked = 1ull << 56;
@@ -111,18 +132,54 @@ struct ActorModelUnitA {
     static constexpr u8 Hidden_Forced = 1u << 1;
 
     u8 reserved00[0x10];
-    ActorOpaqueComponent* pUnit;                        // +0x10
-    u8 reserved18[0x9c - 0x18];
+    ActorOpaqueComponent* pUnit;                        // +0x10: the actor
+    const ActorModelUnitResource* pResource;            // +0x18
+    ActorUnitStackNode stackNode;                       // +0x20
+    ActorUnitListNode listNode;                         // +0x30
+    const ActorModelLink* pModelLink;                   // +0x40
+    const ActorShownLinks* pShownLinks;                 // +0x48
+    ActorModelUnitA* pParent;                           // +0x50: its link is followed when its own is not alive
+    ActorLodRequests* pLodRequests;                     // +0x58
+    const ActorUnitPhysics* pPhysics;                   // +0x60
+    f32 lodNearDistance;                                // +0x68
+    u8 reserved6c[4];
+    ProcLink link;                                      // +0x70: the proc whose unit it follows up
+    ActorModelUnitA* pRoot;                             // +0x88: the last unit of the links' chain
+    u16 parentIndex;                                    // +0x90: in the physics world's parents (0xffff: none)
+    u8 queryHoldCount;                                  // +0x92
+    u8 reserved93;
+    f32 distance2;                                      // +0x94: to the nearest view (0x7fc00000: none)
+    f32 time;                                           // +0x98
     u32 updateFlags;                                    // +0x9c: bits 1..2 the update kind (4: full)
-    u8 reserved0a0[0xb5 - 0xa0];
-    u8 hiddenKind;                                      // +0xb5: 1: hidden by its owner
-    u8 reserved0b6[2];
+    ActorUnitQuery* pQuery;                             // +0xa0
+    f32 coverA;                                         // +0xa8: the cover the query was issued at
+    f32 coverB;                                         // +0xac
+    u32 queryFrame;                                     // +0xb0: the job's frame the query last saw it
+    u8 lodClass;                                        // +0xb4: by distance, 1 (far) .. 5
+    u8 hiddenKind;                                      // +0xb5: 1: hidden by its owner (or out of the views)
+    u8 lod;                                             // +0xb6
+    u8 extraLod;                                        // +0xb7: the extra attachments' (0: none)
     u64 flags;                                          // +0xb8: Flag_*
     u16 wants;                                          // +0xc0
     u8 reserved0c2[2];
     u16 wants2;                                         // +0xc4: Want_*
     u8 hiddenFlags;                                     // +0xc6
+    u8 reserved0c7;
+    u8 attachmentMask;                                  // +0xc8: the actor's attachments its LOD steps
+    u8 extraAttachmentMask;                             // +0xc9
+
+    ActorFadeOwner* GetActor() const { return reinterpret_cast<ActorFadeOwner*>(pUnit); }
+    static ActorModelUnitA* FromStackNode(ActorUnitStackNode* pNode) {
+        return reinterpret_cast<ActorModelUnitA*>(reinterpret_cast<u8*>(pNode) - NN_OFFSETOF(ActorModelUnitA, stackNode));
+    }
 };
+static_assert(NN_OFFSETOF(ActorModelUnitA, stackNode) == 0x20);
+static_assert(NN_OFFSETOF(ActorModelUnitA, link) == 0x70);
+static_assert(NN_OFFSETOF(ActorModelUnitA, pRoot) == 0x88);
+static_assert(NN_OFFSETOF(ActorModelUnitA, distance2) == 0x94);
+static_assert(NN_OFFSETOF(ActorModelUnitA, pQuery) == 0xa0);
+static_assert(NN_OFFSETOF(ActorModelUnitA, lodClass) == 0xb4);
+static_assert(NN_OFFSETOF(ActorModelUnitA, attachmentMask) == 0xc8);
 static_assert(NN_OFFSETOF(ActorModelUnitA, updateFlags) == 0x9c);
 static_assert(NN_OFFSETOF(ActorModelUnitA, hiddenKind) == 0xb5);
 static_assert(NN_OFFSETOF(ActorModelUnitA, flags) == 0xb8);

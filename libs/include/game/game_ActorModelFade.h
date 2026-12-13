@@ -149,17 +149,22 @@ static_assert(NN_OFFSETOF(ActorRecord, flags) == 0x98);
 struct ActorAttachmentState {
     static constexpr u8 Flag_Idle = 1u << 1;
 
-    u8 reserved00[0x17];
+    u8 reserved00[0x14];
+    u8 lodPeriod;                            // +0x14: the frames between its steps (0: none; the unit's LOD)
+    u8 lodPhase;                             // +0x15: the frame its steps count from
+    u8 reserved16;
     u8 flags;                                // +0x17
 };
+static_assert(NN_OFFSETOF(ActorAttachmentState, lodPeriod) == 0x14);
 struct ActorAttachment {
     u8 reserved00[0x28];
-    const ActorAttachmentState* pState;      // +0x28
+    ActorAttachmentState* pState;            // +0x28
 };
 
 /// The actor (an engine actor; its class is not known): the fade's and the model calc's fields
 struct GUEST_CLASS() ActorFadeOwner {
     static constexpr s32 State_Active = 4;
+    static constexpr s32 State_Deleting = 5;
     static constexpr u32 StateFlag_Deleting = 1u << 16;
     static constexpr u32 StateFlag_Sleeping = 1u << 18;
     // calcFlags (+0x6a4)
@@ -186,6 +191,10 @@ struct GUEST_CLASS() ActorFadeOwner {
     GUEST_VIRTUAL(0x210) void OnCalcUnflagged();
     /// the actor's stamp of the frame: whether it is marked
     GUEST_VIRTUAL(0x2e0) bool IsStampMarked();
+    /// the frame timer's group whose rate steps its model units' time (the class's own: the byte at +0xbf)
+    GUEST_VIRTUAL(0x1c8) u8 GetTimeGroup();
+    /// whether its model units may be among the nearest (the class's own: its request names no function)
+    GUEST_VIRTUAL(0x880) bool IsRankable();
 
     u8 reserved000[0x2c];
     s32 state;                                // +0x2c
@@ -198,7 +207,10 @@ struct GUEST_CLASS() ActorFadeOwner {
     nn::util::Float3 position;                // +0x31c
     nn::util::Float3 rotation[3];             // +0x328: the rows
     nn::util::Float3 scale;                   // +0x34c
-    u8 reserved358[0x3d8 - 0x358];
+    u8 reserved358[0x3b8 - 0x358];
+    nn::util::Float3 boundsMin;               // +0x3b8: its box in its space (min above max: none)
+    nn::util::Float3 boundsMax;               // +0x3c4
+    u8 reserved3d0[8];
     ActorRecord* pRecord;                     // +0x3d8
     u8 reserved3e0[0x464 - 0x3e0];
     u32 flags464;                             // +0x464: bits 0..1: the model's own steps; bit 5: the model switch off
@@ -222,6 +234,7 @@ static_assert(NN_OFFSETOF(ActorFadeOwner, pAttachments) == 0x2c0);
 static_assert(NN_OFFSETOF(ActorFadeOwner, position) == 0x31c);
 static_assert(NN_OFFSETOF(ActorFadeOwner, rotation) == 0x328);
 static_assert(NN_OFFSETOF(ActorFadeOwner, scale) == 0x34c);
+static_assert(NN_OFFSETOF(ActorFadeOwner, boundsMin) == 0x3b8);
 static_assert(NN_OFFSETOF(ActorFadeOwner, pRecord) == 0x3d8);
 static_assert(NN_OFFSETOF(ActorFadeOwner, flags464) == 0x464);
 static_assert(NN_OFFSETOF(ActorFadeOwner, request) == 0x4ac);

@@ -12,6 +12,7 @@ namespace gsys {
 /// *[g_84c9e890]: the frame's time steps. A worker core has its own record while usesCoreRecords is set.
 struct FrameTimer {
     static constexpr u32 CoreCount = 6;
+    static constexpr u32 GroupCount = 16;
 
     struct CoreRecord {
         f32 step = 0.0f;              // +0x0: 1 in a 60 Hz frame
@@ -29,13 +30,20 @@ struct FrameTimer {
     f32 starStep = 0.0f;              // +0x018: the stars' step (and an actor calc's second step)
     u8 reserved01c[4] = {};
     CoreRecord cores[CoreCount];      // +0x020
-    u8 reserved140[0x84] = {};
+    struct GroupRate {
+        f32 rate = 0.0f;
+        u8 reserved04[4] = {};
+    };
+    GroupRate groupRates[GroupCount]; // +0x140: the actor time groups' rates
+    f32 groupScale = 0.0f;            // +0x1c0
     u32 usesCoreRecords = 0;          // +0x1c4
 };
 static_assert(NN_OFFSETOF(FrameTimer, stepRatio) == 0x10);
 static_assert(NN_OFFSETOF(FrameTimer, starStep) == 0x18);
 static_assert(NN_OFFSETOF(FrameTimer, cores) == 0x20);
 static_assert(sizeof(FrameTimer::CoreRecord) == 0x30);
+static_assert(NN_OFFSETOF(FrameTimer, groupRates) == 0x140);
+static_assert(NN_OFFSETOF(FrameTimer, groupScale) == 0x1c0);
 static_assert(NN_OFFSETOF(FrameTimer, usesCoreRecords) == 0x1c4);
 
 /// The job threads' ids ([thread system + 0x80])
@@ -57,7 +65,9 @@ struct ThreadSystem {
     s32 procThreadCapacity = 0;                  // +0x2b8
     s32 procThreadStart = 0;                     // +0x2bc
     u32 procThreadCount = 0;                     // +0x2c0
-    u8 reserved2c4[0x450 - 0x2c4] = {};
+    u8 reserved2c4[0x440 - 0x2c4] = {};
+    u32 frame = 0;                               // +0x440: the frames counted
+    u8 reserved444[0x450 - 0x444] = {};
     u32 mainThreadId = 0;                        // +0x450
 };
 static_assert(NN_OFFSETOF(ThreadSystem, pJobThreads) == 0x80);

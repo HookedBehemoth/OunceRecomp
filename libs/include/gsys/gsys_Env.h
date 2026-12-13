@@ -1812,7 +1812,9 @@ static_assert(NN_OFFSETOF(RmModelScene, objects) == 0x3310);
 static_assert(NN_OFFSETOF(RmModelScene, deltaTime) == 0x3b40);
 
 struct RmRoot {
-    u8 reserved00[0x58] = {};
+    u8 reserved00[0x50] = {};
+    s32 pipelineCount = 0;                       // +0x50: the records at ppMainScene (0x60 bytes each)
+    u8 reserved54[4] = {};
     RmModelScene* const* ppMainScene = nullptr;  // +0x58
 };
 static_assert(NN_OFFSETOF(RmRoot, ppMainScene) == 0x58);

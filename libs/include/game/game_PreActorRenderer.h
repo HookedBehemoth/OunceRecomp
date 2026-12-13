@@ -73,12 +73,16 @@ struct PreActorEffectLinks {
 static_assert(NN_OFFSETOF(PreActorEffectLinks, observer) == 0x160);
 
 /// A model that placements are attached to
+struct PreActorAttachment;
 struct PreActorParent {
     u8 reserved000[0xe8] = {};
     nn::util::MatrixRowMajor4x3f outer{};    // +0xe8: applied last
     u8 reserved118[0x1a8 - 0x118] = {};
     nn::util::MatrixRowMajor4x3f inner{};    // +0x1a8
+    const PreActorAttachment* pAttachedA = nullptr;   // +0x1d8: either set: a model unit on it is hidden
+    const PreActorAttachment* pAttachedB = nullptr;   // +0x1e0
 };
+static_assert(NN_OFFSETOF(PreActorParent, pAttachedA) == 0x1d8);
 static_assert(NN_OFFSETOF(PreActorParent, outer) == 0xe8);
 static_assert(NN_OFFSETOF(PreActorParent, inner) == 0x1a8);
 
@@ -106,7 +110,9 @@ static_assert(NN_OFFSETOF(PreActorParentList, pEntries) == 0x30);
 
 /// What the pre-actors read of the physics system (engine::pPhysicsSystem): its world's list of parents
 struct PreActorPhysicsWorld {
-    u8 reserved000[0x130] = {};
+    u8 reserved000[0x30] = {};
+    f32 timeStep = 0.0f;                      // +0x030: the step the bodies' motion is scaled by
+    u8 reserved034[0x130 - 0x34] = {};
     PreActorParentList* pParents = nullptr;   // +0x130
 };
 struct PreActorPhysicsSystem {

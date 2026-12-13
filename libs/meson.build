@@ -348,6 +348,7 @@ nn_sources = files(
     'src/game/game_MovieUpscaler.cpp',
     'src/game/game_ActorModelCalc.cpp',
     'src/game/game_ActorModelFade.cpp',
+    'src/game/game_ActorModelUnits.cpp',
     'src/game/game_ActorModelGroup.cpp',
     'src/game/game_ActorTransformBlock.cpp',
     'src/game/game_ProcLink.cpp',

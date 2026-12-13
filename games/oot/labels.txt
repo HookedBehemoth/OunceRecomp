@@ -18,7 +18,18 @@
 
 80001bd0 module_rtld_lazy_bind_trampoline # docs/lifter2-abi-census.md: rtld's PLT resolver: reads x16, x30 as data, leaves SP+16 (unused: the image binds every import)
 80021a20 actor_model_shapes_count         # (shape list) its count, the parents' included
+80021a60 model_unit_param_lod_steps       # the model unit parameter: the LOD steps
+80021ac0 model_unit_param_unranked        # the model unit parameter: not among the nearest
+80021b20 model_unit_param_still_bodies    # the model unit parameter: inactive bodies tested
+80021b80 model_unit_param_link_detached   # the model unit parameter: links cut at it
+80021be0 model_unit_param_rotated_center  # the model unit parameter: the bounds centre rotated
+80021c40 model_unit_param_rank_category   # the model unit parameter: the rank category
 80021ca0 model_prev_transform_write       # work/assets/native/cpu-to-gpu.md, work/assets/native/alloc-transfer.md: prev/last world matrices for motion vectors ("mLastTransform/mPrevTransform")
+80028f50 model_unit_param_distance_lod    # the model unit parameter: the distance LOD and query
+80028fb0 model_unit_param_always_shown    # the model unit parameter: always shown
+80029010 model_unit_param_bounds_scale    # the model unit parameter: the bounds scale
+80029070 model_unit_param_lod_distance    # the model unit parameter: the LOD distance
+800290d0 model_unit_param_near_distance   # the model unit parameter: the near distance
 80029240 cull_frustum_aabb                # docs/direct/frame-loop.md: frustum vs AABB: the frustum's bounds box, then the p-vertex against each plane (count +0xe0); called by f_8009bb80
 8002a4c0 ui_item_key_string               # (found for the menus' mouse, since removed): the key as a string, its text first
 8002a520 ui_item_entry_key                # (found for the menus' mouse, since removed): an item database entry's key (Key Items page)
@@ -27,6 +38,10 @@
 8002a5a0 shape_model_skeleton_palette_write # hr/port/block/skeleton_palette_block.h: (ShapeModel = unit + 0xd8, copy) tail call of ubo_shape_block_write 0x81500200 with the model's skeleton [x0+0x20]
 8002a5f0 gpu_buffer_address_get           # libs/src/gfx/gfx_Memory.cpp (nn::gfx::Buffer::GetGpuAddress): (buffer, out) out = {nvnBufferGetAddress([buffer+8]), 0}
 8002b0a0 math_vec3_normalize              # hr/port/shadow/local_shadow_sources.cpp normalise_8002b0a0: v / |v| in place (x² first); 0 when |v| <= 9.09e-14 (b.ls); an infinite |v| rescaled by 3.13e-20 first; returns |v| (the rescaled one × 3.2e19)
+8002c600 model_unit_param_cull_distance   # the model unit parameter: the cull distance
+8002c660 proc_handle_release              # gives back a proc handle's use count
+8002c6a0 model_unit_param_no_cull_distance # the model unit parameter: no cull distance
+8002c700 model_unit_param_cull_mode       # the model unit parameter: how the scale scales the cull distance
 8002ceb0 vfx_emitter_buffer_bind_slots    # hr/port/vfx/emitter_buffers.cpp: an emitter buffer's slot pair by kind (4 storage, 3 uniform)
 8002cf90 vfx_emitter_buffer_bind_storage  # hr/port/vfx/emitter_buffers.cpp: storage bind of an emitter buffer's copy (copy > 0, else 0)
 8002d010 vfx_emitter_c14_write            # hr/port/vfx/emitter_buffers.cpp: the five c14 / buffer binds of a variation (eset owner +0xe8, eset +0x1d8, emitter owner +0xc8, em +0x1b8, em +0x4f0) at copy w7; work/assets/native/uniform-buffers.md
@@ -38,6 +53,7 @@
 80036550 job_queue_signal                 # libs/src/engine/engine_JobQueue.cpp JobQueue::Signal (GUEST_REPLACE): (queue) under its lock: no thread busy (+0x28 threads' +0xd4 bit 7) and none queued (+0x60): its idle event +0x98 signalled; each slot (+0x70, 0x40 each) with no first job and no thread running its priority (thread +0xd8 job's +8): the slot's event +0x30 signalled; +8 bit 0: the thread lists read under a second hold of the lock
 800367b0 actor_info_row_find          # libs/src/gsys/gsys_ActorInfoParam.cpp FindActorInfoValues: the row of a name (through f_805aeea0)
 80036920 job_wait                         # libs/src/engine/engine_Job.cpp WaitJob (GUEST_REPLACE): (job) under its queue's (+0x20) lock: settled (+0xb below 2, or 6): returns; queued (2): taken off its slot (queue +0x70, 0x40 each, by +8) and the queue's list (+0x50), its run listener (+0x38) told (message 0x84c37d90), run (virtual +0x48), state 1, its event (+0x70) signalled when +9 bit 0, +9 bit 3, the queue signalled (job_queue_signal); the queue's first job: the threads' level moved (job_queue_move_level, flag +8 bit 2) and woken (job_queue_wake_threads); else (running) +9 |= 5 and its event waited
+80037920 model_unit_param_far_lod         # the model unit parameter: the far LOD
 80038030 depth_level_draw                  # libs agl::DepthBufferDraw::Draw (replaced): a depth buffer level drawn
 80038110 vfx_gsys_blend_override          # docs/graphics/fog.md "Recipe: the blend states of the fog targets": gsys VfxSystemCallback vtable 0x84b3ffb8 slot +0x140, after the renderer bound the file's state: for draw paths 3, 8, 22, 23, 31 (and 5 when [[ctx+0x68]+0xe0][0] is set) rebinds one of the three gsys blend states at [g_84e41668]+0xef18 / +0xef40 / +0xef68 (table g_83f0f7e8) by the renderer flags 5 and 6
 800381e0 gfx_bind_blend_state             # docs/graphics/ui.md: blend, channel mask, colour states and blend colour from one state object
@@ -238,7 +254,10 @@
 8013f760 actor_calc_component_running     # IsCalcComponentRunning: (components +0x1f8) when its +0x38 is not 1
 80140700 actor_after_calcs_job_d         # the fourth; the physics phase follows (role)
 8014e210 actor_event_send                 # SendActorEvent: (actor, hash, kind) actor_model_calc sends 0xb0225ef5 kind 2 once a request waits
+80154600 actor_lod_request_add            # adds a LOD request by its hash
 80156ae0 actor_pose_from_matrix           # player_movement / f_83af3580: actor+0x31c.. = the 3x4 translation, +0x328.. rows; +0x3a0.. velocity = delta * 60 / s0
+80158940 phys_body_linear_velocity        # a body's linear velocity
+80158c10 phys_body_angular_velocity       # a body's angular velocity
 8015d130 proc_link_acquire_handle         # AcquireProcHandle: (link) -> handle at x8 {proc, u8 counted at +8}: the proc under the holder's lock, its use count +0x1b8 taken
 80168320 actor_update_b                   # work/assets/native/cpu-to-gpu.md: actor update, per actor
 8016b320 phys_cloth_step_job              # docs/direct/havok.md: the executor job that runs phys_cloth_step (stack samples)
@@ -761,6 +780,7 @@
 804bd8c0 actor_life_write                 # docs/parked-patches.md: an actor's life write (the hearts cheat's sites, the CAS at 0x804bdcf8 and 0x804bded0)
 804c2ad0 actor_component200_calc          # CalcComponent200: (components +0x200, rates)
 804da2e0 player_water_ripple_step         # libs/src/game/game_WaterRipple.cpp: called by actor_player_calc (+0x10e0); updates player splash/water state and tail-calls player_atk_ripple_update
+804dedd0 proc_link_handle_take            # a proc link's handle with its use count
 804e48c0 camera_view_loop                 # docs/parked-patches.md, games/oot/patches/oot_probes.c hos_oot_wide_ratio: the view's loop (the free camera's site, 0x804e5068); copies the camera's ratio (+0x140) to its projection's aspect ([[cam + 0x18] + 0x10] + 0xb0, 0x804e5334)
 804e61f0 depth_grid_current_frustum_set   # libs/docs/gsys-culling.md: copies the view's current frustum to DBX+0x2f50 (the occluder's camera B) # ? f_804e63e0, called first, is not read
 804fbda0 frame_rate_controller            # frame times to the presentation interval (inferred)
@@ -1793,6 +1813,7 @@
 80fffd10 water_sim_param_ctor             # docs/graphics/water.md "The cUBO": game::gfx::WaterSurfaceSimulationParam defaults (+0x38..+0x68)
 81002bd0 pass_static_shadow_end           # libs/include/gsys/gsys_SunShadow.h StaticShadowDraw::End: (draw, holder) draw_target_end on +0x20; f_836236b0 (convert, blur) when g_83f0f780[mode +0x7fc] > 1; then byte +0x824 (the module's +0xe2c) bit 0 = its bit 1 (bfxil)
 8101cbe0 pipeline_effects_create          # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (effects, heap, context +0x18)
+8102d910 model_unit_list_append           # appends a unit list to another
 8102f6e0 thread_navmesh_worker_b          # work/assets/native/engine-layers.md
 81031870 vfx_texture_view_register_callback # libs/include/nn/vfx/vfx_System.h (CallTextureViewRegister): gsys' texture view descriptor register, the vfx SystemInfo's values[2] (f_8087b940): (slot out, view, user data)
 81038b90 resource_handle_take_failure     # libs/src/engine/engine_Resource.cpp Handle::TakeFailure (GUEST_REPLACE): the status from the failed unit's flags (+0xc bits 7..15), reported, then resource_handle_unload
@@ -2277,6 +2298,7 @@
 829e0d00 seq_query_banc_is_loaded_name     # tools/shadercensus/shadermap.py (scene loads): the name of the AI query "QueryBancChangeIsLoaded" (its class vtable 0x84a8e300; the evaluate slot not found yet) # ?
 829e0e10 seq_query_banc_is_stable_name     # tools/shadercensus/shadermap.py (scene loads): the name of the AI query "QueryBancLoadMgrIsStable" (vtable at 0x84a8e450) # ?
 82a3c260 ui_pouch_count_query             # docs/parked-patches.md: QueryGetPouchContentNumByActorName
+82a7b050 math_matrix34_nearly_equal       # two 3x4 matrices within eps
 82bcf340 actor_after_calcs_job_b         # the second (role)
 82bde830 cull_precomputed                 # docs/graphics/pre-actor.md "Recipe: precomputed culling": the manager [g_84ca0980]'s per-frame update: base positions (camera eye first), the boxes that contain them, loads PreComputedCulling/RuntimeId/<id>.bcul, marks the active entries and sets G+0xfc bit 11 on a change
 82be02d0 pcc_base_pos_add                 # docs/graphics/pre-actor.md "Recipe: precomputed culling": registers a base position in the manager's list +0xf8 unless one within 0.5 exists; from f_8036c3f0 with the judge's points 2..6
@@ -3074,6 +3096,7 @@
 83b73dc0 lyr_hook_table_ctor_b            # work/assets/native/engine-layers.md 6.1: constructor that takes the hook vtable
 83b73e50 lyr_hook_28                      # work/assets/native/engine-layers.md 6.1: hook slot +0x28
 83b73f10 lyr_hook_38                      # work/assets/native/engine-layers.md 6.1: hook slot +0x38
+83b78630 model_unit_rank_inverted         # a rank's key test: the unit's flag bit 38
 83b797e0 module_system_prepare            # docs/direct/boot-to-main-loop.md: ModuleSystem's prepare: modules, threads, Pack/Bootup (boot's single-threaded window)
 83b7a2c0 module_bootup_pack_load          # docs/direct/boot-to-main-loop.md: the Pack/Bootup loader the prepare uses
 83b7b100 module_system_task_calc          # the ModuleSystem's calc node
