@@ -84,7 +84,7 @@ void VfxManager::Init(const VfxManagerConfig& startConfig) {
     for (VfxGroupEffects& group : groups) std::fill(std::begin(group.unk44), std::end(group.unk44), 0);
     std::fill(std::begin(profileTicks), std::end(profileTicks), 0);
     for (u64& start : profileStart) start = GetVfxSystemTick();
-    std::fill(std::begin(profileSlot), std::end(profileSlot), -1);
+    std::fill(std::begin(profileSlot), std::end(profileSlot), VfxProfileSlot::None);
     std::fill(std::begin(profileOff), std::end(profileOff), 0);
     tickA = GetVfxSystemTick();
     unk1a08 = 0;

@@ -288,11 +288,19 @@ struct VfxGroupEffects {
 };
 static_assert(sizeof(VfxGroupEffects) == 0x50);
 
+/// The effects' profile's slots, of the manager's ticks
+enum class VfxProfileSlot : s32 {
+    None = -1,   // a core's: nothing timed
+    Calc = 1,
+    Draw = 2,    // the method draws
+    Bind = 3,    // the compute calcs' binds
+    Compute = 4,
+};
+
 struct VfxManager {
     static constexpr s32 GroupCount = 16;
     static constexpr u32 Flag_Unk21 = 1u << 21;
     static constexpr u32 Flag_Unk23 = 1u << 23;
-    static constexpr s32 ProfileSlot_Calc = 1;
     static constexpr u32 Flag_AltTargets = 1u << 0;
     static constexpr u32 Flag_NoDraw = 1u << 1;
     static constexpr u32 Flag_NoTailCall = 1u << 17;
@@ -344,8 +352,10 @@ struct VfxManager {
     VfxGroupEffects groups[GroupCount];           // +0x1460
     u64 profileTicks[10] = {};                    // +0x1960
     u64 profileStart[MaxCores] = {};              // +0x19b0
-    s32 profileSlot[MaxCores] = {};               // +0x19e0
+    VfxProfileSlot profileSlot[MaxCores] = {};    // +0x19e0: what each core times
     u8 profileOff[MaxCores] = {};                 // +0x19f8
+
+    u64& ProfileTicks(VfxProfileSlot slot) { return profileTicks[static_cast<s32>(slot)]; }
     u8 reserved19fe[2] = {};
     u64 tickA = 0;                                // +0x1a00
     u8 unk1a08 = 0;

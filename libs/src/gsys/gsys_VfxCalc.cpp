@@ -42,7 +42,7 @@ void VfxManager::Calc() {
     if (isCalcTimed == 1) {
         const u64 end = static_cast<u64>(nn::os::GetSystemTick());
         isCalcTimed = 0;
-        profileTicks[ProfileSlot_Calc] += end - calcStart;
+        ProfileTicks(VfxProfileSlot::Calc) += end - calcStart;
     }
 }
 

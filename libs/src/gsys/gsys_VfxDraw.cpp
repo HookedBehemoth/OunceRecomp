@@ -131,7 +131,7 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
 
     const s32 profileCore = static_cast<s32>(engine::WorkerIndex());
     if ((profileOff[profileCore] & 1u) == 0) {
-        profileSlot[profileCore] = 2;
+        profileSlot[profileCore] = VfxProfileSlot::Draw;
         profileStart[profileCore] = static_cast<u64>(nn::os::GetSystemTick());
     }
 
@@ -158,18 +158,15 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
     const s32 endCore = static_cast<s32>(engine::WorkerIndex());
     if ((profileOff[endCore] & 1u) == 0) {
         const u64 elapsed = static_cast<u64>(nn::os::GetSystemTick()) - profileStart[endCore];
-        const s32 slot = profileSlot[endCore];
-        profileTicks[slot] += elapsed;
-        profileSlot[endCore] = -1;
+        ProfileTicks(profileSlot[endCore]) += elapsed;
+        profileSlot[endCore] = VfxProfileSlot::None;
     }
 }
 
 // gsys_vfx_compute
 void VfxManager::DispatchCompute(agl::DrawHolder& holder, const RmViewRecord& view, const RenderPassConfig& config,
                                  u32 point) {
-    constexpr s32 kProfileSlot_Bind = 3;
-    constexpr s32 kProfileSlot_Compute = 4;
-    const auto beginProfile = [this](s32 slot) {
+    const auto beginProfile = [this](VfxProfileSlot slot) {
         const s32 core = static_cast<s32>(engine::WorkerIndex());
         if ((profileOff[core] & 1u) != 0) return;
         profileSlot[core] = slot;
@@ -179,11 +176,11 @@ void VfxManager::DispatchCompute(agl::DrawHolder& holder, const RmViewRecord& vi
         const s32 core = static_cast<s32>(engine::WorkerIndex());
         if ((profileOff[core] & 1u) != 0) return;
         const u64 elapsed = static_cast<u64>(nn::os::GetSystemTick()) - profileStart[core];
-        profileTicks[profileSlot[core]] += elapsed;
-        profileSlot[core] = -1;
+        ProfileTicks(profileSlot[core]) += elapsed;
+        profileSlot[core] = VfxProfileSlot::None;
     };
 
-    beginProfile(kProfileSlot_Bind);
+    beginProfile(VfxProfileSlot::Bind);
     // The view's first camera, at the size of its linear depth, recorded into the holder; no pass or target of a draw
     nn::vfx::CameraBlock cb;
     CopyCameraToVfxBlock(view.pCameras[0], cb);
@@ -201,7 +198,7 @@ void VfxManager::DispatchCompute(agl::DrawHolder& holder, const RmViewRecord& vi
     // (with Flag_NoTailCall clear the game calls f_83539260 here, an empty function)
     endProfile();
 
-    beginProfile(kProfileSlot_Compute);
+    beginProfile(VfxProfileSlot::Compute);
     const nn::vfx::ComputeView computeView{nullptr, &cb};
     pSystem->DispatchCompute(&holder.GetJobHolder().commandBuffer, 0, pSystem->GetDrawPass(), point, computeView,
                              static_cast<s32>(engine::WorkerIndex()));
