@@ -287,9 +287,12 @@ PATCH_AT(0x80075d78, word(0x910103fd), before, none, hos_oot_freeze_light_counts
    0 the display set again from G+0xd4, 300: docs/graphics/pre-actor.md "When the display set updates"), held: each
    update composes the instance records into the other of the manager's two buffers (f_80ed6f00), whose instances' shape
    blocks hold the serials of their own making (0x2cf8 apart in kokiri's instanced models: the shape block's +0x4c), so
-   the frame drawn changed every 301 presents with or without a freeze */
+   the frame drawn changed every 301 presents with or without a freeze. Held too while the system task's clocks are held
+   for an early freeze to come: it counts from the display set's last update in the load (kokiri: its first frames, 194
+   frames before the freeze in a quiet run), so a load that took 110 frames more under a loaded PC let it run out 3 frames
+   before the freeze, and the frozen frames drew another display set */
 PATCH_AT(0x8036c8b0, word(0x1e202008), before, s0, hos_oot_freeze_preactor_timer, as(s0, timer), as(x19, g)) {   /* fcmp s0, #0.0 (after the fadd of -1) */
-    return frozen ? *(const float *)GP(g + 0xd0) : timer;
+    return frozen || clocks_held ? *(const float *)GP(g + 0xd0) : timer;
 }
 
 /* While the system task's clocks are held for an early freeze to come, the vfx groups' steps (vfx_step_write: group 1
