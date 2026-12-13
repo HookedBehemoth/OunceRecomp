@@ -1,11 +1,16 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "game/game_GameData.h"
 #include "game/game_PrecomputedCulling.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_OffsetList.h"
+
+namespace gsys {
+struct ModelInstance;   // gsys_ModelViews.h
+}
 
 namespace game {
 
@@ -107,6 +112,9 @@ struct PreActorRenderInfo {
 
     /// (not ported) True when its files are read
     bool IsLoadFinished() const;
+    /// The placement's opacity while its pre-actor fades in, and its instance's (the instance holds its placement in
+    /// pResource; the render info itself is not read)
+    GUEST_REPLACE(actor_preactor_instance_fade) void UpdateInstanceFade(gsys::ModelInstance& instance) const;
 
     const ActorInfo* pInfo = nullptr;   // +0x00
     u8 reserved08[0x38 - 0x08] = {};
@@ -257,11 +265,10 @@ public:
 };
 static_assert(NN_OFFSETOF(ActorJudgePoints, current) == 0xb0);
 
-class ActorJudge {
+/// The placements' judge (J, the judge holder's): which placements are displayed, present and loaded
+class GUEST_CLASS(vt_actor_judge) ActorJudge {
 public:
     static constexpr u8 Flag_FarOffset = 1u << 0;
-
-    virtual ~ActorJudge() = default;
 
     /// True when a pre-actor displays the placement
     bool JudgeDisplay(ActorSlot& slot);
@@ -276,6 +283,12 @@ public:
     /// The distance to the nearest point, which ranks the loads
     f32 GetLoadDistance(const ActorSlot& slot) const;
 
+    /// The placement's opacity while its pre-actor fades in, under 1 until it is whole
+    GUEST_VIRTUAL_DEFAULT(0x50, actor_judge_slot_opacity, CalcSlotOpacity) f32 GetSlotOpacity(const ActorSlot& slot) const;
+    /// The default one: whole after ten frames
+    f32 CalcSlotOpacity(const ActorSlot& slot) const { return static_cast<f32>(slot.fade) * 0.1f; }
+
+    u8 reserved00[8] = {};                    // +0x00: the game's table
     ActorJudgePoints points;                  // +0x08
     u8 reservedC0[8] = {};
     ActorHideBoxes* pHideBoxes = nullptr;     // +0xc8
@@ -406,7 +419,12 @@ const GameData& GetGameData();
 const ActorLinkTable& GetActorLinkTable();
 /// The engine's: true: every placement's load is decided by the placement it refers to (ActorInfo::Flag_LoadByReference)
 bool IsEveryLoadByReference();
-ActorJudge& GetActorJudge();
+/// The object that holds the judge (a sead singleton of 0x130 bytes; f_80d30bb0 makes it)
+struct ActorJudgeHolder {
+    ActorJudge* pJudge = nullptr;   // +0x00
+};
+__attribute__((weak)) extern ActorJudgeHolder* const s_pActorJudgeHolder;
+inline ActorJudge& GetActorJudge() { return *s_pActorJudgeHolder->pJudge; }
 PrecomputedCulling* GetPrecomputedCulling();
 
 }  // namespace game

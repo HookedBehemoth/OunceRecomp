@@ -2190,6 +2190,7 @@
 82c3fab0 actor_player_calc                # work/assets/native/cpu-to-gpu.md: actor/player calc # ? docs/direct/frame-loop.md: called for every actor (~50 a frame) from actor_calc_one
 82c415e0 player_movement                  # docs/parked-patches.md: movement step (the flight's sites)
 82c43780 actor_baseproc_post_phys_job     # one actor's post-physics step, ~90 a frame after the physics phase of the second step
+82c4ea10 actor_judge_slot_opacity         # libs game::ActorJudge::CalcSlotOpacity: (J, slot) slot+0x9e * 0.1f, the default of J's vfunc +0x50 that actor_preactor_instance_fade runs inline
 82c4ee80 actor_display_judge_any          # docs/graphics/pre-actor.md Step 2 "The near test": J vfunc +0x90
 82d03180 bake_light_resource_request      # docs/graphics/lights.md 1: "Game.Bake.LightResourceMgr": under the manager's mutex (+8), requests the "Bake/Light/%s.bklight" resource (f_80845540+0x724) unless one is pending (+0x28); state +0x28 = 1 loading, 2 ready (read by bake_light_cube_draw)
 82d032e0 probe_points_alloc               # hr/renderer.cpp: light_probe_interpolator manager vfunc +0x10: pops a point slot (1..N-1) from the free list at +0xb8
@@ -2801,6 +2802,7 @@
 83b044d0 actor_slot_preactor_bind         # libs game::BindPreActor; docs/graphics/pre-actor.md: binds a slot to its actor info and PreActorRenderInfo; slot+0x98 bit 13 eligibility
 83b06da0 actor_preactor_types_pending     # docs/graphics/pre-actor.md "When the display set updates": true while a type record has +0x3c bit 12 or 14
 83b08450 actor_preactor_model_build       # docs/graphics/pre-actor.md: builds a type's pre-actor model (0x308 bytes, inline constructor, h+0x10 = 0x86 | 0x38) and its cull group
+83b09ff0 actor_preactor_instance_fade     # libs game::PreActorRenderInfo::UpdateInstanceFade: (render info, unread; I) the placement I+0x18's opacity (J vfunc +0x50) into I while its pre-actor fades in, slot+0x9e counting the frames; NaN counts as whole (fcmp, b.mi)
 83b0a9e0 actor_preactor_render_update     # docs/graphics/pre-actor.md: per frame: collects (+0x98 & 0x803681) == 0x3000 slots, groups by type, fills instance records
 83b0d020 probe_module_scene_init          # docs/direct/pool-users.md: a module's virtual (vtable at 0x84c7d108) that makes probe_storage_init's and probe_bake_load's resources # ?
 83b0d8c0 model_instance_bake_words_reset  # libs/src/gsys/gsys_ModelInstanceRows.cpp ModelInstance::ResetBakeWords: (I) model_instance_bake_words_set of (0x2000000, 0x2000000) inlined: no baked record

@@ -8,31 +8,38 @@ namespace game {
 
 namespace {
 
-constexpr u16 InstanceFlag_Fades = 1u << 2;
 constexpr u8 WholeFade = 255;
 constexpr usize MaxDigits = 20;
 
 }  // namespace
 
-void UpdateInstanceFade(gsys::ModelInstance& instance, ActorSlot* pSlot, const nn::g3d::ShapeMemberTable& table) {
+void PreActorRenderInfo::UpdateInstanceFade(gsys::ModelInstance& instance) const {
+    // (while it fades, the model's event sink hears of the instance every frame)
+    constexpr u16 Fades = gsys::ModelInstanceFlag::kEvent;
+    ActorSlot* pSlot = GetInstanceSlot(instance);
     if (pSlot == nullptr) return;
     if (pSlot->pInfo == nullptr ||
         (pSlot->flags98 & ActorSlot::Flag98_DisplayMask) != ActorSlot::Flag98_DisplayValue) {
         instance.SetOpacity(1.0f);
-        instance.flags &= static_cast<u16>(~InstanceFlag_Fades);
+        instance.flags &= static_cast<u16>(~Fades);
         pSlot->fade = WholeFade;
         return;
     }
-    const f32 opacity = GetSlotOpacity(*pSlot);
-    const bool isFading = (instance.flags & InstanceFlag_Fades) != 0;
-    if (opacity >= 1.0f) {
-        if (!isFading) return;
-        instance.SetOpacity(1.0f);
-        instance.flags &= static_cast<u16>(~InstanceFlag_Fades);
-        return;
+    const f32 opacity = GetActorJudge().GetSlotOpacity(*pSlot);
+    // (the game tests "under 1": a NaN counts as whole)
+    const bool isWhole = !(opacity < 1.0f);
+    if ((instance.flags & Fades) == 0) {
+        if (isWhole) return;
+        instance.SetOpacity(opacity);
+        instance.flags |= Fades;
+    } else {
+        if (isWhole) {
+            instance.SetOpacity(1.0f);
+            instance.flags &= static_cast<u16>(~Fades);
+            return;
+        }
+        instance.SetOpacity(opacity);
     }
-    instance.SetOpacity(opacity);
-    instance.flags |= InstanceFlag_Fades;
     ++pSlot->fade;
 }
 

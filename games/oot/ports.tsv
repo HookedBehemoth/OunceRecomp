@@ -1379,6 +1379,7 @@ address	label	how	symbol	file
 82c23d00	grass_cut_task_notify	citation	gsys::FoliageTask::NotifyCut	libs/include/gsys/gsys_Foliage.h
 82c248a0	grass_cut_task_match	citation	gsys::FoliageTaskList::NotifyCut	libs/include/gsys/gsys_Foliage.h
 82c24db0	vegetation_res_lists_load	replace	gsys::VegetationManager::LoadResLists	libs/include/gsys/gsys_Foliage.h
+82c4ea10	actor_judge_slot_opacity	default	game::ActorJudge::CalcSlotOpacity	libs/include/game/game_ActorJudge.h
 82d03180	bake_light_resource_request	citation	gsys::BakeLightResourceManager::Request	libs/include/gsys/gsys_BakeStream.h
 82ee19d0	player_atk_ripple_update	replace	game::AtkRippleTracker::Update	libs/include/game/game_WaterRipple.h
 831b0320	-	citation	gsys::UpdateSceneEf8	libs/include/gsys/gsys_Env.h
@@ -1614,6 +1615,7 @@ address	label	how	symbol	file
 83ad1c90	texres_bind_anim_texture	replace	agl::TexResMgr::BindMaterialAnimTexture	libs/include/agl/agl_TexResMgr.h
 83ad1ea0	texres_anim_texture_release	citation+replace	agl::TexResMgr::ReleaseMaterialAnimTexture	libs/include/agl/agl_TexResMgr.h
 83ad7f40	bake_records_fill	citation	gsys::BakeDataElement::FillRecords	libs/include/gsys/gsys_BakeRecords.h
+83b09ff0	actor_preactor_instance_fade	replace	game::PreActorRenderInfo::UpdateInstanceFade	libs/include/game/game_ActorJudge.h
 83b0d8c0	model_instance_bake_words_reset	replace	gsys::ModelInstance::ResetBakeWords	libs/include/gsys/gsys_ModelViews.h
 83b0dcd0	model_instance_bake_words_set	replace	gsys::ModelInstance::SetBakeWords	libs/include/gsys/gsys_ModelViews.h
 83b0e200	bake_entry_words_build	citation	gsys::BakeEntry::BuildWords	libs/include/gsys/gsys_BakeEntry.h

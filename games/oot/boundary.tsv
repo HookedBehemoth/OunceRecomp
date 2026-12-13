@@ -20,7 +20,9 @@ virtual	-+0x38	0x00000000	none	x0,x1	0	gsys::DepthPickItem::SetPosition	void(con
 virtual	-+0x48	0x00000000	none	x0,x1	0	gsys::DepthPickItem::SetRecord	void(const gsys::DepthPickRecord &)	libs/include/gsys/gsys_DepthPick.h:49
 virtual	-+0x58	0x00000000	x0	x0,x1	0	gsys::ViewBlockOwnerBase::Cast	gsys::ViewBlockOwner *(const void *)	libs/include/gsys/gsys_ViewBlockShapeItem.h:26
 virtual	-+0x78	0x00000000	x0	x0,w1	0	gsys::FoliageParamArray::GetOwnElement	const void *(int) const	libs/include/gsys/gsys_FoliageParam.h:14
+virtual_default	actor_judge_slot_opacity	0x82c4ea10	s0	x0,x1	0	game::ActorJudge::GetSlotOpacity	float(const game::ActorSlot &) const	libs/include/game/game_ActorJudge.h:287
 guest_call	actor_model_list	0x83af0640	x0	x0	0	gsys::GetActorModels	void *(void *)	libs/include/gsys/gsys_GameScene.h:31
+replace	actor_preactor_instance_fade	0x83b09ff0	none	x0,x1	0	game::PreActorRenderInfo::UpdateInstanceFade	void(gsys::ModelInstance &) const	libs/include/game/game_ActorJudge.h:117
 replace	agl_block_range_bind	0x83608040	w0	x0,x1,x2,w3,w4,x5	0	agl::record::BindBlockRange	bool(const agl::UniformBlock &, agl::DrawHolder &, const unsigned long &, unsigned int, unsigned int, unsigned long)	libs/include/agl/agl_DrawRecord.h:39
 replace	agl_cmdbuf_begin	0x804581b0	w0	x0,x1	0	agl::lyr::CommandList::BeginImmediate	bool(const void *)	libs/include/agl/agl_LayerList.h:30
 replace	agl_dynamic_ubo_buffer_init	0x80c4acc0	none	x0,x1	0	agl::DynamicUniformBlock::Init	void(sead::Heap *)	libs/include/agl/agl_UniformRing.h:63
@@ -936,6 +938,7 @@ replace	volume_fog_update	0x80491580	none	x0,x1,x2	0	gsys::UpdateVolumeFog	void(
 guest_call	volume_mask_camera_set	0x834c2630	none	s0,s1,x0,w1,x2,x3	0	gsys::SetVolumeMaskCamera	void(float, float, void *, unsigned int, const void *, const void *)	libs/include/gsys/gsys_GameScene.h:28
 guest_call	volume_mask_draw	0x834c47d0	none	x0,x1,w2,x3	0	gsys::DrawVolumeMaskTarget	void(void *, agl::DrawHolder &, unsigned int, void *)	libs/include/gsys/gsys_GameScene.h:30
 guest_call	volume_mask_models_draw	0x834c1e80	none	x0,x1,w2	0	gsys::DrawVolumeMaskModels	void(void *, agl::DrawHolder &, unsigned int)	libs/include/gsys/gsys_GameScene.h:29
+virtual	vt_actor_judge+0x50	0x84b46a68	s0	x0,x1	0	game::ActorJudge::GetSlotOpacity	float(const game::ActorSlot &) const	libs/include/game/game_ActorJudge.h:287
 virtual	vt_bake_data_element+0x70	0x84c7a298	w0	x0	0	gsys::BakeDataElement::GetRecordCount	int() const	libs/include/gsys/gsys_BakeRecords.h:21
 virtual	vt_bake_data_element+0x88	0x84c7a298	w0	x0,x1,x2,w3	0	gsys::BakeDataElement::FillRecords	bool(unsigned char **, const unsigned long *, int) const	libs/include/gsys/gsys_BakeRecords.h:24
 virtual	vt_bake_record_source+0x0	0x84c7d598	x0	x0	0	gsys::BakeRecordSource::GetBuffer	gsys::BakeRecordBuffer *() const	libs/include/gsys/gsys_BakeRecords.h:30

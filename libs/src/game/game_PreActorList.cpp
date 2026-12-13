@@ -69,7 +69,7 @@ void PreActorRenderer::FillGroup(PreActorGroup& group, u32 listIndex, const PreA
         if (pModel->pInstanceSet != nullptr) {
             const u32 flags = (pModel->placementFlags & SplitOffsetPlacement) != 0 ? gsys::WorldMatrixSplitOffset : 0;
             gsys::SetModelWorldMatrixFull(pModel->pSphere[3], instance, pModel->pSphere, pModel->pInstanceSet->rows, flags);
-            UpdateInstanceFade(instance, &slot, members);
+            slot.pRenderInfo->UpdateInstanceFade(instance);
         }
         instance.ResetBakeWords();
         // (the model as the baked lighting sees it)
