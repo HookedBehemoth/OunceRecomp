@@ -2,6 +2,7 @@
 # its slot (ounce/builder/src/lint/slots.rs): <symbol> <slot> <label>+0x<offset of the ldr>[,...] [# what]
 agl::FilterAACustom::Draw	0x0	agl_filter_aa_draw+0xe44,agl_filter_aa_draw+0x15e4
 agl::record::DebugFont::Begin	0x38	text_writer_begin+0x24
+agl::record::DebugFont::End	0x40	debug_text_step_draw+0x98
 game::ActorBodyGroupSource::GetGroup	0xd0	model_prev_transform_write+0x47cc
 game::ActorBodyGroupSource::GetGroupCount	0x80	model_prev_transform_write+0x47b8
 game::ActorBodyShape::GetCenter	0x28	model_prev_transform_write+0x1394	# the body's +0x78
