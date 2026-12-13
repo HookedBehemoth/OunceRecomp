@@ -168,13 +168,13 @@ void UpdateProbes(RmScene& scene, RenderPipeline& pipeline) {
 
 void UpdateStars(RmScene& scene, const RenderPipeline& pipeline, f32 frameStep) {
     const ModelSceneEnvParam* pParam = scene.pEnvParamResource->pParam;
-    const f32& scale = agl::utl::GetInheritedValue(pParam, &ModelSceneEnvParam::starScale, &ModelSceneEnvParam::ownStarScale,
-                                                   EnvParamTypeId);
+    const f32& yRotation = agl::utl::GetInheritedValue(pParam, &ModelSceneEnvParam::starYRotation,
+                                                       &ModelSceneEnvParam::ownStarYRotation, EnvParamTypeId);
     const nn::util::Float4& color = agl::utl::GetInheritedValue(pParam, &ModelSceneEnvParam::starColor,
                                                                 &ModelSceneEnvParam::ownStarColor, EnvParamTypeId);
     EnvStars& stars = *scene.pStars;
     if ((stars.flags & EnvStars::Flag_Own) == 0) {
-        stars.scale = scale;
+        stars.yRotation = yRotation;
         stars.color = color;
     }
     stars.Update(pipeline, frameStep);

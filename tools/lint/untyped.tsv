@@ -75,7 +75,7 @@ libs/include/gsys/gsys_DofSettings.h	6	0	0
 libs/include/gsys/gsys_DrawList.h	3	0	0
 libs/include/gsys/gsys_DynamicResolution.h	0	0	15
 libs/include/gsys/gsys_EndViewPoints.h	11	0	3
-libs/include/gsys/gsys_Env.h	357	9	97
+libs/include/gsys/gsys_Env.h	311	9	97
 libs/include/gsys/gsys_EnvBaseSource.h	1	0	3
 libs/include/gsys/gsys_EnvBlendType.h	4	0	1
 libs/include/gsys/gsys_EnvBlock.h	3	0	0
@@ -359,7 +359,7 @@ libs/src/gsys/gsys_DofFinal.cpp	14	0	3
 libs/src/gsys/gsys_DofPasses.cpp	9	1	2
 libs/src/gsys/gsys_DofSettings.cpp	18	0	0
 libs/src/gsys/gsys_EndViewPoints.cpp	1	0	8
-libs/src/gsys/gsys_Env.cpp	368	0	0
+libs/src/gsys/gsys_Env.cpp	311	0	0
 libs/src/gsys/gsys_EnvBaseSource.cpp	2	0	0
 libs/src/gsys/gsys_EnvBlockWrite.cpp	8	0	0
 libs/src/gsys/gsys_EnvCameras.cpp	2	1	0

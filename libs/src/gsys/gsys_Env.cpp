@@ -594,7 +594,7 @@ const WaterFogParam* ModelSceneEnvParam::GetWaterFog() const {
     return agl::utl::GetInheritedValue(this, &ModelSceneEnvParam::pWaterFog, &ModelSceneEnvParam::ownWaterFog,
                                        EnvParamTypeId);
 }
-GSYS_ENV_PARAM_GETTER(f32, GetUnk134, unk134, ownUnk134)
+GSYS_ENV_PARAM_GETTER(f32, GetMainCharaLightDampWidth, mainCharaLightDampWidth, ownMainCharaLightDampWidth)
 GSYS_ENV_PARAM_GETTER(nn::util::Float4, GetCausticsColor, causticsColor, ownCausticsColor)
 GSYS_ENV_PARAM_GETTER(f32, GetCausticsUvScale, causticsUvScale, ownCausticsUvScale)
 GSYS_ENV_PARAM_GETTER(f32, GetCausticsReflectionUvScale, causticsReflectionUvScale, ownCausticsReflectionUvScale)
@@ -603,20 +603,22 @@ GSYS_ENV_PARAM_GETTER(nn::util::Float3, GetCausticsDir, causticsDir, ownCaustics
 GSYS_ENV_PARAM_GETTER(f32, GetCausticsReflectionFrameCycle, causticsReflectionFrameCycle,
                       ownCausticsReflectionFrameCycle)
 GSYS_ENV_PARAM_GETTER(nn::util::Float3, GetCausticsReflectionDir, causticsReflectionDir, ownCausticsReflectionDir)
-GSYS_ENV_PARAM_GETTER(f32, GetUnk180, unk180, ownUnk180)
+GSYS_ENV_PARAM_GETTER(f32, GetSsaoDistDampWidth, ssaoDistDampWidth, ownSsaoDistDampWidth)
 GSYS_ENV_PARAM_GETTER(f32, GetStaticShadowEndDist, staticShadowEndDist, ownStaticShadowEndDist)
 GSYS_ENV_PARAM_GETTER(f32, GetBakeShadowStartDist, bakeShadowStartDist, ownBakeShadowStartDist)
-GSYS_ENV_PARAM_GETTER(f32, GetUnk168, unk168, ownUnk168)
-GSYS_ENV_PARAM_GETTER(f32, GetUnk164, unk164, ownUnk164)
-GSYS_ENV_PARAM_GETTER(f32, GetUnk16c, unk16c, ownUnk16c)
-GSYS_ENV_PARAM_GETTER(f32, GetUnk160, unk160, ownUnk160)
+GSYS_ENV_PARAM_GETTER(f32, GetShadowOffsetLightV, shadowOffsetLightV, ownShadowOffsetLightV)
+GSYS_ENV_PARAM_GETTER(f32, GetShadowOffsetLight, shadowOffsetLight, ownShadowOffsetLight)
+GSYS_ENV_PARAM_GETTER(f32, GetShadowOffsetPowNL, shadowOffsetPowNL, ownShadowOffsetPowNL)
+GSYS_ENV_PARAM_GETTER(f32, GetShadowOffsetDepthNrmWeight, shadowOffsetDepthNrmWeight, ownShadowOffsetDepthNrmWeight)
 GSYS_ENV_PARAM_GETTER(f32, GetShadowOffsetViewzScale, shadowOffsetViewzScale, ownShadowOffsetViewzScale)
-GSYS_ENV_PARAM_GETTER(f32, GetUnk170, unk170, ownUnk170)
-GSYS_ENV_PARAM_GETTER(f32, GetUnk128, unk128, ownUnk128)
-GSYS_ENV_PARAM_GETTER(f32, GetUnk124, unk124, ownUnk124)
-GSYS_ENV_PARAM_GETTER(f32, GetUnk12c, unk12c, ownUnk12c)
-GSYS_ENV_PARAM_GETTER(f32, GetUnk120, unk120, ownUnk120)
-GSYS_ENV_PARAM_GETTER(f32, GetUnkF0, unkF0, ownUnkF0)
+GSYS_ENV_PARAM_GETTER(f32, GetShadowOffsetSkinScale, shadowOffsetSkinScale, ownShadowOffsetSkinScale)
+GSYS_ENV_PARAM_GETTER(f32, GetLocalShadowOffsetLightV, localShadowOffsetLightV, ownLocalShadowOffsetLightV)
+GSYS_ENV_PARAM_GETTER(f32, GetLocalShadowOffsetLight, localShadowOffsetLight, ownLocalShadowOffsetLight)
+GSYS_ENV_PARAM_GETTER(f32, GetLocalShadowOffsetPowNL, localShadowOffsetPowNL, ownLocalShadowOffsetPowNL)
+GSYS_ENV_PARAM_GETTER(f32, GetLocalShadowOffsetDepthNrmWeight, localShadowOffsetDepthNrmWeight,
+                      ownLocalShadowOffsetDepthNrmWeight)
+GSYS_ENV_PARAM_GETTER(f32, GetDynamicDepthShadowFadeOutDist, dynamicDepthShadowFadeOutDist,
+                      ownDynamicDepthShadowFadeOutDist)
 GSYS_ENV_PARAM_GETTER(f32, GetRainFallIntensity, rainFallIntensity, ownRainFallIntensity)
 
 #undef GSYS_ENV_PARAM_GETTER
@@ -1046,7 +1048,7 @@ const ModelSceneEnvParam& GetEnvParam(const RmScene* pScene) {
 void SetScalarInputs(RmScene* pScene, RmItem* pItem) {
     const ModelSceneEnvParam& param = GetEnvParam(pScene);
     pItem->unk3d0 = pScene->unkD94;
-    const f32 unk3d4 = pScene->unk1544 == 1 ? pScene->unk1540 : param.GetUnk134();
+    const f32 unk3d4 = pScene->unk1544 == 1 ? pScene->unk1540 : param.GetMainCharaLightDampWidth();
     pItem->unk3d4 = unk3d4;
     pItem->unk3d8 = 1.0f / nn::util::math::pow(unk3d4, 4.0f);
     pItem->unk3dc = pScene->unkEf0;
@@ -1251,18 +1253,18 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->staticDepthShadowClampMin = pScene->staticDepthShadowClampMin;
     pItem->staticDepthShadowClampMax = pScene->staticDepthShadowClampMax;
     if (const EnvCf8* pCf8 = pModelScene->pCf8) {
-        const f32 unk1d8 = pCf8->unk528 - param.GetUnk180();
+        const f32 unk1d8 = pCf8->unk528 - param.GetSsaoDistDampWidth();
         pItem->unk1d8 = unk1d8 < 0.0f ? 0.0f : unk1d8;
         pItem->unk1dc = pCf8->unk528 < 0.01f ? 0.01f : pCf8->unk528;
     }
     pItem->unk218 = (pScene->renderFlags & EnvRenderFlag::Item218) == 0 ? 0.0f : 1.0f;
     pItem->unk21c = (pScene->renderFlags & EnvRenderFlag::Item21c) == 0 ? 0.0f : 1.0f;
     pItem->shadowOffsetViewz = pScene->unkE68 * param.GetShadowOffsetViewzScale();
-    pItem->unk23c = param.GetUnk170();
-    pItem->unk240.x = param.GetUnk128();
-    pItem->unk240.y = param.GetUnk124();
-    pItem->unk240.z = param.GetUnk12c();
-    pItem->unk240.w = param.GetUnk120();
+    pItem->shadowOffsetSkinScale = param.GetShadowOffsetSkinScale();
+    pItem->localShadowOffset.x = param.GetLocalShadowOffsetLightV();
+    pItem->localShadowOffset.y = param.GetLocalShadowOffsetLight();
+    pItem->localShadowOffset.z = param.GetLocalShadowOffsetPowNL();
+    pItem->localShadowOffset.w = param.GetLocalShadowOffsetDepthNrmWeight();
     const f32* pMargins = ViewRecord(pModelScene->pD60Records, pModelScene->d60RecordCount, viewIndex).pMargins;
     pItem->unk220 = {pMargins[0], pMargins[1], pMargins[2]};
 
@@ -1311,8 +1313,9 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->cameraPosition = {world.m[0][3], world.m[1][3], world.m[2][3], 1.0f};
 
     RmShadowQuality* pSun = pScene->pQuality;
-    const f32 fadeRange = nn::util::math::fmax(param.GetUnkF0() + (pSun->depthShadowFadeOutEnd - pSun->depthShadowFadeOutStart),
-                                    1.0f);
+    const f32 fadeOutDist = param.GetDynamicDepthShadowFadeOutDist();
+    const f32 fadeRange =
+        nn::util::math::fmax(fadeOutDist + (pSun->depthShadowFadeOutEnd - pSun->depthShadowFadeOutStart), 1.0f);
     pItem->depthShadowFadeScale = 1.0f / fadeRange;
     pItem->depthShadowFadeOffset = (pSun->depthShadowFadeOutEnd - fadeRange) * (1.0f / fadeRange);
     pItem->unk498 = pItem->unk640.z;
@@ -1337,10 +1340,10 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->skyFogCopy[15] = pItem->unk63c;
     pItem->skyFogCopy[16] = pItem->unk640.x;
     pItem->skyFogCopy[17] = pItem->unk640.y;
-    pItem->unk510.x = param.GetUnk168();
-    pItem->unk510.y = param.GetUnk164();
-    pItem->unk510.z = param.GetUnk16c();
-    pItem->unk510.w = param.GetUnk160();
+    pItem->shadowOffset.x = param.GetShadowOffsetLightV();
+    pItem->shadowOffset.y = param.GetShadowOffsetLight();
+    pItem->shadowOffset.z = param.GetShadowOffsetPowNL();
+    pItem->shadowOffset.w = param.GetShadowOffsetDepthNrmWeight();
     const EnvVolumeFog* pFog = pScene->pVolumeFog;
     if (pFog->clearUnk49c == 1) pItem->unk49c = 0.0f;
     if (pFog->clearSkyFogCopy10 == 1) pItem->skyFogCopy[10] = 0.0f;

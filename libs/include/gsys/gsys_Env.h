@@ -134,7 +134,7 @@ static_assert(NN_OFFSETOF(WaterFogParam, type) == 0x8c);
 static_assert(NN_OFFSETOF(WaterFogParam, ownType) == 0x90);
 static_assert(NN_OFFSETOF(WaterFogParam, ownAmbientLightAttenuationStrength) == 0x9c);
 
-/// The scene's ModelSceneEnvParam ([[scene+0xd28]+0x150]).
+/// The scene's ModelSceneEnvParam ([[scene+0xd28]+0x150]). The names are its field visitor's (f_831c3660).
 struct ModelSceneEnvParam : agl::utl::ParameterObjHeader {
     u8 reserved28[0x10] = {};
     const WaterFogParam* pWaterFog = nullptr;     // +0x38: the water fog the item's fog words move toward
@@ -151,30 +151,30 @@ struct ModelSceneEnvParam : agl::utl::ParameterObjHeader {
     f32 causticsReflectionUvScale = 0.0f;         // +0xdc
     f32 causticsUvScale = 0.0f;                   // +0xe0
     u8 reservedE4[0xc] = {};
-    f32 unkF0 = 0.0f;                             // +0xf0
+    f32 dynamicDepthShadowFadeOutDist = 0.0f;     // +0xf0
     u8 reservedF4[0x2c] = {};
-    f32 unk120 = 0.0f;                            // +0x120
-    f32 unk124 = 0.0f;                            // +0x124
-    f32 unk128 = 0.0f;                            // +0x128
-    f32 unk12c = 0.0f;                            // +0x12c
+    f32 localShadowOffsetDepthNrmWeight = 0.0f;   // +0x120
+    f32 localShadowOffsetLight = 0.0f;            // +0x124
+    f32 localShadowOffsetLightV = 0.0f;           // +0x128
+    f32 localShadowOffsetPowNL = 0.0f;            // +0x12c
     u8 reserved130[4] = {};
-    f32 unk134 = 0.0f;                            // +0x134
+    f32 mainCharaLightDampWidth = 0.0f;           // +0x134
     u8 reserved138[0x24] = {};
     f32 rainFallIntensity = 0.0f;                 // +0x15c
-    f32 unk160 = 0.0f;                            // +0x160
-    f32 unk164 = 0.0f;                            // +0x164
-    f32 unk168 = 0.0f;                            // +0x168
-    f32 unk16c = 0.0f;                            // +0x16c
-    f32 unk170 = 0.0f;                            // +0x170
+    f32 shadowOffsetDepthNrmWeight = 0.0f;        // +0x160
+    f32 shadowOffsetLight = 0.0f;                 // +0x164
+    f32 shadowOffsetLightV = 0.0f;                // +0x168
+    f32 shadowOffsetPowNL = 0.0f;                 // +0x16c
+    f32 shadowOffsetSkinScale = 0.0f;             // +0x170
     f32 shadowOffsetViewzScale = 0.0f;            // +0x174
     u8 reserved178[8] = {};
-    f32 unk180 = 0.0f;                            // +0x180
+    f32 ssaoDistDampWidth = 0.0f;                 // +0x180
     u8 reserved184[4] = {};
     nn::util::Float4 starColor{};                 // +0x188
-    f32 starScale = 0.0f;                         // +0x198
+    f32 starYRotation = 0.0f;                     // +0x198
     f32 staticShadowEndDist = 0.0f;               // +0x19c: StaticDepthShadowEndDist
     u8 reserved1a0[0x10] = {};
-    u8 ownUnk134 = 0;                             // +0x1b0
+    u8 ownMainCharaLightDampWidth = 0;            // +0x1b0
     u8 reserved1b1[2] = {};
     u8 ownCausticsColor = 0;                      // +0x1b3
     u8 reserved1b4[2] = {};
@@ -186,7 +186,7 @@ struct ModelSceneEnvParam : agl::utl::ParameterObjHeader {
     u8 ownCausticsReflectionDir = 0;              // +0x1bb
     u8 ownWaterFogs = 0;                          // +0x1bc
     u8 reserved1bd[0x15] = {};
-    u8 ownUnk180 = 0;                             // +0x1d2
+    u8 ownSsaoDistDampWidth = 0;                  // +0x1d2
     u8 reserved1d3[3] = {};
     u8 ownWaterFog = 0;                           // +0x1d6
     u8 reserved1d7[4] = {};
@@ -194,24 +194,24 @@ struct ModelSceneEnvParam : agl::utl::ParameterObjHeader {
     u8 ownBakeShadowStartDist = 0;                // +0x1dc
     u8 reserved1dd[5] = {};
     u8 ownStarColor = 0;                          // +0x1e2
-    u8 ownStarScale = 0;                          // +0x1e3
+    u8 ownStarYRotation = 0;                      // +0x1e3
     u8 reserved1e4[2] = {};
-    u8 ownUnk168 = 0;                             // +0x1e6
-    u8 ownUnk164 = 0;                             // +0x1e7
-    u8 ownUnk16c = 0;                             // +0x1e8
-    u8 ownUnk160 = 0;                             // +0x1e9
+    u8 ownShadowOffsetLightV = 0;                 // +0x1e6
+    u8 ownShadowOffsetLight = 0;                  // +0x1e7
+    u8 ownShadowOffsetPowNL = 0;                  // +0x1e8
+    u8 ownShadowOffsetDepthNrmWeight = 0;         // +0x1e9
     u8 ownShadowOffsetViewzScale = 0;             // +0x1ea
-    u8 ownUnk170 = 0;                             // +0x1eb
-    u8 ownUnk128 = 0;                             // +0x1ec
-    u8 ownUnk124 = 0;                             // +0x1ed
-    u8 ownUnk12c = 0;                             // +0x1ee
-    u8 ownUnk120 = 0;                             // +0x1ef
-    u8 ownUnkF0 = 0;                              // +0x1f0
+    u8 ownShadowOffsetSkinScale = 0;              // +0x1eb
+    u8 ownLocalShadowOffsetLightV = 0;            // +0x1ec
+    u8 ownLocalShadowOffsetLight = 0;             // +0x1ed
+    u8 ownLocalShadowOffsetPowNL = 0;             // +0x1ee
+    u8 ownLocalShadowOffsetDepthNrmWeight = 0;    // +0x1ef
+    u8 ownDynamicDepthShadowFadeOutDist = 0;      // +0x1f0
     u8 ownRainFallIntensity = 0;                  // +0x1f1
 
     const ParamObjGroup<WaterFogParam>& GetWaterFogs() const;   // scene_env_param_node_list
     const WaterFogParam* GetWaterFog() const;
-    const f32& GetUnk134() const;                               // f_80494300
+    const f32& GetMainCharaLightDampWidth() const;              // f_80494300
     const nn::util::Float4& GetCausticsColor() const;           // f_80499790
     const f32& GetCausticsUvScale() const;                      // f_804997f0
     const f32& GetCausticsReflectionUvScale() const;            // f_80499850
@@ -219,37 +219,37 @@ struct ModelSceneEnvParam : agl::utl::ParameterObjHeader {
     const nn::util::Float3& GetCausticsDir() const;             // f_8049aed0
     const f32& GetCausticsReflectionFrameCycle() const;         // f_8049af90
     const nn::util::Float3& GetCausticsReflectionDir() const;   // f_8049af30
-    const f32& GetUnk180() const;                               // f_804998b0
+    const f32& GetSsaoDistDampWidth() const;                    // f_804998b0
     const f32& GetStaticShadowEndDist() const;                  // gfx_msep_static_shadow_end_dist
     const f32& GetBakeShadowStartDist() const;                  // gfx_msep_bake_shadow_start_dist
-    const f32& GetUnk168() const;                               // f_804942a0
-    const f32& GetUnk164() const;                               // f_80499bb0
-    const f32& GetUnk16c() const;                               // f_80494240
-    const f32& GetUnk160() const;                               // f_80499c10
+    const f32& GetShadowOffsetLightV() const;                   // f_804942a0
+    const f32& GetShadowOffsetLight() const;                    // f_80499bb0
+    const f32& GetShadowOffsetPowNL() const;                    // f_80494240
+    const f32& GetShadowOffsetDepthNrmWeight() const;           // f_80499c10
     const f32& GetShadowOffsetViewzScale() const;               // gfx_msep_shadow_offset_viewz_scale
-    const f32& GetUnk170() const;
-    const f32& GetUnk128() const;                               // f_80499970
-    const f32& GetUnk124() const;                               // f_804999d0
-    const f32& GetUnk12c() const;                               // f_80499a30
-    const f32& GetUnk120() const;                               // f_80499a90
-    const f32& GetUnkF0() const;
+    const f32& GetShadowOffsetSkinScale() const;
+    const f32& GetLocalShadowOffsetLightV() const;              // f_80499970
+    const f32& GetLocalShadowOffsetLight() const;               // f_804999d0
+    const f32& GetLocalShadowOffsetPowNL() const;               // f_80499a30
+    const f32& GetLocalShadowOffsetDepthNrmWeight() const;      // f_80499a90
+    const f32& GetDynamicDepthShadowFadeOutDist() const;
     const f32& GetRainFallIntensity() const;
 };
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, pWaterFog) == 0x38);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, waterFogs) == 0x48);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, bakeShadowStartDist) == 0xa0);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, causticsDir) == 0xbc);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, unkF0) == 0xf0);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, unk134) == 0x134);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, dynamicDepthShadowFadeOutDist) == 0xf0);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, mainCharaLightDampWidth) == 0x134);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, rainFallIntensity) == 0x15c);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, shadowOffsetViewzScale) == 0x174);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, staticShadowEndDist) == 0x19c);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownUnk134) == 0x1b0);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownMainCharaLightDampWidth) == 0x1b0);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownWaterFogs) == 0x1bc);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownUnk180) == 0x1d2);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownSsaoDistDampWidth) == 0x1d2);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownWaterFog) == 0x1d6);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownStaticShadowEndDist) == 0x1db);
-static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownUnk168) == 0x1e6);
+static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownShadowOffsetLightV) == 0x1e6);
 static_assert(NN_OFFSETOF(ModelSceneEnvParam, ownRainFallIntensity) == 0x1f1);
 
 struct SceneShadingAnalyzerParam;
@@ -2294,8 +2294,8 @@ struct RmItem {
     f32 depthShadowFadeScale = 0.0f;         // +0x230: 1 / the fade's range
     f32 depthShadowFadeOffset = 0.0f;        // +0x234: where it ends over its range, less 1
     f32 shadowOffsetViewz = 0.0f;            // +0x238
-    f32 unk23c = 0.0f;                       // +0x23c
-    nn::util::Float4 unk240{};               // +0x240
+    f32 shadowOffsetSkinScale = 0.0f;        // +0x23c: the env parameter's
+    nn::util::Float4 localShadowOffset{};    // +0x240: LocalShadowOffsetLightV, Light, PowNL, DepthNrmWeight
     nn::util::Float4 unk250{};               // +0x250 (env 0x440)
     f32 unk260 = 0.0f;                       // +0x260
     f32 unk264 = 0.0f;                       // +0x264: 0.2 in rendering mode MainField, else 0.5
@@ -2328,7 +2328,7 @@ struct RmItem {
     f32 unk498 = 0.0f;                       // +0x498
     f32 unk49c = 0.0f;                       // +0x49c
     u8 reserved4a0[0x70] = {};
-    nn::util::Float4 unk510{};               // +0x510
+    nn::util::Float4 shadowOffset{};         // +0x510: ShadowOffsetLightV, Light, PowNL, DepthNrmWeight
     u8 reserved520[0x10] = {};
     f32 unk530[20] = {};                     // +0x530
     f32 dayFraction = 0.0f;                  // +0x580: the time of day, 0 to 1
@@ -2368,7 +2368,7 @@ static_assert(NN_OFFSETOF(RmItem, waterFogColor) == 0x160);
 static_assert(NN_OFFSETOF(RmItem, exposure) == 0x190);
 static_assert(NN_OFFSETOF(RmItem, staticShadow) == 0x1f0);
 static_assert(NN_OFFSETOF(RmItem, localShadow) == 0x200);
-static_assert(NN_OFFSETOF(RmItem, unk240) == 0x240);
+static_assert(NN_OFFSETOF(RmItem, localShadowOffset) == 0x240);
 static_assert(NN_OFFSETOF(RmItem, unkC0) == 0xc0);
 static_assert(NN_OFFSETOF(RmItem, blendedLight) == 0x280);
 static_assert(NN_OFFSETOF(RmItem, lights) == 0x350);
@@ -2377,7 +2377,7 @@ static_assert(NN_OFFSETOF(RmItem, ssrIntensityScale) == 0x304);
 static_assert(NN_OFFSETOF(RmItem, unk3d0) == 0x3d0);
 static_assert(NN_OFFSETOF(RmItem, skySunDirection) == 0x3f0);
 static_assert(NN_OFFSETOF(RmItem, skyFogCopy) == 0x450);
-static_assert(NN_OFFSETOF(RmItem, unk510) == 0x510);
+static_assert(NN_OFFSETOF(RmItem, shadowOffset) == 0x510);
 static_assert(NN_OFFSETOF(RmItem, skyFogScale) == 0x600);
 static_assert(NN_OFFSETOF(RmItem, unk640) == 0x640);
 static_assert(NN_OFFSETOF(RmItem, count8c8) == 0x8c8);

@@ -270,7 +270,7 @@ struct EnvStars {
     u8 isOn = 0;                                // +0x700
     u8 reserved701[0xcb] = {};
     nn::util::Float4 color{};                   // +0x7cc: the scene's parameter's (without Flag_Own)
-    f32 scale = 0.0f;                           // +0x7dc: the same
+    f32 yRotation = 0.0f;                       // +0x7dc: the same (StarYRotation)
     f32 appliedBrightness = 0.0f;               // +0x7e0: what the world wrote last
     f32 ownBrightness = 0.0f;                   // +0x7e4
     u8 flags = 0;                               // +0x7e8: Flag_*
