@@ -143,8 +143,11 @@ GUEST_CODE(vfx_draw_key_a) f32 CallDrawKey(engine::GuestCode code, nn::vfx::Emit
   each.
 - `GUEST_CLASS()`, of no label: the unchecked form, for a class whose vtable is not known (the image's code that makes
   its objects was not found). Its `GUEST_VIRTUAL`s are generated and called as any class's, but nothing checks their
-  slots or registers (the census counts each as `virtual_unchecked`). A `GUEST_VIRTUAL_DEFAULT` or `GUEST_VIRTUAL_IS`
-  needs a vtable that holds its function: the generator refuses them here. Name the vtable once it is found.
+  slots or registers (the census counts each as `virtual_unchecked`), so the lint wants each slot cited in
+  `tools/boundary/unchecked-slots.tsv`: a call of the game's whose `ldr` loads it (checked against the image when the
+  tools/re export is at hand; the registers still are not: read the call's arguments when citing it, as the decal
+  item's ninth, on the stack, showed). A `GUEST_VIRTUAL_DEFAULT` or `GUEST_VIRTUAL_IS` needs a vtable that holds its
+  function: the generator refuses them here. Name the vtable once it is found.
 - `GUEST_VIRTUAL(slot)` on a member function of such a class: the slot is its byte offset in the vtable. The boundary
   defines the member: it reads the object's own vtable (the game's, the object's first word), calls what the slot
   holds with the registers AAPCS64 gives the declared parameters, and reads the result as a call's. The member is a

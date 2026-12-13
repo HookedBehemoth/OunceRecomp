@@ -2856,6 +2856,7 @@
 8361b1a0 pass_radial_blur                 # docs/graphics/frame-passes.md P2: via f_8361b290 "radial_blur_HalfBuffer"
 8361b770 radial_blur_begin  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 8361b890 radial_blur_end  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
+8361c8b0 xlu_decal_item_draw              # libs/src/gsys/gsys_PipelineItems.cpp DrawXluDecals, per item: (decal renderer, holder, view, depth target, texture, linear texture, handle, handles, [sp] item, [sp+8] reads linear) the view's record shows the texture, then tail-calls the item's +0x10 with the flag in its stack slot
 8361e520 index_stream_draw_range          # libs/include/agl/agl_PrimitiveDraw.h agl::record::DrawIndexRange (GUEST_REPLACE): (stream, holder, first, count, instances, baseVertex, baseInstance) DrawElementsInstanced / BaseVertex / plain
 8361ef90 pass_decal_ao                    # docs/graphics/frame-passes.md: layer_decals_static_shadow: "decalAoTmp", DecalTextureDrawer
 8361fde0 cull_geometry_slot_alloc         # docs/direct/pool-users.md: GeometryCullingMgr: a shape's slice of the +0xb8 block (CAS bump on +0xf8, capacity +0xe8, 32-byte stride), its {buffer, offset, stride} into the shape's view slot, the slice addresses into the view's address array (cull_geometry_store_address) and the view's count +0x90
@@ -2973,6 +2974,7 @@
 83a6d540 terrain_read_texels              # libs/src/agl/agl_TextureTexels.cpp (agl::ReadTexels), docs/direct/terrain-texels.md: InvalidateTexels + ReadTexels, or CopyTextureToBuffer
 83a6d8f0 terrain_write_texels             # libs/src/agl/agl_TextureTexels.cpp (agl::WriteTexels), docs/direct/terrain-texels.md: WriteTexels + Flush (w3 0) or CopyBufferToTexture
 83a6fec0 tera_height_bounds_rebuild       # hr/port/terrain/height_bounds.h: (desc, out, texels): tail-calls the desc +0x38 type's vfunc +0x50 (x3 = texels, w2 = desc +0x24, w4 = desc +0x1c, x5 = desc); 0 without a type or with +0x24 = 0; terrain_polish_readback passes data +0x4c8 / +0x4c0
+83a70b20 tera_descriptor_copy             # libs/src/tera/tera_DescriptorCopy.cpp: Descriptor::CopyFrom (terrain_tile_load's copy of the key's descriptor): the resource type cloned into type_buffer (+0xa0, 0x100) through its +0x28
 83a71270 tera_height_bounds_layout        # hr/port/terrain/height_bounds.cpp: HeightMapResource vfunc +0x48 (type, desc +0x20, desc): {align 4, the pyramid size}, the level offsets at type +8 (15 words)
 83a71300 tera_height_bounds_build         # hr/port/terrain/height_bounds.cpp: HeightMapResource vfunc +0x50 (type, out, size, texels, cpu size, desc): the {u16 max, u16 min} pyramid (format 0x14 ported; other formats U)
 83a72a40 tera_height_range_merge          # hr/port/terrain/height_bounds.cpp: HeightMapResource vfunc +0x78: a node's resource range from its pyramid top and its children's; then f_8093dc50 unless resident # ?: caller not found

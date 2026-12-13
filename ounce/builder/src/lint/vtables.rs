@@ -149,7 +149,7 @@ impl Image {
         Image { base, file: std::cell::RefCell::new(file), len, entries: function_entries(export), symbols }
     }
 
-    fn word(&self, a: u64) -> Option<u64> {
+    pub(crate) fn word(&self, a: u64) -> Option<u64> {
         let o = a.checked_sub(self.base)?;
         if self.len < 8 || o > self.len - 8 {
             return None;

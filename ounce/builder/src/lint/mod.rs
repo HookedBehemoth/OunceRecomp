@@ -10,7 +10,9 @@
 //! - the deviations (deviations.rs): games/oot/deviations.tsv, the DEVIATION tags, and the stub bodies;
 //! - the boundary's counts (census.rs): none may grow past tools/boundary/counts.tsv; the banned mechanisms;
 //! - the ports map (ports.rs): the labels cited, the addresses cited (the map itself, work/oot/ports.tsv, is the build's);
-//! - the vtables (vtables.rs): games/oot/vtables.txt, vtable_facts.tsv and the classes' sizes against the image.
+//! - the vtables (vtables.rs): games/oot/vtables.txt, vtable_facts.tsv and the classes' sizes against the image;
+//! - the unchecked slots (slots.rs): each GUEST_VIRTUAL of a GUEST_CLASS() cites a game call's ldr of its slot,
+//!   tools/boundary/unchecked-slots.tsv.
 //!
 //! `ounce lint [--repo <checkout>] [--write-stubs] [--write-counts [--accept-untyped]] [--census]`
 //!
@@ -20,6 +22,7 @@
 pub(crate) mod census;
 mod deviations;
 pub(crate) mod ports;
+mod slots;
 mod untyped;
 mod virtuals;
 mod vtables;
@@ -272,6 +275,7 @@ pub(crate) fn errors(repo: &Path, inventory: &str, write_stubs: bool) -> Vec<Str
     errors.extend(census::check(repo, inventory));
     errors.extend(ports::check(repo, inventory, None));
     errors.extend(vtables::check(repo, None));
+    errors.extend(slots::check(repo, inventory));
     errors
 }
 
