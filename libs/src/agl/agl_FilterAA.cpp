@@ -52,23 +52,6 @@ void TargetBarrier(DrawHolder& holder, const RenderBuffer& target) {
     nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kBarrierBitsL2 : kBarrierBits);
 }
 
-void DrawScreenQuad(DrawHolder& holder) {
-    const VertexArray& quad = record::GetShapeVertexArrays().screenQuad;
-    record::BindVertexStates(quad, holder);
-    record::BindVertexBuffers(quad, holder);
-    const auto& mesh = record::GetShapeMeshes().screenQuad;
-    record::DrawIndices(mesh, holder, mesh.primitive, 1);
-}
-
-bool IsTurned(sead::DeviceRotation mode) {
-    return static_cast<u32>(mode) - static_cast<u32>(sead::DeviceRotation::kRot90) < 2;
-}
-
-u32 GetShownWidth(const TextureData& texture) { return texture.shape.width > 1 ? texture.shape.width : 1u; }
-u32 GetShownHeight(const TextureData& texture) {
-    if (texture.shape.type == DynamicTextureShape::Type_1dArray) return texture.shape.height;
-    return texture.shape.height > 1 ? texture.shape.height : 1u;
-}
 
 /// A 4x4 matrix times a 3x4 one (its fourth row 0, 0, 0, 1), as the game's rows
 void MultiplyAffine(f32 (&out)[4][4], const f32 (&a)[4][4], const f32 (&b)[3][4]) {
@@ -94,7 +77,7 @@ void CopyPicture(DrawHolder& holder, const FilterAADrawArg& arg) {
 void CalcPixelSize(f32 (&size)[2], const Viewport& viewport, const RenderBuffer& buffer) {
     f32 width = viewport.bounds.x1 - viewport.bounds.x0;
     f32 height = viewport.bounds.y1 - viewport.bounds.y0;
-    if (IsTurned(viewport.bounds.mode)) {
+    if (record::IsTurned(viewport)) {
         const f32 turned = width;
         width = height;
         height = turned;
@@ -158,7 +141,7 @@ void FilterAA::DrawReduce(DrawHolder& holder, u32 viewSlot, const FilterAADrawAr
     record::BeginTargets(target, holder, &targetViewport, 0);
     record::SetViewportAlone(targetViewport, holder, target);
     record::SetScissor(viewport, holder, target);
-    const f32 rcpColor[2] = {1.0f / static_cast<f32>(GetShownWidth(color)), 1.0f / static_cast<f32>(GetShownHeight(color))};
+    const f32 rcpColor[2] = {1.0f / static_cast<f32>(color.shape.GetShownWidth()), 1.0f / static_cast<f32>(color.shape.GetShownHeight())};
     const ShaderProgram& program = record::GetSystemProgram(SystemShaderProgram::ReduceAa);
     record::BindProgram(program, holder);
     record::SetConstantVec2(program, holder, kConstant_RcpColor, rcpColor);
@@ -276,8 +259,8 @@ void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawA
     }
     FilterAAView& view = GetView(viewSlot);
     TextureSamplerData& color = *arg.pColor;
-    const u32 colorWidth = GetShownWidth(color);
-    const u32 colorHeight = GetShownHeight(color);
+    const u32 colorWidth = color.shape.GetShownWidth();
+    const u32 colorHeight = color.shape.GetShownHeight();
     const f32 size[2] = {static_cast<f32>(colorWidth), static_cast<f32>(colorHeight)};
     f32 pixels[2];
     CalcPixelSize(pixels, *arg.pViewport, *arg.pTarget);
@@ -388,8 +371,8 @@ void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawA
         pStorage = allocate("edgeStorage", lineFormat == 0 ? kFormat_StorageB : kFormat_StorageA, kStorageWidth, storageRows,
                             engine::TexturePlace::LineMapEdgeStorage);
         // the line counts cleared
-        const Viewport countsArea = MakeRectangle(0.0f, 0.0f, static_cast<f32>(GetShownWidth(view.lineCounts)),
-                                                  static_cast<f32>(GetShownHeight(view.lineCounts)));
+        const Viewport countsArea = MakeRectangle(0.0f, 0.0f, static_cast<f32>(view.lineCounts.shape.GetShownWidth()),
+                                                  static_cast<f32>(view.lineCounts.shape.GetShownHeight()));
         SetBufferArea(view, countsArea);
         view.target.Show(view.lineCounts, 0, 0);
         record::SetUpTargets(view.buffer, holder, colorArea, 1, 1, clearValues);
@@ -452,7 +435,7 @@ void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawA
         edgeState.depthWrite = hasStencil ? 1 : 0;
         edgeState.flags &= ~1u;
         record::Apply(edgeState, holder);
-        DrawScreenQuad(holder);
+        gsys::DrawScreenQuad(holder);
         record::PopTarget(view.buffer, holder);
         Barrier(holder, view.target.texture, kBarrier_Texture);
         if (hasStencil) Barrier(holder, view.depthTarget.texture, kBarrier_Texture);
@@ -493,7 +476,7 @@ void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawA
         weightState.depthWrite = 0;
         weightState.flags &= ~1u;
         record::Apply(weightState, holder);
-        DrawScreenQuad(holder);
+        gsys::DrawScreenQuad(holder);
         record::PopTarget(view.buffer, holder);
         // DOUBT: the game's barrier stages are a stack object it reuses; the texture's (2) here
         Barrier(holder, view.target.texture, kBarrier_Texture);
@@ -564,7 +547,7 @@ void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawA
         record::BindTexture(program, holder, Slot_Color, color);
         record::BindTexture(program, holder, Slot_Weights, view.colorSampler);
         record::Apply(drawState, holder);
-        DrawScreenQuad(holder);
+        gsys::DrawScreenQuad(holder);
         if (isIntoTarget) {
             arg.pTarget->UnbindFrame(holder);
             record::FreeTexture(pWeights);
@@ -610,7 +593,7 @@ void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawA
                 velocity.Initialize(*arg.pVelocity);
                 record::BindTexture(program, holder, Slot_Velocity, velocity);
             }
-            DrawScreenQuad(holder);
+            gsys::DrawScreenQuad(holder);
         } else {
             gsys::DrawFullTexture(holder, pHistory->sampler, {});
         }
@@ -648,7 +631,7 @@ void FilterAA::DrawLuma(DrawHolder& holder, TextureSamplerData& color, const f32
     record::SetConstantVec4(program, holder, Constant_Settings, pSettings);
     record::SetConstantFloat(program, holder, Constant_Depth, 0.0f);
     record::BindTexture(program, holder, kSlot_Color, color);
-    DrawScreenQuad(holder);
+    gsys::DrawScreenQuad(holder);
 }
 
 void FilterAA::Draw(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg) {
@@ -702,13 +685,13 @@ void FilterAA::DrawFxaa(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg&
     FilterAAView& view = GetView(viewSlot);
     RenderBuffer* pTarget = arg.pTarget;
     const Viewport* pViewport = arg.pViewport;
-    const u32 colorWidth = GetShownWidth(color);
-    const u32 colorHeight = GetShownHeight(color);
+    const u32 colorWidth = color.shape.GetShownWidth();
+    const u32 colorHeight = color.shape.GetShownHeight();
 
     // The picture's size in the target's pixels
     f32 width = pViewport->bounds.x1 - pViewport->bounds.x0;
     f32 height = pViewport->bounds.y1 - pViewport->bounds.y0;
-    if (IsTurned(pViewport->bounds.mode)) {
+    if (record::IsTurned(*pViewport)) {
         const f32 turned = width;
         width = height;
         height = turned;
@@ -846,15 +829,15 @@ void FilterAA::DrawFxaa(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg&
         record::SetConstantFloat(program, holder, Constant_Depth, depth);
         record::BindTexture(program, holder, kSlot_Color, view.colorSampler);
         record::BindTexture(program, holder, kSlot_Luma, view.lumaSampler);
-        DrawScreenQuad(holder);
+        gsys::DrawScreenQuad(holder);
     } else {
         const ShaderProgram& program =
             *(variant == 0 ? pReprojectPrograms[hasLumaIndex][arg.historyIndex][belowOne][qualityIndex]
                            : pVariantPrograms[hasLumaIndex][qualityIndex][variant > 3 ? 0 : variant - 1]);
         const TextureData& textureB = record::GetShown(arg.pTextureB);
         const f32 sizeScale = kSqrt2 / reprojectScale;
-        const f32 sizeB[4] = {static_cast<f32>(GetShownWidth(textureB)), static_cast<f32>(GetShownHeight(textureB)),
-                              sizeScale * static_cast<f32>(GetShownWidth(textureB)), sizeScale * static_cast<f32>(GetShownHeight(textureB))};
+        const f32 sizeB[4] = {static_cast<f32>(textureB.shape.GetShownWidth()), static_cast<f32>(textureB.shape.GetShownHeight()),
+                              sizeScale * static_cast<f32>(textureB.shape.GetShownWidth()), sizeScale * static_cast<f32>(textureB.shape.GetShownHeight())};
         // DOUBT: the products below are written plainly; the game's fused order is not checked
         f32 current[4][4];
         MultiplyAffine(current, view.projection, view.view);
@@ -896,7 +879,7 @@ void FilterAA::DrawFxaa(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg&
         record::BindTexture(program, holder, kSlot_Luma, view.lumaSampler);
         record::BindTexture(program, holder, kSlot_TextureB, *arg.pTextureB);
         record::BindTexture(program, holder, kSlot_TextureA, *arg.pTextureA);
-        DrawScreenQuad(holder);
+        gsys::DrawScreenQuad(holder);
     }
 
     pTarget->UnbindFrame(holder);

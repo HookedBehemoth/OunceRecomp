@@ -7,6 +7,7 @@
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_Deviation.h"
+#include "gsys/gsys_PostStage.h"
 #include "gsys/gsys_SkyAtmosphere.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "ounce/ounce_Texels.h"
@@ -21,14 +22,6 @@ constexpr u32 kTexture_Unk428 = 5;
 constexpr u32 kTexture_Unk238 = 6;
 constexpr u32 kColorMaskAll = 0xf;
 constexpr u32 kColorMaskRgb = 7;
-
-void DrawScreenQuad(agl::DrawHolder& holder) {
-    const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
-    agl::record::BindVertexStates(quad, holder);
-    agl::record::BindVertexBuffers(quad, holder);
-    const auto& mesh = agl::record::GetShapeMeshes().screenQuad;
-    agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
-}
 
 /// Draws into one of the view's textures (f_802a41f0 and what follows it)
 class TableTarget {

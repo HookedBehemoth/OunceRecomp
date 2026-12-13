@@ -210,6 +210,9 @@ struct DynamicTextureShape {
     static constexpr u16 Type_Cube = 8;
     static constexpr u16 Type_CubeArray = 9;
     bool IsSame(const DynamicTextureShape& other) const;
+    /// The size a view of its first level shows: at least 1, a 1D array's height its layers as they are
+    u32 GetShownWidth() const { return width > 1 ? width : 1u; }
+    u32 GetShownHeight() const { return type == Type_1dArray ? height : (height > 1 ? height : 1u); }
     /// A 2D texture's levels down to 1x1: the first level at which neither side halves any more
     static u32 CountLevels(u32 width, u32 height) {
         u32 level = 1;
