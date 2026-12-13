@@ -149,7 +149,7 @@ __attribute__((weak)) extern const unsigned char pVertexArrayVirtuals[];    // a
 __attribute__((weak)) extern const unsigned char pOcclusionQueryVirtuals[]; // agl's occlusion query's (the base class's)
 __attribute__((weak)) extern const unsigned char pOcclusionQueryMemoryVirtuals[];   // its reports' GPU memory block's
 __attribute__((weak)) extern const char pOcclusionQueryName[];              // "agl::cull::OcclusionQuery"
-__attribute__((weak)) extern const unsigned char pGpuTimestampSetVirtuals[];      // agl::perf's 200-byte report set's
+__attribute__((weak)) extern const unsigned char pGpuTimestampSetVirtuals[];      // agl::perf's report set's (0xc0 bytes)
 __attribute__((weak)) extern const unsigned char pGpuTimestampMemoryVirtuals[];   // its GPU memory block's (+0x50)
 __attribute__((weak)) extern const unsigned char pGPUMemBlockVirtuals[];   // agl::GPUMemBlockBase's (its destructor's)
 __attribute__((weak)) extern const unsigned char pPoolHeapVirtuals[];        // vt_gpu_pool_heap: a heap pool of one block

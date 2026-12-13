@@ -75,7 +75,7 @@ libs/include/gsys/gsys_DepthPick.h	2	0	3
 libs/include/gsys/gsys_DisplaySettings.h	8	2	21
 libs/include/gsys/gsys_DofSettings.h	6	0	0
 libs/include/gsys/gsys_DrawList.h	3	0	0
-libs/include/gsys/gsys_DynamicResolution.h	0	0	17
+libs/include/gsys/gsys_DynamicResolution.h	0	0	15
 libs/include/gsys/gsys_EndViewPoints.h	11	0	3
 libs/include/gsys/gsys_Env.h	416	9	97
 libs/include/gsys/gsys_EnvBaseSource.h	1	0	3

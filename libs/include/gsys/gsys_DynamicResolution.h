@@ -96,20 +96,15 @@ struct GpuTimestampArray {
 };
 static_assert(sizeof(GpuTimestampArray) == 0x18);
 
-/// The reports of one frame (200 bytes): where the 3D's work starts on the GPU's front end, where it starts, where it
-/// ends
+/// The reports of one frame (agl::perf's set, 0xc0 bytes: its deleting destructor gives back 0xc0): where the 3D's
+/// work starts on the GPU's front end, where it starts, where it ends
 struct GpuTimestampSet {
-    static constexpr u32 Reported_Start = 1u << 0;
-    static constexpr u32 Reported_End = 1u << 1;
-
     GpuTimestampArray top;     // +0x00
     GpuTimestampArray start;   // +0x18
     GpuTimestampArray end;     // +0x30
     u8 reserved48[8] = {};
     agl::GPUMemBlockBase memory;        // +0x50: the reports' GPU memory
     nn::gfx::NativeBuffer buffer{};     // +0x90: over it
-    u32 reported = 0;          // +0xc0: Reported_*
-    u8 reservedc4[4] = {};
 
     /// The reports of one index zeroed (f_80c4fc60)
     void Clear(u32 index);
@@ -127,8 +122,24 @@ struct GpuTimestampSet {
 };
 static_assert(NN_OFFSETOF(GpuTimestampSet, memory) == 0x50);
 static_assert(NN_OFFSETOF(GpuTimestampSet, buffer) == 0x90);
-static_assert(NN_OFFSETOF(GpuTimestampSet, reported) == 0xc0);
-static_assert(sizeof(GpuTimestampSet) == 200);
+static_assert(sizeof(GpuTimestampSet) == 0xc0);
+
+/// What of a frame's reports the 3D made
+enum class TimestampsReported : u32 {
+    None = 0,
+    Start = 1u << 0,
+    End = 1u << 1,
+};
+NN_UTIL_ENUM_FLAGS(TimestampsReported)
+
+/// The GPU times' frame of reports (0xc8 bytes, as f_80c4fa80 makes the three): the set, and what of it was reported
+struct GpuTimestampFrame {
+    GpuTimestampSet set;                                       // +0x00
+    TimestampsReported reported = TimestampsReported::None;    // +0xc0
+    u8 reservedc4[4] = {};
+};
+static_assert(NN_OFFSETOF(GpuTimestampFrame, reported) == 0xc0);
+static_assert(sizeof(GpuTimestampFrame) == 0xc8);
 
 /// The GPU's times, by the frames that take turns (the engine's singleton)
 struct GpuTimes {
@@ -141,9 +152,9 @@ struct GpuTimes {
     u32 frameCount = 0;  // +0x4c
     u32 currentFrame = 0;   // +0x50
     u8 reserved54[4] = {};
-    GpuTimestampSet* pRead = nullptr;     // +0x58: recorded two frames back, read now
-    GpuTimestampSet* pRecord = nullptr;   // +0x60: the 3D of this frame reports into it
-    GpuTimestampSet* pSpare = nullptr;    // +0x68
+    GpuTimestampFrame* pRead = nullptr;     // +0x58: recorded two frames back, read now
+    GpuTimestampFrame* pRecord = nullptr;   // +0x60: the 3D of this frame reports into it
+    GpuTimestampFrame* pSpare = nullptr;    // +0x68
 
     GpuTime& Get(u32 index) { return times[index < 2 ? index : 0]; }
     /// The frame's turn: the time of the reports two frames back, and the sets passed on (gpu_times_update)

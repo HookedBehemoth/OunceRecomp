@@ -17,7 +17,6 @@ namespace {
 // The rooms sead takes from the heap: for NVN's queue (larger than NVN's), a lock, the time stamps (the game's 0xc0)
 constexpr u64 kQueueRoom = 0x3000;
 constexpr u64 kMutexRoom = sizeof(nn::os::MutexType);
-constexpr u64 kTimestampsRoom = 0xc0;
 constexpr s32 kPage = 0x1000;
 constexpr u32 kSyncEventWordSize = 4;
 constexpr s32 kMinSyncEvents = DriverQueues::QueueCount;
@@ -155,7 +154,7 @@ void DriverQueues::Initialize(const QueueMemorySettings& settings, sead::Heap* p
     for (NvnSyncObject& fence : fences) gfx.NvnSyncInitialize(&fence, pNvnDevice);
 
     if (pTimestampHeap != nullptr) {
-        auto* pSet = static_cast<gsys::GpuTimestampSet*>(detail::AllocHeapMemory(pTimestampHeap, kTimestampsRoom, 8));
+        auto* pSet = static_cast<gsys::GpuTimestampSet*>(detail::AllocHeapMemory(pTimestampHeap, sizeof(gsys::GpuTimestampSet), 8));
         pSet->Construct();
         pTimestamps = pSet;
         pSet->Create(kTimestampReports, pTimestampHeap);

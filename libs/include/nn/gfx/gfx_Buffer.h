@@ -14,8 +14,8 @@ class MemoryPool;
 enum BufferUsage : u32 {
     BufferUsage_Constant = 1u << 4,
     BufferUsage_UnorderedAccess = 1u << 6,
-    BufferUsage_Query = 1u << 9,
-    BufferUsage_Indirect = 1u << 11,
+    BufferUsage_Indirect = 1u << 9,    // (GpuAccess_IndirectBuffer: the indirect draws' and dispatches' alignments)
+    BufferUsage_Query = 1u << 11,      // (GpuAccess_QueryBuffer: the counters')
     BufferUsage_ShaderCode = 1u << 15,
     BufferUsage_ConditionalRender = 1u << 16,
     BufferUsage_TransformFeedback = 1u << 17,

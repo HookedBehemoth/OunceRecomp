@@ -250,10 +250,10 @@ void GpuTimes::Update() {
     const u32 next = currentFrame + 1 >= frameCount ? 0 : currentFrame + 1;
     currentFrame = next;
     GpuTime& time = Get(next);
-    GpuTimestampSet& set = *pRead;
+    GpuTimestampFrame& frame = *pRead;
+    GpuTimestampSet& set = frame.set;
     u32 newFlags;
-    constexpr u32 kBothReported = GpuTimestampSet::Reported_Start | GpuTimestampSet::Reported_End;
-    if ((set.reported & kBothReported) == kBothReported) {
+    if (nn::util::HasAll(frame.reported, TimestampsReported::Start | TimestampsReported::End)) {
         const u64 endNs = set.end.pReports[0].ReadNanoseconds();
         const u64 startNs = set.start.pReports[0].ReadNanoseconds();
         const f32 micros = static_cast<f32>(endNs - startNs) * kMicrosPerNanosecond;
@@ -262,15 +262,15 @@ void GpuTimes::Update() {
         set.top.pReports[0].Clear();
         set.start.pReports[0].Clear();
         set.end.pReports[0].Clear();
-        set.reported = 0;
+        frame.reported = TimestampsReported::None;
         newFlags = flags | Flag_HasTime;
     } else {
         set.Clear(0);
-        set.reported = 0;
+        frame.reported = TimestampsReported::None;
         newFlags = flags & ~Flag_HasTime;
     }
     flags = newFlags;
-    GpuTimestampSet* const pWasRead = pRead;
+    GpuTimestampFrame* const pWasRead = pRead;
     pRead = pRecord;
     pRecord = pSpare;
     pSpare = pWasRead;
@@ -287,9 +287,9 @@ void DrawGpuTimesItem(GpuTimesItemOwner& owner, agl::lyr::LayerStep& step) {
         if (!isMeasured) return;
         GpuTimes& times = GetGpuTimes();
         if ((times.flags & GpuTimes::Flag_On) != 0) {
-            GpuTimestampSet& set = *times.pRecord;
-            nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestamp, set.end.pReports[0].gpuAddress);
-            set.reported |= GpuTimestampSet::Reported_End;
+            GpuTimestampFrame& frame = *times.pRecord;
+            nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestamp, frame.set.end.pReports[0].gpuAddress);
+            frame.reported |= TimestampsReported::End;
         }
         if ((tiled.flags & kTiledCacheInFrame) != 0) nn::gfx::CommandBuffer(holder.pCommands).SetTiledCacheAction(kTiledCacheDisable);
         if ((tiled.flags & agl::GraphicsSettings::Flag_ColorReduction) != 0) StopForColorReduction();
@@ -312,10 +312,10 @@ void DrawGpuTimesItem(GpuTimesItemOwner& owner, agl::lyr::LayerStep& step) {
     BindSlotBlocks(manager, holder);
     GpuTimes& times = GetGpuTimes();
     if ((times.flags & GpuTimes::Flag_On) != 0) {
-        GpuTimestampSet& set = *times.pRecord;
-        nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestampTop, set.top.pReports[0].gpuAddress);
-        nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestamp, set.start.pReports[0].gpuAddress);
-        set.reported |= GpuTimestampSet::Reported_Start;
+        GpuTimestampFrame& frame = *times.pRecord;
+        nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestampTop, frame.set.top.pReports[0].gpuAddress);
+        nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestamp, frame.set.start.pReports[0].gpuAddress);
+        frame.reported |= TimestampsReported::Start;
     }
 }
 
