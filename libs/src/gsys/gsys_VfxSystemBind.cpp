@@ -28,13 +28,28 @@ namespace {
 using agl::LocationMode;
 namespace LocationWord = agl::LocationWord;
 
-constexpr u32 kMethod_Midfog = 3;
-constexpr u32 kMethod_SkyCloud = 5;
-constexpr u32 kMethod_SceneOpaque = 0xc;
-constexpr u32 kMethod_SceneMask = 0xd;
-constexpr u32 kMethod_ThirdView = 0x17;
-constexpr u32 kMethod_NamedView = 0x1e;
-constexpr u32 kMethod_Compute = 0x20;
+/// The uniform block slots the effects' shaders read
+enum class BlockSlot : u32 {
+    ViewBlock0 = 0,   // the view's pBlocks538[0]
+    ViewBlock1 = 1,   // and [1]
+    Scene = 2,
+    Exposure = 3,
+    View = 4,
+    ShootLeaf = 5,
+    ShootTexture = 6,
+    Camera = 9,
+    Environment = 12,
+};
+
+/// The texture slots that the effects' shaders read (besides the view's textures below)
+enum class TextureSlot : s32 {
+    SkyInscatter = 12,
+    WaterSurface = 15,
+    InsideMask = 19,
+    FluidDensity = 23,
+    FogPrepass = 24,
+    FluidVelocity = 25,
+};
 
 /// Where a texture of the view goes
 struct ViewTexture {
@@ -71,7 +86,7 @@ public:
         const auto* pPass = static_cast<const RmViewRecord*>(m_pGroups->pCullView);
         if (pPass == nullptr) return;
         BindCamera(*pPass);
-        BindEnvironment(*pPass, kEnvironmentSlot);
+        BindEnvironment(*pPass, BlockSlot::Environment);
         BindViewTexture(*pPass, kFirstViewTexture);
         if (IsCompute()) {
             BindComputeResources();
@@ -81,9 +96,9 @@ public:
             for (const ViewTexture& texture : kOpaqueTextures) BindViewTexture(*pPass, texture);
         }
         for (const ViewTexture& texture : kViewTextures) BindViewTexture(*pPass, texture);
-        BindBlock(*pPass->pBlocks538[0], 0);
-        BindBlock(*pPass->pBlocks538[1], 1);
-        if (m_Camera.method == kMethod_Midfog) BindFogPrepass();
+        BindBlock(*pPass->pBlocks538[0], BlockSlot::ViewBlock0);
+        BindBlock(*pPass->pBlocks538[1], BlockSlot::ViewBlock1);
+        if (m_Camera.method == VfxDrawMethod_MidFogHalf) BindFogPrepass();
     }
 
     void BindTargets() {
@@ -95,36 +110,24 @@ public:
     void BindDepth() { BindViewTexture(*static_cast<const RmViewRecord*>(m_pGroups->pCullView), kDepthTexture); }
 
 private:
-    static constexpr u32 kSceneSlot = 2;
-    static constexpr u32 kExposureSlot = 3;
-    static constexpr u32 kViewSlot = 4;
-    static constexpr u32 kShootLeafSlot = 5;
-    static constexpr u32 kShootTextureSlot = 6;
-    static constexpr u32 kCameraSlot = 9;
-    static constexpr u32 kEnvironmentSlot = 12;
-    static constexpr s32 kSlot_SkyInscatter = 12;
-    static constexpr s32 kSlot_WaterSurface = 15;
-    static constexpr s32 kSlot_InsideMask = 19;
-    static constexpr s32 kSlot_FluidDensity = 23;
-    static constexpr s32 kSlot_FogPrepass = 24;
-    static constexpr s32 kSlot_FluidVelocity = 25;
-
-    bool IsCompute() const { return m_Camera.method == kMethod_Compute; }
+    /// A compute calc's block has no draw method
+    bool IsCompute() const { return m_Camera.method == VfxDrawMethod_None; }
     bool HasHandles() const { return m_pContext != nullptr && (m_pContext->flags & VfxPassContext::Flag_OwnTargets) != 0; }
-    bool IsOpaque() const { return m_Camera.method == kMethod_SceneOpaque || m_Camera.method == kMethod_SceneMask; }
+    bool IsOpaque() const { return m_Camera.method == VfxDrawMethod_SceneOpaque || m_Camera.method == VfxDrawMethod_SceneMask; }
     void* Commands() const { return m_Holder.commandBuffer.GetNativeCommandBuffer(); }
 
-    void BindBlock(const agl::UniformBlock& block, u32 slot) {
-        agl::BindBlock(Commands(), block, AtSlot(IsCompute() ? LocationMode::kCompute : LocationMode::kAllStages, slot), 0);
+    void BindBlock(const agl::UniformBlock& block, BlockSlot slot) {
+        agl::BindBlock(Commands(), block,
+                       AtSlot(IsCompute() ? LocationMode::kCompute : LocationMode::kAllStages, static_cast<u32>(slot)), 0);
     }
 
     /// A texture by its ids, at the stages that the draws have
-    void BindTexture(const void* pSampler, s32 slot) {
+    void BindTexture(const void* pSampler, TextureSlot slot) {
         auto& sampler = *static_cast<agl::TextureSamplerData*>(const_cast<void*>(pSampler));
         sampler.Refresh();
         const u64 handle = sampler.GetHandle();
         const auto bind = [&](agl::ShaderStage stage) {
-            nn::gfx::CommandBuffer(Commands()).BindTexture(static_cast<u32>(stage), slot, handle);
+            nn::gfx::CommandBuffer(Commands()).BindTexture(static_cast<u32>(stage), static_cast<s32>(slot), handle);
         };
         if (IsCompute()) {
             bind(agl::ShaderStage::Compute);
@@ -135,7 +138,7 @@ private:
     }
 
     /// A texture that only compute shaders read
-    void BindComputeTexture(const void* pSampler, s32 slot) {
+    void BindComputeTexture(const void* pSampler, TextureSlot slot) {
         if (IsCompute()) {
             BindTexture(pSampler, slot);
         } else {
@@ -146,7 +149,7 @@ private:
     /// From the view's table of handles if the pass fills one, else by its ids
     void BindViewTexture(const RmViewRecord& pass, const ViewTexture& texture) {
         if (!HasHandles()) {
-            BindTexture(pass.pTextures[texture.texture], texture.slot);
+            BindTexture(pass.pTextures[texture.texture], static_cast<TextureSlot>(texture.slot));
             return;
         }
         const u64* pHandle = std::bit_cast<const u64*>(m_Camera.texture) +
@@ -160,49 +163,49 @@ private:
 
     void BindGlobals() {
             const auto& gsys = *static_cast<VfxGsysState*>(hr_pVfxGsys);
-        BindBlock(At(gsys.pViewBlocks, gsys.viewBlockCount, m_Camera.viewIndex), kViewSlot);
+        BindBlock(At(gsys.pViewBlocks, gsys.viewBlockCount, m_Camera.viewIndex), BlockSlot::View);
         if (IsOpaque()) {
             const VegetationManager& vegetation = *s_pFoliageSystem->pManager;
-            BindBlock(vegetation.shootLeafDrawParam, kShootLeafSlot);
-            BindBlock(vegetation.shootTexParam, kShootTextureSlot);
+            BindBlock(vegetation.shootLeafDrawParam, BlockSlot::ShootLeaf);
+            BindBlock(vegetation.shootTexParam, BlockSlot::ShootTexture);
         }
         if (IsCompute()) return;   // (they are bound after the view's)
         BindExposure(LocationMode::kAllStages);
-        if (m_Camera.method == kMethod_SkyCloud && m_pGroups->pCullView == nullptr) BindCube();
+        if (m_Camera.method == VfxDrawMethod_SkyCloud && m_pGroups->pCullView == nullptr) BindCube();
         BindScene();
     }
 
     void BindExposure(LocationMode mode) {
         if (m_pScene == nullptr || m_pScene->pExposure == nullptr) return;
-        agl::BindBlock(Commands(), m_pScene->pExposure->record, AtSlot(mode, kExposureSlot), 0);
+        agl::BindBlock(Commands(), m_pScene->pExposure->record, AtSlot(mode, static_cast<u32>(BlockSlot::Exposure)), 0);
     }
 
     void BindScene() {
-        BindBlock(*static_cast<agl::ShaderStorageBlock*>(hr_pSceneStorage), kSceneSlot);
+        BindBlock(*static_cast<agl::ShaderStorageBlock*>(hr_pSceneStorage), BlockSlot::Scene);
     }
 
     /// The clouds in a face of the environment's cube map: there is no view
     void BindCube() {
-        BindTexture(&m_pScene->pSky->pFogSettings->table, kSlot_SkyInscatter);
+        BindTexture(&m_pScene->pSky->pFogSettings->table, TextureSlot::SkyInscatter);
         const auto& pass = *static_cast<const RmViewRecord*>(m_Camera.pUserData);
         BindCameraOf(pass, 0);
-        BindEnvironment(pass, kEnvironmentSlot);
+        BindEnvironment(pass, BlockSlot::Environment);
     }
 
     /// The view's camera block, marked as used
     void BindCameraOf(const RmViewRecord& pass, u32 index) {
         agl::ViewCamera& view = At(pass.pCameras, pass.cameraCount, index);
         view.flags46a |= agl::ViewCamera::Flag_Used;
-        BindBlock(view.viewBlock, kCameraSlot);
+        BindBlock(view.viewBlock, BlockSlot::Camera);
     }
 
     void BindCamera(const RmViewRecord& pass) {
-        if (m_Camera.method == kMethod_NamedView) {
+        if (m_Camera.method == VfxDrawMethod_30) {
             BindCameraOf(pass, *m_pGroups->pViewNumber);
-        } else if (m_Camera.method == kMethod_ThirdView) {
+        } else if (m_Camera.method == VfxDrawMethod_23) {
             BindCameraOf(pass, 2);
         } else if (m_pContext != nullptr) {
-            BindBlock(*m_pContext->pCameraBlock, kCameraSlot);
+            BindBlock(*m_pContext->pCameraBlock, BlockSlot::Camera);
         } else {
             BindCameraOf(pass, IsReducedSize() ? 1u : 0u);
         }
@@ -221,7 +224,7 @@ private:
         return isEqual(0) && isEqual(1);
     }
 
-    void BindEnvironment(const RmViewRecord& pass, u32 slot) {
+    void BindEnvironment(const RmViewRecord& pass, BlockSlot slot) {
         EnvUniformBlock& env = const_cast<EnvUniformBlock&>(pass.envBlocks[0]);
         if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_RELAXED) == 0) {
             const_cast<RmViewRecord&>(pass).WriteEnvBlock(0);
@@ -234,10 +237,10 @@ private:
             BindFluid();
             if (m_pScene->pWater != nullptr) {
                 const WaterSim& surfaces = *m_pScene->pWater;
-                BindComputeTexture(&At(surfaces.pViews, surfaces.viewCount, m_Camera.viewIndex).heightSampler, kSlot_WaterSurface);
+                BindComputeTexture(&At(surfaces.pViews, surfaces.viewCount, m_Camera.viewIndex).heightSampler, TextureSlot::WaterSurface);
             }
             if (m_pScene->pTexturePart != nullptr && m_pScene->pTexturePart->pViews != nullptr) {
-                BindComputeTexture(&m_pScene->pTexturePart->pViews[0].input, kSlot_InsideMask);
+                BindComputeTexture(&m_pScene->pTexturePart->pViews[0].input, TextureSlot::InsideMask);
             }
         }
         BindExposure(LocationMode::kCompute);
@@ -245,14 +248,13 @@ private:
     }
 
     void BindFluid() {
-        constexpr u32 kFlag_NoDensity = 1u << 5;
         if (m_pScene->pFluid == nullptr) return;
         const ColorCopyPass::Fluid& fluid = *m_pScene->pFluid;
         const auto& view = reinterpret_cast<const FluidView&>(At(fluid.pViews, fluid.viewCount, m_Camera.viewIndex));
         const void* pNone = scene::GetSystemTextures().pFluid;
-        const bool hasDensity = fluid.isOn == 1 && (fluid.flags & kFlag_NoDensity) == 0;
-        BindComputeTexture(hasDensity ? &view.densitySampler : pNone, kSlot_FluidDensity);
-        BindComputeTexture((fluid.isOn & 1) != 0 ? &view.velocitySampler : pNone, kSlot_FluidVelocity);
+        const bool hasDensity = fluid.isOn == 1 && (fluid.flags & ColorCopyPass::Fluid::Flag_NoDensity) == 0;
+        BindComputeTexture(hasDensity ? &view.densitySampler : pNone, TextureSlot::FluidDensity);
+        BindComputeTexture((fluid.isOn & 1) != 0 ? &view.velocitySampler : pNone, TextureSlot::FluidVelocity);
     }
 
     void BindFogPrepass() {
@@ -263,7 +265,7 @@ private:
             const SceneDispatchSource::View& view = source.GetView(m_Camera.viewIndex);
             if (view.pTextureB != nullptr) pSampler = &view.samplerC;
         }
-        BindTexture(pSampler, kSlot_FogPrepass);
+        BindTexture(pSampler, TextureSlot::FogPrepass);
     }
 
     const nn::vfx::CameraBlock& m_Camera;

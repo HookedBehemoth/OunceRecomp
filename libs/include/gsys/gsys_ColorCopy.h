@@ -475,6 +475,7 @@ struct ColorCopyPass {
     };
     struct Fluid {
         static constexpr u32 Flag_Pending = 1u << 3;   // drawn at the next chance
+        static constexpr u32 Flag_NoDensity = 1u << 5; // the effects read its velocity alone
         static constexpr u32 Flag_Own = 1u << 14;      // into a compute list
         struct View {
             u8 reserved000[0xe70] = {};
