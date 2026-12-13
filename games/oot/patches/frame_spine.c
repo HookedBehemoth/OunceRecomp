@@ -453,6 +453,10 @@ void frame_spine_init(void) {
     a.pObserverNothing = (void *)CODE_PTR(f_observer_nothing);
     a.pVfxNothingA = (void *)CODE_PTR(f_vfx_nothing_a);
     a.pVfxNothingB = (void *)CODE_PTR(f_vfx_nothing_b);
+    a.pGraphicsAllocate = (void *)CODE_PTR(f_nv_graphics_allocate), a.pGraphicsFree = (void *)CODE_PTR(f_nv_graphics_free), a.pGraphicsReallocate = (void *)CODE_PTR(f_nv_graphics_reallocate);
+    a.pDevtoolsAllocate = (void *)CODE_PTR(f_nv_devtools_allocate), a.pDevtoolsFree = (void *)CODE_PTR(f_nv_devtools_free), a.pDevtoolsReallocate = (void *)CODE_PTR(f_nv_devtools_reallocate);
+    a.pPresentThreadMethod = (void *)CODE_PTR(f_frame_present_thread_proc), a.pNvnDebugCallback = (void *)CODE_PTR(f_nvn_debug_callback);
+    a.pGraphicsDeviceNoOp = (void *)CODE_PTR(f_gfx_device_delegate_nothing), a.pPrimaryMemoryCallback = (void *)CODE_PTR(f_primary_memory_callback);
 #define ENGINE_ADDRESS(name) \
     if (!a.name) hos_fatal(NULL, "frame spine: engine::Addresses::%s is not filled (engine_CallList.h's row without its line here)", #name);
     ENGINE_ADDRESS_LIST(ENGINE_ADDRESS)

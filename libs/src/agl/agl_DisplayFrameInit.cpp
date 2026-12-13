@@ -55,7 +55,9 @@ constexpr s32 kThreadStackSize = 0x10000;
 constexpr s32 kThreadQueueSize = 0x20;
 constexpr s32 kIdealCoreKept = -1;
 
-engine::GuestCode CodeOf(const unsigned char* pCode) {
+/// A function of the game's as its code calls it (engine::addresses': the lifted function, not the image's bytes)
+template <typename T>
+engine::GuestCode CodeOf(T* pCode) {
     return static_cast<engine::GuestCode>(reinterpret_cast<uintptr_t>(pCode));
 }
 
@@ -63,8 +65,8 @@ engine::GuestCode CodeOf(const unsigned char* pCode) {
 
 void DisplayFrame::InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevtoolsHeap, sead::Heap* pAllocatorHeap,
                                             const f32* pVirtualSize) {
-    nv::SetGraphicsAllocator(CodeOf(engine::pGraphicsAllocate), CodeOf(engine::pGraphicsFree),
-                             CodeOf(engine::pGraphicsReallocate), pAllocatorHeap);
+    nv::SetGraphicsAllocator(CodeOf(engine::addresses.pGraphicsAllocate), CodeOf(engine::addresses.pGraphicsFree),
+                             CodeOf(engine::addresses.pGraphicsReallocate), pAllocatorHeap);
     nv::InitializeGraphics(nullptr, 0);
     if (devtoolsMemorySize != 0) {
         auto* pMemory = static_cast<u8*>(pDevtoolsHeap->TryAlloc(devtoolsMemorySize, kAlignment));
@@ -72,8 +74,8 @@ void DisplayFrame::InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevt
             detail::AllocHeapMemory(pDevtoolsHeap, sizeof(nn::mem::SdkStandardAllocator), kAlignment));
         nn::mem::ConstructSdkStandardAllocator(pAllocator, pMemory, devtoolsMemorySize);
         pDevtoolsAllocator = pAllocator;
-        nv::SetGraphicsDevtoolsAllocator(CodeOf(engine::pDevtoolsAllocate), CodeOf(engine::pDevtoolsFree),
-                                         CodeOf(engine::pDevtoolsReallocate), pAllocator);
+        nv::SetGraphicsDevtoolsAllocator(CodeOf(engine::addresses.pDevtoolsAllocate), CodeOf(engine::addresses.pDevtoolsFree),
+                                         CodeOf(engine::addresses.pDevtoolsReallocate), pAllocator);
     }
 
     nn::vi::Initialize();
@@ -95,7 +97,7 @@ void DisplayFrame::InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevt
     if (nvnDebug == 1) {
         const u64 installGlobalDebugCallback = gfx.BootstrapLoader("nvnInstallGlobalDebugCallback");
         if (deviceInitialize == 0 || getProcAddress == 0) return;
-        if (installGlobalDebugCallback != 0) gfx.InstallGlobalDebugCallback(CodeOf(engine::pNvnDebugCallback), 0);
+        if (installGlobalDebugCallback != 0) gfx.InstallGlobalDebugCallback(CodeOf(engine::addresses.pNvnDebugCallback), 0);
     } else if (deviceInitialize == 0 || getProcAddress == 0) {
         return;
     }
@@ -121,7 +123,7 @@ void DisplayFrame::InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevt
     // the graphics device over it
     GraphicsDeviceArg deviceArg;
     if ((nvnDebug & 1) != 0 || (nvnDebugCallback & 1) != 0) {
-        gfx.DeviceInstallDebugCallback(pNvnDevice, CodeOf(engine::pNvnDebugCallback), 0, true);
+        gfx.DeviceInstallDebugCallback(pNvnDevice, CodeOf(engine::addresses.pNvnDebugCallback), 0, true);
         deviceArg.debugCallback = nvnDebugCallback;
         deviceArg.debugEnabled = nvnDebug;
     }
@@ -180,7 +182,7 @@ void DisplayFrame::InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevt
     void* pThread = detail::AllocHeapMemory(pHeap, kPresentThreadSize, kAlignment);
     const sead::SafeString threadName("Presentation Thread");
     auto* pCall = static_cast<DelegateOfGame*>(detail::AllocHeapMemory(pHeap, sizeof(DelegateOfGame), kAlignment));
-    pCall->pMethod = engine::pPresentThreadMethod;
+    pCall->pMethod = engine::addresses.pPresentThreadMethod;
     pCall->methodAdjust = 0;
     pCall->pVtable = engine::pPresentDelegateVtable;
     pCall->pObject = this;

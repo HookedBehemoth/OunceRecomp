@@ -47,21 +47,10 @@ __attribute__((weak)) extern unsigned char pHolderVtable[];
 __attribute__((weak)) extern unsigned char pHolderBaseVtable[];
 __attribute__((weak)) extern unsigned char pGraphicsDeviceVtable[];     // sead's graphics device (agl::GraphicsDevice)
 __attribute__((weak)) extern unsigned char pGraphicsDelegateVtable[];   // its delegate's class
-__attribute__((weak)) extern unsigned char pGraphicsDeviceNoOp[];
-__attribute__((weak)) extern unsigned char pPrimaryMemoryCallback[];   // the primary command buffer's memory callback (code that returns)
 __attribute__((weak)) extern unsigned char pWindowFrameBufferVtable[];  // sead's frame buffer of the window (agl::WindowFrameBuffer)       // the delegate's method (code that returns)
 __attribute__((weak)) extern GuestCode pNvnProcSlots[];             // the game's NVN proc slots (pfn_nvn*, 735)
-// (sead_framework_graphics_init's: the graphics library's allocator functions, the developer tools' over the SDK's
-// allocator, the presentation thread's member function and its delegate's class, NVN's debug callback)
-__attribute__((weak)) extern unsigned char pGraphicsAllocate[];
-__attribute__((weak)) extern unsigned char pGraphicsFree[];
-__attribute__((weak)) extern unsigned char pGraphicsReallocate[];
-__attribute__((weak)) extern unsigned char pDevtoolsAllocate[];
-__attribute__((weak)) extern unsigned char pDevtoolsFree[];
-__attribute__((weak)) extern unsigned char pDevtoolsReallocate[];
-__attribute__((weak)) extern unsigned char pPresentThreadMethod[];
+// (sead_framework_graphics_init's: the presentation thread's delegate's class)
 __attribute__((weak)) extern unsigned char pPresentDelegateVtable[];
-__attribute__((weak)) extern unsigned char pNvnDebugCallback[];
 __attribute__((weak)) extern unsigned char pDriverQueuesVtable[];     // agl::driver's queues'
 __attribute__((weak)) extern unsigned char pCopyListVtable[];         // agl::lyr::CopyList's (the render manager's copy list)
 __attribute__((weak)) extern unsigned char pOwnControlListVtable[];   // agl::lyr::OwnControlList's

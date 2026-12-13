@@ -66,6 +66,7 @@
 80056b30 gpu_pool_group_lock              # libs/include/agl/agl_GPUMemBlock.h (agl::detail::MemoryPoolHeapMgr::LockGroup): (mgr, heap) the heap's pool group (0x90 bytes, vtable 0x84c1ab88: its heap +0x08, its pools' list +0x40 with node offset +0x54 = 0x168, lock +0x58), found by heap in the mgr's sorted list (+0x30, count +0x28, capacity +0x2c) or made (on the heap manager's heap, linked into the heap, added and the list sorted); returned with its lock taken when the heap's lock is enabled (+0xa8 bit 0), the mgr's lock +0x08 held meanwhile; ubo_heap_block_alloc's
 80057580 texdata_init_from_desc           # work/assets/native/rt-alloc.md: agl::TextureData from a descriptor (storage size/alignment)
 80057c40 texdata_init_from_desc_b         # work/assets/native/rt-alloc.md: its sibling
+80058cd0 nv_graphics_allocate             # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): the graphics library's allocate (size, alignment, user): aligned_alloc with no user, else the heap's; sead_framework_graphics_init and gfx_device_construct store it
 8005e7c0 ubo_heap_block_alloc             # libs/include/agl/agl_GPUMemBlock.h (agl::detail::MemoryPoolHeapMgr::AllocBlock), docs/direct/uniform-rings.md: ubo_object_block_alloc's pool helper (mgr, block, heap, size, alignment, attributes, unk18, name; flags on the stack): pool flags from the block's attributes, then gpu_pool_create (a sub-allocation of a shared pool, or a pool of its own) or, with the mgr's +0x40 bit 0, a pool of the block's own after its memory in the heap; not a ring
 8005ea70 sead_heap_try_alloc              # (heap, size, align): the heap's tryAlloc (its virtual +0x30), the thread's current heap for null
 8005eb20 heap_new_in_heap                 # work/assets/native/engine-layers.md: operator new(size, heap, align), 276 callers
@@ -173,6 +174,7 @@
 800ad2b0 job_calc_once_a                  # docs/direct/frame-loop.md: once a frame in the calc runner (one thread, ~0.3 ms): f_836c06d0 over 14 object lists of [0x84ca2bc8]
 800ad840 vfx_write_group_gpu_data          # libs nn::vfx::System::WriteGroupGpuData (replaced)
 800ad910 model_group_frame_update         # docs/graphics/injection.md "Who puts a group in the walk lists": per listed group from cull_population_worker: returns the G2 test; on a pass g+0x241 &= 0xbc, group_calc_job on bit 2, parent bone, |= 0x68, units h[mu+0x12] |= 0x40 on a new scene epoch (g+0x240 bit 5)
+800ae150 frame_present_thread_proc        # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): the Presentation Thread's member function (its delegate's, the framework's); sead_framework_graphics_init and gfx_device_construct store it
 800aff80 actor_calc_one_b                 # games/oot/patches/oot_probes.c (ring owner): pushes and pops the per-core ring of the singleton at **0x84c9e890 around its work, as actor_calc_one (role)
 800b3ce0 actor_calc_one                   # one actor's calc on a BaseProc executor (calls actor_player_calc for every actor)
 800b6c20 actor_slot_create_update         # docs/graphics/pre-actor.md "The create pass": judge, slot state, create
@@ -1061,6 +1063,7 @@
 80706610 gpu_result_block_b_read_all      # docs/graphics/injection.md "GPU results the CPU reads" row 10: under each object's mutex (+0x28), gpu_result_block_b_read for every pending item of the three objects at [x0+8], +0x10, +0x18, view w1; flips the copy byte +0x155
 807068e0 gpu_result_block_b_read           # docs/direct/pool-users.md: one item (w2) of gpu_result_block_b_create's object: invalidates its +0x80 block's copy and reads it, handing the record to the item's object (vtable +0x48/+0x18/+0x28); called by f_80706610 # ? which system
 80706be0 module_calc                      # docs/direct/frame-loop.md: moduleCalc_: the three module-graph stages of a frame (A game logic, B, C jobs and layer lists)
+80709560 nv_graphics_free                 # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): its free (memory, user); sead_framework_graphics_init and gfx_device_construct store it
 80709580 heap_free                        # tools/re/image.py exports (main): free
 8070ac00 res_factory_find                  # libs/src/engine/engine_Factory.cpp: FindFactory (factory table, path): the entry of the path's first extension the table has, else of none
 8070ad40 res_factory_find_extension        # libs/src/engine/engine_Factory.cpp: FindFactoryByExtension: the hashes' binary search (last hash cached), the names' when collided
@@ -2551,6 +2554,10 @@
 83489ad0 thread_vibration_calc            # VibrationThread's calc_
 8348ac50 sead_file_handle_try_read # libs/src/sead/sead_FileDevice.cpp FileHandle::TryRead (ported with its only caller, sead_szs_decomp_from_device): (handle, out read, buffer, size) FileDevice::tryRead inlined: +0x58 == 1, isMatch (virtual +0x48), div size (+0x38) loop
 8348be50 sead_framework_graphics_init     # libs/include/agl/agl_DisplayFrame.h agl::DisplayFrame::InitializeGraphicsSystem (GUEST_REPLACE); docs/direct/boot-to-main-loop.md: the framework's graphics init: NVN device, vi, the window textures, the Presentation Thread
+8348c540 nv_graphics_reallocate           # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): its reallocate (memory, size, user): the heap's +0x58 with a user; sead_framework_graphics_init and gfx_device_construct store it
+8348c570 nv_devtools_allocate             # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): the developer tools' allocate: the SDK allocator's Allocate; sead_framework_graphics_init and gfx_device_construct store it
+8348c590 nv_devtools_free                 # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): their free; sead_framework_graphics_init and gfx_device_construct store it
+8348c5a0 nv_devtools_reallocate           # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): their reallocate; sead_framework_graphics_init and gfx_device_construct store it
 8348c680 frame_body                       # docs/direct/frame-loop.md: the frame body, tail-called each frame from f_83b6ea90; its frame-end GetSystemTick call (bl at 0x8348c76c) replaced by an At row that also notes x19, the graphics module (runtime/hos_thread.c hos_oot_frame_end_tick)
 8348c920 frame_wait_vsync                 # the vsync event, more vsyncs below the target rate
 8348c9b0 frame_present_b                   # replaced by libs' agl::DisplayFrame::Present (GUEST_REPLACE)
@@ -2562,6 +2569,9 @@
 8348fb70 window_frame_buffer_clear        # libs/include/agl/agl_WindowBlit.h agl::WindowFrameBuffer::Clear (GUEST_REPLACE): vt_window_frame_buffer +0x38: (holder, flags, color, depth, stencil): bit 0 the colour, bits 1/2 depth/stencil
 8348fc10 window_frame_buffer_copy         # libs/include/agl/agl_WindowBlit.h agl::WindowFrameBuffer::CopyToWindow (GUEST_REPLACE): vt_window_frame_buffer +0x30: its texture onto the window's texture of the frame, linear
 8348fcc0 window_frame_buffer_create       # libs/include/agl/agl_WindowBlit.h agl::CreateWindowFrameBuffer (GUEST_REPLACE): (heap, virtual size, width, height) the window's frame buffer: RGBA8 and 0x35 textures in one pool (0xa1), registered; vt_window_frame_buffer
+834905e0 gfx_device_delegate_nothing      # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): the graphics device's delegate's method, which does nothing; sead_framework_graphics_init and gfx_device_construct store it
+83490600 nvn_debug_callback               # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): NVN's debug layer's callback; sead_framework_graphics_init and gfx_device_construct store it
+834907f0 primary_memory_callback          # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): the primary command buffer's memory callback (code that returns); sead_framework_graphics_init and gfx_device_construct store it
 83490800 primary_signal                    # games/oot/patches/frame_submit.c: signals the primary list's event (hr_host_spine_primary_signal)
 8349fef0 zstd_dict_file_read              # work/assets/zstd.md: fills a buffer from the dict file
 834a2e50 thread_sead_entry                # work/assets/native/engine-layers.md: sead thread entry

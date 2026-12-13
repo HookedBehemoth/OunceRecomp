@@ -131,7 +131,7 @@ void PrimaryQueue::Create(NvnDeviceObject* pDevice, NvnTexturePoolObject* pTextu
                                        "sead_device_queue_pools commands");
         const s32 controlAlignment = getInteger(nn::gfx::DeviceInfo::CommandBufferControlAlignment);
         pPrimaryControlMemory = pHeap->TryAlloc(arg.primaryControlSize, controlAlignment);
-        cmd.SetMemoryCallback(engine::pPrimaryMemoryCallback);
+        cmd.SetMemoryCallback(engine::addresses.pPrimaryMemoryCallback);
         cmd.SetMemoryCallbackData(pImmediateCommands);
         primaryCommandSize = arg.primaryCommandSize;
         primaryControlSize = arg.primaryControlSize;
@@ -187,7 +187,7 @@ void ConstructGraphicsDevice(GraphicsDevice* pDevice, const GraphicsDeviceArg& a
     nn::os::InitializeMutex(&device.samplerPoolMutex, true, 0);
     device.delegate.pVtable = GetVtable(engine::pGraphicsDelegateVtable);
     device.delegate.pObject = pDevice;
-    device.delegate.pMethod = engine::pGraphicsDeviceNoOp;
+    device.delegate.pMethod = engine::addresses.pGraphicsDeviceNoOp;
     device.delegate.methodAdjust = 0;
     device.pCallable = &device.delegate;
     device.isRecording = 0;

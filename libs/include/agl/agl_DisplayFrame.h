@@ -196,9 +196,7 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     /// library's allocators; the display, its layer and its vsync event; NVN's device (its debug layer when asked),
     /// the game's NVN procs for it, the graphics device and its primary queue; the window's frame buffer when asked;
     /// the Presentation Thread, started. A device NVN does not make, or of another API version, ends it early
-    /// (not connected: kokiri_menu crashed 3 s in, the Presentation Thread calling engine::pPresentThreadMethod's host
-    /// address; the game's sead_framework_graphics_init runs)
-    void InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevtoolsHeap,
+    GUEST_REPLACE(sead_framework_graphics_init) void InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevtoolsHeap,
                                                                             sead::Heap* pAllocatorHeap,
                                                                             const f32* pVirtualSize);
     /// The frame's calc (procCalc, +0xf0) and reset requests (procReset, +0x70)

@@ -217,7 +217,18 @@
     ENGINE_ADDRESS(pCascadeJobCall) /* the sun shadow's: a cascade's jobs called */ \
     ENGINE_ADDRESS(pObserverNothing) /* function objects' functions that do nothing */ \
     ENGINE_ADDRESS(pVfxNothingA) \
-    ENGINE_ADDRESS(pVfxNothingB)
+    ENGINE_ADDRESS(pVfxNothingB) \
+    /* Code of the game that libs stores where the game's code calls it */ \
+    ENGINE_ADDRESS(pGraphicsAllocate) /* the graphics library's allocator functions (nv::SetGraphicsAllocator's) */ \
+    ENGINE_ADDRESS(pGraphicsFree) \
+    ENGINE_ADDRESS(pGraphicsReallocate) \
+    ENGINE_ADDRESS(pDevtoolsAllocate) /* the developer tools' over the SDK allocator */ \
+    ENGINE_ADDRESS(pDevtoolsFree) \
+    ENGINE_ADDRESS(pDevtoolsReallocate) \
+    ENGINE_ADDRESS(pPresentThreadMethod) /* the Presentation Thread's member function (its delegate's) */ \
+    ENGINE_ADDRESS(pNvnDebugCallback) /* NVN's debug layer's callback */ \
+    ENGINE_ADDRESS(pGraphicsDeviceNoOp) /* the graphics device's delegate's method, which does nothing */ \
+    ENGINE_ADDRESS(pPrimaryMemoryCallback) /* the primary command buffer's memory callback (code that returns) */
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_SLOT_LIST(ENGINE_SLOT) \

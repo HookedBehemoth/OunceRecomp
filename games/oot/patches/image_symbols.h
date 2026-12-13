@@ -91,20 +91,20 @@ IMAGE_ALIAS(0x84e9fc58, agl::detail::s_pMemoryPoolHeapMgr);   /* the gsys GPU he
 IMAGE_ALIAS(0x84c17248, engine::pHolderBaseVtable);
 IMAGE_ALIAS(0x84c17108, engine::pGraphicsDeviceVtable);
 IMAGE_ALIAS(0x84c171f8, engine::pGraphicsDelegateVtable);
-IMAGE_ALIAS(0x834905e0, engine::pGraphicsDeviceNoOp);
-IMAGE_ALIAS(0x834907f0, engine::pPrimaryMemoryCallback);
+IMAGE_FN(0x834905e0, f_gfx_device_delegate_nothing);   /* engine::addresses.pGraphicsDeviceNoOp */
+IMAGE_FN(0x834907f0, f_primary_memory_callback);   /* engine::addresses.pPrimaryMemoryCallback */
 IMAGE_ALIAS(0x84e9f380, agl::s_pFrameworkName);   /* the framework's name sead_device_queue_pools keeps */
 IMAGE_ALIAS(0x84c17068, engine::pWindowFrameBufferVtable);
 IMAGE_ALIAS(0x84d66f00, engine::pNvnProcSlots);   /* pfn_nvnDeviceBuilderSetDefaults, the first of 735 */
-IMAGE_ALIAS(0x80058cd0, engine::pGraphicsAllocate);        /* aligned_alloc, or the heap's (sead_framework_graphics_init) */
-IMAGE_ALIAS(0x80709560, engine::pGraphicsFree);
-IMAGE_ALIAS(0x8348c540, engine::pGraphicsReallocate);
-IMAGE_ALIAS(0x8348c570, engine::pDevtoolsAllocate);        /* the SDK allocator's Allocate */
-IMAGE_ALIAS(0x8348c590, engine::pDevtoolsFree);
-IMAGE_ALIAS(0x8348c5a0, engine::pDevtoolsReallocate);
-IMAGE_ALIAS(0x800ae150, engine::pPresentThreadMethod);     /* the Presentation Thread's member function */
+IMAGE_FN(0x80058cd0, f_nv_graphics_allocate);   /* engine::addresses.pGraphicsAllocate */
+IMAGE_FN(0x80709560, f_nv_graphics_free);   /* engine::addresses.pGraphicsFree */
+IMAGE_FN(0x8348c540, f_nv_graphics_reallocate);   /* engine::addresses.pGraphicsReallocate */
+IMAGE_FN(0x8348c570, f_nv_devtools_allocate);   /* engine::addresses.pDevtoolsAllocate */
+IMAGE_FN(0x8348c590, f_nv_devtools_free);   /* engine::addresses.pDevtoolsFree */
+IMAGE_FN(0x8348c5a0, f_nv_devtools_reallocate);   /* engine::addresses.pDevtoolsReallocate */
+IMAGE_FN(0x800ae150, f_frame_present_thread_proc);   /* engine::addresses.pPresentThreadMethod */
 IMAGE_ALIAS(0x84c16950, engine::pPresentDelegateVtable);
-IMAGE_ALIAS(0x83490600, engine::pNvnDebugCallback);
+IMAGE_FN(0x83490600, f_nvn_debug_callback);   /* engine::addresses.pNvnDebugCallback */
 IMAGE_ALIAS(0x84c1afe0, engine::pDriverQueuesVtable);   /* slot 0 driver_queues_destruct */
 IMAGE_ALIAS(0x84c1ae88, engine::pCopyListVtable);   /* the render manager's copy list */
 IMAGE_ALIAS(0x84c1ae50, engine::pOwnControlListVtable);   /* a command list with its own control memory (GOT slot 0x84cb4fe8) */
