@@ -21,7 +21,7 @@ engine_p_use	sead	1
 engine_p_use	tera	3
 engine_p_use	ui2d	3
 engine_p_use	vfx	3
-engine_place	engine_CallList	167
+engine_place	engine_CallList	168
 engine_slot	engine_CallList	55
 extra_name	image_symbols	42
 guest_call	agl	55
@@ -32,7 +32,7 @@ guest_call	gsys	140
 guest_call	hrhost	13
 guest_call	image	7
 guest_call	sead	9
-guest_call	tera	9
+guest_call	tera	13
 guest_call	vi	2
 guest_fn	patches	14
 has_virtuals	agl	2
@@ -64,7 +64,7 @@ replace	gsys	184
 replace	hrhost	4
 replace	mem	1
 replace	sead	10
-replace	tera	10
+replace	tera	11
 replace	ui2d	12
 replace	vfx	19
 virtual	agl	38

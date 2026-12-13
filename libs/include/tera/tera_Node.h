@@ -16,6 +16,11 @@
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_PtrArray.h"
 
+namespace agl {
+struct DrawHolder;
+struct TextureData;
+}  // namespace agl
+
 namespace tera {
 
 /// The binary16 floats of the terrain patch UV placements.
@@ -181,12 +186,18 @@ struct ResourceData {
     static constexpr u32 LoadFlag_Uploaded = 1u << 2;
     static constexpr u32 LoadFlag_ExtraMade = 1u << 3;
     static constexpr u32 LoadFlag_BadFile = 1u << 4;
+    static constexpr u32 LoadFlag_FromParent = 1u << 5;    // the polish begins with the parent's texture
+    static constexpr u32 LoadFlag_ParentCopied = 1u << 6;  // the polish copied it
+    static constexpr u32 LoadFlag_ReadBack = 1u << 7;      // the polish read the texels back
 
     const u8* height_texels;     // +0x4c0: the height texture's CPU copy
     u8* height_bounds;           // +0x4c8: its bounds pyramid (HeightBoundsTexel levels)
     u32 unk_4d0;
     u32 load_flags;              // +0x4d4
     CpuImage height_image;       // +0x4d8
+
+    // +0x2d0: the GPU texture (the map fields lie in it)
+    const agl::TextureData& GetGpuTexture() const { return reinterpret_cast<const agl::TextureData&>(map0_offset); }
 };
 static_assert(NN_OFFSETOF(ResourceData, texture) == 0x08);
 static_assert(NN_OFFSETOF(ResourceData, height_texels) == 0x4c0);
@@ -277,7 +288,8 @@ public:
     virtual ResourceType* Clone(void* buffer, u32 size) = 0;     // +0x28
     virtual void unk_30() = 0;
     virtual void unk_38() = 0;
-    virtual void unk_40() = 0;
+    // +0x40: the polish of a resource with dependencies (the GPU texture from the node's resources); false: not yet
+    virtual bool Polish(agl::DrawHolder& holder, const agl::TextureData& texture, Resource** resources) = 0;
     virtual void GetExtraSize(u32* sizes, Descriptor* desc) = 0;  // +0x48: the descriptor's +0x20 and +0x24
     // +0x50: makes the extra data from the texels
     virtual void MakeExtra(void* out, u32 size, const void* texels, u32 texelSize, const Descriptor* desc) = 0;

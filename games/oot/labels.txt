@@ -1581,7 +1581,7 @@
 80d5ba00 zstd_get_error_code              # work/assets/zstd.md
 80d5ba70 resource_unit_load_of_tag         # (message) resource_unit_load(the message's tag, null): a function group's function
 80d666a0 ui_item_key_resolve              # (found for the menus' mouse, since removed): (key, 0): the key's string object
-80d7e090 terrain_tera_polish              # docs/direct/terrain-texels.md: tera polish; the polish functions look like tools # ?
+80d7e090 terrain_tera_polish              # libs/src/tera/tera_Polish.cpp (tera::PolishTexture): the stream manager's request listener 4: dependencies drawn (ResourceType +0x40), or the parent's quarter copied and read back; a compressed texture through a temporary uncompressed one
 80d98ff0 job_event_timed_wait             # libs/src/engine/engine_JobQueue.cpp JobEvent::TimedWait (GUEST_REPLACE): (event, ticks) TimedWaitLightEvent of +0x20 for the ticks' time span
 80d99030 resource_ticket_release          # libs/src/engine/engine_Job.cpp JobTicket::Release (GUEST_REPLACE): (ticket) under its queue's lock: waiters (+4) less one; none left (or none counted), its job let go (job_release) and +8 cleared
 80d99f10 event_make_arg                   # docs/parked-patches.md (the teleport cheat): used by the teleport cheat
@@ -2562,6 +2562,7 @@
 8353c2d0 texture_cpu_invalidate           # libs/src/agl/agl_TextureRegistry.cpp (agl::TextureData::InvalidateCpuCache): (texture, offset, size): nvnMemoryPoolInvalidateMappedRange over [offset, offset + size) of +0x00's pool, 64-byte lines, when it is CPU-cached; agl_span_invalidate of +0x20 with +0x5c when +0x30 is set; the invalidate before tera_ground_height and tera_ground_material read texels
 8353c3a0 texture_level_copy_to            # libs/include/gsys/gsys_SceneDispatch.h gsys::CopyTextureLevelTo (GUEST_REPLACE): (from, holder, to, toLayer, toLevel, fromLayer, fromLevel) texture_level_copy with levels and layers of its own
 8353c530 texture_level_copy               # libs/include/gsys/gsys_SceneDispatch.h gsys::CopyTextureLevel (GUEST_REPLACE): (from, holder, to, layer, level) CopyTextureToTexture of the level's region at z = layer, level views, flags 0
+8353c7d0 texture_levels_copy_draw         # libs/include/tera/tera_Polish.h (tera::CopyTextureLevels): (source, holder, target) draw_barrier, no depth / blend, each of min(levels) levels of the source drawn into the target
 8353cbc0 texture_levels_make  # libs: engine_CallList.h: makes a texture's lower levels (pass_ssao_chain)
 8353d410 texdata_init_from_nvn            # (TextureData, NVNtexture): texture_desc_from_nvn into +0x40, the agl format index +0xb8 (the inlined agl_format_index_from_nvn), f_8353c110 (+0x40/+0x42/+0x44), f_8353c260 (+0x49), two texture getters (procs 0x84cae2d0, 0x84cae2d8) through f_8093c130 into +0..+0x20, desc_reregister (this, 0, 1), then f_80064c30 (this + 0x68, a copy of +0..+0x20, this + 0x40, 0, 0, +0x64 bit 1 and a format index neither 0 nor in 0x30..0x59, 0); blit_overlay's only
 8353d560 texdata_cpu_copy_region          # work/assets/native/block-linear.md: ReadTexels from one texture, WriteTexels into another
@@ -2856,6 +2857,8 @@
 839f4b50 block_holder_job_run             # libs gsys::BlockHolderJob::Run: virtual +0x0 of the job table 0x84c70598 (queued by f_80377500): [[job+8]+0x20]+0x1b8's block flushed (block_holder_flush inlined)
 83a6a4e0 tera_node_attach                 # hr/port/terrain/node_init.cpp: (parent, index, child): links the child when the slot is free
 83a6a850 tera_visit_nodes_breadth_first   # libs/src/tera/tera_SceneFolders.cpp (in MarkSecondFolder)
+83a6ac70 tera_polish_from_parent          # libs/include/tera/tera_Polish.h (tera::PolishFromParent): (parent, holder, desc, node, mode 3, child index, &region {width -1}, 0) the parent resource's GPU texture (+0x2d0) quarter into the node's # ? the name
+83a6af80 tera_polish_edges                # libs/include/tera/tera_Polish.h (tera::PolishEdges): (node, holder, desc, mode, w4) returns 0 at once for mode 4 (terrain_tera_polish's); -1 looks at node +0x20 # ? the name
 83a6b210 terrain_polish_readback_caller   # work/assets/native/block-linear.md
 83a6b480 tera_ground_material             # the two materials at a point and their weights, from the kind 1 texture
 83a6ce60 tera_cell_split                  # libs/src/tera/tera_Height.cpp: (out, clamp, u, v, size u, size v) per axis wrap or clamp into [0, size), then floor cell and fraction

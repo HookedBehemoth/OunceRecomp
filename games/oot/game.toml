@@ -171,3 +171,9 @@ pc = 0x8043D720
 word = 0xD503237F
 regs = ["v16-v31"]
 why = "tera_view_mask_build's entry: state_snap.c's rows (debug.snap) take every register as it is; the game's code reads none of these"
+
+[[boundary_written]]
+pc = 0x83A6AF68
+word = 0x794006C8
+regs = ["v1-v3", "v5-v6"]
+why = "tera_polish_from_parent: a mode of 5 or more (B20) leaves s1-s3, s5, s6 as they are; its callers pass 1 (tera_polish_edges) or 3 (terrain_tera_polish), which set them first"
