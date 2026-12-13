@@ -779,6 +779,7 @@
 8051b050 model_scene_b90_update           # libs/include/gsys/gsys_LocalShadow.h UpdateModelShadowSign (the game's): (O = [scene+0xb90], model): writes ModelInfo+0x2c (shadowSign) = ±O+0xc from ModelInfo+0x88 bits 6, 15, 16 (role)
 8051b130 cull_occluder_aabb_test          # libs/include/gsys/gsys_LocalShadow.h TestOccluderBox (the game's): an occluder's test of a world box (s0..s5: min, max); the box form of cull_occluder_sphere_test (role)
 8051b6d0 model_unit_run_buffer_alloc      # libs/src/gsys/gsys_ModelItems.cpp AllocModelViewRunBuffer: the model unit's +0x208
+8051b820 model_group_setup                # (group, model resource, &{name, length, 0}, &SetupAllocContext) after model_group_create
 8051c740 model_unit_init                  # docs/graphics/injection.md "Model lifetime": initialises a constructed ModelUnit (x0, 0x308 bytes) from an init record x1 ([x1+0] the bfres model, w +0xc the copy count into h[mu+0x14] bits 2-3, b +0x1b -> h[mu+0x2fc] bit 13); 8 callers
 8051d560 texres_acquire                   # libs/src/agl/agl_TextureData.cpp TextureDataMgr::Acquire (replaced): (mgr, BRTI, key, listener, &result): lookup and reference, else texdata_alloc + texdata_create
 8051d820 texdata_alloc                    # docs/direct/texture-streaming.md: a td from "aglTextureDataMgr::Unit", evicts the LRU when full
@@ -787,6 +788,7 @@
 8051dba0 shape_item_alloc                 # libs/src/gsys/gsys_ModelItems.cpp: (unit, k, carry, size, allocator) old item -> carry (+0x22, pass slots) and destroyed; memory only when [[FSHP k+0x48]+8]+0x50 == k; copy mask into h[unit+0x14] bits 4-6 and [unit+0x160]+16k+8
 8051dd50 model_unit_shape_item_set       # docs/graphics/injection.md "What makes a model draw": (mu, item, index, record) stores the item, copies its pass slots, rebuilds the visible list h[mu+0x24] / [mu+0x30]
 8051df30 shape_item_create_b             # (model unit, shape index, x2) a shape item of vtable 0x84c324d0 (drawer +0x58 draw_occlusion_gated_b), h[+0x5c] instance count 1, via model_unit_shape_item_set # ? the class's role (instanced models, I)
+8051e680 model_unit_bind_block            # (unit, kind, block, 0): actor_model_group_init binds its bones' block as kind 3
 8051f560 model_shape_pass_bits_build      # hr/model.cpp: per variant byte +5 (0x20 | cascade mask: dynamic shadow; 0x10: static), X+0x24/+0x2a/+0x2c summaries ; hr/model.cpp: entry +4 bits 6-10 become pass bits 0x20000 / 0x40000 / 0x80000 / 0x100000 / 0x200000
 805203a0 material_param_type_size         # libs/src/gsys/gsys_ModelUnit.cpp GetParamTypeSize
 805203f0 model_material_fade_set          # libs/src/gsys/gsys_ModelUnit.cpp: (alpha, _, unit, material, on) the view parameter in every view, state bit 22
@@ -1124,6 +1126,7 @@
 807dc980 stream_texture_load              # loads a job's file: tera::StreamManager::LoadTexture (tera_StreamLoad.cpp)
 807e21b0 elink_event_prop_override        # docs/graphics/vfx-sim.md "The runtime rules": (val, event, idx) per-event property override chain (system +0xc0, head event +0x60)
 807e5bb0 model_list_point_calc            # libs/src/gsys/gsys_ModelList.cpp CalcModelPoint: (list, sphere) the sphere around the units' spheres
+807e9eb0 actor_model_bone_record_bind     # (record, &resource handle (taken or left), heap)
 807f75e0 tera_ground_select               # hr/terrain.cpp; docs/graphics/terrain.md STOPGAP(terrain-lod): the Ground stage's vfunc +0x40: the breadth-first node walk and the gsys_user0 LOD rows at stage +0x230 (0x807faa24)
 807fae10 tera_stage_lod_ranges_get        # libs/include/tera/tera_Node.h: the tera stages' vfunc +0x28 (vtables 0x84c77a20 / 0x84c77a98 / 0x84c77bc0): tail call of vfunc +0x20
 807fae20 tera_ground_lod_ranges_get       # libs/include/tera/tera_Node.h: the Ground stage's vfunc +0x20: the LOD ranges at stage + 0x18
@@ -2930,6 +2933,9 @@
 83b16e10 camera_layer_bound_slot          # docs/graphics/injection.md "The main view's camera binding": (cam mgr, &layer name): the camera slot bound to that layer's binding, or -1
 83b171e0 camera_slot_holder               # docs/graphics/injection.md "The main view's camera binding": (cam mgr, slot): the slot's holder [mgr+0x230+0x20*slot+0x18] (+8 camera, +0x10 projection)
 83b17390 layer_camera_get                 # docs/graphics/injection.md "The main view's camera binding": (cam mgr, layer index): the layer's camera by the engine's rule (+0x1f0+8, +0x78, or the default 0x84ea1c80)
+83b30a00 actor_model_group_param_name     # (param) the model name of the parameters ({const char*})
+83b49e00 actor_model_group_init           # libs/src/game/game_ActorModelGroup.cpp InitActorModelGroup: (owner, &name resource, &param resource, pipeline, mode, &record resource) from f_83b2e270: the model group made of the owner's model resource (model_group_create, model_group_setup; the file's model bit by its _DIC), the inherited times (x60) and switches, then by the mode the bones' block (ubo_object_init / add member inlined / pool alloc, each bone's 1,1,1,1, flushed: the NVN) and 0x80-byte bone records
+83b4f6e0 actor_model_group_param_value    # (param) &the value actor_model_group_init keeps at +0x6c when the switch +0x8d is 1
 83b50540 res_effect_model_request         # docs/graphics/vfx-sim.md "The model renderer": (resources, archive, model, user name, bool) the entry of (archive, model), else a free one of 64 with its load started; null when none
 83b525b0 module_stage_a_last_job_b        # the other job that ends stage A; reads the system tick, light events (role)
 83b5e5c0 event_movie_component_start    # docs/direct/movie-player.md: takes the movie's path and its NDVE resource (component +0x228) and calls movie_module_play
