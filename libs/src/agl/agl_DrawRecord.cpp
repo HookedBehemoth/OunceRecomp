@@ -503,6 +503,16 @@ void ClearTarget(const RenderBuffer& buffer, DrawHolder& holder, s32 index, u32 
                           (flags & ClearFlag::Stencil) != 0 ? 0xffu : 0u);
 }
 
+void ClearBoundTarget(f32 depth, const RenderBuffer& buffer, DrawHolder& holder, s32 index, u32 flags, const f32* pColor, s32 stencil) {
+    if (flags == 0) return;
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    if ((flags & ClearFlag::Color) != 0 && buffer.GetRenderTargetColor(index) != nullptr) {
+        cmd.ClearColor(index, pColor, nn::gfx::ClearColorMask_Rgba);
+    }
+    if ((flags & (ClearFlag::Depth | ClearFlag::Stencil)) == 0 || buffer.GetRenderTargetDepth() == nullptr) return;
+    cmd.ClearDepthStencil(depth, (flags & ClearFlag::Depth) != 0 ? 1u : 0u, stencil, (flags & ClearFlag::Stencil) != 0 ? 0xffu : 0u);
+}
+
 void SetUpTargets(RenderBuffer& buffer, DrawHolder& holder, const Viewport& viewport, u32 flags, u32 clearFlags,
                   const RenderBufferClearValues& values) {
     constexpr u32 kDepthShift = 7;   // (from the depth's and the stencil's bits to ClearFlag's)

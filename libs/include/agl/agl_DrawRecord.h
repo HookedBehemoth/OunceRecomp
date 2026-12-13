@@ -114,6 +114,9 @@ constexpr u32 Stencil = 1u << 2;
 /// Clears the viewport's part of a color target, and of the depth target (pass_clear_helper). ClearFlag
 GUEST_REPLACE(pass_clear_helper) void ClearTarget(const RenderBuffer& buffer, DrawHolder& holder, s32 index, u32 flags, const f32* pColor,
                                                  s32 stencil, const Viewport& viewport, f32 depth);
+/// The same on the targets as they are bound, with no viewport (ClearFlag); a target the buffer lacks is not cleared
+GUEST_REPLACE(render_buffer_clear_bound) void ClearBoundTarget(f32 depth, const RenderBuffer& buffer, DrawHolder& holder, s32 index, u32 flags,
+                                                               const f32* pColor, s32 stencil);
 /// The buffer pushed and its targets set and cleared (pass_rt_setup). clearFlags: a bit for each color target, then the
 /// depth's and the stencil's
 GUEST_REPLACE(pass_rt_setup) void SetUpTargets(RenderBuffer& buffer, DrawHolder& holder, const Viewport& viewport, u32 flags, u32 clearFlags,

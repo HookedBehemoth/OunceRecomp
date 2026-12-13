@@ -2510,6 +2510,7 @@
 835397a0 layer_list_submit  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 83539880 layer_lists_submit  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 83539990 gfx_immediate_wait               # libs agl_DrawHolder.cpp (engine::gfx_immediate_wait): waits for an immediate command list
+83539bb0 render_buffer_clear_bound        # libs/include/agl/agl_DrawRecord.h agl::record::ClearBoundTarget (GUEST_REPLACE): (s0 depth; buffer, holder, index, flags, color, stencil) ClearColor mask 0xf when color[index] (+0x20), ClearDepthStencil when the depth target (+0x60); no viewport
 83539e90 blit_overlay  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
 8353a290 render_target_color_view_update  # libs/src/agl/agl_RenderTarget.cpp (agl::RenderTargetColor::UpdateView): agl::RenderTargetColor's vtable +0x18: its NVNtextureView (+0xc8) set to its level (+0xde, one) and layer (+0xdc)
 8353a610 program_shaders_select          # libs agl_ShaderProgramCreate.cpp: the shaders of a program's variation again, by its options' values
