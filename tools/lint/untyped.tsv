@@ -53,12 +53,11 @@ libs/include/engine/engine_Job.h	37	4	28
 libs/include/engine/engine_Resource.h	105	6	66
 libs/include/engine/engine_System.h	0	14	0
 libs/include/game/game_ActorJudge.h	26	0	61
-libs/include/game/game_ActorModelCalc.h	0	0	7
-libs/include/game/game_ActorModelGroup.h	17	2	6
+libs/include/game/game_ActorModelGroup.h	17	2	0
 libs/include/game/game_GameData.h	6	0	0
 libs/include/game/game_MovieRenderer.h	2	2	0
-libs/include/game/game_PreActorBakes.h	5	0	3
-libs/include/game/game_PreActorRenderer.h	3	0	7
+libs/include/game/game_PreActorBakes.h	5	0	0
+libs/include/game/game_PreActorRenderer.h	3	0	0
 libs/include/game/game_PrecomputedCulling.h	6	2	22
 libs/include/game/game_ProcLink.h	5	2	0
 libs/include/gsys/gsys_Arena.h	4	0	0
@@ -118,7 +117,7 @@ libs/include/gsys/gsys_ModelItems.h	4	1	0
 libs/include/gsys/gsys_ModelResource.h	21	0	1
 libs/include/gsys/gsys_ModelShaderSet.h	17	1	1
 libs/include/gsys/gsys_ModelUnit.h	77	3	11
-libs/include/gsys/gsys_ModelViews.h	12	1	3
+libs/include/gsys/gsys_ModelViews.h	7	1	0
 libs/include/gsys/gsys_NoiseTexture.h	4	0	1
 libs/include/gsys/gsys_PassKeyDraw.h	0	0	1
 libs/include/gsys/gsys_PipelineListener.h	0	1	1
@@ -334,7 +333,7 @@ libs/src/game/game_ActorState.cpp	5	0	0
 libs/src/game/game_MovieRenderer.cpp	3	2	0
 libs/src/game/game_PreActorBakes.cpp	3	0	0
 libs/src/game/game_PreActorList.cpp	2	0	0
-libs/src/game/game_PreActorModels.cpp	4	0	0
+libs/src/game/game_PreActorModels.cpp	3	0	0
 libs/src/game/game_PreActorRenderer.cpp	3	0	0
 libs/src/game/game_PrecomputedCulling.cpp	1	3	0
 libs/src/game/game_PrecomputedCullingUpdate.cpp	6	0	0
@@ -405,7 +404,7 @@ libs/src/gsys/gsys_GBufferMerge.cpp	1	2	1
 libs/src/gsys/gsys_GpuCull.cpp	0	0	1
 libs/src/gsys/gsys_GpuDebug.cpp	28	0	0
 libs/src/gsys/gsys_HeightMap.cpp	11	0	0
-libs/src/gsys/gsys_InstanceDraw.cpp	7	0	0
+libs/src/gsys/gsys_InstanceDraw.cpp	2	0	0
 libs/src/gsys/gsys_JobRecord.cpp	62	0	0
 libs/src/gsys/gsys_Layer3DEffects.cpp	11	3	20
 libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp	5	0	56
@@ -429,7 +428,6 @@ libs/src/gsys/gsys_ModelGroup.cpp	4	0	0
 libs/src/gsys/gsys_ModelGroupNodes.cpp	2	0	0
 libs/src/gsys/gsys_ModelInit.cpp	1	0	0
 libs/src/gsys/gsys_ModelInstanceInit.cpp	2	1	0
-libs/src/gsys/gsys_ModelInstanceRows.cpp	7	0	0
 libs/src/gsys/gsys_ModelItems.cpp	8	0	0
 libs/src/gsys/gsys_ModelList.cpp	2	0	0
 libs/src/gsys/gsys_ModelMaterialSet.cpp	3	0	0
@@ -439,7 +437,7 @@ libs/src/gsys/gsys_ModelSetup.cpp	7	0	0
 libs/src/gsys/gsys_ModelShaderSet.cpp	7	1	0
 libs/src/gsys/gsys_ModelTextures.cpp	3	0	0
 libs/src/gsys/gsys_ModelUnit.cpp	1	0	0
-libs/src/gsys/gsys_ModelViews.cpp	15	0	0
+libs/src/gsys/gsys_ModelViews.cpp	13	0	0
 libs/src/gsys/gsys_PassJobs.cpp	0	1	2
 libs/src/gsys/gsys_PipelineItems.cpp	1	0	8
 libs/src/gsys/gsys_PipelineListener.cpp	2	0	0
@@ -449,7 +447,7 @@ libs/src/gsys/gsys_RadialBlur.cpp	4	0	3
 libs/src/gsys/gsys_ReducePrepass.cpp	1	0	0
 libs/src/gsys/gsys_ReducedTarget.cpp	0	1	2
 libs/src/gsys/gsys_Reflection.cpp	6	3	0
-libs/src/gsys/gsys_RenderJob.cpp	20	9	5
+libs/src/gsys/gsys_RenderJob.cpp	18	9	0
 libs/src/gsys/gsys_RenderJobs.cpp	0	1	0
 libs/src/gsys/gsys_RenderPipeline.cpp	11	0	0
 libs/src/gsys/gsys_RenderPipelineBegin.cpp	45	0	0
