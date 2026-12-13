@@ -177,8 +177,8 @@ void DisplayFrame::InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevt
     void* pThreadMemory = detail::AllocHeapMemory(pHeap, sizeof(sead::Thread), kAlignment);
     const sead::SafeString threadName("Presentation Thread");
     auto* pCall = static_cast<sead::ThreadCall*>(detail::AllocHeapMemory(pHeap, sizeof(sead::ThreadCall), kAlignment));
-    pCall->function = reinterpret_cast<uintptr_t>(engine::addresses.pPresentThreadMethod);
-    pCall->adjustment = 0;
+    pCall->method.function = reinterpret_cast<uintptr_t>(engine::addresses.pPresentThreadMethod);
+    pCall->method.adjustment = 0;
     pCall->pVtable = engine::pPresentDelegateVtable;
     pCall->pObject = this;
     ConstructThread(pThreadMemory, threadName, pHeap, presentThreadPriority, kThreadBlockType, kThreadQuitMessage,

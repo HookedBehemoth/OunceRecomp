@@ -19,12 +19,9 @@ s64 MessageQueue::Pop(BlockType blockType) {
 }
 
 void ThreadCall::InvokeMember(Thread* pThread, s64 message) {
-    const bool isVirtual = (adjustment & 1) != 0;
-    if (pObject == nullptr || (function == 0 && !isVirtual)) return;
-    u8* pTarget = static_cast<u8*>(pObject) + (adjustment >> 1);
-    u64 code = function;
-    if (isVirtual) code = *reinterpret_cast<const u64*>(*reinterpret_cast<u8* const*>(pTarget) + function);
-    CallMember(static_cast<engine::GuestCode>(code), pTarget, pThread, message);
+    if (pObject == nullptr || method.IsNull()) return;
+    u8* pThis = method.GetThis(pObject);
+    CallMember(method.GetCode(pThis), pThis, pThread, message);
 }
 
 void Thread::Entry(Thread* pThread) {

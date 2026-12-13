@@ -10,6 +10,8 @@ Small base classes of the engine. They hold no game rules, so the headers say ne
 | [sead_PtrArray.h](../include/sead/sead_PtrArray.h), [sead_ObjArray.h](../include/sead/sead_ObjArray.h), [sead_Buffer.h](../include/sead/sead_Buffer.h), [sead_FreeList.h](../include/sead/sead_FreeList.h), [sead_OffsetList.h](../include/sead/sead_OffsetList.h) | containers |
 | [sead_SafeString.h](../include/sead/sead_SafeString.h), [sead_StringUtil.h](../include/sead/sead_StringUtil.h) | strings |
 | [sead_Delegate1.h](../include/sead/sead_Delegate1.h) | an object and its member function |
+| [sead_MemberFunction.h](../include/sead/sead_MemberFunction.h) | the game's member function pointers, as its delegates hold them |
+| [sead_Thread.h](../include/sead/sead_Thread.h) | a thread, its message queue and a delegate thread's call |
 | [sead_Random.h](../include/sead/sead_Random.h) | the random generator (xorshift, 128 bits) |
 | [sead_Hash.h](../include/sead/sead_Hash.h) | CRC-32 |
 | [sead_Heap.h](../include/sead/sead_Heap.h) | a heap's two calls the code needs |

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
+#include "sead/sead_MemberFunction.h"
 #include "nn/os/os_MessageQueue.h"
 #include "nn/os/os_Thread.h"
 #include "nn/types.h"
@@ -30,8 +31,7 @@ struct GUEST_CLASS(vt_present_thread_call) ThreadCall {
     /// The call (+0x0)
     GUEST_VIRTUAL(0x0) void Invoke(Thread* pThread, s64 message);
     /// A member call's (sead::Delegate2's invoke, the Presentation Thread's class's): the object's member function,
-    /// none without an object or a function; a virtual one (the adjustment's bit 0) read from the object's table at
-    GUEST_REPLACE(frame_present_call_invoke) /// the function's offset
+    GUEST_REPLACE(frame_present_call_invoke) /// none without an object or a function
     void InvokeMember(Thread* pThread, s64 message);
     /// A member function of the game's object
     GUEST_CODE(frame_present_thread_proc) static void CallMember(engine::GuestCode code, u8* pObject, Thread* pThread,
@@ -39,9 +39,9 @@ struct GUEST_CLASS(vt_present_thread_call) ThreadCall {
 
     const void* pVtable = nullptr;   // +0x00
     void* pObject = nullptr;         // +0x08
-    u64 function = 0;                // +0x10: its code, or for a virtual function its offset in the object's table
-    s64 adjustment = 0;              // +0x18: bit 0: the function is virtual; above: the bytes added to the object
+    MemberFunction method;           // +0x10
 };
+static_assert(NN_OFFSETOF(ThreadCall, method) == 0x10);
 static_assert(sizeof(ThreadCall) == 0x20);
 
 /// sead's thread as the game made it: a message queue, a thread of the SDK's that takes its messages, and for a
