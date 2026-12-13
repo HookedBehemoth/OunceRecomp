@@ -49,8 +49,8 @@ Vulkan secondary starts from nothing. The game's jobs set almost everything them
 
 A few jobs record work that a rendering secondary cannot hold: event waits, barriers and the occlusion-grid dispatch.
 That work is kept out of the job and recorded on the layer list that calls the job: by `agl::JobWork`
-(`libs/include/agl/agl_JobWork.h`) for libs' jobs, by `games/oot/patches/job_sync.c` for the game's functions
-that libs' jobs still call:
+(`libs/include/agl/agl_JobWork.h`), the occlusion grid's dispatch too, from the game's item callback
+(`agl::DepthBufferDraw::DispatchNearestFromItem`, `job_occlusion_grid_dispatch`; dropped in a job the game records):
 
 | Work | Where it goes |
 |---|---|

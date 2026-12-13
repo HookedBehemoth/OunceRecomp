@@ -941,8 +941,8 @@
 8067aa20 pass_raw_depth_chain             # docs/direct/render-targets.md: "RawDepth(Full)", "RawDepth(Half)", "RawDepth(Quat)" (DEPTH32F)
 8067acb0 depth_buffer_set_depth  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: stores x3 at +0x408 of the slot and level, registers its views
 8067c110 occl_grid_item_callback          # docs/direct/jobs.md: an item's draw callback; tail-calls the grid dispatch
-8067c310 job_occlusion_grid_dispatch      # docs/direct/jobs.md: the occlusion grid's DispatchCompute
-8067c560 occl_grid_job_texture_binds      # (from job_occlusion_grid_dispatch) the occlusion grid job's deferred texture binds: writes NVN commands (nvnCommandBufferBindTexturesDeferred) into the command memory itself
+8067c310 job_occlusion_grid_dispatch      # libs/include/agl/agl_DepthBufferDraw.h agl::DepthBufferDraw::DispatchNearestFromItem (w2 readsTable, w3 the z pre-pass; DispatchNearest the body): the occlusion grid's DispatchCompute
+8067c560 occl_grid_job_texture_binds      # (from job_occlusion_grid_dispatch; libs' DispatchNearest binds the handle table itself) the occlusion grid job's deferred texture binds: writes NVN commands (nvnCommandBufferBindTexturesDeferred) into the command memory itself
 8067c9a0 linear_depth_steps  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: pass_nld_levels, names NLD(half), Depth(Half); w2 0..2: where in the frame
 8067d7a0 pass_linear_depth_grid           # work/assets/native/engine-frame.md: linear depth, HalfNld, grid dispatches
 8067d890 pass_occlusion_grid_gather        # the deleted claims-era patches/depth_grid.c: agl::utl::DepthBufferEx's grid pass (render): binds slot [+0x13] (depth_grid_pass_bind), dispatches the grid programs, then a 1x1x1 dispatch; the camera copies are recorded after 0x8067d944, when its command buffer is chosen (the scene's, or its own frame_compute_list_begin list)

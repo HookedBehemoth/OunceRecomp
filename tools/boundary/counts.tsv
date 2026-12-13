@@ -55,8 +55,8 @@ is_engine_object	engine	1
 is_engine_object	gsys	4
 patch_at	patches	176
 patch_at_site	patches	68
-patch_func	patches	27
-replace	agl	259
+patch_func	patches	26
+replace	agl	260
 replace	engine	105
 replace	game	8
 replace	gfx	47

@@ -6,12 +6,15 @@
 
 #include "agl/agl_ComputeList.h"
 #include "agl/agl_GpuEvent.h"
+#include "agl/agl_JobWork.h"
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_StageSlots.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_Deviation.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "ounce/ounce_RenderLists.h"
 
 namespace agl {
 
@@ -448,6 +451,18 @@ void DepthBufferDraw::DispatchNearest(DrawHolder& holder, bool isZPrePass, bool 
     }
     DispatchCells(holder, static_cast<s32>((gridX + 1) * (gridY + 1)));
     gridFlags |= isZPrePass ? GridFlag_NearestZ : GridFlag_Nearest;
+}
+
+void DepthBufferDraw::DispatchNearestFromItem(DrawHolder& holder, bool readsTable, bool isZPrePass) {
+    // DEVIATION(job-work-kept): a render job cannot dispatch; libs' jobs keep it for the list that calls them, and in a
+    // job the game records it is dropped (nothing places it)
+    if (JobWork::KeepGridDispatch(holder.pCommands, *this, isZPrePass, readsTable)) return;
+    const u64 jobCommands = eng_jobs_current(nullptr);
+    if (jobCommands != 0 && jobCommands == reinterpret_cast<uintptr_t>(holder.pCommands)) {
+        OUNCE_DEVIATION(job-work-kept);
+        return;
+    }
+    DispatchNearest(holder, isZPrePass, readsTable);
 }
 
 void DepthBufferDraw::ClearGrid(DrawHolder& holder) {

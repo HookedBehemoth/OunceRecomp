@@ -175,7 +175,10 @@ struct DepthBufferDraw {
     void GatherGrid(DrawHolder& holder);                                   // pass_occlusion_grid_gather
     void DrawByCells(DrawHolder& holder, TextureSampler& texture);         // f_8351d020: the last frame's grid places the cells
     /// readsTable: the depth's texture is the one of the handle table, not the raw depth's sampler
-    void DispatchNearest(DrawHolder& holder, bool isZPrePass, bool readsTable = false);   // job_occlusion_grid_dispatch
+    void DispatchNearest(DrawHolder& holder, bool isZPrePass, bool readsTable = false);
+    /// The game's entry of DispatchNearest (from the occlusion grid's item callback, inside a render job): the dispatch kept
+    /// for the list that calls the job (agl::JobWork), dropped in a job the game records, or made at once
+    GUEST_REPLACE(job_occlusion_grid_dispatch) void DispatchNearestFromItem(DrawHolder& holder, bool readsTable, bool isZPrePass);
     /// The last step of the view (what it makes is not known)
     void DispatchEnd(DrawHolder& holder, bool hasXlu);                     // depth_buffer_effects_end
     /// A picture of half the size (fromQuarter: a quarter) is drawn over one of the size above, by the depths of both
