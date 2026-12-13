@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
 
 namespace gsys {
@@ -15,6 +16,6 @@ constexpr u16 XluDepth = 2;           // the translucent decals, then the transl
 }  // namespace PipelineItem
 
 /// Draws one among the job's models (occl_grid_item_callback)
-void DrawPipelineItem(RenderPipeline& pipeline, u32 kind, JobContext& ctx);
+GUEST_REPLACE(occl_grid_item_callback) void DrawPipelineItem(RenderPipeline& pipeline, u32 kind, JobContext& ctx);
 
 }  // namespace gsys
