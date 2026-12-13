@@ -57,7 +57,7 @@ static_assert(NN_OFFSETOF(BakeEntry, ids) == 0x38);
 /// The loaded files
 struct BakeFileList {
     u8 reserved00[8] = {};
-    u32 configFlags = 0;                 // +0x08: game::PreActorBakes::ConfigFlag_*
+    u32 configFlags = 0;                 // +0x08: game::BakeConfigFlag
     u8 reserved0c[4] = {};
     s32 instanceRow = 0;                 // +0x10: the row of an instance its words go to
     s32 fileCount = 0;                   // +0x14
