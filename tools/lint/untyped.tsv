@@ -212,7 +212,7 @@ libs/include/nn/vfx/vfx_EngineHeap.h	0	3	0
 libs/include/nn/vfx/vfx_Heap.h	0	2	0
 libs/include/nn/vfx/vfx_ParticleAttribute.h	1	0	0
 libs/include/nn/vfx/vfx_Renderer.h	9	0	0
-libs/include/nn/vfx/vfx_Resource.h	1	0	1
+libs/include/nn/vfx/vfx_Resource.h	1	0	0
 libs/include/nn/vfx/vfx_ResourceFile.h	7	2	0
 libs/include/nn/vfx/vfx_StandardHeap.h	0	2	0
 libs/include/nn/vfx/vfx_System.h	29	18	0

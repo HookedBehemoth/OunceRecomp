@@ -8,6 +8,7 @@
 #include "nn/gfx/gfx_State.h"
 #include "nn/gfx/gfx_StateInfo.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/vfx/vfx_EmitterBuffer.h"
 #include "nn/vfx/vfx_LinearAllocator.h"
 #include "nn/vfx/vfx_ValueSource.h"
@@ -138,16 +139,21 @@ struct NameTable {
 };
 static_assert(sizeof(NameTable) == 0x20);
 
+// A renderer's flags in an effect file
+enum class RendererDataFlag : u8 {
+    Ready = 1u << 1,
+};
+NN_UTIL_ENUM_FLAGS(RendererDataFlag)
+
 // A renderer in an effect file
 struct RendererData {
-    static constexpr u8 Flag_Ready = 1u << 1;
 
     const u64* pTags = nullptr;   // name hashes the renderer is marked with (f_812551e0)
     u32 tagCount = 0;
     u32 tagSize = 0;              // 8
     u64 typeId = 0;   // the renderer's class
     u8 reserved18[7] = {};   // 33 bits, 24 bits: the order among the emitter's renderers
-    u8 flags = 0;
+    RendererDataFlag flags{};
     const char* pTypeName = nullptr;   // +0x20: the renderer's class
     u8 reserved28[8] = {};
     NameTable variations{};   // "_0", "_1": the shaders' keys
@@ -244,7 +250,7 @@ struct ShaderResourceBase : public RendererResource {
     bool UsesFrameBuffer() const override;                                    // f_81290b20
     bool UsesDepthBuffer() const override;                                    // f_81290c00
     bool IsReady() const override {                                           // f_81255190
-        return pData != nullptr && (pData->flags & RendererData::Flag_Ready) != 0;
+        return pData != nullptr && nn::util::HasAny(pData->flags, RendererDataFlag::Ready);
     }
 
 protected:

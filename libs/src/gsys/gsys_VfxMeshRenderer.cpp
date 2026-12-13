@@ -126,7 +126,7 @@ public:
     bool HasVariation(s32 variation) const override { return variationIndex[variation] != -1; }
     s32 GetDrawPass() const override { return pDrawPass != nullptr ? *pDrawPass : 0; }   // (the engine's reads it)
     bool IsReady() const override {
-        return pData != nullptr && (pData->flags & nn::vfx::RendererData::Flag_Ready) != 0;
+        return pData != nullptr && nn::util::HasAny(pData->flags, nn::vfx::RendererDataFlag::Ready);
     }
     nn::vfx::AlignedSize GetRendererSize() override { return {sizeof(RadialBlurRenderer), 8}; }
 
