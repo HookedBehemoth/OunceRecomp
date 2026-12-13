@@ -19,30 +19,31 @@ f32 ToDensity(f32 exponent) {
 
 void VolumeFogArea::FillRecord(EnvFogRecord& record, const VolumeFogAreaParam& param) const {
     using Param = VolumeFogAreaParam;
-    record.unk04 = GetValue(param, &Param::usesHeight, &Param::ownUsesHeight);
-    if (record.unk04 == 1) {
-        record.unk05 = GetValue(param, &Param::isHeightFixed, &Param::ownIsHeightFixed);
-        record.unk4c.x = GetValue(param, &Param::unk64, &Param::ownUnk64);
-        const f32 paramHeight = GetValue(param, &Param::height, &Param::ownHeight);
-        record.unk4c.y = (record.unk05 & 1) == 0 ? height + paramHeight : paramHeight;
+    record.enableHeightDecreasingDensity =
+        GetValue(param, &Param::enableHeightDecreasingDensity, &Param::ownEnableHeightDecreasingDensity);
+    if (record.enableHeightDecreasingDensity == 1) {
+        record.useHeightMap = GetValue(param, &Param::useHeightMap, &Param::ownUseHeightMap);
+        record.heightAndNoise.x = GetValue(param, &Param::heightFalloff, &Param::ownHeightFalloff);
+        const f32 paramHeight = GetValue(param, &Param::heightYOffset, &Param::ownHeightYOffset);
+        record.heightAndNoise.y = (record.useHeightMap & 1) == 0 ? height + paramHeight : paramHeight;
     }
-    record.unk4c.z = GetValue(param, &Param::unk8c, &Param::ownUnk8c);
+    record.heightAndNoise.z = GetValue(param, &Param::noiseStrength, &Param::ownNoiseStrength);
 
-    record.unk58 = GetValue(param, &Param::unk80, &Param::ownUnk80);
-    record.unk5c = GetValue(param, &Param::unk88, &Param::ownUnk88);
-    record.unk60 = GetValue(param, &Param::unk84, &Param::ownUnk84);
-    record.unk64 = GetValue(param, &Param::unk58, &Param::ownUnk58);
-    record.unk68 = GetValue(param, &Param::unk60, &Param::ownUnk60);
-    record.unk6c = GetValue(param, &Param::unk5c, &Param::ownUnk5c);
+    record.nearDensity = GetValue(param, &Param::nearDensity, &Param::ownNearDensity);
+    record.nearFadeStart = GetValue(param, &Param::nearFadeStart, &Param::ownNearFadeStart);
+    record.nearFadeEnd = GetValue(param, &Param::nearFadeEnd, &Param::ownNearFadeEnd);
+    record.farDensity = GetValue(param, &Param::farDensity, &Param::ownFarDensity);
+    record.farFadeStart = GetValue(param, &Param::farFadeStart, &Param::ownFarFadeStart);
+    record.farFadeEnd = GetValue(param, &Param::farFadeEnd, &Param::ownFarFadeEnd);
 
-    record.color = GetValue(param, &Param::color, &Param::ownColor);
+    record.color = GetValue(param, &Param::mieScatterRate, &Param::ownMieScatterRate);
     record.colorDensity = ToDensity(record.color.w);
-    record.unk30 = GetValue(param, &Param::unk6c, &Param::ownUnk6c);
-    record.unk34 = ToDensity(GetValue(param, &Param::unk90, &Param::ownUnk90));
-    record.mulColor = GetValue(param, &Param::mulColor, &Param::ownMulColor);
+    record.mieAnisotropy = GetValue(param, &Param::mieScatterAnisotropy, &Param::ownMieScatterAnisotropy);
+    record.rayleighDensity = ToDensity(GetValue(param, &Param::rayleighScatterRate, &Param::ownRayleighScatterRate));
+    record.mulColor = GetValue(param, &Param::absorptionRate, &Param::ownAbsorptionRate);
     record.mulColorDensity = ToDensity(record.mulColor.w);
-    record.unk0c = GetValue(param, &Param::unk48, &Param::ownUnk48);
-    record.unk0cDensity = ToDensity(record.unk0c.w);
+    record.emissionColor = GetValue(param, &Param::emissionRate, &Param::ownEmissionRate);
+    record.emissionDensity = ToDensity(record.emissionColor.w);
 }
 
 }  // namespace gsys

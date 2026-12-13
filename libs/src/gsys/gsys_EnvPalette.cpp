@@ -223,27 +223,27 @@ Float4 CalcColorTemperature(f32 kelvin, f32 tint) {
 void FillVolumeFogSet(EnvFogRecord* pSet, EnvWorldParams& world, u32 kind) {
     SceneEnvValues& values = world.values;
     pSet->unk00[2] = values.GetFlag(0x1a, kind);
-    pSet->unk04 = 1;
-    pSet->unk05 = values.GetFlag(0x1d, kind);
+    pSet->enableHeightDecreasingDensity = 1;
+    pSet->useHeightMap = values.GetFlag(0x1d, kind);
     pSet->unk06 = values.GetFlag(0x1e, 0);   // (the same for both sets)
-    pSet->unk4c.x = values.Get(0x1b, kind);
-    pSet->unk4c.y = values.Get(0x1c, kind);
-    pSet->unk4c.z = values.Get(0x1f, kind);
-    pSet->unk58 = values.Get(0x20, kind);
-    pSet->unk5c = values.Get(0x21, kind);
-    pSet->unk60 = values.Get(0x22, kind);
-    pSet->unk64 = values.Get(0x23, kind);
-    pSet->unk68 = values.Get(0x24, kind);
-    pSet->unk6c = values.Get(0x25, kind);
+    pSet->heightAndNoise.x = values.Get(0x1b, kind);
+    pSet->heightAndNoise.y = values.Get(0x1c, kind);
+    pSet->heightAndNoise.z = values.Get(0x1f, kind);
+    pSet->nearDensity = values.Get(0x20, kind);
+    pSet->nearFadeStart = values.Get(0x21, kind);
+    pSet->nearFadeEnd = values.Get(0x22, kind);
+    pSet->farDensity = values.Get(0x23, kind);
+    pSet->farFadeStart = values.Get(0x24, kind);
+    pSet->farFadeEnd = values.Get(0x25, kind);
     pSet->unk70 = values.Get(0x7b, kind);
     pSet->colorDensity = values.Get(0x26, kind);
     pSet->color = values.GetColor(0x28, kind);
-    pSet->unk30 = values.Get(0x27, kind);
-    pSet->unk34 = values.Get(0x29, kind);
+    pSet->mieAnisotropy = values.Get(0x27, kind);
+    pSet->rayleighDensity = values.Get(0x29, kind);
     pSet->mulColorDensity = values.Get(0x2c, kind);
     pSet->mulColor = values.GetColor(0x2d, kind);
-    pSet->unk0cDensity = values.Get(0x2a, kind);
-    pSet->unk0c = values.GetColor(0x2b, kind);
+    pSet->emissionDensity = values.Get(0x2a, kind);
+    pSet->emissionColor = values.GetColor(0x2b, kind);
 }
 
 }  // namespace gsys

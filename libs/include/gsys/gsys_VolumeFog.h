@@ -10,31 +10,32 @@ namespace gsys {
 
 /// A fog set for the shaders
 struct VolumeFogSetBlock {
-    u32 flags = 0;                   // +0x00: bits 0 to 6: the record's unk00 to unk06
+    u32 flags = 0;                       // +0x00: bits 0 to 6: the record's unk00, enableHeightDecreasingDensity,
+                                         // useHeightMap and unk06
     u32 reserved04[3] = {};
-    f32 unk10 = 0.0f;                // +0x10: the record's unk30, -0.99 to 0.99
-    f32 unk14 = 0.0f;                // +0x14: 10^-unk34
-    f32 unk18 = 0.0f;                // +0x18: unk4c
-    f32 unk1c = 0.0f;                // +0x1c
-    nn::util::Float4 unk20{};        // +0x20: unk0c times its density
-    nn::util::Float4 color{};        // +0x30: times its density
-    nn::util::Float4 mulColor{};     // +0x40: 1 - mulColor, times its density
-    f32 unk50 = 0.0f;                // +0x50: unk58
-    f32 unk54 = 0.0f;                // +0x54: unk5c
-    f32 unk58 = 0.0f;                // +0x58: unk60
-    f32 unk5c = 0.0f;                // +0x5c: unk4c.z
-    f32 unk60 = 0.0f;                // +0x60: unk64
-    f32 unk64 = 0.0f;                // +0x64: unk68
-    f32 unk68 = 0.0f;                // +0x68: unk6c
-    f32 unk6c = 0.0f;                // +0x6c: unk70
+    f32 mieAnisotropy = 0.0f;            // +0x10: -0.99 to 0.99
+    f32 rayleighScale = 0.0f;            // +0x14: 10^-rayleighDensity
+    f32 heightFalloff = 0.0f;            // +0x18
+    f32 heightYOffset = 0.0f;            // +0x1c
+    nn::util::Float4 emission{};         // +0x20: the emission colour times its density
+    nn::util::Float4 color{};            // +0x30: times its density
+    nn::util::Float4 mulColor{};         // +0x40: 1 - mulColor, times its density
+    f32 nearDensity = 0.0f;              // +0x50
+    f32 nearFadeStart = 0.0f;            // +0x54
+    f32 nearFadeEnd = 0.0f;              // +0x58
+    f32 noiseStrength = 0.0f;            // +0x5c
+    f32 farDensity = 0.0f;               // +0x60
+    f32 farFadeStart = 0.0f;             // +0x64
+    f32 farFadeEnd = 0.0f;               // +0x68
+    f32 unk6c = 0.0f;                    // +0x6c: the record's unk70
 };
 static_assert(NN_OFFSETOF(VolumeFogSetBlock, color) == 0x30);
-static_assert(NN_OFFSETOF(VolumeFogSetBlock, unk5c) == 0x5c);
+static_assert(NN_OFFSETOF(VolumeFogSetBlock, noiseStrength) == 0x5c);
 static_assert(sizeof(VolumeFogSetBlock) == 0x70);
 
 struct VolumeFogNoiseBlock {
-    nn::util::Float4 unk00{};              // the noise's unk00, unk18
-    nn::util::Float4 unk10{};              // unk0c, unk1c
+    nn::util::Float4 scaleStrength{};      // the noise's scale, then its strength
+    nn::util::Float4 velocityCutoff{};     // its velocity, then its cutoff
 };
 
 /// A fog record for the shaders

@@ -541,36 +541,43 @@ const nn::util::Float4& WaterFogParam::GetColor() const {
 const nn::util::Float4& WaterFogParam::GetMulColor() const {
     return agl::utl::GetInheritedValue(this, &WaterFogParam::mulColor, &WaterFogParam::ownMulColor, EnvParamTypeId);
 }
-const nn::util::Float4& WaterFogParam::GetUnk4c() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk4c, &WaterFogParam::ownUnk4c, EnvParamTypeId);
-}
-const f32& WaterFogParam::GetUnk38() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk38, &WaterFogParam::ownUnk38, EnvParamTypeId);
-}
-const f32& WaterFogParam::GetUnk5c() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk5c, &WaterFogParam::ownUnk5c, EnvParamTypeId);
-}
-const f32& WaterFogParam::GetUnk60() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk60, &WaterFogParam::ownUnk60, EnvParamTypeId);
-}
-const f32& WaterFogParam::GetUnk64() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk64, &WaterFogParam::ownUnk64, EnvParamTypeId);
-}
-const f32& WaterFogParam::GetFarDensity() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::farDensity, &WaterFogParam::ownFarDensity,
+const nn::util::Float4& WaterFogParam::GetEmissionColor() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::emissionColor, &WaterFogParam::ownEmissionColor,
                                        EnvParamTypeId);
 }
-const f32& WaterFogParam::GetUnk6c() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk6c, &WaterFogParam::ownUnk6c, EnvParamTypeId);
+const f32& WaterFogParam::GetAmbientLightAttenuationStrength() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::ambientLightAttenuationStrength,
+                                       &WaterFogParam::ownAmbientLightAttenuationStrength, EnvParamTypeId);
 }
-const f32& WaterFogParam::GetUnk80() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk80, &WaterFogParam::ownUnk80, EnvParamTypeId);
+const f32& WaterFogParam::GetFarDensity() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::farDensity, &WaterFogParam::ownFarDensity, EnvParamTypeId);
 }
-const f32& WaterFogParam::GetUnk84() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk84, &WaterFogParam::ownUnk84, EnvParamTypeId);
+const f32& WaterFogParam::GetFarFadeEnd() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::farFadeEnd, &WaterFogParam::ownFarFadeEnd, EnvParamTypeId);
 }
-const f32& WaterFogParam::GetUnk88() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::unk88, &WaterFogParam::ownUnk88, EnvParamTypeId);
+const f32& WaterFogParam::GetFarFadeStart() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::farFadeStart, &WaterFogParam::ownFarFadeStart,
+                                       EnvParamTypeId);
+}
+const f32& WaterFogParam::GetMainLightAttenuationStrength() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::mainLightAttenuationStrength,
+                                       &WaterFogParam::ownMainLightAttenuationStrength, EnvParamTypeId);
+}
+const f32& WaterFogParam::GetMieAnisotropy() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::mieAnisotropy, &WaterFogParam::ownMieAnisotropy,
+                                       EnvParamTypeId);
+}
+const f32& WaterFogParam::GetNearDensity() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::nearDensity, &WaterFogParam::ownNearDensity,
+                                       EnvParamTypeId);
+}
+const f32& WaterFogParam::GetNearFadeEnd() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::nearFadeEnd, &WaterFogParam::ownNearFadeEnd,
+                                       EnvParamTypeId);
+}
+const f32& WaterFogParam::GetNearFadeStart() const {
+    return agl::utl::GetInheritedValue(this, &WaterFogParam::nearFadeStart, &WaterFogParam::ownNearFadeStart,
+                                       EnvParamTypeId);
 }
 
 #define GSYS_ENV_PARAM_GETTER(Type, Getter, field, own)                                                         \
@@ -763,8 +770,8 @@ void ForEachWaterFog(const ParamObjGroup<WaterFogParam>& groups, F&& fn) {
     }
 }
 
-/// The two light slots of each water type: the colour plus the mul colour's complement, each scaled; the far density
-/// and unk38
+/// The two light slots of each water type: the colour plus the mul colour's complement, each scaled; the main and
+/// ambient light attenuation strengths
 void SetLightSlots(RmItem* pItem, const ParamObjGroup<WaterFogParam>& waterFogs) {
     ForEachWaterFog(waterFogs, [&](const WaterFogParam& fog) {
         const s32 type = fog.GetType();
@@ -781,8 +788,8 @@ void SetLightSlots(RmItem* pItem, const ParamObjGroup<WaterFogParam>& waterFogs)
         nn::util::Float4& slot2 = pItem->lightSlots[2 * type + 1];
         slot2.z = 0.0f;
         slot2.w = 0.0f;
-        slot2.x = fog.GetFarDensity();
-        slot2.y = fog.GetUnk38();
+        slot2.x = fog.GetMainLightAttenuationStrength();
+        slot2.y = fog.GetAmbientLightAttenuationStrength();
     });
 }
 
@@ -796,15 +803,15 @@ void SetFogRecords(EnvFogRecord records[5], const ParamObjGroup<WaterFogParam>& 
         record.mulColorDensity = 7.0f - record.mulColor.w * 8.0f;
         record.color = fog.GetColor();
         record.colorDensity = 7.0f - record.color.w * 8.0f;
-        record.unk30 = fog.GetUnk6c();
-        record.unk0c = fog.GetUnk4c();
-        record.unk0cDensity = 7.0f - record.unk0c.w * 8.0f;
-        record.unk58 = fog.GetUnk80();
-        record.unk5c = fog.GetUnk88();
-        record.unk60 = fog.GetUnk84();
-        record.unk64 = fog.GetUnk5c();
-        record.unk68 = fog.GetUnk64();
-        record.unk6c = fog.GetUnk60();
+        record.mieAnisotropy = fog.GetMieAnisotropy();
+        record.emissionColor = fog.GetEmissionColor();
+        record.emissionDensity = 7.0f - record.emissionColor.w * 8.0f;
+        record.nearDensity = fog.GetNearDensity();
+        record.nearFadeStart = fog.GetNearFadeStart();
+        record.nearFadeEnd = fog.GetNearFadeEnd();
+        record.farDensity = fog.GetFarDensity();
+        record.farFadeStart = fog.GetFarFadeStart();
+        record.farFadeEnd = fog.GetFarFadeEnd();
     });
 }
 
@@ -1117,12 +1124,13 @@ void BlendWaterFog(RmScene* pScene, RmItem* pItem) {
     waterFogColor.y = Lerp(waterFogColor.y, (1.0f - mulColor.y) * mulColorScale + color.y * colorScale, weight);
     waterFogColor.z = Lerp(waterFogColor.z, (1.0f - mulColor.z) * mulColorScale + color.z * colorScale, weight);
     waterFogColor.w = waterFogColor.w - waterFogColor.w * weight;
-    const f32 farDensity = fog.GetFarDensity();
-    const f32 unk38 = fog.GetUnk38();
+    const f32 mainLight = fog.GetMainLightAttenuationStrength();
+    const f32 ambientLight = fog.GetAmbientLightAttenuationStrength();
     pItem->unk178 = pItem->unk178 - pItem->unk178 * pScene->blendWeight;
     pItem->unk17c = pItem->unk17c - pItem->unk17c * pScene->blendWeight;
-    pItem->waterFogFarDensity = Lerp(pItem->waterFogFarDensity, farDensity, pScene->blendWeight);
-    pItem->unk174 = Lerp(pItem->unk174, unk38, pScene->blendWeight);
+    pItem->waterFogMainLightAttenuation = Lerp(pItem->waterFogMainLightAttenuation, mainLight, pScene->blendWeight);
+    pItem->waterFogAmbientLightAttenuation =
+        Lerp(pItem->waterFogAmbientLightAttenuation, ambientLight, pScene->blendWeight);
 }
 
 /// Record 4 moves toward the env parameter's water fog: the colours by the weight clamped to [0, 1], the densities
@@ -1131,28 +1139,28 @@ void BlendFogRecord(RmScene* pScene, EnvFogRecord& record) {
     const WaterFogParam& fog = *GetEnvParam(pScene).GetWaterFog();
     const nn::util::Float4& mulColor = fog.GetMulColor();
     const nn::util::Float4& color = fog.GetColor();
-    const f32 unk6c = fog.GetUnk6c();
-    const nn::util::Float4& unk4c = fog.GetUnk4c();
-    const f32 unk80 = fog.GetUnk80();
-    const f32 unk88 = fog.GetUnk88();
-    const f32 unk84 = fog.GetUnk84();
-    const f32 unk5c = fog.GetUnk5c();
-    const f32 unk64 = fog.GetUnk64();
-    const f32 unk60 = fog.GetUnk60();
+    const f32 mieAnisotropy = fog.GetMieAnisotropy();
+    const nn::util::Float4& emissionColor = fog.GetEmissionColor();
+    const f32 nearDensity = fog.GetNearDensity();
+    const f32 nearFadeStart = fog.GetNearFadeStart();
+    const f32 nearFadeEnd = fog.GetNearFadeEnd();
+    const f32 farDensity = fog.GetFarDensity();
+    const f32 farFadeStart = fog.GetFarFadeStart();
+    const f32 farFadeEnd = fog.GetFarFadeEnd();
     const f32 weight = pScene->blendWeight;
     record.mulColor = BlendColor(record.mulColor, mulColor, Clamp01(weight));
     record.mulColorDensity = BlendDensity(record.mulColorDensity, mulColor.w, weight);
     record.color = BlendColor(record.color, color, Clamp01(weight));
     record.colorDensity = BlendDensity(record.colorDensity, color.w, weight);
-    record.unk30 = Lerp(record.unk30, unk6c, weight);
-    record.unk0c = BlendColor(record.unk0c, unk4c, Clamp01(weight));
-    record.unk0cDensity = BlendDensity(record.unk0cDensity, unk4c.w, weight);
-    record.unk58 = Lerp(record.unk58, unk80, weight);
-    record.unk5c = Lerp(record.unk5c, unk88, weight);
-    record.unk60 = Lerp(record.unk60, unk84, weight);
-    record.unk64 = Lerp(record.unk64, unk5c, weight);
-    record.unk68 = Lerp(record.unk68, unk64, weight);
-    record.unk6c = Lerp(record.unk6c, unk60, weight);
+    record.mieAnisotropy = Lerp(record.mieAnisotropy, mieAnisotropy, weight);
+    record.emissionColor = BlendColor(record.emissionColor, emissionColor, Clamp01(weight));
+    record.emissionDensity = BlendDensity(record.emissionDensity, emissionColor.w, weight);
+    record.nearDensity = Lerp(record.nearDensity, nearDensity, weight);
+    record.nearFadeStart = Lerp(record.nearFadeStart, nearFadeStart, weight);
+    record.nearFadeEnd = Lerp(record.nearFadeEnd, nearFadeEnd, weight);
+    record.farDensity = Lerp(record.farDensity, farDensity, weight);
+    record.farFadeStart = Lerp(record.farFadeStart, farFadeStart, weight);
+    record.farFadeEnd = Lerp(record.farFadeEnd, farFadeEnd, weight);
 }
 
 /// The volume fog words, the scene's unk14f0, and the caustics: the env parameter's colour times the intensities, its

@@ -81,57 +81,58 @@ struct ParamObjGroup {
     const ParamObjGroup* pNext = nullptr;   // +0x18
 };
 
-/// A WaterFogParam: the fog of one water type (its slot in the light slots and the fog records).
+/// A WaterFogParam: the fog of one water type (its slot in the light slots and the fog records). The names are its
+/// field visitor's.
 struct WaterFogParam : agl::utl::ParameterObjHeader {
     u8 reserved28[0x10] = {};
-    f32 unk38 = 0.0f;                    // +0x38
-    nn::util::Float4 color{};            // +0x3c: rgb and the exponent a (the scale 10^(8a - 7))
-    nn::util::Float4 unk4c{};            // +0x4c: a colour and its exponent
-    f32 unk5c = 0.0f;                    // +0x5c
-    f32 unk60 = 0.0f;                    // +0x60
-    f32 unk64 = 0.0f;                    // +0x64
-    f32 farDensity = 0.0f;               // +0x68
-    f32 unk6c = 0.0f;                    // +0x6c
-    nn::util::Float4 mulColor{};         // +0x70: rgb and the exponent a
-    f32 unk80 = 0.0f;                    // +0x80
-    f32 unk84 = 0.0f;                    // +0x84
-    f32 unk88 = 0.0f;                    // +0x88
-    s32 type = 0;                        // +0x8c: WaterFogType, the slot / record index
-    u8 ownType = 0;                      // +0x90
-    u8 ownMulColor = 0;                  // +0x91
-    u8 ownColor = 0;                     // +0x92
-    u8 ownUnk6c = 0;                     // +0x93
-    u8 ownUnk4c = 0;                     // +0x94
-    u8 ownUnk80 = 0;                     // +0x95
-    u8 ownUnk88 = 0;                     // +0x96
-    u8 ownUnk84 = 0;                     // +0x97
-    u8 ownUnk5c = 0;                     // +0x98
-    u8 ownUnk64 = 0;                     // +0x99
-    u8 ownUnk60 = 0;                     // +0x9a
-    u8 ownFarDensity = 0;                // +0x9b
-    u8 ownUnk38 = 0;                     // +0x9c
+    f32 ambientLightAttenuationStrength = 0.0f; // +0x38
+    nn::util::Float4 color{};                   // +0x3c: rgb and the exponent a (the scale 10^(8a - 7))
+    nn::util::Float4 emissionColor{};           // +0x4c: rgb and the exponent a
+    f32 farDensity = 0.0f;                      // +0x5c
+    f32 farFadeEnd = 0.0f;                      // +0x60
+    f32 farFadeStart = 0.0f;                    // +0x64
+    f32 mainLightAttenuationStrength = 0.0f;    // +0x68
+    f32 mieAnisotropy = 0.0f;                   // +0x6c
+    nn::util::Float4 mulColor{};                // +0x70: rgb and the exponent a
+    f32 nearDensity = 0.0f;                     // +0x80
+    f32 nearFadeEnd = 0.0f;                     // +0x84
+    f32 nearFadeStart = 0.0f;                   // +0x88
+    s32 type = 0;                               // +0x8c: WaterFogType, the slot / record index
+    u8 ownType = 0;                             // +0x90
+    u8 ownMulColor = 0;                         // +0x91
+    u8 ownColor = 0;                            // +0x92
+    u8 ownMieAnisotropy = 0;                    // +0x93
+    u8 ownEmissionColor = 0;                    // +0x94
+    u8 ownNearDensity = 0;                      // +0x95
+    u8 ownNearFadeStart = 0;                    // +0x96
+    u8 ownNearFadeEnd = 0;                      // +0x97
+    u8 ownFarDensity = 0;                       // +0x98
+    u8 ownFarFadeStart = 0;                     // +0x99
+    u8 ownFarFadeEnd = 0;                       // +0x9a
+    u8 ownMainLightAttenuationStrength = 0;     // +0x9b
+    u8 ownAmbientLightAttenuationStrength = 0;  // +0x9c
 
     const s32& GetType() const;
     const nn::util::Float4& GetColor() const;
     const nn::util::Float4& GetMulColor() const;
-    const nn::util::Float4& GetUnk4c() const;
-    const f32& GetUnk38() const;
-    const f32& GetUnk5c() const;
-    const f32& GetUnk60() const;
-    const f32& GetUnk64() const;
+    const nn::util::Float4& GetEmissionColor() const;
+    const f32& GetAmbientLightAttenuationStrength() const;
     const f32& GetFarDensity() const;
-    const f32& GetUnk6c() const;
-    const f32& GetUnk80() const;
-    const f32& GetUnk84() const;
-    const f32& GetUnk88() const;
+    const f32& GetFarFadeEnd() const;
+    const f32& GetFarFadeStart() const;
+    const f32& GetMainLightAttenuationStrength() const;
+    const f32& GetMieAnisotropy() const;
+    const f32& GetNearDensity() const;
+    const f32& GetNearFadeEnd() const;
+    const f32& GetNearFadeStart() const;
 };
-static_assert(NN_OFFSETOF(WaterFogParam, unk38) == 0x38);
+static_assert(NN_OFFSETOF(WaterFogParam, ambientLightAttenuationStrength) == 0x38);
 static_assert(NN_OFFSETOF(WaterFogParam, color) == 0x3c);
-static_assert(NN_OFFSETOF(WaterFogParam, farDensity) == 0x68);
+static_assert(NN_OFFSETOF(WaterFogParam, mainLightAttenuationStrength) == 0x68);
 static_assert(NN_OFFSETOF(WaterFogParam, mulColor) == 0x70);
 static_assert(NN_OFFSETOF(WaterFogParam, type) == 0x8c);
 static_assert(NN_OFFSETOF(WaterFogParam, ownType) == 0x90);
-static_assert(NN_OFFSETOF(WaterFogParam, ownUnk38) == 0x9c);
+static_assert(NN_OFFSETOF(WaterFogParam, ownAmbientLightAttenuationStrength) == 0x9c);
 
 /// The scene's ModelSceneEnvParam ([[scene+0xd28]+0x150]).
 struct ModelSceneEnvParam : agl::utl::ParameterObjHeader {
@@ -2264,8 +2265,8 @@ struct RmItem {
     EnvItemLight unkC0;                      // +0xc0
     nn::util::Float4 lightSlots[8] = {};     // +0xe0: two per water type (env 0x2d0)
     nn::util::Float4 waterFogColor{};        // +0x160 (env 0x350)
-    f32 waterFogFarDensity = 0.0f;           // +0x170
-    f32 unk174 = 0.0f;                       // +0x174
+    f32 waterFogMainLightAttenuation = 0.0f; // +0x170: the water fog's MainLightAttenuationStrength
+    f32 waterFogAmbientLightAttenuation = 0.0f;   // +0x174: its AmbientLightAttenuationStrength
     f32 unk178 = 0.0f;                       // +0x178
     f32 unk17c = 0.0f;                       // +0x17c
     f32 rainExposureRate = 0.0f;             // +0x180 (env 0x370)

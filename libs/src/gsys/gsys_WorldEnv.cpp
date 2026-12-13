@@ -260,12 +260,12 @@ void WorldEnv::SetVolumeFogSets(VolumeFogRecord& record) {
 
     // (the override settings' values, from the first one's index on)
     const auto setDistances = [this](EnvFogRecord& set, s32 first) {
-        set.unk58 = values448.Get(first, 0);
-        set.unk5c = values448.Get(first + 1, 0);
-        set.unk60 = values448.Get(first + 2, 0);
-        set.unk64 = values448.Get(first + 3, 0);
-        set.unk68 = values448.Get(first + 4, 0);
-        set.unk6c = values448.Get(first + 5, 0);
+        set.nearDensity = values448.Get(first, 0);
+        set.nearFadeStart = values448.Get(first + 1, 0);
+        set.nearFadeEnd = values448.Get(first + 2, 0);
+        set.farDensity = values448.Get(first + 3, 0);
+        set.farFadeStart = values448.Get(first + 4, 0);
+        set.farFadeEnd = values448.Get(first + 5, 0);
     };
     if (values448.HasFlag(0xd)) {
         record.sets[0].unk70 = values448.Get(0x13, 0);
