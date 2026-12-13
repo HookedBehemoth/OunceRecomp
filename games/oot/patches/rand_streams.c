@@ -91,13 +91,27 @@ static uint32_t frame_number(void) { return *(volatile uint32_t *)GP(G64(IMG64(0
    first update in play), so every executor's updates of one frame agree on it; -1 before. */
 static volatile int64_t anchor_frame = -1;
 
+/* (oot_scenario.c, in Link's update) an early freeze counts Link's updates in play from this one: the streams count
+   from the next frame, so that what the actors draw before the freeze follows the frames since then, not the load's
+   length. Once, at the first such update: the load's arrival event starts the count again 7 frames on, and the actors'
+   draws in those frames would otherwise follow the game's frame counter; the scenario's anchor or the first update in
+   play no longer moves it */
+static volatile int scenario_anchored;
+void rand_anchor_next_frame(void) {
+    if (!rand_mode() || scenario_anchored) return;
+    const uint32_t f = frame_number() + 1;
+    scenario_anchored = 1;
+    anchor_frame = f;
+    hos_log("rand: an early freeze's count of updates in play starts in game frame %u: the actor streams count from frame %u", f - 1, f);
+}
+
 /* The cell for one call of an actor's update: the actor's block, seeded again for this call from its id, the frame
    (counted from anchor_frame, or the game's counter before it) and which of the three calls it is, so what an actor
    draws depends on nothing but these: not on how often it was updated before, nor on the executors' order. 0 when the
    table is full. */
 static uint64_t stream_of(uint64_t actor, uint32_t call) {
     const uint32_t f = frame_number();
-    if (anchor_frame < 0) {
+    if (anchor_frame < 0 && !scenario_anchored) {
         const long long a = setting_int(SET_SHOTS_FROM) == 2 ? hos_shots_anchor() : hos_first_in_play();
         if (a >= 0 && os_atomic_cas(&anchor_frame, -1, (int64_t)f + 2) == -1)
             hos_log("rand: the anchor (present %lld) seen in game frame %u: the actor streams count from frame %u", a, f, f + 2);

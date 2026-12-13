@@ -288,7 +288,11 @@ void oot_scenario_player(uint64_t actor, uint64_t sp, int in_play) {
     const int first_in_play = in_play && !was_in_play;
     was_in_play = in_play;
     if (in_play) start_hour();
-    if (early_armed == 1 && first_in_play) early_armed = 2, early_after = early_wait;
+    if (early_armed == 1 && first_in_play) {
+        void rand_anchor_next_frame(void);   /* (rand_streams.c) */
+        early_armed = 2, early_after = early_wait;
+        rand_anchor_next_frame();
+    }
     else if (early_armed >= 2 && !in_play) early_armed = 1;   /* (a load or an event between: from its end again) */
     if (early_armed == 2 && early_after-- <= EARLY_CLOCKS) early_frames = EARLY_CLOCKS, early_armed = 3;
     char text[256];
