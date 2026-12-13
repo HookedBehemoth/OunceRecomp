@@ -908,14 +908,14 @@
 8065e180 pass_shadow_prepass              # docs/direct/render-targets.md, work/assets/native/rt-alloc.md sites: "shadow_prepass_light_buffer"
 8065e9a0 screen_space_shadow_dispatch     # libs/docs/gsys-shadows.md: binds depth + R8 image, the 0x30 size block, dispatches ((w+15)>>4, (h+7)>>3, 1)
 8065f190 pass_shading_rate_image          # docs/direct/render-targets.md: "shading_rate_image" (R8UI, scene / 16)
-8065f690 shading_rate_set  # named by its place in libs (gsys_SceneLights.cpp)
+8065f690 shading_rate_set                 # libs/include/gsys/gsys_ShadingRateImage.h gsys::BindShadingRates (GUEST_REPLACE): (part, holder, viewSlot, usesImage) the view's image bound when asked and the part binds it, then the part's rate palettes (0x40 each)
 8065fa70 pass_scene_dispatch              # docs/graphics/frame-passes.md M37c: the sun occlusion dispatch (stage 0x10, x0 = [scene+0xb50]): per item binds the program entry's variation +0x10 (effect_sun_occlusion_cs TYPE 0, 600f56f6), cReducedBuffer (f_802a67c0 slot 0: the fog object's BeforeWater, fog view +0x28, when [obj+0x20] is the fog object with +0x18 == 1 and +0x38 bit 0 clear), cParameters (the item's +0x90 ubo object) and Occlusion (item +0); one 1x1x1 dispatch that atomic-mins 1000 x cReducedBuffer.a around the sun into the item's Occlusion word
 8065fe30 pass_scene_second_phase           # libs/include/gsys/gsys_ColorCopy.h ColorCopyPass::DrawSecondPhase (GUEST_REPLACE): (pass, event) of the second kind (from pass_scene_pipeline_entry): phase 0xc: pass_local_shadow of pass +0xcc0 (views +0x9a0, 0x648 each, count +0x998; no post pass), the flush of [pass+0xcc8]+0x1c830's block, pass_fog_half_depth and pass_reduce_prepass of pass +0xce0; phase 9: view texture slot 9 = [hr_pSystemTextures+0x18] when set
 80660010 pass_ssao_work                   # docs/direct/render-targets.md: "ssao_work" (R8, scene / 2)
 80660190 pass_sun_occlusion_clear         # stage 8 tail of pass_scene_pipeline (x0 = [scene+0xb50]): per item binds variation +0x20 (82a3a0b9) and the item's Occlusion storage, one 1x1x1 dispatch that writes (1000, 0, 0, 0); not exposure
 806602e0 pass_scene_pipeline_entry         # libs/include/gsys/gsys_ColorCopy.h ColorCopyPass::DrawScenePhase (GUEST_REPLACE): hook +0x58 listener (work/assets/native/engine-layers.md 6.1): event kind 0 (a view's) pass_scene_pipeline, kind 1 (the menus' scene) pass_scene_second_phase; returns 1
 80660320 pass_scene_pipeline              # work/assets/native/engine-frame.md, the 3D render pipeline (stage driver: 9 SignalEvent / 10 WaitEvent)
-806638b0 shading_rate_finish  # named by its place in libs (gsys_SceneLights.cpp)
+806638b0 shading_rate_finish              # libs/include/gsys/gsys_ShadingRateImage.h gsys::FinishShadingRateImage (GUEST_REPLACE): (part, holder, viewSlot) the barrier of the view's buffer when it has a target (0x97, L2 by the render manager's flag)
 80663980 pass_stars                       # docs/graphics/frame-passes.md M37b: stage 0x10 ([x21+0xc38]): vfx_star_ctx "StarCtx", "StarFieldCtx"
 80663ac0 local_shadow_view_draw  # named by its place in libs (gsys_SceneLights.cpp)
 80663c20 pass_ssao                        # docs/direct/render-targets.md: "ssao" (R8, scene / 2)

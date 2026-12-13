@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "gsys/gsys_ColorCopy.h"
 
 namespace gsys {
@@ -12,8 +13,8 @@ void AllocateShadingRateImage(ColorCopyPass::OptionalPart& part, agl::DrawHolder
 void DrawShadingRateImage(ColorCopyPass::OptionalPart& part, agl::DrawHolder& holder, RmViewRecord& view, const RenderPassConfig& config,
                           const void* pTextureB, const void* pTextureD, bool hasSurface);
 /// What was drawn to the image is waited for (shading_rate_finish)
-void FinishShadingRateImage(const ColorCopyPass::OptionalPart& part, agl::DrawHolder& holder, u32 viewSlot);
+GUEST_REPLACE(shading_rate_finish) void FinishShadingRateImage(const ColorCopyPass::OptionalPart& part, agl::DrawHolder& holder, u32 viewSlot);
 /// The draws from here on are shaded by the image (if usesImage), with the part's rates (shading_rate_set)
-void BindShadingRates(const ColorCopyPass::OptionalPart& part, agl::DrawHolder& holder, u32 viewSlot, bool usesImage);
+GUEST_REPLACE(shading_rate_set) void BindShadingRates(const ColorCopyPass::OptionalPart& part, agl::DrawHolder& holder, u32 viewSlot, bool usesImage);
 
 }  // namespace gsys
