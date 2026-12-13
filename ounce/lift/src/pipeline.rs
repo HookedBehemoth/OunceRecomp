@@ -279,11 +279,14 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
     // (the typed calls and the vtables' slots against the summaries of their functions)
     let memo = std::cell::RefCell::new(Default::default());
     let written = crate::summary::WrittenAt { at: pa.names.written.iter().copied().collect(), ..Default::default() };
+    // (the must of a declared result: the summary's, a tail call through a virtual slot writing the result)
+    let plain = crate::summary::Plain::new(sums.len());
+    let done = plain.sums(&prog, &sums);
     let mut errs = crate::session::guest_check(&pa.names, &|f, rows| {
         prog.fns.binary_search(&f).ok().map(|k| {
             let reads = if rows { crate::summary::entry_reads } else { crate::summary::code_entry_reads };
             let own = reads(&prog, k as u32, 4, &mut memo.borrow_mut(), &written);
-            (sums[k].mustdef, sums[k].returns, own)
+            (crate::summary::result_must(&prog, &done, k as u32), sums[k].returns, own)
         })
     }, &|f, bits, rows| {
         prog.fns

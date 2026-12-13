@@ -1000,6 +1000,11 @@ fn callee_of<'a>(f: &Flow, k: usize, s: &'a Sums) -> Cow<'a, Summary> {
 
 /// (mustdef at the exits, clobbers, returns) forward (summary.must_and_may)
 fn must_and_may(f: &Flow, s: &Sums, must: &mut Vec<Option<u128>>) -> (u128, u128, bool) {
+    must_and_may_with(f, s, must, &|_| 0)
+}
+
+/// must_and_may, a tail call at k counted as writing tail_writes(k) as well
+fn must_and_may_with(f: &Flow, s: &Sums, must: &mut Vec<Option<u128>>, tail_writes: &dyn Fn(usize) -> u128) -> (u128, u128, bool) {
     let n = f.n;
     must.clear();
     must.resize(n, None);
@@ -1040,9 +1045,10 @@ fn must_and_may(f: &Flow, s: &Sums, must: &mut Vec<Option<u128>>) -> (u128, u128
                 continue;
             }
             if kind == K::Tail {
+                let also = tail_writes(k);
                 each_callee(f, k, s, |c| {
                     if c.returns {
-                        exit_must &= out | c.mustdef;
+                        exit_must &= out | c.mustdef | also;
                         returns = true;
                     }
                 });
@@ -2179,6 +2185,81 @@ fn flow_with(prog: &Program, me: FnId, rows: bool) -> Flow {
     f
 }
 
+/// the registers a callee the program cannot see returns its result in (AAPCS64: x0-x1, v0-v3)
+pub const RESULT_REGS: u128 = X0 | xm(1) | vm(0, 4);
+
+/// the registers the function writes on every path to a return, where a tail call through a virtual slot (slot_branch)
+/// counts as writing RESULT_REGS: that callee's result is the function's (summary.result_must, guest_check's must of a
+/// declared result). Any other call the program cannot see counts as AAPCS, as in the summary's mustdef
+pub fn result_must(prog: &Program, s: &Sums, f: FnId) -> u128 {
+    let flow = flow_with(prog, f, true);
+    let mut preds = vec![Vec::new(); flow.n];
+    for k in 0..flow.n {
+        for &j in flow.succs(k) {
+            preds[j as usize].push(k as u32);
+        }
+    }
+    let word = |k: usize| flow.insn[k].map(|i| i.word);
+    let defs = |k: usize| flow.dfn[k] | if matches!(flow.kind[k], K::Call | K::Svc) { CALLER_SAVED } else { 0 };
+    let slot = |k: usize| {
+        let indirect = matches!(flow.callee[k], Callee::One(t) if t.cls == Cls::Indirect);
+        if indirect && slot_branch(flow.at_entry, k, &word, &defs, &preds) { RESULT_REGS } else { 0 }
+    };
+    let mut must = Vec::new();
+    must_and_may_with(&flow, s, &mut must, &slot).0
+}
+
+/// A64 `ldr x<t>, [x<n>, #imm]` (64-bit, unsigned offset)
+fn is_ldr_x_uimm(word: u32) -> bool {
+    word & 0xffc0_0000 == 0xf940_0000
+}
+
+/// whether the `br x<t>` at k branches through a virtual slot: on every path to it x<t> was last written by
+/// `ldr x<t>, [x<b>, #slot]`, and on every path to that load x<b> by `ldr x<b>, [x<o>]` (the object's vtable).
+/// (word: an instruction's word; defs: the registers an instruction writes, a call's caller-saved ones with them;
+/// preds: each instruction's predecessors)
+fn slot_branch(entry: usize, k: usize, word: &dyn Fn(usize) -> Option<u32>, defs: &dyn Fn(usize) -> u128, preds: &[Vec<u32>]) -> bool {
+    let Some(br) = word(k) else { return false };
+    if br & 0xffff_fc1f != 0xd61f_0000 {
+        return false;
+    }
+    let t = (br >> 5) & 31;
+    let Some(loads) = last_writes(entry, k, t, defs, preds) else { return false };
+    loads.iter().all(|&l| {
+        let Some(lw) = word(l) else { return false };
+        let b = (lw >> 5) & 31;
+        if !is_ldr_x_uimm(lw) || lw & 31 != t || b == 31 {
+            return false;
+        }
+        let Some(tables) = last_writes(entry, l, b, defs, preds) else { return false };
+        tables.iter().all(|&v| word(v).is_some_and(|vw| is_ldr_x_uimm(vw) && vw & 31 == b && (vw >> 10) & 0xfff == 0))
+    })
+}
+
+/// the instructions that last write x<reg> on the paths to `from` (none when some path reaches it from the entry without
+/// a write, or no path does)
+fn last_writes(entry: usize, from: usize, reg: u32, defs: &dyn Fn(usize) -> u128, preds: &[Vec<u32>]) -> Option<Vec<usize>> {
+    if from == entry {
+        return None;
+    }
+    let (bit, mut out) = (xm(reg), Vec::new());
+    let mut seen = vec![false; preds.len()];
+    let mut stack: Vec<usize> = preds[from].iter().map(|&p| p as usize).collect();
+    while let Some(j) = stack.pop() {
+        if std::mem::replace(&mut seen[j], true) {
+            continue;
+        }
+        if defs(j) & bit != 0 {
+            out.push(j);
+        } else if j == entry {
+            return None;
+        } else {
+            stack.extend(preds[j].iter().map(|&p| p as usize));
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 /// the finished summaries as Sums reads them
 pub struct Plain {
     zero: Vec<u32>,
@@ -2494,6 +2575,49 @@ mod tests {
         assert_eq!(CALLEE_SAVED, 0xff000bff80000);
         assert_eq!(crate::ir::SP as u32, 31);
         assert_eq!(ARGS, 0xff0800001ff);
+    }
+
+    /// slot_branch over straight code and branches: words, writes (by the template table) and predecessors
+    fn slot_of(words: &[u32], edges: &[(u32, u32)], calls: &[usize]) -> bool {
+        let mut preds = vec![Vec::new(); words.len()];
+        for &(a, b) in edges {
+            preds[b as usize].push(a);
+        }
+        let defs = |k: usize| du_writes(words[k]) | if calls.contains(&k) { CALLER_SAVED } else { 0 };
+        slot_branch(0, words.len() - 1, &|k| Some(words[k]), &defs, &preds)
+    }
+    fn du_writes(word: u32) -> u128 {
+        DefUse::new().get(&decode(word).unwrap()).1
+    }
+    fn line(n: u32) -> Vec<(u32, u32)> {
+        (0..n - 1).map(|k| (k, k + 1)).collect()
+    }
+
+    #[test]
+    fn slot_branches() {
+        const VT: u32 = 0xf9400008; // ldr x8, [x0]
+        const SLOT: u32 = 0xf9401907; // ldr x7, [x8, #0x30]
+        const BR: u32 = 0xd61f00e0; // br x7
+        const ADR: u32 = 0x10000008; // adr x8, .
+        // (stream_index_range_draw's: the vtable, the slot, x8 written again, the branch)
+        assert!(slot_of(&[VT, SLOT, ADR, BR], &line(4), &[]));
+        // ldr x8, [x8, #0x30]; br x8 after the vtable
+        assert!(slot_of(&[VT, 0xf9401908, 0xd61f0100], &line(3), &[]));
+        // the slot loaded on one path only: x7 comes from the caller on the other
+        assert!(!slot_of(&[0xb4000040 /* cbz x0 */, VT, SLOT, BR], &[(0, 1), (1, 2), (2, 3), (0, 3)], &[]));
+        // the slot on both paths of a branch
+        assert!(slot_of(&[VT, 0xb4000060 /* cbz x0 */, SLOT, 0x14000002 /* b */, SLOT, BR], &[(0, 1), (1, 2), (2, 3), (3, 5), (1, 4), (4, 5)], &[]));
+        // a function pointer from memory: the base is no vtable load (add x8, x0, #0x10)
+        assert!(!slot_of(&[0x91004008, SLOT, BR], &line(3), &[]));
+        // the base loaded at an offset (ldr x8, [x0, #8]): a member's pointer, no vtable
+        assert!(!slot_of(&[0xf9400408, SLOT, BR], &line(3), &[]));
+        // a call between the load and the branch clobbers x7
+        assert!(!slot_of(&[VT, SLOT, 0x94000001 /* bl */, BR], &line(4), &[2]));
+        // a 32-bit load (ldr w7, [x8, #0x30]) or the register from the caller
+        assert!(!slot_of(&[VT, 0xb9403107, BR], &line(3), &[]));
+        assert!(!slot_of(&[VT, BR], &line(2), &[]));
+        // blr is no tail branch
+        assert!(!slot_of(&[VT, SLOT, 0xd63f00e0], &line(3), &[]));
     }
 
     #[test]
