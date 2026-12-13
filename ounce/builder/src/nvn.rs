@@ -11,7 +11,7 @@
 //!   a register: a load from a slot (directly, or through the GOT's word that holds the slot's address) is a call of
 //!   that proc; so is a BL to a PLT stub of an NVN symbol. A function whose only use is a load it never calls counts
 //!   too, as the first count did.
-//! - **What is libs'.** A function libs replaces (a replace row of games/<game>/boundary.tsv, a PATCH_FUNC of
+//! - **What is libs'.** A function libs replaces (a replace row of the inventory, work/<game>/boundary.tsv, a PATCH_FUNC of
 //!   games/<game>/patches without orig) never runs as the game's, nor does a cut (docs/graphics/seam/nvn-cuts.tsv).
 //!   What may run is what is reached from the roots (what libs calls or hooks, functions nothing names, tables no code
 //!   names) by calls (BL, a B to an entry), addresses taken (ADRP+ADD, ADR) and the tables of code pointers that the
@@ -393,7 +393,8 @@ fn nvn_symbol(sym: &str) -> Option<&str> {
     ounce_lift::eden::nvn_proc_name(sym)
 }
 
-/// libs' side, from games/<game>/boundary.tsv and the patches: the functions replaced, hooked or wrapped, and called
+/// libs' side, from the boundary's inventory (work/<game>/boundary.tsv, tables.rs) and the patches: the functions
+/// replaced, hooked or wrapped, and called
 pub(crate) struct LibsSide {
     replaced: HashSet<u64>,
     hooked: HashSet<u64>,
@@ -402,7 +403,8 @@ pub(crate) struct LibsSide {
 
 fn libs_side(repo: &Path, game: &str) -> LibsSide {
     let dir = repo.join("games").join(game);
-    let text = std::fs::read_to_string(dir.join("boundary.tsv")).unwrap_or_else(|e| fail(format!("boundary.tsv: {e}")));
+    let inventory = crate::tables::boundary(&ounce_core::layout::Layout::new(repo.to_path_buf(), game));
+    let text = std::fs::read_to_string(&inventory).unwrap_or_else(|e| fail(format!("{}: {e}", inventory.display())));
     let mut s = LibsSide { replaced: HashSet::new(), hooked: HashSet::new(), called: HashSet::new() };
     for line in text.lines().filter(|l| !l.starts_with('#')) {
         let f: Vec<&str> = line.split('\t').collect();

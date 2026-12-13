@@ -39,7 +39,8 @@ The exefs is `--exefs`, else the game's dump in the user's config (`ounce config
 into the Ghidra project by hand. `retypes.py` compiles every header under `libs/include` with clang into DWARF
 (`-fno-eliminate-unused-debug-types`, a few translation units when two headers define one name differently), with
 typedefs clang works out from libs' declarations: each ported or declared game function's type (`boundary.tsv`'s
-signature and registers; `ports.tsv`'s libs function), each `GUEST_CLASS`'s vtable (its `GUEST_VIRTUAL` slots, and
+signature and registers; `ports.tsv`'s libs function: the tables `ounce tool tables` makes in the checkout's
+`work/<game>/`), each `GUEST_CLASS`'s vtable (its `GUEST_VIRTUAL` slots, and
 `GUEST_VIRTUAL_IS` slots named by the game function they hold) and each `IMAGE_ALIAS`'s type. Ghidra's DWARF importer
 writes them to a data type archive (`ghidra/RetypesExport.java`), cached in `work/re/<game>/types/<key>.gdt` by the
 hash of the headers, the tables and these scripts: the first `re dec` after a libs change rebuilds it (~40 s, under a

@@ -145,7 +145,7 @@ IMAGE_FN(0x8002a580, f_ubo_alignment_get);          /* the lifted function: vt[5
   check) and suit the type's alignment (the compiler's check).
 - `IMAGE_FN` names a lifted function's entry `f_<label>`, with the label the label file gives that address.
 - The module's calls of game functions are not declared here: they are `GUEST_CALL` declarations in C++, and their
-  inventory, `games/oot/boundary.tsv`, gives the lift their names and registers ([the typed boundary](boundary.md)).
+  inventory, `work/oot/boundary.tsv` (the build's), gives the lift their names and registers ([the typed boundary](boundary.md)).
 - A virtual function of the game's is called from C++ by a `GUEST_VIRTUAL` declaration ([the typed boundary](boundary.md)).
 
 ## Call guest code with C types

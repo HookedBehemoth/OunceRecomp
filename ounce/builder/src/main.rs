@@ -46,6 +46,7 @@ mod statecmp;
 mod check;
 mod sdl;
 mod sysroot;
+mod tables;
 mod textures;
 mod verify;
 #[cfg(feature = "clang")]
@@ -110,8 +111,10 @@ const HELP: &str = "ounce <command> ...
                                          settled, N frames (4) compared with the rules; a verdict per difference,
                                          a known exception or new; exits 1 on a new one; --stress: N threads of the
                                          run spin (debug.stress), a load like another run's
-  regen <game>                           the generated files (boundary.tsv, counts.tsv, ports.tsv) rewritten from the
-                                         tree, as the build and ounce lint write them; after a rebase (docs/agents.md)
+  regen <game>                           the tables made from libs' declarations brought up to date in work/<game>/
+                                         (boundary.tsv, ports.tsv; the build makes them too), and the committed
+                                         tools/boundary/counts.tsv rewritten if the tree gives other counts (after a
+                                         merge by hand: docs/agents.md); in the normal case nothing to commit
   coverage <game> [--name T]... [--no-run] [--twin <report or folder>]...
                                          which ports the smoke tests run (docs/ports.md#coverage): each test (default
                                          all) from the coverage build, joined with ports.tsv and the twin runs'
@@ -139,12 +142,12 @@ const HELP: &str = "ounce <command> ...
                                          time, CPU a frame by part, GPU a frame by pass; --shaders adds a per-draw run
                                          naming the costliest programs; the report goes to work/<game>/profile.txt
   probe                                  the Vulkan device check: one line per requirement, then the verdict
-  lint [--write-stubs] [--write-counts] [--write-ports] [--census] [--repo <checkout>]
+  lint [--write-stubs] [--write-counts] [--census] [--repo <checkout>]
                                          the checks of libs' and hrhost's sources (libs' rules, the deviations, the
                                          boundary's counts, the ports map, the vtables; docs/boundary.md): an error a
                                          line, else lint: ok; --write-stubs rewrites libs/tools/stub_bodies.txt,
-                                         --write-counts tools/boundary/counts.tsv, --write-ports games/oot/ports.tsv
-                                         first; --census prints the boundary's counts instead
+                                         --write-counts tools/boundary/counts.tsv first; --census prints the
+                                         boundary's counts instead (the inventory: work/oot/boundary.tsv, made first)
   dlist show|find|diff <frame> ...       the frames a run's debug.dlist captured: the command tree, the commands that
                                          match, two frames aligned (ounce dlist; docs/dlist.md)
   dump <file.nup|folder> [--extract <dir>] [--set] [--verify] [--title <t>] [--only exefs|romfs]
@@ -199,6 +202,9 @@ const TOOL_HELP: &str = "ounce tool <command> ...
                                        shader archives' (--all: every program, the census's seed)
   shaders --precompile <game folder> [--exe <name>]
                                        the game's renderer fills the folder's shader caches from its shaders.pack
+  tables <game>                        the tables made from libs' declarations brought up to date in work/<game>/
+                                       (the boundary's inventory, the ports map; tables.rs): their paths, a line each
+                                       (boundary<TAB>path, ports<TAB>path); tools/re reads them so
   merge-table <base> <ours> <theirs> <path>
                                        git's merge driver of the generated tables (regen.rs; .gitattributes'
                                        merge=ounce-table, docs/agents.md): rows, counts or cells merged
@@ -414,6 +420,7 @@ fn tool(argv: &[String]) {
         Some("build") => build(&argv[1..]),
         Some("weak-check") => weak_check(&argv[1..]),
         Some("merge-table") => regen::merge_driver(&argv[1..]),
+        Some("tables") => tables::command(&argv[1..]),
         Some("objeq") => {
             let [a, b] = &argv[1..] else { fail("objeq <a.o> <b.o>") };
             let read = |p: &String| std::fs::read(p).unwrap_or_else(|e| fail(format!("{p}: {e}")));

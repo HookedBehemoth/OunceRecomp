@@ -2,7 +2,7 @@
 //! (docs/ports.md#coverage). The coverage build (`ounce build <game> --coverage`, work/<game>-coverage/) has clang's
 //! profile counters in libs and hrhost, which hrhost/coverage.cpp writes into the run folder (coverage.profraw). Each
 //! test runs from that build; `llvm-profdata merge --text` reads its counters, a function each, and `llvm-cxxfilt`
-//! names them. The functions are joined by name with games/<game>/ports.tsv, and the replaced ones with the twin runs'
+//! names them. The functions are joined by name with work/<game>/ports.tsv (tables.rs), and the replaced ones with the twin runs'
 //! reports (`ounce twin`'s twin.txt). The report is work/<game>-coverage/coverage.txt, a row a port in coverage.tsv.
 
 use crate::commands::{game_args, test_options};
@@ -403,7 +403,7 @@ pub fn command(args: &[String]) {
         names = game.default_tests.clone();
         names.extend(game.tests.keys().filter(|t| !game.default_tests.contains(t)).cloned());
     }
-    let ports_file = game.dir.join("ports.tsv");
+    let ports_file = crate::tables::ports(&layout);
     let ports = read_ports(&std::fs::read_to_string(&ports_file).unwrap_or_else(|e| fail(format!("{}: {e}", ports_file.display()))));
     let (mut runs, mut notes) = (Vec::new(), Vec::new());
     for name in &names {

@@ -5,6 +5,9 @@
 //! work/<game>/lift/         the lift's files for the RE tools (gen/, facts.tsv, image/)
 //! work/<game>/obj/          this build's objects
 //! work/<game>/build.log     the last build's log
+//! work/<game>/boundary.tsv  the boundary's inventory, and ports.tsv the ports map: tables made from libs'
+//!                           declarations (ounce tool boundary, ounce lint's harvest; docs/boundary.md), never
+//!                           committed. Every build of the game (twin, coverage, statecmp too) reads the normal one's
 //! work/<game>/runs/<name>/  one run: log.txt, stdout.txt, timeline.txt, shots/, user/
 //! work/<game>-twin/          a twin build's (`ounce build <game> --twin`, docs/twin.md): game/, lift/, obj/, runs/
 //! work/<game>-coverage/      a coverage build's (`ounce build <game> --coverage`, docs/ports.md#coverage), the same
@@ -80,6 +83,12 @@ impl Layout {
 
     pub fn renderer_build(&self) -> PathBuf {
         self.work_base().join("renderer")
+    }
+
+    /// A table made from libs' declarations (boundary.tsv, ports.tsv): in the normal build's work/<game>/, whichever
+    /// build asks (ounce's tables.rs keeps them current)
+    pub fn table(&self, name: &str) -> PathBuf {
+        self.work_base().join(&self.game).join(name)
     }
 
     pub fn build_log(&self) -> PathBuf {

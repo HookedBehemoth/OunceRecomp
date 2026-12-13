@@ -16,8 +16,9 @@
 //!   arguments where AAPCS64 puts them, calls the libs function and writes its result where AAPCS64 returns it
 //!   (hrhost::PatchEntry); a hook runs the game's function after it, hos_orig_<label>, unless it replaced it; a wrap gets
 //!   an engine::Original that calls hos_orig_<label> as a body calls a function (hos_original_<label>);
-//! - the inventory (--inventory): a row a declaration, its label, address, registers and C++ signature. The lift reads it
-//!   (game.toml `boundary`): a call's row names f_<label> at the label's address, a patch's replaces the function as a
+//! - the inventory (--inventory): a row a declaration, its label, address, registers and C++ signature, and where it is
+//!   declared (file:line, which nothing compares). ounce build copies it to work/<game>/ (tables.rs), where the lift
+//!   reads it (game.toml `boundary`): a call's row names f_<label> at the label's address, a patch's replaces the function as a
 //!   PATCH_FUNC does, and the registers of each are checked against the function's summary; the census (ounce lint)
 //!   counts it.
 //!
@@ -1314,8 +1315,9 @@ pub fn command(args: &[String], resource_dir: &Path) -> Result<(), String> {
         std::fs::write(&p, cpp(&mine, stubs, twin)).map_err(|e| format!("{}: {e}", p.display()))?;
         first.get_or_insert(p);
     }
+    // (the inventory too: an output of the step, which ounce build copies where the lift reads it, tables.rs)
     if let Some(p) = &inv {
-        write_if_changed(p, &inventory(&all))?;
+        std::fs::write(p, inventory(&all)).map_err(|e| format!("{}: {e}", p.display()))?;
     }
     if let (Some(d), Some(first)) = (&depfile, &first) {
         // (the headers the parses read; the folders scanned (a header added to one), the labels and this program)

@@ -1,10 +1,11 @@
 # The ports map, the vtable checks and coverage
 
 libs ports the game's functions. Two generated tables record what is ported and what the game's image says about the
-classes libs mirrors. Both are committed and checked by `ounce lint` (`ounce/builder/src/lint/`). A
+classes libs mirrors: the ports map, made from libs' sources by every build and never committed, and the vtable
+facts, committed. `ounce lint` checks both (`ounce/builder/src/lint/`). A
 coverage build says which ports the tests run ([Coverage](#coverage-the-ports-the-tests-run)).
 
-## The ports map: `games/oot/ports.tsv`
+## The ports map: `work/oot/ports.tsv`
 
 One row per game function and libs function that ports it:
 
@@ -12,11 +13,11 @@ One row per game function and libs function that ports it:
 |---|---|
 | `address` | the game function's entry |
 | `label` | its label in `games/oot/labels.txt`, or `-` |
-| `how` | how the port was found, joined by `+`: `replace`, `hook` (a `GUEST_REPLACE` or `GUEST_HOOK` declaration: the inventory, `games/oot/boundary.tsv`), `default` (the port a `GUEST_VIRTUAL_DEFAULT(slot, label, port)` names), `citation` (a comment beside the declaration) |
+| `how` | how the port was found, joined by `+`: `replace`, `hook` (a `GUEST_REPLACE` or `GUEST_HOOK` declaration: the inventory, `work/oot/boundary.tsv`), `default` (the port a `GUEST_VIRTUAL_DEFAULT(slot, label, port)` names), `citation` (a comment beside the declaration) |
 | `symbol` | libs' or hrhost's function, qualified by its namespaces and classes |
 | `file` | the first file that declares it (a header before its source). No line, so an edit elsewhere in the file leaves the map as it is |
 
-`ounce lint` harvests it from `libs/include`, `libs/src`, `hrhost` and the inventory. A
+The harvest (`ounce/builder/src/lint/ports.rs`) reads `libs/include`, `libs/src`, `hrhost` and the inventory. A
 citation names the game's function as `f_<address>` or by its label, in a comment beside a declaration or definition
 of a function at namespace or class scope. The comment must have one of these forms:
 
@@ -36,11 +37,12 @@ void End(DrawHolder& holder);
   parentheses, or when the whole block ends with them in parentheses.
 - `f_x's` (a part of the function) and a citation anywhere else (in a body, mid-sentence) are mentions, not ports.
 
-`ounce lint --write-ports` rewrites the map when it changed. Commit it with the change.
+`ounce build` rewrites the map when it changed (after the inventory), and so does a command that reads it without a
+build: `ounce coverage`, `tools/re`, `ounce tool tables oot` ([tables.rs](../ounce/builder/src/tables.rs)). It is
+never committed.
 
 The check fails on these:
 
-- `[ports-stale]`: the map is not what `--write-ports` would write.
 - `[ports-label]`: a cited label that `labels.txt` lacks.
 - `[ports-entry]`: an `f_<address>` anywhere in libs or hrhost that is no function entry of the game. This needs
   the game's image, the `tools/re` export (`work/re/oot/export` of the main checkout, or `$OUNCE_WORK`). Without

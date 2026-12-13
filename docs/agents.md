@@ -39,7 +39,7 @@ meson setup build/zoo --native-file renderer/meson/clang.ini           # libs' u
 mkdir -p work && for d in re venv ghidra; do ln -s ../../../$d work/$d; done   # tools/re's export, Python, Ghidra
 ```
 
-Once for the repository (every worktree shares it): the generated tables (`boundary.tsv`, `ports.tsv`, `counts.tsv`,
+Once for the repository (every worktree shares it): the committed generated tables (`tools/boundary/counts.tsv`,
 `nvn-ownership.tsv`) merge as rows, by each worktree's own `ounce` (`.gitattributes`, `ounce tool merge-table`):
 
 ```sh
@@ -50,14 +50,15 @@ Rebase onto the branch you work for when it moves. To land:
 
 ```sh
 git -C work/wt/<name> rebase <branch>
-ounce regen oot                    # in the worktree: the generated files as the tree gives them; commit what it rewrites
 git merge --ff-only wt/<name>
 ```
 
-The generated tables do not conflict: their rows merge (a count adds both sides' changes), and `ounce regen` checks
-the result against the tree (it rewrites `boundary.tsv` as the build does, then `counts.tsv` and `ports.tsv` as
-`ounce lint --write-counts --write-ports` do). A conflict left in one is a merge without the driver (set up above):
-take either side, finish the rebase, run `ounce regen oot` and commit what it rewrote.
+Nothing needs regenerating after a rebase. The tables made from libs' declarations, the boundary's inventory
+(`work/oot/boundary.tsv`) and the ports map (`work/oot/ports.tsv`), are not committed: every build writes them, and
+`ounce lint`, `ounce nvn`, `tools/re` and `ounce tool tables oot` make them current without one. The committed counts
+merge as counts (both sides' changes add up). A conflict left in `counts.tsv` is a merge without the driver (set up
+above): take either side, finish the rebase, run `ounce regen oot` (it rewrites the counts as the tree gives them) and
+commit what it rewrote.
 
 Agents do not recount who calls NVN, and post no status in docs: what a commit did is in its message. The coordinator
 recounts `nvn-ownership.tsv` in main after it lands a batch, and commits what it rewrote:
@@ -73,7 +74,8 @@ ounce nvn oot --write              # rewrites nvn-ownership.tsv only; then ounce
 1. **Read it.** Look the subsystem up in `games/oot/labels.txt`. `tools/re/re --game oot dec <fn> [<fn>...]` gives the
    decompiled C (read its `CHECK BEFORE TRUSTING` block); check the lines a claim rests on with `re fn <fn>` or
    `re asm <addr> <n>`. `re callers`, `re tree`, `re xref` and `re field` find the rest (`.claude/skills/re/SKILL.md`).
-2. **Find its home in libs.** `rg <label> libs games/oot/boundary.tsv games/oot/ports.tsv`: a class may already
+2. **Find its home in libs.** `rg <label> libs work/oot/boundary.tsv work/oot/ports.tsv` (the build's tables; without a
+   build, `ounce tool tables oot` makes them): a class may already
    mirror the object, or declare the function as the game's (`GUEST_CALL`). The map is in
    [libs/README.md](../libs/README.md).
 3. **Write it** as typed C++ in the class it belongs to, and put `GUEST_REPLACE(<label>)` on its declaration. What it
@@ -185,8 +187,8 @@ frames (`f_<address>+offset`, its label, `[replaced by a PATCH_FUNC]`); the regi
 | Which ports run where | `ounce build oot --coverage`; `ounce coverage oot` → `work/oot-coverage/coverage.tsv` |
 | What the GPU was asked to draw | `--set debug.dlist=<present>[+n]`; `ounce dlist show`, `find`, `diff`; `debug.dlist_view`, F9 |
 | Who still calls NVN | `ounce nvn oot` (each section's totals), `--section <letter>` (its functions), `--why <label>` |
-| Lint, census | `ounce lint`, `--write-counts`, `--write-ports` |
-| The generated files after a rebase | `ounce regen oot` |
+| Lint, census | `ounce lint`, `--write-counts` |
+| The boundary's inventory and the ports map without a build | `ounce tool tables oot` (`work/oot/boundary.tsv`, `ports.tsv`) |
 
 ## Read only when
 

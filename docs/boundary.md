@@ -203,7 +203,8 @@ class's member, `GUEST_CODE` for a code pointer.
    A shard keeps only its own headers' declarations. A declaration in a folder that is not in the list fails the step:
    add the folder to `boundary_shards` in `hrhost/meson.build`.
 3. The generator classifies each parameter and the result as AAPCS64 does. It writes the bodies
-   and the patches' entries (`guest_calls_<shard>.cpp` in the build folder) and the inventory, `games/oot/boundary.tsv`.
+   and the patches' entries (`guest_calls_<shard>.cpp` in the build folder) and the inventory (`boundary.tsv` there,
+   which `ounce build` copies to `work/oot/boundary.tsv` when it changed).
 4. The lift reads the inventory (`game.toml` `boundary`). A call's row names `f_<label>`, a patch's replaces the function,
    and the registers of each are checked against the function's summary as `GUEST_FN`'s are. Example: a declared result in `s0` that the function does
    not write on every path fails the build. The error names the header and line, and for a register the code reads
@@ -230,11 +231,14 @@ its body runs only in the twin (`hos_orig_<label>`, on the call's whole context)
 row at the entry that takes every register, reads no operand of the declaration and needs no exception. Its callees'
 rows count, as for any call.
 
-The inventory is committed, like a lockfile. The step rewrites it only when it changes, so its diff shows each change
-to the boundary. Two branches' changes to it merge as rows, as do the counts' and the ports map's (`.gitattributes`,
-`ounce tool merge-table`), and `ounce regen oot` rewrites all three from the tree ([after a
-rebase](agents.md#worktrees-and-landing)). Its `replace`, `hook` and `virtual_default` rows are also ports, and `games/oot/ports.tsv` maps
-them with the f_ citations in libs' comments. `games/oot/vtable_facts.tsv` checks `vtables.txt` and the classes'
+The inventory is made from the declarations and never committed: the declarations in the headers are the record of
+the boundary, and their diff shows each change to it. Every build writes `work/oot/boundary.tsv`, and a command that
+reads it without a build (`ounce lint`, `ounce nvn`, `ounce statecmp`, `tools/re`, `ounce tool tables oot`) makes it
+current first ([tables.rs](../ounce/builder/src/tables.rs)): Ninja runs the step only when a header it read changed.
+Its last column, `declared` (file:line), is for people and the ports map's harvest: nothing compares it, and the lift
+reads the inventory without it, so a declaration that only moved lifts nothing again. Its `replace`, `hook` and
+`virtual_default` rows are also ports, and the ports map, `work/oot/ports.tsv` (made the same way), maps them with the
+f_ citations in libs' comments. `games/oot/vtable_facts.tsv` checks `vtables.txt` and the classes'
 sizes against the image ([the ports map and the vtable checks](ports.md)). The census (`ounce lint --census`) counts its rows
 (`guest_call`, `replace`, `hook`, `wrap`, `virtual`, `virtual_is`, `code`, `code_unchecked`, `virtual_unchecked`, a
 declaration once, per subsystem of the declaring header).
@@ -272,12 +276,12 @@ function (`meson test -C build/zoo --suite libs test_boundary`). The classifier'
 
 1. Find or add the function's label (`tools/re`, [reverse engineering](reverse-engineering.md)).
 2. Declare it in the libs header where it belongs, with `GUEST_CALL(label)`.
-3. `ounce build oot --exclusive`. Commit the change to `games/oot/boundary.tsv` and `tools/boundary/counts.tsv`
-   (`ounce lint --write-counts`) with it.
+3. `ounce build oot --exclusive` (it writes the inventory, `work/oot/boundary.tsv`). Commit the change to
+   `tools/boundary/counts.tsv` (`ounce lint --write-counts`) with it, when a count moved.
 
 To replace a game function with libs' code, annotate libs' declaration of it with `GUEST_REPLACE(label)` (or
-`GUEST_HOOK(label)`) and define it; build, and commit the inventory, the counts and the ports map
-(`ounce lint --write-ports`) the same way.
+`GUEST_HOOK(label)`) and define it; build, and commit the counts the same way. The inventory and the ports map are
+the build's, never committed.
 
 Porting the function moves its definition into libs. Then remove `GUEST_CALL`, and the row leaves the inventory. Cite
 the game's function beside the port (`// f_<address>` or its label) so the ports map has it ([ports](ports.md)).

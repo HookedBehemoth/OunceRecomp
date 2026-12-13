@@ -127,14 +127,24 @@ pub struct Game {
     /// the header of the image's names (IMAGE_DATA, IMAGE_ALIAS, IMAGE_FN: runtime/patch.h), resolved against the folder
     /// of game.toml; the scan reads it with the sources
     pub image_symbols: Option<PathBuf>,
-    /// the boundary's inventory (ounce tool boundary: the GUEST_CALL declarations of libs and hrhost, docs/boundary.md),
-    /// resolved against the folder of game.toml; the scan reads it with the image header
+    /// the boundary's inventory (ounce tool boundary: the GUEST_CALL declarations of libs and hrhost, docs/boundary.md):
+    /// a table the build writes into the game's work folder (work/<game>/, ounce_core::layout::Layout::table), never
+    /// committed; the scan reads it with the image header
     pub boundary: Option<PathBuf>,
     /// `adr xN, <label>` ... `br xN` inside one function: (pc, word)
     pub local_continuations: Vec<(u64, u32)>,
     /// the typed declarations' check's exceptions, one instruction each
     pub boundary_written: Vec<Written>,
     pub assets: Assets,
+}
+
+/// A table of the game whose description is in `folder` (games/<game>), in its work folder: the checkout is the
+/// folder's grandparent
+fn table(folder: &Path, name: &str) -> PathBuf {
+    let folder = folder.canonicalize().unwrap_or_else(|_| folder.to_path_buf());
+    let game = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let root = folder.parent().and_then(Path::parent).unwrap_or(Path::new("")).to_path_buf();
+    ounce_core::layout::Layout::new(root, &game).table(name)
 }
 
 impl Game {
@@ -154,7 +164,7 @@ impl Game {
             icon: raw.icon.map(|i| folder.join(i)),
             patches: raw.patches.iter().map(|p| folder.join(p)).collect(),
             image_symbols: raw.image_symbols.map(|p| folder.join(p)),
-            boundary: raw.boundary.map(|p| folder.join(p)),
+            boundary: raw.boundary.map(|p| table(folder, &p)),
             name: raw.name,
             labels: folder.join(raw.labels),
             hot: folder.join(raw.hot),

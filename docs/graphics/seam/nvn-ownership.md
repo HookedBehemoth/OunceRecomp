@@ -59,7 +59,7 @@ before P, K and R; their state goes last. E, F, G, T, W, X depend on no other se
 1. **The procs.** The loaders look every NVN function up by its name's address and store the result to a fixed slot.
 2. **Who calls one.** Each function's instructions in address order, with the values ADRP, ADR, ADD, MOV, LDR and LDP
    give a register: a load from a slot (directly or through the GOT) is a call of that proc, as is a BL to an NVN stub.
-3. **What is libs'.** A replace row of `boundary.tsv`, a `PATCH_FUNC` without `orig`, a cut ([nvn-cuts.tsv](nvn-cuts.tsv):
+3. **What is libs'.** A replace row of the inventory (`work/oot/boundary.tsv`), a `PATCH_FUNC` without `orig`, a cut ([nvn-cuts.tsv](nvn-cuts.tsv):
    libs keeps it from running where no replace row says so). What may run is what is reached from the roots (what libs
    calls or hooks, functions nothing names, tables no code names) by calls, addresses taken and named tables.
 4. **What ran.** A coverage build counts each proc call's guest return address (`hrhost/coverage.cpp`; libs' carry none).

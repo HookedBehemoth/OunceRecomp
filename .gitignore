@@ -20,6 +20,9 @@ gamefile/
 *.xcz
 
 # ---- build output and caches ----
+# (the tables made from libs' declarations: the build writes them into work/<game>/; an older ounce wrote them here)
+games/*/boundary.tsv
+games/*/ports.tsv
 build/
 __pycache__/
 *.pyc

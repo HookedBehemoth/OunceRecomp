@@ -105,33 +105,10 @@ pub fn vulkan_headers(cache_dir: &Path, log: &Path) -> PathBuf {
     vk
 }
 
-/// The renderer: a release's prebuilt one, else Meson and Ninja in the checkout's work/renderer: the same build for
-/// every game. On Linux it is built as the release's is, against the sysroot (`sysroot`), libc++ (static_llvm.rs
-/// `libcxx`) and the pinned Vulkan headers, so it needs no symbol version the sysroot lacks; the game's link resolves
-/// every reference it makes. Without libc++ (no git or CMake) it falls back to
-/// the system's compiler libraries and headers, and links only if they need nothing newer than the sysroot's glibc.
-/// `meson setup` runs when the folder has no build.ninja yet, or again (--reconfigure) when these options changed
-/// (`ounce-options.txt`): every checkout's first build after this change reconfigures and rebuilds it. On Windows: the
-/// Vulkan SDK's headers (VULKAN_SDK). Returns the static libraries the executable links: the renderer's, libs', and
-/// hrhost's when `spine` asks for it (the same build: its options and its C++ library; not on Windows); a twin build's
-/// is libhrhost_twin.a, a coverage build's libhrhost_cov.a and libnn_cov.a with clang's profile runtime.
-fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, spine: bool) -> Vec<String> {
-    let module = match layout.kind {
-        Kind::Normal | Kind::Statecmp => MODULE_STATIC_TARGET,
-        Kind::Twin => MODULE_TWIN_TARGET,
-        Kind::Coverage => MODULE_COVERAGE_TARGET,
-    };
-    let nn = if layout.kind == Kind::Coverage { NN_COVERAGE_TARGET } else { "libs/libnn.a" };
-    let spine = spine && !cfg!(windows);
-    if layout.kind != Kind::Normal && !spine {
-        fail("build: a twin or coverage build is of hrhost's libs: the game has no spine (game.toml), or this is Windows");
-    }
-    // (a release ships it built: no Meson, Ninja or C++ compiler on a player's PC)
-    let prebuilt = layout.root.join(PREBUILT_RENDERER);
-    if prebuilt.is_file() {
-        println!("the renderer: {} (prebuilt)", prebuilt.display());
-        return vec![prebuilt.to_string_lossy().into_owned()];
-    }
+/// The renderer's Meson build folder (work/renderer) set up: `meson setup` when it has no build.ninja yet, or again
+/// (--reconfigure) when the options changed (`ounce-options.txt`). Returns the sysroot's libc++ the build uses, when
+/// it has one. ounce build runs it, and tables.rs when a table is asked for before any build
+pub(crate) fn renderer_setup(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize) -> Option<PathBuf> {
     let dir = layout.renderer_build();
     let mut options = Vec::<String>::new();
     let mut cxx_dir = None::<PathBuf>;
@@ -182,15 +159,57 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
         logged(c, "meson setup", log);
         std::fs::write(&stamp, &want).unwrap_or_else(|e| fail(format!("{}: {e}", stamp.display())));
     }
+    cxx_dir
+}
+
+/// The renderer: a release's prebuilt one, else Meson and Ninja in the checkout's work/renderer: the same build for
+/// every game. On Linux it is built as the release's is, against the sysroot (`sysroot`), libc++ (static_llvm.rs
+/// `libcxx`) and the pinned Vulkan headers, so it needs no symbol version the sysroot lacks; the game's link resolves
+/// every reference it makes. Without libc++ (no git or CMake) it falls back to
+/// the system's compiler libraries and headers, and links only if they need nothing newer than the sysroot's glibc.
+/// renderer_setup sets its folder up (a change of its options reconfigures and rebuilds it). On Windows: the
+/// Vulkan SDK's headers (VULKAN_SDK). Returns the static libraries the executable links: the renderer's, libs', and
+/// hrhost's when `spine` asks for it (the same build: its options and its C++ library; not on Windows); a twin build's
+/// is libhrhost_twin.a, a coverage build's libhrhost_cov.a and libnn_cov.a with clang's profile runtime.
+fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, spine: bool) -> Vec<String> {
+    let module = match layout.kind {
+        Kind::Normal | Kind::Statecmp => MODULE_STATIC_TARGET,
+        Kind::Twin => MODULE_TWIN_TARGET,
+        Kind::Coverage => MODULE_COVERAGE_TARGET,
+    };
+    let nn = if layout.kind == Kind::Coverage { NN_COVERAGE_TARGET } else { "libs/libnn.a" };
+    let spine = spine && !cfg!(windows);
+    if layout.kind != Kind::Normal && !spine {
+        fail("build: a twin or coverage build is of hrhost's libs: the game has no spine (game.toml), or this is Windows");
+    }
+    // (a release ships it built: no Meson, Ninja or C++ compiler on a player's PC)
+    let prebuilt = layout.root.join(PREBUILT_RENDERER);
+    if prebuilt.is_file() {
+        println!("the renderer: {} (prebuilt)", prebuilt.display());
+        return vec![prebuilt.to_string_lossy().into_owned()];
+    }
+    let dir = layout.renderer_build();
+    let cxx_dir = renderer_setup(layout, log, sysroot, jobs);
     let mut static_libs: Vec<String> = vec![dir.join(RENDERER_TARGET).to_string_lossy().into_owned()];
     let mut ninja_targets: Vec<&str> = vec![RENDERER_TARGET, "libs/libounce.a"];
     ninja_targets.push(nn);
+    // (the boundary's inventory, which every build of the game's lift reads, a twin build's too: its own step
+    // writes none; a tree from before the tables left git writes it into games/<game>/, tables.rs)
+    let inventory = spine && crate::tables::legacy(layout).is_none();
     if spine {
         ninja_targets.push(module);
+    }
+    if inventory {
+        ninja_targets.push(crate::tables::INVENTORY_TARGET);
     }
     let mut c = Command::new("ninja");
     c.arg("-C").arg(&dir).arg("-j").arg(jobs.to_string()).args(&ninja_targets);
     logged(c, "the build of renderer and libs", log);
+    // (the tables made from libs' declarations, in work/<game>/: the inventory's copy, then the ports map)
+    if spine {
+        let inv = crate::tables::take_inventory(layout);
+        crate::tables::write_ports(layout, &inv);
+    }
     if spine {
         static_libs.push(dir.join(module).to_string_lossy().into_owned());
     }

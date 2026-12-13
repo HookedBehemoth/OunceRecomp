@@ -1,8 +1,9 @@
 //! The ports map: each game function libs ports, and where.
 //!
-//! games/oot/ports.tsv is generated, like games/oot/boundary.tsv: committed, and rewritten by `ounce lint --write-ports` only
-//! when it changes. A row is one game function and one libs function that ports it, found one of these ways:
-//! - replace, hook: a GUEST_REPLACE or GUEST_HOOK declaration (the inventory's rows, games/oot/boundary.tsv): every call
+//! work/oot/ports.tsv is made from the sources, like the boundary's inventory work/oot/boundary.tsv, and never committed:
+//! the build writes it, and tables.rs when a command asks for it without one. A row is one game function and one libs
+//! function that ports it, found one of these ways:
+//! - replace, hook: a GUEST_REPLACE or GUEST_HOOK declaration (the inventory's rows): every call
 //!   of the game's function runs libs' (a port by construction);
 //! - default: a GUEST_VIRTUAL_DEFAULT(slot, label, port) declaration: the member port is libs' port of label;
 //! - citation: a comment beside a libs or hrhost declaration or definition of a function that names the game's function
@@ -11,7 +12,7 @@
 //!   above that begins with it or ends its first line with it in parentheses ("/// f_81299720: the frame's vertices",
 //!   "/// The holder's job ends (frame_list_end_submit)").
 //!
-//! The check fails when ports.tsv is not what --write-ports would write, when a label cited in those places is not in
+//! The check fails when a label cited in those places is not in
 //! games/oot/labels.txt, and, when the game's image is at hand (the tools/re export, work/re/oot/export of the main
 //! checkout), when an f_<address> anywhere in libs or hrhost names no function entry of the game (data is g_<address>).
 
@@ -19,11 +20,9 @@ use super::{hex, re, read_lossy, read_utf8, rel, splitlines, walk, SUFFIXES};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-pub(crate) const PORTS: &str = "games/oot/ports.tsv";
-const BOUNDARY: &str = "games/oot/boundary.tsv";
 pub(crate) const LABELS: &str = "games/oot/labels.txt";
 pub(crate) const DIRS: [&str; 3] = ["libs/include", "libs/src", "hrhost"];
-const HEADER: &str = "# The game functions libs ports, written by ounce lint --write-ports from libs' and hrhost's sources and games/oot/boundary.tsv (docs/ports.md): do not edit\n";
+const HEADER: &str = "# The game functions libs ports, made by ounce from libs' and hrhost's sources and the boundary's inventory (docs/ports.md): generated, never committed\n";
 const COLUMNS: [&str; 5] = ["address", "label", "how", "symbol", "file"];
 
 // (a citation: f_<address> or a label)
@@ -463,8 +462,8 @@ type Row = [String; 5];
 
 /// (rows, problems): rows sorted; problems: (file:line, message). One row per game function and libs symbol (an
 /// overload's declarations share it); the file is the first that declares it (a header before its source), without a
-/// line, so an edit elsewhere in it leaves the map alone
-pub(crate) fn harvest(repo: &Path) -> (Vec<Row>, Vec<(String, String)>) {
+/// line, so an edit elsewhere in it leaves the map alone. `inventory`: the boundary's inventory's text (tables.rs)
+pub(crate) fn harvest(repo: &Path, inventory: &str) -> (Vec<Row>, Vec<(String, String)>) {
     let (order, labels) = read_labels(repo);
     let prefixes = label_prefixes(&read_utf8(&repo.join(LABELS)));
     let prefix_re = regex::Regex::new(&format!("^(?:{})_", prefixes.iter().map(|p| regex::escape(p)).collect::<Vec<_>>().join("|"))).unwrap();
@@ -482,31 +481,27 @@ pub(crate) fn harvest(repo: &Path) -> (Vec<Row>, Vec<(String, String)>) {
         }
     };
 
-    let inventory = repo.join(BOUNDARY);
-    if inventory.exists() {
-        let text = read_utf8(&inventory);
-        for line in splitlines(&text) {
-            let cols: Vec<&str> = line.split('\t').collect();
-            if cols.len() != 9 || !matches!(cols[0], "replace" | "hook" | "virtual_default") {
-                continue;
-            }
-            let addr = hex(cols[2]).unwrap_or_else(|| crate::fail(format!("{BOUNDARY}: {line:?}")));
-            let (path, ln) = cols[8].rsplit_once(':').unwrap_or((cols[8], ""));
-            if cols[0] == "virtual_default" {
-                // (the port is the member GUEST_VIRTUAL_DEFAULT names, of the same class)
-                let src = read_utf8(&repo.join(path));
-                let text = ln.parse::<usize>().ok().and_then(|n| splitlines(&src).get(n.wrapping_sub(1)).map(|s| s.to_string())).unwrap_or_default();
-                let m = re!(r"GUEST_VIRTUAL_DEFAULT\(\s*\w+\s*,\s*(\w+)\s*,\s*(\w+)\s*\)").captures(&text);
-                match m {
-                    Some(m) if &m[1] == cols[1] => {
-                        let class = cols[6].rsplit_once("::").map_or(cols[6], |(c, _)| c);
-                        add(addr, Some(cols[1]), "default", format!("{class}::{}", &m[2]), path.to_string());
-                    }
-                    _ => problems.push((cols[8].to_string(), format!("[ports] the inventory's default {} is not on this line", cols[1]))),
+    for line in splitlines(inventory) {
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() != 9 || !matches!(cols[0], "replace" | "hook" | "virtual_default") {
+            continue;
+        }
+        let addr = hex(cols[2]).unwrap_or_else(|| crate::fail(format!("the boundary's inventory: {line:?}")));
+        let (path, ln) = cols[8].rsplit_once(':').unwrap_or((cols[8], ""));
+        if cols[0] == "virtual_default" {
+            // (the port is the member GUEST_VIRTUAL_DEFAULT names, of the same class)
+            let src = read_utf8(&repo.join(path));
+            let text = ln.parse::<usize>().ok().and_then(|n| splitlines(&src).get(n.wrapping_sub(1)).map(|s| s.to_string())).unwrap_or_default();
+            let m = re!(r"GUEST_VIRTUAL_DEFAULT\(\s*\w+\s*,\s*(\w+)\s*,\s*(\w+)\s*\)").captures(&text);
+            match m {
+                Some(m) if &m[1] == cols[1] => {
+                    let class = cols[6].rsplit_once("::").map_or(cols[6], |(c, _)| c);
+                    add(addr, Some(cols[1]), "default", format!("{class}::{}", &m[2]), path.to_string());
                 }
-            } else {
-                add(addr, Some(cols[1]), cols[0], cols[6].to_string(), path.to_string());
+                _ => problems.push((cols[8].to_string(), format!("[ports] the inventory's default {} is not on this line", cols[1]))),
             }
+        } else {
+            add(addr, Some(cols[1]), cols[0], cols[6].to_string(), path.to_string());
         }
     }
 
@@ -564,42 +559,12 @@ pub(crate) fn render(rows: &[Row]) -> String {
     s
 }
 
-/// ports.tsv rewritten when it changed, and how many ports it holds
-pub fn write(repo: &Path) {
-    let (rows, _) = harvest(repo);
-    let path = repo.join(PORTS);
-    let text = render(&rows);
-    if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
-        std::fs::write(&path, &text).unwrap_or_else(|e| crate::fail(format!("{}: {e}", path.display())));
-        println!("written: {PORTS}");
-    }
-    let mut hows: std::collections::BTreeMap<&str, usize> = Default::default();
-    for r in &rows {
-        for h in r[2].split('+') {
-            *hows.entry(h).or_insert(0) += 1;
-        }
-    }
-    let functions: HashSet<&String> = rows.iter().map(|r| &r[0]).collect();
-    println!(
-        "{} ports of {} game functions: {}",
-        rows.len(),
-        functions.len(),
-        hows.iter().map(|(h, n)| format!("{h} {n}")).collect::<Vec<_>>().join(", ")
-    );
-    if export_dir(repo).is_none() {
-        println!("the game's image is not at hand (work/re/oot/export): f_<address> citations not checked");
-    }
-}
-
-/// The lint's errors: ports.tsv stale, a cited label that labels.txt lacks, and with the game's image (export: the
-/// tools/re export folder; by default found as export_dir finds it) an f_<address> that names no function entry
-pub fn check(repo: &Path, export: Option<&Path>) -> Vec<String> {
-    let (rows, problems) = harvest(repo);
+/// The lint's errors: a cited label that labels.txt lacks, and with the game's image (export: the tools/re export
+/// folder; by default found as export_dir finds it) an f_<address> that names no function entry. `inventory`: the
+/// boundary's inventory's text
+pub fn check(repo: &Path, inventory: &str, export: Option<&Path>) -> Vec<String> {
+    let (rows, problems) = harvest(repo, inventory);
     let mut errors: Vec<String> = problems.into_iter().map(|(w, m)| format!("{w}: {m}")).collect();
-    let path = repo.join(PORTS);
-    if !path.exists() || read_utf8(&path) != render(&rows) {
-        errors.push(format!("{PORTS}: [ports-stale] not what the sources and {BOUNDARY} give: ounce lint --write-ports (committed with the change)"));
-    }
     let export = export.map(Path::to_path_buf).or_else(|| export_dir(repo));
     if let Some(export) = export {
         let entries = function_entries(&export);
@@ -674,7 +639,6 @@ void JobQueue::Add(int x) {   // f_80002200
     pub fn make_repo(header: &str) -> TempDir {
         let t = TempDir::new("repo");
         t.put("games/oot/labels.txt", LABELS_TXT);
-        t.put("games/oot/boundary.tsv", BOUNDARY_TSV);
         t.put("games/oot/vtables.txt", "# vtables\n80003010 vt_a  # A\n80003030 vt_b\n");
         t.put("libs/include/engine/q.h", header);
         t.put("libs/src/engine/q.cpp", Q_CPP);
@@ -760,7 +724,7 @@ mod tests {
     #[test]
     fn harvested() {
         let repo = make_repo(Q_H);
-        let (rows, problems) = harvest(&repo.0);
+        let (rows, problems) = harvest(&repo.0, BOUNDARY_TSV);
         let got: BTreeSet<(&str, &str, &str)> = rows.iter().map(|r| (r[0].as_str(), r[2].as_str(), r[3].as_str())).collect();
         assert_eq!(
             got,
@@ -785,21 +749,19 @@ mod tests {
         let repo = make_repo(Q_H);
         let r = &repo.0;
         let export = make_export(&Default::default(), &[0x80001000, 0x80001100, 0x80002000, 0x80002100, 0x80002200, 0x80002300, 0x80002500]);
-        let errors = check(r, Some(&export.0));
-        assert!(errors.iter().any(|e| e.contains("[ports-stale]")), "{errors:?}");
+        let errors = check(r, BOUNDARY_TSV, Some(&export.0));
         // (the cited address of a field, no function's entry; a label that labels.txt lacks)
         assert!(errors.iter().any(|e| e.contains("q.h:4: [ports-entry] f_80009999")), "{errors:?}");
         assert!(errors.iter().any(|e| e.contains("q.cpp:4: [ports-entry] f_80002400")), "{errors:?}");
         assert!(errors.iter().any(|e| e.contains("[ports-label] vfx_missing_label")), "{errors:?}");
-        let (rows, _) = harvest(r);
-        put(r, PORTS, &render(&rows));
         let fixed = Q_H.replace("f_80009999", "g_80009999").replace(" (vfx_missing_label)", "");
         put(r, "libs/include/engine/q.h", &fixed);
         put(r, "libs/src/engine/q.cpp", &Q_CPP.replace("f_80002400", "g_80002400"));
-        assert_eq!(check(r, Some(&export.0)), Vec::<String>::new());
-        // (a citation more: the map is stale)
+        assert_eq!(check(r, BOUNDARY_TSV, Some(&export.0)), Vec::<String>::new());
+        // (a citation more: a row more in the map the build writes)
         put(r, "libs/include/engine/q.h", &fixed.replace("void Missing();", "void Missing();   // f_80001000"));
-        let kinds: Vec<String> = check(r, Some(&export.0)).iter().map(|e| e.split(": ").nth(1).unwrap().split(']').next().unwrap().to_string()).collect();
-        assert_eq!(kinds, ["[ports-stale"]);
+        let (rows, _) = harvest(r, BOUNDARY_TSV);
+        assert!(rows.iter().any(|r| r[0] == "80001000" && r[3] == "engine::JobQueue::Missing"), "{rows:?}");
+        assert_eq!(check(r, BOUNDARY_TSV, Some(&export.0)), Vec::<String>::new());
     }
 }

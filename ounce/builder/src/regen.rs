@@ -1,10 +1,11 @@
-//! The generated files a checkout commits (each says "written by ... do not edit") without merging them by hand.
+//! The generated files a checkout commits (each says "written by ... do not edit") without merging them by hand, and
+//! the tables it does not commit.
 //!
-//! - `ounce regen <game>`: rewrites them from the tree as the build and the lint write them: the boundary's inventory
-//!   (games/<game>/boundary.tsv, the build's `ounce tool boundary` step, run again from the renderer's build folder), then
-//!   the boundary's counts (tools/boundary/counts.tsv, `ounce lint --write-counts`) and the ports map
-//!   (games/<game>/ports.tsv, `--write-ports`), and says which changed. docs/graphics/seam/nvn-ownership.tsv is not among
-//!   them: `ounce nvn --write` needs the coverage runs.
+//! - `ounce regen <game>`: brings the tables made from libs' declarations up to date in work/<game>/ (boundary.tsv, the
+//!   boundary's inventory, and ports.tsv, the ports map: tables.rs; never committed, the build makes them too), then
+//!   rewrites tools/boundary/counts.tsv (`ounce lint --write-counts`) if the tree gives other counts, and says so. The
+//!   counts merge as counts (below), so in the normal case it rewrites nothing; after a conflict taken by hand it does.
+//!   docs/graphics/seam/nvn-ownership.tsv is not among them: `ounce nvn --write` needs the coverage runs.
 //! - `ounce tool merge-table <base> <ours> <theirs> <path>`: git's merge driver for them (.gitattributes
 //!   `merge=ounce-table`, set up once by `git config merge.ounce-table.driver ...`, docs/agents.md). Their rows do not
 //!   depend on each other, so two branches that each add, change or remove rows merge as rows, not as lines of text; the
@@ -18,10 +19,8 @@ use crate::fail;
 use std::collections::{BTreeMap, HashMap};
 use std::process::Command;
 
-/// The files `ounce regen` rewrites, relative to the checkout (the inventory first: the others read it)
-fn generated(game: &str) -> [String; 3] {
-    [format!("games/{game}/boundary.tsv"), "tools/boundary/counts.tsv".into(), format!("games/{game}/ports.tsv")]
-}
+/// the committed file `ounce regen` rewrites, relative to the checkout
+const COUNTS: &str = "tools/boundary/counts.tsv";
 
 /// `ounce regen <game>`
 pub fn command(args: &[String]) {
@@ -29,28 +28,20 @@ pub fn command(args: &[String]) {
     if let Some(a) = rest.first() {
         fail(format!("regen: what is {a}? (ounce help)"));
     }
+    if !game.spine {
+        fail(format!("regen: {} declares no boundary (no spine in its game.toml)", game.name));
+    }
     let root = &layout.root;
-    let files = generated(&game.name);
-    let before: Vec<Option<Vec<u8>>> = files.iter().map(|f| std::fs::read(root.join(f)).ok()).collect();
-    // (the inventory: the build's step, its command as Ninja has it, run whether or not Ninja thinks it current)
-    let dir = layout.renderer_build();
-    if !dir.join("build.ninja").is_file() {
-        fail(format!("regen: no renderer build in {} (ounce build {} once: the inventory's step reads its compile_commands.json)", dir.display(), game.name));
-    }
-    let out = Command::new("ninja").arg("-C").arg(&dir).args(["-t", "commands", "hrhost/guest_calls_agl.cpp"]).output().unwrap_or_else(|e| fail(format!("regen: ninja: {e}")));
-    let cmds = String::from_utf8_lossy(&out.stdout);
-    let Some(step) = cmds.lines().rev().find(|l| l.contains(" tool boundary ")) else { fail(format!("regen: ninja -C {} names no ounce tool boundary step", dir.display())) };
-    let st = Command::new("sh").arg("-c").arg(step).current_dir(&dir).status().unwrap_or_else(|e| fail(format!("regen: {e}")));
-    if !st.success() {
-        fail(format!("regen: the inventory's step failed ({st}): {step}"));
-    }
-    crate::lint::census::write(root);
-    crate::lint::ports::write(root);
-    let changed: Vec<&str> = files.iter().zip(&before).filter(|(f, b)| std::fs::read(root.join(f)).ok() != **b).map(|(f, _)| f.as_str()).collect();
-    if changed.is_empty() {
-        println!("regen: the generated files are what the tree gives");
+    let inventory = crate::tables::boundary(&layout);
+    let ports = crate::tables::write_ports(&layout, &inventory);
+    println!("regen: current: {}, {}", inventory.display(), ports.display());
+    let before = std::fs::read(root.join(COUNTS)).ok();
+    let text = std::fs::read_to_string(&inventory).unwrap_or_else(|e| fail(format!("{}: {e}", inventory.display())));
+    crate::lint::census::write(root, &text);
+    if std::fs::read(root.join(COUNTS)).ok() == before {
+        println!("regen: {COUNTS} is what the tree gives: nothing to commit");
     } else {
-        println!("regen: rewritten: {} (commit them)", changed.join(", "));
+        println!("regen: rewritten: {COUNTS} (commit it)");
     }
 }
 

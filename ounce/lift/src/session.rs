@@ -55,7 +55,7 @@ pub fn host_texts(root: &Path, game: &Game) -> Result<Vec<(String, String)>, Str
     }
     // (the inventory's declared column is in the lift's errors only: its key leaves it out, input::View)
     if let Some(p) = &game.boundary {
-        let b = crate::input::read_inventory(p).map_err(|e| format!("patch declarations: {}: {e}", p.display()))?;
+        let b = crate::input::read_inventory(p).map_err(|e| format!("patch declarations: {}: {e} (the boundary's inventory: ounce build writes it, docs/boundary.md)", p.display()))?;
         texts.push((crate::game::shown(root, p), String::from_utf8_lossy(&b).into_owned()));
     }
     Ok(texts)

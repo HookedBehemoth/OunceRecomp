@@ -303,7 +303,7 @@ pub fn command(args: &[String]) {
         o.dumps.push("x0:0x100".into());
     }
     // (what the label takes and returns, from the inventory when libs declares it: else neither is compared)
-    let inventory = std::fs::read_to_string(game.dir.join("boundary.tsv")).unwrap_or_default();
+    let inventory = if game.spine { std::fs::read_to_string(crate::tables::boundary(&layout)).unwrap_or_default() } else { String::new() };
     if let Some(c) = inventory.lines().map(|l| l.split('\t').collect::<Vec<_>>()).find(|c| c.len() > 4 && c[1] == o.label) {
         o.ret |= c[3] != "none";
         o.args = c[4].split(',').filter_map(|r| r.get(1..)?.parse().ok()).filter(|k| *k < 8).collect();

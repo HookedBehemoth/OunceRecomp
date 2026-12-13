@@ -6,7 +6,9 @@ more when two headers define one name differently), with typedefs in namespace r
 own declarations:
   Sig_<address>_<n>    the function type of the libs function that ports or declares the game function at the address
                        (boundary.tsv's replace, guest_call and virtual_default rows, the slots of its virtual rows'
-                       vtables, ports.tsv's rows), the object first for a member function
+                       vtables, ports.tsv's rows), the object first for a member function. Both tables are made from
+                       libs' declarations into the checkout's work/<game>/, never committed: `ounce tool tables`
+                       brings them up to date and names them (tables())
   Vt_<class>           a GUEST_CLASS's vtable: each GUEST_VIRTUAL a code pointer of its type at its slot
   ImageAlias_<address>_<name>   an IMAGE_ALIAS of games/<game>/patches/image_symbols.h
 Ghidra's DWARF importer turns that into the archive (ghidra/RetypesExport.java), each Vt_ the type of its class's
@@ -53,15 +55,41 @@ def headers():
 
 
 def tsv(path):
-    if not os.path.exists(path):
+    if not path or not os.path.exists(path):
         return []
     rows = [l.rstrip("\n").split("\t") for l in open(path) if not l.startswith("#")]
     return [dict(zip(rows[0], r)) for r in rows[1:]] if rows else []
 
 
+_TABLES = {}
+
+
+def tables(game):
+    """{"boundary": path, "ports": path}: the tables made from libs' declarations, brought up to date by this checkout's
+    ounce (`ounce tool tables <game>`: from the headers, no build needed); {} with a warning when it cannot"""
+    if game not in _TABLES:
+        ounce = os.path.join(ROOT, "ounce", "target", "release", "ounce")
+        try:
+            r = subprocess.run([ounce, "tool", "tables", os.path.basename(os.path.normpath(game))], cwd=ROOT,
+                               capture_output=True, text=True)
+            ok = r.returncode == 0
+            err = r.stdout[-1500:] + r.stderr[-1500:]
+        except OSError as e:
+            ok, err = False, str(e)
+        if not ok:
+            print("retypes: ounce tool tables failed: the types lack libs' signatures:\n" + err, file=sys.stderr)
+        _TABLES[game] = dict(l.split("\t", 1) for l in r.stdout.splitlines() if "\t" in l) if ok else {}
+    return _TABLES[game]
+
+
+def table(game, name):
+    """a table's path (boundary, ports); None when ounce could not make it"""
+    return tables(game).get(name)
+
+
 def inputs(game):
-    return [os.path.join(game, "patches", "image_symbols.h"), os.path.join(game, "boundary.tsv"),
-            os.path.join(game, "ports.tsv"), os.path.abspath(__file__), os.path.join(HERE, "ghidra", "RetypesExport.java")]
+    return [os.path.join(game, "patches", "image_symbols.h"), table(game, "boundary"), table(game, "ports"),
+            os.path.abspath(__file__), os.path.join(HERE, "ghidra", "RetypesExport.java")]
 
 
 def key(game):
@@ -71,9 +99,14 @@ def key(game):
     for f in headers():
         h.update(f.encode() + b"\0")
         h.update(open(os.path.join(base, f), "rb").read())
+    inventory = table(game, "boundary")
     for f in inputs(game):
-        if os.path.exists(f):
-            h.update(open(f, "rb").read())
+        if f and os.path.exists(f):
+            data = open(f, "rb").read()
+            if f == inventory:
+                # (without its declared column, file:line: where a declaration is says nothing of its type)
+                data = b"\n".join(l.rsplit(b"\t", 1)[0] for l in data.splitlines())
+            h.update(data)
     return h.hexdigest()[:16]
 
 
@@ -139,7 +172,7 @@ def alias_names(game):
 def probes(game, u64):
     """the typedef lines: [(line, what it is for)]. u64(address) reads the image (a vtable's slots)"""
     out, seen = [], {}
-    b = tsv(os.path.join(game, "boundary.tsv"))
+    b = tsv(table(game, "boundary"))
 
     def sig(addr, sym, why, typ=None):
         n = seen.setdefault(addr, [])
@@ -172,7 +205,7 @@ def probes(game, u64):
                     f = 0
                 if f:
                     sig(f, sym, "virtual " + r["label"], boundary_sig(r))
-    for r in tsv(os.path.join(game, "ports.tsv")):
+    for r in tsv(table(game, "ports")):
         if r.get("symbol") and r.get("address"):
             sig(int(r["address"], 16), r["symbol"], "port " + r["how"])
     for cls, slots in sorted(vts.items()):

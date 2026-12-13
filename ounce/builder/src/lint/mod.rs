@@ -5,10 +5,13 @@
 //!   only in gfx_NvnBackend.cpp, the GPU through nn::gfx, no heavy standard header in a header of libs/include;
 //! - the deviations (deviations.rs): games/oot/deviations.tsv, the DEVIATION tags, and the stub bodies;
 //! - the boundary's counts (census.rs): none may grow past tools/boundary/counts.tsv; the banned mechanisms;
-//! - the ports map (ports.rs): games/oot/ports.tsv as the sources give it, the labels cited, the addresses cited;
+//! - the ports map (ports.rs): the labels cited, the addresses cited (the map itself, work/oot/ports.tsv, is the build's);
 //! - the vtables (vtables.rs): games/oot/vtables.txt, vtable_facts.tsv and the classes' sizes against the image.
 //!
-//! `ounce lint [--repo <checkout>] [--write-stubs] [--write-counts] [--write-ports] [--census]`
+//! `ounce lint [--repo <checkout>] [--write-stubs] [--write-counts] [--census]`
+//!
+//! The counts and the ports map read the boundary's inventory, work/oot/boundary.tsv, which tables.rs makes current
+//! first (from libs' declarations; no build needed).
 
 pub(crate) mod census;
 mod deviations;
@@ -219,44 +222,48 @@ fn lint_sources(root: &Path) -> Vec<String> {
 }
 
 /// Every check's errors, in the order they are printed.
-pub(crate) fn errors(repo: &Path, write_stubs: bool) -> Vec<String> {
+pub(crate) fn errors(repo: &Path, inventory: &str, write_stubs: bool) -> Vec<String> {
     let mut errors = lint_sources(&repo.join("libs"));
     errors.extend(deviations::check(repo, write_stubs));
-    // (the boundary's counts against tools/boundary/counts.tsv: none may grow; the ports map, games/oot/ports.tsv,
-    // and its citations; the vtables against the game's image, games/oot/vtable_facts.tsv: docs/ports.md)
-    errors.extend(census::check(repo));
-    errors.extend(ports::check(repo, None));
+    // (the boundary's counts against tools/boundary/counts.tsv: none may grow; the ports map's citations; the vtables
+    // against the game's image, games/oot/vtable_facts.tsv: docs/ports.md)
+    errors.extend(census::check(repo, inventory));
+    errors.extend(ports::check(repo, inventory, None));
     errors.extend(vtables::check(repo, None));
     errors
 }
 
+/// The boundary's inventory's text, made current from libs' declarations (tables.rs; the lint is of oot's)
+pub(crate) fn inventory(repo: &Path) -> String {
+    let p = crate::tables::boundary(&ounce_core::layout::Layout::new(repo.to_path_buf(), "oot"));
+    read_utf8(&p)
+}
+
 /// `ounce lint ...`
 pub fn command(args: &[String]) {
-    let (mut repo, mut write_stubs, mut write_counts, mut write_ports, mut census) = (None, false, false, false, false);
+    let (mut repo, mut write_stubs, mut write_counts, mut census) = (None, false, false, false);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--repo" => repo = Some(PathBuf::from(it.next().unwrap_or_else(|| fail("lint: --repo <checkout>")))),
             "--write-stubs" => write_stubs = true,
             "--write-counts" => write_counts = true,
-            "--write-ports" => write_ports = true,
             "--census" => census = true,
             _ => fail(format!("lint: what is {a}? (ounce help)")),
         }
     }
     let repo = repo.unwrap_or_else(|| ounce_core::games::root().unwrap_or_else(|e| fail(e)));
     let repo = repo.canonicalize().unwrap_or_else(|e| fail(format!("{}: {e}", repo.display())));
+    let inventory = inventory(&repo);
     if census {
-        census::print(&repo, write_counts);
+        census::print(&repo, &inventory, write_counts);
         return;
     }
     if write_counts {
-        census::write(&repo);
+        census::write(&repo, &inventory);
+        println!("written: tools/boundary/counts.tsv");
     }
-    if write_ports {
-        ports::write(&repo);
-    }
-    let errors = errors(&repo, write_stubs);
+    let errors = errors(&repo, &inventory, write_stubs);
     if !errors.is_empty() {
         for e in &errors {
             eprintln!("{e}");

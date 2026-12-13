@@ -205,7 +205,7 @@ ounce twin oot --name kokiri --only 'blocks_*,ubo_*' --exclusive
 
 A replaced function no test reaches: call its label from libs for the run only (a `GUEST_CALL` of the label in a
 header, called where a test passes, e.g. in `tera::DrawNormalMap`), `ounce build oot` first (the label's row in
-`games/oot/boundary.tsv` comes from that build), then the twin build and run. Where the game's body makes a system call
+`work/oot/boundary.tsv` comes from that build), then the twin build and run. Where the game's body makes a system call
 that the twin cannot run, compare what its calls leave with `ounce statecmp` ([below](#when-the-twin-cant-run-the-body)).
 
 `ounce twin` runs a smoke test's scene (overlay, saves, scenario) from the twin build with `debug.twin`, for three times
@@ -256,7 +256,7 @@ ounce statecmp oot --label agl_memory_pool_create --ref 72ad180f2^ --test kokiri
 - A word the two reference runs leave different (padding the game never writes, a host pointer, a time) is not a
   difference: the report counts it as `differ in the reference itself too`. Nor are GPU addresses (NVN's, no CPU
   pointer) that all lie the same distance from the reference's: an earlier GPU allocation's size differs, not the call.
-- The result is compared when `games/oot/boundary.tsv` gives the label one (or `--ret`), and the argument registers it
+- The result is compared when the inventory, `work/oot/boundary.tsv`, gives the label one (or `--ret`), and the argument registers it
   lists, made relative the same way, are named when they differ (`called otherwise`). `--no-run` compares the last
   runs' dumps again, with nothing built or run.
 

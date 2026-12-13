@@ -33,9 +33,6 @@ const HRHOST_CAST: (&str, &str) =
     ("hrhost_cast", r"\b(?:static|reinterpret)_cast\s*<\s*(?:const\s+)?(?:agl|gsys|sead|engine|tera|game|nn)::[\w:]+\s*(?:const\s*)?[*&]+\s*>");
 const PATCHES: &str = "games/oot/patches";
 const IMAGE_SYMBOLS: &str = "games/oot/patches/image_symbols.h";
-// (the game functions libs and hrhost call by a GUEST_CALL declaration, and those they replace by a GUEST_REPLACE,
-// GUEST_HOOK or GUEST_WRAP one: the inventory ounce tool boundary writes)
-const BOUNDARY: &str = "games/oot/boundary.tsv";
 const CALL_LIST: &str = "libs/include/engine/engine_CallList.h";
 const HR_HOST: &str = "hrhost/hr_host.h";
 const HR_HOST_IMPORTS: &str = "/* ---- what hrhost/ calls in the game's patches";
@@ -89,7 +86,9 @@ fn banned(sources: &[(String, String)]) -> Vec<(&'static str, String, usize)> {
     out
 }
 
-fn count(repo: &Path, sources: &[(String, String)]) -> Counts {
+/// `inventory`: the boundary's inventory's text (work/oot/boundary.tsv, tables.rs): the game functions libs and hrhost
+/// call by a GUEST_CALL declaration, and those they replace by a GUEST_REPLACE, GUEST_HOOK or GUEST_WRAP one
+fn count(repo: &Path, sources: &[(String, String)], inventory: &str) -> Counts {
     let mut out = Counts::new();
     let add = |out: &mut Counts, m: &str, s: &str, n: i64| *out.entry((m.to_string(), s.to_string())).or_insert(0) += n;
     let uses: Vec<(&str, Regex)> = USES.iter().map(|(m, p)| (*m, Regex::new(p).unwrap())).collect();
@@ -116,32 +115,28 @@ fn count(repo: &Path, sources: &[(String, String)]) -> Counts {
     }
     out.insert(("extra_name".into(), "image_symbols".into()), by_address.values().map(|n| n - 1).sum());
     // (a guest call, a patch (replace, hook), a virtual function, per subsystem of the header that declares it: its
-    // declared column, file:line)
+    // declared column, file:line; only its file counts, so a declaration that moves changes no count)
     // (a virtual function (virtual), a class test (virtual_is) and a call through a code pointer (code) once per
     // declaration, whatever vtables or targets it names; a code call of no known target: code_unchecked; a virtual
     // function of a class of no known vtable, GUEST_CLASS(): virtual_unchecked)
-    let inventory = repo.join(BOUNDARY);
-    if inventory.exists() {
-        let text = read_utf8(&inventory);
-        let mut seen = HashSet::new();
-        for line in super::splitlines(&text) {
-            let cols: Vec<&str> = line.split('\t').collect();
-            if cols.len() != 9 {
-                continue;
-            }
-            let mut kind = cols[0];
-            if cols[0] == "code" && cols[1] == "-" {
-                kind = "code_unchecked";
-            } else if cols[0] == "virtual" && cols[1].starts_with("-+") {
-                kind = "virtual_unchecked";
-            }
-            if matches!(kind, "virtual" | "virtual_is" | "code" | "code_unchecked" | "virtual_unchecked") && !seen.insert((kind, cols[6], cols[8])) {
-                continue;
-            }
-            if matches!(kind, "guest_call" | "replace" | "hook" | "wrap" | "virtual" | "virtual_is" | "code" | "code_unchecked" | "virtual_unchecked") {
-                let file = cols[8].rsplit_once(':').map_or(cols[8], |(f, _)| f);
-                add(&mut out, kind, &subsystem(file), 1);
-            }
+    let mut seen = HashSet::new();
+    for line in super::splitlines(inventory) {
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() != 9 {
+            continue;
+        }
+        let mut kind = cols[0];
+        if cols[0] == "code" && cols[1] == "-" {
+            kind = "code_unchecked";
+        } else if cols[0] == "virtual" && cols[1].starts_with("-+") {
+            kind = "virtual_unchecked";
+        }
+        if matches!(kind, "virtual" | "virtual_is" | "code" | "code_unchecked" | "virtual_unchecked") && !seen.insert((kind, cols[6], cols[8])) {
+            continue;
+        }
+        if matches!(kind, "guest_call" | "replace" | "hook" | "wrap" | "virtual" | "virtual_is" | "code" | "code_unchecked" | "virtual_unchecked") {
+            let file = cols[8].rsplit_once(':').map_or(cols[8], |(f, _)| f);
+            add(&mut out, kind, &subsystem(file), 1);
         }
     }
 
@@ -204,10 +199,9 @@ fn read_counts(repo: &Path) -> Counts {
 }
 
 /// counts.tsv rewritten from the sources
-pub fn write(repo: &Path) {
-    let counts = count(repo, &sources(repo));
+pub fn write(repo: &Path, inventory: &str) {
+    let counts = count(repo, &sources(repo), inventory);
     write_counts(repo, &counts);
-    println!("written: {COUNTS}");
 }
 
 fn write_counts(repo: &Path, counts: &Counts) {
@@ -220,7 +214,7 @@ fn write_counts(repo: &Path, counts: &Counts) {
 }
 
 /// The lint's errors: each use of a banned mechanism, each count above its row in counts.tsv
-pub fn check(repo: &Path) -> Vec<String> {
+pub fn check(repo: &Path, inventory: &str) -> Vec<String> {
     let sources = sources(repo);
     let mut errors: Vec<String> =
         banned(&sources).into_iter().map(|(name, rel, line)| format!("[banned] {name} in {rel}:{line}: use GUEST_VIRTUAL / GUEST_CODE (docs/boundary.md)")).collect();
@@ -228,7 +222,7 @@ pub fn check(repo: &Path) -> Vec<String> {
         errors.push(format!("{COUNTS}: missing (ounce lint --write-counts)"));
         return errors;
     }
-    let (have, now) = (read_counts(repo), count(repo, &sources));
+    let (have, now) = (read_counts(repo), count(repo, &sources, inventory));
     for ((m, s), n) in &now {
         let was = have.get(&(m.clone(), s.clone())).copied().unwrap_or(0);
         if *n > was {
@@ -242,9 +236,9 @@ pub fn check(repo: &Path) -> Vec<String> {
 
 /// The census's table (`ounce lint --census`): each count, the file's where it differs, the totals, the banned uses;
 /// write: counts.tsv rewritten too
-pub fn print(repo: &Path, write: bool) {
+pub fn print(repo: &Path, inventory: &str, write: bool) {
     let sources = sources(repo);
-    let (now, have) = (count(repo, &sources), read_counts(repo));
+    let (now, have) = (count(repo, &sources, inventory), read_counts(repo));
     let width = now.keys().map(|(m, _)| m.chars().count()).max().unwrap_or(0) + 2;
     for ((m, s), n) in &now {
         let was = have.get(&(m.clone(), s.clone()));

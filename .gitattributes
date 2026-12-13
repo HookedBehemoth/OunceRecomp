@@ -1,8 +1,7 @@
 * text=auto eol=lf
 *.bat text eol=crlf
-# The generated tables merge as rows, not as text (ounce tool merge-table, set up once: docs/agents.md); ounce regen
-# rewrites them from the tree after a rebase
-games/oot/boundary.tsv merge=ounce-table ounce-table=rows
-games/oot/ports.tsv merge=ounce-table ounce-table=rows
+# The committed generated tables merge as rows, not as text (ounce tool merge-table, set up once: docs/agents.md);
+# ounce regen checks the counts against the tree. The tables made from libs' declarations (the boundary's inventory, the
+# ports map) are not committed: the build writes them into work/<game>/
 tools/boundary/counts.tsv merge=ounce-table ounce-table=counts
 docs/graphics/seam/nvn-ownership.tsv merge=ounce-table ounce-table=cells
