@@ -144,7 +144,7 @@ void CapturePicture::Filter(DrawState& state, agl::DrawHolder& holder, agl::Rend
     if (pane.GetKind() != PaneKind::Capture || pCapture == nullptr) return;
     const bool hasTarget = (holder.savedFlags & (agl::DrawHolder::SavedFlag_Label | agl::DrawHolder::SavedFlag_State)) != 0;
     if (hasTarget) agl::record::PopTarget(holder);
-    constexpr u32 kFragments = 1u << 1;
+    constexpr u32 kFragments = agl::record::BarrierStages::Fragments;
     agl::record::Barrier(holder, kFragments);
     agl::BeginLayerCapture(pCapture, holder, drawn.pDynamicTexture);
     agl::DrawState drawState;

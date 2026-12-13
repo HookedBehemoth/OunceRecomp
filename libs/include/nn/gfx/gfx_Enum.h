@@ -23,6 +23,9 @@ enum ShaderStageBit : u32 {
     ShaderStageBit_Geometry = 1u << ShaderStage_Geometry,
     ShaderStageBit_Pixel = 1u << ShaderStage_Pixel,
     ShaderStageBit_Compute = 1u << ShaderStage_Compute,
+    ShaderStageBit_Stage8 = 1u << ShaderStage_Stage8,
+    ShaderStageBit_Task = 1u << ShaderStage_Task,
+    ShaderStageBit_Mesh = 1u << ShaderStage_Mesh,
     ShaderStageBit_AllGraphics = 0x1fu,
 };
 
@@ -576,12 +579,13 @@ inline u32 ToNvnIndexType(IndexFormat format) {
     return kTable[static_cast<u32>(format)];
 }
 
-inline u32 ToNvnShaderStage(ShaderStage stage) {
-    static constexpr u32 kTable[9] = {0, 3, 4, 2, 1, 5, 8, 6, 7};
-    return kTable[static_cast<u32>(stage)];
+inline constexpr u32 kNvnShaderStages[9] = {0, 3, 4, 2, 1, 5, 8, 6, 7};
+
+constexpr u32 ToNvnShaderStage(ShaderStage stage) {
+    return kNvnShaderStages[static_cast<u32>(stage)];
 }
 
-inline u32 ToNvnShaderStageBits(u32 stageBits) {
+constexpr u32 ToNvnShaderStageBits(u32 stageBits) {
     u32 out = 0;
     for (u32 bit = 0; bit < 9; ++bit) {
         if ((stageBits & (1u << bit)) != 0) {

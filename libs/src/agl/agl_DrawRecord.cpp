@@ -1,4 +1,5 @@
 #include "agl/agl_DrawRecord.h"
+
 #include "agl/agl_OcclusionDepth.h"
 
 #include <limits>
@@ -594,10 +595,10 @@ void Barrier(const GPUMemAddress& address, DrawHolder& holder, const BarrierStag
 
 void Barrier(DrawHolder& holder, u32 stages) {
     if (stages == 0) return;
-    constexpr u32 kOrder = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_OrderFragments;
-    constexpr u32 kIndirect = 1u << 2;   // (of the stages)
-    u32 bits = stages & kOrder;
-    if ((stages & kIndirect) != 0) bits |= nn::gfx::BarrierBit_OrderIndirectData;
+    static_assert(BarrierStages::Primitives == nn::gfx::BarrierBit_OrderPrimitives);
+    static_assert(BarrierStages::Fragments == nn::gfx::BarrierBit_OrderFragments);
+    u32 bits = stages & (BarrierStages::Primitives | BarrierStages::Fragments);
+    if ((stages & BarrierStages::IndirectData) != 0) bits |= nn::gfx::BarrierBit_OrderIndirectData;
     if ((stages & BarrierStages::ZCull) != 0) bits |= nn::gfx::BarrierBit_InvalidateZcull;
     bits |= nn::gfx::BarrierBit_InvalidateTexture;
     if ((GetRenderManager().barrierFlags & RenderManager::BarrierFlag_L2Cache) != 0) bits |= nn::gfx::BarrierBit_InvalidateL2Cache;
@@ -625,15 +626,13 @@ void DisablePrimitiveRestart(const void*, DrawHolder& holder) {
     nn::gfx::CommandBuffer(holder.pCommands).SetPrimitiveRestart(false, 0);
 }
 
-void ActivateProgramObject(const void* pObject, DrawHolder& holder) {
-    constexpr usize kProgram = 8;
-    constexpr usize kFlags = 0x4a0;
-    constexpr u32 kFlag_NotBound = 1u << 0;
-    constexpr u32 kGraphicsStages = 0xdf;
-    const auto* pBytes = static_cast<const u8*>(pObject);
-    if ((pBytes[kFlags] & kFlag_NotBound) != 0) return;
+void ActivateProgramObject(const ProgramObject& object, DrawHolder& holder) {
+    constexpr u32 kGraphicsStages = nn::gfx::ToNvnShaderStageBits(nn::gfx::ShaderStageBit_AllGraphics | nn::gfx::ShaderStageBit_Task |
+                                                                 nn::gfx::ShaderStageBit_Mesh);
+    static_assert(kGraphicsStages == 0xdf);
+    if (object.Has(ProgramObjectFlag::NotBound)) return;
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    cmd.GetBackend()->BindProgram(holder.pCommands, pBytes + kProgram, kGraphicsStages);
+    cmd.GetBackend()->BindProgram(holder.pCommands, object.nvnProgram, kGraphicsStages);
 }
 
 void Barrier(const RenderBuffer& buffer, DrawHolder& holder, const BarrierStages& stages) {

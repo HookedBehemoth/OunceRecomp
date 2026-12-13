@@ -154,7 +154,10 @@ static_assert(NN_OFFSETOF(SystemConstants, address) == 0x78);
 
 /// What a barrier waits for
 struct BarrierStages {
-    static constexpr u32 OrderMask = 7;
+    static constexpr u32 Primitives = 1u << 0;
+    static constexpr u32 Fragments = 1u << 1;
+    static constexpr u32 IndirectData = 1u << 2;   // (draw_barrier passes it on as is, agl_stage_barrier as indirect data)
+    static constexpr u32 OrderMask = Primitives | Fragments | IndirectData;
     static constexpr u32 ZCull = 1u << 3;
     static constexpr u32 Shader_Primitives = 1u << 0;   // (shaderFlags)
     static constexpr u32 Shader_Indirect = 1u << 1;
@@ -181,9 +184,23 @@ GUEST_REPLACE(agl_line_width_set) void SetLineWidth(const void* pUnused, DrawHol
 /// vertex stream tables (the first argument, their object, is not read)
 GUEST_REPLACE(stream_primitive_restart_on) void EnablePrimitiveRestart(const void* pUnused, DrawHolder& holder);
 GUEST_REPLACE(stream_primitive_restart_off) void DisablePrimitiveRestart(const void* pUnused, DrawHolder& holder);
-/// A program object's activation (its virtual +0x38): the NVN program at +8 on every graphics stage, unless its +0x4a0
-/// bit 0 is set
-GUEST_REPLACE(program_object_activate) void ActivateProgramObject(const void* pObject, DrawHolder& holder);
+/// A program object's flags (+0x4a0)
+enum class ProgramObjectFlag : u8 {
+    NotBound = 1u << 0,   // its activation binds nothing
+};
+/// An object that holds an NVN program (its class is not named), activated through its virtual +0x38
+struct ProgramObject {
+    const void* pVtable = nullptr;                // +0x00
+    u8 nvnProgram[0xc0] = {};                     // +0x08: the NVN program
+    u8 reserved_0xc8[0x4a0 - 0xc8] = {};
+    ProgramObjectFlag flags = {};                 // +0x4a0
+
+    bool Has(ProgramObjectFlag flag) const { return (static_cast<u8>(flags) & static_cast<u8>(flag)) != 0; }
+};
+static_assert(NN_OFFSETOF(ProgramObject, nvnProgram) == 0x08);
+static_assert(NN_OFFSETOF(ProgramObject, flags) == 0x4a0);
+/// Its activation: the NVN program on every graphics stage but compute, unless it is not to be bound
+GUEST_REPLACE(program_object_activate) void ActivateProgramObject(const ProgramObject& object, DrawHolder& holder);
 /// The same for a buffer's targets, with the stages' shader flags: without a target there is nothing to wait for
 GUEST_REPLACE(agl_buffer_barrier) void Barrier(const RenderBuffer& buffer, DrawHolder& holder, const BarrierStages& stages);
 /// The shapes the system keeps, and its own programs
