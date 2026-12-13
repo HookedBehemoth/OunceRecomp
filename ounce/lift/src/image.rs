@@ -164,16 +164,19 @@ impl Image {
         spans
     }
 
-    /// the 4-aligned code addresses ADR / ADRP+ADD form in the .text segments, less those strictly inside a function
-    /// spans covers (adr_entries.code_address_refs)
-    pub fn code_address_refs(&self, spans: &[(u64, u64)]) -> Vec<u64> {
-        let texts: Vec<(u64, u64)> = self
-            .modules
+    /// the .text segments, (start, end)
+    fn texts(&self) -> Vec<(u64, u64)> {
+        self.modules
             .iter()
             .flat_map(|m| m.segments.iter().filter(|s| s.name == ".text").map(|s| (s.addr, s.addr + s.size)))
-            .collect();
+            .collect()
+    }
+
+    /// every address ADR / ADRP+ADD form in the .text segments (an ADRP with each ADD of its register in the four
+    /// instructions after it)
+    fn formed_addresses(&self, texts: &[(u64, u64)]) -> Vec<i64> {
         let mut found: Vec<i64> = Vec::new();
-        for &(lo, hi) in &texts {
+        for &(lo, hi) in texts {
             let n = ((hi - lo) / 4) as usize;
             let w = |i: usize| self.word(lo + 4 * i as u64) as i64;
             let imm = |w: i64| {
@@ -205,6 +208,29 @@ impl Image {
                 }
             }
         }
+        found
+    }
+
+    /// the 8-aligned addresses outside the .text segments that ADR / ADRP+ADD form: the data code names by its address,
+    /// such as a vtable's first slot or a table of functions, sorted
+    pub fn data_address_refs(&self) -> Vec<u64> {
+        let texts = self.texts();
+        let mut t: Vec<u64> = self
+            .formed_addresses(&texts)
+            .into_iter()
+            .filter(|&a| a > 0 && a % 8 == 0 && !texts.iter().any(|&(lo, hi)| lo as i64 <= a && a < hi as i64))
+            .map(|a| a as u64)
+            .collect();
+        t.sort_unstable();
+        t.dedup();
+        t
+    }
+
+    /// the 4-aligned code addresses ADR / ADRP+ADD form in the .text segments, less those strictly inside a function
+    /// spans covers (adr_entries.code_address_refs)
+    pub fn code_address_refs(&self, spans: &[(u64, u64)]) -> Vec<u64> {
+        let texts = self.texts();
+        let found = self.formed_addresses(&texts);
         let mut t: Vec<u64> = found
             .into_iter()
             .filter(|&a| a % 4 == 0 && texts.iter().any(|&(lo, hi)| lo as i64 <= a && a < hi as i64) && self.word(a as u64) != 0)

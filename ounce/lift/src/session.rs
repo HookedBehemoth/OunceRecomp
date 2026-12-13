@@ -582,9 +582,12 @@ impl Base {
     }
 
     /// the image's vtables: each run of relocated words that hold a function's entry (lifted or HLE'd), by its first
-    /// word's address. A primary vtable's offset to the top and its type word break the runs apart (Itanium C++ ABI 2.5.2)
+    /// word's address. A primary vtable's offset to the top and its type word break the runs apart (Itanium C++ ABI 2.5.2),
+    /// and so does an address the code forms: a table of functions the code names (a cull template's entries) placed
+    /// right after a vtable starts a run of its own
     fn image_vtables(&self) -> Vec<(u64, Vec<u64>)> {
         let hooked: HashSet<u64> = self.img.hooks.iter().map(|h| h.addr).collect();
+        let named: HashSet<u64> = self.img.data_address_refs().into_iter().collect();
         let mut slots = self.facts.reloc_slots.clone();
         slots.sort_unstable();
         slots.dedup();
@@ -596,7 +599,7 @@ impl Base {
                 continue;
             }
             match out.last_mut() {
-                Some((_, t)) if last + 8 == a => t.push(w),
+                Some((_, t)) if last + 8 == a && !named.contains(&a) => t.push(w),
                 _ => out.push((a, vec![w])),
             }
             last = a;
