@@ -15,6 +15,7 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/util/util_Math.h"
+#include "nn/util/util_Matrix.h"
 
 // Drawing into the faces of a cube texture, and the copy of the newest captured cube into the one the scene samples
 
@@ -42,18 +43,16 @@ void ClearTargets(RenderBuffer& buffer) {
     buffer.SetRenderTargetDepth(nullptr);
 }
 
-/// The texture over the whole target (f_8084ef80)
-void DrawWhole(DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler) {
+/// The texture on the sphere mesh through the matrix, in the colour, with the bound program (agl_texture_sphere_draw's)
+void DrawTextureSphereWith(DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler,
+                           const nn::util::MatrixRowMajor4x4f& matrix, const nn::util::Float4& color) {
     constexpr u32 kConstant_Matrix = 0;
     constexpr u32 kConstant_Color = 9;
     constexpr u32 kConstant_IsSwizzled = 11;
     constexpr u8 kSwizzledBit = 1u << 0;
-    // (from the unit rectangle to the screen)
-    static constexpr f32 kMatrix[4][4] = {{2.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 2.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 2.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
-    static constexpr f32 kWhite[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     record::BindTexture(program, holder, 0, sampler);
-    record::SetConstant(holder, program, kConstant_Matrix, kMatrix, sizeof kMatrix);
-    record::SetConstant(holder, program, kConstant_Color, kWhite, sizeof kWhite);
+    record::SetConstant(holder, program, kConstant_Matrix, &matrix, sizeof matrix);
+    record::SetConstant(holder, program, kConstant_Color, &color, sizeof color);
     const s32 isSwizzled = (sampler.flags & kSwizzledBit) != 0 ? 1 : 0;
     record::SetConstant(holder, program, kConstant_IsSwizzled, &isSwizzled, sizeof isSwizzled);
     // (the members' names are guesses: this mesh is the unit rectangle)
@@ -63,7 +62,21 @@ void DrawWhole(DrawHolder& holder, const ShaderProgram& program, TextureSamplerD
     record::DrawIndices(indices, holder, indices.primitive, 1);
 }
 
+/// The texture over the whole target
+void DrawWhole(DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler) {
+    // (from the unit rectangle to the screen)
+    static constexpr nn::util::MatrixRowMajor4x4f kMatrix = {
+        {{2.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 2.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 2.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}}};
+    static constexpr nn::util::Float4 kWhite = {1.0f, 1.0f, 1.0f, 1.0f};
+    DrawTextureSphereWith(holder, program, sampler, kMatrix, kWhite);
+}
+
 }  // namespace
+
+void DrawTextureSphere(DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler, const nn::util::MatrixRowMajor4x3f& model,
+                       const nn::util::MatrixRowMajor4x4f& viewProjection, const nn::util::Float4& color) {
+    DrawTextureSphereWith(holder, program, sampler, nn::util::MatrixMultiplyFusedWLast(viewProjection, model), color);
+}
 
 bool CubeTarget::BeginDrawing(DrawHolder& holder, bool isDoubleSize, bool hasDepth) {
     zcullMemory.offset = 0;

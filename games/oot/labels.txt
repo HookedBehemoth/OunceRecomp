@@ -1163,6 +1163,7 @@
 80846070 sky_lut_copy                     # libs/include/gsys/gsys_SkyTables.h (gsys::CopySkyTables): memcpys the skybin's three LUT parts into the textures' storage, flushes them, writes the dims block
 808462f0 sky_dims_block_write             # hr/sky.h, sky.cpp: writes the sky object's 0x90-byte dims block (sky+0xb18: the LUT and target sizes with reciprocals, radius_ground / radius_atmosphere)
 8084de70 actor_condition_param_scorching_enabled # docs/graphics/run-requests.md "Start states": ConditionParam +0x15b IsEnableScorchingEnvironment ($parent chain); entry 5 of the enable table
+8084ef80 agl_texture_sphere_draw          # libs/include/agl/agl_CubeMap.h agl::DrawTextureSphere (GUEST_REPLACE): (holder, program, sampler, model, viewProj, color) texture slot 0, constants 0 viewProj*model, 9 color, 11 the swizzle bit; the primitive sphere; the program not bound
 80860c80 res_ainb_node_make               # tools/dump/rstb.py: allocates a 0x68 AINB object from the resource's heap (its size table entry) and writes it unchecked
 80861440 draw_visible_list_loop           # libs/docs/gsys-culling.md: drawer table 0x84c304a0 entry 12, walks the view's visible list (entry mask bit b[D+0x63])
 8086e790 pass_cubemap_filter_caller       # docs/graphics/ambient-probe.md "Open questions": after the sixth face (pass_env_cube_face_end) or a range end > 6: [entry+0x1b0] vfuncs (the cubemap_mipmap filter object) else pass_cubemap_gaussian_caller; then entry +0x1a0 = 1

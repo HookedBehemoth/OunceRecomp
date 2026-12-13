@@ -386,6 +386,11 @@ static_assert(NN_OFFSETOF(CubeTarget, computeId) == 0x710);
 static_assert(NN_OFFSETOF(CubeTarget, sums) == 0x718);
 static_assert(NN_OFFSETOF(CubeTarget, flags) == 0x7a8);
 
+/// The sampler's texture on the primitive sphere through viewProjection * model in the colour, with the program the caller
+/// bound (constants 0 the matrix, 9 the colour, 11 the swizzle)
+GUEST_REPLACE(agl_texture_sphere_draw) void DrawTextureSphere(DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler,
+                                                              const nn::util::MatrixRowMajor4x3f& model,
+                                                              const nn::util::MatrixRowMajor4x4f& viewProjection, const nn::util::Float4& color);
 /// A face of an array cube's level blurred in one direction (2: to the side, 3: down), the sphere drawn into the bound
 /// target (CubemapGaussian's first program; constants the swizzle, face, cube, level, size, amount and direction)
 GUEST_REPLACE(cube_array_face_blur_draw) void DrawBlurredArrayFace(f32 amount, DrawHolder& holder, TextureSamplerData& source, u32 cube,
