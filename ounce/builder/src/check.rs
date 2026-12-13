@@ -17,33 +17,17 @@ use std::time::Instant;
 
 /// The scenes: (the name, the smoke test whose overlay, saves and settings it takes, the scenario's lines before the
 /// capture; the scenario then waits for the capture's frames)
-const SCENES: &[(&str, &str, &str)] = &[("kokiri", "kokiri", "freeze early\nwait_until settled 60\nwait 30\nanchor\n")];
+/// (freeze early: still from Link's 10th update in play; wait_until frozen: the capture at one count of frozen frames in
+/// every run, since some of the game's values still move a share a frame while frozen: docs/dlist.md "ounce check")
+const SCENES: &[(&str, &str, &str)] = &[("kokiri", "kokiri", "freeze early\nwait_until settled 60\nwait_until frozen 600\nanchor\n")];
 
 /// The sources two runs of one build still differ by, not yet held (docs/dlist.md "Frozen early"): each a name, why,
 /// and the differences it covers. A difference all of whose parts one covers is that known exception, not new.
-const KNOWN: &[(&str, &str)] = &[
-    (
-        "companion",
-        "the player's local shadow (gsys::LocalShadowManager: its light, the light view's camera block in the 1280x1280 \
-         depth pass, its box): the light follows the companion fairy, whose flight before the freeze draws from the \
-         global sead::Random, which the actor workers share unsynchronized",
-    ),
-    (
-        "particles",
-        "nn::vfx draws: the particles alive (instance counts, a draw only in one frame) and their emitters' blocks \
-         (464 bytes); the ambient emitters' particles and the fairy's flare differ at the freeze",
-    ),
-    (
-        "end-view-point",
-        "gsys::DrawEndViewImages' point (the game's own code, pass_end_view_images: one point a request in the view's \
-         list): frozen, 0 or 1 a frame within one run",
-    ),
-    (
-        "depth-grid",
-        "the camera block's occlusion depth grid (13568 bytes, +0xc20..+0x3030: ubo_view_camera_write from the GPU's \
-         readback of the depth), where the depth of what the two sources above move differs",
-    ),
-];
+const KNOWN: &[(&str, &str)] = &[(
+    "end-view-point",
+    "gsys::DrawEndViewImages' point (the game's own code, pass_end_view_images: one point a request in the view's \
+     list): frozen, 0 or 1 a frame within one run",
+)];
 
 /// One difference of a frame pair, from dlist diff's line
 struct Diff {
@@ -87,22 +71,8 @@ fn parse(line: &str) -> Option<Diff> {
 
 /// The known exception that covers the whole difference, if one does
 fn known(d: &Diff) -> Option<&'static str> {
-    let grid = |b: &(String, usize, Vec<usize>)| b.1 == 13568 && !b.2.is_empty() && b.2.iter().all(|&o| (0xc20..0x3030).contains(&o));
-    if d.issuer.contains("LocalShadowManager") && !d.other {
-        return Some("companion");
-    }
-    let light_view = |b: &(String, usize, Vec<usize>)| b.1 == 13568 && b.2.iter().all(|&o| o < 0x400);
-    if d.kind == '~' && !d.args && !d.other && d.line.contains(" rt=d=1280x1280:") && !d.blocks.is_empty() && d.blocks.iter().all(light_view) {
-        return Some("companion");
-    }
-    if d.issuer.contains("nn::vfx::") && d.blocks.iter().all(|b| b.1 == 464 || grid(b)) && (d.kind != '~' || !d.other) {
-        return Some("particles");
-    }
     if d.issuer.contains("gsys::DrawEndViewImages") && d.line.contains(" draw points ") && (d.kind != '~' || (d.args && d.blocks.is_empty() && !d.other)) {
         return Some("end-view-point");
-    }
-    if d.kind == '~' && !d.args && !d.other && !d.blocks.is_empty() && d.blocks.iter().all(grid) {
-        return Some("depth-grid");
     }
     None
 }
@@ -133,7 +103,7 @@ fn secs(t: Instant) -> String {
 pub fn command(args: &[String]) {
     let (layout, game, rest) = crate::commands::game_args("check", args);
     let config = crate::config();
-    let (mut scenes, mut reference, mut frames, mut exclusive) = (vec!["kokiri".to_string()], "HEAD".to_string(), 4u64, false);
+    let (mut scenes, mut reference, mut frames, mut exclusive) = (vec!["kokiri".to_string()], String::new(), 4u64, false);
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().unwrap_or_else(|| fail(format!("{a} wants a value")));
@@ -146,7 +116,15 @@ pub fn command(args: &[String]) {
         }
     }
     let ex: Vec<String> = if exclusive { vec!["--exclusive".into()] } else { Vec::new() };
+    // (the default reference: where this branch left renderer-rewrite, so that every commit of a branch reuses its one
+    // build and run)
+    if reference.is_empty() {
+        reference = git(&layout.root, &["merge-base", "HEAD", "renderer-rewrite"]).unwrap_or_else(|e| fail(format!("check: the merge base with renderer-rewrite: {e} (give --ref)")));
+    }
     let commit = git(&layout.root, &["rev-parse", &format!("{reference}^{{commit}}")]).unwrap_or_else(|e| fail(format!("check: --ref: {e}")));
+    if git(&layout.root, &["grep", "-q", "wait_until frozen", &commit, "--", "runtime/scenario.c"]).is_err() {
+        fail(format!("check: the reference {} has no wait_until frozen (runtime/scenario.c), which the check's scenario needs: give --ref <a commit with it>", &commit[..12]));
+    }
     let out = layout.work().join("check");
     std::fs::create_dir_all(&out).unwrap_or_else(|e| fail(format!("{}: {e}", out.display())));
     let mut phases: Vec<(String, String)> = Vec::new();
@@ -175,7 +153,7 @@ pub fn command(args: &[String]) {
                 a.extend(["--saves".into(), crate::commands::golden_path(s, &gd)]);
             }
             let mut set: Vec<String> = t.set.iter().map(|s| crate::commands::golden_path(s, &gd)).collect();
-            set.extend([format!("input.scenario={}", file.display()), "shots_from=scenario".into(), format!("debug.dlist=@0+{frames}"), "debug.seed=1".into()]);
+            set.extend([format!("input.scenario={}", file.display()), "shots_from=scenario".into(), format!("debug.dlist=@0+{frames}"), "debug.seed=1".into(), "debug.rand=actor".into()]);
             for s in set {
                 a.extend(["--set".into(), s]);
             }
@@ -300,11 +278,11 @@ mod tests {
         let shadow = "~ A#35 B#35 s2 l1 p0 disp 1,1,1 prog=5:1 | @2189 libs - in gsys::LocalShadowManager::CountLightVisibility<gsys::ColorCopyPass::DrawExposureSums from 0<x: ubo:5:1 +256 #1>+256 #2 @0x0: -46.1194>-46.1195";
         let d = parse(shadow).unwrap();
         assert_eq!(d.blocks, vec![("ubo:5:1".to_string(), 256, vec![0])]);
-        assert_eq!(known(&d), Some("companion"));
+        assert_eq!(known(&d), None, "the player's local shadow is no known exception");
         let grid = "~ A#3 B#3 s5 l1 p34 draw tris 0 3 i1 b0 prog=0:1 | @9 libs - in gsys::DeferredLighting::Draw<gsys::ColorCopyPass::DrawLighting from 0<x: ubo:1:0 +13568 #1>+13568 #2 @0x11d8: 6.99>6.98; @0x12b0: 5.80>5.79";
         let d = parse(grid).unwrap();
         assert_eq!(d.blocks[0].2, vec![0x11d8, 0x12b0]);
-        assert_eq!(known(&d), Some("depth-grid"));
+        assert_eq!(known(&d), None, "the depth grid is no known exception");
         let fluid = "~ A#16 B#16 s2 l1 p0 disp 64,64,1 prog=5:1 | @1467 libs - in gsys::SimulateFluid<gsys::ColorCopyPass::DrawStartCompute from 0<x: ubo:5:0 +704 #1>+704 #2 @0x250: 1>2";
         assert_eq!(known(&parse(fluid).unwrap()), None);
         let camera = "~ A#4 B#4 s5 l1 p34 draw tris 0 3 i1 b0 prog=0:1 | @9 libs - in gsys::DeferredLighting::Draw<x from 0<x: ubo:1:0 +13568 #1>+13568 #2 @0x40: 1>2";
@@ -314,6 +292,6 @@ mod tests {
         let vfx = "~ A#566 B#566 s5 l1 p59 draw tristrip 0 4 i25 b0 prog=0:1 | @3174 libs - in nn::vfx::ParticleRenderer::DrawParticles<nn::vfx::Emitter::Draw from 0<x: args tristrip 0 4 i26 b0>tristrip 0 4 i25 b0; ubo:0:11 +464 #1>+464 #2 @0x16c: 121>65";
         let d = parse(vfx).unwrap();
         assert!(d.args);
-        assert_eq!(known(&d), Some("particles"));
+        assert_eq!(known(&d), None, "the particles are no known exception");
     }
 }
