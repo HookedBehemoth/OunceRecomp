@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace nn::gfx {
 
@@ -607,41 +608,49 @@ enum class DepthMode : u32 {
     NearIsZero = 1,
 };
 
-/// What nvnDeviceGetInteger is asked (NVN's device info numbers)
+/// What nvnDeviceGetInteger is asked (NVN's device info numbers, as renderer/api/nvn_api.h names them)
 enum class DeviceInfo : u32 {
-    UniformBufferAlignment = 4,
-    IndirectDrawAlignment = 10,
-    CounterAlignment = 13,
+    UniformBufferAlignment = 0x4,
+    CounterAlignment = 0xa,
+    IndirectDrawAlignment = 0xd,
     TextureDescriptorSize = 0xf,
     SamplerDescriptorSize = 0x10,
     ReservedTextureDescriptors = 0x11,
     ReservedSamplerDescriptors = 0x12,
-    ScratchMemoryScaleFactorMinimum = 0x18,
-    ScratchMemoryGranularity = 0x1a,
+    CommandBufferControlAlignment = 0x14,
+    ShaderScratchMemoryScaleFactorRecommended = 0x18,
+    ShaderScratchMemoryAlignment = 0x19,
+    ShaderScratchMemoryGranularity = 0x1a,
     SupportsAstcFormats = 0x2a,
-    GpuCodeMaxMajor = 0x2e,
-    GpuCodeMinMajor = 0x2f,
-    GpuCodeMaxMinor = 0x30,
-    GpuCodeMinMinor = 0x31,
-    QueryAlignment = 0x35,
-    ZcullStorageAlignment = 0x36,
-    LinearTextureStrideAlignment = 0x39,
-    ShaderCodePadding = 0x4e,
-    /// A queue's command memory as the queue memory settings' defaults take it (the number before the default's)
-    QueueCommandMemoryMinSize = 0x51,
-    /// The command memory size sead's queue takes when its settings say -1
-    QueueCommandMemoryDefaultSize = 0x52,
-    /// The compute memory size sead's queue takes when its settings say -1, also the settings' default
-    QueueComputeMemoryDefaultSize = 0x55,
-    /// A queue's control memory as the queue memory settings' defaults take it (the number before the default's)
-    QueueControlMemoryMinSize = 0x5b,
-    /// The control memory size sead's queue takes when its settings say -1
-    QueueControlMemoryDefaultSize = 0x5c,
+    GlslcMaxSupportedGpuCodeMajorVersion = 0x2e,
+    GlslcMinSupportedGpuCodeMajorVersion = 0x2f,
+    GlslcMaxSupportedGpuCodeMinorVersion = 0x30,
+    GlslcMinSupportedGpuCodeMinorVersion = 0x31,
+    IndirectDispatchAlignment = 0x35,
+    ZcullSaveRestoreAlignment = 0x36,
+    LinearTextureStrideAlignment = 0x38,
+    LinearRenderTargetStrideAlignment = 0x39,
+    ShaderCodeMemoryPoolPaddingSize = 0x4e,
+    QueueCommandMemoryMinSize = 0x51,      // agl's queue memory settings' command memory (gfx_queue_memory_defaults)
+    QueueCommandMemoryDefaultSize = 0x52,  // sead's queue's command memory when its argument says -1
+    QueueComputeMemoryDefaultSize = 0x55,  // its compute memory then, and the settings' compute memory
+    QueueControlMemoryMinSize = 0x5b,      // the settings' control memory
+    QueueControlMemoryDefaultSize = 0x5c,  // sead's queue's control memory when its argument says -1
+    // (past renderer/api/nvn_api.h's list: named by what nn::gfx's buffer alignment asks them for)
     ConditionalRenderAlignment = 0x6f,
     TransformFeedbackAlignment = 0x71,
     TransformFeedbackControlAlignment = 0x72,
     TransformFeedbackStrideAlignment = 0x73,
     ShaderBufferAlignment = 0x7c,
 };
+
+/// A queue's builder flags (NVN's: renderer/api/nvn_api.h names the first two)
+enum class QueueFlags : u32 {
+    None = 0,
+    NoFragmentInterlock = 1u << 0,
+    NoZcull = 1u << 1,
+    Flag3 = 1u << 3,   // (not in renderer/api/nvn_api.h; sead's queue sets it)
+};
+NN_UTIL_ENUM_FLAGS(QueueFlags)
 
 }  // namespace nn::gfx

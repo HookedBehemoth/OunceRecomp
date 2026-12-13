@@ -1750,8 +1750,10 @@
 80f48eb0 sead_task_mgr_create             # the TaskMgr with the root task's factory
 80f5b5a0 wm_world_type_parse              # docs/graphics/shadows.md "The rendering mode": WorldParam WorldType name hash -> index (g_83e7a8e0: 0 None, 1 MainField, 2 Dungeon, 3 unnamed); not the rendering mode
 80f5d470 gamebancparam_rendering_mode_parse # zoo/scene.cpp: GameBancParam RenderingMode, the name hash searched in g_83f38bb0 (seven hashes), the index stored at param +0x2e4; docs/graphics/shadows.md "The rendering mode": index 0 MainField, 1 Dungeon, 2 Viewer
-80f69040 sead_device_queue_pools          # work/assets/native/engine-layers.md, games/oot/patches/pools.c: the queue, the display's buffers, the events' pool (0x12, 4 KB), the command memory (0x12) with 32-byte mapped buffers at its end, the shader scratch memory (0x21)
+80f69040 sead_device_queue_pools          # libs/include/agl/agl_DrawHolder.h agl::PrimaryQueue::Create (GUEST_REPLACE): work/assets/native/engine-layers.md: the queue, the display's buffers, the events' pool (0x12, 4 KB), the command memory (0x12) with 32-byte mapped buffers at its end, the shader scratch memory (0x21)
 80f69970 window_interval                   # replaced by libs' agl::BlitWindow::SetPresentInterval (GUEST_REPLACE)
+80f699a0 blit_window_add_format           # libs/include/agl/agl_WindowBlit.h agl::BlitWindow::AddFormat (GUEST_CALL): the NVN format added to the list unless it is there
+80f69a30 blit_window_construct            # libs/include/agl/agl_WindowBlit.h agl::BlitWindow::Construct (GUEST_CALL): its class (0x84c17050), the format list (f_80f69af0) with RGBA8, interval 1, 2 textures
 80f6a7e0 memory_pool_allocator_heap_init  # games/oot/patches/pools.c survey: "MemoryPoolAllocatorMgrHeap": a gfx_memory_pool_init pool (0xa2, 8 MB) under a NumberLineAllocator
 80f6ab00 gfx_buffer_info_alignment_get    # libs/src/gfx/gfx_Memory.cpp (nn::gfx::Buffer::GetBufferAlignment): (device, BufferInfo) gfx_buffer_alignment_get of the info's GPU access flags (+4)
 80f6b850 gsys_vfx_system_ctor             # libs/include/nn/vfx/vfx_System.h: the game's vfx System (0x22e0 bytes, from gsys_vfx_mgr_init): memset of the first 0xeb0 bytes, base ctor f_80f6beb0, vtable 0x84c1fd38 at +0; then System::Initialize is f_81236160

@@ -23,10 +23,10 @@ u32 GetBufferAlignment(const Device* pDevice, u32 usage) {
     const auto requireInfo = [&](DeviceInfo info) { require(GetInteger(pDevice, info)); };
     if (usage & BufferUsage_Constant) requireInfo(DeviceInfo::UniformBufferAlignment);
     if (usage & BufferUsage_Query) {
-        requireInfo(DeviceInfo::CounterAlignment);
-        requireInfo(DeviceInfo::QueryAlignment);
+        requireInfo(DeviceInfo::IndirectDrawAlignment);
+        requireInfo(DeviceInfo::IndirectDispatchAlignment);
     }
-    if (usage & BufferUsage_Indirect) requireInfo(DeviceInfo::IndirectDrawAlignment);
+    if (usage & BufferUsage_Indirect) requireInfo(DeviceInfo::CounterAlignment);
     if (usage & BufferUsage_UnorderedAccess) require(0x20);
     if (usage & BufferUsage_TextureOrImage) require(0x200);
     if (usage & BufferUsage_ShaderCode) requireInfo(DeviceInfo::ShaderBufferAlignment);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nn/gfx/gfx_Enum.h"
+#include "nvn/nvn_Object.h"
 #include "nn/types.h"
 
 namespace nn::gfx {
@@ -199,6 +200,22 @@ public:
     virtual void QueuePresentTexture(void* pQueue, void* pWindow, s32 textureIndex) {}
     virtual bool SyncInit(void* pSync, void* pDevice) { return true; }
     virtual u32 SyncWait(const void* pSync, u64 timeout) = 0;
+    /// nvnSyncInitialize on an NVN device
+    virtual bool NvnSyncInitialize(NvnSyncObject* pSync, NvnDeviceObject* pNvnDevice) = 0;
+    /// A queue's builder and nvnQueueInitialize
+    virtual void QueueBuilderSetDevice(NvnQueueBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) = 0;
+    virtual void QueueBuilderSetDefaults(NvnQueueBuilderObject* pBuilder) = 0;
+    virtual void QueueBuilderSetFlags(NvnQueueBuilderObject* pBuilder, QueueFlags flags) = 0;
+    virtual void QueueBuilderSetCommandMemorySize(NvnQueueBuilderObject* pBuilder, s64 size) = 0;
+    virtual void QueueBuilderSetComputeMemorySize(NvnQueueBuilderObject* pBuilder, s64 size) = 0;
+    virtual void QueueBuilderSetControlMemorySize(NvnQueueBuilderObject* pBuilder, s64 size) = 0;
+    virtual s64 QueueBuilderGetQueueMemorySize(const NvnQueueBuilderObject* pBuilder) = 0;
+    virtual void QueueBuilderSetQueueMemory(NvnQueueBuilderObject* pBuilder, u8* pMemory, s64 size) = 0;
+    virtual bool QueueInitialize(NvnQueueObject* pQueue, const NvnQueueBuilderObject* pBuilder) = 0;
+    /// An event's builder: its word at the offset of the pool; nvnEventInitialize
+    virtual void EventBuilderSetDefaults(NvnEventBuilderObject* pBuilder) = 0;
+    virtual void EventBuilderSetStorage(NvnEventBuilderObject* pBuilder, const NvnMemoryPoolObject* pPool, s64 offset) = 0;
+    virtual bool EventInitialize(NvnEventObject* pEvent, const NvnEventBuilderObject* pBuilder) = 0;
     virtual void EventSignal(void* pEvent, u32 mode, u32 value) {}
     virtual u32 EventGetValue(const void* pEvent) { return 0; }
     virtual u64 DeviceGetTimestampInNanoseconds(const void* pDevice, const void* pCounterData) { return 0; }

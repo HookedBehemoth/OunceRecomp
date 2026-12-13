@@ -43,6 +43,12 @@ struct BlitWindow {
     u8 formatDirty = 0;                           // +0xc8
 
     const void* const* GetTexture() const { return &pTextures[texture < TextureCount ? texture : 0u]; }
+    /// Made in its memory: its class, the format list with RGBA8, no textures, interval 1 (blit_window_construct)
+    GUEST_CALL(blit_window_construct) void Construct();
+    /// The format added to the list unless it is there (blit_window_add_format)
+    GUEST_CALL(blit_window_add_format) void AddFormat(u32 nvnFormat);
+    /// The textures: 3 when the bit 0 is set, else 2, all active (f_80f69950)
+    void SetTextureCount(u8 tripleBuffer) { numActiveTextures = numTextures = (tripleBuffer & 1) != 0 ? 3 : 2; }
     GUEST_REPLACE(window_interval) void SetPresentInterval(u8 interval);
     GUEST_REPLACE(window_active_textures) void SetNumActiveTextures(u8 count);
     void AcquireTexture(u32& waitIndex, u32& recordIndex, u32 ringCount);

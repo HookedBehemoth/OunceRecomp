@@ -2,6 +2,7 @@
 
 #include "agl/agl_DrawContext.h"
 #include "engine/engine_Boundary.h"
+#include "nn/gfx/gfx_NvnObject.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 
@@ -10,7 +11,9 @@
 
 namespace agl {
 
+struct BlitWindow;
 struct DrawHolder;
+struct PrimaryQueueArg;
 
 namespace lyr {
 struct CommandList;
@@ -49,7 +52,7 @@ struct PrimaryQueue {
     void* pQueue = nullptr;                 // +0x068: the main NVN queue
     void* pPrimaryTexturePool = nullptr;    // +0x070
     void* pPrimarySamplerPool = nullptr;    // +0x078
-    u8 reserved080[8] = {};
+    BlitWindow* pWindow = nullptr;          // +0x080: the window's textures (none when the argument's size is not positive)
     void* pCounterBuffers[RingCount] = {};  // +0x088: NVNbuffer*
     u8* pCounterData[RingCount] = {};       // +0x098
     void* pScratchPool = nullptr;           // +0x0a8
@@ -58,7 +61,8 @@ struct PrimaryQueue {
     void* pFences[RingCount] = {};          // +0x0b8: NVNsync*
     u8 reserved0c8[8] = {};
     u8 submitPreviousGate = 0;              // +0x0d0
-    u8 reserved0d1[0x0e0 - 0x0d1] = {};
+    u8 reserved0d1[7] = {};
+    void* pEventPool = nullptr;             // +0x0d8: the NVNmemoryPool of the events' words (4 KB)
     EventSlot events[RingCount];            // +0x0e0: NVNevent[2]
     u32 ringCount = 0;                      // +0x160
     u32 recordIndex = 0;                    // +0x164
@@ -85,6 +89,13 @@ struct PrimaryQueue {
     u8 unk2a9 = 0;                          // +0x2a9: GraphicsDeviceArg::unk11
     u8 reserved2aa[6] = {};
 
+    /// The queue (its builder's sizes the argument's, -1: the NVN device's defaults), the window's textures when the
+    /// argument's size is positive, the events' pool and two events, the primary command buffer's memory (the ring's
+    /// commands and a 32-byte mapped counter buffer each), the shader scratch memory and the ring's fences, from the heap
+    /// (sead_device_queue_pools)
+    GUEST_REPLACE(sead_device_queue_pools) void Create(NvnDeviceObject* pDevice, NvnTexturePoolObject* pTexturePool,
+                                                        NvnSamplerPoolObject* pSamplerPool, const PrimaryQueueArg& arg,
+                                                        sead::Heap* pHeap);
     GUEST_REPLACE(frame_gate_primary) void BeginPrimaryGate();                // frame_gate_primary
     GUEST_REPLACE(primary_signal) void SignalPrimaryEvent();              // f_83490800
     void* GetRecordCounterBuffer() const { return pCounterBuffers[recordIndex < RingCount ? recordIndex : 0u]; }
@@ -101,6 +112,8 @@ static_assert(NN_OFFSETOF(PrimaryQueue, pCounterData) == 0x98 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, pScratchPool) == 0xa8 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, pFences) == 0xb8 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, submitPreviousGate) == 0xd0 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, pWindow) == 0x80 - 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueue, pEventPool) == 0xd8 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, events) == 0xe0 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, ringCount) == 0x160 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, recordIndex) == 0x164 - 0x30);
@@ -129,6 +142,38 @@ struct GraphicsDevice : GraphicsDeviceHead, PrimaryQueue {
 };
 static_assert(sizeof(GraphicsDevice) == 0x30 + sizeof(PrimaryQueue));
 static_assert(sizeof(GraphicsDevice) == 0x2b0);
+
+/// The primary queue's making's argument (sead_framework_graphics_init's: sead_device_queue_pools)
+struct PrimaryQueueArg {
+    s32 computeMemorySize = 0;     // +0x00: the queue's; -1: the NVN device's default
+    s32 commandMemorySize = 0;     // +0x04
+    s32 controlMemorySize = 0;     // +0x08
+    u8 reserved0c[4] = {};
+    u32 primaryCommandSize = 0;    // +0x10: the primary command buffer's commands, each of the ring (0: none)
+    u32 primaryControlSize = 0;    // +0x14
+    u32 scratchMemoryScale = 0;    // +0x18: the shader scratch memory, times the NVN device's recommended factor
+    u32 ringCount = 0;             // +0x1c
+    f32 windowWidth = 0.0f;        // +0x20
+    f32 windowHeight = 0.0f;       // +0x24
+    u8 reserved28[4] = {};
+    u8 tripleBuffer = 0;           // +0x2c: bit 0: the window's textures 3, else 2
+    u8 reserved2d[3] = {};
+    u32 presentInterval = 0;       // +0x30
+    u8 reserved34 = 0;
+    u8 prefersRgba16f = 0;         // +0x35: the window's added format RGBA16F, else RGB10A2
+    u8 reserved36[2] = {};
+    void* pNativeWindow = nullptr; // +0x38
+    const void* pDisplay = nullptr;      // +0x40: the vi display (a guess: the framework's +0x1a8); with the layer, a
+                                         // format is added
+    const void* pLayer = nullptr;        // +0x48: the vi layer the native window is of
+    const char* pName = nullptr;         // +0x50: kept in s_pFrameworkName
+};
+static_assert(NN_OFFSETOF(PrimaryQueueArg, ringCount) == 0x1c);
+static_assert(NN_OFFSETOF(PrimaryQueueArg, presentInterval) == 0x30);
+static_assert(NN_OFFSETOF(PrimaryQueueArg, pNativeWindow) == 0x38);
+static_assert(sizeof(PrimaryQueueArg) == 0x58);
+/// The framework's name the primary queue's making keeps ("sead::GameFrameworkOunce")
+__attribute__((weak)) extern const char* s_pFrameworkName;
 
 /// The graphics device's making's argument (sead_framework_graphics_init's)
 struct GraphicsDeviceArg {

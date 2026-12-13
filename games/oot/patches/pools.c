@@ -68,14 +68,8 @@ PATCH_AT(0x82105598, word(0xd63f0100), after, none, pools_ndve_textures_end) { n
 /* NDVE's programs' pool (0x64, ndve_programs_init_b 0x82105ec8) */
 PATCH_AT(0x82105ed4, word(0xd63f0100), before, none, pools_ndve_programs) { nvn_pool_role_begin(NVN_POOL_ROLE_HOST, "ndve_programs_init_b"); }
 PATCH_AT(0x82105ed4, word(0xd63f0100), after, none, pools_ndve_programs_end) { nvn_pool_role_end(); }
-/* sead_device_queue_pools: the events' words (0x12, 0x80f692d4; written by the host) and the command memory (0x12,
-   0x80f6946c; the host translates it). Its shader scratch memory (0x21, 0x80f69714) is the GPU's: VRAM under any GPU role */
-PATCH_AT(0x80f692dc, word(0xd63f0100), before, none, pools_sead_events) { nvn_pool_role_begin(NVN_POOL_ROLE_HOST, "sead_device_queue_pools events"); }
-PATCH_AT(0x80f692dc, word(0xd63f0100), after, none, pools_sead_events_end) { nvn_pool_role_end(); }
-PATCH_AT(0x80f69474, word(0xd63f0100), before, none, pools_sead_commands) { nvn_pool_role_begin(NVN_POOL_ROLE_HOST, "sead_device_queue_pools commands"); }
-PATCH_AT(0x80f69474, word(0xd63f0100), after, none, pools_sead_commands_end) { nvn_pool_role_end(); }
-PATCH_AT(0x80f6971c, word(0xd63f0100), before, none, pools_sead_scratch) { nvn_pool_role_begin(NVN_POOL_ROLE_SHARED, "sead_device_queue_pools scratch"); }
-PATCH_AT(0x80f6971c, word(0xd63f0100), after, none, pools_sead_scratch_end) { nvn_pool_role_end(); }
+/* sead_device_queue_pools' pools (the events' words and the command memory: Host; the shader scratch memory: Shared) are
+   libs' (agl::PrimaryQueue::Create): it declares their roles */
 /* the texture and sampler descriptor pools' memory (0x22): libs' (agl::GraphicsDevice::CreateDescriptorPools) declares
    its role, Host: the host translates the descriptors */
 /* agl pools never bound: agl_res_memory_pool_create's (0x24, 202 MB: libs' agl::ResourceHeapMemory::CreatePool declares

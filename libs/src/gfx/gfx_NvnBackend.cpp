@@ -688,6 +688,39 @@ public:
     }
     bool SyncInit(void* pSync, void* pDevice) override { return nvn::SyncInitialize(pSync, GetNvnDevice(pDevice)) != 0; }
     u32 SyncWait(const void* pSync, u64 timeout) override { return nvn::SyncWait(pSync, timeout); }
+    bool NvnSyncInitialize(NvnSyncObject* pSync, NvnDeviceObject* pNvnDevice) override { return nvn::SyncInitialize(pSync, pNvnDevice) != 0; }
+    void QueueBuilderSetDevice(NvnQueueBuilderObject* pBuilder, NvnDeviceObject* pNvnDevice) override {
+        nvn::QueueBuilderSetDevice(pBuilder, pNvnDevice);
+    }
+    void QueueBuilderSetDefaults(NvnQueueBuilderObject* pBuilder) override { nvn::QueueBuilderSetDefaults(pBuilder); }
+    void QueueBuilderSetFlags(NvnQueueBuilderObject* pBuilder, QueueFlags flags) override {
+        nvn::QueueBuilderSetFlags(pBuilder, static_cast<s32>(flags));
+    }
+    void QueueBuilderSetCommandMemorySize(NvnQueueBuilderObject* pBuilder, s64 size) override {
+        nvn::QueueBuilderSetCommandMemorySize(pBuilder, size);
+    }
+    void QueueBuilderSetComputeMemorySize(NvnQueueBuilderObject* pBuilder, s64 size) override {
+        nvn::QueueBuilderSetComputeMemorySize(pBuilder, size);
+    }
+    void QueueBuilderSetControlMemorySize(NvnQueueBuilderObject* pBuilder, s64 size) override {
+        nvn::QueueBuilderSetControlMemorySize(pBuilder, size);
+    }
+    s64 QueueBuilderGetQueueMemorySize(const NvnQueueBuilderObject* pBuilder) override {
+        return nvn::QueueBuilderGetQueueMemorySize(pBuilder);
+    }
+    void QueueBuilderSetQueueMemory(NvnQueueBuilderObject* pBuilder, u8* pMemory, s64 size) override {
+        nvn::QueueBuilderSetQueueMemory(pBuilder, pMemory, size);
+    }
+    bool QueueInitialize(NvnQueueObject* pQueue, const NvnQueueBuilderObject* pBuilder) override {
+        return nvn::QueueInitialize(pQueue, pBuilder) != 0;
+    }
+    void EventBuilderSetDefaults(NvnEventBuilderObject* pBuilder) override { nvn::EventBuilderSetDefaults(pBuilder); }
+    void EventBuilderSetStorage(NvnEventBuilderObject* pBuilder, const NvnMemoryPoolObject* pPool, s64 offset) override {
+        nvn::EventBuilderSetStorage(pBuilder, pPool, offset);
+    }
+    bool EventInitialize(NvnEventObject* pEvent, const NvnEventBuilderObject* pBuilder) override {
+        return nvn::EventInitialize(pEvent, pBuilder) != 0;
+    }
     void EventSignal(void* pEvent, u32 mode, u32 value) override { nvn::EventSignal(pEvent, mode, value); }
     u32 EventGetValue(const void* pEvent) override { return nvn::EventGetValue(pEvent); }
     u64 DeviceGetTimestampInNanoseconds(const void* pDevice, const void* pCounterData) override {

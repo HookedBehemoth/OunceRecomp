@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 
+#include "nvn/nvn_Object.h"
+
 // The NVN entry points the translated code calls, one line each: NVN_PROC(result, name after "nvn", parameters, arguments).
 // The game's executable makes a function for each line (games/oot/patches/frame_spine.c) that calls the renderer's function
 // of that name. Read as C and as C++
@@ -223,6 +225,18 @@
     NVN_PROC(void, QueueWaitSync, (void* pQueue, const void* pSync), pQueue, pSync) \
     NVN_PROC(void, QueuePresentTexture, (void* pQueue, void* pWindow, int32_t textureIndex), pQueue, pWindow, textureIndex) \
     NVN_PROC(uint32_t, SyncInitialize, (void* pSync, void* pDevice), pSync, pDevice) \
+    NVN_PROC(void, QueueBuilderSetDevice, (NvnQueueBuilderObject* pBuilder, NvnDeviceObject* pDevice), pBuilder, pDevice) \
+    NVN_PROC(void, QueueBuilderSetDefaults, (NvnQueueBuilderObject* pBuilder), pBuilder) \
+    NVN_PROC(void, QueueBuilderSetFlags, (NvnQueueBuilderObject* pBuilder, int32_t flags), pBuilder, flags) \
+    NVN_PROC(void, QueueBuilderSetCommandMemorySize, (NvnQueueBuilderObject* pBuilder, int64_t size), pBuilder, size) \
+    NVN_PROC(void, QueueBuilderSetComputeMemorySize, (NvnQueueBuilderObject* pBuilder, int64_t size), pBuilder, size) \
+    NVN_PROC(void, QueueBuilderSetControlMemorySize, (NvnQueueBuilderObject* pBuilder, int64_t size), pBuilder, size) \
+    NVN_PROC(int64_t, QueueBuilderGetQueueMemorySize, (const NvnQueueBuilderObject* pBuilder), pBuilder) \
+    NVN_PROC(void, QueueBuilderSetQueueMemory, (NvnQueueBuilderObject* pBuilder, uint8_t* pMemory, int64_t size), pBuilder, pMemory, size) \
+    NVN_PROC(uint32_t, QueueInitialize, (NvnQueueObject* pQueue, const NvnQueueBuilderObject* pBuilder), pQueue, pBuilder) \
+    NVN_PROC(void, EventBuilderSetDefaults, (NvnEventBuilderObject* pBuilder), pBuilder) \
+    NVN_PROC(void, EventBuilderSetStorage, (NvnEventBuilderObject* pBuilder, const NvnMemoryPoolObject* pPool, int64_t offset), pBuilder, pPool, offset) \
+    NVN_PROC(uint32_t, EventInitialize, (NvnEventObject* pEvent, const NvnEventBuilderObject* pBuilder), pEvent, pBuilder) \
     NVN_PROC(uint32_t, SyncWait, (const void* pSync, uint64_t timeout), pSync, timeout) \
     NVN_PROC(void, EventSignal, (void* pEvent, uint32_t mode, uint32_t value), pEvent, mode, value) \
     NVN_PROC(uint32_t, EventGetValue, (const void* pEvent), pEvent) \
