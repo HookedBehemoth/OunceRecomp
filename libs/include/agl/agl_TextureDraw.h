@@ -42,21 +42,20 @@ void FillColor(DrawHolder& holder, const DynamicTextureShape& shape, const f32 (
 /// layers, for the program (f_83559b50)
 void FillColorLayer(DrawHolder& holder, TextureSamplerData& texture, const f32* pColor, u32 layer);
 
-namespace detail {
-/// The bytes as the program's constant, when it has it; false when it has none (the setters' body)
-bool SetConstantBytes(DrawHolder& holder, const ShaderProgram& program, ProgramConstant constant, const void* pData, u64 size);
-}  // namespace detail
+/// The bytes as the program's constant, when it has it; false when it has none (the typed setters' body). Named
+/// SetConstant, as the setter before them was: a capture names the commands it records by it (dlist's issuers)
+bool SetConstant(DrawHolder& holder, const ShaderProgram& program, ProgramConstant constant, const void* pData, u64 size);
 
 /// A constant of the program, the value's bytes, when it has it; false when it has none
 template <typename T>
     requires(!__is_pointer(T))
 bool SetConstant(DrawHolder& holder, const ShaderProgram& program, ProgramConstant constant, const T& value) {
-    return detail::SetConstantBytes(holder, program, constant, &value, sizeof value);
+    return SetConstant(holder, program, constant, &value, sizeof value);
 }
 /// The same, an array constant's first values one after another
 template <typename T>
 bool SetConstantArray(DrawHolder& holder, const ShaderProgram& program, ProgramConstant constant, nn::util::ArrayView<const T> values) {
-    return detail::SetConstantBytes(holder, program, constant, values.data(), values.size() * sizeof(T));
+    return SetConstant(holder, program, constant, values.data(), values.size() * sizeof(T));
 }
 /// A vec4 constant of the program; false when it has none (shader_uniform_block_bind)
 GUEST_REPLACE(shader_uniform_block_bind) bool SetConstantVec4(const ShaderProgram& program, DrawHolder& holder, ProgramConstant constant,

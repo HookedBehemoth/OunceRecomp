@@ -44,7 +44,7 @@ void UpdateConstants(DrawHolder& holder, u32 offset, u64 size, const void* pData
 
 }  // namespace
 
-bool detail::SetConstantBytes(DrawHolder& holder, const ShaderProgram& program, ProgramConstant constant, const void* pData, u64 size) {
+bool SetConstant(DrawHolder& holder, const ShaderProgram& program, ProgramConstant constant, const void* pData, u64 size) {
     ResolveProgram(program.state.lock, program);
     const u32 offset = program.GetConstantOffset(constant.GetIndex());
     if (offset == LocationWord::kNone) return false;
@@ -53,31 +53,31 @@ bool detail::SetConstantBytes(DrawHolder& holder, const ShaderProgram& program, 
 }
 
 bool SetConstantVec4(const ShaderProgram& program, DrawHolder& holder, ProgramConstant constant, const nn::util::Float4& value) {
-    return detail::SetConstantBytes(holder, program, constant, &value, sizeof value);
+    return SetConstant(holder, program, constant, &value, sizeof value);
 }
 
 bool SetConstantVec4Copy(const ShaderProgram& program, DrawHolder& holder, ProgramConstant constant, const nn::util::Float4& value) {
-    return detail::SetConstantBytes(holder, program, constant, &value, sizeof value);
+    return SetConstant(holder, program, constant, &value, sizeof value);
 }
 
 bool SetConstantVec2(const ShaderProgram& program, DrawHolder& holder, ProgramConstant constant, const nn::util::Float2& value) {
-    return detail::SetConstantBytes(holder, program, constant, &value, sizeof value);
+    return SetConstant(holder, program, constant, &value, sizeof value);
 }
 
 bool SetConstantMatrix34(const ShaderProgram& program, DrawHolder& holder, ProgramConstant constant, const nn::util::MatrixRowMajor4x3f& value) {
-    return detail::SetConstantBytes(holder, program, constant, &value, sizeof value);
+    return SetConstant(holder, program, constant, &value, sizeof value);
 }
 
 bool SetConstantMatrix44(const ShaderProgram& program, DrawHolder& holder, ProgramConstant constant, const nn::util::MatrixRowMajor4x4f& value) {
-    return detail::SetConstantBytes(holder, program, constant, &value, sizeof value);
+    return SetConstant(holder, program, constant, &value, sizeof value);
 }
 
 bool SetConstantFloat(const ShaderProgram& program, DrawHolder& holder, ProgramConstant constant, f32 value) {
-    return detail::SetConstantBytes(holder, program, constant, &value, sizeof value);
+    return SetConstant(holder, program, constant, &value, sizeof value);
 }
 
 bool SetConstantWord(const ShaderProgram& program, DrawHolder& holder, ProgramConstant constant, u32 value) {
-    return detail::SetConstantBytes(holder, program, constant, &value, sizeof value);
+    return SetConstant(holder, program, constant, &value, sizeof value);
 }
 
 void SetConstantWords(const u32& offset, DrawHolder& holder, u32 wordCount, const nn::util::Float4* pValues) {
