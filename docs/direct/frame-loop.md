@@ -1,14 +1,14 @@
 # The game's frame loop
 
 This page describes how one frame of the game runs on the CPU: which threads do what, where the render jobs and layer
-lists are recorded, and how the frame reaches the GPU. Read it before you profile frame time or place a patch or timing
-mark in the frame. For the path from process start to the first frame, see [boot to the main loop](boot-to-main-loop.md).
+lists are recorded, and how the frame reaches the GPU, with what of it is libs' and what is still the game's. Read it
+before you profile frame time, place a patch or timing mark in the frame, or port a piece of the loop. For the path from
+process start to the first frame, see [boot to the main loop](boot-to-main-loop.md).
 
 The function names below are labels from `games/oot/labels.txt`; search that file for a label to find its address.
-
-The loop, its threads and its stages are the game's. The render jobs, the layer lists and the functions of steps 3 to 5
-and of the Presentation Thread run libs' code ([the frame spine](../graphics/seam/frame-spine.md),
-`libs/include/agl/agl_DisplayFrame.h`), in the same order.
+Sizes are in instructions. The frame object is `agl::DisplayFrame` (`libs/include/agl/agl_DisplayFrame.h`, the class
+of `vt_display_frame`: sead's game framework); the window's framework (`vt_window_framework`) has the same entries for
+every slot below but +0xe0 and +0x128.
 
 ## The threads that do the frame's work
 
@@ -26,36 +26,67 @@ The other threads (resource loading, audio, decompression, UI text) sleep in the
 
 ## One frame on the main thread
 
-The main loop (`frame_main_loop`) calls the framework's frame function forever. A frame is, in order:
+The main loop calls the frame's procFrame (its virtual +0xe0) forever. A frame is, in order:
 
-1. **Frame start** (`frame_global_step`): the display rate, the frame-rate controller and the game step (60 / the
-   presentation interval).
-2. **Calc** (`frame_proc_calc`): the calc method tree. Its center is the ModuleSystem's `module_calc`, which runs three
-   stages of the module job graph on the main thread and the five workers, and joins them:
-   - **Stage A**, game logic on the BaseProc executors.
-   - **Stage B**, short; its content is not identified.
-   - **Stage C**: the calc jobs (culling: `job_calc_runner`), then the **render jobs** (`render_job_record`, about 17
-     rounds of six), a second BaseProc step, then the **layer lists**, including the 3D pipeline.
-3. **Wait and acquire** (`frame_wait_present_acquire`): wait until the Presentation Thread finished the previous
-   present, then `nvnWindowAcquireTexture`. The host's display pacing acts here (`pacing=off` turns it off, `pacing=settled` while the scene is settled).
-4. **Draw** (`frame_proc_draw`): record the gate primary. It begins with a GPU wait on the gate event, records the queue
-   heads and one `CallCommands` of the nine layer lists recorded in stage C, then the final composite to the window
-   texture. Then it sends message 1 to the Presentation Thread.
-5. **Frame end** (`frame_end_wait_and_gate`): start the frame-end stage (the next frame's game logic, which runs on into
-   the next frame), wait for the previous frame's fence and for the window or vsync, then signal the gate event from the
-   CPU with `nvnEventSignal(value 1)`.
+| Step | Function | Size | Owner |
+|---|---|---|---|
+| the loop | `frame_main_loop`: `for (;;)` vt +0xe0 | 10 | game |
+| procFrame | `frame_global_step` (vt +0xe0): the display's refresh rate and VRR (nn::vi), the rate update (vt +0x128), the global step (60 / the presentation interval: `g_84d61fc8`; the freeze's and the frame seconds' patch at its divide, `oot_probes.c` `hos_oot_frame_step`), the system's messages, then a tail call of the body | 40 | game |
+| the rate update | `f_804fbd60` (vt +0x128): `frame_rate_controller` under VRR, else `f_83b6ef60` (the fixed-rate controller); `frame_variable_refresh` | 15, 210, 128, 89 | game |
+| the system's messages | `frame_app_messages`: nn::oe's notifications (focus, operation and performance mode, graphics scale) | 111 | game |
+| the body | `frame_body` (procFrame_ of sead's GameFrameworkNx): the HDR state (nn::vi), then the steps below, the frame's ticks, the suspend request (+0x24e, +0x24f). Its frame-end tick is a patch (`frame_sleep.c` `hos_oot_frame_end_tick`) | 145 | game |
+| the task manager | `frame_task_mgr_pre`: the TaskMgr's pre method tree, its destroy and create requests | 68 | game |
+| **calc** | `frame_proc_calc` (vt +0xf0, thunk `f_83b6eb40`): the task manager's next tasks (`sead_task_mgr_prepare_next`, `sead_task_mgr_create_next`), the root task's calc method tree | 58 | game |
+| reset | `frame_proc_reset` (vt +0x70): the reset requests | 34 | game |
+| **wait and acquire** | `frame_wait_present_acquire` (vt +0x120): wait for the previous present, acquire the window texture. The host's display pacing acts here (`pacing=off`, `pacing=settled`) | | libs `DisplayFrame::WaitPresentAcquire` |
+| **draw** | `frame_proc_draw` (vt +0xe8, thunk `f_83b6eb30`): record the gate primary: the GPU wait on the gate event, the queue heads, the draw method tree (one `CallCommands` of the nine layer lists recorded in stage C), the final composite to the window texture; then message 1 to the Presentation Thread | | libs `DisplayFrame::ProcDraw` |
+| **frame end** | `frame_end_wait_and_gate` (vt +0x110, thunk `f_8042cd10`): the frame-end callback, the previous frame's fence and the window or vsync, then the CPU gate signal (`nvnEventSignal(value 1)`) | | libs `DisplayFrame::EndWaitAndGate` |
+| the frame-end callback | `frame_end_callback` (the frame's +0x188, with 0 and 1): with 1, `frame_end_stage_kick`: the ModuleSystem's frame-end stage (the next frame's game logic, which runs on into the next frame) | 51, 53 | game, called by libs |
+
+The calc method tree's centre is the ModuleSystem's `module_calc` (621), which runs the module job graph's stages on the
+main thread and the five workers (`job_graph_build` 196, `job_graph_run_and_join` 129, `job_scheduler`), and joins
+each:
+
+- a stage left running (its flag +0xd38 bit 2) is joined first; then the game clock (+0xd58), the frame-time object
+  (`frame_seconds_from_ratio` 283) and the controllers' and listeners' step;
+- **Stage A**, game logic on the BaseProc executors.
+- **Stage B**, short; its content is not identified.
+- **Stage C**: the calc jobs (culling: `job_calc_runner`), then the **render jobs** (`render_job_record`, about 17
+  rounds of six), a second BaseProc step, then the **layer lists**, including the 3D pipeline. The node's bits 9, 0xa
+  and 0xf are libs' (`gsys::RecordFrame`, [the frame spine](../graphics/seam/frame-spine.md)); the graph, its joins
+  and the other bits are the game's.
+
+Its divide of the frame's step has the frame seconds' and the freeze's patch (`oot_probes.c` `hos_oot_frame_step_probe`).
 
 So **render jobs and layer lists are recorded in the calc phase**, not the draw phase. The draw phase only records the
 gate primary and calls the lists.
 
 ## The Presentation Thread
 
-The Presentation Thread (`frame_present_submit`) waits on the GPU for the window, submits the async-compute lists, the
-queue heads and the gate primary, places a fence, then polls the gate event in 1 ms sleeps until the main thread's
-signal. Then it presents (`frame_queue_present`) and signals the present-done event that step 3 of the next frame
-waits for.
+A `sead::DelegateThread` made in `sead_framework_graphics_init` (the frame's +0x1b8), started by `thread_sead_entry`
+(35). Its loop is sead's for every thread: `thread_sead_loop_a` (30) around `thread_sead_loop_b` (26), which takes
+each message (`sead_message_queue_receive`) until the quit message and hands it to the thread's calc (vt +0x70); that
+calls the delegate (`f_800ae110`, 13), whose member function `f_800ae150` (3) calls the frame's SubmitFrame (vt +0xf8,
+thunk `f_805902b0`): `frame_present_submit`, libs' `DisplayFrame::SubmitPresent`. It waits on the GPU for the window,
+submits the async-compute lists, the queue heads and the gate primary, places a fence, then polls the gate event in 1
+ms sleeps until the main thread's signal; then it presents (`frame_queue_present`, libs' `DisplayFrame::Present`) and
+signals the present-done event that step "wait and acquire" of the next frame waits for.
+
+Without the thread (+0x228 clear) the draw step submits the frame itself (`SubmitFrame`, the same function).
 
 In the back end, everything is recorded by then; see [the back end's architecture](architecture.md#submission).
+
+## The waits between them
+
+| Wait | Where | Who |
+|---|---|---|
+| the previous present done (present-done event) | `WaitPresentAcquire` on the main thread, signalled by `SubmitPresent` | libs |
+| the window texture (acquire sync) | `SubmitPresent` on the GPU queue; `EndWaitAndGate` on the CPU | libs |
+| the previous frame's fence, or vsync | `EndWaitAndGate` | libs |
+| the gate event (value 1) | `SubmitPresent` polls it; `EndWaitAndGate` signals it; the gate primary waits for it on the GPU | libs |
+| message 1 (submit) | `ProcDraw` sends it, the Presentation Thread's loop takes it | libs sends; the loop is the game's (sead's) |
+| the job stages' joins | `job_graph_run_and_join` (light events per node) | game |
+| the test-only frozen frame (DEVIATION(world-freeze)) | `WaitFrameDone` at the end of `EndWaitAndGate` | libs |
 
 ## Inside stage C
 
@@ -83,8 +114,8 @@ tasks on the BaseProc executors; see [Havok](havok.md).
 | Phase | Boundary |
 |---|---|
 | a frame | entry of `frame_global_step` |
-| the frame's CPU work ends | the tail `nvnEventSignal(value 1)` of `frame_end_wait_and_gate` |
+| the frame's CPU work ends | the gate signal at the end of `DisplayFrame::EndWaitAndGate` |
 | a job stage | entry and return of `job_graph_run_and_join` on the main thread |
 | one render job | `render_job_record` (replaced by `games/oot/patches/eng_jobs.c`, which runs libs' recorder) |
-| present wait and acquire | `frame_wait_present_acquire` |
-| present | `frame_present_submit` on the Presentation Thread |
+| present wait and acquire | `DisplayFrame::WaitPresentAcquire` |
+| present | `DisplayFrame::SubmitPresent` on the Presentation Thread |
