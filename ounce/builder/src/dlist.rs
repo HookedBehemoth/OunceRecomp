@@ -519,13 +519,15 @@ impl Frame {
 
     fn issuer_key(&self, id: Option<u32>) -> String {
         match id.and_then(|i| self.issuers.get(&i)) {
-            // (the guest's frames outside the labels and the host's functions differ with the worker thread that ran it)
+            // (the guest's frames outside the labels and the host's functions differ with the worker thread that ran it; the
+            // labels with the code that called the host's functions: a boundary entry the game crosses in one build is
+            // a call within libs in a build where its caller is libs' too (the frame loop's: every command of its thread))
             Some(i) => {
                 let fns = self.host_fns(i);
-                if fns.is_empty() && i.labels.is_empty() {
-                    format!("{}:{:x?}", i.libs, i.frames.first())
-                } else {
-                    format!("{}:{}:{}", i.libs, i.labels.join("<"), fns.join("<"))
+                match (fns.is_empty(), i.labels.is_empty()) {
+                    (true, true) => format!("{}:{:x?}", i.libs, i.frames.first()),
+                    (true, false) => format!("{}:{}:", i.libs, i.labels.join("<")),
+                    (false, _) => format!("{}::{}", i.libs, fns.join("<")),
                 }
             }
             None => "-".into(),

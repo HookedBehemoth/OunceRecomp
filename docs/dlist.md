@@ -106,8 +106,11 @@ The text has one line per item. Indentation is not written: `l`/`k` open a level
   `#n s<sub> <list path> p<pass> <command> prog=... tex=<stage>:<slot>=<name>,... rt=... [!not run: <why>] | @<id> <issuer>`.
   `--skipped` keeps the commands the renderer did not run (those of a list not run among them).
 - **diff** aligns two frames' commands with Myers. The key is the command, its primitive, its program and render
-  targets where it has them (a draw both, a dispatch the program, a clear the targets), and its issuer (labels and host
-  functions, not the guest frames, which change with the worker thread that ran a job).
+  targets where it has them (a draw both, a dispatch the program, a clear the targets), and its issuer: its host
+  functions, else its labels, else its first guest frame. Not the guest frames past the first, which change with the
+  worker thread that ran a job, and not the labels beside host functions: a boundary entry the game crosses in one
+  build is a call within libs in a build where its caller is libs' too (once the frame loop is libs', every command of
+  the main thread is under its entry `frame_global_step`, and `frame_proc_draw`'s commands under none).
   - **Canonical order** (the default; `--ordered` keeps the recorded one). Each frame is first put in an order that
     does not depend on how the job workers took the items (`Frame::order`). The frame is cut into segments at
     barriers, waits and signals, submissions, clears and a change of render targets. Within a segment two commands keep
@@ -342,6 +345,18 @@ Kokiri, nothing changed, against a stored capture of the same commit (b6c5da780)
 frame of each 0 only in one and 0 changed (665 or 666 commands; the rules renamed 209 frame-counter words, 21 rowid,
 0 or 197 serial and 9 or 18 volume words, and re-paired 0 to 6 swapped commands; the end view's point did not come).
 Each run 22 s, the comparison of its 4 frames 18 s; the reference's build 77 s and run 25 s, once.
+
+**Under load.** `--stress N` gives the run N threads of its own that spin from its start (`debug.stress`), a load like
+another game run's in the other run slot (a build takes the whole PC, so never runs beside a check). Kokiri at
+`--stress 8` (93ace1058's capture): the load takes 50 to 160 presents more, so what counts frames from it reached the
+freeze in another state. Held since: the pre-actor display set's timer (it ran out 3 frames before the freeze in a slow
+load, and the frozen frames drew the other display set: 132 to 779 new differences, the instance draws' shape blocks).
+Still differing in about one stressed check of three, not held: Link's pose at the freeze (his local shadow's light,
+256 +0x8, about 4e-6; the light view's camera block in `RunRecords<5u>`, 13568 +0x1c..+0x9c) and the camera block's depth
+grid as the next frame reads it (+0x11ec..+0x1524), 55 new differences; and once the camera block's clocks (+0x140) a
+frame on (5 frames counted for 4). The steps of the system task, the vfx groups and the terrain's time around the
+freeze's two edges were the same in a passing and a failing run; the frame-end stage, which runs the next frame's game
+logic on the workers while the main thread starts the frame and writes its global step, is the likely source.
 
 kokiri_outdoor (`--scenes kokiri_outdoor`, the same scenario; not a default scene yet). Two runs of one build
 (27f96493e), 16 frames paired: each pair failed, 62 to 92 changed a frame and 1 to 34 only in one. Gone since: the
