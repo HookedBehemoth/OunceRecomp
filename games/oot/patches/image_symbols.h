@@ -309,6 +309,10 @@ IMAGE_ALIAS(0x84c1ab20, engine::pPoolHeapVirtuals);        /* vt_gpu_pool_heap, 
 IMAGE_ALIAS(0x84c1abe8, engine::pPoolHeapFixedVirtuals);   /* vt_gpu_pool_heap_fixed */
 IMAGE_ALIAS(0x84c1ac50, engine::pPoolHeapRangedVirtuals);  /* vt_gpu_pool_heap_ranged */
 IMAGE_ALIAS(0x83d471ad, engine::pPoolRangeHeapName);       /* "gpu": the range heap's name gpu_pool_create gives */
+IMAGE_ALIAS(0x83e26a1c, engine::pUnknownName);             /* "Unknown": the pool name of texture_sampler_create_rgba16f's block */
+IMAGE_ALIAS(0x83e3e954, engine::pTextureJpgInitializerName);   /* "agl::utl::TextureDataInitializerJPG": texdata_init_jpg's blocks' name */
+IMAGE_ALIAS(0x84c20150, engine::pHeapMemoryResourceVirtuals);  /* a sead heap's nn::MemoryResource adapter (texdata_init_jpg's decoder) */
+IMAGE_ALIAS(0x84c2f440, engine::pModelShaderSetVirtuals);      /* gsys::ModelShaderSet's table (model_shader_set_destruct stores it) */
 IMAGE_ALIAS(0x83dae026, engine::pDynamicUniformBlockName); /* "agl::detail::DynamicUniformBlock" (agl_dynamic_ubo_buffer_init) */
 IMAGE_ALIAS(0x84c201c0, engine::pUniformBlockVirtuals); /* vt_uniform_block (GOT slot 0x84cb56f0 + 0x10): the blocks tera_scene_init makes */
 IMAGE_ALIAS(0x84b4a8f8, engine::pFrustumVirtuals);       /* sead::Frustum's (GOT slot 0x84ca49f8 + 0x10): the cameras ubo_view_env_blocks_create makes */

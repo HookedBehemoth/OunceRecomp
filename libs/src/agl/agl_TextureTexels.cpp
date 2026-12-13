@@ -136,8 +136,7 @@ bool MayTakeCopyList(const TextureData& texture) {
 
 void* ScratchHeap::Alloc(u64 size, s32 alignment) {
     void* pMemory = pHeap->TryAlloc(size, alignment);
-    const u64 allocated = pHeap->GetAllocatedSize();
-    if (peakAllocated < allocated) peakAllocated = allocated;
+    NotePeak();
     return pMemory;
 }
 
@@ -235,6 +234,91 @@ void WriteLevelTexels(const void* /*pUnused*/, const TextureData& texture, const
     nn::gfx::TextureView::SetLevels(view.data, static_cast<s32>(level), 1);
     nn::gfx::Texture::WriteTexels(GetNvnTexture(texture), view.data, &region, pTexels);
     nn::gfx::Texture::FlushTexels(GetNvnTexture(texture), view.data, &region);
+}
+
+namespace {
+
+/// The region lies inside its level of the texture: its columns inside the level's width, its rows inside the level's
+/// height (a 1D array's rows are its layers: all of them at every level)
+bool IsInsideLevel(const TextureData& texture, const TexelLevelRegion& region) {
+    const u32 shift = static_cast<u32>(region.level) & 31;   // (a 32-bit shift: the level's low five bits)
+    const u32 width = nn::util::Max(static_cast<u32>(texture.shape.width) >> shift, 1u);
+    if (static_cast<u32>(region.width + region.x) > width) return false;
+    const u32 rows = texture.shape.type == DynamicTextureShape::Type_1dArray ? texture.shape.height : 1u;
+    const u32 height = nn::util::Max(rows, static_cast<u32>(texture.shape.height) >> shift);
+    return static_cast<u32>(region.height + region.y) <= height;
+}
+
+nn::gfx::CopyRegion ToCopyRegion(const TexelLevelRegion& region) {
+    nn::gfx::CopyRegion copy;
+    copy.xoffset = region.x;
+    copy.yoffset = region.y;
+    copy.zoffset = region.z;
+    copy.width = region.width;
+    copy.height = region.height;
+    copy.depth = region.depth;
+    return copy;
+}
+
+}  // namespace
+
+bool CopyRegionByCpu(const TextureData& texture, const TexelLevelRegion& region, const TextureData* pSource,
+                     const TexelLevelRegion& sourceRegion, void* pBuffer, u64 bufferSize) {
+    // The NVN texture flags of textures the CPU cannot read or write
+    constexpr u32 kNotByCpuFlags = 0x1488;
+    if (pSource == nullptr || pBuffer == nullptr || bufferSize == 0) return false;
+    if (sourceRegion.width != region.width || sourceRegion.height != region.height) return false;
+    if (sourceRegion.depth < 1 || region.depth < 1) return false;
+    const TextureData& source = *pSource;
+    if (source.format != texture.format) return false;
+
+    const TextureFormatInfo& info = hr_pFormatInfos[static_cast<u8>(source.format)];
+    const u32 blockHeight = info.blockHeight;
+    if ((info.isBlockCompressed & 1) == 0) return false;
+    if (static_cast<u32>(info.blockWidth) * blockHeight < info.texelBytes) return false;
+    if (!IsInsideLevel(source, sourceRegion) || !IsInsideLevel(texture, region)) return false;
+    const u32 bufferRows = static_cast<u32>(bufferSize / static_cast<u64>(static_cast<s64>(sourceRegion.width)));
+    if (static_cast<s32>(bufferRows) < static_cast<s32>(blockHeight)) return false;
+
+    const void* pSourceNvn = GetNvnTexture(source);
+    const void* pNvn = GetNvnTexture(texture);
+    if ((nn::gfx::Texture::GetFlags(pSourceNvn) & kNotByCpuFlags) != 0) return false;
+    if ((nn::gfx::Texture::GetFlags(pNvn) & kNotByCpuFlags) != 0) return false;
+
+    NvnTextureView sourceView;
+    nn::gfx::TextureView::SetDefaults(sourceView.data);
+    nn::gfx::TextureView::SetLevels(sourceView.data, sourceRegion.level, 1);
+    NvnTextureView view;
+    nn::gfx::TextureView::SetDefaults(view.data);
+    nn::gfx::TextureView::SetLevels(view.data, region.level, 1);
+    {
+        const s32 chunkRows = static_cast<s32>((bufferRows / blockHeight) * blockHeight);
+        for (s32 layer = 0; layer < sourceRegion.depth; layer++) {
+            if (sourceRegion.height < 1) continue;
+            for (s32 row = 0; row < sourceRegion.height;) {
+                const s32 rows = row + chunkRows > sourceRegion.height ? sourceRegion.height - row : chunkRows;
+                nn::gfx::CopyRegion copy;
+                copy.xoffset = sourceRegion.x;
+                copy.yoffset = sourceRegion.y + row;
+                copy.zoffset = sourceRegion.z + layer;
+                copy.width = sourceRegion.width;
+                copy.height = rows;
+                copy.depth = 1;
+                nn::gfx::Texture::ReadTexels(pSourceNvn, sourceView.data, &copy, pBuffer);
+                copy.xoffset = region.x;
+                copy.yoffset = region.y + row;
+                copy.zoffset = region.z + layer;
+                copy.width = region.width;
+                copy.height = rows;
+                copy.depth = 1;
+                nn::gfx::Texture::WriteTexels(pNvn, view.data, &copy, pBuffer);
+                row += rows;
+            }
+        }
+    }
+    const nn::gfx::CopyRegion whole = ToCopyRegion(region);
+    nn::gfx::Texture::FlushTexels(pNvn, view.data, &whole);
+    return true;
 }
 
 }  // namespace agl

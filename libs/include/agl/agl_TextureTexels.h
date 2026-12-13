@@ -19,6 +19,11 @@ struct ScratchHeap {
     u64 peakAllocated;   // +0x90
 
     void* Alloc(u64 size, s32 alignment);
+    /// The most given out so far, with what is given out now
+    void NotePeak() {
+        const u64 allocated = pHeap->GetAllocatedSize();
+        if (peakAllocated < allocated) peakAllocated = allocated;
+    }
     void Free(void* pMemory) { pHeap->Free(pMemory); }
 };
 static_assert(NN_OFFSETOF(ScratchHeap, peakAllocated) == 0x90);
@@ -51,6 +56,25 @@ GUEST_REPLACE(terrain_read_texels) void ReadTexels(void* pOut, const TextureData
 /// The texels into the texture's region
 GUEST_REPLACE(terrain_write_texels) void WriteTexels(const TextureData& texture, const TexelRegion& region,
                                                      const void* pTexels, s32 path);
+/// A region of one level of a texture: NVN's copy region (texels: offsets and size), then the level
+struct TexelLevelRegion {
+    s32 x = 0;
+    s32 y = 0;
+    s32 z = 0;
+    s32 width = 0;
+    s32 height = 0;
+    s32 depth = 0;    // of a 2D array, the layers
+    s32 level = 0;    // +0x18
+};
+static_assert(sizeof(TexelLevelRegion) == 0x1c);
+/// A region of a block compressed texture into a region of the same size of another of its format, through the CPU: NVN's
+/// texel reads into the buffer and writes from it, as many rows of whole blocks at once as it holds, then the region
+/// flushed. False, with nothing copied, without a source, a buffer or its size, when the sizes or formats differ, a
+/// region is outside its level, the buffer holds no row of blocks or a texture cannot be read or written by the CPU
+/// (texdata_cpu_copy_region)
+GUEST_REPLACE(texdata_cpu_copy_region) bool CopyRegionByCpu(const TextureData& texture, const TexelLevelRegion& region,
+                                                             const TextureData* pSource, const TexelLevelRegion& sourceRegion,
+                                                             void* pBuffer, u64 bufferSize);
 /// The texels of a whole level (its layers, or its slices of a 3D texture) into the texture through NVN's texel write,
 /// then flushed (texdata_write_texels: a member function whose object, the first argument, it does not read)
 GUEST_REPLACE(texdata_write_texels) void WriteLevelTexels(const void* pUnused, const TextureData& texture,

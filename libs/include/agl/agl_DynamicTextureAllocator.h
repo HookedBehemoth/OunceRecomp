@@ -210,6 +210,16 @@ struct DynamicTextureShape {
     static constexpr u16 Type_Cube = 8;
     static constexpr u16 Type_CubeArray = 9;
     bool IsSame(const DynamicTextureShape& other) const;
+    /// A 2D texture's levels down to 1x1: the first level at which neither side halves any more
+    static u32 CountLevels(u32 width, u32 height) {
+        u32 level = 1;
+        for (;; level++) {
+            const u32 w = width >> level, wAbove = width >> (level - 1);
+            if ((w > 1 ? w : 1u) != (wAbove > 1 ? wAbove : 1u)) continue;
+            const u32 h = height >> level, hAbove = height >> (level - 1);
+            if ((h > 1 ? h : 1u) == (hAbove > 1 ? hAbove : 1u)) return level;
+        }
+    }
     /// A linear texture's row bytes (texdata_shape_linear_stride): the width times its format's texel bytes (the format
     /// found by its NVN number in the agl format table, the first for none), rounded up to the device's linear texture
     /// stride alignment

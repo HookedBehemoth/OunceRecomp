@@ -140,6 +140,10 @@ __attribute__((weak)) extern const unsigned char pPoolHeapVirtuals[];        // 
 __attribute__((weak)) extern const unsigned char pPoolHeapFixedVirtuals[];   // vt_gpu_pool_heap_fixed: bumped blocks
 __attribute__((weak)) extern const unsigned char pPoolHeapRangedVirtuals[];  // vt_gpu_pool_heap_ranged: a range heap's blocks
 __attribute__((weak)) extern const char pPoolRangeHeapName[];                // "gpu": a ranged heap pool's range heap's name
+__attribute__((weak)) extern const char pUnknownName[];                      // "Unknown": a pool's name where none is given
+__attribute__((weak)) extern const char pTextureJpgInitializerName[];        // "agl::utl::TextureDataInitializerJPG"
+__attribute__((weak)) extern const unsigned char pHeapMemoryResourceVirtuals[];   // a sead heap's nn::MemoryResource adapter's
+__attribute__((weak)) extern const unsigned char pModelShaderSetVirtuals[];   // gsys::ModelShaderSet's, its address point
 __attribute__((weak)) extern const char pDynamicUniformBlockName[];         // "agl::detail::DynamicUniformBlock"
 __attribute__((weak)) extern const unsigned char pStorageBlockVirtuals[];   // agl::ShaderStorageBlock's, its address point
 __attribute__((weak)) extern const unsigned char pStorageBlockListVirtuals[];   // a ring of storage blocks', its address point

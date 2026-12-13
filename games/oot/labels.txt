@@ -302,6 +302,8 @@
 801c5ea0 sead_thread_send_message          # libs/src/engine/engine_JobQueue.cpp JobThread::SendThreadMessage (GUEST_REPLACE): sead::Thread::sendMessage (virtual +0x10, 24 tables): (thread, message, blockType) false for message 0, state (+0xac) 3 or 4, or the quit message (+0xa0); blockType nonzero: TrySendLightMessageQueue (+0x28), else SendLightMessageQueue and true
 801d99a0 model_anim_eval_large           # the largest function of the player's calc before actor_update_a (string UseRotatedTranslate) # ? animation, inferred
 801e9390 shape_item_submesh_count         # libs/src/gsys/gsys_ModelItems.cpp: (item, lod) shape items' vfunc +0x30: 1 without LODs, else h[[FSHP+0x18]+0x38*lod+0x34]
+8021d560 model_shader_set_destruct        # libs/include/gsys/gsys_ModelShaderSet.h (gsys::ModelShaderSet::Destruct): the 0x238-byte set's destructor (vtable 0x84c2f440, slot 0): its buffers (+0x08) finalized when +0x88 is there and they are made (+0x10 bit 0), +0x88 and +0xb8 deleted (size 1), the empty f_8021d670 of +0x108, its memory block +0xc8 ended (agl_memory_pool_destruct inlined)
+8021d680 model_shader_buffers_finalize    # libs/include/gsys/gsys_ModelShaderSet.h (gsys::ModelShaderBuffers::Finalize): (buffers, device) each nn::gfx::Buffer of +0x40 (+0x50 of them) finalized, then +0x08 and +0x30, +0x38 cleared
 8021dea0 heap_operator_delete_size        # tools/re/image.py exports (main): operator delete
 8021f7c0 heap_operator_delete_array       # tools/re/image.py exports (main): operator delete[]
 8022b6f0 event_release_link               # docs/parked-patches.md (the teleport cheat): used by the teleport cheat (release_link)
@@ -1198,6 +1200,7 @@
 80939bd0 texture_copy_levels              # hr/port/terrain/normalmap_draw.h: every common level and layer of src into dst via f_80939d90
 8093aea0 layer_capture_begin              # libs/include/agl/agl_GameLayer.h: agl::BeginLayerCapture, which libs calls (its GUEST_CALL); the game's own
 8093b0d0 sky_lut_textures_create          # hr/sky.h, sky.cpp: the sky LUT set's textures through nvnTextureBuilder (no packaged layout: the driver's automatic block-linear layout, runtime/nvn_layout.c)
+8093b340 texture_sampler_create_rgba16f   # libs/include/agl/agl_TextureSampling.h (agl::TextureSamplerData::CreateRgba16Float): (sampler, heap, width, height) a 2D RGBA16F texture (agl format 0x2c, NVN 0x29) with every level, a block of its own of the heap (kind 8, "Unknown"), flushed and shown; sky_lut_textures_create's five lookup tables
 8093b8b0 texture_sampler_init             # libs/include/agl/agl_TextureSampling.h TextureSamplerData::Initialize: (sampler, texture) first state, then shows the texture
 8093d130 gpu_storage_cpu_flush            # libs/src/agl/agl_TextureRegistry.cpp (agl::TextureData::FlushCpuCache): (texture, off, size): FlushMappedRange of the range of its memory, and agl_span_flush of its second memory, where CPU_CACHED
 8093d2e0 gfx_buffer_finalize               # libs nn::gfx::Buffer::Finalize (replaced)
@@ -1265,7 +1268,7 @@
 809e9140 gfx_texture_info_init            # docs/graphics/fluid.md 2: fills a 0xc0-byte texture record (rec, ?, agl format, w, h, d, levels, 0x20); agl format to NVN through g_83f4848c
 809e9300 agl_primitive_texture            # work/assets/native/block-linear.md: agl::PrimitiveTexture (WriteTexels caller); docs/graphics/texture-fallback.md "The primitive (default) textures": the 32 primitive textures (names at 0x84c224c8: Black1D..DepthShadowCube_0), each one fill value, into [mgr+8+8i]; mgr = [g_84ca2d50]
 809e9d60 texdata_write_texels             # libs/include/agl/agl_TextureTexels.h (agl::WriteLevelTexels): (unused object, texture, texels, level): a whole level (1D array rows, 2D array and cube layers, 3D slices shrunk) by nvnTextureWriteTexels + FlushTexels; docs/direct/terrain-texels.md
-809ea090 texdata_init_jpg                 # docs/direct/terrain-texels.md: TextureDataInitializerJPG: decodes on the CPU
+809ea090 texdata_init_jpg                 # libs/include/agl/agl_TextureDataInitializer.h (agl::utl::InitializeTextureFromJpg): TextureDataInitializerJPG: (texture, heap, data, size, converted, work heap, sRGB) decodes on the CPU with nn::image::JpegDecoder into a block of the work heap (null: the scratch heap's), then writes the texels into an RGBA8 texture of its own block (converted; both callers) or takes the linear rows as the texture
 809eafc0 agl_resource_init                # games/oot/patches/ndsr.c: agl's resource archive set-up; the NDSR network holder at +0x88 (ndsr_networks_load)
 809eb190 ndsr_holder_ctor                 # games/oot/patches/ndsr.c: zeroes the network holder (three network slots, the ratio table pointer +0x18)
 809eb4a0 texdata_noise_generators         # docs/direct-backend-plan.md
@@ -2697,6 +2700,7 @@
 83626d20 pass_shadow_mask_temp            # docs/direct/render-targets.md, work/assets/native/rt-alloc.md sites: "shadow_mask_temp"
 83626e70 pass_shadow_mask_temp_draw       # docs/graphics/frame-passes.md L7: layer_scene_layers: pass_shadow_mask_temp + its draw
 836273f0 render_job_report                # libs/include/gsys/gsys_GameLayer3D.h: gsys::ReportRenderJob, which libs calls (its GUEST_CALL); the game's own
+836276a0 model_shader_set_delete          # libs/include/gsys/gsys_ModelShaderSet.h: the set's deleting destructor (slot 1): model_shader_set_destruct, then heap_operator_delete_size with 0x230
 83628800 model_unit_draw_items_count      # libs/src/gsys/gsys_ModelItems.cpp NotifyModelInstancesChanged: +0x20 = +0x1c, the shapes and the instances
 8363c470 cull_instances_view              # libs/docs/gsys-culling.md: per instance and view: near, 4 planes, the occluder, LOD, then the visible list (table 0x84c2f838 entry 76; entries 79 = 0x812342c0 and 111 = 0x83647b20 are the template's single-view entries placed apart with their callees inlined, 108 = 0x83646ba0 a middle-view entry: hr/port/cull/instances_view.h)
 83646ba0 cull_instances_view_e108         # hr/port/cull/instances_view.h: table 0x84c2f838 entry 108 (group 27 middle view: view tests + cascade mask), the template body by line; the same code as entries 96/100/104; called from cull_cpu_shapes 0x800a4104 (base 108 + first·2 + last)
@@ -2928,6 +2932,13 @@
 83c61df0 libcxx_verbose_abort             # docs/lifter2-abi-census.md: called with the message by both aborts above (role)
 83c62ad0 sys_vi_query_hdr_status          # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::QueryDisplayHdrStatus's import stub, which frame_body calls; the runtime answers it (runtime/nn_vi.c)
 83c62ae0 sys_vi_query_hdr_paper_white     # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::QueryDisplayHdrPaperWhite's import stub (runtime/nn_vi.c)
+83c62f30 sys_image_jpeg_decoder_ctor      # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::JpegDecoder's import stub, which texdata_init_jpg calls
+83c62f40 sys_image_jpeg_set_image_data    # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::SetImageData's import stub, which texdata_init_jpg calls
+83c62f50 sys_image_jpeg_set_resolution_denominator # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::SetResolutionDenominator's import stub, which texdata_init_jpg calls
+83c62f60 sys_image_jpeg_analyze           # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::Analyze's import stub, which texdata_init_jpg calls
+83c62f70 sys_image_jpeg_get_analyzed_dimension # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::GetAnalyzedDimension's import stub, which texdata_init_jpg calls
+83c62f80 sys_image_jpeg_decode            # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::Decode's import stub, which texdata_init_jpg calls
+83c62f90 sys_image_jpeg_decoder_dtor      # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::~JpegDecoder's import stub, which texdata_init_jpg calls
 83f47554 gfx_format_swizzles # 4 x u32 by agl format
 83f4848c gfx_nvn_formats # u32 by agl format, 95: NVN's number
 84eb0cf0 tera_size_hook # object that changes those sizes

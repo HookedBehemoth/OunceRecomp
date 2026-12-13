@@ -1,0 +1,57 @@
+#pragma once
+// A material's shading-model set (model_shader_set_init makes it, model_material_shader_setup keeps a list of them)
+
+#include "engine/engine_Boundary.h"
+#include "agl/agl_GPUMemBlock.h"
+#include "nn/gfx/gfx_Buffer.h"
+
+namespace gsys {
+
+/// The set's buffers (at +0x08 of the set; f_81545ae0 and f_8155f4d0 end such buffers too)
+struct ModelShaderBuffers {
+    static constexpr u8 Flag_Made = 1u << 0;   // the buffers are made
+
+    void* pShadingModel = nullptr;         // +0x00: the shading-model object
+    u8 flags = 0;                          // +0x08: Flag_*
+    u8 unk09[0x30 - 0x09] = {};
+    void* pUnk30 = nullptr;                // +0x30
+    void* pUnk38 = nullptr;                // +0x38
+    nn::gfx::Buffer* pBuffers = nullptr;   // +0x40
+    u8 unk48[8] = {};
+    u8 bufferCount = 0;                    // +0x50
+    u8 unk51[7] = {};
+
+    /// Each buffer finalized, then the flags and +0x30, +0x38 cleared (model_shader_buffers_finalize; the device is
+    /// passed on to the buffers' finalize, which does not read it)
+    GUEST_REPLACE(model_shader_buffers_finalize) void Finalize(const void* pDevice);
+};
+static_assert(sizeof(ModelShaderBuffers) == 0x58);
+
+/// One shading model's set of a material (0x238 bytes)
+struct ModelShaderSet {
+    const void* pVirtuals = nullptr;       // +0x000: engine::pModelShaderSetVirtuals
+    ModelShaderBuffers buffers;            // +0x008
+    u8 unk060[0x88 - 0x60] = {};
+    void* pUnk088 = nullptr;               // +0x088: with the buffers made, they are finalized at the end
+    u8 unk090[0xb8 - 0x90] = {};
+    void* pUnk0b8 = nullptr;               // +0x0b8
+    u8 unk0c0[8] = {};
+    agl::GPUMemBlockBase memory;           // +0x0c8
+    u8 unk108[0x228 - 0x108] = {};         // +0x108: made by f_80450a30; its destructor (f_8021d670) is empty
+    u8 unk228 = 0;
+    u8 unk229 = 0;
+    u16 unk22a = 0;
+    u8 unk22c[4] = {};
+    u8 index = 0;                          // +0x230: its place in the material's list
+    u8 unk231[7] = {};
+
+    /// The set's end: its buffers finalized when made and +0x88 is there, the memory of +0x88 and +0xb8 deleted, the
+    /// memory block ended (model_shader_set_destruct, slot 0 of its table; model_shader_set_delete then frees it)
+    GUEST_REPLACE(model_shader_set_destruct) void Destruct();
+};
+static_assert(NN_OFFSETOF(ModelShaderSet, pUnk088) == 0x88);
+static_assert(NN_OFFSETOF(ModelShaderSet, memory) == 0xc8);
+static_assert(NN_OFFSETOF(ModelShaderSet, index) == 0x230);
+static_assert(sizeof(ModelShaderSet) == 0x238);
+
+}  // namespace gsys

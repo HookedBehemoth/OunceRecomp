@@ -276,6 +276,38 @@ void TextureSamplerData::Show(const TextureData& texture) {
     dirty |= Dirty_Texture;
 }
 
+// (gpu_mem_block_new, gpu_storage_cpu_flush, texture_sampler_set and the local texture's end are inlined in the game)
+void TextureSamplerData::CreateRgba16Float(sead::Heap* pHeap, u16 width, u16 height) {
+    constexpr u16 kNvnFormat_Rgba16Float = 0x29;
+    constexpr u8 kSwizzle_Rgba[4] = {2, 3, 4, 5};
+    constexpr u32 kMemoryKind = 8;
+    TextureData texture;
+    texture.shape.depth = 1;
+    texture.shape.nvnFormat = kNvnFormat_Rgba16Float;
+    for (s32 i = 0; i < 4; i++) texture.shape.swizzle[i] = kSwizzle_Rgba[i];
+    const u32 levels = DynamicTextureShape::CountLevels(width, height);
+    texture.maxLevels = static_cast<u8>(levels);
+    texture.format = TextureFormat::R16_G16_B16_A16_Float;
+    texture.state = 0;
+    texture.shape.samples = 0;
+    texture.shape.levels = static_cast<u8>(levels) != 0;   // (the game stores whether there are levels)
+    texture.shape.type = DynamicTextureShape::Type_2d;
+    texture.shape.width = width;
+    texture.shape.height = height;
+    MeasureTexture(texture.shape);
+
+    GPUMemBlockDesc desc;
+    desc.size = texture.shape.size;
+    desc.pHeap = pHeap;
+    desc.alignment = static_cast<u32>(texture.shape.alignment);
+    desc.kind = kMemoryKind;
+    desc.pName = engine::pUnknownName;
+    texture.Place(NewGPUMemBlock(desc), 0);
+    texture.FlushCpuCache(0, texture.shape.size);
+    Show(texture);
+    if (texture.textureId != NoTexture) UnregisterTexture(GetRenderManager(), texture.textureId);
+}
+
 void TextureSamplerData::ShowDefault() {
     struct Textures {
         u8 unk00[0x18] = {};

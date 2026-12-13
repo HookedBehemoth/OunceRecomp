@@ -43,6 +43,9 @@ struct TextureSamplerData : TextureData {
     GUEST_REPLACE(texture_sampler_init) void Initialize(const TextureData& texture);
     /// Samples the texture (texture_sampler_set)
     GUEST_REPLACE(texture_sampler_set) void Show(const TextureData& texture);
+    /// A new half-float RGBA 2D texture of the size with every level down to 1x1, on a block of its own of the heap,
+    /// written back from the CPU's cache and sampled (texture_sampler_create_rgba16f: the sky's lookup tables)
+    GUEST_REPLACE(texture_sampler_create_rgba16f) void CreateRgba16Float(sead::Heap* pHeap, u16 width, u16 height);
     /// Samples the graphics system's black texture, when there is one (texture_sampler_show_default)
     GUEST_REPLACE(texture_sampler_show_default) void ShowDefault();
     /// Registers again what changed (f_802a6d70)
