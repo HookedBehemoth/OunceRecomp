@@ -56,11 +56,11 @@ is_engine_object	gsys	4
 patch_at	patches	176
 patch_at_site	patches	68
 patch_func	patches	26
-replace	agl	293
+replace	agl	290
 replace	engine	105
 replace	game	12
 replace	gfx	47
-replace	gsys	187
+replace	gsys	188
 replace	hrhost	4
 replace	mem	1
 replace	sead	10
@@ -86,7 +86,7 @@ weak	engine	222
 weak	g3d	2
 weak	game	17
 weak	gfx	3
-weak	gsys	94
+weak	gsys	91
 weak	sead	3
 weak	tera	6
 wrap	hrhost	5
