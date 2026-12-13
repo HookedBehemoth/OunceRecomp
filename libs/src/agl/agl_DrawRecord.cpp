@@ -358,10 +358,13 @@ void ReportUse(void* pCmd, UseReport report, u64 address) {
 }
 
 u64 GetUseValue(const RenderManager& manager, u32 index) {
-    const detail::MemoryPool& pool = *manager.pUsePool;
+    const detail::MemoryPool& pool = *manager.useMemory.GetMemoryPool();
     u64 offset = index * sizeof(UseRecord);
     const detail::MemoryPoolHeap* pHeap = pool.GetHeap();
-    if (pHeap != nullptr) offset += static_cast<u64>(manager.pUseMemory - static_cast<const u8*>(pHeap->GetStorage()));
+    if (pHeap != nullptr) {
+        offset += static_cast<u64>(static_cast<const u8*>(manager.useMemory.GetMemory()) -
+                                   static_cast<const u8*>(pHeap->GetStorage()));
+    }
     return reinterpret_cast<const UseRecord*>(static_cast<const u8*>(pool.GetCpuAddress()) + offset)->value;
 }
 

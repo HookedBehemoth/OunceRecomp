@@ -50,6 +50,11 @@ struct TextureFormatInfo {
 };
 static_assert(sizeof(TextureFormatInfo) == 0x15);
 
+/// A format's swizzle: the NVN component each channel reads
+struct FormatSwizzle {
+    u32 components[4];
+};
+
 /// What a texture needs of memory
 struct TextureStorage {
     u32 unk00 = 0;

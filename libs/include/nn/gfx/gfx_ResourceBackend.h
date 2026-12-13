@@ -63,6 +63,8 @@ public:
     /// The backend's texture builder of the description (NVN's: an NVNtextureBuilder)
     virtual void TextureBuilderFill(void* pBuilder, const void* pDevice, const TextureDesc& desc) = 0;
     virtual u64 TextureBuilderGetZCullStorageSize(const void* pBuilder) = 0;
+    /// The virtual pool class a texture of the builder needs
+    virtual s32 TextureBuilderGetStorageClass(const NvnTextureBuilderObject* pBuilder) = 0;
     virtual u32 TextureGetTarget(const void* pTexture) = 0;
     virtual s32 TextureGetWidth(const void* pTexture) = 0;
     virtual s32 TextureGetHeight(const void* pTexture) = 0;

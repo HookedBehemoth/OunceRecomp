@@ -41,9 +41,9 @@ void TakeMemory(LayerList& list, const ListMemory& memory, const ListMemory::Com
                 const ListMemory::ControlBank& control, s32 controlUsed) {
     const bool hasMemory = memory.commandSize != 0;
     list.commandOffset = hasMemory ? commands.offset + static_cast<u64>(static_cast<s64>(commandUsed)) : 0;
-    list.unk10 = hasMemory ? commands.unk08 : 0;
+    list.poolSerial = hasMemory ? commands.unk08 : 0;
     list.pCommandPool = hasMemory ? commands.pPool : nullptr;
-    list.unk20 = hasMemory ? commands.unk18 : 0;
+    list.memoryBlock = hasMemory ? commands.unk18 : 0;
     const u32 left = memory.commandSize - static_cast<u32>(commandUsed);
     list.commandSize = list.pCommandPool != nullptr ? nn::util::Min(left, ListMemory::MaxCommandSize) : 0u;
     list.commandUsed = 0;
@@ -262,9 +262,9 @@ void CommandList::SetMemory(const GPUMemAddress& memory, u64 size, bool invalida
         nn::gfx::MemoryPool::InvalidateMappedRange(pPool, static_cast<s64>(first), end - first);
     }
     commandOffset = memory.offset;
-    unk10 = memory.poolSerial;
+    poolSerial = memory.poolSerial;
     pCommandPool = pPool;
-    unk20 = reinterpret_cast<u64>(memory.pBlock);
+    memoryBlock = reinterpret_cast<u64>(memory.pBlock);
     commandSize = pPool != nullptr ? static_cast<u32>(size) : 0u;
 }
 
@@ -275,12 +275,30 @@ OwnControlList::OwnControlList() {
     controlSize = ControlSize;
 }
 
+CopyList::CopyList() {
+    pVtable = engine::pCopyListVtable + kVtableHeader;
+    pName = engine::pUntitledName;
+    pControlMemory = controlMemory;
+    controlSize = ControlSize;
+}
+
+void CommandList::TakeMemory(const GPUMemAddress& memory, u32 size) {
+    commandSize = memory.pPool != nullptr ? size : 0u;
+    commandOffset = memory.offset;
+    poolSerial = memory.poolSerial;
+    pCommandPool = memory.pPool;
+    memoryBlock = reinterpret_cast<u64>(memory.pBlock);
+    commandUsed = 0;
+    const u8 kept = static_cast<u8>(flags & ~(Flag_HasCommands | Flag_Ended));
+    flags = static_cast<u8>(kept | (controlSize != 0 ? Flag_HasCommands : 0u));
+}
+
 void LayerList::CopyRecorded(const LayerList& list) {
     constexpr u8 kCopied = Flag_HasCommands | Flag_Ended | Flag_Kind;
     commandOffset = list.commandOffset;
-    unk10 = list.unk10;
+    poolSerial = list.poolSerial;
     pCommandPool = list.pCommandPool;
-    unk20 = list.unk20;
+    memoryBlock = list.memoryBlock;
     commandSize = list.commandSize;
     commandUsed = list.commandUsed;
     flags = static_cast<u8>((flags & ~kCopied) | (list.flags & kCopied));

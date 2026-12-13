@@ -1525,7 +1525,8 @@
 80c4a1c0 dta_create                       # work/assets/native/rt-alloc.md, games/oot/patches/oot_probes.c: -> DTA::initialize
 80c4ab80 agl_dynamic_block_alloc_b        # work/assets/native/engine-layers.md: (same group)
 80c4acc0 agl_dynamic_ubo_buffer_init      # libs/src/agl/agl_UniformRing.cpp (agl::DynamicUniformBlock::Init): (block, heap) from dta_create: 64 KB of GPU memory "agl::detail::DynamicUniformBlock" into +0x8 (ubo_object_block_alloc, 0x100-aligned, kind 2) and the NVN buffer +0x48 over it (counted at the render manager's +0xd2c), its address +0x78
-80c4cad0 agl_driver_mgr_dl                # work/assets/native/engine-layers.md: agl::driver::GraphicsDriverMgr TemporaryDL / CopyDL / Condition
+80c4ca20 agl_rm_samplers_alloc            # libs/include/agl/agl_DrawHolder.h agl::RegisteredSamplerArray::Allocate (GUEST_CALL): (array, count, heap) count x 0x80 from the heap (sead_heap_try_alloc), each a new sampler's description (linear, clamped, levels to 15), none made
+80c4cad0 agl_driver_mgr_dl                # libs/include/agl/agl_DrawHolder.h agl::RenderManager::Initialize (GUEST_REPLACE): (manager, arg, heap, time stamp heap) agl::driver::GraphicsDriverMgr TemporaryDL / CopyDL / Condition: blocks, storage classes, texture and sampler objects, the lists' memory, the uses' records, then gfx_device_queues_events_init on +0x28
 80c4d6e0 agl_ssb_set_storage              # libs/src/agl/agl_UniformBlockAlloc.cpp (agl::ShaderStorageBlock::SetStorage): an agl buffer (NVN buffer at +0x50) over a block span of w2 bytes, one copy of one element
 80c4da80 agl_dynamic_block_alloc_c        # work/assets/native/engine-layers.md: (same group)
 80c4df00 agl_span_invalidate              # libs/src/agl/agl_MappedRange.cpp (agl::GPUMemAddress::InvalidateCpuCache): (place, size) InvalidateMappedRange over the place's span when its pool is CPU-cached

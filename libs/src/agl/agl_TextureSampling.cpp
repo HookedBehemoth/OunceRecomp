@@ -62,7 +62,7 @@ s32 ShareSampler(RenderManager& manager, const SamplerDesc& desc, u16 hash) {
             sampler.lastFrame = GetFrame();
             manager.usedSamplerCount++;
         }
-        return manager.firstSamplerId + static_cast<s32>(&sampler - manager.pSamplers);
+        return manager.firstSamplerId + static_cast<s32>(&sampler - manager.samplers.pItems);
     }
     return kNoSampler;
 }
@@ -103,7 +103,7 @@ void SortByHash(UnusedList<RegisteredSampler>& samplers) {
 }  // namespace
 
 s32 RegisterSamplerAt(RenderManager& manager, u32 index, const SamplerDesc& desc, u16 hash, const char* pName) {
-    RegisteredSampler& sampler = manager.pSamplers[index < manager.samplerCount ? index : 0u];
+    RegisteredSampler& sampler = manager.samplers.pItems[index < manager.samplers.count ? index : 0u];
     if (sampler.references != 0) return kNoSampler;
     const s32 id = static_cast<s32>(index) + manager.firstSamplerId;
     sampler.desc = desc;
@@ -179,7 +179,7 @@ u16 RegisterSampler(RenderManager& manager, const SamplerDesc& desc, const char*
     // From the place after the last one, and then from the beginning
     const u16 last = manager.samplerCursor;
     manager.samplerCursor++;
-    while (manager.samplerCursor < manager.samplerCount) {
+    while (manager.samplerCursor < manager.samplers.count) {
         const s32 id = RegisterSamplerAt(manager, manager.samplerCursor, desc, hash, pName);
         if (id != kNoSampler) return static_cast<u16>(id);
         manager.samplerCursor++;
@@ -200,7 +200,7 @@ void ReleaseSampler(s16& samplerId) {
         const Lock lock(manager.samplerMutex);
         const s32 index = samplerId - manager.firstSamplerId;
         if (index >= 0) {
-            RegisteredSampler& sampler = manager.pSamplers[static_cast<u32>(index) < manager.samplerCount ? index : 0];
+            RegisteredSampler& sampler = manager.samplers.pItems[static_cast<u32>(index) < manager.samplers.count ? index : 0];
             if (sampler.references != 0 && sampler.references-- == 1) manager.usedSamplerCount--;
         }
     }

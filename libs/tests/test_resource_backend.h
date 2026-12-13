@@ -24,6 +24,7 @@
     void EventBuilderSetStorage(NvnEventBuilderObject*, const NvnMemoryPoolObject*, s64) override {} \
     bool EventInitialize(NvnEventObject*, const NvnEventBuilderObject*) override { return true; } \
     u64 TextureBuilderGetZCullStorageSize(const void*) override { return 0; } \
+    s32 TextureBuilderGetStorageClass(const NvnTextureBuilderObject*) override { return 0; } \
     void TextureBuilderSetDevice(void*, void*) override {} \
     void TextureBuilderSetDefaults(void*) override {} \
     void TextureBuilderSetSize2D(void*, s32, s32) override {} \

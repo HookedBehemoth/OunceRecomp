@@ -17,7 +17,7 @@ void ReleaseSampler(RenderManager& manager, s16& id) {
     nn::os::LockMutex(&manager.samplerMutex);
     const s32 index = id - manager.firstSamplerId;
     if (index >= 0) {
-        RegisteredSampler& sampler = manager.pSamplers[static_cast<u32>(index) < manager.samplerCount ? index : 0];
+        RegisteredSampler& sampler = manager.samplers.pItems[static_cast<u32>(index) < manager.samplers.count ? index : 0];
         if (sampler.references != 0 && --sampler.references == 0) --manager.usedSamplerCount;
     }
     nn::os::UnlockMutex(&manager.samplerMutex);
@@ -27,7 +27,7 @@ void ReleaseSampler(RenderManager& manager, s16& id) {
 void ReferenceSampler(RenderManager& manager, s16 id) {
     nn::os::LockMutex(&manager.samplerMutex);
     const u32 index = static_cast<u32>(id - manager.firstSamplerId);
-    RegisteredSampler& sampler = manager.pSamplers[index < manager.samplerCount ? index : 0];
+    RegisteredSampler& sampler = manager.samplers.pItems[index < manager.samplers.count ? index : 0];
     sampler.references++;
     nn::os::UnlockMutex(&manager.samplerMutex);
 }

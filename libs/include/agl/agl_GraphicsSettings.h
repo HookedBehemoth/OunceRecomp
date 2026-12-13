@@ -74,4 +74,14 @@ static_assert(NN_OFFSETOF(QueueMemorySettings, selects480) == 0x98);
 static_assert(NN_OFFSETOF(QueueMemorySettings, dlBuffer) == 0xa0);
 static_assert(sizeof(QueueMemorySettings) == 0xc0);
 
+/// The render manager's init parameters (the texture allocator's at +0x1a8, agl_driver_mgr_dl's): the queues' memory
+/// settings, the immediate list's command memory, and the textures for each handle
+struct RenderManagerArg : QueueMemorySettings {
+    s64 temporaryListSize = 0;   // +0xc0: the immediate list's command memory (its low word read)
+    u32 texturesPerHandle = 0;   // +0xc8: the handles are the textures' count over it (none for 0)
+    u8 reservedcc[4] = {};
+};
+static_assert(NN_OFFSETOF(RenderManagerArg, temporaryListSize) == 0xc0);
+static_assert(NN_OFFSETOF(RenderManagerArg, texturesPerHandle) == 0xc8);
+
 }  // namespace agl

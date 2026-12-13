@@ -26,9 +26,9 @@ constexpr u64 kMaxListSize = 0x2000000;   // (agl::lyr::ListMemory::MaxCommandSi
 
 /// Where the render manager's immediate list records
 agl::GPUMemAddress GetImmediateMemory(const agl::lyr::LayerList& immediate) {
-    return agl::GPUMemAddress(immediate.commandOffset, immediate.unk10,
+    return agl::GPUMemAddress(immediate.commandOffset, immediate.poolSerial,
                               static_cast<agl::detail::MemoryPool*>(immediate.pCommandPool),
-                              reinterpret_cast<const agl::GPUMemBlockBase*>(immediate.unk20));
+                              reinterpret_cast<const agl::GPUMemBlockBase*>(immediate.memoryBlock));
 }
 
 /// After a list measured in the render manager's immediate memory: its high mark takes the immediate list's own use
@@ -70,9 +70,9 @@ void ShapeResource::BuildVertexLists() {
                                  ? vertexListSize + (static_cast<u32>(vertexListMemory.offset) - static_cast<u32>(cursor))
                                  : 0u;
         pList->commandUsed = 0;
-        pList->unk10 = vertexListMemory.poolSerial;
+        pList->poolSerial = vertexListMemory.poolSerial;
         pList->pCommandPool = vertexListMemory.pPool;
-        pList->unk20 = reinterpret_cast<u64>(vertexListMemory.pBlock);
+        pList->memoryBlock = reinterpret_cast<u64>(vertexListMemory.pBlock);
         engine::NameLoadList(engine::LoadListKind::VertexList);
         if (pList->BeginImmediate(nullptr)) {
             RecordVertexList(holder, slot);
@@ -95,9 +95,9 @@ u64 ShapeResource::BuildDrawLists(const agl::GPUMemAddress& memory, u64 size) {
             if (left >= kMaxListSize) left = kMaxListSize;
             pList->commandSize = memory.pPool != nullptr ? static_cast<u32>(left) : 0u;
             pList->commandUsed = 0;
-            pList->unk10 = memory.poolSerial;
+            pList->poolSerial = memory.poolSerial;
             pList->pCommandPool = memory.pPool;
-            pList->unk20 = reinterpret_cast<u64>(memory.pBlock);
+            pList->memoryBlock = reinterpret_cast<u64>(memory.pBlock);
             engine::NameLoadList(engine::LoadListKind::DrawList);
             if (pList->BeginImmediate(nullptr)) {
                 DrawShapeLod(*this, holder, static_cast<s32>(lod), 1);
@@ -306,9 +306,9 @@ void SetupShapeItem::RecordBindingCaches(s32 copy) {
         list.commandOffset = poolOffset + (static_cast<u32>(copy) * listSize + programSlot.cacheListOffset);
         list.commandSize = pPool != nullptr ? listSize : 0u;
         list.commandUsed = 0;
-        list.unk10 = poolSerial;
+        list.poolSerial = poolSerial;
         list.pCommandPool = pPool;
-        list.unk20 = reinterpret_cast<u64>(&block);
+        list.memoryBlock = reinterpret_cast<u64>(&block);
         list.pControlMemory = pListControl;
 
         agl::DrawHolder holder;

@@ -96,9 +96,9 @@ struct StagingBuffer {
 
 // The holder records a list submitted and waited for at once: the copy list, when the copy may take it and there is
 // one (under its lock), else the immediate list (gfx_immediate_context_begin). The copy list, or null
-lyr::LayerList* BeginCopyList(DrawHolder& holder, bool mayTakeCopyList) {
+lyr::CommandList* BeginCopyList(DrawHolder& holder, bool mayTakeCopyList) {
     RenderManager& manager = GetRenderManager();
-    lyr::LayerList* pCopyList = nullptr;
+    lyr::CommandList* pCopyList = nullptr;
     holder.jobKind = kCopyJobKind;
     if (mayTakeCopyList) {
         pCopyList = manager.pCopyList;
@@ -115,7 +115,7 @@ lyr::LayerList* BeginCopyList(DrawHolder& holder, bool mayTakeCopyList) {
 }
 
 // It is submitted, waited for and ended (f_83a6d420, but the holder's destructor)
-void EndCopyList(DrawHolder& holder, const lyr::LayerList* pCopyList) {
+void EndCopyList(DrawHolder& holder, const lyr::CommandList* pCopyList) {
     holder.SetRecordingMode(0);
     GraphicsDevice& device = GetGraphicsDevice();
     if (holder.pCommands == device.pImmediateCommands) device.SignalPrimaryEvent();
@@ -167,7 +167,7 @@ void ReadTexels(void* pOut, const TextureData& texture, const TexelRegion& regio
     const u64 address = nn::gfx::Buffer::GetAddress(&staging.buffer);
     {
         DrawHolder holder;
-        const lyr::LayerList* pCopyList = BeginCopyList(holder, MayTakeCopyList(texture));
+        const lyr::CommandList* pCopyList = BeginCopyList(holder, MayTakeCopyList(texture));
         nn::gfx::CommandBuffer(holder.pCommands)
             .CopyTextureToBuffer(GetNvnTexture(texture), view.data, &copyRegion, address, 0);
         EndCopyList(holder, pCopyList);
@@ -197,7 +197,7 @@ void WriteTexels(const TextureData& texture, const TexelRegion& region, const vo
         NvnTextureView view;
         SetUpView(view, region);
         DrawHolder holder;
-        const lyr::LayerList* pCopyList = BeginCopyList(holder, MayTakeCopyList(texture));
+        const lyr::CommandList* pCopyList = BeginCopyList(holder, MayTakeCopyList(texture));
         nn::gfx::CommandBuffer(holder.pCommands)
             .CopyBufferToTexture(address, GetNvnTexture(texture), view.data, &copyRegion, 0);
         EndCopyList(holder, pCopyList);

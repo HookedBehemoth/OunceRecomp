@@ -499,6 +499,7 @@ public:
         FillNvnTextureBuilder(pBuilder, pDevice, desc);
     }
     u64 TextureBuilderGetZCullStorageSize(const void* pBuilder) override { return nvn::TextureBuilderGetZCullStorageSize(pBuilder); }
+    s32 TextureBuilderGetStorageClass(const NvnTextureBuilderObject* pBuilder) override { return nvn::TextureBuilderGetStorageClass(pBuilder); }
     bool TextureInit(void* pTexture, const void* pDevice, const TextureDesc& desc, void* pPool, s64 offset) override {
         NvnBuilder builder;
         FillTextureBuilder(builder.data, pDevice, desc);

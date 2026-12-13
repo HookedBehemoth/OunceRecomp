@@ -12,12 +12,15 @@
 namespace agl {
 
 struct BlitWindow;
+struct RenderManagerArg;
 struct DrawHolder;
 struct PrimaryQueueArg;
 
 namespace lyr {
 struct CommandList;
+struct CopyList;
 struct LayerList;
+struct OwnControlList;
 }
 
 /// A sead delegate of the game's as it lies in an object: its class (the game's vtable), the object, the member function
@@ -294,6 +297,18 @@ struct RegisteredSampler {
 static_assert(NN_OFFSETOF(RegisteredSampler, hash) == 0x74);
 static_assert(sizeof(RegisteredSampler) == 0x80);
 
+/// The manager's samplers
+struct RegisteredSamplerArray {
+    u32 count = 0;
+    u8 reserved04[4] = {};
+    RegisteredSampler* pItems = nullptr;   // +0x08
+
+    /// That many samplers from the heap, each with a new sampler's description and none made (agl_rm_samplers_alloc):
+    /// nothing for none or a full heap
+    GUEST_CALL(agl_rm_samplers_alloc) void Allocate(s32 newCount, sead::Heap* pHeap);
+};
+static_assert(sizeof(RegisteredSamplerArray) == 0x10);
+
 /// The storage classes of a format: plain, compressible, linear
 struct TextureStorageClasses {
     s16 plain = 0;
@@ -318,7 +333,9 @@ struct RenderManager {
     static constexpr u8 BarrierFlag_L2Cache = 1u << 1;   // a barrier on textures takes the L2 cache too
 
     u8 reserved000[0x28] = {};
-    u8 jobs[0x4b8 - 0x28] = {};   // +0x028: the jobs the CPU submits and may wait for
+    u8 jobs[0x4b0 - 0x28] = {};   // +0x028: the jobs the CPU submits and may wait for (driver::DriverQueues)
+    lyr::OwnControlList* pOwnList = nullptr;   // +0x4b0: an untitled list with control memory of its own (its use not
+                                               // found)
     void* pDevice = nullptr;      // +0x4b8: the nn::gfx::Device
     nn::os::MutexType programMutex;   // +0x4c0: for the shaders of programs made again
     nn::os::MutexType immediateMutex;   // +0x4e0: for the immediate command buffer
@@ -327,14 +344,17 @@ struct RenderManager {
     u8 reserved530[0x968 - 0x530] = {};
     u64 maxImmediateCommandUsed = 0;    // +0x968
     nn::os::MutexType copyListMutex;    // +0x970: for the copy list
-    lyr::LayerList* pCopyList = nullptr;   // +0x990: a second immediate list, which texel copies may take (none: they take
+    lyr::CopyList* pCopyList = nullptr;    // +0x990: a second immediate list, which texel copies may take (none: they take
                                            // the immediate one)
     const UniformBlock* pSlotBlock = nullptr;      // +0x998: bound at every block slot when the frame starts (UseFlag_SlotBlocks)
     const UniformBlock* pDefaultBlock = nullptr;   // +0x9a0: the views' uniform block when they have none
     u32 storageClassCount = 0;    // +0x9a8
     u32 reserved9ac = 0;
     const TextureStorageClasses* pStorageClasses = nullptr;   // +0x9b0
-    u8 reserved9b8[0x9cc - 0x9b8] = {};
+    u32 storageClassListCapacity = 0;   // +0x9b8
+    u8 reserved9bc[4] = {};
+    s16* pStorageClassList = nullptr;   // +0x9c0: each storage class of pStorageClasses once
+    s32 storageClassListCount = 0;      // +0x9c8
     u8 barrierFlags = 0;          // +0x9cc: BarrierFlag_*
     u8 reserved9cd[3] = {};
     nn::os::MutexType textureMutex;   // +0x9d0: for the lists of unused objects
@@ -342,9 +362,13 @@ struct RenderManager {
     u8 reserved9f4[4] = {};
     RegisteredTexture* pTextures = nullptr;   // +0x9f8
     UnusedList<RegisteredTexture> releasedTextures[2];   // +0xa00
-    u8 reserveda20[0x10] = {};
+    u32 handleCount = 0;          // +0xa20: the textures' count over the arg's texturesPerHandle
+    u8 reserveda24[4] = {};
+    TextureHandle* pHandles = nullptr;   // +0xa28
     UnusedList<TextureHandle> unusedHandles;   // +0xa30
-    u8 reserveda40[0x10] = {};
+    u32 objectCount = 0;          // +0xa40: one for each handle
+    u8 reserveda44[4] = {};
+    TextureObject* pObjects = nullptr;   // +0xa48
     UnusedList<TextureObject> unusedObjects;   // +0xa50
     u8 releasedList = 0;          // +0xa60: the list releases go to; past the end: the first
     u8 otherReleasedList = 0;     // +0xa61
@@ -356,9 +380,7 @@ struct RenderManager {
     s32 logFilterSize = 0;        // +0xac8: its buffer's size
     u8 reservedacc[0xbd8 - 0xacc] = {};
     nn::os::MutexType samplerMutex;   // +0xbd8: for the samplers
-    u32 samplerCount = 0;         // +0xbf8
-    u8 reservedbfc[4] = {};
-    RegisteredSampler* pSamplers = nullptr;   // +0xc00
+    RegisteredSamplerArray samplers;   // +0xbf8
     UnusedList<RegisteredSampler> sortedSamplers;   // +0xc08: every one that was made, by hash
     u16 firstSamplerId = 0;       // +0xc18
     u16 samplerCursor = 0;        // +0xc1a: the last one taken
@@ -370,10 +392,9 @@ struct RenderManager {
     u8 flags = 0;                 // +0xc97: Flag_*
     u8 reservedc98[4] = {};
     UseReport useReport = UseReport::None;   // +0xc9c
-    u8 reservedc9d[0xca8 - 0xc9d] = {};
-    const u8* pUseMemory = nullptr;          // +0xca8: the uses' records, a UseRecord each
-    detail::MemoryPool* pUsePool = nullptr;  // +0xcb0: the pool they are in
-    u8 reservedcb8[0xd10 - 0xcb8] = {};
+    u8 reservedc9d[3] = {};
+    GPUMemBlockBase useMemory;    // +0xca0: the uses' records, a UseRecord each
+    NvnBufferObject useBuffer;    // +0xce0: over them
     u64 useAddress = 0;           // +0xd10: their GPU address
     u32 optionFlags = 0;          // +0xd18: OptionFlag_*
     s32 openCommandBuffers = 0;   // +0xd1c
@@ -393,6 +414,11 @@ struct RenderManager {
     static constexpr s32 ObjectKind_IndexBuffer = 7;
     s32& GetObjectCount(s32 kind) { return (&openCommandBuffers)[kind]; }
     /// nvnMemoryPoolInitialize of the builder (the manager counts no pool)
+    /// The manager's objects (agl_driver_mgr_dl): an untitled list of its own, the slot and default blocks (16 vectors
+    /// each, zero), the storage classes of each format and sample count and the list of the different ones, the samplers,
+    /// the textures, their handles and objects from the device's next ids on, the immediate list's and the copy list's
+    /// command memory, the uses' records and their buffer; then the driver's queues
+    GUEST_REPLACE(agl_driver_mgr_dl) void Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap);
     GUEST_REPLACE(agl_rm_pool_initialize) void InitializePool(void* pPool, const void* pBuilder);
     /// nvnBufferInitialize of the builder, counted as an object of the kind
     GUEST_REPLACE(agl_rm_buffer_initialize) void InitializeBuffer(void* pBuffer, const void* pBuilder, s32 kind);
@@ -428,7 +454,7 @@ static_assert(NN_OFFSETOF(RenderManager, textureCursor) == 0xa64);
 static_assert(NN_OFFSETOF(RenderManager, optionFlags) == 0xd18);
 static_assert(NN_OFFSETOF(RenderManager, textureMutex) == 0x9d0);
 static_assert(NN_OFFSETOF(RenderManager, samplerMutex) == 0xbd8);
-static_assert(NN_OFFSETOF(RenderManager, pSamplers) == 0xc00);
+static_assert(NN_OFFSETOF(RenderManager, samplers) == 0xbf8);
 static_assert(NN_OFFSETOF(RenderManager, sortedSamplers) == 0xc08);
 static_assert(NN_OFFSETOF(RenderManager, firstSamplerId) == 0xc18);
 static_assert(NN_OFFSETOF(RenderManager, samplerObjectCount) == 0xd24);
@@ -441,14 +467,18 @@ static_assert(NN_OFFSETOF(RenderManager, textureCount) == 0x9f0);
 static_assert(NN_OFFSETOF(RenderManager, firstTextureId) == 0xa62);
 static_assert(NN_OFFSETOF(RenderManager, clearFlags) == 0xc94);
 static_assert(NN_OFFSETOF(RenderManager, samplerMutex) == 0xbd8);
-static_assert(NN_OFFSETOF(RenderManager, pSamplers) == 0xc00);
 static_assert(NN_OFFSETOF(RenderManager, firstSamplerId) == 0xc18);
 static_assert(NN_OFFSETOF(RenderManager, usedSamplerCount) == 0xc1c);
 static_assert(NN_OFFSETOF(RenderManager, immediateMutex) == 0x4e0);
 static_assert(NN_OFFSETOF(RenderManager, immediateCommandUsed) == 0x52c);
 static_assert(NN_OFFSETOF(RenderManager, maxImmediateCommandUsed) == 0x968);
 static_assert(NN_OFFSETOF(RenderManager, useReport) == 0xc9c);
-static_assert(NN_OFFSETOF(RenderManager, pUseMemory) == 0xca8);
+static_assert(NN_OFFSETOF(RenderManager, pOwnList) == 0x4b0);
+static_assert(NN_OFFSETOF(RenderManager, storageClassListCount) == 0x9c8);
+static_assert(NN_OFFSETOF(RenderManager, pHandles) == 0xa28);
+static_assert(NN_OFFSETOF(RenderManager, pObjects) == 0xa48);
+static_assert(NN_OFFSETOF(RenderManager, useMemory) == 0xca0);
+static_assert(NN_OFFSETOF(RenderManager, useBuffer) == 0xce0);
 static_assert(NN_OFFSETOF(RenderManager, useAddress) == 0xd10);
 static_assert(NN_OFFSETOF(RenderManager, flags) == 0xc97);
 static_assert(NN_OFFSETOF(RenderManager, openCommandBuffers) == 0xd1c);

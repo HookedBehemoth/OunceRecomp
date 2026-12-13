@@ -109,10 +109,11 @@ auto TryWithReleases(RenderManager& manager, F&& tryOnce) {
 }
 
 void ResetUseRecord(const RenderManager& manager, const TextureObject& object) {
-    detail::MemoryPool& pool = *manager.pUsePool;
+    detail::MemoryPool& pool = *manager.useMemory.GetMemoryPool();
     u64 offset = object.useIndex * sizeof(UseRecord);
     if (const detail::MemoryPoolHeap* pHeap = pool.GetHeap()) {
-        offset += static_cast<u64>(manager.pUseMemory - static_cast<const u8*>(pHeap->GetStorage()));
+        offset += static_cast<u64>(static_cast<const u8*>(manager.useMemory.GetMemory()) -
+                                   static_cast<const u8*>(pHeap->GetStorage()));
     }
     constexpr u64 kCacheLine = 0x40;
     constexpr u64 kUsedSize = 0x10;

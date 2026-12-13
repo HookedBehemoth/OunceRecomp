@@ -47,6 +47,7 @@
     NVN_PROC(uint32_t, BufferInitialize, (void* pBuffer, const void* pBuilder), pBuffer, pBuilder) \
     NVN_PROC(void, BufferFinalize, (void* pBuffer), pBuffer) \
     NVN_PROC(uint64_t, TextureBuilderGetZCullStorageSize, (const void* pBuilder), pBuilder) \
+    NVN_PROC(int32_t, TextureBuilderGetStorageClass, (const NvnTextureBuilderObject* pBuilder), pBuilder) \
     NVN_PROC(uint64_t, BufferGetAddress, (const void* pBuffer), pBuffer) \
     NVN_PROC(void, CommandBufferBindVertexBuffer, (void* pCmd, int32_t binding, uint64_t address, uint64_t size), pCmd, binding, address, size) \
     NVN_PROC(void, CommandBufferBindVertexAttribState, (void* pCmd, int32_t count, const void* pStates), pCmd, count, pStates) \

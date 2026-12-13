@@ -34,13 +34,16 @@ struct CommandList {
     /// BeginInMemory's memory step, without the begin: the bank's memory from its start, the size's low word (none
     /// without a pool), its CPU-cached copy dropped first when asked
     void SetMemory(const GPUMemAddress& memory, u64 size, bool invalidate);
+    /// The block's memory from its start for good, the size (none without a pool), none of it used yet; the first flag
+    /// whether it has control memory, the second cleared (f_80c4d610)
+    void TakeMemory(const GPUMemAddress& memory, u32 size);
 
     const void* pVtable = nullptr; // +0x00: OwnControlList's (the recorder's lists: unknown)
     u64 commandOffset = 0;         // +0x08: in the pool
-    u32 unk10 = 0;                 // +0x10
+    u32 poolSerial = 0;            // +0x10: of the pool
     u8 reserved14[4] = {};
     void* pCommandPool = nullptr;  // +0x18: the NVN memory pool
-    u64 unk20 = 0;                 // +0x20
+    u64 memoryBlock = 0;           // +0x20: the GPUMemBlockBase the memory is of
     u32 commandSize = 0;           // +0x28
     u32 commandUsed = 0;           // +0x2c
     const void* pName = nullptr;   // +0x30
@@ -74,6 +77,20 @@ struct OwnControlList : CommandList {
 };
 static_assert(NN_OFFSETOF(OwnControlList, controlMemory) == 0x60);
 static_assert(sizeof(OwnControlList) == 0x268);
+
+/// The render manager's copy list (0x168 bytes): a command list with less control memory of its own, which the manager
+/// names "CopyDisplayList"
+struct CopyList : CommandList {
+    static constexpr u32 ControlSize = 0x100;
+
+    /// Zeroed, its control memory its own (the image's vtable, "untitled")
+    CopyList();
+
+    u8 controlMemory[ControlSize] = {};   // +0x060
+    u64 reserved160 = 0;                  // +0x160: zeroed with the control memory
+};
+static_assert(NN_OFFSETOF(CopyList, controlMemory) == 0x60);
+static_assert(sizeof(CopyList) == 0x168);
 
 /// A list a worker thread recorded for a layer, or a step of one
 struct LayerList : CommandList {

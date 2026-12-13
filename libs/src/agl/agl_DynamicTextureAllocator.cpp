@@ -83,12 +83,10 @@ void InsertAfter(sead::OffsetList<T>& list, T& item, T& previous) {
 
 }  // namespace
 
-struct FormatSwizzle {
-    u32 components[4];
-};
+
+/// The engine's tables of the agl texture formats (TextureFormat's index; image_symbols.h's, untyped there)
 extern "C" const TextureFormatInfo hr_pFormatInfos[];
 extern "C" const FormatSwizzle hr_pFormatSwizzles[];
-
 
 u64 DynamicTexturePool::GetOffset() const {
     const detail::MemoryPoolHeap* pHeap = pPool->GetHeap();

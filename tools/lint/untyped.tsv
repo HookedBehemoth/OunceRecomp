@@ -18,7 +18,7 @@ libs/include/agl/agl_GpuEvent.h	0	0	4
 libs/include/agl/agl_GraphicsSettings.h	0	0	4
 libs/include/agl/agl_JobWork.h	0	7	0
 libs/include/agl/agl_Layer.h	7	3	38
-libs/include/agl/agl_LayerList.h	8	1	9
+libs/include/agl/agl_LayerList.h	6	1	9
 libs/include/agl/agl_LocalTargets.h	0	2	0
 libs/include/agl/agl_MainScreen.h	2	0	6
 libs/include/agl/agl_OcclusionDepth.h	41	0	20
@@ -288,7 +288,7 @@ libs/src/agl/agl_HeapCompaction.cpp	7	0	0
 libs/src/agl/agl_JobWork.cpp	0	8	0
 libs/src/agl/agl_Layer.cpp	7	1	0
 libs/src/agl/agl_LayerDisplay.cpp	1	0	0
-libs/src/agl/agl_LayerList.cpp	14	2	0
+libs/src/agl/agl_LayerList.cpp	6	2	0
 libs/src/agl/agl_MainScreen.cpp	4	0	0
 libs/src/agl/agl_MappedRange.cpp	0	1	0
 libs/src/agl/agl_OcclusionQuery.cpp	8	0	2
@@ -483,7 +483,7 @@ libs/src/gsys/gsys_ShadowMaskDraw.cpp	0	0	6
 libs/src/gsys/gsys_ShadowPrepassDraw.cpp	38	1	1
 libs/src/gsys/gsys_ShadowTextureSampler.cpp	0	1	0
 libs/src/gsys/gsys_ShapeCull.cpp	10	3	0
-libs/src/gsys/gsys_ShapeLists.cpp	9	1	0
+libs/src/gsys/gsys_ShapeLists.cpp	1	1	0
 libs/src/gsys/gsys_SkinShading.cpp	4	1	4
 libs/src/gsys/gsys_SkyAtmosphere.cpp	27	0	0
 libs/src/gsys/gsys_SkyDraw.cpp	44	0	0
