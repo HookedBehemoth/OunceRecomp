@@ -26,6 +26,10 @@ GUEST_REPLACE(agl_imm_triangle_draw) void DrawImmTriangle(DrawHolder& holder, co
 GUEST_REPLACE(agl_imm_point_draw) void DrawImmPoint(DrawHolder& holder, const nn::util::Float3& position, const nn::util::Float4& color,
                                                     f32 size);
 
+/// A sphere of the colour through viewProjection * model (system program ColorQuad's default variation)
+GUEST_REPLACE(agl_color_sphere_draw) void DrawColorSphere(DrawHolder& holder, const nn::util::Float4& color,
+                                                          const nn::util::MatrixRowMajor4x3f& model,
+                                                          const nn::util::MatrixRowMajor4x4f& viewProjection);
 /// An arc's program set up (system program DrawFan): viewProjection * model as its matrix, the turns from `start` to
 /// `end` (2 pi each) after `offset` radians in `segmentCount` (out) steps, as many as `resolution` asks per turn and at
 /// least one, and the colour

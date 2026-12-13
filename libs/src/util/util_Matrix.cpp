@@ -276,6 +276,19 @@ MatrixRowMajor4x4f MatrixMultiply(const MatrixRowMajor4x4f& a, const MatrixRowMa
     return out;
 }
 
+MatrixRowMajor4x4f MatrixMultiplyFusedWLast(const MatrixRowMajor4x4f& a, const MatrixRowMajor4x3f& b) {
+    MatrixRowMajor4x4f out;
+    for (s32 r = 0; r < 4; ++r) {
+        for (s32 c = 0; c < 4; ++c) {
+            f32 sum = b.m[0][c] * a.m[r][0];
+            sum = Fma(b.m[1][c], a.m[r][1], sum);
+            sum = Fma(b.m[2][c], a.m[r][2], sum);
+            out.m[r][c] = (c == 3 ? a.m[r][3] : 0.0f) + sum;
+        }
+    }
+    return out;
+}
+
 MatrixRowMajor4x3f MatrixRowMajor4x3f::Identity() {
     return {{
         {1.0f, 0.0f, 0.0f, 0.0f},

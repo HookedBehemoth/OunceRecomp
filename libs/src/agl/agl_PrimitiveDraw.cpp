@@ -4,6 +4,7 @@
 #include "agl/agl_TextureDraw.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_Math.h"
+#include "nn/util/util_Matrix.h"
 
 namespace agl::record {
 
@@ -14,20 +15,6 @@ constexpr u32 kConstant_Positions = 4;
 
 const ShaderProgram& GetImmProgram() { return GetSystemProgram(SystemShaderProgram::DrawImm); }
 
-/// a * b, b affine: each element the first product, the next two added each in one rounding, then a's w column (the
-/// arc's order; nn::util::MatrixMultiply adds the w column first)
-nn::util::MatrixRowMajor4x4f MultiplyAffineWLast(const nn::util::MatrixRowMajor4x4f& a, const nn::util::MatrixRowMajor4x3f& b) {
-    nn::util::MatrixRowMajor4x4f out;
-    for (s32 r = 0; r < 4; ++r) {
-        for (s32 c = 0; c < 4; ++c) {
-            f32 sum = b.m[0][c] * a.m[r][0];
-            sum = nn::util::math::fma(b.m[1][c], a.m[r][1], sum);
-            sum = nn::util::math::fma(b.m[2][c], a.m[r][2], sum);
-            out.m[r][c] = (c == 3 ? a.m[r][3] : 0.0f) + sum;
-        }
-    }
-    return out;
-}
 
 }  // namespace
 
@@ -80,7 +67,7 @@ void BeginImmArc(f32 start, f32 end, f32 offset, DrawHolder& holder, u32* pSegme
     constexpr u32 kConstant_Range = 1;
     constexpr u32 kConstant_ArcColor = 2;
     constexpr f32 kTurn = 6.2831855f;   // 2 pi
-    const nn::util::MatrixRowMajor4x4f matrix = MultiplyAffineWLast(viewProjection, model);
+    const nn::util::MatrixRowMajor4x4f matrix = nn::util::MatrixMultiplyFusedWLast(viewProjection, model);
     const f32 perTurn = static_cast<f32>(resolution);
     const f32 rounding = (perTurn + -1.0f) / (perTurn * perTurn);
     u32 segments = static_cast<u32>(nn::util::math::fma(end - start, perTurn, rounding));
@@ -108,6 +95,22 @@ void DrawImmArc(f32 start, f32 end, f32 offset, DrawHolder& holder, const nn::ut
     const u32 vertices = segments + 2;
     if (vertices == 0) return;
     nn::gfx::CommandBuffer(holder.pCommands).Draw(nn::gfx::PrimitiveTopology_LineStrip, static_cast<s32>(vertices), 0);
+}
+
+void DrawColorSphere(DrawHolder& holder, const nn::util::Float4& color, const nn::util::MatrixRowMajor4x3f& model,
+                     const nn::util::MatrixRowMajor4x4f& viewProjection) {
+    constexpr u32 kConstant_Matrix = 0;
+    constexpr u32 kConstant_SphereColor = 9;
+    const ShaderProgram& program = *GetSystemProgram(SystemShaderProgram::ColorQuad).pVariations->pDefault;
+    BindProgram(program, holder);
+    const nn::util::MatrixRowMajor4x4f matrix = nn::util::MatrixMultiplyFusedWLast(viewProjection, model);
+    SetConstantMatrix44(program, holder, kConstant_Matrix, &matrix.m[0][0]);
+    SetConstantVec4Copy(program, holder, kConstant_SphereColor, &color.x);
+    const auto& arrays = static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->sphere;
+    BindVertexStates(arrays, holder);
+    BindVertexBuffers(arrays, holder);
+    const IndexStream& sphere = static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes)->sphere;
+    DrawIndices(sphere, holder, sphere.primitive, 1);
 }
 
 }  // namespace agl::record
