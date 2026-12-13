@@ -153,22 +153,29 @@ class Sharcb:
         return out
 
 
-def print_blocks(s, program=None):
+def print_blocks(s, program=None, block=None, merged=None):
     """Each block of each program (or one), its members merged over the variations: a member a variation does not use
-    is missing from that variation's list, so a block's members are the union."""
+    is missing from that variation's list, so a block's members are the union. With block: that block only, merged over
+    every program that declares it (into merged, printed by the caller)."""
     for p in s.programs:
         if program and p['name'] != program: continue
-        merged = {}
+        if block is None: merged = {}
         for st in s.stages[p['first']:p['last']]:
             for b in s.blocks(st):
+                if block is not None and b['name'] != block: continue
                 m = merged.setdefault(b['name'], dict(location=b['location'], sizes=set(), members={}))
                 m['sizes'].add(b['size'])
                 for name, off in b['members']:
                     m['members'].setdefault(name, set()).add(off)
-        for bname, m in merged.items():
-            print('%s %s location %d size %s' % (p['name'], bname, m['location'], '/'.join('%#x' % x for x in sorted(m['sizes']))))
-            for name, offs in sorted(m['members'].items(), key=lambda x: (min(x[1]), not x[0].endswith(']'))):
-                print('  +%-8s %s' % ('/'.join('%#x' % o for o in sorted(offs)), name))
+                m.setdefault('programs', set()).add(p['name'])
+        if block is None: print_merged(merged, p['name'])
+
+
+def print_merged(merged, owner):
+    for bname, m in merged.items():
+        print('%s %s location %d size %s' % (owner, bname, m['location'], '/'.join('%#x' % x for x in sorted(m['sizes']))))
+        for name, offs in sorted(m['members'].items(), key=lambda x: (min(x[1]), not x[0].endswith(']'))):
+            print('  +%-8s %s' % ('/'.join('%#x' % o for o in sorted(offs)), name))
 
 
 def main():
@@ -178,6 +185,7 @@ def main():
     ap.add_argument('--key', action='append', default=[])
     ap.add_argument('--index', action='store_true', help='file is a folder: every stage key of every .sharcb under it, as TSV (key, file, program, variation, kind)')
     ap.add_argument('--blocks', action='store_true', help="each uniform block's members with their offsets (with --program: of all its variations; else of every program)")
+    ap.add_argument('--block', help='with --blocks: only this block, merged over every program (file or folder) that declares it')
     ap.add_argument('--dump', help='write each selected stage as <key>.bin (control + code, the seed format)')
     a = ap.parse_args()
     if a.index:
@@ -189,6 +197,15 @@ def main():
                     for st in s.stages:
                         p, v = s.program_of(st['index'])
                         print('%s\t%s\t%s\t%s\t%s' % (st['key'], os.path.relpath(f, a.file), p['name'] if p else '?', v, st['kind']))
+        return
+    if a.blocks and a.block:
+        merged = {}
+        files = [os.path.join(t, n) for t, _, ns in sorted(os.walk(a.file)) for n in sorted(ns) if n.endswith('.sharcb')] \
+            if os.path.isdir(a.file) else [a.file]
+        for f in files:
+            print_blocks(Sharcb(open(f, 'rb').read()), a.program, a.block, merged)
+        for m in merged.values(): print('# programs:', ', '.join(sorted(m['programs'])))
+        print_merged(merged, os.path.basename(a.file.rstrip('/')))
         return
     s = Sharcb(open(a.file, 'rb').read())
     if a.blocks:

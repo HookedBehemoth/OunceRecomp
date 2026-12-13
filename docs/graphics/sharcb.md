@@ -20,6 +20,7 @@ work/venv/bin/python -I tools/dump/sharcb.py AglShader.sharcb                   
 work/venv/bin/python -I tools/dump/sharcb.py AglShader.sharcb --key 73320e720a317817 --dump out/   # one stage
 work/venv/bin/python -I tools/dump/sharcb.py <folder> --index > index.tsv                          # every stage
 work/venv/bin/python -I tools/dump/sharcb.py AglShader.sharcb --blocks --program volume_fog        # each block's members
+work/venv/bin/python -I tools/dump/sharcb.py <folder> --blocks --block UboCtx                        # one block, all programs
 ```
 
 On the Kokiri manifest frame, 80 of the 120 non-BFSHA programs have every stage in a BAHS archive. Most of the other
