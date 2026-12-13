@@ -242,19 +242,24 @@ void SceneDispatchSource::DrawReduced(agl::DrawHolder& holder, u32 viewSlot, RmV
     agl::record::DrawIndices(quad, holder, quad.primitive, 1);
 }
 
-void CopyTexture(agl::DrawHolder& holder, const agl::TextureData& from, const agl::TextureData& to, u32 level, u32 layer,
-                 u32 barrierBits) {
+void CopyTextureLevel(const agl::TextureData& from, agl::DrawHolder& holder, const agl::TextureData& to, u32 layer, u32 level) {
     const Region fromRegion = GetRegion(from.shape, level, layer);
     const Region toRegion = GetRegion(to.shape, level, layer);
     const TextureView fromView = GetLevelView(level);
     const TextureView toView = GetLevelView(level);
     agl::RenderManager& manager = agl::GetRenderManager();
+    nn::gfx::CommandBuffer(holder.pCommands)
+        .CopyTextureToTexture(manager.GetTexture(from.textureId).pNvnTexture, &fromView,
+                              reinterpret_cast<const nn::gfx::CopyRegion*>(&fromRegion),
+                              manager.GetTexture(to.textureId).pNvnTexture, &toView,
+                              reinterpret_cast<const nn::gfx::CopyRegion*>(&toRegion), 0);
+}
+
+void CopyTexture(agl::DrawHolder& holder, const agl::TextureData& from, const agl::TextureData& to, u32 level, u32 layer,
+                 u32 barrierBits) {
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     if (barrierBits != 0) cmd.Barrier(barrierBits);
-    cmd.CopyTextureToTexture(manager.GetTexture(from.textureId).pNvnTexture, &fromView,
-                             reinterpret_cast<const nn::gfx::CopyRegion*>(&fromRegion),
-                             manager.GetTexture(to.textureId).pNvnTexture, &toView,
-                             reinterpret_cast<const nn::gfx::CopyRegion*>(&toRegion), 0);
+    CopyTextureLevel(from, holder, to, layer, level);
     if (barrierBits != 0) cmd.Barrier(barrierBits);
 }
 
