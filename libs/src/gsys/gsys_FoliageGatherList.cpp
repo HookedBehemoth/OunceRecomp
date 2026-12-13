@@ -32,14 +32,14 @@ enum Member : s32 {
 struct GpuCutItem {
     s32 kind;                     // +0x00
     u32 unk04;
-    u32 unk08;
-    u32 unk0c;
-    nn::util::Float3 unk10;       // +0x10
+    f32 young;                    // +0x08: FoliageCutItem's
+    f32 wither;                   // +0x0c
+    nn::util::Float3 position;    // +0x10
     u32 index;                    // +0x1c: of the unit or shoot kind
-    nn::util::Float3 unk20;       // +0x20
-    f32 unk2c;
-    nn::util::Float3 unk30;       // +0x30
-    f32 unk3c;
+    nn::util::Float3 direction;   // +0x20
+    f32 scaleX;                   // +0x2c: the item's scale, of a shoot kind's width
+    nn::util::Float3 normal;      // +0x30
+    f32 scaleY;                   // +0x3c: of a shoot kind's height
 };
 static_assert(sizeof(GpuCutItem) == 0x40);
 
@@ -185,26 +185,26 @@ void FoliageGatherList::ReadCutItems(const VegetationManager& manager, sead::Ran
         const GpuCutItem gpu = ReadElement<GpuCutItem>(block, Member_CutItems, i);
         FoliageCutItem item;
         item.kind = gpu.kind;
-        item.unk18 = gpu.unk2c;
-        item.unk1c = gpu.unk3c;
+        item.scale.x = gpu.scaleX;
+        item.scale.y = gpu.scaleY;
         if (gpu.kind == 1 || gpu.kind == 2) {
             const FoliageShootKind& kind = manager.pShootKinds[gpu.index < manager.shootKindCount ? gpu.index : 0u];
-            item.unk14 = kind.texture;
-            item.unk18 = kind.width * gpu.unk2c;
-            item.unk1c = kind.height * gpu.unk3c;
+            item.textureIndex = kind.texture;
+            item.scale.x = kind.width * gpu.scaleX;
+            item.scale.y = kind.height * gpu.scaleY;
             item.kind = kind.shapeType != 0 ? 2 : 1;
         } else if (gpu.kind == 0) {
             item.unitKind = gpu.index;
-            item.unk14 = manager.pUnitKinds[gpu.index < manager.unitKindCount ? gpu.index : 0u].leafTexture;
+            item.textureIndex = manager.pUnitKinds[gpu.index < manager.unitKindCount ? gpu.index : 0u].leafTexture;
         }
         if (chance < 1.0f && !(chance >= random.GetF32())) continue;
 
         item.unk04 = gpu.unk04 & 3u;
-        item.unk08 = gpu.unk08;
-        item.unk0c = gpu.unk0c;
-        item.unk20 = gpu.unk10;
-        item.unk2c = gpu.unk20;
-        item.unk38 = gpu.unk30;
+        item.young = gpu.young;
+        item.wither = gpu.wither;
+        item.position = gpu.position;
+        item.direction = gpu.direction;
+        item.normal = gpu.normal;
         const FoliageCutItemBuffer& buffer = cutItems[cutItemBuffer < 2 ? cutItemBuffer : 0u];
         buffer.pItems[static_cast<s32>(cutItemCount < buffer.capacity ? cutItemCount : 0u)] = item;
         cutItemCount++;

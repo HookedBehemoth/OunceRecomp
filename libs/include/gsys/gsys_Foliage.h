@@ -681,18 +681,19 @@ static_assert(sizeof(FoliageGridRecord) == 0x130);
 
 // A plant the GPU cut, as the game takes it.
 struct FoliageCutItem {
-    s32 kind = 0;                    // +0x00: 0: unk14 is of the manager's unit kinds, 1 and 2: of its shoot kinds
+    s32 kind = 0;                    // +0x00: 0: textureIndex is of the manager's unit kinds, 1 and 2: of its shoot kinds
     u32 unk04 = 0;
-    u32 unk08 = 0;
-    u32 unk0c = 0;
+    f32 young = 0.0f;                // +0x08: the leaf particle's Young
+    f32 wither = 0.0f;               // +0x0c: its Wither
     u32 unitKind = 0;                // +0x10
-    u32 unk14 = 0;
-    f32 unk18 = 0.0f;
-    f32 unk1c = 0.0f;
-    nn::util::Float3 unk20 = {};
-    nn::util::Float3 unk2c = {};
-    nn::util::Float3 unk38 = {};
+    u32 textureIndex = 0;            // +0x14: the leaf particle's texture index
+    nn::util::Float2 scale = {};     // +0x18: its scale; y is the item's height
+    nn::util::Float3 position = {};  // +0x20: in the world
+    nn::util::Float3 direction = {}; // +0x2c: with the normal, the leaf's rotation
+    nn::util::Float3 normal = {};    // +0x38: a kind 2 item's place is half its height along it
 };
+static_assert(NN_OFFSETOF(FoliageCutItem, scale) == 0x18);
+static_assert(NN_OFFSETOF(FoliageCutItem, normal) == 0x38);
 static_assert(sizeof(FoliageCutItem) == 0x44);
 
 // What the GPU found near a moving thing: where it is and how it moved since the last frame

@@ -91,7 +91,7 @@ libs/include/gsys/gsys_EnvValues.h	4	1	12
 libs/include/gsys/gsys_EnvViewBlocks.h	0	0	2
 libs/include/gsys/gsys_Fluid.h	21	0	0
 libs/include/gsys/gsys_FogRecord.h	53	0	0
-libs/include/gsys/gsys_Foliage.h	268	3	17
+libs/include/gsys/gsys_Foliage.h	260	3	17
 libs/include/gsys/gsys_FoliageDraws.h	3	0	0
 libs/include/gsys/gsys_FoliageParam.h	68	0	0
 libs/include/gsys/gsys_FoliageRes.h	9	5	1
@@ -390,7 +390,7 @@ libs/src/gsys/gsys_FogPrepass.cpp	3	0	6
 libs/src/gsys/gsys_Foliage.cpp	144	1	0
 libs/src/gsys/gsys_FoliageDispatch.cpp	0	0	2
 libs/src/gsys/gsys_FoliageDraws.cpp	1	0	0
-libs/src/gsys/gsys_FoliageGatherList.cpp	59	0	0
+libs/src/gsys/gsys_FoliageGatherList.cpp	32	0	0
 libs/src/gsys/gsys_FoliageMeshLists.cpp	5	0	0
 libs/src/gsys/gsys_FoliageParam.cpp	32	0	0
 libs/src/gsys/gsys_FoliageResLists.cpp	4	2	0
@@ -507,7 +507,6 @@ libs/src/gsys/gsys_VfxBlurModule.cpp	0	1	0
 libs/src/gsys/gsys_VfxBlurPrimitive.cpp	0	2	0
 libs/src/gsys/gsys_VfxCallback.cpp	4	0	0
 libs/src/gsys/gsys_VfxDraw.cpp	0	1	0
-libs/src/gsys/gsys_VfxFoliage.cpp	12	0	0
 libs/src/gsys/gsys_VfxInteraction.cpp	5	0	0
 libs/src/gsys/gsys_VfxLightRenderer.cpp	3	0	0
 libs/src/gsys/gsys_VfxManager.cpp	69	0	0

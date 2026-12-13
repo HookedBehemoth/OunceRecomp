@@ -218,27 +218,27 @@ bool FoliageModule::OnParticleInit(nn::vfx::ParticleAccessor& particle, nn::vfx:
     const FoliageCutItemBuffer& items = pList->cutItems[ReadBuffer(*pList)];
     const FoliageCutItem& item = items.pItems[leaf < items.capacity ? leaf : 0];
 
-    if (m_HasTextureIndex) particle.SetFloat(m_TextureIndex, static_cast<f32>(item.unk14));
+    if (m_HasTextureIndex) particle.SetFloat(m_TextureIndex, static_cast<f32>(item.textureIndex));
     if (m_HasScale) {
         nn::vfx::ParticleAttributeRef scaleY = m_Scale;
         scaleY.offset += sizeof(f32);
-        particle.SetFloat(m_Scale, item.unk18);
-        particle.SetFloat(scaleY, item.unk1c);
+        particle.SetFloat(m_Scale, item.scale.x);
+        particle.SetFloat(scaleY, item.scale.y);
     }
     // the shoot kinds (1 and 2) are 0.5
     if (m_HasShootLeafId) {
         particle.SetFloat(m_ShootLeafId, static_cast<u32>(item.kind - 1) > 1 ? static_cast<f32>(item.unitKind) : 0.5f);
     }
-    if (m_HasYoung) particle.SetFloat(m_Young, std::bit_cast<f32>(item.unk08));
-    if (m_HasWither) particle.SetFloat(m_Wither, std::bit_cast<f32>(item.unk0c));
-    if (m_HasRotation) particle.SetFloat4(m_Rotation, LeafRotation(item.unk2c, item.unk38));
+    if (m_HasYoung) particle.SetFloat(m_Young, item.young);
+    if (m_HasWither) particle.SetFloat(m_Wither, item.wither);
+    if (m_HasRotation) particle.SetFloat4(m_Rotation, LeafRotation(item.direction, item.normal));
     if (m_HasAngularVelocity) particle.SetFloat4(m_AngularVelocity, {0.0f, 0.0f, 0.0f, 0.0f});
 
     // its place: the item's (a kind 2 item's half its height up its normal), in the emitter's space
-    nn::util::Float3 world = item.unk20;
+    nn::util::Float3 world = item.position;
     if (item.kind == 2) {
-        const f32 half = item.unk1c * 0.5f;
-        world = {world.x + item.unk38.x * half, world.y + item.unk38.y * half, world.z + item.unk38.z * half};
+        const f32 half = item.scale.y * 0.5f;
+        world = {world.x + item.normal.x * half, world.y + item.normal.y * half, world.z + item.normal.z * half};
     }
     nn::util::MatrixColumnMajor4x3f inverse;
     nn::util::MatrixInverse(&inverse, info.pEmitter->CalcParticleEmitterMatrix(particle));
