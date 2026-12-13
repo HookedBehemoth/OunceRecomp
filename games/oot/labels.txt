@@ -345,6 +345,7 @@
 80267200 pass_bloom_blur                  # work/assets/native/engine-frame.md: bloom "blur" (x12)
 8026a9e0 pass_bloom_detect                # work/assets/native/engine-frame.md: bloom "detect0/1"
 8026fc30 render_target_color_texture_changed # libs/src/agl/agl_TextureSampling.cpp RenderTarget::TellTextureChanged: agl::RenderTargetColor's vtable +0x10: +0xdf bit 0 = the texture is multisample (+0x52 == 5)
+8026fc50 cube_target_begin_target         # libs/include/agl/agl_CubeMap.h agl::CubeTarget::BeginTargetWith (GUEST_REPLACE): (target, holder, texture, level, layer, depth*, zcull*, waits, [sp] clearColor*) its buffer's targets cleared, color target shown at the level and layer, depth at 0/0 with the zcull memory, a barrier when asked and the texture has a pool, sizes, pass_rt_setup (1, 1 and the colour in all 8 slots, depth 1, when a colour)
 802702e0 layer_step_kind9                 # docs/direct/frame-loop.md: layer_item_step's handler for step kind 9
 80270700 depth_buffer_last_end  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 802707b0 pass_aa_color                    # work/assets/native/engine-frame.md: "gsys::RenderBuffer::color(AA)"

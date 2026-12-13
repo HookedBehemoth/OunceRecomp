@@ -112,22 +112,37 @@ void CubeTarget::SetUpFaceTexture(TextureData& texture, const TextureData& alloc
 }
 
 void CubeTarget::BeginTarget(DrawHolder& holder, const TextureData& texture, u32 textureLevel, u32 layer, bool hasDepth) {
+    BeginTargetWith(holder, texture, textureLevel, layer, hasDepth ? &faceDepth : nullptr, &zcullMemory, true, nullptr);
+}
+
+void CubeTarget::BeginTargetWith(DrawHolder& holder, const TextureData& texture, u32 textureLevel, u32 layer, const TextureData* pDepth,
+                                 const GPUMemAddress* pZcull, bool waits, const f32* pClearColor) {
     RenderBuffer& buffer = GetBuffer();
     ClearTargets(buffer);
     colorTarget.Show(texture, textureLevel, layer);
     buffer.SetRenderTargetColor(0, reinterpret_cast<RenderTargetColor*>(&colorTarget));
-    if (hasDepth) {
-        depthTarget.Show(faceDepth, 0, 0);
-        depthTarget.SetZcullMemory(zcullMemory);
+    if (pDepth != nullptr) {
+        depthTarget.Show(*pDepth, 0, 0);
+        depthTarget.SetZcullMemory(*pZcull);
         buffer.SetRenderTargetDepth(reinterpret_cast<RenderTargetDepth*>(&depthTarget));
     }
-    WaitForTexture(holder, texture);
+    if (waits) WaitForTexture(holder, texture);
     const f32 size = static_cast<f32>(GetSizeAt(texture.shape, textureLevel));
     buffer.SetVirtualSize(size, size);
     buffer.SetPhysicalArea(0.0f, 0.0f, size, size);
     const Viewport viewport = record::MakeViewport(size, size);
-    const auto& values = hr_pDefaultClearValues;
-    record::SetUpTargets(buffer, holder, viewport, 0, 0, values);
+    if (pClearColor == nullptr) {
+        const auto& values = hr_pDefaultClearValues;
+        record::SetUpTargets(buffer, holder, viewport, 0, 0, values);
+        return;
+    }
+    RenderBufferClearValues values;
+    for (auto& color : values.colors) {
+        for (s32 i = 0; i < 4; i++) color[i] = pClearColor[i];
+    }
+    values.depth = 1.0f;
+    values.stencil = 0;
+    record::SetUpTargets(buffer, holder, viewport, 1, RenderBufferClearFlag::kColor0, values);
 }
 
 bool CubeTarget::BeginFace(DrawHolder& holder, s32 newFace, u32 newLevel, s32 newCubeIndex) {

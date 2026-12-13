@@ -332,6 +332,11 @@ struct CubeTarget {
     void CopyBlurred(DrawHolder& holder, TextureSamplerData& source, u32 times);
     /// Gives the textures back, once the cube is written (cube_target_end_drawing)
     GUEST_REPLACE(cube_target_end_drawing) void EndDrawing(DrawHolder& holder);
+    /// Draws to a texture's layer and level, with the depth texture and its zcull memory when one is given; waits for the
+    /// texture first when asked; clears color target 0 to the colour when one is given (cube_target_begin_target)
+    GUEST_REPLACE(cube_target_begin_target) void BeginTargetWith(DrawHolder& holder, const TextureData& texture, u32 textureLevel, u32 layer,
+                                                                 const TextureData* pDepth, const GPUMemAddress* pZcull, bool waits,
+                                                                 const f32* pClearColor);
     /// The cube over its memory (and its second memory, where there is one), written back from the CPU's cache, and
     /// shown by the sampler
     GUEST_REPLACE(cube_target_show_cube) void ShowCube();
