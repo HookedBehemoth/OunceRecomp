@@ -345,6 +345,7 @@ nn_sources = files(
     'src/gsys/gsys_OccluderRect.cpp',
     'src/game/game_ActorJudge.cpp',
     'src/game/game_MovieUpscaler.cpp',
+    'src/game/game_ActorModelCalc.cpp',
     'src/game/game_ActorModelFade.cpp',
     'src/game/game_ActorModelGroup.cpp',
     'src/game/game_ActorTransformBlock.cpp',

@@ -225,7 +225,7 @@ void FoliageCullContext::BeginFrame(const FoliageSystem& system, const FrameTime
         flags &= ~FoliageCullFlag::OcclusionOffNext;
         flags |= FoliageCullFlag::OcclusionOffNow;
     }
-    stepRate = timer.unk10;
+    stepRate = timer.stepRatio;
     frameCount++;
     if (frameCount == 0xffffffffu) frameCount = 0;
 

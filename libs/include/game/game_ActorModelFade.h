@@ -37,42 +37,198 @@ struct ActorModelParamResource {
 static_assert(NN_OFFSETOF(ActorModelParamResource, pParam) == 0x150);
 static_assert(NN_OFFSETOF(ActorModelParamResource, refCount) == 0x164);
 
+struct ActorFadeOwner;
+
 /// The model whose alpha the fade sets
 struct ActorFadeModel {
     static constexpr u32 Flag_AlphaChanged = 1u << 8;
+    static constexpr u8 State_Busy = 1u << 2;          // the actor keeps CalcFlag_ModelBusy while it is set
+    static constexpr u8 State_NoShownStep = 0xc;       // either bit: the shown value is not stepped
+    static constexpr u8 State_ShownMax = 1u << 7;      // shownMax bounds the shown value (else 1)
 
-    u8 reserved000[0x7c];
+    u8 reserved000[0x18];
+    ActorFadeOwner* pActor;          // +0x18
+    u8 reserved020[0x7c - 0x20];
     f32 alpha;                       // +0x7c
-    u8 reserved080[0x120 - 0x80];
+    f32 shownMax;                    // +0x80
+    u8 reserved084[4];
+    f32 shown;                       // +0x88: stepped by 1/6 a frame toward shownMax or 0 (actor_model_shown_set)
+    u8 reserved08c[0x120 - 0x8c];
     u32 flags;                       // +0x120
+    u8 reserved124[4];
+    u8 state;                        // +0x128: State_*
 };
+static_assert(NN_OFFSETOF(ActorFadeModel, pActor) == 0x18);
 static_assert(NN_OFFSETOF(ActorFadeModel, alpha) == 0x7c);
+static_assert(NN_OFFSETOF(ActorFadeModel, shownMax) == 0x80);
+static_assert(NN_OFFSETOF(ActorFadeModel, shown) == 0x88);
 static_assert(NN_OFFSETOF(ActorFadeModel, flags) == 0x120);
+static_assert(NN_OFFSETOF(ActorFadeModel, state) == 0x128);
 
+struct ActorModelFade;
+struct ActorCalcRates;
+struct ActorCalcBody;
+struct ActorModelSwitch;
+struct ActorModelUnitA;
+struct ActorModelUnitB;
+struct ActorWalkList;
+struct ActorCalcComponent;
+struct ActorAppearance;
+struct ActorEventLink;
+struct ActorLinkedPartA;
+struct ActorLinkedPartB;
+struct ActorPartList;
+struct ActorProcWatch;
+struct ActorPartFlags;
+struct ActorOpaqueComponent;
+struct ActorModelSwitchTarget;
+
+/// The actor's components (actor +0x270); each null when the actor has none
 struct ActorFadeModelHolder {
-    u8 reserved000[0x260];
-    ActorFadeModel* pModel;          // +0x260
+    u8 reserved000[0x10];
+    ActorCalcBody* pBody;                    // +0x010
+    u8 reserved018[0x68 - 0x18];
+    ActorModelSwitch* pSwitch;               // +0x068
+    ActorModelSwitchTarget* pSwitchTarget;   // +0x070: what a switch's actor sets
+    u8 reserved078[0xb0 - 0x78];
+    ActorModelUnitA* pUnitA;                 // +0x0b0
+    ActorModelUnitB* pUnitB;                 // +0x0b8
+    u8 reserved0c0[0x108 - 0xc0];
+    ActorModelFade* pFade;                   // +0x108
+    u8 reserved110[0x1d0 - 0x110];
+    ActorWalkList* pWalkList;                // +0x1d0
+    u8 reserved1d8[0x1f8 - 0x1d8];
+    ActorCalcComponent* pCalcComponent;      // +0x1f8
+    ActorOpaqueComponent* pComponent200;     // +0x200: f_804c2ad0's
+    u8 reserved208[0x220 - 0x208];
+    ActorOpaqueComponent* pComponent220;     // +0x220: f_82e35d90's
+    u8 reserved228[0x260 - 0x228];
+    ActorFadeModel* pModel;                  // +0x260
+    u8 reserved268[0x2d0 - 0x268];
+    ActorAppearance* pAppearance;            // +0x2d0
+    u8 reserved2d8[0x358 - 0x2d8];
+    ActorPartList* pParts;                   // +0x358
+    ActorLinkedPartB* pLinkedPartB;          // +0x360
+    ActorLinkedPartA* pLinkedPartA;          // +0x368
+    u8 reserved370[0x3a8 - 0x370];
+    ActorEventLink* pEventLink;              // +0x3a8
+    u8 reserved3b0[0x3d0 - 0x3b0];
+    ActorProcWatch* pProcWatch;              // +0x3d0
+    u8 reserved3d8[0x420 - 0x3d8];
+    ActorOpaqueComponent* pComponent420;     // +0x420: f_802320b0's
+    u8 reserved428[0x458 - 0x428];
+    ActorPartFlags* pPartFlags;              // +0x458
 };
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pBody) == 0x10);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pSwitch) == 0x68);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pUnitA) == 0xb0);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pFade) == 0x108);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pWalkList) == 0x1d0);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pCalcComponent) == 0x1f8);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pComponent220) == 0x220);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pModel) == 0x260);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pAppearance) == 0x2d0);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pParts) == 0x358);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pEventLink) == 0x3a8);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pProcWatch) == 0x3d0);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pComponent420) == 0x420);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pPartFlags) == 0x458);
 
-/// The actor of the fade
-struct ActorFadeOwner {
+/// The actor's record in the placements (actor +0x3d8)
+struct ActorRecord {
+    static constexpr u32 Flag_LinkPending = 1u << 11;
+    static constexpr u32 Flag_Linked = 1u << 13;
+    static constexpr u32 Flag_SwitchOff = 1u << 30;
+
+    u8 reserved00[0x98];
+    u32 flags;                               // +0x98
+};
+static_assert(NN_OFFSETOF(ActorRecord, flags) == 0x98);
+
+/// An attachment of the actor (actor +0x2c0..+0x2d8) and its state (+0x28)
+struct ActorAttachmentState {
+    static constexpr u8 Flag_Idle = 1u << 1;
+
+    u8 reserved00[0x17];
+    u8 flags;                                // +0x17
+};
+struct ActorAttachment {
+    u8 reserved00[0x28];
+    const ActorAttachmentState* pState;      // +0x28
+};
+
+/// The actor (an engine actor; its class is not known): the fade's and the model calc's fields
+struct GUEST_CLASS() ActorFadeOwner {
     static constexpr s32 State_Active = 4;
+    static constexpr u32 StateFlag_Deleting = 1u << 16;
+    static constexpr u32 StateFlag_Sleeping = 1u << 18;
+    // calcFlags (+0x6a4)
+    static constexpr u32 CalcFlag_TimerStep = 1u << 0;      // the frame timer's steps (else the arguments')
+    static constexpr u32 CalcFlag_NoHashC = 1u << 3;        // the frame's third flag is not looked at
+    static constexpr u32 CalcFlag_ModelOnly = 1u << 6;      // the model's own steps alone this frame
+    static constexpr u32 CalcFlag_Skip = 1u << 7;           // nothing this frame
+    static constexpr u32 CalcFlag_PostCalc = 1u << 13;      // the post-calc runs
+    static constexpr u32 CalcFlag_PostCalcAlways = 0xc000;  // ... whatever the attachments
+    static constexpr u32 CalcFlag_ModelBusy = 1u << 29;
+    // flags760 (+0x760)
+    static constexpr u32 Flag760_EventSent = 1u << 21;
+    static constexpr u32 Flag760_KeepShown = 1u << 26;
+
+    /// whether the actor is awake (its model switch follows flags464 then)
+    GUEST_VIRTUAL(0x110) bool IsAwake();
+    /// the request of the frame for actor_request_a (true: one, its kind in *pKind)
+    GUEST_VIRTUAL(0x118) bool GetRequestA(s32* pKind);
+    /// the same for actor_request_b
+    GUEST_VIRTUAL(0x120) bool GetRequestB(s32* pKind);
+    /// the same for actor_request_d (actor_request_b while it sleeps)
+    GUEST_VIRTUAL(0x128) bool GetRequestD(s32* pKind);
+    /// told when the frame's flag 0xfd709f05 is not set, while awake
+    GUEST_VIRTUAL(0x210) void OnCalcUnflagged();
+    /// the actor's stamp of the frame: whether it is marked
+    GUEST_VIRTUAL(0x2e0) bool IsStampMarked();
 
     u8 reserved000[0x2c];
     s32 state;                                // +0x2c
-    u8 reserved030[0x270 - 0x30];
+    u32 stateFlags;                           // +0x30: StateFlag_*
+    u8 reserved034[0x270 - 0x34];
     ActorFadeModelHolder* pModelHolder;       // +0x270
-    u8 reserved278[0x31c - 0x278];
+    u8 reserved278[0x2c0 - 0x278];
+    ActorAttachment* pAttachments[4];         // +0x2c0
+    u8 reserved2e0[0x31c - 0x2e0];
     nn::util::Float3 position;                // +0x31c
     nn::util::Float3 rotation[3];             // +0x328: the rows
     nn::util::Float3 scale;                   // +0x34c
+    u8 reserved358[0x3d8 - 0x358];
+    ActorRecord* pRecord;                     // +0x3d8
+    u8 reserved3e0[0x464 - 0x3e0];
+    u32 flags464;                             // +0x464: bits 0..1: the model's own steps; bit 5: the model switch off
+    u8 reserved468[0x4a8 - 0x468];
+    u32 flags4a8;                             // +0x4a8: bit 0: the record's link to update
+    u32 request;                              // +0x4ac: bits 0..1 the request function (actor_request_a..c), 2..5 its kind
+    u8 reserved4b0[0x518 - 0x4b0];
+    u8 flags518;                              // +0x518: bits 0..3: a model-only frame still checks CalcFlag_Skip
+    u8 flags519;                              // +0x519: bit 2: the model switch is on
+    u8 reserved51a[0x6a4 - 0x51a];
+    u32 calcFlags;                            // +0x6a4: CalcFlag_*
+    u8 reserved6a8[4];
+    u32 calcFrame;                            // +0x6ac: the frame calcFlags were made in
+    u8 reserved6b0[0x760 - 0x6b0];
+    u32 flags760;                             // +0x760: Flag760_*
 };
 static_assert(NN_OFFSETOF(ActorFadeOwner, state) == 0x2c);
+static_assert(NN_OFFSETOF(ActorFadeOwner, stateFlags) == 0x30);
 static_assert(NN_OFFSETOF(ActorFadeOwner, pModelHolder) == 0x270);
+static_assert(NN_OFFSETOF(ActorFadeOwner, pAttachments) == 0x2c0);
 static_assert(NN_OFFSETOF(ActorFadeOwner, position) == 0x31c);
 static_assert(NN_OFFSETOF(ActorFadeOwner, rotation) == 0x328);
 static_assert(NN_OFFSETOF(ActorFadeOwner, scale) == 0x34c);
+static_assert(NN_OFFSETOF(ActorFadeOwner, pRecord) == 0x3d8);
+static_assert(NN_OFFSETOF(ActorFadeOwner, flags464) == 0x464);
+static_assert(NN_OFFSETOF(ActorFadeOwner, request) == 0x4ac);
+static_assert(NN_OFFSETOF(ActorFadeOwner, flags519) == 0x519);
+static_assert(NN_OFFSETOF(ActorFadeOwner, calcFlags) == 0x6a4);
+static_assert(NN_OFFSETOF(ActorFadeOwner, calcFrame) == 0x6ac);
+static_assert(NN_OFFSETOF(ActorFadeOwner, flags760) == 0x760);
 
 /// An actor model's fade and its transform blocks (f_800cc4b0's object; its class not known)
 struct ActorModelFade {

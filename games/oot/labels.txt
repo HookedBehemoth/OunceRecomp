@@ -162,8 +162,14 @@
 800b6c20 actor_slot_create_update         # docs/graphics/pre-actor.md "The create pass": judge, slot state, create
 800b72a0 actor_slot_state                 # docs/graphics/pre-actor.md "The create pass": state 0..10 from slot+0x98 / +0x60
 800b73d0 actor_calc_one_c                 # games/oot/patches/oot_probes.c (ring owner): the same per-core ring push and pop as actor_calc_one (role)
+800b9230 actor_request_b                  # RequestActorB: (actor, kind) states 1..6: actor +0x30 |= 1 << kind (0x40000 unless state 6), vfunc 0xf0(kind); true when no such bit was pending (function 2)
 800bca80 actor_presence_judge             # libs game::ActorJudge::JudgePresence; docs/graphics/pre-actor.md "actor_presence_judge": J vfunc +0x68, gates then actor_presence_distance
 800bcd80 actor_presence_distance          # libs game::ActorJudge::JudgePresenceDistance; docs/graphics/pre-actor.md "actor_presence_distance": create radius, per-Hash offsets, points 0 and 2..6
+800bf550 actor_request_d                  # RequestActorD: (actor, kind) from a vfunc 0x128 request (actor_post_calc and others)
+800c34e0 actor_post_calc                  # CalcActorPost: (actor, args) actor_model_calc's post-calc with calcFlags 0x2000: the timer +0x6a8, the frame stamps +0x4b0, the vfunc 0x118/0x120/0x128 requests, the visibility (inlined in actor_model_calc with calcFlags 0xc000)
+800c6490 actor_request_a                  # libs/include/game/game_ActorModelCalc.h RequestActorA: (actor, kind) under the actor manager's lock unless a proc thread: actor +0x30 |= 0x10000, vfunc 0xe0(kind), 0x400000 with kind 2; true when made (the request word's function 1)
+800c6740 actor_request_c                  # RequestActorC: (actor, kind) states 2..6: actor +0x30 |= 0x400 << kind (0x100000 unless state 5), vfunc 0x100(kind) (function 3)
+800cba70 actor_part_list_step_c           # StepPartListC: (components +0x358)
 800cbeb0 actor_model_fade_update_delegated # the fade mode 1 of actor_model_fade_update
 800cc330 actor_model_shape_height         # (shape) &height
 800cc390 actor_model_shape_radius         # (shape) &radius
@@ -173,11 +179,20 @@
 800cd910 actor_model_shape_kind           # (shape) &kind (3: scaled)
 800cd970 actor_model_param_shapes         # (param) the shape list: +0x10 shapes, +0x18 the parent's list (its shapes first)
 800cd9d0 actor_model_shape_rotation       # (shape) &Euler angles
+800cda30 actor_model_unit_off             # UnlinkModelUnit: (a model unit's +0x10) the reverse
+800cda80 actor_model_unit_shown_locked    # IsModelUnitShownLocked: (components +0xb0) true: the model's shown value is not stepped
 800cdbe0 actor_model_calc                 # docs/graphics/injection.md "Who puts a group in the walk lists": the actor's per-frame model calc (actor_baseproc_post_phys_job, actor_player_calc): inlined walk-list adds over [[actor+0x270]+0x1d0] entries with byte +8 == 1; calls actor_model_state_update; with f_800cc4b0 it mixes game logic and GPU writes (MemoryPoolFlushMappedRange): to take it from the game, split the write off, or let the actor write a CPU copy that libs uploads (the cut is not settled)
+800d3d50 actor_model_unit_on              # LinkModelUnit: (a model unit's +0x10) when its want bit is set and it is not linked
+800d3f10 actor_model_switch_reset         # ResetModelSwitch: (components +0x68) before its actor's target vfunc 0x158(on)
 800d4120 actor_link_unit_view_bit0        # docs/graphics/injection.md "Other writers of bit 0 of w[mu+8]": (_, A) bit 0 of the linked units' w[mu+8] = (A+0x98 & 0x800f83) == 0x800
+800d4350 actor_part_list_step_a           # StepPartListA: (components +0x358) the first of its five steps of a frame
 800d43d0 actor_model_state_update         # docs/graphics/injection.md "Who clears view bit 0": the actor's draw state D; on D+0x120 bit 11 writes bit 0 of w[mu+8] = D+0xe5 for the main group's and the holder list's units
+800dac80 actor_model_shown_set            # SetActorModelShown: (model, s0 value) model +0x88 (inlined in actor_model_calc's components path)
+800db2a0 actor_part_list_step_d           # StepPartListD: (components +0x358)
+800db4e0 actor_part_list_step_b           # StepPartListB: (components +0x358)
 800db740 pcc_hash_hidden                  # libs game::PrecomputedCulling::IsHidden; docs/graphics/pre-actor.md "Recipe: precomputed culling": true when the manager's gate is on and the u64 a1 is in the set of every active list entry; the actor code calls it with actor+0x6c0 (its area box's id)
 800dcfb0 actor_transform_block_write      # libs/src/game/game_ActorTransformBlock.cpp WriteActorTransformBlock: (x0 owner, its agl::UniformBlock at +0x10; x1 3x4 rows, x2 translation, x3 Euler angles, s0 height, s1 radius): the rows times the z.y.x rotation (columns 0, 2 by 2 radius, 1 by height) fused, +0x30 h[+0x98 + copy] / 255, +0x40..+0x4c by [+8], ubo_object_flush inlined; from actor_model_calc, f_800cc4b0, f_800cbeb0 # ? what the block is
+800dd670 actor_part_b_apply               # ApplyLinkedPartB: (components +0x360 + 0x5b8) after the part A's state is copied
 80100210 sysbind_slot3                    # the scene's tint block at storage slot 3 (games/oot/patches/mesh_system.c, libs gsys_RenderJob.cpp, BindInheritedStorages)
 80101060 sysbind_ubo_block                # docs/graphics/sky.md: binds a UniformBlock's current copy to every stage at the location bytes of w2 (0xfbLLLLLL = location LL in all stages): sysbind_system binds c7 (0xfb04), c12 = the view's gsys_context (0xfb09) and c15 = gsys_environment (0xfb0c) with it. Was sky_inscatter_ubo_write: not sky-specific
 80101ec0 sysbind_system                   # docs/direct/jobs.md: the system binder (from the layer list, 0x8027caa0)
@@ -220,8 +235,11 @@
 8012f6e0 vfx_eset_fade                    # docs/graphics/injection.md "The effect system at the seam": (E, immediate): E+0xb1 = 1 and each emitter faded (f_812616b0), or E+0xb2 = 1 deferred while E is being calculated
 8012f790 std_atomic_wait_backoff          # an atomic wait: steady_clock polls, then sleeps (inferred)
 8013b4f0 elink_asset_matrix_update        # zoo/main.cpp; docs/graphics/vfx-sim.md "The eset's matrix": per-frame eset matrix: M = B·Rz·Ry·Rx·S, T = B3x3·Pos + B_t + G by the Matrix (getMtxSetType) value
+8013f760 actor_calc_component_running     # IsCalcComponentRunning: (components +0x1f8) when its +0x38 is not 1
 80140700 actor_after_calcs_job_d         # the fourth; the physics phase follows (role)
+8014e210 actor_event_send                 # SendActorEvent: (actor, hash, kind) actor_model_calc sends 0xb0225ef5 kind 2 once a request waits
 80156ae0 actor_pose_from_matrix           # player_movement / f_83af3580: actor+0x31c.. = the 3x4 translation, +0x328.. rows; +0x3a0.. velocity = delta * 60 / s0
+8015d130 proc_link_acquire_handle         # AcquireProcHandle: (link) -> handle at x8 {proc, u8 counted at +8}: the proc under the holder's lock, its use count +0x1b8 taken
 80168320 actor_update_b                   # work/assets/native/cpu-to-gpu.md: actor update, per actor
 8016b320 phys_cloth_step_job              # docs/direct/havok.md: the executor job that runs phys_cloth_step (stack samples)
 8016b620 phys_cloth_step                  # work/assets/native/cpu-to-gpu.md: Havok cloth hclWorld::stepSingleThreaded
@@ -321,6 +339,7 @@
 8022b6f0 event_release_link               # docs/parked-patches.md (the teleport cheat): used by the teleport cheat (release_link)
 8022d9c0 gamedata_get_bool                # docs/parked-patches.md: GameDataMgr bool by MurMur3 name hash
 8022e220 event_acquire_link               # libs/src/game/game_ProcLink.cpp: ProcLink::Acquire: the linked proc for use, or null; sets *arg2 when the holder's use lock (+0x20) must be held while it is used
+802320b0 actor_component420_calc          # CalcComponent420: (components +0x420, rates)
 80247fb0 phys_filter_shape_test          # docs/graphics/vfx-sim.md "The collision filter": the game collision filter's +0x30 (shape level); mesh shapes go through f_80249b00 (per-shapeTag userData entries)
 80249b00 phys_filter_mesh_tag            # docs/graphics/vfx-sim.md "The collision filter": reads a mesh shape's userData table of 16-byte entries by shapeTag & 0x1fff (0x80249c88) for phys_filter_shape_test # ?
 80253750 phys_filter_body_test           # docs/graphics/vfx-sim.md "The collision filter": the game collision filter's +0x20 (vtable 0x84c74480); query type 1: ignore list, groups, then layer matrix row, query FI+0x10 & (1 << target layer) (0x80253ba0), target +0x10 bit, sublayers (0x80253b80..0x80253bf0)
@@ -738,7 +757,9 @@
 8049dc90 gfx_light_shadow_npc_fade_end    # hr/port/shadow/local_shadow_frame_types.h: NPCFadeEnd getter
 8049dd00 light_local_shadow_update # docs/graphics/shadows.md "Local depth shadows": the box, direction, map size L+0x5e8
 804a07a0 gfx_light_shadow_npc_fade_start  # hr/port/shadow/local_shadow_frame_types.h: NPCFadeStart getter (own word or $parent's)
+804a2540 actor_part_list_step_e           # StepPartListE: (components +0x358)
 804bd8c0 actor_life_write                 # docs/parked-patches.md: an actor's life write (the hearts cheat's sites, the CAS at 0x804bdcf8 and 0x804bded0)
+804c2ad0 actor_component200_calc          # CalcComponent200: (components +0x200, rates)
 804da2e0 player_water_ripple_step         # libs/src/game/game_WaterRipple.cpp: called by actor_player_calc (+0x10e0); updates player splash/water state and tail-calls player_atk_ripple_update
 804e48c0 camera_view_loop                 # docs/parked-patches.md, games/oot/patches/oot_probes.c hos_oot_wide_ratio: the view's loop (the free camera's site, 0x804e5068); copies the camera's ratio (+0x140) to its projection's aspect ([[cam + 0x18] + 0x10] + 0xb0, 0x804e5334)
 804e61f0 depth_grid_current_frustum_set   # libs/docs/gsys-culling.md: copies the view's current frustum to DBX+0x2f50 (the occluder's camera B) # ? f_804e63e0, called first, is not read
@@ -1258,6 +1279,7 @@
 80942d20 tera_drawer_material_slots       # libs/include/tera/tera_GroundDraw.h: U+0x1264: the material dictionary indices of OpaqueNear..ZOnlyDeformable (-1 absent) # ?: the sampler indices at U+0x1284 too
 80946670 model_variant_flag_set_all       # libs/src/gsys/gsys_ModelList.cpp SetModelVariantFlagAll: (set, flag, value, view) every material
 80947090 pass_ao_bilateral                # docs/graphics/frame-passes.md M25: via f_80947380 "ao_buffer", "bilateral(tmp)"
+809575f0 actor_part_a_linked_actor        # GetLinkedPartActor: (link at components' +0x200 + 0x68, 0, 1) its actor
 80966440 desc_pools_create                # work/assets/native/engine-materials.md: the texture pool (33,068 ids) and the sampler pool; a virtual of sead's graphics class; libs/src/agl/agl_TextureRegistry.cpp (agl::GraphicsDevice::CreateDescriptorPools): the nn::gfx device, the descriptors' pool, the default sampler
 809666e0 gfx_device_features              # libs/src/gfx/gfx_Device.cpp (nn::gfx::GetDeviceFeatures): bit 0 nvnDeviceGetInteger 0x2a (ASTC formats), bit 1 0x5a; desc_pools_create keeps it at the nn::gfx device's +0x300c
 809667b0 frame_main_loop                  # for (;;) procFrame
@@ -2311,6 +2333,7 @@
 82c3fab0 actor_player_calc                # work/assets/native/cpu-to-gpu.md: actor/player calc # ? docs/direct/frame-loop.md: called for every actor (~50 a frame) from actor_calc_one
 82c415e0 player_movement                  # docs/parked-patches.md: movement step (the flight's sites)
 82c43780 actor_baseproc_post_phys_job     # one actor's post-physics step, ~90 a frame after the physics phase of the second step
+82c43f40 actor_calc_sync_flag             # SyncActorCalcFlag: (actor) with no request and actor +0x760 bit 21
 82c4ea10 actor_judge_slot_opacity         # libs game::ActorJudge::CalcSlotOpacity: (J, slot) slot+0x9e * 0.1f, the default of J's vfunc +0x50 that actor_preactor_instance_fade runs inline
 82c4ee80 actor_display_judge_any          # docs/graphics/pre-actor.md Step 2 "The near test": J vfunc +0x90
 82d03180 bake_light_resource_request      # docs/graphics/lights.md 1: "Game.Bake.LightResourceMgr": under the manager's mutex (+8), requests the "Bake/Light/%s.bklight" resource (f_80845540+0x724) unless one is pending (+0x28); state +0x28 = 1 loading, 2 ready (read by bake_light_cube_draw)
@@ -2327,6 +2350,7 @@
 82dfa8a0 model_component_calc               # docs/graphics/blocks-camera.md "Other shape and material words": per-actor model component update; 0x82dfc08c..0x82dfc2c8 writes p_world_wind_affect_ratio (a0+0x15c) and p_local_wind_intensity (a0+0x160) per material through f_809856a0
 82e0b9d0 duplicated_model_setup           # docs/graphics/injection.md "Who clears view bit 0": the DuplicatedModel component's method ("%s_Child%d" children); clears bit 0 of w[mu+8] on every unit of the actor's model (0x82e0c574..0x82e0c588) unless param +0x60 == 1 and the child count w[comp+0x20] >= 1
 82e16c80 player_equip_load_slot           # docs/graphics/run-requests.md "Start states": (equip owner, slot): reads PlayerStatus.Equip<slot> (8 = EquipArmor) and equips it; slots 8-10 skipped on [owner+0x13a0] bit 11 # ? the bit is child
+82e35d90 actor_component220_calc          # CalcComponent220: (components +0x220, rates)
 82e39e40 grass_cut_owner_event            # libs gsys::FoliageTask::NotifyOwner: tells a cut grass's owner
 82e3d280 model_draw_state_visible_set     # docs/graphics/injection.md "Who clears view bit 0": (D, b) D+0xe5 = b & 1, D+0x120 |= 0x800 on a change
 82e3e830 light_actor_restart              # libs/include/gsys/gsys_GameScene.h: gsys::RestartLightActor, which libs calls (its GUEST_CALL); the game's own
@@ -2340,6 +2364,7 @@
 82e7af30 model_component_entries_place   # docs/graphics/injection.md "What makes a model draw": per placement: instance record 3x4 / scale, ModelUnit entries through vfunc +0x298
 82e7b110 model_component_entry_visible_set # docs/graphics/injection.md "What makes a model draw": (comp, entry, shown) one entry's +0x86 bit 0 / w[mu+8]; returns the old bit
 82e7b430 bake_unit_words_update           # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": per unit entry (0x40 B at [obj+0xb0]): resolve, build the words, set them
+82ebf9a0 actor_event_link_event           # GetEventLinkEvent: (components +0x3a8) the linked proc's event (0x16: none)
 82ee19d0 player_atk_ripple_update         # libs/src/game/game_WaterRipple.cpp: AtkRippleTracker::Update: reads "Atk" collider group (up to 3 bodies), tracks previous endpoints (+0x120), pushes fluid (PushFluidCollider) and water (PushWeapon) ripples
 82ee2d80 tera_scene_game_setup            # libs/src/tera/tera_SceneSetup.cpp: a game-side terrain vfunc (slot 0x84b70d28), x1 the tera scene: scene +0x3438 = this +8, scene +0x2c = 8.0 (0x82ee379c) copied into every NormalMapResource type +8 # ?: its other work not read
 82f82e20 actor_draw_cull_flag_apply       # docs/graphics/pre-actor.md "Recipe: precomputed culling": draw component +0x6c: bit 11 sets bit 12 (unless bits 8, 9 clear and +0xbc bit 5), else clears it; returns true when bit 3 is set or state [[+0x10]+0x2c] == 4 # ? bit 12's reader

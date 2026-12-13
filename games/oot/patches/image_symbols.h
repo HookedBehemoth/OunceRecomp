@@ -225,6 +225,8 @@ IMAGE_DATA(0x84ea2a68, void *, hr_pPictureSettings);
 IMAGE_ALIAS(0x84df44c0, engine::pStageParamType);
 IMAGE_ALIAS(0x849a5ba0, engine::pStageParamTypeVtable);
 IMAGE_ALIAS(0x84e49d50, engine::pActorModelParamType);
+IMAGE_ALIAS(0x84e4b0b0, engine::pActorAppearanceParamType);   /* GOT slot 0x84ca6270 (actor_model_calc) */
+IMAGE_ALIAS(0x84eb1920, game::s_pGameFrame);   /* the game's frame counter's object (GOT slot 0x84ca40d0) */
 IMAGE_ALIAS(0x84994a68, engine::pActorModelParamTypeVtable);
 IMAGE_ALIAS(0x84e40c08, game::s_pActorFadeGameState);
 IMAGE_ALIAS(0x84eb4840, game::s_pActorFadeStageHolder);

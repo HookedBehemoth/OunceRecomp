@@ -105,6 +105,8 @@ __attribute__((weak)) extern const void* pStageParamType;
 __attribute__((weak)) extern const void* const pStageParamTypeVtable[];
 __attribute__((weak)) extern const void* pActorModelParamType;
 __attribute__((weak)) extern const void* const pActorModelParamTypeVtable[];
+/// The type static of the actor appearance component's parameter object (its class not known; the vtable is the one above)
+__attribute__((weak)) extern const void* pActorAppearanceParamType;
 __attribute__((weak)) extern const void* pActorModelGroupParamType;
 __attribute__((weak)) extern const void* pActorModelResourceType;
 __attribute__((weak)) extern const void* const pActorModelResourceTypeVtable[];

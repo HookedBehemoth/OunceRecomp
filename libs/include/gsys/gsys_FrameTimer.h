@@ -24,15 +24,16 @@ struct FrameTimer {
     u8 reserved004[4] = {};
     f32 unk08 = 0.0f;                 // +0x008
     u8 reserved00c[4] = {};
-    f32 unk10 = 0.0f;                 // +0x010: the foliage's step rate
+    f32 stepRatio = 0.0f;             // +0x010: the step over 1/60 s (frame_seconds_from_ratio): the foliage's and the actors' step rate
     u8 reserved014[4] = {};
-    f32 unk18 = 0.0f;                 // +0x018: the stars' step
+    f32 starStep = 0.0f;              // +0x018: the stars' step (and an actor calc's second step)
     u8 reserved01c[4] = {};
     CoreRecord cores[CoreCount];      // +0x020
     u8 reserved140[0x84] = {};
     u32 usesCoreRecords = 0;          // +0x1c4
 };
-static_assert(NN_OFFSETOF(FrameTimer, unk10) == 0x10);
+static_assert(NN_OFFSETOF(FrameTimer, stepRatio) == 0x10);
+static_assert(NN_OFFSETOF(FrameTimer, starStep) == 0x18);
 static_assert(NN_OFFSETOF(FrameTimer, cores) == 0x20);
 static_assert(sizeof(FrameTimer::CoreRecord) == 0x30);
 static_assert(NN_OFFSETOF(FrameTimer, usesCoreRecords) == 0x1c4);
