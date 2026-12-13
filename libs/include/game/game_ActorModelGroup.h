@@ -5,6 +5,7 @@
 #include "engine/engine_Boundary.h"
 #include "engine/engine_Resource.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace nn::util {
 struct ResDic;
@@ -107,11 +108,15 @@ struct ActorModelNameResult {
     const char* pName;
 };
 
+/// A bone record's flags (+0x00)
+enum class ActorModelBoneRecordFlag : u32 {
+    Ready = 1u << 0,
+};
+NN_UTIL_ENUM_FLAGS(ActorModelBoneRecordFlag)
+
 /// A bone's record of the group (0x80 bytes; the engine's)
 struct ActorModelBoneRecord {
-    static constexpr u32 Flag_Ready = 1u << 0;
-
-    u32 flags;                       // +0x00
+    ActorModelBoneRecordFlag flags;  // +0x00
     u8 reserved04[8];
     f32 time0c;                      // +0x0c
     f32 time10;                      // +0x10
@@ -144,18 +149,22 @@ static_assert(NN_OFFSETOF(ActorModelBoneRecord, pGroup) == 0x48);
 static_assert(NN_OFFSETOF(ActorModelBoneRecord, pVtable60) == 0x60);
 static_assert(sizeof(ActorModelBoneRecord) == 0x80);
 
+/// The model group owner's flags (+0x08): the parameter's switches
+enum class ActorModelGroupFlag : u32 {
+    Switch8c = 1u << 0,
+    Switch8d = 1u << 1,
+    Switch96 = 1u << 2,
+    Switch92 = 1u << 7,
+    Switch8eCleared = (1u << 6) | (1u << 8) | (1u << 10),   // cleared, then switch8e's value at bit 8
+};
+NN_UTIL_ENUM_FLAGS(ActorModelGroupFlag)
+
 /// An actor's model group with its bones' uniform block (f_83b2e270's object; its class not known)
 struct ActorModelGroupOwner {
     enum class Mode : s32 { BlockAndRecords = 0, None = 1, Block = 2 };
-    // (the flags from the parameter's switches)
-    static constexpr u32 Flag_Switch8c = 1u << 0;
-    static constexpr u32 Flag_Switch8d = 1u << 1;
-    static constexpr u32 Flag_Switch96 = 1u << 2;
-    static constexpr u32 Flag_Switch92 = 1u << 7;
-    static constexpr u32 Flags_Switch8eCleared = (1u << 6) | (1u << 8) | (1u << 10);
 
     u8 reserved00[8];
-    u32 flags;                                    // +0x08
+    ActorModelGroupFlag flags;                    // +0x08
     u8 reserved0c[4];
     u16 unk10;                                    // +0x10
     u8 reserved12[2];

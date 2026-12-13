@@ -59,17 +59,18 @@ void ReadParams(ActorModelGroupOwner& owner, const ActorModelGroupParam* pParam)
     owner.frames70 = Inherited(pParam, &P::seconds78, &P::ownSeconds78) * FramesPerSecond;
     owner.frames58 = owner.frames5c;
     owner.value6c = Inherited(pParam, &P::switch8d, &P::ownSwitch8d) == 1 ? *GetActorModelGroupValue(pParam) : 0;
-    u32 flags = owner.flags;
-    flags = (flags & ~ActorModelGroupOwner::Flag_Switch8c) | Inherited(pParam, &P::switch8c, &P::ownSwitch8c);
-    flags = (flags & ~ActorModelGroupOwner::Flag_Switch8d) |
-            (static_cast<u32>(Inherited(pParam, &P::switch8d, &P::ownSwitch8d) & 1u) << 1);
-    flags = (flags & ~ActorModelGroupOwner::Flag_Switch96) |
-            (static_cast<u32>(Inherited(pParam, &P::switch96, &P::ownSwitch96) & 1u) << 2);
-    flags = (flags & ~ActorModelGroupOwner::Flag_Switch92) |
-            (static_cast<u32>(Inherited(pParam, &P::switch92, &P::ownSwitch92) & 1u) << 7);
-    flags = (flags & ~ActorModelGroupOwner::Flags_Switch8eCleared) |
-            (static_cast<u32>(Inherited(pParam, &P::switch8e, &P::ownSwitch8e)) << 8);
-    owner.flags = flags;
+    // (the switches' values shifted into the word: plain integers, the enum's masks folded)
+    using F = ActorModelGroupFlag;
+    constexpr u32 kSwitch8c = nn::util::ToUnderlying(F::Switch8c), kSwitch8d = nn::util::ToUnderlying(F::Switch8d);
+    constexpr u32 kSwitch96 = nn::util::ToUnderlying(F::Switch96), kSwitch92 = nn::util::ToUnderlying(F::Switch92);
+    constexpr u32 kSwitch8e = nn::util::ToUnderlying(F::Switch8eCleared);
+    u32 flags = static_cast<u32>(owner.flags);
+    flags = (flags & ~kSwitch8c) | Inherited(pParam, &P::switch8c, &P::ownSwitch8c);
+    flags = (flags & ~kSwitch8d) | (static_cast<u32>(Inherited(pParam, &P::switch8d, &P::ownSwitch8d) & 1u) << 1);
+    flags = (flags & ~kSwitch96) | (static_cast<u32>(Inherited(pParam, &P::switch96, &P::ownSwitch96) & 1u) << 2);
+    flags = (flags & ~kSwitch92) | (static_cast<u32>(Inherited(pParam, &P::switch92, &P::ownSwitch92) & 1u) << 7);
+    flags = (flags & ~kSwitch8e) | (static_cast<u32>(Inherited(pParam, &P::switch8e, &P::ownSwitch8e)) << 8);
+    owner.flags = static_cast<F>(flags);
 }
 
 /// The bones' block: one member of a word 1, 1, 1, 1 per bone, flushed; the group's units bound to it
@@ -110,7 +111,7 @@ ActorModelBoneRecord* MakeRecords(ActorModelGroupOwner& owner, u32 count, u32* p
         r.unk28 = 0;
         r.bone = 0;
         r.unk40 = 0;
-        r.flags = 0;
+        r.flags = {};
         r.unk2c = 0xff;
         r.unk2e = 0xffff;
         r.unk30 = 0;
@@ -145,7 +146,7 @@ void SetUpRecords(ActorModelGroupOwner& owner, u32 count, ActorModelGroupParamRe
         r.time0c = owner.frames64;
         r.time10 = owner.frames68;
         r.value14 = owner.value6c;
-        r.flags |= ActorModelBoneRecord::Flag_Ready;
+        r.flags |= ActorModelBoneRecordFlag::Ready;
         if (pRecordResource == nullptr || pRecordResource->pParam == nullptr) continue;
         AddRef(pRecordResource);
         ActorModelGroupParamResource* pHandle = pRecordResource;
