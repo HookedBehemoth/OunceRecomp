@@ -27,4 +27,10 @@ GUEST_REPLACE(actor_transform_block_write) void WriteActorTransformBlock(ActorTr
                                                                           const f32* pTranslation, const f32* pAngles,
                                                                           f32 height, f32 radius);
 
+/// The same with a scale (column 0 by x, 1 and 2 by 2 * y and 2 * z) (actor_transform_block_write_scaled)
+GUEST_REPLACE(actor_transform_block_write_scaled) void WriteActorTransformBlockScaled(ActorTransformBlock& owner,
+                                                                                      const f32 (*pRows)[4],
+                                                                                      const f32* pTranslation,
+                                                                                      const f32* pAngles, const f32* pScale);
+
 }  // namespace game

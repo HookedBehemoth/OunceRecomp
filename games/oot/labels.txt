@@ -2288,6 +2288,7 @@
 831ded30 texres_request_retry_dummy       # libs/src/agl/agl_TextureRetry.cpp TextureRetry::Request; hr/model.cpp; docs/graphics/texture-fallback.md STOPGAP(missing-texture): the texres delegate gfx_system_init installs
 831dfe10 gfx_system_update                # docs/direct/texture-streaming.md: calls the texture per-frame update
 831e0b40 layer_2d_create                  # docs/graphics/injection.md "Presenting hr's picture": picks a free id in a range (or the fixed id a1+0x20), layer_base_create, sets +0x88 bits 0, 1
+831e1200 actor_transform_block_write_scaled # libs/src/game/game_ActorTransformBlock.cpp WriteActorTransformBlockScaled: actor_transform_block_write with a scale (x4: column 0 by x, 1 and 2 by 2y, 2z) and the alignment devirtualized; from f_800cbeb0
 831e29a0 shader_constant_vec2_set         # libs/include/agl/agl_TextureDraw.h agl::record::SetConstantVec2 (GUEST_REPLACE): the same with 8 bytes
 831e2b50 shader_constant_float_set        # libs/include/agl/agl_TextureDraw.h agl::record::SetConstantFloat (GUEST_REPLACE): the same with the float in s0 (4 bytes)
 831e2d10 shader_constant_mtx44_set        # libs/include/agl/agl_TextureDraw.h agl::record::SetConstantMatrix44 (GUEST_REPLACE): the same with 0x40 bytes
