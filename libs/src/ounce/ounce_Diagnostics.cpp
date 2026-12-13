@@ -8,6 +8,9 @@
 #include "hos.h"
 #include "settings.h"
 
+extern "C" int game_frozen_frames(void);   // (runtime/game_hooks.h: the game's, games/oot/patches/oot_probes.c)
+extern "C" void rx_nvn_finish(void);       // (renderer/api/rx_nvn.h)
+
 namespace ounce {
 
 void CountStep(s32 step) {
@@ -38,6 +41,9 @@ void CountVfx(s32 count, s64 amount, const char* pEffect) {
     while (next <= before) next *= 10;
     if (before + amount >= next) hos_log("vfx count: %s %lld", kNames[count], static_cast<long long>(before + amount));
 }
+
+bool WorldFrozen() { return game_frozen_frames() >= 0; }
+void FinishGpu() { rx_nvn_finish(); }
 
 // Once an id (OUNCE_DEVIATION): a run's log says which of the known deviations from the game it went through
 void DeviationRan(const char* pId) { hos_log("deviation: %s (games/oot/deviations.tsv)", pId); }

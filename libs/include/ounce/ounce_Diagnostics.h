@@ -15,4 +15,9 @@ void DeviationRan(const char* pId);
 void StableVfxSetSeed(const void* pSet, const char* pName, u32* pSeed);
 void StableVfxModuleSeed(const void* pSet, u32* pSeed);
 
+// Test-only (the scenario's freeze, DEVIATION(world-freeze)): whether the world stands still this frame
+// (game_frozen_frames), and the GPU's work submitted so far done, its reports copied into memory (nvnQueueFinish's)
+bool WorldFrozen();
+void FinishGpu();
+
 }  // namespace ounce

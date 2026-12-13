@@ -125,6 +125,7 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::Framework {
     GUEST_REPLACE(frame_end_wait_and_gate) void EndWaitAndGate();
     GUEST_REPLACE(frame_wait_present_acquire) void WaitPresentAcquire();
     void WaitVsync();                                       // frame_wait_vsync
+    void WaitFrameDone();                                   // (test-only, frozen: the frame's present and GPU work)
     GUEST_REPLACE(frame_proc_draw) void ProcDraw();
 };
 static_assert(NN_OFFSETOF(DisplayFrame, pDrawTree) == 0x040);

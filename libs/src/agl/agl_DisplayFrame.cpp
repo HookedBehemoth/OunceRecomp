@@ -2,6 +2,7 @@
 #include "nn/util/util_MinMax.h"
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_Deviation.h"
 #include "engine/engine_System.h"
 #include "nn/os/os_Event.h"
 #include "nn/os/os_Mutex.h"
@@ -11,6 +12,7 @@
 #include "nn/gfx/gfx_Queue.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Tick.h"
+#include "ounce/ounce_Diagnostics.h"
 
 namespace agl {
 
@@ -256,6 +258,25 @@ void DisplayFrame::EndWaitAndGate() {
     }
 
     device.SignalPrimaryEvent();
+    if (ounce::WorldFrozen()) WaitFrameDone();
+}
+
+// Test-only, while the world is frozen (DEVIATION(world-freeze)): the frame's present submitted (SubmitPresent sets
+// isPresented under the queue's lock and holds it to its present) and all its GPU work done, its reports in memory,
+// before the next frame starts, so that what the CPU reads of the GPU's answers (the depth grid, the occlusion queries'
+// reports) is the last frame's in every frame of every run, not the frame's before as the GPU's pace gives it
+void DisplayFrame::WaitFrameDone() {
+    OUNCE_DEVIATION(world-freeze);
+    GraphicsDevice& device = GetGraphicsDevice();
+    const s64 sleepSpan = nn::os::ConvertToTimeSpan(nn::os::GetSystemTickFrequency() / 10000);
+    const s64 limit = nn::os::GetSystemTick() + nn::os::GetSystemTickFrequency() * 2;
+    while (__atomic_load_n(&isPresented, __ATOMIC_ACQUIRE) == 0) {
+        if (nn::os::GetSystemTick() > limit) return;   // (no present: the frame is not shown)
+        nn::os::SleepThread(sleepSpan);
+    }
+    nn::os::LockMutex(&device.queueMutex);
+    nn::os::UnlockMutex(&device.queueMutex);
+    ounce::FinishGpu();
 }
 
 void DisplayFrame::WaitPresentAcquire() {
