@@ -4,8 +4,9 @@
 //! of the two frames a diff reads, the table a few milliseconds. Only the names an issuer reaches are demangled.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::path::Path;
+use std::rc::Rc;
 
 /// A symbol nm lists: its value, its name (an offset in the string table) and nm's class letter
 struct Sym {
@@ -16,7 +17,7 @@ struct Sym {
 
 pub struct Syms {
     syms: Vec<Sym>,
-    strtab: Vec<u8>,
+    strtab: Rc<[u8]>,
 }
 
 fn u16_at(d: &[u8], at: usize) -> Option<u16> {
@@ -149,7 +150,7 @@ impl Syms {
             };
             syms.push(Sym { value, name, class });
         }
-        Some(Syms { syms, strtab })
+        Some(Syms { syms, strtab: strtab.into() })
     }
 
     fn name(&self, s: &Sym) -> &[u8] {
@@ -159,21 +160,21 @@ impl Syms {
 
     /// The lifted game's functions, as crash::guest_functions reads them from nm: guest address -> its symbol
     /// (f_<address>, or <label>.f_<address>)
-    pub fn guest_functions(&self) -> BTreeMap<u64, String> {
-        let mut out: BTreeMap<u64, String> = BTreeMap::new();
-        for s in &self.syms {
-            let n = self.name(s);
-            let Some(at) = guest_address(n) else { continue };
-            let n = String::from_utf8_lossy(n);
-            // (nm lists the names in collation order and the later of one address's names stays)
-            match out.get(&at) {
-                Some(was) if collate(was, &n) != std::cmp::Ordering::Less => {}
-                _ => {
-                    out.insert(at, n.into_owned());
-                }
+    pub fn guest_functions(&self) -> Guest {
+        let mut by: Vec<(u64, u32)> = self.syms.iter().filter_map(|s| Some((guest_address(self.name(s))?, s.name))).collect();
+        by.sort_unstable();
+        // (nm lists the names in collation order, and of one address's names the last stays)
+        let name = |o: u32| String::from_utf8_lossy(cstr(&self.strtab, o)).into_owned();
+        by.dedup_by(|later, kept| {
+            if later.0 != kept.0 {
+                return false;
             }
-        }
-        out
+            if collate(&name(later.1), &name(kept.1)) == std::cmp::Ordering::Greater {
+                kept.1 = later.1;
+            }
+            true
+        });
+        Guest { by, strtab: Rc::clone(&self.strtab) }
     }
 
     /// The host functions (nm's classes t, T, W and w), named lazily
@@ -205,6 +206,30 @@ fn cstr(t: &[u8], o: u32) -> &[u8] {
     &t[..t.iter().position(|&b| b == 0).unwrap_or(t.len())]
 }
 
+/// The lifted game's functions by guest address (their symbols named when asked)
+pub struct Guest {
+    by: Vec<(u64, u32)>,
+    strtab: Rc<[u8]>,
+}
+
+impl Guest {
+    pub fn is_empty(&self) -> bool {
+        self.by.is_empty()
+    }
+
+    /// The function at or below a guest address and its symbol, as BTreeMap::range(..=a).next_back() finds it
+    pub fn at(&self, a: u64) -> Option<(u64, String)> {
+        let i = self.by.partition_point(|x| x.0 <= a).checked_sub(1)?;
+        let (f, o) = self.by[i];
+        Some((f, String::from_utf8_lossy(cstr(&self.strtab, o)).into_owned()))
+    }
+
+    #[cfg(test)]
+    fn map(&self) -> std::collections::BTreeMap<u64, String> {
+        self.by.iter().map(|&(f, o)| (f, String::from_utf8_lossy(cstr(&self.strtab, o)).into_owned())).collect()
+    }
+}
+
 /// The guest address in a name of the form crash::guest_functions takes: ^(?:[a-z0-9_]+\.)?f_([0-9a-f]{8})$
 fn guest_address(n: &[u8]) -> Option<u64> {
     let tail = match n.iter().rposition(|&b| b == b'.') {
@@ -229,7 +254,7 @@ fn guest_address(n: &[u8]) -> Option<u64> {
 pub struct Host {
     /// (address, name) of each function symbol, by address, an address's names in nm's order
     by: Vec<(u64, u32)>,
-    strtab: Vec<u8>,
+    strtab: Rc<[u8]>,
     /// (each address's name once looked up: None where nm's listing leaves it out)
     named: RefCell<HashMap<u64, Option<String>>>,
 }
@@ -365,7 +390,7 @@ mod tests {
         let Some(exe) = std::env::var_os("OUNCE_DLIST_EXE") else { return };
         let exe = Path::new(&exe);
         let syms = Syms::read(exe).expect("an ELF file");
-        assert_eq!(syms.guest_functions(), crate::crash::guest_functions(exe));
+        assert_eq!(syms.guest_functions().map(), crate::crash::guest_functions(exe));
         let nm = crate::dlist::host_symbols_nm(exe);
         // (every symbol's address and nm's, and the one after each)
         let mut addrs: Vec<u64> = syms.syms.iter().map(|s| s.value).chain(nm.keys().copied()).collect();
