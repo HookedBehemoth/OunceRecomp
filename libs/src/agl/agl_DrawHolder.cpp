@@ -17,7 +17,6 @@
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "agl/agl_WindowBlit.h"
 #include "sead/sead_Heap.h"
-#include "nn/util/util_BitUtil.h"
 
 namespace agl {
 
@@ -38,23 +37,6 @@ constexpr u64 kPage = 0x1000;
 constexpr u32 kEventWordsSize = 0x1000;
 constexpr u32 kEventWordSize = 4;
 constexpr u32 kCounterSize = 0x20;   // a frame's counter buffer at the command memory's end
-
-// The value rounded up to a multiple; when that does not fit a word, the largest multiple that does (the game's: a
-// multiple of 0 gives the value or 0)
-u32 RoundUpSaturated(u32 value, u32 multiple) {
-    const u32 quotient = multiple != 0 ? value / multiple : 0;
-    if (value - quotient * multiple == 0) return value;
-    u32 count = quotient + 1;
-    if (((static_cast<u64>(multiple) * count) >> 32) != 0) count = 0xffffffffu / multiple;
-    return count * multiple;
-}
-
-// Up to the page, the last page's start when that does not fit a word
-u32 RoundUpPageSaturated(u32 value) {
-    constexpr u32 kPageMask = static_cast<u32>(kPage - 1);
-    if ((value & kPageMask) == 0) return value;
-    return value < 0u - static_cast<u32>(kPage) ? (value & ~kPageMask) + static_cast<u32>(kPage) : 0u - static_cast<u32>(kPage);
-}
 
 static_assert(sizeof(BlitWindow) == 0xd0);
 
@@ -168,7 +150,11 @@ void PrimaryQueue::Create(NvnDeviceObject* pDevice, NvnTexturePoolObject* pTextu
     const u32 alignment = static_cast<u32>(getInteger(nn::gfx::DeviceInfo::ShaderScratchMemoryAlignment));
     const u32 granularity = static_cast<u32>(getInteger(nn::gfx::DeviceInfo::ShaderScratchMemoryGranularity));
     const u32 factor = static_cast<u32>(getInteger(nn::gfx::DeviceInfo::ShaderScratchMemoryScaleFactorRecommended));
-    scratchSize = RoundUpPageSaturated(RoundUpSaturated(RoundUpSaturated(factor * arg.scratchMemoryScale, alignment), granularity));
+    // (in a word: each multiple's round-up saturating at the word's largest multiple, then whole pages)
+    scratchSize = nn::util::AlignUpSaturated<u32>(
+        nn::util::AlignUpToMultipleSaturated<u32>(
+            nn::util::AlignUpToMultipleSaturated<u32>(factor * arg.scratchMemoryScale, alignment), granularity),
+        kPage);
     pScratchPool = MakePool(gfx, pDevice, kScratchPoolFlags, scratchSize, pHeap, engine::PoolRole::Shared,
                             "sead_device_queue_pools scratch");
 
