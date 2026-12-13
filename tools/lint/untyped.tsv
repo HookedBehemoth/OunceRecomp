@@ -112,7 +112,7 @@ libs/include/gsys/gsys_MaterialBind.h	3	5	2
 libs/include/gsys/gsys_ModelActorInfo.h	26	0	0
 libs/include/gsys/gsys_ModelAnims.h	0	1	0
 libs/include/gsys/gsys_ModelComponent.h	3	0	0
-libs/include/gsys/gsys_ModelGroup.h	15	0	19
+libs/include/gsys/gsys_ModelGroup.h	15	0	4
 libs/include/gsys/gsys_ModelItems.h	4	1	0
 libs/include/gsys/gsys_ModelResource.h	21	0	1
 libs/include/gsys/gsys_ModelShaderSet.h	17	1	1
@@ -424,7 +424,7 @@ libs/src/gsys/gsys_LocalShadowResolve.cpp	12	3	15
 libs/src/gsys/gsys_MapFrame.cpp	3	1	6
 libs/src/gsys/gsys_MaterialBind.cpp	6	13	0
 libs/src/gsys/gsys_ModelComponent.cpp	1	0	0
-libs/src/gsys/gsys_ModelGroup.cpp	4	0	0
+libs/src/gsys/gsys_ModelGroup.cpp	3	0	0
 libs/src/gsys/gsys_ModelGroupNodes.cpp	2	0	0
 libs/src/gsys/gsys_ModelInit.cpp	1	0	0
 libs/src/gsys/gsys_ModelInstanceInit.cpp	2	1	0
