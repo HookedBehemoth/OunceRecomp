@@ -243,13 +243,14 @@ void ApplyBlurState(DrawHolder& holder) {
     record::Apply(state, holder);
 }
 
-/// A face of a cube's level, blurred in one direction (f_8025ece0; of an array f_83559480)
-void DrawBlurredFace(DrawHolder& holder, f32 amount, TextureSamplerData& source, u32 cube, u32 level, u32 face, bool isDown) {
+/// A face of a cube's level, blurred in one direction: of a cube or of an array (f_8025ece0; of an array
+/// cube_array_face_blur_draw)
+void DrawBlurredFaceOf(DrawHolder& holder, bool isArray, f32 amount, TextureSamplerData& source, u32 cube, u32 level, u32 face,
+                       const nn::util::Float2& direction) {
     enum Constant : u32 {
         Constant_IsSwizzled, Constant_Face, Constant_Cube, Constant_Level, Constant_Size, Constant_Amount, Constant_Direction
     };
     constexpr u8 kSwizzledBit = 1u << 0;
-    const bool isArray = source.shape.type != DynamicTextureShape::Type_Cube;
     const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::CubemapGaussian).pVariations;
     const ShaderProgram& program = isArray ? *variations.pPrograms : *variations.pDefault;
 
@@ -263,12 +264,19 @@ void DrawBlurredFace(DrawHolder& holder, f32 amount, TextureSamplerData& source,
     if (isArray) set(Constant_Cube, cube);
     set(Constant_Amount, amount);
     set(Constant_Size, static_cast<f32>(GetSizeAt(source.shape, level)));
-    const f32 direction[2] = {isDown ? 0.0f : 1.0f, isDown ? 1.0f : 0.0f};
     set(Constant_Direction, direction);
     const auto& indices = record::GetShapeMeshes().sphere;
     record::BindVertexStates(record::GetShapeVertexArrays().sphere, holder);
     record::BindVertexBuffers(record::GetShapeVertexArrays().sphere, holder);
     record::DrawIndices(indices, holder, indices.primitive, 1);
+}
+
+constexpr nn::util::Float2 kBlurSide = {1.0f, 0.0f};
+constexpr nn::util::Float2 kBlurDown = {0.0f, 1.0f};
+
+void DrawBlurredFace(DrawHolder& holder, f32 amount, TextureSamplerData& source, u32 cube, u32 level, u32 face, bool isDown) {
+    const bool isArray = source.shape.type != DynamicTextureShape::Type_Cube;
+    DrawBlurredFaceOf(holder, isArray, amount, source, cube, level, face, isDown ? kBlurDown : kBlurSide);
 }
 
 }  // namespace
@@ -284,6 +292,12 @@ void CubeTarget::BeginColorTarget(DrawHolder& holder, const TextureData& texture
     const Viewport viewport = record::MakeViewport(size, size);
     const auto& values = hr_pDefaultClearValues;
     record::SetUpTargets(buffer, holder, viewport, 0, 0, values);
+}
+
+void DrawBlurredArrayFace(f32 amount, DrawHolder& holder, TextureSamplerData& source, u32 cube, u32 level, u32 face, s32 direction) {
+    // (the directions' table: 2 to the side, 3 down)
+    constexpr s32 kDirection_Side = 2;
+    DrawBlurredFaceOf(holder, true, amount, source, cube, level, face, direction == kDirection_Side ? kBlurSide : kBlurDown);
 }
 
 /// To the side into the temporary cube, then down into this one (f_80261b40)

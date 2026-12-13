@@ -386,6 +386,11 @@ static_assert(NN_OFFSETOF(CubeTarget, computeId) == 0x710);
 static_assert(NN_OFFSETOF(CubeTarget, sums) == 0x718);
 static_assert(NN_OFFSETOF(CubeTarget, flags) == 0x7a8);
 
+/// A face of an array cube's level blurred in one direction (2: to the side, 3: down), the sphere drawn into the bound
+/// target (CubemapGaussian's first program; constants the swizzle, face, cube, level, size, amount and direction)
+GUEST_REPLACE(cube_array_face_blur_draw) void DrawBlurredArrayFace(f32 amount, DrawHolder& holder, TextureSamplerData& source, u32 cube,
+                                                                   u32 level, u32 face, s32 direction);
+
 struct GUEST_CLASS(vt_cube_target_ref) CubeTargetRef {
     u8 unk00[0x10] = {};
     CubeTarget* pTarget = nullptr;            // +0x10
