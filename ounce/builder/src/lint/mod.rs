@@ -4,6 +4,8 @@
 //! - libs' own rules (this file): no raw guest addresses (0x8xxxxxxx) or A64 shim names in libs' sources, nvn_Procs.h
 //!   only in gfx_NvnBackend.cpp, the GPU through nn::gfx, no heavy standard header in a header of libs/include;
 //! - the image's names (this file): one IMAGE_DATA an address in games/oot/patches/image_symbols.h;
+//! - the untyped names (untyped.rs): per libs file, the unk-named identifiers and void * parameters may not grow past
+//!   tools/lint/untyped.tsv;
 //! - the deviations (deviations.rs): games/oot/deviations.tsv, the DEVIATION tags, and the stub bodies;
 //! - the boundary's counts (census.rs): none may grow past tools/boundary/counts.tsv; the banned mechanisms;
 //! - the ports map (ports.rs): the labels cited, the addresses cited (the map itself, work/oot/ports.tsv, is the build's);
@@ -17,6 +19,7 @@
 pub(crate) mod census;
 mod deviations;
 pub(crate) mod ports;
+mod untyped;
 mod vtables;
 
 use crate::fail;
@@ -255,6 +258,7 @@ fn image_names(repo: &Path) -> Vec<String> {
 pub(crate) fn errors(repo: &Path, inventory: &str, write_stubs: bool) -> Vec<String> {
     let mut errors = lint_sources(&repo.join("libs"));
     errors.extend(image_names(repo));
+    errors.extend(untyped::check(repo));
     errors.extend(deviations::check(repo, write_stubs));
     // (the boundary's counts against tools/boundary/counts.tsv: none may grow; the ports map's citations; the vtables
     // against the game's image, games/oot/vtable_facts.tsv: docs/ports.md)
@@ -293,6 +297,8 @@ pub fn command(args: &[String]) {
     if write_counts {
         census::write(&repo, &inventory);
         println!("written: tools/boundary/counts.tsv");
+        untyped::write(&repo);
+        println!("written: tools/lint/untyped.tsv");
     }
     let errors = errors(&repo, &inventory, write_stubs);
     if !errors.is_empty() {

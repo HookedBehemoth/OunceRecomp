@@ -40,7 +40,7 @@ const HR_HOST_IMPORTS: &str = "/* ---- what hrhost/ calls in the game's patches"
 type Counts = BTreeMap<(String, String), i64>;
 
 /// Comments and the insides of strings blanked
-fn strip(text: &str) -> String {
+pub(crate) fn strip(text: &str) -> String {
     let t = re!(r"(?s)/\*.*?\*/").replace_all(text, |m: &regex::Captures| m[0].chars().map(|c| if c == '\n' { '\n' } else { ' ' }).collect::<String>());
     let t = re!(r"//[^\n]*").replace_all(&t, "");
     re!(r#""(?:[^"\\\n]|\\.)*""#).replace_all(&t, "\"\"").into_owned()
