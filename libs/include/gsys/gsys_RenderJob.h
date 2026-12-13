@@ -49,12 +49,12 @@ GUEST_REPLACE(pass_draw_inline) void RecordPassInline(RenderQueue& queue, agl::D
                       const RenderJobRange& range, u32 flags, u32* pOutTriangles, PassInlineArg* pInlineArg);
 
 /// A shape item's draw of a record (its default): the material, then the draw its path flags choose
-void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
+GUEST_REPLACE(draw_occlusion_helper) void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
 
 /// The draws of the other kinds of item: one whose delegate draws it, one whose model draws it, and an instanced model's
-void DrawDelegateItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
+GUEST_REPLACE(draw_shape) void DrawDelegateItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
 GUEST_REPLACE(draw_owner_shape_item) void DrawOwnerItem(const SetupShapeItem& item, JobContext& ctx);
-void DrawInstancedItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
+GUEST_REPLACE(draw_occlusion_gated_b) void DrawInstancedItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
 
 /// A whole LOD of a shape into the job's command buffer: the LOD mesh's submeshes in one draw of the instances, or
 /// the shape's mesh tasks (in groups of 32 or one each); nothing for another kind
