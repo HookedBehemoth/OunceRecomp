@@ -59,8 +59,8 @@ struct GUEST_CLASS(vt_stream_index_range) StreamIndexRange {
     /// count indices from firstOffset past its first, its base vertex moved by baseVertexOffset; count back
     GUEST_VIRTUAL_DEFAULT(0x30, stream_index_range_draw_part, DrawPartOwn) u32 DrawPart(DrawHolder& holder, u32 firstOffset, u32 count, u32 instances, s32 baseVertexOffset, u32 baseInstance);
     GUEST_REPLACE(stream_index_range_draw_part) u32 DrawPartOwn(DrawHolder& holder, u32 firstOffset, u32 count, u32 instances, s32 baseVertexOffset, u32 baseInstance);
-    // (its virtual +0x28, stream_index_range_draw, stays the game's: it returns the count of a tail call through the
-    // slot above, which the boundary's register check cannot see written)
+    /// All of it, through the slot above (its virtual +0x28); its count back
+    GUEST_REPLACE(stream_index_range_draw) u32 Draw(DrawHolder& holder, u32 baseInstance);
 };
 static_assert(NN_OFFSETOF(StreamIndexRange, pIndices) == 0x10);
 static_assert(NN_OFFSETOF(StreamIndexRange, baseVertex) == 0x1c);

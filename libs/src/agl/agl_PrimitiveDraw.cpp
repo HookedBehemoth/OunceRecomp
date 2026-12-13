@@ -562,4 +562,9 @@ u32 StreamIndexRange::DrawPartOwn(DrawHolder& holder, u32 firstOffset, u32 count
     return count;
 }
 
+// (the game inlines DrawPartOwn when the slot is its own)
+u32 StreamIndexRange::Draw(DrawHolder& holder, u32 baseInstance) {
+    return DrawPart(holder, 0, indexCount, 1, 0, baseInstance);
+}
+
 }  // namespace agl::record
