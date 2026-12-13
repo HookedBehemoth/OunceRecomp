@@ -545,6 +545,10 @@ void DrawVfxMethods14And15(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, 
 void DrawVfxMethods11And12(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
                            VfxManager* pMgr, const VfxPrimitiveTextures& prims);
 
+/// The wait before the water (job_sync_water_wait, the function the game sets in VfxWaterDrawer::pPreDraw): for what the
+/// effects' compute lists made, the scene's effects event waited on in the holder
+GUEST_REPLACE(job_sync_water_wait) void WaitForEffectLists(agl::DrawHolder& holder);
+
 void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const VfxViewSet& views, VfxDrawView& view,
                       u32 index, VfxPassContext* pPassCtx, VfxManager* pMgr, const VfxPrimitiveTextures& prims);
 

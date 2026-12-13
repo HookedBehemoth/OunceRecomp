@@ -2282,7 +2282,7 @@
 831f8620 texdata_snapshot_textures        # docs/direct/pool-users.md: "SnapShotTexture" and "CopySnapShotTexture": texture storage by ubo_object_block_alloc and dta_alloc_b
 831fa050 math_color_temperature_to_rgb         # docs/graphics/palette-chain.md: a colour temperature (Krystek Planckian locus, a x0.05 tint term) to RGB; the sun's BgDifTemperature colour is this at Y = 1 # ? the sun's call site not read
 831fa480 math_vec4_load                   # hr/port/env_procedural_light_slots.cpp: four floats at x0 returned in s0..s3
-831fa4a0 job_sync_water_wait              # games/oot/patches/job_sync.c, [renderer+0x150]: tail-jumps to WaitEvent (br x4 at 0x831fa588, replaced by an instead row)
+831fa4a0 job_sync_water_wait              # libs/include/gsys/gsys_VfxDraw.h gsys::WaitForEffectLists: (holder) the water drawer's +0x150 before the water: [[g_84c9e740]+0x1e8]'s list event +0x14b0 (vfxEvent) waited on, ListEvent::Wait inlined
 831fa8f0 volume_fog_draw  # named by its place in libs (gsys_SceneLights.cpp)
 831fb020 scene_water_push_splash          # libs/src/gsys/gsys_PushQueues.cpp: WaterPushes::PushSplash: takes a WaterPush from queue 1 (+0x1b0/+0x1b8) if within 17 units of sim centre, scales velocity by 16, pushes to ring 1 (+0x188)
 831fb660 color_copy_textures_draw  # named by its place in libs (gsys_ColorCopy.cpp)

@@ -3,14 +3,10 @@
 
    Inside jobs, every frame and all in the first colour pass (key 0x113b647338) and one in 0x113b648038 (the foliage's
    two wait drawers, foliage_culling_wait_draw and foliage_placement_wait_draw, are libs'):
-   - f_80279400 (water): its call at 0x80279448 of f_831fa4a0, which tail-jumps to WaitEvent (return 0x8027944c);
-   - f_8067c310 (the occlusion grid's dispatch), tail-called by f_8067c110 from a job's item callback.
-   Each of those calls the NVN proc through a register loaded just before the call (BLR x8). An instead row on that BLR
-   (runtime/patch.h PATCH_AT) calls a host function with the proc and the call's arguments in its place, which, when the
-   command buffer is the job's own (games/oot/patches/eng_jobs.c: the job this thread records), keeps (event, mode, value)
-   for the job's view record, and else calls the proc (a typed call). f_831fa4a0 tail-jumps to the proc (BR
-   x4): the same row stands in place of that tail call, and the function returns after it. f_8067c310 is replaced (PATCH_FUNC, its body the orig):
-   inside a job its call (entry, flags) is kept the same way. Each row asserts that the proc it is in place of is the one it names.
+   - f_8067c310 (the occlusion grid's dispatch), tail-called by f_8067c110 from a job's item callback. It is replaced
+     (PATCH_FUNC, its body the orig): when the command buffer is the job's own (games/oot/patches/eng_jobs.c: the job this
+     thread records), its call (entry, flags) is kept for the job's view record.
+   (The water's wait, job_sync_water_wait, is libs' gsys::WaitForEffectLists: libs keeps it, agl::JobWork::KeepWait.)
 
    At the job-call site, an instead row on f_806688c0's CallCommands (0x80668c80; x0 the list's command buffer) gets the
    view record found (x21) and the list's draw context ([sp + 0x10]) as operands: it records the kept waits on the layer list's
@@ -28,31 +24,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
-GUEST_FN_PTR(nvn_wait_event, none, as(x0, uint64_t, cmd), as(x1, uint64_t, event), as(w2, uint32_t, mode), as(w3, uint32_t, value));
 
-uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
 uint64_t eng_jobs_current(uint64_t *view);   /* eng_jobs.c */
 extern volatile int64_t hos_present_count;
 
 static struct {
     volatile int64_t waits, dispatches, placed_waits, placed_dispatches, dropped, through, calls, calls_kept, full;
 } n;
-
-/* the host's proc of name (nvn_native_proc, the same each time: a race only looks it up twice) */
-static uint64_t proc_of(uint64_t *p, const char *name) {
-    uint64_t v = __atomic_load_n(p, __ATOMIC_RELAXED);
-    if (!v) __atomic_store_n(p, v = nvn_native_proc(name), __ATOMIC_RELAXED);
-    return v;
-}
-static uint64_t p_wait_, p_call_;
-#define P_WAIT proc_of(&p_wait_, "nvnCommandBufferWaitEvent")
-#define P_CALL proc_of(&p_call_, "nvnCommandBufferCallCommands")
-/* a row's call is of the proc it names: the game's code is the patch's */
-static void expect(uint64_t proc, uint64_t want, uint64_t site, const char *name) {
-    if (proc != want)
-        hos_fatal(NULL, "direct job sync: the call at %#llx is of %#llx, not %s (%#llx)", (unsigned long long)site,
-                  (unsigned long long)proc, name, (unsigned long long)want);
-}
 
 /* what a view record's jobs kept since its last job call (frame: the last present it was used in, for reusing the slot) */
 #define NV_ 128
@@ -87,35 +65,6 @@ static uint64_t job_view(uint64_t cmd) {
     uint64_t view = 0;
     const uint64_t jc = eng_jobs_current(&view);
     return jc && jc == cmd ? view : 0;
-}
-
-/* a wait on cmd kept for its job's view record (1), or not a job's (0: the caller calls the proc) */
-static int keep_wait(uint64_t cmd, uint64_t event, uint32_t mode, uint32_t value) {
-    const uint64_t view = job_view(cmd);
-    if (!view) return 0;
-    os_mutex_lock(&kept_lock);
-    Kept *k = kept_of(view);
-    if (k && k->nw < 8) {
-        k->w[k->nw].ev = event, k->w[k->nw].mode = mode, k->w[k->nw].value = value, k->nw++;
-        os_mutex_unlock(&kept_lock);
-        os_atomic_inc(&n.waits);
-        return 1;
-    }
-    os_mutex_unlock(&kept_lock);
-    /* (a list is taken at each job call: a full one was never taken, and its waits would go into the job) */
-    if (os_atomic_inc(&n.full) % 100 == 1)
-        hos_log("direct job sync: ERROR: a job's wait finds no room: %lld waits so far stayed in their jobs", (long long)n.full);
-    return 0;
-}
-
-/* f_831fa4a0 tail-jumps to the WaitEvent call (cmd, event, mode, value), br x4 (f_80279400, water, calls f_831fa4a0 at
-   0x80279448: WaitEvent's return is 0x8027944c): the row in place of the tail call, then f_831fa4a0 returns */
-PATCH_AT(0x831fa588, word(0xd61f0080), instead, none, job_sync_wait, guest(computed), as(k(0x831fa588), site),
-         as(x4, proc), as(x0, cmd), as(x1, event), as(w2, mode), as(w3, value)) {
-    expect(proc, P_WAIT, site, "nvnCommandBufferWaitEvent");
-    if (keep_wait(cmd, event, mode, value)) return;
-    os_atomic_inc(&n.through);
-    nvn_wait_event(proc, cmd, event, mode, value);
 }
 
 static int keep_grid(uint64_t view, uint64_t entry, uint64_t x2, uint64_t x3) {

@@ -148,14 +148,16 @@ void DrawVfxMethods11And12(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, 
     DrawVfxMethodPair(holder, pGfx, view, drawView, VfxDrawMethod_17, VfxDrawMethod_18, VfxViewKind::Methods11And12, pMgr, prims);
 }
 
+// job_sync_water_wait
+void WaitForEffectLists(agl::DrawHolder& holder) {
+    auto& scene = *reinterpret_cast<ColorCopyPass*>(static_cast<const EnvPlayer*>(hr_pWorld)->pScene);
+    scene.vfxEvent.Wait(holder);
+}
+
 void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const VfxViewSet& views, VfxDrawView& view,
                       u32 index, VfxPassContext* pPassCtx, VfxManager* pMgr, const VfxPrimitiveTextures& prims) {
     drawer.CheckCallbacks();
-    if (drawer.pPreDraw) {
-        // (the wait: for what the effects' compute lists made)
-        auto& scene = *reinterpret_cast<ColorCopyPass*>(static_cast<const EnvPlayer*>(hr_pWorld)->pScene);
-        scene.vfxEvent.Wait(*reinterpret_cast<agl::DrawHolder*>(pGfx));
-    }
+    if (drawer.pPreDraw) WaitForEffectLists(*reinterpret_cast<agl::DrawHolder*>(pGfx));
 
     const VfxWaterObject* pWater = views.GetRecord(index).pWater;
     const u32 surfaces = (pWater->surfaceMaskA | pWater->surfaceMaskB) & kWaterSurfaceBits;

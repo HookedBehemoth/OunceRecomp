@@ -357,6 +357,7 @@ replace	job_scheduler_sibling	0x80083580	none	x0	0	gsys::LayerJob::Run	void()	li
 replace	job_settle	0x836e9bf0	none	x0	0	engine::Job::Settle	void()	libs/include/engine/engine_Job.h:307
 replace	job_settle_ticket	0x836e9890	none	x0	0	engine::PoolJob::SettleTicket	void()	libs/include/engine/engine_Job.h:386
 name	job_settle_ticket	0x836e9890	w0	x0	0	engine::PoolJob::SettlesTicket	bool() const	libs/include/engine/engine_Job.h:399
+replace	job_sync_water_wait	0x831fa4a0	none	x0	0	gsys::WaitForEffectLists	void(agl::DrawHolder &)	libs/include/gsys/gsys_VfxDraw.h:550
 virtual_default	job_tell_group	0x836e9e40	none	x0	0	engine::Job::DoInvoke	void()	libs/include/engine/engine_Job.h:286
 replace	job_tell_group	0x836e9e40	none	x0	0	engine::Job::TellGroup	void()	libs/include/engine/engine_Job.h:289
 replace	job_thread_is_wakeable	0x801c26c0	w0	x0	0	engine::JobThread::IsWakeable	bool() const	libs/include/engine/engine_Job.h:103

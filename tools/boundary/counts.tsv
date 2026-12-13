@@ -51,14 +51,14 @@ image_fn	image_symbols	27
 is_engine_object	agl	2
 is_engine_object	engine	1
 is_engine_object	gsys	4
-patch_at	patches	191
+patch_at	patches	190
 patch_at_site	patches	70
 patch_func	patches	28
 replace	agl	224
 replace	engine	105
 replace	game	5
 replace	gfx	47
-replace	gsys	157
+replace	gsys	158
 replace	hrhost	4
 replace	mem	1
 replace	sead	9
