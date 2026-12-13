@@ -51,6 +51,7 @@ __attribute__((weak)) extern unsigned char pGraphicsDeviceNoOp[];
 __attribute__((weak)) extern unsigned char pPrimaryMemoryCallback[];   // the primary command buffer's memory callback (code that returns)
 __attribute__((weak)) extern unsigned char pWindowFrameBufferVtable[];  // sead's frame buffer of the window (agl::WindowFrameBuffer)       // the delegate's method (code that returns)
 __attribute__((weak)) extern GuestCode pNvnProcSlots[];             // the game's NVN proc slots (pfn_nvn*, 735)
+__attribute__((weak)) extern unsigned char pDriverQueuesVtable[];     // agl::driver's queues'
 __attribute__((weak)) extern unsigned char pCopyListVtable[];         // agl::lyr::CopyList's (the render manager's copy list)
 __attribute__((weak)) extern unsigned char pOwnControlListVtable[];   // agl::lyr::OwnControlList's
 __attribute__((weak)) extern const char pUntitledName[];              // "untitled": its name

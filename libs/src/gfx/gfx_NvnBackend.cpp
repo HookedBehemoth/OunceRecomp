@@ -725,6 +725,9 @@ public:
     bool EventInitialize(NvnEventObject* pEvent, const NvnEventBuilderObject* pBuilder) override {
         return nvn::EventInitialize(pEvent, pBuilder) != 0;
     }
+    void QueueFinalize(NvnQueueObject* pQueue) override { nvn::QueueFinalize(pQueue); }
+    void EventFinalize(NvnEventObject* pEvent) override { nvn::EventFinalize(pEvent); }
+    void NvnSyncFinalize(NvnSyncObject* pSync) override { nvn::SyncFinalize(pSync); }
     void EventSignal(void* pEvent, u32 mode, u32 value) override { nvn::EventSignal(pEvent, mode, value); }
     u32 EventGetValue(const void* pEvent) override { return nvn::EventGetValue(pEvent); }
     u64 DeviceGetTimestampInNanoseconds(const void* pDevice, const void* pCounterData) override {

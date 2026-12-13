@@ -226,6 +226,7 @@
     NVN_PROC(void, QueueWaitSync, (void* pQueue, const void* pSync), pQueue, pSync) \
     NVN_PROC(void, QueuePresentTexture, (void* pQueue, void* pWindow, int32_t textureIndex), pQueue, pWindow, textureIndex) \
     NVN_PROC(uint32_t, SyncInitialize, (void* pSync, void* pDevice), pSync, pDevice) \
+    NVN_PROC(void, SyncFinalize, (NvnSyncObject* pSync), pSync) \
     NVN_PROC(void, QueueBuilderSetDevice, (NvnQueueBuilderObject* pBuilder, NvnDeviceObject* pDevice), pBuilder, pDevice) \
     NVN_PROC(void, QueueBuilderSetDefaults, (NvnQueueBuilderObject* pBuilder), pBuilder) \
     NVN_PROC(void, QueueBuilderSetFlags, (NvnQueueBuilderObject* pBuilder, int32_t flags), pBuilder, flags) \
@@ -236,9 +237,11 @@
     NVN_PROC(void, QueueBuilderSetQueueMemory, (NvnQueueBuilderObject* pBuilder, uint8_t* pMemory, int64_t size), pBuilder, pMemory, size) \
     NVN_PROC(void, QueueBuilderSetPrimaryQueue, (NvnQueueBuilderObject* pBuilder, NvnQueueObject* pQueue), pBuilder, pQueue) \
     NVN_PROC(uint32_t, QueueInitialize, (NvnQueueObject* pQueue, const NvnQueueBuilderObject* pBuilder), pQueue, pBuilder) \
+    NVN_PROC(void, QueueFinalize, (NvnQueueObject* pQueue), pQueue) \
     NVN_PROC(void, EventBuilderSetDefaults, (NvnEventBuilderObject* pBuilder), pBuilder) \
     NVN_PROC(void, EventBuilderSetStorage, (NvnEventBuilderObject* pBuilder, const NvnMemoryPoolObject* pPool, int64_t offset), pBuilder, pPool, offset) \
     NVN_PROC(uint32_t, EventInitialize, (NvnEventObject* pEvent, const NvnEventBuilderObject* pBuilder), pEvent, pBuilder) \
+    NVN_PROC(void, EventFinalize, (NvnEventObject* pEvent), pEvent) \
     NVN_PROC(uint32_t, SyncWait, (const void* pSync, uint64_t timeout), pSync, timeout) \
     NVN_PROC(void, EventSignal, (void* pEvent, uint32_t mode, uint32_t value), pEvent, mode, value) \
     NVN_PROC(uint32_t, EventGetValue, (const void* pEvent), pEvent) \

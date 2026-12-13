@@ -3,6 +3,7 @@
 #include <new>
 
 #include "agl/agl_DrawHolder.h"
+#include "engine/engine_Calls.h"
 #include "agl/agl_GraphicsSettings.h"
 #include "gsys/gsys_DynamicResolution.h"
 #include "nn/gfx/gfx_Enum.h"
@@ -22,6 +23,16 @@ constexpr u32 kSyncEventWordSize = 4;
 constexpr s32 kMinSyncEvents = DriverQueues::QueueCount;
 constexpr u8 kSyncEventMade = 6;
 constexpr s32 kTimestampReports = 6;
+constexpr usize kVtableHeader = 0x10;   // (a vtable symbol's address to its first function)
+
+/// sead's PtrArray::freeBuffer (f_834891e0): the room given back to the heap that holds it, the array empty
+void FreeList(sead::PtrArray<void>& list) {
+    if (list.mPtrs == nullptr) return;
+    sead::FreeOnHeap(list.mPtrs, nullptr);
+    list.mPtrs = nullptr;
+    list.mPtrNum = 0;
+    list.mPtrNumMax = 0;
+}
 
 // Each queue's own kind bits
 constexpr QueueSlotFlag kQueueKinds[DriverQueues::QueueCount] = {
@@ -150,6 +161,35 @@ void DriverQueues::Initialize(const QueueMemorySettings& settings, sead::Heap* p
         pSet->Create(kTimestampReports, pTimestampHeap);
     }
     Reset(true);
+}
+
+void DriverQueues::Destruct() {
+    pVtable = engine::pDriverQueuesVtable + kVtableHeader;
+    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
+    for (QueueSlot& slot : queues) {
+        if (slot.pQueue != nullptr && nn::util::HasAny(slot.flags, QueueSlotFlag::Made)) {
+            gfx.QueueFinalize(slot.pQueue);
+            if (slot.pQueue != nullptr) engine::heap_delete(slot.pQueue, kQueueRoom);
+            if (slot.pQueueMemory != nullptr) engine::heap_delete(slot.pQueueMemory, sizeof(u8));
+            if (nn::os::MutexType* pMutex = slot.pMutex) {
+                nn::os::FinalizeMutex(pMutex);
+                engine::heap_delete(pMutex, kMutexRoom);
+            }
+        }
+        for (sead::PtrArray<void>& lists : slot.lists) FreeList(lists);
+    }
+    for (s32 i = 0; i < syncEventCount; ++i) gfx.EventFinalize(&pSyncEvents[i].event);
+    for (NvnSyncObject& fence : fences) gfx.NvnSyncFinalize(&fence);
+    if (pSyncEvents != nullptr) {
+        sead::FreeOnHeap(pSyncEvents, nullptr);
+        pSyncEvents = nullptr;
+        syncEventCount = 0;
+    }
+    if (pDLBuffer != nullptr) pDLBuffer->Delete();
+    if (pTimestamps != nullptr) pTimestamps->Delete();
+    // (the game stores the block's own class's table first; Destruct stores the base's)
+    syncEventMemory.Destruct();
+    nn::os::FinalizeMutex(&submitMutex);
 }
 
 }  // namespace agl::driver

@@ -2623,6 +2623,7 @@
 834c0030 agl_rm_pool_initialize           # libs/src/agl/agl_DrawHolder.cpp (agl::RenderManager::InitializePool): nvnMemoryPoolInitialize of a builder; the manager unused
 834c0050 agl_rm_buffer_initialize         # libs/src/agl/agl_DrawHolder.cpp (agl::RenderManager::InitializeBuffer): nvnBufferInitialize, then the kind's count (+0xd1c + 4 kind) up
 834c00a0 agl_rm_buffer_finalize           # libs/src/agl/agl_DrawHolder.cpp (agl::RenderManager::FinalizeBuffer): nvnBufferFinalize, then the kind's count down
+834c0110 driver_queues_destruct           # libs/include/agl/agl_DriverQueues.h agl::driver::DriverQueues::Destruct (GUEST_REPLACE): vtable 0x84c1afe0 slot 0: the queues made finalized and freed, their lists, the sync events and fences finalized, the DL buffer and time stamps deleted, the events' block and the submit lock ended
 834c0540 holder_submit  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 834c0660 jobs_begin_list                   # replaced by libs' agl::GpuJobs::BeginList (GUEST_REPLACE)
 834c0e00 star_field_draw  # libs/src/gsys/gsys_Stars.cpp
@@ -2741,8 +2742,10 @@
 83562810 layer_debug_draw                 # libs/include/agl/agl_GameLayer.h: agl::DrawLayerDebug, which libs calls (its GUEST_CALL); the game's own
 835632e0 layer_display_draw  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
 83563500 layer_display_restart  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
+83563850 render_dl_buffer_delete          # libs/include/agl/agl_DriverQueues.h agl::lyr::RenderDLBuffer::Delete (GUEST_CALL): its deleting destructor (vtable 0x84c22888 slot 1)
 83564aa0 agl_uniform_buffer_bind          # libs/src/agl/agl_BlockBind.cpp BindUniformBuffer: (holder, location, nn::gfx::Buffer, size) agl_storage_buffer_bind's uniform twin: nothing for size 0; the buffer's address (nvnBufferGetAddress of +8) and the size's low word bound as a uniform buffer at each stage of the location (ForEachLocationStage's order, the stages after the fragment's from [GOT 0x84ca2da8] + 8), the command buffer marked (+0x10 = 1) before each bind
 83565190 agl_gpu_timestamp_set_destruct   # libs/src/gsys/gsys_DynamicResolution.cpp (gsys::GpuTimestampSet::Destruct): the 200-byte timestamp set's destructor (vtable 0x84c229a8, made by f_80c4fc00): the three report arrays (+0x10, +0x28, +0x40) freed by heap_free_found, the NVN buffer +0x90 finalized (not counted), the memory block +0x50 ended (agl_memory_pool_destruct)
+83565230 agl_gpu_timestamp_set_delete     # libs/include/gsys/gsys_DynamicResolution.h gsys::GpuTimestampSet::Delete (GUEST_CALL): its deleting destructor (vtable 0x84c229a8 slot 1)
 83565260 sun_shadow_box_light_fit         # libs/include/gsys/gsys_SunShadow.h (CallShadowBoxTest): a sun shadow's box cull test for bounding calc type 1 with the light fit (+0x1528 == 1), stored at +0x1c0 by sun_shadow_cascade_ranges; (shadow, box, w2, skip mask)
 835653f0 sun_shadow_sphere_light_fit      # libs/include/gsys/gsys_SunShadow.h (CallShadowSphereTest): its sphere test, at +0x1d0
 835657b0 sun_shadow_box_record_bounds     # libs/include/gsys/gsys_SunShadow.h (CallShadowBoxTest): the box cull test for bounding calc type 1 without the light fit, at +0x1c0

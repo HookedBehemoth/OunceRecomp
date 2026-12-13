@@ -122,6 +122,8 @@ struct GpuTimestampSet {
     /// The destructor's body: its table (top's first word), the three arrays' reports freed, the buffer finalized
     /// (not counted) and the memory block ended
     GUEST_REPLACE(agl_gpu_timestamp_set_destruct) void Destruct();
+    /// Destruct, then the object's 0xc0 bytes given back (agl_gpu_timestamp_set_delete, its table's slot 1)
+    GUEST_CALL(agl_gpu_timestamp_set_delete) void Delete();
 };
 static_assert(NN_OFFSETOF(GpuTimestampSet, memory) == 0x50);
 static_assert(NN_OFFSETOF(GpuTimestampSet, buffer) == 0x90);

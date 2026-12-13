@@ -219,6 +219,10 @@ public:
     virtual void EventBuilderSetDefaults(NvnEventBuilderObject* pBuilder) = 0;
     virtual void EventBuilderSetStorage(NvnEventBuilderObject* pBuilder, const NvnMemoryPoolObject* pPool, s64 offset) = 0;
     virtual bool EventInitialize(NvnEventObject* pEvent, const NvnEventBuilderObject* pBuilder) = 0;
+    /// nvnQueueFinalize, nvnEventFinalize and nvnSyncFinalize
+    virtual void QueueFinalize(NvnQueueObject* pQueue) = 0;
+    virtual void EventFinalize(NvnEventObject* pEvent) = 0;
+    virtual void NvnSyncFinalize(NvnSyncObject* pSync) = 0;
     virtual void EventSignal(void* pEvent, u32 mode, u32 value) {}
     virtual u32 EventGetValue(const void* pEvent) { return 0; }
     virtual u64 DeviceGetTimestampInNanoseconds(const void* pDevice, const void* pCounterData) { return 0; }

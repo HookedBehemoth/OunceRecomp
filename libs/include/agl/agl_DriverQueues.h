@@ -35,6 +35,8 @@ struct RenderDLBuffer {
     /// Its lists' command and control memory, from the heap (agl_render_dl_buffer)
     GUEST_CALL(agl_render_dl_buffer) void Initialize(const RenderDLBufferArg& arg, sead::Heap* pHeap,
                                                      sead::Heap* pTimestampHeap);
+    /// Ended and given back (render_dl_buffer_delete, its table's slot 1)
+    GUEST_CALL(render_dl_buffer_delete) void Delete();
 };
 static_assert(sizeof(RenderDLBuffer) == 0x158);
 
@@ -83,13 +85,15 @@ static_assert(sizeof(SyncEvent) == 0x48);
 struct DriverQueues {
     static constexpr s32 QueueCount = 6;
 
-    u8 reserved000[8] = {};
+    const void* pVtable = nullptr;                 // +0x000: the image's (driver_queues_destruct in slot 0)
     QueueSlot queues[QueueCount];                  // +0x008
     u8 reserved248[8] = {};
     lyr::RenderDLBuffer* pDLBuffer = nullptr;      // +0x250: when a queue is made
     u8 reserved258[8] = {};
     gsys::GpuTimestampSet* pTimestamps = nullptr;  // +0x260: six reports each, when there is a time stamp heap
-    u8 reserved268[0x2b0 - 0x268] = {};
+    u8 reserved268[0x288 - 0x268] = {};
+    nn::os::MutexType submitMutex;                 // +0x288
+    u8 reserved2a8[8] = {};
     s32 syncEventCount = 0;                        // +0x2b0
     u8 reserved2b4[4] = {};
     SyncEvent* pSyncEvents = nullptr;              // +0x2b8
@@ -104,9 +108,14 @@ struct DriverQueues {
                                                                  sead::Heap* pTimestampHeap);
     /// The frame's lists by turns, the counts cleared (driver_queues_reset)
     GUEST_CALL(driver_queues_reset) void Reset(bool resetDLBuffer);
+    /// The destructor's body (driver_queues_destruct): its table; each queue made finalized and given back with its
+    /// memory and lock; each queue's two lists' arrays freed; the sync events and the fences finalized, the events freed;
+    /// the DL buffer and the time stamps deleted; the events' memory block ended and the submit lock finalized
+    GUEST_REPLACE(driver_queues_destruct) void Destruct();
 };
 static_assert(NN_OFFSETOF(DriverQueues, pDLBuffer) == 0x250);
 static_assert(NN_OFFSETOF(DriverQueues, pTimestamps) == 0x260);
+static_assert(NN_OFFSETOF(DriverQueues, submitMutex) == 0x288);
 static_assert(NN_OFFSETOF(DriverQueues, syncEventCount) == 0x2b0);
 static_assert(NN_OFFSETOF(DriverQueues, fences) == 0x2c0);
 static_assert(NN_OFFSETOF(DriverQueues, syncEventMemory) == 0x440);
