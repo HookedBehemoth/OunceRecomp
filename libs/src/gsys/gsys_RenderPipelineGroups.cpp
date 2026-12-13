@@ -23,7 +23,7 @@ void RenderPipeline::SortVisibleHeads() {
 
 void RenderPipeline::CullVisible(ModelGroupNode& first, s32 core) {
     const RenderPipeline& config = *pConfigPipeline;
-    first.flags &= static_cast<u8>(~ModelGroupNode::Flag_Listed);
+    first.flags &= ~ModelGroupNodeFlag::Listed;
     for (ModelGroupNode* pNode = &first; pNode != nullptr; pNode = pNode->pNextVisible) {
         ModelUnit& unit = *pNode->pUnit;
         if (static_cast<s32>(pNode->callbacks.size()) > 0) {
@@ -73,7 +73,7 @@ bool RenderPipeline::ListVisibleHeads() {
                     ModelGroupNode* pFirst =
                         group.LinkVisible(i, pConfigPipeline->viewMask, pConfigPipeline->layerMask, order);
                     if (pFirst == nullptr) continue;
-                    pFirst->flags |= ModelGroupNode::Flag_Listed;
+                    pFirst->flags |= ModelGroupNodeFlag::Listed;
                     const s32 index = nn::os::AtomicRef<s32>(visibleHeadCount).fetch_add(1);
                     if (index < visibleHeadCapacity) ppVisibleHeads[index] = pFirst;
                 }

@@ -38,46 +38,51 @@ void ModelGroup::TellSceneChange() {
 }
 
 void ModelGroup::RunCalcJob() {
-    if ((calcFlags & Calc_Animation) != 0) ApplyGroupAnimation(*this);
-    if ((calcFlags & Calc_Listener) != 0) UpdateGroupListener(*this, pListener);
-    if ((calcFlags & Calc_Points) == 0) return;
+    if (nn::util::HasAny(calcFlags, ModelGroupCalc::Animation)) ApplyGroupAnimation(*this);
+    if (nn::util::HasAny(calcFlags, ModelGroupCalc::Listener)) UpdateGroupListener(*this, pListener);
+    if (!nn::util::HasAny(calcFlags, ModelGroupCalc::Points)) return;
     for (s32 i = 0; i < preparedCount; ++i) PrepareUnitPoints(*ppPrepared[i]->pUnit);
 }
 
 bool ModelGroup::UpdateFrame() {
-    if ((flags240 & Flag240_Off) != 0 || (flags241 & Flag241_Off) != 0) {
-        flags241 &= static_cast<u8>(~(Flag241_Unk1 | Flag241_Calc | Flag241_Updated));
+    // (flags241 as an integer: with the enum's operators the step compiles to other code)
+    using F = ModelGroupFlag241;
+    constexpr u8 kOff = static_cast<u8>(F::Off), kBit1 = static_cast<u8>(F::Unk1);
+    constexpr u8 kCalc = static_cast<u8>(F::Calc), kUpdated = static_cast<u8>(F::Updated);
+    constexpr u8 kEachUpdate = static_cast<u8>(F::Unk3 | F::Unk5);   // set by every update
+    if ((flags240 & Flag240_Off) != 0 || (static_cast<u8>(flags241) & kOff) != 0) {
+        flags241 = static_cast<F>(static_cast<u8>(flags241) & static_cast<u8>(~(kBit1 | kCalc | kUpdated)));
         return false;
     }
-    const bool hasCalc = (flags241 & Flag241_Calc) != 0;
-    flags241 &= static_cast<u8>(~(Flag241_Off | Flag241_Unk1 | Flag241_Updated));
+    const bool hasCalc = (static_cast<u8>(flags241) & kCalc) != 0;
+    flags241 = static_cast<F>(static_cast<u8>(flags241) & static_cast<u8>(~(kOff | kBit1 | kUpdated)));
     if (hasCalc) {
         RunCalcJob();
-        flags241 &= static_cast<u8>(~Flag241_Calc);
+        flags241 = static_cast<F>(static_cast<u8>(flags241) & static_cast<u8>(~kCalc));
     }
     if (pivotHead != NoIndex && pivotBone != NoIndex) UpdatePlace();
-    flags241 |= Flag241_Unk3 | Flag241_Unk5;
+    flags241 = static_cast<F>(static_cast<u8>(flags241) | kEachUpdate);
     if ((flags240 & Flag240_FollowsSceneChanges) != 0 && pPipeline->sceneChangeCount != sceneChange) TellSceneChange();
-    flags241 |= Flag241_Updated;
+    flags241 = static_cast<F>(static_cast<u8>(flags241) | (kUpdated));
     return true;
 }
 
 ModelGroupNode* ModelGroup::LinkVisible(s32 head, u32 viewMask, u8 layerMask, u32& order) {
     ModelGroupNode* pHead = ppHeads[head];
-    const bool skips = (pHead->flags & ModelGroupNode::Flag_Skip) != 0;
-    pHead->flags &= static_cast<u8>(~ModelGroupNode::Flag_Visible);
+    const bool skips = nn::util::HasAny(pHead->flags, ModelGroupNodeFlag::Skip);
+    pHead->flags &= ~ModelGroupNodeFlag::Visible;
     if (skips) return nullptr;
 
     ModelGroupNode* pFirst = nullptr;
     ModelGroupNode* pLast = nullptr;
     for (ModelGroupNode* pNode = pHead; pNode != nullptr; pNode = pNode->pNext) {
         ModelUnit& unit = *pNode->pUnit;
-        if ((pNode->flags & ModelGroupNode::Flag_Enabled) == 0 || (unit.viewMask & viewMask) == 0 ||
+        if (!nn::util::HasAny(pNode->flags, ModelGroupNodeFlag::Enabled) || (unit.viewMask & viewMask) == 0 ||
             (unit.pMaterialSet->layerMask & layerMask) == 0) {
-            pNode->flags &= static_cast<u8>(~ModelGroupNode::Flag_Visible);
+            pNode->flags &= ~ModelGroupNodeFlag::Visible;
             continue;
         }
-        pNode->flags |= ModelGroupNode::Flag_Visible;
+        pNode->flags |= ModelGroupNodeFlag::Visible;
         unit.flags16 |= ModelUnit::Flag16_Visible;
         if (pListener != nullptr) pListener->OnVisible(*this, unit, pHead->headIndex, order++);
         if (pLast == nullptr) {

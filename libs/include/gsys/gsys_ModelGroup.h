@@ -3,6 +3,7 @@
 #include "engine/engine_Boundary.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_OffsetList.h"
 
@@ -17,14 +18,19 @@ public:
     virtual void OnCull(f32 lodScale, ModelUnit& unit, u32 viewMask) = 0;
 };
 
+/// A group node's flags (+0x1e)
+enum class ModelGroupNodeFlag : u8 {
+    Unk1 = 1u << 1,         // cull_group_node_add's setsUnk1
+    Listed = 1u << 2,
+    Skip = 1u << 3,         // the whole chain of this head
+    Unk4 = 1u << 4,
+    Enabled = 1u << 5,
+    Visible = 1u << 6,      // in this frame
+};
+NN_UTIL_ENUM_FLAGS(ModelGroupNodeFlag)
+
 /// A model of a group. The models of one place (its levels of detail) are a chain from the head.
 struct ModelGroupNode {
-    static constexpr u8 Flag_Listed = 1u << 2;
-    static constexpr u8 Flag_Skip = 1u << 3;      // the whole chain of this head
-    static constexpr u8 Flag_Enabled = 1u << 5;
-    static constexpr u8 Flag_Visible = 1u << 6;   // in this frame
-    static constexpr u8 Flag_Unk1 = 1u << 1;
-    static constexpr u8 Flag_Unk4 = 1u << 4;
     static constexpr s16 NoParent = -1;
 
     ModelUnit* pUnit = nullptr;                 // +0x00
@@ -33,7 +39,7 @@ struct ModelGroupNode {
     s16 parentHead = NoParent;                  // +0x18: the bone that moves it: its model's head
     s16 parentBone = NoParent;                  // +0x1a
     u16 headIndex = 0;                          // +0x1c
-    u8 flags = 0;                               // +0x1e: Flag_*
+    ModelGroupNodeFlag flags{};                 // +0x1e
     u8 reserved1f = 0;
     sead::OffsetList<ModelCullCallback> callbacks{};   // +0x20
 };
@@ -50,21 +56,30 @@ public:
     virtual void OnVisible(ModelGroup& group, ModelUnit& unit, u32 headIndex, u32 order) = 0;   // +0x20
 };
 
+/// The group's flags at +0x241
+enum class ModelGroupFlag241 : u8 {
+    Off = 1u << 0,
+    Unk1 = 1u << 1,
+    Calc = 1u << 2,         // the group's calc job is due
+    Unk3 = 1u << 3,         // set by every update
+    Unk5 = 1u << 5,         // set by every update
+    Updated = 1u << 6,      // in this frame
+};
+NN_UTIL_ENUM_FLAGS(ModelGroupFlag241)
+/// The parts of the group's calc job (+0x243)
+enum class ModelGroupCalc : u8 {
+    Animation = 1u << 0,
+    Listener = 1u << 1,
+    Points = 1u << 2,
+};
+NN_UTIL_ENUM_FLAGS(ModelGroupCalc)
+
 /// The models that move and are shown together (an actor's)
 struct ModelGroup {
     static constexpr u8 Flag240_Off = 1u << 3;
     static constexpr u8 Flag240_SharesGroupId = 1u << 4;   // its models' materials have one group id
     static constexpr u8 Flag240_FollowsSceneChanges = 1u << 5;
     static constexpr u8 Flag240_Unk6 = 1u << 6;
-    static constexpr u8 Flag241_Off = 1u << 0;
-    static constexpr u8 Flag241_Unk1 = 1u << 1;
-    static constexpr u8 Flag241_Calc = 1u << 2;       // the group's calc job is due
-    static constexpr u8 Flag241_Unk3 = 1u << 3;       // set by every update
-    static constexpr u8 Flag241_Unk5 = 1u << 5;       // set by every update
-    static constexpr u8 Flag241_Updated = 1u << 6;    // in this frame
-    static constexpr u8 Calc_Animation = 1u << 0;
-    static constexpr u8 Calc_Listener = 1u << 1;
-    static constexpr u8 Calc_Points = 1u << 2;
     static constexpr s16 NoIndex = -1;
 
     u8 reserved000[0x10] = {};
@@ -83,9 +98,9 @@ struct ModelGroup {
     const RenderPipeline* pPipeline = nullptr;  // +0x060
     u8 reserved068[0x240 - 0x68] = {};
     u8 flags240 = 0;                            // +0x240: Flag240_*
-    u8 flags241 = 0;                            // +0x241: Flag241_*
+    ModelGroupFlag241 flags241{};               // +0x241
     u8 reserved242 = 0;
-    u8 calcFlags = 0;                           // +0x243: Calc_*
+    ModelGroupCalc calcFlags{};                 // +0x243
     u32 sceneChange = 0;                        // +0x244: the pipeline's sceneChangeCount the models were told of
     u16 nodeLimit = 0;                          // +0x248: the nodes past it are left out of the updates
     u8 unk24a = 0;                              // +0x24a: 2: Flag240_Unk6, else 1 with more than one head
