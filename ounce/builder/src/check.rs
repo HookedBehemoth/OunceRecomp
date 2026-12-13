@@ -200,6 +200,9 @@ pub fn command(args: &[String]) {
             if (frame_files(&ref_run).len() as u64) < frames {
                 fail(format!("check: {scene}: the reference's run captured {} of {frames} frames: {r}", frame_files(&ref_run).len()));
             }
+            if let Some(why) = scenario_failure(&ref_run) {
+                fail(format!("check: {scene}: the reference's run is not in the check's state: {why}"));
+            }
             std::fs::write(ref_run.join("check.txt"), &want).unwrap_or_else(|e| fail(e));
             phases.push((format!("{scene}: reference build"), tb));
             phases.push((format!("{scene}: reference run"), secs(t1)));
@@ -220,6 +223,11 @@ pub fn command(args: &[String]) {
         let fb = frame_files(&mine);
         if (fb.len() as u64) < frames {
             fail(format!("check: {scene}: the run captured {} of {frames} frames: {r}", fb.len()));
+        }
+        // (a scenario line that failed, the capture's count of frozen frames passed before its line began among them:
+        // the frames are then not the reference's state, and a comparison would name its differences as new)
+        if let Some(why) = scenario_failure(&mine) {
+            fail(format!("check: {scene}: the run is not in the check's state: {why} (the log is {})", mine.join("log.txt").display()));
         }
         phases.push((format!("{scene}: run"), secs(t2)));
 
@@ -291,6 +299,12 @@ fn pair_texts(all: &str) -> Vec<String> {
         }
     }
     v
+}
+
+/// The first failed line of a run's scenario (runtime/scenario.c's `scenario: FAIL` lines), if one failed
+fn scenario_failure(run: &Path) -> Option<String> {
+    let log = std::fs::read_to_string(run.join("log.txt")).ok()?;
+    log.lines().find_map(|l| l.find("scenario: FAIL").map(|i| l[i..].to_string()))
 }
 
 /// A run folder's captured frames, in present order

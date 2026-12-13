@@ -1744,6 +1744,15 @@ pub const RENAMES: &[(&str, usize, usize, usize, usize, &str)] = &[(
     "the shape block's Id row (row 6 of its instance rows: shape_block_lod_seed_write, from its list entry's +0x18): a \
      number each placed instance gets as it is registered, in the order the loading threads register them",
 ), (
+    "index",
+    1,
+    256,
+    0x38,
+    0,
+    "the shape block's Index (gsys::WriteShapeBlockDefaults' member 2: an instance's index among its kind's \
+     instances): a place each instance of the instanced models is given as it is made, in the order the loading \
+     threads make them",
+), (
     "volume",
     ANY_SLOT,
     128,
@@ -2309,7 +2318,7 @@ mod tests {
         RULES_ON.with(|r| r.set(true));
         let bindless: Vec<usize> = rename_sites("ubo:5:1", 384).into_iter().filter(|s| s.0 == "bindless").map(|s| s.1).collect();
         assert_eq!(bindless, (0..384).step_by(4).collect::<Vec<_>>());
-        assert_eq!(rename_sites("ubo:0:1", 256), vec![("serial", 0x4c), ("rowid", 0xe0)]);
+        assert_eq!(rename_sites("ubo:0:1", 256), vec![("serial", 0x4c), ("rowid", 0xe0), ("index", 0x38)]);
         RULES_ON.with(|r| r.set(false));
         assert!(rename_sites("ubo:5:1", 384).is_empty());
     }
