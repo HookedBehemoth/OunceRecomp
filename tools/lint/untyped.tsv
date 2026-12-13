@@ -508,7 +508,7 @@ libs/src/gsys/gsys_ToneMapping.cpp	0	0	17
 libs/src/gsys/gsys_VfxBlurModule.cpp	0	1	0
 libs/src/gsys/gsys_VfxBlurPrimitive.cpp	0	2	0
 libs/src/gsys/gsys_VfxCalc.cpp	2	0	0
-libs/src/gsys/gsys_VfxCallback.cpp	4	0	4
+libs/src/gsys/gsys_VfxCallback.cpp	4	0	0
 libs/src/gsys/gsys_VfxDraw.cpp	0	1	0
 libs/src/gsys/gsys_VfxFoliage.cpp	12	0	0
 libs/src/gsys/gsys_VfxInteraction.cpp	5	0	0

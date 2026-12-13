@@ -30,6 +30,22 @@ namespace {
 constexpr f32 kUnitLengthEpsilon = 9.094947e-14f;
 constexpr f32 kInfinityRescale = 1.25e-20f;
 
+/// A renderer's flag bits as the callbacks use them (nn::vfx::Renderer's): set when it is made and started, from its
+/// tag and settings (OnRendererCreate, OnRendererStart)
+enum class SurfaceRendererFlag : s32 {
+    Surface = 0,            // a surface renderer (kSurfaceRendererTag): the others have none of the bits below
+    UnderwaterType3 = 1,    // NSurface/UnderwaterDrawType 3, for a pass it moves: drawn in variation 1 only
+    NoCubeMapDraw = 2,      // NSurface/DisableCubeMapDraw (pass 5): not in variation 1
+    NoAfterDofSwitch = 3,   // NSurface/DisableAfterDofAutoSwitch, or the set's flag
+    BlendType0 = 4,         // RenderSettings/BlendType 0 (nothing reads it: the blend state 0 is the one without a bit)
+    BlendType1 = 5,         // RenderSettings/BlendType 1: the blend state 1
+    BlendType4 = 6,         // RenderSettings/BlendType 4: the blend state 4
+    WetToAllModel = 7,      // NSurface/EnableWetToAllModel (pass 0xf): the green channel, not the red
+};
+
+bool HasFlag(const nn::vfx::Renderer& renderer, SurfaceRendererFlag flag) { return renderer.TestFlag(static_cast<s32>(flag)); }
+void SetFlag(nn::vfx::Renderer& renderer, SurfaceRendererFlag flag, bool isSet) { renderer.SetFlag(static_cast<s32>(flag), isSet); }
+
 }  // namespace
 
 void ApplyVfxBlendOverride(nn::vfx::Renderer* pRenderer,
@@ -43,9 +59,9 @@ void ApplyVfxBlendOverride(nn::vfx::Renderer* pRenderer,
         const auto* pGs = static_cast<const VfxGroupSet*>(pCb->pGroups);
         if (!pGs || pGs->pCullScene == nullptr) return;
     }
-    const bool flag5 = pRenderer->TestFlag(5);
-    const bool flag6 = pRenderer->TestFlag(6);
-    const u64 index = flag6 ? 4ull : static_cast<u64>(flag5 ? 1u : 0u);
+    const bool isType1 = HasFlag(*pRenderer, SurfaceRendererFlag::BlendType1);
+    const bool isType4 = HasFlag(*pRenderer, SurfaceRendererFlag::BlendType4);
+    const u64 index = isType4 ? 4ull : static_cast<u64>(isType1 ? 1u : 0u);
     const nn::gfx::BlendState* pState = blendStates ? blendStates[index] : nullptr;
     if (pCmd && pState) {
         pCmd->SetBlendState(pState);
@@ -143,20 +159,20 @@ bool CheckVfxRendererDraw(const nn::vfx::Renderer* pRenderer, const nn::vfx::Ren
         if (info.pEmitterSet->GetValue360() != 0) return false;
     }
 
-    if (!pRenderer->TestFlag(0)) return true;
+    if (!HasFlag(*pRenderer, SurfaceRendererFlag::Surface)) return true;
 
     const nn::vfx::CameraBlock* pCam = info.pCamera;
     const s32 drawPass = pRenderer->GetDrawPass();
     const u32 variation = pCam->variation;
 
     if (resType <= 0x1cu && ((1u << resType) & 0x14200000u) != 0) {
-        if (variation != 1u && pRenderer->TestFlag(1)) return false;
+        if (variation != 1u && HasFlag(*pRenderer, SurfaceRendererFlag::UnderwaterType3)) return false;
     } else if (static_cast<u32>(drawPass) <= 0x16u &&
                ((0x400082u >> drawPass) & 1u) != 0 && variation == 1u) {
         return false;
     }
 
-    if (drawPass == 5 && pCam->variation == 1u && pRenderer->TestFlag(2)) {
+    if (drawPass == 5 && pCam->variation == 1u && HasFlag(*pRenderer, SurfaceRendererFlag::NoCubeMapDraw)) {
         return false;
     }
     return true;
@@ -166,7 +182,7 @@ void SwitchVfxRendererPass(const nn::vfx::Renderer* pRenderer,
                            nn::vfx::RenderInfo& info,
                            f32 afterDofAutoSwitchDist) {
     if (pRenderer->GetDrawPass() != 7) return;
-    if (pRenderer->TestFlag(3)) return;
+    if (HasFlag(*pRenderer, SurfaceRendererFlag::NoAfterDofSwitch)) return;
     const auto* pGs = static_cast<const VfxGsysState*>(hr_pVfxGsys);
     const u32 idx = 1u - pGs->dofRecordIndex;
     const VfxDofSwitchRecord& rec = pGs->dofRecords[idx < 2u ? idx : 0u];
@@ -224,15 +240,19 @@ struct VfxSetBlock {
 };
 static_assert(sizeof(VfxSetBlock) == 0x40);
 
+/// The flags of the values below: whether the vector or the colour is given (each in its own byte)
+enum class VfxSetValueFlag : u8 {
+    Color = 1u << 3,
+    Vector = 1u << 7,
+};
+NN_UTIL_ENUM_FLAGS(VfxSetValueFlag)
+
 // Those values in the object that the set's user gives it (EmitterSet::GetCullState)
 struct VfxSetValues {
-    static constexpr u8 Flag_Vector = 1u << 7;
-    static constexpr u8 Flag_Color = 1u << 3;
-
     u8 reserved00[8] = {};
-    u8 vectorFlags = 0;
+    VfxSetValueFlag vectorFlags = {};
     u8 reserved09[2] = {};
-    u8 colorFlags = 0;
+    VfxSetValueFlag colorFlags = {};
     u8 reserved0c[0x10] = {};
     f32 values[8] = {};          // +0x1c
     u8 reserved3c[8] = {};
@@ -279,10 +299,6 @@ void BindCascadeOffset(const nn::vfx::Renderer& renderer, const nn::vfx::CameraB
 
 /// The states of the draw methods that have their own
 void BindMethodState(const nn::vfx::Renderer& renderer, const nn::vfx::CameraBlock& camera, const nn::gfx::CommandBuffer& command) {
-    constexpr u32 kRed = 1;
-    constexpr u32 kGreen = 2;
-    constexpr u32 kBlue = 4;
-    constexpr s32 kFlag_SecondChannel = 7;
     nn::gfx::CommandBuffer* pColors = &GetContext(camera).commandBuffer;
     switch (camera.method) {
         case VfxDrawMethod_SceneOpaque:
@@ -290,16 +306,16 @@ void BindMethodState(const nn::vfx::Renderer& renderer, const nn::vfx::CameraBlo
             if (camera.variation == 0) nn::gfx::CommandBuffer::Wrap(command).SetDepthStencilState(&GetState().opaqueDepthState);
             break;
         case 0x19:
-            SetVfxColorWriteMask(pColors, kRed);
+            SetVfxColorWriteMask(pColors, nn::gfx::ChannelMask_R);
             break;
         case 4:
-            SetVfxColorWriteMask(pColors, kRed | kGreen);
+            SetVfxColorWriteMask(pColors, nn::gfx::ChannelMask_R | nn::gfx::ChannelMask_G);
             break;
         case 0xe:
-            SetVfxColorWriteMask(pColors, GetState().isDungeonMode == 1 ? kBlue : kGreen);
+            SetVfxColorWriteMask(pColors, GetState().isDungeonMode == 1 ? nn::gfx::ChannelMask_B : nn::gfx::ChannelMask_G);
             break;
         case 0xf:
-            SetVfxColorWriteMask(pColors, renderer.TestFlag(kFlag_SecondChannel) ? kGreen : kRed);
+            SetVfxColorWriteMask(pColors, HasFlag(renderer, SurfaceRendererFlag::WetToAllModel) ? nn::gfx::ChannelMask_G : nn::gfx::ChannelMask_R);
             break;
         case VfxDrawMethod_SkyCloud:
             if (GetGroups(camera).pCullScene == nullptr) {
@@ -316,9 +332,9 @@ VfxSetBlock MakeSetBlock(const nn::vfx::EmitterSet& emitterSet) {
     const auto* pValues = reinterpret_cast<const VfxSetValues*>(emitterSet.GetCullState());
     if (pValues == nullptr) return block;
     std::memcpy(block.values, pValues->values, sizeof(block.values));
-    if ((pValues->vectorFlags & VfxSetValues::Flag_Vector) != 0) block.vector = pValues->vector;
+    if (nn::util::HasAny(pValues->vectorFlags, VfxSetValueFlag::Vector)) block.vector = pValues->vector;
     block.scale = pValues->scale;
-    if ((pValues->colorFlags & VfxSetValues::Flag_Color) != 0) block.color = pValues->color;
+    if (nn::util::HasAny(pValues->colorFlags, VfxSetValueFlag::Color)) block.color = pValues->color;
     return block;
 }
 
@@ -331,8 +347,7 @@ bool CheckVfxEmitterSet(const nn::vfx::EmitterSet& emitterSet, const nn::vfx::Em
 
 void PrepareVfxRenderer(nn::vfx::Renderer& renderer, nn::vfx::RenderInfo& info) {
     constexpr char kName[] = "NSurface/AfterDofAutoSwitchDist";
-    constexpr s32 kFlag_StaysAfterDof = 3;
-    if (renderer.GetDrawPass() != VfxDrawMethod_AfterDof || renderer.TestFlag(kFlag_StaysAfterDof)) return;
+    if (renderer.GetDrawPass() != VfxDrawMethod_AfterDof || HasFlag(renderer, SurfaceRendererFlag::NoAfterDofSwitch)) return;
     const f32* pDistance = nullptr;
     info.pEmitter->FindRendererFloat(&pDistance, *nn::vfx::GetRendererData(*renderer.GetResource()), kName);
     if (pDistance != nullptr) {
@@ -415,7 +430,7 @@ void VfxSystemCallback::OnEmitterSetDestroy(nn::vfx::EmitterSet* pSet, const nn:
 bool VfxSystemCallback::OnRendererCreate(nn::vfx::Renderer* pRenderer, nn::vfx::RendererResource*,
                                          nn::vfx::RendererCreateInfo&) {
     if (!nn::vfx::HasRendererTag(*pRenderer->GetResource(), kSurfaceRendererTag)) return true;
-    pRenderer->SetFlag(0, true);
+    SetFlag(*pRenderer, SurfaceRendererFlag::Surface, true);
     u64 mask = 0;
     switch (pRenderer->GetDrawPass()) {
         case 7:
@@ -434,7 +449,7 @@ bool VfxSystemCallback::OnRendererStart(nn::vfx::Renderer* pRenderer, nn::vfx::R
     const auto* pSetData = static_cast<const u8*>(info.pEmitterSet->GetUserData());
     const s32 pass = pRenderer->GetDrawPass();
     if ((pass & ~1) == 0xc) info.pEmitter->SetComputeMask(2);
-    if (!pRenderer->TestFlag(0)) return true;
+    if (!HasFlag(*pRenderer, SurfaceRendererFlag::Surface)) return true;
 
     const auto findBool = [&](std::string_view name) -> u8 {
         const u8* pValue = nullptr;
@@ -443,8 +458,8 @@ bool VfxSystemCallback::OnRendererStart(nn::vfx::Renderer* pRenderer, nn::vfx::R
     };
     s32 newPass = -1;
     switch (pass) {
-        case 0xf: pRenderer->SetFlag(7, (findBool("NSurface/EnableWetToAllModel") & 1) != 0); break;
-        case 5: pRenderer->SetFlag(2, (findBool("NSurface/DisableCubeMapDraw") & 1) != 0); break;
+        case 0xf: SetFlag(*pRenderer, SurfaceRendererFlag::WetToAllModel, (findBool("NSurface/EnableWetToAllModel") & 1) != 0); break;
+        case 5: SetFlag(*pRenderer, SurfaceRendererFlag::NoCubeMapDraw, (findBool("NSurface/DisableCubeMapDraw") & 1) != 0); break;
         case 0x1a: newPass = 1; break;
         case 0x15: newPass = 0x16; break;
         case 0x1c: newPass = 7; break;
@@ -454,18 +469,18 @@ bool VfxSystemCallback::OnRendererStart(nn::vfx::Renderer* pRenderer, nn::vfx::R
         pRenderer->SetDrawPass(newPass);
         const s32* pUnderwater = nullptr;
         pRenderer->FindInt(&pUnderwater, "NSurface/UnderwaterDrawType");
-        pRenderer->SetFlag(1, pUnderwater != nullptr && *pUnderwater == 3);
+        SetFlag(*pRenderer, SurfaceRendererFlag::UnderwaterType3, pUnderwater != nullptr && *pUnderwater == 3);
     }
     u8 stays = findBool("NSurface/DisableAfterDofAutoSwitch");
     if (pSetData != nullptr) stays |= (pSetData[0xb] & 0x40) >> 6;
-    pRenderer->SetFlag(3, (stays & 1) != 0);
+    SetFlag(*pRenderer, SurfaceRendererFlag::NoAfterDofSwitch, (stays & 1) != 0);
 
     const s32* pBlendType = nullptr;
     pRenderer->FindInt(&pBlendType, "RenderSettings/BlendType");
     switch (*pBlendType) {   // (the game does not check that there is one)
-        case 0: pRenderer->SetFlag(4, true); break;
-        case 1: pRenderer->SetFlag(5, true); break;
-        case 4: pRenderer->SetFlag(6, true); break;
+        case 0: SetFlag(*pRenderer, SurfaceRendererFlag::BlendType0, true); break;
+        case 1: SetFlag(*pRenderer, SurfaceRendererFlag::BlendType1, true); break;
+        case 4: SetFlag(*pRenderer, SurfaceRendererFlag::BlendType4, true); break;
         default: break;
     }
     return true;
