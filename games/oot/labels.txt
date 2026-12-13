@@ -481,6 +481,7 @@
 802b6720 texture_sampler_show_default  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
 802b69c0 exposure_pass_sum_c             # games/oot/patches/pools.c: the same for the +0x268 buffer (bind 0x802b6b38, dispatch 0x802b720c, three "countup" views); docs/graphics/palette-chain.md: program aba5e6af, 16x16 samples of three depth views, header +0 += a 0/1 flag
 802b7f70 pass_env_cube_face_end           # hr/renderer.cpp: after a face: +0x18c += 1; at 6 with +0x198 bit 0 runs pass_cubemap_filter_caller (the raw cube's mips)
+802b80d0 cube_target_end_face             # libs/include/agl/agl_CubeMap.h agl::CubeTarget::EndFace (GUEST_REPLACE): (target, holder, isFlipped) pops the target; from the face buffer: the face colour drawn over the cube's face (cube_target_begin_target waiting, no depth), Texture program, agl_texture_sphere_draw with one of the two scale-2 models at 83f492d8 (the same) and the identity at 83f1ba58; face, level, cube index -1
 802b8790 pass_sky_b                       # work/assets/native/engine-frame.md: sky / atmosphere # ? slice 33: as pass_sky_a, purpose U
 802b8d70 fluid_view_draw  # named by its place in libs (gsys_ScenePhases.cpp)
 802b8eb0 pass_sky_a                       # work/assets/native/engine-frame.md: sky / atmosphere # ? slice 33 (docs/graphics/sky.md): no sky object, sky program or sky texture in it; the name is the engine-frame.md guess, purpose U

@@ -168,7 +168,8 @@ bool CubeTarget::BeginFace(DrawHolder& holder, s32 newFace, u32 newLevel, s32 ne
     return true;
 }
 
-void CubeTarget::EndFace(DrawHolder& holder) {
+void CubeTarget::EndFace(DrawHolder& holder, bool isFlipped) {
+    static_cast<void>(isFlipped);
     if ((flags & Flag_Drawing) == 0) return;
     record::PopTarget(holder);
     if (pFaceBuffer != nullptr) {
