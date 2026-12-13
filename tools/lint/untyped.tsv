@@ -206,8 +206,7 @@ libs/include/nn/util/util_Hash.h	0	6	0
 libs/include/nn/util/util_Memory.h	0	3	0
 libs/include/nn/vfx/vfx_DrawModule.h	4	0	0
 libs/include/nn/vfx/vfx_Emission.h	2	0	0
-libs/include/nn/vfx/vfx_EmitterCalc.h	1	0	0
-libs/include/nn/vfx/vfx_EmitterInit.h	8	1	0
+libs/include/nn/vfx/vfx_EmitterInit.h	5	1	0
 libs/include/nn/vfx/vfx_EngineHeap.h	0	3	0
 libs/include/nn/vfx/vfx_Heap.h	0	2	0
 libs/include/nn/vfx/vfx_ParticleAttribute.h	1	0	0
@@ -600,8 +599,8 @@ libs/src/vfx/vfx_Curve.cpp	0	2	0
 libs/src/vfx/vfx_EmitterInit.cpp	38	3	0
 libs/src/vfx/vfx_EmitterOwner.cpp	16	1	0
 libs/src/vfx/vfx_EmitterSetCalc.cpp	3	0	0
-libs/src/vfx/vfx_EmitterSetCreate.cpp	5	0	0
-libs/src/vfx/vfx_EmitterSetInit.cpp	6	0	0
+libs/src/vfx/vfx_EmitterSetCreate.cpp	4	0	0
+libs/src/vfx/vfx_EmitterSetInit.cpp	2	0	0
 libs/src/vfx/vfx_Primitive.cpp	0	1	0
 libs/src/vfx/vfx_RendererInit.cpp	3	0	0
 libs/src/vfx/vfx_ResourceFile.cpp	4	4	0

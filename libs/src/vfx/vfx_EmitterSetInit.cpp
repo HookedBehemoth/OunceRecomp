@@ -16,7 +16,7 @@ EmitterSetEventInfo MakeEventInfo(const EmitterSetInitInfo& init) {
     info.pSystem = init.pSystem;
     info.userData = init.userData;
     info.groupIndex = init.groupIndex;
-    info.unk30 = init.unk38;
+    info.emitterUserData = init.emitterUserData;
     return info;
 }
 
@@ -108,7 +108,7 @@ bool EmitterSet::InitEmitterSlots(EmitterInitInfo& emitterInit, std::string_view
         SetEmitterMemory(emitterInit, i, pGpuMemory);
         if (!m_ppAllEmitters[i]->Init(owner, emitterInit, name)) return false;
     }
-    if (m_InitPendingEmitterCount == 0) m_Value4b8 = 0;
+    if (m_InitPendingEmitterCount == 0) m_EmitterUserData = 0;
     return true;
 }
 
@@ -137,10 +137,10 @@ bool EmitterSet::Init(EmitterSetCalcInfo& info) {
     init.pCalcedSetBits = m_pCalcedSetBits;
     init.userData = m_UserData;
     init.groupIndex = m_GroupIndex;
-    init.unk38 = m_Value4b8;
+    init.emitterUserData = m_EmitterUserData;
     LinearAllocator allocator;
     allocator.Init(m_pSetupMemory, m_SetupMemorySize);
-    info.unk28 = m_Value4b8;
+    info.emitterUserData = m_EmitterUserData;
     m_pSetupMemory = nullptr;
     m_SetupMemorySize = 0;
 
@@ -150,7 +150,7 @@ bool EmitterSet::Init(EmitterSetCalcInfo& info) {
     emitterInit.event.pResource = init.pResource;
     emitterInit.event.pSystem = &system;
     emitterInit.event.pEmitterSet = this;
-    emitterInit.event.userData = m_Value4b8;
+    emitterInit.event.userData = m_EmitterUserData;
 
     const std::string_view name(m_pOwner->pName, m_pOwner->nameLength);
     if (!m_Attributes.InitChannels(allocator, m_pOwner->pState->layout, name)) return false;
@@ -177,7 +177,7 @@ void EmitterSet::InitPendingEmitters(EmitterSetCalcInfo& info) {
             if (!emitter.IsSetUp() && !emitter.IsFinished()) emitter.Finish();
         }
         m_InitPendingEmitterCount = 0;
-        m_Value4b8 = 0;
+        m_EmitterUserData = 0;
         return;
     }
 
@@ -196,7 +196,7 @@ void EmitterSet::InitPendingEmitters(EmitterSetCalcInfo& info) {
     emitterInit.event.pResource = m_pOwner->pResource;
     emitterInit.event.pSystem = info.pSystem;
     emitterInit.event.pEmitterSet = this;
-    emitterInit.event.userData = m_Value4b8;
+    emitterInit.event.userData = m_EmitterUserData;
     const std::string_view name(m_pOwner->pName, m_pOwner->nameLength);
     for (s32 i = first; i < m_AllEmitterCount; ++i) {
         if (!isDue(i)) continue;
@@ -204,7 +204,7 @@ void EmitterSet::InitPendingEmitters(EmitterSetCalcInfo& info) {
         if (!m_ppAllEmitters[i]->Init(*m_pOwner->ppEmitterOwners[i], emitterInit, name)) m_ppAllEmitters[i]->Finish();
         --m_InitPendingEmitterCount;
     }
-    if (m_InitPendingEmitterCount <= 0) m_Value4b8 = 0;
+    if (m_InitPendingEmitterCount <= 0) m_EmitterUserData = 0;
 }
 
 bool System::InvokeEmitterSetInit(EmitterSet* pEmitterSet, const EmitterSetOwner& owner, EmitterSetInitInfo& info) {

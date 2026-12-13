@@ -113,7 +113,7 @@ struct EmitterSetCalcInfo {
     ComputeGroup* pComputeGroup = nullptr;   // where the emitters the GPU computes are listed
     s32* pComputeCount = nullptr;
     u64 userData = 0;
-    u64 unk28 = 0;
+    u64 emitterUserData = 0;                 // out, from the set's setup: the user data of its emitters' events
     s64 calcTime = 0;                        // out: nanoseconds
     u64 reserved38[3] = {};
     u8 isFirstCalc = 0;                      // +0x50: the first frame since the GPU's last copy

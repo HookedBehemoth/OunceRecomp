@@ -1628,7 +1628,7 @@ private:
     s64 m_EmitterGpuPoolOffset = 0;     // +0x4a0: its place in the memory pool
     u8* m_pSetupMemory = nullptr;       // +0x4a8: for Init
     u64 m_SetupMemorySize = 0;
-    u64 m_Value4b8 = 0;                 // for the setup only
+    u64 m_EmitterUserData = 0;          // for the setup only: the user data of its emitters' events
     u64 m_UserData = 0;                 // the CreateEmitterSet caller's
     s32 m_Value4c8 = 0;
     u32 m_Reserved4cc = 0;

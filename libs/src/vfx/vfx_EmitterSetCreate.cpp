@@ -297,7 +297,7 @@ bool EmitterSet::Create(const EmitterSetOwner& owner, s32 number, const EmitterS
     m_IsInitPending = 1;
     m_pSetupMemory = allocator.GetMemory() + allocator.GetUsedSize();
     m_SetupMemorySize = allocator.GetSize() - allocator.GetUsedSize();
-    m_Value4b8 = info.unk38;
+    m_EmitterUserData = info.emitterUserData;
     return true;
 }
 
@@ -425,7 +425,7 @@ void EmitterSet::Destroy(const EmitterSetDestroyInfo& info) {
     m_IsInitPending = 0;
     m_pSetupMemory = nullptr;
     m_SetupMemorySize = 0;
-    m_Value4b8 = 0;
+    m_EmitterUserData = 0;
     GpuHeap* pGpuHeap = info.pContext->pGpuHeap;
     Heap* pSetHeap = info.pContext->GetHostSetHeap();
 

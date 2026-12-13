@@ -42,7 +42,7 @@ struct EmitterSetCreateInfo {
     u64 userData = 0;
     s32 groupIndex = 0;
     u32 reserved34 = 0;
-    u64 unk38 = 0;
+    u64 emitterUserData = 0;   // the user data of its emitters' events
 };
 static_assert(sizeof(EmitterSetCreateInfo) == 0x40);
 
@@ -56,7 +56,7 @@ struct EmitterSetInitInfo {
     u64 userData = 0;
     s32 groupIndex = 0;
     u32 reserved34 = 0;
-    u64 unk38 = 0;
+    u64 emitterUserData = 0;   // the user data of its emitters' events
 };
 static_assert(sizeof(EmitterSetInitInfo) == 0x40);
 
@@ -69,7 +69,7 @@ struct EmitterSetEventInfo {
     u64 userData = 0;
     s32 groupIndex = 0;
     u32 reserved2c = 0;
-    u64 unk30 = 0;
+    u64 emitterUserData = 0;   // the user data of its emitters' events
 };
 static_assert(sizeof(EmitterSetEventInfo) == 0x38);
 
