@@ -6,6 +6,7 @@
 #include "gsys/gsys_ViewCreate.h"
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "nn/os/os_Atomic.h"
 #include "sead/sead_Heap.h"
 
 namespace gsys {
@@ -227,7 +228,9 @@ void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstancePar
     for (s32 i = 0; i < count; ++i) {
         ModelInstance& instance = pFirst[i];
         instance.index = static_cast<u16>(i);
-        const u32 serial = GetPipelineManager().instanceSerial++;
+        // (an atomic add, relaxed, as the game's ldadd: model sets are made on several threads)
+        const u32 serial =
+            nn::os::AtomicRef<u32>(GetPipelineManager().instanceSerial).fetch_add(1, nn::os::MemoryOrder_Relaxed);
         if (i == 0) {
             pUniformBlock->InitLayout(shape.GetLayout(), shape.GetSize());
             pUniformBlock->AllocateMemoryOfGame(static_cast<sead::Heap*>(pCtx->pGpuHeap), 1, static_cast<s32>(params.copyCount) * count);
