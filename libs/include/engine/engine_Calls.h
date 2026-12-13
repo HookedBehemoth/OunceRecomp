@@ -2,6 +2,7 @@
 
 #include "engine/engine_Boundary.h"
 #include "engine/engine_CallList.h"
+#include "nn/mem/mem_AlignedAllocate.h"
 #include "nn/types.h"
 
 // The way from translated code into what the game still runs (engine_CallList.h)
@@ -254,6 +255,13 @@ GUEST_CALL(sead_method_tree_call) void sead_method_tree_call(void* pNode);
 GUEST_CALL(gfx_immediate_wait) void gfx_immediate_wait(void* pList);
 GUEST_CALL(heap_alloc_ptr) void* heap_alloc(u64 size, void* pHeap, s32 align);
 GUEST_CALL(heap_new_in_heap) void* heap_new(u64 size, void* pHeap, s32 align);
+/// heap_new of the size rounded up to the alignment (nn::mem::AlignedAllocateWith), and that size: of the heap as its
+/// caller holds it
+template <typename Heap, typename T>
+nn::mem::AlignedAllocation AlignedAllocate(Heap* pHeap, T size, u64 alignment) {
+    return nn::mem::AlignedAllocateWith(size, alignment,
+                                        [&](u64 rounded, u64 align) { return heap_new(rounded, pHeap, static_cast<s32>(align)); });
+}
 GUEST_CALL(heap_malloc) void* heap_malloc(u64 size);   // the game's malloc
 GUEST_CALL(heap_free) void heap_free(void* pMemory);   // the game's free
 GUEST_CALL(heap_operator_delete_size) void heap_delete(void* pObject, u64 size);   // the game's sized operator delete

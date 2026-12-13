@@ -14,6 +14,7 @@
 #include "nn/os/os_Thread.h"
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_Hash.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl {
 
@@ -81,7 +82,7 @@ void CopyUserData(TexFileData& to, const void* pUserData, s32 count, u8* pAt) {
         u8 unk15[0x2b];
     };
     static_assert(sizeof(Entry) == 0x40);
-    auto* pEntries = reinterpret_cast<Entry*>((reinterpret_cast<u64>(pAt) + 7) & ~u64{7});
+    auto* pEntries = reinterpret_cast<Entry*>(nn::util::AlignUp(reinterpret_cast<u64>(pAt), 8));
     to.pUserData = pEntries;
     auto* pDic = reinterpret_cast<nn::util::ResDic*>(pEntries + count);
     u8* pNext = reinterpret_cast<u8*>(pDic) + static_cast<u64>(count) * 0x10 + 0x1c;
@@ -94,10 +95,10 @@ void CopyUserData(TexFileData& to, const void* pUserData, s32 count, u8* pAt) {
     for (s32 i = 0; i < count; ++i) {
         Entry& entry = pEntries[i];
         std::memcpy(&entry, &pFrom[i], sizeof(Entry));
-        u8* pName = reinterpret_cast<u8*>((reinterpret_cast<u64>(pNext) + 7) & ~u64{7});
+        u8* pName = reinterpret_cast<u8*>(nn::util::AlignUp(reinterpret_cast<u64>(pNext), 8));
         entry.pName = pName;
         const u64 nameSize = CopyResString(pName, pFrom[i].pName);
-        pNext = reinterpret_cast<u8*>((nameSize + reinterpret_cast<u64>(pName) + 7) & ~u64{7});
+        pNext = reinterpret_cast<u8*>(nn::util::AlignUp(nameSize + reinterpret_cast<u64>(pName), 8));
         pDic->entries[1 + i].pKey = reinterpret_cast<const nn::util::ResString*>(entry.pName);
         entry.pValues = pNext;
         const s64 values = pFrom[i].count;
@@ -255,8 +256,8 @@ void LoadTexels(TextureDataUnit& data, TexturePoolContext& pool, const void* pSo
         if (void* pNvnPool = pool.GetNvnPool()) {
             nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
             if ((backend.MemoryPoolGetFlags(pNvnPool) >> 2 & 1) != 0) {
-                const u64 first = offset & ~u64{0x3f};
-                backend.MemoryPoolFlushMappedRange(pNvnPool, static_cast<s64>(first), ((offset + size + 0x3f) & ~u64{0x3f}) - first);
+                const u64 first = nn::util::AlignDown(offset, 0x40);
+                backend.MemoryPoolFlushMappedRange(pNvnPool, static_cast<s64>(first), nn::util::AlignUp(offset + size, 0x40) - first);
             }
         }
     }
@@ -414,7 +415,7 @@ u64 CalcUserDataSize(const void* pUserData, s32 count) {
     u64 size = ((static_cast<u64>((static_cast<u32>(count) << 4) + 0x1c) + 7) & 0x1fffffff0ull) + (entries << 6);
     for (u64 i = 0; i < entries; ++i) {
         const Entry& entry = pEntries[i];
-        size = (size + stringSize(entry.pName) + 7) & ~u64{7};
+        size = nn::util::AlignUp(size + stringSize(entry.pName), 8);
         const s64 values = entry.count;
         switch (entry.type) {
         case 0:
@@ -1097,8 +1098,8 @@ void detail::RebindMoved(TextureDataUnit& data, TexturePoolContext& pool) {
             const u32 size = data.texture.imageSize;
             nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
             if ((backend.MemoryPoolGetFlags(pNvnPool) >> 2 & 1) != 0) {
-                const u64 first = offset & ~u64{0x3f};
-                backend.MemoryPoolFlushMappedRange(pNvnPool, static_cast<s64>(first), ((offset + size + 0x3f) & ~u64{0x3f}) - first);
+                const u64 first = nn::util::AlignDown(offset, 0x40);
+                backend.MemoryPoolFlushMappedRange(pNvnPool, static_cast<s64>(first), nn::util::AlignUp(offset + size, 0x40) - first);
             }
         }
     }

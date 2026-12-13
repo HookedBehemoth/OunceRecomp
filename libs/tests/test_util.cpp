@@ -17,6 +17,36 @@ void TestBitUtil() {
     NN_TEST_CHECK(nn::util::AlignUp<u64>(1, 16) == 16);
     NN_TEST_CHECK(nn::util::AlignUp<u64>(16, 16) == 16);
     NN_TEST_CHECK(nn::util::AlignUp<u64>(17, 16) == 32);
+    // (in the value's type: a u32 wraps in 32 bits; an alignment of 0 gives 0)
+    NN_TEST_CHECK(nn::util::AlignUp<u32>(0xfffff001u, 0x1000) == 0);
+    NN_TEST_CHECK(nn::util::AlignUp<u64>(0xfffff001u, 0x1000) == 0x100000000ull);
+    NN_TEST_CHECK(nn::util::AlignUp<u64>(~u64{0}, 0x1000) == 0);
+    NN_TEST_CHECK(nn::util::AlignUp<u64>(5, 0) == 0);
+    NN_TEST_CHECK(nn::util::AlignUp<s32>(-3, 8) == 0);
+    NN_TEST_CHECK(nn::util::AlignDown<u64>(0x1fff, 0x1000) == 0x1000);
+    NN_TEST_CHECK(nn::util::AlignDown<u64>(0x2000, 0x1000) == 0x2000);
+    NN_TEST_CHECK(nn::util::IsAligned<u64>(0x2000, 0x1000));
+    NN_TEST_CHECK(!nn::util::IsAligned<u64>(0x2001, 0x1000));
+    alignas(16) u8 bytes[32] = {};
+    NN_TEST_CHECK(nn::util::AlignUp(bytes + 1, 16) == bytes + 16);
+    NN_TEST_CHECK(nn::util::AlignDown(bytes + 17, 16) == bytes + 16);
+    // saturated: aligned stays, the top partial page becomes the last page's start
+    NN_TEST_CHECK(nn::util::AlignUpSaturated<u64>(0, 0x1000) == 0);
+    NN_TEST_CHECK(nn::util::AlignUpSaturated<u64>(0x1000, 0x1000) == 0x1000);
+    NN_TEST_CHECK(nn::util::AlignUpSaturated<u64>(0x1001, 0x1000) == 0x2000);
+    NN_TEST_CHECK(nn::util::AlignUpSaturated<u64>(~u64{0} - 0x1000, 0x1000) == ~u64{0xfff});
+    NN_TEST_CHECK(nn::util::AlignUpSaturated<u64>(~u64{0}, 0x1000) == ~u64{0xfff});
+    NN_TEST_CHECK(nn::util::AlignUpSaturated<u32>(0xfffff001u, 0x1000) == 0xfffff000u);
+    // any multiple
+    NN_TEST_CHECK(nn::util::AlignUpToMultiple<u64>(10, 3) == 12);
+    NN_TEST_CHECK(nn::util::AlignUpToMultiple<u64>(12, 3) == 12);
+    NN_TEST_CHECK(nn::util::AlignUpToMultiple<u64>(10, 0) == 10);
+    NN_TEST_CHECK(nn::util::AlignUpToMultipleSaturated<u32>(10, 3) == 12);
+    NN_TEST_CHECK(nn::util::AlignUpToMultipleSaturated<u32>(12, 3) == 12);
+    NN_TEST_CHECK(nn::util::AlignUpToMultipleSaturated<u32>(0xffffffffu, 10) == 0xfffffffau);
+    NN_TEST_CHECK(nn::util::AlignUpToMultipleSaturated<u32>(0, 0) == 0);
+    NN_TEST_CHECK(nn::util::AlignUpToMultipleSaturated<u32>(5, 0) == 0);
+    NN_TEST_CHECK(nn::util::AlignUpToMultipleSaturated<u64>(~u64{0}, 3) == ~u64{0} / 3 * 3);
 
     NN_TEST_CHECK(nn::util::DivideUp<u32>(0, 32) == 0);
     NN_TEST_CHECK(nn::util::DivideUp<u32>(1, 32) == 1);

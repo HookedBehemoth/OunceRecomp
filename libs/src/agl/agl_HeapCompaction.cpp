@@ -12,6 +12,7 @@
 #include "nn/os/os_ReaderWriterLock.h"
 #include "nn/os/os_Thread.h"
 #include "nn/os/os_Tick.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl {
 
@@ -45,13 +46,13 @@ HeapBlock* Neighbour(HeapBlock* p, bool before) {
 /// Where an allocation of the size goes in a free block, from its end (step -1) or its start (1); none: false
 bool PlaceIn(const HeapBlock& block, u64 size, s32 step, s64* pOffset) {
     if (step == -1) {
-        const s64 front = static_cast<s64>(((block.address - size + block.size) & ~u64{7}) - block.address);
+        const s64 front = static_cast<s64>(nn::util::AlignDown(block.address - size + block.size, 8) - block.address);
         if (front < 0) return false;
         *pOffset = -front;
         return true;
     }
     if (step == 1) {
-        const s64 front = static_cast<s64>(((block.address + 7) & ~u64{7}) - block.address);
+        const s64 front = static_cast<s64>(nn::util::AlignUp(block.address, 8) - block.address);
         if (static_cast<s64>(block.size) < front + static_cast<s64>(size)) return false;
         *pOffset = front;
         return true;

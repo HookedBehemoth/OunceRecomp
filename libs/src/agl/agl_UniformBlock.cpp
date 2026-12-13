@@ -2,6 +2,7 @@
 #include "agl/agl_DrawContext.h"
 #include "engine/engine_Calls.h"
 #include "sead/sead_Delegate1.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl {
 
@@ -11,9 +12,6 @@ constexpr s32 kHeapAlignment = 8;
 constexpr u32 kSizeAlignment = 0x40;
 constexpr u32 kStorageBlockAlignment = 0x40;   // the engine's storage block's
 
-u32 AlignUp(u32 value, u32 alignment) {
-    return (value + alignment - 1) & ~(alignment - 1);
-}
 
 }  // namespace
 
@@ -34,10 +32,10 @@ void UniformBlock::AddMember(u32 count, u32 elementWords, u8 type, u32 alignment
     member.type = type;
     member.count = count;
     member.elementWords = static_cast<u16>(elementWords);
-    member.offset = AlignUp(m_Size, alignment);
+    member.offset = nn::util::AlignUp<u32>(m_Size, alignment);
     m_Size = member.offset + member.elementWords * member.count * 4;
     layout.memberCount += 1;
-    if (layout.memberCount == layout.memberCapacity) m_Size = AlignUp(m_Size, kSizeAlignment);
+    if (layout.memberCount == layout.memberCapacity) m_Size = nn::util::AlignUp<u32>(m_Size, kSizeAlignment);
 }
 
 // (the element's offset before the pool is looked at, as the game asks the alignment first)

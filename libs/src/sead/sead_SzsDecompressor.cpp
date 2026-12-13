@@ -165,7 +165,7 @@ u8* SzsDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine::
     }
     // at most the argument's buffer size
     if (arg.loadDataBufferSize != 0 && arg.loadDataBufferSize < size) size = arg.loadDataBufferSize;
-    const u32 allocSize = RoundUpToMultiple(size, arg.loadDataSizeMultiple);
+    const u32 allocSize = GetLoadAllocSize(size, arg.loadDataSizeMultiple);
 
     u8* pBuffer = arg.pLoadDataBuffer;
     u8* pAllocated = nullptr;

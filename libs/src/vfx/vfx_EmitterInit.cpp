@@ -8,6 +8,7 @@
 #include <string>
 
 #include "nn/util/util_Memory.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace nn::vfx {
 namespace {
@@ -89,7 +90,7 @@ u64 GetGpuBufferAlignment(const nn::gfx::Device* pDevice, u32 usage) {
 
 s64 CalcGpuBufferSize(const nn::gfx::Device* pDevice, s64 size, s32 copyCount, u32 usage) {
     const s64 alignment = static_cast<s64>(GetGpuBufferAlignment(pDevice, usage));
-    return ((size + alignment - 1) & -alignment) * copyCount;
+    return nn::util::AlignUp(size, static_cast<usize>(alignment)) * copyCount;
 }
 
 void EmitterBuffer::Init(const nn::gfx::Device* pDevice, u8* pMapped, const nn::gfx::GpuAddress& address, s64 size,
@@ -676,7 +677,7 @@ void Emitter::InitParticleCapacity() {
     m_ComputeParticleCount = m_OwnerParticleCount;
     if (m_CalcType == EmitterCalcType_Compute) {
         const s32 group = nn::util::math::abs(m_pInitOwner->computeGroupSize);
-        m_ComputeParticleCount = (m_ComputeParticleCount + group - 1) & -group;
+        m_ComputeParticleCount = nn::util::AlignUp(m_ComputeParticleCount, static_cast<usize>(group));
     }
 }
 

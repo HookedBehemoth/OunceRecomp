@@ -14,6 +14,7 @@
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_MinMax.h"
+#include "nn/mem/mem_AlignedAllocate.h"
 
 namespace agl {
 
@@ -40,11 +41,6 @@ struct NvnMemoryPool {
 // (AArch64's sdiv: a division by 0 gives 0)
 s32 Divide(s32 value, s32 divisor) { return divisor != 0 ? value / divisor : 0; }
 
-// The size rounded up to whole pages, the last page where that would pass the end
-u64 RoundUpToPages(u64 size) {
-    if ((size & (kPageSize - 1)) == 0) return size;
-    return size > ~u64{0} - kPageSize ? ~(kPageSize - 1) : (size & ~(kPageSize - 1)) + kPageSize;
-}
 
 nn::gfx::CopyRegion ToCopyRegion(const TexelRegion& region) {
     nn::gfx::CopyRegion copy;
@@ -75,8 +71,9 @@ struct StagingBuffer {
     nn::gfx::NativeBuffer buffer;
 
     void Make(u64 size, const char* pMaker) {
-        poolSize = RoundUpToPages(size);
-        pMemory = s_pScratchHeap->Alloc(poolSize, static_cast<s32>(kPageSize));
+        const nn::mem::AlignedAllocation storage = nn::mem::AlignedAllocate(*s_pScratchHeap, size, kPageSize);
+        poolSize = storage.size;
+        pMemory = storage.pMemory;
         RenderManager& manager = GetRenderManager();
         void* pNvnDevice = GetGraphicsDevice().pNvnDevice;
         nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();

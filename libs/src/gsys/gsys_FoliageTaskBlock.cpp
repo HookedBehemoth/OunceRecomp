@@ -7,6 +7,7 @@
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_MinMax.h"
 #include "sead/sead_Heap.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace gsys {
 
@@ -205,7 +206,7 @@ void FoliageUnitRecord::CreateTaskBlocks(sead::Heap* pHeap, s32 n, s32 sWords, s
             AddWordMember(block, 4);
             AddWordMember(block, kKindCapacity);
             block.AddMember(static_cast<u32>(n), kUnitBytes / sizeof(u32), kRawType, sizeof(u32));
-            const auto round4 = [](u32 x) { return ((x - 1u) & ~3u) + 4u; };
+            const auto round4 = [](u32 x) { return nn::util::AlignUp(x, 4); };
             AddWordMember(block, round4(static_cast<u32>(n)));
             AddWordMember(block, round4(static_cast<u32>(sWords)));
             AddWordMember(block, round4((static_cast<u32>(bBytes) + 3u) >> 2));

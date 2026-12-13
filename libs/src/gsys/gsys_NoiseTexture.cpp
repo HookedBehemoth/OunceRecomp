@@ -1,6 +1,7 @@
 #include "gsys/gsys_NoiseTexture.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
+#include "nn/util/util_BitUtil.h"
 
 #include <new>
 
@@ -148,7 +149,7 @@ void NoiseTextureEntry::CreateCompressed(sead::Heap* pHeap) {
     u64 size = info.size;
     if (source.levels > 1) {
         const u64 alignment = static_cast<u64>(static_cast<s64>(info.alignment));
-        size = (size + alignment - 1) / alignment * alignment;
+        size = nn::util::AlignUpToMultiple(size, alignment);
         size += info.secondSize;
     }
 

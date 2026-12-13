@@ -8,6 +8,7 @@
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Atomic.h"
 #include "sead/sead_Heap.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace gsys {
 
@@ -85,7 +86,7 @@ struct InstanceArena {
 
     void* Alloc(u64 size, u64 alignment) {
         const u64 cursor = reinterpret_cast<u64>(pBase) + used;
-        const u64 aligned = (cursor + alignment - 1) / alignment * alignment;
+        const u64 aligned = nn::util::AlignUpToMultiple(cursor, alignment);
         used = used + size + (aligned - cursor);
         return reinterpret_cast<void*>(aligned);
     }

@@ -14,6 +14,7 @@
 #include "nn/util/util_Hash.h"
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_EmitterInit.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace nn::vfx {
 namespace {
@@ -177,7 +178,7 @@ u64 CalcCurveSize(const AttributeChannelDesc& channel) {
         keyCount = static_cast<u64>(desc.keyCount);
     }
     const u64 size = StateAlignment<Key> + keyCount * sizeof(Key) + inputSize;
-    return (size + StateAlignment<Key> - 1) & ~(StateAlignment<Key> - 1);
+    return nn::util::AlignUp(size, StateAlignment<Key>);
 }
 
 // The same for a list to pick from
@@ -186,7 +187,7 @@ constexpr u64 PickValueSize = 0x10;
 
 u64 CalcPickSize(s32 valueCount) {
     const u64 size = PickStateAlignment + static_cast<u64>(valueCount) * PickValueSize + sizeof(ParticleAttributeRef);
-    return (size + PickStateAlignment - 1) & ~(PickStateAlignment - 1);
+    return nn::util::AlignUp(size, PickStateAlignment);
 }
 
 // What a channel's state takes

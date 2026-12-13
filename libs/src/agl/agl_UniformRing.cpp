@@ -9,6 +9,7 @@
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/os/os_Atomic.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl {
 
@@ -16,7 +17,6 @@ namespace {
 
 constexpr u64 kPieceAlignment = 0x100;
 
-u64 AlignPiece(u64 value) { return (value + kPieceAlignment - 1) & ~(kPieceAlignment - 1); }
 
 }  // namespace
 
@@ -28,8 +28,8 @@ UniformRing::Piece UniformRing::TakePiece(u64 size) {
     u32 begin = cursor.load(nn::os::MemoryOrder_Acquire);
     Piece piece{};
     do {
-        piece = {begin, static_cast<u32>(AlignPiece(begin + size)), 0};
-        if (AlignPiece(begin + size) > ringSize) piece = {0, static_cast<u32>(AlignPiece(size)), static_cast<u32>(ringSize) - begin};
+        piece = {begin, static_cast<u32>(nn::util::AlignUp<u64>(begin + size, kPieceAlignment)), 0};
+        if (nn::util::AlignUp<u64>(begin + size, kPieceAlignment) > ringSize) piece = {0, static_cast<u32>(nn::util::AlignUp<u64>(size, kPieceAlignment)), static_cast<u32>(ringSize) - begin};
     } while (!cursor.compare_exchange_weak(begin, piece.end));
     return piece;
 }

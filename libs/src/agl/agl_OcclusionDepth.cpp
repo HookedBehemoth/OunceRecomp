@@ -4,6 +4,7 @@
 #include <cfloat>
 
 #include "agl/agl_DrawContext.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl {
 
@@ -54,7 +55,7 @@ u64 CalcUniformBlockMemberAddress(u64 baseAddress,
                                   u32 alignment,
                                   s32 element) {
     const u32 align = alignment != 0u ? alignment : 0x100u;
-    const u32 member = (size + align - 1u) & (0u - align);
+    const u32 member = nn::util::AlignUp(size, align);
     const u32 index32 = static_cast<u32>(elementCount) * static_cast<u32>(copiesByte >> 4) +
                         static_cast<u32>(element);
     const s64 index = static_cast<s64>(static_cast<s32>(index32));

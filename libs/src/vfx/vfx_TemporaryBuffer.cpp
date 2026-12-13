@@ -79,7 +79,7 @@ u64 CalcPoolMemorySize(const nn::gfx::Device* pDevice, u32 poolProperty, u64 siz
     const u64 bufferSize =
         static_cast<u64>(CalcGpuBufferSize(pDevice, static_cast<s64>(size), copyCount, gpuAccess));
     const u64 granularity = nn::gfx::MemoryPool::GetPoolMemorySizeGranularity(pDevice, poolProperty);
-    return (bufferSize + granularity - 1) & ~(granularity - 1);
+    return nn::util::AlignUp(bufferSize, granularity);
 }
 
 void CoreRingBuffer::Init(const nn::gfx::Device* pDevice, u32 poolProperty, void* pMemory, u64 memorySize, u64 size,

@@ -17,6 +17,7 @@
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "sead/sead_Heap.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace gsys {
 
@@ -150,8 +151,8 @@ void GpuTimestampReport::Invalidate() const {
     constexpr u64 kCacheLine = 0x40;
     void* pPool = memory.pPool;
     if (pPool == nullptr || (nn::gfx::MemoryPool::GetFlags(pPool) & kPoolCpuCached) == 0) return;
-    const u64 first = memory.offset & ~(kCacheLine - 1);
-    const u64 end = (memory.offset + 0x10 + kCacheLine - 1) & ~(kCacheLine - 1);
+    const u64 first = nn::util::AlignDown(memory.offset, kCacheLine);
+    const u64 end = nn::util::AlignUp(memory.offset + 0x10, kCacheLine);
     nn::gfx::MemoryPool::InvalidateMappedRange(pPool, static_cast<s64>(first), end - first);
 }
 

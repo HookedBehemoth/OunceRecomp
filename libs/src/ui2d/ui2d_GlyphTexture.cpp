@@ -8,6 +8,7 @@
 
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace ui2d {
 
@@ -42,7 +43,7 @@ void GlyphTexture::Make(const MakeInfo& info) {
     desc.depth = 1;
     desc.levels = 1;
     desc.format = kFormat_R8;
-    desc.stride = (width + kStrideAlignment - 1) & ~(kStrideAlignment - 1);
+    desc.stride = nn::util::AlignUp(width, kStrideAlignment);
     desc.flags = kTextureFlags;
 
     if (info.pPool != nullptr && info.poolOffset >= 0) {
@@ -51,7 +52,7 @@ void GlyphTexture::Make(const MakeInfo& info) {
     } else {
         u64 align = 0;
         nn::gfx::Texture::CalcSizes(info.pDevice, desc, nullptr, &align);
-        const u64 size = (static_cast<u64>(static_cast<s64>(width) * height) + kMemoryAlignment - 1) & ~(kMemoryAlignment - 1);
+        const u64 size = nn::util::AlignUp(static_cast<u64>(static_cast<s64>(width) * height), kMemoryAlignment);
         poolOffset = info.memory.pAllocator->Allocate(&pPool, kMemoryKind, size, align, info.memory.arguments[0], info.memory.arguments[1]);
         if (poolOffset < 0) return;
     }

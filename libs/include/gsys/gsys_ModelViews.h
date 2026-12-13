@@ -142,11 +142,6 @@ inline bool IsCpuCached(const agl::detail::MemoryPool& pool) {
     return (GetMemoryPoolFlags(pool) & nn::gfx::MemoryPoolProperty_CpuCached) != 0;
 }
 
-/// An element's size in the block, its size rounded up to the block's alignment (asked twice, as the engine does)
-inline u32 AlignedElementSize(const agl::UniformBlock& block) {
-    return (block.GetSize() + block.AskAlignment() - 1u) & (0u - block.AskAlignment());
-}
-
 /// Flushes an element of the block's current copy when its memory pool is CPU-cached
 inline void FlushElement(const agl::UniformBlock& block, u32 element) { block.FlushElement(static_cast<s32>(element)); }
 

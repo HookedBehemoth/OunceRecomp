@@ -2,6 +2,7 @@
 
 #include "agl/agl_Parameter.h"
 #include "nn/util/util_Memory.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl::utl {
 
@@ -89,7 +90,7 @@ struct HashLayout {
     const u8* pOrder;
     HashLayout(const u8* pNode, u32 count)
         : keySize(4ull * (pNode[0] & 0xf) + 4), entrySize(keySize + 4), pTypes(pNode + 4 + entrySize * count),
-          pOrder(pNode + (((entrySize + 1) * count + 7) & ~3ull)) {}
+          pOrder(pNode + nn::util::AlignUp((entrySize + 1) * count + 4, 4)) {}
 };
 
 }  // namespace
@@ -211,7 +212,7 @@ const char* BymlArray::GetString(const BymlIter& iter, u32 index) {
         pValue = pNode + 8 + (pNode[5] == 0 ? 4ull * index : 0);
     } else {
         type = pNode[4 + index];
-        pValue = pNode + 4 + ((count + 3ull) & ~3ull) + 4ull * index;
+        pValue = pNode + 4 + nn::util::AlignUp<u64>(count, 4) + 4ull * index;
     }
     return type == BymlType::kString ? reader.Text(reader.Word(pValue)) : "";
 }

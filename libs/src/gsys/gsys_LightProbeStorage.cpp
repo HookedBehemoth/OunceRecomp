@@ -7,6 +7,7 @@
 #include "nn/util/util_Memory.h"
 #include "gsys/gsys_BakeStream.h"
 #include "sead/sead_Delegate1.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace gsys {
 
@@ -25,9 +26,6 @@ constexpr u32 kCellWords = sizeof(LightProbeCellData) / sizeof(u32);
 constexpr u32 kNodeWords = sizeof(LightProbeNodeData) / sizeof(u32);
 constexpr u32 kProbeWords = sizeof(LightProbeData) / sizeof(u32);
 
-u64 AlignUp(u64 value) {
-    return (value + kBlockAlignment - 1) & ~(kBlockAlignment - 1);
-}
 
 template <typename T>
 T* NewArray(s32 count, sead::Heap* pHeap) {
@@ -129,10 +127,10 @@ void LightProbeStorage::CreateFreePlaces(sead::Heap* pHeap) {
 bool LightProbeStorage::CreateBlocks(sead::Heap* pHeap) {
     const u32 probeCount = GetProbeCount();
     const u32 nodeCount = GetNodeCount();
-    const u64 headerOffset = AlignUp(sizeof(LightProbeSizes));
-    const u64 cellOffset = headerOffset + AlignUp(sizeof(LightProbeHeader));
-    const u64 nodeOffset = cellOffset + kCellCopies * AlignUp(static_cast<u64>(cells.size()) * sizeof(LightProbeCellData));
-    const u64 probeOffset = nodeOffset + AlignUp(u64{nodeCount} * sizeof(LightProbeNodeData));
+    const u64 headerOffset = nn::util::AlignUp<u64>(sizeof(LightProbeSizes), kBlockAlignment);
+    const u64 cellOffset = headerOffset + nn::util::AlignUp<u64>(sizeof(LightProbeHeader), kBlockAlignment);
+    const u64 nodeOffset = cellOffset + kCellCopies * nn::util::AlignUp<u64>(static_cast<u64>(cells.size()) * sizeof(LightProbeCellData), kBlockAlignment);
+    const u64 probeOffset = nodeOffset + nn::util::AlignUp<u64>(u64{nodeCount} * sizeof(LightProbeNodeData), kBlockAlignment);
 
     agl::GPUMemBlockDesc desc;
     desc.size = probeOffset + u64{probeCount} * sizeof(LightProbeData);

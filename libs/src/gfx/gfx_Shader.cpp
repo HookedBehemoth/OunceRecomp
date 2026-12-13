@@ -10,6 +10,7 @@
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Device.h"
 #include "nn/util/util_ResDic.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace nn::gfx {
 namespace {
@@ -478,7 +479,7 @@ struct ShaderBuilder {
                     pCompiled->pReflectionSection = &section;
                 } else if (section.type == GlslcSection::Type_GpuCode) {
                     codeSizes[count] = section.codeSize;
-                    codeSize = (codeSize + section.codeSize + 0xff) & ~0xffull;
+                    codeSize = nn::util::AlignUp(codeSize + section.codeSize, 0x100);
                     const u8* pData = static_cast<const u8*>(pOutputCopy) + section.dataOffset;
                     pCodes[count] = pData + section.codeOffset;
                     pCompiled->stages[count].pControl = pData + section.controlOffset;
@@ -491,11 +492,11 @@ struct ShaderBuilder {
         }
         s32 padding = 0;
         backend.NvnDeviceGetInteger(pNvnDevice, DeviceInfo_CodePadding, &padding);
-        const u64 size = (total + static_cast<u64>(static_cast<s64>(padding))) & ~0xfffull;
+        const u64 size = nn::util::AlignDown(total + static_cast<u64>(static_cast<s64>(padding)), 0x1000);
         void* pMemory = engine::heap_malloc(size + 0x1000);
         pCompiled->pMemory = pMemory;
         if (pMemory == nullptr) return 3;
-        u8* pAligned = reinterpret_cast<u8*>((reinterpret_cast<std::uintptr_t>(pMemory) + 0xfff) & ~std::uintptr_t{0xfff});
+        u8* pAligned = nn::util::AlignUp(static_cast<u8*>(pMemory), 0x1000);
         pCompiled->pAlignedMemory = pAligned;
         u8* pDestination = pAligned;
         for (s64 i = 0; i < pCompiled->stageCount; ++i) {
@@ -516,7 +517,7 @@ struct ShaderBuilder {
         u64 offset = 0;
         for (s64 i = 0; i < pCompiled->stageCount; ++i) {
             pCompiled->stages[i].codeAddress = offset + address;
-            offset = (codeSizes[i] + offset + 0xff) & ~0xffull;
+            offset = nn::util::AlignUp(codeSizes[i] + offset, 0x100);
         }
         return 0;
     }
@@ -579,7 +580,7 @@ u32 GetMaxRecommendedScratchMemorySize(const Device* pDevice, ResShaderFile* con
         recommended = backend.GetDeviceInteger(pDevice, DeviceInfo_ScratchMemoryScaleFactorMinimum) * perWarp;
     }
     const u32 granularity = backend.GetDeviceInteger(pDevice, DeviceInfo_ScratchMemoryGranularity);
-    return granularity != 0 ? (granularity + recommended - 1) / granularity * granularity : 0;
+    return granularity != 0 ? nn::util::AlignUpToMultiple(recommended, granularity) : 0;
 }
 
 }  // namespace nn::gfx

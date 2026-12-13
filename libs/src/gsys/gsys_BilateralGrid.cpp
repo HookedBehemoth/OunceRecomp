@@ -8,6 +8,7 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_MinMax.h"
+#include "nn/util/util_BitUtil.h"
 
 // The bilateral grid: the picture in a small 3D texture (pass_bilateral_grid and pass_bilateral_grid_compute)
 
@@ -41,7 +42,7 @@ u32 GetDepth(const agl::TextureData& texture) {
 /// The size in cells: of the picture's size made larger to whole groups of cells
 u32 GetCells(u32 size, u32 cellSize) {
     const u32 group = cellSize * kGroupSize;
-    return cellSize == 0 ? 0 : ((size + group - 1) & (0u - group)) / cellSize;
+    return cellSize == 0 ? 0 : nn::util::AlignUp(size, group) / cellSize;
 }
 
 struct GridValues {

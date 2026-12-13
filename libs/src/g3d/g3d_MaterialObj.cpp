@@ -4,6 +4,7 @@
 
 #include "nn/util/util_BytePtr.h"
 #include "nn/util/util_Memory.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace nn::g3d {
 

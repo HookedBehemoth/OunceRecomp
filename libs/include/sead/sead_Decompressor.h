@@ -89,7 +89,7 @@ struct DecompressorStatus {
 s32 GetDecodeStatus(s32 result);
 /// The size rounded up to the multiple, 32 without one (an unsigned 32-bit product; past it the largest multiple that
 /// fits)
-u32 RoundUpToMultiple(u32 size, u32 multiple);
+u32 GetLoadAllocSize(u32 size, u32 multiple);
 
 /// zstd's frame header (ZSTD_frameHeader, zstd 1.4)
 struct ZstdFrameHeader {

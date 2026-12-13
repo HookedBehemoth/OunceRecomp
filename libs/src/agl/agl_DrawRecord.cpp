@@ -18,6 +18,7 @@
 #include "nn/util/util_Matrix.h"
 #include "sead/sead_Camera.h"
 #include "sead/sead_Projection.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl::record {
 
@@ -700,7 +701,7 @@ void DebugFont::Print(DrawHolder& holder, sead::ProjectionRoot& projection, cons
     if (Has(DebugFontFlag::BufferFull)) return;
     const s32 count = length < kMaxCharacters ? length : kMaxCharacters;
     const u32 vertexSize = static_cast<u32>(count) * 4 + kMatrixSize;
-    const u32 blockSize = (vertexSize & (kBlockAlignment - 1)) == 0 ? vertexSize : (vertexSize & ~(kBlockAlignment - 1)) + kBlockAlignment;
+    const u32 blockSize = nn::util::AlignUp(vertexSize, kBlockAlignment);
     const u32 takenSize = blockSize + kBlockAlignment;   // (the fragment block after it)
     u32 written = __atomic_fetch_add(&writtenSize, takenSize, __ATOMIC_RELAXED);
     const u32 size = bufferSize;

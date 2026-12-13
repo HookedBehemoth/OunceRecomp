@@ -6,6 +6,7 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl {
 
@@ -28,8 +29,6 @@ constexpr u64 kIdleLong = 120;
 constexpr usize kMaxParked = 512;
 constexpr u32 kMinSpareBlocks = 16;
 
-u64 AlignUp(u64 value, u64 alignment) { return (value + alignment - 1) & ~(alignment - 1); }
-u64 AlignDown(u64 value, u64 alignment) { return value & ~(alignment - 1); }
 
 DynamicTextureArena& GetArena(const DynamicTextureAllocator& allocator, const DynamicTexture& texture) {
     const u32 index = texture.recordIndex;
@@ -170,7 +169,7 @@ u64 DynamicTexturePlaces::GetPlace(const DynamicTextureBlock& block, const Dynam
     if (pSlot == nullptr) {
         // A family seen before changes its size, or has more textures: some room for the next size
         const bool isGrowing = familyCount != 0 && !request.HasSizeClasses();
-        pSlot = Make(request, AlignUp(isGrowing ? size + size / 4 : size, kSlotAlignment), alignment, usedCount);
+        pSlot = Make(request, nn::util::AlignUp<u64>(isGrowing ? size + size / 4 : size, kSlotAlignment), alignment, usedCount);
     }
     if (pSlot == nullptr) pSlot = Steal(size, alignment);
     if (pSlot == nullptr) return kNoOffset;
@@ -194,7 +193,7 @@ DynamicTexturePlaces::Slot* DynamicTexturePlaces::FindFree(const DynamicTextureR
             ++*pUsedCount;
             continue;
         }
-        if (slot.size < size || AlignDown(slot.offset, alignment) != slot.offset) continue;
+        if (slot.size < size || nn::util::AlignDown<u64>(slot.offset, alignment) != slot.offset) continue;
         if (slot.request.IsSameSize(request)) {
             if (pSame == nullptr || slot.number < pSame->number) pSame = &slot;
         } else if (slot.lastPresent + kReuseAfter <= m_Present) {
@@ -225,7 +224,7 @@ DynamicTexturePlaces::Slot* DynamicTexturePlaces::Steal(u64 size, u64 alignment)
     for (auto it = m_Parked.begin(); it != m_Parked.end(); ++it) {
         if (it->present + kReuseAfter > m_Present) continue;
         Slot* pSlot = FindSlot(it->pTexture->pBlock);
-        if (pSlot == nullptr || pSlot->size < size || AlignDown(pSlot->offset, alignment) != pSlot->offset) continue;
+        if (pSlot == nullptr || pSlot->size < size || nn::util::AlignDown<u64>(pSlot->offset, alignment) != pSlot->offset) continue;
         if (pFound != nullptr && pSlot->size >= pFound->size) continue;
         pFound = pSlot;
         found = it;
@@ -281,11 +280,11 @@ u64 DynamicTexturePlaces::FindGap(u64 size, u64 alignment, bool isBackedOnly) co
 }
 
 u64 DynamicTexturePlaces::FitLow(u64 begin, u64 end, u64 size, u64 alignment, bool isBackedOnly) const {
-    u64 offset = AlignUp(begin, alignment);
+    u64 offset = nn::util::AlignUp<u64>(begin, alignment);
     while (offset + size <= end) {
         const u64 chunk = GetChunk(offset);
         if (GetChunk(offset + size - 1) == chunk && IsUsable(chunk, isBackedOnly)) return offset;
-        offset = AlignUp(GetChunkBegin(chunk + 1), alignment);
+        offset = nn::util::AlignUp<u64>(GetChunkBegin(chunk + 1), alignment);
     }
     return kNoOffset;
 }
@@ -293,7 +292,7 @@ u64 DynamicTexturePlaces::FitLow(u64 begin, u64 end, u64 size, u64 alignment, bo
 u64 DynamicTexturePlaces::FitHigh(u64 begin, u64 end, u64 size, u64 alignment, bool isBackedOnly) const {
     u64 last = end;   // the slot's end is at most here
     while (last >= begin + size) {
-        const u64 offset = AlignDown(last - size, alignment);
+        const u64 offset = nn::util::AlignDown<u64>(last - size, alignment);
         if (offset < begin) break;
         const u64 chunk = GetChunk(offset + size - 1);
         if (GetChunk(offset) == chunk && IsUsable(chunk, isBackedOnly)) return offset;

@@ -9,6 +9,7 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/util/util_Math.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace gsys {
 
@@ -35,8 +36,8 @@ void InvalidateCurrentResults(const agl::ShaderStorageBlock& results) {
     void* pPool = results.GetMemoryPool();
     if (pPool == nullptr || (nn::gfx::MemoryPool::GetFlags(pPool) & kPoolCpuCached) == 0) return;
     const u64 offset = results.GetElementOffset(results.GetCurrentCopy(), 0);
-    const u64 first = offset & ~(kCacheLine - 1);
-    const u64 end = (results.GetSize() + offset + kCacheLine - 1) & ~(kCacheLine - 1);
+    const u64 first = nn::util::AlignDown(offset, kCacheLine);
+    const u64 end = nn::util::AlignUp(results.GetSize() + offset, kCacheLine);
     nn::gfx::MemoryPool::InvalidateMappedRange(pPool, static_cast<s64>(first), end - first);
 }
 

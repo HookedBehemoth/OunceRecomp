@@ -16,6 +16,8 @@
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Tick.h"
 #include "sead/sead_SafeString.h"
+#include "nn/mem/mem_AlignedAllocate.h"
+#include "nn/util/util_BitUtil.h"
 
 extern "C" const agl::TextureFormatInfo hr_pFormatInfos[];
 
@@ -65,7 +67,7 @@ u32 GetLinearStride(const DynamicTextureShape& shape) {
     const u32 format = pFound != pEnd ? static_cast<u32>(pFound - pNvnFormats) : 0u;
     const u32 alignment = nn::gfx::GetResourceBackend().GetDeviceInteger(GetGraphicsDevice().pGfxDevice, kDeviceInfo_LinearAlignment);
     const u32 size = pInfos[format].texelBytes * shape.width + alignment - 1;
-    return size & (0u - alignment);
+    return nn::util::AlignDown(size, alignment);
 }
 
 bool TakeSlot(RegisteredTexture& texture) {
@@ -114,8 +116,8 @@ void ResetUseRecord(const RenderManager& manager, const TextureObject& object) {
     }
     constexpr u64 kCacheLine = 0x40;
     constexpr u64 kUsedSize = 0x10;
-    const u64 begin = offset & ~(kCacheLine - 1);
-    const u64 end = (offset + kUsedSize + kCacheLine - 1) & ~(kCacheLine - 1);
+    const u64 begin = nn::util::AlignDown(offset, kCacheLine);
+    const u64 end = nn::util::AlignUp(offset + kUsedSize, kCacheLine);
     const auto isCached = [&] { return (nn::gfx::MemoryPool::GetFlags(&pool) & nn::gfx::MemoryPoolProperty_CpuCached) != 0; };
     if (isCached()) nn::gfx::MemoryPool::InvalidateMappedRange(&pool, static_cast<s64>(begin), end - begin);
     auto& record = *reinterpret_cast<UseRecord*>(static_cast<u8*>(pool.GetCpuAddress()) + offset);
@@ -453,12 +455,11 @@ void GraphicsDevice::CreateDescriptorPools(void* pHeap) {
     gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_ReservedSamplerDescriptors, &reservedSamplers);
     pDescriptorPool = engine::heap_alloc(kNvnMemoryPoolSize, pHeap, 8);
     // (whole pages, rounded up in 32 bits; the last page's start where that would wrap)
-    u32 size = static_cast<u32>(samplerSize) * static_cast<u32>(samplerCount) +
+    const u32 size = static_cast<u32>(samplerSize) * static_cast<u32>(samplerCount) +
                static_cast<u32>(textureSize) * static_cast<u32>(textureCount);
-    if ((size & (kPage - 1)) != 0) size = size < 0u - kPage ? (size & ~(kPage - 1)) + kPage : 0u - kPage;
-    void* pStorage = engine::heap_new(size, pHeap, static_cast<s32>(kPage));
+    const nn::mem::AlignedAllocation storage = engine::AlignedAllocate(pHeap, size, kPage);
     alignas(8) u8 builder[0x100];   // (an NVNmemoryPoolBuilder, which its defaults fill)
-    gfx.MemoryPoolBuilderSet(builder, pNvnDevice, kDescriptorPoolFlags, pStorage, size);
+    gfx.MemoryPoolBuilderSet(builder, pNvnDevice, kDescriptorPoolFlags, storage.pMemory, storage.size);
     engine::BeginPoolRole(engine::PoolRole::Host, "desc_pools_create");
     gfx.MemoryPoolInitialize(pDescriptorPool, builder);
     engine::EndPoolRole();

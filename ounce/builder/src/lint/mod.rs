@@ -2,7 +2,8 @@
 //! boundary between libs and the game written down (docs/boundary.md, docs/ports.md). Each error is a line on stderr;
 //! the exit code is 1 when there is one, else "lint: ok".
 //! - libs' own rules (this file): no raw guest addresses (0x8xxxxxxx) or A64 shim names in libs' sources, nvn_Procs.h
-//!   only in gfx_NvnBackend.cpp, the GPU through nn::gfx, no heavy standard header in a header of libs/include;
+//!   only in gfx_NvnBackend.cpp, the GPU through nn::gfx, no heavy standard header in a header of libs/include, the
+//!   round-ups to an alignment through nn::util's (util_BitUtil.h) alone;
 //! - the image's names (this file): one IMAGE_DATA an address in games/oot/patches/image_symbols.h;
 //! - the C++ virtual calls (virtuals.rs): each on a class whose objects libs alone makes, tools/lint/host-virtuals.tsv;
 //! - the untyped names (untyped.rs): per libs file, the unk-named identifiers, void * parameters and loose prefixed
@@ -144,6 +145,9 @@ struct Rule {
     msg: &'static str,
 }
 
+// The round-ups to an alignment: nn::util's family (util_BitUtil.h) and the allocation of a rounded size
+// (mem_AlignedAllocate.h, engine_Calls.h's heap_new one), no other
+const ALIGN_ALLOWED: [&str; 3] = ["include/nn/util/util_BitUtil.h", "include/nn/mem/mem_AlignedAllocate.h", "include/engine/engine_Calls.h"];
 const NVN_PROCS_ALLOWED: [&str; 2] = ["src/gfx/gfx_NvnBackend.cpp", "include/nvn/nvn_Procs.h"];
 const NVN_BACKEND_ALLOWED: [&str; 2] = ["src/gfx/gfx_NvnBackend.cpp", "include/nn/gfx/gfx_NvnBackend.h"];
 // The standard headers that a header under include/ does not read: thousands of lines each, which every translation
@@ -184,6 +188,11 @@ fn lint_sources(root: &Path) -> Vec<String> {
     let nvn_procs = re!(r#"#include\s+"nvn/nvn_Procs\.h""#);
     let nvn_backend = re!(r#"#include\s+"nn/gfx/gfx_NvnBackend\.h"|\bNvnCommandBuffer\b|\bGetNvnBackend\b"#);
     let nvn_any = re!(r#"#include\s+"nvn/|\bnvn::"#);
+    // (a function of its own that rounds: a return type, then its name, at the line's start; a statement has an =, a
+    // return or a qualifier before such a name)
+    let align_fn = re!(r"^\s*(?:template\s*<[^>]*>\s*)?(?:[A-Za-z_][\w:<>,]*[\s*&]+)+?((?:Align|RoundUp)\w*)\s*\(");
+    // (x + a - 1) & ~(a - 1), & (0 - a), & -a, & (~a + 1), and (x + 7) & ~7 of a constant
+    let align_open = re!(r"\+\s*[\w.>:*]+(?:<[^>]*>)?\s*-\s*1u?(?:ll|ull|l)?\s*\)\s*&\s*(?:~|\(\s*0u?\s*-|-\s*\w|\(\s*~\w+\s*\+\s*1)|\+\s*(?:0x[0-9a-fA-F]*[fF]|[137])u?(?:ll|ull|l)?\s*\)\s*&\s*~");
     let heavy_std = re!(r"#\s*include\s*<(algorithm|atomic|bitset|cmath|math\.h|deque|functional|iterator|list|map|memory|mutex|set|string|string_view|unordered_map|vector)>");
     let mut errors = Vec::new();
     for base in ["include", "src"] {
@@ -210,6 +219,18 @@ fn lint_sources(root: &Path) -> Vec<String> {
                 }
                 if !NVN_BACKEND_ALLOWED.contains(&rel.as_str()) && nvn_backend.is_match(line) {
                     errors.push(format!("{rel}:{lineno}: [no-nvn-backend-in-callers] use backend-agnostic nn::gfx::CommandBuffer"));
+                }
+                if !ALIGN_ALLOWED.contains(&rel.as_str()) {
+                    let code = line.split("//").next().unwrap_or("");
+                    if let Some(c) = align_fn.captures(code) {
+                        // (an allocator's aligned allocation is no round-up)
+                        if !code.trim_start().starts_with("return") && !c[1].starts_with("AlignedAlloc") {
+                            errors.push(format!("{rel}:{lineno}: [align-in-bitutil] {}: round with nn::util::AlignUp, AlignDown, AlignUpSaturated or AlignUpToMultiple (util_BitUtil.h), not a function of its own", &c[1]));
+                        }
+                    }
+                    if align_open.is_match(code) {
+                        errors.push(format!("{rel}:{lineno}: [align-in-bitutil] an open-coded round-up: nn::util::AlignUp (util_BitUtil.h), in the value's type"));
+                    }
                 }
                 if !in_gfx_or_nvn && nvn_any.is_match(line) {
                     errors.push(format!("{rel}:{lineno}: [no-nvn-outside-gfx] use nn::gfx instead of nvn"));
@@ -398,6 +419,36 @@ mod tests {
                 "src/a/a.cpp:2: [no-a64-shims] AArch64 shim not allowed",
                 "src/a/a.cpp:3: [no-direct-nvn-procs] route GPU calls through nn::gfx instead of nvn_Procs.h",
                 "src/a/a.cpp:3: [no-nvn-outside-gfx] use nn::gfx instead of nvn",
+            ]
+        );
+    }
+
+    #[test]
+    fn align_rules() {
+        let t = TempDir::new("align");
+        t.put(
+            "libs/src/a/b.cpp",
+            "u64 AlignUp(u64 v, u64 a) { return v; }
+const u64 e = (offset + size + kLine - 1) & ~(kLine - 1);
+u32 m = (s + a - 1u) & (0u - a);
+u64 c = (x + 7) & ~u64{7};
+const u32 k = ((1u << (b + 1)) - 1u) & ~((1u << f) - 1u);
+return nn::util::AlignUp(x, 8);
+void* AlignedAlloc(u64 a, u64 s);
+",
+        );
+        t.put("libs/include/nn/util/util_BitUtil.h", "constexpr T AlignUp(T x, usize align) { return (x + align - 1) & ~(align - 1); }
+");
+        let e = lint_sources(&t.0.join("libs"));
+        let fn_msg = "round with nn::util::AlignUp, AlignDown, AlignUpSaturated or AlignUpToMultiple (util_BitUtil.h), not a function of its own";
+        let open = "[align-in-bitutil] an open-coded round-up: nn::util::AlignUp (util_BitUtil.h), in the value's type";
+        assert_eq!(
+            e,
+            [
+                format!("src/a/b.cpp:1: [align-in-bitutil] AlignUp: {fn_msg}"),
+                format!("src/a/b.cpp:2: {open}"),
+                format!("src/a/b.cpp:3: {open}"),
+                format!("src/a/b.cpp:4: {open}"),
             ]
         );
     }

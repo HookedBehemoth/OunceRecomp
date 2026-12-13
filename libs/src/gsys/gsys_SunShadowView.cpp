@@ -3,6 +3,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nn/util/util_MinMax.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace gsys {
 
@@ -14,7 +15,7 @@ constexpr s32 kMinMapSize = 0x20;
 s32 ScaleMapSize(s32 fullSize, f32 scale) {
     const s32 size = static_cast<s32>(scale * static_cast<f32>(fullSize));
     if (size < kMinMapSize) return kMinMapSize;
-    return (nn::util::Min(size, fullSize) + 7) & ~7;
+    return nn::util::AlignUp(nn::util::Min(size, fullSize), 8);
 }
 
 }  // namespace

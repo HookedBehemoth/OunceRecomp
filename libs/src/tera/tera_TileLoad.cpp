@@ -5,6 +5,7 @@
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_MinMax.h"
 #include "tera/tera_System.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace tera {
 namespace {
@@ -12,15 +13,6 @@ namespace {
 constexpr u8 kFirstAstcFormat = static_cast<u8>(agl::TextureFormat::FirstCompressed);
 constexpr u32 kAstcFormatCount = static_cast<u8>(agl::TextureFormat::EndCompressed) - kFirstAstcFormat;
 constexpr u64 kPointerMask = 7;
-
-u32 AlignUp(u32 size, u32 align) {
-    align = nn::util::Max(align, 1u);
-    u32 count = size / align;
-    if (size == count * align) return size;
-    count++;
-    if ((static_cast<u64>(count) * align >> 32) != 0) count = 0xffffffffu / align;
-    return count * align;
-}
 
 bool Decode(u8* out, const u8* file, u32 fileSize, const Descriptor& desc) {
     if (desc.resource_type != nullptr) return desc.resource_type->DecodeTexels(out, file, fileSize, fileSize, &desc);
@@ -81,7 +73,7 @@ bool StreamManager::LoadTile(StreamLoad& load, const u8* fileData) {
         load.gpu_align = desc.gpu_align;
         load.gpu_size = desc.gpu_size;
         load.cpu_align = nn::util::Max(desc.cpu_align, desc.extra_align);
-        load.cpu_size = AlignUp(desc.cpu_size, desc.extra_align) + desc.extra_size;
+        load.cpu_size = nn::util::AlignUpToMultipleSaturated<u32>(desc.cpu_size, nn::util::Max<u32>(desc.extra_align, 1u)) + desc.extra_size;
         return true;
     }
 

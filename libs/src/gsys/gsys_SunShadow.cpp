@@ -7,6 +7,7 @@
 
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Vector.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace gsys {
 
@@ -925,12 +926,12 @@ void SunShadowQuality::UpdateSplits(u32 view, const sead::Frustum& camera, const
         const f32 scale = 1.0f + ratio * (resoScaleMin - 1.0f);
         size = static_cast<s32>(scale * static_cast<f32>(size));
     }
-    const s32 size8 = static_cast<s32>((static_cast<u32>(size) + 7) & ~7u);
+    const s32 size8 = static_cast<s32>(nn::util::AlignUp(static_cast<u32>(size), 8));
     mapWidth = size8;
     mapHeight = size8;
     shadow.target.mapWidth = size8;
     shadow.target.cascadeCountCopy = static_cast<s32>(count);
-    shadow.target.mapHeight = static_cast<s32>((static_cast<u32>(mapHeight) + 7) & ~7u);
+    shadow.target.mapHeight = static_cast<s32>(nn::util::AlignUp(static_cast<u32>(mapHeight), 8));
 
     // The sun shadow's cascades: the count, the splits and margins, the records' calc types, the skip limits
     const s32 records = static_cast<s32>(shadow.recordCount);

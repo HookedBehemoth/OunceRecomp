@@ -10,6 +10,7 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/util/util_Math.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace gsys {
 
@@ -164,7 +165,7 @@ void DrawRectangles(Part& part, agl::DrawHolder& holder, const Part::View& view)
     if (part.bindsTexture == 1) BindRectangleTexture(part, holder, program);
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     cmd.SetGeometryMode(kMode_Mesh);
-    cmd.DrawMeshTasks(0, (view.drawnCount + kRectanglesPerTask - 1) & ~(kRectanglesPerTask - 1));
+    cmd.DrawMeshTasks(0, nn::util::AlignUp(view.drawnCount, kRectanglesPerTask));
     cmd.SetGeometryMode(kMode_Usual);
 }
 

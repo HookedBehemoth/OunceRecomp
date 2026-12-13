@@ -6,6 +6,7 @@
 #include "nn/util/util_MinMax.h"
 #include "sead/sead_Heap.h"
 #include "gsys/gsys_SunShadow.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace gsys {
 
@@ -20,7 +21,7 @@ f32 s_appliedScale = 0.0f;
 
 u16 ScaleMapSize(u16 size, f32 scale) {
     const f32 scaled = nn::util::Clamp(static_cast<f32>(size) * scale, 256.0f, 8192.0f);
-    return static_cast<u16>((static_cast<u32>(scaled) + 7) & ~7u);
+    return static_cast<u16>(nn::util::AlignUp(static_cast<u32>(scaled), 8));
 }
 
 void ApplySizeSetting(SunShadowQuality& quality, f32 scale) {

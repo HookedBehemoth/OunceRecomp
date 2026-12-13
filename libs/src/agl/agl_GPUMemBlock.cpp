@@ -8,6 +8,7 @@
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "sead/sead_Heap.h"
+#include "nn/util/util_BitUtil.h"
 
 #include <cstring>
 
@@ -104,7 +105,7 @@ void MemoryPool::Finalize() {
 // ubo_heap_block_alloc
 bool MemoryPoolHeapMgr::AllocBlock(GPUMemBlockBase& block, sead::Heap* pHeap, u64 size, s32 alignment, u32 attributes,
                                    u64 minPoolSize, const char* pName, u32 poolFlags) {
-    const u64 poolSize = (size + kPoolPage - 1) & ~(kPoolPage - 1);
+    const u64 poolSize = nn::util::AlignUp(size, kPoolPage);
     // (the alignment's magnitude rounded up to pages in 32 bits, its sign kept)
     const u32 magnitude = alignment < 0 ? 0u - static_cast<u32>(alignment) : static_cast<u32>(alignment);
     const u32 pageMagnitude = (magnitude + static_cast<u32>(kPoolPage) - 1) & 0x7ffff000u;
@@ -226,7 +227,7 @@ u32 MemoryPoolHeapGroup::CreateBlock(GPUMemBlockBase& block, u64 poolSize, s32 p
     }
 
     auto* pHeap = static_cast<sead::Heap*>(m_pHeap);
-    const u64 pageMinimum = (minPoolSize + kPoolPage - 1) & ~(kPoolPage - 1);
+    const u64 pageMinimum = nn::util::AlignUp(minPoolSize, kPoolPage);
     const u64 storageSize = poolSize > pageMinimum ? poolSize : pageMinimum;
     void* pStorage = pHeap->TryAlloc(storageSize, poolAlignment);
     if (pStorage == nullptr) {
@@ -456,7 +457,7 @@ void GPUMemBlockBase::CreateOwnPool(u64 size, void* pMemory, void* pPoolPlace, u
         m_pMemory = pMemory;
         m_Size = size;
         // (the pool object at the place's next multiple of 8)
-        auto* pPool = reinterpret_cast<detail::MemoryPool*>((reinterpret_cast<uintptr_t>(pPoolPlace) + 7) & ~uintptr_t(7));
+        auto* pPool = reinterpret_cast<detail::MemoryPool*>(nn::util::AlignUp(reinterpret_cast<uintptr_t>(pPoolPlace), 8));
         pPool->Reset();
         m_pMemoryPool = pPool;
         const u32 flags = detail::MemoryPoolFlagsOf(attributes);

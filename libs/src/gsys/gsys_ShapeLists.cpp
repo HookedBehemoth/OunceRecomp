@@ -11,6 +11,7 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_MinMax.h"
 #include "sead/sead_Heap.h"
+#include "nn/util/util_BitUtil.h"
 
 #include <cstdint>
 #include <new>
@@ -22,7 +23,6 @@ namespace {
 
 constexpr u64 kMaxListSize = 0x2000000;   // (agl::lyr::ListMemory::MaxCommandSize)
 
-u64 AlignList(u64 cursor) { return (cursor + 3u) & ~u64{3}; }
 
 /// Where the render manager's immediate list records
 agl::GPUMemAddress GetImmediateMemory(const agl::lyr::LayerList& immediate) {
@@ -62,7 +62,7 @@ void ShapeResource::BuildVertexLists() {
         if (pList == nullptr) continue;
 
         agl::DrawHolder holder;
-        const u64 start = AlignList(cursor);
+        const u64 start = nn::util::AlignUp<u64>(cursor, 4);
         holder.SetList(pList);
         pList->commandOffset = start;
         // (the memory left from the cursor, not from the aligned start)
@@ -89,7 +89,7 @@ u64 ShapeResource::BuildDrawLists(const agl::GPUMemAddress& memory, u64 size) {
             agl::DrawHolder holder;
             ShapeLodCommands* pList = &pLodDrawLists[lod];
             holder.SetList(pList);
-            const u64 start = AlignList(cursor);
+            const u64 start = nn::util::AlignUp<u64>(cursor, 4);
             pList->commandOffset = start;
             u64 left = size - start + memory.offset;
             if (left >= kMaxListSize) left = kMaxListSize;
@@ -138,7 +138,7 @@ u64 ShapeResource::CalcDrawListSize() const {
         EndMeasure(rm);
         total += MeasuredSize(list);
     }
-    return total + ((vertexListSize + 3u) & ~3u);
+    return total + nn::util::AlignUp(vertexListSize, 4);
 }
 
 void ShapeResource::SetupVertexLists(const ShapeSetupArg& arg) {
@@ -294,7 +294,7 @@ void SetupShapeItem::RecordBindingCaches(s32 copy) {
         u32 controlSize = dataSize;
         if (pControl == nullptr) {
             list.flags &= static_cast<u8>(~agl::lyr::CommandList::Flag_HasControlMemory);
-            pListControl = reinterpret_cast<u8*>((reinterpret_cast<std::uintptr_t>(list.controlMemory) + 7u) & ~std::uintptr_t{7});
+            pListControl = reinterpret_cast<u8*>(nn::util::AlignUp(reinterpret_cast<std::uintptr_t>(list.controlMemory), 8));
             controlSize = agl::lyr::OwnControlList::ControlSize;
         } else {
             list.flags |= agl::lyr::CommandList::Flag_HasControlMemory;

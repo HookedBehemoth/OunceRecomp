@@ -11,6 +11,7 @@
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Queue.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl {
 
@@ -46,8 +47,8 @@ void InvalidateReport(const GpuJobs::TimestampReport& report) {
     constexpr u32 kPoolCpuCached = 1u << 2;
     constexpr u64 kCacheLine = 0x40;
     if (report.pPool == nullptr || (nn::gfx::MemoryPool::GetFlags(report.pPool) & kPoolCpuCached) == 0) return;
-    const u64 first = report.offset & ~(kCacheLine - 1);
-    const u64 end = (report.offset + 0x10 + kCacheLine - 1) & ~(kCacheLine - 1);
+    const u64 first = nn::util::AlignDown(report.offset, kCacheLine);
+    const u64 end = nn::util::AlignUp(report.offset + 0x10, kCacheLine);
     nn::gfx::MemoryPool::InvalidateMappedRange(report.pPool, static_cast<s64>(first), end - first);
 }
 

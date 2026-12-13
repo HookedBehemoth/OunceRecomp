@@ -19,6 +19,8 @@
 #include "nn/gfx/gfx_Queue.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/gfx/gfx_Texture.h"
+#include "nn/mem/mem_AlignedAllocate.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl {
 
@@ -259,7 +261,7 @@ void BlitWindow::RecreateIfDirty() {
         u64 size = 0;
         u64 align = 0;
         gfx.TextureCalcSizes(device.pGfxDevice, desc, &size, &align, nullptr, nullptr);
-        const u64 aligned = align > 1 ? ((size + align - 1) / align) * align : size;
+        const u64 aligned = nn::util::AlignUpToMultiple<u64>(size, align);
         gfx.TextureInit(pTextures[i], device.pGfxDevice, desc, pMemoryPool, static_cast<s64>(offset));
         offset += aligned;
     }
@@ -276,22 +278,6 @@ void BlitWindow::RecreateIfDirty() {
     formatDirty = 0;
     nn::os::UnlockMutex(&device.queueMutex);
 }
-
-namespace {
-
-/// The size rounded up to the alignment as the display's set-up rounds it: a size already a multiple stays, one whose
-/// next multiple passes 2^64 becomes the alignment's largest multiple (an alignment of 0 makes 0 of any other size)
-u64 AlignUpSaturated(u64 size, u64 alignment) {
-    u64 quotient = alignment != 0 ? size / alignment : 0;
-    if (size - quotient * alignment == 0) return size;
-    quotient += 1;
-    if (static_cast<u64>((static_cast<unsigned __int128>(alignment) * quotient) >> 64) != 0) {
-        quotient = alignment != 0 ? ~u64{0} / alignment : 0;
-    }
-    return quotient * alignment;
-}
-
-}  // namespace
 
 // display_buffers_pool_init
 void BlitWindow::InitBuffers(void* pHeap) {
@@ -324,7 +310,7 @@ void BlitWindow::InitBuffers(void* pHeap) {
     auto storageSize = [&](const void* pBuilder) {
         const u64 size = gfx.TextureBuilderGetStorageSize(pBuilder);
         const s32 alignment = static_cast<s32>(gfx.TextureBuilderGetStorageAlignment(pBuilder));
-        return AlignUpSaturated(size, static_cast<u64>(static_cast<s64>(alignment)));
+        return nn::util::AlignUpToMultipleSaturated(size, static_cast<u64>(static_cast<s64>(alignment)));
     };
 
     // the largest texture of the formats the window may take, each described in the first builder
@@ -341,14 +327,12 @@ void BlitWindow::InitBuffers(void* pHeap) {
     // one pool for every texture of the window (all of numTextures), in whole pages
     pMemoryPool = engine::heap_alloc(kPoolObjectSize, pHeap, 8);
     const u64 total = largest * numTextures;
-    u64 poolSize = total;
-    if ((total & (kPage - 1)) != 0) poolSize = total < ~(kPage - 1) ? (total & ~(kPage - 1)) + kPage : ~(kPage - 1);
+    const nn::mem::AlignedAllocation storage = engine::AlignedAllocate(pHeap, total, kPage);
     alignas(8) u8 builder[kBuilderSize];
     gfx.MemoryPoolBuilderSetDefaults(builder);
     gfx.MemoryPoolBuilderSetDevice(builder, device.pNvnDevice);
     gfx.MemoryPoolBuilderSetFlags(builder, kPoolFlags);
-    void* pStorage = engine::heap_new(poolSize, pHeap, static_cast<s32>(kPage));
-    gfx.MemoryPoolBuilderSetStorage(builder, pStorage, poolSize);
+    gfx.MemoryPoolBuilderSetStorage(builder, storage.pMemory, storage.size);
     gfx.MemoryPoolInitialize(pMemoryPool, builder);
 
     u64 offset = 0;
@@ -457,18 +441,16 @@ WindowFrameBuffer* CreateWindowFrameBuffer(void* pHeap, const f32* pVirtualSize,
     auto colorSize = [&]() {
         const u64 size = gfx.TextureBuilderGetStorageSize(colorBuilder);
         const s32 alignment = static_cast<s32>(gfx.TextureBuilderGetStorageAlignment(depthBuilder));
-        return AlignUpSaturated(size, static_cast<u64>(static_cast<s64>(alignment)));
+        return nn::util::AlignUpToMultipleSaturated(size, static_cast<u64>(static_cast<s64>(alignment)));
     };
     const u64 colorBytes = colorSize();
     const u64 total = gfx.TextureBuilderGetStorageSize(depthBuilder) + colorBytes;
-    u64 poolSize = total;
-    if ((total & (kPage - 1)) != 0) poolSize = total < ~(kPage - 1) ? (total & ~(kPage - 1)) + kPage : ~(kPage - 1);
+    const nn::mem::AlignedAllocation storage = engine::AlignedAllocate(pHeap, total, kPage);
     alignas(8) u8 poolBuilder[kBuilderSize];
     gfx.MemoryPoolBuilderSetDefaults(poolBuilder);
     gfx.MemoryPoolBuilderSetDevice(poolBuilder, pNvnDevice);
     gfx.MemoryPoolBuilderSetFlags(poolBuilder, kPoolFlags);
-    void* pStorage = engine::heap_new(poolSize, pHeap, static_cast<s32>(kPage));
-    gfx.MemoryPoolBuilderSetStorage(poolBuilder, pStorage, poolSize);
+    gfx.MemoryPoolBuilderSetStorage(poolBuilder, storage.pMemory, storage.size);
     gfx.MemoryPoolInitialize(pPool, poolBuilder);
 
     auto registerTexture = [&](const void* pTexture) {

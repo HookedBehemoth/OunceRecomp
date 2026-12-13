@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nn/types.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace nn::g3d {
 
@@ -45,7 +46,7 @@ struct MemoryLayout {
     void Append(MemoryBlock& block) {
         if (block.size == 0) return;
         if (alignment < block.alignment) alignment = block.alignment;
-        block.offset = ((size + block.padding + block.alignment - 1) & ~(block.alignment - 1)) - block.padding;
+        block.offset = nn::util::AlignUp(size + block.padding, block.alignment) - block.padding;
         size = block.offset + block.size;
     }
     bool Fits(usize memorySize) const { return alignment != 0 && size <= memorySize; }

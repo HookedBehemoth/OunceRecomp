@@ -6,6 +6,7 @@
 #include "gsys/gsys_ViewCreate.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
+#include "nn/util/util_BitUtil.h"
 
 #include <array>
 #include <cstdint>
@@ -829,8 +830,8 @@ bool ReadQueryResult(const QueryBlock& block, u64& result, s32 row, s32 slot) {
     const u32 index = static_cast<u32>(row) * block.slotsPerRow + static_cast<u32>(slot);
     const u64 at = block.reportOffset + (static_cast<u64>(index) << 5);
     if (block.pMemory && IsCpuCached(*block.pMemory)) {
-        const u64 lo = at & ~0x3full;
-        InvalidateMappedRange(*block.pMemory, lo, ((at + 0x5fu) & ~0x3full) - lo);
+        const u64 lo = nn::util::AlignDown(at, 0x40);
+        InvalidateMappedRange(*block.pMemory, lo, nn::util::AlignUp(at + 0x20, 0x40) - lo);
     }
     const u8* pReports = nullptr;
     if (block.pReportMemory && block.pReportMemory->GetMemoryPool()) {
@@ -870,7 +871,7 @@ void CommitCullArena(const ModelVisibleList& list, s32 arena) {
     s.cursor += static_cast<u64>(static_cast<s64>(list.count) * 0x28);
     // (the game reads the global again)
     ArenaSlot* const pSlots = s_pArenaSlots;
-    pSlots[static_cast<s64>(arena)].cursor = (pSlots[static_cast<s64>(arena)].cursor + 0x3fu) & ~0x3full;
+    pSlots[static_cast<s64>(arena)].cursor = nn::util::AlignUp(pSlots[static_cast<s64>(arena)].cursor, 0x40);
     const s32 core = static_cast<s32>(GetCoreIndex(s_CoreIndexSlot));
     ArenaSlot* const pC = &pSlots[static_cast<s64>(core)];
     const u32 v = pC[1].unk00 + (pC[0].unk08 - static_cast<u32>(pC[0].cursor));

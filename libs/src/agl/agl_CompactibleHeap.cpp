@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "agl/agl_TextureData.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl {
 
@@ -113,7 +114,7 @@ u64 CompactibleHeap::CalcRecordAreaSize(s32 blockCount, u8 mode, bool hasMover) 
 
 CompactibleHeap* CompactibleHeap::Create(const char* const* ppName, u8* pPlace, u64 recordAreaSize, u64 start, u64 size, u8 mode,
                                          HeapMover* pMover, bool isGpuOnly) {
-    const u64 compaction = (reinterpret_cast<u64>(pPlace) + ObjectSize + 7) & ~u64{7};
+    const u64 compaction = nn::util::AlignUp(reinterpret_cast<u64>(pPlace) + ObjectSize, 8);
     u64 objectSize = compaction - reinterpret_cast<u64>(pPlace) + sizeof(HeapCompaction);
     if (pMover == nullptr || mode == Mode_NoTables) objectSize = ObjectSize;
     auto* pHeap = reinterpret_cast<CompactibleHeap*>(pPlace);
@@ -157,19 +158,19 @@ void CompactibleHeap::Construct(u64 objectSize, u8* pBase, u64 recordAreaSize, u
     m_IsGpuOnly = isGpuOnly;
     m_Start = start;
     m_Records.prev = m_Records.next = &m_Records;
-    m_Size = size & ~u64{7};
+    m_Size = nn::util::AlignDown(size, 8);
     nn::os::AcquireWriteLock(&m_Lock);
     u64 end = reinterpret_cast<u64>(pBase) + objectSize;
     m_Mode = mode;
     if (mode != Mode_NoTables) {
-        const u64 tables = (end + 7) & ~u64{7};
+        const u64 tables = nn::util::AlignUp(end, 8);
         auto* pFree = reinterpret_cast<HeapBlockTable*>(tables);
         std::memset(static_cast<void*>(pFree), 0, sizeof(HeapBlockTable) * 2);
         m_pFreeTable = pFree;
         m_pUsedTable = pFree + 1;
         end = tables + sizeof(HeapBlockTable) * 2;
     }
-    const u64 records = (end + 7) & ~u64{7};
+    const u64 records = nn::util::AlignUp(end, 8);
     if (records != 0) {
         const s64 count = static_cast<s64>(reinterpret_cast<u64>(pBase) + recordAreaSize - records) / static_cast<s64>(sizeof(HeapBlock));
         if (static_cast<s32>(count) > 0) {
@@ -508,7 +509,7 @@ HeapBlock* CompactibleHeap::TakeBlock(HeapBlock& block, u64 size, s64 offset, u3
             pUsed = pRest;
         }
     } else {
-        const u64 used = ((size + 7) & ~u64{7}) + static_cast<u64>(offset) + headerSize;
+        const u64 used = nn::util::AlignUp(size, 8) + static_cast<u64>(offset) + headerSize;
         const s64 rest = static_cast<s64>(blockSize - used);
         headPad = static_cast<u64>(offset);
         if (rest < MinSplit || m_RecordCapacity <= m_RecordCount) {

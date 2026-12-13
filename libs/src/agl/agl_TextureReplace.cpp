@@ -8,6 +8,7 @@
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_TextureData.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl {
 
@@ -18,11 +19,10 @@ namespace {
 /// The bytes after a request's header: its resource's, then its storage's alignment slack
 constexpr u64 RequestPadding = 0x10;
 
-u64 AlignUp(u64 value, u64 alignment) { return alignment == 0 ? value : (value + alignment - 1) / alignment * alignment; }
 
 /// texdata_replace_request_pool: a request with a pool of its own for the texels
 ReplaceRequest* AllocateRequest(sead::Heap* pHeap, u64 resourceSize, u64 imageSize, u64 alignment) {
-    const u64 storageSize = AlignUp(imageSize, alignment);
+    const u64 storageSize = nn::util::AlignUpToMultiple<u64>(imageSize, alignment);
     const u64 size = resourceSize + alignment + storageSize + sizeof(ReplaceRequest) + RequestPadding;
     void* pMemory = pHeap->TryAlloc(size, 8);
     if (pMemory == nullptr) return nullptr;
@@ -55,7 +55,7 @@ void FillRequest(ReplaceRequest& request, const TexFileData& description) {
     std::memcpy(pTo, description.ppMips[0], size);
     if (void* pNvnPool = request.pool.GetNvnPool()) {
         nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
-        if ((backend.MemoryPoolGetFlags(pNvnPool) >> 2 & 1) != 0) backend.MemoryPoolFlushMappedRange(pNvnPool, 0, AlignUp(size, 0x40));
+        if ((backend.MemoryPoolGetFlags(pNvnPool) >> 2 & 1) != 0) backend.MemoryPoolFlushMappedRange(pNvnPool, 0, nn::util::AlignUpToMultiple<u64>(size, 0x40));
     }
     request.description.slot = slot;
 }

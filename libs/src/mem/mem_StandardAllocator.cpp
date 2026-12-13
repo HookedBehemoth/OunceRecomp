@@ -2,6 +2,7 @@
 #include "nn/mem/mem_StandardAllocator.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_MinMax.h"
+#include "nn/util/util_BitUtil.h"
 
 #include <cstdint>
 
@@ -12,7 +13,6 @@ namespace {
 constexpr u64 Granule = 0x10;
 constexpr u64 MinBlockSize = 0x20;
 
-u64 AlignUp(u64 value, u64 alignment) { return (value + alignment - 1) & ~(alignment - 1); }
 
 // Just before what Allocate gives: where its block starts and how large the block is
 struct UsedHeader {
@@ -36,8 +36,8 @@ void StandardAllocator::Lock() const {
 void StandardAllocator::Unlock() const { m_Lock.store(0, nn::os::MemoryOrder_Release); }
 
 void StandardAllocator::Initialize(void* pMemory, size_t size) {
-    const u64 begin = AlignUp(reinterpret_cast<uintptr_t>(pMemory), Granule);
-    const u64 end = (reinterpret_cast<uintptr_t>(pMemory) + size) & ~(Granule - 1);
+    const u64 begin = nn::util::AlignUp<u64>(reinterpret_cast<uintptr_t>(pMemory), Granule);
+    const u64 end = nn::util::AlignDown(reinterpret_cast<uintptr_t>(pMemory) + size, Granule);
     m_pMemory = static_cast<u8*>(pMemory);
     m_Size = size;
     m_pFreeList = nullptr;
@@ -68,17 +68,17 @@ void* StandardAllocator::Allocate(size_t size, size_t alignment) {
     if (m_IsInitialized == 0) return nullptr;
     alignment = nn::util::Max<size_t>(alignment, Granule);
     if ((alignment & (alignment - 1)) != 0) return nullptr;
-    const u64 wanted = AlignUp(nn::util::Max<u64>(size, 1), Granule);
+    const u64 wanted = nn::util::AlignUp<u64>(nn::util::Max<u64>(size, 1), Granule);
     Lock();
     FreeBlock** ppLink = &m_pFreeList;
     for (FreeBlock* pBlock = m_pFreeList; pBlock != nullptr; ppLink = &pBlock->pNext, pBlock = pBlock->pNext) {
         u8* const pBlockStart = reinterpret_cast<u8*>(pBlock);
         u8* const pBlockEnd = pBlockStart + pBlock->size;
-        u8* pUser = reinterpret_cast<u8*>(AlignUp(reinterpret_cast<uintptr_t>(pBlockStart) + Granule, alignment));
+        u8* pUser = reinterpret_cast<u8*>(nn::util::AlignUp<u64>(reinterpret_cast<uintptr_t>(pBlockStart) + Granule, alignment));
         // a gap in front too small to stay free is part of the block
         if (pUser - Granule != pBlockStart && static_cast<u64>(pUser - Granule - pBlockStart) < MinBlockSize) {
             pUser = reinterpret_cast<u8*>(
-                AlignUp(reinterpret_cast<uintptr_t>(pBlockStart) + Granule + MinBlockSize, alignment));
+                nn::util::AlignUp<u64>(reinterpret_cast<uintptr_t>(pBlockStart) + Granule + MinBlockSize, alignment));
         }
         if (pUser + wanted > pBlockEnd) continue;
 

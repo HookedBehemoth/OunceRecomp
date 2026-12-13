@@ -16,12 +16,12 @@
 #include "ui2d/ui2d_Picture.h"
 #include "ui2d/ui2d_TextBox.h"
 #include "ui2d/ui2d_View.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace ui2d {
 
 namespace {
 
-constexpr usize AlignUp(usize value, usize alignment) { return (value + alignment - 1) & ~(alignment - 1); }
 
 /// The texture scaled and turned around its middle
 void CalcTextureMatrix(f32 (&matrix)[8], const TextureTransform& transform) {
@@ -63,7 +63,7 @@ ConstantRing::Block ConstantRing::Allocate(usize blockSize, usize alignment) {
     u64 before = end.load(nn::os::MemoryOrder_Relaxed);
     u64 offset;
     do {
-        offset = AlignUp(before, alignment);
+        offset = nn::util::AlignUp<usize>(before, alignment);
     } while (!end.compare_exchange_weak(before, offset + blockSize, nn::os::MemoryOrder_Relaxed));
     Block block;
     if (offset + blockSize >= size) return block;
@@ -82,7 +82,7 @@ void ConstantRing::Write(nn::gfx::GpuAddress& outAddress, const void* pData, usi
 
 ConstantsRef PaneConstants::Write(ConstantRing& ring, usize alignment) const {
     const usize texturesSize = static_cast<usize>(GetTextureCount()) * TextureSize;
-    const usize texturesSpace = AlignUp(texturesSize, 0x10);
+    const usize texturesSpace = nn::util::AlignUp<usize>(texturesSize, 0x10);
     const usize extraSize = static_cast<usize>(GetExtraVectorCount()) * sizeof(extraVectors[0]);
     usize storageSize = sizeof(base) + texturesSpace + extraSize;
     if ((flags & Flag_Text) != 0) storageSize += sizeof(text);
@@ -91,7 +91,7 @@ ConstantsRef PaneConstants::Write(ConstantRing& ring, usize alignment) const {
     if ((flags & Flag_Projection) != 0) storageSize += sizeof(projection);
 
     ConstantsRef written;
-    written.storageOffset = static_cast<s32>(AlignUp(sizeof(uniform), alignment));
+    written.storageOffset = static_cast<s32>(nn::util::AlignUp<usize>(sizeof(uniform), alignment));
     written.storageSize = static_cast<s32>(storageSize);
     const ConstantRing::Block block = ring.Allocate(static_cast<usize>(written.storageOffset) + storageSize, alignment);
     written.address = block.address;

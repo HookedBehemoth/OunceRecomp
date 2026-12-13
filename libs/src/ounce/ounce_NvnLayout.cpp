@@ -1,5 +1,6 @@
 /* NVN texture storage: size, alignment and level offsets of the Tegra X1 block-linear layout. */
 #include "rx_nvn.h"
+#include "nn/util/util_BitUtil.h"
 
 #include <cstdlib>
 #include <cstring>
@@ -120,7 +121,7 @@ uint64_t LayerBytes(const nvn_texdesc* d, unsigned dpl, int layered, uint32_t w,
         while (th && hh <= (8u << (th - 1))) --th;
         while (td && z <= (1u << (td - 1))) --td;
         const uint64_t align = 1ull << (th + td + 9);
-        ls = (ls + align - 1) & ~(align - 1);
+        ls = nn::util::AlignUp(ls, align);
     }
     return ls;
 }
@@ -225,8 +226,8 @@ uint32_t nvn_tex_linear_stride(const nvn_texdesc* d) {
     int bw, bh;
     const int bpb = nvn_fmt_bpb(d->format, &bw, &bh);
     const uint32_t align = (d->flags & 0x40) ? 128 : 32;
-    const uint64_t s = ((static_cast<uint64_t>(d->width) + bw - 1) / bw * bpb + align - 1) & ~static_cast<uint64_t>(align - 1);
-    return s > 0xFFFFFFFFu ? 0xFFFFFFFFu & ~(align - 1) : static_cast<uint32_t>(s);
+    const uint64_t s = nn::util::AlignUp((static_cast<uint64_t>(d->width) + bw - 1) / bw * bpb, align);
+    return s > 0xFFFFFFFFu ? nn::util::AlignDown(0xFFFFFFFFu, align) : static_cast<uint32_t>(s);
 }
 
 uint64_t nvn_tex_level0_linear(const nvn_texdesc* d, const uint8_t* src, uint64_t n, uint8_t* dst) {

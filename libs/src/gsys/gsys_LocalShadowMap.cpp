@@ -20,6 +20,7 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_MinMax.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace gsys {
 
@@ -153,7 +154,7 @@ u32 GetTextureSize(const LocalShadowMap& map, u32 size) {
     if (rounding == 0 || size > kMaxSize) return size;
     if (rounding > 1) {
         constexpr u32 kMinRounded = 512;
-        return size < kMinRounded ? size : (size + rounding - 1) / rounding * rounding;
+        return size < kMinRounded ? size : nn::util::AlignUpToMultiple(size, rounding);
     }
     if (size < kMinSize) return size;
     const f32 scaled = static_cast<f32>(size) * engine::LocalShadowScale();

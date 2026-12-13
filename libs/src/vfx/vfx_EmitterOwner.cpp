@@ -10,6 +10,7 @@
 #include "nn/vfx/vfx_Channel.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterInit.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace nn::vfx {
 namespace {
@@ -315,7 +316,7 @@ s32 EmitterOwner::CountListEntries() const {
 s32 EmitterOwner::CalcEmitterParticleCount() const {
     if (pState->calcType != EmitterCalcType_Compute) return particleCapacity;
     const s32 group = nn::util::math::abs(computeGroupSize);
-    return (particleCapacity + group - 1) & -group;
+    return nn::util::AlignUp(particleCapacity, static_cast<usize>(group));
 }
 
 // What an emitter takes: itself, and what Emitter::Init allocates

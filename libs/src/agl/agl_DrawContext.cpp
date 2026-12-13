@@ -1,6 +1,7 @@
 #include "agl/agl_DrawContext.h"
 
 #include "nn/util/util_Memory.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl {
 
@@ -62,7 +63,7 @@ bool UniformBlock::Bind(nn::gfx::CommandBuffer* pCmd, u32 location, s32 element)
 
     if (location == LocationWord::kNone) return false;
 
-    const u32 member = padded & (0u - alignment);
+    const u32 member = nn::util::AlignDown(padded, alignment);
     const u32 index32 =
         static_cast<u32>(elements) * static_cast<u32>(copies >> kCurrentCopyShift) + static_cast<u32>(element);
     const s64 index = static_cast<s64>(static_cast<s32>(index32));

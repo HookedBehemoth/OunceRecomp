@@ -1,6 +1,7 @@
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_MinMax.h"
 #include "tera/tera_TileUpload.h"
+#include "nn/util/util_BitUtil.h"
 
 #include <algorithm>
 #include <bit>
@@ -21,7 +22,6 @@ constexpr u32 kPageSize = 0x1000;
 constexpr u32 kLevelCountMask = 0xf;
 constexpr u32 kLayerCountMask = 0x7;
 
-constexpr u32 AlignUp(u32 value, u32 align) { return (value + align - 1) & ~(align - 1); }
 
 // The driver's number of each format
 constexpr u16 kNvnFormats[kTextureFormatCount] = {
@@ -126,10 +126,10 @@ void Descriptor::UpdateTextureSize() {
         GpuTexture texture{};
         Describe(&texture, *this);
         texture.layout.FindMemorySize();
-        gpu_align = AlignUp(texture.layout.align, kPageSize);
+        gpu_align = nn::util::AlignUp<u32>(texture.layout.align, kPageSize);
         gpu_size = static_cast<u32>(texture.layout.size) + texture.layout.unk_1c;
         if (hook != nullptr) hook->ChangeGpuSize(&gpu_align, this);
-        gpu_align = AlignUp(gpu_align, kMinAlign);
+        gpu_align = nn::util::AlignUp<u32>(gpu_align, kMinAlign);
         if (texture.slot != GpuTexture::kNoSlot) TextureSlots::s_pInstance->Release(texture.slot);
     }
 
@@ -139,7 +139,7 @@ void Descriptor::UpdateTextureSize() {
         const u32 size = GetTexelCount(*this);
         cpu_size = size * size * GetLayerCount(*this) * TextureFormatEntry(BaseFormat(format))->texel_bytes;
         if (hook != nullptr) hook->ChangeCpuSize(&cpu_align, this);
-        cpu_align = AlignUp(cpu_align, kMinAlign);
+        cpu_align = nn::util::AlignUp<u32>(cpu_align, kMinAlign);
     }
 
     if (resource_type != nullptr) {

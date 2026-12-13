@@ -17,6 +17,7 @@
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "agl/agl_WindowBlit.h"
 #include "sead/sead_Heap.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl {
 
@@ -317,8 +318,8 @@ void DrawHolder::EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits) 
     RenderManager& rm = GetRenderManager();
     __atomic_fetch_sub(&rm.openCommandBuffers, 1, __ATOMIC_ACQ_REL);
     if (list.pCommandPool != nullptr && (nn::gfx::MemoryPool::GetFlags(list.pCommandPool) & kPoolCpuCached) != 0) {
-        const u64 first = list.commandOffset & ~(kCacheLine - 1);
-        const u64 end = (list.commandOffset + list.commandUsed + kCacheLine - 1) & ~(kCacheLine - 1);
+        const u64 first = nn::util::AlignDown(list.commandOffset, kCacheLine);
+        const u64 end = nn::util::AlignUp(list.commandOffset + list.commandUsed, kCacheLine);
         nn::gfx::MemoryPool::FlushMappedRange(list.pCommandPool, static_cast<s64>(first), end - first);
     }
 

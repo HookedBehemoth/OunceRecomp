@@ -1,5 +1,6 @@
 // What the resource manager's decompressors share: a decoding's load status and the buffer's size
 #include "sead/sead_Decompressor.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace sead {
 
@@ -17,13 +18,8 @@ s32 GetDecodeStatus(s32 result) {
     return kStatuses[~result];
 }
 
-u32 RoundUpToMultiple(u32 size, u32 multiple) {
-    if (multiple == 0) return (size + kDefaultSizeMultiple - 1) & ~(kDefaultSizeMultiple - 1);
-    u32 count = size / multiple;
-    if (size == count * multiple) return size;
-    ++count;
-    if ((static_cast<u64>(multiple) * count >> 32) != 0) count = ~u32{0} / multiple;
-    return count * multiple;
+u32 GetLoadAllocSize(u32 size, u32 multiple) {
+    return multiple == 0 ? nn::util::AlignUp(size, kDefaultSizeMultiple) : nn::util::AlignUpToMultipleSaturated(size, multiple);
 }
 
 }  // namespace sead

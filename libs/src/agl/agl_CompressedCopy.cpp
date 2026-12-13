@@ -9,6 +9,7 @@
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Texture.h"
+#include "nn/util/util_BitUtil.h"
 
 // Block compressed textures, drawn as textures whose pixels are the blocks
 
@@ -153,7 +154,7 @@ void CompressLevel(DrawHolder& holder, SystemShaderProgram programIndex, const T
     // The level's pixels, in whole blocks
     const LevelSize size(to.shape, toLevel);
     const auto inBlocks = [&](u32 pixels) {
-        const u32 whole = (pixels + kBlockSize - 1) & ~(kBlockSize - 1);
+        const u32 whole = nn::util::AlignUp(pixels, kBlockSize);
         return static_cast<f32>(((whole << toLevel) >> kBlockBits) >> toLevel);
     };
     LocalBuffer buffer;

@@ -22,6 +22,7 @@
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_BitUtil.h"
 
 // The scene's passes of Phase_Lights (pass_scene_pipeline)
 
@@ -95,8 +96,8 @@ void FlushBlock(const agl::UniformBlock& block) {
     agl::detail::MemoryPool* pPool = block.GetMemoryPool();
     if (pPool == nullptr || (nn::gfx::MemoryPool::GetFlags(pPool) & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
     const u64 offset = block.GetElementOffset(block.GetCurrentCopy(), 0);
-    const u64 first = offset & ~(kCacheLine - 1);
-    const u64 end = (offset + block.GetSize() + kCacheLine - 1) & ~(kCacheLine - 1);
+    const u64 first = nn::util::AlignDown(offset, kCacheLine);
+    const u64 end = nn::util::AlignUp(offset + block.GetSize(), kCacheLine);
     nn::gfx::MemoryPool::FlushMappedRange(pPool, static_cast<s64>(first), end - first);
 }
 

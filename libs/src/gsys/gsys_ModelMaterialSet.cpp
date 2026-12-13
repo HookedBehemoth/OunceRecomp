@@ -4,6 +4,7 @@
 
 #include "gsys/gsys_ModelInit.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace gsys {
 
@@ -81,7 +82,7 @@ void ListVisibleShapes(SetupUnit& unit) {
 void* ModelInitHeap::Alloc(u64 allocSize, s32 alignment) {
     const u64 step = static_cast<u64>(static_cast<s64>(alignment));
     const u64 free = reinterpret_cast<u64>(pBase) + used;
-    const u64 place = (free + step - 1) / step * step;
+    const u64 place = nn::util::AlignUpToMultiple(free, step);
     used += place + allocSize - free;
     return reinterpret_cast<void*>(place);
 }

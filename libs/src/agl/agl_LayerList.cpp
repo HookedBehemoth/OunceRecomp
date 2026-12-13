@@ -10,6 +10,7 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl::lyr {
 
@@ -116,8 +117,8 @@ void EndCommands(CommandList& list) {
     cmd.FinalizeNative();
     __atomic_fetch_sub(&GetRenderManager().openCommandBuffers, 1, __ATOMIC_ACQ_REL);
     if (list.pCommandPool == nullptr || (nn::gfx::MemoryPool::GetFlags(list.pCommandPool) & kPoolCpuCached) == 0) return;
-    const u64 first = list.commandOffset & ~(kCacheLine - 1);
-    const u64 end = (list.commandOffset + list.commandUsed + kCacheLine - 1) & ~(kCacheLine - 1);
+    const u64 first = nn::util::AlignDown(list.commandOffset, kCacheLine);
+    const u64 end = nn::util::AlignUp(list.commandOffset + list.commandUsed, kCacheLine);
     nn::gfx::MemoryPool::FlushMappedRange(list.pCommandPool, static_cast<s64>(first), end - first);
 }
 
@@ -202,9 +203,9 @@ LayerList& ListRecorder::End(DrawHolder& holder, s32 index) {
     ListMemory::CommandBank& commands = At(memory.pCommandBanks, memory.commandBankCount, list.commandBank);
     ListMemory::ControlBank& control = At(memory.pControlBanks, memory.controlBankCount, list.controlBank);
     nn::os::LockMutex(&mutex);
-    commands.used = static_cast<s32>((static_cast<u32>(commands.used) + list.commandUsed + 3u) & ~3u);
+    commands.used = static_cast<s32>(nn::util::AlignUp(static_cast<u32>(commands.used) + list.commandUsed, 4));
     commands.free = memory.commandSize - static_cast<u32>(commands.used);
-    control.used = static_cast<s32>((static_cast<u32>(control.used) + list.controlUsed + 7u) & ~7u);
+    control.used = static_cast<s32>(nn::util::AlignUp(static_cast<u32>(control.used) + list.controlUsed, 8));
     control.free = memory.controlSize - static_cast<u32>(control.used);
     nn::os::UnlockMutex(&mutex);
 
@@ -256,8 +257,8 @@ bool CommandList::BeginInMemory(const GPUMemAddress& memory, u64 size, bool inva
 void CommandList::SetMemory(const GPUMemAddress& memory, u64 size, bool invalidate) {
     void* pPool = memory.pPool;
     if (invalidate && pPool != nullptr && (nn::gfx::MemoryPool::GetFlags(pPool) & kPoolCpuCached) != 0) {
-        const u64 first = memory.offset & ~(kCacheLine - 1);
-        const u64 end = (size + memory.offset + kCacheLine - 1) & ~(kCacheLine - 1);
+        const u64 first = nn::util::AlignDown(memory.offset, kCacheLine);
+        const u64 end = nn::util::AlignUp(size + memory.offset, kCacheLine);
         nn::gfx::MemoryPool::InvalidateMappedRange(pPool, static_cast<s64>(first), end - first);
     }
     commandOffset = memory.offset;

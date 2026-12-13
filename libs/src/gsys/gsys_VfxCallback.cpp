@@ -21,6 +21,7 @@
 #include "nn/util/util_Memory.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace gsys {
 
@@ -357,7 +358,7 @@ void BindVfxRenderer(const nn::vfx::Renderer& renderer, nn::vfx::RenderInfo& inf
     const nn::vfx::TemporaryBuffer& ring = *info.pCoreRingBuffer;
     const s32 copy = static_cast<s32>(info.bufferSlot);
     u8* pRing = ring.Map(copy);
-    const u64 offset = (*info.pCoreCursor + kAlignment - 1) & ~(kAlignment - 1);
+    const u64 offset = nn::util::AlignUp(*info.pCoreCursor, kAlignment);
     *info.pCoreCursor = offset + sizeof(VfxSetBlock);
     if (pRing == nullptr) return;
     const VfxSetBlock block = MakeSetBlock(*info.pEmitterSet);

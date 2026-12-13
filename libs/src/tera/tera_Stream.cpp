@@ -6,6 +6,7 @@
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_MinMax.h"
 #include "tera/tera_System.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace tera {
 namespace {
@@ -72,15 +73,6 @@ u32 GetFolder(u32 resourceFlags) {
 
 // ---- Requests ----
 
-u32 AlignUp(u32 size, u32 align) {
-    align = nn::util::Max(align, 1u);
-    u32 count = size / align;
-    if (size == count * align) return size;
-    count++;
-    if ((static_cast<u64>(count) * align >> 32) != 0) count = 0xffffffffu / align;
-    return count * align;
-}
-
 TerrainTextureKey MakeKey(const StreamManager& manager, Scene& scene, Node& node, const Descriptor& desc) {
     TerrainTextureKey key{};
     key.scene = &scene;
@@ -128,7 +120,7 @@ StreamTexture* StreamManager::FindTexture(TextureLists& lists, const char* name,
 
 u8* StreamTexture::GetData() const {
     const u64 start = reinterpret_cast<u64>(this + 1);
-    return reinterpret_cast<u8*>(data_align != 0 ? (start + data_align - 1) / data_align * data_align : 0);
+    return reinterpret_cast<u8*>(data_align != 0 ? nn::util::AlignUpToMultiple<u64>(start, data_align) : 0);
 }
 
 StreamNotice StreamTexture::MakeNotice(u32 noticeFlags) const {
@@ -171,7 +163,7 @@ void StreamManager::MakeRequest(StreamRequest* out, PathBuffer& name, PathBuffer
     out->gpu_align = desc.gpu_align;
     out->gpu_size = desc.gpu_size;
     out->cpu_align = nn::util::Max(desc.cpu_align, desc.extra_align);
-    out->cpu_size = AlignUp(desc.cpu_size, desc.extra_align) + desc.extra_size;
+    out->cpu_size = nn::util::AlignUpToMultipleSaturated<u32>(desc.cpu_size, nn::util::Max<u32>(desc.extra_align, 1u)) + desc.extra_size;
     out->data_align = 8;
     out->data_size = kResourceDataSize;
     out->key = MakeKey(*this, scene, node, desc);

@@ -14,6 +14,7 @@
 #include "nn/util/util_Hash.h"
 #include "nn/util/util_Memory.h"
 #include "sead/sead_SafeString.h"
+#include "nn/util/util_BitUtil.h"
 
 extern "C" tera::Descriptor hr_pTerrainDescriptor;
 
@@ -389,8 +390,8 @@ namespace {
 
 void InvalidatePoolRange(agl::detail::MemoryPool* pool, u64 offset, u64 size) {
     if (pool == nullptr || (pool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
-    const u64 alignedLo = offset & ~0x3full;
-    const u64 alignedHi = (offset + size + 0x3full) & ~0x3full;
+    const u64 alignedLo = nn::util::AlignDown(offset, 0x40);
+    const u64 alignedHi = nn::util::AlignUp(offset + size, 0x40);
     agl::detail::InvalidateMappedRange(pool, static_cast<s64>(alignedLo), static_cast<s64>(alignedHi - alignedLo));
 }
 
@@ -452,7 +453,7 @@ __attribute__((weak)) void* Heap::Alloc(u64 size, u64 align) {   // DEVIATION(te
 
 __attribute__((weak)) void* Heap::AlignedAlloc(u64 align, u64 size) {   // DEVIATION(tera-weak-defaults)
     const u64 a = align > 16u ? align : 16u;
-    const u64 s = (size + a - 1u) & ~(a - 1u);
+    const u64 s = nn::util::AlignUp(size, a);
     return std::aligned_alloc(a, s);
 }
 

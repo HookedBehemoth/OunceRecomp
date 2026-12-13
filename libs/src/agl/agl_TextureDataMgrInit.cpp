@@ -4,6 +4,7 @@
 
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_TextureData.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl {
 
@@ -72,13 +73,13 @@ void TextureDataMgr::InitializeHeap(const TextureDataMgrArg& arg) {
     pPoolMemory = pMemory;
     pool.base = reinterpret_cast<u64>(pMemory);
     const u64 used = arg.heapSize + arg.compactionSize;
-    const u64 poolSize = page == 0 ? used : (used + page - 1) / page * page;
+    const u64 poolSize = nn::util::AlignUpToMultiple<u64>(used, page);
     pool.end = pool.base + poolSize;
     BeginTexturePools();   // DEVIATION(texture-host-events)
     InitializePoolContext(pool, poolSize, pMemory);
     EndTexturePools();
     const char* const pHeapName = "aglTextureDataMgr::CompactibleHeap";
-    auto* pPlace = reinterpret_cast<u8*>((reinterpret_cast<u64>(pMemory) + poolSize + 7) & ~u64{7});
+    auto* pPlace = reinterpret_cast<u8*>(nn::util::AlignUp(reinterpret_cast<u64>(pMemory) + poolSize, 8));
     pHeap = CompactibleHeap::Create(&pHeapName, pPlace, recordAreaSize, pool.base, arg.heapSize, CompactibleHeap::Mode_Texture, pMover,
                                     pool.IsGpuOnly());
     SetHeapMoverWork(*pMover, pool.base + arg.heapSize, arg.compactionSize);

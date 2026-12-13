@@ -7,6 +7,7 @@
 
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Memory.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace tera {
 namespace {
@@ -231,7 +232,7 @@ void HeightBoundsLayout(HeightBoundsInfo* info, BoundsLayout* layout, const Desc
             k++;
             more = n >= 4;
             n >>= 1;
-            offset = (layout->size + n * n * sizeof(HeightBoundsTexel) + layout->align - 1) & (0u - layout->align);
+            offset = nn::util::AlignUp(layout->size + n * n * sizeof(HeightBoundsTexel), layout->align);
             layout->size = offset;
         } while (more);
         if (k - 1 > kMaxLevels - 2) return;

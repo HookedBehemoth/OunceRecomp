@@ -15,6 +15,7 @@
 #include "nn/util/util_BytePtr.h"
 #include "nn/util/util_Hash.h"
 #include "nn/util/util_Memory.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace gsys {
 
@@ -752,7 +753,7 @@ void WriteMemberVectors(const agl::UniformBlock& block, s32 member, const nn::ut
 // The element size of a block's copies: its size aligned up to its alignment
 u32 GetAlignedSize(const agl::UniformBlock& block) {
     const u32 alignment = block.AskAlignment();
-    return (block.GetSize() + alignment - 1u) & (0u - alignment);
+    return nn::util::AlignUp(block.GetSize(), alignment);
 }
 
 // The double buffer's swap: the other copy current, its CPU address recomputed from the block's memory (none: null)
@@ -781,8 +782,8 @@ void FlushCurrentCopy(const agl::UniformBlock& block) {
     const u32 element = static_cast<u32>(block.GetElementCount()) *
                         static_cast<u32>(block.GetCopies() >> agl::UniformBlock::kCurrentCopyShift);
     const u64 start = block.GetMemoryPoolOffset() + static_cast<u64>(alignedSize) * element;
-    const u64 alignedStart = start & ~0x3full;
-    FlushMappedRange(*pPool, alignedStart, ((block.GetSize() + start + 0x3fu) & ~0x3full) - alignedStart);
+    const u64 alignedStart = nn::util::AlignDown(start, 0x40);
+    FlushMappedRange(*pPool, alignedStart, nn::util::AlignUp(block.GetSize() + start, 0x40) - alignedStart);
 }
 
 namespace {

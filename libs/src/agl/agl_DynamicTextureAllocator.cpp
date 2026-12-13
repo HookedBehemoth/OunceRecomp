@@ -15,6 +15,7 @@
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl {
 
@@ -27,10 +28,6 @@ constexpr u32 kRecordFlags = 4;
 constexpr u32 kRecordFlag_VirtualPools = 1u << 8;
 
 
-u64 AlignUp(u64 value, s32 alignment) {
-    const u64 size = static_cast<u64>(static_cast<s64>(alignment));
-    return (value + size - 1) & (u64{0} - size);
-}
 
 struct Lock {
     explicit Lock(nn::os::MutexType& toLock) : mutex(toLock) { nn::os::LockMutex(&mutex); }
@@ -128,7 +125,7 @@ DynamicTextureBlock* DynamicTextureArena::AllocateFromEnd(const TextureStorage& 
 bool DynamicTextureArena::Take(DynamicTextureBlock& block, const TextureStorage& storage, const char* pName, GPUMemAddress* pExtra,
                                bool isFromEnd) {
     u64 size = storage.totalSize;
-    if ((flags & Flag_LargePages) != 0) size = (size + kLargePage - 1) & ~(kLargePage - 1);
+    if ((flags & Flag_LargePages) != 0) size = nn::util::AlignUp(size, kLargePage);
     if (size > block.size) return false;
     if (size < block.size) {
         DynamicTextureBlock* pRest = PopBack(spare);
@@ -182,19 +179,19 @@ void DynamicTextureArena::PlaceTexture(DynamicTextureBlock& block, const Texture
         block.kind = storage.kind;
     }
     block.memory = place;
-    block.memory.offset = AlignUp(place.offset, storage.alignment);
+    block.memory.offset = nn::util::AlignUp<u64>(place.offset, storage.alignment);
     u64 end = block.memory.offset + storage.size;
     block.secondMemory.offset = 0;
     block.secondMemory.pPool = nullptr;
     block.secondMemory.pBlock = nullptr;
     if (storage.secondSize != 0) {
-        end = AlignUp(end, storage.alignment);
+        end = nn::util::AlignUp<u64>(end, storage.alignment);
         block.secondMemory = place;
         block.secondMemory.offset = end;
     }
     if (pExtra != nullptr && storage.extraSize != 0) {
         *pExtra = place;
-        pExtra->offset = AlignUp(end, storage.extraAlignment);   // (the second part's size is not counted, as in the game)
+        pExtra->offset = nn::util::AlignUp<u64>(end, storage.extraAlignment);   // (the second part's size is not counted, as in the game)
     }
 }
 
@@ -300,7 +297,7 @@ u32 DynamicTextureShape::GetLinearStride() const {
     nn::gfx::GetResourceBackend().NvnDeviceGetInteger(GetGraphicsDevice().pNvnDevice,
                                                       DeviceInfo_LinearTextureStrideAlignment, &alignment);
     const u32 align = static_cast<u32>(alignment);
-    return (texelBytes * width + align - 1u) & (0u - align);
+    return nn::util::AlignUp(texelBytes * width, align);
 }
 
 bool DynamicTextureKey::IsSame(const DynamicTextureKey& other) const {
@@ -373,7 +370,7 @@ void DynamicTexture::SetUpStorage() {
     storage.extraSize = 0;
     storage.extraAlignment = 4;
     storage.totalSize = storage.size;
-    if (storage.secondSize != 0) storage.totalSize = storage.secondSize + AlignUp(storage.size, storage.alignment);
+    if (storage.secondSize != 0) storage.totalSize = storage.secondSize + nn::util::AlignUp<u64>(storage.size, storage.alignment);
     storage.totalSize += static_cast<u64>(static_cast<s64>(storage.alignment));
 }
 
@@ -508,7 +505,7 @@ bool DynamicTextureAllocator::Collides(u32 arenaIndex) const {
 DynamicTextureRecord* DynamicTextureAllocator::AddRecord(u32 index, u64 size) {
     constexpr u64 kMaxSize = ~(kLargePage - 1);
     u64 recordSize = size > growSize ? size : growSize;
-    if ((recordSize & (kLargePage - 1)) != 0) recordSize = recordSize > kMaxSize ? kMaxSize : (recordSize & kMaxSize) + kLargePage;
+    recordSize = nn::util::AlignUpSaturated(recordSize, kLargePage);
     u32 recordFlags = kRecordFlags;
     if ((flags & Flag_VirtualPools) != 0) recordFlags |= kRecordFlag_VirtualPools;
     auto* pRecord = static_cast<DynamicTextureRecord*>(static_cast<sead::Heap*>(pGrowHeap)->TryAlloc(sizeof(DynamicTextureRecord), alignof(DynamicTextureRecord)));

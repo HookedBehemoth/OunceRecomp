@@ -10,6 +10,7 @@
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Atomic.h"
 #include "sead/sead_Heap.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace agl {
 
@@ -24,9 +25,6 @@ u32 ReadWord(const u8* p) {
 // The record after one (each starts with its size)
 u8* NextRecord(u8* pRecord) { return pRecord + ReadWord(pRecord); }
 
-constexpr u64 RoundUpToPage(u32 size) {
-    return (size & 0xfff) != 0 ? (size & 0xfffff000u) + 0x1000u : size;
-}
 
 // A program's place in the archive's program list
 struct ProgramRecord {
@@ -97,10 +95,10 @@ bool ResBinaryShaderArchive::SetUpInRole(bool resolvePointers) {
         void* pNvnDevice = GetGraphicsDevice().pNvnDevice;
         alignas(8) u8 poolBuilder[0x100];   // (an NVNmemoryPoolBuilder)
         backend.MemoryPoolBuilderSet(poolBuilder, pNvnDevice, CodePoolFlags, reinterpret_cast<u8*>(pFile) + codeOffset,
-                                     RoundUpToPage(pData->codeSize));
+                                     u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)});
         backend.MemoryPoolInitialize(pFile->nvnMemoryPool, poolBuilder);
         alignas(8) u8 bufferBuilder[0x100];   // (an NVNbufferBuilder)
-        backend.BufferBuilderFill(bufferBuilder, pNvnDevice, pFile->nvnMemoryPool, 0, RoundUpToPage(pData->codeSize));
+        backend.BufferBuilderFill(bufferBuilder, pNvnDevice, pFile->nvnMemoryPool, 0, u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)});
         backend.BufferInitialize(pData->nvnBuffer, bufferBuilder);
     }
     const u32 flags = pData->flags;

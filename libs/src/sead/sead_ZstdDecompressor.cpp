@@ -143,7 +143,7 @@ u8* ZstdDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine:
         arg.SetDecodeStatus(Status_BufferTooSmall);
         return nullptr;
     }
-    const u32 allocSize = RoundUpToMultiple(size, arg.loadDataSizeMultiple);
+    const u32 allocSize = GetLoadAllocSize(size, arg.loadDataSizeMultiple);
 
     u8* pBuffer = arg.pLoadDataBuffer;
     bool isAllocated = false;

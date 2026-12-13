@@ -8,6 +8,7 @@
 #include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_MemoryPool.h"
+#include "nn/util/util_BitUtil.h"
 
 namespace nn::gfx {
 
@@ -151,7 +152,7 @@ void SetUpTextureBuilder(void* pBuilder, const TextureInfoData& info) {
         const u64 rowBytes = GetRowBytes(static_cast<u32>(info.width), static_cast<s32>(info.format) >> 8);
         const u64 alignment = renderTarget != 0 ? LinearRenderTargetStrideAlignment : LinearStrideAlignment;
         flags |= renderTarget != 0 ? NvnTextureFlag_LinearRenderTarget : NvnTextureFlag_Linear;
-        backend.TextureBuilderSetStride(pBuilder, static_cast<s64>((rowBytes + alignment - 1) & ~(alignment - 1)));
+        backend.TextureBuilderSetStride(pBuilder, static_cast<s64>(nn::util::AlignUp(rowBytes, alignment)));
     }
     backend.TextureBuilderSetFlags(pBuilder, flags);
     if ((info.flags & TextureInfoData::Flag_PackagedLayout) != 0) {
