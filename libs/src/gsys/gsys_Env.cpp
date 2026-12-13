@@ -967,10 +967,10 @@ u32 CopySky(RmScene* pScene, EnvView* pView, u32 viewIndex) {
     pSky->unk9c0.w = pScene->exposureDb0 * pScene->unkDbc * pSource->unk9c0.w;
     pSky->unk980 = pSource->unk980 < 0.5f ? 0.5f : pSource->unk980;
     pSky->unk9a0 = ClampNegativeToZero(pSource->unk9a0);
-    pSky->unk678 = ClampNegativeToZero(pSource->unk678);
-    pSky->unk6b8 = ClampNegativeToZero(pSource->unk6b8);
-    const f32 unk698 = pSource->unk698 > 1.0f ? 1.0f : pSource->unk698;
-    pSky->unk698 = pSource->unk698 < 0.0f ? 0.0f : unk698;
+    pSky->amplifierRayleigh = ClampNegativeToZero(pSource->amplifierRayleigh);
+    pSky->amplifierMie = ClampNegativeToZero(pSource->amplifierMie);
+    const f32 symmetricalPropertyMie = pSource->symmetricalPropertyMie > 1.0f ? 1.0f : pSource->symmetricalPropertyMie;
+    pSky->symmetricalPropertyMie = pSource->symmetricalPropertyMie < 0.0f ? 0.0f : symmetricalPropertyMie;
 
     const EnvCameraRecord& camera = pView->pCameras[0];
     pScene->pSky->UpdateAtmosphere(viewIndex, &pView->pCameras[pView->cameraIndex], camera.camera.nearZ,

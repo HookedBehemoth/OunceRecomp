@@ -44,9 +44,9 @@ static_assert(sizeof(SkyDimsBlock) == 0x88);
 struct SkyAtmosphereBlock {
     nn::util::Float3 rayleigh{};         // +0x00
     f32 mie = 0.0f;                      // +0x0c
-    f32 symmetricalPropertyMie = 0.0f;   // +0x10: the sky's unk698
-    f32 amplifierRayleigh = 0.0f;        // +0x14: unk678 (cAmplifierReyleigh)
-    f32 amplifierMie = 0.0f;             // +0x18: unk6b8
+    f32 symmetricalPropertyMie = 0.0f;   // +0x10: the sky's
+    f32 amplifierRayleigh = 0.0f;        // +0x14: cAmplifierReyleigh
+    f32 amplifierMie = 0.0f;             // +0x18
     f32 pad1c = 0.0f;
     nn::util::Float3 toSun{};            // +0x20
     f32 sunColorScale = 0.0f;            // +0x2c

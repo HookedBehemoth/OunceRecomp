@@ -2064,18 +2064,18 @@ struct RmSkyGround {
     u8 reserved1c4[4] = {};
     const agl::ShaderProgram* const* ppPrograms = nullptr;   // +0x1c8
     const agl::ShaderProgram* pOwnProgram = nullptr;   // +0x1d0: the sky's, null: the programs' own
-    u32 transmittanceWidth = 0;          // +0x1d8: the sizes and sample counts of the sky's tables (the dimensions block)
+    u32 transmittanceWidth = 0;          // +0x1d8: the sizes and sample counts of the sky's tables (the SizeInfo block)
     u32 transmittanceHeight = 0;         // +0x1dc
-    u32 unk1e0Width = 0;                 // +0x1e0
-    u32 unk1e0Height = 0;                // +0x1e4
-    u32 unk1e8Samples = 0;               // +0x1e8
-    u32 unk1ecSamples = 0;               // +0x1ec
-    u32 unk1f0Samples = 0;               // +0x1f0
-    u32 unk1f4Samples = 0;               // +0x1f4
-    u32 unk1f8Height = 0;                // +0x1f8
-    u32 unk1f8Width = 0;                 // +0x1fc
-    u32 unk200Width = 0;                 // +0x200
-    u32 unk200Height = 0;                // +0x204
+    u32 irradianceWidth = 0;             // +0x1e0
+    u32 irradianceHeight = 0;            // +0x1e4
+    u32 altitudeSamples = 0;             // +0x1e8
+    u32 sunZenithAngleSamples = 0;       // +0x1ec
+    u32 viewZenithAngleSamples = 0;      // +0x1f0
+    u32 sunViewAngleSamples = 0;         // +0x1f4
+    u32 bakedInscatterHeight = 0;        // +0x1f8
+    u32 bakedInscatterWidth = 0;         // +0x1fc
+    u32 bakedRangeTransmittanceWidth = 0; // +0x200
+    u32 bakedRangeTransmittanceHeight = 0; // +0x204
     u8 reserved208[0x30] = {};
     agl::TextureSamplerData texture238;   // +0x238: texture samplers (GetTexture238..): what the views' tables are made of
     agl::TextureSamplerData texture330;   // +0x330
@@ -2086,21 +2086,21 @@ struct RmSkyGround {
     u8 reserved530[0xc] = {};
     u32 scatteringOrders = 0;            // +0x53c: the bake's orders of scattering after the first
     u8 reserved540[0x90] = {};
-    f32 unk5d0 = 0.0f;                   // +0x5d0: (to the bake's constants)
+    f32 heightRayleigh = 0.0f;           // +0x5d0: cHeightRayleigh of the bake's constants
     u8 reserved5d4[0x1c] = {};
     nn::util::Float3 rayleigh{};         // +0x5f0
     u8 reserved5fc[0x1c] = {};
-    f32 unk618 = 0.0f;                   // +0x618: (to the bake's constants)
+    f32 heightMie = 0.0f;                // +0x618: cHeightMie of the bake's constants
     u8 reserved61c[0x1c] = {};
     f32 mie = 0.0f;                      // +0x638
     u8 reserved63c[0x1c] = {};
-    f32 unk658 = 0.0f;                   // +0x658: (to the bake's constants)
+    f32 bakeSymmetricalPropertyMie = 0.0f; // +0x658: the bake's cSymmetricalPropertyMie (the drawing's: +0x698)
     u8 reserved65c[0x1c] = {};
-    f32 unk678 = 0.0f;                   // +0x678: clamped to >= 0 in the copy
+    f32 amplifierRayleigh = 0.0f;        // +0x678: clamped to >= 0 in the copy
     u8 reserved67c[0x1c] = {};
-    f32 unk698 = 0.0f;                   // +0x698: clamped to [0, 1]
+    f32 symmetricalPropertyMie = 0.0f;   // +0x698: clamped to [0, 1]
     u8 reserved69c[0x1c] = {};
-    f32 unk6b8 = 0.0f;                   // +0x6b8: clamped to >= 0
+    f32 amplifierMie = 0.0f;             // +0x6b8: clamped to >= 0
     u8 reserved6bc[4] = {};
     nn::util::Float3 sunDirection{};     // +0x6c0: normalised in the copy
     u8 reserved6cc[0x24] = {};
@@ -2174,14 +2174,14 @@ static_assert(NN_OFFSETOF(RmSkyGround, pFogSettings) == 0x528);
 static_assert(NN_OFFSETOF(RmSkyGround, rayleigh) == 0x5f0);
 static_assert(NN_OFFSETOF(RmSkyGround, mie) == 0x638);
 static_assert(NN_OFFSETOF(RmSkyGround, scatteringOrders) == 0x53c);
-static_assert(NN_OFFSETOF(RmSkyGround, unk5d0) == 0x5d0);
-static_assert(NN_OFFSETOF(RmSkyGround, unk618) == 0x618);
-static_assert(NN_OFFSETOF(RmSkyGround, unk658) == 0x658);
+static_assert(NN_OFFSETOF(RmSkyGround, heightRayleigh) == 0x5d0);
+static_assert(NN_OFFSETOF(RmSkyGround, heightMie) == 0x618);
+static_assert(NN_OFFSETOF(RmSkyGround, bakeSymmetricalPropertyMie) == 0x658);
 static_assert(NN_OFFSETOF(RmSkyGround, modifySunColor) == 0x740);
 static_assert(NN_OFFSETOF(RmSkyGround, planetRadius) == 0xa70);
 static_assert(NN_OFFSETOF(RmSkyGround, atmosphereRadius) == 0xa90);
 static_assert(NN_OFFSETOF(RmSkyGround, dimsBlock) == 0xb18);
-static_assert(NN_OFFSETOF(RmSkyGround, unk678) == 0x678);
+static_assert(NN_OFFSETOF(RmSkyGround, amplifierRayleigh) == 0x678);
 static_assert(NN_OFFSETOF(RmSkyGround, sunDirection) == 0x6c0);
 static_assert(NN_OFFSETOF(RmSkyGround, sunColor) == 0x6f0);
 static_assert(NN_OFFSETOF(RmSkyGround, sunColorScale) == 0x718);

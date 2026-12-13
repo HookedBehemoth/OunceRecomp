@@ -49,13 +49,13 @@ f32 Saturate(f32 x) {
 void WriteSkyDimsBlock(RmSkyGround& sky) {
     SkyDimsBlock block;
     block.transmittance = MakeTableSize(sky.transmittanceWidth, sky.transmittanceHeight);
-    block.irradiance = MakeTableSize(sky.unk1e0Width, sky.unk1e0Height);
-    block.bakedInscatter = MakeTableSize(sky.unk1f8Width, sky.unk1f8Height);
-    block.bakedRangeTransmittance = MakeTableSize(sky.unk200Width, sky.unk200Height);
-    block.viewZenithAngle = MakeSampleCount(sky.unk1f0Samples);
-    block.sunZenithAngle = MakeSampleCount(sky.unk1ecSamples);
-    block.sunViewAngle = MakeSampleCount(sky.unk1f4Samples);
-    block.altitude = MakeSampleCount(sky.unk1e8Samples);
+    block.irradiance = MakeTableSize(sky.irradianceWidth, sky.irradianceHeight);
+    block.bakedInscatter = MakeTableSize(sky.bakedInscatterWidth, sky.bakedInscatterHeight);
+    block.bakedRangeTransmittance = MakeTableSize(sky.bakedRangeTransmittanceWidth, sky.bakedRangeTransmittanceHeight);
+    block.viewZenithAngle = MakeSampleCount(sky.viewZenithAngleSamples);
+    block.sunZenithAngle = MakeSampleCount(sky.sunZenithAngleSamples);
+    block.sunViewAngle = MakeSampleCount(sky.sunViewAngleSamples);
+    block.altitude = MakeSampleCount(sky.altitudeSamples);
     block.planetRadius = sky.planetRadius;
     block.atmosphereRadius = sky.atmosphereRadius;
     agl::UniformBlock& uniformBlock = sky.GetDimsBlock();
@@ -90,9 +90,9 @@ void WriteSkyAtmosphereBlock(RmSkyGround& sky, u32 viewIndex, f32 cameraHeight, 
     auto& block = *reinterpret_cast<SkyAtmosphereBlock*>(uniformBlock.GetMemberAddress(0));
     block.rayleigh = sky.rayleigh;
     block.mie = sky.mie;
-    block.symmetricalPropertyMie = sky.unk698;
-    block.amplifierRayleigh = sky.unk678;
-    block.amplifierMie = sky.unk6b8;
+    block.symmetricalPropertyMie = sky.symmetricalPropertyMie;
+    block.amplifierRayleigh = sky.amplifierRayleigh;
+    block.amplifierMie = sky.amplifierMie;
     block.toSun = CalcOpposite(sky.sunDirection);
     block.sunColorScale = sky.sunColorScale;
     block.sunColor = {sky.sunColor.x * sky.sunColorScale, sky.sunColor.y * sky.sunColorScale, sky.sunColor.z * sky.sunColorScale};

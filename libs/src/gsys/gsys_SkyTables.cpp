@@ -182,9 +182,9 @@ static_assert(sizeof(BakeLayer) == 0x10);
 struct BakeConstants {
     nn::util::Float3 rayleigh{};   // +0x00
     f32 mie = 0.0f;                // +0x0c
-    f32 symmetricalPropertyMie = 0.0f;   // +0x10: the sky's unk658
-    f32 heightRayleigh = 0.0f;     // +0x14: unk5d0
-    f32 heightMie = 0.0f;          // +0x18: unk618
+    f32 symmetricalPropertyMie = 0.0f;   // +0x10: the sky's bakeSymmetricalPropertyMie
+    f32 heightRayleigh = 0.0f;     // +0x14
+    f32 heightMie = 0.0f;          // +0x18
     u32 unk1c = 0;                 // (the game's is the stack's)
     BakeLayer layer;               // +0x20
 };
@@ -194,7 +194,7 @@ static_assert(sizeof(BakeConstants) == 0x30);
 struct BakeAddConstants {
     nn::util::Float3 rayleigh{};                    // +0x00
     f32 mie = 0.0f;                                 // +0x0c
-    f32 symmetricalPropertyMie = 0.0f;              // +0x10: the sky's unk658
+    f32 symmetricalPropertyMie = 0.0f;              // +0x10: the sky's bakeSymmetricalPropertyMie
     f32 amplifiers[2] = {1.0f, 1.0f};               // +0x14: cAmplifierReyleigh, cAmplifierMie
     u32 unk1c = 0;                                  // (the stack's)
     nn::util::Float3 up = {0.0f, 1.0f, 0.0f};       // +0x20
@@ -215,7 +215,7 @@ BakeLayer CalcLayer(const RmSkyGround& sky, u32 layer, f32& fraction) {
     const f32 top = sky.atmosphereRadius;
     const f32 ground = sky.planetRadius;
     const f32 topRho2 = -(ground * ground) + top * top;
-    fraction = static_cast<f32>(layer) / static_cast<f32>(sky.unk1e8Samples - 1);
+    fraction = static_cast<f32>(layer) / static_cast<f32>(sky.altitudeSamples - 1);
     f32 edge = fraction < 1.0f ? 0.0f : -kEdge;
     if (fraction <= 0.0f) edge = kEdge;
     const f32 r = std::sqrt(topRho2 * fraction * fraction + ground * ground) + edge;
@@ -264,7 +264,7 @@ void BakeSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot) {
     constexpr u32 kTexture_Transmittance = 0;
     EnvSkyFogSettings& view = sky.pFogSettings[viewSlot < sky.viewCount ? viewSlot : 0];
     agl::RenderBuffer& buffer = view.GetBuffer();
-    const u32 layerCount = sky.unk1e8Samples;
+    const u32 layerCount = sky.altitudeSamples;
 
     agl::DrawState state;
     agl::record::Initialize(state);
@@ -280,25 +280,25 @@ void BakeSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot) {
     BakeConstants constants;
     constants.rayleigh = sky.rayleigh;
     constants.mie = sky.mie;
-    constants.symmetricalPropertyMie = sky.unk658;
-    constants.heightRayleigh = sky.unk5d0;
-    constants.heightMie = sky.unk618;
+    constants.symmetricalPropertyMie = sky.bakeSymmetricalPropertyMie;
+    constants.heightRayleigh = sky.heightRayleigh;
+    constants.heightMie = sky.heightMie;
     BakeAddConstants addConstants;
     addConstants.rayleigh = sky.rayleigh;
     addConstants.mie = sky.mie;
-    addConstants.symmetricalPropertyMie = sky.unk658;
+    addConstants.symmetricalPropertyMie = sky.bakeSymmetricalPropertyMie;
 
     agl::DynamicTextureDesc desc;
     desc.pName = "Single Irradiance";
     desc.format = agl::TextureFormat::R16_G16_B16_A16_Float;
     desc.type = agl::DynamicTextureShape::Type_2d;
-    desc.width = sky.unk1e0Width;
-    desc.height = sky.unk1e0Height;
+    desc.width = sky.irradianceWidth;
+    desc.height = sky.irradianceHeight;
     desc.unk30 = 4;
     agl::DynamicTexture* pIrradiance = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::SkyBakeIrradiance);
     desc.type = agl::DynamicTextureShape::Type_3d;
-    desc.width = sky.unk1ecSamples * sky.unk1f4Samples;
-    desc.height = sky.unk1f0Samples;
+    desc.width = sky.sunZenithAngleSamples * sky.sunViewAngleSamples;
+    desc.height = sky.viewZenithAngleSamples;
     desc.depth = layerCount;
     desc.pName = "Single Scattering Rayleigh";
     agl::DynamicTexture* pRayleigh = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::SkyBakeRayleigh);

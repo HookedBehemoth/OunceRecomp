@@ -366,9 +366,9 @@ void WorldEnv::ApplySky(const WorldEnvOverride& override) {
     ApplySkyDistanceFog(sky, pScene->pSkyFog);
 
     const auto pick = [](f32 set, f32 value) { return nn::util::math::isnan(set) ? value : set; };
-    sky.unk678 = nn::util::Max(values.Get(0x3c, 0), 0.0f);
-    sky.unk698 = nn::util::Clamp(pick(override.sky698, values.Get(0x3d, 0)), 0.0f, 1.0f);
-    sky.unk6b8 = nn::util::Max(pick(override.sky6b8, values.Get(0x3e, 0)), 0.0f);
+    sky.amplifierRayleigh = nn::util::Max(values.Get(0x3c, 0), 0.0f);
+    sky.symmetricalPropertyMie = nn::util::Clamp(pick(override.sky698, values.Get(0x3d, 0)), 0.0f, 1.0f);
+    sky.amplifierMie = nn::util::Max(pick(override.sky6b8, values.Get(0x3e, 0)), 0.0f);
 
     const f32 value = values.Get(0xf, 0);
     if (*s_pRmRoot->ppMainScene != nullptr) pScene->unkE74 = value * baseExposureScale / exposureScale;
