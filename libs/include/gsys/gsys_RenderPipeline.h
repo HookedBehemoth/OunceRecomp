@@ -1699,7 +1699,8 @@ public:
     void CreateViewClaims(s32 count, sead::Heap* pHeap);
     /// The pipeline's build (gsys_RenderPipelineBuild.cpp): its objects, work items, storage blocks, views, its own
     /// unit and group, the scene's material unit, the vfx queues and the job list
-    GUEST_REPLACE(job_list_build_b) void Build(const PipelineBuildArgs& args, SetupAllocContext& context);
+    /// (not connected: kokiri_menu crashed 42 s in, LocalShadowManager::BeginFrame with a null sun state; the game's job_list_build_b runs)
+    void Build(const PipelineBuildArgs& args, SetupAllocContext& context);
 
     /// The pipeline's queue setup (the build's first phase; gsys_RenderPipelineSetup.cpp): the views' unused vfx
     /// queues, the environment objects' storage blocks and frame start
