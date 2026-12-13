@@ -272,7 +272,7 @@ void ApplyBlurState(DrawHolder& holder) {
     record::Apply(state, holder);
 }
 
-/// A face of a cube's level, blurred in one direction: of a cube or of an array (f_8025ece0; of an array
+/// A face of a cube's level, blurred in one direction: of a cube or of an array (cube_face_blur_draw; of an array
 /// cube_array_face_blur_draw)
 void DrawBlurredFaceOf(DrawHolder& holder, bool isArray, f32 amount, TextureSamplerData& source, u32 cube, u32 level, u32 face,
                        const nn::util::Float2& direction) {
@@ -302,6 +302,8 @@ void DrawBlurredFaceOf(DrawHolder& holder, bool isArray, f32 amount, TextureSamp
 
 constexpr nn::util::Float2 kBlurSide = {1.0f, 0.0f};
 constexpr nn::util::Float2 kBlurDown = {0.0f, 1.0f};
+// (the directions' table: 2 to the side, 3 down)
+constexpr s32 kDirection_Side = 2;
 
 void DrawBlurredFace(DrawHolder& holder, f32 amount, TextureSamplerData& source, u32 cube, u32 level, u32 face, bool isDown) {
     const bool isArray = source.shape.type != DynamicTextureShape::Type_Cube;
@@ -323,9 +325,11 @@ void CubeTarget::BeginColorTarget(DrawHolder& holder, const TextureData& texture
     record::SetUpTargets(buffer, holder, viewport, 0, 0, values);
 }
 
+void DrawBlurredCubeFace(f32 amount, DrawHolder& holder, TextureSamplerData& source, u32 level, u32 face, s32 direction) {
+    DrawBlurredFaceOf(holder, false, amount, source, 0, level, face, direction == kDirection_Side ? kBlurSide : kBlurDown);
+}
+
 void DrawBlurredArrayFace(f32 amount, DrawHolder& holder, TextureSamplerData& source, u32 cube, u32 level, u32 face, s32 direction) {
-    // (the directions' table: 2 to the side, 3 down)
-    constexpr s32 kDirection_Side = 2;
     DrawBlurredFaceOf(holder, true, amount, source, cube, level, face, direction == kDirection_Side ? kBlurSide : kBlurDown);
 }
 

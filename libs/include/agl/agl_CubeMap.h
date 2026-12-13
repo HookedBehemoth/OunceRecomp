@@ -403,6 +403,10 @@ GUEST_REPLACE(agl_texture_sphere_draw) void DrawTextureSphere(DrawHolder& holder
 GUEST_REPLACE(cube_face_draw) void DrawCubeFace(f32 level, DrawHolder& holder, TextureSamplerData& source,
                                                 const nn::util::MatrixRowMajor4x3f& model,
                                                 const nn::util::MatrixRowMajor4x4f& viewProjection, u32 face);
+/// A face of a cube's level blurred in one direction (2: to the side, 3: down), the sphere drawn into the bound target
+/// (CubemapGaussian's default program; constants the swizzle, face, level, size, amount and direction)
+GUEST_REPLACE(cube_face_blur_draw) void DrawBlurredCubeFace(f32 amount, DrawHolder& holder, TextureSamplerData& source, u32 level, u32 face,
+                                                            s32 direction);
 /// A face of an array cube's level blurred in one direction (2: to the side, 3: down), the sphere drawn into the bound
 /// target (CubemapGaussian's first program; constants the swizzle, face, cube, level, size, amount and direction)
 GUEST_REPLACE(cube_array_face_blur_draw) void DrawBlurredArrayFace(f32 amount, DrawHolder& holder, TextureSamplerData& source, u32 cube,
