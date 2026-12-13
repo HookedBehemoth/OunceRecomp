@@ -426,7 +426,7 @@ static_assert(NN_OFFSETOF(FoliageShootBranchRecord, shootLeaf) == 0x0c);
 static_assert(NN_OFFSETOF(FoliageShootBranchRecord, boneTransRate) == 0x20);
 static_assert(sizeof(FoliageShootBranchRecord) == 0x30);
 
-// UboShootLeafParam
+// UboShootLeafParam (cShootLeaf_Param; the members' names in the reflection are the param file's, snake case)
 struct FoliageShootLeafRecord {
     u16 nodeTree = 0;                 // +0x00
     u8 flags02 = 0;                   // +0x02: windType, isNotGrounded, isDekuTree2, ...
@@ -453,8 +453,9 @@ struct FoliageShootLeafRecord {
     u8 flowerScale = 0;               // +0x17: of 4
     u8 impostorShadowOfs = 0;         // +0x18
     u8 impostorWindDetail = 0;        // +0x19
-    u8 grassCutEffectEmitRate = 0;    // +0x1a
-    u8 unk1b = 0;                     // +0x1b: a default leaf's, as the next four: FoliageResDefaultLeaf unk44
+    u8 grassCutEffectEmitRate = 0;    // +0x1a: the shaders' fallen_leaf_rate
+    u8 unk1b = 0;                     // +0x1b: a default leaf's, as the next four: FoliageResDefaultLeaf unk44 (the
+                                      // shaders' reflection calls the five _073, _080, _081, _082, _083)
     u8 unk1c = 0;                     // +0x1c: unk40
     u8 unk1d = 0;                     // +0x1d: unk48
     u8 unk1e = 0;                     // +0x1e: unk50

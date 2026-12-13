@@ -1702,22 +1702,23 @@ static_assert(NN_OFFSETOF(FoliageBindlessData, drawLists) == 0xe0);
 static_assert(NN_OFFSETOF(FoliageBindlessData, gridDrawLists) == 0x120);
 static_assert(sizeof(FoliageBindlessData) == 0x180);
 
-// The UboCtx members (UniformBlockLayout order)
+// The UboCtx members (UniformBlockLayout order), with the names the foliage programs' reflection gives (FoliageShader
+// .sharcb, tools/dump/sharcb.py --blocks --block UboCtx); members 0, 2, 3 and 12 are read by none of them
 namespace FoliageCtxMember {
 constexpr s32 ViewProjection = 0;
-constexpr s32 Eye = 1;
+constexpr s32 Eye = 1;                 // +0x40: cLodViewPos
 constexpr s32 Unk2 = 2;
 constexpr s32 CopyIndex = 3;
-constexpr s32 Flags = 4;
-constexpr s32 FrameCount = 5;
-constexpr s32 StepRate = 6;
-constexpr s32 Wind = 7;
-constexpr s32 GlobalParam = 8;
-constexpr s32 Planes = 9;
+constexpr s32 Flags = 4;               // +0x60: cDebugFlag
+constexpr s32 FrameCount = 5;          // +0x64: cFoliageCurrFrameCount
+constexpr s32 StepRate = 6;            // +0x68: cFoliageCurrFrameStepRate
+constexpr s32 Wind = 7;                // +0x70: cFoliageWindParam
+constexpr s32 GlobalParam = 8;         // +0x90: cFoliageGlobalParam
+constexpr s32 Planes = 9;              // +0x4c0: cFrustums, with the cascade planes (four frustums of six planes)
 constexpr s32 CascadePlanes = 10;
-constexpr s32 SunPlaneDots = 11;
+constexpr s32 SunPlaneDots = 11;       // +0x640: cViewFrustumShadowMarginScale
 constexpr s32 One = 12;
-constexpr s32 SubgroupsPerType = 13;
+constexpr s32 SubgroupsPerType = 13;   // +0x660: cSubgroupsPerType
 }  // namespace FoliageCtxMember
 
 // The engine's singletons the UboCtx update reads (defined by the integration; weak defaults: empty objects)
