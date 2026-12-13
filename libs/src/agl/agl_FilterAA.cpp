@@ -15,8 +15,7 @@ namespace agl {
 
 namespace {
 
-constexpr u32 kBarrierBits = 0x12;
-constexpr u32 kBarrierBitsL2 = 0x112;   // with RenderManager::BarrierFlag_L2Cache
+constexpr u32 kTargetsThenTextures = nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture;
 constexpr f32 kRcpFrameOptScale = 0.15f;
 constexpr f32 kEdgeScales[2][3] = {{0.2f, 0.125f, 0.1f}, {0.1f, 0.0625f, 0.05f}};   // by preset
 constexpr f32 kHighQualityScale = 1.5f;
@@ -49,7 +48,7 @@ constexpr s32 kSlot_TextureB = 4;
 void TargetBarrier(DrawHolder& holder, const RenderBuffer& target) {
     if (target.GetRenderTargetColor(0)->texture.memory.pPool == nullptr) return;
     const bool takesL2 = (GetRenderManager().barrierFlags & RenderManager::BarrierFlag_L2Cache) != 0;
-    nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kBarrierBitsL2 : kBarrierBits);
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kTargetsThenTextures | nn::gfx::BarrierBit_InvalidateL2Cache : kTargetsThenTextures);
 }
 
 

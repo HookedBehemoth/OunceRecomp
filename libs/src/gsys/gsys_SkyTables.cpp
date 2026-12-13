@@ -3,13 +3,13 @@
 
 #include <cstring>
 
+#include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_Deviation.h"
 #include "gsys/gsys_PostStage.h"
 #include "gsys/gsys_SkyAtmosphere.h"
-#include "nn/gfx/gfx_ResourceBackend.h"
 #include "ounce/ounce_Texels.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 
@@ -165,17 +165,7 @@ void CopyTablePart(const agl::TextureData& texture, const void* pPart, u64 size)
 
 /// The CPU's cache of the texture's storage written back, where its pool is CPU-cached, and of its second memory
 void FlushTable(const agl::TextureData& texture) {
-    constexpr u32 kPoolFlag_CpuCached = 1u << 2;
-    if (agl::detail::MemoryPool* pPool = texture.memory.pPool) {
-        const u64 size = texture.shape.size;
-        const u64 offset = texture.memory.offset;
-        nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
-        if ((backend.MemoryPoolGetFlags(pPool->GetNvnMemoryPool()) & kPoolFlag_CpuCached) != 0) {
-            const u64 first = offset & ~u64{0x3f};
-            backend.MemoryPoolFlushMappedRange(pPool->GetNvnMemoryPool(), static_cast<s64>(first),
-                                               ((size + offset + 0x3f) & ~u64{0x3f}) - first);
-        }
-    }
+    agl::detail::FlushCpuCache(texture.memory.pPool, texture.memory.offset, texture.shape.size);
     if (texture.secondMemory.pPool != nullptr) texture.secondMemory.FlushCpuCache(texture.shape.secondSize);
 }
 
