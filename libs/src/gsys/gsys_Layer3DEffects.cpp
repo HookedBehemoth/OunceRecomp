@@ -216,7 +216,7 @@ void EffectStep::DrawReducedLayers() {
     if (entry.depthBuffer.pReducedLevelPool != nullptr) DrawReducedDepth(config, holder, view.viewSlot, kModeReduced, false, false, false);
     const u32 depthA = options.depthReducedA;
     const u32 depthB = options.depthReducedB;
-    if ((depthA & 1) != 0 || depthB != 0) DrawReducedDepthInGame(&entry.depthBuffer, holder, depthA, (depthB | ~depthA) & 1);
+    if ((depthA & 1) != 0 || depthB != 0) agl::DepthBufferDraw::Get(entry.depthBuffer).DrawFullFromHalf(holder, (depthA & 1) != 0, ((depthB | ~depthA) & 1) != 0);
 }
 
 void EffectStep::DrawXluLate() {

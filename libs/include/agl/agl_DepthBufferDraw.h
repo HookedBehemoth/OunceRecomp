@@ -167,6 +167,9 @@ struct DepthBufferDraw {
     void DrawLinear(DrawHolder& holder, u32 drawFlags);                    // pass_linear_depth
     void DrawReduced(DrawHolder& holder, u32 drawFlags, bool isHalf);      // pass_half_nld_max
     GUEST_REPLACE(depth_level_draw) void Draw(DrawHolder& holder, u32 level, u32 drawFlags);               // f_80038030
+    /// The full size's linear depth (its color target) and raw depth (its depth target) drawn from the half size's raw
+    /// depth, as asked
+    GUEST_REPLACE(reduced_depth_draw) void DrawFullFromHalf(DrawHolder& holder, bool drawsLinear, bool drawsRaw);
 
     void BindGrid(DrawHolder& holder, const ShaderProgram& program, u32 slot) const;   // depth_grid_pass_bind
     bool IsGatherTranslated() const { return gridOnCompute != 1; }

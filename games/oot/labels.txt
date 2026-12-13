@@ -2579,7 +2579,7 @@
 83519420 sky_bake_on_demand               # libs/src/gsys/gsys_SkyTables.cpp gsys::BakeSky (GUEST_REPLACE): Bruneton's precomputed scattering into the sky's textures 238 (transmittance), 330 (scattering), 428 (irradiance); temporaries "Single Irradiance", "Single Scattering Rayleigh/Mie", "delta J"; one caller, sky_bake_on_demand_gate
 8351c280 sys_abort_budget                 # games/oot/patches/oot_probes.c: aborts below zero budget
 8351cef0 ubo_object_invalidate            # libs/src/agl/agl_UniformBlock.cpp (agl::UniformBlock::InvalidateElement): nvnMemoryPoolInvalidateMappedRange of one element (w1) of a ubo object's current copy, when its pool is CPU_CACHED
-8351d360 reduced_depth_draw  # named by its place in libs (gsys_Layer3DEffects.cpp)
+8351d360 reduced_depth_draw  # libs/include/agl/agl_DepthBufferDraw.h agl::DepthBufferDraw::DrawFullFromHalf (GUEST_REPLACE): the full level's linear (color) and raw (depth) targets from the half level's raw depth (sampler A), DepthBufferExToLinearFull options 0 / 1 / 2 (orthographic)
 8351dd30 shadow_reduced_release           # libs/include/agl/agl_GameLayer.h: agl::ReleaseReducedShadow, which libs calls (its GUEST_CALL); the game's own
 8351dda0 shadow_reduced_allocate          # libs/include/agl/agl_GameLayer.h: agl::AllocateReducedShadow, which libs calls (its GUEST_CALL); the game's own
 83536f30 texdata_replace_brti_copy        # docs/direct/texture-streaming.md: copies the new BRTI head into td+0x58

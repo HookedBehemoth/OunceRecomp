@@ -34,6 +34,7 @@ constexpr s32 kCellsPerGroup = 32;
 
 // What the passes' programs are told, as the options of their variations
 constexpr u32 kLinearOption_Base = 0;
+constexpr u32 kLinearOption_Raw = 1;   // the raw depth is written too (DrawFullFromHalf)
 constexpr u32 kLinearOption_Orthographic = 2;
 constexpr u32 kLinearOption_Adjust = 3;
 constexpr u32 kLinearOption_Pyramid = 4;
@@ -294,6 +295,42 @@ void DepthBufferDraw::DrawLinear(DrawHolder& holder, u32 drawFlags) {
         Barrier(holder, kFragmentsBeforeAllAfter);
     }
     if (makesPyramid) pyramid.state = DepthPyramid::State_AfterFull;
+}
+
+void DepthBufferDraw::DrawFullFromHalf(DrawHolder& holder, bool drawsLinear, bool drawsRaw) {
+    if (!drawsLinear && !drawsRaw) return;
+    DepthLevel& full = levels[0];
+    DrawState state;
+    record::Initialize(state);
+    state.depthTest = drawsRaw;
+    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Less);
+    state.flags &= ~DrawState::Flag_BlendTarget0;
+    state.depthWrite = state.depthTest;
+    record::Apply(state, holder);
+
+    const ShaderProgramVariations& variations = record::GetSystemProgramVariations(SystemShaderProgram::DepthBufferExToLinearFull);
+    const u32 orthographic = (flags & Flag_Orthographic) != 0 ? variations.GetOptionStride(kLinearOption_Orthographic) : 0u;
+    const u32 variation = (drawsLinear ? variations.GetOptionStride(kLinearOption_Base) : 0u) + orthographic +
+                          (drawsRaw ? variations.GetOptionStride(kLinearOption_Raw) : 0u);
+
+    record::LocalBuffer targets;
+    if (drawsLinear) targets.buffer.SetRenderTargetColor(0, &full.GetColorTarget());
+    if (drawsRaw) targets.buffer.SetRenderTargetDepth(&full.GetDepthTarget());
+    targets.SetSize(drawsLinear ? record::GetSize(full.GetColorTarget()) : record::GetSize(full.GetDepthTarget()));
+    record::SetViewport(targets.viewport, holder, targets.buffer);
+    record::BeginTargets(targets.buffer, holder, &targets.viewport, 0);
+
+    const ShaderProgram& program = *variations.GetVariation(variation);
+    record::BindProgram(program, holder);
+    BindTexture(holder, program, 0, levels[1].kinds[DepthLevel::Raw].samplers[DepthLevel::Sampler_A]);
+    BindGrid(holder, program, NoSlot);
+    BindQuad(holder);
+    DrawQuad(holder, (full.flags & DepthLevel::Flag_Linear) != 0);
+    record::PopTarget(targets.buffer, holder);
+    if (drawsLinear) record::Barrier(full.GetColorTarget().texture.memory, holder, {record::BarrierStages::Fragments});
+    if (drawsRaw && (flags & Flag_BarrierLate) != 0) {
+        record::Barrier(full.GetDepthTarget().texture.memory, holder, {record::BarrierStages::Primitives});
+    }
 }
 
 u32 DepthBufferDraw::GetReducedVariation(const ShaderProgramVariations& variations, bool isHalf, bool fromLinear, bool writesImages) const {
