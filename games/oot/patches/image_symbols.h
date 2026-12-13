@@ -241,6 +241,8 @@ IMAGE_ALIAS(0x84e9f498, sead::s_pHeapMgr);            /* sead::HeapMgr's instanc
 IMAGE_ALIAS(0x84e9f248, sead::s_pFileDeviceMgr);      /* sead::FileDeviceMgr's instance (GOT slot 0x84ca3188) */
 IMAGE_ALIAS(0x84b3fda8, sead::pFileHandleVtable);     /* sead::FileHandle's table (GOT slot 0x84ca2d18) */
 IMAGE_DATA(0x84eb0f80, void *, hr_pSceneStorage);
+IMAGE_ALIAS(0x84eb0f80, gsys::s_pProbeManager);       /* the probes' module (GOT slot 0x84ca0fa8) */
+IMAGE_ALIAS(0x84eb0f20, gsys::s_pLightProbeStorage);  /* the scene's probe storage, f_80c5c450's (GOT slot 0x84cd92d8) */
 IMAGE_ALIAS(0x83f1edd8, engine::pFirstLevelBorder);
 IMAGE_DATA(0x84ea2840, void *, hr_pSystemPrograms);
 IMAGE_DATA(0x84ea1ba8, void *, hr_pSystemTextures);

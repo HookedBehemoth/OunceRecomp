@@ -58,9 +58,9 @@ bool BakeStream::ReleaseFiles() {
         pProbeState = nullptr;
     }
     ProbeManager& probes = *s_pProbeManager;
-    if (probes.pShared != nullptr) {
-        --probes.pShared->referenceCount;
-        probes.pShared = nullptr;
+    if (probes.pStorage != nullptr) {
+        --probes.pStorage->referenceCount;
+        probes.pStorage = nullptr;
     }
     bool isDone = probes.pScene->Finalize();
     if (left > 0) isDone = false;

@@ -271,6 +271,8 @@ guest_call	gfx_texture_initialize	0x80798920	none	x0,x1,x2,x3,x4,w5	0	agl::Initi
 guest_call	gfx_texture_view_initialize	0x80798a20	none	x0,x1,x2	0	agl::InitializeGfxTextureView	void(nn::gfx::TextureView &, void *, const void *)	libs/include/agl/agl_TextureData.h:440
 replace	gfx_write_timestamp	0x812bdcd0	none	x0,x1	0	nn::gfx::CommandBuffer::WriteTimestamp	void(const nn::gfx::GpuAddress &) const	libs/include/nn/gfx/gfx_CommandBuffer.h:302
 replace	gpu_buffer_address_get	0x8002a5f0	none	x0,x1	0	nn::gfx::Buffer::GetGpuAddress	void(nn::gfx::GpuAddress *) const	libs/include/nn/gfx/gfx_Buffer.h:64
+replace	gpu_calc_block_create	0x80c5c5a0	w0	x0,x1,x2	0	gsys::LightProbeStorage::Create	bool(const gsys::LightProbeStorageSetup &, sead::Heap *)	libs/include/gsys/gsys_LightProbeStorage.h:209
+guest_call	gpu_calc_block_finalize	0x8093e230	none	x0	0	gsys::LightProbeStorage::Finalize	void()	libs/include/gsys/gsys_LightProbeStorage.h:211
 replace	gpu_cull_camera_update	0x80350610	none	x0,x1	0	gsys::GpuCullCamera::Update	void(const gsys::CullCameraEvent &)	libs/include/gsys/gsys_ViewSteps.h:126
 replace	gpu_mem_block_clear	0x834bbc10	none	x0	0	agl::GPUMemBlockBase::Reset	void()	libs/include/agl/agl_GPUMemBlock.h:360
 replace	gpu_mem_block_delete	0x8093f430	none	x0	0	agl::GameGPUMemBlock::Delete	void()	libs/include/agl/agl_GPUMemBlock.h:436
@@ -460,6 +462,11 @@ guest_call	player_atk_ripple_velocity_scale	0x82dc8d90	x0	x0	0	hrhost::guest::Ge
 guest_call	post60_view_end	0x80273630	none	x0,w1,w2	0	gsys::EndPost60View	void(void *, unsigned int, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:21
 guest_call	prepare_requests	0x80290cc0	none	x0,x1	0	gsys::PrepareRequests	void(void *, agl::DrawHolder &)	libs/include/gsys/gsys_GameScene.h:24
 replace	primary_signal	0x83490800	none	x0	0	agl::PrimaryQueue::SignalPrimaryEvent	void()	libs/include/agl/agl_DrawHolder.h:78
+replace	probe_bake_records_write	0x80711820	none	x0,x1,x2,x3	0	gsys::LightProbeStorage::WriteCell	void(const gsys::LightProbeFile *, const gsys::LightProbeCellData &, const gsys::LightProbeFile &)	libs/include/gsys/gsys_LightProbeStorage.h:216
+guest_call	probe_calc_block_init	0x806acbd0	w0	x0,x1	0	gsys::ProbeScene::CreateStorage	bool(sead::Heap *)	libs/include/gsys/gsys_BakeStream.h:336
+replace	probe_calc_fields_write	0x806ace20	none	x0	0	gsys::ProbeManager::Update	void()	libs/include/gsys/gsys_BakeStream.h:363
+guest_call	probe_calc_stream_gate	0x806ad110	none	x0	0	gsys::ProbeScene::UpdateStream	void()	libs/include/gsys/gsys_BakeStream.h:338
+replace	probe_calc_stream_write	0x806ad760	none	x0	0	gsys::LightProbeStorage::Update	void()	libs/include/gsys/gsys_LightProbeStorage.h:214
 guest_call	probe_objects_draw	0x835bc620	none	x0,x1,w2,w3	0	gsys::DrawProbeObjects	void(void *, agl::DrawHolder &, unsigned int, unsigned int)	libs/include/gsys/gsys_GameScene.h:26
 guest_call	profiler_begin	0x8006e970	none	x0,x1,w2	0	agl::BeginProfiler	void(void *, void *, unsigned int)	libs/include/agl/agl_GameLayer.h:28
 guest_call	program_shaders_select	0x8353a610	none	x0	0	agl::SelectProgramShaders	void(void *)	libs/include/agl/agl_GameLayer.h:24

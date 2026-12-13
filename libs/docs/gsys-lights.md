@@ -87,12 +87,12 @@ cube faces, and into the scene where its flag is set (`BakeLightDraw::Draw`, 0x8
 | `bake_scene_stream_update` 0x8083fba0, `bake_entry_bind` 0x80431560, `bake_entry_words_build` 0x83b0e200 | bake files and words |
 | `probe_stream_*`, `probe_meta_parse` | probe streaming |
 | `pass_env_cubemap` 0x8025fee0 | the probe cube copy |
-| `gpu_calc_block_create` 0x80c5c5a0 (from `probe_calc_block_init`), `probe_calc_*`, `probe_calc_stream_gate`, `probe_bake_records_write`, `bake_records_register`, `f_835a4e60` (capture) | the probe block (150 MB: 116 MB zeroed, 35 MB of constants) and its values, the bake records (0x580020 bytes); `LightProbeStorage::Create`, `gsys_ProbeStream` and `gsys_Bake*` are not connected |
+| `probe_calc_block_init` 0x806acbd0, `probe_calc_stream_gate`, `bake_records_register`, `f_835a4e60` (capture) | the probe block's making and its stream, the bake records (0x580020 bytes); `gsys_ProbeStream` and `gsys_Bake*` but `ProbeManager::Update` are not connected |
 | the light rig classes, `light_component_set_on` 0x82dfa2c0 | game-side lights |
 
 ## Addresses
 
 - Clusters: header 0x800759b0, dispatch 0x80295f30, block 0x80075d40.
-- Probes: `cull_gpu_dispatch` 0x80364080, storage 0x80c5c5a0, records 0x80c4e250, 0x80c4e570, check 0x80431090.
+- Probes: `cull_gpu_dispatch` 0x80364080, records 0x80c4e250, 0x80c4e570, check 0x80431090.
 - Cubes: capture 0x80288d10, face 0x80288e50, camera 0x8025e740, frame 0x8035d6a0, position 0x8034d860.
 - Light set 0x8049c200, procedural lights 0x80493480.

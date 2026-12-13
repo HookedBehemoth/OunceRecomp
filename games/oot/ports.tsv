@@ -583,6 +583,8 @@ address	label	how	symbol	file
 80696390	texheap_free	replace	agl::CompactibleHeap::Free	libs/include/agl/agl_CompactibleHeap.h
 80697370	pass_copy_color_buffer	citation	gsys::ColorCopyPass::Handle	libs/include/gsys/gsys_ColorCopy.h
 8069dbe0	thread_sead_construct	citation	agl::ConstructThread	libs/include/agl/agl_TexResMgr.h
+806ace20	probe_calc_fields_write	replace	gsys::ProbeManager::Update	libs/include/gsys/gsys_BakeStream.h
+806ad760	probe_calc_stream_write	replace	gsys::LightProbeStorage::Update	libs/include/gsys/gsys_LightProbeStorage.h
 806ae220	shadow_bias_call	replace	gsys::ShadowBiasCall::Invoke	libs/include/gsys/gsys_LocalShadow.h
 806ae3a0	static_shadow_bias	citation+replace	gsys::LocalShadowManager::DrawStaticBiasPerShape	libs/include/gsys/gsys_LocalShadow.h
 806d1e30	phys_collider_group_find	citation	game::ColliderComponent::FindGroup	libs/include/game/game_WaterRipple.h
@@ -593,6 +595,7 @@ address	label	how	symbol	file
 807068e0	gpu_result_block_b_read	replace	gsys::DepthPicks::ReadItem	libs/include/gsys/gsys_DepthPick.h
 8070ac00	res_factory_find	citation+replace	engine::res::FindFactory	libs/include/engine/engine_Resource.h
 8070ad40	res_factory_find_extension	citation	engine::res::FindFactoryByExtension	libs/include/engine/engine_Resource.h
+80711820	probe_bake_records_write	replace	gsys::LightProbeStorage::WriteCell	libs/include/gsys/gsys_LightProbeStorage.h
 80717dd0	resource_handle_is_failed	citation+replace	engine::res::Handle::IsFailed	libs/include/engine/engine_Resource.h
 8071d890	res_bind_batch_finalize	citation	gsys::FoliageResBatch::Init	libs/include/gsys/gsys_FoliageRes.h
 8071de80	job_queue_move_job	citation	engine::res::MoveJob	libs/include/engine/engine_Resource.h
@@ -812,6 +815,7 @@ address	label	how	symbol	file
 80c58d70	view_frustum_cluster_data_clear	citation	agl::ViewFrustumCluster::ClearData	libs/include/agl/agl_ViewFrustumCluster.h
 80c59d20	cull_gather_counters_init	replace	gsys::InitGatherCounters	libs/include/gsys/gsys_Foliage.h
 80c5b2b0	ubo_view_env_blocks_create	replace	gsys::CreateViewBlocks	libs/include/gsys/gsys_ViewCreate.h
+80c5c5a0	gpu_calc_block_create	replace	gsys::LightProbeStorage::Create	libs/include/gsys/gsys_LightProbeStorage.h
 80c5da90	cull_task_block_create	replace	gsys::FoliageUnitRecord::CreateTaskBlocks	libs/include/gsys/gsys_Foliage.h
 80c5ea90	view_frustum_cluster_init	replace	agl::ViewFrustumCluster::Create	libs/include/agl/agl_ViewFrustumCluster.h
 80c612a0	cull_gpu_results_create	replace	gsys::FoliageMeshPlacement::Create	libs/include/gsys/gsys_Foliage.h

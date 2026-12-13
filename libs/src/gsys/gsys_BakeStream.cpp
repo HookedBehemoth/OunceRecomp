@@ -2,6 +2,9 @@
 
 #include <bit>
 
+#include "nn/os/os_Atomic.h"
+#include "nn/util/util_Memory.h"
+
 
 namespace gsys {
 
@@ -12,6 +15,17 @@ constexpr u32 NoPosition = 0x7fc00000;
 
 bool IsPosition(const nn::util::Float3& position) {
     return std::bit_cast<u32>(position.x) != NoPosition;
+}
+
+/// A reference to the storage taken (the holder's inlined set): null when the storage is going (its count below 0)
+LightProbeStorage* AcquireStorage(LightProbeStorage* pStorage) {
+    if (pStorage == nullptr) return nullptr;
+    nn::os::AtomicRef<s32> count(pStorage->referenceCount);
+    if (count.fetch_add(1, nn::os::MemoryOrder_Relaxed) < 0) {
+        count.fetch_add(-1, nn::os::MemoryOrder_Relaxed);
+        return nullptr;
+    }
+    return pStorage;
 }
 
 }  // namespace
@@ -26,6 +40,35 @@ bool BakeConfigHandle::Poll(ResourceReleaseQueue* pQueue) {
         }
     }
     return true;
+}
+
+// The probes' module
+
+void ProbeManager::Update() {
+    if (pScene->state == ProbeScene::State_CreateStorage) {
+        pScene->CreateStorage(pStorageHeap != nullptr ? pStorageHeap : pHeap);
+    }
+    if (pScene->state == ProbeScene::State_Ready && pScene->pUnk010->unkf8 == 0 && pStorage == nullptr) {
+        // (through a holder on the stack, as the engine's inlined copy does: its reference given back after)
+        if (LightProbeStorage* pTaken = AcquireStorage(pScene->pStorage)) {
+            LightProbeStorage* pHeld = AcquireStorage(pTaken);
+            if (pHeld != nullptr) pStorage = pHeld;
+            nn::os::AtomicRef<s32>(pTaken->referenceCount).fetch_add(-1, nn::os::MemoryOrder_Relaxed);
+        }
+    }
+    pScene->UpdateStream();
+
+    // (the copy the game makes: one minus the current one; written unchecked, as the engine's)
+    block.SetCurrentCopy(1u - block.GetCurrentCopy());
+    auto* pAddresses = reinterpret_cast<u64*>(block.MapElement(0));
+    pAddresses[0] = GetStorage().sizeBlock.GetBaseAddress();
+    pAddresses[1] = GetStorage().headerBlock.GetBaseAddress();
+    pAddresses[2] = GetStorage().cellBlock.GetCurrentGpuAddress();
+    pAddresses[3] = GetStorage().nodeBlock.GetBaseAddress();
+    pAddresses[4] = GetStorage().probeBlock.GetBaseAddress();
+    block.FlushCurrentCopy();
+    usedSceneStorage = usesSceneStorage;
+    usesSceneStorage = pStorage == nullptr;
 }
 
 // The update

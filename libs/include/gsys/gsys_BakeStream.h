@@ -5,6 +5,7 @@
 
 #include "agl/agl_Parameter.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_LightProbeStorage.h"
 #include "gsys/gsys_ResourceLoad.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_MathTypes.h"
@@ -12,6 +13,7 @@
 #include "sead/sead_Heap.h"
 #include "sead/sead_PtrArray.h"
 #include "sead/sead_SafeString.h"
+#include "sead/sead_Thread.h"
 
 namespace gsys {
 
@@ -260,7 +262,11 @@ struct ProbeRequestQueue {
     void Push(const ProbeCellRequest& request);   // probe_stream_request_push (not ported)
 };
 
-struct ProbeWorker {
+/// The probes' thread ("BakeProbe", a sead::DelegateThread made by probe_bake_load)
+struct ProbeWorker : sead::Thread {
+    static constexpr s64 Message_Wake = 1;
+    static constexpr s32 Block_Wait = 1;
+
     void Wake();   // its virtual function (not ported)
 };
 
@@ -307,17 +313,31 @@ static_assert(NN_OFFSETOF(ProbeStream, levelCount) == 0x98);
 static_assert(NN_OFFSETOF(ProbeStream, levels) == 0xa8);
 
 /// The scene's probes
+/// (what the scene's +0x10 names: the second of the storage's siblings)
+struct ProbeSceneUnk010 {
+    u8 reserved000[0xf8];
+    s32 unkf8;   // +0x0f8: the storage is taken only while 0
+};
+
 struct ProbeScene {
     static constexpr s32 State_Ready = 2;
 
+    static constexpr s32 State_CreateStorage = 1;
+
     const ProbeGrid* pGrid = nullptr;   // +0x000
-    u8 reserved008[0x10] = {};
+    LightProbeStorage* pStorage = nullptr;   // +0x008: made by CreateStorage
+    const ProbeSceneUnk010* pUnk010 = nullptr;   // +0x010
     ProbeStream* pStream = nullptr;  // +0x018
     u8 reserved020[0x148] = {};
     s32 state = 0;                   // +0x168
 
     bool Finalize();   // f_80b59e60: true once nothing is left (not ported)
+    /// The storage and its two siblings made (in State_CreateStorage): Ready, else 4
+    GUEST_CALL(probe_calc_block_init) bool CreateStorage(sead::Heap* pHeap);
+    /// In State_Ready: the stream's requests handed on, then the storage's frame (LightProbeStorage::Update)
+    GUEST_CALL(probe_calc_stream_gate) void UpdateStream();
 };
+static_assert(NN_OFFSETOF(ProbeScene, pStorage) == 0x8);
 static_assert(NN_OFFSETOF(ProbeScene, pStream) == 0x18);
 static_assert(NN_OFFSETOF(ProbeScene, state) == 0x168);
 
@@ -335,22 +355,31 @@ struct ProbeSceneRequest {
 static_assert(NN_OFFSETOF(ProbeSceneRequest, unk30) == 0x30);
 static_assert(sizeof(ProbeSceneRequest) == 0x40);
 
-/// A shared object of the probes: who uses it
-struct ProbeSharedObject {
-    u8 reserved00[8] = {};
-    s32 referenceCount = 0;   // +0x08
-};
-
-/// *[g_84ca0fa8]
+/// *[g_84ca0fa8]: the probes' module; its block names the storage's blocks for the shaders (their GPU addresses)
 struct ProbeManager {
     void LoadScene(const ProbeSceneRequest& request);   // f_80fd2c00 (not ported)
+    /// A frame: the storage made and taken once the scene is ready, its frame (ProbeScene::UpdateStream), the
+    /// addresses of its blocks (else the scene's storage's, s_pLightProbeStorage) into the other copy of the block
+    GUEST_REPLACE(probe_calc_fields_write) void Update();
+    /// The storage's blocks, its own or else the scene's
+    const LightProbeStorage& GetStorage() const { return pStorage != nullptr ? *pStorage : *s_pLightProbeStorage; }
 
-    u8 reserved00[0x98] = {};
-    ProbeSharedObject* pShared = nullptr;   // +0x98
+    agl::UniformBlock block;                 // +0x00: two copies
+    u8 reserved88[8] = {};
+    const void* pStorageHolderVirtuals = nullptr;   // +0x90: the holder of pStorage (a reference counted)
+    LightProbeStorage* pStorage = nullptr;   // +0x98
     ProbeScene* pScene = nullptr;    // +0xa0
     ProbeWorker* pWorker = nullptr;  // +0xa8
+    u8 reservedb0[0x50] = {};
+    sead::Heap* pHeap = nullptr;     // +0x100
+    sead::Heap* pStorageHeap = nullptr;   // +0x108: null: pHeap
+    bool usesSceneStorage = false;   // +0x110: the block names the scene's storage
+    bool usedSceneStorage = false;   // +0x111: the frame before's
 };
+static_assert(NN_OFFSETOF(ProbeManager, pStorage) == 0x98);
 static_assert(NN_OFFSETOF(ProbeManager, pScene) == 0xa0);
+static_assert(NN_OFFSETOF(ProbeManager, pHeap) == 0x100);
+static_assert(NN_OFFSETOF(ProbeManager, usedSceneStorage) == 0x111);
 
 
 /// The focus of the streaming (*[g_84c9f3e0]); the engine's virtual functions (not ported)

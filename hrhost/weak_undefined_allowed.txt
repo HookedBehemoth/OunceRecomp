@@ -21,7 +21,6 @@ _ZN4game27s_pPrecomputedCullingEventsE  game::s_pPrecomputedCullingEvents
 _ZN4gsys14s_pBakeManagerE  gsys::s_pBakeManager
 
 # libs/src/gsys/gsys_BakeStage.cpp, libs/src/gsys/gsys_BakeStream.cpp
-_ZN4gsys15s_pProbeManagerE  gsys::s_pProbeManager
 
 # libs/src/gsys/gsys_BakeStream.cpp
 _ZN4gsys12s_pBakeFocusE  gsys::s_pBakeFocus

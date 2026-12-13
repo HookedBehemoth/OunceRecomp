@@ -5,6 +5,7 @@
 #include <new>
 
 #include "nn/util/util_Memory.h"
+#include "gsys/gsys_BakeStream.h"
 #include "sead/sead_Delegate1.h"
 
 namespace gsys {
@@ -45,7 +46,7 @@ void FillFreePlaces(LightProbeFreePlaces& free, s32 capacity, u32 first, u32 str
 /// The block over `offset` of the memory, with one member
 void CreateBlock(agl::ShaderStorageBlock& block, u32 count, u32 words, const agl::GPUMemAddress& memory, u64 offset,
                  s32 copies, sead::Heap* pHeap) {
-    block.Declare(1, pHeap);
+    block.DeclareOfGame(1, pHeap);
     block.AddMember(count, words, kTypeWords, kMemberAlignment);
     agl::GPUMemAddress address = memory;
     address.offset += offset;
@@ -203,8 +204,60 @@ bool LightProbeStorage::Create(const LightProbeStorageSetup& setup, sead::Heap* 
     if ((flags & Flag_Created) != 0) return false;
     flags = Flag_Created;
     if (!CreateAll(setup, pHeap)) return false;
-    unk008 = 0;
+    referenceCount = 0;
     return true;
+}
+
+void LightProbeStorage::Update() {
+    nn::os::LockMutex(&requestMutex);
+    const s32 count = requests.count;
+    for (s32 i = 0; i != count; ++i) requests.At(i).delay -= 1;
+    nn::os::UnlockMutex(&requestMutex);
+
+    nn::os::LockMutex(&requestMutex);
+    while (requests.count != 0 && requests.At(0).delay <= 0) {
+        const LightProbeRequest& request = requests.At(0);
+        requests.Pop();
+        LightProbeFreePlaces& probes = levels.get(request.level).probes;
+        nn::os::LockMutex(&probes.mutex);
+        probes.places.Push(request.firstProbe);
+        nn::os::UnlockMutex(&probes.mutex);
+        LightProbeFreePlaces& nodes = levels.get(request.level).nodes;
+        nn::os::LockMutex(&nodes.mutex);
+        nodes.places.Push(request.firstNode);
+        nn::os::UnlockMutex(&nodes.mutex);
+        s_pProbeManager->pWorker->SendMessage(ProbeWorker::Message_Wake, ProbeWorker::Block_Wait);
+    }
+    nn::os::UnlockMutex(&requestMutex);
+
+    // (the copy the game makes: one minus the current one)
+    cellBlock.SetCurrentCopy(1u - cellBlock.GetCurrentCopy());
+    nn::os::LockMutex(&cellMutex);
+    nn::util::CopyMemory(cellBlock.GetMemberData(0), cells.data(),
+                         static_cast<usize>(static_cast<s64>(cells.size())) * sizeof(LightProbeCellData));
+    nn::os::UnlockMutex(&cellMutex);
+    cellBlock.FlushCurrentCopy();
+}
+
+void LightProbeStorage::WriteCell(const LightProbeFile*, const LightProbeCellData& cell, const LightProbeFile& file) {
+    // (the places as unsigned words, each element's offset added in 64 bits)
+    u8* pProbes = probeBlock.GetCpuAddress() + u64{static_cast<u32>(cell.firstProbe)} * sizeof(LightProbeData);
+    for (s32 i = 0; i != file.probeCount; ++i) {
+        nn::util::CopyMemory(pProbes + u64{static_cast<u32>(i)} * sizeof(LightProbeData), &file.pProbes[i],
+                             sizeof(LightProbeData));
+    }
+    probeBlock.FlushCurrentCopy();
+
+    u8* pNodes = nodeBlock.GetCpuAddress() + u64{static_cast<u32>(cell.firstNode)} * sizeof(LightProbeNodeData);
+    for (s32 i = 0; i != file.nodeCount; ++i) {
+        const LightProbeFileNode& source = file.pNodes[i];
+        auto* pNode = reinterpret_cast<LightProbeNodeData*>(pNodes + u64{static_cast<u32>(i)} * sizeof(LightProbeNodeData));
+        for (s32 j = 0; j < 8; ++j) pNode->unk00[j] = static_cast<s16>(source.unk00[j]);
+        pNode->unk18 = source.unk28;
+        pNode->unk10 = source.unk20;
+        pNode->unk1c = source.unk2c;
+    }
+    nodeBlock.FlushCurrentCopy();
 }
 
 }  // namespace gsys
