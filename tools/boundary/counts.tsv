@@ -58,7 +58,7 @@ patch_at_site	patches	68
 patch_func	patches	26
 replace	agl	275
 replace	engine	105
-replace	game	8
+replace	game	9
 replace	gfx	47
 replace	gsys	178
 replace	hrhost	4
