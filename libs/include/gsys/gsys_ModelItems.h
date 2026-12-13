@@ -33,10 +33,10 @@ struct ModelInstanceHeap {
 // ---- engine calls (not ported) ----
 
 /// Memory of the allocator; null: of the calling thread's heap
-void* AllocSetupMemory(void* pAllocator, u64 size, s32 alignment);
+void* AllocSetupMemory(sead::Heap* pAllocator, u64 size, s32 alignment);
 void FreeSetupMemory(void* pMemory);
 /// Creates the heap with room for `size` bytes
-void InitModelInstanceHeap(ModelInstanceHeap& heap, void* pAllocator, s64 size, s32 alignment);
+void InitModelInstanceHeap(ModelInstanceHeap& heap, sead::Heap* pAllocator, s64 size, s32 alignment);
 void* AllocFromModelInstanceHeap(ModelInstanceHeap& heap, u64 size, s32 alignment);
 /// Closes the heap (the memory stays)
 void FinishModelInstanceHeap(ModelInstanceHeap& heap);
@@ -49,7 +49,7 @@ public:
     virtual ~ModelInstanceListener() = default;
     virtual void OnInstanceSetCreated(SetupUnit& unit, ModelInstanceSet& set, SetupAllocContext* pCtx) = 0;   // +0x78
     virtual void OnUnitMade(SetupUnit& unit, SetupAllocContext* pCtx) {}                                      // +0x90
-    virtual void OnMaterialSetUp(SetupUnit& unit, s32 material, void* pAllocator) {}                          // +0x38
+    virtual void OnMaterialSetUp(SetupUnit& unit, s32 material, sead::Heap* pAllocator) {}                          // +0x38
 };
 
 /// Who is told of a material's new flags

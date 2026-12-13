@@ -20,7 +20,7 @@ struct AnimList {
     s32& rCapacity;
     AnimItem**& rppItems;
 
-    void Allocate(s32 capacity, void* pHeap) {
+    void Allocate(s32 capacity, sead::Heap* pHeap) {
         if (capacity < 1) return;
         auto** pp = static_cast<AnimItem**>(AllocSetupMemory(pHeap, sizeof(AnimItem*) * static_cast<u64>(capacity), ObjAlignment));
         if (pp == nullptr) return;
@@ -43,7 +43,7 @@ void StartAnim(nn::g3d::ModelAnimObj& anim, bool random) {
 /// A file's animation on the model
 template <class T, class Res>
 T* MakeAnim(typename T::InitializeArgument& arg, u32 fileFlags, const Res& file, nn::g3d::ModelObj& obj, s32 memoryAlignment,
-            void* pHeap) {
+            sead::Heap* pHeap) {
     T* pAnim = new (AllocSetupMemory(pHeap, sizeof(T), ObjAlignment)) T;
     arg.contextAllowed = (fileFlags & nn::g3d::AnimFileFlag::Baked) == 0;
     arg.CalculateMemorySize();
@@ -56,7 +56,7 @@ T* MakeAnim(typename T::InitializeArgument& arg, u32 fileFlags, const Res& file,
 }  // namespace
 
 void BindModelAutoAnims(AnimController& controller, const ModelAutoAnims& anims, ModelUnit& model, nn::g3d::ModelObj& obj,
-                        const nn::g3d::ResModel& res, void* pHeap) {
+                        const nn::g3d::ResModel& res, sead::Heap* pHeap) {
     AnimList skeletal{controller.list0Count, controller.list0Capacity, controller.ppList0};
     AnimList material{controller.list1Count, controller.list1Capacity, controller.ppList1};
     AnimList boneVisibility{controller.list2Count, controller.list2Capacity, controller.ppList2};

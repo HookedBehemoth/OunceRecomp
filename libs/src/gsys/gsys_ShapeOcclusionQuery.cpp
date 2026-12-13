@@ -32,7 +32,7 @@ ShapeOcclusionQuery::~ShapeOcclusionQuery() {
     FreeBuffer(lodIndexBufferSizes);
 }
 
-void ShapeOcclusionQuery::Init(void* pAllocator, const SetupShapeItem& item, s32 viewCount) {
+void ShapeOcclusionQuery::Init(sead::Heap* pAllocator, const SetupShapeItem& item, s32 viewCount) {
     if (viewCount > 0) {
         void* pMemory = AllocSetupMemory(pAllocator, sizeof(ShapeOcclusionQueryView) * static_cast<u64>(viewCount), BufferAlignment);
         if (pMemory) {

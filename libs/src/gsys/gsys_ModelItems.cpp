@@ -30,7 +30,7 @@ void MarkViewCaches(PassMaterialSet& set) {
 
 /// Takes shape k's old item out of the unit and allocates the new one's memory. Null when the shape does not own its
 /// resource
-void* AllocShapeItem(SetupUnit& unit, s32 k, ReplacedShapeItem& old, u64 size, void* pAllocator) {
+void* AllocShapeItem(SetupUnit& unit, s32 k, ReplacedShapeItem& old, u64 size, sead::Heap* pAllocator) {
     if (SetupShapeItem* pOld = unit.ppItems[k]) {
         old.replaced = true;
         old.kindFlags = pOld->kindFlags;
@@ -56,7 +56,7 @@ void RebuildVisibleShapes(SetupUnit& unit) {
 }
 
 /// Puts the item into the unit and initialises it; a replacement also takes the old item's kind and pass slots
-void SetShapeItem(SetupUnit& unit, SetupShapeItem& item, s32 k, const ReplacedShapeItem& old, void* pAllocator) {
+void SetShapeItem(SetupUnit& unit, SetupShapeItem& item, s32 k, const ReplacedShapeItem& old, sead::Heap* pAllocator) {
     unit.ppItems[k] = &item;
     item.Init(unit, k, pAllocator);
     if (!old.replaced) return;
@@ -128,7 +128,7 @@ u8 HashShapeItemAddress(u64 address) {
 
 SetupShapeItem::SetupShapeItem() : addressHash(HashShapeItemAddress(reinterpret_cast<std::uintptr_t>(this))) {}
 
-void SetupShapeItem::Init(SetupUnit& unit, s32 k, void* pAllocator) {
+void SetupShapeItem::Init(SetupUnit& unit, s32 k, sead::Heap* pAllocator) {
     const nn::g3d::ShapeObj& entry = unit.pShapeEntries[k];
     pModel = &unit;
     shapeIndex = static_cast<u16>(k);
@@ -156,7 +156,7 @@ bool SetupShapeItem::IsVisible() const {
     return IsBitSet(pModel->pMaterialVisibility, file.materialIndex) && IsBitSet(pModel->pBoneVisibility, file.boneIndex);
 }
 
-SetupShapeItem* CreateModelShapeItem(SetupUnit& unit, s32 k, void* pAllocator) {
+SetupShapeItem* CreateModelShapeItem(SetupUnit& unit, s32 k, sead::Heap* pAllocator) {
     ReplacedShapeItem old;
     void* pMemory = AllocShapeItem(unit, k, old, sizeof(SetupShapeItem), pAllocator);
     if (pMemory == nullptr) return nullptr;
@@ -338,7 +338,7 @@ void SetupShapeItem::InitBindings(SetupAllocContext* pCtx) {
     SetItemOrder(*this, (material.flags158 & MaterialBlendMode) == MaterialBlendMode2 ? -order : order);
 }
 
-void AllocShapeItemViewLists(SetupShapeItem& item, void* pAllocator) {
+void AllocShapeItemViewLists(SetupShapeItem& item, sead::Heap* pAllocator) {
     const s32 views = item.pModel->GetViewCount();
     auto* pLists = static_cast<ItemSubmeshRuns*>(AllocSetupMemory(pAllocator, sizeof(ItemSubmeshRuns) * static_cast<u64>(views), ListAlignment));
     item.pViewLists = pLists;
@@ -351,7 +351,7 @@ void AllocShapeItemViewLists(SetupShapeItem& item, void* pAllocator) {
     }
 }
 
-SubmeshRun* AllocModelViewRunBuffer(SetupUnit& unit, void* pAllocator) {
+SubmeshRun* AllocModelViewRunBuffer(SetupUnit& unit, sead::Heap* pAllocator) {
     u64 runs = 0;
     const s32 shapes = unit.GetShapeItemCount();
     for (s32 k = 0; k < shapes; ++k) runs += GetShapeRunCount(*unit.pShapeEntries[k].GetResource()) + 1;

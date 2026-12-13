@@ -188,7 +188,7 @@ static_assert(NN_OFFSETOF(ActorModelGroupOwner, pRecords) == 0x118);
 
 struct ActorModelGpuHeapHolder {
     u8 reserved00[0x38];
-    void* pGpuHeap;                               // +0x38
+    sead::Heap* pGpuHeap;                         // +0x38
 };
 __attribute__((weak)) extern const ActorModelGpuHeapHolder* const s_pActorModelGpuHeapHolder;
 __attribute__((weak)) extern const void* const pActorModelBoneRecordVtable[];

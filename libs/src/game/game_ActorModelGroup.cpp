@@ -196,7 +196,7 @@ bool InitActorModelGroup(ActorModelGroupOwner& owner, ActorModelNameResource* co
     const char* pGroupName = GetActorModelGroupName(pNameResource->pParam)->pName;
     const char* pFileName = pModel->pFile->pName->text;
     sead::Heap* pHeap = owner.pHeap != nullptr ? owner.pHeap : sead::GetCurrentHeap();
-    void* pGpuHeap = s_pActorModelGpuHeapHolder->pGpuHeap;
+    sead::Heap* pGpuHeap = s_pActorModelGpuHeapHolder->pGpuHeap;
     gsys::SetupAllocContext context;
     context.pVtable = engine::pSetupAllocContextVtable;
     context.pAllocator = pHeap;

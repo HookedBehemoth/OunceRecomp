@@ -1004,7 +1004,7 @@ struct PassUnit {
     /// A material parameter's index, or NoMaterialParam
     virtual s32 FindMaterialParam(s32 material, const char* pName) const { return NoMaterialParam; }
     /// The material's flags and state class (+0x2d0; a ModelUnit's: SetupMaterialStateClass)
-    virtual void SetupMaterial(s32 material, void* pAllocator) {}
+    virtual void SetupMaterial(s32 material, sead::Heap* pAllocator) {}
     virtual void SetMaterialParamBool(s32 material, s32 param, bool value) {}
     virtual void SetMaterialParamFloat(s32 material, s32 param, f32 value) {}
     const MaterialResource& GetMaterialResource(s32 m) const {
@@ -1220,8 +1220,8 @@ struct ModelInitRecord {
 /// The allocation context (+8 the allocator, null the thread's default heap)
 struct SetupAllocContext {
     const void* pVtable = nullptr;   // +0x00: the game's table (engine::pSetupAllocContextVtable)
-    void* pAllocator = nullptr;      // +0x08: a sead::Heap
-    void* pGpuHeap = nullptr;        // +0x10
+    sead::Heap* pAllocator = nullptr;   // +0x08
+    sead::Heap* pGpuHeap = nullptr;     // +0x10: the GPU memory's
     void* pUnk18 = nullptr;          // +0x18
 
     /// The engine's context on the stack: the thread's current heap, the texture work's scratch
@@ -1270,7 +1270,7 @@ struct ItemSubmeshRuns;
 struct SubmeshRun;
 
 /// The item's per-view submesh runs, one per view of its unit (f_8051d980)
-void AllocShapeItemViewLists(SetupShapeItem& item, void* pAllocator);
+void AllocShapeItemViewLists(SetupShapeItem& item, sead::Heap* pAllocator);
 
 /// One of the occlusion queries of a shape (f_83608670 makes them empty)
 struct ShapeOcclusionQueryView {
@@ -1307,7 +1307,7 @@ static_assert(sizeof(ShapeBindingEntry) == 0x10);
 struct ShapeOcclusionQuery {
     ShapeOcclusionQuery() = default;
     virtual ~ShapeOcclusionQuery();
-    void Init(void* pAllocator, const SetupShapeItem& item, s32 viewCount);
+    void Init(sead::Heap* pAllocator, const SetupShapeItem& item, s32 viewCount);
     /// Takes the program's block for the index stream; false when it has none
     bool ResolveIndexStream(const ShapeBindingEntry& entry);
     /// The view's culled indices (the first LOD's) in one indirect draw, the primitive restart on around it; nothing
@@ -1342,7 +1342,7 @@ struct SetupShapeItem {
     virtual ~SetupShapeItem() = default;
     /// The item of shape k: its material, resource and path flags, and an occlusion query for a triangle list whose
     /// material has geometry culling
-    virtual void Init(SetupUnit& unit, s32 k, void* pAllocator);
+    virtual void Init(SetupUnit& unit, s32 k, sead::Heap* pAllocator);
     /// The shape's material and bone are visible
     virtual bool IsVisible() const;
     /// LOD lod's submesh count (1 when the shape has no LODs; the default shape_item_submesh_count)
@@ -1476,11 +1476,11 @@ struct GUEST_CLASS(vt_effect_model, vt_pipeline_model, vt_stub_model_blend, vt_s
 struct SetupInstancedShapeItem : SetupShapeItem {};
 
 /// The unit's shape item k, replacing the old one; null when another shape owns the resource (the unit's +0x318)
-SetupShapeItem* CreateModelShapeItem(SetupUnit& unit, s32 k, void* pAllocator);
+SetupShapeItem* CreateModelShapeItem(SetupUnit& unit, s32 k, sead::Heap* pAllocator);
 /// The unit's instance set and an instanced item per shape (the unit's +0x20; returns the set)
 ModelInstanceSet* CreateModelInstancing(SetupUnit& unit, const ModelInstancing& instancing, SetupAllocContext* pCtx);
 /// The unit's per-view run buffer (vfunc +0x208)
-SubmeshRun* AllocModelViewRunBuffer(SetupUnit& unit, void* pAllocator);
+SubmeshRun* AllocModelViewRunBuffer(SetupUnit& unit, sead::Heap* pAllocator);
 
 /// The model unit as the setup sees it
 struct SetupUnit {
@@ -1500,7 +1500,7 @@ struct SetupUnit {
     /// The material of shape k (the default reads the shape file)
     virtual s32 GetShapeMaterialIndex(s32 k) const { return pShapeEntries[k].GetResource()->materialIndex; }
     virtual void SetLodLimit(u32 limit) { lodCount = static_cast<u8>(limit); }
-    virtual SetupShapeItem* CreateShapeItem(s32 k, void* pAllocator) { return CreateModelShapeItem(*this, k, pAllocator); }
+    virtual SetupShapeItem* CreateShapeItem(s32 k, sead::Heap* pAllocator) { return CreateModelShapeItem(*this, k, pAllocator); }
     virtual void CreateInstancing(const ModelInstancing& instancing, SetupAllocContext* pCtx) {
         CreateModelInstancing(*this, instancing, pCtx);
     }
@@ -1513,7 +1513,7 @@ struct SetupUnit {
     virtual void OnModelObjMade() {}
     /// Its place in the world (+0x298; not ported)
     virtual void SetWorldMatrix(const f32 (&rMatrix)[3][4], const f32 (&rScale)[3]) {}
-    virtual SubmeshRun* AllocViewRunBuffer(void* pAllocator) { return AllocModelViewRunBuffer(*this, pAllocator); }
+    virtual SubmeshRun* AllocViewRunBuffer(sead::Heap* pAllocator) { return AllocModelViewRunBuffer(*this, pAllocator); }
 
     u32 GetCopyCount() const { return (ring >> 2) & 3u; }
     u32 GetAllCopiesMask() const { return (1u << GetCopyCount()) - 1u; }

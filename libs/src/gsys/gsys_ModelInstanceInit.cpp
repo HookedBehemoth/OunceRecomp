@@ -198,7 +198,7 @@ void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstancePar
                                                   : static_cast<s64>(count) * static_cast<s64>(sizeof(f32) * 4);
     const s32 recordSize = params.viewCount * count * static_cast<s32>(sizeof(InstanceViewRecord));
     const s64 size = sphereRoom + recordSize + static_cast<s64>(sizeof(agl::UniformBlock));
-    auto* pHeap = static_cast<sead::Heap*>(pCtx->pAllocator != nullptr ? pCtx->pAllocator : sead::GetCurrentHeap());
+    sead::Heap* pHeap = pCtx->pAllocator != nullptr ? pCtx->pAllocator : sead::GetCurrentHeap();
     InstanceArena arena;
     arena.pBase = static_cast<u8*>(pHeap->TryAlloc(static_cast<usize>(size), InstanceAlignment));
 
@@ -233,7 +233,7 @@ void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstancePar
             nn::os::AtomicRef<u32>(GetPipelineManager().instanceSerial).fetch_add(1, nn::os::MemoryOrder_Relaxed);
         if (i == 0) {
             pUniformBlock->InitLayout(shape.GetLayout(), shape.GetSize());
-            pUniformBlock->AllocateMemoryOfGame(static_cast<sead::Heap*>(pCtx->pGpuHeap), 1, static_cast<s32>(params.copyCount) * count);
+            pUniformBlock->AllocateMemoryOfGame(pCtx->pGpuHeap, 1, static_cast<s32>(params.copyCount) * count);
         }
         instance.pUniformBlock = pUniformBlock;
         instance.ring = static_cast<u16>((instance.ring & ~nn::g3d::RingState::CountMask) |

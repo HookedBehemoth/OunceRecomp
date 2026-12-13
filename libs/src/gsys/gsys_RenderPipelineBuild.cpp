@@ -39,7 +39,7 @@ constexpr s32 kJobsPerView = 0x192;
 constexpr s32 kJobsFixed = 6;
 constexpr u32 kQueueCount = 0x3f;
 
-sead::Heap* HeapOf(const SetupAllocContext& context) { return static_cast<sead::Heap*>(context.pAllocator); }
+sead::Heap* HeapOf(const SetupAllocContext& context) { return context.pAllocator; }
 void* Alloc(const SetupAllocContext& context, usize size) { return operator new(size, HeapOf(context), kAlignment); }
 
 /// A type object of the game's: a guarded static that holds the class's table, made at the first cast

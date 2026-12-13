@@ -44,7 +44,7 @@ struct ModelSetupUnit {
 const char* GetMaterialOptionString(const MaterialResource* pMaterial, const MaterialOptionName& name);
 
 /// The unit's info with a record per material; without memory for the records, with none
-ModelInfo* CreateModelInfo(const PassUnit& unit, ModelUnitParams& params, void* pAllocator);
+ModelInfo* CreateModelInfo(const PassUnit& unit, ModelUnitParams& params, sead::Heap* pAllocator);
 
 /// The setup's step with the model's size: the box of its visible shapes, ModelInfoFlag::Far, the deviations reset
 bool SetupModelFar(const ModelManager& manager, const PassUnit& unit, ModelInfo& info, f32 box[6]);

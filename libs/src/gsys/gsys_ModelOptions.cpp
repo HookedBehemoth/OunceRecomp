@@ -244,7 +244,7 @@ const nn::util::ResString* MaterialRenderInfos::Find(const char* pName) const {
     return *reinterpret_cast<const nn::util::ResString* const*>(pValues + pValueOffsets[index]);
 }
 
-ModelInfo* CreateModelInfo(const PassUnit& unit, ModelUnitParams& params, void* pAllocator) {
+ModelInfo* CreateModelInfo(const PassUnit& unit, ModelUnitParams& params, sead::Heap* pAllocator) {
     ModelInfo* pInfo = new (AllocSetupMemory(pAllocator, sizeof(ModelInfo), alignof(ModelInfo))) ModelInfo;
     const s32 count = unit.GetMaterialCount();
     if (count >= 1) {
