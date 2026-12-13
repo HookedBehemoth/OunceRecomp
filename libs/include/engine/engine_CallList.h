@@ -180,7 +180,9 @@
     ENGINE_PLACE(SmaaOutput) \
     ENGINE_PLACE(TerrainNormalMap) \
     ENGINE_PLACE(SmaaTwoStep) \
-    ENGINE_PLACE(ColorCopyCapture)
+    ENGINE_PLACE(ColorCopyCapture) \
+    ENGINE_PLACE(FilterAATemp) \
+    ENGINE_PLACE(FilterAALuma)
 
 // The code addresses of the game's that libs compares with or calls (engine::Addresses), one a line. The C side
 // (games/oot/patches/frame_spine.c) declares its struct from the same list and fills each field by name, so the two

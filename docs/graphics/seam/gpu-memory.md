@@ -75,7 +75,7 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 | `f_83625e60` | a block with f_83626740 (f_83625e60, f_83626230) | write | not traced | game | trace it | 241 |
 | `f_83b402f0` | blocks named "Neutral" (with f_83b40c20, f_83b41d80, f_83b41e50, f_83b41ff0) | write | not traced | game | trace it (color correction by its string, guess) | 493 |
 | `f_8361d3a0` | two-copy blocks (f_8361d3a0, f_8361df50), from f_80075c00 | write | every frame | game | port | 177 |
-| `f_8360f9a0` | line drawing: storages and targets (f_8360f9a0, f_80a25570) | write | not seen in the two scenes (guess) | game | port, or drop if never reached | 2226 |
+| `f_8360f9a0` | agl FilterAA type 2 (agl_filter_aa_draw_mode2): storages and targets (f_8360f9a0; f_80a25570 is libs' agl::FilterAA::Draw) | write | not seen in the two scenes (guess) | game | port, or drop if never reached | 2226 |
 | `f_835be810` | blocks of f_835bc560/f_835bc5a0 (f_835be810, f_835bef40) | write | not traced | game | trace it | 457 |
 | `f_83886a10` | a two-copy block, by pointer | write | not traced | game | trace it | 175 |
 | `f_835ab2a0` | three alike pairs (835ab2a0/835ab4b0, 835ac130/835ac340, 835acfc0/835ad1d0) | write | by pointer, not traced | game | trace it | 92 |
@@ -205,7 +205,7 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 | `dynres_gpu_timestamps` 0x8074b190 | dynamic resolution time stamps | GPU write | every frame with timing on | libs | done: `LayerItemCall::InvokeGpuTimesItem`, `DrawGpuTimesItem` | 182 |
 | `f_812bd510` | nn::gfx command memory call-back | command memory | effects' one-shot lists | game | port | 51 |
 | `shader_uniform_block_bind` 0x809f11e0 | inline block updates (UpdateUniformBuffer) by the game's remaining draws: 809f1bf0, 809f1e80, 809f0b30, 8093a160, 80698e20, 831e29a0 and its family | GPU write | per draw | not proven | goes with the draws; callers inside replaced passes run as libs' | 109 |
-| `f_80a25570` | line drawing, 8 updates | GPU write | not seen | game | see f_8360f9a0 | 1999 |
+| `f_80a25570` | agl FilterAA draw (FXAA), 8 updates | GPU write | not seen | libs (agl_FilterAA.cpp) | ported | 1999 |
 | `f_8084ef80` | cube updates (with 8025ece0, 83556710) | GPU write | per cube | not proven | named in agl_CubeTarget.cpp; their callers were not proven replaced | 523 |
 | `foliage_blade_draw` 0x801a3d00 | foliage draws with indirect counts (14 functions, by pointer) | GPU read | every frame | game | the counts are read by the GPU. Item draws are called through tables: not proven which are libs' | 228 |
 | `f_8353aa30` | indirect dispatch of the line drawing | GPU read | not seen | game | see f_8360f9a0 | 65 |
