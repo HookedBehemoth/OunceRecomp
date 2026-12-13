@@ -92,7 +92,7 @@ void ViewItemRenderer::DrawXluDecals(agl::DrawHolder& holder, u32 view, RenderPa
         if (pTexture != nullptr) record.depth.Show(*pTexture);
         XluDecalItem* pItem = decals.ppItems[i];
         if (pItem == nullptr) continue;
-        pItem->Draw(holder, view, &level.GetDepthTarget(), &record.depth, pDecalRenderer->level, handle, handles);
+        pItem->Draw(holder, view, &level.GetDepthTarget(), &record.depth, pDecalRenderer->level, handle, handles, readsLinear);
     }
 }
 

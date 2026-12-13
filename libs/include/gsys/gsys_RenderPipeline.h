@@ -942,9 +942,10 @@ static_assert(NN_OFFSETOF(DecalRenderer, level) == 0x268);
 /// so nothing checks the slot)
 struct GUEST_CLASS() XluDecalItem {
     /// Drawn into the view, on the depth (the depth target, its sampler, the depth level: 1 the half size one), the
-    /// sampler's table slot (-1: none) and the job's handles (+0x10)
+    /// sampler's table slot (-1: none), the job's handles, and whether the decals read the linear depth (on the stack:
+    /// the game's per item draw stores it there before its tail call of +0x10)
     GUEST_VIRTUAL(0x10) void Draw(agl::DrawHolder& holder, u32 view, agl::RenderTargetDepth* pDepthTarget, agl::TextureSamplerData* pDepth,
-                                  u32 level, s32 handle, u64 handles);
+                                  u32 level, s32 handle, u64 handles, bool readsLinear);
 };
 
 /// The decals drawn among the translucent models
