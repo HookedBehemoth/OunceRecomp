@@ -1,4 +1,5 @@
 #include "agl/agl_PrimitiveDraw.h"
+#include "sead/sead_Math.h"
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordSampler.h"
@@ -232,6 +233,83 @@ void DrawCapsule(f32 radius, DrawHolder& holder, const nn::util::Float3& from, c
     SetLineWidth(nullptr, holder, 1.0f);
     const IndexStream& mesh = isSolid ? meshes.capsules[0] : meshes.capsuleLines[0];
     DrawIndices(mesh, holder, mesh.primitive, 1);
+}
+
+void DrawAxes(DrawHolder& holder, const nn::util::MatrixRowMajor4x3f& matrix, f32 length, f32 width, f32 alpha) {
+    const auto& m = matrix.m;
+    const nn::util::Float3 origin = {m[0][3], m[1][3], m[2][3]};
+    const nn::util::Float4 colors[3] = {{1.0f, 0.0f, 0.0f, alpha}, {0.0f, 1.0f, 0.0f, alpha}, {0.0f, 0.0f, 1.0f, alpha}};
+    for (s32 axis = 0; axis < 3; axis++) {
+        const nn::util::Float3 end = {origin.x + length * m[0][axis], origin.y + length * m[1][axis], origin.z + length * m[2][axis]};
+        DrawImmLine(width, holder, origin, end, colors[axis]);
+    }
+}
+
+void DrawCameraModel(f32 scale, DrawHolder& holder, const nn::util::MatrixRowMajor4x3f& camera, const nn::util::Float3& position,
+                     const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection, bool drawsLines,
+                     const nn::util::Float4& color) {
+    using nn::util::MatrixMultiplyFusedWLast;
+    using Matrix = nn::util::MatrixRowMajor4x3f;
+    constexpr nn::util::Float3 kLight = {-1.0f, -1.0f, -1.0f};
+    constexpr u32 kQuarterTurn = 1u << 30;   // (an angle index)
+    const auto translation = [](f32 x, f32 y, f32 z) {
+        return Matrix{{{1.0f, 0.0f, 0.0f, x}, {0.0f, 1.0f, 0.0f, y}, {0.0f, 0.0f, 1.0f, z}}};
+    };
+    const auto scaling = [](f32 x, f32 y, f32 z, f32 zOffset) {
+        return Matrix{{{x, 0.0f, 0.0f, 0.0f}, {0.0f, y, 0.0f, 0.0f}, {0.0f, 0.0f, z, zOffset}}};
+    };
+    const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+    const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
+
+    const Matrix model = MatrixMultiplyFusedWLast(camera, scaling(scale, scale, scale, 0.0f));
+    nn::util::Float4 shapeColor;
+    const IndexStream* pBox;
+    const IndexStream* pLens;
+    const IndexStream* pReel;
+    if (drawsLines) {
+        shapeColor = color;
+        pBox = &meshes.boxLines;
+        pLens = &meshes.coneLines[1];
+        pReel = &meshes.cylinderLines[1];
+    } else {
+        shapeColor = {color.x * 0.5f, color.y * 0.5f, color.z * 0.5f, color.w};
+        pBox = &meshes.boxTriangles;
+        pLens = &meshes.cones[1];
+        pReel = &meshes.cylinders[1];
+    }
+    BindProgram(GetSystemProgram(SystemShaderProgram::DevUtil), holder);
+    const Matrix body = MatrixMultiplyFusedWLast(model, scaling(1.0f, 1.0f, 1.0f, 2.25f));
+    SetShadedShapeConstants(holder, MatrixMultiplyFusedWLast(body, scaling(1.0f, 1.5f, 2.0f, 0.0f)), view, projection, shapeColor, color,
+                            kLight);
+    BindVertexStates(arrays.boxMeshVertices, holder);
+    BindVertexBuffers(arrays.boxMeshVertices, holder);
+    DrawIndices(*pBox, holder, pBox->primitive, 1);
+
+    const Matrix lens = MatrixMultiplyFusedWLast(translation(0.0f, 0.0f, -1.5f), sead::MakeRotationIdx(kQuarterTurn, 0, 0));
+    SetShadedShapeConstants(holder, MatrixMultiplyFusedWLast(body, MatrixMultiplyFusedWLast(lens, scaling(1.0f, 1.5f, 1.0f, 0.0f))), view,
+                            projection, shapeColor, color, kLight);
+    BindVertexStates(arrays.cone, holder);
+    BindVertexBuffers(arrays.cone, holder);
+    DrawIndices(*pLens, holder, pLens->primitive, 1);
+
+    const Matrix reelTurn = sead::MakeRotationIdx(0, 0, kQuarterTurn);
+    BindVertexStates(arrays.cylinder, holder);
+    BindVertexBuffers(arrays.cylinder, holder);
+    const Matrix reelScale = scaling(1.2f, 0.6f, 1.2f, 0.0f);
+    for (const f32 z : {-0.6f, 0.6f}) {
+        const Matrix reel = MatrixMultiplyFusedWLast(translation(0.0f, 1.35f, z), reelTurn);
+        SetShadedShapeConstants(holder, MatrixMultiplyFusedWLast(body, MatrixMultiplyFusedWLast(reel, reelScale)), view, projection,
+                                shapeColor, color, kLight);
+        DrawIndices(*pReel, holder, pReel->primitive, 1);
+    }
+
+    Matrix atPosition = model;
+    atPosition.m[0][3] = position.x;
+    atPosition.m[1][3] = position.y;
+    atPosition.m[2][3] = position.z;
+    SetImmMatrices(holder, view, projection);
+    DrawAxes(holder, atPosition, 1.0f, 1.0f, 1.0f);
+    DrawAxes(holder, model, 1.0f, 1.0f, 1.0f);
 }
 
 void DrawSpotLight(f32 angle, f32 length, DrawHolder& holder, const nn::util::Float3& position, const nn::util::Float3& direction,

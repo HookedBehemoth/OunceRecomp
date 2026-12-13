@@ -812,7 +812,7 @@ static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, shadedSphere) == 0x3e50);
 struct PrimitiveShapeVertexArrays {
     u8 unk000[8] = {};
     VertexArray box;                          // +0x008
-    VertexArray unk1e8;                       // +0x1e8
+    VertexArray boxMeshVertices;              // +0x1e8: the vertices of boxTriangles and boxLines
     VertexArray cone;                         // +0x3c8
     VertexArray cylinder;                     // +0x5a8
     VertexArray capsule;                      // +0x788: system program DrawCapsule's (agl_capsule_draw)
@@ -827,7 +827,7 @@ struct PrimitiveShapeVertexArrays {
     VertexArray shadedSphere;                 // +0x1c28: the lit sphere's
 };
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, box) == 0x008);
-static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, unk1e8) == 0x1e8);
+static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, boxMeshVertices) == 0x1e8);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, cone) == 0x3c8);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, cylinder) == 0x5a8);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, unk968) == 0x968);

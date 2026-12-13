@@ -30,6 +30,8 @@ inline bool SetConstantPositions(const ShaderProgram& program, DrawHolder& holde
 /// A line from `from` to `to` of the width
 GUEST_REPLACE(agl_imm_line_draw) void DrawImmLine(f32 width, DrawHolder& holder, const nn::util::Float3& from,
                                                   const nn::util::Float3& to, const nn::util::Float4& color);
+/// The matrix's axes from its translation, `length` long: x red, y green, z blue, with the alpha (DrawImm's lines)
+GUEST_REPLACE(agl_axes_draw) void DrawAxes(DrawHolder& holder, const nn::util::MatrixRowMajor4x3f& matrix, f32 length, f32 width, f32 alpha);
 /// A triangle
 GUEST_REPLACE(agl_imm_triangle_draw) void DrawImmTriangle(DrawHolder& holder, const nn::util::Float3& a, const nn::util::Float3& b,
                                                           const nn::util::Float3& c, const nn::util::Float4& color);
@@ -115,6 +117,13 @@ GUEST_REPLACE(agl_capsule_draw) void DrawCapsule(f32 radius, DrawHolder& holder,
                                                  const nn::util::MatrixRowMajor4x4f& projection, bool isSolid);
 /// A spot light's cone of the angle and the length from the position along the direction, as lines in the colour
 /// (system program LightPrePassDev; the lights' debug draws)
+/// A movie camera's model at the camera matrix, scaled: a box for its body, a cone for its lens and two cylinders
+/// for its reels, lit (system program DevUtil) or as lines in the colour (the triangles in half the colour), then the
+/// camera's axes and the same at the position (the cameras' debug draw)
+GUEST_REPLACE(agl_camera_model_draw) void DrawCameraModel(f32 scale, DrawHolder& holder, const nn::util::MatrixRowMajor4x3f& camera,
+                                                          const nn::util::Float3& position, const nn::util::MatrixRowMajor4x3f& view,
+                                                          const nn::util::MatrixRowMajor4x4f& projection, bool drawsLines,
+                                                          const nn::util::Float4& color);
 GUEST_REPLACE(agl_spot_light_draw) void DrawSpotLight(f32 angle, f32 length, DrawHolder& holder, const nn::util::Float3& position,
                                                       const nn::util::Float3& direction, const nn::util::Float4& color,
                                                       const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection);

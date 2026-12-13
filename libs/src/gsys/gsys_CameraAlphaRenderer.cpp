@@ -92,7 +92,7 @@ void CameraAlphaItem::Draw(agl::DrawHolder& holder, u32 location, bool lines) co
     const agl::IndexStream* pLines;
     switch (shape) {
     case CameraAlphaShape::kBox:
-        pVertexArray = &vertexArrays.unk1e8;
+        pVertexArray = &vertexArrays.boxMeshVertices;
         pTriangles = &meshes.boxTriangles;
         pLines = &meshes.boxLines;
         break;

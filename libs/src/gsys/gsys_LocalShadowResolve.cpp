@@ -216,7 +216,7 @@ private:
             BindUniform(m_Holder, program, 0, MakeBlock(light));
             BindEnv(m_Holder, program, 1, m_View);
             BindCamera(m_Holder, program, 2, m_View);
-            const agl::VertexArray& vertices = agl::record::GetShapeVertexArrays().unk1e8;
+            const agl::VertexArray& vertices = agl::record::GetShapeVertexArrays().boxMeshVertices;
             agl::record::BindVertexStates(vertices, m_Holder);
             agl::record::BindVertexBuffers(vertices, m_Holder);
             const agl::IndexStream& box = agl::record::GetShapeMeshes().boxTriangles;

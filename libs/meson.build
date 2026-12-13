@@ -103,6 +103,7 @@ nn_sources = files(
     'src/sead/sead_StringUtil.cpp',
     'src/sead/sead_TreeMap.cpp',
     'src/sead/sead_Heap.cpp',
+    'src/sead/sead_Math.cpp',
     'src/sead/sead_Framework.cpp',
     'src/sead/sead_FileDevice.cpp',
     'src/sead/sead_Decompressor.cpp',
