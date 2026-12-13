@@ -119,6 +119,10 @@ GUEST_REPLACE(pass_copy_target) void CopyTexture(const agl::TextureData& from, a
 GUEST_REPLACE(texture_level_copy) void CopyTextureLevel(const agl::TextureData& from, agl::DrawHolder& holder, const agl::TextureData& to,
                                                         u32 layer, u32 level);
 
+/// A layer of a level of the first copied into a layer of a level of the second (texture_level_copy_to)
+GUEST_REPLACE(texture_level_copy_to) void CopyTextureLevelTo(const agl::TextureData& from, agl::DrawHolder& holder, const agl::TextureData& to,
+                                                             u32 toLayer, u32 toLevel, u32 fromLayer, u32 fromLevel);
+
 /// One level and layer of both, with a barrier before and after the copy (0: none)
 void CopyTexture(agl::DrawHolder& holder, const agl::TextureData& from, const agl::TextureData& to, u32 level, u32 layer,
                  u32 barrierBits = 0);

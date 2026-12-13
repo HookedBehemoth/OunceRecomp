@@ -26,6 +26,11 @@ GUEST_REPLACE(agl_imm_triangle_draw) void DrawImmTriangle(DrawHolder& holder, co
 GUEST_REPLACE(agl_imm_point_draw) void DrawImmPoint(DrawHolder& holder, const nn::util::Float3& position, const nn::util::Float4& color,
                                                     f32 size);
 
+/// count indices of the stream from first: instanced for more than one instance or a base instance, then with a base
+/// vertex, else the plain call; nothing for none
+GUEST_REPLACE(index_stream_draw_range) void DrawIndexRange(const IndexStream& indices, DrawHolder& holder, u32 first, u32 count,
+                                                           u32 instances, s32 baseVertex, u32 baseInstance);
+
 /// A range of an index stream, as the terrain's and the deformable models' stream tables draw it
 struct GUEST_CLASS(vt_stream_index_range) StreamIndexRange {
     const void* pVtable = nullptr;                // +0x00
@@ -39,12 +44,10 @@ struct GUEST_CLASS(vt_stream_index_range) StreamIndexRange {
     u8 reserved2c[0x38 - 0x2c] = {};
 
     /// count indices from firstOffset past its first, its base vertex moved by baseVertexOffset; count back
-    GUEST_VIRTUAL_DEFAULT(0x30, stream_index_range_draw_part, DrawPartOwn)
-    u32 DrawPart(DrawHolder& holder, u32 firstOffset, u32 count, u32 instances, s32 baseVertexOffset, u32 baseInstance);
-    GUEST_REPLACE(stream_index_range_draw_part)
-    u32 DrawPartOwn(DrawHolder& holder, u32 firstOffset, u32 count, u32 instances, s32 baseVertexOffset, u32 baseInstance);
-    /// All of it, one instance from baseInstance; its count back
-    GUEST_REPLACE(stream_index_range_draw) u32 Draw(DrawHolder& holder, u32 baseInstance);
+    GUEST_VIRTUAL_DEFAULT(0x30, stream_index_range_draw_part, DrawPartOwn) u32 DrawPart(DrawHolder& holder, u32 firstOffset, u32 count, u32 instances, s32 baseVertexOffset, u32 baseInstance);
+    GUEST_REPLACE(stream_index_range_draw_part) u32 DrawPartOwn(DrawHolder& holder, u32 firstOffset, u32 count, u32 instances, s32 baseVertexOffset, u32 baseInstance);
+    // (its virtual +0x28, stream_index_range_draw, stays the game's: it returns the count of a tail call through the
+    // slot above, which the boundary's register check cannot see written)
 };
 static_assert(NN_OFFSETOF(StreamIndexRange, pIndices) == 0x10);
 static_assert(NN_OFFSETOF(StreamIndexRange, baseVertex) == 0x1c);
@@ -56,6 +59,10 @@ static_assert(sizeof(StreamIndexRange) == 0x38);   // (terrain_streams_create's)
 GUEST_REPLACE(agl_color_sphere_draw) void DrawColorSphere(DrawHolder& holder, const nn::util::Float4& color,
                                                           const nn::util::MatrixRowMajor4x3f& model,
                                                           const nn::util::MatrixRowMajor4x4f& viewProjection);
+/// A sphere of two colours, top and bottom, through viewProjection * model (system program TopBottomColor)
+GUEST_REPLACE(agl_two_color_sphere_draw) void DrawTwoColorSphere(DrawHolder& holder, const nn::util::Float4& top, const nn::util::Float4& bottom,
+                                                                 const nn::util::MatrixRowMajor4x3f& model,
+                                                                 const nn::util::MatrixRowMajor4x4f& viewProjection);
 /// System program DevUtil's constants for a lit shape: model and view, projection * view * model, the two colours and
 /// the up direction through the view, normalized (the engine's)
 GUEST_CALL(agl_shaded_shape_constants_set) void SetShadedShapeConstants(DrawHolder& holder, const nn::util::MatrixRowMajor4x3f& model,

@@ -243,10 +243,15 @@ void SceneDispatchSource::DrawReduced(agl::DrawHolder& holder, u32 viewSlot, RmV
 }
 
 void CopyTextureLevel(const agl::TextureData& from, agl::DrawHolder& holder, const agl::TextureData& to, u32 layer, u32 level) {
-    const Region fromRegion = GetRegion(from.shape, level, layer);
-    const Region toRegion = GetRegion(to.shape, level, layer);
-    const TextureView fromView = GetLevelView(level);
-    const TextureView toView = GetLevelView(level);
+    CopyTextureLevelTo(from, holder, to, layer, level, layer, level);
+}
+
+void CopyTextureLevelTo(const agl::TextureData& from, agl::DrawHolder& holder, const agl::TextureData& to, u32 toLayer, u32 toLevel,
+                        u32 fromLayer, u32 fromLevel) {
+    const Region fromRegion = GetRegion(from.shape, fromLevel, fromLayer);
+    const Region toRegion = GetRegion(to.shape, toLevel, toLayer);
+    const TextureView fromView = GetLevelView(fromLevel);
+    const TextureView toView = GetLevelView(toLevel);
     agl::RenderManager& manager = agl::GetRenderManager();
     nn::gfx::CommandBuffer(holder.pCommands)
         .CopyTextureToTexture(manager.GetTexture(from.textureId).pNvnTexture, &fromView,

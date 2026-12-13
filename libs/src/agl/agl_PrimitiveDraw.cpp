@@ -97,6 +97,18 @@ void DrawImmArc(f32 start, f32 end, f32 offset, DrawHolder& holder, const nn::ut
     nn::gfx::CommandBuffer(holder.pCommands).Draw(nn::gfx::PrimitiveTopology_LineStrip, static_cast<s32>(vertices), 0);
 }
 
+namespace {
+
+void DrawSphereMesh(DrawHolder& holder) {
+    const auto& arrays = static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->sphere;
+    BindVertexStates(arrays, holder);
+    BindVertexBuffers(arrays, holder);
+    const IndexStream& sphere = static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes)->sphere;
+    DrawIndices(sphere, holder, sphere.primitive, 1);
+}
+
+}  // namespace
+
 void DrawColorSphere(DrawHolder& holder, const nn::util::Float4& color, const nn::util::MatrixRowMajor4x3f& model,
                      const nn::util::MatrixRowMajor4x4f& viewProjection) {
     constexpr u32 kConstant_Matrix = 0;
@@ -106,11 +118,21 @@ void DrawColorSphere(DrawHolder& holder, const nn::util::Float4& color, const nn
     const nn::util::MatrixRowMajor4x4f matrix = nn::util::MatrixMultiplyFusedWLast(viewProjection, model);
     SetConstantMatrix44(program, holder, kConstant_Matrix, &matrix.m[0][0]);
     SetConstantVec4Copy(program, holder, kConstant_SphereColor, &color.x);
-    const auto& arrays = static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->sphere;
-    BindVertexStates(arrays, holder);
-    BindVertexBuffers(arrays, holder);
-    const IndexStream& sphere = static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes)->sphere;
-    DrawIndices(sphere, holder, sphere.primitive, 1);
+    DrawSphereMesh(holder);
+}
+
+void DrawTwoColorSphere(DrawHolder& holder, const nn::util::Float4& top, const nn::util::Float4& bottom,
+                        const nn::util::MatrixRowMajor4x3f& model, const nn::util::MatrixRowMajor4x4f& viewProjection) {
+    constexpr u32 kConstant_Matrix = 0;
+    constexpr u32 kConstant_Top = 0x10;
+    constexpr u32 kConstant_Bottom = 0x11;
+    const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::TopBottomColor);
+    BindProgram(program, holder);
+    const nn::util::MatrixRowMajor4x4f matrix = nn::util::MatrixMultiplyFusedWLast(viewProjection, model);
+    SetConstantMatrix44(program, holder, kConstant_Matrix, &matrix.m[0][0]);
+    SetConstantVec4Copy(program, holder, kConstant_Top, &top.x);
+    SetConstantVec4Copy(program, holder, kConstant_Bottom, &bottom.x);
+    DrawSphereMesh(holder);
 }
 
 void DrawShadedSphere(f32 radius, DrawHolder& holder, const nn::util::Float3& center, const nn::util::Float4& color,
@@ -132,25 +154,24 @@ void DrawShadedSphere(f32 radius, DrawHolder& holder, const nn::util::Float3& ce
     DrawIndices(sphere, holder, sphere.primitive, 1);
 }
 
-u32 StreamIndexRange::DrawPartOwn(DrawHolder& holder, u32 firstOffset, u32 count, u32 instances, s32 baseVertexOffset, u32 baseInstance) {
-    if (count == 0) return count;
-    const IndexStream& indices = *pIndices;
-    const s32 vertex = baseVertex + baseVertexOffset;
-    const u32 first = firstIndex + firstOffset;
+void DrawIndexRange(const IndexStream& indices, DrawHolder& holder, u32 first, u32 count, u32 instances, s32 baseVertex, u32 baseInstance) {
+    if (count == 0) return;
     const u64 address = nn::gfx::Buffer::GetAddress(&indices.buffer) + static_cast<u32>(indices.indexSize * first);
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    // (instanced for more than one or a base instance, then with a base vertex, else the plain call)
     if (instances > 1 || baseInstance != 0) {
-        cmd.DrawElements(indices.primitive, indices.indexType, address, static_cast<s32>(count), static_cast<s32>(instances), vertex,
+        cmd.DrawElements(indices.primitive, indices.indexType, address, static_cast<s32>(count), static_cast<s32>(instances), baseVertex,
                          static_cast<s32>(baseInstance));
-    } else if (vertex != 0) {
-        cmd.DrawElements(indices.primitive, indices.indexType, address, static_cast<s32>(count), 1, vertex, 0);
+    } else if (baseVertex != 0) {
+        cmd.DrawElements(indices.primitive, indices.indexType, address, static_cast<s32>(count), 1, baseVertex, 0);
     } else {
         cmd.DrawElements(indices.primitive, indices.indexType, address, static_cast<s32>(count));
     }
-    return count;
 }
 
-u32 StreamIndexRange::Draw(DrawHolder& holder, u32 baseInstance) { return DrawPart(holder, 0, indexCount, 1, 0, baseInstance); }
+u32 StreamIndexRange::DrawPartOwn(DrawHolder& holder, u32 firstOffset, u32 count, u32 instances, s32 baseVertexOffset, u32 baseInstance) {
+    if (count == 0) return count;
+    DrawIndexRange(*pIndices, holder, firstIndex + firstOffset, count, instances, baseVertex + baseVertexOffset, baseInstance);
+    return count;
+}
 
 }  // namespace agl::record
