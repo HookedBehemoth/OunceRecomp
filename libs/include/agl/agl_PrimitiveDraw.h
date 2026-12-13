@@ -2,6 +2,7 @@
 
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawHolder.h"
+#include "agl/agl_DynamicTextureAllocator.h"
 #include "engine/engine_Boundary.h"
 #include "nn/util/util_MathTypes.h"
 
@@ -86,5 +87,20 @@ GUEST_REPLACE(agl_imm_arc_draw) void DrawImmArc(f32 start, f32 end, f32 offset, 
                                                 const nn::util::MatrixRowMajor4x3f& model,
                                                 const nn::util::MatrixRowMajor4x4f& viewProjection, const nn::util::Float4& color,
                                                 u32 resolution);
+
+/// What the depth visualizer draws: a dynamic texture (bloom_debug_draw's records point at one)
+struct GUEST_CLASS() DepthVisualizeSource {
+    u8 reserved00[0x60];
+    const DynamicTexture* pTexture;   // +0x60
+};
+static_assert(NN_OFFSETOF(DepthVisualizeSource, pTexture) == 0x60);
+
+/// The most depth steps DrawDepthVisualized takes
+constexpr u32 kMaxDepthVisualizeSteps = 32;
+
+/// The source's texture over the viewport by system program DepthVisualize, between near and far, coloured by steps at
+/// depths (ordered by their depths for the program); nothing without a texture
+GUEST_REPLACE(agl_depth_visualize_draw) void DrawDepthVisualized(f32 near, f32 far, DrawHolder& holder, const DepthVisualizeSource& source,
+                                                                 u32 stepCount, const f32* pDepths, const nn::util::Float4* pColors);
 
 }  // namespace agl::record

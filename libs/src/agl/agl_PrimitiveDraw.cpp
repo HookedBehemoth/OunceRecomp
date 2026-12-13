@@ -1,6 +1,7 @@
 #include "agl/agl_PrimitiveDraw.h"
 
 #include "agl/agl_DrawRecord.h"
+#include "agl/agl_RecordSampler.h"
 #include "agl/agl_TextureDraw.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_Math.h"
@@ -166,6 +167,46 @@ void DrawIndexRange(const IndexStream& indices, DrawHolder& holder, u32 first, u
     } else {
         cmd.DrawElements(indices.primitive, indices.indexType, address, static_cast<s32>(count));
     }
+}
+
+void DrawDepthVisualized(f32 near, f32 far, DrawHolder& holder, const DepthVisualizeSource& source, u32 stepCount, const f32* pDepths,
+                         const nn::util::Float4* pColors) {
+    enum Constant : u32 { Constant_Near, Constant_Far, Constant_Depths, Constant_Colors, Constant_StepCount };
+    constexpr u32 kSlot_Depth = 0;
+    if (source.pTexture == nullptr) return;
+    Sampler sampler(false);
+    sampler.Set(static_cast<const TextureData*>(source.pTexture));
+    DrawState state;
+    Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    state.flags |= 1u;
+    Apply(state, holder);
+
+    // each step at the place of its depth among the others (the program's steps go from near to far)
+    nn::util::Float4 depths[kMaxDepthVisualizeSteps] = {};
+    nn::util::Float4 colors[kMaxDepthVisualizeSteps];
+    for (auto& color : colors) color = {0.0f, 0.0f, 0.0f, 1.0f};
+    for (u32 i = 0; i < stepCount; i++) {
+        u32 rank = 0;
+        for (u32 k = 0; k < stepCount; k++) {
+            if (i != k && pDepths[k] < pDepths[i]) rank++;
+        }
+        depths[rank].x = pDepths[i];
+        colors[rank] = pColors[i];
+    }
+    const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::DepthVisualize);
+    BindProgram(program, holder);
+    SetConstantFloat(program, holder, Constant_Near, near);
+    SetConstantFloat(program, holder, Constant_Far, far);
+    SetConstantWord(program, holder, Constant_StepCount, stepCount);
+    SetConstant(holder, program, Constant_Depths, depths, sizeof(nn::util::Float4) * stepCount);
+    SetConstant(holder, program, Constant_Colors, colors, sizeof(nn::util::Float4) * stepCount);
+    BindTexture(program, holder, kSlot_Depth, sampler.Get());
+    BindVertexStates(GetShapeVertexArrays().screenQuad, holder);
+    BindVertexBuffers(GetShapeVertexArrays().screenQuad, holder);
+    const auto& indices = GetShapeMeshes().screenQuad;
+    DrawIndices(indices, holder, indices.primitive, 1);
 }
 
 u32 StreamIndexRange::DrawPartOwn(DrawHolder& holder, u32 firstOffset, u32 count, u32 instances, s32 baseVertexOffset, u32 baseInstance) {
