@@ -630,6 +630,10 @@ void Dispatch(DrawHolder& holder, u32 groupsX, u32 groupsY, u32 groupsZ) {
     nn::gfx::CommandBuffer(holder.pCommands).Dispatch(static_cast<s32>(groupsX), static_cast<s32>(groupsY), static_cast<s32>(groupsZ));
 }
 
+void DispatchIndirect(DrawHolder& holder, const UniformBlock& block, s32 element, u64 offset) {
+    nn::gfx::CommandBuffer(holder.pCommands).DispatchIndirect(block.GetElementGpuAddress(static_cast<u32>(element)) + offset);
+}
+
 void SetPointSize(const void*, DrawHolder& holder, f32 size) { nn::gfx::CommandBuffer(holder.pCommands).SetPointSize(size); }
 
 void SetLineWidth(const void*, DrawHolder& holder, f32 width) { nn::gfx::CommandBuffer(holder.pCommands).SetLineWidth(width); }

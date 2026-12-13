@@ -2,6 +2,7 @@
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_LocalTargets.h"
+#include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
@@ -174,6 +175,460 @@ void FilterAA::DrawReduce(DrawHolder& holder, u32 viewSlot, const FilterAADrawAr
     record::FreeTexture(pReduced);
 }
 
+namespace {
+
+/// The groups of 16 that cover the size (the last part one too)
+u32 GetGroups16(f32 size) {
+    const f32 groups = size * 0.0625f;
+    const s32 whole = static_cast<s32>(groups);
+    return static_cast<u32>(whole + ((groups != static_cast<f32>(whole) && groups >= 0.0f) ? 1 : 0));
+}
+
+/// A viewport of the rectangle from the corner at (x, y) (f_80dd9840)
+Viewport MakeRectangle(f32 x, f32 y, f32 width, f32 height) {
+    const f32 x1 = width + x;
+    const f32 y1 = height + y;
+    Viewport viewport;
+    viewport.vtable = record::GetViewportVirtuals();
+    viewport.bounds.x0 = x1 <= x ? x1 : x;
+    viewport.bounds.y0 = y1 <= y ? y1 : y;
+    viewport.bounds.x1 = x1 <= x ? x : x1;
+    viewport.bounds.y1 = y1 <= y ? y : y1;
+    viewport.bounds.mode = s_ViewportMode;
+    viewport.bounds.depthNear = 0.0f;
+    viewport.bounds.depthFar = 1.0f;
+    return viewport;
+}
+
+/// The view's buffer of its color target alone, over the rectangle
+void SetBufferArea(FilterAAView& view, const Viewport& area) {
+    for (s32 i = 1; i < RenderBuffer::ColorTargetCount; ++i) view.buffer.SetRenderTargetColor(i, nullptr);
+    view.buffer.SetRenderTargetDepth(nullptr);
+    view.buffer.SetRenderTargetColor(0, &view.target);
+    view.buffer.SetPhysicalArea(area.bounds.x0, area.bounds.y0, area.bounds.x1, area.bounds.y1);
+    view.buffer.SetVirtualSize(area.bounds.x1 - area.bounds.x0, area.bounds.y1 - area.bounds.y0);
+}
+
+/// The program's image at its index-th image location
+void BindImageAt(DrawHolder& holder, const ShaderProgram& program, u32 index, TextureImage& image) {
+    record::ResolveProgram(program.state.lock, program);
+    BindImage(image, holder, program.pSlots50[program.slots50Count > index ? index : 0u].location, 0);
+}
+
+void BindLineConstants(DrawHolder& holder, const ShaderProgram& program, const FilterAAView& view) {
+    record::ResolveProgram(program.state.lock, program);
+    record::BindBlockAt(view.lineConstants, holder, program.pUniformLocations[0].location, 0);
+}
+
+void Barrier(DrawHolder& holder, const TextureData& texture, u32 flags) {
+    record::BarrierStages stages;
+    stages.flags = flags;
+    record::Barrier(texture.memory, holder, stages);
+}
+
+void Barrier(DrawHolder& holder, const RenderBuffer& buffer, u32 flags) {
+    record::BarrierStages stages;
+    stages.flags = flags;
+    record::Barrier(buffer, holder, stages);
+}
+
+constexpr u32 kBarrier_Shader = 1;
+constexpr u32 kBarrier_Texture = 2;
+
+}  // namespace
+
+void FilterAA::DrawLumaOfPreset(DrawHolder& holder, TextureSamplerData& color, const f32* pSize, u32 preset) const {
+    constexpr f32 kLumaEdges[2][3] = {{0.3f, 0.1875f, 0.15f}, {0.15f, 0.09375f, 0.075f}};
+    constexpr s32 kLumaQuality = 5;
+    f32 edge[4] = {1.5f, 1.5f, 1.0f, 1.0f};
+    if (preset < 3) {
+        edge[0] = kLumaEdges[0][preset];
+        edge[1] = kLumaEdges[1][preset];
+    }
+    struct {
+        f32 subpixel;
+        u32 value7e8;
+        f32 rcpSpan;
+        f32 scale;
+    } settings = {subpixel, value7e8, 1.0f / (edgeSpan * 8.0f), edgeScale * kEdgeScaleFactor};
+    DrawLuma(holder, color, pSize, kLumaQuality, 1, edge, reinterpret_cast<const f32*>(&settings));
+}
+
+void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg) {
+    constexpr auto kFormat_Luma = static_cast<TextureFormat>(1);
+    constexpr auto kFormat_Lines = static_cast<TextureFormat>(10);
+    constexpr auto kFormat_LinesCompute = static_cast<TextureFormat>(30);
+    constexpr auto kFormat_Weights = static_cast<TextureFormat>(30);
+    constexpr auto kFormat_StorageA = static_cast<TextureFormat>(21);
+    constexpr auto kFormat_StorageB = static_cast<TextureFormat>(24);
+    constexpr auto kFormat_Stencil = static_cast<TextureFormat>(92);
+    constexpr u32 kStorageWidth = 1024;
+    constexpr f32 kThresholds[3] = {0.15f, 0.1f, 0.075f};
+    constexpr f32 kContrasts[3] = {2.5f, 2.25f, 2.0f};
+    constexpr s32 kWeightPresets = 4;
+    enum : u32 { Slot_Color = 0, Slot_History = 1, Slot_Velocity = 2, Slot_Luma = 3, Slot_Lines = 4, Slot_Weights = 5,
+                 Slot_Search = 6, Slot_Area = 7 };
+
+    if (amount <= 0.0f) {
+        CopyPicture(holder, arg);
+        arg.pTarget->UnbindFrame(holder);
+        return;
+    }
+    FilterAAView& view = GetView(viewSlot);
+    TextureSamplerData& color = *arg.pColor;
+    const u32 colorWidth = GetShownWidth(color);
+    const u32 colorHeight = GetShownHeight(color);
+    const f32 size[2] = {static_cast<f32>(colorWidth), static_cast<f32>(colorHeight)};
+    f32 pixels[2];
+    CalcPixelSize(pixels, *arg.pViewport, *arg.pTarget);
+    const f32 targetSize[2] = {static_cast<f32>(static_cast<u32>(pixels[0])), static_cast<f32>(static_cast<u32>(pixels[1]))};
+    const Viewport colorArea = MakeRectangle(0.0f, 0.0f, size[0], size[1]);
+
+    const bool isCompute = lineCompute != 0;
+    const bool hasStencil = !isCompute && lineStencil != 0;
+    const bool stencilFromDepth = hasStencil && lineStencilFromDepth != 0;
+    const bool hasHistory = lineHistory == 1;
+
+    // the constants (the pixel passes take them as constants, the compute passes from the view's block)
+    nn::util::Float4 constants[6] = {};
+    constants[0] = {size[0], size[1], 1.0f / size[0], 1.0f / size[1]};
+    f32 threshold = lineThreshold;
+    u32 contrast = lineContrast;
+    if (lineThresholdPreset < 3) {
+        threshold = kThresholds[lineThresholdPreset];
+        contrast = std::bit_cast<u32>(kContrasts[lineThresholdPreset]);
+    }
+    constants[1] = {threshold, std::bit_cast<f32>(contrast), 0.0f, 0.0f};
+    constants[2] = {0.75f, 0.0f, 0.0f, 0.0f};
+    if (hasHistory) {
+        const f32 scale = (view.flags & FilterAAView::Flag_DoubleHistory) != 0 ? 2.0f : 1.0f;
+        constants[3] = {scale, scale, scale, 0.0f};
+    }
+    constants[4] = {arg.historyScale, 1.0f / arg.historyScale, 0.0f, 0.0f};
+    constants[5] = {0.001f, 0.0f, std::bit_cast<f32>(lineValue948), 0.0f};
+    // the edge storage's rows: the pixels in 1024s, the rows rounded up to 64
+    const u32 pixelCount = colorHeight * colorWidth;
+    u32 storageRows = (pixelCount >> 10) + ((pixelCount & 0x3ff) != 0 ? 1 : 0);
+    if ((storageRows & 0x3f) != 0) storageRows = (storageRows & 0x7fffc0) + 0x40;
+    if (lineResolveCompute != 0 || isCompute) {
+        UniformBlock& block = view.lineConstants;
+        block.SetCurrentCopy(block.GetNextCopy());
+        for (s32 i = 0; i < 6; ++i) block.WriteMember(i, constants[i]);
+        block.FlushElement(0);
+    }
+    DrawState drawState;
+    record::Initialize(drawState);
+    drawState.depthTest = 0;
+    drawState.depthWrite = 0;
+    drawState.flags &= ~1u;
+
+    // the luma, when it is not given
+    DynamicTexture* pOwnLuma = nullptr;
+    DynamicTexture* pLuma = arg.pLuma;
+    if (pLuma == nullptr) {
+        DynamicTextureDesc desc;
+        desc.pName = "luma";
+        desc.format = kFormat_Luma;
+        desc.width = colorWidth;
+        desc.height = colorHeight;
+        desc.unk28 = lumaFormat;
+        pOwnLuma = &record::AllocateTexture(holder, desc, engine::TexturePlace::LineMapLuma);
+        view.colorSampler.Show(color);
+        view.target.Show(*pOwnLuma, view.target.level, view.target.layer);
+        for (s32 i = 1; i < RenderBuffer::ColorTargetCount; ++i) view.buffer.SetRenderTargetColor(i, nullptr);
+        view.buffer.SetRenderTargetDepth(nullptr);
+        view.buffer.SetRenderTargetColor(0, &view.target);
+        view.buffer.SetVirtualSize(size[0], size[1]);
+        view.buffer.SetPhysicalArea(size[0] <= 0.0f ? size[0] : 0.0f, 0.0f, size[0] <= 0.0f ? 0.0f : size[0], size[1]);
+        const Viewport lumaViewport = record::MakeViewport(view.buffer);
+        record::BeginTargets(view.buffer, holder, &lumaViewport, 1);
+        record::SetViewport(lumaViewport, holder, view.buffer);
+        record::Apply(drawState, holder);
+        DrawLumaOfPreset(holder, view.colorSampler, size, lineLumaPreset);
+        record::PopTarget(view.buffer, holder);
+        pLuma = pOwnLuma;
+    }
+
+    // the edges into the line map
+    DynamicTexture* pLines = nullptr;
+    DynamicTexture* pStorage = nullptr;
+    DynamicTexture* pStencil = nullptr;
+    const auto allocate = [&](const char* pName, TextureFormat format, u32 width, u32 height, engine::TexturePlace place) {
+        DynamicTextureDesc desc;
+        desc.pName = pName;
+        desc.format = format;
+        desc.width = width;
+        desc.height = height;
+        return &record::AllocateTexture(holder, desc, place);
+    };
+    RenderBufferClearValues clearValues;
+    clearValues.depth = 1.0f;
+    bool drawsEdges = true;
+    if (hasStencil) {
+        pStencil = allocate("stencilDepth", kFormat_Stencil, colorWidth, colorHeight, engine::TexturePlace::LineMapStencil);
+        view.depthTarget.Show(*pStencil, view.depthTarget.level, view.depthTarget.layer);
+        if (stencilFromDepth) {
+            // the stencil cleared with the line map
+            pLines = allocate("lineMap", kFormat_LinesCompute, colorWidth, colorHeight, engine::TexturePlace::LineMapStencilLines);
+            SetBufferArea(view, colorArea);
+            view.buffer.SetRenderTargetDepth(&view.depthTarget);
+            view.target.Show(*pLines, 0, 0);
+            constexpr u32 kColorAndStencil = 0x101;
+            record::SetUpTargets(view.buffer, holder, colorArea, kColorAndStencil, kColorAndStencil, clearValues);
+            record::PopTarget(view.buffer, holder);
+            Barrier(holder, view.buffer, kBarrier_Texture);
+            Barrier(holder, view.target.texture, kBarrier_Texture);
+            Barrier(holder, view.depthTarget.texture, kBarrier_Texture);
+            for (s32 i = 0; i < RenderBuffer::ColorTargetCount; ++i) view.buffer.SetRenderTargetColor(i, nullptr);
+            view.buffer.SetRenderTargetDepth(nullptr);
+        }
+    } else if (isCompute) {
+        drawsEdges = false;
+        pLines = allocate("lineMap", kFormat_LinesCompute, colorWidth, colorHeight, engine::TexturePlace::LineMapComputeLines);
+        pStorage = allocate("edgeStorage", lineFormat == 0 ? kFormat_StorageB : kFormat_StorageA, kStorageWidth, storageRows,
+                            engine::TexturePlace::LineMapEdgeStorage);
+        // the line counts cleared
+        const Viewport countsArea = MakeRectangle(0.0f, 0.0f, static_cast<f32>(GetShownWidth(view.lineCounts)),
+                                                  static_cast<f32>(GetShownHeight(view.lineCounts)));
+        SetBufferArea(view, countsArea);
+        view.target.Show(view.lineCounts, 0, 0);
+        record::SetUpTargets(view.buffer, holder, colorArea, 1, 1, clearValues);
+        record::PopTarget(view.buffer, holder);
+        Barrier(holder, view.buffer, kBarrier_Texture);
+        Barrier(holder, view.target.texture, kBarrier_Texture);
+        // the line map cleared
+        view.target.Show(*pLines, view.target.level, view.target.layer);
+        SetBufferArea(view, colorArea);
+        record::SetUpTargets(view.buffer, holder, colorArea, 1, 1, clearValues);
+        record::PopTarget(view.buffer, holder);
+        Barrier(holder, view.target.texture, kBarrier_Texture);
+        // the edges
+        view.colorSampler.Show(*pLuma);
+        const ShaderProgram& program = *pLineEdgeComputePrograms[lineFormat];
+        record::BindProgram(program, holder);
+        record::Image lines(*pLines);
+        record::Image counts(view.lineCounts);
+        record::Image storage(*pStorage);
+        BindImageAt(holder, program, 0, lines.Get());
+        BindImageAt(holder, program, 1, counts.Get());
+        BindImageAt(holder, program, 2, storage.Get());
+        BindLineConstants(holder, program, view);
+        record::BindTexture(program, holder, Slot_Luma, view.colorSampler);
+        record::Dispatch(holder, GetGroups16(size[0]), GetGroups16(size[1]), 1);
+        Barrier(holder, lines.Get(), kBarrier_Shader);
+        Barrier(holder, counts.Get(), kBarrier_Shader);
+        Barrier(holder, storage.Get(), kBarrier_Shader);
+        if (lineIndirect == 1) {
+            // the weight pass's groups from the counts
+            const ShaderProgram& arguments = *pLineArgumentsProgram;
+            record::BindProgram(arguments, holder);
+            counts.Get().Show(view.lineCounts, counts.Get().level, counts.Get().layer);
+            BindImageAt(holder, arguments, 1, counts.Get());
+            record::ResolveProgram(arguments.state.lock, arguments);
+            record::BindBlock(view.lineArguments, holder, arguments.pStorageLocations[0].location, 0);
+            record::Dispatch(holder, 1, 1, 1);
+            record::FlushForRead(holder, view.lineArguments);
+        }
+    }
+    if (drawsEdges) {
+        if (pLines == nullptr) {
+            pLines = allocate("lineMap", kFormat_Lines, colorWidth, colorHeight, engine::TexturePlace::LineMapLines);
+        }
+        view.colorSampler.Show(*pLuma);
+        view.target.Show(*pLines, view.target.level, view.target.layer);
+        SetBufferArea(view, colorArea);
+        if (hasStencil) view.buffer.SetRenderTargetDepth(&view.depthTarget);
+        record::BeginTargets(view.buffer, holder, &colorArea, 0);
+        const Viewport edgeViewport = record::MakeViewport(view.buffer);
+        record::SetViewport(edgeViewport, holder, view.buffer);
+        const ShaderProgram& program = *pLineEdgePrograms[stencilFromDepth ? 1 : 0][hasStencil && !stencilFromDepth ? 1 : 0];
+        record::BindProgram(program, holder);
+        record::SetConstantVec4(program, holder, 0, &constants[0].x);
+        record::SetConstantVec4(program, holder, 1, &constants[1].x);
+        record::BindTexture(program, holder, Slot_Luma, view.colorSampler);
+        DrawState edgeState;
+        record::Initialize(edgeState);
+        edgeState.depthTest = hasStencil ? 1 : 0;
+        edgeState.depthWrite = hasStencil ? 1 : 0;
+        edgeState.flags &= ~1u;
+        record::Apply(edgeState, holder);
+        DrawScreenQuad(holder);
+        record::PopTarget(view.buffer, holder);
+        Barrier(holder, view.target.texture, kBarrier_Texture);
+        if (hasStencil) Barrier(holder, view.depthTarget.texture, kBarrier_Texture);
+    }
+    if (pOwnLuma != nullptr) record::FreeTexture(pOwnLuma);
+
+    // the weights
+    DynamicTexture* pWeights = allocate("weightMap", kFormat_Weights, colorWidth, colorHeight, engine::TexturePlace::LineMapWeights);
+    const s32 weightPreset = lineWeightPreset > kWeightPresets - 1 ? 0 : lineWeightPreset;
+    view.colorSampler.Show(*pLines);
+    view.target.Show(*pWeights, view.target.level, view.target.layer);
+    SetBufferArea(view, colorArea);
+    if (!isCompute) {
+        const Viewport weightViewport = record::MakeViewport(view.buffer);
+        if (lineStencil == 0) {
+            record::BeginTargets(view.buffer, holder, &weightViewport, 0);
+        } else {
+            view.buffer.SetRenderTargetDepth(&view.depthTarget);
+            record::BeginTargets(view.buffer, holder, &weightViewport, 0);
+            record::SetViewport(weightViewport, holder, view.buffer);
+            // DOUBT: the game's clear color is a stack object it does not set on this path; zeros here
+            const f32 clearColor[4] = {};
+            const Viewport clearViewport = record::MakeViewport(view.buffer);
+            record::ClearTarget(view.buffer, holder, 0, record::ClearFlag::Color, clearColor, 0, clearViewport, 1.0f);
+        }
+        record::SetViewport(weightViewport, holder, view.buffer);
+        const ShaderProgram& program = *pLineWeightPrograms[weightPreset];
+        record::BindProgram(program, holder);
+        record::SetConstantVec4(program, holder, 0, &constants[0].x);
+        record::SetConstantVec4(program, holder, 2, &constants[2].x);
+        record::SetConstantVec4(program, holder, 3, &constants[3].x);
+        record::BindTexture(program, holder, Slot_Lines, view.colorSampler);
+        record::BindTexture(program, holder, Slot_Area, areaSampler);
+        record::BindTexture(program, holder, Slot_Search, searchSampler);
+        DrawState weightState;
+        record::Initialize(weightState);
+        weightState.depthTest = lineStencil;
+        weightState.depthWrite = 0;
+        weightState.flags &= ~1u;
+        record::Apply(weightState, holder);
+        DrawScreenQuad(holder);
+        record::PopTarget(view.buffer, holder);
+        // DOUBT: the game's barrier stages are a stack object it reuses; the texture's (2) here
+        Barrier(holder, view.target.texture, kBarrier_Texture);
+    } else {
+        const Viewport weightViewport = record::MakeViewport(view.buffer);
+        record::SetUpTargets(view.buffer, holder, weightViewport, 1, 1, clearValues);
+        record::PopTarget(view.buffer, holder);
+        Barrier(holder, view.target.texture, kBarrier_Texture);
+        const ShaderProgram& program = *pLineWeightComputePrograms[weightPreset][lineFormat];
+        record::BindProgram(program, holder);
+        record::Image weights(*pWeights);
+        record::Image counts(view.lineCounts);
+        record::Image storage(*pStorage);
+        BindImageAt(holder, program, 0, weights.Get());
+        BindImageAt(holder, program, 1, counts.Get());
+        BindImageAt(holder, program, 2, storage.Get());
+        BindLineConstants(holder, program, view);
+        record::BindTexture(program, holder, Slot_Lines, view.colorSampler);
+        record::BindTexture(program, holder, Slot_Area, areaSampler);
+        record::BindTexture(program, holder, Slot_Search, searchSampler);
+        if (lineIndirect == 1) {
+            record::DispatchIndirect(holder, view.lineArguments, 0, 0);
+        } else {
+            const f32 groups = static_cast<f32>(storageRows) / 64.0f;
+            const s32 whole = static_cast<s32>(groups);
+            record::Dispatch(holder, static_cast<u32>(whole + (groups != static_cast<f32>(whole) ? 1 : 0)), 1, 1);
+        }
+        Barrier(holder, weights.Get(), kBarrier_Shader);
+        Barrier(holder, counts.Get(), kBarrier_Shader);
+        Barrier(holder, storage.Get(), kBarrier_Shader);
+    }
+    record::FreeTexture(pLines);
+    if (pStencil != nullptr) record::FreeTexture(pStencil);
+    if (pStorage != nullptr) record::FreeTexture(pStorage);
+
+    // the blend: into the target, a screen of its own (resizes) or the frame's history
+    const TextureFormat targetFormat = arg.pTarget->GetRenderTargetColor(0)->texture.format;
+    DynamicTexture* pScreen = nullptr;
+    FilterAAHistory* pHistory = nullptr;
+    bool isIntoTarget = true;
+    if (!hasHistory) {
+        if (resizes == 1) {
+            pScreen = allocate("temporaryScreen", targetFormat, colorWidth, colorHeight, engine::TexturePlace::LineMapScreen);
+            view.target.Show(*pScreen, view.target.level, view.target.layer);
+            SetBufferArea(view, colorArea);
+            isIntoTarget = false;
+        }
+    } else {
+        pHistory = GetHistory(viewSlot, view.historyIndex, static_cast<u32>(targetFormat), size);
+        view.target.Show(pHistory->texture, view.target.level, view.target.layer);
+        SetBufferArea(view, colorArea);
+        isIntoTarget = false;
+    }
+    if (lineResolveCompute == 0) {
+        if (isIntoTarget) {
+            record::BeginTargets(*arg.pTarget, holder, arg.pViewport, 0);
+            record::SetViewport(*arg.pViewport, holder, *arg.pTarget);
+        } else {
+            const Viewport blendViewport = record::MakeViewport(view.buffer);
+            record::BeginTargets(view.buffer, holder, &blendViewport, 0);
+            record::SetViewportAlone(blendViewport, holder, view.buffer);
+        }
+        view.colorSampler.Show(*pWeights);
+        const ShaderProgram& program = *pLineResolveProgram;
+        record::BindProgram(program, holder);
+        record::SetConstantVec4(program, holder, 0, &constants[0].x);
+        record::SetConstantVec4(program, holder, 5, &constants[5].x);
+        record::BindTexture(program, holder, Slot_Color, color);
+        record::BindTexture(program, holder, Slot_Weights, view.colorSampler);
+        record::Apply(drawState, holder);
+        DrawScreenQuad(holder);
+        if (isIntoTarget) {
+            arg.pTarget->UnbindFrame(holder);
+            record::FreeTexture(pWeights);
+            return;
+        }
+        record::PopTarget(view.buffer, holder);
+    } else {
+        view.colorSampler.Show(*pWeights);
+        const ShaderProgram& program = *pLineResolveComputeProgram;
+        record::BindProgram(program, holder);
+        record::Image output(isIntoTarget ? arg.pTarget->GetRenderTargetColor(0)->texture : view.target.texture);
+        BindImageAt(holder, program, 0, output.Get());
+        BindLineConstants(holder, program, view);
+        record::BindTexture(program, holder, Slot_Color, color);
+        record::BindTexture(program, holder, Slot_Weights, view.colorSampler);
+        const f32* pSize = isIntoTarget ? targetSize : size;
+        record::Dispatch(holder, GetGroups16(pSize[0]), GetGroups16(pSize[1]), 1);
+        Barrier(holder, output.Get(), kBarrier_Shader);
+    }
+    record::FreeTexture(pWeights);
+
+    if (hasHistory) {
+        // this frame's with the frame before
+        Barrier(holder, view.buffer, kBarrier_Texture);
+        const u32 count = view.historyCount;
+        const s32 before = static_cast<s32>(view.historyIndex + count - 1);
+        const u32 index = static_cast<u32>(count != 0 ? before % static_cast<s32>(count) : before);
+        FilterAAHistory& last = view.history[index > 1 ? 0 : index];
+        record::BeginTargets(*arg.pTarget, holder, arg.pViewport, 0);
+        record::SetViewport(*arg.pViewport, holder, *arg.pTarget);
+        record::Apply(drawState, holder);
+        if (last.isValid == 1) {
+            // DOUBT: the game makes this sampler with its constructor (f_80ec8de0) and shows the texture on it
+            TextureSamplerData velocity;
+            const ShaderProgram& program = *pLineHistoryPrograms[arg.pVelocity != nullptr ? 1 : 0];
+            record::BindProgram(program, holder);
+            record::SetConstantVec4(program, holder, 0, &constants[0].x);
+            record::SetConstantVec4(program, holder, 4, &constants[4].x);
+            record::SetConstantVec4(program, holder, 5, &constants[5].x);
+            record::BindTexture(program, holder, Slot_Color, pHistory->sampler);
+            record::BindTexture(program, holder, Slot_History, last.sampler);
+            if (arg.pVelocity != nullptr) {
+                velocity.Initialize(*arg.pVelocity);
+                record::BindTexture(program, holder, Slot_Velocity, velocity);
+            }
+            DrawScreenQuad(holder);
+        } else {
+            gsys::DrawFullTexture(holder, pHistory->sampler, {});
+        }
+        arg.pTarget->UnbindFrame(holder);
+        return;
+    }
+    if (pScreen == nullptr) return;
+    // the screen over the target
+    Barrier(holder, view.buffer, kBarrier_Texture);
+    record::BeginTargets(*arg.pTarget, holder, arg.pViewport, 0);
+    record::SetViewport(*arg.pViewport, holder, *arg.pTarget);
+    TextureSamplerData screen;
+    screen.Initialize(*pScreen);
+    gsys::DrawFullTexture(holder, screen, {});
+    arg.pTarget->UnbindFrame(holder);
+    record::FreeTexture(pScreen);
+}
+
 void FilterAA::DrawLuma(DrawHolder& holder, TextureSamplerData& color, const f32* pSize, s32 quality, u32 isAsked, const f32* pEdge,
                         const f32* pSettings) const {
     const f32 rcpFrame[4] = {1.0f / pSize[0], 1.0f / pSize[1], 0.0f, 0.0f};
@@ -215,8 +670,8 @@ void FilterAA::Draw(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg
         case Type::Reduce:
             DrawReduce(holder, viewSlot, arg);
             break;
-        case Type::Mode2:
-            DrawMode2(holder, viewSlot, arg);
+        case Type::LineMap:
+            DrawLineMap(holder, viewSlot, arg);
             break;
         case Type::Custom: {
             FilterAACustomArg custom;

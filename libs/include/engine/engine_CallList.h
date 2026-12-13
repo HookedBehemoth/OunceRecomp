@@ -184,7 +184,15 @@
     ENGINE_PLACE(FilterAATemp) \
     ENGINE_PLACE(FilterAALuma) \
     ENGINE_PLACE(FilterAAReduce) \
-    ENGINE_PLACE(TerrainPolish)
+    ENGINE_PLACE(TerrainPolish) \
+    ENGINE_PLACE(LineMapStencil) \
+    ENGINE_PLACE(LineMapStencilLines) \
+    ENGINE_PLACE(LineMapComputeLines) \
+    ENGINE_PLACE(LineMapEdgeStorage) \
+    ENGINE_PLACE(LineMapLines) \
+    ENGINE_PLACE(LineMapWeights) \
+    ENGINE_PLACE(LineMapScreen) \
+    ENGINE_PLACE(LineMapLuma)
 
 // The code addresses of the game's that libs compares with or calls (engine::Addresses), one a line. The C side
 // (games/oot/patches/frame_spine.c) declares its struct from the same list and fills each field by name, so the two

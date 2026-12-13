@@ -331,7 +331,15 @@ uint64_t dta_alloc_libs(uint64_t caller, uint64_t dta, uint64_t holder, uint64_t
     X(FilterAATemp, 0x80a264e0, 0x83ccaeb4) \
     X(FilterAALuma, 0x80a2709c, 0x83d6e85e) \
     X(FilterAAReduce, 0x8360f628, 0x83cfc482) \
-    X(TerrainPolish, 0x80d7e48c, 0x83d7c792)
+    X(TerrainPolish, 0x80d7e48c, 0x83d7c792) \
+    X(LineMapStencil, 0x8360fe0c, 0x83ce3b6d) \
+    X(LineMapStencilLines, 0x8360fe6c, 0x83d88e21) \
+    X(LineMapComputeLines, 0x83610040, 0x83d88e21) \
+    X(LineMapEdgeStorage, 0x83610098, 0x83caf0a9) \
+    X(LineMapLines, 0x83610258, 0x83d88e21) \
+    X(LineMapWeights, 0x83610980, 0x83ccaec0) \
+    X(LineMapScreen, 0x83611214, 0x83e17464) \
+    X(LineMapLuma, 0x83611960, 0x83d6e85e)
 static const struct { uint64_t lr, name; } s_texture_places[] = {
 #define TEXTURE_PLACE(id, lr, name) {lr, name},
     SPINE_TEXTURE_PLACES(TEXTURE_PLACE)

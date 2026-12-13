@@ -183,6 +183,8 @@ GUEST_REPLACE(agl_stage_barrier) void Barrier(DrawHolder& holder, u32 stages);
 GUEST_REPLACE(agl_stages_barrier) void BarrierWithShaders(DrawHolder& holder, const BarrierStages& stages);
 /// The bound compute program over the groups
 GUEST_REPLACE(agl_compute_dispatch) void Dispatch(DrawHolder& holder, u32 groupsX, u32 groupsY, u32 groupsZ);
+/// A dispatch of the groups a block's element holds, at the offset in it (agl_dispatch_indirect)
+GUEST_REPLACE(agl_dispatch_indirect) void DispatchIndirect(DrawHolder& holder, const UniformBlock& block, s32 element, u64 offset);
 /// The point size and the line width (the first argument is not read)
 GUEST_REPLACE(agl_point_size_set) void SetPointSize(const void* pUnused, DrawHolder& holder, f32 size);
 GUEST_REPLACE(agl_line_width_set) void SetLineWidth(const void* pUnused, DrawHolder& holder, f32 width);

@@ -75,7 +75,7 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 | `f_83625e60` | a block with f_83626740 (f_83625e60, f_83626230) | write | not traced | game | trace it | 241 |
 | `f_83b402f0` | blocks named "Neutral" (with f_83b40c20, f_83b41d80, f_83b41e50, f_83b41ff0) | write | not traced | game | trace it (color correction by its string, guess) | 493 |
 | `f_8361d3a0` | two-copy blocks (f_8361d3a0, f_8361df50), from f_80075c00 | write | every frame | game | port | 177 |
-| `f_8360f9a0` | agl FilterAA type 2 (agl_filter_aa_draw_mode2): storages and targets (f_8360f9a0; f_80a25570 is libs' agl::FilterAA::Draw) | write | not seen in the two scenes (guess) | game | port, or drop if never reached | 2226 |
+| `f_8360f9a0` | agl FilterAA type 2, the line map (agl_filter_aa_draw_line_map): storages and targets | write | not seen in the two scenes (guess) | libs (agl_FilterAA.cpp) | ported | 2226 |
 | `f_835be810` | blocks of f_835bc560/f_835bc5a0 (f_835be810, f_835bef40) | write | not traced | game | trace it | 457 |
 | `f_83886a10` | a two-copy block, by pointer | write | not traced | game | trace it | 175 |
 | `f_835ab2a0` | three alike pairs (835ab2a0/835ab4b0, 835ac130/835ac340, 835acfc0/835ad1d0) | write | by pointer, not traced | game | trace it | 92 |

@@ -2552,6 +2552,7 @@
 83539e90 blit_overlay  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
 8353a290 render_target_color_view_update  # libs/src/agl/agl_RenderTarget.cpp (agl::RenderTargetColor::UpdateView): agl::RenderTargetColor's vtable +0x18: its NVNtextureView (+0xc8) set to its level (+0xde, one) and layer (+0xdc)
 8353a610 program_shaders_select          # libs agl_ShaderProgramCreate.cpp: the shaders of a program's variation again, by its options' values
+8353aa30 agl_dispatch_indirect            # libs/include/agl/agl_DrawRecord.h agl::record::DispatchIndirect (GUEST_REPLACE): (holder, block, element, offset) DispatchComputeIndirect at the block's element of its current copy plus the offset
 8353b0a0 sharcb_list_swap_c               # libs/include/agl/agl_ShaderProgramArchive.h: the same code as sharcb_list_swap
 8353b1d0 sharcb_list_swap                 # libs/include/agl/agl_ShaderProgramArchive.h: (&list, keep): a sharcb list's 8-byte head and each record's first 0x10 bytes swapped (sharcb_words_swap)
 8353b240 sharcb_words_swap                # libs/include/agl/agl_ShaderProgramArchive.h: (keep, words, bytes): each 32-bit word through agl's byte-order function ([0x84ca9da8] + 0x20, by keep's low bit)
@@ -2738,9 +2739,10 @@
 8360e740 pass_key_gbuffer_xlu_seal        # hr/port/render/pass_setup.cpp: (L+0x1b58, key, E) index 8's key "Model(GBuffer/XluSeal)"
 8360e870 pass_key_gbuffer_opa_blend       # hr/port/render/pass_setup.cpp: (L+0x1b58, key, E) index 9's key "Model(GBuffer/Opa+AlphaMask/Blend)"
 8360e9a0 pass_key_gbuffer_xlu_to_opa      # hr/port/render/pass_setup.cpp: (L+0x1b58, key, E) index 0xa's key "Model(GBuffer/XluToOpa)"
+8360f280 agl_filter_aa_history_get        # libs/include/agl/agl_FilterAA.h agl::FilterAA::GetHistory (GUEST_CALL): (filter, viewSlot, index, format, size) the view's history frame (+0x470, 0x200 each) for the index (above 1: frame 0), its texture made again when the size changed; marked drawn (+0x1f8)
 8360f3b0 agl_filter_aa_luma_draw          # libs/include/agl/agl_FilterAA.h agl::FilterAA::DrawLuma (GUEST_REPLACE): (filter, holder, sampler, size, quality, isAsked, edge, settings) the FXAA luma pass into the bound target: programs +0x1c0, constants 1..5 and 11, the screen quad (from agl_filter_aa_draw, f_83611c70)
 8360f570 agl_filter_aa_draw_reduce        # libs/include/agl/agl_FilterAA.h agl::FilterAA::DrawReduce (GUEST_REPLACE): (filter, holder, viewSlot, arg) the filter's type 1: the picture into a "reduce" texture of half the viewport, then both through the system program ReduceAa (95) into the target
-8360f9a0 agl_filter_aa_draw_mode2         # libs/include/agl/agl_FilterAA.h agl::FilterAA::DrawMode2 (GUEST_CALL): (filter, holder, viewSlot, arg) the filter's type 2 (from agl_filter_aa_draw)
+8360f9a0 agl_filter_aa_draw_line_map      # libs/include/agl/agl_FilterAA.h agl::FilterAA::DrawLineMap (GUEST_REPLACE): (filter, holder, viewSlot, arg) the filter's type 2, the game's line map: the luma (f_83611c70), edges into "lineMap" (pixel, through a "stencilDepth" stencil, or compute with "edgeStorage" and the indirect arguments), weights into "weightMap" (the area and search tables +0xbd8/+0xcd0), the blend into the target, a "temporaryScreen" or the view's history (agl_filter_aa_history_get)
 83613830 vfx_view_has_method  # named by its place in libs (gsys_Snapshot.cpp, gsys_SnapshotModels.cpp)
 83613900 layer_3d_draw_method             # docs/graphics/injection.md "The three roots of 3D recording": the 3D layer's draw method (layer, step context): step 0/1/2/4/5/7/9 -> layer_step_kind0, layer_step_kind1, layer_decals_static_shadow, pass_opaque_xlu, layer_scene_layers, layer_post_effects, layer_step_kind9 with ([layer+0x888] the scene, ctx, byte [layer+0x8e8] the view); also inlined in layer_item_step (0x8006e35c) and layer_3d_delegate_invoke
 83614030 pass_visualize_opa_debug         # "Model(Visualize/Opa)" (debug, [x21+0x32f0])
