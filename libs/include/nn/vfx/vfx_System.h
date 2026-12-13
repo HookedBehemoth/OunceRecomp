@@ -793,24 +793,9 @@ struct EmitterOwner final : public ValueSource {
     s32 particleLifespan = 0;          // f_8126a170: the longest a particle lives (?)
     s32 particleCapacity = 0;          // f_8126a180
     s32 listEntryCount = 0;            // f_8126a190
-    const nn::gfx::Shader* const* ppComputeShaders = nullptr;   // by variation
-    u32 computeShaderCount = 0;
-    s32 computeShaderCapacity = 0;
-    u8 isComputeShaderCountKept = 0;
-    u8 unk91 = 0;
-    u8 reserved92[6] = {};
-    ModuleResource* const* ppModuleResources = nullptr;
-    s32 moduleResourceCount = 0;
-    s32 moduleResourceCapacity = 0;
-    u8 isModuleResourceCountKept = 0;
-    u8 unka9 = 0;
-    u8 reservedaa[6] = {};
-    RendererResource* const* ppRendererResources = nullptr;
-    s32 rendererResourceCount = 0;
-    s32 rendererResourceCapacity = 0;
-    u8 isRendererResourceCountKept = 0;
-    u8 unkc1 = 0;
-    u8 reservedc2[6] = {};
+    ResourceArray<const nn::gfx::Shader*> computeShaders{};      // +0x80: by variation
+    ResourceArray<ModuleResource*> moduleResources{};
+    ResourceArray<RendererResource*> rendererResources{};
     TemporaryBuffer buffer{};
     s64 bufferPoolOffset = 0;          // +0x158: the buffer's place in the memory pool
     u64 bufferPoolSize = 0;
@@ -819,28 +804,13 @@ struct EmitterOwner final : public ValueSource {
     u8* pValueMemory = nullptr;        // +0x170
     u64 valueMemorySize = 0;
     s8 computeVariationIndices[8] = {};                         // by ComputeInfo::program; -1: none
-    const ComputeVariation* pComputeVariations = nullptr;
-    s32 computeVariationCount = 0;
-    s32 computeVariationCapacity = 0;
-    u8 isComputeVariationCountKept = 0;
-    u8 unk199 = 0;
-    u8 reserved19a[6] = {};
+    ResourceArray<const ComputeVariation> computeVariations{};
     u64 viewBlockAlignment = 0x100;
     ParticleAttributeBuffer attributes;                         // +0x1a8: the owner's own values
     AlignedSize memorySize{};                                   // +0x238: an emitter's
     AlignedSize gpuMemorySize{};
-    u16* pIndices258 = nullptr;                                 // +0x258: of the emitter's channels (?)
-    s32 count258 = 0;
-    s32 capacity258 = 0;
-    u8 isCount258Kept = 0;
-    u8 unk269 = 0;
-    u8 reserved26a[6] = {};
-    u16* pIndices270 = nullptr;                                 // and the particles'
-    s32 count270 = 0;
-    s32 capacity270 = 0;
-    u8 isCount270Kept = 0;
-    u8 unk281 = 0;
-    u8 reserved282[6] = {};
+    ResourceArray<u16> indices258{};                            // +0x258: of the emitter's channels (?)
+    ResourceArray<u16> indices270{};                            // and the particles'
     // The emitter's parameters the owner has found already (null: look for it)
     const s32* pFollowType = nullptr;                           // +0x288
     const s32* pTimeBasedStartFrame = nullptr;
@@ -907,17 +877,17 @@ static_assert(NN_OFFSETOF(EmitterOwner, computeEmitterSlots) == 0x58);
 static_assert(NN_OFFSETOF(EmitterOwner, computeBlockSlots) == 0x60);
 static_assert(NN_OFFSETOF(EmitterOwner, computeBuffer288Slots) == 0x68);
 static_assert(NN_OFFSETOF(EmitterOwner, computeGroupSize) == 0x70);
-static_assert(NN_OFFSETOF(EmitterOwner, ppComputeShaders) == 0x80);
+static_assert(NN_OFFSETOF(EmitterOwner, computeShaders.pItems) == 0x80);
 static_assert(NN_OFFSETOF(EmitterOwner, buffer) == 0xc8);
 static_assert(NN_OFFSETOF(EmitterOwner, computeVariationIndices) == 0x180);
-static_assert(NN_OFFSETOF(EmitterOwner, pComputeVariations) == 0x188);
+static_assert(NN_OFFSETOF(EmitterOwner, computeVariations.pItems) == 0x188);
 static_assert(NN_OFFSETOF(EmitterOwner, viewBlockAlignment) == 0x1a0);
-static_assert(NN_OFFSETOF(EmitterOwner, ppModuleResources) == 0x98);
+static_assert(NN_OFFSETOF(EmitterOwner, moduleResources.pItems) == 0x98);
 static_assert(NN_OFFSETOF(EmitterOwner, pSetOwner) == 0x38);
 static_assert(NN_OFFSETOF(EmitterOwner, bufferPoolOffset) == 0x158);
 static_assert(NN_OFFSETOF(EmitterOwner, attributes) == 0x1a8);
-static_assert(NN_OFFSETOF(EmitterOwner, pIndices258) == 0x258);
-static_assert(NN_OFFSETOF(EmitterOwner, ppRendererResources) == 0xb0);
+static_assert(NN_OFFSETOF(EmitterOwner, indices258.pItems) == 0x258);
+static_assert(NN_OFFSETOF(EmitterOwner, rendererResources.pItems) == 0xb0);
 static_assert(NN_OFFSETOF(EmitterOwner, gpuMemorySize) == 0x248);
 static_assert(NN_OFFSETOF(EmitterOwner, pFollowType) == 0x288);
 static_assert(NN_OFFSETOF(EmitterOwner, pTransformScale) == 0x2e8);

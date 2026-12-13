@@ -39,12 +39,12 @@ const nn::gfx::Shader* EmitterOwner::BindComputeState(nn::gfx::CommandBuffer* pE
     nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pEngineCmd);
     nn::gfx::CommandBuffer* pCmd = &command;
     const s32 variation = computeVariationIndices[info.program];
-    if (variation < 0 || static_cast<u32>(variation) >= computeShaderCount) return nullptr;
-    const nn::gfx::Shader* pShader = ppComputeShaders[variation];
+    if (variation < 0 || static_cast<u32>(variation) >= static_cast<u32>(computeShaders.count)) return nullptr;
+    const nn::gfx::Shader* pShader = computeShaders.pItems[variation];
     if (pShader == nullptr) return nullptr;
     pCmd->SetShader(pShader, ComputeProgramStages);
 
-    const ComputeVariation& record = pComputeVariations[variation];
+    const ComputeVariation& record = computeVariations.pItems[variation];
     if (info.pView != nullptr && !BindComputeViewBlock(pCmd, info, record.viewSlot, viewBlockAlignment)) return nullptr;
 
     if (record.textureCSlot != -1 && info.textures.textureC.IsValid() && info.textures.samplerC.IsValid()) {

@@ -23,16 +23,16 @@ constexpr std::string_view ComputeShaderName = "_0";
 
 // The array of module or renderer resources: all null
 template <typename T>
-bool InitResourceArray(T* const** pppOut, s32* pOutCount, s32* pOutCapacity, LinearAllocator& allocator, s32 count) {
+bool InitResourceArray(ResourceArray<T*>* pOut, LinearAllocator& allocator, s32 count) {
     T** ppItems = nullptr;
     if (count != 0) {
         ppItems = static_cast<T**>(allocator.Allocate(static_cast<u64>(count) * sizeof(T*), alignof(T*)));
         if (ppItems == nullptr) return false;
         std::fill_n(ppItems, count, nullptr);
     }
-    *pppOut = ppItems;
-    *pOutCount = count;
-    *pOutCapacity = count;
+    pOut->pItems = ppItems;
+    pOut->count = count;
+    pOut->capacity = count;
     return true;
 }
 
@@ -46,15 +46,15 @@ void FindBufferSlot(BufferSlots* pOut, const nn::gfx::Shader* pShader, std::stri
     }
 }
 
-bool InitIndices(u16** ppOut, s32* pOutCount, s32* pOutCapacity, LinearAllocator& allocator, s32 count) {
+bool InitIndices(ResourceArray<u16>* pOut, LinearAllocator& allocator, s32 count) {
     u16* pIndices = nullptr;
     if (count != 0) {
         pIndices = static_cast<u16*>(allocator.Allocate(static_cast<u64>(count) * sizeof(u16), alignof(u16)));
         if (pIndices == nullptr) return false;
     }
-    *ppOut = pIndices;
-    *pOutCount = count;
-    *pOutCapacity = count;
+    pOut->pItems = pIndices;
+    pOut->count = count;
+    pOut->capacity = count;
     return true;
 }
 
@@ -286,8 +286,8 @@ s32 EmitterOwner::CalcLifespan() const {
 // How many particle records an emitter needs
 s32 EmitterOwner::CalcParticleCapacity(s32 lifespan) const {
     std::vector<ModuleResource*> changing, counting;
-    for (s32 i = 0; i < moduleResourceCount; ++i) {
-        ModuleResource* pResource = ppModuleResources[i];
+    for (s32 i = 0; i < moduleResources.count; ++i) {
+        ModuleResource* pResource = moduleResources.pItems[i];
         if (pResource->HasParticleCountChange()) changing.push_back(pResource);
         if (pResource->HasMaxParticleCount()) counting.push_back(pResource);
     }
@@ -306,8 +306,8 @@ s32 EmitterOwner::CalcParticleCapacity(s32 lifespan) const {
 
 s32 EmitterOwner::CountListEntries() const {
     s32 count = 0;
-    for (s32 i = 0; i < moduleResourceCount; ++i) count += ppModuleResources[i]->GetListEntryCount();
-    for (s32 i = 0; i < rendererResourceCount; ++i) count += ppRendererResources[i]->GetListEntryCount();
+    for (s32 i = 0; i < moduleResources.count; ++i) count += moduleResources.pItems[i]->GetListEntryCount();
+    for (s32 i = 0; i < rendererResources.count; ++i) count += rendererResources.pItems[i]->GetListEntryCount();
     return count;
 }
 
@@ -330,19 +330,20 @@ AlignedSize EmitterOwner::CalcMemorySize() const {
     counter.Add(static_cast<u64>(static_cast<s64>(listEntryCount) * 0x10), 8);
     if (emitterChannels != 0) {
         if (state.emitterRecordSize != 0) counter.Add(static_cast<u64>(static_cast<s64>(state.emitterRecordSize)), 0x10);
-        const AlignedSize extra = CalcRecordMemorySize(state.emitterLayout, MakeSpan(pIndices258, count258));
+        const AlignedSize extra =
+            CalcRecordMemorySize(state.emitterLayout, MakeSpan(indices258.pItems, indices258.count));
         counter.Add(extra.size, extra.alignment);
     }
-    AddItemLists(counter, moduleResourceCount);
-    for (s32 i = 0; i < moduleResourceCount; ++i) {
-        const AlignedSize size = ppModuleResources[i]->GetModuleSize();
+    AddItemLists(counter, moduleResources.count);
+    for (s32 i = 0; i < moduleResources.count; ++i) {
+        const AlignedSize size = moduleResources.pItems[i]->GetModuleSize();
         counter.Add(size.size, size.alignment);
     }
-    AddItemLists(counter, rendererResourceCount);
-    for (s32 i = 0; i < rendererResourceCount; ++i) {
-        const AlignedSize size = ppRendererResources[i]->GetRendererSize();
+    AddItemLists(counter, rendererResources.count);
+    for (s32 i = 0; i < rendererResources.count; ++i) {
+        const AlignedSize size = rendererResources.pItems[i]->GetRendererSize();
         counter.Add(size.size, size.alignment);
-        const s32 modules = ppRendererResources[i]->GetModuleCount();
+        const s32 modules = rendererResources.pItems[i]->GetModuleCount();
         for (s32 k = 0; k < 13; ++k) counter.Add(static_cast<u64>(static_cast<s64>(modules)), 1);   // its lists
     }
 
@@ -356,7 +357,8 @@ AlignedSize EmitterOwner::CalcMemorySize() const {
         }
     }
     if (particleChannels != 0) {
-        const AlignedSize extra = CalcRecordMemorySize(state.particleLayout, MakeSpan(pIndices270, count270));
+        const AlignedSize extra =
+            CalcRecordMemorySize(state.particleLayout, MakeSpan(indices270.pItems, indices270.count));
         counter.Add(extra.size, extra.alignment);
     }
     counter.Add(static_cast<u64>(static_cast<s64>(count) * static_cast<s64>(sizeof(LiveListEntry))), 4);
@@ -369,8 +371,8 @@ AlignedSize EmitterOwner::CalcGpuMemorySize(const nn::gfx::Device* pDevice, s32 
     MemorySizeCounter counter;
     AddBuffer(counter, pDevice, static_cast<s64>(pState->particleRecordSize) * count,
               pState->calcType == EmitterCalcType_Cpu ? bufferCount : 1);
-    for (s32 i = 0; i < rendererResourceCount; ++i) {
-        const AlignedSize size = ppRendererResources[i]->GetGpuMemorySize();
+    for (s32 i = 0; i < rendererResources.count; ++i) {
+        const AlignedSize size = rendererResources.pItems[i]->GetGpuMemorySize();
         if (size.size != 0) counter.Add(size.size, size.alignment);
     }
     AddBuffer(counter, pDevice, EmitterBlock::BlockSize, bufferCount);
@@ -384,11 +386,11 @@ bool EmitterOwner::InitComputeShader(const EmitterOwnerInitInfo& info, LinearAll
     if (pState->shaderCount < 1) return true;
     auto** ppShaders = static_cast<const nn::gfx::Shader**>(allocator.Allocate(sizeof(void*), 8));
     if (ppShaders == nullptr) return false;
-    ppComputeShaders = ppShaders;
-    computeShaderCount = 1;
-    computeShaderCapacity = 1;
-    unk91 = 0;
-    isComputeShaderCountKept = 1;
+    computeShaders.pItems = ppShaders;
+    computeShaders.count = 1;
+    computeShaders.capacity = 1;
+    computeShaders.isFreeNeeded = 0;
+    computeShaders.isSetUp = 1;
 
     const u64 hash = CalcNameHash(ComputeShaderName);
     s32 index = 0;
@@ -407,12 +409,12 @@ bool EmitterOwner::InitComputeShader(const EmitterOwnerInitInfo& info, LinearAll
 
     auto* pVariation = static_cast<ComputeVariation*>(allocator.Allocate(sizeof(ComputeVariation), 8));
     if (pVariation == nullptr) return false;
-    pComputeVariations = pVariation;
-    computeVariationCount = 1;
-    computeVariationCapacity = 1;
+    computeVariations.pItems = pVariation;
+    computeVariations.count = 1;
+    computeVariations.capacity = 1;
     ResetVariation(*pVariation);
-    unk199 = 0;
-    isComputeVariationCountKept = 1;
+    computeVariations.isFreeNeeded = 0;
+    computeVariations.isSetUp = 1;
     pVariation->pShader = pShader;
     pVariation->viewSlot = FindComputeSlot(pShader, SlotKind_ConstantBuffer, "NnVfx3ViewParam");
     viewBlockAlignment = GetGpuBufferAlignment(info.pContext->pDevice, OwnerBufferUsage);
@@ -454,11 +456,11 @@ bool EmitterOwner::InitValues(const EmitterOwnerInitInfo& info, LinearAllocator&
 
 bool EmitterOwner::CreateModules(const EmitterOwnerInitInfo& info, LinearAllocator& allocator, s32 count,
                                  std::string_view name) {
-    if (!InitResourceArray(&ppModuleResources, &moduleResourceCount, &moduleResourceCapacity, allocator, count)) {
+    if (!InitResourceArray(&moduleResources, allocator, count)) {
         return false;
     }
-    unka9 = 0;
-    isModuleResourceCountKept = 1;
+    moduleResources.isFreeNeeded = 0;
+    moduleResources.isSetUp = 1;
     ModuleResourceInitInfo init;
     init.pContext = info.pContext;
     init.pGpuInfo = info.pGpuInfo;
@@ -472,7 +474,7 @@ bool EmitterOwner::CreateModules(const EmitterOwnerInitInfo& info, LinearAllocat
         const char* pModuleName = pState->moduleNames[i];
         if (!info.pFactory->IsModule(pModuleName)) continue;
         ModuleResource* pResource = info.pFactory->CreateModule(info.pContext, pModuleName, this, info.pGpuInfo, name);
-        const_cast<ModuleResource**>(ppModuleResources)[index++] = pResource;
+        moduleResources.pItems[index++] = pResource;
         if (pResource == nullptr || !pResource->Init(pModuleName, init)) return false;
     }
     return true;
@@ -480,11 +482,11 @@ bool EmitterOwner::CreateModules(const EmitterOwnerInitInfo& info, LinearAllocat
 
 bool EmitterOwner::CreateRenderers(const EmitterOwnerInitInfo& info, LinearAllocator& allocator, s32 count,
                                    std::string_view name) {
-    if (!InitResourceArray(&ppRendererResources, &rendererResourceCount, &rendererResourceCapacity, allocator, count)) {
+    if (!InitResourceArray(&rendererResources, allocator, count)) {
         return false;
     }
-    unkc1 = 0;
-    isRendererResourceCountKept = 1;
+    rendererResources.isFreeNeeded = 0;
+    rendererResources.isSetUp = 1;
     RendererResourceInitInfo init;
     init.pContext = info.pContext;
     init.pFactory = info.pFactory;
@@ -497,21 +499,23 @@ bool EmitterOwner::CreateRenderers(const EmitterOwnerInitInfo& info, LinearAlloc
         if (!info.pFactory->IsRenderer(pRendererName)) continue;
         RendererResource* pResource =
             info.pFactory->CreateRenderer(info.pContext, pRendererName, info.pGpuInfo, name);
-        const_cast<RendererResource**>(ppRendererResources)[index++] = pResource;
+        rendererResources.pItems[index++] = pResource;
         if (pResource == nullptr || !pResource->Init(pRendererName, init)) return false;
     }
     return true;
 }
 
 bool EmitterOwner::CopyIndices(const EmitterOwnerInitInfo& info, LinearAllocator& allocator) {
-    if (!InitIndices(&pIndices258, &count258, &capacity258, allocator, info.pIndices258->count)) return false;
-    unk269 = 0;
-    isCount258Kept = 1;
-    if (!InitIndices(&pIndices270, &count270, &capacity270, allocator, info.pIndices270->count)) return false;
-    unk281 = 0;
-    isCount270Kept = 1;
-    nn::util::CopyMemory(pIndices258, info.pIndices258->pIndices, static_cast<u64>(count258) * sizeof(u16));
-    nn::util::CopyMemory(pIndices270, info.pIndices270->pIndices, static_cast<u64>(count270) * sizeof(u16));
+    if (!InitIndices(&indices258, allocator, info.pIndices258->count)) return false;
+    indices258.isFreeNeeded = 0;
+    indices258.isSetUp = 1;
+    if (!InitIndices(&indices270, allocator, info.pIndices270->count)) return false;
+    indices270.isFreeNeeded = 0;
+    indices270.isSetUp = 1;
+    nn::util::CopyMemory(indices258.pItems, info.pIndices258->pIndices,
+                         static_cast<u64>(indices258.count) * sizeof(u16));
+    nn::util::CopyMemory(indices270.pItems, info.pIndices270->pIndices,
+                         static_cast<u64>(indices270.count) * sizeof(u16));
     return true;
 }
 
@@ -529,8 +533,8 @@ void EmitterOwner::CopyFirstValues() {
 }
 
 void EmitterOwner::FindComputeBuffers() {
-    if (computeShaderCount == 0 || ppComputeShaders[0] == nullptr) return;
-    const nn::gfx::Shader* pShader = ppComputeShaders[0];
+    if (computeShaders.count == 0 || computeShaders.pItems[0] == nullptr) return;
+    const nn::gfx::Shader* pShader = computeShaders.pItems[0];
     FindBufferSlot(&computeSetOwnerSlots, pShader, "NnVfx3EmitterSetResourceChannel");
     FindBufferSlot(&computeSetSlots, pShader, "NnVfx3EmitterSetInstanceChannel");
     FindBufferSlot(&computeRingSlots, pShader, "NnVfx3EmitterResourceChannel");
@@ -543,30 +547,30 @@ void EmitterOwner::Finalize(const EmitterOwnerFinalizeInfo& info) {
     InitContext& context = *info.pContext;
     Heap& heap = *context.GetHostHeap();
     const ModuleFinalizeInfo moduleInfo{info.pContext, info.userData};
-    if (isModuleResourceCountKept == 1) {
-        for (s32 i = 0; i < moduleResourceCount; ++i) {
-            ModuleResource* pResource = ppModuleResources[i];
+    if (moduleResources.isSetUp == 1) {
+        for (s32 i = 0; i < moduleResources.count; ++i) {
+            ModuleResource* pResource = moduleResources.pItems[i];
             if (pResource == nullptr) continue;
             pResource->Finalize(moduleInfo);
             heap.Free(pResource);
         }
-        isModuleResourceCountKept = 0;
-        ppModuleResources = nullptr;
-        moduleResourceCount = 0;
-        moduleResourceCapacity = 0;
+        moduleResources.isSetUp = 0;
+        moduleResources.pItems = nullptr;
+        moduleResources.count = 0;
+        moduleResources.capacity = 0;
     }
     const RendererFinalizeInfo rendererInfo{info.pContext, this, info.userData};
-    if (isRendererResourceCountKept == 1) {
-        for (s32 i = 0; i < rendererResourceCount; ++i) {
-            RendererResource* pResource = ppRendererResources[i];
+    if (rendererResources.isSetUp == 1) {
+        for (s32 i = 0; i < rendererResources.count; ++i) {
+            RendererResource* pResource = rendererResources.pItems[i];
             if (pResource == nullptr) continue;
             pResource->Finalize(rendererInfo);
             heap.Free(pResource);
         }
-        isRendererResourceCountKept = 0;
-        ppRendererResources = nullptr;
-        rendererResourceCount = 0;
-        rendererResourceCapacity = 0;
+        rendererResources.isSetUp = 0;
+        rendererResources.pItems = nullptr;
+        rendererResources.count = 0;
+        rendererResources.capacity = 0;
     }
     if (buffer.IsValid()) buffer.Finalize();
     if (isInPool & 1) {
@@ -575,34 +579,34 @@ void EmitterOwner::Finalize(const EmitterOwnerFinalizeInfo& info) {
         bufferPoolOffset = 0;
         bufferPoolSize = 0;
     }
-    if (isComputeShaderCountKept == 1) {
-        isComputeShaderCountKept = 0;
-        ppComputeShaders = nullptr;
-        computeShaderCount = 0;
-        computeShaderCapacity = 0;
+    if (computeShaders.isSetUp == 1) {
+        computeShaders.isSetUp = 0;
+        computeShaders.pItems = nullptr;
+        computeShaders.count = 0;
+        computeShaders.capacity = 0;
     }
     if (attributes.IsValid()) attributes.Reset();
     if (valueMemorySize != 0) {
         pValueMemory = nullptr;
         valueMemorySize = 0;
     }
-    if (isComputeVariationCountKept == 1) {
-        isComputeVariationCountKept = 0;
-        pComputeVariations = nullptr;
-        computeVariationCount = 0;
-        computeVariationCapacity = 0;
+    if (computeVariations.isSetUp == 1) {
+        computeVariations.isSetUp = 0;
+        computeVariations.pItems = nullptr;
+        computeVariations.count = 0;
+        computeVariations.capacity = 0;
     }
-    if (isCount258Kept == 1) {
-        isCount258Kept = 0;
-        pIndices258 = nullptr;
-        count258 = 0;
-        capacity258 = 0;
+    if (indices258.isSetUp == 1) {
+        indices258.isSetUp = 0;
+        indices258.pItems = nullptr;
+        indices258.count = 0;
+        indices258.capacity = 0;
     }
-    if (isCount270Kept == 1) {
-        isCount270Kept = 0;
-        pIndices270 = nullptr;
-        count270 = 0;
-        capacity270 = 0;
+    if (indices270.isSetUp == 1) {
+        indices270.isSetUp = 0;
+        indices270.pItems = nullptr;
+        indices270.count = 0;
+        indices270.capacity = 0;
     }
     memorySize = {};
     gpuMemorySize = {};

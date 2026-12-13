@@ -188,7 +188,7 @@ void ForEachRendererResource(const ResourceArray<EmitterSetOwner*>& setOwners, F
         const EmitterSetOwner& setOwner = *setOwners.pItems[s];
         for (s32 e = 0; e < setOwner.emitterOwnerCount; ++e) {
             const EmitterOwner& owner = *setOwner.ppEmitterOwners[e];
-            for (s32 r = 0; r < owner.rendererResourceCount; ++r) fn(*owner.ppRendererResources[r]);
+            for (s32 r = 0; r < owner.rendererResources.count; ++r) fn(*owner.rendererResources.pItems[r]);
         }
     }
 }
@@ -278,8 +278,8 @@ AlignedSize CalcSetMemorySize(const EmitterSetOwner& owner) {
 
 // Whether an emitter has a renderer that draws something (f_81271340)
 bool IsDrawn(const EmitterOwner& owner) {
-    for (s32 i = 0; i < owner.rendererResourceCount; ++i) {
-        if (!owner.ppRendererResources[i]->IsDisabled()) return true;
+    for (s32 i = 0; i < owner.rendererResources.count; ++i) {
+        if (!owner.rendererResources.pItems[i]->IsDisabled()) return true;
     }
     return false;
 }

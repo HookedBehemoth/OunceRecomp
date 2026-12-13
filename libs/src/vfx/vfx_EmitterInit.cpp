@@ -460,7 +460,7 @@ bool Emitter::InitEmitterAttributes(const EmitterInitInfo& info, LinearAllocator
 }
 
 bool Emitter::CreateModules(const EmitterInitInfo& info, LinearAllocator& allocator) {
-    const s32 count = m_pInitOwner->moduleResourceCount;
+    const s32 count = m_pInitOwner->moduleResources.count;
     Module* const* ppModules = nullptr;
     if (!InitPointerArray(&ppModules, allocator, count)) return false;
     m_ppModules = ppModules;
@@ -483,7 +483,7 @@ bool Emitter::CreateModules(const EmitterInitInfo& info, LinearAllocator& alloca
     create.userData = info.event.userData;
     create.pAllocator = &allocator;
     for (s32 i = 0; i < count; ++i) {
-        ModuleResource* pResource = m_pInitOwner->ppModuleResources[i];
+        ModuleResource* pResource = m_pInitOwner->moduleResources.pItems[i];
         if (pResource == nullptr) return false;
         Module* pModule = pResource->CreateModule(create);
         if (pModule == nullptr) return false;
@@ -504,7 +504,7 @@ bool Emitter::CreateRenderers(const EmitterInitInfo& info, LinearAllocator& allo
     create.userData = info.event.userData;
     create.pAllocator = &allocator;
 
-    const s32 count = m_pInitOwner->rendererResourceCount;
+    const s32 count = m_pInitOwner->rendererResources.count;
     Renderer* const* ppRenderers = nullptr;
     if (!InitPointerArray(&ppRenderers, allocator, count)) return false;
     m_ppRenderers = ppRenderers;
@@ -519,7 +519,7 @@ bool Emitter::CreateRenderers(const EmitterInitInfo& info, LinearAllocator& allo
     }
 
     for (s32 i = 0; i < count; ++i) {
-        RendererResource* pResource = m_pInitOwner->ppRendererResources[i];
+        RendererResource* pResource = m_pInitOwner->rendererResources.pItems[i];
         if (pResource == nullptr) return false;
         Renderer* pRenderer = pResource->CreateRenderer(create);
         if (pRenderer == nullptr) return false;
@@ -687,8 +687,8 @@ bool Emitter::AllocateGpuMemory(const EmitterInitInfo& info, EmitterGpuMemory* p
     MemorySizeCounter counter;
     const s64 particleSize = static_cast<s64>(m_pOwnerState->particleRecordSize) * m_ComputeParticleCount;
     AddBuffer(counter, pDevice, particleSize, IsCpuEmitter() ? bufferCount : 1);
-    for (s32 i = 0; i < m_pInitOwner->rendererResourceCount; ++i) {
-        const AlignedSize size = m_pInitOwner->ppRendererResources[i]->GetGpuMemorySize();
+    for (s32 i = 0; i < m_pInitOwner->rendererResources.count; ++i) {
+        const AlignedSize size = m_pInitOwner->rendererResources.pItems[i]->GetGpuMemorySize();
         if (size.size != 0) counter.Add(size.size, size.alignment);
     }
     AddBuffer(counter, pDevice, EmitterBlock::BlockSize, bufferCount);
