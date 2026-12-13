@@ -373,7 +373,7 @@ address	label	how	symbol	file
 8043f6a0	camera_alpha_colour_draw	citation	gsys::CameraAlphaRenderer::DrawColorItems	libs/include/gsys/gsys_CameraAlpha.h
 8043f950	camera_alpha_item_draw	citation	gsys::CameraAlphaItem::Draw	libs/include/gsys/gsys_CameraAlpha.h
 80441ee0	-	citation	nn::gfx::VertexStateInfo::CalcMemorySize	libs/include/nn/gfx/gfx_StateInfo.h
-80442be0	-	citation	nn::gfx::InitializeState	libs/src/gfx/gfx_StateInfo.cpp
+80442be0	gfx_vertex_state_init	citation+replace	nn::gfx::InitializeState	libs/include/nn/gfx/gfx_State.h
 80445020	shape_list_build_material	replace	gsys::ShapeResource::CalcBindingCacheSize	libs/include/gsys/gsys_ModelUnit.h
 8044e020	shape_list_vertex_scratch_driver	replace	gsys::ShapeResource::SetupVertexLists	libs/include/gsys/gsys_ModelUnit.h
 8044e8e0	shape_list_build_vertex_scratch	replace	agl::lyr::CommandList::BeginInMemory	libs/include/agl/agl_LayerList.h
@@ -704,7 +704,12 @@ address	label	how	symbol	file
 808a5260	water_volume_register_actor	citation	gsys::WaterVolumeObject::RegisterActor	libs/include/gsys/gsys_Water.h
 808a9970	env_cube_entry_release	citation	agl::env::ReleaseCubeEntry	libs/include/agl/agl_CubeMap.h
 808c3880	tera_residency_fill	default	tera::ResidencyFiller::FillOwn	libs/include/tera/tera_Node.h
+80904f10	agl_vertex_buffer_flush_range	citation+replace	agl::VertexBuffer::FlushRange	libs/include/agl/agl_Draw.h
+80904fa0	agl_index_stream_flush_range	citation+replace	agl::IndexStream::FlushRange	libs/include/agl/agl_Draw.h
 80905130	gfx_buffer_init	replace	nn::gfx::Buffer::Init	libs/include/nn/gfx/gfx_Buffer.h
+80905cc0	agl_vertex_array_setup_states	citation+replace	agl::VertexArray::SetUpStates	libs/include/agl/agl_Draw.h
+80906bd0	agl_vertex_buffer_setup	citation+replace	agl::VertexBuffer::SetUp	libs/include/agl/agl_Draw.h
+8090ca10	agl_index_buffer_setup	citation+replace	agl::IndexStream::SetUp	libs/include/agl/agl_Draw.h
 80939bd0	texture_copy_levels	citation	agl::record::CompressTextureLevels	libs/include/agl/agl_CompressedCopy.h
 80939d90	-	citation	agl::record::CompressLevel	libs/src/agl/agl_CompressedCopy.cpp
 8093a160	-	citation	agl::record::DrawSource	libs/src/agl/agl_CompressedCopy.cpp

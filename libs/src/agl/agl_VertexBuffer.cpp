@@ -2,36 +2,142 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_TextureData.h"
 #include "engine/engine_Calls.h"
+#include "nn/gfx/gfx_ResourceBackend.h"
 
 namespace agl {
 
-void VertexBuffer::Destruct() {
-    pVirtuals = engine::pVertexBufferVirtuals;
-    if (memory.pPool == nullptr) return;
+namespace {
+
+/// An NVN buffer builder on the stack
+struct NvnBufferBuilder {
+    alignas(8) u8 data[0x40] = {};
+};
+
+/// NVN's pool flag of a pool the CPU writes through its cache
+constexpr u32 PoolFlag_CpuCached = 1u << 2;
+constexpr u64 CacheLine = 0x40;
+
+/// The bytes of an index of each type (the engine's table)
+constexpr u32 IndexSizes[] = {1, 2, 4};
+
+/// The cache lines of a pool's bytes [offset, offset + size) flushed when the pool is CPU-cached
+void FlushPoolRange(void* pPool, u64 offset, u64 size) {
+    nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
+    if ((backend.MemoryPoolGetFlags(pPool) & PoolFlag_CpuCached) == 0) return;
+    const u64 begin = offset & ~(CacheLine - 1);
+    const u64 end = (size + offset + CacheLine - 1) & ~(CacheLine - 1);
+    backend.MemoryPoolFlushMappedRange(pPool, static_cast<s64>(begin), end - begin);
+}
+
+}  // namespace
+
+void VertexBuffer::ReleaseBuffer() {
     GetRenderManager().FinalizeBuffer(&buffer, RenderManager::ObjectKind_VertexBuffer);
     for (Element& element : elements) element.enabled = 0;
     memory.offset = 0;
     memory.pPool = nullptr;
     memory.pBlock = nullptr;
-    unk118 = 0;
+    stride = 0;
+    vertexCount = 0;
     size = 0;
 }
 
-void IndexStream::Destruct() {
-    pVirtuals = engine::pIndexStreamVirtuals;
+void VertexBuffer::Destruct() {
+    pVirtuals = engine::pVertexBufferVirtuals;
     if (memory.pPool == nullptr) return;
+    ReleaseBuffer();
+}
+
+// agl_vertex_buffer_setup
+void VertexBuffer::SetUp(const GPUMemAddress& address, u64 newStride, u64 byteCount) {
+    if (memory.pPool != nullptr) ReleaseBuffer();
+    memory = address;
+    stride = static_cast<u32>(newStride);
+    // (the stride's low word decides; the division is the whole one)
+    const bool hasStride = static_cast<u32>(newStride) != 0;
+    const u64 wholeVertices = hasStride ? byteCount / newStride : 0;
+    vertexCount = hasStride ? static_cast<u32>(wholeVertices) : 1;
+    size = static_cast<s32>(hasStride ? wholeVertices * newStride : byteCount);
+    NvnBufferBuilder builder;
+    nn::gfx::GetResourceBackend().BufferBuilderFill(builder.data, GetGraphicsDevice().pNvnDevice, memory.pPool,
+                                                    static_cast<s64>(memory.offset), static_cast<u32>(size));
+    GetRenderManager().InitializeBuffer(&buffer, builder.data, RenderManager::ObjectKind_VertexBuffer);
+    if (memory.pPool != nullptr) FlushPoolRange(memory.pPool, memory.offset, static_cast<u32>(size));
+}
+
+// agl_vertex_buffer_flush_range
+void VertexBuffer::FlushRange(u64 offset, u64 byteCount) const {
+    if (memory.pPool == nullptr) return;
+    FlushPoolRange(memory.pPool, memory.offset + offset, byteCount);
+}
+
+// agl_vertex_array_setup_states
+void VertexArray::SetUpStates() {
+    nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
+    constexpr u32 AttributeStateSize = 4;
+    constexpr u32 StreamStateSize = 8;
+    auto attributeState = [this](s32 i) { return attributeStates + i * static_cast<s32>(AttributeStateSize); };
+    auto streamState = [this](s32 i) { return streamStates + i * static_cast<s32>(StreamStateSize); };
+    for (s32 i = 0; i < AttributeCount; ++i) {
+        backend.VertexAttribStateSetDefaults(attributeState(i));
+        backend.VertexStreamStateSetDefaults(streamState(i));
+    }
+    for (s32 i = 0; i < AttributeCount; ++i) {
+        const Attribute& attribute = attributes[i];
+        if (attribute.pBuffer == nullptr) continue;
+        const VertexBuffer::Element& element = attribute.pBuffer->GetElement(attribute.element);
+        backend.VertexAttribStateSetFormat(attributeState(i), element.format, static_cast<s64>(element.offset));
+        backend.VertexAttribStateSetStreamIndex(attributeState(i), attribute.stream);
+        if (attribute.pBuffer->GetElement(attribute.element).instanced == 1) {
+            backend.VertexStreamStateSetDivisor(streamState(attribute.stream), 1);
+        }
+    }
+    for (s32 i = 0; i < bufferCount; ++i) {
+        const VertexBuffer* pBuffer = ppBuffers[i];
+        if (pBuffer != nullptr) backend.VertexStreamStateSetStride(streamState(i), static_cast<s64>(pBuffer->stride));
+    }
+    flags |= Flag_StatesMade;
+}
+
+void IndexStream::ReleaseBuffer() {
     GetRenderManager().FinalizeBuffer(&buffer, RenderManager::ObjectKind_IndexBuffer);
     memory.offset = 0;
     memory.pPool = nullptr;
     memory.pBlock = nullptr;
     indexCount = 0;
-    unk34 = 0;
+    indexSize = 0;
+}
+
+void IndexStream::Destruct() {
+    pVirtuals = engine::pIndexStreamVirtuals;
+    if (memory.pPool == nullptr) return;
+    ReleaseBuffer();
 }
 
 void IndexStream::DestructAndDelete() {
     pVirtuals = engine::pIndexStreamVirtuals;
     if (memory.pPool != nullptr) GetRenderManager().FinalizeBuffer(&buffer, RenderManager::ObjectKind_IndexBuffer);
     DeleteObject(this, AllocationSize);
+}
+
+// agl_index_buffer_setup
+void IndexStream::SetUp(const GPUMemAddress& address, u32 newIndexType, u32 count) {
+    if (memory.pPool != nullptr) ReleaseBuffer();
+    memory = address;
+    indexCount = count;
+    indexType = newIndexType;
+    if (newIndexType < sizeof(IndexSizes) / sizeof(IndexSizes[0])) indexSize = IndexSizes[newIndexType];
+    NvnBufferBuilder builder;
+    nn::gfx::GetResourceBackend().BufferBuilderFill(builder.data, GetGraphicsDevice().pNvnDevice, memory.pPool,
+                                                    static_cast<s64>(memory.offset), indexCount * indexSize);
+    GetRenderManager().InitializeBuffer(&buffer, builder.data, RenderManager::ObjectKind_IndexBuffer);
+    if (memory.pPool != nullptr) FlushPoolRange(memory.pPool, memory.offset, indexSize * count);
+}
+
+// agl_index_stream_flush_range
+void IndexStream::FlushRange(u32 first, u32 count) const {
+    if (memory.pPool == nullptr) return;
+    FlushPoolRange(memory.pPool, memory.offset + indexSize * first, indexSize * count);
 }
 
 }  // namespace agl

@@ -159,7 +159,7 @@ void InitializeState(RasterizerState* pState, const Device*, const RasterizerSta
     pState->m_Reserved2c = 1;   // ready
 }
 
-// f_80442be0: the attributes at their locations, a named one where the shader has it
+// gfx_vertex_state_init
 void InitializeState(VertexState* pState, const Device*, const VertexStateInfo& info, const Shader* pShader) {
     ResourceBackend& backend = GetResourceBackend();
     pState->m_StreamCount = info.bufferCount;
@@ -184,7 +184,9 @@ void InitializeState(VertexState* pState, const Device*, const VertexStateInfo& 
         if (location < 0) continue;
         void* pAttrib = pAttribs + static_cast<u32>(location) * 4u;
         backend.VertexAttribStateSetDefaults(pAttrib);
-        backend.VertexAttribStateSetFormat(pAttrib, ToNvnAttributeFormat(attribute.format), attribute.offset);
+        // (the offset as an unsigned word)
+        backend.VertexAttribStateSetFormat(pAttrib, ToNvnAttributeFormat(attribute.format),
+                                           static_cast<s64>(static_cast<u32>(attribute.offset)));
         backend.VertexAttribStateSetStreamIndex(pAttrib, attribute.bufferIndex);
         ++placedCount;
         maxLocation = nn::util::Max(maxLocation, location);

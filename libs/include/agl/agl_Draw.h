@@ -606,29 +606,62 @@ struct VertexBuffer {
     nn::gfx::NativeBuffer buffer{};           // +0x08: over the memory, while it has memory
     Element elements[ElementCount] = {};      // +0x38
     GPUMemAddress memory;                     // +0xf8: where the vertices lie (no pool: none)
-    u64 unk118 = 0;                           // +0x118
-    s32 size = 0;                             // +0x120
+    u32 stride = 0;                           // +0x118: a vertex's bytes
+    u32 vertexCount = 0;                      // +0x11c
+    s32 size = 0;                             // +0x120: the buffer's bytes
 
     /// The destructor's body: its table; with memory, the buffer finalized, the elements unused and the memory's
     /// place cleared (agl_VertexBuffer.cpp)
     GUEST_REPLACE(agl_vertex_buffer_destruct) void Destruct();
+    /// The buffer over the memory (agl_vertex_buffer_setup): a buffer it had released first; the place, the stride, the
+    /// whole vertices in the bytes (none for a stride of 0: one vertex of all the bytes), the NVN buffer made over them
+    /// and, in a CPU-cached pool, their cache lines flushed
+    GUEST_REPLACE(agl_vertex_buffer_setup) void SetUp(const GPUMemAddress& address, u64 newStride, u64 byteCount);
+    /// The cache lines of its bytes [offset, offset + byteCount) flushed when its pool is CPU-cached
+    /// (agl_vertex_buffer_flush_range)
+    GUEST_REPLACE(agl_vertex_buffer_flush_range) void FlushRange(u64 offset, u64 byteCount) const;
+    /// An element by its index; an index of 16 or more (or below 0) reads the first
+    const Element& GetElement(s8 index) const {
+        return static_cast<u64>(static_cast<s64>(index)) < ElementCount ? elements[index] : elements[0];
+    }
+
+private:
+    /// The NVN buffer finalized, the elements unused and the memory's place cleared
+    void ReleaseBuffer();
 };
 static_assert(sizeof(VertexBuffer::Element) == 0x0c);
 static_assert(NN_OFFSETOF(VertexBuffer, elements) == 0x38);
 static_assert(NN_OFFSETOF(VertexBuffer, memory) == 0xf8);
 static_assert(NN_OFFSETOF(VertexBuffer, size) == 0x120);
 
-// A vertex array (0x1e0 bytes): +0x108 the buffer count, +0x110 the buffers, +0x11c / +0x160 the attribute and
-// stream states
+// A vertex array (0x1e0 bytes): its attributes' sources, the buffer count, the buffers, the attribute and stream states
 struct VertexArray {
-    u8 unk000[0x108] = {};
+    static constexpr s32 AttributeCount = 0x10;
+    /// What flags holds
+    static constexpr u8 Flag_StatesMade = 1u << 0;
+
+    /// An attribute's source: an element of a buffer, and the stream it is read from
+    struct Attribute {
+        const VertexBuffer* pBuffer = nullptr;   // +0x00: none: the attribute is not read
+        s8 element = 0;                          // +0x08: the buffer's element (VertexBuffer::GetElement)
+        s8 stream = 0;                           // +0x09
+        u8 reserved0a[6] = {};
+    };
+
+    u8 unk000[8] = {};
+    Attribute attributes[AttributeCount] = {};   // +0x008
     s32 bufferCount = 0;                      // +0x108
     u8 unk10c[4] = {};
     const VertexBuffer* const* ppBuffers = nullptr;   // +0x110: null: the binding keeps its buffer
-    u8 unk118[4] = {};
+    u8 flags = 0;                             // +0x118: Flag_*
+    u8 unk119[3] = {};
     u8 attributeStates[0x160 - 0x11c] = {};   // +0x11c: NVN's, of AttributeCount
     u8 streamStates[0x1e0 - 0x160] = {};      // +0x160
-    static constexpr s32 AttributeCount = 0x10;
+
+    /// The attribute and stream states of the sources (agl_vertex_array_setup_states): each state's defaults, an
+    /// attribute's format, offset and stream from its buffer's element, a stream's divisor 1 for an instanced element,
+    /// each buffer's stride as its stream's, then Flag_StatesMade
+    GUEST_REPLACE(agl_vertex_array_setup_states) void SetUpStates();
 
     // The engine's (not ported)
     void Validate();                          // f_809f1180
@@ -636,6 +669,9 @@ struct VertexArray {
     void BindAttributes(JobHolder& holder) const;   // (inlined there) the attribute and stream states
     void BindBuffers(JobHolder& holder) const;      // f_809f0a20: the vertex buffers
 };
+static_assert(sizeof(VertexArray::Attribute) == 0x10);
+static_assert(NN_OFFSETOF(VertexArray, attributes) == 0x008);
+static_assert(NN_OFFSETOF(VertexArray, flags) == 0x118);
 static_assert(NN_OFFSETOF(VertexArray, bufferCount) == 0x108);
 static_assert(NN_OFFSETOF(VertexArray, ppBuffers) == 0x110);
 static_assert(NN_OFFSETOF(VertexArray, attributeStates) == 0x11c);
@@ -660,8 +696,16 @@ struct IndexStream {
     u32 primitive = 0;                        // +0x0c
     GPUMemAddress memory;                     // +0x10: where the indices lie (no pool: none)
     u32 indexCount = 0;                       // +0x30 (0: nothing to draw)
-    u32 unk34 = 0;
+    u32 indexSize = 0;                        // +0x34: an index's bytes, of its type
     nn::gfx::NativeBuffer buffer{};           // +0x38: the index buffer, while it has memory
+
+    /// The buffer over the memory (agl_index_buffer_setup): a buffer it had released first; the place, the count, the
+    /// type and its index size (types 0..2: 1, 2, 4 bytes), the NVN buffer made over the indices and, in a CPU-cached
+    /// pool, their cache lines flushed
+    GUEST_REPLACE(agl_index_buffer_setup) void SetUp(const GPUMemAddress& address, u32 newIndexType, u32 count);
+    /// The cache lines of its indices [first, first + count) flushed when its pool is CPU-cached
+    /// (agl_index_stream_flush_range)
+    GUEST_REPLACE(agl_index_stream_flush_range) void FlushRange(u32 first, u32 count) const;
 
     /// The destructor's body: its table; with memory, the buffer finalized and the memory's place and the count
     /// cleared (agl_VertexBuffer.cpp)
@@ -674,6 +718,10 @@ struct IndexStream {
     void DrawInstanced(JobHolder& holder, s32 baseVertex, s32 baseInstance, u32 instanceCount) const;
     // The engine's (f_809f0900)
     void DrawInstances(JobHolder& holder, u32 firstInstance, u32 instanceCount) const;
+
+private:
+    /// The NVN buffer finalized and the memory's place, the count and the index size cleared
+    void ReleaseBuffer();
 };
 static_assert(NN_OFFSETOF(IndexStream, memory) == 0x10);
 static_assert(NN_OFFSETOF(IndexStream, indexCount) == 0x30);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_State.h"
 #include "nn/types.h"
 
@@ -169,7 +170,10 @@ struct VertexStateInfo {
 };
 static_assert(sizeof(VertexStateInfo) == 0x18);
 
-/// The vertex state (f_80442be0); the others' are gfx_State.h's
-void InitializeState(VertexState* pState, const Device* pDevice, const VertexStateInfo& info, const Shader* pShader);
+/// The vertex state (gfx_vertex_state_init): the streams' strides and divisors, the attributes at their locations (a named
+/// one where the shader has it, when there is a shader), the unplaced locations below the last given the defaults; the
+/// others' are gfx_State.h's
+GUEST_REPLACE(gfx_vertex_state_init) void InitializeState(VertexState* pState, const Device* pDevice,
+                                                          const VertexStateInfo& info, const Shader* pShader);
 
 }  // namespace nn::gfx
