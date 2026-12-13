@@ -45,6 +45,7 @@ nn_sources = files(
     'src/gfx/gfx_Sampler.cpp',
     'src/gfx/gfx_Texture.cpp',
     'src/gfx/gfx_Memory.cpp',
+    'src/gfx/gfx_GameProcs.cpp',
     'src/gfx/gfx_NvnBackend.cpp',
     'src/gfx/gfx_Shader.cpp',
     'src/gfx/gfx_ResTextureFile.cpp',

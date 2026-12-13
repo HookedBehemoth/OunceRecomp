@@ -1984,7 +1984,7 @@
 812be080 gfx_bind_storage                 # docs/graphics/ui.md: (holder, slot, agl stage, &{address}, size) -> nvnCommandBufferBindStorageBuffer
 812be240 gfx_memory_pool_map              # libs/include/nn/gfx/gfx_MemoryPool.h (nn::gfx::MemoryPool::Map): nvnMemoryPoolMap of [x0]
 812be260 gfx_memory_pool_unmap            # docs/direct/terrain-texels.md: a bare ret
-812be290 nvn_procs_load                   # fills the NVN proc pointers; one long list that looks each proc's address up by its name (735 slots)
+812be290 nvn_procs_load                   # libs/include/nn/gfx/gfx_GameProcs.h nn::gfx::LoadGameProcs (GUEST_REPLACE): (device or null, getter) fills the NVN proc pointers; one long list that looks each proc's address up by its name (735 slots from 0x84d66f00, in another order)
 812c3470 nvn_primitive_from_g3d          # hr/port/rjr_submesh_draw.h: g_83e79c60[prim]
 812c3480 nvn_shader_stage_from_g3d        # hr/port/draw/nvn_types.h: table g_83e79c9c {0,3,4,2,1,5,8,6,7}
 812c3490 nvn_stage_bits_from_g3d          # hr/port/draw/nvn_types.h: the same permutation on a stage bit mask
