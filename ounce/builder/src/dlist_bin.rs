@@ -464,6 +464,7 @@ pub fn read(b: &[u8]) -> Result<Capture, String> {
             blobs[i] = Arc::from(&p[8..]);
         }
     }
+    let mut hashes: Vec<Option<u32>> = vec![None; blobs.len()];
     let mut c = Capture { present: 0, mem: None, items: Vec::new(), tables: Vec::new() };
     let mut o = Out { items: Vec::with_capacity(recs.len()) };
     let mut slot = [0u64; 9];
@@ -550,14 +551,17 @@ pub fn read(b: &[u8]) -> Result<Capture, String> {
             }
             k if k < DL_ISSUER => {
                 // (the uniform blocks and deferred handles after it)
-                let mut ubos: Vec<(u64, u64, Option<Arc<[u8]>>)> = Vec::new();
+                let mut ubos: Vec<(u64, u64, Option<Arc<[u8]>>, u32)> = Vec::new();
                 let mut handles: Option<&[u8]> = None;
                 while let Some(&(nk, np)) = recs.get(i + 1) {
                     let nr = Rd(np);
                     match nk {
                         DLF_UBO => {
-                            let b = blobs.get(nr.u32(16) as usize).cloned();
-                            ubos.push((nr.u64(0), nr.u64(8), b));
+                            let at = nr.u32(16) as usize;
+                            let b = blobs.get(at).cloned();
+                            // (a block's hash worked out once: the commands that bind the same bytes share its blob)
+                            let h = b.as_ref().map_or(0, |b| *hashes[at].get_or_insert_with(|| fnv(b)));
+                            ubos.push((nr.u64(0), nr.u64(8), b, h));
                         }
                         DLF_HANDLES => handles = Some(np),
                         _ => break,
@@ -576,9 +580,9 @@ pub fn read(b: &[u8]) -> Result<Capture, String> {
 }
 
 /// A command record's line (renderer/vk_packet.h's layouts)
-fn command(o: &mut Out, kind: u32, r: &Rd, slot: &[u64; 9], ubos: &[(u64, u64, Option<Arc<[u8]>>)], handles: Option<&[u8]>) {
+fn command(o: &mut Out, kind: u32, r: &Rd, slot: &[u64; 9], ubos: &[(u64, u64, Option<Arc<[u8]>>, u32)], handles: Option<&[u8]>) {
     let obj = |s: usize| if slot[s] != 0 { format!("x{}", slot[s]) } else { "-".into() };
-    let ubo_hash = |k: usize| ubos.get(k).and_then(|u| u.2.as_ref()).map_or(0, |b| fnv(b));
+    let ubo_hash = |k: usize| ubos.get(k).map_or(0, |u| u.3);
     let ubo_bytes = || ubos.iter().filter_map(|u| u.2.clone()).collect::<Vec<_>>();
     let range = |at: usize| format!("{:x}+{}", r.u64(at), r.u64(at + 8));
     let s = match kind {

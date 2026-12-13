@@ -856,7 +856,15 @@ fn loaded(frames: &[(PathBuf, Option<Option<Arc<Names>>>)], ignore: &[String], c
                     flags.set();
                     part.iter()
                         .map(|(p, names)| {
-                            let f = Frame::read(p, names.clone().unwrap_or_else(|| namer(p).map(Arc::new)));
+                            // (the run's names, when not given, read beside the frame)
+                            let f = match names {
+                                Some(n) => Frame::read(p, n.clone()),
+                                None => std::thread::scope(|s| {
+                                    let n = s.spawn(|| namer(p).map(Arc::new));
+                                    let c = read_capture(p);
+                                    Frame::of(p, &c, n.join().unwrap_or_else(|_| fail("dlist: a thread naming issuers failed")))
+                                }),
+                            };
                             if canonical {
                                 f.order(ignore);
                             }
