@@ -118,7 +118,7 @@ struct VfxQueueSetName {
 };
 
 /// The pipeline's listener as the build calls it (the game's object)
-struct GUEST_CLASS() RenderPipelineListenerOfGame {
+struct GUEST_CLASS(vt_render_pipeline_listener) RenderPipelineListenerOfGame {
     /// The environment objects' counts, before the build's are added (+0x0)
     GUEST_VIRTUAL(0x0) void OnBuildCounts(RenderPipeline& pipeline, EnvBufferCounts& counts);
     /// An environment file's counts (+0x8)

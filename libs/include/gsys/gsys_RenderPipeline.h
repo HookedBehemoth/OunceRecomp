@@ -696,35 +696,44 @@ u32 GetReflectionTargetFormat(const ReflectionTarget& target);
 class RenderPipeline;
 
 /// The pipeline's listener: told when a view's passes are created, and given the view phases' listener jobs
-class RenderPipelineListener {
-public:
+struct GUEST_CLASS(vt_render_pipeline_listener) RenderPipelineListener {
     static constexpr u32 Event_FrameBegin = 0;
     static constexpr u32 Event_ViewBegin = 0;
     static constexpr u32 Event_BiasesSet = 1;
     static constexpr u32 Event_ViewPassesCreated = 3;
     static constexpr u8 JobFlag_Notify = 1u << 0;
 
-    /// A view phase's listener job `index` (0..0x1f): by default, with JobFlag_Notify, the core's handlers told
-    virtual void OnViewJob(u32 stage, RenderPipeline& pipeline, RmViewRecord& view, u32 index) {
-        if ((jobFlags & JobFlag_Notify) != 0) NotifyViewJob(stage, pipeline, view, index);
-    }
-    virtual void OnViewEvent(u32 event, RenderPipeline& pipeline, RmViewRecord& view) = 0;
-    virtual void OnFrameEvent(u32 event, RenderPipeline& pipeline) {}
-    /// The frame's job `index`: by default, with JobFlag_Notify, the core's handlers told
-    virtual void OnFrameJob(u32 stage, RenderPipeline& pipeline, s32 index) {
+    // The game's object (the 3D layer's hooks, its slots lyr_hook_*): its slots called through the boundary, as the game
+    // calls them
+
+    /// A frame's job `index` (+0x30): by default (lyr_hook_30_gpu_timing), with JobFlag_Notify, the core's handlers told
+    GUEST_VIRTUAL_DEFAULT(0x30, lyr_hook_30_gpu_timing, OnFrameJobOwn) void OnFrameJob(u32 stage, RenderPipeline& pipeline,
+                                                                                       s32 index);
+    void OnFrameJobOwn(u32 stage, RenderPipeline& pipeline, s32 index) {
         if ((jobFlags & JobFlag_Notify) != 0) NotifyFrameJob(stage, pipeline, index);
     }
-
-    virtual void OnItemsChanged(RenderPipeline& pipeline) {}   // +0x90 in the engine
+    /// A view phase's listener job `index` (0..0x1f) (+0x38): by default (lyr_hook_38), with JobFlag_Notify, the core's
+    /// handlers told
+    GUEST_VIRTUAL_DEFAULT(0x38, lyr_hook_38, OnViewJobOwn) void OnViewJob(u32 stage, RenderPipeline& pipeline,
+                                                                          RmViewRecord& view, u32 index);
+    void OnViewJobOwn(u32 stage, RenderPipeline& pipeline, RmViewRecord& view, u32 index) {
+        if ((jobFlags & JobFlag_Notify) != 0) NotifyViewJob(stage, pipeline, view, index);
+    }
+    GUEST_VIRTUAL(0x40) void OnFrameEvent(u32 event, RenderPipeline& pipeline);
+    GUEST_VIRTUAL(0x48) void OnViewEvent(u32 event, RenderPipeline& pipeline, RmViewRecord& view);
+    GUEST_VIRTUAL(0x90) void OnItemsChanged(RenderPipeline& pipeline);
 
     void NotifyViewJob(u32 stage, RenderPipeline& pipeline, RmViewRecord& view, u32 index);
     void NotifyFrameJob(u32 stage, RenderPipeline& pipeline, s32 index);
 
+    const void* pVtable = nullptr;
     u8 reserved08[0x60] = {};
     u32 id = 0;                   // +0x68
     u8 reserved6c[4] = {};
     u8 jobFlags = 0;              // +0x70: JobFlag_*
 };
+static_assert(NN_OFFSETOF(RenderPipelineListener, id) == 0x68);
+static_assert(NN_OFFSETOF(RenderPipelineListener, jobFlags) == 0x70);
 
 /// The view's vfx emitter group query (not ported)
 bool HasVfxEmitterGroup(const RmViewRecord& view, u32 group);
@@ -1690,8 +1699,7 @@ public:
     void CreateViewClaims(s32 count, sead::Heap* pHeap);
     /// The pipeline's build (gsys_RenderPipelineBuild.cpp): its objects, work items, storage blocks, views, its own
     /// unit and group, the scene's material unit, the vfx queues and the job list
-    /// (not connected: the boot crashed in a work item's Create from it; the game's job_list_build_b runs)
-    void Build(const PipelineBuildArgs& args, SetupAllocContext& context);
+    GUEST_REPLACE(job_list_build_b) void Build(const PipelineBuildArgs& args, SetupAllocContext& context);
 
     /// The pipeline's queue setup (the build's first phase; gsys_RenderPipelineSetup.cpp): the views' unused vfx
     /// queues, the environment objects' storage blocks and frame start

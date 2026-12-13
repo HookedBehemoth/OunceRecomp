@@ -172,3 +172,4 @@ vt_bake_record_source	84c7d598	5	-	-
 vt_model_manager_lists	84bab508	3	-	-
 vt_actor_judge	84b46a68	20	-	-
 vt_smaa_descriptors	84c1f558	6	-	-
+vt_render_pipeline_listener	84c847f0	21	0x78	model_scene_create

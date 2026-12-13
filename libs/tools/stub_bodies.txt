@@ -40,8 +40,6 @@ libs/include/gsys/gsys_ModelUnit.h	SetViewParam
 libs/include/gsys/gsys_ModelUnit.h	SetWorldMatrix
 libs/include/gsys/gsys_ModelUnit.h	SetupMaterial
 libs/include/gsys/gsys_ModelUnit.h	SkipsInstanceSetup
-libs/include/gsys/gsys_RenderPipeline.h	OnFrameEvent
-libs/include/gsys/gsys_RenderPipeline.h	OnItemsChanged
 libs/include/gsys/gsys_SceneActors.h	OnFreed
 libs/include/gsys/gsys_SceneActors.h	OnTaken
 libs/include/gsys/gsys_VfxCallback.h	OnEmitterSetDrawBegin
