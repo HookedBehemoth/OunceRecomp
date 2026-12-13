@@ -92,4 +92,18 @@ static_assert(NN_OFFSETOF(WindowBlit, mode) == 0x68);
 static_assert(NN_OFFSETOF(WindowBlit, brightness) == 0x6a);
 static_assert(NN_OFFSETOF(WindowBlit, debugKind) == 0x6c);
 
+/// What the window blit's debug program is told: its lines over the picture, for an HDR or a plain target
+struct DebugBlit {
+    bool isOn = false;                            // +0x00: nothing drawn when not
+    u8 isHdr = 0;                                 // +0x01
+    u8 isPlain = 0;                               // +0x02
+    u8 reserved03 = 0;
+    u16 lineCount = 0;                            // +0x04: 0 counts as one
+};
+static_assert(NN_OFFSETOF(DebugBlit, isHdr) == 0x01);
+static_assert(NN_OFFSETOF(DebugBlit, isPlain) == 0x02);
+static_assert(NN_OFFSETOF(DebugBlit, lineCount) == 0x04);
+/// The scaled draw programs' debug program over the bound targets, one triangle
+GUEST_REPLACE(blit_debug) void DrawDebugBlit(DrawHolder& holder, const DebugBlit& blit);
+
 }  // namespace agl

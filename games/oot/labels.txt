@@ -2547,7 +2547,7 @@
 835518e0 agl_index_stream_destruct        # libs/src/agl/agl_VertexBuffer.cpp (agl::IndexStream::Destruct): vtable 0x84c21b98 (made by f_80c4bd90); with memory (+0x20, the pool of the place +0x10) the NVN buffer +0x38 finalized (counted at the render manager's +0xd38), the place and the count +0x30 cleared
 83551960 agl_index_stream_delete          # libs/src/agl/agl_VertexBuffer.cpp (agl::IndexStream::DestructAndDelete): agl_index_stream_destruct's buffer end without the clearing, then the object's 0x68 bytes given back
 83552fc0 agl_imm_line_draw                # libs/include/agl/agl_PrimitiveDraw.h DrawImmLine (GUEST_REPLACE): (width, holder, from, to, color) program DrawImm (67), constant 3 color, 4 positions, line width, DrawArrays lines 0, 2
-835553c0 blit_debug  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
+835553c0 blit_debug                       # libs/include/agl/agl_WindowBlit.h agl::DrawDebugBlit (GUEST_REPLACE): (holder, &{on, hdr, plain, _, u16 lines}) scaled draw program 8, words 0, 1, float 2 (1 / lines, 1 for 0), DrawArrays triangles 0, 3
 83557920 agl_imm_point_draw               # libs/include/agl/agl_PrimitiveDraw.h DrawImmPoint (GUEST_REPLACE): (holder, position, color, size) positions {position, (size, 0, 0)}, DrawArrays points 0, 1
 835579e0 agl_constant_positions_set       # libs/include/agl/agl_PrimitiveDraw.h SetConstantPositions (GUEST_REPLACE): (program, holder, index, float3s, count) vec4s of w 0 in a 0x1000-byte stack buffer, 3 words for one, then shader_constant_words_set
 83557ab0 agl_imm_triangle_draw            # libs/include/agl/agl_PrimitiveDraw.h DrawImmTriangle (GUEST_REPLACE): (holder, a, b, c, color) DrawArrays triangles 0, 3

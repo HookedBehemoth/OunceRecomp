@@ -66,19 +66,18 @@ void DrawConverted(DrawHolder& holder, const record::TextureDraw& draw, SystemSh
 }
 
 struct DebugArguments {
-    s32 isHdr = 0;
-    s32 isPlain = 0;
+    u8 isHdr = 0;
+    u8 isPlain = 0;
 };
 
 void DrawDebug(DrawHolder& holder, const DebugArguments& arguments) {
-    constexpr f32 kLines = 80.0f;
-    const ShaderProgram& program = *GetPrograms(hr_pScaledDrawPrograms).ppPrograms[kProgramDebug];
-    const f32 step = 1.0f / kLines;
-    record::BindProgram(program, holder);
-    record::SetConstant(holder, program, 0, &arguments.isHdr, sizeof arguments.isHdr);
-    record::SetConstant(holder, program, 1, &arguments.isPlain, sizeof arguments.isPlain);
-    record::SetConstant(holder, program, 2, &step, sizeof step);
-    nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(nn::gfx::DrawPrimitive::Triangles, 0, 3);
+    constexpr u16 kLines = 80;
+    DebugBlit blit;
+    blit.isOn = true;
+    blit.isHdr = arguments.isHdr;
+    blit.isPlain = arguments.isPlain;
+    blit.lineCount = kLines;
+    DrawDebugBlit(holder, blit);
 }
 
 /// An NVNtextureView
@@ -389,6 +388,20 @@ void BlitWindow::InitBuffers(void* pHeap) {
     x1 = static_cast<s32>(textureWidth);
     y1 = static_cast<s32>(textureHeight);
     engine::EndPoolRole();
+}
+
+void DrawDebugBlit(DrawHolder& holder, const DebugBlit& blit) {
+    if (!blit.isOn) return;
+    constexpr u32 kConstant_IsHdr = 0;
+    constexpr u32 kConstant_IsPlain = 1;
+    constexpr u32 kConstant_Step = 2;
+    const f32 step = blit.lineCount == 0 ? 1.0f : 1.0f / static_cast<f32>(blit.lineCount);
+    const ShaderProgram& program = *GetPrograms(hr_pScaledDrawPrograms).ppPrograms[kProgramDebug];
+    record::BindProgram(program, holder);
+    record::SetConstantWord(program, holder, kConstant_IsHdr, blit.isHdr);
+    record::SetConstantWord(program, holder, kConstant_IsPlain, blit.isPlain);
+    record::SetConstantFloat(program, holder, kConstant_Step, step);
+    nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(nn::gfx::DrawPrimitive::Triangles, 0, 3);
 }
 
 }  // namespace agl
