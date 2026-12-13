@@ -1826,9 +1826,9 @@ struct RmGsys {
     u8 reserved00[0x30c] = {};
     u32 frameIndex = 0;   // +0x30c
     u8 reserved310[0xeb90] = {};
-    u32 unkEea0 = 0;  // +0xeea0
+    u32 isDungeonMode = 0;  // +0xeea0: 1: the rendering mode is Dungeon or 6
 };
-static_assert(NN_OFFSETOF(RmGsys, unkEea0) == 0xeea0);
+static_assert(NN_OFFSETOF(RmGsys, isDungeonMode) == 0xeea0);
 
 // The sun shadow quality object [scene+0xb30]. The words +0x28..+0x60 fall into three groups of five (+0x28, +0x3c,
 // +0x50), one per cascade; the third word of each is the cascade's margin (env 0x410..0x418).

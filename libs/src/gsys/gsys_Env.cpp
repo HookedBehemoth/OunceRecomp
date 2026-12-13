@@ -434,7 +434,7 @@ void ApplySceneRenderingMode(RmScene* pScene) {
     pMain->pObj1a70->unk1d0 = mode == RenderingMode::Unnamed5 ? 0 : 6;
     pScene->pLocalShadow->unkC04 = mode == RenderingMode::Dungeon ? 1 : (mode == RenderingMode::Unnamed6 ? 2 : 0);
     pScene->pLocalShadow->unkC00 = 1;
-    s_pRmGsys->unkEea0 = (mode == RenderingMode::Dungeon || mode == RenderingMode::Unnamed6) ? 1 : 0;
+    s_pRmGsys->isDungeonMode = (mode == RenderingMode::Dungeon || mode == RenderingMode::Unnamed6) ? 1 : 0;
     ResetShadingAnalyzer(*pScene->pShadingAnalyzer);
 
     const f32 splitRatio = mode == RenderingMode::Unnamed5 ? 0.01f : 0.1f;

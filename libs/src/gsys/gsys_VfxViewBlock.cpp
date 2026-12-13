@@ -123,8 +123,8 @@ void VfxGsysState::UpdateViewBlock(u32 viewIndex, const RmViewShadowWords* pLigh
     block.unk80 = unkEea4;
     block.unk1b0[0] = s_pVfxManager->unk1a68[0];
     block.unk1b0[1] = s_pVfxManager->unk1a68[1];
-    block.scaledColorA = Scale(unk478, unk46c);
-    block.scaledColorB = Scale(unk478, unk470);
+    block.wind = Scale(windDirection, windSpeed);
+    block.windB = Scale(windDirection, unk470);
     block.unk1a0 = unk4e4;
     SetStageWords(block, centre.y);
 

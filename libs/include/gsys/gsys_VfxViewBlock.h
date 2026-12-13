@@ -28,8 +28,8 @@ struct VfxViewBlock {
     nn::util::MatrixRowMajor4x4f previousViewProjection{};  // +0x0c0
     /// The projection times the view at the previous camera position (the matrix above after a jump)
     nn::util::MatrixRowMajor4x4f translatedViewProjection{};  // +0x100
-    nn::util::Float4 scaledColorB{};                      // +0x140
-    nn::util::Float4 scaledColorA{};                      // +0x150
+    nn::util::Float4 windB{};                             // +0x140: the wind direction by VfxGsysState +0x470
+    nn::util::Float4 wind{};                              // +0x150: the wind direction by its speed
     nn::util::Float4 heightMapParam0{};                   // +0x160: not set without a stage, as param1
     nn::util::Float4 heightMapParam1{};                   // +0x170
     nn::util::Float4 nearestPoint{0.0f, 0.0f, 0.0f, 1.0f};        // +0x180
@@ -43,7 +43,7 @@ static_assert(NN_OFFSETOF(VfxViewBlock, velocity) == 0x020);
 static_assert(NN_OFFSETOF(VfxViewBlock, lightColor) == 0x040);
 static_assert(NN_OFFSETOF(VfxViewBlock, shadowScale) == 0x070);
 static_assert(NN_OFFSETOF(VfxViewBlock, previousViewProjection) == 0x0c0);
-static_assert(NN_OFFSETOF(VfxViewBlock, scaledColorB) == 0x140);
+static_assert(NN_OFFSETOF(VfxViewBlock, windB) == 0x140);
 static_assert(NN_OFFSETOF(VfxViewBlock, heightMapParam0) == 0x160);
 static_assert(NN_OFFSETOF(VfxViewBlock, nearestPoint) == 0x180);
 static_assert(NN_OFFSETOF(VfxViewBlock, unk1b0) == 0x1b0);

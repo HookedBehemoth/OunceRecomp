@@ -295,7 +295,7 @@ void BindMethodState(const nn::vfx::Renderer& renderer, const nn::vfx::CameraBlo
             SetVfxColorWriteMask(pColors, kRed | kGreen);
             break;
         case 0xe:
-            SetVfxColorWriteMask(pColors, GetState().unkEea0 == 1 ? kBlue : kGreen);
+            SetVfxColorWriteMask(pColors, GetState().isDungeonMode == 1 ? kBlue : kGreen);
             break;
         case 0xf:
             SetVfxColorWriteMask(pColors, renderer.TestFlag(kFlag_SecondChannel) ? kGreen : kRed);

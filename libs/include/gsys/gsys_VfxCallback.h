@@ -212,10 +212,10 @@ struct VfxGsysState {
     u32 focusBits = NoFocus;                 // +0x450: the focus's x
     f32 focusY = 0.0f;                       // +0x454
     u8 reserved458[0x14] = {};
-    f32 unk46c = 0.0f;                       // +0x46c
+    f32 windSpeed = 0.0f;                    // +0x46c
     f32 unk470 = 0.0f;                       // +0x470
     u8 reserved474[4] = {};
-    nn::util::Float3 unk478{};               // +0x478
+    nn::util::Float3 windDirection{};        // +0x478: the wind (the fog and the fluids move along it)
     u8 reserved484[0x60] = {};
     f32 unk4e4 = 0.0f;                       // +0x4e4
     u8 reserved4e8[0x868 - 0x4e8] = {};
@@ -224,7 +224,7 @@ struct VfxGsysState {
     u8 reservedDaf8[0xdb98 - 0xdaf8] = {};
     VfxModelMatrixQueue modelMatrices;       // +0xdb98: gsys' model renderer's (f_82be9d40)
     u8 reservedEda8[0xeea0 - 0xeda8] = {};
-    u32 unkEea0 = 0;                         // +0xeea0: 1: method 14 writes the third channel
+    u32 isDungeonMode = 0;                   // +0xeea0: 1: the rendering mode is Dungeon or 6 (method 14 writes the third channel)
     nn::util::MatrixRowMajor4x4f unkEea4{};  // +0xeea4
     u8 isBlurDisabled = 0;                   // +0xeee4: 1: the blur modules turn themselves off
     u8 reservedEee5[0xeef0 - 0xeee5] = {};
@@ -259,7 +259,7 @@ static_assert(NN_OFFSETOF(VfxGsysState, cameraEye) == 0x3f0);
 static_assert(NN_OFFSETOF(VfxGsysState, cameraLook) == 0x3fc);
 static_assert(NN_OFFSETOF(VfxGsysState, translatedViewProjection) == 0x35c);
 static_assert(NN_OFFSETOF(VfxGsysState, velocity) == 0x3d8);
-static_assert(NN_OFFSETOF(VfxGsysState, unk478) == 0x478);
+static_assert(NN_OFFSETOF(VfxGsysState, windDirection) == 0x478);
 static_assert(NN_OFFSETOF(VfxGsysState, unkEea4) == 0xeea4);
 static_assert(NN_OFFSETOF(VfxGsysState, isBlurDisabled) == 0xeee4);
 static_assert(NN_OFFSETOF(VfxGsysState, nameFilter) == 0xdaa0);

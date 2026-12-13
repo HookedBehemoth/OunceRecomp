@@ -93,10 +93,10 @@ void UpdateClockAndWind(EnvVolumeFog& fog) {
     const f32 step = GetFrameUnk08();
     fog.clock += step;
     const VfxGsysState& vfx = *static_cast<const VfxGsysState*>(hr_pVfxGsys);
-    const f32 distance = vfx.unk46c * step;
-    fog.wind.x = nn::util::math::fma(distance, vfx.unk478.x, fog.wind.x);
-    fog.wind.y = nn::util::math::fma(distance, vfx.unk478.y, fog.wind.y);
-    fog.wind.z = nn::util::math::fma(distance, vfx.unk478.z, fog.wind.z);
+    const f32 distance = vfx.windSpeed * step;
+    fog.wind.x = nn::util::math::fma(distance, vfx.windDirection.x, fog.wind.x);
+    fog.wind.y = nn::util::math::fma(distance, vfx.windDirection.y, fog.wind.y);
+    fog.wind.z = nn::util::math::fma(distance, vfx.windDirection.z, fog.wind.z);
 }
 
 // The camera
