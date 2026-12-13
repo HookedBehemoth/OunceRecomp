@@ -587,7 +587,7 @@ nn::vfx::EmitterState VfxSystemCallback::OnEmitterSetState(f32, nn::vfx::Emitter
 
     // Culled: by the state, or (after 300 frames) when the set's sphere is outside the view and the set did not
     // move since the last time
-    u32 isCulled = nn::util::HasAny(original, Flag::CullWithState) ? (state.flags >> 9 & 1) : 0;
+    u32 isCulled = nn::util::HasAny(original, Flag::CullWithState) ? (state.flags >> VfxGsysState::EventPlaysBit & 1) : 0;
     if (isCulled == 0 && state.noSetCull != 1) {
         if (pSet->GetTime() > 300.0f && pSet->IsViewCullEnabled()) {
             if (pInfo != nullptr && ((pInfo->flags >> 28 & 1) != 0 || (pInfo->pResource->flags1b >> 2 & 1) != 0)) {
@@ -661,7 +661,7 @@ nn::vfx::EmitterState VfxSystemCallback::OnEmitterSetState(f32, nn::vfx::Emitter
     pData->flags = flags;
     u32 result = 0;   // bit 0: stop, bit 1: finish, bit 2: hidden
     const VfxOwnerInfo* pNamed = pData->pOwner != nullptr ? pData->pOwner->pInfo : nullptr;
-    if (pNamed != nullptr && (state.flags >> 9 & 1) != 0 && state.nameFilter.nameCount >= 1) {
+    if (pNamed != nullptr && (state.flags >> VfxGsysState::EventPlaysBit & 1) != 0 && state.nameFilter.nameCount >= 1) {
         const char* pName = pNamed->pResource != nullptr ? pNamed->pResource->pNameSource->pName : "";
         const bool isListed = state.nameFilter.Contains(pName, *pNamed->ppName);
         flags = pData->flags;
@@ -679,7 +679,7 @@ nn::vfx::EmitterState VfxSystemCallback::OnEmitterSetState(f32, nn::vfx::Emitter
         result |= 4;
         pData->flags = flags;
     }
-    if (nn::util::HasAny(flags, Flag::StopWithState)) result |= state.flags >> 9 & 1;
+    if (nn::util::HasAny(flags, Flag::StopWithState)) result |= state.flags >> VfxGsysState::EventPlaysBit & 1;
     if (nn::util::HasAny(flags, Flag::FinishWithState)) result |= state.flags >> 10 & 2;
     if (pSet->GetTime() == 0.0f && nn::util::HasAny(flags, Flag::FaceDirection)) FaceDirection(pSet, *pData);
     if (pInfo != nullptr) {

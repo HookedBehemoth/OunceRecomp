@@ -545,7 +545,7 @@ struct EnvFluid {
     u32 resolution = 0;              // +0x2888: of the grid
     u32 projectionLoopCount = 0;     // +0x288c
     s32 layer = 0;                   // +0x2890: of the height map, -1: none
-    u8 wasRebaseAsked = 0;           // +0x2894: in the last update
+    u8 wasEventPlaying = 0;          // +0x2894: in the last update (VfxGsysState::Flag_EventPlays)
     u8 heightMapLayer[2] = {};       // +0x2895: an unaligned u16 (the height map's layer, and whether it is given)
     u8 reserved2897 = 0;
     s32 eventArea = 0;               // +0x2898: instead of the active one

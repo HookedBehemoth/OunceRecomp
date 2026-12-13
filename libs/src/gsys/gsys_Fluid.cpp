@@ -118,12 +118,12 @@ void PickArea(EnvFluid& fluid) {
 // The grid
 
 /// Whether the grid is moved to its new place
-bool IsRebased(EnvFluid& fluid, const GridMove& move, f32 stepRate, bool isAsked) {
+bool IsRebased(EnvFluid& fluid, const GridMove& move, f32 stepRate, bool isEventPlaying) {
     const bool isNear = move.distanceSquared < stepRate * stepRate;
-    const bool isResting = isNear || (!isAsked && fluid.wasRebaseAsked == 0);
+    const bool isResting = isNear || (!isEventPlaying && fluid.wasEventPlaying == 0);
     fluid.flags &= ~EnvFluid::Flag_Resting;
     if (isResting) fluid.flags |= EnvFluid::Flag_Resting;
-    return !isNear && (isAsked || (fluid.wasRebaseAsked & 1) != 0);
+    return !isNear && (isEventPlaying || (fluid.wasEventPlaying & 1) != 0);
 }
 
 void FlipTextures(FluidView& fluidView, bool isRebased) {
@@ -280,11 +280,11 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
     PickArea(fluid);
     FluidArea& area = fluid.GetActiveArea();
 
-    const bool isRebaseAsked = (vfx.flags & VfxGsysState::Flag_Rebase) != 0;
-    const bool isRebased = IsRebased(fluid, move, stepRate, isRebaseAsked);
+    const bool isEventPlaying = (vfx.flags & VfxGsysState::Flag_EventPlays) != 0;
+    const bool isRebased = IsRebased(fluid, move, stepRate, isEventPlaying);
     if (isRebased) fluidView.previousCell = fluidView.cell;
     FlipTextures(fluidView, isRebased);
-    fluid.wasRebaseAsked = isRebaseAsked ? 1 : 0;
+    fluid.wasEventPlaying = isEventPlaying ? 1 : 0;
     stepRate = UpdateStepRate(fluid, modelScene, stepRate);
 
     fluidView.block.FlipCopy();

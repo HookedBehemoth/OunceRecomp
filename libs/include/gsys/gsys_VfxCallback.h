@@ -193,7 +193,10 @@ static_assert(NN_OFFSETOF(VfxModelMatrixQueue, count) == 0x1208);
 static_assert(sizeof(VfxModelMatrixQueue) == 0x1210);
 
 struct VfxGsysState {
-    static constexpr u32 Flag_Rebase = 1u << 9;   // flags: the fluid's grid moves with the camera
+    /// flags: an event plays (the event manager's +0x68 is set; the vfx step writes it each frame). The effects that
+    /// stop or cull with the state do then, the name filter hides, and the fluid's grid may move with the camera
+    static constexpr u32 EventPlaysBit = 9;
+    static constexpr u32 Flag_EventPlays = 1u << EventPlaysBit;
     static constexpr u32 NoFocus = 0x7fc00000;    // focusBits when there is none
 
     u8 reserved000[0x2f8] = {};
