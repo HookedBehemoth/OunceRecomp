@@ -250,7 +250,7 @@ IMAGE_ALIAS(0x84e3f7a8, game::pActorModelLinkType);   /* the model units' step: 
 IMAGE_ALIAS(0x84b301a0, game::pActorModelLinkTypeVtable);
 IMAGE_ALIAS(0x84e293b8, game::pActorQueryBoundsType);   /* the model units' step: the cast of the query block */
 IMAGE_ALIAS(0x84aaae20, game::pActorQueryBoundsTypeVtable);
-IMAGE_ALIAS(0x84eb4840, game::s_pActorFadeStageHolder);
+IMAGE_ALIAS(0x84eb4840, game::s_pEventManager);
 IMAGE_ALIAS(0x84e5e258, game::s_pActorFadeWorld);
 IMAGE_ALIAS(0x84eb2d00, engine::pActorModelGroupParamType);
 IMAGE_ALIAS(0x84e41cc0, engine::pActorModelResourceType);
