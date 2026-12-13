@@ -16,7 +16,7 @@ namespace {
 
 /// The program of a noise of this type, for a three-dimensional texture
 const agl::ShaderProgram& GetNoiseProgram(agl::SystemShaderProgram index, s32 type) {
-    const agl::ShaderProgramVariations& programs = *agl::record::GetSystemProgram(index).pVariations;
+    const agl::ShaderProgramVariations& programs = agl::record::GetSystemProgramVariations(index);
     return *programs.GetVariation(static_cast<u32>(nn::util::Max(type * static_cast<s32>(programs.GetOptionStride(0)), 0)));
 }
 

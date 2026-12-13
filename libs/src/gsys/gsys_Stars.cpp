@@ -71,7 +71,7 @@ static_assert(NN_OFFSETOF(StarFieldBlock, rotation) == 0x70);
 static_assert(sizeof(StarFieldBlock) == 0x80);
 
 const agl::ShaderProgram& GetProgram(agl::SystemShaderProgram index, bool hasData) {
-    const agl::ShaderProgramVariations& variations = *agl::record::GetSystemProgram(index).pVariations;
+    const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(index);
     return *variations.GetVariation(hasData ? variations.GetOptionStride(kOption_Data) : 0);
 }
 

@@ -113,7 +113,7 @@ void DrawColorSphere(DrawHolder& holder, const nn::util::Float4& color, const nn
                      const nn::util::MatrixRowMajor4x4f& viewProjection) {
     constexpr u32 kConstant_Matrix = 0;
     constexpr u32 kConstant_SphereColor = 9;
-    const ShaderProgram& program = *GetSystemProgram(SystemShaderProgram::ColorQuad).pVariations->pDefault;
+    const ShaderProgram& program = *GetSystemProgramVariations(SystemShaderProgram::ColorQuad).pDefault;
     BindProgram(program, holder);
     const nn::util::MatrixRowMajor4x4f matrix = nn::util::MatrixMultiplyFusedWLast(viewProjection, model);
     SetConstantMatrix44(program, holder, kConstant_Matrix, &matrix.m[0][0]);

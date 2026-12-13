@@ -23,7 +23,7 @@ engine_p_use	ui2d	3
 engine_p_use	vfx	3
 engine_place	engine_CallList	176
 engine_slot	engine_CallList	55
-extra_name	image_symbols	42
+extra_name	image_symbols	41
 guest_call	agl	55
 guest_call	engine	27
 guest_call	game	27
@@ -42,13 +42,13 @@ hook	hrhost	1
 hook	tera	1
 hr_host_entry	hr_host	14
 hr_host_import	hr_host	24
-hr_p_use	agl	66
-hr_p_use	gsys	152
+hr_p_use	agl	61
+hr_p_use	gsys	150
 hr_p_use	hrhost	1
 hr_p_use	tera	9
 hrhost_cast	hrhost	14
 image_alias	image_symbols	289
-image_data	image_symbols	107
+image_data	image_symbols	106
 image_fn	image_symbols	29
 is_engine_object	agl	2
 is_engine_object	engine	1

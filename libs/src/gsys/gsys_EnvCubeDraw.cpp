@@ -90,7 +90,7 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
             }
             agl::record::Apply(state, holder);
         }
-        const agl::ShaderProgramVariations& variations = *agl::record::GetSystemProgram(agl::SystemShaderProgram::CubemapDrawIlluminant).pVariations;
+        const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::CubemapDrawIlluminant);
         const agl::ShaderProgram& program = light.pTexture != nullptr ? *variations.pPrograms : *variations.pDefault;
         const auto set = [&](Constant constant, const auto& value) { agl::record::SetConstant(holder, program, constant, &value, sizeof value); };
         if (pBound != &program) {

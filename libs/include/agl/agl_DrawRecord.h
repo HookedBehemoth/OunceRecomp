@@ -236,6 +236,9 @@ inline const SystemPrograms& GetSystemPrograms() { return *static_cast<const Sys
 inline const ShaderProgram& GetSystemProgram(SystemShaderProgram index) {
     return *GetSystemPrograms().ppPrograms[static_cast<s32>(index)];
 }
+inline const ShaderProgramVariations& GetSystemProgramVariations(SystemShaderProgram index) {
+    return *GetSystemProgram(index).pVariations;
+}
 
 /// After a dispatch that wrote the block (the block's own virtual function)
 void Barrier(const ShaderStorageBlock& block, DrawHolder& holder, const ShaderStorageBlock::BarrierOption& option);

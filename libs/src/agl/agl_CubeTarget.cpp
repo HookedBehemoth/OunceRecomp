@@ -280,7 +280,7 @@ void DrawBlurredFaceOf(DrawHolder& holder, bool isArray, f32 amount, TextureSamp
         Constant_IsSwizzled, Constant_Face, Constant_Cube, Constant_Level, Constant_Size, Constant_Amount, Constant_Direction
     };
     constexpr u8 kSwizzledBit = 1u << 0;
-    const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::CubemapGaussian).pVariations;
+    const ShaderProgramVariations& variations = record::GetSystemProgramVariations(SystemShaderProgram::CubemapGaussian);
     const ShaderProgram& program = isArray ? *variations.pPrograms : *variations.pDefault;
 
     record::BindProgram(program, holder);
@@ -444,7 +444,7 @@ SumsBlock MakeSumsBlock(s32 kind, u32 size, const f32* pDegrees) {
 void CubeTarget::GatherSums(DrawHolder& holder, TextureSamplerData& source, u32 sourceLevel) {
     enum Option : u32 { Option_Source, Option_Id, Option_Kind };
     constexpr s32 kTurnedOn = 1;
-    const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::CubemapSh).pVariations;
+    const ShaderProgramVariations& variations = record::GetSystemProgramVariations(SystemShaderProgram::CubemapSh);
     u32 variation = 0;   // (Option_Source asks for a second texture, which is never given)
     if (computeId == kTurnedOn) variation += variations.GetOptionStride(Option_Id);
     if (sumsKind == kTurnedOn) variation += variations.GetOptionStride(Option_Kind);
@@ -493,7 +493,7 @@ void DrawCubeFace(DrawHolder& holder, TextureSamplerData& source, u32 face, u32 
     constexpr u32 kConstant_Face = 18;
     const bool isArray = source.shape.type == DynamicTextureShape::Type_CubeArray;
     const ShaderProgram& program =
-        *record::GetSystemProgram(isArray ? SystemShaderProgram::TextureCubeMapArray : SystemShaderProgram::TextureCubeMap).pVariations->pPrograms;
+        *record::GetSystemProgramVariations(isArray ? SystemShaderProgram::TextureCubeMapArray : SystemShaderProgram::TextureCubeMap).pPrograms;
     record::BindProgram(program, holder);
     const s32 cubeIndex = 0;
     const f32 levelValue = static_cast<f32>(level);
@@ -588,7 +588,7 @@ void SetFaceConstants(DrawHolder& holder, const ShaderProgram& program, u32 face
 void DrawChangedFace(DrawHolder& holder, const CubeUnit& unit, TextureSamplerData& source, TextureSamplerData& reduced, u32 face, u32 level,
                      f32 size) {
     enum Constant : u32 { Constant_5 = 5, Constant_6 = 6 };
-    const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::CubemapHdrEncode).pVariations;
+    const ShaderProgramVariations& variations = record::GetSystemProgramVariations(SystemShaderProgram::CubemapHdrEncode);
     const s32 kind = static_cast<s32>(unit.unk29d0);
     const ShaderProgram& program = kind <= 1 ? *variations.pDefault : *variations.GetVariation(static_cast<u32>(kind - 2));
     record::BindProgram(program, holder);
@@ -606,7 +606,7 @@ void DrawChangedFace(DrawHolder& holder, const CubeUnit& unit, TextureSamplerDat
 void CubeTargetRef::DrawFaces(DrawHolder& holder, const DynamicTexture& to) {
     TextureSamplerData& source = pTarget->sampler;
     RenderBuffer& buffer = pTarget->GetBuffer();
-    const ShaderProgram& program = *record::GetSystemProgram(SystemShaderProgram::CubemapHeadExtract).pVariations->pDefault;
+    const ShaderProgram& program = *record::GetSystemProgramVariations(SystemShaderProgram::CubemapHeadExtract).pDefault;
     record::LocalColorTarget target;
     target.SetTexture(&to);
     auto& data = target.Get();
@@ -635,7 +635,7 @@ void CubeTargetRef::Reduce(DrawHolder& holder, const TextureData& to) {
     do {
         const bool isFirst = pLast == nullptr;
         const ShaderProgram& program =
-            *record::GetSystemProgram(isFirst ? SystemShaderProgram::CubemapHeadConvoluteFirst : SystemShaderProgram::CubemapHeadConvoluteOther).pVariations->pDefault;
+            *record::GetSystemProgramVariations(isFirst ? SystemShaderProgram::CubemapHeadConvoluteFirst : SystemShaderProgram::CubemapHeadConvoluteOther).pDefault;
         const u32 fromSize = size;
         size = (fromSize + 3) >> 2;
         DynamicTextureDesc desc;

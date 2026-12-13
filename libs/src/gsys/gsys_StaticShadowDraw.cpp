@@ -53,7 +53,7 @@ void DrawBlurPass(agl::DrawHolder& holder, const agl::RenderBuffer& targetBuffer
     constexpr f32 kZero[2] = {};
     const s32 variation = (isFirst ? 2 : 0) | (blurKind << 2) | kUnkBit;
     const agl::ShaderProgram& program =
-        *agl::record::GetSystemProgram(agl::SystemShaderProgram::ImageFilterGaussian).pVariations->GetVariation(static_cast<u32>(nn::util::Max(variation, 0)));
+        *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::ImageFilterGaussian).GetVariation(static_cast<u32>(nn::util::Max(variation, 0)));
     agl::record::BindProgram(program, holder);
     agl::record::TextureDraw draw;
     draw.pSampler = &source;
@@ -127,7 +127,7 @@ void StaticShadowDraw::ConvertDepth(agl::DrawHolder& holder, const SunShadowModu
     blurBufferB.SetVirtualSize(side, side);
     blurBufferB.SetPhysicalArea(0.0f, 0.0f, side, side);
 
-    const agl::ShaderProgramVariations& variations = *agl::record::GetSystemProgram(agl::SystemShaderProgram::StaticDepthShadow).pVariations;
+    const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::StaticDepthShadow);
     const agl::ShaderProgram& program = *variations.GetVariation(static_cast<u32>(modeIndex) * variations.pOptions[0].stride);
     agl::record::BindProgram(program, holder);
 

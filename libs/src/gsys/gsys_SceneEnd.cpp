@@ -314,7 +314,7 @@ void ColorCopyPass::DrawEndSecond(const ColorCopyEvent& event) {
     state.flags &= ~1u;
     state.colorMask = (state.colorMask & ~kTarget0) | kAlpha;
     agl::record::Apply(state, holder);
-    const agl::ShaderProgram& program = *agl::record::GetSystemProgram(agl::SystemShaderProgram::ClearQuad).pVariations->pDefault;
+    const agl::ShaderProgram& program = *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::ClearQuad).pDefault;
     agl::record::BindProgram(program, holder);
     const f32 color[4] = {0.0f, 0.0f, 0.0f, 1.0f - fade};
     agl::record::SetConstant(holder, program, kConstant_Color, color, sizeof color);

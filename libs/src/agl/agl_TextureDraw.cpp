@@ -38,17 +38,6 @@ void CalcMatrix(f32 out[4][4], const TextureDraw& draw, f32 width, f32 height) {
     }
 }
 
-/// agl's own programs
-struct Programs {
-    u8 unk00[0x10] = {};
-    const ShaderProgram* const* ppPrograms = nullptr;   // +0x10
-};
-
-/// One of agl's own programs by its index
-const ShaderProgram& GetScaledDrawProgram(u32 index) {
-    return *static_cast<Programs*>(hr_pScaledDrawPrograms)->ppPrograms[index];
-}
-
 /// The system's constants at an offset
 void UpdateConstants(DrawHolder& holder, u32 offset, u64 size, const void* pData) {
     const auto& constants = *static_cast<SystemConstants*>(hr_pSystemConstants);
@@ -124,12 +113,11 @@ void DrawWholeTexture(DrawHolder& holder, const ShaderProgram& program, TextureS
 
 void DrawTextureWithValues(DrawHolder& holder, TextureSamplerData* pSampler, const Viewport* pViewport, const void* pConstant5,
                            const void* pConstant7, const f32* pScale, const f32* pPosition, f32 value) {
-    constexpr u32 kProgram = 50;
     constexpr u32 kConstant_5 = 5;
     constexpr u32 kConstant_Value = 6;
     constexpr u32 kConstant_7 = 7;
     constexpr u64 kPairSize = 2 * sizeof(f32);
-    const ShaderProgram& program = GetScaledDrawProgram(kProgram);
+    const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::TextureTexcoord);
     BindProgram(program, holder);
     SetConstant(holder, program, kConstant_5, pConstant5, kPairSize);
     SetConstant(holder, program, kConstant_Value, &value, sizeof value);
@@ -167,9 +155,7 @@ void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const Texture
 }
 
 void CopyTexture(DrawHolder& holder, const TextureDraw& draw) {
-    constexpr u32 kProgram = 9;
-    const ShaderProgramVariations& variations =
-        *static_cast<Programs*>(hr_pScaledDrawPrograms)->ppPrograms[kProgram]->pVariations;
+    const ShaderProgramVariations& variations = GetSystemProgramVariations(SystemShaderProgram::Texture);
     const u32 variation = draw.isOtherVariation == 1 ? variations.pOptions[0].stride : 0u;
     const ShaderProgram& program = *variations.GetVariation(variation);
     BindProgram(program, holder);
@@ -177,12 +163,11 @@ void CopyTexture(DrawHolder& holder, const TextureDraw& draw) {
 }
 
 void DrawReducedTexture(DrawHolder& holder, const TextureDraw& draw, u32 reduction, f32 value) {
-    constexpr u32 kFirstProgram = 9;
-    constexpr u32 kMaxReduction = 4;
+    constexpr u32 kMaxReduction = 4;   // Reduce2 .. Reduce16 follow Texture
     constexpr u32 kConstant_Value = 12;
     const bool hasProgram = reduction >= 1 && reduction <= kMaxReduction;
-    const u32 index = kFirstProgram + (hasProgram ? reduction : 0u);
-    const ShaderProgram& program = GetScaledDrawProgram(index);
+    const u32 index = static_cast<u32>(SystemShaderProgram::Texture) + (hasProgram ? reduction : 0u);
+    const ShaderProgram& program = GetSystemProgram(static_cast<SystemShaderProgram>(index));
     BindProgram(program, holder);
     SetConstant(holder, program, kConstant_Value, &value, sizeof value);
 
@@ -194,22 +179,14 @@ void DrawReducedTexture(DrawHolder& holder, const TextureDraw& draw, u32 reducti
 }
 
 void DrawPlainTexture(DrawHolder& holder, const TextureDraw& draw) {
-    struct Programs {
-        struct List {
-            u8 unk00[0x48] = {};
-            const ShaderProgram* pPlain = nullptr;   // +0x48
-        };
-        u8 unk00[0x10] = {};
-        const List* pList = nullptr;   // +0x10
-    };
-    const ShaderProgram& program = *static_cast<Programs*>(hr_pScaledDrawPrograms)->pList->pPlain->pVariations->pDefault;
+    const ShaderProgram& program = *GetSystemProgramVariations(SystemShaderProgram::Texture).pDefault;
     BindProgram(program, holder);
     DrawTexture(holder, program, draw);
 }
 
 void DrawGammaTexture(DrawHolder& holder, const TextureDraw& draw, f32 gamma) {
     constexpr u32 kConstant_Gamma = 0x1a;
-    const ShaderProgram& program = *GetSystemProgram(SystemShaderProgram::TextureGamma).pVariations->pDefault;
+    const ShaderProgram& program = *GetSystemProgramVariations(SystemShaderProgram::TextureGamma).pDefault;
     BindProgram(program, holder);
     SetConstant(holder, program, kConstant_Gamma, &gamma, sizeof gamma);
     DrawTexture(holder, program, draw);
@@ -220,7 +197,7 @@ void DrawBlur(DrawHolder& holder, const TextureDraw& draw, u32 kernel, bool isX)
     constexpr u32 kOptionX = 2;
     constexpr u32 kKernelShift = 2;
     const u32 variation = kOption1 | (isX ? kOptionX : 0u) | (kernel << kKernelShift);
-    const ShaderProgram& program = *GetSystemProgram(SystemShaderProgram::ImageFilterGaussian).pVariations->GetVariation(variation);
+    const ShaderProgram& program = *GetSystemProgramVariations(SystemShaderProgram::ImageFilterGaussian).GetVariation(variation);
     BindProgram(program, holder);
     DrawTexture(holder, program, draw);
 }
@@ -228,7 +205,7 @@ void DrawBlur(DrawHolder& holder, const TextureDraw& draw, u32 kernel, bool isX)
 void FillColor(DrawHolder& holder, const DynamicTextureShape& shape, const f32 (&color)[4]) {
     constexpr u32 kConstant_Color = 9;
     constexpr u16 kType_1dArray = 3;
-    const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::Luminance).pVariations->pPrograms[0];
+    const ShaderProgram& program = GetSystemProgramVariations(SystemShaderProgram::Luminance).pPrograms[0];
     BindProgram(program, holder);
     SetConstant(holder, program, kConstant_Color, color, sizeof color);
     const u32 least = shape.type == kType_1dArray ? shape.height : 1u;

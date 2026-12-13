@@ -142,7 +142,7 @@ private:
     /// agl's program of the pass: a variation for some formats
     const agl::ShaderProgram& GetProgram() const {
         constexpr s32 kFormatWithAlpha = 3;   // (index 1 and 3; the meaning is a guess)
-        const agl::ShaderProgramVariations& variations = *agl::record::GetSystemProgram(agl::SystemShaderProgram::PlanarReflection).pVariations;
+        const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::PlanarReflection);
         const bool isOther = (m_Target.formatIndex | 2) == kFormatWithAlpha;
         return variations.pPrograms[isOther && variations.count > 1 ? 1 : 0];
     }

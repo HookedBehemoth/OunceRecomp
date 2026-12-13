@@ -32,13 +32,9 @@ QueryShape GetShape(const OcclusionQuery& query) {
     return QueryShape::Cylinder;
 }
 
-const ShaderProgramVariations& GetQueryPrograms() {
-    return *record::GetSystemProgram(SystemShaderProgram::OcclusionQuery).pVariations;
-}
-
 /// A variation of the queries' program
 const ShaderProgram& GetQueryProgram(u32 index) {
-    const ShaderProgramVariations& programs = GetQueryPrograms();
+    const ShaderProgramVariations& programs = record::GetSystemProgramVariations(SystemShaderProgram::OcclusionQuery);
     return programs.pPrograms[index < programs.count ? index : 0];
 }
 
@@ -118,8 +114,8 @@ const ShaderProgram* OcclusionQuery::GetProgram() const {
     constexpr u32 kCylinderProgram = 1;
     switch (GetShape(*this)) {
     case QueryShape::Cylinder: return &GetQueryProgram(kCylinderProgram);
-    case QueryShape::Box: return GetQueryPrograms().pDefault;
-    case QueryShape::Sphere: return GetQueryPrograms().pPrograms;
+    case QueryShape::Box: return record::GetSystemProgramVariations(SystemShaderProgram::OcclusionQuery).pDefault;
+    case QueryShape::Sphere: return record::GetSystemProgramVariations(SystemShaderProgram::OcclusionQuery).pPrograms;
     }
     return nullptr;
 }

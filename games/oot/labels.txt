@@ -992,7 +992,7 @@
 80697fd0 color_copy_middle_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80698290 color_copy_layers_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 806986e0 color_copy_draw  # named by its place in libs (gsys_ColorCopy.cpp)
-80698e20 agl_quad_texture_draw_p50         # libs/include/agl/agl_TextureDraw.h agl::record::DrawTextureWithValues (GUEST_REPLACE): (holder, sampler, viewport, &c5, &c7, scale, position, s0) agl's program 50 ([[hr_pScaledDrawPrograms]+0x10]+0x190) with constants 5 and 7 (8 bytes each) and 6 (s0), then agl_quad_texture_draw
+80698e20 agl_quad_texture_draw_p50         # libs/include/agl/agl_TextureDraw.h agl::record::DrawTextureWithValues (GUEST_REPLACE): (holder, sampler, viewport, &c5, &c7, scale, position, s0) agl's program 50, TextureTexcoord ([[hr_pAglPrograms]+0x10]+0x190) with constants 5 and 7 (8 bytes each) and 6 (s0), then agl_quad_texture_draw
 8069b6a0 job_thread_ctor                  # libs/include/engine/engine_Job.h JobThread (not ported): (thread 0x120, description) sead thread constructed, table 0x84c37be8 (calc +0x70 thread_general_format_calc), +0xd4 6, +0xe0 yield 3; the ARes Compose threads (f_836d8ad0)
 8069db80 sead_delegate_thread_construct   # libs/src/agl/agl_TexResInit.cpp CreateRetryThread: thread_sead_construct, then its table g_84c188d0 and its member call at +0xd8
 8069dbe0 thread_sead_construct            # a sead thread object

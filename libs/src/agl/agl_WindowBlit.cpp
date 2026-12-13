@@ -49,7 +49,7 @@ ColorRows Scale(const ColorRows& matrix, f32 scale) {
 
 /// The texture through one of the programs that change its colors
 void DrawConverted(DrawHolder& holder, const record::TextureDraw& draw, SystemShaderProgram index, const ColorRows* pMatrix) {
-    const ShaderProgramVariations& variations = *record::GetSystemProgram(index).pVariations;
+    const ShaderProgramVariations& variations = record::GetSystemProgramVariations(index);
     const ShaderProgram& program = *variations.GetVariation(draw.isOtherVariation == 1 ? variations.pOptions[0].stride : 0u);
     record::BindProgram(program, holder);
     if (pMatrix != nullptr) record::SetConstant(holder, program, kConstant_Matrix, pMatrix, sizeof *pMatrix);

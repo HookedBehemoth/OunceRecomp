@@ -57,7 +57,7 @@ void DrawKernel(agl::DrawHolder& holder, const agl::record::TextureDraw& draw, u
     constexpr u32 kOptionX = 2;
     constexpr u32 kKernelShift = 2;
     const u32 variation = option | (isX ? kOptionX : 0) | kernel << kKernelShift;
-    const agl::ShaderProgram& program = *agl::record::GetSystemProgram(agl::SystemShaderProgram::ImageFilterGaussian).pVariations->GetVariation(variation);
+    const agl::ShaderProgram& program = *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::ImageFilterGaussian).GetVariation(variation);
     agl::record::BindProgram(program, holder);
     agl::record::DrawTexture(holder, program, draw);
 }

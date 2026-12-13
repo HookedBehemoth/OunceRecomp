@@ -154,7 +154,7 @@ void DecalAo::DrawLayer(agl::DrawHolder& holder, DecalAoItem& item, void* pDepth
     draws.SetSize(half);
     void* pA = &AllocateTexture(holder, MakeDesc("DecalTextureDrawer_tmp0", agl::TextureFormat::R8_G8_B8_A8_Unorm, half), TexturePlace::DecalTemporaryA);
     void* pB = &AllocateTexture(holder, MakeDesc("DecalTextureDrawer_tmp1", agl::TextureFormat::R8_G8_B8_A8_Unorm, half), TexturePlace::DecalTemporaryB);
-    const agl::ShaderProgramVariations& variations = *agl::record::GetSystemProgram(agl::SystemShaderProgram::DecalTextureDrawer).pVariations;
+    const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::DecalTextureDrawer);
     draws.ShowTarget(pB);
     draws.ShowSource(pDepth);
     draws.DrawShape(*variations.pDefault);

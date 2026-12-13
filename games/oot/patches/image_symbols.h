@@ -394,7 +394,6 @@ IMAGE_ALIAS(0x84eb3030, gsys::s_pVfxGsysDefaults);
 IMAGE_ALIAS(0x84994a90, game::s_ProcLinkVtable);       /* the links' vtable 0x84994a80, its address point */
 IMAGE_ALIAS(0x84994b20, game::s_ProcLinkBaseVtable);   /* the base link's address point */
 IMAGE_ALIAS(0x84c1b000, engine::pComputeListNames);
-IMAGE_DATA(0x84ea1dc0, void *, hr_pScaledDrawPrograms);
 IMAGE_ALIAS(0x84ea18c0, engine::pCubeFaceBasis);
 IMAGE_DATA(0x84ea1ba8, void *, hr_pPrimitiveTextures);
 IMAGE_ALIAS(0x84c16a00, engine::pDrawTreeTagValue);

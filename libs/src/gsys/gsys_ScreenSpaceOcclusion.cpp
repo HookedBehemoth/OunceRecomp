@@ -74,10 +74,6 @@ void BellBlurValues::SetWeights(u32 weightCount) {
     for (u32 i = 1; i < count; ++i) elements[i].weight = scale * curve[i] + kRaise;
 }
 
-const agl::ShaderProgramVariations& GetVariations(agl::SystemShaderProgram program) {
-    return *agl::record::GetSystemProgram(program).pVariations;
-}
-
 /// The turn of the samples' spiral
 f32 GetSpiralAngle(s32 sampleCount) {
     constexpr f32 kTurn = 6.28f;
@@ -320,7 +316,7 @@ void ScreenSpaceOcclusion::Recorder::ReduceDepth() {
     const ShownTexture& reduced = GetTexture(view.pReducedDepth);
     const u32 levels = reduced.shape.levels;
 
-    const agl::ShaderProgram& program = *GetVariations(agl::SystemShaderProgram::SsaoReduce).pDefault;
+    const agl::ShaderProgram& program = *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::SsaoReduce).pDefault;
     agl::record::BindProgram(program, holder);
     view.reducedSampler.Show(reduced);
     SetFilter(view.reducedSampler, kLinear, kMip_Linear);
@@ -417,7 +413,7 @@ void ScreenSpaceOcclusion::Recorder::SetSearchConstants(const agl::ShaderProgram
 }
 
 void ScreenSpaceOcclusion::Recorder::SearchWithLevels() {
-    const agl::ShaderProgramVariations& variations = GetVariations(agl::SystemShaderProgram::ScalableAoBuffer);
+    const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::ScalableAoBuffer);
     const u32 variation = occlusion.hasDepthLevels.ref() * variations.GetOptionStride(0) +
                           occlusion.unk770.ref() * variations.GetOptionStride(1) +
                           (arg.camera.isPerspective ? variations.GetOptionStride(2) : 0u);
@@ -434,7 +430,7 @@ void ScreenSpaceOcclusion::Recorder::SearchWithLevels() {
 
 void ScreenSpaceOcclusion::Recorder::Search() {
     constexpr s32 kMaxCount = 16;
-    const agl::ShaderProgramVariations& variations = GetVariations(agl::SystemShaderProgram::AlchemyAoBuffer);
+    const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::AlchemyAoBuffer);
     const s32 count = nn::util::Clamp(occlusion.sampleCount.ref(), 1, kMaxCount);
     const u32 variation = (arg.camera.isPerspective ? variations.GetOptionStride(1) : 0u) +
                           static_cast<u32>(count - 1) * variations.GetOptionStride(0);
@@ -450,7 +446,7 @@ void ScreenSpaceOcclusion::Recorder::DrawVolume() {
     constexpr s32 kPerCount = 4;
     const SsOcclusionCamera& camera = arg.camera;
     const s32 options = (occlusion.hasMask << 1 | occlusion.volumeSampleCount.ref() << 2 | (camera.isPerspective ? 1 : 0)) - kPerCount;
-    const agl::ShaderProgram& program = *GetVariations(agl::SystemShaderProgram::SsaoAoBuffer).GetVariation(static_cast<u32>(nn::util::Max(options, 0)));
+    const agl::ShaderProgram& program = *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::SsaoAoBuffer).GetVariation(static_cast<u32>(nn::util::Max(options, 0)));
     agl::record::BindProgram(program, holder);
     BindTexture(program, 2, view.reducedSampler);
     BindTexture(program, 0, view.sampler);
@@ -485,7 +481,7 @@ void ScreenSpaceOcclusion::Recorder::BlurBell() {
     agl::DynamicTextureDesc desc = MakeDesc("bilateral(tmp)", agl::TextureFormat::R16_G16_Float, arg.width, arg.height);
     desc.unk30 = kTextureOption;
     void* pTemporary = &agl::record::AllocateTexture(holder, desc, TexturePlace::SsOcclusionBell);
-    const agl::ShaderProgramVariations& variations = GetVariations(agl::SystemShaderProgram::SsaoBilateral);
+    const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::SsaoBilateral);
     BlurBellOnce(*variations.pDefault, block, view.pSearched, pTemporary);
     BlurBellOnce(*variations.pPrograms, block, pTemporary, view.pTexture);
     agl::record::FreeTexture(pTemporary);
@@ -526,7 +522,7 @@ void ScreenSpaceOcclusion::Recorder::BlurRepeatedly() {
     blurSize[2] = height / width;
     blurSize[3] = 1.0f;
     const Lods lods = GetLods(view.sampler);
-    const agl::ShaderProgramVariations& variations = GetVariations(agl::SystemShaderProgram::SsaoBlur);
+    const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::SsaoBlur);
     for (s32 i = 0; i < count; ++i) {
         if (i == occlusion.repeatCount.ref()) BeginHalfSize();
         const u32 guide = view.pGuide != nullptr ? variations.GetOptionStride(1) : 0u;

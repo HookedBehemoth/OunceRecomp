@@ -92,11 +92,6 @@ void EndWithBarrier(agl::DrawHolder& holder, agl::RenderTarget& target) {
     agl::record::Barrier(agl::record::GetShown(target).memory, holder, {kTargetWrites});
 }
 
-/// The variations of one of agl's own programs
-const agl::ShaderProgramVariations& GetPrograms(agl::SystemShaderProgram index) {
-    return *agl::record::GetSystemProgram(index).pVariations;
-}
-
 /// The buffer draws to one texture, whose level the target shows
 void SetTarget(DofViewParam* pParam, const ShadowTextureSampler& texture) {
     for (s32 i = 0; i < agl::RenderBuffer::ColorTargetCount; ++i) pParam->buffer.SetRenderTargetColor(i, nullptr);
@@ -237,7 +232,7 @@ void DofStage::DrawDepthMipmap(agl::DrawHolder& holder, DofDraw& draw) {
     // The first level: how near each depth is
     SetTarget(&param, depth);
     depth.SetFilter(kLinear, kLinear, kLinear);
-    const agl::ShaderProgram* pProgram = GetPrograms(agl::SystemShaderProgram::DofNearMask).GetVariation(draw.flagA);
+    const agl::ShaderProgram* pProgram = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::DofNearMask).GetVariation(draw.flagA);
     agl::record::BindProgram(*pProgram, holder);
     SetNearRangeUniform(holder, *pProgram, draw);
     SetDepthModeUniform(holder, *pProgram);
@@ -279,7 +274,7 @@ void DrawScreenQuad(agl::DrawHolder& holder) {
 void DrawFullTexture(agl::DrawHolder& holder, agl::TextureSamplerData& texture, const TextureDrawArg& arg) {
     constexpr u32 kOption_Type = 0;
     constexpr u32 kOption_Full = 2;
-    const agl::ShaderProgramVariations& variations = GetPrograms(agl::SystemShaderProgram::Texture);
+    const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::Texture);
     const u32 index = (arg.type == 1 ? variations.GetOptionStride(kOption_Type) : 0u) + variations.GetOptionStride(kOption_Full);
     const agl::ShaderProgram& program = *variations.GetVariation(index);
     agl::record::BindProgram(program, holder);
@@ -359,7 +354,7 @@ void DofStage::DrawLevel(agl::DrawHolder& holder, const DofDraw& draw) {
     state.colorMask |= 0xf;
     agl::record::Apply(state, holder);
 
-    const agl::ShaderProgramVariations& variations = GetPrograms(agl::SystemShaderProgram::Texture);
+    const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::Texture);
     const agl::ShaderProgram& program = variations.pPrograms[variations.count >= 2 ? 1 : 0];
     agl::record::BindProgram(program, holder);
     const f32 level = draw.pContext->level.ref() - 1.0f;

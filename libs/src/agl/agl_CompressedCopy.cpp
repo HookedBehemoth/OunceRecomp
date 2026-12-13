@@ -100,7 +100,7 @@ void DrawSource(DrawHolder& holder, SystemShaderProgram programIndex, TextureSam
     default: break;
     }
     const ShaderProgram& program =
-        *GetSystemProgram(programIndex).pVariations->GetVariation(static_cast<u32>(nn::util::Max(variation + encoding * kVariationsOfEncoding, 0)));
+        *GetSystemProgramVariations(programIndex).GetVariation(static_cast<u32>(nn::util::Max(variation + encoding * kVariationsOfEncoding, 0)));
 
     BindProgram(program, holder);
     const auto set = [&](Constant constant, const auto& value) { SetConstant(holder, program, constant, &value, sizeof value); };

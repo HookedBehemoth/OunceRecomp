@@ -52,7 +52,7 @@ struct VarianceDraw {
     void Draw(Step step, u32 layer, const agl::DynamicTexture& from, u8 filter, const f32 (*pTexel)[4], const agl::DynamicTexture& to) {
         constexpr u32 kConstant_Texel = 0;
         constexpr u32 kConstant_Layer = 1;
-        const agl::ShaderProgramVariations& variations = *agl::record::GetSystemProgram(agl::SystemShaderProgram::Vsm).pVariations;
+        const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::Vsm);
         const agl::ShaderProgram& program = *variations.GetVariation(step + (isArray ? 1u : 0u));
         agl::record::BindProgram(program, holder);
         if (pTexel != nullptr) agl::record::SetConstant(holder, program, kConstant_Texel, pTexel, sizeof *pTexel);

@@ -11,21 +11,12 @@ namespace gsys {
 
 namespace {
 
-constexpr s32 kProgramBlur = 142;
 constexpr u32 kConstant_Size = 0;
 constexpr u32 kConstant_Place = 1;
 constexpr u32 kConstant_Colors = 2;
 constexpr f32 kBorder = 2.83f;   // in pixels
 
 agl::TextureSamplerData& AsData(ShadowTextureSampler& sampler) { return sampler; }
-
-const agl::ShaderProgramVariations& GetProgram(const void* pSlot, s32 index) {
-    struct Programs {
-        u8 reserved00[0x10] = {};
-        const agl::ShaderProgram* const* ppPrograms = nullptr;   // +0x10
-    };
-    return *static_cast<const Programs*>(pSlot)->ppPrograms[index]->pVariations;
-}
 
 void BeginBuffer(agl::DrawHolder& holder, agl::RenderBuffer& buffer) {
     const agl::Viewport viewport = agl::record::MakeViewport(buffer);
@@ -143,7 +134,7 @@ void RadialBlur::View::Blur(agl::DrawHolder& holder, const Item& item, const Pla
     const u32 height = scaled(source.GetHeight(), memory.GetHeight());
     ShowMemory(picture, source, width, height);
 
-    const agl::ShaderProgramVariations& variations = GetProgram(hr_pScaledDrawPrograms, kProgramBlur);
+    const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::RadialBlur);
     const s32 last = static_cast<s32>(variations.count);
     const s32 variation = item.sampleCount > 1 ? nn::util::Min(item.sampleCount / 2 - 1, last) : 0;
     const agl::ShaderProgram& program = *variations.GetVariation(static_cast<u32>(variation));
@@ -170,7 +161,7 @@ void RadialBlur::View::Blur(agl::DrawHolder& holder, const Item& item, const Pla
 }
 
 void RadialBlur::View::DrawBlurred(agl::DrawHolder& holder, const Item& item, const RadialBlur& blur, const Place& place) {
-    const agl::ShaderProgram& program = *agl::record::GetSystemProgram(agl::SystemShaderProgram::RadialBlurCompose).pVariations->pDefault;
+    const agl::ShaderProgram& program = *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::RadialBlurCompose).pDefault;
     SetLinear(sampler);
     AsData(sampler).Show(blurred);
     agl::record::BindProgram(program, holder);

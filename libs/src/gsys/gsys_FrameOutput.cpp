@@ -168,7 +168,7 @@ void FrameOutput::DrawDepthAsAlpha() {
     agl::record::Apply(state, m_Holder);
     agl::record::BeginView(m_View.pViewport, m_Holder, m_View.pViewport528,
                            (m_View.pCameras->flags46a & agl::ViewCamera::Flag46a_ProjectionSign) != 0);
-    const agl::ShaderProgram& copy = *agl::record::GetSystemProgram(agl::SystemShaderProgram::DepthMask).pVariations->pPrograms;
+    const agl::ShaderProgram& copy = *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::DepthMask).pPrograms;
     agl::record::BindProgram(copy, m_Holder);
     agl::record::DrawWholeTexture(m_Holder, copy, agl::DepthBufferDraw::Get(m_Entry.depthBuffer).levels[0].kinds[agl::DepthLevel::Raw].samplers[1]);
     if (m_View.pViewport != nullptr) agl::record::PopTarget(m_Holder);
@@ -180,7 +180,7 @@ void FrameOutput::DrawDepthAsAlpha() {
     agl::record::BeginTargets(m_Target, m_Holder, 0);
     state.colorMask = (state.colorMask & ~kNoColor) | kAlpha;
     agl::record::Apply(state, m_Holder);
-    const agl::ShaderProgram& fill = *agl::record::GetSystemProgram(agl::SystemShaderProgram::Luminance).pVariations->pPrograms;
+    const agl::ShaderProgram& fill = *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::Luminance).pPrograms;
     agl::record::BindProgram(fill, m_Holder);
     agl::record::SetConstant(m_Holder, fill, kConstant_Color, kColor, sizeof kColor);
     agl::record::DrawWholeTexture(m_Holder, fill, GetColor());

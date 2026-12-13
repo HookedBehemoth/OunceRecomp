@@ -121,7 +121,7 @@ void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, JobHolder& holder) 
 
     // The temp block's clear
     const ShaderProgram& clearProgram =
-        *record::GetSystemProgram(SystemShaderProgram::ViewFrustumCluster).pVariations->pDefault;
+        *record::GetSystemProgramVariations(SystemShaderProgram::ViewFrustumCluster).pDefault;
     clearProgram.Activate(holder);
     cluster.tempBlock.Bind(holder, clearProgram.GetStorageBlockLocation(3), 0);
     holder.commandBuffer.Dispatch(1, 1, 1);

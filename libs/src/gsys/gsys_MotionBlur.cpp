@@ -8,8 +8,6 @@ namespace gsys {
 
 namespace {
 
-constexpr s32 kProgram = 259;
-
 /// The first member of the pass's block
 struct MotionBlurBlock {
     u32 width;
@@ -18,12 +16,7 @@ struct MotionBlurBlock {
 };
 
 const agl::ShaderProgram& GetProgram(const MotionBlur& blur) {
-    struct Programs {
-        u8 reserved00[0x10] = {};
-        const agl::ShaderProgram* const* ppPrograms = nullptr;   // +0x10
-    };
-    const agl::ShaderProgramVariations& variations =
-        *static_cast<Programs*>(hr_pScaledDrawPrograms)->ppPrograms[kProgram]->pVariations;
+    const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::MotionBlur);
     const s32 index = blur.quality * static_cast<s32>(variations.GetOptionStride(0)) +
                       blur.isSecondKind * static_cast<s32>(variations.GetOptionStride(1));
     return *variations.GetVariation(index < 1 ? 0u : static_cast<u32>(index));

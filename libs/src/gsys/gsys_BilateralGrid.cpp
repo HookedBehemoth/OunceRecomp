@@ -125,7 +125,7 @@ void MiddleTexturePart::Dispatch(agl::DrawHolder& holder, agl::TextureData& pict
     values.depth = GetDepth(size);
     const agl::UniformBlock& block = agl::GetUniformRing().Allocate(&values, sizeof values);
 
-    const agl::ShaderProgramVariations& makers = *agl::record::GetSystemProgram(agl::SystemShaderProgram::LocalExposureCreate).pVariations;
+    const agl::ShaderProgramVariations& makers = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::LocalExposureCreate);
     const agl::ShaderProgram& maker = *makers.GetVariation(pPost != nullptr ? makers.GetOptionStride(kMakeOption_Post) : 0);
     agl::record::BindProgram(maker, holder);
     BindBlock(holder, maker, view.blockA, 0);
@@ -148,7 +148,7 @@ void MiddleTexturePart::Dispatch(agl::DrawHolder& holder, agl::TextureData& pict
     nn::gfx::CommandBuffer(holder.pCommands).Dispatch(static_cast<s32>(size.GetWidth()), static_cast<s32>(size.GetHeight()), 1);
     WaitForWrite(holder, temporary);
 
-    const agl::ShaderProgramVariations& blurs = *agl::record::GetSystemProgram(agl::SystemShaderProgram::LocalExposureProcess).pVariations;
+    const agl::ShaderProgramVariations& blurs = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::LocalExposureProcess);
     if (isBlurred == 0) {
         Step(holder, *blurs.pDefault, block, temporary, grid, size);
         WaitForWrite(holder, grid);

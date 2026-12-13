@@ -12,10 +12,6 @@ namespace gsys {
 
 namespace {
 
-const agl::ShaderProgramVariations& GetVariations(agl::SystemShaderProgram index) {
-    return *agl::record::GetSystemProgram(index).pVariations;
-}
-
 agl::TextureSampler& AsSampler(agl::TextureSamplerData& sampler) { return sampler; }
 
 /// Rows of four words into a member's array: whole when its elements are vec4s, else one by one at its stride
@@ -88,7 +84,7 @@ void LensFlareOcclusion::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::Rende
     for (f32& value : view.depth.desc.borderColor) value = border;
 
     agl::record::SetViewport(view.viewport, holder, view.buffer);
-    const agl::ShaderProgram& program = *GetVariations(agl::SystemShaderProgram::OcclusionRenderer).GetVariation(flags >> 2 & 3u);
+    const agl::ShaderProgram& program = *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::OcclusionRenderer).GetVariation(flags >> 2 & 3u);
     agl::record::BindProgram(program, holder);
     BindBlock(holder, program, view.block);
     agl::record::BindTexture(program, holder, 0, AsSampler(view.depth));
@@ -145,7 +141,7 @@ void LensFlare::DrawItem(agl::DrawHolder& holder, u32 viewIndex, const Parameter
     }
 
     const agl::ShaderProgram& program =
-        *GetVariations(agl::SystemShaderProgram::OccludedEffectLensflare).GetVariation(GetVariationIndex(part, parameters.kind, pSecond != nullptr));
+        *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::OccludedEffectLensflare).GetVariation(GetVariationIndex(part, parameters.kind, pSecond != nullptr));
     agl::record::BindProgram(program, holder);
     const ViewBlocks& blocks = *ppViewBlocks[viewIndex];
     BindBlock(holder, program, blocks.pBlocks[static_cast<u32>(item.index) < blocks.count ? item.index : 0]);

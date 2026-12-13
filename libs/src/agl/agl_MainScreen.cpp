@@ -109,12 +109,7 @@ Uniforms MakeUniforms(const ColorVisionFilter& filter) {
 }
 
 const ShaderProgram& GetColorVisionProgram(const ColorVisionFilter& filter) {
-    struct Programs {
-        u8 reserved00[0x10] = {};
-        const ShaderProgram* const* ppPrograms = nullptr;   // +0x10
-    };
-    constexpr s32 kProgram = 247;
-    const ShaderProgram& base = *static_cast<Programs*>(hr_pScaledDrawPrograms)->ppPrograms[kProgram];
+    const ShaderProgram& base = record::GetSystemProgram(SystemShaderProgram::CvdSimulator);
     const bool hasTwo = filter.method == ColorVisionFilter::Method_TwoMatrices && filter.type != ColorVisionFilter::Type_Gray;
     const char* pName = "METHOD";
     const char* pValue = hasTwo ? "0" : "1";

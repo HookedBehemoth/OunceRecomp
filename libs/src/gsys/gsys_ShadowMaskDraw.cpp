@@ -14,8 +14,6 @@ constexpr u32 kTargetColorMask = 0xf;
 constexpr u32 kColorMaskRgb = 0x7;
 constexpr u32 kBlend = 1u << 0;
 
-const agl::ShaderProgramVariations& GetVariations() { return *agl::record::GetSystemProgram(agl::SystemShaderProgram::ShadowMask).pVariations; }
-
 void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);
     agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(slot), 0);
@@ -79,7 +77,7 @@ void ShadowMask::DrawShapes(agl::DrawHolder& holder, ShadowMaskView& view) {
     state.blend[0].dstColor = state.blend[0].dstAlpha = kBlendOne;
     agl::record::Apply(state, holder);
 
-    const agl::ShaderProgramVariations& variations = GetVariations();
+    const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::ShadowMask);
     const agl::PrimitiveShapeMeshes& meshes = agl::record::GetShapeMeshes();
     const u32 whole = (enabled & Flag_WholeTextureB) != 0 ? 1 : 0;
     for (u32 i = 0; i < static_cast<u32>(nn::util::Max(shapeCount, 0)); ++i) {
@@ -113,7 +111,7 @@ void ShadowMask::DrawOntoView(agl::DrawHolder& holder, ShadowMaskView& view) {
     state.blend[0].dstColor = state.blend[0].dstAlpha = kBlendZero;
     agl::record::Apply(state, holder);
 
-    const agl::ShaderProgram& program = *GetVariations().GetVariation(0);
+    const agl::ShaderProgram& program = *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::ShadowMask).GetVariation(0);
     agl::record::BindVertexStates(quadVertices, holder);
     agl::record::BindVertexBuffers(quadVertices, holder);
     agl::record::BindProgram(program, holder);

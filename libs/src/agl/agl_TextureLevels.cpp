@@ -31,8 +31,6 @@ struct Values {
     s32 lastY = 0;
 };
 
-const ShaderProgramVariations& GetPrograms() { return *GetSystemProgram(SystemShaderProgram::Mipmap).pVariations; }
-
 bool HasLayers(const DynamicTextureShape& shape) {
     constexpr u32 kTypesWithLayers = (1u << DynamicTextureShape::Type_2dArray) |
                                      (1u << DynamicTextureShape::Type_2dMultisampleArray) |
@@ -56,7 +54,7 @@ void Wait(DrawHolder& holder, u32 order) {
 /// A level of the texture on the whole viewport (texture_mip_level_draw_2d)
 void DrawTextureLevel(DrawHolder& holder, f32 level, const TextureDraw& draw) {
     constexpr u32 kVariation_Level = 2;
-    const ShaderProgram& program = *GetSystemProgram(SystemShaderProgram::Texture).pVariations->GetVariation(kVariation_Level);
+    const ShaderProgram& program = *GetSystemProgramVariations(SystemShaderProgram::Texture).GetVariation(kVariation_Level);
     BindProgram(program, holder);
     SetConstant(holder, program, kConstant_Level, &level, sizeof level);
     DrawTexture(holder, program, draw);
@@ -66,7 +64,7 @@ void DrawTextureLevel(DrawHolder& holder, f32 level, const TextureDraw& draw) {
 /// layer or the face as given, the level and the draw (f_83558c80, f_83558d70, f_83558e50, f_83558f40)
 void DrawLayerLevel(DrawHolder& holder, SystemShaderProgram index, f32 level, const f32* pLayer, const s32* pFace,
                     const TextureDraw& draw) {
-    const ShaderProgramVariations& variations = *GetSystemProgram(index).pVariations;
+    const ShaderProgramVariations& variations = GetSystemProgramVariations(index);
     const ShaderProgram& program = level == -1.0f ? *variations.pDefault : *variations.pPrograms;
     BindProgram(program, holder);
     if (pLayer != nullptr) SetConstant(holder, program, kConstant_Layer, pLayer, sizeof *pLayer);
@@ -86,7 +84,7 @@ void MakeTextureLevels(DrawHolder& holder, const TextureData& texture, s32 optio
     if (shape.levels < 2 || IsDepth(texture.format)) return;
 
     const bool takesOption = shape.type == DynamicTextureShape::Type_2dArray || shape.type == DynamicTextureShape::Type_2d;
-    const ShaderProgramVariations& programs = GetPrograms();
+    const ShaderProgramVariations& programs = GetSystemProgramVariations(SystemShaderProgram::Mipmap);
     const ShaderProgram& program = *programs.GetVariation(takesOption && option > 0 ? static_cast<u32>(option) : 0);
     BindProgram(program, holder);
     {

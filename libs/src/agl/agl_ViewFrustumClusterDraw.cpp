@@ -16,7 +16,7 @@ void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, DrawHolder& holder)
     };
 
     // The temp block's clear
-    const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::ViewFrustumCluster).pVariations;
+    const ShaderProgramVariations& variations = record::GetSystemProgramVariations(SystemShaderProgram::ViewFrustumCluster);
     const ShaderProgram& clear = *variations.pDefault;
     record::BindProgram(clear, holder);
     bindStorage(clear, Storage_Temp, cluster.tempBlock);
