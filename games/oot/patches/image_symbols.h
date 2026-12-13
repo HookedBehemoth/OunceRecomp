@@ -429,9 +429,9 @@ IMAGE_ALIAS(0x84c79830, agl::s_TexResOwnerVirtuals);       /* the manager's owne
 IMAGE_ALIAS(0x84ea17d8, agl::s_pTextureDataMgrHolder);        /* the manager's holder (a sead::IDisposer at its +0x430) */
 IMAGE_ALIAS(0x84c1fc48, agl::s_TextureDataMgrHolderVirtuals); /* its table (f_80d322a0, f_83536e30) */
 IMAGE_ALIAS(0x84c1fc68, agl::s_ThreadCallVirtuals);           /* sead's member call table of the Replace thread's call (+0x310) */
-IMAGE_FN(0x83537580, f_texdata_replace_thread);               /* the Replace thread's call (+0x310): frame_spine_textures.c, libs' OnReplaceMessage */
+IMAGE_FN(0x83537580, f_texdata_replace_thread);               /* the Replace thread's call (+0x310): libs' OnReplaceMessage */
 IMAGE_FN(0x807da3f0, f_texheap_compaction_thread);            /* the Compaction thread's call (+0x2e0) */
-IMAGE_FN(0x83ad18e0, f_texres_retry_thread);                  /* the texture manager's retry thread's call (+0x258): frame_spine_textures.c, libs' OnRetryMessage */
+IMAGE_FN(0x83ad18e0, f_texres_retry_thread);                  /* the texture manager's retry thread's call (+0x258): libs' OnRetryMessage */
 /* aglTextureDataMgr::CompactibleHeap (libs/src/agl/agl_CompactibleHeap.cpp) */
 IMAGE_ALIAS(0x84c1fcb8, agl::s_CompactibleHeapVirtuals);      /* its table (texheap_compactible_create) */
 IMAGE_ALIAS(0x84c17bd0, agl::s_HeapBaseVirtuals);             /* its base's table (texheap_construct, texheap_destroy) */

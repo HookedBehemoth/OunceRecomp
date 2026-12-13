@@ -33,7 +33,7 @@ address	label	how	symbol	file
 800656b0	desc_texture_slot_b	citation+replace	agl::TakeTextureHandle	libs/include/agl/agl_TextureRegistry.h
 80065880	desc_texture_slot_c	citation+replace	agl::FillTextureBuilder	libs/include/agl/agl_TextureRegistry.h
 80065880	desc_texture_slot_c	citation	agl::MakeTextureDesc	libs/include/agl/agl_TextureRegistry.h
-80065b10	dta_alloc_b	citation+replace	agl::DynamicTexture::Place	libs/include/agl/agl_DynamicTextureAllocator.h
+80065b10	dta_alloc_b	citation+replace	agl::TextureData::Place	libs/include/agl/agl_DynamicTextureAllocator.h
 800662e0	texview_mip_chain_register	citation+replace	agl::BindImage	libs/include/agl/agl_TextureSampling.h
 80067160	water_surface_sim_gate	citation	gsys::WaterSim::Update	libs/include/gsys/gsys_SurfaceVfx.h
 800672e0	pass_mip_chain_compute	citation	gsys::WaterSim::Simulate	libs/include/gsys/gsys_SurfaceVfx.h
@@ -486,6 +486,7 @@ address	label	how	symbol	file
 805aaac0	-	citation	game::GetStageName	libs/include/game/game_PrecomputedCulling.h
 805c0d50	draw_state_depth	citation	agl::DrawState::ApplyDepth	libs/include/agl/agl_Draw.h
 805c0d50	draw_state_depth	citation+replace	agl::record::ApplyDepth	libs/include/agl/agl_DrawRecord.h
+805c5ca0	texres_request	replace	agl::TexResMgr::Request	libs/include/agl/agl_TexResMgr.h
 805d2520	-	citation	game::MakeBakeKey	libs/include/game/game_PreActorBakes.h
 805db6f0	scene_water_push_weapon	citation+replace	gsys::WaterPushes::PushWeapon	libs/include/gsys/gsys_PushQueues.h
 805dbc30	scene_fluid_push_queue_push	citation	gsys::FluidPushQueue::Push	libs/include/gsys/gsys_PushQueues.h
@@ -679,6 +680,7 @@ address	label	how	symbol	file
 8084ef80	-	citation	agl::env::DrawWhole	libs/src/agl/agl_CubeTarget.cpp
 8086e790	pass_cubemap_filter_caller	citation	agl::env::FilterCubeEntry	libs/include/agl/agl_CubeMap.h
 8086e790	pass_cubemap_filter_caller	citation	gsys::Filter	libs/src/gsys/gsys_EnvCubeDraw.cpp
+8086ee30	cube_target_show_cube	replace	agl::env::CubeTarget::ShowCube	libs/include/agl/agl_CubeMap.h
 80875f90	-	citation	nn::vfx::Module::Init	libs/include/nn/vfx/vfx_Renderer.h
 80876170	-	citation	gsys::VfxActorBone::VfxActorBone	libs/include/gsys/gsys_VfxBlurModule.h
 8087a760	vfx_system_register_callbacks	replace	hrhost::RegisterVfxCallbacks	hrhost/game_vfx.h
@@ -745,6 +747,7 @@ address	label	how	symbol	file
 809e81e0	-	citation	gsys::StaticShadowDraw::SetUpTexture	libs/include/gsys/gsys_SunShadow.h
 809e8270	texture_sampler_set	citation+replace	agl::TextureSamplerData::Show	libs/include/agl/agl_TextureSampling.h
 809e9140	gfx_texture_info_init	citation	agl::TextureData::SetUpShape	libs/include/agl/agl_DynamicTextureAllocator.h
+809e9d60	texdata_write_texels	replace	agl::WriteLevelTexels	libs/include/agl/agl_TextureTexels.h
 809eb8b0	-	citation	gsys::MapFrame::Fill	libs/include/gsys/gsys_MapFrame.h
 809ebaf0	draw_targets_begin	citation+replace	agl::record::BeginTargets	libs/include/agl/agl_DrawRecord.h
 809ebc00	draw_barrier	replace	agl::record::Barrier	libs/include/agl/agl_DrawRecord.h

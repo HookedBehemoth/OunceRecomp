@@ -566,7 +566,7 @@
 8037f030 res_file_list_load                # libs/include/gsys/gsys_FoliageRes.h FoliageFileList::Load (GUEST_CALL): (list {folder, ext, res folder, res suffix, count +0x20, files +0x28 (handle 0x28, key)}, heap) the folder's files found and each asked for (f_8002f220)
 8037fbc0 g3d_res_bind_textures_delegate_a # docs/graphics/texture-fallback.md STOPGAP(missing-texture): delegate (gfx system +0x370) -> g3d_res_bind_textures; req+0x48 (the dummy switch) = this when arg+0x1d
 8037fec0 g3d_res_bind_textures_delegate_b # docs/graphics/texture-fallback.md STOPGAP(missing-texture): delegate (gfx system +0x330) -> g3d_res_bind_textures; same, +0xa = 0, +8 = 0x101
-80380230 g3d_res_bind_textures            # libs/src/agl/agl_TexResMgr.cpp TexResMgr::BindResTextures (replaced: frame_spine_textures.c): every model, material, texture name of a ResFile -> texres_request; writes the view (+0x18) and slot (+0x98) arrays; the first failure ends the bind and g3d_res_unbind_textures runs
+80380230 g3d_res_bind_textures            # libs/src/agl/agl_TexResMgr.cpp TexResMgr::BindResTextures (replaced): every model, material, texture name of a ResFile -> texres_request; writes the view (+0x18) and slot (+0x98) arrays; the first failure ends the bind and g3d_res_unbind_textures runs
 80382f90 anim_curve_eval_int             # libs/src/agl/agl_AnimCurve.cpp ResAnimCurve::EvalInt: (s0 frame, curve, cache) wrap, then the type's reader (table g_84cb4d88: step int, baked int, step bool, baked bool)
 80383bc0 resource_handle_update           # libs/src/engine/engine_Resource.cpp Handle::Update (GUEST_REPLACE): a settled load made final (flag 8): failures reported and unloaded, a read unit finished (resource_unit_finish, x1 the heap), a failed unit taken (resource_handle_take_failure)
 80383e80 resource_mgr_request             # libs/src/engine/engine_Resource.cpp ResourceMgr::RequestLoad (GUEST_REPLACE): (mgr, handle, path, arg) the request (FileLoadArg, 0x68 on the stack) filled by resource_mgr_fill_request, its job submitted (job_queue_submit, the handle's ticket), waited (resource_handle_wait_load), resource_handle_update; the listener (+0x40) told (virtual +0xb0); returns the status
@@ -748,7 +748,7 @@
 80517350 model_visible_shapes_rebuild_a  # docs/graphics/injection.md "What makes a model draw": rebuilds [mu+0x30] / h[mu+0x24] from item vfunc +0x20, sets h[mu+0x12] bit 9
 80517430 model_unit_view_param_changed   # libs/include/gsys/gsys_ModelUnit.h SetupUnit::OnViewParamChanged: ModelUnit vfunc +0x2e0 default: of view 0, every block copy out of date
 80517620 model_visible_shapes_rebuild_b  # docs/graphics/injection.md "What makes a model draw": the same as model_visible_shapes_rebuild_a
-80517d80 texres_release                   # libs/src/agl/agl_TextureData.cpp TextureDataMgr::Release (replaced: frame_spine_textures.c): count down; at 0 to the LRU cache (an alias evicted); -1 for unknown or cached
+80517d80 texres_release                   # libs/src/agl/agl_TextureData.cpp TextureDataMgr::Release (replaced): count down; at 0 to the LRU cache (an alias evicted); -1 for unknown or cached
 80518380 model_shape_flags_from_material  # hr/model.cpp: per material, render-state bits (+0x160 etc.) into the instance's 0x14 entries; the dynamic-depth-shadow bits into the 0xc variant entries
 80518e00 model_variant_flag_set           # hr/model.cpp (f_80518380's helper; not cited there): set or clear bit `which` of a material's 0xc variant entries (variant -1: all), marks the instance dirty
 80519830 model_material_count             # libs/include/gsys/gsys_ModelUnit.h ModelUnit::GetMaterialCountOwn: the model unit vtable +0xc8 default, h[+0xf6]; cull_cpu_shapes devirtualizes it (0x800a26e8)
@@ -763,7 +763,7 @@
 8051b130 cull_occluder_aabb_test          # libs/include/gsys/gsys_LocalShadow.h TestOccluderBox (the game's): an occluder's test of a world box (s0..s5: min, max); the box form of cull_occluder_sphere_test (role)
 8051b6d0 model_unit_run_buffer_alloc      # libs/src/gsys/gsys_ModelItems.cpp AllocModelViewRunBuffer: the model unit's +0x208
 8051c740 model_unit_init                  # docs/graphics/injection.md "Model lifetime": initialises a constructed ModelUnit (x0, 0x308 bytes) from an init record x1 ([x1+0] the bfres model, w +0xc the copy count into h[mu+0x14] bits 2-3, b +0x1b -> h[mu+0x2fc] bit 13); 8 callers
-8051d560 texres_acquire                   # libs/src/agl/agl_TextureData.cpp TextureDataMgr::Acquire (replaced: frame_spine_textures.c): (mgr, BRTI, key, listener, &result): lookup and reference, else texdata_alloc + texdata_create
+8051d560 texres_acquire                   # libs/src/agl/agl_TextureData.cpp TextureDataMgr::Acquire (replaced): (mgr, BRTI, key, listener, &result): lookup and reference, else texdata_alloc + texdata_create
 8051d820 texdata_alloc                    # docs/direct/texture-streaming.md: a td from "aglTextureDataMgr::Unit", evicts the LRU when full
 8051d980 shape_item_view_lists_alloc      # libs/src/gsys/gsys_ModelItems.cpp AllocShapeItemViewLists: (item, allocator) +0x78: a submesh run list per view
 8051dac0 shape_item_create_default        # libs/src/gsys/gsys_ModelItems.cpp: (unit, k, allocator) the ModelUnit classes' vfunc +0x318: item vtable 0x84c2a130 (drawer draw_occlusion_helper), model_unit_shape_item_set
@@ -825,7 +825,7 @@
 805c2630 config_heapdef_read              # docs/direct/texture-streaming.md: reads HeapDef.byml values
 805c5420 vfx_texture_release_callback     # libs/include/nn/vfx/vfx_System.h (CallTextureRelease): the vfx InitContext's +0x78 (set by f_812ac510 in f_83b51a00): (texture id, user data)
 805c5690 vfx_texture_fallback_callback    # libs/include/nn/vfx/vfx_System.h (CallTextureFallback): the vfx InitContext's +0x70 (set by f_812ac500 in f_83b51a00): (texture out, texture id, user data)
-805c5ca0 texres_request                   # libs/src/agl/agl_TextureRequest.cpp TexResMgr::Request (each call replaced: games/oot/patches/frame_spine_textures.c); (mgr, TexRequest, flags) -> {TexData*, status} in x0/x1; murmur3 UnifyTex table at mgr+0x190 (flag +0x2a9); flag bit 0 the retry call at mgr+0x198 (TextureRetry::Request inlined)
+805c5ca0 texres_request                   # libs/src/agl/agl_TextureRequest.cpp TexResMgr::Request (replaced); (mgr, TexRequest, flags) -> {TexData*, status} in x0/x1; murmur3 UnifyTex table at mgr+0x190 (flag +0x2a9); flag bit 0 the retry call at mgr+0x198 (TextureRetry::Request inlined)
 805ca930 actor_info_row_parse             # zoo/scene.cpp: RSDB ActorInfo row (IsFarActor +0x73, IsForceEnableStaticDepthShadow +0x74, IsBakeCaster +0x6e, ...)
 805cb760 actor_info_row_fields_parse      # docs/graphics/foliage.md: ActorInfo row fields; DisplayRadius +0xa8, ModelAabbMax +0xbc, ModelAabbMin +0xc8
 805cd570 bake_data_element_parse          # docs/graphics/light-probes.md "Open questions": bkdat DataElement (0x88, vtable 0x84c7a298) +0xa8: ModelElements (stride 0x38: +0x20 the prefix sum of earlier OriginalMaterialCounts, +0x24 count, +0x28 Guid, +0x30 ModelName), MaterialElements (stride 0x28), +0x84 the record total
@@ -981,7 +981,7 @@
 806afc40 actor_baseproc_stage_logic       # a worker's BaseProc step that starts the game logic (inferred)
 806d1e30 phys_collider_group_find         # libs/include/game/game_WaterRipple.h: ColliderComponent::FindGroup: looks up a named collider group (e.g. "Atk")
 806d2530 phys_cct_change_position         # docs/parked-patches.md: OneShotPhysicsCctChangePosition (vtable 0x84c54f10 +0xe8)
-806db9c0 g3d_res_unbind_textures          # libs/src/agl/agl_TextureRollback.cpp TexResMgr::Rollback (replaced: frame_spine_textures.c): releases a file's bound textures; bound unsigned (f_806db8e0/f_806db960 pass -1: all)
+806db9c0 g3d_res_unbind_textures          # libs/src/agl/agl_TextureRollback.cpp TexResMgr::Rollback (replaced): releases a file's bound textures; bound unsigned (f_806db8e0/f_806db960 pass -1: all)
 806dc280 layer_step_kind1                 # docs/direct/frame-loop.md: layer_item_step's handler for step kind 1
 806dc370 debug_view_flip                  # libs/include/gsys/gsys_GameLayer3D.h: gsys::FlipDebugView, which libs calls (its GUEST_CALL); the game's own
 806dc520 ubo_view_camera_write            # work/assets/native/alloc-transfer.md, work/assets/native/uniform-buffers.md: view (camera) pools: memcpys 8.4 KB a frame; the parked camera jitter's three sites (docs/parked-patches.md)
@@ -1136,6 +1136,7 @@
 80860c80 res_ainb_node_make               # tools/dump/rstb.py: allocates a 0x68 AINB object from the resource's heap (its size table entry) and writes it unchecked
 80861440 draw_visible_list_loop           # libs/docs/gsys-culling.md: drawer table 0x84c304a0 entry 12, walks the view's visible list (entry mask bit b[D+0x63])
 8086e790 pass_cubemap_filter_caller       # docs/graphics/ambient-probe.md "Open questions": after the sixth face (pass_env_cube_face_end) or a range end > 6: [entry+0x1b0] vfuncs (the cubemap_mipmap filter object) else pass_cubemap_gaussian_caller; then entry +0x1a0 = 1
+8086ee30 cube_target_show_cube            # libs/include/agl/agl_CubeMap.h (agl::env::CubeTarget::ShowCube): the cube texture (+0xf8) placed over +0x1b8 (dta_alloc_b, flags 0), its second memory +0x1d8 set when it has a pool (f_8353d3e0), gpu_storage_cpu_flush of its whole size inlined, then the sampler (+0x00) shows it (texture_sampler_show inlined) and flag +0x7a8 bit 0
 8087b9b0 gsys_vfx_mgr_init                # games/oot/patches/pools.c: "gsysVfxMgr": makes an "EffectModel" heap and NintendoWare vfx3's system (f_81236160), whose pools (vfx3_pools_create) hold six dynamic 2 MB buffers (0x24) and an 88 MB pool (0x22)
 8087c1d0 vfx_manager_init                 # hr/port/vfx/README.md: the vfx manager's ctor (from f_8087c140, which stores it in g_84ea2ea8): +0x1030 = 0, +0x1400 = 800.0f, +0x1404 = 1, +0x1408 = 1, +0x140c = -1 (0x8087c2cc / 0x8087c2d4)
 8087cbe0 gfx_blend_state_ctor             # work/vfx-queue/todo/091: zeroes a BlendState (0x28)
@@ -1251,7 +1252,7 @@
 809e8e00 util_bswap32                     # docs/graphics/texture-fallback.md "The primitive (default) textures": rev w0 (agl_primitive_texture's 0xRRGGBBAA -> bytes R,G,B,A)
 809e9140 gfx_texture_info_init            # docs/graphics/fluid.md 2: fills a 0xc0-byte texture record (rec, ?, agl format, w, h, d, levels, 0x20); agl format to NVN through g_83f4848c
 809e9300 agl_primitive_texture            # work/assets/native/block-linear.md: agl::PrimitiveTexture (WriteTexels caller); docs/graphics/texture-fallback.md "The primitive (default) textures": the 32 primitive textures (names at 0x84c224c8: Black1D..DepthShadowCube_0), each one fill value, into [mgr+8+8i]; mgr = [g_84ca2d50]
-809e9d60 texdata_write_texels             # docs/direct/terrain-texels.md: agl::TextureData WriteTexels + FlushTexels
+809e9d60 texdata_write_texels             # libs/include/agl/agl_TextureTexels.h (agl::WriteLevelTexels): (unused object, texture, texels, level): a whole level (1D array rows, 2D array and cube layers, 3D slices shrunk) by nvnTextureWriteTexels + FlushTexels; docs/direct/terrain-texels.md
 809ea090 texdata_init_jpg                 # docs/direct/terrain-texels.md: TextureDataInitializerJPG: decodes on the CPU
 809eafc0 agl_resource_init                # games/oot/patches/ndsr.c: agl's resource archive set-up; the NDSR network holder at +0x88 (ndsr_networks_load)
 809eb190 ndsr_holder_ctor                 # games/oot/patches/ndsr.c: zeroes the network holder (three network slots, the ratio table pointer +0x18)
@@ -1268,7 +1269,7 @@
 809ed4d0 lens_flare_occlusion_draw  # libs: LensFlareOcclusion::Draw
 809edb50 pass_copy_target                 # work/assets/native/block-linear.md: CopyTextureToTexture (Snapshot, copy_color_buffer)
 809eded0 texture_object_assign            # docs/graphics/blocks-environment.md slot 26: copies a texture descriptor into a view texture object (+0x10..), registers its view id (+0x78), sets +0xa bit 0
-809ee0f0 texres_init                      # libs/src/agl/agl_TexResInit.cpp TexResMgr::Initialize (replaced: frame_spine_textures.c): device, folder, system textures; with a fallback name the develop heap, retry thread and missing-names ring; the name-lock pools
+809ee0f0 texres_init                      # libs/src/agl/agl_TexResInit.cpp TexResMgr::Initialize (replaced): device, folder, system textures; with a fallback name the develop heap, retry thread and missing-names ring; the name-lock pools
 809ee480 texres_make_system_texture      # hrhost/game_texture.cpp MakeSystemTexture: texres_init's error/default/fallback texture {crc32 key, TexData*} from {name, info}: made of the info (texdata_from_texture_info_caller), else its file loaded
 809ee850 texdata_from_texture_info_caller # docs/direct/texture-streaming.md
 809ee930 texdata_from_texture_info        # docs/direct/texture-streaming.md: a TextureData made from a TextureInfo (DummyTextureForEvent)
@@ -2777,9 +2778,9 @@
 83ac9fd0 tera_system_has_file             # libs/src/tera/tera_SceneFolders.cpp
 83acfb90 actor_baseproc_stage_late        # the second BaseProc step of stage C, with its join (inferred)
 83ad0bf0 thread_baseproc_create_delete_calc  # BaseProcCreateAndDeleteThread's calc_
-83ad18e0 texres_retry_thread              # libs/src/agl/agl_TextureRetry.cpp TexResMgr::OnRetryMessage (replaced: frame_spine_textures.c): the TextureResourceMgr::Retry thread's call (texres_init's member call +0x258); message 0x65 retries the missing names
-83ad1c90 texres_bind_anim_texture         # libs/src/agl/agl_TexResMgr.cpp TexResMgr::BindMaterialAnimTexture (replaced: frame_spine_textures.c)
-83ad1ea0 texres_anim_texture_release      # libs/src/agl/agl_TextureRollback.cpp TexResMgr::ReleaseMaterialAnimTexture (replaced: frame_spine_textures.c)
+83ad18e0 texres_retry_thread              # libs/src/agl/agl_TextureRetry.cpp TexResMgr::OnRetryMessage (replaced): the TextureResourceMgr::Retry thread's call (texres_init's member call +0x258); message 0x65 retries the missing names
+83ad1c90 texres_bind_anim_texture         # libs/src/agl/agl_TexResMgr.cpp TexResMgr::BindMaterialAnimTexture (replaced)
+83ad1ea0 texres_anim_texture_release      # libs/src/agl/agl_TextureRollback.cpp TexResMgr::ReleaseMaterialAnimTexture (replaced)
 83ad22d0 texres_fallback_alias            # libs/src/agl/agl_TextureRequest.cpp TexResMgr::FindFallbackAlias: alias to the fallback key (mgr+0x208), the name into the missing-names ring (+0x240) and a message 0x65 to the retry thread (+0x278); the names are "" in retail (gfx_system_init)
 83ad27c0 texres_register_file             # libs/src/agl/agl_TextureRequest.cpp RegisterTextureFile: ({mgr, fileKey, nameKey, request}, BRTI, load result) -> {TexData*, status}: acquire, Replace start, alias of the request's name, the error/default/fallback textures (mgr+0x1d8/+0x1f0/+0x208)
 83ad5b50 probe_stream_table_refill_all    # docs/graphics/light-probes.md "Open questions": for every cell x,y,z (counts [a0+8]+0x170/0x174/0x178): probe_stream_table_refill(a0+0x10, x + dimX*(y + dimY*z), [a0+8]+4 - 1)

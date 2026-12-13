@@ -29,8 +29,6 @@ uint32_t hr_host_spine_vfx_handle_is_alive(const void *handle);
 void hr_host_spine_frame(int64_t present);   /* (each present: spine_calls.cpp) */
 /* (the drawing helpers: spine_draw.cpp) */
 /* (the resource system: game_resource.cpp) */
-/* (the texture manager: game_texture.cpp) */
-void *hr_host_spine_texres_request(void *mgr, const void *req, uint32_t flags, uint32_t *status);
 /* agl::TextureDataMgr (libs/src/agl/agl_TextureData.cpp, agl_TextureReplace.cpp, agl_TextureDataMgrInit.cpp) */
 /* aglTextureDataMgr::CompactibleHeap (hrhost/game_texture.cpp) */
 typedef struct {   /* (agl::DynamicTexturePlaces::Counts) */

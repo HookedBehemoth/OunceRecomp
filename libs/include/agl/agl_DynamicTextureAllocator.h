@@ -278,6 +278,13 @@ struct TextureData {
     GUEST_REPLACE(gpu_storage_cpu_flush) void FlushCpuCache(u64 offset, u64 size) const;
     /// The other's texture, and a reference of its registration; the one had before is given back
     void Show(const TextureData& texture);
+    /// The texture over the memory; registered again when the memory or the shape changed, and (isForced) in any case when
+    /// the format may be compressed
+    void SetMemory(const GPUMemAddress& newMemory, bool isForced);
+    static constexpr u32 Place_NotRegistered = 1u << 0;   // the memory taken as it is
+    static constexpr u32 Place_NotForced = 1u << 1;
+    /// The texture over the memory, as Place_* say (dta_alloc_b)
+    GUEST_REPLACE(dta_alloc_b) void Place(const GPUMemAddress& newMemory, u32 placeFlags);
     /// A texture of the format it has, without memory (gfx_texture_info_init)
     void SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mipLevels, u8 shapeFlags, u8 samples);
 
@@ -318,13 +325,6 @@ struct DynamicTexture : TextureData {
     void Initialize(const DynamicTextureKey& newKey);
     /// The format's own component order again
     GUEST_REPLACE(dta_resize_a) void ResetSwizzle();
-    /// The texture over the memory; registered again when the memory or the shape changed, and (isForced) in any case when
-    /// the format may be compressed
-    void SetMemory(const GPUMemAddress& newMemory, bool isForced);
-    static constexpr u32 Place_NotRegistered = 1u << 0;   // the memory taken as it is
-    static constexpr u32 Place_NotForced = 1u << 1;
-    /// The texture over the memory, as Place_* say (dta_alloc_b)
-    GUEST_REPLACE(dta_alloc_b) void Place(const GPUMemAddress& newMemory, u32 placeFlags);
 
 private:
     void SetUpStorage();

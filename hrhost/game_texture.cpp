@@ -1,5 +1,4 @@
 // The game's functions of agl_TexResMgr.h and agl_TextureData.h, and the texture manager's entry points
-// (games/oot/patches/frame_spine_textures.c: texres_request at each of its calls, the TextureDataMgr's functions)
 #include <atomic>
 #include <cstring>
 
@@ -57,11 +56,3 @@ void OnTextureInitialize(const Texture* pTexture, const TextureInfoData& info) {
     CALL_HOST(hr_host_texture_object_init, const_cast<Texture*>(pTexture), &info);
 }
 }  // namespace nn::gfx
-
-void* hr_host_spine_texres_request(void* mgr, const void* req, uint32_t flags, uint32_t* status) {
-    const agl::TextureRequestResult result = static_cast<agl::TexResMgr*>(mgr)->Request(*static_cast<const agl::TexRequest*>(req), flags);
-    *status = result.status;
-    return result.pTexture;
-}
-
-

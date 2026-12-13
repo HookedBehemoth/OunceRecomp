@@ -306,6 +306,7 @@ static_assert(NN_OFFSETOF(CubeSurface, unkC0) == 0xc0);
 using CubeRenderBuffer = agl::RenderBuffer;
 
 struct CubeTarget {
+    static constexpr u8 Flag_CubeShown = 1u << 0;       // the cube is over its memory and the sampler shows it
     static constexpr u8 Flag_FaceBuffers = 1u << 3;     // the face's buffers are freed at its end
     static constexpr u8 FaceBufferFlags = 0x78;         // bits 3..6, cleared with them
 
@@ -331,10 +332,14 @@ struct CubeTarget {
     void CopyBlurred(DrawHolder& holder, TextureSamplerData& source, u32 times);
     /// Gives the textures back
     void EndDrawing(DrawHolder& holder);
+    /// The cube over its memory (and its second memory, where there is one), written back from the CPU's cache, and
+    /// shown by the sampler
+    GUEST_REPLACE(cube_target_show_cube) void ShowCube();
 
     TextureSamplerData sampler;               // +0x000
     TextureData cube;               // +0x0f8
-    u8 unk1b8[0x1f8 - 0x1b8] = {};
+    GPUMemAddress cubeMemory{};               // +0x1b8
+    GPUMemAddress cubeSecondMemory{};         // +0x1d8: no pool: none
     void* pFaceBuffer = nullptr;              // +0x1f8: a dynamic texture, or none
     TextureData faceColor;          // +0x200: its memory, at a level's size
     void* pFaceBuffer2 = nullptr;             // +0x2c0: the depth's dynamic texture, or none
@@ -366,6 +371,8 @@ private:
     void BlurWith(DrawHolder& holder, const BlurStep& step, TextureSamplerData& temporary);
 };
 static_assert(NN_OFFSETOF(CubeTarget, cube) == 0x0f8);
+static_assert(NN_OFFSETOF(CubeTarget, cubeMemory) == 0x1b8);
+static_assert(NN_OFFSETOF(CubeTarget, cubeSecondMemory) == 0x1d8);
 static_assert(NN_OFFSETOF(CubeTarget, faceColor) == 0x200);
 static_assert(NN_OFFSETOF(CubeTarget, pFaceBuffer2) == 0x2c0);
 static_assert(NN_OFFSETOF(CubeTarget, faceDepth) == 0x2e8);

@@ -13,6 +13,7 @@
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/os/os_Mutex.h"
+#include "nn/util/util_MinMax.h"
 
 namespace agl {
 
@@ -207,6 +208,33 @@ void WriteTexels(const TextureData& texture, const TexelRegion& region, const vo
     }
     staging.Release();
     if (path == TexelPath_CopyCoherent) texture.memory.InvalidateCpuCache(texture.shape.size);
+}
+
+void WriteLevelTexels(const void* /*pUnused*/, const TextureData& texture, const void* pTexels, u32 level) {
+    const DynamicTextureShape& shape = texture.shape;
+    const u32 shift = level & 31;   // (a 32-bit shift: the level's low five bits)
+    nn::gfx::CopyRegion region;
+    region.xoffset = 0;
+    region.yoffset = 0;
+    region.zoffset = 0;
+    region.width = static_cast<s32>(nn::util::Max(1u, static_cast<u32>(shape.width) >> shift));
+    // a 1D array's rows are its layers: all of them at every level
+    const u32 rows = shape.type == DynamicTextureShape::Type_1dArray ? shape.height : 1u;
+    region.height = static_cast<s32>(nn::util::Max(rows, static_cast<u32>(shape.height) >> shift));
+    u32 depth = 1;
+    if (shape.type == DynamicTextureShape::Type_Cube || shape.type == DynamicTextureShape::Type_CubeArray ||
+        shape.type == DynamicTextureShape::Type_2dArray) {
+        // the layers, at every level
+        depth = nn::util::Max(static_cast<u32>(shape.depth), static_cast<u32>(shape.depth) >> shift);
+    } else if (shape.type == DynamicTextureShape::Type_3d) {
+        depth = nn::util::Max(1u, static_cast<u32>(shape.depth) >> shift);
+    }
+    region.depth = static_cast<s32>(depth);
+    NvnTextureView view;
+    nn::gfx::TextureView::SetDefaults(view.data);
+    nn::gfx::TextureView::SetLevels(view.data, static_cast<s32>(level), 1);
+    nn::gfx::Texture::WriteTexels(GetNvnTexture(texture), view.data, &region, pTexels);
+    nn::gfx::Texture::FlushTexels(GetNvnTexture(texture), view.data, &region);
 }
 
 }  // namespace agl

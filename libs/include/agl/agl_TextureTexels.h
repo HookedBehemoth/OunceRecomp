@@ -49,5 +49,9 @@ GUEST_REPLACE(terrain_read_texels) void ReadTexels(void* pOut, const TextureData
 /// The texels into the texture's region
 GUEST_REPLACE(terrain_write_texels) void WriteTexels(const TextureData& texture, const TexelRegion& region,
                                                      const void* pTexels, s32 path);
+/// The texels of a whole level (its layers, or its slices of a 3D texture) into the texture through NVN's texel write,
+/// then flushed (texdata_write_texels: a member function whose object, the first argument, it does not read)
+GUEST_REPLACE(texdata_write_texels) void WriteLevelTexels(const void* pUnused, const TextureData& texture,
+                                                          const void* pTexels, u32 level);
 
 }  // namespace agl

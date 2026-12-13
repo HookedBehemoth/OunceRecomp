@@ -240,7 +240,9 @@ struct TextureRequestResult {
     static constexpr u32 Status_Failed = static_cast<u32>(-1);    // the default texture, or none, in its place
     TexData* pTexture = nullptr;
     u32 status = 0;
+    u32 statusHigh = 0;   // (x1's high half: the game's result is two registers)
 };
+static_assert(sizeof(TextureRequestResult) == 0x10);
 
 /// A bound member function of the engine (a sead delegate: an object of the engine's class, its table of virtual
 /// functions first): the call is its function 0
@@ -426,7 +428,7 @@ struct TexResMgr {
     /// A texture by name: one in memory, or its file, loaded and registered. With the flag a failure is not the last
     /// word: the retry call makes the request.
     static constexpr u32 RequestFlag_Retry = 1u << 0;
-    TextureRequestResult Request(const TexRequest& req, u32 flags);
+    GUEST_REPLACE(texres_request) TextureRequestResult Request(const TexRequest& req, u32 flags);
     TexData* RequestTexture(const TexRequest& req, u32 flags) { return Request(req, flags).pTexture; }
     /// The alias of a missing texture to the fallback texture; notes the name for the retry thread when it keeps them
     TexData* FindFallbackAlias(const TexNameKey& key);
