@@ -1519,7 +1519,7 @@
 80c4ee30 bake_records_textures_request    # libs/include/gsys/gsys_BakeRecords.h (gsys::BakeRecordRange::RequestTextures): a slot range's DataElement textures (vfunc +0x10 count <= 2, +0x18 names) by texres_request, each handle (nvnDeviceGetTextureHandle with the manager's sampler, +0x18) at +0x18; a failure releases those before it
 80c4f140 texdata_holder_name_add          # libs/include/agl/agl_TextureData.h (agl::TextureDataMgr::AddHolderName, the game's): (mgr, key, &name) under the mutex the found unit's ring of holder names (+0x1a0 ring, +0x1a8 capacity, +0x1ac start, +0x1b0 count) gets the name unless f_80c4f340 finds it; whether the unit was found # ?
 80c4f3f0 local_shadow_memory_remake       # libs/include/gsys/gsys_GameScene.h: gsys::RemakeLocalShadowMemory, which libs calls (its GUEST_CALL); the game's own
-80c4fd10 agl_gpu_timestamp_array          # work/assets/native/engine-layers.md: agl::perf::GPUTimeStampArray
+80c4fd10 agl_gpu_timestamp_array          # libs/include/gsys/gsys_DynamicResolution.h gsys::GpuTimestampSet::Create (GUEST_REPLACE): work/assets/native/engine-layers.md: agl::perf::GPUTimeStampArray
 80c51190 gfx_device_queues_events_init    # (boot) the device's queues (QueueBuilder: command, compute and control memory) and events (nvnEventInitialize)
 80c51a00 lyr_hook_alloc                   # work/assets/native/engine-layers.md 6.1: the hook vtable's slot 2: allocates
 80c51ac0 pipeline_object3b70_ctor         # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the 0xb8-byte object +0x3b70's constructor

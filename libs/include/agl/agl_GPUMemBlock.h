@@ -43,6 +43,7 @@ struct MemoryPoolRequest {
 /// beyond the settings' masks (MemoryPoolFlagsOf)
 constexpr u32 MemoryAttribute_Compressible = 1u << 2;
 constexpr u32 MemoryAttribute_CpuCached = 1u << 3;
+constexpr u32 MemoryAttribute_GpuTimestamps = 1u << 4;   // the GPU time stamps' reports (agl::perf::GPUTimeStampArray)
 constexpr u32 MemoryAttribute_Physical = 1u << 8;
 /// The NVN flags of a pool for a block's attributes, as agl_memory_pool_create and ubo_heap_block_alloc compute them
 /// (agl_GPUMemBlock.cpp)

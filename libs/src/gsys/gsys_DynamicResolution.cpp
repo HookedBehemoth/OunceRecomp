@@ -1,6 +1,8 @@
 // The dynamic resolution: the GPU's time inside a budget, and how the GPU's time is measured
 #include "gsys/gsys_DynamicResolution.h"
 
+#include <new>
+
 #include "agl/agl_GraphicsSettings.h"
 #include "agl/agl_BlockBind.h"
 #include "agl/agl_DrawContext.h"
@@ -13,6 +15,7 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_MemoryPool.h"
+#include "nn/gfx/gfx_ResourceBackend.h"
 #include "sead/sead_Heap.h"
 
 namespace gsys {
@@ -89,6 +92,52 @@ void BeginColorReduction(const agl::GraphicsSettings& settings) {
 }
 
 }  // namespace
+
+void GpuTimestampSet::Create(s32 count, void* pHeap) {
+    constexpr u32 kReportSize = 0x10;
+    constexpr s64 kCopies = kReportSize;
+    agl::GPUMemBlockDesc desc;
+    desc.size = static_cast<u64>(static_cast<s64>(count * 3));
+    desc.pHeap = pHeap;
+    desc.alignment = kReportSize;
+    desc.kind = agl::detail::MemoryAttribute_GpuTimestamps;
+    desc.pName = "agl::perf::GPUTimeStampArray";
+    memory.Allocate(desc, kCopies);
+    memory.SetKind(agl::detail::MemoryAttribute_GpuTimestamps);
+    agl::detail::MemoryPool* pPool = memory.GetMemoryPool();
+    alignas(8) u8 builder[0x100] = {};   // (an NVNbufferBuilder)
+    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
+    gfx.BufferBuilderFill(builder, agl::GetGraphicsDevice().pNvnDevice, pPool != nullptr ? pPool->GetNvnMemoryPool() : nullptr,
+                          static_cast<s64>(memory.GetMemoryPoolOffset()), memory.GetSize());
+    gfx.BufferInitialize(&buffer, builder);
+
+    // each report at its 16 bytes, the index running on through the three arrays
+    u64 index = 0;
+    auto place = [&](GpuTimestampArray& array) {
+        for (u32 i = 0; i < array.count; ++i, ++index) {
+            GpuTimestampReport& report = array.pReports[i];
+            agl::detail::MemoryPool* pReportPool = memory.GetMemoryPool();
+            const u64 offset = index * kReportSize;
+            report.memory.poolSerial = pReportPool != nullptr ? pReportPool->GetSerial() : 0;
+            report.memory.pPool = pReportPool;
+            report.memory.pBlock = &memory;
+            report.gpuAddress = gfx.BufferGetAddress(&buffer) + offset;
+            report.memory.offset = (pReportPool != nullptr ? memory.GetMemoryPoolOffset() : 0) + offset;
+        }
+    };
+    for (GpuTimestampArray* pArray : {&top, &start, &end}) {
+        if (count > 0) {
+            const usize size = sizeof(GpuTimestampReport) * static_cast<u32>(count);
+            if (void* pMemory = agl::detail::AllocHeapMemory(pHeap, size, 8)) {
+                auto* pReports = static_cast<GpuTimestampReport*>(pMemory);
+                for (s32 i = 0; i < count; ++i) new (&pReports[i]) GpuTimestampReport();
+                pArray->count = static_cast<u32>(count);
+                pArray->pReports = pReports;
+            }
+        }
+        place(*pArray);
+    }
+}
 
 u64 GpuTimestampReport::GetCpuBase() const {
     const agl::GPUMemBlockBase* pBlock = memory.pBlock;
