@@ -103,25 +103,25 @@ void UpdateWalkList(ActorWalkList& list) {
         ActorWalkList::Entry& entry = list.pEntries[i];
         ActorWalker* pWalker = entry.pWalker;
         if (pWalker == nullptr || entry.isOn != 1) continue;
-        if ((pWalker->flags & 3) == 0 && pWalker->count > 0 && (pWalker->pQueues->flags & 1) != 0) {
+        if (!nn::util::HasAny(pWalker->flags, ActorWalkerFlag::Skips) && pWalker->count > 0 && (pWalker->pQueues->flags & 1) != 0) {
             ActorWalkerQueue& queue = pWalker->pQueues->queues[pWalker->queueIndex];
             const s32 slot = nn::os::AtomicRef<s32>(queue.count).fetch_add(1);
             if (slot < queue.capacity) queue.ppItems[slot] = pWalker;
-            pWalker->flags |= ActorWalker::Flag_Queued;
+            pWalker->flags |= ActorWalkerFlag::Queued;
         }
         isAnyOn = true;
     }
     // (the game's test of the owner's word, as it has it)
     const bool isMarked = (list.pOwner->request & 0x1fff000) == 0x1ff0000;
     if (list.count < 1) {
-        if (isMarked) ownerRequest.fetch_and(~ActorWalkList::RequestFlag_Walking);
+        if (isMarked) ownerRequest.fetch_and(~nn::util::ToUnderlying(ActorRequestBit::Walking));
         return;
     }
     if (isAnyOn == isMarked) return;
     if (isAnyOn) {
-        ownerRequest.fetch_or(ActorWalkList::RequestFlag_Walking);
+        ownerRequest.fetch_or(nn::util::ToUnderlying(ActorRequestBit::Walking));
     } else {
-        ownerRequest.fetch_and(~ActorWalkList::RequestFlag_Walking);
+        ownerRequest.fetch_and(~nn::util::ToUnderlying(ActorRequestBit::Walking));
     }
 }
 
@@ -140,7 +140,7 @@ void StepModelShown(ActorFadeOwner& actor, ActorFadeModel& model, ActorModelUnit
     }
     const ActorAppearanceParam* pKind =
         agl::utl::FindParameterOwner(pStart, &ActorAppearanceParam::ownKind, AppearanceParamTypeId);
-    if (pUnit == nullptr || pKind->kind == ActorAppearanceParam::Kind_NoShownStep) return;
+    if (pUnit == nullptr || pKind->kind == ActorAppearanceKind::NoShownStep) return;
     if (IsModelUnitShownLocked(pUnit) || ((pUnit->flags & ActorModelUnitA::Flag_Steps) == 0)) return;
     const bool isHidden = ((pUnit->wants2 & ActorModelUnitA::Want_Hidden) != 0 ||
                            (pUnit->hiddenFlags & ActorModelUnitA::Hidden_Forced) != 0) &&
@@ -195,13 +195,13 @@ void CalcModelOnly(ActorFadeOwner& actor, const ActorCalcRates& rates) {
 
 void UpdateEventLink(ActorEventLink& link) {
     u8 needsUseLock = 0;
-    s32 event;
+    ActorLinkEvent event;
     if (link.linkKind == 1 && link.link.IsAlive() && link.link.id != ProcLink::NoId &&
         link.link.TakeProc(link.pTakeArg, &needsUseLock) != nullptr &&
-        (event = GetEventLinkEvent(&link)) != ActorEventLink::Event_None) {
+        (event = GetEventLinkEvent(&link)) != ActorLinkEvent::None) {
         link.event = event;
-    } else if (link.event != ActorEventLink::Event_None) {
-        link.event = ActorEventLink::Event_None;
+    } else if (link.event != ActorLinkEvent::None) {
+        link.event = ActorLinkEvent::None;
     }
     link.flags &= (link.flags & 0x100) != 0 ? 0xfeff : 0xfefb;
 }
@@ -209,8 +209,8 @@ void UpdateEventLink(ActorEventLink& link) {
 void UpdateLinkedPartA(ActorLinkedPartA& part) {
     ActorFadeModelHolder* pHolder = part.pActor->pModelHolder;
     if (pHolder != nullptr && pHolder->pParts != nullptr &&
-        (pHolder->pParts->flags & ActorPartList::Flag_Links) != 0 && part.mode == 3) {
-        part.state |= ActorLinkedPartA::State_Linked;
+        nn::util::HasAny(pHolder->pParts->flags, ActorPartListFlag::Links) && part.mode == 3) {
+        part.state |= ActorLinkedPartState::Linked;
         pHolder = part.pActor->pModelHolder;
         // (the game takes the link at +0x68 of a null component too)
         u8* pComponent = pHolder != nullptr ? reinterpret_cast<u8*>(pHolder->pComponent200) : nullptr;
@@ -220,22 +220,22 @@ void UpdateLinkedPartA(ActorLinkedPartA& part) {
             if (pLinked != nullptr) {
                 const u8* pLinkedHolder = reinterpret_cast<const u8*>(pLinked->pModelHolder);
                 const u8* pLinkedState = *reinterpret_cast<const u8* const*>(pLinkedHolder + 0x298);
-                if (*reinterpret_cast<const s32*>(pLinkedState + 0x6b4) == 0) part.state |= ActorLinkedPartA::State_LinkedIdle;
+                if (*reinterpret_cast<const s32*>(pLinkedState + 0x6b4) == 0) part.state |= ActorLinkedPartState::LinkedIdle;
             }
         }
     }
-    part.flags &= ~ActorLinkedPartA::Flag_Changed;
+    part.flags &= ~ActorLinkedPartFlag::Changed;
 }
 
 void UpdateLinkedPartB(ActorLinkedPartB& part) {
     const ActorLinkedPartA* pSource = part.pSource;
-    if (pSource != nullptr && (pSource->flags & ActorLinkedPartA::Flag_Copied) != 0) {
+    if (pSource != nullptr && nn::util::HasAny(pSource->flags, ActorLinkedPartFlag::Copied)) {
         part.state = pSource->state;
         part.stage = pSource->stage < 3 ? pSource->stage : 0;
         part.mode = pSource->mode < 5 ? pSource->mode : 0;
         ApplyLinkedPartB(part.copyTarget);
     }
-    part.flags &= ~ActorLinkedPartB::Flag_Changed;
+    part.flags &= ~ActorLinkedPartBFlag::Changed;
 }
 
 /// The components' steps of a whole frame
@@ -313,7 +313,7 @@ void SyncUnitLink(Unit& unit, u64 linkedFlag, Want wantFlag, Want wants) {
 /// The request the actor's word holds, made by its function (a done one leaves the word)
 void UpdateRequest(ActorFadeOwner& actor, const ActorFadeModelHolder& holder) {
     const ActorCalcBody* pBody = holder.pBody;
-    if (pBody == nullptr || (pBody->requestFlags & ActorCalcBody::Mask_NoRequest) == ActorCalcBody::Flag_Defers) return;
+    if (pBody == nullptr || (pBody->requestFlags & ActorCalcRequestFlag::NoRequestMask) == ActorCalcRequestFlag::Defers) return;
     const u32 request = actor.request;
     const s32 kind = static_cast<s32>((request >> 2) & 0xf);
     bool isDone = false;

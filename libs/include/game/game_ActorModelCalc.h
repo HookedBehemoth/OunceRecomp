@@ -6,6 +6,7 @@
 #include "game/game_ActorModelFade.h"
 #include "game/game_ProcLink.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 
 namespace game {
@@ -76,14 +77,18 @@ struct ActorOpaqueComponent {
     u8 reserved00;
 };
 
+/// The calc body's request flags (+0xb0)
+enum class ActorCalcRequestFlag : u8 {
+    Defers = 1u << 2,           // a request is left in the actor's request word for it
+    Deferred = 1u << 3,
+    NoRequestMask = 0x34,       // ... equal to Defers alone: no request is made
+};
+NN_UTIL_ENUM_FLAGS(ActorCalcRequestFlag)
+
 /// The physics body of the actor's components (+0x10): whether a request waits for it
 struct ActorCalcBody {
-    static constexpr u8 Flag_Defers = 1u << 2;          // a request is left in the actor's request word for it
-    static constexpr u8 Flag_Deferred = 1u << 3;
-    static constexpr u8 Mask_NoRequest = 0x34;          // ... equal to Flag_Defers alone: no request is made
-
     u8 reserved00[0xb0];
-    u8 requestFlags;                                    // +0xb0
+    ActorCalcRequestFlag requestFlags;                  // +0xb0
 };
 static_assert(NN_OFFSETOF(ActorCalcBody, requestFlags) == 0xb0);
 
@@ -215,21 +220,30 @@ struct ActorWalkerQueues {
     ActorWalkerQueue queues[1];                         // +0x3240: by the walker's queueIndex
 };
 static_assert(NN_OFFSETOF(ActorWalkerQueues, queues) == 0x3240);
+/// The walker's flags (+0x241)
+enum class ActorWalkerFlag : u8 {
+    Queued = 1u << 1,
+    Skips = 3,                  // either bit: not queued this frame
+};
+NN_UTIL_ENUM_FLAGS(ActorWalkerFlag)
 struct ActorWalker {
-    static constexpr u8 Flag_Queued = 1u << 1;
-
     u8 reserved000[0x20];
     s32 count;                                          // +0x20
     u8 reserved024[0x60 - 0x24];
     ActorWalkerQueues* pQueues;                         // +0x60
     u8 reserved068[0x241 - 0x68];
-    u8 flags;                                           // +0x241: bits 0..1: not queued this frame
+    ActorWalkerFlag flags;                              // +0x241
     u8 reserved242[0x24a - 0x242];
     u8 queueIndex;                                      // +0x24a
 };
 static_assert(NN_OFFSETOF(ActorWalker, pQueues) == 0x60);
 static_assert(NN_OFFSETOF(ActorWalker, flags) == 0x241);
 static_assert(NN_OFFSETOF(ActorWalker, queueIndex) == 0x24a);
+
+/// The bits of the actor's request word (+0x4ac) beside its function and kind
+enum class ActorRequestBit : u32 {
+    Walking = 1u << 16,         // a walker of the walk list is on
+};
 
 /// The walk list (+0x1d0): its walkers are queued each frame, and the owner's request word tells whether any is on
 struct ActorWalkList {
@@ -238,7 +252,6 @@ struct ActorWalkList {
         u8 isOn;                                        // +0x08
         u8 reserved09[0x1f];
     };
-    static constexpr u32 RequestFlag_Walking = 1u << 16;
 
     u8 reserved00[0x18];
     ActorFadeOwner* pOwner;                             // +0x18
@@ -259,13 +272,16 @@ struct GUEST_CLASS() ActorCalcComponent {
 };
 static_assert(NN_OFFSETOF(ActorCalcComponent, runState) == 0x38);
 
+/// The appearance's kind: the ones libs looks at
+enum class ActorAppearanceKind : s32 {
+    NoShownStep = 8,            // the model's shown value is not stepped
+};
+
 /// The appearance component's parameter object (its class not known; engine::pActorAppearanceParamType): the values inherited
 /// from the `$parent` unless their own byte is set
 struct ActorAppearanceParam : agl::utl::ParameterObjHeader {
-    static constexpr s32 Kind_NoShownStep = 8;
-
     u8 reserved28[0x78 - 0x28];
-    s32 kind;                                           // +0x78
+    ActorAppearanceKind kind;                           // +0x78
     u8 reserved7c[0x8a - 0x7c];
     u8 isChecked;                                       // +0x8a: then isShownStepped decides
     u8 reserved8b[0x8f - 0x8b];
@@ -297,16 +313,19 @@ struct ActorAppearance {
 };
 static_assert(NN_OFFSETOF(ActorAppearance, pResource) == 0x20);
 
+/// The linked proc's event kind: the ones libs looks at
+enum class ActorLinkEvent : s32 {
+    None = 0x16,
+};
+
 /// The event link (+0x3a8): the linked proc's event kind
 struct ActorEventLink {
-    static constexpr s32 Event_None = 0x16;
-
     u8 reserved000[0x18];
     ActorOpaqueComponent* pTakeArg;                     // +0x18: the link's TakeProc's argument
     ProcLink link;                                      // +0x20
     s32 linkKind;                                       // +0x38: 1: a proc to look at
     u8 reserved03c[0x174 - 0x3c];
-    s32 event;                                          // +0x174: Event_*
+    ActorLinkEvent event;                               // +0x174
     u8 reserved178[0x1a4 - 0x178];
     u16 flags;                                          // +0x1a4
 };
@@ -315,35 +334,52 @@ static_assert(NN_OFFSETOF(ActorEventLink, linkKind) == 0x38);
 static_assert(NN_OFFSETOF(ActorEventLink, event) == 0x174);
 static_assert(NN_OFFSETOF(ActorEventLink, flags) == 0x1a4);
 
+/// The part list's flags (+0x22)
+enum class ActorPartListFlag : u8 {
+    Links = 1u << 5,
+};
+NN_UTIL_ENUM_FLAGS(ActorPartListFlag)
+
 /// The part list (+0x358)
 struct ActorPartList {
-    static constexpr u8 Flag_Links = 1u << 5;
-
     u8 reserved0000[0x22];
-    u8 flags;                                           // +0x22
+    ActorPartListFlag flags;                            // +0x22
     u8 reserved0023[0x1c38 - 0x23];
     u16 frameCount;                                     // +0x1c38: zeroed each frame before its steps
 };
 static_assert(NN_OFFSETOF(ActorPartList, flags) == 0x22);
 static_assert(NN_OFFSETOF(ActorPartList, frameCount) == 0x1c38);
 
+/// A linked part's state (part A's +0x230, part B's copy at +0x7d0)
+enum class ActorLinkedPartState : u64 {
+    Linked = 1ull << 32,
+    LinkedIdle = 1ull << 54,
+};
+NN_UTIL_ENUM_FLAGS(ActorLinkedPartState)
+/// Part A's flags (+0x474)
+enum class ActorLinkedPartFlag : u32 {
+    Copied = 1u << 0,           // the part B copies the state
+    Changed = 1u << 1,
+};
+NN_UTIL_ENUM_FLAGS(ActorLinkedPartFlag)
+/// Part B's flags (+0x37)
+enum class ActorLinkedPartBFlag : u8 {
+    Changed = 1u << 3,
+};
+NN_UTIL_ENUM_FLAGS(ActorLinkedPartBFlag)
+
 /// A linked part (+0x368): its state, which a part B copies
 struct ActorLinkedPartA {
-    static constexpr u64 State_Linked = 1ull << 32;
-    static constexpr u64 State_LinkedIdle = 1ull << 54;
-    static constexpr u32 Flag_Changed = 1u << 1;
-    static constexpr u32 Flag_Copied = 1u << 0;
-
     u8 reserved000[0x18];
     ActorFadeOwner* pActor;                             // +0x18
     u8 reserved020[0x230 - 0x20];
-    u64 state;                                          // +0x230
+    ActorLinkedPartState state;                         // +0x230
     u8 reserved238[0x254 - 0x238];
     u8 stage;                                           // +0x254: below 3
     u8 reserved255;
     u8 mode;                                            // +0x256: below 5; 3: linked
     u8 reserved257[0x474 - 0x257];
-    u32 flags;                                          // +0x474
+    ActorLinkedPartFlag flags;                          // +0x474
 };
 static_assert(NN_OFFSETOF(ActorLinkedPartA, state) == 0x230);
 static_assert(NN_OFFSETOF(ActorLinkedPartA, stage) == 0x254);
@@ -352,14 +388,12 @@ static_assert(NN_OFFSETOF(ActorLinkedPartA, flags) == 0x474);
 
 /// The part B (+0x360): a copy of its part A's state
 struct ActorLinkedPartB {
-    static constexpr u8 Flag_Changed = 1u << 3;
-
     u8 reserved000[0x37];
-    u8 flags;                                           // +0x037
+    ActorLinkedPartBFlag flags;                         // +0x037
     u8 reserved038[0x5b8 - 0x38];
     ActorOpaqueComponent copyTarget[1];                 // +0x5b8: actor_part_b_apply's
     u8 reserved5b9[0x7d0 - 0x5b9];
-    u64 state;                                          // +0x7d0
+    ActorLinkedPartState state;                         // +0x7d0
     u8 reserved7d8[0x7f4 - 0x7d8];
     u8 stage;                                           // +0x7f4
     u8 reserved7f5;
@@ -419,7 +453,7 @@ GUEST_CALL(actor_part_list_step_e) void StepPartListE(ActorPartList* pParts);
 GUEST_CALL(actor_component200_calc) void CalcComponent200(ActorOpaqueComponent* pComponent, const ActorCalcRates* pRates);
 GUEST_CALL(actor_component220_calc) void CalcComponent220(ActorOpaqueComponent* pComponent, const ActorCalcRates* pRates);
 GUEST_CALL(actor_component420_calc) void CalcComponent420(ActorOpaqueComponent* pComponent, const ActorCalcRates* pRates);
-GUEST_CALL(actor_event_link_event) s32 GetEventLinkEvent(ActorEventLink* pLink);
+GUEST_CALL(actor_event_link_event) ActorLinkEvent GetEventLinkEvent(ActorEventLink* pLink);
 GUEST_CALL(actor_part_a_linked_actor) ActorFadeOwner* GetLinkedPartActor(ProcLink* pLink, s32 index, bool isLocked);
 GUEST_CALL(actor_part_b_apply) void ApplyLinkedPartB(ActorOpaqueComponent* pTarget);
 GUEST_CALL(actor_link_unit_view_bit0) void UpdateActorLinkUnit(ActorLinkUnits* pUnits, ActorRecord* pRecord);
