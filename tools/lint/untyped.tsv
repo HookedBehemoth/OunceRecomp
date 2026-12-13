@@ -278,7 +278,7 @@ libs/src/agl/agl_DepthBufferExCamera.cpp	14	0	0
 libs/src/agl/agl_DepthGridConstants.cpp	9	0	0
 libs/src/agl/agl_DisplayFrame.cpp	0	0	2
 libs/src/agl/agl_DrawHolder.cpp	2	6	0
-libs/src/agl/agl_DrawRecord.cpp	0	11	3
+libs/src/agl/agl_DrawRecord.cpp	3	11	3
 libs/src/agl/agl_DrawState.cpp	5	0	0
 libs/src/agl/agl_DynamicTextureAllocator.cpp	29	0	5
 libs/src/agl/agl_DynamicTexturePlaces.cpp	4	0	0
