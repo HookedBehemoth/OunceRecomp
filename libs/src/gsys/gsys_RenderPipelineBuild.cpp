@@ -276,9 +276,9 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
         pFile->name.pBuffer[pFile->name.size - 1] = '\0';
         AddEnvFile(object38e0, &pFile->name, &counts, pFile->count, HeapOf(context));
     }
-    // The files' objects linked into the linked set (an ambient light, the first directional light, a fog)
+    // The pipeline's objects linked into the first file's set (an ambient light, the first directional light, a fog)
     if (envFileCount > 0) {
-        EnvObjectSet* pLinked = pLinkedEnvSet;
+        EnvObjectSet* pLinked = pFirstEnvFile->pObjects;
         if (pLinked->GetRange(EnvObject::GetAmbientLightType()).count != 0) {
             LinkEnvObject(pLinked, GetEnvAmbientLight(&envObjects, 0));
         }

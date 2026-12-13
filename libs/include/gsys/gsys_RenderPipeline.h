@@ -360,6 +360,14 @@ struct EnvFileName {
     u8 reserved0c[4] = {};
 };
 
+/// An environment file's object (0x308 bytes, the game's; the environment files' object makes them)
+struct EnvFileObject {
+    u8 reserved000[0x300] = {};
+    EnvObjectSet* pObjects = nullptr;     // +0x300: its objects' set
+};
+static_assert(NN_OFFSETOF(EnvFileObject, pObjects) == 0x300);
+static_assert(sizeof(EnvFileObject) == 0x308);
+
 /// An environment file the options name, with objects of its own
 struct RenderEnvFileOption {
     u8 reserved00[0x50] = {};
@@ -1610,7 +1618,7 @@ public:
     EnvObjectSet envObjects;                      // +0x3310
     u8 reserved35f8[0x38e0 - 0x35f8] = {};
     u8 object38e0[0x3ae8 - 0x38e0] = {};          // +0x38e0: each view has a pointer to it (not typed here)
-    EnvObjectSet* pLinkedEnvSet = nullptr;        // +0x3ae8: (the object's +0x208) its files' objects are linked in
+    EnvFileObject* pFirstEnvFile = nullptr;       // +0x3ae8: (the object's +0x208) its set takes the files' objects
     u32 envBlockCount = 0;                        // +0x3af0: ViewSetup's
     u8 reserved3af4[0x3b00 - 0x3af4] = {};
     s32 envFileCount = 0;                         // +0x3b00: (the object +0x38e0's) the environment files made
@@ -1699,8 +1707,7 @@ public:
     void CreateViewClaims(s32 count, sead::Heap* pHeap);
     /// The pipeline's build (gsys_RenderPipelineBuild.cpp): its objects, work items, storage blocks, views, its own
     /// unit and group, the scene's material unit, the vfx queues and the job list
-    /// (not connected: kokiri_menu crashed 42 s in, LocalShadowManager::BeginFrame with a null sun state; the game's job_list_build_b runs)
-    void Build(const PipelineBuildArgs& args, SetupAllocContext& context);
+    GUEST_REPLACE(job_list_build_b) void Build(const PipelineBuildArgs& args, SetupAllocContext& context);
 
     /// The pipeline's queue setup (the build's first phase; gsys_RenderPipelineSetup.cpp): the views' unused vfx
     /// queues, the environment objects' storage blocks and frame start
