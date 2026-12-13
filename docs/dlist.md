@@ -47,7 +47,8 @@ ounce dlist diff work/oot/runs/a work/oot/runs/b   # two runs' first frames
   - the guest's return addresses (`nvn_guest_frames`);
   - and the host's return addresses (exe-relative, Linux `backtrace`).
 
-  `ounce dlist` names the host frames from the executable's symbols, skipping the NVN procs, the runtime's helpers
+  `ounce dlist` names the host frames from the executable's symbols (its ELF symbol table, read in the process; `nm`
+  only for a file that is not ELF), skipping the NVN procs, the runtime's helpers
   (`draw_idx`, ...), libs' `nn::gfx` layer over them and the renderer. So most commands read as "libs ... in
   gsys::DrawShapeItem<..." even where no boundary entry was crossed (libs calling libs).
 - **What the renderer did not run.** The capture records what the game asked for; where the renderer then did not run a
@@ -68,8 +69,9 @@ Command records are the captured packet records as they are (kinds of `vk_lists.
 beside the Rust that reads them); the file's own kinds (`DLF_*`, 96 on) carry the frame, submissions, lists and their
 ends, the renderer's skips, a uniform block's bytes after each bind (`DLF_UBO`, an index into the blobs written once:
 `DLF_BLOB`), deferred handles (`DLF_HANDLES`), texture objects (`DLF_TEXOBJ`), and the tables of issuers, objects,
-pool textures and programs with their interfaces (`DLF_PROG`). Writing is a copy: the text below is made by
-`ounce dlist` on reading, so the capture costs no formatting. `ounce dlist text <frame>` prints it; a `.txt` of an
+pool textures and programs with their interfaces (`DLF_PROG`). Writing is a copy: the capture costs no formatting. `ounce dlist` builds
+its frames from the binary records as it reads them (no text in between); the text below is what
+`ounce dlist text <frame>` prints from them; a `.txt` of an
 older capture still reads.
 
 The text has one line per item. Indentation is not written: `l`/`k` open a level and `e` closes it.
@@ -137,6 +139,8 @@ The text has one line per item. Indentation is not written: `l`/`k` open a level
   - `--ignore ubo,pc` leaves state kinds out (uniform bytes change every frame for animated things).
   - `diff --frames <run A> <run B>` pairs every frame of two runs (the offset whose pairs' command counts are nearest,
     which finds the environment cube's cycle where particles make the counts differ by a few) and prints a line each and the frames the same.
+  - `diff --pairs N <run A> <run B>` diffs frame k of A with frame k of B for the first N frames, in one process,
+    each after a line `pair k: <A's frame> <B's frame>` (`ounce check`'s comparison).
   - The alignment gives up past 2048 edits (its trace is at most 16.8 MB). It then prints the first differing command
     and its pass. Compare smaller parts with `find`.
 
@@ -320,7 +324,8 @@ the game into a known state and compares its frames with a known, stored capture
    with the check's scenario (`freeze early`, `wait_until settled 60`, `wait_until frozen 600`, `anchor`),
    `debug.seed=1`, `debug.rand=actor`, `debug.dlist=@0+N` (N = 4); the run ends itself after the capture (`ounce run
    --stop`).
-4. **Compare** frame k with the reference's frame k (`dlist diff --rules --words`) and give each difference a verdict:
+4. **Compare** frame k with the reference's frame k (one `dlist diff --pairs N --rules --words` for all N pairs: the
+   symbols of both executables read once) and give each difference a verdict:
    its command, the issuer's first function, the blocks and offsets, and `known <name>` or `NEW`. A known exception
    (`KNOWN` in check.rs) is a source two runs of one build still differ by and no hold takes out; it is named and
    matched narrowly (issuer, command, what differs), never by a whole issuer of ports. The report

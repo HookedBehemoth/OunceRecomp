@@ -40,6 +40,8 @@ pub const HELP: &str = "ounce dlist <show|find|diff> ... (docs/dlist.md)
                                          differing words, not the first four
   diff --frames <run A> <run B> [...]    every frame of two runs paired (the pairing that matches the most frames'
                                          command counts: the environment cube's cycle), a line each and a total
+  diff --pairs N <run A> <run B> [...]   the first N frames of two runs, frame k with frame k, each diffed whole
+                                         after a line `pair k: <A's frame> <B's frame>` (ounce check's comparison)
   order <frame> [--at N] [--loose]       the canonical order's segments (commands, those that must keep their order);
                                          --at: command #N's accesses and what it must keep its order with, and why
   text <frame>                           the frame as text lines (one a record: docs/dlist.md \"The file\")";
@@ -1191,6 +1193,22 @@ pub fn command(argv: &[String]) {
             };
             let canonical = !opts.contains_key("ordered");
             let ignore: Vec<String> = opts.get("ignore").map(|s| s.split(',').map(|p| format!("{p}:")).collect()).unwrap_or_default();
+            if let Some(n) = opts.get("pairs") {
+                let n: usize = n.parse().unwrap_or_else(|_| fail("diff --pairs N <run A> <run B>"));
+                let [a, b] = pos[..] else { fail("diff --pairs N <run A> <run B>") };
+                let (na, nb) = (frames_of(a).0, frames_of(b).0);
+                if na.len().min(nb.len()) < n {
+                    fail(format!("diff --pairs {n}: {} and {} frames", na.len(), nb.len()));
+                }
+                // (all frames read, named and put in order at once, on threads)
+                let list: Vec<(PathBuf, Option<Option<Arc<Names>>>)> = na.iter().zip(&nb).take(n).flat_map(|(x, y)| [(x.clone(), None), (y.clone(), None)]).collect();
+                let frames = loaded(&list, &ignore, canonical);
+                for (k, p) in frames.chunks(2).enumerate() {
+                    println!("pair {k}: {} {}", p[0].path.display(), p[1].path.display());
+                    diff(&p[0], &p[1], num("max", 40), &ignore, canonical);
+                }
+                return;
+            }
             if opts.contains_key("frames") {
                 let [a, b] = pos[..] else { fail("diff --frames <run A> <run B>") };
                 let (na, nb) = (frames_of(a).0, frames_of(b).0);

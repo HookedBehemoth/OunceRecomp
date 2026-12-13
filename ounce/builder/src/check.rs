@@ -211,7 +211,7 @@ pub fn command(args: &[String]) {
         let mine = layout.run_dir(&run_name);
         let _ = std::fs::remove_dir_all(&mine);
         let r = child(&layout.root, &run_args(&run_name), &[], &out.join(format!("{scene}-run.log"))).unwrap_or_else(|e| fail(format!("check: {scene}: the run: {e}")));
-        let (fa, fb) = (frame_files(&ref_run), frame_files(&mine));
+        let fb = frame_files(&mine);
         if (fb.len() as u64) < frames {
             fail(format!("check: {scene}: the run captured {} of {frames} frames: {r}", fb.len()));
         }
@@ -222,10 +222,20 @@ pub fn command(args: &[String]) {
         let _ = writeln!(report, "check {scene} against {} ({}): {frames} frames", reference, &commit[..12]);
         let mut by: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
         let mut new = 0;
-        for (k, (a, b)) in fa.iter().zip(&fb).take(frames as usize).enumerate() {
-            let exe = std::env::current_exe().unwrap_or_else(|e| fail(e));
-            let o = std::process::Command::new(exe).args(["dlist", "diff", "--rules", "--words", "--max", "100000"]).arg(a).arg(b).output().unwrap_or_else(|e| fail(e));
-            let text = String::from_utf8_lossy(&o.stdout);
+        // (one process for all the frame pairs: each reads both executables' symbols once)
+        let exe = std::env::current_exe().unwrap_or_else(|e| fail(e));
+        let o = std::process::Command::new(exe)
+            .args(["dlist", "diff", "--pairs", &frames.to_string(), "--rules", "--words", "--max", "100000"])
+            .arg(&ref_run)
+            .arg(&mine)
+            .output()
+            .unwrap_or_else(|e| fail(e));
+        if !o.status.success() {
+            fail(format!("check: {scene}: dlist diff --pairs: {}", String::from_utf8_lossy(&o.stderr)));
+        }
+        let all = String::from_utf8_lossy(&o.stdout);
+        let texts = pair_texts(&all);
+        for (k, text) in texts.iter().enumerate().take(frames as usize) {
             let head: Vec<&str> = text.lines().filter(|l| l.starts_with("A ") || l.starts_with("rules:") || l.contains("not aligned")).collect();
             let _ = writeln!(report, "frame {k}: {}", head.join("; "));
             if text.contains("not aligned") {
@@ -263,6 +273,20 @@ pub fn command(args: &[String]) {
     std::process::exit(i32::from(failed));
 }
 
+/// dlist diff --pairs' output cut into each pair's diff (the lines after its `pair k:` line)
+fn pair_texts(all: &str) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    for l in all.lines() {
+        if l.starts_with("pair ") && l.contains(": ") && l.split_whitespace().nth(1).is_some_and(|k| k.trim_end_matches(':').parse::<u64>().is_ok()) {
+            v.push(String::new());
+        } else if let Some(t) = v.last_mut() {
+            t.push_str(l);
+            t.push('\n');
+        }
+    }
+    v
+}
+
 /// A run folder's captured frames, in present order
 fn frame_files(run: &Path) -> Vec<PathBuf> {
     let mut v: Vec<(u64, PathBuf)> = std::fs::read_dir(run.join("dlist"))
@@ -296,5 +320,12 @@ mod tests {
         let d = parse(vfx).unwrap();
         assert!(d.args);
         assert_eq!(known(&d), None, "the particles are no known exception");
+    }
+
+    #[test]
+    fn pairs_output_is_cut_by_pair() {
+        let all = "pair 0: a/1.bin b/1.bin\nA 3 commands, B 3\n~ x\npair 1: a/2.bin b/2.bin\nA 4 commands, B 4\n";
+        let t = pair_texts(all);
+        assert_eq!(t, vec!["A 3 commands, B 3\n~ x\n".to_string(), "A 4 commands, B 4\n".to_string()]);
     }
 }
