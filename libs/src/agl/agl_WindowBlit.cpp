@@ -25,18 +25,11 @@ namespace {
 
 constexpr u32 kFormatRgba8Srgb = 0x38;   // NVN's
 
-/// agl's own programs, and the list of the scaled draws' ones
-struct Programs {
-    u8 reserved00[0x10] = {};
-    const ShaderProgram* const* ppPrograms = nullptr;   // +0x10
-};
-
 /// Rows of a color matrix
 struct ColorRows {
     f32 rows[3][4];
 };
 
-constexpr s32 kProgramDebug = 8;
 constexpr u32 kConstant_Matrix = 0x19;
 constexpr f32 kScrgbWhite = 80.0f;   // the brightness of 1
 
@@ -45,8 +38,6 @@ constexpr ColorRows kHdr10 = {{{0.627404f, 0.329282f, 0.0433136f, 0.0f}, {0.0690
 constexpr ColorRows kHdr10Wide = {{{0.753833f, 0.1985977f, 0.0475692f, 0.0f}, {0.0457448f, 0.941778f, 0.0124788f, 0.0f}, {-0.0012104f, 0.0176011f, 0.9836083f, 0.0f}}};
 constexpr ColorRows kScrgb = {{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}}};
 constexpr ColorRows kScrgbWide = {{{1.2249389f, -0.2249377f, -2.4e-06f, 0.0f}, {-0.0420559f, 1.0420564f, 1.3e-06f, 0.0f}, {-0.0196379f, -0.0786366f, 1.0982733f, 0.0f}}};
-
-const Programs& GetPrograms(const void* pSlot) { return **static_cast<const Programs* const*>(pSlot); }
 
 ColorRows Scale(const ColorRows& matrix, f32 scale) {
     ColorRows scaled = matrix;
@@ -396,7 +387,7 @@ void DrawDebugBlit(DrawHolder& holder, const DebugBlit& blit) {
     constexpr u32 kConstant_IsPlain = 1;
     constexpr u32 kConstant_Step = 2;
     const f32 step = blit.lineCount == 0 ? 1.0f : 1.0f / static_cast<f32>(blit.lineCount);
-    const ShaderProgram& program = *GetPrograms(hr_pScaledDrawPrograms).ppPrograms[kProgramDebug];
+    const ShaderProgram& program = record::GetSystemProgram(SystemShaderProgram::DevColorBars);
     record::BindProgram(program, holder);
     record::SetConstantWord(program, holder, kConstant_IsHdr, blit.isHdr);
     record::SetConstantWord(program, holder, kConstant_IsPlain, blit.isPlain);
