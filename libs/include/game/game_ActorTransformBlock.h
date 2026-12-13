@@ -12,12 +12,14 @@ namespace game {
 struct ActorTransformBlock {
     u8 reserved00[8];
     s32 mode;                      // +0x08: 0 or not: the block's last row
-    u8 reserved0c[4];
+    s32 kind;                      // +0x0c: its shape's kind (3: scaled)
     agl::UniformBlock block;       // +0x10
-    s16 copyValues[4];             // +0x98: a value (/ 255) for each copy of the block
+    s16 copyValues[2];             // +0x98: a value (/ 255) for each copy of the block (the frame's slot)
+    f32 coverage;                  // +0x9c: of the model on screen (the visibility fade's)
 };
 static_assert(NN_OFFSETOF(ActorTransformBlock, block) == 0x10);
 static_assert(NN_OFFSETOF(ActorTransformBlock, copyValues) == 0x98);
+static_assert(NN_OFFSETOF(ActorTransformBlock, coverage) == 0x9c);
 
 /// The block's current copy: the matrix times the rotation of the Euler angles (z.y.x; columns 0 and 2 scaled by
 /// 2 * radius, column 1 by height) with the translation in column 3, then the copy's value / 255 and the mode's row;

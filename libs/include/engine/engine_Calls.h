@@ -100,6 +100,8 @@ __attribute__((weak)) extern const void* pPerspectiveType;
 __attribute__((weak)) extern const void* const pPerspectiveTypeVtable[];
 __attribute__((weak)) extern const void* pStageParamType;
 __attribute__((weak)) extern const void* const pStageParamTypeVtable[];
+__attribute__((weak)) extern const void* pActorModelParamType;
+__attribute__((weak)) extern const void* const pActorModelParamTypeVtable[];
 __attribute__((weak)) extern const void* pRenderSizeType;
 __attribute__((weak)) extern const void* pBaseResolutionType;
 __attribute__((weak)) extern const void* pResolutionModesType;

@@ -17,6 +17,7 @@
 #   world_, zstd_.
 
 80001bd0 module_rtld_lazy_bind_trampoline # docs/lifter2-abi-census.md: rtld's PLT resolver: reads x16, x30 as data, leaves SP+16 (unused: the image binds every import)
+80021a20 actor_model_shapes_count         # (shape list) its count, the parents' included
 80021ca0 model_prev_transform_write       # work/assets/native/cpu-to-gpu.md, work/assets/native/alloc-transfer.md: prev/last world matrices for motion vectors ("mLastTransform/mPrevTransform")
 80029240 cull_frustum_aabb                # docs/direct/frame-loop.md: frustum vs AABB: the frustum's bounds box, then the p-vertex against each plane (count +0xe0); called by f_8009bb80
 8002a4c0 ui_item_key_string               # (found for the menus' mouse, since removed): the key as a string, its text first
@@ -163,6 +164,15 @@
 800b73d0 actor_calc_one_c                 # games/oot/patches/oot_probes.c (ring owner): the same per-core ring push and pop as actor_calc_one (role)
 800bca80 actor_presence_judge             # libs game::ActorJudge::JudgePresence; docs/graphics/pre-actor.md "actor_presence_judge": J vfunc +0x68, gates then actor_presence_distance
 800bcd80 actor_presence_distance          # libs game::ActorJudge::JudgePresenceDistance; docs/graphics/pre-actor.md "actor_presence_distance": create radius, per-Hash offsets, points 0 and 2..6
+800cbeb0 actor_model_fade_update_delegated # the fade mode 1 of actor_model_fade_update
+800cc330 actor_model_shape_height         # (shape) &height
+800cc390 actor_model_shape_radius         # (shape) &radius
+800cc3f0 actor_model_shape_position       # (shape) &position
+800cc450 actor_model_shape_scale          # (shape) &scale (the scaled kind)
+800cc4b0 actor_model_fade_update          # libs/src/game/game_ActorModelFade.cpp UpdateActorModelFade: (fade object, &frame rate) from actor_model_calc: by the parameter object's inherited mode (+0x8c, own +0x98): 2 toward the target (+0x88, own +0x99), 1 actor_model_fade_update_delegated, 0 toward the blocks' coverage (+0x9c) with the transform blocks written every eighth frame (actor_transform_block_write[_scaled] inlined); then the model's alpha
+800cd910 actor_model_shape_kind           # (shape) &kind (3: scaled)
+800cd970 actor_model_param_shapes         # (param) the shape list: +0x10 shapes, +0x18 the parent's list (its shapes first)
+800cd9d0 actor_model_shape_rotation       # (shape) &Euler angles
 800cdbe0 actor_model_calc                 # docs/graphics/injection.md "Who puts a group in the walk lists": the actor's per-frame model calc (actor_baseproc_post_phys_job, actor_player_calc): inlined walk-list adds over [[actor+0x270]+0x1d0] entries with byte +8 == 1; calls actor_model_state_update; with f_800cc4b0 it mixes game logic and GPU writes (MemoryPoolFlushMappedRange): to take it from the game, split the write off, or let the actor write a CPU copy that libs uploads (the cut is not settled)
 800d4120 actor_link_unit_view_bit0        # docs/graphics/injection.md "Other writers of bit 0 of w[mu+8]": (_, A) bit 0 of the linked units' w[mu+8] = (A+0x98 & 0x800f83) == 0x800
 800d43d0 actor_model_state_update         # docs/graphics/injection.md "Who clears view bit 0": the actor's draw state D; on D+0x120 bit 11 writes bit 0 of w[mu+8] = D+0xe5 for the main group's and the holder list's units
@@ -791,6 +801,7 @@
 805221a0 gpu_mem_block_new                # libs/include/agl/agl_GPUMemBlock.h (agl::NewGPUMemBlockOfGame, the game's): (desc) -> GPUMemAddress in x8: a GPUMemBlockBase object (0x40 bytes, vtable 0x84baa028, from the request's heap or the thread's, or heap_aligned_alloc before sead's heap manager) given memory by ubo_object_block_alloc (one copy) and the request's kind; its pool, offset from the heap's storage and serial, and the block; 34 callers, agl_driver_mgr_dl's lists among them
 805224d0 occlusion_query_alloc           # libs/src/gsys/gsys_ModelInstanceInit.cpp QueryBlock::Allocate: (query, heap, rows, slots) its own report memory
 80522910 ubo_object_block_alloc_b         # docs/direct/pool-users.md: ubo_object_block_alloc, then the block's alignment into +0x38
+805229c0 actor_model_param_fade_frames    # (param) &frames of the fade toward a lower target (actor_model_fade_update)
 80523890 draw_instance_k34               # hr/port/render/instance_draws.h instance_draw<34>: (SI, job, ctx, query block, slots, lod) the template's key 34 (list, kMaskSel80) outside the region
 80524c50 sead_file_device_mgr_get_path_without_drive # libs/src/sead/sead_FileDevice.cpp FileDeviceMgr::GetPathWithoutDrive (GUEST_REPLACE): (out path, path) cleared; the path after "://" (copyAt 0), the whole path without one
 80527e90 submit_waiting_and_handle         # replaced by libs' agl::GpuJobs::SubmitWaitingAndHandle (GUEST_REPLACE)

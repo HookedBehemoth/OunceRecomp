@@ -341,6 +341,7 @@ nn_sources = files(
     'src/gsys/gsys_Occluder.cpp',
     'src/gsys/gsys_OccluderRect.cpp',
     'src/game/game_ActorJudge.cpp',
+    'src/game/game_ActorModelFade.cpp',
     'src/game/game_ActorTransformBlock.cpp',
     'src/game/game_ProcLink.cpp',
     'src/game/game_WaterRipple.cpp',
