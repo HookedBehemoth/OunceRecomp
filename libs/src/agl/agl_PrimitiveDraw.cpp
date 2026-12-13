@@ -113,4 +113,23 @@ void DrawColorSphere(DrawHolder& holder, const nn::util::Float4& color, const nn
     DrawIndices(sphere, holder, sphere.primitive, 1);
 }
 
+void DrawShadedSphere(f32 radius, DrawHolder& holder, const nn::util::Float3& center, const nn::util::Float4& color,
+                      const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection) {
+    constexpr nn::util::Float3 kUp = {0.0f, 1.0f, 0.0f};
+    const f32 diameter = radius + radius;
+    const f32 zero = diameter * 0.0f;   // (the diameter's sign)
+    const nn::util::MatrixRowMajor4x3f model = {{
+        {diameter, zero, zero, center.x},
+        {zero, diameter, zero, center.y},
+        {zero, zero, diameter, center.z},
+    }};
+    BindProgram(GetSystemProgram(SystemShaderProgram::DevUtil), holder);
+    const auto& arrays = static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->shadedSphere;
+    BindVertexStates(arrays, holder);
+    BindVertexBuffers(arrays, holder);
+    SetShadedShapeConstants(holder, model, view, projection, color, color, kUp);
+    const IndexStream& sphere = static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes)->shadedSphere;
+    DrawIndices(sphere, holder, sphere.primitive, 1);
+}
+
 }  // namespace agl::record

@@ -30,6 +30,17 @@ GUEST_REPLACE(agl_imm_point_draw) void DrawImmPoint(DrawHolder& holder, const nn
 GUEST_REPLACE(agl_color_sphere_draw) void DrawColorSphere(DrawHolder& holder, const nn::util::Float4& color,
                                                           const nn::util::MatrixRowMajor4x3f& model,
                                                           const nn::util::MatrixRowMajor4x4f& viewProjection);
+/// System program DevUtil's constants for a lit shape: model and view, projection * view * model, the two colours and
+/// the up direction through the view, normalized (the engine's)
+GUEST_CALL(agl_shaded_shape_constants_set) void SetShadedShapeConstants(DrawHolder& holder, const nn::util::MatrixRowMajor4x3f& model,
+                                                                        const nn::util::MatrixRowMajor4x3f& view,
+                                                                        const nn::util::MatrixRowMajor4x4f& projection,
+                                                                        const nn::util::Float4& color, const nn::util::Float4& ambient,
+                                                                        const nn::util::Float3& up);
+/// A lit sphere of the radius at the centre, in the colour (system program DevUtil)
+GUEST_REPLACE(agl_shaded_sphere_draw) void DrawShadedSphere(f32 radius, DrawHolder& holder, const nn::util::Float3& center,
+                                                            const nn::util::Float4& color, const nn::util::MatrixRowMajor4x3f& view,
+                                                            const nn::util::MatrixRowMajor4x4f& projection);
 /// An arc's program set up (system program DrawFan): viewProjection * model as its matrix, the turns from `start` to
 /// `end` (2 pi each) after `offset` radians in `segmentCount` (out) steps, as many as `resolution` asks per turn and at
 /// least one, and the colour
