@@ -82,7 +82,7 @@ static_assert(sizeof(FilterAAView) == 0xc00);
 struct FilterAA {
     enum class Type : s32 {
         Fxaa = 0,
-        Half = 1,        // through a target of half the size
+        Reduce = 1,      // through a texture of half the size
         Mode2 = 2,       // (meaning U)
         Custom = 3,      // the delegate +0xa28
     };
@@ -138,8 +138,8 @@ struct FilterAA {
 
     /// The filter over the picture into the target (agl_filter_aa_draw)
     GUEST_REPLACE(agl_filter_aa_draw) void Draw(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg);
-    /// The picture through a target of half its size (agl_filter_aa_draw_reduce)
-    GUEST_CALL(agl_filter_aa_draw_reduce) void DrawHalf(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg);
+    /// The picture through a texture of half its size, then both into the target (agl_filter_aa_draw_reduce)
+    GUEST_REPLACE(agl_filter_aa_draw_reduce) void DrawReduce(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg);
     /// The third mode (agl_filter_aa_draw_mode2)
     GUEST_CALL(agl_filter_aa_draw_mode2) void DrawMode2(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg);
     /// The luma of the picture into the bound target (agl_filter_aa_luma_draw)

@@ -89,7 +89,90 @@ void CopyPicture(DrawHolder& holder, const FilterAADrawArg& arg) {
     record::CopyTexture(holder, draw);
 }
 
+/// The viewport's size in the target's pixels (f_834a7d50)
+void CalcPixelSize(f32 (&size)[2], const Viewport& viewport, const RenderBuffer& buffer) {
+    f32 width = viewport.bounds.x1 - viewport.bounds.x0;
+    f32 height = viewport.bounds.y1 - viewport.bounds.y0;
+    if (IsTurned(viewport.bounds.mode)) {
+        const f32 turned = width;
+        width = height;
+        height = turned;
+    }
+    const f32(&area)[4] = buffer.GetPhysicalArea();
+    size[0] = (area[2] - area[0]) * (width / buffer.GetVirtualWidth());
+    size[1] = (area[3] - area[1]) * (height / buffer.GetVirtualHeight());
+}
+
 }  // namespace
+
+void FilterAA::DrawReduce(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg) {
+    constexpr auto kReduceFormat = static_cast<TextureFormat>(0x1e);
+    constexpr s32 kSlot_Reduced = 1;
+    constexpr u32 kConstant_RcpColor = 0;
+    RenderBuffer& target = *arg.pTarget;
+    const Viewport& viewport = *arg.pViewport;
+    TextureSamplerData& color = *arg.pColor;
+    FilterAAView& view = GetView(viewSlot);
+
+    f32 size[2];
+    CalcPixelSize(size, viewport, target);
+    const f32 width = size[0] * 0.5f;
+    const f32 height = size[1] * 0.5f;
+    DynamicTextureDesc desc;
+    desc.pName = "reduce";
+    desc.format = kReduceFormat;
+    desc.width = static_cast<u32>(width);
+    desc.height = static_cast<u32>(height);
+    DynamicTexture& reduced = record::AllocateTexture(holder, desc, engine::TexturePlace::FilterAAReduce);
+    view.colorSampler.Show(reduced);
+    view.target.Show(reduced, view.target.level, view.target.layer);
+    for (s32 i = 1; i < RenderBuffer::ColorTargetCount; ++i) view.buffer.SetRenderTargetColor(i, nullptr);
+    view.buffer.SetRenderTargetDepth(nullptr);
+    view.buffer.SetRenderTargetColor(0, &view.target);
+    view.buffer.SetVirtualSize(width, height);
+    // (the game leaves the far corner's height as it is)
+    view.buffer.SetPhysicalArea(width <= 0.0f ? width : 0.0f, height <= 0.0f ? height : 0.0f, width <= 0.0f ? 0.0f : width, height);
+
+    // the picture into the reduced texture
+    Viewport reducedViewport;
+    reducedViewport.vtable = record::GetViewportVirtuals();
+    reducedViewport.bounds = CalcViewportBounds(width, height, s_ViewportMode);
+    record::BeginTargets(view.buffer, holder, &viewport, 1);
+    record::SetViewport(reducedViewport, holder, view.buffer);
+    record::TextureDraw draw;
+    draw.pSampler = &color;
+    draw.pViewport = &viewport;
+    draw.pScale = engine::pBlitUnkA;      // 1, 1
+    draw.pPosition = engine::pBlitUnkB;   // 0, 0
+    record::CopyTexture(holder, draw);
+    record::PopTarget(view.buffer, holder);
+    record::BarrierStages stages;
+    stages.flags = 2;
+    record::Barrier(view.target.texture.memory, holder, stages);
+
+    // both into the target
+    Viewport targetViewport;
+    targetViewport.vtable = record::GetViewportVirtuals();
+    targetViewport.bounds = CalcViewportBounds(view.buffer.GetVirtualWidth(), view.buffer.GetVirtualHeight(), s_ViewportMode);
+    record::BeginTargets(target, holder, &targetViewport, 0);
+    record::SetViewportAlone(targetViewport, holder, target);
+    record::SetScissor(viewport, holder, target);
+    const f32 rcpColor[2] = {1.0f / static_cast<f32>(GetShownWidth(color)), 1.0f / static_cast<f32>(GetShownHeight(color))};
+    const ShaderProgram& program = record::GetSystemProgram(SystemShaderProgram::ReduceAa);
+    record::BindProgram(program, holder);
+    record::SetConstantVec2(program, holder, kConstant_RcpColor, rcpColor);
+    record::BindTexture(program, holder, kSlot_Color, color);
+    record::BindTexture(program, holder, kSlot_Reduced, view.colorSampler);
+    // DOUBT: the game's shape is the one libs calls the sphere (+0xd28 / +0x1f0)
+    const VertexArray& shape = record::GetShapeVertexArrays().sphere;
+    record::BindVertexStates(shape, holder);
+    record::BindVertexBuffers(shape, holder);
+    const auto& mesh = record::GetShapeMeshes().sphere;
+    record::DrawIndices(mesh, holder, mesh.primitive, 1);
+    target.UnbindFrame(holder);
+    DynamicTexture* pReduced = &reduced;
+    record::FreeTexture(pReduced);
+}
 
 void FilterAA::DrawLuma(DrawHolder& holder, TextureSamplerData& color, const f32* pSize, s32 quality, u32 isAsked, const f32* pEdge,
                         const f32* pSettings) const {
@@ -129,8 +212,8 @@ void FilterAA::Draw(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg
     TargetBarrier(holder, *arg.pTarget);
 
     switch (type) {
-        case Type::Half:
-            DrawHalf(holder, viewSlot, arg);
+        case Type::Reduce:
+            DrawReduce(holder, viewSlot, arg);
             break;
         case Type::Mode2:
             DrawMode2(holder, viewSlot, arg);

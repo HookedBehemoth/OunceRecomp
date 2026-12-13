@@ -2455,6 +2455,7 @@
 834a6160 sead_frustum_proj_matrix_calc     # hr/port/shadow/sun_shadow_lispsm_fit.cpp (frustum_proj_matrix): the frustum projection's matrix (obj+0x98 near, far, top, bottom, left, right) at x1; near / far swapped when byte obj+0xa != 0; the depth row by obj+0xb (2: [[g_84ca5858]]): 0 -1..1, 1 0..1, else +0x28 / +0x2c left; vtable 0x84c18d60 +0x58
 834a6950 text_writer_begin                # libs/include/agl/agl_DrawRecord.h BeginDraw (GUEST_REPLACE): (writer) its font's virtual +0x38 on its holder (+0x20, +0x70), then +0x6c cleared
 834a7d10 pass_viewport_block_init         # hr/port/render/pass_setup.cpp: (out, rect) out+8 the rectangle, then w[g_84e9f6b8], 0.0, 1.0
+834a7dd0 agl_viewport_set                 # libs/include/agl/agl_DrawRecord.h agl::record::SetViewportAlone (GUEST_REPLACE): (viewport, holder, buffer) the viewport's pixel rectangle as viewport alone (no scissor) and its depth range
 834ab2b0 zstd_load_status        # libs/src/sead/sead_Decompressor.cpp GetDecodeStatus (ported with its only caller, fs_ares_load_zstd): a decoding's result as a load status: 0 at or above 0; -1, -2, -3: 1, 2, 3 (table 0x83f44d60); else 11
 834ab420 zstd_free_ddict                  # work/assets/zstd.md: inferred
 834ab4a0 zstd_exec_sequence_end           # work/assets/zstd.md: ZSTD_execSequenceEnd
@@ -2734,7 +2735,7 @@
 8360e870 pass_key_gbuffer_opa_blend       # hr/port/render/pass_setup.cpp: (L+0x1b58, key, E) index 9's key "Model(GBuffer/Opa+AlphaMask/Blend)"
 8360e9a0 pass_key_gbuffer_xlu_to_opa      # hr/port/render/pass_setup.cpp: (L+0x1b58, key, E) index 0xa's key "Model(GBuffer/XluToOpa)"
 8360f3b0 agl_filter_aa_luma_draw          # libs/include/agl/agl_FilterAA.h agl::FilterAA::DrawLuma (GUEST_REPLACE): (filter, holder, sampler, size, quality, isAsked, edge, settings) the FXAA luma pass into the bound target: programs +0x1c0, constants 1..5 and 11, the screen quad (from agl_filter_aa_draw, f_83611c70)
-8360f570 agl_filter_aa_draw_reduce        # libs/include/agl/agl_FilterAA.h agl::FilterAA::DrawHalf (GUEST_CALL): (filter, holder, viewSlot, arg) the filter's type 1: the picture into a "reduce" texture of half the viewport, then both through [[g_84caa4a8]+0x10]+0x2f8 into the target
+8360f570 agl_filter_aa_draw_reduce        # libs/include/agl/agl_FilterAA.h agl::FilterAA::DrawReduce (GUEST_REPLACE): (filter, holder, viewSlot, arg) the filter's type 1: the picture into a "reduce" texture of half the viewport, then both through the system program ReduceAa (95) into the target
 8360f9a0 agl_filter_aa_draw_mode2         # libs/include/agl/agl_FilterAA.h agl::FilterAA::DrawMode2 (GUEST_CALL): (filter, holder, viewSlot, arg) the filter's type 2 (from agl_filter_aa_draw)
 83613830 vfx_view_has_method  # named by its place in libs (gsys_Snapshot.cpp, gsys_SnapshotModels.cpp)
 83613900 layer_3d_draw_method             # docs/graphics/injection.md "The three roots of 3D recording": the 3D layer's draw method (layer, step context): step 0/1/2/4/5/7/9 -> layer_step_kind0, layer_step_kind1, layer_decals_static_shadow, pass_opaque_xlu, layer_scene_layers, layer_post_effects, layer_step_kind9 with ([layer+0x888] the scene, ctx, byte [layer+0x8e8] the view); also inlined in layer_item_step (0x8006e35c) and layer_3d_delegate_invoke

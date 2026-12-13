@@ -65,6 +65,9 @@ GUEST_REPLACE(draw_viewport_scissor) void SetViewport(const Viewport& viewport, 
 /// The same where the game's code does it in place (a cube's face)
 void SetPlainViewport(const Viewport& viewport, DrawHolder& holder, const RenderBuffer& buffer);
 
+/// The rectangle as viewport alone, and its depth range (agl_viewport_set)
+GUEST_REPLACE(agl_viewport_set) void SetViewportAlone(const Viewport& viewport, DrawHolder& holder, const RenderBuffer& buffer);
+
 /// The rectangle as scissor alone
 GUEST_REPLACE(agl_scissor_set) void SetScissor(const Viewport& viewport, DrawHolder& holder, const RenderBuffer& buffer);
 
