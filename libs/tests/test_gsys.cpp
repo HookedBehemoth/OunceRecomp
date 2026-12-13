@@ -175,8 +175,8 @@ void TestSunShadowSliceAndPlanes() {
     NN_TEST_CHECK(planes.planeCount == 6);
     for (const nn::util::Float3& c : body.corners) {
         for (s32 k = 0; k < planes.planeCount; ++k) {
-            const f32* p = planes.planes[k];
-            NN_TEST_CHECK(p[0] * c.x + p[1] * c.y + p[2] * c.z <= p[3] + 1e-4f);
+            const nn::util::Float4& p = planes.planes[k];
+            NN_TEST_CHECK(p.x * c.x + p.y * c.y + p.z * c.z <= p.w + 1e-4f);
         }
     }
 }

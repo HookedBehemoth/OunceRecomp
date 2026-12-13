@@ -1162,8 +1162,9 @@ void CalcModelCascadeMaskInstance(f32 screenSize, ModelViewRecord& rec, const Su
     for (s32 c = 0; c < shadow.cascadeCount; ++c) {
         if (!(shadows.cascadeLimits[c].skipLimit < screenSize)) skip |= 1u << (c & 31);
     }
-    // (the plane test itself, whatever the shadow's class functions)
-    SetRecordCascades(rec, shadow.TestSpherePlanes(sphere, skip));
+    // (the plane test itself, whatever the shadow's class functions; it merges into no caster box)
+    const nn::util::Float4 shape = {sphere[0], sphere[1], sphere[2], sphere[3]};
+    SetRecordCascades(rec, shadow.TestSpherePlanes(shape, 0, skip));
 }
 
 u32 CallModelInstancesView(u32 entry, const ModelUnit& model, ModelViewRecord& record, s32 count,

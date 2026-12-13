@@ -170,17 +170,17 @@ void TestCascadeTestsAndCubeRecord() {
     // One cascade: unit cube [-10, 10]^3
     gsys::ShadowCascadePlanes c0{};
     c0.planeCount = 6;
-    c0.planes[0][0] =  1.0f; c0.planes[0][3] = 10.0f;
-    c0.planes[1][0] = -1.0f; c0.planes[1][3] = 10.0f;
-    c0.planes[2][1] =  1.0f; c0.planes[2][3] = 10.0f;
-    c0.planes[3][1] = -1.0f; c0.planes[3][3] = 10.0f;
-    c0.planes[4][2] =  1.0f; c0.planes[4][3] = 10.0f;
-    c0.planes[5][2] = -1.0f; c0.planes[5][3] = 10.0f;
+    c0.planes[0] = { 1.0f,  0.0f,  0.0f, 10.0f};
+    c0.planes[1] = {-1.0f,  0.0f,  0.0f, 10.0f};
+    c0.planes[2] = { 0.0f,  1.0f,  0.0f, 10.0f};
+    c0.planes[3] = { 0.0f, -1.0f,  0.0f, 10.0f};
+    c0.planes[4] = { 0.0f,  0.0f,  1.0f, 10.0f};
+    c0.planes[5] = { 0.0f,  0.0f, -1.0f, 10.0f};
 
-    // (the plane tests: the shadow's class functions hold the plane tests' code, here no image's: 0)
     static gsys::ShadowCascadeRecord s_Record{};
     s_Record.planes = c0;
     static gsys::SunShadow s_Shadow{};
+    s_Shadow.boundingCalcType = gsys::ShadowBoundingCalcType::PlanesOnly;
     s_Shadow.cascadeCount = 1;
     s_Shadow.recordCount = 1;
     s_Shadow.pRecords = &s_Record;
@@ -199,6 +199,25 @@ void TestCascadeTestsAndCubeRecord() {
     const f32 outsideSph[4] = {15.0f, 0.0f, 0.0f, 2.0f};
     NN_TEST_CHECK(s_Module.TestCascadeSphere(1.0f, 0u, insideSph, 0xffu, 0u) == 1u);
     NN_TEST_CHECK(s_Module.TestCascadeSphere(1.0f, 0u, outsideSph, 0xffu, 0u) == 0u);
+
+    // Type 0: the cascades a shape is in take its box into their caster box (the arena's; past 5: 0)
+    s_Shadow.boundingCalcType = gsys::ShadowBoundingCalcType::Type0;
+    for (gsys::ShadowBox& box : s_Record.boxes) box = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
+    NN_TEST_CHECK(s_Module.TestCascadeBox(0.5f, 0u, insideBox, 0xffu, 2u) == 1u);
+    NN_TEST_CHECK(s_Record.boxes[2].min.x == -2.0f && s_Record.boxes[2].max.z == 2.0f);
+    NN_TEST_CHECK(s_Module.TestCascadeBox(0.5f, 0u, outsideBox, 0xffu, 2u) == 0u);
+    NN_TEST_CHECK(s_Record.boxes[2].max.x == 2.0f);
+    const f32 offsetSph[4] = {3.0f, 0.0f, 0.0f, 1.0f};
+    NN_TEST_CHECK(s_Module.TestCascadeSphere(1.0f, 0u, offsetSph, 0xffu, 9u) == 1u);
+    NN_TEST_CHECK(s_Record.boxes[0].min.x == 2.0f && s_Record.boxes[0].max.x == 4.0f);
+    const f32 flatSph[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    NN_TEST_CHECK(s_Module.TestCascadeSphere(1.0f, 0u, flatSph, 0xffu, 0u) == 0u);
+
+    // Any other type: every cascade not skipped
+    s_Shadow.boundingCalcType = static_cast<gsys::ShadowBoundingCalcType>(3);
+    NN_TEST_CHECK(s_Module.TestCascadeBox(0.5f, 0u, outsideBox, 0xffu, 0u) == 1u);
+    NN_TEST_CHECK(s_Module.TestCascadeBox(0.5f, 0u, outsideBox, 0xfeu, 0u) == 0u);
+    s_Shadow.boundingCalcType = gsys::ShadowBoundingCalcType::PlanesOnly;
 
     // Cube record add routes to key list 1 when material nibble has bit 1 or 2 set
     gsys::MaterialSetEntry materials[2] = {};

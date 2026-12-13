@@ -108,16 +108,8 @@ constexpr PlaneFace kPlaneFaces[6] = {
 constexpr f32 kPlaneUnitTolerance = FLT_EPSILON * 10.0f;
 constexpr f32 kPlaneLightFacing = -0.001f;
 
-/// Plane i; an index past the array is plane 0
-f32* PlaneAt(ShadowCascadePlanes& planes, s32 i) {
-    return planes.planes[static_cast<u32>(i) < static_cast<u32>(MaxCascadePlanes) ? i : 0];
-}
-
-void SetPlane(f32* plane, const nn::util::Float3& n, f32 d) {
-    plane[0] = n.x;
-    plane[1] = n.y;
-    plane[2] = n.z;
-    plane[3] = d;
+void SetPlane(nn::util::Float4* pPlane, const nn::util::Float3& n, f32 d) {
+    *pPlane = {n.x, n.y, n.z, d};
 }
 
 bool IsUnit(const nn::util::Float3& n) {
@@ -127,9 +119,9 @@ bool IsUnit(const nn::util::Float3& n) {
 /// A plane with this normal raises its d to d; false when there is none
 bool MergePlane(ShadowCascadePlanes& planes, const nn::util::Float3& n, f32 d) {
     for (s32 k = 0; k < planes.planeCount; ++k) {
-        f32* plane = PlaneAt(planes, k);
-        if (nn::util::math::fabs(n.x * plane[0] + n.y * plane[1] + n.z * plane[2] - 1.0f) <= kPlaneUnitTolerance) {
-            plane[3] = d > plane[3] ? d : plane[3];
+        nn::util::Float4& plane = planes.GetPlane(k);
+        if (nn::util::math::fabs(n.x * plane.x + n.y * plane.y + n.z * plane.z - 1.0f) <= kPlaneUnitTolerance) {
+            plane.w = d > plane.w ? d : plane.w;
             return true;
         }
     }
@@ -139,7 +131,7 @@ bool MergePlane(ShadowCascadePlanes& planes, const nn::util::Float3& n, f32 d) {
 /// The candidate plane is written to the slot past the last; it is counted in unless merged
 void AddPlane(ShadowCascadePlanes& planes, const nn::util::Float3& n, f32 d) {
     if (!MergePlane(planes, n, d)) {
-        SetPlane(PlaneAt(planes, planes.planeCount), n, d);
+        SetPlane(&planes.GetPlane(planes.planeCount), n, d);
         planes.planeCount++;
     }
 }
@@ -1071,7 +1063,7 @@ void BuildCascadePlanes(ShadowCascadePlanes& planes,
         if (!(nn::util::VectorNormalize(&n, n) > 0.0f) || !IsUnit(n)) continue;
 
         // The face's plane, turned away from the centre
-        f32* pCandidate = PlaneAt(planes, planes.planeCount);
+        nn::util::Float4* pCandidate = &planes.GetPlane(planes.planeCount);
         f32 d = nn::util::VectorDot(n, a);
         SetPlane(pCandidate, n, d);
         if (nn::util::VectorDot(n, centre) > d) {
@@ -1090,7 +1082,7 @@ void BuildCascadePlanes(ShadowCascadePlanes& planes,
         nn::util::VectorNormalize(&side, side);
         m = nn::util::VectorCross(side, light);
         if (!(nn::util::VectorNormalize(&m, m) > 0.0f) || !IsUnit(m)) continue;
-        f32* pEdge = PlaneAt(planes, planes.planeCount);
+        nn::util::Float4* pEdge = &planes.GetPlane(planes.planeCount);
         const f32 da = nn::util::VectorDot(m, a);
         const f32 db = nn::util::VectorDot(m, b);
         f32 e = db > da ? db : da;

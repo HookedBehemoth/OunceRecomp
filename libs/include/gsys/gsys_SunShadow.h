@@ -117,6 +117,11 @@ struct ShadowCascadeRecord {
     /// Merges each non-empty caster box (boxes[k], k < 6) through boxFunction into boxes[6 + k], and boxes[6..11] into
     /// unionBox.
     void MergeCasterBoxes();
+    /// The cull's merges of a box into caster box k (boxes[k]) / its light-space box (boxes[6 + k]); a k past 5 takes 0
+    GUEST_REPLACE(record_caster_box_merge) void MergeCasterBox(const ShadowBox& box, u32 k);
+    GUEST_REPLACE(record_box_merge) void MergeLightBox(const ShadowBox& box, u32 k);
+    /// The box of a sphere: (centre - radius, centre + radius)
+    GUEST_REPLACE(record_sphere_box) void CalcSphereBox(ShadowBox* pOut, const nn::util::Float4& sphere) const;
     /// Clips the body by the faces of the box with these corners (mask bit k: face k; the faces' order is the box
     /// corners' of BuildBoxCorners), each turned away from the box's centre.
     void ClipBodyByBoxFaces(const nn::util::Float3 corners[8], u32 faceMask);
@@ -509,24 +514,12 @@ static_assert(NN_OFFSETOF(ShadowCascadeCallback, function) == 0x10);
 struct SunShadow;
 
 
-/// The cull class functions' code (the game's, engine::addresses' pSunShadow*: SetupCascades picks a pair by the
-/// bounding calc type): which cascades a box (min, max) or a sphere (centre, radius) in world space falls in (bit k:
-/// cascade k), the cascades in skipMask left out; arg is the caller's, passed through. The plane tests are the pair the
-/// cull compares with and runs inline
-
-/// A call of a cull class function (its code and the adjusted object)
-GUEST_CODE(sun_shadow_box_planes, sun_shadow_box_bounds, sun_shadow_box_light_fit, sun_shadow_box_record_bounds,
-           sun_shadow_box_all)
-u32 CallShadowBoxTest(engine::GuestCode code, const SunShadow* pShadow, const f32* pBox, u32 arg, u32 skipMask);
-GUEST_CODE(sun_shadow_sphere_planes, sun_shadow_sphere_bounds, sun_shadow_sphere_light_fit,
-           sun_shadow_sphere_record_bounds, sun_shadow_sphere_all)
-u32 CallShadowSphereTest(engine::GuestCode code, const SunShadow* pShadow, const f32* pSphere, u32 arg, u32 skipMask);
 
 /// A sun shadow of one view (0x15d0 bytes; the shadow module's pShadows[view]).
 struct SunShadow {
     u8 reserved000[0x1c0] = {};                     // +0x000
-    sead::MemberFunction boxTest = {};              // +0x1c0: the cull's box test (SetupCascades picks it, no adjustment)
-    sead::MemberFunction sphereTest = {};           // +0x1d0: the cull's sphere test
+    sead::MemberFunction boxTest = {};              // +0x1c0: the cull's box test, the game's code (SetCullTests)
+    sead::MemberFunction sphereTest = {};           // +0x1d0: the cull's sphere test (no reader: left null)
     u8 reserved1E0[0x70] = {};                      // +0x1e0
     s32 cascadeCount = 0;                           // +0x250: cascades in use, clamped to 1..recordCount
     u8 reserved254[0x1c] = {};                      // +0x254
@@ -588,20 +581,39 @@ struct SunShadow {
     /// [split 0, split 1 + margin 0], cascade k [split k - margin k, split k+1 + margin k], no far margin for the
     /// last) and picks the cull class functions by boundingCalcType.
     void SetupCascades(const nn::util::MatrixRowMajor4x3f& cameraView, const nn::util::MatrixRowMajor4x4f& cameraProj);
-    /// The cull class functions of boundingCalcType (the game's, gsys_SunShadowCull.cpp)
+    /// The box test of boundingCalcType into boxTest, as the game's code: the game's cull (cascade_box_test, from
+    /// terrain_views_update) calls it, or runs the plane test inline when it holds sun_shadow_box_planes. The sphere
+    /// test has no reader left (gsys_SunShadowCull.cpp).
     void SetCullTests();
 
-    /// The cull's tests of a box (min, max) / sphere (centre, radius) against the cascades, as the cull calls boxTest /
-    /// sphereTest: the plane tests inline when the pointer holds them, else its function called. The other functions
-    /// (the game's): ShadowBoundingCalcType::Type0 the plane tests and a bounds accumulation; Type1 with hasLightFit
-    /// the light fit's; Type1 the plane tests, then the record's box function merged into its caster boxes for each
-    /// cascade that passed; any other type every cascade not skipped.
-    u32 TestBox(const f32 box[6], u32 arg, u32 skipMask) const;
-    u32 TestSphere(const f32 sphere[4], u32 arg, u32 skipMask) const;
-    /// The plane tests (sun_shadow_box_planes, sun_shadow_sphere_planes): a box or sphere is in a cascade when it is
-    /// inside all of its record's planes; a sphere of no radius is in none.
-    u32 TestBoxPlanes(const f32 box[6], u32 skipMask) const;
-    u32 TestSpherePlanes(const f32 sphere[4], u32 skipMask) const;
+    /// The cull's tests of a box (min, max) / sphere (centre, radius) in world space against the cascades (bit k:
+    /// cascade k), the cascades in skipMask left out: the pair of boundingCalcType (SetCullTests'). arena is the cull's,
+    /// the caster box (record.boxes[arena]) the bounds tests merge into.
+    u32 TestBox(const ShadowBox& box, u32 arena, u32 skipMask) const;
+    u32 TestSphere(const nn::util::Float4& sphere, u32 arena, u32 skipMask) const;
+
+    /// ShadowBoundingCalcType::PlanesOnly: a shape is in a cascade when it is inside all of its record's planes; a
+    /// sphere of no radius is in none
+    GUEST_REPLACE(sun_shadow_box_planes) u32 TestBoxPlanes(const ShadowBox& box, u32 arena, u32 skipMask) const;
+    GUEST_REPLACE(sun_shadow_sphere_planes)
+    u32 TestSpherePlanes(const nn::util::Float4& sphere, u32 arena, u32 skipMask) const;
+    /// Type0: the plane tests, and the shape's box merged into the caster box of each cascade it is in
+    GUEST_REPLACE(sun_shadow_box_bounds) u32 TestBoxBounds(const ShadowBox& box, u32 arena, u32 skipMask) const;
+    GUEST_REPLACE(sun_shadow_sphere_bounds)
+    u32 TestSphereBounds(const nn::util::Float4& sphere, u32 arena, u32 skipMask) const;
+    /// Type1: the plane tests, and the shape's light-space box (the first such cascade record's boxFunction /
+    /// sphereFunction) merged into the light box (record.boxes[6 + arena]) of each cascade it is in. The pair with the
+    /// light fit (hasLightFit 1) and the one without are the same code.
+    GUEST_REPLACE(sun_shadow_box_light_fit) u32 TestBoxLightFit(const ShadowBox& box, u32 arena, u32 skipMask) const;
+    GUEST_REPLACE(sun_shadow_sphere_light_fit)
+    u32 TestSphereLightFit(const nn::util::Float4& sphere, u32 arena, u32 skipMask) const;
+    GUEST_REPLACE(sun_shadow_box_record_bounds)
+    u32 TestBoxRecordBounds(const ShadowBox& box, u32 arena, u32 skipMask) const;
+    GUEST_REPLACE(sun_shadow_sphere_record_bounds)
+    u32 TestSphereRecordBounds(const nn::util::Float4& sphere, u32 arena, u32 skipMask) const;
+    /// Any other type: every cascade not skipped
+    GUEST_REPLACE(sun_shadow_box_all) u32 TestBoxAll(const ShadowBox& box, u32 arena, u32 skipMask) const;
+    GUEST_REPLACE(sun_shadow_sphere_all) u32 TestSphereAll(const nn::util::Float4& sphere, u32 arena, u32 skipMask) const;
 };
 static_assert(sizeof(SunShadow) == 0x15d0);
 static_assert(NN_OFFSETOF(SunShadow, boxTest) == 0x1c0);

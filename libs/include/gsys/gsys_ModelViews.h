@@ -387,10 +387,24 @@ __attribute__((weak)) extern QueryPool* const s_pQueryPool;
 
 constexpr s32 MaxCascadePlanes = 0x18;
 
-/// A cascade record's cull planes (ShadowCascadeRecord +0x490): the count, then up to 24 planes (n, d).
+struct ShadowBox;
+
+/// A cascade record's cull planes (ShadowCascadeRecord +0x490): the count, then up to 24 planes (normal, d), the inside
+/// where n·p <= d.
 struct ShadowCascadePlanes {
     s32 planeCount = 0;
-    f32 planes[MaxCascadePlanes][4] = {};
+    nn::util::Float4 planes[MaxCascadePlanes] = {};
+
+    /// Plane i; an index past the array is plane 0
+    nn::util::Float4& GetPlane(s32 i) { return planes[static_cast<u32>(i) < static_cast<u32>(MaxCascadePlanes) ? i : 0]; }
+    const nn::util::Float4& GetPlane(s32 i) const {
+        return planes[static_cast<u32>(i) < static_cast<u32>(MaxCascadePlanes) ? i : 0];
+    }
+
+    /// The box (min, max) is inside: no plane has the corner nearest along its normal outside (gsys_SunShadowCull.cpp)
+    bool Contains(const ShadowBox& box) const;
+    /// The sphere (centre, radius) is inside: no plane has its centre farther out than the radius
+    bool Contains(const nn::util::Float4& sphere) const;
 };
 static_assert(sizeof(ShadowCascadePlanes) == 0x184);
 

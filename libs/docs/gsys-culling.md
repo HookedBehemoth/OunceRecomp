@@ -91,8 +91,13 @@ seam](../../docs/graphics/seam/models.md#visibility-requests-from-game-logic).
   engine stores them: the code, then the adjustment times two plus the virtual bit. The model loops and the shapes'
   cascade test call them, inlining the plane tests (`sun_shadow_box_planes` / `sun_shadow_sphere_planes`, compared with
   their GOT slots 0x84cb5920 / 0x84cb5928); the instance entries run the sphere plane test inline without looking at
-  the pointer. The game's bounding calc type is 2, the plane tests. libs holds them as `sead::MemberFunction`s of
-  the functions' code as the game calls it (`engine::addresses`' `pSunShadow*`), which the GOT slots hold too.
+  the pointer. The game's bounding calc type is 2, the plane tests. The ten functions are ported
+  (`gsys_SunShadowCull.cpp`, `GUEST_REPLACE`d) and libs' cull calls them by the bounding calc type, not through the
+  pointers. Only +0x1c0 still has a reader in the game, `cascade_box_test` (from `terrain_views_update`), so
+  `SetCullTests` stores the box test there as the game's code (`engine::addresses`' `pSunShadowBox*`, which the GOT
+  slot holds too); +0x1d0's readers (`cull_cascade_mask_box` / `_sphere`) are reached only through the model-views
+  table, which libs' cull replaces, so the sphere test is not stored. The planes and the sphere test fuse their dot
+  products: `fma(nz, z, fma(nx, x, ny * y))`.
 - The instance entries fuse their float work: the depth and the occluder path's rows 0 and 1 are
   `fma(m2, s2, fma(m0, s0, m1 * s1)) + m3`, the rows of the path without the occluder `m3 + fma(m2, s2, fma(m1, s1, m0 *
   s0))` (two lanes), each side plane `fma(z, pz, fma(y, py, x * px)) - pw` (four lanes, their largest against the
