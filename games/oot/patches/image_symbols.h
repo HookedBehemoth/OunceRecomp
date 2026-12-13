@@ -274,7 +274,6 @@ IMAGE_ALIAS(0x84eb4b20, gsys::s_pFrameTimer);
 IMAGE_ALIAS(0x84eb0d90, gsys::s_pThreadSystem);
 IMAGE_ALIAS(0x84e9f668, gsys::s_pThreadRegistry);
 IMAGE_ALIAS(0x84e9f498, sead::s_pHeapMgr);            /* sead::HeapMgr's instance (GOT slot 0x84c9dff0) */
-IMAGE_ALIAS(0x84e9f400, sead::s_TaskHeapCount);       /* how many heaps a task has (sead's HeapArray's) */
 IMAGE_ALIAS(0x84e9f248, sead::s_pFileDeviceMgr);      /* sead::FileDeviceMgr's instance (GOT slot 0x84ca3188) */
 IMAGE_ALIAS(0x84b3fda8, sead::pFileHandleVtable);     /* sead::FileHandle's table (GOT slot 0x84ca2d18) */
 IMAGE_ALIAS(0x83f39014, sead::cSinCosTable);          /* sead::Mathf's sine table (GOT slot 0x84c9efd8) */
