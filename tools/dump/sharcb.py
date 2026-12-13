@@ -24,8 +24,9 @@ The archives live inside Lib/{agl,gsys,Terrain}/*_resource.*.sarc.zs and Shader/
   ({name, 0, location L -> c(3+L), size}), storage buffers (four words), attributes / varyings ({name, 0, location}),
   uniforms ({name, 0, byte offset in its block}), samplers ({name, 0, location L -> c2 + 0x20 + 8L}), images ({name,
   0, location}); names are string-pool offsets. A uniform's block is not recorded: the uniforms come block by block in
-  the blocks' order, each block's in offset order, and only those the stage uses (blocks() splits them where the offset
-  goes back or passes the block's size; a struct array's [0] shares its offset with its first member).
+  the blocks' order, each block's in offset order, and only those the stage uses (blocks() places a name where the single-block
+  stages put it, else splits where the offset goes back or passes the block's size; a struct array's [0] shares its
+  offset with its first member).
 
 Stage keys are the renderer's code keys (tools/dump/pass_manifest.py code_key: FNV-1a over the 0xd8 control bytes then
 the code area up to the control's +0x44), so a manifest program's stage codes find their archive entry directly.
@@ -125,16 +126,34 @@ class Sharcb:
             out[k] = [(self.string(w[a + width * j]),) + tuple(w[a + width * j + 1:a + width * (j + 1)]) for j in range(n)]
         return out
 
+    def known_blocks(self):
+        """Each uniform name's blocks (name, size) in the stages that have a single block (where its block is certain)"""
+        if not hasattr(self, '_known'):
+            self._known = {}
+            for st in self.stages:
+                ls = self.lists(st)
+                if len(ls['blocks']) != 1: continue
+                for u in ls['uniforms']:
+                    self._known.setdefault(u[0], set()).add((ls['blocks'][0][0], ls['blocks'][0][3]))
+        return self._known
+
     def blocks(self, stage):
-        """The stage's uniform blocks: {name, location, size, members [(name, offset)]}, members assigned in order"""
+        """The stage's uniform blocks: {name, location, size, members [(name, offset)]}. The uniforms come in the
+        blocks' order; a name the single-block stages place in exactly one of the blocks still ahead moves to it, else a
+        uniform starts the next block where the offset goes back or passes the block's size"""
         ls = self.lists(stage)
         blocks = [dict(name=n, location=loc, size=size, members=[]) for n, _, loc, size in ls['blocks']]
+        known = self.known_blocks() if len(blocks) > 1 else {}
         k, prev = 0, None
         for name, _, off in ls['uniforms']:
-            if prev is not None and (off < prev[1] or (off == prev[1] and not prev[0].endswith('[0]'))):
-                k += 1
-            while k < len(blocks) and off >= blocks[k]['size']:
-                k += 1
+            ahead = [j for j in range(k, len(blocks)) if (blocks[j]['name'], blocks[j]['size']) in known.get(name, ())]
+            if len(ahead) == 1:
+                k = ahead[0]
+            else:
+                if prev is not None and (off < prev[1] or (off == prev[1] and not prev[0].endswith('[0]'))):
+                    k += 1
+                while k < len(blocks) and off >= blocks[k]['size']:
+                    k += 1
             if k < len(blocks): blocks[k]['members'].append((name, off))
             prev = (name, off)
         return blocks
@@ -202,8 +221,13 @@ def main():
         merged = {}
         files = [os.path.join(t, n) for t, _, ns in sorted(os.walk(a.file)) for n in sorted(ns) if n.endswith('.sharcb')] \
             if os.path.isdir(a.file) else [a.file]
-        for f in files:
-            print_blocks(Sharcb(open(f, 'rb').read()), a.program, a.block, merged)
+        archives = [Sharcb(open(f, 'rb').read()) for f in files]
+        known = {}
+        for s in archives:   # (a name's block as any archive's single-block stages give it)
+            for name, bs in s.known_blocks().items(): known.setdefault(name, set()).update(bs)
+        for s in archives:
+            s._known = known
+            print_blocks(s, a.program, a.block, merged)
         for m in merged.values(): print('# programs:', ', '.join(sorted(m['programs'])))
         print_merged(merged, os.path.basename(a.file.rstrip('/')))
         return
