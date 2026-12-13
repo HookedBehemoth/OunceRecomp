@@ -64,7 +64,7 @@ replace	gsys	189
 replace	hrhost	4
 replace	mem	1
 replace	sead	10
-replace	tera	10
+replace	tera	11
 replace	ui2d	12
 replace	vfx	19
 virtual	agl	38
@@ -81,6 +81,7 @@ virtual_is	gsys	16
 virtual_unchecked	agl	2
 virtual_unchecked	game	2
 virtual_unchecked	gsys	17
+virtual_unchecked	tera	1
 weak	agl	19
 weak	engine	222
 weak	g3d	2
