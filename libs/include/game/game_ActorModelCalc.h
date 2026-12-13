@@ -128,14 +128,72 @@ struct ActorUnitListNode {
     ActorUnitListNode* pPrev;
 };
 
+/// The model unit's flags (+0xb8): the units' step's and the model calc's (the names are by role, guessed from those
+/// steps alone)
+enum class ActorUnitFlag : u64 {
+    QueryVisible = 1ull << 4,
+    SlimMargin = 1ull << 5,           // the bounds' margin is 0.555 (else 1.4, and 1.4 more height)
+    QueryEachFrame = 1ull << 6,
+    Shown = 1ull << 11,
+    Moves = 1ull << 15,               // copied to bits 24 and 25
+    MovesWithModel = 1ull << 16,      // copied to bits 26 and 27
+    Steps = 1ull << 17,                 // the shown value steps (the model calc's)
+    SlotsPending = 1ull << 18,
+    LitBodies = 1ull << 20,           // the bodies' lit bit tells their motion
+    NoMotionTest = 1ull << 21,
+    Ranked = 1ull << 22,
+    MotionStill = 1ull << 28,
+    MotionLit = 1ull << 29,
+    MotionTested = 1ull << 30,
+    MotionMask = 7ull << 28,
+    Moved = 1ull << 31,
+    NoMoveTest = 1ull << 32,
+    RootKeeps = 1ull << 33,           // a root with it puts its units in the job's first list
+    NoDistanceLod = 1ull << 36,
+    HiddenA = 1ull << 37,
+    HiddenB = 1ull << 38,              // also: the rank key is minus the inverse distance
+    HiddenMask = 7ull << 37,
+    ForceHidden = 1ull << 39,
+    HiddenFar = 1ull << 40,
+    Stepped = 1ull << 41,
+    HasModel = 1ull << 42,
+    AlwaysShown = 1ull << 43,
+    LodOneA = 1ull << 44,
+    LodOneB = 1ull << 45,
+    NoCullDistance = 1ull << 46,
+    LodZero = 1ull << 47,
+    ShownByLink = 1ull << 48,
+    AllAttachments = 1ull << 49,      // attachments out of the mask follow at period 1
+    LodHeld = 1ull << 50,
+    TimeReset = 1ull << 51,
+    TimeFrozen = 1ull << 52,
+    LodSameAsExtra = 1ull << 53,       // the extra attachments are not set apart
+    LodDirty = (1ull << 49) | (1ull << 50) | (1ull << 54),
+    LodSet = 1ull << 55,
+    LodBits = LodDirty | LodSet,
+    Linked = 1ull << 56,                // linked (actor_model_unit_on/off)
+    RequestPending = 1ull << 57,
+    QueryPhase = 1ull << 58,
+    // cleared together whenever the shown state is made anew
+    ShownMade = (1ull << 9) | AlwaysShown | LodOneB | ShownByLink,
+};
+NN_UTIL_ENUM_FLAGS(ActorUnitFlag)
+/// The model unit's wants (+0xc4)
+enum class ActorUnitWant : u16 {
+    Hidden = 1u << 4,
+    InfluencesActor = 1u << 10,         // mirrored in the actor's flags4a8 bit 24
+    Linked = 1u << 11,
+    LodWait = 1u << 13,                 // a LOD request is out (mirrored in the actor's flags4a8 bit 13)
+};
+NN_UTIL_ENUM_FLAGS(ActorUnitWant)
+/// The model unit's hidden flags (+0xc6)
+enum class ActorUnitHiddenFlag : u8 {
+    Forced = 1u << 1,
+};
+NN_UTIL_ENUM_FLAGS(ActorUnitHiddenFlag)
+
 /// A model unit of the components (+0xb0): linked while its flag asks it (actor_model_unit_on/off)
 struct ActorModelUnitA {
-    static constexpr u64 Flag_Linked = 1ull << 56;
-    static constexpr u64 Flag_Steps = 1ull << 17;
-    static constexpr u16 Want_Linked = 1u << 11;
-    static constexpr u16 Want_Hidden = 1u << 4;
-    static constexpr u8 Hidden_Forced = 1u << 1;
-
     u8 reserved00[0x10];
     ActorOpaqueComponent* pUnit;                        // +0x10: the actor
     const ActorModelUnitResource* pResource;            // +0x18
@@ -164,11 +222,11 @@ struct ActorModelUnitA {
     u8 hiddenKind;                                      // +0xb5: 1: hidden by its owner (or out of the views)
     u8 lod;                                             // +0xb6
     u8 extraLod;                                        // +0xb7: the extra attachments' (0: none)
-    u64 flags;                                          // +0xb8: Flag_*
+    ActorUnitFlag flags;                                // +0xb8
     u16 wants;                                          // +0xc0
     u8 reserved0c2[2];
-    u16 wants2;                                         // +0xc4: Want_*
-    u8 hiddenFlags;                                     // +0xc6
+    ActorUnitWant wants2;                               // +0xc4
+    ActorUnitHiddenFlag hiddenFlags;                    // +0xc6
     u8 reserved0c7;
     u8 attachmentMask;                                  // +0xc8: the actor's attachments its LOD steps
     u8 extraAttachmentMask;                             // +0xc9
@@ -191,17 +249,24 @@ static_assert(NN_OFFSETOF(ActorModelUnitA, flags) == 0xb8);
 static_assert(NN_OFFSETOF(ActorModelUnitA, wants2) == 0xc4);
 static_assert(NN_OFFSETOF(ActorModelUnitA, hiddenFlags) == 0xc6);
 
+/// The other model unit's flags (+0xd8) and wants (+0xe2)
+enum class ActorUnitBFlag : u64 {
+    Linked = 1ull << 20,
+};
+NN_UTIL_ENUM_FLAGS(ActorUnitBFlag)
+enum class ActorUnitBWant : u16 {
+    Linked = 1u << 7,
+};
+NN_UTIL_ENUM_FLAGS(ActorUnitBWant)
+
 /// The other model unit (+0xb8)
 struct ActorModelUnitB {
-    static constexpr u64 Flag_Linked = 1ull << 20;
-    static constexpr u16 Want_Linked = 1u << 7;
-
     u8 reserved00[0x10];
     ActorOpaqueComponent* pUnit;                        // +0x10
     u8 reserved18[0xd8 - 0x18];
-    u64 flags;                                          // +0xd8
+    ActorUnitBFlag flags;                               // +0xd8
     u8 reserved0e0[2];
-    u16 wants;                                          // +0xe2
+    ActorUnitBWant wants;                               // +0xe2
 };
 static_assert(NN_OFFSETOF(ActorModelUnitB, flags) == 0xd8);
 static_assert(NN_OFFSETOF(ActorModelUnitB, wants) == 0xe2);

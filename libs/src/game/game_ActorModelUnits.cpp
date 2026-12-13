@@ -13,55 +13,55 @@
 namespace game {
 namespace {
 
-// The unit's flags (+0xb8) this step reads and writes (the names are by role, guessed from this step alone)
+// The unit's flags (ActorUnitFlag) as the integers this step's arithmetic is on: the step copies and shifts bits of
+// the word, and its typed form (the enum's operators) does not compile to the same code
 namespace UnitFlag {
-constexpr u64 QueryVisible = 1ull << 4;
-constexpr u64 SlimMargin = 1ull << 5;           // the bounds' margin is 0.555 (else 1.4, and 1.4 more height)
-constexpr u64 QueryEachFrame = 1ull << 6;
-constexpr u64 Shown = 1ull << 11;
-constexpr u64 Moves = 1ull << 15;               // copied to bits 24 and 25
-constexpr u64 MovesWithModel = 1ull << 16;      // copied to bits 26 and 27
-constexpr u64 SlotsPending = 1ull << 18;
-constexpr u64 LitBodies = 1ull << 20;           // the bodies' lit bit tells their motion
-constexpr u64 NoMotionTest = 1ull << 21;
-constexpr u64 Ranked = 1ull << 22;
-constexpr u64 MotionStill = 1ull << 28;
-constexpr u64 MotionLit = 1ull << 29;
-constexpr u64 MotionTested = 1ull << 30;
-constexpr u64 MotionMask = 7ull << 28;
-constexpr u64 Moved = 1ull << 31;
-constexpr u64 NoMoveTest = 1ull << 32;
-constexpr u64 RootKeeps = 1ull << 33;           // a root with it puts its units in the job's first list
-constexpr u64 NoDistanceLod = 1ull << 36;
-constexpr u64 HiddenA = 1ull << 37;
-constexpr u64 HiddenB = 1ull << 38;              // also: the rank key is minus the inverse distance
-constexpr u64 HiddenMask = 7ull << 37;
-constexpr u64 ForceHidden = 1ull << 39;
-constexpr u64 HiddenFar = 1ull << 40;
-constexpr u64 Stepped = 1ull << 41;
-constexpr u64 HasModel = 1ull << 42;
-constexpr u64 AlwaysShown = 1ull << 43;
-constexpr u64 LodOneA = 1ull << 44;
-constexpr u64 LodOneB = 1ull << 45;
-constexpr u64 NoCullDistance = 1ull << 46;
-constexpr u64 LodZero = 1ull << 47;
-constexpr u64 ShownByLink = 1ull << 48;
-constexpr u64 AllAttachments = 1ull << 49;      // attachments out of the mask follow at period 1
-constexpr u64 LodHeld = 1ull << 50;
-constexpr u64 TimeReset = 1ull << 51;
-constexpr u64 TimeFrozen = 1ull << 52;
-constexpr u64 LodSameAsExtra = 1ull << 53;       // the extra attachments are not set apart
-constexpr u64 LodDirty = (1ull << 49) | (1ull << 50) | (1ull << 54);
-constexpr u64 LodSet = 1ull << 55;
-constexpr u64 LodBits = LodDirty | LodSet;
-constexpr u64 RequestPending = 1ull << 57;
-constexpr u64 QueryPhase = 1ull << 58;
-// cleared together whenever the shown state is made anew
-constexpr u64 ShownMade = (1ull << 9) | AlwaysShown | LodOneB | ShownByLink;
+constexpr u64 QueryVisible = static_cast<u64>(ActorUnitFlag::QueryVisible);
+constexpr u64 SlimMargin = static_cast<u64>(ActorUnitFlag::SlimMargin);
+constexpr u64 QueryEachFrame = static_cast<u64>(ActorUnitFlag::QueryEachFrame);
+constexpr u64 Shown = static_cast<u64>(ActorUnitFlag::Shown);
+constexpr u64 Moves = static_cast<u64>(ActorUnitFlag::Moves);
+constexpr u64 MovesWithModel = static_cast<u64>(ActorUnitFlag::MovesWithModel);
+constexpr u64 SlotsPending = static_cast<u64>(ActorUnitFlag::SlotsPending);
+constexpr u64 LitBodies = static_cast<u64>(ActorUnitFlag::LitBodies);
+constexpr u64 NoMotionTest = static_cast<u64>(ActorUnitFlag::NoMotionTest);
+constexpr u64 Ranked = static_cast<u64>(ActorUnitFlag::Ranked);
+constexpr u64 MotionStill = static_cast<u64>(ActorUnitFlag::MotionStill);
+constexpr u64 MotionLit = static_cast<u64>(ActorUnitFlag::MotionLit);
+constexpr u64 MotionTested = static_cast<u64>(ActorUnitFlag::MotionTested);
+constexpr u64 MotionMask = static_cast<u64>(ActorUnitFlag::MotionMask);
+constexpr u64 Moved = static_cast<u64>(ActorUnitFlag::Moved);
+constexpr u64 NoMoveTest = static_cast<u64>(ActorUnitFlag::NoMoveTest);
+constexpr u64 RootKeeps = static_cast<u64>(ActorUnitFlag::RootKeeps);
+constexpr u64 NoDistanceLod = static_cast<u64>(ActorUnitFlag::NoDistanceLod);
+constexpr u64 HiddenA = static_cast<u64>(ActorUnitFlag::HiddenA);
+constexpr u64 HiddenB = static_cast<u64>(ActorUnitFlag::HiddenB);
+constexpr u64 HiddenMask = static_cast<u64>(ActorUnitFlag::HiddenMask);
+constexpr u64 ForceHidden = static_cast<u64>(ActorUnitFlag::ForceHidden);
+constexpr u64 HiddenFar = static_cast<u64>(ActorUnitFlag::HiddenFar);
+constexpr u64 Stepped = static_cast<u64>(ActorUnitFlag::Stepped);
+constexpr u64 HasModel = static_cast<u64>(ActorUnitFlag::HasModel);
+constexpr u64 AlwaysShown = static_cast<u64>(ActorUnitFlag::AlwaysShown);
+constexpr u64 LodOneA = static_cast<u64>(ActorUnitFlag::LodOneA);
+constexpr u64 LodOneB = static_cast<u64>(ActorUnitFlag::LodOneB);
+constexpr u64 NoCullDistance = static_cast<u64>(ActorUnitFlag::NoCullDistance);
+constexpr u64 LodZero = static_cast<u64>(ActorUnitFlag::LodZero);
+constexpr u64 ShownByLink = static_cast<u64>(ActorUnitFlag::ShownByLink);
+constexpr u64 AllAttachments = static_cast<u64>(ActorUnitFlag::AllAttachments);
+constexpr u64 LodHeld = static_cast<u64>(ActorUnitFlag::LodHeld);
+constexpr u64 TimeReset = static_cast<u64>(ActorUnitFlag::TimeReset);
+constexpr u64 TimeFrozen = static_cast<u64>(ActorUnitFlag::TimeFrozen);
+constexpr u64 LodSameAsExtra = static_cast<u64>(ActorUnitFlag::LodSameAsExtra);
+constexpr u64 LodDirty = static_cast<u64>(ActorUnitFlag::LodDirty);
+constexpr u64 LodSet = static_cast<u64>(ActorUnitFlag::LodSet);
+constexpr u64 LodBits = static_cast<u64>(ActorUnitFlag::LodBits);
+constexpr u64 RequestPending = static_cast<u64>(ActorUnitFlag::RequestPending);
+constexpr u64 QueryPhase = static_cast<u64>(ActorUnitFlag::QueryPhase);
+constexpr u64 ShownMade = static_cast<u64>(ActorUnitFlag::ShownMade);
 }  // namespace UnitFlag
 
-constexpr u16 Wants_InfluencesActor = 1u << 10;   // mirrored in the actor's flags4a8 bit 24
-constexpr u16 Wants_LodWait = 1u << 13;           // a LOD request is out (mirrored in the actor's flags4a8 bit 13)
+constexpr u16 Wants_InfluencesActor = static_cast<u16>(ActorUnitWant::InfluencesActor);
+constexpr u16 Wants_LodWait = static_cast<u16>(ActorUnitWant::LodWait);
 constexpr u32 ActorFlag_LodWait = 1u << 13;
 constexpr u32 ActorFlag_LodHold = 1u << 12;
 constexpr u32 ActorFlag_Influences = 1u << 24;
@@ -468,7 +468,7 @@ bool HasBodyMoved(const ActorModelUnitA& unit, const ActorUnitPhysics& physics, 
                   u32 groupIndex, s32 bodyIndex) {
     const ActorFadeOwner& actor = GetActor(unit);
     const bool isMain = &body == physics.pMainBody;
-    if ((unit.flags & UnitFlag::NoMotionTest) == 0) {
+    if ((static_cast<u64>(unit.flags) & UnitFlag::NoMotionTest) == 0) {
         nn::util::Float3 move, turn;
         HasBodyTurned(body, &move, &turn);
         if (kLinearStill < __builtin_fabsf(move.x) || kLinearStill < __builtin_fabsf(move.y) ||
@@ -508,7 +508,7 @@ const ActorBodyGroup* GetGroup(const ActorUnitPhysics& physics, u32 index) {
 /// The motion state (bits 28..30) and whether the bodies tell a motion
 u64 UpdateMotion(ActorModelUnitA& unit, u64 shownFlags, const ActorBody* pSingle) {
     const ActorUnitPhysics* pPhysics = unit.pPhysics;
-    if (pPhysics == nullptr) return unit.flags & ~UnitFlag::MotionMask;
+    if (pPhysics == nullptr) return static_cast<u64>(unit.flags) & ~UnitFlag::MotionMask;
     const ActorModelUnitParam* pParam = GetParam(unit);
     u64 moved = 0;
     u64 lit = 0;
@@ -526,7 +526,7 @@ u64 UpdateMotion(ActorModelUnitA& unit, u64 shownFlags, const ActorBody* pSingle
         }
         lit = nn::util::HasAny(bodyFlags, ActorBodyFlag::Lit);
         if (lit != 0 && moved != 0) {
-            return (unit.flags & ~UnitFlag::MotionMask) | UnitFlag::MotionStill | UnitFlag::MotionLit | UnitFlag::MotionTested;
+            return (static_cast<u64>(unit.flags) & ~UnitFlag::MotionMask) | UnitFlag::MotionStill | UnitFlag::MotionLit | UnitFlag::MotionTested;
         }
         hasActive = true;   // (b11: the single body counts as one)
     }
@@ -569,13 +569,13 @@ u64 UpdateMotion(ActorModelUnitA& unit, u64 shownFlags, const ActorBody* pSingle
             if ((result & 1) != 0 && lit != 0) {
                 const u64 state = (hasActive || anyActive) ? (UnitFlag::MotionStill | UnitFlag::MotionLit)
                                                            : UnitFlag::MotionLit;
-                return (unit.flags & ~UnitFlag::MotionMask) | state | UnitFlag::MotionTested;
+                return (static_cast<u64>(unit.flags) & ~UnitFlag::MotionMask) | state | UnitFlag::MotionTested;
             }
             prev = result;
         }
     }
     const bool isNone = !(hasActive || anyActive);
-    u64 state = (unit.flags & ~UnitFlag::MotionMask) | (isNone ? 0 : UnitFlag::MotionStill);
+    u64 state = (static_cast<u64>(unit.flags) & ~UnitFlag::MotionMask) | (isNone ? 0 : UnitFlag::MotionStill);
     if (lit != 0) state |= UnitFlag::MotionLit;
     if ((prev & 1) != 0) state |= UnitFlag::MotionTested;
     return state;
@@ -608,10 +608,10 @@ void UpdateShownState(ActorModelUnitA& unit) {
     const bool hasSlots = pSlots != nullptr && (pSlots->slots[0].pTarget != nullptr || pSlots->slots[1].pTarget != nullptr ||
                                                 pSlots->slots[2].pTarget != nullptr || pSlots->slots[3].pTarget != nullptr);
     if (!hasSlots) {
-        flags = unit.flags & ~UnitFlag::HasModel;
-        unit.flags = flags;
+        flags = static_cast<u64>(unit.flags) & ~UnitFlag::HasModel;
+        unit.flags = static_cast<ActorUnitFlag>(flags);
     } else {
-        bool isKept = (unit.flags & UnitFlag::SlotsPending) != 0;
+        bool isKept = (static_cast<u64>(unit.flags) & UnitFlag::SlotsPending) != 0;
         bool checksSlots = isKept;
         if (!isKept) {
             const ActorModelLink* pCast = pModel->Cast(
@@ -629,11 +629,11 @@ void UpdateShownState(ActorModelUnitA& unit) {
                 }
                 isStepped = false;
             }
-            flags = MakeHidden(unit.flags & ~UnitFlag::HasModel, unit, true);
+            flags = MakeHidden(static_cast<u64>(unit.flags) & ~UnitFlag::HasModel, unit, true);
             goto made;
         }
-        flags = unit.flags | UnitFlag::HasModel;
-        unit.flags = flags;
+        flags = static_cast<u64>(unit.flags) | UnitFlag::HasModel;
+        unit.flags = static_cast<ActorUnitFlag>(flags);
     }
     if (hasUpdate) {
         flags = MakeHidden(flags, unit, (old & 1) != 0);
@@ -651,7 +651,7 @@ void UpdateShownState(ActorModelUnitA& unit) {
             const PreActorParent* pParent = pParents->pEntries[pParents->count <= index ? 0 : index].pParent;
             const bool isAttached = pParent != nullptr && (pParent->pAttachedA != nullptr || pParent->pAttachedB != nullptr);
             nn::os::UnlockMutex(&pParents->mutex);
-            flags = unit.flags;
+            flags = static_cast<u64>(unit.flags);
             if (isAttached) {
                 flags = MakeHidden(flags, unit, false);
                 goto made;
@@ -660,7 +660,7 @@ void UpdateShownState(ActorModelUnitA& unit) {
     }
     if ((flags & UnitFlag::RequestPending) != 0) {
         RequestActorC(actor, 0);
-        flags = unit.flags & ~UnitFlag::RequestPending;
+        flags = static_cast<u64>(unit.flags) & ~UnitFlag::RequestPending;
     }
     if ((flags & UnitFlag::Shown) == 0 || (flags & UnitFlag::ForceHidden) != 0 ||
         ((flags & UnitFlag::HiddenFar) != 0 && unit.lodClass > 3)) {
@@ -668,7 +668,7 @@ void UpdateShownState(ActorModelUnitA& unit) {
     } else {
         flags &= ~UnitFlag::HiddenMask;
     }
-    unit.flags = flags;
+    unit.flags = static_cast<ActorUnitFlag>(flags);
     {
         bool isAlwaysShown = (flags & UnitFlag::LodOneA) != 0;
         if (!isAlwaysShown) {
@@ -679,11 +679,11 @@ void UpdateShownState(ActorModelUnitA& unit) {
                 isAlwaysShown = pParent->link.IsAlive();
             }
         }
-        unit.flags = (unit.flags & ~((1ull << 9) | UnitFlag::AlwaysShown | UnitFlag::LodOneB)) |
-                     (isAlwaysShown ? UnitFlag::AlwaysShown : 0);
+        unit.flags = static_cast<ActorUnitFlag>((static_cast<u64>(unit.flags) & ~((1ull << 9) | UnitFlag::AlwaysShown | UnitFlag::LodOneB)) |
+                     (isAlwaysShown ? UnitFlag::AlwaysShown : 0));
         const bool isLinkShown = (pParam == nullptr || *GetParamAlwaysShown(pParam) != 1) && unit.pShownLinks != nullptr &&
                                  IsShownByLinks(*unit.pShownLinks);
-        flags = (unit.flags & ~UnitFlag::ShownByLink) | (isLinkShown ? UnitFlag::ShownByLink : 0);
+        flags = (static_cast<u64>(unit.flags) & ~UnitFlag::ShownByLink) | (isLinkShown ? UnitFlag::ShownByLink : 0);
     }
 
 made:
@@ -691,7 +691,7 @@ made:
     const u64 moves = (flags >> 15) & 1;
     const u64 movesWithModel = (flags >> 16) & 1;
     const u64 shown = (flags & ~(0xfull << 24)) | (moves << 25) | (moves << 24) | (movesWithModel << 27) | (movesWithModel << 26);
-    unit.flags = shown;
+    unit.flags = static_cast<ActorUnitFlag>(shown);
 
     // moved: by the single body's velocities and transform (the kinematic one by its rigid object)
     const ActorRigidController* pController = unit.pPhysics != nullptr ? unit.pPhysics->pController : nullptr;
@@ -711,7 +711,7 @@ made:
                 if (pState->kind != 1 || nn::util::HasAny(pObject->pBody->flags, ActorBodyFlag::Inactive)) isMoved = false;
             }
         }
-        state = isMoved ? (unit.flags | UnitFlag::Moved) : (unit.flags & ~UnitFlag::Moved);
+        state = isMoved ? (static_cast<u64>(unit.flags) | UnitFlag::Moved) : (static_cast<u64>(unit.flags) & ~UnitFlag::Moved);
     } else if ((shown & UnitFlag::LitBodies) != 0) {
         state = (shown & ~UnitFlag::Moved) | (static_cast<u64>(nn::util::HasAny(pSingle->flags, ActorBodyFlag::Lit)) << 31);
     } else {
@@ -720,15 +720,15 @@ made:
             const nn::util::MatrixRowMajor4x3f m = GetActorMatrix(actor);
             isMoved = !IsMatrixNearlyEqual(kMatrixStill, &pSingle->transform, &m);
         }
-        state = isMoved ? (unit.flags | UnitFlag::Moved) : (unit.flags & ~UnitFlag::Moved);
+        state = isMoved ? (static_cast<u64>(unit.flags) | UnitFlag::Moved) : (static_cast<u64>(unit.flags) & ~UnitFlag::Moved);
     }
-    unit.flags = state;
+    unit.flags = static_cast<ActorUnitFlag>(state);
     if ((flags & (UnitFlag::Moves | UnitFlag::MovesWithModel)) == 0) {
         state = UpdateMotion(unit, shown, pSingle);
     } else {
         state &= ~UnitFlag::MotionMask;
     }
-    unit.flags = state;
+    unit.flags = static_cast<ActorUnitFlag>(state);
 }
 
 // ---- the bounds and the views ------------------------------------------------------------------------------------
@@ -777,7 +777,7 @@ UnitBounds CalcBounds(const ActorModelUnitA& unit) {
     f32 height = s.y * (hi.y - lo.y);
     b.radius = __builtin_sqrtf(flat2 + height * 0.5f * height * 0.5f) * scale;
     f32 margin;
-    if ((unit.flags & UnitFlag::SlimMargin) == 0) {
+    if ((static_cast<u64>(unit.flags) & UnitFlag::SlimMargin) == 0) {
         height += 1.4f;
         margin = 1.4f;
     } else {
@@ -947,7 +947,7 @@ ViewScan ScanViews(ActorModelUnitJob& job, const ActorModelUnitA& unit, const Un
             scan.visibility = 3;
             continue;
         }
-        if ((unit.flags & UnitFlag::NoDistanceLod) != 0) {
+        if ((static_cast<u64>(unit.flags) & UnitFlag::NoDistanceLod) != 0) {
             scan.lodClass = 1;
             scan.visibility = 1;
             continue;
@@ -1008,14 +1008,14 @@ ActorAttachmentState* GetAttachmentState(const ActorFadeOwner& actor, s32 index)
 
 /// The extra attachments (+0xc9) unless they are not set apart
 u8 GetExtraMask(const ActorModelUnitA& unit) {
-    return (unit.flags & UnitFlag::LodSameAsExtra) != 0 ? 0 : unit.extraAttachmentMask;
+    return (static_cast<u64>(unit.flags) & UnitFlag::LodSameAsExtra) != 0 ? 0 : unit.extraAttachmentMask;
 }
 
 /// The unit's LOD and its attachments' LOD periods (those of the mask; the others 1 when it asks; the extra ones the
 /// extra LOD when it is coarser), when something changed
 void SetLod(ActorModelUnitA& unit, u8 lod, bool isForced) {
     ActorFadeOwner& actor = GetActor(unit);
-    const u64 flags = unit.flags;
+    const u64 flags = static_cast<u64>(unit.flags);
     const bool isSame = (flags & UnitFlag::LodSameAsExtra) != 0;
     const u8 extra = GetExtraMask(unit);
     const bool isSet = (flags & UnitFlag::LodSet) != 0;
@@ -1044,7 +1044,7 @@ void SetLod(ActorModelUnitA& unit, u8 lod, bool isForced) {
             }
         }
     }
-    unit.flags = (unit.flags & ~UnitFlag::LodBits) | (isForced ? UnitFlag::LodSet : (isSame ? UnitFlag::LodSet : 0));
+    unit.flags = static_cast<ActorUnitFlag>((static_cast<u64>(unit.flags) & ~UnitFlag::LodBits) | (isForced ? UnitFlag::LodSet : (isSame ? UnitFlag::LodSet : 0)));
 }
 
 /// Whether the attachments of the mask are due this frame (their period's step: a period of 0 never is)
@@ -1076,17 +1076,17 @@ AttachmentsDue CheckDue(const ActorFadeOwner& actor, u8 mask) {
 /// The LOD request is out (once) until the attachments are due; held: the first attachment steps each frame meanwhile
 void WaitLod(ActorModelUnitA& unit, bool isHeld) {
     ActorFadeOwner& actor = GetActor(unit);
-    if ((unit.wants2 & Wants_LodWait) == 0) {
+    if ((static_cast<u16>(unit.wants2) & Wants_LodWait) == 0) {
         if (unit.pLodRequests != nullptr) {
             const ActorLodRequest hash = ActorLodRequest::Lod;
             AddLodRequest(unit.pLodRequests, &hash);
         }
-        unit.wants2 |= Wants_LodWait;
+        unit.wants2 = static_cast<ActorUnitWant>(static_cast<u16>(unit.wants2) | Wants_LodWait);
         nn::os::AtomicRef<u32>(actor.flags4a8).fetch_or(ActorFlag_LodWait, nn::os::MemoryOrder_Relaxed);
     }
     if (isHeld && (actor.flags4a8 & ActorFlag_LodHold) != 0) {
         if (ActorAttachmentState* pState = GetAttachmentState(actor, 0)) pState->lodPeriod = 1;
-        unit.flags |= UnitFlag::LodHeld;
+        unit.flags = static_cast<ActorUnitFlag>(static_cast<ActorUnitFlag>(static_cast<u64>(static_cast<u64>(unit.flags)) | (UnitFlag::LodHeld)));
     }
 }
 
@@ -1101,12 +1101,12 @@ void FinishLod(ActorModelUnitA& unit) {
         return;
     }
     if (extra == 0 && unit.lod == 1) {
-        unit.wants2 &= ~Wants_LodWait;
+        unit.wants2 = static_cast<ActorUnitWant>(static_cast<u16>(unit.wants2) & ~Wants_LodWait);
         return;
     }
     const AttachmentsDue due = CheckDue(GetActor(unit), unit.attachmentMask | extra);
     if (due.areOthersDue && !due.isFirstLate) {
-        unit.wants2 &= ~Wants_LodWait;
+        unit.wants2 = static_cast<ActorUnitWant>(static_cast<u16>(unit.wants2) & ~Wants_LodWait);
         return;
     }
     WaitLod(unit, due.isFirstLate);
@@ -1131,12 +1131,12 @@ f32 ScaleCullDistance(f32 distance, s32 mode, const nn::util::Float3& s) {
 }
 
 void UpdateLod(ActorModelUnitJob& job, ActorModelUnitA& unit, const ViewScan& scan, f32 nearDistance) {
-    const u64 flags = unit.flags;
+    const u64 flags = static_cast<u64>(unit.flags);
     const ActorModelUnitParam* pParam = GetParam(unit);
     if (nn::util::HasAny(job.mode, ActorUnitJobMode::ForceLod) || (flags & UnitFlag::HiddenA) != 0 ||
         (flags & UnitFlag::AlwaysShown) != 0) {
         SetLod(unit, 1, true);
-        unit.wants2 &= ~Wants_LodWait;
+        unit.wants2 = static_cast<ActorUnitWant>(static_cast<u16>(unit.wants2) & ~Wants_LodWait);
         return;
     }
     u8 lod;
@@ -1171,18 +1171,18 @@ void UpdateLod(ActorModelUnitJob& job, ActorModelUnitA& unit, const ViewScan& sc
 /// The unit's time: the actor's time group's rate of the step (reset or frozen once by its flags)
 void UpdateTime(ActorModelUnitA& unit) {
     ActorFadeOwner& actor = GetActor(unit);
-    if ((unit.flags & UnitFlag::TimeFrozen) == 0) {
+    if ((static_cast<u64>(unit.flags) & UnitFlag::TimeFrozen) == 0) {
         const gsys::FrameTimer& timer = *gsys::s_pFrameTimer;
         const u8 group = actor.GetTimeGroup();
         const f32 rate = timer.groupRates[group < gsys::FrameTimer::GroupCount ? group : 0].rate;
-        const f32 base = (unit.flags & UnitFlag::TimeReset) != 0 ? 0.0f : unit.time;
+        const f32 base = (static_cast<u64>(unit.flags) & UnitFlag::TimeReset) != 0 ? 0.0f : unit.time;
         unit.time = base + rate * timer.stepRatio * timer.groupScale;
-        unit.flags &= ~UnitFlag::TimeReset;
+        unit.flags = static_cast<ActorUnitFlag>(static_cast<ActorUnitFlag>(static_cast<u64>(static_cast<u64>(unit.flags)) & (~UnitFlag::TimeReset)));
     } else {
-        unit.flags &= ~UnitFlag::TimeFrozen;
+        unit.flags = static_cast<ActorUnitFlag>(static_cast<ActorUnitFlag>(static_cast<u64>(static_cast<u64>(unit.flags)) & (~UnitFlag::TimeFrozen)));
     }
     nn::os::AtomicRef<u32> actorFlags(actor.flags4a8);
-    if ((unit.wants2 & Wants_InfluencesActor) != 0) {
+    if ((static_cast<u16>(unit.wants2) & Wants_InfluencesActor) != 0) {
         actorFlags.fetch_or(ActorFlag_Influences, nn::os::MemoryOrder_Relaxed);
     } else {
         actorFlags.fetch_and(~ActorFlag_Influences, nn::os::MemoryOrder_Relaxed);
@@ -1255,13 +1255,13 @@ void UpdateCoverHold(ActorModelUnitJob& job, ActorModelUnitA& unit, const ViewSc
         if (!nn::util::HasAny(query.flags, ActorQueryFlag::Read)) return;
         const bool isVisible = nn::util::HasAny(query.flags, ActorQueryFlag::Visible);
         constexpr u64 kHolds = UnitFlag::QueryPhase | UnitFlag::QueryVisible;
-        if (!isVisible && (unit.flags & kHolds) == kHolds && unit.queryHoldCount < 11) {
+        if (!isVisible && (static_cast<u64>(unit.flags) & kHolds) == kHolds && unit.queryHoldCount < 11) {
             unit.queryFrame = 0;
             ++unit.queryHoldCount;
         } else {
             unit.queryFrame = job.frame;
             unit.queryHoldCount = 0;
-            unit.flags = (unit.flags & ~UnitFlag::QueryVisible) | (isVisible ? UnitFlag::QueryVisible : 0);
+            unit.flags = static_cast<ActorUnitFlag>((static_cast<u64>(unit.flags) & ~UnitFlag::QueryVisible) | (isVisible ? UnitFlag::QueryVisible : 0));
         }
         return;
     }
@@ -1274,27 +1274,27 @@ void UpdateCoverHold(ActorModelUnitJob& job, ActorModelUnitA& unit, const ViewSc
 void UpdateQuery(ActorModelUnitJob& job, ActorModelUnitA& unit, const UnitBounds& b, ViewScan& scan) {
     if (!nn::util::HasAny(job.mode, ActorUnitJobMode::NoDistanceLod) && unit.pQuery != nullptr && b.width != 0.0f) {
         ActorUnitQuery& query = *unit.pQuery;
-        const bool isReadOnly = (unit.flags & UnitFlag::QueryEachFrame) != 0 || !scan.isOpen;
+        const bool isReadOnly = (static_cast<u64>(unit.flags) & UnitFlag::QueryEachFrame) != 0 || !scan.isOpen;
         if (!isReadOnly) IssueQuery(query, unit, b);
         ReadQueryStages(query);
         UpdateCoverHold(job, unit, scan);
         if (!isReadOnly) {
             unit.coverA = scan.cover;
             unit.coverB = scan.coverFar;
-            unit.flags = (unit.flags & ~UnitFlag::QueryPhase) | (static_cast<u64>(job.queryPhase & 1) << 58);
-        } else if ((unit.flags & UnitFlag::QueryEachFrame) != 0) {
+            unit.flags = static_cast<ActorUnitFlag>((static_cast<u64>(unit.flags) & ~UnitFlag::QueryPhase) | (static_cast<u64>(job.queryPhase & 1) << 58));
+        } else if ((static_cast<u64>(unit.flags) & UnitFlag::QueryEachFrame) != 0) {
             return;
         }
     }
     if (scan.visibility == 3 && scan.lodClass != 5) {
-        const bool isSeen = (unit.flags & UnitFlag::QueryVisible) != 0 || 2 < job.frame - unit.queryFrame;
+        const bool isSeen = (static_cast<u64>(unit.flags) & UnitFlag::QueryVisible) != 0 || 2 < job.frame - unit.queryFrame;
         scan.visibility = isSeen ? 3 : 2;
     }
 }
 
 /// Whether the unit may be among the nearest of its category
 bool IsRankable(const ActorModelUnitA& unit) {
-    const u64 flags = unit.flags;
+    const u64 flags = static_cast<u64>(unit.flags);
     if ((flags & UnitFlag::Ranked) == 0) return false;
     const ActorModelUnitParam* pParam = GetParam(unit);
     if (pParam != nullptr && (*GetParamUnranked(pParam) & 1) != 0) return false;
@@ -1337,11 +1337,11 @@ void UpdateUnit(ActorModelUnitJob& job, ActorModelUnitA& unit, ActorUnitList (&l
 
     if (isLooked && IsRankable(unit)) {
         ActorUnitRank& rank = ranks[GetRankCategory(unit)];
-        InsertRanked(rank, unit, [](const ActorModelUnitA& ranked) { return (ranked.flags & UnitFlag::HiddenB) != 0; });
+        InsertRanked(rank, unit, [](const ActorModelUnitA& ranked) { return (static_cast<u64>(ranked.flags) & UnitFlag::HiddenB) != 0; });
     }
 
     unit.listNode = {};
-    ActorUnitList& list = !hasRoot ? lists[2] : ((pRoot == nullptr || (pRoot->flags & UnitFlag::RootKeeps) == 0) ? lists[1] : lists[0]);
+    ActorUnitList& list = !hasRoot ? lists[2] : ((pRoot == nullptr || (static_cast<u64>(pRoot->flags) & UnitFlag::RootKeeps) == 0) ? lists[1] : lists[0]);
     PushFront(list, unit);
 }
 

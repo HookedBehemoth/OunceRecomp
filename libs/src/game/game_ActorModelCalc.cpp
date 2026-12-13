@@ -141,9 +141,9 @@ void StepModelShown(ActorFadeOwner& actor, ActorFadeModel& model, ActorModelUnit
     const ActorAppearanceParam* pKind =
         agl::utl::FindParameterOwner(pStart, &ActorAppearanceParam::ownKind, AppearanceParamTypeId);
     if (pUnit == nullptr || pKind->kind == ActorAppearanceKind::NoShownStep) return;
-    if (IsModelUnitShownLocked(pUnit) || ((pUnit->flags & ActorModelUnitA::Flag_Steps) == 0)) return;
-    const bool isHidden = ((pUnit->wants2 & ActorModelUnitA::Want_Hidden) != 0 ||
-                           (pUnit->hiddenFlags & ActorModelUnitA::Hidden_Forced) != 0) &&
+    if (IsModelUnitShownLocked(pUnit) || (!nn::util::HasAny(pUnit->flags, ActorUnitFlag::Steps))) return;
+    const bool isHidden = (nn::util::HasAny(pUnit->wants2, ActorUnitWant::Hidden) ||
+                           nn::util::HasAny(pUnit->hiddenFlags, ActorUnitHiddenFlag::Forced)) &&
                           pUnit->hiddenKind == 1 && !nn::util::HasAny(actor.flags760, ActorFlag760::KeepShown);
     if (!isHidden) {
         const f32 bound = nn::util::HasAny(model.state, ActorFadeModelState::ShownMax) ? model.shownMax : 1.0f;
@@ -297,10 +297,10 @@ void CalcComponents(ActorFadeOwner& actor, const ActorCalcRates& rates) {
 }
 
 /// A model unit linked or unlinked as it wants
-template <typename Unit, typename Want>
-void SyncUnitLink(Unit& unit, u64 linkedFlag, Want wantFlag, Want wants) {
-    const bool isLinked = (unit.flags & linkedFlag) != 0;
-    const bool wantsLinked = (wants & wantFlag) != 0;
+template <typename Unit, typename Flag, typename Want>
+void SyncUnitLink(Unit& unit, Flag linkedFlag, Want wantFlag, Want wants) {
+    const bool isLinked = nn::util::HasAny(unit.flags, linkedFlag);
+    const bool wantsLinked = nn::util::HasAny(wants, wantFlag);
     if (!isLinked && wantsLinked) {
         LinkModelUnit(unit.pUnit);
         unit.flags |= linkedFlag;
@@ -396,12 +396,12 @@ void CalcActorModel(ActorFadeOwner& actor, const ActorCalcArgs& args) {
     }
     if (ActorFadeModelHolder* pHolder = actor.pModelHolder) {
         if (ActorModelUnitA* pUnit = pHolder->pUnitA) {
-            SyncUnitLink(*pUnit, ActorModelUnitA::Flag_Linked, ActorModelUnitA::Want_Linked, pUnit->wants2);
+            SyncUnitLink(*pUnit, ActorUnitFlag::Linked, ActorUnitWant::Linked, pUnit->wants2);
             pHolder = actor.pModelHolder;
         }
         if (pHolder != nullptr) {
             if (ActorModelUnitB* pUnit = pHolder->pUnitB) {
-                SyncUnitLink(*pUnit, ActorModelUnitB::Flag_Linked, ActorModelUnitB::Want_Linked, pUnit->wants);
+                SyncUnitLink(*pUnit, ActorUnitBFlag::Linked, ActorUnitBWant::Linked, pUnit->wants);
                 pHolder = actor.pModelHolder;
             }
         }
