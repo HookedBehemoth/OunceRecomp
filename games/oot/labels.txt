@@ -1228,6 +1228,7 @@
 8098a9f0 shader_program_dtor              # libs/include/agl/agl_Draw.h (agl::ShaderProgram::Destroy): agl::ShaderProgram's destructor (vtable 0x84c20090): shader_program_locations_free, the default's (+0x22 0) variations (+8, 0x38) released and deleted, nvnProgramFinalize (+0xc0) when +0x20 bit 0
 8098aa80 shader_program_locations_free    # libs/include/agl/agl_Draw.h: a program's six location tables (+0x30..+0x80, counts 8 before) and each variation's freed (heap_free_found)
 8098bff0 bake_light_cube_draw             # docs/graphics/lights.md 4: env cube face phase 2 ([scene+0xb10], gate byte +0x11 bit 1): the bklight resource's lists drawn with bake_light_resource (UBO 0x40 points, 0x50 spots with cos of the angles, 0x40 area); each point culled by the face's near/far (+0x1c8/+0x1cc) and planes, its radius clamped to [f_831b08a0, f_831b0900], optional distance fades by bits 2..4 of +0x11
+8098dc60 agl_scissor_set                  # libs/include/agl/agl_DrawRecord.h agl::record::SetScissor (GUEST_REPLACE): (viewport, holder, buffer) draw_viewport_scissor's pixel rectangle as the scissor alone
 809bd550 model_autoplay_anim_bind        # docs/graphics/injection.md "Where a pose crosses the seam": builds the [mu+0x168] auto-play animation lists
 809ccbc0 shadow_module_init               # (A, views, ..., heap holder) from job_list_build_b: with cfg+0xa40 == 1 depth_shadow_set_init, then per view A+0x360 |= 1 << v and F+0x2b0 = cfg byte +0x1bb8 != 0 ? 2 : 1 (0x809ccc64..0x809cccb0)
 809cdb90 depth_shadow_set_init           # hr/port/shadow/depth_shadow_set_init.h: (set = A+0x240, views, cfg [A+8], A, heap) once per module: A+0x2a8 + 8k = cfg "depth_shadow_refvalue_threshold_%d" (+0x1c78 + 0x40k, default -1.0; cull_cpu_shapes' cascade skip limits), A+0x2ac + 8k the calc types; per F: cascade count clamp(cfg+0x1d98, 1, F+0x388), splits / margins, delegate
@@ -1285,6 +1286,7 @@
 809ee850 texdata_from_texture_info_caller # docs/direct/texture-streaming.md
 809ee930 texdata_from_texture_info        # docs/direct/texture-streaming.md: a TextureData made from a TextureInfo (DummyTextureForEvent)
 809ef7f0 output_object_begin  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
+809f03f0 agl_buffer_barrier               # libs/include/agl/agl_DrawRecord.h agl::record::Barrier (RenderBuffer, GUEST_REPLACE): (buffer, holder, stages) with a colour or depth target, one barrier: draw_barrier's bits of the stages' first word, with the second word's (bit 0: order primitives, bit 1: order indirect data; either with shader invalidation)
 809f04e0 shader_whole_texture_set          # libs/include/agl/agl_TextureDraw.h agl::record::SetWholeTexture (GUEST_REPLACE): (holder, program, sampler) the sampler's size (w, h, 1/w, 1/h; at least 1, a 1D array its height) as constant 1, the texture at slot 0
 809f0790 full_texture_draw  # named by its place in libs (gsys_DofFinal.cpp)
 809f0850 draw_fullscreen_quad              # libs/include/agl/agl_TextureDraw.h agl::record::DrawWholeTexture (GUEST_REPLACE): (holder, program, sampler) shader_whole_texture_set, then the primitive shapes' screen quad (arrays +0x12c8, meshes +0x4a8) drawn
@@ -2279,6 +2281,9 @@
 831ded30 texres_request_retry_dummy       # libs/src/agl/agl_TextureRetry.cpp TextureRetry::Request; hr/model.cpp; docs/graphics/texture-fallback.md STOPGAP(missing-texture): the texres delegate gfx_system_init installs
 831dfe10 gfx_system_update                # docs/direct/texture-streaming.md: calls the texture per-frame update
 831e0b40 layer_2d_create                  # docs/graphics/injection.md "Presenting hr's picture": picks a free id in a range (or the fixed id a1+0x20), layer_base_create, sets +0x88 bits 0, 1
+831e29a0 shader_constant_vec2_set         # libs/include/agl/agl_TextureDraw.h agl::record::SetConstantVec2 (GUEST_REPLACE): the same with 8 bytes
+831e2b50 shader_constant_float_set        # libs/include/agl/agl_TextureDraw.h agl::record::SetConstantFloat (GUEST_REPLACE): the same with the float in s0 (4 bytes)
+831e2d10 shader_constant_mtx44_set        # libs/include/agl/agl_TextureDraw.h agl::record::SetConstantMatrix44 (GUEST_REPLACE): the same with 0x40 bytes
 831e3140 depth_grid_view_record_update    # docs/graphics/shadows.md "The focus measurement": DepthBufferEx results into the per-view 0x7408 record of [scene+0xb28]: +0x73f8 = DBX+0x2f3c, the 10-sample ring +0x7394 of DBX+0x2f30, the grid points +0x6f48
 831e4a50 scene_fluid_push_collider        # libs/src/gsys/gsys_PushQueues.cpp: PushFluidCollider: queues a collider push into EnvFluid::forceBlocks[3] (+0x2640) scaled by FluidArea +0x54/+0x58
 831e4fe0 color_copy_result_draw  # named by its place in libs (gsys_ColorCopy.cpp)
@@ -2305,6 +2310,7 @@
 831f41d0 dynres_fixed_flag                # games/oot/patches/oot_probes.c
 831f4490 scene_cull_gate  # named by its place in libs (gsys_ScenePhases.cpp)
 831f44f0 fluid_sim_gate                   # docs/graphics/fluid.md 5: pass_scene_pipeline+0x3080: pass_fluid_sim when fluid +0x30 == 1 and +8 bit 3 (cleared); stores view +0xe70 (the velocity) into ctx+0xa8 when ctx byte +0xa bit 1 is clear
+831f4600 shader_constant_vec4_set         # libs/include/agl/agl_TextureDraw.h agl::record::SetConstantVec4Copy (GUEST_REPLACE): (program, holder, index, values) shader_uniform_block_bind's code again: the program resolved, its constant `index` (offset table +0x40, count +0x38; past it the first) written with 16 bytes; false when it has none
 831f6210 probe_point_msg_attach           # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): message 0xd4b48608: allocates a slot, model -> slot map at +0x218, param 6
 831f6370 probe_point_msg_detach           # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): message 0x31af0dfb: frees the model's slot
 831f7f00 color_copy_optional_draw  # named by its place in libs (gsys_ColorCopy.cpp)
@@ -2459,6 +2465,7 @@
 834c1e80 volume_mask_models_draw  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)
 834c2000 view_item_object90_end  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 834c2630 volume_mask_camera_set  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)
+834c3b40 shader_constant_mtx34_set        # libs/include/agl/agl_TextureDraw.h agl::record::SetConstantMatrix34 (GUEST_REPLACE): the same with 0x30 bytes
 834c47d0 volume_mask_draw  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)
 834c8a60 agl_bloom_param_visit            # agl::BloomParam's fields visited by name (EditType +0x122 ... Intensity +0xc8, Enable +0x11a) # ?
 835187a0 ndsr_layer_update                # games/oot/patches/ndsr.c: the layer's per-frame update (vtable): ndsr_stage_update when +0x2f8 is set
@@ -2520,6 +2527,7 @@
 8353e450 agl_format_index_from_nvn        # the index of an NVN format in the agl format table (pNvnFormats 0x83f4848c, 0x5f entries), 0 when it is not there
 8353e480 gfx_texture_format_byte13        # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x13
 8353e5d0 uniform_block_bind               # libs/src/agl/agl_UniformBlockAlloc.cpp (agl::UniformBlock::BindStageOfGame): agl::UniformBlock's vtable +0x50 (g_84cb56e8): marks the NVN command buffer (+0x10), nvnCommandBufferBindUniformBuffer; inlined by the instance drawers # ? the class name
+83540a00 shader_constant_word_set         # libs/include/agl/agl_TextureDraw.h agl::record::SetConstantWord (GUEST_REPLACE): the same with the word in w3 (4 bytes)
 8354c2e0 bloom_debug_draw  # named by its place in libs (gsys_Bloom.cpp)
 8354c700 output_object_draw  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
 83550fc0 dof_level_draw  # named by its place in libs (gsys_DofFinal.cpp)

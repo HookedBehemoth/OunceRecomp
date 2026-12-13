@@ -554,14 +554,29 @@ void BindVertexStates(const VertexArray& array, DrawHolder& holder) {
 
 namespace {
 
-void RecordBarrier(DrawHolder& holder, const BarrierStages& stages) {
+u32 GetOrderBits(const BarrierStages& stages) {
     u32 bits = stages.flags & BarrierStages::OrderMask;
     if (bits != 0) {
         if ((stages.flags & BarrierStages::ZCull) != 0) bits |= nn::gfx::BarrierBit_InvalidateZcull;
         bits |= nn::gfx::BarrierBit_InvalidateTexture;
         if ((GetRenderManager().barrierFlags & RenderManager::BarrierFlag_L2Cache) != 0) bits |= nn::gfx::BarrierBit_InvalidateL2Cache;
     }
-    nn::gfx::CommandBuffer(holder.pCommands).Barrier(bits);
+    return bits;
+}
+
+static_assert(BarrierStages::Shader_Primitives == nn::gfx::BarrierBit_OrderPrimitives);
+
+u32 GetShaderBits(const BarrierStages& stages) {
+    constexpr u32 kShader = nn::gfx::BarrierBit_InvalidateShader;
+    const u32 primitives = stages.shaderFlags & BarrierStages::Shader_Primitives;
+    if ((stages.shaderFlags & BarrierStages::Shader_Indirect) == 0) {
+        return primitives != 0 ? nn::gfx::BarrierBit_OrderPrimitives | kShader : 0u;
+    }
+    return nn::gfx::BarrierBit_OrderIndirectData | kShader | primitives;   // (Shader_Primitives is OrderPrimitives' bit)
+}
+
+void RecordBarrier(DrawHolder& holder, const BarrierStages& stages) {
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(GetOrderBits(stages));
 }
 
 bool HasTarget(const RenderBuffer& buffer) {
@@ -580,7 +595,8 @@ void Barrier(const GPUMemAddress& address, DrawHolder& holder, const BarrierStag
 void Barrier(DrawHolder& holder, const BarrierStages& stages) { RecordBarrier(holder, stages); }
 
 void Barrier(const RenderBuffer& buffer, DrawHolder& holder, const BarrierStages& stages) {
-    if (HasTarget(buffer)) RecordBarrier(holder, stages);
+    if (!HasTarget(buffer)) return;
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(GetOrderBits(stages) | GetShaderBits(stages));
 }
 
 const PrimitiveShapeMeshes& GetShapeMeshes() {

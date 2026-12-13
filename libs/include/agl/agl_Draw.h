@@ -276,12 +276,7 @@ struct ShaderProgram {
 
     // The engine's (not ported)
     void Activate(JobHolder& holder) const;                                          // shader_program_bind
-    void SetUniformMatrix44(JobHolder& holder, s32 location, const f32 (*m)[4]) const;   // f_831e2d10
-    void SetUniformMatrix34(JobHolder& holder, s32 location, const f32 (*m)[4]) const;   // f_834c3b40
-    void SetUniformFloat(JobHolder& holder, s32 location, f32 value) const;          // f_831e2b50
-    void SetUniformVec4(JobHolder& holder, s32 location, const f32 v[4]) const;      // shader_uniform_block_bind
-    void SetUniformBlock(JobHolder& holder, s32 location, const f32 v[4]) const;     // f_831f4600
-    void SetUniformBool(JobHolder& holder, s32 location, bool value) const;          // f_83540a00
+    // (its constants: agl::record::SetConstantVec4 and the others, agl_TextureDraw.h)
     void Flush(JobHolder& holder) const;                                             // f_809f1170
     void ResolveLocations() const;                                                   // f_80654d70
 

@@ -42,6 +42,15 @@ void SetConstant(DrawHolder& holder, const ShaderProgram& program, u32 index, co
 bool SetConstantVec(DrawHolder& holder, const ShaderProgram& program, u32 index, const void* pData, u64 size);
 /// A vec4 constant of the program; false when it has none (shader_uniform_block_bind)
 GUEST_REPLACE(shader_uniform_block_bind) bool SetConstantVec4(const ShaderProgram& program, DrawHolder& holder, u32 index, const f32* pValues);
+/// The same, the engine's other copy of it (shader_constant_vec4_set)
+GUEST_REPLACE(shader_constant_vec4_set) bool SetConstantVec4Copy(const ShaderProgram& program, DrawHolder& holder, u32 index, const f32* pValues);
+/// A vec2, a 3 x 4 or a 4 x 4 matrix constant of the program; false when it has none
+GUEST_REPLACE(shader_constant_vec2_set) bool SetConstantVec2(const ShaderProgram& program, DrawHolder& holder, u32 index, const f32* pValues);
+GUEST_REPLACE(shader_constant_mtx34_set) bool SetConstantMatrix34(const ShaderProgram& program, DrawHolder& holder, u32 index, const f32* pValues);
+GUEST_REPLACE(shader_constant_mtx44_set) bool SetConstantMatrix44(const ShaderProgram& program, DrawHolder& holder, u32 index, const f32* pValues);
+/// A float or a word constant of the program, given by value; false when it has none
+GUEST_REPLACE(shader_constant_float_set) bool SetConstantFloat(const ShaderProgram& program, DrawHolder& holder, u32 index, f32 value);
+GUEST_REPLACE(shader_constant_word_set) bool SetConstantWord(const ShaderProgram& program, DrawHolder& holder, u32 index, u32 value);
 /// `wordCount` words of the system's constants at the offset kept in `offset` (shader_constant_words_set)
 GUEST_REPLACE(shader_constant_words_set) void SetConstantWords(const u32& offset, DrawHolder& holder, u32 wordCount, const void* pData);
 /// The texture's size as constant 1 and the texture at slot 0 (shader_whole_texture_set)

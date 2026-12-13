@@ -74,6 +74,30 @@ bool SetConstantVec4(const ShaderProgram& program, DrawHolder& holder, u32 index
     return SetConstantVec(holder, program, index, pValues, 4 * sizeof(f32));
 }
 
+bool SetConstantVec4Copy(const ShaderProgram& program, DrawHolder& holder, u32 index, const f32* pValues) {
+    return SetConstantVec(holder, program, index, pValues, 4 * sizeof(f32));
+}
+
+bool SetConstantVec2(const ShaderProgram& program, DrawHolder& holder, u32 index, const f32* pValues) {
+    return SetConstantVec(holder, program, index, pValues, 2 * sizeof(f32));
+}
+
+bool SetConstantMatrix34(const ShaderProgram& program, DrawHolder& holder, u32 index, const f32* pValues) {
+    return SetConstantVec(holder, program, index, pValues, 3 * 4 * sizeof(f32));
+}
+
+bool SetConstantMatrix44(const ShaderProgram& program, DrawHolder& holder, u32 index, const f32* pValues) {
+    return SetConstantVec(holder, program, index, pValues, 4 * 4 * sizeof(f32));
+}
+
+bool SetConstantFloat(const ShaderProgram& program, DrawHolder& holder, u32 index, f32 value) {
+    return SetConstantVec(holder, program, index, &value, sizeof value);
+}
+
+bool SetConstantWord(const ShaderProgram& program, DrawHolder& holder, u32 index, u32 value) {
+    return SetConstantVec(holder, program, index, &value, sizeof value);
+}
+
 void SetConstantWords(const u32& offset, DrawHolder& holder, u32 wordCount, const void* pData) {
     UpdateConstants(holder, offset, static_cast<u64>(wordCount) * sizeof(u32), pData);
 }

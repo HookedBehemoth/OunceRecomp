@@ -65,8 +65,8 @@ GUEST_REPLACE(draw_viewport_scissor) void SetViewport(const Viewport& viewport, 
 /// The same where the game's code does it in place (a cube's face)
 void SetPlainViewport(const Viewport& viewport, DrawHolder& holder, const RenderBuffer& buffer);
 
-/// The rectangle as scissor alone (f_8098dc60)
-void SetScissor(const Viewport& viewport, DrawHolder& holder, const RenderBuffer& buffer);
+/// The rectangle as scissor alone
+GUEST_REPLACE(agl_scissor_set) void SetScissor(const Viewport& viewport, DrawHolder& holder, const RenderBuffer& buffer);
 
 /// The target becomes the holder's; the one before ends (draw_target_push)
 GUEST_REPLACE(draw_target_push) void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName);
@@ -156,17 +156,21 @@ static_assert(NN_OFFSETOF(SystemConstants, address) == 0x78);
 struct BarrierStages {
     static constexpr u32 OrderMask = 7;
     static constexpr u32 ZCull = 1u << 3;
+    static constexpr u32 Shader_Primitives = 1u << 0;   // (shaderFlags)
+    static constexpr u32 Shader_Indirect = 1u << 1;
 
     u32 flags = 0;
+    u32 shaderFlags = 0;   // +0x04: what is to see a shader's writes (the buffer's barrier alone reads it)
 };
+static_assert(sizeof(BarrierStages) == 8);
 /// What the barrier is for: without a pool there is nothing to wait for
 GUEST_REPLACE(draw_barrier) void Barrier(const GPUMemAddress& address, DrawHolder& holder, const BarrierStages& stages);
 inline void Barrier(const TextureData& texture, DrawHolder& holder, const BarrierStages& stages) {
     Barrier(texture.memory, holder, stages);
 }
 void Barrier(DrawHolder& holder, const BarrierStages& stages);   // f_834bb9b0, when there is a stage to wait for
-/// The same for a buffer's targets: without a target there is nothing to wait for (f_809f03f0)
-void Barrier(const RenderBuffer& buffer, DrawHolder& holder, const BarrierStages& stages);
+/// The same for a buffer's targets, with the stages' shader flags: without a target there is nothing to wait for
+GUEST_REPLACE(agl_buffer_barrier) void Barrier(const RenderBuffer& buffer, DrawHolder& holder, const BarrierStages& stages);
 /// The shapes the system keeps, and its own programs
 const PrimitiveShapeMeshes& GetShapeMeshes();
 const PrimitiveShapeVertexArrays& GetShapeVertexArrays();
