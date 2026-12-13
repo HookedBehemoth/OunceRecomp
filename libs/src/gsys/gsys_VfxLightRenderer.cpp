@@ -775,7 +775,7 @@ void LightRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
     f32 fade = isOn(m_pAlphaFadeInType) ? emitter.GetFadeValue() : 1.0f;
     if (isOn(m_pAlphaFadeOutType)) fade = emitter.GetFadeScale() * fade;
     const auto* pSetData = static_cast<const VfxSetUserData*>(set.GetUserData());
-    const f32 setAlpha = pSetData != nullptr && (pSetData->flags & VfxSetUserData::Flag_LightAlpha) != 0
+    const f32 setAlpha = pSetData != nullptr && nn::util::HasAny(pSetData->flags, VfxSetUserDataFlag::LightAlpha)
                              ? pSetData->lightAlpha
                              : setColor.w;
     const f32 fluctuation = m_IsAlphaFluctuationOn ? CalcAlphaFluctuation(emitter.GetTime(), random) : 1.0f;

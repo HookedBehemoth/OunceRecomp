@@ -374,17 +374,38 @@ static_assert(NN_OFFSETOF(VfxSetUserDataOwner, pInfo) == 0x38);
 static_assert(NN_OFFSETOF(VfxSetUserDataOwner, referenceCount) == 0x4c);
 static_assert(NN_OFFSETOF(VfxSetUserDataOwner, flags50) == 0x50);
 
+/// VfxSetUserData's flags: what the game asks of the set, and why the set's state callback (f_80040cd0) hid it this frame
+enum class VfxSetUserDataFlag : u32 {
+    FinishWithState = 1u << 0,       // finished while the state's flags have bit 11
+    StopWithState = 1u << 1,         // stopped while the state's flags have bit 9
+    HideWithFilter = 1u << 2,        // hidden while the name filter's unk04 is at least 1
+    FaceDirection = 1u << 4,         // at time 0 the set faces direction (FaceDirection)
+    CullWithState = 1u << 5,         // culled while the state's flags have bit 9
+    KeepFromEffectHide = 1u << 6,    // the effect's own hiding does not apply
+    HiddenByName = 1u << 8,          // this frame: the name filter lists the set
+    HiddenByFilter = 1u << 9,        // this frame: HideWithFilter applied
+    HiddenByEffect = 1u << 10,       // this frame: by the owner's info or its effect
+    HiddenByEffectFlag = 1u << 11,   // by the effect's bit 5 (not cleared each frame)
+    HiddenByResource = 1u << 12,     // this frame: by the resource's flags1b bit 0
+    Culled = 1u << 13,               // this frame: outside the view and not moved
+    NoOccluderCull = 1u << 14,       // the view cull's sphere test is skipped
+    LightAlpha = 1u << 23,           // lightAlpha replaces the set's alpha (f_82bea690)
+    NoStopWithoutOwner = 1u << 25,   // without an owner's info: neither stop nor finish
+    CopiedEffectBit8 = 1u << 26,     // set at time 0 when the effect's flags have bit 8
+    FinishWithoutOwner = 1u << 28,   // without an owner's info: finish rather than stop
+};
+NN_UTIL_ENUM_FLAGS(VfxSetUserDataFlag)
+
 /// The game's data of a set (EmitterSet::GetUserData)
 struct VfxSetUserData {
-    static constexpr u32 Flag_LightAlpha = 1u << 23;   // flags: lightAlpha replaces the set's alpha (f_82bea690)
 
     VfxSetUserDataOwner* pOwner = nullptr;   // +0x00
-    u32 flags = 0;                           // +0x08
+    VfxSetUserDataFlag flags{};              // +0x08
     f32 facingHeight = 0.0f;                 // +0x0c: the translation's y of the matrix that faces direction
     nn::util::Float3 direction{};            // +0x10: where that matrix's Y axis points
     nn::util::Float4 eLinkParams[2]{};       // +0x1c: the actor's ELink parameters (f_82be7160)
     u8 reserved3c[0x40 - 0x3c] = {};
-    f32 lightAlpha = 0.0f;                   // +0x40: with Flag_LightAlpha, the lights' alpha instead of the set's
+    f32 lightAlpha = 0.0f;                   // +0x40: with VfxSetUserDataFlag::LightAlpha, the lights' alpha instead of the set's
     u8 reserved44[0x50 - 0x44] = {};
     nn::util::Float3 velocity{};             // +0x50
     f32 exponent = 0.0f;                     // +0x5c: of the time in the motion; 0: none

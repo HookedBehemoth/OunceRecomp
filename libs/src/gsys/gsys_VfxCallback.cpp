@@ -580,23 +580,24 @@ nn::vfx::EmitterState VfxSystemCallback::OnEmitterSetState(f32, nn::vfx::Emitter
     VfxGsysState& state = *s_pVfxGsys;
     VfxSetUserDataOwner* pOwner = pData->pOwner;
     const VfxOwnerInfo* pInfo = pOwner != nullptr ? pOwner->pInfo : nullptr;
-    const u32 original = pData->flags;
-    u32 flags = original & ~0x2000u;
+    using Flag = VfxSetUserDataFlag;
+    const Flag original = pData->flags;
+    Flag flags = original & ~Flag::Culled;
     pData->flags = flags;
 
     // Culled: by the state, or (after 300 frames) when the set's sphere is outside the view and the set did not
     // move since the last time
-    u32 isCulled = (original >> 5 & 1) != 0 ? (state.flags >> 9 & 1) : 0;
+    u32 isCulled = nn::util::HasAny(original, Flag::CullWithState) ? (state.flags >> 9 & 1) : 0;
     if (isCulled == 0 && state.noSetCull != 1) {
         if (pSet->GetTime() > 300.0f && pSet->IsViewCullEnabled()) {
             if (pInfo != nullptr && ((pInfo->flags >> 28 & 1) != 0 || (pInfo->pResource->flags1b >> 2 & 1) != 0)) {
-                flags = original | 0x2000;
+                flags = original | Flag::Culled;
                 isCulled = 1;
                 pData->flags = flags;
             } else {
                 isCulled = 0;
             }
-            if ((flags >> 14 & 1) == 0 && pSet->IsOccluderCullEnabled()) {
+            if (!nn::util::HasAny(flags, Flag::NoOccluderCull) && pSet->IsOccluderCullEnabled()) {
                 const f32* pRadius = pSet->GetCullRadius();
                 const f32 radius =
                     pRadius != nullptr && *pRadius != 0.0f ? *pRadius : s_pVfxGsysDefaults->defaultCullRadius;
@@ -652,11 +653,11 @@ nn::vfx::EmitterState VfxSystemCallback::OnEmitterSetState(f32, nn::vfx::Emitter
         const u32 isUnlimited = pInfo->unk20 == 0 ? 1 : static_cast<u32>((pInfo->flags & 0x10) == 0);
         pSet->SetValue368(isUnlimited & isCulled);
         const VfxOwnerEffect* pEffect = pInfo->pResource->pEffect;
-        if (pSet->GetTime() == 0.0f && pEffect != nullptr && (pEffect->flags >> 8 & 1) != 0) pData->flags |= 0x4000000;
+        if (pSet->GetTime() == 0.0f && pEffect != nullptr && (pEffect->flags >> 8 & 1) != 0) pData->flags = pData->flags | Flag::CopiedEffectBit8;
     }
 
     // Hidden: by name, by the state's counts, by the game's effect
-    flags = pData->flags & ~0x1700u;
+    flags = pData->flags & ~(Flag::HiddenByName | Flag::HiddenByFilter | Flag::HiddenByEffect | Flag::HiddenByResource);
     pData->flags = flags;
     u32 result = 0;   // bit 0: stop, bit 1: finish, bit 2: hidden
     const VfxOwnerInfo* pNamed = pData->pOwner != nullptr ? pData->pOwner->pInfo : nullptr;
@@ -665,38 +666,40 @@ nn::vfx::EmitterState VfxSystemCallback::OnEmitterSetState(f32, nn::vfx::Emitter
         const bool isListed = state.nameFilter.Contains(pName, *pNamed->ppName);
         flags = pData->flags;
         if (isListed) {
-            flags |= 0x100;
+            flags |= Flag::HiddenByName;
             result = 4;
             pData->flags = flags;
         }
     }
-    if (pInfo == nullptr && (flags >> 25 & 1) == 0 && pSet->IsOccluderCullEnabled()) result |= (flags >> 28 & 1) != 0 ? 2 : 1;
-    if ((flags >> 2 & 1) != 0 && state.nameFilter.unk04 >= 1) {
-        flags |= 0x200;
+    if (pInfo == nullptr && !nn::util::HasAny(flags, Flag::NoStopWithoutOwner) && pSet->IsOccluderCullEnabled()) {
+        result |= nn::util::HasAny(flags, Flag::FinishWithoutOwner) ? 2 : 1;
+    }
+    if (nn::util::HasAny(flags, Flag::HideWithFilter) && state.nameFilter.unk04 >= 1) {
+        flags |= Flag::HiddenByFilter;
         result |= 4;
         pData->flags = flags;
     }
-    if ((flags >> 1 & 1) != 0) result |= state.flags >> 9 & 1;
-    if ((flags & 1) != 0) result |= state.flags >> 10 & 2;
-    if (pSet->GetTime() == 0.0f && (flags >> 4 & 1) != 0) FaceDirection(pSet, *pData);
+    if (nn::util::HasAny(flags, Flag::StopWithState)) result |= state.flags >> 9 & 1;
+    if (nn::util::HasAny(flags, Flag::FinishWithState)) result |= state.flags >> 10 & 2;
+    if (pSet->GetTime() == 0.0f && nn::util::HasAny(flags, Flag::FaceDirection)) FaceDirection(pSet, *pData);
     if (pInfo != nullptr) {
         const VfxOwnerEffect* pEffect = pInfo->pResource->pEffect;
         if (pEffect == nullptr) {
             flags = pData->flags;
             if ((pInfo->flags >> 25 & 1) != 0 && pSet->IsOccluderCullEnabled()) {
                 result |= 4;
-                flags |= 0x400;
+                flags |= Flag::HiddenByEffect;
                 pData->flags = flags;
             }
         } else {
             u32 effectFlags = pEffect->flags;
-            if ((effectFlags & 1) != 0 && (pData->flags >> 6 & 1) == 0 && (effectFlags >> 12 & 1) == 0) {
-                const u32 current = pData->flags;
+            if ((effectFlags & 1) != 0 && !nn::util::HasAny(pData->flags, Flag::KeepFromEffectHide) && (effectFlags >> 12 & 1) == 0) {
+                const Flag current = pData->flags;
                 if ((1.0f - pEffect->unk1c) * pEffect->unk18 == 0.0f || (effectFlags & 0xe) != 6 ||
                     (pInfo->flags & 0x2000000) != 0) {
                     if ((pSet->GetOccluderCull() & 1) != 0 || (pData->pOwner->flags50 >> 3 & 1) != 0) {
                         result |= 4;
-                        pData->flags = current | 0x400;
+                        pData->flags = current | Flag::HiddenByEffect;
                         effectFlags = pEffect->flags;
                     }
                 }
@@ -704,16 +707,16 @@ nn::vfx::EmitterState VfxSystemCallback::OnEmitterSetState(f32, nn::vfx::Emitter
             flags = pData->flags;
             if ((effectFlags >> 5 & 1) != 0 && pSet->IsOccluderCullEnabled()) {
                 result |= 4;
-                flags |= 0x800;
+                flags |= Flag::HiddenByEffectFlag;
                 pData->flags = flags;
             }
             if ((pInfo->pResource->flags1b & 1) != 0) {
                 result |= 4;
-                flags |= 0x1000;
+                flags |= Flag::HiddenByResource;
                 pData->flags = flags;
             }
         }
-        result |= flags >> 11 & 4;
+        result |= nn::util::ToUnderlying(flags) >> 11 & 4;   // Culled
         pSet->SetMethodBit(0, (result & 4) == 0);
     }
 
