@@ -6,6 +6,7 @@
 // shader code pools' NVN procs, which no test reaches (inside a mock backend's class, public)
 #define TEST_RESOURCE_BACKEND_NVN_PROCS \
     void NvnDeviceGetInteger(const void*, u32, s32*) override {} \
+    bool NvnDeviceRegisterFastClearColor(void*, const f32*, u32) override { return false; } \
     u64 TextureBuilderGetZCullStorageSize(const void*) override { return 0; } \
     void TextureBuilderSetDevice(void*, void*) override {} \
     void TextureBuilderSetDefaults(void*) override {} \

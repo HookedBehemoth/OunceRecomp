@@ -1440,6 +1440,8 @@
 80b5e9e0 thread_baseproc_executor         # work/assets/native/engine-layers.md: BaseProcExecutor0-5 threads
 80b61a40 tera_stream_post                 # (stream manager, scene, node, &kind, priority, 1) posts a load
 80b64170 gfx_scene_ext_setup              # games/oot/patches/ndsr.c: gfx_system_init's set-up of the game's scene module from System/GameGraphics/ModelSceneExtensionParam/Default; ends by turning NDSR on (+0x11a9) and writing ratio 12/7 and request 2 (+0x11ac, +0x11b0: the kind 3 network) unconditionally
+80b64b90 gfx_fast_clear_color_register    # libs/include/agl/agl_GraphicsSettings.h agl::GraphicsSettings::RegisterFastClearColor (GUEST_REPLACE): (settings, agl format, colour) nvnDeviceRegisterFastClearColor of the format's NVN number (f_80b64bf0): whether it was; gfx_scene_ext_setup's white of R32F
+80b64c00 gfx_settings_allocator_setup     # libs/include/agl/agl_GraphicsSettings.h agl::GraphicsSettings::SetUpForTextureAllocator (GUEST_REPLACE): dta_create's: black a fast clear colour of RGBA16F, +8 bit 5 (the memory callback), the uncached attributes +0xc 0x8f3, +0x10 0xa51
 80b64d80 gfx_volume_fog_init             # hr/renderer.cpp; docs/graphics/fog.md "Fog": the volume fog object's set-up (model-procedural +0xc50, 0x12a0 B): the froxel images via gfx_volume_fog_tex3d_create (4x 128x72x96 fmt 0x1a, 2x fmt 9, 2x 64x36x96, 2x 64x36x48) and the SceneContext UBO at +0x11c8 (one 0x39e0 B member)
 80b653d0 gfx_volume_fog_tex3d_create     # hr/renderer.cpp: (texture object, heap, w | h << 32, depth, agl format): a 3D texture for the volume fog
 80b659c0 pass_key_base                    # hr/port/render/pass_setup.cpp: (key, name, w2, w3, w4, x5, w6) a key's fields over the defaults

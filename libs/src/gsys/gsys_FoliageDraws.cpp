@@ -1,5 +1,6 @@
 // The draws of the foliage's drawers: each draws the meshes of one kind that the GPU placed, when a render job reaches the
 // kind's shape
+#include "agl/agl_GraphicsSettings.h"
 #include "agl/agl_JobWork.h"
 #include "agl/agl_BlockBind.h"
 #include "agl/agl_DrawRecord.h"
@@ -197,10 +198,10 @@ public:
         if (!IsGridLoaded(m_Scene, kTurfGrid)) return;
         if (m_Shadow != 0 && (m_Drawer.flags & FoliageMeshDrawerFlag::ShadowPasses) == 0) return;
         const auto& turf = static_cast<const FoliageTurfDrawer&>(m_Drawer);
-        const auto& cache = *static_cast<const TiledCacheSettings*>(hr_pRecordOptions);
+        const agl::GraphicsSettings& cache = agl::GetGraphicsSettings();
         const bool isTiled = m_Ctx.passByte == PassByte::Main && (turf.tiledCache & 1u) != 0;
-        if (isTiled && (cache.flags & TiledCacheSettings::Flags_Off) == 0) {
-            const bool hasOwnSize = (cache.flags & TiledCacheSettings::Flag_TileSize) == 0;
+        if (isTiled && (cache.flags & agl::GraphicsSettings::Flags_TiledCacheOff) == 0) {
+            const bool hasOwnSize = (cache.flags & agl::GraphicsSettings::Flag_TileSize) == 0;
             nn::gfx::CommandBuffer(m_Holder.pCommands).SetTiledCacheAction(kTiledCacheEnable);
             nn::gfx::CommandBuffer(m_Holder.pCommands).SetTiledCacheTileSize(hasOwnSize ? turf.tileWidth : cache.tileWidth,
                                                                               hasOwnSize ? turf.tileHeight : cache.tileHeight);
@@ -214,7 +215,7 @@ public:
         BindPlacement(list);
         DrawMeshTasks(m_Holder, *m_Drawer.pSettings, list, 0);
         AddTriangles(triangles);
-        if (isTiled && (cache.flags & TiledCacheSettings::Flags_Off) == 0) {
+        if (isTiled && (cache.flags & agl::GraphicsSettings::Flags_TiledCacheOff) == 0) {
             nn::gfx::CommandBuffer(m_Holder.pCommands).SetTiledCacheAction(kTiledCacheDisable);
         }
     }

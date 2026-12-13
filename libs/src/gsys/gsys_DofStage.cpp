@@ -1,4 +1,5 @@
 // The depth of field's two versions: the first one's set-up and the other one's draw.
+#include "agl/agl_GraphicsSettings.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_RenderTarget.h"
@@ -50,19 +51,17 @@ void FreeTexture(agl::DynamicTexture* pTexture) {
     agl::record::FreeTexture(pOld);
 }
 
-const TiledCacheSettings& GetTiledCache() { return *static_cast<const TiledCacheSettings*>(hr_pRecordOptions); }
-
 void BeginTiledCache(agl::DrawHolder& holder) {
-    const TiledCacheSettings& settings = GetTiledCache();
-    if ((settings.flags & 3) != 0) return;
-    const bool ownSize = (settings.flags & 4) == 0;
+    const agl::GraphicsSettings& settings = agl::GetGraphicsSettings();
+    if ((settings.flags & agl::GraphicsSettings::Flags_TiledCacheOff) != 0) return;
+    const bool ownSize = (settings.flags & agl::GraphicsSettings::Flag_TileSize) == 0;
     nn::gfx::CommandBuffer(holder.pCommands).SetTiledCacheAction(kTiledCacheEnable);
     nn::gfx::CommandBuffer(holder.pCommands).SetTiledCacheTileSize(ownSize ? kTiledCacheTileSize : settings.tileWidth,
                                                ownSize ? kTiledCacheTileSize : settings.tileHeight);
 }
 
 void EndTiledCache(agl::DrawHolder& holder) {
-    if ((GetTiledCache().flags & 3) == 0) nn::gfx::CommandBuffer(holder.pCommands).SetTiledCacheAction(kTiledCacheDisable);
+    if ((agl::GetGraphicsSettings().flags & agl::GraphicsSettings::Flags_TiledCacheOff) == 0) nn::gfx::CommandBuffer(holder.pCommands).SetTiledCacheAction(kTiledCacheDisable);
 }
 
 }  // namespace

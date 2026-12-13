@@ -4,6 +4,7 @@
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_GPUMemBlock.h"
+#include "agl/agl_GraphicsSettings.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/os/os_Mutex.h"
@@ -26,13 +27,6 @@ constexpr u32 kPoolCpuCached = 1u << 2;
 constexpr u64 kCacheLine = 0x40;
 constexpr u32 kReportSize = 0x28;
 constexpr usize kVtableHeader = 0x10;   // (a vtable symbol's address to its first function)
-
-struct RecordOptions {
-    static constexpr u8 Flag_MemoryCallback = 1u << 5;
-
-    u8 reserved0[8] = {};
-    u8 flags = 0;   // +0x8
-};
 
 u32 NextOf(u32& counter) { return __atomic_fetch_add(&counter, 1u, __ATOMIC_ACQ_REL); }
 
@@ -90,8 +84,7 @@ void BeginCommands(LayerList& list, const ListRecorder::BeginInfo& info) {
         engine::NameLayerList();
     }
     cmd.BeginRecording();
-    const auto& options = *static_cast<const RecordOptions*>(hr_pRecordOptions);
-    if ((options.flags & RecordOptions::Flag_MemoryCallback) != 0) {
+    if ((GetGraphicsSettings().flags & GraphicsSettings::Flag_MemoryCallback) != 0) {
         cmd.SetMemoryCallback(hr_pMemoryCallback);
         cmd.SetMemoryCallbackData(&list);
         if ((list.flags & LayerList::Flag_NoCommandCallback) != 0) cmd.SetCommandMemoryCallbackEnabled(false);
@@ -243,8 +236,7 @@ bool CommandList::BeginImmediate(const void* pLabel) {
     cmd.AddCommandMemory(pCommandPool, commandOffset, nn::util::Max(commandSize, kMinCommandSize));
     MarkCallsLists(pCmd);
     cmd.BeginRecording();
-    const auto& options = *static_cast<const RecordOptions*>(hr_pRecordOptions);
-    if ((options.flags & RecordOptions::Flag_MemoryCallback) != 0) {
+    if ((GetGraphicsSettings().flags & GraphicsSettings::Flag_MemoryCallback) != 0) {
         cmd.SetMemoryCallback(hr_pMemoryCallback);
         cmd.SetMemoryCallbackData(this);
         if ((flags & Flag_NoCommandCallback) != 0) cmd.SetCommandMemoryCallbackEnabled(false);

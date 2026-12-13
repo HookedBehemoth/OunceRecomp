@@ -413,6 +413,9 @@ public:
     void NvnDeviceGetInteger(const void* pNvnDevice, u32 info, s32* pValue) override {
         nvn::DeviceGetInteger(pNvnDevice, info, pValue);
     }
+    bool NvnDeviceRegisterFastClearColor(void* pNvnDevice, const f32* pColor, u32 nvnFormat) override {
+        return (nvn::DeviceRegisterFastClearColor(pNvnDevice, pColor, nvnFormat) & 0xffu) == 1u;
+    }
     u64 GetTextureHandle(const void* pDevice, s32 textureId, s32 samplerId) override {
         return nvn::DeviceGetTextureHandle(GetNvnDevice(pDevice), textureId, samplerId);
     }

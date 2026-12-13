@@ -13,6 +13,8 @@ public:
     virtual u32 GetDeviceInteger(const void* pDevice, u32 info) = 0;
     /// nvnDeviceGetInteger of an NVN device: the value stays as it was where NVN writes none
     virtual void NvnDeviceGetInteger(const void* pNvnDevice, u32 info, s32* pValue) = 0;
+    /// nvnDeviceRegisterFastClearColor: whether the colour is one of the device's fast clears of the NVN format
+    virtual bool NvnDeviceRegisterFastClearColor(void* pNvnDevice, const f32* pColor, u32 nvnFormat) = 0;
     virtual u64 GetTextureHandle(const void* pDevice, s32 textureId, s32 samplerId) = 0;
     virtual u64 GetImageHandle(const void* pDevice, s32 textureId) = 0;
 

@@ -1,6 +1,7 @@
 // The dynamic resolution: the GPU's time inside a budget, and how the GPU's time is measured
 #include "gsys/gsys_DynamicResolution.h"
 
+#include "agl/agl_GraphicsSettings.h"
 #include "agl/agl_BlockBind.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_DrawHolder.h"
@@ -35,13 +36,10 @@ constexpr s32 kSlotBlockCount = 14;
 constexpr u32 kBarrierBits = 0xff;
 constexpr u32 kBarrierBitsAll = 0x1ff;
 
-/// The tiled cache's settings: what the Perf item reads
+/// The graphics settings' flag the Perf item reads
 constexpr u32 kTiledCacheInFrame = 1u << 0;   // the frame's 3D is drawn with the tiled cache on, at its tile size
-constexpr u32 kColorReduction = 1u << 3;
 constexpr u32 kTiledCacheEnable = 1;
 constexpr u32 kTiledCacheDisable = 2;
-
-const TiledCacheSettings& GetTiledCache() { return *static_cast<const TiledCacheSettings*>(hr_pRecordOptions); }
 
 /// Color reduction is a hint of NVN's the renderer does not have: the game's call of it stops the game too
 void StopForColorReduction() {
@@ -86,8 +84,8 @@ void BindSlotBlocks(agl::RenderManager& manager, agl::DrawHolder& holder) {
 }
 
 /// Color reduction on, at the settings' thresholds (f_8074b470)
-void BeginColorReduction(const TiledCacheSettings& settings) {
-    if ((settings.flags & kColorReduction) != 0) StopForColorReduction();
+void BeginColorReduction(const agl::GraphicsSettings& settings) {
+    if ((settings.flags & agl::GraphicsSettings::Flag_ColorReduction) != 0) StopForColorReduction();
 }
 
 }  // namespace
@@ -233,7 +231,7 @@ GpuTimes& GetGpuTimes() { return *engine::pGpuTimes; }
 
 void DrawGpuTimesItem(GpuTimesItemOwner& owner, agl::lyr::LayerStep& step) {
     agl::DrawHolder& holder = *step.pHolder;
-    const TiledCacheSettings& tiled = GetTiledCache();
+    const agl::GraphicsSettings& tiled = agl::GetGraphicsSettings();
     const bool isMeasured = (owner.pSettings->flags & GpuTimesItemOwner::Settings::Flag_GpuTime) != 0;
     if (step.step == 1) {
         if (!isMeasured) return;
@@ -244,7 +242,7 @@ void DrawGpuTimesItem(GpuTimesItemOwner& owner, agl::lyr::LayerStep& step) {
             set.reported |= GpuTimestampSet::Reported_End;
         }
         if ((tiled.flags & kTiledCacheInFrame) != 0) nn::gfx::CommandBuffer(holder.pCommands).SetTiledCacheAction(kTiledCacheDisable);
-        if ((tiled.flags & kColorReduction) != 0) StopForColorReduction();
+        if ((tiled.flags & agl::GraphicsSettings::Flag_ColorReduction) != 0) StopForColorReduction();
         return;
     }
     if (step.step != 0 || !isMeasured) return;

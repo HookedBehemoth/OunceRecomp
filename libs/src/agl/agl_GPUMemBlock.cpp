@@ -1,6 +1,7 @@
 #include "agl/agl_GPUMemBlock.h"
 
 #include "agl/agl_DrawHolder.h"
+#include "agl/agl_GraphicsSettings.h"
 #include "agl/agl_TextureData.h"
 #include "engine/engine_Resource.h"
 #include "engine/engine_System.h"
@@ -10,21 +11,11 @@
 
 #include <cstring>
 
-extern "C" void* hr_pRecordOptions;
-
 namespace agl {
 
 namespace detail {
 
 namespace {
-
-/// The graphics settings (hr_pRecordOptions): which block attributes take a pool the GPU does not cache,
-/// and which one the CPU does not cache
-struct PoolSettings {
-    u8 reserved0[0xc];
-    u32 cpuUncachedAttributes;   // +0x0c
-    u32 gpuUncachedAttributes;   // +0x10
-};
 
 /// The render manager's +0xc95 bit 5: a compressible pool is CPU-cached, else the CPU has no access
 constexpr u8 kCompressibleCpuCached = 1u << 5;
@@ -43,7 +34,7 @@ constexpr u64 kPoolPage = 0x1000;
 
 u32 MemoryPoolFlagsOf(u32 attributes) {
     using namespace nn::gfx;
-    const auto& settings = *static_cast<const PoolSettings*>(hr_pRecordOptions);
+    const GraphicsSettings& settings = GetGraphicsSettings();
     constexpr u32 kGpuCaching = MemoryPoolProperty_GpuUncached | MemoryPoolProperty_GpuCached;
     // (GPU-uncached when every attribute is one the settings name)
     u32 flags = (settings.gpuUncachedAttributes & attributes) != 0 ? MemoryPoolProperty_CpuCached | MemoryPoolProperty_GpuUncached

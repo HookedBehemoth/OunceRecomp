@@ -1884,20 +1884,6 @@ static_assert(NN_OFFSETOF(FoliageMeshDrawSettings, flags) == 0x08);
 static_assert(NN_OFFSETOF(FoliageMeshDrawSettings, pShape) == 0x50);
 
 // The tiled cache's settings (the engine's singleton)
-struct TiledCacheSettings {
-    static constexpr u32 Flags_Off = 3;
-    static constexpr u32 Flag_TileSize = 1u << 2;   // its own tile size
-
-    u8 unk00[8] = {};
-    u32 flags = 0;                               // +0x08: bits 0..1 the tiled cache off, bit 2 the global tile size
-    u8 unk0c[0x14 - 0x0c] = {};
-    u16 tileWidth = 0;                           // +0x14
-    u16 tileHeight = 0;                          // +0x16
-};
-static_assert(NN_OFFSETOF(TiledCacheSettings, flags) == 0x08);
-static_assert(NN_OFFSETOF(TiledCacheSettings, tileWidth) == 0x14);
-static_assert(NN_OFFSETOF(TiledCacheSettings, tileHeight) == 0x16);
-
 namespace FoliageMeshDrawerFlag {
 constexpr u8 Ready = 3;                          // bits 0, 1: both set when the drawer can draw
 constexpr u8 ShadowPasses = 1u << 2;
