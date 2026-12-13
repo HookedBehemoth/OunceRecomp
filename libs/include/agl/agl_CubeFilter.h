@@ -38,8 +38,9 @@ struct CubeFilter {
 
     /// Every level from the one before it (pass_cubemap_filter_mips)
     void MakeLevels(const CubeFilterJob& job) const;
-    /// Every level from the samples (pass_cubemap_filter_b)
-    void Blur(const CubeFilterJob& job) const;
+    /// Every level from 1 on from GGX samples of the cube around each direction, the roughness the level's share of the
+    /// levels (through the curve when it is on); its class's second virtual function (pass_cubemap_filter_b)
+    GUEST_REPLACE(pass_cubemap_filter_b) void Blur(const CubeFilterJob& job) const;
 };
 static_assert(NN_OFFSETOF(CubeFilter, levelCount) == 0x08);
 static_assert(NN_OFFSETOF(CubeFilter, sampleCount) == 0x0c);

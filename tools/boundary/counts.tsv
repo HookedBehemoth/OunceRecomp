@@ -60,7 +60,7 @@ is_engine_object	gsys	4
 patch_at	patches	170
 patch_at_site	patches	68
 patch_func	patches	26
-replace	agl	319
+replace	agl	320
 replace	engine	105
 replace	game	35
 replace	gfx	48
