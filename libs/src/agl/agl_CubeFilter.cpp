@@ -190,7 +190,7 @@ void MakeSamples(SamplesBlock& block, f32 roughness, u32 count, u32 width) {
 
 }  // namespace
 
-void MakeCubeLevels(DrawHolder& holder, TextureSamplerData& cube, u32 cubeIndex, u32 firstLevel, u32 levelEnd) {
+void MakeCubeLevels(TextureSamplerData& cube, DrawHolder& holder, u32 cubeIndex, u32 firstLevel, u32 levelEnd) {
     const u32 levels = cube.shape.levels;
     if (firstLevel >= levels) return;
     DrawState state;
@@ -238,7 +238,7 @@ void MakeCubeLevels(DrawHolder& holder, TextureSamplerData& cube, u32 cubeIndex,
 
 void CubeFilter::MakeLevels(const CubeFilterJob& job) const {
     const bool isOneCube = job.pTexture->shape.depth == kFaceCount;
-    MakeCubeLevels(*job.pHolder, *job.pTexture, isOneCube ? 0 : job.cubeIndex, 1, 0xffffffffu);
+    MakeCubeLevels(*job.pTexture, *job.pHolder, isOneCube ? 0 : job.cubeIndex, 1, 0xffffffffu);
 }
 
 void CubeFilter::Blur(const CubeFilterJob& job) const {
