@@ -595,4 +595,16 @@ constexpr u32 ToNvnShaderStageBits(u32 stageBits) {
     return out;
 }
 
+/// Where the window's (0, 0) is (NVN's window origin mode)
+enum class WindowOriginMode : u32 {
+    LowerLeft = 0,
+    UpperLeft = 1,
+};
+
+/// The clip space's depth range (NVN's depth mode)
+enum class DepthMode : u32 {
+    NearIsMinusW = 0,
+    NearIsZero = 1,
+};
+
 }  // namespace nn::gfx

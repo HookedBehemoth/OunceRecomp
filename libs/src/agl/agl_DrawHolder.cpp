@@ -25,7 +25,6 @@ void* GetVtable(void* pSymbol) { return static_cast<u8*>(pSymbol) + kVtableHeade
 
 void ConstructGraphicsDevice(GraphicsDevice* pDevice, const GraphicsDeviceArg& arg) {
     constexpr s32 kSamplerCount = 0x1000;
-    constexpr u32 kWindowOriginUpperLeft = 1;
     GraphicsDevice& device = *pDevice;
     ConstructGraphicsDeviceBase(pDevice);
     device.pVtable = GetVtable(engine::pGraphicsDeviceVtable);
@@ -49,9 +48,9 @@ void ConstructGraphicsDevice(GraphicsDevice* pDevice, const GraphicsDeviceArg& a
     device.isRecording = 0;
     device.unk2a9 = arg.unk11;
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    gfx.NvnDeviceSetWindowOriginMode(device.pNvnDevice, kWindowOriginUpperLeft);
+    gfx.NvnDeviceSetWindowOriginMode(device.pNvnDevice, nn::gfx::WindowOriginMode::UpperLeft);
     s_GraphicsDepthMode = arg.depthMode;
-    gfx.NvnDeviceSetDepthMode(device.pNvnDevice, arg.depthMode != 0 ? 1u : 0u);
+    gfx.NvnDeviceSetDepthMode(device.pNvnDevice, arg.depthMode != 0 ? nn::gfx::DepthMode::NearIsZero : nn::gfx::DepthMode::NearIsMinusW);
 }
 
 GraphicsDevice& GetGraphicsDevice() { return *static_cast<GraphicsDevice*>(hr_pGraphicsDevice); }

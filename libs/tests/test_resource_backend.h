@@ -7,8 +7,8 @@
 #define TEST_RESOURCE_BACKEND_NVN_PROCS \
     void NvnDeviceGetInteger(const void*, u32, s32*) override {} \
     bool NvnDeviceRegisterFastClearColor(void*, const f32*, u32) override { return false; } \
-    void NvnDeviceSetWindowOriginMode(void*, u32) override {} \
-    void NvnDeviceSetDepthMode(void*, u32) override {} \
+    void NvnDeviceSetWindowOriginMode(void*, nn::gfx::WindowOriginMode) override {} \
+    void NvnDeviceSetDepthMode(void*, nn::gfx::DepthMode) override {} \
     u64 TextureBuilderGetZCullStorageSize(const void*) override { return 0; } \
     void TextureBuilderSetDevice(void*, void*) override {} \
     void TextureBuilderSetDefaults(void*) override {} \

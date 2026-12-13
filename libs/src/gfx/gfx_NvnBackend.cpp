@@ -416,8 +416,12 @@ public:
     bool NvnDeviceRegisterFastClearColor(void* pNvnDevice, const f32* pColor, u32 nvnFormat) override {
         return (nvn::DeviceRegisterFastClearColor(pNvnDevice, pColor, nvnFormat) & 0xffu) == 1u;
     }
-    void NvnDeviceSetWindowOriginMode(void* pNvnDevice, u32 mode) override { nvn::DeviceSetWindowOriginMode(pNvnDevice, mode); }
-    void NvnDeviceSetDepthMode(void* pNvnDevice, u32 mode) override { nvn::DeviceSetDepthMode(pNvnDevice, mode); }
+    void NvnDeviceSetWindowOriginMode(void* pNvnDevice, nn::gfx::WindowOriginMode mode) override {
+        nvn::DeviceSetWindowOriginMode(pNvnDevice, static_cast<u32>(mode));
+    }
+    void NvnDeviceSetDepthMode(void* pNvnDevice, nn::gfx::DepthMode mode) override {
+        nvn::DeviceSetDepthMode(pNvnDevice, static_cast<u32>(mode));
+    }
     u64 GetTextureHandle(const void* pDevice, s32 textureId, s32 samplerId) override {
         return nvn::DeviceGetTextureHandle(GetNvnDevice(pDevice), textureId, samplerId);
     }
