@@ -1257,8 +1257,8 @@ struct ViewWorkEnd {
 
     /// The mask by the flags and the mode
     void UpdateMask();
-    /// The view's part of the update
-    void BeginView(RmViewRecord& view);
+    /// The view's part of the update (from view_bias_table_update)
+    GUEST_REPLACE(render_view_debug_settings) void BeginView(RmViewRecord& view);
     /// The debug draws after the opaque models (pass_visualize_opa_debug)
     void DrawOpaque(agl::DrawHolder& holder, RmViewRecord& view) const;
     /// The debug draws after the translucent models (pass_visualize_debug)
