@@ -215,8 +215,10 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
     std::string &out;
     std::string root;
     std::set<std::string> seen;
-    // the function whose body is traversed (none: a variable's or a field's initializer)
-    std::vector<const FunctionDecl *> within;
+    // what the traversal is in: a function's key, "var <name>" for a global's initializer (reached from what refers to
+    // the variable; a root when it runs code at start), "fields <class>" for the default member initializers (reached
+    // from the class's constructors); "" for anything else, a root
+    std::vector<std::string> within;
     VirtualCalls(ASTContext &c, std::string &o, std::string r) : ctx(c), out(o), root(std::move(r)) {}
 
     // (the calls and constructions of templates as instantiated, and of implicit members)
@@ -242,24 +244,37 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
         return at.isValid() && std::string(at.getFilename()).rfind(root + sub, 0) == 0;
     }
 
-    const FunctionDecl *caller() const { return within.empty() ? nullptr : within.back(); }
+    std::string caller() const { return within.empty() ? std::string() : within.back(); }
 
     // what the function the traversal is in reaches: a call, a reference (a callback), a construction, a deletion.
     // Only functions declared under the root; "" for the caller: an initializer, reached
     void reach(const FunctionDecl *to) {
         if (!to || !under(to->getCanonicalDecl()->getLocation())) return;
-        emit("edge\t" + key(caller()) + "\t" + key(to) + "\n");
+        emit("edge\t" + caller() + "\t" + key(to) + "\n");
     }
 
     bool TraverseDecl(Decl *d) {
-        auto *fn = d ? dyn_cast<FunctionDecl>(d) : nullptr;
-        if (fn && fn->doesThisDeclarationHaveABody()) {
-            within.push_back(fn);
-            bool r = RecursiveASTVisitor::TraverseDecl(d);
-            within.pop_back();
-            return r;
+        std::string at;
+        bool push = false;
+        if (auto *fn = d ? dyn_cast<FunctionDecl>(d) : nullptr; fn && fn->doesThisDeclarationHaveABody()) {
+            at = key(fn);
+            push = true;
+        } else if (auto *vd = d ? dyn_cast<VarDecl>(d) : nullptr;
+                   vd && vd->hasGlobalStorage() && !vd->isStaticLocal() && vd->getInit() && !vd->getType()->isDependentType() &&
+                   !vd->getInit()->isValueDependent()) {
+            at = "var " + name(vd);
+            push = true;
+            // (an initializer that runs code at start: a root)
+            if (!vd->getInit()->isConstantInitializer(ctx, vd->getType()->isReferenceType())) emit("root\t" + at + "\n");
+        } else if (auto *field = d ? dyn_cast<FieldDecl>(d) : nullptr; field && field->hasInClassInitializer()) {
+            at = "fields " + name(field->getParent());
+            push = true;
         }
-        return RecursiveASTVisitor::TraverseDecl(d);
+        if (!push) return RecursiveASTVisitor::TraverseDecl(d);
+        within.push_back(at);
+        bool r = RecursiveASTVisitor::TraverseDecl(d);
+        within.pop_back();
+        return r;
     }
 
     // the boundary's entries (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP; hrhost's functions), and a GUEST_VIRTUAL_DEFAULT's
@@ -283,6 +298,8 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
         }
         if (const auto *md = dyn_cast<CXXMethodDecl>(d))
             for (const CXXMethodDecl *base : md->overridden_methods()) emit("edge\t" + key(base) + "\t" + key(md) + "\n");
+        // (a constructor runs the default member initializers)
+        if (const auto *c = dyn_cast<CXXConstructorDecl>(d)) emit("edge\t" + key(c) + "\tfields " + name(c->getParent()) + "\n");
         return true;
     }
 
@@ -294,11 +311,15 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
         std::string file = at.getFilename();
         if (file.rfind(root, 0) != 0) return;
         emit("call\t" + file.substr(root.size()) + "\t" + std::to_string(at.getLine()) + "\t" + name(cls) + "\t" + fn +
-             "\t" + key(caller()) + "\n");
+             "\t" + caller() + "\n");
     }
 
     bool VisitDeclRefExpr(DeclRefExpr *e) {
-        if (!e->isTypeDependent() && !e->isValueDependent()) reach(dyn_cast<FunctionDecl>(e->getDecl()));
+        if (e->isTypeDependent() || e->isValueDependent()) return true;
+        reach(dyn_cast<FunctionDecl>(e->getDecl()));
+        // (a global's initializer: reached from what refers to the variable)
+        if (auto *vd = dyn_cast<VarDecl>(e->getDecl()); vd && vd->hasGlobalStorage() && !vd->isStaticLocal())
+            emit("edge\t" + caller() + "\tvar " + name(vd) + "\n");
         return true;
     }
 

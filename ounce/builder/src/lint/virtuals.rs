@@ -56,8 +56,9 @@ pub(crate) fn calls(_repo: &Path) -> Result<Vec<String>, String> {
 }
 
 /// The functions the boundary's entries reach: the roots (a GUEST_REPLACE, GUEST_HOOK or GUEST_WRAP; hrhost's
-/// functions; "", an initializer) and what each reaches (a call, a reference, a construction, an override, a
-/// GUEST_VIRTUAL_DEFAULT's port), transitively
+/// functions; a global's initializer that runs code at start; "", what is in no function) and what each reaches (a
+/// call, a reference, a construction, an override, a GUEST_VIRTUAL_DEFAULT's port, a global's initializer from what
+/// refers to it, the default member initializers from a constructor), transitively
 fn reached(rows: &[String]) -> std::collections::HashSet<&str> {
     let mut edges: std::collections::HashMap<&str, Vec<&str>> = Default::default();
     let mut todo: Vec<&str> = vec![""];
@@ -125,6 +126,10 @@ pub(crate) fn check_rows(rows: &[String], hosts: &[String], todo: &[(String, usi
 pub fn check(repo: &Path) -> (Vec<String>, Option<String>) {
     match calls(repo) {
         Ok(rows) => {
+            // (the scan's rows, for a look at what reaches what: OUNCE_VIRTUALS_DUMP=<file>)
+            if let Ok(path) = std::env::var("OUNCE_VIRTUALS_DUMP") {
+                let _ = std::fs::write(path, rows.join("\n"));
+            }
             let (errors, dormant) = check_rows(&rows, &host_classes(repo), &todo_classes(repo));
             let note = (dormant > 0).then(|| format!("virtual calls: {dormant} more on classes libs makes no object of, in functions no GUEST_REPLACE reaches yet (an error once one does)"));
             (errors, note)

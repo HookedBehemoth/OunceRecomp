@@ -1,2 +1,3 @@
 # class	why its objects are libs' alone: a C++ virtual call on it reads the host's vtable (ounce/builder/src/lint/virtuals.rs)
 gsys::WaterVolumeModel	WaterVolumeModel::AskWorldMatrix calls GetWorldMatrix only when !engine::IsEngineObject(this): the tests' models; the game's take CalcBoneWorldMatrix
+gsys::ParamArray	GetItem and GetCount are called only when !engine::IsEngineObject (gsys_HeightMap.cpp): the tests' arrays; the game's are read as data
