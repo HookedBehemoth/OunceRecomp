@@ -171,6 +171,7 @@ nn_sources = files(
     'src/agl/agl_DisplayFrameInit.cpp',
     'src/vi/vi_Display.cpp',
     'src/agl/agl_UniformRing.cpp',
+    'src/agl/agl_SystemInit.cpp',
     'src/agl/agl_ShaderProgramArchive.cpp',
     'src/agl/agl_ShaderProgramCreate.cpp',
     'src/gsys/gsys_Layer3D.cpp',

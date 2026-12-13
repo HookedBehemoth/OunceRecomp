@@ -1265,6 +1265,8 @@
 80905430 agl_primitive_shapes_init        # hr/renderer.cpp: builds the object at [g_84ca9c38] (from dta_create): vertex arrays over the shape vertex buffer [g_84ca9c30]+0x380; the fullscreen triangle's at +0x12c8 (attribute slot 0 = stream element 0, slot 1 = element 2), drawn by sky_draw / pass_sky_lut
 80905cc0 agl_vertex_array_setup_states    # libs/include/agl/agl_Draw.h (agl::VertexArray::SetUpStates): the 16 attribute (+0x11c) and stream (+0x160) states' defaults, each source's (+0x8, 16 bytes: buffer, element, stream) format, offset and stream, divisor 1 when instanced, the buffers' (+0x110, count +0x108) strides; +0x118 |= 1
 80906bd0 agl_vertex_buffer_setup          # libs/include/agl/agl_Draw.h (agl::VertexBuffer::SetUp): (buffer, GPUMemAddress, stride, size) the old buffer released, the place (+0xf8), stride +0x118, whole vertices +0x11c, bytes +0x120, the NVN buffer at +0x8 (render manager count +0xd28) and its cache lines flushed
+80906dd0 agl_primitive_vertex_init        # libs/include/agl/agl_SystemInit.h: (object, heap) "agl::PrimitiveVertex": its GPU memory and vertex buffer
+8090b360 agl_primitive_meshes_init        # libs/include/agl/agl_SystemInit.h: (meshes, heap) the primitive shapes' meshes and their vertex buffer
 8090ba80 ubo_block_span                   # docs/direct/pool-users.md: a block's {offset in its pool, pool size, pool, block} for agl_ssb_set_storage and the invalidate
 8090ca10 agl_index_buffer_setup           # libs/include/agl/agl_Draw.h (agl::IndexStream::SetUp): (stream, GPUMemAddress, type, count) the old buffer released, the place (+0x10), count +0x30, type +0x8, index size +0x34 (g_83f49528: 1, 2, 4), the NVN buffer at +0x38 (render manager count +0xd38) and its cache lines flushed
 8090d600 agl_primitive_shape_fullscreen_triangle # hr/renderer.cpp: "agl::PrimitiveShape": three vertices of 16 bytes (8 halves: position xyz, a normal (0,0,1), uv) at (-0.5,0.5), (1.5,0.5), (-0.5,-1.5), uv (0,0), (2,0), (0,2); its index buffer (0, 2, 1) through f_8090ca10
@@ -1527,11 +1529,31 @@
 80c31c10 fluid_area_ctor                  # docs/graphics/fluid.md 3a: the Vfx3 VolumeRenderer (2dVolume area) constructor: vtable 0x84b3f0a0 (fluid_area_param_init is slot +0x340), the record defaults
 80c49070 dta_initialize                   # work/assets/native/rt-alloc.md: DTA::initialize: entries, 7 lanes, pool record
 80c49380 dta_pool_record_create           # work/assets/native/rt-alloc.md: physical pool + 7 arenas + virtual pools
+80c49620 agl_hostpc_init                  # libs/include/agl/agl_SystemInit.h: (object, &{u8 enabled}, debug heap) "agl_hostpc"
+80c49ab0 agl_private_resource_init        # libs/include/agl/agl_SystemInit.h agl::detail::PrivateResource::Initialize: (res, heap, debug heap, work size, x4 unread, frame size, withCursor) "agl::WorkHeap" (+0x8, +0x80 the debug heap), two "agl::FrameHeap"s (+0x18, +0x20) when the frame size is not 0, the mouse cursor's texture
 80c49c80 agl_dynamic_uniform_block_init   # docs/direct/uniform-rings.md, work/assets/native/engine-layers.md: agl::utl::DynamicUniformBlockAllocator's init (from dta_create): its ring block (ubo_object_block_alloc_b, 0x100-aligned) and its slot objects (+0x48)
+80c49de0 agl_private_resource_create      # libs/include/agl/agl_SystemInit.h: agl::detail::PrivateResource's createInstance (0x120 bytes, agl::s_pScratchHeap)
+80c49eb0 agl_uniform_ring_create          # libs/include/agl/agl_SystemInit.h: agl::utl::DynamicUniformBlockAllocator's createInstance (hr_pUniformRing)
+80c49f70 agl_system_constants_create      # libs/include/agl/agl_SystemInit.h: the system constants' (agl::detail::DynamicUniformBlock) createInstance (hr_pSystemConstants)
+80c4a010 agl_graphics_settings_create     # libs/include/agl/agl_SystemInit.h: agl::GraphicsSettings's createInstance (0x48 bytes, hr_pRecordOptions)
+80c4a0b0 agl_primitive_vertex_arrays_create # libs/include/agl/agl_SystemInit.h: the primitive shapes' vertex arrays' createInstance (hr_pPrimitiveVertexArrays)
+80c4a140 agl_programs_create              # libs/include/agl/agl_SystemInit.h: the agl shader manager's createInstance (hr_pAglPrograms)
 80c4a1c0 dta_create                       # work/assets/native/rt-alloc.md, games/oot/patches/oot_probes.c: -> DTA::initialize
+80c4a780 agl_setup_nop                    # an empty function dta_create calls after the render manager's set-up
+80c4a7a0 agl_memory_pool_heap_mgr_init    # libs/include/agl/agl_SystemInit.h: (mgr, heap, debug heap) f_8005e700 on +0x28 (0x2000 from the heap), then +0x28 cleared
+80c4a7e0 agl_debug_resource_create        # libs/include/agl/agl_SystemInit.h: createInstance of [g_84ea2df0] (0x28 bytes, only its disposer), made on the debug heap when there is one
+80c4a860 agl_primitive_vertex_create      # libs/include/agl/agl_SystemInit.h: createInstance of [g_84ea2e00] (0x460 bytes), agl_primitive_vertex_init's object
+80c4a8e0 agl_frame_counter_create         # libs/include/agl/agl_SystemInit.h: the frame counter's createInstance (hr_pFrameCounter)
+80c4a970 agl_system_textures_create       # libs/include/agl/agl_SystemInit.h: the primitive textures' table's createInstance (hr_pSystemTextures)
+80c4aa10 agl_draw_filter_create           # libs/include/agl/agl_SystemInit.h: createInstance of [g_84ea1db0] (0x158 bytes, a 256-byte string at +0x8) # ? the name: its text is the arguments' "Filter = designer"
+80c4aac0 agl_dynamic_block_create         # libs/include/agl/agl_SystemInit.h: createInstance of [g_84ea2c78], agl_dynamic_block_alloc_b's object
 80c4ab80 agl_dynamic_block_alloc_b        # work/assets/native/engine-layers.md: (same group)
 80c4acc0 agl_dynamic_ubo_buffer_init      # libs/src/agl/agl_UniformRing.cpp (agl::DynamicUniformBlock::Init): (block, heap) from dta_create: 64 KB of GPU memory "agl::detail::DynamicUniformBlock" into +0x8 (ubo_object_block_alloc, 0x100-aligned, kind 2) and the NVN buffer +0x48 over it (counted at the render manager's +0xd2c), its address +0x78
+80c4ae10 agl_draw_filter_init             # libs/include/agl/agl_SystemInit.h: (filter, heap, buffer {top, size}) its string emptied, the buffer's text appended; "Icon = DRAW, Order = -1" to f_80cf7f90
+80c4b0e0 gsys_query_pool_create           # libs/include/agl/agl_SystemInit.h: the occlusion queries' pool's createInstance (gsys::s_pQueryPool)
+80c4b2e0 agl_primitive_meshes_create      # libs/include/agl/agl_SystemInit.h: the primitive shapes' meshes' createInstance (hr_pPrimitiveMeshes)
 80c4ca20 agl_rm_samplers_alloc            # libs/include/agl/agl_DrawHolder.h agl::RegisteredSamplerArray::Allocate (GUEST_CALL): (array, count, heap) count x 0x80 from the heap (sead_heap_try_alloc), each a new sampler's description (linear, clamped, levels to 15), none made
+80c4cac0 agl_render_manager_init          # libs/include/agl/agl_SystemInit.h agl::InitializeRenderManager (GUEST_REPLACE): (manager, arg = agl init arg +0x1a8, heap, debug heap) dta_create's: a jump to agl_driver_mgr_dl
 80c4cad0 agl_driver_mgr_dl                # libs/include/agl/agl_DrawHolder.h agl::RenderManager::Initialize (GUEST_REPLACE): (manager, arg, heap, time stamp heap) agl::driver::GraphicsDriverMgr TemporaryDL / CopyDL / Condition: blocks, storage classes, texture and sampler objects, the lists' memory, the uses' records, then gfx_device_queues_events_init on +0x28
 80c4d6e0 agl_ssb_set_storage              # libs/src/agl/agl_UniformBlockAlloc.cpp (agl::ShaderStorageBlock::SetStorage): an agl buffer (NVN buffer at +0x50) over a block span of w2 bytes, one copy of one element
 80c4da80 agl_dynamic_block_alloc_c        # work/assets/native/engine-layers.md: (same group)
@@ -1649,10 +1671,14 @@
 80cff070 texdata_noise_cellular_ctor     # docs/graphics/post-chain.md "Open questions": the cellular noise generator (0x290 B, vtable g_84c1f918, random_scale); rendered 64x64x64
 80d03050 view_helper_create               # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x19e8, &{view count, options +0x1f18}, context)
 80d05a10 local_depth_shadow_ctor          # docs/graphics/shadows.md "The depth bias": the LocalDepthShadow object's init; bias +0xb4c factor 7, +0xb50 units 0.2, +0xb54 factor 5, +0xb58 units 100000
+80d30ce0 agl_render_manager_create        # libs/include/agl/agl_SystemInit.h: the render manager's (agl::driver::GraphicsDriverMgr) createInstance (0xe18 bytes, [GOT 0x84ca2d60])
 80d32e20 render_dl_buffer_construct       # libs/include/agl/agl_DriverQueues.h agl::lyr::RenderDLBuffer::Construct (GUEST_CALL): (0x158 bytes)
 80d34500 gfx_device_construct             # libs/include/agl/agl_DrawHolder.h agl::ConstructGraphicsDevice (GUEST_REPLACE): the graphics device object at [0x84cacc98]
 80d345f0 gfx_device_base_construct        # libs/include/agl/agl_DrawHolder.h agl::ConstructGraphicsDeviceBase (GUEST_CALL): gfx_device_construct's base: sead's disposer (f_8069e370), the class 0x84c18b80, +0x20/+0x28 zero
 80d34630 gfx_primary_queue_reset          # libs/include/agl/agl_DrawHolder.h agl::ResetPrimaryQueue (GUEST_CALL): (device+0x30) its fields cleared, +0x130 1, +0x138 -1
+80d35a60 agl_memory_pool_heap_mgr_create  # libs/include/agl/agl_SystemInit.h: agl::detail::MemoryPoolHeapMgr's createInstance (0xd0 bytes, s_pMemoryPoolHeapMgr)
+80d35b60 agl_hostpc_create                # libs/include/agl/agl_SystemInit.h: createInstance of [g_84ea1d80] (0x178 bytes), on the agl arguments' heap as it is
+80d371c0 dta_instance_create              # libs/include/agl/agl_SystemInit.h: agl::utl::DynamicTextureAllocator's createInstance (hr_pDynamicTextures)
 80d37700 gfx_polygon_offset_ctor          # docs/graphics/shadows.md: game::gfx::PolygonOffset (0x48 bytes): Offset +0x38 = 3, Scale +0x3c = 0.2
 80d377b0 view_work_1c8_create             # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x1c8, &arg, context) the work item +0x1c8 made
 80d5ba00 zstd_get_error_code              # work/assets/zstd.md
@@ -1772,6 +1798,7 @@
 80f26840 occl_query_node_create           # docs/graphics/injection.md "Row 11": factory of the 0x50-byte logic node (vtable 0x84aaace0) whose per-frame function is occl_query_job; registered by f_81074250 under hash 0x3396e549
 80f401b0 player_equip_reload              # games/oot/patches/scenario.c: (status manager, flags): bit 0 clear: player_equip_load_slot of slots 0, 6-10, 13-16 of the equipment owner +0x470 from PlayerStatus
 80f404a0 heap_operator_new_array_size     # tools/re/image.py exports (main): operator new[]
+80f46ab0 agl_init_arg_construct           # libs/include/agl/agl_SystemInit.h agl::InitArg::Construct: agl's set-up arguments' defaults (0x278 bytes; the draw filter's buffer +0x90, the render manager's +0x1a8 by gfx_queue_memory_defaults); the system task's prepare's
 80f46c30 gfx_queue_memory_defaults        # libs/include/agl/agl_GraphicsSettings.h agl::QueueMemorySettings::SetDefaults (GUEST_REPLACE): (settings 0xc0) agl init params' +0xb0 / +0x1a8: six queues' (compute, command, control) from nvnDeviceGetInteger 0x55, 0x51, 0x5b, which made, the DL buffer's sizes (gfx_device_queues_events_init's)
 80f46f80 agl_init_params                  # work/assets/native/engine-layers.md: "AglWork", "AglFrame", "DynamicTextureAllocatorMem" ..
 80f471c0 heap_operator_new_size           # tools/re/image.py exports (main): operator new
