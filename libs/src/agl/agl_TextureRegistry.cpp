@@ -119,27 +119,27 @@ void ResetUseRecord(const RenderManager& manager, const TextureObject& object) {
     constexpr u64 kUsedSize = 0x10;
     const u64 begin = nn::util::AlignDown(offset, kCacheLine);
     const u64 end = nn::util::AlignUp(offset + kUsedSize, kCacheLine);
-    const auto isCached = [&] { return (nn::gfx::MemoryPool::GetFlags(&pool) & nn::gfx::MemoryPoolProperty_CpuCached) != 0; };
-    if (isCached()) nn::gfx::MemoryPool::InvalidateMappedRange(&pool, static_cast<s64>(begin), end - begin);
+    const auto isCached = [&] { return (nn::gfx::MemoryPool::GetFlags(pool.GetNvnMemoryPool()) & nn::gfx::MemoryPoolProperty_CpuCached) != 0; };
+    if (isCached()) nn::gfx::MemoryPool::InvalidateMappedRange(pool.GetNvnMemoryPool(), static_cast<s64>(begin), end - begin);
     auto& record = *reinterpret_cast<UseRecord*>(static_cast<u8*>(pool.GetCpuAddress()) + offset);
     record.value = 1;
     record.unk08 = 0;
-    if (isCached()) nn::gfx::MemoryPool::FlushMappedRange(&pool, static_cast<s64>(begin), end - begin);
+    if (isCached()) nn::gfx::MemoryPool::FlushMappedRange(pool.GetNvnMemoryPool(), static_cast<s64>(begin), end - begin);
 }
 
 /// A texture object made over the memory, and its id; -1: none is left
-s32 RegisterNewTexture(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const void* pView,
+s32 RegisterNewTexture(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const NvnTextureViewObject* pView,
                        const char* pName) {
     TextureHandle* pHandle = TakeTextureHandle(manager, kNoTexture);
     if (pHandle == nullptr) return kNoTexture;
     const nn::gfx::TextureDesc desc = MakeTextureDesc(shape);
     TextureObject& object = *pHandle->pObject;
-    std::memset(object.nvnTexture, 0, sizeof(object.nvnTexture));
-    nn::gfx::Texture::Init(object.nvnTexture, GetGraphicsDevice().pGfxDevice, desc,
-                           const_cast<detail::MemoryPool*>(memory.pPool), static_cast<s64>(memory.offset));
+    std::memset(&object.nvnTexture, 0, sizeof(object.nvnTexture));
+    nn::gfx::Texture::Init(&object.nvnTexture, GetGraphicsDevice().pGfxDevice, desc,
+                           const_cast<detail::MemoryPool*>(memory.pPool)->GetNvnMemoryPool(), static_cast<s64>(memory.offset));
     nn::os::AtomicRef<s32>(manager.textureObjectCount).fetch_add(1);
 
-    const s32 id = RegisterTexture(manager, object.nvnTexture, pView, pName);
+    const s32 id = RegisterTexture(manager, &object.nvnTexture, pView, pName);
     if (id == kNoTexture) {
         const Lock lock(manager.textureMutex);
         ReleaseTextureHandle(manager, *pHandle);
@@ -152,10 +152,10 @@ s32 RegisterNewTexture(RenderManager& manager, const GPUMemAddress& memory, cons
 }
 
 /// Another id for a registered texture, seen through the view; -1: none is left
-s32 RegisterAgain(RenderManager& manager, s32 id, const void* pView) {
+s32 RegisterAgain(RenderManager& manager, s32 id, const NvnTextureViewObject* pView) {
     TextureHandle* pHandle = TakeTextureHandle(manager, id);
     if (pHandle == nullptr) return kNoTexture;
-    const s32 newId = RegisterTexture(manager, pHandle->pObject->nvnTexture, pView, nullptr);
+    const s32 newId = RegisterTexture(manager, &pHandle->pObject->nvnTexture, pView, nullptr);
     if (newId == kNoTexture) {
         const Lock lock(manager.textureMutex);
         ReleaseTextureHandle(manager, *pHandle);
@@ -196,7 +196,7 @@ void TextureData::Unregister() {
     registeredShape = {};
 }
 
-void TextureData::Reregister(const void* pView, bool isForced) {
+void TextureData::Reregister(const NvnTextureViewObject* pView, bool isForced) {
     RenderManager& manager = GetRenderManager();
     if (memory.pPool == nullptr) {
         if (textureId != NoTexture) Unregister();
@@ -255,7 +255,7 @@ void TextureData::Show(const TextureData& texture) {
     state = texture.state;
 }
 
-s32 RegisterTextureView(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const void* pView,
+s32 RegisterTextureView(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const NvnTextureViewObject* pView,
                         const char* pName) {
     return RegisterNewTexture(manager, memory, shape, pView, pName);
 }
@@ -343,7 +343,7 @@ void DrainReleasedTextures(RenderManager& manager, u32 list) {
 
 // texture_object_finalize
 void FinalizeTextureObject(RenderManager& manager, TextureObject& object) {
-    nn::gfx::Texture::Finalize(object.nvnTexture);
+    nn::gfx::Texture::Finalize(&object.nvnTexture);
     nn::os::AtomicRef<s32>(manager.textureObjectCount).fetch_sub(1, nn::os::MemoryOrder_Relaxed);
 }
 
@@ -361,7 +361,7 @@ void ReleaseTextureHandle(RenderManager& manager, TextureHandle& handle) {
     manager.unusedHandles.Add(&handle);
 }
 
-void FillTextureBuilder(const DynamicTextureShape& shape, void* pBuilder) {
+void FillTextureBuilder(const DynamicTextureShape& shape, NvnTextureBuilderObject* pBuilder) {
     nn::gfx::GetResourceBackend().TextureBuilderFill(pBuilder, GetGraphicsDevice().pGfxDevice, MakeTextureDesc(shape));
 }
 
@@ -382,7 +382,7 @@ TextureHandle* TakeTextureHandle(RenderManager& manager, const s32& id) {
     return pHandle;
 }
 
-s32 RegisterTexture(RenderManager& manager, const void* pNvnTexture, const void* pView, const char* pName) {
+s32 RegisterTexture(RenderManager& manager, const NvnTextureObject* pNvnTexture, const NvnTextureViewObject* pView, const char* pName) {
     struct Result {
         s64 index;
         bool isFound;
@@ -406,7 +406,7 @@ s32 RegisterTexture(RenderManager& manager, const void* pNvnTexture, const void*
     GraphicsDevice& device = GetGraphicsDevice();
     {
         const Lock lock(device.texturePoolMutex);
-        nn::gfx::RegisterTexture(device.texturePool, id, pNvnTexture, pView);
+        nn::gfx::RegisterTexture(&device.texturePool, id, pNvnTexture, pView);
     }
     texture.pNvnTexture = pNvnTexture;
     texture.flags = (nn::gfx::Texture::GetFlags(pNvnTexture) & kNvnTextureFlag_Compressible) != 0 ? RegisteredTexture::Flag_ClearAtUse : 0u;
@@ -439,7 +439,6 @@ void GraphicsDevice::CreateDescriptorPools(void* pHeap) {
     constexpr u32 kPage = 0x1000;
     constexpr u32 kMinFilter_LinearMipmapNearest = 3;
     constexpr u32 kMagFilter_Linear = 1;
-    constexpr u64 kNvnMemoryPoolSize = 0x100;
 
     auto* pDevice = static_cast<nn::gfx::Device*>(engine::heap_alloc(sizeof(nn::gfx::Device), pHeap, 8));
     std::memset(pDevice, 0, sizeof(nn::gfx::Device));
@@ -454,26 +453,26 @@ void GraphicsDevice::CreateDescriptorPools(void* pHeap) {
     gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_SamplerDescriptorSize, &samplerSize);
     gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_ReservedTextureDescriptors, &reservedTextures);
     gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_ReservedSamplerDescriptors, &reservedSamplers);
-    pDescriptorPool = engine::heap_alloc(kNvnMemoryPoolSize, pHeap, 8);
+    pDescriptorPool = static_cast<NvnMemoryPoolObject*>(engine::heap_alloc(sizeof(NvnMemoryPoolObject), pHeap, 8));
     // (whole pages, rounded up in 32 bits; the last page's start where that would wrap)
     const u32 size = static_cast<u32>(samplerSize) * static_cast<u32>(samplerCount) +
                static_cast<u32>(textureSize) * static_cast<u32>(textureCount);
     const nn::mem::AlignedAllocation storage = engine::AlignedAllocate(pHeap, size, kPage);
-    alignas(8) u8 builder[0x100];   // (an NVNmemoryPoolBuilder, which its defaults fill)
-    gfx.MemoryPoolBuilderSet(builder, pNvnDevice, kDescriptorPoolFlags, storage.pMemory, storage.size);
+    NvnObjectStorage<NvnMemoryPoolBuilderObject, 0x100> builder;   // (its defaults fill it)
+    gfx.MemoryPoolBuilderSet(&builder.object, pNvnDevice, kDescriptorPoolFlags, storage.pMemory, storage.size);
     engine::BeginPoolRole(engine::PoolRole::Host, "desc_pools_create");
-    gfx.MemoryPoolInitialize(pDescriptorPool, builder);
+    gfx.MemoryPoolInitialize(pDescriptorPool, &builder.object);
     engine::EndPoolRole();
-    gfx.SamplerPoolInitialize(samplerPool, pDescriptorPool, 0, samplerCount);
-    gfx.TexturePoolInitialize(texturePool, pDescriptorPool, static_cast<s64>(samplerSize) * samplerCount, textureCount);
+    gfx.SamplerPoolInitialize(&samplerPool, pDescriptorPool, 0, samplerCount);
+    gfx.TexturePoolInitialize(&texturePool, pDescriptorPool, static_cast<s64>(samplerSize) * samplerCount, textureCount);
     nextSamplerId = reservedSamplers;
     nextTextureId = reservedTextures;
     // (the game reads the tick and keeps nothing of it)
     nn::os::GetSystemTick();
-    gfx.SamplerInitFiltered(defaultSampler, pNvnDevice, kMinFilter_LinearMipmapNearest, kMagFilter_Linear);
+    gfx.SamplerInitFiltered(&defaultSampler, pNvnDevice, kMinFilter_LinearMipmapNearest, kMagFilter_Linear);
     nn::os::LockMutex(&samplerPoolMutex);
     defaultSamplerId = nn::os::AtomicRef<s32>(nextSamplerId).fetch_add(1, nn::os::MemoryOrder_Relaxed);
-    gfx.RegisterSampler(samplerPool, defaultSamplerId, defaultSampler);
+    gfx.RegisterSampler(&samplerPool, defaultSamplerId, &defaultSampler);
     nn::os::UnlockMutex(&samplerPoolMutex);
 }
 

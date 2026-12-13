@@ -205,7 +205,7 @@ nn::g3d::ShapeObj MakeShapeObj(const ShapeObjImage& image) {
 
 nn::gfx::Buffer MakeBuffer(nn::test::TestNativeBuffer* pHandle) {
     nn::gfx::Buffer buffer;
-    buffer.SetHandle(pHandle);
+    buffer.SetHandle(reinterpret_cast<NvnBufferObject*>(pHandle));
     return buffer;
 }
 

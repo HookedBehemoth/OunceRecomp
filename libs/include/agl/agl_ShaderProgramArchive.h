@@ -28,8 +28,8 @@ struct ResBinaryShaderArchiveData {
     u32 programsOffset;        // +0x14: the stage records' table, from the body
     u32 codeSize;              // +0x18
     u32 codeOffset;            // +0x1c: from the file
-    u8 nvnMemoryPool[0x100];   // +0x20: the code's NVNmemoryPool (its buffer address 0: not made yet)
-    u8 nvnBuffer[0x30];        // +0x120: an NVNbuffer over the code
+    NvnMemoryPoolObject nvnMemoryPool;   // +0x20: the code's pool (its buffer address 0: not made yet)
+    NvnBufferObject nvnBuffer;           // +0x120: a buffer over the code
 
     u8* GetBody() { return reinterpret_cast<u8*>(this) + BodyOffset; }
     u8* GetTable() { return GetBody() + programsOffset; }

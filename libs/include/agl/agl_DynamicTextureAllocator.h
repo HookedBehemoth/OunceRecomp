@@ -290,7 +290,7 @@ struct TextureData {
 
     /// Registers the texture again when its memory or shape changed, or (isForced) its format may be compressed; with a
     /// view in any case, under a new id (desc_reregister)
-    GUEST_REPLACE(desc_reregister) void Reregister(const void* pView, bool isForced);
+    GUEST_REPLACE(desc_reregister) void Reregister(const NvnTextureViewObject* pView, bool isForced);
     u32 GetWidth() const;
     u32 GetHeight() const;
     /// The CPU's cache of a range of the memory (from its start), and of all the second memory, made stale, where their

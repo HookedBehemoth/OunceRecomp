@@ -23,8 +23,8 @@ namespace {
 agl::DrawHolder& HolderOf(const JobContext& ctx) {
     return *ctx.job;
 }
-void* Marked(void* pCmd) {
-    static_cast<u8*>(pCmd)[0x10] = 1;
+NvnCommandBufferObject* Marked(NvnCommandBufferObject* pCmd) {
+    pCmd->reserved[0x10] = 1;
     return pCmd;
 }
 
@@ -164,7 +164,7 @@ void BindMaterialState(JobContext& ctx, const SetupShapeItem& item) {
 
 // ---- The program, and the pass's blocks and textures --------------------------------
 
-void BindMaterialBlock(void* pCmd, const ModelUnit& unit, u16 index, u32 location, u32 copy) {
+void BindMaterialBlock(NvnCommandBufferObject* pCmd, const ModelUnit& unit, u16 index, u32 location, u32 copy) {
     const Material& material = *unit.GetMaterial(index);
     if (material.blockSize == 0) return;
     const auto* pBuffers = static_cast<const nn::gfx::Buffer*>(material.pBuffers);
@@ -191,7 +191,7 @@ bool BindPassUniforms(JobContext& ctx, const DrawProgram& program) {
     }
     if (!changed) return false;
 
-    void* pCmd = HolderOf(ctx).pCommands;
+    NvnCommandBufferObject* pCmd = HolderOf(ctx).pCommands;
     if (Change(ctx.viewLocation, view)) {
         agl::BindBlock(pCmd, *ctx.pViewBlock, view, 0);
     }
@@ -219,7 +219,7 @@ void BindPassStorages(JobContext& ctx, const DrawProgram& program, bool uniforms
             ctx.flags &= ~ContextBits::SharedStorages;
         }
         if (Change(ctx.storageTable, program.pStorages->table)) {
-            void* pCmd = HolderOf(ctx).pCommands;
+            NvnCommandBufferObject* pCmd = HolderOf(ctx).pCommands;
             const agl::UniformBlock* const pBlocks[2] = {ctx.pPass->pBlocks538[0], ctx.pPass->pBlocks538[1]};
             for (s32 i = 0; i < 2; ++i) {
                 if (Change(ctx.passLocations[i], pLocations[i])) agl::BindBlock(pCmd, *pBlocks[i], pLocations[i], 0);
@@ -231,7 +231,7 @@ void BindPassStorages(JobContext& ctx, const DrawProgram& program, bool uniforms
 }
 
 /// A sampler of the pass, brought up to date when something changed
-void BindSampler(void* pCmd, u32 location, const void* pSampler) {
+void BindSampler(NvnCommandBufferObject* pCmd, u32 location, const void* pSampler) {
     auto& sampler = *static_cast<agl::TextureSamplerData*>(const_cast<void*>(pSampler));
     sampler.Refresh();
     agl::BindTextureIds(pCmd, location, sampler.textureId, static_cast<u16>(sampler.samplerId));
@@ -242,7 +242,7 @@ void BindPassTextures(JobContext& ctx, const DrawProgram& program) {
     const TextureLocations& textures = *program.pTextures;
     if (!Change(ctx.textureTable, textures.table)) return;
 
-    void* pCmd = HolderOf(ctx).pCommands;
+    NvnCommandBufferObject* pCmd = HolderOf(ctx).pCommands;
     for (s32 i = 0; i < TextureLocations::Count; ++i) {
         const u32 location = textures.locations[i];
         if (((textures.mask >> i) & 1u) == 0 || location == agl::LocationWord::kNone) continue;
@@ -260,8 +260,8 @@ void BindPassTextures(JobContext& ctx, const DrawProgram& program) {
 
 void BindProgram(JobContext& ctx, const DrawProgram& program) {
     if (ctx.pBoundProgram == &program) return;
-    nn::gfx::CommandBuffer(HolderOf(ctx).nvnCommands).GetBackend()->BindProgram(
-        HolderOf(ctx).nvnCommands, program.pNvnProgram, program.stages);
+    nn::gfx::CommandBuffer(&HolderOf(ctx).nvnCommands).GetBackend()->BindProgram(
+        &HolderOf(ctx).nvnCommands, program.pNvnProgram, program.stages);
     ctx.vertexState = 0;
     ctx.pBoundProgram = &program;
     const bool uniformsChanged = BindPassUniforms(ctx, program);
@@ -272,7 +272,7 @@ void BindProgram(JobContext& ctx, const DrawProgram& program) {
 // ---- The sets of blocks -------------------------------------------------------------
 
 /// Binds the set's blocks the program reads; a bit per bound block (DrawBlockSet::mask's)
-u32 BindBlockSet(const DrawBlockSet& set, void* pCmd, const DrawProgram& program, s32 copy) {
+u32 BindBlockSet(const DrawBlockSet& set, NvnCommandBufferObject* pCmd, const DrawProgram& program, s32 copy) {
     u32 bound = 0;
     const auto bind = [&](const agl::UniformBlock* pBlock, u32 location, s32 bit) {
         if (location == agl::LocationWord::kNone || pBlock == nullptr) return;
@@ -333,8 +333,8 @@ struct VertexInput {
         s32 streamCount = 0;                        // +0x04
         s32 attributeCount = 0;                     // +0x08
         u32 unk0c = 0;
-        const void* pStreams = nullptr;             // +0x10
-        const void* pAttributes = nullptr;          // +0x18
+        const NvnVertexStreamStateObject* pStreams = nullptr;      // +0x10
+        const NvnVertexAttribStateObject* pAttributes = nullptr;   // +0x18
     };
 
     Buffer buffers[16];          // +0x000
@@ -399,12 +399,12 @@ const VertexInput& GetVertexInput(const ShapeResource& shape, s32 slot) {
     return *static_cast<const VertexInput*>(shape.ppVertexInputs[shape.slots[slot].vertexInput]);
 }
 
-void BindVertexBuffer(void* pCmd, s32 index, const nn::gfx::Buffer& buffer, u32 size) {
+void BindVertexBuffer(NvnCommandBufferObject* pCmd, s32 index, const nn::gfx::Buffer& buffer, u32 size) {
     nn::gfx::CommandBuffer(pCmd).SetVertexBuffer(index, nn::gfx::GpuAddress(GetBufferAddress(buffer)), 0, size);
 }
 
 /// The vertex input of a shape's program slot, the slot's own block and the meshlet indices
-void BindShapeInputs(const ShapeResource& shape, void* pCmd, s32 slot) {
+void BindShapeInputs(const ShapeResource& shape, NvnCommandBufferObject* pCmd, s32 slot) {
     const ShapeProgramSlot& programSlot = shape.slots[slot];
     if (programSlot.pProgramObject == nullptr) return;
     const auto& program = *static_cast<const DrawProgram*>(programSlot.pProgramObject);
@@ -461,7 +461,7 @@ void BindMaterialTextures(const SetupShapeItem& item, agl::DrawHolder& holder, c
 void BindItemResources(const SetupShapeItem& item, agl::DrawHolder& holder, const DrawProgram* pProgram,
                        const ProgramTextures* pTextures, u32 view, u32 copy, bool overridden) {
     if (pProgram == nullptr) return;
-    void* pCmd = holder.pCommands;
+    NvnCommandBufferObject* pCmd = holder.pCommands;
     const ModelUnit& unit = GetModel(item);
     const UniformLocations& locations = *pProgram->pUniforms;
 
@@ -505,7 +505,7 @@ void BindItemResources(const SetupShapeItem& item, agl::DrawHolder& holder, cons
 namespace {
 
 /// The shape's own blocks of a view after the first
-void BindViewShapeBlocks(const SetupShapeItem& item, void* pCmd, const DrawProgram& program, u32 view, u32 copy) {
+void BindViewShapeBlocks(const SetupShapeItem& item, NvnCommandBufferObject* pCmd, const DrawProgram& program, u32 view, u32 copy) {
     const ModelUnit& unit = GetModel(item);
     const nn::g3d::ShapeObj& shape = unit.pShapeEntries[item.shapeIndex];
     BindShapeBlock(pCmd, shape, program.pUniforms->shape, view, static_cast<s32>(copy));
@@ -532,7 +532,7 @@ void BindItemTextures(const SetupShapeItem& item, agl::DrawHolder& holder, s32 s
     BindMaterialTextures(item, holder, *static_cast<const ProgramTextures*>(item.pShape->slots[slot].pTextures), false);
 }
 
-void BindVertexInput(const ShapeResource& shape, void* pCmd, s32 slot) {
+void BindVertexInput(const ShapeResource& shape, NvnCommandBufferObject* pCmd, s32 slot) {
     const VertexInput& input = GetVertexInput(shape, slot);
     if (input.isSet == 0) return;
     nn::gfx::CommandBuffer cmd(pCmd);
@@ -543,7 +543,7 @@ void BindVertexInput(const ShapeResource& shape, void* pCmd, s32 slot) {
     }
 }
 
-void BindShapeBlock(void* pCmd, const nn::g3d::ShapeObj& shape, u32 location, u32 view, s32 copy) {
+void BindShapeBlock(NvnCommandBufferObject* pCmd, const nn::g3d::ShapeObj& shape, u32 location, u32 view, s32 copy) {
     const s32 index = copy + (shape.IsPerView() ? static_cast<s32>(view) * shape.GetViewStride() : 0);
     agl::BindUniformRange(pCmd, location, GetBufferAddress(*shape.GetShapeBlockSlot(index)), kShapeBlockSize);
 }
@@ -567,7 +567,7 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
     BindEnv(ctx, item);
 
     agl::DrawHolder& holder = HolderOf(ctx);
-    void* pCmd = holder.pCommands;
+    NvnCommandBufferObject* pCmd = holder.pCommands;
     const ModelUnit& unit = GetModel(item);
     const u32 copy = GetCopy(unit);
     const auto& program = *static_cast<const DrawProgram*>(ctx.pBoundProgram);
@@ -619,7 +619,7 @@ const IndexStreamView& GetStreamView(const ShapeOcclusionQuery& query, u32 view)
 
 }  // namespace
 
-bool BindIndexStream(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view, s32 lod) {
+bool BindIndexStream(const ShapeOcclusionQuery& query, NvnCommandBufferObject* pNvnCommands, u32 view, s32 lod) {
     if (query.indexStreamLocation == agl::LocationWord::kNone) return false;
     const IndexStreamView& stream = GetStreamView(query, view);
     if (stream.pBlock == nullptr) return false;
@@ -629,7 +629,7 @@ bool BindIndexStream(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 v
     return true;
 }
 
-void DrawIndexStreamLod(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view, s32 lod) {
+void DrawIndexStreamLod(const ShapeOcclusionQuery& query, NvnCommandBufferObject* pNvnCommands, u32 view, s32 lod) {
     const IndexStreamView& stream = GetStreamView(query, view);
     const u64 arguments = stream.pBlock->GetBaseAddress() + stream.offset + stream.lodSize * static_cast<u64>(static_cast<s64>(lod));
     nn::gfx::CommandBuffer(pNvnCommands).DrawElementsIndirect(

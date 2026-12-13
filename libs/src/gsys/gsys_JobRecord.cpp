@@ -273,7 +273,7 @@ void BindStateGroupPlain(JobDrawContext& ctx, JobStateBindContext& sb, u32 group
 
 /// The state class's blend, colour, depth, stencil and polygon state, written to the command buffer
 void WriteStateClass(nn::gfx::CommandBuffer& cmd, const JobStateBindContext& sb) {
-    void* pCmd = cmd.GetNativeCommandBuffer();
+    NvnCommandBufferObject* pCmd = cmd.GetNativeCommandBuffer();
     nn::gfx::BlendDesc blend;
     blend.blendEnableMask = sb.blendTargets;
     blend.logicOp = static_cast<u32>(nn::gfx::LogicOp::Copy);
@@ -381,7 +381,7 @@ void BindStateClassPlain(JobDrawContext& ctx, JobStateBindContext& sb, const Job
         }
     }
     if ((word & StateWord::kNoStateWrites) == 0) {
-        if (void* pCmd = ctx.pJob->commandBuffer.GetNativeCommandBuffer()) {
+        if (NvnCommandBufferObject* pCmd = ctx.pJob->commandBuffer.GetNativeCommandBuffer()) {
             nn::gfx::CommandBuffer cmd(pCmd);
             WriteStateClass(cmd, sb);
         }

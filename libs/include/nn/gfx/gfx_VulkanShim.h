@@ -59,43 +59,39 @@ public:
     void SetDispatch(const VulkanDispatch* pDispatch) { m_pDispatch = pDispatch; }
     const VulkanDispatch* GetDispatch() const { return m_pDispatch; }
 
-    void BindBlendState(void* pCmd, const BlendTargetState* pState) override;
-    void BindChannelMaskState(void* pCmd, const void* pState) override;
-    void BindColorState(void* pCmd, const void* pState) override;
-    void SetBlendColor(void* pCmd, const f32 rgba[4]) override;
-    void CopyTextureToBuffer(void* pCmd, const void* pFrom, const void* pFromView, const CopyRegion* pFromRegion,
-                             u64 toAddress, u32 flags) override;
-    void CopyBufferToTexture(void* pCmd, u64 fromAddress, const void* pTo, const void* pToView, const CopyRegion* pToRegion,
-                             u32 flags) override;
+    void BindBlendState(NvnCommandBufferObject* pCmd, const BlendTargetState* pState) override;
+    void BindChannelMaskState(NvnCommandBufferObject* pCmd, const NvnChannelMaskStateObject* pState) override;
+    void BindColorState(NvnCommandBufferObject* pCmd, const NvnColorStateObject* pState) override;
+    void SetBlendColor(NvnCommandBufferObject* pCmd, const f32 rgba[4]) override;
+    void CopyTextureToBuffer(NvnCommandBufferObject* pCmd, const NvnTextureObject* pFrom, const NvnTextureViewObject* pFromView, const CopyRegion* pFromRegion, u64 toAddress, u32 flags) override;
+    void CopyBufferToTexture(NvnCommandBufferObject* pCmd, u64 fromAddress, const NvnTextureObject* pTo, const NvnTextureViewObject* pToView, const CopyRegion* pToRegion, u32 flags) override;
 
-    void BindDepthStencilState(void* pCmd, const void* pState) override;
-    void SetStencilValueMask(void* pCmd, u32 faces, u32 mask) override;
-    void SetStencilMask(void* pCmd, u32 faces, u32 mask) override;
-    void SetStencilRef(void* pCmd, u32 faces, u32 ref) override;
-    void SetDepthBounds(void* pCmd, bool enable, f32 nearVal, f32 farVal) override;
+    void BindDepthStencilState(NvnCommandBufferObject* pCmd, const NvnDepthStencilStateObject* pState) override;
+    void SetStencilValueMask(NvnCommandBufferObject* pCmd, u32 faces, u32 mask) override;
+    void SetStencilMask(NvnCommandBufferObject* pCmd, u32 faces, u32 mask) override;
+    void SetStencilRef(NvnCommandBufferObject* pCmd, u32 faces, u32 ref) override;
+    void SetDepthBounds(NvnCommandBufferObject* pCmd, bool enable, f32 nearVal, f32 farVal) override;
 
-    void BindPolygonState(void* pCmd, const void* pState) override;
-    void SetPolygonOffsetClamp(void* pCmd, f32 factor, f32 units, f32 clamp) override;
-    void BindMultisampleState(void* pCmd, const void* pState) override;
-    void SetSampleMask(void* pCmd, u32 mask) override;
-    void SetDepthClamp(void* pCmd, bool enable) override;
-    void SetRasterizerDiscard(void* pCmd, bool enable) override;
-    void SetConservativeRasterEnable(void* pCmd, bool enable) override;
+    void BindPolygonState(NvnCommandBufferObject* pCmd, const NvnPolygonStateObject* pState) override;
+    void SetPolygonOffsetClamp(NvnCommandBufferObject* pCmd, f32 factor, f32 units, f32 clamp) override;
+    void BindMultisampleState(NvnCommandBufferObject* pCmd, const NvnMultisampleStateObject* pState) override;
+    void SetSampleMask(NvnCommandBufferObject* pCmd, u32 mask) override;
+    void SetDepthClamp(NvnCommandBufferObject* pCmd, bool enable) override;
+    void SetRasterizerDiscard(NvnCommandBufferObject* pCmd, bool enable) override;
+    void SetConservativeRasterEnable(NvnCommandBufferObject* pCmd, bool enable) override;
 
-    void BindProgram(void* pCmd, const void* pProgram, u32 stageBits) override;
-    void BindVertexAttribState(void* pCmd, s32 count, const void* pAttribs) override;
-    void BindVertexStreamState(void* pCmd, s32 count, const void* pStreams) override;
-    void BindVertexBuffer(void* pCmd, s32 index, u64 address, usize size) override;
-    void BindUniformBuffer(void* pCmd, u32 stage, s32 slot, u64 address, usize size) override;
-    void BindStorageBuffer(void* pCmd, u32 stage, s32 slot, u64 address, usize size) override;
+    void BindProgram(NvnCommandBufferObject* pCmd, const NvnProgramObject* pProgram, u32 stageBits) override;
+    void BindVertexAttribState(NvnCommandBufferObject* pCmd, s32 count, const NvnVertexAttribStateObject* pAttribs) override;
+    void BindVertexStreamState(NvnCommandBufferObject* pCmd, s32 count, const NvnVertexStreamStateObject* pStreams) override;
+    void BindVertexBuffer(NvnCommandBufferObject* pCmd, s32 index, u64 address, usize size) override;
+    void BindUniformBuffer(NvnCommandBufferObject* pCmd, u32 stage, s32 slot, u64 address, usize size) override;
+    void BindStorageBuffer(NvnCommandBufferObject* pCmd, u32 stage, s32 slot, u64 address, usize size) override;
 
-    u64 GetTextureHandle(void* pDevice, u32 textureId, u32 samplerId) override;
-    void BindTexture(void* pCmd, u32 stage, s32 slot, u64 handle) override;
+    u64 GetTextureHandle(const Device* pDevice, u32 textureId, u32 samplerId) override;
+    void BindTexture(NvnCommandBufferObject* pCmd, u32 stage, s32 slot, u64 handle) override;
 
-    void DrawArraysInstanced(void* pCmd, u32 topology, s32 firstVertex, s32 vertexCount, s32 instanceCount,
-                             s32 baseInstance) override;
-    void DrawElementsInstanced(void* pCmd, u32 topology, u32 indexType, u64 indexBufferAddress, s32 indexCount,
-                               s32 baseVertex, s32 instanceCount, s32 baseInstance) override;
+    void DrawArraysInstanced(NvnCommandBufferObject* pCmd, u32 topology, s32 firstVertex, s32 vertexCount, s32 instanceCount, s32 baseInstance) override;
+    void DrawElementsInstanced(NvnCommandBufferObject* pCmd, u32 topology, u32 indexType, u64 indexBufferAddress, s32 indexCount, s32 baseVertex, s32 instanceCount, s32 baseInstance) override;
 
 private:
     const VulkanDispatch* m_pDispatch;

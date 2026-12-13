@@ -104,7 +104,7 @@ void PrimaryQueue::BeginPrimaryGate() {
     engine::NameGateList();
     cmd.BeginRecording();
 
-    EventSlot& event = GetRecordEvent();
+    NvnEventObject& event = GetRecordEvent();
     gfx.EventSignal(&event, kEventSignalCpu, 0u);
     cmd.WaitEvent(&event, kEventWaitEqual, 1u);
 

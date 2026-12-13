@@ -14,11 +14,6 @@ namespace nn::gfx {
 
 namespace {
 
-/// An NVN texture builder, zeroed as the engine's are before their device is set
-struct NvnTextureBuilder {
-    alignas(8) u8 data[0x80] = {};
-};
-
 /// The NVN objects lie right after the gfx objects' heads
 static_assert(sizeof(Texture) == 0x10);
 static_assert(sizeof(TextureView) == 0x18);
@@ -125,7 +120,7 @@ u32 GetRowBytes(u32 width, s32 channelFormat) {
 }  // namespace
 
 // gfx_texture_builder_set_info
-void SetUpTextureBuilder(void* pBuilder, const TextureInfoData& info) {
+void SetUpTextureBuilder(NvnTextureBuilderObject* pBuilder, const TextureInfoData& info) {
     ResourceBackend& backend = GetResourceBackend();
     const s32 arrayLength = info.arrayLength;
     const u8 dimension = GetImageDimension(info.storageDimension, arrayLength > 1, info.sampleCount > 1);
@@ -156,14 +151,14 @@ void SetUpTextureBuilder(void* pBuilder, const TextureInfoData& info) {
     }
     backend.TextureBuilderSetFlags(pBuilder, flags);
     if ((info.flags & TextureInfoData::Flag_PackagedLayout) != 0) {
-        backend.TextureBuilderSetPackagedTextureLayout(pBuilder, info.packagedLayout);
+        backend.TextureBuilderSetPackagedTextureLayout(pBuilder, &info.packagedLayout);
     }
 }
 
 // gfx_texture_storage_size_get
 void GetTextureStorageSize(u64* pSize, u64* pAlignment, const Device* pDevice, const TextureInfoData& info) {
     ResourceBackend& backend = GetResourceBackend();
-    NvnTextureBuilder builder;
+    NvnTextureBuilderObject builder = {};   // (zeroed, as the engine's are before their device is set)
     backend.TextureBuilderSetDevice(&builder, pDevice->pNvnDevice);
     SetUpTextureBuilder(&builder, info);
     *pSize = backend.TextureBuilderGetStorageSize(&builder);
@@ -176,13 +171,13 @@ void Texture::Initialize(const Device* pDevice, const TextureInfoData& info, con
     OnTextureInitialize(this, info);   // DEVIATION(texture-host-events)
     OUNCE_DEVIATION(texture-host-events);
     ResourceBackend& backend = GetResourceBackend();
-    NvnTextureBuilder builder;
+    NvnTextureBuilderObject builder = {};
     backend.TextureBuilderSetDevice(&builder, pDevice->pNvnDevice);
     SetUpTextureBuilder(&builder, info);
     backend.TextureBuilderSetStorage(&builder, pPool->GetHandle(), offset);
     // (a texture the shaders read, GpuAccess bit 5, goes on to f_812c5950 with the pool, the offset and the size: it
     // does nothing)
-    m_pNvnTexture = reinterpret_cast<u8*>(this) + sizeof(Texture);
+    m_pNvnTexture = reinterpret_cast<NvnTextureObject*>(this + 1);   // (TextureObject's storage)
     backend.TextureInitialize(m_pNvnTexture, &builder);
     m_Flags = static_cast<u8>(m_Flags & ~1u);
     m_State = 1;
@@ -199,7 +194,7 @@ void Texture::Finalize(const Device* /*pDevice*/) {
 void TextureView::Initialize(const Device* /*pDevice*/, const TextureViewInfoData& info) {
     ResourceBackend& backend = GetResourceBackend();
     m_pNvnTexture = info.pTexture->GetNvnTexture();
-    m_pNvnTextureView = reinterpret_cast<u8*>(this) + sizeof(TextureView);
+    m_pNvnTextureView = reinterpret_cast<NvnTextureViewObject*>(this + 1);   // (TextureViewObject's storage)
     backend.TextureViewSetDefaults(m_pNvnTextureView);
     backend.TextureViewSetLevels(m_pNvnTextureView, info.baseLevel, info.levelCount);
     if (info.dimension != ImageDimension_3d) {

@@ -16,8 +16,8 @@ struct CaptureTexture;
 struct ColorView {
     u8 state = 0;
     u8 reserved01[7] = {};
-    const void* pNvnTexture = nullptr;       // +0x08
-    const void* pNvnTextureView = nullptr;   // +0x10
+    const NvnTextureObject* pNvnTexture = nullptr;           // +0x08
+    const NvnTextureViewObject* pNvnTextureView = nullptr;   // +0x10
 };
 static_assert(sizeof(ColorView) == 0x18);
 
@@ -138,7 +138,7 @@ public:
     /// What is recorded goes here: after a draw to the target, EndTarget first
     nn::gfx::CommandBuffer& GetCommands() { return m_Commands; }
     nn::gfx::CommandBuffer& GetGameCommands() { return m_GameCommands; }
-    void* GetNvn() const { return m_Commands.GetNativeCommandBuffer(); }
+    NvnCommandBufferObject* GetNvn() const { return m_Commands.GetNativeCommandBuffer(); }
 
     void SetRasterizer(const nn::gfx::RasterizerState& rasterizer);
     void SetBlend(const nn::gfx::BlendState* pBlend);
@@ -179,9 +179,10 @@ private:
 };
 
 /// Copies pixels between textures
-void CopyTexture(void* pNvnCommands, const void* pToTexture, const CopyRegion& to, const void* pFromTexture, const CopyRegion& from);
+void CopyTexture(NvnCommandBufferObject* pNvnCommands, const NvnTextureObject* pToTexture, const CopyRegion& to,
+                 const NvnTextureObject* pFromTexture, const CopyRegion& from);
 /// The whole view is cleared
-void ClearView(void* pNvnCommands, const ColorView& view, const f32 color[4]);
+void ClearView(NvnCommandBufferObject* pNvnCommands, const ColorView& view, const f32 color[4]);
 /// The rectangle as it stands in the viewport; isYDown: of a target whose first row is the top
 Rect ProjectRect(const Rect& rect, const f32 (&matrix)[4][4], const Viewport& viewport, bool isYDown);
 

@@ -24,11 +24,11 @@ struct BlitWindow {
     u8 reserved28[0x68 - 0x28] = {};
     u32 format = 0;                               // +0x68
     u8 reserved6c[4] = {};
-    void* pNvnWindow = nullptr;                   // +0x70
-    void* pAcquireSync = nullptr;                 // +0x78: NVNsync*
+    NvnWindowObject* pNvnWindow = nullptr;        // +0x70
+    NvnSyncObject* pAcquireSync = nullptr;        // +0x78
     u32 texture = 0;                              // +0x80: this frame's
     u32 lastPresentedTexture = 0;                 // +0x84
-    void* pTextures[TextureCount] = {};           // +0x88: NVNtexture*
+    NvnTextureObject* pTextures[TextureCount] = {};   // +0x88
     void* pNativeWindow = nullptr;                // +0xa0
     u8 presentInterval = 0;                       // +0xa8
     u8 numActiveTextures = 0;                     // +0xa9
@@ -39,10 +39,10 @@ struct BlitWindow {
     s32 x1 = 0;
     s32 y1 = 0;
     u8 reservedbc[4] = {};
-    void* pMemoryPool = nullptr;                  // +0xc0: NVNmemoryPool*
+    NvnMemoryPoolObject* pMemoryPool = nullptr;   // +0xc0
     u8 formatDirty = 0;                           // +0xc8
 
-    const void* const* GetTexture() const { return &pTextures[texture < TextureCount ? texture : 0u]; }
+    const NvnTextureObject* const* GetTexture() const { return &pTextures[texture < TextureCount ? texture : 0u]; }
     /// Made in its memory: its class, the format list with RGBA8, no textures, interval 1 (blit_window_construct)
     GUEST_CALL(blit_window_construct) void Construct();
     /// The format added to the list unless it is there (blit_window_add_format)
@@ -122,8 +122,8 @@ struct WindowFrameBuffer {
     const void* pVirtuals = nullptr;
     f32 virtualSize[2] = {};               // +0x08
     f32 physicalArea[4] = {};              // +0x10: x0, y0, x1, y1
-    const void* pColorTexture = nullptr;   // +0x20: NVNtexture*
-    const void* pDepthTexture = nullptr;   // +0x28: NVNtexture*
+    const NvnTextureObject* pColorTexture = nullptr;   // +0x20
+    const NvnTextureObject* pDepthTexture = nullptr;   // +0x28
 
     /// Pushed on the holder ("sead"), its textures the targets (its slot +0x20)
     GUEST_REPLACE(window_frame_buffer_bind) void Bind(DrawHolder& holder);

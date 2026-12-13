@@ -39,7 +39,7 @@ void QueueMemorySettings::SetDefaults() {
     selects480 = 1;
     dlBuffer.copyCount = 2;
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    void* const pNvnDevice = GetGraphicsDevice().pNvnDevice;
+    NvnDeviceObject* const pNvnDevice = GetGraphicsDevice().pNvnDevice;
     auto getInteger = [&](nn::gfx::DeviceInfo info) {
         s32 value;
         gfx.NvnDeviceGetInteger(pNvnDevice, static_cast<u32>(info), &value);

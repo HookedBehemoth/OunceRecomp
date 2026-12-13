@@ -42,7 +42,7 @@ void EndMeasure(agl::RenderManager& rm) {
 u64 MeasuredSize(const agl::lyr::CommandList& list) { return (static_cast<u64>(list.commandUsed) + 3u) & 0x1fffffffcull; }
 
 /// The command buffer marked as one that calls lists (its +0x10), as the game marks it before it calls one
-void MarkCallsLists(void* pCmd) { static_cast<u8*>(pCmd)[0x10] = 1; }
+void MarkCallsLists(NvnCommandBufferObject* pCmd) { pCmd->reserved[0x10] = 1; }
 
 /// The program's object block and mesh indices are bound at the same locations as the other's
 bool BindsLike(const DrawProgram& program, const DrawProgram& other) {

@@ -199,7 +199,7 @@ struct ParticleStripeList {
     s32 GetVertexCount(s32 pointCount) const { return pointCount + divisionCount * (pointCount - 1); }
     void Write(const TemporaryBuffer& vertices, s32 copy) const;
     /// A draw for each stripe. slot: of the vertices in the vertex shader; < 0: none
-    void Draw(void* pNvnCommands, const TemporaryBuffer& vertices, s32 copy, s8 slot, bool isCrossed) const;
+    void Draw(NvnCommandBufferObject* pNvnCommands, const TemporaryBuffer& vertices, s32 copy, s8 slot, bool isCrossed) const;
 
 private:
     void WriteVertices(StripeVertex* pOut, const ParticleStripe<Point>& stripe) const;

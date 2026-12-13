@@ -303,7 +303,7 @@ struct TextureViewManager {
     /// Releases a reference of view `id`; on its last, the slot goes onto the current free list (when it has room).
     void ReleaseView(s32 id);
     /// Registers a texture object over the view's memory (agl::RegisterTextureView): its id, -1: none
-    s32 RegisterView(const ShadowViewDescriptor& descriptor, const void* pExtra, const void* pArg, const char* pName,
+    s32 RegisterView(const ShadowViewDescriptor& descriptor, const void* pExtra, const NvnTextureViewObject* pArg, const char* pName,
                      u32 flags);
 };
 static_assert(NN_OFFSETOF(TextureViewManager, mutex) == 0x9d0);

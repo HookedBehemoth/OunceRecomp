@@ -89,17 +89,17 @@ bool ResBinaryShaderArchive::SetUpInRole(bool resolvePointers) {
     if ((firstFlags & ResBinaryShaderArchiveData::Flag_Swapped) == 0) {
         SwapArchiveWords(0, pData, ResBinaryShaderArchiveData::BodyOffset);
     }
-    if (backend.MemoryPoolGetBufferAddress(pData->nvnMemoryPool) == 0) {
+    if (backend.MemoryPoolGetBufferAddress(&pData->nvnMemoryPool) == 0) {
         ResBinaryShaderArchiveData* pFile = pData;
         const u32 codeOffset = pFile->codeOffset;
-        void* pNvnDevice = GetGraphicsDevice().pNvnDevice;
-        alignas(8) u8 poolBuilder[0x100];   // (an NVNmemoryPoolBuilder)
-        backend.MemoryPoolBuilderSet(poolBuilder, pNvnDevice, CodePoolFlags, reinterpret_cast<u8*>(pFile) + codeOffset,
+        NvnDeviceObject* pNvnDevice = GetGraphicsDevice().pNvnDevice;
+        NvnObjectStorage<NvnMemoryPoolBuilderObject, 0x100> poolBuilder;
+        backend.MemoryPoolBuilderSet(&poolBuilder.object, pNvnDevice, CodePoolFlags, reinterpret_cast<u8*>(pFile) + codeOffset,
                                      u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)});
-        backend.MemoryPoolInitialize(pFile->nvnMemoryPool, poolBuilder);
-        alignas(8) u8 bufferBuilder[0x100];   // (an NVNbufferBuilder)
-        backend.BufferBuilderFill(bufferBuilder, pNvnDevice, pFile->nvnMemoryPool, 0, u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)});
-        backend.BufferInitialize(pData->nvnBuffer, bufferBuilder);
+        backend.MemoryPoolInitialize(&pFile->nvnMemoryPool, &poolBuilder.object);
+        NvnObjectStorage<NvnBufferBuilderObject, 0x100> bufferBuilder;
+        backend.BufferBuilderFill(&bufferBuilder.object, pNvnDevice, &pFile->nvnMemoryPool, 0, u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)});
+        backend.BufferInitialize(&pData->nvnBuffer, &bufferBuilder.object);
     }
     const u32 flags = pData->flags;
     u8* pTable = pData->GetTable();
@@ -206,7 +206,7 @@ void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary,
             if (static_cast<s32>(program.pVariations->count) >= 0) {
                 for (u32 variation = 0;; ++variation) {
                     auto& target = const_cast<ShaderProgram&>(*program.pVariations->GetVariation(variation));
-                    target.codeAddress = backend.BufferGetAddress(binary.pData->nvnBuffer);
+                    target.codeAddress = backend.BufferGetAddress(&binary.pData->nvnBuffer);
                     for (u32 stage = 0; stage != 7; ++stage) {
                         const u32 kind = ReadWord(pRecord + ProgramRecord::KindOffset);
                         if (((kind >> stage) & 1u) == 0) continue;
@@ -299,8 +299,8 @@ void ShaderProgramArchive::Destroy() {
     }
     if (binary.pData != nullptr) {
         nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
-        backend.BufferFinalize(binary.pData->nvnBuffer);
-        backend.MemoryPoolFinalize(binary.pData->nvnMemoryPool);
+        backend.BufferFinalize(&binary.pData->nvnBuffer);
+        backend.MemoryPoolFinalize(&binary.pData->nvnMemoryPool);
         binary.pData = nullptr;
     }
     unk44 = 0;

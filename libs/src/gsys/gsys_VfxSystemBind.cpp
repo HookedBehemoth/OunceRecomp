@@ -114,7 +114,7 @@ private:
     bool IsCompute() const { return m_Camera.method == VfxDrawMethod_None; }
     bool HasHandles() const { return m_pContext != nullptr && nn::util::HasAny(m_pContext->flags, VfxPassFlag::OwnTargets); }
     bool IsOpaque() const { return m_Camera.method == VfxDrawMethod_SceneOpaque || m_Camera.method == VfxDrawMethod_SceneMask; }
-    void* Commands() const { return m_Holder.commandBuffer.GetNativeCommandBuffer(); }
+    NvnCommandBufferObject* Commands() const { return m_Holder.commandBuffer.GetNativeCommandBuffer(); }
 
     void BindBlock(const agl::UniformBlock& block, BlockSlot slot) {
         agl::BindBlock(Commands(), block,
@@ -155,8 +155,8 @@ private:
         const u64* pHandle = std::bit_cast<const u64*>(m_Camera.texture) +
                              static_cast<s8>(pass.textureStates[texture.texture].tableIndex);
         agl::ForEachLocationStage(AtSlot(LocationMode::kAllStages, static_cast<u32>(texture.slot)), [&](agl::ShaderStage stage, s32 slot) {
-            auto* pCommands = static_cast<u8*>(Commands());
-            pCommands[0x10] = 1;
+            NvnCommandBufferObject* pCommands = Commands();
+            pCommands->reserved[0x10] = 1;
             nn::gfx::CommandBuffer(pCommands).BindTexturesDeferred(static_cast<u32>(stage), slot, 1, pHandle);
         });
     }

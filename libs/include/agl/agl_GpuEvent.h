@@ -15,9 +15,8 @@ struct GpuEventManager {
     static constexpr s32 JobCount = 6;
 
     /// An NVN event (its value is in GPU memory)
-    struct Event {
-        u8 nvn[0x48] = {};
-    };
+    /// (the game gives each event 0x48 bytes)
+    using Event = NvnObjectStorage<NvnEventObject, 0x48>;
     static_assert(sizeof(Event) == 0x48);
 
     /// A kind of work the GPU runs beside the graphics lists

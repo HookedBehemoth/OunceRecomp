@@ -2,6 +2,7 @@
 
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
+#include "nvn/nvn_Object.h"
 
 namespace nn::gfx {
 
@@ -250,15 +251,8 @@ enum ClearColorMask : u32 {
     ClearColorMask_Rgba = 0xfu,
 };
 
-struct CopyRegion {
-    s32 xoffset = 0;
-    s32 yoffset = 0;
-    s32 zoffset = 0;
-    s32 width = 0;
-    s32 height = 0;
-    s32 depth = 0;
-};
-static_assert(sizeof(CopyRegion) == 0x18);
+/// A box of texels: NVN's (zero unless given)
+using CopyRegion = NvnCopyRegion;
 
 struct BufferRange {
     u64 address = 0;
@@ -267,8 +261,8 @@ struct BufferRange {
 static_assert(sizeof(BufferRange) == 0x10);
 
 struct RenderingAttachmentInfo {
-    const void* pTexture = nullptr;
-    const void* pView = nullptr;
+    const NvnTextureObject* pTexture = nullptr;
+    const NvnTextureViewObject* pView = nullptr;
     u32 format = 0;
     LoadOp loadOp = LoadOp_Load;
     StoreOp storeOp = StoreOp_Store;
@@ -276,8 +270,8 @@ struct RenderingAttachmentInfo {
 };
 
 struct RenderingDepthAttachmentInfo {
-    const void* pTexture = nullptr;
-    const void* pView = nullptr;
+    const NvnTextureObject* pTexture = nullptr;
+    const NvnTextureViewObject* pView = nullptr;
     u32 format = 0;
     LoadOp depthLoadOp = LoadOp_Load;
     StoreOp depthStoreOp = StoreOp_Store;
@@ -340,7 +334,7 @@ struct SamplerDesc {
 
 struct WindowDesc {
     void* pNativeWindow = nullptr;
-    void* const* ppTextures = nullptr;
+    NvnTextureObject* const* ppTextures = nullptr;
     s32 numTextures = 0;
     s32 numActiveTextures = 0;
     s32 presentInterval = 0;

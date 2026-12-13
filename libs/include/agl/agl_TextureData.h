@@ -93,7 +93,7 @@ struct TexturePoolContext {
     u64 base = 0;                   // +0x280: the pool's first byte
     u64 end = 0;                    // +0x288
 
-    void* GetNvnPool() const { return *reinterpret_cast<void* const*>(aglPool + 0x10); }
+    NvnMemoryPoolObject* GetNvnPool() const { return *reinterpret_cast<NvnMemoryPoolObject* const*>(aglPool + 0x10); }
     u64 GetOffsetBase() const { return *reinterpret_cast<const u64*>(aglPool + 0x08); }
     bool IsGpuOnly() const { return (aglPool[0x3a] >> 3 & 1) != 0; }
 };

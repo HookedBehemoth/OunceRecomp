@@ -67,12 +67,12 @@ void CallShapeDraw(const void* pShapeDraw, const PassShapeDraw& event) {
 
 /// The word the engine's inlined NVN code sets in a command buffer before a counter, a list or a conditional draw
 /// (meaning unknown)
-void* Marked(void* pCmd) {
-    static_cast<u8*>(pCmd)[0x10] = 1;
+NvnCommandBufferObject* Marked(NvnCommandBufferObject* pCmd) {
+    pCmd->reserved[0x10] = 1;
     return pCmd;
 }
 
-void* CommandBufferOf(const JobContext& ctx) {
+NvnCommandBufferObject* CommandBufferOf(const JobContext& ctx) {
     return ctx.job->pCommands;
 }
 
@@ -80,7 +80,7 @@ void SetRenderEnable(const JobContext& ctx) {
     nn::gfx::CommandBuffer(Marked(CommandBufferOf(ctx))).SetRenderEnable(true);
 }
 
-nn::gfx::CommandBuffer MakeDrawCommandBuffer(void* pNvnCommands) {
+nn::gfx::CommandBuffer MakeDrawCommandBuffer(NvnCommandBufferObject* pNvnCommands) {
     return nn::gfx::CommandBuffer(pNvnCommands);
 }
 nn::gfx::CommandBuffer MakeDrawCommandBuffer(const JobContext& ctx) { return MakeDrawCommandBuffer(CommandBufferOf(ctx)); }
@@ -88,7 +88,7 @@ nn::gfx::CommandBuffer MakeDrawCommandBuffer(const JobContext& ctx) { return Mak
 /// A vertex or index buffer: its NVN buffer
 struct GfxBuffer {
     u64 unk00 = 0;
-    const void* pNvnBuffer = nullptr;   // +0x08
+    const NvnBufferObject* pNvnBuffer = nullptr;   // +0x08
 };
 
 nn::gfx::GpuAddress GetIndexAddress(const LodMesh& mesh) {
@@ -188,7 +188,7 @@ void EndConditionalRender(JobContext& ctx) {
 }  // namespace
 
 void WriteDrawState(const JobContext& ctx) {
-    void* pCmd = CommandBufferOf(ctx);
+    NvnCommandBufferObject* pCmd = CommandBufferOf(ctx);
     nn::gfx::CommandBuffer cmd(pCmd);
 
     nn::gfx::BlendDesc blend;
@@ -282,7 +282,7 @@ void ReportSamples(const JobContext& ctx, QueryBlock& block, u32 slot) {
     u32 index = static_cast<u32>(block.slotsPerRow) * block.row + slot;
     if (index >= block.flagCount) index = 0;
     block.pSlotFlags[static_cast<s32>(index)] |= kQuerySlotIssued;
-    void* pCmd = CommandBufferOf(ctx);
+    NvnCommandBufferObject* pCmd = CommandBufferOf(ctx);
     nn::gfx::CommandBuffer(Marked(pCmd)).ReportCounter(kCounterSamplesPassed, GetReportAddress(block, slot));
 }
 
@@ -427,7 +427,7 @@ JobDraw CalcJobDraw(JobContext& ctx, JobPass& pass, const RenderPassKey& key, co
         if ((word & Word::OccluderOnly) == 0) draw.drawFlags |= SubmeshPathFlag::kPerSubmesh;
         if (static_cast<s32>(ctx.viewIndex) == pass.mainViewIndex) draw.drawFlags |= SubmeshPathFlag::kViewList;
     }
-    void* pCmd = CommandBufferOf(ctx);
+    NvnCommandBufferObject* pCmd = CommandBufferOf(ctx);
     nn::gfx::CommandBuffer cmd(pCmd);
     cmd.SetLineWidth(pass.lineWidth);
     cmd.SetPointSize(pass.pointSize);
@@ -515,7 +515,7 @@ constexpr u8 kMeshKindTasks = 1;
 constexpr u8 kMeshKindTaskGroups = 2;
 
 s32 DrawWholeShape(const SetupShapeItem& item, const ShapeResource& shape, const JobContext& ctx, u32 lod) {
-    void* pCmd = CommandBufferOf(ctx);
+    NvnCommandBufferObject* pCmd = CommandBufferOf(ctx);
     const ShapeLodCommands& commands = shape.pLodDrawLists[lod];
     const s32 instances = nn::util::Max<s32>(item.instanceCount, 1);
     if (item.instanceCount < 2 && (commands.flags & ShapeLodCommands::Flag_HasCommands) != 0 &&
@@ -616,7 +616,7 @@ void BindInheritedStorages(const JobPass& pass, const agl::DrawHolder& holder) {
 
 /// The key's viewport, its scissor the same: turned by the target's rotation (agl's viewport bounds)
 void SetKeyViewport(const RenderPassKey& key, const agl::DrawHolder& holder) {
-    void* pCmd = holder.pCommands;
+    NvnCommandBufferObject* pCmd = holder.pCommands;
     const agl::ViewportBounds& bounds = key.viewport.bounds;
     if (!(bounds.x0 < bounds.x1) || !(bounds.y0 < bounds.y1)) return;
     const f32 width = bounds.x1 - bounds.x0;
@@ -790,7 +790,7 @@ void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 dra
     if (((item.lodLimitBits & SetupShapeItem::LodLimitField) >> SetupShapeItem::LodLimitShift) <= lod) return;
     const ShapeResource& shape = *item.pShape;
     SetGeometryMode(ctx, shape.geometryMode);
-    void* pCmd = CommandBufferOf(ctx);
+    NvnCommandBufferObject* pCmd = CommandBufferOf(ctx);
     if (!BindMaterial(ctx, item)) return;
 
     if ((drawFlags & item.pathFlags & SubmeshPathFlag::kGateA) != 0) {
@@ -1160,7 +1160,7 @@ private:
     const SetupShapeItem& m_Item;
     JobContext& m_Ctx;
     InstanceDrawing m_Drawing;
-    void* m_pCmd;
+    NvnCommandBufferObject* m_pCmd;
     u32 m_Location = agl::LocationWord::kNone;
     u32 m_SecondLocation = agl::LocationWord::kNone;
     bool m_IsBegun = false;

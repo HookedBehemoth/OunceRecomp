@@ -66,7 +66,7 @@ void ShaderProgram::Destroy() {
     }
     u8 programFlags = flags;
     if ((programFlags & Flag_Ready) != 0) {
-        nn::gfx::GetResourceBackend().ProgramFinalize(nvnProgram);
+        nn::gfx::GetResourceBackend().ProgramFinalize(&nvnProgram);
         programFlags = flags;
     }
     flags = static_cast<u8>(programFlags & ~Flag_Ready);

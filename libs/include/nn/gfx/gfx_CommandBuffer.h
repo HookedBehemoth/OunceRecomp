@@ -11,147 +11,147 @@ namespace nn::gfx {
 
 class CommandBufferBackend {
 public:
-    virtual void BindBlendState(void* pCmd, const BlendTargetState* pState) = 0;
-    virtual void BindChannelMaskState(void* pCmd, const void* pState) = 0;
-    virtual void BindColorState(void* pCmd, const void* pState) = 0;
-    virtual void SetBlendColor(void* pCmd, const f32 rgba[4]) = 0;
+    virtual void BindBlendState(NvnCommandBufferObject* pCmd, const BlendTargetState* pState) = 0;
+    virtual void BindChannelMaskState(NvnCommandBufferObject* pCmd, const NvnChannelMaskStateObject* pState) = 0;
+    virtual void BindColorState(NvnCommandBufferObject* pCmd, const NvnColorStateObject* pState) = 0;
+    virtual void SetBlendColor(NvnCommandBufferObject* pCmd, const f32 rgba[4]) = 0;
 
-    virtual void BindDepthStencilState(void* pCmd, const void* pState) = 0;
-    virtual void SetStencilValueMask(void* pCmd, u32 faces, u32 mask) = 0;
-    virtual void SetStencilMask(void* pCmd, u32 faces, u32 mask) = 0;
-    virtual void SetStencilRef(void* pCmd, u32 faces, u32 ref) = 0;
-    virtual void SetDepthBounds(void* pCmd, bool enable, f32 nearVal, f32 farVal) = 0;
+    virtual void BindDepthStencilState(NvnCommandBufferObject* pCmd, const NvnDepthStencilStateObject* pState) = 0;
+    virtual void SetStencilValueMask(NvnCommandBufferObject* pCmd, u32 faces, u32 mask) = 0;
+    virtual void SetStencilMask(NvnCommandBufferObject* pCmd, u32 faces, u32 mask) = 0;
+    virtual void SetStencilRef(NvnCommandBufferObject* pCmd, u32 faces, u32 ref) = 0;
+    virtual void SetDepthBounds(NvnCommandBufferObject* pCmd, bool enable, f32 nearVal, f32 farVal) = 0;
 
-    virtual void BindPolygonState(void* pCmd, const void* pState) = 0;
-    virtual void SetPolygonOffsetClamp(void* pCmd, f32 factor, f32 units, f32 clamp) = 0;
-    virtual void BindMultisampleState(void* pCmd, const void* pState) = 0;
-    virtual void SetSampleMask(void* pCmd, u32 mask) = 0;
-    virtual void SetDepthClamp(void* pCmd, bool enable) = 0;
-    virtual void SetRasterizerDiscard(void* pCmd, bool enable) = 0;
-    virtual void SetConservativeRasterEnable(void* pCmd, bool enable) = 0;
+    virtual void BindPolygonState(NvnCommandBufferObject* pCmd, const NvnPolygonStateObject* pState) = 0;
+    virtual void SetPolygonOffsetClamp(NvnCommandBufferObject* pCmd, f32 factor, f32 units, f32 clamp) = 0;
+    virtual void BindMultisampleState(NvnCommandBufferObject* pCmd, const NvnMultisampleStateObject* pState) = 0;
+    virtual void SetSampleMask(NvnCommandBufferObject* pCmd, u32 mask) = 0;
+    virtual void SetDepthClamp(NvnCommandBufferObject* pCmd, bool enable) = 0;
+    virtual void SetRasterizerDiscard(NvnCommandBufferObject* pCmd, bool enable) = 0;
+    virtual void SetConservativeRasterEnable(NvnCommandBufferObject* pCmd, bool enable) = 0;
 
-    virtual void BindProgram(void* pCmd, const void* pProgram, u32 nvnStageBits) = 0;
-    virtual void BindVertexAttribState(void* pCmd, s32 count, const void* pAttribs) = 0;
-    virtual void BindVertexStreamState(void* pCmd, s32 count, const void* pStreams) = 0;
-    virtual void BindVertexBuffer(void* pCmd, s32 index, u64 address, usize size) = 0;
-    virtual void BindUniformBuffer(void* pCmd, u32 nvnStage, s32 slot, u64 address, usize size) = 0;
-    virtual void BindStorageBuffer(void* pCmd, u32 nvnStage, s32 slot, u64 address, usize size) = 0;
+    virtual void BindProgram(NvnCommandBufferObject* pCmd, const NvnProgramObject* pProgram, u32 nvnStageBits) = 0;
+    virtual void BindVertexAttribState(NvnCommandBufferObject* pCmd, s32 count, const NvnVertexAttribStateObject* pAttribs) = 0;
+    virtual void BindVertexStreamState(NvnCommandBufferObject* pCmd, s32 count, const NvnVertexStreamStateObject* pStreams) = 0;
+    virtual void BindVertexBuffer(NvnCommandBufferObject* pCmd, s32 index, u64 address, usize size) = 0;
+    virtual void BindUniformBuffer(NvnCommandBufferObject* pCmd, u32 nvnStage, s32 slot, u64 address, usize size) = 0;
+    virtual void BindStorageBuffer(NvnCommandBufferObject* pCmd, u32 nvnStage, s32 slot, u64 address, usize size) = 0;
 
-    virtual u64 GetTextureHandle(void* pDevice, u32 textureId, u32 samplerId) = 0;
-    virtual void BindTexture(void* pCmd, u32 nvnStage, s32 slot, u64 handle) = 0;
+    virtual u64 GetTextureHandle(const Device* pDevice, u32 textureId, u32 samplerId) = 0;
+    virtual void BindTexture(NvnCommandBufferObject* pCmd, u32 nvnStage, s32 slot, u64 handle) = 0;
 
-    virtual void DrawArraysInstanced(void* pCmd, u32 nvnPrimitive, s32 firstVertex, s32 vertexCount,
+    virtual void DrawArraysInstanced(NvnCommandBufferObject* pCmd, u32 nvnPrimitive, s32 firstVertex, s32 vertexCount,
                                      s32 instanceCount, s32 baseInstance) {}
-    virtual void DrawElementsInstanced(void* pCmd, u32 nvnPrimitive, u32 nvnIndexType, u64 indexBufferAddress,
+    virtual void DrawElementsInstanced(NvnCommandBufferObject* pCmd, u32 nvnPrimitive, u32 nvnIndexType, u64 indexBufferAddress,
                                        s32 indexCount, s32 baseVertex, s32 instanceCount, s32 baseInstance) = 0;
     /// One instance, as NVN's plain call (the same as the instanced one with one)
-    virtual void DrawElements(void* pCmd, u32 nvnPrimitive, u32 nvnIndexType, u64 indexBufferAddress, s32 indexCount) {
+    virtual void DrawElements(NvnCommandBufferObject* pCmd, u32 nvnPrimitive, u32 nvnIndexType, u64 indexBufferAddress, s32 indexCount) {
         DrawElementsInstanced(pCmd, nvnPrimitive, nvnIndexType, indexBufferAddress, indexCount, 0, 1, 0);
     }
 
-    virtual void CallCommands(void* pCmd, const u64* pList) {}
-    virtual void DrawMeshTasks(void* pCmd, u32 first, u32 count) {}
-    virtual void ResetCounter(void* pCmd) {}
-    virtual void SetPointSize(void* pCmd, f32 size) {}
-    virtual void SetLineWidth(void* pCmd, f32 width) {}
-    virtual void ReportCounter(void* pCmd, u64 address) {}
-    virtual void SetRenderEnable(void* pCmd, bool enable) {}
-    virtual void SetRenderEnableConditional(void* pCmd, u32 mode, u64 address) {}
-    virtual void SetGeometryMode(void* pCmd, u8 mode) {}
-    virtual void DispatchCompute(void* pCmd, s32 groupCountX, s32 groupCountY, s32 groupCountZ) {}
-    virtual void CallCommandLists(void* pCmd, s32 count, const u64* pHandles) {}
-    virtual void Barrier(void* pCmd, u32 bits) {}
-    virtual void DispatchComputeIndirect(void* pCmd, u64 indirectAddress) {}
-    virtual void DrawMeshTasksIndirect(void* pCmd, u64 indirectAddress) {}
-    virtual void SetTiledCacheAction(void* pCmd, u32 action) {}
-    virtual void SetPrimitiveRestart(void* pCmd, bool enable, u32 index) {}
-    virtual void SetTiledCacheTileSize(void* pCmd, u32 width, u32 height) {}
+    virtual void CallCommands(NvnCommandBufferObject* pCmd, const u64* pList) {}
+    virtual void DrawMeshTasks(NvnCommandBufferObject* pCmd, u32 first, u32 count) {}
+    virtual void ResetCounter(NvnCommandBufferObject* pCmd) {}
+    virtual void SetPointSize(NvnCommandBufferObject* pCmd, f32 size) {}
+    virtual void SetLineWidth(NvnCommandBufferObject* pCmd, f32 width) {}
+    virtual void ReportCounter(NvnCommandBufferObject* pCmd, u64 address) {}
+    virtual void SetRenderEnable(NvnCommandBufferObject* pCmd, bool enable) {}
+    virtual void SetRenderEnableConditional(NvnCommandBufferObject* pCmd, u32 mode, u64 address) {}
+    virtual void SetGeometryMode(NvnCommandBufferObject* pCmd, u8 mode) {}
+    virtual void DispatchCompute(NvnCommandBufferObject* pCmd, s32 groupCountX, s32 groupCountY, s32 groupCountZ) {}
+    virtual void CallCommandLists(NvnCommandBufferObject* pCmd, s32 count, const u64* pHandles) {}
+    virtual void Barrier(NvnCommandBufferObject* pCmd, u32 bits) {}
+    virtual void DispatchComputeIndirect(NvnCommandBufferObject* pCmd, u64 indirectAddress) {}
+    virtual void DrawMeshTasksIndirect(NvnCommandBufferObject* pCmd, u64 indirectAddress) {}
+    virtual void SetTiledCacheAction(NvnCommandBufferObject* pCmd, u32 action) {}
+    virtual void SetPrimitiveRestart(NvnCommandBufferObject* pCmd, bool enable, u32 index) {}
+    virtual void SetTiledCacheTileSize(NvnCommandBufferObject* pCmd, u32 width, u32 height) {}
 
     // Pass & target scoping
-    virtual void BeginRendering(void* pCmd, const RenderingInfo& info) {}
-    virtual void EndRendering(void* pCmd) {}
-    virtual void SetRenderTargets(void* pCmd, s32 count, const void* const* ppTextures, const void* const* ppViews,
-                                  const void* pDepthTexture, const void* pDepthView) {}
-    virtual void BeginSecondary(void* pCmd, const SecondaryInheritanceInfo& info) {}
-    virtual void EndSecondary(void* pCmd) {}
-    virtual void SetRecordingMode(void* pCmd, u32 mode) {}
-    virtual void SetComputeOverlapMode(void* pCmd, u32 mode) {}
-    virtual void SetTexturePool(void* pCmd, const void* pPool) {}
-    virtual void SetSamplerPool(void* pCmd, const void* pPool) {}
-    virtual void SetShaderScratchMemory(void* pCmd, void* pPool, s64 offset, u64 size) {}
-    virtual void SetComputeWorkloadPriority(void* pCmd, u32 priority) {}
+    virtual void BeginRendering(NvnCommandBufferObject* pCmd, const RenderingInfo& info) {}
+    virtual void EndRendering(NvnCommandBufferObject* pCmd) {}
+    virtual void SetRenderTargets(NvnCommandBufferObject* pCmd, s32 count, const NvnTextureObject* const* ppTextures, const NvnTextureViewObject* const* ppViews,
+                                  const NvnTextureObject* pDepthTexture, const NvnTextureViewObject* pDepthView) {}
+    virtual void BeginSecondary(NvnCommandBufferObject* pCmd, const SecondaryInheritanceInfo& info) {}
+    virtual void EndSecondary(NvnCommandBufferObject* pCmd) {}
+    virtual void SetRecordingMode(NvnCommandBufferObject* pCmd, u32 mode) {}
+    virtual void SetComputeOverlapMode(NvnCommandBufferObject* pCmd, u32 mode) {}
+    virtual void SetTexturePool(NvnCommandBufferObject* pCmd, const NvnTexturePoolObject* pPool) {}
+    virtual void SetSamplerPool(NvnCommandBufferObject* pCmd, const NvnSamplerPoolObject* pPool) {}
+    virtual void SetShaderScratchMemory(NvnCommandBufferObject* pCmd, NvnMemoryPoolObject* pPool, s64 offset, u64 size) {}
+    virtual void SetComputeWorkloadPriority(NvnCommandBufferObject* pCmd, u32 priority) {}
 
     // Viewports, scissors, depth range
-    virtual void SetViewport(void* pCmd, s32 x, s32 y, s32 width, s32 height) {}
-    virtual void SetViewports(void* pCmd, s32 first, s32 count, const f32* pRects) {}
-    virtual void SetDepthRange(void* pCmd, f32 nearValue, f32 farValue) {}
-    virtual void SetDepthRanges(void* pCmd, s32 first, s32 count, const f32* pRanges) {}
-    virtual void SetScissor(void* pCmd, s32 x, s32 y, s32 width, s32 height) {}
-    virtual void SetScissors(void* pCmd, s32 first, s32 count, const s32* pRects) {}
+    virtual void SetViewport(NvnCommandBufferObject* pCmd, s32 x, s32 y, s32 width, s32 height) {}
+    virtual void SetViewports(NvnCommandBufferObject* pCmd, s32 first, s32 count, const f32* pRects) {}
+    virtual void SetDepthRange(NvnCommandBufferObject* pCmd, f32 nearValue, f32 farValue) {}
+    virtual void SetDepthRanges(NvnCommandBufferObject* pCmd, s32 first, s32 count, const f32* pRanges) {}
+    virtual void SetScissor(NvnCommandBufferObject* pCmd, s32 x, s32 y, s32 width, s32 height) {}
+    virtual void SetScissors(NvnCommandBufferObject* pCmd, s32 first, s32 count, const s32* pRects) {}
 
     // Additional draws
-    virtual void DrawArrays(void* pCmd, u32 nvnPrimitive, s32 first, s32 count) {}
-    virtual void DrawElementsIndirect(void* pCmd, u32 nvnPrimitive, u32 nvnIndexType, u64 indexAddress,
+    virtual void DrawArrays(NvnCommandBufferObject* pCmd, u32 nvnPrimitive, s32 first, s32 count) {}
+    virtual void DrawElementsIndirect(NvnCommandBufferObject* pCmd, u32 nvnPrimitive, u32 nvnIndexType, u64 indexAddress,
                                       u64 indirectAddress) {}
 
     // Copies and clears
-    virtual void CopyTextureToTexture(void* pCmd, const void* pFrom, const void* pFromView, const CopyRegion* pFromRegion,
-                                      const void* pTo, const void* pToView, const CopyRegion* pToRegion, u32 flags) {}
-    virtual void CopyTextureToBuffer(void* pCmd, const void* pFrom, const void* pFromView, const CopyRegion* pFromRegion,
+    virtual void CopyTextureToTexture(NvnCommandBufferObject* pCmd, const NvnTextureObject* pFrom, const NvnTextureViewObject* pFromView, const CopyRegion* pFromRegion,
+                                      const NvnTextureObject* pTo, const NvnTextureViewObject* pToView, const CopyRegion* pToRegion, u32 flags) {}
+    virtual void CopyTextureToBuffer(NvnCommandBufferObject* pCmd, const NvnTextureObject* pFrom, const NvnTextureViewObject* pFromView, const CopyRegion* pFromRegion,
                                      u64 toAddress, u32 flags) = 0;
-    virtual void CopyBufferToTexture(void* pCmd, u64 fromAddress, const void* pTo, const void* pToView,
+    virtual void CopyBufferToTexture(NvnCommandBufferObject* pCmd, u64 fromAddress, const NvnTextureObject* pTo, const NvnTextureViewObject* pToView,
                                      const CopyRegion* pToRegion, u32 flags) = 0;
-    virtual void ClearColor(void* pCmd, s32 index, const f32* pColor, u32 mask) {}
-    virtual void ClearDepthStencil(void* pCmd, f32 depth, u32 depthMask, s32 stencil, u32 stencilMask) {}
-    virtual void ClearTexture(void* pCmd, const void* pTexture, const void* pView, const CopyRegion* pRegion,
+    virtual void ClearColor(NvnCommandBufferObject* pCmd, s32 index, const f32* pColor, u32 mask) {}
+    virtual void ClearDepthStencil(NvnCommandBufferObject* pCmd, f32 depth, u32 depthMask, s32 stencil, u32 stencilMask) {}
+    virtual void ClearTexture(NvnCommandBufferObject* pCmd, const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const CopyRegion* pRegion,
                               const f32* pColor, u32 mask) {}
-    virtual void ClearBuffer(void* pCmd, u64 address, u64 size, u32 value) {}
-    virtual void UpdateUniformBuffer(void* pCmd, u64 address, u64 size, s64 offset, u64 dataSize, const void* pData) {}
+    virtual void ClearBuffer(NvnCommandBufferObject* pCmd, u64 address, u64 size, u32 value) {}
+    virtual void UpdateUniformBuffer(NvnCommandBufferObject* pCmd, u64 address, u64 size, s64 offset, u64 dataSize, const void* pData) {}
 
     // Push constants, deferred/batch/image binds, shading rate
-    virtual void PushComputeConstants(void* pCmd, u32 unk, s32 offset, u32 size, const void* pData) {}
-    virtual void BindTextures(void* pCmd, u32 nvnStage, s32 first, s32 count, const u64* pHandles) {}
-    virtual void BindTexturesDeferred(void* pCmd, u32 nvnStage, s32 first, s32 count, const u64* pHandles) {}
-    virtual void BindStorageBuffers(void* pCmd, u32 nvnStage, s32 first, s32 count, const BufferRange* pRanges) {}
-    virtual u64 GetImageHandle(void* pDevice, s32 textureId) { return 0; }
-    virtual void BindImage(void* pCmd, u32 nvnStage, s32 slot, u64 handle) {}
-    virtual void BindImages(void* pCmd, u32 nvnStage, s32 first, s32 count, const u64* pHandles) {}
-    virtual void BindShadingRateImage(void* pCmd, const void* pTexture, u32 level) {}
-    virtual void SetShadingRatePaletteMode(void* pCmd, u32 mode) {}
-    virtual void ShadingRateImagePalette(void* pCmd, u32 viewport, u32 count, const void* pRates) {}
-    virtual void SetConservativeRasterMode(void* pCmd, u32 mode, u32 bits) {}
+    virtual void PushComputeConstants(NvnCommandBufferObject* pCmd, u32 unk, s32 offset, u32 size, const void* pData) {}
+    virtual void BindTextures(NvnCommandBufferObject* pCmd, u32 nvnStage, s32 first, s32 count, const u64* pHandles) {}
+    virtual void BindTexturesDeferred(NvnCommandBufferObject* pCmd, u32 nvnStage, s32 first, s32 count, const u64* pHandles) {}
+    virtual void BindStorageBuffers(NvnCommandBufferObject* pCmd, u32 nvnStage, s32 first, s32 count, const BufferRange* pRanges) {}
+    virtual u64 GetImageHandle(const Device* pDevice, s32 textureId) { return 0; }
+    virtual void BindImage(NvnCommandBufferObject* pCmd, u32 nvnStage, s32 slot, u64 handle) {}
+    virtual void BindImages(NvnCommandBufferObject* pCmd, u32 nvnStage, s32 first, s32 count, const u64* pHandles) {}
+    virtual void BindShadingRateImage(NvnCommandBufferObject* pCmd, const NvnTextureObject* pTexture, u32 level) {}
+    virtual void SetShadingRatePaletteMode(NvnCommandBufferObject* pCmd, u32 mode) {}
+    virtual void ShadingRateImagePalette(NvnCommandBufferObject* pCmd, u32 viewport, u32 count, const void* pRates) {}
+    virtual void SetConservativeRasterMode(NvnCommandBufferObject* pCmd, u32 mode, u32 bits) {}
 
     // Events & counters
-    virtual void SignalEvent(void* pCmd, void* pEvent, u32 mode, u32 stages, u32 flags, u32 value) {}
-    virtual void WaitEvent(void* pCmd, void* pEvent, u32 mode, u32 value) {}
-    virtual void ReportValue(void* pCmd, u32 value, u64 address) {}
-    virtual void ResetCounter(void* pCmd, u32 type) {
+    virtual void SignalEvent(NvnCommandBufferObject* pCmd, NvnEventObject* pEvent, u32 mode, u32 stages, u32 flags, u32 value) {}
+    virtual void WaitEvent(NvnCommandBufferObject* pCmd, NvnEventObject* pEvent, u32 mode, u32 value) {}
+    virtual void ReportValue(NvnCommandBufferObject* pCmd, u32 value, u64 address) {}
+    virtual void ResetCounter(NvnCommandBufferObject* pCmd, u32 type) {
         (void)type;
         ResetCounter(pCmd);
     }
-    virtual void ReportCounter(void* pCmd, u32 type, u64 address) {
+    virtual void ReportCounter(NvnCommandBufferObject* pCmd, u32 type, u64 address) {
         (void)type;
         ReportCounter(pCmd, address);
     }
 
     // CommandBuffer lifecycle & memory
-    virtual bool InitializeNative(void* pCmd, void* pDevice) { return false; }
-    virtual void FinalizeNative(void* pCmd) {}
-    virtual void AddControlMemory(void* pCmd, void* pMemory, u64 size) {}
-    virtual void AddCommandMemory(void* pCmd, void* pPool, u64 offset, u64 size) {}
-    virtual void BeginRecording(void* pCmd) {}
-    virtual u64 EndRecording(void* pCmd) { return 0; }
-    virtual u64 GetControlMemoryUsed(void* pCmd) { return 0; }
-    virtual u64 GetCommandMemoryUsed(void* pCmd) { return 0; }
-    virtual void SetMemoryCallback(void* pCmd, const void* pCallback) {}
-    virtual void SetMemoryCallbackData(void* pCmd, void* pData) {}
-    virtual void SetCommandMemoryCallbackEnabled(void* pCmd, bool enable) {}
+    virtual bool InitializeNative(NvnCommandBufferObject* pCmd, NvnDeviceObject* pNvnDevice) { return false; }
+    virtual void FinalizeNative(NvnCommandBufferObject* pCmd) {}
+    virtual void AddControlMemory(NvnCommandBufferObject* pCmd, void* pMemory, u64 size) {}
+    virtual void AddCommandMemory(NvnCommandBufferObject* pCmd, NvnMemoryPoolObject* pPool, u64 offset, u64 size) {}
+    virtual void BeginRecording(NvnCommandBufferObject* pCmd) {}
+    virtual u64 EndRecording(NvnCommandBufferObject* pCmd) { return 0; }
+    virtual u64 GetControlMemoryUsed(NvnCommandBufferObject* pCmd) { return 0; }
+    virtual u64 GetCommandMemoryUsed(NvnCommandBufferObject* pCmd) { return 0; }
+    virtual void SetMemoryCallback(NvnCommandBufferObject* pCmd, const void* pCallback) {}
+    virtual void SetMemoryCallbackData(NvnCommandBufferObject* pCmd, void* pData) {}
+    virtual void SetCommandMemoryCallbackEnabled(NvnCommandBufferObject* pCmd, bool enable) {}
 
     // Dynamic state construction + binding
-    virtual void BindBlendDesc(void* pCmd, const BlendDesc& desc) {}
-    virtual void BindChannelMasks(void* pCmd, u32 colorMask) {}
-    virtual void BindDepthStencilDesc(void* pCmd, const DepthStencilDesc& desc) {}
-    virtual void BindPolygonDesc(void* pCmd, const PolygonDesc& desc) {}
+    virtual void BindBlendDesc(NvnCommandBufferObject* pCmd, const BlendDesc& desc) {}
+    virtual void BindChannelMasks(NvnCommandBufferObject* pCmd, u32 colorMask) {}
+    virtual void BindDepthStencilDesc(NvnCommandBufferObject* pCmd, const DepthStencilDesc& desc) {}
+    virtual void BindPolygonDesc(NvnCommandBufferObject* pCmd, const PolygonDesc& desc) {}
 };
 
 class CommandBufferBackend;
@@ -162,7 +162,7 @@ void SetDefaultCommandBackend(CommandBufferBackend* pBackend);
 class CommandBuffer {
 public:
     CommandBuffer() = default;
-    explicit CommandBuffer(void* pNativeCommandBuffer, void* pDevice = nullptr)
+    explicit CommandBuffer(NvnCommandBufferObject* pNativeCommandBuffer, Device* pDevice = nullptr)
         : m_pDevice(pDevice), m_pBackend(&GetDefaultCommandBackend()), m_pNativeCommandBuffer(pNativeCommandBuffer) {}
 
     static CommandBuffer Wrap(const CommandBuffer& engine) {
@@ -211,8 +211,7 @@ public:
 
     void BeginRendering(const RenderingInfo& info);
     void EndRendering();
-    void SetRenderTargets(s32 count, const void* const* ppTextures, const void* const* ppViews,
-                          const void* pDepthTexture, const void* pDepthView);
+    void SetRenderTargets(s32 count, const NvnTextureObject* const* ppTextures, const NvnTextureViewObject* const* ppViews, const NvnTextureObject* pDepthTexture, const NvnTextureViewObject* pDepthView);
     void BeginSecondary(const SecondaryInheritanceInfo& info);
     void EndSecondary();
     void SetRecordingMode(u32 mode);
@@ -234,14 +233,12 @@ public:
     void DrawElementsIndirect(PrimitiveTopology topology, IndexFormat indexFormat, const GpuAddress& indexAddress,
                               const GpuAddress& indirectAddress);
 
-    void CopyTextureToTexture(const void* pFrom, const void* pFromView, const CopyRegion* pFromRegion,
-                              const void* pTo, const void* pToView, const CopyRegion* pToRegion, u32 flags);
-    void CopyTextureToBuffer(const void* pFrom, const void* pFromView, const CopyRegion* pFromRegion, u64 toAddress,
-                             u32 flags);
-    void CopyBufferToTexture(u64 fromAddress, const void* pTo, const void* pToView, const CopyRegion* pToRegion, u32 flags);
+    void CopyTextureToTexture(const NvnTextureObject* pFrom, const NvnTextureViewObject* pFromView, const CopyRegion* pFromRegion, const NvnTextureObject* pTo, const NvnTextureViewObject* pToView, const CopyRegion* pToRegion, u32 flags);
+    void CopyTextureToBuffer(const NvnTextureObject* pFrom, const NvnTextureViewObject* pFromView, const CopyRegion* pFromRegion, u64 toAddress, u32 flags);
+    void CopyBufferToTexture(u64 fromAddress, const NvnTextureObject* pTo, const NvnTextureViewObject* pToView, const CopyRegion* pToRegion, u32 flags);
     void ClearColor(s32 index, const f32* pColor, u32 mask);
     void ClearDepthStencil(f32 depth, u32 depthMask, s32 stencil, u32 stencilMask);
-    void ClearTexture(const void* pTexture, const void* pView, const CopyRegion* pRegion, const f32* pColor, u32 mask);
+    void ClearTexture(const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const CopyRegion* pRegion, const f32* pColor, u32 mask);
     void ClearBuffer(u64 address, u64 size, u32 value);
     void UpdateUniformBuffer(u64 address, u64 size, s64 offset, u64 dataSize, const void* pData);
 
@@ -252,24 +249,24 @@ public:
     void BindImage(s32 slot, ShaderStage stage, const DescriptorSlot& imageSlot);
     void BindImage(u32 nvnStage, s32 slot, u64 handle);
     void BindImages(u32 nvnStage, s32 first, s32 count, const u64* pHandles);
-    void BindShadingRateImage(const void* pTexture, u32 level);
+    void BindShadingRateImage(const NvnTextureObject* pTexture, u32 level);
     void SetShadingRatePaletteMode(u32 mode);
     void ShadingRateImagePalette(u32 viewport, u32 count, const void* pRates);
     void SetConservativeRasterEnable(bool enable);
     void SetConservativeRasterMode(u32 mode, u32 bits);
     void BindTexture(u32 nvnStage, s32 slot, u64 handle);
 
-    void SignalEvent(void* pEvent, u32 mode, u32 stages, u32 flags, u32 value);
-    void WaitEvent(void* pEvent, u32 mode, u32 value);
+    void SignalEvent(NvnEventObject* pEvent, u32 mode, u32 stages, u32 flags, u32 value);
+    void WaitEvent(NvnEventObject* pEvent, u32 mode, u32 value);
     void ReportValue(u32 value, u64 address);
     void ResetCounter(u32 type);
     void ReportCounter(u32 type, u64 address);
     void ReportCounter(CounterType type, u64 address) { ReportCounter(static_cast<u32>(type), address); }
 
-    bool InitializeNative(void* pDevice);
+    bool InitializeNative(NvnDeviceObject* pNvnDevice);
     void FinalizeNative();
     void AddControlMemory(void* pMemory, u64 size);
-    void AddCommandMemory(void* pPool, u64 offset, u64 size);
+    void AddCommandMemory(NvnMemoryPoolObject* pPool, u64 offset, u64 size);
     void BeginRecording();
     u64 EndRecording();
     u64 GetControlMemoryUsed();
@@ -277,9 +274,9 @@ public:
     void SetMemoryCallback(const void* pCallback);
     void SetMemoryCallbackData(void* pData);
     void SetCommandMemoryCallbackEnabled(bool enable);
-    void SetTexturePool(const void* pPool);
-    void SetSamplerPool(const void* pPool);
-    void SetShaderScratchMemory(void* pPool, s64 offset, u64 size);
+    void SetTexturePool(const NvnTexturePoolObject* pPool);
+    void SetSamplerPool(const NvnSamplerPoolObject* pPool);
+    void SetShaderScratchMemory(NvnMemoryPoolObject* pPool, s64 offset, u64 size);
     void SetComputeWorkloadPriority(u32 priority);
 
     void BindBlendDesc(const BlendDesc& desc);
@@ -335,10 +332,10 @@ public:
 
     void SetBackend(CommandBufferBackend* pBackend) { m_pBackend = pBackend; }
     CommandBufferBackend* GetBackend() const { return m_pBackend; }
-    void SetNativeCommandBuffer(void* pNative) { m_pNativeCommandBuffer = pNative; }
-    void* GetNativeCommandBuffer() const { return m_pNativeCommandBuffer; }
-    void* GetDevice() const { return m_pDevice; }
-    void SetDevice(void* pDevice) { m_pDevice = pDevice; }
+    void SetNativeCommandBuffer(NvnCommandBufferObject* pNative) { m_pNativeCommandBuffer = pNative; }
+    NvnCommandBufferObject* GetNativeCommandBuffer() const { return m_pNativeCommandBuffer; }
+    Device* GetDevice() const { return m_pDevice; }
+    void SetDevice(Device* pDevice) { m_pDevice = pDevice; }
     /// Targets are set (the game's nn::gfx keeps the bit; its End of a target clears it)
     void SetTargetsFlag(bool isSet) { m_StateFlags = static_cast<u8>(isSet ? m_StateFlags | 2u : m_StateFlags & ~2u); }
     u8 GetStateFlags() const { return m_StateFlags; }
@@ -348,10 +345,10 @@ private:
     u8 m_Reserved00 = 0;                          // +0x00
     u8 m_StateFlags = 0;                          // +0x01: bit 1 restored from the job holder's saved flags (U)
     u8 m_Reserved02[6] = {};                      // +0x02
-    void* m_pDevice = nullptr;                    // +0x08
+    Device* m_pDevice = nullptr;                  // +0x08
     CommandBufferBackend* m_pBackend = nullptr;   // +0x10 (the host's backend, in the engine's reserved words)
     u8 m_Reserved18[0xb8] = {};                   // +0x18
-    void* m_pNativeCommandBuffer = nullptr;       // +0xd0
+    NvnCommandBufferObject* m_pNativeCommandBuffer = nullptr;   // +0xd0
 
     friend struct CommandBufferLayoutAssert;
 };

@@ -12,11 +12,6 @@ namespace agl {
 
 namespace {
 
-/// An NVN buffer builder on the stack
-struct NvnBufferBuilder {
-    alignas(8) u8 data[0x40] = {};
-};
-
 /// NVN's pool flag of a pool the CPU writes through its cache
 constexpr u32 PoolFlag_CpuCached = 1u << 2;
 constexpr u64 CacheLine = 0x40;
@@ -25,12 +20,12 @@ constexpr u64 CacheLine = 0x40;
 constexpr u32 IndexSizes[] = {1, 2, 4};
 
 /// The cache lines of a pool's bytes [offset, offset + size) flushed when the pool is CPU-cached
-void FlushPoolRange(void* pPool, u64 offset, u64 size) {
+void FlushPoolRange(detail::MemoryPool* pPool, u64 offset, u64 size) {
     nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
-    if ((backend.MemoryPoolGetFlags(pPool) & PoolFlag_CpuCached) == 0) return;
+    if ((backend.MemoryPoolGetFlags(pPool->GetNvnMemoryPool()) & PoolFlag_CpuCached) == 0) return;
     const u64 begin = nn::util::AlignDown(offset, CacheLine);
     const u64 end = nn::util::AlignUp(size + offset, CacheLine);
-    backend.MemoryPoolFlushMappedRange(pPool, static_cast<s64>(begin), end - begin);
+    backend.MemoryPoolFlushMappedRange(pPool->GetNvnMemoryPool(), static_cast<s64>(begin), end - begin);
 }
 
 }  // namespace
@@ -62,10 +57,10 @@ void VertexBuffer::SetUp(const GPUMemAddress& address, u64 newStride, u64 byteCo
     const u64 wholeVertices = hasStride ? byteCount / newStride : 0;
     vertexCount = hasStride ? static_cast<u32>(wholeVertices) : 1;
     size = static_cast<s32>(hasStride ? wholeVertices * newStride : byteCount);
-    NvnBufferBuilder builder;
-    nn::gfx::GetResourceBackend().BufferBuilderFill(builder.data, GetGraphicsDevice().pNvnDevice, memory.pPool,
+    NvnBufferBuilderObject builder = {};
+    nn::gfx::GetResourceBackend().BufferBuilderFill(&builder, GetGraphicsDevice().pNvnDevice, memory.pPool->GetNvnMemoryPool(),
                                                     static_cast<s64>(memory.offset), static_cast<u32>(size));
-    GetRenderManager().InitializeBuffer(&buffer, builder.data, RenderManager::ObjectKind_VertexBuffer);
+    GetRenderManager().InitializeBuffer(&buffer, &builder, RenderManager::ObjectKind_VertexBuffer);
     if (memory.pPool != nullptr) FlushPoolRange(memory.pPool, memory.offset, static_cast<u32>(size));
 }
 
@@ -78,10 +73,13 @@ void VertexBuffer::FlushRange(u64 offset, u64 byteCount) const {
 // agl_vertex_array_setup_states
 void VertexArray::SetUpStates() {
     nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
-    constexpr u32 AttributeStateSize = 4;
-    constexpr u32 StreamStateSize = 8;
-    auto attributeState = [this](s32 i) { return attributeStates + i * static_cast<s32>(AttributeStateSize); };
-    auto streamState = [this](s32 i) { return streamStates + i * static_cast<s32>(StreamStateSize); };
+    // (as byte offsets, the game's order of the address arithmetic)
+    auto attributeState = [this](s32 i) {
+        return reinterpret_cast<NvnVertexAttribStateObject*>(reinterpret_cast<u8*>(attributeStates) + i * static_cast<s32>(sizeof(NvnVertexAttribStateObject)));
+    };
+    auto streamState = [this](s32 i) {
+        return reinterpret_cast<NvnVertexStreamStateObject*>(reinterpret_cast<u8*>(streamStates) + i * static_cast<s32>(sizeof(NvnVertexStreamStateObject)));
+    };
     for (s32 i = 0; i < AttributeCount; ++i) {
         backend.VertexAttribStateSetDefaults(attributeState(i));
         backend.VertexStreamStateSetDefaults(streamState(i));
@@ -148,10 +146,10 @@ void IndexStream::SetUp(const GPUMemAddress& address, u32 newIndexType, u32 coun
     indexCount = count;
     indexType = newIndexType;
     if (newIndexType < sizeof(IndexSizes) / sizeof(IndexSizes[0])) indexSize = IndexSizes[newIndexType];
-    NvnBufferBuilder builder;
-    nn::gfx::GetResourceBackend().BufferBuilderFill(builder.data, GetGraphicsDevice().pNvnDevice, memory.pPool,
+    NvnBufferBuilderObject builder = {};
+    nn::gfx::GetResourceBackend().BufferBuilderFill(&builder, GetGraphicsDevice().pNvnDevice, memory.pPool->GetNvnMemoryPool(),
                                                     static_cast<s64>(memory.offset), indexCount * indexSize);
-    GetRenderManager().InitializeBuffer(&buffer, builder.data, RenderManager::ObjectKind_IndexBuffer);
+    GetRenderManager().InitializeBuffer(&buffer, &builder, RenderManager::ObjectKind_IndexBuffer);
     if (memory.pPool != nullptr) FlushPoolRange(memory.pPool, memory.offset, indexSize * count);
 }
 

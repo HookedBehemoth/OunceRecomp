@@ -21,7 +21,7 @@ struct UpscaleArguments;
 
 /// Where a network's lookup texture lies, as its pack describes it
 struct SmaaTextureDesc {
-    void* pPool = nullptr;   // +0x00: the NVN memory pool
+    NvnMemoryPoolObject* pPool = nullptr;   // +0x00
     u64 offset = 0;          // +0x08: in the pool
     u64 size = 0;            // +0x10
     u32 width = 0;           // +0x18
@@ -37,7 +37,7 @@ struct SmaaTextureSource {
     const SmaaTextureDesc* pDesc = nullptr;
     s32 samplerId = 0;            // +0x08: the handle's sampler
     u32 flags = 0;                // +0x0c: NVN's texture flags
-    const void* pDevice = nullptr;   // +0x10: the NVNdevice
+    const NvnDeviceObject* pDevice = nullptr;   // +0x10
 };
 
 /// The game's two functions that give a texture an id and take it back, and what they are given: code pointers
@@ -51,7 +51,7 @@ struct SmaaTextureCallbacks {
 /// A network's textures: an NVN texture, its id and its handle each
 struct SmaaTextureSet {
     struct Texture {
-        u8 object[0x80] = {};   // the NVNtexture
+        NvnTextureObject object = {};
         s32 id = 0;             // +0x80
         u32 reserved84 = 0;
         u64 handle = 0;         // +0x88
@@ -72,25 +72,23 @@ static_assert(sizeof(SmaaTextureSet) == 0x140);
 
 /// The network table's ids of textures and samplers, which the networks' set-up registers through (the table's +0xd8)
 struct GUEST_CLASS(vt_smaa_descriptors) SmaaDescriptors {
-    GUEST_VIRTUAL(0x10) s32 RegisterTexture(const void* pTexture, const void* pView);
+    GUEST_VIRTUAL(0x10) s32 RegisterTexture(const NvnTextureObject* pTexture, const NvnTextureViewObject* pView);
     /// (the game registers a sampler of its own settings, not this one)
-    GUEST_VIRTUAL(0x20) s32 RegisterSampler(const void* pSampler);
+    GUEST_VIRTUAL(0x20) s32 RegisterSampler(const NvnSamplerObject* pSampler);
 };
 
 /// The programs of the compute passes and the memory they share
 struct SmaaPrograms {
-    static constexpr usize ProgramSize = 0xa0;
-
     struct GroupSize {
         u16 x = 1;
         u16 y = 1;
     };
 
-    u8 edge[ProgramSize] = {};               // +0x000: the NVN programs
-    u8 weights[ProgramSize] = {};            // +0x0a0
-    u8 blend[ProgramSize] = {};              // +0x140
-    u8 blendFlagged[ProgramSize] = {};       // +0x1e0
-    u8 blendFlaggedRgb9e5f[ProgramSize] = {};  // +0x280: for RGB9E5F
+    NvnProgramObject edge = {};               // +0x000
+    NvnProgramObject weights = {};            // +0x0a0
+    NvnProgramObject blend = {};              // +0x140
+    NvnProgramObject blendFlagged = {};       // +0x1e0
+    NvnProgramObject blendFlaggedRgb9e5f = {};   // +0x280: for RGB9E5F
     GroupSize edgeGroup;                     // +0x320
     GroupSize blendGroup;                    // +0x324
     GroupSize blendFlaggedGroup;             // +0x328
@@ -116,7 +114,7 @@ struct SmaaPrograms {
     static_assert(NN_OFFSETOF(Source, samplerId) == 0xa8);
 
     /// The five programs, the group sizes, the lookup texture and the argument buffer (ndsr_compute_programs_init)
-    void Initialize(void* pNvnDevice, const SmaaTextureCallbacks& callbacks, const Source& source);
+    void Initialize(NvnDeviceObject* pNvnDevice, const SmaaTextureCallbacks& callbacks, const Source& source);
     u64 GetLookupTexture() const { return textures.textures[0].handle; }
 };
 static_assert(NN_OFFSETOF(SmaaPrograms, blendFlaggedRgb9e5f) == 0x280);
@@ -127,7 +125,7 @@ static_assert(NN_OFFSETOF(SmaaPrograms, argumentAddress) == 0x470);
 /// One layer configuration of a network: three programs, each with its weights
 struct SmaaNetworkLayer {
     struct Part {
-        u8 program[0xa0] = {};    // the NVN program
+        NvnProgramObject program = {};
         u64 weights = 0;          // +0xa0: their GPU address
         u32 weightSize = 0;       // +0xa8
         u32 parameter = 0;        // +0xac: the pack's first word of the part
@@ -149,7 +147,7 @@ static_assert(sizeof(SmaaNetworkLayer) == 0x210);
 
 /// What a network is made of (ndsr_network_build's)
 struct SmaaNetworkSource {
-    void* pNvnDevice = nullptr;
+    NvnDeviceObject* pNvnDevice = nullptr;
     SmaaDescriptors* pDescriptors = nullptr;
     void* pMemory = nullptr;   // the pack, the pool's storage
     u64 size = 0;
@@ -165,7 +163,7 @@ struct SmaaNetwork {
     static constexpr u32 Sampler_NearestBorder = 3;    // the edges' and the weights'
 
     struct Sampler {
-        u8 object[0x40] = {};   // the NVNsampler
+        NvnSamplerObject object = {};
         s32 id = -1;            // +0x40
         u32 reserved44 = 0;
     };
@@ -178,20 +176,20 @@ struct SmaaNetwork {
     SmaaNetworkLayer layers[LayerCount];   // +0x08e8
     u64 layerCount = 0;              // +0x29e8
     Sampler samplers[SamplerCount];  // +0x29f0
-    u8 pool[0x100] = {};             // +0x2b10: the NVN memory pool of the pack
+    NvnMemoryPoolObject pool = {};   // +0x2b10: the pool of the pack
     SmaaDescriptors* pDescriptors = nullptr;   // +0x2c10
-    const void* pDevice = nullptr;   // +0x2c18: the NVNdevice
+    const NvnDeviceObject* pDevice = nullptr;   // +0x2c18
 
     /// The network of the pack: its pool, samplers, programs, lookup texture and layers (ndsr_network_setup). unused:
     /// what the game passes in x1, not read
     GUEST_REPLACE(ndsr_network_setup) static SmaaNetwork* Setup(void* pMemory, u64 unused, const SmaaNetworkSource& source);
     /// The other kinds' programs: the game's
-    GUEST_CALL(ndsr_graphics_programs_init) static void InitializeGraphics(void* pPrograms, void* pNvnDevice,
+    GUEST_CALL(ndsr_graphics_programs_init) static void InitializeGraphics(void* pPrograms, NvnDeviceObject* pNvnDevice,
                                                                           const SmaaTextureCallbacks& callbacks,
                                                                           const void* pSource);
 
     /// The version with draws (smaa_graphics)
-    GUEST_CALL(smaa_graphics) void DrawGraphics(void* pCommands, const SmaaGraphicsArguments& arguments);
+    GUEST_CALL(smaa_graphics) void DrawGraphics(NvnCommandBufferObject* pCommands, const SmaaGraphicsArguments& arguments);
     bool HasCompute() const { return kind - Kind_FirstCompute < ComputeKinds; }
 };
 static_assert(NN_OFFSETOF(SmaaNetwork, programs) == 0x468);
@@ -208,10 +206,10 @@ struct UpscaleNetwork {
     static constexpr u32 KindCount = 3;
 
     Kind GetKind() const;
-    GUEST_CALL(ndsr_network_run_kind1) void RunFixed(void* pCommands, const UpscaleArguments& arguments);
-    GUEST_CALL(ndsr_network_run_kind2) void RunVariable(void* pCommands, const UpscaleArguments& arguments);
+    GUEST_CALL(ndsr_network_run_kind1) void RunFixed(NvnCommandBufferObject* pCommands, const UpscaleArguments& arguments);
+    GUEST_CALL(ndsr_network_run_kind2) void RunVariable(NvnCommandBufferObject* pCommands, const UpscaleArguments& arguments);
     /// The host's upscaler, or the game's
-    void RunVariableLight(void* pCommands, const UpscaleArguments& arguments);
+    void RunVariableLight(NvnCommandBufferObject* pCommands, const UpscaleArguments& arguments);
 
     u8 reserved000[0x997] = {};
     u8 kindBits = 0;   // +0x997: the kind's number, from bit 4 on

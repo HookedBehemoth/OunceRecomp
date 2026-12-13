@@ -92,7 +92,7 @@ void GpuJobs::SubmitNow(const DrawHolder& holder, const lyr::LayerList& list, u3
     if ((overlapFlags & SubmitFlag_NoFence) != 0) return;
     const Kind& fenced = kinds[holder.jobKind];
     if (fenced.pQueue == nullptr || (fenced.flags & Kind::Flag_Fences) == 0) return;
-    void* pFence = fences[holder.jobKind];
+    NvnSyncObject* pFence = &fences[holder.jobKind];
     Count(g_SubmitCounts.fenced);
     nn::gfx::Queue queue(fenced.pQueue);
     queue.FenceSync(pFence, kFenceAllCommands, (fenced.flags & Kind::Flag_FenceOption) != 0 ? 1u : 0u);
@@ -120,7 +120,7 @@ void GpuJobs::Submit(DrawHolder& holder, bool flushes, bool finishes) {
     Count(g_SubmitCounts.holderSubmits);
     const u64 handle = cmd.EndRecording();
     kinds[holder.jobKind].Submit(1, &handle, flushes, finishes);
-    static_cast<u8*>(holder.pCommands)[0x10] = 1;   // (the word the engine sets in an NVN command buffer before it calls lists)
+    holder.pCommands->reserved[0x10] = 1;   // (the word the engine sets in an NVN command buffer before it calls lists)
     cmd.BeginRecording();
 }
 
@@ -146,7 +146,7 @@ void GpuJobs::SubmitWaiting() {
     if (isLocked) nn::os::UnlockMutex(&submitMutex);
 }
 
-void GpuJobs::SubmitWaitingAndHandle(void* pQueue, const u64* pHandle) {
+void GpuJobs::SubmitWaitingAndHandle(NvnQueueObject* pQueue, const u64* pHandle) {
     GetGpuJobs().SubmitWaiting();
     nn::gfx::Queue::SubmitCommands(pQueue, 1, pHandle);
 }
@@ -255,8 +255,8 @@ void GpuJobs::BeginHead(DrawHolder* pHolder) {
             if (((flags & Flag_HeadInitPools) != 0 && (kind.flags & Kind::Flag_HeadPools) != 0) ||
                 ((flags & Flag_HeadInitScratch) != 0 && (kind.flags & Kind::Flag_HeadScratch) != 0)) {
                 nn::gfx::CommandBuffer cmd(headHolder.pCommands);
-                cmd.SetSamplerPool(device.samplerPool);
-                cmd.SetTexturePool(device.texturePool);
+                cmd.SetSamplerPool(&device.samplerPool);
+                cmd.SetTexturePool(&device.texturePool);
                 if ((kind.flags & Kind::Flag_HeadPools) != 0) {
                     if (device.scratchSize != 0) cmd.SetShaderScratchMemory(device.pScratchPool, 0, device.scratchSize);
                     cmd.SetComputeWorkloadPriority((kind.flags & Kind::Flag_ComputeHighPriority) != 0 ? kPriorityHigh : kPriorityNormal);

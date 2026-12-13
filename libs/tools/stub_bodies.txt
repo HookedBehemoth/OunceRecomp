@@ -134,8 +134,6 @@ libs/include/nn/gfx/gfx_CommandBuffer.h	ShadingRateImagePalette
 libs/include/nn/gfx/gfx_CommandBuffer.h	SignalEvent
 libs/include/nn/gfx/gfx_CommandBuffer.h	UpdateUniformBuffer
 libs/include/nn/gfx/gfx_CommandBuffer.h	WaitEvent
-libs/include/nn/gfx/gfx_MemoryPool.h	GetPoolMemoryAlignment
-libs/include/nn/gfx/gfx_MemoryPool.h	GetPoolMemorySizeGranularity
 libs/include/nn/gfx/gfx_ResourceBackend.h	BlendStateSetBlendEquation
 libs/include/nn/gfx/gfx_ResourceBackend.h	BlendStateSetBlendFunc
 libs/include/nn/gfx/gfx_ResourceBackend.h	BlendStateSetBlendTarget

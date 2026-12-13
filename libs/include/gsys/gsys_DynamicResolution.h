@@ -104,7 +104,7 @@ struct GpuTimestampSet {
     GpuTimestampArray end;     // +0x30
     u8 reserved48[8] = {};
     agl::GPUMemBlockBase memory;        // +0x50: the reports' GPU memory
-    nn::gfx::NativeBuffer buffer{};     // +0x90: over it
+    NvnBufferObject buffer{};     // +0x90: over it
 
     /// The reports of one index zeroed (f_80c4fc60)
     void Clear(u32 index);

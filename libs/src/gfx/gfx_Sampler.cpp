@@ -42,7 +42,7 @@ constexpr usize kBorderColorFloats = 4;
 }  // namespace
 
 // gfx_sampler_builder_fill
-void FillSamplerBuilder(void* pBuilder, const SamplerInfo& info) {
+void FillSamplerBuilder(NvnSamplerBuilderObject* pBuilder, const SamplerInfo& info) {
     ResourceBackend& gfx = GetResourceBackend();
     gfx.SamplerBuilderSetDefaults(pBuilder);
     const u32 mode = info.filterMode;
@@ -80,13 +80,13 @@ void FillSamplerBuilder(void* pBuilder, const SamplerInfo& info) {
 
 // gfx_sampler_initialize
 void SamplerImpl::Initialize(Device* pDevice, const SamplerInfo& info) {
-    alignas(8) u8 builder[0x40] = {};   // (an NVNsamplerBuilder)
+    NvnSamplerBuilderObject builder = {};
     ResourceBackend& gfx = GetResourceBackend();
-    gfx.SamplerBuilderSetDevice(builder, pDevice->pNvnDevice);
-    FillSamplerBuilder(builder, info);
-    m_pNvnSampler = m_NvnSampler;
+    gfx.SamplerBuilderSetDevice(&builder, pDevice->pNvnDevice);
+    FillSamplerBuilder(&builder, info);
+    m_pNvnSampler = &m_NvnSampler;
     // (the result not looked at, as the game does not)
-    gfx.SamplerInitialize(m_NvnSampler, builder);
+    gfx.SamplerInitialize(m_pNvnSampler, &builder);
     m_Flags &= static_cast<u8>(~Flag_0);
     m_State = State_Initialized;
 }

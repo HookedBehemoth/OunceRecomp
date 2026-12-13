@@ -49,14 +49,14 @@ constexpr s32 CurrentCopy = -1;
 u64 GetBlockCopyAddress(const UniformBlock& block, s32 copy);
 
 /// (false: the location is empty)
-bool BindBlockAt(void* pNvnCommands, const UniformBlock& block, u32 location, u64 address, u64 size);
-inline bool BindBlock(void* pNvnCommands, const UniformBlock& block, u32 location, s32 element) {
+bool BindBlockAt(NvnCommandBufferObject* pNvnCommands, const UniformBlock& block, u32 location, u64 address, u64 size);
+inline bool BindBlock(NvnCommandBufferObject* pNvnCommands, const UniformBlock& block, u32 location, s32 element) {
     return BindBlockAt(pNvnCommands, block, location, GetBlockAddress(block, element), block.GetSize());
 }
-void BindUniformRange(void* pNvnCommands, u32 location, u64 address, u64 size);
-void BindStorageRange(void* pNvnCommands, u32 location, u64 address, u64 size);
+void BindUniformRange(NvnCommandBufferObject* pNvnCommands, u32 location, u64 address, u64 size);
+void BindStorageRange(NvnCommandBufferObject* pNvnCommands, u32 location, u64 address, u64 size);
 /// By the ids of the texture and the sampler; nothing when either is none (false)
-bool BindTextureIds(void* pNvnCommands, u32 location, s32 textureId, u16 samplerId);
+bool BindTextureIds(NvnCommandBufferObject* pNvnCommands, u32 location, s32 textureId, u16 samplerId);
 struct DrawHolder;
 /// The game's: the buffer from its start, the size's low word, bound as a storage buffer at the location's stages of
 /// the holder; nothing for size 0

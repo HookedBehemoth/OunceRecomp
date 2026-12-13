@@ -10,10 +10,6 @@ namespace agl {
 
 namespace {
 
-struct NvnBufferBuilder {
-    alignas(8) u8 data[0x100] = {};
-};
-
 }  // namespace
 
 void* detail::AllocHeapMemory(void* pHeap, u64 size, s32 alignment) {
@@ -66,7 +62,7 @@ void ShaderStorageBlock::SetStorage(const GPUMemAddress& address, u32 size) {
 
 void UniformBlock::Finalize() {
     if ((m_LayoutFlags & LayoutFlag_HasBuffer) != 0) {
-        GetRenderManager().FinalizeBuffer(m_Buffer, RenderManager::ObjectKind_Buffer);
+        GetRenderManager().FinalizeBuffer(&m_Buffer, RenderManager::ObjectKind_Buffer);
         m_LayoutFlags &= static_cast<u8>(~LayoutFlag_HasBuffer);
     }
     m_pCpuAddress = nullptr;
@@ -94,23 +90,23 @@ void UniformBlock::Finalize() {
 
 void UniformBlock::MakeBuffer() {
     RenderManager& manager = GetRenderManager();
-    if ((m_LayoutFlags & LayoutFlag_HasBuffer) != 0) manager.FinalizeBuffer(m_Buffer, RenderManager::ObjectKind_Buffer);
-    NvnBufferBuilder builder;
-    nn::gfx::GetResourceBackend().BufferBuilderFill(builder.data, GetGraphicsDevice().pNvnDevice, m_pMemoryPool,
+    if ((m_LayoutFlags & LayoutFlag_HasBuffer) != 0) manager.FinalizeBuffer(&m_Buffer, RenderManager::ObjectKind_Buffer);
+    NvnObjectStorage<NvnBufferBuilderObject, 0x100> builder = {};
+    nn::gfx::GetResourceBackend().BufferBuilderFill(&builder.object, GetGraphicsDevice().pNvnDevice, m_pMemoryPool->GetNvnMemoryPool(),
                                                     static_cast<s64>(m_MemoryPoolOffset), m_BufferSize);
-    manager.InitializeBuffer(m_Buffer, builder.data, RenderManager::ObjectKind_Buffer);
-    m_BaseAddress = nn::gfx::Buffer::GetAddress(m_Buffer);
+    manager.InitializeBuffer(&m_Buffer, &builder.object, RenderManager::ObjectKind_Buffer);
+    m_BaseAddress = nn::gfx::Buffer::GetAddress(&m_Buffer);
     m_LayoutFlags |= LayoutFlag_HasBuffer;
 }
 
-void UniformBlock::BindStageOfGame(void* pNvnCommands, u32 nvnStage, s32 slot, u64 address, u64 size) const {
-    static_cast<u8*>(pNvnCommands)[0x10] = 1;
+void UniformBlock::BindStageOfGame(NvnCommandBufferObject* pNvnCommands, u32 nvnStage, s32 slot, u64 address, u64 size) const {
+    pNvnCommands->reserved[0x10] = 1;
     // (the game writes the command itself where g_84ca2dd8 is set, and the start check stops a game that sets it)
     nn::gfx::CommandBuffer cmd(pNvnCommands);
     cmd.GetBackend()->BindUniformBuffer(pNvnCommands, nvnStage, slot, address, size);
 }
 
-void ShaderStorageBlock::BindStageOfGame(void* pNvnCommands, u32 nvnStage, s32 slot, u64 address, u64 size) const {
+void ShaderStorageBlock::BindStageOfGame(NvnCommandBufferObject* pNvnCommands, u32 nvnStage, s32 slot, u64 address, u64 size) const {
     nn::gfx::CommandBuffer cmd(pNvnCommands);
     cmd.GetBackend()->BindStorageBuffer(pNvnCommands, nvnStage, slot, address, size);
 }

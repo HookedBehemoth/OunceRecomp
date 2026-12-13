@@ -320,7 +320,7 @@ void GridMeshFill(GridMesh* m, u8* vertices, u16* indices) {
     GridIndices(m, indices + firstIndex, 0, m->cells_x, 0, m->cells_y, 0);
 }
 
-u64 IndexBuffer::GetBufferAddress() const { return nn::gfx::Buffer::GetAddress(buffer); }
+u64 IndexBuffer::GetBufferAddress() const { return nn::gfx::Buffer::GetAddress(&buffer); }
 
 s32 GridMesh::Draw(agl::DrawHolder& holder, s32 baseInstance) const {
     const s32 count = static_cast<s32>(index_count);

@@ -16,10 +16,10 @@ void RegisterSamplerTexture(ShadowTextureSampler& sampler, const u8* pSwizzle) {
         sampler.Reregister(nullptr, false);
         return;
     }
-    u32 view[4] = {};
-    nn::gfx::TextureView::SetDefaults(view);
-    nn::gfx::TextureView::SetSwizzle(view, pSwizzle[0], pSwizzle[1], pSwizzle[2], pSwizzle[3]);
-    sampler.Reregister(view, false);
+    NvnTextureViewObject view = {};
+    nn::gfx::TextureView::SetDefaults(&view);
+    nn::gfx::TextureView::SetSwizzle(&view, pSwizzle[0], pSwizzle[1], pSwizzle[2], pSwizzle[3]);
+    sampler.Reregister(&view, false);
 }
 
 }  // namespace gsys

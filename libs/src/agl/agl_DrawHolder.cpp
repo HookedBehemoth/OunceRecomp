@@ -114,7 +114,7 @@ void PrimaryQueue::Create(NvnDeviceObject* pDevice, NvnTexturePoolObject* pTextu
         NvnEventBuilderObject eventBuilder = {};
         gfx.EventBuilderSetDefaults(&eventBuilder);
         gfx.EventBuilderSetStorage(&eventBuilder, pEventWords, static_cast<s64>(kEventWordSize * i));
-        gfx.EventInitialize(reinterpret_cast<NvnEventObject*>(events[i].nvn), &eventBuilder);
+        gfx.EventInitialize(&events[i], &eventBuilder);
     }
 
     ringCount = arg.ringCount;
@@ -255,16 +255,16 @@ void RenderManager::BeginImmediate(DrawHolder& holder) {
     holder.flags187 |= DrawHolder::Flag187_Finish;
 }
 
-void RenderManager::InitializePool(void* pPool, const void* pBuilder) {
+void RenderManager::InitializePool(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder) {
     nn::gfx::GetResourceBackend().MemoryPoolInitialize(pPool, pBuilder);
 }
 
-void RenderManager::InitializeBuffer(void* pBuffer, const void* pBuilder, s32 kind) {
+void RenderManager::InitializeBuffer(NvnBufferObject* pBuffer, const NvnBufferBuilderObject* pBuilder, s32 kind) {
     nn::gfx::GetResourceBackend().BufferInitialize(pBuffer, pBuilder);
     nn::os::AtomicRef<s32>(GetObjectCount(kind)).fetch_add(1, nn::os::MemoryOrder_Relaxed);
 }
 
-void RenderManager::FinalizeBuffer(void* pBuffer, s32 kind) {
+void RenderManager::FinalizeBuffer(NvnBufferObject* pBuffer, s32 kind) {
     nn::gfx::GetResourceBackend().BufferFinalize(pBuffer);
     nn::os::AtomicRef<s32>(GetObjectCount(kind)).fetch_sub(1, nn::os::MemoryOrder_Relaxed);
 }
@@ -274,7 +274,7 @@ void RenderManager::SetPrimitiveRestart(DrawHolder& holder, u32 restartIndex) co
 }
 
 void DrawHolder::SetRecordingMode(u8 mode) {
-    if (mode <= 2) nn::gfx::CommandBuffer(nvnCommands).SetRecordingMode(mode);
+    if (mode <= 2) nn::gfx::CommandBuffer(&nvnCommands).SetRecordingMode(mode);
     recordingMode = mode;
 }
 
@@ -303,10 +303,10 @@ void DrawHolder::EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits) 
     cmd.FinalizeNative();
     RenderManager& rm = GetRenderManager();
     __atomic_fetch_sub(&rm.openCommandBuffers, 1, __ATOMIC_ACQ_REL);
-    if (list.pCommandPool != nullptr && (nn::gfx::MemoryPool::GetFlags(list.pCommandPool) & kPoolCpuCached) != 0) {
+    if (list.pCommandPool != nullptr && (nn::gfx::MemoryPool::GetFlags(list.pCommandPool->GetNvnMemoryPool()) & kPoolCpuCached) != 0) {
         const u64 first = nn::util::AlignDown(list.commandOffset, kCacheLine);
         const u64 end = nn::util::AlignUp(list.commandOffset + list.commandUsed, kCacheLine);
-        nn::gfx::MemoryPool::FlushMappedRange(list.pCommandPool, static_cast<s64>(first), end - first);
+        nn::gfx::MemoryPool::FlushMappedRange(list.pCommandPool->GetNvnMemoryPool(), static_cast<s64>(first), end - first);
     }
 
     list.flags = static_cast<u8>((list.flags & ~lyr::CommandList::Flag_Recording) | lyr::CommandList::Flag_Ended);

@@ -36,7 +36,7 @@ namespace {
 
 /// The target's NVN view: from its level, the levels given (0: all from it), and its layer
 void MakeTargetView(RenderTarget& target, s32 levels) {
-    void* pView = target.GetNvnTextureView();
+    NvnTextureViewObject* pView = target.GetNvnTextureView();
     nn::gfx::TextureView::SetDefaults(pView);
     nn::gfx::TextureView::SetLevels(pView, target.GetMipLevel(), levels);
     nn::gfx::TextureView::SetLayers(pView, target.GetLayer(), 1);
@@ -57,9 +57,9 @@ void RenderTargetDepth::MeasureZcull() {
     s32 alignment;
     gfx.NvnDeviceGetInteger(GetGraphicsDevice().pNvnDevice, kDeviceInfo_ZcullStorageAlignment, &alignment);
     zcullAlignment = static_cast<u32>(alignment);
-    alignas(8) u8 builder[0x80];   // (an NVNtextureBuilder: the game inlines desc_texture_slot_c here)
-    FillTextureBuilder(texture.shape, builder);
-    zcullSize = static_cast<u32>(gfx.TextureBuilderGetZCullStorageSize(builder));
+    NvnTextureBuilderObject builder;   // (the game inlines desc_texture_slot_c here)
+    FillTextureBuilder(texture.shape, &builder);
+    zcullSize = static_cast<u32>(gfx.TextureBuilderGetZCullStorageSize(&builder));
 }
 
 }  // namespace agl

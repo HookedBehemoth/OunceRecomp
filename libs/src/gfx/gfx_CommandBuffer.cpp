@@ -48,7 +48,7 @@ void CommandBuffer::SetRasterizerState(const RasterizerState* pRasterizerState) 
 void CommandBuffer::SetShader(const Shader* pShader, u32 stageBits) {
     if (!m_pBackend) return;
 
-    const void* pProgram = nullptr;
+    const NvnProgramObject* pProgram = nullptr;
     u32 nvnStageBits = 0;
     if (pShader) {
         pProgram = pShader->GetProgram();
@@ -233,8 +233,7 @@ void CommandBuffer::EndRendering() {
     m_pBackend->EndRendering(m_pNativeCommandBuffer);
 }
 
-void CommandBuffer::SetRenderTargets(s32 count, const void* const* ppTextures, const void* const* ppViews,
-                                     const void* pDepthTexture, const void* pDepthView) {
+void CommandBuffer::SetRenderTargets(s32 count, const NvnTextureObject* const* ppTextures, const NvnTextureViewObject* const* ppViews, const NvnTextureObject* pDepthTexture, const NvnTextureViewObject* pDepthView) {
     if (!m_pBackend) return;
     m_pBackend->SetRenderTargets(m_pNativeCommandBuffer, count, ppTextures, ppViews, pDepthTexture, pDepthView);
 }
@@ -311,22 +310,18 @@ void CommandBuffer::DrawElementsIndirect(PrimitiveTopology topology, IndexFormat
                                      indexAddress.GetValue(), indirectAddress.GetValue());
 }
 
-void CommandBuffer::CopyTextureToTexture(const void* pFrom, const void* pFromView, const CopyRegion* pFromRegion,
-                                         const void* pTo, const void* pToView, const CopyRegion* pToRegion,
-                                         u32 flags) {
+void CommandBuffer::CopyTextureToTexture(const NvnTextureObject* pFrom, const NvnTextureViewObject* pFromView, const CopyRegion* pFromRegion, const NvnTextureObject* pTo, const NvnTextureViewObject* pToView, const CopyRegion* pToRegion, u32 flags) {
     if (!m_pBackend) return;
     m_pBackend->CopyTextureToTexture(m_pNativeCommandBuffer, pFrom, pFromView, pFromRegion, pTo, pToView, pToRegion,
                                      flags);
 }
 
-void CommandBuffer::CopyTextureToBuffer(const void* pFrom, const void* pFromView, const CopyRegion* pFromRegion,
-                                        u64 toAddress, u32 flags) {
+void CommandBuffer::CopyTextureToBuffer(const NvnTextureObject* pFrom, const NvnTextureViewObject* pFromView, const CopyRegion* pFromRegion, u64 toAddress, u32 flags) {
     if (!m_pBackend) return;
     m_pBackend->CopyTextureToBuffer(m_pNativeCommandBuffer, pFrom, pFromView, pFromRegion, toAddress, flags);
 }
 
-void CommandBuffer::CopyBufferToTexture(u64 fromAddress, const void* pTo, const void* pToView, const CopyRegion* pToRegion,
-                                        u32 flags) {
+void CommandBuffer::CopyBufferToTexture(u64 fromAddress, const NvnTextureObject* pTo, const NvnTextureViewObject* pToView, const CopyRegion* pToRegion, u32 flags) {
     if (!m_pBackend) return;
     m_pBackend->CopyBufferToTexture(m_pNativeCommandBuffer, fromAddress, pTo, pToView, pToRegion, flags);
 }
@@ -341,8 +336,7 @@ void CommandBuffer::ClearDepthStencil(f32 depth, u32 depthMask, s32 stencil, u32
     m_pBackend->ClearDepthStencil(m_pNativeCommandBuffer, depth, depthMask, stencil, stencilMask);
 }
 
-void CommandBuffer::ClearTexture(const void* pTexture, const void* pView, const CopyRegion* pRegion, const f32* pColor,
-                                 u32 mask) {
+void CommandBuffer::ClearTexture(const NvnTextureObject* pTexture, const NvnTextureViewObject* pView, const CopyRegion* pRegion, const f32* pColor, u32 mask) {
     if (!m_pBackend) return;
     m_pBackend->ClearTexture(m_pNativeCommandBuffer, pTexture, pView, pRegion, pColor, mask);
 }
@@ -393,7 +387,7 @@ void CommandBuffer::BindImages(u32 nvnStage, s32 first, s32 count, const u64* pH
     m_pBackend->BindImages(m_pNativeCommandBuffer, nvnStage, first, count, pHandles);
 }
 
-void CommandBuffer::BindShadingRateImage(const void* pTexture, u32 level) {
+void CommandBuffer::BindShadingRateImage(const NvnTextureObject* pTexture, u32 level) {
     if (!m_pBackend) return;
     m_pBackend->BindShadingRateImage(m_pNativeCommandBuffer, pTexture, level);
 }
@@ -423,12 +417,12 @@ void CommandBuffer::BindTexture(u32 nvnStage, s32 slot, u64 handle) {
     m_pBackend->BindTexture(m_pNativeCommandBuffer, nvnStage, slot, handle);
 }
 
-void CommandBuffer::SignalEvent(void* pEvent, u32 mode, u32 stages, u32 flags, u32 value) {
+void CommandBuffer::SignalEvent(NvnEventObject* pEvent, u32 mode, u32 stages, u32 flags, u32 value) {
     if (!m_pBackend) return;
     m_pBackend->SignalEvent(m_pNativeCommandBuffer, pEvent, mode, stages, flags, value);
 }
 
-void CommandBuffer::WaitEvent(void* pEvent, u32 mode, u32 value) {
+void CommandBuffer::WaitEvent(NvnEventObject* pEvent, u32 mode, u32 value) {
     if (!m_pBackend) return;
     m_pBackend->WaitEvent(m_pNativeCommandBuffer, pEvent, mode, value);
 }
@@ -448,9 +442,9 @@ void CommandBuffer::ReportCounter(u32 type, u64 address) {
     m_pBackend->ReportCounter(m_pNativeCommandBuffer, type, address);
 }
 
-bool CommandBuffer::InitializeNative(void* pDevice) {
+bool CommandBuffer::InitializeNative(NvnDeviceObject* pNvnDevice) {
     if (!m_pBackend) return false;
-    return m_pBackend->InitializeNative(m_pNativeCommandBuffer, pDevice);
+    return m_pBackend->InitializeNative(m_pNativeCommandBuffer, pNvnDevice);
 }
 
 void CommandBuffer::FinalizeNative() {
@@ -463,7 +457,7 @@ void CommandBuffer::AddControlMemory(void* pMemory, u64 size) {
     m_pBackend->AddControlMemory(m_pNativeCommandBuffer, pMemory, size);
 }
 
-void CommandBuffer::AddCommandMemory(void* pPool, u64 offset, u64 size) {
+void CommandBuffer::AddCommandMemory(NvnMemoryPoolObject* pPool, u64 offset, u64 size) {
     if (!m_pBackend) return;
     m_pBackend->AddCommandMemory(m_pNativeCommandBuffer, pPool, offset, size);
 }
@@ -503,17 +497,17 @@ void CommandBuffer::SetCommandMemoryCallbackEnabled(bool enable) {
     m_pBackend->SetCommandMemoryCallbackEnabled(m_pNativeCommandBuffer, enable);
 }
 
-void CommandBuffer::SetTexturePool(const void* pPool) {
+void CommandBuffer::SetTexturePool(const NvnTexturePoolObject* pPool) {
     if (!m_pBackend) return;
     m_pBackend->SetTexturePool(m_pNativeCommandBuffer, pPool);
 }
 
-void CommandBuffer::SetSamplerPool(const void* pPool) {
+void CommandBuffer::SetSamplerPool(const NvnSamplerPoolObject* pPool) {
     if (!m_pBackend) return;
     m_pBackend->SetSamplerPool(m_pNativeCommandBuffer, pPool);
 }
 
-void CommandBuffer::SetShaderScratchMemory(void* pPool, s64 offset, u64 size) {
+void CommandBuffer::SetShaderScratchMemory(NvnMemoryPoolObject* pPool, s64 offset, u64 size) {
     if (!m_pBackend) return;
     m_pBackend->SetShaderScratchMemory(m_pNativeCommandBuffer, pPool, offset, size);
 }

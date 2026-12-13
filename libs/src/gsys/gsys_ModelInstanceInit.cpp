@@ -19,7 +19,7 @@ using nn::g3d::ShapeMemberTable;
 constexpr s32 InstanceAlignment = 8;
 /// A GPU memory block's alignment on its heap
 constexpr s32 BlockAlignment = 8;
-/// The bytes of an NVN buffer builder
+/// The room of an NVN buffer builder on the stack
 constexpr usize BufferBuilderSize = 0x100;
 constexpr s32 ReportSize = 0x20;
 constexpr u32 ReportAlignment = 0x10;
@@ -137,11 +137,11 @@ void ConstructInstanceQuery(InstanceConditionalBlock& query) {
 void QueryBlock::MakeBuffer() {
     agl::RenderManager& manager = agl::GetRenderManager();
     if (state & kQueryBlockBufferLive) manager.FinalizeBuffer(&buffer, agl::RenderManager::ObjectKind_QueryBuffer);
-    alignas(8) u8 builder[BufferBuilderSize];
-    nn::gfx::GetResourceBackend().BufferBuilderFill(builder, agl::GetGraphicsDevice().pNvnDevice,
-                                                    const_cast<agl::detail::MemoryPool*>(pMemory),
+    NvnObjectStorage<NvnBufferBuilderObject, BufferBuilderSize> builder;
+    nn::gfx::GetResourceBackend().BufferBuilderFill(&builder.object, agl::GetGraphicsDevice().pNvnDevice,
+                                                    const_cast<agl::detail::MemoryPool*>(pMemory)->GetNvnMemoryPool(),
                                                     static_cast<s64>(reportOffset), reportBytes);
-    manager.InitializeBuffer(&buffer, builder, agl::RenderManager::ObjectKind_QueryBuffer);
+    manager.InitializeBuffer(&buffer, &builder.object, agl::RenderManager::ObjectKind_QueryBuffer);
     state |= kQueryBlockBufferLive;
 }
 

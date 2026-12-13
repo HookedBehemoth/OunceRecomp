@@ -37,7 +37,7 @@ struct GpuJobs {
         u64 gpuAddress = 0;            // +0x00
         u64 offset = 0;                // +0x08
         u64 unk10 = 0;                 // +0x10
-        void* pPool = nullptr;         // +0x18
+        NvnMemoryPoolObject* pPool = nullptr;   // +0x18
         const u8* const* ppMemory = nullptr;   // +0x20
     };
     static_assert(sizeof(TimestampReport) == 0x28);
@@ -61,7 +61,7 @@ struct GpuJobs {
         static constexpr u16 Flag_Fences = 1u << 11;
         static constexpr u16 Flag_ComputeHighPriority = 1u << 13;
 
-        void* pQueue = nullptr;                  // +0x00: the NVN queue
+        NvnQueueObject* pQueue = nullptr;        // +0x00
         nn::os::MutexType* pMutex = nullptr;     // +0x08
         WaitingLists waiting[BankCount];         // +0x10
         u8 unk30[0x58 - 0x30] = {};
@@ -90,7 +90,7 @@ struct GpuJobs {
     u8 unk282[6] = {};
     nn::os::MutexType submitMutex;               // +0x288
     u8 unk2a8[0x2c0 - 0x2a8] = {};
-    u8 fences[KindCount][0x40] = {};             // +0x2c0: NVNsync
+    NvnSyncObject fences[KindCount] = {};        // +0x2c0
     u8 unk440[0x480 - 0x440] = {};
     u8 overlapMode = 0;                          // +0x480: the usual one
 
@@ -107,7 +107,7 @@ struct GpuJobs {
     /// All kinds' waiting lists, by their sort keys
     GUEST_REPLACE(frame_submit_queues) void SubmitWaiting();
     /// Flushes waiting lists, then submits one handle to the queue (the jobs the device's: GetGpuJobs())
-    GUEST_REPLACE(submit_waiting_and_handle) static void SubmitWaitingAndHandle(void* pQueue, const u64* pHandle);
+    GUEST_REPLACE(submit_waiting_and_handle) static void SubmitWaitingAndHandle(NvnQueueObject* pQueue, const u64* pHandle);
     /// The lists that have commands (the jobs the device's: GetGpuJobs())
     GUEST_REPLACE(layer_lists_submit) static void SubmitLists(u32 kind, const lyr::LayerList* const* ppLists, s32 count, bool flushes, bool finishes);
 

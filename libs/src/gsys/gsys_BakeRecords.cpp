@@ -4,6 +4,7 @@
 #include "agl/agl_TextureData.h"
 #include "agl/agl_TextureSampling.h"
 #include "nn/gfx/gfx_Texture.h"
+#include "nn/gfx/gfx_Device.h"
 #include "nn/util/util_Memory.h"
 
 namespace gsys {
@@ -100,7 +101,7 @@ bool BakeRecordRange::RequestTextures(const BakeRecordSource& source) {
                     agl::GetTextureDataMgr().AddHolderName(textureKey, &pHolderName);
                     const s32 textureId = static_cast<s32>(result.pTexture->slot.GetIndex());
                     sampler.Refresh();
-                    const u64 handle = nn::gfx::GetTextureHandle(&agl::GetGraphicsDevice().pNvnDevice, textureId, sampler.samplerId);
+                    const u64 handle = nn::gfx::GetTextureHandle(nn::gfx::AsDevice(&agl::GetGraphicsDevice().pNvnDevice), textureId, sampler.samplerId);
                     if (handle == 0) {
                         ReleaseTextures(i + 1);
                         return false;

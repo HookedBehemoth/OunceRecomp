@@ -37,12 +37,12 @@ void ResolveWhenDirty(u32& dirty, const ShaderProgram& program) {
     UpdateDirty(dirty, [&](u32 bits) { const_cast<ShaderProgram&>(program).Resolve(bits); });
 }
 
-void BindBlockStage(const UniformBlock& block, void* pCmd, agl::ShaderStage stage, s32 slot, u64 address, u64 size) {
+void BindBlockStage(const UniformBlock& block, NvnCommandBufferObject* pCmd, agl::ShaderStage stage, s32 slot, u64 address, u64 size) {
     nn::gfx::CommandBuffer cmd(pCmd);
     const nn::gfx::ShaderStage gfxStage = ToGfxShaderStage(stage);
     if (block.HasUniformBind()) {
         // (uniform_block_bind marks the command buffer first, as UniformBlock::BindStageOfGame does)
-        static_cast<u8*>(pCmd)[0x10] = 1;
+        pCmd->reserved[0x10] = 1;
         cmd.SetConstantBuffer(slot, gfxStage, nn::gfx::GpuAddress(address), size);
     } else if (static_cast<const ShaderStorageBlock&>(block).HasStorageBind()) {
         cmd.SetUnorderedAccessBuffer(slot, gfxStage, nn::gfx::GpuAddress(address), size);
@@ -112,7 +112,7 @@ void BindProgram(const ShaderProgram& program, DrawHolder& holder) {
     if ((program.flags & ShaderProgram::Flag_Ready) == 0) return;
     const u32 stages = holder.recordingMode == 1 ? static_cast<u32>(nn::gfx::ShaderStageBit_Compute) : kAllStages;
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    cmd.GetBackend()->BindProgram(holder.pCommands, program.nvnProgram, stages);
+    cmd.GetBackend()->BindProgram(holder.pCommands, &program.nvnProgram, stages);
     if (program.usesConstants == 0) return;
     const SystemConstants& constants = *static_cast<SystemConstants*>(hr_pSystemConstants);
     ForEachStage(program.constantsLocation, [&](agl::ShaderStage stage, s32 slot) {
@@ -337,7 +337,7 @@ void UpdateView(Target& target) {
 void UpdateView(RenderTargetColor& target) { UpdateView<RenderTargetColor>(target); }
 void UpdateView(RenderTargetDepth& target) { UpdateView<RenderTargetDepth>(target); }
 
-void ReportUse(void* pCmd, UseReport report, u64 address) {
+void ReportUse(NvnCommandBufferObject* pCmd, UseReport report, u64 address) {
     nn::gfx::CommandBuffer cmd(pCmd);
     switch (report) {
     case UseReport::None:
@@ -390,7 +390,7 @@ bool ClearAtUse(DrawHolder& holder, const RenderTarget& target, bool keep, F&& c
         return false;
     }
 
-    void* pCmd = holder.pCommands;
+    NvnCommandBufferObject* pCmd = holder.pCommands;
     const u64 address = manager.useAddress + useIndex * sizeof(UseRecord);
     const bool reportsFirst = (manager.useFlags & RenderManager::UseFlag_ReportFirst) != 0;
     nn::gfx::CommandBuffer cmd(pCmd);
@@ -438,13 +438,13 @@ void SetTargets(const RenderBuffer& buffer, DrawHolder& holder, u32 flags, u32 k
     for (s32 i = 0; i < ColorCount; i++) {
         const RenderTargetColor* pTarget = buffer.GetRenderTargetColor(i);
         if (pTarget == nullptr) continue;
-        isCleared |= ClearAtUse(holder, *pTarget, (keep >> i & 1u) != 0, [&](void* pCmd) {
+        isCleared |= ClearAtUse(holder, *pTarget, (keep >> i & 1u) != 0, [&](NvnCommandBufferObject* pCmd) {
             static constexpr f32 Black[4] = {};
             nn::gfx::CommandBuffer(pCmd).ClearColor(i, Black, nn::gfx::ClearColorMask_Rgba);
         });
     }
     if (pDepth != nullptr) {
-        isCleared |= ClearAtUse(holder, *pDepth, (keep & KeepFlag::Depth) != 0, [&](void* pCmd) {
+        isCleared |= ClearAtUse(holder, *pDepth, (keep & KeepFlag::Depth) != 0, [&](NvnCommandBufferObject* pCmd) {
             const f32 depth = (flags & TargetFlag::ClearDepthToZero) != 0 ? 0.0f : 1.0f;
             const TextureFormat format = pDepth->GetFormat();
             const bool hasStencil = IsStencil(format);
@@ -483,8 +483,8 @@ void BeginBuffer(DrawHolder& holder, void* pBuffer) {
     }
     struct WindowBuffer {
         u8 reserved00[0x20] = {};
-        const void* pColorTexture = nullptr;   // +0x20: NVN's
-        const void* pDepthTexture = nullptr;   // +0x28
+        const NvnTextureObject* pColorTexture = nullptr;   // +0x20
+        const NvnTextureObject* pDepthTexture = nullptr;   // +0x28
     };
     const auto& window = *static_cast<const WindowBuffer*>(pBuffer);
     PushTarget(holder, *static_cast<RenderBuffer*>(pBuffer), "sead");
@@ -662,7 +662,7 @@ void DebugFont::BeginOwn(DrawHolder& holder) const {
     static_assert(kGraphicsStages == 0xdf);
     if (Has(DebugFontFlag::BufferFull)) return;
     nn::gfx::CommandBuffer cmd(holder.pCommands);
-    cmd.GetBackend()->BindProgram(holder.pCommands, nvnProgram, kGraphicsStages);
+    cmd.GetBackend()->BindProgram(holder.pCommands, &nvnProgram, kGraphicsStages);
 }
 
 namespace {
@@ -743,12 +743,12 @@ void DebugFont::Print(DrawHolder& holder, sead::ProjectionRoot& projection, cons
     std::memcpy(pBlock, &matrix, sizeof matrix);
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     cmd.GetBackend()->BindUniformBuffer(holder.pCommands, nn::gfx::ToNvnShaderStage(nn::gfx::ShaderStage_Vertex), 0,
-                                        nn::gfx::Buffer::GetAddress(nvnBuffer) + offset, blockSize);
+                                        nn::gfx::Buffer::GetAddress(&nvnBuffer) + offset, blockSize);
     const s32 fragmentOffset = static_cast<s32>(offset + blockSize);
     const FragmentBlock fragment = {color, textureHandle};
     std::memcpy(pBufferMemory + fragmentOffset, &fragment, sizeof fragment);
     cmd.GetBackend()->BindUniformBuffer(holder.pCommands, nn::gfx::ToNvnShaderStage(nn::gfx::ShaderStage_Pixel), 0,
-                                        nn::gfx::Buffer::GetAddress(nvnBuffer) + fragmentOffset, sizeof fragment);
+                                        nn::gfx::Buffer::GetAddress(&nvnBuffer) + fragmentOffset, sizeof fragment);
     cmd.DrawArrays(nn::gfx::DrawPrimitive::Quads, 0, glyphCount * 4);
 }
 

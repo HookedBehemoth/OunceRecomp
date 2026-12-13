@@ -253,7 +253,7 @@ void LoadTexels(TextureDataUnit& data, TexturePoolContext& pool, const void* pSo
         const u64 offset = reinterpret_cast<u64>(pTo) - pool.base;
         const u32 size = data.texture.imageSize;
         std::memcpy(pTo, pTexels, size);
-        if (void* pNvnPool = pool.GetNvnPool()) {
+        if (NvnMemoryPoolObject* pNvnPool = pool.GetNvnPool()) {
             nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
             if ((backend.MemoryPoolGetFlags(pNvnPool) >> 2 & 1) != 0) {
                 const u64 first = nn::util::AlignDown(offset, 0x40);
@@ -284,7 +284,7 @@ void Rebind(TextureDataUnit& data, u64 block, const TexData& description, Textur
         data.texture.pTexture->Initialize(static_cast<const nn::gfx::Device*>(GetRenderManager().pDevice),
                                           data.texture.GetInfo(), GetGfxPool(pool), data.texture.pContainer->offset,
                                           data.texture.imageSize);
-        nn::gfx::RegisterTexture(device.texturePool, static_cast<s32>(data.texture.slot.GetIndex()), view.GetNvnTexture(),
+        nn::gfx::RegisterTexture(&device.texturePool, static_cast<s32>(data.texture.slot.GetIndex()), view.GetNvnTexture(),
                                  view.GetNvnTextureView());
         nn::os::UnlockMutex(&device.texturePoolMutex);
         SetTextureMoving(nullptr);
@@ -1092,7 +1092,7 @@ bool TextureDataMgr::ApplyMoves() {
 
 void detail::RebindMoved(TextureDataUnit& data, TexturePoolContext& pool) {
     if (data.shareLink.prev == nullptr) {
-        if (void* pNvnPool = pool.GetNvnPool()) {
+        if (NvnMemoryPoolObject* pNvnPool = pool.GetNvnPool()) {
             const u64 texels = data.memory.GetAddress() + TextureMemory::HeaderSize;
             const u64 offset = texels - pool.base;
             const u32 size = data.texture.imageSize;

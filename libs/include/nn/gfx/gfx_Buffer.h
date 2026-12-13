@@ -42,24 +42,19 @@ struct VertexBufferStateInfoData {
 };
 static_assert(sizeof(VertexBufferStateInfoData) == 0x10);
 
-struct NativeBuffer {
-    u8 storage[0x30] = {};
-};
-static_assert(sizeof(NativeBuffer) == 0x30);
-
 class Buffer {
 public:
     static constexpr u8 Flag_CpuCached = 1u << 1;
 
     bool IsCpuCached() const { return (m_Flags & Flag_CpuCached) != 0; }
-    void* GetHandle() const { return m_pHandle; }
+    NvnBufferObject* GetHandle() const { return m_pHandle; }
     /// A part of the memory pool
     GUEST_REPLACE(gfx_buffer_init) void Init(const Device* pDevice, const BufferInfoData& info, const MemoryPool* pPool, s64 poolOffset);
     /// f_8093d2e0
     GUEST_REPLACE(gfx_buffer_finalize) void Finalize();
     bool IsInitialized() const { return m_IsInitialized != 0; }
     u64 GetGpuAddress() const;
-    void SetHandle(void* pHandle) { m_pHandle = pHandle; }
+    void SetHandle(NvnBufferObject* pHandle) { m_pHandle = pHandle; }
     /// The GPU address of the buffer's start
     GUEST_REPLACE(gpu_buffer_address_get) void GetGpuAddress(GpuAddress* pOut) const;
     /// The alignment a buffer of the description needs (GetBufferAlignment of its GPU access flags)
@@ -72,13 +67,13 @@ public:
     /// The CPU's cached copy of the range dropped before it reads what the GPU wrote, when the pool is CPU-cached
     GUEST_REPLACE(gfx_buffer_invalidate_cached) void InvalidateMappedRange(isize offset, usize size) const;
 
-    static void Finalize(void* pNativeBuffer) { GetResourceBackend().BufferFinalize(pNativeBuffer); }
-    static u64 GetAddress(const void* pNativeBuffer) { return GetResourceBackend().BufferGetAddress(pNativeBuffer); }
-    static void* Map(const void* pNativeBuffer) { return GetResourceBackend().BufferMap(pNativeBuffer); }
-    static void FlushMappedRange(const void* pNativeBuffer, s64 offset, u64 size) {
+    static void Finalize(NvnBufferObject* pNativeBuffer) { GetResourceBackend().BufferFinalize(pNativeBuffer); }
+    static u64 GetAddress(const NvnBufferObject* pNativeBuffer) { return GetResourceBackend().BufferGetAddress(pNativeBuffer); }
+    static void* Map(const NvnBufferObject* pNativeBuffer) { return GetResourceBackend().BufferMap(pNativeBuffer); }
+    static void FlushMappedRange(const NvnBufferObject* pNativeBuffer, s64 offset, u64 size) {
         GetResourceBackend().BufferFlushMappedRange(pNativeBuffer, offset, size);
     }
-    static void InvalidateMappedRange(const void* pNativeBuffer, s64 offset, u64 size) {
+    static void InvalidateMappedRange(const NvnBufferObject* pNativeBuffer, s64 offset, u64 size) {
         GetResourceBackend().BufferInvalidateMappedRange(pNativeBuffer, offset, size);
     }
 
@@ -86,8 +81,8 @@ private:
     u8 m_IsInitialized = 0;                       // +0x00
     u8 m_Flags = 0;                               // +0x01
     [[maybe_unused]] u8 m_Reserved02[6] = {};     // +0x02
-    void* m_pHandle = nullptr;                    // +0x08
-    u8 m_Buffer[0x30] = {};                       // +0x10: NVN's
+    NvnBufferObject* m_pHandle = nullptr;         // +0x08
+    NvnBufferObject m_Buffer = {};                // +0x10
     [[maybe_unused]] u8 m_Reserved40[8] = {};
 
     friend struct BufferLayoutAssert;

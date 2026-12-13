@@ -41,7 +41,7 @@ void ShadowMaskView::SetUpTargets(agl::DrawHolder& holder, const agl::RenderTarg
 
     const auto& source = depthSource;
     depthTarget.texture.Show(source.texture);
-    nn::util::CopyMemory(depthTarget.view, source.view, sizeof depthTarget.view);
+    nn::util::CopyMemory(&depthTarget.view, &source.view, sizeof depthTarget.view);
     depthTarget.dirty = kAllDirty;
     depthTarget.layer = source.layer;
     depthTarget.level = source.level;

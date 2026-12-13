@@ -283,7 +283,7 @@ void BindCascadeOffset(const nn::vfx::Renderer& renderer, const nn::vfx::CameraB
     const nn::vfx::ShaderResourceBase* pResource = nn::vfx::GetCommonResource(*renderer.GetResource());
     const s32 surface = pResource != nullptr ? pResource->displaySurfaceType : 0;
 
-    void* pCmd = GetContext(camera).commandBuffer.GetNativeCommandBuffer();
+    NvnCommandBufferObject* pCmd = GetContext(camera).commandBuffer.GetNativeCommandBuffer();
     nn::gfx::CommandBuffer cmd(pCmd);
     nn::gfx::PolygonDesc polygon;
     if (static_cast<u32>(surface) < std::size(kCullFaces)) polygon.cullMode = static_cast<u8>(kCullFaces[surface]);

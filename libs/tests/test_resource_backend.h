@@ -5,10 +5,10 @@
 // The ResourceBackend members the tests' backends answer with nothing: the descriptor pools', the samplers' and the
 // shader code pools' NVN procs, which no test reaches (inside a mock backend's class, public)
 #define TEST_RESOURCE_BACKEND_NVN_PROCS \
-    void NvnDeviceGetInteger(const void*, u32, s32*) override {} \
-    bool NvnDeviceRegisterFastClearColor(void*, const f32*, u32) override { return false; } \
-    void NvnDeviceSetWindowOriginMode(void*, nn::gfx::WindowOriginMode) override {} \
-    void NvnDeviceSetDepthMode(void*, nn::gfx::DepthMode) override {} \
+    void NvnDeviceGetInteger(const NvnDeviceObject*, u32, s32*) override {} \
+    bool NvnDeviceRegisterFastClearColor(NvnDeviceObject*, const f32*, u32) override { return false; } \
+    void NvnDeviceSetWindowOriginMode(NvnDeviceObject*, nn::gfx::WindowOriginMode) override {} \
+    void NvnDeviceSetDepthMode(NvnDeviceObject*, nn::gfx::DepthMode) override {} \
     bool NvnSyncInitialize(NvnSyncObject*, NvnDeviceObject*) override { return true; } \
     void QueueBuilderSetDevice(NvnQueueBuilderObject*, NvnDeviceObject*) override {} \
     void QueueBuilderSetDefaults(NvnQueueBuilderObject*) override {} \
@@ -32,50 +32,50 @@
     void QueueFinalize(NvnQueueObject*) override {} \
     void EventFinalize(NvnEventObject*) override {} \
     void NvnSyncFinalize(NvnSyncObject*) override {} \
-    u64 TextureBuilderGetZCullStorageSize(const void*) override { return 0; } \
+    u64 TextureBuilderGetZCullStorageSize(const NvnTextureBuilderObject*) override { return 0; } \
     s32 TextureBuilderGetStorageClass(const NvnTextureBuilderObject*) override { return 0; } \
-    void TextureBuilderSetDevice(void*, void*) override {} \
-    void TextureBuilderSetDefaults(void*) override {} \
-    void TextureBuilderSetSize2D(void*, s32, s32) override {} \
-    void TextureBuilderSetTarget(void*, u32) override {} \
-    void TextureBuilderSetFormat(void*, u32) override {} \
-    void TextureBuilderSetFlags(void*, u32) override {} \
-    void TextureBuilderSetStorage(void*, void*, s64) override {} \
-    u64 TextureBuilderGetStorageSize(const void*) override { return 0; } \
-    u64 TextureBuilderGetStorageAlignment(const void*) override { return 0; } \
-    bool TextureInitialize(void*, const void*) override { return true; } \
-    void TextureBuilderSetWidth(void*, s32) override {} \
-    void TextureBuilderSetHeight(void*, s32) override {} \
-    void TextureBuilderSetDepth(void*, s32) override {} \
-    void TextureBuilderSetLevels(void*, s32) override {} \
-    void TextureBuilderSetSamples(void*, s32) override {} \
-    void TextureBuilderSetStride(void*, s64) override {} \
-    void TextureBuilderSetPackagedTextureLayout(void*, const void*) override {} \
-    void SamplerBuilderSetDevice(void*, void*) override {} \
-    void SamplerBuilderSetDefaults(void*) override {} \
-    void SamplerBuilderSetMinMagFilter(void*, u32, u32) override {} \
-    void SamplerBuilderSetWrapMode(void*, u32, u32, u32) override {} \
-    void SamplerBuilderSetLodClamp(void*, f32, f32) override {} \
-    void SamplerBuilderSetLodBias(void*, f32) override {} \
-    void SamplerBuilderSetCompare(void*, u32, u32) override {} \
-    void SamplerBuilderSetBorderColor(void*, const f32*) override {} \
-    void SamplerBuilderSetMaxAnisotropy(void*, f32) override {} \
-    void SamplerBuilderSetReductionFilter(void*, u32) override {} \
-    bool SamplerInitialize(void*, const void*) override { return true; } \
-    void SamplerGetMinMagFilter(const void*, u32*, u32*) override {} \
-    void SamplerGetWrapMode(const void*, u32*, u32*, u32*) override {} \
-    void SamplerGetLodClamp(const void*, f32*, f32*) override {} \
-    f32 SamplerGetLodBias(const void*) override { return 0.0f; } \
-    void SamplerGetCompare(const void*, u32*, u32*) override {} \
-    void SamplerGetBorderColor(const void*, f32*) override {} \
-    f32 SamplerGetMaxAnisotropy(const void*) override { return 0.0f; } \
-    u32 SamplerGetReductionFilter(const void*) override { return 0; } \
-    bool SamplerPoolInitialize(void*, void*, s64, s32) override { return true; } \
-    bool TexturePoolInitialize(void*, void*, s64, s32) override { return true; } \
-    bool SamplerInitFiltered(void*, void*, u32, u32) override { return true; } \
-    u64 MemoryPoolGetBufferAddress(const void*) override { return 0; } \
-    u64 MemoryPoolGetSize(const void*) override { return 0; } \
-    void TextureBuilderSetSwizzle(void*, u32, u32, u32, u32) override {} \
-    void TextureBuilderSetDepthStencilMode(void*, u32) override {} \
-    void MemoryPoolSetDebugLabel(void*, const char*) override {} \
-    void MemoryPoolMapVirtual(void*, s32, const void*) override {} \
+    void TextureBuilderSetDevice(NvnTextureBuilderObject*, NvnDeviceObject*) override {} \
+    void TextureBuilderSetDefaults(NvnTextureBuilderObject*) override {} \
+    void TextureBuilderSetSize2D(NvnTextureBuilderObject*, s32, s32) override {} \
+    void TextureBuilderSetTarget(NvnTextureBuilderObject*, u32) override {} \
+    void TextureBuilderSetFormat(NvnTextureBuilderObject*, u32) override {} \
+    void TextureBuilderSetFlags(NvnTextureBuilderObject*, u32) override {} \
+    void TextureBuilderSetStorage(NvnTextureBuilderObject*, NvnMemoryPoolObject*, s64) override {} \
+    u64 TextureBuilderGetStorageSize(const NvnTextureBuilderObject*) override { return 0; } \
+    u64 TextureBuilderGetStorageAlignment(const NvnTextureBuilderObject*) override { return 0; } \
+    bool TextureInitialize(NvnTextureObject*, const NvnTextureBuilderObject*) override { return true; } \
+    void TextureBuilderSetWidth(NvnTextureBuilderObject*, s32) override {} \
+    void TextureBuilderSetHeight(NvnTextureBuilderObject*, s32) override {} \
+    void TextureBuilderSetDepth(NvnTextureBuilderObject*, s32) override {} \
+    void TextureBuilderSetLevels(NvnTextureBuilderObject*, s32) override {} \
+    void TextureBuilderSetSamples(NvnTextureBuilderObject*, s32) override {} \
+    void TextureBuilderSetStride(NvnTextureBuilderObject*, s64) override {} \
+    void TextureBuilderSetPackagedTextureLayout(NvnTextureBuilderObject*, const NvnPackagedTextureLayoutObject*) override {} \
+    void SamplerBuilderSetDevice(NvnSamplerBuilderObject*, NvnDeviceObject*) override {} \
+    void SamplerBuilderSetDefaults(NvnSamplerBuilderObject*) override {} \
+    void SamplerBuilderSetMinMagFilter(NvnSamplerBuilderObject*, u32, u32) override {} \
+    void SamplerBuilderSetWrapMode(NvnSamplerBuilderObject*, u32, u32, u32) override {} \
+    void SamplerBuilderSetLodClamp(NvnSamplerBuilderObject*, f32, f32) override {} \
+    void SamplerBuilderSetLodBias(NvnSamplerBuilderObject*, f32) override {} \
+    void SamplerBuilderSetCompare(NvnSamplerBuilderObject*, u32, u32) override {} \
+    void SamplerBuilderSetBorderColor(NvnSamplerBuilderObject*, const f32*) override {} \
+    void SamplerBuilderSetMaxAnisotropy(NvnSamplerBuilderObject*, f32) override {} \
+    void SamplerBuilderSetReductionFilter(NvnSamplerBuilderObject*, u32) override {} \
+    bool SamplerInitialize(NvnSamplerObject*, const NvnSamplerBuilderObject*) override { return true; } \
+    void SamplerGetMinMagFilter(const NvnSamplerObject*, u32*, u32*) override {} \
+    void SamplerGetWrapMode(const NvnSamplerObject*, u32*, u32*, u32*) override {} \
+    void SamplerGetLodClamp(const NvnSamplerObject*, f32*, f32*) override {} \
+    f32 SamplerGetLodBias(const NvnSamplerObject*) override { return 0.0f; } \
+    void SamplerGetCompare(const NvnSamplerObject*, u32*, u32*) override {} \
+    void SamplerGetBorderColor(const NvnSamplerObject*, f32*) override {} \
+    f32 SamplerGetMaxAnisotropy(const NvnSamplerObject*) override { return 0.0f; } \
+    u32 SamplerGetReductionFilter(const NvnSamplerObject*) override { return 0; } \
+    bool SamplerPoolInitialize(NvnSamplerPoolObject*, NvnMemoryPoolObject*, s64, s32) override { return true; } \
+    bool TexturePoolInitialize(NvnTexturePoolObject*, NvnMemoryPoolObject*, s64, s32) override { return true; } \
+    bool SamplerInitFiltered(NvnSamplerObject*, NvnDeviceObject*, u32, u32) override { return true; } \
+    u64 MemoryPoolGetBufferAddress(const NvnMemoryPoolObject*) override { return 0; } \
+    u64 MemoryPoolGetSize(const NvnMemoryPoolObject*) override { return 0; } \
+    void TextureBuilderSetSwizzle(NvnTextureBuilderObject*, u32, u32, u32, u32) override {} \
+    void TextureBuilderSetDepthStencilMode(NvnTextureBuilderObject*, u32) override {} \
+    void MemoryPoolSetDebugLabel(NvnMemoryPoolObject*, const char*) override {} \
+    void MemoryPoolMapVirtual(NvnMemoryPoolObject*, s32, const void*) override {} \

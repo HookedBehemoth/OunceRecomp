@@ -22,8 +22,8 @@ void CopyTextureToBuffer(void* /*pSerializer*/, const GPUMemAddress& memory, con
     RenderManager& rm = GetRenderManager();
     GraphicsDevice& device = GetGraphicsDevice();
     const DynamicTextureShape& shape = texture.shape;
-    alignas(8) nn::gfx::NativeBuffer buffer;
-    nn::gfx::GetResourceBackend().BufferInit(&buffer, device.pGfxDevice, memory.pPool, static_cast<s64>(memory.offset),
+    NvnBufferObject buffer = {};
+    nn::gfx::GetResourceBackend().BufferInit(&buffer, device.pGfxDevice, memory.pPool->GetNvnMemoryPool(), static_cast<s64>(memory.offset),
                                              shape.size);
     nn::os::AtomicRef<s32>(rm.copyBufferCount).fetch_add(1);
     nn::gfx::Buffer::FlushMappedRange(&buffer, 0, shape.size);
@@ -35,7 +35,7 @@ void CopyTextureToBuffer(void* /*pSerializer*/, const GPUMemAddress& memory, con
 
     DrawHolder holder;
     rm.BeginImmediate(holder);
-    const void* pTexture = rm.GetTexture(texture.textureId).pNvnTexture;
+    const NvnTextureObject* pTexture = rm.GetTexture(texture.textureId).pNvnTexture;
     nn::gfx::CommandBuffer(holder.pCommands)
         .CopyTextureToBuffer(pTexture, nullptr, &region, nn::gfx::Buffer::GetAddress(&buffer), 0);
     if (holder.pCommands == device.pImmediateCommands) device.SignalPrimaryEvent();

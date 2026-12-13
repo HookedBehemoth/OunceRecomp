@@ -4,6 +4,7 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_Texture.h"
 
 namespace agl {
@@ -14,8 +15,8 @@ constexpr s32 kNoTexture = -1;
 constexpr u16 kNoSampler = 0xffff;
 
 /// (the word the engine sets before it binds a uniform buffer, see gsys_RenderJob.cpp)
-void* Marked(void* pNvnCommands) {
-    static_cast<u8*>(pNvnCommands)[0x10] = 1;
+NvnCommandBufferObject* Marked(NvnCommandBufferObject* pNvnCommands) {
+    pNvnCommands->reserved[0x10] = 1;
     return pNvnCommands;
 }
 
@@ -33,7 +34,7 @@ u64 GetBlockCopyAddress(const UniformBlock& block, s32 copy) {
     return block.GetBaseAddress() + static_cast<u64>(block.GetAlignedSize()) * (block.GetElementCount() * index);
 }
 
-bool BindBlockAt(void* pNvnCommands, const UniformBlock& block, u32 location, u64 address, u64 size) {
+bool BindBlockAt(NvnCommandBufferObject* pNvnCommands, const UniformBlock& block, u32 location, u64 address, u64 size) {
     if (location == LocationWord::kNone) return false;
     nn::gfx::CommandBuffer cmd(pNvnCommands);
     nn::gfx::CommandBuffer markedCmd(Marked(pNvnCommands));
@@ -49,7 +50,7 @@ bool BindBlockAt(void* pNvnCommands, const UniformBlock& block, u32 location, u6
     return true;
 }
 
-void BindUniformRange(void* pNvnCommands, u32 location, u64 address, u64 size) {
+void BindUniformRange(NvnCommandBufferObject* pNvnCommands, u32 location, u64 address, u64 size) {
     if (size == 0) return;
     nn::gfx::CommandBuffer markedCmd(Marked(pNvnCommands));
     ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
@@ -57,7 +58,7 @@ void BindUniformRange(void* pNvnCommands, u32 location, u64 address, u64 size) {
     });
 }
 
-void BindStorageRange(void* pNvnCommands, u32 location, u64 address, u64 size) {
+void BindStorageRange(NvnCommandBufferObject* pNvnCommands, u32 location, u64 address, u64 size) {
     if (size == 0) return;
     nn::gfx::CommandBuffer cmd(pNvnCommands);
     ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
@@ -65,9 +66,9 @@ void BindStorageRange(void* pNvnCommands, u32 location, u64 address, u64 size) {
     });
 }
 
-bool BindTextureIds(void* pNvnCommands, u32 location, s32 textureId, u16 samplerId) {
+bool BindTextureIds(NvnCommandBufferObject* pNvnCommands, u32 location, s32 textureId, u16 samplerId) {
     if (textureId == kNoTexture || samplerId == kNoSampler) return false;
-    const u64 handle = nn::gfx::GetTextureHandle(&GetGraphicsDevice().pNvnDevice, textureId, samplerId);
+    const u64 handle = nn::gfx::GetTextureHandle(nn::gfx::AsDevice(&GetGraphicsDevice().pNvnDevice), textureId, samplerId);
     nn::gfx::CommandBuffer cmd(pNvnCommands);
     ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
         cmd.GetBackend()->BindTexture(pNvnCommands, static_cast<u32>(stage), slot, handle);

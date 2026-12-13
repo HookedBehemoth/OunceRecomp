@@ -53,7 +53,7 @@ void FillRequest(ReplaceRequest& request, const TexFileData& description) {
     request.description.pContainer->pMemory = reinterpret_cast<void*>(request.pTexels);
     void* pTo = reinterpret_cast<void*>(request.pTexels + TextureMemory::HeaderSize);
     std::memcpy(pTo, description.ppMips[0], size);
-    if (void* pNvnPool = request.pool.GetNvnPool()) {
+    if (NvnMemoryPoolObject* pNvnPool = request.pool.GetNvnPool()) {
         nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
         if ((backend.MemoryPoolGetFlags(pNvnPool) >> 2 & 1) != 0) backend.MemoryPoolFlushMappedRange(pNvnPool, 0, nn::util::AlignUpToMultiple<u64>(size, 0x40));
     }

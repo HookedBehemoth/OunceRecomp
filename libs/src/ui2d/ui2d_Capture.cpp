@@ -99,16 +99,15 @@ void CaptureTexture::CopyFrom(DrawState& state, const RenderTargetInfo& target, 
         from.width = static_cast<s32>(areaScaleX * static_cast<f32>(from.width));
         from.height = static_cast<s32>(areaScaleY * static_cast<f32>(from.height));
     }
-    const void* pTo = texture.texture.GetNvnTexture();
+    const NvnTextureObject* pTo = texture.texture.GetNvnTexture();
     if (!isYDown) {
         state.EndTarget();
         CopyTexture(state.GetNvn(), pTo, to, target.pNvnTexture, from);
         return;
     }
     // Upside down, and with an alpha of 1
-    struct {
-        u8 data[0x10] = {};
-    } fromView, toView;
+    NvnTextureViewObject fromView = {};
+    NvnTextureViewObject toView = {};
     const nn::gfx::CopyRegion fromRegion{from.x, from.y, 0, from.width, from.height, 1};
     const nn::gfx::CopyRegion toRegion{to.x, to.y, 0, to.width, to.height, 1};
     nn::gfx::TextureView::SetDefaults(&fromView);

@@ -709,11 +709,11 @@ bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetH
         m_CurlNoiseOffset = m_Context.pGpuHeap2->Allocate(m_CurlNoiseStorageSize, curlNoiseAlignment);
         if (m_CurlNoiseOffset < 0) return false;
         if (!nn::gfx::Texture::Init(m_CurlNoiseTexture.GetStorage(), pDevice, curlNoiseDesc,
-                                    m_Context.pGpuHeap2->GetMemoryPool(), m_CurlNoiseOffset)) {
+                                    static_cast<NvnMemoryPoolObject*>(m_Context.pGpuHeap2->GetMemoryPool()), m_CurlNoiseOffset)) {
             return false;
         }
         m_CurlNoiseTexture.SetInitialized();
-        void* pView = m_CurlNoiseTextureView.GetStorage();
+        NvnTextureViewObject* pView = m_CurlNoiseTextureView.GetStorage();
         nn::gfx::TextureView::SetDefaults(pView);
         nn::gfx::TextureView::SetTarget(pView, curlNoiseDesc.target);
         nn::gfx::TextureView::SetFormat(pView, curlNoiseDesc.format);

@@ -56,7 +56,7 @@ struct DrawProgram {
     const StorageLocations* pStorages = nullptr;   // +0x08
     const TextureLocations* pTextures = nullptr;   // +0x10
     u64 unk18 = 0;
-    const void* pNvnProgram = nullptr;             // +0x20
+    const NvnProgramObject* pNvnProgram = nullptr; // +0x20
     u32 stages = 0;                                // +0x28
     u32 unk2c = 0;
     u16 flags = 0;                                 // +0x30
@@ -108,14 +108,14 @@ void BindItemBlocks(const SetupShapeItem& item, agl::DrawHolder& holder, const v
 void BindItemTextures(const SetupShapeItem& item, agl::DrawHolder& holder, s32 slot);
 
 /// The vertex states and buffers of a shape's program slot
-void BindVertexInput(const ShapeResource& shape, void* pNvnCommands, s32 slot);
+void BindVertexInput(const ShapeResource& shape, NvnCommandBufferObject* pNvnCommands, s32 slot);
 /// The shape's own block, of a view and a copy
-void BindShapeBlock(void* pNvnCommands, const nn::g3d::ShapeObj& shape, u32 location, u32 view, s32 copy);
+void BindShapeBlock(NvnCommandBufferObject* pNvnCommands, const nn::g3d::ShapeObj& shape, u32 location, u32 view, s32 copy);
 
 /// The index stream as a storage block; false when the program or the view has none
-bool BindIndexStream(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view, s32 lod);
+bool BindIndexStream(const ShapeOcclusionQuery& query, NvnCommandBufferObject* pNvnCommands, u32 view, s32 lod);
 /// ... the draw alone, of one of the stream's LODs (the primitive restart is set)
-void DrawIndexStreamLod(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view, s32 lod);
+void DrawIndexStreamLod(const ShapeOcclusionQuery& query, NvnCommandBufferObject* pNvnCommands, u32 view, s32 lod);
 /// The vertex buffers that the shape's key shapes blend
 void BindBlendShapeBuffers(const SetupShapeItem& item, JobContext& ctx);
 

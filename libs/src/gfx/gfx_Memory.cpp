@@ -41,8 +41,8 @@ u32 GetBufferAlignment(const Device* pDevice, u32 usage) {
 }
 
 void Buffer::Init(const Device* pDevice, const BufferInfoData& info, const MemoryPool* pMemoryPool, s64 poolOffset) {
-    void* pPool = pMemoryPool->GetHandle();
-    m_pHandle = m_Buffer;
+    NvnMemoryPoolObject* pPool = pMemoryPool->GetHandle();
+    m_pHandle = &m_Buffer;
     GetResourceBackend().BufferInit(m_pHandle, pDevice, pPool, poolOffset, info.size);
     const bool isCpuCached = (GetResourceBackend().MemoryPoolGetFlags(pPool) & nvn::MemoryPoolFlags_CpuCached) != 0;
     m_Flags = static_cast<u8>((m_Flags & ~3u) | (isCpuCached ? Flag_CpuCached : 0));
@@ -74,7 +74,7 @@ void Buffer::InvalidateMappedRange(isize offset, usize size) const {
 }
 
 // gfx_memory_pool_builder_set_info
-void SetUpMemoryPoolBuilder(void* pBuilder, const MemoryPoolInfoData& info) {
+void SetUpMemoryPoolBuilder(NvnMemoryPoolBuilderObject* pBuilder, const MemoryPoolInfoData& info) {
     constexpr u32 NotNvnFlag = 0x10000;
     ResourceBackend& gfx = GetResourceBackend();
     gfx.MemoryPoolBuilderSetDefaults(pBuilder);
@@ -84,17 +84,16 @@ void SetUpMemoryPoolBuilder(void* pBuilder, const MemoryPoolInfoData& info) {
 
 // gfx_memory_pool_init
 void MemoryPool::Init(const Device* pDevice, const MemoryPoolInfoData& info) {
-    constexpr usize BuilderSize = 0x40;   // an NVNmemoryPoolBuilder
     // (in-place files' GPU sections: data the CPU loads and then only reads)
     engine::BeginPoolRole(engine::PoolRole::GpuInput, "gfx_memory_pool_init");
-    alignas(8) u8 builder[BuilderSize] = {};
-    m_pHandle = m_Pool;
+    NvnMemoryPoolBuilderObject builder = {};
+    m_pHandle = &m_Pool;
     m_pMemory = info.pMemory;
     ResourceBackend& gfx = GetResourceBackend();
-    gfx.MemoryPoolBuilderSetDevice(builder, pDevice->pNvnDevice);
-    SetUpMemoryPoolBuilder(builder, info);
+    gfx.MemoryPoolBuilderSetDevice(&builder, pDevice->pNvnDevice);
+    SetUpMemoryPoolBuilder(&builder, info);
     // (the result not looked at, as the game does not)
-    gfx.MemoryPoolInitialize(m_pHandle, builder);
+    gfx.MemoryPoolInitialize(m_pHandle, &builder);
     m_Flags &= static_cast<u8>(~Flag_Attached);
     m_IsInitialized = 1;
     engine::EndPoolRole();
@@ -115,7 +114,7 @@ void MemoryPool::SetDebugLabel(const Device* /*pDevice*/, const char* pLabel) {
 }
 
 // gfx_memory_pool_attach
-void MemoryPool::Attach(void* pNvnPool, void* pMemory) {
+void MemoryPool::Attach(NvnMemoryPoolObject* pNvnPool, void* pMemory) {
     m_pHandle = pNvnPool;
     m_pMemory = pMemory;
     m_IsInitialized = 1;

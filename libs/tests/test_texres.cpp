@@ -279,85 +279,85 @@ namespace {
 
 struct MockResBackend final : nn::gfx::ResourceBackend {
         TEST_RESOURCE_BACKEND_NVN_PROCS
-    u32 GetDeviceInteger(const void*, u32) override { return 0; }
-    u64 GetTextureHandle(const void*, s32, s32) override { return 0; }
-    u64 GetImageHandle(const void*, s32) override { return 0; }
-    void MemoryPoolFinalize(void*) override {}
-    u32 MemoryPoolGetFlags(void*) override { return 0; }
-    void MemoryPoolFlushMappedRange(void*, s64, u64) override {}
-    void MemoryPoolInvalidateMappedRange(void*, s64, u64) override {}
-    void BufferInit(void*, const void*, void*, s64, u64) override {}
-    void BufferFinalize(void*) override {}
-    u64 BufferGetAddress(const void*) override { return 0x8000; }
-    void* BufferMap(const void*) override { return nullptr; }
-    void BufferFlushMappedRange(const void*, s64, u64) override {}
-    void BufferInvalidateMappedRange(const void*, s64, u64) override {}
-    void TextureCalcSizes(const void*, const nn::gfx::TextureDesc&, u64* pSize, u64* pAlign, u64*, u32*) override {
+    u32 GetDeviceInteger(const nn::gfx::Device*, u32) override { return 0; }
+    u64 GetTextureHandle(const nn::gfx::Device*, s32, s32) override { return 0; }
+    u64 GetImageHandle(const nn::gfx::Device*, s32) override { return 0; }
+    void MemoryPoolFinalize(NvnMemoryPoolObject*) override {}
+    u32 MemoryPoolGetFlags(NvnMemoryPoolObject*) override { return 0; }
+    void MemoryPoolFlushMappedRange(NvnMemoryPoolObject*, s64, u64) override {}
+    void MemoryPoolInvalidateMappedRange(NvnMemoryPoolObject*, s64, u64) override {}
+    void BufferInit(NvnBufferObject*, const nn::gfx::Device*, NvnMemoryPoolObject*, s64, u64) override {}
+    void BufferFinalize(NvnBufferObject*) override {}
+    u64 BufferGetAddress(const NvnBufferObject*) override { return 0x8000; }
+    void* BufferMap(const NvnBufferObject*) override { return nullptr; }
+    void BufferFlushMappedRange(const NvnBufferObject*, s64, u64) override {}
+    void BufferInvalidateMappedRange(const NvnBufferObject*, s64, u64) override {}
+    void TextureCalcSizes(const nn::gfx::Device*, const nn::gfx::TextureDesc&, u64* pSize, u64* pAlign, u64*, u32*) override {
         if (pSize) *pSize = 0x1000;
         if (pAlign) *pAlign = 0x100;
     }
-    bool TextureInit(void*, const void*, const nn::gfx::TextureDesc&, void*, s64) override { return true; }
-    void TextureFinalize(void*) override {}
-    void TextureBuilderFill(void*, const void*, const nn::gfx::TextureDesc&) override {}
-    u32 TextureGetTarget(const void*) override { return 0; }
-    s32 TextureGetWidth(const void*) override { return 0; }
-    s32 TextureGetHeight(const void*) override { return 0; }
-    s32 TextureGetDepth(const void*) override { return 0; }
-    u32 TextureGetFormat(const void*) override { return 0; }
-    u32 TextureGetFlags(const void*) override { return 0; }
-    u64 TextureGetAddress(const void*) override { return 0; }
-    void TextureWriteTexels(const void*, const void*, const nn::gfx::CopyRegion*, const void*) override {}
-    void TextureReadTexels(const void*, const void*, const nn::gfx::CopyRegion*, void*) override {}
-    void TextureFlushTexels(const void*, const void*, const nn::gfx::CopyRegion*) override {}
-    void TextureInvalidateTexels(const void*, const void*, const nn::gfx::CopyRegion*) override {}
-    void MemoryPoolBuilderFill(void*, void*, void*, u64, u32) override {}
-    void MemoryPoolBuilderSet(void*, void*, u32, void*, u64) override {}
-    void* MemoryPoolMap(void*) override { return nullptr; }
-    bool MemoryPoolInitialize(void*, const void*) override { return true; }
-    void BufferBuilderFill(void*, void*, void*, s64, u64) override {}
-    bool BufferInitialize(void*, const void*) override { return true; }
-    void TextureViewSetDefaults(void*) override {}
-    void TextureViewSetTarget(void*, u32) override {}
-    void TextureViewSetFormat(void*, u32) override {}
-    void TextureViewSetLevels(void*, s32, s32) override {}
-    void TextureViewSetLayers(void*, s32, s32) override {}
-    void TextureViewSetSwizzle(void*, u32, u32, u32, u32) override {}
-    void TextureViewSetDepthStencilMode(void*, u32) override {}
-    bool TextureViewGetLevels(const void*, s32*, s32*) override { return false; }
-    bool TextureViewGetLayers(const void*, s32*, s32*) override { return false; }
-    bool TextureViewGetTarget(const void*, u32*) override { return false; }
-    bool SamplerInit(void*, const void*, const nn::gfx::SamplerDesc&) override { return true; }
-    void SamplerFinalize(void*) override {}
-    void RegisterTexture(void*, s32, const void*, const void*) override { ++g_Registrations; }
-    void RegisterSampler(void*, s32, const void*) override {}
-    bool ProgramInit(void*, const void*) override { return true; }
-    void ProgramFinalize(void*) override {}
-    bool ProgramSetShaders(void*, s32, const void*) override { return true; }
-    bool ProgramSetShadersExt(void*, s32, const void*) override { return true; }
-    void ProgramBuilderSetDefaults(void*) override {}
-    void ProgramBuilderSetDevice(void*, void*) override {}
-    void ProgramBuilderSetShaders(void*, s32, const void*) override {}
-    u8 ProgramInitializeFromBuilder(void*, const void*) override { return 1; }
-    void MemoryPoolBuilderSetDevice(void*, void*) override {}
-    void MemoryPoolBuilderSetDefaults(void*) override {}
-    void MemoryPoolBuilderSetFlags(void*, u32) override {}
-    void MemoryPoolBuilderSetStorage(void*, void*, u64) override {}
-    void QueueSubmitCommands(void*, s32, const u64*) override {}
-    void QueueFlush(void*) override {}
-    void QueueFinish(void*) override {}
-    void QueueFenceSync(void*, void*, u32, u32) override {}
-    void QueuePresentTexture(void*, void*, s32) override {}
-    u32 SyncWait(const void*, u64) override { return 1; }
-    void EventSignal(void*, u32, u32) override {}
-    u64 DeviceGetTimestampInNanoseconds(const void*, const void*) override { return 1000000; }
-    bool WindowInit(void*, const void*, const nn::gfx::WindowDesc&) override { return true; }
-    u32 WindowAcquireTexture(void*, void*, s32* pIdx) override {
+    bool TextureInit(NvnTextureObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&, NvnMemoryPoolObject*, s64) override { return true; }
+    void TextureFinalize(NvnTextureObject*) override {}
+    void TextureBuilderFill(NvnTextureBuilderObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&) override {}
+    u32 TextureGetTarget(const NvnTextureObject*) override { return 0; }
+    s32 TextureGetWidth(const NvnTextureObject*) override { return 0; }
+    s32 TextureGetHeight(const NvnTextureObject*) override { return 0; }
+    s32 TextureGetDepth(const NvnTextureObject*) override { return 0; }
+    u32 TextureGetFormat(const NvnTextureObject*) override { return 0; }
+    u32 TextureGetFlags(const NvnTextureObject*) override { return 0; }
+    u64 TextureGetAddress(const NvnTextureObject*) override { return 0; }
+    void TextureWriteTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, const void*) override {}
+    void TextureReadTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, void*) override {}
+    void TextureFlushTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
+    void TextureInvalidateTexels(const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*) override {}
+    void MemoryPoolBuilderFill(NvnMemoryPoolBuilderObject*, NvnDeviceObject*, void*, u64, u32) override {}
+    void MemoryPoolBuilderSet(NvnMemoryPoolBuilderObject*, NvnDeviceObject*, u32, void*, u64) override {}
+    void* MemoryPoolMap(NvnMemoryPoolObject*) override { return nullptr; }
+    bool MemoryPoolInitialize(NvnMemoryPoolObject*, const NvnMemoryPoolBuilderObject*) override { return true; }
+    void BufferBuilderFill(NvnBufferBuilderObject*, NvnDeviceObject*, NvnMemoryPoolObject*, s64, u64) override {}
+    bool BufferInitialize(NvnBufferObject*, const NvnBufferBuilderObject*) override { return true; }
+    void TextureViewSetDefaults(NvnTextureViewObject*) override {}
+    void TextureViewSetTarget(NvnTextureViewObject*, u32) override {}
+    void TextureViewSetFormat(NvnTextureViewObject*, u32) override {}
+    void TextureViewSetLevels(NvnTextureViewObject*, s32, s32) override {}
+    void TextureViewSetLayers(NvnTextureViewObject*, s32, s32) override {}
+    void TextureViewSetSwizzle(NvnTextureViewObject*, u32, u32, u32, u32) override {}
+    void TextureViewSetDepthStencilMode(NvnTextureViewObject*, u32) override {}
+    bool TextureViewGetLevels(const NvnTextureViewObject*, s32*, s32*) override { return false; }
+    bool TextureViewGetLayers(const NvnTextureViewObject*, s32*, s32*) override { return false; }
+    bool TextureViewGetTarget(const NvnTextureViewObject*, u32*) override { return false; }
+    bool SamplerInit(NvnSamplerObject*, const nn::gfx::Device*, const nn::gfx::SamplerDesc&) override { return true; }
+    void SamplerFinalize(NvnSamplerObject*) override {}
+    void RegisterTexture(NvnTexturePoolObject*, s32, const NvnTextureObject*, const NvnTextureViewObject*) override { ++g_Registrations; }
+    void RegisterSampler(NvnSamplerPoolObject*, s32, const NvnSamplerObject*) override {}
+    bool ProgramInit(NvnProgramObject*, const nn::gfx::Device*) override { return true; }
+    void ProgramFinalize(NvnProgramObject*) override {}
+    bool ProgramSetShaders(NvnProgramObject*, s32, const NvnShaderData*) override { return true; }
+    bool ProgramSetShadersExt(NvnProgramObject*, s32, const void*) override { return true; }
+    void ProgramBuilderSetDefaults(NvnProgramBuilderObject*) override {}
+    void ProgramBuilderSetDevice(NvnProgramBuilderObject*, NvnDeviceObject*) override {}
+    void ProgramBuilderSetShaders(NvnProgramBuilderObject*, s32, const NvnShaderData*) override {}
+    u8 ProgramInitializeFromBuilder(NvnProgramObject*, const NvnProgramBuilderObject*) override { return 1; }
+    void MemoryPoolBuilderSetDevice(NvnMemoryPoolBuilderObject*, NvnDeviceObject*) override {}
+    void MemoryPoolBuilderSetDefaults(NvnMemoryPoolBuilderObject*) override {}
+    void MemoryPoolBuilderSetFlags(NvnMemoryPoolBuilderObject*, u32) override {}
+    void MemoryPoolBuilderSetStorage(NvnMemoryPoolBuilderObject*, void*, u64) override {}
+    void QueueSubmitCommands(NvnQueueObject*, s32, const u64*) override {}
+    void QueueFlush(NvnQueueObject*) override {}
+    void QueueFinish(NvnQueueObject*) override {}
+    void QueueFenceSync(NvnQueueObject*, NvnSyncObject*, u32, u32) override {}
+    void QueuePresentTexture(NvnQueueObject*, NvnWindowObject*, s32) override {}
+    u32 SyncWait(const NvnSyncObject*, u64) override { return 1; }
+    void EventSignal(NvnEventObject*, u32, u32) override {}
+    u64 DeviceGetTimestampInNanoseconds(const nn::gfx::Device*, const void*) override { return 1000000; }
+    bool WindowInit(NvnWindowObject*, const nn::gfx::Device*, const nn::gfx::WindowDesc&) override { return true; }
+    u32 WindowAcquireTexture(NvnWindowObject*, NvnSyncObject*, s32* pIdx) override {
         *pIdx = 2;
         return 0;
     }
-    void WindowSetCrop(void*, s32, s32, s32, s32) override {}
-    void WindowSetNumActiveTextures(void*, s32) override {}
-    void WindowSetPresentInterval(void*, s32) override {}
+    void WindowSetCrop(NvnWindowObject*, s32, s32, s32, s32) override {}
+    void WindowSetNumActiveTextures(NvnWindowObject*, s32) override {}
+    void WindowSetPresentInterval(NvnWindowObject*, s32) override {}
 };
 
 /// A heap over [start, start + size) with a mover of no jobs: its records in the area

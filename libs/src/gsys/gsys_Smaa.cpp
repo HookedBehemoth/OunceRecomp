@@ -8,6 +8,7 @@
 #include "engine/engine_System.h"
 #include "gsys/gsys_PostStage.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/util/util_Math.h"
 
@@ -36,7 +37,7 @@ constexpr u32 kNvnFormatRgb9e5f = 0x40;
 
 /// A texture with the id it is registered under
 struct Texture {
-    const void* pNvn = nullptr;
+    const NvnTextureObject* pNvn = nullptr;
     s32 id = 0;
 };
 
@@ -45,9 +46,8 @@ Texture GetTexture(const agl::DynamicTexture& texture) {
 }
 
 /// An NVNtextureView
-struct TextureView {
-    u8 storage[0x80] = {};
-};
+/// The room the passes give a view on their stack
+using TextureViewStorage = NvnObjectStorage<NvnTextureViewObject, 0x80>;
 
 /// What the compute passes are given
 struct ComputeArguments {
@@ -83,7 +83,7 @@ struct Constants {
 };
 static_assert(sizeof(Constants) == 0x74);
 
-void SetSize(f32 (&texel)[2], f32 (&size)[2], const void* pNvnTexture) {
+void SetSize(f32 (&texel)[2], f32 (&size)[2], const NvnTextureObject* pNvnTexture) {
     size[0] = static_cast<f32>(nn::gfx::Texture::GetWidth(pNvnTexture));
     size[1] = static_cast<f32>(nn::gfx::Texture::GetHeight(pNvnTexture));
     texel[0] = 1.0f / size[0];
@@ -113,7 +113,7 @@ Constants MakeConstants(const ComputeArguments& arguments, u32 outputFormat) {
     return constants;
 }
 
-void ClearTextures(void* pCmd, const ComputeArguments& arguments) {
+void ClearTextures(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments) {
     constexpr f32 kColor[4] = {};
     constexpr u32 kAllChannels = 0xf;
     nn::gfx::CommandBuffer cmd(pCmd);
@@ -127,32 +127,32 @@ void ClearTextures(void* pCmd, const ComputeArguments& arguments) {
     cmd.ClearTexture(arguments.weights.pNvn, nullptr, &region, kColor, kAllChannels);
 }
 
-void Dispatch(void* pCmd, const ComputeArguments& arguments, const SmaaPrograms::GroupSize& group) {
+void Dispatch(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments, const SmaaPrograms::GroupSize& group) {
     nn::gfx::CommandBuffer(pCmd).Dispatch((arguments.size.width - 1) / group.x + 1,
                                              (arguments.size.height - 1) / group.y + 1, 1);
 }
 
-void Blend(void* pCmd, const ComputeArguments& arguments, const SmaaPrograms& programs, u32 outputFormat) {
-    const u8* pProgram = programs.blend;
+void Blend(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments, const SmaaPrograms& programs, u32 outputFormat) {
+    const NvnProgramObject* pProgram = &programs.blend;
     const SmaaPrograms::GroupSize* pGroup = &programs.blendGroup;
     if (arguments.isFlagged) {
         const bool isFloat = outputFormat == kNvnFormatRgb9e5f || outputFormat == kNvnFormatR32ui;
-        pProgram = isFloat ? programs.blendFlaggedRgb9e5f : programs.blendFlagged;
+        pProgram = isFloat ? &programs.blendFlaggedRgb9e5f : &programs.blendFlagged;
         pGroup = isFloat ? &programs.blendFlaggedRgb9e5fGroup : &programs.blendFlaggedGroup;
     }
     nn::gfx::CommandBuffer(pCmd).GetBackend()->BindProgram(pCmd, pProgram, kStageBitCompute);
     Dispatch(pCmd, arguments, *pGroup);
 }
 
-void RunCompute(void* pCmd, const ComputeArguments& arguments, const SmaaNetwork& network) {
+void RunCompute(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments, const SmaaNetwork& network) {
     nn::gfx::CommandBuffer cmd(pCmd);
     const SmaaPrograms& programs = network.programs;
-    const u64 colorTexture = nn::gfx::GetTextureHandle(&network.pDevice, arguments.color.id, network.samplers[SmaaNetwork::Sampler_Linear].id);
-    const u64 edgeImage = nn::gfx::GetImageHandle(&network.pDevice, arguments.edge.id);
-    const u64 edgeTexture = nn::gfx::GetTextureHandle(&network.pDevice, arguments.edge.id, network.samplers[SmaaNetwork::Sampler_NearestBorder].id);
-    const u64 weightsImage = nn::gfx::GetImageHandle(&network.pDevice, arguments.weightsImage);
-    const u64 weightsTexture = nn::gfx::GetTextureHandle(&network.pDevice, arguments.weights.id, network.samplers[SmaaNetwork::Sampler_NearestBorder].id);
-    const u64 outputImage = nn::gfx::GetImageHandle(&network.pDevice, arguments.outputImage);
+    const u64 colorTexture = nn::gfx::GetTextureHandle(nn::gfx::AsDevice(&network.pDevice), arguments.color.id, network.samplers[SmaaNetwork::Sampler_Linear].id);
+    const u64 edgeImage = nn::gfx::GetImageHandle(nn::gfx::AsDevice(&network.pDevice), arguments.edge.id);
+    const u64 edgeTexture = nn::gfx::GetTextureHandle(nn::gfx::AsDevice(&network.pDevice), arguments.edge.id, network.samplers[SmaaNetwork::Sampler_NearestBorder].id);
+    const u64 weightsImage = nn::gfx::GetImageHandle(nn::gfx::AsDevice(&network.pDevice), arguments.weightsImage);
+    const u64 weightsTexture = nn::gfx::GetTextureHandle(nn::gfx::AsDevice(&network.pDevice), arguments.weights.id, network.samplers[SmaaNetwork::Sampler_NearestBorder].id);
+    const u64 outputImage = nn::gfx::GetImageHandle(nn::gfx::AsDevice(&network.pDevice), arguments.outputImage);
 
     ClearTextures(pCmd, arguments);
     const u32 outputFormat = nn::gfx::Texture::GetFormat(arguments.output.pNvn);
@@ -170,10 +170,10 @@ void RunCompute(void* pCmd, const ComputeArguments& arguments, const SmaaNetwork
     cmd.SetConstantBuffer(kArgumentBlock, nn::gfx::ShaderStage_Compute, nn::gfx::GpuAddress(programs.argumentAddress),
                           programs.argumentSize);
 
-    cmd.GetBackend()->BindProgram(pCmd, programs.edge, kStageBitCompute);
+    cmd.GetBackend()->BindProgram(pCmd, &programs.edge, kStageBitCompute);
     Dispatch(pCmd, arguments, programs.edgeGroup);
     cmd.Barrier(kBarrierToIndirect);
-    cmd.GetBackend()->BindProgram(pCmd, programs.weights, kStageBitCompute);
+    cmd.GetBackend()->BindProgram(pCmd, &programs.weights, kStageBitCompute);
     constexpr u64 kDispatchOffset = 4;   // (after the count)
     cmd.DispatchIndirect(programs.argumentAddress + kDispatchOffset);
     cmd.Barrier(kBarrierShader);
@@ -199,12 +199,12 @@ void Free(agl::DynamicTexture& texture) {
 }
 
 /// The texture registered again, as 32-bit words
-s32 RegisterWords(const void* pNvnTexture, SmaaTextureIds& ids) {
+s32 RegisterWords(const NvnTextureObject* pNvnTexture, SmaaTextureIds& ids) {
     const s32 id = ids.Take();
-    TextureView view;
-    nn::gfx::TextureView::SetDefaults(&view);
-    nn::gfx::TextureView::SetFormat(&view, kNvnFormatR32ui);
-    nn::gfx::RegisterTexture(agl::GetGraphicsDevice().texturePool, id, pNvnTexture, &view);
+    TextureViewStorage view = {};
+    nn::gfx::TextureView::SetDefaults(&view.object);
+    nn::gfx::TextureView::SetFormat(&view.object, kNvnFormatR32ui);
+    nn::gfx::RegisterTexture(&agl::GetGraphicsDevice().texturePool, id, pNvnTexture, &view.object);
     return id;
 }
 

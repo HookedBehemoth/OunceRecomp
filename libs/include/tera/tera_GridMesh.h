@@ -15,7 +15,7 @@ struct IndexBuffer {
     u32 mode;         // +0x0c: NVNdrawPrimitive
     u8 unk_10[0x24];
     u32 index_size;   // +0x34: bytes
-    u8 buffer[0x8];   // +0x38: the NVN buffer
+    NvnBufferObject buffer;   // +0x38
 
     u64 GetBufferAddress() const;
 };

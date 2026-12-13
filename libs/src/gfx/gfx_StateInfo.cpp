@@ -71,13 +71,19 @@ u32 ToNvnAttributeFormat(s32 format) {
     return static_cast<u32>((*pFound)[1]);
 }
 
+/// What lies `offset` bytes on: the game's offsets of the vertex state are 32-bit products
+template <typename T, typename U>
+T* AtWordOffset(U* pBase, u32 offset) {
+    return reinterpret_cast<T*>(reinterpret_cast<u8*>(pBase) + offset);
+}
+
 }  // namespace
 
 // f_808815d0
 void InitializeState(DepthStencilState* pState, const Device*, const DepthStencilStateInfo& info) {
     ResourceBackend& backend = GetResourceBackend();
     pState->m_Flags = info.flags;
-    void* pNvn = pState->m_DepthStencilState;
+    NvnDepthStencilStateObject* pNvn = &pState->m_DepthStencilState;
     backend.DepthStencilStateSetDefaults(pNvn);
     backend.DepthStencilStateSetDepthTestEnable(pNvn, info.flags & 1);
     backend.DepthStencilStateSetDepthWriteEnable(pNvn, info.flags >> 1 & 1);
@@ -102,17 +108,17 @@ void InitializeState(DepthStencilState* pState, const Device*, const DepthStenci
 // f_80881780
 void InitializeState(BlendState* pState, const Device*, const BlendStateInfo& info) {
     ResourceBackend& backend = GetResourceBackend();
-    auto* pTargets = reinterpret_cast<u8*>(const_cast<BlendTargetState*>(pState->m_pTargets));
+    auto* pTargets = const_cast<BlendTargetState*>(pState->m_pTargets);
     for (s32 i = 0; i < 4; ++i) pState->m_BlendConstant[i] = info.constant[i];
-    backend.ColorStateSetDefaults(pState->m_ColorState);
-    backend.ChannelMaskStateSetDefaults(pState->m_ChannelMaskState);
+    backend.ColorStateSetDefaults(&pState->m_ColorState);
+    backend.ChannelMaskStateSetDefaults(&pState->m_ChannelMaskState);
     pState->m_TargetCount = info.targetCount;
     constexpr u16 Flag_IndependentBlend = 1u << 2;
     constexpr u16 Flag_LogicOperation = 1u << 3;
     for (u32 i = 0; i < info.targetCount; ++i) {
         const BlendTargetStateInfo& target = info.pTargets[(info.flags & Flag_IndependentBlend) != 0 ? i : 0];
-        void* pBlend = pTargets + i * sizeof(BlendTargetState);
-        backend.ColorStateSetBlendEnable(pState->m_ColorState, static_cast<s32>(i), target.flags & 1);
+        NvnBlendStateObject* pBlend = &pTargets[i].nvn;
+        backend.ColorStateSetBlendEnable(&pState->m_ColorState, static_cast<s32>(i), target.flags & 1);
         backend.BlendStateSetDefaults(pBlend);
         backend.BlendStateSetBlendTarget(pBlend, static_cast<s32>(i));
         backend.BlendStateSetBlendFunc(pBlend, ToNvnBlendFunc(static_cast<u8>(target.sourceColor)),
@@ -122,11 +128,11 @@ void InitializeState(BlendState* pState, const Device*, const BlendStateInfo& in
         backend.BlendStateSetBlendEquation(pBlend, ToNvnBlendEquation(static_cast<u8>(target.colorFunction)),
                                         ToNvnBlendEquation(static_cast<u8>(target.alphaFunction)));
         const u8 mask = target.channelMask;
-        backend.ChannelMaskStateSetChannelMask(pState->m_ChannelMaskState, static_cast<s32>(i), mask & 1, mask >> 1 & 1,
+        backend.ChannelMaskStateSetChannelMask(&pState->m_ChannelMaskState, static_cast<s32>(i), mask & 1, mask >> 1 & 1,
                                             mask >> 2 & 1, mask >> 3 & 1);
     }
     if ((info.flags & Flag_LogicOperation) != 0) {
-        backend.ColorStateSetLogicOp(pState->m_ColorState, ToNvnLogicOp(info.logicOperation));
+        backend.ColorStateSetLogicOp(&pState->m_ColorState, ToNvnLogicOp(info.logicOperation));
     }
     pState->m_IsReady = 1;
 }
@@ -134,7 +140,7 @@ void InitializeState(BlendState* pState, const Device*, const BlendStateInfo& in
 // f_80880530
 void InitializeState(RasterizerState* pState, const Device*, const RasterizerStateInfo& info) {
     ResourceBackend& backend = GetResourceBackend();
-    void* pPolygon = pState->m_PolygonState;
+    NvnPolygonStateObject* pPolygon = &pState->m_PolygonState;
     backend.PolygonStateSetDefaults(pPolygon);
     backend.PolygonStateSetCullFace(pPolygon, ToNvnFace(static_cast<u8>(info.cullMode)));
     backend.PolygonStateSetFrontFace(pPolygon, ToNvnFrontFace(info.frontFace));
@@ -145,7 +151,7 @@ void InitializeState(RasterizerState* pState, const Device*, const RasterizerSta
     const bool hasNoOffset = info.depthBias == 0 && info.slopeScaledDepthBias == 0.0f && info.depthBiasClamp == 0.0f;
     backend.PolygonStateSetPolygonOffsetEnables(pPolygon, hasNoOffset ? 0 : 7);
     pState->m_SampleMask = info.sampleMask;
-    void* pMultisample = pState->m_MultisampleState;
+    NvnMultisampleStateObject* pMultisample = &pState->m_MultisampleState;
     backend.MultisampleStateSetDefaults(pMultisample);
     backend.MultisampleStateSetMultisampleEnable(pMultisample, info.flags >> 1 & 1);
     backend.MultisampleStateSetSamples(pMultisample, info.sampleCount < 2 ? 0 : info.sampleCount);
@@ -163,11 +169,12 @@ void InitializeState(RasterizerState* pState, const Device*, const RasterizerSta
 void InitializeState(VertexState* pState, const Device*, const VertexStateInfo& info, const Shader* pShader) {
     ResourceBackend& backend = GetResourceBackend();
     pState->m_StreamCount = info.bufferCount;
-    auto* pStreams = static_cast<u8*>(const_cast<void*>(pState->m_pStreams));
-    auto* pAttribs = pStreams + info.bufferCount * 8u;
+    auto* pStreams = const_cast<NvnVertexStreamStateObject*>(pState->m_pStreams);
+    // (the attributes follow the streams in the state's memory)
+    auto* pAttribs = AtWordOffset<NvnVertexAttribStateObject>(pStreams, info.bufferCount * 8u);
     pState->m_pAttribs = pAttribs;
     for (u32 i = 0; i < info.bufferCount; ++i) {
-        void* pStream = pStreams + i * 8u;
+        NvnVertexStreamStateObject* pStream = &pStreams[i];
         backend.VertexStreamStateSetDefaults(pStream);
         backend.VertexStreamStateSetStride(pStream, info.pBuffers[i].stride);
         backend.VertexStreamStateSetDivisor(pStream, info.pBuffers[i].divisor);
@@ -182,7 +189,7 @@ void InitializeState(VertexState* pState, const Device*, const VertexStateInfo& 
             location = FindInterfaceSlot(pShader, ShaderStage_Vertex, 0, attribute.pName);
         }
         if (location < 0) continue;
-        void* pAttrib = pAttribs + static_cast<u32>(location) * 4u;
+        auto* pAttrib = AtWordOffset<NvnVertexAttribStateObject>(pAttribs, static_cast<u32>(location) * 4u);
         backend.VertexAttribStateSetDefaults(pAttrib);
         // (the offset as an unsigned word)
         backend.VertexAttribStateSetFormat(pAttrib, ToNvnAttributeFormat(attribute.format),
@@ -196,7 +203,7 @@ void InitializeState(VertexState* pState, const Device*, const VertexStateInfo& 
     if (info.attributeCount != 0 && placedCount <= maxLocation) {
         for (s32 location = 0; location <= maxLocation; ++location) {
             if ((placed[location >> 6] >> (location & 63) & 1) == 0) {
-                backend.VertexAttribStateSetDefaults(pAttribs + location * 4);
+                backend.VertexAttribStateSetDefaults(&pAttribs[location]);
             }
         }
     }

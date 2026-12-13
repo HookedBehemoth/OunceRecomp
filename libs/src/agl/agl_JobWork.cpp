@@ -13,7 +13,7 @@ namespace agl::JobWork {
 namespace {
 
 struct Wait {
-    void* pEvent;
+    NvnEventObject* pEvent;
     u32 mode;
     u32 value;
 };
@@ -67,7 +67,7 @@ DropScope::DropScope() { t_Job.isDropped = true; }
 
 DropScope::~DropScope() { t_Job.isDropped = false; }
 
-bool KeepWait(const void* pCommands, void* pEvent, u32 mode, u32 value) {   // DEVIATION(job-work-kept)
+bool KeepWait(const void* pCommands, NvnEventObject* pEvent, u32 mode, u32 value) {   // DEVIATION(job-work-kept)
     return Keep(pCommands, [&](Work& work) { work.waits.push_back({pEvent, mode, value}); });
 }
 

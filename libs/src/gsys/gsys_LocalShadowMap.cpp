@@ -9,6 +9,7 @@
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_TextureSampling.h"
 #include "nn/gfx/gfx_Texture.h"
+#include "nn/gfx/gfx_Device.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "gsys/gsys_LocalShadow.h"
@@ -105,7 +106,7 @@ void ApplyPolygonOffset(JobContext& ctx, f32 factor, f32 units) {
     ctx.offsetFactor = __builtin_bit_cast(u32, factor);
     ctx.offsetUnits = __builtin_bit_cast(u32, units);
     ctx.offsetClamp = 0;
-    void* pCommands = ctx.job->pCommands;
+    NvnCommandBufferObject* pCommands = ctx.job->pCommands;
     constexpr u32 kAllPolygons = 7;
     nn::gfx::CommandBuffer cmd(pCommands);
     nn::gfx::PolygonDesc polygon;
@@ -166,7 +167,7 @@ u32 GetTextureSize(const LocalShadowMap& map, u32 size) {
 void LocalShadowMap::WriteTextureHandle() {
     if (pTextureHandle == nullptr) return;
     sampler.Refresh();
-    *pTextureHandle = nn::gfx::GetTextureHandle(&agl::GetGraphicsDevice().pNvnDevice, sampler.textureId, sampler.samplerId);
+    *pTextureHandle = nn::gfx::GetTextureHandle(nn::gfx::AsDevice(&agl::GetGraphicsDevice().pNvnDevice), sampler.textureId, sampler.samplerId);
 }
 
 void LocalShadowMap::Begin(agl::DrawHolder& holder, bool isCleared) {

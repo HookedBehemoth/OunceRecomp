@@ -4,6 +4,7 @@
 
 #include "engine/engine_System.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "nn/gfx/gfx_Device.h"
 
 // the game's two texture callbacks (the image's code: the networks' textures hold their pointers)
 extern "C" void f_ndsr_texture_register_cb(struct GuestContext*);
@@ -49,28 +50,24 @@ void ReadTextureDesc(SmaaTextureDesc* pDesc, const u8* pBytes) {
 }
 
 /// A program of one shader, as the library makes each (its builder zeroed first)
-void InitializeProgram(void* pProgram, void* pNvnDevice, const void* pControl, u64 code) {
+void InitializeProgram(NvnProgramObject* pProgram, NvnDeviceObject* pNvnDevice, const void* pControl, u64 code) {
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    struct ShaderData {
-        u64 code;
-        const void* pControl;
-    };
-    alignas(8) u8 builder[kBuilderSize] = {};
-    const ShaderData shader = {code, pControl};
-    gfx.ProgramBuilderSetDefaults(builder);
-    gfx.ProgramBuilderSetDevice(builder, pNvnDevice);
-    gfx.ProgramBuilderSetShaders(builder, 1, &shader);
-    gfx.ProgramInitializeFromBuilder(pProgram, builder);
+    NvnProgramBuilderObject builder = {};
+    const NvnShaderData shader = {code, pControl};
+    gfx.ProgramBuilderSetDefaults(&builder);
+    gfx.ProgramBuilderSetDevice(&builder, pNvnDevice);
+    gfx.ProgramBuilderSetShaders(&builder, 1, &shader);
+    gfx.ProgramInitializeFromBuilder(pProgram, &builder);
 }
 
 /// The network's layers: the three parts of each (ndsr_layers_init, ndsr_networks_init)
-void InitializeLayers(SmaaNetwork& network, void* pNvnDevice, const SmaaNetworkLayer::PartSource* pSources, u64 partCount) {
+void InitializeLayers(SmaaNetwork& network, NvnDeviceObject* pNvnDevice, const SmaaNetworkLayer::PartSource* pSources, u64 partCount) {
     network.layerCount = partCount / SmaaNetworkLayer::PartCount;
     for (u64 i = 0; i < network.layerCount; i++) {
         for (u32 j = 0; j < SmaaNetworkLayer::PartCount; j++) {
             const SmaaNetworkLayer::PartSource& source = pSources[i * SmaaNetworkLayer::PartCount + j];
             SmaaNetworkLayer::Part& part = network.layers[i].parts[j];
-            InitializeProgram(part.program, pNvnDevice, source.pControl, source.code);
+            InitializeProgram(&part.program, pNvnDevice, source.pControl, source.code);
             part.weights = source.weights;
             part.weightSize = static_cast<u32>(source.weightSize);
             part.parameter = *source.pParameter;
@@ -84,32 +81,32 @@ void SmaaTextureSet::Initialize(s32 index, const SmaaTextureSource& source) {
     constexpr u32 kTarget2D = 1;
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     const SmaaTextureDesc& desc = *source.pDesc;
-    void* const pNvnDevice = const_cast<void*>(source.pDevice);
-    alignas(8) u8 builder[kBuilderSize];
-    gfx.TextureBuilderSetDefaults(builder);
-    gfx.TextureBuilderSetDevice(builder, pNvnDevice);
-    gfx.TextureBuilderSetFormat(builder, desc.format);
-    gfx.TextureBuilderSetSize2D(builder, static_cast<s32>(desc.width), static_cast<s32>(desc.height));
-    gfx.TextureBuilderSetFlags(builder, source.flags);
-    gfx.TextureBuilderSetTarget(builder, kTarget2D);
-    gfx.TextureBuilderSetSwizzle(builder, desc.swizzle[0], desc.swizzle[1], desc.swizzle[2], desc.swizzle[3]);
-    gfx.TextureBuilderSetLevels(builder, 1);
+    NvnDeviceObject* const pNvnDevice = const_cast<NvnDeviceObject*>(source.pDevice);
+    NvnTextureBuilderObject builder;
+    gfx.TextureBuilderSetDefaults(&builder);
+    gfx.TextureBuilderSetDevice(&builder, pNvnDevice);
+    gfx.TextureBuilderSetFormat(&builder, desc.format);
+    gfx.TextureBuilderSetSize2D(&builder, static_cast<s32>(desc.width), static_cast<s32>(desc.height));
+    gfx.TextureBuilderSetFlags(&builder, source.flags);
+    gfx.TextureBuilderSetTarget(&builder, kTarget2D);
+    gfx.TextureBuilderSetSwizzle(&builder, desc.swizzle[0], desc.swizzle[1], desc.swizzle[2], desc.swizzle[3]);
+    gfx.TextureBuilderSetLevels(&builder, 1);
     // the depth formats (NVN's 0x31, 0x35, 0x36) are read as depth
     constexpr u64 kDepthFormats = (1ull << 0x31) | (1ull << 0x35) | (1ull << 0x36);
-    if (desc.format < 0x37 && ((1ull << desc.format) & kDepthFormats) != 0) gfx.TextureBuilderSetDepthStencilMode(builder, 1);
-    gfx.TextureBuilderGetStorageSize(builder);
-    gfx.TextureBuilderGetStorageAlignment(builder);
-    gfx.TextureBuilderSetStorage(builder, desc.pPool, static_cast<s64>(desc.offset));
+    if (desc.format < 0x37 && ((1ull << desc.format) & kDepthFormats) != 0) gfx.TextureBuilderSetDepthStencilMode(&builder, 1);
+    gfx.TextureBuilderGetStorageSize(&builder);
+    gfx.TextureBuilderGetStorageAlignment(&builder);
+    gfx.TextureBuilderSetStorage(&builder, desc.pPool, static_cast<s64>(desc.offset));
     Texture& texture = textures[index];
-    if (!gfx.TextureInitialize(texture.object, builder)) engine::Fatal("the game aborted: an NDSR network's texture was not made");
+    if (!gfx.TextureInitialize(&texture.object, &builder)) engine::Fatal("the game aborted: an NDSR network's texture was not made");
     // (the register callback: the user's +0x10)
-    texture.id = static_cast<SmaaDescriptors*>(callbacks.pUser)->RegisterTexture(texture.object, nullptr);
-    const void* pDevice = source.pDevice;
-    texture.handle = gfx.GetTextureHandle(&pDevice, texture.id, source.samplerId);
+    texture.id = static_cast<SmaaDescriptors*>(callbacks.pUser)->RegisterTexture(&texture.object, nullptr);
+    const NvnDeviceObject* pDevice = source.pDevice;
+    texture.handle = gfx.GetTextureHandle(nn::gfx::AsDevice(&pDevice), texture.id, source.samplerId);
 }
 
-void SmaaPrograms::Initialize(void* pNvnDevice, const SmaaTextureCallbacks& textureCallbacks, const Source& source) {
-    u8* const pPrograms[] = {edge, weights, blend, blendFlagged, blendFlaggedRgb9e5f};
+void SmaaPrograms::Initialize(NvnDeviceObject* pNvnDevice, const SmaaTextureCallbacks& textureCallbacks, const Source& source) {
+    NvnProgramObject* const pPrograms[] = {&edge, &weights, &blend, &blendFlagged, &blendFlaggedRgb9e5f};
     for (u32 i = 0; i < 5; i++) InitializeProgram(pPrograms[i], pNvnDevice, source.shaders[i].pControl, source.shaders[i].code);
     edgeGroup = source.groups[0];
     blendGroup = source.groups[1];
@@ -147,21 +144,22 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
         std::memcpy(network.graphicsPrograms + offset - offsetof(SmaaNetwork, graphicsPrograms), &none, sizeof none);
     }
     for (Sampler& sampler : network.samplers) sampler.id = -1;
-    std::memset(network.pool, 0, 0x118);
+    std::memset(&network.pool, 0, 0x118);
 
     // the pool of the pack's memory
-    alignas(8) u8 builder[kBuilderSize] = {};
-    gfx.MemoryPoolBuilderSetDefaults(builder);
-    gfx.MemoryPoolBuilderSetDevice(builder, source.pNvnDevice);
-    gfx.MemoryPoolBuilderSetFlags(builder, kPoolFlags);
-    gfx.MemoryPoolBuilderSetStorage(builder, source.pMemory, source.size);
-    if (!gfx.MemoryPoolInitialize(network.pool, builder)) engine::Fatal("the game aborted: an NDSR network's pool was not made");
-    const auto& header = *static_cast<const PackHeader*>(gfx.MemoryPoolMap(network.pool));
+    NvnObjectStorage<NvnMemoryPoolBuilderObject, kBuilderSize> builder = {};
+    gfx.MemoryPoolBuilderSetDefaults(&builder.object);
+    gfx.MemoryPoolBuilderSetDevice(&builder.object, source.pNvnDevice);
+    gfx.MemoryPoolBuilderSetFlags(&builder.object, kPoolFlags);
+    gfx.MemoryPoolBuilderSetStorage(&builder.object, source.pMemory, source.size);
+    if (!gfx.MemoryPoolInitialize(&network.pool, &builder.object)) engine::Fatal("the game aborted: an NDSR network's pool was not made");
+    const auto& header = *static_cast<const PackHeader*>(gfx.MemoryPoolMap(&network.pool));
     const u8 kind = header.kind;
 
     // the samplers: linear, nearest, then the same with the border
     for (u32 i = 0; i < SamplerCount; i++) {
-        alignas(8) u8 samplerBuilder[kBuilderSize] = {};
+        NvnObjectStorage<NvnSamplerBuilderObject, kBuilderSize> samplerStorage = {};
+        NvnSamplerBuilderObject* const samplerBuilder = &samplerStorage.object;
         gfx.SamplerBuilderSetDefaults(samplerBuilder);
         gfx.SamplerBuilderSetDevice(samplerBuilder, source.pNvnDevice);
         const u32 filter = (i == 0 || i == 2) ? 1 : 0;
@@ -174,15 +172,15 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
             gfx.SamplerBuilderSetBorderColor(samplerBuilder, border);
         }
         Sampler& sampler = network.samplers[i];
-        if (!gfx.SamplerInitialize(sampler.object, samplerBuilder)) engine::Fatal("the game aborted: an NDSR network's sampler was not made");
-        sampler.id = source.pDescriptors->RegisterSampler(sampler.object);
+        if (!gfx.SamplerInitialize(&sampler.object, samplerBuilder)) engine::Fatal("the game aborted: an NDSR network's sampler was not made");
+        sampler.id = source.pDescriptors->RegisterSampler(&sampler.object);
     }
 
     SmaaTextureCallbacks callbacks;
     callbacks.registerTexture = reinterpret_cast<u64>(&f_ndsr_texture_register_cb);
     callbacks.releaseTexture = reinterpret_cast<u64>(&f_ndsr_texture_release_cb);
     callbacks.pUser = source.pDescriptors;
-    const auto address = [&](s32 section) { return gfx.MemoryPoolGetBufferAddress(network.pool) + header.GetSection(section).offset; };
+    const auto address = [&](s32 section) { return gfx.MemoryPoolGetBufferAddress(&network.pool) + header.GetSection(section).offset; };
     const auto shader = [&](s32 control, s32 code) {
         SmaaPrograms::Source::Shader result;
         result.pControl = header.At(control);
@@ -197,7 +195,7 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
         programs.lookupTexture.offset = header.GetSection(1).offset;
         programs.lookupTexture.size = header.GetSection(1).GetSize();
         ReadTextureDesc(&programs.lookupTexture, header.At(0));
-        programs.lookupTexture.pPool = network.pool;
+        programs.lookupTexture.pPool = &network.pool;
         // the programs at sections 2, 5, 8, 11, 14 (control) and the next (code); the group sizes after the first four
         constexpr s32 kShaderSections[5] = {2, 5, 8, 11, 14};
         constexpr s32 kGroupSections[5] = {4, 0, 10, 13, 16};   // (after programs 0, 2, 3, 4)
@@ -229,7 +227,7 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
             desc.offset = header.GetSection(2 * t + 1).offset;
             desc.size = header.GetSection(2 * t + 1).GetSize();
             ReadTextureDesc(&desc, header.At(2 * t));
-            desc.pPool = network.pool;
+            desc.pPool = &network.pool;
         }
         for (s32 i = 0; i < 10; i++) graphics.shaders[i] = shader(4 + 2 * i, 5 + 2 * i);
         graphics.samplerId = network.samplers[Sampler_Linear].id;
@@ -256,7 +254,7 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
         }
     }
     InitializeLayers(network, source.pNvnDevice, parts, static_cast<u64>(layerCount) * SmaaNetworkLayer::PartCount);
-    gfx.MemoryPoolFlushMappedRange(network.pool, 0, gfx.MemoryPoolGetSize(network.pool));
+    gfx.MemoryPoolFlushMappedRange(&network.pool, 0, gfx.MemoryPoolGetSize(&network.pool));
     network.kind = kind;
     network.pDescriptors = source.pDescriptors;
     network.pDevice = source.pNvnDevice;

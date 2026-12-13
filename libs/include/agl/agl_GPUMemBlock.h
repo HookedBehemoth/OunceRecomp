@@ -53,10 +53,10 @@ u32 MemoryPoolFlagsOf(u32 attributes);
 /// An NVN memory pool and its CPU mapping.
 class MemoryPool {
 public:
-    void* GetNvnMemoryPool() { return m_NvnMemoryPool; }
+    NvnMemoryPoolObject* GetNvnMemoryPool() { return &m_NvnMemoryPool; }
     /// Whether the NVN pool object was made (a mirror of a pool has none)
     bool HasNvnMemoryPool() const {
-        for (const u8 byte : m_NvnMemoryPool) {
+        for (const u8 byte : m_NvnMemoryPool.reserved) {
             if (byte != 0) return true;
         }
         return false;
@@ -103,7 +103,7 @@ public:
     static constexpr u32 Flag_Initialized = 0x80000000u;
 
 private:
-    u8 m_NvnMemoryPool[0x100] = {};    // +0x000: the NVNmemoryPool
+    NvnMemoryPoolObject m_NvnMemoryPool = {};   // +0x000
     void* m_pCpuAddress = nullptr;     // +0x100: nvnMemoryPoolMap
     u32 m_Flags = 0;                   // +0x108: the NVN flags | Flag_Initialized
     u32 m_Serial = 0;                  // +0x10c: a global counter at creation

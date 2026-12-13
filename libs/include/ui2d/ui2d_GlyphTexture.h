@@ -107,7 +107,7 @@ struct GlyphTexture {
         u64 arguments[2] = {};
     };
     struct MakeInfo {
-        const void* pDevice = nullptr;
+        const nn::gfx::Device* pDevice = nullptr;
         u64 unk08 = 0;
         Memory memory;                // +0x10
         s64 poolOffset = -1;          // +0x30: with pPool, memory that is there already
@@ -121,7 +121,7 @@ struct GlyphTexture {
     static_assert(NN_OFFSETOF(MakeInfo, poolOffset) == 0x30);
     static_assert(NN_OFFSETOF(MakeInfo, x) == 0x48);
     struct EndInfo {
-        const void* pDevice = nullptr;
+        const nn::gfx::Device* pDevice = nullptr;
         Memory memory;                // +0x08
     };
     /// The texels, and what is in the texture

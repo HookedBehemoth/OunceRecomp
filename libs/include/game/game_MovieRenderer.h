@@ -27,8 +27,8 @@ struct GUEST_CLASS(vt_movie_renderer) MovieRenderer {
     agl::GPUMemBlockBase memory[CopyCount];           // +0x038: a copy's planes, luma then chroma
     u32 copy = 0;                                     // +0x0b8: the copy of the last frame
     u8 reserved0bc[0x14] = {};
-    nn::gfx::NativeBuffer lumaBuffers[CopyCount];     // +0x0d0: NVN buffers on each copy's memory
-    nn::gfx::NativeBuffer chromaBuffers[CopyCount];   // +0x130
+    NvnBufferObject lumaBuffers[CopyCount] = {};   // +0x0d0: NVN buffers on each copy's memory
+    NvnBufferObject chromaBuffers[CopyCount] = {};   // +0x130
     u32 unk190 = 0;                                   // +0x190
     u8 reserved194[0x1c] = {};
     void* pOwner = nullptr;                           // +0x1b0 # ?
@@ -49,7 +49,7 @@ struct GUEST_CLASS(vt_movie_renderer) MovieRenderer {
                                   u32 param0, u32 param1);
 
 private:
-    const nn::gfx::NativeBuffer& GetBuffer(const nn::gfx::NativeBuffer (&buffers)[CopyCount]) const {
+    const NvnBufferObject& GetBuffer(const NvnBufferObject (&buffers)[CopyCount]) const {
         return buffers[copy < static_cast<u32>(CopyCount) ? copy : 0];
     }
 };

@@ -2,6 +2,7 @@
 
 #include "engine/engine_Boundary.h"
 #include "nn/types.h"
+#include "nvn/nvn_Object.h"
 #include "nn/util/util_BitUtil.h"
 
 namespace nn::gfx {
@@ -24,7 +25,7 @@ GUEST_REPLACE(gfx_rasterizer_state_init) void InitializeState(RasterizerState* p
                                                              const RasterizerStateInfo& info);
 
 struct BlendTargetState {
-    u64 raw;
+    NvnBlendStateObject nvn;   // the NVNblendState
 };
 static_assert(sizeof(BlendTargetState) == 0x8);
 
@@ -40,8 +41,8 @@ public:
     }
     u8 GetTargetCount() const { return m_TargetCount; }
 
-    const void* GetColorState() const { return m_ColorState; }
-    const void* GetChannelMaskState() const { return m_ChannelMaskState; }
+    const NvnColorStateObject* GetColorState() const { return &m_ColorState; }
+    const NvnChannelMaskStateObject* GetChannelMaskState() const { return &m_ChannelMaskState; }
     const f32* GetBlendConstant() const { return m_BlendConstant; }
 
     void SetTargets(const BlendTargetState* pTargets, u8 count) {
@@ -58,8 +59,8 @@ public:
 
 private:
     const BlendTargetState* m_pTargets = nullptr;  // +0x00
-    u8 m_ColorState[4] = {};                       // +0x08
-    u8 m_ChannelMaskState[4] = {};                 // +0x0c
+    NvnColorStateObject m_ColorState = {};         // +0x08
+    NvnChannelMaskStateObject m_ChannelMaskState = {};   // +0x0c
     f32 m_BlendConstant[4] = {};                   // +0x10
     [[maybe_unused]] u32 m_MemorySize = 0;         // +0x20
     [[maybe_unused]] u8 m_IsReady = 0;             // +0x24
@@ -75,7 +76,7 @@ class DepthStencilState {
 public:
     static constexpr u16 Flag_KeepDepthBounds = 1u << 3;
 
-    const void* GetDepthStencilState() const { return m_DepthStencilState; }
+    const NvnDepthStencilStateObject* GetDepthStencilState() const { return &m_DepthStencilState; }
     u32 GetStencilValueMask() const { return m_StencilValueMask; }
     u32 GetStencilMask() const { return m_StencilMask; }
     u32 GetStencilRefBack() const { return m_StencilRefBack; }
@@ -83,7 +84,7 @@ public:
     bool IsDepthBoundsTestEnabled() const { return (m_Flags & Flag_KeepDepthBounds) != 0; }
 
 private:
-    u8 m_DepthStencilState[8] = {};            // +0x00
+    NvnDepthStencilStateObject m_DepthStencilState = {};   // +0x00
     u32 m_StencilValueMask = 0;                // +0x08
     u32 m_StencilMask = 0;                     // +0x0c
     u32 m_StencilRefBack = 0;                  // +0x10
@@ -103,8 +104,8 @@ public:
     static constexpr u8 Flag_RasterEnable = 1u << 2;
     static constexpr u8 Flag_ConservativeRaster = 1u << 3;
 
-    const void* GetPolygonState() const { return m_PolygonState; }
-    const void* GetMultisampleState() const { return m_MultisampleState; }
+    const NvnPolygonStateObject* GetPolygonState() const { return &m_PolygonState; }
+    const NvnMultisampleStateObject* GetMultisampleState() const { return &m_MultisampleState; }
 
     f32 GetSlopeScaledDepthBias() const { return m_SlopeScaledDepthBias; }
     f32 GetDepthBias() const { return m_DepthBias; }
@@ -117,8 +118,8 @@ public:
     bool IsConservativeRasterEnabled() const { return (m_Flags & Flag_ConservativeRaster) != 0; }
 
 private:
-    u8 m_PolygonState[4] = {};               // +0x00
-    u8 m_MultisampleState[0x18] = {};        // +0x04
+    NvnPolygonStateObject m_PolygonState = {};           // +0x00
+    NvnMultisampleStateObject m_MultisampleState = {};   // +0x04
     u32 m_SampleMask = 0xffffffffu;          // +0x1c
     f32 m_DepthBias = 0.0f;                  // +0x20
     f32 m_DepthBiasClamp = 0.0f;             // +0x24
@@ -137,10 +138,10 @@ public:
     bool IsPresent() const { return m_Present != 0; }
     s32 GetStreamCount() const { return m_StreamCount; }
     s32 GetAttribCount() const { return m_AttribCount; }
-    const void* GetStreams() const { return m_pStreams; }
-    const void* GetAttribs() const { return m_pAttribs; }
+    const NvnVertexStreamStateObject* GetStreams() const { return m_pStreams; }
+    const NvnVertexAttribStateObject* GetAttribs() const { return m_pAttribs; }
     void SetMemory(void* pMemory, u64 size) {
-        m_pStreams = pMemory;
+        m_pStreams = static_cast<const NvnVertexStreamStateObject*>(pMemory);
         m_MemorySize = static_cast<u32>(size);
     }
 
@@ -150,8 +151,8 @@ private:
     s32 m_StreamCount = 0;               // +0x04
     s32 m_AttribCount = 0;               // +0x08
     [[maybe_unused]] u32 m_MemorySize = 0;  // +0x0c
-    const void* m_pStreams = nullptr;    // +0x10
-    const void* m_pAttribs = nullptr;    // +0x18
+    const NvnVertexStreamStateObject* m_pStreams = nullptr;   // +0x10
+    const NvnVertexAttribStateObject* m_pAttribs = nullptr;   // +0x18
 
     friend void InitializeState(VertexState*, const Device*, const VertexStateInfo&, const Shader*);
     friend struct StateLayoutAssert;

@@ -30,10 +30,6 @@ struct Lock {
     nn::os::MutexType& mutex;
 };
 
-struct TextureView {
-    u32 words[4] = {};
-};
-
 u32 GetFrame() { return (static_cast<FrameCounter*>(hr_pFrameCounter))->frame; }
 
 /// An equal sampler, its id given out once more
@@ -84,11 +80,11 @@ void MakeSampler(RenderManager& manager, RegisteredSampler& sampler, s32 id) {
     for (s32 i = 0; i < 4; ++i) desc.borderColor[i] = src.borderColor[i];
     desc.maxAnisotropy = static_cast<f32>(src.maxAnisotropy);
     desc.reductionFilter = src.reductionFilter;
-    std::memset(sampler.nvnSampler, 0, sizeof(sampler.nvnSampler));
-    nn::gfx::Sampler::Init(sampler.nvnSampler, device.pGfxDevice, desc);
+    std::memset(&sampler.nvnSampler, 0, sizeof(sampler.nvnSampler));
+    nn::gfx::Sampler::Init(&sampler.nvnSampler, device.pGfxDevice, desc);
     nn::os::AtomicRef<s32>(manager.samplerObjectCount).fetch_add(1);
     const Lock lock(device.samplerPoolMutex);
-    nn::gfx::RegisterSampler(device.samplerPool, id, sampler.nvnSampler);
+    nn::gfx::RegisterSampler(&device.samplerPool, id, &sampler.nvnSampler);
 }
 
 void SortByHash(UnusedList<RegisteredSampler>& samplers) {
@@ -111,7 +107,7 @@ s32 RegisterSamplerAt(RenderManager& manager, u32 index, const SamplerDesc& desc
     sampler.pName = pName;
     sampler.lastFrame = GetFrame();
     if ((sampler.flags & RegisteredSampler::Flag_Made) != 0) {
-        nn::gfx::Sampler::Finalize(sampler.nvnSampler);
+        nn::gfx::Sampler::Finalize(&sampler.nvnSampler);
         nn::os::AtomicRef<s32>(manager.samplerObjectCount).fetch_sub(1);
     }
     MakeSampler(manager, sampler, id);
@@ -135,7 +131,7 @@ u16 SamplerDesc::GetHash() const {
 }
 
 // sampler_desc_from_nvn
-void SamplerDesc::SetFromNvnSampler(const void* pNvnSampler) {
+void SamplerDesc::SetFromNvnSampler(const NvnSamplerObject* pNvnSampler) {
     constexpr u32 kNvnMin_NearestMipmapNearest = 2;   // NVNminFilter: from here on with mipmaps
     constexpr u32 kNvnMin_NearestMipmapLinear = 4;
     constexpr u32 kNvnCompare_RToTexture = 1;
@@ -215,7 +211,7 @@ void TextureSamplerData::Update(u32 bits) {
     }
     if ((bits & Dirty_Texture) == 0) return;
     if ((flags & Flag_Swizzle) != 0) {
-        TextureView view;
+        NvnTextureViewObject view = {};
         nn::gfx::TextureView::SetDefaults(&view);
         nn::gfx::TextureView::SetSwizzle(&view, viewSwizzle[0], viewSwizzle[1], viewSwizzle[2], viewSwizzle[3]);
         Reregister(&view, false);
@@ -413,7 +409,7 @@ bool BindImage(TextureImage& image, DrawHolder& holder, u32 location, s32 firstS
         const bool isCube = shape.type == DynamicTextureShape::Type_Cube || shape.type == DynamicTextureShape::Type_CubeArray;
         const bool isLayered = isCube || shape.type == DynamicTextureShape::Type_2dArray ||
                                shape.type == DynamicTextureShape::Type_2dMultisampleArray;
-        TextureView view;
+        NvnTextureViewObject view = {};
         nn::gfx::TextureView::SetDefaults(&view);
         if (isCube) nn::gfx::TextureView::SetTarget(&view, kTarget_2dArray);
         nn::gfx::TextureView::SetLevels(&view, image.level, 1);

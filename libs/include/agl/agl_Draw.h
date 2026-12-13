@@ -3,6 +3,7 @@
 #include "agl/agl_GPUMemBlock.h"
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_Buffer.h"
+#include "nn/gfx/gfx_NvnObject.h"
 #include "nn/types.h"
 #include "sead/sead_Buffer.h"
 
@@ -237,7 +238,7 @@ struct ShaderProgram {
     const ShaderLocationEntry* pSlots50 = nullptr;         // +0x80
     ShaderProgramStage stages[3];             // +0x88: vertex, task, compute or stage 8; geometry or mesh; fragment
     u8 unkb8[8] = {};
-    u8 nvnProgram[0x160 - 0xc0] = {};         // +0xc0: the NVN program
+    NvnProgramObject nvnProgram = {};         // +0xc0
     u64 codeAddress = 0;                      // +0x160
     u16 stageMask = 0;                        // +0x168: the stages the program has, nvn's stage bits
     u8 unk16a[6] = {};
@@ -599,7 +600,7 @@ struct VertexBuffer {
     static constexpr s32 ElementCount = 16;
 
     const void* pVirtuals = nullptr;          // +0x00
-    nn::gfx::NativeBuffer buffer{};           // +0x08: over the memory, while it has memory
+    NvnBufferObject buffer{};           // +0x08: over the memory, while it has memory
     Element elements[ElementCount] = {};      // +0x38
     GPUMemAddress memory;                     // +0xf8: where the vertices lie (no pool: none)
     u32 stride = 0;                           // +0x118: a vertex's bytes
@@ -652,8 +653,9 @@ struct VertexArray {
     const VertexBuffer* const* ppBuffers = nullptr;   // +0x110: null: the binding keeps its buffer
     u8 flags = 0;                             // +0x118: Flag_*
     u8 unk119[3] = {};
-    u8 attributeStates[0x160 - 0x11c] = {};   // +0x11c: NVN's, of AttributeCount
-    u8 streamStates[0x1e0 - 0x160] = {};      // +0x160
+    NvnVertexAttribStateObject attributeStates[AttributeCount] = {};   // +0x11c
+    u8 padding15c[4] = {};   // (the stream states are 8-aligned)
+    NvnVertexStreamStateObject streamStates[AttributeCount] = {};      // +0x160
 
     /// The attribute and stream states of the sources (agl_vertex_array_setup_states): each state's defaults, an
     /// attribute's format, offset and stream from its buffer's element, a stream's divisor 1 for an instanced element,
@@ -697,7 +699,7 @@ struct IndexStream {
     GPUMemAddress memory;                     // +0x10: where the indices lie (no pool: none)
     u32 indexCount = 0;                       // +0x30 (0: nothing to draw)
     u32 indexSize = 0;                        // +0x34: an index's bytes, of its type
-    nn::gfx::NativeBuffer buffer{};           // +0x38: the index buffer, while it has memory
+    NvnBufferObject buffer{};           // +0x38: the index buffer, while it has memory
 
     /// The buffer over the memory (agl_index_buffer_setup): a buffer it had released first; the place, the count, the
     /// type and its index size (types 0..2: 1, 2, 4 bytes), the NVN buffer made over the indices and, in a CPU-cached

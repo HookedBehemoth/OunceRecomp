@@ -19,7 +19,7 @@ static_assert(sizeof(MemoryPoolInfoData) == 0x18);
 
 /// A pool builder given the info (gfx_memory_pool_builder_set_info): the defaults, the flags but bit 16 (nn::gfx's, not
 /// NVN's), the memory and its size (the large size when it has one)
-GUEST_REPLACE(gfx_memory_pool_builder_set_info) void SetUpMemoryPoolBuilder(void* pBuilder, const MemoryPoolInfoData& info);
+GUEST_REPLACE(gfx_memory_pool_builder_set_info) void SetUpMemoryPoolBuilder(NvnMemoryPoolBuilderObject* pBuilder, const MemoryPoolInfoData& info);
 
 class MemoryPool {
 public:
@@ -35,11 +35,11 @@ public:
     GUEST_REPLACE(gfx_memory_pool_set_debug_label) void SetDebugLabel(const Device* pDevice, const char* pLabel);
     /// The pool as a view of an NVN pool made elsewhere (gfx_memory_pool_attach: agl's pools, a model unit's): the NVN pool
     /// as its handle, the memory, initialized and Flag_Attached
-    GUEST_REPLACE(gfx_memory_pool_attach) void Attach(void* pNvnPool, void* pMemory);
+    GUEST_REPLACE(gfx_memory_pool_attach) void Attach(NvnMemoryPoolObject* pNvnPool, void* pMemory);
     bool IsInitialized() const { return m_IsInitialized != 0; }
     /// No longer initialized (only the flag: as agl clears a pool before it attaches it again)
     void ClearInitialized() { m_IsInitialized = 0; }
-    void* GetHandle() const { return m_pHandle; }
+    NvnMemoryPoolObject* GetHandle() const { return m_pHandle; }
     u32 GetFlags() const { return GetResourceBackend().MemoryPoolGetFlags(m_pHandle); }
     void FlushMappedRange(s64 offset, u64 size) const {
         GetResourceBackend().MemoryPoolFlushMappedRange(m_pHandle, offset, size);
@@ -48,15 +48,15 @@ public:
         GetResourceBackend().MemoryPoolInvalidateMappedRange(m_pHandle, offset, size);
     }
 
-    static void Finalize(void* pPool) { GetResourceBackend().MemoryPoolFinalize(pPool); }
+    static void Finalize(NvnMemoryPoolObject* pPool) { GetResourceBackend().MemoryPoolFinalize(pPool); }
     /// f_80f6a910 / f_80f6a920: what a pool's size is a multiple of, and its memory's alignment (on NVN both a page)
-    static u64 GetPoolMemorySizeGranularity(const Device*, u32 /*flags*/) { return 0x1000; }
-    static u64 GetPoolMemoryAlignment(const Device*, u32 /*flags*/) { return 0x1000; }
-    static u32 GetFlags(void* pPool) { return GetResourceBackend().MemoryPoolGetFlags(pPool); }
-    static void FlushMappedRange(void* pPool, s64 offset, u64 size) {
+    static u64 GetPoolMemorySizeGranularity(const Device*, u32 /*flags*/) { return NVN_MEMORY_POOL_PAGE_SIZE; }
+    static u64 GetPoolMemoryAlignment(const Device*, u32 /*flags*/) { return NVN_MEMORY_POOL_PAGE_SIZE; }
+    static u32 GetFlags(NvnMemoryPoolObject* pPool) { return GetResourceBackend().MemoryPoolGetFlags(pPool); }
+    static void FlushMappedRange(NvnMemoryPoolObject* pPool, s64 offset, u64 size) {
         GetResourceBackend().MemoryPoolFlushMappedRange(pPool, offset, size);
     }
-    static void InvalidateMappedRange(void* pPool, s64 offset, u64 size) {
+    static void InvalidateMappedRange(NvnMemoryPoolObject* pPool, s64 offset, u64 size) {
         GetResourceBackend().MemoryPoolInvalidateMappedRange(pPool, offset, size);
     }
 
@@ -64,9 +64,9 @@ private:
     /// Its NVN pool is another's (Attach); Init clears it
     static constexpr u8 Flag_Attached = 1u << 0;
 
-    void* m_pHandle = nullptr;
+    NvnMemoryPoolObject* m_pHandle = nullptr;
     void* m_pMemory = nullptr;
-    u8 m_Pool[0x100] = {};   // NVN's
+    NvnMemoryPoolObject m_Pool = {};
     u8 m_IsInitialized = 0;
     u8 m_Flags = 0;
     u8 m_Reserved112[6] = {};

@@ -23,10 +23,6 @@ constexpr u32 kClearMask_Rgba = 0xf;
 
 bool IsLayered2d(u32 target) { return target == kTarget_2dArray || target == kTarget_2dMultisampleArray; }
 
-struct NvnView {
-    u8 data[0x10] = {};
-};
-
 struct NvnRegion {
     s32 x = 0;
     s32 y = 0;
@@ -36,7 +32,7 @@ struct NvnRegion {
     s32 depth = 0;
 };
 
-nn::gfx::CopyRegion ToNvnRegion(const CopyRegion& region, const void* pNvnTexture) {
+nn::gfx::CopyRegion ToNvnRegion(const CopyRegion& region, const NvnTextureObject* pNvnTexture) {
     nn::gfx::CopyRegion result{region.x, region.y, region.z, region.width, region.height, region.depth};
     const u32 target = nn::gfx::Texture::GetTarget(pNvnTexture);
     const s32 layerCount = nn::util::Max(region.layerCount, 1);
@@ -50,8 +46,8 @@ nn::gfx::CopyRegion ToNvnRegion(const CopyRegion& region, const void* pNvnTextur
     return result;
 }
 
-NvnView MakeLevelView(u16 level) {
-    NvnView view;
+NvnTextureViewObject MakeLevelView(u16 level) {
+    NvnTextureViewObject view = {};
     nn::gfx::TextureView::SetDefaults(&view);
     nn::gfx::TextureView::SetLevels(&view, level, 1);
     return view;
@@ -70,7 +66,7 @@ struct TextureColorView {
     }
     TextureColorView(const TextureColorView&) = delete;
 
-    NvnView nvnView;
+    NvnTextureViewObject nvnView = {};
     ColorView view;
 };
 
@@ -112,15 +108,16 @@ CopyRegion CopyRegion::FromRect(const Rect& rect) {
     return region;
 }
 
-void CopyTexture(void* pNvnCommands, const void* pToTexture, const CopyRegion& to, const void* pFromTexture, const CopyRegion& from) {
+void CopyTexture(NvnCommandBufferObject* pNvnCommands, const NvnTextureObject* pToTexture, const CopyRegion& to,
+                 const NvnTextureObject* pFromTexture, const CopyRegion& from) {
     const nn::gfx::CopyRegion toRegion = ToNvnRegion(to, pToTexture);
     const nn::gfx::CopyRegion fromRegion = ToNvnRegion(from, pFromTexture);
-    const NvnView toView = MakeLevelView(to.level);
-    const NvnView fromView = MakeLevelView(from.level);
+    const NvnTextureViewObject toView = MakeLevelView(to.level);
+    const NvnTextureViewObject fromView = MakeLevelView(from.level);
     nn::gfx::CommandBuffer(pNvnCommands).CopyTextureToTexture(pFromTexture, &fromView, &fromRegion, pToTexture, &toView, &toRegion, 0);
 }
 
-void ClearView(void* pNvnCommands, const ColorView& view, const f32 color[4]) {
+void ClearView(NvnCommandBufferObject* pNvnCommands, const ColorView& view, const f32 color[4]) {
     s32 level = 0;
     s32 layerCount = 0;
     bool hasLayers = false;
@@ -224,7 +221,7 @@ void Framebuffer::CopyTo(const agl::TextureData& texture, const Rect& paneRect) 
         from.height = static_cast<s32>(areaScaleY * static_cast<f32>(from.height));
     }
     agl::RenderManager& manager = agl::GetRenderManager();
-    void* pCommands = m_GameCommands.GetNativeCommandBuffer();
+    NvnCommandBufferObject* pCommands = m_GameCommands.GetNativeCommandBuffer();
     CopyTexture(pCommands, manager.GetTexture(texture.textureId).pNvnTexture, to, manager.GetTexture(m_Target.textureId).pNvnTexture, from);
     nn::gfx::CommandBuffer(pCommands).Barrier(kBarrier_Textures);
 }

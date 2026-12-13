@@ -30,7 +30,7 @@ gsys::SunLight* gsys::GetSunLight(gsys::ShadowLightSource*) { return nullptr; }
 void gsys::UpdateSunLightView(gsys::SunLight*, gsys::SunLightViewArgs*, u32) {}
 void gsys::AllocateSunShadowTarget(gsys::SunShadowTarget*, agl::JobHolder*, s32, u32) {}
 void gsys::SunShadowTarget::RefreshDescription() {}
-s32 gsys::TextureViewManager::RegisterView(const ShadowViewDescriptor&, const void*, const void*, const char*, u32) { return -1; }
+s32 gsys::TextureViewManager::RegisterView(const ShadowViewDescriptor&, const void*, const NvnTextureViewObject*, const char*, u32) { return -1; }
 const gsys::ShadowViewSource& gsys::GetShadowViewSource() {
     static const ShadowViewSource source;
     return source;
@@ -413,38 +413,38 @@ void TestInstanceDrawHelpers() {
         usize size = 0;
         s32 loc = -1;
         int calls = 0;
-        void BindBlendState(void*, const nn::gfx::BlendTargetState*) override {}
-        void BindChannelMaskState(void*, const void*) override {}
-        void CopyTextureToBuffer(void*, const void*, const void*, const nn::gfx::CopyRegion*, u64, u32) override {}
-    void CopyBufferToTexture(void*, u64, const void*, const void*, const nn::gfx::CopyRegion*, u32) override {}
-        void BindColorState(void*, const void*) override {}
-        void SetBlendColor(void*, const f32[4]) override {}
-        void BindDepthStencilState(void*, const void*) override {}
-        void SetStencilValueMask(void*, u32, u32) override {}
-        void SetStencilMask(void*, u32, u32) override {}
-        void SetStencilRef(void*, u32, u32) override {}
-        void SetDepthBounds(void*, bool, f32, f32) override {}
-        void BindPolygonState(void*, const void*) override {}
-        void SetPolygonOffsetClamp(void*, f32, f32, f32) override {}
-        void BindMultisampleState(void*, const void*) override {}
-        void SetSampleMask(void*, u32) override {}
-        void SetDepthClamp(void*, bool) override {}
-        void SetRasterizerDiscard(void*, bool) override {}
-        void SetConservativeRasterEnable(void*, bool) override {}
-        void BindProgram(void*, const void*, u32) override {}
-        void BindVertexAttribState(void*, s32, const void*) override {}
-        void BindVertexStreamState(void*, s32, const void*) override {}
-        void BindVertexBuffer(void*, s32, u64, usize) override {}
-        void BindUniformBuffer(void*, u32, s32 slot, u64 a, usize s) override {
+        void BindBlendState(NvnCommandBufferObject*, const nn::gfx::BlendTargetState*) override {}
+        void BindChannelMaskState(NvnCommandBufferObject*, const NvnChannelMaskStateObject*) override {}
+        void CopyTextureToBuffer(NvnCommandBufferObject*, const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, u64, u32) override {}
+    void CopyBufferToTexture(NvnCommandBufferObject*, u64, const NvnTextureObject*, const NvnTextureViewObject*, const nn::gfx::CopyRegion*, u32) override {}
+        void BindColorState(NvnCommandBufferObject*, const NvnColorStateObject*) override {}
+        void SetBlendColor(NvnCommandBufferObject*, const f32*) override {}
+        void BindDepthStencilState(NvnCommandBufferObject*, const NvnDepthStencilStateObject*) override {}
+        void SetStencilValueMask(NvnCommandBufferObject*, u32, u32) override {}
+        void SetStencilMask(NvnCommandBufferObject*, u32, u32) override {}
+        void SetStencilRef(NvnCommandBufferObject*, u32, u32) override {}
+        void SetDepthBounds(NvnCommandBufferObject*, bool, f32, f32) override {}
+        void BindPolygonState(NvnCommandBufferObject*, const NvnPolygonStateObject*) override {}
+        void SetPolygonOffsetClamp(NvnCommandBufferObject*, f32, f32, f32) override {}
+        void BindMultisampleState(NvnCommandBufferObject*, const NvnMultisampleStateObject*) override {}
+        void SetSampleMask(NvnCommandBufferObject*, u32) override {}
+        void SetDepthClamp(NvnCommandBufferObject*, bool) override {}
+        void SetRasterizerDiscard(NvnCommandBufferObject*, bool) override {}
+        void SetConservativeRasterEnable(NvnCommandBufferObject*, bool) override {}
+        void BindProgram(NvnCommandBufferObject*, const NvnProgramObject*, u32) override {}
+        void BindVertexAttribState(NvnCommandBufferObject*, s32, const NvnVertexAttribStateObject*) override {}
+        void BindVertexStreamState(NvnCommandBufferObject*, s32, const NvnVertexStreamStateObject*) override {}
+        void BindVertexBuffer(NvnCommandBufferObject*, s32, u64, usize) override {}
+        void BindUniformBuffer(NvnCommandBufferObject*, u32, s32 slot, u64 a, usize s) override {
             loc = slot;
             addr = a;
             size = s;
             calls += 1;
         }
-        void BindStorageBuffer(void*, u32, s32, u64, usize) override {}
-        u64 GetTextureHandle(void*, u32, u32) override { return 0; }
-        void BindTexture(void*, u32, s32, u64) override {}
-        void DrawElementsInstanced(void*, u32, u32, u64, s32, s32, s32, s32) override {}
+        void BindStorageBuffer(NvnCommandBufferObject*, u32, s32, u64, usize) override {}
+        u64 GetTextureHandle(const nn::gfx::Device*, u32, u32) override { return 0; }
+        void BindTexture(NvnCommandBufferObject*, u32, s32, u64) override {}
+        void DrawElementsInstanced(NvnCommandBufferObject*, u32, u32, u64, s32, s32, s32, s32) override {}
     } backend{};
     nn::gfx::CommandBuffer cmd{};
     cmd.SetBackend(&backend);

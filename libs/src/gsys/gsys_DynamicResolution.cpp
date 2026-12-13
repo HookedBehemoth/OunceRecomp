@@ -59,7 +59,7 @@ void BindSlotTextures(agl::RenderManager& manager, agl::DrawHolder& holder) {
         sampler.Refresh();
         if (!sampler.HasIds()) continue;
         const u64 handle = sampler.GetHandle();
-        void* pCmd = holder.pCommands;
+        NvnCommandBufferObject* pCmd = holder.pCommands;
         nn::gfx::CommandBuffer cmd(pCmd);
         for (u32 stage : kSlotStages) cmd.GetBackend()->BindTexture(pCmd, stage, slot, handle);
     }
@@ -72,11 +72,11 @@ void BindSlotBlocks(agl::RenderManager& manager, agl::DrawHolder& holder) {
         const agl::UniformBlock& block = *manager.pSlotBlock;
         const u64 address = agl::GetBlockAddress(block, 0);
         const u32 size = block.GetSize();
-        void* pCmd = holder.pCommands;
+        NvnCommandBufferObject* pCmd = holder.pCommands;
         nn::gfx::CommandBuffer cmd(pCmd);
         for (u32 stage : kSlotStages) {
             if (block.HasUniformBind()) {
-                static_cast<u8*>(pCmd)[0x10] = 1;   // (the word the engine sets before it binds a uniform buffer)
+                pCmd->reserved[0x10] = 1;   // (the word the engine sets before it binds a uniform buffer)
                 cmd.GetBackend()->BindUniformBuffer(pCmd, stage, slot, address, size);
             } else if (static_cast<const agl::ShaderStorageBlock&>(block).HasStorageBind()) {
                 cmd.GetBackend()->BindStorageBuffer(pCmd, stage, slot, address, size);
@@ -106,11 +106,11 @@ void GpuTimestampSet::Create(s32 count, sead::Heap* pHeap) {
     memory.Allocate(desc, kCopies);
     memory.SetKind(agl::detail::MemoryAttribute_GpuTimestamps);
     agl::detail::MemoryPool* pPool = memory.GetMemoryPool();
-    alignas(8) u8 builder[0x100] = {};   // (an NVNbufferBuilder)
+    NvnObjectStorage<NvnBufferBuilderObject, 0x100> builder = {};
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    gfx.BufferBuilderFill(builder, agl::GetGraphicsDevice().pNvnDevice, pPool != nullptr ? pPool->GetNvnMemoryPool() : nullptr,
+    gfx.BufferBuilderFill(&builder.object, agl::GetGraphicsDevice().pNvnDevice, pPool != nullptr ? pPool->GetNvnMemoryPool() : nullptr,
                           static_cast<s64>(memory.GetMemoryPoolOffset()), memory.GetSize());
-    gfx.BufferInitialize(&buffer, builder);
+    gfx.BufferInitialize(&buffer, &builder.object);
 
     // each report at its 16 bytes, the index running on through the three arrays
     u64 index = 0;
@@ -149,11 +149,11 @@ u64 GpuTimestampReport::GetCpuBase() const {
 void GpuTimestampReport::Invalidate() const {
     constexpr u32 kPoolCpuCached = 1u << 2;
     constexpr u64 kCacheLine = 0x40;
-    void* pPool = memory.pPool;
-    if (pPool == nullptr || (nn::gfx::MemoryPool::GetFlags(pPool) & kPoolCpuCached) == 0) return;
+    agl::detail::MemoryPool* pPool = memory.pPool;
+    if (pPool == nullptr || (nn::gfx::MemoryPool::GetFlags(pPool->GetNvnMemoryPool()) & kPoolCpuCached) == 0) return;
     const u64 first = nn::util::AlignDown(memory.offset, kCacheLine);
     const u64 end = nn::util::AlignUp(memory.offset + 0x10, kCacheLine);
-    nn::gfx::MemoryPool::InvalidateMappedRange(pPool, static_cast<s64>(first), end - first);
+    nn::gfx::MemoryPool::InvalidateMappedRange(pPool->GetNvnMemoryPool(), static_cast<s64>(first), end - first);
 }
 
 u64 GpuTimestampReport::ReadNanoseconds() const {
@@ -305,7 +305,7 @@ void DrawGpuTimesItem(GpuTimesItemOwner& owner, agl::lyr::LayerStep& step) {
     BeginColorReduction(tiled);
     if ((manager.flags & agl::RenderManager::Flag_StartBarrier) != 0) {
         const bool isAll = (manager.barrierExtent & agl::RenderManager::BarrierExtent_All) != 0;
-        void* pCmd = holder.pCommands;
+        NvnCommandBufferObject* pCmd = holder.pCommands;
         nn::gfx::CommandBuffer(pCmd).GetBackend()->Barrier(pCmd, isAll ? kBarrierBitsAll : kBarrierBits);   // f_834c00f0
     }
     BindSlotTextures(manager, holder);

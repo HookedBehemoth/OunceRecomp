@@ -55,7 +55,7 @@ public:
     // The box, with program 134's third variation
     static void DrawBox(DrawHolder& holder);
 
-    nn::gfx::NativeBuffer reportBuffer{};  // +0x50: the reports (32 bytes a slot)
+    NvnBufferObject reportBuffer{};  // +0x50: the reports (32 bytes a slot)
 
     /// What the base class's deleting destructor gives back
     static constexpr u64 AllocationSize = 0x98;

@@ -19,7 +19,7 @@ namespace {
 constexpr s32 kMaxLists = 0x40;
 
 /// The word the engine sets in the NVN command buffer before it calls lists (meaning unknown; inlined NVN code)
-void MarkCallsLists(void* pCmd) { static_cast<u8*>(pCmd)[0x10] = 1; }
+void MarkCallsLists(NvnCommandBufferObject* pCmd) { pCmd->reserved[0x10] = 1; }
 
 constexpr u32 kMinCommandSize = 0x200;
 constexpr u32 kCounterTimestamp = 0x10;
@@ -67,13 +67,13 @@ void TakeReports(LayerList& list, ListReports* pReports) {
 }
 
 void BeginCommands(LayerList& list, const ListRecorder::BeginInfo& info) {
-    void* pCmd = list.pHolder->GetCommands();
+    NvnCommandBufferObject* pCmd = list.pHolder->GetCommands();
     list.pHolder->pCommands = pCmd;
     nn::gfx::CommandBuffer cmd(pCmd);
     cmd.InitializeNative(GetGraphicsDevice().pNvnDevice);
     __atomic_fetch_add(&GetRenderManager().openCommandBuffers, 1, __ATOMIC_ACQ_REL);
     cmd.AddControlMemory(list.pControlMemory, list.controlSize);
-    cmd.AddCommandMemory(list.pCommandPool, list.commandOffset, nn::util::Max(list.commandSize, kMinCommandSize));
+    cmd.AddCommandMemory(list.pCommandPool->GetNvnMemoryPool(), list.commandOffset, nn::util::Max(list.commandSize, kMinCommandSize));
     MarkCallsLists(pCmd);
     if (info.pJobKey != nullptr) {
         engine::NameJobList(info.pJobKey);
@@ -116,10 +116,10 @@ void EndCommands(CommandList& list) {
     SetFlag(list.flags, CommandList::Flag_HasCommands, commandUsed != 0 || list.controlUsed != 0);
     cmd.FinalizeNative();
     __atomic_fetch_sub(&GetRenderManager().openCommandBuffers, 1, __ATOMIC_ACQ_REL);
-    if (list.pCommandPool == nullptr || (nn::gfx::MemoryPool::GetFlags(list.pCommandPool) & kPoolCpuCached) == 0) return;
+    if (list.pCommandPool == nullptr || (nn::gfx::MemoryPool::GetFlags(list.pCommandPool->GetNvnMemoryPool()) & kPoolCpuCached) == 0) return;
     const u64 first = nn::util::AlignDown(list.commandOffset, kCacheLine);
     const u64 end = nn::util::AlignUp(list.commandOffset + list.commandUsed, kCacheLine);
-    nn::gfx::MemoryPool::FlushMappedRange(list.pCommandPool, static_cast<s64>(first), end - first);
+    nn::gfx::MemoryPool::FlushMappedRange(list.pCommandPool->GetNvnMemoryPool(), static_cast<s64>(first), end - first);
 }
 
 }  // namespace
@@ -228,13 +228,13 @@ bool CommandList::BeginImmediate(const void* pLabel) {
     controlUsed = 0;
     SetFlag(flags, Flag_Ended, false);
     SetFlag(flags, Flag_HasCommands, hasControl);
-    void* pCmd = pHolder->GetCommands();
+    NvnCommandBufferObject* pCmd = pHolder->GetCommands();
     pHolder->pCommands = pCmd;
     nn::gfx::CommandBuffer cmd(pCmd);
     cmd.InitializeNative(GetGraphicsDevice().pNvnDevice);
     __atomic_fetch_add(&GetRenderManager().openCommandBuffers, 1, __ATOMIC_ACQ_REL);
     cmd.AddControlMemory(pControlMemory, controlSize);
-    cmd.AddCommandMemory(pCommandPool, commandOffset, nn::util::Max(commandSize, kMinCommandSize));
+    cmd.AddCommandMemory(pCommandPool->GetNvnMemoryPool(), commandOffset, nn::util::Max(commandSize, kMinCommandSize));
     MarkCallsLists(pCmd);
     cmd.BeginRecording();
     if ((GetGraphicsSettings().flags & GraphicsSettings::Flag_MemoryCallback) != 0) {
@@ -255,11 +255,11 @@ bool CommandList::BeginInMemory(const GPUMemAddress& memory, u64 size, bool inva
 }
 
 void CommandList::SetMemory(const GPUMemAddress& memory, u64 size, bool invalidate) {
-    void* pPool = memory.pPool;
-    if (invalidate && pPool != nullptr && (nn::gfx::MemoryPool::GetFlags(pPool) & kPoolCpuCached) != 0) {
+    detail::MemoryPool* pPool = memory.pPool;
+    if (invalidate && pPool != nullptr && (nn::gfx::MemoryPool::GetFlags(pPool->GetNvnMemoryPool()) & kPoolCpuCached) != 0) {
         const u64 first = nn::util::AlignDown(memory.offset, kCacheLine);
         const u64 end = nn::util::AlignUp(size + memory.offset, kCacheLine);
-        nn::gfx::MemoryPool::InvalidateMappedRange(pPool, static_cast<s64>(first), end - first);
+        nn::gfx::MemoryPool::InvalidateMappedRange(pPool->GetNvnMemoryPool(), static_cast<s64>(first), end - first);
     }
     commandOffset = memory.offset;
     poolSerial = memory.poolSerial;
@@ -322,7 +322,7 @@ void CallLayerLists(JobHolder& holder, const LayerList* const* ppLists, s32 coun
         handles[handleCount++] = ppLists[i]->commandHandle;
     }
     if (handleCount <= 0) return;
-    void* pCmd = holder.commandBuffer.GetNativeCommandBuffer();
+    NvnCommandBufferObject* pCmd = holder.commandBuffer.GetNativeCommandBuffer();
     MarkCallsLists(pCmd);
     // (the engine's other branch writes the call into the command memory itself: an inlined copy of the NVN function, for
     // the console's driver)

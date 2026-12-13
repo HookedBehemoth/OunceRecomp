@@ -10,7 +10,7 @@ namespace gsys {
 
 // ---- Anti-aliasing
 
-void UpscaleNetwork::RunVariableLight(void* pCommands, const UpscaleArguments& arguments) {
+void UpscaleNetwork::RunVariableLight(NvnCommandBufferObject* pCommands, const UpscaleArguments& arguments) {
     if (hos_upscaler_get() == HOS_UPSCALER_GAME) {
         hrhost::guest::RunUpscaleNetworkLight(this, pCommands, arguments);
     } else {

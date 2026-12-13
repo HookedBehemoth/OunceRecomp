@@ -11,7 +11,7 @@ constexpr u32 kDeviceInfo_5a = 0x5a;
 
 }  // namespace
 
-u32 GetDeviceFeatures(const void* pNvnDevice) {
+u32 GetDeviceFeatures(const NvnDeviceObject* pNvnDevice) {
     ResourceBackend& gfx = GetResourceBackend();
     s32 value = 0;
     gfx.NvnDeviceGetInteger(pNvnDevice, kDeviceInfo_SupportsAstcFormats, &value);

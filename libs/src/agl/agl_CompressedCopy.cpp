@@ -22,10 +22,6 @@ constexpr u32 kBlockBits = 2;
 
 using Shape = DynamicTextureShape;
 
-struct TextureView {
-    u32 words[4] = {};
-};
-
 /// How a format's blocks are written: as integers of 2 or 4 x 32 bits
 struct BlockFormat {
     static constexpr u32 kRg32ui = 0x2c;
@@ -134,8 +130,8 @@ void CompressLevel(DrawHolder& holder, SystemShaderProgram programIndex, const T
     const BlockFormat format = GetBlockFormat(to.format);
     if (!format.isDrawn) return;
 
-    const void* pTexture = GetRenderManager().GetTexture(to.textureId).pNvnTexture;
-    TextureView view;
+    const NvnTextureObject* pTexture = GetRenderManager().GetTexture(to.textureId).pNvnTexture;
+    NvnTextureViewObject view = {};
     nn::gfx::TextureView::SetDefaults(&view);
     nn::gfx::TextureView::SetTarget(&view, to.shape.type);
     nn::gfx::TextureView::SetFormat(&view, format.nvnFormat);

@@ -9,6 +9,10 @@
 // The draw holder as the recording code uses it: the command list it records into, made on a thread's stack for a layer.
 // JobHolder (agl_DrawContext.h) is the same object as the draw code uses it
 
+namespace nn::gfx {
+class Device;
+}
+
 namespace agl {
 
 struct BlitWindow;
@@ -39,46 +43,41 @@ static_assert(sizeof(DelegateOfGame) == 0x20);
 struct PrimaryQueue {
     static constexpr u32 RingCount = 2;
 
-    struct EventSlot {
-        u8 nvn[0x40] = {};
-    };
-    static_assert(sizeof(EventSlot) == 0x40);
-
-    void* pPrimaryCommandPool = nullptr;    // +0x030
+    NvnMemoryPoolObject* pPrimaryCommandPool = nullptr;   // +0x030
     void* pPrimaryControlMemory = nullptr;  // +0x038
-    void* pImmediateCommands = nullptr;     // +0x040: the NVN command buffer of a holder that records no list
+    NvnCommandBufferObject* pImmediateCommands = nullptr;   // +0x040: the NVN command buffer of a holder that records no list
     u32 primaryCommandSize = 0;             // +0x048
     u32 primaryControlSize = 0;             // +0x04c
     u64 maxCommandUsed = 0;                 // +0x050
     u64 maxControlUsed = 0;                 // +0x058
     u64 lastCommandHandle = 0;              // +0x060
-    void* pQueue = nullptr;                 // +0x068: the main NVN queue
-    void* pPrimaryTexturePool = nullptr;    // +0x070
-    void* pPrimarySamplerPool = nullptr;    // +0x078
+    NvnQueueObject* pQueue = nullptr;       // +0x068: the main NVN queue
+    NvnTexturePoolObject* pPrimaryTexturePool = nullptr;   // +0x070
+    NvnSamplerPoolObject* pPrimarySamplerPool = nullptr;   // +0x078
     BlitWindow* pWindow = nullptr;          // +0x080: the window's textures (none when the argument's size is not positive)
-    void* pCounterBuffers[RingCount] = {};  // +0x088: NVNbuffer*
+    NvnBufferObject* pCounterBuffers[RingCount] = {};   // +0x088
     u8* pCounterData[RingCount] = {};       // +0x098
-    void* pScratchPool = nullptr;           // +0x0a8
+    NvnMemoryPoolObject* pScratchPool = nullptr;   // +0x0a8
     u32 scratchSize = 0;                    // +0x0b0
     u8 reserved0b4[4] = {};
-    void* pFences[RingCount] = {};          // +0x0b8: NVNsync*
+    NvnSyncObject* pFences[RingCount] = {};   // +0x0b8
     u8 reserved0c8[8] = {};
     u8 submitPreviousGate = 0;              // +0x0d0
     u8 reserved0d1[7] = {};
-    void* pEventPool = nullptr;             // +0x0d8: the NVNmemoryPool of the events' words (4 KB)
-    EventSlot events[RingCount];            // +0x0e0: NVNevent[2]
+    NvnMemoryPoolObject* pEventPool = nullptr;   // +0x0d8: the pool of the events' words (4 KB)
+    NvnEventObject events[RingCount] = {};   // +0x0e0
     u32 ringCount = 0;                      // +0x160
     u32 recordIndex = 0;                    // +0x164
     u32 waitIndex = 0;                      // +0x168
     u32 reserved16c = 0;
-    void* pNvnDevice = nullptr;             // +0x170
-    void* pGfxDevice = nullptr;             // +0x178
-    u8 texturePool[0x20] = {};              // +0x180: the NVNtexturePool
-    u8 samplerPool[0x20] = {};              // +0x1a0: the NVNsamplerPool
-    u8 defaultSampler[0x40] = {};           // +0x1c0: the NVNsampler registered first
+    NvnDeviceObject* pNvnDevice = nullptr;   // +0x170
+    nn::gfx::Device* pGfxDevice = nullptr;   // +0x178
+    NvnTexturePoolObject texturePool = {};   // +0x180
+    NvnSamplerPoolObject samplerPool = {};   // +0x1a0
+    NvnSamplerObject defaultSampler = {};    // +0x1c0: the sampler registered first
     s32 defaultSamplerId = 0;               // +0x200
     u8 reserved204[4] = {};
-    void* pDescriptorPool = nullptr;        // +0x208: the NVNmemoryPool both pools' descriptors lie in (samplers first)
+    NvnMemoryPoolObject* pDescriptorPool = nullptr;   // +0x208: the pool both pools' descriptors lie in (samplers first)
     s32 nextSamplerId = 0;                  // +0x210: from NVN's reserved ones on
     s32 nextTextureId = 0;                  // +0x214
     s32 textureCount = 0;                   // +0x218: the texture pool's descriptors
@@ -101,11 +100,11 @@ struct PrimaryQueue {
                                                         sead::Heap* pHeap);
     GUEST_REPLACE(frame_gate_primary) void BeginPrimaryGate();                // frame_gate_primary
     GUEST_REPLACE(primary_signal) void SignalPrimaryEvent();              // f_83490800
-    void* GetRecordCounterBuffer() const { return pCounterBuffers[recordIndex < RingCount ? recordIndex : 0u]; }
+    NvnBufferObject* GetRecordCounterBuffer() const { return pCounterBuffers[recordIndex < RingCount ? recordIndex : 0u]; }
     u8* GetWaitCounterData() const { return pCounterData[waitIndex < RingCount ? waitIndex : 0u]; }
-    void* GetRecordFence() const { return pFences[recordIndex < RingCount ? recordIndex : 0u]; }
-    void* GetWaitFence() const { return pFences[waitIndex < RingCount ? waitIndex : 0u]; }
-    EventSlot& GetRecordEvent() { return events[recordIndex]; }
+    NvnSyncObject* GetRecordFence() const { return pFences[recordIndex < RingCount ? recordIndex : 0u]; }
+    NvnSyncObject* GetWaitFence() const { return pFences[waitIndex < RingCount ? waitIndex : 0u]; }
+    NvnEventObject& GetRecordEvent() { return events[recordIndex]; }
 };
 static_assert(NN_OFFSETOF(PrimaryQueue, pPrimaryCommandPool) == 0x30 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, pImmediateCommands) == 0x40 - 0x30);
@@ -180,7 +179,7 @@ __attribute__((weak)) extern const char* s_pFrameworkName;
 
 /// The graphics device's making's argument (sead_framework_graphics_init's)
 struct GraphicsDeviceArg {
-    void* pNvnDevice = nullptr;   // +0x0
+    NvnDeviceObject* pNvnDevice = nullptr;   // +0x0
     s32 textureCount = 0;         // +0x8: the texture pool's descriptors
     u32 depthMode = 0;            // +0xc: sead::DepthMode's (0: -1 to 1, 1: 0 to 1)
     u8 debugCallback = 0;         // +0x10: NVN's debug callback installed without its debug layer
@@ -202,7 +201,7 @@ GUEST_CALL(gfx_device_setup) void SetupGraphicsDevice(GraphicsDevice* pDevice, s
 /// The render manager's fields the recording uses
 /// A texture object of the manager's
 struct TextureObject {
-    u8 nvnTexture[0x80] = {};   // +0x00: the NVNtexture
+    NvnTextureObject nvnTexture = {};   // +0x00
     s32 references = 0;         // +0x80
     u16 useIndex = 0;           // +0x84: of its UseRecord
 };
@@ -225,7 +224,7 @@ struct RegisteredTexture {
     u32 unk0c = 0;
     const char* pName = nullptr;               // +0x10
     TextureHandle* pHandle = nullptr;          // +0x18
-    const void* pNvnTexture = nullptr;         // +0x20
+    const NvnTextureObject* pNvnTexture = nullptr;   // +0x20
 };
 static_assert(NN_OFFSETOF(RegisteredTexture, pHandle) == 0x18);
 static_assert(sizeof(RegisteredTexture) == 0x28);
@@ -279,7 +278,7 @@ struct SamplerDesc {
     static constexpr u16 Flag_Compare = 1u << 0;
     u16 GetHash() const;
     /// The description an NVN sampler's getters give back; the flags only Flag_Compare (sampler_desc_from_nvn)
-    GUEST_REPLACE(sampler_desc_from_nvn) void SetFromNvnSampler(const void* pNvnSampler);
+    GUEST_REPLACE(sampler_desc_from_nvn) void SetFromNvnSampler(const NvnSamplerObject* pNvnSampler);
     bool IsSame(const SamplerDesc& other) const;
 };
 static_assert(NN_OFFSETOF(SamplerDesc, maxAnisotropy) == 0x22);
@@ -289,7 +288,7 @@ struct RegisteredSampler {
     static constexpr u8 Flag_Made = 1u << 0;   // its NVN sampler is, and it is in the sorted list
 
     SamplerDesc desc;
-    u8 nvnSampler[0x40] = {};      // +0x28
+    NvnSamplerObject nvnSampler = {};   // +0x28
     const char* pName = nullptr;   // +0x68
     u32 lastFrame = 0;             // +0x70
     u16 hash = 0;                  // +0x74
@@ -422,11 +421,11 @@ struct RenderManager {
     /// the textures, their handles and objects from the device's next ids on, the immediate list's and the copy list's
     /// command memory, the uses' records and their buffer; then the driver's queues
     GUEST_REPLACE(agl_driver_mgr_dl) void Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap);
-    GUEST_REPLACE(agl_rm_pool_initialize) void InitializePool(void* pPool, const void* pBuilder);
+    GUEST_REPLACE(agl_rm_pool_initialize) void InitializePool(NvnMemoryPoolObject* pPool, const NvnMemoryPoolBuilderObject* pBuilder);
     /// nvnBufferInitialize of the builder, counted as an object of the kind
-    GUEST_REPLACE(agl_rm_buffer_initialize) void InitializeBuffer(void* pBuffer, const void* pBuilder, s32 kind);
+    GUEST_REPLACE(agl_rm_buffer_initialize) void InitializeBuffer(NvnBufferObject* pBuffer, const NvnBufferBuilderObject* pBuilder, s32 kind);
     /// nvnBufferFinalize, the buffer no longer counted as an object of the kind
-    GUEST_REPLACE(agl_rm_buffer_finalize) void FinalizeBuffer(void* pBuffer, s32 kind);
+    GUEST_REPLACE(agl_rm_buffer_finalize) void FinalizeBuffer(NvnBufferObject* pBuffer, s32 kind);
 
     /// The immediate list (+0x500), which one holder at a time records into
     lyr::LayerList& GetImmediateList();
@@ -509,7 +508,7 @@ struct DrawHolder {
     DrawHolder(const DrawHolder&) = delete;
     DrawHolder& operator=(const DrawHolder&) = delete;
 
-    void* GetCommands() { return nvnCommands; }
+    NvnCommandBufferObject* GetCommands() { return &nvnCommands; }
     /// Records no list any more: what comes goes to the device's own command buffer
     void Detach();
     /// Records into the list (none: no list), which it takes from the one it had
@@ -523,7 +522,7 @@ struct DrawHolder {
     u8 reserved00a[6] = {};
     void* pGfxDevice = nullptr;           // +0x010
     u8 reserved018[0xd8 - 0x18] = {};
-    void* pCommands = nullptr;            // +0x0d8: the NVN command buffer recorded into
+    NvnCommandBufferObject* pCommands = nullptr;   // +0x0d8: the NVN command buffer recorded into
     u8 reserved0e0[0x108 - 0xe0] = {};
     DrawHolder* pTargetsOwner = nullptr;  // +0x108
     void* boundState = nullptr;           // +0x110
@@ -543,7 +542,7 @@ struct DrawHolder {
     u8 rasterBits = 0;                    // +0x185
     u8 worker = 0;                        // +0x186
     u8 flags187 = 0;                      // +0x187: Flag187_*
-    u8 nvnCommands[0xa0] = {};            // +0x188: the holder's own NVN command buffer
+    NvnCommandBufferObject nvnCommands = {};   // +0x188: the holder's own command buffer
 
     JobHolder& GetJobHolder() { return reinterpret_cast<JobHolder&>(*this); }
 };

@@ -2,9 +2,14 @@
 
 #include "nn/os/os_Mutex.h"
 #include "engine/engine_Boundary.h"
+#include "nn/gfx/gfx_NvnObject.h"
 #include "nn/types.h"
 
 namespace agl {
+
+namespace detail {
+class MemoryPool;
+}
 
 struct DrawHolder;
 struct GPUMemAddress;
@@ -42,7 +47,7 @@ struct CommandList {
     u64 commandOffset = 0;         // +0x08: in the pool
     u32 poolSerial = 0;            // +0x10: of the pool
     u8 reserved14[4] = {};
-    void* pCommandPool = nullptr;  // +0x18: the NVN memory pool
+    detail::MemoryPool* pCommandPool = nullptr;  // +0x18
     u64 memoryBlock = 0;           // +0x20: the GPUMemBlockBase the memory is of
     u32 commandSize = 0;           // +0x28
     u32 commandUsed = 0;           // +0x2c
@@ -121,7 +126,7 @@ struct ListMemory {
         u64 offset = 0;         // +0x00
         u32 unk08 = 0;          // +0x08
         u8 reserved0c[4] = {};
-        void* pPool = nullptr;  // +0x10
+        detail::MemoryPool* pPool = nullptr;  // +0x10
         u64 unk18 = 0;          // +0x18
         s32 used = 0;           // +0x20
         u32 free = 0;           // +0x24: 0 while a list records into it

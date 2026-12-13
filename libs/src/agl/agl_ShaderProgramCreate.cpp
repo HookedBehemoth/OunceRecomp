@@ -17,11 +17,6 @@ constexpr const char* kGlobalParams = "globalParams";
 
 
 /// An NVNshaderData
-struct ShaderData {
-    u64 code = 0;
-    const void* pControl = nullptr;
-};
-
 void ResolveWhenDirty(ShaderProgram& program) {
     UpdateDirty(program.createState.lock, [&](u32 bits) { program.Resolve(bits); });
 }
@@ -89,12 +84,12 @@ void ShaderProgram::Create() {
         return;
     }
     if (wasReady) {
-        nn::gfx::ShaderProgram::Finalize(nvnProgram);
+        nn::gfx::ShaderProgram::Finalize(&nvnProgram);
         flags &= static_cast<u8>(~Flag_Ready);
     }
-    nn::gfx::ShaderProgram::Init(nvnProgram, GetGraphicsDevice().pGfxDevice);
+    nn::gfx::ShaderProgram::Init(&nvnProgram, GetGraphicsDevice().pGfxDevice);
 
-    ShaderData shaders[kMaxShaders];
+    NvnShaderData shaders[kMaxShaders] = {};
     s32 count = 0;
     u16 madeStages = 0;
     u32 constantsSize = 0;
@@ -102,8 +97,8 @@ void ShaderProgram::Create() {
     for (s32 stage = 0; stage < StageCount; stage++) {
         const ShaderStageReflection* pReflection = GetReflection(*this, stage);
         if (pReflection == nullptr) continue;
-        ShaderData& shader = shaders[count < kMaxShaders ? count : 0];
-        shader.code = codeAddress + pReflection->codeOffset;
+        NvnShaderData& shader = shaders[count < kMaxShaders ? count : 0];
+        shader.data = codeAddress + pReflection->codeOffset;
         shader.pControl = pReflection->pControl;
         count++;
         madeStages |= StageBits[stage];
@@ -112,7 +107,7 @@ void ShaderProgram::Create() {
         constantsSize = pConstants->size;
         constants.Add(stage, pConstants->slot);
     }
-    if (nn::gfx::ShaderProgram::SetShaders(nvnProgram, count, shaders)) {
+    if (nn::gfx::ShaderProgram::SetShaders(&nvnProgram, count, shaders)) {
         stageMask = madeStages;
         flags |= Flag_Ready;
     }

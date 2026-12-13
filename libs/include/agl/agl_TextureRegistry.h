@@ -12,16 +12,16 @@ namespace agl {
 /// The description of a texture's shape (desc_texture_slot_c)
 nn::gfx::TextureDesc MakeTextureDesc(const DynamicTextureShape& shape);
 /// An NVN texture builder of that description (desc_texture_slot_c)
-GUEST_REPLACE(desc_texture_slot_c) void FillTextureBuilder(const DynamicTextureShape& shape, void* pBuilder);
+GUEST_REPLACE(desc_texture_slot_c) void FillTextureBuilder(const DynamicTextureShape& shape, NvnTextureBuilderObject* pBuilder);
 /// The memory a texture of the description needs, and its stride (texdata_init_from_desc_b)
 GUEST_REPLACE(texdata_init_from_desc_b) void MeasureTexture(DynamicTextureShape& shape);
 
 /// An unused handle with an object: the one of the id, a new one for -1. Null: none is left (desc_texture_slot_b)
 GUEST_REPLACE(desc_texture_slot_b) TextureHandle* TakeTextureHandle(RenderManager& manager, const s32& id);
 /// Registers an object's texture: its id, -1: none is left (desc_register_texture)
-GUEST_REPLACE(desc_register_texture) s32 RegisterTexture(RenderManager& manager, const void* pNvnTexture, const void* pView, const char* pName);
+GUEST_REPLACE(desc_register_texture) s32 RegisterTexture(RenderManager& manager, const NvnTextureObject* pNvnTexture, const NvnTextureViewObject* pView, const char* pName);
 /// A new texture over the memory, seen through the view (null: as it is): its id, -1: none is left (desc_register_view)
-GUEST_REPLACE(desc_register_view) s32 RegisterTextureView(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const void* pView,
+GUEST_REPLACE(desc_register_view) s32 RegisterTextureView(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const NvnTextureViewObject* pView,
                         const char* pName);
 /// The registered textures with references, each its name (filtered: only those holding the manager's log filter) and its
 /// NVN texture's format, width and height, all dropped: a log stripped from the game (texture_objects_log)

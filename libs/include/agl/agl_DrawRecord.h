@@ -218,12 +218,12 @@ struct GUEST_CLASS() DebugFontBase {
 /// The debug text writer's font, which holds its NVN program and a ring buffer of its prints' blocks (its class is not
 /// named)
 struct GUEST_CLASS() DebugFont : DebugFontBase {
-    u8 nvnProgram[0xc0] = {};                     // +0x08: the NVN program
-    u8 reserved_0xc8[0x128 - 0xc8] = {};
+    NvnProgramObject nvnProgram = {};             // +0x08
+    u8 reserved_0xa8[0x128 - 0xa8] = {};
     u64 textureHandle = 0;                        // +0x128: the glyphs' texture, the fragment block's after the colour
     u8 reserved_0x130[0x460 - 0x130] = {};
     const char16_t* pGlyphCodes = nullptr;        // +0x460: glyph i's character, sorted from glyph 0x5e on
-    u8 nvnBuffer[0x30] = {};                      // +0x468: the NVN buffer of the prints' blocks
+    NvnBufferObject nvnBuffer = {};               // +0x468: the buffer of the prints' blocks
     u8* pBufferMemory = nullptr;                  // +0x498: its mapping
     DebugFontFlag flags = {};                     // +0x4a0
     u8 reserved_0x4a1[3] = {};

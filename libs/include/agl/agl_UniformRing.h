@@ -56,7 +56,7 @@ struct DynamicUniformBlock {
 
     void* pVirtuals = nullptr;
     GPUMemBlockBase memory;             // +0x08
-    nn::gfx::NativeBuffer buffer{};     // +0x48
+    NvnBufferObject buffer{};     // +0x48
     u64 address = 0;                    // +0x78: the buffer's GPU address
 
     /// Its memory from the heap (null: the thread's), and the buffer over it (counted as the render manager's)

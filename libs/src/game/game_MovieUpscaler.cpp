@@ -29,8 +29,8 @@ constexpr u32 kComputeStage = nn::gfx::ShaderStage_Compute;
 constexpr u32 kComputeStageBits = 1u << kComputeStage;
 
 struct Bindings {
-    NVNcommandBuffer* pCmd;
-    const NVNprogram* const* ppPrograms;
+    NvnCommandBufferObject* pCmd;
+    const NvnProgramObject* const* ppPrograms;
     u64 bufferAddress;
     const u64* pTextureHandles;
     const u64* pImageHandles;
@@ -348,107 +348,107 @@ constexpr Call kRouleauRgbX1_1440x2560[] = {
 
 }  // namespace
 
-void DispatchRouleau540Px1_33(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchRouleau540Px1_33(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles, u64, u32 firstStage, u32 stageCount) {
     RecordStages({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kRouleau540Px1_33, firstStage, stageCount);
 }
 
-void DispatchLinearRegressionBlur540x960_8(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchLinearRegressionBlur540x960_8(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles) {
     RecordAll({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kLinearRegressionBlur540x960_8);
 }
 
-void DispatchRouleau540Px1_5(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchRouleau540Px1_5(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles, u64, u32 firstStage, u32 stageCount) {
     RecordStages({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kRouleau540Px1_5, firstStage, stageCount);
 }
 
-void DispatchLinearRegressionBlur540x960_7(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchLinearRegressionBlur540x960_7(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles) {
     RecordAll({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kLinearRegressionBlur540x960_7);
 }
 
-void DispatchRouleauYuvX2_540x960(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchRouleauYuvX2_540x960(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles, u64, u32 firstStage, u32 stageCount) {
     RecordStages({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kRouleauYuvX2_540x960, firstStage, stageCount);
 }
 
-void DispatchLinearRegressionBlur540x960_9(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchLinearRegressionBlur540x960_9(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles) {
     RecordAll({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kLinearRegressionBlur540x960_9);
 }
 
-void DispatchRouleau720Px1(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchRouleau720Px1(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles, u64, u32 firstStage, u32 stageCount) {
     RecordStages({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kRouleau720Px1, firstStage, stageCount);
 }
 
-void DispatchLinearRegressionBlur720x1280_10(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchLinearRegressionBlur720x1280_10(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles) {
     RecordAll({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kLinearRegressionBlur720x1280_10);
 }
 
-void DispatchRouleau720Px1_5(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchRouleau720Px1_5(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles, u64, u32 firstStage, u32 stageCount) {
     RecordStages({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kRouleau720Px1_5, firstStage, stageCount);
 }
 
-void DispatchLinearRegressionBlur720x1280_11(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchLinearRegressionBlur720x1280_11(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles) {
     RecordAll({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kLinearRegressionBlur720x1280_11);
 }
 
-void DispatchRouleauYuvX1_1080x1920(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchRouleauYuvX1_1080x1920(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles, u64, u32 firstStage, u32 stageCount) {
     RecordStages({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kRouleauYuvX1_1080x1920, firstStage, stageCount);
 }
 
-void DispatchLinearRegressionBlur1080x1920_12(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchLinearRegressionBlur1080x1920_12(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles) {
     RecordAll({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kLinearRegressionBlur1080x1920_12);
 }
 
-void DispatchRouleauRgbX1_1080x1920(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchRouleauRgbX1_1080x1920(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles, u64, u32 firstStage, u32 stageCount) {
     RecordStages({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kRouleauRgbX1_1080x1920, firstStage, stageCount);
 }
 
-void DispatchRouleau720Px1_5_Residual(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchRouleau720Px1_5_Residual(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles, u64, u32 firstStage, u32 stageCount) {
     RecordStages({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kRouleau720Px1_5_Residual, firstStage, stageCount);
 }
 
-void DispatchRouleauYuvX2_432x768(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchRouleauYuvX2_432x768(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles, u64, u32 firstStage, u32 stageCount) {
     RecordStages({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kRouleauYuvX2_432x768, firstStage, stageCount);
 }
 
-void DispatchLinearRegressionBlur432x768_31(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchLinearRegressionBlur432x768_31(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles) {
     RecordAll({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kLinearRegressionBlur432x768_31);
 }
 
-void DispatchRouleauYuvX2_360x640(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchRouleauYuvX2_360x640(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles, u64, u32 firstStage, u32 stageCount) {
     RecordStages({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kRouleauYuvX2_360x640, firstStage, stageCount);
 }
 
-void DispatchLinearRegressionBlur360x640_35(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchLinearRegressionBlur360x640_35(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles) {
     RecordAll({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kLinearRegressionBlur360x640_35);
 }
 
-void DispatchRouleauRgbX1_720x1280(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchRouleauRgbX1_720x1280(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles, u64, u32 firstStage, u32 stageCount) {
     RecordStages({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kRouleauRgbX1_720x1280, firstStage, stageCount);
 }
 
-void DispatchRouleauRgbX1_608x512(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchRouleauRgbX1_608x512(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles, u64, u32 firstStage, u32 stageCount) {
     RecordStages({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kRouleauRgbX1_608x512, firstStage, stageCount);
 }
 
-void DispatchRouleauRgbX1_1440x2560(const RouleauComputeComponent*, NVNcommandBuffer* pCmd, const NVNprogram* const* ppPrograms, u64 bufferAddress,
+void DispatchRouleauRgbX1_1440x2560(const RouleauComputeComponent*, NvnCommandBufferObject* pCmd, const NvnProgramObject* const* ppPrograms, u64 bufferAddress,
         const u64* pTextureHandles, const u64* pImageHandles, u64, u32 firstStage, u32 stageCount) {
     RecordStages({pCmd, ppPrograms, bufferAddress, pTextureHandles, pImageHandles}, kRouleauRgbX1_1440x2560, firstStage, stageCount);
 }

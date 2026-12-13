@@ -249,7 +249,7 @@ void ParticleStripeList<Point>::Write(const TemporaryBuffer& vertices, s32 copy)
 }
 
 template <typename Point>
-void ParticleStripeList<Point>::Draw(void* pNvnCommands, const TemporaryBuffer& vertices, s32 copy, s8 slot, bool isCrossed) const {
+void ParticleStripeList<Point>::Draw(NvnCommandBufferObject* pNvnCommands, const TemporaryBuffer& vertices, s32 copy, s8 slot, bool isCrossed) const {
     nn::gfx::CommandBuffer cmd(pNvnCommands);
     for (u32 i = 0; i < stripeCount; ++i) {
         const u32 index = (firstStripe + i) % stripeCount;

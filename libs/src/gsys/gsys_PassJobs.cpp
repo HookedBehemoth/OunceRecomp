@@ -37,7 +37,7 @@ void NotifyObserver(RmViewRecord& view, agl::DrawHolder& holder, s32 passKind, s
 }
 
 /// The word the engine sets in the NVN command buffer before it calls lists (meaning unknown; inlined NVN code)
-void MarkCallsLists(void* pCmd) { static_cast<u8*>(pCmd)[0x10] = 1; }
+void MarkCallsLists(NvnCommandBufferObject* pCmd) { pCmd->reserved[0x10] = 1; }
 
 void CallJobs(const PassKeyRecord& record, agl::DrawHolder& holder, bool isViewPass) {
     PassKeyJob** ppJobs = record.ppJobs;
@@ -51,7 +51,7 @@ void CallJobs(const PassKeyRecord& record, agl::DrawHolder& holder, bool isViewP
         commandLists[count++] = ppJobs[i]->commandList;
     }
     if (count == 0) return;
-    void* pCmd = holder.GetCommands();
+    NvnCommandBufferObject* pCmd = holder.GetCommands();
     MarkCallsLists(pCmd);
     if (isViewPass) agl::JobWork::Place(&record, holder);
     nn::gfx::CommandBuffer(pCmd).CallCommands(count, commandLists);
