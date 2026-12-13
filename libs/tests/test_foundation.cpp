@@ -8,6 +8,7 @@
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/util/util_BytePtr.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_Float16.h"
 #include "nn/util/util_Hash.h"
 #include "nn/util/util_Matrix.h"
@@ -19,6 +20,35 @@
 #include "test_harness.h"
 
 namespace {
+
+enum class TestFlag : u8 {
+    A = 1u << 0,
+    B = 1u << 1,
+    High = 1u << 7,
+};
+NN_UTIL_ENUM_FLAGS(TestFlag)
+
+void TestEnumFlags() {
+    using nn::util::HasAll;
+    using nn::util::HasAny;
+    static_assert(sizeof(TestFlag) == 1);
+    static_assert(nn::util::ToUnderlying(TestFlag::A | TestFlag::High) == 0x81);
+    static_assert(HasAny(TestFlag::A | TestFlag::B, TestFlag::B));
+    TestFlag flags{};
+    NN_TEST_CHECK(nn::util::IsNone(flags));
+    flags |= TestFlag::A;
+    flags |= TestFlag::High;
+    NN_TEST_CHECK(HasAny(flags, TestFlag::A));
+    NN_TEST_CHECK(!HasAny(flags, TestFlag::B));
+    NN_TEST_CHECK(HasAny(flags, TestFlag::A | TestFlag::B));
+    NN_TEST_CHECK(!HasAll(flags, TestFlag::A | TestFlag::B));
+    NN_TEST_CHECK(HasAll(flags, TestFlag::A | TestFlag::High));
+    flags &= ~TestFlag::A;
+    NN_TEST_CHECK(nn::util::ToUnderlying(flags) == 0x80);   // (~ stays within the u8)
+    flags ^= TestFlag::High | TestFlag::B;
+    NN_TEST_CHECK(flags == TestFlag::B);
+    NN_TEST_CHECK((flags & TestFlag::High) == TestFlag{});
+}
 
 void TestFormats() {
     using namespace nn::gfx;
@@ -288,6 +318,7 @@ int main() {
     TestHashes();
     TestMatrices();
     TestBytePtr();
+    TestEnumFlags();
     TestSafeString();
     TestCamera();
     return nn::test::g_Failures == 0 ? 0 : 1;
