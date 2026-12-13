@@ -116,7 +116,7 @@ struct GpuTimestampSet {
     /// Memory for 16 bytes a report times count times 3 ("agl::perf::GPUTimeStampArray"), a buffer over it, and each
     /// array's count reports (on the heap, null: the thread's), each at its 16 bytes of the memory in turn; an array
     /// whose reports could not be had keeps its own, placed the same (agl_gpu_timestamp_array)
-    GUEST_REPLACE(agl_gpu_timestamp_array) void Create(s32 count, void* pHeap);
+    GUEST_REPLACE(agl_gpu_timestamp_array) void Create(s32 count, sead::Heap* pHeap);
     /// The destructor's body: its table (top's first word), the three arrays' reports freed, the buffer finalized
     /// (not counted) and the memory block ended
     GUEST_REPLACE(agl_gpu_timestamp_set_destruct) void Destruct();

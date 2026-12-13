@@ -35,9 +35,9 @@ void GraphicsSettings::SetUpForTextureAllocator() {
 }
 
 void QueueMemorySettings::SetDefaults() {
-    nn::util::FillMemory(this, 0, NN_OFFSETOF(QueueMemorySettings, unk90));
-    unk98 = 1;
-    unkB4 = 2;
+    nn::util::FillMemory(this, 0, NN_OFFSETOF(QueueMemorySettings, makesQueue));
+    selects480 = 1;
+    dlBuffer.copyCount = 2;
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     void* const pNvnDevice = GetGraphicsDevice().pNvnDevice;
     auto getInteger = [&](nn::gfx::DeviceInfo info) {
@@ -48,21 +48,17 @@ void QueueMemorySettings::SetDefaults() {
     const s64 compute = getInteger(nn::gfx::DeviceInfo::QueueComputeMemoryDefaultSize);
     const s64 command = getInteger(nn::gfx::DeviceInfo::QueueCommandMemoryMinSize);
     const s64 control = getInteger(nn::gfx::DeviceInfo::QueueControlMemoryMinSize);
-    for (s32 i = 0; i < QueueCount; ++i) {
-        if (i < 3) queues[i].computeMemorySize = compute;
+    for (s32 i = 1; i < QueueCount; ++i) {
+        if (i <= 3) queues[i].computeMemorySize = compute;
         queues[i].commandMemorySize = command;
         queues[i].controlMemorySize = control;
     }
-    unk90 = 0;
-    unk91 = 1;
-    unk92 = 0;
-    unk93 = 1;
-    unk94 = 1;
-    unk95 = 1;
-    unkA0 = 0x20000;
-    unkA8 = 0x10000;
-    unkB0 = 0x18;
-    unkB8 = 0xc;
+    constexpr u8 kMade[QueueCount] = {0, 1, 0, 1, 1, 1};
+    for (s32 i = 0; i < QueueCount; ++i) makesQueue[i] = kMade[i];
+    dlBuffer.commandSize = 0x20000;
+    dlBuffer.controlSize = 0x10000;
+    dlBuffer.listCount = 0x18;
+    dlBuffer.entryCount = 0xc;
 }
 
 }  // namespace agl

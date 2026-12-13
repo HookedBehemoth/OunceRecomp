@@ -42,34 +42,36 @@ struct QueueMemorySizes {
 };
 static_assert(sizeof(QueueMemorySizes) == 0x18);
 
-/// The queues' memory settings of agl's init parameters (at their +0xb0, and the texture allocator's at +0x1a8)
+/// agl::lyr::RenderDLBuffer's sizes (agl_render_dl_buffer's argument): the jobs' command memory
+struct RenderDLBufferArg {
+    s64 commandSize = 0;   // +0x00: a list's command memory (rounded up to 4)
+    s64 controlSize = 0;   // +0x08: its control memory (rounded up to 8)
+    s32 listCount = 0;     // +0x10: the count of the device's arrays of lists (gfx_device_queues_events_init's)
+    u32 copyCount = 0;     // +0x14: its low byte: the copies of each list
+    u32 entryCount = 0;    // +0x18: the buffer's entries (f_811207f0's), times which the memory is taken
+};
+static_assert(sizeof(RenderDLBufferArg) == 0x20);
+
+/// The queues' memory settings of agl's init parameters (at their +0xb0, and the texture allocator's at +0x1a8), which
+/// gfx_device_queues_events_init makes the device's queues of
 struct QueueMemorySettings {
-    static constexpr s32 QueueCount = 5;
+    static constexpr s32 QueueCount = 6;
 
-    u8 unk00[0x18] = {};
-    QueueMemorySizes queues[QueueCount];   // +0x18
-    u8 unk90 = 0;
-    u8 unk91 = 0;
-    u8 unk92 = 0;
-    u8 unk93 = 0;
-    u8 unk94 = 0;
-    u8 unk95 = 0;
+    QueueMemorySizes queues[QueueCount];   // +0x00
+    u8 makesQueue[QueueCount] = {};        // +0x90: each queue made (an NVN queue of its own) when not 0; any: the DL buffer
     u8 reserved96[2] = {};
-    u32 unk98 = 0;
+    u32 selects480 = 0;                    // +0x98: bit 0: the device's byte +0x480 0; else bit 1: 1
     u8 reserved9c[4] = {};
-    s64 unkA0 = 0;
-    s64 unkA8 = 0;
-    u32 unkB0 = 0;
-    u32 unkB4 = 0;
-    u32 unkB8 = 0;
-    u8 reservedBc[4] = {};
+    RenderDLBufferArg dlBuffer;            // +0xa0
 
-    /// The defaults: the first 0x90 bytes cleared; every queue the NVN device's default compute memory and least
-    /// command and control memory, but the last two no compute memory; the words after them (gfx_queue_memory_defaults)
+    /// The defaults: everything before makesQueue cleared; the queues but the first the NVN device's least command and
+    /// control memory, the second to fourth its default compute memory; the second and the last three made; the DL
+    /// buffer's sizes (gfx_queue_memory_defaults)
     GUEST_REPLACE(gfx_queue_memory_defaults) void SetDefaults();
 };
-static_assert(NN_OFFSETOF(QueueMemorySettings, unk90) == 0x90);
-static_assert(NN_OFFSETOF(QueueMemorySettings, unkB8) == 0xb8);
+static_assert(NN_OFFSETOF(QueueMemorySettings, makesQueue) == 0x90);
+static_assert(NN_OFFSETOF(QueueMemorySettings, selects480) == 0x98);
+static_assert(NN_OFFSETOF(QueueMemorySettings, dlBuffer) == 0xa0);
 static_assert(sizeof(QueueMemorySettings) == 0xc0);
 
 }  // namespace agl

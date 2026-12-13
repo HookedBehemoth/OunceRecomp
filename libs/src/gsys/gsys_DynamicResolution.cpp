@@ -93,7 +93,7 @@ void BeginColorReduction(const agl::GraphicsSettings& settings) {
 
 }  // namespace
 
-void GpuTimestampSet::Create(s32 count, void* pHeap) {
+void GpuTimestampSet::Create(s32 count, sead::Heap* pHeap) {
     constexpr u32 kReportSize = 0x10;
     constexpr s64 kCopies = kReportSize;
     agl::GPUMemBlockDesc desc;
