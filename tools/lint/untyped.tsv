@@ -54,7 +54,7 @@ libs/include/engine/engine_Resource.h	105	6	66
 libs/include/engine/engine_System.h	0	14	0
 libs/include/game/game_ActorJudge.h	26	0	61
 libs/include/game/game_ActorModelCalc.h	0	0	20
-libs/include/game/game_ActorModelFade.h	0	0	25
+libs/include/game/game_ActorModelFade.h	0	0	13
 libs/include/game/game_ActorModelGroup.h	17	2	6
 libs/include/game/game_GameData.h	6	0	0
 libs/include/game/game_MovieRenderer.h	2	2	0
