@@ -111,7 +111,8 @@ struct FluidPush {
     u32 next = 0;                  // +0x00: of the unused ones; else its kind
     f32 x = 0.0f;                  // +0x04
     f32 y = 0.0f;                  // +0x08
-    nn::util::Float2 unk0c{};      // +0x0c
+    f32 z = 0.0f;                  // +0x0c
+    f32 unk10 = 0.0f;              // +0x10: a collider's end x; the effects' vorticity
     f32 unk14 = 0.0f;              // +0x14
     f32 unk18 = 0.0f;              // +0x18
     f32 velocityX = 0.0f;          // +0x1c

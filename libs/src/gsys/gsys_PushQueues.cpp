@@ -187,7 +187,7 @@ void WriteFluidPushes(EnvFluid& fluid, f32 frameStep) {
                 --push.delay;
                 own.Push(push);
             } else {
-                WritePushVector(own.block, count, 0, {push.x, push.unk0c.x, push.unk0c.y, push.unk18});
+                WritePushVector(own.block, count, 0, {push.x, push.z, push.unk10, push.unk18});
                 WritePushVector(own.block, count, 1, {push.velocityX * cells, push.velocityZ * cells, push.unk28, push.strength});
                 WritePushVector(own.block, count, 2, {push.y, push.unk14, push.unk3c, 0.0f});
                 ++count;
@@ -216,7 +216,8 @@ void PushFluidCollider(EnvFluid& fluid, const nn::util::Float3& start, const nn:
         .next = 3,
         .x = start.x,
         .y = start.y,
-        .unk0c = {start.z, end.x},
+        .z = start.z,
+        .unk10 = end.x,
         .unk14 = end.y,
         .unk18 = end.z,
         .velocityX = velocity.x * kVelocityScale,
