@@ -135,7 +135,12 @@ __attribute__((weak)) extern unsigned char pEmptyDepthListener[];
 __attribute__((weak)) extern unsigned char pEmptySmaaOutput[];
 __attribute__((weak)) extern unsigned char pMemberCallbackVirtuals[];
 __attribute__((weak)) extern gsys::GpuTimes* const pGpuTimes;
-__attribute__((weak)) extern unsigned char pGpuTimesItemDraw[];
+__attribute__((weak)) extern unsigned char pPerfItemDelegateVtable[];     // the "Perf" layer item's delegate's (slot 0 dynres_gpu_timestamps)
+__attribute__((weak)) extern unsigned char pLayerItemVtable[];            // agl::lyr::LayerItem's
+__attribute__((weak)) extern unsigned char pLayerRendererArgVtable[];     // agl::lyr::LayerRenderer::InitArg's
+__attribute__((weak)) extern unsigned char pFrameSubmitDelegateVtable[];  // the frame's submit delegate's (vt_frame_submit_delegate)
+/// sead::ControllerMgr's instance (+0x178 the controllers' count, +0x180 the controllers)
+__attribute__((weak)) extern unsigned char* const pControllerMgr;
 __attribute__((weak)) extern unsigned char pEmptyItemMethod[];
 __attribute__((weak)) extern unsigned char pMovieRendererVtable[];   // the plain movie renderer's, from its first function
 __attribute__((weak)) extern unsigned char pGpuMemBlockVtable[];     // agl's GPU memory block's

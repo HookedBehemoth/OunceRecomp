@@ -303,7 +303,13 @@ IMAGE_ALIAS(0x84baa3b0, engine::pEmptySmaaOutput);
 IMAGE_ALIAS(0x84babcf8, engine::pMemberCallbackVirtuals);
 IMAGE_ALIAS(0x84d611dc, gsys::s_FoliageLodBands);
 IMAGE_ALIAS(0x84ea1dd0, engine::pGpuTimes);
-IMAGE_ALIAS(0x836cf230, engine::pGpuTimesItemDraw);   /* perf_item_draw: the "Perf" layer item's method */
+IMAGE_FN(0x836cf230, f_perf_item_draw);   /* engine::addresses.pGpuTimesItemDraw: the "Perf" layer item's method */
+IMAGE_FN(0x80527e90, f_submit_waiting_and_handle);   /* engine::addresses.pFrameSubmit: the frame's submit delegate's function */
+IMAGE_ALIAS(0x84c36b98, engine::pPerfItemDelegateVtable);   /* the "Perf" layer item's delegate's (slot 0 dynres_gpu_timestamps) */
+IMAGE_ALIAS(0x84c226e0, engine::pLayerItemVtable);   /* agl::lyr::LayerItem's (GOT slot 0x84cac520 holds 0x84c226d0) */
+IMAGE_ALIAS(0x84c228c8, engine::pLayerRendererArgVtable);   /* agl::lyr::LayerRenderer::InitArg's (GOT slot 0x84cb5858 holds 0x84c228b8) */
+IMAGE_ALIAS(0x84c36b48, engine::pFrameSubmitDelegateVtable);   /* vt_frame_submit_delegate (the frame's +0x250) */
+IMAGE_ALIAS(0x84e9f680, engine::pControllerMgr);   /* sead::ControllerMgr's instance* (GOT slot 0x84ca1b48) */
 IMAGE_ALIAS(0x836cfac0, engine::pEmptyItemMethod);
 IMAGE_ALIAS(0x84c85aa0, engine::pMovieRendererVtable);
 IMAGE_ALIAS(0x84baa028, engine::pGpuMemBlockVirtuals);  /* agl's GPU memory block's table ([GOT 0x84ca9c98] + 0x10: gpu_mem_block_new, f_80521e20, gpu_calc_block_create) */
@@ -314,6 +320,7 @@ IMAGE_ALIAS(0x84c20228, engine::pVertexArrayVirtuals);    /* agl_vertex_array_de
 IMAGE_ALIAS(0x84c22b88, engine::pOcclusionQueryVirtuals); /* agl_occlusion_query_destruct's table */
 IMAGE_ALIAS(0x84c22d28, engine::pOcclusionQueryMemoryVirtuals); /* the reports' block's table (occlusion_query_alloc) */
 IMAGE_ALIAS(0x83e246b4, engine::pOcclusionQueryName);   /* "agl::cull::OcclusionQuery" (occlusion_query_alloc) */
+IMAGE_ALIAS(0x84d64548, gsys::s_UnitScale);           /* the world's unit scale (1; the system task's prepare sets it) */
 IMAGE_ALIAS(0x84ea2998, gsys::s_pArenaSlots);           /* the arenas' slots (cull_arena_commit, the render jobs' scratch; GOT slot 0x84cb5a10) */
 IMAGE_ALIAS(0x84ea2cd0, gsys::s_OwnerlessDistanceRule);  /* 1: an instance with no LOD owner takes its LOD from its view depth (the instance culls' LOD choice) */
 IMAGE_ALIAS(0x84ea2cc8, gsys::s_pQueryPool);            /* the occlusion queries' pool (cull_query_rotate, cull_query_block_alloc's callers) */

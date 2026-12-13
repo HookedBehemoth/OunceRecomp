@@ -238,7 +238,9 @@
     ENGINE_ADDRESS(pSunShadowBoxRecordBounds) \
     ENGINE_ADDRESS(pSunShadowSphereRecordBounds) \
     ENGINE_ADDRESS(pSunShadowBoxAll) \
-    ENGINE_ADDRESS(pSunShadowSphereAll)
+    ENGINE_ADDRESS(pSunShadowSphereAll) \
+    ENGINE_ADDRESS(pGpuTimesItemDraw) /* perf_item_draw: the "Perf" layer item's method (the system task's prepare's) */ \
+    ENGINE_ADDRESS(pFrameSubmit) /* submit_waiting_and_handle: the frame's submit delegate's function (the same) */
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_SLOT_LIST(ENGINE_SLOT) \
