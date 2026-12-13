@@ -636,11 +636,11 @@ void DisablePrimitiveRestart(const void*, DrawHolder& holder) {
     nn::gfx::CommandBuffer(holder.pCommands).SetPrimitiveRestart(false, 0);
 }
 
-void ProgramObject::Activate(DrawHolder& holder) const {
+void DebugFont::BeginOwn(DrawHolder& holder) const {
     constexpr u32 kGraphicsStages = nn::gfx::ToNvnShaderStageBits(nn::gfx::ShaderStageBit_AllGraphics | nn::gfx::ShaderStageBit_Task |
                                                                  nn::gfx::ShaderStageBit_Mesh);
     static_assert(kGraphicsStages == 0xdf);
-    if (Has(ProgramObjectFlag::NotBound)) return;
+    if (Has(DebugFontFlag::NotBound)) return;
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     cmd.GetBackend()->BindProgram(holder.pCommands, nvnProgram, kGraphicsStages);
 }

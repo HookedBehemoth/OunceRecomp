@@ -187,31 +187,31 @@ GUEST_REPLACE(agl_line_width_set) void SetLineWidth(const void* pUnused, DrawHol
 /// vertex stream tables (the first argument, their object, is not read)
 GUEST_REPLACE(stream_primitive_restart_on) void EnablePrimitiveRestart(const void* pUnused, DrawHolder& holder);
 GUEST_REPLACE(stream_primitive_restart_off) void DisablePrimitiveRestart(const void* pUnused, DrawHolder& holder);
-/// A program object's flags (+0x4a0)
-enum class ProgramObjectFlag : u8 {
-    NotBound = 1u << 0,   // its activation binds nothing
+/// The debug font's flags (+0x4a0)
+enum class DebugFontFlag : u8 {
+    NotBound = 1u << 0,   // its begin binds nothing
 };
-/// An object that holds an NVN program: the debug text writer's font (its class is not named; virtual +0x20 is a
-/// character's width, +0x38 the activation before text is drawn, +0x40 its end)
-struct GUEST_CLASS() ProgramObject {
+/// The debug text writer's font, which holds its NVN program (its class is not named; virtual +0x20 is a character's
+/// width, +0x38 its begin before text is drawn, +0x40 its end)
+struct GUEST_CLASS() DebugFont {
     const void* pVtable = nullptr;                // +0x00
     u8 nvnProgram[0xc0] = {};                     // +0x08: the NVN program
     u8 reserved_0xc8[0x4a0 - 0xc8] = {};
-    ProgramObjectFlag flags = {};                 // +0x4a0
+    DebugFontFlag flags = {};                     // +0x4a0
 
-    bool Has(ProgramObjectFlag flag) const { return (static_cast<u8>(flags) & static_cast<u8>(flag)) != 0; }
-    /// (the game calls Activate itself when the slot holds it: the slot's call reaches the same port)
+    bool Has(DebugFontFlag flag) const { return (static_cast<u8>(flags) & static_cast<u8>(flag)) != 0; }
+    /// (the game calls BeginOwn itself when the slot holds it: the slot's call reaches the same port)
     GUEST_VIRTUAL(0x38) void Begin(DrawHolder& holder) const;
-    /// The activation of its own class: the NVN program on every graphics stage but compute, unless it is not to be bound
-    GUEST_REPLACE(program_object_activate) void Activate(DrawHolder& holder) const;
+    /// The begin of its own class: the NVN program on every graphics stage but compute, unless it is not to be bound
+    GUEST_REPLACE(debug_font_begin) void BeginOwn(DrawHolder& holder) const;
 };
-static_assert(NN_OFFSETOF(ProgramObject, nvnProgram) == 0x08);
-static_assert(NN_OFFSETOF(ProgramObject, flags) == 0x4a0);
+static_assert(NN_OFFSETOF(DebugFont, nvnProgram) == 0x08);
+static_assert(NN_OFFSETOF(DebugFont, flags) == 0x4a0);
 
 /// The debug text writer, as far as its drawing goes
 struct TextWriter {
     u8 reserved_0x00[0x20] = {};
-    ProgramObject* pFont = nullptr;               // +0x20
+    DebugFont* pFont = nullptr;                   // +0x20
     u8 reserved_0x28[0x6c - 0x28] = {};
     bool beginsEachPrint = false;                 // +0x6c: each print begins and ends the font itself
     u8 reserved_0x6d[3] = {};
