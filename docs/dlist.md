@@ -338,6 +338,15 @@ frame of each 0 only in one and 0 changed (665 or 666 commands; the rules rename
 0 or 197 serial and 9 or 18 volume words, and re-paired 0 to 6 swapped commands; the end view's point did not come).
 Each run 22 s, the comparison of its 4 frames 18 s; the reference's build 77 s and run 25 s, once.
 
+kokiri_outdoor (`--scenes kokiri_outdoor`, the same scenario; not a default scene yet), against b6c5da780's capture,
+3 checks: 3 failed, 13 to 57 changed a frame and 1 to 4 only in one, varying from frame to frame within a run (not
+chased yet): agl::OcclusionQuerySet::Draw's 64-byte boxes (2 to 4 queries more or fewer, others for other objects:
+the set follows the GPU's earlier answers, I); the camera block's +0x10b8 and +0x1308 (5.3424797 against 4.1638026,
+7.982955 against 7.9889154) in every pass that reads it, and in one check more of it; the foliage's 1792 blocks;
+gsys::SimulateFluid's 1600 blocks (its list of points in another order: +0x70 and +0xd0 swapped, +0x130 and +0x160);
+InstanceLoop::Draw's instance rows (256 +0x0..+0x5c: another instance in a slot); an emitter's matrix at (-83.8,
+117.8, -17.7), turned by 0.01.
+
 Before (961ddbb10 against 28d2abfd6's capture, 5 checks): 1 passed, 4 failed with 16, 34, 50 and 34 new differences, from two
 sources that came out one of two ways each, independently: Link's pose at the freeze (his local shadow's light, 256
 +0x4, +0x8, about 1e-6; the light view's camera block in RunRecords<5u>, 13568 +0x30..+0x70; its box, 512
