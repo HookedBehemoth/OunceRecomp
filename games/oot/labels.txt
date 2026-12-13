@@ -2545,7 +2545,7 @@
 835187c0 ndsr_stage_update                # games/oot/patches/ndsr.c: the stage from the layer's config (+0x1c0: +0x70 enable, +0x90): picks its network and ratio
 83518ac0 ndsr_stage_pass_scaled           # games/oot/patches/ndsr.c: the same when the entry's scale is not 1.0 (patched as ndsr_stage_pass)
 83518d40 ndsr_holder_release              # docs/graphics/seam/nvn-cuts.tsv: (holder) the NDSR network holder's release: the table's (+0x18) twelve texture ids given back; each built network (+0, +8, +0x10) finalized (ndsr_network_finalize), freed through the table's allocator (+0xd0) and its ratio list (0x44) cleared; the table (0x118) freed; from agl_resource_dtor alone
-83519420 sky_bake_on_demand               # docs/graphics/sky.md: an on-demand sky bake (6 target set-ups by f_802a41f0); not seen in the captures; one caller, a gate that libs calls # ?
+83519420 sky_bake_on_demand               # libs/src/gsys/gsys_SkyTables.cpp gsys::BakeSky (GUEST_REPLACE): Bruneton's precomputed scattering into the sky's textures 238 (transmittance), 330 (scattering), 428 (irradiance); temporaries "Single Irradiance", "Single Scattering Rayleigh/Mie", "delta J"; one caller, sky_bake_on_demand_gate
 8351c280 sys_abort_budget                 # games/oot/patches/oot_probes.c: aborts below zero budget
 8351cef0 ubo_object_invalidate            # libs/src/agl/agl_UniformBlock.cpp (agl::UniformBlock::InvalidateElement): nvnMemoryPoolInvalidateMappedRange of one element (w1) of a ubo object's current copy, when its pool is CPU_CACHED
 8351d360 reduced_depth_draw  # named by its place in libs (gsys_Layer3DEffects.cpp)

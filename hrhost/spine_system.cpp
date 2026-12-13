@@ -39,9 +39,6 @@ namespace gsys {
 const agl::UniformBlock* GetDefaultBlock() {   // (of the graphics system, which the texture view manager is)
     return *reinterpret_cast<const agl::UniformBlock* const*>(reinterpret_cast<const u8*>(s_pTextureViewManager) + kDefaultBlockOffset);
 }
-const void* GetPrimitiveTexture(s32 index) {   // (the set's textures begin at +8)
-    return (static_cast<const void* const*>(hr_pSystemTextures))[1 + index];
-}
 
 // ---- The environment ----
 

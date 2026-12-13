@@ -35,6 +35,9 @@ void DrawGammaTexture(DrawHolder& holder, const TextureDraw& draw, f32 gamma);
 void DrawBlur(DrawHolder& holder, const TextureDraw& draw, u32 kernel, bool isX);
 /// The same colour on the texture's whole area (f_83559ab0)
 void FillColor(DrawHolder& holder, const DynamicTextureShape& shape, const f32 (&color)[4]);
+/// The same colour (its first three, alpha 1) on one layer of the texture: the layer's middle as a fraction of its
+/// layers, for the program (f_83559b50)
+void FillColorLayer(DrawHolder& holder, TextureSamplerData& texture, const f32* pColor, u32 layer);
 
 /// A constant of the program, when it has it
 void SetConstant(DrawHolder& holder, const ShaderProgram& program, u32 index, const void* pData, u64 size);

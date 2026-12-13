@@ -11,6 +11,10 @@ void DrawSkyTables(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
 
 /// The sky's baked textures, when they are asked for (sky_bake_on_demand_gate)
 GUEST_CALL(sky_bake_on_demand_gate) void BakeSkyOnDemand(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
+/// The sky's own textures baked again (Bruneton's precomputed scattering): the transmittance, then single scattering
+/// and its irradiance in temporary textures, then each further order of scattering added; with Flag_FillTables the
+/// scattering and the irradiance one colour after all (sky_bake_on_demand)
+GUEST_REPLACE(sky_bake_on_demand) void BakeSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
 
 /// The three tables from a file's parts, each in its texture's storage layout, written back from the CPU's cache; the
 /// dimensions block written. False, and nothing done, when a part is not its texture's size (sky_lut_copy)

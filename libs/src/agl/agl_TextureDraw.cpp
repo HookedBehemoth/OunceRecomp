@@ -222,4 +222,21 @@ void FillColor(DrawHolder& holder, const DynamicTextureShape& shape, const f32 (
     DrawIndices(indices, holder, indices.primitive, 1);
 }
 
+void FillColorLayer(DrawHolder& holder, TextureSamplerData& texture, const f32* pColor, u32 layer) {
+    constexpr u32 kConstant_Color = 9;
+    constexpr u32 kConstant_Layer = 4;
+    const ShaderProgram& program = *GetSystemProgram(SystemShaderProgram::Luminance3d).pVariations->pDefault;
+    BindProgram(program, holder);
+    const f32 color[4] = {pColor[0], pColor[1], pColor[2], 1.0f};
+    SetConstantVec4Copy(program, holder, kConstant_Color, color);
+    const DynamicTextureShape& shape = texture.shape;
+    const bool isLayered = shape.type == DynamicTextureShape::Type_2dArray || shape.type == DynamicTextureShape::Type_2dMultisampleArray ||
+                           shape.type == DynamicTextureShape::Type_Cube || shape.type == DynamicTextureShape::Type_CubeArray;
+    // (the larger of the two is the depth either way)
+    const u32 least = isLayered ? shape.depth : 1u;
+    const u32 layers = nn::util::Max<u32>(least, shape.depth);
+    SetConstantFloat(program, holder, kConstant_Layer, (static_cast<f32>(static_cast<s32>(layer)) + 0.5f) / static_cast<f32>(layers));
+    DrawWholeTexture(holder, program, texture);
+}
+
 }  // namespace agl::record

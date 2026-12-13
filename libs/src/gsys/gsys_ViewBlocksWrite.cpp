@@ -6,6 +6,7 @@
 #include "gsys/gsys_EnvUniformBlock.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_View.h"
+#include "agl/agl_TextureSampling.h"
 #include "gsys/gsys_ViewCreate.h"
 #include "nn/util/util_Memory.h"
 
@@ -21,9 +22,23 @@ constexpr s32 kLastViewDataMember = 13;
 constexpr s32 kLastMember = 25;
 
 // The primitive texture each slot of the texture table starts with
-constexpr s32 kDefaultTextures[RmViewRecord::TextureCount] = {
-    26, 28, 28, 28, 7,  7,  3,  7,  7,  7,  2,  2,  7,  7,  2,  10, 7,  2,  2,  25, 7,  7,
-    5,  10, 2,  2,  2,  2,  2,  2,  26, 26, 26, 26, 26, 26, 26, 26, 26, 26, 26, 26, 26, 26,
+using agl::PrimitiveTexture;
+constexpr PrimitiveTexture kDefaultTextures[RmViewRecord::TextureCount] = {
+    PrimitiveTexture::DepthShadow,      PrimitiveTexture::DepthShadowArray, PrimitiveTexture::DepthShadowArray,
+    PrimitiveTexture::DepthShadowArray, PrimitiveTexture::White2D,          PrimitiveTexture::White2D,
+    PrimitiveTexture::Black2DArray,     PrimitiveTexture::White2D,          PrimitiveTexture::White2D,
+    PrimitiveTexture::White2D,          PrimitiveTexture::Black2D,          PrimitiveTexture::Black2D,
+    PrimitiveTexture::White2D,          PrimitiveTexture::White2D,          PrimitiveTexture::Black2D,
+    PrimitiveTexture::Zero2D,           PrimitiveTexture::White2D,          PrimitiveTexture::Black2D,
+    PrimitiveTexture::Black2D,          PrimitiveTexture::Depth32_1,        PrimitiveTexture::White2D,
+    PrimitiveTexture::White2D,          PrimitiveTexture::BlackCube,        PrimitiveTexture::Zero2D,
+    PrimitiveTexture::Black2D,          PrimitiveTexture::Black2D,          PrimitiveTexture::Black2D,
+    PrimitiveTexture::Black2D,          PrimitiveTexture::Black2D,          PrimitiveTexture::Black2D,
+    PrimitiveTexture::DepthShadow,      PrimitiveTexture::DepthShadow,      PrimitiveTexture::DepthShadow,
+    PrimitiveTexture::DepthShadow,      PrimitiveTexture::DepthShadow,      PrimitiveTexture::DepthShadow,
+    PrimitiveTexture::DepthShadow,      PrimitiveTexture::DepthShadow,      PrimitiveTexture::DepthShadow,
+    PrimitiveTexture::DepthShadow,      PrimitiveTexture::DepthShadow,      PrimitiveTexture::DepthShadow,
+    PrimitiveTexture::DepthShadow,      PrimitiveTexture::DepthShadow,
 };
 
 const nn::util::Float4 kBlack = {0.0f, 0.0f, 0.0f, 1.0f};

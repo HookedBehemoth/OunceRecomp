@@ -947,7 +947,9 @@ struct EnvSkyFogSettings {
     u8 reserved50c[4] = {};
     agl::RenderBuffer buffer;        // +0x510: (GetBuffer)
     agl::TargetData target;          // +0x578: (GetTarget); the tables are drawn with it
-    u8 reserved680[0x4e8] = {};
+    agl::TargetData secondTarget;    // +0x680: the buffer's second colour target (the sky's bake)
+    agl::TextureSamplerData samplers[3];   // +0x788: what the sky's bake samples
+    u8 reservedA70[0xb68 - 0xa70] = {};
     u8 usedTargets = 0;              // +0xb68: a bit for each target of the buffer
     u8 reservedB69[7] = {};
     f32 cameraRadius = 0.0f;         // +0xb70: the camera's distance from the planet's centre, in km
@@ -959,12 +961,15 @@ struct EnvSkyFogSettings {
     agl::TextureSamplerData& GetTableC() { return tableC; }
     agl::RenderBuffer& GetBuffer() { return buffer; }
     agl::TargetData& GetTarget() { return target; }
+    agl::TargetData& GetTarget(u32 slot) { return slot == 0 ? target : secondTarget; }
 };
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, tableC) == 0x1f8);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, pTexture8) == 0x468);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, unk478) == 0x478);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, buffer) == 0x510);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, target) == 0x578);
+static_assert(NN_OFFSETOF(EnvSkyFogSettings, secondTarget) == 0x680);
+static_assert(NN_OFFSETOF(EnvSkyFogSettings, samplers) == 0x788);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, usedTargets) == 0xb68);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, atmosphereBlock) == 0x480);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, atmosphereBlockCopy) == 0x508);
@@ -2039,6 +2044,12 @@ struct RmSkyGround {
     static constexpr u32 Flag_TableOption1 = 1u << 20;   // the first table's program: its options (meaning U)
     static constexpr u32 Flag_TableOption2 = 1u << 24;
     static constexpr u32 Flag_FillTables = 1u << 25;   // the tables are one colour
+    static constexpr s32 Program_BakeTransmittance = 0;   // the bake's (BakeSky; Bruneton's precomputed scattering, the
+    static constexpr s32 Program_BakeIrradiance = 1;      // names from its textures' and guesses)
+    static constexpr s32 Program_BakeScattering = 2;
+    static constexpr s32 Program_BakeScatteringDensity = 3;
+    static constexpr s32 Program_BakeAddIrradiance = 4;
+    static constexpr s32 Program_BakeAddScattering = 5;
     static constexpr s32 Program_Table = 6;     // draw a view's tables
     static constexpr s32 Program_TableB = 7;
     static constexpr s32 Program_TableC = 8;
@@ -2077,11 +2088,19 @@ struct RmSkyGround {
     u32 viewCount = 0;                   // +0x520
     u8 pad524[4] = {};
     EnvSkyFogSettings* pFogSettings = nullptr;  // +0x528: a record per view
-    u8 reserved530[0xc0] = {};
+    u8 reserved530[0xc] = {};
+    u32 scatteringOrders = 0;            // +0x53c: the bake's orders of scattering after the first
+    u8 reserved540[0x90] = {};
+    f32 unk5d0 = 0.0f;                   // +0x5d0: (to the bake's constants)
+    u8 reserved5d4[0x1c] = {};
     nn::util::Float3 rayleigh{};         // +0x5f0
-    u8 reserved5fc[0x3c] = {};
+    u8 reserved5fc[0x1c] = {};
+    f32 unk618 = 0.0f;                   // +0x618: (to the bake's constants)
+    u8 reserved61c[0x1c] = {};
     f32 mie = 0.0f;                      // +0x638
-    u8 reserved63c[0x3c] = {};
+    u8 reserved63c[0x1c] = {};
+    f32 unk658 = 0.0f;                   // +0x658: (to the bake's constants)
+    u8 reserved65c[0x1c] = {};
     f32 unk678 = 0.0f;                   // +0x678: clamped to >= 0 in the copy
     u8 reserved67c[0x1c] = {};
     f32 unk698 = 0.0f;                   // +0x698: clamped to [0, 1]
@@ -2159,6 +2178,10 @@ static_assert(NN_OFFSETOF(RmSkyGround, viewCount) == 0x520);
 static_assert(NN_OFFSETOF(RmSkyGround, pFogSettings) == 0x528);
 static_assert(NN_OFFSETOF(RmSkyGround, rayleigh) == 0x5f0);
 static_assert(NN_OFFSETOF(RmSkyGround, mie) == 0x638);
+static_assert(NN_OFFSETOF(RmSkyGround, scatteringOrders) == 0x53c);
+static_assert(NN_OFFSETOF(RmSkyGround, unk5d0) == 0x5d0);
+static_assert(NN_OFFSETOF(RmSkyGround, unk618) == 0x618);
+static_assert(NN_OFFSETOF(RmSkyGround, unk658) == 0x658);
 static_assert(NN_OFFSETOF(RmSkyGround, modifySunColor) == 0x740);
 static_assert(NN_OFFSETOF(RmSkyGround, planetRadius) == 0xa70);
 static_assert(NN_OFFSETOF(RmSkyGround, atmosphereRadius) == 0xa90);

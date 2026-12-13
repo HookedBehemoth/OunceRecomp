@@ -339,7 +339,11 @@ uint64_t dta_alloc_libs(uint64_t caller, uint64_t dta, uint64_t holder, uint64_t
     X(LineMapLines, 0x83610258, 0x83d88e21) \
     X(LineMapWeights, 0x83610980, 0x83ccaec0) \
     X(LineMapScreen, 0x83611214, 0x83e17464) \
-    X(LineMapLuma, 0x83611960, 0x83d6e85e)
+    X(LineMapLuma, 0x83611960, 0x83d6e85e) \
+    X(SkyBakeIrradiance, 0x8351959c, 0x83d614a1) \
+    X(SkyBakeRayleigh, 0x835195e0, 0x83d146c9) \
+    X(SkyBakeMie, 0x83519618, 0x83e31ec8) \
+    X(SkyBakeDeltaJ, 0x83519654, 0x83d7b4a0)
 static const struct { uint64_t lr, name; } s_texture_places[] = {
 #define TEXTURE_PLACE(id, lr, name) {lr, name},
     SPINE_TEXTURE_PLACES(TEXTURE_PLACE)

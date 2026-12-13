@@ -308,13 +308,24 @@ void TextureSamplerData::CreateRgba16Float(sead::Heap* pHeap, u16 width, u16 hei
     if (texture.textureId != NoTexture) UnregisterTexture(GetRenderManager(), texture.textureId);
 }
 
+namespace {
+
+/// The engine's table of them ([g_84ca2d50])
+struct PrimitiveTextures {
+    u8 unk00[8] = {};
+    TextureSamplerData* pTextures[static_cast<s32>(PrimitiveTexture::Count)] = {};   // +0x08
+};
+static_assert(NN_OFFSETOF(PrimitiveTextures, pTextures) == 0x8);
+
+}  // namespace
+
+TextureSamplerData* GetPrimitiveTexture(PrimitiveTexture texture) {
+    const auto* pTextures = static_cast<const PrimitiveTextures*>(hr_pSystemTextures);
+    return pTextures != nullptr ? pTextures->pTextures[static_cast<s32>(texture)] : nullptr;
+}
+
 void TextureSamplerData::ShowDefault() {
-    struct Textures {
-        u8 unk00[0x18] = {};
-        const TextureData* pBlack = nullptr;
-    };
-    const auto* pTextures = static_cast<const Textures*>(hr_pSystemTextures);
-    if (pTextures != nullptr) Show(*pTextures->pBlack);
+    if (const TextureSamplerData* pBlack = GetPrimitiveTexture(PrimitiveTexture::Black2D); pBlack != nullptr) Show(*pBlack);
 }
 
 void TextureImage::Show(const TextureData& texture, u32 newLevel, u32 newLayer) {

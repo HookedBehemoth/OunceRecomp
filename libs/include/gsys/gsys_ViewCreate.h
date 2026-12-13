@@ -45,7 +45,6 @@ inline const SceneViewLayout& GetSceneViewLayout() { return *s_pSceneViewLayout;
 /// The members' offsets of the instances' uniform block, from the scene layout
 nn::g3d::ShapeMemberTable ReadShapeMembers();
 inline s32 GetSystemTextureId(s32 slot) { return s_SystemTextureIds[slot]; }
-const void* GetPrimitiveTexture(s32 index);
 const agl::UniformBlock* GetDefaultBlock();
 /// The setup member's 16 colours, red in the top byte (who sets them: U)
 const u32* GetViewSetupColors();

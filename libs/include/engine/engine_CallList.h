@@ -192,7 +192,11 @@
     ENGINE_PLACE(LineMapLines) \
     ENGINE_PLACE(LineMapWeights) \
     ENGINE_PLACE(LineMapScreen) \
-    ENGINE_PLACE(LineMapLuma)
+    ENGINE_PLACE(LineMapLuma) \
+    ENGINE_PLACE(SkyBakeIrradiance) \
+    ENGINE_PLACE(SkyBakeRayleigh) \
+    ENGINE_PLACE(SkyBakeMie) \
+    ENGINE_PLACE(SkyBakeDeltaJ)
 
 // The code addresses of the game's that libs compares with or calls (engine::Addresses), one a line. The C side
 // (games/oot/patches/frame_spine.c) declares its struct from the same list and fills each field by name, so the two

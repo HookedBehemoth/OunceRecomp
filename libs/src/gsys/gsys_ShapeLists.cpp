@@ -21,7 +21,6 @@ namespace gsys {
 namespace {
 
 constexpr u64 kMaxListSize = 0x2000000;   // (agl::lyr::ListMemory::MaxCommandSize)
-constexpr s32 kWhite2D = 7;               // among the primitive textures (agl_primitive_texture)
 
 u64 AlignList(u64 cursor) { return (cursor + 3u) & ~u64{3}; }
 
@@ -221,7 +220,7 @@ ShapeResource::BindingCacheSize ShapeResource::CalcBindingCacheSize(s32 slot) co
     agl::RenderManager& rm = agl::GetRenderManager();
     const agl::UniformBlock& uniformBlock = *rm.pSlotBlock;
     const agl::UniformBlock& storageBlock = *rm.pDefaultBlock;
-    auto& white = *static_cast<agl::TextureSamplerData*>(const_cast<void*>(GetPrimitiveTexture(kWhite2D)));
+    auto& white = *agl::GetPrimitiveTexture(agl::PrimitiveTexture::White2D);
 
     agl::DrawHolder holder;
     agl::lyr::OwnControlList list;
