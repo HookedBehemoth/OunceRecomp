@@ -3,7 +3,9 @@
 #include "agl/agl_DrawHolder.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "nn/util/util_Memory.h"
 
 namespace agl {
 
@@ -30,6 +32,37 @@ void GraphicsSettings::SetUpForTextureAllocator() {
     flags |= Flag_MemoryCallback;
     cpuUncachedAttributes = kCpuUncachedAttributes;
     gpuUncachedAttributes = kGpuUncachedAttributes;
+}
+
+void QueueMemorySettings::SetDefaults() {
+    nn::util::FillMemory(this, 0, NN_OFFSETOF(QueueMemorySettings, unk90));
+    unk98 = 1;
+    unkB4 = 2;
+    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
+    void* const pNvnDevice = GetGraphicsDevice().pNvnDevice;
+    auto getInteger = [&](nn::gfx::DeviceInfo info) {
+        s32 value;
+        gfx.NvnDeviceGetInteger(pNvnDevice, static_cast<u32>(info), &value);
+        return static_cast<s64>(value);
+    };
+    const s64 compute = getInteger(nn::gfx::DeviceInfo::QueueComputeMemoryDefaultSize);
+    const s64 command = getInteger(nn::gfx::DeviceInfo::QueueCommandMemoryMinSize);
+    const s64 control = getInteger(nn::gfx::DeviceInfo::QueueControlMemoryMinSize);
+    for (s32 i = 0; i < QueueCount; ++i) {
+        if (i < 3) queues[i].computeMemorySize = compute;
+        queues[i].commandMemorySize = command;
+        queues[i].controlMemorySize = control;
+    }
+    unk90 = 0;
+    unk91 = 1;
+    unk92 = 0;
+    unk93 = 1;
+    unk94 = 1;
+    unk95 = 1;
+    unkA0 = 0x20000;
+    unkA8 = 0x10000;
+    unkB0 = 0x18;
+    unkB8 = 0xc;
 }
 
 }  // namespace agl

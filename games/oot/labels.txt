@@ -1739,6 +1739,7 @@
 80f26840 occl_query_node_create           # docs/graphics/injection.md "Row 11": factory of the 0x50-byte logic node (vtable 0x84aaace0) whose per-frame function is occl_query_job; registered by f_81074250 under hash 0x3396e549
 80f401b0 player_equip_reload              # games/oot/patches/scenario.c: (status manager, flags): bit 0 clear: player_equip_load_slot of slots 0, 6-10, 13-16 of the equipment owner +0x470 from PlayerStatus
 80f404a0 heap_operator_new_array_size     # tools/re/image.py exports (main): operator new[]
+80f46c30 gfx_queue_memory_defaults        # libs/include/agl/agl_GraphicsSettings.h agl::QueueMemorySettings::SetDefaults (GUEST_REPLACE): (settings 0xc0) agl init params' +0xb0 / +0x1a8: nvnDeviceGetInteger 0x55, 0x51, 0x5b into five queues' (compute, command, control)
 80f46f80 agl_init_params                  # work/assets/native/engine-layers.md: "AglWork", "AglFrame", "DynamicTextureAllocatorMem" ..
 80f471c0 heap_operator_new_size           # tools/re/image.py exports (main): operator new
 80f47540 module_root_task_create          # the root task's factory: a ModuleSystem

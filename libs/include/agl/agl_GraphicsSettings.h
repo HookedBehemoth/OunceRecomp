@@ -34,4 +34,42 @@ static_assert(NN_OFFSETOF(GraphicsSettings, tileWidth) == 0x14);
 
 GraphicsSettings& GetGraphicsSettings();
 
+/// A queue's memory sizes (compute, command, control)
+struct QueueMemorySizes {
+    s64 computeMemorySize = 0;
+    s64 commandMemorySize = 0;
+    s64 controlMemorySize = 0;
+};
+static_assert(sizeof(QueueMemorySizes) == 0x18);
+
+/// The queues' memory settings of agl's init parameters (at their +0xb0, and the texture allocator's at +0x1a8)
+struct QueueMemorySettings {
+    static constexpr s32 QueueCount = 5;
+
+    u8 unk00[0x18] = {};
+    QueueMemorySizes queues[QueueCount];   // +0x18
+    u8 unk90 = 0;
+    u8 unk91 = 0;
+    u8 unk92 = 0;
+    u8 unk93 = 0;
+    u8 unk94 = 0;
+    u8 unk95 = 0;
+    u8 reserved96[2] = {};
+    u32 unk98 = 0;
+    u8 reserved9c[4] = {};
+    s64 unkA0 = 0;
+    s64 unkA8 = 0;
+    u32 unkB0 = 0;
+    u32 unkB4 = 0;
+    u32 unkB8 = 0;
+    u8 reservedBc[4] = {};
+
+    /// The defaults: the first 0x90 bytes cleared; every queue the NVN device's default compute memory and least
+    /// command and control memory, but the last two no compute memory; the words after them (gfx_queue_memory_defaults)
+    GUEST_REPLACE(gfx_queue_memory_defaults) void SetDefaults();
+};
+static_assert(NN_OFFSETOF(QueueMemorySettings, unk90) == 0x90);
+static_assert(NN_OFFSETOF(QueueMemorySettings, unkB8) == 0xb8);
+static_assert(sizeof(QueueMemorySettings) == 0xc0);
+
 }  // namespace agl

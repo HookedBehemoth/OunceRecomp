@@ -607,4 +607,41 @@ enum class DepthMode : u32 {
     NearIsZero = 1,
 };
 
+/// What nvnDeviceGetInteger is asked (NVN's device info numbers)
+enum class DeviceInfo : u32 {
+    UniformBufferAlignment = 4,
+    IndirectDrawAlignment = 10,
+    CounterAlignment = 13,
+    TextureDescriptorSize = 0xf,
+    SamplerDescriptorSize = 0x10,
+    ReservedTextureDescriptors = 0x11,
+    ReservedSamplerDescriptors = 0x12,
+    ScratchMemoryScaleFactorMinimum = 0x18,
+    ScratchMemoryGranularity = 0x1a,
+    SupportsAstcFormats = 0x2a,
+    GpuCodeMaxMajor = 0x2e,
+    GpuCodeMinMajor = 0x2f,
+    GpuCodeMaxMinor = 0x30,
+    GpuCodeMinMinor = 0x31,
+    QueryAlignment = 0x35,
+    ZcullStorageAlignment = 0x36,
+    LinearTextureStrideAlignment = 0x39,
+    ShaderCodePadding = 0x4e,
+    /// A queue's command memory as the queue memory settings' defaults take it (the number before the default's)
+    QueueCommandMemoryMinSize = 0x51,
+    /// The command memory size sead's queue takes when its settings say -1
+    QueueCommandMemoryDefaultSize = 0x52,
+    /// The compute memory size sead's queue takes when its settings say -1, also the settings' default
+    QueueComputeMemoryDefaultSize = 0x55,
+    /// A queue's control memory as the queue memory settings' defaults take it (the number before the default's)
+    QueueControlMemoryMinSize = 0x5b,
+    /// The control memory size sead's queue takes when its settings say -1
+    QueueControlMemoryDefaultSize = 0x5c,
+    ConditionalRenderAlignment = 0x6f,
+    TransformFeedbackAlignment = 0x71,
+    TransformFeedbackControlAlignment = 0x72,
+    TransformFeedbackStrideAlignment = 0x73,
+    ShaderBufferAlignment = 0x7c,
+};
+
 }  // namespace nn::gfx

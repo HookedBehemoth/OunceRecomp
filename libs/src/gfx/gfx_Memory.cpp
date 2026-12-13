@@ -11,21 +11,8 @@
 namespace nn::gfx {
 namespace {
 
-// NVN's questions to a device
-enum DeviceInfo : u32 {
-    DeviceInfo_UniformBufferAlignment = 4,
-    DeviceInfo_IndirectDrawAlignment = 10,
-    DeviceInfo_CounterAlignment = 13,
-    DeviceInfo_QueryAlignment = 0x35,
-    DeviceInfo_ConditionalRenderAlignment = 0x6f,
-    DeviceInfo_TransformFeedbackAlignment = 0x71,
-    DeviceInfo_TransformFeedbackControlAlignment = 0x72,
-    DeviceInfo_TransformFeedbackStrideAlignment = 0x73,
-    DeviceInfo_ShaderBufferAlignment = 0x7c,
-};
-
 u32 GetInteger(const Device* pDevice, DeviceInfo info) {
-    return GetResourceBackend().GetDeviceInteger(pDevice, info);
+    return GetResourceBackend().GetDeviceInteger(pDevice, static_cast<u32>(info));
 }
 
 }  // namespace
@@ -34,21 +21,21 @@ u32 GetBufferAlignment(const Device* pDevice, u32 usage) {
     u32 alignment = 8;
     const auto require = [&](u32 value) { alignment = nn::util::Max(alignment, value); };
     const auto requireInfo = [&](DeviceInfo info) { require(GetInteger(pDevice, info)); };
-    if (usage & BufferUsage_Constant) requireInfo(DeviceInfo_UniformBufferAlignment);
+    if (usage & BufferUsage_Constant) requireInfo(DeviceInfo::UniformBufferAlignment);
     if (usage & BufferUsage_Query) {
-        requireInfo(DeviceInfo_CounterAlignment);
-        requireInfo(DeviceInfo_QueryAlignment);
+        requireInfo(DeviceInfo::CounterAlignment);
+        requireInfo(DeviceInfo::QueryAlignment);
     }
-    if (usage & BufferUsage_Indirect) requireInfo(DeviceInfo_IndirectDrawAlignment);
+    if (usage & BufferUsage_Indirect) requireInfo(DeviceInfo::IndirectDrawAlignment);
     if (usage & BufferUsage_UnorderedAccess) require(0x20);
     if (usage & BufferUsage_TextureOrImage) require(0x200);
-    if (usage & BufferUsage_ShaderCode) requireInfo(DeviceInfo_ShaderBufferAlignment);
-    if (usage & BufferUsage_ConditionalRender) requireInfo(DeviceInfo_ConditionalRenderAlignment);
+    if (usage & BufferUsage_ShaderCode) requireInfo(DeviceInfo::ShaderBufferAlignment);
+    if (usage & BufferUsage_ConditionalRender) requireInfo(DeviceInfo::ConditionalRenderAlignment);
     if (usage & BufferUsage_TransformFeedback) {
         require(0x10);
-        requireInfo(DeviceInfo_TransformFeedbackStrideAlignment);
-        requireInfo(DeviceInfo_TransformFeedbackControlAlignment);
-        requireInfo(DeviceInfo_TransformFeedbackAlignment);
+        requireInfo(DeviceInfo::TransformFeedbackStrideAlignment);
+        requireInfo(DeviceInfo::TransformFeedbackControlAlignment);
+        requireInfo(DeviceInfo::TransformFeedbackAlignment);
     }
     return alignment;
 }
