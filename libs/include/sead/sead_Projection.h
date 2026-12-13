@@ -6,13 +6,31 @@
 
 namespace sead {
 
-/// A projection the game made: only its run-time cast, which libs asks of the game's projections. The projections' root,
-/// sead::Projection, has no table of its own in the image (its test is inlined in each class's); the perspective
-/// projection is the one class libs casts to. Projection below is libs' port
+enum class DepthMode : s8;
+enum class DeviceRotation : s32;
+
+/// The game's orthographic projection, as far as a projection's matrix update is told to be its (the game inlines it)
+struct GUEST_CLASS(vt_sead_ortho_projection) OrthoProjectionRoot {
+    GUEST_VIRTUAL_IS(0x58, sead_ortho_proj_update) bool IsOrthoUpdate() const;
+};
+
+/// A projection the game made: its run-time cast, which libs asks of the game's projections, and its matrix updates.
+/// The projections' root, sead::Projection, has no table of its own in the image (its test is inlined in each class's).
+/// Projection below is libs' port, whose layout from +0x8 on is the game's
 struct GUEST_CLASS(vt_sead_perspective_projection) ProjectionRoot {
     /// The projection as the class of the type object (a guarded static of the game's: the cast compares its address),
     /// that class or one derived from it, else null (+0x0)
     GUEST_VIRTUAL(0x0) void* Cast(const void* pType) const;
+    /// The projection matrix of the class (the global depth mode read by it)
+    GUEST_VIRTUAL(0x58) void DoUpdateMatrix(nn::util::MatrixRowMajor4x4f* pOut) const;
+    /// The device matrix of the projection matrix
+    GUEST_VIRTUAL(0x60) void DoUpdateDeviceMatrix(nn::util::MatrixRowMajor4x4f* pOut, const nn::util::MatrixRowMajor4x4f& mtx,
+                                                  DeviceRotation rotation) const;
+    /// Whether the device update is the root's own, which the game inlines
+    GUEST_VIRTUAL_IS(0x60, sead_proj_device_update) bool IsRootDeviceUpdate() const;
+
+    /// The device matrix, brought up to date (with the projection matrix when it is dirty) as the game inlines it
+    const nn::util::MatrixRowMajor4x4f& GetDeviceProjectionMatrix(DepthMode globalDepthMode);
 };
 
 /// The depth range a projection matrix maps to. kGlobal takes the graphics system's mode, which callers pass in as
@@ -116,6 +134,7 @@ protected:
     f32 m_DeviceZOffset = 0.0f;                        // +0x94
 
     friend struct ProjectionLayoutAssert;
+    friend struct ProjectionRoot;
 };
 static_assert(sizeof(Projection) == 0x98);
 

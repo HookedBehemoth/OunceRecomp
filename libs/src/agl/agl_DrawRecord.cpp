@@ -2,6 +2,7 @@
 
 #include "agl/agl_OcclusionDepth.h"
 
+#include <cstring>
 #include <limits>
 
 #include "agl/agl_DirtyWord.h"
@@ -14,6 +15,9 @@
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/util/util_Math.h"
+#include "nn/util/util_Matrix.h"
+#include "sead/sead_Camera.h"
+#include "sead/sead_Projection.h"
 
 namespace agl::record {
 
@@ -651,9 +655,96 @@ void DebugFont::BeginOwn(DrawHolder& holder) const {
     constexpr u32 kGraphicsStages = nn::gfx::ToNvnShaderStageBits(nn::gfx::ShaderStageBit_AllGraphics | nn::gfx::ShaderStageBit_Task |
                                                                  nn::gfx::ShaderStageBit_Mesh);
     static_assert(kGraphicsStages == 0xdf);
-    if (Has(DebugFontFlag::NotBound)) return;
+    if (Has(DebugFontFlag::BufferFull)) return;
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     cmd.GetBackend()->BindProgram(holder.pCommands, nvnProgram, kGraphicsStages);
+}
+
+namespace {
+
+/// A character's glyph: printable ASCII from glyph 0, the others by a search of the font's codes, '?' when it has none
+u32 FindGlyph(const char16_t* pCodes, char16_t code) {
+    constexpr u32 kFirstWide = 0x5e;
+    constexpr u32 kEnd = 0xe88;
+    constexpr u32 kUnknown = '?' - ' ';
+    u32 low = kFirstWide, high = kEnd, middle = (kFirstWide + kEnd) / 2;
+    for (;;) {
+        const char16_t found = pCodes[middle];
+        if (code == found) return middle;
+        if (code > found) {
+            if (low == middle) return kUnknown;
+            low = middle;
+        } else {
+            if (high == middle) return kUnknown;
+            high = middle;
+        }
+        middle = (low + high) / 2;
+    }
+}
+
+}  // namespace
+
+void DebugFont::Print(DrawHolder& holder, sead::ProjectionRoot& projection, const sead::CameraRoot& camera,
+                      const nn::util::MatrixRowMajor4x3f& model, const nn::util::Float4& color, const char16_t* pText, s32 length) {
+    constexpr s32 kMaxCharacters = 0x80;
+    constexpr u32 kBlockAlignment = 0x100;
+    constexpr u32 kMatrixSize = sizeof(nn::util::MatrixRowMajor4x4f);
+    constexpr char16_t kFirstPrintable = ' ';
+    constexpr char16_t kAsciiEnd = 0x7f;
+    struct FragmentBlock {
+        nn::util::Float4 color;
+        u64 textureHandle;
+    };
+    static_assert(sizeof(FragmentBlock) == 0x18);
+
+    if (Has(DebugFontFlag::BufferFull)) return;
+    const s32 count = length < kMaxCharacters ? length : kMaxCharacters;
+    const u32 vertexSize = static_cast<u32>(count) * 4 + kMatrixSize;
+    const u32 blockSize = (vertexSize & (kBlockAlignment - 1)) == 0 ? vertexSize : (vertexSize & ~(kBlockAlignment - 1)) + kBlockAlignment;
+    const u32 takenSize = blockSize + kBlockAlignment;   // (the fragment block after it)
+    u32 written = __atomic_fetch_add(&writtenSize, takenSize, __ATOMIC_RELAXED);
+    const u32 size = bufferSize;
+    u32 offset = written % size;
+    if (offset + takenSize > size) {   // (not across the ring's end: taken again from its start)
+        written = __atomic_fetch_add(&writtenSize, takenSize, __ATOMIC_RELAXED);
+        offset = written % size;
+    }
+    if (written + takenSize - inUseFrom > size) {
+        flags = DebugFontFlag::BufferFull;
+        return;
+    }
+    if (length < 1) return;
+
+    u8* pBlock = pBufferMemory + offset;
+    u32* pGlyphs = reinterpret_cast<u32*>(pBlock + kMatrixSize);   // glyph | pen x << 16, a quad each
+    s32 glyphCount = 0;
+    u32 x = 0;
+    for (s32 i = 0; i < count; i++) {
+        const char16_t code = pText[i];
+        u32 glyph;
+        if (code >= kAsciiEnd) {
+            glyph = FindGlyph(pGlyphCodes, code);
+        } else {
+            if (code < kFirstPrintable) continue;
+            glyph = code - kFirstPrintable;
+        }
+        pGlyphs[glyphCount++] = glyph | x << 16;
+        x += code < kAsciiEnd ? 8 : 16;
+    }
+    if (glyphCount == 0) return;
+
+    const nn::util::MatrixRowMajor4x4f& device = projection.GetDeviceProjectionMatrix(GetGraphicsDepthMode());
+    const nn::util::MatrixRowMajor4x4f matrix = nn::util::MatrixMultiply(nn::util::MatrixMultiply(device, camera.viewMatrix), model);
+    std::memcpy(pBlock, &matrix, sizeof matrix);
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    cmd.GetBackend()->BindUniformBuffer(holder.pCommands, nn::gfx::ToNvnShaderStage(nn::gfx::ShaderStage_Vertex), 0,
+                                        nn::gfx::Buffer::GetAddress(nvnBuffer) + offset, blockSize);
+    const s32 fragmentOffset = static_cast<s32>(offset + blockSize);
+    const FragmentBlock fragment = {color, textureHandle};
+    std::memcpy(pBufferMemory + fragmentOffset, &fragment, sizeof fragment);
+    cmd.GetBackend()->BindUniformBuffer(holder.pCommands, nn::gfx::ToNvnShaderStage(nn::gfx::ShaderStage_Pixel), 0,
+                                        nn::gfx::Buffer::GetAddress(nvnBuffer) + fragmentOffset, sizeof fragment);
+    cmd.DrawArrays(nn::gfx::DrawPrimitive::Quads, 0, glyphCount * 4);
 }
 
 void BeginDraw(TextWriter& writer) {

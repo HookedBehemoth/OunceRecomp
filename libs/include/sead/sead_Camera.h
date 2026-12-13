@@ -12,7 +12,11 @@ struct GUEST_CLASS(vt_sead_camera, vt_sead_look_at_camera, vt_sead_look_at_camer
     /// The camera as the class of the type object (a guarded static of the game's, only its table of virtual functions:
     /// the cast compares its address), that class or one derived from it, else null (+0x0)
     GUEST_VIRTUAL(0x0) void* Cast(const void* pType) const;
+
+    const void* pVtable = nullptr;                     // +0x00
+    nn::util::MatrixRowMajor4x3f viewMatrix = {};      // +0x08: world to camera, as sead::Camera's
 };
+static_assert(NN_OFFSETOF(CameraRoot, viewMatrix) == 0x08);
 
 /// sead::Camera: the view matrix (world to camera, row major 3x4), computed by the derived camera. The layout is the
 /// engine's from +0x8 on (+0x0 holds this class's virtual table pointer).

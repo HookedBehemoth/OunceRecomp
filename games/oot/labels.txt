@@ -2522,6 +2522,7 @@
 8348cb20 frame_timestamps_a                # replaced by libs' agl::DisplayFrame::ReadGpuTimestamps (GUEST_REPLACE)
 8348d430 frame_proc_reset                 # reset requests
 8348f430 debug_font_begin                 # libs/include/agl/agl_DrawRecord.h agl::record::DebugFont::BeginOwn (GUEST_REPLACE): (font, holder) the debug text writer's font's virtual +0x38: BindProgram(+8, stages 0xdf) unless +0x4a0 bit 0; text_writer_begin and f_802a4600 inline it when the slot is this # ?: the class
+8348f480 debug_font_print                 # libs/include/agl/agl_DrawRecord.h agl::record::DebugFont::Print (GUEST_REPLACE): (font, holder, projection, camera, model 3x4, color, u16 text, length) the debug font's virtual +0x48 (sead DebugFontMgr print): <= 128 glyphs (ASCII - 0x20, else a binary search of +0x460 from 0x773, 0x1f when none) | pen x << 16 after the device * view * model matrix in its ring buffer (+0x468 / +0x498, taken at +0x4a4 by size + 0x100, full past +0x4ac: +0x4a0 = 1), vertex block 0, fragment block 0 (colour, +0x128), quads
 8348fb00 window_frame_buffer_bind         # libs/include/agl/agl_WindowBlit.h agl::WindowFrameBuffer::Bind (GUEST_REPLACE): vt_window_frame_buffer +0x20: pushed ("sead"), nvnCommandBufferSetRenderTargets of its color (+0x20) and depth (+0x28) textures
 8348fb70 window_frame_buffer_clear        # libs/include/agl/agl_WindowBlit.h agl::WindowFrameBuffer::Clear (GUEST_REPLACE): vt_window_frame_buffer +0x38: (holder, flags, color, depth, stencil): bit 0 the colour, bits 1/2 depth/stencil
 8348fc10 window_frame_buffer_copy         # libs/include/agl/agl_WindowBlit.h agl::WindowFrameBuffer::CopyToWindow (GUEST_REPLACE): vt_window_frame_buffer +0x30: its texture onto the window's texture of the frame, linear
@@ -2534,7 +2535,9 @@
 834a5500 draw_state_color_mask  # named by its place in libs (gsys_DofFinal.cpp)
 834a5670 draw_state_blend_only  # named by its place in libs (gsys_DofFinal.cpp)
 834a57d0 polygon_state_apply              # docs/graphics/shadows.md "The depth bias": binds cull / polygon mode / offset enables (block +0x6d bit 0 -> 7) and SetPolygonOffsetClamp(block +0x58, +0x5c, +0x60)
+834a5a20 sead_proj_device_update          # libs/include/sead/sead_Projection.h ProjectionRoot::IsRootDeviceUpdate (GUEST_VIRTUAL_IS): sead::Projection's device matrix update (the projections' +0x60; ported as Projection::RotateDeviceMatrix)
 834a5cc0 sead_persp_proj_update           # games/oot/patches/oot_probes.c (widescreen): sead's perspective projection's matrix update, ldp s0, s1, [x0, #0xac] first (aspect +0xb0; not patched: the main camera's ratio is set in camera_view_loop)
+834a6000 sead_ortho_proj_update           # libs/include/sead/sead_Projection.h OrthoProjectionRoot::IsOrthoUpdate (GUEST_VIRTUAL_IS): sead::OrthoProjection's matrix update (vtable 0x84c18cf0 +0x58; ported as OrthoProjection::DoUpdateMatrix)
 834a6160 sead_frustum_proj_matrix_calc     # hr/port/shadow/sun_shadow_lispsm_fit.cpp (frustum_proj_matrix): the frustum projection's matrix (obj+0x98 near, far, top, bottom, left, right) at x1; near / far swapped when byte obj+0xa != 0; the depth row by obj+0xb (2: [[g_84ca5858]]): 0 -1..1, 1 0..1, else +0x28 / +0x2c left; vtable 0x84c18d60 +0x58
 834a6950 text_writer_begin                # libs/include/agl/agl_DrawRecord.h BeginDraw (GUEST_REPLACE): (writer) its font's virtual +0x38 on its holder (+0x20, +0x70), then +0x6c cleared
 834a7d10 pass_viewport_block_init         # hr/port/render/pass_setup.cpp: (out, rect) out+8 the rectangle, then w[g_84e9f6b8], 0.0, 1.0

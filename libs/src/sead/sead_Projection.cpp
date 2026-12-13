@@ -76,6 +76,29 @@ const nn::util::MatrixRowMajor4x4f& Projection::GetProjectionMatrix(DepthMode gl
     return m_Matrix;
 }
 
+const nn::util::MatrixRowMajor4x4f& ProjectionRoot::GetDeviceProjectionMatrix(DepthMode globalDepthMode) {
+    auto& projection = *reinterpret_cast<Projection*>(this);
+    if (projection.m_MatrixDirty == 1) {
+        if (reinterpret_cast<const OrthoProjectionRoot*>(this)->IsOrthoUpdate()) {
+            reinterpret_cast<const OrthoProjection&>(projection).OrthoProjection::DoUpdateMatrix(&projection.m_Matrix, globalDepthMode);
+        } else {
+            DoUpdateMatrix(&projection.m_Matrix);
+        }
+        projection.m_MatrixDirty = 0;
+        projection.m_DeviceDirty = 1;
+    } else if (projection.m_DeviceDirty != 1) {
+        return projection.m_DeviceMatrix;
+    }
+    if (IsRootDeviceUpdate()) {
+        Projection::RotateDeviceMatrix(&projection.m_DeviceMatrix, projection.m_Matrix, projection.m_DeviceRotation,
+                                       projection.m_DeviceZScale, projection.m_DeviceZOffset);
+    } else {
+        DoUpdateDeviceMatrix(&projection.m_DeviceMatrix, projection.m_Matrix, projection.m_DeviceRotation);
+    }
+    projection.m_DeviceDirty = 0;
+    return projection.m_DeviceMatrix;
+}
+
 const nn::util::MatrixRowMajor4x4f& Projection::GetDeviceProjectionMatrix(DepthMode globalDepthMode) {
     (void)GetProjectionMatrix(globalDepthMode);
     return m_DeviceMatrix;

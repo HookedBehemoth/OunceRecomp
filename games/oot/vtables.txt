@@ -138,6 +138,7 @@
 84c18a88 vt_sead_look_at_camera  # sead::LookAtCamera (+0 its run-time cast f_834a4b40, +0x20 sead_look_at_camera_update): sead::CameraRoot
 84c18ac0 vt_sead_look_at_camera_b # a look-at camera class (+0 its run-time cast f_834a4dd0, +0x20 sead_look_at_camera_update): sead::CameraRoot
 84c18c70 vt_sead_perspective_projection # sead::PerspectiveProjection (+0 its run-time cast f_8035f410; the projections' root has no table of its own): sead::ProjectionRoot
+84c18cf0 vt_sead_ortho_projection # sead::OrthoProjection (+0x58 sead_ortho_proj_update, +0x60 sead_proj_device_update): sead::ProjectionRoot
 84c22700 vt_layer                # agl::lyr::Layer, the layers' root (+0x10 its run-time cast f_83562bb0): agl::Layer
 84c2b9f0 vt_layer_3d             # the 3D layer (+0x10 its run-time cast f_83613af0): agl::Layer
 84c16a18 vt_sead_framework       # sead::Framework, the frameworks' root (+0 its run-time cast f_8348d4c0): sead::Framework

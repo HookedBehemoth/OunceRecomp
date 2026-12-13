@@ -12,6 +12,11 @@
 // agl's drawing calls recorded into the holder's NVN command buffer. The same calls declared with their classes are what
 // hr's own drawing takes instead
 
+namespace sead {
+struct ProjectionRoot;
+struct CameraRoot;
+}  // namespace sead
+
 namespace agl::record {
 
 /// The state a draw state starts with (f_802a2bf0)
@@ -194,24 +199,43 @@ GUEST_REPLACE(stream_primitive_restart_on) void EnablePrimitiveRestart(const voi
 GUEST_REPLACE(stream_primitive_restart_off) void DisablePrimitiveRestart(const void* pUnused, DrawHolder& holder);
 /// The debug font's flags (+0x4a0)
 enum class DebugFontFlag : u8 {
-    NotBound = 1u << 0,   // its begin binds nothing
+    BufferFull = 1u << 0,   // a print found its buffer full: its begin binds nothing, its prints draw nothing
 };
-/// The debug text writer's font, which holds its NVN program (its class is not named; virtual +0x20 is a character's
-/// width, +0x38 its begin before text is drawn, +0x40 its end)
+/// The debug text writer's font, which holds its NVN program and a ring buffer of its prints' blocks (its class is not
+/// named; virtual +0x20 is a character's width, +0x38 its begin before text is drawn, +0x40 its end, +0x48 a print)
 struct GUEST_CLASS() DebugFont {
     const void* pVtable = nullptr;                // +0x00
     u8 nvnProgram[0xc0] = {};                     // +0x08: the NVN program
-    u8 reserved_0xc8[0x4a0 - 0xc8] = {};
+    u8 reserved_0xc8[0x128 - 0xc8] = {};
+    u64 textureHandle = 0;                        // +0x128: the glyphs' texture, the fragment block's after the colour
+    u8 reserved_0x130[0x460 - 0x130] = {};
+    const char16_t* pGlyphCodes = nullptr;        // +0x460: glyph i's character, sorted from glyph 0x5e on
+    u8 nvnBuffer[0x30] = {};                      // +0x468: the NVN buffer of the prints' blocks
+    u8* pBufferMemory = nullptr;                  // +0x498: its mapping
     DebugFontFlag flags = {};                     // +0x4a0
+    u8 reserved_0x4a1[3] = {};
+    u32 writtenSize = 0;                          // +0x4a4: the bytes taken from the ring so far
+    u32 bufferSize = 0;                           // +0x4a8
+    u32 inUseFrom = 0;                            // +0x4ac: the written size the GPU may still read from
 
     bool Has(DebugFontFlag flag) const { return (static_cast<u8>(flags) & static_cast<u8>(flag)) != 0; }
     /// (the game calls BeginOwn itself when the slot holds it: the slot's call reaches the same port)
     GUEST_VIRTUAL(0x38) void Begin(DrawHolder& holder) const;
     /// The begin of its own class: the NVN program on every graphics stage but compute, unless it is not to be bound
     GUEST_REPLACE(debug_font_begin) void BeginOwn(DrawHolder& holder) const;
+    /// At most 128 characters of the text as quads in the colour (sead's DebugFontMgr print): their glyphs and pen
+    /// positions and the matrix (projection * view * model) as the vertex block, the colour and the texture as the
+    /// fragment block, both in the ring buffer
+    GUEST_REPLACE(debug_font_print) void Print(DrawHolder& holder, sead::ProjectionRoot& projection, const sead::CameraRoot& camera,
+                                               const nn::util::MatrixRowMajor4x3f& model, const nn::util::Float4& color,
+                                               const char16_t* pText, s32 length);
 };
 static_assert(NN_OFFSETOF(DebugFont, nvnProgram) == 0x08);
+static_assert(NN_OFFSETOF(DebugFont, textureHandle) == 0x128);
+static_assert(NN_OFFSETOF(DebugFont, pGlyphCodes) == 0x460);
+static_assert(NN_OFFSETOF(DebugFont, pBufferMemory) == 0x498);
 static_assert(NN_OFFSETOF(DebugFont, flags) == 0x4a0);
+static_assert(NN_OFFSETOF(DebugFont, inUseFrom) == 0x4ac);
 
 /// The debug text writer, as far as its drawing goes
 struct TextWriter {
