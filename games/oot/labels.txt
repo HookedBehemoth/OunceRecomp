@@ -105,6 +105,7 @@
 80077c30 lyr_hook_18                      # work/assets/native/engine-layers.md 6.1: pipeline hook slot +0x18 (not run)
 80077cc0 lyr_hook_20                      # work/assets/native/engine-layers.md 6.1: pipeline hook slot +0x20 (not run)
 80077d60 draw_state_bind_d                # work/assets/native/nvn-callpaths.md: state objects built on the stack and bound
+80078b10 job_state_group_reset            # libs gsys::BindStateGroup: (job context) ends an open conditional draw (+0xc0 / +0xc8; nvnCommandBufferSetRenderEnable 1), the group's polygon offset, cull and polygon mode bytes from +0x59 | +0x3a (| 3 with flag 0x200), then the bound state forgotten (+0x58 = 8, +0x5a, +0x60 = 0xff, +0x78..+0x98 = ~0, +0xb2, +0xd0, +0xd8 = 0, flags &= ~0xb000)
 80078fc0 draw_occlusion_helper            # docs/direct/jobs.md: the recorder's occlusion helper
 8007a8f0 gpu_times_update                 # libs/src/gsys/gsys_DynamicResolution.cpp GpuTimes::Update: the GPU timer singleton [g_84ea1dd0]: reads the 3D's start and end timestamps of two frames back (microseconds, percent of a 60 fps frame), passes the report sets on, adds a sample (job_scheduler, node bit 0 with [[x27+0xd0]+8] bit 4); the share (times[0]) is read by libs' ResolutionControl and by the game's f_807f6960 (dynamic resolution's update)
 8007ad40 layer_list_record_b              # runtime/render_lists.c, agl::lyr::Renderer layer list begun at 0x8007b0c8 (the long list)

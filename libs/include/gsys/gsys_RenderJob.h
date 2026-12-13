@@ -64,8 +64,9 @@ void WriteDrawState(const JobContext& ctx);
 /// The polygon state of a group's bits (true: it changed)
 bool SetGroupBits(JobContext& ctx, u32 bits);
 
-/// A state group's and a state class's state
-void BindStateGroup(JobContext& ctx);
+/// A state group's state: an open conditional draw ended, the group's polygon state, the bound state forgotten
+GUEST_REPLACE(job_state_group_reset) void BindStateGroup(JobContext& ctx);
+/// A state class's state
 void BindStateClass(JobContext& ctx, u8 stateClass);
 
 }  // namespace gsys

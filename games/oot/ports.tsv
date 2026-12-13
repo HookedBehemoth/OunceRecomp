@@ -48,6 +48,7 @@ address	label	how	symbol	file
 80075d40	ubo_view_small_block_write	replace	agl::ViewFrustumCluster::WriteBlock	libs/include/agl/agl_ViewFrustumCluster.h
 80076150	lyr_hook_88	citation	gsys::PipelineListener::SendCameraWritten	libs/include/gsys/gsys_PipelineListener.h
 800763b0	lyr_hook_48_scene_env	citation	gsys::PipelineListener::SendViewEvent	libs/include/gsys/gsys_PipelineListener.h
+80078b10	job_state_group_reset	replace	gsys::BindStateGroup	libs/include/gsys/gsys_RenderJob.h
 8007a8f0	gpu_times_update	citation+replace	gsys::GpuTimes::Update	libs/include/gsys/gsys_DynamicResolution.h
 8007b3c0	ubo_view_m19_write	citation	gsys::EnvView::RefreshSetup	libs/include/gsys/gsys_Env.h
 8007b520	layer_list_begin_unused	citation	agl::lyr::Layer::RecordSkippedSteps	libs/include/agl/agl_Layer.h
