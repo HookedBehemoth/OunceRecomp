@@ -550,6 +550,19 @@ static_assert(sizeof(BindTexturesArg) == 0x50);
 
 u32 BindResTextures(TexResMgr& mgr, const BindTexturesArg& arg);
 
+/// What holds the graphics system's texture manager (an object of 0xa0 bytes that f_83ad4580 deletes)
+struct TexResMgrHolder {
+    u8 unk00[8] = {};
+    TexResMgr* pMgr = nullptr;   // +0x08
+};
+static_assert(NN_OFFSETOF(TexResMgrHolder, pMgr) == 0x08);
+
+/// The holder of the graphics system's texture manager
+__attribute__((weak)) extern TexResMgrHolder* s_pTexResMgrHolder;
+
+/// A texture given back by its name (the name's key made, then f_805c54a0); whether it was
+GUEST_CALL(texres_release_by_name) bool ReleaseTextureByName(TexResMgr* pMgr, const char* const& pName, TextureListener* pListener);
+
 /// The loaded file's texture into the texture data manager, for the request's name (agl_TextureRequest.cpp). error is
 /// the resource system's: 1 to 4 a file; 7 and 0xc the fallback texture; 0xf nothing; any other the error texture.
 TextureRequestResult RegisterTextureFile(const TextureFileRequest& request, const TexFileData* pDescription, s32 error);

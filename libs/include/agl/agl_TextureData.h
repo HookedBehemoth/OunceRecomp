@@ -342,6 +342,11 @@ struct TextureDataMgr {
     /// texres_release: gives a reference back. Without references a texture goes to the cache, and one that shares
     /// another's memory is evicted. The references left; -1 for a texture that is unknown or in the cache.
     GUEST_REPLACE(texres_release) s32 Release(const TexNameKey& key, TextureListener* pListener);
+    /// The references of a texture by name, 0 for none (under the mutex)
+    GUEST_CALL(texdata_references_find) u16 FindReferences(const TexNameKey& key);
+    /// A holder's name into the texture's list of holders, when the texture is known (under the mutex); whether
+    /// it was
+    GUEST_CALL(texdata_holder_name_add) bool AddHolderName(const TexNameKey& key, const char* const* ppName);
     /// A texture made of a texture info (texdata_from_texture_info_caller): the one by the key if there is one (result 2)
     GUEST_REPLACE(texdata_from_texture_info_caller) TexData* AcquireFromInfo(const TextureInfoArg& info, const TexNameKey& key, TextureListener* pListener,
                                                                             s32* pResult);

@@ -40,6 +40,5 @@ GUEST_CALL(vfx_light_pools_report) void ReportVfxLightPools(void* pManager);
 GUEST_CALL(fluid_area_calc) void CalcFluidArea(void* pRenderer);         // a volume renderer's area, registered, interpolated
 GUEST_CALL(fluid_area_unregister) void UnregisterFluidArea(void* pRenderer);   // and given back   // f_831e9600: when an effect's light could not be made: counts the pools'
 GUEST_CALL(local_shadow_memory_remake) void RemakeLocalShadowMemory(void* pManager, void* pMap, void* pMemory, u32 size);
-GUEST_CALL(local_shadow_handle_write) void WriteLocalShadowHandle(void* pMap);
 
 }  // namespace gsys

@@ -1,5 +1,9 @@
 #include "gsys/gsys_BakeRecords.h"
 
+#include "agl/agl_TexResMgr.h"
+#include "agl/agl_TextureData.h"
+#include "agl/agl_TextureSampling.h"
+#include "nn/gfx/gfx_Texture.h"
 #include "nn/util/util_Memory.h"
 
 namespace gsys {
@@ -62,6 +66,57 @@ bool BakeRecordRange::WriteRecords(const BakeRecordSource& source) const {
     agl::detail::FlushCpuCache(block.GetMemoryPool(),
                                block.GetMemoryPoolOffset() + static_cast<u64>(static_cast<s64>(firstRecord)) * BakeRecordBuffer::RecordSize,
                                static_cast<u64>(static_cast<s64>(count)) * BakeRecordBuffer::RecordSize);
+    return true;
+}
+
+bool BakeRecordRange::RequestTextures(const BakeRecordSource& source) {
+    if (isPlaced != 1 || (hasHandles & 1) != 0 || pElement == nullptr) return false;
+    const u32 count = static_cast<u32>(pElement->GetTextureCount());
+    if (count > HandleCount) return false;
+    if (count != 0) {
+        agl::TextureSamplerData& sampler = *source.GetSampler();
+        for (u32 i = 0; i < count; ++i) {
+            agl::TexNameKey key;
+            key.pName = pElement->GetTextureName(static_cast<s32>(i));
+            key.hash = agl::CalcTextureNameHash(key.pName);
+            agl::GetTextureDataMgr().FindReferences(key);
+            const agl::TexResMgrHolder& holder = *agl::s_pTexResMgrHolder;
+            bool isRequested = false;
+            if (holder.pMgr != nullptr) {
+                agl::TexRequest request;
+                request.pPrefix = "";
+                request.pName = key.pName;
+                const agl::TextureRequestResult result = holder.pMgr->Request(request, agl::TexResMgr::RequestFlag_Retry);
+                const s32 status = static_cast<s32>(result.status);
+                if (status < 1) {
+                    if (result.pTexture != nullptr && result.status == agl::TextureRequestResult::Status_Default) {
+                        agl::ReleaseTextureByName(holder.pMgr, key.pName, nullptr);
+                    }
+                } else if (result.pTexture != nullptr) {
+                    agl::TexNameKey textureKey;
+                    textureKey.pName = reinterpret_cast<const char*>(result.pTexture->pName + 2);
+                    textureKey.hash = agl::CalcTextureNameHash(textureKey.pName);
+                    const char* pHolderName = pBakeTextureHolderName;
+                    agl::GetTextureDataMgr().AddHolderName(textureKey, &pHolderName);
+                    const s32 textureId = static_cast<s32>(result.pTexture->slot.GetIndex());
+                    sampler.Refresh();
+                    const u64 handle = nn::gfx::GetTextureHandle(&agl::GetGraphicsDevice().pNvnDevice, textureId, sampler.samplerId);
+                    if (handle == 0) {
+                        ReleaseTextures(i + 1);
+                        return false;
+                    }
+                    handles[i] = handle;
+                    isRequested = true;
+                }
+            }
+            if (!isRequested) {
+                agl::GetTextureDataMgr().FindReferences(key);
+                if (i != 0) ReleaseTextures(i);
+                return false;
+            }
+        }
+    }
+    hasHandles = 1;
     return true;
 }
 

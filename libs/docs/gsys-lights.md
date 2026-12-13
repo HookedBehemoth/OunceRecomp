@@ -19,6 +19,8 @@ Marks are explained in the [index](README.md#marks-and-addresses).
   the GPU mixes the probes. `LightProbeStorage` ([gsys_LightProbeStorage.h](../include/gsys/gsys_LightProbeStorage.h)):
   the probes' GPU memory.
 - `BakeRecordManager` ([gsys_BakeRecords.h](../include/gsys/gsys_BakeRecords.h)): where a baked material's record lies.
+  A slot's `BakeRecordRange` requests its element's textures by name and makes their handles with the manager's
+  sampler (`RequestTextures`), then writes the records (`WriteRecords`).
   [gsys_BakeMaterials.h](../include/gsys/gsys_BakeMaterials.h): whether a bake fits a model's materials.
 - `agl::env::CubeManager`, `CubeUnit`, `CubeEntry`, `CubeProbeCopy` ([agl_CubeMap.h](../include/agl/agl_CubeMap.h)) and
   [gsys_EnvCubeCapture.h](../include/gsys/gsys_EnvCubeCapture.h): drawing the surroundings into a cube.

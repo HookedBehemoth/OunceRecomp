@@ -30,8 +30,31 @@ struct LensFlareOcclusion {
     struct View {
         static constexpr u8 Flag_DepthIsReversed = 1u << 1;
 
+        /// Its block's members, in order (WriteBlock)
+        enum Member : s32 {
+            Member_Rows0, Member_Rows1, Member_Rows2, Member_Unk128, Member_Unk338, Member_Range, Member_Unk344,
+            Member_Unka4, Member_Unkac, Member_Unk138, Member_Unk13c, Member_Unk140, Member_Unk144, Member_Unk14c,
+            Member_Unk150, Member_Unk148,
+        };
+
         agl::UniformBlock block;
-        u8 reserved088[0x3d8 - sizeof(agl::UniformBlock)] = {};
+        nn::util::Float4 rows0[3] = {};  // +0x088
+        nn::util::Float4 rows1[3] = {};  // +0x0b8
+        nn::util::Float4 rows2[4] = {};  // +0x0e8
+        u8 unk128[0x10] = {};            // +0x128
+        f32 unk138 = 0.0f;               // +0x138
+        f32 unk13c = 0.0f;               // +0x13c
+        f32 unk140 = 0.0f;               // +0x140
+        f32 unk144 = 0.0f;               // +0x144
+        f32 unk148 = 0.0f;               // +0x148
+        f32 unk14c = 0.0f;               // +0x14c
+        f32 unk150 = 0.0f;               // +0x150
+        u8 reserved154[0x338 - 0x154] = {};
+        f32 unk338 = 0.0f;               // +0x338
+        f32 unk33c = 0.0f;               // +0x33c
+        u8 reserved340[4] = {};
+        f32 unk344 = 0.0f;               // +0x344
+        u8 reserved348[0x3d8 - 0x348] = {};
         u8 flags = 0;                    // +0x3d8
         u8 reserved3d9[7] = {};
         agl::TextureSamplerData depth;   // +0x3e0
@@ -41,6 +64,10 @@ struct LensFlareOcclusion {
         u8 reserved56c[4] = {};
         Result* pResults = nullptr;      // +0x570
     };
+    static_assert(NN_OFFSETOF(View, rows2) == 0xe8);
+    static_assert(NN_OFFSETOF(View, unk128) == 0x128);
+    static_assert(NN_OFFSETOF(View, unk150) == 0x150);
+    static_assert(NN_OFFSETOF(View, unk344) == 0x344);
     static_assert(NN_OFFSETOF(View, flags) == 0x3d8);
     static_assert(NN_OFFSETOF(View, depth) == 0x3e0);
     static_assert(NN_OFFSETOF(View, viewport) == 0x4d8);
@@ -59,7 +86,11 @@ struct LensFlareOcclusion {
     agl::DrawState state;                // +0x018
     u8 reserved08c[1] = {};
     u8 flags = 0;                        // +0x08d: Flag_*; bits 2 and 3: the program
-    u8 reserved08e[0xc0 - 0x8e] = {};
+    u8 reserved08e[0xa4 - 0x8e] = {};
+    f32 unka4 = 0.0f;                    // +0x0a4
+    u8 reserveda8[4] = {};
+    f32 unkac = 0.0f;                    // +0x0ac: negated for a view whose depth is not reversed
+    u8 reservedb0[0xc0 - 0xb0] = {};
     agl::VertexArray vertices;           // +0x0c0
     u8 reserved2a0[0x448 - 0x2a0] = {};
     agl::IndexStream points;             // +0x448
@@ -67,9 +98,13 @@ struct LensFlareOcclusion {
     View& GetView(u32 view) const { return pViews[view < viewCount ? view : 0u]; }
     /// (f_809ed4d0)
     void Draw(agl::DrawHolder& holder, u32 view, agl::RenderTarget& depth);
+    /// The view's block: its rows and values, then flushed, when the occlusion is on
+    GUEST_REPLACE(lens_flare_occlusion_block_write) void WriteBlock(u32 view);
 };
 static_assert(NN_OFFSETOF(LensFlareOcclusion, state) == 0x18);
 static_assert(NN_OFFSETOF(LensFlareOcclusion, flags) == 0x8d);
+static_assert(NN_OFFSETOF(LensFlareOcclusion, unka4) == 0xa4);
+static_assert(NN_OFFSETOF(LensFlareOcclusion, unkac) == 0xac);
 static_assert(NN_OFFSETOF(LensFlareOcclusion, vertices) == 0xc0);
 static_assert(NN_OFFSETOF(LensFlareOcclusion, points) == 0x448);
 

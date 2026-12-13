@@ -52,7 +52,7 @@ bool LocalShadowLight::UpdateResolve(const LocalShadowManager& manager) {
 
 void LocalShadowLight::WriteTextureHandle() {
     constexpr usize kMapOffset = 0x100;
-    WriteLocalShadowHandle(reinterpret_cast<u8*>(this) + kMapOffset);
+    reinterpret_cast<LocalShadowMap*>(reinterpret_cast<u8*>(this) + kMapOffset)->WriteTextureHandle();
 }
 
 void EnvBa0::WriteLight(LocalShadowLight& light, const LocalShadowManager& manager) {

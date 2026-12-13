@@ -8,6 +8,8 @@
 
 namespace agl {
 
+struct TextureSamplerData;
+
 }  // namespace agl
 
 namespace gsys {
@@ -17,6 +19,10 @@ struct BakeRecordBuffer;
 
 /// A bake data element (bkdat DataElement, bake_data_element_parse): its models' records
 struct GUEST_CLASS(vt_bake_data_element) BakeDataElement {
+    /// Its textures' count (+0x70)
+    GUEST_VIRTUAL(0x10) s32 GetTextureCount() const;
+    /// A texture's name (+0x78), the empty one out of range
+    GUEST_VIRTUAL(0x18) const char* GetTextureName(s32 index) const;
     /// Its record total (+0x84)
     GUEST_VIRTUAL(0x70) s32 GetRecordCount() const;
     /// bake_records_fill: its records written at *ppCursor, which it moves past them, with the textures' handles;
@@ -28,6 +34,8 @@ struct GUEST_CLASS(vt_bake_data_element) BakeDataElement {
 struct GUEST_CLASS(vt_bake_record_source) BakeRecordSource {
     /// The record buffer (the manager's +0x10)
     GUEST_VIRTUAL(0x0) BakeRecordBuffer* GetBuffer() const;
+    /// The sampler of the records' textures (the manager's +0x18)
+    GUEST_VIRTUAL(0x8) agl::TextureSamplerData* GetSampler() const;
 };
 
 /// The records the shaders read for the baked materials
@@ -55,6 +63,11 @@ struct BakeRecordRange {
     /// The element's records into the buffer at the first record, flushed when they all fit (the place, the element
     /// and the textures' handles there); false when it could not, or they did not fill the element's count
     GUEST_REPLACE(probe_storage_records_write) bool WriteRecords(const BakeRecordSource& source) const;
+    /// The element's textures requested by name and their handles with the source's sampler made; false when one
+    /// could not be (those requested before it given back), when it has them already or has more than HandleCount
+    GUEST_REPLACE(bake_records_textures_request) bool RequestTextures(const BakeRecordSource& source);
+    /// The first count of the element's textures given back (all of them for 0) and their handles cleared
+    GUEST_CALL(bake_records_textures_release) void ReleaseTextures(u32 count);
 
     const BakeDataElement* pElement = nullptr;   // +0x08
     const BakeRecordBuffer* pBuffer = nullptr;   // +0x10
@@ -108,5 +121,8 @@ struct BakeRecordManager {
 };
 static_assert(NN_OFFSETOF(BakeRecordManager, slots) == 0x110);
 static_assert(NN_OFFSETOF(BakeRecordManager, elementCount) == 0x12c);
+
+/// "NBake": who holds a bake's texture, in the texture's list of holders
+__attribute__((weak)) extern const char pBakeTextureHolderName[];
 
 }  // namespace gsys

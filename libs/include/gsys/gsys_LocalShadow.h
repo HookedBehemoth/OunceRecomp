@@ -466,6 +466,8 @@ struct LocalShadowMap {
     /// The map is drawn to (pass_local_shadow_depth), and no longer (f_802b7db0)
     GUEST_REPLACE(pass_local_shadow_depth) void Begin(agl::DrawHolder& holder, bool isCleared);
     void End(agl::DrawHolder& holder);
+    /// The sampler's handle into *pTextureHandle, when there is one (its changes registered first)
+    GUEST_REPLACE(local_shadow_handle_write) void WriteTextureHandle();
     /// The camera and projection from the box and the direction (engine function, not ported: f_8122c190)
     void UpdateCamera();
 };

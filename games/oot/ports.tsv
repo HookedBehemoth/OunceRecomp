@@ -800,6 +800,7 @@ address	label	how	symbol	file
 80af4440	-	citation	gsys::RadialBlurRenderer::OnCalc	libs/src/gsys/gsys_VfxMeshRenderer.cpp
 80af5250	agl_storage_buffer_bind	replace	agl::BindStorageBuffer	libs/include/agl/agl_BlockBind.h
 80b021e0	gfx_volume_flags_read	citation	gsys::GraphicsVolume::ReadParams	libs/include/gsys/gsys_VolumeFlags.h
+80b19360	lens_flare_occlusion_block_write	replace	gsys::LensFlareOcclusion::WriteBlock	libs/include/gsys/gsys_LensFlare.h
 80b24b10	job_queue_cancel	citation	engine::res::CancelJob	libs/include/engine/engine_Resource.h
 80b59e60	-	citation	gsys::ProbeScene::Finalize	libs/include/gsys/gsys_BakeStream.h
 80b5b7a0	agl_memory_pool_destruct	citation+replace	agl::GPUMemBlockBase::Destruct	libs/include/agl/agl_GPUMemBlock.h
@@ -824,6 +825,7 @@ address	label	how	symbol	file
 80c4e250	storage_block_create	citation	gsys::BakeRecordManager::Initialize	libs/include/gsys/gsys_BakeRecords.h
 80c4e570	bake_records_first_index	citation	gsys::BakeRecordManager::GetFirstRecord	libs/include/gsys/gsys_BakeRecords.h
 80c4e880	probe_storage_records_write	replace	gsys::BakeRecordRange::WriteRecords	libs/include/gsys/gsys_BakeRecords.h
+80c4ee30	bake_records_textures_request	replace	gsys::BakeRecordRange::RequestTextures	libs/include/gsys/gsys_BakeRecords.h
 80c4fc60	-	citation	gsys::GpuTimestampSet::Clear	libs/include/gsys/gsys_DynamicResolution.h
 80c55150	model_view_param_set	citation	gsys::SetModelViewParam	libs/include/gsys/gsys_ModelUnit.h
 80c583d0	ubo_object_flush	replace	agl::UniformBlock::FlushElement	libs/include/agl/agl_DrawContext.h
@@ -1389,6 +1391,7 @@ address	label	how	symbol	file
 831e4400	-	citation	gsys::RmShadowBoxList::FreeBox	libs/include/gsys/gsys_Env.h
 831e4a50	scene_fluid_push_collider	citation+replace	gsys::PushFluidCollider	libs/include/gsys/gsys_PushQueues.h
 831e5990	-	citation	gsys::Renderer::DrawStoredMap	libs/src/gsys/gsys_LocalShadowResolve.cpp
+831e6360	local_shadow_handle_write	replace	gsys::LocalShadowMap::WriteTextureHandle	libs/include/gsys/gsys_LocalShadow.h
 831e6570	model_list_env_record_apply	citation	gsys::ApplyEnvRecord	libs/include/gsys/gsys_ModelComponent.h
 831f0050	model_list_switch_set	citation	gsys::SetModelListSwitch	libs/include/gsys/gsys_ModelComponent.h
 831f25a0	-	citation	gsys::RunSceneFrameJob	libs/include/gsys/gsys_SceneJobs.h

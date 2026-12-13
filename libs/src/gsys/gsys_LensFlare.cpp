@@ -18,12 +18,54 @@ const agl::ShaderProgramVariations& GetVariations(agl::SystemShaderProgram index
 
 agl::TextureSampler& AsSampler(agl::TextureSamplerData& sampler) { return sampler; }
 
+/// Rows of four words into a member's array: whole when its elements are vec4s, else one by one at its stride
+void WriteMemberRows(const agl::UniformBlock& block, s32 member, const nn::util::Float4* pRows, s32 rowCount) {
+    constexpr u32 kRowWords = 4;
+    const u32 stride = block.GetMemberStride(member);
+    u8* pData = block.GetMemberData(member);
+    if (stride == kRowWords) {
+        nn::util::CopyMemory(pData, pRows, static_cast<usize>(rowCount) * sizeof(nn::util::Float4));
+        return;
+    }
+    for (s32 row = 0; row < rowCount; ++row) {
+        nn::util::CopyMemory(pData + static_cast<usize>(row) * stride * sizeof(u32), &pRows[row], sizeof(nn::util::Float4));
+    }
+}
+
+template <typename T>
+void WriteMemberValue(const agl::UniformBlock& block, s32 member, const T& value) {
+    nn::util::CopyMemory(block.GetMemberData(member), &value, sizeof(T));
+}
+
 void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block) {
     agl::record::ResolveProgram(program.state.lock, program);
     agl::record::BindBlock(block, holder, program.GetUniformBlockLocation(0), 0);
 }
 
 }  // namespace
+
+void LensFlareOcclusion::WriteBlock(u32 viewIndex) {
+    if ((flags & Flag_On) == 0) return;
+    const View& view = GetView(viewIndex);
+    const agl::UniformBlock& block = view.block;
+    WriteMemberRows(block, View::Member_Rows0, view.rows0, 3);
+    WriteMemberRows(block, View::Member_Rows1, view.rows1, 3);
+    WriteMemberRows(block, View::Member_Rows2, view.rows2, 4);
+    nn::util::CopyMemory(block.GetMemberData(View::Member_Unk128), view.unk128, sizeof(view.unk128));
+    WriteMemberValue(block, View::Member_Unk338, view.unk338);
+    WriteMemberValue(block, View::Member_Range, view.unk33c - view.unk338);
+    WriteMemberValue(block, View::Member_Unk344, view.unk344);
+    WriteMemberValue(block, View::Member_Unka4, unka4);
+    WriteMemberValue(block, View::Member_Unkac, (view.flags & View::Flag_DepthIsReversed) != 0 ? unkac : -unkac);
+    WriteMemberValue(block, View::Member_Unk138, view.unk138);
+    WriteMemberValue(block, View::Member_Unk13c, view.unk13c);
+    WriteMemberValue(block, View::Member_Unk140, view.unk140);
+    WriteMemberValue(block, View::Member_Unk144, view.unk144);
+    WriteMemberValue(block, View::Member_Unk148, view.unk148);
+    WriteMemberValue(block, View::Member_Unk14c, view.unk14c);
+    WriteMemberValue(block, View::Member_Unk150, view.unk150);
+    block.FlushCurrentCopy();
+}
 
 void LensFlareOcclusion::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::RenderTarget& depthTarget) {
     if ((flags & Flag_On) == 0) return;

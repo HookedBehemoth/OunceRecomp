@@ -7,6 +7,8 @@
 #include <unordered_map>
 
 #include "agl/agl_LocalTargets.h"
+#include "agl/agl_TextureSampling.h"
+#include "nn/gfx/gfx_Texture.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "gsys/gsys_LocalShadow.h"
@@ -159,6 +161,12 @@ u32 GetTextureSize(const LocalShadowMap& map, u32 size) {
 }
 
 }  // namespace
+
+void LocalShadowMap::WriteTextureHandle() {
+    if (pTextureHandle == nullptr) return;
+    sampler.Refresh();
+    *pTextureHandle = nn::gfx::GetTextureHandle(&agl::GetGraphicsDevice().pNvnDevice, sampler.textureId, sampler.samplerId);
+}
 
 void LocalShadowMap::Begin(agl::DrawHolder& holder, bool isCleared) {
     const agl::record::ShownTexture* pShown = reinterpret_cast<const agl::record::ShownTexture*>(ownTexture);
