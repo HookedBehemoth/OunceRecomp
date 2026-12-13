@@ -100,7 +100,8 @@ struct FluidTextureBlock {
 };
 static_assert(sizeof(FluidTextureBlock) == 0x30);
 
-/// cUBO
+/// cUBO: the uniform block of eularian_fluid_simulation and eularian_fluid_simulation_draw (AglShader.sharcb). The c
+/// names are the members' in the programs' reflection (tools/dump/sharcb.py --blocks); a word no program reads has none
 struct FluidBlock {
     u32 resolution = 0;                         // +0x000
     f32 cellsPerUnit = 0.0f;                    // +0x004: cResByFluidSize
@@ -108,7 +109,7 @@ struct FluidBlock {
     f32 volumeLevelAdd = 0.0f;                  // +0x00c
     f32 unk10 = 0.0f;                           // +0x010
     f32 velocityDamping = 0.0f;                 // +0x014
-    f32 unk18 = 0.0f;                           // +0x018
+    f32 vorticity = 0.0f;                       // +0x018
     f32 stepRate = 0.0f;                        // +0x01c
     nn::util::Float3 mainLightColor{};          // +0x020
     f32 densityBoostRatio = 0.0f;               // +0x02c
@@ -149,24 +150,26 @@ struct FluidBlock {
     nn::util::Float3 emission{};                // +0x270
     f32 flowMapIndoorAttenuation = 0.0f;        // +0x27c
     u32 unk280[2] = {};                         // +0x280: not written
-    f32 unk288 = 0.0f;                          // +0x288: EnvFluid::unk54
+    f32 rawVelocityDamping = 0.0f;              // +0x288: EnvFluid::velocityDamping (velocityDamping above is per step)
     u32 innerMaskType = 0;                      // +0x28c
-    f32 unk290 = 0.0f;                          // +0x290: cells per unit times the time step
-    u32 unk294 = 0;
-    u32 unk298[2] = {};
-    u32 unk2a0 = 0;                             // +0x2a0: EnvFluid::Flag_Unk20
-    f32 unk2a4 = 0.0f;                          // +0x2a4: 1
-    f32 unk2a8 = 0.0f;                          // +0x2a8: 0.04
-    u32 unk2ac = 0;
+    f32 debugOverwriteSpeed = 0.0f;             // +0x290: written as cells per unit times the time step
+    u32 debugOverwriteAngle = 0;                // +0x294
+    u32 heightMapRenderType = 0;                // +0x298
+    u32 unk29c = 0;
+    u32 isEnableHeatmap = 0;                    // +0x2a0: EnvFluid::Flag_Heatmap
+    f32 debugMaxValue = 0.0f;                   // +0x2a4: 1
+    f32 heightMapYOffset = 0.0f;                // +0x2a8: 0.04
+    u32 heightMapIndex = 0;                     // +0x2ac
     u32 unk2b0[3] = {};                         // +0x2b0: not written
-    u32 unk2bc = 0;
+    u32 debugHeightMapBitFlagType = 0;          // +0x2bc
 };
 static_assert(NN_OFFSETOF(FluidBlock, cameraInGrid) == 0x80);
 static_assert(NN_OFFSETOF(FluidBlock, viewProjection) == 0x1b0);
 static_assert(NN_OFFSETOF(FluidBlock, cameraPosition) == 0x210);
 static_assert(NN_OFFSETOF(FluidBlock, worldWind) == 0x250);
-static_assert(NN_OFFSETOF(FluidBlock, unk288) == 0x288);
-static_assert(NN_OFFSETOF(FluidBlock, unk2a4) == 0x2a4);
+static_assert(NN_OFFSETOF(FluidBlock, rawVelocityDamping) == 0x288);
+static_assert(NN_OFFSETOF(FluidBlock, debugMaxValue) == 0x2a4);
+static_assert(NN_OFFSETOF(FluidBlock, debugHeightMapBitFlagType) == 0x2bc);
 static_assert(sizeof(FluidBlock) == 0x2c0);
 
 /// The running event's names (EnvEvent::pName): which of them runs

@@ -498,7 +498,7 @@ struct EnvFluid {
     static constexpr u32 Flag_Resting = 1u << 14;        // the grid is left where it is
     static constexpr u32 Flag_NoStep = 1u << 15;
     static constexpr u32 Flag_StopOnce = 1u << 18;       // Flag_Stopped for one update
-    static constexpr u32 Flag_Unk20 = 1u << 20;
+    static constexpr u32 Flag_Heatmap = 1u << 20;        // the simulation's cIsEnableHeatmap
     static constexpr u32 Flag_Unk21 = 1u << 21;          // (meaning U: a last step of the simulation)
     static constexpr u32 Flag_SineTime = 1u << 22;
     static constexpr u32 Flag_LargeGrid = 1u << 23;
@@ -514,13 +514,13 @@ struct EnvFluid {
     const agl::ShaderProgram* pSimulationProgram = nullptr;   // +0x38
     const agl::ShaderProgram* pVolumeProgram = nullptr;   // +0x40: what draws the volume
     u8 reserved48[4] = {};
-    f32 unk4c = 0.0f;                // +0x4c
+    f32 vorticity = 0.0f;            // +0x4c: the simulation's cVorticity without wind
     f32 unk50 = 0.0f;                // +0x50
-    f32 unk54 = 0.0f;                // +0x54
+    f32 velocityDamping = 0.0f;      // +0x54: cRawVelocityDamping (cVelocityDamping: to the power of the step rate)
     f32 unk58 = 0.0f;                // +0x58
     f32 unk5c = 0.0f;                // +0x5c: of the wind's x and z
     f32 unk60 = 0.0f;                // +0x60: and its y
-    f32 unk64 = 0.0f;                // +0x64
+    f32 vorticityByWindSpeed = 0.0f; // +0x64: added to cVorticity for each unit of the wind's speed
     f32 unk68 = 0.0f;                // +0x68
     f32 unk6c = 0.0f;                // +0x6c
     f32 unk70 = 0.0f;                // +0x70

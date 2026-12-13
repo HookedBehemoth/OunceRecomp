@@ -244,7 +244,7 @@ void SetMainLight(FluidBlock& block, const EnvLightState& light, f32 areaIntensi
 
 void SetWind(FluidBlock& block, const EnvFluid& fluid, const VfxGsysState& vfx, f32 multiplier) {
     const f32 speed = vfx.windSpeed;
-    block.unk18 = nn::util::math::fma(fluid.unk64, speed, fluid.unk4c);
+    block.vorticity = nn::util::math::fma(fluid.vorticityByWindSpeed, speed, fluid.vorticity);
     block.worldWind = {fluid.unk5c * speed * vfx.windDirection.x, fluid.unk5c * speed * vfx.windDirection.z, fluid.unk60 * speed,
                        multiplier};
 }
@@ -294,8 +294,8 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
     block.gridSize = static_cast<u32>(gridSize);
     block.stepRate = stepRate;
     block.unk10 = nn::util::math::pow(fluid.unk50, stepRate);
-    block.velocityDamping = nn::util::math::pow(fluid.unk54, stepRate);
-    block.unk288 = fluid.unk54;
+    block.velocityDamping = nn::util::math::pow(fluid.velocityDamping, stepRate);
+    block.rawVelocityDamping = fluid.velocityDamping;
     if (GameBancParamResource* pResource = AcquireStageResource(*static_cast<const StageParamOwner*>(hr_pStageOwner))) {
         SetHeightMap(fluid, block, *pResource->pParam, height);
         ReleaseStageResource(pResource, static_cast<ResourceReleaseQueue*>(hr_pReleaseQueue));
@@ -303,9 +303,9 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
 
     const bool isReset = (fluid.flags & EnvFluid::Flag_Reset) != 0 && area.enableResetOnSwitch == 1;
     if ((fluid.flags & EnvFluid::Flag_Highest) != 0 || isReset) block.highQuality = area.highQuality;
-    block.unk2a0 = (fluid.flags & EnvFluid::Flag_Unk20) != 0 ? 1 : 0;
-    block.unk2a4 = 1.0f;
-    block.unk2a8 = 0.04f;
+    block.isEnableHeatmap = (fluid.flags & EnvFluid::Flag_Heatmap) != 0 ? 1 : 0;
+    block.debugMaxValue = 1.0f;
+    block.heightMapYOffset = 0.04f;
     block.unk3c = fluid.unk68;
     block.unk78 = fluid.unk70;
     block.unk7c = fluid.unk6c * 0.5f;
@@ -322,10 +322,10 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
         if ((scene.pVolumeFog->enabled & 1) != 0) fluid.flags |= EnvFluid::Flag_FogEnabled;
     }
     SetMainLight(block, *scene.lights.pMain, area.mainLightIntensity);
-    block.unk290 = timeStep * CellsPerUnit;
+    block.debugOverwriteSpeed = timeStep * CellsPerUnit;
     if ((fluid.flags & EnvFluid::Flag_SineTime) != 0) {
         fluidView.sineTime += timeStep;
-        block.unk290 *= nn::util::math::sin(fluidView.sineTime * Pi2) * 0.5f + 0.5f;
+        block.debugOverwriteSpeed *= nn::util::math::sin(fluidView.sineTime * Pi2) * 0.5f + 0.5f;
     }
     SetWind(block, fluid, vfx, area.worldWindMultiplier);
     block.currentOrigin = {static_cast<f32>(isRebased ? fluidView.originX : move.oldOriginX),
