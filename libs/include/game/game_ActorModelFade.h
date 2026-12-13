@@ -4,6 +4,7 @@
 #include "engine/engine_Boundary.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 
 namespace game {
@@ -161,24 +162,37 @@ struct ActorAttachment {
     ActorAttachmentState* pState;            // +0x28
 };
 
+/// The actor's state (+0x2c): the ones libs looks at
+enum class ActorState : s32 {
+    Active = 4,
+    Deleting = 5,
+};
+/// The actor's state flags (+0x30)
+enum class ActorStateFlag : u32 {
+    Deleting = 1u << 16,
+    Sleeping = 1u << 18,
+};
+NN_UTIL_ENUM_FLAGS(ActorStateFlag)
+/// The actor's calc flags of the frame (+0x6a4)
+enum class ActorCalcFlag : u32 {
+    TimerStep = 1u << 0,       // the frame timer's steps (else the arguments')
+    NoHashC = 1u << 3,         // the frame's third flag is not looked at
+    ModelOnly = 1u << 6,       // the model's own steps alone this frame
+    Skip = 1u << 7,            // nothing this frame
+    PostCalc = 1u << 13,       // the post-calc runs
+    PostCalcAlways = 0xc000,   // ... whatever the attachments
+    ModelBusy = 1u << 29,
+};
+NN_UTIL_ENUM_FLAGS(ActorCalcFlag)
+/// The actor's flags at +0x760
+enum class ActorFlag760 : u32 {
+    EventSent = 1u << 21,
+    KeepShown = 1u << 26,
+};
+NN_UTIL_ENUM_FLAGS(ActorFlag760)
+
 /// The actor (an engine actor; its class is not known): the fade's and the model calc's fields
 struct GUEST_CLASS() ActorFadeOwner {
-    static constexpr s32 State_Active = 4;
-    static constexpr s32 State_Deleting = 5;
-    static constexpr u32 StateFlag_Deleting = 1u << 16;
-    static constexpr u32 StateFlag_Sleeping = 1u << 18;
-    // calcFlags (+0x6a4)
-    static constexpr u32 CalcFlag_TimerStep = 1u << 0;      // the frame timer's steps (else the arguments')
-    static constexpr u32 CalcFlag_NoHashC = 1u << 3;        // the frame's third flag is not looked at
-    static constexpr u32 CalcFlag_ModelOnly = 1u << 6;      // the model's own steps alone this frame
-    static constexpr u32 CalcFlag_Skip = 1u << 7;           // nothing this frame
-    static constexpr u32 CalcFlag_PostCalc = 1u << 13;      // the post-calc runs
-    static constexpr u32 CalcFlag_PostCalcAlways = 0xc000;  // ... whatever the attachments
-    static constexpr u32 CalcFlag_ModelBusy = 1u << 29;
-    // flags760 (+0x760)
-    static constexpr u32 Flag760_EventSent = 1u << 21;
-    static constexpr u32 Flag760_KeepShown = 1u << 26;
-
     /// whether the actor is awake (its model switch follows flags464 then)
     GUEST_VIRTUAL(0x110) bool IsAwake();
     /// the request of the frame for actor_request_a (true: one, its kind in *pKind)
@@ -197,8 +211,8 @@ struct GUEST_CLASS() ActorFadeOwner {
     GUEST_VIRTUAL(0x880) bool IsRankable();
 
     u8 reserved000[0x2c];
-    s32 state;                                // +0x2c
-    u32 stateFlags;                           // +0x30: StateFlag_*
+    ActorState state;                         // +0x2c
+    ActorStateFlag stateFlags;                // +0x30
     u8 reserved034[0x270 - 0x34];
     ActorFadeModelHolder* pModelHolder;       // +0x270
     u8 reserved278[0x2c0 - 0x278];
@@ -218,14 +232,14 @@ struct GUEST_CLASS() ActorFadeOwner {
     u32 flags4a8;                             // +0x4a8: bit 0: the record's link to update
     u32 request;                              // +0x4ac: bits 0..1 the request function (actor_request_a..c), 2..5 its kind
     u8 reserved4b0[0x518 - 0x4b0];
-    u8 flags518;                              // +0x518: bits 0..3: a model-only frame still checks CalcFlag_Skip
+    u8 flags518;                              // +0x518: bits 0..3: a model-only frame still checks ActorCalcFlag::Skip
     u8 flags519;                              // +0x519: bit 2: the model switch is on
     u8 reserved51a[0x6a4 - 0x51a];
-    u32 calcFlags;                            // +0x6a4: CalcFlag_*
+    ActorCalcFlag calcFlags;                  // +0x6a4
     u8 reserved6a8[4];
     u32 calcFrame;                            // +0x6ac: the frame calcFlags were made in
     u8 reserved6b0[0x760 - 0x6b0];
-    u32 flags760;                             // +0x760: Flag760_*
+    ActorFlag760 flags760;                    // +0x760
 };
 static_assert(NN_OFFSETOF(ActorFadeOwner, state) == 0x2c);
 static_assert(NN_OFFSETOF(ActorFadeOwner, stateFlags) == 0x30);

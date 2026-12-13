@@ -130,7 +130,7 @@ void WriteBlocks(ActorModelFade& fade, const ActorModelParam* pParam, const Acto
 /// The target mode: toward the parameter's target (1 while the fade does not fade, at a sixth a frame)
 void UpdateTarget(ActorModelFade& fade, f32 frameRate) {
     const ActorModelParam* pParam = TakeParam(fade);
-    if (fade.pOwner->state != ActorFadeOwner::State_Active) return;
+    if (fade.pOwner->state != ActorState::Active) return;
     if ((fade.flags & ActorModelFade::Flag_Fades) == 0) {
         const f32 step = frameRate * DefaultRate;
         const f32 current = fade.fade;
@@ -168,7 +168,7 @@ void UpdateTarget(ActorModelFade& fade, f32 frameRate) {
 /// every eighth frame while the fade fades and something is shown
 void UpdateVisibility(ActorModelFade& fade, f32 frameRate) {
     const ActorModelParam* pParam = TakeParam(fade);
-    if (fade.pOwner->state != ActorFadeOwner::State_Active) {
+    if (fade.pOwner->state != ActorState::Active) {
         fade.frameCounter = 0;
         return;
     }

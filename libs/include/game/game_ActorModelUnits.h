@@ -9,6 +9,7 @@
 #include "game/game_ActorModelFade.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 
 namespace gsys {
@@ -51,14 +52,16 @@ struct GUEST_CLASS() ActorBodyShape {
     /// The body's centre in the body's space
     GUEST_VIRTUAL(0x28) void GetCenter(nn::util::Float3* pCenter, const ActorBody* pBody);
 };
+enum class ActorBodyFlag : u64 {
+    Inactive = 3ull << 6,   // either bit: the body does not move by itself
+    Lit = 1ull << 15,
+};
+NN_UTIL_ENUM_FLAGS(ActorBodyFlag)
 struct ActorBody {
-    static constexpr u64 Flag_Inactive = 3ull << 6;    // either bit: the body does not move by itself
-    static constexpr u64 Flag_Lit = 1ull << 15;
-
     u8 reserved000[0x38];
     nn::os::MutexType mutex;                            // +0x38
     u8 reserved058[0x70 - 0x58];
-    u64 flags;                                          // +0x70: Flag_*
+    ActorBodyFlag flags;                                // +0x70
     ActorBodyShape* pShape;                             // +0x78
     nn::util::MatrixRowMajor4x3f transform;            // +0x80
     nn::util::MatrixRowMajor4x3f previous;             // +0xb0
@@ -202,31 +205,32 @@ static_assert(NN_OFFSETOF(ActorModelLink, pSlots) == 0x18);
 static_assert(NN_OFFSETOF(ActorModelLink, castFlags) == 0x8c);
 
 /// The unit's LOD requests (+0x58): a request named by a hash (the game's code adds it)
+/// The requests a unit adds, by their hash
+enum class ActorLodRequest : u32 { Lod = 0x9610d708 };
 struct ActorLodRequests {
-    static constexpr u32 Request_Lod = 0x9610d708;
-
     u8 reserved00[0x48];
     u32 flags;                                          // +0x48: bit 6: no ranking
 };
 static_assert(NN_OFFSETOF(ActorLodRequests, flags) == 0x48);
-GUEST_CALL(actor_lod_request_add) void AddLodRequest(ActorLodRequests* pRequests, const u32* pHash);
+GUEST_CALL(actor_lod_request_add) void AddLodRequest(ActorLodRequests* pRequests, const ActorLodRequest* pHash);
 
 /// The unit's occlusion query (+0xa0): its report block and the stages of the block's three rows
+enum class ActorQueryFlag : u8 {
+    Read = 1u << 0,
+    Visible = 1u << 1,
+    Immediate = 1u << 2,   // its queue reads it the same frame
+};
+NN_UTIL_ENUM_FLAGS(ActorQueryFlag)
+/// A row's stage: issued, then waiting a frame (unless immediate), then ready to read
+enum class ActorQueryStage : u8 { None = 0, Issued = 1, Waiting = 2, Ready = 3 };
 struct ActorUnitQuery {
-    static constexpr u8 Flag_Read = 1u << 0;
-    static constexpr u8 Flag_Visible = 1u << 1;
-    static constexpr u8 Flag_Immediate = 1u << 2;
-    static constexpr u8 Stage_Issued = 1;
-    static constexpr u8 Stage_Waiting = 2;
-    static constexpr u8 Stage_Ready = 3;
-
     u8 reserved00[8];
     gsys::QueryBlock* pBlock;                           // +0x08
     u8 reserved10[8];
     u64 result;                                         // +0x18
-    u8 flags;                                           // +0x20: Flag_*
+    ActorQueryFlag flags;                               // +0x20
     u8 queue;                                           // +0x21: the render pipeline whose queue takes it
-    u8 stages[3];                                       // +0x22: by row
+    ActorQueryStage stages[3];                          // +0x22: by row
 };
 static_assert(NN_OFFSETOF(ActorUnitQuery, result) == 0x18);
 static_assert(NN_OFFSETOF(ActorUnitQuery, stages) == 0x22);
@@ -346,11 +350,14 @@ struct GUEST_CLASS() ActorUnitFilter {
 };
 
 /// A job of the units' step: its threads take the units off the stack
+enum class ActorUnitJobMode : u8 {
+    NoDistanceLod = 1u << 0,
+    ForceLod = 1u << 1,
+    NoQueryHold = 1u << 4,
+};
+NN_UTIL_ENUM_FLAGS(ActorUnitJobMode)
 struct ActorModelUnitJob {
     static constexpr s32 RankCategoryCount = 3;
-    static constexpr u8 Mode_NoDistanceLod = 1u << 0;
-    static constexpr u8 Mode_ForceLod = 1u << 1;
-    static constexpr u8 Mode_NoQueryHold = 1u << 4;
 
     u8 reserved000[0x38];
     const u8* pFirstUnitNode;                           // +0x038: of the units' list (its node offset +0x44)
@@ -370,7 +377,7 @@ struct ActorModelUnitJob {
     u8 reserved92c[0x950 - 0x92c];
     ActorUnitFilter* pFilter;                           // +0x950
     u8 reserved958[0x9f0 - 0x958];
-    u8 mode;                                            // +0x9f0: Mode_*
+    ActorUnitJobMode mode;                              // +0x9f0
     u8 queryPhase;                                      // +0x9f1: bit 0
 };
 static_assert(NN_OFFSETOF(ActorModelUnitJob, mutex) == 0x48);

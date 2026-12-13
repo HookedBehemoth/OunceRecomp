@@ -222,7 +222,7 @@ LinkStep FollowLink(ActorModelUnitA& unit) {
         pNext = pProc->pModelHolder->pUnitA;
         if (IsLinkDetached(pNext)) return {nullptr, nullptr, false};
     }
-    return {pLink, pNext, (pProc->state & ~1) == ActorFadeOwner::State_Active};
+    return {pLink, pNext, (nn::util::ToUnderlying(pProc->state) & ~1) == nn::util::ToUnderlying(ActorState::Active)};
 }
 
 /// The units a link has led to (a ring of 32, the game's)
@@ -514,7 +514,7 @@ u64 UpdateMotion(ActorModelUnitA& unit, u64 shownFlags, const ActorBody* pSingle
     u64 lit = 0;
     bool hasActive = false;
     if (pSingle != nullptr) {
-        const u64 bodyFlags = pSingle->flags;
+        const ActorBodyFlag bodyFlags = pSingle->flags;
         if ((shownFlags & UnitFlag::LitBodies) == 0) {
             moved = 1;
             if (IsBodyStill(*pSingle)) {
@@ -522,9 +522,9 @@ u64 UpdateMotion(ActorModelUnitA& unit, u64 shownFlags, const ActorBody* pSingle
                 moved = IsMatrixNearlyEqual(kMatrixStill, &pSingle->transform, &m) ? 0 : 1;
             }
         } else {
-            moved = (bodyFlags >> 15) & 1;
+            moved = nn::util::HasAny(bodyFlags, ActorBodyFlag::Lit);
         }
-        lit = (bodyFlags >> 15) & 1;
+        lit = nn::util::HasAny(bodyFlags, ActorBodyFlag::Lit);
         if (lit != 0 && moved != 0) {
             return (unit.flags & ~UnitFlag::MotionMask) | UnitFlag::MotionStill | UnitFlag::MotionLit | UnitFlag::MotionTested;
         }
@@ -540,14 +540,14 @@ u64 UpdateMotion(ActorModelUnitA& unit, u64 shownFlags, const ActorBody* pSingle
         for (s32 i = 0; i < pGroup->bodyCount; ++i) {
             const ActorBody& body = *pGroup->pBodies[i].pBody;
             u64 result;
-            if ((body.flags & ActorBody::Flag_Inactive) == 0) {
-                lit = lit == 0 ? (body.flags >> 15) & 1 : 1;
+            if (!nn::util::HasAny(body.flags, ActorBodyFlag::Inactive)) {
+                lit = lit == 0 ? nn::util::HasAny(body.flags, ActorBodyFlag::Lit) : 1;
                 anyActive = true;
                 isTested = true;
                 result = 1;
                 if ((prev & 1) == 0) {
                     result = (shownFlags & UnitFlag::LitBodies) != 0
-                                 ? (body.flags >> 15) & 1
+                                 ? nn::util::HasAny(body.flags, ActorBodyFlag::Lit)
                                  : (HasBodyMoved(unit, *pPhysics, body, isTested, g, i) ? 1 : 0);
                 }
             } else if (pParam == nullptr) {
@@ -555,7 +555,7 @@ u64 UpdateMotion(ActorModelUnitA& unit, u64 shownFlags, const ActorBody* pSingle
                 if ((prev & 1) == 0) {
                     isTested = false;
                     result = (shownFlags & UnitFlag::LitBodies) != 0
-                                 ? (body.flags >> 15) & 1
+                                 ? nn::util::HasAny(body.flags, ActorBodyFlag::Lit)
                                  : (HasBodyMoved(unit, *pPhysics, body, isTested, g, i) ? 1 : 0);
                 }
             } else if (((prev | ~static_cast<u64>(*GetParamStillBodies(pParam))) & 1) != 0) {
@@ -563,7 +563,7 @@ u64 UpdateMotion(ActorModelUnitA& unit, u64 shownFlags, const ActorBody* pSingle
             } else {
                 isTested = false;
                 result = (shownFlags & UnitFlag::LitBodies) != 0
-                             ? (body.flags >> 15) & 1
+                             ? nn::util::HasAny(body.flags, ActorBodyFlag::Lit)
                              : (HasBodyMoved(unit, *pPhysics, body, isTested, g, i) ? 1 : 0);
             }
             if ((result & 1) != 0 && lit != 0) {
@@ -708,12 +708,12 @@ made:
                 __builtin_fabsf(drift.z) <= kAngularStill) {
                 const ActorRigidShapes& shapes = *pObject->pShapes;
                 const ActorRigidShapeState* pState = shapes.pStates[shapes.current < 3 ? shapes.current : 0];
-                if (pState->kind != 1 || (pObject->pBody->flags & ActorBody::Flag_Inactive) != 0) isMoved = false;
+                if (pState->kind != 1 || nn::util::HasAny(pObject->pBody->flags, ActorBodyFlag::Inactive)) isMoved = false;
             }
         }
         state = isMoved ? (unit.flags | UnitFlag::Moved) : (unit.flags & ~UnitFlag::Moved);
     } else if ((shown & UnitFlag::LitBodies) != 0) {
-        state = (shown & ~UnitFlag::Moved) | (((pSingle->flags >> 15) & 1) << 31);
+        state = (shown & ~UnitFlag::Moved) | (static_cast<u64>(nn::util::HasAny(pSingle->flags, ActorBodyFlag::Lit)) << 31);
     } else {
         bool isMoved = true;
         if (IsBodyStill(*pSingle)) {
@@ -941,7 +941,7 @@ ViewScan ScanViews(ActorModelUnitJob& job, const ActorModelUnitA& unit, const Un
             }
         }
         if (pParam == nullptr || *GetParamDistanceLod(pParam) != 1) continue;
-        if ((job.mode & ActorModelUnitJob::Mode_NoDistanceLod) != 0) {
+        if (nn::util::HasAny(job.mode, ActorUnitJobMode::NoDistanceLod)) {
             scan.isOpen = false;
             scan.lodClass = 5;
             scan.visibility = 3;
@@ -1078,7 +1078,7 @@ void WaitLod(ActorModelUnitA& unit, bool isHeld) {
     ActorFadeOwner& actor = GetActor(unit);
     if ((unit.wants2 & Wants_LodWait) == 0) {
         if (unit.pLodRequests != nullptr) {
-            const u32 hash = ActorLodRequests::Request_Lod;
+            const ActorLodRequest hash = ActorLodRequest::Lod;
             AddLodRequest(unit.pLodRequests, &hash);
         }
         unit.wants2 |= Wants_LodWait;
@@ -1133,7 +1133,7 @@ f32 ScaleCullDistance(f32 distance, s32 mode, const nn::util::Float3& s) {
 void UpdateLod(ActorModelUnitJob& job, ActorModelUnitA& unit, const ViewScan& scan, f32 nearDistance) {
     const u64 flags = unit.flags;
     const ActorModelUnitParam* pParam = GetParam(unit);
-    if ((job.mode & ActorModelUnitJob::Mode_ForceLod) != 0 || (flags & UnitFlag::HiddenA) != 0 ||
+    if (nn::util::HasAny(job.mode, ActorUnitJobMode::ForceLod) || (flags & UnitFlag::HiddenA) != 0 ||
         (flags & UnitFlag::AlwaysShown) != 0) {
         SetLod(unit, 1, true);
         unit.wants2 &= ~Wants_LodWait;
@@ -1194,23 +1194,23 @@ void UpdateTime(ActorModelUnitA& unit) {
 /// The query's stages moved on: a ready row read (the first ready one), the issued ones waiting (ready at once when
 /// its queue is immediate)
 void ReadQueryStages(ActorUnitQuery& query) {
-    const u8 original = query.flags;
+    const ActorQueryFlag original = query.flags;
     query.result = ~0ull;
-    query.flags = (original & ~(ActorUnitQuery::Flag_Read | ActorUnitQuery::Flag_Visible)) | ActorUnitQuery::Flag_Visible;
+    query.flags = (original & ~(ActorQueryFlag::Read | ActorQueryFlag::Visible)) | ActorQueryFlag::Visible;
     for (s32 row = 0; row < 3; ++row) {
-        u8& stage = query.stages[row];
-        const u8 immediate = row == 0 ? original : query.flags;
-        if (stage == ActorUnitQuery::Stage_Issued) {
-            stage = (immediate & ActorUnitQuery::Flag_Immediate) != 0 ? ActorUnitQuery::Stage_Ready : ActorUnitQuery::Stage_Waiting;
-        } else if (stage == ActorUnitQuery::Stage_Waiting) {
-            stage = ActorUnitQuery::Stage_Ready;
-        } else if (stage == ActorUnitQuery::Stage_Ready && (query.flags & ActorUnitQuery::Flag_Read) == 0) {
+        ActorQueryStage& stage = query.stages[row];
+        const ActorQueryFlag immediate = row == 0 ? original : query.flags;
+        if (stage == ActorQueryStage::Issued) {
+            stage = nn::util::HasAny(immediate, ActorQueryFlag::Immediate) ? ActorQueryStage::Ready : ActorQueryStage::Waiting;
+        } else if (stage == ActorQueryStage::Waiting) {
+            stage = ActorQueryStage::Ready;
+        } else if (stage == ActorQueryStage::Ready && !nn::util::HasAny(query.flags, ActorQueryFlag::Read)) {
             u64 result = 0;
             gsys::ReadQueryResult(*query.pBlock, result, row, 0);
             query.result = result;
-            const u8 kept = result == 0 ? query.flags & ~(ActorUnitQuery::Flag_Read | ActorUnitQuery::Flag_Visible) : query.flags;
-            query.flags = kept | ActorUnitQuery::Flag_Read;
-            stage = 0;
+            const ActorQueryFlag kept = result == 0 ? query.flags & ~(ActorQueryFlag::Read | ActorQueryFlag::Visible) : query.flags;
+            query.flags = kept | ActorQueryFlag::Read;
+            stage = ActorQueryStage::None;
         }
     }
 }
@@ -1238,11 +1238,11 @@ void IssueQuery(ActorUnitQuery& query, const ActorModelUnitA& unit, const UnitBo
         if (pQueue->capacity <= at) return;
     } while (!count.compare_exchange_weak(at, at + 1, nn::os::MemoryOrder_Relaxed, nn::os::MemoryOrder_Relaxed));
     pQueue->ppBlocks[at] = query.pBlock;
-    query.flags = (query.flags & ~ActorUnitQuery::Flag_Immediate) |
-                  (pQueue->isImmediate == 1 ? ActorUnitQuery::Flag_Immediate : 0);
+    query.flags = (query.flags & ~ActorQueryFlag::Immediate) |
+                  (pQueue->isImmediate == 1 ? ActorQueryFlag::Immediate : ActorQueryFlag{});
     const gsys::QueryBlock& block = *query.pBlock;
     const u32 next = block.row + 1u;
-    query.stages[block.rowCount != 0 ? next % block.rowCount : next] = ActorUnitQuery::Stage_Issued;
+    query.stages[block.rowCount != 0 ? next % block.rowCount : next] = ActorQueryStage::Issued;
 }
 
 /// The coverage hold: a query read not visible keeps the unit's last visible frame for up to 11 frames while its
@@ -1250,10 +1250,10 @@ void IssueQuery(ActorUnitQuery& query, const ActorModelUnitA& unit, const UnitBo
 void UpdateCoverHold(ActorModelUnitJob& job, ActorModelUnitA& unit, const ViewScan& scan) {
     const ActorUnitQuery& query = *unit.pQuery;
     const auto isKept = [&scan](f32 value, f32 last) { return value <= last || (value - last) * scan.coverScale <= kCoverStill; };
-    if ((job.mode & ActorModelUnitJob::Mode_NoQueryHold) == 0 && isKept(scan.cover, unit.coverA) &&
+    if (!nn::util::HasAny(job.mode, ActorUnitJobMode::NoQueryHold) && isKept(scan.cover, unit.coverA) &&
         isKept(scan.coverFar, unit.coverB)) {
-        if ((query.flags & ActorUnitQuery::Flag_Read) == 0) return;
-        const bool isVisible = (query.flags & ActorUnitQuery::Flag_Visible) != 0;
+        if (!nn::util::HasAny(query.flags, ActorQueryFlag::Read)) return;
+        const bool isVisible = nn::util::HasAny(query.flags, ActorQueryFlag::Visible);
         constexpr u64 kHolds = UnitFlag::QueryPhase | UnitFlag::QueryVisible;
         if (!isVisible && (unit.flags & kHolds) == kHolds && unit.queryHoldCount < 11) {
             unit.queryFrame = 0;
@@ -1272,7 +1272,7 @@ void UpdateCoverHold(ActorModelUnitJob& job, ActorModelUnitA& unit, const ViewSc
 /// The unit's occlusion query (a unit of the distance LOD): issued when its cover was measured, its rows read, and
 /// the visibility class kept a frame or two after the query last saw it
 void UpdateQuery(ActorModelUnitJob& job, ActorModelUnitA& unit, const UnitBounds& b, ViewScan& scan) {
-    if ((job.mode & ActorModelUnitJob::Mode_NoDistanceLod) == 0 && unit.pQuery != nullptr && b.width != 0.0f) {
+    if (!nn::util::HasAny(job.mode, ActorUnitJobMode::NoDistanceLod) && unit.pQuery != nullptr && b.width != 0.0f) {
         ActorUnitQuery& query = *unit.pQuery;
         const bool isReadOnly = (unit.flags & UnitFlag::QueryEachFrame) != 0 || !scan.isOpen;
         if (!isReadOnly) IssueQuery(query, unit, b);
@@ -1301,7 +1301,7 @@ bool IsRankable(const ActorModelUnitA& unit) {
     if ((flags & UnitFlag::Stepped) != 0) return false;
     ActorFadeOwner& actor = GetActor(unit);
     if (!actor.IsRankable()) return false;
-    if ((actor.flags464 & (1u << 5)) != 0 || actor.state == ActorFadeOwner::State_Deleting) return false;
+    if ((actor.flags464 & (1u << 5)) != 0 || actor.state == ActorState::Deleting) return false;
     return unit.pLodRequests == nullptr || (unit.pLodRequests->flags & (1u << 6)) == 0;
 }
 

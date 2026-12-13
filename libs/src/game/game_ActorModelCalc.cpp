@@ -47,9 +47,9 @@ bool IsWatchedProcKept(const ActorFadeModelHolder& holder) {
 }
 
 /// The calc flags of the frame (made once a frame)
-u32 UpdateCalcFlags(ActorFadeOwner& actor, const ActorCalcFlags& flagSet, u32 frame) {
-    const u32 flags = actor.calcFlags;
-    bool isKeptA = (flags & ActorFadeOwner::CalcFlag_TimerStep) != 0;
+ActorCalcFlag UpdateCalcFlags(ActorFadeOwner& actor, const ActorCalcFlags& flagSet, u32 frame) {
+    const ActorCalcFlag flags = actor.calcFlags;
+    bool isKeptA = nn::util::HasAny(flags, ActorCalcFlag::TimerStep);
     ActorFadeModelHolder* pHolder = actor.pModelHolder;
     if (pHolder != nullptr) {
         if (pHolder->pParts != nullptr || pHolder->pLinkedPartB != nullptr) {
@@ -68,27 +68,27 @@ u32 UpdateCalcFlags(ActorFadeOwner& actor, const ActorCalcFlags& flagSet, u32 fr
                   ((pHolder = actor.pModelHolder) != nullptr && IsWatchedProcKept(*pHolder));
     }
 
-    const bool isTimerStep = (flags & ActorFadeOwner::CalcFlag_TimerStep) != 0;
+    const bool isTimerStep = nn::util::HasAny(flags, ActorCalcFlag::TimerStep);
     const bool isModelOnly = (!isTimerStep && flagSet.Test(CalcHashA)) || (!isKeptA && flagSet.Test(CalcHashB)) ||
-                             ((flags & ActorFadeOwner::CalcFlag_NoHashC) == 0 && flagSet.Test(CalcHashC)) ||
+                             (!nn::util::HasAny(flags, ActorCalcFlag::NoHashC) && flagSet.Test(CalcHashC)) ||
                              (!isKeptB && flagSet.Test(CalcHashD));
-    u32 next;
+    ActorCalcFlag next;
     bool checksSkip = true;
     if (isModelOnly) {
-        next = actor.calcFlags | ActorFadeOwner::CalcFlag_ModelOnly;
+        next = actor.calcFlags | ActorCalcFlag::ModelOnly;
         actor.calcFlags = next;
         if ((actor.flags518 & 0xf) == 0) {
-            next |= ActorFadeOwner::CalcFlag_Skip;
+            next |= ActorCalcFlag::Skip;
             checksSkip = false;
         }
     } else {
-        next = actor.calcFlags & ~ActorFadeOwner::CalcFlag_ModelOnly;
+        next = actor.calcFlags & ~ActorCalcFlag::ModelOnly;
         actor.calcFlags = next;
     }
     if (checksSkip) {
-        const bool isSkip = ((next & ActorFadeOwner::CalcFlag_TimerStep) == 0 && flagSet.Test(CalcHashA)) ||
-                            ((next & ActorFadeOwner::CalcFlag_NoHashC) == 0 && flagSet.Test(CalcHashC));
-        next = isSkip ? next | ActorFadeOwner::CalcFlag_Skip : next & ~ActorFadeOwner::CalcFlag_Skip;
+        const bool isSkip = (!nn::util::HasAny(next, ActorCalcFlag::TimerStep) && flagSet.Test(CalcHashA)) ||
+                            (!nn::util::HasAny(next, ActorCalcFlag::NoHashC) && flagSet.Test(CalcHashC));
+        next = (next & ~ActorCalcFlag::Skip) | (isSkip ? ActorCalcFlag::Skip : ActorCalcFlag{});
     }
     actor.calcFlags = next;
     actor.calcFrame = frame;
@@ -144,7 +144,7 @@ void StepModelShown(ActorFadeOwner& actor, ActorFadeModel& model, ActorModelUnit
     if (IsModelUnitShownLocked(pUnit) || ((pUnit->flags & ActorModelUnitA::Flag_Steps) == 0)) return;
     const bool isHidden = ((pUnit->wants2 & ActorModelUnitA::Want_Hidden) != 0 ||
                            (pUnit->hiddenFlags & ActorModelUnitA::Hidden_Forced) != 0) &&
-                          pUnit->hiddenKind == 1 && (actor.flags760 & ActorFadeOwner::Flag760_KeepShown) == 0;
+                          pUnit->hiddenKind == 1 && !nn::util::HasAny(actor.flags760, ActorFlag760::KeepShown);
     if (!isHidden) {
         const f32 bound = (model.state & ActorFadeModel::State_ShownMax) != 0 ? model.shownMax : 1.0f;
         if (model.shown < bound) {
@@ -164,13 +164,13 @@ void UpdateModel(ActorFadeOwner& actor, ActorFadeModelHolder& holder, const Acto
     ActorModelUnitA* pUnit = holder.pUnitA;
     StepModelShown(actor, *pModel, pUnit);
     UpdateActorModelState(pModel, &rates);
-    const u32 flags = actor.calcFlags;
+    const ActorCalcFlag flags = actor.calcFlags;
     if ((pModel->state & ActorFadeModel::State_Busy) != 0) {
-        actor.calcFlags = flags | ActorFadeOwner::CalcFlag_ModelBusy;
+        actor.calcFlags = flags | ActorCalcFlag::ModelBusy;
         return;
     }
-    if ((flags & ActorFadeOwner::CalcFlag_ModelBusy) == 0) return;
-    actor.calcFlags = flags & ~ActorFadeOwner::CalcFlag_ModelBusy;
+    if (!nn::util::HasAny(flags, ActorCalcFlag::ModelBusy)) return;
+    actor.calcFlags = flags & ~ActorCalcFlag::ModelBusy;
     if (pUnit == nullptr) return;
     nn::os::AtomicRef<u32> update(pUnit->updateFlags);
     u32 expected = update.load(nn::os::MemoryOrder_Relaxed);
@@ -178,7 +178,7 @@ void UpdateModel(ActorFadeOwner& actor, ActorFadeModelHolder& holder, const Acto
     }
 }
 
-/// The steps of a model-only frame (CalcFlag_ModelOnly, or the actor's flags464)
+/// The steps of a model-only frame (ActorCalcFlag::ModelOnly, or the actor's flags464)
 void CalcModelOnly(ActorFadeOwner& actor, const ActorCalcRates& rates) {
     ActorFadeModelHolder* pHolder = actor.pModelHolder;
     if (pHolder == nullptr) return;
@@ -330,7 +330,7 @@ void UpdateRequest(ActorFadeOwner& actor, const ActorFadeModelHolder& holder) {
 void UpdateModelSwitch(ActorFadeOwner& actor, ActorModelSwitch& modelSwitch) {
     constexpr u8 SwitchOn = 1u << 2;
     bool isOn = false;
-    if (!actor.IsAwake() || actor.state != ActorFadeOwner::State_Active) {
+    if (!actor.IsAwake() || actor.state != ActorState::Active) {
         if ((actor.flags519 & SwitchOn) == 0) return;
     } else {
         isOn = (actor.flags464 & 0x20) == 0;
@@ -375,23 +375,23 @@ bool ActorCalcFlags::Test(u32 hash) const {
 
 void CalcActorModel(ActorFadeOwner& actor, const ActorCalcArgs& args) {
     const u32 frame = s_pGameFrame->frame;
-    u32 flags = actor.calcFlags;
+    ActorCalcFlag flags = actor.calcFlags;
     if (actor.calcFrame != frame) flags = UpdateCalcFlags(actor, *args.pFlags, frame);
-    if ((flags & ActorFadeOwner::CalcFlag_Skip) != 0) return;
+    if (nn::util::HasAny(flags, ActorCalcFlag::Skip)) return;
 
     ActorCalcRates rates;
-    if ((flags & ActorFadeOwner::CalcFlag_TimerStep) == 0) {
+    if (!nn::util::HasAny(flags, ActorCalcFlag::TimerStep)) {
         rates = {args.rate, args.altStep};
     } else {
         rates = {gsys::s_pFrameTimer->stepRatio, gsys::s_pFrameTimer->starStep};
     }
-    if ((flags & ActorFadeOwner::CalcFlag_ModelOnly) != 0 || (actor.flags464 & 3) != 0) {
+    if (nn::util::HasAny(flags, ActorCalcFlag::ModelOnly) || (actor.flags464 & 3) != 0) {
         CalcModelOnly(actor, rates);
     } else {
         CalcComponents(actor, rates);
     }
 
-    if ((actor.request & RequestFunctionMask) == 0 && (actor.flags760 & ActorFadeOwner::Flag760_EventSent) != 0) {
+    if ((actor.request & RequestFunctionMask) == 0 && nn::util::HasAny(actor.flags760, ActorFlag760::EventSent)) {
         SyncActorCalcFlag(actor);
     }
     if (ActorFadeModelHolder* pHolder = actor.pModelHolder) {
@@ -417,7 +417,7 @@ void CalcActorModel(ActorFadeOwner& actor, const ActorCalcArgs& args) {
 
     ActorRecord* pRecord = actor.pRecord;
     if ((actor.flags4a8 & 1) != 0 && pRecord != nullptr && (pRecord->flags & ActorRecord::Flag_Linked) != 0 &&
-        static_cast<u32>(actor.state - 7) > 4 && (actor.stateFlags & ActorFadeOwner::StateFlag_Deleting) == 0) {
+        static_cast<u32>(nn::util::ToUnderlying(actor.state) - 7) > 4 && !nn::util::HasAny(actor.stateFlags, ActorStateFlag::Deleting)) {
         pRecord->flags &= ~ActorRecord::Flag_LinkPending;
         if (s_pPlacementManager != nullptr) UpdateActorLinkUnit(s_pPlacementManager->pLinkUnits, actor.pRecord);
         const ActorModelSwitch* pSwitch = actor.pModelHolder != nullptr ? actor.pModelHolder->pSwitch : nullptr;
@@ -428,19 +428,19 @@ void CalcActorModel(ActorFadeOwner& actor, const ActorCalcArgs& args) {
         }
     }
     actor.flags4a8 &= ~1u;
-    if ((actor.request & RequestFunctionMask) != 0 && (actor.flags760 & ActorFadeOwner::Flag760_EventSent) == 0) {
+    if ((actor.request & RequestFunctionMask) != 0 && !nn::util::HasAny(actor.flags760, ActorFlag760::EventSent)) {
         SendActorEvent(actor, EventRequested, 2);
-        actor.flags760 |= ActorFadeOwner::Flag760_EventSent;
+        actor.flags760 |= ActorFlag760::EventSent;
     }
 
-    if ((actor.calcFlags & (ActorFadeOwner::CalcFlag_PostCalc | ActorFadeOwner::CalcFlag_ModelOnly)) !=
-        ActorFadeOwner::CalcFlag_PostCalc) {
+    if ((actor.calcFlags & (ActorCalcFlag::PostCalc | ActorCalcFlag::ModelOnly)) !=
+        ActorCalcFlag::PostCalc) {
         return;
     }
-    if ((actor.calcFlags & ActorFadeOwner::CalcFlag_PostCalcAlways) != 0 || !IsAnyAttachmentBusy(actor)) {
+    if (nn::util::HasAny(actor.calcFlags, ActorCalcFlag::PostCalcAlways) || !IsAnyAttachmentBusy(actor)) {
         CalcActorPost(actor, args);
     }
-    actor.calcFlags &= ~ActorFadeOwner::CalcFlag_PostCalc;
+    actor.calcFlags &= ~ActorCalcFlag::PostCalc;
 }
 
 }  // namespace game
