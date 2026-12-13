@@ -195,8 +195,8 @@ void VolumeDraw::MakeMedium() {
     BindImage(program, Image_MediumA, mediumA);
     BindImage(program, Image_MediumB, mediumB);
     BindImage(program, Image_Density, density);
-    Dispatch(CountGroups(m_Fog.unk1168, kHalfVolume.x, kGroup.x), CountGroups(m_Fog.unk116c, kHalfVolume.y, kGroup.y),
-             CountGroups(m_Fog.unk1170, kHalfVolume.z, kGroup.z));
+    Dispatch(CountGroups(m_Fog.resScale.x, kHalfVolume.x, kGroup.x), CountGroups(m_Fog.resScale.y, kHalfVolume.y, kGroup.y),
+             CountGroups(m_Fog.resScale.z, kHalfVolume.z, kGroup.z));
     WaitForWrite(mediumA);
     WaitForWrite(density);
 }
@@ -215,8 +215,8 @@ void VolumeDraw::Filter() {
     BindImage(program, Image_MediumA, mediumA);
     BindImage(program, Image_MediumB, mediumB);
     BindImage(program, Image_Filtered, filtered);
-    Dispatch(CountGroups(m_Fog.unk1168, kHalfVolume.x, kGroupSize), CountGroups(m_Fog.unk116c, kHalfVolume.y, kGroupSize),
-             CountGroups(m_Fog.unk1170, kHalfVolume.z, kGroupSize));
+    Dispatch(CountGroups(m_Fog.resScale.x, kHalfVolume.x, kGroupSize), CountGroups(m_Fog.resScale.y, kHalfVolume.y, kGroupSize),
+             CountGroups(m_Fog.resScale.z, kHalfVolume.z, kGroupSize));
     WaitForWrite(filtered);
 }
 
@@ -243,8 +243,8 @@ void VolumeDraw::Light() {
     BindImage(program, Image_VolumeA, volumeA);
     BindImage(program, Image_VolumeB, volumeB);
     BindImage(program, Image_VolumeC, volumeC);
-    Dispatch(CountGroups(m_Fog.unk1168, kVolume.x, kGroupSize), CountGroups(m_Fog.unk116c, kVolume.y, kGroupSize),
-             CountGroups(m_Fog.unk1170, kVolume.z, kGroupSize));
+    Dispatch(CountGroups(m_Fog.resScale.x, kVolume.x, kGroupSize), CountGroups(m_Fog.resScale.y, kVolume.y, kGroupSize),
+             CountGroups(m_Fog.resScale.z, kVolume.z, kGroupSize));
     WaitForWrite(volumeA);
     WaitForWrite(volumeB);
     WaitForWrite(volumeC);
@@ -271,7 +271,7 @@ void VolumeDraw::Sum() {
     BindImage(program, Image_SumC, sumC);
     BindUniforms(program, Uniform_Context, m_Fog.contextBlock);
     if (hasOcclusionData) BindOcclusionData(program);
-    Dispatch(CountGroups(m_Fog.unk1168, kVolume.x, kGroupSize), CountGroups(m_Fog.unk116c, kVolume.y, kGroupSize), 1);
+    Dispatch(CountGroups(m_Fog.resScale.x, kVolume.x, kGroupSize), CountGroups(m_Fog.resScale.y, kVolume.y, kGroupSize), 1);
     WaitForWrite(sumA);
     WaitForWrite(sumB);
 }

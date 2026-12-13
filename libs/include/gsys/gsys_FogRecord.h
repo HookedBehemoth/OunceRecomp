@@ -88,7 +88,7 @@ struct VolumeFogRecord {
     u8 unk72 = 0;                          // +0x72
     u8 reserved73 = 0;
     VolumeFogNoise noises[NoiseCount];     // +0x74
-    f32 unkb4 = 0.0f;                      // +0xb4
+    f32 windScale = 0.0f;                  // +0xb4
     EnvFogRecord sets[SetCount];           // +0xb8
 
     /// No noise, the whole scene
@@ -107,7 +107,7 @@ struct VolumeFogRecord {
         unk72 = 0;
         noises[0] = {{0.1f, 0.1f, 0.1f}, {0.0f, 0.0f, 0.0f}, 1.0f, 0.5f};
         noises[1] = {{0.1f, 0.1f, 0.1f}, {0.0f, 0.0f, 0.0f}, 0.0f, 0.5f};
-        unkb4 = 1.0f;
+        windScale = 1.0f;
         for (EnvFogRecord& set : sets) set.SetDefaults();
     }
 };

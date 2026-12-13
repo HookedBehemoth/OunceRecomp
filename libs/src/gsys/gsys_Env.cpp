@@ -944,10 +944,10 @@ u32 CopySky(RmScene* pScene, EnvView* pView, u32 viewIndex) {
     }
 
     pSky->unk6fc = 1.0f;
-    pSky->unk718 = pSource->unk6fc;
-    pSky->unk6f0.x = pSource->unk718 * pSource->unk6f0.x;
-    pSky->unk6f0.y = pSource->unk718 * pSource->unk6f0.y;
-    pSky->unk6f0.z = pSource->unk718 * pSource->unk6f0.z;
+    pSky->sunColorScale = pSource->unk6fc;
+    pSky->sunColor.x = pSource->sunColorScale * pSource->sunColor.x;
+    pSky->sunColor.y = pSource->sunColorScale * pSource->sunColor.y;
+    pSky->sunColor.z = pSource->sunColorScale * pSource->sunColor.z;
     for (s32 i = 0; i < 7; ++i) pSky->colorKeys[i].color = pSource->colorKeys[i].color;
     pSky->worldAltitude = pSource->worldAltitude;
     pSky->unkAd0 = pSource->unkAd0;
@@ -1165,10 +1165,10 @@ void SetVolumeFogAndCaustics(RmScene* pScene, RmItem* pItem, f32 stageFlag) {
     pItem->volumeFogWords[0] = pFog->startDistance;
     pItem->volumeFogWords[1] = pFog->endDistance;
     pItem->volumeFogWords[2] = pFog->zPower;
-    pItem->volumeFogWords[3] = pFog->unk1170;
-    pItem->volumeFogWords[4] = pFog->unk1168;
-    pItem->volumeFogWords[5] = pFog->unk116c;
-    pItem->volumeFogWords[6] = pFog->unk1170;
+    pItem->volumeFogWords[3] = pFog->resScale.z;
+    pItem->volumeFogWords[4] = pFog->resScale.x;
+    pItem->volumeFogWords[5] = pFog->resScale.y;
+    pItem->volumeFogWords[6] = pFog->resScale.z;
     pItem->volumeFogWords[7] = 0.0f;
 
     f32 unk14f0;

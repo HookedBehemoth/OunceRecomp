@@ -183,12 +183,10 @@ void SetLight(EnvVolumeFog& fog, VolumeFogSceneContext& context, const EnvLightS
 
 /// Whether the mode's values changed
 bool UpdateModeValues(EnvVolumeFog& fog) {
-    const Float3 value = s_pVolumeFogModeSource->mode == 1 ? fog.unk1180 : fog.unk118c;
-    fog.unk1168 = value.x;
-    fog.unk116c = value.y;
-    fog.unk1170 = value.z;
-    const Float3 last = fog.unk1174;
-    fog.unk1174 = value;
+    const Float3 value = s_pVolumeFogModeSource->mode == 1 ? fog.resScaleMode1 : fog.resScaleDefault;
+    fog.resScale = value;
+    const Float3 last = fog.lastResScale;
+    fog.lastResScale = value;
     return last.x != value.x || last.y != value.y || last.z != value.z;
 }
 
@@ -240,7 +238,7 @@ void UpdateVolumeFog(EnvVolumeFog& fog, const RmModelScene& modelScene, const En
 
     context.wind = fog.wind;
     context.exposureRatio = fog.exposureRatio;
-    context.unk200 = {fog.unk1168, fog.unk116c, fog.unk1170, 0.0f};
+    context.resScale = {fog.resScale.x, fog.resScale.y, fog.resScale.z, 0.0f};
     context.frame = fog.frame;
     context.usesHistory = GetUsesHistory(fog, wasEnabled, jumped, modeChanged);
     if (fog.unk21 == 1) fog.framesWithoutHistory = nn::util::Max(fog.framesWithoutHistory, 1) - 1;

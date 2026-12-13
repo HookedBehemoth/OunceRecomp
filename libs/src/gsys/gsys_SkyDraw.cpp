@@ -151,7 +151,7 @@ Uniforms MakeUniforms(const RmSkyGround& sky, const EnvSkyFogSettings& view, con
     made.fogColor[3] = 1.0f;
 
     const f32 sunSize = nn::util::math::fmax(sky.sunSize, kLeast);
-    made.sunIntensity = sky.sunIntensity / nn::util::math::fmax(sky.unk718, kLeast);
+    made.sunIntensity = sky.sunIntensity / nn::util::math::fmax(sky.sunColorScale, kLeast);
     made.sunSize = sky.sunSize;
     made.sunScale = sky.sunLerp / (sunSize * kSunUnit);
     made.sunOffset = nn::util::math::fma(sunSize, -kSunUnit, 1.0f) * made.sunScale;

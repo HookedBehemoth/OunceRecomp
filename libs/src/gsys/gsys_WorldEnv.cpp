@@ -248,7 +248,7 @@ void WorldEnv::SetVolumeFogNoise(VolumeFogRecord& record) const {
                         get(&Param::noise2Velocity, &Param::ownNoise2Velocity),
                         get(&Param::noise2Strength, &Param::ownNoise2Strength),
                         get(&Param::noise2Cutoff, &Param::ownNoise2Cutoff)};
-    record.unkb4 = get(&Param::windScale, &Param::ownWindScale);
+    record.windScale = get(&Param::windScale, &Param::ownWindScale);
 }
 
 void WorldEnv::SetVolumeFogSets(VolumeFogRecord& record) {
@@ -320,15 +320,15 @@ void WorldEnv::ApplyVolumeFog() {
     fog.unk1264 = 15.0f;
     fog.ownLightColor = {1.0f, 1.0f, 1.0f};
     fog.unk1284 = 1.0f;
-    fog.unk1180 = GetParam(&WorldParam::volumeFogResScale1, &WorldParam::ownVolumeFogResScale1);
-    fog.unk118c = GetParam(&WorldParam::volumeFogResScale, &WorldParam::ownVolumeFogResScale);
+    fog.resScaleMode1 = GetParam(&WorldParam::volumeFogResScale1, &WorldParam::ownVolumeFogResScale1);
+    fog.resScaleDefault = GetParam(&WorldParam::volumeFogResScale, &WorldParam::ownVolumeFogResScale);
 }
 
 void WorldEnv::ApplySkyColors(RmSkyGround& sky) {
     const nn::util::Float4 sun = values.GetColor(0x3b, 0);
-    sky.unk6f0 = {sun.x, sun.y, sun.z};
+    sky.sunColor = {sun.x, sun.y, sun.z};
     sky.unk6fc = 1.0f;
-    sky.unk718 = sun.w * exposureScale;
+    sky.sunColorScale = sun.w * exposureScale;
     for (s32 i = 0; i < 7; i++) sky.colorKeys[i].color = values.GetColor(0x6b + i, 0);
 
     sky.worldAltitude = GetParam(&WorldParam::unkD0, &WorldParam::ownUnkD0);
@@ -491,7 +491,7 @@ void WorldEnv::ApplySkyObject() {
     f32 colorScale = 1.0f;
     if (pScene != nullptr) {
         if (const RmSkyGround* pSky = pScene->pSkySource) {
-            color = {pSky->unk6f0.x * pSky->unk718, pSky->unk6f0.y * pSky->unk718, pSky->unk6f0.z * pSky->unk718};
+            color = {pSky->sunColor.x * pSky->sunColorScale, pSky->sunColor.y * pSky->sunColorScale, pSky->sunColor.z * pSky->sunColorScale};
             colorScale = pSky->unk6fc;
         }
         if (pScene->lights.pMain != nullptr) color = pScene->lights.pMain->color;

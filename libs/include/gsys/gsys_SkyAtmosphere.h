@@ -47,7 +47,7 @@ struct SkyAtmosphereBlock {
     f32 unk18 = 0.0f;                    // +0x18: unk6b8
     f32 pad1c = 0.0f;
     nn::util::Float3 toSun{};            // +0x20
-    f32 unk2c = 0.0f;                    // +0x2c: unk718
+    f32 sunColorScale = 0.0f;            // +0x2c
     nn::util::Float3 sunColor{};         // +0x30
     f32 height = 0.0f;                   // +0x3c: the camera's height over the atmosphere's
     f32 toTop = 0.0f;                    // +0x40: the distances from the camera's radius to the atmosphere's and ..

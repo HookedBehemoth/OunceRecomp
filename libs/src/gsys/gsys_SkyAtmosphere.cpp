@@ -94,8 +94,8 @@ void WriteSkyAtmosphereBlock(RmSkyGround& sky, u32 viewIndex, f32 cameraHeight, 
     block.unk14 = sky.unk678;
     block.unk18 = sky.unk6b8;
     block.toSun = CalcOpposite(sky.sunDirection);
-    block.unk2c = sky.unk718;
-    block.sunColor = {sky.unk6f0.x * sky.unk718, sky.unk6f0.y * sky.unk718, sky.unk6f0.z * sky.unk718};
+    block.sunColorScale = sky.sunColorScale;
+    block.sunColor = {sky.sunColor.x * sky.sunColorScale, sky.sunColor.y * sky.sunColorScale, sky.sunColor.z * sky.sunColorScale};
     block.height = height;
     block.toTop = top - radius;
     block.toHorizonMax = toHorizon + nn::util::math::sqrt(longest2);

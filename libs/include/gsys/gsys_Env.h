@@ -834,12 +834,10 @@ struct EnvVolumeFog {
     u64 freeAreas = 0;                         // +0x10e0: the first free area's index, above it a change count
     nn::util::MatrixRowMajor4x4f previousView{};         // +0x10e8
     nn::util::MatrixRowMajor4x4f previousProjection{};   // +0x1128
-    f32 unk1168 = 0.0f;                        // +0x1168
-    f32 unk116c = 0.0f;                        // +0x116c
-    f32 unk1170 = 0.0f;                        // +0x1170
-    nn::util::Float3 unk1174{};                // +0x1174: the last frame's unk1168 to unk1170
-    nn::util::Float3 unk1180{};                // +0x1180: their values in mode 1
-    nn::util::Float3 unk118c{};                // +0x118c: in the other modes
+    nn::util::Float3 resScale{};               // +0x1168: the volumes' resolution scale (their dispatches' sizes)
+    nn::util::Float3 lastResScale{};           // +0x1174: the last frame's
+    nn::util::Float3 resScaleMode1{};          // +0x1180: in mode 1 (volumeFogResScale1)
+    nn::util::Float3 resScaleDefault{};        // +0x118c: in the other modes (volumeFogResScale)
     nn::util::Float3 wind{};                   // +0x1198: the way it went
     f32 zPowerSpeed = 0.0f;                    // +0x11a4
     f32 zPower = 0.0f;                        // +0x11a8
@@ -883,7 +881,7 @@ static_assert(NN_OFFSETOF(EnvVolumeFog, addedAreas) == 0x1078);
 static_assert(NN_OFFSETOF(EnvVolumeFog, freeAreas) == 0x10e0);
 static_assert(NN_OFFSETOF(EnvVolumeFog, contextBlock) == 0x11c8);
 static_assert(NN_OFFSETOF(EnvVolumeFog, ownLightColor) == 0x1278);
-static_assert(NN_OFFSETOF(EnvVolumeFog, unk1168) == 0x1168);
+static_assert(NN_OFFSETOF(EnvVolumeFog, resScale) == 0x1168);
 static_assert(NN_OFFSETOF(EnvVolumeFog, zPower) == 0x11a8);
 static_assert(NN_OFFSETOF(EnvVolumeFog, pContext) == 0x1250);
 static_assert(NN_OFFSETOF(EnvVolumeFog, clearUnk49c) == 0x1274);
@@ -2109,10 +2107,10 @@ struct RmSkyGround {
     u8 reserved6bc[4] = {};
     nn::util::Float3 sunDirection{};     // +0x6c0: normalised in the copy
     u8 reserved6cc[0x24] = {};
-    nn::util::Float3 unk6f0{};           // +0x6f0: scaled by unk718 in the copy
-    f32 unk6fc = 0.0f;                   // +0x6fc: the copy's is 1 (the source's moves to unk718)
+    nn::util::Float3 sunColor{};         // +0x6f0: times sunColorScale in the copy
+    f32 unk6fc = 0.0f;                   // +0x6fc: the copy's is 1 (the source's moves to sunColorScale)
     u8 reserved700[0x18] = {};
-    f32 unk718 = 0.0f;                   // +0x718
+    f32 sunColorScale = 0.0f;            // +0x718
     u8 reserved71c[0x24] = {};
     u8 modifySunColor = 0;               // +0x740
     u8 reserved741[0x1f] = {};
@@ -2188,8 +2186,8 @@ static_assert(NN_OFFSETOF(RmSkyGround, atmosphereRadius) == 0xa90);
 static_assert(NN_OFFSETOF(RmSkyGround, dimsBlock) == 0xb18);
 static_assert(NN_OFFSETOF(RmSkyGround, unk678) == 0x678);
 static_assert(NN_OFFSETOF(RmSkyGround, sunDirection) == 0x6c0);
-static_assert(NN_OFFSETOF(RmSkyGround, unk6f0) == 0x6f0);
-static_assert(NN_OFFSETOF(RmSkyGround, unk718) == 0x718);
+static_assert(NN_OFFSETOF(RmSkyGround, sunColor) == 0x6f0);
+static_assert(NN_OFFSETOF(RmSkyGround, sunColorScale) == 0x718);
 static_assert(NN_OFFSETOF(RmSkyGround, colorKeys) == 0x760);
 static_assert(NN_OFFSETOF(RmSkyGround, fogStart) == 0x880);
 static_assert(NN_OFFSETOF(RmSkyGround, unk9a0) == 0x9a0);

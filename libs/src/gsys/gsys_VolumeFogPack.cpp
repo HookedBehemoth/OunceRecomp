@@ -62,7 +62,7 @@ void PackVolumeFogRecord(const VolumeFogRecord& record, VolumeFogRecordBlock* pB
     std::copy(std::begin(record.inverseMatrix), std::end(record.inverseMatrix), pBlock->inverseMatrix);
     pBlock->unk70 = nn::util::math::pow(record.unk60, 1.0f / 3.0f);
     pBlock->unk74 = record.unk68;
-    pBlock->unk78 = record.unkb4;
+    pBlock->windScale = record.windScale;
     pBlock->unk7c = record.unk6c;
 
     if ((record.usesNoise[0] & 1) != 0 || (record.usesNoise[1] & 1) != 0) {

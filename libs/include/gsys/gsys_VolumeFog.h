@@ -46,7 +46,7 @@ struct VolumeFogRecordBlock {
     nn::util::Float4 inverseMatrix[3]{};   // +0x40
     f32 unk70 = 0.0f;                      // +0x70: the cube root of unk60
     f32 unk74 = 0.0f;                      // +0x74: unk68
-    f32 unk78 = 0.0f;                      // +0x78: unkb4
+    f32 windScale = 0.0f;                  // +0x78
     f32 unk7c = 0.0f;                      // +0x7c: unk6c
     VolumeFogNoiseBlock noises[VolumeFogRecord::NoiseCount];   // +0x80: not written without a noise
     VolumeFogSetBlock sets[VolumeFogRecord::SetCount];         // +0xc0
@@ -57,7 +57,7 @@ static_assert(sizeof(VolumeFogRecordBlock) == 0x1a0);
 
 /// The fog's scene context, whole
 struct VolumeFogSceneContext : EnvVolumeFogContext {
-    nn::util::Float4 unk200{};                  // +0x200: EnvVolumeFog::unk1168, unk116c, unk1170, 0
+    nn::util::Float4 resScale{};                // +0x200: EnvVolumeFog::resScale, 0
     VolumeFogRecordBlock sceneRecord;           // +0x210
     VolumeFogSetBlock fogSets[5];               // +0x3b0
     VolumeFogRecordBlock areas[EnvVolumeFog::AreaCountMax];   // +0x5e0
