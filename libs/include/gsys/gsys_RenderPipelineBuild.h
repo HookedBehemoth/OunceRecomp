@@ -121,10 +121,10 @@ struct VfxQueueSetName {
 struct GUEST_CLASS() RenderPipelineListenerOfGame {
     /// The environment objects' counts, before the build's are added (+0x0)
     GUEST_VIRTUAL(0x0) void OnBuildCounts(RenderPipeline& pipeline, EnvBufferCounts& counts);
-    /// An environment file's counts (+0x40)
-    GUEST_VIRTUAL(0x40) void OnEnvFileCounts(RenderPipeline& pipeline, u32 index, EnvBufferCounts& counts);
-    /// The build's end (+0x80)
-    GUEST_VIRTUAL(0x80) void OnBuilt(RenderPipeline& pipeline, const PipelineBuildArgs& args);
+    /// An environment file's counts (+0x8)
+    GUEST_VIRTUAL(0x8) void OnEnvFileCounts(RenderPipeline& pipeline, u32 index, EnvBufferCounts& counts);
+    /// The build's end (+0x10)
+    GUEST_VIRTUAL(0x10) void OnBuilt(RenderPipeline& pipeline, const PipelineBuildArgs& args);
 };
 
 GUEST_CALL(env_set_create) void CreateEnvObjectSet(EnvObjectSet* pSet, const EnvBufferCounts* pCounts, sead::Heap* pHeap);
