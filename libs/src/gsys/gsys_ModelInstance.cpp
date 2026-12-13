@@ -1,6 +1,7 @@
 #include "gsys/gsys_ModelInstance.h"
 #include "gsys/gsys_ViewCreate.h"
 #include "nn/util/util_Math.h"
+#include "nn/util/util_Matrix.h"
 
 #include <cstring>
 #include <new>
@@ -155,14 +156,15 @@ void SetModelWorldMatrixFull(f32 radius, ModelInstance& inst, const f32* pCenter
     // into the ring's next copy
     const u32 copy = nn::g3d::RingNext(inst.ring);
     inst.ring = static_cast<u16>((inst.ring & ~nn::g3d::RingState::CopyMask) | copy);
-    const f32 rowTranslation[3] = {inst.matrix.m[0][3], inst.matrix.m[1][3], inst.matrix.m[2][3]};
+    nn::util::Float3 rowTranslation;
+    nn::util::MatrixGetAxisW(&rowTranslation, inst.matrix);
     const f32 worldTranslation[3] = {pWorld[3], pWorld[7], pWorld[11]};
     if (inst.flags & ModelInstanceFlag::kIdentity) {
         WriteIdentityMembers(inst, copy);
     } else {
         const bool split = inst.flags & ModelInstanceFlag::kSplitOffset;
         WriteRingMember(inst, tab, ShapeMemberTable::Member_World, pWorld, 12, copy);
-        WriteRingMember(inst, tab, ShapeMemberTable::Member_Offset, split ? rowTranslation : Zero, 3, copy);
+        WriteRingMember(inst, tab, ShapeMemberTable::Member_Offset, split ? &rowTranslation.x : Zero, 3, copy);
         WriteRingMember(inst, tab, ShapeMemberTable::Member_Translation, worldTranslation, 3, copy);
     }
 
@@ -207,10 +209,12 @@ void WriteInstanceWorldMatrix(ModelInstance& inst, const nn::util::MatrixRowMajo
         WriteRingMember(inst, tab, ShapeMemberTable::Member_World, &pWorld->m[0][0], 12, copy);
         // (the offset: the instance's own translation when it is split off, else zeros)
         const bool split = inst.flags & ModelInstanceFlag::kSplitOffset;
-        const f32 rowTranslation[3] = {inst.matrix.m[0][3], inst.matrix.m[1][3], inst.matrix.m[2][3]};
-        WriteRingMember(inst, tab, ShapeMemberTable::Member_Offset, split ? rowTranslation : Zero, 3, inst.GetCopy());
-        const f32 translation[3] = {pWorld->m[0][3], pWorld->m[1][3], pWorld->m[2][3]};
-        WriteRingMember(inst, tab, ShapeMemberTable::Member_Translation, translation, 3, inst.GetCopy());
+        nn::util::Float3 rowTranslation;
+        nn::util::MatrixGetAxisW(&rowTranslation, inst.matrix);
+        WriteRingMember(inst, tab, ShapeMemberTable::Member_Offset, split ? &rowTranslation.x : Zero, 3, inst.GetCopy());
+        nn::util::Float3 translation;
+        nn::util::MatrixGetAxisW(&translation, *pWorld);
+        WriteRingMember(inst, tab, ShapeMemberTable::Member_Translation, &translation.x, 3, inst.GetCopy());
     }
     RefreshCurrentCopy(inst, tab);
 }
