@@ -210,6 +210,10 @@ struct DynamicTextureShape {
     static constexpr u16 Type_Cube = 8;
     static constexpr u16 Type_CubeArray = 9;
     bool IsSame(const DynamicTextureShape& other) const;
+    /// A linear texture's row bytes (texdata_shape_linear_stride): the width times its format's texel bytes (the format
+    /// found by its NVN number in the agl format table, the first for none), rounded up to the device's linear texture
+    /// stride alignment
+    GUEST_REPLACE(texdata_shape_linear_stride) u32 GetLinearStride() const;
 };
 static_assert(NN_OFFSETOF(DynamicTextureShape, swizzle) == 0x20);
 static_assert(sizeof(DynamicTextureShape) == 0x28);

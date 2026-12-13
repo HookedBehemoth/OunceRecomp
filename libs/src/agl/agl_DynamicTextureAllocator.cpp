@@ -4,6 +4,7 @@
 #include "agl/agl_GameLayer.h"
 #include <cstring>
 
+#include "agl/agl_DrawHolder.h"
 #include "agl/agl_DynamicTexturePlaces.h"
 #include "agl/agl_TextureRegistry.h"
 #include "engine/engine_Calls.h"
@@ -13,6 +14,7 @@
 #include "nn/util/util_Hash.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_ResourceBackend.h"
 
 namespace agl {
 
@@ -284,6 +286,21 @@ bool DynamicTextureShape::IsSame(const DynamicTextureShape& other) const {
     return width == other.width && height == other.height && depth == other.depth && nvnFormat == other.nvnFormat &&
            samples == other.samples && levels == other.levels && type == other.type && flags == other.flags &&
            std::memcmp(swizzle, other.swizzle, sizeof(swizzle)) == 0;
+}
+
+// texdata_shape_linear_stride
+u32 DynamicTextureShape::GetLinearStride() const {
+    constexpr u64 FormatCount = 0x5f;
+    constexpr u32 DeviceInfo_LinearTextureStrideAlignment = 0x39;
+    u64 index = 0;
+    while (index != FormatCount && engine::pNvnFormats[index] != nvnFormat) ++index;
+    if (index == FormatCount) index = 0;
+    const u32 texelBytes = hr_pFormatInfos[index].texelBytes;
+    s32 alignment;
+    nn::gfx::GetResourceBackend().NvnDeviceGetInteger(GetGraphicsDevice().pNvnDevice,
+                                                      DeviceInfo_LinearTextureStrideAlignment, &alignment);
+    const u32 align = static_cast<u32>(alignment);
+    return (texelBytes * width + align - 1u) & (0u - align);
 }
 
 bool DynamicTextureKey::IsSame(const DynamicTextureKey& other) const {

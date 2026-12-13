@@ -3,6 +3,9 @@
 #include "agl/agl_TextureData.h"
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "sead/sead_Heap.h"
+
+#include <cstring>
 
 namespace agl {
 
@@ -99,6 +102,23 @@ void VertexArray::SetUpStates() {
     flags |= Flag_StatesMade;
 }
 
+// agl_vertex_array_destruct
+void VertexArray::Destruct() {
+    pVirtuals = engine::pVertexArrayVirtuals;
+    for (Attribute& attribute : attributes) attribute.pBuffer = nullptr;
+    auto* const pList = const_cast<VertexBuffer**>(ppBuffers);
+    if (bufferCount != 0) std::memset(pList, 0, static_cast<u64>(static_cast<s64>(bufferCount)) * sizeof(*pList));
+    const u8 oldFlags = flags;
+    flags = static_cast<u8>(oldFlags & ~Flag_StatesMade);
+    if ((oldFlags & Flag_OwnsBuffers) == 0) return;
+    if (pList != nullptr) {
+        sead::FreeOnHeap(pList, nullptr);
+        ppBuffers = nullptr;
+        bufferCount = 0;
+    }
+    flags = 0;
+}
+
 void IndexStream::ReleaseBuffer() {
     GetRenderManager().FinalizeBuffer(&buffer, RenderManager::ObjectKind_IndexBuffer);
     memory.offset = 0;
@@ -139,5 +159,36 @@ void IndexStream::FlushRange(u32 first, u32 count) const {
     if (memory.pPool == nullptr) return;
     FlushPoolRange(memory.pPool, memory.offset + indexSize * first, indexSize * count);
 }
+
+void VertexBufferSet::Destruct() {
+    memory.Destruct();
+    array.Destruct();
+    buffer.Destruct();
+}
+
+void IndexStreamSet::Destruct() {
+    memory.Destruct();
+    stream.Destruct();
+}
+
+namespace {
+
+// A list's sets ended, the last first, its memory freed and the list emptied
+template <typename T>
+void FreeSets(sead::Buffer<T>& sets) {
+    if (sets.mBuffer == nullptr) return;
+    for (s32 i = sets.mSize - 1; i >= 0; --i) sets.mBuffer[i].Destruct();
+    sead::FreeOnHeap(sets.mBuffer, nullptr);
+    sets.mBuffer = nullptr;
+    sets.mSize = 0;
+}
+
+}  // namespace
+
+// agl_vertex_buffer_sets_free
+void FreeVertexBufferSets(sead::Buffer<VertexBufferSet>* pSets) { FreeSets(*pSets); }
+
+// agl_index_stream_sets_free
+void FreeIndexStreamSets(sead::Buffer<IndexStreamSet>* pSets) { FreeSets(*pSets); }
 
 }  // namespace agl

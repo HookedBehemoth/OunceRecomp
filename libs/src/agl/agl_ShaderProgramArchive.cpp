@@ -8,6 +8,7 @@
 #include "engine/engine_System.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Atomic.h"
+#include "sead/sead_Heap.h"
 
 namespace agl {
 
@@ -273,6 +274,37 @@ void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary,
         }
         variationCount += made;
     }
+}
+
+// sharcb_programs_destroy
+void ShaderProgramArchive::Destroy() {
+    const auto freeList = [](sead::Buffer<u8>& list) {
+        if (list.mBuffer == nullptr) return;
+        sead::FreeOnHeap(list.mBuffer, nullptr);
+        list.mBuffer = nullptr;
+        list.mSize = 0;
+    };
+    if (pSource != nullptr) {
+        FreeSourcePrograms(&sourcePrograms);
+        freeList(sourceList68);
+        freeList(sourceList78);
+        FreeSourceRecords(&sourceRecords);
+    }
+    pSource = nullptr;
+    if (pPrograms != nullptr) {
+        // (the game destroys each through its virtual +0: CreateWithOption made them all agl::ShaderProgram's)
+        for (s32 i = static_cast<s32>(programCount) - 1; i >= 0; --i) pPrograms[i].Destroy();
+        sead::FreeOnHeap(pPrograms, nullptr);
+        pPrograms = nullptr;
+        programCount = 0;
+    }
+    if (binary.pData != nullptr) {
+        nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
+        backend.BufferFinalize(binary.pData->nvnBuffer);
+        backend.MemoryPoolFinalize(binary.pData->nvnMemoryPool);
+        binary.pData = nullptr;
+    }
+    unk44 = 0;
 }
 
 }  // namespace agl

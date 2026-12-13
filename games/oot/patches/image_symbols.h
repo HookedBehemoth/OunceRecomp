@@ -279,6 +279,7 @@ IMAGE_ALIAS(0x84baa028, engine::pGpuMemBlockVirtuals);  /* agl's GPU memory bloc
 IMAGE_ALIAS(0x84baa038, engine::pGpuMemBlockVtable);    /* an empty layer item method, which the item's delegate skips */
 IMAGE_ALIAS(0x84c21b78, engine::pVertexBufferVirtuals);  /* agl_vertex_buffer_destruct's table */
 IMAGE_ALIAS(0x84c21b98, engine::pIndexStreamVirtuals);   /* agl_index_stream_destruct's table */
+IMAGE_ALIAS(0x84c20228, engine::pVertexArrayVirtuals);    /* agl_vertex_array_destruct's table */
 IMAGE_ALIAS(0x84c22b88, engine::pOcclusionQueryVirtuals); /* agl_occlusion_query_destruct's table */
 IMAGE_ALIAS(0x84c22d28, engine::pOcclusionQueryMemoryVirtuals); /* the reports' block's table (occlusion_query_alloc) */
 IMAGE_ALIAS(0x83e246b4, engine::pOcclusionQueryName);   /* "agl::cull::OcclusionQuery" (occlusion_query_alloc) */

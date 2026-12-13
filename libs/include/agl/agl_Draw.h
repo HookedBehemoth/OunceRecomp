@@ -4,6 +4,7 @@
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/types.h"
+#include "sead/sead_Buffer.h"
 
 // agl's draw objects as the engine's code uses them: a draw state, a shader program and its uniforms, a vertex array
 // and an index mesh. Their methods are the engine's (not ported); the callers record or replay them.
@@ -639,6 +640,7 @@ struct VertexArray {
     static constexpr s32 AttributeCount = 0x10;
     /// What flags holds
     static constexpr u8 Flag_StatesMade = 1u << 0;
+    static constexpr u8 Flag_OwnsBuffers = 1u << 1;   // ppBuffers is its own, freed with it
 
     /// An attribute's source: an element of a buffer, and the stream it is read from
     struct Attribute {
@@ -648,7 +650,7 @@ struct VertexArray {
         u8 reserved0a[6] = {};
     };
 
-    u8 unk000[8] = {};
+    const void* pVirtuals = nullptr;          // +0x000
     Attribute attributes[AttributeCount] = {};   // +0x008
     s32 bufferCount = 0;                      // +0x108
     u8 unk10c[4] = {};
@@ -662,6 +664,9 @@ struct VertexArray {
     /// attribute's format, offset and stream from its buffer's element, a stream's divisor 1 for an instanced element,
     /// each buffer's stride as its stream's, then Flag_StatesMade
     GUEST_REPLACE(agl_vertex_array_setup_states) void SetUpStates();
+    /// The destructor's body (agl_vertex_array_destruct): its table, no attribute's buffer, the buffer list's entries
+    /// cleared, Flag_StatesMade cleared, and a list of its own (Flag_OwnsBuffers) freed with the flags cleared
+    GUEST_REPLACE(agl_vertex_array_destruct) void Destruct();
 
     // The engine's (not ported)
     void Validate();                          // f_809f1180
@@ -727,6 +732,43 @@ static_assert(NN_OFFSETOF(IndexStream, memory) == 0x10);
 static_assert(NN_OFFSETOF(IndexStream, indexCount) == 0x30);
 static_assert(NN_OFFSETOF(IndexStream, buffer) == 0x38);
 static_assert(sizeof(IndexStream) == 0x68);
+
+// A vertex buffer, its vertex array and the GPU memory of its vertices (0x398 bytes): an element of the list of them
+// that the 0x3350-byte object f_8093d320 ends keeps at +0x3058
+struct VertexBufferSet {
+    VertexBuffer buffer;                      // +0x000
+    u8 unk128[0x170 - 0x128];                 // +0x128: (its destructor, f_8093e6c0, is empty)
+    VertexArray array;                        // +0x170
+    GPUMemBlockBase memory;                   // +0x350
+    u32 unk390;                               // +0x390
+    u8 unk394[4];
+
+    /// Its end: the memory's, the array's, the buffer's
+    void Destruct();
+};
+static_assert(NN_OFFSETOF(VertexBufferSet, array) == 0x170);
+static_assert(NN_OFFSETOF(VertexBufferSet, memory) == 0x350);
+static_assert(sizeof(VertexBufferSet) == 0x398);
+
+// An index stream and the GPU memory of its indices (0xb0 bytes): an element of the list of them that the same object
+// keeps at +0x3068
+struct IndexStreamSet {
+    IndexStream stream;                       // +0x00
+    GPUMemBlockBase memory;                   // +0x68
+    u32 unka8;                                // +0xa8
+    u8 unkac[4];
+
+    /// Its end: the memory's, the stream's
+    void Destruct();
+};
+static_assert(NN_OFFSETOF(IndexStreamSet, memory) == 0x68);
+static_assert(sizeof(IndexStreamSet) == 0xb0);
+
+/// A list of vertex buffer sets given back (agl_vertex_buffer_sets_free): each set ended, the last first, then the
+/// list's memory freed and the list emptied; nothing without memory
+GUEST_REPLACE(agl_vertex_buffer_sets_free) void FreeVertexBufferSets(sead::Buffer<VertexBufferSet>* pSets);
+/// A list of index stream sets given back the same way (agl_index_stream_sets_free)
+GUEST_REPLACE(agl_index_stream_sets_free) void FreeIndexStreamSets(sead::Buffer<IndexStreamSet>* pSets);
 
 // A sphere's meshes at one level of detail
 struct SphereMeshes {

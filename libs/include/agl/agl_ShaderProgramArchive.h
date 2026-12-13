@@ -3,6 +3,7 @@
 #include "agl/agl_Draw.h"
 #include "engine/engine_Boundary.h"
 #include "nn/types.h"
+#include "sead/sead_Buffer.h"
 
 namespace sead {
 class Heap;
@@ -65,6 +66,11 @@ public:
     /// set up too when agl's source compile is on; then every program and variation marked to be made and resolved
     GUEST_REPLACE(sharcb_programs_build) void CreateWithOption(ResBinaryShaderArchiveData* pBinary, void* pSource,
                                                                u32 flags, sead::Heap* pHeap);
+    /// sharcb_programs_destroy (the destructors' body): with a source archive, its lists given back
+    /// (shader_archive_source_programs_free, the two plain lists freed, shader_archive_source_records_free) and the
+    /// archive forgotten; each program destroyed, the last first, and their memory freed; the binary archive's code
+    /// buffer and pool finalized and the archive forgotten; +0x44 cleared
+    GUEST_REPLACE(sharcb_programs_destroy) void Destroy();
 
     u8 unk00[0x20];
     ResBinaryShaderArchive binary;   // +0x20
@@ -73,14 +79,20 @@ public:
     u8 unk34[4];
     ShaderProgram* pPrograms;        // +0x38: programCount, 0x170 each
     u32 variationCount;              // +0x40: the programs' own and their variations', added up
-    u8 unk44[2];
+    u16 unk44;                       // +0x44
     u16 flags;                       // +0x46
+    sead::Buffer<u8> sourcePrograms;   // +0x48: the source archive's 0x340-byte objects
+    sead::Buffer<u8> sourceRecords;    // +0x58: its 0x58-byte objects
+    sead::Buffer<u8> sourceList68;     // +0x68
+    sead::Buffer<u8> sourceList78;     // +0x78
 };
 static_assert(NN_OFFSETOF(ShaderProgramArchive, binary) == 0x20);
 static_assert(NN_OFFSETOF(ShaderProgramArchive, programCount) == 0x30);
 static_assert(NN_OFFSETOF(ShaderProgramArchive, pPrograms) == 0x38);
 static_assert(NN_OFFSETOF(ShaderProgramArchive, variationCount) == 0x40);
 static_assert(NN_OFFSETOF(ShaderProgramArchive, flags) == 0x46);
+static_assert(NN_OFFSETOF(ShaderProgramArchive, sourcePrograms) == 0x48);
+static_assert(sizeof(ShaderProgramArchive) == 0x88);
 
 // ---- the game's ----
 
@@ -96,6 +108,11 @@ GUEST_CALL(sharcb_stage_relocate) void RelocateStageRecord(u8* const* ppRecord, 
 /// A program's variations (its holder at +8) from its variation data
 GUEST_CALL(shader_program_variations_build) void BuildProgramVariations(ShaderProgram* pProgram, const u8** ppData,
                                                                         const u8* pEnd, sead::Heap* pHeap);
+/// A list of the source archive's 0x340-byte objects given back: each destroyed (its virtual +0), the last first, the
+/// memory freed and the list emptied
+GUEST_CALL(shader_archive_source_programs_free) void FreeSourcePrograms(sead::Buffer<u8>* pList);
+/// The same for a list of its 0x58-byte objects
+GUEST_CALL(shader_archive_source_records_free) void FreeSourceRecords(sead::Buffer<u8>* pList);
 GUEST_CALL(sharcb_source_archive_setup) void SetUpSourceArchive(ShaderProgramArchive* pArchive, void* pSource,
                                                                 sead::Heap* pHeap);
 

@@ -129,6 +129,7 @@ __attribute__((weak)) extern const unsigned char pFrustumVirtuals[];        // s
 __attribute__((weak)) extern const unsigned char pEnvWriteDummyVirtuals[];  // the empty delegate an environment block starts with
 __attribute__((weak)) extern const unsigned char pVertexBufferVirtuals[];   // agl::VertexBuffer's
 __attribute__((weak)) extern const unsigned char pIndexStreamVirtuals[];    // agl::IndexStream's
+__attribute__((weak)) extern const unsigned char pVertexArrayVirtuals[];    // agl::VertexArray's
 __attribute__((weak)) extern const unsigned char pOcclusionQueryVirtuals[]; // agl's occlusion query's (the base class's)
 __attribute__((weak)) extern const unsigned char pOcclusionQueryMemoryVirtuals[];   // its reports' GPU memory block's
 __attribute__((weak)) extern const char pOcclusionQueryName[];              // "agl::cull::OcclusionQuery"

@@ -721,6 +721,9 @@ address	label	how	symbol	file
 8093b8b0	texture_sampler_init	citation+replace	agl::TextureSamplerData::Initialize	libs/include/agl/agl_TextureSampling.h
 8093d130	gpu_storage_cpu_flush	replace	agl::TextureData::FlushCpuCache	libs/include/agl/agl_DynamicTextureAllocator.h
 8093d2e0	gfx_buffer_finalize	citation+replace	nn::gfx::Buffer::Finalize	libs/include/nn/gfx/gfx_Buffer.h
+8093dda0	sharcb_programs_destroy	citation+replace	agl::ShaderProgramArchive::Destroy	libs/include/agl/agl_ShaderProgramArchive.h
+8093e030	agl_index_stream_sets_free	citation+replace	agl::FreeIndexStreamSets	libs/include/agl/agl_Draw.h
+8093e420	agl_vertex_buffer_sets_free	citation+replace	agl::FreeVertexBufferSets	libs/include/agl/agl_Draw.h
 8093f0c0	gpu_pool_heap_finalize	citation+replace	agl::detail::MemoryPoolHeap::Finalize	libs/include/agl/agl_GPUMemBlock.h
 8093f200	agl_occlusion_query_delete	replace	agl::OcclusionQuery::DestructAndDelete	libs/include/agl/agl_OcclusionQuery.h
 8093f2d0	occlusion_query_memory_destruct	citation+replace	agl::GPUMemBlockBase::Destruct	libs/include/agl/agl_GPUMemBlock.h
@@ -908,6 +911,7 @@ address	label	how	symbol	file
 80f71a00	ndsr_network_setup	replace	gsys::SmaaNetwork::Setup	libs/include/gsys/gsys_Smaa.h
 80f95b30	vfx_blur_module_calc	citation	gsys::VfxBlurDrawModule::OnCalc	libs/include/gsys/gsys_VfxBlurModule.h
 80f96870	vfx_blur_animation_name	citation	gsys::GetAnimationResourceName	libs/include/gsys/gsys_VfxBlurModule.h
+80fab460	agl_vertex_array_destruct	citation+replace	agl::VertexArray::Destruct	libs/include/agl/agl_Draw.h
 80fcabe0	resource_source_clear_cache	citation+replace	engine::res::ResourceSource::ClearCache	libs/include/engine/engine_Resource.h
 80fd2c00	-	citation	gsys::ProbeManager::LoadScene	libs/include/gsys/gsys_BakeStream.h
 80fd3640	res_handle_pack_archive	citation	engine::res::GetPackArchive	libs/include/engine/engine_Resource.h
@@ -1442,6 +1446,7 @@ address	label	how	symbol	file
 834bc090	ssb_flush_for_read	default+replace	agl::ShaderStorageBlock::RecordFlushForRead	libs/include/agl/agl_DrawContext.h
 834bc160	ssb_bind_stage	replace	agl::ShaderStorageBlock::BindStageOfGame	libs/include/agl/agl_DrawContext.h
 834be840	agl_memory_pool_init	citation+replace	agl::detail::MemoryPool::Initialize	libs/include/agl/agl_GPUMemBlock.h
+834bea00	texdata_shape_linear_stride	citation+replace	agl::DynamicTextureShape::GetLinearStride	libs/include/agl/agl_DynamicTextureAllocator.h
 834bf030	texture_handle_object_release	citation+replace	agl::ReleaseHandleObject	libs/include/agl/agl_TextureRegistry.h
 834bf140	-	citation	agl::ClearTextureAtUse	libs/include/agl/agl_TextureRegistry.h
 834bf260	conservative_raster	replace	agl::RenderManager::SetConservativeRaster	libs/include/agl/agl_DrawHolder.h
