@@ -1,5 +1,10 @@
 #include "gsys/gsys_PushQueues.h"
+
+#include <cstring>
+
+#include "engine/engine_Deviation.h"
 #include "nn/util/util_Math.h"
+#include "ounce/ounce_Diagnostics.h"
 #include "nn/util/util_MinMax.h"
 
 #include "gsys/gsys_Water.h"
@@ -16,6 +21,18 @@ void WritePushVector(const agl::UniformBlock& block, s32 push, s32 vector, const
     const s32 index = push * kVectorsPerPush + vector;
     const s32 stride = static_cast<s32>(block.GetMemberStride(kPushMember) * sizeof(u32));
     nn::util::CopyMemory(block.GetMemberData(kPushMember) + index * stride, &value, sizeof(value));
+}
+
+// Test-only, while the world is frozen (DEVIATION(world-freeze)): the push vectors past the count zeroed. A frozen frame
+// writes no push (the fluid takes no step), so the block's copies keep the pushes of the frames before the freeze, in
+// the order the threads queued them, which the programs do not read (they read the count's) but a comparison of the
+// blocks does
+void ClearUnusedPushes(const agl::UniformBlock& block, s32 count) {
+    OUNCE_DEVIATION(world-freeze);
+    const u32 elements = block.GetLayout()->pMembers[kPushMember].count;
+    const u32 stride = block.GetMemberStride(kPushMember) * sizeof(u32);
+    const u32 first = static_cast<u32>(count) * kVectorsPerPush;
+    if (first < elements) std::memset(block.GetMemberData(kPushMember) + first * stride, 0, (elements - first) * stride);
 }
 
 void WriteCount(const agl::UniformBlock& block, s32 count) {
@@ -183,6 +200,7 @@ void WriteFluidPushes(EnvFluid& fluid, f32 frameStep) {
             }
             unused.Give(push);
         }
+        if (ounce::WorldFrozen()) ClearUnusedPushes(queue.block, count);
         WriteCount(queue.block, count);
     }
 }

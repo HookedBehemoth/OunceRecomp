@@ -211,7 +211,7 @@ guest_call	frame_heap_create	0x803bc780	x0	x0,x1,w2	0	gsys::CreateQueryFrameHeap
 replace	frame_list_end_submit	0x806668b0	none	x0	0	agl::EndComputeList	void(agl::DrawHolder &)	libs/include/agl/agl_ComputeList.h:136
 replace	frame_present_b	0x8348c9b0	none	x0	0	agl::DisplayFrame::Present	void()	libs/include/agl/agl_DisplayFrame.h:122
 replace	frame_present_submit	0x805902c0	none	x0	0	agl::DisplayFrame::SubmitPresent	void()	libs/include/agl/agl_DisplayFrame.h:124
-replace	frame_proc_draw	0x802eb020	none	x0	0	agl::DisplayFrame::ProcDraw	void()	libs/include/agl/agl_DisplayFrame.h:128
+replace	frame_proc_draw	0x802eb020	none	x0	0	agl::DisplayFrame::ProcDraw	void()	libs/include/agl/agl_DisplayFrame.h:129
 replace	frame_queue_present	0x80547f20	none	x0	0	agl::DisplayFrame::Present	void()	libs/include/agl/agl_DisplayFrame.h:122
 replace	frame_submit_queues	0x80527f00	none	x0	0	agl::GpuJobs::SubmitWaiting	void()	libs/include/agl/agl_ComputeList.h:108
 replace	frame_timestamps_a	0x8348cb20	none	x0	0	agl::DisplayFrame::ReadGpuTimestamps	void()	libs/include/agl/agl_DisplayFrame.h:123
