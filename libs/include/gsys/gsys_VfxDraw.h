@@ -304,8 +304,8 @@ enum class VfxManagerFlag : u32 {
     NoTailCall = 1u << 17,          // (clear: the compute dispatch's binds end in an empty call of the game's)
     TailFlag = 1u << 18,
     WaterEffectsAlways = 1u << 20,  // pass_water: the kind 1 / 2 pairs despite a water mask
-    Unk21 = 1u << 21,               // (with Unk23 clear: the calc runs the groups' items without the profile)
-    Unk23 = 1u << 23,
+    CalcItems = 1u << 21,           // the calc runs the groups' items and PrepareCalc first, without the profile
+    NoCalcItems = 1u << 23,         // CalcItems has no effect
     NoViewMethods = 1u << 24,       // the kind 1 / 2 pairs: none
 };
 NN_UTIL_ENUM_FLAGS(VfxManagerFlag)

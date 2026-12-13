@@ -25,7 +25,7 @@ void VfxManager::CalcGroups() {
 }
 
 void VfxManager::Calc() {
-    if (!nn::util::HasAny(flags, VfxManagerFlag::Unk23) && nn::util::HasAny(flags, VfxManagerFlag::Unk21)) {
+    if (!nn::util::HasAny(flags, VfxManagerFlag::NoCalcItems) && nn::util::HasAny(flags, VfxManagerFlag::CalcItems)) {
         for (VfxGroupEffects& group : groups) {
             for (s32 i = 0; i < group.count; ++i) group.pItems[i]->Calc();
         }
