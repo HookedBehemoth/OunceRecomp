@@ -7,7 +7,9 @@
 namespace gsys {
 
 /// The words the vfx shaders read for a view (a block of VfxGsysState::pViewBlocks). Each "not set" case leaves the
-/// engine's stack bytes in the block; here the words are 0.
+/// engine's stack bytes in the block; here the words are 0. The shaders (the effect files' BNSHs) declare it as
+/// NnVfx3CustomShaderConstantBuffer3, at the custom slot the system binds it to (BlockSlot::View); their reflection
+/// names blocks but not members, and no agl archive declares it, so the names here are from the writer.
 struct VfxViewBlock {
     nn::util::Float4 lightDirection{};                    // +0x000: not set without a light set
     nn::util::Float3 centre{};                            // +0x010
