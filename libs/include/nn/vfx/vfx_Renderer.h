@@ -435,7 +435,7 @@ struct ModuleList {
     s32 count = 0;
     s32 capacity = 0;
     u8 isCountKept = 0;                // 1: count can change
-    u8 unk11 = 0;
+    u8 isFreeNeeded = 0;               // 1: its allocator frees (a linear one does not)
     u8 reserved12[6] = {};
 
     s32 size() const { return count > 0 ? count : 0; }

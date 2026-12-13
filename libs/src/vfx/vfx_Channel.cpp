@@ -732,7 +732,7 @@ bool ParticleAttributeBuffer::InitChannels(Allocator& allocator, const Attribute
         allocatedChannelCount = count;
         std::memset(static_cast<void*>(pMemory), 0, size);
         isChannelTableReady = 1;
-        unk69 = 0;
+        isChannelTableFreeNeeded = 0;
         isChannelTableChanging = 1;
         for (s32 i = 0; i < count; ++i) {
             const AttributeChannelDesc* pDesc = layout[i];
@@ -802,7 +802,7 @@ bool ParticleAttributeBuffer::InitAnimatedValues(LinearAllocator& allocator) {
     animatedValueCount = count;
     animatedValueCapacity = count;
     isAnimatedValueListReady = 1;
-    unk51 = 0;
+    isAnimatedValueListFreeNeeded = 0;
     for (s32 i = 0; i < channelCount; ++i) {
         if (IsAnimated(*pChannels[i].pDesc)) *ppValues++ = &pChannels[i].value;
     }

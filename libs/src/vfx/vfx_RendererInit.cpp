@@ -35,7 +35,7 @@ bool InitModuleList(ModuleList& list, Allocator& allocator, s32 count, bool isLi
     list.count = count;
     list.capacity = count;
     list.isCountKept = 1;
-    list.unk11 = isLinear ? 0 : (allocator.IsFreeNeeded() ? 1 : 0);
+    list.isFreeNeeded = isLinear ? 0 : (allocator.IsFreeNeeded() ? 1 : 0);
     return true;
 }
 
@@ -334,7 +334,7 @@ void Renderer::Finalize(const ModuleDestroyInfo& info) {
         list.capacity = 0;
         if ((m_IsAllocatorGiven & 1) == 0) {
             if (pIndices != nullptr) heap.Free(pIndices);
-            list.unk11 = 0;
+            list.isFreeNeeded = 0;
         }
         list.isCountKept = 0;
     }

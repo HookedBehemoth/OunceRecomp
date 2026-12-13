@@ -76,7 +76,7 @@ struct ResourceArray {
     s32 count = 0;
     s32 capacity = 0;
     u8 isSetUp = 0;
-    u8 isFreeNeeded = 0;   // (?)
+    u8 isFreeNeeded = 0;   // 1: its allocator frees (ModuleList's is set so)
     u8 reserved12[6] = {};
 };
 static_assert(sizeof(ResourceArray<u8>) == 0x18);

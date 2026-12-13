@@ -591,13 +591,13 @@ struct ParticleAttributeBuffer {
     s32 animatedValueCount = 0;
     s32 animatedValueCapacity = 0;
     u8 isAnimatedValueListReady = 0;
-    u8 unk51 = 0;
+    u8 isAnimatedValueListFreeNeeded = 0;   // (as ResourceArray's isFreeNeeded; cleared with the list)
     u8 reserved52[6] = {};
     AttributeChannel* pChannels = nullptr;   // +0x58: larger ids first
     s32 channelCapacity = 0;
     s32 allocatedChannelCount = 0;
     u8 isChannelTableReady = 0;
-    u8 unk69 = 0;
+    u8 isChannelTableFreeNeeded = 0;   // (the same)
     u8 reserved6a[6] = {};
     s32 channelCount = 0;
     u8 isChannelTableChanging = 0;

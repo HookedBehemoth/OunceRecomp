@@ -28,7 +28,7 @@ bool InitList(ModuleList& list, LinearAllocator& allocator, s32 capacity) {
     list.count = capacity;
     list.capacity = capacity;
     list.isCountKept = 1;
-    list.unk11 = 0;
+    list.isFreeNeeded = 0;
     return true;
 }
 
