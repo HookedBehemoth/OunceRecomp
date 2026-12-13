@@ -32,7 +32,7 @@ guest_call	gsys	177
 guest_call	hrhost	13
 guest_call	image	7
 guest_call	sead	9
-guest_call	tera	12
+guest_call	tera	13
 guest_call	vi	2
 guest_fn	patches	14
 has_virtuals	agl	2
@@ -81,7 +81,7 @@ virtual_is	gsys	16
 virtual_unchecked	agl	2
 virtual_unchecked	game	2
 virtual_unchecked	gsys	17
-virtual_unchecked	tera	1
+virtual_unchecked	tera	8
 weak	agl	19
 weak	engine	222
 weak	g3d	2

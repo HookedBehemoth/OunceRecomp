@@ -97,8 +97,7 @@ s32 PolishTexture(void* /*pOwner*/, agl::DrawHolder& holder, const StreamNotice&
             if (node->GetLevel() < kViewLevels) {
                 for (DrawViewEntry& view : scene.views) nn::os::AtomicRef<u32>(view.update_request).exchange(1);
             }
-            ResourceTypePolisher& type = *reinterpret_cast<ResourceTypePolisher*>(found.resource_type);
-            if (!type.Polish(holder, data->GetGpuTexture(), node->resources)) return kNotYet;
+            if (!found.resource_type->Polish(holder, data->GetGpuTexture(), node->resources)) return kNotYet;
         }
         return FinishPolish(resource);
     }

@@ -277,42 +277,25 @@ struct InlineString {
 
 struct Descriptor;
 
-// The engine's object for a kind of texture (Basis, Height, Normal, Material, ... by name).
-class ResourceType {
-public:
-    virtual void* Cast(const void* type) = 0;
-    virtual void unk_08() = 0;
-    virtual void Destroy() = 0;                                  // +0x10
-    virtual void unk_18() = 0;
-    virtual void unk_20() = 0;
-    virtual ResourceType* Clone(void* buffer, u32 size) = 0;     // +0x28
-    virtual void unk_30() = 0;
-    virtual void unk_38() = 0;
-    virtual void unk_40() = 0;                                   // (ResourceTypePolisher::Polish: called by its GUEST_VIRTUAL)
-    virtual void GetExtraSize(u32* sizes, Descriptor* desc) = 0;  // +0x48: the descriptor's +0x20 and +0x24
-    // +0x50: makes the extra data from the texels
-    virtual void MakeExtra(void* out, u32 size, const void* texels, u32 texelSize, const Descriptor* desc) = 0;
-    virtual u8 GetExtraVersion() = 0;                            // +0x58: the extra data's in a file must be the same
-    // +0x60: decodes a file's texels
-    virtual bool DecodeTexels(void* out, const void* file, u32 fileSize, u32 size, const Descriptor* desc) = 0;
-    virtual void unk_68() = 0;
-    virtual void unk_70() = 0;
-    virtual void unk_78() = 0;
-    virtual void unk_80() = 0;
-    virtual void unk_88() = 0;
-    virtual void unk_90() = 0;
-    virtual void unk_98() = 0;
-    virtual void ReadRecord(Resource* resource, const void* record) = 0;  // +0xa0
-
-    // The engine's (f_80a366c0, not ported): the type of a name, made in a buffer
-    static ResourceType* Create(void* buffer, u32 size, const char* const& name);
-};
-
-// A resource type's virtual functions that libs calls: its slots hold the game's functions, called through the boundary
-struct GUEST_CLASS() ResourceTypePolisher {
+// The engine's object for a kind of texture (Basis, Height, Normal, Material, ... by name). Its objects are the game's
+// (tera_resource_create makes them in a descriptor's buffer), so its vtable's slots hold the game's functions: libs
+// calls them through the boundary, never as C++ virtual functions. (Its vtables are several and not labelled yet.)
+struct GUEST_CLASS() ResourceType {
+    GUEST_VIRTUAL(0x10) void Destroy();
+    GUEST_VIRTUAL(0x28) ResourceType* Clone(void* buffer, u32 size);
     // +0x40: the polish of a resource with dependencies (the GPU texture drawn from the node's resources, a null ends
     // them; NormalMapResource::Draw for the normal maps); false: not yet
     GUEST_VIRTUAL(0x40) bool Polish(agl::DrawHolder& holder, const agl::TextureData& texture, Resource** resources);
+    GUEST_VIRTUAL(0x48) void GetExtraSize(u32* sizes, Descriptor* desc);   // the descriptor's +0x20 and +0x24
+    // +0x50: makes the extra data from the texels
+    GUEST_VIRTUAL(0x50) void MakeExtra(void* out, u32 size, const void* texels, u32 texelSize, const Descriptor* desc);
+    GUEST_VIRTUAL(0x58) u8 GetExtraVersion();                           // the extra data's in a file must be the same
+    // +0x60: decodes a file's texels
+    GUEST_VIRTUAL(0x60) bool DecodeTexels(void* out, const void* file, u32 fileSize, u32 size, const Descriptor* desc);
+    GUEST_VIRTUAL(0xa0) void ReadRecord(Resource* resource, const void* record);
+
+    // The engine's: the type of a name, made in a buffer
+    GUEST_CALL(tera_resource_create) static ResourceType* Create(void* buffer, u32 size, const char* const& name);
 };
 
 // A texture descriptor of the scene's resource slot list. A free entry's first word links the next free one.
