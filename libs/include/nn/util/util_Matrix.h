@@ -52,4 +52,30 @@ void VectorTransformCoord(Float3* pOutValue, const Float3& v, const MatrixRowMaj
 void VectorTransformNormal(Float3* pOutValue, const Float3& v, const MatrixRowMajor4x3f& m);
 void VectorTransformNormal(Float3* pOutValue, const Float3& v, const MatrixColumnMajor4x3f& m);
 
+// ---- Axes -----------------------------------------------------------------------------------------------------------
+// An axis is a column of the affine 4x3 matrix: X, Y and Z the linear part's columns, W the translation. Plain loads and
+// stores, no arithmetic, so they are exact wherever the game reads or writes the three words itself.
+
+inline void MatrixGetAxisX(Float3* pOutValue, const MatrixRowMajor4x3f& m) { *pOutValue = {m.m[0][0], m.m[1][0], m.m[2][0]}; }
+inline void MatrixGetAxisY(Float3* pOutValue, const MatrixRowMajor4x3f& m) { *pOutValue = {m.m[0][1], m.m[1][1], m.m[2][1]}; }
+inline void MatrixGetAxisZ(Float3* pOutValue, const MatrixRowMajor4x3f& m) { *pOutValue = {m.m[0][2], m.m[1][2], m.m[2][2]}; }
+/// The translation
+inline void MatrixGetAxisW(Float3* pOutValue, const MatrixRowMajor4x3f& m) { *pOutValue = {m.m[0][3], m.m[1][3], m.m[2][3]}; }
+inline void MatrixSetAxisW(MatrixRowMajor4x3f* pOutValue, const Float3& v) {
+    pOutValue->m[0][3] = v.x;
+    pOutValue->m[1][3] = v.y;
+    pOutValue->m[2][3] = v.z;
+}
+
+inline void MatrixGetAxisX(Float3* pOutValue, const MatrixColumnMajor4x3f& m) { *pOutValue = {m.c[0].x, m.c[0].y, m.c[0].z}; }
+inline void MatrixGetAxisY(Float3* pOutValue, const MatrixColumnMajor4x3f& m) { *pOutValue = {m.c[1].x, m.c[1].y, m.c[1].z}; }
+inline void MatrixGetAxisZ(Float3* pOutValue, const MatrixColumnMajor4x3f& m) { *pOutValue = {m.c[2].x, m.c[2].y, m.c[2].z}; }
+/// The translation
+inline void MatrixGetAxisW(Float3* pOutValue, const MatrixColumnMajor4x3f& m) { *pOutValue = {m.c[3].x, m.c[3].y, m.c[3].z}; }
+inline void MatrixSetAxisW(MatrixColumnMajor4x3f* pOutValue, const Float3& v) {
+    pOutValue->c[3].x = v.x;
+    pOutValue->c[3].y = v.y;
+    pOutValue->c[3].z = v.z;
+}
+
 }  // namespace nn::util
