@@ -25,9 +25,9 @@ five tile kinds have no CPU copy to upload.
 ## The sky lookup tables
 
 At boot and at each scene load, the game copies a block-linear blob of three RGBA16F textures out of
-`Env/GameScene.Nin_Ounce_NVN2.genvb.zs`. `games/oot/patches/sky_lut.c` makes each part linear in the same way and uploads it
-instead of the `memcpy`. Without it, the scene's ambient light is black. Log line: "direct patch sky lut" (6 uploads
-at boot, 6 at each scene load).
+`Env/GameScene.Nin_Ounce_NVN2.genvb.zs`. libs' `gsys::CopySkyTables` (sky_lut_copy) hands each part to
+`ounce::HandOverStorageTexels`, which makes it linear in the same way and uploads it instead of the `memcpy`. Without
+it, the scene's ambient light is black. The first uploads log "texels: deswizzled".
 
 ## The font glyph cache
 

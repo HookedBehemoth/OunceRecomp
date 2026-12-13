@@ -94,7 +94,7 @@ bool ColorCopyPass::DrawCubeFace(const CubeFaceDrawEvent& event) {
     const agl::env::CubeCaptureEvent& capture = *event.pCapture;
     const agl::ViewCamera& camera = capture.pViews->pViews[static_cast<s32>(capture.index)];
     const auto drawModel = [&](void* pModel) {
-        if (pModel != nullptr) DrawSkyModel(pSkyModelDraw, holder, &camera.frustum, pModel);
+        if (pModel != nullptr) DrawSkyModel(*static_cast<const SkyModelDraw*>(pSkyModelDraw), holder, camera.frustum, *static_cast<const SkyModel*>(pModel), 0);
     };
     if (event.kind != CubeFaceDrawEvent::Kind_Scene) {
         if (event.kind == CubeFaceDrawEvent::Kind_Second && capture.phase == Phase_AfterKeys) drawModel(pSecondCubeModel);

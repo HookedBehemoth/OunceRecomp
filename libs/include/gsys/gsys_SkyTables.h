@@ -12,8 +12,34 @@ void DrawSkyTables(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
 /// The sky's baked textures, when they are asked for (sky_bake_on_demand_gate)
 GUEST_CALL(sky_bake_on_demand_gate) void BakeSkyOnDemand(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
 
-/// The sky as a model (sky_model_draw). pDraw: the object that draws it
-void DrawSkyModel(void* pDraw, agl::DrawHolder& holder, const void* pMatrix, void* pModel);
+/// The three tables from a file's parts, each in its texture's storage layout, written back from the CPU's cache; the
+/// dimensions block written. False, and nothing done, when a part is not its texture's size (sky_lut_copy)
+GUEST_REPLACE(sky_lut_copy) bool CopySkyTables(RmSkyGround& sky, const void* pPart238, u64 size238, const void* pPart330,
+                                               u64 size330, const void* pPart428, u64 size428);
+
+/// What draws a sky model: its program
+struct SkyModelDraw {
+    u8 unk00[8] = {};
+    const agl::ShaderProgram* pProgram = nullptr;   // +0x08
+};
+static_assert(NN_OFFSETOF(SkyModelDraw, pProgram) == 0x8);
+
+/// A sky model's two colours and their intensity (the rest U)
+struct SkyModel {
+    u8 unk000[0x128] = {};
+    nn::util::Float4 colorA = {};   // +0x128
+    u8 unk138[0x150 - 0x138] = {};
+    nn::util::Float4 colorB = {};   // +0x150
+    u8 unk160[0x178 - 0x160] = {};
+    f32 intensity = 0.0f;           // +0x178
+};
+static_assert(NN_OFFSETOF(SkyModel, colorB) == 0x150);
+static_assert(NN_OFFSETOF(SkyModel, intensity) == 0x178);
+
+/// The sky as a model: the sphere around the camera, at 0.95 of the far distance turned inside out, in the colours times
+/// their intensity; depth tested (less or equal) unless depthTestOff (sky_model_draw)
+GUEST_REPLACE(sky_model_draw) void DrawSkyModel(const SkyModelDraw& draw, agl::DrawHolder& holder, const sead::Frustum& frustum,
+                                                const SkyModel& model, u32 depthTestOff);
 
 /// What a sky is drawn for
 struct SkyCamera {

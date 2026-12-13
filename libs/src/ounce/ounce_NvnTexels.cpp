@@ -1,5 +1,7 @@
 /* nvn_texels.h: a game patch's storage-layout bytes to a texture's image. */
 #include "nvn_texels.h"
+#include "ounce/ounce_Texels.h"
+#include "settings.h"
 #include "hos.h"
 #include "os.h"
 #include "renderer.h"
@@ -102,3 +104,26 @@ void nvn_texels_fill(const char* site, uint64_t dst, int c, uint64_t n) {
 }
 
 }  // extern "C"
+
+namespace ounce {
+
+bool HandOverStorageTexels(const void* pStorage, const void* pTexels, u64 size) {
+    static bl_stats s_Stats;
+    static volatile int64_t s_Refused = 0;
+    if (setting_bool(SET_DBG_NOASSETS)) return false;
+    const auto storage = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(pStorage));
+    const auto texels = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(pTexels));
+    nvn_tex texture;
+    const bool isLive = storage != 0 && nvn_tex_live_at(storage, &texture);
+    if (isLive && nvn_texels_storage(GPU_TEXELS_FILE, &texture, static_cast<const uint8_t*>(pTexels), size, &s_Stats)) {
+        return true;
+    }
+    if (os_atomic_inc(&s_Refused) <= 5) {
+        hos_log("texels: %llu bytes from %#llx for the storage at %#llx: %s, written there", static_cast<unsigned long long>(size),
+                static_cast<unsigned long long>(texels), static_cast<unsigned long long>(storage),
+                isLive ? "a layout not made into rows" : "no live texture's storage");
+    }
+    return false;
+}
+
+}  // namespace ounce

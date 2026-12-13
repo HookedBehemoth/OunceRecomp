@@ -1,10 +1,9 @@
-// The functions outside libs that its post effects and sky still call: the game's, and the host program's
+// The functions outside libs that its post effects still call: the game's, and the host program's
 #include "game_call.h"
 #include "game_functions.h"
 #include "game_ndsr.h"
 #include "ounce/ounce_Upscale.h"
 #include "gsys/gsys_PostStage.h"
-#include "gsys/gsys_SkyTables.h"
 #include "gsys/gsys_Smaa.h"
 
 namespace gsys {
@@ -23,13 +22,6 @@ void UpscaleNetwork::RunVariableLight(void* pCommands, const UpscaleArguments& a
 
 bool BloomStage::IsWanted() { return CALL_HOST(setting_bool, SET_BLOOM) != 0; }
 bool DofStage::IsWanted() { return CALL_HOST(setting_bool, SET_DEPTH_OF_FIELD) != 0; }
-
-// ---- Sky and fog
-
-void DrawSkyModel(void* pDraw, agl::DrawHolder& holder, const void* pMatrix, void* pModel) {
-    constexpr u32 kKind = 0;
-    hrhost::guest::DrawSkyModel(pDraw, holder, pMatrix, pModel, kKind);
-}
 
 }  // namespace gsys
 

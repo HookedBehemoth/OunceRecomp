@@ -227,4 +227,67 @@ void DrawSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot, const SkyC
     agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 
+
+namespace {
+
+/// What the sky model's program reads
+struct SkyModelUniforms {
+    nn::util::Float4 colorA = {};
+    nn::util::Float4 colorB = {};               // +0x10
+    nn::util::MatrixRowMajor4x4f worldToClip = {};   // +0x20: the projection, the view, the sphere's place and size
+};
+static_assert(sizeof(SkyModelUniforms) == 0x60);
+
+}  // namespace
+
+void DrawSkyModel(const SkyModelDraw& draw, agl::DrawHolder& holder, const sead::Frustum& frustum, const SkyModel& model,
+                  u32 depthTestOff) {
+    constexpr f32 kFarScale = -0.95f;   // (inside out)
+    using nn::util::math::fma;
+    const f32 scale = frustum.farZ * kFarScale;
+    const auto& eye = frustum.inverseView.m;
+    const f32 sphere[3][4] = {{scale, 0.0f, 0.0f, eye[0][3]}, {0.0f, scale, 0.0f, eye[1][3]}, {0.0f, 0.0f, scale, eye[2][3]}};
+
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthWrite = 0;
+    state.depthTest = static_cast<u8>(depthTestOff ^ 1);
+    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Lequal);
+    state.flags &= ~agl::DrawState::Flag_BlendTarget0;
+    agl::record::Apply(state, holder);
+    agl::record::BindProgram(*draw.pProgram, holder);
+
+    // The projection times the view, then times the sphere's matrix, each row as the game's vector multiply-adds
+    const auto& projection = frustum.projection.m;
+    const auto& view = frustum.view.m;
+    f32 clip[4][4];
+    for (s32 i = 0; i < 4; i++) {
+        for (s32 j = 0; j < 4; j++) {
+            const f32 start = j == 3 ? projection[i][3] : 0.0f;
+            clip[i][j] = fma(view[2][j], projection[i][2], fma(view[1][j], projection[i][1], fma(view[0][j], projection[i][0], start)));
+        }
+    }
+    SkyModelUniforms uniforms;
+    for (s32 i = 0; i < 4; i++) {
+        for (s32 j = 0; j < 4; j++) {
+            const f32 start = j == 3 ? clip[i][3] : 0.0f;
+            uniforms.worldToClip.m[i][j] = fma(sphere[2][j], clip[i][2], fma(sphere[1][j], clip[i][1], fma(sphere[0][j], clip[i][0], start)));
+        }
+    }
+    const f32 intensity = model.intensity;
+    uniforms.colorA = {model.colorA.x * intensity, model.colorA.y * intensity, model.colorA.z * intensity, model.colorA.w * intensity};
+    uniforms.colorB = {model.colorB.x * intensity, model.colorB.y * intensity, model.colorB.z * intensity, model.colorB.w * intensity};
+    agl::UniformBlock* pBlock = nullptr;
+    agl::UniformRing::Allocate(pBlock, &uniforms, sizeof(uniforms));
+    const agl::ShaderProgram& program = *draw.pProgram;
+    agl::record::ResolveProgram(program.state.lock, program);
+    agl::record::BindBlockAt(*pBlock, holder, program.pUniformLocations[0].location, 0);
+
+    const agl::VertexArray& vertices = agl::record::GetShapeVertexArrays().unkb48;
+    agl::record::BindVertexStates(vertices, holder);
+    agl::record::BindVertexBuffers(vertices, holder);
+    const agl::IndexStream& sphereMesh = agl::record::GetShapeMeshes().spheres[1].triangles;
+    agl::record::DrawIndices(sphereMesh, holder, sphereMesh.primitive, 1);
+}
+
 }  // namespace gsys

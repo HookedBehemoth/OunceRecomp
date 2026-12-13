@@ -29,7 +29,7 @@ guest_call	engine	27
 guest_call	game	11
 guest_call	gfx	5
 guest_call	gsys	130
-guest_call	hrhost	14
+guest_call	hrhost	13
 guest_call	sead	9
 guest_call	tera	5
 guest_call	vi	2
@@ -52,14 +52,14 @@ image_fn	image_symbols	29
 is_engine_object	agl	2
 is_engine_object	engine	1
 is_engine_object	gsys	4
-patch_at	patches	177
-patch_at_site	patches	70
+patch_at	patches	176
+patch_at_site	patches	68
 patch_func	patches	27
 replace	agl	240
 replace	engine	105
 replace	game	8
 replace	gfx	47
-replace	gsys	166
+replace	gsys	169
 replace	hrhost	4
 replace	mem	1
 replace	sead	10

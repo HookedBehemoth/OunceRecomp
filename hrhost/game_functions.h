@@ -24,7 +24,6 @@ namespace hrhost::guest {
 
 // ---- gsys (game_post_effects.cpp)
 GUEST_CALL(ndsr_network_run_kind3) void RunUpscaleNetworkLight(gsys::UpscaleNetwork* pNetwork, void* pCommands, const gsys::UpscaleArguments& arguments);
-GUEST_CALL(sky_model_draw) void DrawSkyModel(void* pDraw, agl::DrawHolder& holder, const void* pMatrix, void* pModel, u32 kind);
 
 // ---- agl's memory pool and the texture heap (game_texture.cpp): pPool is agl's pool object, pGfxPool nn::gfx's
 GUEST_CALL(agl_memory_pool_construct) void ConstructMemoryPool(void* pPool);

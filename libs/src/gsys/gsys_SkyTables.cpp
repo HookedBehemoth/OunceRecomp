@@ -1,9 +1,15 @@
 #include "gsys/gsys_SkyTables.h"
 #include "nn/util/util_MinMax.h"
 
+#include <cstring>
+
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_Deviation.h"
+#include "gsys/gsys_SkyAtmosphere.h"
+#include "nn/gfx/gfx_ResourceBackend.h"
+#include "ounce/ounce_Texels.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
@@ -141,6 +147,60 @@ void DrawSkyTables(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot) {
     if ((sky.flags & RmSkyGround::Flag_MoreTables) == 0) return;
     FillTable(holder, view, view.GetTableB());
     FillTable(holder, view, view.GetTableC());
+}
+
+
+namespace {
+
+/// The texture's storage as the CPU sees it: null without a block, its pool or the pool's mapping
+u8* GetStorage(const agl::TextureData& texture) {
+    const agl::GPUMemBlockBase* pBlock = texture.memory.pBlock;
+    if (pBlock == nullptr || pBlock->GetMemoryPool() == nullptr) return nullptr;
+    u8* pBase = static_cast<u8*>(pBlock->GetMemoryPool()->GetCpuAddress());
+    return pBase != nullptr ? pBase + texture.memory.offset : nullptr;
+}
+
+void CopyTablePart(const agl::TextureData& texture, const void* pPart, u64 size) {
+    u8* pStorage = GetStorage(texture);
+    // DEVIATION(sky-tables-host-texels): the part goes to the host's image of the texture, and the storage stays unwritten
+    if (ounce::HandOverStorageTexels(pStorage, pPart, size)) {
+        OUNCE_DEVIATION(sky-tables-host-texels);
+        return;
+    }
+    std::memcpy(pStorage, pPart, size);
+}
+
+/// The CPU's cache of the texture's storage written back, where its pool is CPU-cached, and of its second memory
+void FlushTable(const agl::TextureData& texture) {
+    constexpr u32 kPoolFlag_CpuCached = 1u << 2;
+    if (agl::detail::MemoryPool* pPool = texture.memory.pPool) {
+        const u64 size = texture.shape.size;
+        const u64 offset = texture.memory.offset;
+        nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
+        if ((backend.MemoryPoolGetFlags(pPool->GetNvnMemoryPool()) & kPoolFlag_CpuCached) != 0) {
+            const u64 first = offset & ~u64{0x3f};
+            backend.MemoryPoolFlushMappedRange(pPool->GetNvnMemoryPool(), static_cast<s64>(first),
+                                               ((size + offset + 0x3f) & ~u64{0x3f}) - first);
+        }
+    }
+    if (texture.secondMemory.pPool != nullptr) texture.secondMemory.FlushCpuCache(texture.shape.secondSize);
+}
+
+}  // namespace
+
+bool CopySkyTables(RmSkyGround& sky, const void* pPart238, u64 size238, const void* pPart330, u64 size330,
+                   const void* pPart428, u64 size428) {
+    if (sky.texture238.shape.size != size238) return false;
+    if (sky.texture330.shape.size != size330 || sky.texture428.shape.size != size428) return false;
+    CopyTablePart(sky.texture238, pPart238, size238);
+    CopyTablePart(sky.texture330, pPart330, size330);
+    CopyTablePart(sky.texture428, pPart428, size428);
+    FlushTable(sky.texture238);
+    FlushTable(sky.texture330);
+    FlushTable(sky.texture428);
+    WriteSkyDimsBlock(sky);
+    sky.flags &= ~(RmSkyGround::Flag_TablesKept | RmSkyGround::Flag_WriteDims);
+    return true;
 }
 
 }  // namespace gsys

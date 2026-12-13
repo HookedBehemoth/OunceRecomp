@@ -451,6 +451,7 @@
 802a81e0 shading_rate_draw  # named by its place in libs (gsys_SceneLights.cpp)
 802a8fc0 ubo_ring_16mb                    # docs/direct/uniform-rings.md, work/assets/native/alloc-transfer.md: agl::utl::DynamicUniformBlockAllocator's alloc (x1 data, x2 size): copies the data into the 16 MB ring 0x102e645000 (a compare-and-swap bump of +0x6c that wraps to 0, no GPU fence), flushes when the pool is CPU-cached, and hands out the next of its 0x90-byte ubo objects (+0x68 modulo +0x48) with a new NVNbuffer; 72 callers (passes, compute)
 802a9520 pass_linear_depth                # work/assets/native/engine-frame.md: linear depth
+802a9ed0 end_view_points_draw             # libs/include/gsys/gsys_EndViewPoints.h: gsys::EndViewPoints::Draw, pass_end_view_images' points: one nvnCommandBufferDrawArrays point a request in the view's list, its uniform block and storage element bound
 802aa8f0 draw_target_push                  # hr/port/render/camera_alpha.h: (holder, target, name): ends the current target, makes target the holder's current (+0x110) and pushes it (+0x118 / +0x120), the name at +0x148
 802ab030 sampled_view_draw  # named by its place in libs (gsys_ScenePhases.cpp)
 802ab6c0 pass_draw_main_screen            # work/assets/native/engine-frame.md: "Draw(drawMainScreen_)"
@@ -1136,8 +1137,8 @@
 80842310 probe_stream_request_push        # docs/graphics/light-probes.md "Open questions": pushes a 32-byte request into the worker's heap under its mutex
 80842640 bake_stream_candidates_sort      # docs/graphics/light-probes.md "Recipe: which bake files load, and their slots": std::sort of 12-byte {key0, key1, index} by key1 then key0, descending; insertion sort below 24 entries
 80843bd0 scene_height_map_load            # docs/graphics/blocks-environment.md slot 26: loads HeightMapParam FtxbName into [scene+0xbe0] (f_80843f20 by name, f_80793250, texture_object_assign)
-80845d80 sky_lut_scene_load               # games/oot/patches/sky_lut.c: the scene's skybin into both LUT sets ([+0xc98], [+0xca0]) through sky_lut_copy
-80846070 sky_lut_copy                     # games/oot/patches/sky_lut.c: memcpys the skybin's three LUT parts into textures (patched)
+80845d80 sky_lut_scene_load               # libs/include/gsys/gsys_SkyTables.h: the scene's skybin into both LUT sets ([+0xc98], [+0xca0]) through sky_lut_copy
+80846070 sky_lut_copy                     # libs/include/gsys/gsys_SkyTables.h (gsys::CopySkyTables): memcpys the skybin's three LUT parts into the textures' storage, flushes them, writes the dims block
 808462f0 sky_dims_block_write             # hr/sky.h, sky.cpp: writes the sky object's 0x90-byte dims block (sky+0xb18: the LUT and target sizes with reciprocals, radius_ground / radius_atmosphere)
 8084de70 actor_condition_param_scorching_enabled # docs/graphics/run-requests.md "Start states": ConditionParam +0x15b IsEnableScorchingEnvironment ($parent chain); entry 5 of the enable table
 80860c80 res_ainb_node_make               # tools/dump/rstb.py: allocates a 0x68 AINB object from the resource's heap (its size table entry) and writes it unchecked
@@ -1527,7 +1528,7 @@
 80cf96b0 cull_geometry_mgr_ctor            # docs/direct/pool-users.md: GeometryCullingMgr's constructor (0x110 bytes, vtable g_84c2e9e0): flags +0x10c = 5, while cull_geometry_slot_alloc and cull_geometry_draw_view need bits 0 and 1; gpu_result_block_a_create makes its memory
 80cfaed0 agl_shpp_params_ctor             # docs/graphics/shadows.md "The shadow mask's target and view swizzle": the "aglshpp" ShadowPrePass parameter object; is_useStaticDepthShadow +0x308, is_useDecalAo +0x348, is_useDepth2Normal +0x448, is_usePreCombSsao +0x568 (all 0)
 80cfbc70 sun_shadow_view_params_init     # hr/shadows.h (the fit it feeds): the per-view depth shadow ("aglsdw") parameters: cascade_num +0x250, mip_level_num +0x270, depth_clamp +0x290 (1), bounding_calc_type +0x2b0 (1; the game sets 2), optimize_offset_near/far +0x2d0/+0x2f0, stable_texel_width +0x310, cascade_near array +0x330, same_point_epsilon +0x358 (0.05), near_far_margin_array +0x378, the cascade records +0x388/+0x390
-80cfc060 sky_lut_set_construct            # games/oot/patches/sky_lut.c: constructs a LUT set (0xfd0 bytes) before sky_lut_set_setup; docs/graphics/sky.md: it is the agl sky object ("aglsky", vtable g_84c1f598) constructor: its "sky" parameter list (value = param + 0x18): static_rayleigh_scattering_coeff +0x5f0, static_mie_scattering_coeff +0x638, dynamic_* +0x678..+0x740, arbitrary_color_* +0x760..+0x85c, scatter_fog_* from +0x860, ground_color +0xa48, radius_ground +0xa70 (6360), radius_atmosphere +0xa90 (6420), altitude_offset +0xab0, postfx_* +0xad0/+0xaf0
+80cfc060 sky_lut_set_construct            # docs/graphics/sky.md: constructs a LUT set (0xfd0 bytes) before sky_lut_set_setup; docs/graphics/sky.md: it is the agl sky object ("aglsky", vtable g_84c1f598) constructor: its "sky" parameter list (value = param + 0x18): static_rayleigh_scattering_coeff +0x5f0, static_mie_scattering_coeff +0x638, dynamic_* +0x678..+0x740, arbitrary_color_* +0x760..+0x85c, scatter_fog_* from +0x860, ground_color +0xa48, radius_ground +0xa70 (6360), radius_atmosphere +0xa90 (6420), altitude_offset +0xab0, postfx_* +0xad0/+0xaf0
 80cfe290 texdata_noise_gradient_ctor     # docs/graphics/post-chain.md "Open questions": the gradient noise generator (0x2d0 B, vtable g_84c1f9a8, type +0x288 picks "グラディエントノイズ[...]", 2 = flow fBm); rendered 64x64x64
 80cfe3d0 texdata_noise_base_ctor         # hr/renderer.cpp: the noise generator base: coord_scale +0x238.., coord_offset +0x260.. = 0 (0x80cfe51c), dirty +0x218 = 1 (0x80cfe468)
 80cfe580 projector_construct              # libs/docs/gsys-shadows.md: agl ProjectorParam env object (0x2e8 bytes, vtable 0x84c21480)
@@ -1562,7 +1563,7 @@
 80ddc310 probe_cube_copy_ctor             # docs/graphics/ambient-probe.md "Recipe: the probe cube's schedule and blend": the 0x50-byte [R+0xbf0] object: +0x18 W 1.0, +0x1c 0.2, +0x3a 2 faces a frame, +0x40 1
 80ddc350 cull_group_node_add              # libs/docs/gsys-culling.md: appends a model's node to a cull group (+0x18 nodes, +0x28 heads)
 80ddda00 sun_shadow_quality_ctor          # hr/shadows.h, shadows.cpp: the 0x138-byte shadow quality object (env +0xb30): flags +0x24 = 0x01501e40, split params +0x98..+0xdc (focus cap 400, offset 4 x 1.5, far 120 / 60, pad 20 / 40, min gap 5, near 0.1..2, split2 t 0.2), cascade count +0xe8 = 3
-80dde4f0 sky_lut_set_setup                # games/oot/patches/sky_lut.c: a LUT set's textures; calls sky_lut_copy only for a blob in its argument block (+0x48), which texdata_model_procedural's two calls leave zero
+80dde4f0 sky_lut_set_setup                # libs/include/gsys/gsys_SkyTables.h: a LUT set's textures; calls sky_lut_copy only for a blob in its argument block (+0x48), which texdata_model_procedural's two calls leave zero
 80de7c30 volume_fog_noise_param_ctor       # slice 57 (implementer): VolumeFogNoiseParam, 0x88 bytes
 80ded650 cull_ctx_init                    # libs gsys_Foliage.h: the culling context's fields (vtable 0x84b44a70): zeroes +0x138 (0x80ded6b8) then ORs 0x17c (0x80dee0b0), C+0x118 |= 0xd00a, +0x2a9c..+0x2ab0 = NaN 0x7fc00000; from f_80ded490
 80deeb90 cull_gpu_objects_create          # games/oot/patches/pools.c: makes the two GPU culling objects (f_80c58a80 at +0xa78, f_80c594e0 at +0xa48)

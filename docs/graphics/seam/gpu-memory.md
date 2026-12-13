@@ -166,7 +166,7 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 | `terrain_tile_load` 0x80c17040 | terrain tile's texels | write | per tile | libs, not connected | tera_TileUpload.h; assets.c patches the copy. Hook it | 758 |
 | `terrain_write_texels` 0x83a6d8f0 | terrain texels by NVN or buffer copy | write | per tile | game | declared "not ported" in tera_TileUpload.h | 234 |
 | `texdata_cpu_copy_region` 0x8353d560 | region of a texture read and written (bake atlas; f_83b10e30, f_83b11030, f_83b11290) | read, write | per bake load | game | port | 245 |
-| `sky_lut_copy` 0x80846070 | sky tables' texels from the file | write | per scene load | game, with a patch | sky_lut.c replaces the three copies; port | 159 |
+| `sky_lut_copy` 0x80846070 | sky tables' texels from the file | write | per scene load | libs | `gsys::CopySkyTables` hands the three parts to the host's images (`ounce::HandOverStorageTexels`) | 159 |
 | `f_8086ee30` | a texture's bytes (f_8086ee30, "countup") | write | not traced | game | trace it | 175 |
 | `f_8093b340` | a texture with data (f_8093b340) | write | once (sky tables) | game | port | 345 |
 | `tera_unit_textures_init` 0x8093e7c0 | 1x1 terrain textures cleared by the CPU | write | once | game, with a patch | tex_cpu.c replaces the fill | 260 |
