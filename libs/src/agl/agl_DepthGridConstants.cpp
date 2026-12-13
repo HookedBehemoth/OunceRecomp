@@ -27,8 +27,8 @@ struct DepthGridConstants {
     f32 invGrid[2] = {};                                           // +0x308
     s32 cellSize[2] = {};                                          // +0x310: in pixels of the range's size
     f32 invPixels[2] = {};                                         // +0x318
-    u32 unk320[2] = {};                                            // +0x320
-    f32 invUnk320[2] = {};                                         // +0x328
+    u32 analyzeDivideNum[2] = {};                                  // +0x320: the work size (mAnalyzeDivideNumInv's)
+    f32 invAnalyzeDivideNum[2] = {};                               // +0x328: mAnalyzeDivideNumInv
     f32 scaleHalf = 0.0f;                                          // +0x330
     f32 scaleQuarter = 0.0f;                                       // +0x334
     u32 frame = 0;                                                 // +0x338
@@ -92,8 +92,8 @@ void DepthBufferDraw::WriteConstants() {
     constants.invPixels[0] = 1.0f / static_cast<f32>(pixelsX);
     constants.invPixels[1] = 1.0f / static_cast<f32>(pixelsY);
     for (s32 i = 0; i < 2; ++i) {
-        constants.unk320[i] = buffer.workSize[i];
-        constants.invUnk320[i] = Invert(buffer.workSize[i]);
+        constants.analyzeDivideNum[i] = buffer.workSize[i];
+        constants.invAnalyzeDivideNum[i] = Invert(buffer.workSize[i]);
     }
 
     const f32 invTan = 1.0f / camera.tanHalfFovy;

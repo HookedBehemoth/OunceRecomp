@@ -109,7 +109,7 @@ struct DepthGridView {
     f32 unk00c = 0.0f;                                  // +0x00c: 1 - near / far
     nn::util::Float2 offset = {};                       // +0x010: the projection's
     f32 range = 0.0f;                                   // +0x018: far - near
-    f32 unk01c = 0.0f;                                  // +0x01c: near / range
+    f32 nearDivRange = 0.0f;                            // +0x01c: near / range (mNearDivRange)
     f32 unk020 = 0.0f;                                  // +0x020: 1 - near / far
     f32 unk024 = 0.0f;                                  // +0x024: far / near - 1
     f32 invRange = 0.0f;                                // +0x028

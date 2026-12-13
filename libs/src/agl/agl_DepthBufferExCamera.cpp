@@ -43,7 +43,7 @@ void DepthGridView::Set(const sead::Frustum& frustum) {
     invRange = InvertPositive(range);
     unk00c = 1.0f - nearZ * invFar;
     offset = frustum.offset;
-    unk01c = invRange * nearZ;
+    nearDivRange = invRange * nearZ;
     unk020 = range * invFar;
     unk024 = range * invNear;
     unk02c = 1.0f / unk00c;
