@@ -2403,7 +2403,7 @@
 831f47b0 env_set_fog                      # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the same for the fogs' type
 831f6210 probe_point_msg_attach           # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): message 0xd4b48608: allocates a slot, model -> slot map at +0x218, param 6
 831f6370 probe_point_msg_detach           # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): message 0x31af0dfb: frees the model's slot
-831f7f00 color_copy_optional_draw  # named by its place in libs (gsys_ColorCopy.cpp)
+831f7f00 shading_rate_overlay_draw # libs/include/gsys/gsys_ShadingRateImage.h gsys::DrawShadingRateOverlay (GUEST_REPLACE): the view's shading rate image (texture 4) over the picture with option 4, blended; the camera's view block (1) and the part's +0x58 block (2); the texture freed
 831f8620 texdata_snapshot_textures        # docs/direct/pool-users.md: "SnapShotTexture" and "CopySnapShotTexture": texture storage by ubo_object_block_alloc and dta_alloc_b
 831fa050 math_color_temperature_to_rgb         # docs/graphics/palette-chain.md: a colour temperature (Krystek Planckian locus, a x0.05 tint term) to RGB; the sun's BgDifTemperature colour is this at Y = 1 # ? the sun's call site not read
 831fa480 math_vec4_load                   # hr/port/env_procedural_light_slots.cpp: four floats at x0 returned in s0..s3

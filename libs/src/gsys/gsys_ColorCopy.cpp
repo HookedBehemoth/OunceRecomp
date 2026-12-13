@@ -13,6 +13,7 @@
 #include "gsys/gsys_BakeLightDraw.h"
 #include "gsys/gsys_PostStage.h"
 #include "gsys/gsys_SceneDispatch.h"
+#include "gsys/gsys_ShadingRateImage.h"
 #include "gsys/gsys_ViewCameraHolder.h"
 
 namespace gsys {
@@ -131,7 +132,7 @@ void ColorCopyPass::DrawMiddle(const ColorCopyEvent& event) {
     DrawClosestSurfaces(pMiddle, *event.pHolder, viewSlot, event.pView);
     DrawTexturePart(pTexturePart, *event.pHolder, viewSlot, event.pView);
     if (pOptional != nullptr && pOptional->isOn == 1) {
-        DrawOptionalPart(pOptional, *event.pHolder, viewSlot, event.pView);
+        DrawShadingRateOverlay(*pOptional, *event.pHolder, viewSlot, *event.pView);
     }
     DrawCapture(event);
 }

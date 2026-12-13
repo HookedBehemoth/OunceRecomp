@@ -3,7 +3,9 @@
 
 #include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_LocalTargets.h"
+#include "agl/agl_RecordTexture.h"
 #include "agl/agl_UniformRing.h"
+#include "gsys/gsys_PostStage.h"
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Texture.h"
@@ -203,6 +205,31 @@ void DrawShadingRateImage(Part& part, agl::DrawHolder& holder, RmViewRecord& vie
     WriteRectangles(image, depth.levels[0].kinds[agl::DepthLevel::Raw].samplers[agl::DepthLevel::Sampler_A]);
     if (image.drawnCount != 0) DrawRectangles(part, holder, image);
     agl::record::PopTarget(holder);
+}
+
+void DrawShadingRateOverlay(Part& part, agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view) {
+    constexpr u32 kOption_Overlay = 4;
+    constexpr u32 kBlock_View = 1;
+    constexpr u32 kBlock_Part = 2;
+    constexpr s32 kTexture_Image = 4;
+    if (part.isOn != 1) return;
+    Part::View& partView = part.pViews[viewSlot < part.viewCount ? viewSlot : 0];
+    if (partView.pTexture == nullptr) return;
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    state.flags |= agl::DrawState::Flag_BlendTarget0;
+    agl::record::Apply(state, holder);
+    const agl::ShaderProgramVariations& variations = *part.pProgram->pVariations;
+    const agl::ShaderProgram& program = *variations.GetVariation(variations.GetOptionStride(kOption_Overlay));
+    agl::record::BindProgram(program, holder);
+    view.pCameras->flags46a |= RenderViewCamera::Flag46a_Started;
+    BindUniforms(holder, program, view.pCameras->viewBlock, kBlock_View);
+    BindUniforms(holder, program, part.block58, kBlock_Part);
+    agl::record::BindTexture(program, holder, kTexture_Image, partView.sampler);
+    DrawScreenQuad(holder);
+    agl::record::FreeTexture(part.pViews[viewSlot < part.viewCount ? viewSlot : 0].pTexture);
 }
 
 void FinishShadingRateImage(const Part& part, agl::DrawHolder& holder, u32 viewSlot) {

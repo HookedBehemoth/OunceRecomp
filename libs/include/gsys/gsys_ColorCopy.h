@@ -307,7 +307,7 @@ struct ColorCopyPass {
         const Rates* pRates = nullptr;       // +0x40: for each viewport
         const agl::ShaderProgram* pRectangleProgram = nullptr;   // +0x48
         const agl::ShaderProgram* pProgram = nullptr;            // +0x50
-        u8 reserved58[0xe0 - 0x58] = {};
+        agl::UniformBlock block58;           // +0x58: the overlay program's block 2 (meaning U)
         agl::TextureSamplerData sampler;     // +0xe0
         const u32* pTextureId = nullptr;     // +0x1d8
 
@@ -320,6 +320,8 @@ struct ColorCopyPass {
     static_assert(NN_OFFSETOF(OptionalPart, pRates) == 0x40);
     static_assert(NN_OFFSETOF(OptionalPart, values) == 0x30);
     static_assert(NN_OFFSETOF(OptionalPart, pProgram) == 0x50);
+    static_assert(NN_OFFSETOF(OptionalPart, block58) == 0x58);
+    static_assert(NN_OFFSETOF(OptionalPart, sampler) == 0xe0);
     static_assert(NN_OFFSETOF(OptionalPart, pTextureId) == 0x1d8);
     /// The textures of the fog through the air, as the views read them
     struct VolumeFog {
