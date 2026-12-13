@@ -75,6 +75,12 @@ GUEST_REPLACE(agl_shaded_arrow_draw) void DrawShadedArrow(f32 radius, DrawHolder
                                                           const nn::util::Float4& color, const nn::util::Float4& ambient,
                                                           const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection);
 
+/// The primitive mesh the textured sphere draws, with the program the caller bound: the texture at slot 0, two vec4
+/// constants (0, 1), its vertex arrays bound first when asked (the terrain's bakes)
+GUEST_REPLACE(agl_textured_shape_draw) void DrawTexturedShape(const void* pUnused, DrawHolder& holder, const ShaderProgram& program,
+                                                              TextureSamplerData& sampler, const nn::util::Float4& constant0,
+                                                              const nn::util::Float4& constant1, bool bindsVertices);
+
 /// A sphere of the colour through viewProjection * model (system program ColorQuad's default variation)
 GUEST_REPLACE(agl_color_sphere_draw) void DrawColorSphere(DrawHolder& holder, const nn::util::Float4& color,
                                                           const nn::util::MatrixRowMajor4x3f& model,

@@ -209,6 +209,20 @@ void DrawShadedArrow(f32 radius, DrawHolder& holder, const nn::util::Float3& fro
     DrawIndices(meshes.cylinders[1], holder, meshes.cylinders[1].primitive, 1);
 }
 
+void DrawTexturedShape(const void* pUnused, DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler,
+                       const nn::util::Float4& constant0, const nn::util::Float4& constant1, bool bindsVertices) {
+    SetConstantVec4(program, holder, 0, &constant0.x);
+    SetConstantVec4(program, holder, 1, &constant1.x);
+    BindTexture(program, holder, 0, sampler);
+    const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
+    if (bindsVertices) {
+        BindVertexStates(arrays.sphere, holder);
+        BindVertexBuffers(arrays.sphere, holder);
+    }
+    const IndexStream& indices = static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes)->sphere;
+    DrawIndices(indices, holder, indices.primitive, 1);
+}
+
 void DrawIndexRange(const IndexStream& indices, DrawHolder& holder, u32 first, u32 count, u32 instances, s32 baseVertex, u32 baseInstance) {
     if (count == 0) return;
     const u64 address = nn::gfx::Buffer::GetAddress(&indices.buffer) + static_cast<u32>(indices.indexSize * first);
