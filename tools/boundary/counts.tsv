@@ -64,7 +64,7 @@ replace	gsys	186
 replace	hrhost	4
 replace	mem	1
 replace	sead	10
-replace	tera	11
+replace	tera	10
 replace	ui2d	12
 replace	vfx	19
 virtual	agl	38
