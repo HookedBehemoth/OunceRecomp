@@ -454,6 +454,7 @@ replace	occl_query_sphere_draw	0x8356b360	none	x0,x1,x2,w3	0	agl::SphereQuery::D
 replace	occlusion_queries	0x80684b20	w0	x0,x1,w2,w3	0	agl::OcclusionQuerySet::Draw	bool(agl::DrawHolder &, unsigned int, bool)	libs/include/agl/agl_OcclusionQuery.h:145
 replace	occlusion_query_alloc	0x805224d0	none	x0,x1,w2,w3	0	gsys::QueryBlock::Allocate	void(void *, int, int)	libs/include/gsys/gsys_ModelViews.h:164
 replace	occlusion_query_memory_destruct	0x8093f2d0	none	x0	0	agl::GPUMemBlockBase::Destruct	void()	libs/include/agl/agl_GPUMemBlock.h:377
+replace	output_object_begin	0x809ef7f0	none	x0,x1	0	agl::OutputObject::DrawTable	void(agl::DrawHolder &)	libs/include/agl/agl_OutputObject.h:81
 guest_call	output_object_draw	0x8354c700	none	x0,x1,w2,x3	0	agl::DrawOutputObject	void(void *, agl::DrawHolder &, unsigned int, void *)	libs/include/agl/agl_GameLayer.h:22
 guest_call	param_resource_name_get	0x80cb1480	none	x0,x1	0	gsys::GetResourceName	void(const gsys::GameBancParamResource &, gsys::ResourceNameBuffer &)	libs/include/gsys/gsys_WorldMgr.h:59
 guest_call	pass_before_xlu	0x8360d820	none	x0,x1,x2	0	gsys::DrawBeforeXlu	void(void *, agl::DrawHolder &, void *)	libs/include/gsys/gsys_GameLayer3D.h:42
@@ -732,15 +733,17 @@ code	sun_shadow_sphere_record_bounds	0x83565940	w0	x0,x1,w2,w3	0	gsys::CallShado
 replace	sysbind_system	0x80101ec0	none	x0	0	gsys::BindVfxSystemResources	void(const nn::vfx::CameraBlock &)	libs/include/gsys/gsys_VfxSystemBind.h:9
 replace	system_texture_table_write	0x80667d20	none	x0,w1	0	agl::SystemTextureTable::Write	void(unsigned int)	libs/include/agl/agl_TextureSampling.h:137
 guest_call	tera_dirty_set_init	0x80a39a30	none	x0,x1,w2	0	tera::DirtySet::Init	void(sead::Heap *, unsigned int)	libs/include/tera/tera_Node.h:450
-replace	tera_graphics_frame_blocks	0x8068e390	none	x0,x1,x2,w3	0	tera::GraphicsConfig::WriteFrameBlocks	void(const tera::CascadeSystem *, const gsys::ModelView *, unsigned int)	libs/include/tera/tera_GroundDraw.h:317
+replace	tera_graphics_frame_blocks	0x8068e390	none	x0,x1,x2,w3	0	tera::GraphicsConfig::WriteFrameBlocks	void(const tera::CascadeSystem *, const gsys::ModelView *, unsigned int)	libs/include/tera/tera_GroundDraw.h:318
 replace	tera_ground_select	0x807f75e0	w0	x0,x1,x2,w3,w4	0	tera::GroundSelect	unsigned char(tera::GroundStage *, tera::Scene *, tera::ViewContext *, unsigned int, unsigned int)	libs/include/tera/tera_GroundSelect.h:14
 replace	tera_normalmap_resource_draw	0x809f1e10	w0	x0,x1,x2,x3	0	tera::NormalMapResource::Draw	bool(agl::DrawHolder &, const agl::TextureData &, const tera::Resource *const *) const	libs/include/tera/tera_NormalMap.h:16
+replace	tera_programs_bake_c	0x809f0c60	none	x0,x1	0	tera::DrawGlobals::Programs::DrawBake	void(agl::DrawHolder &) const	libs/include/tera/tera_GroundDraw.h:364
 virtual_default	tera_residency_fill	0x808c3880	none	x0,x1,x2,x3	0	tera::ResidencyFiller::Fill	void(unsigned long *, const tera::Scene *, const float *)	libs/include/tera/tera_Node.h:386
 replace	tera_scene_init	0x80a38800	none	x0,x1	0	tera::Scene::Init	void(const tera::SceneInitArgs &)	libs/include/tera/tera_Node.h:624
 guest_call	tera_scene_set_views	0x80a398b0	none	x0,x1	0	tera::Scene::SetViews	void(tera::SceneView **)	libs/include/tera/tera_Node.h:626
 replace	tera_scene_view_frame_write	0x8068eee0	none	x0,w1	0	tera::Scene::WriteViewFrame	void(unsigned int)	libs/include/tera/tera_Node.h:613
 replace	tera_scene_view_refresh	0x80a33ad0	none	x0,w1,w2	0	tera::Scene::ViewRefresh	void(unsigned int, bool)	libs/include/tera/tera_Node.h:666
-replace	tera_targets_end	0x809f2f10	none	x0,x1	0	tera::DrawGlobals::EndTargets	void(agl::DrawHolder &)	libs/include/tera/tera_GroundDraw.h:377
+replace	tera_targets_end	0x809f2f10	none	x0,x1	0	tera::DrawGlobals::EndTargets	void(agl::DrawHolder &)	libs/include/tera/tera_GroundDraw.h:388
+guest_call	tera_targets_set	0x809f37c0	none	x0,x1,x2,w3,w4,w5,w6	0	tera::DrawGlobals::SetTarget	void(agl::DrawHolder &, const agl::TextureData *, unsigned int, unsigned int, unsigned int, unsigned int)	libs/include/tera/tera_GroundDraw.h:390
 guest_call	tera_view_init	0x80a39ff0	none	x0	0	tera::DrawView::Init	void()	libs/include/tera/tera_Height.h:419
 guest_call	tera_view_residency_init	0x80a38500	none	x0,x1	0	tera::DrawView::InitResidency	void(const tera::DrawView::ResidencyArgs &)	libs/include/tera/tera_Height.h:421
 hook	tera_view_update	0x80a3bbd0	w0	x0,s0,x1,x2	0	tera::DrawView::UpdateIfAllGround	engine::PatchResult(float, tera::Scene &, const float *, engine::HookResult<bool> &)	libs/include/tera/tera_Height.h:435

@@ -26,6 +26,8 @@ IMAGE_DATA(0x84e9cfa8, struct GameUiSingleton *, g_ui_singleton);   /* the UI si
 IMAGE_DATA(0x84ea2780, uint64_t, g_render_job_lists);   /* the frame's render-job lists (diag_trace.c: +0x30 count, +0x38 the lists; GOT slot 0x84ca9cc0) */
 IMAGE_DATA(0x84e9f7ac, uint32_t, g_worker_tls_slot);    /* the TLS slot of the engine's worker index (frame_spine.c) */
 IMAGE_DATA(0x84ea17e8, uint8_t[], g_texture_data_mgr);  /* the agl::TextureDataMgr* (hooks.c: its +0x338 its Replace thread's work pending; GOT slot 0x84ca9bf0) */
+IMAGE_DATA(0x83f0ffb0, const float[4], hr_pTeraBakeZeros);     /* (0, 0, 0, 0): tera_programs_bake_c's first layer's constant (tera_DrawTargets.cpp) */
+IMAGE_DATA(0x83f28e30, const float[4], hr_pTeraBakeOnes);      /* (1, 1, 1, 1): its second layer's */
 IMAGE_DATA(0x83e7fcd8, const uint32_t[3], g_ndsr_kinds);           /* a network's kind by its byte +0x997 >> 4 (ndsr.c) */
 IMAGE_DATA(0x83dc7779, const char[12], g_str_t_option);   /* "T_Option_00" (hrhost/game_options.cpp) */
 IMAGE_DATA(0x83de2306, const char[10], g_str_t_text);     /* "T_Text_00" */

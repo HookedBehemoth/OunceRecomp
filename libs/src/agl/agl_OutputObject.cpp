@@ -99,7 +99,7 @@ void OutputObject::DrawTable(DrawHolder& holder) {
     if (record::IsPlanningTextures(holder)) return;
     flags &= ~Flag_Changed;
 
-    LayerBlock layerBlock;
+    LayerBlock layerBlock{};   // (zeroed: the game leaves the points past the last as its stack had them)
     for (const LayerSlot& slot : slots) {
         if (slot.layer == None || layers[slot.layer].first == None) continue;
         layerBlock.Add(*this, layers[slot.layer]);

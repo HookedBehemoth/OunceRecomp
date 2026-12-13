@@ -771,7 +771,7 @@ address	label	how	symbol	file
 809eef80	-	citation	agl::detail::MakeDescriptionOfInfo	libs/src/agl/agl_TextureData.cpp
 809ef070	-	citation	agl::detail::MakeDescriptionOfInfo	libs/src/agl/agl_TextureData.cpp
 809ef1e0	texdata_take_texture	citation+replace	agl::TextureDataMgr::TakeTexture	libs/include/agl/agl_TextureData.h
-809ef7f0	output_object_begin	citation	agl::OutputObject::DrawTable	libs/include/agl/agl_OutputObject.h
+809ef7f0	output_object_begin	citation+replace	agl::OutputObject::DrawTable	libs/include/agl/agl_OutputObject.h
 809f03f0	-	citation	agl::record::Barrier	libs/include/agl/agl_DrawRecord.h
 809f04e0	shader_whole_texture_set	citation+replace	agl::record::SetWholeTexture	libs/include/agl/agl_TextureDraw.h
 809f0790	full_texture_draw	citation	gsys::DrawFullTexture	libs/include/gsys/gsys_PostStage.h
@@ -783,6 +783,7 @@ address	label	how	symbol	file
 809f0a20	agl_vertex_array_buffers_bind	citation	agl::VertexArray::BindBuffers	libs/include/agl/agl_Draw.h
 809f0a20	agl_vertex_array_buffers_bind	replace	agl::record::BindVertexBuffers	libs/include/agl/agl_DrawRecord.h
 809f0b30	shader_constant_words_set	citation+replace	agl::record::SetConstantWords	libs/include/agl/agl_TextureDraw.h
+809f0c60	tera_programs_bake_c	citation+replace	tera::DrawGlobals::Programs::DrawBake	libs/include/tera/tera_GroundDraw.h
 809f1170	-	citation	agl::ShaderProgram::Flush	libs/include/agl/agl_Draw.h
 809f1180	vertex_states_bind	citation	agl::VertexArray::Validate	libs/include/agl/agl_Draw.h
 809f1180	vertex_states_bind	replace	agl::record::BindVertexStates	libs/include/agl/agl_DrawRecord.h

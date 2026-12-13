@@ -406,6 +406,7 @@ private:
 }  // namespace
 
 const DrawGlobals* DrawGlobals::GetInstance() { return static_cast<const DrawGlobals*>(hr_pDrawGlobals); }
+DrawGlobals& DrawGlobals::Get() { return *const_cast<DrawGlobals*>(GetInstance()); }
 const TerrainManager* TerrainManager::GetInstance() {
     return static_cast<const TerrainManager*>(hr_pTerrainManager);
 }
