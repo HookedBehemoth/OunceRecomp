@@ -8,20 +8,18 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "tera/tera_GroundDraw.h"
+#include "tera/tera_ProgramConstant.h"
 
 // the image's (0, 0, 0, 0) and (1, 1, 1, 1): the game passes their addresses, as these do
-extern "C" const f32 hr_pTeraBakeZeros[4];
-extern "C" const f32 hr_pTeraBakeOnes[4];
+extern "C" const nn::util::Float4 hr_pTeraBakeZeros;
+extern "C" const nn::util::Float4 hr_pTeraBakeOnes;
 
 namespace tera {
 
 void DrawGlobals::Programs::DrawBake(agl::DrawHolder& holder) const {
-    constexpr u32 kConstant_A = 0;
-    constexpr u32 kConstant_B = 1;
-    constexpr u32 kConstant_Color = 2;   // the first target's colour, the second's offset
     constexpr u32 kTargetsBegun = 1;
     const agl::ShaderProgram& program = *bake;
-    const f32 ones[4] = {1.0f, 1.0f, 0.0f, 0.0f};
+    const nn::util::Float4 ones = {1.0f, 1.0f, 0.0f, 0.0f};
     agl::DrawState state;
     agl::record::Initialize(state);
     state.depthTest = 0;
@@ -31,8 +29,8 @@ void DrawGlobals::Programs::DrawBake(agl::DrawHolder& holder) const {
     state.colorMask = ~0u;
     agl::record::Apply(state, holder);
     agl::record::BindProgram(program, holder);
-    agl::record::SetConstantVec4(program, holder, kConstant_A, ones);
-    agl::record::SetConstantVec4(program, holder, kConstant_B, ones);
+    agl::record::SetConstantVec4(program, holder, DrawTextureConstant::PosMtx, ones);
+    agl::record::SetConstantVec4(program, holder, DrawTextureConstant::TexMtx, ones);
     agl::record::BindTexture(program, holder, 0,
                              *static_cast<agl::TextureSamplerData*>(const_cast<void*>(gsys::scene::GetSystemTextures().pFluid)));
     const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
@@ -41,20 +39,21 @@ void DrawGlobals::Programs::DrawBake(agl::DrawHolder& holder) const {
     const agl::IndexStream& mesh = agl::record::GetShapeMeshes().screenQuad;
 
     // the first target: zero for layer 0, one for layer 1
-    const f32* const colors[2] = {hr_pTeraBakeZeros, hr_pTeraBakeOnes};
+    const nn::util::Float4* const colors[2] = {&hr_pTeraBakeZeros, &hr_pTeraBakeOnes};
     for (u32 layer = 0; layer < 2; ++layer) {
         Get().SetTarget(holder, &bake_target_a, 0, layer, 0, kTargetsBegun);
-        agl::record::SetConstantVec4(program, holder, kConstant_Color, colors[layer]);
+        agl::record::SetConstantVec4(program, holder, DrawTextureConstant::ColorOffset, *colors[layer]);
         agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
         Get().EndTargets(holder);
     }
-    // the second: the offset (the program resolved first, its location read where it is kept)
+    // the second: the offset, in the same slot (the program resolved first, its location read where it is kept)
     for (u32 layer = 0; layer < 2; ++layer) {
         Get().SetTarget(holder, &bake_target_b, 0, layer, 0, kTargetsBegun);
-        const f32 offset[4] = {0.5f, 0.5f, 0.0f, 0.0f};
+        const nn::util::Float4 offset = {0.5f, 0.5f, 0.0f, 0.0f};
+        constexpr u32 kColorOffset = static_cast<u32>(DrawTextureConstant::ColorOffset);
         agl::record::ResolveProgram(program.state.lock, program);
-        const u32& location = program.pSlots38[program.slots38Count > kConstant_Color ? kConstant_Color : 0u].location;
-        if (location != agl::LocationWord::kNone) agl::record::SetConstantWords(location, holder, 4, offset);
+        const u32& location = program.pSlots38[program.slots38Count > kColorOffset ? kColorOffset : 0u].location;
+        if (location != agl::LocationWord::kNone) agl::record::SetConstantWords(location, holder, 4, &offset);
         agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
         Get().EndTargets(holder);
     }

@@ -63,7 +63,6 @@ f32 GetRowLength(const f32 (&row)[4]) {
 /// The lights that are drawn into a cube's faces as spheres (f_80289240)
 void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, const nn::util::MatrixRowMajor4x4f& projection,
                     const nn::util::MatrixRowMajor4x3f& view) {
-    enum Constant : u32 { Constant_Projection, Constant_View, Constant_Center, Constant_Ratio, Constant_4, Constant_5, Constant_6, Constant_IsSwizzled };
     enum Blend : u64 { Blend_Add = 0, Blend_Mix = 1 };
     constexpr s32 kNoBlend = -1;
 
@@ -92,22 +91,22 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
         }
         const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::CubemapDrawIlluminant);
         const agl::ShaderProgram& program = light.pTexture != nullptr ? *variations.pPrograms : *variations.pDefault;
-        const auto set = [&](Constant constant, const auto& value) { agl::record::SetConstant(holder, program, constant, &value, sizeof value); };
+        const auto set = [&](agl::ProgramConstant constant, const auto& value) { agl::record::SetConstant(holder, program, constant, value); };
         if (pBound != &program) {
             agl::record::BindProgram(program, holder);
-            set(Constant_Projection, projection.m);
-            set(Constant_View, view.m);
-            set(Constant_Ratio, ratio);
+            set(agl::CubemapDrawIlluminantConstant::ProjMtx, projection.m);
+            set(agl::CubemapDrawIlluminantConstant::ViewMtx, view.m);
+            set(agl::CubemapDrawIlluminantConstant::Aspect, ratio);
             agl::record::BindVertexStates(agl::record::GetShapeVertexArrays().sphere, holder);
             agl::record::BindVertexBuffers(agl::record::GetShapeVertexArrays().sphere, holder);
             pBound = &program;
         }
         const f32* pPosition = light.pLight->pPosition;
         const f32 center[4] = {-(pPosition[0] * light.radius), -(pPosition[1] * light.radius), -(pPosition[2] * light.radius), 1.0f};
-        set(Constant_Center, center);
-        set(Constant_4, light.unk2c);
-        set(Constant_5, light.unk30);
-        set(Constant_6, light.unk28);
+        set(agl::CubemapDrawIlluminantConstant::CenterPos, center);
+        set(agl::CubemapDrawIlluminantConstant::Scale, light.unk2c);
+        set(agl::CubemapDrawIlluminantConstant::Color, light.unk30);
+        set(agl::CubemapDrawIlluminantConstant::Intensity, light.unk28);
 
         struct Textures {
             u8 unk00[0x40] = {};
@@ -118,7 +117,7 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
             constexpr u8 kSwizzledBit = 1u << 0;
             pTexture = reinterpret_cast<agl::TextureSamplerData*>(light.pTexture->pTexture);
             const s32 isSwizzled = (pTexture->flags & kSwizzledBit) != 0 ? 1 : 0;
-            set(Constant_IsSwizzled, isSwizzled);
+            set(agl::CubemapDrawIlluminantConstant::TexFlipY, isSwizzled);
         }
         agl::record::BindTexture(program, holder, 0, *pTexture);
         const auto& indices = agl::record::GetShapeMeshes().sphere;

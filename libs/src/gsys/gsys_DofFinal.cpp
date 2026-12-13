@@ -16,20 +16,6 @@ namespace gsys {
 
 namespace {
 
-constexpr s32 kSlotLevel = 0;
-constexpr s32 kSlotIndirect = 1;
-constexpr s32 kSlotUnk560 = 2;
-constexpr s32 kSlotUnk570 = 3;
-constexpr s32 kSlotScale = 4;
-constexpr s32 kSlotOffset = 5;
-constexpr s32 kSlotDepthRange = 6;
-constexpr s32 kSlotDepthMode = 7;
-constexpr s32 kSlotTexel = 8;   // (the final picture: its sample offsets)
-constexpr s32 kSlotVignetting = 9;
-constexpr s32 kSlotVignettingScale = 10;
-constexpr s32 kSlotVignettingOffset = 11;
-constexpr s32 kSlotVignettingColor = 12;
-constexpr s32 kSlotFarMulColor = 13;
 constexpr u32 kTextureColor = 0;
 constexpr u32 kTextureDepth = 1;
 constexpr u32 kTextureBlur = 2;
@@ -75,11 +61,11 @@ void ShowInTarget(agl::RenderTarget& target, const agl::TextureData& texture) {
     target.Show(texture, 0, 0);
 }
 
-void SetUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const f32 (&values)[4]) {
-    agl::record::SetConstant(holder, program, slot, values, sizeof values);
+void SetUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, agl::DofConstant constant, const f32 (&values)[4]) {
+    agl::record::SetConstant(holder, program, constant, values);
 }
-void SetUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const nn::util::Float4& values) {
-    agl::record::SetConstant(holder, program, slot, &values, sizeof values);
+void SetUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, agl::DofConstant constant, const nn::util::Float4& values) {
+    agl::record::SetConstant(holder, program, constant, values);
 }
 
 void BindSampler(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, agl::TextureSamplerData& sampler) {
@@ -123,14 +109,14 @@ void EndBuffer(agl::DrawHolder& holder, const agl::RenderBuffer& buffer) {
 void SetDepthModeUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program) {
     f32 values[4] = {};
     DofFinalUniform::MakeDepthMode(values);
-    SetUniform(holder, program, kSlotDepthMode, values);
+    SetUniform(holder, program, agl::DofConstant::DepthParam, values);
 }
 
 /// The near blur's range of depths: none of it at the far end, all of it at the near end
 void SetNearRangeUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw) {
     f32 values[4] = {};
     DofFinalUniform::MakeNearRange(values, draw);
-    SetUniform(holder, program, kSlotDepthRange, values);
+    SetUniform(holder, program, agl::DofConstant::NearFarParam, values);
 }
 
 void SetColorMask(agl::DrawState* pState, u32 mask) {
@@ -212,7 +198,7 @@ void DofStage::SetTexelUniform(agl::DrawHolder& holder, const agl::ShaderProgram
                                u32 level) const {
     const f32 values[4] = {0.5f / GetLevelWidth(sampler, level) * texelScale, 0.5f / GetLevelHeight(sampler, level) * texelScale,
                            0.0f, 0.0f};
-    SetUniform(holder, program, kSlotTexel, values);
+    SetUniform(holder, program, agl::DofConstant::TexParam, values);
 }
 
 void DofStage::DrawDepthMipmap(agl::DrawHolder& holder, DofDraw& draw) {
@@ -325,7 +311,7 @@ void DofStage::BindVignetting(agl::DrawHolder& holder, const DofDraw& draw, cons
     const f32 offset = nn::util::Max(nn::util::math::fabs(pShape->unk78.x), nn::util::math::fabs(pShape->unk78.y));
     const f32 edges[4] = {isBlurred ? 0.0f : inner, inner, nn::util::math::fma(1.0f - inner, pShape->unk38.y, inner),
                           nn::util::math::fma(1.0f / nn::util::Min(width, height), kSmooth, offset)};
-    SetUniform(holder, program, kSlotVignetting, edges);
+    SetUniform(holder, program, agl::DofConstant::VignettingRadius, edges);
 
     f32 aspectX = 1.0f;
     f32 aspectY = 1.0f;
@@ -336,15 +322,14 @@ void DofStage::BindVignetting(agl::DrawHolder& holder, const DofDraw& draw, cons
     }
     SetDepthModeUniform(holder, program);
     const f32 scale[4] = {width * aspectX, height * aspectY, nn::util::Clamp(context.vignettingBlur.ref(), 0.0f, 1.0f), 0.0f};
-    SetUniform(holder, program, kSlotVignettingScale, scale);
-    SetUniform(holder, program, kSlotVignettingColor, context.vignettingColor.ref());
+    SetUniform(holder, program, agl::DofConstant::VignettingParam, scale);
+    SetUniform(holder, program, agl::DofConstant::VignettingColor, context.vignettingColor.ref());
     const f32 place[4] = {pShape->unk78.x, pShape->unk78.y, 0.0f, 0.0f};
-    SetUniform(holder, program, kSlotVignettingOffset, place);
+    SetUniform(holder, program, agl::DofConstant::VignettingTrans, place);
 }
 
 /// One level of the blur's texture instead of the picture
 void DofStage::DrawLevel(agl::DrawHolder& holder, const DofDraw& draw) {
-    constexpr u32 kSlotMipLevel = 3;
     BeginBuffer(holder, *draw.pBuffer);
     agl::DrawState state;
     agl::record::Initialize(state);
@@ -358,7 +343,7 @@ void DofStage::DrawLevel(agl::DrawHolder& holder, const DofDraw& draw) {
     const agl::ShaderProgram& program = variations.pPrograms[variations.count >= 2 ? 1 : 0];
     agl::record::BindProgram(program, holder);
     const f32 level = draw.pContext->level.ref() - 1.0f;
-    agl::record::SetConstant(holder, program, kSlotMipLevel, &level, sizeof level);
+    agl::record::SetConstant(holder, program, agl::TextureConstant::MipLevel, level);
     const f32 scale[2] = {2.0f, 2.0f};
     const f32 position[2] = {};
     const sead::DeviceRotation mode = agl::s_ViewportMode;
@@ -397,11 +382,11 @@ void DofStage::BindFirstMipmap(agl::DrawHolder& holder, const agl::ShaderProgram
     const f32 range[4] = {isLinear ? draw.farZ - draw.nearZ : 1.0f / draw.nearZ,
                           isLinear ? draw.nearZ : (1.0f - draw.nearZ / draw.farZ) / draw.nearZ,
                           nn::util::Min(context.start.ref(), context.end.ref()), nn::util::Max(context.farStart.ref(), context.farEnd.ref())};
-    SetUniform(holder, program, kSlotDepthRange, range);
+    SetUniform(holder, program, agl::DofConstant::NearFarParam, range);
     const f32 width = GetLevelWidth(param.color, 0);
     const f32 height = GetLevelHeight(param.color, 0);
     const f32 size[4] = {1.0f / width, 1.0f / height, width, height};
-    SetUniform(holder, program, kSlotTexel, size);
+    SetUniform(holder, program, agl::DofConstant::TexParam, size);
     if (context.enableVignettingBlur.ref() == 1) BindVignetting(holder, draw, program);
 }
 
@@ -463,7 +448,7 @@ void DofStage::DrawBlurMipmap(agl::DrawHolder& holder, DofDraw& draw) {
                 // (a whole texel of the level it reads)
                 const f32 values[4] = {1.0f / GetLevelWidth(blur, level - 1) * texelScale,
                                        1.0f / GetLevelHeight(blur, level - 1) * texelScale, 0.0f, 0.0f};
-                SetUniform(holder, *pProgram, kSlotTexel, values);
+                SetUniform(holder, *pProgram, agl::DofConstant::TexParam, values);
             } else {
                 SetTexelUniform(holder, *pProgram, blur, level);
             }
@@ -514,7 +499,7 @@ void DofStage::EndReducedDraw(agl::DrawHolder& holder, const DofDraw& draw, cons
     f32 range[4];
     DofFinalUniform::MakeRange(range, draw);
     const f32 edges[4] = {0.0f, 0.0f, range[2], range[3]};
-    SetUniform(holder, program, kSlotDepthRange, edges);
+    SetUniform(holder, program, agl::DofConstant::NearFarParam, edges);
     SetDepthModeUniform(holder, program);
     BindSampler(holder, program, kTextureColor, draw.pParam->final);
     DrawMesh(holder, upsample);
@@ -534,27 +519,27 @@ void DofStage::BindIndirect(agl::DrawHolder& holder, const agl::ShaderProgram& p
     drawContext.indirectUniform.y = 1.0f / static_cast<f32>(draw.height);
     drawContext.indirectUniform.z = 1.0f / (pixelWidth * static_cast<f32>(draw.height));
     drawContext.indirectUniform.w = drawContext.indirectScale.ref();
-    SetUniform(holder, program, kSlotIndirect, drawContext.indirectUniform);
-    SetUniform(holder, program, kSlotUnk570, drawContext.unk570);
+    SetUniform(holder, program, agl::DofConstant::IndirectTexParam, drawContext.indirectUniform);
+    SetUniform(holder, program, agl::DofConstant::IndirectTexMtx1, drawContext.unk570);
 }
 
 void DofStage::BindFinal(agl::DrawHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw) {
     const DofContext& drawContext = *draw.pContext;
     DofViewParam& param = *draw.pParam;
     const DofFinalUniform uniform = DofFinalUniform::Make(draw);
-    SetUniform(holder, program, kSlotLevel, uniform.level);
+    SetUniform(holder, program, agl::DofConstant::Param0, uniform.level);
 
     const f32 pixelWidth = 1.0f / static_cast<f32>(draw.width);
     const f32 pixelHeight = 1.0f / static_cast<f32>(draw.height);
     const f32 x = nn::util::math::cos(sampleAngle * kDegreeToRadian) * sampleRadius;
     const f32 y = nn::util::math::sin(sampleAngle * kDegreeToRadian) * sampleRadius;
     const f32 offsets[4] = {pixelWidth * x, pixelHeight * y, -(y * pixelWidth), pixelHeight * x};
-    SetUniform(holder, program, kSlotTexel, offsets);
-    SetUniform(holder, program, kSlotDepthRange, uniform.range);
-    SetUniform(holder, program, kSlotDepthMode, uniform.depthMode);
-    SetUniform(holder, program, kSlotScale, uniform.scale);
-    SetUniform(holder, program, kSlotOffset, uniform.offset);
-    SetUniform(holder, program, kSlotFarMulColor, drawContext.farMulColor.ref());
+    SetUniform(holder, program, agl::DofConstant::TexParam, offsets);
+    SetUniform(holder, program, agl::DofConstant::NearFarParam, uniform.range);
+    SetUniform(holder, program, agl::DofConstant::DepthParam, uniform.depthMode);
+    SetUniform(holder, program, agl::DofConstant::MulParam, uniform.scale);
+    SetUniform(holder, program, agl::DofConstant::AddParam, uniform.offset);
+    SetUniform(holder, program, agl::DofConstant::FarMulColor, drawContext.farMulColor.ref());
 
     BindSampler(holder, program, kTextureBlur, param.blurMipmap.sampler);
     if (drawContext.IsDepthBlurUsed()) BindSampler(holder, program, kTextureDepthMipmap, param.depthMipmap.sampler);
@@ -562,7 +547,7 @@ void DofStage::BindFinal(agl::DrawHolder& holder, const agl::ShaderProgram& prog
     if (drawContext.IsIndirectUsed()) BindIndirect(holder, program, draw);
     if (drawContext.IsIndirectUsed() || context.unk584 != 0) {
         const f32 values[4] = {drawContext.unk560[0], drawContext.unk560[1], drawContext.unk560[2], unk8d8};
-        SetUniform(holder, program, kSlotUnk560, values);
+        SetUniform(holder, program, agl::DofConstant::IndirectTexMtx0, values);
     }
     if (drawContext.enableVignettingBlur.ref() == 1) BindVignetting(holder, draw, program);
 }

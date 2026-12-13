@@ -1,4 +1,5 @@
 #include "agl/agl_PrimitiveDraw.h"
+#include "tera/tera_ProgramConstant.h"
 #include "sead/sead_Math.h"
 
 #include "agl/agl_DrawRecord.h"
@@ -25,22 +26,15 @@ RotationMatrix MakeQuaternionRotation(const nn::util::Float4& q) {
     }};
 }
 
-/// System program DrawImm's constants
-enum class ImmConstant : u32 {
-    Model = 0,
-    View = 1,
-    Projection = 2,
-    Color = 3,
-    Positions = 4,
-};
-
 const ShaderProgram& GetImmProgram() { return GetSystemProgram(SystemShaderProgram::DrawImm); }
 
 
 }  // namespace
 
-bool SetConstantPositions(const ShaderProgram& program, DrawHolder& holder, u32 index, const nn::util::Float3* pPositions, s32 count) {
+bool SetConstantPositions(const ShaderProgram& program, DrawHolder& holder, ProgramConstant constant, const nn::util::Float3* pPositions,
+                          s32 count) {
     ResolveProgram(program.state.lock, program);
+    const u32 index = constant.GetIndex();
     const u32& offset = program.pSlots38[program.slots38Count > index ? index : 0u].location;
     if (offset == LocationWord::kNone) return false;
     nn::util::Float4 positions[kMaxConstantPositions];
@@ -58,9 +52,9 @@ bool SetConstantPositions(const ShaderProgram& program, DrawHolder& holder, u32 
 
 void DrawImmLine(f32 width, DrawHolder& holder, const nn::util::Float3& from, const nn::util::Float3& to, const nn::util::Float4& color) {
     const ShaderProgram& program = GetImmProgram();
-    SetConstantVec4Copy(program, holder, ImmConstant::Color, &color.x);
+    SetConstantVec4Copy(program, holder, DrawImmConstant::Color, color);
     const nn::util::Float3 positions[2] = {from, to};
-    SetConstantPositions(program, holder, ImmConstant::Positions, positions, 2);
+    SetConstantPositions(program, holder, DrawImmConstant::Position, positions, 2);
     SetLineWidth(nullptr, holder, width);
     nn::gfx::CommandBuffer(holder.pCommands).Draw(nn::gfx::PrimitiveTopology_LineList, 2, 0);
 }
@@ -68,42 +62,40 @@ void DrawImmLine(f32 width, DrawHolder& holder, const nn::util::Float3& from, co
 void DrawImmTriangle(DrawHolder& holder, const nn::util::Float3& a, const nn::util::Float3& b, const nn::util::Float3& c,
                      const nn::util::Float4& color) {
     const ShaderProgram& program = GetImmProgram();
-    SetConstantVec4Copy(program, holder, ImmConstant::Color, &color.x);
+    SetConstantVec4Copy(program, holder, DrawImmConstant::Color, color);
     const nn::util::Float3 positions[3] = {a, b, c};
-    SetConstantPositions(program, holder, ImmConstant::Positions, positions, 3);
+    SetConstantPositions(program, holder, DrawImmConstant::Position, positions, 3);
     nn::gfx::CommandBuffer(holder.pCommands).Draw(nn::gfx::PrimitiveTopology_TriangleList, 3, 0);
 }
 
 void DrawImmPoint(DrawHolder& holder, const nn::util::Float3& position, const nn::util::Float4& color, f32 size) {
     const ShaderProgram& program = GetImmProgram();
-    SetConstantVec4Copy(program, holder, ImmConstant::Color, &color.x);
+    SetConstantVec4Copy(program, holder, DrawImmConstant::Color, color);
     const nn::util::Float3 positions[2] = {position, {size, 0.0f, 0.0f}};
-    SetConstantPositions(program, holder, ImmConstant::Positions, positions, 2);
+    SetConstantPositions(program, holder, DrawImmConstant::Position, positions, 2);
     nn::gfx::CommandBuffer(holder.pCommands).Draw(nn::gfx::PrimitiveTopology_PointList, 1, 0);
 }
 
 void BeginImmArc(f32 start, f32 end, f32 offset, DrawHolder& holder, u32* pSegmentCount, const nn::util::MatrixRowMajor4x3f& model,
                  const nn::util::MatrixRowMajor4x4f& viewProjection, const nn::util::Float4& color, u32 resolution) {
-    enum class Constant : u32 { Matrix = 0, Range = 1, Color = 2 };
     constexpr f32 kTurn = 6.2831855f;   // 2 pi
     const nn::util::MatrixRowMajor4x4f matrix = nn::util::MatrixMultiplyFusedWLast(viewProjection, model);
     const f32 perTurn = static_cast<f32>(resolution);
     const f32 rounding = (perTurn + -1.0f) / (perTurn * perTurn);
     u32 segments = static_cast<u32>(nn::util::math::fma(end - start, perTurn, rounding));
     segments = segments > 1 ? segments : 1u;
-    struct Range {
-        f32 from, to, step, unused;
-    } range;
-    range.from = nn::util::math::fma(start, kTurn, offset);
-    range.to = nn::util::math::fma(end, kTurn, offset);
-    range.unused = 0.0f;
+    // (from, to, step, unused)
+    nn::util::Float4 range;
+    range.x = nn::util::math::fma(start, kTurn, offset);
+    range.y = nn::util::math::fma(end, kTurn, offset);
+    range.w = 0.0f;
     *pSegmentCount = segments;
-    range.step = (range.to - range.from) / static_cast<f32>(segments);
+    range.z = (range.y - range.x) / static_cast<f32>(segments);
     const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::DrawFan);
     BindProgram(program, holder);
-    SetConstantMatrix44(program, holder, Constant::Matrix, &matrix.m[0][0]);
-    SetConstantVec4(program, holder, Constant::Range, &range.from);
-    SetConstantVec4Copy(program, holder, Constant::Color, &color.x);
+    SetConstantMatrix44(program, holder, DrawFanConstant::ProjViewWorld, matrix);
+    SetConstantVec4(program, holder, DrawFanConstant::ArcInfo, range);
+    SetConstantVec4Copy(program, holder, DrawFanConstant::Color, color);
     // (then an empty function of the game's, f_8353e700, on the holder)
 }
 
@@ -130,24 +122,22 @@ void DrawSphereMesh(DrawHolder& holder) {
 
 void DrawColorSphere(DrawHolder& holder, const nn::util::Float4& color, const nn::util::MatrixRowMajor4x3f& model,
                      const nn::util::MatrixRowMajor4x4f& viewProjection) {
-    enum class Constant : u32 { Matrix = 0, Color = 9 };
     const ShaderProgram& program = *GetSystemProgramVariations(SystemShaderProgram::ColorQuad).pDefault;
     BindProgram(program, holder);
     const nn::util::MatrixRowMajor4x4f matrix = nn::util::MatrixMultiplyFusedWLast(viewProjection, model);
-    SetConstantMatrix44(program, holder, Constant::Matrix, &matrix.m[0][0]);
-    SetConstantVec4Copy(program, holder, Constant::Color, &color.x);
+    SetConstantMatrix44(program, holder, TextureConstant::ProjViewWorld, matrix);
+    SetConstantVec4Copy(program, holder, TextureConstant::Color, color);
     DrawSphereMesh(holder);
 }
 
 void DrawTwoColorSphere(DrawHolder& holder, const nn::util::Float4& top, const nn::util::Float4& bottom,
                         const nn::util::MatrixRowMajor4x3f& model, const nn::util::MatrixRowMajor4x4f& viewProjection) {
-    enum class Constant : u32 { Matrix = 0, Top = 0x10, Bottom = 0x11 };
     const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::TopBottomColor);
     BindProgram(program, holder);
     const nn::util::MatrixRowMajor4x4f matrix = nn::util::MatrixMultiplyFusedWLast(viewProjection, model);
-    SetConstantMatrix44(program, holder, Constant::Matrix, &matrix.m[0][0]);
-    SetConstantVec4Copy(program, holder, Constant::Top, &top.x);
-    SetConstantVec4Copy(program, holder, Constant::Bottom, &bottom.x);
+    SetConstantMatrix44(program, holder, TextureConstant::ProjViewWorld, matrix);
+    SetConstantVec4Copy(program, holder, TextureConstant::ColorT, top);
+    SetConstantVec4Copy(program, holder, TextureConstant::ColorB, bottom);
     DrawSphereMesh(holder);
 }
 
@@ -174,19 +164,13 @@ void SetImmMatrices(DrawHolder& holder, const nn::util::MatrixRowMajor4x3f& view
     const ShaderProgram& program = GetImmProgram();
     BindProgram(program, holder);
     const nn::util::MatrixRowMajor4x3f model = nn::util::MatrixRowMajor4x3f::Identity();
-    SetConstantMatrix34(program, holder, ImmConstant::Model, &model.m[0][0]);
-    SetConstantMatrix34(program, holder, ImmConstant::View, &view.m[0][0]);
-    SetConstantMatrix44(program, holder, ImmConstant::Projection, &projection.m[0][0]);
+    SetConstantMatrix34(program, holder, DrawImmConstant::World, model);
+    SetConstantMatrix34(program, holder, DrawImmConstant::View, view);
+    SetConstantMatrix44(program, holder, DrawImmConstant::Proj, projection);
 }
 
 void DrawCapsule(f32 radius, DrawHolder& holder, const nn::util::Float3& from, const nn::util::Float3& to, const nn::util::Float4& color,
                  const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection, bool isSolid) {
-    enum class Constant : u32 {
-        Length = 0,     // projection * view * the model stretched to the length
-        Diameter = 1,   // and to the diameter
-        Color = 2,
-        Stretch = 3,
-    };
     constexpr f32 kEpsilon = 0.0001f;
     constexpr nn::util::Float3 kUp = {0.0f, 1.0f, 0.0f};
     const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
@@ -226,10 +210,11 @@ void DrawCapsule(f32 radius, DrawHolder& holder, const nn::util::Float3& from, c
     BindProgram(program, holder);
     BindVertexStates(arrays.capsule, holder);
     BindVertexBuffers(arrays.capsule, holder);
-    SetConstantMatrix44(program, holder, Constant::Length, &lengthMatrix.m[0][0]);
-    SetConstantMatrix44(program, holder, Constant::Diameter, &diameterMatrix.m[0][0]);
-    SetConstantVec4Copy(program, holder, Constant::Color, &color.x);
-    SetConstantFloat(program, holder, Constant::Stretch, nn::util::math::fma(length / diameter, 0.5f, -0.5f));
+    // (projection * view * the model stretched to the length; to the diameter)
+    SetConstantMatrix44(program, holder, DrawCapsuleConstant::PVW_Cylinder, lengthMatrix);
+    SetConstantMatrix44(program, holder, DrawCapsuleConstant::PVW_Hemisphere, diameterMatrix);
+    SetConstantVec4Copy(program, holder, DrawCapsuleConstant::Color, color);
+    SetConstantFloat(program, holder, DrawCapsuleConstant::HemisphereOffsetLocal, nn::util::math::fma(length / diameter, 0.5f, -0.5f));
     SetLineWidth(nullptr, holder, 1.0f);
     const IndexStream& mesh = isSolid ? meshes.capsules[0] : meshes.capsuleLines[0];
     DrawIndices(mesh, holder, mesh.primitive, 1);
@@ -314,7 +299,6 @@ void DrawCameraModel(f32 scale, DrawHolder& holder, const nn::util::MatrixRowMaj
 
 void DrawSpotLight(f32 angle, f32 length, DrawHolder& holder, const nn::util::Float3& position, const nn::util::Float3& direction,
                    const nn::util::Float4& color, const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection) {
-    enum class Constant : u32 { Matrix = 0, Color = 1, Spread = 2 };
     constexpr nn::util::Float3 kDown = {-0.0f, -1.0f, -0.0f};
     const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
@@ -358,9 +342,9 @@ void DrawSpotLight(f32 angle, f32 length, DrawHolder& holder, const nn::util::Fl
     BindVertexStates(arrays.cone, holder);
     BindVertexBuffers(arrays.cone, holder);
     const nn::util::MatrixRowMajor4x4f matrix = nn::util::MatrixMultiplyFusedWLast(projection, nn::util::MatrixMultiplyFusedWLast(view, model));
-    SetConstantMatrix44(program, holder, Constant::Matrix, &matrix.m[0][0]);
-    SetConstantVec4Copy(program, holder, Constant::Color, &color.x);
-    SetConstantFloat(program, holder, Constant::Spread, spread);
+    SetConstantMatrix44(program, holder, LightPrePassDevConstant::WVP, matrix);
+    SetConstantVec4Copy(program, holder, LightPrePassDevConstant::Color, color);
+    SetConstantFloat(program, holder, LightPrePassDevConstant::SpotCone_CenterScale, spread);
     DrawIndices(meshes.coneLines[2], holder, meshes.coneLines[2].primitive, 1);
 }
 
@@ -490,8 +474,8 @@ void DrawShadedArrow(f32 radius, DrawHolder& holder, const nn::util::Float3& fro
 void DrawTexturedShape(const tera::DrawGlobals* pGlobals, DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler,
                        const nn::util::Float4& constant0, const nn::util::Float4& constant1, bool bindsVertices) {
     static_cast<void>(pGlobals);
-    SetConstantVec4(program, holder, 0, &constant0.x);
-    SetConstantVec4(program, holder, 1, &constant1.x);
+    SetConstantVec4(program, holder, tera::DrawTextureConstant::PosMtx, constant0);
+    SetConstantVec4(program, holder, tera::DrawTextureConstant::TexMtx, constant1);
     BindTexture(program, holder, 0, sampler);
     const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
     if (bindsVertices) {
@@ -518,7 +502,6 @@ void DrawIndexRange(const IndexStream& indices, DrawHolder& holder, u32 first, u
 
 void DrawDepthVisualized(f32 near, f32 far, DrawHolder& holder, const DepthVisualizeSource& source, u32 stepCount, const f32* pDepths,
                          const nn::util::Float4* pColors) {
-    enum Constant : u32 { Constant_Near, Constant_Far, Constant_Depths, Constant_Colors, Constant_StepCount };
     constexpr u32 kSlot_Depth = 0;
     if (source.pTexture == nullptr) return;
     Sampler sampler(false);
@@ -544,11 +527,11 @@ void DrawDepthVisualized(f32 near, f32 far, DrawHolder& holder, const DepthVisua
     }
     const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::DepthVisualize);
     BindProgram(program, holder);
-    SetConstantFloat(program, holder, Constant_Near, near);
-    SetConstantFloat(program, holder, Constant_Far, far);
-    SetConstantWord(program, holder, Constant_StepCount, stepCount);
-    SetConstant(holder, program, Constant_Depths, depths, sizeof(nn::util::Float4) * stepCount);
-    SetConstant(holder, program, Constant_Colors, colors, sizeof(nn::util::Float4) * stepCount);
+    SetConstantFloat(program, holder, DepthVisualizeConstant::Near, near);
+    SetConstantFloat(program, holder, DepthVisualizeConstant::Far, far);
+    SetConstantWord(program, holder, DepthVisualizeConstant::LineNum, stepCount);
+    SetConstantArray(holder, program, DepthVisualizeConstant::Depth, nn::util::ArrayView<const nn::util::Float4>(depths, stepCount));
+    SetConstantArray(holder, program, DepthVisualizeConstant::Color, nn::util::ArrayView<const nn::util::Float4>(colors, stepCount));
     BindTexture(program, holder, kSlot_Depth, sampler.Get());
     BindVertexStates(GetShapeVertexArrays().screenQuad, holder);
     BindVertexBuffers(GetShapeVertexArrays().screenQuad, holder);

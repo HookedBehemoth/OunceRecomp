@@ -211,8 +211,8 @@ private:
         agl::record::FreeTexture(pTexture);
         pTexture = &agl::record::AllocateTexture(holder, desc, place);
     }
-    void Set(const agl::ShaderProgram& program, u32 index, const f32 (&values)[4]) {
-        agl::record::SetConstant(holder, program, index, values, sizeof values);
+    void Set(const agl::ShaderProgram& program, agl::ProgramConstant constant, const f32 (&values)[4]) {
+        agl::record::SetConstant(holder, program, constant, values);
     }
     void BindTexture(const agl::ShaderProgram& program, u32 slot, agl::TextureSamplerData& sampler) {
         agl::record::BindTexture(program, holder, slot, AsSampler(sampler));
@@ -320,7 +320,7 @@ void ScreenSpaceOcclusion::Recorder::ReduceDepth() {
     agl::record::BindProgram(program, holder);
     view.reducedSampler.Show(reduced);
     SetFilter(view.reducedSampler, kLinear, kMip_Linear);
-    Set(program, 2, {1.0f, 0.0f, 0.0f, 0.0f});
+    Set(program, agl::SsaoConstant::AOParam2, {1.0f, 0.0f, 0.0f, 0.0f});
     for (u32 level = 0; level < levels; ++level) {
         const f32 from = static_cast<f32>(level);
         SetLods(view.reducedSampler, {from, from});
@@ -375,8 +375,6 @@ void ScreenSpaceOcclusion::Recorder::BeginSearch() {
 
 /// White where the scene is behind the distance the occlusion ends at. The search then takes the other pixels only
 void ScreenSpaceOcclusion::Recorder::FillBehind() {
-    constexpr u32 kConstant_Color = 9;
-    constexpr u32 kConstant_Depth = 0x1b;
     const bool isReversed = view.isDepthReversed == 1;
     state.depthTest = 1;
     state.depthWrite = 0;
@@ -387,13 +385,13 @@ void ScreenSpaceOcclusion::Recorder::FillBehind() {
     const agl::ShaderProgram& program = agl::record::GetSystemProgram(agl::SystemShaderProgram::ClearQuad);
     agl::record::BindProgram(program, holder);
     const f32 depth = arg.camera.CalcDepth(occlusion.maxDistance.ref(), view.isDepthReversed != 0);
-    agl::record::SetConstant(holder, program, kConstant_Depth, &depth, sizeof depth);
-    Set(program, kConstant_Color, {1.0f, 1.0f, 1.0f, 1.0f});
+    agl::record::SetConstant(holder, program, agl::TextureConstant::QuadTriangleZ, depth);
+    Set(program, agl::TextureConstant::Color, {1.0f, 1.0f, 1.0f, 1.0f});
     DrawQuad();
     state.depthFunc = static_cast<u8>(isReversed ? nn::gfx::DepthFunc::Less : nn::gfx::DepthFunc::Greater);
 }
 
-/// What both searches are told first
+/// What both searches are told first (AlchemyAoBuffer's list is ScalableAoBuffer's first six)
 void ScreenSpaceOcclusion::Recorder::SetSearchConstants(const agl::ShaderProgram& program) {
     const SsOcclusionCamera& camera = arg.camera;
     f32 depth = view.isDepthReversed == 0 ? 1.0f : 0.0f;
@@ -402,13 +400,13 @@ void ScreenSpaceOcclusion::Recorder::SetSearchConstants(const agl::ShaderProgram
     const f32 scaleY = camera.isPerspective ? camera.farDistance * camera.tangent : camera.tangent;
     const f32 scaleX = camera.aspect * scaleY;
     const f32 radius = occlusion.radius.ref();
-    Set(program, 0, {camera.nearDistance, camera.farDistance, range, camera.aspect});
-    Set(program, 1, {scaleX, scaleY, camera.nearDistance / camera.farDistance, range / camera.farDistance});
-    Set(program, 2, {scaleX + scaleX, scaleY + scaleY, depth, 0.0f});
-    Set(program, 3, {width, height, 1.0f / width, 1.0f / height});
-    Set(program, 4, {radius, radius * radius, occlusion.unk630.ref(), occlusion.unk670.ref()});
+    Set(program, agl::ScalableAoBufferConstant::CameraParam, {camera.nearDistance, camera.farDistance, range, camera.aspect});
+    Set(program, agl::ScalableAoBufferConstant::FrustumCorner, {scaleX, scaleY, camera.nearDistance / camera.farDistance, range / camera.farDistance});
+    Set(program, agl::ScalableAoBufferConstant::FrustumCorner2, {scaleX + scaleX, scaleY + scaleY, depth, 0.0f});
+    Set(program, agl::ScalableAoBufferConstant::TextureSize, {width, height, 1.0f / width, 1.0f / height});
+    Set(program, agl::ScalableAoBufferConstant::Param0, {radius, radius * radius, occlusion.unk630.ref(), occlusion.unk670.ref()});
     const bool hasLevels = occlusion.method.ref() == Method_SearchLevels;
-    Set(program, 5, {occlusion.unk610.ref(), occlusion.unk650.ref(), 1.0f / (radius * radius),
+    Set(program, agl::ScalableAoBufferConstant::Param1, {occlusion.unk610.ref(), occlusion.unk650.ref(), 1.0f / (radius * radius),
                      hasLevels ? static_cast<f32>(occlusion.unk750.ref()) : 0.0f});
 }
 
@@ -422,9 +420,9 @@ void ScreenSpaceOcclusion::Recorder::SearchWithLevels() {
     BindTexture(program, 0, view.reducedSampler);
     SetSearchConstants(program);
     const s32 count = occlusion.sampleCount.ref();
-    Set(program, 6, {static_cast<f32>(count), 1.0f / static_cast<f32>(count), GetSpiralAngle(count),
+    Set(program, agl::ScalableAoBufferConstant::Param2, {static_cast<f32>(count), 1.0f / static_cast<f32>(count), GetSpiralAngle(count),
                      static_cast<f32>(static_cast<u32>(occlusion.depthLevels.ref() - 1))});
-    Set(program, 7, {occlusion.unk790.ref(), 0.0f, 0.0f, 0.0f});
+    Set(program, agl::ScalableAoBufferConstant::Param3, {occlusion.unk790.ref(), 0.0f, 0.0f, 0.0f});
     DrawQuad();
 }
 
@@ -442,7 +440,6 @@ void ScreenSpaceOcclusion::Recorder::Search() {
 }
 
 void ScreenSpaceOcclusion::Recorder::DrawVolume() {
-    constexpr u32 kConstant_Samples = 5;
     constexpr s32 kPerCount = 4;
     const SsOcclusionCamera& camera = arg.camera;
     const s32 options = (occlusion.hasMask << 1 | occlusion.volumeSampleCount.ref() << 2 | (camera.isPerspective ? 1 : 0)) - kPerCount;
@@ -459,12 +456,13 @@ void ScreenSpaceOcclusion::Recorder::DrawVolume() {
     if (hasDepthTarget) depth = camera.CalcDepth(occlusion.maxDistance.ref(), view.isDepthReversed != 0);
     const f32 range = camera.farDistance - camera.nearDistance;
     const f32 twice = occlusion.blurUnk570.ref() + occlusion.blurUnk570.ref();
-    Set(program, 0, {occlusion.unk530.ref(), occlusion.unk590.ref(), range / occlusion.unk550.ref(), occlusion.unk1D0 * 0.5f});
-    Set(program, 1, {0.0f, twice, 1.0f - occlusion.blurUnk5B0.ref(), 1.0f / camera.tangent});
-    Set(program, 2, {depth, 1.0f / static_cast<f32>(GetShownHeight(view.sampler)), height, 0.0f});
-    Set(program, 3, {camera.nearDistance, camera.farDistance, range, camera.farDistance});
-    Set(program, 4, {1.0f / width, 1.0f / height, height / width, 0.25f});
-    agl::record::SetConstant(holder, program, kConstant_Samples, occlusion.samples, static_cast<u64>(count) * sizeof(Sample));
+    Set(program, agl::SsaoConstant::AOParam0, {occlusion.unk530.ref(), occlusion.unk590.ref(), range / occlusion.unk550.ref(), occlusion.unk1D0 * 0.5f});
+    Set(program, agl::SsaoConstant::AOParam1, {0.0f, twice, 1.0f - occlusion.blurUnk5B0.ref(), 1.0f / camera.tangent});
+    Set(program, agl::SsaoConstant::AOParam2, {depth, 1.0f / static_cast<f32>(GetShownHeight(view.sampler)), height, 0.0f});
+    Set(program, agl::SsaoConstant::NearFar, {camera.nearDistance, camera.farDistance, range, camera.farDistance});
+    Set(program, agl::SsaoConstant::InvTexSize, {1.0f / width, 1.0f / height, height / width, 0.25f});
+    agl::record::SetConstantArray(holder, program, agl::SsaoConstant::SamplePoint,
+                                  nn::util::ArrayView<const Sample>(occlusion.samples, static_cast<usize>(count)));
     DrawQuad();
 }
 
@@ -550,9 +548,9 @@ void ScreenSpaceOcclusion::Recorder::BlurRepeatedly() {
 void ScreenSpaceOcclusion::Recorder::BlurOnce(const agl::ShaderProgram& program) {
     agl::record::BindProgram(program, holder);
     const f32 twice = occlusion.blurUnk570.ref() + occlusion.blurUnk570.ref();
-    Set(program, 1, {0.0f, twice, 1.0f - occlusion.blurUnk5B0.ref(), 0.0f});
-    Set(program, 2, {0.0f, 0.0f, 0.0f, 0.0f});
-    Set(program, 4, blurSize);
+    Set(program, agl::SsaoConstant::AOParam1, {0.0f, twice, 1.0f - occlusion.blurUnk5B0.ref(), 0.0f});
+    Set(program, agl::SsaoConstant::AOParam2, {0.0f, 0.0f, 0.0f, 0.0f});
+    Set(program, agl::SsaoConstant::InvTexSize, blurSize);
     BindTexture(program, 0, view.sampler);
     BindTexture(program, 3, view.guideSampler);
     DrawQuad();

@@ -42,33 +42,22 @@ const agl::ShaderProgram& GetProgram(s32 mode, s32 comparison) {
     return *base.pVariations->GetVariation(static_cast<u32>(index < 1 ? 0 : index));
 }
 
-template <typename Value>
-void SetConstant(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 index, const Value& value) {
-    agl::record::SetConstant(holder, program, index, &value, sizeof value);
-}
-
 }  // namespace
 
 void ViewWorkEndD8::SetColorConstants(agl::DrawHolder& holder, const agl::ShaderProgram& program) const {
-    constexpr u32 kConstant_Range = 0;
-    constexpr u32 kConstant_ColorA = 1;
-    constexpr u32 kConstant_ColorB = 2;
-    constexpr u32 kConstant_Opacity = 3;
-    constexpr u32 kConstant_Matrix = 4;
-    constexpr u32 kConstant_Brightness = 5;
     constexpr u32 kBrightness_Xyz = 2;
     if (mode == Mode_Range) {
         const f32 range[4] = {rangeBegin, rangeEnd, 0.0f, 0.0f};
-        SetConstant(holder, program, kConstant_Range, range);
-        SetConstant(holder, program, kConstant_ColorA, colorA);
-        SetConstant(holder, program, kConstant_ColorB, colorB);
+        agl::record::SetConstant(holder, program, agl::DevColorizationConstant::Param0, range);
+        agl::record::SetConstant(holder, program, agl::DevColorizationConstant::Param1, colorA);
+        agl::record::SetConstant(holder, program, agl::DevColorizationConstant::Param2, colorB);
     }
     const Matrix& matrix = brightness != kBrightness_Xyz ? kNoChange : whitePoint != 0 ? kSrgbToXyz65 : kSrgbToXyz50;
-    SetConstant(holder, program, kConstant_Matrix, matrix);
-    SetConstant(holder, program, kConstant_Brightness, brightness < kBrightnessCount ? kBrightness[brightness] : kNoBrightness);
+    agl::record::SetConstant(holder, program, agl::DevColorizationConstant::ColorTransform, matrix);
+    agl::record::SetConstant(holder, program, agl::DevColorizationConstant::LuminanceModel, brightness < kBrightnessCount ? kBrightness[brightness] : kNoBrightness);
     if (mode == Mode_Range) {
         const f32 value[4] = {opacity, opacity, opacity, opacity};
-        SetConstant(holder, program, kConstant_Opacity, value);
+        agl::record::SetConstant(holder, program, agl::DevColorizationConstant::Param3, value);
     }
 }
 
