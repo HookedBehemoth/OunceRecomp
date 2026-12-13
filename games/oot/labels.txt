@@ -1202,6 +1202,7 @@
 8093b0d0 sky_lut_textures_create          # hr/sky.h, sky.cpp: the sky LUT set's textures through nvnTextureBuilder (no packaged layout: the driver's automatic block-linear layout, runtime/nvn_layout.c)
 8093b340 texture_sampler_create_rgba16f   # libs/include/agl/agl_TextureSampling.h (agl::TextureSamplerData::CreateRgba16Float): (sampler, heap, width, height) a 2D RGBA16F texture (agl format 0x2c, NVN 0x29) with every level, a block of its own of the heap (kind 8, "Unknown"), flushed and shown; sky_lut_textures_create's five lookup tables
 8093b8b0 texture_sampler_init             # libs/include/agl/agl_TextureSampling.h TextureSamplerData::Initialize: (sampler, texture) first state, then shows the texture
+8093bd90 agl_stages_barrier               # libs/include/agl/agl_DrawRecord.h agl::record::BarrierWithShaders (GUEST_REPLACE): (holder, stages) agl_buffer_barrier's bits of both words, with no target check
 8093d130 gpu_storage_cpu_flush            # libs/src/agl/agl_TextureRegistry.cpp (agl::TextureData::FlushCpuCache): (texture, off, size): FlushMappedRange of the range of its memory, and agl_span_flush of its second memory, where CPU_CACHED
 8093d2e0 gfx_buffer_finalize               # libs nn::gfx::Buffer::Finalize (replaced)
 8093dc50 gpu_memory_release               # libs/include/agl/agl_GameLayer.h: agl::ReleaseGpuMemory, which libs calls (its GUEST_CALL); the game's own
@@ -1273,6 +1274,7 @@
 809eb190 ndsr_holder_ctor                 # games/oot/patches/ndsr.c: zeroes the network holder (three network slots, the ratio table pointer +0x18)
 809eb4a0 texdata_noise_generators         # docs/direct-backend-plan.md
 809eb720 texdata_noise_textures           # makes the noise generators' textures
+809eba40 agl_compute_dispatch             # libs/include/agl/agl_DrawRecord.h agl::record::Dispatch (GUEST_REPLACE): (holder, x, y, z) DispatchCompute
 809ebaf0 draw_targets_begin  # libs agl::record::BeginTargets: the buffer pushed and its targets set
 809ebc00 draw_barrier                     # libs/include/agl/agl_DrawRecord.h Barrier: (memory, holder, stages) a barrier for the memory
 809ebc70 agl_multi_filter_blur_init       # docs/graphics/shadows.md "The shadow mask's target and view swizzle": "MultiFilterBlur" output object +0x18 swizzle (R, G, B, [+0x280])
@@ -2433,6 +2435,7 @@
 834bb770 cull_pass_mark                   # hr/port/foliage/cull_dispatch.h: (cmd, on) around cull_pass_calls_a when C+0x138 bit 7: sets cmd+0x183, calls [g_84cad8d8](cmd+0x188, n) unless [g_84ca2dd8] # ?
 834bb830 gfx_immediate_begin              # runtime/render_lists.c: locks the shared immediate command buffer (global+0x500, mutex +0x4e0) and begins it through agl_cmdbuf_begin
 834bb8a0 draw_holder_wait  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
+834bb9b0 agl_stage_barrier                # libs/include/agl/agl_DrawRecord.h agl::record::Barrier (holder, stages by value, GUEST_REPLACE): none for 0; else the low two bits, bit 2 as order indirect data, bit 3 as zcull invalidation, texture invalidation, L2 by the render manager's +0x9cc bit 1
 834bbc80 gpu_mem_block_set_up             # libs/include/agl/agl_GPUMemBlock.h (agl::GPUMemBlockBase::SetUp): (block, memory, size, pool) its memory +0x08, pool +0x10 and size +0x30; with a pool flag 8, the pool's range flushed (from its heap's storage, 0 without one) and the block linked at the head of the heap's list (+0x20, node at the list's +0x34, count +0x30); ubo_heap_block_alloc's allocator path
 834bbd40 list_event_signal                 # replaced by libs' agl::ListEvent::Signal (GUEST_REPLACE)
 834bbe40 list_event_wait                   # replaced by libs' agl::ListEvent::Wait (GUEST_REPLACE)
@@ -2453,6 +2456,8 @@
 834bed60 render_manager_base_destruct     # docs/graphics/seam/nvn-cuts.tsv: agl::RenderManager's base destructor (table 0x84c1adf8 slot 0): the texture handles' objects released (texture_handle_object_release), its lists freed, the NVN sampler and buffer finalized, the timestamp block ended (agl_memory_pool_destruct), its mutexes finalized; runs only when the singleton's heap goes
 834bf030 texture_handle_object_release    # libs/src/agl/agl_TextureRegistry.cpp (agl::ReleaseHandleObject): (handle, unused list): the object's reference given up; the last finalizes it (the manager's count) and adds it to the list
 834bf260 conservative_raster               # replaced by libs' agl::RenderManager::SetConservativeRaster (GUEST_REPLACE)
+834bf440 agl_point_size_set               # libs/include/agl/agl_DrawRecord.h agl::record::SetPointSize (GUEST_REPLACE): (unread, holder, size)
+834bf460 agl_line_width_set               # libs/include/agl/agl_DrawRecord.h agl::record::SetLineWidth (GUEST_REPLACE): (unread, holder, width)
 834bf480 agl_rm_primitive_restart          # libs/include/agl/agl_DrawHolder.h agl::RenderManager::SetPrimitiveRestart: (manager [GOT 0x84ca2d60] = hr_pRenderManager, not read; holder, index) nvnCommandBufferSetPrimitiveRestart(holder+0xd8, index != 0, index)
 834bf510 sampler_pool_check  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
 834bf650 texture_objects_log              # libs/src/agl/agl_TextureRegistry.cpp (agl::LogTextureObjects): (manager, filter): each registered texture (+0x9f8, 0x28 each, count +0x9f0) with references > 0: its name (+0x10, "untitled" 0x83de2628 when null), with filter set the manager's name string (+0xac0, its last byte cleared first) found in it (sead_string_find_index), then nvnTextureGetFormat (agl_format_index_from_nvn), Width and Height of +0x20, every answer dropped (a stripped log). desc_register_texture+0x1b0, desc_reregister+0x364 and +0xcc0 and desc_texture_slot_b+0x1c4 call it (filter false) after the third drain of a failed slot search; desc_register_texture+0x2c0 and desc_reregister+0xbd0 when the slot taken was registered in the current frame (+8 against the frame counter's +0xc)

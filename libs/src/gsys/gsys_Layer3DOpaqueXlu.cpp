@@ -446,7 +446,7 @@ void OpaqueXluStep::DrawGBufferVfx() {
     constexpr u32 kPointVfxFirst = 1;
     constexpr u32 kPointVfxLast = 4;
     constexpr u32 kMethod_GBuffer = 0x16;
-    constexpr agl::record::BarrierStages kFragments = {2};
+    constexpr u32 kFragments = 2;
     const bool hasCompute = HasGBufferVfxCompute();
     if (hasCompute) {
         agl::record::PopTarget(holder);

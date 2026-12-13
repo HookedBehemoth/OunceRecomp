@@ -168,7 +168,15 @@ GUEST_REPLACE(draw_barrier) void Barrier(const GPUMemAddress& address, DrawHolde
 inline void Barrier(const TextureData& texture, DrawHolder& holder, const BarrierStages& stages) {
     Barrier(texture.memory, holder, stages);
 }
-void Barrier(DrawHolder& holder, const BarrierStages& stages);   // f_834bb9b0, when there is a stage to wait for
+/// A barrier for stage bits given by value (BarrierStages::flags; bit 2 orders indirect data here), none for 0
+GUEST_REPLACE(agl_stage_barrier) void Barrier(DrawHolder& holder, u32 stages);
+/// A barrier for both of the stages' words, whatever the targets
+GUEST_REPLACE(agl_stages_barrier) void BarrierWithShaders(DrawHolder& holder, const BarrierStages& stages);
+/// The bound compute program over the groups
+GUEST_REPLACE(agl_compute_dispatch) void Dispatch(DrawHolder& holder, u32 groupsX, u32 groupsY, u32 groupsZ);
+/// The point size and the line width (the first argument is not read)
+GUEST_REPLACE(agl_point_size_set) void SetPointSize(const void* pUnused, DrawHolder& holder, f32 size);
+GUEST_REPLACE(agl_line_width_set) void SetLineWidth(const void* pUnused, DrawHolder& holder, f32 width);
 /// The same for a buffer's targets, with the stages' shader flags: without a target there is nothing to wait for
 GUEST_REPLACE(agl_buffer_barrier) void Barrier(const RenderBuffer& buffer, DrawHolder& holder, const BarrierStages& stages);
 /// The shapes the system keeps, and its own programs

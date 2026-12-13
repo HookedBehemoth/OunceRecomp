@@ -592,7 +592,29 @@ void Barrier(const GPUMemAddress& address, DrawHolder& holder, const BarrierStag
     if (address.pPool != nullptr) RecordBarrier(holder, stages);
 }
 
-void Barrier(DrawHolder& holder, const BarrierStages& stages) { RecordBarrier(holder, stages); }
+void Barrier(DrawHolder& holder, u32 stages) {
+    if (stages == 0) return;
+    constexpr u32 kOrder = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_OrderFragments;
+    constexpr u32 kIndirect = 1u << 2;   // (of the stages)
+    u32 bits = stages & kOrder;
+    if ((stages & kIndirect) != 0) bits |= nn::gfx::BarrierBit_OrderIndirectData;
+    if ((stages & BarrierStages::ZCull) != 0) bits |= nn::gfx::BarrierBit_InvalidateZcull;
+    bits |= nn::gfx::BarrierBit_InvalidateTexture;
+    if ((GetRenderManager().barrierFlags & RenderManager::BarrierFlag_L2Cache) != 0) bits |= nn::gfx::BarrierBit_InvalidateL2Cache;
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(bits);
+}
+
+void BarrierWithShaders(DrawHolder& holder, const BarrierStages& stages) {
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(GetOrderBits(stages) | GetShaderBits(stages));
+}
+
+void Dispatch(DrawHolder& holder, u32 groupsX, u32 groupsY, u32 groupsZ) {
+    nn::gfx::CommandBuffer(holder.pCommands).Dispatch(static_cast<s32>(groupsX), static_cast<s32>(groupsY), static_cast<s32>(groupsZ));
+}
+
+void SetPointSize(const void*, DrawHolder& holder, f32 size) { nn::gfx::CommandBuffer(holder.pCommands).SetPointSize(size); }
+
+void SetLineWidth(const void*, DrawHolder& holder, f32 width) { nn::gfx::CommandBuffer(holder.pCommands).SetLineWidth(width); }
 
 void Barrier(const RenderBuffer& buffer, DrawHolder& holder, const BarrierStages& stages) {
     if (!HasTarget(buffer)) return;
