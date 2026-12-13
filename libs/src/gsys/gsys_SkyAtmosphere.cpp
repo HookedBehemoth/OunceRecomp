@@ -69,11 +69,11 @@ void WriteSkyAtmosphereBlock(RmSkyGround& sky, u32 viewIndex, f32 cameraHeight, 
 
     const f32 ground = sky.planetRadius;
     const f32 top = sky.atmosphereRadius;
-    const f32 altitude = cameraHeight + sky.unkAb0;
+    const f32 altitude = cameraHeight + sky.worldAltitude;
     const f32 height = altitude / ((top - ground) * kMetersPerKm);
     view.cameraRadius = ground + altitude / kMetersPerKm;
     const f32 sine = ground / view.cameraRadius;
-    view.unkB74 = -nn::util::math::sqrt(Saturate(nn::util::math::fma(-sine, sine, 1.0f)));
+    view.horizonCosine = -nn::util::math::sqrt(Saturate(nn::util::math::fma(-sine, sine, 1.0f)));
 
     // the camera's radius, from its height along the longest path through the atmosphere, kept inside it
     // (each difference of two squares rounded once: near the ground nearly all of it cancels)

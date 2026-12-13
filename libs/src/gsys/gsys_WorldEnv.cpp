@@ -284,8 +284,8 @@ void WorldEnv::ApplyVolumeFog() {
     if (isOn) {
         fog.flags &= ~EnvVolumeFog::Flag_Off;
         fog.clearSkyFogCopy10 = values.GetFlag(0x11, 0);
-        fog.unk1258 = GetParam(&WorldParam::volumeFogStartDistance, &WorldParam::ownVolumeFogStartDistance);
-        fog.unk125c = GetParam(&WorldParam::volumeFogEndDistance, &WorldParam::ownVolumeFogEndDistance);
+        fog.startDistance = GetParam(&WorldParam::volumeFogStartDistance, &WorldParam::ownVolumeFogStartDistance);
+        fog.endDistance = GetParam(&WorldParam::volumeFogEndDistance, &WorldParam::ownVolumeFogEndDistance);
         fog.usesFixedZPower =
             GetParam(&WorldParam::volumeFogEnableConstantZPow, &WorldParam::ownVolumeFogEnableConstantZPow);
         fog.fixedZPower = GetParam(&WorldParam::volumeFogConstantZPow, &WorldParam::ownVolumeFogConstantZPow);
@@ -305,8 +305,8 @@ void WorldEnv::ApplyVolumeFog() {
     } else {
         fog.flags |= EnvVolumeFog::Flag_Off;
         fog.clearSkyFogCopy10 = 0;
-        fog.unk1258 = 1.0f;
-        fog.unk125c = 200.0f;
+        fog.startDistance = 1.0f;
+        fog.endDistance = 200.0f;
         fog.usesFixedZPower = 0;
         fog.fixedZPower = 1.0f;
         fog.unk1288 = 1.0f;
@@ -331,7 +331,7 @@ void WorldEnv::ApplySkyColors(RmSkyGround& sky) {
     sky.unk718 = sun.w * exposureScale;
     for (s32 i = 0; i < 7; i++) sky.colorKeys[i].color = values.GetColor(0x6b + i, 0);
 
-    sky.unkAb0 = GetParam(&WorldParam::unkD0, &WorldParam::ownUnkD0);
+    sky.worldAltitude = GetParam(&WorldParam::unkD0, &WorldParam::ownUnkD0);
     sky.unkAd0 = GetParam(&WorldParam::unkFc, &WorldParam::ownUnkFc);
     sky.unkAf0 = GetParam(&WorldParam::unk100, &WorldParam::ownUnk100);
     sky.colorKeys[6].unk10 = skyB5c;

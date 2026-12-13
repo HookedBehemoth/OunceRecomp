@@ -842,7 +842,7 @@ struct EnvVolumeFog {
     nn::util::Float3 unk118c{};                // +0x118c: in the other modes
     nn::util::Float3 wind{};                   // +0x1198: the way it went
     f32 zPowerSpeed = 0.0f;                    // +0x11a4
-    f32 unk11a8 = 0.0f;                        // +0x11a8: the z power
+    f32 zPower = 0.0f;                        // +0x11a8
     f32 previousZPower = 0.0f;                 // +0x11ac
     f32 nearRatio = 0.0f;                      // +0x11b0: of the cascade words below unk1264, -1: not counted
     f32 exposureRatio = 0.0f;                  // +0x11b4
@@ -852,8 +852,8 @@ struct EnvVolumeFog {
     f32 previousLightScale = 0.0f;             // +0x11c4
     agl::UniformBlock contextBlock;            // +0x11c8
     EnvVolumeFogContext* pContext = nullptr;   // +0x1250: a VolumeFogSceneContext
-    f32 unk1258 = 0.0f;                        // +0x1258: the start distance
-    f32 unk125c = 0.0f;                        // +0x125c: the end distance
+    f32 startDistance = 0.0f;                        // +0x1258
+    f32 endDistance = 0.0f;                        // +0x125c
     f32 unk1260 = 0.0f;                        // +0x1260: a larger nearRatio raises the z power
     f32 unk1264 = 0.0f;                        // +0x1264
     u8 usesFixedZPower = 0;                    // +0x1268
@@ -884,7 +884,7 @@ static_assert(NN_OFFSETOF(EnvVolumeFog, freeAreas) == 0x10e0);
 static_assert(NN_OFFSETOF(EnvVolumeFog, contextBlock) == 0x11c8);
 static_assert(NN_OFFSETOF(EnvVolumeFog, ownLightColor) == 0x1278);
 static_assert(NN_OFFSETOF(EnvVolumeFog, unk1168) == 0x1168);
-static_assert(NN_OFFSETOF(EnvVolumeFog, unk11a8) == 0x11a8);
+static_assert(NN_OFFSETOF(EnvVolumeFog, zPower) == 0x11a8);
 static_assert(NN_OFFSETOF(EnvVolumeFog, pContext) == 0x1250);
 static_assert(NN_OFFSETOF(EnvVolumeFog, clearUnk49c) == 0x1274);
 static_assert(sizeof(EnvVolumeFog) == 0x1300);
@@ -953,7 +953,7 @@ struct EnvSkyFogSettings {
     u8 usedTargets = 0;              // +0xb68: a bit for each target of the buffer
     u8 reservedB69[7] = {};
     f32 cameraRadius = 0.0f;         // +0xb70: the camera's distance from the planet's centre, in km
-    f32 unkB74 = 0.0f;               // +0xb74: the horizon's cosine from there
+    f32 horizonCosine = 0.0f;               // +0xb74: from the camera
 
     EnvSkyFogSettings() : table() {}
     agl::UniformBlock& GetAtmosphereBlock() { return atmosphereBlock; }
@@ -975,7 +975,7 @@ static_assert(NN_OFFSETOF(EnvSkyFogSettings, atmosphereBlock) == 0x480);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, atmosphereBlockCopy) == 0x508);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, cameraRadius) == 0xb70);
 static_assert(sizeof(EnvSkyFogSettings) == 0xb78);
-static_assert(NN_OFFSETOF(EnvSkyFogSettings, unkB74) == 0xb74);
+static_assert(NN_OFFSETOF(EnvSkyFogSettings, horizonCosine) == 0xb74);
 
 /// A record of [scene+0xca8] (0x388 bytes).
 struct EnvCa8Record {
@@ -1598,8 +1598,8 @@ struct RmViewRecord {
     agl::Viewport viewport;                             // +0x5498: the caster record's
     f32 unk54c0[2] = {};                                // +0x54c0: the shadow pre-pass is given them
     u8 reserved54c8[8] = {};
-    f32 unk54d0 = 0.0f;                                 // +0x54d0: the model view's nearFlagDepth (with object +0x3b70)
-    f32 unk54d4 = 0.0f;                                 // +0x54d4: its viewDepthLimit
+    f32 nearFlagDepth = 0.0f;                                 // +0x54d0: the model view's (with object +0x3b70)
+    f32 viewDepthLimit = 0.0f;                                 // +0x54d4: the model view's
     u32 flags54d8 = 0;                                  // +0x54d8: Flag54d8_*
     u16 flags54dc = 0;                                  // +0x54dc: Flag54dc_*
     u8 vfxFlags = 0;                                    // +0x54de: VfxDrawView's flags
@@ -2152,7 +2152,7 @@ struct RmSkyGround {
     u8 reservedA74[0x1c] = {};
     f32 atmosphereRadius = 0.0f;         // +0xa90: in km
     u8 reservedA94[0x1c] = {};
-    f32 unkAb0 = 0.0f;                   // +0xab0: the world's altitude
+    f32 worldAltitude = 0.0f;                   // +0xab0
     u8 reservedAb4[0x1c] = {};
     f32 unkAd0 = 0.0f;                   // +0xad0
     u8 reservedAd4[0x1c] = {};
@@ -2199,7 +2199,7 @@ static_assert(NN_OFFSETOF(RmSkyGround, sunIntensity) == 0x9e8);
 static_assert(NN_OFFSETOF(RmSkyGround, sunSize) == 0xa08);
 static_assert(NN_OFFSETOF(RmSkyGround, sunLerp) == 0xa28);
 static_assert(NN_OFFSETOF(RmSkyGround, groundColor) == 0xa48);
-static_assert(NN_OFFSETOF(RmSkyGround, unkAb0) == 0xab0);
+static_assert(NN_OFFSETOF(RmSkyGround, worldAltitude) == 0xab0);
 static_assert(NN_OFFSETOF(RmSkyGround, flags) == 0xbc0);
 static_assert(sizeof(RmSkyGround) == 0xc00);
 

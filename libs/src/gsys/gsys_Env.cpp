@@ -949,7 +949,7 @@ u32 CopySky(RmScene* pScene, EnvView* pView, u32 viewIndex) {
     pSky->unk6f0.y = pSource->unk718 * pSource->unk6f0.y;
     pSky->unk6f0.z = pSource->unk718 * pSource->unk6f0.z;
     for (s32 i = 0; i < 7; ++i) pSky->colorKeys[i].color = pSource->colorKeys[i].color;
-    pSky->unkAb0 = pSource->unkAb0;
+    pSky->worldAltitude = pSource->worldAltitude;
     pSky->unkAd0 = pSource->unkAd0;
     pSky->unkAf0 = pSource->unkAf0;
     pSky->colorKeys[6].unk10 = pSource->colorKeys[6].unk10;
@@ -992,7 +992,7 @@ void SetSkyFog(RmScene* pScene, EnvView* pView, RmItem* pItem, u32 viewIndex, u3
         pItem->unk608 = pScene->pSkySource->colorKeys[6].unk10;
         pItem->unk614 = ClampNegativeToZero(pSource->unk900);
         pItem->unk618 = ClampNegativeToZero(pSource->unk8c0);
-        pItem->unk61c = pSource->pFogSettings->unkB74;
+        pItem->unk61c = pSource->pFogSettings->horizonCosine;
         pItem->unk60c = pScene->unkDe8;
         pItem->unk610 = nn::util::math::fmax(ClampNegativeToZero(pSource->unk8e0), Epsilon);
         const f32 scale2 = 1.0f / (pSource->unk940 - pSource->unk920);
@@ -1162,9 +1162,9 @@ void SetVolumeFogAndCaustics(RmScene* pScene, RmItem* pItem, f32 stageFlag) {
     pItem->unk300 = pScene->pWaterVolumes->unk29c;
     pItem->unk3c = stageFlag;
     const EnvVolumeFog* pFog = pScene->pVolumeFog;
-    pItem->volumeFogWords[0] = pFog->unk1258;
-    pItem->volumeFogWords[1] = pFog->unk125c;
-    pItem->volumeFogWords[2] = pFog->unk11a8;
+    pItem->volumeFogWords[0] = pFog->startDistance;
+    pItem->volumeFogWords[1] = pFog->endDistance;
+    pItem->volumeFogWords[2] = pFog->zPower;
     pItem->volumeFogWords[3] = pFog->unk1170;
     pItem->volumeFogWords[4] = pFog->unk1168;
     pItem->volumeFogWords[5] = pFog->unk116c;

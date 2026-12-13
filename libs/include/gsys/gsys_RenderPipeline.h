@@ -554,7 +554,7 @@ struct DeferredOptions {
     u8 depthGridAfterOpaque = 0;                  // +0x10e8: 1: the linear depth and the depth grid are made here
     u8 reserved10e9[0x1188 - 0x10e9] = {};
     u8 selectableZPrePass = 0;                    // +0x1188: bit 0: pass 5 is "Model(ZPrePass/Selectable)"; 1: it draws
-                                                  // into the occlusion grid too (unless unk11a8)
+                                                  // into the occlusion grid too (unless zPower)
     u8 reserved1189[0x11a8 - 0x1189] = {};
     u8 noZPrePassGrid = 0;                        // +0x11a8: bit 0
     u8 reserved11a9[0x1288 - 0x11a9] = {};

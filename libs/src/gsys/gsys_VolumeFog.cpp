@@ -134,7 +134,7 @@ bool UpdateCamera(EnvVolumeFog& fog, VolumeFogSceneContext& context, const EnvCa
 void UpdateZPower(EnvVolumeFog& fog, const RmScene& scene) {
     fog.nearRatio = -1.0f;
     if (fog.usesFixedZPower == 1) {
-        fog.unk11a8 = fog.fixedZPower;
+        fog.zPower = fog.fixedZPower;
         return;
     }
     if (scene.pCascades == nullptr) return;
@@ -144,15 +144,15 @@ void UpdateZPower(EnvVolumeFog& fog, const RmScene& scene) {
                                          [&](const auto& word) { return word.value < fog.unk1264; });
     fog.nearRatio = static_cast<f32>(nearCount) * (1.0f / RmCascadeRecord::FogWordCount);
     const f32 change = fog.zPowerSpeed * GetFrameUnk08();
-    fog.unk11a8 = fog.nearRatio <= fog.unk1260 ? nn::util::math::fmax(fog.unk11a8 - change, 0.5f) : nn::util::math::fmin(fog.unk11a8 + change, 1.0f);
+    fog.zPower = fog.nearRatio <= fog.unk1260 ? nn::util::math::fmax(fog.zPower - change, 0.5f) : nn::util::math::fmin(fog.zPower + change, 1.0f);
 }
 
 void SetDistances(EnvVolumeFog& fog, VolumeFogSceneContext& context) {
-    fog.unk1258 = nn::util::math::fmax(fog.unk1258, 0.01f);
-    context.startDistance = fog.unk1258;
-    context.endDistance = fog.unk125c;
+    fog.startDistance = nn::util::math::fmax(fog.startDistance, 0.01f);
+    context.startDistance = fog.startDistance;
+    context.endDistance = fog.endDistance;
     context.clock = fog.clock;
-    context.zPower = fog.unk11a8;
+    context.zPower = fog.zPower;
 }
 
 // The light
@@ -177,7 +177,7 @@ void SetLight(EnvVolumeFog& fog, VolumeFogSceneContext& context, const EnvLightS
     context.unk19c = fog.unk1288;
     context.lightDirection = Normalize(light.direction);
     context.previousZPower = fog.previousZPower;
-    fog.previousZPower = fog.unk11a8;
+    fog.previousZPower = fog.zPower;
     context.unk1b0 = fog.unk128c;
 }
 

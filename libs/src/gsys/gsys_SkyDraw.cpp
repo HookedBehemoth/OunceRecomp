@@ -124,7 +124,7 @@ Uniforms MakeUniforms(const RmSkyGround& sky, const EnvSkyFogSettings& view, con
     Uniforms made;
     Invert(made.inverseProjection, *camera.pProjection);
     Invert(made.inverseView, *camera.pView);
-    made.inverseView[7] += sky.unkAb0;
+    made.inverseView[7] += sky.worldAltitude;
 
     const f32 depth = camera.farDistance - camera.nearDistance;
     const f32 range = sky.fogEnd - sky.fogStart;

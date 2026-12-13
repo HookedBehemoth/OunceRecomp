@@ -25,8 +25,8 @@ u32 RenderPipeline::SetupCullView(const RmViewRecord& view) {
         modelView.ppCullVolumes[k] = &view.pCameras[k].volume;
     }
     const bool hasOwnNear = pObject3b70 != nullptr && pOptions->object3b70Update != 0;
-    modelView.nearFlagDepth = -(hasOwnNear ? view.unk54d0 : view.pCameras[0].frustum.farZ);
-    modelView.viewDepthLimit = -view.unk54d4;
+    modelView.nearFlagDepth = -(hasOwnNear ? view.nearFlagDepth : view.pCameras[0].frustum.farZ);
+    modelView.viewDepthLimit = -view.viewDepthLimit;
     modelView.cullMaskBits = cullMask;
     modelView.pCameraRecords = view.pCameras;
     modelView.pMainProjection = &view.pCameras[0].frustum.projection.m[0][0];
