@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
+
 #include "agl/agl_GPUMemBlock.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
@@ -153,7 +155,7 @@ struct StreamGpuMemory {
 };
 
 // The memory of a texture of the stream manager
-class StreamHeap;
+struct StreamHeap;
 
 struct StreamMemory {
     static constexpr u64 Heap_Locked = 1u << 0;
@@ -280,31 +282,15 @@ static_assert(NN_OFFSETOF(StreamTexture, owner) == 0xd0);
 static_assert(NN_OFFSETOF(StreamTexture, key) == 0xd8);
 static_assert(sizeof(StreamTexture) == StreamTexture::kDataOffset);
 
-// A heap that the memory of textures is in (the engine's own).
-class StreamHeap {
-public:
-    virtual void unk_00() = 0;
-    virtual void unk_08() = 0;
-    virtual void unk_10() = 0;
-    virtual void unk_18() = 0;
-    virtual void unk_20() = 0;
-    virtual void unk_28() = 0;
-    virtual void unk_30() = 0;
+// A heap that the memory of textures is in (the engine's own; its vtable not labelled: +0x28 and +0x38 as
+// stream_heaps_remove calls them)
+struct GUEST_CLASS() StreamHeap {
+    GUEST_VIRTUAL(0x28) void unk_28();
     // (the heap holding the others: the storage of one of them given back)
-    virtual void FreeStorage(void* storage) = 0;                         // +0x38
-    virtual void* Alloc(u64 size, s32 align, u32 a, u32 b, u32 c) = 0;   // +0x40
-    virtual void Free(u64 address) = 0;                                  // +0x48
-    virtual void unk_50() = 0;
-    virtual void unk_58() = 0;
-    virtual void unk_60() = 0;
-    virtual void unk_68() = 0;
-    virtual void unk_70() = 0;
-    virtual void unk_78() = 0;
-    virtual void unk_80() = 0;
-    virtual void unk_88() = 0;
-    virtual void unk_90() = 0;
-    virtual void unk_98() = 0;
-    virtual bool Contains(u64 address) = 0;    // +0xa0
+    GUEST_VIRTUAL(0x38) void FreeStorage(void* storage);
+    GUEST_VIRTUAL(0x40) void* Alloc(u64 size, s32 align, u32 a, u32 b, u32 c);
+    GUEST_VIRTUAL(0x48) void Free(u64 address);
+    GUEST_VIRTUAL(0xa0) bool Contains(u64 address);
 
     struct Block {
         u8 unk_00[0x18];
@@ -322,6 +308,7 @@ public:
     // (with the lock)
     u64 GetLargestFree();
 
+    const void* pVtable;
     nn::os::ReaderWriterLockType lock;   // +0x08
     u8 unk_038[0x1ed8 - 0x38];
     const Block* first;   // +0x1ed8
@@ -332,19 +319,14 @@ public:
 };
 static_assert(NN_OFFSETOF(StreamHeap, first) == 0x1ed8);
 
-// A heap that the textures themselves are in (the engine's own)
-class StreamFrameHeap {
-public:
-    virtual void unk_00() = 0;
-    virtual void unk_08() = 0;
-    virtual void unk_10() = 0;
-    virtual void unk_18() = 0;
-    virtual void unk_20() = 0;
-    virtual void unk_28() = 0;
-    virtual void unk_30() = 0;
-    virtual void* Alloc(u64 size, s32 align, u32 a, u32 b, u32 c) = 0;   // +0x38
-    virtual void Free(u64 address) = 0;                                  // +0x40
+// A heap that the textures themselves are in (the engine's own; its vtable not labelled: +0x20 as stream_heaps_remove
+// calls it)
+struct GUEST_CLASS() StreamFrameHeap {
+    GUEST_VIRTUAL(0x20) void unk_20();
+    GUEST_VIRTUAL(0x38) void* Alloc(u64 size, s32 align, u32 a, u32 b, u32 c);
+    GUEST_VIRTUAL(0x40) void Free(u64 address);
 
+    const void* pVtable;
     u8 unk_008[0x1ed8 - 0x8];
     u64 first;   // +0x1ed8
     u64 last;    // +0x1ee0

@@ -81,8 +81,8 @@ virtual_is	gsys	16
 virtual_is	sead	2
 virtual_unchecked	agl	2
 virtual_unchecked	game	10
-virtual_unchecked	gsys	14
-virtual_unchecked	tera	8
+virtual_unchecked	gsys	17
+virtual_unchecked	tera	16
 weak	agl	19
 weak	engine	227
 weak	g3d	2

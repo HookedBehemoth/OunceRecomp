@@ -28,24 +28,27 @@ struct ModelResourceEndArg {
     ModelResource* pResource;          // +0x08
 };
 
+// (the three classes' vtables are not labelled: their slots as model_resource_destruct calls them)
+
 /// An observer of a resource's end (the game's object; its second virtual is called)
-class ModelResourceObserver {
-public:
-    virtual void unk_00() = 0;
-    virtual void OnResourceEnd(const ModelResourceEndArg& arg) = 0;   // +0x08
+struct GUEST_CLASS() ModelResourceObserver {
+    GUEST_VIRTUAL(0x8) void OnResourceEnd(const ModelResourceEndArg& arg);
+
+    const void* pVtable;
 };
 
 /// The pipeline manager's instance listener as the resource's end calls it (its second virtual, with the resource)
-class ModelResourceEndListener {
-public:
-    virtual void unk_00() = 0;
-    virtual void OnResourceEnd(ModelResource* pResource) = 0;   // +0x08
+struct GUEST_CLASS() ModelResourceEndListener {
+    GUEST_VIRTUAL(0x8) void OnResourceEnd(ModelResource* pResource);
+
+    const void* pVtable;
 };
 
 /// An object the resource made, ended through its first virtual
-class ModelResourceObject {
-public:
-    virtual void Destruct() = 0;   // +0x00
+struct GUEST_CLASS() ModelResourceObject {
+    GUEST_VIRTUAL(0x0) void Destruct();
+
+    const void* pVtable;
 };
 
 /// One of the resource's model objects (0x430 bytes, one for each model of the file)
