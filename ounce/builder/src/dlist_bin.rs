@@ -5,7 +5,7 @@
 //! text only hashes (uniform blocks, pushed and updated constants) beside their lines, and the programs' interfaces.
 
 use std::fmt::Write as _;
-use std::rc::Rc;
+use std::sync::Arc;
 
 // (renderer/vk_lists.h CmdKind)
 const CMD_SIGNAL_EVENT: u32 = 1;
@@ -84,7 +84,7 @@ const PRIMS: [&str; 15] =
 /// A frame read: its text (the lines ounce dlist parses) and, by line, the bytes a line hashes
 pub struct Text {
     pub text: String,
-    pub bytes: Vec<Vec<Rc<[u8]>>>,
+    pub bytes: Vec<Vec<Arc<[u8]>>>,
 }
 
 struct Rd<'a>(&'a [u8]);
@@ -277,7 +277,7 @@ impl StageUse {
 
 struct Out {
     text: String,
-    bytes: Vec<Vec<Rc<[u8]>>>,
+    bytes: Vec<Vec<Arc<[u8]>>>,
 }
 impl Out {
     fn line(&mut self, s: &str) {
@@ -285,7 +285,7 @@ impl Out {
         self.text.push('\n');
         self.bytes.push(Vec::new());
     }
-    fn line_with(&mut self, s: &str, b: Vec<Rc<[u8]>>) {
+    fn line_with(&mut self, s: &str, b: Vec<Arc<[u8]>>) {
         self.line(s);
         *self.bytes.last_mut().unwrap() = b;
     }
@@ -313,14 +313,14 @@ fn records(b: &[u8]) -> Result<Vec<(u32, &[u8])>, String> {
 
 pub fn read(b: &[u8]) -> Result<Text, String> {
     let recs = records(b)?;
-    let mut blobs: Vec<Rc<[u8]>> = Vec::new();
+    let mut blobs: Vec<Arc<[u8]>> = Vec::new();
     for (k, p) in &recs {
         if *k == DLF_BLOB {
             let i = Rd(p).u64(0) as usize;
             if blobs.len() <= i {
-                blobs.resize(i + 1, Rc::from(&[][..]));
+                blobs.resize(i + 1, Arc::from(&[][..]));
             }
-            blobs[i] = Rc::from(&p[8..]);
+            blobs[i] = Arc::from(&p[8..]);
         }
     }
     let mut o = Out { text: String::new(), bytes: Vec::new() };
@@ -382,7 +382,7 @@ pub fn read(b: &[u8]) -> Result<Text, String> {
             DLF_ISSUER | DLF_OBJ | DLF_POOLTEX | DLF_PROG => tables.push((kind, p)),
             k if k < DL_ISSUER => {
                 // (the uniform blocks and deferred handles after it)
-                let mut ubos: Vec<(u64, u64, Option<Rc<[u8]>>)> = Vec::new();
+                let mut ubos: Vec<(u64, u64, Option<Arc<[u8]>>)> = Vec::new();
                 let mut handles: Option<&[u8]> = None;
                 while let Some(&(nk, np)) = recs.get(i + 1) {
                     let nr = Rd(np);
@@ -450,7 +450,7 @@ pub fn read(b: &[u8]) -> Result<Text, String> {
 }
 
 /// A command record's line (renderer/vk_packet.h's layouts)
-fn command(o: &mut Out, kind: u32, r: &Rd, slot: &[u64; 9], ubos: &[(u64, u64, Option<Rc<[u8]>>)], handles: Option<&[u8]>) {
+fn command(o: &mut Out, kind: u32, r: &Rd, slot: &[u64; 9], ubos: &[(u64, u64, Option<Arc<[u8]>>)], handles: Option<&[u8]>) {
     let obj = |s: usize| if slot[s] != 0 { format!("x{}", slot[s]) } else { "-".into() };
     let ubo_hash = |k: usize| ubos.get(k).and_then(|u| u.2.as_ref()).map_or(0, |b| fnv(b));
     let ubo_bytes = || ubos.iter().filter_map(|u| u.2.clone()).collect::<Vec<_>>();
@@ -468,7 +468,7 @@ fn command(o: &mut Out, kind: u32, r: &Rd, slot: &[u64; 9], ubos: &[(u64, u64, O
         CMD_CLEAR_BUFFER => format!("clrb {:x} {} {}", r.u64(0), r.u64(8), hx(r.u32(16) as u64)),
         CMD_UPDATE_UNIFORM_BUFFER => {
             let n = (r.u64(8) as usize).min(r.0.len().saturating_sub(16));
-            let b: Rc<[u8]> = Rc::from(&r.0[16..16 + n]);
+            let b: Arc<[u8]> = Arc::from(&r.0[16..16 + n]);
             return o.line_with(&format!("uub {:x} {} #{:08x}", r.u64(0), r.u64(8), fnv(&b)), vec![b]);
         }
         CMD_SET_COPY_ROW_STRIDE => format!("stride {}", r.u64(0) as i64),
@@ -575,7 +575,7 @@ fn command(o: &mut Out, kind: u32, r: &Rd, slot: &[u64; 9], ubos: &[(u64, u64, O
                 }
             }
             // (each block's bytes, in slot order; one unreadable is an empty one)
-            let b = if ssbo { Vec::new() } else { ubos.iter().map(|u| u.2.clone().unwrap_or_else(|| Rc::from(&[][..]))).collect() };
+            let b = if ssbo { Vec::new() } else { ubos.iter().map(|u| u.2.clone().unwrap_or_else(|| Arc::from(&[][..]))).collect() };
             return o.line_with(&s, b);
         }
         CMD_BIND_TEXTURES | CMD_BIND_SAMPLERS | CMD_BIND_IMAGES => {
@@ -604,7 +604,7 @@ fn command(o: &mut Out, kind: u32, r: &Rd, slot: &[u64; 9], ubos: &[(u64, u64, O
         }
         CMD_PUSH_CONSTANTS => {
             let n = (r.u32(8) as usize).min(r.0.len().saturating_sub(12));
-            let b: Rc<[u8]> = Rc::from(&r.0[12..12 + n]);
+            let b: Arc<[u8]> = Arc::from(&r.0[12..12 + n]);
             return o.line_with(&format!("pc {} {} {} #{:08x}", r.u32(0), r.u32(4), r.u32(8), fnv(&b)), vec![b]);
         }
         CMD_DRAW_ARRAYS => format!("draw {} {} {} i{} b{}", prim(r.i32(0)), r.i32(4), r.i32(8), r.i32(16), r.i32(12)),

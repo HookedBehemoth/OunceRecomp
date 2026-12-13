@@ -3,21 +3,24 @@
 //! demangler, the same code as binutils'), read from the ELF symbol table in this process: nm takes a second for each
 //! of the two frames a diff reads, the table a few milliseconds. Only the names an issuer reaches are demangled.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
-/// A symbol nm lists: its value, its name (an offset in the string table) and nm's class letter
+/// A symbol nm lists: its value, its name (an offset in the string table), nm's class letter, and what its name says:
+/// the guest function it is (`f_<address>`, `<label>.f_<address>`), or another lifted function's name that demangling
+/// leaves as it is
 struct Sym {
     value: u64,
     name: u32,
     class: u8,
+    guest: Option<u32>,
+    lifted: bool,
 }
 
 pub struct Syms {
     syms: Vec<Sym>,
-    strtab: Rc<[u8]>,
+    strtab: Arc<[u8]>,
 }
 
 fn u16_at(d: &[u8], at: usize) -> Option<u16> {
@@ -148,20 +151,16 @@ impl Syms {
                 let c = if shndx == 0xfff1 { b'a' } else { classes.get(shndx as usize).copied().unwrap_or(b'a') };
                 if bind == 1 { c.to_ascii_uppercase() } else { c }
             };
-            syms.push(Sym { value, name, class });
+            let (guest, lifted) = read_name(strtab.get(name as usize..).unwrap_or(&[]));
+            syms.push(Sym { value, name, class, guest, lifted });
         }
         Some(Syms { syms, strtab: strtab.into() })
-    }
-
-    fn name(&self, s: &Sym) -> &[u8] {
-        let t = self.strtab.get(s.name as usize..).unwrap_or(&[]);
-        &t[..t.iter().position(|&b| b == 0).unwrap_or(t.len())]
     }
 
     /// The lifted game's functions, as crash::guest_functions reads them from nm: guest address -> its symbol
     /// (f_<address>, or <label>.f_<address>)
     pub fn guest_functions(&self) -> Guest {
-        let mut by: Vec<(u64, u32)> = self.syms.iter().filter_map(|s| Some((guest_address(self.name(s))?, s.name))).collect();
+        let mut by: Vec<(u64, u32)> = self.syms.iter().filter_map(|s| Some((u64::from(s.guest?), s.name))).collect();
         by.sort_unstable();
         // (nm lists the names in collation order, and of one address's names the last stays)
         let name = |o: u32| String::from_utf8_lossy(cstr(&self.strtab, o)).into_owned();
@@ -174,18 +173,13 @@ impl Syms {
             }
             true
         });
-        Guest { by, strtab: Rc::clone(&self.strtab) }
+        Guest { by, strtab: Arc::clone(&self.strtab) }
     }
 
     /// The host functions (nm's classes t, T, W and w), named lazily
     pub fn host(self) -> Host {
         // (a name demangling leaves as it is and that names a lifted function (f_) is left out now: the most of them)
-        let lifted = |n: &[u8]| {
-            let body = &n[n.iter().position(|&b| b != b'.' && b != b'$').unwrap_or(n.len())..];
-            !body.starts_with(b"_Z") && !body.starts_with(b"_GLOBAL_") && (n.starts_with(b"f_") || n.windows(3).any(|w| w == b".f_"))
-        };
-        let mut by: Vec<(u64, u32)> =
-            self.syms.iter().filter(|s| matches!(s.class, b't' | b'T' | b'W' | b'w') && !lifted(self.name(s))).map(|s| (s.value, s.name)).collect();
+        let mut by: Vec<(u64, u32)> = self.syms.iter().filter(|s| matches!(s.class, b't' | b'T' | b'W' | b'w') && !s.lifted).map(|s| (s.value, s.name)).collect();
         by.sort_unstable();
         // (an address's names in nm's order: by collation)
         let mut lo = 0;
@@ -197,7 +191,7 @@ impl Syms {
             }
             lo = hi;
         }
-        Host { by, strtab: self.strtab, named: RefCell::new(HashMap::new()) }
+        Host { by, strtab: self.strtab, named: Mutex::new(HashMap::new()) }
     }
 }
 
@@ -209,7 +203,7 @@ fn cstr(t: &[u8], o: u32) -> &[u8] {
 /// The lifted game's functions by guest address (their symbols named when asked)
 pub struct Guest {
     by: Vec<(u64, u32)>,
-    strtab: Rc<[u8]>,
+    strtab: Arc<[u8]>,
 }
 
 impl Guest {
@@ -230,23 +224,40 @@ impl Guest {
     }
 }
 
-/// The guest address in a name of the form crash::guest_functions takes: ^(?:[a-z0-9_]+\.)?f_([0-9a-f]{8})$
-fn guest_address(n: &[u8]) -> Option<u64> {
-    let tail = match n.iter().rposition(|&b| b == b'.') {
-        Some(p) => {
-            let label = &n[..p];
-            if label.is_empty() || !label.iter().all(|&b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_')) {
-                return None;
+/// What a name (NUL-ended) says, read in one pass: the guest address of a name of the form crash::guest_functions
+/// takes (^(?:[a-z0-9_]+\.)?f_([0-9a-f]{8})$), and whether it names a lifted function as nm -C prints it (it starts
+/// with f_ or holds .f_, and is no name demangling changes: _Z..., _GLOBAL_... after any leading dots)
+fn read_name(t: &[u8]) -> (Option<u32>, bool) {
+    let (mut len, mut dot, mut dot_f, mut label) = (0, None, false, true);
+    while let Some(&b) = t.get(len) {
+        match b {
+            0 => break,
+            b'.' => {
+                dot_f |= t.get(len + 1) == Some(&b'f') && t.get(len + 2) == Some(&b'_');
+                label &= dot.is_none();
+                dot = Some(len);
             }
-            &n[p + 1..]
+            b'a'..=b'z' | b'0'..=b'9' | b'_' => {}
+            _ => label &= dot.is_some(),
         }
+        len += 1;
+    }
+    let n = &t[..len];
+    let body = &n[n.iter().position(|&b| b != b'.' && b != b'$').unwrap_or(len)..];
+    let lifted = !body.starts_with(b"_Z") && !body.starts_with(b"_GLOBAL_") && (n.starts_with(b"f_") || dot_f);
+    // (the label before the one dot: [a-z0-9_]+; the rest f_ and 8 lower-case hex digits)
+    let tail = match dot {
+        Some(p) if p > 0 && label => &n[p + 1..],
+        Some(_) => return (None, lifted),
         None => n,
     };
-    let hex = tail.strip_prefix(b"f_")?;
-    if hex.len() != 8 || !hex.iter().all(|&b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
-        return None;
-    }
-    u64::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()
+    let guest = match tail {
+        [b'f', b'_', hex @ ..] if hex.len() == 8 && hex.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) => {
+            Some(hex.iter().fold(0u32, |v, &b| v << 4 | (if b <= b'9' { b - b'0' } else { b - b'a' + 10 }) as u32))
+        }
+        _ => None,
+    };
+    (guest, lifted)
 }
 
 /// The executable's host functions by address: the name nm -C gives the function an address is in, as
@@ -254,9 +265,9 @@ fn guest_address(n: &[u8]) -> Option<u64> {
 pub struct Host {
     /// (address, name) of each function symbol, by address, an address's names in nm's order
     by: Vec<(u64, u32)>,
-    strtab: Rc<[u8]>,
+    strtab: Arc<[u8]>,
     /// (each address's name once looked up: None where nm's listing leaves it out)
-    named: RefCell<HashMap<u64, Option<String>>>,
+    named: Mutex<HashMap<u64, Option<String>>>,
 }
 
 impl Host {
@@ -276,7 +287,7 @@ impl Host {
     }
 
     fn named(&self, at: u64, lo: usize, hi: usize) -> Option<String> {
-        if let Some(n) = self.named.borrow().get(&at) {
+        if let Some(n) = self.named.lock().unwrap().get(&at) {
             return n.clone();
         }
         let n = self.by[lo..hi].iter().rev().find_map(|&(_, o)| {
@@ -290,7 +301,7 @@ impl Host {
                 _ => n,
             })
         });
-        self.named.borrow_mut().insert(at, n.clone());
+        self.named.lock().unwrap().insert(at, n.clone());
         n
     }
 }
@@ -364,13 +375,19 @@ mod tests {
 
     #[test]
     fn guest_names_are_read_as_the_lifter_writes_them() {
-        assert_eq!(guest_address(b"f_8001a2b0"), Some(0x8001a2b0));
-        assert_eq!(guest_address(b"actor_update.f_8001a2b0"), Some(0x8001a2b0));
-        assert_eq!(guest_address(b"Actor.f_8001a2b0"), None);
-        assert_eq!(guest_address(b".f_8001a2b0"), None);
-        assert_eq!(guest_address(b"f_8001A2B0"), None);
-        assert_eq!(guest_address(b"f_8001a2b"), None);
-        assert_eq!(guest_address(b"a.b.f_8001a2b0"), None);
+        let guest = |n: &str| read_name(format!("{n}\0rest").as_bytes()).0;
+        assert_eq!(guest("f_8001a2b0"), Some(0x8001a2b0));
+        assert_eq!(guest("actor_update.f_8001a2b0"), Some(0x8001a2b0));
+        assert_eq!(guest("Actor.f_8001a2b0"), None);
+        assert_eq!(guest(".f_8001a2b0"), None);
+        assert_eq!(guest("f_8001A2B0"), None);
+        assert_eq!(guest("f_8001a2b"), None);
+        assert_eq!(guest("f_8001a2b01"), None);
+        assert_eq!(guest("a.b.f_8001a2b0"), None);
+        assert_eq!(guest("a-b.f_8001a2b0"), None);
+        let lifted = |n: &str| read_name(format!("{n}\0").as_bytes()).1;
+        assert!(lifted("f_8001a2b0") && lifted("actor_update.f_8001a2b0") && lifted("x.f_1"));
+        assert!(!lifted("_Z3f_av") && !lifted(".._Z3foo.f_1") && !lifted("draw") && !lifted("af_1"));
     }
 
     #[test]

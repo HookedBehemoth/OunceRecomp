@@ -6,14 +6,14 @@ use crate::dlist_bin::{self, StageUse};
 mod dlist_state;
 #[path = "dlist_syms.rs"]
 mod dlist_syms;
-use dlist_state::{Row, Table, View};
+use dlist_state::{KeyMeta, Row, Staged, Table, View};
 use crate::fail;
 use ounce_core::games::{self, Game};
 use ounce_core::layout::Layout;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::sync::Arc;
 
 pub const HELP: &str = "ounce dlist <show|find|diff> ... (docs/dlist.md)
   <frame>: a frame file (dlist/<present>.txt), a run folder or its dlist/ (its first frame; <folder>@<present> names one),
@@ -54,7 +54,7 @@ struct Issuer {
 
 /// Names for an issuer's addresses: the guest's (the lifted function and label) and the host's (the executable's symbols)
 pub struct Names {
-    guest: Box<dyn Fn(u64) -> String>,
+    guest: Box<dyn Fn(u64) -> String + Send + Sync>,
     host: HostNames,
 }
 
@@ -95,12 +95,12 @@ struct Action {
     pass: usize,
     issuer: Option<u32>,
     /// (a row of the frame's table: each key's value)
-    state: Rc<[u32]>,
+    state: Arc<[u32]>,
     /// The bytes of the state's uniform blocks and pushed constants (by state key), as the submission left them
-    bytes: Rc<[u32]>,
+    bytes: Arc<[u32]>,
     /// The list (path) that set each state key last: one not this command's list or a list it is in is state left by
     /// whatever list ran before it, not compared (a worker's job list follows whichever the worker recorded last)
-    owner: Rc<[u32]>,
+    owner: Arc<[u32]>,
     /// Its segment: commands between two barriers, clears, render-target changes, events or submissions (the
     /// canonical order sorts within one)
     seg: usize,
@@ -146,11 +146,13 @@ pub struct Frame {
     uses: HashMap<u64, Option<Vec<StageUse>>>,
     actions: Vec<Action>,
     nodes: Vec<Node>,
-    names: Option<Rc<Names>>,
+    names: Option<Arc<Names>>,
     /// The state's keys, values, list paths and bytes
     table: Table,
     /// (each command's detail, for the ignored kinds it was worked out for)
-    details: std::cell::RefCell<(Vec<String>, Vec<Option<Rc<BTreeMap<String, String>>>>)>,
+    details: std::cell::RefCell<(Vec<String>, Vec<Option<Arc<BTreeMap<String, String>>>>)>,
+    /// (the canonical order, for the ignored kinds and --loose it was worked out for)
+    orders: std::cell::RefCell<Option<(Vec<String>, bool, Vec<usize>)>>,
 }
 
 /// What a command's program reads: its stages' interfaces (the file's `pu` lines) and its stage bits
@@ -167,17 +169,17 @@ fn is_hexish(s: &str) -> bool {
 }
 
 impl Frame {
-    pub fn read(path: &Path, names: Option<Rc<Names>>) -> Frame {
+    pub fn read(path: &Path, names: Option<Arc<Names>>) -> Frame {
         let t = read_text(path);
         Frame::parse_with(path, &t.text, &t.bytes, names)
     }
 
     #[cfg(test)]
-    pub fn parse(path: &Path, text: &str, names: Option<Rc<Names>>) -> Frame {
+    pub fn parse(path: &Path, text: &str, names: Option<Arc<Names>>) -> Frame {
         Frame::parse_with(path, text, &[], names)
     }
 
-    pub fn parse_with(path: &Path, text: &str, bytes: &[Vec<Rc<[u8]>>], names: Option<Rc<Names>>) -> Frame {
+    pub fn parse_with(path: &Path, text: &str, bytes: &[Vec<Arc<[u8]>>], names: Option<Arc<Names>>) -> Frame {
         let mut f = Frame {
             path: path.to_path_buf(),
             present: 0,
@@ -192,6 +194,7 @@ impl Frame {
             names,
             table: Table::new(),
             details: Default::default(),
+            orders: Default::default(),
         };
         // (the tables come last: a first pass reads them)
         for l in text.lines() {
@@ -261,7 +264,7 @@ impl Frame {
         i
     }
 
-    fn build(&mut self, text: &str, line_bytes: &[Vec<Rc<[u8]>>]) {
+    fn build(&mut self, text: &str, line_bytes: &[Vec<Arc<[u8]>>]) {
         struct Level {
             node: usize,
             pass_node: Option<(usize, usize)>,  // (node, pass number)
@@ -564,7 +567,7 @@ impl Frame {
     }
 
     /// The bytes of a uniform block or push of a command's state
-    fn bytes_of(&self, a: &Action, key: &str) -> Option<&Rc<[u8]>> {
+    fn bytes_of(&self, a: &Action, key: &str) -> Option<&Arc<[u8]>> {
         match a.bytes.get(self.table.id(key)? as usize).copied().unwrap_or(0) {
             0 => None,
             b => Some(self.table.bytes(b)),
@@ -597,24 +600,19 @@ impl Frame {
 
     /// Whether a state key of a stage ("tex:<stage>:<slot>", "ubo:...", "pc:<stage>:<offset>") is one the program reads:
     /// by its interface where the file has it, else any slot of a stage it has
-    fn stage_used(r: &Reads, key: &str) -> bool {
-        const STAGED: &[&str] = &["tex", "smp", "img", "ubo", "ssbo", "pc"];
-        let mut w = key.split(':');
-        let (Some(kind), Some(stage)) = (w.next(), w.next().and_then(|s| s.parse::<u32>().ok())) else { return true };
-        if !STAGED.contains(&kind) {
-            return true;
-        }
-        let slot: usize = w.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+    fn stage_used(r: &Reads, key: &KeyMeta) -> bool {
+        let Some((kind, stage)) = key.staged else { return true };
+        let slot = key.slot;
         if let Some(uses) = r.uses {
             let Some(u) = uses.iter().find(|u| u.stage == stage as i32) else { return false };
             let bit = |m: &[u32]| slot < 32 * m.len() && m[slot / 32] >> (slot % 32) & 1 != 0;
             return match kind {
-                "tex" => u.tex_any || bit(&u.tex),
-                "smp" => u.tex_any || bit(&u.samp),
-                "img" => u.img_any || bit(&[u.img]),
-                "ubo" => slot < 16 && u.ubo >> slot & 1 != 0,
-                "ssbo" => slot < 16 && u.ssbo >> slot & 1 != 0,
-                _ => (slot as u32) < u.push_used,
+                Staged::Tex => u.tex_any || bit(&u.tex),
+                Staged::Smp => u.tex_any || bit(&u.samp),
+                Staged::Img => u.img_any || bit(&[u.img]),
+                Staged::Ubo => slot < 16 && u.ubo >> slot & 1 != 0,
+                Staged::Ssbo => slot < 16 && u.ssbo >> slot & 1 != 0,
+                Staged::Pc => (slot as u32) < u.push_used,
             };
         }
         // (NVN's stage bits: vertex 1, fragment 2, geometry 4, tessellation 8 and 16, compute 32)
@@ -623,17 +621,14 @@ impl Frame {
 
     /// Whether a vertex input key ("va:<attribute>", "vs:<stream>", "vb:<stream>") is one the draw reads: none for a mesh
     /// draw; the attributes its vertex stage loads and their streams, where the file says
-    fn vertex_input_used(&self, a: &Action, key: &str) -> bool {
-        let Some((kind, i)) = key.split_once(':') else { return true };
-        if !matches!(kind, "va" | "vs" | "vb") {
-            return true;
-        }
+    fn vertex_input_used(&self, a: &Action, key: &KeyMeta) -> bool {
+        let Some((kind, i)) = key.vertex else { return true };
         if a.op == "mesh" {
             return false;
         }
         let Some(attrs) = self.uses_of(a).and_then(|v| v.iter().find(|u| u.stage == 0)).map(|u| u.attrs) else { return true };
-        let Ok(i) = i.parse::<u32>() else { return true };
-        if kind == "va" {
+        let Some(i) = i else { return true };
+        if kind == b'a' {
             return i < 16 && attrs >> i & 1 != 0;
         }
         // (a stream: one a loaded attribute reads, "va:<k>" = "<format>:<offset>:<stream>")
@@ -642,7 +637,7 @@ impl Frame {
 
     /// The bytes of a uniform block or pushed constants the program reads (the state key's), and where they start in the
     /// block (a push's offset)
-    fn used_bytes(&self, a: &Action, key: &str) -> Option<(Rc<[u8]>, std::ops::Range<usize>, usize)> {
+    fn used_bytes(&self, a: &Action, key: &str) -> Option<(Arc<[u8]>, std::ops::Range<usize>, usize)> {
         let b = self.bytes_of(a, key)?.clone();
         let mut w = key.split(':');
         let (kind, stage, slot) = (w.next()?, w.next()?.parse::<i32>().ok()?, w.next()?.parse::<usize>().ok()?);
@@ -665,9 +660,9 @@ impl Frame {
         let reads = self.reads(a);
         self.st(a)
             .prefixed("tex:")
-            .filter_map(|(_, k, v)| {
+            .filter_map(|(id, k, v)| {
                 let r = k.strip_prefix("tex:")?;
-                if !Self::stage_used(&reads, k) {
+                if !Self::stage_used(&reads, self.table.meta(id)) {
                     return None;
                 }
                 let id: u32 = v.trim_start_matches('~').split('/').next()?.parse().ok()?;
@@ -753,16 +748,16 @@ impl Frame {
     }
 
     /// What is compared of a command once aligned (detail_of), worked out once a command for one set of ignored kinds
-    fn detail(&self, a: &Action, ignore: &[String]) -> Rc<BTreeMap<String, String>> {
+    fn detail(&self, a: &Action, ignore: &[String]) -> Arc<BTreeMap<String, String>> {
         let mut memo = self.details.borrow_mut();
         if memo.0 != ignore || memo.1.len() != self.actions.len() {
             *memo = (ignore.to_vec(), vec![None; self.actions.len()]);
         }
         if let Some(d) = &memo.1[a.n] {
-            return Rc::clone(d);
+            return Arc::clone(d);
         }
-        let d = Rc::new(self.detail_of(a, ignore));
-        memo.1[a.n] = Some(Rc::clone(&d));
+        let d = Arc::new(self.detail_of(a, ignore));
+        memo.1[a.n] = Some(Arc::clone(&d));
         d
     }
 
@@ -776,16 +771,16 @@ impl Frame {
         let tex: HashMap<String, String> = self.textures(a, true).into_iter().collect();
         let (draw, disp) = (DRAWS.contains(&a.op.as_str()), a.op.starts_with("disp"));
         for (id, k, v) in self.st(a).iter() {
-            if k == "prog" || k == "rt" || !Self::stage_used(&reads, k) || ignore.iter().any(|p| k.starts_with(p.as_str())) {
+            let meta = self.table.meta(id);
+            if k == "prog" || k == "rt" || !Self::stage_used(&reads, meta) || ignore.iter().any(|p| k.starts_with(p.as_str())) {
                 continue;
             }
             // (what each command uses of the state: a draw all of it, a dispatch its stage's bindings, a clear the
             // scissor; a copy none)
-            let staged = k.contains(':') && ["tex:", "smp:", "img:", "ubo:", "ssbo:", "pc:"].iter().any(|p| k.starts_with(p));
-            if !draw && !(disp && staged) && !(a.op.starts_with("clr") && k == "sc") {
+            if !draw && !(disp && meta.binding) && !(a.op.starts_with("clr") && k == "sc") {
                 continue;
             }
-            if draw && !self.vertex_input_used(a, k) {
+            if draw && !self.vertex_input_used(a, meta) {
                 continue;
             }
             // (state left by another list: kept as "~<key>", so the pair leaves it out when either side has it so)
@@ -847,6 +842,63 @@ impl Frame {
 
 thread_local! {
     static SHOW_STATE: std::cell::RefCell<bool> = const { std::cell::RefCell::new(false) };
+}
+
+/// The command's switches, which each thread that reads or orders a frame takes as its own (thread-locals)
+#[derive(Clone, Copy)]
+struct Flags {
+    state: bool,
+    loose: bool,
+    leaked: bool,
+    rules: bool,
+    words: bool,
+}
+
+impl Flags {
+    fn get() -> Flags {
+        Flags {
+            state: SHOW_STATE.with(|s| *s.borrow()),
+            loose: LOOSE.with(|l| l.get()),
+            leaked: LEAKED.with(|l| l.get()),
+            rules: RULES_ON.with(|r| r.get()),
+            words: ALL_WORDS.with(|a| a.get()),
+        }
+    }
+
+    fn set(self) {
+        SHOW_STATE.with(|s| *s.borrow_mut() = self.state);
+        LOOSE.with(|l| l.set(self.loose));
+        LEAKED.with(|l| l.set(self.leaked));
+        RULES_ON.with(|r| r.set(self.rules));
+        ALL_WORDS.with(|a| a.set(self.words));
+    }
+}
+
+/// Frames read (with the names given, or their run's), and put in canonical order, on as many threads as the PC has
+fn loaded(frames: &[(PathBuf, Option<Option<Arc<Names>>>)], ignore: &[String], canonical: bool) -> Vec<Frame> {
+    let flags = Flags::get();
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, frames.len().max(1));
+    let per = frames.len().div_ceil(threads).max(1);
+    std::thread::scope(|s| {
+        let work: Vec<_> = frames
+            .chunks(per)
+            .map(|part| {
+                s.spawn(move || {
+                    flags.set();
+                    part.iter()
+                        .map(|(p, names)| {
+                            let f = Frame::read(p, names.clone().unwrap_or_else(|| namer(p).map(Arc::new)));
+                            if canonical {
+                                f.order(ignore);
+                            }
+                            f
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        work.into_iter().flat_map(|w| w.join().unwrap_or_else(|_| fail("dlist: a thread reading frames failed"))).collect()
+    })
 }
 
 /// What note_state writes to: the state row, and the value each key it touched had before (to name the keys that
@@ -1032,7 +1084,7 @@ fn namer(frame: &Path) -> Option<Names> {
     let exe = work.join("game").join(&game.exe);
     let syms = dlist_syms::Syms::read(&exe);
     // (the function at or below a guest address, and its symbol)
-    let at: Box<dyn Fn(u64) -> Option<(u64, String)>> = match &syms {
+    let at: Box<dyn Fn(u64) -> Option<(u64, String)> + Send + Sync> = match &syms {
         Some(s) => {
             let funcs = s.guest_functions();
             if funcs.is_empty() {
@@ -1103,12 +1155,9 @@ pub fn command(argv: &[String]) {
         }
     }
     let num = |k: &str, d: usize| opts.get(k).map(|v| v.parse().unwrap_or_else(|_| fail(format!("--{k} N")))).unwrap_or(d);
-    SHOW_STATE.with(|s| *s.borrow_mut() = opts.contains_key("state"));
-    LOOSE.with(|l| l.set(opts.contains_key("loose")));
-    LEAKED.with(|l| l.set(opts.contains_key("leaked")));
-    RULES_ON.with(|r| r.set(opts.contains_key("rules")));
-    ALL_WORDS.with(|a| a.set(opts.contains_key("words")));
-    let load = |p: &Path| Frame::read(p, namer(p).map(Rc::new));
+    let has = |k: &str| opts.contains_key(k);
+    Flags { state: has("state"), loose: has("loose"), leaked: has("leaked"), rules: has("rules"), words: has("words") }.set();
+    let load = |p: &Path| Frame::read(p, namer(p).map(Arc::new));
     match cmd.as_str() {
         "show" => {
             let [a] = pos[..] else { fail(HELP) };
@@ -1163,6 +1212,7 @@ pub fn command(argv: &[String]) {
                 [a, b] => (frames_of(a).0.swap_remove(0), frames_of(b).0.swap_remove(0)),
                 _ => fail(HELP),
             };
+            let canonical = !opts.contains_key("ordered");
             let ignore: Vec<String> = opts.get("ignore").map(|s| s.split(',').map(|p| format!("{p}:")).collect()).unwrap_or_default();
             if opts.contains_key("frames") {
                 let [a, b] = pos[..] else { fail("diff --frames <run A> <run B>") };
@@ -1170,7 +1220,9 @@ pub fn command(argv: &[String]) {
                 diff_frames(&na, &nb, &ignore, !opts.contains_key("ordered"));
                 return;
             }
-            diff(&load(&fa), &load(&fb), num("max", 40), &ignore, !opts.contains_key("ordered"));
+            // (the two frames read, named and put in order at once)
+            let [a, b] = loaded(&[(fa, None), (fb, None)], &ignore, canonical).try_into().unwrap_or_else(|_| unreachable!());
+            diff(&a, &b, num("max", 40), &ignore, canonical);
         }
         "order" => {
             let [a] = pos[..] else { fail(HELP) };
@@ -1505,10 +1557,14 @@ fn diff_counts(fa: &Frame, fb: &Frame, ignore: &[String], canonical: bool) -> Op
 /// Two runs' frames paired, a line each: the offset whose pairs' command counts are nearest
 fn diff_frames(na: &[PathBuf], nb: &[PathBuf], ignore: &[String], canonical: bool) {
     // (the issuers named, once a run: their host functions align the commands, not the worker's return addresses)
-    let names = |ps: &[PathBuf]| ps.first().and_then(|p| namer(p)).map(Rc::new);
-    let (xa, xb) = (names(na), names(nb));
-    let fa: Vec<Frame> = na.iter().map(|p| Frame::read(p, xa.clone())).collect();
-    let fb: Vec<Frame> = nb.iter().map(|p| Frame::read(p, xb.clone())).collect();
+    let names = |ps: &[PathBuf]| ps.first().and_then(|p| namer(p)).map(Arc::new);
+    let (xa, xb) = std::thread::scope(|s| {
+        let a = s.spawn(|| names(na));
+        (a.join().unwrap(), names(nb))
+    });
+    let named = |ps: &[PathBuf], x: &Option<Arc<Names>>| ps.iter().map(|p| (p.clone(), Some(x.clone()))).collect::<Vec<_>>();
+    let mut fa = loaded(&[named(na, &xa), named(nb, &xb)].concat(), ignore, canonical);
+    let fb = fa.split_off(na.len());
     // (the counts differ by a few where particles do: the offset whose paired counts are nearest, per pair, wins; then
     // the most pairs, then the smallest offset)
     let best = (-8i64..=8)
@@ -1557,7 +1613,7 @@ fn compare(fa: &Frame, aa: &Action, fb: &Frame, ab: &Action, ignore: &[String]) 
             (Some(x), Some(y)) if y.0.len() == x.0.len() => rename_sites(k, x.0.len())
                 .into_iter()
                 .filter_map(|(rule, off)| {
-                    let word = |b: &(Rc<[u8]>, std::ops::Range<usize>, usize)| {
+                    let word = |b: &(Arc<[u8]>, std::ops::Range<usize>, usize)| {
                         (b.1.contains(&off) && off + 4 <= b.1.end).then(|| u32::from_le_bytes(b.0[off..off + 4].try_into().unwrap()))
                     };
                     let (wa, wb) = (word(&x)?, word(&y)?);
@@ -1976,9 +2032,9 @@ impl Frame {
         if draw || a.op.starts_with("disp") {
             let reads = self.reads(a);
             let uses = self.uses_of(a);
-            for (_, k, v) in st.iter() {
+            for (id, k, v) in st.iter() {
                 let kind = k.split(':').next().unwrap_or("");
-                if !matches!(kind, "tex" | "img" | "ssbo" | "ubo") || !Self::stage_used(&reads, k) {
+                if !matches!(kind, "tex" | "img" | "ssbo" | "ubo") || !Self::stage_used(&reads, self.table.meta(id)) {
                     continue;
                 }
                 let stage: i32 = k.split(':').nth(1).and_then(|s| s.parse().ok()).unwrap_or(-1);
@@ -2060,6 +2116,19 @@ impl Frame {
     /// (conflict), the ready command least by its content first (what aligns it, then its compared state); so two
     /// frames that issue the same commands in an order that does not matter list them alike
     fn order(&self, ignore: &[String]) -> Vec<usize> {
+        let loose = LOOSE.with(|l| l.get());
+        let mut memo = self.orders.borrow_mut();
+        match &*memo {
+            Some((i, l, o)) if i == ignore && *l == loose => o.clone(),
+            _ => {
+                let o = self.order_of(ignore);
+                *memo = Some((ignore.to_vec(), loose, o.clone()));
+                o
+            }
+        }
+    }
+
+    fn order_of(&self, ignore: &[String]) -> Vec<usize> {
         use std::cmp::Reverse;
         use std::collections::BinaryHeap;
         let mut out = Vec::with_capacity(self.actions.len());
