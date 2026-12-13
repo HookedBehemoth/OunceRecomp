@@ -83,8 +83,9 @@ ounce nvn oot --write              # rewrites nvn-ownership.tsv only; then ounce
    `GUEST_CLASS`, a code pointer a `GUEST_CODE` ([libs/README.md](../libs/README.md#calling-the-game)). A function you
    identify gets a label in `games/oot/labels.txt` (rules in [reverse-engineering.md](reverse-engineering.md#label-a-function);
    check with `python -I tools/re/labels.py --game games/oot check`).
-4. **Build and lint:** `ounce build oot --exclusive`, `ounce lint`. The census in `tools/boundary/counts.tsv` may only
-   fall (`ounce lint --write-counts` after it fell).
+4. **Build and lint:** `ounce build oot --exclusive`, `ounce lint`. The census in `tools/boundary/counts.tsv` and the
+   untyped counts in `tools/lint/untyped.tsv` (unk names, void * parameters, loose prefixed constants) may only fall
+   (`ounce lint --write-counts` after they fell; `--accept-untyped` only for a file that moved).
 5. **Compare it with the game's own code:** `ounce build oot --twin --exclusive`, then
    `ounce twin oot --name <test> --only <label>[,<label>...] --exclusive`; `twin.txt` in the run folder says `same`, or
    what differs. Look a difference up in [twin.md, Known differences](twin.md) before you chase it. When the twin

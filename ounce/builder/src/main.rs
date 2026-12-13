@@ -142,11 +142,13 @@ const HELP: &str = "ounce <command> ...
                                          time, CPU a frame by part, GPU a frame by pass; --shaders adds a per-draw run
                                          naming the costliest programs; the report goes to work/<game>/profile.txt
   probe                                  the Vulkan device check: one line per requirement, then the verdict
-  lint [--write-stubs] [--write-counts] [--census] [--repo <checkout>]
+  lint [--write-stubs] [--write-counts [--accept-untyped]] [--census] [--repo <checkout>]
                                          the checks of libs' and hrhost's sources (libs' rules, the deviations, the
                                          boundary's counts, the ports map, the vtables; docs/boundary.md): an error a
                                          line, else lint: ok; --write-stubs rewrites libs/tools/stub_bodies.txt,
-                                         --write-counts tools/boundary/counts.tsv first; --census prints the
+                                         --write-counts tools/boundary/counts.tsv and tools/lint/untyped.tsv first
+                                         (an untyped count that grew is kept unless --accept-untyped, for a file that
+                                         only moved); --census prints the
                                          boundary's counts instead (the inventory: work/oot/boundary.tsv, made first)
   dlist show|find|diff <frame> ...       the frames a run's debug.dlist captured: the command tree, the commands that
                                          match, two frames aligned (ounce dlist; docs/dlist.md)

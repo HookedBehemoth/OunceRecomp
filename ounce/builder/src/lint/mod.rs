@@ -4,14 +4,14 @@
 //! - libs' own rules (this file): no raw guest addresses (0x8xxxxxxx) or A64 shim names in libs' sources, nvn_Procs.h
 //!   only in gfx_NvnBackend.cpp, the GPU through nn::gfx, no heavy standard header in a header of libs/include;
 //! - the image's names (this file): one IMAGE_DATA an address in games/oot/patches/image_symbols.h;
-//! - the untyped names (untyped.rs): per libs file, the unk-named identifiers and void * parameters may not grow past
-//!   tools/lint/untyped.tsv;
+//! - the untyped names (untyped.rs): per libs file, the unk-named identifiers, void * parameters and loose prefixed
+//!   constants may not grow past tools/lint/untyped.tsv (--write-counts raises a row only with --accept-untyped);
 //! - the deviations (deviations.rs): games/oot/deviations.tsv, the DEVIATION tags, and the stub bodies;
 //! - the boundary's counts (census.rs): none may grow past tools/boundary/counts.tsv; the banned mechanisms;
 //! - the ports map (ports.rs): the labels cited, the addresses cited (the map itself, work/oot/ports.tsv, is the build's);
 //! - the vtables (vtables.rs): games/oot/vtables.txt, vtable_facts.tsv and the classes' sizes against the image.
 //!
-//! `ounce lint [--repo <checkout>] [--write-stubs] [--write-counts] [--census]`
+//! `ounce lint [--repo <checkout>] [--write-stubs] [--write-counts [--accept-untyped]] [--census]`
 //!
 //! The counts and the ports map read the boundary's inventory, work/oot/boundary.tsv, which tables.rs makes current
 //! first (from libs' declarations; no build needed).
@@ -276,13 +276,14 @@ pub(crate) fn inventory(repo: &Path) -> String {
 
 /// `ounce lint ...`
 pub fn command(args: &[String]) {
-    let (mut repo, mut write_stubs, mut write_counts, mut census) = (None, false, false, false);
+    let (mut repo, mut write_stubs, mut write_counts, mut census, mut accept_untyped) = (None, false, false, false, false);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--repo" => repo = Some(PathBuf::from(it.next().unwrap_or_else(|| fail("lint: --repo <checkout>")))),
             "--write-stubs" => write_stubs = true,
             "--write-counts" => write_counts = true,
+            "--accept-untyped" => accept_untyped = true,
             "--census" => census = true,
             _ => fail(format!("lint: what is {a}? (ounce help)")),
         }
@@ -297,8 +298,11 @@ pub fn command(args: &[String]) {
     if write_counts {
         census::write(&repo, &inventory);
         println!("written: tools/boundary/counts.tsv");
-        untyped::write(&repo);
+        let kept = untyped::write(&repo, accept_untyped);
         println!("written: tools/lint/untyped.tsv");
+        for k in &kept {
+            eprintln!("untyped.tsv: {k} (it grew: type it; --accept-untyped only when the file moved)");
+        }
     }
     let errors = errors(&repo, &inventory, write_stubs);
     if !errors.is_empty() {
