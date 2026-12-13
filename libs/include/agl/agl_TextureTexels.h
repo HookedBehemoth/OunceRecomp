@@ -13,8 +13,9 @@ struct TextureData;
 struct ScratchHeap {
     u8 unk00[8];
     sead::Heap* pHeap;   // +0x08
-    u8 unk10[0x80 - 0x10];
-    void* pUnk80;        // +0x80: an allocation context's +0x18 (gsys::SetupAllocContext)
+    void* pSourceCompile;   // +0x10: when set, the shader archives set up their source archive too (agl's source compile)
+    u8 unk18[0x80 - 0x18];
+    void* pUnk80;        // +0x80: an allocation context's +0x18 (gsys::SetupAllocContext, the actor models' groups)
     u8 unk88[8];
     u64 peakAllocated;   // +0x90
 

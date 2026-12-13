@@ -116,7 +116,4 @@ GUEST_CALL(shader_archive_source_records_free) void FreeSourceRecords(sead::Buff
 GUEST_CALL(sharcb_source_archive_setup) void SetUpSourceArchive(ShaderProgramArchive* pArchive, void* pSource,
                                                                 sead::Heap* pHeap);
 
-/// The object whose +0x10, when set, has the archives set up their source archive too (agl's source compile)
-__attribute__((weak)) extern const u8* const s_pShaderSourceCompile;
-
 }  // namespace agl

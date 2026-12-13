@@ -230,7 +230,6 @@ IMAGE_ALIAS(0x84eb2d00, engine::pActorModelGroupParamType);
 IMAGE_ALIAS(0x84e41cc0, engine::pActorModelResourceType);
 IMAGE_ALIAS(0x84b38c28, engine::pActorModelResourceTypeVtable);
 IMAGE_ALIAS(0x84eb1888, game::s_pActorModelGpuHeapHolder);
-IMAGE_ALIAS(0x84ea1d90, game::s_pActorModelScratchHolder);
 IMAGE_ALIAS(0x84c823c8, game::pActorModelBoneRecordVtable);
 IMAGE_DATA(0x84eb19d0, void *, hr_pStageOwner);
 IMAGE_ALIAS(0x84eb19d0, gsys::s_pStageOwner);
@@ -352,8 +351,6 @@ IMAGE_ALIAS(0x812c5670, nn::gfx::detail::s_ShaderCompileMutexFinalize);
 IMAGE_ALIAS(0x848801b8, engine::pDsoHandle);
 /* agl::ShaderProgram's vtable (GOT slot 0x84cb56d8 + 0x10): sharcb_programs_build's programs, shader_program_dtor */
 IMAGE_ALIAS(0x84c20090, engine::pShaderProgramVirtuals);
-/* the object whose +0x10, when set, has sharcb_programs_build set up the source archive (sharcb_source_archive_setup) */
-IMAGE_ALIAS(0x84ea1d90, agl::s_pShaderSourceCompile);
 IMAGE_DATA(0x83f47b44, uint8_t[], hr_pFormatInfos);
 IMAGE_ALIAS(0x83f49570, engine::pSampleClassOffsets);
 IMAGE_DATA(0x83f47554, uint8_t[], hr_pFormatSwizzles);
@@ -400,7 +397,7 @@ IMAGE_ALIAS(0x84ea2f18, engine::res::s_pResourceListener);    /* its listener* (
 IMAGE_ALIAS(0x84ea17e8, agl::s_pTextureDataMgr);              /* the TextureDataMgr* (GOT slot 0x84ca9bf0) */
 IMAGE_ALIAS(0x84eb0eb0, agl::s_pTexResMgrHolder);             /* the TextureResourceMgr's holder* (GOT slot 0x84ca9c10) */
 IMAGE_ALIAS(0x83d55462, gsys::pBakeTextureHolderName);        /* "NBake" (bake_records_textures_request) */
-IMAGE_ALIAS(0x84ea1d90, agl::s_pScratchHeap);                 /* the texture work's scratch heap* (GOT slot 0x84ca9cb0) */
+IMAGE_ALIAS(0x84ea1d90, agl::s_pScratchHeap);                 /* the texture work's scratch heap* (GOT slot 0x84ca9cb0); its +0x10 has sharcb_programs_build set up the source archive, its +0x80 the actor models' allocation context */
 IMAGE_ALIAS(0x84b38d20, engine::res::s_FileLoadArgVirtuals);  /* a file load argument's table (GOT slot 0x84ca2af8, + 0x10) */
 IMAGE_ALIAS(0x84eb0dd0, agl::s_TextureLoadTarget);            /* its +0x30 */
 IMAGE_DATA(0x84e41170, uint64_t, g_binary_resource_class);       /* the binary file resource class's description (GOT slot 0x84ca2ac8) */

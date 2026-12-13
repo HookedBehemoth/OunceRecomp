@@ -1,5 +1,6 @@
 #include "game/game_ActorModelGroup.h"
 
+#include "agl/agl_TextureTexels.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_ModelGroup.h"
@@ -223,7 +224,7 @@ bool InitActorModelGroup(ActorModelGroupOwner& owner, ActorModelNameResource* co
     context.pVtable = engine::pSetupAllocContextVtable;
     context.pAllocator = pHeap;
     context.pGpuHeap = pGpuHeap != nullptr ? pGpuHeap : pHeap;
-    context.pUnk18 = s_pActorModelScratchHolder != nullptr ? s_pActorModelScratchHolder->pScratch : nullptr;
+    context.pUnk18 = agl::s_pScratchHeap != nullptr ? agl::s_pScratchHeap->pUnk80 : nullptr;
     gsys::ModelGroup* pGroup = CreateModelGroup(&pFileName, &arg, &context);
     const NameArg name = {pGroupName, pGroupName != nullptr ? static_cast<u32>(std::strlen(pGroupName)) : 0u, 0};
     SetUpModelGroup(pGroup, pModel, &name, &context);

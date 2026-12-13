@@ -5,6 +5,7 @@
 
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_GPUMemBlock.h"
+#include "agl/agl_TextureTexels.h"
 #include "engine/engine_System.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Atomic.h"
@@ -250,7 +251,7 @@ void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary,
             pRecord = NextRecord(pRecord);
         }
     }
-    if (*reinterpret_cast<void* const*>(s_pShaderSourceCompile + 0x10) != nullptr) {
+    if (s_pScratchHeap->pSourceCompile != nullptr) {
         SetUpSourceArchive(this, pSourceArchive, pHeap);
     }
     // (every program and variation to be made, and all its locations resolved, at its first use)

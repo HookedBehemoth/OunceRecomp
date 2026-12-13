@@ -190,12 +190,7 @@ struct ActorModelGpuHeapHolder {
     u8 reserved00[0x38];
     void* pGpuHeap;                               // +0x38
 };
-struct ActorModelScratchHolder {
-    u8 reserved00[0x80];
-    void* pScratch;                               // +0x80
-};
 __attribute__((weak)) extern const ActorModelGpuHeapHolder* const s_pActorModelGpuHeapHolder;
-__attribute__((weak)) extern const ActorModelScratchHolder* const s_pActorModelScratchHolder;
 __attribute__((weak)) extern const void* const pActorModelBoneRecordVtable[];
 
 using ActorModelGroupParamResource = CountedParamResource<ActorModelGroupParam>;
