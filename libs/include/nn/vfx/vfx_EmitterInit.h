@@ -39,7 +39,7 @@ struct EmitterSetCreateInfo {
     const Resource* pResource = nullptr;               // the effect file
     System* pSystem = nullptr;
     u64* pCalcedSetBits = nullptr;
-    u64 unk28 = 0;
+    u64 userData = 0;
     s32 groupIndex = 0;
     u32 reserved34 = 0;
     u64 unk38 = 0;
@@ -53,7 +53,7 @@ struct EmitterSetInitInfo {
     const Resource* pResource = nullptr;
     System* pSystem = nullptr;
     u64* pCalcedSetBits = nullptr;
-    u64 unk28 = 0;
+    u64 userData = 0;
     s32 groupIndex = 0;
     u32 reserved34 = 0;
     u64 unk38 = 0;
@@ -66,7 +66,7 @@ struct EmitterSetEventInfo {
     CurveFunctionSource* pCurveFunctions = nullptr;
     const Resource* pResource = nullptr;
     System* pSystem = nullptr;
-    u64 unk20 = 0;
+    u64 userData = 0;
     s32 groupIndex = 0;
     u32 reserved2c = 0;
     u64 unk30 = 0;
@@ -80,7 +80,7 @@ struct EmitterEventInfo {
     const Resource* pResource = nullptr;
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
-    u64 unk28 = 0;
+    u64 userData = 0;
 };
 static_assert(sizeof(EmitterEventInfo) == 0x30);
 
@@ -103,7 +103,7 @@ struct ModuleCreateInfo {
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
-    u64 unk28 = 0;
+    u64 userData = 0;
     LinearAllocator* pAllocator = nullptr;
 };
 static_assert(sizeof(ModuleCreateInfo) == 0x38);
@@ -115,7 +115,7 @@ struct RendererCreateInfo {
     SystemGpuInfo* pGpuInfo = nullptr;
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
-    u64 unk30 = 0;
+    u64 userData = 0;
     LinearAllocator* pAllocator = nullptr;
 };
 static_assert(sizeof(RendererCreateInfo) == 0x40);
@@ -127,7 +127,7 @@ struct ModuleResourceInitInfo {
     u8* pIsEndless = nullptr;
     u8* pIsEndlessIgnored = nullptr;
     u8* pIsFinishedByStop = nullptr;
-    u64 unk30 = 0;
+    u64 userData = 0;
 };
 static_assert(sizeof(ModuleResourceInitInfo) == 0x38);
 
@@ -136,7 +136,7 @@ struct RendererResourceInitInfo {
     ModuleFactory* pFactory = nullptr;
     SystemGpuInfo* pGpuInfo = nullptr;
     EmitterOwner* pOwner = nullptr;
-    u64 unk20 = 0;
+    u64 userData = 0;
 };
 static_assert(sizeof(RendererResourceInitInfo) == 0x28);
 
@@ -177,7 +177,7 @@ struct EmitterOwnerInitInfo {
     SystemGpuInfo* pGpuInfo = nullptr;
     const Resource* pResource = nullptr;
     const EmitterSetOwner* pSetOwner = nullptr;
-    u64 unk30 = 0;
+    u64 userData = 0;
     const IndexSpan* pIndices258 = nullptr;
     const IndexSpan* pIndices270 = nullptr;
     u8* pMemory = nullptr;
@@ -274,7 +274,7 @@ struct ModuleInitInfo {
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
-    u64 unk20 = 0;
+    u64 userData = 0;
     u8* pIsFadingIn = nullptr;
     u8* pIsEmissionStopped = nullptr;
 };
@@ -286,7 +286,7 @@ struct RendererInitInfo {
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
     u64 unk20 = 0;
-    u64 unk28 = 0;
+    u64 userData = 0;
 };
 static_assert(sizeof(RendererInitInfo) == 0x30);
 
@@ -296,7 +296,7 @@ struct ModuleStartInfo {
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
     ParticleAttributeBuffer* pAttributes = nullptr;
-    u64 unk28 = 0;
+    u64 userData = 0;
     bool isEmissionReplaced = false;                   // a module replaces the emitter's own rate (?)
 };
 static_assert(NN_OFFSETOF(ModuleStartInfo, isEmissionReplaced) == 0x30);
@@ -307,7 +307,7 @@ struct RendererStartInfo {
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
     ParticleAttributeBuffer* pAttributes = nullptr;
-    u64 unk28 = 0;
+    u64 userData = 0;
     LinearAllocator* pGpuAllocator = nullptr;
     u8* pGpuMemory = nullptr;
     nn::gfx::GpuAddress gpuAddress{};
@@ -322,7 +322,7 @@ struct RendererSecondStartInfo {
     Emitter* pEmitter = nullptr;
     ParticleAttributeBuffer* pAttributes = nullptr;
     Renderer* pRenderer = nullptr;
-    u64 unk30 = 0;
+    u64 userData = 0;
 };
 static_assert(sizeof(RendererSecondStartInfo) == 0x38);
 
@@ -332,7 +332,7 @@ struct AttributeBindInfo {
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
     ParticleAttributeBuffer* pAttributes = nullptr;
-    u64 unk28 = 0;
+    u64 userData = 0;
 };
 static_assert(sizeof(AttributeBindInfo) == 0x30);
 

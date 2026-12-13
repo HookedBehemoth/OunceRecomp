@@ -78,7 +78,7 @@ EmitterSet::EmitterSet()
       m_BufferPoolOffset(-1),
       m_Duration(3000000.0f) {
     std::fill(std::begin(m_Scale), std::end(m_Scale), 1.0f);
-    m_Value4c0 = -1;
+    m_UserData = -1;
     m_Value4c8 = 0;
 }
 
@@ -290,7 +290,7 @@ bool EmitterSet::Create(const EmitterSetOwner& owner, s32 number, const EmitterS
     m_Duration = info.pSystem->GetDuration();
     m_RandomSeed = info.pContext->random.Random::GetU32Below(~0u);
     ounce::StableVfxSetSeed(this, owner.pName, &m_RandomSeed);   // DEVIATION(rand-vfx-seeds)
-    m_Value4c0 = info.unk28;
+    m_UserData = info.userData;
     m_GroupIndex = info.groupIndex;
     m_OccluderCull = owner.isOccluderCulled & 1;
     m_Alive = 1;
@@ -336,7 +336,7 @@ void Emitter::Destroy(const EmitterDestroyInfo& info) {
     destroy.pSystem = info.pSystem;
     destroy.pEmitterSet = info.pEmitterSet;
     destroy.pEmitter = this;
-    destroy.userData = info.unk18;
+    destroy.userData = info.userData;
     if (m_IsRendererCountKept == 1) {
         for (s32 i = 0; i < m_RendererCount; ++i) {
             Renderer* pRenderer = m_ppRenderers[i];
@@ -433,7 +433,7 @@ void EmitterSet::Destroy(const EmitterSetDestroyInfo& info) {
     emitterInfo.pContext = info.pContext;
     emitterInfo.pSystem = info.pSystem;
     emitterInfo.pEmitterSet = this;
-    emitterInfo.unk18 = info.unk10;
+    emitterInfo.userData = info.userData;
     if (m_IsEmitterListReady == 1) {
         for (s32 i = 0; i < m_AllEmitterCount; ++i) {
             Emitter* pEmitter = m_ppAllEmitters[i];

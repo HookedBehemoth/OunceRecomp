@@ -1659,7 +1659,7 @@ private:
     u8* m_pSetupMemory = nullptr;       // +0x4a8: for Init
     u64 m_SetupMemorySize = 0;
     u64 m_Value4b8 = 0;                 // for the setup only
-    u64 m_Value4c0 = 0;
+    u64 m_UserData = 0;                 // the CreateEmitterSet caller's
     s32 m_Value4c8 = 0;
     u32 m_Reserved4cc = 0;
     u8 m_Reserved4d0[0x10] = {};
@@ -1739,7 +1739,7 @@ struct EmitterDestroyInfo {
     InitContext* pContext = nullptr;   // +0x00
     System* pSystem = nullptr;         // +0x08
     EmitterSet* pEmitterSet = nullptr; // +0x10
-    u64 unk18 = 0;                     // +0x18
+    u64 userData = 0;                     // +0x18
 };
 static_assert(sizeof(EmitterDestroyInfo) == 0x20);
 
@@ -1749,7 +1749,7 @@ struct ModuleDestroyInfo {
     System* pSystem = nullptr;         // +0x08
     EmitterSet* pEmitterSet = nullptr; // +0x10
     Emitter* pEmitter = nullptr;       // +0x18
-    u64 userData = 0;                  // +0x20: EmitterDestroyInfo::unk18
+    u64 userData = 0;                  // +0x20
 };
 static_assert(sizeof(ModuleDestroyInfo) == 0x28);
 
@@ -1770,7 +1770,7 @@ static_assert(sizeof(EmitterSetHandle) == 0x18);
 struct EmitterSetDestroyInfo {
     InitContext* pContext = nullptr;   // +0x00
     System* pSystem = nullptr;         // +0x08
-    u64 unk10 = 0;                     // +0x10
+    u64 userData = 0;                     // +0x10
 };
 static_assert(sizeof(EmitterSetDestroyInfo) == 0x18);
 
@@ -2358,7 +2358,7 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(EmitterSet, m_pMemory) == 0x3e8);
     static_assert(NN_OFFSETOF(EmitterSet, m_Value350) == 0x350);
     static_assert(NN_OFFSETOF(EmitterSet, m_Value4c8) == 0x4c8);
-    static_assert(NN_OFFSETOF(EmitterSet, m_Value4c0) == 0x4c0);
+    static_assert(NN_OFFSETOF(EmitterSet, m_UserData) == 0x4c0);
     static_assert(NN_OFFSETOF(Emitter, m_CopyDirtyBegin) == 0x110);
     static_assert(NN_OFFSETOF(Emitter, m_CopyRenderers) == 0x578);
     static_assert(NN_OFFSETOF(System, m_pCalcedSetBits) == 0x10);

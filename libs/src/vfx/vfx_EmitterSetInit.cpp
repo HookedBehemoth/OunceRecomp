@@ -14,7 +14,7 @@ EmitterSetEventInfo MakeEventInfo(const EmitterSetInitInfo& init) {
     info.pCurveFunctions = init.pCurveFunctions;
     info.pResource = init.pResource;
     info.pSystem = init.pSystem;
-    info.unk20 = init.unk28;
+    info.userData = init.userData;
     info.groupIndex = init.groupIndex;
     info.unk30 = init.unk38;
     return info;
@@ -135,7 +135,7 @@ bool EmitterSet::Init(EmitterSetCalcInfo& info) {
     init.pResource = m_pOwner->pResource;
     init.pSystem = &system;
     init.pCalcedSetBits = m_pCalcedSetBits;
-    init.unk28 = m_Value4c0;
+    init.userData = m_UserData;
     init.groupIndex = m_GroupIndex;
     init.unk38 = m_Value4b8;
     LinearAllocator allocator;
@@ -150,7 +150,7 @@ bool EmitterSet::Init(EmitterSetCalcInfo& info) {
     emitterInit.event.pResource = init.pResource;
     emitterInit.event.pSystem = &system;
     emitterInit.event.pEmitterSet = this;
-    emitterInit.event.unk28 = m_Value4b8;
+    emitterInit.event.userData = m_Value4b8;
 
     const std::string_view name(m_pOwner->pName, m_pOwner->nameLength);
     if (!m_Attributes.InitChannels(allocator, m_pOwner->pState->layout, name)) return false;
@@ -196,7 +196,7 @@ void EmitterSet::InitPendingEmitters(EmitterSetCalcInfo& info) {
     emitterInit.event.pResource = m_pOwner->pResource;
     emitterInit.event.pSystem = info.pSystem;
     emitterInit.event.pEmitterSet = this;
-    emitterInit.event.unk28 = m_Value4b8;
+    emitterInit.event.userData = m_Value4b8;
     const std::string_view name(m_pOwner->pName, m_pOwner->nameLength);
     for (s32 i = first; i < m_AllEmitterCount; ++i) {
         if (!isDue(i)) continue;

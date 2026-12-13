@@ -480,7 +480,7 @@ bool Emitter::CreateModules(const EmitterInitInfo& info, LinearAllocator& alloca
     create.pSystem = info.event.pSystem;
     create.pEmitterSet = info.event.pEmitterSet;
     create.pEmitter = this;
-    create.unk28 = info.event.unk28;
+    create.userData = info.event.userData;
     create.pAllocator = &allocator;
     for (s32 i = 0; i < count; ++i) {
         ModuleResource* pResource = m_pInitOwner->ppModuleResources[i];
@@ -501,7 +501,7 @@ bool Emitter::CreateRenderers(const EmitterInitInfo& info, LinearAllocator& allo
     create.pGpuInfo = &info.event.pSystem->GpuInfoRef();
     create.pEmitterSet = info.event.pEmitterSet;
     create.pEmitter = this;
-    create.unk30 = info.event.unk28;
+    create.userData = info.event.userData;
     create.pAllocator = &allocator;
 
     const s32 count = m_pInitOwner->rendererResourceCount;
@@ -605,7 +605,7 @@ bool Emitter::InitModules(const EmitterInitInfo& info) {
         init.pSystem = info.event.pSystem;
         init.pEmitterSet = info.event.pEmitterSet;
         init.pEmitter = this;
-        init.unk20 = info.event.unk28;
+        init.userData = info.event.userData;
         init.pIsFadingIn = &m_IsFadingIn;
         init.pIsEmissionStopped = &m_IsEmissionStopped;
         if (!pModule->OnInit(init)) return false;
@@ -619,7 +619,7 @@ bool Emitter::InitModules(const EmitterInitInfo& info) {
         init.pSystem = info.event.pSystem;
         init.pEmitterSet = info.event.pEmitterSet;
         init.pEmitter = this;
-        init.unk28 = info.event.unk28;
+        init.userData = info.event.userData;
         if (!pRenderer->OnInit(init)) return false;
         if (!system.InvokeRendererInit(pRenderer, pRenderer->GetResource(), init)) return false;
     }
@@ -791,7 +791,7 @@ bool Emitter::StartModules(const EmitterInitInfo& info, EmitterGpuMemory& gpu) {
         start.pEmitterSet = info.event.pEmitterSet;
         start.pEmitter = this;
         start.pAttributes = &m_AttributeBuffer;
-        start.unk28 = info.event.unk28;
+        start.userData = info.event.userData;
         start.isEmissionReplaced = isEmissionReplaced;
         if (!pModule->OnStart(start)) return false;
         if (!system.InvokeModuleStart(pModule, pModule->GetResource(), start)) return false;
@@ -805,7 +805,7 @@ bool Emitter::StartModules(const EmitterInitInfo& info, EmitterGpuMemory& gpu) {
         start.pEmitterSet = info.event.pEmitterSet;
         start.pEmitter = this;
         start.pAttributes = &m_AttributeBuffer;
-        start.unk28 = info.event.unk28;
+        start.userData = info.event.userData;
         start.pGpuAllocator = &gpu.allocator;
         start.pGpuMemory = gpu.pMapped;
         start.gpuAddress = gpu.address;
@@ -819,7 +819,7 @@ bool Emitter::StartModules(const EmitterInitInfo& info, EmitterGpuMemory& gpu) {
         second.pEmitter = this;
         second.pAttributes = &m_AttributeBuffer;
         second.pRenderer = pRenderer;
-        second.unk30 = info.event.unk28;
+        second.userData = info.event.userData;
         if (!pRenderer->StartModules(second)) return false;
         if (!system.InvokeRendererStart(pRenderer, pRenderer->GetResource(), start)) return false;
     }
@@ -911,7 +911,7 @@ void Emitter::BindModuleAttributes(const EmitterInitInfo& info) {
         bind.pEmitterSet = info.event.pEmitterSet;
         bind.pEmitter = this;
         bind.pAttributes = &m_AttributeBuffer;
-        bind.unk28 = info.event.unk28;
+        bind.userData = info.event.userData;
         return bind;
     };
     for (s32 i = 0; i < m_ModuleCount; ++i) {

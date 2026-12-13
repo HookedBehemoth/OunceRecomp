@@ -961,7 +961,7 @@ EmitterSetHandle System::CreateEmitterSet(s32 resourceId, s32 emitterSetId, s32 
     createInfo.pResource = &resource;
     createInfo.pSystem = this;
     createInfo.pCalcedSetBits = m_pCalcedSetBits;
-    createInfo.unk28 = userData;
+    createInfo.userData = userData;
     createInfo.groupIndex = groupIndex;
 
     if (!pSet->Create(*pOwner, setSlot, createInfo)) {
@@ -1030,7 +1030,7 @@ EmitterSetHandle System::RecreateEmitterSet(EmitterSet* pSet, s32 resourceId, s3
     createInfo.pResource = &resource;
     createInfo.pSystem = this;
     createInfo.pCalcedSetBits = m_pCalcedSetBits;
-    createInfo.unk28 = (static_cast<u64>(static_cast<u32>(emitterSetId)) << 32) | static_cast<u32>(resourceId);
+    createInfo.userData = (static_cast<u64>(static_cast<u32>(emitterSetId)) << 32) | static_cast<u32>(resourceId);
     createInfo.groupIndex = savedGroup;
 
     if (!pSet->Create(*pOwner, savedNumber, createInfo)) {

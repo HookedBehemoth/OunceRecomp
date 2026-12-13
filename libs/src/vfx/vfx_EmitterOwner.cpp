@@ -466,7 +466,7 @@ bool EmitterOwner::CreateModules(const EmitterOwnerInitInfo& info, LinearAllocat
     init.pIsEndless = &isEndless;
     init.pIsEndlessIgnored = &isEndlessIgnored;
     init.pIsFinishedByStop = &isFinishedByStop;
-    init.unk30 = info.unk30;
+    init.userData = info.userData;
     s32 index = 0;
     for (s32 i = 0; i < pState->moduleNames.count; ++i) {
         const char* pModuleName = pState->moduleNames[i];
@@ -490,7 +490,7 @@ bool EmitterOwner::CreateRenderers(const EmitterOwnerInitInfo& info, LinearAlloc
     init.pFactory = info.pFactory;
     init.pGpuInfo = info.pGpuInfo;
     init.pOwner = this;
-    init.unk20 = info.unk30;
+    init.userData = info.userData;
     s32 index = 0;
     for (s32 i = 0; i < pState->rendererNames.count; ++i) {
         const char* pRendererName = pState->rendererNames[i];

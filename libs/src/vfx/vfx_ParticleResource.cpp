@@ -169,7 +169,7 @@ bool InitDrawModules(RendererResource& resource, ResourceArray<DrawModuleResourc
     for (s32 i = 0; i < data.modules.count; ++i) moduleCount += info.pFactory->IsDrawModule(data.modules[i]);
     if (!InitArray(pModules, *info.pContext->GetHostHeap(), moduleCount, alignof(DrawModuleResource*))) return false;
 
-    const DrawModuleInitInfo moduleInfo{info.pContext, info.pGpuInfo, info.pOwner, &resource, info.unk20};
+    const DrawModuleInitInfo moduleInfo{info.pContext, info.pGpuInfo, info.pOwner, &resource, info.userData};
     s32 moduleIndex = 0;
     for (s32 i = 0; i < data.modules.count; ++i) {
         const char* pName = data.modules[i];
@@ -464,7 +464,7 @@ bool ShaderResourceBase::ShareTextures(const RendererData& data, const RendererR
         if (entry.pTexture == nullptr) {
             if (const engine::GuestCode fallback = info.pContext->pTextureFallback; fallback != engine::GuestCode{}) {
                 const TextureResource* pTexture = nullptr;
-                CallTextureFallback(fallback, &pTexture, textureId, info.unk20);
+                CallTextureFallback(fallback, &pTexture, textureId, info.userData);
                 entry.pTexture = pTexture;
                 if (pTexture != nullptr) entry.isFallback = 1;
             }
