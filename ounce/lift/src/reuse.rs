@@ -328,8 +328,9 @@ mod tests {
     #[test]
     fn each_common_input_changes_the_global_key() {
         let (sj, tg, svcs, plt, wrap) = (vec![[1, 2, 3, 4, 5]], vec![0x8000_1000u64], vec![(1u32, 2u32, 3u32)], vec![(1u64, 2u64)], vec![0x8000_1000u64]);
-        let g = Global { identity: "exe", img_base: 0x8000_0000, sj_rets: &sj, omit: true, code_targets: &tg, svcs: &svcs, plt: &plt, wrap: &[], skip: false };
+        let g = Global { identity: "exe", img_base: 0x8000_0000, sj_rets: &sj, omit: true, code_targets: &tg, svcs: &svcs, plt: &plt, wrap: &[], skip: false, redirects: &[] };
         let k = g.key();
+        let rd = [crate::export::MetaRedirect { addr: 0x84e9_f788, size: 8, cell: "c".into(), slots: vec![0x84c9_df08] }];
         let (sj2, tg2, svcs2, plt2) = (vec![[1, 2, 3, 4, 6]], vec![0x8000_1004u64], vec![(1u32, 2u32, 4u32)], vec![(1u64, 3u64)]);
         let all = [
             Global { identity: "other", ..g },
@@ -341,6 +342,7 @@ mod tests {
             Global { plt: &plt2, ..g },
             Global { wrap: &wrap, ..g },
             Global { skip: true, ..g },
+            Global { redirects: &rd, ..g },
         ];
         for (n, x) in all.iter().enumerate() {
             assert_ne!(x.key(), k, "input {n}");
