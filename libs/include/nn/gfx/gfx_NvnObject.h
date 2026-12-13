@@ -5,4 +5,5 @@
 
 namespace nn::gfx {
 using NvnTextureBuilderObject = ::NvnTextureBuilderObject;
+using NvnDeviceBuilderObject = ::NvnDeviceBuilderObject;
 }  // namespace nn::gfx

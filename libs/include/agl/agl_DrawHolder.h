@@ -89,7 +89,7 @@ struct PrimaryQueue {
     DelegateOfGame delegate;                // +0x280: of the device, its method one that does nothing
     DelegateOfGame* pCallable = nullptr;    // +0x2a0: the delegate
     u8 isRecording = 0;                     // +0x2a8
-    u8 unk2a9 = 0;                          // +0x2a9: GraphicsDeviceArg::unk11
+    u8 debugEnabled = 0;                    // +0x2a9: GraphicsDeviceArg::debugEnabled
     u8 reserved2aa[6] = {};
 
     /// The queue (its builder's sizes the argument's, -1: the NVN device's defaults), the window's textures when the
@@ -183,10 +183,10 @@ struct GraphicsDeviceArg {
     void* pNvnDevice = nullptr;   // +0x0
     s32 textureCount = 0;         // +0x8: the texture pool's descriptors
     u32 depthMode = 0;            // +0xc: sead::DepthMode's (0: -1 to 1, 1: 0 to 1)
-    u8 unk10 = 0;
-    u8 unk11 = 0;                 // +0x11: kept at the device's +0x2a9
+    u8 debugCallback = 0;         // +0x10: NVN's debug callback installed without its debug layer
+    u8 debugEnabled = 0;          // +0x11: the debug layer or the callback; kept at the device's +0x2a9
 };
-static_assert(NN_OFFSETOF(GraphicsDeviceArg, unk11) == 0x11);
+static_assert(NN_OFFSETOF(GraphicsDeviceArg, debugEnabled) == 0x11);
 
 /// The device's base (sead's disposer and the device's own fields before its class is set)
 GUEST_CALL(gfx_device_base_construct) void ConstructGraphicsDeviceBase(GraphicsDevice* pDevice);
@@ -195,6 +195,9 @@ GUEST_CALL(gfx_primary_queue_reset) void ResetPrimaryQueue(PrimaryQueue* pQueue)
 /// The device made in its memory: its class, the arg's NVN device and texture count, 0x1000 samplers, the pools'
 /// locks, its delegate; the NVN device's window origin upper left and its depth mode the arg's (and the engine's)
 GUEST_REPLACE(gfx_device_construct) void ConstructGraphicsDevice(GraphicsDevice* pDevice, const GraphicsDeviceArg& arg);
+/// The made device's set-up with the heap: its helper at +0x28 and its virtual functions +0x10 and +0x18
+/// (gfx_device_setup)
+GUEST_CALL(gfx_device_setup) void SetupGraphicsDevice(GraphicsDevice* pDevice, sead::Heap* pHeap);
 
 /// The render manager's fields the recording uses
 /// A texture object of the manager's

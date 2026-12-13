@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nvn/nvn_Object.h"
 #include "nn/types.h"
@@ -219,6 +220,16 @@ public:
     virtual void EventBuilderSetDefaults(NvnEventBuilderObject* pBuilder) = 0;
     virtual void EventBuilderSetStorage(NvnEventBuilderObject* pBuilder, const NvnMemoryPoolObject* pPool, s64 offset) = 0;
     virtual bool EventInitialize(NvnEventObject* pEvent, const NvnEventBuilderObject* pBuilder) = 0;
+    /// nvnBootstrapLoader: the NVN proc of the name (0: none)
+    virtual u64 BootstrapLoader(const char* pName) = 0;
+    /// An NVN device's builder, its flags, and the device made of it (nvnDeviceInitialize: whether it was)
+    virtual void DeviceBuilderSetDefaults(NvnDeviceBuilderObject* pBuilder) = 0;
+    virtual void DeviceBuilderSetFlags(NvnDeviceBuilderObject* pBuilder, DeviceFlag flags) = 0;
+    virtual bool DeviceInitialize(NvnDeviceObject* pDevice, const NvnDeviceBuilderObject* pBuilder) = 0;
+    /// NVN's debug layer's callback (the game's code), for the device and for all
+    virtual void DeviceInstallDebugCallback(NvnDeviceObject* pDevice, engine::GuestCode callback, u64 userData,
+                                            bool enable) = 0;
+    virtual void InstallGlobalDebugCallback(engine::GuestCode callback, u64 userData) = 0;
     /// nvnQueueFinalize, nvnEventFinalize and nvnSyncFinalize
     virtual void QueueFinalize(NvnQueueObject* pQueue) = 0;
     virtual void EventFinalize(NvnEventObject* pEvent) = 0;

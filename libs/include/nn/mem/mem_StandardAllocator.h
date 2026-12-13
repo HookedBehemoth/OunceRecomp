@@ -2,10 +2,20 @@
 
 #include <cstddef>
 
+#include "engine/engine_Boundary.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/types.h"
 
 namespace nn::mem {
+
+/// The SDK's own allocator object, which the SDK's lifted code runs (the developer tools' allocator: the framework's
+/// +0x198); StandardAllocator below is libs'
+struct SdkStandardAllocator {
+    u8 storage[0x48];
+};
+/// Its constructor over the memory (the import's stub)
+GUEST_CALL(sys_mem_standard_allocator_construct) void ConstructSdkStandardAllocator(SdkStandardAllocator* pAllocator,
+                                                                                     u8* pMemory, u64 size);
 
 /// A general heap over one block of memory: the SDK's allocator, implemented on the host. Its internals are not the
 /// SDK's; its interface and its size are.

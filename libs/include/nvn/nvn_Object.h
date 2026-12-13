@@ -50,14 +50,19 @@ typedef struct NvnTexturePoolObject {
 typedef struct NvnSamplerPoolObject {
     NVN_OBJECT_ALIGN uint8_t reserved[0x20];
 } NvnSamplerPoolObject;
+typedef struct NvnDeviceBuilderObject {
+    NVN_OBJECT_ALIGN uint8_t reserved[0x40];
+} NvnDeviceBuilderObject;
 typedef struct NvnTextureBuilderObject {
     NVN_OBJECT_ALIGN uint8_t reserved[0x80];
 } NvnTextureBuilderObject;
 
 #ifdef __cplusplus
 static_assert(sizeof(NvnTextureBuilderObject) == 0x80, "an NVNtextureBuilder");
+static_assert(sizeof(NvnDeviceBuilderObject) == 0x40, "an NVNdeviceBuilder");
 #else
 _Static_assert(sizeof(NvnTextureBuilderObject) == 0x80, "an NVNtextureBuilder");
+_Static_assert(sizeof(NvnDeviceBuilderObject) == 0x40, "an NVNdeviceBuilder");
 #endif
 
 #undef NVN_OBJECT_ALIGN

@@ -610,6 +610,8 @@ enum class DepthMode : u32 {
 
 /// What nvnDeviceGetInteger is asked (NVN's device info numbers, as renderer/api/nvn_api.h names them)
 enum class DeviceInfo : u32 {
+    ApiMajorVersion = 0x0,
+    ApiMinorVersion = 0x1,
     UniformBufferAlignment = 0x4,
     CounterAlignment = 0xa,
     IndirectDrawAlignment = 0xd,
@@ -643,6 +645,19 @@ enum class DeviceInfo : u32 {
     TransformFeedbackStrideAlignment = 0x73,
     ShaderBufferAlignment = 0x7c,
 };
+
+/// An NVN device's flags (NVNdeviceFlagBits): its debug layer's levels 0 to 4 among them
+enum class DeviceFlag : u32 {
+    None = 0,
+    DebugEnable = 1u << 0,                // (debug level 2)
+    DebugSkipCallsOnError = 1u << 1,
+    DebugDrawValidation = 1u << 2,        // (level 3)
+    DeferredFinalize = 1u << 3,
+    DebugDrawValidationHeavy = 1u << 4,   // (level 4)
+    DebugEnableLevel0 = 1u << 5,
+    DebugEnableLevel1 = 1u << 6,
+};
+NN_UTIL_ENUM_FLAGS(DeviceFlag)
 
 /// A queue's builder flags (NVN's: renderer/api/nvn_api.h names the first two)
 enum class QueueFlags : u32 {

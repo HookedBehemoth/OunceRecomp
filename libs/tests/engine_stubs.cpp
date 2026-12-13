@@ -144,6 +144,7 @@ ENGINE_SYSTEM_LIST(ENGINE_STUB)
     __attribute__((weak)) result hr_nvn_##name parameters { return (result)0; }
 NVN_PROC_LIST(NVN_STUB)
 #undef NVN_STUB
+__attribute__((weak)) uint64_t hr_nvn_BootstrapLoader(const char*) { return 0; }
 
 #define NVN_FLOAT_STUB(name, parameters, ...) \
     void hr_nvn_##name parameters {}

@@ -725,6 +725,21 @@ public:
     bool EventInitialize(NvnEventObject* pEvent, const NvnEventBuilderObject* pBuilder) override {
         return nvn::EventInitialize(pEvent, pBuilder) != 0;
     }
+    u64 BootstrapLoader(const char* pName) override { return nvn::BootstrapLoader(pName); }
+    void DeviceBuilderSetDefaults(NvnDeviceBuilderObject* pBuilder) override { nvn::DeviceBuilderSetDefaults(pBuilder); }
+    void DeviceBuilderSetFlags(NvnDeviceBuilderObject* pBuilder, DeviceFlag flags) override {
+        nvn::DeviceBuilderSetFlags(pBuilder, nn::util::ToUnderlying(flags));
+    }
+    bool DeviceInitialize(NvnDeviceObject* pDevice, const NvnDeviceBuilderObject* pBuilder) override {
+        return nvn::DeviceInitialize(pDevice, pBuilder) != 0;
+    }
+    void DeviceInstallDebugCallback(NvnDeviceObject* pDevice, engine::GuestCode callback, u64 userData,
+                                    bool enable) override {
+        nvn::DeviceInstallDebugCallback(pDevice, static_cast<u64>(callback), userData, enable ? 1u : 0u);
+    }
+    void InstallGlobalDebugCallback(engine::GuestCode callback, u64 userData) override {
+        nvn::InstallGlobalDebugCallback(static_cast<u64>(callback), userData);
+    }
     void QueueFinalize(NvnQueueObject* pQueue) override { nvn::QueueFinalize(pQueue); }
     void EventFinalize(NvnEventObject* pEvent) override { nvn::EventFinalize(pEvent); }
     void NvnSyncFinalize(NvnSyncObject* pSync) override { nvn::SyncFinalize(pSync); }

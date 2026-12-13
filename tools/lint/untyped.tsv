@@ -8,7 +8,7 @@ libs/include/agl/agl_DepthBufferDraw.h	8	0	37
 libs/include/agl/agl_DisplayFrame.h	0	2	1
 libs/include/agl/agl_Draw.h	54	1	14
 libs/include/agl/agl_DrawContext.h	9	4	6
-libs/include/agl/agl_DrawHolder.h	10	7	32
+libs/include/agl/agl_DrawHolder.h	6	7	32
 libs/include/agl/agl_DrawRecord.h	8	6	3
 libs/include/agl/agl_DynamicTextureAllocator.h	43	1	41
 libs/include/agl/agl_FilterAA.h	0	0	2
@@ -275,7 +275,7 @@ libs/src/agl/agl_DepthBufferEx.cpp	1	0	0
 libs/src/agl/agl_DepthBufferExCamera.cpp	14	0	0
 libs/src/agl/agl_DepthGridConstants.cpp	9	0	0
 libs/src/agl/agl_DisplayFrame.cpp	0	0	2
-libs/src/agl/agl_DrawHolder.cpp	2	6	0
+libs/src/agl/agl_DrawHolder.cpp	0	6	0
 libs/src/agl/agl_DrawRecord.cpp	0	11	3
 libs/src/agl/agl_DrawState.cpp	5	0	0
 libs/src/agl/agl_DynamicTextureAllocator.cpp	29	0	5

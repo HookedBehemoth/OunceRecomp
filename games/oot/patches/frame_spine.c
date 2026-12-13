@@ -61,6 +61,8 @@ static uint64_t call_nvn(uint64_t *proc, const char *name, const uint64_t *args,
         return (result)call_nvn(&proc, "nvn" #name, args, sizeof args / sizeof *args);                       \
     }
 NVN_PROC_LIST(NVN_STUB)
+/* nvnBootstrapLoader for libs: the proc of the name, as the runtime's import answers it (runtime/nvn_native.c) */
+uint64_t hr_nvn_BootstrapLoader(const char *name) { return nvn_native_proc(name); }
 static void call_nvn_floats(uint64_t *proc, const char *name, void *cmd, const float *values, size_t count) {
     uint64_t p = __atomic_load_n(proc, __ATOMIC_RELAXED);
     if (!p) __atomic_store_n(proc, p = nvn_native_proc(name), __ATOMIC_RELAXED);

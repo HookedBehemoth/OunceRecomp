@@ -96,6 +96,15 @@ IMAGE_ALIAS(0x834907f0, engine::pPrimaryMemoryCallback);
 IMAGE_ALIAS(0x84e9f380, agl::s_pFrameworkName);   /* the framework's name sead_device_queue_pools keeps */
 IMAGE_ALIAS(0x84c17068, engine::pWindowFrameBufferVtable);
 IMAGE_ALIAS(0x84d66f00, engine::pNvnProcSlots);   /* pfn_nvnDeviceBuilderSetDefaults, the first of 735 */
+IMAGE_ALIAS(0x80058cd0, engine::pGraphicsAllocate);        /* aligned_alloc, or the heap's (sead_framework_graphics_init) */
+IMAGE_ALIAS(0x80709560, engine::pGraphicsFree);
+IMAGE_ALIAS(0x8348c540, engine::pGraphicsReallocate);
+IMAGE_ALIAS(0x8348c570, engine::pDevtoolsAllocate);        /* the SDK allocator's Allocate */
+IMAGE_ALIAS(0x8348c590, engine::pDevtoolsFree);
+IMAGE_ALIAS(0x8348c5a0, engine::pDevtoolsReallocate);
+IMAGE_ALIAS(0x800ae150, engine::pPresentThreadMethod);     /* the Presentation Thread's member function */
+IMAGE_ALIAS(0x84c16950, engine::pPresentDelegateVtable);
+IMAGE_ALIAS(0x83490600, engine::pNvnDebugCallback);
 IMAGE_ALIAS(0x84c1afe0, engine::pDriverQueuesVtable);   /* slot 0 driver_queues_destruct */
 IMAGE_ALIAS(0x84c1ae88, engine::pCopyListVtable);   /* the render manager's copy list */
 IMAGE_ALIAS(0x84c1ae50, engine::pOwnControlListVtable);   /* a command list with its own control memory (GOT slot 0x84cb4fe8) */

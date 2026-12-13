@@ -191,7 +191,7 @@ void ConstructGraphicsDevice(GraphicsDevice* pDevice, const GraphicsDeviceArg& a
     device.delegate.methodAdjust = 0;
     device.pCallable = &device.delegate;
     device.isRecording = 0;
-    device.unk2a9 = arg.unk11;
+    device.debugEnabled = arg.debugEnabled;
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     gfx.NvnDeviceSetWindowOriginMode(device.pNvnDevice, nn::gfx::WindowOriginMode::UpperLeft);
     s_GraphicsDepthMode = arg.depthMode;

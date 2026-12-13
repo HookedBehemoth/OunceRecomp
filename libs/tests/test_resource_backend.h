@@ -23,6 +23,12 @@
     void EventBuilderSetDefaults(NvnEventBuilderObject*) override {} \
     void EventBuilderSetStorage(NvnEventBuilderObject*, const NvnMemoryPoolObject*, s64) override {} \
     bool EventInitialize(NvnEventObject*, const NvnEventBuilderObject*) override { return true; } \
+    u64 BootstrapLoader(const char*) override { return 0; } \
+    void DeviceBuilderSetDefaults(NvnDeviceBuilderObject*) override {} \
+    void DeviceBuilderSetFlags(NvnDeviceBuilderObject*, nn::gfx::DeviceFlag) override {} \
+    bool DeviceInitialize(NvnDeviceObject*, const NvnDeviceBuilderObject*) override { return true; } \
+    void DeviceInstallDebugCallback(NvnDeviceObject*, engine::GuestCode, u64, bool) override {} \
+    void InstallGlobalDebugCallback(engine::GuestCode, u64) override {} \
     void QueueFinalize(NvnQueueObject*) override {} \
     void EventFinalize(NvnEventObject*) override {} \
     void NvnSyncFinalize(NvnSyncObject*) override {} \

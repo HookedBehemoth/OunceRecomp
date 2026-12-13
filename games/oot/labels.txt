@@ -1306,6 +1306,7 @@
 809666e0 gfx_device_features              # libs/src/gfx/gfx_Device.cpp (nn::gfx::GetDeviceFeatures): bit 0 nvnDeviceGetInteger 0x2a (ASTC formats), bit 1 0x5a; desc_pools_create keeps it at the nn::gfx device's +0x300c
 809667b0 frame_main_loop                  # for (;;) procFrame
 80966800 frame_startup_loop               # 10 ms polls of the TaskMgr until the root task runs
+80966940 gfx_device_setup                 # libs/include/agl/agl_DrawHolder.h agl::SetupGraphicsDevice (GUEST_CALL): (device, heap) its 0x28-byte helper made (f_80d33660) at +0x28, its virtual +0x10 and +0x18 with the heap, the helper's f_80966a40 and f_80967310
 80972f70 actor_info_bounds_calc       # libs/src/gsys/gsys_ActorInfoParam.cpp CalcActorInfoBounds
 809856a0 model_unit_material_param_set_by_name # hr/port/material_param_set.h: (s0, mu, name) sets the named param in every material of the unit via vfuncs +0xc8, +0xe0, +0x128
 8098a900 shader_variations_release        # libs/include/agl/agl_Draw.h: (variations + 8): the variation programs (+0x18, count +0x10) destroyed through their vtable and freed, the options' (+0x28, 0x28 each, count +0x20) value lists and the options freed
@@ -2548,7 +2549,7 @@
 83488e70 heap_operator_delete_array_size_aligned # tools/re/image.py exports (main): operator delete[]
 83489ad0 thread_vibration_calc            # VibrationThread's calc_
 8348ac50 sead_file_handle_try_read # libs/src/sead/sead_FileDevice.cpp FileHandle::TryRead (ported with its only caller, sead_szs_decomp_from_device): (handle, out read, buffer, size) FileDevice::tryRead inlined: +0x58 == 1, isMatch (virtual +0x48), div size (+0x38) loop
-8348be50 sead_framework_graphics_init     # docs/direct/boot-to-main-loop.md: the framework's graphics init: NVN device, vi, the window textures, the Presentation Thread
+8348be50 sead_framework_graphics_init     # libs/include/agl/agl_DisplayFrame.h agl::DisplayFrame::InitializeGraphicsSystem (GUEST_REPLACE); docs/direct/boot-to-main-loop.md: the framework's graphics init: NVN device, vi, the window textures, the Presentation Thread
 8348c680 frame_body                       # docs/direct/frame-loop.md: the frame body, tail-called each frame from f_83b6ea90; its frame-end GetSystemTick call (bl at 0x8348c76c) replaced by an At row that also notes x19, the graphics module (runtime/hos_thread.c hos_oot_frame_end_tick)
 8348c920 frame_wait_vsync                 # the vsync event, more vsyncs below the target rate
 8348c9b0 frame_present_b                   # replaced by libs' agl::DisplayFrame::Present (GUEST_REPLACE)
@@ -3152,8 +3153,19 @@
 83bf4030 vfx_elink_preactor_update        # libs game::PreActorSlotObserver::Update (GUEST_CALL): (effect link manager +0x160) under +0x30, after the frame's placements
 83bf9db0 config_address_table_load        # region language, System/AddressTable
 83c61df0 libcxx_verbose_abort             # docs/lifter2-abi-census.md: called with the message by both aborts above (role)
+83c62a10 sys_nv_set_graphics_allocator    # libs/include/nn/nv/nv_Graphics.h (GUEST_CALL): nv::SetGraphicsAllocator's import stub, which sead_framework_graphics_init calls
+83c62a20 sys_nv_initialize_graphics       # libs/include/nn/nv/nv_Graphics.h (GUEST_CALL): nv::InitializeGraphics(void*, size_t)'s import stub, which sead_framework_graphics_init calls
+83c62a30 sys_mem_standard_allocator_construct # libs/include/nn/mem/mem_StandardAllocator.h (GUEST_CALL): nn::mem::StandardAllocator::StandardAllocator(void*, size_t)'s import stub, which sead_framework_graphics_init calls
+83c62a40 sys_nv_set_graphics_devtools_allocator # libs/include/nn/nv/nv_Graphics.h (GUEST_CALL): nv::SetGraphicsDevtoolsAllocator's import stub, which sead_framework_graphics_init calls
+83c62a50 sys_vi_initialize                # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::Initialize's import stub, which sead_framework_graphics_init calls
+83c62a60 sys_vi_open_default_display      # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::OpenDefaultDisplay's import stub, which sead_framework_graphics_init calls
+83c62a70 sys_vi_create_layer              # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::CreateLayer's import stub, which sead_framework_graphics_init calls
+83c62a80 sys_vi_get_display_vsync_event   # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::GetDisplayVsyncEvent's import stub, which sead_framework_graphics_init calls
+83c62aa0 sys_vi_get_native_window         # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::GetNativeWindow's import stub, which sead_framework_graphics_init calls
 83c62ad0 sys_vi_query_hdr_status          # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::QueryDisplayHdrStatus's import stub, which frame_body calls; the runtime answers it (runtime/nn_vi.c)
 83c62ae0 sys_vi_query_hdr_paper_white     # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::QueryDisplayHdrPaperWhite's import stub (runtime/nn_vi.c)
+83c62b80 sys_vi_set_display_120hz_capability # libs/include/nn/vi/vi_Display.h (GUEST_CALL): nn::vi::SetDisplay120HzRefreshRateCapability's import stub, which sead_framework_graphics_init calls
+83c62e40 sys_os_set_thread_core_mask      # libs/include/nn/os/os_Thread.h (GUEST_CALL): nn::os::SetThreadCoreMask's import stub, which sead_framework_graphics_init calls
 83c62f30 sys_image_jpeg_decoder_ctor      # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::JpegDecoder's import stub, which texdata_init_jpg calls
 83c62f40 sys_image_jpeg_set_image_data    # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::SetImageData's import stub, which texdata_init_jpg calls
 83c62f50 sys_image_jpeg_set_resolution_denominator # libs/include/nn/image/image_JpegDecoder.h (GUEST_CALL): nn::image::JpegDecoder::SetResolutionDenominator's import stub, which texdata_init_jpg calls

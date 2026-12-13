@@ -8,7 +8,8 @@
 #include "sead/sead_Framework.h"
 #include "sead/sead_Thread.h"
 
-namespace nn::vi { struct Display; }
+namespace nn::mem { struct SdkStandardAllocator; }
+namespace nn::vi { struct Display; struct Layer; }
 
 namespace agl {
 
@@ -68,15 +69,45 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     u8 reserved054[0x080 - 0x054] = {};
     engine::GuestCode drawBoundaryCallback{};               // +0x080: called with 1 before the draw, 0 after (none: 0)
     u32 vsyncWaitEnabled = 0;                               // +0x088
-    u8 reserved08c[0x0aa - 0x08c] = {};
+    u8 reserved08c[0x09c - 0x08c] = {};
+    u32 width = 0;                                          // +0x09c: the display's (the window's textures)
+    u32 height = 0;                                         // +0x0a0
+    u8 hasWindowFrameBuffer = 0;                            // +0x0a4: 1 = the window's frame buffer made (+0x110)
+    u8 hdrRequested = 0;                                    // +0x0a5: hdrEnabled's at boot, the queue argument's +0x36
+    u8 prefersRgba16f = 0;                                  // +0x0a6: hdrScrgb's at boot, the queue argument's
+    u8 reserved0a7 = 0;
+    u16 hdrMaxNitsDefault = 0;                              // +0x0a8: hdrMaxNitsLimit's at boot
     u8 lateFlag = 0;                                        // +0x0aa: (bit 0) a frame past frameTicksLimit counts as late
     u8 isFenceBeforeAcquire = 0;                            // +0x0ab: 1 = wait GPU fence before window acquire
-    u8 reserved0ac[0x0fc - 0x0ac] = {};
+    u8 queueFlag34 = 0;                                     // +0x0ac: the queue argument's +0x34
+    u8 allows120Hz = 0;                                     // +0x0ad: the display's 120 Hz capability
+    u8 nvnDebug = 0;                                        // +0x0ae: 1 = NVN's debug layer (its level nvnDebugLevel)
+    u8 nvnDebugCallback = 0;                                // +0x0af: (bit 0) NVN's debug callback without the layer
+    u8 reserved0b0[0x0bc - 0x0b0] = {};
+    u32 primaryCommandSize = 0;                             // +0x0bc: the queue argument's
+    u32 primaryControlSize = 0;                             // +0x0c0
+    u32 scratchMemoryScale = 0;                             // +0x0c4
+    u8 reserved0c8[4] = {};
+    u32 devtoolsMemorySize = 0;                             // +0x0cc: the developer tools' allocator's (0: none)
+    s32 computeMemorySize = 0;                              // +0x0d0: the queue argument's
+    s32 commandMemorySize = 0;                              // +0x0d4
+    s32 controlMemorySize = 0;                              // +0x0d8
+    u8 queueReserved0c[4] = {};                             // +0x0dc: the queue argument's +0x0c
+    u32 nvnDebugLevel = 0;                                  // +0x0e0: 1 to 4 (else 0)
+    s32 textureCount = 0;                                   // +0x0e4: the device's texture pool's
+    s32 presentThreadPriority = 0;                          // +0x0e8
+    u32 presentThreadCores = 0;                             // +0x0ec
+    u8 queueReserved28[4] = {};                             // +0x0f0: the queue argument's +0x28
+    u8 reserved0f4[4] = {};
+    u32 depthMode = 0;                                      // +0x0f8: the device's (sead::DepthMode)
     s32 targetFps = 0;                                      // +0x0fc
     s64 frameTicks = 0;                                     // +0x100: the last frame's ticks, start to start
     s64 frameStartTick = 0;                                 // +0x108
     RenderBuffer* pFrameBuffer = nullptr;                   // +0x110: sead's frame buffer the draw is bound to
-    u8 reserved118[0x138 - 0x118] = {};
+    u8 reserved118[0x120 - 0x118] = {};
+    f32 virtualSize[2] = {};                                // +0x120: the boot's virtual frame buffer size
+    f32 virtualOrigin[2] = {};                              // +0x128
+    f32 displaySize[2] = {};                                // +0x130: width and height
     s64 frameTicksLimit = 0;                                // +0x138
     s64 maxFrameTicks = 0;                                  // +0x140: max(callbackTicks, gpuElapsedTicks)
     s64 callbackTicks = 0;                                  // +0x148: the frame's ticks until its end wait, and the sync callback's
@@ -89,10 +120,10 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     BlitWindow* pWindow = nullptr;                          // +0x180
     engine::GuestCode syncCallback{};                       // +0x188: frame_end_callback, with 0 or 1 (none: 0)
     engine::GuestCode presentCallback{};                    // +0x190: before the present (none: 0)
-    u8 reserved198[0x1a0 - 0x198] = {};
+    nn::mem::SdkStandardAllocator* pDevtoolsAllocator = nullptr;   // +0x198
     RenderBuffer* pWindowBlit = nullptr;                    // +0x1a0: an agl::WindowBlit, copied to the window instead of the frame buffer (null: none)
-    const nn::vi::Display* pDisplay = nullptr;              // +0x1a8
-    u8 reserved1b0[0x1b8 - 0x1b0] = {};
+    nn::vi::Display* pDisplay = nullptr;                    // +0x1a8
+    nn::vi::Layer* pLayer = nullptr;                        // +0x1b0
     sead::Thread* pPresentThread = nullptr;                 // +0x1b8: told to submit the frame when waitsGpuEvent
     u8 reserved1c0[0x1c8 - 0x1c0] = {};
     u8 vsyncEvent[0x30] = {};                               // +0x1c8: nn::os::SystemEventType
@@ -161,6 +192,13 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     /// The body (sead's GameFrameworkNx procFrame): the HDR state, the task manager, calc, reset, the present's wait,
     /// draw, the frame end; the frame's ticks and the suspend request
     GUEST_REPLACE(frame_body) void RunFrameBody();
+    /// The graphics at boot (sead's GameFrameworkNx initializeGraphicsSystem, sead_framework_graphics_init): NVIDIA's
+    /// library's allocators; the display, its layer and its vsync event; NVN's device (its debug layer when asked),
+    /// the game's NVN procs for it, the graphics device and its primary queue; the window's frame buffer when asked;
+    /// the Presentation Thread, started. A device NVN does not make, or of another API version, ends it early
+    GUEST_REPLACE(sead_framework_graphics_init) void InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevtoolsHeap,
+                                                                            sead::Heap* pAllocatorHeap,
+                                                                            const f32* pVirtualSize);
     /// The frame's calc (procCalc, +0xf0) and reset requests (procReset, +0x70)
     GUEST_CALL(frame_proc_calc) void ProcCalc();
     GUEST_CALL(frame_proc_reset) void ProcReset();
@@ -177,7 +215,19 @@ __attribute__((weak)) extern u64 s_TickFrequencyGuard;
 __attribute__((weak)) extern f32 s_GlobalStep;
 static_assert(NN_OFFSETOF(DisplayFrame, pTaskMgr) == 0x038);
 static_assert(NN_OFFSETOF(DisplayFrame, pDrawTree) == 0x040);
+static_assert(NN_OFFSETOF(DisplayFrame, width) == 0x09c);
+static_assert(NN_OFFSETOF(DisplayFrame, hdrMaxNitsDefault) == 0x0a8);
 static_assert(NN_OFFSETOF(DisplayFrame, lateFlag) == 0x0aa);
+static_assert(NN_OFFSETOF(DisplayFrame, nvnDebug) == 0x0ae);
+static_assert(NN_OFFSETOF(DisplayFrame, primaryCommandSize) == 0x0bc);
+static_assert(NN_OFFSETOF(DisplayFrame, devtoolsMemorySize) == 0x0cc);
+static_assert(NN_OFFSETOF(DisplayFrame, computeMemorySize) == 0x0d0);
+static_assert(NN_OFFSETOF(DisplayFrame, nvnDebugLevel) == 0x0e0);
+static_assert(NN_OFFSETOF(DisplayFrame, depthMode) == 0x0f8);
+static_assert(NN_OFFSETOF(DisplayFrame, virtualSize) == 0x120);
+static_assert(NN_OFFSETOF(DisplayFrame, displaySize) == 0x130);
+static_assert(NN_OFFSETOF(DisplayFrame, pDevtoolsAllocator) == 0x198);
+static_assert(NN_OFFSETOF(DisplayFrame, pLayer) == 0x1b0);
 static_assert(NN_OFFSETOF(DisplayFrame, frameTicks) == 0x100);
 static_assert(NN_OFFSETOF(DisplayFrame, frameTicksLimit) == 0x138);
 static_assert(NN_OFFSETOF(DisplayFrame, pDisplay) == 0x1a8);

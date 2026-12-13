@@ -1,8 +1,14 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
 
 namespace nn::os {
+
+/// A thread the game made (its SDK object, the runtime's)
+struct ThreadType;
+/// That thread's ideal core (-1: kept) and the cores it may run on (the import's stub: runtime/hos_thread.c)
+GUEST_CALL(sys_os_set_thread_core_mask) void SetThreadCoreMask(ThreadType* pThread, s32 idealCore, u64 affinityMask);
 
 /// A thread-local storage slot of the SDK
 struct TlsSlot {

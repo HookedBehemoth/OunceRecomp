@@ -168,6 +168,7 @@ nn_sources = files(
     'src/agl/agl_GpuJobs.cpp',
     'src/agl/agl_DisplayFrame.cpp',
     'src/agl/agl_DisplayFrameLoop.cpp',
+    'src/agl/agl_DisplayFrameInit.cpp',
     'src/vi/vi_Display.cpp',
     'src/agl/agl_UniformRing.cpp',
     'src/agl/agl_ShaderProgramArchive.cpp',
