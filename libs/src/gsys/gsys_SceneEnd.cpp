@@ -31,8 +31,6 @@ namespace {
 constexpr u32 kVfxMethod_Start = 6;
 constexpr u32 kDirty_Settings = 0xf;   // (a sampler's: the texture, the wraps, the filters and the LODs)
 constexpr u32 kVfxMethod_Target = 0x1d;
-constexpr u32 kConstant_Color = 9;
-constexpr u32 kConstant_Scale = 0x1b;
 constexpr s32 kTexture_Cells = 20;
 
 /// The system's own textures that take the place of a view's freed ones
@@ -317,9 +315,9 @@ void ColorCopyPass::DrawEndSecond(const ColorCopyEvent& event) {
     const agl::ShaderProgram& program = *agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::ClearQuad).pDefault;
     agl::record::BindProgram(program, holder);
     const f32 color[4] = {0.0f, 0.0f, 0.0f, 1.0f - fade};
-    agl::record::SetConstant(holder, program, kConstant_Color, color, sizeof color);
+    agl::record::SetConstant(holder, program, agl::TextureConstant::Color, color);
     const f32 one = 1.0f;
-    agl::record::SetConstant(holder, program, kConstant_Scale, &one, sizeof one);
+    agl::record::SetConstant(holder, program, agl::TextureConstant::QuadTriangleZ, one);
     DrawQuad(holder);
     scene::EndView(holder, *event.pView);
 }

@@ -4,6 +4,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "nn/types.h"
+#include "tera/tera_ProgramConstant.h"
 
 namespace tera {
 
@@ -33,7 +34,10 @@ struct NormalMapBlocks {
     f32 block[6][4] = {};
 };
 
-constexpr u32 NormalMapBlockOrder[6] = {3, 4, 5, 0, 1, 2};
+/// The order the blocks are set in, each the block of its constant
+constexpr GenNormalmapConstant NormalMapBlockOrder[6] = {GenNormalmapConstant::TargetInfo, GenNormalmapConstant::TextureInfo,
+                                                        GenNormalmapConstant::WorldInfo,  GenNormalmapConstant::PosMtx,
+                                                        GenNormalmapConstant::TexMtx,     GenNormalmapConstant::MatMtx};
 
 NormalMapBlocks CalcNormalMapBlocks(f32 scale, u16 outputWidth, u16 inputWidth);
 

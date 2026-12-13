@@ -9,6 +9,7 @@
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_TextureSampling.h"
 #include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
 
 // agl's anti-aliasing filter (the frame filter's AA, agl::fx::FilterAA as the game names its parameters): FXAA drawn
 // inline (with a reprojection of the last frame when two more textures are given), the picture through a half-size
@@ -214,7 +215,7 @@ struct FilterAA {
     GUEST_CALL(agl_filter_aa_history_get) FilterAAHistory* GetHistory(u32 viewSlot, u32 index, u32 format, const f32* pSize);
     /// The luma of the picture into the bound target (agl_filter_aa_luma_draw)
     GUEST_REPLACE(agl_filter_aa_luma_draw) void DrawLuma(DrawHolder& holder, TextureSamplerData& color, const f32* pSize, s32 quality, u32 isAsked,
-                                                         const f32* pEdge, const f32* pSettings) const;
+                                                         const nn::util::Float4& edge, const nn::util::Float4& settings) const;
 
     FilterAAView& GetView(u32 viewSlot) const { return pViews[viewSlot < viewCount ? viewSlot : 0]; }
 

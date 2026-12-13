@@ -24,21 +24,6 @@ constexpr f32 kEdgeScaleFactor = 0.1f;
 constexpr f32 kInverseGamma = 0.45454544f;   // 1 / 2.2
 constexpr f32 kSqrt2 = 1.4142135f;
 
-enum Constant : u32 {
-    Constant_Size = 0,          // the reprojection's
-    Constant_RcpFrame = 1,
-    Constant_RcpFrameOpt = 2,
-    Constant_Values990 = 3,
-    Constant_Edge = 4,
-    Constant_Settings = 5,
-    Constant_Blend = 6,
-    Constant_Gamma = 7,
-    Constant_Reprojection = 8,
-    Constant_InverseRow = 9,
-    Constant_ProjectionRow = 10,
-    Constant_Depth = 11,
-};
-
 constexpr s32 kSlot_Color = 0;
 constexpr s32 kSlot_Luma = 1;
 constexpr s32 kSlot_TextureA = 3;
@@ -91,7 +76,6 @@ void CalcPixelSize(f32 (&size)[2], const Viewport& viewport, const RenderBuffer&
 void FilterAA::DrawReduce(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg) {
     constexpr auto kReduceFormat = static_cast<TextureFormat>(0x1e);
     constexpr s32 kSlot_Reduced = 1;
-    constexpr u32 kConstant_RcpColor = 0;
     RenderBuffer& target = *arg.pTarget;
     const Viewport& viewport = *arg.pViewport;
     TextureSamplerData& color = *arg.pColor;
@@ -140,10 +124,10 @@ void FilterAA::DrawReduce(DrawHolder& holder, u32 viewSlot, const FilterAADrawAr
     record::BeginTargets(target, holder, &targetViewport, 0);
     record::SetViewportAlone(targetViewport, holder, target);
     record::SetScissor(viewport, holder, target);
-    const f32 rcpColor[2] = {1.0f / static_cast<f32>(color.shape.GetShownWidth()), 1.0f / static_cast<f32>(color.shape.GetShownHeight())};
+    const nn::util::Float2 rcpColor = {1.0f / static_cast<f32>(color.shape.GetShownWidth()), 1.0f / static_cast<f32>(color.shape.GetShownHeight())};
     const ShaderProgram& program = record::GetSystemProgram(SystemShaderProgram::ReduceAa);
     record::BindProgram(program, holder);
-    record::SetConstantVec2(program, holder, kConstant_RcpColor, rcpColor);
+    record::SetConstantVec2(program, holder, ReduceAaConstant::FrameRCP, rcpColor);
     record::BindTexture(program, holder, kSlot_Color, color);
     record::BindTexture(program, holder, kSlot_Reduced, view.colorSampler);
     // DOUBT: the game's shape is the one libs calls the sphere (+0xd28 / +0x1f0)
@@ -222,10 +206,10 @@ constexpr u32 kBarrier_Texture = 2;
 void FilterAA::DrawLumaOfPreset(DrawHolder& holder, TextureSamplerData& color, const f32* pSize, u32 preset) const {
     constexpr f32 kLumaEdges[2][3] = {{0.3f, 0.1875f, 0.15f}, {0.15f, 0.09375f, 0.075f}};
     constexpr s32 kLumaQuality = 5;
-    f32 edge[4] = {1.5f, 1.5f, 1.0f, 1.0f};
+    nn::util::Float4 edge = {1.5f, 1.5f, 1.0f, 1.0f};
     if (preset < 3) {
-        edge[0] = kLumaEdges[0][preset];
-        edge[1] = kLumaEdges[1][preset];
+        edge.x = kLumaEdges[0][preset];
+        edge.y = kLumaEdges[1][preset];
     }
     struct {
         f32 subpixel;
@@ -233,7 +217,7 @@ void FilterAA::DrawLumaOfPreset(DrawHolder& holder, TextureSamplerData& color, c
         f32 rcpSpan;
         f32 scale;
     } settings = {subpixel, value7e8, 1.0f / (edgeSpan * 8.0f), edgeScale * kEdgeScaleFactor};
-    DrawLuma(holder, color, pSize, kLumaQuality, 1, edge, reinterpret_cast<const f32*>(&settings));
+    DrawLuma(holder, color, pSize, kLumaQuality, 1, edge, reinterpret_cast<const nn::util::Float4&>(settings));
 }
 
 void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg) {
@@ -425,8 +409,8 @@ void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawA
         record::SetViewport(edgeViewport, holder, view.buffer);
         const ShaderProgram& program = *pLineEdgePrograms[stencilFromDepth ? 1 : 0][hasStencil && !stencilFromDepth ? 1 : 0];
         record::BindProgram(program, holder);
-        record::SetConstantVec4(program, holder, 0, &constants[0].x);
-        record::SetConstantVec4(program, holder, 1, &constants[1].x);
+        record::SetConstantVec4(program, holder, SmaaConstant::ScreenParam, constants[0]);
+        record::SetConstantVec4(program, holder, SmaaConstant::SMAAEdgeParam, constants[1]);
         record::BindTexture(program, holder, Slot_Luma, view.colorSampler);
         DrawState edgeState;
         record::Initialize(edgeState);
@@ -463,9 +447,9 @@ void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawA
         record::SetViewport(weightViewport, holder, view.buffer);
         const ShaderProgram& program = *pLineWeightPrograms[weightPreset];
         record::BindProgram(program, holder);
-        record::SetConstantVec4(program, holder, 0, &constants[0].x);
-        record::SetConstantVec4(program, holder, 2, &constants[2].x);
-        record::SetConstantVec4(program, holder, 3, &constants[3].x);
+        record::SetConstantVec4(program, holder, SmaaConstant::ScreenParam, constants[0]);
+        record::SetConstantVec4(program, holder, SmaaConstant::SMAAWeightCalcParam, constants[2]);
+        record::SetConstantVec4(program, holder, SmaaConstant::SMAASubsampleIndices, constants[3]);
         record::BindTexture(program, holder, Slot_Lines, view.colorSampler);
         record::BindTexture(program, holder, Slot_Area, areaSampler);
         record::BindTexture(program, holder, Slot_Search, searchSampler);
@@ -541,8 +525,8 @@ void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawA
         view.colorSampler.Show(*pWeights);
         const ShaderProgram& program = *pLineResolveProgram;
         record::BindProgram(program, holder);
-        record::SetConstantVec4(program, holder, 0, &constants[0].x);
-        record::SetConstantVec4(program, holder, 5, &constants[5].x);
+        record::SetConstantVec4(program, holder, SmaaConstant::ScreenParam, constants[0]);
+        record::SetConstantVec4(program, holder, SmaaConstant::SMAAComposeParam, constants[5]);
         record::BindTexture(program, holder, Slot_Color, color);
         record::BindTexture(program, holder, Slot_Weights, view.colorSampler);
         record::Apply(drawState, holder);
@@ -583,9 +567,9 @@ void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawA
             TextureSamplerData velocity;
             const ShaderProgram& program = *pLineHistoryPrograms[arg.pVelocity != nullptr ? 1 : 0];
             record::BindProgram(program, holder);
-            record::SetConstantVec4(program, holder, 0, &constants[0].x);
-            record::SetConstantVec4(program, holder, 4, &constants[4].x);
-            record::SetConstantVec4(program, holder, 5, &constants[5].x);
+            record::SetConstantVec4(program, holder, SmaaConstant::ScreenParam, constants[0]);
+            record::SetConstantVec4(program, holder, SmaaConstant::VelocityMapParam, constants[4]);
+            record::SetConstantVec4(program, holder, SmaaConstant::SMAAComposeParam, constants[5]);
             record::BindTexture(program, holder, Slot_Color, pHistory->sampler);
             record::BindTexture(program, holder, Slot_History, last.sampler);
             if (arg.pVelocity != nullptr) {
@@ -611,11 +595,11 @@ void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawA
     record::FreeTexture(pScreen);
 }
 
-void FilterAA::DrawLuma(DrawHolder& holder, TextureSamplerData& color, const f32* pSize, s32 quality, u32 isAsked, const f32* pEdge,
-                        const f32* pSettings) const {
-    const f32 rcpFrame[4] = {1.0f / pSize[0], 1.0f / pSize[1], 0.0f, 0.0f};
-    const f32 rcpFrameOpt[4] = {rcpFrame[0] * 0.5f, rcpFrame[1] * 0.5f, rcpFrame[0] * kRcpFrameOptScale, rcpFrame[1] * kRcpFrameOptScale};
-    const f32 rcpFrameFull[4] = {rcpFrame[0], rcpFrame[1], rcpFrameOpt[0], rcpFrameOpt[1]};
+void FilterAA::DrawLuma(DrawHolder& holder, TextureSamplerData& color, const f32* pSize, s32 quality, u32 isAsked,
+                        const nn::util::Float4& edge, const nn::util::Float4& settings) const {
+    const nn::util::Float2 rcpFrame = {1.0f / pSize[0], 1.0f / pSize[1]};
+    const nn::util::Float4 rcpFrameOpt = {rcpFrame.x * 0.5f, rcpFrame.y * 0.5f, rcpFrame.x * kRcpFrameOptScale, rcpFrame.y * kRcpFrameOptScale};
+    const nn::util::Float4 rcpFrameFull = {rcpFrame.x, rcpFrame.y, rcpFrameOpt.x, rcpFrameOpt.y};
     struct {
         f32 values[2];
         u32 value998;
@@ -623,12 +607,12 @@ void FilterAA::DrawLuma(DrawHolder& holder, TextureSamplerData& color, const f32
     } values = {{values990[0], values990[1]}, value998, 0};
     const ShaderProgram& program = *pLumaPrograms[((quality > 4 ? 1u : 0u) | isAsked) & 1];
     record::BindProgram(program, holder);
-    record::SetConstantVec4(program, holder, Constant_RcpFrame, rcpFrameFull);
-    record::SetConstantVec4(program, holder, Constant_RcpFrameOpt, rcpFrameOpt);
-    record::SetConstantVec4(program, holder, Constant_Values990, reinterpret_cast<const f32*>(&values));
-    record::SetConstantVec4(program, holder, Constant_Edge, pEdge);
-    record::SetConstantVec4(program, holder, Constant_Settings, pSettings);
-    record::SetConstantFloat(program, holder, Constant_Depth, 0.0f);
+    record::SetConstantVec4(program, holder, FxaaConstant::FrameRCP1H, rcpFrameFull);
+    record::SetConstantVec4(program, holder, FxaaConstant::FrameRCPOffset, rcpFrameOpt);
+    record::SetConstantVec4(program, holder, FxaaConstant::LumaCoeff, reinterpret_cast<const nn::util::Float4&>(values));
+    record::SetConstantVec4(program, holder, FxaaConstant::EdgeThreshold, edge);
+    record::SetConstantVec4(program, holder, FxaaConstant::QualityParam, settings);
+    record::SetConstantFloat(program, holder, FxaaConstant::DrawDepth, 0.0f);
     record::BindTexture(program, holder, kSlot_Color, color);
     gsys::DrawScreenQuad(holder);
 }
@@ -730,18 +714,18 @@ void FilterAA::DrawFxaa(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg&
         pViewport = &temp.viewport;
     }
 
-    const f32 rcpFrame[4] = {1.0f / size[0], 1.0f / size[1], 1.0f / size[0] * 0.5f, 1.0f / size[1] * 0.5f};
-    const f32 rcpFrameOpt[4] = {rcpFrame[2], rcpFrame[3], rcpFrame[0] * kRcpFrameOptScale, rcpFrame[1] * kRcpFrameOptScale};
+    const nn::util::Float4 rcpFrame = {1.0f / size[0], 1.0f / size[1], 1.0f / size[0] * 0.5f, 1.0f / size[1] * 0.5f};
+    const nn::util::Float4 rcpFrameOpt = {rcpFrame.z, rcpFrame.w, rcpFrame.x * kRcpFrameOptScale, rcpFrame.y * kRcpFrameOptScale};
     f32 edgeX = 1.0f;
     f32 edgeY = 1.0f;
     if (preset < 3) {
         edgeX = kEdgeScales[0][preset];
         edgeY = kEdgeScales[1][preset];
     }
-    f32 edge[4] = {edgeX * kHighQualityScale, edgeY * kHighQualityScale, 1.0f, 1.0f};
+    nn::util::Float4 edge = {edgeX * kHighQualityScale, edgeY * kHighQualityScale, 1.0f, 1.0f};
     if (quality < kHighQuality) {
-        edge[0] = edgeX;
-        edge[1] = edgeY;
+        edge.x = edgeX;
+        edge.y = edgeY;
     }
     struct {
         f32 values[2];
@@ -779,7 +763,7 @@ void FilterAA::DrawFxaa(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg&
             lumaViewport.bounds = CalcViewportBounds(view.buffer.GetVirtualWidth(), view.buffer.GetVirtualHeight(), s_ViewportMode);
             record::BeginTargets(view.buffer, holder, &lumaViewport, 1);
             record::SetViewport(lumaViewport, holder, view.buffer);
-            DrawLuma(holder, view.colorSampler, size, quality, 0, edge, reinterpret_cast<const f32*>(&settings));
+            DrawLuma(holder, view.colorSampler, size, quality, 0, edge, reinterpret_cast<const nn::util::Float4&>(settings));
             record::PopTarget(view.buffer, holder);
             record::BarrierStages stages;
             stages.flags = 2;
@@ -818,14 +802,14 @@ void FilterAA::DrawFxaa(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg&
         record::BindProgram(program, holder);
         // DOUBT: the game writes the first constant through the system constants' buffer, the others through the
         // render manager's (inlined shader_uniform_block_bind); both are SetConstantVec4 here
-        record::SetConstantVec4(program, holder, Constant_RcpFrame, rcpFrame);
-        record::SetConstantVec4(program, holder, Constant_RcpFrameOpt, rcpFrameOpt);
-        record::SetConstantVec4(program, holder, Constant_Values990, reinterpret_cast<const f32*>(&values));
-        record::SetConstantVec4(program, holder, Constant_Edge, edge);
-        record::SetConstantVec4(program, holder, Constant_Settings, reinterpret_cast<const f32*>(&settings));
-        record::SetConstantFloat(program, holder, Constant_Blend, blend);
-        record::SetConstantFloat(program, holder, Constant_Gamma, gamma);
-        record::SetConstantFloat(program, holder, Constant_Depth, depth);
+        record::SetConstantVec4(program, holder, FxaaConstant::FrameRCP1H, rcpFrame);
+        record::SetConstantVec4(program, holder, FxaaConstant::FrameRCPOffset, rcpFrameOpt);
+        record::SetConstantVec4(program, holder, FxaaConstant::LumaCoeff, reinterpret_cast<const nn::util::Float4&>(values));
+        record::SetConstantVec4(program, holder, FxaaConstant::EdgeThreshold, edge);
+        record::SetConstantVec4(program, holder, FxaaConstant::QualityParam, reinterpret_cast<const nn::util::Float4&>(settings));
+        record::SetConstantFloat(program, holder, FxaaConstant::AlphaOut, blend);
+        record::SetConstantFloat(program, holder, FxaaConstant::FinalPowerGL, gamma);
+        record::SetConstantFloat(program, holder, FxaaConstant::DrawDepth, depth);
         record::BindTexture(program, holder, kSlot_Color, view.colorSampler);
         record::BindTexture(program, holder, kSlot_Luma, view.lumaSampler);
         gsys::DrawScreenQuad(holder);
@@ -835,7 +819,7 @@ void FilterAA::DrawFxaa(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg&
                            : pVariantPrograms[hasLumaIndex][qualityIndex][variant > 3 ? 0 : variant - 1]);
         const TextureData& textureB = record::GetShown(arg.pTextureB);
         const f32 sizeScale = kSqrt2 / reprojectScale;
-        const f32 sizeB[4] = {static_cast<f32>(textureB.shape.GetShownWidth()), static_cast<f32>(textureB.shape.GetShownHeight()),
+        const nn::util::Float4 sizeB = {static_cast<f32>(textureB.shape.GetShownWidth()), static_cast<f32>(textureB.shape.GetShownHeight()),
                               sizeScale * static_cast<f32>(textureB.shape.GetShownWidth()), sizeScale * static_cast<f32>(textureB.shape.GetShownHeight())};
         // DOUBT: the products below are written plainly; the game's fused order is not checked
         f32 current[4][4];
@@ -854,26 +838,26 @@ void FilterAA::DrawFxaa(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg&
             rows[2][j] = last[2][j] + zero01 + last[3][j] * 0.0f;
             rows[3][j] = last[3][j] + zero01 + last[2][j] * 0.0f;
         }
-        f32 reprojection[4][4];
+        nn::util::MatrixRowMajor4x4f reprojection;
         for (s32 i = 0; i < 4; ++i) {
             for (s32 j = 0; j < 4; ++j) {
-                reprojection[i][j] = inverse.m[0][j] * rows[i][0] + inverse.m[1][j] * rows[i][1] + inverse.m[2][j] * rows[i][2] +
+                reprojection.m[i][j] = inverse.m[0][j] * rows[i][0] + inverse.m[1][j] * rows[i][1] + inverse.m[2][j] * rows[i][2] +
                                      inverse.m[3][j] * rows[i][3];
             }
         }
         record::BindProgram(program, holder);
-        record::SetConstantVec4(program, holder, Constant_RcpFrame, rcpFrame);
-        record::SetConstantVec4(program, holder, Constant_RcpFrameOpt, rcpFrameOpt);
-        record::SetConstantVec4(program, holder, Constant_Values990, reinterpret_cast<const f32*>(&values));
-        record::SetConstantVec4(program, holder, Constant_Edge, edge);
-        record::SetConstantVec4(program, holder, Constant_Settings, reinterpret_cast<const f32*>(&settings));
-        record::SetConstantFloat(program, holder, Constant_Gamma, gamma);
-        record::SetConstantMatrix44(program, holder, Constant_Reprojection, &reprojection[0][0]);
-        record::SetConstantVec4(program, holder, Constant_Size, sizeB);
-        record::SetConstantVec4(program, holder, Constant_InverseRow, inverse.m[0]);
-        record::SetConstantVec4(program, holder, Constant_ProjectionRow, current[0]);
-        record::SetConstantFloat(program, holder, Constant_Depth, depth);
-        record::SetConstantFloat(program, holder, Constant_Blend, blend);
+        record::SetConstantVec4(program, holder, FxaaConstant::FrameRCP1H, rcpFrame);
+        record::SetConstantVec4(program, holder, FxaaConstant::FrameRCPOffset, rcpFrameOpt);
+        record::SetConstantVec4(program, holder, FxaaConstant::LumaCoeff, reinterpret_cast<const nn::util::Float4&>(values));
+        record::SetConstantVec4(program, holder, FxaaConstant::EdgeThreshold, edge);
+        record::SetConstantVec4(program, holder, FxaaConstant::QualityParam, reinterpret_cast<const nn::util::Float4&>(settings));
+        record::SetConstantFloat(program, holder, FxaaConstant::FinalPowerGL, gamma);
+        record::SetConstantMatrix44(program, holder, FxaaConstant::PrevScreenCoordTrx, reprojection);
+        record::SetConstantVec4(program, holder, FxaaConstant::FrameSize, sizeB);
+        record::SetConstantVec4(program, holder, FxaaConstant::NearFar, reinterpret_cast<const nn::util::Float4&>(inverse.m[0]));
+        record::SetConstantVec4(program, holder, FxaaConstant::NearFarCache, reinterpret_cast<const nn::util::Float4&>(current[0]));
+        record::SetConstantFloat(program, holder, FxaaConstant::DrawDepth, depth);
+        record::SetConstantFloat(program, holder, FxaaConstant::AlphaOut, blend);
         record::BindTexture(program, holder, kSlot_Color, view.colorSampler);
         record::BindTexture(program, holder, kSlot_Luma, view.lumaSampler);
         record::BindTexture(program, holder, kSlot_TextureB, *arg.pTextureB);

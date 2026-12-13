@@ -49,15 +49,13 @@ struct ReduceDraw {
     bool isDepth;
 
     void Draw(const agl::ShaderProgram& program, const f32* pLayer) {
-        constexpr u32 kConstant_Size = 1;
-        constexpr u32 kConstant_Layer = 4;
         agl::record::BindProgram(program, holder);
-        if (pLayer != nullptr) agl::record::SetConstant(holder, program, kConstant_Layer, pLayer, sizeof *pLayer);
+        if (pLayer != nullptr) agl::record::SetConstant(holder, program, agl::TextureConstant::Slice, *pLayer);
         const Shape& shape = source.Get().shape;
         const f32 width = nn::util::Max<u16>(shape.width, 1);
         const f32 height = nn::util::Max<u16>(shape.height, shape.type == Shape::Type_1dArray ? shape.height : 1);
         const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
-        agl::record::SetConstant(holder, program, kConstant_Size, size, sizeof size);
+        agl::record::SetConstant(holder, program, agl::TextureConstant::TexSize, size);
         source.Bind(holder, program, 0);
         DrawScreenQuad(holder);
     }
