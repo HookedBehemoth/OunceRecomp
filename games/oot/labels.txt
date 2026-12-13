@@ -560,6 +560,7 @@
 80366930 block_holder_flush               # libs gsys::BlockHolder::Flush: an object with a uniform block at +0x10 (its copy picked by f_8036af00): the current copy flushed; called by f_839f4dc0 on its +0x1b8
 80366a20 env_light_gather_one              # one light: its eod record (0x60) and bounding record (0x50) by its vfunc +0x60; into the cluster object's index list when inside its frustum, with the depth range
 80366e00 env_light_gather                  # (env, 0): flips the eod (env+0x1c830) and bounding (env+0x1c8c0) blocks, walks the env object layers with f_80366a20 (count env+0x1c828); from scene_env_procedural_update 0x80498af4
+80369d90 instance_world_matrix_write      # libs/src/gsys/gsys_ModelInstance.cpp WriteInstanceWorldMatrix: (x0 instance, x1 world 3x4 or null): the ring's next copy current, members 0, 5 (I+0x3c.. when split, +0x86 bit 8, else zeros) and 7 (x1's column 3) written, flushed and marked (ubo_object_flush inlined), the identity path by the ring writers, then model_world_matrix_set_full's refresh and +0x86 &= ~0x10; from f_831e1e80
 8036c550 actor_judge_point_get            # docs/graphics/pre-actor.md "The reference points": P vfunc +0x38, copy 2k + bit k, false when NaN
 8036c5c0 actor_preactor_traverse_update   # docs/graphics/pre-actor.md "When the display set updates": point cells / moves, sends trav
 8036cb20 actor_grid_slots_gather          # docs/graphics/pre-actor.md: gathers the placement slots of one grid cell

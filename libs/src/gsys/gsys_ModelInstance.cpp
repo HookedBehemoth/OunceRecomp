@@ -65,6 +65,10 @@ u8* RingMemberAddress(const InstanceRingRef& ref, u32 member, u32 rowBytes, s32 
 constexpr u32 kRingMatrixBytes = 0x30;
 constexpr u32 kRingVectorBytes = 0xc;
 
+/// An identity instance's matrix members: the identity and zeros through the ring writers, the copy read again from the
+/// ring for the vectors
+void WriteIdentityMembers(ModelInstance& inst, u32 copy);
+
 /// The current copy's members that are out of date, from the other copies
 void RefreshCurrentCopy(ModelInstance& instance, const ShapeMemberTable& tab) {
     const u64 copyMembers = ShapeMemberTable::CopyMemberBits << (ShapeMemberTable::MemberBitsPerCopy * instance.GetCopy());
@@ -154,11 +158,7 @@ void SetModelWorldMatrixFull(f32 radius, ModelInstance& inst, const f32* pCenter
     const f32 rowTranslation[3] = {inst.matrix.m[0][3], inst.matrix.m[1][3], inst.matrix.m[2][3]};
     const f32 worldTranslation[3] = {pWorld[3], pWorld[7], pWorld[11]};
     if (inst.flags & ModelInstanceFlag::kIdentity) {
-        // (the identity and zeros through the ring writers, the copy read again from the ring for the vectors)
-        const InstanceRingRef ref = {inst.pUniformBlock, static_cast<s32>(inst.GetElement(0)), &inst.outdated};
-        WriteRingMatrix(ref, ShapeMemberTable::Member_World, IdentityMatrix, copy);
-        WriteRingVector(ref, ShapeMemberTable::Member_Offset, ZeroVector, inst.GetCopy());
-        WriteRingVector(ref, ShapeMemberTable::Member_Translation, ZeroVector, inst.GetCopy());
+        WriteIdentityMembers(inst, copy);
     } else {
         const bool split = inst.flags & ModelInstanceFlag::kSplitOffset;
         WriteRingMember(inst, tab, ShapeMemberTable::Member_World, pWorld, 12, copy);
@@ -184,6 +184,35 @@ void WriteRingVector(const InstanceRingRef& ref, u32 member, const nn::util::Flo
                                    block.GetMemoryPool(), block.GetMemBlock());
     place.FlushCpuCache(block.GetSize());
     MarkRingMember(*ref.pOutdated, member, copy);
+}
+
+namespace {
+
+void WriteIdentityMembers(ModelInstance& inst, u32 copy) {
+    const InstanceRingRef ref = {inst.pUniformBlock, static_cast<s32>(inst.GetElement(0)), &inst.outdated};
+    WriteRingMatrix(ref, ShapeMemberTable::Member_World, IdentityMatrix, copy);
+    WriteRingVector(ref, ShapeMemberTable::Member_Offset, ZeroVector, inst.GetCopy());
+    WriteRingVector(ref, ShapeMemberTable::Member_Translation, ZeroVector, inst.GetCopy());
+}
+
+}  // namespace
+
+void WriteInstanceWorldMatrix(ModelInstance& inst, const nn::util::MatrixRowMajor4x3f* pWorld) {
+    const ShapeMemberTable tab = ReadShapeMembers();
+    const u32 copy = nn::g3d::RingNext(inst.ring);
+    inst.ring = static_cast<u16>((inst.ring & ~nn::g3d::RingState::CopyMask) | copy);
+    if (inst.flags & ModelInstanceFlag::kIdentity) {
+        WriteIdentityMembers(inst, copy);
+    } else if (pWorld != nullptr) {
+        WriteRingMember(inst, tab, ShapeMemberTable::Member_World, &pWorld->m[0][0], 12, copy);
+        // (the offset: the instance's own translation when it is split off, else zeros)
+        const bool split = inst.flags & ModelInstanceFlag::kSplitOffset;
+        const f32 rowTranslation[3] = {inst.matrix.m[0][3], inst.matrix.m[1][3], inst.matrix.m[2][3]};
+        WriteRingMember(inst, tab, ShapeMemberTable::Member_Offset, split ? rowTranslation : Zero, 3, inst.GetCopy());
+        const f32 translation[3] = {pWorld->m[0][3], pWorld->m[1][3], pWorld->m[2][3]};
+        WriteRingMember(inst, tab, ShapeMemberTable::Member_Translation, translation, 3, inst.GetCopy());
+    }
+    RefreshCurrentCopy(inst, tab);
 }
 
 void AdvanceInstanceCopy(ModelInstance& inst, const ShapeMemberTable& tab) {

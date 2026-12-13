@@ -35,6 +35,11 @@ GUEST_REPLACE(instance_ring_matrix_write) void WriteRingMatrix(const InstanceRin
 GUEST_REPLACE(instance_ring_vector_write) void WriteRingVector(const InstanceRingRef& ref, u32 member,
                                                                const nn::util::Float3& value, u32 copy);
 
+/// The instance's next copy becomes the current one with the world matrix given (null: none), its offset (the
+/// instance's translation when split off, else zeros) and its translation, or the identity and zeros for an identity
+/// instance; then its members from the newest copies (instance_world_matrix_write)
+GUEST_REPLACE(instance_world_matrix_write) void WriteInstanceWorldMatrix(ModelInstance& instance,
+                                                                         const nn::util::MatrixRowMajor4x3f* pWorld);
 /// The instance's next copy becomes the current one, its members from the newest copies (an identity instance's
 /// matrix members written)
 void AdvanceInstanceCopy(ModelInstance& instance, const nn::g3d::ShapeMemberTable& table);
