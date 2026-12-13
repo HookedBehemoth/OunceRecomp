@@ -616,6 +616,26 @@ void SetPointSize(const void*, DrawHolder& holder, f32 size) { nn::gfx::CommandB
 
 void SetLineWidth(const void*, DrawHolder& holder, f32 width) { nn::gfx::CommandBuffer(holder.pCommands).SetLineWidth(width); }
 
+void EnablePrimitiveRestart(const void*, DrawHolder& holder) {
+    constexpr u32 kRestartIndex = 0xffff;
+    nn::gfx::CommandBuffer(holder.pCommands).SetPrimitiveRestart(true, kRestartIndex);
+}
+
+void DisablePrimitiveRestart(const void*, DrawHolder& holder) {
+    nn::gfx::CommandBuffer(holder.pCommands).SetPrimitiveRestart(false, 0);
+}
+
+void ActivateProgramObject(const void* pObject, DrawHolder& holder) {
+    constexpr usize kProgram = 8;
+    constexpr usize kFlags = 0x4a0;
+    constexpr u32 kFlag_NotBound = 1u << 0;
+    constexpr u32 kGraphicsStages = 0xdf;
+    const auto* pBytes = static_cast<const u8*>(pObject);
+    if ((pBytes[kFlags] & kFlag_NotBound) != 0) return;
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    cmd.GetBackend()->BindProgram(holder.pCommands, pBytes + kProgram, kGraphicsStages);
+}
+
 void Barrier(const RenderBuffer& buffer, DrawHolder& holder, const BarrierStages& stages) {
     if (!HasTarget(buffer)) return;
     nn::gfx::CommandBuffer(holder.pCommands).Barrier(GetOrderBits(stages) | GetShaderBits(stages));

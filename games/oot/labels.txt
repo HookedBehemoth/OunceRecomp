@@ -2407,6 +2407,7 @@
 8348c9b0 frame_present_b                   # replaced by libs' agl::DisplayFrame::Present (GUEST_REPLACE)
 8348cb20 frame_timestamps_a                # replaced by libs' agl::DisplayFrame::ReadGpuTimestamps (GUEST_REPLACE)
 8348d430 frame_proc_reset                 # reset requests
+8348f430 program_object_activate          # libs/include/agl/agl_DrawRecord.h ActivateProgramObject (GUEST_REPLACE): (object, holder) its virtual +0x38: BindProgram(+8, stages 0xdf) unless +0x4a0 bit 0; f_834a6950 inlines it when the slot is this # ?: the class
 83490800 primary_signal                    # games/oot/patches/frame_submit.c: signals the primary list's event (hr_host_spine_primary_signal)
 8349fef0 zstd_dict_file_read              # work/assets/zstd.md: fills a buffer from the dict file
 834a2e50 thread_sead_entry                # work/assets/native/engine-layers.md: sead thread entry
@@ -2828,6 +2829,8 @@
 83ac87d0 tera_stream_free                 # (stream manager, address): frees the address in the heap of textures it is in; 0 when in none
 83ac90d0 draw_delegate_gate_slot30          # hr/port/render/draw_shape.h: a member draw_shape gates (G = [g_84eb0cf8]'s view table, flags +0xaa8 / +0x200, [this+0x18]'s entry +0xc6 == 1), then [[this]+0x30](this, k, record)
 83ac9fd0 tera_system_has_file             # libs/src/tera/tera_SceneFolders.cpp
+83acb680 stream_primitive_restart_on      # libs/include/agl/agl_DrawRecord.h EnablePrimitiveRestart (GUEST_REPLACE): (unread, holder) primitive restart on at 0xffff; a virtual of the terrain's and deformable models' stream tables (terrain_streams_create)
+83acb6a0 stream_primitive_restart_off     # libs/include/agl/agl_DrawRecord.h DisablePrimitiveRestart (GUEST_REPLACE): (unread, holder) primitive restart off; the same tables
 83acfb90 actor_baseproc_stage_late        # the second BaseProc step of stage C, with its join (inferred)
 83ad0bf0 thread_baseproc_create_delete_calc  # BaseProcCreateAndDeleteThread's calc_
 83ad18e0 texres_retry_thread              # libs/src/agl/agl_TextureRetry.cpp TexResMgr::OnRetryMessage (replaced): the TextureResourceMgr::Retry thread's call (texres_init's member call +0x258); message 0x65 retries the missing names

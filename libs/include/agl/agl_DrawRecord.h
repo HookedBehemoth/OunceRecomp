@@ -177,6 +177,13 @@ GUEST_REPLACE(agl_compute_dispatch) void Dispatch(DrawHolder& holder, u32 groups
 /// The point size and the line width (the first argument is not read)
 GUEST_REPLACE(agl_point_size_set) void SetPointSize(const void* pUnused, DrawHolder& holder, f32 size);
 GUEST_REPLACE(agl_line_width_set) void SetLineWidth(const void* pUnused, DrawHolder& holder, f32 width);
+/// Primitive restart at index 0xffff, or none: two virtual functions of the terrain's and the deformable models'
+/// vertex stream tables (the first argument, their object, is not read)
+GUEST_REPLACE(stream_primitive_restart_on) void EnablePrimitiveRestart(const void* pUnused, DrawHolder& holder);
+GUEST_REPLACE(stream_primitive_restart_off) void DisablePrimitiveRestart(const void* pUnused, DrawHolder& holder);
+/// A program object's activation (its virtual +0x38): the NVN program at +8 on every graphics stage, unless its +0x4a0
+/// bit 0 is set
+GUEST_REPLACE(program_object_activate) void ActivateProgramObject(const void* pObject, DrawHolder& holder);
 /// The same for a buffer's targets, with the stages' shader flags: without a target there is nothing to wait for
 GUEST_REPLACE(agl_buffer_barrier) void Barrier(const RenderBuffer& buffer, DrawHolder& holder, const BarrierStages& stages);
 /// The shapes the system keeps, and its own programs
