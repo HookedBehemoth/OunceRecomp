@@ -52,7 +52,7 @@ All worker threads run the same two functions together. Each thread takes the ne
 - **The scene's phases.** `ColorCopyPass::DrawScenePhase` answers the scene's phase event: a view's runs the
   passes of `pass_scene_pipeline` (`DrawPhase`), the second kind's (the menus' scene) only its local shadows, the
   fog's half depth and reduce prepass, and the surfaces' default texture (`DrawSecondPhase`). `pass_copy_color_buffer`
-  is libs' only while no capture runs (the warps run it as the game's).
+  is libs' (`ColorCopyPass::Handle`), its debug capture (the warps) too (`DrawCapture`).
 - **GPU times.** `gpu_times_update` keeps, for the two last frames, the GPU's microseconds and their share of a 60 fps
   frame, and a ring of samples. `ResolutionControl` reads the share (`times[0]`); the game's dynamic resolution update
   `f_807f6960` reads it too. The renderer writes the time stamps (`vk_query.cpp`): the game sees the host GPU's time

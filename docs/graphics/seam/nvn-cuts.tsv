@@ -2,8 +2,8 @@
 # member, a pass key's delegate), and libs runs its own code in their place when it meets the address; or they are
 # reached only through a branch that libs' code keeps from being taken. ounce nvn takes
 # them as libs' (docs/graphics/seam/nvn-ownership.md). An address, its label, why; a line each. Only cuts that hold
-# always: libs answers pass_copy_color_buffer only while no capture runs, and the coverage runs see it run as the
-# game's (on the paths' warps).
+# always.
+80697370	pass_copy_color_buffer	the scene's colour copy member: libs' ColorCopyPass::Handle, the capture too (gsys_PipelineListener.cpp, pSceneColorCopy)
 802910a0	pass_vegetation_compute	the scene's member at the pipeline's prepare point: libs runs its passes (gsys_PipelineListener.cpp, pScenePrepare)
 802771e0	pass_water_depth_copy	the member before the water: libs' (gsys_PipelineListener.cpp, pSceneBeforeWater)
 802740c0	pass_vrs_bilateral	the member at the scene's end: libs' (gsys_PipelineListener.cpp, pSceneEnd)

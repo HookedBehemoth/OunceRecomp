@@ -23,7 +23,7 @@ bool PipelineCallback::InvokeTranslated(const ColorCopyEvent& event) const {
         pass.DrawPhase(event);   // (DrawScenePhase's first case)
     } else if (pMember == game.pScenePhase) {
         pass.DrawScenePhase(event);
-    } else if (pMember == game.pSceneColorCopy && !pass.IsCapturing()) {
+    } else if (pMember == game.pSceneColorCopy) {
         pass.Handle(event);
     } else {
         return false;

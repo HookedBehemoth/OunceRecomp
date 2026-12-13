@@ -27,6 +27,10 @@ DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& de
         engine::DtaAllocAt(static_cast<u32>(place), &GetAllocator(), &holder, &desc, isTransient ? 1u : 0u));
 }
 
+DynamicTexture* AllocateKeptTexture(const DynamicTextureDesc& desc, engine::TexturePlace place) {
+    return static_cast<DynamicTexture*>(engine::DtaAllocAt(static_cast<u32>(place), &GetAllocator(), nullptr, &desc, 0));
+}
+
 bool IsPlanningTextures(const DrawHolder& holder) {
     return (GetAllocator().lanes[holder.worker].flags & DynamicTextureLane::Flag_Plan) != 0;
 }

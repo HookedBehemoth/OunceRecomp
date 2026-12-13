@@ -326,7 +326,8 @@ uint64_t dta_alloc_libs(uint64_t caller, uint64_t dta, uint64_t holder, uint64_t
     X(PauseTexture, 0x8006f470, 0x83ccad6f) \
     X(SmaaOutput, 0x80271648, 0x83d61485) \
     X(TerrainNormalMap, 0x809f26e4, 0x83d542a1) \
-    X(SmaaTwoStep, 0x8027152c, 0x83d61468)
+    X(SmaaTwoStep, 0x8027152c, 0x83d61468) \
+    X(ColorCopyCapture, 0x806974d8, 0x83e3da1d)
 static const struct { uint64_t lr, name; } s_texture_places[] = {
 #define TEXTURE_PLACE(id, lr, name) {lr, name},
     SPINE_TEXTURE_PLACES(TEXTURE_PLACE)

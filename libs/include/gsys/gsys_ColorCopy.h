@@ -599,7 +599,9 @@ struct ColorCopyPass {
     u8 reserved0e66[0xe70 - 0xe66] = {};
     f32 fade = 0.0f;                                   // +0x0e70: (the name is a guess)
     f32 cubeSkyScale = 0.0f;                           // +0x0e74
-    u8 reserved0e78[0x11d8 - 0xe78] = {};
+    u8 reserved0e78[0x1170 - 0xe78] = {};
+    agl::DynamicTexture* pCaptureTexture = nullptr;    // +0x1170: the captured picture
+    u8 reserved1178[0x11d8 - 0x1178] = {};
     agl::ListEvent foliageCullingEvent;                // +0x11d8
     agl::ListEvent foliagePlacementEvent;              // +0x1210
     agl::ListEvent surfaceEvent;                       // +0x1248: what the lists of a view wait on
@@ -620,9 +622,21 @@ struct ColorCopyPass {
     f32 settingsEnd[4] = {};                           // +0x1568: the results' settings 4 to 7
     f32 settingsStart[4] = {};                         // +0x1578: and 0 to 3
     u8 settingsOn = 0;                                 // +0x1588
+    u8 reserved1589[3] = {};
+    u32 captureCount = 0;                              // +0x158c: the frames the captured picture is shown
+    u32 captureFrame = 0;                              // +0x1590: those shown
+    u32 nextCaptureCount = 0;                          // +0x1594: the next capture's count, when hasNextCaptureCount
+    u8 hasNextCaptureCount = 0;                        // +0x1598
 
-    /// A debug capture of the picture is on (it stays the game's)
-    bool IsCapturing() const;
+    /// captureFlags
+    static constexpr u32 CaptureFlag_Unk5 = 1u << 5;       // cleared when a capture is over
+    static constexpr u32 CaptureFlag_Start = 1u << 6;      // the picture is captured in the next middle phase
+    static constexpr u32 CaptureFlag_Showing = 1u << 7;    // the captured picture is drawn over the view
+    static constexpr u32 CaptureFlag_Over = 1u << 8;       // it was shown its frames
+    static constexpr u32 CaptureFlag_Free = 1u << 9;       // it is given back
+    /// debugFlags
+    static constexpr u32 DebugFlag_CaptureStart = 1u << 15;   // as CaptureFlag_Start, each frame
+    static constexpr u32 DebugFlag_CaptureHold = 1u << 16;    // the captured picture is shown and kept
     static constexpr s32 Phase_Start = 0;
     static constexpr s32 Phase_SunOcclusion = 8;
     static constexpr s32 Phase_Shadows = 9;
@@ -669,6 +683,7 @@ private:
     void DispatchFoliage(agl::DrawHolder& holder, RmViewRecord& view);
     void DrawView(const ColorCopyEvent& event);
     void DrawMiddle(const ColorCopyEvent& event);
+    void DrawCapture(const ColorCopyEvent& event);
     void EndView(const ColorCopyEvent& event);
     void DrawSecond(const ColorCopyEvent& event);
     void CopyTarget(Copy& copy, const ColorCopyEvent& event, u32 viewSlot);
@@ -742,6 +757,9 @@ static_assert(NN_OFFSETOF(ColorCopyPass, pSecondResult) == 0xce8);
 static_assert(NN_OFFSETOF(ColorCopyPass, pFogSource) == 0xce0);
 static_assert(NN_OFFSETOF(ColorCopyPass, switches) == 0xe20);
 static_assert(NN_OFFSETOF(ColorCopyPass, captureFlags) == 0xe30);
+static_assert(NN_OFFSETOF(ColorCopyPass, pCaptureTexture) == 0x1170);
+static_assert(NN_OFFSETOF(ColorCopyPass, captureCount) == 0x158c);
+static_assert(NN_OFFSETOF(ColorCopyPass, hasNextCaptureCount) == 0x1598);
 static_assert(NN_OFFSETOF(ColorCopyPass, pLocalShadowViews) == 0x990);
 static_assert(NN_OFFSETOF(ColorCopyPass, secondLocalShadowViewCount) == 0x998);
 static_assert(NN_OFFSETOF(ColorCopyPass, pSecondLocalShadowViews) == 0x9a0);

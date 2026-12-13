@@ -7,9 +7,12 @@
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_GpuEvent.h"
+#include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_BakeLightDraw.h"
+#include "gsys/gsys_PostStage.h"
+#include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_ViewCameraHolder.h"
 
 namespace gsys {
@@ -18,8 +21,6 @@ namespace {
 
 constexpr s32 kCopyKind = 0;
 
-constexpr u32 kCaptureRunning = 0xfu << 6;
-constexpr u32 kDebugCapture = 3u << 15;
 constexpr u32 kDebugOverride = 1u << 5;   // the switches are the debug word's bits
 
 /// What the result's textures are drawn with
@@ -60,10 +61,6 @@ void SetTestState(agl::DrawHolder& holder) {
 }
 
 }  // namespace
-
-bool ColorCopyPass::IsCapturing() const {
-    return (captureFlags & kCaptureRunning) != 0 || (debugFlags & kDebugCapture) != 0;
-}
 
 bool ColorCopyPass::GetSwitch(u32 switchBit, u32 debugBit) const {
     if ((debugFlags & kDebugOverride) != 0) return (debugFlags >> debugBit & 1) != 0;
@@ -136,6 +133,70 @@ void ColorCopyPass::DrawMiddle(const ColorCopyEvent& event) {
     if (pOptional != nullptr && pOptional->isOn == 1) {
         DrawOptionalPart(pOptional, *event.pHolder, viewSlot, event.pView);
     }
+    DrawCapture(event);
+}
+
+void ColorCopyPass::DrawCapture(const ColorCopyEvent& event) {
+    constexpr u32 kMaxCaptureFrames = 10;
+    agl::DrawHolder& holder = *event.pHolder;
+    if (((captureFlags & CaptureFlag_Free) != 0 || (debugFlags & DebugFlag_CaptureStart) != 0) &&
+        (debugFlags & DebugFlag_CaptureHold) == 0) {
+        agl::record::FreeTexture(pCaptureTexture);
+        captureFlags &= ~CaptureFlag_Free;
+    }
+    if ((captureFlags & CaptureFlag_Over) != 0) {
+        captureFlags &= ~CaptureFlag_Unk5;
+        captureFlags &= ~CaptureFlag_Over;
+        captureFlags |= CaptureFlag_Free;
+    }
+    if ((captureFlags & CaptureFlag_Showing) != 0 || (debugFlags & DebugFlag_CaptureHold) != 0) {
+        if (pCaptureTexture != nullptr) {
+            agl::DrawState state;
+            agl::record::Initialize(state);
+            state.depthTest = 0;
+            state.depthWrite = 0;
+            state.flags &= ~agl::DrawState::Flag_BlendTarget0;
+            agl::record::Apply(state, holder);
+            agl::record::Sampler sampler(true);
+            sampler.Set(pCaptureTexture);
+            BeginView(event);
+            DrawFullTexture(holder, sampler.Get(), {});
+            gsys::EndView(event);
+            // (with the debug word's bit 26 the game formats the frame and the count into a string on the stack, which
+            // nothing reads)
+        }
+        ++captureFrame;
+        if (captureFrame > kMaxCaptureFrames || captureCount <= captureFrame) {
+            captureFlags &= ~CaptureFlag_Showing;
+            captureFlags |= CaptureFlag_Over;
+        }
+    }
+    if ((captureFlags & CaptureFlag_Start) == 0 && (debugFlags & DebugFlag_CaptureStart) == 0) return;
+    if (pCaptureTexture == nullptr) {
+        const agl::TextureData& picture = agl::record::GetShown(*event.pView->pViewport->GetRenderTargetColor(0));
+        agl::DynamicTextureDesc desc;
+        desc.pName = "capture";
+        desc.format = picture.format;
+        desc.type = 1;
+        desc.width = picture.shape.width > 1 ? picture.shape.width : 1u;
+        desc.height = picture.shape.type == agl::DynamicTextureShape::Type_1dArray ? picture.shape.height
+                      : picture.shape.height > 1                                    ? picture.shape.height
+                                                                                     : 1u;
+        desc.unk30 = 4;
+        pCaptureTexture = agl::record::AllocateKeptTexture(desc, engine::TexturePlace::ColorCopyCapture);
+        if (pCaptureTexture != nullptr) {
+            CopyTexture(picture, holder, *pCaptureTexture);
+            captureCount = 1;
+            captureFrame = 0;
+            if (hasNextCaptureCount == 1) {
+                hasNextCaptureCount = 0;
+                captureCount = nextCaptureCount;
+            }
+        }
+    }
+    if ((captureFlags & CaptureFlag_Start) == 0) return;
+    captureFlags &= ~CaptureFlag_Start;
+    captureFlags |= CaptureFlag_Showing;
 }
 
 void ColorCopyPass::EndView(const ColorCopyEvent& event) {

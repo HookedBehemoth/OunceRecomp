@@ -965,7 +965,7 @@
 80696910 color_copy_second_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80696dd0 color_copy_end_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80697170 color_copy_texture_part_draw  # named by its place in libs (gsys_ColorCopy.cpp)
-80697370 pass_copy_color_buffer           # work/assets/native/engine-frame.md, work/assets/native/rt-alloc.md: copy_color_buffer; libs answers it only while no capture runs: during a capture (the warps) it runs as the game's (docs/graphics/seam/nvn-cuts.tsv)
+80697370 pass_copy_color_buffer           # work/assets/native/engine-frame.md, work/assets/native/rt-alloc.md: copy_color_buffer; libs' gsys::ColorCopyPass::Handle, the debug capture (the warps) in DrawCapture (docs/graphics/seam/nvn-cuts.tsv)
 80697ce0 color_copy_last_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80697e10 color_copy_first_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80697fd0 color_copy_middle_draw  # named by its place in libs (gsys_ColorCopy.cpp)

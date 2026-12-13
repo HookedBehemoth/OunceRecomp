@@ -27,6 +27,8 @@ void SetTargetTexture(RenderTarget& target, const ShownTexture& texture);
 /// A dynamic texture at a place where the game's code allocates too: both take the same memory. isTransient: it is given back
 /// in the frame
 DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& desc, engine::TexturePlace place, bool isTransient = true);
+/// A dynamic texture that stays until it is given back, allocated with no holder (null: no room)
+DynamicTexture* AllocateKeptTexture(const DynamicTextureDesc& desc, engine::TexturePlace place);
 /// It is given back, and the pointer is null
 void FreeTexture(void*& pTexture);
 inline void FreeTexture(DynamicTexture*& pTexture) {
