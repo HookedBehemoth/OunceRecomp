@@ -72,7 +72,7 @@ void OnTextureInitialize(const Texture*, const TextureInfoData&) {}
 namespace agl {
 
 const sead::DeviceRotation s_ViewportMode = sead::DeviceRotation::kNone;
-const u32 s_GraphicsDepthMode = 0;
+u32 s_GraphicsDepthMode = 0;
 
 }  // namespace agl
 

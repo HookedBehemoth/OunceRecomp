@@ -87,6 +87,9 @@ IMAGE_DATA(0x85ff20a8, uint8_t[], hr_pInlineCommands);
 IMAGE_ALIAS(0x84c1aa38, engine::pHolderVtable);
 IMAGE_ALIAS(0x84e9fc58, agl::detail::s_pMemoryPoolHeapMgr);   /* the gsys GPU heap's pools' owner* (GOT slot 0x84cb4f90): the pools' serial at +0x48 */
 IMAGE_ALIAS(0x84c17248, engine::pHolderBaseVtable);
+IMAGE_ALIAS(0x84c17108, engine::pGraphicsDeviceVtable);
+IMAGE_ALIAS(0x84c171f8, engine::pGraphicsDelegateVtable);
+IMAGE_ALIAS(0x834905e0, engine::pGraphicsDeviceNoOp);
 IMAGE_ALIAS(0x84c1ae50, engine::pOwnControlListVtable);   /* a command list with its own control memory (GOT slot 0x84cb4fe8) */
 IMAGE_ALIAS(0x83de2628, engine::pUntitledName);           /* "untitled": that list's name */
 IMAGE_ALIAS(0x84baa208, engine::pViewportVtable);

@@ -114,6 +114,8 @@
     NVN_PROC(void, TextureFinalize, (void* pTexture), pTexture) \
     NVN_PROC(void, TexturePoolRegisterTexture, (void* pPool, int32_t id, const void* pTexture, const void* pView), pPool, id, pTexture, pView) \
     NVN_PROC(void, DeviceGetInteger, (const void* pDevice, uint32_t info, int32_t* pValue), pDevice, info, pValue) \
+    NVN_PROC(void, DeviceSetWindowOriginMode, (void* pDevice, uint32_t mode), pDevice, mode) \
+    NVN_PROC(void, DeviceSetDepthMode, (void* pDevice, uint32_t mode), pDevice, mode) \
     NVN_PROC(uint32_t, DeviceRegisterFastClearColor, (void* pDevice, const float* pColor, uint32_t format), pDevice, pColor, format) \
     NVN_PROC(void, CommandBufferClearTexture, (void* pCmd, const void* pTexture, const void* pView, const void* pRegion, const float* pColor, uint32_t mask), pCmd, pTexture, pView, pRegion, pColor, mask) \
     NVN_PROC(void, TextureBuilderSetStorage, (void* pBuilder, void* pPool, int64_t offset), pBuilder, pPool, offset) \

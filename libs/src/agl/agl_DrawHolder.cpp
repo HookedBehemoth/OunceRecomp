@@ -4,12 +4,14 @@
 #include "agl/agl_ComputeList.h"
 #include "agl/agl_GameLayer.h"
 #include "agl/agl_LayerList.h"
+#include "agl/agl_OcclusionDepth.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_MemoryPool.h"
+#include "nn/gfx/gfx_ResourceBackend.h"
 
 namespace agl {
 
@@ -20,6 +22,37 @@ constexpr usize kVtableHeader = 0x10;   // (a vtable symbol's address to its fir
 void* GetVtable(void* pSymbol) { return static_cast<u8*>(pSymbol) + kVtableHeader; }
 
 }  // namespace
+
+void ConstructGraphicsDevice(GraphicsDevice* pDevice, const GraphicsDeviceArg& arg) {
+    constexpr s32 kSamplerCount = 0x1000;
+    constexpr u32 kWindowOriginUpperLeft = 1;
+    GraphicsDevice& device = *pDevice;
+    ConstructGraphicsDeviceBase(pDevice);
+    device.pVtable = GetVtable(engine::pGraphicsDeviceVtable);
+    ResetPrimaryQueue(pDevice);
+    device.defaultSamplerId = 0;
+    device.pDescriptorPool = nullptr;
+    device.nextSamplerId = 0;
+    device.nextTextureId = 0;
+    device.pNvnDevice = arg.pNvnDevice;
+    device.pGfxDevice = nullptr;
+    device.textureCount = arg.textureCount;
+    device.samplerCount = kSamplerCount;
+    nn::os::InitializeMutex(&device.queueMutex, true, 0);
+    nn::os::InitializeMutex(&device.texturePoolMutex, true, 0);
+    nn::os::InitializeMutex(&device.samplerPoolMutex, true, 0);
+    device.delegate.pVtable = GetVtable(engine::pGraphicsDelegateVtable);
+    device.delegate.pObject = pDevice;
+    device.delegate.pMethod = engine::pGraphicsDeviceNoOp;
+    device.delegate.methodAdjust = 0;
+    device.pCallable = &device.delegate;
+    device.isRecording = 0;
+    device.unk2a9 = arg.unk11;
+    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
+    gfx.NvnDeviceSetWindowOriginMode(device.pNvnDevice, kWindowOriginUpperLeft);
+    s_GraphicsDepthMode = arg.depthMode;
+    gfx.NvnDeviceSetDepthMode(device.pNvnDevice, arg.depthMode != 0 ? 1u : 0u);
+}
 
 GraphicsDevice& GetGraphicsDevice() { return *static_cast<GraphicsDevice*>(hr_pGraphicsDevice); }
 RenderManager& GetRenderManager() { return *static_cast<RenderManager*>(hr_pRenderManager); }

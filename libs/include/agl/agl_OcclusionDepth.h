@@ -92,7 +92,7 @@ void SetupRenderBuffer(const RenderBuffer& renderBuffer, JobHolder& holder, cons
 DynamicTextureAllocator* GetDynamicTextureAllocator();
 __attribute__((weak)) extern const sead::DeviceRotation s_ViewportMode;
 // The engine's global (g_84ca5858): the clip space depths, 0: -1 to 1, 1: 0 to 1
-__attribute__((weak)) extern const u32 s_GraphicsDepthMode;
+__attribute__((weak)) extern u32 s_GraphicsDepthMode;
 
 inline sead::DepthMode GetGraphicsDepthMode() {
     return static_cast<sead::DepthMode>(s_GraphicsDepthMode);

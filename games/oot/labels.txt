@@ -1595,7 +1595,9 @@
 80cff070 texdata_noise_cellular_ctor     # docs/graphics/post-chain.md "Open questions": the cellular noise generator (0x290 B, vtable g_84c1f918, random_scale); rendered 64x64x64
 80d03050 view_helper_create               # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x19e8, &{view count, options +0x1f18}, context)
 80d05a10 local_depth_shadow_ctor          # docs/graphics/shadows.md "The depth bias": the LocalDepthShadow object's init; bias +0xb4c factor 7, +0xb50 units 0.2, +0xb54 factor 5, +0xb58 units 100000
-80d34500 gfx_device_construct             # the graphics device object at [0x84cacc98]
+80d34500 gfx_device_construct             # libs/include/agl/agl_DrawHolder.h agl::ConstructGraphicsDevice (GUEST_REPLACE): the graphics device object at [0x84cacc98]
+80d345f0 gfx_device_base_construct        # libs/include/agl/agl_DrawHolder.h agl::ConstructGraphicsDeviceBase (GUEST_CALL): gfx_device_construct's base: sead's disposer (f_8069e370), the class 0x84c18b80, +0x20/+0x28 zero
+80d34630 gfx_primary_queue_reset          # libs/include/agl/agl_DrawHolder.h agl::ResetPrimaryQueue (GUEST_CALL): (device+0x30) its fields cleared, +0x130 1, +0x138 -1
 80d37700 gfx_polygon_offset_ctor          # docs/graphics/shadows.md: game::gfx::PolygonOffset (0x48 bytes): Offset +0x38 = 3, Scale +0x3c = 0.2
 80d377b0 view_work_1c8_create             # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (pipeline +0x1c8, &arg, context) the work item +0x1c8 made
 80d5ba00 zstd_get_error_code              # work/assets/zstd.md

@@ -11,7 +11,7 @@ code_unchecked	vfx	1
 count_call	patches	6
 engine_address	engine_CallList	15
 engine_call	engine_CallList	3
-engine_p_use	agl	72
+engine_p_use	agl	75
 engine_p_use	engine	23
 engine_p_use	game	11
 engine_p_use	gfx	8
@@ -24,7 +24,7 @@ engine_p_use	vfx	3
 engine_place	engine_CallList	176
 engine_slot	engine_CallList	50
 extra_name	image_symbols	31
-guest_call	agl	58
+guest_call	agl	60
 guest_call	engine	27
 guest_call	game	26
 guest_call	gfx	5
@@ -47,7 +47,7 @@ hr_p_use	gsys	148
 hr_p_use	hrhost	2
 hr_p_use	tera	9
 hrhost_cast	hrhost	14
-image_alias	image_symbols	326
+image_alias	image_symbols	329
 image_data	image_symbols	98
 image_fn	image_symbols	30
 is_engine_object	agl	2
@@ -56,7 +56,7 @@ is_engine_object	gsys	4
 patch_at	patches	176
 patch_at_site	patches	68
 patch_func	patches	26
-replace	agl	301
+replace	agl	299
 replace	engine	105
 replace	game	33
 replace	gfx	47
@@ -83,7 +83,7 @@ virtual_unchecked	game	2
 virtual_unchecked	gsys	14
 virtual_unchecked	tera	8
 weak	agl	19
-weak	engine	222
+weak	engine	225
 weak	g3d	2
 weak	game	17
 weak	gfx	3

@@ -17,6 +17,15 @@ struct CommandList;
 struct LayerList;
 }
 
+/// A sead delegate of the game's as it lies in an object: its class (the game's vtable), the object, the member function
+struct DelegateOfGame {
+    const void* pVtable = nullptr;
+    void* pObject = nullptr;
+    const void* pMethod = nullptr;
+    s64 methodAdjust = 0;
+};
+static_assert(sizeof(DelegateOfGame) == 0x20);
+
 /// The graphics device's fields the recording and submits read
 /// The device's part from +0x30, an object of the game's own: its gate functions take it (frame_gate_primary,
 /// f_83490800). The queue, the primary command buffer's memory, the frame ring's counters, fences and events, the
@@ -70,9 +79,11 @@ struct PrimaryQueue {
     nn::os::MutexType queueMutex;           // +0x220
     nn::os::MutexType texturePoolMutex;     // +0x240
     nn::os::MutexType samplerPoolMutex;     // +0x260
-    u8 reserved280[0x2a8 - 0x280] = {};
+    DelegateOfGame delegate;                // +0x280: of the device, its method one that does nothing
+    DelegateOfGame* pCallable = nullptr;    // +0x2a0: the delegate
     u8 isRecording = 0;                     // +0x2a8
-    u8 reserved2a9[7] = {};
+    u8 unk2a9 = 0;                          // +0x2a9: GraphicsDeviceArg::unk11
+    u8 reserved2aa[6] = {};
 
     GUEST_REPLACE(frame_gate_primary) void BeginPrimaryGate();                // frame_gate_primary
     GUEST_REPLACE(primary_signal) void SignalPrimaryEvent();              // f_83490800
@@ -106,7 +117,8 @@ static_assert(NN_OFFSETOF(PrimaryQueue, isRecording) == 0x2a8 - 0x30);
 
 /// What comes before the primary queue in the device
 struct GraphicsDeviceHead {
-    u8 reserved000[0x30] = {};
+    const void* pVtable = nullptr;
+    u8 reserved008[0x28] = {};   // (sead's disposer: its heap and list node; +0x20, +0x28)
 };
 static_assert(sizeof(GraphicsDeviceHead) == 0x30);
 
@@ -116,6 +128,25 @@ struct GraphicsDevice : GraphicsDeviceHead, PrimaryQueue {
     GUEST_REPLACE(desc_pools_create) void CreateDescriptorPools(void* pHeap);
 };
 static_assert(sizeof(GraphicsDevice) == 0x30 + sizeof(PrimaryQueue));
+static_assert(sizeof(GraphicsDevice) == 0x2b0);
+
+/// The graphics device's making's argument (sead_framework_graphics_init's)
+struct GraphicsDeviceArg {
+    void* pNvnDevice = nullptr;   // +0x0
+    s32 textureCount = 0;         // +0x8: the texture pool's descriptors
+    u32 depthMode = 0;            // +0xc: sead::DepthMode's (0: -1 to 1, 1: 0 to 1)
+    u8 unk10 = 0;
+    u8 unk11 = 0;                 // +0x11: kept at the device's +0x2a9
+};
+static_assert(NN_OFFSETOF(GraphicsDeviceArg, unk11) == 0x11);
+
+/// The device's base (sead's disposer and the device's own fields before its class is set)
+GUEST_CALL(gfx_device_base_construct) void ConstructGraphicsDeviceBase(GraphicsDevice* pDevice);
+/// The primary queue's fields cleared
+GUEST_CALL(gfx_primary_queue_reset) void ResetPrimaryQueue(PrimaryQueue* pQueue);
+/// The device made in its memory: its class, the arg's NVN device and texture count, 0x1000 samplers, the pools'
+/// locks, its delegate; the NVN device's window origin upper left and its depth mode the arg's (and the engine's)
+GUEST_REPLACE(gfx_device_construct) void ConstructGraphicsDevice(GraphicsDevice* pDevice, const GraphicsDeviceArg& arg);
 
 /// The render manager's fields the recording uses
 /// A texture object of the manager's

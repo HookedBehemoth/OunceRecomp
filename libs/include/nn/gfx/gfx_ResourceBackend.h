@@ -15,6 +15,10 @@ public:
     virtual void NvnDeviceGetInteger(const void* pNvnDevice, u32 info, s32* pValue) = 0;
     /// nvnDeviceRegisterFastClearColor: whether the colour is one of the device's fast clears of the NVN format
     virtual bool NvnDeviceRegisterFastClearColor(void* pNvnDevice, const f32* pColor, u32 nvnFormat) = 0;
+    /// nvnDeviceSetWindowOriginMode (0: lower left, 1: upper left)
+    virtual void NvnDeviceSetWindowOriginMode(void* pNvnDevice, u32 mode) = 0;
+    /// nvnDeviceSetDepthMode (0: near at -w, 1: near at 0)
+    virtual void NvnDeviceSetDepthMode(void* pNvnDevice, u32 mode) = 0;
     virtual u64 GetTextureHandle(const void* pDevice, s32 textureId, s32 samplerId) = 0;
     virtual u64 GetImageHandle(const void* pDevice, s32 textureId) = 0;
 
