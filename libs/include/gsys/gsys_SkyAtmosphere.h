@@ -24,27 +24,29 @@ struct SkySampleCount {
     f32 inverseHalfLast = 0.0f;
 };
 
+/// SizeInfo: the sky programs' table sizes (the members' c names: tools/dump/sharcb.py --blocks --block SizeInfo)
 struct SkyDimsBlock {
     SkyTableSize transmittance;      // +0x00
-    SkyTableSize unk10;              // +0x10
-    SkyTableSize unk20;              // +0x20
-    SkyTableSize unk30;              // +0x30
-    SkySampleCount unk40;            // +0x40
-    SkySampleCount unk50;            // +0x50
-    SkySampleCount unk60;            // +0x60
-    SkySampleCount unk70;            // +0x70
+    SkyTableSize irradiance;         // +0x10
+    SkyTableSize bakedInscatter;     // +0x20
+    SkyTableSize bakedRangeTransmittance;   // +0x30
+    SkySampleCount viewZenithAngle;  // +0x40
+    SkySampleCount sunZenithAngle;   // +0x50
+    SkySampleCount sunViewAngle;     // +0x60
+    SkySampleCount altitude;         // +0x70
     f32 planetRadius = 0.0f;         // +0x80
     f32 atmosphereRadius = 0.0f;     // +0x84
 };
 static_assert(sizeof(SkyDimsBlock) == 0x88);
 
 /// The part of the atmosphere block the engine writes: up to +0x1c and +0x7c its words are left as they are
+/// (RenderInfo of the sky_bake / sky_copy programs; the names of its reflection)
 struct SkyAtmosphereBlock {
     nn::util::Float3 rayleigh{};         // +0x00
     f32 mie = 0.0f;                      // +0x0c
-    f32 unk10 = 0.0f;                    // +0x10: the sky's unk698
-    f32 unk14 = 0.0f;                    // +0x14: unk678
-    f32 unk18 = 0.0f;                    // +0x18: unk6b8
+    f32 symmetricalPropertyMie = 0.0f;   // +0x10: the sky's unk698
+    f32 amplifierRayleigh = 0.0f;        // +0x14: unk678 (cAmplifierReyleigh)
+    f32 amplifierMie = 0.0f;             // +0x18: unk6b8
     f32 pad1c = 0.0f;
     nn::util::Float3 toSun{};            // +0x20
     f32 sunColorScale = 0.0f;            // +0x2c
@@ -60,8 +62,8 @@ struct SkyAtmosphereBlock {
     f32 inverseDepthRangeKm = 0.0f;      // +0x5c
     nn::util::Float3 groundColor{};      // +0x60
     f32 groundTransparency = 0.0f;       // +0x6c
-    f32 unk70 = 0.0f;                    // +0x70: colorKeys[6].unk10
-    u32 unk74 = 0;                       // +0x74: the view record's unk03
+    f32 fade = 0.0f;                     // +0x70: colorKeys[6].unk10
+    u32 effectiveBelowHorizon = 0;       // +0x74: the view record's unk03
     u32 modifySunColor = 0;              // +0x78
     u32 pad7c = 0;
     nn::util::Float4 colorKeys[7] = {};  // +0x80

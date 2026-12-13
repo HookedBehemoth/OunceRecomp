@@ -49,13 +49,13 @@ f32 Saturate(f32 x) {
 void WriteSkyDimsBlock(RmSkyGround& sky) {
     SkyDimsBlock block;
     block.transmittance = MakeTableSize(sky.transmittanceWidth, sky.transmittanceHeight);
-    block.unk10 = MakeTableSize(sky.unk1e0Width, sky.unk1e0Height);
-    block.unk20 = MakeTableSize(sky.unk1f8Width, sky.unk1f8Height);
-    block.unk30 = MakeTableSize(sky.unk200Width, sky.unk200Height);
-    block.unk40 = MakeSampleCount(sky.unk1f0Samples);
-    block.unk50 = MakeSampleCount(sky.unk1ecSamples);
-    block.unk60 = MakeSampleCount(sky.unk1f4Samples);
-    block.unk70 = MakeSampleCount(sky.unk1e8Samples);
+    block.irradiance = MakeTableSize(sky.unk1e0Width, sky.unk1e0Height);
+    block.bakedInscatter = MakeTableSize(sky.unk1f8Width, sky.unk1f8Height);
+    block.bakedRangeTransmittance = MakeTableSize(sky.unk200Width, sky.unk200Height);
+    block.viewZenithAngle = MakeSampleCount(sky.unk1f0Samples);
+    block.sunZenithAngle = MakeSampleCount(sky.unk1ecSamples);
+    block.sunViewAngle = MakeSampleCount(sky.unk1f4Samples);
+    block.altitude = MakeSampleCount(sky.unk1e8Samples);
     block.planetRadius = sky.planetRadius;
     block.atmosphereRadius = sky.atmosphereRadius;
     agl::UniformBlock& uniformBlock = sky.GetDimsBlock();
@@ -90,9 +90,9 @@ void WriteSkyAtmosphereBlock(RmSkyGround& sky, u32 viewIndex, f32 cameraHeight, 
     auto& block = *reinterpret_cast<SkyAtmosphereBlock*>(uniformBlock.GetMemberAddress(0));
     block.rayleigh = sky.rayleigh;
     block.mie = sky.mie;
-    block.unk10 = sky.unk698;
-    block.unk14 = sky.unk678;
-    block.unk18 = sky.unk6b8;
+    block.symmetricalPropertyMie = sky.unk698;
+    block.amplifierRayleigh = sky.unk678;
+    block.amplifierMie = sky.unk6b8;
     block.toSun = CalcOpposite(sky.sunDirection);
     block.sunColorScale = sky.sunColorScale;
     block.sunColor = {sky.sunColor.x * sky.sunColorScale, sky.sunColor.y * sky.sunColorScale, sky.sunColor.z * sky.sunColorScale};
@@ -107,8 +107,8 @@ void WriteSkyAtmosphereBlock(RmSkyGround& sky, u32 viewIndex, f32 cameraHeight, 
     block.inverseDepthRangeKm = 1.0f / (block.depthRange / kMetersPerKm);
     block.groundColor = {sky.groundColor.x, sky.groundColor.y, sky.groundColor.z};
     block.groundTransparency = sky.groundColor.w < 0.0f ? 1.0f : 1.0f - (sky.groundColor.w > 1.0f ? 1.0f : sky.groundColor.w);
-    block.unk70 = sky.colorKeys[6].unk10;
-    block.unk74 = view.unk03;
+    block.fade = sky.colorKeys[6].unk10;
+    block.effectiveBelowHorizon = view.unk03;
     block.modifySunColor = sky.modifySunColor;
     for (s32 i = 0; i < 7; ++i) block.colorKeys[i] = sky.colorKeys[i].color;
     uniformBlock.FlushCurrentCopy();

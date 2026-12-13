@@ -182,9 +182,9 @@ static_assert(sizeof(BakeLayer) == 0x10);
 struct BakeConstants {
     nn::util::Float3 rayleigh{};   // +0x00
     f32 mie = 0.0f;                // +0x0c
-    f32 unk658 = 0.0f;             // +0x10
-    f32 unk5d0 = 0.0f;             // +0x14
-    f32 unk618 = 0.0f;             // +0x18
+    f32 symmetricalPropertyMie = 0.0f;   // +0x10: the sky's unk658
+    f32 heightRayleigh = 0.0f;     // +0x14: unk5d0
+    f32 heightMie = 0.0f;          // +0x18: unk618
     u32 unk1c = 0;                 // (the game's is the stack's)
     BakeLayer layer;               // +0x20
 };
@@ -194,8 +194,8 @@ static_assert(sizeof(BakeConstants) == 0x30);
 struct BakeAddConstants {
     nn::util::Float3 rayleigh{};                    // +0x00
     f32 mie = 0.0f;                                 // +0x0c
-    f32 unk658 = 0.0f;                              // +0x10
-    f32 unk14[2] = {1.0f, 1.0f};                    // +0x14
+    f32 symmetricalPropertyMie = 0.0f;              // +0x10: the sky's unk658
+    f32 amplifiers[2] = {1.0f, 1.0f};               // +0x14: cAmplifierReyleigh, cAmplifierMie
     u32 unk1c = 0;                                  // (the stack's)
     nn::util::Float3 up = {0.0f, 1.0f, 0.0f};       // +0x20
     u32 unk2c = 0;                                  // (the stack's)
@@ -203,11 +203,11 @@ struct BakeAddConstants {
     f32 layerFraction = 0.0f;                       // +0x3c
     BakeLayer layer;                                // +0x40
     u8 unk50[0x24] = {};
-    s32 unk74 = 1;                                  // +0x74
+    s32 effectiveBelowHorizon = 1;                  // +0x74
     u8 unk78[0x78] = {};                            // (the stack's)
 };
 static_assert(NN_OFFSETOF(BakeAddConstants, layer) == 0x40);
-static_assert(NN_OFFSETOF(BakeAddConstants, unk74) == 0x74);
+static_assert(NN_OFFSETOF(BakeAddConstants, effectiveBelowHorizon) == 0x74);
 static_assert(sizeof(BakeAddConstants) == 0xf0);
 
 BakeLayer CalcLayer(const RmSkyGround& sky, u32 layer, f32& fraction) {
@@ -280,13 +280,13 @@ void BakeSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot) {
     BakeConstants constants;
     constants.rayleigh = sky.rayleigh;
     constants.mie = sky.mie;
-    constants.unk658 = sky.unk658;
-    constants.unk5d0 = sky.unk5d0;
-    constants.unk618 = sky.unk618;
+    constants.symmetricalPropertyMie = sky.unk658;
+    constants.heightRayleigh = sky.unk5d0;
+    constants.heightMie = sky.unk618;
     BakeAddConstants addConstants;
     addConstants.rayleigh = sky.rayleigh;
     addConstants.mie = sky.mie;
-    addConstants.unk658 = sky.unk658;
+    addConstants.symmetricalPropertyMie = sky.unk658;
 
     agl::DynamicTextureDesc desc;
     desc.pName = "Single Irradiance";

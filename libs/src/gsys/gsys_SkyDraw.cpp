@@ -16,6 +16,7 @@ using nn::util::MatrixRowMajor4x3f;
 using nn::util::MatrixRowMajor4x4f;
 
 /// What the program is given
+/// (the programs' Context block: the c names of its reflection, tools/dump/sharcb.py --blocks --block Context)
 struct Uniforms {
     f32 inverseProjection[16] = {};
     f32 inverseView[12] = {};        // +0x40: its fourth element is the eye, the second with the world's altitude
@@ -23,20 +24,20 @@ struct Uniforms {
     f32 fogOffset = 0.0f;
     f32 fogNear = 0.0f;
     f32 fogRange = 0.0f;
-    f32 unk80[4] = {};
-    f32 unk90[4] = {};               // the same four for the second fog
-    f32 unkA0[4] = {};
+    f32 scatterFogCoeff[4] = {};     // +0x80
+    f32 normalFogDistance[4] = {};   // +0x90: the same four as the scattering fog's for the second fog
+    f32 normalFogCoeff[4] = {};      // +0xa0
     f32 fogColor[4] = {};            // +0xb0
     f32 sunIntensity = 0.0f;         // +0xc0
     f32 sunSize = 0.0f;
     f32 sunScale = 0.0f;
     f32 sunOffset = 0.0f;
     f32 scale = 0.0f;                // +0xd0
-    f32 unkD4 = 0.0f;
-    f32 unkD8 = 0.4f;
-    f32 unkDc = 0.0f;
-    f32 unkE0 = 0.0f;
-    f32 depthAtNear = 0.0f;          // +0xe4: clip space depths
+    f32 cloudParam = 0.0f;           // +0xd4
+    f32 exposure = 0.4f;             // +0xd8
+    f32 viewDirYOffset = 0.0f;       // +0xdc
+    f32 zenithAngleScale = 0.0f;     // +0xe0
+    f32 depthAtNear = 0.0f;          // +0xe4: clip space depths (the reflection calls the two cFarValue, cNearValue)
     f32 depthAtFar = 0.0f;
 };
 static_assert(NN_OFFSETOF(Uniforms, fogScale) == 0x70);
@@ -133,18 +134,18 @@ Uniforms MakeUniforms(const RmSkyGround& sky, const EnvSkyFogSettings& view, con
     made.fogOffset = sky.fogStart * made.fogScale;
     made.fogNear = sky.fogStart / depth;
     made.fogRange = depth / range;
-    made.unk80[0] = sky.unk8e0;
-    made.unk80[1] = sky.unk900;
-    made.unk80[2] = sky.unk8c0;
-    made.unk90[0] = 1.0f / secondRange;
-    made.unk90[1] = sky.unk920 * made.unk90[0];
-    made.unk90[2] = sky.unk920 / depth;
-    made.unk90[3] = depth / secondRange;
+    made.scatterFogCoeff[0] = sky.unk8e0;
+    made.scatterFogCoeff[1] = sky.unk900;
+    made.scatterFogCoeff[2] = sky.unk8c0;
+    made.normalFogDistance[0] = 1.0f / secondRange;
+    made.normalFogDistance[1] = sky.unk920 * made.normalFogDistance[0];
+    made.normalFogDistance[2] = sky.unk920 / depth;
+    made.normalFogDistance[3] = depth / secondRange;
     const bool hasFog = sky.unk9c0.w > 0.0f;
-    made.unkA0[0] = hasFog ? sky.unk960 : 0.0f;
-    made.unkA0[1] = hasFog ? sky.unk980 : 0.0f;
-    made.unkA0[2] = hasFog ? sky.unk9a0 : 1.0f;
-    made.unkA0[3] = sky.unk9c0.w;
+    made.normalFogCoeff[0] = hasFog ? sky.unk960 : 0.0f;
+    made.normalFogCoeff[1] = hasFog ? sky.unk980 : 0.0f;
+    made.normalFogCoeff[2] = hasFog ? sky.unk9a0 : 1.0f;
+    made.normalFogCoeff[3] = sky.unk9c0.w;
     made.fogColor[0] = sky.unk9c0.x;
     made.fogColor[1] = sky.unk9c0.y;
     made.fogColor[2] = sky.unk9c0.z;
@@ -156,9 +157,9 @@ Uniforms MakeUniforms(const RmSkyGround& sky, const EnvSkyFogSettings& view, con
     made.sunScale = sky.sunLerp / (sunSize * kSunUnit);
     made.sunOffset = nn::util::math::fma(sunSize, -kSunUnit, 1.0f) * made.sunScale;
     made.scale = scale;
-    made.unkD4 = view.unk478;
-    made.unkDc = sky.unkAd0;
-    made.unkE0 = sky.unkAf0;
+    made.cloudParam = view.unk478;
+    made.viewDirYOffset = sky.unkAd0;
+    made.zenithAngleScale = sky.unkAf0;
 
     const u32 depthMode = agl::s_GraphicsDepthMode;
     const f32 least = depthMode == 0 ? -1.0f : 0.0f;
