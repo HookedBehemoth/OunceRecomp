@@ -28,7 +28,7 @@ const nn::util::MatrixRowMajor4x4f& gsys::GetShadowTextureBias() {
 // The engine functions the sun shadow's update calls: fakes
 gsys::SunLight* gsys::GetSunLight(gsys::ShadowLightSource*) { return nullptr; }
 void gsys::UpdateSunLightView(gsys::SunLight*, gsys::SunLightViewArgs*, u32) {}
-void gsys::AllocateSunShadowTarget(gsys::SunShadowTarget*, const void*, s32, u32) {}
+void gsys::AllocateSunShadowTarget(gsys::SunShadowTarget*, agl::JobHolder*, s32, u32) {}
 void gsys::SunShadowTarget::RefreshDescription() {}
 s32 gsys::TextureViewManager::RegisterView(const ShadowViewDescriptor&, const void*, const void*, const char*, u32) { return -1; }
 const gsys::ShadowViewSource& gsys::GetShadowViewSource() {
@@ -38,10 +38,10 @@ const gsys::ShadowViewSource& gsys::GetShadowViewSource() {
 const gsys::ShadowViewSource& gsys::GetSampledViewSource() { return GetShadowViewSource(); }
 const void* gsys::GetDefaultShadowView() { return nullptr; }
 void gsys::RefreshDepthView(agl::TextureData*, const void*) {}
-void gsys::SetShadowViewport(const ShadowViewport&, agl::JobHolder*, void*) {}
-void gsys::SetShadowScissor(const ShadowViewport&, agl::JobHolder*, void*) {}
-void gsys::SetupShadowRenderTarget(void*, agl::JobHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}
-void gsys::FreeShadowBlock(void*) {}
+void gsys::SetShadowViewport(const ShadowViewport&, agl::JobHolder*, agl::RenderBuffer&) {}
+void gsys::SetShadowScissor(const ShadowViewport&, agl::JobHolder*, agl::RenderBuffer&) {}
+void gsys::SetupShadowRenderTarget(agl::RenderBuffer&, agl::JobHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}
+void gsys::FreeShadowBlock(agl::DynamicTexture*) {}
 s32 gsys::SunShadowTarget::GetNeededLayerCount() { return 0; }
 void gsys::SunShadowTarget::Release() {}
 void gsys::PopShadowRenderTarget(agl::RenderTarget*, agl::JobHolder*) {}
