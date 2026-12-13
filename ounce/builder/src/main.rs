@@ -104,11 +104,12 @@ const HELP: &str = "ounce <command> ...
                                          both built with --statecmp (the reference kept in the main checkout's
                                          work/statecmp/<commit>/), T run twice from it and once from this checkout;
                                          a line a call: same, or the words that differ; exits 1 on a difference
-  check <game> [--scenes S[,S...]] [--ref <commit>] [--frames N]
+  check <game> [--scenes S[,S...]] [--ref <commit>] [--frames N] [--stress N]
                                          the game in a known state against a stored capture of <commit>'s build
                                          (default HEAD; docs/dlist.md, ounce check): each scene frozen early and
                                          settled, N frames (4) compared with the rules; a verdict per difference,
-                                         a known exception or new; exits 1 on a new one
+                                         a known exception or new; exits 1 on a new one; --stress: N threads of the
+                                         run spin (debug.stress), a load like another run's
   regen <game>                           the generated files (boundary.tsv, counts.tsv, ports.tsv) rewritten from the
                                          tree, as the build and ounce lint write them; after a rebase (docs/agents.md)
   coverage <game> [--name T]... [--no-run] [--twin <report or folder>]...

@@ -247,6 +247,7 @@ extern "C" {
     S(DBG_STATECMP, "debug.statecmp", DEV, "", "<spec>: a statecmp build's dumps of what its wrapped function's calls leave (ounce statecmp writes it; runtime/statecmp.c, docs/twin.md)") \
     S(DBG_STATECMP_OUT, "debug.statecmp_out", DEV, "", "<file>: where debug.statecmp's dumps go")                            \
     B(DBG_MOVIE, "debug.movie", DEV, 0, "OoT: a movie's frame counts, every 5 s")                                             \
+    I(DBG_STRESS, "debug.stress", DEV, 0, 0, 256, "test-only: <n> host threads spin from the start to the end, a load like other programs' (ounce check --stress: what follows the timing)") \
     B(DBG_START_TUNIC, "debug.start_tunic", DEV, 0, "OoT: adult Link spawns in the Goron tunic when no body armour is saved (hot stages without heat damage; games/oot/patches/determinism.c)") \
     B(DBG_START_NOHEAT, "debug.start_noheat", DEV, 0, "OoT: the scorching condition never starts (hot stages without heat damage, either age; games/oot/patches/determinism.c)") \
     /* ---- the renderer rewrite in the game's process (docs/graphics/hr-in-process.md) */                                 \

@@ -1,4 +1,4 @@
-//! `ounce check <game> [--scenes S[,S...]] [--ref <commit>] [--frames N] [--exclusive]`: the game brought into a known
+//! `ounce check <game> [--scenes S[,S...]] [--ref <commit>] [--frames N] [--stress N] [--exclusive]`: the game brought into a known
 //! state and its frames compared with a known, stored capture of a reference build (docs/dlist.md, "ounce check").
 //! Each scene is a smoke test's (its overlay, saves and settings) with the check's own scenario: freeze early, wait
 //! until settled, then N frames captured (debug.dlist) and the run ended (ounce run --stop). The reference is the
@@ -106,7 +106,7 @@ fn secs(t: Instant) -> String {
 pub fn command(args: &[String]) {
     let (layout, game, rest) = crate::commands::game_args("check", args);
     let config = crate::config();
-    let (mut scenes, mut reference, mut frames, mut exclusive) = (vec!["kokiri".to_string()], String::new(), 4u64, false);
+    let (mut scenes, mut reference, mut frames, mut exclusive, mut stress) = (vec!["kokiri".to_string()], String::new(), 4u64, false, 0usize);
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().unwrap_or_else(|| fail(format!("{a} wants a value")));
@@ -115,6 +115,7 @@ pub fn command(args: &[String]) {
             "--ref" => reference = val(),
             "--frames" => frames = val().parse().ok().filter(|&n| n > 0).unwrap_or_else(|| fail("--frames N")),
             "--exclusive" => exclusive = true,
+            "--stress" => stress = val().parse().unwrap_or_else(|_| fail("--stress N")),
             _ => fail(format!("check: what is {a}? (ounce help)")),
         }
     }
@@ -210,7 +211,12 @@ pub fn command(args: &[String]) {
         println!("check: {scene}: this checkout's run");
         let mine = layout.run_dir(&run_name);
         let _ = std::fs::remove_dir_all(&mine);
-        let r = child(&layout.root, &run_args(&run_name), &[], &out.join(format!("{scene}-run.log"))).unwrap_or_else(|e| fail(format!("check: {scene}: the run: {e}")));
+        // (--stress N: the run's own N threads spin, as other programs load the PC: debug.stress)
+        let mut mine_args = run_args(&run_name);
+        if stress > 0 {
+            mine_args.extend(["--set".into(), format!("debug.stress={stress}")]);
+        }
+        let r = child(&layout.root, &mine_args, &[], &out.join(format!("{scene}-run.log"))).unwrap_or_else(|e| fail(format!("check: {scene}: the run: {e}")));
         let fb = frame_files(&mine);
         if (fb.len() as u64) < frames {
             fail(format!("check: {scene}: the run captured {} of {frames} frames: {r}", fb.len()));

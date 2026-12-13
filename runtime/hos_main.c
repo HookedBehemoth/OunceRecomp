@@ -377,6 +377,13 @@ static int game_main(int argc, char **argv) {
    stack the guest main thread's lifted code needs (the main thread has the system's 8 MB): runtime/media/display_sdl.c */
 static int game_argc;
 static char **game_argv;
+/* debug.stress (test-only): a thread that spins until the process ends, a load like another program's: what of a run
+   follows its timing shows (ounce check --stress) */
+static void stress_thread(void *p) {
+    (void)p;
+    volatile uint64_t x = 1;
+    for (;;) x = x * 6364136223846793005ull + 1;
+}
 static void game_thread(void *p) {
     (void)p;
     os_exit(game_main(game_argc, game_argv));
@@ -399,6 +406,11 @@ int main(int argc, char **argv) {
     if (window < 0) {
         hos_log_flush();
         return 1;
+    }
+    {
+        const int n = (int)setting_int(SET_DBG_STRESS);
+        for (int i = 0; i < n; i++) os_thread_start(stress_thread, NULL, 0, "stress");
+        if (n) hos_log("stress: %d threads spin (debug.stress)", n);
     }
     os_thread *t = os_thread_start(game_thread, NULL, 64u << 20, "Game");
     if (!t) {
