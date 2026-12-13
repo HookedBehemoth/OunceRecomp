@@ -1665,7 +1665,7 @@
 80f71360 ndsr_networks_load               # games/oot/patches/ndsr.c: agl's resource set-up looks up agl_ndsr.pck, agl_ndsr_vr.pck, agl_ndsr_vr_light.pck in the agl archive and builds a network from each it finds into the next free slot (-1: not there, no slot); OoT's patch answers -1 for the first two
 80f718a0 ndsr_network_build               # games/oot/patches/ndsr.c: one network from its .pck (f_80f71a00, then its ratio table: out/in of each layer config, a leading 1.0 for kind 1)
 80f719c0 ndsr_config_ratio                # games/oot/patches/ndsr.c: a network's layer config's (in, out) ratio terms, byte +0x996 of its 0x210 entry: low nibble + 1, high nibble + 1
-80f71a00 ndsr_network_setup               # games/oot/patches/ndsr.c: "SMAA_For_NDSR" library set-up of one network: its pools and the three builder passes (ndsr_networks_init)
+80f71a00 ndsr_network_setup                # libs/include/gsys/gsys_Smaa.h SmaaNetwork::Setup (GUEST_REPLACE): "SMAA_For_NDSR" set-up of one network from its .pck: the pool of its memory (0x64, shared), four samplers (+0x29f0), the programs (kinds 5, 6: ndsr_compute_programs_init; else ndsr_graphics_programs_init), the layers (ndsr_layers_init), the pool flushed; +0 the pack's kind (+0x13), +0x2c10 the ids, +0x2c18 the device
 80f76a20 pass_local_shadow_static         # docs/direct/render-targets.md: "LocalDepthShadow::drawStaticDepth": f_802640a0 with flag 1
 80f7d6b0 actor_info_index_build       # the ActorInfo row index: its key column is always 0
 80f8ef70 layer_3d_ctor                    # docs/graphics/injection.md "The three roots of 3D recording": the 3D layer's constructor (vtable 0x84c2b9f0): +0x888 the scene = 0, +0x8e8 the view, the draw method at +0x890 with the delegate at +0x8c8 (vtable 0x84c2bb18, object +0x8d0 = this, target +0x8d8 = layer_3d_draw_method)
@@ -1950,8 +1950,14 @@
 815020a0 smaa_graphics  # named by its place in libs (gsys_Layer3DEffects.cpp, gsys_Smaa.cpp, agl_LayerDisplay.cpp)
 81502210 ndsr_network_run_kind1           # games/oot/patches/ndsr.c: a kind 1 network's evaluation (agl_ndsr.pck; left out in OoT): the layer config (0xb0 each from +0x8e8) at the block's ratio index x3 + format class, f_81503e00
 815022c0 ndsr_network_run_kind2           # games/oot/patches/ndsr.c: a kind 2 network's evaluation (agl_ndsr_vr.pck; left out in OoT): the layer config at the block's ratio index x3 + format class, with the entry's dithering byte (+0x48) and sharpening (+0x4c), f_815042b0
+81502390 ndsr_texture_register_cb          # an NDSR texture's id: the user's (x2) vtable +0x10 (texture, view); held at an NDSR network's textures +0x128 (gsys_SmaaSetup.cpp)
+815023b0 ndsr_texture_release_cb           # an NDSR texture's id given back: the user's vtable +0x18; held at the textures +0x130
+815023d0 ndsr_graphics_programs_init       # libs/include/gsys/gsys_Smaa.h (GUEST_CALL): (network +8, device, callbacks, source) the programs and two textures of the kinds other than 5, 6
+81503090 ndsr_texture_init                 # libs/include/gsys/gsys_Smaa.h SmaaTextureSet::Initialize (GUEST_REPLACE): (textures, index, source) an NVN texture of the pack's storage (0x90 each), its id from the register callback (+0x128), its handle
+81503280 ndsr_compute_programs_init        # libs/src/gsys/gsys_SmaaSetup.cpp SmaaPrograms::Initialize: (programs +0x468, device, callbacks, source) five compute programs, the group sizes (+0x320), the lookup texture (ndsr_texture_init), the argument buffer (+0x470)
 81503660 pass_texture_clear               # work/assets/native/engine-frame.md: ClearTexture (SMAA edge / blend weights)
 81503720 smaa_ndsr_blend_dispatch         # games/oot/patches/ndsr.c: SMAA_For_NDSR's blending pass: sizes, a quantization mask by the output's format, binds, the program; its output holds the colour's square root for the network # ?
+81503b80 ndsr_layers_init                  # libs/src/gsys/gsys_SmaaSetup.cpp (InitializeLayers): (layers +0x8e8, device, sources, parts) +0x2100 the layer count, three ndsr_networks_init a layer (0x210)
 81503ce0 ndsr_networks_init               # work/assets/native/shader-stream.md: NDSR networks (InitializeFromBuilder)
 815044e0 sead_szs_decode # libs/src/sead/sead_SzsDecompressor.cpp SzsDecompressor::Decode (ported with its only caller): (out, Yaz0 file) the groups from +0x10: a flag bit set a byte as it is, clear a copy (4 bits length + 2, 0: a third byte + 0x12; 12 bits distance + 1); returns the header size (+4, big-endian) left: 0 done, negative past it
 81509ee0 ui_material_constants            # docs/graphics/ui.md: the material's matrix (+0x74), colours and texture SRTs into the builder

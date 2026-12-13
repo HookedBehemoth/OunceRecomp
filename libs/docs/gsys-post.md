@@ -29,8 +29,10 @@ Both depth of field versions exist in the game. Every capture read so far uses t
 - `pass_copy_aa` 0x802abe30: tone map. SMAA.
 - The writers of the shader registers inside these functions. The values used now are from captures.
 - The stars and the shading-rate picture.
-- The NDSR upscaler: three network objects and their pools, set up by `ndsr_network_setup` and `smaa_graphics`.
-  `games/oot/patches/ndsr.c` replaces the network run. The plan: drop the network set-up, keep the choice of upscaler.
+- The NDSR upscaler's draws (`smaa_graphics`, the network runs). The three network objects are libs' set-up
+  (`gsys::SmaaNetwork::Setup`, `ndsr_network_setup`: the pool, samplers, compute programs, lookup texture and layers); the
+  other kinds' programs (`ndsr_graphics_programs_init`) are still the game's, and OoT's networks do not reach them.
+  `games/oot/patches/ndsr.c` replaces the network run. The plan: keep the choice of upscaler.
 
 ## Addresses
 

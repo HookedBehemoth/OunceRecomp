@@ -172,3 +172,4 @@
 84c7d598 vt_bake_record_source  # the bake-records manager's second base, at its +0x08 (primary vtable 0x84c7d550): +0x00 its record buffer (f_80c4e9e0, +0x10 of the manager), +0x10 bake_records_first_index
 84bab508 vt_model_manager_lists  # the model manager's second base (model_mgr_ctor; at its +8, a model's +0x80): +0x10 model_mgr_shadow_lists_submit: gsys::ModelManagerLink
 84b46a68 vt_actor_judge         # the placements' judge (J: [[0x84eb1888]]; +0x48 actor_display_judge, +0x50 actor_judge_slot_opacity): game::ActorJudge
+84c1f558 vt_smaa_descriptors    # the NDSR network table's ids (its +0xd8; +0x10 a texture's id f_80de87b0, +0x18 one given back, +0x20 a sampler's f_80eb3380): gsys::SmaaDescriptors

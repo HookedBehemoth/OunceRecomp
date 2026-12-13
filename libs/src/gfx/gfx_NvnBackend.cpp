@@ -438,6 +438,7 @@ public:
     void* MemoryPoolMap(void* pPool) override { return nvn::MemoryPoolMap(pPool); }
     void MemoryPoolFinalize(void* pPool) override { nvn::MemoryPoolFinalize(pPool); }
     u64 MemoryPoolGetBufferAddress(const void* pPool) override { return nvn::MemoryPoolGetBufferAddress(pPool); }
+    u64 MemoryPoolGetSize(const void* pPool) override { return nvn::MemoryPoolGetSize(pPool); }
     void MemoryPoolSetDebugLabel(void* pPool, const char* pLabel) override { nvn::MemoryPoolSetDebugLabel(pPool, pLabel); }
     void MemoryPoolMapVirtual(void* pPool, s32 count, const void* pRequests) override {
         // (the result not looked at, as the game does not)
@@ -655,6 +656,10 @@ public:
     void TextureBuilderSetPackagedTextureLayout(void* pBuilder, const void* pLayout) override {
         nvn::TextureBuilderSetPackagedTextureLayout(pBuilder, pLayout);
     }
+    void TextureBuilderSetSwizzle(void* pBuilder, u32 r, u32 g, u32 b, u32 a) override {
+        nvn::TextureBuilderSetSwizzle(pBuilder, r, g, b, a);
+    }
+    void TextureBuilderSetDepthStencilMode(void* pBuilder, u32 mode) override { nvn::TextureBuilderSetDepthStencilMode(pBuilder, mode); }
     void MemoryPoolBuilderSetFlags(void* pBuilder, u32 flags) override { nvn::MemoryPoolBuilderSetFlags(pBuilder, flags); }
     void MemoryPoolBuilderSetStorage(void* pBuilder, void* pMemory, u64 size) override {
         nvn::MemoryPoolBuilderSetStorage(pBuilder, pMemory, size);

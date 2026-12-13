@@ -907,6 +907,7 @@ address	label	how	symbol	file
 80f6dcf0	texheap_compactible_create	citation+replace	agl::CompactibleHeap::Create	libs/include/agl/agl_CompactibleHeap.h
 80f6e000	texheap_reset	replace	agl::CompactibleHeap::Reset	libs/include/agl/agl_CompactibleHeap.h
 80f6e460	texheap_insert_in_table	replace	agl::CompactibleHeap::InsertInTable	libs/include/agl/agl_CompactibleHeap.h
+80f71a00	ndsr_network_setup	replace	gsys::SmaaNetwork::Setup	libs/include/gsys/gsys_Smaa.h
 80f95b30	vfx_blur_module_calc	citation	gsys::VfxBlurDrawModule::OnCalc	libs/include/gsys/gsys_VfxBlurModule.h
 80f96870	vfx_blur_animation_name	citation	gsys::GetAnimationResourceName	libs/include/gsys/gsys_VfxBlurModule.h
 80fcabe0	resource_source_clear_cache	citation+replace	engine::res::ResourceSource::ClearCache	libs/include/engine/engine_Resource.h
@@ -1274,6 +1275,10 @@ address	label	how	symbol	file
 814e69f0	-	citation	nn::vfx::StandardHeap::Dump	libs/include/nn/vfx/vfx_StandardHeap.h
 814e6be0	-	citation	nn::util::MatrixConvert	libs/include/nn/util/util_Matrix.h
 815020a0	smaa_graphics	citation	gsys::SmaaNetwork::DrawGraphics	libs/include/gsys/gsys_Smaa.h
+81503090	ndsr_texture_init	citation+replace	gsys::SmaaTextureSet::Initialize	libs/include/gsys/gsys_Smaa.h
+81503280	ndsr_compute_programs_init	citation	gsys::SmaaPrograms::Initialize	libs/include/gsys/gsys_Smaa.h
+81503b80	ndsr_layers_init	citation	gsys::InitializeLayers	libs/src/gsys/gsys_SmaaSetup.cpp
+81503ce0	ndsr_networks_init	citation	gsys::InitializeLayers	libs/src/gsys/gsys_SmaaSetup.cpp
 815044e0	sead_szs_decode	citation	sead::SzsDecompressor::Decode	libs/include/sead/sead_Decompressor.h
 81519e90	ui_picture_masks	replace	ui2d::Picture::WriteMasks	libs/include/ui2d/ui2d_Picture.h
 8152f260	font_glyph_tex_init	replace	ui2d::GlyphTexture::Make	libs/include/ui2d/ui2d_GlyphTexture.h

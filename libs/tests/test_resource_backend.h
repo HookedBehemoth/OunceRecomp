@@ -47,5 +47,8 @@
     bool TexturePoolInitialize(void*, void*, s64, s32) override { return true; } \
     bool SamplerInitFiltered(void*, void*, u32, u32) override { return true; } \
     u64 MemoryPoolGetBufferAddress(const void*) override { return 0; } \
+    u64 MemoryPoolGetSize(const void*) override { return 0; } \
+    void TextureBuilderSetSwizzle(void*, u32, u32, u32, u32) override {} \
+    void TextureBuilderSetDepthStencilMode(void*, u32) override {} \
     void MemoryPoolSetDebugLabel(void*, const char*) override {} \
     void MemoryPoolMapVirtual(void*, s32, const void*) override {} \

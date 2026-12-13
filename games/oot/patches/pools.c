@@ -85,11 +85,7 @@ PATCH_AT(0x809e3684, word(0x94162633), before, none, pools_terrain_tiles) { nvn_
 PATCH_AT(0x809e3684, word(0x94162633), after, none, pools_terrain_tiles_end) { nvn_pool_role_end(); }
 
 /* ---- memory the CPU and the GPU both write or read ---- */
-/* NDSR's networks' pool (0x64, 0.5 MB, 0x80f71c10): its programs, and the weights the CPU writes in the set-up; the network
-   program binds the weights (+0x70a00) as a written storage buffer, so the pool is shared, not watched */
-PATCH_FUNC(0x80f71a00, word(0xd503237f), body(0xe6b4bb892a0f8c6d), aapcs, x0, pools_ndsr, orig) {
-    ROLE("ndsr_network_setup", NVN_POOL_ROLE_SHARED);
-}
+/* (NDSR's networks' pool: libs' gsys::SmaaNetwork::Setup, ndsr_network_setup, makes it shared) */
 /* gsys_vfx_mgr_init: NintendoWare Vfx3's pools (through gfx_memory_pool_init): six dynamic buffers (0x24), the resource pool
    (0x22, 88 MB) whose GPU emitters' particle records the CPU's setters write and the compute programs update in place,
    0xa4 and 0x0a pools */

@@ -230,7 +230,7 @@ work are in [nvn-ownership.md](nvn-ownership.md).
 | `dta_virtual_pool_create` 0x811c9ba0 | transient textures' virtual pool | create | once | game, with a patch | pools.c gives the role; called by dta_pool_record_create, which libs calls as the game's | 151 |
 | `dta_pool_record_create` 0x80c49380 | transient textures' memory record | create | rare | game, with a patch | libs calls it as the game's; port | 166 |
 | `gfx_shader_initialize` 0x812c42c0 | shader memory (with 812c3d60, 80b65f00) | create, write | per program file | game, with a patch | pools.c gives the role; libs makes programs through spine_program_create, the pool is the game's | 778 |
-| `ndsr_network_setup` 0x80f71a00 | upscaler network's memory | create, map, flush | once per network | game, with a patch | ndsr.c and pools.c | 629 |
+| `ndsr_network_setup` 0x80f71a00 | upscaler network's memory | create, map, flush | once per network | libs (gsys::SmaaNetwork::Setup, gsys_SmaaSetup.cpp; the pool role there) | - | 629 |
 | `ndve_programs_init_b` 0x82105e20 | movie network's memory (82104d20, 8210aae0, 8210a8c0, 82108500) | create, map | per movie | game, with a patch | hrhost/game_movie.h: not used | 312 |
 | `f_8093f4e0` | pools freed (23 functions call nvnMemoryPoolFinalize; 80522050, 8079cb90, 80b5b7a0 and others) | free | on unload | game | goes with the makers | 84 |
 | `gfx_buffer_map` 0x800a8df0 | the shared buffer map (44 callers: all in the rows above) | map | per write | game | goes with its callers | 5 |

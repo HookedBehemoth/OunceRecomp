@@ -435,12 +435,15 @@ replace	movie_renderer_copy_frame	0x83b82250	none	x0,x1,w2,w3	0	game::MovieRende
 replace	movie_renderer_destruct	0x83b81a80	none	x0	0	game::MovieRenderer::Destruct	void()	libs/include/game/game_MovieRenderer.h:44
 replace	movie_renderer_finalize	0x83b81b60	none	x0	0	game::MovieRenderer::Finalize	void()	libs/include/game/game_MovieRenderer.h:42
 replace	movie_renderer_init	0x83b81bd0	none	x0,s0,x1,x2,w3,w4	0	game::MovieRenderer::Init	void(float, void *, void *, unsigned int, unsigned int)	libs/include/game/game_MovieRenderer.h:40
-replace	ndsr_layer_draw	0x802711b0	none	x0,x1,x2	0	gsys::SmaaLayer::Draw	void(agl::DrawHolder &, const gsys::SmaaLayer::Target &)	libs/include/gsys/gsys_Smaa.h:171
+guest_call	ndsr_graphics_programs_init	0x815023d0	none	x0,x1,x2,x3	0	gsys::SmaaNetwork::InitializeGraphics	void(void *, void *, const gsys::SmaaTextureCallbacks &, const void *)	libs/include/gsys/gsys_Smaa.h:189
+replace	ndsr_layer_draw	0x802711b0	none	x0,x1,x2	0	gsys::SmaaLayer::Draw	void(agl::DrawHolder &, const gsys::SmaaLayer::Target &)	libs/include/gsys/gsys_Smaa.h:301
 wrap	ndsr_network_build	0x80f718a0	x0	x0,x1,x2,x3,x4,x5	0	hrhost::BuildUpscaleNetwork	gsys::UpscaleNetwork *(hrhost::NdsrRatios *, unsigned long, unsigned long, unsigned long, unsigned long, unsigned long, engine::Original<gsys::UpscaleNetwork *(hrhost::NdsrRatios *, unsigned long, unsigned long, unsigned long, unsigned long, unsigned long)>)	hrhost/game_ndsr.h:25
-guest_call	ndsr_network_run_kind1	0x81502210	none	x0,x1,x2	0	gsys::UpscaleNetwork::RunFixed	void(void *, const gsys::UpscaleArguments &)	libs/include/gsys/gsys_Smaa.h:81
-guest_call	ndsr_network_run_kind2	0x815022c0	none	x0,x1,x2	0	gsys::UpscaleNetwork::RunVariable	void(void *, const gsys::UpscaleArguments &)	libs/include/gsys/gsys_Smaa.h:82
+guest_call	ndsr_network_run_kind1	0x81502210	none	x0,x1,x2	0	gsys::UpscaleNetwork::RunFixed	void(void *, const gsys::UpscaleArguments &)	libs/include/gsys/gsys_Smaa.h:211
+guest_call	ndsr_network_run_kind2	0x815022c0	none	x0,x1,x2	0	gsys::UpscaleNetwork::RunVariable	void(void *, const gsys::UpscaleArguments &)	libs/include/gsys/gsys_Smaa.h:212
 guest_call	ndsr_network_run_kind3	0x80271a60	none	x0,x1,x2	0	hrhost::guest::RunUpscaleNetworkLight	void(gsys::UpscaleNetwork *, void *, const gsys::UpscaleArguments &)	hrhost/game_functions.h:26
+replace	ndsr_network_setup	0x80f71a00	x0	x0,x1,x2	0	gsys::SmaaNetwork::Setup	gsys::SmaaNetwork *(void *, unsigned long, const gsys::SmaaNetworkSource &)	libs/include/gsys/gsys_Smaa.h:187
 guest_call	ndsr_stage_settings	0x80ea3470	none	x0	0	gsys::UpdateUpscaleSettings	void(gsys::RmScene &)	libs/include/gsys/gsys_ResolutionControl.h:166
+replace	ndsr_texture_init	0x81503090	none	x0,w1,x2	0	gsys::SmaaTextureSet::Initialize	void(int, const gsys::SmaaTextureSource &)	libs/include/gsys/gsys_Smaa.h:68
 guest_call	object3100_view_end	0x835a5a20	none	x0,w1	0	gsys::EndViewObject3100	void(void *, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:13
 replace	occl_gating_c	0x83607e80	none	x0,x1,w2	0	gsys::ShapeOcclusionQuery::DrawIndexStream	void(agl::DrawHolder &, unsigned int) const	libs/include/gsys/gsys_ModelUnit.h:1303
 name	occl_grid_item_callback	0x8067c110	w0	x0	0	gsys::PipelineAsModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1447
@@ -698,8 +701,8 @@ replace	sky_atmosphere_block_write	0x8049a0c0	none	x0,w1,s0,s1,s2	0	gsys::WriteS
 guest_call	sky_bake_on_demand_gate	0x80291850	none	x0,x1,w2	0	gsys::BakeSkyOnDemand	void(gsys::RmSkyGround &, agl::DrawHolder &, unsigned int)	libs/include/gsys/gsys_SkyTables.h:13
 replace	sky_dims_block_write	0x808462f0	none	x0	0	gsys::WriteSkyDimsBlock	void(gsys::RmSkyGround &)	libs/include/gsys/gsys_SkyAtmosphere.h:72
 guest_call	sky_model_draw	0x802b9490	none	x0,x1,x2,x3,w4	0	hrhost::guest::DrawSkyModel	void(void *, agl::DrawHolder &, const void *, void *, unsigned int)	hrhost/game_functions.h:27
-guest_call	smaa_draw	0x83621ef0	none	x0,x1,w2,x3,x4,x5	0	gsys::SmaaSettings::Draw	void(agl::DrawHolder &, unsigned int, agl::RenderBuffer &, const agl::Viewport &, agl::TextureSamplerData &)	libs/include/gsys/gsys_Smaa.h:199
-guest_call	smaa_graphics	0x815020a0	none	x0,x1,x2	0	gsys::SmaaNetwork::DrawGraphics	void(void *, const gsys::SmaaGraphicsArguments &)	libs/include/gsys/gsys_Smaa.h:67
+guest_call	smaa_draw	0x83621ef0	none	x0,x1,w2,x3,x4,x5	0	gsys::SmaaSettings::Draw	void(agl::DrawHolder &, unsigned int, agl::RenderBuffer &, const agl::Viewport &, agl::TextureSamplerData &)	libs/include/gsys/gsys_Smaa.h:329
+guest_call	smaa_graphics	0x815020a0	none	x0,x1,x2	0	gsys::SmaaNetwork::DrawGraphics	void(void *, const gsys::SmaaGraphicsArguments &)	libs/include/gsys/gsys_Smaa.h:194
 guest_call	snapshot_request_move	0x836ccd80	none	x0,x1	0	gsys::MoveSnapshotRequest	void(void *, void *)	libs/include/gsys/gsys_GameScene.h:34
 guest_call	snapshot_request_repeat	0x836cd3e0	none	x0	0	gsys::RepeatSnapshotRequest	void(void *)	libs/include/gsys/gsys_GameScene.h:33
 name	ssb_alignment_get	0x80365940	w0	x0	0	agl::ShaderStorageBlock::HasStorageAlignment	bool() const	libs/include/agl/agl_DrawContext.h:478
@@ -1290,7 +1293,9 @@ virtual	vt_shape_item+0x40	0x84c2a130	none	x0,x1	0	gsys::ShapeItemOfGame::GetSph
 virtual	vt_shape_item+0x50	0x84c2a130	w0	x0,x1	0	gsys::ShapeItemOfGame::TestLod	bool(gsys::ShapeViewLocals &) const	libs/include/gsys/gsys_ModelUnit.h:1412
 virtual_is	vt_shape_item+0x58=draw_occlusion_helper	0x84c2a130	w0	x0	0	gsys::ShapeItemOfModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1428
 virtual	vt_shape_item+0x60	0x84c2a130	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPassWord	unsigned int(int) const	libs/include/gsys/gsys_ModelUnit.h:1415
-virtual	vt_smaa_output_delegate+0x0	0x84baa360	none	x0,x1,x2	0	gsys::SmaaOutput::Draw	void(agl::DrawHolder &, gsys::SmaaInput &)	libs/include/gsys/gsys_Smaa.h:223
+virtual	vt_smaa_descriptors+0x10	0x84c1f558	w0	x0,x1,x2	0	gsys::SmaaDescriptors::RegisterTexture	int(const void *, const void *)	libs/include/gsys/gsys_Smaa.h:75
+virtual	vt_smaa_descriptors+0x20	0x84c1f558	w0	x0,x1	0	gsys::SmaaDescriptors::RegisterSampler	int(const void *)	libs/include/gsys/gsys_Smaa.h:77
+virtual	vt_smaa_output_delegate+0x0	0x84baa360	none	x0,x1,x2	0	gsys::SmaaOutput::Draw	void(agl::DrawHolder &, gsys::SmaaInput &)	libs/include/gsys/gsys_Smaa.h:353
 virtual_is	vt_stub_model_a+0x308=model_stub_draw_nothing_a	0x84bab8e0	w0	x0	0	gsys::EmptyStubModelA::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1453
 virtual_is	vt_stub_model_b+0x308=model_stub_draw_nothing_b	0x84b44a90	w0	x0	0	gsys::EmptyStubModelB::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1456
 virtual_is	vt_stub_model_blend+0x308=model_stub_blend_draw	0x84bab5c0	w0	x0	0	gsys::BlendStubModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1450

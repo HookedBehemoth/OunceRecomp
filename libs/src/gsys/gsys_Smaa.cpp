@@ -147,11 +147,11 @@ void Blend(void* pCmd, const ComputeArguments& arguments, const SmaaPrograms& pr
 void RunCompute(void* pCmd, const ComputeArguments& arguments, const SmaaNetwork& network) {
     nn::gfx::CommandBuffer cmd(pCmd);
     const SmaaPrograms& programs = network.programs;
-    const u64 colorTexture = nn::gfx::GetTextureHandle(&network.pDevice, arguments.color.id, network.colorSampler);
+    const u64 colorTexture = nn::gfx::GetTextureHandle(&network.pDevice, arguments.color.id, network.samplers[SmaaNetwork::Sampler_Linear].id);
     const u64 edgeImage = nn::gfx::GetImageHandle(&network.pDevice, arguments.edge.id);
-    const u64 edgeTexture = nn::gfx::GetTextureHandle(&network.pDevice, arguments.edge.id, network.linearSampler);
+    const u64 edgeTexture = nn::gfx::GetTextureHandle(&network.pDevice, arguments.edge.id, network.samplers[SmaaNetwork::Sampler_NearestBorder].id);
     const u64 weightsImage = nn::gfx::GetImageHandle(&network.pDevice, arguments.weightsImage);
-    const u64 weightsTexture = nn::gfx::GetTextureHandle(&network.pDevice, arguments.weights.id, network.linearSampler);
+    const u64 weightsTexture = nn::gfx::GetTextureHandle(&network.pDevice, arguments.weights.id, network.samplers[SmaaNetwork::Sampler_NearestBorder].id);
     const u64 outputImage = nn::gfx::GetImageHandle(&network.pDevice, arguments.outputImage);
 
     ClearTextures(pCmd, arguments);
@@ -161,7 +161,7 @@ void RunCompute(void* pCmd, const ComputeArguments& arguments, const SmaaNetwork
     const u64 images[] = {edgeImage, weightsImage, outputImage};
     cmd.BindImages(kStageCompute, 0, 3, images);
     constexpr s32 kFirstTexture = 3;
-    const u64 textures[] = {colorTexture, edgeTexture, weightsTexture, programs.lookupTexture, 0};
+    const u64 textures[] = {colorTexture, edgeTexture, weightsTexture, programs.GetLookupTexture(), 0};
     cmd.BindTextures(kStageCompute, kFirstTexture, 5, textures);
     constexpr s32 kFirstBlock = 8;
     constexpr s32 kArgumentBlock = 10;

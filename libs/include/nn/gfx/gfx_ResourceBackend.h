@@ -31,6 +31,8 @@ public:
     virtual void* MemoryPoolMap(void* pPool) = 0;
     /// The GPU address of the pool's start, as its buffers see it (nvnMemoryPoolGetBufferAddress)
     virtual u64 MemoryPoolGetBufferAddress(const void* pPool) = 0;
+    /// The pool's size (nvnMemoryPoolGetSize)
+    virtual u64 MemoryPoolGetSize(const void* pPool) = 0;
     /// nvnMemoryPoolSetDebugLabel
     virtual void MemoryPoolSetDebugLabel(void* pPool, const char* pLabel) = 0;
     /// nvnMemoryPoolMapVirtual: the requests' (NVNmappingRequest, 0x28 bytes each) physical ranges mapped into a virtual
@@ -148,6 +150,8 @@ public:
     virtual void TextureBuilderSetSamples(void* pBuilder, s32 samples) = 0;
     virtual void TextureBuilderSetStride(void* pBuilder, s64 stride) = 0;
     virtual void TextureBuilderSetPackagedTextureLayout(void* pBuilder, const void* pLayout) = 0;
+    virtual void TextureBuilderSetSwizzle(void* pBuilder, u32 r, u32 g, u32 b, u32 a) = 0;
+    virtual void TextureBuilderSetDepthStencilMode(void* pBuilder, u32 mode) = 0;
 
     // The fixed-function states' native objects (gfx_StateInfo.cpp builds them)
     virtual void BlendStateSetDefaults(void*) {}

@@ -208,6 +208,7 @@
     NVN_PROC(uint32_t, MemoryPoolGetFlags, (void* pPool), pPool) \
     NVN_PROC(void*, MemoryPoolMap, (const void* pPool), pPool) \
     NVN_PROC(uint64_t, MemoryPoolGetBufferAddress, (const void* pPool), pPool) \
+    NVN_PROC(uint64_t, MemoryPoolGetSize, (const void* pPool), pPool) \
     NVN_PROC(void, MemoryPoolFlushMappedRange, (void* pPool, int64_t offset, uint64_t size), pPool, offset, size) \
     NVN_PROC(void, MemoryPoolSetDebugLabel, (void* pPool, const char* pLabel), pPool, pLabel) \
     NVN_PROC(uint32_t, MemoryPoolMapVirtual, (void* pPool, int32_t count, const void* pRequests), pPool, count, pRequests) \
