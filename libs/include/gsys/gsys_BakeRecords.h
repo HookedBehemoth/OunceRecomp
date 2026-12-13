@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_DrawContext.h"
+#include "engine/engine_Boundary.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_Delegate1.h"
@@ -12,6 +13,22 @@ namespace agl {
 namespace gsys {
 
 struct BakeData;
+struct BakeRecordBuffer;
+
+/// A bake data element (bkdat DataElement, bake_data_element_parse): its models' records
+struct GUEST_CLASS(vt_bake_data_element) BakeDataElement {
+    /// Its record total (+0x84)
+    GUEST_VIRTUAL(0x70) s32 GetRecordCount() const;
+    /// bake_records_fill: its records written at *ppCursor, which it moves past them, with the textures' handles;
+    /// whether it could
+    GUEST_VIRTUAL(0x88) bool FillRecords(u8** ppCursor, const u64* pHandles, s32 handleCount) const;
+};
+
+/// The bake-records manager's second base (at its +0x08): what a slot's ranges reach the buffer by
+struct GUEST_CLASS(vt_bake_record_source) BakeRecordSource {
+    /// The record buffer (the manager's +0x10)
+    GUEST_VIRTUAL(0x0) BakeRecordBuffer* GetBuffer() const;
+};
 
 /// The records the shaders read for the baked materials
 struct BakeRecordBuffer {
@@ -31,15 +48,20 @@ static_assert(sizeof(BakeRecordBuffer) == 0xd0);
 
 /// A slot's records of one data element
 struct BakeRecordRange {
+    static constexpr s32 HandleCount = 2;
+
     virtual ~BakeRecordRange() = default;
 
-    const void* pElement = nullptr;              // +0x08
+    /// The element's records into the buffer at the first record, flushed when they all fit (the place, the element
+    /// and the textures' handles there); false when it could not, or they did not fill the element's count
+    GUEST_REPLACE(probe_storage_records_write) bool WriteRecords(const BakeRecordSource& source) const;
+
+    const BakeDataElement* pElement = nullptr;   // +0x08
     const BakeRecordBuffer* pBuffer = nullptr;   // +0x10
-    u64 unk18 = 0;
-    u64 unk20 = 0;
+    u64 handles[HandleCount] = {};               // +0x18: the element's textures'
     s32 firstRecord = 0;                         // +0x28
     u8 isPlaced = 0;                             // +0x2c
-    u8 unk2d = 0;
+    u8 hasHandles = 0;                           // +0x2d: bit 0: bake_records_textures_request made them
 };
 static_assert(NN_OFFSETOF(BakeRecordRange, firstRecord) == 0x28);
 static_assert(sizeof(BakeRecordRange) == 0x30);

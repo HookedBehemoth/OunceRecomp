@@ -168,3 +168,5 @@
 84c1abe8 vt_gpu_pool_heap_fixed # a heap pool of bumped blocks (+0 Alloc f_834bd930, +8 CanAlloc f_834bd990, +0x18 f_834bda30): agl::detail::MemoryPoolHeapFixed
 84c1ac50 vt_gpu_pool_heap_ranged # a heap pool of a range heap's blocks (+0 f_834bdaa0, +8 gpu_pool_ranged_can_alloc, +0x20 gpu_pool_ranged_free_units): agl::detail::MemoryPoolHeapRanged
 84c1acb8 vt_gpu_pool_range_heap # a ranged heap pool's sead heap of offsets (gpu_pool_range_heap_construct): agl::detail::PoolRangeHeap
+84c7a298 vt_bake_data_element   # bkdat DataElement (bake_data_element_parse): +0x70 its record total (+0x84, f_80861430), +0x88 bake_records_fill
+84c7d598 vt_bake_record_source  # the bake-records manager's second base, at its +0x08 (primary vtable 0x84c7d550): +0x00 its record buffer (f_80c4e9e0, +0x10 of the manager), +0x10 bake_records_first_index

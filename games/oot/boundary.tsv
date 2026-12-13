@@ -468,6 +468,7 @@ replace	probe_calc_fields_write	0x806ace20	none	x0	0	gsys::ProbeManager::Update	
 guest_call	probe_calc_stream_gate	0x806ad110	none	x0	0	gsys::ProbeScene::UpdateStream	void()	libs/include/gsys/gsys_BakeStream.h:338
 replace	probe_calc_stream_write	0x806ad760	none	x0	0	gsys::LightProbeStorage::Update	void()	libs/include/gsys/gsys_LightProbeStorage.h:214
 guest_call	probe_objects_draw	0x835bc620	none	x0,x1,w2,w3	0	gsys::DrawProbeObjects	void(void *, agl::DrawHolder &, unsigned int, unsigned int)	libs/include/gsys/gsys_GameScene.h:26
+replace	probe_storage_records_write	0x80c4e880	w0	x0,x1	0	gsys::BakeRecordRange::WriteRecords	bool(const gsys::BakeRecordSource &) const	libs/include/gsys/gsys_BakeRecords.h:57
 guest_call	profiler_begin	0x8006e970	none	x0,x1,w2	0	agl::BeginProfiler	void(void *, void *, unsigned int)	libs/include/agl/agl_GameLayer.h:28
 guest_call	program_shaders_select	0x8353a610	none	x0	0	agl::SelectProgramShaders	void(void *)	libs/include/agl/agl_GameLayer.h:24
 replace	proj_shadow_items_update	0x805283d0	none	x0	0	gsys::SunShadowModule::UpdateFrame	void()	libs/include/gsys/gsys_SunShadow.h:1516
@@ -910,6 +911,9 @@ replace	volume_fog_update	0x80491580	none	x0,x1,x2	0	gsys::UpdateVolumeFog	void(
 guest_call	volume_mask_camera_set	0x834c2630	none	s0,s1,x0,w1,x2,x3	0	gsys::SetVolumeMaskCamera	void(float, float, void *, unsigned int, const void *, const void *)	libs/include/gsys/gsys_GameScene.h:28
 guest_call	volume_mask_draw	0x834c47d0	none	x0,x1,w2,x3	0	gsys::DrawVolumeMaskTarget	void(void *, agl::DrawHolder &, unsigned int, void *)	libs/include/gsys/gsys_GameScene.h:30
 guest_call	volume_mask_models_draw	0x834c1e80	none	x0,x1,w2	0	gsys::DrawVolumeMaskModels	void(void *, agl::DrawHolder &, unsigned int)	libs/include/gsys/gsys_GameScene.h:29
+virtual	vt_bake_data_element+0x70	0x84c7a298	w0	x0	0	gsys::BakeDataElement::GetRecordCount	int() const	libs/include/gsys/gsys_BakeRecords.h:21
+virtual	vt_bake_data_element+0x88	0x84c7a298	w0	x0,x1,x2,w3	0	gsys::BakeDataElement::FillRecords	bool(unsigned char **, const unsigned long *, int) const	libs/include/gsys/gsys_BakeRecords.h:24
+virtual	vt_bake_record_source+0x0	0x84c7d598	x0	x0	0	gsys::BakeRecordSource::GetBuffer	gsys::BakeRecordBuffer *() const	libs/include/gsys/gsys_BakeRecords.h:30
 virtual	vt_cube_filter_curve+0x0	0x84c1b2e8	none	x0,s0,x1	0	agl::env::CubeFilter::Curve::Apply	void(float, float *) const	libs/include/agl/agl_CubeFilter.h:26
 virtual	vt_cube_filter_curve+0x8	0x84c1b2e8	w0	x0	0	agl::env::CubeFilter::Curve::IsOn	bool() const	libs/include/agl/agl_CubeFilter.h:27
 virtual	vt_cube_listener+0x0	0x84c849b0	none	x0,x1,x2	0	agl::env::CubeCaptureListener::OnCapture	void(agl::DrawHolder &, agl::env::CubeCaptureEvent &)	libs/include/agl/agl_CubeMap.h:653

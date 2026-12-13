@@ -46,6 +46,25 @@ void BakeRecordBuffer::Flush(u64 size) const {
     agl::detail::FlushMappedRange(pPool, static_cast<s64>(first), static_cast<s64>(end - first));
 }
 
+bool BakeRecordRange::WriteRecords(const BakeRecordSource& source) const {
+    if (isPlaced != 1 || (hasHandles & 1) == 0 || pElement == nullptr) return false;
+    const BakeRecordBuffer* pRecordBuffer = source.GetBuffer();
+    if (pRecordBuffer == nullptr || pRecordBuffer->memory.GetSize() < BakeRecordBuffer::RecordSize) return false;
+    auto* pRecords = static_cast<u8*>(pRecordBuffer->GetRecords());
+    if (pRecords == nullptr) return false;
+    u8* const pFirst = pRecords + static_cast<s64>(firstRecord) * BakeRecordBuffer::RecordSize;
+    u8* pCursor = pFirst;
+    if (!pElement->FillRecords(&pCursor, handles, HandleCount)) return false;
+    const s32 count = pElement->GetRecordCount();
+    const bool isFilled = pFirst == pCursor - static_cast<s64>(count) * BakeRecordBuffer::RecordSize;
+    if (count < 1 || !isFilled) return isFilled;
+    const agl::ShaderStorageBlock& block = pRecordBuffer->block;
+    agl::detail::FlushCpuCache(block.GetMemoryPool(),
+                               block.GetMemoryPoolOffset() + static_cast<u64>(static_cast<s64>(firstRecord)) * BakeRecordBuffer::RecordSize,
+                               static_cast<u64>(static_cast<s64>(count)) * BakeRecordBuffer::RecordSize);
+    return true;
+}
+
 bool BakeRecordManager::Initialize(const BakeRecordConfig& config) {
     if (config.elementCount > kElementCountMax || config.slotCount <= 0 || config.recordsPerSlot <= 0) return false;
     slotCount = config.slotCount;

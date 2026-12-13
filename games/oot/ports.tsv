@@ -809,6 +809,7 @@ address	label	how	symbol	file
 80c4e1d0	agl_span_flush	replace	agl::GPUMemAddress::FlushCpuCache	libs/include/agl/agl_GPUMemBlock.h
 80c4e250	storage_block_create	citation	gsys::BakeRecordManager::Initialize	libs/include/gsys/gsys_BakeRecords.h
 80c4e570	bake_records_first_index	citation	gsys::BakeRecordManager::GetFirstRecord	libs/include/gsys/gsys_BakeRecords.h
+80c4e880	probe_storage_records_write	replace	gsys::BakeRecordRange::WriteRecords	libs/include/gsys/gsys_BakeRecords.h
 80c4fc60	-	citation	gsys::GpuTimestampSet::Clear	libs/include/gsys/gsys_DynamicResolution.h
 80c55150	model_view_param_set	citation	gsys::SetModelViewParam	libs/include/gsys/gsys_ModelUnit.h
 80c583d0	ubo_object_flush	replace	agl::UniformBlock::FlushElement	libs/include/agl/agl_DrawContext.h
@@ -1591,6 +1592,7 @@ address	label	how	symbol	file
 83ad18e0	texres_retry_thread	replace	agl::TexResMgr::OnRetryMessage	libs/include/agl/agl_TexResMgr.h
 83ad1c90	texres_bind_anim_texture	replace	agl::TexResMgr::BindMaterialAnimTexture	libs/include/agl/agl_TexResMgr.h
 83ad1ea0	texres_anim_texture_release	citation+replace	agl::TexResMgr::ReleaseMaterialAnimTexture	libs/include/agl/agl_TexResMgr.h
+83ad7f40	bake_records_fill	citation	gsys::BakeDataElement::FillRecords	libs/include/gsys/gsys_BakeRecords.h
 83b0e200	bake_entry_words_build	citation	gsys::BakeEntry::BuildWords	libs/include/gsys/gsys_BakeEntry.h
 83b12590	-	citation	gsys::BakeRecordManager::Finalize	libs/include/gsys/gsys_BakeRecords.h
 83b50540	res_effect_model_request	citation	gsys::RequestEffectModel	libs/include/gsys/gsys_VfxModelRenderer.h
