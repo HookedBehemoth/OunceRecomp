@@ -56,6 +56,25 @@ static_assert(NN_OFFSETOF(StreamIndexRange, firstIndex) == 0x24);
 static_assert(NN_OFFSETOF(StreamIndexRange, indexCount) == 0x28);
 static_assert(sizeof(StreamIndexRange) == 0x38);   // (terrain_streams_create's)
 
+/// A rotation's 3 x 3 matrix, by rows
+struct RotationMatrix {
+    nn::util::Float3 rows[3];
+};
+static_assert(sizeof(RotationMatrix) == 0x24);
+
+/// The vector made one long in place; its length back (0 for almost none; an infinite one scaled down first) (the engine's)
+GUEST_CALL(math_vec3_normalize) f32 NormalizeVector(nn::util::Float3* pVector);
+/// The quaternion that turns from into to (both one long); false (and a half turn) when they are almost opposite (the engine's)
+GUEST_CALL(quat_make_vector_rotation) bool MakeVectorRotation(nn::util::Float4* pOut, const nn::util::Float3& from, const nn::util::Float3& to);
+/// The rotation by angle radians about the axis (the engine's)
+GUEST_CALL(mtx33_make_axis_rotation) void MakeAxisRotation(f32 angle, RotationMatrix* pOut, const nn::util::Float3& axis);
+
+/// An arrow from `from` to `to`, lit (system program DevUtil): a cone of the radius twice over at its tip, on a cylinder
+/// of the radius
+GUEST_REPLACE(agl_shaded_arrow_draw) void DrawShadedArrow(f32 radius, DrawHolder& holder, const nn::util::Float3& from, const nn::util::Float3& to,
+                                                          const nn::util::Float4& color, const nn::util::Float4& ambient,
+                                                          const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection);
+
 /// A sphere of the colour through viewProjection * model (system program ColorQuad's default variation)
 GUEST_REPLACE(agl_color_sphere_draw) void DrawColorSphere(DrawHolder& holder, const nn::util::Float4& color,
                                                           const nn::util::MatrixRowMajor4x3f& model,

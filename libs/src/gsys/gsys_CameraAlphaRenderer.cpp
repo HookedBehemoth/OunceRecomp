@@ -107,9 +107,9 @@ void CameraAlphaItem::Draw(agl::DrawHolder& holder, u32 location, bool lines) co
         pLines = &meshes.spheres[2].lines;
         break;
     case CameraAlphaShape::kShape2:
-        pVertexArray = &vertexArrays.unk3c8;
-        pTriangles = &meshes.unk2e70[2];
-        pLines = &meshes.unk2fa8[2];
+        pVertexArray = &vertexArrays.cone;
+        pTriangles = &meshes.cones[2];
+        pLines = &meshes.coneLines[2];
         break;
     default:
         return;

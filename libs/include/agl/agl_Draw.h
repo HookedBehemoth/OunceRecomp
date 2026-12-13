@@ -790,8 +790,8 @@ struct PrimitiveShapeMeshes {
     IndexStream cylinders[3]{};               // +0x23c0: the unit cylinder's triangles, levels 0..2
     IndexStream cylinderLines[3]{};           // +0x24f8: its lines
     u8 unk2630[0x2e70 - 0x2630] = {};
-    IndexStream unk2e70[3]{};                 // +0x2e70: a shape's triangles, levels 0..2
-    IndexStream unk2fa8[3]{};                 // +0x2fa8: its lines
+    IndexStream cones[3]{};                   // +0x2e70: the unit cone's triangles, levels 0..2 (agl_shaded_arrow_draw's head)
+    IndexStream coneLines[3]{};               // +0x2fa8: its lines
     u8 unk30e0[0x3e50 - 0x30e0] = {};
     IndexStream shadedSphere{};               // +0x3e50: the lit sphere's (agl_shaded_sphere_draw)
 };
@@ -801,15 +801,15 @@ static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, unke90) == 0xe90);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, spheres) == 0x15e0);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, cylinders) == 0x23c0);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, cylinderLines) == 0x24f8);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, unk2e70) == 0x2e70);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, unk2fa8) == 0x2fa8);
+static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, cones) == 0x2e70);
+static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, coneLines) == 0x2fa8);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, shadedSphere) == 0x3e50);
 
 struct PrimitiveShapeVertexArrays {
     u8 unk000[8] = {};
     VertexArray box;                          // +0x008
     VertexArray unk1e8;                       // +0x1e8
-    VertexArray unk3c8;                       // +0x3c8
+    VertexArray cone;                         // +0x3c8
     VertexArray cylinder;                     // +0x5a8
     VertexArray unk788;                       // +0x788
     VertexArray unk968;                       // +0x968
@@ -824,7 +824,7 @@ struct PrimitiveShapeVertexArrays {
 };
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, box) == 0x008);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, unk1e8) == 0x1e8);
-static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, unk3c8) == 0x3c8);
+static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, cone) == 0x3c8);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, cylinder) == 0x5a8);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, unk968) == 0x968);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, sphere) == 0xd28);

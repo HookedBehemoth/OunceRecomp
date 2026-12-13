@@ -155,6 +155,60 @@ void DrawShadedSphere(f32 radius, DrawHolder& holder, const nn::util::Float3& ce
     DrawIndices(sphere, holder, sphere.primitive, 1);
 }
 
+void DrawShadedArrow(f32 radius, DrawHolder& holder, const nn::util::Float3& from, const nn::util::Float3& to, const nn::util::Float4& color,
+                     const nn::util::Float4& ambient, const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection) {
+    constexpr nn::util::Float3 kUp = {0.0f, 1.0f, 0.0f};
+    constexpr nn::util::Float3 kLight = {-1.0f, -1.0f, -1.0f};
+    constexpr f32 kHalfTurn = 3.1415927f;
+    const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+    const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
+    const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::DevUtil);
+
+    const nn::util::Float3 delta = {to.x - from.x, to.y - from.y, to.z - from.z};
+    nn::util::Float3 direction = delta;
+    NormalizeVector(&direction);
+    nn::util::Float4 q;
+    const bool isTurned = MakeVectorRotation(&q, kUp, direction);
+    // the quaternion's matrix
+    const f32 y2 = q.y + q.y, x2 = q.x + q.x, z2 = q.z + q.z, w2 = q.w + q.w;
+    const f32 yy = q.y * y2, xx = q.x * x2, zz = q.z * z2;
+    const f32 xy = q.y * x2, xz = q.z * x2, yz = y2 * q.z;
+    const f32 zw = q.z * w2, xw = q.x * w2, yw = q.y * w2;
+    RotationMatrix r = {{
+        {(1.0f - yy) - zz, xy - zw, xz + yw},
+        {xy + zw, (1.0f - xx) - zz, yz - xw},
+        {xz - yw, yz + xw, (1.0f - xx) - yy},
+    }};
+    if (!isTurned) MakeAxisRotation(kHalfTurn, &r, kUp);
+
+    const f32 length = nn::util::math::sqrt(nn::util::math::fma(delta.z, delta.z, nn::util::math::fma(delta.x, delta.x, delta.y * delta.y)));
+    const f32 over = length - radius;
+    const f32 shaft = over > 0.0f ? over : 0.0f;   // (fmaxnm with 0)
+    const nn::util::Float3 base = {shaft * direction.x + from.x, shaft * direction.y + from.y, shaft * direction.z + from.z};
+
+    BindProgram(program, holder);
+    const f32 headRadius = radius + radius;
+    const nn::util::MatrixRowMajor4x3f head = {{
+        {headRadius * r.rows[0].x, headRadius * r.rows[0].y, headRadius * r.rows[0].z, (base.x + to.x) * 0.5f},
+        {headRadius * r.rows[1].x, headRadius * r.rows[1].y, headRadius * r.rows[1].z, (base.y + to.y) * 0.5f},
+        {headRadius * r.rows[2].x, headRadius * r.rows[2].y, headRadius * r.rows[2].z, (base.z + to.z) * 0.5f},
+    }};
+    SetShadedShapeConstants(holder, head, view, projection, color, ambient, kLight);
+    BindVertexStates(arrays.cone, holder);
+    BindVertexBuffers(arrays.cone, holder);
+    DrawIndices(meshes.cones[1], holder, meshes.cones[1].primitive, 1);
+
+    const nn::util::MatrixRowMajor4x3f body = {{
+        {radius * r.rows[0].x, shaft * r.rows[0].y, radius * r.rows[0].z, (base.x + from.x) * 0.5f},
+        {radius * r.rows[1].x, shaft * r.rows[1].y, radius * r.rows[1].z, (base.y + from.y) * 0.5f},
+        {radius * r.rows[2].x, shaft * r.rows[2].y, radius * r.rows[2].z, (base.z + from.z) * 0.5f},
+    }};
+    SetShadedShapeConstants(holder, body, view, projection, color, ambient, kLight);
+    BindVertexStates(arrays.cylinder, holder);
+    BindVertexBuffers(arrays.cylinder, holder);
+    DrawIndices(meshes.cylinders[1], holder, meshes.cylinders[1].primitive, 1);
+}
+
 void DrawIndexRange(const IndexStream& indices, DrawHolder& holder, u32 first, u32 count, u32 instances, s32 baseVertex, u32 baseInstance) {
     if (count == 0) return;
     const u64 address = nn::gfx::Buffer::GetAddress(&indices.buffer) + static_cast<u32>(indices.indexSize * first);
