@@ -2203,6 +2203,27 @@
 82105e20 ndve_programs_init_b             # work/assets/native/shader-stream.md 1.2: NDVE movie upscaler, the programs it makes at 0x821062ac # ?
 821066c0 ndve_programs_init_c             # work/assets/native/shader-stream.md 1.2: NDVE movie upscaler, the programs it makes at 0x8210676c # ?
 8210a8c0 ndve_programs_init_a             # work/assets/native/shader-stream.md 1.2: NDVE movie upscaler, the compute programs it makes at 0x8210aa40
+8210b460 roulibr_rouleau540_px1_33_dispatch # image RTTI: roulibr::nvn::internal::Rouleau540PX1_33's dispatch (its vtable's +0), an NDVE kernel's 16 compute passes
+8210c500 roulibr_lrblur_540_960_8_dispatch # image RTTI: roulibr::nvn::internal::LinearRegressionBlurComponent<540,960,8,4,3,16,12>'s dispatch (its vtable's +0), an NDVE kernel's one compute pass
+8210c6a0 roulibr_rouleau540_px1_5_dispatch # image RTTI: roulibr::nvn::internal::Rouleau540PX1_5's dispatch (its vtable's +0), an NDVE kernel's 15 compute passes
+8210d600 roulibr_lrblur_540_960_7_dispatch # image RTTI: roulibr::nvn::internal::LinearRegressionBlurComponent<540,960,7,3,2,16,24>'s dispatch (its vtable's +0), an NDVE kernel's one compute pass
+8210d7a0 roulibr_rouleau_yuvx2_540_960_dispatch # image RTTI: roulibr::nvn::internal::RouleauYUVX2Component<540,960,2,29,47,42,91,34,37,46>'s dispatch (its vtable's +0), an NDVE kernel's 14 compute passes
+8210e6b0 roulibr_lrblur_540_960_9_dispatch # image RTTI: roulibr::nvn::internal::LinearRegressionBlurComponent<540,960,9,2,1,16,12>'s dispatch (its vtable's +0), an NDVE kernel's one compute pass
+8210e850 roulibr_rouleau720_px1_dispatch  # image RTTI: roulibr::nvn::internal::Rouleau720PX1's dispatch (its vtable's +0), an NDVE kernel's 16 compute passes
+8210f8b0 roulibr_lrblur_720_1280_10_dispatch # image RTTI: roulibr::nvn::internal::LinearRegressionBlurComponent<720,1280,10,1,1,16,12>'s dispatch (its vtable's +0), an NDVE kernel's one compute pass
+8210fa50 roulibr_rouleau720_px1_5_dispatch # image RTTI: roulibr::nvn::internal::Rouleau720PX1_5's dispatch (its vtable's +0), an NDVE kernel's 15 compute passes
+82110970 roulibr_lrblur_720_1280_11_dispatch # image RTTI: roulibr::nvn::internal::LinearRegressionBlurComponent<720,1280,11,3,2,16,12>'s dispatch (its vtable's +0), an NDVE kernel's one compute pass
+82110b10 roulibr_rouleau_yuvx1_1080_1920_dispatch # image RTTI: roulibr::nvn::internal::RouleauYUVX1Component<1080,1920,5,47,42,35,34,37,25,29>'s dispatch (its vtable's +0), an NDVE kernel's 14 compute passes
+82111a20 roulibr_lrblur_1080_1920_12_dispatch # image RTTI: roulibr::nvn::internal::LinearRegressionBlurComponent<1080,1920,12,1,1,16,12>'s dispatch (its vtable's +0), an NDVE kernel's one compute pass
+82111bc0 roulibr_rouleau_rgbx1_1080_1920_dispatch # image RTTI: roulibr::nvn::internal::RouleauRGBX1Component<1080,1920,6,36,46,84,88,29,38,24,1,6>'s dispatch (its vtable's +0), an NDVE kernel's 12 compute passes
+82112910 roulibr_rouleau720_px1_5_residual_dispatch # image RTTI: roulibr::nvn::internal::Rouleau720PX1_5_Residual's dispatch (its vtable's +0), an NDVE kernel's 15 compute passes
+82113840 roulibr_rouleau_yuvx2_432_768_dispatch # image RTTI: roulibr::nvn::internal::RouleauYUVX2Component<432,768,26,16,56,26,54,17,42,34>'s dispatch (its vtable's +0), an NDVE kernel's 14 compute passes
+821146b0 roulibr_lrblur_432_768_31_dispatch # image RTTI: roulibr::nvn::internal::LinearRegressionBlurComponent<432,768,31,2,1,16,12>'s dispatch (its vtable's +0), an NDVE kernel's one compute pass
+82114850 roulibr_rouleau_yuvx2_360_640_dispatch # image RTTI: roulibr::nvn::internal::RouleauYUVX2Component<360,640,32,11,15,26,20,17,34,22>'s dispatch (its vtable's +0), an NDVE kernel's 14 compute passes
+82115720 roulibr_lrblur_360_640_35_dispatch # image RTTI: roulibr::nvn::internal::LinearRegressionBlurComponent<360,640,35,2,1,32,12>'s dispatch (its vtable's +0), an NDVE kernel's one compute pass
+821158c0 roulibr_rouleau_rgbx1_720_1280_dispatch # image RTTI: roulibr::nvn::internal::RouleauRGBX1Component<720,1280,36,29,39,11,20,13,36,11,1,4>'s dispatch (its vtable's +0), an NDVE kernel's 12 compute passes
+82116610 roulibr_rouleau_rgbx1_608_512_dispatch # image RTTI: roulibr::nvn::internal::RouleauRGBX1Component<608,512,37,25,27,12,15,8,13,4,1,4>'s dispatch (its vtable's +0), an NDVE kernel's 12 compute passes
+82117310 roulibr_rouleau_rgbx1_1440_2560_dispatch # image RTTI: roulibr::nvn::internal::RouleauRGBX1Component<1440,2560,44,60,62,93,55,60,54,42,1,60>'s dispatch (its vtable's +0), an NDVE kernel's 12 compute passes
 82118640 cxx_call_terminate               # docs/lifter2-abi-census.md: __clang_call_terminate: __cxa_begin_catch then std::terminate, noreturn
 8214e9a0 net_npln_worker                  # runtime/nn_applet.c: OoT's npln worker (site 0x8214eac0 waits on the account AsyncContext)
 823a6080 net_grpc_authority_table_arg     # docs/lifter-output.md, "Indirect calls and jumps": a gRPC pointer channel argument "grpc.target_authority_table" (x1 the pointer) with the vtable 0x84978ed8 (role)
