@@ -124,6 +124,9 @@ static int wm_held;       /* (an early freeze to come holds the WorldMgr until i
 static int wm_reset_in;               /* (frames frozen early until the WorldMgr's one update, a reset) */
 static int wm_reset_asked;            /* (that frame) */
 static volatile int wm_resetting;     /* (that update runs) */
+static volatile int frozen_frames;   /* (the frames frozen, this one counted) */
+/* (runtime/scenario.c wait_until frozen) */
+int game_frozen_frames(void) { return frozen ? frozen_frames : -1; }
 static int exposure_held;   /* (frozen, or an early freeze to come: the eye adaptation's averages as EV' reads them) */
 int oot_freeze_early_clocks_held(void), oot_freeze_early_pending(void);   /* (oot_scenario.c) */
 int oot_freeze_early_frame(void);
@@ -145,6 +148,7 @@ static void frame_start(void) {
     enum { WM_RESET_FRAMES = 30 };   /* (past the shading analyzer's 15 frames of averages and their readback) */
     if (oot_freeze_early_frame()) wm_reset_in = WM_RESET_FRAMES;
     frozen = hos_oot_freeze_asked;
+    frozen_frames = frozen ? frozen_frames + 1 : 0;
     if (!frozen) wm_reset_in = 0;
     else if (wm_reset_in > 0 && --wm_reset_in == 0) __atomic_store_n(&wm_reset_asked, 1, __ATOMIC_RELEASE);
     clocks_held = !frozen && oot_freeze_early_clocks_held();

@@ -6,6 +6,9 @@
      wait_until settled [<n>]      until the scene is settled (bench.c hos_scene_settled: Link in play, no load, no
                                    texture, shader, file or resource work: what streams in has come); with n: for n
                                    presents in a row
+     wait_until frozen <n>         until the world has stood still for n frames (the game's freeze: game_frozen_frames),
+                                   so that what still moves a share a frame while frozen has moved as often in every
+                                   run; a failure when it already stood still longer as the line starts
      wait <n>                      n presents
      press <button>[+<button>...] [<n>]   held for n presents (default 6), then let go for one
      hold <button>[+...]           held until released
@@ -41,6 +44,7 @@
 #include "hos.h"
 #include "os.h"
 #include "vk_list_api.h"
+#include "game_hooks.h"
 
 int hos_hid_button(const char *name, size_t n);   /* (nn_hid.c: a button's bit, -1 for no button of that name) */
 
@@ -208,9 +212,10 @@ static int parse_line(char *t, int line, Step *s, int *depth, int *open) {
     }
     char *end;
     if (!strcmp(word, "wait_until")) {
-        if (strcmp(a, "in_play") && strcmp(a, "settled")) goto bad;
-        s->op = OP_WAIT_UNTIL, s->kind = !strcmp(a, "settled"), s->n = n > 2 ? strtoll(b, &end, 10) : 1;
+        if (strcmp(a, "in_play") && strcmp(a, "settled") && strcmp(a, "frozen")) goto bad;
+        s->op = OP_WAIT_UNTIL, s->kind = !strcmp(a, "settled") ? 1 : !strcmp(a, "frozen") ? 2 : 0, s->n = n > 2 ? strtoll(b, &end, 10) : 1;
         if (n > 2 && (*end || s->n < 1)) goto bad;
+        if (s->kind == 2 && n != 3) goto bad;
     } else if (!strcmp(word, "wait")) {
         s->op = OP_WAIT, s->n = strtoll(a, &end, 10);
         if (n != 2 || *end || s->n < 0) goto bad;
@@ -359,6 +364,16 @@ static void step(long long now) {
         const long long t = now - step_start;
         switch (s->op) {
         case OP_WAIT_UNTIL:
+            if (s->kind == 2) {
+                const int f = game_frozen_frames();
+                if (t == 0 && f > s->n) {
+                    fail(s, "the world stood still for %d frames already, past %lld", f, (long long)s->n);
+                } else if (f < s->n) {
+                    return;
+                }
+                hos_log("scenario: line %d: frozen for %d frames at present %lld", s->line, f, now);
+                break;
+            }
             if (s->kind ? !hos_scene_settled() : !in_play(now)) {
                 run_from = -1;
                 return;

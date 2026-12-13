@@ -15,6 +15,7 @@ WEAK uint64_t game_memory_extra(void) { return 0; }
 WEAK void game_frame_size(uint32_t width, uint32_t height, int start) { (void)width, (void)height, (void)start; }
 WEAK void game_bench_report(void) {}
 WEAK int game_textures_settled(void) { return 1; }
+WEAK int game_frozen_frames(void) { return -1; }
 WEAK int game_mouse_camera(void) { return -1; }
 WEAK int game_prompts_face(void) { return -1; }
 WEAK int game_loading(void) { return 0; }

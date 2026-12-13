@@ -140,6 +140,7 @@ ounce run oot --headless --seconds 40 --exclusive --saves ~/.local/share/ounce/o
 |---|---|
 | `wait_until in_play [<n>]` | Waits until Link is in play (no map loading, no event playing), for n presents in a row. It has no time limit: a scenario that never gets there does not end |
 | `wait_until settled [<n>]` | Waits until the scene is settled (Link in play, no load, no texture, shader, file or resource work: what streams in has come), for n presents in a row; no time limit either |
+| `wait_until frozen <n>` | Waits until the world has stood still (`freeze`) for n game frames, so that what still moves a share a frame while frozen (the vfx state's wind phase, the casters' bones) has moved as often in every run; a failure when it stood still longer already as the line starts |
 | `wait <n>` | Waits n presents |
 | `press <button>[+<button>...] [<n>]` | Holds the buttons for n presents (6 by default), then lets go for one |
 | `hold <buttons>`, `release <buttons> \| all` | Holds buttons until they are released |
