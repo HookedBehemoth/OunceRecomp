@@ -899,7 +899,7 @@ void RunHelperRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppRec
         const u32 shapeIndex = item.shapeIndex;
         if (pBlocks != nullptr && model.unk48 == 0) {
             if (nn::gfx::CommandBuffer* pCmd = CmdOf(ctx)) pCmd->ResetCounter();
-            pBlocks->unk28 = ctx.unk4c;
+            pBlocks->slotTotal = ctx.slotTotal;
         }
         ++i;
 
@@ -952,7 +952,7 @@ void RunGatedRecordLoop(JobDrawContext& ctx, const JobQueueRecord* const* ppReco
         const u32 base = model.pViewBlockBases[view];
         if (pBlocks != nullptr && model.unk48 == 0) {
             if (nn::gfx::CommandBuffer* pCmd = CmdOf(ctx)) pCmd->ResetCounter();
-            pBlocks->unk28 = ctx.unk4c;
+            pBlocks->slotTotal = ctx.slotTotal;
         }
 
         const u32 index = perView * view + shapeIndex;

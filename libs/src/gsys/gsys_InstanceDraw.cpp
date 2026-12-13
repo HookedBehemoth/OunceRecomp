@@ -148,7 +148,7 @@ void InstanceDrawTemplate(const JobShapeItem& item, agl::JobHolder* pJob, JobDra
             }
             if constexpr (Key::kCountedOffset) {
                 if (nn::gfx::CommandBuffer* pCmd = CmdOf(pJob)) pCmd->ResetCounter();
-                pQuery->slotTotal = ctx.unk4c;
+                pQuery->slotTotal = ctx.slotTotal;
             }
         }
     }
@@ -464,7 +464,7 @@ void ModelInstanceSet::DrawVisibleListGated(JobDrawContext& ctx, const JobShapeI
             const JobLodDrawList* pLists = shape.pLodDrawLists;
             if (pBlock != nullptr) {
                 if (pCmd) pCmd->ResetCounter();
-                pBlock->slotTotal = ctx.unk4c;
+                pBlock->slotTotal = ctx.slotTotal;
                 const bool same = index == static_cast<u32>(ctx.conditionalIndex) && pBlock == ctx.pConditionalBlock;
                 if (!same) {
                     if (ctx.pConditionalBlock != nullptr && pCmd) pCmd->SetRenderEnable(true);

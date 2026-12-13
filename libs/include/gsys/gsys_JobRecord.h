@@ -312,7 +312,7 @@ struct JobViewBlockList {
     u8 unk0f = 0;
     u32 dirtyCount = 0;
     u8* pDirty = nullptr;
-    u32 unk28 = 0;
+    u32 slotTotal = 0;   // (as QueryBlock's +0x28)
     u64 buffer = 0;
     static constexpr u8 kDirty = 1;
 
@@ -395,7 +395,7 @@ struct JobDrawContext {
     u32 scratchSize = 0;
     // Extended fields for helper / gated / instanced clones
     u32 instanceMask = 0;
-    u32 unk4c = 0;
+    u32 slotTotal = 0;   // (+0x4c) into the query blocks' slotTotal
     const void* pConditionalBlock = nullptr;
     s32 conditionalIndex = -1;
     const void* pBoundProgram = nullptr;
