@@ -69,7 +69,7 @@ void Ssao::AllocateWork(agl::DrawHolder& holder, u32 width, u32 height, u32 view
     view.pWorkB = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::SsaoWorkB);
     if (!hasDepthLevels.ref()) return;
     agl::DynamicTextureDesc depthDesc = MakeDesc("ssao_work_depth", agl::TextureFormat::R32_Float, width, height);
-    depthDesc.mipLevels = unk370.ref();
+    depthDesc.mipLevels = maxMipLevel.ref();
     view.pWorkDepth = &agl::record::AllocateTexture(holder, depthDesc, engine::TexturePlace::SsaoWorkDepth);
 }
 
@@ -94,7 +94,7 @@ public:
         agl::record::MakeTextureLevels(m_Holder, AsTexture(m_View.pWorkDepth), kReduce_Lowest);
         m_View.input.Show(AsTexture(m_View.pWorkDepth));
         SetFilter(m_View.input, kLinear, kMip_Linear);
-        SetLods(m_View.input, static_cast<f32>(static_cast<s32>(m_Ssao.unk370.ref()) - 1));
+        SetLods(m_View.input, static_cast<f32>(static_cast<s32>(m_Ssao.maxMipLevel.ref()) - 1));
     }
     void Search() {
         const agl::ShaderProgramVariations& variations = *m_Ssao.pDetectProgram->pVariations;

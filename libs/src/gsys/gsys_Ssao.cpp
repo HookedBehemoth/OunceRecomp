@@ -51,7 +51,7 @@ void Ssao::UpdateBlur() {
     if (isOn != 1) return;
     SsaoBlurUniform uniform;
     uniform.count = static_cast<u32>(blurSize.ref() + 2);
-    uniform.unk84 = blurUnk84.ref();
+    uniform.depthThreshold = blurDepthThreshold.ref();
     CalcBlurWeights(uniform);
 
     blurBlock.FlipCopy();
@@ -59,7 +59,7 @@ void Ssao::UpdateBlur() {
     auto& written = *reinterpret_cast<SsaoBlurUniform*>(pData);
     for (u32 i = 0; i < SsaoBlurUniform::WeightCount; i++) written.weights[i].x = uniform.weights[i].x;
     written.count = uniform.count;
-    written.unk84 = uniform.unk84;
+    written.depthThreshold = uniform.depthThreshold;
     blurBlock.FlushCurrentCopy();
 }
 
@@ -75,15 +75,15 @@ void Ssao::UpdateView(const sead::Frustum& frustum, u32 viewIndex) {
     uniform.screenToViewOffset = {uniform.screenToViewScale.x * (frustum.offset.x + frustum.offset.x),
                                   tangent * -2.0f * frustum.offset.y};
     uniform.SetRadius(radius.ref());
-    uniform.unk008 = unk250.ref();
-    uniform.unk00c = unk270.ref();
-    uniform.unk014 = unk290.ref();
-    uniform.unk018 = unk2b0.ref();
+    uniform.maxRadius = maxRadius.ref();
+    uniform.bias = bias.ref();
+    uniform.detectIntensity = detectIntensity.ref();
+    uniform.intensity = intensity.ref();
     uniform.SetSampleCount(static_cast<u32>(sampleCount.ref()));
-    uniform.unk024 = static_cast<f32>(unk390.ref());
-    uniform.unk028 = static_cast<f32>(unk370.ref());
-    uniform.unk02c = unk210.ref();
-    uniform.unk030 = unk3d0.ref();
+    uniform.mipBias = static_cast<f32>(mipBias.ref());
+    uniform.maxMipLevel = static_cast<f32>(maxMipLevel.ref());
+    uniform.maxViewZ = maxViewZ.ref();
+    uniform.powerExponent = powerExponent.ref();
 
     agl::UniformBlock& block = pViews[viewIndex < viewCount ? viewIndex : 0].detectBlock;
     block.FlipCopy();
