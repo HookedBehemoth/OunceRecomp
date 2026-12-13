@@ -789,7 +789,10 @@ struct PrimitiveShapeMeshes {
     u8 unk1988[0x23c0 - 0x1988] = {};
     IndexStream cylinders[3]{};               // +0x23c0: the unit cylinder's triangles, levels 0..2
     IndexStream cylinderLines[3]{};           // +0x24f8: its lines
-    u8 unk2630[0x2e70 - 0x2630] = {};
+    u8 unk2630[0x2980 - 0x2630] = {};
+    IndexStream capsules[3]{};                // +0x2980: the capsule's triangles (agl_capsule_draw draws the first)
+    IndexStream capsuleLines[3]{};            // +0x2ab8: its lines
+    u8 unk2bf0[0x2e70 - 0x2bf0] = {};
     IndexStream cones[3]{};                   // +0x2e70: the unit cone's triangles, levels 0..2 (agl_shaded_arrow_draw's head)
     IndexStream coneLines[3]{};               // +0x2fa8: its lines
     u8 unk30e0[0x3de8 - 0x30e0] = {};
@@ -812,7 +815,7 @@ struct PrimitiveShapeVertexArrays {
     VertexArray unk1e8;                       // +0x1e8
     VertexArray cone;                         // +0x3c8
     VertexArray cylinder;                     // +0x5a8
-    VertexArray unk788;                       // +0x788
+    VertexArray capsule;                      // +0x788: system program DrawCapsule's (agl_capsule_draw)
     VertexArray unk968;                       // +0x968
     VertexArray unkb48;                       // +0xb48
     VertexArray sphere;                       // +0xd28

@@ -167,6 +167,60 @@ void SetImmMatrices(DrawHolder& holder, const nn::util::MatrixRowMajor4x3f& view
     SetConstantMatrix44(program, holder, kConstant_Projection, &projection.m[0][0]);
 }
 
+void DrawCapsule(f32 radius, DrawHolder& holder, const nn::util::Float3& from, const nn::util::Float3& to, const nn::util::Float4& color,
+                 const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection, bool isSolid) {
+    constexpr u32 kConstant_Length = 0;     // projection * view * the model stretched to the length
+    constexpr u32 kConstant_Diameter = 1;   // and to the diameter
+    constexpr u32 kConstant_Color = 2;
+    constexpr u32 kConstant_Stretch = 3;
+    constexpr f32 kEpsilon = 0.0001f;
+    constexpr nn::util::Float3 kUp = {0.0f, 1.0f, 0.0f};
+    const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+    const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
+    const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::DrawCapsule);
+
+    nn::util::Float3 d = {to.x - from.x, to.y - from.y, to.z - from.z};
+    const f32 length = NormalizeVector(&d);
+    const auto near = [](f32 value) { return nn::util::math::fabs(value) <= kEpsilon; };
+    if ((near(d.x + -1.0f) && near(d.y) && near(d.z)) || (near(d.x + 1.0f) && near(d.y) && near(d.z))) {
+        d = {d.x >= 0.0f ? 1.0f : -1.0f, kEpsilon, kEpsilon};
+        NormalizeVector(&d);
+    }
+    if (d.x == 0.0f && d.y == 0.0f && d.z == 0.0f) d = kUp;
+    const f32 diameter = radius + radius;
+    const nn::util::Float3 center = {(from.x + to.x) * 0.5f, (from.y + to.y) * 0.5f, (from.z + to.z) * 0.5f};
+    nn::util::Float3 side = {nn::util::math::fma(d.y, 0.0f, d.z * -0.0f), d.z + d.x * -0.0f, nn::util::math::fma(d.x, 0.0f, -d.y)};
+    NormalizeVector(&side);
+    nn::util::Float3 other = {nn::util::math::fma(side.y, d.z, -(d.y * side.z)), nn::util::math::fma(side.z, d.x, -(d.z * side.x)),
+                              nn::util::math::fma(side.x, d.y, -(d.x * side.y))};
+    NormalizeVector(&other);
+    const nn::util::MatrixRowMajor4x3f byDiameter = {{
+        {diameter * side.x, diameter * d.x, diameter * other.x, center.x},
+        {diameter * side.y, diameter * d.y, diameter * other.y, center.y},
+        {diameter * side.z, diameter * d.z, diameter * other.z, center.z},
+    }};
+    const nn::util::MatrixRowMajor4x3f byLength = {{
+        {diameter * side.x, length * d.x, diameter * other.x, center.x},
+        {diameter * side.y, length * d.y, diameter * other.y, center.y},
+        {diameter * side.z, length * d.z, diameter * other.z, center.z},
+    }};
+    const nn::util::MatrixRowMajor4x4f diameterMatrix =
+        nn::util::MatrixMultiplyFusedWLast(projection, nn::util::MatrixMultiplyFusedWLast(view, byDiameter));
+    const nn::util::MatrixRowMajor4x4f lengthMatrix =
+        nn::util::MatrixMultiplyFusedWLast(projection, nn::util::MatrixMultiplyFusedWLast(view, byLength));
+
+    BindProgram(program, holder);
+    BindVertexStates(arrays.capsule, holder);
+    BindVertexBuffers(arrays.capsule, holder);
+    SetConstantMatrix44(program, holder, kConstant_Length, &lengthMatrix.m[0][0]);
+    SetConstantMatrix44(program, holder, kConstant_Diameter, &diameterMatrix.m[0][0]);
+    SetConstantVec4Copy(program, holder, kConstant_Color, &color.x);
+    SetConstantFloat(program, holder, kConstant_Stretch, nn::util::math::fma(length / diameter, 0.5f, -0.5f));
+    SetLineWidth(nullptr, holder, 1.0f);
+    const IndexStream& mesh = isSolid ? meshes.capsules[0] : meshes.capsuleLines[0];
+    DrawIndices(mesh, holder, mesh.primitive, 1);
+}
+
 void DrawLightDirection(f32 size, DrawHolder& holder, const nn::util::Float3& direction, const nn::util::Float4& color, const void* pUnused,
                         const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection, bool drawsSphere) {
     constexpr f32 kConeRadius = 0.1f;
