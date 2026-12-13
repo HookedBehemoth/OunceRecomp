@@ -132,4 +132,25 @@ void DrawShadedSphere(f32 radius, DrawHolder& holder, const nn::util::Float3& ce
     DrawIndices(sphere, holder, sphere.primitive, 1);
 }
 
+u32 StreamIndexRange::DrawPartOwn(DrawHolder& holder, u32 firstOffset, u32 count, u32 instances, s32 baseVertexOffset, u32 baseInstance) {
+    if (count == 0) return count;
+    const IndexStream& indices = *pIndices;
+    const s32 vertex = baseVertex + baseVertexOffset;
+    const u32 first = firstIndex + firstOffset;
+    const u64 address = nn::gfx::Buffer::GetAddress(&indices.buffer) + static_cast<u32>(indices.indexSize * first);
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    // (instanced for more than one or a base instance, then with a base vertex, else the plain call)
+    if (instances > 1 || baseInstance != 0) {
+        cmd.DrawElements(indices.primitive, indices.indexType, address, static_cast<s32>(count), static_cast<s32>(instances), vertex,
+                         static_cast<s32>(baseInstance));
+    } else if (vertex != 0) {
+        cmd.DrawElements(indices.primitive, indices.indexType, address, static_cast<s32>(count), 1, vertex, 0);
+    } else {
+        cmd.DrawElements(indices.primitive, indices.indexType, address, static_cast<s32>(count));
+    }
+    return count;
+}
+
+u32 StreamIndexRange::Draw(DrawHolder& holder, u32 baseInstance) { return DrawPart(holder, 0, indexCount, 1, 0, baseInstance); }
+
 }  // namespace agl::record

@@ -26,6 +26,32 @@ GUEST_REPLACE(agl_imm_triangle_draw) void DrawImmTriangle(DrawHolder& holder, co
 GUEST_REPLACE(agl_imm_point_draw) void DrawImmPoint(DrawHolder& holder, const nn::util::Float3& position, const nn::util::Float4& color,
                                                     f32 size);
 
+/// A range of an index stream, as the terrain's and the deformable models' stream tables draw it
+struct GUEST_CLASS(vt_stream_index_range) StreamIndexRange {
+    const void* pVtable = nullptr;                // +0x00
+    u8 reserved08[8] = {};
+    const IndexStream* pIndices = nullptr;        // +0x10
+    u8 reserved18[4] = {};
+    s32 baseVertex = 0;                           // +0x1c
+    u8 reserved20[4] = {};
+    u32 firstIndex = 0;                           // +0x24
+    u32 indexCount = 0;                           // +0x28
+    u8 reserved2c[0x38 - 0x2c] = {};
+
+    /// count indices from firstOffset past its first, its base vertex moved by baseVertexOffset; count back
+    GUEST_VIRTUAL_DEFAULT(0x30, stream_index_range_draw_part, DrawPartOwn)
+    u32 DrawPart(DrawHolder& holder, u32 firstOffset, u32 count, u32 instances, s32 baseVertexOffset, u32 baseInstance);
+    GUEST_REPLACE(stream_index_range_draw_part)
+    u32 DrawPartOwn(DrawHolder& holder, u32 firstOffset, u32 count, u32 instances, s32 baseVertexOffset, u32 baseInstance);
+    /// All of it, one instance from baseInstance; its count back
+    GUEST_REPLACE(stream_index_range_draw) u32 Draw(DrawHolder& holder, u32 baseInstance);
+};
+static_assert(NN_OFFSETOF(StreamIndexRange, pIndices) == 0x10);
+static_assert(NN_OFFSETOF(StreamIndexRange, baseVertex) == 0x1c);
+static_assert(NN_OFFSETOF(StreamIndexRange, firstIndex) == 0x24);
+static_assert(NN_OFFSETOF(StreamIndexRange, indexCount) == 0x28);
+static_assert(sizeof(StreamIndexRange) == 0x38);   // (terrain_streams_create's)
+
 /// A sphere of the colour through viewProjection * model (system program ColorQuad's default variation)
 GUEST_REPLACE(agl_color_sphere_draw) void DrawColorSphere(DrawHolder& holder, const nn::util::Float4& color,
                                                           const nn::util::MatrixRowMajor4x3f& model,
