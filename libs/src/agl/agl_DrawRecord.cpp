@@ -666,16 +666,16 @@ namespace {
 u32 FindGlyph(const char16_t* pCodes, char16_t code) {
     constexpr u32 kFirstWide = 0x5e;
     constexpr u32 kEnd = 0xe88;
-    constexpr u32 kUnknown = '?' - ' ';
+    constexpr u32 kNoGlyph = '?' - ' ';
     u32 low = kFirstWide, high = kEnd, middle = (kFirstWide + kEnd) / 2;
     for (;;) {
         const char16_t found = pCodes[middle];
         if (code == found) return middle;
         if (code > found) {
-            if (low == middle) return kUnknown;
+            if (low == middle) return kNoGlyph;
             low = middle;
         } else {
-            if (high == middle) return kUnknown;
+            if (high == middle) return kNoGlyph;
             high = middle;
         }
         middle = (low + high) / 2;

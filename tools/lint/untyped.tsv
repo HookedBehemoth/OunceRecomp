@@ -158,7 +158,7 @@ libs/include/gsys/gsys_SurfaceVfx.h	0	0	6
 libs/include/gsys/gsys_ToneMapping.h	0	0	2
 libs/include/gsys/gsys_VfxBlurModule.h	0	1	0
 libs/include/gsys/gsys_VfxCallback.h	9	2	4
-libs/include/gsys/gsys_VfxDraw.h	60	1	11
+libs/include/gsys/gsys_VfxDraw.h	60	1	10
 libs/include/gsys/gsys_VfxEmissionSettings.h	0	7	0
 libs/include/gsys/gsys_VfxLightRenderer.h	6	0	0
 libs/include/gsys/gsys_VfxModelRenderer.h	0	3	0
@@ -510,7 +510,7 @@ libs/src/gsys/gsys_VfxBlurModule.cpp	0	1	0
 libs/src/gsys/gsys_VfxBlurPrimitive.cpp	0	2	0
 libs/src/gsys/gsys_VfxCalc.cpp	2	0	0
 libs/src/gsys/gsys_VfxCallback.cpp	4	0	4
-libs/src/gsys/gsys_VfxDraw.cpp	0	1	2
+libs/src/gsys/gsys_VfxDraw.cpp	0	1	0
 libs/src/gsys/gsys_VfxFoliage.cpp	12	0	0
 libs/src/gsys/gsys_VfxInteraction.cpp	5	0	0
 libs/src/gsys/gsys_VfxLightRenderer.cpp	3	0	0
