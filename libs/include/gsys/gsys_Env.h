@@ -928,7 +928,7 @@ struct EnvSkyFogSettings {
     u8 enabledA = 0;                 // +0x0
     u8 isDrawn = 0;                  // +0x1: the sky is drawn
     u8 enabledB = 0;                 // +0x2
-    u8 unk03 = 0;                    // +0x3: to the atmosphere block
+    u8 effectiveBelowHorizon = 0;    // +0x3: the atmosphere block's
     u8 reserved04[4] = {};
     union {
         SlotTextureView texture;     // +0x8: the views' slot kUser0
@@ -939,7 +939,7 @@ struct EnvSkyFogSettings {
     u8 reserved2f0[0x468 - 0x2f0] = {};
     agl::TextureSamplerData* pTexture8 = nullptr;   // +0x468: the sky's, or none
     agl::TextureSamplerData* pTexture9 = nullptr;   // +0x470: the same
-    f32 unk478 = 0.0f;                              // +0x478
+    f32 cloudParam = 0.0f;                          // +0x478: the sky program's
     u8 reserved47c[4] = {};
     agl::UniformBlock atmosphereBlock;  // +0x480: (GetAtmosphereBlock)
     u32 atmosphereBlockCopy = 0;     // +0x508: its current copy
@@ -964,7 +964,7 @@ struct EnvSkyFogSettings {
 };
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, tableC) == 0x1f8);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, pTexture8) == 0x468);
-static_assert(NN_OFFSETOF(EnvSkyFogSettings, unk478) == 0x478);
+static_assert(NN_OFFSETOF(EnvSkyFogSettings, cloudParam) == 0x478);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, buffer) == 0x510);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, target) == 0x578);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, secondTarget) == 0x680);
@@ -1334,8 +1334,8 @@ struct RmViewShadowWords {
     u8 reserved38[8] = {};
     f32 scale = 0.0f;                // +0x40
     f32 offset = 0.0f;               // +0x44
-    f32 unk48 = 0.0f;                // +0x48: the sky source's unkAd0
-    f32 unk4c = 0.0f;                // +0x4c: unkAf0
+    f32 unk48 = 0.0f;                // +0x48: the sky source's viewDirYOffset
+    f32 unk4c = 0.0f;                // +0x4c: zenithAngleScale
 };
 static_assert(NN_OFFSETOF(RmViewShadowWords, color) == 0x20);
 static_assert(NN_OFFSETOF(RmViewShadowWords, scale) == 0x40);
@@ -2149,9 +2149,9 @@ struct RmSkyGround {
     u8 reservedA94[0x1c] = {};
     f32 worldAltitude = 0.0f;                   // +0xab0
     u8 reservedAb4[0x1c] = {};
-    f32 unkAd0 = 0.0f;                   // +0xad0
+    f32 viewDirYOffset = 0.0f;           // +0xad0: the sky program's
     u8 reservedAd4[0x1c] = {};
-    f32 unkAf0 = 0.0f;                   // +0xaf0
+    f32 zenithAngleScale = 0.0f;         // +0xaf0: the sky program's
     u8 reservedAf4[0x24] = {};
     agl::UniformBlock dimsBlock;         // +0xb18: (GetDimsBlock)
     u8 reservedBa0[0x20] = {};

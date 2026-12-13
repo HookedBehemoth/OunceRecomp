@@ -821,7 +821,7 @@ struct DepthShadowParam {
     u8 reserved18EC[0x1c] = {};                    // +0x18ec
     u32 unk1908 = 0;                               // +0x1908
     u8 reserved190C[0xac] = {};                    // +0x190c
-    f32 unk19B8 = 0.0f;                            // +0x19b8: the static depth shadow's unkE24
+    f32 esmExponent = 0.0f;                        // +0x19b8: the static depth shadow's
     u8 reserved19BC[0x1c] = {};                    // +0x19bc
     f32 unk19D8 = 0.0f;                            // +0x19d8: its unkE28
     u8 reserved19DC[0x1c] = {};                    // +0x19dc
@@ -883,7 +883,7 @@ static_assert(NN_OFFSETOF(DepthShadowParam, createShadowMask) == 0xda0);
 static_assert(NN_OFFSETOF(DepthShadowParam, unkFE8) == 0xfe8);
 static_assert(NN_OFFSETOF(DepthShadowParam, unk18C8) == 0x18c8);
 static_assert(NN_OFFSETOF(DepthShadowParam, unk1908) == 0x1908);
-static_assert(NN_OFFSETOF(DepthShadowParam, unk19B8) == 0x19b8);
+static_assert(NN_OFFSETOF(DepthShadowParam, esmExponent) == 0x19b8);
 static_assert(NN_OFFSETOF(DepthShadowParam, clipPlaneNum) == 0x1a78);
 static_assert(NN_OFFSETOF(DepthShadowParam, checkOnly) == 0x1bb8);
 static_assert(NN_OFFSETOF(DepthShadowParam, viewDescriptorSync) == 0x1bf8);
@@ -1432,7 +1432,7 @@ struct SunShadowModule {
     u8 reservedE19[3] = {};
     u32 staticShadowBlurSize = 0;                          // +0xe1c: filtered texture size
     u32 staticShadowMipCount = 0;                          // +0xe20: filtered texture mip count (ESM mode)
-    f32 unkE24 = 0.0f;                                     // +0xe24: ESM exponent
+    f32 esmExponent = 0.0f;                                // +0xe24: the ESM exponent
     f32 unkE28 = 0.0f;                                     // +0xe28
     u8 staticShadowFlags = 0;                              // +0xe2c: & 3: the static depth shadow pass on; bit 0: asked
                                                            // (view_slots_shadow_bind), bit 0 = bit 1 once drawn (End)
@@ -1530,7 +1530,7 @@ static_assert(NN_OFFSETOF(SunShadowModule, pProjectionTextures) == 0x238);
 static_assert(NN_OFFSETOF(SunShadowModule, depthShadowParams) == 0x240);
 static_assert(NN_OFFSETOF(SunShadowModule, lightName) == 0x2c8);
 static_assert(NN_OFFSETOF(SunShadowModule, lightType) == 0x310);
-static_assert(NN_OFFSETOF(SunShadowModule, unkE24) == 0xe24);
+static_assert(NN_OFFSETOF(SunShadowModule, esmExponent) == 0xe24);
 static_assert(NN_OFFSETOF(SunShadowModule, staticShadowDraw) == 0x608);
 static_assert(NN_OFFSETOF(SunShadowModule, staticShadowBoxMin) == 0xe30);
 static_assert(NN_OFFSETOF(SunShadowModule, staticShadowBoxMax) == 0xe3c);

@@ -108,7 +108,7 @@ void WriteSkyAtmosphereBlock(RmSkyGround& sky, u32 viewIndex, f32 cameraHeight, 
     block.groundColor = {sky.groundColor.x, sky.groundColor.y, sky.groundColor.z};
     block.groundTransparency = sky.groundColor.w < 0.0f ? 1.0f : 1.0f - (sky.groundColor.w > 1.0f ? 1.0f : sky.groundColor.w);
     block.fade = sky.colorKeys[6].unk10;
-    block.effectiveBelowHorizon = view.unk03;
+    block.effectiveBelowHorizon = view.effectiveBelowHorizon;
     block.modifySunColor = sky.modifySunColor;
     for (s32 i = 0; i < 7; ++i) block.colorKeys[i] = sky.colorKeys[i].color;
     uniformBlock.FlushCurrentCopy();

@@ -120,7 +120,7 @@ void PrepassDraw::SetStatic(const SunShadowModule& shadow) {
     nn::util::MatrixRowMajor4x4f nowhere = {};
     nowhere.m[3][3] = 1.0f;
     ShadowPrepassValues& values = m_Record.values;
-    values.staticUnk140 = isOn ? shadow.unkE24 : 0.0f;
+    values.staticUnk140 = isOn ? shadow.esmExponent : 0.0f;
     values.staticUnk14c = isOn ? shadow.unkE28 : 0.0f;
     const void* pMap = isOn ? &draw.sampler : scene::GetSystemTextures().pShadow;
     m_Record.pStaticMap = static_cast<agl::TextureSamplerData*>(const_cast<void*>(pMap));

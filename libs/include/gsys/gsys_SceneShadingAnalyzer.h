@@ -79,7 +79,7 @@ static_assert(sizeof(SceneTintBlock) == 0x90);
 /// The sky's light for the shaders
 struct SceneLightBlock {
     nn::util::Float3 direction{};    // +0x00: away from the sun
-    f32 unk0c = 0.0f;                // +0x0c: RmSkyGround::unkAf0
+    f32 unk0c = 0.0f;                // +0x0c: RmSkyGround::zenithAngleScale
     f32 unk10 = 0.0f;                // +0x10: SceneShadingAnalyzer::unk37c
     f32 unk14[3] = {};
     f32 unk20 = 0.0f;                // +0x20: RmSkyGround::unk960

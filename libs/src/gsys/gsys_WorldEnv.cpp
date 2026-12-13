@@ -332,8 +332,8 @@ void WorldEnv::ApplySkyColors(RmSkyGround& sky) {
     for (s32 i = 0; i < 7; i++) sky.colorKeys[i].color = values.GetColor(0x6b + i, 0);
 
     sky.worldAltitude = GetParam(&WorldParam::unkD0, &WorldParam::ownUnkD0);
-    sky.unkAd0 = GetParam(&WorldParam::unkFc, &WorldParam::ownUnkFc);
-    sky.unkAf0 = GetParam(&WorldParam::unk100, &WorldParam::ownUnk100);
+    sky.viewDirYOffset = GetParam(&WorldParam::unkFc, &WorldParam::ownUnkFc);
+    sky.zenithAngleScale = GetParam(&WorldParam::unk100, &WorldParam::ownUnk100);
     sky.colorKeys[6].unk10 = skyB5c;
 }
 

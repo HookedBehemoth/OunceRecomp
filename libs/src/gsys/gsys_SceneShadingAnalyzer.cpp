@@ -128,7 +128,7 @@ void SceneShadingAnalyzer::UpdateLight(const RmScene& scene) {
     const RmSkyGround& sky = *scene.pSkySource;
     SceneLightBlock block;
     block.direction = NormalizeNegative(sky.sunDirection);
-    block.unk0c = sky.unkAf0;
+    block.unk0c = sky.zenithAngleScale;
     block.unk10 = unk37c;
     block.scale = scene.exposureDac * sky.unk9c0.w;
     const bool isLit = block.scale > 0.0f;

@@ -46,7 +46,7 @@ void SunShadowModule::Init(u32 viewCount, const EnvObjectSet* pEnvObjectSet, con
         shadowArg.unk10 = ToMatrixCalcType(pParam->unk18C8);
         InitStaticDepthShadow(shadowArg, arg.pHeap);
         flags |= Flag_StaticDepthShadow;
-        unkE24 = pParam->unk19B8;
+        esmExponent = pParam->esmExponent;
         unkE28 = pParam->unk19D8;
     }
 

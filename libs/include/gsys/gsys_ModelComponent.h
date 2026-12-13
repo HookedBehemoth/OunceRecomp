@@ -122,7 +122,7 @@ struct ModelEnvBlock {
 struct ModelEnvRecord {
     static constexpr s32 Kind13 = 13;
     s32 kind = 0;       // +0x7e8: 13: ModelInfoFlag::EnvRecord13
-    s32 unk824 = 0;     // +0x824: into ModelInfo::unk28
+    s32 localShadowLight = 0;   // +0x824: into ModelInfo::localShadowLight
 };
 
 struct ModelEnvTable {

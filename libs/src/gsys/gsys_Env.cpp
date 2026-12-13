@@ -950,8 +950,8 @@ u32 CopySky(RmScene* pScene, EnvView* pView, u32 viewIndex) {
     pSky->sunColor.z = pSource->sunColorScale * pSource->sunColor.z;
     for (s32 i = 0; i < 7; ++i) pSky->colorKeys[i].color = pSource->colorKeys[i].color;
     pSky->worldAltitude = pSource->worldAltitude;
-    pSky->unkAd0 = pSource->unkAd0;
-    pSky->unkAf0 = pSource->unkAf0;
+    pSky->viewDirYOffset = pSource->viewDirYOffset;
+    pSky->zenithAngleScale = pSource->zenithAngleScale;
     pSky->colorKeys[6].unk10 = pSource->colorKeys[6].unk10;
     pSky->fogStart = pSource->fogStart;
     pSky->fogEnd = pSource->fogEnd;
@@ -1505,8 +1505,8 @@ void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView*
         }
         pLightSet->unk1c = 0.0f;
         pLightSet->unk2c = 1.0f;
-        pLightSet->unk48 = pScene->pSkySource->unkAd0;
-        pLightSet->unk4c = pScene->pSkySource->unkAf0;
+        pLightSet->unk48 = pScene->pSkySource->viewDirYOffset;
+        pLightSet->unk4c = pScene->pSkySource->zenithAngleScale;
     }
     s_pVfxGsys->UpdateViewBlock(viewIndex, pLightSet, *pView);
     if (pScene->pEf8) UpdateSceneEf8(pScene->pEf8, pModelScene, pView);

@@ -157,9 +157,9 @@ Uniforms MakeUniforms(const RmSkyGround& sky, const EnvSkyFogSettings& view, con
     made.sunScale = sky.sunLerp / (sunSize * kSunUnit);
     made.sunOffset = nn::util::math::fma(sunSize, -kSunUnit, 1.0f) * made.sunScale;
     made.scale = scale;
-    made.cloudParam = view.unk478;
-    made.viewDirYOffset = sky.unkAd0;
-    made.zenithAngleScale = sky.unkAf0;
+    made.cloudParam = view.cloudParam;
+    made.viewDirYOffset = sky.viewDirYOffset;
+    made.zenithAngleScale = sky.zenithAngleScale;
 
     const u32 depthMode = agl::s_GraphicsDepthMode;
     const f32 least = depthMode == 0 ? -1.0f : 0.0f;

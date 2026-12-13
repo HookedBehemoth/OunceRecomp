@@ -73,7 +73,7 @@ void ApplyEnvRecordToMaterial(PassMaterialSet& set, s32 m, ModelInfo& info) {
 
 void ApplyEnvRecord(const ModelEnvRecord& record, PassUnit& unit, const u8* pSetup) {
     ModelInfo& info = *unit.pInfo;
-    info.localShadowLight = record.unk824;
+    info.localShadowLight = record.localShadowLight;
     const s32 materials = unit.GetMaterialCount();
     for (s32 m = 0; m < materials; ++m) ApplyEnvRecordToMaterial(*unit.pMaterialSet, m, info);
     info.flags &= ~ModelInfoFlag::EnvRecord13;

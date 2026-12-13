@@ -146,7 +146,7 @@ void StaticShadowDraw::ConvertDepth(agl::DrawHolder& holder, const SunShadowModu
     if (modeIndex == Mode::Exponential) {
         uniforms.nearZ = projection.GetNear();
         uniforms.farZ = projection.GetFar();
-        uniforms.exponent = module.unkE24;
+        uniforms.exponent = module.esmExponent;
     }
 
     const agl::UniformBlock& block = agl::GetUniformRing().Allocate(&uniforms, sizeof(uniforms));
