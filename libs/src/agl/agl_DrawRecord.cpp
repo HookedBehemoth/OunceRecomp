@@ -751,7 +751,7 @@ void DebugFont::Print(DrawHolder& holder, sead::ProjectionRoot& projection, cons
 
 void DebugTextDrawer::DrawStep(const lyr::LayerStep* const& pStep) const {
     SetViewport(*pStep->pViewport, *pStep->pHolder, *pStep->GetTarget());
-    const DebugFont& font = GetDebugFont();
+    const DebugFontBase& font = GetDebugFont();
     font.Begin(*pStep->pHolder);
     font.End(*pStep->pHolder);
 }

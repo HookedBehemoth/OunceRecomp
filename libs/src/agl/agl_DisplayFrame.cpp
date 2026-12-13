@@ -1,4 +1,5 @@
 #include "agl/agl_DisplayFrame.h"
+#include "agl/agl_DrawRecord.h"
 #include "nn/util/util_MinMax.h"
 
 #include "engine/engine_Calls.h"
@@ -28,18 +29,6 @@ constexpr s64 kNsPerSecond = 1000000000;
 constexpr s32 kClearColorDepth = 3;
 constexpr s64 kPresentThreadMessage_Submit = 1;
 constexpr s32 kBlockType_Block = 0;
-
-struct FrameRing {
-    u8 reserved000[0x498] = {};
-    u8 flag498 = 0;     // +0x498
-    u8 reserved499[3] = {};
-    u32 next = 0;       // +0x49c
-    u32 count = 0;      // +0x4a0
-    u32 indexA = 0;     // +0x4a4
-    u32 indexB = 0;     // +0x4a8
-};
-static_assert(NN_OFFSETOF(FrameRing, flag498) == 0x498);
-static_assert(NN_OFFSETOF(FrameRing, indexB) == 0x4a8);
 
 void UpdateWindowFormatForHdr(BlitWindow& window, bool enableHdr, bool useScrgb) {
     if (enableHdr) {
@@ -335,16 +324,18 @@ void DisplayFrame::ProcDraw() {
 
     if (waitsGpuEvent == 1) pPresentThread->SendMessage(kPresentThreadMessage_Submit, kBlockType_Block);
 
-    if (auto* pRing = static_cast<FrameRing*>(hr_ppFrameRing); pRing != nullptr) {
-        u32 prev = pRing->indexB;
-        pRing->indexA = prev;
-        pRing->indexB = pRing->next;
-        if (prev + pRing->count < prev) {
-            prev %= pRing->count;
-            pRing->indexA = prev;
-            pRing->next = prev;
+    // (the default debug font's ring: what the last frame wrote stays in use, the sizes brought back into the ring
+    // before they wrap, a full buffer cleared)
+    if (record::DefaultDebugFont* pFont = record::s_pDefaultDebugFont; pFont != nullptr) {
+        u32 frameEnd = pFont->frameEndSize;
+        pFont->inUseFrom = frameEnd;
+        pFont->frameEndSize = pFont->writtenSize;
+        if (frameEnd + pFont->bufferSize < frameEnd) {
+            frameEnd %= pFont->bufferSize;
+            pFont->inUseFrom = frameEnd;
+            pFont->writtenSize = frameEnd;
         }
-        pRing->flag498 = 0;
+        pFont->flags = {};
     }
 
     if (drawBoundaryCallback != engine::GuestCode{}) CallDrawBoundaryCallback(drawBoundaryCallback, 0);

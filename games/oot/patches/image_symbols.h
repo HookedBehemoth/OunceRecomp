@@ -272,7 +272,6 @@ IMAGE_ALIAS(0x83f1edd8, engine::pFirstLevelBorder);
 IMAGE_DATA(0x84ea2840, void *, hr_pSystemPrograms);
 IMAGE_DATA(0x84ea1ba8, void *, hr_pSystemTextures);
 IMAGE_DATA(0x84e9f2b0, void *, hr_pDrawTreeTag);
-IMAGE_DATA(0x84e9f338, void *, hr_ppFrameRing);
 IMAGE_ALIAS(0x84e9f320, agl::s_FrameMeter);           /* a sead singleton the frame body reads (GOT slot 0x84cb4840) */
 IMAGE_ALIAS(0x84e415f0, agl::s_TickFrequency);        /* the tick frequency's static, and its guard */
 IMAGE_ALIAS(0x84e415f8, agl::s_TickFrequencyGuard);

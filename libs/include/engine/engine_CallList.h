@@ -269,5 +269,4 @@
     ENGINE_SLOT(pSceneStorage) \
     ENGINE_SLOT(pSystemPrograms) \
     ENGINE_SLOT(pSystemTextures) \
-    ENGINE_SLOT(pDrawTreeTag) \
-    ENGINE_SLOT(ppFrameRing)
+    ENGINE_SLOT(pDrawTreeTag)

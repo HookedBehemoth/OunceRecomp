@@ -201,14 +201,23 @@ GUEST_REPLACE(agl_line_width_set) void SetLineWidth(const void* pUnused, DrawHol
 /// vertex stream tables (the first argument, their object, is not read)
 GUEST_REPLACE(stream_primitive_restart_on) void EnablePrimitiveRestart(const void* pUnused, DrawHolder& holder);
 GUEST_REPLACE(stream_primitive_restart_off) void DisablePrimitiveRestart(const void* pUnused, DrawHolder& holder);
-/// The debug font's flags (+0x4a0)
+/// A debug font's flags
 enum class DebugFontFlag : u8 {
     BufferFull = 1u << 0,   // a print found its buffer full: its begin binds nothing, its prints draw nothing
 };
-/// The debug text writer's font, which holds its NVN program and a ring buffer of its prints' blocks (its class is not
-/// named; virtual +0x20 is a character's width, +0x38 its begin before text is drawn, +0x40 its end, +0x48 a print)
-struct GUEST_CLASS() DebugFont {
+/// What the debug fonts' classes share (sead's debug font managers; virtual +0x20 is a character's width, +0x38 the
+/// begin before text is drawn, +0x40 the end, +0x48 a print)
+struct GUEST_CLASS() DebugFontBase {
     const void* pVtable = nullptr;                // +0x00
+
+    /// (the game calls DebugFont::BeginOwn itself when the slot holds it: the slot's call reaches the same port)
+    GUEST_VIRTUAL(0x38) void Begin(DrawHolder& holder) const;
+    /// (DebugFont's does nothing: the game skips the call then)
+    GUEST_VIRTUAL(0x40) void End(DrawHolder& holder) const;
+};
+/// The debug text writer's font, which holds its NVN program and a ring buffer of its prints' blocks (its class is not
+/// named)
+struct GUEST_CLASS() DebugFont : DebugFontBase {
     u8 nvnProgram[0xc0] = {};                     // +0x08: the NVN program
     u8 reserved_0xc8[0x128 - 0xc8] = {};
     u64 textureHandle = 0;                        // +0x128: the glyphs' texture, the fragment block's after the colour
@@ -223,10 +232,6 @@ struct GUEST_CLASS() DebugFont {
     u32 inUseFrom = 0;                            // +0x4ac: the written size the GPU may still read from
 
     bool Has(DebugFontFlag flag) const { return (static_cast<u8>(flags) & static_cast<u8>(flag)) != 0; }
-    /// (the game calls BeginOwn itself when the slot holds it: the slot's call reaches the same port)
-    GUEST_VIRTUAL(0x38) void Begin(DrawHolder& holder) const;
-    /// (its own class's does nothing: the game skips the call then)
-    GUEST_VIRTUAL(0x40) void End(DrawHolder& holder) const;
     /// The begin of its own class: the NVN program on every graphics stage but compute, unless it is not to be bound
     GUEST_REPLACE(debug_font_begin) void BeginOwn(DrawHolder& holder) const;
     /// At most 128 characters of the text as quads in the colour (sead's DebugFontMgr print): their glyphs and pen
@@ -243,12 +248,29 @@ static_assert(NN_OFFSETOF(DebugFont, pBufferMemory) == 0x498);
 static_assert(NN_OFFSETOF(DebugFont, flags) == 0x4a0);
 static_assert(NN_OFFSETOF(DebugFont, inUseFrom) == 0x4ac);
 
-/// The font set in place of the default one (none: the default), and the default (sead's debug font manager's
-/// instances; the default's class is another, and frame_proc_draw moves its ring)
+/// The default debug font: another class than DebugFont, its ring 8 bytes lower and the written size at the last frame's
+/// end after it, which the frame's end moves (frame_proc_draw; the class is not named)
+struct DefaultDebugFont : DebugFontBase {
+    u8 reserved_0x8[0x498 - 0x8] = {};
+    DebugFontFlag flags = {};                     // +0x498
+    u8 reserved_0x499[3] = {};
+    u32 writtenSize = 0;                          // +0x49c: the bytes taken from the ring so far
+    u32 bufferSize = 0;                           // +0x4a0
+    u32 inUseFrom = 0;                            // +0x4a4: the written size the GPU may still read from
+    u32 frameEndSize = 0;                         // +0x4a8: the written size at the last frame's end
+};
+static_assert(NN_OFFSETOF(DefaultDebugFont, flags) == 0x498);
+static_assert(NN_OFFSETOF(DefaultDebugFont, frameEndSize) == 0x4a8);
+
+/// The font set in place of the default one (none: the default), and the default (sead's debug font managers'
+/// instances)
 __attribute__((weak)) extern const DebugFont* const s_pDebugFont;
-__attribute__((weak)) extern const DebugFont* const s_pDefaultDebugFont;
+__attribute__((weak)) extern DefaultDebugFont* const s_pDefaultDebugFont;
 /// The debug text's font, as the text writer takes it
-inline const DebugFont& GetDebugFont() { return s_pDebugFont != nullptr ? *s_pDebugFont : *s_pDefaultDebugFont; }
+inline const DebugFontBase& GetDebugFont() {
+    if (s_pDebugFont != nullptr) return *s_pDebugFont;
+    return *s_pDefaultDebugFont;
+}
 /// A game object that draws debug text in a layer's step (its class is not named, its fields are not known)
 struct DebugTextDrawer {
     /// Its step with no prints left in it (its virtual +0x88): the step's viewport, then the debug font begun and ended
