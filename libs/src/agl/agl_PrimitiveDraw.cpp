@@ -3,6 +3,7 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_TextureDraw.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/util/util_Math.h"
 
 namespace agl::record {
 
@@ -12,6 +13,19 @@ constexpr u32 kConstant_Color = 3;
 constexpr u32 kConstant_Positions = 4;
 
 const ShaderProgram& GetImmProgram() { return GetSystemProgram(SystemShaderProgram::DrawImm); }
+
+/// a * b, b affine: each element the first product, the next two added each in one rounding, then a's w column (the
+/// arc's order; nn::util::MatrixMultiply adds the w column first)
+void MultiplyAffineWLast(nn::util::MatrixRowMajor4x4f* pOut, const nn::util::MatrixRowMajor4x4f& a, const nn::util::MatrixRowMajor4x3f& b) {
+    for (s32 r = 0; r < 4; ++r) {
+        for (s32 c = 0; c < 4; ++c) {
+            f32 sum = b.m[0][c] * a.m[r][0];
+            sum = nn::util::math::fma(b.m[1][c], a.m[r][1], sum);
+            sum = nn::util::math::fma(b.m[2][c], a.m[r][2], sum);
+            pOut->m[r][c] = (c == 3 ? a.m[r][3] : 0.0f) + sum;
+        }
+    }
+}
 
 }  // namespace
 
@@ -56,6 +70,43 @@ void DrawImmPoint(DrawHolder& holder, const nn::util::Float3& position, const nn
     const nn::util::Float3 positions[2] = {position, {size, 0.0f, 0.0f}};
     SetConstantPositions(program, holder, kConstant_Positions, positions, 2);
     nn::gfx::CommandBuffer(holder.pCommands).Draw(nn::gfx::PrimitiveTopology_PointList, 1, 0);
+}
+
+void BeginImmArc(f32 start, f32 end, f32 offset, DrawHolder& holder, u32* pSegmentCount, const nn::util::MatrixRowMajor4x3f& model,
+                 const nn::util::MatrixRowMajor4x4f& viewProjection, const nn::util::Float4& color, u32 resolution) {
+    constexpr u32 kConstant_Matrix = 0;
+    constexpr u32 kConstant_Range = 1;
+    constexpr u32 kConstant_ArcColor = 2;
+    constexpr f32 kTurn = 6.2831855f;   // 2 pi
+    nn::util::MatrixRowMajor4x4f matrix;
+    MultiplyAffineWLast(&matrix, viewProjection, model);
+    const f32 perTurn = static_cast<f32>(resolution);
+    const f32 rounding = (perTurn + -1.0f) / (perTurn * perTurn);
+    u32 segments = static_cast<u32>(nn::util::math::fma(end - start, perTurn, rounding));
+    segments = segments > 1 ? segments : 1u;
+    struct Range {
+        f32 from, to, step, unused;
+    } range;
+    range.from = nn::util::math::fma(start, kTurn, offset);
+    range.to = nn::util::math::fma(end, kTurn, offset);
+    range.unused = 0.0f;
+    *pSegmentCount = segments;
+    range.step = (range.to - range.from) / static_cast<f32>(segments);
+    const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::DrawFan);
+    BindProgram(program, holder);
+    SetConstantMatrix44(program, holder, kConstant_Matrix, &matrix.m[0][0]);
+    SetConstantVec4(program, holder, kConstant_Range, &range.from);
+    SetConstantVec4Copy(program, holder, kConstant_ArcColor, &color.x);
+    // (then an empty function of the game's, f_8353e700, on the holder)
+}
+
+void DrawImmArc(f32 start, f32 end, f32 offset, DrawHolder& holder, const nn::util::MatrixRowMajor4x3f& model,
+                const nn::util::MatrixRowMajor4x4f& viewProjection, const nn::util::Float4& color, u32 resolution) {
+    u32 segments;
+    BeginImmArc(start, end, offset, holder, &segments, model, viewProjection, color, resolution);
+    const u32 vertices = segments + 2;
+    if (vertices == 0) return;
+    nn::gfx::CommandBuffer(holder.pCommands).Draw(nn::gfx::PrimitiveTopology_LineStrip, static_cast<s32>(vertices), 0);
 }
 
 }  // namespace agl::record

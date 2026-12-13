@@ -2551,6 +2551,8 @@
 83557920 agl_imm_point_draw               # libs/include/agl/agl_PrimitiveDraw.h DrawImmPoint (GUEST_REPLACE): (holder, position, color, size) positions {position, (size, 0, 0)}, DrawArrays points 0, 1
 835579e0 agl_constant_positions_set       # libs/include/agl/agl_PrimitiveDraw.h SetConstantPositions (GUEST_REPLACE): (program, holder, index, float3s, count) vec4s of w 0 in a 0x1000-byte stack buffer, 3 words for one, then shader_constant_words_set
 83557ab0 agl_imm_triangle_draw            # libs/include/agl/agl_PrimitiveDraw.h DrawImmTriangle (GUEST_REPLACE): (holder, a, b, c, color) DrawArrays triangles 0, 3
+83557ed0 agl_imm_arc_begin                # libs/include/agl/agl_PrimitiveDraw.h BeginImmArc (GUEST_REPLACE): (s0 start, s1 end, s2 offset; holder, &segments, model 3x4, viewProj 4x4, color, resolution) program DrawFan (68), constants 0 matrix, 1 range (2 pi turns), 2 color
+83558040 agl_imm_arc_draw                 # libs/include/agl/agl_PrimitiveDraw.h DrawImmArc (GUEST_REPLACE): agl_imm_arc_begin, then DrawArrays line strip 0, segments + 2
 83558ab0 dta_check_leaks                  # libs/include/agl/agl_GameLayer.h: agl::CheckTextureLeaks, which libs calls (its GUEST_CALL); the game's own
 83558c80 texture_mip_level_draw_2d_array  # libs/src/agl/agl_TextureLevels.cpp DrawLayerLevel: texture_mip_chain_draw's type 4: Texture2dArray (its default for level -1), constant 4 the layer, 3 the level, agl_quad_texture_draw
 83558d70 texture_mip_level_draw_3d        # libs/src/agl/agl_TextureLevels.cpp DrawLayerLevel: texture_mip_chain_draw's type 2: Texture3d, constant 4 layer / layers, 3 the level
