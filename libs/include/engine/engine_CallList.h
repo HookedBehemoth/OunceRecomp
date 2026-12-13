@@ -228,7 +228,17 @@
     ENGINE_ADDRESS(pPresentThreadMethod) /* the Presentation Thread's member function (its delegate's) */ \
     ENGINE_ADDRESS(pNvnDebugCallback) /* NVN's debug layer's callback */ \
     ENGINE_ADDRESS(pGraphicsDeviceNoOp) /* the graphics device's delegate's method, which does nothing */ \
-    ENGINE_ADDRESS(pPrimaryMemoryCallback) /* the primary command buffer's memory callback (code that returns) */
+    ENGINE_ADDRESS(pPrimaryMemoryCallback) /* the primary command buffer's memory callback (code that returns) */ \
+    ENGINE_ADDRESS(pSunShadowBoxPlanes) /* the sun shadow's cull class functions (SetCullTests stores a pair) */ \
+    ENGINE_ADDRESS(pSunShadowSpherePlanes) \
+    ENGINE_ADDRESS(pSunShadowBoxBounds) \
+    ENGINE_ADDRESS(pSunShadowSphereBounds) \
+    ENGINE_ADDRESS(pSunShadowBoxLightFit) \
+    ENGINE_ADDRESS(pSunShadowSphereLightFit) \
+    ENGINE_ADDRESS(pSunShadowBoxRecordBounds) \
+    ENGINE_ADDRESS(pSunShadowSphereRecordBounds) \
+    ENGINE_ADDRESS(pSunShadowBoxAll) \
+    ENGINE_ADDRESS(pSunShadowSphereAll)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_SLOT_LIST(ENGINE_SLOT) \

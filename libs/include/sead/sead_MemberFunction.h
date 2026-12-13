@@ -21,6 +21,10 @@ struct MemberFunction {
     u8* GetThis(T* pObject) const {
         return reinterpret_cast<u8*>(pObject) + (adjustment >> 1);
     }
+    template <typename T>
+    const u8* GetThis(const T* pObject) const {
+        return reinterpret_cast<const u8*>(pObject) + (adjustment >> 1);
+    }
 
     /// The code called on that object (GetThis's): a virtual function's read from its table
     engine::GuestCode GetCode(const u8* pThis) const {

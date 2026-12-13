@@ -1,22 +1,22 @@
 // The sun shadow's cull class functions as the cull reads them: which cascades a box or a sphere falls in.
 #include "gsys/gsys_SunShadow.h"
 
+#include "engine/engine_Calls.h"
+
 namespace gsys {
 
 namespace {
 
-/// A function of the game's image as its code pointer
-engine::GuestCode ImageCode(const u32* pCode) { return engine::GuestCode{reinterpret_cast<u64>(pCode)}; }
-
-/// The object a pointer to member calls (its adjustment), and its function (the object's vtable slot when it is
-/// virtual)
-const SunShadow* AdjustedShadow(const SunShadow& shadow, const ShadowCullTest& test) {
-    return reinterpret_cast<const SunShadow*>(reinterpret_cast<const u8*>(&shadow) + (test.adjust >> 1));
+/// A cull class function of the game's as the shadow holds it: its code (engine::addresses', as the game calls it)
+/// with no adjustment
+template <typename T>
+sead::MemberFunction CullTest(T* pCode) {
+    return sead::MemberFunction{reinterpret_cast<uintptr_t>(pCode), 0};
 }
-engine::GuestCode TestCode(const SunShadow* pShadow, const ShadowCullTest& test) {
-    if ((test.adjust & 1) == 0) return test.code;
-    const u8* pVtable = *reinterpret_cast<const u8* const*>(pShadow);
-    return *reinterpret_cast<const engine::GuestCode*>(pVtable + static_cast<u64>(test.code));
+/// Its code as a call's
+template <typename T>
+engine::GuestCode CodeOf(T* pCode) {
+    return static_cast<engine::GuestCode>(reinterpret_cast<uintptr_t>(pCode));
 }
 
 /// The box (min, max) is inside the cascade's planes: no plane has the corner nearest along its normal outside
@@ -67,41 +67,41 @@ u32 SunShadow::TestSpherePlanes(const f32 sphere[4], u32 skipMask) const {
 }
 
 u32 SunShadow::TestBox(const f32 box[6], u32 arg, u32 skipMask) const {
-    const SunShadow* pShadow = AdjustedShadow(*this, boxTest);
-    const engine::GuestCode code = TestCode(pShadow, boxTest);
-    if (code == ImageCode(s_SunShadowBoxPlanes)) return pShadow->TestBoxPlanes(box, skipMask);
+    const auto* pShadow = reinterpret_cast<const SunShadow*>(boxTest.GetThis(this));
+    const engine::GuestCode code = boxTest.GetCode(boxTest.GetThis(this));
+    if (code == CodeOf(engine::addresses.pSunShadowBoxPlanes)) return pShadow->TestBoxPlanes(box, skipMask);
     return CallShadowBoxTest(code, pShadow, box, arg, skipMask);
 }
 
 u32 SunShadow::TestSphere(const f32 sphere[4], u32 arg, u32 skipMask) const {
-    const SunShadow* pShadow = AdjustedShadow(*this, sphereTest);
-    const engine::GuestCode code = TestCode(pShadow, sphereTest);
-    if (code == ImageCode(s_SunShadowSpherePlanes)) return pShadow->TestSpherePlanes(sphere, skipMask);
+    const auto* pShadow = reinterpret_cast<const SunShadow*>(sphereTest.GetThis(this));
+    const engine::GuestCode code = sphereTest.GetCode(sphereTest.GetThis(this));
+    if (code == CodeOf(engine::addresses.pSunShadowSpherePlanes)) return pShadow->TestSpherePlanes(sphere, skipMask);
     return CallShadowSphereTest(code, pShadow, sphere, arg, skipMask);
 }
 
 void SunShadow::SetCullTests() {
     switch (boundingCalcType) {
     case ShadowBoundingCalcType::PlanesOnly:
-        boxTest = {ImageCode(s_SunShadowBoxPlanes)};
-        sphereTest = {ImageCode(s_SunShadowSpherePlanes)};
+        boxTest = CullTest(engine::addresses.pSunShadowBoxPlanes);
+        sphereTest = CullTest(engine::addresses.pSunShadowSpherePlanes);
         break;
     case ShadowBoundingCalcType::Type0:
-        boxTest = {ImageCode(s_SunShadowBoxBounds)};
-        sphereTest = {ImageCode(s_SunShadowSphereBounds)};
+        boxTest = CullTest(engine::addresses.pSunShadowBoxBounds);
+        sphereTest = CullTest(engine::addresses.pSunShadowSphereBounds);
         break;
     case ShadowBoundingCalcType::Type1:
         if (hasLightFit == 1) {
-            boxTest = {ImageCode(s_SunShadowBoxLightFit)};
-            sphereTest = {ImageCode(s_SunShadowSphereLightFit)};
+            boxTest = CullTest(engine::addresses.pSunShadowBoxLightFit);
+            sphereTest = CullTest(engine::addresses.pSunShadowSphereLightFit);
         } else {
-            boxTest = {ImageCode(s_SunShadowBoxRecordBounds)};
-            sphereTest = {ImageCode(s_SunShadowSphereRecordBounds)};
+            boxTest = CullTest(engine::addresses.pSunShadowBoxRecordBounds);
+            sphereTest = CullTest(engine::addresses.pSunShadowSphereRecordBounds);
         }
         break;
     default:
-        boxTest = {ImageCode(s_SunShadowBoxAll)};
-        sphereTest = {ImageCode(s_SunShadowSphereAll)};
+        boxTest = CullTest(engine::addresses.pSunShadowBoxAll);
+        sphereTest = CullTest(engine::addresses.pSunShadowSphereAll);
         break;
     }
 }

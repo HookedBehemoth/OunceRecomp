@@ -318,17 +318,17 @@ IMAGE_ALIAS(0x84ea2998, gsys::s_pArenaSlots);           /* the arenas' slots (cu
 IMAGE_ALIAS(0x84ea2cd0, gsys::s_OwnerlessDistanceRule);  /* 1: an instance with no LOD owner takes its LOD from its view depth (the instance culls' LOD choice) */
 IMAGE_ALIAS(0x84ea2cc8, gsys::s_pQueryPool);            /* the occlusion queries' pool (cull_query_rotate, cull_query_block_alloc's callers) */
 /* the sun shadow's cull class functions (sun_shadow_cascade_ranges stores a pair by the bounding calc type; the cull
-   compares with the plane tests' GOT slots 0x84cb5920 / 0x84cb5928) */
-IMAGE_ALIAS(0x83565d60, gsys::s_SunShadowBoxPlanes);
-IMAGE_ALIAS(0x83565e40, gsys::s_SunShadowSpherePlanes);
-IMAGE_ALIAS(0x83565ac0, gsys::s_SunShadowBoxBounds);
-IMAGE_ALIAS(0x83565bf0, gsys::s_SunShadowSphereBounds);
-IMAGE_ALIAS(0x83565260, gsys::s_SunShadowBoxLightFit);
-IMAGE_ALIAS(0x835653f0, gsys::s_SunShadowSphereLightFit);
-IMAGE_ALIAS(0x835657b0, gsys::s_SunShadowBoxRecordBounds);
-IMAGE_ALIAS(0x83565940, gsys::s_SunShadowSphereRecordBounds);
-IMAGE_ALIAS(0x83565f10, gsys::s_SunShadowBoxAll);
-IMAGE_ALIAS(0x83565f50, gsys::s_SunShadowSphereAll);
+   compares with the plane tests' GOT slots 0x84cb5920 / 0x84cb5928, which hold their code as the game calls it) */
+IMAGE_FN(0x83565d60, f_sun_shadow_box_planes);   /* engine::addresses.pSunShadowBoxPlanes */
+IMAGE_FN(0x83565e40, f_sun_shadow_sphere_planes);   /* engine::addresses.pSunShadowSpherePlanes */
+IMAGE_FN(0x83565ac0, f_sun_shadow_box_bounds);   /* engine::addresses.pSunShadowBoxBounds */
+IMAGE_FN(0x83565bf0, f_sun_shadow_sphere_bounds);   /* engine::addresses.pSunShadowSphereBounds */
+IMAGE_FN(0x83565260, f_sun_shadow_box_light_fit);   /* engine::addresses.pSunShadowBoxLightFit */
+IMAGE_FN(0x835653f0, f_sun_shadow_sphere_light_fit);   /* engine::addresses.pSunShadowSphereLightFit */
+IMAGE_FN(0x835657b0, f_sun_shadow_box_record_bounds);   /* engine::addresses.pSunShadowBoxRecordBounds */
+IMAGE_FN(0x83565940, f_sun_shadow_sphere_record_bounds);   /* engine::addresses.pSunShadowSphereRecordBounds */
+IMAGE_FN(0x83565f10, f_sun_shadow_box_all);   /* engine::addresses.pSunShadowBoxAll */
+IMAGE_FN(0x83565f50, f_sun_shadow_sphere_all);   /* engine::addresses.pSunShadowSphereAll */
 IMAGE_ALIAS(0x84c229a8, engine::pGpuTimestampSetVirtuals); /* agl_gpu_timestamp_set_destruct's table */
 IMAGE_ALIAS(0x84c1af40, engine::pGpuTimestampMemoryVirtuals); /* its memory block's (0x84c1af30 + 0x10) */
 IMAGE_ALIAS(0x84c1aa90, engine::pGPUMemBlockVirtuals);   /* agl::GPUMemBlockBase's, which agl_memory_pool_destruct stores */

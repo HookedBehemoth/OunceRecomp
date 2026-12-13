@@ -19,6 +19,7 @@
 #include "sead/sead_Camera.h"
 #include "sead/sead_Delegate1.h"
 #include "sead/sead_Frustum.h"
+#include "sead/sead_MemberFunction.h"
 #include "sead/sead_Projection.h"
 
 // The sun shadow's engine objects: one SunShadow per view (the "F" of the shadow module's depth shadow set), its
@@ -30,13 +31,6 @@ namespace gsys {
 struct RenderQueue;
 struct RmViewRecord;
 
-/// A C++ pointer to member function as the engine stores it (0x10 bytes): the code address, or the vtable offset
-/// when `adjust` bit 0 is set; the object it runs on is the owner + (adjust >> 1).
-struct ShadowMemberFunction {
-    u64 function = 0;  // +0x00
-    s64 adjust = 0;    // +0x08: this adjustment << 1 | virtual
-};
-static_assert(sizeof(ShadowMemberFunction) == 0x10);
 
 /// The selector of the sun shadow's cull class functions (SunShadow::boundingCalcType).
 enum class ShadowBoundingCalcType : s32 {
@@ -500,11 +494,11 @@ static_assert(sizeof(ShadowCascadeArg) == 0x18);
 struct ShadowCascadeCallback {
     const void* pVtable = nullptr;         // +0x00: the callable's class vtable
     const void* pModule = nullptr;         // +0x08: the shadow module the function runs on
-    ShadowMemberFunction function = {};    // +0x10: the module's cascade job call
+    sead::MemberFunction function = {};    // +0x10: the module's cascade job call
 
     /// The callable's class and the module's cascade job call as it holds it (engine constants)
     static const void* GetClass();
-    static ShadowMemberFunction GetCascadeJobCall();
+    static sead::MemberFunction GetCascadeJobCall();
 
     /// Calls the function on the module (the callable's virtual function; engine function, not ported here).
     void Invoke(ShadowCascadeArg* pArg) const;
@@ -514,28 +508,11 @@ static_assert(NN_OFFSETOF(ShadowCascadeCallback, function) == 0x10);
 
 struct SunShadow;
 
-/// A cull class function of the sun shadow (SunShadow::boxTest / sphereTest) as the engine stores a pointer to member:
-/// the function, and the object's adjustment times two, plus 1 when the function is the object's virtual one (code
-/// then is its vtable slot's offset). SetupCascades stores the game's functions with no adjustment.
-struct ShadowCullTest {
-    engine::GuestCode code{};   // +0x00
-    s64 adjust = 0;             // +0x08
-};
-static_assert(sizeof(ShadowCullTest) == 0x10);
 
-/// The cull class functions' code (the game's, SetupCascades picks a pair by the bounding calc type): which cascades a
-/// box (min, max) or a sphere (centre, radius) in world space falls in (bit k: cascade k), the cascades in skipMask left
-/// out; arg is the caller's, passed through. The plane tests are the pair the cull compares with and runs inline
-__attribute__((weak)) extern const u32 s_SunShadowBoxPlanes[];
-__attribute__((weak)) extern const u32 s_SunShadowSpherePlanes[];
-__attribute__((weak)) extern const u32 s_SunShadowBoxBounds[];
-__attribute__((weak)) extern const u32 s_SunShadowSphereBounds[];
-__attribute__((weak)) extern const u32 s_SunShadowBoxLightFit[];
-__attribute__((weak)) extern const u32 s_SunShadowSphereLightFit[];
-__attribute__((weak)) extern const u32 s_SunShadowBoxRecordBounds[];
-__attribute__((weak)) extern const u32 s_SunShadowSphereRecordBounds[];
-__attribute__((weak)) extern const u32 s_SunShadowBoxAll[];
-__attribute__((weak)) extern const u32 s_SunShadowSphereAll[];
+/// The cull class functions' code (the game's, engine::addresses' pSunShadow*: SetupCascades picks a pair by the
+/// bounding calc type): which cascades a box (min, max) or a sphere (centre, radius) in world space falls in (bit k:
+/// cascade k), the cascades in skipMask left out; arg is the caller's, passed through. The plane tests are the pair the
+/// cull compares with and runs inline
 
 /// A call of a cull class function (its code and the adjusted object)
 GUEST_CODE(sun_shadow_box_planes, sun_shadow_box_bounds, sun_shadow_box_light_fit, sun_shadow_box_record_bounds,
@@ -548,8 +525,8 @@ u32 CallShadowSphereTest(engine::GuestCode code, const SunShadow* pShadow, const
 /// A sun shadow of one view (0x15d0 bytes; the shadow module's pShadows[view]).
 struct SunShadow {
     u8 reserved000[0x1c0] = {};                     // +0x000
-    ShadowCullTest boxTest = {};                    // +0x1c0: the cull's box test (SetupCascades picks it)
-    ShadowCullTest sphereTest = {};                 // +0x1d0: the cull's sphere test
+    sead::MemberFunction boxTest = {};              // +0x1c0: the cull's box test (SetupCascades picks it, no adjustment)
+    sead::MemberFunction sphereTest = {};           // +0x1d0: the cull's sphere test
     u8 reserved1E0[0x70] = {};                      // +0x1e0
     s32 cascadeCount = 0;                           // +0x250: cascades in use, clamped to 1..recordCount
     u8 reserved254[0x1c] = {};                      // +0x254
