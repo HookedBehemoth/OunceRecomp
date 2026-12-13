@@ -7,6 +7,7 @@ code	-	0x00000000	none	x0	0	nn::gfx::detail::CallGlslcFinalize	void(nn::gfx::det
 code	-	0x00000000	none x8	x8	0	nn::gfx::detail::CallGlslcGetDefaultOptions	nn::gfx::detail::GlslcOptions()	libs/include/nn/gfx/gfx_Shader.h:331
 code	-	0x00000000	none x8	x8	0	nn::gfx::detail::CallGlslcGetVersion	nn::gfx::detail::GlslcVersion()	libs/include/nn/gfx/gfx_Shader.h:330
 code	-	0x00000000	none	x0,x1	0	nn::vfx::CallPassDraw	void(nn::gfx::CommandBuffer *, nn::vfx::PassDrawArgs &)	libs/include/nn/vfx/vfx_System.h:432
+virtual	-+0x0	0x00000000	none	x0,x1	0	game::PreActorListCallback::Invoke	void(game::PreActorRecordSpan *)	libs/include/game/game_PreActorRenderer.h:172
 virtual	-+0x10	0x00000000	none	x0,x1,w2,x3,x4,w5,w6,x7	0	gsys::XluDecalItem::Draw	void(agl::DrawHolder &, unsigned int, agl::RenderTargetDepth *, agl::TextureSamplerData *, unsigned int, int, unsigned long)	libs/include/gsys/gsys_RenderPipeline.h:846
 virtual	-+0x18	0x00000000	none	x0	0	gsys::AnimItem::StepOwner	void()	libs/include/gsys/gsys_ShapeCull.h:66
 virtual	-+0x18	0x00000000	none	x0	0	gsys::DecalAoItem::BeginDraw	void()	libs/include/gsys/gsys_DecalAo.h:27
@@ -20,9 +21,17 @@ virtual	-+0x38	0x00000000	none	x0,x1	0	gsys::DepthPickItem::SetPosition	void(con
 virtual	-+0x48	0x00000000	none	x0,x1	0	gsys::DepthPickItem::SetRecord	void(const gsys::DepthPickRecord &)	libs/include/gsys/gsys_DepthPick.h:49
 virtual	-+0x58	0x00000000	x0	x0,x1	0	gsys::ViewBlockOwnerBase::Cast	gsys::ViewBlockOwner *(const void *)	libs/include/gsys/gsys_ViewBlockShapeItem.h:26
 virtual	-+0x78	0x00000000	x0	x0,w1	0	gsys::FoliageParamArray::GetOwnElement	const void *(int) const	libs/include/gsys/gsys_FoliageParam.h:14
-virtual_default	actor_judge_slot_opacity	0x82c4ea10	s0	x0,x1	0	game::ActorJudge::GetSlotOpacity	float(const game::ActorSlot &) const	libs/include/game/game_ActorJudge.h:287
+virtual	-+0x8	0x00000000	w0	x0	0	game::PreActorListCallback::IsSet	bool()	libs/include/game/game_PreActorRenderer.h:173
+virtual_default	actor_judge_slot_opacity	0x82c4ea10	s0	x0,x1	0	game::ActorJudge::GetSlotOpacity	float(const game::ActorSlot &) const	libs/include/game/game_ActorJudge.h:290
 guest_call	actor_model_list	0x83af0640	x0	x0	0	gsys::GetActorModels	void *(void *)	libs/include/gsys/gsys_GameScene.h:31
+replace	actor_placement_random	0x83b71360	s0	x0	0	game::CalcPlacementRandom	float(unsigned long)	libs/include/game/game_PreActorRenderer.h:127
+guest_call	actor_preactor_bakes_end	0x83b0ef50	none	x0	0	game::PreActorBakes::EndFrame	void()	libs/include/game/game_PreActorBakes.h:97
+guest_call	actor_preactor_bakes_update	0x83b0ea10	none	x0,w1,x2,x3,x4	0	game::PreActorBakes::Update	void(unsigned int, game::ActorSlot *, gsys::ModelInstance *, const gsys::ModelUnit *)	libs/include/game/game_PreActorBakes.h:94
+guest_call	actor_preactor_info_loaded	0x80715430	w0	x0	0	game::PreActorRenderInfo::IsLoadFinished	bool() const	libs/include/game/game_ActorJudge.h:114
 replace	actor_preactor_instance_fade	0x83b09ff0	none	x0,x1	0	game::PreActorRenderInfo::UpdateInstanceFade	void(gsys::ModelInstance &) const	libs/include/game/game_ActorJudge.h:117
+guest_call	actor_preactor_queue_push	0x83b0cb20	w0	x0,x1	0	game::PushPreActorTask	bool(game::TaskQueue<game::PreActorRenderInfo> &, game::PreActorRenderInfo *)	libs/include/game/game_PreActorRenderer.h:49
+replace	actor_preactor_render_update	0x83b0a9e0	w0	x0,x1	0	game::PreActorRenderer::Update	bool(const sead::Buffer<game::ActorSlot *> &)	libs/include/game/game_PreActorRenderer.h:210
+guest_call	actor_preactor_type_model	0x83b06a60	x0	x0,w1	0	game::PlacementManager::GetTypeModel	gsys::ModelUnit *(unsigned int) const	libs/include/game/game_PreActorRenderer.h:183
 replace	agl_block_range_bind	0x83608040	w0	x0,x1,x2,w3,w4,x5	0	agl::record::BindBlockRange	bool(const agl::UniformBlock &, agl::DrawHolder &, const unsigned long &, unsigned int, unsigned int, unsigned long)	libs/include/agl/agl_DrawRecord.h:39
 replace	agl_cmdbuf_begin	0x804581b0	w0	x0,x1	0	agl::lyr::CommandList::BeginImmediate	bool(const void *)	libs/include/agl/agl_LayerList.h:30
 replace	agl_dynamic_ubo_buffer_init	0x80c4acc0	none	x0,x1	0	agl::DynamicUniformBlock::Init	void(sead::Heap *)	libs/include/agl/agl_UniformRing.h:63
@@ -104,6 +113,7 @@ guest_call	cull_geometry_slot_alloc	0x8361fde0	none	x0,x1,w2,w3,w4,w5	0	gsys::Al
 replace	cull_gpu_list_reset_one	0x80361a00	none	x0	0	gsys::FoliageCountedList::Reset	void()	libs/include/gsys/gsys_Foliage.h:966
 replace	cull_gpu_lists_reset	0x80361c80	none	x0	0	gsys::FoliageMeshObjects::ResetLists	void()	libs/include/gsys/gsys_Foliage.h:1001
 replace	cull_gpu_results_create	0x80c612a0	none	x0,w1,w2,x3	0	gsys::FoliageMeshPlacement::Create	void(unsigned int, unsigned int, sead::Heap *)	libs/include/gsys/gsys_Foliage.h:943
+guest_call	cull_group_node_add	0x80ddc350	x0	x0,x1,w2,x3	0	gsys::ModelGroup::AddNode	gsys::ModelUnit *(gsys::ModelUnit &, bool, const gsys::SetupAllocContext *)	libs/include/gsys/gsys_ModelGroup.h:105
 replace	cull_instance_lod_flush	0x835b21f0	none	x0	0	gsys::FlushInstanceLod	void(gsys::ModelInstance &)	libs/include/gsys/gsys_ModelViews.h:538
 replace	cull_instances_view_e111	0x83647b20	w0	x0,x1,w2,x3,w4,w5	0	gsys::CullInstancesView111	bool(const gsys::ModelUnit &, gsys::ModelViewRecord &, int, const gsys::RenderPipeline &, unsigned int, int)	libs/include/gsys/gsys_ModelViews.h:570
 guest_call	cull_occluder_aabb_test	0x8051b130	w0	x0,s0,s1,s2,s3,s4,s5	0	gsys::TestOccluderBox	unsigned int(const gsys::Occluder *, float, float, float, float, float, float)	libs/include/gsys/gsys_LocalShadow.h:973
@@ -114,7 +124,7 @@ replace	cull_scene_blocks_init	0x80c62260	none	x0,x1	0	gsys::FoliageScene::Load	
 replace	cull_task_block_create	0x80c5da90	none	x0,x1,w2,w3,w4	0	gsys::FoliageUnitRecord::CreateTaskBlocks	void(sead::Heap *, int, int, int)	libs/include/gsys/gsys_Foliage.h:594
 replace	cull_task_block_fill	0x80cb2a40	none	x0,x1,x2	0	gsys::FoliageUnitRecord::Fill	void(engine::res::Handle &, sead::Heap *)	libs/include/gsys/gsys_Foliage.h:596
 guest_call	cull_task_blocks_destroy	0x80a31030	none	x0	0	gsys::FoliageUnitRecord::DestroyTaskBlocks	void()	libs/include/gsys/gsys_Foliage.h:600
-guest_call	debug_clear_color_bytes	0x836144b0	x0	x0	0	engine::debug_clear_color	const unsigned char *(void *)	libs/include/engine/engine_Calls.h:188
+guest_call	debug_clear_color_bytes	0x836144b0	x0	x0	0	engine::debug_clear_color	const unsigned char *(void *)	libs/include/engine/engine_Calls.h:189
 guest_call	debug_object_draw_a	0x835725b0	none	x0,x1,w2,x3	0	gsys::DrawDebugObject	void(void *, agl::DrawHolder &, unsigned int, void *)	libs/include/gsys/gsys_GameLayer3D.h:20
 guest_call	debug_values_make	0x836143e0	none	x0,x1,x2	0	gsys::MakeDebugValues	void(void *, void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:19
 guest_call	debug_view_flip	0x806dc370	none	x0,x1	0	gsys::FlipDebugView	void(void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:26
@@ -143,11 +153,11 @@ guest_call	draw_holder_finish	0x834bb6b0	none	x0	0	agl::FinishHolder	void(void *
 guest_call	draw_holder_wait	0x834bb8a0	none	x0	0	agl::WaitForHolder	void(void *)	libs/include/agl/agl_GameLayer.h:13
 replace	draw_material_bind	0x8008fc00	w0	x0,x1	0	gsys::BindMaterial	bool(gsys::JobContext &, const gsys::SetupShapeItem &)	libs/include/gsys/gsys_MaterialBind.h:96
 replace	draw_method_dispatch	0x8027c9e0	none	x0,x1,x2,w3,w4,x5,w6	0	gsys::VfxManager::DrawMethodDispatch	void(agl::JobHolder *, const int *, int, unsigned int, nn::vfx::CameraBlock &, bool)	libs/include/gsys/gsys_VfxDraw.h:393
-name	draw_occlusion_gated_b	0x800955a0	w0	x0	0	gsys::ShapeItemOfInstances::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1431
-name	draw_occlusion_helper	0x80078fc0	w0	x0	0	gsys::ShapeItemOfModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1428
-name	draw_owner_shape_item	0x802798a0	w0	x0	0	gsys::ShapeItemOfOwner::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1437
+name	draw_occlusion_gated_b	0x800955a0	w0	x0	0	gsys::ShapeItemOfInstances::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1437
+name	draw_occlusion_helper	0x80078fc0	w0	x0	0	gsys::ShapeItemOfModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1434
+name	draw_owner_shape_item	0x802798a0	w0	x0	0	gsys::ShapeItemOfOwner::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1443
 replace	draw_set_render_targets	0x80265760	none	x0,x1,w2,w3	0	agl::record::SetTargets	void(const agl::RenderBuffer &, agl::DrawHolder &, unsigned int, unsigned int)	libs/include/agl/agl_DrawRecord.h:94
-name	draw_shape	0x8008f8e0	w0	x0	0	gsys::ShapeItemOfCallback::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1434
+name	draw_shape	0x8008f8e0	w0	x0	0	gsys::ShapeItemOfCallback::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1440
 replace	draw_shape_lod	0x8359f530	none	x0,x1,w2,w3	0	gsys::DrawShapeLod	void(const gsys::ShapeResource &, agl::DrawHolder &, int, int)	libs/include/gsys/gsys_RenderJob.h:61
 replace	draw_state_blend	0x802a2fc0	none	x0,x1	0	agl::record::Apply	void(const agl::DrawState &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:19
 replace	draw_state_depth	0x805c0d50	none	x0,x1	0	agl::record::ApplyDepth	void(const agl::DrawState &, agl::DrawHolder &)	libs/include/agl/agl_DrawRecord.h:23
@@ -261,7 +271,7 @@ replace	gfx_draw_arrays_instanced	0x812bd870	none	x0,w1,w2,w3,w4,w5	0	nn::gfx::C
 guest_call	gfx_glslc_procs_get	0x812c3ae0	x0	-	0	nn::gfx::detail::GetGlslcProcs	nn::gfx::detail::GlslcProcs *()	libs/include/nn/gfx/gfx_Shader.h:325
 guest_call	gfx_glslc_procs_load	0x812c5990	w0	x0	0	nn::gfx::detail::LoadGlslcProcs	bool(nn::gfx::detail::GlslcProcs *)	libs/include/nn/gfx/gfx_Shader.h:327
 replace	gfx_immediate_end	0x80bd2690	none	x0,x1,x2,w3	0	agl::DrawHolder::EndImmediate	void(unsigned long *, unsigned long *, bool)	libs/include/agl/agl_DrawHolder.h:409
-guest_call	gfx_immediate_wait	0x83539990	none	x0	0	engine::gfx_immediate_wait	void(void *)	libs/include/engine/engine_Calls.h:190
+guest_call	gfx_immediate_wait	0x83539990	none	x0	0	engine::gfx_immediate_wait	void(void *)	libs/include/engine/engine_Calls.h:191
 replace	gfx_memory_pool_attach	0x8051d530	none	x0,x1,x2	0	nn::gfx::MemoryPool::Attach	void(void *, void *)	libs/include/nn/gfx/gfx_MemoryPool.h:38
 replace	gfx_memory_pool_builder_set_info	0x812c35f0	none	x0,x1	0	nn::gfx::SetUpMemoryPoolBuilder	void(void *, const nn::gfx::MemoryPoolInfoData &)	libs/include/nn/gfx/gfx_MemoryPool.h:22
 replace	gfx_memory_pool_finalize	0x8079cb90	none	x0	0	nn::gfx::MemoryPool::Finalize	void()	libs/include/nn/gfx/gfx_MemoryPool.h:33
@@ -313,14 +323,14 @@ guest_call	grid_occluder_draw	0x834bd0e0	none	x0,x1,x2,x3	0	gsys::DrawGridOcclud
 replace	gsys_vfx_compute	0x80664210	none	x0,x1,x2,x3,w4	0	gsys::VfxManager::DispatchCompute	void(agl::DrawHolder &, const gsys::RmViewRecord &, const gsys::RenderPassConfig &, unsigned int)	libs/include/gsys/gsys_VfxDraw.h:387
 guest_call	heap_aligned_alloc	0x8005eca0	x0	x0,x1	0	sead::AlignedAlloc	void *(long, unsigned long)	libs/include/sead/sead_Heap.h:91
 guest_call	heap_alloc_ptr	0x8005ebe0	x0	x0,x1,w2	0	agl::AllocateObject	void *(unsigned long, sead::Heap *, int)	libs/include/agl/agl_TexResMgr.h:580
-guest_call	heap_alloc_ptr	0x8005ebe0	x0	x0,x1,w2	0	engine::heap_alloc	void *(unsigned long, void *, int)	libs/include/engine/engine_Calls.h:191
-guest_call	heap_free	0x80709580	none	x0	0	engine::heap_free	void(void *)	libs/include/engine/engine_Calls.h:194
+guest_call	heap_alloc_ptr	0x8005ebe0	x0	x0,x1,w2	0	engine::heap_alloc	void *(unsigned long, void *, int)	libs/include/engine/engine_Calls.h:192
+guest_call	heap_free	0x80709580	none	x0	0	engine::heap_free	void(void *)	libs/include/engine/engine_Calls.h:195
 guest_call	heap_free_found	0x805034e0	none	x0,x1	0	sead::FreeOnHeap	void(void *, sead::Heap *)	libs/include/sead/sead_Heap.h:95
-guest_call	heap_malloc	0x814e6c90	x0	x0	0	engine::heap_malloc	void *(unsigned long)	libs/include/engine/engine_Calls.h:193
-guest_call	heap_new_in_heap	0x8005eb20	x0	x0,x1,w2	0	engine::heap_new	void *(unsigned long, void *, int)	libs/include/engine/engine_Calls.h:192
+guest_call	heap_malloc	0x814e6c90	x0	x0	0	engine::heap_malloc	void *(unsigned long)	libs/include/engine/engine_Calls.h:194
+guest_call	heap_new_in_heap	0x8005eb20	x0	x0,x1,w2	0	engine::heap_new	void *(unsigned long, void *, int)	libs/include/engine/engine_Calls.h:193
 guest_call	heap_operator_delete_array	0x8021f7c0	none	x0	0	sead::DeleteArray	void(void *)	libs/include/sead/sead_Heap.h:93
 guest_call	heap_operator_delete_size	0x8021dea0	none	x0,x1	0	agl::DeleteObject	void(void *, unsigned long)	libs/include/agl/agl_TextureData.h:451
-guest_call	heap_operator_delete_size	0x8021dea0	none	x0,x1	0	engine::heap_delete	void(void *, unsigned long)	libs/include/engine/engine_Calls.h:195
+guest_call	heap_operator_delete_size	0x8021dea0	none	x0,x1	0	engine::heap_delete	void(void *, unsigned long)	libs/include/engine/engine_Calls.h:196
 guest_call	heap_operator_new_array_heap_nothrow	0x83488d20	x0	x0,x1,w2	0	hrhost::guest::NewArray	void *(unsigned long, sead::Heap *, int)	hrhost/game_functions.h:42
 replace	holder_submit	0x834c0540	none	x0,x1,w2,w3	0	agl::GpuJobs::Submit	void(agl::DrawHolder &, bool, bool)	libs/include/agl/agl_ComputeList.h:106
 replace	instance_array_init	0x80827830	none	x0,w1,x2,x3	0	gsys::InitModelInstances	void(gsys::ModelInstance *, int, const gsys::ModelInstanceParams &, gsys::SetupAllocContext *)	libs/include/gsys/gsys_ModelItems.h:80
@@ -400,10 +410,11 @@ guest_call	math_matrix34_slerp	0x828a6360	none	s0,x0,x1,x2	0	gsys::SlerpMatrixRo
 replace	mem_number_line_allocator_get_total_free_size	0x85100720	w0	x0	0	nn::mem::NumberLineAllocator::GetTotalFreeSize	int() const	libs/include/nn/mem/mem_NumberLineAllocator.h:15
 virtual_default	model_anim_step	0x835b6d70	none	x0,x1,w2,w3,x4,w5	0	gsys::ModelUnit::StepAnim	void(const gsys::RenderPipeline &, unsigned int, unsigned int, const gsys::ModelView *, unsigned int)	libs/include/gsys/gsys_ModelUnit.h:444
 virtual_default	model_cube_cull	0x8366c1d0	w0	x0,x1,w2	0	gsys::ModelUnit::CullCubeFaces	unsigned int(gsys::ModelCubeFaceSet &, bool)	libs/include/gsys/gsys_ModelUnit.h:440
-name	model_effect_draw	0x836d32d0	w0	x0	0	gsys::EffectsAsModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1444
+name	model_effect_draw	0x836d32d0	w0	x0	0	gsys::EffectsAsModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1450
 guest_call	model_effect_model_create	0x836d4de0	x0	x0,w1,x2	0	gsys::CreateEffectModel	gsys::VfxSceneModel *(void *, unsigned int, const char *)	libs/include/gsys/gsys_VfxModelRenderer.h:34
 guest_call	model_effect_model_release	0x836d50b0	none	x0,x1	0	gsys::ReleaseEffectModel	void(void *, gsys::VfxSceneModel *)	libs/include/gsys/gsys_VfxModelRenderer.h:36
 virtual_default	model_event_delegate_listens	0x800a8770	w0	x0	0	gsys::ModelEventHandler::HasListeners	bool() const	libs/include/gsys/gsys_ModelUnit.h:72
+guest_call	model_group_scene_notify	0x80809cb0	none	x0	0	gsys::OnGroupSceneSet	void(gsys::ModelGroup &)	libs/include/gsys/gsys_ModelGroup.h:128
 replace	model_instance_bake_words_reset	0x83b0d8c0	none	x0	0	gsys::ModelInstance::ResetBakeWords	void()	libs/include/gsys/gsys_ModelViews.h:297
 replace	model_instance_bake_words_set	0x83b0dcd0	none	x0,x1	0	gsys::ModelInstance::SetBakeWords	void(const gsys::BakeWords &)	libs/include/gsys/gsys_ModelViews.h:295
 replace	model_instance_elements_init	0x80827cd0	none	x0,w1,w2,w3	0	gsys::InitInstanceElements	void(const gsys::InstanceElementRef &, int, int, unsigned int)	libs/include/gsys/gsys_ModelItems.h:76
@@ -421,13 +432,14 @@ virtual_default	model_shape_item_get	0x80517340	x0	x0,w1	0	gsys::ModelUnit::GetS
 name	model_shape_item_get	0x80517340	w0	x0	0	gsys::ModelUnit::HasOwnShapeItemGetter	bool() const	libs/include/gsys/gsys_ModelUnit.h:414
 guest_call	model_shape_pass_bits_build	0x8051f560	none	x0,x1	0	gsys::BuildShapePassBits	void(gsys::PassMaterialSet *, gsys::ModelUnit *)	libs/include/gsys/gsys_ShapeCull.h:149
 virtual_default	model_shape_spheres_update	0x835b97a0	none	x0	0	gsys::ModelUnit::UpdateShapeSpheres	void()	libs/include/gsys/gsys_ModelUnit.h:456
-name	model_stub_blend_draw	0x802a3660	w0	x0	0	gsys::BlendStubModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1450
-name	model_stub_draw_nothing_a	0x831f1f00	w0	x0	0	gsys::EmptyStubModelA::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1453
-name	model_stub_draw_nothing_b	0x82c230e0	w0	x0	0	gsys::EmptyStubModelB::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1456
-name	model_stub_draw_nothing_c	0x83acbd40	w0	x0	0	gsys::EmptyStubModelC::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1459
-name	model_stub_draw_nothing_d	0x83acbdb0	w0	x0	0	gsys::EmptyStubModelD::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1462
+name	model_stub_blend_draw	0x802a3660	w0	x0	0	gsys::BlendStubModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1456
+name	model_stub_draw_nothing_a	0x831f1f00	w0	x0	0	gsys::EmptyStubModelA::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1459
+name	model_stub_draw_nothing_b	0x82c230e0	w0	x0	0	gsys::EmptyStubModelB::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1462
+name	model_stub_draw_nothing_c	0x83acbd40	w0	x0	0	gsys::EmptyStubModelC::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1465
+name	model_stub_draw_nothing_d	0x83acbdb0	w0	x0	0	gsys::EmptyStubModelD::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1468
 virtual_default	model_unit_block_update_default	0x835b9b00	none	x0	0	gsys::ModelUnit::UpdateUnits	void()	libs/include/gsys/gsys_ModelUnit.h:462
 name	model_unit_blocks_update	0x835b8550	w0	x0	0	gsys::ModelUnit::HasOwnBlocksUpdate	bool() const	libs/include/gsys/gsys_ModelUnit.h:452
+virtual_default	model_unit_removed_nop	0x80809a40	none	x0	0	gsys::ModelUnit::OnRemoved	void()	libs/include/gsys/gsys_ModelUnit.h:466
 virtual_default	model_unit_type_cast	0x805132f0	x0	x0,x1	0	gsys::ModelUnit::Cast	const gsys::ModelUnit *(const void *) const	libs/include/gsys/gsys_ModelUnit.h:432
 replace	model_world_matrix_set_full	0x80828170	none	s0,x0,x1,x2,w3	0	gsys::SetModelWorldMatrixFull	void(float, gsys::ModelInstance &, const float *, const float *, unsigned int)	libs/include/gsys/gsys_ModelInstance.h:19
 wrap	movie_module_play	0x83b7c020	w0	x0,x1,x2	0	hrhost::PlayMovie	bool(hrhost::MovieModule *, const char *, const hrhost::NdveResource *, engine::Original<bool (hrhost::MovieModule *, const char *, const hrhost::NdveResource *)>)	hrhost/game_movie.h:18
@@ -445,8 +457,8 @@ replace	ndsr_network_setup	0x80f71a00	x0	x0,x1,x2	0	gsys::SmaaNetwork::Setup	gsy
 guest_call	ndsr_stage_settings	0x80ea3470	none	x0	0	gsys::UpdateUpscaleSettings	void(gsys::RmScene &)	libs/include/gsys/gsys_ResolutionControl.h:166
 replace	ndsr_texture_init	0x81503090	none	x0,w1,x2	0	gsys::SmaaTextureSet::Initialize	void(int, const gsys::SmaaTextureSource &)	libs/include/gsys/gsys_Smaa.h:68
 guest_call	object3100_view_end	0x835a5a20	none	x0,w1	0	gsys::EndViewObject3100	void(void *, unsigned int)	libs/include/gsys/gsys_GameLayer3D.h:13
-replace	occl_gating_c	0x83607e80	none	x0,x1,w2	0	gsys::ShapeOcclusionQuery::DrawIndexStream	void(agl::DrawHolder &, unsigned int) const	libs/include/gsys/gsys_ModelUnit.h:1303
-name	occl_grid_item_callback	0x8067c110	w0	x0	0	gsys::PipelineAsModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1447
+replace	occl_gating_c	0x83607e80	none	x0,x1,w2	0	gsys::ShapeOcclusionQuery::DrawIndexStream	void(agl::DrawHolder &, unsigned int) const	libs/include/gsys/gsys_ModelUnit.h:1309
+name	occl_grid_item_callback	0x8067c110	w0	x0	0	gsys::PipelineAsModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1453
 replace	occl_query_box_bind	0x8356aff0	none	x0,x1,x2	0	agl::BoxQuery::Bind	void(agl::DrawHolder &, const agl::UniformBlock &) const	libs/include/agl/agl_OcclusionQuery.h:86
 replace	occl_query_box_draw	0x8356b0b0	none	x0,x1,x2,w3	0	agl::BoxQuery::Draw	void(agl::DrawHolder &, const agl::UniformBlock &, int) const	libs/include/agl/agl_OcclusionQuery.h:87
 replace	occl_query_cylinder_bind	0x80684790	none	x0,x1,x2	0	agl::CylinderQuery::Bind	void(agl::DrawHolder &, const agl::UniformBlock &) const	libs/include/agl/agl_OcclusionQuery.h:76
@@ -515,6 +527,7 @@ guest_call	reflection_view_end	0x8360c0a0	none	x0,w1	0	gsys::EndReflectionView	v
 guest_call	render_job_record	0x80084de0	none	x0,x1,x2,x3,x4,x5,x6	0	gsys::RecordRenderJobInGame	void(void *, agl::DrawHolder &, unsigned long, const void *, const void *, const void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:27
 guest_call	render_job_report	0x836273f0	none	x0,x1	0	gsys::ReportRenderJob	void(void *, void *)	libs/include/gsys/gsys_GameLayer3D.h:28
 replace	render_light_visibility_readback	0x80354060	none	x0	0	gsys::LocalShadowManager::ReadLightVisibility	void()	libs/include/gsys/gsys_LocalShadow.h:619
+guest_call	render_pipeline_group_remove	0x80809a60	none	x0,x1	0	gsys::RemoveSceneGroup	void(const gsys::RenderPipeline &, gsys::ModelGroup &)	libs/include/gsys/gsys_ModelGroup.h:126
 replace	render_target_color_show	0x809ec680	none	x0,x1,w2,w3	0	agl::RenderTarget::Show	void(const agl::TextureData &, unsigned int, unsigned int)	libs/include/agl/agl_RenderTarget.h:59
 name	render_target_color_texture_changed	0x8026fc30	w0	x0	0	agl::RenderTargetColor::HasOwnTextureChanged	bool() const	libs/include/agl/agl_RenderTarget.h:76
 name	render_target_color_view_update	0x8353a290	w0	x0	0	agl::RenderTargetColor::HasOwnViewUpdate	bool() const	libs/include/agl/agl_RenderTarget.h:77
@@ -642,8 +655,8 @@ guest_call	sead_file_device_try_close	0x80108c90	w0	x0,x1	0	sead::FileDevice::Tr
 replace	sead_file_device_try_open	0x80108a40	x0	x0,x1,x2,w3,w4	0	sead::FileDevice::TryOpen	sead::FileDevice *(sead::FileHandle *, const sead::SafeString &, int, unsigned int)	libs/include/sead/sead_FileDevice.h:72
 replace	sead_file_handle_get_file_size	0x809d9c50	w0	x0	0	sead::FileHandle::GetFileSize	unsigned int()	libs/include/sead/sead_FileDevice.h:33
 guest_call	sead_frame_heap_create_b	0x809e00b0	x0	x0,x1,x2,w3,w4,w5	0	engine::res::MakeFrameHeap	sead::Heap *(unsigned long, const sead::SafeString *, sead::Heap *, int, int, bool)	libs/include/engine/engine_Resource.h:1400
-guest_call	sead_method_tree_call	0x802eacc0	none	x0	0	engine::sead_method_tree_call	void(void *)	libs/include/engine/engine_Calls.h:189
-guest_call	sead_persp_proj_inline_a	0x8025b910	x0	x0	0	engine::projection_matrix	const void *(void *)	libs/include/engine/engine_Calls.h:187
+guest_call	sead_method_tree_call	0x802eacc0	none	x0	0	engine::sead_method_tree_call	void(void *)	libs/include/engine/engine_Calls.h:190
+guest_call	sead_persp_proj_inline_a	0x8025b910	x0	x0	0	engine::projection_matrix	const void *(void *)	libs/include/engine/engine_Calls.h:188
 replace	sead_string_find_index	0x809d78c0	w0	x0,x1	0	sead::SafeString::findIndex	int(const sead::SafeString &) const	libs/include/sead/sead_SafeString.h:61
 replace	sead_szs_decomp_from_device	0x836de2b0	x0	x0,x1,x2,x3,x4,x5	0	sead::SzsDecompressor::TryDecompFromDevice	unsigned char *(const sead::ResourceLoadArg &, engine::res::Resource *, unsigned int *, unsigned int *, bool *)	libs/include/sead/sead_Decompressor.h:220
 virtual_default	sead_thread_send_message	0x801c5ea0	w0	x0,x1,w2	0	engine::JobThread::SendMessage	bool(unsigned long, int)	libs/include/engine/engine_Job.h:106
@@ -671,23 +684,23 @@ guest_call	shadow_cascade_debug_draw	0x835666b0	none	x0,x1,x2,x3,x4	0	gsys::Draw
 guest_call	shadow_reduced_allocate	0x8351dda0	none	x0,x1,x2,w3	0	agl::AllocateReducedShadow	void(void *, agl::DrawHolder &, void *, unsigned int)	libs/include/agl/agl_GameLayer.h:29
 guest_call	shadow_reduced_release	0x8351dd30	none	x0	0	agl::ReleaseReducedShadow	void(void *)	libs/include/agl/agl_GameLayer.h:30
 guest_call	shadow_target_debug_draw	0x835698a0	none	x0,x1,w2,x3,x4,x5	0	gsys::DrawShadowTargetDebug	void(void *, agl::DrawHolder &, unsigned int, const void *, const void *, const void *)	libs/include/gsys/gsys_GameLayer3D.h:44
-virtual_default	shape_item_lod_test	0x836063a0	w0	x0,x1	0	gsys::ShapeItemOfGame::TestLod	bool(gsys::ShapeViewLocals &) const	libs/include/gsys/gsys_ModelUnit.h:1412
-virtual_default	shape_item_pass_word	0x800a8780	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPassWord	unsigned int(int) const	libs/include/gsys/gsys_ModelUnit.h:1415
-virtual_default	shape_item_sphere_get	0x83607630	none	x0,x1	0	gsys::ShapeItemOfGame::GetSphere	void(float *) const	libs/include/gsys/gsys_ModelUnit.h:1408
-virtual_default	shape_item_submesh_count	0x801e9390	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPartCount	int(int) const	libs/include/gsys/gsys_ModelUnit.h:1403
+virtual_default	shape_item_lod_test	0x836063a0	w0	x0,x1	0	gsys::ShapeItemOfGame::TestLod	bool(gsys::ShapeViewLocals &) const	libs/include/gsys/gsys_ModelUnit.h:1418
+virtual_default	shape_item_pass_word	0x800a8780	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPassWord	unsigned int(int) const	libs/include/gsys/gsys_ModelUnit.h:1421
+virtual_default	shape_item_sphere_get	0x83607630	none	x0,x1	0	gsys::ShapeItemOfGame::GetSphere	void(float *) const	libs/include/gsys/gsys_ModelUnit.h:1414
+virtual_default	shape_item_submesh_count	0x801e9390	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPartCount	int(int) const	libs/include/gsys/gsys_ModelUnit.h:1409
 replace	shape_item_view_blocks_write	0x8356dec0	none	x0,w1,x2	0	gsys::ViewBlockShapeItem::WriteViewBlocks	void(int, const gsys::ViewBlockContext &)	libs/include/gsys/gsys_ViewBlockShapeItem.h:69
-replace	shape_list_build_draw	0x80293890	x0	x0,x1,x2	0	gsys::ShapeResource::BuildDrawLists	unsigned long(const agl::GPUMemAddress &, unsigned long)	libs/include/gsys/gsys_ModelUnit.h:1128
-replace	shape_list_build_instance	0x806002e0	none	x0,w1	0	gsys::SetupShapeItem::RecordBindingCaches	void(int)	libs/include/gsys/gsys_ModelUnit.h:1346
-replace	shape_list_build_material	0x80445020	x0_x1	x0,w1	0	gsys::ShapeResource::CalcBindingCacheSize	gsys::ShapeResource::BindingCacheSize(int) const	libs/include/gsys/gsys_ModelUnit.h:1148
-replace	shape_list_build_scratch	0x80293190	x0	x0	0	gsys::ShapeResource::CalcDrawListSize	unsigned long() const	libs/include/gsys/gsys_ModelUnit.h:1131
+replace	shape_list_build_draw	0x80293890	x0	x0,x1,x2	0	gsys::ShapeResource::BuildDrawLists	unsigned long(const agl::GPUMemAddress &, unsigned long)	libs/include/gsys/gsys_ModelUnit.h:1132
+replace	shape_list_build_instance	0x806002e0	none	x0,w1	0	gsys::SetupShapeItem::RecordBindingCaches	void(int)	libs/include/gsys/gsys_ModelUnit.h:1352
+replace	shape_list_build_material	0x80445020	x0_x1	x0,w1	0	gsys::ShapeResource::CalcBindingCacheSize	gsys::ShapeResource::BindingCacheSize(int) const	libs/include/gsys/gsys_ModelUnit.h:1152
+replace	shape_list_build_scratch	0x80293190	x0	x0	0	gsys::ShapeResource::CalcDrawListSize	unsigned long() const	libs/include/gsys/gsys_ModelUnit.h:1135
 replace	shape_list_build_vertex_scratch	0x8044e8e0	w0	x0,x1,x2,w3	0	agl::lyr::CommandList::BeginInMemory	bool(const agl::GPUMemAddress &, unsigned long, bool)	libs/include/agl/agl_LayerList.h:33
-replace	shape_list_vertex_driver	0x80457e60	none	x0	0	gsys::ShapeResource::BuildVertexLists	void()	libs/include/gsys/gsys_ModelUnit.h:1124
-replace	shape_list_vertex_scratch_driver	0x8044e020	none	x0,x1	0	gsys::ShapeResource::SetupVertexLists	void(const gsys::ShapeSetupArg &)	libs/include/gsys/gsys_ModelUnit.h:1136
+replace	shape_list_vertex_driver	0x80457e60	none	x0	0	gsys::ShapeResource::BuildVertexLists	void()	libs/include/gsys/gsys_ModelUnit.h:1128
+replace	shape_list_vertex_scratch_driver	0x8044e020	none	x0,x1	0	gsys::ShapeResource::SetupVertexLists	void(const gsys::ShapeSetupArg &)	libs/include/gsys/gsys_ModelUnit.h:1140
 guest_call	shape_model_skeleton_palette_write	0x8002a5a0	none	x0,w1	0	gsys::WriteSkeletonPalette	void(void *, unsigned int)	libs/include/gsys/gsys_ShapeCull.h:144
 replace	shape_model_texture_bind	0x80602520	none	x0,x1,x2,w3	0	gsys::ProgramTextures::BindMaterialTexture	void(agl::DrawHolder &, const gsys::Material &, int) const	libs/include/gsys/gsys_MaterialBind.h:81
 guest_call	shape_query_context_end	0x803bd8d0	none	x0	0	gsys::EndShapeQueryContext	void(void *)	libs/include/gsys/gsys_VfxEmissionSettings.h:61
 guest_call	shape_query_context_init	0x803bd550	none	x0,s0	0	gsys::InitShapeQueryContext	void(void *, float)	libs/include/gsys/gsys_VfxEmissionSettings.h:60
-guest_call	shape_vertex_list_record	0x802a03f0	none	x0,x1,w2	0	gsys::ShapeResource::RecordVertexList	void(agl::DrawHolder &, int) const	libs/include/gsys/gsys_ModelUnit.h:1152
+guest_call	shape_vertex_list_record	0x802a03f0	none	x0,x1,w2	0	gsys::ShapeResource::RecordVertexList	void(agl::DrawHolder &, int) const	libs/include/gsys/gsys_ModelUnit.h:1156
 guest_call	shape_world_write_billboard	0x8009b8a0	none	x0,w1,x2,w3	0	gsys::WriteWorldBillboard	void(void *, unsigned int, const float *, unsigned int)	libs/include/gsys/gsys_ShapeCull.h:143
 guest_call	shape_world_write_units	0x8009ba60	none	x0,w1	0	gsys::WriteWorldUnits	void(void *, unsigned int)	libs/include/gsys/gsys_ShapeCull.h:145
 guest_call	sharcb_list_swap	0x8353b1d0	none	x0,w1	0	agl::SwapArchiveList	void(unsigned char *const *, unsigned int)	libs/include/agl/agl_ShaderProgramArchive.h:91
@@ -712,9 +725,9 @@ virtual_default	ssb_flush_for_read	0x834bc090	none	x0,x1	0	agl::ShaderStorageBlo
 name	ssb_flush_for_read	0x834bc090	w0	x0	0	agl::ShaderStorageBlock::HasOwnFlushForRead	bool() const	libs/include/agl/agl_DrawContext.h:481
 replace	ssb_flush_for_read	0x834bc090	none	x0,x1	0	agl::ShaderStorageBlock::RecordFlushForRead	void(agl::DrawHolder &) const	libs/include/agl/agl_DrawContext.h:465
 replace	static_shadow_bias	0x806ae3a0	none	x0,x1	0	gsys::LocalShadowManager::DrawStaticBiasPerShape	void(const gsys::PassShapeDraw &)	libs/include/gsys/gsys_LocalShadow.h:638
-guest_call	std_cxa_atexit	0x80e4d090	w0	x0,x1,x2	0	engine::cxa_atexit	int(const void *, void *, const void *)	libs/include/engine/engine_Calls.h:200
-guest_call	std_cxa_guard_acquire	0x857ec268	w0	x0	0	engine::cxa_guard_acquire	int(unsigned long *)	libs/include/engine/engine_Calls.h:197
-guest_call	std_cxa_guard_release	0x857ec2f0	none	x0	0	engine::cxa_guard_release	void(unsigned long *)	libs/include/engine/engine_Calls.h:198
+guest_call	std_cxa_atexit	0x80e4d090	w0	x0,x1,x2	0	engine::cxa_atexit	int(const void *, void *, const void *)	libs/include/engine/engine_Calls.h:201
+guest_call	std_cxa_guard_acquire	0x857ec268	w0	x0	0	engine::cxa_guard_acquire	int(unsigned long *)	libs/include/engine/engine_Calls.h:198
+guest_call	std_cxa_guard_release	0x857ec2f0	none	x0	0	engine::cxa_guard_release	void(unsigned long *)	libs/include/engine/engine_Calls.h:199
 guest_call	std_cxx_atomic_notify_all	0x85786920	none	x0	0	engine::AtomicNotifyAll	void(const void *)	libs/include/engine/engine_System.h:20
 guest_call	std_libcpp_atomic_monitor	0x85786980	x0	x0	0	engine::AtomicMonitor	unsigned long(const void *)	libs/include/engine/engine_System.h:18
 guest_call	std_libcpp_atomic_wait	0x857869d0	none	x0,x1	0	engine::AtomicWait	void(const void *, unsigned long)	libs/include/engine/engine_System.h:19
@@ -750,8 +763,8 @@ guest_call	tera_targets_set	0x809f37c0	none	x0,x1,x2,w3,w4,w5,w6	0	tera::DrawGlo
 guest_call	tera_view_init	0x80a39ff0	none	x0	0	tera::DrawView::Init	void()	libs/include/tera/tera_Height.h:419
 guest_call	tera_view_residency_init	0x80a38500	none	x0,x1	0	tera::DrawView::InitResidency	void(const tera::DrawView::ResidencyArgs &)	libs/include/tera/tera_Height.h:421
 hook	tera_view_update	0x80a3bbd0	w0	x0,s0,x1,x2	0	tera::DrawView::UpdateIfAllGround	engine::PatchResult(float, tera::Scene &, const float *, engine::HookResult<bool> &)	libs/include/tera/tera_Height.h:435
-replace	terrain_read_texels	0x83a6d540	none	x0,x1,x2,w3	0	agl::ReadTexels	void(void *, const agl::TextureData &, const agl::TexelRegion &, int)	libs/include/agl/agl_TextureTexels.h:47
-replace	terrain_write_texels	0x83a6d8f0	none	x0,x1,x2,w3	0	agl::WriteTexels	void(const agl::TextureData &, const agl::TexelRegion &, const void *, int)	libs/include/agl/agl_TextureTexels.h:50
+replace	terrain_read_texels	0x83a6d540	none	x0,x1,x2,w3	0	agl::ReadTexels	void(void *, const agl::TextureData &, const agl::TexelRegion &, int)	libs/include/agl/agl_TextureTexels.h:49
+replace	terrain_write_texels	0x83a6d8f0	none	x0,x1,x2,w3	0	agl::WriteTexels	void(const agl::TextureData &, const agl::TexelRegion &, const void *, int)	libs/include/agl/agl_TextureTexels.h:52
 replace	texdata_cache_reject_per_frame	0x80797240	w0	x0	0	agl::TextureDataMgr::Update	bool()	libs/include/agl/agl_TextureData.h:375
 replace	texdata_copy_to_buffer	0x80bd22b0	none	x0,x1,x2	0	agl::utl::CopyTextureToBuffer	void(void *, const agl::GPUMemAddress &, const agl::TextureData &)	libs/include/agl/agl_TextureSerializer.h:14
 replace	texdata_evict_all	0x8079bb50	none	x0	0	agl::TextureDataMgr::EvictAll	void()	libs/include/agl/agl_TextureData.h:372
@@ -775,7 +788,7 @@ replace	texdata_shutdown	0x83537290	none	x0	0	agl::TextureDataMgr::Shutdown	void
 replace	texdata_take_texture	0x809ef1e0	x0	x0,x1,x2	0	agl::TextureDataMgr::TakeTexture	agl::TexData *(const agl::TexNameKey &, agl::TextureListener *)	libs/include/agl/agl_TextureData.h:338
 replace	texdata_unpin_by_key	0x83537fc0	w0	x0,x1	0	agl::TextureDataMgr::Unpin	bool(const agl::TexNameKey &)	libs/include/agl/agl_TextureData.h:360
 replace	texdata_update_lock	0x807997a0	none	x0	0	agl::TextureDataUnit::UpdateLock	void()	libs/include/agl/agl_TextureData.h:159
-replace	texdata_write_texels	0x809e9d60	none	x0,x1,x2,w3	0	agl::WriteLevelTexels	void(const void *, const agl::TextureData &, const void *, unsigned int)	libs/include/agl/agl_TextureTexels.h:54
+replace	texdata_write_texels	0x809e9d60	none	x0,x1,x2,w3	0	agl::WriteLevelTexels	void(const void *, const agl::TextureData &, const void *, unsigned int)	libs/include/agl/agl_TextureTexels.h:56
 replace	texheap_alloc_slot	0x80799630	w0	x0,x1,x2,w3	0	agl::TextureDataUnit::AllocateMemory	bool(agl::CompactibleHeap &, unsigned long, int)	libs/include/agl/agl_TextureData.h:157
 replace	texheap_allocate	0x80799ce0	x0	x0,x1,w2,w3,w4,w5	0	agl::CompactibleHeap::Allocate	unsigned long(unsigned long, int, unsigned int, int, bool)	libs/include/agl/agl_CompactibleHeap.h:236
 replace	texheap_block_lock	0x807998c0	w0	x0,x1	0	agl::CompactibleHeap::IsLocked	bool(unsigned long)	libs/include/agl/agl_CompactibleHeap.h:248
@@ -916,6 +929,8 @@ replace	vfx_draw_by_method	0x8027bfe0	none	x0,x1,w2,w3,x4,x5,w6,w7	0	gsys::DrawV
 code	vfx_draw_key_callback	0x82bee1c0	s0	x0,x1	0	nn::vfx::CallDrawKey	float(nn::vfx::EmitterSet *, const nn::vfx::DrawKeyArgs &)	libs/include/nn/vfx/vfx_System.h:76
 replace	vfx_draw_scene_method	0x8027c330	none	x0,x1,x2,w3,w4,x5,x6,w7	0	gsys::VfxManager::DrawSceneMethod	void(const gsys::RmViewRecord &, agl::JobHolder *, const gsys::VfxViewSet &, unsigned int, unsigned int, const void *, gsys::VfxPassContext *, gsys::VfxViewKind)	libs/include/gsys/gsys_VfxDraw.h:404
 replace	vfx_draw_view_kind_method	0x8027b740	none	x0,x1,w2,w3,x4,x5,x6,w7	0	gsys::DrawVfxViewKindMethod	void(const gsys::RmViewRecord &, agl::JobHolder *, unsigned int, gsys::VfxViewKind, const float (*)[4], const float (*)[4], const gsys::VfxCullCamera *, int)	libs/include/gsys/gsys_VfxDraw.h:535
+guest_call	vfx_elink_preactor_add	0x83bf3ad0	none	x0,x1	0	game::PreActorSlotObserver::Add	void(game::ActorSlot &)	libs/include/game/game_PreActorRenderer.h:55
+guest_call	vfx_elink_preactor_update	0x83bf4030	none	x0	0	game::PreActorSlotObserver::Update	void()	libs/include/game/game_PreActorRenderer.h:57
 guest_call	vfx_emission_ray_cast	0x805efbc0	w0	x0	0	gsys::CastEmissionRay	bool(void *)	libs/include/gsys/gsys_VfxEmissionSettings.h:63
 replace	vfx_emitter_ubo_write	0x8002d440	none	x0,w1,w2,x3,x4	0	nn::gfx::CommandBuffer::SetConstantBufferOfGame	void(int, nn::gfx::ShaderStage, const nn::gfx::GpuAddress &, unsigned long) const	libs/include/nn/gfx/gfx_CommandBuffer.h:309
 replace	vfx_eset_destroy	0x81270220	none	x0,x1	0	nn::vfx::EmitterSet::Destroy	void(const nn::vfx::EmitterSetDestroyInfo &)	libs/include/nn/vfx/vfx_System.h:1507
@@ -958,7 +973,9 @@ replace	volume_fog_update	0x80491580	none	x0,x1,x2	0	gsys::UpdateVolumeFog	void(
 guest_call	volume_mask_camera_set	0x834c2630	none	s0,s1,x0,w1,x2,x3	0	gsys::SetVolumeMaskCamera	void(float, float, void *, unsigned int, const void *, const void *)	libs/include/gsys/gsys_GameScene.h:28
 guest_call	volume_mask_draw	0x834c47d0	none	x0,x1,w2,x3	0	gsys::DrawVolumeMaskTarget	void(void *, agl::DrawHolder &, unsigned int, void *)	libs/include/gsys/gsys_GameScene.h:30
 guest_call	volume_mask_models_draw	0x834c1e80	none	x0,x1,w2	0	gsys::DrawVolumeMaskModels	void(void *, agl::DrawHolder &, unsigned int)	libs/include/gsys/gsys_GameScene.h:29
-virtual	vt_actor_judge+0x50	0x84b46a68	s0	x0,x1	0	game::ActorJudge::GetSlotOpacity	float(const game::ActorSlot &) const	libs/include/game/game_ActorJudge.h:287
+virtual	vt_actor_judge+0x38	0x84b46a68	w0	x0,x1	0	game::ActorJudge::JudgeLoad	bool(game::ActorSlot &)	libs/include/game/game_ActorJudge.h:282
+virtual	vt_actor_judge+0x40	0x84b46a68	s0	x0,x1	0	game::ActorJudge::GetLoadDistance	float(const game::ActorSlot &) const	libs/include/game/game_ActorJudge.h:284
+virtual	vt_actor_judge+0x50	0x84b46a68	s0	x0,x1	0	game::ActorJudge::GetSlotOpacity	float(const game::ActorSlot &) const	libs/include/game/game_ActorJudge.h:290
 virtual	vt_bake_data_element+0x10	0x84c7a298	w0	x0	0	gsys::BakeDataElement::GetTextureCount	int() const	libs/include/gsys/gsys_BakeRecords.h:23
 virtual	vt_bake_data_element+0x18	0x84c7a298	x0	x0,w1	0	gsys::BakeDataElement::GetTextureName	const char *(int) const	libs/include/gsys/gsys_BakeRecords.h:25
 virtual	vt_bake_data_element+0x70	0x84c7a298	w0	x0	0	gsys::BakeDataElement::GetRecordCount	int() const	libs/include/gsys/gsys_BakeRecords.h:27
@@ -982,13 +999,13 @@ virtual	vt_delegate_dummy_b+0x0	0x84c2a0c8	none	x0,x1	0	engine::FunctionObject::
 virtual_is	vt_delegate_dummy_b+0x10=sead_delegate_dummy_is_no_dummy_b	0x84c2a0c8	w0	x0	0	engine::DummyFunctionB::IsDummyB	bool() const	libs/include/engine/engine_FunctionObject.h:17
 virtual	vt_delegate_dummy_c+0x0	0x84c29820	none	x0,x1	0	engine::FunctionObject::Call	void(const void *) const	libs/include/engine/engine_FunctionObject.h:36
 virtual_is	vt_delegate_dummy_c+0x10=sead_delegate_dummy_is_no_dummy_c	0x84c29820	w0	x0	0	engine::DummyFunctionC::IsDummyC	bool() const	libs/include/engine/engine_FunctionObject.h:20
-virtual	vt_delegate_shape_item+0x18	0x84c29760	x0	x0	0	gsys::ShapeItemOfGame::GetName	const char *const *() const	libs/include/gsys/gsys_ModelUnit.h:1401
-virtual	vt_delegate_shape_item+0x30	0x84c29760	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPartCount	int(int) const	libs/include/gsys/gsys_ModelUnit.h:1403
-virtual	vt_delegate_shape_item+0x38	0x84c29760	none	x0,w1,w2,x3	0	gsys::ShapeItemOfGame::GetPartBox	void(unsigned int, int, float *) const	libs/include/gsys/gsys_ModelUnit.h:1406
-virtual	vt_delegate_shape_item+0x40	0x84c29760	none	x0,x1	0	gsys::ShapeItemOfGame::GetSphere	void(float *) const	libs/include/gsys/gsys_ModelUnit.h:1408
-virtual	vt_delegate_shape_item+0x50	0x84c29760	w0	x0,x1	0	gsys::ShapeItemOfGame::TestLod	bool(gsys::ShapeViewLocals &) const	libs/include/gsys/gsys_ModelUnit.h:1412
-virtual_is	vt_delegate_shape_item+0x58=draw_shape	0x84c29760	w0	x0	0	gsys::ShapeItemOfCallback::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1434
-virtual	vt_delegate_shape_item+0x60	0x84c29760	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPassWord	unsigned int(int) const	libs/include/gsys/gsys_ModelUnit.h:1415
+virtual	vt_delegate_shape_item+0x18	0x84c29760	x0	x0	0	gsys::ShapeItemOfGame::GetName	const char *const *() const	libs/include/gsys/gsys_ModelUnit.h:1407
+virtual	vt_delegate_shape_item+0x30	0x84c29760	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPartCount	int(int) const	libs/include/gsys/gsys_ModelUnit.h:1409
+virtual	vt_delegate_shape_item+0x38	0x84c29760	none	x0,w1,w2,x3	0	gsys::ShapeItemOfGame::GetPartBox	void(unsigned int, int, float *) const	libs/include/gsys/gsys_ModelUnit.h:1412
+virtual	vt_delegate_shape_item+0x40	0x84c29760	none	x0,x1	0	gsys::ShapeItemOfGame::GetSphere	void(float *) const	libs/include/gsys/gsys_ModelUnit.h:1414
+virtual	vt_delegate_shape_item+0x50	0x84c29760	w0	x0,x1	0	gsys::ShapeItemOfGame::TestLod	bool(gsys::ShapeViewLocals &) const	libs/include/gsys/gsys_ModelUnit.h:1418
+virtual_is	vt_delegate_shape_item+0x58=draw_shape	0x84c29760	w0	x0	0	gsys::ShapeItemOfCallback::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1440
+virtual	vt_delegate_shape_item+0x60	0x84c29760	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPassWord	unsigned int(int) const	libs/include/gsys/gsys_ModelUnit.h:1421
 virtual	vt_demo_sequence+0x40	0x84c82f20	w0	x0	0	gsys::DemoSequence::IsEnding	bool() const	libs/include/gsys/gsys_SceneResolution.h:19
 virtual	vt_demo_sequence_a+0x40	0x84b41610	w0	x0	0	gsys::DemoSequence::IsEnding	bool() const	libs/include/gsys/gsys_SceneResolution.h:19
 virtual	vt_depth_work_listener_none+0x0	0x84babe38	none	x0,x1	0	agl::DepthWorkListener::Invoke	void(agl::DepthWorkEvent *)	libs/include/agl/agl_OcclusionDepth.h:218
@@ -999,7 +1016,7 @@ virtual	vt_display_frame+0x100	0x84c83f80	none	x0	0	agl::DisplayFrame::QueuePres
 virtual	vt_display_frame+0x108	0x84c83f80	none	x0,w1	0	agl::DisplayFrame::ClearFrameBuffer	void(int)	libs/include/agl/agl_DisplayFrame.h:115
 virtual	vt_display_frame+0x118	0x84c83f80	none	x0	0	agl::DisplayFrame::UpdateGpuTime	void()	libs/include/agl/agl_DisplayFrame.h:116
 virtual	vt_display_frame+0xf8	0x84c83f80	none	x0	0	agl::DisplayFrame::SubmitFrame	void()	libs/include/agl/agl_DisplayFrame.h:113
-virtual_is	vt_effect_model+0x308=model_effect_draw	0x84c36d70	w0	x0	0	gsys::EffectsAsModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1444
+virtual_is	vt_effect_model+0x308=model_effect_draw	0x84c36d70	w0	x0	0	gsys::EffectsAsModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1450
 virtual_is	vt_foliage_drawer+0x60=vegetation_drawer_dispatch_none	0x84b41d18	w0	x0	0	gsys::FoliageCtxObject::HasNoDispatch	bool() const	libs/include/gsys/gsys_Foliage.h:1368
 virtual	vt_frame_submit_delegate+0x0	0x84c36b48	none	x0,x1,x2	0	agl::FrameSubmitter::Invoke	void(void *, unsigned long *)	libs/include/agl/agl_DisplayFrame.h:16
 virtual	vt_frame_submit_delegate+0x10	0x84c36b48	w0	x0	0	agl::FrameSubmitter::IsNoDummy	bool() const	libs/include/agl/agl_DisplayFrame.h:18
@@ -1019,13 +1036,13 @@ virtual	vt_gpu_pool_heap_ranged+0x20	0x84c1ac50	x0	x0	0	agl::detail::MemoryPoolH
 virtual	vt_gpu_pool_heap_ranged+0x8	0x84c1ac50	w0	x0,x1,w2	0	agl::detail::MemoryPoolHeap::CanAlloc	bool(unsigned long, unsigned int)	libs/include/agl/agl_GPUMemBlock.h:213
 virtual	vt_gpu_pool_range_heap+0x90	0x84c1acb8	x0	x0,w1	0	agl::detail::PoolRangeHeap::GetMaxAllocatableSize	unsigned long(int)	libs/include/agl/agl_GPUMemBlock.h:279
 virtual	vt_hknp_world+0xf8	0x848d51b0	w0	x0,x1	0	gsys::HknpWorld::IsBodyValid	bool(unsigned long) const	libs/include/gsys/gsys_VfxEmissionSettings.h:23
-virtual	vt_instanced_shape_item+0x18	0x84c324d0	x0	x0	0	gsys::ShapeItemOfGame::GetName	const char *const *() const	libs/include/gsys/gsys_ModelUnit.h:1401
-virtual	vt_instanced_shape_item+0x30	0x84c324d0	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPartCount	int(int) const	libs/include/gsys/gsys_ModelUnit.h:1403
-virtual	vt_instanced_shape_item+0x38	0x84c324d0	none	x0,w1,w2,x3	0	gsys::ShapeItemOfGame::GetPartBox	void(unsigned int, int, float *) const	libs/include/gsys/gsys_ModelUnit.h:1406
-virtual	vt_instanced_shape_item+0x40	0x84c324d0	none	x0,x1	0	gsys::ShapeItemOfGame::GetSphere	void(float *) const	libs/include/gsys/gsys_ModelUnit.h:1408
-virtual	vt_instanced_shape_item+0x50	0x84c324d0	w0	x0,x1	0	gsys::ShapeItemOfGame::TestLod	bool(gsys::ShapeViewLocals &) const	libs/include/gsys/gsys_ModelUnit.h:1412
-virtual_is	vt_instanced_shape_item+0x58=draw_occlusion_gated_b	0x84c324d0	w0	x0	0	gsys::ShapeItemOfInstances::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1431
-virtual	vt_instanced_shape_item+0x60	0x84c324d0	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPassWord	unsigned int(int) const	libs/include/gsys/gsys_ModelUnit.h:1415
+virtual	vt_instanced_shape_item+0x18	0x84c324d0	x0	x0	0	gsys::ShapeItemOfGame::GetName	const char *const *() const	libs/include/gsys/gsys_ModelUnit.h:1407
+virtual	vt_instanced_shape_item+0x30	0x84c324d0	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPartCount	int(int) const	libs/include/gsys/gsys_ModelUnit.h:1409
+virtual	vt_instanced_shape_item+0x38	0x84c324d0	none	x0,w1,w2,x3	0	gsys::ShapeItemOfGame::GetPartBox	void(unsigned int, int, float *) const	libs/include/gsys/gsys_ModelUnit.h:1412
+virtual	vt_instanced_shape_item+0x40	0x84c324d0	none	x0,x1	0	gsys::ShapeItemOfGame::GetSphere	void(float *) const	libs/include/gsys/gsys_ModelUnit.h:1414
+virtual	vt_instanced_shape_item+0x50	0x84c324d0	w0	x0,x1	0	gsys::ShapeItemOfGame::TestLod	bool(gsys::ShapeViewLocals &) const	libs/include/gsys/gsys_ModelUnit.h:1418
+virtual_is	vt_instanced_shape_item+0x58=draw_occlusion_gated_b	0x84c324d0	w0	x0	0	gsys::ShapeItemOfInstances::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1437
+virtual	vt_instanced_shape_item+0x60	0x84c324d0	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPassWord	unsigned int(int) const	libs/include/gsys/gsys_ModelUnit.h:1421
 virtual	vt_job+0x0	0x84c37d30	x0	x0,x1	0	engine::Job::Cast	void *(const void *) const	libs/include/engine/engine_Job.h:278
 virtual	vt_job+0x20	0x84c37d30	w0	x0,x1	0	engine::Job::Prepare	bool(void *)	libs/include/engine/engine_Job.h:280
 virtual	vt_job+0x28	0x84c37d30	none	x0,x1	0	engine::Job::Fill	void(const engine::JobArg &)	libs/include/engine/engine_Job.h:282
@@ -1077,6 +1094,7 @@ virtual	vt_model_unit+0x1e8	0x84c28cc8	w0	x0	0	gsys::ModelUnit::GetShapeItemCoun
 virtual	vt_model_unit+0x1f0	0x84c28cc8	x0	x0,w1	0	gsys::ModelUnit::GetShapeItem	gsys::ShapeListItem *(int) const	libs/include/gsys/gsys_ModelUnit.h:410
 virtual_is	vt_model_unit+0x1f0=model_shape_item_get	0x84c28cc8	w0	x0	0	gsys::ModelUnit::HasOwnShapeItemGetter	bool() const	libs/include/gsys/gsys_ModelUnit.h:414
 virtual	vt_model_unit+0x258	0x84c28cc8	w0	x0,x1,w2	0	gsys::ModelUnit::CullCubeFaces	unsigned int(gsys::ModelCubeFaceSet &, bool)	libs/include/gsys/gsys_ModelUnit.h:440
+virtual	vt_model_unit+0x290	0x84c28cc8	none	x0	0	gsys::ModelUnit::OnRemoved	void()	libs/include/gsys/gsys_ModelUnit.h:466
 virtual	vt_model_unit+0x2a0	0x84c28cc8	none	x0,x1,w2,w3,x4,w5	0	gsys::ModelUnit::StepAnim	void(const gsys::RenderPipeline &, unsigned int, unsigned int, const gsys::ModelView *, unsigned int)	libs/include/gsys/gsys_ModelUnit.h:444
 virtual	vt_model_unit+0x2a8	0x84c28cc8	none	x0,x1,x2,w3	0	gsys::ModelUnit::UpdateBlocks	void(const gsys::RenderPipeline &, const gsys::ModelView *, int)	libs/include/gsys/gsys_ModelUnit.h:450
 virtual_is	vt_model_unit+0x2a8=model_unit_blocks_update	0x84c28cc8	w0	x0	0	gsys::ModelUnit::HasOwnBlocksUpdate	bool() const	libs/include/gsys/gsys_ModelUnit.h:452
@@ -1089,13 +1107,13 @@ virtual	vt_model_unit+0x68	0x84c28cc8	none	x0,x1,x2,w3	0	gsys::ModelUnit::GetIns
 virtual	vt_model_unit+0x78	0x84c28cc8	none	x0,x1,w2	0	gsys::ModelUnit::CalcBoneWorldMatrix	void(nn::util::MatrixRowMajor4x3f *, int) const	libs/include/gsys/gsys_ModelUnit.h:420
 virtual	vt_model_unit+0xc8	0x84c28cc8	w0	x0	0	gsys::ModelUnit::GetMaterialCount	int() const	libs/include/gsys/gsys_ModelUnit.h:404
 virtual	vt_movie_renderer+0x18	0x84c85aa0	none	x0,x1,x2,x3,w4,w5	0	game::MovieRenderer::Draw	void(agl::DrawHolder &, agl::DynamicTexture *, agl::DynamicTexture *, unsigned int, unsigned int)	libs/include/game/game_MovieRenderer.h:48
-virtual	vt_owner_shape_item+0x18	0x84c29678	x0	x0	0	gsys::ShapeItemOfGame::GetName	const char *const *() const	libs/include/gsys/gsys_ModelUnit.h:1401
-virtual	vt_owner_shape_item+0x30	0x84c29678	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPartCount	int(int) const	libs/include/gsys/gsys_ModelUnit.h:1403
-virtual	vt_owner_shape_item+0x38	0x84c29678	none	x0,w1,w2,x3	0	gsys::ShapeItemOfGame::GetPartBox	void(unsigned int, int, float *) const	libs/include/gsys/gsys_ModelUnit.h:1406
-virtual	vt_owner_shape_item+0x40	0x84c29678	none	x0,x1	0	gsys::ShapeItemOfGame::GetSphere	void(float *) const	libs/include/gsys/gsys_ModelUnit.h:1408
-virtual	vt_owner_shape_item+0x50	0x84c29678	w0	x0,x1	0	gsys::ShapeItemOfGame::TestLod	bool(gsys::ShapeViewLocals &) const	libs/include/gsys/gsys_ModelUnit.h:1412
-virtual_is	vt_owner_shape_item+0x58=draw_owner_shape_item	0x84c29678	w0	x0	0	gsys::ShapeItemOfOwner::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1437
-virtual	vt_owner_shape_item+0x60	0x84c29678	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPassWord	unsigned int(int) const	libs/include/gsys/gsys_ModelUnit.h:1415
+virtual	vt_owner_shape_item+0x18	0x84c29678	x0	x0	0	gsys::ShapeItemOfGame::GetName	const char *const *() const	libs/include/gsys/gsys_ModelUnit.h:1407
+virtual	vt_owner_shape_item+0x30	0x84c29678	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPartCount	int(int) const	libs/include/gsys/gsys_ModelUnit.h:1409
+virtual	vt_owner_shape_item+0x38	0x84c29678	none	x0,w1,w2,x3	0	gsys::ShapeItemOfGame::GetPartBox	void(unsigned int, int, float *) const	libs/include/gsys/gsys_ModelUnit.h:1412
+virtual	vt_owner_shape_item+0x40	0x84c29678	none	x0,x1	0	gsys::ShapeItemOfGame::GetSphere	void(float *) const	libs/include/gsys/gsys_ModelUnit.h:1414
+virtual	vt_owner_shape_item+0x50	0x84c29678	w0	x0,x1	0	gsys::ShapeItemOfGame::TestLod	bool(gsys::ShapeViewLocals &) const	libs/include/gsys/gsys_ModelUnit.h:1418
+virtual_is	vt_owner_shape_item+0x58=draw_owner_shape_item	0x84c29678	w0	x0	0	gsys::ShapeItemOfOwner::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1443
+virtual	vt_owner_shape_item+0x60	0x84c29678	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPassWord	unsigned int(int) const	libs/include/gsys/gsys_ModelUnit.h:1421
 virtual	vt_param_bake_light+0x0	0x84ba5b38	x0	x0,x1	0	agl::utl::ParameterObjHeader::Cast	const void *(const void *) const	libs/include/agl/agl_Parameter.h:83
 virtual	vt_param_base_resolution+0x0	0x84ba8388	x0	x0,x1	0	agl::utl::ParameterObjHeader::Cast	const void *(const void *) const	libs/include/agl/agl_Parameter.h:83
 virtual	vt_param_foliage_stage+0x0	0x84b43228	x0	x0,x1	0	agl::utl::ParameterObjHeader::Cast	const void *(const void *) const	libs/include/agl/agl_Parameter.h:83
@@ -1132,7 +1150,7 @@ virtual	vt_pipeline_callback_d+0x0	0x84c86478	none	x0,x1	0	gsys::PipelineCallbac
 virtual	vt_pipeline_callback_dynres+0x0	0x84babcf8	none	x0,x1	0	gsys::PipelineCallback::Invoke	void(const void *) const	libs/include/gsys/gsys_PipelineListener.h:18
 virtual	vt_pipeline_callback_e+0x0	0x84c93450	none	x0,x1	0	gsys::PipelineCallback::Invoke	void(const void *) const	libs/include/gsys/gsys_PipelineListener.h:18
 virtual	vt_pipeline_callback_f+0x0	0x84c950b0	none	x0,x1	0	gsys::PipelineCallback::Invoke	void(const void *) const	libs/include/gsys/gsys_PipelineListener.h:18
-virtual_is	vt_pipeline_model+0x308=occl_grid_item_callback	0x84c2a3e8	w0	x0	0	gsys::PipelineAsModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1447
+virtual_is	vt_pipeline_model+0x308=occl_grid_item_callback	0x84c2a3e8	w0	x0	0	gsys::PipelineAsModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1453
 virtual	vt_query_frame_heap+0x10	0x84c51540	none	x0	0	gsys::QueryFrameHeap::Destroy	void()	libs/include/gsys/gsys_VfxEmissionSettings.h:54
 virtual	vt_render_buffer+0x0	0x84c1ff98	x0	x0,x1	0	sead::FrameBuffer::Cast	void *(const void *) const	libs/include/sead/sead_Framework.h:19
 virtual	vt_render_buffer+0x20	0x84c1ff98	none	x0,x1	0	agl::RenderBuffer::BindFrame	void(agl::DrawHolder &) const	libs/include/agl/agl_RenderTarget.h:119
@@ -1219,7 +1237,7 @@ virtual_is	vt_scene_light_point+0x20=scene_light_point_cast	0x84baadb0	w0	x0	0	g
 virtual	vt_scene_light_point+0x30	0x84baadb0	w0	x0	0	gsys::VfxLight::GetPoolIndex	unsigned int() const	libs/include/gsys/gsys_VfxLightRenderer.h:24
 virtual_is	vt_scene_light_spot+0x20=scene_light_spot_cast	0x84bab3e8	w0	x0	0	gsys::VfxSpotLight::IsKind	bool() const	libs/include/gsys/gsys_VfxLightRenderer.h:63
 virtual	vt_scene_light_spot+0x30	0x84bab3e8	w0	x0	0	gsys::VfxLight::GetPoolIndex	unsigned int() const	libs/include/gsys/gsys_VfxLightRenderer.h:24
-virtual	vt_scene_lod_owner+0x8	0x84babc00	w0	x0,x1,x2	0	gsys::SceneLodSettings::SelectLod	int(gsys::InstanceViewRecord &, const gsys::LodQuery &) const	libs/include/gsys/gsys_ModelUnit.h:1676
+virtual	vt_scene_lod_owner+0x8	0x84babc00	w0	x0,x1,x2	0	gsys::SceneLodSettings::SelectLod	int(gsys::InstanceViewRecord &, const gsys::LodQuery &) const	libs/include/gsys/gsys_ModelUnit.h:1682
 virtual	vt_sead_camera+0x0	0x84c18af8	x0	x0,x1	0	sead::CameraRoot::Cast	void *(const void *) const	libs/include/sead/sead_Camera.h:14
 virtual	vt_sead_delegate_thread+0x10	0x84c188d0	w0	x0,x1,w2	0	sead::Thread::SendMessage	bool(long, int)	libs/include/sead/sead_Thread.h:16
 virtual	vt_sead_delegate_thread+0x28	0x84c188d0	none	x0	0	sead::Thread::Start	void()	libs/include/sead/sead_Thread.h:18
@@ -1286,21 +1304,21 @@ virtual_is	vt_shader_storage_block+0x28=ssb_alignment_get	0x84c1aab0	w0	x0	0	agl
 virtual_is	vt_shader_storage_block+0x50=ssb_bind_stage	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasStorageBind	bool() const	libs/include/agl/agl_DrawContext.h:479
 virtual	vt_shader_storage_block+0x58	0x84c1aab0	none	x0,x1,x2	0	agl::ShaderStorageBlock::CallBarrier	void(agl::DrawHolder &, const agl::ShaderStorageBlock::BarrierOption &) const	libs/include/agl/agl_DrawContext.h:467
 virtual_is	vt_shader_storage_block+0x58=storage_block_barrier	0x84c1aab0	w0	x0	0	agl::ShaderStorageBlock::HasOwnBarrier	bool() const	libs/include/agl/agl_DrawContext.h:480
-virtual	vt_shape_item+0x18	0x84c2a130	x0	x0	0	gsys::ShapeItemOfGame::GetName	const char *const *() const	libs/include/gsys/gsys_ModelUnit.h:1401
-virtual	vt_shape_item+0x30	0x84c2a130	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPartCount	int(int) const	libs/include/gsys/gsys_ModelUnit.h:1403
-virtual	vt_shape_item+0x38	0x84c2a130	none	x0,w1,w2,x3	0	gsys::ShapeItemOfGame::GetPartBox	void(unsigned int, int, float *) const	libs/include/gsys/gsys_ModelUnit.h:1406
-virtual	vt_shape_item+0x40	0x84c2a130	none	x0,x1	0	gsys::ShapeItemOfGame::GetSphere	void(float *) const	libs/include/gsys/gsys_ModelUnit.h:1408
-virtual	vt_shape_item+0x50	0x84c2a130	w0	x0,x1	0	gsys::ShapeItemOfGame::TestLod	bool(gsys::ShapeViewLocals &) const	libs/include/gsys/gsys_ModelUnit.h:1412
-virtual_is	vt_shape_item+0x58=draw_occlusion_helper	0x84c2a130	w0	x0	0	gsys::ShapeItemOfModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1428
-virtual	vt_shape_item+0x60	0x84c2a130	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPassWord	unsigned int(int) const	libs/include/gsys/gsys_ModelUnit.h:1415
+virtual	vt_shape_item+0x18	0x84c2a130	x0	x0	0	gsys::ShapeItemOfGame::GetName	const char *const *() const	libs/include/gsys/gsys_ModelUnit.h:1407
+virtual	vt_shape_item+0x30	0x84c2a130	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPartCount	int(int) const	libs/include/gsys/gsys_ModelUnit.h:1409
+virtual	vt_shape_item+0x38	0x84c2a130	none	x0,w1,w2,x3	0	gsys::ShapeItemOfGame::GetPartBox	void(unsigned int, int, float *) const	libs/include/gsys/gsys_ModelUnit.h:1412
+virtual	vt_shape_item+0x40	0x84c2a130	none	x0,x1	0	gsys::ShapeItemOfGame::GetSphere	void(float *) const	libs/include/gsys/gsys_ModelUnit.h:1414
+virtual	vt_shape_item+0x50	0x84c2a130	w0	x0,x1	0	gsys::ShapeItemOfGame::TestLod	bool(gsys::ShapeViewLocals &) const	libs/include/gsys/gsys_ModelUnit.h:1418
+virtual_is	vt_shape_item+0x58=draw_occlusion_helper	0x84c2a130	w0	x0	0	gsys::ShapeItemOfModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1434
+virtual	vt_shape_item+0x60	0x84c2a130	w0	x0,w1	0	gsys::ShapeItemOfGame::GetPassWord	unsigned int(int) const	libs/include/gsys/gsys_ModelUnit.h:1421
 virtual	vt_smaa_descriptors+0x10	0x84c1f558	w0	x0,x1,x2	0	gsys::SmaaDescriptors::RegisterTexture	int(const void *, const void *)	libs/include/gsys/gsys_Smaa.h:75
 virtual	vt_smaa_descriptors+0x20	0x84c1f558	w0	x0,x1	0	gsys::SmaaDescriptors::RegisterSampler	int(const void *)	libs/include/gsys/gsys_Smaa.h:77
 virtual	vt_smaa_output_delegate+0x0	0x84baa360	none	x0,x1,x2	0	gsys::SmaaOutput::Draw	void(agl::DrawHolder &, gsys::SmaaInput &)	libs/include/gsys/gsys_Smaa.h:353
-virtual_is	vt_stub_model_a+0x308=model_stub_draw_nothing_a	0x84bab8e0	w0	x0	0	gsys::EmptyStubModelA::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1453
-virtual_is	vt_stub_model_b+0x308=model_stub_draw_nothing_b	0x84b44a90	w0	x0	0	gsys::EmptyStubModelB::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1456
-virtual_is	vt_stub_model_blend+0x308=model_stub_blend_draw	0x84bab5c0	w0	x0	0	gsys::BlendStubModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1450
-virtual_is	vt_stub_model_c+0x308=model_stub_draw_nothing_c	0x84c78b50	w0	x0	0	gsys::EmptyStubModelC::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1459
-virtual_is	vt_stub_model_d+0x308=model_stub_draw_nothing_d	0x84c78e70	w0	x0	0	gsys::EmptyStubModelD::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1462
+virtual_is	vt_stub_model_a+0x308=model_stub_draw_nothing_a	0x84bab8e0	w0	x0	0	gsys::EmptyStubModelA::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1459
+virtual_is	vt_stub_model_b+0x308=model_stub_draw_nothing_b	0x84b44a90	w0	x0	0	gsys::EmptyStubModelB::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1462
+virtual_is	vt_stub_model_blend+0x308=model_stub_blend_draw	0x84bab5c0	w0	x0	0	gsys::BlendStubModel::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1456
+virtual_is	vt_stub_model_c+0x308=model_stub_draw_nothing_c	0x84c78b50	w0	x0	0	gsys::EmptyStubModelC::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1465
+virtual_is	vt_stub_model_d+0x308=model_stub_draw_nothing_d	0x84c78e70	w0	x0	0	gsys::EmptyStubModelD::IsKind	bool() const	libs/include/gsys/gsys_ModelUnit.h:1468
 virtual	vt_tera_drawer_unit+0x0	0x84c78140	x0	x0,x1	0	tera::SceneView::Cast	void *(const void *) const	libs/include/tera/tera_Node.h:492
 virtual	vt_tera_move_comparator+0x0	0x84c78010	w0	x0,x1,x2	0	agl::HeapMoveComparator::Compare	int(unsigned long, unsigned long) const	libs/include/agl/agl_CompactibleHeap.h:143
 virtual	vt_tera_residency_filler+0x0	0x84c77b08	none	x0,x1,x2,x3	0	tera::ResidencyFiller::Fill	void(unsigned long *, const tera::Scene *, const float *)	libs/include/tera/tera_Node.h:386

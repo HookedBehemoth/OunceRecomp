@@ -1,37 +1,59 @@
-// The pre-actors' renderer (actor_preactor_render_update): the placements collected, the types
-// loaded, the collected placements sorted and grouped by type
+// The pre-actors' renderer (actor_preactor_render_update): the placements collected, the types loaded, the collected
+// placements sorted and grouped by type, then the list that is not drawn filled from them
 #include "game/game_PreActorRenderer.h"
+#include "engine/engine_Calls.h"
 #include "nn/os/os_Atomic.h"
-#include "nn/util/util_Math.h"
-#include "nn/util/util_MinMax.h"
 
-#include <algorithm>
-#include <compare>
+#include <bit>
+#include <cstdint>
 #include <cstring>
-#include <functional>
 #include <limits>
-
-#include "sead/sead_PtrArray.h"
 
 namespace game {
 
 namespace {
 
-constexpr f32 kFirst = std::numeric_limits<f32>::lowest();
+constexpr u32 kInfinityBits = 0x7f800000;
+constexpr u32 kAbsMask = 0x7fffffff;
+constexpr f32 kLargest = std::numeric_limits<f32>::max();
 
-constexpr u16 kInstanceDrawn = 1u << 0;
-constexpr u16 kInstanceMoved = 1u << 1;
-constexpr nn::util::MatrixRowMajor4x3f kIdentity = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}}};
-
-nn::util::MatrixRowMajor4x3f Multiply(const nn::util::MatrixRowMajor4x3f& a, const nn::util::MatrixRowMajor4x3f& b) {
-    nn::util::MatrixRowMajor4x3f result;
-    for (s32 row = 0; row < 3; ++row) {
-        for (s32 column = 0; column < 4; ++column) {
-            result.m[row][column] = a.m[row][0] * b.m[0][column] + a.m[row][1] * b.m[1][column] +
-                                    a.m[row][2] * b.m[2][column] + (column == 3 ? a.m[row][3] : 0.0f);
+/// The engine's inline heap sort of a list (1-based in its heap): PicksRight(left, right) picks the right child, Stays(v,
+/// child) leaves v above that child
+template <typename T, typename PicksRight, typename Stays>
+void HeapSort(T* pItems, s32 count, PicksRight picksRight, Stays stays) {
+    if (count < 2) return;
+    T* const pHeap = pItems - 1;
+    for (s64 top = static_cast<u32>(count) >> 1; top > 0; --top) {
+        T value = pHeap[top];
+        s32 place = static_cast<s32>(top);
+        for (s32 child = place * 2; child <= count;) {
+            if (child < count && picksRight(pHeap[child], pHeap[child + 1])) child |= 1;
+            if (stays(value, pHeap[child])) break;
+            pHeap[place] = pHeap[child];
+            place = child;
+            child = place * 2;
         }
+        pHeap[place] = value;
     }
-    return result;
+    s64 size = count;
+    T last = pHeap[size];
+    pHeap[size] = pItems[0];
+    while (size > 2) {
+        const s64 end = size--;
+        s32 place = 1;
+        for (s32 child = 2;;) {
+            if (size > child && picksRight(pHeap[child], pHeap[child + 1])) child |= 1;
+            if (stays(last, pHeap[child])) break;
+            pHeap[place] = pHeap[child];
+            place = child;
+            child = place * 2;
+            if (end <= child) break;
+        }
+        pHeap[place] = last;
+        last = pHeap[size];
+        pHeap[size] = pItems[0];
+    }
+    pItems[0] = last;
 }
 
 /// The placement that decides a placement's load: the one it refers to, when it has one
@@ -68,29 +90,41 @@ bool IsDisplayed(const ActorSlot& slot) {
     return (slot.flags98 & ActorSlot::Flag98_DisplayMask) == ActorSlot::Flag98_DisplayValue;
 }
 
-/// The types sort by it, the lowest first.
+/// The types sort by it, the lowest first (a NaN distance stays NaN).
 f32 MakeLoadRank(const ActorInfo& info, f32 distance) {
-    if ((info.flags & ActorInfo::Flag_LoadFirst) != 0) return kFirst;
-    if ((info.flags & ActorInfo::Flag_LoadEarly) != 0) return distance > 0.0f ? -1.0f / distance : kFirst;
-    return nn::util::Clamp(distance, 0.0f, std::numeric_limits<f32>::max());
+    const u32 flags = info.flags;
+    if ((flags & ActorInfo::Flag_LoadFirst) != 0) return -kLargest;
+    if ((flags & ActorInfo::Flag_LoadEarly) != 0) return distance <= 0.0f ? -kLargest : -1.0f / distance;
+    const f32 clamped = distance > kLargest ? kLargest : distance;
+    return distance < 0.0f ? 0.0f : clamped;
 }
+
+bool IsInfinite(f32 value) { return (std::bit_cast<u32>(value) & kAbsMask) == kInfinityBits; }
 
 /// False when the placement is marked as not to be displayed
 bool MarkUsed(PreActorRenderInfo& info) {
     nn::os::AtomicRef<s32> frames(info.unusedFrames);
-    s32 old = frames.load();
+    s32 old = info.unusedFrames;
     while (old >= 0) {
-        if (frames.compare_exchange_weak(old, 0)) return true;
+        if (frames.compare_exchange_strong(old, 0, nn::os::MemoryOrder_Relaxed)) return true;
     }
     return false;
 }
 
 /// Sets the flag and pushes; the flag is cleared again when the queue has no room.
 void PushOnce(TaskQueue<PreActorRenderInfo>& queue, PreActorRenderInfo& info, u32 flag) {
+    if ((info.flags & flag) != 0) return;
     nn::os::AtomicRef<u32> flags(info.flags);
-    if ((flags.load() & flag) != 0) return;
-    flags.fetch_or(flag);
-    if (queue.IsFull() || !queue.Push(&info)) flags.fetch_and(~flag);
+    flags.fetch_or(flag, nn::os::MemoryOrder_Relaxed);
+    nn::os::AtomicThreadFence(nn::os::MemoryOrder_SeqCst);
+    if (queue.IsFull() || !PushPreActorTask(queue, &info)) flags.fetch_and(~flag, nn::os::MemoryOrder_Relaxed);
+}
+
+/// The collected placements' order: by type, then by address, the larger first
+bool IsAfter(const ActorSlot* pA, const ActorSlot* pB) {
+    const u32 typeA = pA->pInfo->typeIndex;
+    const u32 typeB = pB->pInfo->typeIndex;
+    return typeA != typeB ? typeA > typeB : reinterpret_cast<uintptr_t>(pA) > reinterpret_cast<uintptr_t>(pB);
 }
 
 }  // namespace
@@ -103,22 +137,28 @@ void PreActorSlotObserver::BeginFrame() {
     }
 }
 
-void PreActorRenderer::CollectSlots(ActorSlot* const* ppFrameSlots, s32 frameSlotCount, ActorJudge& judge,
+const ActorLinkTable& GetActorLinkTable() { return *s_pPlacementManager->pLinks; }
+
+bool IsEveryLoadByReference() {
+    return (s_pPlacementManager->flags268 & PlacementManager::Flag268_EveryLoadByReference) != 0;
+}
+
+void PreActorRenderer::CollectSlots(const sead::Buffer<ActorSlot*>& frameSlots, ActorJudge& judge,
                                     PreActorSlotObserver* pObserver) {
     slotCount = 0;
     loadCount = 0;
-    std::fill_n(pTypeDistances, nn::util::Max(typeCount, 0), std::numeric_limits<f32>::infinity());
+    for (s32 i = 0; i < typeCount; ++i) pTypeDistances[i] = std::numeric_limits<f32>::infinity();
     if (pObserver != nullptr) pObserver->BeginFrame();
 
-    for (s32 i = 0; i < frameSlotCount; ++i) {
-        ActorSlot& slot = *ppFrameSlots[i];
+    for (s32 i = 0; i < frameSlots.size(); ++i) {
+        ActorSlot& slot = *frameSlots[i];
         if ((slot.flags98 & ActorSlot::Flag98_PreActor) == 0 || slot.pRenderInfo == nullptr) continue;
         if ((slot.pRenderInfo->flags & PreActorRenderInfo::Flag_Drawable) == 0) continue;
         if ((slot.pRenderInfo->flags & PreActorRenderInfo::Flag_Loaded) == 0) JudgeTypeLoad(slot, judge);
 
         if ((slot.flags98 & ActorSlot::Flag98_CollectMask) != ActorSlot::Flag98_CollectValue) continue;
         if (slotCount >= slotCapacity || !MarkUsed(*slot.pRenderInfo)) continue;
-        ppSlots[slotCount++] = &slot;
+        if (slotCount < slotCapacity) ppSlots[slotCount++] = &slot;
 
         if (pObserver == nullptr || !IsDisplayed(slot)) continue;
         if (!IsHiddenByReference(slot)) pObserver->Add(slot);
@@ -132,65 +172,19 @@ bool PreActorRenderer::IsHiddenByReference(const ActorSlot& slot) const {
     if (pReferring == nullptr) return false;
     if (!IsDisplayed(*pReferring)) return true;
     const PreActorRenderInfo* pInfo = pReferring->pRenderInfo;
-    return pInfo != nullptr && (pInfo->flags & PreActorRenderInfo::Flag_HidesReference) != 0 && ContainsSlot(*pReferring);
-}
-
-void PreActorRenderer::SetDrawn(gsys::ModelInstance& instance, ActorSlot& slot) const {
-    const bool isDisplayed = IsDisplayed(slot);
-    const bool isHidden = isDisplayed && IsHiddenByReference(slot);
-    nn::os::AtomicRef<u32> flags(slot.flags98);
-    if (isHidden) {
-        flags.fetch_or(ActorSlot::Flag98_Unk14);
-    } else {
-        flags.fetch_and(~ActorSlot::Flag98_Unk14);
-    }
-    instance.flags = static_cast<u16>((instance.flags & ~kInstanceDrawn) | (isDisplayed && !isHidden ? kInstanceDrawn : 0));
-}
-
-const PreActorParent* PreActorParentList::Find(u32 index) {
-    if (index >= count) return nullptr;
-    nn::os::LockMutex(&mutex);
-    const PreActorParent* pParent = pEntries[index < count ? index : 0].pParent;
-    nn::os::UnlockMutex(&mutex);
-    return pParent;
-}
-
-nn::util::MatrixRowMajor4x3f PreActorParentList::GetOuter(u32 index) {
-    const PreActorParent* pParent = Find(index);
-    return pParent != nullptr ? pParent->outer : kIdentity;
-}
-
-nn::util::MatrixRowMajor4x3f PreActorParentList::GetInner(u32 index) {
-    const PreActorParent* pParent = Find(index);
-    return pParent != nullptr ? pParent->inner : kIdentity;
-}
-
-void PlaceInstance(gsys::ModelInstance& instance, const ActorSlot& slot, PreActorParentList* pParents) {
-    const f32 position[3] = {slot.position.x, slot.position.y, slot.position.z};
-    nn::util::MatrixRowMajor4x3f matrix;
-    for (s32 row = 0; row < 3; ++row) {
-        for (s32 column = 0; column < 3; ++column) matrix.m[row][column] = slot.rotation[row][column];
-        matrix.m[row][3] = position[row];
-    }
-    if (pParents != nullptr && slot.parentIndex != -1) {
-        const u32 parent = static_cast<u16>(slot.parentIndex);
-        const nn::util::MatrixRowMajor4x3f outer = pParents->GetOuter(parent);
-        const nn::util::MatrixRowMajor4x3f inner = pParents->GetInner(parent);
-        matrix = Multiply(outer, Multiply(inner, matrix));
-    }
-    instance.matrix = matrix;
-    instance.flags |= kInstanceMoved;
-    const nn::util::Float3& scale = slot.pInfo->modelScale;
-    instance.scale = {scale.x * slot.scale.x, scale.y * slot.scale.y, scale.z * slot.scale.z};
+    if (pInfo == nullptr) return false;
+    const u32 flags = nn::os::AtomicRef<u32>(const_cast<u32&>(pInfo->flags)).load(nn::os::MemoryOrder_Acquire);
+    return (flags & PreActorRenderInfo::Flag_HidesReference) != 0 && ContainsSlot(*pReferring);
 }
 
 void PreActorRenderer::JudgeTypeLoad(ActorSlot& slot, ActorJudge& judge) {
     ActorSlot& loadSlot = GetLoadSlot(slot);
     if (!judge.JudgeLoad(loadSlot)) return;
+    const u32 typeIndex = slot.pInfo->typeIndex;
     const f32 rank = MakeLoadRank(*slot.pInfo, judge.GetLoadDistance(loadSlot));
-    f32& lowest = pTypeDistances[GetTypeSlot(slot.pInfo->typeIndex)];
-    if (!nn::util::math::isinf(lowest)) {
-        lowest = nn::util::Min(lowest, rank);
+    f32& lowest = pTypeDistances[typeIndex < static_cast<u32>(typeCount) ? typeIndex : 0];
+    if (!IsInfinite(lowest)) {
+        lowest = rank < lowest ? rank : lowest;
         return;
     }
     lowest = rank;
@@ -203,19 +197,17 @@ bool PreActorRenderer::ContainsSlot(const ActorSlot& slot) const {
     s32 low = 0;
     s32 high = slotCount - 1;
     while (low < high) {
-        const s32 middle = (low + high) / 2;
+        const u32 middle = static_cast<u32>(low + high) >> 1;
         const ActorSlot* pMiddle = ppSlots[middle];
-        if (pMiddle == &slot) return true;
-        const u32 middleType = pMiddle->pInfo->typeIndex;
-        const bool isBefore =
-            middleType != typeIndex ? middleType > typeIndex : std::greater<const ActorSlot*>()(pMiddle, &slot);
-        if (isBefore) {
-            low = middle + 1;
+        if (pMiddle->pInfo->typeIndex == typeIndex && pMiddle == &slot) return true;
+        if (IsAfter(pMiddle, &slot)) {
+            low = static_cast<s32>(middle) + 1;
         } else {
-            high = middle - 1;
+            high = static_cast<s32>(middle) - 1;
         }
     }
-    return ppSlots[low] == &slot;
+    const ActorSlot* pFound = ppSlots[static_cast<u32>(low)];
+    return pFound == &slot && pFound->pInfo->typeIndex == typeIndex;
 }
 
 f32 PreActorRenderer::GetLoadRank(const PreActorRenderInfo& info) const {
@@ -223,27 +215,20 @@ f32 PreActorRenderer::GetLoadRank(const PreActorRenderInfo& info) const {
 }
 
 void PreActorRenderer::QueueLoads() {
-    sead::HeapSort(ppLoads, loadCount, [this](const PreActorRenderInfo* pA, const PreActorRenderInfo* pB) {
-        return GetLoadRank(*pA) <=> GetLoadRank(*pB);
-    });
+    HeapSort(
+        ppLoads, loadCount,
+        [this](const PreActorRenderInfo* pLeft, const PreActorRenderInfo* pRight) {
+            return GetLoadRank(*pLeft) < GetLoadRank(*pRight);
+        },
+        [this](const PreActorRenderInfo* pValue, const PreActorRenderInfo* pChild) {
+            return GetLoadRank(*pValue) - GetLoadRank(*pChild) >= 0.0f;
+        });
     for (s32 i = 0; i < loadCount; ++i) PushOnce(pLoader->loads, *ppLoads[i], PreActorRenderInfo::Flag_LoadQueued);
 }
 
-void PreActorRenderer::QueueFinishes() {
-    nn::os::AcquireReadLock(&infoLock);
-    for (s32 i = 0; i < infoCount; ++i) {
-        PreActorRenderInfo& info = *ppInfos[i];
-        if ((info.flags & PreActorRenderInfo::Flag_Unk14) != 0 || !info.IsLoadFinished()) continue;
-        PushOnce(pLoader->finishes, info, PreActorRenderInfo::Flag_FinishQueued);
-    }
-    nn::os::ReleaseReadLock(&infoLock);
-}
-
 void PreActorRenderer::SortSlots() {
-    std::sort(ppSlots, ppSlots + slotCount, [](const ActorSlot* pA, const ActorSlot* pB) {
-        const u32 typeA = pA->pInfo->typeIndex;
-        const u32 typeB = pB->pInfo->typeIndex;
-        return typeA != typeB ? typeA > typeB : std::greater<const ActorSlot*>()(pA, pB);
+    HeapSort(ppSlots, slotCount, IsAfter, [](const ActorSlot* pValue, const ActorSlot* pChild) {
+        return !IsAfter(pValue, pChild);
     });
 }
 
@@ -279,13 +264,65 @@ void PreActorRenderer::GroupSlots() {
 
 void PreActorRenderer::AddGroup(u32 typeIndex, s32 first, s32 count, bool hasParents, s32 parentsBefore) {
     PreActorGroup* pGroup = pFreeGroups;
-    pFreeGroups = pGroup->pNextFree;
-    if (groupCount < groupCapacity) ppGroups[groupCount++] = pGroup;
-    pGroup->range.typeIndex = static_cast<u16>(typeIndex);
+    if (pGroup != nullptr) pFreeGroups = pGroup->pNextFree;
+    pGroup->pNextFree = nullptr;
+    u16 ready = 0;
+    if (groupCount < groupCapacity) {
+        ppGroups[groupCount++] = pGroup;
+        ready = pGroup->range.countAndFlags & PreActorGroup::Flag_ModelReady;
+    }
     pGroup->range.first = static_cast<u16>(first);
-    pGroup->range.countAndFlags = static_cast<u16>((count & PreActorGroup::CountMask) |
-                                             (hasParents ? PreActorGroup::Flag_HasParents : 0));
+    pGroup->range.typeIndex = static_cast<u16>(typeIndex);
     pGroup->range.parentsBefore = static_cast<u16>(parentsBefore);
+    pGroup->range.countAndFlags = static_cast<u16>((hasParents ? PreActorGroup::Flag_HasParents : 0) |
+                                                   (count & PreActorGroup::CountMask) | ready);
+}
+
+void PreActorRenderer::QueueFinishes() {
+    nn::os::AcquireReadLock(&infoLock);
+    for (s32 i = 0; i < infoCount; ++i) {
+        PreActorRenderInfo& info = *ppInfos[i];
+        if ((info.flags & PreActorRenderInfo::Flag_Unk14) != 0 || !info.IsLoadFinished()) continue;
+        PushOnce(pLoader->finishes, info, PreActorRenderInfo::Flag_FinishQueued);
+    }
+    nn::os::ReleaseReadLock(&infoLock);
+}
+
+bool PreActorRenderer::Update(const sead::Buffer<ActorSlot*>& frameSlots) {
+    if (s_pPlacementManager == nullptr) return false;
+    ActorJudge& judge = GetActorJudge();
+    nn::os::LockMutex(&mutex);
+    PreActorEffectLinks* const pLinks = s_pPreActorEffectLinks;
+    CollectSlots(frameSlots, judge, pLinks != nullptr ? &pLinks->observer : nullptr);
+    QueueLoads();
+    SortSlots();
+    nn::os::UnlockMutex(&mutex);
+    GroupSlots();
+    QueueFinishes();
+
+    nn::os::LockMutex(&listMutex);
+    if (isListLocked == 1) {
+        nn::os::UnlockMutex(&listMutex);
+        return false;
+    }
+    const u8 filled = filledList;
+    const u8 drawn = drawnList;
+    nn::os::UnlockMutex(&listMutex);
+    if (filled != drawn) return false;
+
+    PreActorParentList* const pParents = static_cast<const PreActorPhysicsSystem*>(engine::pPhysicsSystem)->pWorld->pParents;
+    PreActorBakes& bakes = *s_pBakeSystem->pPreActorBakes;
+    bakes.BeginFrame(s_pBakeSystem->files.configFlags);
+
+    nn::os::LockMutex(&listMutex);
+    filledList = drawnList;
+    const u32 listIndex = ~drawnList & 1u;
+    nn::os::UnlockMutex(&listMutex);
+
+    const s32 recordCount = FillList(listIndex, pParents, bakes);
+    bakes.EndFrame();
+    FinishList(listIndex, recordCount);
+    return true;
 }
 
 }  // namespace game

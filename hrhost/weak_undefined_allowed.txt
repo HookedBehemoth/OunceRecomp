@@ -7,9 +7,6 @@
 _ZN4game14s_pBakeOptionsE  game::s_pBakeOptions
 _ZN4game21s_UsesBakeFileIndicesE  game::s_UsesBakeFileIndices
 
-# libs/src/game/game_PreActorBakes.cpp, libs/src/game/game_PreActorList.cpp
-_ZN4game15s_pShapeMembersE  game::s_pShapeMembers
-
 # libs/src/game/game_PrecomputedCullingUpdate.cpp
 _ZN4game11s_pGameDataE  game::s_pGameData
 _ZN4game16s_pCullingCameraE  game::s_pCullingCamera

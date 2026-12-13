@@ -662,8 +662,7 @@ address	label	how	symbol	file
 807da480	texheap_compaction_worker	replace	agl::CompactibleHeap::Compact	libs/include/agl/agl_CompactibleHeap.h
 807e5bb0	model_list_point_calc	citation	gsys::CalcModelPoint	libs/include/gsys/gsys_ModelComponent.h
 807f75e0	tera_ground_select	replace	tera::GroundSelect	libs/include/tera/tera_GroundSelect.h
-80809a60	-	citation	gsys::RemoveSceneGroup	libs/include/gsys/gsys_ModelGroup.h
-80809cb0	-	citation	gsys::OnGroupSceneSet	libs/include/gsys/gsys_ModelGroup.h
+80809a40	model_unit_removed_nop	citation+default	gsys::ModelUnit::OnRemovedOwn	libs/include/gsys/gsys_ModelUnit.h
 80809f50	model_group_scene_set	citation	gsys::ModelGroup::SetScene	libs/include/gsys/gsys_ModelGroup.h
 8080b4c0	texres_handle_release	citation+replace	engine::res::Handle::Finalize	libs/include/engine/engine_Resource.h
 8080bdf0	thread_pack_scope_leave	citation+replace	engine::res::ThreadPackScope::Leave	libs/include/engine/engine_Resource.h
@@ -878,7 +877,6 @@ address	label	how	symbol	file
 80dc9dc0	texheap_finalize	replace	agl::CompactibleHeap::Finalize	libs/include/agl/agl_CompactibleHeap.h
 80dc9e40	texheap_destroy	replace	agl::CompactibleHeap::Destroy	libs/include/agl/agl_CompactibleHeap.h
 80dcbe70	-	citation	gsys::BakeFileQueue::Push	libs/include/gsys/gsys_BakeStream.h
-80ddc350	cull_group_node_add	citation	gsys::ModelGroup::AddNode	libs/include/gsys/gsys_ModelGroup.h
 80df8aa0	volume_fog_area_set_fill	citation	gsys::VolumeFogArea::FillRecord	libs/include/gsys/gsys_VolumeFogArea.h
 80e0ed90	fluid_area_unregister	citation	gsys::VolumeRenderer::OnFinalize	libs/src/gsys/gsys_VfxVolumeRenderer.cpp
 80e5a5c0	tick_frequency	citation	engine::GetTickFrequency	libs/src/engine/engine_JobQueue.cpp
@@ -1632,12 +1630,14 @@ address	label	how	symbol	file
 83ad1ea0	texres_anim_texture_release	citation+replace	agl::TexResMgr::ReleaseMaterialAnimTexture	libs/include/agl/agl_TexResMgr.h
 83ad7f40	bake_records_fill	citation	gsys::BakeDataElement::FillRecords	libs/include/gsys/gsys_BakeRecords.h
 83b09ff0	actor_preactor_instance_fade	replace	game::PreActorRenderInfo::UpdateInstanceFade	libs/include/game/game_ActorJudge.h
+83b0a9e0	actor_preactor_render_update	citation+replace	game::PreActorRenderer::Update	libs/include/game/game_PreActorRenderer.h
 83b0d8c0	model_instance_bake_words_reset	replace	gsys::ModelInstance::ResetBakeWords	libs/include/gsys/gsys_ModelViews.h
 83b0dcd0	model_instance_bake_words_set	replace	gsys::ModelInstance::SetBakeWords	libs/include/gsys/gsys_ModelViews.h
 83b0e200	bake_entry_words_build	citation	gsys::BakeEntry::BuildWords	libs/include/gsys/gsys_BakeEntry.h
 83b12590	-	citation	gsys::BakeRecordManager::Finalize	libs/include/gsys/gsys_BakeRecords.h
 83b50540	res_effect_model_request	citation	gsys::RequestEffectModel	libs/include/gsys/gsys_VfxModelRenderer.h
 83b6eb50	frame_timestamps_b	replace	agl::DisplayFrame::ReadGpuTimestamps	libs/include/agl/agl_DisplayFrame.h
+83b71360	actor_placement_random	replace	game::CalcPlacementRandom	libs/include/game/game_PreActorRenderer.h
 83b81a80	movie_renderer_destruct	replace	game::MovieRenderer::Destruct	libs/include/game/game_MovieRenderer.h
 83b81b60	movie_renderer_finalize	replace	game::MovieRenderer::Finalize	libs/include/game/game_MovieRenderer.h
 83b81bd0	movie_renderer_init	replace	game::MovieRenderer::Init	libs/include/game/game_MovieRenderer.h

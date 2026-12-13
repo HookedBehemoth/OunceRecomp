@@ -123,7 +123,7 @@ void PreActorBakes::UpdateProbePoint(u32 index, u32 list, const gsys::BakeModelO
     record.probePoint = rPoint;
 }
 
-void PreActorBakes::Update(u32 list, ActorSlot* pSlot, gsys::ModelInstance* pInstance,
+void PreActorBakes::UpdateOwn(u32 list, ActorSlot* pSlot, gsys::ModelInstance* pInstance,
                            const gsys::BakeModelObject* pModel) {
     if (pSlot == nullptr || !(isInFrame & 1) || pModel == nullptr || pInstance == nullptr || !(isEnabled & 1)) return;
     nn::os::LockMutex(&mutex);
@@ -152,7 +152,7 @@ void PreActorBakes::RemoveAt(u32 index) {
     probePoints.get(static_cast<s32>(last)) = 0;
 }
 
-void PreActorBakes::EndFrame() {
+void PreActorBakes::EndFrameOwn() {
     nn::os::LockMutex(&mutex);
     for (s32 i = 0; i < static_cast<s32>(count); ++i) {
         if (serials.get(i) == serial) continue;

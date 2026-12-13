@@ -110,8 +110,8 @@ struct PreActorRenderInfo {
     static constexpr u32 Flag_Unk14 = 1u << 14;        // not queued for its finish
     static constexpr u32 Flag_HidesReference = 1u << 16;
 
-    /// (not ported) True when its files are read
-    bool IsLoadFinished() const;
+    /// True when its files are read (the game's)
+    GUEST_CALL(actor_preactor_info_loaded) bool IsLoadFinished() const;
     /// The placement's opacity while its pre-actor fades in, and its instance's (the instance holds its placement in
     /// pResource; the render info itself is not read)
     GUEST_REPLACE(actor_preactor_instance_fade) void UpdateInstanceFade(gsys::ModelInstance& instance) const;
@@ -278,10 +278,13 @@ public:
     bool JudgePresenceDistance(const ActorSlot& slot, const nn::util::Float3& position, bool testArea,
                                f32 radiusMargin) const;
 
-    /// True when the placement's model should be loaded
-    bool JudgeLoad(ActorSlot& slot);
-    /// The distance to the nearest point, which ranks the loads
-    f32 GetLoadDistance(const ActorSlot& slot) const;
+    /// True when the placement's model should be loaded (the judge's virtual)
+    GUEST_VIRTUAL(0x38) bool JudgeLoad(ActorSlot& slot);
+    /// The distance to the nearest point, which ranks the loads (the judge's virtual)
+    GUEST_VIRTUAL(0x40) f32 GetLoadDistance(const ActorSlot& slot) const;
+    /// The judge's own JudgeLoad and GetLoadDistance (its vtable's +0x38 and +0x40; not connected)
+    bool JudgeLoadOwn(ActorSlot& slot);
+    f32 GetLoadDistanceOwn(const ActorSlot& slot) const;
 
     /// The placement's opacity while its pre-actor fades in, under 1 until it is whole
     GUEST_VIRTUAL_DEFAULT(0x50, actor_judge_slot_opacity, CalcSlotOpacity) f32 GetSlotOpacity(const ActorSlot& slot) const;
@@ -416,8 +419,9 @@ void SetGroupPresence(u64 hash, bool isPresent);
 u32 GetWorldMode();
 bool IsEventRunning();
 const GameData& GetGameData();
+/// The placements' links (the placements' manager's, game_PreActorRenderer.h)
 const ActorLinkTable& GetActorLinkTable();
-/// The engine's: true: every placement's load is decided by the placement it refers to (ActorInfo::Flag_LoadByReference)
+/// True: every placement's load is decided by the placement it refers to (ActorInfo::Flag_LoadByReference)
 bool IsEveryLoadByReference();
 /// The object that holds the judge (a sead singleton of 0x130 bytes; f_80d30bb0 makes it)
 struct ActorJudgeHolder {

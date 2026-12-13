@@ -1,12 +1,17 @@
 // The baked lighting of the pre-actors' placements.
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "game/game_ActorJudge.h"
 #include "gsys/gsys_BakeEntry.h"
 #include "gsys/gsys_ModelViews.h"
 #include "nn/os/os_Mutex.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_PtrArray.h"
+
+namespace gsys {
+struct ModelUnit;   // gsys_ModelUnit.h
+}
 
 namespace game {
 
@@ -30,11 +35,15 @@ struct BakeProbePoints {
     virtual void Free(u32 point) = 0;                                      // +0x20
 };
 
+class PreActorBakes;
+
 /// The engine's object at *[g_84ca75f0]
 struct BakeSystem {
     u8 reserved000[0x110] = {};
     gsys::BakeFileList files;                  // +0x110
-    u8 reserved160[0x288 - 0x160] = {};
+    u8 reserved160[0x1e0 - 0x160] = {};
+    PreActorBakes* pPreActorBakes = nullptr;   // +0x1e0
+    u8 reserved1e8[0x288 - 0x1e8] = {};
     u8 hasProbePoints = 0;                     // +0x288: 1
     u8 reserved289[0x2a0 - 0x289] = {};
     BakeProbePoints* pPoints = nullptr;        // +0x2a0: null: the default's
@@ -43,6 +52,7 @@ struct BakeSystem {
     BakeProbePoints& GetPoints() { return pPoints != nullptr ? *pPoints : *pDefaultPoints; }
 };
 static_assert(NN_OFFSETOF(BakeSystem, files) == 0x110);
+static_assert(NN_OFFSETOF(BakeSystem, pPreActorBakes) == 0x1e0);
 static_assert(NN_OFFSETOF(BakeSystem, hasProbePoints) == 0x288);
 static_assert(NN_OFFSETOF(BakeSystem, pDefaultPoints) == 0x2a8);
 
@@ -66,7 +76,6 @@ struct PreActorProbeFilter {
 
 __attribute__((weak)) extern BakeSystem* const s_pBakeSystem;
 __attribute__((weak)) extern const gsys::BakeOptionTable* const s_pBakeOptions;
-__attribute__((weak)) extern const nn::g3d::ShapeMemberTable* const s_pShapeMembers;
 __attribute__((weak)) extern const bool s_UsesBakeFileIndices;
 
 /// The key of a placement's model: hashes of its id's digits, '_' and the number's digits (f_805d2520)
@@ -81,10 +90,14 @@ public:
 
     /// Before the frame's placements
     void BeginFrame(u32 configFlags);
-    /// A displayed placement's words and probe point into the record of the frame's list
-    void Update(u32 list, ActorSlot* pSlot, gsys::ModelInstance* pInstance, const gsys::BakeModelObject* pModel);
-    /// After the frame's placements: what the placements not updated had is given back
-    void EndFrame();
+    /// A displayed placement's words and probe point into the record of the frame's list (the game's)
+    GUEST_CALL(actor_preactor_bakes_update) void Update(u32 list, ActorSlot* pSlot, gsys::ModelInstance* pInstance,
+                                                        const gsys::ModelUnit* pModel);
+    /// After the frame's placements: what the placements not updated had is given back (the game's)
+    GUEST_CALL(actor_preactor_bakes_end) void EndFrame();
+    /// libs' ports of Update and EndFrame (not connected)
+    void UpdateOwn(u32 list, ActorSlot* pSlot, gsys::ModelInstance* pInstance, const gsys::BakeModelObject* pModel);
+    void EndFrameOwn();
 
     gsys::BakeEntry* pSpare = nullptr;                       // +0x00: taken and not yet a placement's
     u32 frame = 0;                                           // +0x08: its parity: the release list

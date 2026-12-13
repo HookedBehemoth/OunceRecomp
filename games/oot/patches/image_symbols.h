@@ -74,6 +74,9 @@ IMAGE_ALIAS(0x84e8c7a8, gsys::s_pFoliageEnvValues);
 IMAGE_DATA(0x84eb19e0, void *, hr_pCameraManager);
 IMAGE_ALIAS(0x84eb19e0, gsys::s_pCameraManager);
 IMAGE_ALIAS(0x84eb1888, game::s_pActorJudgeHolder);   /* the holder of the placements' judge (GOT slot 0x84c9f3e0) */
+IMAGE_ALIAS(0x84eb1940, game::s_pPlacementManager);   /* the placements' manager, PlacementMgr (GOT slot 0x84c9e238) */
+IMAGE_ALIAS(0x84eb8490, game::s_pPreActorEffectLinks);   /* the effect link manager: the pre-actor update's observer at +0x160 */
+IMAGE_ALIAS(0x84c28828, engine::pSetupAllocContextVtable);   /* gsys::SetupAllocContext's (GOT slot 0x84ca15a8 holds 0x84c28818) */
 IMAGE_ALIAS(0x84eb1950, game::s_pBakeSystem);   /* the bake system: +0x120 the instances' bake row (GOT slot 0x84ca75f0) */
 IMAGE_ALIAS(0x84e41658, engine::pHeightMapParamType);
 IMAGE_ALIAS(0x84e5e1b0, engine::pWaterSurfaceParamType);

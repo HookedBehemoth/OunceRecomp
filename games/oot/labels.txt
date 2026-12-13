@@ -1000,6 +1000,7 @@
 80711570 probe_resident_load              # hr/probes.cpp: "%s/resident.bkprcb": every cell's block at level (object +4) - 1
 80711820 probe_bake_records_write         # libs/include/gsys/gsys_LightProbeStorage.h (gsys::LightProbeStorage::WriteCell): the BakeProbe thread's copy of a cell file's 0x80-byte probes into the probe block at the cell's first probe and its 0x30-byte nodes (eight words as 16 bits each) into the node block at its first node, each flushed
 80711ce0 slot_presence_notify             # docs/graphics/pre-actor.md "Open": marks the slot Hash present for listeners and groups (f_80542ac0 ..., 1)
+80715430 actor_preactor_info_loaded       # libs/include/game/game_ActorJudge.h PreActorRenderInfo::IsLoadFinished (GUEST_CALL): (render info) its model resource and dependencies read (or failed), then by +0x3c bits 11 and 17
 80715ae0 phys_phive_static_compound       # work/assets/native/engine-layers.md
 80717dd0 resource_handle_is_failed        # libs/src/engine/engine_Resource.cpp Handle::IsFailed (GUEST_REPLACE): the unit failed (9, 12, 15) or the status is 5..15
 80718040 phys_phive_volume_stats          # work/assets/native/engine-layers.md: Phive volume stats / static compound
@@ -1107,6 +1108,9 @@
 807fae10 tera_stage_lod_ranges_get        # libs/include/tera/tera_Node.h: the tera stages' vfunc +0x28 (vtables 0x84c77a20 / 0x84c77a98 / 0x84c77bc0): tail call of vfunc +0x20
 807fae20 tera_ground_lod_ranges_get       # libs/include/tera/tera_Node.h: the Ground stage's vfunc +0x20: the LOD ranges at stage + 0x18
 807fb000 tera_ground_node_test            # hr/terrain.cpp; docs/graphics/terrain.md STOPGAP(terrain-lod): one node: the eye distance (3D box with heights, else 2D), leaf when size < 16 / d > end_k / k > max, cull when d > view +0x10
+80809a40 model_unit_removed_nop           # libs gsys::ModelUnit::OnRemovedOwn: a model's vtable +0x290 default (ret); the group clears skip the call when the slot holds it (GOT slot 0x84ca3138)
+80809a60 render_pipeline_group_remove     # libs gsys::RemoveSceneGroup (GUEST_CALL): (pipeline, group) under +0x3b98 and +0x3220 the group out of the list +0x3210, then the listeners +0x170 (vfunc +0x20) and +0x3b60 (vfunc +0x20) told
+80809cb0 model_group_scene_notify         # libs gsys::OnGroupSceneSet (GUEST_CALL): (group) +0x240 bit 5 cleared; with a scene (+0x60) f_80809e00 and each model's +0x268 / +0x278, +0x244 = the scene's +0x3bfc; without one each model's +0x270(0)
 80809f50 model_group_scene_set           # docs/graphics/injection.md "What makes a model draw": (g, scene) leaves the old scene (f_80809a60), sets [g+0x60], then f_80809cb0
 8080b4c0 texres_handle_release            # libs/src/engine/engine_Resource.cpp Handle::Finalize (GUEST_REPLACE): resource_handle_unload, then the ticket's wait and release
 8080bdf0 thread_pack_scope_leave          # libs/src/engine/engine_Resource.cpp ThreadPackScope::Leave (GUEST_REPLACE): ThreadLocalArchiveSetter's end: the thread's pack let go; a kept pack (+8, requested) given back (a shared load, priority 1, when the thread has no ready one) and unloaded
@@ -2817,16 +2821,20 @@
 83aff1f0 actor_baseproc_stage_node        # stage A's BaseProc job node: two actor_baseproc_stage_logic steps, then its own tail
 83b036a0 actor_preactor_display_update    # docs/graphics/pre-actor.md: per frame: gather slots, slot+0x98 bit 12 = actor_display_judge
 83b044d0 actor_slot_preactor_bind         # libs game::BindPreActor; docs/graphics/pre-actor.md: binds a slot to its actor info and PreActorRenderInfo; slot+0x98 bit 13 eligibility
+83b06a60 actor_preactor_type_model        # libs game::PlacementManager::GetTypeModel (GUEST_CALL): (PlacementMgr, type) the type's ResourceSlot (+0xb8, 0x40 each, index past +0xb0: 0): its model when loaded and ready and slot+0x3c bit 16 is set, else null
 83b06da0 actor_preactor_types_pending     # docs/graphics/pre-actor.md "When the display set updates": true while a type record has +0x3c bit 12 or 14
 83b08450 actor_preactor_model_build       # docs/graphics/pre-actor.md: builds a type's pre-actor model (0x308 bytes, inline constructor, h+0x10 = 0x86 | 0x38) and its cull group
 83b09ff0 actor_preactor_instance_fade     # libs game::PreActorRenderInfo::UpdateInstanceFade: (render info, unread; I) the placement I+0x18's opacity (J vfunc +0x50) into I while its pre-actor fades in, slot+0x9e counting the frames; NaN counts as whole (fcmp, b.mi)
-83b0a9e0 actor_preactor_render_update     # docs/graphics/pre-actor.md: per frame: collects (+0x98 & 0x803681) == 0x3000 slots, groups by type, fills instance records
+83b0a9e0 actor_preactor_render_update     # libs game::PreActorRenderer::Update (GUEST_REPLACE); docs/graphics/pre-actor.md: per frame: collects (+0x98 & 0x803681) == 0x3000 slots, groups by type, fills instance records
+83b0cb20 actor_preactor_queue_push        # libs game::PushPreActorTask (GUEST_CALL): (game::TaskQueue, item) the queue's push (TaskQueue::Push): false for a null item or a full queue
 83b0d020 probe_module_scene_init          # docs/direct/pool-users.md: a module's virtual (vtable at 0x84c7d108) that makes probe_storage_init's and probe_bake_load's resources # ?
 83b0d8c0 model_instance_bake_words_reset  # libs/src/gsys/gsys_ModelInstanceRows.cpp ModelInstance::ResetBakeWords: (I) model_instance_bake_words_set of (0x2000000, 0x2000000) inlined: no baked record
 83b0dc10 shape_bake_words_reset           # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": shape user param = (0, 0x02000000, 0x02000000, 0)
 83b0dcd0 model_instance_bake_words_set    # libs/src/gsys/gsys_ModelInstanceRows.cpp ModelInstance::SetBakeWords: (I, &words) (0, w0, w1, 0) into the instance row [[g_84ca75f0]+0x120] (member 14 + 16 x row) of the ring's next copy, flushed; the row's copy bits (tables at 0x83f8f348..: bit 10 + row a copy); I+0x86 |= 0x10
 83b0e050 shape_bake_words_set             # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": shape user param k=[[g_84ca75f0]+0x120] = (0, w84, w88, 0)
 83b0e200 bake_entry_words_build           # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": word i = 0x80000000 | (ME+0x20 + DE+0x14) (g_84eb1958 set), else 0x02000000
+83b0ea10 actor_preactor_bakes_update      # libs game::PreActorBakes::Update (GUEST_CALL; UpdateOwn its port, not connected): (bakes, list, slot, instance, model) a displayed placement's bake words and probe point
+83b0ef50 actor_preactor_bakes_end         # libs game::PreActorBakes::EndFrame (GUEST_CALL; EndFrameOwn its port, not connected): (bakes) what the placements not updated had given back
 83b105e0 bake_texture_atlas_init          # "bake::TextureAtlas" (0x83b10868): a run-time atlas texture per data element (dims, tile, format 0x36/0x38/0x3a/0x3b from config +0x1c+i*0x18), cleared to 0xff or 0, plus a 4x4 texture at +0x398; from f_83b11660 <- probe_storage_init # ? which bakes use it
 83b12260 bake_slot_model_lookup           # docs/graphics/light-probes.md "B, the record base": per-slot wrapper vfunc +0x48, bake_data_model_lookup inlined on W+8
 83b12340 bake_slot_record_ref             # docs/graphics/light-probes.md "B, the record base": per-slot wrapper vfunc +0x68: +8 = ME+0x20 + W+0x28
@@ -2847,6 +2855,7 @@
 83b6ea90 frame_global_step                # games/oot/patches/oot_probes.c: the global step the engine reads
 83b6eb50 frame_timestamps_b                # replaced by libs' agl::DisplayFrame::ReadGpuTimestamps (GUEST_REPLACE)
 83b70320 layer_suspend_mask_collect       # docs/graphics/injection.md "Retiring the engine's frame": enabled layers with hash 0x62a726db into +0x110, request +0x118 bit 0 (SeqExecuteSuspend3DLayer and 6 more)
+83b71360 actor_placement_random           # libs game::CalcPlacementRandom (GUEST_REPLACE): (id) murmur3 (seed 0) of the id's decimal digits, / 2^32
 83b73dc0 lyr_hook_table_ctor_b            # work/assets/native/engine-layers.md 6.1: constructor that takes the hook vtable
 83b73e50 lyr_hook_28                      # work/assets/native/engine-layers.md 6.1: hook slot +0x28
 83b73f10 lyr_hook_38                      # work/assets/native/engine-layers.md 6.1: hook slot +0x38
@@ -2893,6 +2902,8 @@
 83befec0 elink_set_float_prop_by_name     # docs/graphics/vfx-sim.md "The runtime rules": float property setter by name
 83bf0240 elink_set_float_prop_slot        # docs/graphics/vfx-sim.md "The runtime rules": float property setter by slot {s16 idx, u16 bit0 ELink / bit1 SLink}
 83bf29b0 elink_instance_build             # docs/graphics/vfx-sim.md "The runtime rules": builds the ELink instance; resolves and plays the "Always" call
+83bf3ad0 vfx_elink_preactor_add           # libs game::PreActorSlotObserver::Add (GUEST_CALL): (effect link manager +0x160, slot) under +0x30 an effect link instance (elink_instance_build) for a collected placement
+83bf4030 vfx_elink_preactor_update        # libs game::PreActorSlotObserver::Update (GUEST_CALL): (effect link manager +0x160) under +0x30, after the frame's placements
 83bf9db0 config_address_table_load        # region language, System/AddressTable
 83c61df0 libcxx_verbose_abort             # docs/lifter2-abi-census.md: called with the message by both aborts above (role)
 83f47554 gfx_format_swizzles # 4 x u32 by agl format

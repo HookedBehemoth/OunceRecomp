@@ -372,7 +372,7 @@ bool ActorJudge::JudgePresence(ActorSlot& slot) {
     return JudgePresenceDistance(slot, slot.position, false, 0.0f);
 }
 
-bool ActorJudge::JudgeLoad(ActorSlot& slot) {
+bool ActorJudge::JudgeLoadOwn(ActorSlot& slot) {
     if ((slot.flags14 & ActorSlot::Flag14_HasCondition) != 0) {
         if (slot.conditionHash != 0) UpdateActorCondition(slot);
         if ((slot.flags98 & ActorSlot::Flag98_ConditionHidden) != 0) return false;
@@ -392,7 +392,7 @@ bool ActorJudge::JudgeLoad(ActorSlot& slot) {
     return false;
 }
 
-f32 ActorJudge::GetLoadDistance(const ActorSlot& slot) const {
+f32 ActorJudge::GetLoadDistanceOwn(const ActorSlot& slot) const {
     if ((slot.flags9c & ActorSlot::Flag9c_LoadDistanceZero) != 0) return 0.0f;
     f32 nearest = std::numeric_limits<f32>::max();
     for (s32 i = 0; i < ActorJudgePoints::Count; ++i) {

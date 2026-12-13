@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
@@ -100,17 +101,14 @@ struct ModelGroup {
     /// order counts the group's visible models.
     ModelGroupNode* LinkVisible(s32 head, u32 viewMask, u8 layerMask, u32& order);
 
-    /// cull_group_node_add: a new head. nextGroupId: the engine's counter of material group ids (*[g_84ca9cc0]+0x98).
-    void AddNode(ModelUnit& unit, bool setsUnk1, u32& nextGroupId);
-    /// Takes every model out
+    /// A new head of the unit (the game's); returns the unit
+    GUEST_CALL(cull_group_node_add) ModelUnit* AddNode(ModelUnit& unit, bool setsUnk1, const SetupAllocContext* pContext);
+    /// Takes every model out (each told, ModelUnit::OnRemoved)
     void Clear();
-    /// model_group_scene_set
+    /// model_group_scene_set: the old scene left, the models told of the new one
     void SetScene(const RenderPipeline* pScene);
 
 private:
-    void ShareGroupId(const ModelUnit& unit, u32& nextGroupId) const;
-    void ListPrepared();
-    s32 GetDepth(const ModelGroupNode& node) const;
     u32 GetUpdatedNodeCount() const { return nodeCount < nodeLimit ? nodeCount : nodeLimit; }
     void UpdatePlace();
     void TellSceneChange();
@@ -124,11 +122,10 @@ static_assert(NN_OFFSETOF(ModelGroup, pivotBone) == 0x24e);
 nn::util::MatrixRowMajor4x3f CalcUnitBoneMatrix(const ModelUnit& unit, s32 bone);
 
 // The engine's (not ported)
-void OnUnitAdded(ModelGroup& group, ModelUnit& unit);      // the model's virtual +0x280
-void OnUnitRemoved(ModelUnit& unit);                       // the model's virtual +0x290
-void OnGroupNodeAdded(ModelGroup& group, ModelUnit& unit);   // the engine's listener *[g_84ca9cc0]+0x50
-void RemoveSceneGroup(const RenderPipeline& scene, ModelGroup& group);   // f_80809a60
-void OnGroupSceneSet(ModelGroup& group);                   // f_80809cb0
+/// The group out of the scene's list, the scene's listeners told
+GUEST_CALL(render_pipeline_group_remove) void RemoveSceneGroup(const RenderPipeline& scene, ModelGroup& group);
+/// The group's models told of its scene (or of none)
+GUEST_CALL(model_group_scene_notify) void OnGroupSceneSet(ModelGroup& group);
 nn::util::MatrixRowMajor4x3f GetUnitBoneMatrix(const ModelUnit& unit, s32 bone);   // the model's virtual +0x78
 ModelUnit* CastModelUnit(ModelUnit* pUnit);                // null: another kind of model
 void ApplyGroupAnimation(ModelGroup& group);               // group_anim_apply_job

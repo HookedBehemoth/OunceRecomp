@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "game/game_ActorJudge.h"
 #include "game/game_PreActorBakes.h"
 #include "game/game_TaskQueue.h"
@@ -11,7 +12,8 @@
 
 namespace gsys {
 struct ModelGroup;      // gsys_ModelGroup.h
-class RenderPipeline;   // gsys_RenderPipeline.h
+struct ModelUnit;       // gsys_ModelUnit.h
+struct ResourceSlot;    // gsys_ModelUnit.h
 }
 
 namespace game {
@@ -43,11 +45,16 @@ struct PreActorLoader {
 };
 static_assert(NN_OFFSETOF(PreActorLoader, finishes) == 0x58);
 
-/// An object told of every collected placement (what it keeps of them is not known)
+/// The game's push to a loading queue: false when the queue has no room (TaskQueue::Push)
+GUEST_CALL(actor_preactor_queue_push) bool PushPreActorTask(TaskQueue<PreActorRenderInfo>& queue, PreActorRenderInfo* pInfo);
+
+/// The effect links of the collected placements (the effect link manager's part at +0x160; what it keeps of them is
+/// the game's)
 struct PreActorSlotObserver {
-    /// (not ported)
-    void Add(ActorSlot& slot);
-    void Update();
+    /// A displayed placement that no other one hides
+    GUEST_CALL(vfx_elink_preactor_add) void Add(ActorSlot& slot);
+    /// After the frame's placements
+    GUEST_CALL(vfx_elink_preactor_update) void Update();
     /// Once a frame, before the placements
     void BeginFrame();
 
@@ -57,6 +64,13 @@ struct PreActorSlotObserver {
     u8 isStopped = 0;    // +0x0c: 1 once unk04 reaches unk00
 };
 static_assert(NN_OFFSETOF(PreActorSlotObserver, isStopped) == 0xc);
+
+/// The effect link manager (its own parts are not ported)
+struct PreActorEffectLinks {
+    u8 reserved000[0x160] = {};
+    PreActorSlotObserver observer;   // +0x160
+};
+static_assert(NN_OFFSETOF(PreActorEffectLinks, observer) == 0x160);
 
 /// A model that placements are attached to
 struct PreActorParent {
@@ -90,6 +104,18 @@ private:
 static_assert(NN_OFFSETOF(PreActorParentList, count) == 0x28);
 static_assert(NN_OFFSETOF(PreActorParentList, pEntries) == 0x30);
 
+/// What the pre-actors read of the physics system (engine::pPhysicsSystem): its world's list of parents
+struct PreActorPhysicsWorld {
+    u8 reserved000[0x130] = {};
+    PreActorParentList* pParents = nullptr;   // +0x130
+};
+struct PreActorPhysicsSystem {
+    u8 reserved000[0xc0] = {};
+    PreActorPhysicsWorld* pWorld = nullptr;   // +0xc0
+};
+static_assert(NN_OFFSETOF(PreActorPhysicsWorld, pParents) == 0x130);
+static_assert(NN_OFFSETOF(PreActorPhysicsSystem, pWorld) == 0xc0);
+
 /// Where a placement's instance is: its matrix (with its parent's, when it has one) and its scale
 void PlaceInstance(gsys::ModelInstance& instance, const ActorSlot& slot, PreActorParentList* pParents);
 
@@ -98,7 +124,7 @@ inline ActorSlot* GetInstanceSlot(const gsys::ModelInstance& instance) {
     return reinterpret_cast<ActorSlot*>(const_cast<gsys::LodInstanceResource*>(instance.pResource));
 }
 /// A number from 0 to 1 that belongs to a placement: the hash of its id's decimal digits
-f32 CalcPlacementRandom(u64 id);
+GUEST_REPLACE(actor_placement_random) f32 CalcPlacementRandom(u64 id);
 
 /// A type's placements in a list
 struct PreActorRange {
@@ -125,7 +151,7 @@ struct PreActorList {
     u16 animatedCount = 0;                                  // +0x278
     u8 reserved27a[6] = {};
 
-    /// The records past the count are no placement's.
+    /// The records from the first on are no placement's.
     void ClearRecords(s32 first);
 };
 static_assert(NN_OFFSETOF(PreActorList, records) == 0x28);
@@ -133,53 +159,63 @@ static_assert(NN_OFFSETOF(PreActorList, ranges) == 0x68);
 static_assert(NN_OFFSETOF(PreActorList, animatedCount) == 0x278);
 static_assert(sizeof(PreActorList) == 0x280);
 
-/// Told of the list's records when it is filled (an engine object with virtual functions; not ported)
-struct PreActorListCallback {
-    bool IsSet();                                       // +0x08
-    void Invoke(const PreActorRecord* pRecords, s32 count);   // +0x00
+/// The records a list callback is told of (the padding is left as it is)
+struct PreActorRecordSpan {
+    s32 count;                  // +0x00
+    u32 reserved04;
+    PreActorRecord* pRecords;   // +0x08: null with no record
+};
+static_assert(sizeof(PreActorRecordSpan) == 0x10);
 
-    void* engineVtable = nullptr;
+/// Told of the list's records when it is filled (an engine object; its class is not known)
+struct GUEST_CLASS() PreActorListCallback {
+    GUEST_VIRTUAL(0x0) void Invoke(PreActorRecordSpan* pSpan);
+    GUEST_VIRTUAL(0x8) bool IsSet();
+
+    u8 reserved00[8] = {};   // +0x00: the game's table
 };
 
-/// What the list's making reads of the engine's other objects
-struct PreActorListContext {
-    const sead::Buffer<gsys::ResourceSlot>& types;   // the types' models
-    PreActorParentList* pParents;                    // null: none
-    PreActorBakes& bakes;
-};
+/// The placements' manager (PlacementMgr; gsys's SceneModelManager is the same object): their types and links
+struct PlacementManager {
+    static constexpr u8 Flag268_EveryLoadByReference = 1u << 0;
 
-/// The pre-actors' renderer, the part that loads the types and groups the displayed placements by type
+    /// A type's model when it is loaded and ready; null: none
+    GUEST_CALL(actor_preactor_type_model) gsys::ModelUnit* GetTypeModel(u32 typeIndex) const;
+
+    u8 reserved000[0xa0] = {};
+    sead::Buffer<ActorInfo> infos{};               // +0x0a0: by type
+    sead::Buffer<gsys::ResourceSlot> types{};      // +0x0b0: the types' models
+    u8 reserved0c0[0x260 - 0xc0] = {};
+    const ActorLinkTable* pLinks = nullptr;        // +0x260
+    u8 flags268 = 0;                               // +0x268: Flag268_*
+};
+static_assert(NN_OFFSETOF(PlacementManager, infos) == 0xa0);
+static_assert(NN_OFFSETOF(PlacementManager, types) == 0xb0);
+static_assert(NN_OFFSETOF(PlacementManager, pLinks) == 0x260);
+static_assert(NN_OFFSETOF(PlacementManager, flags268) == 0x268);
+
+__attribute__((weak)) extern const PlacementManager* const s_pPlacementManager;
+__attribute__((weak)) extern PreActorEffectLinks* const s_pPreActorEffectLinks;
+
+/// The pre-actors' renderer: loads the types and groups the displayed placements by type into the list that is not
+/// drawn
 class PreActorRenderer {
 public:
     static constexpr u32 Flag600_NoLoads = 1u << 2;
     static constexpr u32 Flag600_Unk7 = 1u << 7;    // cleared when a list is finished
     static constexpr u32 Flag600_NoModels = 1u << 8;   // the group stays as it is
 
-    /// The placements to display and the types to load, of the frame's placements
-    void CollectSlots(ActorSlot* const* ppFrameSlots, s32 frameSlotCount, ActorJudge& judge,
-                      PreActorSlotObserver* pObserver);
-    /// The types to load, the nearest first, to the loading thread
-    void QueueLoads();
-    /// The types whose files are read to the loading thread
-    void QueueFinishes();
-    /// The instance's draw flag, and the placement's Flag98_Unk14 when the placement that refers to it hides it
-    void SetDrawn(gsys::ModelInstance& instance, ActorSlot& slot) const;
-    /// (the collected placements sorted)
-    bool ContainsSlot(const ActorSlot& slot) const;
-    /// The collected placements by type, then by address, both descending
-    void SortSlots();
-    /// A group for each type
-    void GroupSlots();
-
-    /// The list that is not drawn: its records, from the groups; returns the number of records
-    s32 FillList(u32 listIndex, const PreActorListContext& context);
+    /// actor_preactor_render_update: the frame's placements collected and their types' loads queued; when the drawn
+    /// list is taken, the other one filled from them. False when no list was filled (or there is no manager).
+    GUEST_REPLACE(actor_preactor_render_update) bool Update(const sead::Buffer<ActorSlot*>& frameSlots);
 
     u8 reserved000[8] = {};
     nn::os::MutexType listMutex;               // +0x008: of the two list indices
     PreActorList lists[2];                     // +0x028
     u8 drawnList = 0;                          // +0x528
     u8 filledList = 0;                         // +0x529
-    u8 reserved52a[0x538 - 0x52a] = {};
+    u8 isListLocked = 0;                       // +0x52a: 1: no list is filled
+    u8 reserved52b[0x538 - 0x52b] = {};
     nn::os::ReaderWriterLockType infoLock;     // +0x538
     s32 infoCount = 0;                         // +0x568
     u8 reserved56c[4] = {};
@@ -205,29 +241,47 @@ public:
     u8 reserved604[0x6a8 - 0x604] = {};
     PreActorListCallback listCallback;   // +0x6a8
 
-    /// The filled list's models into its group, and the list ready to be drawn
-    void FinishList(u32 listIndex, s32 recordCount, const PreActorListContext& context,
-                    const sead::Buffer<ActorInfo>& infos, const gsys::RenderPipeline* pScene, u32& nextGroupId);
-
 private:
-    void RegisterModels(PreActorList& list, const PreActorListContext& context, const sead::Buffer<ActorInfo>& infos,
-                        u32& nextGroupId);
-    void FillGroup(PreActorGroup& group, u32 listIndex, const PreActorListContext& context);
-    void FillRecord(PreActorRecord& record, gsys::ModelInstance& instance, ActorSlot& slot, bool hasModel, u32 listIndex,
-                    const nn::g3d::ShapeMemberTable& members) const;
-    bool IsHiddenByReference(const ActorSlot& slot) const;
+    /// The placements to display and the types to load, of the frame's placements
+    void CollectSlots(const sead::Buffer<ActorSlot*>& frameSlots, ActorJudge& judge, PreActorSlotObserver* pObserver);
     void JudgeTypeLoad(ActorSlot& slot, ActorJudge& judge);
-    u32 GetTypeSlot(u32 typeIndex) const { return typeIndex < static_cast<u32>(typeCount) ? typeIndex : 0; }
-    f32 GetLoadRank(const PreActorRenderInfo& info) const;
+    /// The placement is displayed and the one that refers to it hides it
+    bool IsHiddenByReference(const ActorSlot& slot) const;
+    /// (the collected placements sorted)
+    bool ContainsSlot(const ActorSlot& slot) const;
+    /// The types to load, the nearest first, to the loading thread
+    void QueueLoads();
+    /// The collected placements by type, then by address, both descending
+    void SortSlots();
+    /// A group for each type
+    void GroupSlots();
     void AddGroup(u32 typeIndex, s32 first, s32 count, bool hasParents, s32 parentsBefore);
+    /// The types whose files are read to the loading thread
+    void QueueFinishes();
+
+    /// The list's records and instances from the groups; returns the number of records
+    s32 FillList(u32 listIndex, PreActorParentList* pParents, PreActorBakes& bakes);
+    void FillGroup(PreActorGroup& group, u32 listIndex, PreActorParentList* pParents, PreActorBakes& bakes);
+    void FillRecord(PreActorRecord& record, gsys::ModelInstance& instance, ActorSlot& slot, bool hasModel,
+                    u32 listIndex) const;
+    /// The instance's draw flag, and the placement's Flag98_Unk14 when the placement that refers to it hides it
+    void SetDrawn(gsys::ModelInstance& instance, ActorSlot& slot) const;
+    /// The callback told, and the filled list's models into its group
+    void FinishList(u32 listIndex, s32 recordCount);
+    void RegisterModels(PreActorList& list);
+
+    f32 GetLoadRank(const PreActorRenderInfo& info) const;
+    u32 GetTypeSlot(u32 typeIndex) const { return typeIndex < static_cast<u32>(typeCount) ? typeIndex : 0; }
 };
 static_assert(NN_OFFSETOF(PreActorRenderer, lists) == 0x28);
 static_assert(NN_OFFSETOF(PreActorRenderer, drawnList) == 0x528);
+static_assert(NN_OFFSETOF(PreActorRenderer, isListLocked) == 0x52a);
 static_assert(NN_OFFSETOF(PreActorRenderer, infoCount) == 0x568);
 static_assert(NN_OFFSETOF(PreActorRenderer, pTypeDistances) == 0x590);
 static_assert(NN_OFFSETOF(PreActorRenderer, mutex) == 0x5a8);
 static_assert(NN_OFFSETOF(PreActorRenderer, ppSlots) == 0x5d0);
 static_assert(NN_OFFSETOF(PreActorRenderer, pFreeGroups) == 0x5e8);
 static_assert(NN_OFFSETOF(PreActorRenderer, flags600) == 0x600);
+static_assert(NN_OFFSETOF(PreActorRenderer, listCallback) == 0x6a8);
 
 }  // namespace game

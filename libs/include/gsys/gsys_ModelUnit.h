@@ -462,6 +462,10 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     GUEST_VIRTUAL_DEFAULT(0x320, model_unit_block_update_default, UpdateUnitsOwn) void UpdateUnits();
     /// The class's own: model_unit_block_update_default
     void UpdateUnitsOwn();
+    /// Told when its group takes it out (ModelGroup::Clear), devirtualized as the game does it
+    GUEST_VIRTUAL_DEFAULT(0x290, model_unit_removed_nop, OnRemovedOwn) void OnRemoved();
+    /// The class's own: model_unit_removed_nop
+    void OnRemovedOwn() {}   // engine: empty (f_80809a40)
 };
 static_assert(sizeof(ModelUnit) == 0x308);   // scene_stages_init allocates 0x308 for model_unit_construct
 static_assert(NN_OFFSETOF(ModelUnit, hasTextures) == 0x300);
@@ -1212,12 +1216,14 @@ struct ModelInitRecord {
 
 /// The allocation context (+8 the allocator, null the thread's default heap)
 struct SetupAllocContext {
-    u8 reserved00[8] = {};        // +0x00
-    void* pAllocator = nullptr;   // +0x08: a sead::Heap
-    void* pGpuHeap = nullptr;     // +0x10
+    const void* pVtable = nullptr;   // +0x00: the game's table (engine::pSetupAllocContextVtable)
+    void* pAllocator = nullptr;      // +0x08: a sead::Heap
+    void* pGpuHeap = nullptr;        // +0x10
+    void* pUnk18 = nullptr;          // +0x18
 };
 static_assert(NN_OFFSETOF(SetupAllocContext, pAllocator) == 0x08);
 static_assert(NN_OFFSETOF(SetupAllocContext, pGpuHeap) == 0x10);
+static_assert(sizeof(SetupAllocContext) == 0x20);
 
 /// The unit's flags (+0x2fc) the setup writes
 namespace SetupUnitFlag {
