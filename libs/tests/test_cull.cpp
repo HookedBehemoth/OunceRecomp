@@ -138,7 +138,7 @@ void TestLodNibbleAndVisibleList() {
     viewRecs[1].querySlotCount = 7u;
 
     gsys::ModelInstance inst{};
-    inst.unk80 = 0xbbu;
+    inst.classBits = static_cast<gsys::InstanceClassBit>(0xbbu);
     inst.index = 10u;
     inst.ring = (2u << 2) | 3u;  // slot = 2*10 + 3 = 23
     gsys::InstanceConditionalBlock cond{};
