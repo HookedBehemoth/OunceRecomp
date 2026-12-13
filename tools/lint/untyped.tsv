@@ -33,7 +33,7 @@ libs/include/agl/agl_RenderTarget.h	1	2	5
 libs/include/agl/agl_ShaderProgramArchive.h	3	3	5
 libs/include/agl/agl_TexData.h	4	0	0
 libs/include/agl/agl_TexNameLock.h	1	0	0
-libs/include/agl/agl_TexResMgr.h	52	2	5
+libs/include/agl/agl_TexResMgr.h	48	2	5
 libs/include/agl/agl_TextureData.h	27	12	16
 libs/include/agl/agl_TextureDataInitializer.h	0	1	0
 libs/include/agl/agl_TextureDraw.h	2	1	1
@@ -77,7 +77,7 @@ libs/include/gsys/gsys_DofSettings.h	6	0	0
 libs/include/gsys/gsys_DrawList.h	3	0	0
 libs/include/gsys/gsys_DynamicResolution.h	0	0	15
 libs/include/gsys/gsys_EndViewPoints.h	11	0	3
-libs/include/gsys/gsys_Env.h	392	9	97
+libs/include/gsys/gsys_Env.h	387	9	97
 libs/include/gsys/gsys_EnvBaseSource.h	1	0	3
 libs/include/gsys/gsys_EnvBlendType.h	4	0	1
 libs/include/gsys/gsys_EnvBlock.h	3	0	0
@@ -101,7 +101,7 @@ libs/include/gsys/gsys_GBufferMerge.h	0	2	0
 libs/include/gsys/gsys_GameLayer3D.h	2	72	0
 libs/include/gsys/gsys_GameScene.h	1	52	0
 libs/include/gsys/gsys_HeightMap.h	4	0	1
-libs/include/gsys/gsys_JobRecord.h	43	0	0
+libs/include/gsys/gsys_JobRecord.h	41	0	0
 libs/include/gsys/gsys_LensFlare.h	32	0	6
 libs/include/gsys/gsys_LightProbePoints.h	1	0	1
 libs/include/gsys/gsys_LightProbeStorage.h	23	0	1
@@ -111,7 +111,7 @@ libs/include/gsys/gsys_LodParam.h	5	0	0
 libs/include/gsys/gsys_MaterialBind.h	3	5	2
 libs/include/gsys/gsys_ModelActorInfo.h	26	0	0
 libs/include/gsys/gsys_ModelAnims.h	0	1	0
-libs/include/gsys/gsys_ModelComponent.h	3	0	0
+libs/include/gsys/gsys_ModelComponent.h	2	0	0
 libs/include/gsys/gsys_ModelGroup.h	15	0	4
 libs/include/gsys/gsys_ModelItems.h	4	1	0
 libs/include/gsys/gsys_ModelResource.h	21	0	1
@@ -150,7 +150,7 @@ libs/include/gsys/gsys_Snapshot.h	0	1	6
 libs/include/gsys/gsys_Ssao.h	3	0	2
 libs/include/gsys/gsys_StarField.h	5	0	0
 libs/include/gsys/gsys_Stars.h	0	0	1
-libs/include/gsys/gsys_SunShadow.h	48	5	9
+libs/include/gsys/gsys_SunShadow.h	44	5	9
 libs/include/gsys/gsys_SurfaceVfx.h	0	0	6
 libs/include/gsys/gsys_ToneMapping.h	0	0	2
 libs/include/gsys/gsys_VfxBlurModule.h	0	1	0
@@ -295,7 +295,7 @@ libs/src/agl/agl_RecordSampler.cpp	0	1	0
 libs/src/agl/agl_RecordTexture.cpp	0	1	0
 libs/src/agl/agl_RenderTarget.cpp	0	0	1
 libs/src/agl/agl_ShaderProgramArchive.cpp	3	1	0
-libs/src/agl/agl_TexResInit.cpp	10	1	0
+libs/src/agl/agl_TexResInit.cpp	7	1	0
 libs/src/agl/agl_TextureData.cpp	26	5	0
 libs/src/agl/agl_TextureDataInitializer.cpp	1	1	1
 libs/src/agl/agl_TextureDataMgrInit.cpp	0	1	0
@@ -372,7 +372,7 @@ libs/src/gsys/gsys_DofFinal.cpp	14	0	3
 libs/src/gsys/gsys_DofPasses.cpp	9	1	2
 libs/src/gsys/gsys_DofSettings.cpp	18	0	0
 libs/src/gsys/gsys_EndViewPoints.cpp	1	0	8
-libs/src/gsys/gsys_Env.cpp	468	0	0
+libs/src/gsys/gsys_Env.cpp	462	0	0
 libs/src/gsys/gsys_EnvBaseSource.cpp	2	0	0
 libs/src/gsys/gsys_EnvBlockWrite.cpp	8	0	0
 libs/src/gsys/gsys_EnvCameras.cpp	2	1	0
@@ -402,8 +402,7 @@ libs/src/gsys/gsys_GBufferMerge.cpp	1	2	1
 libs/src/gsys/gsys_GpuCull.cpp	0	0	1
 libs/src/gsys/gsys_GpuDebug.cpp	28	0	0
 libs/src/gsys/gsys_HeightMap.cpp	11	0	0
-libs/src/gsys/gsys_InstanceDraw.cpp	2	0	0
-libs/src/gsys/gsys_JobRecord.cpp	62	0	0
+libs/src/gsys/gsys_JobRecord.cpp	58	0	0
 libs/src/gsys/gsys_Layer3DEffects.cpp	11	3	20
 libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp	5	0	56
 libs/src/gsys/gsys_LensFlare.cpp	29	0	5
@@ -427,7 +426,7 @@ libs/src/gsys/gsys_ModelGroupNodes.cpp	2	0	0
 libs/src/gsys/gsys_ModelInit.cpp	1	0	0
 libs/src/gsys/gsys_ModelInstanceInit.cpp	2	1	0
 libs/src/gsys/gsys_ModelItems.cpp	8	0	0
-libs/src/gsys/gsys_ModelList.cpp	2	0	0
+libs/src/gsys/gsys_ModelList.cpp	1	0	0
 libs/src/gsys/gsys_ModelMaterialSet.cpp	3	0	0
 libs/src/gsys/gsys_ModelOptions.cpp	4	0	0
 libs/src/gsys/gsys_ModelResource.cpp	12	0	0
@@ -470,19 +469,19 @@ libs/src/gsys/gsys_SceneLights.cpp	1	3	3
 libs/src/gsys/gsys_ScenePhases.cpp	1	0	2
 libs/src/gsys/gsys_ScenePrepare.cpp	1	0	2
 libs/src/gsys/gsys_SceneResolution.cpp	12	0	5
-libs/src/gsys/gsys_SceneShadingAnalyzer.cpp	18	0	0
+libs/src/gsys/gsys_SceneShadingAnalyzer.cpp	17	0	0
 libs/src/gsys/gsys_SceneViewJobs.cpp	50	0	0
 libs/src/gsys/gsys_ScreenSpaceOcclusion.cpp	31	6	6
 libs/src/gsys/gsys_ScreenSpaceShadow.cpp	1	1	0
 libs/src/gsys/gsys_ShadingRateImage.cpp	6	5	13
 libs/src/gsys/gsys_ShadowMaskDraw.cpp	0	0	6
-libs/src/gsys/gsys_ShadowPrepassDraw.cpp	38	1	1
+libs/src/gsys/gsys_ShadowPrepassDraw.cpp	37	1	1
 libs/src/gsys/gsys_ShadowTextureSampler.cpp	0	1	0
 libs/src/gsys/gsys_ShapeCull.cpp	10	3	0
 libs/src/gsys/gsys_ShapeLists.cpp	1	1	0
 libs/src/gsys/gsys_SkinShading.cpp	4	1	4
-libs/src/gsys/gsys_SkyAtmosphere.cpp	2	0	0
-libs/src/gsys/gsys_SkyDraw.cpp	22	0	0
+libs/src/gsys/gsys_SkyAtmosphere.cpp	1	0	0
+libs/src/gsys/gsys_SkyDraw.cpp	19	0	0
 libs/src/gsys/gsys_SkyTables.cpp	13	4	9
 libs/src/gsys/gsys_Smaa.cpp	10	6	0
 libs/src/gsys/gsys_SmaaSetup.cpp	0	6	0
@@ -492,9 +491,9 @@ libs/src/gsys/gsys_Ssao.cpp	2	0	0
 libs/src/gsys/gsys_SsaoDraw.cpp	4	2	6
 libs/src/gsys/gsys_StarField.cpp	4	0	0
 libs/src/gsys/gsys_Stars.cpp	1	0	1
-libs/src/gsys/gsys_StaticShadowDraw.cpp	4	0	0
+libs/src/gsys/gsys_StaticShadowDraw.cpp	3	0	0
 libs/src/gsys/gsys_SunShadowDraw.cpp	0	1	0
-libs/src/gsys/gsys_SunShadowInit.cpp	14	0	0
+libs/src/gsys/gsys_SunShadowInit.cpp	12	0	0
 libs/src/gsys/gsys_SunShadowQuality.cpp	4	1	0
 libs/src/gsys/gsys_SunShadowReduce.cpp	0	0	4
 libs/src/gsys/gsys_SunShadowVariance.cpp	0	0	1
@@ -534,7 +533,7 @@ libs/src/gsys/gsys_WaterVolumeItem.cpp	1	0	0
 libs/src/gsys/gsys_WaterVolumeRegister.cpp	7	0	0
 libs/src/gsys/gsys_WaterVolumeUpdate.cpp	13	1	0
 libs/src/gsys/gsys_WetMask.cpp	25	0	3
-libs/src/gsys/gsys_WorldEnv.cpp	124	0	0
+libs/src/gsys/gsys_WorldEnv.cpp	122	0	0
 libs/src/gsys/gsys_WorldEnvPalette.cpp	3	0	0
 libs/src/gsys/gsys_WorldEnvSun.cpp	2	0	0
 libs/src/gsys/gsys_WorldEnvUpdate.cpp	15	0	0
