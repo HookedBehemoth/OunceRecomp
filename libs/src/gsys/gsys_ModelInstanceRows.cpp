@@ -1,5 +1,7 @@
+#include "game/game_PreActorBakes.h"
 #include "gsys/gsys_BakeEntry.h"
 #include "gsys/gsys_ModelInstance.h"
+#include "gsys/gsys_ViewCreate.h"
 
 #include <bit>
 #include <cstring>
@@ -38,8 +40,8 @@ f32 MaxScale(f32 a, f32 b) { return a > b ? a : b; }
 
 }  // namespace
 
-void ModelInstance::SetOpacity(f32 opacity, const ShapeMemberTable& table) {
-    WriteInstanceMember(*this, table, ShapeMemberTable::Member_Opacity, opacity);
+void ModelInstance::SetOpacity(f32 opacity) {
+    WriteInstanceMember(*this, ReadShapeMembers(), ShapeMemberTable::Member_Opacity, opacity);
     unk80 &= ~(Unk80_SeeThrough | Unk80_Opaque);
     flags &= static_cast<u16>(~ModelInstanceFlag::kContext);
     if (opacity < 1.0f) {
@@ -54,10 +56,12 @@ void ModelInstance::SetSeed(f32 seed, const ShapeMemberTable& table) {
     WriteInstanceMember(*this, table, ShapeMemberTable::Member_Seed, seed);
 }
 
-void ModelInstance::SetBakeWords(const BakeWords& words, s32 row, const ShapeMemberTable& table) {
+void ModelInstance::SetBakeWords(const BakeWords& words) {
     const nn::util::Float4 value = {0.0f, std::bit_cast<f32>(words.words[0]), std::bit_cast<f32>(words.words[1]), 0.0f};
-    WriteInstanceRow(*this, table, row, value);
+    WriteInstanceRow(*this, ReadShapeMembers(), game::s_pBakeSystem->files.instanceRow, value);
 }
+
+void ModelInstance::ResetBakeWords() { SetBakeWords(BakeWords{}); }
 
 void WriteShapeBlockLodSeed(LodSeedList& list, const ShapeMemberTable& table) {
     if (list.count == 0 || !list.pEntries) return;

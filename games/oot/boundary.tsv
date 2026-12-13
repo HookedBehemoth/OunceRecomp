@@ -82,9 +82,9 @@ guest_call	color_copy_textures_draw	0x831fb660	none	x0,x1,w2,x3	0	gsys::DrawColo
 replace	color_target_init	0x8028c7b0	none	x0,x1,w2,w3	0	agl::RenderTargetDepth::InitializeColor	void(const agl::TextureData &, unsigned int, unsigned int)	libs/include/agl/agl_RenderTarget.h:101
 replace	conservative_raster	0x834bf260	none	x0,x1,w2,w3	0	agl::RenderManager::SetConservativeRaster	void(agl::DrawHolder &, unsigned int, unsigned int) const	libs/include/agl/agl_DrawHolder.h:336
 replace	cull_address_block_create	0x80c64650	w0	x0,x1,w2,w3	0	gsys::FoliageGridRecord::CreateBlocks	int(sead::Heap *, int, int)	libs/include/gsys/gsys_Foliage.h:665
-replace	cull_arena_commit	0x81236090	none	x0,w1	0	gsys::CommitCullArena	void(const gsys::ModelVisibleList &, int)	libs/include/gsys/gsys_ModelViews.h:539
+replace	cull_arena_commit	0x81236090	none	x0,w1	0	gsys::CommitCullArena	void(const gsys::ModelVisibleList &, int)	libs/include/gsys/gsys_ModelViews.h:542
 guest_call	cull_block_list_release	0x82c21d60	none	x0	0	gsys::FoliageGridRecord::ReleaseBlocks	void(gsys::StorageBlockList *)	libs/include/gsys/gsys_Foliage.h:667
-replace	cull_cpu_occlusion_reader	0x812342c0	w0	x0,x1,w2,x3,w4,w5	0	gsys::CullInstancesView79	bool(const gsys::ModelUnit &, gsys::ModelViewRecord &, int, const gsys::RenderPipeline &, unsigned int, int)	libs/include/gsys/gsys_ModelViews.h:564
+replace	cull_cpu_occlusion_reader	0x812342c0	w0	x0,x1,w2,x3,w4,w5	0	gsys::CullInstancesView79	bool(const gsys::ModelUnit &, gsys::ModelViewRecord &, int, const gsys::RenderPipeline &, unsigned int, int)	libs/include/gsys/gsys_ModelViews.h:567
 replace	cull_cpu_shapes	0x8009bb80	none	x0,w1,x2,w3,x4,w5	0	gsys::CullModel	void(gsys::ModelUnit &, unsigned int, gsys::ModelView *, unsigned int, const gsys::RenderPipeline &, unsigned int)	libs/include/gsys/gsys_ShapeCull.h:283
 replace	cull_draw_list_args_init	0x80c642c0	none	x0	0	gsys::FoliageCounterList::InitArguments	void()	libs/include/gsys/gsys_Foliage.h:633
 replace	cull_frame_begin	0x805879e0	none	x0,x1,w2	0	gsys::FoliageCullContext::BeginFrame	void(const gsys::ModelView *, int)	libs/include/gsys/gsys_Foliage.h:1829
@@ -93,12 +93,12 @@ guest_call	cull_geometry_slot_alloc	0x8361fde0	none	x0,x1,w2,w3,w4,w5	0	gsys::Al
 replace	cull_gpu_list_reset_one	0x80361a00	none	x0	0	gsys::FoliageCountedList::Reset	void()	libs/include/gsys/gsys_Foliage.h:966
 replace	cull_gpu_lists_reset	0x80361c80	none	x0	0	gsys::FoliageMeshObjects::ResetLists	void()	libs/include/gsys/gsys_Foliage.h:1001
 replace	cull_gpu_results_create	0x80c612a0	none	x0,w1,w2,x3	0	gsys::FoliageMeshPlacement::Create	void(unsigned int, unsigned int, sead::Heap *)	libs/include/gsys/gsys_Foliage.h:943
-replace	cull_instance_lod_flush	0x835b21f0	none	x0	0	gsys::FlushInstanceLod	void(gsys::ModelInstance &)	libs/include/gsys/gsys_ModelViews.h:535
-replace	cull_instances_view_e111	0x83647b20	w0	x0,x1,w2,x3,w4,w5	0	gsys::CullInstancesView111	bool(const gsys::ModelUnit &, gsys::ModelViewRecord &, int, const gsys::RenderPipeline &, unsigned int, int)	libs/include/gsys/gsys_ModelViews.h:567
+replace	cull_instance_lod_flush	0x835b21f0	none	x0	0	gsys::FlushInstanceLod	void(gsys::ModelInstance &)	libs/include/gsys/gsys_ModelViews.h:538
+replace	cull_instances_view_e111	0x83647b20	w0	x0,x1,w2,x3,w4,w5	0	gsys::CullInstancesView111	bool(const gsys::ModelUnit &, gsys::ModelViewRecord &, int, const gsys::RenderPipeline &, unsigned int, int)	libs/include/gsys/gsys_ModelViews.h:570
 guest_call	cull_occluder_aabb_test	0x8051b130	w0	x0,s0,s1,s2,s3,s4,s5	0	gsys::TestOccluderBox	unsigned int(const gsys::Occluder *, float, float, float, float, float, float)	libs/include/gsys/gsys_LocalShadow.h:971
 replace	cull_pass_mark	0x834bb770	none	x0,w1	0	agl::DrawHolder::SetRecordingMode	void(unsigned char)	libs/include/agl/agl_DrawHolder.h:408
-replace	cull_query_block_alloc	0x8366d570	x0	x0,w1	0	gsys::AllocQueryBlock	gsys::QueryBlock &(gsys::QueryPool &, int)	libs/include/gsys/gsys_ModelViews.h:529
-replace	cull_query_result_read	0x8356ae30	w0	x0,x1,w2,w3	0	gsys::ReadQueryResult	bool(const gsys::QueryBlock &, unsigned long &, int, int)	libs/include/gsys/gsys_ModelViews.h:532
+replace	cull_query_block_alloc	0x8366d570	x0	x0,w1	0	gsys::AllocQueryBlock	gsys::QueryBlock &(gsys::QueryPool &, int)	libs/include/gsys/gsys_ModelViews.h:532
+replace	cull_query_result_read	0x8356ae30	w0	x0,x1,w2,w3	0	gsys::ReadQueryResult	bool(const gsys::QueryBlock &, unsigned long &, int, int)	libs/include/gsys/gsys_ModelViews.h:535
 replace	cull_scene_blocks_init	0x80c62260	none	x0,x1	0	gsys::FoliageScene::Load	void(gsys::FoliageSceneLoadArg &)	libs/include/gsys/gsys_Foliage.h:903
 replace	cull_task_block_create	0x80c5da90	none	x0,x1,w2,w3,w4	0	gsys::FoliageUnitRecord::CreateTaskBlocks	void(sead::Heap *, int, int, int)	libs/include/gsys/gsys_Foliage.h:594
 replace	cull_task_block_fill	0x80cb2a40	none	x0,x1,x2	0	gsys::FoliageUnitRecord::Fill	void(engine::res::Handle &, sead::Heap *)	libs/include/gsys/gsys_Foliage.h:596
@@ -386,7 +386,10 @@ name	model_effect_draw	0x836d32d0	w0	x0	0	gsys::EffectsAsModel::IsKind	bool() co
 guest_call	model_effect_model_create	0x836d4de0	x0	x0,w1,x2	0	gsys::CreateEffectModel	gsys::VfxSceneModel *(void *, unsigned int, const char *)	libs/include/gsys/gsys_VfxModelRenderer.h:34
 guest_call	model_effect_model_release	0x836d50b0	none	x0,x1	0	gsys::ReleaseEffectModel	void(void *, gsys::VfxSceneModel *)	libs/include/gsys/gsys_VfxModelRenderer.h:36
 virtual_default	model_event_delegate_listens	0x800a8770	w0	x0	0	gsys::ModelEventHandler::HasListeners	bool() const	libs/include/gsys/gsys_ModelUnit.h:72
+replace	model_instance_bake_words_reset	0x83b0d8c0	none	x0	0	gsys::ModelInstance::ResetBakeWords	void()	libs/include/gsys/gsys_ModelViews.h:297
+replace	model_instance_bake_words_set	0x83b0dcd0	none	x0,x1	0	gsys::ModelInstance::SetBakeWords	void(const gsys::BakeWords &)	libs/include/gsys/gsys_ModelViews.h:295
 replace	model_instance_elements_init	0x80827cd0	none	x0,w1,w2,w3	0	gsys::InitInstanceElements	void(const gsys::InstanceElementRef &, int, int, unsigned int)	libs/include/gsys/gsys_ModelItems.h:76
+replace	model_instance_opacity_set	0x800ac330	none	x0,s0	0	gsys::ModelInstance::SetOpacity	void(float)	libs/include/gsys/gsys_ModelViews.h:291
 replace	model_lds_casters_add_a	0x80521420	w0	x0,x1,w2	0	gsys::LocalShadowManager::AddCastersByModeA	unsigned int(gsys::ModelUnit &, int)	libs/include/gsys/gsys_LocalShadow.h:655
 replace	model_lds_casters_add_b	0x80b96390	w0	x0,x1,w2	0	gsys::LocalShadowManager::AddCastersByModeC	unsigned int(gsys::ModelUnit &, int)	libs/include/gsys/gsys_LocalShadow.h:657
 guest_call	model_list_point_calc	0x807e5bb0	none	x0,x1	0	gsys::CalcModelListSphere	void(void *, void *)	libs/include/gsys/gsys_GameScene.h:32

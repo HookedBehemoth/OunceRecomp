@@ -69,6 +69,7 @@ IMAGE_ALIAS(0x84e9eab0, gsys::s_pFoliageWindManager);
 IMAGE_ALIAS(0x84e8c7a8, gsys::s_pFoliageEnvValues);
 IMAGE_DATA(0x84eb19e0, void *, hr_pCameraManager);
 IMAGE_ALIAS(0x84eb19e0, gsys::s_pCameraManager);
+IMAGE_ALIAS(0x84eb1950, game::s_pBakeSystem);   /* the bake system: +0x120 the instances' bake row (GOT slot 0x84ca75f0) */
 IMAGE_ALIAS(0x84e41658, engine::pHeightMapParamType);
 IMAGE_ALIAS(0x84e5e1b0, engine::pWaterSurfaceParamType);
 IMAGE_ALIAS(0x84994a68, engine::pParamTypeVtable);

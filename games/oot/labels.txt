@@ -149,6 +149,7 @@
 800a9510 gfx_buffer_flush_cached          # libs/src/gfx/gfx_Memory.cpp (nn::gfx::Buffer::FlushMappedRange): nvnBufferFlushMappedRange(+8, x1, x2) when b+1 bit 1
 800a9540 shape_block_lod_seed_write       # docs/graphics/blocks-camera.md "Other shape and material words": per item model, c4 member 2 (+0x34) = (float)[[m+0x18]+8] * 2^-32; reads the byml GameModelController_LodStartDistCoef (default 1)
 800ac0c0 event_listener_default          # hr/port/render/cull_cpu_shapes.h: the model event listener's default function (event kind 1 path first) # ?
+800ac330 model_instance_opacity_set       # libs/src/gsys/gsys_ModelInstanceRows.cpp ModelInstance::SetOpacity: (I, s0 opacity) the opacity into shape block member 9 (+0x70 of the layout) of the ring's next copy, flushed; I+0x78's member-9 bits by the copy; I+0x80 bits 0/2 = 1 under 1 (fcmp mi) else 4; I+0x86 = (& ~0x18) | 0x10, | 8 under 1
 800ac970 model_unit_spheres_prepare     # libs/src/gsys/gsys_ModelList.cpp PrepareModelPoint: model_shape_spheres_update inlined behind its checks
 800acd20 submesh_boxes_world_update       # libs/docs/gsys-culling.md: (entry, matrix buffer, LOD) world AABBs of the LOD's submeshes into [entry+0x40] from the FSHP boundings [S+0x38]; rigid shapes only; libs/src/gsys/gsys_DrawList.cpp UpdateSubmeshWorldBoxes: the center fma(c2, z, fma(c1, y, c0 * x)) + c3, the extent |c0| hx + |c1| hy + |c2| hz not fused
 800ad2b0 job_calc_once_a                  # docs/direct/frame-loop.md: once a frame in the calc runner (one thread, ~0.3 ms): f_836c06d0 over 14 object lists of [0x84ca2bc8]
@@ -2794,7 +2795,9 @@
 83b08450 actor_preactor_model_build       # docs/graphics/pre-actor.md: builds a type's pre-actor model (0x308 bytes, inline constructor, h+0x10 = 0x86 | 0x38) and its cull group
 83b0a9e0 actor_preactor_render_update     # docs/graphics/pre-actor.md: per frame: collects (+0x98 & 0x803681) == 0x3000 slots, groups by type, fills instance records
 83b0d020 probe_module_scene_init          # docs/direct/pool-users.md: a module's virtual (vtable at 0x84c7d108) that makes probe_storage_init's and probe_bake_load's resources # ?
+83b0d8c0 model_instance_bake_words_reset  # libs/src/gsys/gsys_ModelInstanceRows.cpp ModelInstance::ResetBakeWords: (I) model_instance_bake_words_set of (0x2000000, 0x2000000) inlined: no baked record
 83b0dc10 shape_bake_words_reset           # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": shape user param = (0, 0x02000000, 0x02000000, 0)
+83b0dcd0 model_instance_bake_words_set    # libs/src/gsys/gsys_ModelInstanceRows.cpp ModelInstance::SetBakeWords: (I, &words) (0, w0, w1, 0) into the instance row [[g_84ca75f0]+0x120] (member 14 + 16 x row) of the ring's next copy, flushed; the row's copy bits (tables at 0x83f8f348..: bit 10 + row a copy); I+0x86 |= 0x10
 83b0e050 shape_bake_words_set             # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": shape user param k=[[g_84ca75f0]+0x120] = (0, w84, w88, 0)
 83b0e200 bake_entry_words_build           # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": word i = 0x80000000 | (ME+0x20 + DE+0x14) (g_84eb1958 set), else 0x02000000
 83b105e0 bake_texture_atlas_init          # "bake::TextureAtlas" (0x83b10868): a run-time atlas texture per data element (dims, tile, format 0x36/0x38/0x3a/0x3b from config +0x1c+i*0x18), cleared to 0xff or 0, plus a 4x4 texture at +0x398; from f_83b11660 <- probe_storage_init # ? which bakes use it

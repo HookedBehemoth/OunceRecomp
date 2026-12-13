@@ -57,7 +57,7 @@ void PreActorBakes::ReleaseEntry(gsys::BakeEntry*& rpEntry) {
 void PreActorBakes::WriteWords(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::BakeModelObject& model) {
     PreActorRecord& record = *slots.get(static_cast<s32>(index))->pRecords[list < 2 ? list : 0];
     entries.get(static_cast<s32>(index))->BuildWords(record.bakeWords, &model, false, *s_pBakeOptions, s_UsesBakeFileIndices);
-    instance.SetBakeWords(record.bakeWords, s_pBakeSystem->files.instanceRow, *s_pShapeMembers);
+    instance.SetBakeWords(record.bakeWords);
 }
 
 void PreActorBakes::UpdateBake(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::BakeModelObject& model) {

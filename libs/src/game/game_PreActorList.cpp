@@ -71,7 +71,7 @@ void PreActorRenderer::FillGroup(PreActorGroup& group, u32 listIndex, const PreA
             gsys::SetModelWorldMatrixFull(pModel->pSphere[3], instance, pModel->pSphere, pModel->pInstanceSet->rows, flags);
             UpdateInstanceFade(instance, &slot, members);
         }
-        instance.SetBakeWords(gsys::BakeWords{}, s_pBakeSystem->files.instanceRow, members);
+        instance.ResetBakeWords();
         // (the model as the baked lighting sees it)
         context.bakes.Update(listIndex, &slot, &instance, reinterpret_cast<const gsys::BakeModelObject*>(pModel));
     }

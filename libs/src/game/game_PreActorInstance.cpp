@@ -18,7 +18,7 @@ void UpdateInstanceFade(gsys::ModelInstance& instance, ActorSlot* pSlot, const n
     if (pSlot == nullptr) return;
     if (pSlot->pInfo == nullptr ||
         (pSlot->flags98 & ActorSlot::Flag98_DisplayMask) != ActorSlot::Flag98_DisplayValue) {
-        instance.SetOpacity(1.0f, table);
+        instance.SetOpacity(1.0f);
         instance.flags &= static_cast<u16>(~InstanceFlag_Fades);
         pSlot->fade = WholeFade;
         return;
@@ -27,11 +27,11 @@ void UpdateInstanceFade(gsys::ModelInstance& instance, ActorSlot* pSlot, const n
     const bool isFading = (instance.flags & InstanceFlag_Fades) != 0;
     if (opacity >= 1.0f) {
         if (!isFading) return;
-        instance.SetOpacity(1.0f, table);
+        instance.SetOpacity(1.0f);
         instance.flags &= static_cast<u16>(~InstanceFlag_Fades);
         return;
     }
-    instance.SetOpacity(opacity, table);
+    instance.SetOpacity(opacity);
     instance.flags |= InstanceFlag_Fades;
     ++pSlot->fade;
 }

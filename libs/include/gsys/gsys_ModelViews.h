@@ -286,12 +286,15 @@ struct ModelInstance {
 
     static constexpr u32 Unk80_SeeThrough = 1u << 0;   // the last opacity set was under 1
     static constexpr u32 Unk80_Opaque = 1u << 2;       // it was 1 or more
-    /// The instance's opacity, into its next copy
-    void SetOpacity(f32 opacity, const nn::g3d::ShapeMemberTable& table);
+    /// The instance's opacity (the shape block's member 9) into its next copy; Unk80_SeeThrough under 1, else
+    /// Unk80_Opaque, and ModelInstanceFlag::kContext under 1
+    GUEST_REPLACE(model_instance_opacity_set) void SetOpacity(f32 opacity);
     /// A number from 0 to 1 of its own
     void SetSeed(f32 seed, const nn::g3d::ShapeMemberTable& table);
-    /// The words of its baked lighting into a row of its next copy
-    void SetBakeWords(const BakeWords& words, s32 row, const nn::g3d::ShapeMemberTable& table);
+    /// The words of its baked lighting, (0, words, 0), into the bake files' instance row of its next copy
+    GUEST_REPLACE(model_instance_bake_words_set) void SetBakeWords(const BakeWords& words);
+    /// SetBakeWords of BakeWords::None twice: no baked record
+    GUEST_REPLACE(model_instance_bake_words_reset) void ResetBakeWords();
 };
 static_assert(sizeof(ModelInstance) == 0x98);
 static_assert(NN_OFFSETOF(ModelInstance, pViewRecords) == 0x08);

@@ -68,6 +68,7 @@ address	label	how	symbol	file
 800a8df0	gfx_buffer_map	replace	nn::gfx::Buffer::Map	libs/include/nn/gfx/gfx_Buffer.h
 800a8e20	model_list_bounds_write	citation	gsys::WriteModelListScale	libs/include/gsys/gsys_ModelComponent.h
 800a9510	gfx_buffer_flush_cached	replace	nn::gfx::Buffer::FlushMappedRange	libs/include/nn/gfx/gfx_Buffer.h
+800ac330	model_instance_opacity_set	replace	gsys::ModelInstance::SetOpacity	libs/include/gsys/gsys_ModelViews.h
 800ac970	model_unit_spheres_prepare	citation	gsys::PrepareUnitPoints	libs/include/gsys/gsys_ModelGroup.h
 800ad840	vfx_write_group_gpu_data	replace	nn::vfx::System::WriteGroupGpuData	libs/include/nn/vfx/vfx_System.h
 80101ec0	sysbind_system	citation+replace	gsys::BindVfxSystemResources	libs/include/gsys/gsys_VfxSystemBind.h
@@ -1598,6 +1599,8 @@ address	label	how	symbol	file
 83ad1c90	texres_bind_anim_texture	replace	agl::TexResMgr::BindMaterialAnimTexture	libs/include/agl/agl_TexResMgr.h
 83ad1ea0	texres_anim_texture_release	citation+replace	agl::TexResMgr::ReleaseMaterialAnimTexture	libs/include/agl/agl_TexResMgr.h
 83ad7f40	bake_records_fill	citation	gsys::BakeDataElement::FillRecords	libs/include/gsys/gsys_BakeRecords.h
+83b0d8c0	model_instance_bake_words_reset	replace	gsys::ModelInstance::ResetBakeWords	libs/include/gsys/gsys_ModelViews.h
+83b0dcd0	model_instance_bake_words_set	replace	gsys::ModelInstance::SetBakeWords	libs/include/gsys/gsys_ModelViews.h
 83b0e200	bake_entry_words_build	citation	gsys::BakeEntry::BuildWords	libs/include/gsys/gsys_BakeEntry.h
 83b12590	-	citation	gsys::BakeRecordManager::Finalize	libs/include/gsys/gsys_BakeRecords.h
 83b50540	res_effect_model_request	citation	gsys::RequestEffectModel	libs/include/gsys/gsys_VfxModelRenderer.h

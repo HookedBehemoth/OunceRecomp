@@ -45,7 +45,7 @@ hr_p_use	gsys	151
 hr_p_use	hrhost	1
 hr_p_use	tera	5
 hrhost_cast	hrhost	16
-image_alias	image_symbols	257
+image_alias	image_symbols	258
 image_data	image_symbols	105
 image_fn	image_symbols	27
 is_engine_object	agl	2
@@ -58,7 +58,7 @@ replace	agl	219
 replace	engine	105
 replace	game	5
 replace	gfx	41
-replace	gsys	154
+replace	gsys	157
 replace	hrhost	4
 replace	mem	1
 replace	sead	9
