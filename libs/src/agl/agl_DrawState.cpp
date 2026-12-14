@@ -33,7 +33,7 @@ void record::Initialize(DrawState& state) {
     state.stencilDepthPass = 1;
     state.stencilFunc = 1;
     state.polygonMode = static_cast<u8>(nn::gfx::PolygonMode::Fill);
-    state.unk6c = 2;
+    state.polygonModeBack = static_cast<u8>(nn::gfx::PolygonMode::Fill);
     state.polygonOffset = 0;
     state.depthClamp = 0;
     state.unk70 = 0xffffffffu;

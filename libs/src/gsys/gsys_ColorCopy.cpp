@@ -13,7 +13,9 @@
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_BakeLightDraw.h"
 #include "gsys/gsys_EnvLightGather.h"
+#include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_PostStage.h"
+#include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_ShadingRateImage.h"
 #include "agl/agl_Layer.h"
@@ -308,7 +310,7 @@ void ColorCopyPass::DrawMiddle(const ColorCopyEvent& event) {
         const u32 index = viewSlot < pMiddleTextures->viewCount ? viewSlot : 0;
         agl::record::FreeTexture(pMiddleTextures->pViews[index].pTexture);
     }
-    DrawClosestSurfaces(pMiddle, *event.pHolder, viewSlot, event.pView);
+    pMiddle->Draw(*event.pHolder, viewSlot, *event.pView);
     DrawTexturePart(pTexturePart, *event.pHolder, viewSlot, event.pView);
     if (pOptional != nullptr && pOptional->isOn == 1) {
         DrawShadingRateOverlay(*pOptional, *event.pHolder, viewSlot, *event.pView);
@@ -472,6 +474,54 @@ void ColorCopyPass::Markers::Draw(agl::DrawHolder& holder, u32 viewSlot, const f
         colorIndex = (colorIndex + 1) % kColorCount;
     }
     nn::os::UnlockMutex(&mutex);
+}
+
+void ColorCopyPass::ClosestSurfaces::Draw(agl::DrawHolder& holder, u32, RmViewRecord& view) const {
+    constexpr u32 kOffsetState = 1u << 1;
+    constexpr u32 kModels = 1u << 2;
+    constexpr u32 kDepthTested = 1u << 5;
+    constexpr u8 kBlendConstant = 0x61;            // (the source and the destination of the blend: the constant's
+    constexpr u8 kBlendOneMinusConstant = 0x64;    // colour and one minus it)
+    constexpr u32 kItems = 0x40000;
+    constexpr u32 kPassByte = 1;
+    constexpr s32 kTable = 25;
+    constexpr PassWord kKeyFlags = PassWord::NoBlendClass | PassWord::NoStateWrites;
+    if ((flags & (kOffsetState | kModels)) == 0) return;
+    const u8 depthTest = (flags & kDepthTested) != 0 ? 1 : 0;
+    if ((flags & kOffsetState) != 0) {
+        agl::DrawState state;
+        agl::record::Initialize(state);
+        state.depthTest = depthTest;
+        state.depthWrite = 0;
+        state.flags |= 1u;
+        state.cullMode = 0;
+        state.polygonOffset |= nn::util::ToUnderlying(agl::DrawState::PolygonOffsetFlag::Enable);
+        agl::record::Apply(state, holder);
+    }
+    if ((flags & kModels) == 0) return;
+    const auto drawModels = [&](const f32 (&color)[4], bool isWire, const char* pName) {
+        agl::DrawState state;
+        agl::record::Initialize(state);
+        state.depthTest = depthTest;
+        state.depthWrite = 0;
+        state.cullMode = 0;
+        if (isWire) {
+            state.polygonMode = static_cast<u8>(nn::gfx::PolygonMode::Line);
+            state.polygonModeBack = static_cast<u8>(nn::gfx::PolygonMode::Line);
+        }
+        state.flags |= 1u;
+        agl::DrawStateBlend& blend = state.blend[0];
+        blend.srcColor = blend.srcAlpha = kBlendConstant;
+        blend.dstColor = blend.dstAlpha = kBlendOneMinusConstant;
+        for (s32 i = 0; i < 4; i++) state.blendColor[i] = color[i];
+        agl::record::Apply(state, holder);
+        const PassCallKey call = scene::MakeKey(pName, view.pQueues[0], kItems, kPassByte, kTable, kKeyFlags);
+        DrawPassKey(view, holder, call);
+    };
+    constexpr f32 kYellow[4] = {1.0f, 1.0f, 0.0f, 1.0f};
+    constexpr f32 kRed[4] = {1.0f, 0.0f, 0.0f, 1.0f};
+    drawModels(kYellow, false, "Model(Poly/Opa)");
+    drawModels(kRed, true, "Model(Wire/Opa)");
 }
 
 }  // namespace gsys

@@ -26,7 +26,7 @@ engine_p_use	sead	1
 engine_p_use	tera	3
 engine_p_use	ui2d	3
 engine_p_use	vfx	3
-engine_place	engine_CallList	184
+engine_place	engine_CallList	180
 engine_slot	engine_CallList	11
 extra_name	image_symbols	18
 guest_call	agl	101

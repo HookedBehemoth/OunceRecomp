@@ -60,7 +60,7 @@ struct DrawState {
     u8 stencilDepthPass = 0;              // +0x69
     u8 stencilFunc = 0;                   // +0x6a
     u8 polygonMode = 0;                   // +0x6b
-    u8 unk6c = 0;
+    u8 polygonModeBack = 0;               // +0x6c: the back faces' (agl's front and back modes; the record applies polygonMode)
     u8 polygonOffset = 0;                 // +0x6d
     u8 depthClamp = 0;                    // +0x6e
     u8 unk6f = 0;

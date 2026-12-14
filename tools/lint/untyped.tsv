@@ -4,7 +4,7 @@ libs/include/agl/agl_CubeFilter.h	1	0	0
 libs/include/agl/agl_CubeMap.h	105	0	6
 libs/include/agl/agl_DepthBufferDraw.h	8	0	37
 libs/include/agl/agl_DisplayFrame.h	0	1	0
-libs/include/agl/agl_Draw.h	53	1	0
+libs/include/agl/agl_Draw.h	52	1	0
 libs/include/agl/agl_DrawContext.h	9	2	6
 libs/include/agl/agl_DrawHolder.h	6	1	32
 libs/include/agl/agl_DrawRecord.h	8	6	3
@@ -95,7 +95,7 @@ libs/include/gsys/gsys_FoliageRes.h	9	5	1
 libs/include/gsys/gsys_FrameRecording.h	0	0	1
 libs/include/gsys/gsys_FrameTimer.h	4	0	1
 libs/include/gsys/gsys_GameLayer3D.h	2	61	0
-libs/include/gsys/gsys_GameScene.h	1	41	0
+libs/include/gsys/gsys_GameScene.h	1	39	0
 libs/include/gsys/gsys_HeightMap.h	1	0	1
 libs/include/gsys/gsys_JobRecord.h	32	0	0
 libs/include/gsys/gsys_LensFlare.h	32	0	6
@@ -256,7 +256,7 @@ libs/src/agl/agl_DepthBufferExCamera.cpp	11	0	0
 libs/src/agl/agl_DepthGridConstants.cpp	5	0	0
 libs/src/agl/agl_DrawHolder.cpp	0	1	0
 libs/src/agl/agl_DrawRecord.cpp	0	7	3
-libs/src/agl/agl_DrawState.cpp	5	0	0
+libs/src/agl/agl_DrawState.cpp	4	0	0
 libs/src/agl/agl_DynamicTextureAllocator.cpp	29	0	5
 libs/src/agl/agl_DynamicTexturePlaces.cpp	4	0	0
 libs/src/agl/agl_FilterAA.cpp	6	0	7

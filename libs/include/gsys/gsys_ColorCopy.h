@@ -451,6 +451,10 @@ struct ColorCopyPass {
         u8 reserved0d8[0xc0] = {};
         agl::TextureSamplerData texture;     // +0x198: a texture sampler
         u32 flags = 0;                       // +0x290
+
+        /// The opaque models drawn again over the picture, see-through yellow and as red lines (by flags: bit 2; bit 5
+        /// the depth tested; bit 1 a state of the polygon offset set first)
+        GUEST_REPLACE(color_copy_middle_draw) void Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view) const;
     };
     static_assert(NN_OFFSETOF(ClosestSurfaces, flags) == 0x290);
     struct Sky : RmSkyGround {
