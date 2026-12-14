@@ -12,8 +12,8 @@
 
 namespace gsys {
 
-/// EnvC20::flags
-enum class EnvC20Flag : u32 {
+/// EnvC20::flags: which of its values it writes in a view's item values (EnvC20::WriteValues)
+enum class ItemValueFlag : u32 {
     None = 0,
     On = 1u << 0,
     Unk1 = 1u << 1,
@@ -29,12 +29,12 @@ enum class EnvC20Flag : u32 {
     Unk13 = 1u << 13,
     Unk14 = 1u << 14,
 };
-NN_UTIL_ENUM_FLAGS(EnvC20Flag)
+NN_UTIL_ENUM_FLAGS(ItemValueFlag)
 
 /// The scene's +0xc20 object (its meaning is U): some values of a view's item
 struct EnvC20 {
     u8 reserved00[0x10] = {};
-    EnvC20Flag flags = EnvC20Flag::None;   // +0x10
+    ItemValueFlag flags = ItemValueFlag::None;   // +0x10
     u8 reserved14[0x14] = {};
     f32 unk28 = 0.0f;
     f32 unk2c = 0.0f;
@@ -114,7 +114,7 @@ bool RunSceneFrameJob(RmScene& scene, const FrameJobEvent& event);
 /// A view's jobs of the main scene
 enum class ViewJob : u32 {
     Requests = 0,
-    Af8 = 1,
+    GridObjects = 1,         // the scene's grid objects for the view's frustum (EnvAf8::UpdateView)
     OccluderThreshold = 2,   // the cameras' occluderIndexThreshold
     PostScales = 3,
     SunOcclusion = 5,
@@ -131,7 +131,7 @@ enum class ViewJob : u32 {
     LocalShadowCasters = 17,
     LocalShadowLightsFirst = 18,   // five jobs share the lights
     LocalShadowLightsLast = 22,
-    C20 = 23,
+    ItemValues = 23,         // the view's item values (EnvC20::WriteValues)
 };
 
 /// A view's job of the scene (env_blocks_view_bind)

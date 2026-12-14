@@ -17,19 +17,19 @@ void EnvC20::WriteValues(RmItemC20Values* pValues) const {
     constexpr f32 kOff = 0.001f;
     constexpr f32 kFar = 1000.0f;
     RmItemC20Values values;
-    if (NN_UTIL_HAS_ANY(flags, EnvC20Flag::On)) {
+    if (NN_UTIL_HAS_ANY(flags, ItemValueFlag::On)) {
         values.unk00 = unk28;
-        if (NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk5)) values.unk04 = NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk7) ? 2.0f : 1.0f;
+        if (NN_UTIL_HAS_ANY(flags, ItemValueFlag::Unk5)) values.unk04 = NN_UTIL_HAS_ANY(flags, ItemValueFlag::Unk7) ? 2.0f : 1.0f;
         values.unk08 = unk2c;
         values.unk0c = unk30;
-        values.unk10 = NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk10 | EnvC20Flag::Unk12) ? 0.0f : 1.0f;
-        values.unk14 = NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk9 | EnvC20Flag::Unk12) ? 0.0f : 1.0f;
-        values.unk18 = NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk12 | EnvC20Flag::Unk14) ? kOff : unk38;
-        values.unk20 = NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk11 | EnvC20Flag::Unk12 | EnvC20Flag::Unk13) ? kFar : unk34;
+        values.unk10 = NN_UTIL_HAS_ANY(flags, ItemValueFlag::Unk10 | ItemValueFlag::Unk12) ? 0.0f : 1.0f;
+        values.unk14 = NN_UTIL_HAS_ANY(flags, ItemValueFlag::Unk9 | ItemValueFlag::Unk12) ? 0.0f : 1.0f;
+        values.unk18 = NN_UTIL_HAS_ANY(flags, ItemValueFlag::Unk12 | ItemValueFlag::Unk14) ? kOff : unk38;
+        values.unk20 = NN_UTIL_HAS_ANY(flags, ItemValueFlag::Unk11 | ItemValueFlag::Unk12 | ItemValueFlag::Unk13) ? kFar : unk34;
         values.invUnk20 = 1.0f / values.unk20;
-        values.unk2c = NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk1) && NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk4) ? unk40 : 0.0f;
-        const bool hasUnk2 = NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk2);
-        const bool hasUnk3 = NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk3);
+        values.unk2c = NN_UTIL_HAS_ANY(flags, ItemValueFlag::Unk1) && NN_UTIL_HAS_ANY(flags, ItemValueFlag::Unk4) ? unk40 : 0.0f;
+        const bool hasUnk2 = NN_UTIL_HAS_ANY(flags, ItemValueFlag::Unk2);
+        const bool hasUnk3 = NN_UTIL_HAS_ANY(flags, ItemValueFlag::Unk3);
         values.unk38 = hasUnk2 && !hasUnk3 ? unk3c : kOff;
         values.unk3c = hasUnk2 && hasUnk3 ? unk3c : kOff;
     }
@@ -117,7 +117,7 @@ void RunMainViewJob(RmScene& scene, RenderPipeline& pipeline, RmViewRecord& view
     case ViewJob::Requests:
         for (ViewRequestSet* pSet : scene.pC40->pSets) pSet->UpdateView(camera.viewMatrix, camera.frustum.projection, viewIndex);
         break;
-    case ViewJob::Af8:
+    case ViewJob::GridObjects:
         scene.pAf8->UpdateView(viewIndex, camera.frustum);
         break;
     case ViewJob::OccluderThreshold: {
@@ -176,7 +176,7 @@ void RunMainViewJob(RmScene& scene, RenderPipeline& pipeline, RmViewRecord& view
     case ViewJob::LocalShadowCasters:
         scene.pLocalShadow->UpdateCasterView(view, viewIndex == 0, scene.lights.pUnk38->direction);
         break;
-    case ViewJob::C20:
+    case ViewJob::ItemValues:
         if (scene.pC20 != nullptr) scene.pC20->WriteValues(&GetItem(scene, viewIndex).c20Values);
         break;
     default:
