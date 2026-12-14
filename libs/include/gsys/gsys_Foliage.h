@@ -1438,14 +1438,15 @@ static_assert(NN_OFFSETOF(FoliageLineLight, radius) == 0x18);
 static_assert(NN_OFFSETOF(FoliageLineLight, negateLength) == 0x20);
 static_assert(NN_OFFSETOF(FoliageLineLight, node) == 0x28);
 
-// A light list (the head, the count) and the storage its lights lie in
-struct FoliagePointLightList : sead::OffsetList<FoliagePointLight> {
+// A light list (the head, the count) and the storage its lights lie in. The game's code puts the nodes at their fixed
+// place in the lights and keeps no node offset at +0x14
+struct FoliagePointLightList : sead::OffsetList<FoliagePointLight, NN_OFFSETOF(FoliagePointLight, node)> {
     u8 unk18[0x800 - 0x18] = {};
 };
 static_assert(NN_OFFSETOF(FoliagePointLightList, count) == 0x10);
 static_assert(sizeof(FoliagePointLightList) == 0x800);
 
-struct FoliageLineLightList : sead::OffsetList<FoliageLineLight> {
+struct FoliageLineLightList : sead::OffsetList<FoliageLineLight, NN_OFFSETOF(FoliageLineLight, node)> {
     u8 unk18[0xb20 - 0x18] = {};
 };
 static_assert(NN_OFFSETOF(FoliageLineLightList, count) == 0x10);

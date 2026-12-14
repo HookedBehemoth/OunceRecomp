@@ -43,12 +43,23 @@ struct ListNode {
 };
 static_assert(sizeof(ListNode) == 0x10);
 
-/// Intrusive doubly-linked list storing the byte offset of the ListNode member inside T (0x18 bytes).
-template <typename T>
+/// Intrusive doubly-linked list storing the byte offset of the ListNode member inside T (0x18 bytes). FixedOffset: the
+/// node's offset as the game's code has it, for a list of the same shape whose offset field the game does not keep
+/// (read as anything else, it would put the items elsewhere)
+template <typename T, s32 FixedOffset = -1>
 struct OffsetList {
     ListNode head;
     u32 count;
     s32 offset;
+
+    /// The node's offset in an item: FixedOffset, else the list's
+    s32 nodeOffset() const {
+        if constexpr (FixedOffset >= 0) {
+            return FixedOffset;
+        } else {
+            return offset;
+        }
+    }
 
     struct Iterator {
         ListNode* node;
@@ -103,26 +114,26 @@ struct OffsetList {
     };
     struct RobustRange {
         OffsetList* pList;
-        RobustIterator begin() const { return {pList->head.next, pList->head.next->next, pList->offset}; }
-        RobustIterator end() const { return {&pList->head, nullptr, pList->offset}; }
+        RobustIterator begin() const { return {pList->head.next, pList->head.next->next, pList->nodeOffset()}; }
+        RobustIterator end() const { return {&pList->head, nullptr, pList->nodeOffset()}; }
     };
     struct ReverseRange {
         OffsetList* pList;
-        ReverseIterator begin() const { return {pList->head.prev, pList->offset}; }
-        ReverseIterator end() const { return {&pList->head, pList->offset}; }
+        ReverseIterator begin() const { return {pList->head.prev, pList->nodeOffset()}; }
+        ReverseIterator end() const { return {&pList->head, pList->nodeOffset()}; }
     };
 
-    void init(s32 nodeOffset) {
+    void init(s32 itemNodeOffset) {
         head.prev = &head;
         head.next = &head;
         count = 0;
-        offset = nodeOffset;
+        offset = itemNodeOffset;
     }
 
-    ListNode* nodeOf(T* item) const { return reinterpret_cast<ListNode*>(reinterpret_cast<u8*>(item) + offset); }
-    T* itemOf(ListNode* node) const { return reinterpret_cast<T*>(reinterpret_cast<u8*>(node) - offset); }
+    ListNode* nodeOf(T* item) const { return reinterpret_cast<ListNode*>(reinterpret_cast<u8*>(item) + nodeOffset()); }
+    T* itemOf(ListNode* node) const { return reinterpret_cast<T*>(reinterpret_cast<u8*>(node) - nodeOffset()); }
     const T* itemOf(const ListNode* node) const {
-        return reinterpret_cast<const T*>(reinterpret_cast<const u8*>(node) - offset);
+        return reinterpret_cast<const T*>(reinterpret_cast<const u8*>(node) - nodeOffset());
     }
     void pushBack(T* item) {
         nodeOf(item)->insertBefore(head);
@@ -255,10 +266,10 @@ struct OffsetList {
         }
     }
 
-    Iterator begin() { return {head.next, offset}; }
-    Iterator end() { return {&head, offset}; }
-    ConstIterator begin() const { return {head.next, offset}; }
-    ConstIterator end() const { return {&head, offset}; }
+    Iterator begin() { return {head.next, nodeOffset()}; }
+    Iterator end() { return {&head, nodeOffset()}; }
+    ConstIterator begin() const { return {head.next, nodeOffset()}; }
+    ConstIterator end() const { return {&head, nodeOffset()}; }
     /// The items from the last to the first
     ReverseRange reversed() { return {this}; }
     /// The items, each of which may leave the list as it is visited
