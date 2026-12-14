@@ -40,13 +40,13 @@ libs/include/agl/agl_TextureSampling.h	12	0	12
 libs/include/agl/agl_TextureSerializer.h	0	1	0
 libs/include/agl/agl_TextureTexels.h	3	6	0
 libs/include/agl/agl_UniformRing.h	2	2	0
-libs/include/agl/agl_ViewCamera.h	5	0	8
+libs/include/agl/agl_ViewCamera.h	4	0	8
 libs/include/agl/agl_ViewFrustumCluster.h	6	0	0
 libs/include/engine/engine_CallList.h	0	2	0
 libs/include/engine/engine_Calls.h	3	15	0
 libs/include/engine/engine_FunctionObject.h	0	5	0
 libs/include/engine/engine_Job.h	1	4	0
-libs/include/engine/engine_Resource.h	103	6	66
+libs/include/engine/engine_Resource.h	102	6	0
 libs/include/engine/engine_System.h	0	14	0
 libs/include/game/game_ActorJudge.h	26	0	61
 libs/include/game/game_ActorModelGroup.h	17	2	0
@@ -73,7 +73,7 @@ libs/include/gsys/gsys_DofSettings.h	6	0	0
 libs/include/gsys/gsys_DrawList.h	3	0	0
 libs/include/gsys/gsys_DynamicResolution.h	0	0	15
 libs/include/gsys/gsys_EndViewPoints.h	11	0	3
-libs/include/gsys/gsys_Env.h	269	9	97
+libs/include/gsys/gsys_Env.h	268	9	97
 libs/include/gsys/gsys_EnvBaseSource.h	1	0	3
 libs/include/gsys/gsys_EnvBlendType.h	2	0	1
 libs/include/gsys/gsys_EnvBlock.h	3	0	0
@@ -101,7 +101,7 @@ libs/include/gsys/gsys_JobRecord.h	32	0	0
 libs/include/gsys/gsys_LensFlare.h	32	0	6
 libs/include/gsys/gsys_LightProbePoints.h	1	0	1
 libs/include/gsys/gsys_LightProbeStorage.h	23	0	1
-libs/include/gsys/gsys_LocalShadow.h	39	2	0
+libs/include/gsys/gsys_LocalShadow.h	25	2	0
 libs/include/gsys/gsys_LocalShadowComponent.h	5	0	0
 libs/include/gsys/gsys_MaterialBind.h	3	1	2
 libs/include/gsys/gsys_ModelActorInfo.h	15	0	0
@@ -126,7 +126,7 @@ libs/include/gsys/gsys_RenderPipelineSetup.h	0	0	1
 libs/include/gsys/gsys_RenderQueue.h	0	0	4
 libs/include/gsys/gsys_ResolutionControl.h	0	0	9
 libs/include/gsys/gsys_SceneActors.h	15	0	13
-libs/include/gsys/gsys_SceneJobs.h	21	0	13
+libs/include/gsys/gsys_SceneJobs.h	20	0	0
 libs/include/gsys/gsys_ScenePhaseParts.h	1	2	13
 libs/include/gsys/gsys_SceneResolution.h	0	0	1
 libs/include/gsys/gsys_SceneShadingAnalyzer.h	13	0	7
@@ -291,9 +291,9 @@ libs/src/agl/agl_WindowBlit.cpp	4	0	0
 libs/src/engine/engine_Factory.cpp	3	0	0
 libs/src/engine/engine_JobThread.cpp	1	0	0
 libs/src/engine/engine_Resource.cpp	9	0	0
-libs/src/engine/engine_ResourceUnit.cpp	43	0	0
+libs/src/engine/engine_ResourceUnit.cpp	40	0	0
 libs/src/engine/engine_UnitLoad.cpp	2	0	0
-libs/src/engine/engine_UnitUnload.cpp	17	0	0
+libs/src/engine/engine_UnitUnload.cpp	15	0	0
 libs/src/g3d/g3d_AnimObj.cpp	3	6	0
 libs/src/g3d/g3d_MaterialObj.cpp	0	3	0
 libs/src/g3d/g3d_ModelObj.cpp	0	3	0
@@ -389,7 +389,6 @@ libs/src/gsys/gsys_LocalShadowDraw.cpp	5	0	0
 libs/src/gsys/gsys_LocalShadowFrame.cpp	5	0	0
 libs/src/gsys/gsys_LocalShadowLightCreate.cpp	0	2	0
 libs/src/gsys/gsys_LocalShadowMap.cpp	5	1	0
-libs/src/gsys/gsys_LocalShadowPass.cpp	14	0	0
 libs/src/gsys/gsys_LocalShadowResolve.cpp	10	3	14
 libs/src/gsys/gsys_MapFrame.cpp	1	1	6
 libs/src/gsys/gsys_MaterialBind.cpp	4	2	0
@@ -439,7 +438,7 @@ libs/src/gsys/gsys_ScenePhases.cpp	1	0	2
 libs/src/gsys/gsys_ScenePrepare.cpp	1	0	2
 libs/src/gsys/gsys_SceneResolution.cpp	9	0	5
 libs/src/gsys/gsys_SceneShadingAnalyzer.cpp	17	0	0
-libs/src/gsys/gsys_SceneViewJobs.cpp	50	0	0
+libs/src/gsys/gsys_SceneViewJobs.cpp	45	0	0
 libs/src/gsys/gsys_ScreenSpaceOcclusion.cpp	31	6	6
 libs/src/gsys/gsys_ScreenSpaceShadow.cpp	1	1	0
 libs/src/gsys/gsys_ShadingRateImage.cpp	6	5	13
@@ -480,7 +479,7 @@ libs/src/gsys/gsys_VfxSystemBind.cpp	0	2	0
 libs/src/gsys/gsys_VfxViewBlock.cpp	24	0	0
 libs/src/gsys/gsys_VfxWaterPass.cpp	0	1	0
 libs/src/gsys/gsys_ViewBlockShapeItem.cpp	0	1	0
-libs/src/gsys/gsys_ViewBlocksCreate.cpp	13	0	0
+libs/src/gsys/gsys_ViewBlocksCreate.cpp	12	0	0
 libs/src/gsys/gsys_ViewBlocksWrite.cpp	5	0	0
 libs/src/gsys/gsys_ViewCreate.cpp	3	0	0
 libs/src/gsys/gsys_ViewFrame.cpp	5	0	1
