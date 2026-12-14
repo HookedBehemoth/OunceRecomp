@@ -132,13 +132,30 @@ static_assert(NN_OFFSETOF(PrimaryQueue, samplerPoolMutex) == 0x260 - 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueue, isRecording) == 0x2a8 - 0x30);
 
 /// What comes before the primary queue in the device
+/// The draw context's lock (the device's +0x28, made by gfx_device_setup: 0x28 bytes, f_80d33660)
+struct DrawContextLock {
+    u8 reserved00[8] = {};
+    nn::os::MutexType mutex;   // +0x08: recursive
+};
+static_assert(sizeof(DrawContextLock) == 0x28);
+
 struct GraphicsDeviceHead {
     const void* pVtable = nullptr;
-    u8 reserved008[0x28] = {};   // (sead's disposer: its heap and list node; +0x20, +0x28)
+    u8 reserved008[0x20 - 0x08] = {};   // (sead's disposer: its heap and list node)
+    engine::GuestCode drawLockCallback{};   // +0x20: called with true to lock the draw context, false to unlock (none:
+                                            // the lock's mutex)
+    DrawContextLock* pDrawLock = nullptr;   // +0x28
 };
 static_assert(sizeof(GraphicsDeviceHead) == 0x30);
 
 struct GraphicsDevice : GraphicsDeviceHead, PrimaryQueue {
+    /// The draw context locked: the callback with true when there is one, else the lock's mutex (sead's Graphics
+    /// lockDrawContext)
+    GUEST_REPLACE(gfx_device_lock_draw_context) void LockDrawContext();
+    /// Unlocked: the callback with false, else the lock's mutex (unlockDrawContext)
+    GUEST_REPLACE(gfx_device_unlock_draw_context) void UnlockDrawContext();
+    /// The draw context's lock callback (lock: true, unlock: false)
+    GUEST_CODE() static void CallDrawLockCallback(engine::GuestCode code, bool lock);
     /// The nn::gfx device, the texture and sampler pools in a memory pool of their own from the heap, and the default
     /// sampler, registered first (desc_pools_create, a virtual function of sead's graphics)
     GUEST_REPLACE(desc_pools_create) void CreateDescriptorPools(void* pHeap);

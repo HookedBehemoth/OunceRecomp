@@ -37,7 +37,7 @@ struct GUEST_CLASS(vt_frame_submit_delegate) FrameSubmitter {
 struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     enum class PresentMode : u32 {
         None = 0,
-        Starting = 1,   // (the window once the frame body sees the frame not suspended)
+        Starting = 1,   // (the startup tasks done: the window once the frame body sees the frame not suspended)
         Window = 2,
     };
 
@@ -69,11 +69,6 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
 
     static constexpr u8 Flag_Suspended = 3;
 
-    void* pVtable = nullptr;                                // +0x000
-    u8 reserved008[0x038 - 0x008] = {};
-    sead::TaskMgr* pTaskMgr = nullptr;                      // +0x038
-    sead::TaskBase* pDrawTree = nullptr;                    // +0x040: cast to its root task (sead's run-time cast)
-    u8 reserved048[0x050 - 0x048] = {};
     PresentMode presentMode = PresentMode::None;            // +0x050
     u8 reserved054[0x080 - 0x054] = {};
     engine::GuestCode drawBoundaryCallback{};               // +0x080: called with 1 before the draw, 0 after (none: 0)
@@ -197,6 +192,13 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     void WaitFrameDone();                                   // (test-only, frozen: the frame's present and GPU work)
     GUEST_REPLACE(frame_proc_draw) void ProcDraw();
 
+    /// runImpl_ (+0x60, both frameworks'): the startup tasks waited for (+0xc0), the frame's start tick, then the main
+    /// loop (+0xd8), which never returns
+    GUEST_REPLACE(sead_game_framework_run_impl) void RunGame();
+    /// The startup tasks waited for (+0xc0, both frameworks'): under the draw context's lock the task manager's startup
+    /// step and its pre-frame requests, polled every 10 ms until the root task is made or the present mode is set;
+    /// then the method trees resumed and the present mode Starting when it is none
+    GUEST_REPLACE(frame_startup_loop) void WaitStartupTasks();
     /// procFrame (+0xe0): the display's refresh rate and VRR, the rate controller, the global step, the system's
     /// messages, then the body (agl_DisplayFrameLoop.cpp)
     GUEST_REPLACE(frame_global_step) void RunFrame();
@@ -224,8 +226,6 @@ __attribute__((weak)) extern u64 s_FrameMeter;
 __attribute__((weak)) extern s64 s_TickFrequency;
 __attribute__((weak)) extern u64 s_TickFrequencyGuard;
 __attribute__((weak)) extern f32 s_GlobalStep;
-static_assert(NN_OFFSETOF(DisplayFrame, pTaskMgr) == 0x038);
-static_assert(NN_OFFSETOF(DisplayFrame, pDrawTree) == 0x040);
 static_assert(NN_OFFSETOF(DisplayFrame, width) == 0x09c);
 static_assert(NN_OFFSETOF(DisplayFrame, hdrMaxNitsDefault) == 0x0a8);
 static_assert(NN_OFFSETOF(DisplayFrame, lateFlag) == 0x0aa);

@@ -314,9 +314,9 @@ void DisplayFrame::ProcDraw() {
             ClearFrameBuffer(kClearColorDepth);
         }
 
-        // (the draw tree as its root task: the type object, made at its first use, is the root task class's)
+        // (the method tree manager as its own class: the type object, made at its first use, is that class's)
         if (hr_pDrawTreeTag == nullptr) hr_pDrawTreeTag = engine::pDrawTreeTagValue;
-        u8* pRoot = static_cast<u8*>(pDrawTree->Cast(&hr_pDrawTreeTag));
+        u8* pRoot = static_cast<u8*>(pMethodTreeMgr->Cast(reinterpret_cast<const sead::RuntimeTypeInfo*>(&hr_pDrawTreeTag)));
         void* pTreeMutex = *reinterpret_cast<void* const*>(pRoot + 0x248);
         if (pTreeMutex != nullptr) nn::os::LockMutex(static_cast<nn::os::MutexType*>(pTreeMutex));
         engine::sead_method_tree_call(pRoot + 0x1d8);

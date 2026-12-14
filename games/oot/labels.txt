@@ -1313,9 +1313,14 @@
 809575f0 actor_part_a_linked_actor        # GetLinkedPartActor: (link at components' +0x200 + 0x68, 0, 1) its actor
 80966440 desc_pools_create                # work/assets/native/engine-materials.md: the texture pool (33,068 ids) and the sampler pool; a virtual of sead's graphics class; libs/src/agl/agl_TextureRegistry.cpp (agl::GraphicsDevice::CreateDescriptorPools): the nn::gfx device, the descriptors' pool, the default sampler
 809666e0 gfx_device_features              # libs/src/gfx/gfx_Device.cpp (nn::gfx::GetDeviceFeatures): bit 0 nvnDeviceGetInteger 0x2a (ASTC formats), bit 1 0x5a; desc_pools_create keeps it at the nn::gfx device's +0x300c
+80966760 sead_game_framework_run_impl     # libs/include/agl/agl_DisplayFrame.h agl::DisplayFrame::RunGame (GUEST_REPLACE): sead's GameFramework runImpl_ (+0x60 of both frameworks): +0xc0 (frame_startup_loop), the start tick at +0x108, tail +0xd8 (frame_main_loop)
 809667b0 frame_main_loop                  # for (;;) procFrame
-80966800 frame_startup_loop               # 10 ms polls of the TaskMgr until the root task runs
+809667e0 sead_thread_sleep_ticks          # (ticks) nn::os::ConvertToTimeSpan, then SleepThread: sead's Thread::sleep
+80966800 frame_startup_loop               # libs/include/agl/agl_DisplayFrame.h agl::DisplayFrame::WaitStartupTasks (GUEST_REPLACE): 10 ms polls of the TaskMgr until the root task runs
+809668d0 gfx_device_unlock_draw_context   # libs/include/agl/agl_DrawHolder.h agl::GraphicsDevice::UnlockDrawContext (GUEST_REPLACE): the callback at +0x20 with 0, else the lock's mutex unlocked
+809668f0 sead_task_mgr_startup_step       # libs/include/sead/sead_Framework.h sead::TaskMgr::StepStartup (GUEST_REPLACE): the current thread read (dropped), sead_task_mgr_prepare_next, tail sead_task_mgr_create_next
 80966940 gfx_device_setup                 # libs/include/agl/agl_DrawHolder.h agl::SetupGraphicsDevice (GUEST_CALL): (device, heap) its 0x28-byte helper made (f_80d33660) at +0x28, its virtual +0x10 and +0x18 with the heap, the helper's f_80966a40 and f_80967310
+80966a20 gfx_device_lock_draw_context     # libs/include/agl/agl_DrawHolder.h agl::GraphicsDevice::LockDrawContext (GUEST_REPLACE): the callback at +0x20 with 1, else the lock at +0x28's mutex (+8)
 80972f70 actor_info_bounds_calc       # libs/src/gsys/gsys_ActorInfoParam.cpp CalcActorInfoBounds
 809856a0 model_unit_material_param_set_by_name # hr/port/material_param_set.h: (s0, mu, name) sets the named param in every material of the unit via vfuncs +0xc8, +0xe0, +0x128
 8098a900 shader_variations_release        # libs/include/agl/agl_Draw.h: (variations + 8): the variation programs (+0x18, count +0x10) destroyed through their vtable and freed, the options' (+0x28, 0x28 each, count +0x20) value lists and the options freed
@@ -1818,8 +1823,10 @@
 80f47540 module_root_task_create          # the root task's factory: a ModuleSystem
 80f47590 module_system_construct          # ModuleSystem (vtable 0x84c85650)
 80f477b0 sead_method_tree_names_b         # work/assets/native/engine-layers.md
+80f47b80 sead_method_tree_mgr_create      # libs/include/sead/sead_Framework.h sead::FrameworkCalls::CreateMethodTreeMgr: the framework's createMethodTreeMgr_ (+0x68): (framework, heap) 0x418 bytes, sead_method_tree_names
 80f47bc0 sead_method_tree_names           # work/assets/native/engine-layers.md: names RootCalc/SysCalc/AppCalc/RootDraw/SysDraw
-80f48c30 sead_framework_run               # docs/direct/boot-to-main-loop.md: the framework's run: MethodTreeMgr, TaskMgr, the startup loop; never returns
+80f48010 sead_method_tree_mgr_pause_all   # libs/include/sead/sead_Framework.h sead::MethodTreeMgr::PauseAll (+0x30): both trees' (+0x28, +0x1d8) pause flags 3 or 0
+80f48c30 sead_framework_run               # libs/include/sead/sead_Framework.h sead::Framework::Run (GUEST_REPLACE): docs/direct/boot-to-main-loop.md: the framework's run: MethodTreeMgr, TaskMgr, the startup loop; never returns
 80f48eb0 sead_task_mgr_create             # the TaskMgr with the root task's factory
 80f5b5a0 wm_world_type_parse              # docs/graphics/shadows.md "The rendering mode": WorldParam WorldType name hash -> index (g_83e7a8e0: 0 None, 1 MainField, 2 Dungeon, 3 unnamed); not the rendering mode
 80f5d470 gamebancparam_rendering_mode_parse # zoo/scene.cpp: GameBancParam RenderingMode, the name hash searched in g_83f38bb0 (seven hashes), the index stored at param +0x2e4; docs/graphics/shadows.md "The rendering mode": index 0 MainField, 1 Dungeon, 2 Viewer

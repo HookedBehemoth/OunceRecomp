@@ -145,7 +145,7 @@ vt_window_framework	84c167e0	39	-	-
 vt_sead_frame_buffer	84c169d0	4	-	-
 vt_render_buffer_b	84c1ff40	9	-	-
 vt_sead_task_base	84c16ca0	8	-	-
-vt_sead_root_task	84c16c00	8	0x418	f_80f47b80
+vt_sead_method_tree_mgr	84c16c00	8	0x418	sead_method_tree_mgr_create
 vt_gsys_system_task	84c36a18	22	0xaf0	agl_init_params
 vt_sead_heap	84c17508	30	-	-
 vt_res_factory	84c18188	7	-	-

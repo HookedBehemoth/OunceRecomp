@@ -10,6 +10,40 @@
 
 namespace sead {
 
+class Heap;
+struct TaskBase;
+struct TaskMgr;
+/// A task's creation (sead's TaskBase::CreateArg: its factory and heap policies), as far as libs passes it on
+struct TaskCreateArg;
+
+/// A class's run-time type (sead's RuntimeTypeInfo::Interface): a guarded static of the game's that is only its table of
+/// virtual functions, which a cast compares by address
+struct RuntimeTypeInfo {
+    const void* pVtable = nullptr;
+};
+
+/// sead::MethodTreeMgr, the calc and draw method trees (the framework's +0x40, 0x418 bytes: the calc tree at +0x28, the
+/// draw tree at +0x1d8)
+struct GUEST_CLASS(vt_sead_method_tree_mgr) MethodTreeMgr {
+    /// The object as the class of the type, else null (+0x0: the draw tree tag's type is its own)
+    GUEST_VIRTUAL(0x0) void* Cast(const RuntimeTypeInfo* pType) const;
+    /// Both trees paused (their calc and draw) or neither (pauseAll, +0x30)
+    GUEST_VIRTUAL(0x30) void PauseAll(bool pause);
+};
+
+/// What the framework's run takes besides the root task's creation (sead's Framework::RunArg)
+struct FrameworkRunArg {
+    u32 prepareStackSize = 0;   // +0x0: the prepare thread's stack (0: the task manager's own)
+    s32 preparePriority = -1;   // +0x4: its priority (-1: the task manager's own)
+};
+static_assert(sizeof(FrameworkRunArg) == 0x8);
+
+/// A framework's virtual functions that are pure in the root's table: any framework class's
+struct GUEST_CLASS() FrameworkCalls {
+    /// The method tree manager made on the heap (createMethodTreeMgr_, +0x68: the game's frameworks' f_80f47b80)
+    GUEST_VIRTUAL(0x68) MethodTreeMgr* CreateMethodTreeMgr(Heap* pHeap);
+};
+
 /// sead::Framework, the frameworks' root: the game's framework of the window, and the frame's (agl::DisplayFrame)
 struct GUEST_CLASS(vt_sead_framework, vt_window_framework, vt_display_frame) Framework {
     /// The object as the class of the type object (that class or one derived from it), else null (+0x0)
@@ -17,19 +51,38 @@ struct GUEST_CLASS(vt_sead_framework, vt_window_framework, vt_display_frame) Fra
     /// A method's frame buffer (getMethodFrameBuffer, +0x38: the window's, methods 2 to 4: its frame buffer at +0x118;
     /// the root asks +0x30), else null
     GUEST_VIRTUAL(0x38) void* GetMethodFrameBuffer(s32 method) const;
+    /// Before the run makes anything, with its heap (initRun_, +0x50)
+    GUEST_VIRTUAL(0x50) void InitRun(Heap* pHeap);
+    /// After the run, with its heap (quitRun_, +0x58: the game's frameworks do nothing)
+    GUEST_VIRTUAL(0x58) void QuitRun(Heap* pHeap);
+    /// The run itself (runImpl_, +0x60: the game frameworks' agl::DisplayFrame::RunGame, which never returns)
+    GUEST_VIRTUAL(0x60) void RunImpl();
+
+    /// The run nnMain calls (run, +0x20): the method tree manager on a heap of its own (adjusted to it), the task manager
+    /// with the root task's creation and the run arguments, then the run itself and its end
+    GUEST_REPLACE(sead_framework_run) void Run(Heap* pHeap, const TaskCreateArg& rootCreateArg, const FrameworkRunArg& runArg);
+
+    const void* pVtable = nullptr;               // +0x00
+    u8 reserved08[0x38 - 0x08] = {};
+    TaskMgr* pTaskMgr = nullptr;                 // +0x38
+    MethodTreeMgr* pMethodTreeMgr = nullptr;     // +0x40
+    Heap* pMethodTreeMgrHeap = nullptr;          // +0x48: its heap ("sead::MethodTreeMgr")
 };
+static_assert(NN_OFFSETOF(Framework, pTaskMgr) == 0x38);
+static_assert(NN_OFFSETOF(Framework, pMethodTreeMgrHeap) == 0x48);
 
 /// sead::GameFramework, the two frameworks with a frame: the window's and the frame's (agl::DisplayFrame)
 struct GUEST_CLASS(vt_window_framework, vt_display_frame) GameFramework : Framework {
+    /// The startup tasks waited for (+0xc0: both frameworks' agl::DisplayFrame::WaitStartupTasks)
+    GUEST_VIRTUAL(0xc0) void WaitStartup();
+    /// The main loop (mainLoop, +0xd8 of both: RunLoop)
+    [[noreturn]] GUEST_VIRTUAL(0xd8) void MainLoop();
     /// One frame (procFrame, +0xe0: the frame's agl::DisplayFrame::RunFrame, the window's its own)
     GUEST_VIRTUAL(0xe0) void ProcFrame();
 
     /// The main loop (mainLoop, +0xd8 of both): procFrame for ever
     [[noreturn]] GUEST_REPLACE(frame_main_loop) void RunLoop();
 };
-
-class Heap;
-struct TaskBase;
 
 /// sead::TaskMgr, the tasks' manager (the frame's +0x38)
 struct TaskMgr {
@@ -57,12 +110,37 @@ struct TaskMgr {
         Prepared = 2,
     };
 
+    /// The task manager's making's argument (sead's TaskMgr::InitializeArg)
+    struct InitializeArg {
+        explicit InitializeArg(const TaskCreateArg& rootCreateArg) : pRootTaskCreateArg(&rootCreateArg) {}
+
+        u32 createQueueSize = 0x20;            // +0x00
+        u32 prepareStackSize = 0x100;          // +0x04
+        s32 preparePriority = -1;              // +0x08
+        u8 reserved0c[4] = {};
+        const TaskCreateArg* pRootTaskCreateArg;   // +0x10: the root task's
+        Heap* pHeap = nullptr;                 // +0x18
+        Framework* pFramework = nullptr;       // +0x20
+    };
+    static_assert(sizeof(InitializeArg) == 0x28);
+
     nn::os::MutexType mutex;           // +0x00: its lock (sead's CriticalSection)
     Framework* pFramework = nullptr;   // +0x20: the game's framework
     u8 reserved28[0x10] = {};
     TList<TaskBase*> prepareList;      // +0x38: the tasks to prepare
     u8 reserved50[0xf0 - 0x50] = {};
     ListImpl* pRecords = nullptr;      // +0xf0: the created tasks' records (by TaskRecord::node: the game's code knows its place)
+    u8 reserved0f8[0x100 - 0xf8] = {};
+    TaskBase* pRootTask = nullptr;     // +0x100: the root task, once it is made
+
+    /// The task manager made on the argument's heap (0x278 bytes) with its heaps, the root task's creation requested
+    /// (TaskMgr::initialize, sead_task_mgr_create)
+    GUEST_CALL(sead_task_mgr_create) static TaskMgr* Initialize(const InitializeArg& arg);
+    /// A step of the startup (the framework's startup loop's, under the draw context's lock): the next task to prepare
+    /// prepared, then the next creation done
+    GUEST_REPLACE(sead_task_mgr_startup_step) void StepStartup();
+    /// The queue's next task created, or a prepared one started (sead_task_mgr_create_next)
+    GUEST_CALL(sead_task_mgr_create_next) void CreateNext();
 
     /// Before a frame's calc: its pre method tree under its lock, then its destroy and create requests
     GUEST_CALL(frame_task_mgr_pre) void BeforeFrame();
@@ -76,6 +154,7 @@ struct TaskMgr {
 static_assert(NN_OFFSETOF(TaskMgr, pFramework) == 0x20);
 static_assert(NN_OFFSETOF(TaskMgr, prepareList) == 0x38);
 static_assert(NN_OFFSETOF(TaskMgr, pRecords) == 0xf0);
+static_assert(NN_OFFSETOF(TaskMgr, pRootTask) == 0x100);
 
 /// How many heaps a task has (sead's HeapArray's: its policies and heaps are indexed below it)
 __attribute__((weak)) extern const s32 s_TaskHeapCount;
@@ -92,8 +171,8 @@ struct GUEST_CLASS() TaskCalls {
     GUEST_VIRTUAL(0x50) void Prepare();
 };
 
-/// sead::TaskBase, the tasks' root: the frame's draw tree (agl::DisplayFrame's) is one
-struct GUEST_CLASS(vt_sead_task_base, vt_sead_root_task) TaskBase {
+/// sead::TaskBase, the tasks' root
+struct GUEST_CLASS(vt_sead_task_base) TaskBase {
     static constexpr s32 MaxHeaps = 4;
 
     /// The object as the class of the type object, else null (+0x0)

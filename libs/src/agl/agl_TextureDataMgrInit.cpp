@@ -61,7 +61,7 @@ void TextureDataMgr::InitializeHeap(const TextureDataMgrArg& arg) {
     const ScopedLock scopedLock(mutex);
     mgrFlags |= Flag_Initialized;
     const sead::SafeString heapName("agl::TextureDataMgr::InitializeHeap");
-    pManagerHeap = CreateExpHeap(0, heapName, arg.pHeap, HeapAlignment, 1, false);
+    pManagerHeap = sead::CreateExpHeap(0, heapName, arg.pHeap, HeapAlignment, 1, false);
 
     // the heap's memory: the heap, the compaction's work area after it, then the heap's records
     const u64 recordAreaSize = CompactibleHeap::CalcRecordAreaSize(arg.textureCount, CompactibleHeap::Mode_Texture, true);
@@ -85,7 +85,7 @@ void TextureDataMgr::InitializeHeap(const TextureDataMgrArg& arg) {
     SetHeapMoverWork(*pMover, pool.base + arg.heapSize, arg.compactionSize);
 
     const sead::SafeString unitHeapName("aglTextureDataMgr::Unit");
-    pUnitHeap = CreateExpHeap(static_cast<u64>(arg.textureCount) * UnitSize, unitHeapName, pManagerHeap, HeapAlignment, 1, true);
+    pUnitHeap = sead::CreateExpHeap(static_cast<u64>(arg.textureCount) * UnitSize, unitHeapName, pManagerHeap, HeapAlignment, 1, true);
     if (arg.textureCount > 0) {
         if (void* pNodes = pManagerHeap->TryAlloc(static_cast<u64>(arg.textureCount) * MapNodeSize, HeapAlignment)) {
             textures.freeNodes.setWork(pNodes, MapNodeSize, arg.textureCount);

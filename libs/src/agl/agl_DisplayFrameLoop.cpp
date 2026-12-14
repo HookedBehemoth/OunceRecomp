@@ -26,7 +26,32 @@ void MakeTickFrequency() {
     }
 }
 
+// The tick frequency, its static made at the first use (the game's tick_frequency)
+s64 TickFrequency() {
+    MakeTickFrequency();
+    return s_TickFrequency;
+}
+
 }  // namespace
+
+void DisplayFrame::RunGame() {
+    WaitStartup();
+    frameStartTick = nn::os::GetSystemTick();
+    MainLoop();
+}
+
+void DisplayFrame::WaitStartupTasks() {
+    for (;;) {
+        GetGraphicsDevice().LockDrawContext();
+        pTaskMgr->StepStartup();
+        pTaskMgr->BeforeFrame();
+        GetGraphicsDevice().UnlockDrawContext();
+        if (pTaskMgr->pRootTask != nullptr || presentMode != PresentMode::None) break;
+        nn::os::SleepThread(nn::os::ConvertToTimeSpan(TickFrequency() / 100));   // (sead's Thread::sleep: 10 ms)
+    }
+    pMethodTreeMgr->PauseAll(false);
+    if (presentMode == PresentMode::None) presentMode = PresentMode::Starting;
+}
 
 void DisplayFrame::RunFrame() {
     if (nn::vi::QueryDisplayCurrentRefreshRate(&refreshRate, &vsyncFreeRun, pDisplay) != 0) {

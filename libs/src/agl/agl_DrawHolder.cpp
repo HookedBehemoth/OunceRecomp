@@ -335,4 +335,20 @@ void RenderManager::SetConservativeRaster(DrawHolder& holder, u32 mode, u32 bits
     cmd.SetConservativeRasterMode(mode, bits);
 }
 
+void GraphicsDevice::LockDrawContext() {
+    if (drawLockCallback != engine::GuestCode{}) {
+        CallDrawLockCallback(drawLockCallback, true);
+        return;
+    }
+    nn::os::LockMutex(&pDrawLock->mutex);
+}
+
+void GraphicsDevice::UnlockDrawContext() {
+    if (drawLockCallback != engine::GuestCode{}) {
+        CallDrawLockCallback(drawLockCallback, false);
+        return;
+    }
+    nn::os::UnlockMutex(&pDrawLock->mutex);
+}
+
 }  // namespace agl

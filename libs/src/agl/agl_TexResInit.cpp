@@ -142,7 +142,7 @@ void TexResMgr::Initialize(const TexResMgrArg& arg) {
 
     if (fallbackTexture.HasName()) {
         const sead::SafeString heapName("TextureResourceMgr::InitializeForDevelop");
-        sead::Heap* pHeap = CreateExpHeap(static_cast<u64>(static_cast<u32>(arg.missingNameCount)) * sizeof(sead::FixedSafeString<0x100>) +
+        sead::Heap* pHeap = sead::CreateExpHeap(static_cast<u64>(static_cast<u32>(arg.missingNameCount)) * sizeof(sead::FixedSafeString<0x100>) +
                                               DevelopHeapExtra,
                                           heapName, arg.pDevelopParent ? arg.pDevelopParent : arg.pHeap, HeapAlignment,
                                           HeapDirection_Forward, false);

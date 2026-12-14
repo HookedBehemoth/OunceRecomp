@@ -8,6 +8,7 @@
 namespace sead {
 
 class Heap;
+class SafeString;
 /// sead::IDisposer, the first 0x20 bytes of what a heap destroys with itself
 struct IDisposer;
 
@@ -98,5 +99,7 @@ GUEST_CALL(heap_aligned_alloc) void* AlignedAlloc(s64 alignment, usize size);
 GUEST_CALL(heap_operator_delete_array) void DeleteArray(void* pMemory);
 /// The heap's free of the memory; a null heap: the heap that holds it, searched as operator delete searches
 GUEST_CALL(heap_free_found) void FreeOnHeap(void* pMemory, Heap* pHeap);
+/// sead::ExpHeap::create(size, name, parent, alignment, direction, lock): a size of 0 takes what the parent can give
+GUEST_CALL(sead_exp_heap_create) Heap* CreateExpHeap(u64 size, const SafeString& name, Heap* pParent, s32 alignment, s32 direction, bool lock);
 
 }  // namespace sead
