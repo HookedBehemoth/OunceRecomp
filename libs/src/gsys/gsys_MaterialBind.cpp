@@ -379,12 +379,6 @@ struct SlotObject {
     }
 };
 
-/// The system's default object block
-struct ManagerBlocks {
-    u8 reserved000[0x998] = {};
-    const agl::UniformBlock* pDefaultObject = nullptr;   // +0x998
-};
-
 /// The mesh behind a shape file's LODs (nn::g3d::ResShape::pMeshArray[meshCount]) when the shape has meshlets: the
 /// meshlets' index buffer
 struct MeshletMesh {
@@ -416,8 +410,7 @@ void BindShapeInputs(const ShapeResource& shape, NvnCommandBufferObject* pCmd, s
         if (pObject != nullptr && pObject->hasBlock == 1) {
             agl::BindUniformRange(pCmd, object, GetBufferAddress(*pObject->pBuffer), pObject->GetBlockSize());
         } else {
-            const auto* pManager = static_cast<const ManagerBlocks*>(hr_pRenderManager);
-            agl::BindBlock(pCmd, *pManager->pDefaultObject, object, 0);
+            agl::BindBlock(pCmd, *agl::s_pRenderManager->pSlotBlock, object, 0);
         }
     }
 

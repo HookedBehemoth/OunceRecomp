@@ -18,7 +18,6 @@
 namespace {
 
 
-constexpr usize kDefaultBlockOffset = 0x9a0;    // in the texture view manager
 constexpr usize kCameraNameTableOffset = 0x38;
 
 }  // namespace
@@ -37,7 +36,7 @@ const void* CastParameterObject(const void* pObject, const ParameterTypeId& type
 namespace gsys {
 
 const agl::UniformBlock* GetDefaultBlock() {   // (of the graphics system, which the texture view manager is)
-    return *reinterpret_cast<const agl::UniformBlock* const*>(reinterpret_cast<const u8*>(s_pTextureViewManager) + kDefaultBlockOffset);
+    return agl::s_pRenderManager->pDefaultBlock;
 }
 
 // ---- The environment ----

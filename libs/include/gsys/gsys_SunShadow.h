@@ -270,65 +270,25 @@ static_assert(sizeof(ShadowViewDescriptor) == 0x20);
 using ShadowViewSource = agl::TextureData;
 static_assert(sizeof(ShadowViewSource) == 0xc0);
 
-/// A slot of the texture view manager: the view's reference count.
-struct TextureViewSlot {
-    s32 refCount = 0;                          // +0x00
-    u32 flags = 0;                             // +0x04
-    u8 reserved08[0x20] = {};                  // +0x08
-};
-static_assert(sizeof(TextureViewSlot) == 0x28);
+// The render manager's texture views (the graphics system's inlined copies of agl's): views by id, reference counted;
+// a view is registered on its first reference and its slot freed on its last release.
 
-/// A free list of the texture view manager: the released slots.
-struct TextureViewFreeList {
-    s32 count = 0;                             // +0x00
-    s32 capacity = 0;                          // +0x04
-    TextureViewSlot** ppItems = nullptr;       // +0x08
-};
-static_assert(sizeof(TextureViewFreeList) == 0x10);
-
-/// The graphics system's texture view manager (engine layout over the fields the shadow target uses): views by id,
-/// reference counted; a view is registered on its first reference and its slot freed on its last release.
-struct TextureViewManager {
-    u8 reserved000[0x9d0] = {};                // +0x000
-    nn::os::MutexType mutex;                   // +0x9d0: guards the free lists
-    u32 slotCount = 0;                         // +0x9f0
-    u8 reserved9F4[4] = {};                    // +0x9f4
-    TextureViewSlot* pSlots = nullptr;         // +0x9f8
-    TextureViewFreeList freeLists[2];          // +0xa00
-    u8 reservedA20[0x40] = {};                 // +0xa20
-    u8 freeListIndex = 0;                      // +0xa60: 2 and up: list 0
-    u8 reservedA61 = 0;                        // +0xa61
-    u16 idBase = 0;                            // +0xa62: the id of slot 0
-    u8 reservedA64[4] = {};                    // +0xa64
-    s32 liveCount = 0;                         // +0xa68: the slots in use
-
-    /// The slot of a view id (an id past the slots: slot 0).
-    TextureViewSlot& GetSlot(s32 id) const;
-    /// Takes a reference of view `id`; on its first, the slot is cleared and the view registered (its new id).
-    s32 ReferenceView(s32 id, const ShadowViewDescriptor& descriptor, const void* pExtra);
-    /// Releases a reference of view `id`; on its last, the slot goes onto the current free list (when it has room).
-    void ReleaseView(s32 id);
-    /// Registers a texture object over the view's memory (agl::RegisterTextureView): its id, -1: none
-    s32 RegisterView(const ShadowViewDescriptor& descriptor, const void* pExtra, const NvnTextureViewObject* pArg, const char* pName,
-                     u32 flags);
-};
-static_assert(NN_OFFSETOF(TextureViewManager, mutex) == 0x9d0);
-static_assert(NN_OFFSETOF(TextureViewManager, slotCount) == 0x9f0);
-static_assert(NN_OFFSETOF(TextureViewManager, pSlots) == 0x9f8);
-static_assert(NN_OFFSETOF(TextureViewManager, freeLists) == 0xa00);
-static_assert(NN_OFFSETOF(TextureViewManager, freeListIndex) == 0xa60);
-static_assert(NN_OFFSETOF(TextureViewManager, idBase) == 0xa62);
-static_assert(NN_OFFSETOF(TextureViewManager, liveCount) == 0xa68);
+/// Takes a reference of view `id`; on its first, the slot is cleared and the view registered (its new id).
+s32 ReferenceView(agl::RenderManager& manager, s32 id, const ShadowViewDescriptor& descriptor, const void* pExtra);
+/// Releases a reference of view `id`; on its last, the slot goes onto the current free list (when it has room).
+void ReleaseView(agl::RenderManager& manager, s32 id);
+/// Registers a texture object over the view's memory (agl::RegisterTextureView): its id, -1: none
+s32 RegisterView(agl::RenderManager& manager, const ShadowViewDescriptor& descriptor, const void* pExtra, const NvnTextureViewObject* pArg,
+                 const char* pName, u32 flags);
 
 /// The engine's: a sampler's id by its state (sampler_desc_register), the release of an id, and a new registration of a
 /// sampler's texture, through a view with the swizzle or (null) as it is (desc_reregister)
 struct ShadowTextureSampler;
-s32 RegisterSampler(TextureViewManager& manager, const ShadowTextureSampler& sampler);
+s32 RegisterSampler(agl::RenderManager& manager, const ShadowTextureSampler& sampler);
 void ReleaseSampler(s16& samplerId);
 void RegisterSamplerTexture(ShadowTextureSampler& sampler, const u8* pSwizzle);
 
-/// The graphics system's texture view manager, view source and default depth view (engine globals, not ported).
-__attribute__((weak)) extern TextureViewManager* const s_pTextureViewManager;
+/// The graphics system's view source and default depth view (engine globals, not ported).
 const ShadowViewSource& GetShadowViewSource();
 /// The source of SyncSampledView (the graphics system's texture after GetShadowViewSource's).
 const ShadowViewSource& GetSampledViewSource();

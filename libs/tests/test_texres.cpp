@@ -495,7 +495,7 @@ MockResBackend g_Backend;
 
 /// A manager over the pool, its textures put in a render manager's pool
 agl::TextureDataMgr& MakeManager() {
-    static agl::RenderManager s_RenderManager{};
+    agl::RenderManager& s_RenderManager = *agl::s_pRenderManager;
     static agl::GraphicsDevice s_Device{};
     static nn::gfx::Device s_GfxDevice{};   // (the textures' objects are made through the mock back end)
     g_NoUnits = false;
@@ -506,7 +506,6 @@ agl::TextureDataMgr& MakeManager() {
     s_RenderManager.pDevice = &s_GfxDevice;
     nn::os::InitializeMutex(&s_RenderManager.textureMutex, true, 0);
     nn::os::InitializeMutex(&s_Device.texturePoolMutex, true, 0);
-    hr_pRenderManager = &s_RenderManager;
     agl::s_pGraphicsDevice = &s_Device;
     hr_pFrameCounter = &g_Frame;
 

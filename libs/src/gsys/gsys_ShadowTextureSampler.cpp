@@ -1,37 +1,29 @@
 // The shadow targets' samplers: the texture they show and its registered view.
 #include <cstring>
 
+#include "agl/agl_DrawHolder.h"
 #include "gsys/gsys_SunShadow.h"
 
 namespace gsys {
 
-TextureViewSlot& TextureViewManager::GetSlot(s32 id) const {
-    const u32 index = static_cast<u32>(id - static_cast<s32>(idBase));
-    return pSlots[index < slotCount ? static_cast<s32>(index) : 0];
-}
-
-s32 TextureViewManager::ReferenceView(s32 id, const ShadowViewDescriptor& descriptor, const void* pExtra) {
-    TextureViewSlot& slot = GetSlot(id);
-    const s32 count = slot.refCount;
-    slot.refCount = count + 1;
+s32 ReferenceView(agl::RenderManager& manager, s32 id, const ShadowViewDescriptor& descriptor, const void* pExtra) {
+    agl::RegisteredTexture& texture = manager.GetTexture(id);
+    const s32 count = texture.references;
+    texture.references = count + 1;
     if (count != 0) return id;
-    slot.refCount = 0;
-    return RegisterView(descriptor, pExtra, nullptr, "countup", 0);
+    texture.references = 0;
+    return RegisterView(manager, descriptor, pExtra, nullptr, "countup", 0);
 }
 
-void TextureViewManager::ReleaseView(s32 id) {
-    TextureViewSlot& slot = GetSlot(id);
-    const s32 count = slot.refCount;
-    slot.refCount = count - 1;
+void ReleaseView(agl::RenderManager& manager, s32 id) {
+    agl::RegisteredTexture& texture = manager.GetTexture(id);
+    const s32 count = texture.references;
+    texture.references = count - 1;
     if (count != 1) return;
-    liveCount -= 1;
-    nn::os::LockMutex(&mutex);
-    TextureViewFreeList& list = freeLists[freeListIndex < 2 ? freeListIndex : 0];
-    if (list.count < list.capacity) {
-        list.ppItems[list.count] = &slot;
-        list.count += 1;
-    }
-    nn::os::UnlockMutex(&mutex);
+    manager.registeredCount -= 1;
+    nn::os::LockMutex(&manager.textureMutex);
+    manager.releasedTextures[manager.releasedList < 2 ? manager.releasedList : 0].Add(&texture);
+    nn::os::UnlockMutex(&manager.textureMutex);
 }
 
 void ShadowTextureSampler::ApplyTextureData(const ShadowViewSource& source) {
@@ -46,7 +38,7 @@ void ShadowTextureSampler::ApplyView(const ShadowViewSource& source) {
 
     // The old view released and cleared, then the source's taken
     if (textureId != -1) {
-        s_pTextureViewManager->ReleaseView(textureId);
+        ReleaseView(*agl::s_pRenderManager, textureId);
         textureId = -1;
         registeredMemory = {};
         registeredShape = {};
@@ -57,7 +49,7 @@ void ShadowTextureSampler::ApplyView(const ShadowViewSource& source) {
     if (textureId != -1) {
         ShadowViewDescriptor descriptor;
         std::memcpy(&descriptor, &registeredMemory, sizeof descriptor);
-        textureId = s_pTextureViewManager->ReferenceView(textureId, descriptor, &registeredShape);
+        textureId = ReferenceView(*agl::s_pRenderManager, textureId, descriptor, &registeredShape);
     }
     format = source.format;
     maxLevels = source.maxLevels;

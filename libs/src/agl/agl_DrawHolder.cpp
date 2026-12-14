@@ -202,7 +202,7 @@ void ConstructGraphicsDevice(GraphicsDevice* pDevice, const GraphicsDeviceArg& a
 }
 
 GraphicsDevice& GetGraphicsDevice() { return *agl::s_pGraphicsDevice; }
-RenderManager& GetRenderManager() { return *static_cast<RenderManager*>(hr_pRenderManager); }
+RenderManager& GetRenderManager() { return *s_pRenderManager; }
 
 DrawHolder::DrawHolder() {
     pVtable = GetVtable(engine::pHolderVtable);

@@ -79,7 +79,7 @@ void SystemTask::Prepare() {
     agl::InitializeSystems(arg);
 
     s_UnitScale = unitScale;
-    auto* const pRenderManager = static_cast<agl::RenderManager*>(hr_pRenderManager);
+    agl::RenderManager* const pRenderManager = agl::s_pRenderManager;
     pRenderManager->driverQueues.pFramework = pTaskMgr->pFramework;
 
     // The layer renderer, its arguments in the same place on the stack

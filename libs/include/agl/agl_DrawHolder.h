@@ -492,6 +492,9 @@ static_assert(NN_OFFSETOF(RenderManager, samplerMutex) == 0xbd8);
 static_assert(NN_OFFSETOF(RenderManager, firstSamplerId) == 0xc18);
 static_assert(NN_OFFSETOF(RenderManager, usedSamplerCount) == 0xc1c);
 static_assert(NN_OFFSETOF(RenderManager, immediateMutex) == 0x4e0);
+
+/// agl's render manager (the graphics system's texture views are its too)
+__attribute__((weak)) extern RenderManager* const s_pRenderManager;
 static_assert(NN_OFFSETOF(RenderManager, immediateCommandUsed) == 0x52c);
 static_assert(NN_OFFSETOF(RenderManager, maxImmediateCommandUsed) == 0x968);
 static_assert(NN_OFFSETOF(RenderManager, useReport) == 0xc9c);

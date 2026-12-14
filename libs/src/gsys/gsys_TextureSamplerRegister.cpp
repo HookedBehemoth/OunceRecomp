@@ -5,7 +5,7 @@
 
 namespace gsys {
 
-s32 RegisterSampler(TextureViewManager&, const ShadowTextureSampler& sampler) {
+s32 RegisterSampler(agl::RenderManager&, const ShadowTextureSampler& sampler) {
     return agl::RegisterSampler(agl::GetRenderManager(), sampler.desc, nullptr);
 }
 
