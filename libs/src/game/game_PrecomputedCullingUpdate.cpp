@@ -52,17 +52,17 @@ void PrecomputedCullingBoxFile::Release() {
 }
 
 bool PrecomputedCullingBoxFile::Close() {
-    if (status == Status_None) return true;
+    if (status == Status::None) return true;
     s32 expected = 0;
-    if (!nn::os::AtomicRef<s32>(useCount).compare_exchange_strong(expected, Use_None)) return false;
+    if (!nn::os::AtomicRef<s32>(useCount).compare_exchange_strong(expected, NotUsed)) return false;
     Reset();
     return true;
 }
 
 void PrecomputedCullingBoxFile::Reset() {
     load.Unload();
-    status = Status_None;
-    useCount = Use_None;
+    status = Status::None;
+    useCount = NotUsed;
 }
 
 const char* PrecomputedCullingEvent::GetCutName() const {
@@ -73,12 +73,12 @@ const char* PrecomputedCullingEvent::GetCutName() const {
 }
 
 void PrecomputedCulling::LoseLists() {
-    flags48 &= ~Flag48_Loaded;
+    flags48 = flags48 & ~PrecomputedCullingFlag48::Loaded;
 }
 
 bool PrecomputedCulling::UpdateEvent() {
     const PrecomputedCullingEvent* pEvent = s_pPrecomputedCullingEvents->pRunning;
-    const bool wasEvent = (flags48 & Flag48_WasEvent) != 0;
+    const bool wasEvent = NN_UTIL_HAS_ANY(flags48, PrecomputedCullingFlag48::WasEvent);
     if (wasEvent != (pEvent != nullptr)) if (s_pPlacementGrid != nullptr) s_pPlacementGrid->RequestDisplayUpdate();
     nn::os::AtomicRef<u32> flags(flags4c);
     if (pEvent == nullptr) {
@@ -87,11 +87,11 @@ bool PrecomputedCulling::UpdateEvent() {
             basePositions.Clear();
             nn::os::UnlockMutex(&basePositionMutex);
         }
-        flags48 &= ~Flag48_WasEvent;
+        flags48 = flags48 & ~PrecomputedCullingFlag48::WasEvent;
         flags.fetch_and(~Flag4c_Off);
         return true;
     }
-    flags48 |= Flag48_WasEvent;
+    flags48 = flags48 | PrecomputedCullingFlag48::WasEvent;
     if ((flags4c & Flag4c_Off) == 0) {
         const char* pName = pEvent->GetCutName();
         for (const char* pCut : kUnculledCuts) {
@@ -102,11 +102,11 @@ bool PrecomputedCulling::UpdateEvent() {
 }
 
 void PrecomputedCulling::Update() {
-    const bool isEnabled = (flags48 & Flag48_Enabled) != 0;
-    if (isEnabled != ((flags48 & Flag48_WasEnabled) != 0)) if (s_pPlacementGrid != nullptr) s_pPlacementGrid->RequestDisplayUpdate();
-    flags48 = isEnabled ? flags48 | Flag48_WasEnabled : flags48 & ~Flag48_WasEnabled;
+    const bool isEnabled = NN_UTIL_HAS_ANY(flags48, PrecomputedCullingFlag48::Enabled);
+    if (isEnabled != NN_UTIL_HAS_ANY(flags48, PrecomputedCullingFlag48::WasEnabled)) if (s_pPlacementGrid != nullptr) s_pPlacementGrid->RequestDisplayUpdate();
+    flags48 = isEnabled ? flags48 | PrecomputedCullingFlag48::WasEnabled : flags48 & ~PrecomputedCullingFlag48::WasEnabled;
     if (!UpdateEvent()) return;
-    if ((flags48 & (Flag48_Enabled | Flag48_Loaded)) != (Flag48_Enabled | Flag48_Loaded)) return;
+    if (!NN_UTIL_HAS_ALL(flags48, PrecomputedCullingFlag48::Enabled | PrecomputedCullingFlag48::Loaded)) return;
 
     gsys::GameBancParamResource* pResource = gsys::AcquireStageResource(*gsys::s_pStageOwner);
     if (pResource == nullptr) return;
@@ -120,7 +120,7 @@ void PrecomputedCulling::UpdateStage(gsys::GameBancParamResource* pResource) {
     if (!UpdateState()) return;
 
     UpdateEye(s_pCullingCamera);
-    if ((flags48 & Flag48_Unk17) != 0) {
+    if (NN_UTIL_HAS_ANY(flags48, PrecomputedCullingFlag48::WritesNames)) {
         if (!pBoxFile->Acquire()) {
             pBoxFile->Release();
             return LoseLists();
@@ -155,7 +155,7 @@ void PrecomputedCulling::UpdateStage(gsys::GameBancParamResource* pResource) {
 bool PrecomputedCulling::ChangeStage(gsys::GameBancParamResource* pResource,
                                      gsys::ResourceReleaseQueue* pReleaseQueue) {
     if (!pBoxFile->Close()) return false;
-    unkac.x = std::numeric_limits<f32>::quiet_NaN();
+    secondEye.x = std::numeric_limits<f32>::quiet_NaN();
     candidateCount = 0;
     activeBoxes.Clear();
     previousBoxes.Clear();
@@ -165,24 +165,24 @@ bool PrecomputedCulling::ChangeStage(gsys::GameBancParamResource* pResource,
     if (pStage != nullptr) gsys::ReleaseStageResource(pStage, pReleaseQueue);
     pStage = pResource;
     ++pStage->refCount;
-    state = State_Clearing;
+    state = PrecomputedCullingState::Clearing;
     return true;
 }
 
 bool PrecomputedCulling::UpdateState() {
     if (pStage == nullptr || pStage->pParam == nullptr) return false;
     switch (state) {
-    case State_None:
+    case PrecomputedCullingState::None:
         RequestBoxFile();
         return false;
-    case State_Loading:
+    case PrecomputedCullingState::Loading:
         FinishBoxFile();
         return false;
-    case State_Clearing:
+    case PrecomputedCullingState::Clearing:
         ClearLists();
         return false;
     default:
-        return state == State_Loaded;
+        return state == PrecomputedCullingState::Loaded;
     }
 }
 
@@ -190,7 +190,7 @@ void PrecomputedCulling::RequestBoxFile() {
     pStage->pName[pStage->nameBufferSize - 1] = '\0';
     sead::FixedSafeString<0x100> path;
     path.format("PreComputedCulling/%s/Boxes.bbox", GetPrecomputedCullingStage(pStage->pName).c_str());
-    state = pBoxFile->Request(path.cstr()) ? State_Loading : State_Failed;
+    state = pBoxFile->Request(path.cstr()) ? PrecomputedCullingState::Loading : PrecomputedCullingState::Failed;
 }
 
 void PrecomputedCulling::FinishBoxFile() {
@@ -198,15 +198,15 @@ void PrecomputedCulling::FinishBoxFile() {
     if (!load.IsLoadDone()) return;
     if (load.Update() && !load.IsFailed() && load.IsReady()) {
         pBoxFile->useCount = 0;
-        pBoxFile->status = PrecomputedCullingBoxFile::Status_Ready;
+        pBoxFile->status = PrecomputedCullingBoxFile::Status::Ready;
         pBoxFile->pTable = reinterpret_cast<PrecomputedCullingBoxTable*>(load.pUnit->pResource);
         if (pBoxFile->pTable != nullptr) {
-            state = State_Loaded;
+            state = PrecomputedCullingState::Loaded;
             return;
         }
     }
     pBoxFile->Reset();
-    state = State_Failed;
+    state = PrecomputedCullingState::Failed;
 }
 
 void PrecomputedCulling::ClearLists() {
@@ -222,7 +222,7 @@ void PrecomputedCulling::ClearLists() {
     if (!isAnyUsed) {
         entries.Clear();
         queue.Clear();
-        state = State_None;
+        state = PrecomputedCullingState::None;
     }
     nn::os::UnlockMutex(&queueMutex);
     nn::os::UnlockMutex(&mutex);
@@ -241,9 +241,9 @@ void PrecomputedCulling::CollectPositions(PrecomputedCullingPositions* pPosition
         const PlayerComponent1f* pComponent = GetPlayerComponent1f();
         if (pComponent != nullptr && GetStageName(&stageName) &&
             !std::string_view(stageName.cstr()).starts_with(kNoSecondHeightStage) && !isEventRunning &&
-            !((pComponent->unk9bc & 1) != 0 && (pComponent->unk9bd & 1) == 0) && !nn::util::math::isnan(unkac.x) &&
+            !((pComponent->flags9bc & 1) != 0 && (pComponent->flags9bd & 1) == 0) && !nn::util::math::isnan(secondEye.x) &&
             !nn::util::math::isnan(eye.x)) {
-            pPositions->Add({eye.x, unkac.y, eye.z});
+            pPositions->Add({eye.x, secondEye.y, eye.z});
         }
     }
     nn::os::LockMutex(&basePositionMutex);

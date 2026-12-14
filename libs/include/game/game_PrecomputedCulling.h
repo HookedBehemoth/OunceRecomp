@@ -28,11 +28,11 @@ struct PrecomputedCullingSet {
     static constexpr u32 FileVersion = 2;
 
     /// Reads a box's file. False when it is not one, when a hash is there twice or when there is no memory.
-    bool Parse(const void* pData, u32 dataSize, sead::Heap* pHeap);
+    bool Parse(const u8* pData, u32 dataSize, sead::Heap* pHeap);
 
     u8 reserved00[0x28] = {};
     u32 version = 0;                 // +0x28
-    u32 unk2c = 0;                   // +0x2c
+    u32 fileWord = 0;                // +0x2c: the file's word after the box id (read nowhere)
     u64 boxId = 0;                   // +0x30
     u64 lowHashes = 0;               // +0x38: a bit for each hash below 0x40
     u64* pHashes = nullptr;          // +0x40
@@ -47,9 +47,12 @@ static_assert(NN_OFFSETOF(PrecomputedCullingSet, size) == 0x54);
 
 /// A box whose file is loaded or loading
 struct PrecomputedCullingEntry {
-    static constexpr s32 Use_None = -10;      // not asked for yet
-    static constexpr s32 Use_Queued = -11;    // the loading thread has it to do
-    static constexpr s32 Use_Dropped = -14;   // to be given back
+    /// The use count's values below 0: not to be used
+    enum UseState : s32 {
+        Use_None = -10,      // not asked for yet
+        Use_Queued = -11,    // the loading thread has it to do
+        Use_Dropped = -14,   // to be given back
+    };
 
     virtual ~PrecomputedCullingEntry() = default;
 
@@ -158,7 +161,7 @@ struct PrecomputedCullingBoxTable {
     static constexpr u32 FileVersion = 2;
 
     /// Reads the scene's box file. False when it is not one, when a box does not fit or when there is no memory.
-    bool Parse(const void* pData, u32 dataSize, sead::Heap* pBoxHeap);
+    bool Parse(const u8* pData, u32 dataSize, sead::Heap* pBoxHeap);
 
     u8 reserved00[0x28] = {};
     u32 version = 0;                                // +0x28
@@ -187,7 +190,10 @@ static_assert(sizeof(PrecomputedCullingCandidate) == 0x10);
 
 /// The placements' grid, its word the culling writes
 struct PlacementGrid {
-    static constexpr u32 FlagFc_UpdateDisplay = 1u << 11;
+    /// flagsFc's bits (set atomically)
+    enum FlagFc : u32 {
+        FlagFc_UpdateDisplay = 1u << 11,
+    };
 
     u8 reserved00[0xfc] = {};
     u32 flagsFc = 0;   // +0xfc
@@ -198,10 +204,12 @@ static_assert(NN_OFFSETOF(PlacementGrid, flagsFc) == 0xfc);
 
 /// The stage's box file
 struct PrecomputedCullingBoxFile {
-    static constexpr u32 Status_None = 0;
-    static constexpr u32 Status_Requested = 1;
-    static constexpr u32 Status_Ready = 2;
-    static constexpr s32 Use_None = -10000;
+    enum class Status : u32 {
+        None = 0,
+        Requested = 1,
+        Ready = 2,
+    };
+    static constexpr s32 NotUsed = -10000;   // the use count while the table is not to be used
 
     /// (not ported) Asks for the file; false when it cannot be.
     bool Request(const char* pPath);
@@ -214,8 +222,8 @@ struct PrecomputedCullingBoxFile {
     void Reset();
 
     u8 reserved00[8] = {};
-    u32 status = Status_None;                       // +0x08
-    s32 useCount = Use_None;                        // +0x0c: below 0: not to be used
+    Status status = Status::None;                   // +0x08
+    s32 useCount = NotUsed;                         // +0x0c: below 0: not to be used
     PrecomputedCullingBoxTable* pTable = nullptr;   // +0x10
     gsys::ResourceLoadHandle load;                  // +0x18
 };
@@ -253,10 +261,10 @@ static_assert(NN_OFFSETOF(PrecomputedCullingEvents, pRunning) == 0x68);
 /// The player's component 0x1f, its part the culling reads
 struct PlayerComponent1f {
     u8 reserved000[0x9bc] = {};
-    u8 unk9bc = 0;   // +0x9bc
-    u8 unk9bd = 0;   // +0x9bd
+    u8 flags9bc = 0;   // +0x9bc: with bit 0 set and flags9bd's clear, no second eye (meaning unknown)
+    u8 flags9bd = 0;   // +0x9bd
 };
-static_assert(NN_OFFSETOF(PlayerComponent1f, unk9bd) == 0x9bd);
+static_assert(NN_OFFSETOF(PlayerComponent1f, flags9bd) == 0x9bd);
 
 __attribute__((weak)) extern PlacementGrid* const s_pPlacementGrid;
 __attribute__((weak)) extern const PrecomputedCullingEvents* const s_pPrecomputedCullingEvents;
@@ -282,32 +290,43 @@ struct PrecomputedCullingPositions {
 /// (not ported) Gives a table back to the heap it is of.
 void FreePrecomputedCullingTable(u64* pTable, sead::Heap* pHeap);
 
+/// The culling's flags at +0x48
+enum class PrecomputedCullingFlag48 : u32 {
+    Enabled = 1u << 1,
+    Loaded = 1u << 12,          // cleared when a list is lost
+    On = 0x1003,                // all of them (with bit 0)
+    WasEnabled = 1u << 14,      // the previous update's Enabled
+    WasEvent = 1u << 15,        // an event ran at the previous update
+    WritesNames = 1u << 17,     // the boxes' names are written (the engine shows them nowhere)
+};
+NN_UTIL_ENUM_FLAGS(PrecomputedCullingFlag48)
+
+enum class PrecomputedCullingState : u32 {
+    None = 0,
+    Failed = 1,                 // the stage has no box file
+    Loading = 2,
+    Loaded = 5,
+    Clearing = 6,               // the lists of the stage before are given back
+};
+
 struct PrecomputedCulling {
-    static constexpr u32 Flag48_Enabled = 1u << 1;
-    static constexpr u32 Flag48_Loaded = 1u << 12;          // cleared when a list is lost
-    static constexpr u32 Flag48_On = 0x1003;                // all of them
-    static constexpr u32 Flag48_WasEnabled = 1u << 14;      // the previous update's Flag48_Enabled
-    static constexpr u32 Flag48_WasEvent = 1u << 15;        // an event ran at the previous update
-    static constexpr u32 Flag48_Unk17 = 1u << 17;           // the boxes' names are written (the engine shows them nowhere)
-    static constexpr u32 Flag4c_On = 1u << 6;
-    static constexpr u32 Flag4c_Pending = 1u << 7;          // an active box's list is not loaded yet
-    static constexpr u32 Flag4c_Off = 1u << 8;
-    static constexpr u32 State_None = 0;
-    static constexpr u32 State_Failed = 1;                  // the stage has no box file
-    static constexpr u32 State_Loading = 2;
-    static constexpr u32 State_Loaded = 5;
-    static constexpr u32 State_Clearing = 6;                // the lists of the stage before are given back
+    /// flags4c's bits (set atomically)
+    enum Flag4c : u32 {
+        Flag4c_On = 1u << 6,
+        Flag4c_Pending = 1u << 7,   // an active box's list is not loaded yet
+        Flag4c_Off = 1u << 8,
+    };
 
     u8 reserved00[0x48] = {};
-    u32 flags48 = 0;                                        // +0x48: Flag48_*
-    u32 flags4c = 0;                                        // +0x4c: Flag4c_*
-    u32 state = 0;                                          // +0x50: State_*
+    PrecomputedCullingFlag48 flags48{};                     // +0x48
+    u32 flags4c = 0;                                        // +0x4c: Flag4c
+    PrecomputedCullingState state{};                        // +0x50
     u8 reserved54[4] = {};
     u64 activeLowHashes = 0;                                // +0x58: the active lists' lowHashes
     nn::os::MutexType mutex;                                // +0x60
     nn::os::MutexType basePositionMutex;                    // +0x80
     nn::util::Float3 eye = {};                              // +0xa0: the camera's
-    nn::util::Float3 unkac = {};                            // +0xac: its height counts as a second eye's (x NaN: none)
+    nn::util::Float3 secondEye = {};                        // +0xac: its height counts as a second eye's (x NaN: none)
     u8 reservedb8[0xf8 - 0xb8] = {};
     PrecomputedCullingRing<nn::util::Float3> basePositions; // +0xf8: added to the camera eye
     u8 reserved110[0x180 - 0x110] = {};

@@ -107,8 +107,8 @@ PrecomputedCullingEntry* PrecomputedCullingEntryList::Find(u64 boxId) const {
 }
 
 bool PrecomputedCulling::IsHidden(u64 hash) {
-    if ((flags48 & Flag48_On) != Flag48_On || (flags4c & Flag4c_On) == 0) return false;
-    if (state != State_Loaded || activeBoxes.count == 0) return false;
+    if (!NN_UTIL_HAS_ALL(flags48, PrecomputedCullingFlag48::On) || (flags4c & Flag4c_On) == 0) return false;
+    if (state != PrecomputedCullingState::Loaded || activeBoxes.count == 0) return false;
     if ((flags4c & (Flag4c_Off | Flag4c_Pending)) != 0) return false;
 
     nn::os::LockMutex(&mutex);
@@ -127,13 +127,13 @@ bool PrecomputedCulling::IsHidden(u64 hash) {
     return isHidden;
 }
 
-bool PrecomputedCullingSet::Parse(const void* pData, u32 dataSize, sead::Heap* pHeap) {
+bool PrecomputedCullingSet::Parse(const u8* pData, u32 dataSize, sead::Heap* pHeap) {
     if (dataSize == 0) return false;
     FileReader reader(pData, dataSize);
     version = reader.Read<u32>();
     if (version != FileVersion) return false;
     boxId = reader.Read<u64>();
-    unk2c = reader.Read<u32>();
+    fileWord = reader.Read<u32>();
     const s32 tableSize = static_cast<s32>(nn::util::Max(reader.Read<u32>(), 1u) * 2);
     if (tableSize < 1) return false;
     auto* pHashTable = new (pHeap, alignof(u64), std::nothrow) u64[static_cast<u32>(tableSize)];
@@ -194,7 +194,7 @@ PrecomputedCullingBox* PrecomputedCullingBoxTable::AddBox() {
     return pBox;
 }
 
-bool PrecomputedCullingBoxTable::Parse(const void* pData, u32 dataSize, sead::Heap* pBoxHeap) {
+bool PrecomputedCullingBoxTable::Parse(const u8* pData, u32 dataSize, sead::Heap* pBoxHeap) {
     pHeap = pBoxHeap;
     FileReader reader(pData, dataSize);
     version = reader.Read<u32>();
@@ -227,7 +227,7 @@ bool PrecomputedCullingBox::Contains(const nn::util::Float3& position, f32 margi
 }
 
 void PrecomputedCulling::AddBasePosition(const nn::util::Float3& position) {
-    if ((flags48 & Flag48_Loaded) == 0 || (flags4c & Flag4c_Off) != 0) return;
+    if (!NN_UTIL_HAS_ANY(flags48, PrecomputedCullingFlag48::Loaded) || (flags4c & Flag4c_Off) != 0) return;
 
     nn::os::LockMutex(&basePositionMutex);
     bool isNear = false;
@@ -318,7 +318,7 @@ void PrecomputedCulling::ActivateLists(PlacementGrid* pGrid) {
             break;
         }
         if (!pEntry->Acquire() || pEntry->pSet == nullptr) {
-            flags48 &= ~Flag48_Loaded;
+            flags48 = flags48 & ~PrecomputedCullingFlag48::Loaded;
             areAllLoaded = false;
             break;
         }
