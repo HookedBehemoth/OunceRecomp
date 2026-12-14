@@ -53,7 +53,7 @@ struct LayerStep {
     const void* pCamera = nullptr;           // +0x38
     const void* pProjection = nullptr;       // +0x40
     Viewport* pViewport = nullptr;           // +0x48
-    bool flag50 = false;                     // +0x50: the layer's Flag88_Unk15 without Flag88_Unk2
+    bool flag50 = false;                     // +0x50: the layer's LayerFlag88::Unk15 without Unk2
     u8 reserved51[7] = {};
     DrawHolder* pHolder = nullptr;           // +0x58
 
@@ -201,7 +201,7 @@ struct LayerDisplay {
     u64 maxCommandBytes = 0;             // +0x820
     s32 sortedCount = 0;                 // +0x828
     s32 sortedCapacity = 0;              // +0x82c
-    LayerList** ppSorted = nullptr;      // +0x830: the lists of the layers with Flag88_Sorted
+    LayerList** ppSorted = nullptr;      // +0x830: the lists of the layers with LayerFlag88::Sorted
 
     u32 calledLimit = 0;                 // +0x838: an index at or past it takes list 0
     u8 reserved83c[4] = {};
@@ -252,11 +252,17 @@ struct TargetBegin {
 };
 static_assert(NN_OFFSETOF(TargetBegin, isBegun) == 0x18);
 
+/// A layer renderer's flags (LayerRenderer::flags)
+enum class LayerRendererFlag : u32 {
+    None = 0,
+    Restart = 1u << 6,
+    Unk7 = 1u << 7,
+    SortLists = 1u << 8,
+};
+NN_UTIL_ENUM_FLAGS(LayerRendererFlag)
+
 /// Calls the displays' lists in the draw phase (its first part)
 struct LayerRenderer {
-    static constexpr u32 Flag_Restart = 1u << 6;
-    static constexpr u32 Flag_Unk7 = 1u << 7;
-    static constexpr u32 Flag_SortLists = 1u << 8;
 
     u8 reserved000[0x10] = {};
     u32 displayCount = 0;                // +0x010
@@ -265,7 +271,7 @@ struct LayerRenderer {
     u8 reserved020[0xd8 - 0x20] = {};
     const gsys::DisplaySettings* pDisplaySettings = nullptr;   // +0x0d8
     u8 reserved0E0[0x1d4 - 0xe0] = {};
-    u32 flags = 0;                       // +0x1d4: Flag_*
+    LayerRendererFlag flags = LayerRendererFlag::None;   // +0x1d4
     u8 recordsLists = 0;                 // +0x1d8: 1
     u8 reserved1d9[0x501 - 0x1d9] = {};
     u8 frame = 0;                        // +0x501
@@ -289,20 +295,44 @@ static_assert(NN_OFFSETOF(LayerDisplay, flags) == 0x7d0);
 static_assert(NN_OFFSETOF(LayerDisplay, sortedCount) == 0x828);
 static_assert(NN_OFFSETOF(LayerDisplay, ppSorted) == 0x830);
 
+/// A layer's flags at +0x88 (Layer::flags88)
+enum class LayerFlag88 : u16 {
+    None = 0,
+    Unk2 = 1u << 2,
+    Sorted = 1u << 10,
+    Unk15 = 1u << 15,
+};
+NN_UTIL_ENUM_FLAGS(LayerFlag88)
+
+/// A layer's flags at +0x8a (Layer::flags)
+enum class LayerFlag : u16 {
+    None = 0,
+    Unk0 = 1u << 0,
+    AttachmentOn = 1u << 1,
+    Unk5 = 1u << 5,
+};
+NN_UTIL_ENUM_FLAGS(LayerFlag)
+
+/// A layer's flags at +0x884 (Layer::flags884)
+enum class LayerFlag884 : u16 {
+    None = 0,
+    MakePauseTexture = 1u << 2 | 1u << 9,   // both bits
+    FreePauseTexture = 1u << 3,
+    PauseOnce = 1u << 2 | 1u << 3,          // asked for anew each time
+    StartTexture = 1u << 4,
+};
+NN_UTIL_ENUM_FLAGS(LayerFlag884)
+
+/// A layer's flags at +0x8e9 (Layer::flags8e9)
+enum class LayerFlag8e9 : u8 {
+    None = 0,
+    OptionalStep2 = 1u << 1,
+    OnlyStep2 = 1u << 3,
+};
+NN_UTIL_ENUM_FLAGS(LayerFlag8e9)
+
 /// A layer (agl::lyr::Layer, the layers' root: vt_layer; the 3D layer's vt_layer_3d)
 struct GUEST_CLASS(vt_layer, vt_layer_3d) Layer {
-    static constexpr u16 Flag88_Unk2 = 1u << 2;
-    static constexpr u16 Flag88_Sorted = 1u << 10;
-    static constexpr u16 Flag88_Unk15 = 1u << 15;
-    static constexpr u16 Flag_Unk0 = 1u << 0;
-    static constexpr u16 Flag_AttachmentOn = 1u << 1;
-    static constexpr u16 Flag_Unk5 = 1u << 5;
-    static constexpr u8 Flag8e9_OptionalStep2 = 1u << 1;
-    static constexpr u8 Flag8e9_OnlyStep2 = 1u << 3;
-    static constexpr u16 Flag884_MakePauseTexture = 1u << 2 | 1u << 9;   // both bits
-    static constexpr u16 Flag884_FreePauseTexture = 1u << 3;
-    static constexpr u16 Flag884_PauseOnce = 1u << 2 | 1u << 3;          // asked for anew each time
-    static constexpr u16 Flag884_StartTexture = 1u << 4;
 
     /// The layer as the class of the type object (a guarded static of the game's: the cast compares its address), that
     /// class or one derived from it, else null (+0x10)
@@ -313,8 +343,8 @@ struct GUEST_CLASS(vt_layer, vt_layer_3d) Layer {
     Viewport viewport;                               // +0x050: an agl::Viewport
     const void* pCamera = nullptr;                   // +0x078: null: the default one
     const void* pProjection = nullptr;               // +0x080: null: the default one
-    u16 flags88 = 0;                                 // +0x088: Flag88_*
-    u16 flags = 0;                                   // +0x08a: Flag_*
+    LayerFlag88 flags88 = LayerFlag88::None;         // +0x088
+    LayerFlag flags = LayerFlag::None;               // +0x08a
     u8 reserved08c[6] = {};
     u8 clearFlags = 0;                               // +0x092: bit 0: the color, 2: the depth (0: not cleared)
     u8 reserved093 = 0;
@@ -338,7 +368,7 @@ struct GUEST_CLASS(vt_layer, vt_layer_3d) Layer {
     void* pUnk210 = nullptr;                         // +0x210
     Layer* pTargetLayer = nullptr;                   // +0x218: whose own target it draws into
     u8 reserved220[8] = {};
-    void* pStartTexture = nullptr;                   // +0x228: copied into the target before the steps (Flag884_StartTexture)
+    void* pStartTexture = nullptr;                   // +0x228: copied into the target before the steps (LayerFlag884::StartTexture)
     TextureSamplerData startSampler;                 // +0x230
     u8 reserved328[8] = {};
     char* pTargetName = nullptr;                     // +0x330
@@ -350,12 +380,12 @@ struct GUEST_CLASS(vt_layer, vt_layer_3d) Layer {
     u8 reserved3d8[0x878 - 0x370 - sizeof(RenderBuffer)] = {};
     void* pPauseTexture = nullptr;                   // +0x878: the target's picture, kept while the layer is paused
     u32 dynamicTextureCount = 0;                     // +0x880: what the thread holds before the layer
-    u16 flags884 = 0;                                // +0x884: Flag884_*
+    LayerFlag884 flags884 = LayerFlag884::None;      // +0x884
     u8 reserved886[2] = {};
     gsys::RenderPipeline* pPipeline = nullptr;       // +0x888: a 3D layer's
     u8 reserved890[0x8e8 - 0x890] = {};
     s8 view = 0;                                     // +0x8e8: a 3D layer's, in the pipeline
-    u8 flags8e9 = 0;                                 // +0x8e9: Flag8e9_*
+    LayerFlag8e9 flags8e9 = LayerFlag8e9::None;      // +0x8e9
 
     /// One of the layer's steps: its items drawn (layer_item_step)
     GUEST_REPLACE(layer_item_step) void DrawStep(LayerStep& step);

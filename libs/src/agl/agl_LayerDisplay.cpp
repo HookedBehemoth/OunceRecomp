@@ -127,16 +127,16 @@ void LayerRenderer::CallLists(DrawHolder& holder, u32 display) {
     const bool isCalled = frameInterval == 0 ? frame == 0 : frame % frameInterval == 0;
     if (!isCalled) return;
     if (recordsLists == 1) {
-        if ((flags & Flag_Restart) != 0) {
-            flags &= ~Flag_Restart;
+        if (NN_UTIL_HAS_ANY(flags, LayerRendererFlag::Restart)) {
+            flags = flags & ~LayerRendererFlag::Restart;
             RestartLayerDisplay(&GetDisplay(display));
         }
-        GetDisplay(display).CallLists(holder, (flags & Flag_SortLists) != 0);
+        GetDisplay(display).CallLists(holder, NN_UTIL_HAS_ANY(flags, LayerRendererFlag::SortLists));
     } else {
         DrawLayerDisplay(&GetDisplay(display), holder);
     }
     EndLayerDisplayLists(&GetDisplay(display));
-    flags &= ~Flag_Unk7;
+    flags = flags & ~LayerRendererFlag::Unk7;
 }
 
 }  // namespace agl::lyr

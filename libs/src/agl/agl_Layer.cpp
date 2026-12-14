@@ -175,7 +175,7 @@ void LayerDisplay::AddList(LayerList& list, Layer& layer) {
     if ((list.flags & LayerList::Flag_HasCommands) == 0) return;
     if (list.commandUsed > layer.largestList) layer.largestList = list.commandUsed;
     list.pLayer = &layer;
-    if ((layer.flags88 & Layer::Flag88_Sorted) != 0) AddSorted(list);
+    if (NN_UTIL_HAS_ANY(layer.flags88, LayerFlag88::Sorted)) AddSorted(list);
 }
 
 void LayerDisplay::AddSorted(LayerList& list) {
@@ -257,7 +257,7 @@ bool Layer::KeepsTarget() const { return Is3D() && view != -1; }
 bool Layer::IsStepSkipped(s32 step) const { return Is3D() && step == kLayer3DSkippedStep; }
 
 bool Layer::IsStepProfiled(s32 step) const {
-    if (!Is3D() || step != kLayer3DProfiledStep || (flags8e9 & Flag8e9_OptionalStep2) == 0) return false;
+    if (!Is3D() || step != kLayer3DProfiledStep || !NN_UTIL_HAS_ANY(flags8e9, LayerFlag8e9::OptionalStep2)) return false;
     return pPipeline == nullptr || (pPipeline->jobFlags3b19 & gsys::RenderPipeline::JobFlags3b19_ProfiledStep2) != 0;
 }
 
@@ -269,7 +269,8 @@ LayerStep Layer::MakeStep(LayerDisplay& display, DrawHolder& holder, s32 step) {
     made.pTarget = &display.renderBuffer;
     made.pLayer = this;
     made.priority = priority;
-    const bool usesAttachment = (flags & (Flag_Unk0 | Flag_Unk5)) != 0 && (flags & Flag_AttachmentOn) != 0;
+    const bool usesAttachment =
+        NN_UTIL_HAS_ANY(flags, LayerFlag::Unk0 | LayerFlag::Unk5) && NN_UTIL_HAS_ANY(flags, LayerFlag::AttachmentOn);
     if (usesAttachment && pAttachment != nullptr) {
         made.pCamera = pAttachment->camera;
         made.pProjection = pAttachment->pProjection;
@@ -278,7 +279,7 @@ LayerStep Layer::MakeStep(LayerDisplay& display, DrawHolder& holder, s32 step) {
         made.pProjection = pProjection != nullptr ? pProjection : engine::pDefaultProjection;
     }
     made.pViewport = &viewport;
-    made.flag50 = (flags88 & (Flag88_Unk15 | Flag88_Unk2)) == Flag88_Unk15;
+    made.flag50 = (flags88 & (LayerFlag88::Unk15 | LayerFlag88::Unk2)) == LayerFlag88::Unk15;
     made.pHolder = &holder;
     return made;
 }
@@ -417,7 +418,7 @@ void Layer::PreDraw(LayerStep& step) {
     if (pOwner != nullptr && pOwner->hasOwnTarget != 0) step.pOwnTarget = &pOwner->ownTarget;
 
     if (pPauseTexture != nullptr) {
-        if ((flags884 & Flag884_FreePauseTexture) != 0) {
+        if (NN_UTIL_HAS_ANY(flags884, LayerFlag884::FreePauseTexture)) {
             record::FreeTexture(pPauseTexture);
         } else {
             record::Sampler shown(true);
@@ -429,11 +430,11 @@ void Layer::PreDraw(LayerStep& step) {
             CopyToTarget(step, shown.Get(), area);
         }
     }
-    if ((flags884 & Flag884_MakePauseTexture) == Flag884_MakePauseTexture) {
+    if (NN_UTIL_HAS_ALL(flags884, LayerFlag884::MakePauseTexture)) {
         MakePauseTexture(step, &record::GetShown(*pFirstColor), area);
     }
     if (pDither != nullptr) DrawLayerDither(pDither, holder, 0, step.GetTarget(), step.pViewport);
-    if ((flags884 & Flag884_StartTexture) != 0 && pStartTexture != nullptr) {
+    if (NN_UTIL_HAS_ANY(flags884, LayerFlag884::StartTexture) && pStartTexture != nullptr) {
         ApplyCopyState(holder);
         auto& sampler = startSampler;
         sampler.Show(*static_cast<const TextureData*>(pStartTexture));
@@ -445,7 +446,7 @@ void Layer::PreDraw(LayerStep& step) {
     if (const auto* pCaptured = reinterpret_cast<const Capture*>(pCapture); pCaptured != nullptr && pCaptured->isOn == 1) {
         BeginLayerCapture(pCapture, holder, &record::GetShown(*pFirstColor));
     }
-    flags884 &= static_cast<u16>(~Flag884_PauseOnce);
+    flags884 = flags884 & ~LayerFlag884::PauseOnce;
     if (static_cast<void*>(hr_pLayerSystem) != nullptr) {
         engine::projection_matrix(const_cast<void*>(step.pProjection));   // (brought up to date)
     }

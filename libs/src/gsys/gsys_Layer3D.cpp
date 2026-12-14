@@ -86,11 +86,11 @@ void DrawDecalAo(ViewItemRenderer& renderer, agl::DrawHolder* pHolder) {
 }  // namespace
 
 void DrawLayer3D(agl::lyr::Layer& layer, agl::lyr::LayerStep& step) {
-    const bool isOff = layer.pStartTexture != nullptr && (layer.flags884 & agl::lyr::Layer::Flag884_StartTexture) != 0;
+    const bool isOff = layer.pStartTexture != nullptr && NN_UTIL_HAS_ANY(layer.flags884, agl::lyr::LayerFlag884::StartTexture);
     if (isOff || step.part != 0 || layer.pPipeline == nullptr) return;
     RenderPipeline& pipeline = *layer.pPipeline;
     const s32 view = layer.view;
-    if ((layer.flags8e9 & agl::lyr::Layer::Flag8e9_OnlyStep2) != 0 && step.step != Layer3DStep::DecalsStaticShadow) return;
+    if (NN_UTIL_HAS_ANY(layer.flags8e9, agl::lyr::LayerFlag8e9::OnlyStep2) && step.step != Layer3DStep::DecalsStaticShadow) return;
     switch (step.step) {
     case Layer3DStep::Setup: DrawLayer3DSetup(pipeline, step, view); break;
     case Layer3DStep::Camera: WriteLayer3DCamera(pipeline, view); break;
@@ -123,7 +123,7 @@ void DrawLayer3DDecalsStaticShadow(RenderPipeline& pipeline, agl::lyr::LayerStep
     if ((view.flags54dc & kViewCameraStep) == 0) return;
     engine::CountStep(Layer3DStep::DecalsStaticShadow);
     agl::DrawHolder* pHolder = step.pHolder;
-    const bool onlyThisStep = (view.pCameraHolder->flags8e9 & agl::lyr::Layer::Flag8e9_OnlyStep2) != 0;
+    const bool onlyThisStep = (view.pCameraHolder->flags8e9 & nn::util::ToUnderlying(agl::lyr::LayerFlag8e9::OnlyStep2)) != 0;
     if (!onlyThisStep && pipeline.lateCompute == 0) {
         DispatchViewClusters(pipeline, *pHolder, viewIndex, (pipeline.flags3b20 & kPipelineEarlyCompute) != 0);
     }
