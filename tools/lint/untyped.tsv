@@ -1,6 +1,5 @@
 # file	unk-named identifiers	void * parameters	loose prefixed constants (ounce lint --write-counts; docs in ounce/builder/src/lint/untyped.rs)
 libs/include/agl/agl_CompactibleHeap.h	21	0	25
-libs/include/agl/agl_ComputeList.h	9	0	19
 libs/include/agl/agl_CubeFilter.h	1	0	0
 libs/include/agl/agl_CubeMap.h	105	0	6
 libs/include/agl/agl_DepthBufferDraw.h	8	0	37
