@@ -48,13 +48,13 @@ void UpdateLocations(ShaderProgram& program, const ShaderLocationEntry* pEntries
 }
 
 /// The slot in the first stage that has the name
-u32 FindFirstSlot38(ShaderProgram& program, const char* pName) {
+u32 FindFirstConstant(ShaderProgram& program, const char* pName) {
     for (s32 stage = 0; stage < StageCount; stage++) {
         ResolveWhenDirty(program);
         if ((StageBits[stage] & program.stageMask) == 0) continue;
         const ShaderStageReflection* pReflection = GetReflection(program, stage);
         if (pReflection == nullptr) continue;
-        const ShaderSlotReflection* pEntry = FindEntry(pReflection->pSlots38, pReflection->slots38Count, pName);
+        const ShaderSlotReflection* pEntry = FindEntry(pReflection->pConstants, pReflection->constantCount, pName);
         if (pEntry != nullptr) return static_cast<u32>(pEntry->slot);
     }
     return LocationWord::kNone;
@@ -121,10 +121,10 @@ void ShaderProgram::Resolve(u32 bits) {
         Create();
         return;
     }
-    if (NN_UTIL_HAS_ANY(dirty, Dirty::Slots38)) {
-        for (u32 i = 0; i < slots38Count; i++) {
-            ShaderLocationEntry& entry = const_cast<ShaderLocationEntry&>(pSlots38[i]);
-            entry.location = FindFirstSlot38(*this, entry.pName);
+    if (NN_UTIL_HAS_ANY(dirty, Dirty::Constants)) {
+        for (u32 i = 0; i < constantCount; i++) {
+            ShaderLocationEntry& entry = const_cast<ShaderLocationEntry&>(pConstantOffsets[i]);
+            entry.location = FindFirstConstant(*this, entry.pName);
         }
     }
     if (NN_UTIL_HAS_ANY(dirty, Dirty::UniformBlocks)) {
@@ -132,14 +132,14 @@ void ShaderProgram::Resolve(u32 bits) {
             return FindSlot(reflection.pUniformBlocks, reflection.uniformBlockCount, pName);
         });
     }
-    if (NN_UTIL_HAS_ANY(dirty, Dirty::Slots2c)) {
-        UpdateLocations(*this, pSlots2c, slots2cCount, [](const ShaderStageReflection& reflection, const char* pName) {
-            return FindSlot(reflection.pSlots2c, reflection.slots2cCount, pName);
+    if (NN_UTIL_HAS_ANY(dirty, Dirty::Attributes)) {
+        UpdateLocations(*this, pAttributeLocations, attributeCount, [](const ShaderStageReflection& reflection, const char* pName) {
+            return FindSlot(reflection.pAttributes, reflection.attributeCount, pName);
         });
     }
-    if (NN_UTIL_HAS_ANY(dirty, Dirty::Slots50)) {
-        UpdateLocations(*this, pSlots50, slots50Count, [](const ShaderStageReflection& reflection, const char* pName) {
-            return FindSlot(reflection.pSlots50, reflection.slots50Count, pName);
+    if (NN_UTIL_HAS_ANY(dirty, Dirty::Images)) {
+        UpdateLocations(*this, pImageLocations, imageCount, [](const ShaderStageReflection& reflection, const char* pName) {
+            return FindSlot(reflection.pImages, reflection.imageCount, pName);
         });
     }
     if (NN_UTIL_HAS_ANY(dirty, Dirty::StorageBlocks)) {

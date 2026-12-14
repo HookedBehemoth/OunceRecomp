@@ -52,7 +52,7 @@ void DrawGlobals::Programs::DrawBake(agl::DrawHolder& holder) const {
         const nn::util::Float4 offset = {0.5f, 0.5f, 0.0f, 0.0f};
         constexpr u32 kColorOffset = static_cast<u32>(DrawTextureConstant::ColorOffset);
         agl::record::ResolveProgram(program.state.lock, program);
-        const u32& location = program.pSlots38[program.slots38Count > kColorOffset ? kColorOffset : 0u].location;
+        const u32& location = program.pConstantOffsets[program.constantCount > kColorOffset ? kColorOffset : 0u].location;
         if (location != agl::LocationWord::kNone) agl::record::SetConstantWords(location, holder, 4, &offset);
         agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
         Get().EndTargets(holder);

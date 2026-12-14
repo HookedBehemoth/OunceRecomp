@@ -55,8 +55,8 @@ struct ViewCamera {
     };
     u8 reserved3d8[8];
     UniformBlock viewBlock;                             // +0x3e0: the view's uniform block (c3)
-    ViewFlag flags468 = ViewFlag::None;                 // +0x468
-    Flag flags46a = Flag::None;                         // +0x46a
+    ViewFlag viewFlags = ViewFlag::None;                // +0x468
+    Flag flags = Flag::None;                            // +0x46a
     u8 reserved46b;
     u32 id = 0xffffffffu;                               // +0x46c: a hash of the view's and the camera's addresses
     u64 userData;                                       // +0x470
@@ -70,8 +70,8 @@ static_assert(NN_OFFSETOF(ViewCamera, pDepthGrid) == 0x2e0);
 static_assert(NN_OFFSETOF(ViewCamera, volume) == 0x2f0);
 static_assert(NN_OFFSETOF(ViewCamera, viewBlock) == 0x3e0);
 static_assert(NN_OFFSETOF(ViewCamera, userData) == 0x470);
-static_assert(NN_OFFSETOF(ViewCamera, flags468) == 0x468);
-static_assert(NN_OFFSETOF(ViewCamera, flags46a) == 0x46a);
+static_assert(NN_OFFSETOF(ViewCamera, viewFlags) == 0x468);
+static_assert(NN_OFFSETOF(ViewCamera, flags) == 0x46a);
 static_assert(NN_OFFSETOF(ViewCamera, id) == 0x46c);
 static_assert(sizeof(ViewCamera) == 0x480);
 

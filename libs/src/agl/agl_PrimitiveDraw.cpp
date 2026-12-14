@@ -35,7 +35,7 @@ bool SetConstantPositions(const ShaderProgram& program, DrawHolder& holder, Prog
                           s32 count) {
     ResolveProgram(program.state.lock, program);
     const u32 index = constant.GetIndex();
-    const u32& offset = program.pSlots38[program.slots38Count > index ? index : 0u].location;
+    const u32& offset = program.pConstantOffsets[program.constantCount > index ? index : 0u].location;
     if (offset == LocationWord::kNone) return false;
     nn::util::Float4 positions[kMaxConstantPositions];
     for (s32 i = 0; i < count; i++) {

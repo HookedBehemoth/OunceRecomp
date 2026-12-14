@@ -24,7 +24,7 @@ void UpdateViewCamera(ViewCamera& camera, const nn::util::MatrixRowMajor4x3f& vi
     camera.frustum.Set(frustumCamera, projection, globalDepthMode);
     camera.userData = userData;
 
-    ViewCameraFlag flags = camera.flags46a & ~(ViewCameraFlag::InverseFromFrustum | ViewCameraFlag::ProjectionSign);
+    ViewCameraFlag flags = camera.flags & ~(ViewCameraFlag::InverseFromFrustum | ViewCameraFlag::ProjectionSign);
     if (IsSame(camera.viewMatrix, camera.frustum.view)) {
         camera.inverseView = camera.frustum.inverseView;
         flags = flags | ViewCameraFlag::InverseFromFrustum;
@@ -32,8 +32,8 @@ void UpdateViewCamera(ViewCamera& camera, const nn::util::MatrixRowMajor4x3f& vi
         (void)nn::util::MatrixInverse(&camera.inverseView, camera.viewMatrix);
     }
     if ((camera.frustum.flags & sead::Frustum::Flag_ProjectionSign) != 0) flags = flags | ViewCameraFlag::ProjectionSign;
-    camera.flags46a = flags;
-    camera.volume.SetFromFrustum(camera.frustum, nn::util::ToUnderlying(camera.flags468));
+    camera.flags = flags;
+    camera.volume.SetFromFrustum(camera.frustum, nn::util::ToUnderlying(camera.viewFlags));
 }
 
 }  // namespace agl

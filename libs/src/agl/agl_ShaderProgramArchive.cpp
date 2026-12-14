@@ -174,20 +174,20 @@ void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary,
                     program.flags = ShaderProgram::Flag::Tried;
                     program.kind = ShaderProgramKind::kGraphics;
                     program.variation = 0;
-                    program.slots2cCount = 0;
-                    program.pSlots2c = nullptr;
-                    program.slots38Count = 0;
-                    program.pSlots38 = nullptr;
+                    program.attributeCount = 0;
+                    program.pAttributeLocations = nullptr;
+                    program.constantCount = 0;
+                    program.pConstantOffsets = nullptr;
                     program.uniformCount = 0;
                     program.pUniformLocations = nullptr;
                     program.storageCount = 0;
                     program.pStorageLocations = nullptr;
                     program.textureCount = 0;
                     program.pTextureLocations = nullptr;
-                    program.slots50Count = 0;
+                    program.imageCount = 0;
                     program.codeAddress = 0;
                     program.stageMask = 0;
-                    program.pSlots50 = nullptr;
+                    program.pImageLocations = nullptr;
                     program.stages[0] = {};
                     program.stages[1] = {};
                     program.stages[2] = {};
@@ -257,8 +257,8 @@ void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary,
     // (every program and variation to be made, and all its locations resolved, at its first use)
     using Dirty = ShaderProgramDirty;
     constexpr u32 kCreate = nn::util::ToUnderlying(Dirty::Create);
-    constexpr u32 AllLocations = nn::util::ToUnderlying(Dirty::Slots38 | Dirty::UniformBlocks | Dirty::Textures | Dirty::Slots50 |
-                                                     Dirty::StorageBlocks | Dirty::Slots2c);
+    constexpr u32 AllLocations = nn::util::ToUnderlying(Dirty::Constants | Dirty::UniformBlocks | Dirty::Textures | Dirty::Images |
+                                                     Dirty::StorageBlocks | Dirty::Attributes);
     const auto markDirty = [&](const ShaderProgram& program) {
         nn::os::AtomicRef<u32>(program.createState.lock).fetch_or(kCreate, nn::os::MemoryOrder_Relaxed);
         nn::os::AtomicRef<u32>(program.state.lock).fetch_or(AllLocations, nn::os::MemoryOrder_Relaxed);

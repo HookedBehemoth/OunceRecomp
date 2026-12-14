@@ -100,7 +100,7 @@ Image::~Image() { ReleaseView(GetRenderManager(), m_Image.textureId); }
 
 void BindImage(DrawHolder& holder, const ShaderProgram& program, TextureImage& image) {
     ResolveProgram(program.state.lock, program);
-    agl::BindImage(image, holder, program.pSlots50[0].location, 0);
+    agl::BindImage(image, holder, program.pImageLocations[0].location, 0);
 }
 
 void CopySampler(TextureSamplerData& sampler, const TextureSamplerData& other) {

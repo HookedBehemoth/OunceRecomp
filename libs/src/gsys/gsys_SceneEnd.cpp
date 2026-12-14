@@ -80,7 +80,7 @@ void ColorCopyPass::CellDraw::Draw(agl::DrawHolder& holder, u32 viewSlot, const 
     const agl::ShaderProgram& program = *pProgram->pVariations->GetVariation(isSecondProgram != 0 ? 1u : 0u);
     agl::record::BindProgram(program, holder);
     RenderViewCamera& camera = *view.pCameras;
-    camera.flags46a = camera.flags46a | agl::ViewCameraFlag::Used;
+    camera.flags = camera.flags | agl::ViewCameraFlag::Used;
     agl::record::ResolveProgram(program.state.lock, program);
     agl::record::BindBlock(camera.viewBlock, holder, program.GetUniformBlockLocation(0), 0);
     const f32 values[4] = {pPost->distance - offset, scale, limit, 0.0f};

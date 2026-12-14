@@ -2,7 +2,7 @@
 
 #include "nn/types.h"
 
-// The programs' constants: the slots of a program's constant list (agl::ShaderProgram::pSlots38), each the name of a
+// The programs' constants: the slots of a program's constant list (agl::ShaderProgram::pConstantOffsets), each the name of a
 // uniform its stages are asked for. A program's list is its own: the program's set-up gives it its count
 // (shader_program_constant_count_set) and the name of each slot (shader_program_constant_name_set), and programs of one
 // kind share a list; for the system programs (agl::SystemShaderProgram) that is heap_graphics_rest, one case a program.

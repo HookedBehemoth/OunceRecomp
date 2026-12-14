@@ -118,8 +118,8 @@ void ConstructCamera(agl::ViewCamera& camera) {
     camera.occluderIndexThreshold = 0;
     camera.viewParam = kCameraViewParam;
     camera.viewBlock.ConstructOfGame();
-    camera.flags468 = agl::ViewCameraViewFlag::None;
-    camera.flags46a = agl::ViewCameraFlag::None;
+    camera.viewFlags = agl::ViewCameraViewFlag::None;
+    camera.flags = agl::ViewCameraFlag::None;
     camera.id = 0xffffffffu;
 }
 
@@ -146,7 +146,7 @@ void CreateCameras(RmViewRecord& view, s32 count, s32 copies, sead::Heap* pHeap)
         camera.viewBlock.AllocateMemoryOfGame(pHeap, copies, 1);
         for (s32 copy = 0; copy < copies; ++copy) InitCameraCopy(camera.viewBlock, static_cast<u32>(copy));
         camera.id = ~nn::util::UpdateCrc32(viewHash, reinterpret_cast<u64>(&camera));
-        camera.flags468 = kNewCameraFlags;
+        camera.viewFlags = kNewCameraFlags;
     }
 }
 

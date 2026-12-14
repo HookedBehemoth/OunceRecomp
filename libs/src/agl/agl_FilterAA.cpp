@@ -178,7 +178,7 @@ void SetBufferArea(FilterAAView& view, const Viewport& area) {
 /// The program's image at its index-th image location
 void BindImageAt(DrawHolder& holder, const ShaderProgram& program, u32 index, TextureImage& image) {
     record::ResolveProgram(program.state.lock, program);
-    BindImage(image, holder, program.pSlots50[program.slots50Count > index ? index : 0u].location, 0);
+    BindImage(image, holder, program.pImageLocations[program.imageCount > index ? index : 0u].location, 0);
 }
 
 void BindLineConstants(DrawHolder& holder, const ShaderProgram& program, const FilterAAView& view) {

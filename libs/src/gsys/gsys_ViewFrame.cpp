@@ -63,7 +63,7 @@ void RmViewRecord::BeginFrame(bool draw, s32 copy) {
     const bool drawn = draw && caster.isDrawn != 0 && !hidden;
     WriteSceneView(drawn ? copy : kCurrentCopy);
     if (pCameraHolder->pRenderer->recordsLists != 1) {
-        for (u32 i = 0; i < cameraCount; ++i) GetCamera(i).flags46a = GetCamera(i).flags46a | agl::ViewCameraFlag::Used;
+        for (u32 i = 0; i < cameraCount; ++i) GetCamera(i).flags = GetCamera(i).flags | agl::ViewCameraFlag::Used;
     }
 
     pViewport528 = &viewport;

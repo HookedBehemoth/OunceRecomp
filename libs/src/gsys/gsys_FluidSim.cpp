@@ -160,7 +160,7 @@ void Simulation::BindSources(const agl::ShaderProgram& program) {
 
 void Simulation::BindImage(const agl::ShaderProgram& program, u32 slot, agl::record::Image& image) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::BindImage(image.Get(), m_Holder, program.pSlots50[slot < program.slots50Count ? slot : 0u].location, 0);
+    agl::BindImage(image.Get(), m_Holder, program.pImageLocations[slot < program.imageCount ? slot : 0u].location, 0);
 }
 
 void Simulation::Start() {

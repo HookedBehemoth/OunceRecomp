@@ -140,7 +140,7 @@ void RmViewRecord::WriteSceneView(s32 copy) {
     const u32 weightSlot = viewSlot & 3u;
     for (u32 i = 0; i < cameraCount; ++i) {
         RenderViewCamera& camera = pCameras[i];
-        camera.flags46a = camera.flags46a & ~agl::ViewCameraFlag::Used;
+        camera.flags = camera.flags & ~agl::ViewCameraFlag::Used;
         agl::UniformBlock& block = camera.viewBlock;
         block.SetCurrentCopy(static_cast<u32>(copy));
         *MemberOf<ViewBlockViewId>(block, ViewBlockViewIdMember) = {viewSlot, i};
@@ -169,7 +169,7 @@ void RmViewRecord::WriteSceneView(s32 copy) {
 void RmViewRecord::WriteCameras(bool cameraCut, bool rangeFlagSet) {
     for (s32 i = 0; i < static_cast<s32>(cameraCount); ++i) {
         RenderViewCamera& camera = pCameras[i];
-        if (!NN_UTIL_HAS_ANY(camera.flags46a, agl::ViewCameraFlag::Used)) continue;
+        if (!NN_UTIL_HAS_ANY(camera.flags, agl::ViewCameraFlag::Used)) continue;
         const agl::UniformBlock& block = camera.viewBlock;
         if (!cameraCut) CopyPreviousMatrices(block);
         WriteViewCameraMembers(camera, viewMask, rangeFlagSet);
@@ -184,7 +184,7 @@ void RmViewRecord::WriteViewPool(u32 index, const nn::util::MatrixRowMajor4x3f& 
                                  const nn::util::MatrixRowMajor4x4f& projection, const sead::Frustum& depthFrustum,
                                  bool always, bool cameraCut) {
     RenderViewCamera& camera = pCameras[index < cameraCount ? index : 0];
-    if (!always && !NN_UTIL_HAS_ANY(camera.flags46a, agl::ViewCameraFlag::Used)) return;
+    if (!always && !NN_UTIL_HAS_ANY(camera.flags, agl::ViewCameraFlag::Used)) return;
     const agl::UniformBlock& block = camera.viewBlock;
     if (!cameraCut) CopyPreviousMatrices(block);
     WriteViewCameraMembers(camera, view, projection, depthFrustum, viewMask, agl::s_GraphicsDepthMode != 0);

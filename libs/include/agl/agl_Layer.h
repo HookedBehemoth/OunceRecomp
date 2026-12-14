@@ -321,7 +321,7 @@ struct LayerRenderer {
     const gsys::DisplaySettings* pDisplaySettings = nullptr;   // +0x0d8
     u8 reserved0E0[0x1d4 - 0xe0] = {};
     LayerRendererFlag flags = LayerRendererFlag::None;   // +0x1d4
-    u8 recordsLists = 0;                 // +0x1d8: 1 (else the 3D views keep their cameras' flags46a)
+    u8 recordsLists = 0;                 // +0x1d8: 1 (else the 3D views keep their cameras' flags)
     u8 reserved1d9[0x4b4 - 0x1d9] = {};
     s32 count4b4 = 0;                    // +0x4b4: 10 (meaning of the number unknown)
     u8 reserved4b8[0x4e8 - 0x4b8] = {};

@@ -48,7 +48,7 @@ void RenderPipeline::BeginViewDepth(RmViewRecord& view) {
         agl::ViewCamera& camera = view.GetCamera(i);
         camera.pOccluder = hasDepthGrid ? &view.occluder : nullptr;
         camera.pDepthGrid = hasDepthGrid ? &view.depthGrid : nullptr;
-        if (hasDepthGrid) camera.flags468 = camera.flags468 | agl::ViewCameraViewFlag::Unk8;
+        if (hasDepthGrid) camera.viewFlags = camera.viewFlags | agl::ViewCameraViewFlag::Unk8;
     }
 
     agl::DepthBufferEx& depthBuffer = pPassConfig->GetEntry(view.viewSlot).depthBuffer;

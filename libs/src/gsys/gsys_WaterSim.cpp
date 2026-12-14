@@ -58,7 +58,7 @@ s32 GetSubStep(const WaterSurfaceParam& first) {
 
 void BindImage(agl::DrawHolder& holder, const agl::ShaderProgram& program, agl::TextureImage& image, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::BindImage(image, holder, program.pSlots50[slot < program.slots50Count ? slot : 0u].location, 0);
+    agl::BindImage(image, holder, program.pImageLocations[slot < program.imageCount ? slot : 0u].location, 0);
 }
 
 void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {

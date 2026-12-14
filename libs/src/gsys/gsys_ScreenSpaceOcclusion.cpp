@@ -656,7 +656,7 @@ void DrawSsOcclusion(agl::DrawHolder& holder, RmViewRecord& view, RenderPassConf
     const agl::ViewCamera& camera = *view.pCameras;
     ScreenSpaceOcclusionRecord& record = occlusion.GetView(view.viewSlot);
     record.pDepthTarget = &(isFull ? depthBuffer.textureC : depthBuffer.reducedTextureC);
-    record.isDepthReversed = NN_UTIL_HAS_ANY(camera.flags46a, agl::ViewCameraFlag::ProjectionSign) ? 1 : 0;
+    record.isDepthReversed = NN_UTIL_HAS_ANY(camera.flags, agl::ViewCameraFlag::ProjectionSign) ? 1 : 0;
     record.pGivenBuffer = nullptr;
     const bool hasGuide = (entry.flags8 & RenderPassConfigEntry::Flag8_OcclusionGuide) != 0;
     record.pGuide = hasGuide ? &depthBuffer.unk1f68 : nullptr;

@@ -119,7 +119,7 @@ void DrawPicture(Part& part, agl::DrawHolder& holder, RmViewRecord& view, const 
     for (u32 i = 0; i < 3; ++i) variation += variations.GetOptionStride(i + 1) * part.programOptions[i];
     const agl::ShaderProgram& program = *variations.GetVariation(variation);
     agl::record::BindProgram(program, holder);
-    view.pCameras->flags46a = view.pCameras->flags46a | agl::ViewCameraFlag::Used;
+    view.pCameras->flags = view.pCameras->flags | agl::ViewCameraFlag::Used;
     BindUniforms(holder, program, view.pCameras->viewBlock, kBlock_View);
     BindUniforms(holder, program, agl::GetUniformRing().Allocate(part.values, sizeof(part.values)), kBlock_Values);
 
@@ -225,7 +225,7 @@ void DrawShadingRateOverlay(Part& part, agl::DrawHolder& holder, u32 viewSlot, R
     const agl::ShaderProgramVariations& variations = *part.pProgram->pVariations;
     const agl::ShaderProgram& program = *variations.GetVariation(variations.GetOptionStride(kOption_Overlay));
     agl::record::BindProgram(program, holder);
-    view.pCameras->flags46a = view.pCameras->flags46a | agl::ViewCameraFlag::Used;
+    view.pCameras->flags = view.pCameras->flags | agl::ViewCameraFlag::Used;
     BindUniforms(holder, program, view.pCameras->viewBlock, kBlock_View);
     BindUniforms(holder, program, part.block58, kBlock_Part);
     agl::record::BindTexture(program, holder, kTexture_Image, partView.sampler);

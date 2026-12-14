@@ -104,7 +104,7 @@ void MakeTextureLevels(DrawHolder& holder, const TextureData& texture, s32 optio
         for (u32 i = 0; i < count; ++i) images[i].emplace(texture, first + 1 + i);
         for (u32 i = 0; i < count; ++i) {
             ResolveProgram(program.state.lock, program);
-            agl::BindImage(images[i]->Get(), holder, program.pSlots50[i < program.slots50Count ? i : 0u].location, 0);
+            agl::BindImage(images[i]->Get(), holder, program.pImageLocations[i < program.imageCount ? i : 0u].location, 0);
         }
         Wait(holder, kOrderAfterDispatch);
         const u32 writtenWidth = nn::util::Max<u32>(shape.width >> (first + 1), 1);

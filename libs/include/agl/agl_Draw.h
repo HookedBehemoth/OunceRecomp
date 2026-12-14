@@ -119,21 +119,21 @@ struct __attribute__((packed)) ShaderStageReflection {
     const ShaderBlockReflection* pUniformBlocks = nullptr;  // +0x18
     u32 storageBlockCount = 0;                              // +0x20
     const ShaderBlockReflection* pStorageBlocks = nullptr;  // +0x24
-    u32 slots2cCount = 0;                                   // +0x2c
-    const ShaderSlotReflection* pSlots2c = nullptr;         // +0x30
-    u32 slots38Count = 0;                                   // +0x38
-    const ShaderSlotReflection* pSlots38 = nullptr;         // +0x3c
+    u32 attributeCount = 0;                                 // +0x2c
+    const ShaderSlotReflection* pAttributes = nullptr;      // +0x30
+    u32 constantCount = 0;                                  // +0x38
+    const ShaderSlotReflection* pConstants = nullptr;       // +0x3c
     u32 textureCount = 0;                                   // +0x44
     const ShaderSlotReflection* pTextures = nullptr;        // +0x48
-    u32 slots50Count = 0;                                   // +0x50
-    const ShaderSlotReflection* pSlots50 = nullptr;         // +0x54
+    u32 imageCount = 0;                                     // +0x50
+    const ShaderSlotReflection* pImages = nullptr;          // +0x54
 };
 static_assert(NN_OFFSETOF(ShaderStageReflection, uniformBlockCount) == 0x14);
 static_assert(NN_OFFSETOF(ShaderStageReflection, pUniformBlocks) == 0x18);
 static_assert(NN_OFFSETOF(ShaderStageReflection, storageBlockCount) == 0x20);
 static_assert(NN_OFFSETOF(ShaderStageReflection, pStorageBlocks) == 0x24);
 static_assert(NN_OFFSETOF(ShaderStageReflection, pTextures) == 0x48);
-static_assert(NN_OFFSETOF(ShaderStageReflection, pSlots50) == 0x54);
+static_assert(NN_OFFSETOF(ShaderStageReflection, pImages) == 0x54);
 
 // The stages a program has
 enum class ShaderProgramKind : u8 {
@@ -215,12 +215,12 @@ NN_UTIL_ENUM_FLAGS(ShaderProgramFlag)
 enum class ShaderProgramDirty : u32 {
     None = 0,
     Create = 1u << 0,
-    Slots38 = 1u << 1,
+    Constants = 1u << 1,
     UniformBlocks = 1u << 2,
     Textures = 1u << 3,
-    Slots50 = 1u << 4,
+    Images = 1u << 4,
     StorageBlocks = 1u << 5,
-    Slots2c = 1u << 6,
+    Attributes = 1u << 6,
 };
 NN_UTIL_ENUM_FLAGS(ShaderProgramDirty)
 
@@ -238,12 +238,12 @@ struct ShaderProgram {
     ShaderProgramKind kind = ShaderProgramKind::kGraphics;   // +0x21
     u16 variation = 0;                                     // +0x22: its index in the variations
     u32 unk24 = 0;
-    u32 slots2cCount = 0;                                  // +0x28
+    u32 attributeCount = 0;                                // +0x28
     u32 unk2c = 0;
-    const ShaderLocationEntry* pSlots2c = nullptr;         // +0x30
-    u32 slots38Count = 0;                                  // +0x38
+    const ShaderLocationEntry* pAttributeLocations = nullptr;   // +0x30
+    u32 constantCount = 0;                                 // +0x38
     u32 unk3c = 0;
-    const ShaderLocationEntry* pSlots38 = nullptr;         // +0x40
+    const ShaderLocationEntry* pConstantOffsets = nullptr; // +0x40
     u32 uniformCount = 0;                                  // +0x48
     u32 unk4c = 0;
     const ShaderLocationEntry* pUniformLocations = nullptr;   // +0x50: the uniform blocks' locations, by slot
@@ -253,9 +253,9 @@ struct ShaderProgram {
     u32 textureCount = 0;                                  // +0x68
     u32 unk6c = 0;
     const ShaderLocationEntry* pTextureLocations = nullptr;   // +0x70: the textures' locations, by slot (-1: no texture)
-    u32 slots50Count = 0;                                  // +0x78
+    u32 imageCount = 0;                                    // +0x78
     u32 unk7c = 0;
-    const ShaderLocationEntry* pSlots50 = nullptr;         // +0x80
+    const ShaderLocationEntry* pImageLocations = nullptr;  // +0x80
     ShaderProgramStage stages[3];             // +0x88: vertex, task, compute or stage 8; geometry or mesh; fragment
     u8 unkb8[8] = {};
     NvnProgramObject nvnProgram = {};         // +0xc0
@@ -272,7 +272,7 @@ struct ShaderProgram {
     }
 
     // The offset of constant `index` in the system's constants, LocationWord::kNone for none
-    u32 GetConstantOffset(u32 index) const { return pSlots38[slots38Count > index ? index : 0u].location; }
+    u32 GetConstantOffset(u32 index) const { return pConstantOffsets[constantCount > index ? index : 0u].location; }
 
     // The location of texture slot index (slot 0's past the program's count)
     s32 GetTextureLocation(u32 index) const {

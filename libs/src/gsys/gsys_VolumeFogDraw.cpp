@@ -137,7 +137,7 @@ private:
     }
     void BindImage(const agl::ShaderProgram& program, u32 slot, agl::record::Image& image) {
         agl::record::ResolveProgram(program.state.lock, program);
-        agl::BindImage(image.Get(), m_Holder, program.pSlots50[slot < program.slots50Count ? slot : 0u].location, 0);
+        agl::BindImage(image.Get(), m_Holder, program.pImageLocations[slot < program.imageCount ? slot : 0u].location, 0);
     }
     void Dispatch(s32 x, s32 y, s32 z) { nn::gfx::CommandBuffer(m_Holder.pCommands).Dispatch(x, y, z); }
     void WaitForWrite(agl::record::Image& image) {
@@ -170,7 +170,7 @@ void VolumeDraw::BindInputs(const agl::ShaderProgram& program) {
     BindTexture(program, Texture_Water, &m_Scene.pWaterVolumes->texture);
     BindUniforms(program, Uniform_Context, m_Fog.contextBlock);
     agl::ViewCamera& camera = *m_View.pCameras;
-    camera.flags46a = camera.flags46a | agl::ViewCameraFlag::Used;
+    camera.flags = camera.flags | agl::ViewCameraFlag::Used;
     BindUniforms(program, Uniform_Camera, camera.viewBlock);
     EnvUniformBlock& env = m_View.envBlocks[0];
     if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_ACQ_REL) == 0) m_View.WriteEnvBlock(0);

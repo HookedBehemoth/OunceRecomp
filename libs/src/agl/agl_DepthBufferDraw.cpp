@@ -90,7 +90,7 @@ void BindQuad(DrawHolder& holder) {
 /// The images from a slot of the program on
 void BindImages(DrawHolder& holder, const ShaderProgram& program, TextureImage* pImages, s32 count) {
     record::ResolveProgram(program.state.lock, program);
-    const u32 location = program.pSlots50[0].location;
+    const u32 location = program.pImageLocations[0].location;
     for (s32 i = 0; i < count; ++i) {
         if (!BindImage(pImages[i], holder, location, i)) return;
     }

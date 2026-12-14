@@ -173,7 +173,7 @@ private:
     }
     void Barrier(u32 bits) { nn::gfx::CommandBuffer(holder.pCommands).Barrier(bits); }
     void SetViewport() {
-        const bool clearsToZero = NN_UTIL_HAS_ANY(view.pCameras->flags46a, agl::ViewCameraFlag::ProjectionSign);
+        const bool clearsToZero = NN_UTIL_HAS_ANY(view.pCameras->flags, agl::ViewCameraFlag::ProjectionSign);
         agl::record::BeginView(view.pViewport, holder, view.pViewport528, clearsToZero);
     }
     void WriteTextures(s32 pass) { view.WriteTextureTable(static_cast<u32>(pass)); }
@@ -241,7 +241,7 @@ void OpaqueXluStep::EndViewTarget() {
 void OpaqueXluStep::Prepare() {
     const RenderPassConfigEntry& entry = GetEntry();
     if ((entry.flags & RenderPassConfigEntry::Flag_HasSceneDepth) == 0) {
-        const u32 cameraKind = NN_UTIL_HAS_ANY(view.pCameras->flags46a, agl::ViewCameraFlag::ProjectionSign) ? 2u : 0u;
+        const u32 cameraKind = NN_UTIL_HAS_ANY(view.pCameras->flags, agl::ViewCameraFlag::ProjectionSign) ? 2u : 0u;
         const u32 targetKind = view.pViewport != nullptr ? 1u : 0u;
         PrepareSceneDepth(config, holder, view.viewSlot, cameraKind + targetKind, view.pCameras->frustum);
         TellListener(kPoint_Start);

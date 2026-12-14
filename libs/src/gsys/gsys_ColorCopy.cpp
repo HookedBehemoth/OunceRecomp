@@ -40,7 +40,7 @@ bool AreLayersDrawn() {
 void BeginView(const ColorCopyEvent& event) {
     const RmViewRecord& view = *event.pView;
     agl::record::BeginView(view.pViewport, *event.pHolder, view.pViewport528,
-                           NN_UTIL_HAS_ANY(view.pCameras->flags46a, agl::ViewCameraFlag::ProjectionSign));
+                           NN_UTIL_HAS_ANY(view.pCameras->flags, agl::ViewCameraFlag::ProjectionSign));
 }
 
 void EndView(const ColorCopyEvent& event) {
@@ -103,7 +103,7 @@ void ColorCopyPass::MakeResult(const ColorCopyEvent& event) {
     }
     if ((pResult->flags & Result::Flag_Textures) != 0) {
         RenderViewCamera& camera = *view.pCameras;
-        camera.flags46a = camera.flags46a | agl::ViewCameraFlag::Used;
+        camera.flags = camera.flags | agl::ViewCameraFlag::Used;
         ResultInput input;
         input.pLinearDepth = &config.GetEntry(view.viewSlot).depthBuffer.linearDepth;
         input.pViewBlock = &camera.viewBlock;
