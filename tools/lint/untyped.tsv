@@ -50,7 +50,7 @@ libs/include/engine/engine_Job.h	1	4	0
 libs/include/engine/engine_Resource.h	96	6	0
 libs/include/engine/engine_System.h	0	14	0
 libs/include/game/game_ActorJudge.h	26	0	0
-libs/include/game/game_ActorModelGroup.h	17	2	0
+libs/include/game/game_ActorModelGroup.h	17	1	0
 libs/include/game/game_GameData.h	6	0	0
 libs/include/game/game_MovieRenderer.h	2	2	0
 libs/include/game/game_PreActorBakes.h	5	0	0
@@ -95,7 +95,7 @@ libs/include/gsys/gsys_FoliageRes.h	9	5	1
 libs/include/gsys/gsys_FrameRecording.h	0	0	1
 libs/include/gsys/gsys_FrameTimer.h	4	0	1
 libs/include/gsys/gsys_GameLayer3D.h	2	56	0
-libs/include/gsys/gsys_GameScene.h	1	39	0
+libs/include/gsys/gsys_GameScene.h	1	31	0
 libs/include/gsys/gsys_HeightMap.h	1	0	1
 libs/include/gsys/gsys_JobRecord.h	32	0	0
 libs/include/gsys/gsys_LensFlare.h	32	0	6
@@ -107,7 +107,7 @@ libs/include/gsys/gsys_MaterialBind.h	3	1	2
 libs/include/gsys/gsys_ModelActorInfo.h	15	0	0
 libs/include/gsys/gsys_ModelAnims.h	0	1	0
 libs/include/gsys/gsys_ModelComponent.h	2	0	0
-libs/include/gsys/gsys_ModelGroup.h	8	0	0
+libs/include/gsys/gsys_ModelGroup.h	6	0	0
 libs/include/gsys/gsys_ModelItems.h	4	1	0
 libs/include/gsys/gsys_ModelResource.h	20	0	0
 libs/include/gsys/gsys_ModelShaderSet.h	17	1	1
@@ -300,7 +300,7 @@ libs/src/g3d/g3d_ShapeObj.cpp	6	4	0
 libs/src/g3d/g3d_SkeletalAnimBlender.cpp	0	1	0
 libs/src/g3d/g3d_SkeletonObj.cpp	1	2	0
 libs/src/game/game_ActorJudge.cpp	19	0	0
-libs/src/game/game_ActorModelGroup.cpp	20	0	0
+libs/src/game/game_ActorModelGroup.cpp	19	0	0
 libs/src/game/game_ActorState.cpp	5	0	0
 libs/src/game/game_MovieRenderer.cpp	3	2	0
 libs/src/game/game_PreActorBakes.cpp	3	0	0
@@ -416,7 +416,7 @@ libs/src/gsys/gsys_RenderJobs.cpp	0	1	0
 libs/src/gsys/gsys_RenderPipeline.cpp	12	0	0
 libs/src/gsys/gsys_RenderPipelineBegin.cpp	7	0	0
 libs/src/gsys/gsys_RenderPipelineBiases.cpp	13	0	0
-libs/src/gsys/gsys_RenderPipelineBuild.cpp	59	2	0
+libs/src/gsys/gsys_RenderPipelineBuild.cpp	58	2	0
 libs/src/gsys/gsys_RenderPipelineCreate.cpp	1	0	0
 libs/src/gsys/gsys_RenderPipelineFrame.cpp	2	0	0
 libs/src/gsys/gsys_RenderPipelineFrameJobs.cpp	2	0	0
