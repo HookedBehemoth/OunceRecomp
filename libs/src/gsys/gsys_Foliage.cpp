@@ -737,17 +737,17 @@ u8* GetMemberData(const agl::UniformBlock& block, s32 member) {
 
 namespace {
 
-void WriteMemberWord(const agl::UniformBlock& block, s32 member, u32 value) {
+void WriteMemberWord(const agl::UniformBlock& block, FoliageCtxMember member, u32 value) {
     nn::util::CopyMemory(GetMemberData(block, member), &value, 4u);
 }
 
-void WriteMemberFloat(const agl::UniformBlock& block, s32 member, f32 value) {
+void WriteMemberFloat(const agl::UniformBlock& block, FoliageCtxMember member, f32 value) {
     nn::util::CopyMemory(GetMemberData(block, member), &value, 4u);
 }
 
 // The member's array of vec4s
-void WriteMemberVectors(const agl::UniformBlock& block, s32 member, const nn::util::Float4* pValues, s32 count) {
-    block.WriteMemberVectors(member, pValues, count);
+void WriteMemberVectors(const agl::UniformBlock& block, FoliageCtxMember member, const nn::util::Float4* pValues, s32 count) {
+    block.WriteMemberVectors(static_cast<s32>(member), pValues, count);
 }
 
 // The element size of a block's copies: its size aligned up to its alignment
@@ -1159,7 +1159,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
             viewProjection[row].w = MultiplyAdd3(p[3], viewMatrix.m[0][3], p[0], viewMatrix.m[1][3], p[1], viewMatrix.m[2][3], p[2]);
         }
         WriteMemberVectors(block, FoliageCtxMember::ViewProjection, viewProjection, 4);
-        WriteMemberVectors(block, FoliageCtxMember::Planes, view.planes, 6);
+        WriteMemberVectors(block, FoliageCtxMember::Frustums, view.planes, 6);
         WriteMemberVectors(block, FoliageCtxMember::CascadePlanes, view.cascadePlanes, 18);
         WriteMemberWord(block, FoliageCtxMember::CopyIndex, 0);
 
@@ -1174,12 +1174,12 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         sunDots.y = dot1 < 0.0f ? 0.0f : dot1;
         sunDots.z = dot4 < 0.0f ? 0.0f : dot4;
         sunDots.w = dot5 < 0.0f ? 0.0f : dot5;
-        nn::util::CopyMemory(GetMemberData(block, FoliageCtxMember::SunPlaneDots), &sunDots, sizeof(sunDots));
-        nn::util::CopyMemory(GetMemberData(block, FoliageCtxMember::Eye), &view.eye, sizeof(view.eye));
+        nn::util::CopyMemory(GetMemberData(block, FoliageCtxMember::ViewFrustumShadowMarginScale), &sunDots, sizeof(sunDots));
+        nn::util::CopyMemory(GetMemberData(block, FoliageCtxMember::LodViewPos), &view.eye, sizeof(view.eye));
         nn::util::CopyMemory(GetMemberData(block, FoliageCtxMember::Unk2), &view.unk01c, sizeof(view.unk01c));
         const nn::util::Float4 one = {1.0f, 1.0f, 1.0f, 1.0f};
         nn::util::CopyMemory(GetMemberData(block, FoliageCtxMember::One), &one, sizeof(one));
-        WriteMemberWord(block, FoliageCtxMember::Flags, flags | static_cast<u32>(flags1c) << 18);
+        WriteMemberWord(block, FoliageCtxMember::DebugFlag, flags | static_cast<u32>(flags1c) << 18);
 
         // the wind (the last frame's words without a source)
         const FoliageWindManager* pWind = s_pFoliageWindManager;
@@ -1188,7 +1188,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
             wind1 = pWind->pSource->GetWind(1);
         }
         const nn::util::Float4 wind[2] = {wind0, wind1};
-        WriteMemberVectors(block, FoliageCtxMember::Wind, wind, 2);
+        WriteMemberVectors(block, FoliageCtxMember::WindParam, wind, 2);
 
         // the global parameters
         FoliageGlobalParam param;
@@ -1391,8 +1391,8 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         param.rangeLowTree12 = range12;
         param.impostorTransRate = impostorTransRate;
         param.impostorTransRateNoShdw = impostorTransRateNoShdw;
-        WriteMemberWord(block, FoliageCtxMember::FrameCount, frameCount);
-        WriteMemberFloat(block, FoliageCtxMember::StepRate, stepRate);
+        WriteMemberWord(block, FoliageCtxMember::CurrFrameCount, frameCount);
+        WriteMemberFloat(block, FoliageCtxMember::CurrFrameStepRate, stepRate);
 
         const FoliageGridRecord& grid5 = pScene->grids[5];
         param.unk190[0] = grid5.unk20;

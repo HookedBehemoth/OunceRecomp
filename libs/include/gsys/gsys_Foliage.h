@@ -1704,22 +1704,28 @@ static_assert(sizeof(FoliageBindlessData) == 0x180);
 
 // The UboCtx members (UniformBlockLayout order), with the names the foliage programs' reflection gives (FoliageShader
 // .sharcb, tools/dump/sharcb.py --blocks --block UboCtx); members 0, 2, 3 and 12 are read by none of them
-namespace FoliageCtxMember {
-constexpr s32 ViewProjection = 0;
-constexpr s32 Eye = 1;                 // +0x40: cLodViewPos
-constexpr s32 Unk2 = 2;
-constexpr s32 CopyIndex = 3;
-constexpr s32 Flags = 4;               // +0x60: cDebugFlag
-constexpr s32 FrameCount = 5;          // +0x64: cFoliageCurrFrameCount
-constexpr s32 StepRate = 6;            // +0x68: cFoliageCurrFrameStepRate
-constexpr s32 Wind = 7;                // +0x70: cFoliageWindParam
-constexpr s32 GlobalParam = 8;         // +0x90: cFoliageGlobalParam
-constexpr s32 Planes = 9;              // +0x4c0: cFrustums, with the cascade planes (four frustums of six planes)
-constexpr s32 CascadePlanes = 10;
-constexpr s32 SunPlaneDots = 11;       // +0x640: cViewFrustumShadowMarginScale
-constexpr s32 One = 12;
-constexpr s32 SubgroupsPerType = 13;   // +0x660: cSubgroupsPerType
-}  // namespace FoliageCtxMember
+enum class FoliageCtxMember : s32 {
+    ViewProjection = 0,
+    LodViewPos = 1,                     // +0x40: cLodViewPos
+    Unk2 = 2,
+    CopyIndex = 3,
+    DebugFlag = 4,                      // +0x60: cDebugFlag
+    CurrFrameCount = 5,                 // +0x64: cFoliageCurrFrameCount
+    CurrFrameStepRate = 6,              // +0x68: cFoliageCurrFrameStepRate
+    WindParam = 7,                      // +0x70: cFoliageWindParam
+    GlobalParam = 8,                    // +0x90: cFoliageGlobalParam
+    Frustums = 9,                       // +0x4c0: cFrustums (the view's six planes, then the cascades')
+    CascadePlanes = 10,                 // (cFrustums' other three frustums)
+    ViewFrustumShadowMarginScale = 11,  // +0x640: cViewFrustumShadowMarginScale
+    One = 12,
+    SubgroupsPerType = 13,              // +0x660: cSubgroupsPerType
+};
+inline u32 GetMemberStride(const agl::UniformBlock& block, FoliageCtxMember member) {
+    return GetMemberStride(block, static_cast<s32>(member));
+}
+inline u8* GetMemberData(const agl::UniformBlock& block, FoliageCtxMember member) {
+    return GetMemberData(block, static_cast<s32>(member));
+}
 
 // The engine's singletons the UboCtx update reads (defined by the integration; weak defaults: empty objects)
 struct NamedFlagTable;
