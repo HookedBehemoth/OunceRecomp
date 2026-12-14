@@ -312,12 +312,12 @@ void DisplayFrame::ProcDraw() {
         }
 
         // (the method tree manager as its own class: the type object, made at its first use, is that class's)
-        if (hr_pDrawTreeTag == nullptr) hr_pDrawTreeTag = engine::pDrawTreeTagValue;
-        u8* pRoot = static_cast<u8*>(pMethodTreeMgr->Cast(reinterpret_cast<const sead::RuntimeTypeInfo*>(&hr_pDrawTreeTag)));
-        void* pTreeMutex = *reinterpret_cast<void* const*>(pRoot + 0x248);
-        if (pTreeMutex != nullptr) nn::os::LockMutex(static_cast<nn::os::MutexType*>(pTreeMutex));
-        engine::sead_method_tree_call(pRoot + 0x1d8);
-        if (pTreeMutex != nullptr) nn::os::UnlockMutex(static_cast<nn::os::MutexType*>(pTreeMutex));
+        if (sead::s_MethodTreeMgrType.pVtable == nullptr) sead::s_MethodTreeMgrType.pVtable = engine::pDrawTreeTagValue;
+        sead::MethodTreeMgr* pTrees = pMethodTreeMgr->Cast(&sead::s_MethodTreeMgrType);
+        nn::os::MutexType* pTreeMutex = pTrees->pTreeMutex;
+        if (pTreeMutex != nullptr) nn::os::LockMutex(pTreeMutex);
+        engine::sead_method_tree_call(&pTrees->drawRoot);
+        if (pTreeMutex != nullptr) nn::os::UnlockMutex(pTreeMutex);
 
         if (pFrameBuffer != nullptr) pFrameBuffer->UnbindFrame(holder);
         if (const RenderBuffer* pTarget = pWindowBlit != nullptr ? pWindowBlit : pFrameBuffer; pTarget != nullptr) {

@@ -8,6 +8,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_GameLayer.h"
+#include "sead/sead_Framework.h"
 #include "agl/agl_GraphicsSettings.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_UniformRing.h"
@@ -82,6 +83,10 @@ namespace nn::gfx {
 void OnTextureInitialize(const Texture*, const TextureInfoData&) {}
 
 }  // namespace nn::gfx
+
+namespace sead {
+RuntimeTypeInfo s_MethodTreeMgrType;
+}  // namespace sead
 
 namespace agl {
 

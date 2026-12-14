@@ -254,5 +254,4 @@
     ENGINE_SLOT(pPipelineManager) \
     ENGINE_SLOT(pDrawGlobals) \
     ENGINE_SLOT(pPipelineList) \
-    ENGINE_SLOT(pArenaSlots) \
-    ENGINE_SLOT(pDrawTreeTag)
+    ENGINE_SLOT(pArenaSlots)

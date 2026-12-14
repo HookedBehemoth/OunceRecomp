@@ -23,14 +23,29 @@ struct RuntimeTypeInfo {
     const void* pVtable = nullptr;
 };
 
+/// A method tree's node (sead::MethodTreeNode), which the game's code calls with its children (its size as the
+/// manager's layout bounds it)
+struct MethodTreeNode {
+    u8 reserved00[0x70];
+};
+
 /// sead::MethodTreeMgr, the calc and draw method trees (the framework's +0x40, 0x418 bytes: the calc tree at +0x28, the
 /// draw tree at +0x1d8)
 struct GUEST_CLASS(vt_sead_method_tree_mgr) MethodTreeMgr {
-    /// The object as the class of the type, else null (+0x0: the draw tree tag's type is its own)
-    GUEST_VIRTUAL(0x0) void* Cast(const RuntimeTypeInfo* pType) const;
+    u8 reserved000[0x1d8];
+    MethodTreeNode drawRoot;          // +0x1d8: the draw tree's root node
+    nn::os::MutexType* pTreeMutex;    // +0x248: the trees' lock, if any
+
+    /// The object as the class of the type (this object: the classes derive in one line), else null (+0x0)
+    GUEST_VIRTUAL(0x0) MethodTreeMgr* Cast(const RuntimeTypeInfo* pType) const;
     /// Both trees paused (their calc and draw) or neither (pauseAll, +0x30)
     GUEST_VIRTUAL(0x30) void PauseAll(bool pause);
 };
+static_assert(NN_OFFSETOF(MethodTreeMgr, drawRoot) == 0x1d8);
+static_assert(NN_OFFSETOF(MethodTreeMgr, pTreeMutex) == 0x248);
+
+/// The game's method tree manager class's type object (empty until its first use, which sets it to the class's table)
+__attribute__((weak)) extern RuntimeTypeInfo s_MethodTreeMgrType;
 
 /// What the framework's run takes besides the root task's creation (sead's Framework::RunArg)
 struct FrameworkRunArg {

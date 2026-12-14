@@ -22,6 +22,7 @@ struct GpuTimes;
 }  // namespace gsys
 namespace sead {
 class Random;
+struct MethodTreeNode;
 }  // namespace sead
 
 namespace engine {
@@ -262,7 +263,7 @@ ENGINE_SYSTEM_LIST(ENGINE_CALL)
 // Functions of the game not translated yet, called through the boundary (docs/boundary.md)
 GUEST_CALL(sead_persp_proj_inline_a) const void* projection_matrix(void* pProjection);   // (the matrix brought up to date)
 GUEST_CALL(debug_clear_color_bytes) const u8* debug_clear_color(void* pDebug);
-GUEST_CALL(sead_method_tree_call) void sead_method_tree_call(void* pNode);
+GUEST_CALL(sead_method_tree_call) void sead_method_tree_call(sead::MethodTreeNode* pNode);
 GUEST_CALL(gfx_immediate_wait) void gfx_immediate_wait(void* pList);
 GUEST_CALL(heap_alloc_ptr) void* heap_alloc(u64 size, void* pHeap, s32 align);
 GUEST_CALL(heap_new_in_heap) void* heap_new(u64 size, void* pHeap, s32 align);
