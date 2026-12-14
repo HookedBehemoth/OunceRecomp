@@ -19,7 +19,7 @@ file (0x1477e0100; I: the `Model/Foliage` carrier), and if ResFoliageScene `IsEn
 `gsys::FoliageCullContext::UpdateCtxBlocks` writes them, from its entry state. Not known where these come from:
 
 - +0x60 (debug flags; 0xd00a in Kokiri), +0xa0 (`f_803a8c20`), +0xa4 (`[g_84c9e180]` byte +0x16), +0xc0..+0x12c (arg0
-  +0x348..: the player point and boxes), +0x138.. (the files' Turf and Stone parameters), the stack values behind +0xb8,
+  +0x348..: the bend point and segments), +0x138.. (the files' Turf and Stone parameters), the stack values behind +0xb8,
   +0xbc, +0x158, +0x1c8, +0x1ec.
 - +0x70..+0x8c: the wind object's 8 words `[[[g_84c9e898]]+0x578]`+0x12bc.
 - The LOD object's defaults (135, 40, 30, 35, 40, 60, 10, 45 at 0x80587ed4); docked or handheld (`LodSetting_hh`).

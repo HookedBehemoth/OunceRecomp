@@ -1034,7 +1034,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         nn::util::CopyMemory(&impostorTransRate, &transRate, 4u);
         impostorTransRateNoShdw = pParam->Inherited<&FoliageStageParam::impostorTransRateNoShdw>();
     }
-    const f32 globalParam9c = mossBoost != 0 ? 30.0f : 22.0f;
+    const f32 mossDrawDistance = mossBoost != 0 ? 30.0f : 22.0f;
     const f32 directionScale2c = mossBoost != 0 ? 0.0023148148f : 0.0034814815f;
     const f32 directionScale28 = mossBoost != 0 ? 0.0046296297f : 0.006361111f;
 
@@ -1114,7 +1114,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         }
         const f32 stepPow0 = nn::util::math::pow(0.866f, stepRate);
         const f32 stepPow1 = nn::util::math::pow(0.99f, stepRate);
-        const f32 globalParam7c = (arg.overrideDistances & 1u) != 0 ? arg.globalParam7c : 100.0f;
+        const f32 unitDrawDistance = (arg.overrideDistances & 1u) != 0 ? arg.unitDrawDistance : 100.0f;
         const FoliageLodBands& lodBands = s_FoliageLodBands;
         const f32 fovyScale = view.fovyScale < FovyScaleMin ? FovyScaleMin : view.fovyScale;
 
@@ -1129,42 +1129,42 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         param.unk020 = unk034;
         param.unk028 = unk034 * directionScale28;
         param.unk02c = unk034 * directionScale2c;
-        param.unk030 = unk0348;
-        param.unk040.x = (unk036c.x + unk0354.x) * 0.5f;
-        param.unk040.y = (unk036c.y + unk0354.y) * 0.5f;
-        param.unk040.z = (unk036c.z + unk0354.z) * 0.5f;
-        param.unk050.x = (unk0378.x + unk0360.x) * 0.5f;
-        param.unk050.y = (unk0378.y + unk0360.y) * 0.5f;
-        param.unk050.z = (unk0378.z + unk0360.z) * 0.5f;
-        param.unk060 = unk0354;
+        param.bendPoint = bendPoint;
+        param.bendSegment0Middle.x = (bendSegment0End.x + bendSegment0Start.x) * 0.5f;
+        param.bendSegment0Middle.y = (bendSegment0End.y + bendSegment0Start.y) * 0.5f;
+        param.bendSegment0Middle.z = (bendSegment0End.z + bendSegment0Start.z) * 0.5f;
+        param.bendSegment1Middle.x = (bendSegment1End.x + bendSegment1Start.x) * 0.5f;
+        param.bendSegment1Middle.y = (bendSegment1End.y + bendSegment1Start.y) * 0.5f;
+        param.bendSegment1Middle.z = (bendSegment1End.z + bendSegment1Start.z) * 0.5f;
+        param.bendSegment0Start = bendSegment0Start;
         param.unk06c = fovyScale * (0.0018518518f * unk011c);
-        param.unk070 = unk0360;
-        param.unk07c = globalParam7c;
-        param.unk080 = unk036c;
-        param.unk08c = CalcBandEndScale(undergrowthBand.end, view.fovyScale);
-        param.unk090 = unk0378;
-        param.unk09c = globalParam9c;
+        param.bendSegment1Start = bendSegment1Start;
+        param.unitDrawDistance = unitDrawDistance;
+        param.bendSegment0End = bendSegment0End;
+        param.undergrowthEndScale = CalcBandEndScale(undergrowthBand.end, view.fovyScale);
+        param.bendSegment1End = bendSegment1End;
+        param.mossDrawDistance = mossDrawDistance;
 
         // the placement types' band values (defaults for zeros)
         const FoliageGridRecord& grid3 = pScene->grids[3];
-        f32 unk0a8 = grid3.fileValues[0];
-        f32 unk0ac = grid3.fileValues[1];
-        if (unk0a8 == 0.0f && grid3.fileValues[1] == 0.0f) {
-            unk0a8 = 0.28f;
-            unk0ac = 0.28f;
+        f32 turfLeanMin = grid3.fileValues[0];
+        f32 turfLeanMax = grid3.fileValues[1];
+        if (turfLeanMin == 0.0f && grid3.fileValues[1] == 0.0f) {
+            turfLeanMin = 0.28f;
+            turfLeanMax = 0.28f;
         }
-        f32 unk0b0 = grid3.fileValues[2];
-        f32 unk0b4 = grid3.fileValues[3];
-        f32 unk0b8 = grid3.fileValues[4];
-        f32 unk0bc = grid3.fileValues[5];
-        const bool unk0b8Unset = grid3.fileValues[5] == 0.0f && unk0b8 == 0.0f;
-        if (unk0b0 == 0.0f && unk0b4 == 0.0f) {
-            unk0b0 = 0.5f;
-            unk0b4 = 0.2f;
+        f32 turfHeightMin = grid3.fileValues[2];
+        f32 turfHeightMax = grid3.fileValues[3];
+        f32 turfTallHeightMin = grid3.fileValues[4];
+        f32 turfTallHeightMax = grid3.fileValues[5];
+        const bool turfTallHeightUnset = grid3.fileValues[5] == 0.0f && turfTallHeightMin == 0.0f;
+        if (turfHeightMin == 0.0f && turfHeightMax == 0.0f) {
+            turfHeightMin = 0.5f;
+            turfHeightMax = 0.2f;
         }
-        if (unk0b8Unset) {
-            unk0b8 = 0.2f;
-            unk0bc = 0.2f;
+        if (turfTallHeightUnset) {
+            turfTallHeightMin = 0.2f;
+            turfTallHeightMax = 0.2f;
         }
         f32 turfDensity = 50.0f;
         f32 turfMinBlades = 0.0f;
@@ -1174,12 +1174,12 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
             turfMinBlades = (static_cast<f32>(minBlades) + 0.0001f) / turfDensity;
         }
         param.turfDensity = turfDensity;
-        param.unk0a8 = unk0a8;
-        param.unk0ac = unk0ac;
-        param.unk0b0 = unk0b0;
-        param.unk0b4 = unk0b4;
-        param.unk0b8 = unk0b8;
-        param.unk0bc = unk0bc;
+        param.turfLeanMin = turfLeanMin;
+        param.turfLeanMax = turfLeanMax;
+        param.turfHeightMin = turfHeightMin;
+        param.turfHeightMax = turfHeightMax;
+        param.turfTallHeightMin = turfTallHeightMin;
+        param.turfTallHeightMax = turfTallHeightMax;
         param.turfDensityInverse = 200.0f / turfDensity;
         param.turfMinBlades = turfMinBlades;
         param.turf1PolyLen = turf1PolyLen;
@@ -1207,8 +1207,8 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         param.unk110 = unk0384;
         param.unk11c = unk039c * unk039c;
         param.unk120 = unk0390;
-        param.unk130 = fovyScale * 0.014814815f;
-        param.unk134 = fovyScale * 0.005555555f;
+        param.leafDetailSizeScale = fovyScale * 0.014814815f;
+        param.leafMinSizeScale = fovyScale * 0.005555555f;
         param.undergrowth8DistCoef = undergrowth8DistCoef;
         param.leafShadowMarginEx = leafShadowMarginEx;
         const FoliageGridRecord& grid4 = pScene->grids[4];

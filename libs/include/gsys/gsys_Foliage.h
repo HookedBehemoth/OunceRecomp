@@ -370,7 +370,7 @@ struct FoliageCtxArg {
     f32 distOrnament = 0.0f;                     // +0x20
     f32 distLowTreeShootLeaf = 0.0f;             // +0x24
     f32 distLowTree = 0.0f;                      // +0x28
-    f32 globalParam7c = 0.0f;                    // +0x2c: the global parameters' +0x7c (else 100)
+    f32 unitDrawDistance = 0.0f;                 // +0x2c: the global parameters' unitDrawDistance (else 100)
     u8 clearFlags = 0;                           // +0x30: clears the flags word's bits 1 and 3
     u8 flags31 = 0;                              // +0x31: the flags word's bits 5..
 };
@@ -1394,7 +1394,7 @@ void BindStorageBlockListByName(agl::DrawHolder& holder, const agl::ShaderProgra
 
 // ---- The UboCtx update (vegetation_ctx_update) ------------------------------------------------------------------
 
-static_assert(NN_OFFSETOF(FoliageCtxArg, globalParam7c) == 0x2c);
+static_assert(NN_OFFSETOF(FoliageCtxArg, unitDrawDistance) == 0x2c);
 static_assert(NN_OFFSETOF(FoliageCtxArg, flags31) == 0x31);
 
 // An object of the culling context's list: a FoliageDrawer (the update for a view does nothing in any of the classes).
@@ -1470,7 +1470,9 @@ static_assert(sizeof(FoliageLineLightEntry) == 0x20);
 constexpr s32 FoliagePointLightMax = 8;
 constexpr s32 FoliageLineLightMax = 12;
 
-// The global parameters (cFoliageGlobalParam, 0x430 bytes: UboCtx member 8)
+// The global parameters (cFoliageGlobalParam, 0x430 bytes: UboCtx member 8). Named for what the FoliageShader programs
+// do with them (tools/dump/sharcb.py, tools/shaders/cbufreads); none of them reads +0x14's neighbours +0x28, +0x2c,
+// +0x6c, +0xcc, +0x110..+0x12c, +0x140, +0x144, +0x160 and +0x190 (the Foliage.bfsha draws may)
 struct FoliageGlobalParam {
     f32 turfEndScale = 0.0f;                     // +0x000
     f32 band1EndScale = 0.0f;                    // +0x004
@@ -1484,28 +1486,28 @@ struct FoliageGlobalParam {
     u32 unk024 = 0;
     f32 unk028 = 0.0f;                           // +0x028
     f32 unk02c = 0.0f;                           // +0x02c
-    nn::util::Float3 unk030{};                   // +0x030: the context's +0x348
+    nn::util::Float3 bendPoint{};                // +0x030: impostors and leaves bend away from it (up to 0.85 above)
     u32 unk03c = 0;
-    nn::util::Float3 unk040{};                   // +0x040: midpoints of the context's +0x354 / +0x36c
+    nn::util::Float3 bendSegment0Middle{};       // +0x040: the leaves bend away from the segments' middles
     u32 unk04c = 0;
-    nn::util::Float3 unk050{};                   // +0x050: of +0x360 / +0x378
+    nn::util::Float3 bendSegment1Middle{};       // +0x050
     u32 unk05c = 0;
-    nn::util::Float3 unk060{};                   // +0x060: the context's +0x354
+    nn::util::Float3 bendSegment0Start{};        // +0x060: turf bends away from these two segments
     f32 unk06c = 0.0f;                           // +0x06c
-    nn::util::Float3 unk070{};                   // +0x070: +0x360
-    f32 unk07c = 0.0f;                           // +0x07c
-    nn::util::Float3 unk080{};                   // +0x080: +0x36c
-    f32 unk08c = 0.0f;                           // +0x08c
-    nn::util::Float3 unk090{};                   // +0x090: +0x378
-    f32 unk09c = 0.0f;                           // +0x09c
+    nn::util::Float3 bendSegment1Start{};        // +0x070
+    f32 unitDrawDistance = 0.0f;                 // +0x07c: units farther are not drawn (flag bit 1: 800)
+    nn::util::Float3 bendSegment0End{};          // +0x080
+    f32 undergrowthEndScale = 0.0f;              // +0x08c: Undergrowth cells past twice it are not drawn
+    nn::util::Float3 bendSegment1End{};          // +0x090
+    f32 mossDrawDistance = 0.0f;                 // +0x09c: Moss cells farther are not drawn (30 or 22)
     u32 unk0a0 = 0;
     f32 turfDensity = 0.0f;                      // +0x0a4
-    f32 unk0a8 = 0.0f;                           // +0x0a8: the grid records' band values
-    f32 unk0ac = 0.0f;                           // +0x0ac
-    f32 unk0b0 = 0.0f;                           // +0x0b0
-    f32 unk0b4 = 0.0f;                           // +0x0b4
-    f32 unk0b8 = 0.0f;                           // +0x0b8
-    f32 unk0bc = 0.0f;                           // +0x0bc
+    f32 turfLeanMin = 0.0f;                      // +0x0a8: the Turf file's words 2..7: a blade's lean
+    f32 turfLeanMax = 0.0f;                      // +0x0ac
+    f32 turfHeightMin = 0.0f;                    // +0x0b0: a blade's height, by a record byte
+    f32 turfHeightMax = 0.0f;                    // +0x0b4
+    f32 turfTallHeightMin = 0.0f;                // +0x0b8: added, by a record byte to the 10th power
+    f32 turfTallHeightMax = 0.0f;                // +0x0bc
     f32 turfDensityInverse = 0.0f;               // +0x0c0: 200 / TurfDensity
     f32 turfMinBlades = 0.0f;                    // +0x0c4: (TurfMinBlades + 0.0001) / TurfDensity
     u32 turf1PolyLen = 0;                        // +0x0c8
@@ -1523,8 +1525,8 @@ struct FoliageGlobalParam {
     f32 unk11c = 0.0f;                           // +0x11c
     nn::util::Float3 unk120{};                   // +0x120: +0x390
     u32 unk12c = 0;
-    f32 unk130 = 0.0f;                           // +0x130
-    f32 unk134 = 0.0f;                           // +0x134
+    f32 leafDetailSizeScale = 0.0f;              // +0x130: a leaf this large per distance is marked 64
+    f32 leafMinSizeScale = 0.0f;                 // +0x134: smaller leaves are scaled up to it (at most 10x)
     u32 undergrowth8DistCoef = 0;                // +0x138
     u32 leafShadowMarginEx = 0;                  // +0x13c
     f32 unk140 = 0.0f;                           // +0x140
@@ -1550,7 +1552,7 @@ struct FoliageGlobalParam {
     u32 unk2ac = 0;
     FoliageLineLightEntry lineLights[FoliageLineLightMax]{};      // +0x2b0
 };
-static_assert(NN_OFFSETOF(FoliageGlobalParam, unk030) == 0x30);
+static_assert(NN_OFFSETOF(FoliageGlobalParam, bendPoint) == 0x30);
 static_assert(NN_OFFSETOF(FoliageGlobalParam, turfDensity) == 0xa4);
 static_assert(NN_OFFSETOF(FoliageGlobalParam, direction) == 0xd0);
 static_assert(NN_OFFSETOF(FoliageGlobalParam, nearBand) == 0xe8);
@@ -1764,11 +1766,11 @@ struct FoliageCullContext {
     u8 unk0330[0x338 - 0x330] = {};
     FoliageScene* pScene = nullptr;              // +0x0338
     FoliageMeshObjects* pMeshObjects = nullptr;  // +0x0340
-    nn::util::Float3 unk0348{};                  // +0x0348: the global parameters' +0x30
-    nn::util::Float3 unk0354{};                  // +0x0354
-    nn::util::Float3 unk0360{};                  // +0x0360
-    nn::util::Float3 unk036c{};                  // +0x036c
-    nn::util::Float3 unk0378{};                  // +0x0378
+    nn::util::Float3 bendPoint{};                // +0x0348: the global parameters' bendPoint
+    nn::util::Float3 bendSegment0Start{};        // +0x0354: the two segments the turf bends away from
+    nn::util::Float3 bendSegment1Start{};        // +0x0360
+    nn::util::Float3 bendSegment0End{};          // +0x036c
+    nn::util::Float3 bendSegment1End{};          // +0x0378
     nn::util::Float3 unk0384{};                  // +0x0384
     nn::util::Float3 unk0390{};                  // +0x0390
     f32 unk039c = 0.0f;                          // +0x039c
@@ -1825,7 +1827,7 @@ static_assert(NN_OFFSETOF(FoliageCullContext, pDrawViews) == 0x290);
 static_assert(NN_OFFSETOF(FoliageCullContext, flags) == 0x138);
 static_assert(NN_OFFSETOF(FoliageCullContext, objectCount) == 0x278);
 static_assert(NN_OFFSETOF(FoliageCullContext, ppObjects) == 0x280);
-static_assert(NN_OFFSETOF(FoliageCullContext, unk0348) == 0x348);
+static_assert(NN_OFFSETOF(FoliageCullContext, bendPoint) == 0x348);
 static_assert(NN_OFFSETOF(FoliageCullContext, unk039c) == 0x39c);
 static_assert(NN_OFFSETOF(FoliageCullContext, pointLightMutex) == 0x3a8);
 static_assert(NN_OFFSETOF(FoliageCullContext, pointLightListIndex) == 0x3c8);
