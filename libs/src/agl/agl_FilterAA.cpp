@@ -150,22 +150,6 @@ u32 GetGroups16(f32 size) {
     return static_cast<u32>(whole + ((groups != static_cast<f32>(whole) && groups >= 0.0f) ? 1 : 0));
 }
 
-/// A viewport of the rectangle from the corner at (x, y) (f_80dd9840)
-Viewport MakeRectangle(f32 x, f32 y, f32 width, f32 height) {
-    const f32 x1 = width + x;
-    const f32 y1 = height + y;
-    Viewport viewport;
-    viewport.vtable = record::GetViewportVirtuals();
-    viewport.bounds.x0 = x1 <= x ? x1 : x;
-    viewport.bounds.y0 = y1 <= y ? y1 : y;
-    viewport.bounds.x1 = x1 <= x ? x : x1;
-    viewport.bounds.y1 = y1 <= y ? y : y1;
-    viewport.bounds.mode = s_ViewportMode;
-    viewport.bounds.depthNear = 0.0f;
-    viewport.bounds.depthFar = 1.0f;
-    return viewport;
-}
-
 /// The view's buffer of its color target alone, over the rectangle
 void SetBufferArea(FilterAAView& view, const Viewport& area) {
     for (s32 i = 1; i < RenderBuffer::ColorTargetCount; ++i) view.buffer.SetRenderTargetColor(i, nullptr);
@@ -248,7 +232,7 @@ void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawA
     f32 pixels[2];
     CalcPixelSize(pixels, *arg.pViewport, *arg.pTarget);
     const f32 targetSize[2] = {static_cast<f32>(static_cast<u32>(pixels[0])), static_cast<f32>(static_cast<u32>(pixels[1]))};
-    const Viewport colorArea = MakeRectangle(0.0f, 0.0f, size[0], size[1]);
+    const Viewport colorArea = record::MakeRectangle(0.0f, 0.0f, size[0], size[1]);
 
     const bool isCompute = lineCompute != 0;
     const bool hasStencil = !isCompute && lineStencil != 0;
@@ -354,7 +338,7 @@ void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawA
         pStorage = allocate("edgeStorage", lineFormat == 0 ? kFormat_StorageB : kFormat_StorageA, kStorageWidth, storageRows,
                             engine::TexturePlace::LineMapEdgeStorage);
         // the line counts cleared
-        const Viewport countsArea = MakeRectangle(0.0f, 0.0f, static_cast<f32>(view.lineCounts.shape.GetShownWidth()),
+        const Viewport countsArea = record::MakeRectangle(0.0f, 0.0f, static_cast<f32>(view.lineCounts.shape.GetShownWidth()),
                                                   static_cast<f32>(view.lineCounts.shape.GetShownHeight()));
         SetBufferArea(view, countsArea);
         view.target.Show(view.lineCounts, 0, 0);

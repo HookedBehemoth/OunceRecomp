@@ -70,8 +70,8 @@ void DepthGridView::Set(const sead::Frustum& frustum) {
     unk214 = isReversed ? lowDepth : highDepth;
     unk200 = isReversed ? nearZ : farZ;
     unk204 = isReversed ? range : -range;
-    unk208 = isReversed ? farZ : nearZ;
-    unk20c = invRange * (isReversed ? -nearZ : farZ);
+    depthNearDistance = isReversed ? farZ : nearZ;
+    depthScale = invRange * (isReversed ? -nearZ : farZ);
     nearTimesFar = nearZ * farZ;
 }
 

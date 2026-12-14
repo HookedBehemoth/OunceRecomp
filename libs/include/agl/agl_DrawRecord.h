@@ -93,6 +93,21 @@ u64 GetViewportVirtuals();
 /// The whole area of a target of this size
 Viewport MakeViewport(f32 width, f32 height);
 Viewport MakeViewport(const RenderBuffer& buffer);
+/// A viewport of the rectangle from the corner at (x, y) (f_80dd9840)
+inline Viewport MakeRectangle(f32 x, f32 y, f32 width, f32 height) {
+    const f32 x1 = width + x;
+    const f32 y1 = height + y;
+    Viewport viewport;
+    viewport.vtable = GetViewportVirtuals();
+    viewport.bounds.x0 = x1 <= x ? x1 : x;
+    viewport.bounds.y0 = y1 <= y ? y1 : y;
+    viewport.bounds.x1 = x1 <= x ? x : x1;
+    viewport.bounds.y1 = y1 <= y ? y : y1;
+    viewport.bounds.mode = s_ViewportMode;
+    viewport.bounds.depthNear = 0.0f;
+    viewport.bounds.depthFar = 1.0f;
+    return viewport;
+}
 
 namespace TargetFlag {
 constexpr u32 ClearDepthToZero = 1u << 10;   // a depth target's first clear: to 0, not 1

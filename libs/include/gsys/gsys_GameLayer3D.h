@@ -25,7 +25,6 @@ GUEST_CALL(debug_view_write) void WriteDebugView(void* pObject, void* pView, voi
 GUEST_CALL(debug_view_flip) void FlipDebugView(void* pObject, void* pView);
 GUEST_CALL(render_job_record) void RecordRenderJobInGame(void* pQueue, agl::DrawHolder& holder, u64 pool, const void* pKey, const void* pPass, const void* pRange, void* pArg);
 GUEST_CALL(render_job_report) void ReportRenderJob(void* pObject, void* pArg);
-GUEST_CALL(grid_occluder_draw) void DrawGridOccluder(void* pOccluder, agl::DrawHolder& holder, void* pBuffer, void* pViewport);
 GUEST_CALL(pass_view_items) void DrawViewItems(void* pItemRenderer, agl::DrawHolder& holder, void* pView, void* pConfig, void* pShadow);
 GUEST_CALL(pass_view_items_light) void DrawViewItemsLight(void* pItemRenderer, agl::DrawHolder& holder, s32 view, void* pConfig, void* pReceiver, void* pLight);
 GUEST_CALL(pass_deferred_shading_begin) bool BeginDeferredShading(void* pDeferred, agl::DrawHolder& holder, void* pView);

@@ -136,8 +136,8 @@ struct DepthGridView {
     f32 depthSign = 0.0f;                               // +0x1fc: 1, or -1 when the near plane has the larger depth
     f32 unk200 = 0.0f;                                  // +0x200: the far distance (the near one when depthSign is -1)
     f32 unk204 = 0.0f;                                  // +0x204: -range (range)
-    f32 unk208 = 0.0f;                                  // +0x208: the near distance (the far one)
-    f32 unk20c = 0.0f;                                  // +0x20c: far / range (-near / range)
+    f32 depthNearDistance = 0.0f;                       // +0x208: the near distance (the far one); a distance's depth is
+    f32 depthScale = 0.0f;                              // +0x20c: far / range (-near / range) * (1 - this near / distance)
     f32 unk210 = 0.0f;                                  // +0x210: the near plane's depth, and the far one's
     f32 unk214 = 0.0f;                                  // +0x214
     f32 unk218[2] = {};                                 // +0x218

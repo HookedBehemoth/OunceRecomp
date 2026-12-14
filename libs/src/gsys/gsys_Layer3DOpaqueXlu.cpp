@@ -298,7 +298,7 @@ void OpaqueXluStep::DrawReflection() {
 void OpaqueXluStep::DrawDepth() {
     ClearScene(config, holder, view, pipeline.pObject32f0);
     SetViewport();
-    if ((view.occluder.flags & GridOccluderFlag::kDebugDraw) != 0) DrawGridOccluder(&view.occluder, holder, GetViewTarget(), view.pViewport528);
+    if ((view.occluder.flags & GridOccluderFlag::kDebugDraw) != 0) view.occluder.Draw(holder, *static_cast<const agl::RenderBuffer*>(GetViewTarget()), *view.pViewport528);
     EndViewTarget();
     TellListener(kPoint_Depth);
     if (pipeline.lateCompute == RenderPipeline::LateCompute_InStep4) {

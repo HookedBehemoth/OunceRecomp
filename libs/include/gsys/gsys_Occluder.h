@@ -2,12 +2,16 @@
 
 #include <cfloat>
 
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Frustum.h"
 
 namespace agl {
 struct DepthBufferEx;
+struct DrawHolder;
+class RenderBuffer;
+struct Viewport;
 class UniformBlock;
 }
 namespace sead {
@@ -142,7 +146,9 @@ struct GridOccluder {
     f32 cullNear = 0.0f;                   // +0x678
     f32 margin = 0.0f;                     // +0x67c
     f32 thickness = 0.0f;                  // +0x680
-    u8 reserved684[0x0c] = {};             // +0x684
+    f32 shownNear = 0.0f;                  // +0x684: the cells shown (kDebugDraw): those deeper than it (-1: the camera's near)
+    f32 shownFar = 0.0f;                   // +0x688: and nearer than it (-1: the camera's far)
+    f32 shownDepthOffset = 0.0f;           // +0x68c: added to a shown cell's depth
     f32 stats[4] = {};                     // +0x690
     f32 minDepth = 0.0f;                   // +0x6a0
     f32 maxDepth = 0.0f;                   // +0x6a4
@@ -174,6 +180,10 @@ struct GridOccluder {
 
     /// The occluder of a grid of the size, its memory allocated (the debug rectangles only with a heap for them)
     void Create(s32 width, s32 height, sead::Heap* pHeap, sead::Heap* pDebugHeap);
+    /// The cells shown (kDebugDraw), each a quad in its place in the viewport, at its depth from the current camera: the
+    /// open cells between the shown near and far
+    GUEST_REPLACE(grid_occluder_draw) void Draw(agl::DrawHolder& holder, const agl::RenderBuffer& buffer,
+                                               const agl::Viewport& viewport) const;
 };
 static_assert(NN_OFFSETOF(GridOccluder, producer) == 0x010);
 static_assert(NN_OFFSETOF(GridOccluder, current) == 0x280);
