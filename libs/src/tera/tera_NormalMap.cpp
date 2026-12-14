@@ -61,7 +61,7 @@ void DrawFirstLevel(agl::DrawHolder& holder, const agl::TextureData& output, con
     record::SetViewport(buffer.viewport, holder, buffer.buffer);
     record::BeginTargets(buffer.buffer, holder, 0);
 
-    const agl::ShaderProgram& program = *DrawGlobals::GetInstance()->programs->normal_map->pVariations->pDefault;
+    const agl::ShaderProgram& program = *System::GetInstance().resources->normal_map->pVariations->pDefault;
     record::BindProgram(program, holder);
     record::Sampler sampler(false);
     sampler.Set(&heights);
@@ -99,7 +99,7 @@ void DrawNormalMap(agl::DrawHolder& holder, const agl::TextureData& target, cons
     const agl::TextureData& output = isCompressed ? agl::record::GetShown(*static_cast<agl::DynamicTexture*>(pAllocated)) : target;
 
     DrawFirstLevel(holder, output, heights, CalcNormalMapBlocks(scale, target.shape.width, heights.shape.width));
-    if (!isCompressed && (DrawGlobals::GetInstance()->flags & DrawGlobals::Flag_NoNormalMapLevels) != 0) return;
+    if (!isCompressed && (System::GetInstance().flags & System::Flag_Polishing) != 0) return;
     if (target.shape.levels != 1) {
         WaitForFirstLevel(holder);
         agl::record::DrawTextureLevels(output, holder);

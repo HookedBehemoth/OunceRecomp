@@ -37,8 +37,8 @@ bool DrawerUnit::BakeMaterialColors(agl::DrawHolder& holder) {
                                                                   channel(pTexel[3])};
             }
             if (index != material_count) {   // this material's colour drawn
-                DrawGlobals& globals = DrawGlobals::Get();
-                globals.SetTarget(holder, &color_bake_texture, 0, 0, 0, 1);
+                System& system = System::GetInstance();
+                system.SetTarget(holder, &color_bake_texture, 0, 0, 0, 1);
                 agl::DrawState state;
                 agl::record::Initialize(state);
                 state.depthTest = 0;
@@ -49,7 +49,7 @@ bool DrawerUnit::BakeMaterialColors(agl::DrawHolder& holder) {
                 agl::record::Apply(state, holder);
                 agl::TextureSamplerData& sampler = *GetSampler(0);
                 const f32 layer = index < material_count ? static_cast<f32>(layers->items[index]) : 0.0f;
-                const agl::ShaderProgramVariations& variations = *globals.programs->color_bake->pVariations;
+                const agl::ShaderProgramVariations& variations = *system.resources->color_bake->pVariations;
                 const agl::ShaderProgram& program = *variations.GetVariation(variations.GetOptionStride(1) + variations.GetOptionStride(0));
                 agl::record::BindProgram(program, holder);
                 const nn::util::Float4 zero = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -58,8 +58,8 @@ bool DrawerUnit::BakeMaterialColors(agl::DrawHolder& holder) {
                 agl::record::SetConstantVec4(program, holder, DrawTextureConstant::TextureInfo, layerValue);
                 agl::record::SetConstantVec4(program, holder, DrawTextureConstant::ColorOffset, zero);
                 const nn::util::Float4 ones = {1.0f, 1.0f, 0.0f, 0.0f};
-                agl::record::DrawTexturedShape(&globals, holder, program, sampler, ones, ones, true);
-                globals.EndTargets(holder);
+                agl::record::DrawTexturedShape(&system, holder, program, sampler, ones, ones, true);
+                system.EndTargets(holder);
             }
         }
     }

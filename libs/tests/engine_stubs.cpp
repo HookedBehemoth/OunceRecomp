@@ -171,6 +171,7 @@ ArenaSlot* s_pArenaSlots = nullptr;
 
 namespace tera {
 const TerrainManager* const s_pTerrainManager = nullptr;
+System* const s_pSystem = nullptr;
 }  // namespace tera
 
 extern "C" {

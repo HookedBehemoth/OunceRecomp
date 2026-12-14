@@ -7,6 +7,7 @@
 #include "tera/tera_GridMesh.h"
 #include "tera/tera_Height.h"
 #include "tera/tera_Node.h"
+#include "tera/tera_System.h"
 
 namespace gsys {
 struct ModelView;
@@ -14,7 +15,6 @@ struct ModelView;
 
 namespace tera {
 
-struct System;
 struct TargetSet;
 
 // ---- Shapes & Passes ----
@@ -354,63 +354,36 @@ struct DrawOverride {
 static_assert(NN_OFFSETOF(DrawOverride, cascade_values) == 0x4c);
 static_assert(NN_OFFSETOF(DrawOverride, mode) == 0x58);
 
-struct DrawGlobals {
-    /// The graphics system's programs
-    struct Programs {
-        u8 unk_000[0x718];
-        const agl::ShaderProgram* bake;         // +0x718: the third one-time draw's
-        const agl::ShaderProgram* color_bake;   // +0x720: the material colours' bake (its variation of options 0 and 1)
-        u8 unk_728[0x750 - 0x728];
-        const agl::ShaderProgram* normal_map;   // +0x750
-        u8 unk_758[0x2bc8 - 0x758];
-        agl::TextureSamplerData bake_target_a;  // +0x2bc8: its two layers drawn
-        agl::TextureSamplerData bake_target_b;  // +0x2cc0: the same
+/// The terrain's draw resources (the system's +0x78): the meshes its patches draw with, by resolution, and its programs
+struct DrawResources {
+    u8 unk_000[0x38];
+    LodMesh* patches[6];                    // +0x038: of 2, 4, 8, 16, 32 and 64 cells
+    u8 unk_068[0x8];
+    SeamMeshes half_seams;                  // +0x070: of 2 cells
+    u8 unk_080[0x120 - 0x80];
+    SeamMeshes seams[5];                    // +0x120: of 4 cells and up
+    u8 unk_170[0x718 - 0x170];
+    const agl::ShaderProgram* bake;         // +0x718: the third one-time draw's
+    const agl::ShaderProgram* color_bake;   // +0x720: the material colours' bake (its variation of options 0 and 1)
+    u8 unk_728[0x750 - 0x728];
+    const agl::ShaderProgram* normal_map;   // +0x750
+    u8 unk_758[0x2bc8 - 0x758];
+    agl::TextureSamplerData bake_target_a;  // +0x2bc8: its two layers drawn
+    agl::TextureSamplerData bake_target_b;  // +0x2cc0: the same
 
-        /// The third of the one-time draws (f_806836e0's bit 2): the system's +0x18 texture through the program and the
-        /// screen quad into both layers of the two targets, constant 2 zero then one for the first, (0.5, 0.5, 0, 0) for
-        /// the second (tera_programs_bake_c)
-        GUEST_REPLACE(tera_programs_bake_c) void DrawBake(agl::DrawHolder& holder) const;
-    };
-    static constexpr u32 Flag_NoNormalMapLevels = 1u << 0;   // a normal map that is not compressed keeps its first level only
-
-    u8 unk_000[0x68];
-    const GraphicsConfig* config;       // +0x068
-    u8 unk_070[0x8];
-    const Programs* programs;           // +0x078
-    u8 unk_080[0x90 - 0x80];
-    u8 busy;                            // +0x090
-    u8 unk_091[0x1c0 - 0x91];
-    u32 target_set_count;               // +0x1c0
-    u8 unk_1c4[0x4];
-    TargetSet* target_sets;             // +0x1c8: one for each core
-    u8 unk_1d0[0x200 - 0x1d0];
-    u32 draw_off;                       // +0x200
-    u8 unk_204[0xa40 - 0x204];
-    const DrawOverride* draw_override;  // +0xa40
-    u8 unk_a48[0xaa8 - 0xa48];
-    u32 flags;                          // +0xaa8
-
-    bool IsTerrainDrawn() const;
-    /// The worker's targets end: the holder's target popped, the textures drawn into waited for, the stand-ins
-    /// compressed into their textures and given back, the slots emptied
-    GUEST_REPLACE(tera_targets_end) void EndTargets(agl::DrawHolder& holder);
-    /// The worker's slot shows the texture's layer and level (flags 1: the targets begun; 2: kept apart)
-    GUEST_CALL(tera_targets_set) void SetTarget(agl::DrawHolder& holder, const agl::TextureData* pTexture, u32 level, u32 layer,
-                                                u32 slot, u32 flags);
-    static const DrawGlobals* GetInstance();
-    static DrawGlobals& Get();
+    /// The third of the one-time draws (f_806836e0's bit 2): the system's +0x18 texture through the program and the
+    /// screen quad into both layers of the two targets, constant 2 zero then one for the first, (0.5, 0.5, 0, 0) for
+    /// the second (tera_programs_bake_c)
+    GUEST_REPLACE(tera_programs_bake_c) void DrawBake(agl::DrawHolder& holder) const;
 };
-static_assert(NN_OFFSETOF(DrawGlobals, busy) == 0x90);
-static_assert(NN_OFFSETOF(DrawGlobals::Programs, bake) == 0x718);
-static_assert(NN_OFFSETOF(DrawGlobals::Programs, color_bake) == 0x720);
-static_assert(NN_OFFSETOF(DrawGlobals::Programs, normal_map) == 0x750);
-static_assert(NN_OFFSETOF(DrawGlobals::Programs, bake_target_a) == 0x2bc8);
-static_assert(NN_OFFSETOF(DrawGlobals::Programs, bake_target_b) == 0x2cc0);
-static_assert(NN_OFFSETOF(DrawGlobals, target_set_count) == 0x1c0);
-static_assert(NN_OFFSETOF(DrawGlobals, target_sets) == 0x1c8);
-static_assert(NN_OFFSETOF(DrawGlobals, draw_off) == 0x200);
-static_assert(NN_OFFSETOF(DrawGlobals, draw_override) == 0xa40);
-static_assert(NN_OFFSETOF(DrawGlobals, flags) == 0xaa8);
+static_assert(NN_OFFSETOF(DrawResources, patches) == 0x38);
+static_assert(NN_OFFSETOF(DrawResources, half_seams) == 0x70);
+static_assert(NN_OFFSETOF(DrawResources, seams) == 0x120);
+static_assert(NN_OFFSETOF(DrawResources, bake) == 0x718);
+static_assert(NN_OFFSETOF(DrawResources, color_bake) == 0x720);
+static_assert(NN_OFFSETOF(DrawResources, normal_map) == 0x750);
+static_assert(NN_OFFSETOF(DrawResources, bake_target_a) == 0x2bc8);
+static_assert(NN_OFFSETOF(DrawResources, bake_target_b) == 0x2cc0);
 
 /// The terrain's manager: what the environment cubes' pass draws with
 struct TerrainManager {

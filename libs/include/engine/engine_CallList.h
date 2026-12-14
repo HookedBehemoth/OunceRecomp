@@ -252,6 +252,5 @@
     ENGINE_SLOT(pDrawFoliageShape) \
     ENGINE_SLOT(pFoliageObjectDispatch) \
     ENGINE_SLOT(pPipelineManager) \
-    ENGINE_SLOT(pDrawGlobals) \
     ENGINE_SLOT(pPipelineList) \
     ENGINE_SLOT(pArenaSlots)

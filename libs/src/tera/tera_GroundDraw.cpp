@@ -345,7 +345,6 @@ constexpr s32 kNoSlot = -1;
 constexpr u8 kGroundDescriptor = 0;
 constexpr u8 kExtra0Descriptor = 8;
 constexpr u8 kExtra1Descriptor = 1;
-constexpr u32 kTerrainFlags = 0xc;
 constexpr u32 kTerrainOverrideMode = 0xfe;
 constexpr u8 kDepthLess = 3;
 
@@ -405,15 +404,13 @@ private:
 
 }  // namespace
 
-const DrawGlobals* DrawGlobals::GetInstance() { return static_cast<const DrawGlobals*>(hr_pDrawGlobals); }
-DrawGlobals& DrawGlobals::Get() { return *const_cast<DrawGlobals*>(GetInstance()); }
 const TerrainManager* TerrainManager::GetInstance() {
     return tera::s_pTerrainManager;
 }
 
-bool DrawGlobals::IsTerrainDrawn() const {
-    if ((flags & kTerrainFlags) != kTerrainFlags || busy != 0) return false;
-    if ((config->flags & 1u) == 0) return false;
+bool System::IsTerrainDrawn() const {
+    if ((flags & Flag_Draw) != Flag_Draw || busy != 0) return false;
+    if ((graphics->flags & 1u) == 0) return false;
     if (draw_override == nullptr) return true;
     return (draw_override->flags & 1u) == 0 && draw_override->mode == kTerrainOverrideMode;
 }
@@ -426,11 +423,11 @@ void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
     const DrawerUnit* unit = static_cast<const DrawerUnit*>(scene->view_slots[0]);
     const DrawViewEntry& entry = scene->views[viewIndex < static_cast<u32>(scene->views.size()) ? static_cast<s32>(viewIndex) : 0];
     const DrawView& view = *entry.view;
-    const DrawGlobals& globals = *DrawGlobals::GetInstance();
+    const System& system = *s_pSystem;
     const TerrainManager& manager = *TerrainManager::GetInstance();
     GridMesh* const* meshes = pass == TerrainPass::kAltMeshes ? manager.cube_meshes : view.meshes;
 
-    if (!globals.IsTerrainDrawn()) return;
+    if (!system.IsTerrainDrawn()) return;
     if ((view.flags & DrawView::Flag_NoDraw) != 0 || scene->root == nullptr) return;
 
     GroundStage* stage = nullptr;
@@ -457,12 +454,12 @@ void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
     lookup.drawer_view = viewIndex;
     lookup.ctx = ctx;
     lookup.cameras = static_cast<const CameraTable*>(ctx->pRenderPass);
-    lookup.workers = globals.config->workers;
+    lookup.workers = system.graphics->workers;
     lookup.deformables = &scene->deformables;
     lookup.occluder = entry.occluder;
     lookup.stage = stage;
     lookup.alt_far = manager.cube_far;
-    lookup.cascades = globals.config->cascades;
+    lookup.cascades = system.graphics->cascades;
     const RecordMask mask{MaskCacheLookup(lookup)->mask};
 
     const auto& program = *static_cast<const ShapeProgram*>(args.shape->resource->passes[ctx->passByte].pProgram);

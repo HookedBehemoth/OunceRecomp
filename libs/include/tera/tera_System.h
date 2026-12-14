@@ -16,6 +16,9 @@ class SceneListener;
 struct GridMesh;
 struct LodMesh;
 struct DrawOverride;
+struct DrawResources;
+struct GraphicsConfig;
+struct TargetSet;
 
 // The grid meshes of one resolution along a patch's seams.
 struct SeamMeshes {
@@ -23,19 +26,6 @@ struct SeamMeshes {
     LodMesh* z;
 };
 static_assert(sizeof(SeamMeshes) == 0x10);
-
-// The meshes the terrain draws its patches with, by resolution.
-struct PatchMeshes {
-    u8 unk_00[0x38];
-    LodMesh* patches[6];        // +0x38: of 2, 4, 8, 16, 32 and 64 cells
-    u8 unk_68[0x8];
-    SeamMeshes half_seams;      // +0x70: of 2 cells
-    u8 unk_80[0x120 - 0x80];
-    SeamMeshes seams[5];        // +0x120: of 4 cells and up
-};
-static_assert(NN_OFFSETOF(PatchMeshes, patches) == 0x38);
-static_assert(NN_OFFSETOF(PatchMeshes, half_seams) == 0x70);
-static_assert(NN_OFFSETOF(PatchMeshes, seams) == 0x120);
 
 // A path on the stack
 struct PathBuffer {
@@ -374,7 +364,7 @@ struct StreamCompaction {
 };
 
 // The shown scenes' resources marked to be looked at again, with isRefresh their textures' streaming refreshed
-GUEST_CALL(tera_shown_scenes_invalidate) void InvalidateShownScenes(void* pScenes, bool isRefresh);
+GUEST_CALL(tera_shown_scenes_invalidate) void InvalidateShownScenes(GraphicsConfig* pGraphics, bool isRefresh);
 
 // A name shared by the jobs and textures that use it
 struct StreamName {
@@ -762,7 +752,7 @@ static_assert(NN_OFFSETOF(StreamManager, timing) == 0x7fc8);
 
 // The engine's graphics system (a singleton).
 struct System {
-    static constexpr u32 Flag_Polishing = 1u << 0;  // the terrain is being edited
+    static constexpr u32 Flag_Polishing = 1u << 0;  // the terrain is being edited (a normal map that is not compressed keeps its first level only)
     static constexpr u32 Flag_KeepBlank = 1u << 1;  // textures whose file is bad are kept, with zeros
     static constexpr u32 Flag_Unk2 = 1u << 2;
     static constexpr u32 Flag_Unk5 = 1u << 5;
@@ -772,11 +762,12 @@ struct System {
     u8 unk_000[0x20];
     sead::Heap* temp_heap;          // +0x020
     u8 unk_028[0x40];
-    void* shown_scenes;             // +0x068
+    GraphicsConfig* graphics;       // +0x068: the terrain's graphics (its shown scenes)
     u8 unk_070[0x8];
-    PatchMeshes* patch_meshes;      // +0x078
+    const DrawResources* resources; // +0x078: the patches' meshes and the programs
     StreamManager* streams;         // +0x080
-    u8 unk_088[0x91 - 0x88];
+    u8 unk_088[0x90 - 0x88];
+    u8 busy;                        // +0x090: the terrain does not draw
     // A scene's levels' modes (tera_scene_init): a level below the third count is 3, below the second 2, below the
     // first 1, else 0
     u8 level_count_1;               // +0x091
@@ -792,10 +783,13 @@ struct System {
     f32 unk_0b4;                    // +0x0b4: how fast the phase runs
     f32 unk_0b8;
     f32 unk_0bc;
-    u8 unk_0c0[0x1d0 - 0xc0];
+    u8 unk_0c0[0x1c0 - 0xc0];
+    u32 target_set_count;           // +0x1c0
+    u8 reserved1c4[0x4];
+    TargetSet* target_sets;         // +0x1c8: one for each core
     void* editor;                   // +0x1d0: into the file requests
     u8 unk_1d8[0x200 - 0x1d8];
-    u32 unk_200;                    // +0x200
+    u32 draw_off;                   // +0x200: no patches are selected
     u8 unk_204[0x438 - 0x204];
     u8 scene_listener[0x8];         // +0x438: a SceneListener
     u8 unk_440[0x4d0 - 0x440];
@@ -817,19 +811,34 @@ struct System {
 
     SceneListener& GetSceneListener() { return *reinterpret_cast<SceneListener*>(scene_listener); }
 
+    bool IsTerrainDrawn() const;
+    /// The worker's targets end: the holder's target popped, the textures drawn into waited for, the stand-ins
+    /// compressed into their textures and given back, the slots emptied
+    GUEST_REPLACE(tera_targets_end) void EndTargets(agl::DrawHolder& holder);
+    /// The worker's slot shows the texture's layer and level (flags 1: the targets begun; 2: kept apart)
+    GUEST_CALL(tera_targets_set) void SetTarget(agl::DrawHolder& holder, const agl::TextureData* pTexture, u32 level, u32 layer,
+                                                u32 slot, u32 flags);
+
     static System& GetInstance();
 };
+
+/// The graphics system (the engine's)
+__attribute__((weak)) extern System* const s_pSystem;
 static_assert(NN_OFFSETOF(System, temp_heap) == 0x20);
 static_assert(NN_OFFSETOF(System, cache_root) == 0x4d0);
-static_assert(NN_OFFSETOF(System, shown_scenes) == 0x68);
+static_assert(NN_OFFSETOF(System, graphics) == 0x68);
+static_assert(NN_OFFSETOF(System, busy) == 0x90);
+static_assert(NN_OFFSETOF(System, target_set_count) == 0x1c0);
+static_assert(NN_OFFSETOF(System, target_sets) == 0x1c8);
 static_assert(NN_OFFSETOF(System, mutex_a48) == 0xa48);
 static_assert(NN_OFFSETOF(System, mutex_a68) == 0xa68);
-static_assert(NN_OFFSETOF(System, patch_meshes) == 0x78);
+static_assert(NN_OFFSETOF(System, resources) == 0x78);
 static_assert(NN_OFFSETOF(System, streams) == 0x80);
 static_assert(NN_OFFSETOF(System, unk_0a8) == 0xa8);
 static_assert(NN_OFFSETOF(System, level_count_1) == 0x91);
 static_assert(NN_OFFSETOF(System, material_default) == 0x94);
-static_assert(NN_OFFSETOF(System, unk_200) == 0x200);
+static_assert(NN_OFFSETOF(System, draw_off) == 0x200);
+static_assert(NN_OFFSETOF(System, draw_override) == 0xa40);
 static_assert(NN_OFFSETOF(System, flags) == 0xaa8);
 static_assert(NN_OFFSETOF(System, scene_listener) == 0x438);
 

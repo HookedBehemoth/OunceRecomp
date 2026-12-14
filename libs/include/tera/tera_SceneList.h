@@ -6,6 +6,8 @@
 
 namespace tera {
 
+struct GraphicsConfig;
+
 class SceneStage;
 
 // Told when a scene was loaded
@@ -57,7 +59,7 @@ struct SceneList {
     // tells everyone.
     void Add(Scene& scene, SceneLoadArg& arg);
     // The engine's (f_809dc340, not ported)
-    static void Show(void* shown, SceneStage* stage, Scene& scene, u8 how);
+    static void Show(GraphicsConfig* pGraphics, SceneStage* stage, Scene& scene, u8 how);
 
 private:
     u8 FindIndex(const Scene& scene) const;

@@ -250,7 +250,7 @@ bool StreamManager::RemoveHeaps(StreamHeaps* group) {
     }
     nn::os::UnlockMutex(&heap_mutex);
 
-    if (void* scenes = System::GetInstance().shown_scenes) InvalidateShownScenes(scenes, false);
+    if (GraphicsConfig* pGraphics = System::GetInstance().graphics) InvalidateShownScenes(pGraphics, false);
     nn::os::UnlockMutex(&drop_mutex);
     return true;
 }

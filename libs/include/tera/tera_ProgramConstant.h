@@ -8,7 +8,7 @@
 
 namespace tera {
 
-/// draw_texture (DrawGlobals::Programs::bake) and draw_texture_partial: 5 slots
+/// draw_texture (DrawResources::bake) and draw_texture_partial: 5 slots
 enum class DrawTextureConstant : u32 {
     PosMtx = 0,        // cPosMtx
     TexMtx = 1,        // cTexMtx
@@ -17,7 +17,7 @@ enum class DrawTextureConstant : u32 {
     TextureInfo = 4,   // cTextureInfo
 };
 
-/// gen_normalmap (DrawGlobals::Programs::normal_map) and gen_normalmap_partial: 6 slots
+/// gen_normalmap (DrawResources::normal_map) and gen_normalmap_partial: 6 slots
 enum class GenNormalmapConstant : u32 {
     PosMtx = 0,        // cPosMtx
     TexMtx = 1,        // cTexMtx

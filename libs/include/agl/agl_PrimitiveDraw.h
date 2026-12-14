@@ -11,7 +11,7 @@
 // constants
 
 namespace tera {
-struct DrawGlobals;
+struct System;
 }  // namespace tera
 
 namespace agl::record {
@@ -84,7 +84,7 @@ GUEST_REPLACE(agl_shaded_arrow_draw) void DrawShadedArrow(f32 radius, DrawHolder
 
 /// The primitive mesh the textured sphere draws, with the program the caller bound: the texture at slot 0, two vec4
 /// constants (0, 1), its vertex arrays bound first when asked (the terrain's bakes, which pass their draw globals, unread)
-GUEST_REPLACE(agl_textured_shape_draw) void DrawTexturedShape(const tera::DrawGlobals* pGlobals, DrawHolder& holder, const ShaderProgram& program,
+GUEST_REPLACE(agl_textured_shape_draw) void DrawTexturedShape(const tera::System* pSystem, DrawHolder& holder, const ShaderProgram& program,
                                                               TextureSamplerData& sampler, const nn::util::Float4& constant0,
                                                               const nn::util::Float4& constant1, bool bindsVertices);
 

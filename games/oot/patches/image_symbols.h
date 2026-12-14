@@ -124,7 +124,7 @@ IMAGE_ALIAS(0x84e9f270, engine::pWindowOwnerType);
 IMAGE_ALIAS(0x84c16990, engine::pWindowOwnerTypeVtable);
 IMAGE_ALIAS(0x84e9f6b8, agl::s_ViewportMode);
 IMAGE_ALIAS(0x84ea2d50, agl::lyr::s_pLayerProfiler);
-IMAGE_DATA(0x84eb0cf8, void *, hr_pDrawGlobals);
+IMAGE_ALIAS(0x84eb0cf8, tera::s_pSystem);
 IMAGE_DATA(0x84eb0920, uint8_t[], hr_pTerrainDescriptor);
 IMAGE_ALIAS(0x84e97e68, tera::s_pTerrainManager);
 IMAGE_DATA(0x84e5e258, void *, hr_pWorld);    /* +0x1e8 the scene (docs/graphics/fluid.md, sky.md: [[g_84c9e740]+0x1e8]; 0x84c9e740 is its GOT slot) */

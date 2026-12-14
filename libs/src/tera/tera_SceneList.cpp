@@ -32,7 +32,7 @@ void SceneList::Add(Scene& scene, SceneLoadArg& arg) {
     System& system = System::GetInstance();
     nn::os::LockMutex(&system.mutex_a48);
     nn::os::LockMutex(&system.mutex_a68);
-    if ((system.flags & System::Flag_Unk2) != 0) Show(system.shown_scenes, stage, scene, arg.unk_35);
+    if ((system.flags & System::Flag_Unk2) != 0) Show(system.graphics, stage, scene, arg.unk_35);
     nn::os::UnlockMutex(&system.mutex_a68);
     nn::os::UnlockMutex(&system.mutex_a48);
     scenes.pushBack(&scene);

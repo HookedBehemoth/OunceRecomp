@@ -16,7 +16,7 @@ extern "C" const nn::util::Float4 hr_pTeraBakeOnes;
 
 namespace tera {
 
-void DrawGlobals::Programs::DrawBake(agl::DrawHolder& holder) const {
+void DrawResources::DrawBake(agl::DrawHolder& holder) const {
     constexpr u32 kTargetsBegun = 1;
     const agl::ShaderProgram& program = *bake;
     const nn::util::Float4 ones = {1.0f, 1.0f, 0.0f, 0.0f};
@@ -41,25 +41,25 @@ void DrawGlobals::Programs::DrawBake(agl::DrawHolder& holder) const {
     // the first target: zero for layer 0, one for layer 1
     const nn::util::Float4* const colors[2] = {&hr_pTeraBakeZeros, &hr_pTeraBakeOnes};
     for (u32 layer = 0; layer < 2; ++layer) {
-        Get().SetTarget(holder, &bake_target_a, 0, layer, 0, kTargetsBegun);
+        System::GetInstance().SetTarget(holder, &bake_target_a, 0, layer, 0, kTargetsBegun);
         agl::record::SetConstantVec4(program, holder, DrawTextureConstant::ColorOffset, *colors[layer]);
         agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
-        Get().EndTargets(holder);
+        System::GetInstance().EndTargets(holder);
     }
     // the second: the offset, in the same slot (the program resolved first, its location read where it is kept)
     for (u32 layer = 0; layer < 2; ++layer) {
-        Get().SetTarget(holder, &bake_target_b, 0, layer, 0, kTargetsBegun);
+        System::GetInstance().SetTarget(holder, &bake_target_b, 0, layer, 0, kTargetsBegun);
         const nn::util::Float4 offset = {0.5f, 0.5f, 0.0f, 0.0f};
         constexpr u32 kColorOffset = static_cast<u32>(DrawTextureConstant::ColorOffset);
         agl::record::ResolveProgram(program.state.lock, program);
         const u32& location = program.pConstantOffsets[program.constantCount > kColorOffset ? kColorOffset : 0u].location;
         if (location != agl::LocationWord::kNone) agl::record::SetConstantWords(location, holder, 4, &offset);
         agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
-        Get().EndTargets(holder);
+        System::GetInstance().EndTargets(holder);
     }
 }
 
-void DrawGlobals::EndTargets(agl::DrawHolder& holder) {
+void System::EndTargets(agl::DrawHolder& holder) {
     const u32 worker = engine::WorkerIndex();
     TargetSet& set = target_sets[worker < target_set_count ? worker : 0];
     agl::record::PopTarget(holder);

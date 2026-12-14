@@ -185,7 +185,7 @@ nn::util::Float4 GetMaterialColor(const DrawerUnit* drawer, u32 index) {
 
 }  // namespace
 
-System& System::GetInstance() { return *static_cast<System*>(hr_pDrawGlobals); }
+System& System::GetInstance() { return *s_pSystem; }
 
 void Scene::ViewRefresh(u32 viewIndex, bool allCopies) {
     DrawViewEntry& entry = views.get(static_cast<s32>(viewIndex));
@@ -361,7 +361,7 @@ bool DrawView::IsAllGround() const {
 }
 
 void DrawView::SelectMeshes(GridMesh** meshes, u32 resolution) {
-    const PatchMeshes& patch = *System::GetInstance().patch_meshes;
+    const DrawResources& resources = *System::GetInstance().resources;
 
     u32 index;
     switch (resolution) {
@@ -372,10 +372,10 @@ void DrawView::SelectMeshes(GridMesh** meshes, u32 resolution) {
         case 64: index = 4; break;
         default: return;
     }
-    const SeamMeshes& seams = patch.seams[index];
-    const SeamMeshes& halfSeams = index == 0 ? patch.half_seams : patch.seams[index - 1];
-    meshes[0] = GridMesh::CastFrom(patch.patches[index + 1]);
-    meshes[1] = GridMesh::CastFrom(patch.patches[index]);
+    const SeamMeshes& seams = resources.seams[index];
+    const SeamMeshes& halfSeams = index == 0 ? resources.half_seams : resources.seams[index - 1];
+    meshes[0] = GridMesh::CastFrom(resources.patches[index + 1]);
+    meshes[1] = GridMesh::CastFrom(resources.patches[index]);
     meshes[2] = GridMesh::CastFrom(seams.z);
     meshes[3] = GridMesh::CastFrom(halfSeams.z);
     meshes[4] = GridMesh::CastFrom(seams.x);
@@ -470,7 +470,7 @@ bool DrawView::Update(f32 rangeScale, Scene& scene, const f32 eye[3]) {
 
     const System& system = System::GetInstance();
     constexpr u32 kSceneDraw = static_cast<u32>(SceneFlag::kResident) | static_cast<u32>(SceneFlag::kDraw);
-    if ((system.flags & System::Flag_Draw) == System::Flag_Draw && system.unk_200 == 0 &&
+    if ((system.flags & System::Flag_Draw) == System::Flag_Draw && system.draw_off == 0 &&
         (scene.flags & kSceneDraw) == kSceneDraw) {
         Select(&scene, eye);
         tile_count = 0;

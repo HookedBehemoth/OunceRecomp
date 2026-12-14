@@ -471,9 +471,9 @@ void DrawShadedArrow(f32 radius, DrawHolder& holder, const nn::util::Float3& fro
     DrawIndices(meshes.cylinders[1], holder, meshes.cylinders[1].primitive, 1);
 }
 
-void DrawTexturedShape(const tera::DrawGlobals* pGlobals, DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler,
+void DrawTexturedShape(const tera::System* pSystem, DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler,
                        const nn::util::Float4& constant0, const nn::util::Float4& constant1, bool bindsVertices) {
-    static_cast<void>(pGlobals);
+    static_cast<void>(pSystem);
     SetConstantVec4(program, holder, tera::DrawTextureConstant::PosMtx, constant0);
     SetConstantVec4(program, holder, tera::DrawTextureConstant::TexMtx, constant1);
     BindTexture(program, holder, 0, sampler);
