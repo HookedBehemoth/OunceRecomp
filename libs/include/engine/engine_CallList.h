@@ -253,10 +253,6 @@
     ENGINE_SLOT(pFoliageObjectDispatch) \
     ENGINE_SLOT(pPipelineManager) \
     ENGINE_SLOT(pDrawGlobals) \
-    ENGINE_SLOT(pLayerSystem) \
     ENGINE_SLOT(pPipelineList) \
-    ENGINE_SLOT(pBlitOverlay) \
     ENGINE_SLOT(pArenaSlots) \
-    ENGINE_SLOT(pConsoleMode) \
-    ENGINE_SLOT(pGameFlags) \
     ENGINE_SLOT(pDrawTreeTag)

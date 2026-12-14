@@ -10,6 +10,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_FoliageDraws.h"
+#include "gsys/gsys_GameState.h"
 #include "gsys/gsys_MaterialBind.h"
 #include "gsys/gsys_RenderJob.h"
 #include "gsys/gsys_ScenePhaseParts.h"
@@ -98,7 +99,7 @@ bool HasAnythingToDraw(const FoliageDrawer& drawer) {
         case FoliageDrawerKind::Stone:
             if ((system.flags31 & FoliageSystemFlag31::StoneDraw) == 0 || (system.flags & FoliageSystemFlag::StoneOff) != 0) return false;
             if (!IsGridLoaded(scene, kStoneGrid)) return false;
-            if ((system.flags & FoliageSystemFlag_LodSetting) != 0 || s_pFoliageLodSwitch->useLodSetting != 0) return true;
+            if ((system.flags & FoliageSystemFlag_LodSetting) != 0 || s_pConsoleMode->mode != ConsoleKind::Handheld) return true;
             return !IsStageSwitchSet<&FoliageStageParam::disableStone>(drawer);
         default:
             return true;

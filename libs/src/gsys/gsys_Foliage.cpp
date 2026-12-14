@@ -8,6 +8,7 @@
 #include "engine/engine_SettingsParam.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Fluid.h"
+#include "gsys/gsys_GameState.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_ModelViews.h"
 #include "nn/util/util_Math.h"
@@ -930,7 +931,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
     // the stage's parameters and LOD setting (the default one without a stage)
     const FoliageSystem& system = *s_pFoliageSystem;
     const bool useLodSetting =
-        (system.flags & FoliageSystemFlag_LodSetting) != 0 || s_pFoliageLodSwitch->useLodSetting != 0;
+        (system.flags & FoliageSystemFlag_LodSetting) != 0 || s_pConsoleMode->mode != ConsoleKind::Handheld;
     FoliageLodSetting defaultLodSetting;
     const FoliageStageParam* pParam = pStage != nullptr ? pStage->pParam : nullptr;
     const FoliageLodSetting* pLod = &defaultLodSetting;

@@ -196,8 +196,7 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
     holder.savedFlags &= static_cast<u8>(~DrawHolder::SavedFlag_State);
     holder.stateFlags &= static_cast<u8>(~DrawHolder::StateFlag_Saved);
     if ((holder.savedFlags & DrawHolder::SavedFlag_Label) != 0) holder.stateFlags |= DrawHolder::StateFlag_Saved;
-    void* pOverlay = static_cast<void*>(hr_pBlitOverlay);
-    if (pOverlay != nullptr) DrawBlitOverlay(pOverlay, holder, &window);
+    if (BlitOverlay* pOverlay = s_pBlitOverlay) DrawBlitOverlay(pOverlay, holder, &window);
     nn::gfx::CommandBuffer(holder.pCommands).EndRendering();
 }
 

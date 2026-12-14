@@ -1866,7 +1866,7 @@
 80fb2ae0 gsys_system_programs_create      # libs/include/gsys/gsys_SystemTask.h: gsys's system programs' createInstance (hr_pSystemPrograms)
 80fb2c00 gsys_singleton_38_create         # libs/include/gsys/gsys_SystemTask.h: createInstance of a 0x38-byte singleton (class unknown; 0x84ea2660)
 80fb31f0 gsys_singleton_28_create         # libs/include/gsys/gsys_SystemTask.h: createInstance of a 0x28-byte singleton of only its table and disposer (class unknown; 0x84ea2830)
-80fb3270 agl_layer_system_create          # libs/include/gsys/gsys_SystemTask.h: the layer system's createInstance (hr_pLayerSystem)
+80fb3270 agl_layer_system_create          # libs/include/gsys/gsys_SystemTask.h: the layer system's createInstance (agl::lyr::s_pLayerSystem)
 80fcabe0 resource_source_clear_cache       # libs/src/engine/engine_UnitUnload.cpp ResourceSource::ClearCache (GUEST_REPLACE): (source, count) bit 4: its heap cast (discarded); under +0x70: count < 0 all its unheld units (+0x50) off their trees / the list then discarded; else the oldest first, count of them, or (0) until its heap (allocatable size +0x90, or the pages of its cast at 0x84e9f3a8) has the wanted free size (+0x20), bits 6/7 marking it and the high mark (+0x28); how many (0 for count 0)
 80fcfaf0 texres_release_by_name           # libs/include/agl/agl_TexResMgr.h (agl::ReleaseTextureByName, the game's): (texture manager, &name, listener) the name's crc32 key to f_805c54a0; its bit 0
 80fd3640 res_handle_pack_archive           # libs/include/engine/engine_Resource.h GetPackArchive (GUEST_CALL): (handle) resource_handle_resource cast (virtual 0) to the pack's most derived resource class (0x84e42568, its table 0x84b44eb0 + 0x10), or null

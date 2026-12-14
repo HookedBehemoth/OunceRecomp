@@ -417,7 +417,7 @@ void Layer::PreDraw(LayerStep& step) {
         BeginLayerCapture(pCapture, holder, &record::GetShown(*pFirstColor));
     }
     targetFlags = targetFlags & ~LayerTargetFlag::PauseOnce;
-    if (static_cast<void*>(hr_pLayerSystem) != nullptr) {
+    if (s_pLayerSystem != nullptr) {
         engine::projection_matrix(const_cast<void*>(step.pProjection));   // (brought up to date)
     }
 }

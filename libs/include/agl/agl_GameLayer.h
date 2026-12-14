@@ -20,7 +20,10 @@ GUEST_CALL(layer_dither_draw) void DrawLayerDither(void* pObject, agl::DrawHolde
 GUEST_CALL(layer_capture_draw) void DrawLayerCapture(void* pObject, agl::DrawHolder& holder, void* pBuffer, void* pViewport);
 GUEST_CALL(layer_capture_begin) void BeginLayerCapture(void* pObject, agl::DrawHolder& holder, const void* pTexture);
 GUEST_CALL(output_object_draw) void DrawOutputObject(void* pObject, agl::DrawHolder& holder, u32 viewSlot, void* pBuffer);
-GUEST_CALL(blit_overlay) void DrawBlitOverlay(void* pOverlay, agl::DrawHolder& holder, void* pWindow);
+/// What the game draws over the window's blit (the engine's object; null: none)
+struct BlitOverlay;
+__attribute__((weak)) extern BlitOverlay* const s_pBlitOverlay;
+GUEST_CALL(blit_overlay) void DrawBlitOverlay(BlitOverlay* pOverlay, agl::DrawHolder& holder, void* pWindow);
 GUEST_CALL(program_shaders_select) void SelectProgramShaders(void* pProgram);
 GUEST_CALL(gpu_memory_release) void ReleaseGpuMemory(void* pAddress);
 GUEST_CALL(dta_pool_record_create) void CreateTexturePoolRecord(void* pRecord, u32 unk, u32 index, u32 arenas, u32 textures, u64 size, u32 flags, void* pHeap);

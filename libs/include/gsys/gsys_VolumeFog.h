@@ -67,13 +67,6 @@ static_assert(NN_OFFSETOF(VolumeFogSceneContext, sceneRecord) == 0x210);
 static_assert(NN_OFFSETOF(VolumeFogSceneContext, areas) == 0x5e0);
 static_assert(sizeof(VolumeFogSceneContext) == 0x39e0);
 
-/// *[g_84ca2e00]
-struct VolumeFogModeSource {
-    u8 reserved00[0x20] = {};
-    u32 mode = 0;                               // +0x20
-};
-static_assert(NN_OFFSETOF(VolumeFogModeSource, mode) == 0x20);
-
 /// *[g_84eb7648]
 struct VolumeFogHistorySource {
     static constexpr u8 Flag_NoHistory = 1u << 1;
@@ -83,7 +76,6 @@ struct VolumeFogHistorySource {
 };
 static_assert(NN_OFFSETOF(VolumeFogHistorySource, flags) == 0x490);
 
-__attribute__((weak)) extern const VolumeFogModeSource* const s_pVolumeFogModeSource;
 __attribute__((weak)) extern const VolumeFogHistorySource* const s_pVolumeFogHistorySource;
 
 /// volume_fog_update: the fog's areas, its scene context and the context's uniform block

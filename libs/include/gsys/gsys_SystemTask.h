@@ -191,7 +191,7 @@ GUEST_CALL(gsys_pipeline_manager_init) void InitializePipelineManager(RenderPipe
                                                                      const SetupAllocContext* pContext);
 /// gsys's system programs (hr_pSystemPrograms)
 GUEST_CALL(gsys_system_programs_create) void CreateSystemPrograms(sead::Heap* pHeap);
-/// The layer system (hr_pLayerSystem)
+/// The layer system (agl::lyr::s_pLayerSystem)
 GUEST_CALL(agl_layer_system_create) void CreateLayerSystem(sead::Heap* pHeap);
 /// A set of on / off switches ("0:off", "1:on"; 0x868 bytes)
 GUEST_CALL(gsys_switch_set_create) void CreateSwitchSet(sead::Heap* pHeap);

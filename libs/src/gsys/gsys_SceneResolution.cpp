@@ -13,6 +13,7 @@
 #include "game/game_ActorTransformBlock.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_FrameTimer.h"
+#include "gsys/gsys_GameState.h"
 #include "gsys/gsys_BakeStream.h"
 #include "gsys/gsys_DofSettings.h"
 #include "gsys/gsys_Env.h"
@@ -60,47 +61,6 @@ struct PipelineList {
     PipelineSlot* pSlots = nullptr;  // +0x58
 };
 static_assert(NN_OFFSETOF(PipelineList, pSlots) == 0x58);
-
-
-/// The mode the console runs in
-struct ConsoleMode {
-    static constexpr u32 Mode_Handheld = 0;
-    static constexpr u32 Mode_Docked = 1;
-
-    u8 reserved00[0x20] = {};
-    u32 mode = 0;                   // +0x20
-};
-static_assert(NN_OFFSETOF(ConsoleMode, mode) == 0x20);
-
-/// The game's named flags, as bits
-struct GameFlags {
-    struct Table {
-        const u32* pKeys = nullptr;        // +0x00: 0: none
-        const u8* pBits = nullptr;         // +0x08: the bit's number, by the key's place
-        u8 reserved10[4] = {};
-        u32 capacity = 0;                  // +0x14
-    };
-
-    u8 reserved00[0x30] = {};
-    u32 bits[4] = {};                      // +0x30
-    const Table* pTable = nullptr;         // +0x40
-
-    bool IsSet(u32 key) const {
-        if (pTable == nullptr || pTable->capacity == 0) return false;
-        const u32 capacity = pTable->capacity;
-        const u32 start = key % capacity;
-        u32 place = start;
-        do {
-            const u32 found = pTable->pKeys[place];
-            if (found == key) return pTable->pBits != nullptr && (bits[pTable->pBits[place] >> 5] >> (pTable->pBits[place] & 31) & 1) != 0;
-            if (found == 0) return false;
-            place = place + 1 < capacity ? place + 1 : 0;
-        } while (place != start);
-        return false;
-    }
-};
-static_assert(NN_OFFSETOF(GameFlags, pTable) == 0x40);
-
 
 /// The layer of the view as a 3D layer, null: it is not one
 agl::lyr::Layer* GetLayer3D(const PipelineSlot& slot, u32 view) {
@@ -216,7 +176,7 @@ bool IsDemoEnding() {
     return pDemo->pSequence->IsEnding();
 }
 
-void UpdateLod(RmScene& scene, u32 consoleMode) {
+void UpdateLod(RmScene& scene, ConsoleKind consoleMode) {
     const void*& type = engine::pLodParamType;
     const LodParam& param = *scene.pLodParamResource->pParam;
     const bool isEnding = IsDemoEnding();
@@ -230,12 +190,12 @@ void UpdateLod(RmScene& scene, u32 consoleMode) {
         scene.lodFovy = engine::FindOwner(param, &LodParam::ownFovyScale, type).fovyScale;
     }
     scene.lodReferenceHeight = 1080.0f;
-    if (consoleMode == ConsoleMode::Mode_Handheld) {
+    if (consoleMode == ConsoleKind::Handheld) {
         scene.unkD90 = engine::FindOwner(param, &LodParam::ownLodStartDistCoefForHandheld, type).lodStartDistCoefForHandheld;
         scene.lodReferenceHeight = 720.0f;
         scene.unkE68 = 4.0f / 3.0f;
         scene.unkEf4 = 2.0f / 3.0f;
-    } else if (consoleMode == ConsoleMode::Mode_Docked) {
+    } else if (consoleMode == ConsoleKind::Docked) {
         scene.unkD90 = engine::FindOwner(param, &LodParam::ownLodStartDistCoefForConsole, type).lodStartDistCoefForConsole;
         scene.unkE68 = 1.0f;
         scene.unkEf4 = 1.0f;
@@ -290,7 +250,7 @@ void UpdateSecondSceneCameras(RmScene& scene, const PipelineList& pipelines) {
 }
 
 /// The base size and the choice's start, when the mode or the player's settings changed
-void UpdateBaseResolution(RmScene& scene, u32 consoleMode) {
+void UpdateBaseResolution(RmScene& scene, ConsoleKind consoleMode) {
     constexpr u64 kSizeChanged = 1u << 6;
     constexpr u64 kModeChanged = 1u << 10;
     constexpr u64 kDynamic = 1u << 11;
@@ -301,7 +261,7 @@ void UpdateBaseResolution(RmScene& scene, u32 consoleMode) {
     else flags.fetch_or(ResolutionControl::Flag_Dynamic, nn::os::MemoryOrder_Relaxed);
 
     s32 mode = (control.flags & ResolutionControl::Flag_Dynamic) != 0 ? 0 : 2;
-    if (consoleMode == ConsoleMode::Mode_Handheld) mode = 1;
+    if (consoleMode == ConsoleKind::Handheld) mode = 1;
     if ((scene.renderFlags & kSizeChanged) != 0 || mode != scene.baseMode) {
         scene.baseMode = mode;
         SetBaseResolution(scene, mode);
@@ -319,7 +279,7 @@ constexpr u32 kRestartsChoice = 1u << 0;
 s32 GetSizeStep(const RmScene& scene) { return scene.usesAnySize != 0 ? 1 : kSizeStep; }
 
 /// The frame's choice of the 3D's scale
-void ChooseScale(RmScene& scene, const DisplaySettings& settings, u32 consoleMode) {
+void ChooseScale(RmScene& scene, const DisplaySettings& settings, ConsoleKind consoleMode) {
     constexpr u32 kHoldsLevel = 1u << 5;
     constexpr u32 kCubeFlags = 3u << 6;
     constexpr u32 kCubeDraws = 1u << 6;
@@ -340,7 +300,7 @@ void ChooseScale(RmScene& scene, const DisplaySettings& settings, u32 consoleMod
     frame.leastScale = 0.4525f;
     frame.flag5B = (scene.pCubeProbe->flags & kCubeFlags) == kCubeDraws;
     frame.isHeld = (scene.lodFlags & kHoldsLevel) != 0 || (scene.holdsResolution & 1) != 0 || scene.resolutionHoldFrames != 0;
-    frame.model = consoleMode != ConsoleMode::Mode_Handheld;
+    frame.model = consoleMode != ConsoleKind::Handheld;
     scene.resolutionHoldFrames = static_cast<s8>(nn::util::Max<s32>(scene.resolutionHoldFrames, 1) - 1);
 
     const ResolutionChoice choice = scene.pResolution->Update(frame);
@@ -416,7 +376,7 @@ void UpdateScene(RmScene& scene, bool isPaused) {
     }
     SortGridObjects(*scene.pAf8);
     DoRestarts(scene);
-    const u32 consoleMode = static_cast<const ConsoleMode*>(hr_pConsoleMode)->mode;
+    const ConsoleKind consoleMode = s_pConsoleMode->mode;
     UpdateLod(scene, consoleMode);
     const s32 viewCount = static_cast<s32>(scene.itemCount);
     UpdateViewCameras(scene, slot, viewCount);
@@ -425,7 +385,7 @@ void UpdateScene(RmScene& scene, bool isPaused) {
 
     const DisplaySettings& settings = *s_pSystemTask->pDisplaySettings;
     bool isChosen = true;
-    if (static_cast<const GameFlags*>(hr_pGameFlags)->IsSet(kFullScreenDemo)) {
+    if (s_pGameFlags->IsSet(kFullScreenDemo)) {
         constexpr s8 kWaits = 3;
         scene.pResolution->measureWait = kWaits;
         isChosen = (scene.flagsE2c & kScaleChanged) != 0;

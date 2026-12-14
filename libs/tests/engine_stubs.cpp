@@ -7,6 +7,7 @@
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DrawRecord.h"
+#include "agl/agl_GameLayer.h"
 #include "agl/agl_GraphicsSettings.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_UniformRing.h"
@@ -18,6 +19,7 @@
 #include "gsys/gsys_EnvCubeCapture.h"
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_FrameTimer.h"
+#include "gsys/gsys_GameState.h"
 #include "gsys/gsys_HeightMap.h"
 #include "gsys/gsys_ModelResource.h"
 #include "gsys/gsys_ModelUnit.h"
@@ -93,9 +95,11 @@ GraphicsDevice* s_pGraphicsDevice = nullptr;
 static FrameCounter s_StubFrameCounter{};
 FrameCounter* const s_pFrameCounter = &s_StubFrameCounter;
 DynamicTextureAllocator* const s_pDynamicTextureAllocator = nullptr;
+BlitOverlay* const s_pBlitOverlay = nullptr;
 namespace lyr {
 LayerProfiler* const s_pLayerProfiler = nullptr;
 LayerRenderer* const s_pLayerRenderer = nullptr;
+LayerSystem* const s_pLayerSystem = nullptr;
 }
 static RenderManager s_StubRenderManager{};
 RenderManager* const s_pRenderManager = &s_StubRenderManager;
@@ -138,15 +142,15 @@ SystemTask* const s_pSystemTask = nullptr;
 const ThreadSystem* const s_pThreadSystem = nullptr;
 static const ThreadRegistry s_StubThreadRegistry{};   // the thread's slot is 0
 const ThreadRegistry* const s_pThreadRegistry = &s_StubThreadRegistry;
-const VolumeFogModeSource* const s_pVolumeFogModeSource = nullptr;
 const VolumeFogHistorySource* const s_pVolumeFogHistorySource = nullptr;
 static const VfxGsysDefaults s_StubVfxGsysDefaults{};
 const VfxGsysDefaults* const s_pVfxGsysDefaults = &s_StubVfxGsysDefaults;
 const nn::os::TlsSlot s_CoreIndexSlot{};
 static FoliageSystem s_StubFoliageSystem{};
 FoliageSystem* const s_pFoliageSystem = &s_StubFoliageSystem;
-static const FoliageLodSwitch s_StubFoliageLodSwitch{};
-const FoliageLodSwitch* const s_pFoliageLodSwitch = &s_StubFoliageLodSwitch;
+static const ConsoleMode s_StubConsoleMode{};
+const ConsoleMode* const s_pConsoleMode = &s_StubConsoleMode;
+const GameFlags* const s_pGameFlags = nullptr;
 const FoliageLodBands s_FoliageLodBands{};
 const FoliageWindManager* const s_pFoliageWindManager = nullptr;
 const FoliageEnvValues* const s_pFoliageEnvValues = nullptr;

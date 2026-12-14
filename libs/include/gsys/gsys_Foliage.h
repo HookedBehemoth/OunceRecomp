@@ -1671,13 +1671,6 @@ GUEST_CALL(env_value_key_current) u64 GetCurrentEnvValueKey();
 GUEST_CALL(env_value_find) const void* FindEnvValue(const u64* pKey);
 bool GetGameDataBool(const NamedFlagTable& table, bool* pOut, u32 hash);
 
-// The switch the LOD setting choice reads (the engine's singleton)
-struct FoliageLodSwitch {
-    u8 unk00[0x20] = {};
-    u32 useLodSetting = 0;                       // +0x20: the stage's LodSetting (else LodSetting_hh)
-};
-static_assert(NN_OFFSETOF(FoliageLodSwitch, useLodSetting) == 0x20);
-
 // The UboBindless block's data (0x180 bytes): the GPU addresses of the scene's placement blocks
 struct FoliageBindlessAddress {
     u64 address = 0;
@@ -1723,7 +1716,6 @@ inline u8* GetMemberData(const agl::UniformBlock& block, FoliageCtxMember member
 // The engine's singletons the UboCtx update reads (defined by the integration; weak defaults: empty objects)
 struct NamedFlagTable;
 __attribute__((weak)) extern const NamedFlagTable* const s_pNamedFlags;
-__attribute__((weak)) extern const FoliageLodSwitch* const s_pFoliageLodSwitch;
 __attribute__((weak)) extern const FoliageLodBands s_FoliageLodBands;
 __attribute__((weak)) extern const FoliageWindManager* const s_pFoliageWindManager;
 __attribute__((weak)) extern const FoliageEnvValues* const s_pFoliageEnvValues;

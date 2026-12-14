@@ -61,7 +61,6 @@ IMAGE_FN(0x80eba8e0, f_vfx_nothing_b);
 /* ---- functions that hrhost calls (hrhost/game_*.cpp) */
 
 /* ---- engine slots and objects (libs/include/engine/engine_CallList.h) ---- */
-IMAGE_ALIAS(0x84eb7dd8, gsys::s_pFoliageLodSwitch);
 IMAGE_ALIAS(0x84e9eab0, gsys::s_pFoliageWindManager);
 IMAGE_ALIAS(0x84e8c7a8, gsys::s_pFoliageEnvValues);
 IMAGE_ALIAS(0x84eb19e0, gsys::s_pCameraManager);
@@ -130,7 +129,7 @@ IMAGE_DATA(0x84eb0920, uint8_t[], hr_pTerrainDescriptor);
 IMAGE_ALIAS(0x84e97e68, tera::s_pTerrainManager);
 IMAGE_DATA(0x84e5e258, void *, hr_pWorld);    /* +0x1e8 the scene (docs/graphics/fluid.md, sky.md: [[g_84c9e740]+0x1e8]; 0x84c9e740 is its GOT slot) */
 IMAGE_ALIAS(0x84e5e258, gsys::s_pEnvPlayer);
-IMAGE_DATA(0x84ea1b70, void *, hr_pLayerSystem);
+IMAGE_ALIAS(0x84ea1b70, agl::lyr::s_pLayerSystem);
 IMAGE_DATA(0x84eb50a8, void *, hr_pPipelineList);
 IMAGE_ALIAS(0x84eb50a8, gsys::s_pRmRoot);
 IMAGE_ALIAS(0x84ea1bc8, agl::s_pPrimitiveVertexArrays);
@@ -141,7 +140,7 @@ IMAGE_ALIAS(0x83f47408, engine::pSkyTableFill);
 IMAGE_ALIAS(0x83e480e0, engine::pCurlNoiseTable);
 IMAGE_ALIAS(0x83e41ad8, engine::pDivide32Vertices);
 IMAGE_ALIAS(0x83e41f6c, engine::pDivide64Vertices);
-IMAGE_DATA(0x84ea1878, void *, hr_pBlitOverlay);
+IMAGE_ALIAS(0x84ea1878, agl::s_pBlitOverlay);
 IMAGE_ALIAS(0x83f04f8c, engine::pEmptyString);
 IMAGE_ALIAS(0x83dfcc22, engine::pUnloadJobName);          /* "Unload" (resource_mgr_submit_unloads) */
 IMAGE_ALIAS(0x83d88ff5, engine::pUnloadForSyncJobName);   /* "Unload(ForSync)" (job_release_handle) */
@@ -229,8 +228,8 @@ IMAGE_ALIAS(0x84e4ca70, engine::pLayer3DType);
 IMAGE_ALIAS(0x84b682a0, engine::pLayer3DTypeVtable);
 IMAGE_ALIAS(0x84dffa70, engine::pPerspectiveType);
 IMAGE_ALIAS(0x849df440, engine::pPerspectiveTypeVtable);
-IMAGE_DATA(0x84eb7dd8, void *, hr_pConsoleMode);
-IMAGE_DATA(0x84eb7e38, void *, hr_pGameFlags);
+IMAGE_ALIAS(0x84eb7dd8, gsys::s_pConsoleMode);
+IMAGE_ALIAS(0x84eb7e38, gsys::s_pGameFlags);
 IMAGE_DATA(0x84eb4840, void *, hr_pEventManager);    /* the event manager: +0x68 the demos (oot_probes.c; its GOT slot 0x84c9e090) */
 IMAGE_ALIAS(0x84eb4840, gsys::s_pEventManager);
 IMAGE_ALIAS(0x84ea2a68, gsys::s_pPictureSettings);
@@ -371,7 +370,6 @@ IMAGE_DATA(0x83f47554, uint8_t[], hr_pFormatSwizzles);
 IMAGE_ALIAS(0x84e9f6c0, agl::s_GraphicsDepthMode);
 IMAGE_ALIAS(0x84e9f7ac, gsys::s_CoreIndexSlot);
 IMAGE_ALIAS(0x84eb7648, gsys::s_pVolumeFogHistorySource);
-IMAGE_ALIAS(0x84eb7dd8, gsys::s_pVolumeFogModeSource);
 IMAGE_ALIAS(0x84c2b9f0, engine::pLayer3DVirtuals);
 IMAGE_ALIAS(0x84c17078, engine::pWindowBufferVirtuals);
 IMAGE_ALIAS(0x84c18c70, engine::pPerspectiveVirtuals);

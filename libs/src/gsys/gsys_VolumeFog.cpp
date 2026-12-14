@@ -7,6 +7,7 @@
 
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_VfxCallback.h"
+#include "gsys/gsys_GameState.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
@@ -183,7 +184,7 @@ void SetLight(EnvVolumeFog& fog, VolumeFogSceneContext& context, const EnvLightS
 
 /// Whether the mode's values changed
 bool UpdateModeValues(EnvVolumeFog& fog) {
-    const Float3 value = s_pVolumeFogModeSource->mode == 1 ? fog.resScaleMode1 : fog.resScaleDefault;
+    const Float3 value = s_pConsoleMode->mode == ConsoleKind::Docked ? fog.resScaleMode1 : fog.resScaleDefault;
     fog.resScale = value;
     const Float3 last = fog.lastResScale;
     fog.lastResScale = value;

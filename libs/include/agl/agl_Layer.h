@@ -349,6 +349,9 @@ static_assert(NN_OFFSETOF(LayerRenderer::InitArg, commandSize) == 0x98);
 static_assert(NN_OFFSETOF(LayerRenderer::InitArg, pDisplayBuffers) == 0xb8);
 static_assert(sizeof(LayerRenderer::InitArg) == 0xf8);
 static_assert(NN_OFFSETOF(LayerRenderer, frame) == 0x501);
+/// The layer system (the engine's object, which the system task makes; null: none yet)
+struct LayerSystem;
+__attribute__((weak)) extern LayerSystem* const s_pLayerSystem;
 /// The engine's (the system task makes it; the cameras' layers are bound into it)
 __attribute__((weak)) extern LayerRenderer* const s_pLayerRenderer;
 static_assert(NN_OFFSETOF(LayerDisplay, pEndItem) == 0x860);
