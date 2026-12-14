@@ -222,7 +222,7 @@ void TestDisplayFrameAndWindow() {
         bool TextureInit(NvnTextureObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&, NvnMemoryPoolObject*, s64) override { return true; }
         void TextureFinalize(NvnTextureObject*) override {}
         void TextureBuilderFill(NvnTextureBuilderObject*, const nn::gfx::Device*, const nn::gfx::TextureDesc&) override {}
-        u32 TextureGetTarget(const NvnTextureObject*) override { return 0; }
+        nn::gfx::NvnTextureTarget TextureGetTarget(const NvnTextureObject*) override { return nn::gfx::NvnTextureTarget::Target1d; }
         s32 TextureGetWidth(const NvnTextureObject*) override { return 0; }
         s32 TextureGetHeight(const NvnTextureObject*) override { return 0; }
         s32 TextureGetDepth(const NvnTextureObject*) override { return 0; }
@@ -249,7 +249,7 @@ void TestDisplayFrameAndWindow() {
         void TextureViewSetDepthStencilMode(NvnTextureViewObject*, u32) override {}
         bool TextureViewGetLevels(const NvnTextureViewObject*, s32*, s32*) override { return false; }
         bool TextureViewGetLayers(const NvnTextureViewObject*, s32*, s32*) override { return false; }
-        bool TextureViewGetTarget(const NvnTextureViewObject*, u32*) override { return false; }
+        bool TextureViewGetTarget(const NvnTextureViewObject*, nn::gfx::NvnTextureTarget*) override { return false; }
         bool SamplerInit(NvnSamplerObject*, const nn::gfx::Device*, const nn::gfx::SamplerDesc&) override { return true; }
         void SamplerFinalize(NvnSamplerObject*) override {}
         void RegisterTexture(NvnTexturePoolObject*, s32, const NvnTextureObject*, const NvnTextureViewObject*) override {}

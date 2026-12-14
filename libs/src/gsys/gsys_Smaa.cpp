@@ -20,8 +20,8 @@ using engine::TexturePlace;
 
 constexpr u32 kStageCompute = 5;
 constexpr u32 kStageBitCompute = 0x20;
-constexpr u32 kBarrierToIndirect = 9;
-constexpr u32 kBarrierShader = 1;
+constexpr u32 kBarrierToIndirect = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_OrderIndirectData;
+constexpr u32 kBarrierShader = nn::gfx::BarrierBit_OrderPrimitives;
 constexpr u32 kDescBuffer = 0x10;           // DynamicTextureDesc::unk30: memory for a buffer
 constexpr u32 kDescStencil = 8;
 constexpr u32 kListWidth = 0x800;
@@ -110,16 +110,15 @@ Constants MakeConstants(const ComputeArguments& arguments, nn::gfx::NvnFormat ou
 
 void ClearTextures(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments) {
     constexpr f32 kColor[4] = {};
-    constexpr u32 kAllChannels = 0xf;
     nn::gfx::CommandBuffer cmd(pCmd);
     nn::gfx::CopyRegion region;
     region.depth = 1;
     region.width = (arguments.size.width + kEdgeBlock - 1) / kEdgeBlock;
     region.height = (arguments.size.height + kEdgeBlock - 1) / kEdgeBlock;
-    cmd.ClearTexture(arguments.edge.pNvn, nullptr, &region, kColor, kAllChannels);
+    cmd.ClearTexture(arguments.edge.pNvn, nullptr, &region, kColor, nn::gfx::ClearColorMask_Rgba);
     region.width = arguments.size.width;
     region.height = arguments.size.height;
-    cmd.ClearTexture(arguments.weights.pNvn, nullptr, &region, kColor, kAllChannels);
+    cmd.ClearTexture(arguments.weights.pNvn, nullptr, &region, kColor, nn::gfx::ClearColorMask_Rgba);
 }
 
 void Dispatch(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments, const SmaaPrograms::GroupSize& group) {

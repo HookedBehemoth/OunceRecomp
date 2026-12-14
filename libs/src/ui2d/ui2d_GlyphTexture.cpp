@@ -14,11 +14,6 @@ namespace ui2d {
 
 namespace {
 
-constexpr u32 kFormat_R8 = 1;
-constexpr u32 kTarget_2D = 1;
-constexpr u32 kSwizzle_One = 1;
-constexpr u32 kSwizzle_Red = 2;
-constexpr u32 kTextureFlags = 0x44;     // an image, linear
 constexpr s32 kStrideAlignment = 0x80;
 constexpr u64 kMemoryAlignment = 0x1000;
 constexpr s32 kMemoryKind = 2;
@@ -37,14 +32,14 @@ void GlyphTexture::Make(const MakeInfo& info) {
     height = info.height;
 
     nn::gfx::TextureDesc desc;
-    desc.target = kTarget_2D;
+    desc.target = nn::gfx::NvnTextureTarget::Target2d;
     desc.width = static_cast<u32>(width);
     desc.height = static_cast<u32>(height);
     desc.depth = 1;
     desc.levels = 1;
-    desc.format = kFormat_R8;
+    desc.format = nn::gfx::NvnFormat::R8;
     desc.stride = nn::util::AlignUp(width, kStrideAlignment);
-    desc.flags = kTextureFlags;
+    desc.flags = nn::gfx::NvnTextureFlags::Image | nn::gfx::NvnTextureFlags::LinearRenderTarget;
 
     if (info.pPool != nullptr && info.poolOffset >= 0) {
         poolOffset = info.poolOffset;
@@ -63,9 +58,11 @@ void GlyphTexture::Make(const MakeInfo& info) {
     nn::gfx::TextureView::SetLevels(view.GetStorage(), 0, 1);
     nn::gfx::TextureView::SetLayers(view.GetStorage(), 0, 1);
     nn::gfx::TextureView::SetFormat(view.GetStorage(), nn::gfx::NvnFormat::R8);
-    nn::gfx::TextureView::SetSwizzle(view.GetStorage(), kSwizzle_One, kSwizzle_One, kSwizzle_One, kSwizzle_Red);
-    nn::gfx::TextureView::SetDepthStencilMode(view.GetStorage(), 0);
-    nn::gfx::TextureView::SetTarget(view.GetStorage(), kTarget_2D);
+    // (white, with the glyph's coverage as its alpha)
+    nn::gfx::TextureView::SetSwizzle(view.GetStorage(), nn::gfx::NvnTextureSwizzle::One, nn::gfx::NvnTextureSwizzle::One, nn::gfx::NvnTextureSwizzle::One,
+                                     nn::gfx::NvnTextureSwizzle::R);
+    nn::gfx::TextureView::SetDepthStencilMode(view.GetStorage(), nn::gfx::NvnTextureDepthStencilMode::Depth);
+    nn::gfx::TextureView::SetTarget(view.GetStorage(), nn::gfx::NvnTextureTarget::Target2d);
     view.SetInitialized(texture.GetNvnTexture());
 
     info.memory.pRegistrar->Register(&slot, &view);

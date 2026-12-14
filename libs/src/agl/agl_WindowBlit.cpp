@@ -242,13 +242,13 @@ void BlitWindow::RecreateIfDirty() {
     for (u32 i = 0; i < count; ++i) gfx.TextureFinalize(pTextures[i]);
 
     nn::gfx::TextureDesc desc{};
-    desc.target = nn::util::ToUnderlying(nn::gfx::NvnTextureTarget::Target2d);
+    desc.target = nn::gfx::NvnTextureTarget::Target2d;
     desc.width = static_cast<u32>(width);
     desc.height = static_cast<u32>(height);
     desc.depth = 1;
     desc.levels = 1;
-    desc.format = nn::util::ToUnderlying(format);
-    desc.flags = nn::util::ToUnderlying(nn::gfx::NvnTextureFlags::Display);
+    desc.format = format;
+    desc.flags = nn::gfx::NvnTextureFlags::Display;
 
     u64 offset = 0;
     for (u32 i = 0; i < count; ++i) {

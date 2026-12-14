@@ -26,8 +26,8 @@ struct SmaaTextureDesc {
     u64 size = 0;            // +0x10
     u32 width = 0;           // +0x18
     u32 height = 0;          // +0x1c
-    nn::gfx::NvnFormat format = nn::gfx::NvnFormat::None; // +0x20
-    u32 swizzle[4] = {};     // +0x24
+    nn::gfx::NvnFormat format = nn::gfx::NvnFormat::None;   // +0x20
+    nn::gfx::NvnTextureSwizzle swizzle[4] = {};   // +0x24
     u32 reserved34 = 0;
 };
 static_assert(sizeof(SmaaTextureDesc) == 0x38);

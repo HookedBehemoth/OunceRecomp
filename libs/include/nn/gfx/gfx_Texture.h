@@ -80,7 +80,7 @@ public:
     bool IsInitialized() const { return m_State != 0; }
     NvnTextureObject* GetNvnTexture() const { return m_pNvnTexture; }
 
-    u32 GetTarget() const { return GetResourceBackend().TextureGetTarget(m_pNvnTexture); }
+    NvnTextureTarget GetTarget() const { return GetResourceBackend().TextureGetTarget(m_pNvnTexture); }
     s32 GetWidth() const { return GetResourceBackend().TextureGetWidth(m_pNvnTexture); }
     s32 GetHeight() const { return GetResourceBackend().TextureGetHeight(m_pNvnTexture); }
     s32 GetDepth() const { return GetResourceBackend().TextureGetDepth(m_pNvnTexture); }
@@ -96,7 +96,9 @@ public:
         return GetResourceBackend().TextureInit(pNativeTexture, pDevice, desc, pPool, offset);
     }
     static void Finalize(NvnTextureObject* pNativeTexture) { GetResourceBackend().TextureFinalize(pNativeTexture); }
-    static u32 GetTarget(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetTarget(pNativeTexture); }
+    static NvnTextureTarget GetTarget(const NvnTextureObject* pNativeTexture) {
+        return GetResourceBackend().TextureGetTarget(pNativeTexture);
+    }
     static s32 GetWidth(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetWidth(pNativeTexture); }
     static s32 GetHeight(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetHeight(pNativeTexture); }
     static s32 GetDepth(const NvnTextureObject* pNativeTexture) { return GetResourceBackend().TextureGetDepth(pNativeTexture); }
@@ -138,7 +140,9 @@ public:
     NvnTextureViewObject* GetNvnTextureView() const { return m_pNvnTextureView; }
 
     static void SetDefaults(NvnTextureViewObject* pView) { GetResourceBackend().TextureViewSetDefaults(pView); }
-    static void SetTarget(NvnTextureViewObject* pView, u32 target) { GetResourceBackend().TextureViewSetTarget(pView, target); }
+    static void SetTarget(NvnTextureViewObject* pView, NvnTextureTarget target) {
+        GetResourceBackend().TextureViewSetTarget(pView, nn::util::ToUnderlying(target));
+    }
     static void SetFormat(NvnTextureViewObject* pView, nvn::Format format) { GetResourceBackend().TextureViewSetFormat(pView, format); }
     static void SetLevels(NvnTextureViewObject* pView, s32 base, s32 count) {
         GetResourceBackend().TextureViewSetLevels(pView, base, count);
@@ -146,11 +150,12 @@ public:
     static void SetLayers(NvnTextureViewObject* pView, s32 first, s32 count) {
         GetResourceBackend().TextureViewSetLayers(pView, first, count);
     }
-    static void SetSwizzle(NvnTextureViewObject* pView, u32 r, u32 g, u32 b, u32 a) {
-        GetResourceBackend().TextureViewSetSwizzle(pView, r, g, b, a);
+    static void SetSwizzle(NvnTextureViewObject* pView, NvnTextureSwizzle r, NvnTextureSwizzle g, NvnTextureSwizzle b, NvnTextureSwizzle a) {
+        GetResourceBackend().TextureViewSetSwizzle(pView, nn::util::ToUnderlying(r), nn::util::ToUnderlying(g), nn::util::ToUnderlying(b),
+                                                   nn::util::ToUnderlying(a));
     }
-    static void SetDepthStencilMode(NvnTextureViewObject* pView, u32 mode) {
-        GetResourceBackend().TextureViewSetDepthStencilMode(pView, mode);
+    static void SetDepthStencilMode(NvnTextureViewObject* pView, NvnTextureDepthStencilMode mode) {
+        GetResourceBackend().TextureViewSetDepthStencilMode(pView, nn::util::ToUnderlying(mode));
     }
     static bool GetLevels(const NvnTextureViewObject* pView, s32* pBase, s32* pCount) {
         return GetResourceBackend().TextureViewGetLevels(pView, pBase, pCount);
@@ -158,7 +163,7 @@ public:
     static bool GetLayers(const NvnTextureViewObject* pView, s32* pFirst, s32* pCount) {
         return GetResourceBackend().TextureViewGetLayers(pView, pFirst, pCount);
     }
-    static bool GetTarget(const NvnTextureViewObject* pView, u32* pTarget) {
+    static bool GetTarget(const NvnTextureViewObject* pView, NvnTextureTarget* pTarget) {
         return GetResourceBackend().TextureViewGetTarget(pView, pTarget);
     }
 

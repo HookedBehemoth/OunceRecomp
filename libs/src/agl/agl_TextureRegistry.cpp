@@ -29,20 +29,7 @@ constexpr s32 kNoTexture = -1;
 constexpr s32 kFreeSlot = -1;
 constexpr u32 kFormatCount = 95;
 constexpr u32 kDeviceInfo_LinearAlignment = 0x39;
-constexpr u32 kNvnFormat_FirstDepth = 0x32;
-constexpr u32 kNvnFormat_DepthCount = 5;
-constexpr u32 kClearAllChannels = 0xf;
-
-namespace BuilderFlag {
-constexpr u32 Unk1 = 1u << 1;
-constexpr u32 Unk2 = 1u << 2;
-constexpr u32 Compressible = 1u << 3;
-constexpr u32 Unk5 = 1u << 5;
-constexpr u32 Linear = 1u << 6;
-constexpr u32 Unk7 = 1u << 7;
-constexpr u32 Unk9 = 1u << 9;
-constexpr u32 Unk10 = 1u << 10;
-}  // namespace BuilderFlag
+constexpr u32 kDepthFormatCount = 5;   // NVN's Depth16 to Depth32fStencil8
 
 struct Lock {
     explicit Lock(nn::os::MutexType& toLock) : mutex(toLock) { nn::os::LockMutex(&mutex); }
@@ -261,34 +248,32 @@ s32 RegisterTextureView(RenderManager& manager, const GPUMemAddress& memory, con
 
 nn::gfx::TextureDesc MakeTextureDesc(const DynamicTextureShape& shape) {
     nn::gfx::TextureDesc desc;
-    desc.target = shape.type;
+    desc.target = static_cast<nn::gfx::NvnTextureTarget>(shape.type);
     desc.width = shape.width;
     desc.height = shape.height;
     desc.depth = shape.depth;
     desc.levels = shape.levels;
-    desc.format = shape.nvnFormat;
+    desc.format = static_cast<nn::gfx::NvnFormat>(shape.nvnFormat);
     desc.hasSwizzle = true;
-    desc.swizzle[0] = shape.swizzle[0];
-    desc.swizzle[1] = shape.swizzle[1];
-    desc.swizzle[2] = shape.swizzle[2];
-    desc.swizzle[3] = shape.swizzle[3];
+    for (s32 i = 0; i < 4; i++) desc.swizzle[i] = static_cast<nn::gfx::NvnTextureSwizzle>(shape.swizzle[i]);
     desc.samples = shape.samples;
-    desc.depthStencilMode = 0;
+    desc.depthStencilMode = nn::gfx::NvnTextureDepthStencilMode::Depth;
 
-    u32 flags = 0;
+    using TextureFlags = nn::gfx::NvnTextureFlags;
+    TextureFlags flags = TextureFlags::None;
     if ((shape.flags & DynamicTextureShape::Flag_Linear) != 0) {
         const u32 stride = shape.stride != 0 ? shape.stride : GetLinearStride(shape);
         desc.stride = static_cast<s64>(stride);
-        flags |= BuilderFlag::Linear;
+        flags = flags | TextureFlags::LinearRenderTarget;
     }
-    if ((shape.flags & DynamicTextureShape::Flag_Unk2) != 0) flags |= BuilderFlag::Unk9;
-    if ((shape.flags & DynamicTextureShape::Flag_Unk3) != 0) flags |= BuilderFlag::Unk1;
-    if ((shape.flags & DynamicTextureShape::Flag_Unk4) != 0) flags |= BuilderFlag::Unk5;
-    if ((shape.flags & DynamicTextureShape::Flag_Unk5) != 0) flags |= BuilderFlag::Unk2;
-    if ((shape.flags & DynamicTextureShape::Flag_Unk7) != 0) flags |= BuilderFlag::Unk10;
-    const bool isDepth = shape.nvnFormat - kNvnFormat_FirstDepth < kNvnFormat_DepthCount;
-    if (isDepth || (shape.flags & DynamicTextureShape::Flag_Compressible) != 0) flags |= BuilderFlag::Compressible;
-    if (isDepth && (GetRenderManager().optionFlags & RenderManager::OptionFlag_DepthUnk10) != 0) flags |= BuilderFlag::Unk7;
+    if ((shape.flags & DynamicTextureShape::Flag_Unk2) != 0) flags = flags | TextureFlags::MinimalLayout;
+    if ((shape.flags & DynamicTextureShape::Flag_Unk3) != 0) flags = flags | TextureFlags::VideoDecode;
+    if ((shape.flags & DynamicTextureShape::Flag_Unk4) != 0) flags = flags | TextureFlags::Sparse;
+    if ((shape.flags & DynamicTextureShape::Flag_Unk5) != 0) flags = flags | TextureFlags::Image;
+    if ((shape.flags & DynamicTextureShape::Flag_Unk7) != 0) flags = flags | TextureFlags::ZcullSupportStencil;
+    const bool isDepth = shape.nvnFormat - nn::util::ToUnderlying(nn::gfx::NvnFormat::Depth16) < kDepthFormatCount;
+    if (isDepth || (shape.flags & DynamicTextureShape::Flag_Compressible) != 0) flags = flags | TextureFlags::Compressible;
+    if (isDepth && (GetRenderManager().optionFlags & RenderManager::OptionFlag_DepthUnk10) != 0) flags = flags | TextureFlags::AdaptiveZcull;
     desc.flags = flags;
     return desc;
 }
@@ -425,7 +410,7 @@ void ClearTextureAtUse(RenderManager& manager, DrawHolder& holder, const Dynamic
     const nn::gfx::CopyRegion region{0, 0, 0, static_cast<s32>(atLeastOne(shape.width)),
                                      static_cast<s32>(shape.type == DynamicTextureShape::Type_1dArray ? shape.height : atLeastOne(shape.height)),
                                      static_cast<s32>(isLayered ? shape.depth : atLeastOne(shape.depth))};
-    nn::gfx::CommandBuffer(holder.pCommands).ClearTexture(registered.pNvnTexture, nullptr, &region, color, kClearAllChannels);
+    nn::gfx::CommandBuffer(holder.pCommands).ClearTexture(registered.pNvnTexture, nullptr, &region, color, nn::gfx::ClearColorMask_Rgba);
 }
 
 // desc_pools_create

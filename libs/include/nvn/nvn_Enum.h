@@ -155,6 +155,44 @@ enum class TextureTarget : u32 {
     TargetBuffer = 10,
 };
 
+/// NVNtextureSwizzle: what a view reads into a channel
+enum class TextureSwizzle : u32 {
+    Zero = 0,
+    One = 1,
+    R = 2,
+    G = 3,
+    B = 4,
+    A = 5,
+};
+
+/// NVNtextureDepthStencilMode: which part of a depth-stencil texture a view reads
+enum class TextureDepthStencilMode : u32 {
+    Depth = 0,
+    Stencil = 1,
+};
+
+/// NVNminFilter
+enum class MinFilter : u32 {
+    Nearest = 0,
+    Linear = 1,
+    NearestMipmapNearest = 2,
+    LinearMipmapNearest = 3,
+    NearestMipmapLinear = 4,
+    LinearMipmapLinear = 5,
+};
+
+/// NVNmagFilter
+enum class MagFilter : u32 {
+    Nearest = 0,
+    Linear = 1,
+};
+
+/// NVNcompareMode
+enum class CompareMode : u32 {
+    None = 0,
+    CompareRToTexture = 1,
+};
+
 enum class ShaderStage : u32 {
     Vertex = 0,
     Fragment = 1,

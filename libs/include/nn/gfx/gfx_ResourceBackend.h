@@ -69,7 +69,7 @@ public:
     virtual u64 TextureBuilderGetZCullStorageSize(const NvnTextureBuilderObject* pBuilder) = 0;
     /// The virtual pool class a texture of the builder needs
     virtual s32 TextureBuilderGetStorageClass(const NvnTextureBuilderObject* pBuilder) = 0;
-    virtual u32 TextureGetTarget(const NvnTextureObject* pTexture) = 0;
+    virtual nvn::TextureTarget TextureGetTarget(const NvnTextureObject* pTexture) = 0;
     virtual s32 TextureGetWidth(const NvnTextureObject* pTexture) = 0;
     virtual s32 TextureGetHeight(const NvnTextureObject* pTexture) = 0;
     virtual s32 TextureGetDepth(const NvnTextureObject* pTexture) = 0;
@@ -91,7 +91,7 @@ public:
     virtual void TextureViewSetDepthStencilMode(NvnTextureViewObject* pView, u32 mode) = 0;
     virtual bool TextureViewGetLevels(const NvnTextureViewObject* pView, s32* pBase, s32* pCount) = 0;
     virtual bool TextureViewGetLayers(const NvnTextureViewObject* pView, s32* pFirst, s32* pCount) = 0;
-    virtual bool TextureViewGetTarget(const NvnTextureViewObject* pView, u32* pTarget) = 0;
+    virtual bool TextureViewGetTarget(const NvnTextureViewObject* pView, nvn::TextureTarget* pTarget) = 0;
 
     // Sampler & descriptor pools
     virtual bool SamplerInit(NvnSamplerObject* pSampler, const Device* pDevice, const SamplerDesc& desc) = 0;

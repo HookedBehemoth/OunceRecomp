@@ -133,7 +133,7 @@ void CompressLevel(DrawHolder& holder, SystemShaderProgram programIndex, const T
     const NvnTextureObject* pTexture = GetRenderManager().GetTexture(to.textureId).pNvnTexture;
     NvnTextureViewObject view = {};
     nn::gfx::TextureView::SetDefaults(&view);
-    nn::gfx::TextureView::SetTarget(&view, to.shape.type);
+    nn::gfx::TextureView::SetTarget(&view, static_cast<nn::gfx::NvnTextureTarget>(to.shape.type));
     nn::gfx::TextureView::SetFormat(&view, static_cast<nn::gfx::NvnFormat>(format.nvnFormat));
     nn::gfx::TextureView::SetLevels(&view, static_cast<s32>(toLevel), 1);
     nn::gfx::TextureView::SetLayers(&view, static_cast<s32>(toLayer), 1);

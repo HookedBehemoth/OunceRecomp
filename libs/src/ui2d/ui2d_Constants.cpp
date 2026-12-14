@@ -112,7 +112,7 @@ ConstantsRef PaneConstants::Write(ConstantRing& ring, usize alignment) const {
 void ConstantMemory::Init(void* pHeap, const Sizes& sizes) {
     constexpr s32 kScratchAlignment = 0x10;
     constexpr s32 kPoolAlignment = 0x1000;
-    constexpr u32 kPoolFlags = 0x22;   // CPU uncached, GPU cached
+    constexpr u32 kPoolFlags = nn::util::ToUnderlying(nn::gfx::NvnMemoryPoolFlags::CpuUncached | nn::gfx::NvnMemoryPoolFlags::GpuCached);
     const auto allocate = [&](u64 size, s32 alignment) {
         return static_cast<sead::Heap*>(pHeap)->TryAlloc(size, alignment);
     };

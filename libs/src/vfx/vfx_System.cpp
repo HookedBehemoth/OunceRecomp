@@ -408,15 +408,13 @@ namespace {
 // The curl noise's 3D texture: 32x32x32 signed RGBA8 (nn::gfx ImageFormat_R8_G8_B8_A8_Snorm, 0xb02), one level.
 // TextureDesc takes NVN's value: the engine's table maps 0xb02 to RGBA8_SNORM
 nn::gfx::TextureDesc MakeCurlNoiseDesc() {
-    constexpr u32 Format_Rgba8Snorm = 0x26;
-    constexpr u32 Target_3D = 2;
     nn::gfx::TextureDesc desc{};
-    desc.target = Target_3D;
+    desc.target = nn::gfx::NvnTextureTarget::Target3d;
     desc.width = CurlNoiseSize;
     desc.height = CurlNoiseSize;
     desc.depth = CurlNoiseSize;
     desc.levels = 1;
-    desc.format = Format_Rgba8Snorm;
+    desc.format = nn::gfx::NvnFormat::Rgba8sn;
     return desc;
 }
 
@@ -716,11 +714,12 @@ bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetH
         NvnTextureViewObject* pView = m_CurlNoiseTextureView.GetStorage();
         nn::gfx::TextureView::SetDefaults(pView);
         nn::gfx::TextureView::SetTarget(pView, curlNoiseDesc.target);
-        nn::gfx::TextureView::SetFormat(pView, static_cast<nn::gfx::NvnFormat>(curlNoiseDesc.format));
+        nn::gfx::TextureView::SetFormat(pView, curlNoiseDesc.format);
         nn::gfx::TextureView::SetLevels(pView, 0, 1);
         nn::gfx::TextureView::SetLayers(pView, 0, 1);
-        nn::gfx::TextureView::SetSwizzle(pView, 2, 3, 4, 5);
-        nn::gfx::TextureView::SetDepthStencilMode(pView, 0);
+        nn::gfx::TextureView::SetSwizzle(pView, nn::gfx::NvnTextureSwizzle::R, nn::gfx::NvnTextureSwizzle::G, nn::gfx::NvnTextureSwizzle::B,
+                                         nn::gfx::NvnTextureSwizzle::A);
+        nn::gfx::TextureView::SetDepthStencilMode(pView, nn::gfx::NvnTextureDepthStencilMode::Depth);
         m_CurlNoiseTextureView.SetInitialized(m_CurlNoiseTexture.GetNvnTexture());
 
         constexpr u64 TexelBytes = 4ull * CurlNoiseSize * CurlNoiseSize * CurlNoiseSize;   // 0x20000

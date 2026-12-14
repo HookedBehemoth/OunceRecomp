@@ -48,7 +48,7 @@ void ReadTextureDesc(SmaaTextureDesc* pDesc, const u8* pBytes) {
     pDesc->width = width;
     pDesc->height = height;
     pDesc->format = static_cast<nn::gfx::NvnFormat>(format);
-    for (u32 i = 0; i < 4; i++) pDesc->swizzle[i] = pBytes[4 + i];
+    for (u32 i = 0; i < 4; i++) pDesc->swizzle[i] = static_cast<nn::gfx::NvnTextureSwizzle>(pBytes[4 + i]);
 }
 
 /// A program of one shader, as the library makes each (its builder zeroed first)
@@ -80,7 +80,6 @@ void InitializeLayers(SmaaNetwork& network, NvnDeviceObject* pNvnDevice, const S
 }  // namespace
 
 void SmaaTextureSet::Initialize(s32 index, const SmaaTextureSource& source) {
-    constexpr u32 kTarget2D = 1;
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     const SmaaTextureDesc& desc = *source.pDesc;
     NvnDeviceObject* const pNvnDevice = const_cast<NvnDeviceObject*>(source.pDevice);
@@ -90,15 +89,18 @@ void SmaaTextureSet::Initialize(s32 index, const SmaaTextureSource& source) {
     gfx.TextureBuilderSetFormat(&builder, desc.format);
     gfx.TextureBuilderSetSize2D(&builder, static_cast<s32>(desc.width), static_cast<s32>(desc.height));
     gfx.TextureBuilderSetFlags(&builder, source.flags);
-    gfx.TextureBuilderSetTarget(&builder, kTarget2D);
-    gfx.TextureBuilderSetSwizzle(&builder, desc.swizzle[0], desc.swizzle[1], desc.swizzle[2], desc.swizzle[3]);
+    gfx.TextureBuilderSetTarget(&builder, nn::util::ToUnderlying(nn::gfx::NvnTextureTarget::Target2d));
+    gfx.TextureBuilderSetSwizzle(&builder, nn::util::ToUnderlying(desc.swizzle[0]), nn::util::ToUnderlying(desc.swizzle[1]),
+                                 nn::util::ToUnderlying(desc.swizzle[2]), nn::util::ToUnderlying(desc.swizzle[3]));
     gfx.TextureBuilderSetLevels(&builder, 1);
-    // the formats with stencil are read as stencil (NVN's depth-stencil mode 1)
+    // the formats with stencil are read as stencil
     constexpr u64 kStencilFormats = (1ull << nn::util::ToUnderlying(nn::gfx::NvnFormat::Stencil8)) |
                                     (1ull << nn::util::ToUnderlying(nn::gfx::NvnFormat::Depth24Stencil8)) |
                                     (1ull << nn::util::ToUnderlying(nn::gfx::NvnFormat::Depth32fStencil8));
     const u32 format = nn::util::ToUnderlying(desc.format);
-    if (format < 0x37 && ((1ull << format) & kStencilFormats) != 0) gfx.TextureBuilderSetDepthStencilMode(&builder, 1);
+    if (format <= nn::util::ToUnderlying(nn::gfx::NvnFormat::Depth32fStencil8) && ((1ull << format) & kStencilFormats) != 0) {
+        gfx.TextureBuilderSetDepthStencilMode(&builder, nn::util::ToUnderlying(nn::gfx::NvnTextureDepthStencilMode::Stencil));
+    }
     gfx.TextureBuilderGetStorageSize(&builder);
     gfx.TextureBuilderGetStorageAlignment(&builder);
     gfx.TextureBuilderSetStorage(&builder, desc.pPool, static_cast<s64>(desc.offset));

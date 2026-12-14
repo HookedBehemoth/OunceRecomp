@@ -21,7 +21,6 @@ namespace agl {
 namespace {
 
 constexpr s32 kNoSampler = -1;
-constexpr u32 kTarget_2dArray = 4;
 
 struct Lock {
     explicit Lock(nn::os::MutexType& toLock) : mutex(toLock) { nn::os::LockMutex(&mutex); }
@@ -132,16 +131,18 @@ u16 SamplerDesc::GetHash() const {
 
 // sampler_desc_from_nvn
 void SamplerDesc::SetFromNvnSampler(const NvnSamplerObject* pNvnSampler) {
-    constexpr u32 kNvnMin_NearestMipmapNearest = 2;   // NVNminFilter: from here on with mipmaps
-    constexpr u32 kNvnMin_NearestMipmapLinear = 4;
-    constexpr u32 kNvnCompare_RToTexture = 1;
+    using MinFilter = nn::gfx::NvnMinFilter;
+    constexpr u32 kNearestMipmapNearest = nn::util::ToUnderlying(MinFilter::NearestMipmapNearest);   // from here on with mipmaps
+    constexpr u32 kNearestMipmapLinear = nn::util::ToUnderlying(MinFilter::NearestMipmapLinear);
+    constexpr u32 kCompareRToTexture = nn::util::ToUnderlying(nn::gfx::NvnCompareMode::CompareRToTexture);
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     u32 nvnMin, nvnMag;
     gfx.SamplerGetMinMagFilter(pNvnSampler, &nvnMin, &nvnMag);
     // (linear: NVN's 1, 3 and 5; the nearest ones are 0, 2 and 4)
-    minFilter = (nvnMin & ~2u) != 0 && nvnMin != kNvnMin_NearestMipmapLinear;
+    minFilter = (nvnMin & ~kNearestMipmapNearest) != 0 && nvnMin != kNearestMipmapLinear;
     magFilter = static_cast<u8>(nvnMag);
-    mipFilter = nvnMin < kNvnMin_NearestMipmapNearest ? 0 : (nvnMin & ~1u) == kNvnMin_NearestMipmapNearest ? 1 : 2;
+    // (0: no mipmaps; 1: the nearest level; 2: between levels)
+    mipFilter = nvnMin < kNearestMipmapNearest ? 0 : (nvnMin & ~1u) == kNearestMipmapNearest ? 1 : 2;
     u32 wrapS, wrapT, wrapR;
     gfx.SamplerGetWrapMode(pNvnSampler, &wrapS, &wrapT, &wrapR);
     wrap[0] = static_cast<u8>(wrapS);
@@ -151,7 +152,7 @@ void SamplerDesc::SetFromNvnSampler(const NvnSamplerObject* pNvnSampler) {
     lodBias = gfx.SamplerGetLodBias(pNvnSampler);
     u32 compareMode, compareFunction;
     gfx.SamplerGetCompare(pNvnSampler, &compareMode, &compareFunction);
-    flags = compareMode == kNvnCompare_RToTexture ? Flag_Compare : 0;
+    flags = compareMode == kCompareRToTexture ? Flag_Compare : 0;
     compareFunc = static_cast<u8>(compareFunction);
     gfx.SamplerGetBorderColor(pNvnSampler, borderColor);
     maxAnisotropy = static_cast<u8>(static_cast<s32>(gfx.SamplerGetMaxAnisotropy(pNvnSampler)));
@@ -213,7 +214,10 @@ void TextureSamplerData::Update(u32 bits) {
     if ((flags & Flag_Swizzle) != 0) {
         NvnTextureViewObject view = {};
         nn::gfx::TextureView::SetDefaults(&view);
-        nn::gfx::TextureView::SetSwizzle(&view, viewSwizzle[0], viewSwizzle[1], viewSwizzle[2], viewSwizzle[3]);
+        nn::gfx::TextureView::SetSwizzle(&view, static_cast<nn::gfx::NvnTextureSwizzle>(viewSwizzle[0]),
+                                         static_cast<nn::gfx::NvnTextureSwizzle>(viewSwizzle[1]),
+                                         static_cast<nn::gfx::NvnTextureSwizzle>(viewSwizzle[2]),
+                                         static_cast<nn::gfx::NvnTextureSwizzle>(viewSwizzle[3]));
         Reregister(&view, false);
         flags |= Flag_SwizzleRegistered;
     } else if ((flags & Flag_SwizzleRegistered) != 0) {
@@ -274,12 +278,12 @@ void TextureSamplerData::Show(const TextureData& texture) {
 
 // (gpu_mem_block_new, gpu_storage_cpu_flush, texture_sampler_set and the local texture's end are inlined in the game)
 void TextureSamplerData::CreateRgba16Float(sead::Heap* pHeap, u16 width, u16 height) {
-    constexpr u16 kNvnFormat_Rgba16Float = 0x29;
-    constexpr u8 kSwizzle_Rgba[4] = {2, 3, 4, 5};
+    constexpr u8 kSwizzle_Rgba[4] = {static_cast<u8>(nn::gfx::NvnTextureSwizzle::R), static_cast<u8>(nn::gfx::NvnTextureSwizzle::G),
+                                     static_cast<u8>(nn::gfx::NvnTextureSwizzle::B), static_cast<u8>(nn::gfx::NvnTextureSwizzle::A)};
     constexpr u32 kMemoryKind = 8;
     TextureData texture;
     texture.shape.depth = 1;
-    texture.shape.nvnFormat = kNvnFormat_Rgba16Float;
+    texture.shape.nvnFormat = static_cast<u16>(nn::gfx::NvnFormat::Rgba16f);
     for (s32 i = 0; i < 4; i++) texture.shape.swizzle[i] = kSwizzle_Rgba[i];
     const u32 levels = DynamicTextureShape::CountLevels(width, height);
     texture.maxLevels = static_cast<u8>(levels);
@@ -411,7 +415,7 @@ bool BindImage(TextureImage& image, DrawHolder& holder, u32 location, s32 firstS
                                shape.type == DynamicTextureShape::Type_2dMultisampleArray;
         NvnTextureViewObject view = {};
         nn::gfx::TextureView::SetDefaults(&view);
-        if (isCube) nn::gfx::TextureView::SetTarget(&view, kTarget_2dArray);
+        if (isCube) nn::gfx::TextureView::SetTarget(&view, nn::gfx::NvnTextureTarget::Target2dArray);
         nn::gfx::TextureView::SetLevels(&view, image.level, 1);
         if (shape.type != DynamicTextureShape::Type_3d) {
             nn::gfx::TextureView::SetLayers(&view, image.layer, isLayered ? shape.depth : nn::util::Max<s32>(shape.depth, 1));

@@ -19,8 +19,6 @@ struct AglCapture {
 };
 static_assert(NN_OFFSETOF(AglCapture, pResult) == 0x5e0);
 
-constexpr u32 kCopy_FlipY = 1u << 3;
-constexpr u32 kClearMask_Alpha = 1u << 3;
 
 }  // namespace
 
@@ -115,9 +113,10 @@ void CaptureTexture::CopyFrom(DrawState& state, const RenderTargetInfo& target, 
     nn::gfx::TextureView::SetDefaults(&toView);
     nn::gfx::TextureView::SetLevels(&toView, 0, 1);
     nn::gfx::CommandBuffer cmd(state.GetNvn());
-    cmd.CopyTextureToTexture(target.pNvnTexture, &fromView, &fromRegion, pTo, &toView, &toRegion, kCopy_FlipY);
+    cmd.CopyTextureToTexture(target.pNvnTexture, &fromView, &fromRegion, pTo, &toView, &toRegion,
+                             nn::util::ToUnderlying(nn::gfx::NvnCopyFlags::MirrorY));
     static constexpr f32 Opaque[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-    cmd.ClearTexture(pTo, &toView, &toRegion, Opaque, kClearMask_Alpha);
+    cmd.ClearTexture(pTo, &toView, &toRegion, Opaque, nn::gfx::ClearColorMask_A);
 }
 
 void CopyCapture(DrawState& state, const CaptureTexture& to, const CaptureTexture& from) {

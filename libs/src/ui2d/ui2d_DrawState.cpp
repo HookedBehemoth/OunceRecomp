@@ -11,17 +11,9 @@ namespace ui2d {
 
 namespace {
 
-constexpr u32 kTarget_1dArray = 3;
-constexpr u32 kTarget_2d = 1;
-constexpr u32 kTarget_3d = 2;
-constexpr u32 kTarget_2dArray = 4;
-constexpr u32 kTarget_2dMultisampleArray = 6;
+using TextureTarget = nn::gfx::NvnTextureTarget;
 
-constexpr u32 kBarrier_Fragments = 1u << 0;
-constexpr u32 kBarrier_Textures = 1u << 4;
-constexpr u32 kClearMask_Rgba = 0xf;
-
-bool IsLayered2d(u32 target) { return target == kTarget_2dArray || target == kTarget_2dMultisampleArray; }
+bool IsLayered2d(TextureTarget target) { return target == TextureTarget::Target2dArray || target == TextureTarget::Target2dMultisampleArray; }
 
 struct NvnRegion {
     s32 x = 0;
@@ -34,9 +26,9 @@ struct NvnRegion {
 
 nn::gfx::CopyRegion ToNvnRegion(const CopyRegion& region, const NvnTextureObject* pNvnTexture) {
     nn::gfx::CopyRegion result{region.x, region.y, region.z, region.width, region.height, region.depth};
-    const u32 target = nn::gfx::Texture::GetTarget(pNvnTexture);
+    const TextureTarget target = nn::gfx::Texture::GetTarget(pNvnTexture);
     const s32 layerCount = nn::util::Max(region.layerCount, 1);
-    if (target == kTarget_1dArray) {
+    if (target == TextureTarget::Target1dArray) {
         result.yoffset = region.layer;
         result.height = layerCount;
     } else if (IsLayered2d(target)) {
@@ -59,7 +51,7 @@ struct TextureColorView {
         nn::gfx::TextureView::SetDefaults(&nvnView);
         nn::gfx::TextureView::SetFormat(
             &nvnView, static_cast<nn::gfx::NvnFormat>(engine::pNvnFormats[static_cast<u8>(texture.format)]));
-        nn::gfx::TextureView::SetTarget(&nvnView, kTarget_2d);
+        nn::gfx::TextureView::SetTarget(&nvnView, TextureTarget::Target2d);
         nn::gfx::TextureView::SetLevels(&nvnView, 0, 1);
         nn::gfx::TextureView::SetLayers(&nvnView, 0, 1);
         view.pNvnTexture = agl::GetRenderManager().GetTexture(texture.textureId).pNvnTexture;
@@ -122,7 +114,7 @@ void ClearView(NvnCommandBufferObject* pNvnCommands, const ColorView& view, cons
     s32 level = 0;
     s32 layerCount = 0;
     bool hasLayers = false;
-    u32 target = 0;
+    TextureTarget target = TextureTarget::Target1d;
     if (view.pNvnTextureView == nullptr) {
         target = nn::gfx::Texture::GetTarget(view.pNvnTexture);
     } else {
@@ -138,16 +130,16 @@ void ClearView(NvnCommandBufferObject* pNvnCommands, const ColorView& view, cons
     region.height = nn::gfx::Texture::GetHeight(view.pNvnTexture);
     region.depth = nn::gfx::Texture::GetDepth(view.pNvnTexture);
     region.width = ofLevel(region.width);
-    if (target != 0 && target != kTarget_1dArray) region.height = ofLevel(region.height);
-    if (target == kTarget_3d) region.depth = ofLevel(region.depth);
+    if (target != TextureTarget::Target1d && target != TextureTarget::Target1dArray) region.height = ofLevel(region.height);
+    if (target == TextureTarget::Target3d) region.depth = ofLevel(region.depth);
     if (hasLayers) {
-        if (target == kTarget_1dArray) {
+        if (target == TextureTarget::Target1dArray) {
             region.height = layerCount;
-        } else if (target == kTarget_3d || IsLayered2d(target)) {
+        } else if (target == TextureTarget::Target3d || IsLayered2d(target)) {
             region.depth = layerCount;
         }
     }
-    nn::gfx::CommandBuffer(pNvnCommands).ClearTexture(view.pNvnTexture, view.pNvnTextureView, &region, color, kClearMask_Rgba);
+    nn::gfx::CommandBuffer(pNvnCommands).ClearTexture(view.pNvnTexture, view.pNvnTextureView, &region, color, nn::gfx::ClearColorMask_Rgba);
 }
 
 Rect ProjectRect(const Rect& rect, const f32 (&matrix)[4][4], const Viewport& viewport, bool isYDown) {
@@ -224,7 +216,7 @@ void Framebuffer::CopyTo(const agl::TextureData& texture, const Rect& paneRect) 
     agl::RenderManager& manager = agl::GetRenderManager();
     NvnCommandBufferObject* pCommands = m_GameCommands.GetNativeCommandBuffer();
     CopyTexture(pCommands, manager.GetTexture(texture.textureId).pNvnTexture, to, manager.GetTexture(m_Target.textureId).pNvnTexture, from);
-    nn::gfx::CommandBuffer(pCommands).Barrier(kBarrier_Textures);
+    nn::gfx::CommandBuffer(pCommands).Barrier(nn::gfx::BarrierBit_InvalidateTexture);
 }
 
 // ---- Targets --------------------------------------------------------------------
@@ -339,14 +331,14 @@ void DrawState::EndTarget() {
 
 void DrawState::MakeReadable() {
     EndTarget();
-    m_Commands.Barrier(kBarrier_Fragments);
+    m_Commands.Barrier(nn::gfx::BarrierBit_OrderPrimitives);
     EndTarget();
-    m_Commands.Barrier(kBarrier_Textures);
+    m_Commands.Barrier(nn::gfx::BarrierBit_InvalidateTexture);
 }
 
 void DrawState::BarrierAfterCopy() {
     EndTarget();
-    m_Commands.Barrier(kBarrier_Textures);
+    m_Commands.Barrier(nn::gfx::BarrierBit_InvalidateTexture);
 }
 
 void DrawState::Restore() {

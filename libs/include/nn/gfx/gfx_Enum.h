@@ -2,6 +2,7 @@
 
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
+#include "nn/gfx/gfx_NvnObject.h"
 #include "nvn/nvn_Object.h"
 
 namespace nn::gfx {
@@ -302,17 +303,18 @@ struct SecondaryInheritanceInfo {
 };
 
 struct TextureDesc {
-    u32 target = 1;  // 2d
+    NvnTextureTarget target = NvnTextureTarget::Target2d;
     u32 width = 1;
     u32 height = 1;
     u32 depth = 1;
     u32 levels = 1;
-    u32 format = 0;
+    NvnFormat format = NvnFormat::None;
     u32 samples = 0;
-    u32 depthStencilMode = 0;
-    u32 flags = 0;
+    NvnTextureDepthStencilMode depthStencilMode = NvnTextureDepthStencilMode::Depth;
+    NvnTextureFlags flags = NvnTextureFlags::None;
     s64 stride = 0;
-    u32 swizzle[4] = {0, 0, 0, 0};
+    NvnTextureSwizzle swizzle[4] = {NvnTextureSwizzle::Zero, NvnTextureSwizzle::Zero, NvnTextureSwizzle::Zero,
+                                    NvnTextureSwizzle::Zero};
     bool hasSwizzle = false;
 };
 

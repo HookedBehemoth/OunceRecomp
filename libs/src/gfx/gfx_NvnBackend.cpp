@@ -497,7 +497,9 @@ public:
         return nvn::TextureInitialize(pTexture, &builder) != 0;
     }
     void TextureFinalize(NvnTextureObject* pTexture) override { nvn::TextureFinalize(pTexture); }
-    u32 TextureGetTarget(const NvnTextureObject* pTexture) override { return nvn::TextureGetTarget(pTexture); }
+    nvn::TextureTarget TextureGetTarget(const NvnTextureObject* pTexture) override {
+        return static_cast<nvn::TextureTarget>(nvn::TextureGetTarget(pTexture));
+    }
     s32 TextureGetWidth(const NvnTextureObject* pTexture) override { return nvn::TextureGetWidth(pTexture); }
     s32 TextureGetHeight(const NvnTextureObject* pTexture) override { return nvn::TextureGetHeight(pTexture); }
     s32 TextureGetDepth(const NvnTextureObject* pTexture) override { return nvn::TextureGetDepth(pTexture); }
@@ -538,8 +540,9 @@ public:
     bool TextureViewGetLayers(const NvnTextureViewObject* pView, s32* pFirst, s32* pCount) override {
         return nvn::TextureViewGetLayers(pView, pFirst, pCount) != 0;
     }
-    bool TextureViewGetTarget(const NvnTextureViewObject* pView, u32* pTarget) override {
-        return nvn::TextureViewGetTarget(pView, pTarget) != 0;
+    bool TextureViewGetTarget(const NvnTextureViewObject* pView, nvn::TextureTarget* pTarget) override {
+        // (the C entry point writes the enum's u32)
+        return nvn::TextureViewGetTarget(pView, reinterpret_cast<uint32_t*>(pTarget)) != 0;
     }
 
     bool SamplerInit(NvnSamplerObject* pSampler, const Device* pDevice, const SamplerDesc& desc) override {
@@ -780,20 +783,24 @@ ResourceBackend* g_pResourceBackend = &g_NvnResourceBackend;
 void FillNvnTextureBuilder(NvnTextureBuilderObject* pBuilder, const Device* pDevice, const TextureDesc& desc) {
     nvn::TextureBuilderSetDevice(pBuilder, GetNvnDevice(pDevice));
     nvn::TextureBuilderSetDefaults(pBuilder);
-    nvn::TextureBuilderSetTarget(pBuilder, desc.target);
+    nvn::TextureBuilderSetTarget(pBuilder, nn::util::ToUnderlying(desc.target));
     nvn::TextureBuilderSetWidth(pBuilder, desc.width);
     nvn::TextureBuilderSetHeight(pBuilder, desc.height);
-    if (desc.depth > 1 || desc.target == 2 || desc.target == 4 || desc.target == 6 || desc.target == 9) {
+    if (desc.depth > 1 || desc.target == nvn::TextureTarget::Target3d || desc.target == nvn::TextureTarget::Target2dArray ||
+        desc.target == nvn::TextureTarget::Target2dMultisampleArray || desc.target == nvn::TextureTarget::TargetCubemapArray) {
         nvn::TextureBuilderSetDepth(pBuilder, desc.depth);
     }
     nvn::TextureBuilderSetLevels(pBuilder, desc.levels);
-    nvn::TextureBuilderSetFormat(pBuilder, desc.format);
+    nvn::TextureBuilderSetFormat(pBuilder, nn::util::ToUnderlying(desc.format));
     if (desc.samples > 0) nvn::TextureBuilderSetSamples(pBuilder, desc.samples);
-    if (desc.depthStencilMode != 0) nvn::TextureBuilderSetDepthStencilMode(pBuilder, desc.depthStencilMode);
-    if (desc.flags != 0) nvn::TextureBuilderSetFlags(pBuilder, desc.flags);
+    if (desc.depthStencilMode != nvn::TextureDepthStencilMode::Depth) {
+        nvn::TextureBuilderSetDepthStencilMode(pBuilder, nn::util::ToUnderlying(desc.depthStencilMode));
+    }
+    if (desc.flags != nvn::TextureFlags::None) nvn::TextureBuilderSetFlags(pBuilder, nn::util::ToUnderlying(desc.flags));
     if (desc.stride != 0) nvn::TextureBuilderSetStride(pBuilder, desc.stride);
     if (desc.hasSwizzle) {
-        nvn::TextureBuilderSetSwizzle(pBuilder, desc.swizzle[0], desc.swizzle[1], desc.swizzle[2], desc.swizzle[3]);
+        nvn::TextureBuilderSetSwizzle(pBuilder, nn::util::ToUnderlying(desc.swizzle[0]), nn::util::ToUnderlying(desc.swizzle[1]),
+                                      nn::util::ToUnderlying(desc.swizzle[2]), nn::util::ToUnderlying(desc.swizzle[3]));
     }
 }
 

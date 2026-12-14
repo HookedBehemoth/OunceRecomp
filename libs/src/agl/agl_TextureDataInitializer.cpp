@@ -18,8 +18,8 @@ namespace {
 
 constexpr u32 kMemoryKind = 8;
 constexpr u32 kBlockAlignment = 0x2000;
-constexpr u16 kNvnFormat_Rgba8 = 0x25;
-constexpr u8 kSwizzle_Rgba[4] = {2, 3, 4, 5};
+constexpr u8 kSwizzle_Rgba[4] = {static_cast<u8>(nn::gfx::NvnTextureSwizzle::R), static_cast<u8>(nn::gfx::NvnTextureSwizzle::G),
+                                 static_cast<u8>(nn::gfx::NvnTextureSwizzle::B), static_cast<u8>(nn::gfx::NvnTextureSwizzle::A)};
 
 /// A sead heap as an nn::MemoryResource (the engine's adapter: its table, then the heap)
 struct HeapMemoryResource {
@@ -65,7 +65,7 @@ void Decode(nn::image::JpegDecoder& decoder, TextureData& texture, sead::Heap* p
     rows.shape.width = static_cast<u16>(width);
     rows.shape.height = static_cast<u16>(height);
     rows.shape.depth = 1;
-    rows.shape.nvnFormat = kNvnFormat_Rgba8;
+    rows.shape.nvnFormat = static_cast<u16>(nn::gfx::NvnFormat::Rgba8);
     rows.format = TextureFormat::R8_G8_B8_A8_Unorm;
     for (s32 i = 0; i < 4; i++) rows.shape.swizzle[i] = kSwizzle_Rgba[i];
     rows.shape.flags = DynamicTextureShape::Flag_Linear;
