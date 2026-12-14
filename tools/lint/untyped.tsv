@@ -94,7 +94,7 @@ libs/include/gsys/gsys_FoliageParam.h	30	0	0
 libs/include/gsys/gsys_FoliageRes.h	9	5	1
 libs/include/gsys/gsys_FrameRecording.h	0	0	1
 libs/include/gsys/gsys_FrameTimer.h	4	0	1
-libs/include/gsys/gsys_GameLayer3D.h	2	59	0
+libs/include/gsys/gsys_GameLayer3D.h	2	56	0
 libs/include/gsys/gsys_GameScene.h	1	29	0
 libs/include/gsys/gsys_HeightMap.h	1	0	1
 libs/include/gsys/gsys_JobRecord.h	32	0	0
@@ -107,7 +107,7 @@ libs/include/gsys/gsys_MaterialBind.h	3	1	2
 libs/include/gsys/gsys_ModelActorInfo.h	15	0	0
 libs/include/gsys/gsys_ModelAnims.h	0	1	0
 libs/include/gsys/gsys_ModelComponent.h	2	0	0
-libs/include/gsys/gsys_ModelGroup.h	6	0	0
+libs/include/gsys/gsys_ModelGroup.h	3	0	0
 libs/include/gsys/gsys_ModelItems.h	4	1	0
 libs/include/gsys/gsys_ModelResource.h	20	0	0
 libs/include/gsys/gsys_ModelShaderSet.h	17	1	1
@@ -121,7 +121,7 @@ libs/include/gsys/gsys_PushQueues.h	5	0	1
 libs/include/gsys/gsys_Reflection.h	3	0	0
 libs/include/gsys/gsys_RenderJobEvent.h	2	0	0
 libs/include/gsys/gsys_RenderPassKey.h	1	0	0
-libs/include/gsys/gsys_RenderPipeline.h	88	7	175
+libs/include/gsys/gsys_RenderPipeline.h	65	7	175
 libs/include/gsys/gsys_RenderPipelineBuild.h	17	15	0
 libs/include/gsys/gsys_RenderPipelineSetup.h	0	0	1
 libs/include/gsys/gsys_RenderQueue.h	0	0	4
@@ -300,7 +300,7 @@ libs/src/g3d/g3d_ShapeObj.cpp	6	4	0
 libs/src/g3d/g3d_SkeletalAnimBlender.cpp	0	1	0
 libs/src/g3d/g3d_SkeletonObj.cpp	1	2	0
 libs/src/game/game_ActorJudge.cpp	19	0	0
-libs/src/game/game_ActorModelGroup.cpp	19	0	0
+libs/src/game/game_ActorModelGroup.cpp	17	0	0
 libs/src/game/game_ActorState.cpp	5	0	0
 libs/src/game/game_MovieRenderer.cpp	3	2	0
 libs/src/game/game_PreActorBakes.cpp	3	0	0
@@ -370,7 +370,7 @@ libs/src/gsys/gsys_FrameRecording.cpp	0	1	0
 libs/src/gsys/gsys_FrameTimer.cpp	4	0	0
 libs/src/gsys/gsys_GBufferDraw.cpp	0	0	1
 libs/src/gsys/gsys_GBufferMerge.cpp	1	0	1
-libs/src/gsys/gsys_GpuDebug.cpp	28	0	0
+libs/src/gsys/gsys_GpuDebug.cpp	27	0	0
 libs/src/gsys/gsys_HeightMap.cpp	5	0	0
 libs/src/gsys/gsys_JobRecord.cpp	43	0	0
 libs/src/gsys/gsys_Layer3DEffects.cpp	11	3	20
@@ -414,9 +414,9 @@ libs/src/gsys/gsys_Reflection.cpp	6	3	0
 libs/src/gsys/gsys_RenderJob.cpp	1	0	0
 libs/src/gsys/gsys_RenderJobs.cpp	0	1	0
 libs/src/gsys/gsys_RenderPipeline.cpp	12	0	0
-libs/src/gsys/gsys_RenderPipelineBegin.cpp	45	0	0
+libs/src/gsys/gsys_RenderPipelineBegin.cpp	7	0	0
 libs/src/gsys/gsys_RenderPipelineBiases.cpp	13	0	0
-libs/src/gsys/gsys_RenderPipelineBuild.cpp	58	2	0
+libs/src/gsys/gsys_RenderPipelineBuild.cpp	56	2	0
 libs/src/gsys/gsys_RenderPipelineCreate.cpp	1	0	0
 libs/src/gsys/gsys_RenderPipelineFrame.cpp	2	0	0
 libs/src/gsys/gsys_RenderPipelineFrameJobs.cpp	2	0	0
