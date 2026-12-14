@@ -242,12 +242,25 @@ struct ColorCopyPass {
     };
     /// A copy of the picture, made when it is asked for
     struct Copy {
-        u8 reserved000[0x524] = {};
+        u8 reserved000[8] = {};
+        agl::RenderBuffer buffer;            // +0x008: what the copy is drawn into
+        u8 reserved070[0x490 - 0x70] = {};
+        agl::DynamicTextureShape shape;      // +0x490: of the copy's texture (over the source's: the draw's scale)
+        u8 reserved4b8[0x524 - 0x4b8] = {};
         s8 askedKind = -1;                   // +0x524: -1: nothing is asked for
+        u8 reserved525[0x548 - 0x525] = {};
+        agl::Viewport viewport;              // +0x548: the part of the source the copy takes
 
         bool IsAsked(s32 kind) const { return askedKind == kind; }
+        /// The source's first colour target drawn into the buffer, its part of the viewport filling it, when the kind
+        /// is the one asked for; then nothing is (the viewport is not read)
+        GUEST_REPLACE(color_copy_draw) void Draw(agl::DrawHolder& holder, u32 kind, const agl::RenderBuffer& source,
+                                                 const agl::Viewport* pUnread);
     };
+    static_assert(NN_OFFSETOF(Copy, buffer) == 0x8);
+    static_assert(NN_OFFSETOF(Copy, shape) == 0x490);
     static_assert(NN_OFFSETOF(Copy, askedKind) == 0x524);
+    static_assert(NN_OFFSETOF(Copy, viewport) == 0x548);
     struct OptionalPart {
         /// A part of the picture in -1..1, and where it is moved to
         struct Rectangle {

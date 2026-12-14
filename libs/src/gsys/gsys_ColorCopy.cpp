@@ -9,6 +9,7 @@
 #include "agl/agl_GpuEvent.h"
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
+#include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_BakeLightDraw.h"
 #include "gsys/gsys_PostStage.h"
@@ -60,7 +61,89 @@ void SetTestState(agl::DrawHolder& holder) {
     agl::record::Apply(state, holder);
 }
 
+/// The corner of the viewport (its first corner as the rotation sees it) in the buffer's physical area (f_802712b0)
+nn::util::Float2 GetPhysicalCorner(const agl::Viewport& viewport, const agl::RenderBuffer& buffer) {
+    const agl::ViewportBounds& b = viewport.bounds;
+    const f32 width = buffer.GetVirtualWidth();
+    const f32 height = buffer.GetVirtualHeight();
+    f32 x = b.x0;
+    f32 y = b.y0;
+    switch (b.mode) {
+    case sead::DeviceRotation::kRot90:
+        x = b.y0;
+        y = height - (b.x1 + b.x0) + b.x0;
+        break;
+    case sead::DeviceRotation::kRot270:
+        x = width - (b.y1 + b.y0) + b.y0;
+        y = b.x0;
+        break;
+    case sead::DeviceRotation::kRot180:
+        x = width - (b.x1 + b.x0) + b.x0;
+        y = height - (b.y1 + b.y0) + b.y0;
+        break;
+    case sead::DeviceRotation::kFlipX:
+        x = width - (b.x1 + b.x0) + b.x0;
+        break;
+    case sead::DeviceRotation::kFlipY:
+        y = height - (b.y1 + b.y0) + b.y0;
+        break;
+    default:
+        break;
+    }
+    const f32 (&area)[4] = buffer.GetPhysicalArea();
+    const f32 u = x / width;
+    const f32 v = y / height;
+    return {area[0] + (area[2] - area[0]) * u, area[1] + (area[3] - area[1]) * v};
+}
+
 }  // namespace
+
+void ColorCopyPass::Copy::Draw(agl::DrawHolder& holder, u32 kind, const agl::RenderBuffer& source,
+                               const agl::Viewport*) {
+    constexpr u32 kRgb = 7;
+    if (static_cast<s32>(kind) != askedKind) return;
+    agl::record::Sampler sampler(true);
+    sampler.Set(&source.GetRenderTargetColor(0)->texture);
+
+    agl::Viewport whole;
+    whole.vtable = agl::record::GetViewportVirtuals();
+    whole.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(), agl::s_ViewportMode);
+    agl::record::SetViewport(whole, holder, buffer);
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    state.flags &= ~1u;
+    state.colorMask = (state.colorMask & ~0xfu) | kRgb;
+    agl::record::Apply(state, holder);
+
+    // (the scale and its translation written as the game computes them)
+    const f32 (&area)[4] = source.GetPhysicalArea();
+    const f32 sourceWidth = area[2] - area[0];
+    const f32 sourceHeight = area[3] - area[1];
+    const agl::ViewportBounds& part = viewport.bounds;
+    f32 partWidth = part.x1 - part.x0;
+    f32 partHeight = part.y1 - part.y0;
+    const bool turned = part.mode == sead::DeviceRotation::kRot90 || part.mode == sead::DeviceRotation::kRot270;
+    if (turned) {
+        const f32 x = partWidth;
+        partWidth = partHeight;
+        partHeight = x;
+    }
+    const nn::util::Float2 corner = GetPhysicalCorner(viewport, source);
+    const nn::util::Float2 texScale = {(partWidth * sourceWidth) / (source.GetVirtualWidth() * sourceWidth),
+                                       (partHeight * sourceHeight) / (source.GetVirtualHeight() * sourceHeight)};
+    const nn::util::Float2 texTrans = {(corner.x / sourceWidth - 0.5f) / texScale.x + 0.5f,
+                                       (0.5f - corner.y / sourceHeight) / texScale.y - 0.5f};
+    const agl::DynamicTextureShape& sourceShape = sampler.Get().shape;
+    const f32 scale[2] = {static_cast<f32>(shape.GetShownWidth()) / static_cast<f32>(sourceShape.GetShownWidth()),
+                          static_cast<f32>(shape.GetShownHeight()) / static_cast<f32>(sourceShape.GetShownHeight())};
+    agl::record::BeginTargets(buffer, holder);
+    constexpr f32 kPosition[2] = {};   // (the game's zero vector)
+    agl::record::DrawTextureWithValues(holder, &sampler.Get(), &whole, &texScale, &texTrans, scale, kPosition, 0.0f);
+    buffer.UnbindFrame(holder);
+    askedKind = -1;
+}
 
 bool ColorCopyPass::GetSwitch(u32 switchBit, u32 debugBit) const {
     if ((debugFlags & kDebugOverride) != 0) return (debugFlags >> debugBit & 1) != 0;
@@ -70,7 +153,7 @@ bool ColorCopyPass::GetSwitch(u32 switchBit, u32 debugBit) const {
 void ColorCopyPass::CopyTarget(Copy& copy, const ColorCopyEvent& event, u32 viewSlot) {
     if (!copy.IsAsked(kCopyKind)) return;
     RenderPassConfigEntry& entry = event.pPipeline->pPassConfig->GetEntry(viewSlot);
-    DrawColorCopy(&copy, *event.pHolder, kCopyKind, &entry.preToneBuffer, &entry.preToneViewport);
+    copy.Draw(*event.pHolder, kCopyKind, entry.preToneBuffer, &entry.preToneViewport);
 }
 
 void ColorCopyPass::DrawView(const ColorCopyEvent& event) {
