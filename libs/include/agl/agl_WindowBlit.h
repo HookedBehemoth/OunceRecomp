@@ -4,6 +4,12 @@
 #include "engine/engine_Boundary.h"
 #include "nn/gfx/gfx_NvnObject.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
+#include "sead/sead_Framework.h"
+
+namespace sead {
+class Heap;
+}
 
 namespace agl {
 
@@ -55,7 +61,7 @@ struct BlitWindow {
     /// The window's textures, their pool, its sync and the NVN window (display_buffers_pool_init): the pool of the
     /// largest texture of the formats times the textures, each texture an object of the heap in it, the first texture
     /// acquired; the crop the whole texture
-    GUEST_REPLACE(display_buffers_pool_init) void InitBuffers(void* pHeap);
+    GUEST_REPLACE(display_buffers_pool_init) void InitBuffers(sead::Heap* pHeap);
 };
 static_assert(NN_OFFSETOF(BlitWindow, width) == 0x08);
 static_assert(NN_OFFSETOF(BlitWindow, formatCount) == 0x18);
@@ -72,18 +78,25 @@ static_assert(NN_OFFSETOF(BlitWindow, x0) == 0xac);
 static_assert(NN_OFFSETOF(BlitWindow, pMemoryPool) == 0xc0);
 static_assert(NN_OFFSETOF(BlitWindow, formatDirty) == 0xc8);
 
+/// How the window blit takes the picture to the window (WindowBlit::mode): its conversion in the low two bits
+enum class WindowBlitMode : u8 {
+    None = 0,
+    SrgbView = 1,      // the window's RGBA8 texture is written through an sRGB view
+    Convert = 3,       // the picture is converted by the sRGB gamma program
+    Conversion = 3,    // (the bits of the conversion)
+    Wide = 1u << 2,    // the picture's colors are not taken to another gamut (a guess)
+};
+NN_UTIL_ENUM_FLAGS(WindowBlitMode)
+
 /// Copies the finished picture to the window (its first part)
 struct WindowBlit {
-    static constexpr u8 Mode_Mask = 3;
-    static constexpr u8 Mode_SrgbView = 1;
-    static constexpr u8 Mode_Convert = 3;
+    /// The mode's conversion
+    WindowBlitMode GetConversion() const { return mode & WindowBlitMode::Conversion; }
 
     u8 reserved00[0x20] = {};
     RenderTargetColor* pSource = nullptr;   // +0x20
     u8 reserved28[0x68 - 0x28] = {};
-    static constexpr u8 Mode_Wide = 1u << 2;   // the picture's colors are not taken to another gamut (a guess)
-
-    u8 mode = 0;                            // +0x68: Mode_*
+    WindowBlitMode mode = WindowBlitMode::None;   // +0x68
     u8 isFlipped = 0;                       // +0x69: 1
     u16 brightness = 0;                     // +0x6a: in nits (a guess)
     u8 debugKind = 0;                       // +0x6c: not 0: another program draws
@@ -113,10 +126,6 @@ GUEST_REPLACE(blit_debug) void DrawDebugBlit(DrawHolder& holder, const DebugBlit
 /// sead's frame buffer of the window (vt_window_frame_buffer; the frame's +0x110): its own NVN textures in place of a
 /// render buffer's targets
 struct WindowFrameBuffer {
-    static constexpr u32 Clear_Color = 1u << 0;
-    static constexpr u32 Clear_Depth = 1u << 1;
-    static constexpr u32 Clear_Stencil = 1u << 2;
-
     const void* pVirtuals = nullptr;
     f32 virtualSize[2] = {};               // +0x08
     f32 physicalArea[4] = {};              // +0x10: x0, y0, x1, y1
@@ -128,9 +137,9 @@ struct WindowFrameBuffer {
     /// Its picture (its physical area's size) copied, filtered, onto the window's texture of this frame at the window's
     /// size; the window drawn (its slot +0x30)
     GUEST_REPLACE(window_frame_buffer_copy) void CopyToWindow(DrawHolder& holder, BlitWindow& window) const;
-    /// The bound targets cleared as the flags (Clear_*) say: the colour in every channel, the depth, the stencil (its
-    /// slot +0x38)
-    GUEST_REPLACE(window_frame_buffer_clear) void Clear(DrawHolder& holder, u32 flags, const f32* pColor, f32 depth, s32 stencil);
+    /// The bound targets cleared as the flags say: the colour in every channel, the depth, the stencil (its slot +0x38)
+    GUEST_REPLACE(window_frame_buffer_clear) void Clear(DrawHolder& holder, sead::FrameBufferClear flags, const f32* pColor,
+                                                        f32 depth, s32 stencil);
 };
 static_assert(NN_OFFSETOF(WindowFrameBuffer, physicalArea) == 0x10);
 static_assert(sizeof(WindowFrameBuffer) == 0x30);
@@ -138,7 +147,7 @@ static_assert(sizeof(WindowFrameBuffer) == 0x30);
 /// The window's frame buffer made on the heap: its colour (RGBA8) and depth textures of the size in one pool, each
 /// registered in the device's texture pool; its virtual size the given one's, its area the size
 /// (sead_framework_graphics_init's when the window draws through it; its frame's +0x110)
-GUEST_REPLACE(window_frame_buffer_create) WindowFrameBuffer* CreateWindowFrameBuffer(void* pHeap, const f32* pVirtualSize,
+GUEST_REPLACE(window_frame_buffer_create) WindowFrameBuffer* CreateWindowFrameBuffer(sead::Heap* pHeap, const f32* pVirtualSize,
                                                                                    u32 width, u32 height);
 static_assert(NN_OFFSETOF(WindowFrameBuffer, pDepthTexture) == 0x28);
 

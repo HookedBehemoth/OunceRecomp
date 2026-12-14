@@ -53,7 +53,6 @@ TextureRequestResult TextureRetry::Request(const TexRequest& req) {
 
 void TexResMgr::OnRetryMessage(sead::Thread* /*pThread*/, s64 message) {
     constexpr s64 Message_Missing = 0x65;
-    constexpr s32 Block_Blocking = 1;
     if (message != Message_Missing) return;
     static const s64 s_TickFrequency = nn::os::GetSystemTickFrequency();
     // (while the Replaces it started are over the limit, and one runs)
@@ -86,7 +85,7 @@ void TexResMgr::OnRetryMessage(sead::Thread* /*pThread*/, s64 message) {
         retryBusy.store(0);
         if (result.status != 0) nn::os::SleepThread(nn::os::ConvertToTimeSpan(nn::os::Tick{s_TickFrequency / 1000}));
     }
-    if (missingNamesCount != 0) pRetryThread->SendMessage(Message_Missing, Block_Blocking);
+    if (missingNamesCount != 0) pRetryThread->SendMessage(Message_Missing, sead::MessageQueue::BlockType::NoBlock);
 }
 
 }  // namespace agl

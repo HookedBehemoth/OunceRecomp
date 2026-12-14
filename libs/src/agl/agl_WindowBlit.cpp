@@ -34,7 +34,7 @@ struct ColorRows {
 
 constexpr f32 kScrgbWhite = 80.0f;   // the brightness of 1
 
-// Rec. 709 to Rec. 2020 (Plain), and what WindowBlit::Mode_Wide takes
+// Rec. 709 to Rec. 2020 (Plain), and what WindowBlitMode::Wide takes
 constexpr ColorRows kHdr10 = {{{0.627404f, 0.329282f, 0.0433136f, 0.0f}, {0.069097f, 0.91954f, 0.0113612f, 0.0f}, {0.0163916f, 0.0880132f, 0.895595f, 0.0f}}};
 constexpr ColorRows kHdr10Wide = {{{0.753833f, 0.1985977f, 0.0475692f, 0.0f}, {0.0457448f, 0.941778f, 0.0124788f, 0.0f}, {-0.0012104f, 0.0176011f, 0.9836083f, 0.0f}}};
 constexpr ColorRows kScrgb = {{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}}};
@@ -153,7 +153,7 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
 
     record::Sampler sampler(false);
     sampler.Set(GetTextureData(*pSource));
-    SetTarget(holder.pCommands, window, (mode & Mode_Mask) == Mode_SrgbView && window.format == nn::gfx::NvnFormat::Rgba8);
+    SetTarget(holder.pCommands, window, GetConversion() == WindowBlitMode::SrgbView && window.format == nn::gfx::NvnFormat::Rgba8);
     holder.labels[0] = engine::pEmptyString;
     holder.savedFlags |= DrawHolder::SavedFlag_State;
     holder.stateFlags |= DrawHolder::StateFlag_Saved;
@@ -166,13 +166,13 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
     draw.isOtherVariation = isFlipped == 1 ? 1 : 0;
     draw.unk24 = window.x1;
     draw.unk28 = window.y1;
-    const bool isWide = (mode & Mode_Wide) != 0;
+    const bool isWide = NN_UTIL_HAS_ANY(mode, WindowBlitMode::Wide);
     const f32 white = static_cast<f32>(brightness);
     switch (window.format) {
     case nn::gfx::NvnFormat::Rgba8:
         if (debugKind != 0) {
-            DrawDebug(holder, (mode & Mode_Mask) == Mode_Convert ? DebugArguments{0, 0} : DebugArguments{0, 1});
-        } else if ((mode & Mode_Mask) == Mode_Convert) {
+            DrawDebug(holder, GetConversion() == WindowBlitMode::Convert ? DebugArguments{0, 0} : DebugArguments{0, 1});
+        } else if (GetConversion() == WindowBlitMode::Convert) {
             DrawConverted(holder, draw, SystemShaderProgram::TextureSrgbGamma, nullptr);
         } else {
             record::CopyTexture(holder, draw);
@@ -274,7 +274,7 @@ void BlitWindow::RecreateIfDirty() {
 }
 
 // display_buffers_pool_init
-void BlitWindow::InitBuffers(void* pHeap) {
+void BlitWindow::InitBuffers(sead::Heap* pHeap) {
     constexpr auto kPoolFlags = nn::gfx::NvnMemoryPoolFlags::CpuNoAccess | nn::gfx::NvnMemoryPoolFlags::GpuCached;
     constexpr u64 kPage = 0x1000;
     constexpr usize kWindowSize = 0x280;
@@ -388,14 +388,16 @@ void WindowFrameBuffer::CopyToWindow(DrawHolder& holder, BlitWindow& window) con
                                                                   nn::util::ToUnderlying(nn::gfx::NvnCopyFlags::LinearFilter));
 }
 
-void WindowFrameBuffer::Clear(DrawHolder& holder, u32 flags, const f32* pColor, f32 depth, s32 stencil) {
+void WindowFrameBuffer::Clear(DrawHolder& holder, sead::FrameBufferClear flags, const f32* pColor, f32 depth, s32 stencil) {
+    using sead::FrameBufferClear;
     nn::gfx::CommandBuffer commands(holder.pCommands);
-    if ((flags & Clear_Color) != 0) commands.ClearColor(0, pColor, nn::gfx::ClearColorMask_Rgba);
-    if ((flags & (Clear_Depth | Clear_Stencil)) == 0) return;
-    commands.ClearDepthStencil(depth, (flags & Clear_Depth) != 0 ? 1u : 0u, stencil, (flags & Clear_Stencil) != 0 ? 1u : 0u);
+    if (NN_UTIL_HAS_ANY(flags, FrameBufferClear::Color)) commands.ClearColor(0, pColor, nn::gfx::ClearColorMask_Rgba);
+    if (!NN_UTIL_HAS_ANY(flags, FrameBufferClear::Depth | FrameBufferClear::Stencil)) return;
+    commands.ClearDepthStencil(depth, NN_UTIL_HAS_ANY(flags, FrameBufferClear::Depth) ? 1u : 0u, stencil,
+                               NN_UTIL_HAS_ANY(flags, FrameBufferClear::Stencil) ? 1u : 0u);
 }
 
-WindowFrameBuffer* CreateWindowFrameBuffer(void* pHeap, const f32* pVirtualSize, u32 width, u32 height) {
+WindowFrameBuffer* CreateWindowFrameBuffer(sead::Heap* pHeap, const f32* pVirtualSize, u32 width, u32 height) {
     constexpr auto kPoolFlags = nn::gfx::NvnMemoryPoolFlags::CpuNoAccess | nn::gfx::NvnMemoryPoolFlags::GpuCached |
                                 nn::gfx::NvnMemoryPoolFlags::Compressible;
     constexpr u64 kPage = 0x1000;

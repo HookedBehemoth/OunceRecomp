@@ -17,7 +17,6 @@ TexData* TakeTexture(const TexNameKey& key, TextureListener* pListener) {
 
 /// The thread message of a name that took the fallback texture
 constexpr s32 Message_Missing = 0x65;
-constexpr s32 Block_Blocking = 1;
 
 /// The resource system's results of a load: a file (1 to 4), none to alias (7, 0xc), nothing at all (0xf)
 bool IsLoaded(s32 error) {
@@ -105,7 +104,7 @@ TexData* TexResMgr::FindFallbackAlias(const TexNameKey& key) {
         pName->copy(key.pName);
     }
     nn::os::UnlockMutex(&missingNamesMutex);
-    pRetryThread->SendMessage(Message_Missing, Block_Blocking);
+    pRetryThread->SendMessage(Message_Missing, sead::MessageQueue::BlockType::NoBlock);
     return pAlias;
 }
 

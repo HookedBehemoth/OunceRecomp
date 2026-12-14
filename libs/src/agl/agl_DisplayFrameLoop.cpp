@@ -68,7 +68,7 @@ void DisplayFrame::RunFrame() {
 
 void DisplayFrame::RunFrameBody() {
     const u64 meter = s_FrameMeter;
-    if ((suspendFlags & 3) != 1 && presentMode == PresentMode::Starting) presentMode = PresentMode::Window;
+    if ((suspendFlags & DisplayFrameSuspendFlag::Both) != DisplayFrameSuspendFlag::Suspended && presentMode == PresentMode::Starting) presentMode = PresentMode::Window;
     if (hdrEnabled == 1) {
         u32 format = 0;
         nn::vi::QueryDisplayHdrStatus(&hdrAllowed, &format, &hdrMaxNits, pDisplay);
@@ -90,7 +90,7 @@ void DisplayFrame::RunFrameBody() {
     EndWaitAndGate();
 
     const s64 endTick = nn::os::GetSystemTick();
-    if ((~suspendFlags & 3) != 0) {
+    if (!NN_UTIL_HAS_ALL(suspendFlags, DisplayFrameSuspendFlag::Both)) {
         if (meter != 0) {
             const u8 isLate = endTick - frameStartTick < frameTicksLimit ? 0 : lateFlag;
             if ((isLate & 1) == 0 && (vsyncFreeRun & 1) == 0) {
@@ -104,8 +104,8 @@ void DisplayFrame::RunFrameBody() {
 
     switch (suspendRequest) {
     case SuspendRequest::Resume:
-        if ((suspendFlags & 1) != 0) {
-            suspendFlags &= 0xfc;
+        if (NN_UTIL_HAS_ANY(suspendFlags, DisplayFrameSuspendFlag::Suspended)) {
+            suspendFlags = suspendFlags & ~DisplayFrameSuspendFlag::Both;
             suspendRequest = SuspendRequest::None;
             return;
         }
@@ -114,8 +114,8 @@ void DisplayFrame::RunFrameBody() {
     case SuspendRequest::None:
         break;
     case SuspendRequest::Suspend:
-        if ((suspendFlags & 1) == 0) {
-            suspendFlags |= 3;
+        if (!NN_UTIL_HAS_ANY(suspendFlags, DisplayFrameSuspendFlag::Suspended)) {
+            suspendFlags = suspendFlags | DisplayFrameSuspendFlag::Both;
             suspendRequest = SuspendRequest::None;
             return;
         }
@@ -125,7 +125,9 @@ void DisplayFrame::RunFrameBody() {
         suspendRequest = SuspendRequest::None;
         break;
     }
-    if ((suspendFlags & 1) != 0) suspendFlags ^= 2;
+    if (NN_UTIL_HAS_ANY(suspendFlags, DisplayFrameSuspendFlag::Suspended)) {
+        suspendFlags = suspendFlags ^ DisplayFrameSuspendFlag::SkipsFrame;
+    }
 }
 
 }  // namespace agl

@@ -6,6 +6,7 @@
 #include "engine/engine_Boundary.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "sead/sead_OffsetList.h"
 
 namespace sead {
@@ -158,6 +159,15 @@ static_assert(NN_OFFSETOF(TaskMgr, pRootTask) == 0x100);
 
 /// How many heaps a task has (sead's HeapArray's: its policies and heaps are indexed below it)
 __attribute__((weak)) extern const s32 s_TaskHeapCount;
+
+/// What a frame buffer's clear clears (sead::FrameBuffer's clear flags)
+enum class FrameBufferClear : u32 {
+    None = 0,
+    Color = 1u << 0,
+    Depth = 1u << 1,
+    Stencil = 1u << 2,
+};
+NN_UTIL_ENUM_FLAGS(FrameBufferClear)
 
 /// sead::FrameBuffer, the frame buffers' root: agl's render buffers and the window's frame buffer (agl::RenderBuffer)
 struct GUEST_CLASS(vt_sead_frame_buffer, vt_render_buffer, vt_render_buffer_b, vt_window_frame_buffer) FrameBuffer {

@@ -224,7 +224,7 @@ void LightProbeStorage::Update() {
         nn::os::LockMutex(&nodes.mutex);
         nodes.places.Push(request.firstNode);
         nn::os::UnlockMutex(&nodes.mutex);
-        s_pProbeManager->pWorker->SendMessage(ProbeWorker::Message_Wake, ProbeWorker::Block_Wait);
+        s_pProbeManager->pWorker->SendMessage(ProbeWorker::Message_Wake, sead::MessageQueue::BlockType::NoBlock);
     }
     nn::os::UnlockMutex(&requestMutex);
 

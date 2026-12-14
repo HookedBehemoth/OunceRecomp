@@ -27,9 +27,6 @@ constexpr u32 kEventSignalCpu = 0;
 constexpr u32 kFenceAllCommands = 0;
 constexpr s32 kMaxClampedFps = 60;
 constexpr s64 kNsPerSecond = 1000000000;
-constexpr s32 kClearColorDepth = 3;
-constexpr s64 kPresentThreadMessage_Submit = 1;
-constexpr s32 kBlockType_Block = 0;
 
 void UpdateWindowFormatForHdr(BlitWindow& window, bool enableHdr, bool useScrgb) {
     if (enableHdr) {
@@ -311,7 +308,7 @@ void DisplayFrame::ProcDraw() {
         device.BeginPrimaryGate();
         if (pFrameBuffer != nullptr) {
             pFrameBuffer->BindFrame(holder);
-            ClearFrameBuffer(kClearColorDepth);
+            ClearFrameBuffer(sead::FrameBufferClear::Color | sead::FrameBufferClear::Depth);
         }
 
         // (the method tree manager as its own class: the type object, made at its first use, is that class's)
@@ -338,7 +335,7 @@ void DisplayFrame::ProcDraw() {
         if ((waitsGpuEvent & 1) == 0) SubmitFrame();
     }
 
-    if (waitsGpuEvent == 1) pPresentThread->SendMessage(kPresentThreadMessage_Submit, kBlockType_Block);
+    if (waitsGpuEvent == 1) pPresentThread->SendMessage(nn::util::ToUnderlying(PresentThreadMessage::Submit), sead::MessageQueue::BlockType::Block);
 
     // (the default debug font's ring: what the last frame wrote stays in use, the sizes brought back into the ring
     // before they wrap, a full buffer cleared)

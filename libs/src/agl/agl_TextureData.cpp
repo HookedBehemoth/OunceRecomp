@@ -975,11 +975,11 @@ bool TextureDataMgr::Update() {
     if (compactionRequested == 0 && (mgrFlags & Flag_Compaction) != 0) compactionRequested = 1;
     if (compactionRequested != 0) {
         ++pHeap->GetCompaction()->frames;
-        pCompactionThread->SendMessage(ThreadMessage_Compaction, 1);
+        pCompactionThread->SendMessage(ThreadMessage_Compaction, sead::MessageQueue::BlockType::NoBlock);
     }
     if (replacePending.load() != 0) {
         if (pReplaceThread != nullptr) {
-            pReplaceThread->SendMessage(ThreadMessage_Replace, 1);
+            pReplaceThread->SendMessage(ThreadMessage_Replace, sead::MessageQueue::BlockType::NoBlock);
         } else if (RunReplaceSteps()) {
             replacePending.store(0);
         }

@@ -277,7 +277,6 @@ struct ProbeRequestQueue {
 /// The probes' thread ("BakeProbe", a sead::DelegateThread made by probe_bake_load)
 struct ProbeWorker : sead::Thread {
     static constexpr s64 Message_Wake = 1;
-    static constexpr s32 Block_Wait = 1;
 
     void Wake();   // its virtual function (not ported)
 };

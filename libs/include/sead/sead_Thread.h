@@ -59,7 +59,7 @@ public:
     GUEST_VIRTUAL(0x8) void Delete();
     /// The message put on its queue, without waiting for room when blockType is nonzero (sead_thread_send_message);
     /// whether it was sent
-    GUEST_VIRTUAL(0x10) bool SendMessage(s64 message, s32 blockType);
+    GUEST_VIRTUAL(0x10) bool SendMessage(s64 message, MessageQueue::BlockType blockType);
     /// Its thread started
     GUEST_VIRTUAL(0x28) void Start();
     /// Its quit message sent, and its end waited for

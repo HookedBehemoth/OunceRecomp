@@ -17,7 +17,7 @@ namespace agl {
 /// What submits the frame's commands, when it is one (a sead delegate held in the frame, its +0x250)
 struct GUEST_CLASS(vt_frame_submit_delegate) FrameSubmitter {
     /// The commands submitted to the queue (+0x0)
-    GUEST_VIRTUAL(0x0) void Invoke(void* pQueue, u64* pCommandHandle);
+    GUEST_VIRTUAL(0x0) void Invoke(NvnQueueObject* pQueue, u64* pCommandHandle);
     /// Whether it is one (+0x10: the engine's is)
     GUEST_VIRTUAL(0x10) bool IsNoDummy() const;
     /// The engine's class's (sead::Delegate2Func's invoke): its function called with the queue and the handle, none
@@ -31,6 +31,21 @@ struct GUEST_CLASS(vt_frame_submit_delegate) FrameSubmitter {
 
     const void* pVtable = nullptr;       // +0x00
     engine::GuestCode function{};        // +0x08
+};
+
+/// The frame's suspension (DisplayFrame::suspendFlags): both bits set when it is suspended; the second flips after
+/// each frame body while suspended, so every other frame runs as a suspended one
+enum class DisplayFrameSuspendFlag : u8 {
+    None = 0,
+    Suspended = 1u << 0,
+    SkipsFrame = 1u << 1,   // this frame is a suspended one (with Suspended)
+    Both = Suspended | SkipsFrame,
+};
+NN_UTIL_ENUM_FLAGS(DisplayFrameSuspendFlag)
+
+/// The present thread's messages (DisplayFrame::pPresentThread)
+enum class PresentThreadMessage : s64 {
+    Submit = 1,   // the frame's submit
 };
 
 /// The frame's draw/present/wait controller (the class at the game's frame vtable: sead's game framework)
@@ -66,8 +81,6 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
         ForceDouble = 2,
         Auto = 0xff,
     };
-
-    static constexpr u8 Flag_Suspended = 3;
 
     PresentMode presentMode = PresentMode::None;            // +0x050
     u8 reserved054[0x080 - 0x054] = {};
@@ -154,7 +167,7 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     StateRequest stateRequest = StateRequest::None;         // +0x24c
     ActiveTextureMode activeTextureMode = ActiveTextureMode::Double;   // +0x24d
     SuspendRequest suspendRequest = SuspendRequest::None;   // +0x24e: taken at the end of the frame body
-    u8 suspendFlags = 0;                                    // +0x24f: Flag_Suspended
+    DisplayFrameSuspendFlag suspendFlags = DisplayFrameSuspendFlag::None;   // +0x24f
     FrameSubmitter submitter;                               // +0x250
     u8 reserved260[0x2c8 - 0x260] = {};
     s32 frameRate = 0;                                      // +0x2c8: the game's rate in frames a second (60, 30; the fixed step's host writes 60: frame_rate.c)
@@ -162,7 +175,7 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     u8 appMessages[0x38] = {};                              // +0x2f8: the system's messages' state (frame_app_messages; its known part)
 
     bool IsRunning() const { return (static_cast<u32>(state) & ~2u) == 0; }
-    bool IsSuspended() const { return (suspendFlags & Flag_Suspended) == Flag_Suspended; }
+    bool IsSuspended() const { return NN_UTIL_HAS_ALL(suspendFlags, DisplayFrameSuspendFlag::Both); }
     bool CanPresentWindow() const {
         return presentMode == PresentMode::Window && pWindow != nullptr && pWindow->isDrawn == 1;
     }
@@ -172,7 +185,7 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     /// ReadGpuTimestamps')
     GUEST_VIRTUAL(0xf8) void SubmitFrame();
     GUEST_VIRTUAL(0x100) void QueuePresent();
-    GUEST_VIRTUAL(0x108) void ClearFrameBuffer(s32 flags);
+    GUEST_VIRTUAL(0x108) void ClearFrameBuffer(sead::FrameBufferClear flags);
     GUEST_VIRTUAL(0x118) void UpdateGpuTime();
     /// The frame rate's controller stepped (+0x128: the variable rate's under VRR, else the fixed one's)
     GUEST_VIRTUAL(0x128) void UpdateFrameRate();
