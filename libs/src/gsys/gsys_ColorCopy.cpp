@@ -311,7 +311,7 @@ void ColorCopyPass::DrawMiddle(const ColorCopyEvent& event) {
         agl::record::FreeTexture(pMiddleTextures->pViews[index].pTexture);
     }
     pMiddle->Draw(*event.pHolder, viewSlot, *event.pView);
-    DrawTexturePart(pTexturePart, *event.pHolder, viewSlot, event.pView);
+    pTexturePart->DrawModels(*event.pHolder, viewSlot, *event.pView);
     if (pOptional != nullptr && pOptional->isOn == 1) {
         DrawShadingRateOverlay(*pOptional, *event.pHolder, viewSlot, *event.pView);
     }
@@ -522,6 +522,69 @@ void ColorCopyPass::ClosestSurfaces::Draw(agl::DrawHolder& holder, u32, RmViewRe
     constexpr f32 kRed[4] = {1.0f, 0.0f, 0.0f, 1.0f};
     drawModels(kYellow, false, "Model(Poly/Opa)");
     drawModels(kRed, true, "Model(Wire/Opa)");
+}
+
+void ColorCopyPass::TexturePart::DrawModels(agl::DrawHolder& holder, u32, RmViewRecord& view) const {
+    constexpr u32 kOn = (1u << 3) | (1u << 4);
+    constexpr u32 kProbeItemsShift = 4;
+    constexpr u32 kDepthTestShift = 7;
+    constexpr u32 kDepthWriteShift = 8;
+    constexpr u32 kItems = 0x20000;
+    constexpr u32 kProbeItems = 1u << 21;
+    constexpr u8 kBlendConstant = 0x61;
+    constexpr u8 kBlendOneMinusConstant = 0x64;
+    constexpr u32 kPassByte = 1;
+    constexpr s32 kTable = 25;
+    constexpr PassWord kKeyFlags = PassWord::NoBlendClass | PassWord::NoStateWrites;
+    const u32 shown = flags;
+    if ((shown & kOn) == 0) return;
+    const u8 depthTest = (shown >> kDepthTestShift) & 1;
+    const u32 itemMask = kItems | ((shown >> kProbeItemsShift) & 1 ? kProbeItems : 0u);
+    scene::BeginView(holder, view);
+    const auto setColor = [](agl::DrawState& state, f32 r, f32 g, f32 b) {
+        state.blendColor[0] = r;
+        state.blendColor[1] = g;
+        state.blendColor[2] = b;
+        state.blendColor[3] = 1.0f;
+    };
+    const auto setBlend = [](agl::DrawState& state) {
+        state.flags |= 1u;
+        agl::DrawStateBlend& blend = state.blend[0];
+        blend.srcColor = blend.srcAlpha = kBlendConstant;
+        blend.dstColor = blend.dstAlpha = kBlendOneMinusConstant;
+    };
+
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthWrite = (shown >> kDepthWriteShift) & 1;
+    setBlend(state);
+    state.depthTest = depthTest;
+    PassCallKey call = scene::MakeKey("Model(Poly/Opa)", view.pQueues[0], itemMask, kPassByte, kTable, kKeyFlags);
+    if (shownFaces < 2) {
+        setColor(state, 1.0f, 1.0f, 0.0f);
+        state.cullMode = static_cast<u8>(nn::gfx::Face::Back);
+        agl::record::Apply(state, holder);
+        DrawPassKey(view, holder, call);
+    }
+    if ((shownFaces & ~2u) == 0) {
+        setColor(state, 1.0f, 0.0f, 0.0f);
+        state.cullMode = static_cast<u8>(nn::gfx::Face::Front);
+        agl::record::Apply(state, holder);
+        DrawPassKey(view, holder, call);
+    }
+
+    agl::record::Initialize(state);
+    state.depthWrite = 0;
+    state.polygonMode = static_cast<u8>(nn::gfx::PolygonMode::Line);
+    state.polygonModeBack = static_cast<u8>(nn::gfx::PolygonMode::Line);
+    state.cullMode = 0;
+    setBlend(state);
+    setColor(state, 0.0f, 0.0f, 1.0f);
+    state.depthTest = depthTest;
+    agl::record::Apply(state, holder);
+    call = scene::MakeKey("Model(Wire/Opa)", view.pQueues[0], itemMask, kPassByte, kTable, kKeyFlags);
+    DrawPassKey(view, holder, call);
+    scene::EndView(holder, view);
 }
 
 }  // namespace gsys

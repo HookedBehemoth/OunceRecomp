@@ -74,8 +74,8 @@ struct ColorCopyPass {
         View* pViews = nullptr;              // +0x10
         const agl::ShaderProgram* pMaskProgram = nullptr;   // +0x18
         u8 reserved20[0x10] = {};
-        u8 flags = 0;                        // +0x30: bit 0: on
-        u8 reserved31[0x68 - 0x31] = {};
+        u32 flags = 0;                       // +0x30: bit 0: on; the models' overlays (DrawModels): bits 3, 4, 7, 8
+        u8 reserved34[0x68 - 0x34] = {};
         u32 width = 0;                       // +0x68: of the depth textures
         u32 height = 0;
         u32 itemMask = 0;                    // +0x70: of the models drawn into the depth textures
@@ -83,6 +83,14 @@ struct ColorCopyPass {
         u32 keyCount = 0;                    // +0x78
         u8 reserved7c[4] = {};
         const RenderPassKey* pKeys = nullptr;   // +0x80: Key_*
+        u8 reserved88[0xec - 0x88] = {};
+        u32 shownFaces = 0;                  // +0xec: the overlays': 0 both sides, 1 the front, 2 the back
+
+        /// The view's models of the depth items drawn again over the picture: see-through, yellow the front faces and
+        /// red the back ones, then blue lines (flags: bit 3 or 4 on, bit 4 the probe items too, bit 7 the depth tested,
+        /// bit 8 written)
+        GUEST_REPLACE(color_copy_texture_part_draw) void DrawModels(agl::DrawHolder& holder, u32 viewSlot,
+                                                                    RmViewRecord& view) const;
 
         /// The inside and the outside of the scene's shadow boxes as depths, and a mask from both (pass_depth_probes)
         void DrawDepthProbes(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view);
@@ -92,6 +100,7 @@ struct ColorCopyPass {
     static_assert(NN_OFFSETOF(TexturePart, keyCount) == 0x78);
     static_assert(NN_OFFSETOF(TexturePart, pKeys) == 0x80);
     static_assert(NN_OFFSETOF(TexturePart, flags) == 0x30);
+    static_assert(NN_OFFSETOF(TexturePart, shownFaces) == 0xec);
     struct TexturePairs {
         struct Pair {
             void* pTextures[2] = {};         // dynamic textures

@@ -14,7 +14,6 @@ GUEST_CALL(color_copy_first_draw) void DrawColorCopyFirst(void* pObject, agl::Dr
 GUEST_CALL(color_copy_last_draw) void DrawColorCopyLast(void* pObject, agl::DrawHolder& holder, void* pView);
 GUEST_CALL(color_copy_textures_draw) void DrawColorCopyTextures(void* pObject, agl::DrawHolder& holder, u32 viewSlot, const void* pConfig);
 GUEST_CALL(color_copy_result_draw) void DrawColorCopyResult(void* pObject, agl::DrawHolder& holder, u32 viewSlot, const void* pInput);
-GUEST_CALL(color_copy_texture_part_draw) void DrawTexturePart(void* pObject, agl::DrawHolder& holder, u32 viewSlot, void* pView);
 GUEST_CALL(prepare_requests) void PrepareRequests(void* pRequests, agl::DrawHolder& holder);
 GUEST_CALL(pass_end_view_images) void DrawEndViewImages(void* pObject, agl::DrawHolder& holder, u32 viewSlot, void* pPipeline, void* pInputs, void* pUnk);
 GUEST_CALL(probe_objects_draw) void DrawProbeObjects(void* pObject, agl::DrawHolder& holder, u32 viewSlot, u32 isProbeView);
