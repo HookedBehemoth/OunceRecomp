@@ -4,6 +4,7 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_ReaderWriterLock.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_PtrArray.h"
 
@@ -15,9 +16,12 @@ struct TextureMemory;
 /// A block's record ("aglTextureDataMgr::CompactibleHeap" keeps its blocks' records apart from the memory they describe:
 /// a pool of them after its tables). The links are relative: in 8 bytes from the record, 0 for none (or itself, in a ring).
 struct HeapBlock {
-    static constexpr u32 Magic_Free = 0xd15ab1ed;
-    static constexpr u32 Magic_Used = 0xad000d1e;       // a block in use, and the heap's two bounds
-    static constexpr u32 Magic_Released = 0xdeadc0de;   // back in the record pool
+    /// What the record is
+    enum class Magic : u32 {
+        Free = 0xd15ab1ed,
+        Used = 0xad000d1e,       // a block in use, and the heap's two bounds
+        Released = 0xdeadc0de,   // back in the record pool
+    };
     static constexpr u8 Flag_Locked = 1 << 0;           // its texture is being written: it may not move
     static constexpr u8 Flag_Evictable = 1 << 1;        // its texture is in the cache
     static constexpr u8 Flag_Unk2 = 1 << 2;
@@ -36,7 +40,7 @@ struct HeapBlock {
         u16 tailPad;      // the bytes after the allocation
     };
 
-    u32 magic;              // +0x00 (in the record pool: the next free record, 8 bytes)
+    Magic magic;            // +0x00 (in the record pool: the next free record, 8 bytes)
     s32 next;               // +0x04: the next block by address
     s32 prev;               // +0x08
     s32 tableNext;          // +0x0c: the ring of its bucket in the heap's address table
@@ -54,8 +58,8 @@ struct HeapBlock {
     u32 unk34;
     sead::ListNode link;    // +0x38: the heap's list of its records
 
-    bool IsUsed() const { return magic == Magic_Used; }
-    bool IsFree() const { return magic == Magic_Free; }
+    bool IsUsed() const { return magic == Magic::Used; }
+    bool IsFree() const { return magic == Magic::Free; }
     HeapBlock* At(s32 units) { return reinterpret_cast<HeapBlock*>(reinterpret_cast<u8*>(this) + static_cast<s64>(units) * 8); }
     HeapBlock* GetNext() { return next != 0 ? At(next) : nullptr; }
     HeapBlock* GetPrev() { return prev != 0 ? At(prev) : nullptr; }
@@ -105,14 +109,25 @@ struct HeapMoveJob {
     static constexpr u8 Flag_Evictable = 1 << 2;
     static constexpr u8 Flag_Unk3 = 1 << 3;
     static constexpr u8 Flag_Freed = 1 << 4;     // its block was freed while it moved
-    // (the frame update's: once the texture is over its new block, 2 becomes 3 and 7 becomes 8)
-    static constexpr u8 State_Moved = 2;
-    static constexpr u8 State_MovedRebound = 3;
-    static constexpr u8 State_MovedFromWork = 7;
-    static constexpr u8 State_MovedFromWorkRebound = 8;
+    /// Where its copy is (the frame update's: once the texture is over its new block, Moved becomes MovedRebound and
+    /// MovedFromWork MovedFromWorkRebound)
+    enum class State : u8 {
+        Chosen = 0,                 // the compaction's start picked it
+        ToWork = 1,                 // being copied into the work area
+        Moved = 2,                  // in the work area
+        MovedRebound = 3,
+        ToWorkAgain = 4,            // written while it was copied: copied again
+        MovedAgain = 5,
+        FromWork = 6,               // being copied from the work area to its new block
+        MovedFromWork = 7,
+        MovedFromWorkRebound = 8,
+        FromWorkAgain = 9,          // written while it was copied from the work area: copied again
+        MovedFromWorkAgain = 10,
+        Reserved = 11,              // a part of a free block taken to keep it out of the moves (its job freed after)
+    };
 
-    u8 state;                   // +0x00
-    u8 lockedState;             // +0x01: the state when its texture was locked
+    State state;                // +0x00
+    State lockedState;          // +0x01: the state when its texture was locked
     u8 unk02[6];
     HeapBlock* pSource;         // +0x08
     HeapBlock* pTarget;         // +0x10
@@ -183,10 +198,16 @@ static_assert(sizeof(HeapMover) == 0xb0);
 
 /// The heap's compaction: its mover and its state, after the heap
 struct HeapCompaction {
-    static constexpr u8 State_Idle = 3;
+    /// The step the worker takes next
+    enum class State : u8 {
+        ToWork = 0,      // the moves copied into the work area (MoveToWork)
+        ToTargets = 1,   // the old blocks freed and the moves copied to their new ones (MoveToTargets)
+        Finish = 2,      // the jobs let go (FinishMoves)
+        Idle = 3,
+    };
 
     HeapMover* pMover;        // +0x000
-    u8 state;                 // +0x008: 3 idle; 0, 1, 2 the steps
+    State state;              // +0x008
     u8 direction;             // +0x009
     u8 failures;              // +0x00a
     u8 modeAndFlag;           // +0x00b: the worker's mode (7 bits)
@@ -198,24 +219,34 @@ struct HeapCompaction {
 static_assert(NN_OFFSETOF(HeapCompaction, historyIndex) == 0x810);
 static_assert(sizeof(HeapCompaction) == 0x818);
 
+/// A compactible heap's address tables
+enum class CompactibleHeapMode : u8 {
+    None = 0,
+    SortedFree = 1 << 0,   // the free blocks' address table keeps its rings by address
+    SortedUsed = 1 << 1,
+    Texture = 3,           // both
+    NoTables = 4,
+};
+NN_UTIL_ENUM_FLAGS(CompactibleHeapMode)
+
 /// "aglTextureDataMgr::CompactibleHeap": a two-level segregated fit allocator over a range (the texture memory pool's),
 /// its blocks' records apart from it, with address tables of its free and used blocks, compacted on a thread by its mover.
 /// Game code outside the manager walks its records (the first block's record to the last bound, by their links).
 class CompactibleHeap {
 public:
-    static constexpr u8 Mode_SortedFree = 1 << 0;   // the free blocks' address table keeps its rings by address
-    static constexpr u8 Mode_SortedUsed = 1 << 1;
-    static constexpr u8 Mode_NoTables = 4;
-    static constexpr u8 Mode_Texture = Mode_SortedFree | Mode_SortedUsed;
-    static constexpr s32 Search_ByAddress = 0;   // Allocate's search: the lowest address (negative alignment: the highest)
-    static constexpr s32 Search_BySize = 1;      // the size classes
+    using Mode = CompactibleHeapMode;
+    /// Allocate's search
+    enum class Search : s32 {
+        ByAddress = 0,   // the lowest address (negative alignment: the highest)
+        BySize = 1,      // the size classes
+    };
     static constexpr u64 ObjectSize = 0x1f48;
 
     /// The bytes the heap, its tables and its records take for so many blocks (f_80f6db80)
-    GUEST_REPLACE(texheap_calc_record_area_size) static u64 CalcRecordAreaSize(s32 blockCount, u8 mode, bool hasMover);
+    GUEST_REPLACE(texheap_calc_record_area_size) static u64 CalcRecordAreaSize(s32 blockCount, Mode mode, bool hasMover);
     /// The heap made in place, over [start, start + size): its object, tables and records in the record area
     /// (texheap_compactible_create)
-    GUEST_REPLACE(texheap_compactible_create) static CompactibleHeap* Create(const char* const* ppName, u8* pPlace, u64 recordAreaSize, u64 start, u64 size, u8 mode,
+    GUEST_REPLACE(texheap_compactible_create) static CompactibleHeap* Create(const char* const* ppName, u8* pPlace, u64 recordAreaSize, u64 start, u64 size, Mode mode,
                                    HeapMover* pMover, bool isGpuOnly);
 
     // ---- its virtual functions ----
@@ -233,7 +264,7 @@ public:
     GUEST_REPLACE(texheap_reset_history) void ResetHistory();
     /// An allocation of the size whose texels (headerSize bytes in) have the alignment (negative: from the end); 0: none
     /// (virtual +0x40)
-    GUEST_REPLACE(texheap_allocate) u64 Allocate(u64 size, s32 alignment, u32 headerSize, s32 search, bool locked);
+    GUEST_REPLACE(texheap_allocate) u64 Allocate(u64 size, s32 alignment, u32 headerSize, Search search, bool locked);
     /// The allocation back, or the move of it stopped (virtual +0x48)
     GUEST_REPLACE(texheap_free) void Free(u64 address);
 
@@ -287,7 +318,7 @@ public:
     bool IsGpuOnly() const { return m_IsGpuOnly; }
 
 private:
-    void Construct(u64 objectSize, u8* pBase, u64 recordAreaSize, u64 start, u64 size, u8 mode, bool isGpuOnly);
+    void Construct(u64 objectSize, u8* pBase, u64 recordAreaSize, u64 start, u64 size, Mode mode, bool isGpuOnly);
     void ResetBlocks(bool resetHistory);
     HeapBlock* NewRecord();
     void InsertAfter(HeapBlock& block, HeapBlock& next);
@@ -310,7 +341,7 @@ private:
 
     const void* m_pVirtuals;                    // +0x0000
     nn::os::ReaderWriterLockType m_Lock;        // +0x0008
-    u8 m_Mode;                                  // +0x0038
+    Mode m_Mode;                                // +0x0038
     u8 m_SizeBits;                              // +0x0039: the size's bit count
     u8 unk3a[6];
     u32 m_ClassBits;                            // +0x0040: the size classes' first level

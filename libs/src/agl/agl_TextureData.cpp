@@ -735,7 +735,7 @@ namespace {
 /// texheap_alloc_inner: a block for the memory, its header first; its record given the memory's owner and flags
 bool AllocateIn(CompactibleHeap& heap, TextureMemory& memory, u64 size, s32 alignment, u32 headerSize) {
     nn::os::AcquireWriteLock(&heap.GetLock());
-    const u64 address = heap.Allocate(size, alignment, headerSize, CompactibleHeap::Search_BySize, true);
+    const u64 address = heap.Allocate(size, alignment, headerSize, CompactibleHeap::Search::BySize, true);
     if (address != 0) {
         memory.pAddress = reinterpret_cast<void*>(address);
         memory.heapAndFlags = (memory.heapAndFlags & TextureMemory::OwnFlags) | reinterpret_cast<u64>(&heap);
@@ -988,7 +988,7 @@ bool TextureDataMgr::Update() {
     if (pHeap->GetMover().movesReady == 1) moved = ApplyMoves();
     // (the host's: more free bytes asked for while VRAM is short) DEVIATION(texture-eviction-vram)
     const u64 threshold = GetTextureEvictionThreshold(pHeap->GetFreeSize(), cacheThreshold);
-    if (pHeap->GetCompaction()->state == HeapCompaction::State_Idle && pHeap->GetFreeSize() < threshold && cache.size() != 0) {
+    if (pHeap->GetCompaction()->state == HeapCompaction::State::Idle && pHeap->GetFreeSize() < threshold && cache.size() != 0) {
         const ScopedLock scopedLock(mutex);
         if (static_cast<s32>(cache.size()) < cacheMinimum && cache.begin() != cache.end()) {
             // few cached: the lowest and the highest in the heap go first
@@ -1056,10 +1056,10 @@ bool TextureDataMgr::ApplyMoves() {
                     pEach->memory.pAddress = reinterpret_cast<void*>(pRecord->newAddress);
                     if (pEach->shareLink.prev == nullptr) {
                         HeapMoveJob& job = *pRecord->pJob;
-                        if (job.state == HeapMoveJob::State_Moved) {
-                            job.state = HeapMoveJob::State_MovedRebound;
-                        } else if (job.state == HeapMoveJob::State_MovedFromWork) {
-                            job.state = HeapMoveJob::State_MovedFromWorkRebound;
+                        if (job.state == HeapMoveJob::State::Moved) {
+                            job.state = HeapMoveJob::State::MovedRebound;
+                        } else if (job.state == HeapMoveJob::State::MovedFromWork) {
+                            job.state = HeapMoveJob::State::MovedFromWorkRebound;
                         }
                     }
                     RebindMoved(*pEach, pool);

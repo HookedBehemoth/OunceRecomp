@@ -108,28 +108,28 @@ HeapMoveJob* HeapMover::FindWorkJob(u64 address) {
 
 // ---- making ----
 
-u64 CompactibleHeap::CalcRecordAreaSize(s32 blockCount, u8 mode, bool hasMover) {
-    const u64 object = hasMover && mode != Mode_NoTables ? ObjectSize + HeadMoverExtra : ObjectSize;
+u64 CompactibleHeap::CalcRecordAreaSize(s32 blockCount, Mode mode, bool hasMover) {
+    const u64 object = hasMover && mode != Mode::NoTables ? ObjectSize + HeadMoverExtra : ObjectSize;
     return static_cast<u64>(static_cast<s64>(blockCount) * static_cast<s64>(sizeof(HeapBlock))) + RecordAreaExtra + object;
 }
 
-CompactibleHeap* CompactibleHeap::Create(const char* const* ppName, u8* pPlace, u64 recordAreaSize, u64 start, u64 size, u8 mode,
+CompactibleHeap* CompactibleHeap::Create(const char* const* ppName, u8* pPlace, u64 recordAreaSize, u64 start, u64 size, Mode mode,
                                          HeapMover* pMover, bool isGpuOnly) {
     const u64 compaction = nn::util::AlignUp(reinterpret_cast<u64>(pPlace) + ObjectSize, 8);
     u64 objectSize = compaction - reinterpret_cast<u64>(pPlace) + sizeof(HeapCompaction);
-    if (pMover == nullptr || mode == Mode_NoTables) objectSize = ObjectSize;
+    if (pMover == nullptr || mode == Mode::NoTables) objectSize = ObjectSize;
     auto* pHeap = reinterpret_cast<CompactibleHeap*>(pPlace);
     pHeap->Construct(objectSize, pPlace, recordAreaSize, start, size, mode, isGpuOnly);
     pHeap->m_pCompaction = nullptr;
     pHeap->m_pVirtuals = s_CompactibleHeapVirtuals;
     pHeap->m_pName = *ppName;
     nn::os::AcquireWriteLock(&pHeap->m_Lock);
-    if (pMover != nullptr && pHeap->m_Mode != Mode_NoTables) {
+    if (pMover != nullptr && pHeap->m_Mode != Mode::NoTables) {
         auto* pState = reinterpret_cast<HeapCompaction*>(compaction);
         std::memset(reinterpret_cast<u8*>(pState) + sizeof(HeapMover*), 0, sizeof(HeapCompaction) - sizeof(HeapMover*));
         pHeap->m_pCompaction = pState;
         pState->pMover = pMover;
-        pState->state = HeapCompaction::State_Idle;
+        pState->state = HeapCompaction::State::Idle;
         pState->direction = 1;
         pState->failures = 0;
         pState->modeAndFlag = 0;
@@ -140,10 +140,10 @@ CompactibleHeap* CompactibleHeap::Create(const char* const* ppName, u8* pPlace, 
     return pHeap;
 }
 
-void CompactibleHeap::Construct(u64 objectSize, u8* pBase, u64 recordAreaSize, u64 start, u64 size, u8 mode, bool isGpuOnly) {
+void CompactibleHeap::Construct(u64 objectSize, u8* pBase, u64 recordAreaSize, u64 start, u64 size, Mode mode, bool isGpuOnly) {
     m_pVirtuals = s_HeapBaseVirtuals;
     nn::os::InitializeReaderWriterLock(&m_Lock);
-    m_Mode = Mode_NoTables;
+    m_Mode = Mode::NoTables;
     m_SizeBits = 0;
     m_ClassBits = 0;
     std::memset(m_SubclassBits, 0, sizeof(m_SubclassBits));
@@ -162,7 +162,7 @@ void CompactibleHeap::Construct(u64 objectSize, u8* pBase, u64 recordAreaSize, u
     nn::os::AcquireWriteLock(&m_Lock);
     u64 end = reinterpret_cast<u64>(pBase) + objectSize;
     m_Mode = mode;
-    if (mode != Mode_NoTables) {
+    if (mode != Mode::NoTables) {
         const u64 tables = nn::util::AlignUp(end, 8);
         auto* pFree = reinterpret_cast<HeapBlockTable*>(tables);
         std::memset(static_cast<void*>(pFree), 0, sizeof(HeapBlockTable) * 2);
@@ -245,12 +245,12 @@ void CompactibleHeap::RemoveFromClass(HeapBlock& block) {
 }
 
 void CompactibleHeap::InsertInTable(HeapBlock& block) {
-    if (m_Mode == Mode_NoTables) return;
+    if (m_Mode == Mode::NoTables) return;
     const u64 address = block.address;
     const u64 offset = address - m_pHead->address;
     const u32 bucket = static_cast<u32>(offset >> ((m_SizeBits - 5) & 0x3f)) & 0x1f;
     const u32 slot = static_cast<u32>(offset >> ((m_SizeBits - 10) & 0x3f)) & 0x1f;
-    HeapBlockTable& table = block.magic == HeapBlock::Magic_Used ? *m_pUsedTable : *m_pFreeTable;
+    HeapBlockTable& table = block.magic == HeapBlock::Magic::Used ? *m_pUsedTable : *m_pFreeTable;
     HeapBlock*& pHead = table.pSlots[bucket][slot];
     if (pHead == nullptr) {
         block.tableNext = block.tablePrev = 0;
@@ -259,9 +259,9 @@ void CompactibleHeap::InsertInTable(HeapBlock& block) {
         table.bucketBits |= 1u << bucket;
         return;
     }
-    const u8 kind = block.magic == HeapBlock::Magic_Free ? Mode_SortedFree : Mode_SortedUsed;
+    const Mode kind = block.magic == HeapBlock::Magic::Free ? Mode::SortedFree : Mode::SortedUsed;
     HeapBlock* pAfter = pHead->At(pHead->tablePrev);
-    if ((kind & m_Mode) != 0) {
+    if (NN_UTIL_HAS_ANY(kind, m_Mode)) {
         // (by address: after the last one below it)
         HeapBlock* p = pAfter;
         do {
@@ -279,7 +279,7 @@ void CompactibleHeap::InsertInTable(HeapBlock& block) {
 }
 
 void CompactibleHeap::RemoveFromTable(HeapBlock& block) {
-    if (m_Mode == Mode_NoTables) return;
+    if (m_Mode == Mode::NoTables) return;
     HeapBlock* pNext = nullptr;
     if (block.tableNext != 0) {
         pNext = block.At(block.tableNext);
@@ -291,7 +291,7 @@ void CompactibleHeap::RemoveFromTable(HeapBlock& block) {
     const u64 offset = block.address - m_pHead->address;
     const u32 bucket = static_cast<u32>(offset >> ((m_SizeBits - 5) & 0x3f)) & 0x1f;
     const u32 slot = static_cast<u32>(offset >> ((m_SizeBits - 10) & 0x3f)) & 0x1f;
-    HeapBlockTable& table = block.magic == HeapBlock::Magic_Used ? *m_pUsedTable : *m_pFreeTable;
+    HeapBlockTable& table = block.magic == HeapBlock::Magic::Used ? *m_pUsedTable : *m_pFreeTable;
     HeapBlock*& pHead = table.pSlots[bucket][slot];
     if (pHead != &block) return;
     pHead = pNext;
@@ -430,7 +430,7 @@ HeapBlock* CompactibleHeap::FindIn(HeapBlockTable& table, bool sorted, u64 addre
 
 HeapBlock* CompactibleHeap::FindBlock(u64 address) {
     if (address < m_pHead->address || m_pTail->address <= address) return nullptr;
-    if (m_Mode == Mode_NoTables) {
+    if (m_Mode == Mode::NoTables) {
         HeapBlock* p = m_pFirst;
         do {
             if (p->Contains(address)) return p;
@@ -438,14 +438,14 @@ HeapBlock* CompactibleHeap::FindBlock(u64 address) {
         } while (m_pTail != p);
         return nullptr;
     }
-    if (HeapBlock* pUsed = FindIn(*m_pUsedTable, (m_Mode >> 1 & 1) != 0, address)) return pUsed;
-    return FindIn(*m_pFreeTable, (m_Mode & 1) != 0, address);
+    if (HeapBlock* pUsed = FindIn(*m_pUsedTable, NN_UTIL_HAS_ANY(m_Mode, Mode::SortedUsed), address)) return pUsed;
+    return FindIn(*m_pFreeTable, NN_UTIL_HAS_ANY(m_Mode, Mode::SortedFree), address);
 }
 
 HeapBlock* CompactibleHeap::FindFromEnd(u64 size, u32 alignment, u32 headerSize, s64* pOffset) {
     HeapBlockTable& table = *m_pFreeTable;
     if (table.bucketBits != 0) {
-        const bool sorted = (m_Mode & 1) != 0;
+        const bool sorted = NN_UTIL_HAS_ANY(m_Mode, Mode::SortedFree);
         const u32 bucket = HighestBit(table.bucketBits);
         HeapBlock* pHead = table.pSlots[bucket][HighestBit(table.slotBits[bucket])];
         HeapBlock* pLast = pHead->At(pHead->tablePrev);
@@ -482,7 +482,7 @@ HeapBlock* CompactibleHeap::TakeBlock(HeapBlock& block, u64 size, s64 offset, u3
     const u64 blockSize = block.size;
     if (!block.IsUsed()) RemoveFromClass(block);
     RemoveFromTable(block);
-    block.magic = HeapBlock::Magic_Free;
+    block.magic = HeapBlock::Magic::Free;
     block.info.links = {0, 0};
     block.tableNext = block.tablePrev = 0;
     HeapBlock* pUsed = &block;
@@ -496,7 +496,7 @@ HeapBlock* CompactibleHeap::TakeBlock(HeapBlock& block, u64 size, s64 offset, u3
             tailPad = offset - static_cast<s64>(size + headerSize) + static_cast<s64>(blockSize);
         } else {
             pRest = NewRecord();
-            pRest->magic = HeapBlock::Magic_Free;
+            pRest->magic = HeapBlock::Magic::Free;
             pRest->info.links = {0, 0};
             pRest->tableNext = pRest->tablePrev = 0;
             InsertAfter(block, *pRest);
@@ -515,7 +515,7 @@ HeapBlock* CompactibleHeap::TakeBlock(HeapBlock& block, u64 size, s64 offset, u3
             tailPad = rest;
         } else {
             pRest = NewRecord();
-            pRest->magic = HeapBlock::Magic_Free;
+            pRest->magic = HeapBlock::Magic::Free;
             pRest->info.links = {0, 0};
             pRest->tableNext = pRest->tablePrev = 0;
             InsertAfter(block, *pRest);
@@ -525,7 +525,7 @@ HeapBlock* CompactibleHeap::TakeBlock(HeapBlock& block, u64 size, s64 offset, u3
             pRest->address = block.address + used;
         }
     }
-    pUsed->magic = HeapBlock::Magic_Used;
+    pUsed->magic = HeapBlock::Magic::Used;
     pUsed->info.use.headerSize = headerSize;
     pUsed->info.use.tailPad = static_cast<u16>(tailPad);
     pUsed->job = 0;
@@ -546,7 +546,7 @@ HeapBlock* CompactibleHeap::TakeBlock(HeapBlock& block, u64 size, s64 offset, u3
 }
 
 void CompactibleHeap::ReleaseRecord(HeapBlock& block) {
-    block.magic = HeapBlock::Magic_Released;
+    block.magic = HeapBlock::Magic::Released;
     HeapBlock* pPrev = block.GetPrev();
     HeapBlock* pNext = block.GetNext();
     block.At(block.prev)->next = UnitsOrNone(pPrev, pNext);
@@ -576,7 +576,7 @@ void CompactibleHeap::ResetBlocks(bool resetHistory) {
     std::memset(m_pClasses, 0, sizeof(m_pClasses));
     m_ClassBits = 0;
     std::memset(m_SubclassBits, 0, sizeof(m_SubclassBits));
-    if (m_Mode != Mode_NoTables) {
+    if (m_Mode != Mode::NoTables) {
         for (HeapBlockTable* pTable : {m_pFreeTable, m_pUsedTable}) {
             pTable->bucketBits = 0;
             std::memset(pTable->slotBits, 0, sizeof(pTable->slotBits));
@@ -597,12 +597,12 @@ void CompactibleHeap::ResetBlocks(bool resetHistory) {
     m_pFirst = pFirst;
     pFirst->info.links = {0, 0};
     pFirst->tableNext = pFirst->tablePrev = 0;
-    pFirst->magic = HeapBlock::Magic_Free;
-    m_pHead->magic = HeapBlock::Magic_Used;
+    pFirst->magic = HeapBlock::Magic::Free;
+    m_pHead->magic = HeapBlock::Magic::Used;
     m_pHead->address = m_Start;
     m_pHead->size = 0;
     m_pHead->headPad = 0;
-    m_pTail->magic = HeapBlock::Magic_Used;
+    m_pTail->magic = HeapBlock::Magic::Used;
     m_pTail->address = m_Size + m_Start;
     m_pTail->size = 0;
     m_pTail->headPad = 0;
@@ -630,13 +630,13 @@ void CompactibleHeap::ResetHistory() {
     nn::os::UnlockMutex(&mutex);
 }
 
-u64 CompactibleHeap::Allocate(u64 size, s32 alignment, u32 headerSize, s32 search, bool locked) {
+u64 CompactibleHeap::Allocate(u64 size, s32 alignment, u32 headerSize, Search search, bool locked) {
     nn::os::AcquireWriteLock(&m_Lock);
     const u32 magnitude = alignment < 0 ? static_cast<u32>(-alignment) : static_cast<u32>(alignment);
     s32 align = magnitude < 8 ? (alignment < 0 ? -8 : 8) : alignment;
     HeapBlock* pFound = nullptr;
     s64 offset = 0;
-    if (search == Search_BySize) {
+    if (search == Search::BySize) {
         // the size classes from the size's up: the first block it fits in
         const u32 bytes = align < 0 ? static_cast<u32>(-align) : static_cast<u32>(align);
         const u64 step = static_cast<u64>(bytes - 1);
@@ -667,7 +667,7 @@ u64 CompactibleHeap::Allocate(u64 size, s32 alignment, u32 headerSize, s32 searc
                         goto take;
                     }
                     p = p->At(p->info.links.next);
-                } while (p->magic == HeapBlock::Magic_Free && pHead != p);
+                } while (p->magic == HeapBlock::Magic::Free && pHead != p);
                 second = column + 1;
                 first = row;
                 if (column >= 31) break;
@@ -676,7 +676,7 @@ u64 CompactibleHeap::Allocate(u64 size, s32 alignment, u32 headerSize, s32 searc
             first = row + 1;
             if (row >= 0x1d) break;
         }
-    } else if (search == Search_ByAddress) {
+    } else if (search == Search::ByAddress) {
         if (align < 1) {
             align = -align;
             pFound = FindFromEnd(size, static_cast<u32>(align), headerSize, &offset);
@@ -686,7 +686,7 @@ u64 CompactibleHeap::Allocate(u64 size, s32 alignment, u32 headerSize, s32 searc
             HeapBlockTable& table = *m_pFreeTable;
             const u32 buckets = table.bucketBits;
             if (buckets != 0) {
-                const bool sorted = (m_Mode & Mode_SortedFree) != 0;
+                const bool sorted = NN_UTIL_HAS_ANY(m_Mode, Mode::SortedFree);
                 const u32 firstBucket = LowestBit(buckets);
                 HeapBlock* pStart = table.pSlots[firstBucket][LowestBit(table.slotBits[firstBucket])];
                 const u64 step = static_cast<u64>(static_cast<u32>(align - 1)) + headerSize;
@@ -822,7 +822,7 @@ HeapBlock* CompactibleHeap::FreeBlock(HeapBlock& block) {
     HeapBlock* pBlock = &block;
     if (!pBlock->IsUsed()) RemoveFromClass(*pBlock);
     RemoveFromTable(*pBlock);
-    pBlock->magic = HeapBlock::Magic_Free;
+    pBlock->magic = HeapBlock::Magic::Free;
     pBlock->info.links = {0, 0};
     pBlock->tableNext = pBlock->tablePrev = 0;
     // joined with a free block before it, and one after it

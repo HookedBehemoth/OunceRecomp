@@ -64,7 +64,7 @@ void TextureDataMgr::InitializeHeap(const TextureDataMgrArg& arg) {
     pManagerHeap = sead::CreateExpHeap(0, heapName, arg.pHeap, HeapAlignment, 1, false);
 
     // the heap's memory: the heap, the compaction's work area after it, then the heap's records
-    const u64 recordAreaSize = CompactibleHeap::CalcRecordAreaSize(arg.textureCount, CompactibleHeap::Mode_Texture, true);
+    const u64 recordAreaSize = CompactibleHeap::CalcRecordAreaSize(arg.textureCount, CompactibleHeap::Mode::Texture, true);
     auto* pMover = static_cast<HeapMover*>(AllocateObject(sizeof(HeapMover), pManagerHeap, HeapAlignment));
     ConstructHeapMover(*pMover, pManagerHeap, arg.compactionJobs);
     this->pMover = pMover;
@@ -80,7 +80,7 @@ void TextureDataMgr::InitializeHeap(const TextureDataMgrArg& arg) {
     EndTexturePools();
     const char* const pHeapName = "aglTextureDataMgr::CompactibleHeap";
     auto* pPlace = reinterpret_cast<u8*>(nn::util::AlignUp(reinterpret_cast<u64>(pMemory) + poolSize, 8));
-    pHeap = CompactibleHeap::Create(&pHeapName, pPlace, recordAreaSize, pool.base, arg.heapSize, CompactibleHeap::Mode_Texture, pMover,
+    pHeap = CompactibleHeap::Create(&pHeapName, pPlace, recordAreaSize, pool.base, arg.heapSize, CompactibleHeap::Mode::Texture, pMover,
                                     pool.IsGpuOnly());
     SetHeapMoverWork(*pMover, pool.base + arg.heapSize, arg.compactionSize);
 
@@ -146,7 +146,7 @@ void TextureDataMgr::Shutdown() {
     if (pHeap != nullptr) {
         // the compaction run to its end
         HeapCompaction& compaction = *pHeap->GetCompaction();
-        while (compaction.state != HeapCompaction::State_Idle) {
+        while (compaction.state != HeapCompaction::State::Idle) {
             HeapMover& mover = pHeap->GetMover();
             if (mover.movesReady == 1) mover.movesReady = 0;
             ++compaction.frames;
@@ -214,7 +214,7 @@ void DeleteTextureDataMgr() {
 void TextureDataMgr::OnCompactionMessage(sead::Thread* /*pThread*/, s64 message) {
     if (message != ThreadMessage_Compaction || __atomic_load_n(&compactionRequested, __ATOMIC_RELAXED) == 0) return;
     const bool ran = pHeap->Compact(CompactionDirection, CompactionSelection, false, false, CompactionMode);
-    if (pHeap->GetCompaction()->state == HeapCompaction::State_Idle) __atomic_exchange_n(&compactionRequested, 0u, __ATOMIC_SEQ_CST);
+    if (pHeap->GetCompaction()->state == HeapCompaction::State::Idle) __atomic_exchange_n(&compactionRequested, 0u, __ATOMIC_SEQ_CST);
     if (ran && (mgrFlags & Flag_CheckTables) != 0) pHeap->WalkTables();
 }
 

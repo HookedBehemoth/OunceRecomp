@@ -21,7 +21,6 @@ namespace {
 /// The waits between two asks for the heap's write lock, in ns, by the worker's mode (1 to 6; others: 1 ns)
 constexpr s64 LockWaits[6] = {100, 100000, 1000000, 2000000, 4000000, 8000000};
 constexpr u64 ReservedFront = 0x38;   // a free block taken while the moves run keeps this much free before it
-constexpr u8 JobState_Reserved = 0xb;
 constexpr s32 HistoryLength = 256;
 constexpr s32 MaxRepeat = 0x7f;
 
@@ -183,20 +182,20 @@ bool CompactibleHeap::Compact(u32 direction, u32 selection, bool fromEnd, bool w
     m_pCompaction->modeAndFlag = static_cast<u8>((m_pCompaction->modeAndFlag & 0x80) | (mode & 0x7f));
     bool ran = true;
     switch (m_pCompaction->state) {
-    case HeapCompaction::State_Idle:
+    case HeapCompaction::State::Idle:
         if (mover.workAddress == 0 || !StartCompaction(direction, selection, fromEnd, wholeRange)) {
             ran = false;
             break;
         }
         MoveToWork();
         break;
-    case 0:
+    case HeapCompaction::State::ToWork:
         MoveToWork();
         break;
-    case 1:
+    case HeapCompaction::State::ToTargets:
         MoveToTargets();
         break;
-    case 2:
+    case HeapCompaction::State::Finish:
         FinishMoves();
         break;
     default:
@@ -225,7 +224,7 @@ bool CompactibleHeap::StartCompaction(u32 direction, u32 selection, bool fromEnd
     if (!__atomic_compare_exchange_n(&mover.pHeap, &pNone, this, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) return false;
     AcquireWriteLockWaiting();
     HeapCompaction& state = *m_pCompaction;
-    const bool sorted = (m_Mode & Mode_SortedFree) != 0;
+    const bool sorted = NN_UTIL_HAS_ANY(m_Mode, Mode::SortedFree);
     HeapBlock* const pLowFree = FindAbove(*m_pFreeTable, m_pHead->address, sorted, true);
     HeapBlock* const pHighFree = FindBelow(*m_pFreeTable, m_pTail->address - 1, sorted, true);
 
@@ -284,7 +283,7 @@ bool CompactibleHeap::StartCompaction(u32 direction, u32 selection, bool fromEnd
     }
     const bool useWork = static_cast<s8>(state.modeAndFlag) < 0;
     if (pLargest == nullptr) pLargest = FindFree(1, nullptr, 0);
-    state.state = 0;
+    state.state = HeapCompaction::State::ToWork;
     u64 work = mover.workSize;
     mover.jobCount = 0;
     const u64 largestSize = pLargest->size;
@@ -310,7 +309,7 @@ bool CompactibleHeap::StartCompaction(u32 direction, u32 selection, bool fromEnd
         bool restarted = wholeRange;
         for (;;) {
             bool advance = true;
-            if (p->magic == HeapBlock::Magic_Free) {
+            if (p->magic == HeapBlock::Magic::Free) {
                 if (room == 0) {
                     restarted = false;
                 } else {
@@ -332,8 +331,8 @@ bool CompactibleHeap::StartCompaction(u32 direction, u32 selection, bool fromEnd
                         p = TakeBlock(*p, room, PlaceIn(*p, room, step, &offset) ? offset : 0, 8, 0, false);
                         room = 0;
                     }
-                    job.state = JobState_Reserved;
-                    job.lockedState = JobState_Reserved;
+                    job.state = HeapMoveJob::State::Reserved;
+                    job.lockedState = HeapMoveJob::State::Reserved;
                     job.pSource = p;
                     job.pTarget = nullptr;
                     pJob->flags = static_cast<u8>((pJob->flags & 0xe0) | HeapMoveJob::Flag_Freed);
@@ -372,8 +371,8 @@ bool CompactibleHeap::StartCompaction(u32 direction, u32 selection, bool fromEnd
                         mover.jobCount = static_cast<s32>(index + 1);
                         HeapMoveJob* pJob = mover.GetJob(index);
                         const bool big = fromEnd || static_cast<s64>(p->size) > static_cast<s64>(largestSize);
-                        job.state = 0;
-                        job.lockedState = 0;
+                        job.state = HeapMoveJob::State::Chosen;
+                        job.lockedState = HeapMoveJob::State::Chosen;
                         job.pSource = p;
                         job.pTarget = nullptr;
                         pJob->flags = JobFlagsOf(pJob->flags, p->flags);
@@ -423,7 +422,7 @@ bool CompactibleHeap::StartCompaction(u32 direction, u32 selection, bool fromEnd
     }
     nn::os::ReleaseWriteLock(&m_Lock);
     if (mover.jobCount == 0) {
-        state.state = HeapCompaction::State_Idle;
+        state.state = HeapCompaction::State::Idle;
         ReleaseHeap(mover, this);
         return false;
     }
@@ -490,10 +489,10 @@ bool CompactibleHeap::MoveToWork() {
         if ((job.flags & HeapMoveJob::Flag_Active) != 0) {
             const u64 mask = static_cast<u32>((job.alignment < 0 ? -job.alignment : job.alignment) - 1);
             job.workAddress = ((job.headerSize + cursor + mask) & ~mask) - job.headerSize;
-            job.state = 1;
-            job.lockedState = 1;
+            job.state = HeapMoveJob::State::ToWork;
+            job.lockedState = HeapMoveJob::State::ToWork;
             CopyMoved(job.workAddress, job.pSource->address + job.headPad, job.size);
-            job.state = 2;
+            job.state = HeapMoveJob::State::Moved;
             nn::os::YieldThread();
             cursor = job.size + job.workAddress;
         }
@@ -515,7 +514,7 @@ bool CompactibleHeap::MoveToWork() {
     }
     mover.movesReady = 1;
     nn::os::UnlockMutex(&mover.recordMutex);
-    state.state = 1;
+    state.state = HeapCompaction::State::ToTargets;
     ClearFrames(state);
     return true;
 }
@@ -591,11 +590,11 @@ bool CompactibleHeap::MoveToTargets() {
             HeapMoveJob& job = *mover.GetJob(i);
             HeapBlock* pSource = job.pSource;
             if (pSource == nullptr) continue;
-            if (job.lockedState == 2) {
-                job.lockedState = 4;
-                job.state = 4;
+            if (job.lockedState == HeapMoveJob::State::Moved) {
+                job.lockedState = HeapMoveJob::State::ToWorkAgain;
+                job.state = HeapMoveJob::State::ToWorkAgain;
                 CopyMoved(job.workAddress, job.pSource->address + job.headPad, job.size);
-                job.state = 5;
+                job.state = HeapMoveJob::State::MovedAgain;
                 pSource = job.pSource;
             }
             const u64 size = pSource->size;
@@ -619,7 +618,7 @@ bool CompactibleHeap::MoveToTargets() {
             if (mover.pComparator != nullptr && mover.sortBuffer.mPtrNum >= 2) SortMoves(ppJobs, mover.sortBuffer.mPtrNum, *mover.pComparator);
             // new blocks: first those placed toward the compaction's end, then the others
             const auto place = [this, &failed](HeapMoveJob& job) {
-                const u64 address = Allocate(job.size - job.headerSize, job.alignment, job.headerSize, Search_ByAddress, false);
+                const u64 address = Allocate(job.size - job.headerSize, job.alignment, job.headerSize, Search::ByAddress, false);
                 job.newAddress = address;
                 if (address == 0) {
                     failed = true;
@@ -656,10 +655,10 @@ bool CompactibleHeap::MoveToTargets() {
         if ((job.flags & HeapMoveJob::Flag_Active) == 0) continue;
         nn::os::LockMutex(&job.mutex);
         if ((job.flags & HeapMoveJob::Flag_Active) != 0) {
-            job.state = 6;
-            job.lockedState = 6;
+            job.state = HeapMoveJob::State::FromWork;
+            job.lockedState = HeapMoveJob::State::FromWork;
             CopyMoved(job.newAddress, job.workAddress, job.size);
-            job.state = 7;
+            job.state = HeapMoveJob::State::MovedFromWork;
             nn::os::YieldThread();
         }
         nn::os::UnlockMutex(&job.mutex);
@@ -680,7 +679,7 @@ bool CompactibleHeap::MoveToTargets() {
     }
     mover.movesReady = 1;
     nn::os::UnlockMutex(&mover.recordMutex);
-    state.state = 2;
+    state.state = HeapCompaction::State::Finish;
     ClearFrames(state);
     return true;
 }
@@ -710,11 +709,11 @@ bool CompactibleHeap::FinishMoves() {
                     const u8 flags = pJob->flags;
                     pJob->pRecord = nullptr;
                     if ((flags & HeapMoveJob::Flag_Active) != 0) {
-                        if (pJob->lockedState == 7) {
-                            pJob->lockedState = 9;
-                            pJob->state = 9;
+                        if (pJob->lockedState == HeapMoveJob::State::MovedFromWork) {
+                            pJob->lockedState = HeapMoveJob::State::FromWorkAgain;
+                            pJob->state = HeapMoveJob::State::FromWorkAgain;
                             CopyMoved(pJob->newAddress, pJob->workAddress, pJob->size);
-                            pJob->state = 10;
+                            pJob->state = HeapMoveJob::State::MovedFromWorkAgain;
                         }
                         pJob->pTarget->job = 0;
                     }
@@ -725,7 +724,7 @@ bool CompactibleHeap::FinishMoves() {
         } while (count != 0);
     }
     nn::os::ReleaseWriteLock(&m_Lock);
-    state.state = HeapCompaction::State_Idle;
+    state.state = HeapCompaction::State::Idle;
     ClearFrames(state);
     ReleaseHeap(mover, this);
     return true;
@@ -785,7 +784,7 @@ HeapBlock* CompactibleHeap::FindFree(u32 alignment, u64* pUsable, s32 nth) {
                 }
             }
             p = p->At(p->info.links.next);
-        } while (p->magic == HeapBlock::Magic_Free && pHead != p);
+        } while (p->magic == HeapBlock::Magic::Free && pHead != p);
         if (wanted < static_cast<u32>(count)) {
             if (pUsable != nullptr) *pUsable = parts[0].usable;
             return parts[0].pBlock;
@@ -833,8 +832,8 @@ void CompactibleHeap::WalkTablesLocked() {
             p = FindAbove(table, p->address, sorted, false);
         } while (p != nullptr);
     };
-    walk(*m_pFreeTable, (m_Mode & Mode_SortedFree) != 0);
-    walk(*m_pUsedTable, (m_Mode & Mode_SortedUsed) != 0);
+    walk(*m_pFreeTable, NN_UTIL_HAS_ANY(m_Mode, Mode::SortedFree));
+    walk(*m_pUsedTable, NN_UTIL_HAS_ANY(m_Mode, Mode::SortedUsed));
 }
 
 }  // namespace agl
