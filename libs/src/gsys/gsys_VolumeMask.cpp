@@ -3,6 +3,8 @@
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
+#include "agl/agl_TextureDraw.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_Env.h"
@@ -41,6 +43,33 @@ void SetShadow(VolumeMaskView& mask, SunShadow& shadow) {
         mask.distances[i] = i < used && i < mask.cascadeCount ? shadow.pCascadeNear[i] : 0.0f;
         if (i < used) mask.matrices[i] = shadow.GetRecord(i).texMatrix;
     }
+}
+
+/// What the steps pass on beginning their targets (libs' SetTargets reads only ClearDepthToZero of them)
+namespace StepTargetFlag {
+constexpr u32 Color0 = 1u << 0;
+constexpr u32 Depth = 1u << 8;
+}  // namespace StepTargetFlag
+
+constexpr f32 kWholeScale[2] = {1.0f, 1.0f};
+constexpr f32 kOrigin[2] = {0.0f, 0.0f};
+
+/// The view's buffer begun with its viewport (draw_targets_begin, draw_viewport_scissor)
+void BeginStep(VolumeMaskView& view, agl::DrawHolder& holder, u32 flags) {
+    const agl::Viewport viewport = agl::record::MakeViewport(view.buffer);
+    agl::record::BeginTargets(view.buffer, holder, &viewport, flags);
+    agl::record::SetViewport(viewport, holder, view.buffer);
+}
+
+/// The view's buffer ended, and what was drawn into the target waited for
+void EndStep(VolumeMaskView& view, agl::DrawHolder& holder, const agl::RenderTarget& target) {
+    agl::record::PopTarget(view.buffer, holder);
+    agl::record::Barrier(*target.GetTexture(), holder, {nn::gfx::BarrierBit_OrderFragments});
+}
+
+void DrawScreenQuad(agl::DrawHolder& holder) {
+    const agl::IndexStream& mesh = agl::record::GetShapeMeshes().screenQuad;
+    agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
 }
 
 const agl::TextureSamplerData& GetDepth(const RenderPassConfigEntry& entry) {
@@ -132,6 +161,151 @@ void VolumeMask::AllocateTextures(agl::DrawHolder& holder, u32 viewSlot) {
     view.pShadowCopy = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::VolumeMaskShadow);
     view.shadowSampler.Show(*view.pShadowCopy);
     view.shadowSampler.SetCompare(shadow.desc.compareFunc);
+}
+
+void VolumeMask::SetTargets(u32 viewSlot, const agl::TextureData* pColor, const agl::TextureData* pDepth,
+                            const agl::GPUMemAddress& zcull, u32 depthLayer) {
+    VolumeMaskView& view = GetView(viewSlot);
+    for (s32 i = 0; i < agl::RenderBuffer::ColorTargetCount; ++i) view.buffer.SetRenderTargetColor(i, nullptr);
+    view.buffer.SetRenderTargetDepth(nullptr);
+    f32 width = 0.0f;
+    f32 height = 0.0f;
+    if (pColor != nullptr) {
+        width = static_cast<f32>(pColor->GetWidth());
+        height = static_cast<f32>(pColor->GetHeight());
+        view.colorTarget.Show(*pColor, view.colorTarget.level, view.colorTarget.layer);
+        view.buffer.SetRenderTargetColor(0, &view.colorTarget);
+    }
+    if (pDepth != nullptr) {
+        width = static_cast<f32>(pDepth->GetWidth());
+        height = static_cast<f32>(pDepth->GetHeight());
+        view.depthTarget.Show(*pDepth, view.depthTarget.level, view.depthTarget.layer);
+        view.depthTarget.SetZcullMemory(zcull);
+        view.depthTarget.SetLayer(depthLayer);
+        view.buffer.SetRenderTargetDepth(&view.depthTarget);
+    }
+    view.buffer.SetVirtualSize(width, height);
+    view.buffer.SetPhysicalArea(0.0f, 0.0f, width, height);
+}
+
+void VolumeMask::CopyDepth(agl::DrawHolder& holder, u32 viewSlot, const agl::TextureSamplerData& depth) {
+    VolumeMaskView& view = GetView(viewSlot);
+    const agl::ShaderProgramVariations& variations = agl::record::GetSystemProgramVariations(agl::SystemShaderProgram::VolumeMaskReducedepth);
+    const agl::ShaderProgram& program = *variations.GetVariation(variations.GetOptionStride(0) * reduceOption);
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthTest = 1;
+    state.depthWrite = 1;
+    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Always);
+    state.cullMode = static_cast<u8>(nn::gfx::Face::None);
+    state.flags &= ~nn::util::ToUnderlying(agl::DrawState::BlendTarget::Target0);
+    agl::record::Apply(state, holder);
+    agl::record::BindProgram(program, holder);
+    const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
+    agl::record::BindVertexStates(quad, holder);
+    agl::record::BindVertexBuffers(quad, holder);
+
+    // the first level the depth fits in twice (up to 5 halvings): drawn from the depth itself
+    constexpr u32 kMostHalvings = 5;
+    const u32 depthWidth = depth.GetWidth();
+    u32 first = 0;
+    if (view.width >= depthWidth << 1 && view.height >= depth.GetHeight() << 1) {
+        const u32 depthHeight = depth.GetHeight();
+        first = 1;
+        while (first < kMostHalvings && view.width >= depthWidth << (first + 1) && view.height >= depthHeight << (first + 1)) ++first;
+    }
+    s32 levelCount = 0;
+    for (s32 i = 0; i < VolumeMaskView::LevelCount; ++i) {
+        if (view.pLevelDepths[i] != nullptr) levelCount = i + 1;
+    }
+    view.sourceSampler.SetFilterShared(0, 0, 1);
+
+    const auto drawLevel = [&](const agl::TextureData& source, const agl::TextureData& target, const agl::GPUMemAddress& zcull,
+                               u32 flags) {
+        const nn::util::Float2 sizeRcp = {1.0f / static_cast<f32>(source.GetWidth()), 1.0f / static_cast<f32>(source.GetHeight())};
+        view.sourceSampler.Show(source);
+        agl::record::SetConstantVec2(program, holder, agl::VolumeMaskConstant::SizeRcp, sizeRcp);
+        agl::record::BindTexture(program, holder, 0, view.sourceSampler);
+        SetTargets(viewSlot, nullptr, &target, zcull, 0);
+        BeginStep(view, holder, flags);
+        DrawScreenQuad(holder);
+        EndStep(view, holder, view.depthTarget);
+    };
+    if (first != 0 && view.pLevelDepths[first] != nullptr) {
+        drawLevel(depth, *view.pLevelDepths[first], view.levelZcull[first], StepTargetFlag::Depth);
+    }
+    const agl::TextureData* pSource = &depth;
+    agl::DynamicTexture* pPreviousTemp = nullptr;
+    for (s32 level = static_cast<s32>(first) + 1; level < levelCount; ++level) {
+        agl::DynamicTexture* pTarget = view.pLevelDepths[level];
+        agl::DynamicTexture* pTemp = nullptr;
+        const agl::GPUMemAddress noZcull;
+        const agl::GPUMemAddress* pZcull = &view.levelZcull[level];
+        if (pTarget == nullptr) {
+            agl::DynamicTextureDesc desc;
+            desc.pName = "volume mask - temp depth";
+            desc.format = agl::TextureFormat::D32_Float;
+            desc.width = nn::util::Max<u32>(pSource->GetWidth() >> 1, 1);
+            desc.height = nn::util::Max<u32>(pSource->GetHeight() >> 1, 1);
+            pTemp = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::VolumeMaskTempDepth);
+            pTarget = pTemp;
+            pZcull = &noZcull;
+        }
+        drawLevel(*pSource, *pTarget, *pZcull, view.reversesDepth != 0 ? StepTargetFlag::Depth | agl::record::TargetFlag::ClearDepthToZero
+                                                                       : StepTargetFlag::Depth);
+        agl::record::FreeTexture(pPreviousTemp);
+        pPreviousTemp = pTemp;
+        pSource = pTarget;
+    }
+    agl::record::FreeTexture(pPreviousTemp);
+}
+
+void VolumeMask::ResolveLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layerIndex) {
+    VolumeMaskView& view = GetView(viewSlot);
+    const VolumeMaskLayer& layer = pLayers[layerIndex < static_cast<u32>(layerCount) ? layerIndex : 0u];
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    state.flags &= ~nn::util::ToUnderlying(agl::DrawState::BlendTarget::Target0);
+    state.cullMode = static_cast<u8>(nn::gfx::Face::None);
+    agl::record::Apply(state, holder);
+
+    const agl::DynamicTexture& source = *view.GetLayerTexture(layerIndex);
+    const u32 width = source.GetWidth();
+    const u32 height = source.GetHeight();
+    agl::DynamicTextureDesc desc;
+    desc.pName = "volume mask - temp depth";
+    desc.format = static_cast<agl::TextureFormat>(layerFormat);
+    desc.width = width;
+    desc.height = height;
+    agl::DynamicTexture* pTemp = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::VolumeMaskBlurTemp);
+    const agl::Viewport rectangle = agl::record::MakeRectangle(0.0f, 0.0f, static_cast<f32>(width), static_cast<f32>(height));
+    view.sourceSampler.SetFilterShared(1, 1, 2);
+    view.sourceSampler.Show(source);
+    agl::record::TextureDraw draw;
+    draw.pSampler = &view.sourceSampler;
+    draw.pViewport = &rectangle;
+    draw.pScale = kWholeScale;
+    draw.pPosition = kOrigin;
+    const agl::GPUMemAddress noZcull;
+
+    SetTargets(viewSlot, pTemp, nullptr, noZcull, 0);
+    BeginStep(view, holder, StepTargetFlag::Color0);
+    agl::record::DrawBlur(holder, draw, layer.blurKernel, true);
+    EndStep(view, holder, view.colorTarget);
+
+    view.sourceSampler.Show(*pTemp);
+    SetTargets(viewSlot, view.GetOutput(layerIndex), nullptr, noZcull, 0);
+    BeginStep(view, holder, 0);
+    agl::record::DrawBlur(holder, draw, layer.blurKernel, false);
+    EndStep(view, holder, view.colorTarget);
+    agl::record::FreeTexture(pTemp);
+}
+
+void VolumeMask::EndView(u32 viewSlot) {
+    VolumeMaskView& view = GetView(viewSlot);
+    for (u32 i = 0; i < view.heldOutputCount; ++i) agl::record::FreeTexture(view.GetOutput(i));
 }
 
 void VolumeMask::FreeTextures(u32 viewSlot) {

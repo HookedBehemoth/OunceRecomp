@@ -315,6 +315,24 @@ enum class VsmConstant : u32 {
     Slice = 1,                      // cSlice
 };
 
+/// the volume mask's programs, one list for all of them (VolumeMaskReducedepth, VolumeMaskLayer, VolumeMaskRaymarch,
+/// VolumeMaskDrawtex, VolumeMaskDebug): 14 slots, slot 5 unnamed
+enum class VolumeMaskConstant : u32 {
+    ArrayIndex = 0,                 // cArrayIndex
+    ViewInvMtx = 1,                 // cViewInvMtx[0]
+    LayerTrans = 2,                 // cLayerTrans
+    LayerRenderInfo = 3,            // cLayerRenderInfo
+    LayerNum = 4,                   // cLayerNum
+    DepthShadowProj = 6,            // cDepthShadowProj[0]
+    DepthShadowLength = 7,          // cDepthShadowLength[0]
+    DepthShadowAmplifier = 8,       // cDepthShadowAmplifier
+    SizeRcp = 9,                    // cSizeRCP
+    CascadeParam = 10,              // cCascadeParam
+    ViewProjMtx = 11,               // cViewProjMtx[0]
+    ViewZReconstructCoeff = 12,     // cViewZReconstructCoeff
+    Color = 13,                     // cColor
+};
+
 /// invert_alpha, a program of the colour copy's archive (its names set by f_80b68cd0): 4 slots
 enum class InvertAlphaConstant : u32 {
     ProjViewWorld = 0,              // uProjViewWorld[0]
@@ -358,3 +376,4 @@ AGL_PROGRAM_CONSTANT(agl::ScalableAoBufferConstant);
 AGL_PROGRAM_CONSTANT(agl::AlchemyAoBufferConstant);
 AGL_PROGRAM_CONSTANT(agl::VsmConstant);
 AGL_PROGRAM_CONSTANT(agl::ExpansionColorConstant);
+AGL_PROGRAM_CONSTANT(agl::VolumeMaskConstant);

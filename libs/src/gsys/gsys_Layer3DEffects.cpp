@@ -390,7 +390,7 @@ void EffectStep::EndShadows(RmViewRecord& shown) {
     }
     ViewItemRenderer& items = pipeline.itemRenderer;
     if (items.pObject90 != nullptr && items.pOptions->object90Free == 1 && items.pObject90->isOn == 1) {
-        EndViewObject90(items.pObject90, viewIndex);
+        items.pObject90->EndView(static_cast<u32>(viewIndex));
     }
     shown.flags54dc &= static_cast<u16>(~RmViewRecord::Flag54dc_Unk3);
 }
