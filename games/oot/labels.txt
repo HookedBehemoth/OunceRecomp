@@ -790,7 +790,8 @@
 804dedd0 proc_link_handle_take            # a proc link's handle with its use count
 804e48c0 camera_view_loop                 # docs/parked-patches.md, games/oot/patches/oot_probes.c hos_oot_wide_ratio: the view's loop (the free camera's site, 0x804e5068); copies the camera's ratio (+0x140) to its projection's aspect ([[cam + 0x18] + 0x10] + 0xb0, 0x804e5334)
 804e61f0 depth_grid_current_frustum_set   # libs/docs/gsys-culling.md: copies the view's current frustum to DBX+0x2f50 (the occluder's camera B) # ? f_804e63e0, called first, is not read
-804fbda0 frame_rate_controller            # frame times to the presentation interval (inferred)
+804fbd60 display_frame_update_rate        # libs/include/agl/agl_DisplayFrame.h agl::DisplayFrame::UpdateFrameRateOwn (GUEST_REPLACE): the frame's +0x128, the rate controller (+0x270) stepped: the variable rate's under VRR, else the fixed interval's
+804fbda0 frame_rate_controller            # libs/include/agl/agl_DisplayFrame.h agl::FrameRateController::UpdateVariable (GUEST_REPLACE): the variable rate's step (VRR), from the frame's CPU and GPU times
 804fc0f0 frame_variable_refresh           # games/oot/patches/frame_rate.c: a rate the game asks for (module, out interval, fps): under VRR (+0x231, +0x232) from 40 up the limiter +0xfc and SetLayerExtendedSwapInterval(layer +0x1b0, 1, fps); else VRR off, the limiter 60 / interval
 805034e0 heap_free_found                  # libs/include/sead/sead_Heap.h (sead::FreeOnHeap): (memory, heap) the heap's free of the memory; a null heap: the heap that holds it, searched as operator delete searches
 8050d9f0 model_probe_point_update         # hr/renderer.cpp; docs/graphics/light-probes.md STOPGAP(probe-slot-owner): allocates the model's point slot (+0xf0), writes shape param 6 = slot, sets the AABB centre only on the call that allocates the slot (+0xf0 == -1; f_810a54c0 resets it to -1 and frees the slot); port: hr/port/model/probe_point_update
@@ -2619,10 +2620,12 @@
 8348c570 nv_devtools_allocate             # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): the developer tools' allocate: the SDK allocator's Allocate; sead_framework_graphics_init and gfx_device_construct store it
 8348c590 nv_devtools_free                 # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): their free; sead_framework_graphics_init and gfx_device_construct store it
 8348c5a0 nv_devtools_reallocate           # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): their reallocate; sead_framework_graphics_init and gfx_device_construct store it
+8348c5c0 frame_interval_set               # libs/include/agl/agl_DisplayFrame.h agl::DisplayFrame::SetPresentInterval (GUEST_REPLACE): the window's present interval and the frame limiter (+0xfc: 60 / interval)
 8348c680 frame_body                       # docs/direct/frame-loop.md: the frame body, tail-called each frame from f_83b6ea90; libs' agl::DisplayFrame::RunFrameBody; its frame-end tick the host's (engine::FrameEndTick: frame_sleep.c oot_frame_end_tick, which also notes the graphics module)
 8348c920 frame_wait_vsync                 # the vsync event, more vsyncs below the target rate
 8348c9b0 frame_present_b                   # replaced by libs' agl::DisplayFrame::Present (GUEST_REPLACE)
 8348cb20 frame_timestamps_a                # replaced by libs' agl::DisplayFrame::ReadGpuTimestamps (GUEST_REPLACE)
+8348cc20 frame_rate_slow_floor            # libs/include/agl/agl_DisplayFrame.h agl::DisplayFrame::GetSlowFramesFloor (GUEST_REPLACE): 5 slow frames at least under VRR before going below 40
 8348d430 frame_proc_reset                 # reset requests
 8348e190 sead_task_adjust_heap_all        # libs/include/gsys/gsys_SystemTask.h gsys::SystemTask::AdjustHeaps: sead's TaskBase::adjustHeapAll (each heap not adjusted yet, under the task manager's lock)
 8348f430 debug_font_begin                 # libs/include/agl/agl_DrawRecord.h agl::record::DebugFont::BeginOwn (GUEST_REPLACE): (font, holder) the debug text writer's font's virtual +0x38: BindProgram(+8, stages 0xdf) unless +0x4a0 bit 0; text_writer_begin and f_802a4600 inline it when the slot is this # ?: the class
@@ -3181,6 +3184,9 @@
 83b6e9c0 frame_step_getter_b              # nx2/step_readers.py: returns a step of the frame-time object in s0 (compares it)
 83b6ea90 frame_global_step                # games/oot/patches/oot_probes.c: the global step the engine reads
 83b6eb50 frame_timestamps_b                # replaced by libs' agl::DisplayFrame::ReadGpuTimestamps (GUEST_REPLACE)
+83b6ef60 frame_rate_update_fixed          # libs/include/agl/agl_DisplayFrame.h agl::FrameRateController::UpdateFixed (GUEST_REPLACE): the fixed interval's step, then the window's interval
+83b6f160 frame_rate_apply                 # libs/include/agl/agl_DisplayFrame.h agl::FrameRateController::ApplyRate (GUEST_REPLACE): the rate asked of the display (frame_variable_refresh), down to one it gives
+83b6f250 frame_rate_next                  # libs/include/agl/agl_DisplayFrame.h agl::FrameRateController::GetNextRate (GUEST_REPLACE): the rate after one, at most the maximum
 83b70320 layer_suspend_mask_collect       # docs/graphics/injection.md "Retiring the engine's frame": enabled layers with hash 0x62a726db into +0x110, request +0x118 bit 0 (SeqExecuteSuspend3DLayer and 6 more)
 83b71360 actor_placement_random           # libs game::CalcPlacementRandom (GUEST_REPLACE): (id) murmur3 (seed 0) of the id's decimal digits, / 2^32
 83b73dc0 lyr_hook_table_ctor_b            # work/assets/native/engine-layers.md 6.1: constructor that takes the hook vtable

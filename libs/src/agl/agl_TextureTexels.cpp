@@ -13,6 +13,7 @@
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/os/os_Mutex.h"
+#include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_MinMax.h"
 #include "nn/mem/mem_AlignedAllocate.h"
 
@@ -40,8 +41,6 @@ union NvnBuilder {
     NvnBufferBuilderObject buffer;
 };
 
-// (AArch64's sdiv: a division by 0 gives 0)
-s32 Divide(s32 value, s32 divisor) { return divisor != 0 ? value / divisor : 0; }
 
 
 nn::gfx::CopyRegion ToCopyRegion(const TexelRegion& region) {
@@ -143,8 +142,8 @@ s64 CalcTexelBytes(s32 width, s32 height, s32 depth, u32 format) {
     const TextureFormatInfo& info = s_TextureFormatInfos[format];
     u32 count = static_cast<u32>(width) * static_cast<u32>(height);
     if (info.blockWidth != 0 || info.blockHeight != 0) {
-        const s32 columns = Divide(width + info.blockWidth - 1, info.blockWidth);
-        const s32 rows = Divide(height + info.blockHeight - 1, info.blockHeight);
+        const s32 columns = nn::util::DivideOrZero(width + info.blockWidth - 1, info.blockWidth);
+        const s32 rows = nn::util::DivideOrZero(height + info.blockHeight - 1, info.blockHeight);
         count = static_cast<u32>(rows) * static_cast<u32>(columns);
     }
     return static_cast<s32>(static_cast<u32>(depth) * info.texelBytes * count);

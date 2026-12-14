@@ -8,6 +8,11 @@ inline f32 Abs(f32 x) {
     return x < 0.0f ? -x : x;
 }
 
+/// A division as AArch64's sdiv does it: by 0 it gives 0
+inline s32 DivideOrZero(s32 value, s32 divisor) {
+    return divisor != 0 ? value / divisor : 0;
+}
+
 f32 Sqrt(f32 x);
 f32 Log(f32 x);
 f32 Exp(f32 x);

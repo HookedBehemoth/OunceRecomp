@@ -7,6 +7,7 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/os/os_Tick.h"
+#include "nn/util/util_Arithmetic.h"
 #include "nn/vi/vi_Display.h"
 
 namespace agl {
@@ -30,6 +31,32 @@ void MakeTickFrequency() {
 s64 TickFrequency() {
     MakeTickFrequency();
     return s_TickFrequency;
+}
+
+constexpr f32 kTimeUnits = 60.0f;          // (the controller's times: 60ths of a second)
+constexpr s32 kRefreshBase = 60;           // (the fixed rate: 60 / its interval)
+constexpr s32 kVrrSlowRate = 40;           // (under VRR the rates from it up are the display's own)
+constexpr s32 kVrrSlowFramesFloor = 5;
+
+// A frame's ticks in 60ths of a second, with the margin
+f32 FrameTime(s64 ticks, f32 margin) {
+    return static_cast<f32>(ticks) * kTimeUnits / static_cast<f32>(TickFrequency()) + margin;
+}
+
+// The index past the last of the sorted rates at most the value (0 when there are none)
+s32 FindRateEnd(const sead::Buffer<s32>& rates, s32 value) {
+    const s32 count = rates.size();
+    if (count == 0) return 0;
+    s32 low = 0;
+    if (count >= 2) {
+        s32 high = count - 1;
+        do {
+            const u32 middle = static_cast<u32>(high + low) >> 1;
+            if (rates[static_cast<s32>(middle)] > value) high = static_cast<s32>(middle) - 1;
+            else low = static_cast<s32>(middle) + 1;
+        } while (low < high);
+    }
+    return rates[low] <= value ? low + 1 : low;
 }
 
 }  // namespace
@@ -61,7 +88,7 @@ void DisplayFrame::RunFrame() {
     if (nn::vi::QueryDisplayVrrSupported(&vrrSupported, pDisplay) != 0) vrrSupported = 0;
     UpdateFrameRate();
     // (the host's step in place of the quotient: the frame's seconds above a 60 cap, 0 while the world is frozen)
-    s_GlobalStep = engine::GlobalStep(kStepBase, kStepBase / static_cast<f32>(frameRate));
+    s_GlobalStep = engine::GlobalStep(kStepBase, kStepBase / static_cast<f32>(rateController.rate));
     HandleAppMessages(appMessages);
     RunFrameBody();
 }
@@ -128,6 +155,154 @@ void DisplayFrame::RunFrameBody() {
     if (NN_UTIL_HAS_ANY(suspendFlags, DisplayFrameSuspendFlag::Suspended)) {
         suspendFlags = suspendFlags ^ DisplayFrameSuspendFlag::SkipsFrame;
     }
+}
+
+void DisplayFrame::UpdateFrameRateOwn() {
+    if ((suspendFlags & DisplayFrameSuspendFlag::Both) == DisplayFrameSuspendFlag::Suspended) return;
+    if (vrrSupported == 1 && (vrrEnabled & 1) != 0) rateController.UpdateVariable(*this);
+    else rateController.UpdateFixed(*this);
+}
+
+s32 DisplayFrame::GetSlowFramesFloor(s32 rate) const {
+    if (vrrEnabled == 1 && (vrrSupported & 1) != 0 && rate < kVrrSlowRate && targetFps >= kVrrSlowRate) {
+        return kVrrSlowFramesFloor;
+    }
+    return 0;
+}
+
+void DisplayFrame::SetPresentInterval(s32 interval) {
+    pWindow->SetPresentInterval(static_cast<u8>(interval));
+    targetFps = static_cast<s32>(interval != 0 ? static_cast<u32>(kRefreshBase) / static_cast<u32>(interval)
+                                               : static_cast<u32>(kRefreshBase));
+}
+
+void FrameRateController::UpdateVariable(DisplayFrame& frame) {
+    s32 newRate = rate;
+    if ((isLocked & 1) == 0 && frame.maxFrameTicks > 0) {
+        const f32 cpuTime = FrameTime(frame.callbackTicks, variableCpuMargin);
+        const f32 gpuTime = FrameTime(frame.gpuElapsedTicks, variableGpuMargin);
+        const s32 fits = static_cast<s32>(kTimeUnits / (cpuTime > gpuTime ? cpuTime : gpuTime));
+        const s32 target = minRate > fits ? minRate : (fits < maxRate ? fits : maxRate);
+
+        // Slower after the slow frames: the step below the target, the one above it to come back to
+        if (target < newRate) {
+            s32 lower = 0;
+            s32 upper = 0;
+            if (rates.data() == nullptr) {
+                lower = FloorRate(target);
+                upper = lower + rateStep < maxRate ? lower + rateStep : maxRate;
+            } else {
+                const s32 end = FindRateEnd(rates, target);
+                const s32 last = rates.size() - 1;
+                lower = rates.get(end - 1);
+                upper = rates.get(end < last ? end : last);
+            }
+            const s32 floor = frame.GetSlowFramesFloor(lower);
+            const s32 slowFrames = variableSlowFrames > floor ? variableSlowFrames : floor;
+            if (slowCount < slowFrames) {
+                slowCount = slowCount + 1;
+            } else {
+                slowCount = 0;
+                nextRate = upper;
+                newRate = lower;
+                cooldown = variableCooldown;
+            }
+        } else {
+            slowCount = 0;
+        }
+
+        // Faster a step at a time, cooldown frames apart, unless an observer keeps the rate
+        if (cooldown != 0) {
+            if (cooldown >= 1 && target >= nextRate) cooldown = cooldown - 1;
+        } else if (nextRate > rate && NotifyChange(true)) {
+            const s32 next = nextRate;
+            if (next < maxRate) {
+                cooldown = variableCooldown;
+                nextRate = GetNextRate(next);
+            }
+            newRate = next;
+        }
+        rate = newRate;
+    }
+    ApplyRate(frame);
+}
+
+void FrameRateController::UpdateFixed(DisplayFrame& frame) {
+    if ((isLocked & 1) == 0 && frame.maxFrameTicks >= 1) {
+        const f32 cpuTime = FrameTime(frame.callbackTicks, fixedCpuMargin);
+        const f32 gpuTime = FrameTime(frame.gpuElapsedTicks, fixedGpuMargin);
+        const s32 needed = static_cast<s32>(cpuTime > gpuTime ? cpuTime : gpuTime) + 1;
+        const s32 target = needed < minInterval ? minInterval : (needed < maxInterval ? needed : maxInterval);
+
+        // Longer after the slow frames, the interval below it to come back to
+        const s32 current = interval;
+        s32 newInterval = current;
+        if (target > current) {
+            if (slowCount < fixedSlowFrames) {
+                slowCount = slowCount + 1;
+            } else {
+                slowCount = 0;
+                newInterval = target;
+                cooldown = fixedCooldown;
+                nextInterval = target - 1 > minInterval ? target - 1 : minInterval;
+            }
+        } else {
+            slowCount = 0;
+        }
+
+        // Shorter an interval at a time, cooldown frames apart, unless an observer keeps it
+        if (cooldown != 0) {
+            if (target < newInterval && cooldown >= 1) cooldown = cooldown - 1;
+        } else if (nextInterval < current && NotifyChange(false)) {
+            const s32 next = nextInterval;
+            if (next > minInterval) {
+                cooldown = fixedCooldown;
+                nextInterval = next - 1;
+            }
+            newInterval = next;
+        }
+
+        interval = newInterval;
+        s32 newRate = nn::util::DivideOrZero(kRefreshBase, newInterval);
+        rate = newRate;
+        if (newRate < maxRate) newRate = GetNextRate(newRate);
+        nextRate = newRate;
+    }
+    ApplyRate(frame);
+    frame.SetPresentInterval(interval);
+}
+
+s32 FrameRateController::GetNextRate(s32 current) const {
+    if (rates.data() == nullptr) return current + rateStep < maxRate ? current + rateStep : maxRate;
+    return rates.get(FindRateEnd(rates, current));
+}
+
+void FrameRateController::ApplyRate(DisplayFrame& frame) {
+    s32 asked = rate;
+    s32 given = 0;
+    while (!frame.RequestRefreshRate(&given, asked) && given >= minRate) asked = FloorRate(given);
+    rate = asked;
+}
+
+s32 FrameRateController::FloorRate(s32 value) const {
+    if (rates.data() == nullptr) return minRate + nn::util::DivideOrZero(value - minRate, rateStep) * rateStep;
+    return rates.get(FindRateEnd(rates, value) - 1);
+}
+
+bool FrameRateController::NotifyChange(bool isVariable) {
+    FrameRateChange change;
+    change.nextInterval = nextInterval;
+    change.interval = interval;
+    change.nextRate = nextRate;
+    change.rate = rate;
+    change.pController = this;
+    change.isCancelled = 0;
+    change.isVariable = isVariable ? 1 : 0;
+    // (each node's next read before its observer is told)
+    for (sead::ListNode* pNode : observers.robust()) {
+        static_cast<sead::TListNode<FrameRateObserver*>*>(pNode)->data->callback.Invoke(&change);
+    }
+    return (change.isCancelled & 1) == 0;
 }
 
 }  // namespace agl

@@ -1,6 +1,7 @@
 # The GUEST_VIRTUALs of the classes no vtable label names (GUEST_CLASS()): each with a call of the game's that loads
 # its slot (ounce/builder/src/lint/slots.rs): <symbol> <slot> <label>+0x<offset of the ldr>[,...] [# what]
 agl::FilterAACustom::Draw	0x0	agl_filter_aa_draw+0xe44,agl_filter_aa_draw+0x15e4
+agl::FrameRateCallback::Invoke	0x0	frame_rate_controller+0x2f8,frame_rate_update_fixed+0x188	# the controller's observers told of a change
 agl::record::DebugFontBase::Begin	0x38	text_writer_begin+0x24
 agl::record::DebugFontBase::End	0x40	debug_text_step_draw+0x98
 game::ActorBodyGroupSource::GetGroup	0xd0	model_prev_transform_write+0x47cc

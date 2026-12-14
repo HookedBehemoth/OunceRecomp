@@ -6,7 +6,9 @@
 #include "nn/gfx/gfx_NvnObject.h"
 #include "agl/agl_WindowBlit.h"
 #include "nn/types.h"
+#include "sead/sead_Buffer.h"
 #include "sead/sead_Framework.h"
+#include "sead/sead_OffsetList.h"
 #include "sead/sead_Thread.h"
 
 namespace nn::mem { struct SdkStandardAllocator; }
@@ -47,6 +49,85 @@ NN_UTIL_ENUM_FLAGS(DisplayFrameSuspendFlag)
 enum class PresentThreadMessage : s64 {
     Submit = 1,   // the frame's submit
 };
+
+struct DisplayFrame;
+struct FrameRateController;
+
+/// A change of the frame rate the controller is about to make, which its observers may cancel or change (the controller's
+/// nextInterval and nextRate are read again after them)
+struct FrameRateChange {
+    s32 nextInterval = 0;                        // +0x00
+    s32 interval = 0;                            // +0x04
+    s32 nextRate = 0;                            // +0x08
+    s32 rate = 0;                                // +0x0c
+    FrameRateController* pController = nullptr;  // +0x10
+    u8 isCancelled = 0;                          // +0x18: (bit 0) the observers keep the rate
+    u8 isVariable = 0;                           // +0x19: 1: the variable rate's (VRR), 0: the fixed interval's
+};
+static_assert(sizeof(FrameRateChange) == 0x20);
+
+/// What an observer is told the change with (a sead delegate of the game's)
+class GUEST_CLASS() FrameRateCallback {
+public:
+    GUEST_VIRTUAL(0x0) void Invoke(FrameRateChange* pChange);
+
+    const void* pVtable = nullptr;   // +0x00
+};
+
+/// An observer of the frame rate's changes
+struct FrameRateObserver {
+    u8 reserved00[0x28] = {};
+    FrameRateCallback callback;   // +0x28
+};
+
+/// The frame rate's controller (the frame's +0x270): from the last frame's CPU and GPU times, the display intervals a game
+/// frame takes (the fixed rate's, the interval) or the rate in frames a second (the variable rate's, under VRR). It slows
+/// down after slowFrames slow frames in a row and speeds up again a step at a time, cooldown frames apart
+struct FrameRateController {
+    s32 minInterval = 0;                    // +0x00: the fixed rate's
+    s32 maxInterval = 0;                    // +0x04
+    f32 fixedCpuMargin = 0.0f;              // +0x08: 60ths of a second added to the CPU's time
+    f32 fixedGpuMargin = 0.0f;              // +0x0c
+    s32 fixedSlowFrames = 0;                // +0x10
+    s32 fixedCooldown = 0;                  // +0x14
+    f32 variableCpuMargin = 0.0f;           // +0x18: the variable rate's
+    f32 variableGpuMargin = 0.0f;           // +0x1c
+    s32 variableSlowFrames = 0;             // +0x20
+    s32 variableCooldown = 0;               // +0x24
+    s32 minRate = 0;                        // +0x28: in frames a second
+    s32 maxRate = 0;                        // +0x2c
+    s32 rateStep = 0;                       // +0x30: the rates without a table: minRate + n x rateStep
+    u8 reserved34[4] = {};
+    sead::Buffer<s32> rates = {};           // +0x38: the rates, sorted (none: by rateStep)
+    s32 interval = 0;                       // +0x48: the fixed rate's
+    s32 nextInterval = 0;                   // +0x4c: the one it speeds up to
+    s32 slowCount = 0;                      // +0x50: the slow frames in a row
+    s32 cooldown = 0;                       // +0x54: the frames left before it speeds up
+    s32 rate = 0;                           // +0x58: the game's rate (60, 30; the fixed step's host writes 60: frame_rate.c)
+    s32 nextRate = 0;                       // +0x5c: the one it speeds up to
+    u8 isLocked = 0;                        // +0x60: (bit 0) the rate does not follow the frames' times
+    u8 reserved61[0x70 - 0x61] = {};
+    sead::TList<FrameRateObserver*> observers;   // +0x70: told before it speeds up
+
+    /// The variable rate's step (under VRR)
+    GUEST_REPLACE(frame_rate_controller) void UpdateVariable(DisplayFrame& frame);
+    /// The fixed interval's step, the window's interval and the frame limiter set to it
+    GUEST_REPLACE(frame_rate_update_fixed) void UpdateFixed(DisplayFrame& frame);
+    /// The rate after this one, at most maxRate
+    GUEST_REPLACE(frame_rate_next) s32 GetNextRate(s32 current) const;
+    /// The rate asked of the display (frame_variable_refresh), down to one it gives, until it takes one or none is left
+    GUEST_REPLACE(frame_rate_apply) void ApplyRate(DisplayFrame& frame);
+
+private:
+    /// The rate step at most the value: the table's (its first when none is), else minRate's multiples of rateStep
+    s32 FloorRate(s32 value) const;
+    /// Tells the observers of the change to nextInterval and nextRate; false when one of them cancels it
+    bool NotifyChange(bool isVariable);
+};
+static_assert(NN_OFFSETOF(FrameRateController, rates) == 0x38);
+static_assert(NN_OFFSETOF(FrameRateController, rate) == 0x58);
+static_assert(NN_OFFSETOF(FrameRateController, observers) == 0x70);
+static_assert(sizeof(FrameRateController) == 0x88);
 
 /// The frame's draw/present/wait controller (the class at the game's frame vtable: sead's game framework)
 struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
@@ -169,9 +250,8 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     SuspendRequest suspendRequest = SuspendRequest::None;   // +0x24e: taken at the end of the frame body
     DisplayFrameSuspendFlag suspendFlags = DisplayFrameSuspendFlag::None;   // +0x24f
     FrameSubmitter submitter;                               // +0x250
-    u8 reserved260[0x2c8 - 0x260] = {};
-    s32 frameRate = 0;                                      // +0x2c8: the game's rate in frames a second (60, 30; the fixed step's host writes 60: frame_rate.c)
-    u8 reserved2cc[0x2f8 - 0x2cc] = {};
+    u8 reserved260[0x270 - 0x260] = {};
+    FrameRateController rateController;                    // +0x270: its rate is the game's (+0x2c8)
     u8 appMessages[0x38] = {};                              // +0x2f8: the system's messages' state (frame_app_messages; its known part)
 
     bool IsRunning() const { return (static_cast<u32>(state) & ~2u) == 0; }
@@ -187,8 +267,17 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     GUEST_VIRTUAL(0x100) void QueuePresent();
     GUEST_VIRTUAL(0x108) void ClearFrameBuffer(sead::FrameBufferClear flags);
     GUEST_VIRTUAL(0x118) void UpdateGpuTime();
-    /// The frame rate's controller stepped (+0x128: the variable rate's under VRR, else the fixed one's)
-    GUEST_VIRTUAL(0x128) void UpdateFrameRate();
+    /// The frame rate's controller stepped (+0x128: the variable rate's under VRR, else the fixed one's; nothing while the
+    /// frame is suspended and not skipping)
+    GUEST_VIRTUAL_DEFAULT(0x128, display_frame_update_rate, UpdateFrameRateOwn) void UpdateFrameRate();
+    GUEST_REPLACE(display_frame_update_rate) void UpdateFrameRateOwn();
+    /// The slow frames the variable rate waits for at least before going below 40 from 40 or more: 5 under VRR, else 0
+    GUEST_REPLACE(frame_rate_slow_floor) s32 GetSlowFramesFloor(s32 rate) const;
+    /// The window's present interval and the frame limiter (targetFps: 60 / interval, 60 for 0)
+    GUEST_REPLACE(frame_interval_set) void SetPresentInterval(s32 interval);
+    /// A rate asked of the display; true when it takes it, else the nearest one it gives in *pOut (the game's, which the
+    /// host patches for the pacing above 60: games/oot/patches/frame_rate.c oot_vrr_rate)
+    GUEST_CALL(frame_variable_refresh) bool RequestRefreshRate(s32* pOut, s32 rate);
     /// The frame's callbacks (code the game registered)
     GUEST_CODE(frame_end_callback) static void CallSyncCallback(engine::GuestCode code, u32 phase);
     GUEST_CODE() static void CallDrawBoundaryCallback(engine::GuestCode code, u32 phase);
@@ -260,8 +349,7 @@ static_assert(NN_OFFSETOF(DisplayFrame, vrrSupported) == 0x232);
 static_assert(NN_OFFSETOF(DisplayFrame, hdrMaxNits) == 0x236);
 static_assert(NN_OFFSETOF(DisplayFrame, hdrPaperWhiteScale) == 0x240);
 static_assert(NN_OFFSETOF(DisplayFrame, suspendRequest) == 0x24e);
-static_assert(NN_OFFSETOF(DisplayFrame, frameRate) == 0x2c8);
-static_assert(NN_OFFSETOF(DisplayFrame, appMessages) == 0x2f8);
+static_assert(NN_OFFSETOF(DisplayFrame, rateController.rate) == 0x2c8);
 static_assert(NN_OFFSETOF(DisplayFrame, presentMode) == 0x050);
 static_assert(NN_OFFSETOF(DisplayFrame, drawBoundaryCallback) == 0x080);
 static_assert(NN_OFFSETOF(DisplayFrame, isFenceBeforeAcquire) == 0x0ab);
@@ -295,5 +383,7 @@ static_assert(NN_OFFSETOF(DisplayFrame, stateRequest) == 0x24c);
 static_assert(NN_OFFSETOF(DisplayFrame, activeTextureMode) == 0x24d);
 static_assert(NN_OFFSETOF(DisplayFrame, suspendFlags) == 0x24f);
 static_assert(NN_OFFSETOF(DisplayFrame, submitter) == 0x250);
+static_assert(NN_OFFSETOF(DisplayFrame, rateController) == 0x270);
+static_assert(NN_OFFSETOF(DisplayFrame, appMessages) == 0x2f8);
 
 }  // namespace agl
