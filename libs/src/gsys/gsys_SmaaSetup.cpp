@@ -139,7 +139,7 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
     // the pool (0x64, 0.5 MB): the programs and the weights the CPU writes here; the network program binds the weights as
     // a written storage buffer, so the pool is shared, not watched
     engine::BeginPoolRole(engine::PoolRole::Shared, "ndsr_network_setup");
-    std::memset(pMemory, 0, offsetof(SmaaNetwork, pool));
+    std::memset(pMemory, 0, NN_OFFSETOF(SmaaNetwork, pool));
     auto& network = *static_cast<SmaaNetwork*>(pMemory);
     network.kind = 7;
     network.programs.textures.textures[0].id = -1;
@@ -148,7 +148,7 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
     constexpr usize kGraphicsTextureIds[] = {0x3a8, 0x438};
     for (const usize offset : kGraphicsTextureIds) {
         const s32 none = -1;
-        std::memcpy(network.graphicsPrograms + offset - offsetof(SmaaNetwork, graphicsPrograms), &none, sizeof none);
+        std::memcpy(network.graphicsPrograms + offset - NN_OFFSETOF(SmaaNetwork, graphicsPrograms), &none, sizeof none);
     }
     for (Sampler& sampler : network.samplers) sampler.id = -1;
     std::memset(&network.pool, 0, 0x118);
@@ -197,8 +197,8 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
     s32 next = 0;
     if (static_cast<u32>(kind - Kind_FirstCompute) < ComputeKinds) {
         SmaaPrograms::Source programs;
-        std::memset(reinterpret_cast<u8*>(&programs) + offsetof(SmaaPrograms::Source, groups), 0,
-                    offsetof(SmaaPrograms::Source, samplerId) - offsetof(SmaaPrograms::Source, groups));
+        std::memset(reinterpret_cast<u8*>(&programs) + NN_OFFSETOF(SmaaPrograms::Source, groups), 0,
+                    NN_OFFSETOF(SmaaPrograms::Source, samplerId) - NN_OFFSETOF(SmaaPrograms::Source, groups));
         programs.lookupTexture.offset = header.GetSection(1).offset;
         programs.lookupTexture.size = header.GetSection(1).GetSize();
         ReadTextureDesc(&programs.lookupTexture, header.At(0));
@@ -226,8 +226,8 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
             s32 samplerId;                              // +0x110
             u32 reserved114;
         } graphics;
-        static_assert(offsetof(GraphicsSource, textures) == 0xa0);
-        static_assert(offsetof(GraphicsSource, samplerId) == 0x110);
+        static_assert(NN_OFFSETOF(GraphicsSource, textures) == 0xa0);
+        static_assert(NN_OFFSETOF(GraphicsSource, samplerId) == 0x110);
         std::memset(reinterpret_cast<u8*>(&graphics) + 0xd0, 0, sizeof graphics - 0xd0);
         for (s32 t = 0; t < 2; t++) {
             SmaaTextureDesc& desc = graphics.textures[t];

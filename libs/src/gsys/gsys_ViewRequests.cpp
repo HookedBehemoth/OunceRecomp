@@ -23,9 +23,7 @@ void ViewRequestSet::View::TakeNewRequests(u32 ringSize) {
 void ViewRequestSet::View::UpdateActiveRequests() {
     activeCount = 0;
     activeFlags = 0;
-    for (sead::ListNode* pNode = requests.head.next; pNode != &requests.head;) {
-        sead::ListNode* pNext = pNode->next;
-        ViewRequest* pRequest = requests.itemOf(pNode);
+    for (ViewRequest* pRequest : requests.robust()) {
         if (pRequest->state == 0) {
             requests.erase(pRequest);
         } else {
@@ -33,7 +31,6 @@ void ViewRequestSet::View::UpdateActiveRequests() {
             activeFlags |= pRequest->flags;
             if (pRequest->framesLeft != 0) pRequest->framesLeft--;
         }
-        pNode = pNext;
     }
 }
 

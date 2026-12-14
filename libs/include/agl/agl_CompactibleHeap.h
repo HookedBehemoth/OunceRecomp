@@ -323,9 +323,7 @@ private:
     HeapBlock* m_pHead;                         // +0x1ed8: the bound before it (its address: the start)
     HeapBlock* m_pTail;                         // +0x1ee0: the bound after the last (its address: the end)
     u64 m_FreeSize;                             // +0x1ee8
-    sead::ListNode m_Records;                   // +0x1ef0: the records in use
-    s32 m_RecordCount;                          // +0x1f00
-    u32 unk1f04;
+    sead::ListImpl m_Records;                   // +0x1ef0: the records in use (at HeapBlock::link), their count +0x1f00
     HeapBlock* m_pFreeRecords;                  // +0x1f08
     HeapBlock* m_pRecordArray;                  // +0x1f10
     s32 m_RecordCapacity;                       // +0x1f18
@@ -352,7 +350,6 @@ struct CompactibleHeapLayout {
     static_assert(NN_OFFSETOF(CompactibleHeap, m_pTail) == 0x1ee0);
     static_assert(NN_OFFSETOF(CompactibleHeap, m_FreeSize) == 0x1ee8);
     static_assert(NN_OFFSETOF(CompactibleHeap, m_Records) == 0x1ef0);
-    static_assert(NN_OFFSETOF(CompactibleHeap, m_RecordCount) == 0x1f00);
     static_assert(NN_OFFSETOF(CompactibleHeap, m_RecordCapacity) == 0x1f18);
     static_assert(NN_OFFSETOF(CompactibleHeap, m_IsGpuOnly) == 0x1f21);
     static_assert(NN_OFFSETOF(CompactibleHeap, m_pCompaction) == 0x1f38);

@@ -16,6 +16,7 @@
 #include "nn/util/util_Hash.h"
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_BitUtil.h"
+#include "nn/util/util_ContainerOf.h"
 
 namespace gsys {
 
@@ -173,7 +174,7 @@ constexpr usize HasParentOffset = 0x10;   // (the field the game passes to folia
 
 const FoliageStageParam* FoliageStageParam::GetParentOf(const u64* pHasParent) {
     static_assert(NN_OFFSETOF(FoliageStageParam, hasParent) == HasParentOffset);
-    const auto* pParam = reinterpret_cast<const FoliageStageParam*>(reinterpret_cast<const u8*>(pHasParent) - HasParentOffset);
+    const FoliageStageParam* const pParam = nn::util::ContainerOf<FoliageStageParam>(pHasParent, &FoliageStageParam::hasParent);
     if (pParam->hasParent == 0) return nullptr;
     const agl::utl::ParameterNodeLink* pLink = pParam->pParentLink;
     if (pLink == nullptr || pLink->generation != pParam->linkGeneration || pLink->pObject == nullptr) return nullptr;
@@ -897,77 +898,6 @@ bool IsLightVisible(const FoliageCullView& view, const nn::util::Float3& centre,
     return true;
 }
 
-FoliagePointLight* GetPointLight(sead::ListNode* pNode) {
-    return reinterpret_cast<FoliagePointLight*>(reinterpret_cast<u8*>(pNode) - NN_OFFSETOF(FoliagePointLight, node));
-}
-
-FoliageLineLight* GetLineLight(sead::ListNode* pNode) {
-    return reinterpret_cast<FoliageLineLight*>(reinterpret_cast<u8*>(pNode) - NN_OFFSETOF(FoliageLineLight, node));
-}
-
-// The node moved behind the first earlier node not farther than it (the list's insertion sort, inlined)
-void MoveNodeAfter(sead::ListNode* pNode, sead::ListNode* pAfter) {
-    sead::ListNode* pPrev = pNode->prev;
-    sead::ListNode* pNext = pNode->next;
-    if (pPrev != nullptr) pPrev->next = pNext;
-    if (pNext != nullptr) pNext->prev = pNode->prev;
-    pNode->prev = nullptr;
-    pNode->next = nullptr;
-    sead::ListNode* pAfterNext = pAfter->next;
-    pAfter->next = pNode;
-    pNode->prev = pAfter;
-    pNode->next = pAfterNext;
-    if (pAfterNext != nullptr) pAfterNext->prev = pNode;
-}
-
-// The list's second node (the sort's start)
-sead::ListNode* GetSecondNode(sead::ListNode* pHead, u32 count) {
-    if (count < 4) {
-        sead::ListNode* pNode = pHead;
-        for (u32 i = count - 1u; i != 0; --i) pNode = pNode->prev;
-        return pNode;
-    }
-    return pHead->next->next;
-}
-
-void SortPointLights(FoliagePointLightList& list) {
-    sead::ListNode* pHead = &list.head;
-    if (list.count < 2) return;
-    sead::ListNode* pNode = GetSecondNode(pHead, list.count);
-    while (pNode != pHead) {
-        sead::ListNode* pNext = pNode->next;
-        const f32 distanceSq = GetPointLight(pNode)->distanceSq;
-        if (GetPointLight(pNode->prev)->distanceSq > distanceSq) {
-            sead::ListNode* pAfter = pNode->prev;
-            do {
-                pAfter = pAfter->prev;
-                if (pAfter == pHead) break;
-            } while (distanceSq < GetPointLight(pAfter)->distanceSq);
-            MoveNodeAfter(pNode, pAfter);
-        }
-        pNode = pNext;
-    }
-}
-
-void SortLineLights(FoliageLineLightList& list) {
-    sead::ListNode* pHead = &list.head;
-    if (list.count < 2) return;
-    sead::ListNode* pNode = GetSecondNode(pHead, list.count);
-    while (pNode != pHead) {
-        sead::ListNode* pNext = pNode->next;
-        const f32 distanceSq = GetLineLight(pNode)->distanceSq;
-        if (GetLineLight(pNode->prev)->distanceSq > distanceSq) {
-            sead::ListNode* pAfter = pNode->prev;
-            do {
-                pAfter = pAfter->prev;
-                if (pAfter == pHead) break;
-            } while (distanceSq < GetLineLight(pAfter)->distanceSq);
-            MoveNodeAfter(pNode, pAfter);
-        }
-        pNode = pNext;
-    }
-}
-
 }  // namespace
 
 nn::util::Float2 FoliageLodBand::CalcFade(const FoliageCullView& view) const {
@@ -1374,18 +1304,18 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         // the nearest visible point lights (the list sorted by distance in place)
         nn::os::LockMutex(&pointLightMutex);
         FoliagePointLightList& pointList = pointLights[pointLightListIndex < 2 ? pointLightListIndex : 0u];
-        for (sead::ListNode* pNode = pointList.head.next; pNode != &pointList.head; pNode = pNode->next) {
-            FoliagePointLight& light = *GetPointLight(pNode);
+        for (FoliagePointLight* pLight : pointList) {
+            FoliagePointLight& light = *pLight;
             const f32 dx = light.position.x - view.eye.x;
             const f32 dy = light.position.y - view.eye.y;
             const f32 dz = light.position.z - view.eye.z;
             light.distanceSq = LengthSqFused(dx, dy, dz);
         }
-        SortPointLights(pointList);
+        pointList.sortByInsertion([](const FoliagePointLight* pA, const FoliagePointLight* pB) { return pA->distanceSq < pB->distanceSq; });
         u32 pointLightCount = 0;
-        for (sead::ListNode* pNode = pointList.head.next; pNode != &pointList.head; pNode = pNode->next) {
+        for (const FoliagePointLight* pLight : pointList) {
             if (pointLightCount >= FoliagePointLightMax) break;
-            const FoliagePointLight& light = *GetPointLight(pNode);
+            const FoliagePointLight& light = *pLight;
             if (!IsLightVisible(view, light.position, light.radius)) continue;
             const f32 radiusScale = light.radius * 0.1f;
             const f32 clamped = radiusScale > 1.0f ? 1.0f : radiusScale;
@@ -1401,19 +1331,19 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         // the nearest visible line lights
         nn::os::LockMutex(&lineLightMutex);
         FoliageLineLightList& lineList = lineLights[lineLightListIndex < 2 ? lineLightListIndex : 0u];
-        for (sead::ListNode* pNode = lineList.head.next; pNode != &lineList.head; pNode = pNode->next) {
-            FoliageLineLight& light = *GetLineLight(pNode);
+        for (FoliageLineLight* pLight : lineList) {
+            FoliageLineLight& light = *pLight;
             const f32 dx = light.start.x - view.eye.x;
             const f32 dy = light.start.y - view.eye.y;
             const f32 dz = light.start.z - view.eye.z;
             light.distanceSq = LengthSqFused(dx, dy, dz);
         }
-        SortLineLights(lineList);
+        lineList.sortByInsertion([](const FoliageLineLight* pA, const FoliageLineLight* pB) { return pA->distanceSq < pB->distanceSq; });
         u32 lineLightCount = 0;
         u32 lineLightMask = 0;
-        for (sead::ListNode* pNode = lineList.head.next; pNode != &lineList.head; pNode = pNode->next) {
+        for (const FoliageLineLight* pLight : lineList) {
             if (lineLightCount >= FoliageLineLightMax) break;
-            const FoliageLineLight& light = *GetLineLight(pNode);
+            const FoliageLineLight& light = *pLight;
             nn::util::Float3 centre;
             centre.x = (light.end.x + light.start.x) * 0.5f;
             centre.y = (light.end.y + light.start.y) * 0.5f;

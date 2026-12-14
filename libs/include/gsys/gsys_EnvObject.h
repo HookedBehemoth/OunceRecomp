@@ -5,6 +5,7 @@
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Buffer.h"
+#include "sead/sead_OffsetList.h"
 #include "sead/sead_PtrArray.h"
 #include "sead/sead_SafeString.h"
 
@@ -131,12 +132,6 @@ static_assert(NN_OFFSETOF(EnvObjectNameRef, name) == 0x18);
 static_assert(NN_OFFSETOF(EnvObjectNameRef, index) == 0x48);
 static_assert(NN_OFFSETOF(EnvObjectNameRef, pListener) == 0x60);
 
-/// A node of the list of names waiting to be looked up
-struct EnvObjectNameNode {
-    EnvObjectNameNode* pPrev = nullptr;
-    EnvObjectNameNode* pNext = nullptr;          // +0x08
-};
-
 /// A set of environment objects, grouped by type (engine layout over the fields read)
 struct EnvObjectSet {
     static constexpr s32 MaxViews = 32;
@@ -167,9 +162,7 @@ struct EnvObjectSet {
     u8 reserved02c[4] = {};
     EnvObject** ppObjects = nullptr;                       // +0x030
     u8 reserved038[0x38] = {};
-    EnvObjectNameNode names;                               // +0x070: a circular list, this its end
-    u8 reserved080[4] = {};
-    s32 nameNodeOffset = 0;                                // +0x084: of the node in its EnvObjectNameRef
+    sead::OffsetList<EnvObjectNameRef> names{};           // +0x070: the names waiting to be looked up
     nn::os::MutexType nameMutex;                           // +0x088
     u8 reserved0a8[4] = {};
     u16 nameFlags = 0;                                     // +0x0ac: Names_*
@@ -216,7 +209,6 @@ private:
 static_assert(NN_OFFSETOF(EnvObjectSet, pRanges) == 0x20);
 static_assert(NN_OFFSETOF(EnvObjectSet, ppObjects) == 0x30);
 static_assert(NN_OFFSETOF(EnvObjectSet, names) == 0x70);
-static_assert(NN_OFFSETOF(EnvObjectSet, nameNodeOffset) == 0x84);
 static_assert(NN_OFFSETOF(EnvObjectSet, nameMutex) == 0x88);
 static_assert(NN_OFFSETOF(EnvObjectSet, nameFlags) == 0xac);
 static_assert(NN_OFFSETOF(EnvObjectSet, state) == 0x270);

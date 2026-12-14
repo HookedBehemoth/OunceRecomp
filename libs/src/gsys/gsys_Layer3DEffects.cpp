@@ -146,10 +146,7 @@ private:
     static bool HasXlu(const RenderQueue& queue) { return queue.recordCount >= 1 && (queue.presentMask & kXluMask) != 0; }
     static bool HasXlu(const ModelView& set) { return HasXlu(*set.materialGroups.pFirst) || HasXlu(*set.materialGroups.pSecond); }
     /// The object pDeferredOptions and pPassConfig are in (its +0x8 and +0x18)
-    void* GetDeferred() {
-        constexpr usize kOptions = 0x8;
-        return reinterpret_cast<u8*>(&pipeline.pDeferredOptions) - kOptions;
-    }
+    void* GetDeferred() { return GetDeferredHolder(pipeline); }
     void* GetViewTarget() { return view.pViewport; }
 
     RenderPipeline& pipeline;

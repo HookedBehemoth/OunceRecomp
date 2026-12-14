@@ -10,6 +10,7 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "sead/sead_Buffer.h"
+#include "sead/sead_MemberFunction.h"
 #include "sead/sead_OffsetList.h"
 
 // The engine's job queue: jobs made from a description and run by the queue's threads
@@ -37,8 +38,8 @@ struct JobSlot {
     nn::os::LightEventType event;     // +0x30: cleared when a job is put at the queue's end; signalled when idle
     u8 unk3c[0x40 - 0x3c];
 };
-static_assert(offsetof(JobSlot, pHead) == 0x08);
-static_assert(offsetof(JobSlot, event) == 0x30);
+static_assert(NN_OFFSETOF(JobSlot, pHead) == 0x08);
+static_assert(NN_OFFSETOF(JobSlot, event) == 0x30);
 static_assert(sizeof(JobSlot) == 0x40);
 
 /// A level of a queue's threads: the threads it wakes, and the highest job priority it is for (0x28)
@@ -48,8 +49,8 @@ struct JobLevel {
     u8 threshold;                       // +0x20: a first job above it moves the level up
     u8 unk21[7];
 };
-static_assert(offsetof(JobLevel, unk10) == 0x10);
-static_assert(offsetof(JobLevel, threshold) == 0x20);
+static_assert(NN_OFFSETOF(JobLevel, unk10) == 0x10);
+static_assert(NN_OFFSETOF(JobLevel, threshold) == 0x20);
 static_assert(sizeof(JobLevel) == 0x28);
 
 /// A queue thread's state, as the queue sees it
@@ -109,15 +110,15 @@ struct GUEST_CLASS(vt_job_thread, vt_res_thread) JobThread {
     GUEST_REPLACE(sead_thread_send_message) /// (sead_thread_send_message)
     bool SendThreadMessage(u64 message, s32 blockType);
 };
-static_assert(offsetof(JobThread, messages) == 0x28);
-static_assert(offsetof(JobThread, quitMessage) == 0xa0);
-static_assert(offsetof(JobThread, state) == 0xac);
-static_assert(offsetof(JobThread, flags) == 0xd4);
-static_assert(offsetof(JobThread, unkd6) == 0xd6);
-static_assert(offsetof(JobThread, pJob) == 0xd8);
-static_assert(offsetof(JobThread, yieldInterval) == 0xe0);
-static_assert(offsetof(JobThread, pauseEvent) == 0x108);
-static_assert(offsetof(JobThread, pQueue) == 0x118);
+static_assert(NN_OFFSETOF(JobThread, messages) == 0x28);
+static_assert(NN_OFFSETOF(JobThread, quitMessage) == 0xa0);
+static_assert(NN_OFFSETOF(JobThread, state) == 0xac);
+static_assert(NN_OFFSETOF(JobThread, flags) == 0xd4);
+static_assert(NN_OFFSETOF(JobThread, unkd6) == 0xd6);
+static_assert(NN_OFFSETOF(JobThread, pJob) == 0xd8);
+static_assert(NN_OFFSETOF(JobThread, yieldInterval) == 0xe0);
+static_assert(NN_OFFSETOF(JobThread, pauseEvent) == 0x108);
+static_assert(NN_OFFSETOF(JobThread, pQueue) == 0x118);
 
 /// What a resource thread's message 4 tells (the physics system's member +0x10); its virtual function is the game's
 struct GUEST_CLASS(vt_phys_resource_member) PhysicsResourceMember {
@@ -144,7 +145,7 @@ struct ResourceThread : JobThread {
     GUEST_REPLACE(thread_resource_calc) /// Its loop: Message_Physics handled here, else JobThread::Calc (thread_resource_calc)
     void Calc(u64 message);
 };
-static_assert(offsetof(ResourceThread, physicsEvent) == 0x140);
+static_assert(NN_OFFSETOF(ResourceThread, physicsEvent) == 0x140);
 
 /// What a queue is given a job with (the submit's: on its stack)
 struct JobPush {
@@ -224,17 +225,17 @@ private:
     /// The thread active again, unpaired; its partner neither
     void Unpair(JobThreadState& state);
 };
-static_assert(offsetof(JobQueue, flags) == 0x08);
-static_assert(offsetof(JobQueue, level) == 0x09);
-static_assert(offsetof(JobQueue, nextThreshold) == 0x0a);
-static_assert(offsetof(JobQueue, levels) == 0x10);
-static_assert(offsetof(JobQueue, threads) == 0x20);
-static_assert(offsetof(JobQueue, threadStates) == 0x30);
-static_assert(offsetof(JobQueue, queued) == 0x50);
-static_assert(offsetof(JobQueue, slots) == 0x68);
-static_assert(offsetof(JobQueue, idleEvent) == 0x98);
-static_assert(offsetof(JobQueue, pPicker) == 0xa8);
-static_assert(offsetof(JobQueue, mutex) == 0xb0);
+static_assert(NN_OFFSETOF(JobQueue, flags) == 0x08);
+static_assert(NN_OFFSETOF(JobQueue, level) == 0x09);
+static_assert(NN_OFFSETOF(JobQueue, nextThreshold) == 0x0a);
+static_assert(NN_OFFSETOF(JobQueue, levels) == 0x10);
+static_assert(NN_OFFSETOF(JobQueue, threads) == 0x20);
+static_assert(NN_OFFSETOF(JobQueue, threadStates) == 0x30);
+static_assert(NN_OFFSETOF(JobQueue, queued) == 0x50);
+static_assert(NN_OFFSETOF(JobQueue, slots) == 0x68);
+static_assert(NN_OFFSETOF(JobQueue, idleEvent) == 0x98);
+static_assert(NN_OFFSETOF(JobQueue, pPicker) == 0xa8);
+static_assert(NN_OFFSETOF(JobQueue, mutex) == 0xb0);
 
 struct JobDoneResult;
 struct JobDoneMessage;
@@ -308,14 +309,14 @@ struct GUEST_CLASS(vt_job, vt_job_pool, vt_res_handle_job) Job {
     GUEST_REPLACE(job_is_running_here) /// Run now by this thread (f_80b7e970)
     bool IsRunningHere() const;
 };
-static_assert(offsetof(Job, state) == 0x0b);
-static_assert(offsetof(Job, pGroup) == 0x10);
-static_assert(offsetof(Job, pQueue) == 0x20);
-static_assert(offsetof(Job, pThread) == 0x28);
-static_assert(offsetof(Job, pRunListener) == 0x38);
-static_assert(offsetof(Job, queueNode) == 0x40);
-static_assert(offsetof(Job, doneEvent) == 0x70);
-static_assert(offsetof(Job, pName) == 0x80);
+static_assert(NN_OFFSETOF(Job, state) == 0x0b);
+static_assert(NN_OFFSETOF(Job, pGroup) == 0x10);
+static_assert(NN_OFFSETOF(Job, pQueue) == 0x20);
+static_assert(NN_OFFSETOF(Job, pThread) == 0x28);
+static_assert(NN_OFFSETOF(Job, pRunListener) == 0x38);
+static_assert(NN_OFFSETOF(Job, queueNode) == 0x40);
+static_assert(NN_OFFSETOF(Job, doneEvent) == 0x70);
+static_assert(NN_OFFSETOF(Job, pName) == 0x80);
 static_assert(sizeof(Job) == 0x88);
 
 /// What a job's run listener is told (the engine's message class: virtual function 0 its cast, 1 its description)
@@ -371,7 +372,7 @@ struct JobEvent {
     GUEST_REPLACE(job_event_timed_wait) /// Waits for the event at most the ticks given; whether it was signalled (f_80d98ff0)
     bool TimedWait(nn::os::Tick ticks);
 };
-static_assert(offsetof(JobEvent, event) == 0x20);
+static_assert(NN_OFFSETOF(JobEvent, event) == 0x20);
 static_assert(sizeof(JobEvent) == 0x30);
 
 /// A job of a pool (made from a description): back on its pool once its ticket has settled
@@ -398,8 +399,8 @@ struct GUEST_CLASS(vt_job_pool, vt_res_handle_job) PoolJob : Job {
     /// Whether the job's settle's own part is a pool job's, SettleTicket (the same)
     GUEST_VIRTUAL_IS(0x40, job_settle_ticket) bool SettlesTicket() const;
 };
-static_assert(offsetof(PoolJob, pPool) == 0x88);
-static_assert(offsetof(PoolJob, pTicket) == 0x90);
+static_assert(NN_OFFSETOF(PoolJob, pPool) == 0x88);
+static_assert(NN_OFFSETOF(PoolJob, pTicket) == 0x90);
 
 /// The jobs made from descriptions (the resource manager's +0x190): taken from the list of its side, given back on
 /// the other's
@@ -424,12 +425,12 @@ struct JobPool {
     GUEST_REPLACE(job_pool_return) /// Gives the job back: on the list of the other side, the event signalled (f_801b6120; inlined in f_8002f420)
     void Return(PoolJob& job);
 };
-static_assert(offsetof(JobPool, side) == 0x01);
-static_assert(offsetof(JobPool, returnMutex) == 0x30);
-static_assert(offsetof(JobPool, returnedEvent) == 0x70);
-static_assert(offsetof(JobPool, takeEvent) == 0x80);
-static_assert(offsetof(JobPool, lists) == 0xb0);
-static_assert(offsetof(JobPool, jobCount) == 0xe0);
+static_assert(NN_OFFSETOF(JobPool, side) == 0x01);
+static_assert(NN_OFFSETOF(JobPool, returnMutex) == 0x30);
+static_assert(NN_OFFSETOF(JobPool, returnedEvent) == 0x70);
+static_assert(NN_OFFSETOF(JobPool, takeEvent) == 0x80);
+static_assert(NN_OFFSETOF(JobPool, lists) == 0xb0);
+static_assert(NN_OFFSETOF(JobPool, jobCount) == 0xe0);
 
 /// A wait for a pool's job (a handle's +0x10): the submit ties them (state pending, one waiter); the last waiter lets
 /// the job go
@@ -450,8 +451,8 @@ struct JobTicket {
     GUEST_REPLACE(resource_ticket_release) /// Under the queue's lock, one waiter less; the last lets the job go (f_80d99030)
     void Release();
 };
-static_assert(offsetof(JobTicket, pJob) == 0x08);
-static_assert(offsetof(JobTicket, pQueue) == 0x10);
+static_assert(NN_OFFSETOF(JobTicket, pJob) == 0x08);
+static_assert(NN_OFFSETOF(JobTicket, pQueue) == 0x10);
 static_assert(sizeof(JobTicket) == 0x18);
 
 /// What the queue makes a job from (the engine's job description classes; the queue copies it)
@@ -470,11 +471,11 @@ struct JobArg {
     JobDoneListener* pDoneListener = nullptr;   // +0x38: the job's
     const char* pName = nullptr;     // +0x40
 };
-static_assert(offsetof(JobArg, priority) == 0x0b);
-static_assert(offsetof(JobArg, pThread) == 0x10);
-static_assert(offsetof(JobArg, pGroup) == 0x20);
-static_assert(offsetof(JobArg, tag) == 0x28);
-static_assert(offsetof(JobArg, pName) == 0x40);
+static_assert(NN_OFFSETOF(JobArg, priority) == 0x0b);
+static_assert(NN_OFFSETOF(JobArg, pThread) == 0x10);
+static_assert(NN_OFFSETOF(JobArg, pGroup) == 0x20);
+static_assert(NN_OFFSETOF(JobArg, tag) == 0x28);
+static_assert(NN_OFFSETOF(JobArg, pName) == 0x40);
 static_assert(sizeof(JobArg) == 0x48);
 
 /// A job to run: its description and the ticket that waits for it
@@ -527,9 +528,8 @@ struct GUEST_CLASS(vt_job_member_group) JobMemberGroup : JobGroup {
     /// Whether a group is of this class (a class test, as the engine's code makes it on any group)
     GUEST_VIRTUAL_IS(0x0, job_member_group_tell) bool IsMemberGroup() const;
 
-    void* pObject;     // +0x08: null: none
-    u64 function;      // +0x10: the function, or (adjustment bit 0) its offset in the object's table
-    s64 adjustment;    // +0x18: the object's offset, twice; bit 0: the function is virtual
+    void* pObject;                  // +0x08: null: none
+    sead::MemberFunction method;    // +0x10: the member function called on it
 
     /// The member function called on the adjusted object with the message; false without object or function (its
     GUEST_REPLACE(job_member_group_tell) /// virtual function 0, job_member_group_tell)

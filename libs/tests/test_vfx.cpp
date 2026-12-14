@@ -912,8 +912,8 @@ void TestResourceLoadAndRelease() {
         nn::vfx::TextureFile file{};
         nn::util::RelocationTable reloc{};
     } fullTexFile;
-    fullTexFile.file.header.relocationTableOffset = offsetof(FullMockTextureFile, reloc);
-    fullTexFile.reloc.thisOffset = offsetof(FullMockTextureFile, reloc);
+    fullTexFile.file.header.relocationTableOffset = NN_OFFSETOF(FullMockTextureFile, reloc);
+    fullTexFile.reloc.thisOffset = NN_OFFSETOF(FullMockTextureFile, reloc);
     fullTexFile.file.pTextureDataBlock = &texBlock.header;
     fullTexFile.file.pMemoryPool = &texPool;
     nn::vfx::TextureFile* pLoadedTex = nn::vfx::LoadTextureFile(&g_TestDevice, &fullTexFile.file);
@@ -1166,7 +1166,7 @@ void TestParticleCurves() {
         nn::util::Float4 values[3];
         nn::vfx::ParticleAttributeRef random;
     };
-    static_assert(offsetof(PickState, values) == 0x10 && offsetof(PickState, random) == 0x40);
+    static_assert(NN_OFFSETOF(PickState, values) == 0x10 && NN_OFFSETOF(PickState, random) == 0x40);
     alignas(0x10) PickState pick{};
     pick.pFunction = nn::vfx::FindCurveFunction(0xb2e6d76842f89cf5ull);   // Float3, uniform, three values
     NN_TEST_CHECK(pick.pFunction != nullptr);

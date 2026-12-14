@@ -163,9 +163,7 @@ bool FluidPushQueue::Push(const FluidPush& push) {
 void WriteFluidPushes(EnvFluid& fluid, f32 frameStep) {
     constexpr f32 kCellsPerUnit = 16.0f;
     constexpr u32 kKindCount = 6;
-    static_assert(sizeof(FluidPushQueue) == sizeof(FluidForceBlock));
-    // (a force block is the block of its queue)
-    auto* pQueues = reinterpret_cast<FluidPushQueue*>(reinterpret_cast<u8*>(fluid.forceBlocks) - NN_OFFSETOF(FluidPushQueue, block));
+    FluidPushQueue* const pQueues = fluid.forceQueues;
     const auto getQueue = [&](u32 kind) -> FluidPushQueue& {
         return pQueues[kind < kKindCount && kind < EnvFluid::ForceCount ? kind : 0];   // (the last kind is the first's)
     };
@@ -210,8 +208,7 @@ void PushFluidCollider(EnvFluid& fluid, const nn::util::Float3& start, const nn:
     constexpr f32 kVelocityScale = 12.0f;
     if (fluid.enabled != 1) return;
     const FluidArea& area = fluid.GetActiveArea();
-    auto& queue = *reinterpret_cast<FluidPushQueue*>(reinterpret_cast<u8*>(&fluid.forceBlocks[3]) -
-                                                     NN_OFFSETOF(FluidPushQueue, block));
+    FluidPushQueue& queue = fluid.forceQueues[3];
     queue.Push({
         .next = 3,
         .x = start.x,

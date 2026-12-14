@@ -131,7 +131,7 @@ void Simulation::BindBlocks(const agl::ShaderProgram& program, bool hasForces) {
     bind(m_View.block, 0);
     if (!hasForces) return;
     for (u32 i = 0; i < EnvFluid::ForceCount; ++i) {
-        bind(m_Fluid.forceBlocks[i].block, i + 1);
+        bind(m_Fluid.forceQueues[i].block, i + 1);
     }
 }
 

@@ -147,8 +147,8 @@ void TexResMgr::Initialize(const TexResMgrArg& arg) {
                                           heapName, arg.pDevelopParent ? arg.pDevelopParent : arg.pHeap, HeapAlignment,
                                           HeapDirection_Forward, false);
         retryThreadCall.pOwner = this;
-        retryThreadCall.method[0] = reinterpret_cast<u64>(GetRetryThreadFunction());
-        retryThreadCall.method[1] = 0;
+        retryThreadCall.method.function = reinterpret_cast<u64>(GetRetryThreadFunction());
+        retryThreadCall.method.adjustment = 0;
         retryThreadCall.pVirtuals = s_RetryThreadCallVirtuals;
 
         const sead::SafeString threadName("TextureResourceMgr::Retry");

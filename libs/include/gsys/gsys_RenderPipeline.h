@@ -20,6 +20,7 @@
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Thread.h"
 #include "nn/types.h"
+#include "nn/util/util_ContainerOf.h"
 
 // The render pipeline (the engine's layer L: [manager+0x38][i], render_pass_desc_init's x0): its queue sets (one per
 // view, each with the six pass queues), its pass switches and its job list, the render jobs the schedulers run.
@@ -1852,6 +1853,20 @@ static_assert(NN_OFFSETOF(RenderPipeline, pOptions) == 0x168);
 static_assert(NN_OFFSETOF(RenderPipeline, shadowModule) == 0xae0);
 static_assert(NN_OFFSETOF(RenderPipeline, pDeferredOptions) == 0x1b60);
 static_assert(NN_OFFSETOF(RenderPipeline, pPassConfig) == 0x1b70);
+
+/// The object the game hands the deferred passes as the pipeline's (its +0x1b58): the deferred options at its +0x8, the
+/// pass configuration at its +0x18
+struct RenderPipelineDeferred {
+    u8 reserved00[8];
+    const DeferredOptions* pDeferredOptions;   // +0x08
+    u8 reserved10[8];
+    RenderPassConfig* pPassConfig;             // +0x18
+};
+static_assert(NN_OFFSETOF(RenderPipelineDeferred, pPassConfig) - NN_OFFSETOF(RenderPipelineDeferred, pDeferredOptions) ==
+              NN_OFFSETOF(RenderPipeline, pPassConfig) - NN_OFFSETOF(RenderPipeline, pDeferredOptions));
+inline RenderPipelineDeferred* GetDeferredHolder(RenderPipeline& pipeline) {
+    return nn::util::ContainerOf(&pipeline.pDeferredOptions, &RenderPipelineDeferred::pDeferredOptions);
+}
 static_assert(NN_OFFSETOF(RenderPipeline, smaaLayer) == 0x1d58);
 static_assert(NN_OFFSETOF(RenderPipeline, pToneGate) == 0x2050);
 static_assert(NN_OFFSETOF(RenderPipeline, frameFilter) == 0x2058);

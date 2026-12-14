@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nn/types.h"
+#include "nn/util/util_ContainerOf.h"
 
 namespace nn::util {
 
@@ -96,19 +97,8 @@ public:
     ConstIterator end() const { return ConstIterator(&m_Root); }
 
 private:
-    static isize GetNodeOffset() {
-        alignas(T) u8 storage[sizeof(T)];
-        const T* pDummy = reinterpret_cast<const T*>(storage);
-        return reinterpret_cast<const u8*>(&(pDummy->*Member)) - storage;
-    }
-
-    static T* ToItem(IntrusiveListNode* pNode) {
-        return reinterpret_cast<T*>(reinterpret_cast<u8*>(pNode) - GetNodeOffset());
-    }
-
-    static const T* ToItem(const IntrusiveListNode* pNode) {
-        return reinterpret_cast<const T*>(reinterpret_cast<const u8*>(pNode) - GetNodeOffset());
-    }
+    static T* ToItem(IntrusiveListNode* pNode) { return ContainerOf(pNode, Member); }
+    static const T* ToItem(const IntrusiveListNode* pNode) { return ContainerOf(pNode, Member); }
 
     IntrusiveListNode m_Root;
 };

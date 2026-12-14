@@ -9,6 +9,7 @@
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Camera.h"
 #include "sead/sead_Projection.h"
+#include "sead/sead_MemberFunction.h"
 
 // The layers a display draws, each in steps recorded by worker threads. A gsys 3D layer is one of them, and what the
 // views are drawn from (their camera, projection, viewport and order)
@@ -93,8 +94,7 @@ struct GUEST_CLASS(vt_layer_item_delegate) LayerItemCall {
 
     const void* pVirtuals = nullptr;   // +0x00
     u8* pObject = nullptr;             // +0x08
-    u64 method = 0;                    // +0x10: a code pointer, or an offset in the object's virtual functions
-    s64 adjustment = 0;                // +0x18: bit 0: the method is virtual; above: bytes added to the object
+    sead::MemberFunction method;       // +0x10: the object's method
 };
 static_assert(sizeof(LayerItemCall) == 0x20);
 

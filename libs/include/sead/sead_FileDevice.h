@@ -39,8 +39,8 @@ struct FileHandle {
     u32 divSize = 0;                       // +0x38: the largest read at once (0: no limit)
     u8 unk3c[4];
 };
-static_assert(offsetof(FileHandle, pOriginalDevice) == 0x10);
-static_assert(offsetof(FileHandle, divSize) == 0x38);
+static_assert(NN_OFFSETOF(FileHandle, pOriginalDevice) == 0x10);
+static_assert(NN_OFFSETOF(FileHandle, divSize) == 0x38);
 static_assert(sizeof(FileHandle) == 0x40);
 
 /// The read-only open flag (the others write)
@@ -94,8 +94,8 @@ public:
     FixedSafeString<32> driveName;  // +0x28: what a path names before "://"
     u8 isAvailable;  // +0x58: bit 0 when it takes calls
 };
-static_assert(offsetof(FileDevice, driveName) == 0x28);
-static_assert(offsetof(FileDevice, isAvailable) == 0x58);
+static_assert(NN_OFFSETOF(FileDevice, driveName) == 0x28);
+static_assert(NN_OFFSETOF(FileDevice, isAvailable) == 0x58);
 
 /// sead::FileDeviceMgr: its device list and its default device
 struct FileDeviceMgr {
@@ -116,7 +116,7 @@ struct FileDeviceMgr {
     u8 unk14[4];
     FileDevice* pDefaultDevice;  // +0x18: a path's without a drive
 };
-static_assert(offsetof(FileDeviceMgr, pDefaultDevice) == 0x18);
+static_assert(NN_OFFSETOF(FileDeviceMgr, pDefaultDevice) == 0x18);
 
 /// The file device manager
 __attribute__((weak)) extern FileDeviceMgr* const s_pFileDeviceMgr;

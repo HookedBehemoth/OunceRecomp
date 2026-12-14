@@ -39,10 +39,7 @@ ViewTurn& GetTurn(RenderPipeline& pipeline, u32 slot) {
 }
 
 /// The object pPassConfig is in (its +0x18)
-void* GetPassConfigHolder(RenderPipeline& pipeline) {
-    constexpr usize kPassConfig = 0x18;
-    return reinterpret_cast<u8*>(&pipeline.pPassConfig) - kPassConfig;
-}
+void* GetPassConfigHolder(RenderPipeline& pipeline) { return GetDeferredHolder(pipeline); }
 
 /// A skipped view shows what its last turn left, any other gives that back
 void UseLastTurn(RenderPipeline& pipeline, agl::lyr::LayerStep& step, RmViewRecord& view) {

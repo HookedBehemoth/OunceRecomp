@@ -105,21 +105,7 @@ ActorModelUnitA* PopUnit(ActorModelUnitJob& job, const ActorUnitStackNode* pEnd)
     return ActorModelUnitA::FromStackNode(pNode);
 }
 
-void InitList(ActorUnitList& list) {
-    list.head.pNext = &list.head;
-    list.head.pPrev = &list.head;
-    list.count = 0;
-    list.nodeOffset = NN_OFFSETOF(ActorModelUnitA, listNode);
-}
-void PushFront(ActorUnitList& list, ActorModelUnitA& unit) {
-    ActorUnitListNode* pNode = reinterpret_cast<ActorUnitListNode*>(reinterpret_cast<u8*>(&unit) + list.nodeOffset);
-    ActorUnitListNode* pFirst = list.head.pNext;
-    list.head.pNext = pNode;
-    pNode->pNext = pFirst;
-    pNode->pPrev = &list.head;
-    if (pFirst != nullptr) pFirst->pPrev = pNode;
-    ++list.count;
-}
+void InitList(ActorUnitList& list) { list.init(NN_OFFSETOF(ActorModelUnitA, listNode)); }
 
 // ---- the ranks ---------------------------------------------------------------------------------------------------
 
@@ -922,7 +908,7 @@ ViewScan ScanViews(ActorModelUnitJob& job, const ActorModelUnitA& unit, const Un
     const nn::util::Float3& c = b.center;
     const f32 r = b.radius;
     const f32 lodNear = unit.lodNearDistance;
-    for (ActorUnitViewNode* pNode = job.views.pNext; pNode != &job.views; pNode = pNode->pNext) {
+    for (sead::ListNode* pNode : job.views) {
         ActorUnitView& view = *ActorUnitView::FromNode(pNode);
         f32 d2 = 0.0f;
         if (!IsUnset(view.position.x)) {
@@ -1342,7 +1328,7 @@ void UpdateUnit(ActorModelUnitJob& job, ActorModelUnitA& unit, ActorUnitList (&l
 
     unit.listNode = {};
     ActorUnitList& list = !hasRoot ? lists[2] : ((pRoot == nullptr || (static_cast<u64>(pRoot->flags) & UnitFlag::RootKeeps) == 0) ? lists[1] : lists[0]);
-    PushFront(list, unit);
+    list.pushBack(&unit);
 }
 
 }  // namespace
@@ -1350,8 +1336,7 @@ void UpdateUnit(ActorModelUnitJob& job, ActorModelUnitA& unit, ActorUnitList (&l
 void UpdateActorModelUnits(ActorModelUnitJob& job) {
     nn::os::AtomicRef<s32> active(job.activeCount);
     active.fetch_add(1, nn::os::MemoryOrder_Relaxed);
-    const ActorUnitStackNode* pEnd =
-        reinterpret_cast<const ActorModelUnitA*>(job.pFirstUnitNode - job.unitNodeOffset)->stackNode.pMark;
+    const ActorUnitStackNode* pEnd = job.units.firstUnchecked()->stackNode.pMark;
 
     ActorModelUnitA* pUnit = PopUnit(job, pEnd);
     if (pUnit != nullptr) {

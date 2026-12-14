@@ -1466,19 +1466,13 @@ static_assert(NN_OFFSETOF(FoliageLineLight, negateLength) == 0x20);
 static_assert(NN_OFFSETOF(FoliageLineLight, node) == 0x28);
 
 // A light list (the head, the count) and the storage its lights lie in
-struct FoliagePointLightList {
-    sead::ListNode head{};                       // +0x00
-    u32 count = 0;                               // +0x10
-    s32 nodeOffset = 0;                          // +0x14
+struct FoliagePointLightList : sead::OffsetList<FoliagePointLight> {
     u8 unk18[0x800 - 0x18] = {};
 };
 static_assert(NN_OFFSETOF(FoliagePointLightList, count) == 0x10);
 static_assert(sizeof(FoliagePointLightList) == 0x800);
 
-struct FoliageLineLightList {
-    sead::ListNode head{};                       // +0x00
-    u32 count = 0;                               // +0x10
-    s32 nodeOffset = 0;                          // +0x14
+struct FoliageLineLightList : sead::OffsetList<FoliageLineLight> {
     u8 unk18[0xb20 - 0x18] = {};
 };
 static_assert(NN_OFFSETOF(FoliageLineLightList, count) == 0x10);

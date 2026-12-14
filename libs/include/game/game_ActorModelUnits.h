@@ -266,10 +266,6 @@ struct ActorQueryPipeline {
 static_assert(sizeof(ActorQueryPipeline) == 0x60);
 
 /// A view the units are tested against (an entry of the job's list; its node at +0x518)
-struct ActorUnitViewNode {
-    ActorUnitViewNode* pPrev;
-    ActorUnitViewNode* pNext;
-};
 struct ActorUnitView {
     nn::util::Float3 position;                          // +0x000: 0x7fc00000: none
     u8 reserved00c[0x18 - 0xc];
@@ -297,11 +293,9 @@ struct ActorUnitView {
     u8 reserved509[7];
     u8 isOccluding;                                     // +0x510: bit 0
     u8 reserved511[7];
-    ActorUnitViewNode node;                             // +0x518
+    sead::ListNode node;                                // +0x518
 
-    static ActorUnitView* FromNode(ActorUnitViewNode* pNode) {
-        return reinterpret_cast<ActorUnitView*>(reinterpret_cast<u8*>(pNode) - NN_OFFSETOF(ActorUnitView, node));
-    }
+    static ActorUnitView* FromNode(sead::ListNode* pNode) { return nn::util::ContainerOf(pNode, &ActorUnitView::node); }
 };
 static_assert(NN_OFFSETOF(ActorUnitView, nearPlanes) == 0x18);
 static_assert(NN_OFFSETOF(ActorUnitView, viewColumns) == 0x118);
@@ -317,12 +311,7 @@ static_assert(NN_OFFSETOF(ActorUnitView, isOccluding) == 0x510);
 static_assert(NN_OFFSETOF(ActorUnitView, node) == 0x518);
 
 /// A list of units by their list node (+0x30): the job's lists and the thread's
-struct ActorUnitList {
-    ActorUnitListNode head;
-    s32 count;
-    s32 nodeOffset;
-};
-static_assert(sizeof(ActorUnitList) == 0x18);
+using ActorUnitList = sead::OffsetList<ActorModelUnitA>;
 /// The source's units appended to the list's (the source left empty)
 GUEST_CALL(model_unit_list_append) void AppendUnitList(ActorUnitList* pList, ActorUnitList* pSource);
 
@@ -359,10 +348,8 @@ NN_UTIL_ENUM_FLAGS(ActorUnitJobMode)
 struct ActorModelUnitJob {
     static constexpr s32 RankCategoryCount = 3;
 
-    u8 reserved000[0x38];
-    const u8* pFirstUnitNode;                           // +0x038: of the units' list (its node offset +0x44)
-    u8 reserved040[4];
-    s32 unitNodeOffset;                                 // +0x044
+    u8 reserved000[0x30];
+    sead::OffsetList<ActorModelUnitA> units;            // +0x030: the units (the first one's stack mark ends the stack)
     nn::os::MutexType mutex;                            // +0x048
     ActorUnitList lists[3];                             // +0x068: rooted and kept, rooted, unrooted
     ActorUnitRankSet ranks[RankCategoryCount];          // +0x0b0
@@ -371,8 +358,8 @@ struct ActorModelUnitJob {
     s32 activeCount;                                    // +0x8d0
     u8 isBusy;                                          // +0x8d4: cleared (and its waiters told) by the last thread out
     u8 reserved8d5[3];
-    ActorUnitViewNode views;                            // +0x8d8
-    u8 reserved8e8[0x928 - 0x8e8];
+    sead::ListImpl views;                               // +0x8d8: the views (ActorUnitView::node)
+    u8 reserved8f0[0x928 - 0x8f0];
     u32 frame;                                          // +0x928
     u8 reserved92c[0x950 - 0x92c];
     ActorUnitFilter* pFilter;                           // +0x950

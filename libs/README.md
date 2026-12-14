@@ -34,7 +34,7 @@ the topic it belongs to. A new topic is a new file pair; a class too large for o
 
 - **Typed objects.** An engine object is a struct or class with the game's layout: named members where the meaning is
   known, `unk<offset>` (hex) where it is not. Check the layout with `static_assert(sizeof(T) == ...)`, and an offset
-  that a port relies on with `static_assert(offsetof(T, member) == ...)`.
+  that a port relies on with `static_assert(NN_OFFSETOF(T, member) == ...)`.
 - **Names say meaning.** Types, functions and member functions are `PascalCase`; a pointer parameter starts with `p`
   (`pViews`), a count ends in `Count`. Members follow the class you are in. Constants for a block's members, a
   flag's bits or a table's indices are named (`namespace FrameMember { constexpr s32 Polish = 0; }`), never bare numbers

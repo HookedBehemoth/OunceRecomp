@@ -16,6 +16,7 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_ResDic.h"
 #include "sead/sead_Heap.h"
+#include "sead/sead_MemberFunction.h"
 #include "sead/sead_SafeString.h"
 
 namespace agl {
@@ -257,7 +258,7 @@ struct GUEST_CLASS(vt_texres_member_call, vt_texres_retry_call_none, vt_texres_r
 
     const void* pVirtuals = nullptr;  // +0x00
     void* pOwner = nullptr;           // +0x08
-    u64 method[2] = {};               // +0x10: the member function: its code, and the owner's adjustment
+    sead::MemberFunction method;      // +0x10: the owner's member function
 };
 static_assert(sizeof(TextureMemberCall) == 0x20);
 

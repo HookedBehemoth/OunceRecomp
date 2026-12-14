@@ -8,6 +8,7 @@
 #include "agl/agl_TextureSampling.h"
 #include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_FluidArea.h"
+#include "gsys/gsys_FluidPushQueue.h"
 #include "gsys/gsys_FogRecord.h"
 #include "agl/agl_Layer.h"
 #include "gsys/gsys_Occluder.h"
@@ -519,12 +520,6 @@ struct FluidAreaSampler {
 };
 static_assert(sizeof(FluidAreaSampler) == 0x100);
 
-/// Forces on the fluid
-struct FluidForceBlock {
-    agl::UniformBlock block;   // +0x00
-    u8 reserved88[0x100 - 0x88] = {};
-};
-
 /// The fluid ([scene+0xb68], docs/graphics/fluid.md).
 struct EnvFluid {
     static constexpr u32 AreaCount = 4;
@@ -581,9 +576,8 @@ struct EnvFluid {
     FluidArea areas[AreaCount];      // +0xa0
     u8 reserved920[0x220] = {};
     FluidAreaSampler areaTextures[AreaCount][FluidArea::TextureCount];   // +0xb40
-    u8 reserved2340[8] = {};
-    FluidForceBlock forceBlocks[ForceCount];   // +0x2348
-    u8 reserved2848[0x18] = {};
+    FluidPushQueue forceQueues[ForceCount];   // +0x2340: the forces' pushes (their blocks +0x2348 on)
+    u8 reserved2840[0x20] = {};
     f32 gridWords[8] = {};           // +0x2860: written by Update
     const u8* pNoise = nullptr;      // +0x2880: its second texture sampler is the one read
     u32 resolution = 0;              // +0x2888: of the grid
@@ -611,7 +605,7 @@ static_assert(NN_OFFSETOF(EnvFluid, areas) == 0xa0);
 static_assert(NN_OFFSETOF(EnvFluid, pVolumeProgram) == 0x40);
 static_assert(NN_OFFSETOF(EnvFluid, pSimulationProgram) == 0x38);
 static_assert(NN_OFFSETOF(EnvFluid, areaTextures) == 0xb40);
-static_assert(NN_OFFSETOF(EnvFluid, forceBlocks) == 0x2348);
+static_assert(NN_OFFSETOF(EnvFluid, forceQueues) == 0x2340);
 static_assert(NN_OFFSETOF(EnvFluid, pNoise) == 0x2880);
 static_assert(NN_OFFSETOF(EnvFluid, gridWords) == 0x2860);
 static_assert(NN_OFFSETOF(EnvFluid, layerBottom) == 0x28a4);

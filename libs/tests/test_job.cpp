@@ -70,7 +70,7 @@ void ResetCounts() {
     g_pStopOnRefusal = nullptr;
 }
 
-constexpr s32 kQueueLink = offsetof(engine::Job, queueNode);
+constexpr s32 kQueueLink = NN_OFFSETOF(engine::Job, queueNode);
 constexpr s32 kPoolLink = 0x50;
 constexpr s32 kSlots = 3;
 constexpr s32 kLevels = 3;
@@ -819,14 +819,14 @@ void TestTellGroup() {
     NN_TEST_CHECK(!members.Tell(info) && g_FunctionCalls == 2);   // no object
     members.pObject = &objects[0];
     NN_TEST_CHECK(!members.Tell(info) && g_FunctionCalls == 2);   // no function
-    members.function = reinterpret_cast<u64>(&function);
-    members.adjustment = static_cast<s64>(sizeof(Object)) * 2;
+    members.method.function = reinterpret_cast<u64>(&function);
+    members.method.adjustment = static_cast<s64>(sizeof(Object)) * 2;
     NN_TEST_CHECK(members.Tell(info) && g_FunctionCalls == 3 && g_pCalledFunction == &function);
     NN_TEST_CHECK(g_pCalledObject == &objects[1] && g_pCalledInfo == &info);
-    members.function = 2 * sizeof(void*);   // virtual: the adjusted object's table's third
-    members.adjustment = static_cast<s64>(sizeof(Object)) * 2 + 1;
+    members.method.function = 2 * sizeof(void*);   // virtual: the adjusted object's table's third
+    members.method.adjustment = static_cast<s64>(sizeof(Object)) * 2 + 1;
     NN_TEST_CHECK(members.Tell(info) && g_FunctionCalls == 4 && g_pCalledFunction == &member && g_pCalledObject == &objects[1]);
-    members.function = 0;   // virtual at offset 0: called (its table's first)
+    members.method.function = 0;   // virtual at offset 0: called (its table's first)
     NN_TEST_CHECK(members.Tell(info) && g_FunctionCalls == 5 && g_pCalledFunction == nullptr);
 }
 

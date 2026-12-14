@@ -36,51 +36,6 @@ struct Lock {
     nn::os::MutexType& mutex;
 };
 
-/// The last of a list taken off it; null: empty
-template <typename T>
-T* PopBack(sead::OffsetList<T>& list) {
-    if (static_cast<s32>(list.count) < 1) return nullptr;
-    T* pItem = list.itemOf(list.head.prev);
-    list.erase(pItem);
-    return pItem;
-}
-
-template <typename T>
-T* GetFirst(const sead::OffsetList<T>& list) {
-    if (static_cast<s32>(list.count) < 1) return nullptr;
-    return const_cast<sead::OffsetList<T>&>(list).itemOf(list.head.next);
-}
-
-template <typename T>
-T* GetLast(const sead::OffsetList<T>& list) {
-    if (static_cast<s32>(list.count) < 1) return nullptr;
-    return const_cast<sead::OffsetList<T>&>(list).itemOf(list.head.prev);
-}
-
-template <typename T>
-T* GetNext(sead::OffsetList<T>& list, T& item) {
-    sead::ListNode* pNode = list.nodeOf(&item)->next;
-    return pNode != &list.head ? list.itemOf(pNode) : nullptr;
-}
-
-template <typename T>
-T* GetPrev(sead::OffsetList<T>& list, T& item) {
-    sead::ListNode* pNode = list.nodeOf(&item)->prev;
-    return pNode != &list.head ? list.itemOf(pNode) : nullptr;
-}
-
-template <typename T>
-void InsertBefore(sead::OffsetList<T>& list, T& item, T& next) {
-    list.nodeOf(&item)->insertBefore(*list.nodeOf(&next));
-    list.count++;
-}
-
-template <typename T>
-void InsertAfter(sead::OffsetList<T>& list, T& item, T& previous) {
-    list.nodeOf(&item)->insertAfter(*list.nodeOf(&previous));
-    list.count++;
-}
-
 }  // namespace
 
 
@@ -95,18 +50,18 @@ u64 DynamicTexturePool::GetOffset() const {
 }
 
 u64 DynamicTextureArena::GetLastFreeOffset() const {
-    const DynamicTextureBlock* pBlock = GetLast(free);
+    const DynamicTextureBlock* pBlock = free.back();
     return pBlock != nullptr ? pBlock->address.offset : 0;
 }
 
 u64 DynamicTextureArena::GetFirstFreeEnd() const {
-    const DynamicTextureBlock* pBlock = GetFirst(free);
+    const DynamicTextureBlock* pBlock = free.first();
     return pBlock != nullptr ? pBlock->address.offset + pBlock->size : 0;
 }
 
 DynamicTextureBlock* DynamicTextureArena::Allocate(const TextureStorage& storage, const char* pName, GPUMemAddress* pExtra) {
     if (pPool == nullptr) return nullptr;
-    for (DynamicTextureBlock* pBlock = GetFirst(free); pBlock != nullptr; pBlock = GetNext(free, *pBlock)) {
+    for (DynamicTextureBlock* pBlock = free.first(); pBlock != nullptr; pBlock = free.next(pBlock)) {
         if (Take(*pBlock, storage, pName, pExtra, false)) return pBlock;
     }
     return nullptr;
@@ -114,7 +69,7 @@ DynamicTextureBlock* DynamicTextureArena::Allocate(const TextureStorage& storage
 
 DynamicTextureBlock* DynamicTextureArena::AllocateFromEnd(const TextureStorage& storage, const char* pName, GPUMemAddress* pExtra) {
     if (pPool == nullptr) return nullptr;
-    for (DynamicTextureBlock* pBlock = GetLast(free); pBlock != nullptr; pBlock = GetPrev(free, *pBlock)) {
+    for (DynamicTextureBlock* pBlock = free.back(); pBlock != nullptr; pBlock = free.prev(pBlock)) {
         if (Take(*pBlock, storage, pName, pExtra, true)) return pBlock;
     }
     return nullptr;
@@ -126,16 +81,16 @@ bool DynamicTextureArena::Take(DynamicTextureBlock& block, const TextureStorage&
     if ((flags & Flag_LargePages) != 0) size = nn::util::AlignUp(size, kLargePage);
     if (size > block.size) return false;
     if (size < block.size) {
-        DynamicTextureBlock* pRest = PopBack(spare);
+        DynamicTextureBlock* pRest = spare.popBack();
         if (pRest == nullptr) engine::Fatal("agl::DynamicTextureArena: no spare block");
         pRest->size = block.size - size;
         pRest->address = block.address;
         if (isFromEnd) {
             block.address.offset += pRest->size;
-            InsertBefore(free, *pRest, block);
+            free.insertBefore(pRest, &block);
         } else {
             pRest->address.offset += size;
-            InsertAfter(free, *pRest, block);
+            free.insertAfter(pRest, &block);
         }
     }
     block.size = size;
@@ -218,7 +173,7 @@ void DynamicTextureArena::RemoveUse(DynamicTextureUse& use) {
 }
 
 void DynamicTextureArena::RecordUse(const DynamicTextureBlock& block) {
-    DynamicTextureUse* pUse = PopBack(spareUses);
+    DynamicTextureUse* pUse = spareUses.popBack();
     if (pUse == nullptr) return;
     pUse->begin = block.address.offset;
     pUse->end = block.address.offset + block.size;
@@ -226,20 +181,20 @@ void DynamicTextureArena::RecordUse(const DynamicTextureBlock& block) {
     pUse->kind = block.kind;
     pUse->unk24 = block.unk9c;
 
-    DynamicTextureUse* pNext = GetFirst(uses);
-    while (pNext != nullptr && pNext->begin < pUse->begin) pNext = GetNext(uses, *pNext);
+    DynamicTextureUse* pNext = uses.first();
+    while (pNext != nullptr && pNext->begin < pUse->begin) pNext = uses.next(pNext);
     while (pNext != nullptr && pNext->end <= pUse->end) {
-        DynamicTextureUse* pAfter = GetNext(uses, *pNext);
+        DynamicTextureUse* pAfter = uses.next(pNext);
         RemoveUse(*pNext);
         pNext = pAfter;
     }
     if (pNext != nullptr) {
         if (pNext->begin < pUse->end) pNext->begin = pUse->end;
-        InsertBefore(uses, *pUse, *pNext);
+        uses.insertBefore(pUse, pNext);
     } else {
         uses.pushBack(pUse);
     }
-    DynamicTextureUse* pPrevious = GetPrev(uses, *pUse);
+    DynamicTextureUse* pPrevious = uses.prev(pUse);
     if (pPrevious != nullptr && pUse->begin < pPrevious->end) pPrevious->end = pUse->begin;
 }
 
@@ -258,10 +213,10 @@ void DynamicTextureArena::Free(DynamicTextureBlock& block) {
     used.erase(&block);
 
     const u64 end = block.address.offset + block.size;
-    DynamicTextureBlock* pNext = GetFirst(free);
-    while (pNext != nullptr && pNext->address.offset < end) pNext = GetNext(free, *pNext);
+    DynamicTextureBlock* pNext = free.first();
+    while (pNext != nullptr && pNext->address.offset < end) pNext = free.next(pNext);
     if (pNext != nullptr) {
-        InsertBefore(free, block, *pNext);
+        free.insertBefore(&block, pNext);
         if (pNext->address.offset == end) {
             block.size += pNext->size;
             RemoveFree(*pNext);
@@ -269,7 +224,7 @@ void DynamicTextureArena::Free(DynamicTextureBlock& block) {
     } else {
         free.pushBack(&block);
     }
-    DynamicTextureBlock* pPrevious = GetPrev(free, block);
+    DynamicTextureBlock* pPrevious = free.prev(&block);
     if (pPrevious != nullptr && pPrevious->address.offset + pPrevious->size == block.address.offset) {
         block.address = pPrevious->address;
         block.size += pPrevious->size;
@@ -552,8 +507,8 @@ DynamicTexture* DynamicTextureAllocator::FindKeptOver(DynamicTexture& first, con
         return a.pPool == b.pPool && a.offset == b.offset && a.poolSerial == b.poolSerial;
     };
     sead::OffsetList<DynamicTexture>& bucket = GetBucket(first.key.hash);
-    DynamicTexture* pTexture = bucket.nodeOf(&first)->isLinked() ? &first : GetFirst(bucket);
-    for (; pTexture != nullptr && pTexture->key.hash == key.hash; pTexture = GetNext(bucket, *pTexture)) {
+    DynamicTexture* pTexture = bucket.nodeOf(&first)->isLinked() ? &first : bucket.first();
+    for (; pTexture != nullptr && pTexture->key.hash == key.hash; pTexture = bucket.next(pTexture)) {
         if (pTexture->key.IsSame(key) && isOver(pTexture->memory, block.memory) && pTexture->secondMemory.pPool == block.secondMemory.pPool &&
             pTexture->secondMemory.offset == block.secondMemory.offset &&
             pTexture->secondMemory.poolSerial == block.secondMemory.poolSerial) {
@@ -680,10 +635,10 @@ void DynamicTextureAllocator::Release(DynamicTexture& texture) {
     if ((flags & Flag_KeepFreed) != 0) {
         sead::OffsetList<DynamicTexture>& bucket = GetBucket(texture.key.hash);
         // The bucket is sorted by hash, equal ones in the order they came
-        DynamicTexture* pPrevious = GetLast(bucket);
-        while (pPrevious != nullptr && static_cast<s32>(pPrevious->key.hash - texture.key.hash) > 0) pPrevious = GetPrev(bucket, *pPrevious);
+        DynamicTexture* pPrevious = bucket.back();
+        while (pPrevious != nullptr && static_cast<s32>(pPrevious->key.hash - texture.key.hash) > 0) pPrevious = bucket.prev(pPrevious);
         if (pPrevious != nullptr) {
-            InsertAfter(bucket, texture, *pPrevious);
+            bucket.insertAfter(&texture, pPrevious);
         } else {
             bucket.pushFront(&texture);
         }

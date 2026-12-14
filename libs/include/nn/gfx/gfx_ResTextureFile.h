@@ -20,8 +20,8 @@ struct ResTextureFile {
 
     const void* GetTextureInfo(s32 index) const { return ppTextureInfos[index]; }
 };
-static_assert(offsetof(ResTextureFile, containerSignature) == 0x20);
-static_assert(offsetof(ResTextureFile, textureCount) == 0x24);
-static_assert(offsetof(ResTextureFile, ppTextureInfos) == 0x28);
+static_assert(NN_OFFSETOF(ResTextureFile, containerSignature) == 0x20);
+static_assert(NN_OFFSETOF(ResTextureFile, textureCount) == 0x24);
+static_assert(NN_OFFSETOF(ResTextureFile, ppTextureInfos) == 0x28);
 
 }  // namespace nn::gfx

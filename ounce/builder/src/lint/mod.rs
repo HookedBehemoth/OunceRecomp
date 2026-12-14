@@ -149,6 +149,13 @@ struct Rule {
 // The round-ups to an alignment: nn::util's family (util_BitUtil.h) and the allocation of a rounded size
 // (mem_AlignedAllocate.h, engine_Calls.h's heap_new one), no other
 const ALIGN_ALLOWED: [&str; 3] = ["include/nn/util/util_BitUtil.h", "include/nn/mem/mem_AlignedAllocate.h", "include/engine/engine_Calls.h"];
+// The one place each conversion lives: NN_OFFSETOF (nn/types.h); a node's or member's address to its object's (sead's
+// lists, nn::util::ContainerOf; util_BinaryFormat.h's header is found from its relocation table by the table's own offset);
+// a member function's object and code (sead::MemberFunction)
+const OFFSETOF_ALLOWED: [&str; 1] = ["include/nn/types.h"];
+const MEMBER_OFFSET_ALLOWED: [&str; 3] = ["include/sead/sead_OffsetList.h", "include/nn/util/util_ContainerOf.h", "include/nn/util/util_BinaryFormat.h"];
+const MEMBER_CALL_ALLOWED: [&str; 1] = ["include/sead/sead_MemberFunction.h"];
+const LIST_WALK_ALLOWED: [&str; 1] = ["include/sead/sead_OffsetList.h"];
 const NVN_PROCS_ALLOWED: [&str; 2] = ["src/gfx/gfx_NvnBackend.cpp", "include/nvn/nvn_Procs.h"];
 const NVN_BACKEND_ALLOWED: [&str; 2] = ["src/gfx/gfx_NvnBackend.cpp", "include/nn/gfx/gfx_NvnBackend.h"];
 // The standard headers that a header under include/ does not read: thousands of lines each, which every translation
@@ -266,6 +273,13 @@ fn lint_sources(root: &Path) -> Vec<String> {
     let align_fn = re!(r"^\s*(?:template\s*<[^>]*>\s*)?(?:[A-Za-z_][\w:<>,]*[\s*&]+)+?((?:Align|RoundUp)\w*)\s*\(");
     // (x + a - 1) & ~(a - 1), & (0 - a), & -a, & (~a + 1), and (x + 7) & ~7 of a constant
     let align_open = re!(r"\+\s*[\w.>:*]+(?:<[^>]*>)?\s*-\s*1u?(?:ll|ull|l)?\s*\)\s*&\s*(?:~|\(\s*0u?\s*-|-\s*\w|\(\s*~\w+\s*\+\s*1)|\+\s*(?:0x[0-9a-fA-F]*[fF]|[137])u?(?:ll|ull|l)?\s*\)\s*&\s*~");
+    let offsetof = re!(r"(?:^|[^\w])(?:__builtin_offsetof|offsetof)\s*\(");
+    // (a pointer made bytes, less a member's offset; or anything less a node offset)
+    let member_offset = re!(r"(?:(?:u8|char)\s*(?:const\s*)?\*|uintptr_t)\s*>\s*\([^;]*\)\s*-\s*(?:static_cast<[^>]+>\()?(?:NN_OFFSETOF\b|\w*[Oo]ffset\w*\b|k[A-Z]\w*\b|0x[0-9a-fA-F]+\b)|-\s*(?:\w+(?:\.|->))*\w*[Nn]odeOffset\b");
+    // (a member function pointer's adjustment read, or a virtual function's code read from the object's table inline)
+    let member_call = re!(r"\badjustment\s*(?:>>|&)\s*1\b|\*\s*(?:reinterpret|static)_cast<[^<>;]*\*\s*const\s*\*>\(\s*[\w>.-]+\s*\)\s*(?:\+|\[)");
+    // (a list's head read to walk it)
+    let list_walk = re!(r"\bhead\.(?:next|prev)\b");
     let heavy_std = re!(r"#\s*include\s*<(algorithm|atomic|bitset|cmath|math\.h|deque|functional|iterator|list|map|memory|mutex|set|string|string_view|unordered_map|vector)>");
     let (nvn_enums, nvn_aliases) = nvn_enum_names(root);
     let mut errors = Vec::new();
@@ -291,6 +305,25 @@ fn lint_sources(root: &Path) -> Vec<String> {
                     if m.as_str().to_lowercase() != "0x80000000" {
                         errors.push(format!("{rel}:{lineno}: [no-raw-addr] raw guest address {}", m.as_str()));
                     }
+                }
+                let code = line.split("//").next().unwrap_or("");
+                if !OFFSETOF_ALLOWED.contains(&rel.as_str()) && offsetof.is_match(code) {
+                    errors.push(format!("{rel}:{lineno}: [nn-offsetof] NN_OFFSETOF (nn/types.h), not offsetof or __builtin_offsetof"));
+                }
+                if !MEMBER_OFFSET_ALLOWED.contains(&rel.as_str()) && member_offset.is_match(code) {
+                    errors.push(format!(
+                        "{rel}:{lineno}: [no-member-offset-arith] a pointer less a member's offset: the list's node-to-item conversion (sead::OffsetList::itemOf, its iterators) or nn::util::ContainerOf"
+                    ));
+                }
+                if !MEMBER_CALL_ALLOWED.contains(&rel.as_str()) && member_call.is_match(code) {
+                    errors.push(format!(
+                        "{rel}:{lineno}: [no-inline-member-call] a member function pointer read by hand: sead::MemberFunction (IsNull, GetThis, GetCode)"
+                    ));
+                }
+                if !LIST_WALK_ALLOWED.contains(&rel.as_str()) && list_walk.is_match(code) {
+                    errors.push(format!(
+                        "{rel}:{lineno}: [no-hand-list-walk] a list walked by its head: sead's list types' iterators and helpers (front, next, nth, reversed, robust, clear)"
+                    ));
                 }
                 if !NVN_PROCS_ALLOWED.contains(&rel.as_str()) && nvn_procs.is_match(line) {
                     errors.push(format!("{rel}:{lineno}: [no-direct-nvn-procs] route GPU calls through nn::gfx instead of nvn_Procs.h"));
@@ -531,6 +564,41 @@ nn::gfx::NvnTextureFlags flags = nn::gfx::NvnTextureFlags{0};
                 format!("src/gfx/a.cpp:5: [nvn-raw-number] 0x29 stored as an NVN value: {msg}"),
                 format!("src/gfx/a.cpp:6: [nvn-raw-number] 0x25 stored as an NVN value: {msg}"),
                 format!("src/gfx/a.cpp:10: [nvn-raw-number] 0 cast to an NVN enum: {msg}"),
+            ]
+        );
+    }
+
+    #[test]
+    fn list_and_offset_rules() {
+        let t = TempDir::new("lists");
+        t.put(
+            "libs/src/a/c.cpp",
+            "static_assert(offsetof(A, b) == 8);
+static_assert(__builtin_offsetof(A, b) == 8);
+static_assert(NN_OFFSETOF(A, b) == 8);
+auto* p = reinterpret_cast<A*>(reinterpret_cast<u8*>(pNode) - NN_OFFSETOF(A, node));
+auto* q = reinterpret_cast<A*>(reinterpret_cast<u8*>(pNode) - list.nodeOffset);
+auto* r = reinterpret_cast<const A*>(pFirst - job.unitNodeOffset);
+u8* s = static_cast<u8*>(pObject) + (adjustment >> 1);
+u64 c = *reinterpret_cast<const u64*>(*reinterpret_cast<u8* const*>(pThis) + method);
+for (sead::ListNode* n = list.head.next; n != &list.head; n = n->next) {}
+u8* t = reinterpret_cast<u8*>(this) + 0x18;
+",
+        );
+        t.put("libs/include/sead/sead_OffsetList.h", "T* itemOf(ListNode* node) { return reinterpret_cast<T*>(reinterpret_cast<u8*>(node) - offset); }\nListNode* n = head.next;\n");
+        let e = lint_sources(&t.0.join("libs"));
+        let names: Vec<String> = e.iter().map(|s| s.split(": ").next().unwrap().to_string() + " " + s.split('[').nth(1).unwrap().split(']').next().unwrap()).collect();
+        assert_eq!(
+            names,
+            [
+                "src/a/c.cpp:1 nn-offsetof",
+                "src/a/c.cpp:2 nn-offsetof",
+                "src/a/c.cpp:4 no-member-offset-arith",
+                "src/a/c.cpp:5 no-member-offset-arith",
+                "src/a/c.cpp:6 no-member-offset-arith",
+                "src/a/c.cpp:7 no-inline-member-call",
+                "src/a/c.cpp:8 no-inline-member-call",
+                "src/a/c.cpp:9 no-hand-list-walk",
             ]
         );
     }

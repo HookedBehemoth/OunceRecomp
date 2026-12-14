@@ -209,15 +209,7 @@ void SortGridObjects(EnvAf8& grid) {
         if (!list.isFull()) list.mPtrs[list.mPtrNum++] = pObject;
     }
     grid.unk120 = static_cast<u16>(grid.added.count);
-    for (sead::ListNode* pNode = grid.added.head.next; pNode != &grid.added.head;) {
-        sead::ListNode* pNext = pNode->next;
-        pNode->prev = nullptr;
-        pNode->next = nullptr;
-        pNode = pNext;
-    }
-    grid.added.count = 0;
-    grid.added.head.prev = &grid.added.head;
-    grid.added.head.next = &grid.added.head;
+    grid.added.clear();
 }
 
 void Restart(MovingAverage& average) {

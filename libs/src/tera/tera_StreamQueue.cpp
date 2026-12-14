@@ -220,8 +220,7 @@ void StreamManager::FreeJob(StreamJob* job) {
 
 StreamJob* StreamManager::FindJob(const StreamJobInfo& info) {
     sead::OffsetList<StreamJob>& list = jobs_by_name[info.name_hash & 0xffu];
-    for (sead::ListNode* node = list.head.prev; node != &list.head; node = node->prev) {
-        StreamJob* job = list.itemOf(node);
+    for (StreamJob* job : list.reversed()) {
         if (job->info.IsSameTexture(info)) return job;
     }
     return nullptr;

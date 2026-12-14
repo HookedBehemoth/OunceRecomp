@@ -518,7 +518,7 @@ void CubeProbeCopy::DrawFace(DrawHolder& holder, TextureSamplerData& source, u32
 
 void CubeProbeCopy::Draw(DrawHolder& holder) {
     if ((flags & CubeCopyFlag::kEnabled) == 0 || (flags & CubeCopyFlag::kDisabled) != 0) return;
-    if (pOwner->unitCount < 2) return;
+    if (pOwner->units.count < 2) return;
     auto& source = *reinterpret_cast<TextureSamplerData*>(const_cast<CubeTextureHeader*>(pOwner->GetUnit(sourceIndex).pTexture));
     auto& target = *reinterpret_cast<CubeTarget*>(const_cast<gsys::SlotTextureView*>(pTexture));
 

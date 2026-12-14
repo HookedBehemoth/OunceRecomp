@@ -14,6 +14,7 @@
 #include "engine/engine_System.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_Math.h"
+#include "sead/sead_OffsetList.h"
 
 namespace gsys {
 
@@ -164,23 +165,17 @@ f32 CalcSize(const RmViewRecord& view, s32 cameraIndex, const Snapshot& snapshot
 
 /// The picture the snapshots' scene reads meanwhile: of the third of the cameras' entries
 const void* GetPictureTexture(const RenderPipeline& pipeline) {
-    struct Node {
-        const Node* pPrevious = nullptr;
-        const Node* pNext = nullptr;
+    struct Entry {
+        u8 reserved00[0x10] = {};
+        const void* pTexture = nullptr;   // +0x10: a texture sampler
     };
     struct Capture {
         u8 reserved000[0x228] = {};
-        Node list;             // +0x228
-        u32 count = 0;         // +0x238
-        s32 nodeOffset = 0;    // +0x23c
+        sead::OffsetList<Entry> entries{};   // +0x228
     };
     struct CaptureOwner {
         u8 reserved000[0x848] = {};
         Capture capture;       // +0x848
-    };
-    struct Entry {
-        u8 reserved00[0x10] = {};
-        const void* pTexture = nullptr;   // +0x10: a texture sampler
     };
     struct ProbeCapture {
         u8 reserved000[0x1f0] = {};
@@ -189,11 +184,9 @@ const void* GetPictureTexture(const RenderPipeline& pipeline) {
     constexpr u32 kEntry = 2;
     const auto& probes = *reinterpret_cast<const ProbeCapture*>(pipeline.probeCapture);
     const Capture& capture = probes.pOwner->capture;
-    const Node* pNode = &capture.list;
-    // (the game reads the list without this test and asks for an entry behind it)
-    if (capture.count <= kEntry) return nullptr;
-    for (u32 i = 0; i <= kEntry; ++i) pNode = pNode->pNext;
-    return reinterpret_cast<const Entry*>(reinterpret_cast<const u8*>(pNode) - capture.nodeOffset)->pTexture;
+    // (the game reads the list without the count test and asks for an entry behind it)
+    const Entry* const pEntry = capture.entries.nth(kEntry);
+    return pEntry != nullptr ? pEntry->pTexture : nullptr;
 }
 
 /// The slot's own texture again

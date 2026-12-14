@@ -38,16 +38,11 @@ ResourceUnit* TakeAfterUrgentJobs(ResourceMgr& mgr) {
     engine::JobQueue* pQueue = mgr.pMainThread->pQueue;
     pQueue->Lock();
     sead::OffsetList<engine::Job>& queued = pQueue->queued;
-    if (queued.head.next != &queued.head) {
-        sead::ListNode* pNode = queued.head.next;
-        engine::Job* pJob = queued.itemOf(pNode);
-        do {
-            if (pJob->priority < kTakesUrgentPriority) break;
-            pNode = pNode->next;
-            engine::WaitJob(*pJob);
-            engine::RunJobOnThread(*pJob, *mgr.pMainThread);
-            pJob = queued.itemOf(pNode);
-        } while (pNode != &queued.head);
+    // (each job's next read before it runs, which takes it off)
+    for (engine::Job* pJob : queued.robust()) {
+        if (pJob->priority < kTakesUrgentPriority) break;
+        engine::WaitJob(*pJob);
+        engine::RunJobOnThread(*pJob, *mgr.pMainThread);
     }
     ResourceUnit* pUnit = mgr.units.Take();
     pQueue->Unlock();

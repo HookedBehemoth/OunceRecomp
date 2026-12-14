@@ -6,6 +6,7 @@
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
+#include "sead/sead_OffsetList.h"
 
 namespace game {
 
@@ -318,25 +319,17 @@ static_assert(NN_OFFSETOF(ActorModelShapeList, pParent) == 0x18);
 
 /// The scene's list of the blocks given a copy this frame (the scene's +0xaf8)
 struct BlockCopyList {
-    struct Node {
-        Node* pNext;
-        Node* pPrev;
-    };
     static constexpr s32 Capacity = 0x100;
 
     u8 reserved00[8];
     nn::os::MutexType mutex;                  // +0x08
     u8 reserved28[0x18];
-    Node* pHead;                              // +0x40
-    u8 reserved48[8];
-    s32 count;                                // +0x50
-    s32 nodeOffset;                           // +0x54: of a block's node in the block
+    sead::OffsetList<ActorTransformBlock> blocks;   // +0x40
     u8 reserved58[0x122 - 0x58];
     u8 copy;                                  // +0x122: the frame's copy
 };
 static_assert(NN_OFFSETOF(BlockCopyList, mutex) == 0x08);
-static_assert(NN_OFFSETOF(BlockCopyList, pHead) == 0x40);
-static_assert(NN_OFFSETOF(BlockCopyList, nodeOffset) == 0x54);
+static_assert(NN_OFFSETOF(BlockCopyList, blocks) == 0x40);
 static_assert(NN_OFFSETOF(BlockCopyList, copy) == 0x122);
 
 struct ActorFadeScene {

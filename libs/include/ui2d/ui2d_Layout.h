@@ -1,14 +1,10 @@
 #pragma once
 
 #include "nn/types.h"
+#include "nn/util/util_IntrusiveList.h"
 #include "ui2d/ui2d_Pane.h"
 
 namespace ui2d {
-
-struct LayoutListNode {
-    LayoutListNode* pPrev = nullptr;
-    LayoutListNode* pNext = nullptr;
-};
 
 /// A layout file's names
 struct LayoutResource {
@@ -84,18 +80,16 @@ public:
     /// The layouts that stand in the pane, in the list's order: function(layout)
     template <typename F>
     void ForEachChildLayout(s32 paneIndex, F&& function) const {
-        const auto* pEnd = reinterpret_cast<const Layout*>(&m_Children);
-        const Layout* pLayout = GetFirstChild();
-        while (pLayout != pEnd && pLayout->m_ParentPane < paneIndex) pLayout = pLayout->GetNext();
-        for (; pLayout != pEnd && pLayout->m_ParentPane == paneIndex; pLayout = pLayout->GetNext()) function(*pLayout);
+        auto it = m_Children.begin();
+        const auto end = m_Children.end();
+        while (it != end && it->m_ParentPane < paneIndex) ++it;
+        for (; it != end && it->m_ParentPane == paneIndex; ++it) function(*it);
     }
 
 private:
     static s32 ToIndex(u16 index) { return index == NoIndex ? -1 : index; }
-    const Layout* GetFirstChild() const { return reinterpret_cast<const Layout*>(m_Children.pNext); }
-    const Layout* GetNext() const { return reinterpret_cast<const Layout*>(m_Node.pNext); }
 
-    LayoutListNode m_Node;              // +0x000: in the list of the layout whose pane it is in
+    nn::util::IntrusiveListNode m_Node;   // +0x000: in the list of the layout whose pane it is in
     LayoutShared m_Shared;              // +0x010
     [[maybe_unused]] u8 m_Reserved0c8[0x30] = {};
     const LayoutNames* m_pNames = nullptr;   // +0x0f8
@@ -103,7 +97,7 @@ private:
     Pane* m_pRootParent = nullptr;      // +0x108
     const TreeNode* m_pTree = nullptr;  // +0x110
     [[maybe_unused]] u8 m_Reserved118[0x10] = {};
-    LayoutListNode m_Children;          // +0x128: the layouts in its panes, by the pane's index
+    nn::util::IntrusiveList<Layout, &Layout::m_Node> m_Children;   // +0x128: the layouts in its panes, by the pane's index
     u32 m_Flags = 0;                    // +0x138
     u16 m_PaneCount = 0;                // +0x13c
     s16 m_ParentPane = 0;               // +0x13e: the pane it is in

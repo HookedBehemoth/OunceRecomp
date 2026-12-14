@@ -16,7 +16,7 @@ struct HeapMgr {
     u8 unk00[8];
     Heap* pUnk08;   // +0x08: the current heap of a thread that is not one of sead's
 };
-static_assert(offsetof(HeapMgr, pUnk08) == 0x08);
+static_assert(NN_OFFSETOF(HeapMgr, pUnk08) == 0x08);
 
 /// The heap manager (null until it is made)
 __attribute__((weak)) extern HeapMgr* const s_pHeapMgr;

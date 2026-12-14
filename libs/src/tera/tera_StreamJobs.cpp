@@ -226,9 +226,7 @@ void StreamManager::RetireTexture(StreamTexture* texture, u32 noticeFlags) {
     nn::os::LockMutex(&mutex);
     if ((texture->state & StreamTexture::State_Kept) == 0) {
         sead::OffsetList<StreamJob>& list = second_jobs_by_name[texture->name_hash & 0xffu];
-        for (sead::ListNode* node = list.head.next; node != &list.head;) {
-            StreamJob* job = list.itemOf(node);
-            node = node->next;
+        for (StreamJob* job : list.robust()) {
             if ((job->info.flags & StreamJobInfo::Flag_Drop) != 0 || job->info.texture != texture) continue;
             second_jobs.erase(job);
             second_jobs_by_name[job->info.name_hash & 0xffu].erase(job);

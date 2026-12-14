@@ -354,15 +354,12 @@ s32 ResourceSource::ClearCache(s32 count) {
     if (count < 0) {
         // all of them: the ones still cached off their trees (the others off the cache), then each let go
         nn::os::LockMutex(&s_UnitTreeMutex);
-        for (sead::ListNode* pNode = unheld.head.next; pNode != &unheld.head;) {
-            sead::ListNode* pNext = pNode->next;
-            ResourceUnit* pUnit = unheld.itemOf(pNode);
+        for (ResourceUnit* pUnit : unheld.robust()) {
             if (pUnit->unk02 == 1) {
                 pUnit->LeaveTree();
             } else {
                 unheld.erase(pUnit);
             }
-            pNode = pNext;
         }
         nn::os::UnlockMutex(&s_UnitTreeMutex);
         for (ResourceUnit* pUnit = unheld.popFront(); pUnit != nullptr; pUnit = unheld.popFront()) {
@@ -386,13 +383,11 @@ s32 ResourceSource::ClearCache(s32 count) {
             } else {
                 HeapHeader* pLocked = reinterpret_cast<HeapHeader*>(pHeap);
                 if ((pLocked->flags & HeapHeader::Flag_Locked) != 0) nn::os::LockMutex(&pLocked->mutex);
-                const PagedHeap::PageNode* pNode = pPaged->pages.pNext;
-                const PagedHeap::PageNode* pEnd = pPaged->pages.pPrev->pNext;
-                if (pNode == pEnd) {
+                if (pPaged->pages.empty()) {
                     isBelowHigh = high != 0;
                 } else {
-                    for (; pNode != pEnd; pNode = pNode->pNext) {
-                        const u64 free = pPaged->GetPage(pNode)->freeSize;
+                    for (const PagedHeap::Page* pPage : pPaged->pages.reversed()) {
+                        const u64 free = pPage->freeSize;
                         isBelowHigh = isBelowHigh && free < high;
                         if (free >= wanted) {
                             if ((pLocked->flags & HeapHeader::Flag_Locked) != 0) nn::os::UnlockMutex(&pLocked->mutex);

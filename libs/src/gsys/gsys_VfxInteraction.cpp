@@ -173,8 +173,7 @@ void InteractionModule::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle,
         const f32 height = s_pVfxGsys->focusBits != VfxGsysState::NoFocus ? s_pVfxGsys->focusY : s_pVfxGsys->centre.y;
         if (nn::util::math::fabs(world.y - height) < kWindHeightRange) {
             const f32 velocity = *m_pWindVelocityIntensity;
-            auto& queue = *reinterpret_cast<FluidPushQueue*>(reinterpret_cast<u8*>(&pScene->pFluid->forceBlocks[kWindQueue]) -
-                                                             NN_OFFSETOF(FluidPushQueue, block));
+            FluidPushQueue& queue = pScene->pFluid->forceQueues[kWindQueue];
             queue.Push({
                 .next = kWindQueue,
                 .x = world.x,

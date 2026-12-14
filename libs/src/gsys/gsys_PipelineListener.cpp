@@ -50,31 +50,26 @@ using Callback = PipelineCallback;
 
 
 /// Who listens to a call: called with the mutex held
-struct CallListeners {
-    struct Slot {
-        u8 unk00[8] = {};
-        Callback callback;   // +0x08
-    };
+struct CallListenerSlot {
+    u8 unk00[8] = {};
+    Callback callback;   // +0x08
+};
 
-    sead::ListNode head{};        // +0x00
-    s32 count = 0;                // +0x10
-    s32 nodeOffset = 0;           // +0x14: of the node in its slot
+struct CallListeners {
+    sead::OffsetList<CallListenerSlot> slots{};   // +0x00
     nn::os::MutexType mutex;      // +0x18
     u8 unk38[0x18] = {};
 
     template <typename Function>
     void ForEach(Function function);
 };
-static_assert(NN_OFFSETOF(CallListeners, nodeOffset) == 0x14);
 static_assert(NN_OFFSETOF(CallListeners, mutex) == 0x18);
 static_assert(sizeof(CallListeners) == 0x50);
 
 template <typename Function>
 void CallListeners::ForEach(Function function) {
     nn::os::LockMutex(&mutex);
-    for (sead::ListNode* pNode = head.next; pNode != &head; pNode = pNode->next) {
-        function(reinterpret_cast<const Slot*>(reinterpret_cast<u8*>(pNode) - nodeOffset)->callback);
-    }
+    for (const CallListenerSlot* pSlot : slots) function(pSlot->callback);
     nn::os::UnlockMutex(&mutex);
 }
 

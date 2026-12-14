@@ -54,14 +54,7 @@ bool CubeUnitPool::LinkRequest(CubeUnit& unit) {
     mutex.Lock();
     bool linked = false;
     if (IsLinkable(unit) && unit.entry == 0) {
-        auto* pNode = reinterpret_cast<CubeListNode*>(reinterpret_cast<u8*>(&unit) +
-                                                      static_cast<s64>(requestNodeOffset));
-        CubeListNode* const pLast = requests.pPrev;
-        requests.pPrev = pNode;
-        pNode->pPrev = pLast;
-        pNode->pNext = &requests;
-        if (pLast) pLast->pNext = pNode;
-        requestCount += 1;
+        requests.pushBack(&unit);
         linked = true;
     }
     mutex.Unlock();
@@ -70,22 +63,7 @@ bool CubeUnitPool::LinkRequest(CubeUnit& unit) {
 
 void CubeUnitPool::RequestUnit(CubeEntry& entry, s32 face, u32 index) {
     mutex.Lock();
-    CubeListNode* pNode = nullptr;
-    if (requestCount >= 1) {
-        pNode = requests.pNext;
-        CubeListNode* const pPrev = pNode->pPrev;
-        CubeListNode* const pNext = pNode->pNext;
-        if (pPrev) pPrev->pNext = pNext;
-        if (pNext) pNext->pPrev = pNode->pPrev;
-        pNode->pPrev = nullptr;
-        pNode->pNext = nullptr;
-        requestCount -= 1;
-    }
-
-    CubeUnit* pUnit = nullptr;
-    if (pNode) {
-        pUnit = reinterpret_cast<CubeUnit*>(reinterpret_cast<u8*>(pNode) - static_cast<s64>(requestNodeOffset));
-    }
+    CubeUnit* const pUnit = requests.popFront();
 
     if (pUnit) {
         const u32 c8 = pUnit->unk29c8;
@@ -140,26 +118,12 @@ void CubeUnitPool::RequestUnit(CubeEntry& entry, s32 face, u32 index) {
 }
 
 CubeUnit& CubeUnitPool::GetUnit(u32 index) {
-    CubeListNode* pNode = &units;
-    if (index < (unitCount >> 1)) {
-        for (u32 i = index + 1; i != 0; --i) pNode = pNode->pNext;
-    } else {
-        const s32 remaining = static_cast<s32>(unitCount - index) - 1;
-        for (s32 i = remaining > 0 ? remaining : 0; i >= 0; --i) pNode = pNode->pPrev;
-    }
-    return *reinterpret_cast<CubeUnit*>(reinterpret_cast<u8*>(pNode) - static_cast<s64>(unitNodeOffset));
+    return *units.nearest(index);
 }
 
 void CubeUnitPool::ClearRequests() {
     mutex.Lock();
-    for (CubeListNode* pNode = requests.pNext; pNode != &requests;) {
-        CubeListNode* pNext = pNode->pNext;
-        *pNode = {};
-        pNode = pNext;
-    }
-    requestCount = 0;
-    requests.pNext = &requests;
-    requests.pPrev = &requests;
+    requests.clear();
     mutex.Unlock();
 }
 
@@ -167,7 +131,7 @@ bool CubeProbeCopy::UpdateUnitPosition() {
     const u32 oFlags = flags;
     if ((oFlags & CubeCopyFlag::kEnabled) == 0) return false;
     CubeUnitPool* const pPool = pOwner;
-    if (pPool->unitCount < 2) return false;
+    if (pPool->units.count < 2) return false;
 
     CubeUnit* const pUnit = &pPool->GetUnit(sourceIndex);
     const u32 uFlags = pUnit->flags;
@@ -238,7 +202,7 @@ void CubeProbeCopy::UpdateBlend() {
 }
 
 void CubeProbeCopy::Update(const f32 (&newPosition)[3]) {
-    if ((flags & CubeCopyFlag::kEnabled) == 0 || (flags & CubeCopyFlag::kDisabled) != 0 || pOwner->unitCount < 2) {
+    if ((flags & CubeCopyFlag::kEnabled) == 0 || (flags & CubeCopyFlag::kDisabled) != 0 || pOwner->units.count < 2) {
         flags &= ~CubeCopyFlag::kStarted;
         return;
     }
@@ -266,7 +230,7 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
     u32 given = 0;
     for (u32 index = 0; index < static_cast<u64>(static_cast<s64>(entryCount)); ++index) {
         CubeEntry& entry = pEntries[index];
-        if (entry.pUnit == nullptr && pool.requestCount != 0) {
+        if (entry.pUnit == nullptr && pool.requests.count != 0) {
             pool.RequestUnit(entry, -1, index);
             entry.filterWhenDone = 0;
             entry.faceBegin = 0;

@@ -157,11 +157,8 @@ void MemoryPoolHeap::Make(MemoryPoolHeapGroup* pGroup, void* pStorage, u64 size,
     m_RoomNode = {};
     m_pVirtuals = engine::pPoolHeapVirtuals;
     // (the node offset -1 until the class's own is set)
-    m_Blocks.count = 0;
-    m_Blocks.offset = -1;
+    m_Blocks.init(-1);
     m_Size = size;
-    m_Blocks.head.prev = &m_Blocks.head;
-    m_Blocks.head.next = &m_Blocks.head;
     m_Flags = blockSize == 0 ? kSizedFlags | Flag_NoBlockSize : kSizedFlags;
     // (the game's empty name, which the caller's replaces before anything reads it, is not stored)
     m_MemoryPool.Initialize(pStorage, size, request);

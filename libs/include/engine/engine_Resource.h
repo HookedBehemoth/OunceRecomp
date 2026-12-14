@@ -43,7 +43,7 @@ struct ResourceSourceInfo {
     u8 unk00[0x20];
     const char* pName;   // +0x20: "Audio...", "Sound..." mark failures by kind
 };
-static_assert(offsetof(ResourceSourceInfo, pName) == 0x20);
+static_assert(NN_OFFSETOF(ResourceSourceInfo, pName) == 0x20);
 
 /// The heap a unit's resource is made with: a request's (one of the manager's heap pool's objects), or the unit's own
 /// copy of it in the unit's allocator; the resource reads it while it is made or set up. An engine class, not a sead
@@ -77,8 +77,8 @@ struct GUEST_CLASS(vt_res_root, vt_res_binary, vt_res_binary_b, vt_res_pack) Res
     /// The alignment its file wants (the engine's classes: 4)
     GUEST_VIRTUAL(0x20) s32 GetLoadDataAlignment();
 };
-static_assert(offsetof(Resource, pData) == 0x08);
-static_assert(offsetof(Resource, pHeap) == 0x20);
+static_assert(NN_OFFSETOF(Resource, pData) == 0x08);
+static_assert(NN_OFFSETOF(Resource, pHeap) == 0x20);
 
 /// The engine's binary file resources: made of their file, then set up (the base class's functions answer true)
 struct GUEST_CLASS(vt_res_binary, vt_res_binary_b) BinaryResource : Resource {
@@ -102,7 +102,7 @@ struct GUEST_CLASS(vt_res_pack) PackResource : Resource {
     u8 unk28[0x38 - 0x28];
     s32 fileCount;         // +0x38
 };
-static_assert(offsetof(PackResource, fileCount) == 0x38);
+static_assert(NN_OFFSETOF(PackResource, fileCount) == 0x38);
 
 /// What the engine reads and sets of a heap of its own (a sead heap: a unit's allocator, a paged heap): its lock and
 /// flags
@@ -114,8 +114,8 @@ struct HeapHeader {
     nn::os::MutexType mutex;     // +0x88: taken when Flag_Locked
     u32 flags;                   // +0xa8
 };
-static_assert(offsetof(HeapHeader, mutex) == 0x88);
-static_assert(offsetof(HeapHeader, flags) == 0xa8);
+static_assert(NN_OFFSETOF(HeapHeader, mutex) == 0x88);
+static_assert(NN_OFFSETOF(HeapHeader, flags) == 0xa8);
 
 /// A heap that keeps its blocks in 64 KB pages of 4 KB cells, larger blocks in a tree (an engine class, a sead heap)
 struct PagedHeap : sead::Heap {
@@ -129,11 +129,6 @@ struct PagedHeap : sead::Heap {
         uintptr_t address;       // +0x18
         u64 size;                // +0x20
     };
-    /// A page's link in the heap's ring of pages (at pageNodeOffset in the page)
-    struct PageNode {
-        const PageNode* pNext;
-        const PageNode* pPrev;   // +0x08
-    };
     /// What the engine reads of a page
     struct Page {
         u8 unk00[0x18];
@@ -143,28 +138,21 @@ struct PagedHeap : sead::Heap {
     /// The size of the block at the address: a cell's count (4 KB each) in its page's table at +0x14 (a nibble a cell),
     /// else the tree's block, which is there
     u64 GetBlockSize(uintptr_t address);
-    /// The page of a node of the ring
-    const Page* GetPage(const PageNode* pNode) const {
-        return reinterpret_cast<const Page*>(reinterpret_cast<const u8*>(pNode) - pageNodeOffset);
-    }
 
     u8 unk00[0x88];
     nn::os::MutexType mutex;     // +0x88: taken when Flag_Locked
     u32 flags;                   // +0xa8
     u8 unkac[0xb0 - 0xac];
-    PageNode pages;              // +0xb0: the ring's root (pNext the first page)
-    u8 unkc0[4];
-    s32 pageNodeOffset;          // +0xc4
+    sead::OffsetList<Page> pages;   // +0xb0: its pages (the engine reads them from the last)
     u8 unkc8[0xf8 - 0xc8];
     const Block* pBlocks;        // +0xf8
 };
-static_assert(offsetof(PagedHeap, mutex) == 0x88);
-static_assert(offsetof(PagedHeap, flags) == 0xa8);
-static_assert(offsetof(PagedHeap, pages) == 0xb0);
-static_assert(offsetof(PagedHeap, pageNodeOffset) == 0xc4);
-static_assert(offsetof(PagedHeap, pBlocks) == 0xf8);
-static_assert(offsetof(PagedHeap::Block, address) == 0x18);
-static_assert(offsetof(PagedHeap::Page, freeSize) == 0x18);
+static_assert(NN_OFFSETOF(PagedHeap, mutex) == 0x88);
+static_assert(NN_OFFSETOF(PagedHeap, flags) == 0xa8);
+static_assert(NN_OFFSETOF(PagedHeap, pages) == 0xb0);
+static_assert(NN_OFFSETOF(PagedHeap, pBlocks) == 0xf8);
+static_assert(NN_OFFSETOF(PagedHeap::Block, address) == 0x18);
+static_assert(NN_OFFSETOF(PagedHeap::Page, freeSize) == 0x18);
 
 struct ResourceUnit;
 
@@ -213,15 +201,15 @@ struct ResourceSource {
     u8 unk98[8];
     u64 countedSizes[2];                // +0xa0: its units' allocators' memory (ResourceUnit::CountMemory)
 };
-static_assert(offsetof(ResourceSource, flags) == 0x10);
-static_assert(offsetof(ResourceSource, pHeap) == 0x18);
-static_assert(offsetof(ResourceSource, wantedFree) == 0x20);
-static_assert(offsetof(ResourceSource, units) == 0x38);
-static_assert(offsetof(ResourceSource, unheld) == 0x50);
-static_assert(offsetof(ResourceSource, hasFailed) == 0x68);
-static_assert(offsetof(ResourceSource, mutex) == 0x70);
-static_assert(offsetof(ResourceSource, freeSize) == 0x90);
-static_assert(offsetof(ResourceSource, countedSizes) == 0xa0);
+static_assert(NN_OFFSETOF(ResourceSource, flags) == 0x10);
+static_assert(NN_OFFSETOF(ResourceSource, pHeap) == 0x18);
+static_assert(NN_OFFSETOF(ResourceSource, wantedFree) == 0x20);
+static_assert(NN_OFFSETOF(ResourceSource, units) == 0x38);
+static_assert(NN_OFFSETOF(ResourceSource, unheld) == 0x50);
+static_assert(NN_OFFSETOF(ResourceSource, hasFailed) == 0x68);
+static_assert(NN_OFFSETOF(ResourceSource, mutex) == 0x70);
+static_assert(NN_OFFSETOF(ResourceSource, freeSize) == 0x90);
+static_assert(NN_OFFSETOF(ResourceSource, countedSizes) == 0xa0);
 
 /// A handle's wait for the job that loads its resource (the engine's job queue)
 using ResourceTicket = engine::JobTicket;
@@ -293,9 +281,9 @@ struct Handle {
     ResourceUnit* pUnit = nullptr;   // +0x08
     ResourceTicket ticket = {};      // +0x10
 };
-static_assert(offsetof(Handle, status) == 0x04);
-static_assert(offsetof(Handle, pUnit) == 0x08);
-static_assert(offsetof(Handle, ticket) == 0x10);
+static_assert(NN_OFFSETOF(Handle, status) == 0x04);
+static_assert(NN_OFFSETOF(Handle, pUnit) == 0x08);
+static_assert(NN_OFFSETOF(Handle, ticket) == 0x10);
 static_assert(sizeof(Handle) == 0x28);
 
 /// LoadArg::Kind_Shared's
@@ -304,8 +292,8 @@ struct SharedLoadArg : LoadArg {
     const Handle* pShared = nullptr;   // +0x18: whose unit is taken
     UnitHeap* pHeap = nullptr;         // +0x20: what the handle's update makes its resource with
 };
-static_assert(offsetof(SharedLoadArg, pShared) == 0x18);
-static_assert(offsetof(SharedLoadArg, pHeap) == 0x20);
+static_assert(NN_OFFSETOF(SharedLoadArg, pShared) == 0x18);
+static_assert(NN_OFFSETOF(SharedLoadArg, pHeap) == 0x20);
 
 /// A unit's link in its table's tree, ordered by the path's hash, then the path (the engine's red-black tree)
 struct UnitTreeNode : sead::TreeNode {
@@ -314,8 +302,8 @@ struct UnitTreeNode : sead::TreeNode {
     ResourceUnit* pUnit;    // +0x28
     UnitTree* pTree;        // +0x30: the tree it was linked in
 };
-static_assert(offsetof(UnitTreeNode, hash) == 0x18);
-static_assert(offsetof(UnitTreeNode, pTree) == 0x30);
+static_assert(NN_OFFSETOF(UnitTreeNode, hash) == 0x18);
+static_assert(NN_OFFSETOF(UnitTreeNode, pTree) == 0x30);
 static_assert(sizeof(UnitTreeNode) == 0x38);
 
 /// The units of a table by path (the engine's tree: its own insert, InsertUnitNode, and erase, EraseUnitNode)
@@ -327,8 +315,8 @@ struct UnitTree {
     sead::TreeNode* pRoot;   // +0x08
     s32 count;               // +0x10
 };
-static_assert(offsetof(UnitTree, pRoot) == 0x08);
-static_assert(offsetof(UnitTree, count) == 0x10);
+static_assert(NN_OFFSETOF(UnitTree, pRoot) == 0x08);
+static_assert(NN_OFFSETOF(UnitTree, count) == 0x10);
 
 /// The units of one share of the paths (the owner picks it by the path)
 struct UnitTable {
@@ -340,7 +328,7 @@ struct UnitTable {
     u8 unk00[8];
     UnitTree tree;   // +0x08
 };
-static_assert(offsetof(UnitTable, tree) == 0x08);
+static_assert(NN_OFFSETOF(UnitTable, tree) == 0x08);
 
 /// A unit: one loaded (or loading) resource; the manager's array holds them
 struct ResourceUnit {
@@ -511,36 +499,36 @@ struct ResourceUnit {
     u8 unk2ec[0x390 - 0x2ec];
     sead::Heap* pAllocator;     // +0x390: the resource's
 };
-static_assert(offsetof(ResourceUnit, flags04) == 0x04);
-static_assert(offsetof(ResourceUnit, flags0c) == 0x0c);
-static_assert(offsetof(ResourceUnit, status) == 0x10);
-static_assert(offsetof(ResourceUnit, kind) == 0x07);
-static_assert(offsetof(ResourceUnit, pSource) == 0x18);
-static_assert(offsetof(ResourceUnit, pOwner) == 0x20);
-static_assert(offsetof(ResourceUnit, pOwnHeap) == 0x70);
-static_assert(offsetof(ResourceUnit, finishers) == 0x2a8);
-static_assert(offsetof(ResourceUnit, madeEvent) == 0x2d0);
-static_assert(offsetof(ResourceUnit, pAllocator) == 0x390);
-static_assert(offsetof(ResourceUnit, pResource) == 0x30);
-static_assert(offsetof(ResourceUnit, holders) == 0x90);
-static_assert(offsetof(ResourceUnit, users) == 0x94);
-static_assert(offsetof(ResourceUnit, loadJob) == 0xd0);
-static_assert(offsetof(ResourceUnit, secondJob) == 0x158);
-static_assert(offsetof(ResourceUnit, pPath) == 0x2e0);
-static_assert(offsetof(ResourceUnit, alignment) == 0x14);
-static_assert(offsetof(ResourceUnit, packHandle) == 0x38);
-static_assert(offsetof(ResourceUnit, pPackResource) == 0x60);
-static_assert(offsetof(ResourceUnit, pTable) == 0x68);
-static_assert(offsetof(ResourceUnit, pFactory) == 0x78);
-static_assert(offsetof(ResourceUnit, sizeExtra) == 0x98);
-static_assert(offsetof(ResourceUnit, cacheNode) == 0xc0);
-static_assert(offsetof(ResourceUnit, unheldNode) == 0xb0);
-static_assert(offsetof(ResourceUnit, pDevice) == 0x80);
-static_assert(offsetof(ResourceUnit, fileSize) == 0x88);
-static_assert(offsetof(ResourceUnit, releaseJob) == 0x1e0);
-static_assert(offsetof(ResourceUnit, treeNode) == 0x270);
-static_assert(offsetof(ResourceUnit, secondJobUsers) == 0x2ac);
-static_assert(offsetof(ResourceUnit, pathCapacity) == 0x2e8);
+static_assert(NN_OFFSETOF(ResourceUnit, flags04) == 0x04);
+static_assert(NN_OFFSETOF(ResourceUnit, flags0c) == 0x0c);
+static_assert(NN_OFFSETOF(ResourceUnit, status) == 0x10);
+static_assert(NN_OFFSETOF(ResourceUnit, kind) == 0x07);
+static_assert(NN_OFFSETOF(ResourceUnit, pSource) == 0x18);
+static_assert(NN_OFFSETOF(ResourceUnit, pOwner) == 0x20);
+static_assert(NN_OFFSETOF(ResourceUnit, pOwnHeap) == 0x70);
+static_assert(NN_OFFSETOF(ResourceUnit, finishers) == 0x2a8);
+static_assert(NN_OFFSETOF(ResourceUnit, madeEvent) == 0x2d0);
+static_assert(NN_OFFSETOF(ResourceUnit, pAllocator) == 0x390);
+static_assert(NN_OFFSETOF(ResourceUnit, pResource) == 0x30);
+static_assert(NN_OFFSETOF(ResourceUnit, holders) == 0x90);
+static_assert(NN_OFFSETOF(ResourceUnit, users) == 0x94);
+static_assert(NN_OFFSETOF(ResourceUnit, loadJob) == 0xd0);
+static_assert(NN_OFFSETOF(ResourceUnit, secondJob) == 0x158);
+static_assert(NN_OFFSETOF(ResourceUnit, pPath) == 0x2e0);
+static_assert(NN_OFFSETOF(ResourceUnit, alignment) == 0x14);
+static_assert(NN_OFFSETOF(ResourceUnit, packHandle) == 0x38);
+static_assert(NN_OFFSETOF(ResourceUnit, pPackResource) == 0x60);
+static_assert(NN_OFFSETOF(ResourceUnit, pTable) == 0x68);
+static_assert(NN_OFFSETOF(ResourceUnit, pFactory) == 0x78);
+static_assert(NN_OFFSETOF(ResourceUnit, sizeExtra) == 0x98);
+static_assert(NN_OFFSETOF(ResourceUnit, cacheNode) == 0xc0);
+static_assert(NN_OFFSETOF(ResourceUnit, unheldNode) == 0xb0);
+static_assert(NN_OFFSETOF(ResourceUnit, pDevice) == 0x80);
+static_assert(NN_OFFSETOF(ResourceUnit, fileSize) == 0x88);
+static_assert(NN_OFFSETOF(ResourceUnit, releaseJob) == 0x1e0);
+static_assert(NN_OFFSETOF(ResourceUnit, treeNode) == 0x270);
+static_assert(NN_OFFSETOF(ResourceUnit, secondJobUsers) == 0x2ac);
+static_assert(NN_OFFSETOF(ResourceUnit, pathCapacity) == 0x2e8);
 static_assert(sizeof(ResourceUnit) == 0x398);
 
 /// LoadArg::Kind_Owned's
@@ -549,8 +537,8 @@ struct OwnedLoadArg : LoadArg {
     const char* pLabel = nullptr;       // +0x18
     UnitHeap* pHeap = nullptr;          // +0x20: what the handle's update makes the resource with
 };
-static_assert(offsetof(OwnedLoadArg, pLabel) == 0x18);
-static_assert(offsetof(OwnedLoadArg, pHeap) == 0x20);
+static_assert(NN_OFFSETOF(OwnedLoadArg, pLabel) == 0x18);
+static_assert(NN_OFFSETOF(OwnedLoadArg, pHeap) == 0x20);
 
 /// A file load's settings (FileLoadArg's; a request copies them whole)
 struct FileLoadSettings {
@@ -582,11 +570,11 @@ struct FileLoadArg : LoadArg {
     FileLoadSettings settings;   // +0x18
     const char* pLabel;          // +0x60: the engine's empty string: the request takes the path
 };
-static_assert(offsetof(FileLoadArg, pOwnerName) == 0x10);
-static_assert(offsetof(FileLoadArg, settings) == 0x18);
-static_assert(offsetof(FileLoadArg, settings) + offsetof(FileLoadSettings, pPack) == 0x48);
-static_assert(offsetof(FileLoadArg, settings) + offsetof(FileLoadSettings, pHeap) == 0x58);
-static_assert(offsetof(FileLoadArg, pLabel) == 0x60);
+static_assert(NN_OFFSETOF(FileLoadArg, pOwnerName) == 0x10);
+static_assert(NN_OFFSETOF(FileLoadArg, settings) == 0x18);
+static_assert(NN_OFFSETOF(FileLoadArg, settings) + NN_OFFSETOF(FileLoadSettings, pPack) == 0x48);
+static_assert(NN_OFFSETOF(FileLoadArg, settings) + NN_OFFSETOF(FileLoadSettings, pHeap) == 0x58);
+static_assert(NN_OFFSETOF(FileLoadArg, pLabel) == 0x60);
 static_assert(sizeof(FileLoadArg) == 0x68);
 
 /// The manager's load job's description: the request run for the handle
@@ -596,8 +584,8 @@ struct LoadJobArg : engine::JobArg {
     FileLoadArg* pRequest = nullptr;     // +0x58
     bool isOwned = false;                // +0x60: the argument was an OwnedLoadArg
 };
-static_assert(offsetof(LoadJobArg, pHandle) == 0x48);
-static_assert(offsetof(LoadJobArg, isOwned) == 0x60);
+static_assert(NN_OFFSETOF(LoadJobArg, pHandle) == 0x48);
+static_assert(NN_OFFSETOF(LoadJobArg, isOwned) == 0x60);
 static_assert(sizeof(LoadJobArg) == 0x68);
 
 /// A pool's job that holds a handle (the engine's base of the manager's pool jobs)
@@ -613,14 +601,14 @@ struct GUEST_CLASS(vt_res_handle_job) HandleJob : engine::PoolJob {
     /// elsewhere by an "Unload(ForSync)" job for the main thread (job_release_handle)
     GUEST_REPLACE(job_release_handle) void ReleaseHandle();
 };
-static_assert(offsetof(HandleJob, handle) == 0xa0);
+static_assert(NN_OFFSETOF(HandleJob, handle) == 0xa0);
 
 /// A table's object of one thread, in the table's tree by the thread
 struct ThreadContextNode : sead::TreeNode {
     uintptr_t thread;   // +0x18: the key (the gsys thread object)
     void* pContext;     // +0x20
 };
-static_assert(offsetof(ThreadContextNode, pContext) == 0x20);
+static_assert(NN_OFFSETOF(ThreadContextNode, pContext) == 0x20);
 
 /// A table of objects, one per thread, made on a thread's first ask (GetThreadContext): the calling
 /// thread's object cached in a TLS slot, else found in the tree by the thread under the mutex
@@ -636,9 +624,9 @@ struct ThreadContextTable {
     /// The thread's node in the tree, or null (under the mutex)
     const ThreadContextNode* FindNode(uintptr_t thread) const;
 };
-static_assert(offsetof(ThreadContextTable, pRegistry) == 0x08);
-static_assert(offsetof(ThreadContextTable, mutex) == 0x10);
-static_assert(offsetof(ThreadContextTable, pRoot) == 0x30);
+static_assert(NN_OFFSETOF(ThreadContextTable, pRegistry) == 0x08);
+static_assert(NN_OFFSETOF(ThreadContextTable, mutex) == 0x10);
+static_assert(NN_OFFSETOF(ThreadContextTable, pRoot) == 0x30);
 
 /// The manager's per-thread context that raises a load's priority while depth > 0
 struct PriorityContext {
@@ -661,10 +649,10 @@ struct UnitRequest {
     u8 priority;           // +0x150: 0..4
     u8 isOwned;            // +0x151: an OwnedLoadArg's: only a unit already there
 };
-static_assert(offsetof(UnitRequest, pHandle) == 0x30);
-static_assert(offsetof(UnitRequest, request) == 0xe8);
-static_assert(offsetof(UnitRequest, priority) == 0x150);
-static_assert(offsetof(UnitRequest, isOwned) == 0x151);
+static_assert(NN_OFFSETOF(UnitRequest, pHandle) == 0x30);
+static_assert(NN_OFFSETOF(UnitRequest, request) == 0xe8);
+static_assert(NN_OFFSETOF(UnitRequest, priority) == 0x150);
+static_assert(NN_OFFSETOF(UnitRequest, isOwned) == 0x151);
 
 /// What a unit is allocated with (ResourceMgr::AllocateUnit)
 struct UnitDesc {
@@ -694,10 +682,10 @@ struct UnitDesc {
     u8 unk59[7];
     const char* pName;     // +0x60
 };
-static_assert(offsetof(UnitDesc, unk0c) == 0x0c);
-static_assert(offsetof(UnitDesc, pHandle) == 0x18);
-static_assert(offsetof(UnitDesc, pRequest) == 0x38);
-static_assert(offsetof(UnitDesc, pPath) == 0x50);
+static_assert(NN_OFFSETOF(UnitDesc, unk0c) == 0x0c);
+static_assert(NN_OFFSETOF(UnitDesc, pHandle) == 0x18);
+static_assert(NN_OFFSETOF(UnitDesc, pRequest) == 0x38);
+static_assert(NN_OFFSETOF(UnitDesc, pPath) == 0x50);
 static_assert(sizeof(UnitDesc) == 0x68);
 
 struct UnitAllocArg {
@@ -748,7 +736,7 @@ struct UnitRing {
 private:
     Cell& GetCell(u64 position) const;
 };
-static_assert(offsetof(UnitRing, pCells) == 0x08);
+static_assert(NN_OFFSETOF(UnitRing, pCells) == 0x08);
 static_assert(sizeof(UnitRing) == 0x20);
 
 /// The manager's units: those never used on the free list, the let go ones on the ring
@@ -763,10 +751,10 @@ struct UnitPool {
     /// A free unit, else a released one (its release job waited for, it goes on the free list), else null (f_801aef70)
     GUEST_REPLACE(resource_unit_pool_take) ResourceUnit* Take();
 };
-static_assert(offsetof(UnitPool, capacity) == 0x10);
-static_assert(offsetof(UnitPool, recycled) == 0x18);
-static_assert(offsetof(UnitPool, count) == 0x40);
-static_assert(offsetof(UnitPool, pUnits) == 0x48);
+static_assert(NN_OFFSETOF(UnitPool, capacity) == 0x10);
+static_assert(NN_OFFSETOF(UnitPool, recycled) == 0x18);
+static_assert(NN_OFFSETOF(UnitPool, count) == 0x40);
+static_assert(NN_OFFSETOF(UnitPool, pUnits) == 0x48);
 
 /// The manager's pool of request heaps (+0x20): fixed-size objects
 struct HeapPool {
@@ -779,8 +767,8 @@ struct HeapPool {
     /// The object destroyed in place (UnitHeap::Finalize) and its entry freed; one outside the pool is left (false)
     bool Free(UnitHeap* pObject);
 };
-static_assert(offsetof(HeapPool, count) == 0x18);
-static_assert(offsetof(HeapPool, pObjects) == 0x20);
+static_assert(NN_OFFSETOF(HeapPool, count) == 0x18);
+static_assert(NN_OFFSETOF(HeapPool, pObjects) == 0x20);
 
 /// A registered factory, whatever its class: its extension at +0x40. Its virtual functions are the game's (the
 /// factories' root: vt_res_factory)
@@ -794,7 +782,7 @@ struct GUEST_CLASS(vt_res_factory) Factory {
     u8 unk00[0x40];
     sead::BufferedSafeString name;  // +0x40: the extension it makes resources of (no dot)
 };
-static_assert(offsetof(Factory, name) == 0x40);
+static_assert(NN_OFFSETOF(Factory, name) == 0x40);
 static_assert(sizeof(Factory) == 0x50);
 
 /// What a factory gives a load (the resource factory class; FactoryEntry the table's)
@@ -808,9 +796,9 @@ struct ResourceFactory : Factory {
     u8 unk85;           // +0x85
     u8 noSetUp;         // +0x86
 };
-static_assert(offsetof(ResourceFactory, name) == 0x40);
-static_assert(offsetof(ResourceFactory, alignment) == 0x80);
-static_assert(offsetof(ResourceFactory, noSetUp) == 0x86);
+static_assert(NN_OFFSETOF(ResourceFactory, name) == 0x40);
+static_assert(NN_OFFSETOF(ResourceFactory, alignment) == 0x80);
+static_assert(NN_OFFSETOF(ResourceFactory, noSetUp) == 0x86);
 
 /// The factory table's entry of a path (its extension's): a factory's settings. In the table's pool a free one's first
 /// word links the next free one
@@ -823,7 +811,7 @@ struct FactoryEntry {
     u8 noSetUp;         // +0x12
     u8 unk13[5];
 };
-static_assert(offsetof(FactoryEntry, noSetUp) == 0x12);
+static_assert(NN_OFFSETOF(FactoryEntry, noSetUp) == 0x12);
 static_assert(sizeof(FactoryEntry) == 0x18);
 
 /// The table's index of an extension's hash (sorted by hash)
@@ -841,25 +829,21 @@ struct FactoryNameEntry {
     u8 index;                        // +0x30: its entry's (0xff: none)
     u8 unk31[7];
 };
-static_assert(offsetof(FactoryNameEntry, index) == 0x30);
+static_assert(NN_OFFSETOF(FactoryNameEntry, index) == 0x30);
 static_assert(sizeof(FactoryNameEntry) == 0x38);
 
 /// A registered factory in its registry's list
-struct FactoryRegistryNode {
-    sead::ListNode node;     // +0x00
-    const Factory* pFactory; // +0x10
-};
-static_assert(offsetof(FactoryRegistryNode, pFactory) == 0x10);
+using FactoryRegistryNode = sead::TListNode<const Factory*>;
+static_assert(NN_OFFSETOF(FactoryRegistryNode, data) == 0x10);
 
 /// Where the factories are registered: a list of them (node +0x10 the factory), its lock and its version
 struct FactoryRegistry {
-    sead::ListNode list;                 // +0x00: the list's end (next: the first)
-    u8 unk10[8];
+    sead::TList<const Factory*> list;    // +0x00
     nn::os::ReaderWriterLockType lock;   // +0x18
     s32 version;                         // +0x48: moves when the list changes
 };
-static_assert(offsetof(FactoryRegistry, lock) == 0x18);
-static_assert(offsetof(FactoryRegistry, version) == 0x48);
+static_assert(NN_OFFSETOF(FactoryRegistry, lock) == 0x18);
+static_assert(NN_OFFSETOF(FactoryRegistry, version) == 0x48);
 
 /// The manager's factories by extension (+0x000), rebuilt when its registry's version moved
 struct FactoryTable {
@@ -880,14 +864,14 @@ struct FactoryTable {
     const Factory* pReplacedFactory;          // +0x70: its entry gets pReplacement instead
     const Factory* pReplacement;              // +0x78
 };
-static_assert(offsetof(FactoryTable, ppEntries) == 0x10);
-static_assert(offsetof(FactoryTable, lastHash) == 0x28);
-static_assert(offsetof(FactoryTable, hashCount) == 0x38);
-static_assert(offsetof(FactoryTable, hashes) == 0x40);
-static_assert(offsetof(FactoryTable, nameCount) == 0x50);
-static_assert(offsetof(FactoryTable, names) == 0x58);
-static_assert(offsetof(FactoryTable, pRegistry) == 0x68);
-static_assert(offsetof(FactoryTable, pReplacement) == 0x78);
+static_assert(NN_OFFSETOF(FactoryTable, ppEntries) == 0x10);
+static_assert(NN_OFFSETOF(FactoryTable, lastHash) == 0x28);
+static_assert(NN_OFFSETOF(FactoryTable, hashCount) == 0x38);
+static_assert(NN_OFFSETOF(FactoryTable, hashes) == 0x40);
+static_assert(NN_OFFSETOF(FactoryTable, nameCount) == 0x50);
+static_assert(NN_OFFSETOF(FactoryTable, names) == 0x58);
+static_assert(NN_OFFSETOF(FactoryTable, pRegistry) == 0x68);
+static_assert(NN_OFFSETOF(FactoryTable, pReplacement) == 0x78);
 
 /// The table rebuilt from its registry: its entries (the registry's factories, from the pool), the hashes' index and
 /// the colliding names' index, both sorted (f_836e2190)
@@ -906,7 +890,7 @@ struct ExtensionEntry {
     sead::FixedSafeString<16> name;   // +0x00: the extension (no dot)
     s32 unk20;                        // +0x20: a unit's flags04 bits 1..3 (UnitDesc::unk0c)
 };
-static_assert(offsetof(ExtensionEntry, unk20) == 0x20);
+static_assert(NN_OFFSETOF(ExtensionEntry, unk20) == 0x20);
 static_assert(sizeof(ExtensionEntry) == 0x28);
 
 /// A pack's extensions (by the pack's name), ordered by name
@@ -914,7 +898,7 @@ struct ExtensionGroup {
     sead::FixedSafeString<16> name;           // +0x00
     sead::Buffer<ExtensionEntry> entries;     // +0x20: ordered by name
 };
-static_assert(offsetof(ExtensionGroup, entries) == 0x20);
+static_assert(NN_OFFSETOF(ExtensionGroup, entries) == 0x20);
 static_assert(sizeof(ExtensionGroup) == 0x30);
 
 /// The manager's extensions (+0x48): the packs' groups, ordered by name, and the group of the files in none
@@ -924,9 +908,9 @@ struct ExtensionTable {
     u8 unk20[0x10];
     ExtensionGroup* pDefault;              // +0x30
 };
-static_assert(offsetof(ExtensionTable, tableNames) == 0x00);
-static_assert(offsetof(ExtensionTable, groups) == 0x10);
-static_assert(offsetof(ExtensionTable, pDefault) == 0x30);
+static_assert(NN_OFFSETOF(ExtensionTable, tableNames) == 0x00);
+static_assert(NN_OFFSETOF(ExtensionTable, groups) == 0x10);
+static_assert(NN_OFFSETOF(ExtensionTable, pDefault) == 0x30);
 
 /// The engine's fixed string of the pack's path (f_836dcb50)
 struct PathBuffer {
@@ -954,8 +938,8 @@ struct ClearCachesTag {
     s32 count;           // +0x08
     const char* pName;   // +0x10
 };
-static_assert(offsetof(ClearCachesTag, count) == 0x08);
-static_assert(offsetof(ClearCachesTag, pName) == 0x10);
+static_assert(NN_OFFSETOF(ClearCachesTag, count) == 0x08);
+static_assert(NN_OFFSETOF(ClearCachesTag, pName) == 0x10);
 
 /// The engine's string of a known length over a buffer (a path being built: the size tables' key, a unit's read)
 struct PathString {
@@ -996,7 +980,7 @@ struct GUEST_CLASS(vt_res_unit_size_call, vt_res_unit_load_call, vt_res_unit_fin
     /// Its function with the path: true when it is done
     GUEST_VIRTUAL(0x0) bool Invoke(bool inPack, const char* pPath, s32 compression);
 };
-static_assert(offsetof(UnitPathCall, ppDevice) == 0x18);
+static_assert(NN_OFFSETOF(UnitPathCall, ppDevice) == 0x18);
 
 /// The manager's pack device (+0x598): a unit's pack resource read as a device
 struct PackDevice {
@@ -1026,8 +1010,8 @@ struct FileSizeTable {
     s32 nameCount;               // +0x18
     const NameEntry* pNames;     // +0x20
 };
-static_assert(offsetof(FileSizeTable, pHashes) == 0x10);
-static_assert(offsetof(FileSizeTable, pNames) == 0x20);
+static_assert(NN_OFFSETOF(FileSizeTable, pHashes) == 0x10);
+static_assert(NN_OFFSETOF(FileSizeTable, pNames) == 0x20);
 static_assert(sizeof(FileSizeTable::NameEntry) == 0xa4);
 
 /// The manager's size tables' entry (+0x760)
@@ -1068,8 +1052,8 @@ struct UnitMemoryDesc {
     ResourceSource** ppSource = nullptr;   // +0x20: given the source
     ResourceSource** ppOwner = nullptr;    // +0x28: with it, given the source too
 };
-static_assert(offsetof(UnitMemoryDesc, size) == 0x04);
-static_assert(offsetof(UnitMemoryDesc, ppOwner) == 0x28);
+static_assert(NN_OFFSETOF(UnitMemoryDesc, size) == 0x04);
+static_assert(NN_OFFSETOF(UnitMemoryDesc, ppOwner) == 0x28);
 
 /// What the listener picks a unit's source by (ResourceListener::FindSource)
 struct SourceQuery {
@@ -1077,7 +1061,7 @@ struct SourceQuery {
     u64 size;             // +0x08
     u8 prefersAlt;        // +0x10
 };
-static_assert(offsetof(SourceQuery, prefersAlt) == 0x10);
+static_assert(NN_OFFSETOF(SourceQuery, prefersAlt) == 0x10);
 
 class ResourceListener;
 
@@ -1241,53 +1225,53 @@ public:
     nn::os::ReaderWriterLockType prefixesLock;     // +0x778
     sead::OffsetList<DevicePrefixEntry> prefixes;  // +0x7a8: a device's path prefix
 };
-static_assert(offsetof(ResourceMgr, ppPriorityContexts) == 0x10);
-static_assert(offsetof(ResourceMgr, failedKinds) == 0x30);
-static_assert(offsetof(ResourceMgr, pListener) == 0x40);
-static_assert(offsetof(ResourceMgr, pHeapPool) == 0x20);
-static_assert(offsetof(ResourceMgr, pExtensions) == 0x48);
-static_assert(offsetof(ResourceMgr, threadCount) == 0x70);
-static_assert(offsetof(ResourceMgr, pLoadThread) == 0x88);
-static_assert(offsetof(ResourceMgr, pSecondQueue) == 0xa8);
-static_assert(offsetof(ResourceMgr, pClearCachesJob) == 0x1c0);
-static_assert(offsetof(ResourceMgr, unitLoadGroup) == 0x1f0);
-static_assert(offsetof(ResourceMgr, secondJobGroup) == 0x240);
-static_assert(offsetof(ResourceMgr, unloadGroup) == 0x260);
-static_assert(offsetof(ResourceMgr, unloadDoneListener) == 0x270);
-static_assert(offsetof(ResourceMgr, releaseGroup) == 0x2c0);
-static_assert(offsetof(ResourceMgr, clearCachesGroup) == 0x320);
-static_assert(offsetof(ResourceMgr, units) == 0x3f8);
-static_assert(offsetof(ResourceMgr, cacheMutex) == 0x498);
-static_assert(offsetof(ResourceMgr, cache) == 0x4b8);
-static_assert(offsetof(ResourceMgr, takenMutex) == 0x520);
-static_assert(offsetof(ResourceMgr, takenCount) == 0x540);
-static_assert(offsetof(ResourceMgr, pTakenBits) == 0x548);
-static_assert(offsetof(ResourceMgr, pMainThread) == 0x80);
-static_assert(offsetof(ResourceMgr, pLoaderThreadsBegin) == 0x98);
-static_assert(offsetof(ResourceMgr, pListedThreads) == 0x160);
-static_assert(offsetof(ResourceMgr, listedThreadsMutex) == 0x168);
-static_assert(offsetof(ResourceMgr, checksListedThreads) == 0x188);
-static_assert(offsetof(ResourceMgr, pJobPool) == 0x190);
-static_assert(offsetof(ResourceMgr, pMainThreadJob) == 0x1a0);
-static_assert(offsetof(ResourceMgr, loadJobGroup) == 0x360);
-static_assert(offsetof(ResourceMgr, countUnits) == 0x448);
-static_assert(offsetof(ResourceMgr, freeUnits) == 0x4d0);
-static_assert(offsetof(ResourceMgr, ppPackContexts) == 0x558);
-static_assert(offsetof(ResourceMgr, packHandle) == 0x560);
-static_assert(offsetof(ResourceMgr, packUsers) == 0x588);
-static_assert(offsetof(ResourceMgr, unitTableCount) == 0x1e0);
-static_assert(offsetof(ResourceMgr, ppUnitTables) == 0x1e8);
-static_assert(offsetof(ResourceMgr, unitUnloadGroup) == 0x280);
-static_assert(offsetof(ResourceMgr, unloadUnitDoneListener) == 0x290);
-static_assert(offsetof(ResourceMgr, unloadUnits) == 0x4f8);
-static_assert(offsetof(ResourceMgr, sources) == 0x6f0);
-static_assert(offsetof(ResourceMgr, sourcesMutex) == 0x708);
-static_assert(offsetof(ResourceMgr, pDevice) == 0x590);
-static_assert(offsetof(ResourceMgr, packDevice) == 0x598);
-static_assert(offsetof(ResourceMgr, sizeTablesLock) == 0x730);
-static_assert(offsetof(ResourceMgr, sizeTables) == 0x760);
-static_assert(offsetof(ResourceMgr, prefixesLock) == 0x778);
-static_assert(offsetof(ResourceMgr, prefixes) == 0x7a8);
+static_assert(NN_OFFSETOF(ResourceMgr, ppPriorityContexts) == 0x10);
+static_assert(NN_OFFSETOF(ResourceMgr, failedKinds) == 0x30);
+static_assert(NN_OFFSETOF(ResourceMgr, pListener) == 0x40);
+static_assert(NN_OFFSETOF(ResourceMgr, pHeapPool) == 0x20);
+static_assert(NN_OFFSETOF(ResourceMgr, pExtensions) == 0x48);
+static_assert(NN_OFFSETOF(ResourceMgr, threadCount) == 0x70);
+static_assert(NN_OFFSETOF(ResourceMgr, pLoadThread) == 0x88);
+static_assert(NN_OFFSETOF(ResourceMgr, pSecondQueue) == 0xa8);
+static_assert(NN_OFFSETOF(ResourceMgr, pClearCachesJob) == 0x1c0);
+static_assert(NN_OFFSETOF(ResourceMgr, unitLoadGroup) == 0x1f0);
+static_assert(NN_OFFSETOF(ResourceMgr, secondJobGroup) == 0x240);
+static_assert(NN_OFFSETOF(ResourceMgr, unloadGroup) == 0x260);
+static_assert(NN_OFFSETOF(ResourceMgr, unloadDoneListener) == 0x270);
+static_assert(NN_OFFSETOF(ResourceMgr, releaseGroup) == 0x2c0);
+static_assert(NN_OFFSETOF(ResourceMgr, clearCachesGroup) == 0x320);
+static_assert(NN_OFFSETOF(ResourceMgr, units) == 0x3f8);
+static_assert(NN_OFFSETOF(ResourceMgr, cacheMutex) == 0x498);
+static_assert(NN_OFFSETOF(ResourceMgr, cache) == 0x4b8);
+static_assert(NN_OFFSETOF(ResourceMgr, takenMutex) == 0x520);
+static_assert(NN_OFFSETOF(ResourceMgr, takenCount) == 0x540);
+static_assert(NN_OFFSETOF(ResourceMgr, pTakenBits) == 0x548);
+static_assert(NN_OFFSETOF(ResourceMgr, pMainThread) == 0x80);
+static_assert(NN_OFFSETOF(ResourceMgr, pLoaderThreadsBegin) == 0x98);
+static_assert(NN_OFFSETOF(ResourceMgr, pListedThreads) == 0x160);
+static_assert(NN_OFFSETOF(ResourceMgr, listedThreadsMutex) == 0x168);
+static_assert(NN_OFFSETOF(ResourceMgr, checksListedThreads) == 0x188);
+static_assert(NN_OFFSETOF(ResourceMgr, pJobPool) == 0x190);
+static_assert(NN_OFFSETOF(ResourceMgr, pMainThreadJob) == 0x1a0);
+static_assert(NN_OFFSETOF(ResourceMgr, loadJobGroup) == 0x360);
+static_assert(NN_OFFSETOF(ResourceMgr, countUnits) == 0x448);
+static_assert(NN_OFFSETOF(ResourceMgr, freeUnits) == 0x4d0);
+static_assert(NN_OFFSETOF(ResourceMgr, ppPackContexts) == 0x558);
+static_assert(NN_OFFSETOF(ResourceMgr, packHandle) == 0x560);
+static_assert(NN_OFFSETOF(ResourceMgr, packUsers) == 0x588);
+static_assert(NN_OFFSETOF(ResourceMgr, unitTableCount) == 0x1e0);
+static_assert(NN_OFFSETOF(ResourceMgr, ppUnitTables) == 0x1e8);
+static_assert(NN_OFFSETOF(ResourceMgr, unitUnloadGroup) == 0x280);
+static_assert(NN_OFFSETOF(ResourceMgr, unloadUnitDoneListener) == 0x290);
+static_assert(NN_OFFSETOF(ResourceMgr, unloadUnits) == 0x4f8);
+static_assert(NN_OFFSETOF(ResourceMgr, sources) == 0x6f0);
+static_assert(NN_OFFSETOF(ResourceMgr, sourcesMutex) == 0x708);
+static_assert(NN_OFFSETOF(ResourceMgr, pDevice) == 0x590);
+static_assert(NN_OFFSETOF(ResourceMgr, packDevice) == 0x598);
+static_assert(NN_OFFSETOF(ResourceMgr, sizeTablesLock) == 0x730);
+static_assert(NN_OFFSETOF(ResourceMgr, sizeTables) == 0x760);
+static_assert(NN_OFFSETOF(ResourceMgr, prefixesLock) == 0x778);
+static_assert(NN_OFFSETOF(ResourceMgr, prefixes) == 0x7a8);
 
 /// Hears of the loads' statuses and picks the units' sources (the manager's +0x40 too); its virtual functions are the
 /// game's
@@ -1310,7 +1294,7 @@ public:
     ResourceSource* pDefaultSource;   // +0x38
     ResourceSource* pAltSource;       // +0x40
 };
-static_assert(offsetof(ResourceListener, pAltSource) == 0x40);
+static_assert(NN_OFFSETOF(ResourceListener, pAltSource) == 0x40);
 
 __attribute__((weak)) extern ResourceMgr* s_pResourceMgr;
 __attribute__((weak)) extern ResourceListener* s_pResourceListener;
@@ -1387,7 +1371,7 @@ struct ThreadPackScope {
     /// (f_8080bdf0)
     GUEST_REPLACE(thread_pack_scope_leave) void Leave();
 };
-static_assert(offsetof(ThreadPackScope, saved) == 0x08);
+static_assert(NN_OFFSETOF(ThreadPackScope, saved) == 0x08);
 /// The resource as the engine's binary file resource (its class check, Resource::CastTo, against the class's
 /// description, made at its first use as the engine's guarded static), or null
 BinaryResource* CastBinaryResource(Resource* pResource);

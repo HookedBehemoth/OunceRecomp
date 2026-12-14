@@ -73,18 +73,12 @@ const ActorModelShape* FindShape(const ActorModelParam* pParam, s32 index) {
 /// The block takes the frame's copy when the list has room and it is not in it yet
 void TakeFrameCopy(BlockCopyList& list, ActorTransformBlock& block) {
     nn::os::LockMutex(&list.mutex);
-    auto* pNode = reinterpret_cast<BlockCopyList::Node*>(reinterpret_cast<u8*>(&block) + list.nodeOffset);
-    const s32 slot = list.count;
-    if (pNode->pPrev != nullptr || pNode->pNext != nullptr || slot == BlockCopyList::Capacity) {
+    const s32 slot = static_cast<s32>(list.blocks.count);
+    if (list.blocks.nodeOf(&block)->isLinked() || slot == BlockCopyList::Capacity) {
         nn::os::UnlockMutex(&list.mutex);
         return;
     }
-    BlockCopyList::Node* pFirst = list.pHead;
-    list.pHead = pNode;
-    pNode->pNext = pFirst;
-    pNode->pPrev = reinterpret_cast<BlockCopyList::Node*>(&list.pHead);
-    if (pFirst != nullptr) pFirst->pPrev = pNode;
-    ++list.count;
+    list.blocks.pushBack(&block);
     nn::os::UnlockMutex(&list.mutex);
     if (slot == -1) return;
     const u8 copy = list.copy;

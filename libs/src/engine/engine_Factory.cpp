@@ -159,11 +159,10 @@ void RebuildFactories(FactoryTable* pTable) {
     const Factory* pReplacement = pTable->pReplacement;
     pTable->entryCount = 0;
     nn::os::AcquireReadLock(&pRegistry->lock);
-    sead::ListNode* pNode = pRegistry->list.next;
-    if (pNode != &pRegistry->list && pTable->entryCount < pTable->entryCapacity) {
-        do {
+    if (!pRegistry->list.empty() && pTable->entryCount < pTable->entryCapacity) {
+        for (const FactoryRegistryNode* pNode : pRegistry->list) {
             if (pTable->entryCount < pTable->entryCapacity) {
-                const Factory* pListed = reinterpret_cast<const FactoryRegistryNode*>(pNode)->pFactory;
+                const Factory* pListed = pNode->data;
                 FactoryEntry* pEntry = TakeEntry(pTable);
                 if (pTable->entryCount < pTable->entryCapacity) pTable->ppEntries[pTable->entryCount++] = pEntry;
                 const Factory* pFactory = pListed == pReplaced ? pReplacement : pListed;
@@ -183,8 +182,7 @@ void RebuildFactories(FactoryTable* pTable) {
                     pEntry->noSetUp = 0;
                 }
             }
-            pNode = pNode->next;
-        } while (pNode != &pRegistry->list);
+        }
     }
     nn::os::ReleaseReadLock(&pRegistry->lock);
 

@@ -8,16 +8,7 @@ void ModelGroup::Clear() {
     for (u32 i = 0; i < count; ++i) {
         ModelGroupNode& node = pNodes[i];
         node.pUnit->OnRemoved();
-        sead::ListNode& head = node.callbacks.head;
-        for (sead::ListNode* pNode = head.next; pNode != &head;) {
-            sead::ListNode* const pNext = pNode->next;
-            pNode->prev = nullptr;
-            pNode->next = nullptr;
-            pNode = pNext;
-        }
-        node.callbacks.count = 0;
-        head.prev = &head;
-        head.next = &head;
+        node.callbacks.clear();
     }
     nodeLimit = 0;
     headCount = 0;

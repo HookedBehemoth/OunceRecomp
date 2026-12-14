@@ -21,6 +21,7 @@
 #include "vfx_CurlNoiseData.h"
 
 #include "nn/vfx/vfx_ResourceFile.h"
+#include "nn/util/util_ContainerOf.h"
 
 namespace nn::vfx {
 
@@ -1238,7 +1239,7 @@ Heap* System::GetHostSetHeap() const {
 }
 
 System& System::FromContext(const InitContext& context) {
-    return *reinterpret_cast<System*>(reinterpret_cast<uintptr_t>(&context) - NN_OFFSETOF(System, m_Context));
+    return *nn::util::ContainerOf(const_cast<InitContext*>(&context), &System::m_Context);
 }
 
 Heap* InitContext::GetHostHeap() const { return System::FromContext(*this).GetHostHeap(); }

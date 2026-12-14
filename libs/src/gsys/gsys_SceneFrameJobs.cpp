@@ -38,7 +38,7 @@ void EnvViewBlocks::BeginFrame(RenderPipeline& pipeline) {
     pQueue->Clear();
     pipeline.ListQueue(*pQueue);
     agl::env::CubeUnitPool& pool = pipeline.pProbes->pool;
-    if (pool.unitCount > kProbeUnit) {
+    if (pool.units.count > kProbeUnit) {
         agl::env::CubeUnit& unit = pool.GetUnit(kProbeUnit);
         const bool isBusy = unit.unk198 != 0 || unit.unk190 != 0;
         if ((refresh & 1) != 0 || (unit.flags & agl::env::CubeUnitFlag::kEnabled) == 0 || isBusy) {

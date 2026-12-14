@@ -6,8 +6,10 @@
 #include "game/game_ActorModelFade.h"
 #include "game/game_ProcLink.h"
 #include "nn/types.h"
+#include "nn/util/util_ContainerOf.h"
 #include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
+#include "sead/sead_OffsetList.h"
 
 namespace game {
 
@@ -122,11 +124,6 @@ struct ActorUnitStackNode {
     ActorUnitStackNode* pMark;
     ActorUnitStackNode* pNext;
 };
-/// A unit's node in the units' step's lists
-struct ActorUnitListNode {
-    ActorUnitListNode* pNext;
-    ActorUnitListNode* pPrev;
-};
 
 /// The model unit's flags (+0xb8): the units' step's and the model calc's (the names are by role, guessed from those
 /// steps alone)
@@ -198,7 +195,7 @@ struct ActorModelUnitA {
     ActorOpaqueComponent* pUnit;                        // +0x10: the actor
     const ActorModelUnitResource* pResource;            // +0x18
     ActorUnitStackNode stackNode;                       // +0x20
-    ActorUnitListNode listNode;                         // +0x30
+    sead::ListNode listNode;                            // +0x30: in the units' step's lists
     const ActorModelLink* pModelLink;                   // +0x40
     const ActorShownLinks* pShownLinks;                 // +0x48
     ActorModelUnitA* pParent;                           // +0x50: its link is followed when its own is not alive
@@ -233,7 +230,7 @@ struct ActorModelUnitA {
 
     ActorFadeOwner* GetActor() const { return reinterpret_cast<ActorFadeOwner*>(pUnit); }
     static ActorModelUnitA* FromStackNode(ActorUnitStackNode* pNode) {
-        return reinterpret_cast<ActorModelUnitA*>(reinterpret_cast<u8*>(pNode) - NN_OFFSETOF(ActorModelUnitA, stackNode));
+        return nn::util::ContainerOf(pNode, &ActorModelUnitA::stackNode);
     }
 };
 static_assert(NN_OFFSETOF(ActorModelUnitA, stackNode) == 0x20);

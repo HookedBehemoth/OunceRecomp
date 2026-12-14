@@ -63,11 +63,11 @@ struct ResourceLoadArg {
         if ((flags & Flag_Quiet) == 0) SetStatus(status);
     }
 };
-static_assert(offsetof(ResourceLoadArg, pLoadDataHeap) == 0x10);
-static_assert(offsetof(ResourceLoadArg, pLoadDataBuffer) == 0x20);
-static_assert(offsetof(ResourceLoadArg, pDevice) == 0x38);
-static_assert(offsetof(ResourceLoadArg, flags) == 0x45);
-static_assert(offsetof(ResourceLoadArg, pStatus) == 0x50);
+static_assert(NN_OFFSETOF(ResourceLoadArg, pLoadDataHeap) == 0x10);
+static_assert(NN_OFFSETOF(ResourceLoadArg, pLoadDataBuffer) == 0x20);
+static_assert(NN_OFFSETOF(ResourceLoadArg, pDevice) == 0x38);
+static_assert(NN_OFFSETOF(ResourceLoadArg, flags) == 0x45);
+static_assert(NN_OFFSETOF(ResourceLoadArg, pStatus) == 0x50);
 
 /// A load's statuses (in the argument's pStatus)
 struct DecompressorStatus {
@@ -104,8 +104,8 @@ struct ZstdFrameHeader {
     u32 checksumFlag;
     u8 unk24[4];
 };
-static_assert(offsetof(ZstdFrameHeader, frameType) == 0x14);
-static_assert(offsetof(ZstdFrameHeader, dictID) == 0x1c);
+static_assert(NN_OFFSETOF(ZstdFrameHeader, frameType) == 0x14);
+static_assert(NN_OFFSETOF(ZstdFrameHeader, dictID) == 0x1c);
 static_assert(sizeof(ZstdFrameHeader) == 0x28);
 
 /// The decompressor's job for its decoding thread: one frame decoded chunk by chunk into the buffer
@@ -136,12 +136,12 @@ struct ZstdDecompJob {
     s32 result;                        // +0xbc: negative: failed (-1 failed, -2 the output too small, -3 already done)
     const void* pDDict;                // +0xc0: the frame's dictionary
 };
-static_assert(offsetof(ZstdDecompJob, state) == 0x10);
-static_assert(offsetof(ZstdDecompJob, pDCtx) == 0x40);
-static_assert(offsetof(ZstdDecompJob, idleEvent) == 0x68);
-static_assert(offsetof(ZstdDecompJob, stepEvent) == 0x98);
-static_assert(offsetof(ZstdDecompJob, pInput) == 0xa8);
-static_assert(offsetof(ZstdDecompJob, pDDict) == 0xc0);
+static_assert(NN_OFFSETOF(ZstdDecompJob, state) == 0x10);
+static_assert(NN_OFFSETOF(ZstdDecompJob, pDCtx) == 0x40);
+static_assert(NN_OFFSETOF(ZstdDecompJob, idleEvent) == 0x68);
+static_assert(NN_OFFSETOF(ZstdDecompJob, stepEvent) == 0x98);
+static_assert(NN_OFFSETOF(ZstdDecompJob, pInput) == 0xa8);
+static_assert(NN_OFFSETOF(ZstdDecompJob, pDDict) == 0xc0);
 static_assert(sizeof(ZstdDecompJob) == 0xc8);
 
 /// The zstd decompressor (0x690 bytes; the first 0x70 sead::Decompressor's: its disposer and name)
@@ -165,9 +165,9 @@ private:
                                u8* pWorkspace, u32 workspaceSize, Heap* pHeap, u32* pOutSize, u32* pOutAllocSize,
                                bool* pOutAllocated);
 };
-static_assert(offsetof(ZstdDecompressor, chunkSize) == 0x590);
-static_assert(offsetof(ZstdDecompressor, job) == 0x5a0);
-static_assert(offsetof(ZstdDecompressor, jobSender) == 0x668);
+static_assert(NN_OFFSETOF(ZstdDecompressor, chunkSize) == 0x590);
+static_assert(NN_OFFSETOF(ZstdDecompressor, job) == 0x5a0);
+static_assert(NN_OFFSETOF(ZstdDecompressor, jobSender) == 0x668);
 static_assert(sizeof(ZstdDecompressor) == 0x690);
 
 /// sead::SZSDecompressor::DecompContext: the stream decoder's state over the output
@@ -187,8 +187,8 @@ struct SzsDecompContext {
     u8 headerSize;       // +0x1a: the header's bytes still to skip
     u8 unk1b[5];
 };
-static_assert(offsetof(SzsDecompContext, forceDestCount) == 0xc);
-static_assert(offsetof(SzsDecompContext, headerSize) == 0x1a);
+static_assert(NN_OFFSETOF(SzsDecompContext, forceDestCount) == 0xc);
+static_assert(NN_OFFSETOF(SzsDecompContext, headerSize) == 0x1a);
 static_assert(sizeof(SzsDecompContext) == 0x20);
 
 /// The SZS decompressor's job for its decoding thread: the chunk of the step decoded with the context
@@ -206,10 +206,10 @@ struct SzsDecompJob {
     s32 step;                          // +0xa0
     s32 result;                        // +0xa4: negative: failed
 };
-static_assert(offsetof(SzsDecompJob, idleEvent) == 0x50);
-static_assert(offsetof(SzsDecompJob, stepEvent) == 0x80);
-static_assert(offsetof(SzsDecompJob, pInput) == 0x90);
-static_assert(offsetof(SzsDecompJob, result) == 0xa4);
+static_assert(NN_OFFSETOF(SzsDecompJob, idleEvent) == 0x50);
+static_assert(NN_OFFSETOF(SzsDecompJob, stepEvent) == 0x80);
+static_assert(NN_OFFSETOF(SzsDecompJob, pInput) == 0x90);
+static_assert(NN_OFFSETOF(SzsDecompJob, result) == 0xa4);
 static_assert(sizeof(SzsDecompJob) == 0xa8);
 
 /// sead::SZSDecompressor (the first 0x70 bytes sead::Decompressor's)
@@ -236,9 +236,9 @@ private:
     u8* TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine::res::Resource* pResource, FileHandle& handle,
                                u8* pLoadWorkspace, Heap* pHeap, u32* pOutSize, u32* pOutAllocSize, bool* pOutAllocated);
 };
-static_assert(offsetof(SzsDecompressor, chunkSize) == 0x70);
-static_assert(offsetof(SzsDecompressor, job) == 0x80);
-static_assert(offsetof(SzsDecompressor, jobSender) == 0x128);
+static_assert(NN_OFFSETOF(SzsDecompressor, chunkSize) == 0x70);
+static_assert(NN_OFFSETOF(SzsDecompressor, job) == 0x80);
+static_assert(NN_OFFSETOF(SzsDecompressor, jobSender) == 0x128);
 
 // ---- engine calls (zstd and the decoding threads are the game's) ----
 

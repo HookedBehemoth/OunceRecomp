@@ -10,6 +10,7 @@
 
 #include "agl/agl_TextureData.h"
 #include "nn/util/util_BitUtil.h"
+#include "nn/util/util_ContainerOf.h"
 
 namespace agl {
 
@@ -150,14 +151,13 @@ void CompactibleHeap::Construct(u64 objectSize, u8* pBase, u64 recordAreaSize, u
     m_pFreeTable = m_pUsedTable = nullptr;
     m_pFirst = m_pHead = m_pTail = nullptr;
     m_FreeSize = 0;
-    m_RecordCount = 0;
     m_IsInitialized = false;
     m_pFreeRecords = nullptr;
     m_pRecordArray = nullptr;
     m_RecordCapacity = 0;
     m_IsGpuOnly = isGpuOnly;
     m_Start = start;
-    m_Records.prev = m_Records.next = &m_Records;
+    m_Records.init();
     m_Size = nn::util::AlignDown(size, 8);
     nn::os::AcquireWriteLock(&m_Lock);
     u64 end = reinterpret_cast<u64>(pBase) + objectSize;
@@ -196,8 +196,7 @@ HeapBlock* CompactibleHeap::NewRecord() {
     HeapBlock* pRecord = m_pFreeRecords;
     m_pFreeRecords = PoolNext(*pRecord);
     std::memset(static_cast<void*>(pRecord), 0, sizeof(HeapBlock));
-    pRecord->link.insertBefore(m_Records);
-    ++m_RecordCount;
+    m_Records.pushBack(pRecord->link);
     return pRecord;
 }
 
@@ -493,7 +492,7 @@ HeapBlock* CompactibleHeap::TakeBlock(HeapBlock& block, u64 size, s64 offset, u3
     if (offset < 0) {
         // (placed at the end: the front stays free)
         headPad = static_cast<u64>(-offset);
-        if (static_cast<u64>(offset) > static_cast<u64>(-MinSplit) || m_RecordCapacity <= m_RecordCount) {
+        if (static_cast<u64>(offset) > static_cast<u64>(-MinSplit) || m_RecordCapacity <= m_Records.count) {
             tailPad = offset - static_cast<s64>(size + headerSize) + static_cast<s64>(blockSize);
         } else {
             pRest = NewRecord();
@@ -512,7 +511,7 @@ HeapBlock* CompactibleHeap::TakeBlock(HeapBlock& block, u64 size, s64 offset, u3
         const u64 used = nn::util::AlignUp(size, 8) + static_cast<u64>(offset) + headerSize;
         const s64 rest = static_cast<s64>(blockSize - used);
         headPad = static_cast<u64>(offset);
-        if (rest < MinSplit || m_RecordCapacity <= m_RecordCount) {
+        if (rest < MinSplit || m_RecordCapacity <= m_Records.count) {
             tailPad = rest;
         } else {
             pRest = NewRecord();
@@ -553,8 +552,7 @@ void CompactibleHeap::ReleaseRecord(HeapBlock& block) {
     block.At(block.prev)->next = UnitsOrNone(pPrev, pNext);
     block.At(block.next)->prev = UnitsOrNone(pNext, pPrev);
     pPrev->size += block.size;
-    block.link.unlink();
-    --m_RecordCount;
+    m_Records.erase(block.link);
     SetPoolNext(block, m_pFreeRecords);
     m_pFreeRecords = &block;
 }
@@ -586,19 +584,15 @@ void CompactibleHeap::ResetBlocks(bool resetHistory) {
         }
     }
     // every record back to the pool
-    sead::ListNode* pNode = m_Records.next;
-    while (pNode != &m_Records) {
-        sead::ListNode* pNextNode = pNode->next;
-        pNode->unlink();
-        --m_RecordCount;
-        auto* pRecord = reinterpret_cast<HeapBlock*>(reinterpret_cast<u8*>(pNode) - NN_OFFSETOF(HeapBlock, link));
+    for (sead::ListNode* pNode : m_Records.robust()) {
+        m_Records.erase(*pNode);
+        HeapBlock* const pRecord = nn::util::ContainerOf(pNode, &HeapBlock::link);
         SetPoolNext(*pRecord, m_pFreeRecords);
         m_pFreeRecords = pRecord;
-        pNode = pNextNode;
     }
     // the bounds, and one free block between them
-    m_pHead = m_RecordCount < m_RecordCapacity ? NewRecord() : nullptr;
-    m_pTail = m_RecordCount < m_RecordCapacity ? NewRecord() : nullptr;
+    m_pHead = m_Records.count < m_RecordCapacity ? NewRecord() : nullptr;
+    m_pTail = m_Records.count < m_RecordCapacity ? NewRecord() : nullptr;
     HeapBlock* pFirst = NewRecord();
     m_pFirst = pFirst;
     pFirst->info.links = {0, 0};

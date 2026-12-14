@@ -24,8 +24,7 @@ TexNameLock* TexNameLocks::FindOrCreate(const TexNameKey& key) {
     // (the engine's list has no offset of its own: the link is TexLockName::link, always)
     TexLockName* pName = nullptr;
     if (static_cast<s32>(names.count) < names.capacity) pName = new (names.freeObjects.get()) TexLockName;
-    pName->link.insertBefore(names.head);
-    ++names.count;
+    names.pushBackNode(pName->link);
     pName->text.copy(key.pName);
     pName->text.terminate();
     TexNameKey ownKey;

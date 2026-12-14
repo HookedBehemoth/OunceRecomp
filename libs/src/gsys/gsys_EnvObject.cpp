@@ -21,9 +21,7 @@ void EnvObjectSet::ListActiveObjects() {
 
 void EnvObjectSet::ResolveNames() {
     nn::os::LockMutex(&nameMutex);
-    for (EnvObjectNameNode* pNode = names.pNext; pNode != &names; pNode = pNode->pNext) {
-        reinterpret_cast<EnvObjectNameRef*>(reinterpret_cast<u8*>(pNode) - nameNodeOffset)->Resolve();
-    }
+    for (EnvObjectNameRef* pRef : names) pRef->Resolve();
     nameFlags &= static_cast<u16>(~Names_Waiting);
     nn::os::UnlockMutex(&nameMutex);
 }

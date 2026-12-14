@@ -100,8 +100,7 @@ StreamAllocation StreamManager::Allocate(u64 textureSize, u32 cpuSize, s32 cpuAl
             isMore = false;
             nn::os::LockMutex(&mutex);
             nn::os::LockMutex(&heap_mutex);
-            for (sead::ListNode* node = all_textures.head.prev; node != &all_textures.head; node = node->prev) {
-                StreamTexture* texture = all_textures.itemOf(node);
+            for (StreamTexture* texture : all_textures.reversed()) {
                 StreamHeaps* group = got.cpu_heaps == nullptr ? texture->cpu_heaps : texture->gpu_heaps;
                 if (group == nullptr) continue;
                 texture->NotifyRelease();

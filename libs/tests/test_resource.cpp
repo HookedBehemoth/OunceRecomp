@@ -1090,13 +1090,13 @@ void TestReleaseHandle() {
 
 // The units' mutexes (the trees' a recursive one), the manager's cache and the source's lists (nodes in the unit's
 // unknown bytes at +0x2b0)
-constexpr s32 kSourceUnitsLink = static_cast<s32>(offsetof(ResourceUnit, unk2b0));
+constexpr s32 kSourceUnitsLink = static_cast<s32>(NN_OFFSETOF(ResourceUnit, unk2b0));
 constexpr s32 kSourceUnheldLink = kSourceUnitsLink + static_cast<s32>(sizeof(sead::ListNode));
 void InitUnitLocks(ResourceMgr& mgr) {
     nn::os::InitializeMutex(&engine::res::s_UnitTreeMutex, true, 0);
     nn::os::InitializeMutex(&mgr.takenMutex, false, 0);
     nn::os::InitializeMutex(&mgr.cacheMutex, false, 0);
-    mgr.cache.init(static_cast<s32>(offsetof(ResourceUnit, cacheNode)));
+    mgr.cache.init(static_cast<s32>(NN_OFFSETOF(ResourceUnit, cacheNode)));
 }
 void InitSource(engine::res::ResourceSource& source) {
     nn::os::InitializeMutex(&source.mutex, false, 0);
@@ -1179,7 +1179,7 @@ void TestClearSourceCache() {
     // a paged heap: its pages' free sizes, one with the wanted size (above the high mark)
     struct TestPage {
         engine::res::PagedHeap::Page page;
-        engine::res::PagedHeap::PageNode node;
+        sead::ListNode node;
     };
     auto pPaged = std::make_unique<engine::res::PagedHeap>();
     std::memset(pPaged.get(), 0, sizeof(engine::res::PagedHeap));
@@ -1188,11 +1188,10 @@ void TestClearSourceCache() {
     TestPage pages[2] = {};
     pages[0].page.freeSize = 0x80;
     pages[1].page.freeSize = 0x300;
-    pPaged->pageNodeOffset = static_cast<s32>(offsetof(TestPage, node));
-    pPaged->pages.pNext = &pages[0].node;
-    pPaged->pages.pPrev = &pages[1].node;
-    pages[0].node.pNext = &pages[1].node;
-    pages[1].node.pNext = &pPaged->pages;
+    // (read from the last: the first page last)
+    pPaged->pages.init(static_cast<s32>(NN_OFFSETOF(TestPage, node)));
+    pPaged->pages.pushBack(&pages[1].page);
+    pPaged->pages.pushBack(&pages[0].page);
     g_pPagedHeap = pPaged.get();
     source.pHeap = pPaged.get();
     NN_TEST_CHECK(source.ClearCache(0) == 0 && source.flags == engine::res::ResourceSource::Flag_HasWanted);
@@ -1354,7 +1353,7 @@ void TestClearCaches() {
     ResourceMgr& mgr = *f.pMgr;
     InitUnitLocks(mgr);
     nn::os::InitializeMutex(&mgr.sourcesMutex, false, 0);
-    mgr.sources.init(static_cast<s32>(offsetof(TestSource, node)));
+    mgr.sources.init(static_cast<s32>(NN_OFFSETOF(TestSource, node)));
     TestSource s[4] = {};
     engine::res::ResourceSourceInfo infos[4] = {};
     const char* const names[4] = {"Audio", "Model", "Audio", "Model"};
@@ -1956,14 +1955,11 @@ struct FactoryFixture {
         table.hashes.setBuffer(cEntries, hashes);
         table.names.setBuffer(4, names);
         table.pRegistry = &registry;
-        registry.list.prev = registry.list.next = &registry.list;
+        registry.list.init();
     }
     void Register(s32 i, const void* pFactory) {
-        nodes[i].pFactory = static_cast<const engine::res::Factory*>(pFactory);
-        nodes[i].node.prev = registry.list.prev;
-        nodes[i].node.next = &registry.list;
-        registry.list.prev->next = &nodes[i].node;
-        registry.list.prev = &nodes[i].node;
+        nodes[i].data = static_cast<const engine::res::Factory*>(pFactory);
+        registry.list.pushBack(nodes[i]);
     }
     const engine::res::FactoryEntry* Find(const char* pPath) {
         const sead::SafeString path(pPath);

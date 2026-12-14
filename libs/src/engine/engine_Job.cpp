@@ -32,12 +32,10 @@ void WaitJob(Job& job) {
     sead::OffsetList<Job>& queued = pQueue->queued;
     JobSlot& slot = pQueue->slots.get(job.priority);
     if (slot.pHead == &job) {
-        sead::ListNode* pNext = queued.nodeOf(&job)->next;
-        Job* pNextJob = pNext != &queued.head ? queued.itemOf(pNext) : nullptr;
+        Job* pNextJob = queued.next(&job);
         slot.pHead = pNextJob != nullptr && pNextJob->priority == job.priority ? pNextJob : nullptr;
     }
-    sead::ListNode* pFront = static_cast<s32>(queued.count) > 0 ? queued.head.next : nullptr;
-    const bool wasFirst = pFront != nullptr && &job == queued.itemOf(pFront);
+    const bool wasFirst = &job == queued.front();
     queued.erase(&job);
     job.pThread = nullptr;
     job.pDoneListener = nullptr;

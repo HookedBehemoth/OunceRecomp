@@ -15,6 +15,7 @@
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_Hash.h"
 #include "nn/util/util_BitUtil.h"
+#include "nn/util/util_ContainerOf.h"
 
 namespace agl {
 
@@ -40,9 +41,7 @@ void WaitUntilReady(const TextureDataUnit& data) {
     }
 }
 
-TextureDataUnit* DataOfShareLink(sead::ListNode* pLink) {
-    return reinterpret_cast<TextureDataUnit*>(reinterpret_cast<u8*>(pLink) - NN_OFFSETOF(TextureDataUnit, shareLink));
-}
+TextureDataUnit* DataOfShareLink(sead::ListNode* pLink) { return nn::util::ContainerOf(pLink, &TextureDataUnit::shareLink); }
 
 /// The key of a texture's own name (its hash, its text)
 TexNameKey KeyOf(const TextureDataUnit& data) {
@@ -488,15 +487,11 @@ void TextureMemory::SetUnk2(bool on) { heapAndFlags = (heapAndFlags & ~Flag_Unk2
 // ---- TextureDataUnit ----
 
 TextureDataUnit& TextureDataUnit::GetMemoryOwner() {
-    sead::ListNode* pLink = &shareLink;
-    while (pLink->prev != nullptr) pLink = pLink->prev;
-    return *DataOfShareLink(pLink);
+    return *DataOfShareLink(shareLink.chainFirst());
 }
 
 void TextureDataUnit::ShareMemory(TextureDataUnit& other) {
-    sead::ListNode* pLast = &other.shareLink;
-    while (pLast->next) pLast = pLast->next;
-    shareLink.insertAfter(*pLast);
+    shareLink.insertAfter(*other.shareLink.chainLast());
     memory.Share(other.memory);
     pins.exchange(0);
 }

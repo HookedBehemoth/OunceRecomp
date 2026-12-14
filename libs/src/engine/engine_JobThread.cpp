@@ -62,12 +62,9 @@ bool JobFunctionGroup::Tell(JobRunMessage::Info& info) {
 }
 
 bool JobMemberGroup::Tell(JobRunMessage::Info& info) {
-    if (pObject == nullptr) return false;
-    const bool isVirtual = (adjustment & 1) != 0;
-    if (!isVirtual && function == 0) return false;
-    void* pThis = static_cast<u8*>(pObject) + (adjustment >> 1);
-    const GuestCode code{isVirtual ? *reinterpret_cast<const u64*>(*static_cast<const u8* const*>(pThis) + function) : function};
-    return CallJobGroupMember(code, pThis, info);
+    if (pObject == nullptr || method.IsNull()) return false;
+    u8* const pThis = method.GetThis(pObject);
+    return CallJobGroupMember(method.GetCode(pThis), pThis, info);
 }
 
 bool ResourceLoadGroup::Tell(JobRunMessage::Info& info) { return JobMemberGroup::Tell(info); }

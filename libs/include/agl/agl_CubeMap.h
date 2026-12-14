@@ -11,6 +11,7 @@
 #include "nn/types.h"
 #include "sead/sead_Camera.h"
 #include "sead/sead_Frustum.h"
+#include "sead/sead_OffsetList.h"
 #include "sead/sead_Projection.h"
 
 namespace gsys {
@@ -161,12 +162,6 @@ constexpr u32 kClearOnCapture = 1u << 1;   // the raw cube is cleared before its
 constexpr u32 kPoolEye = 1u << 2;
 }  // namespace CubeUnitFlag
 
-struct CubeListNode {
-    CubeListNode* pPrev = nullptr;
-    CubeListNode* pNext = nullptr;
-};
-static_assert(sizeof(CubeListNode) == 0x10);
-
 struct CubeEntry;
 struct CubeFaceEndListener;
 struct CubeFilterListener;
@@ -189,12 +184,8 @@ struct CubeUnitPool {
     static constexpr u32 Mode_SecondSlot22 = 1u << 16;   // the views' slot 22 is the second default
 
     u8 unk000[0x228] = {};
-    CubeListNode units{};
-    u32 unitCount = 0;
-    s32 unitNodeOffset = 0;
-    CubeListNode requests{};
-    s32 requestCount = 0;
-    s32 requestNodeOffset = 0;
+    sead::OffsetList<CubeUnit> units{};      // +0x228
+    sead::OffsetList<CubeUnit> requests{};   // +0x240: the units asked for
     u32 targetCount = 0;
     u32 unk25c = 0;
     u8* pTargets = nullptr;
@@ -229,10 +220,7 @@ struct CubeUnitPool {
 };
 using CubePool = CubeUnitPool;
 static_assert(NN_OFFSETOF(CubeUnitPool, units) == 0x228);
-static_assert(NN_OFFSETOF(CubeUnitPool, unitCount) == 0x238);
 static_assert(NN_OFFSETOF(CubeUnitPool, requests) == 0x240);
-static_assert(NN_OFFSETOF(CubeUnitPool, requestCount) == 0x250);
-static_assert(NN_OFFSETOF(CubeUnitPool, requestNodeOffset) == 0x254);
 static_assert(NN_OFFSETOF(CubeUnitPool, pTargets) == 0x260);
 static_assert(NN_OFFSETOF(CubeUnitPool, pTargets2) == 0x270);
 static_assert(NN_OFFSETOF(CubeUnitPool, unk2dc) == 0x2dc);

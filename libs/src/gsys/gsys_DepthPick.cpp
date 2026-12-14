@@ -39,10 +39,7 @@ void ConstructView(DepthPickView& view) {
     ConstructCamera(view.cameras[1]);
     view.results.ConstructOfGame();
     view.slotItems.mSize = 0;
-    view.pending.head.prev = &view.pending.head;
-    view.pending.head.next = &view.pending.head;
-    view.pending.count = 0;
-    view.pending.offset = -1;
+    view.pending.init(-1);
     view.slotItems.mBuffer = nullptr;
     view.items.mPtrNum = 0;
     view.items.mPtrNumMax = 0;

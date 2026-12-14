@@ -112,7 +112,7 @@ bool JobThread::IsWakeable() const {
     return !isWakePending && message != quitMessage;
 }
 
-Job* JobQueue::Front() { return static_cast<s32>(queued.count) > 0 ? queued.itemOf(queued.head.next) : nullptr; }
+Job* JobQueue::Front() { return queued.first(); }
 
 bool JobQueue::Push(const JobPush& push) {
     Lock();
@@ -251,9 +251,8 @@ void JobQueue::TakeJob(Job** ppJob, const JobThread* pThread) {
                 --index;
                 JobSlot& jobSlot = slots.get(index);
                 if (jobSlot.pHead != pJob) continue;
-                sead::ListNode* pNext = queued.nodeOf(pJob)->next;
-                Job* pNextJob = queued.itemOf(pNext);
-                const bool isSamePriority = pNext != &queued.head && pNextJob != nullptr && jobSlot.pHead->priority == pNextJob->priority;
+                Job* pNextJob = queued.next(pJob);
+                const bool isSamePriority = pNextJob != nullptr && jobSlot.pHead->priority == pNextJob->priority;
                 jobSlot.pHead = isSamePriority ? pNextJob : nullptr;
                 break;
             }

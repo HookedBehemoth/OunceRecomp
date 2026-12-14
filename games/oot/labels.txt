@@ -778,7 +778,7 @@
 8049a790 env_static_shadow_update         # docs/graphics/shadows.md "The depth bias": sets scene b+0x190c bit 0 when env b+0x11a6 = 1 (cascade 0's 6 / 7 bias)
 8049bac0 scene_water_pushes_write         # libs/src/gsys/gsys_PushQueues.cpp: WaterPushes::Write: drains both water push rings, writes cConstantVelocityUBO / cRippleUBO, re-queues pushes with frames > 1, sets +0x8 bit 7
 8049c200 env_light_set_fill               # docs/graphics/blocks-environment.md "The slot rule": (mgr, scene+0x9a8) light set entries from the EnvObj list by type range; index 0..3 -> +0..+0x18, 4 -> +0x30, 5 -> +0x20, 6 -> +0x28, 7 -> +0x38, 8 -> +0x40; hemisphere range -> +0x58..
-8049ce90 scene_fluid_pushes_write         # libs/src/gsys/gsys_PushQueues.cpp: WriteFluidPushes: drains the 5 fluid force push rings, writes forceBlocks, re-queues pushes with frames > 1
+8049ce90 scene_fluid_pushes_write         # libs/src/gsys/gsys_PushQueues.cpp: WriteFluidPushes: drains the 5 fluid force push rings, writes their blocks (EnvFluid::forceQueues), re-queues pushes with frames > 1
 8049dc30 gfx_light_shadow_zdir_eff_dungeon # hr/port/shadow/local_shadow_frame_types.h: ZDirEfficiencyInDungeon getter (+0x98, own when b[+0xa0] bit 0, else $parent's)
 8049dc90 gfx_light_shadow_npc_fade_end    # hr/port/shadow/local_shadow_frame_types.h: NPCFadeEnd getter
 8049dd00 light_local_shadow_update # docs/graphics/shadows.md "Local depth shadows": the box, direction, map size L+0x5e8
@@ -2494,7 +2494,7 @@
 831e2b50 shader_constant_float_set        # libs/include/agl/agl_TextureDraw.h agl::record::SetConstantFloat (GUEST_REPLACE): the same with the float in s0 (4 bytes)
 831e2d10 shader_constant_mtx44_set        # libs/include/agl/agl_TextureDraw.h agl::record::SetConstantMatrix44 (GUEST_REPLACE): the same with 0x40 bytes
 831e3140 depth_grid_view_record_update    # docs/graphics/shadows.md "The focus measurement": DepthBufferEx results into the per-view 0x7408 record of [scene+0xb28]: +0x73f8 = DBX+0x2f3c, the 10-sample ring +0x7394 of DBX+0x2f30, the grid points +0x6f48
-831e4a50 scene_fluid_push_collider        # libs/src/gsys/gsys_PushQueues.cpp: PushFluidCollider: queues a collider push into EnvFluid::forceBlocks[3] (+0x2640) scaled by FluidArea +0x54/+0x58
+831e4a50 scene_fluid_push_collider        # libs/src/gsys/gsys_PushQueues.cpp: PushFluidCollider: queues a collider push into EnvFluid::forceQueues[3] (+0x2640) scaled by FluidArea +0x54/+0x58
 831e4fe0 color_copy_result_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 831e5d50 draw_bias_per_shape              # docs/graphics/shadows.md "The depth bias": pass_local_shadow's polygon delegate (this = LDS): shape entry h[+8] bit 7 -> (LDS+0xb54, +0xb58), else the view table's m=1 slot; then polygon_state_apply
 831e5dd0 render_light_visibility_buffer   # makes a light (0x870 bytes; type names from "Player") with, for types 0 and 1, the 0x40 counter block at +0x720 (+0x5f8 bit 14 set) that light_visibility_pass adds to and render_light_visibility_readback reads
