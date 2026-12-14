@@ -71,6 +71,13 @@ public:
     /// archive forgotten; each program destroyed, the last first, and their memory freed; the binary archive's code
     /// buffer and pool finalized and the archive forgotten; +0x44 cleared
     GUEST_REPLACE(sharcb_programs_destroy) void Destroy();
+    /// The index of the program of the name, -1: none (shader_program_find_by_name)
+    GUEST_REPLACE(shader_program_find_by_name) s32 FindProgram(const char* const* ppName) const;
+    /// The program of the name, null: none
+    const ShaderProgram* GetProgram(const char* const* ppName) const {
+        const s32 index = FindProgram(ppName);
+        return index >= 0 && static_cast<u32>(index) < programCount ? &pPrograms[index] : nullptr;
+    }
 
     u8 unk00[0x20];
     ResBinaryShaderArchive binary;   // +0x20

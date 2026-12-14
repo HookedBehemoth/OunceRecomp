@@ -309,4 +309,14 @@ void ShaderProgramArchive::Destroy() {
     unk44 = 0;
 }
 
+s32 ShaderProgramArchive::FindProgram(const char* const* ppName) const {
+    constexpr usize kMaxNameLength = 0x400001;   // (the game's bound on the comparison)
+    const char* pName = *ppName;
+    for (s32 i = 0; i < static_cast<s32>(programCount); ++i) {
+        const char* pProgramName = pPrograms[i].pVariations->pName;
+        if (pProgramName == pName || std::strncmp(pProgramName, pName, kMaxNameLength) == 0) return i;
+    }
+    return -1;
+}
+
 }  // namespace agl

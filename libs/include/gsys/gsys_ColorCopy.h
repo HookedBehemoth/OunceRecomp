@@ -3,6 +3,7 @@
 #include "engine/engine_Boundary.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_GpuEvent.h"
+#include "agl/agl_ShaderProgramArchive.h"
 #include "gsys/gsys_DeferredLighting.h"
 #include "gsys/gsys_GpuCull.h"
 #include "gsys/gsys_RenderPipeline.h"
@@ -256,6 +257,12 @@ struct ColorCopyPass {
         /// is the one asked for; then nothing is (the viewport is not read)
         GUEST_REPLACE(color_copy_draw) void Draw(agl::DrawHolder& holder, u32 kind, const agl::RenderBuffer& source,
                                                  const agl::Viewport* pUnread);
+        /// The same, its alpha alone inverted (the archive's invert_alpha), the copy left asked for; then a barrier on the
+        /// buffer
+        GUEST_REPLACE(color_copy_second_draw) void DrawInvertedAlpha(agl::DrawHolder& holder, u32 kind,
+                                                                     const agl::ShaderProgramArchive& programs,
+                                                                     const agl::RenderBuffer& source,
+                                                                     const agl::Viewport* pUnread);
     };
     static_assert(NN_OFFSETOF(Copy, buffer) == 0x8);
     static_assert(NN_OFFSETOF(Copy, shape) == 0x490);
@@ -492,7 +499,8 @@ struct ColorCopyPass {
     static_assert(NN_OFFSETOF(MiddleTexturePart, isOn) == 0x1e8);
 
     u8 reserved0000[0x858] = {};
-    u8 secondArgument[0x988 - 0x858] = {};             // +0x0858
+    agl::ShaderProgramArchive secondPrograms;          // +0x0858: the second copy's (invert_alpha)
+    u8 reserved08e0[0x988 - 0x8e0] = {};
     u32 localShadowViewCount = 0;                      // +0x0988
     u8 reserved098c[4] = {};
     LocalShadowView* pLocalShadowViews = nullptr;      // +0x0990
@@ -725,7 +733,7 @@ static_assert(NN_OFFSETOF(ColorCopyPass, pFrameSky) == 0xca0);
 static_assert(NN_OFFSETOF(ColorCopyPass, startFrames) == 0xe65);
 static_assert(NN_OFFSETOF(ColorCopyPass, foliageCullingEvent) == 0x11d8);
 static_assert(NN_OFFSETOF(ColorCopyPass, surfaceEvent) == 0x1248);
-static_assert(NN_OFFSETOF(ColorCopyPass, secondArgument) == 0x858);
+static_assert(NN_OFFSETOF(ColorCopyPass, secondPrograms) == 0x858);
 static_assert(NN_OFFSETOF(ColorCopyPass, pCameraAlpha) == 0xaf8);
 static_assert(NN_OFFSETOF(ColorCopyPass, pCubeSkyModel) == 0xa10);
 static_assert(NN_OFFSETOF(ColorCopyPass, pSecondCubeModel) == 0xaa8);

@@ -96,6 +96,42 @@ nn::util::Float2 GetPhysicalCorner(const agl::Viewport& viewport, const agl::Ren
     return {area[0] + (area[2] - area[0]) * u, area[1] + (area[3] - area[1]) * v};
 }
 
+/// The viewport part's size in the buffer's physical area, its sides as the rotation sees them (f_834a7d50)
+nn::util::Float2 GetPhysicalSize(const agl::Viewport& viewport, const agl::RenderBuffer& buffer) {
+    const agl::ViewportBounds& b = viewport.bounds;
+    f32 x = b.x1 - b.x0;
+    f32 y = b.y1 - b.y0;
+    if (b.mode == sead::DeviceRotation::kRot90 || b.mode == sead::DeviceRotation::kRot270) {
+        const f32 width = x;
+        x = y;
+        y = width;
+    }
+    const f32 (&area)[4] = buffer.GetPhysicalArea();
+    const f32 u = x / buffer.GetVirtualWidth();
+    const f32 v = y / buffer.GetVirtualHeight();
+    return {(area[2] - area[0]) * u, (area[3] - area[1]) * v};
+}
+
+/// The buffer's whole area as a viewport, set
+agl::Viewport SetWholeViewport(agl::DrawHolder& holder, const agl::RenderBuffer& buffer) {
+    agl::Viewport whole;
+    whole.vtable = agl::record::GetViewportVirtuals();
+    whole.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(), agl::s_ViewportMode);
+    agl::record::SetViewport(whole, holder, buffer);
+    return whole;
+}
+
+/// No depth, target 0 not blended, the channels of the mask written
+void ApplyCopyState(agl::DrawHolder& holder, u32 channels) {
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    state.flags &= ~1u;
+    state.colorMask = (state.colorMask & ~0xfu) | channels;
+    agl::record::Apply(state, holder);
+}
+
 }  // namespace
 
 void ColorCopyPass::Copy::Draw(agl::DrawHolder& holder, u32 kind, const agl::RenderBuffer& source,
@@ -105,17 +141,8 @@ void ColorCopyPass::Copy::Draw(agl::DrawHolder& holder, u32 kind, const agl::Ren
     agl::record::Sampler sampler(true);
     sampler.Set(&source.GetRenderTargetColor(0)->texture);
 
-    agl::Viewport whole;
-    whole.vtable = agl::record::GetViewportVirtuals();
-    whole.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(), agl::s_ViewportMode);
-    agl::record::SetViewport(whole, holder, buffer);
-    agl::DrawState state;
-    agl::record::Initialize(state);
-    state.depthTest = 0;
-    state.depthWrite = 0;
-    state.flags &= ~1u;
-    state.colorMask = (state.colorMask & ~0xfu) | kRgb;
-    agl::record::Apply(state, holder);
+    const agl::Viewport whole = SetWholeViewport(holder, buffer);
+    ApplyCopyState(holder, kRgb);
 
     // (the scale and its translation written as the game computes them)
     const f32 (&area)[4] = source.GetPhysicalArea();
@@ -143,6 +170,73 @@ void ColorCopyPass::Copy::Draw(agl::DrawHolder& holder, u32 kind, const agl::Ren
     agl::record::DrawTextureWithValues(holder, &sampler.Get(), &whole, &texScale, &texTrans, scale, kPosition, 0.0f);
     buffer.UnbindFrame(holder);
     askedKind = -1;
+}
+
+void ColorCopyPass::Copy::DrawInvertedAlpha(agl::DrawHolder& holder, u32 kind, const agl::ShaderProgramArchive& programs,
+                                            const agl::RenderBuffer& source, const agl::Viewport*) {
+    constexpr u32 kAlpha = 8;
+    static const char* const s_pProgramName = "invert_alpha";
+    if (static_cast<s32>(kind) != askedKind) return;
+    agl::record::Sampler sampler(true);
+    sampler.Set(&source.GetRenderTargetColor(0)->texture);
+    const agl::Viewport whole = SetWholeViewport(holder, buffer);
+    const agl::ShaderProgram* pProgram = programs.GetProgram(&s_pProgramName);
+    if (pProgram == nullptr) engine::Fatal("the colour copy's archive has no invert_alpha");
+    const agl::ShaderProgram& program = *pProgram;
+    agl::record::BindProgram(program, holder);
+    ApplyCopyState(holder, kAlpha);
+    agl::record::BindTexture(program, holder, 0, sampler.Get());
+
+    // (written as the game computes them)
+    const f32 (&area)[4] = source.GetPhysicalArea();
+    const f32 sourceWidth = area[2] - area[0];
+    const f32 sourceHeight = area[3] - area[1];
+    const nn::util::Float2 size = GetPhysicalSize(viewport, source);
+    const nn::util::Float2 corner = GetPhysicalCorner(viewport, source);
+    const nn::util::Float2 texScale = {size.x / sourceWidth, size.y / sourceHeight};
+    const nn::util::Float2 texTrans = {(corner.x / sourceWidth - 0.5f) / texScale.x + 0.5f,
+                                       (0.5f - corner.y / sourceHeight) / texScale.y - 0.5f};
+
+    // the unit rectangle scaled to the copy's size (the texture's size times the copy's over it) and placed at the
+    // whole viewport's corner, through the viewport's projection
+    const agl::ViewportBounds& b = whole.bounds;
+    const agl::DynamicTextureShape& sourceShape = sampler.Get().shape;
+    const f32 sourceShownWidth = static_cast<f32>(sourceShape.GetShownWidth());
+    const f32 sourceShownHeight = static_cast<f32>(sourceShape.GetShownHeight());
+    const f32 scaleX = sourceShownWidth * static_cast<f32>(shape.GetShownWidth()) / sourceShownWidth;
+    const f32 scaleY = sourceShownHeight * static_cast<f32>(shape.GetShownHeight()) / sourceShownHeight;
+    const f32 x = nn::util::math::fma(scaleX - (b.x0 + b.x1), 0.5f, b.x0);
+    const f32 y = -nn::util::math::fma(scaleY - (b.y0 + b.y1), 0.5f, b.y0);
+    const f32 halfWidth = (b.x1 - b.x0) * 0.5f;
+    const f32 halfHeight = (b.y1 - b.y0) * 0.5f;
+    sead::OrthoProjection projection(0.0f, 1.0f, halfHeight, -halfHeight, -halfWidth, halfWidth);
+    const nn::util::MatrixRowMajor4x4f& view = projection.GetProjectionMatrix(agl::GetGraphicsDepthMode());
+    const f32 columnX[4] = {scaleX, 0.0f, 0.0f, x};
+    const f32 columnY[4] = {0.0f, scaleY, 0.0f, y};
+    nn::util::MatrixRowMajor4x4f matrix;
+    for (s32 row = 0; row < 4; row++) {
+        const f32* p = view.m[row];
+        for (s32 i = 0; i < 4; i++) {
+            const f32 last = i == 3 ? p[3] : 0.0f;
+            matrix.m[row][i] = nn::util::math::fma(0.0f, p[2], nn::util::math::fma(columnY[i], p[1], nn::util::math::fma(columnX[i], p[0], last)));
+        }
+    }
+    agl::record::SetConstantVec2(program, holder, agl::InvertAlphaConstant::TexScale, texScale);
+    agl::record::SetConstantFloat(program, holder, agl::InvertAlphaConstant::TexRotate, 0.0f);
+    agl::record::SetConstantVec2(program, holder, agl::InvertAlphaConstant::TexTrans, texTrans);
+    agl::record::SetConstantMatrix44(program, holder, agl::InvertAlphaConstant::ProjViewWorld, matrix);
+
+    agl::record::BeginTargets(buffer, holder, &whole, 0);
+    const agl::VertexArray& shape = agl::record::GetShapeVertexArrays().sphere;
+    agl::record::BindVertexStates(shape, holder);
+    agl::record::BindVertexBuffers(shape, holder);
+    const auto& mesh = agl::record::GetShapeMeshes().sphere;
+    agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);
+    buffer.UnbindFrame(holder);
+    agl::record::BarrierStages stages;
+    stages.flags = agl::record::BarrierStages::Fragments;
+    stages.shaderFlags = 0;
+    agl::record::Barrier(buffer, holder, stages);
 }
 
 bool ColorCopyPass::GetSwitch(u32 switchBit, u32 debugBit) const {
@@ -304,7 +398,7 @@ void ColorCopyPass::DrawSecond(const ColorCopyEvent& event) {
         return;
     }
     if (event.phase != ColorCopyEvent::Phase_Draw) return;
-    if (pSecondCopy->IsAsked(kCopyKind)) DrawSecondColorCopy(pSecondCopy, *event.pHolder, kCopyKind, secondArgument, view.pViewport, view.pViewport528);
+    if (pSecondCopy->IsAsked(kCopyKind)) pSecondCopy->DrawInvertedAlpha(*event.pHolder, kCopyKind, secondPrograms, *view.pViewport, view.pViewport528);
     BeginView(event);
     if (AreLayersDrawn()) DrawColorCopyLayers(pSecondLayerDraw, *event.pHolder, &view);
     gsys::EndView(event);

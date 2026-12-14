@@ -315,6 +315,14 @@ enum class VsmConstant : u32 {
     Slice = 1,                      // cSlice
 };
 
+/// invert_alpha, a program of the colour copy's archive (its names set by f_80b68cd0): 4 slots
+enum class InvertAlphaConstant : u32 {
+    ProjViewWorld = 0,              // uProjViewWorld[0]
+    TexScale = 1,                   // uTexScale
+    TexTrans = 2,                   // uTexTrans
+    TexRotate = 3,                  // uTexRotate
+};
+
 /// expansion_color, one of the programs shader_programs_by_name_setup finds by name: 10 slots
 enum class ExpansionColorConstant : u32 {
     InvViewport = 0,                // cInvViewport
@@ -333,6 +341,7 @@ AGL_PROGRAM_CONSTANT(agl::TextureCompressConstant);
 AGL_PROGRAM_CONSTANT(agl::ReduceAaConstant);
 AGL_PROGRAM_CONSTANT(agl::SmaaConstant);
 AGL_PROGRAM_CONSTANT(agl::FxaaConstant);
+AGL_PROGRAM_CONSTANT(agl::InvertAlphaConstant);
 AGL_PROGRAM_CONSTANT(agl::DrawImmConstant);
 AGL_PROGRAM_CONSTANT(agl::DrawFanConstant);
 AGL_PROGRAM_CONSTANT(agl::DrawCapsuleConstant);

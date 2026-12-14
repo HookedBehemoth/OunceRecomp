@@ -172,7 +172,8 @@ static_assert(sizeof(ShaderProgramOption) == 0x28);
 
 // A program's variations: the default and the others
 struct ShaderProgramVariations {
-    u8 unk00[0x10] = {};
+    const char* pName = nullptr;                // +0x00: the program's (shader_program_find_by_name)
+    u8 reserved08[8] = {};
     const ShaderProgram* pDefault = nullptr;    // +0x10
     u32 count = 0;                              // +0x18
     u32 unk1c = 0;
