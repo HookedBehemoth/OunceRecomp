@@ -457,9 +457,6 @@ void frame_spine_init(void) {
     a.pDevtoolsAllocate = (void *)CODE_PTR(f_nv_devtools_allocate), a.pDevtoolsFree = (void *)CODE_PTR(f_nv_devtools_free), a.pDevtoolsReallocate = (void *)CODE_PTR(f_nv_devtools_reallocate);
     a.pPresentThreadMethod = (void *)CODE_PTR(f_frame_present_thread_proc), a.pNvnDebugCallback = (void *)CODE_PTR(f_nvn_debug_callback);
     a.pGraphicsDeviceNoOp = (void *)CODE_PTR(f_gfx_device_delegate_nothing), a.pPrimaryMemoryCallback = (void *)CODE_PTR(f_primary_memory_callback);
-    a.pSunShadowBoxPlanes = (void *)CODE_PTR(f_sun_shadow_box_planes), a.pSunShadowBoxBounds = (void *)CODE_PTR(f_sun_shadow_box_bounds);
-    a.pSunShadowBoxLightFit = (void *)CODE_PTR(f_sun_shadow_box_light_fit), a.pSunShadowBoxRecordBounds = (void *)CODE_PTR(f_sun_shadow_box_record_bounds);
-    a.pSunShadowBoxAll = (void *)CODE_PTR(f_sun_shadow_box_all);
 #define ENGINE_ADDRESS(name) \
     if (!a.name) hos_fatal(NULL, "frame spine: engine::Addresses::%s is not filled (engine_CallList.h's row without its line here)", #name);
     ENGINE_ADDRESS_LIST(ENGINE_ADDRESS)

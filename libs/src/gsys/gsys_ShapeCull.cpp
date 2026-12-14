@@ -301,13 +301,15 @@ u32 ShapeCascadeBits(const ShapeListItem& si, const SunShadowModule& shadows, u3
         u32 bits = 0;
         for (s32 p = 0; p != n; ++p) {
             si.GetPartBox(0, p, box);
-            bits |= shadows.TestCascadeBox(1.0f, view, box, castMask, arena) & 0xffu;
+            const ShadowBox shape = {{box[0], box[1], box[2]}, {box[3], box[4], box[5]}};
+            bits |= shadows.TestCascadeBox(1.0f, view, shape, arena, castMask) & 0xffu;
         }
         return bits;
     }
     f32 sph[4];
     ShapeItemSphere(si, sph);
-    return shadows.TestCascadeSphere(1.0f, view, sph, castMask, arena) & 0xdfu;
+    const sead::Sphere3f shape = {{sph[0], sph[1], sph[2]}, sph[3]};
+    return shadows.TestCascadeSphere(1.0f, view, shape, arena, castMask) & 0xdfu;
 }
 
 u16 ShapeRecordState(const ShapeListItem& si, u32 nib6) {

@@ -403,8 +403,8 @@ struct ShadowCascadePlanes {
 
     /// The box (min, max) is inside: no plane has the corner nearest along its normal outside (gsys_SunShadowCull.cpp)
     bool Contains(const ShadowBox& box) const;
-    /// The sphere (centre, radius) is inside: no plane has its centre farther out than the radius
-    bool Contains(const nn::util::Float4& sphere) const;
+    /// The sphere is inside: no plane has its centre farther out than the radius
+    bool Contains(const sead::Sphere3f& sphere) const;
 };
 static_assert(sizeof(ShadowCascadePlanes) == 0x184);
 
@@ -570,8 +570,10 @@ u32 CullModelCubeFaces(ModelUnit& model, ModelCubeFaceSet& set, bool box);
 
 void TestModelSphereView(f32 viewZ, ModelViewRecord& rec, const f32 sphere[4], u32 cullFlags);
 /// The record's cascade bits (with its cascade test) from the view's sun shadow of the pipeline's shadow module
+GUEST_REPLACE(cull_cascade_mask_sphere)
 void CalcModelCascadeMaskSphere(f32 screenSize, ModelViewRecord& rec, const SunShadowModule& shadows,
                                 const f32 sphere[4], u32 arena);
+GUEST_REPLACE(cull_cascade_mask_box)
 void CalcModelCascadeMaskBox(f32 screenSize, ModelViewRecord& rec, const SunShadowModule& shadows, const f32 box[6],
                              u32 arena);
 /// The instances' cull's: the plane test inline, whatever the shadow's class functions

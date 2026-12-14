@@ -1143,15 +1143,17 @@ void TestModelSphereView(f32 viewZ, ModelViewRecord& rec, const f32 sphere[4], u
 void CalcModelCascadeMaskSphere(f32 screenSize, ModelViewRecord& rec, const SunShadowModule& shadows,
                                 const f32 sphere[4], u32 arena) {
     if (!(rec.flags & ModelRecordFlag::kCascadeTest)) return;
-    SetRecordCascades(rec, shadows.TestCascadeSphere(screenSize, rec.pView->viewIndex, sphere,
-                                                     rec.pMaterialSet->cullBits, arena));
+    const sead::Sphere3f shape = {{sphere[0], sphere[1], sphere[2]}, sphere[3]};
+    SetRecordCascades(rec, shadows.TestCascadeSphere(screenSize, rec.pView->viewIndex, shape, arena,
+                                                     rec.pMaterialSet->cullBits));
 }
 
 void CalcModelCascadeMaskBox(f32 screenSize, ModelViewRecord& rec, const SunShadowModule& shadows, const f32 box[6],
                              u32 arena) {
     if (!(rec.flags & ModelRecordFlag::kCascadeTest)) return;
-    SetRecordCascades(rec, shadows.TestCascadeBox(screenSize, rec.pView->viewIndex, box, rec.pMaterialSet->cullBits,
-                                                  arena));
+    const ShadowBox shape = {{box[0], box[1], box[2]}, {box[3], box[4], box[5]}};
+    SetRecordCascades(rec, shadows.TestCascadeBox(screenSize, rec.pView->viewIndex, shape, arena,
+                                                  rec.pMaterialSet->cullBits));
 }
 
 void CalcModelCascadeMaskInstance(f32 screenSize, ModelViewRecord& rec, const SunShadowModule& shadows,
@@ -1163,7 +1165,7 @@ void CalcModelCascadeMaskInstance(f32 screenSize, ModelViewRecord& rec, const Su
         if (!(shadows.cascadeLimits[c].skipLimit < screenSize)) skip |= 1u << (c & 31);
     }
     // (the plane test itself, whatever the shadow's class functions; it merges into no caster box)
-    const nn::util::Float4 shape = {sphere[0], sphere[1], sphere[2], sphere[3]};
+    const sead::Sphere3f shape = {{sphere[0], sphere[1], sphere[2]}, sphere[3]};
     SetRecordCascades(rec, shadow.TestSpherePlanes(shape, 0, skip));
 }
 

@@ -498,9 +498,10 @@ void ShadowCascadeRecord::CalcLitBox(ShadowBox* pOut, const ShadowBox& box) cons
     *pOut = CalcShadowBoxLightExtent(lightView, cornerMin, cornerMax, box);
 }
 
-void ShadowCascadeRecord::CalcLitSphereBox(ShadowBox* pOut, const nn::util::Float4& sphere) const {
-    const ShadowBox box = {{sphere.x - sphere.w, sphere.y - sphere.w, sphere.z - sphere.w},
-                           {sphere.x + sphere.w, sphere.y + sphere.w, sphere.z + sphere.w}};
+void ShadowCascadeRecord::CalcLitSphereBox(ShadowBox* pOut, const sead::Sphere3f& sphere) const {
+    const nn::util::Float3& c = sphere.center;
+    const f32 r = sphere.radius;
+    const ShadowBox box = {{c.x - r, c.y - r, c.z - r}, {c.x + r, c.y + r, c.z + r}};
     CalcLitBox(pOut, box);
 }
 
@@ -508,9 +509,10 @@ void ShadowCascadeRecord::CalcPlainBox(ShadowBox* pOut, const ShadowBox& box) co
     *pOut = CalcShadowBoxProjectedExtent(lightView, lightProj, box);
 }
 
-void ShadowCascadeRecord::CalcPlainSphereBox(ShadowBox* pOut, const nn::util::Float4& sphere) const {
-    const ShadowBox box = {{sphere.x - sphere.w, sphere.y - sphere.w, sphere.z - sphere.w},
-                           {sphere.x + sphere.w, sphere.y + sphere.w, sphere.z + sphere.w}};
+void ShadowCascadeRecord::CalcPlainSphereBox(ShadowBox* pOut, const sead::Sphere3f& sphere) const {
+    const nn::util::Float3& c = sphere.center;
+    const f32 r = sphere.radius;
+    const ShadowBox box = {{c.x - r, c.y - r, c.z - r}, {c.x + r, c.y + r, c.z + r}};
     CalcPlainBox(pOut, box);
 }
 
@@ -975,8 +977,6 @@ void SunShadow::SetupCascades(const nn::util::MatrixRowMajor4x3f& cameraView,
                                pCascadeNear[k + 1] + farMargin, samePointEpsilon);
         }
     }
-
-    SetCullTests();
 }
 
 void RefitShadowCascade(ShadowCascadeRecord& record) {
