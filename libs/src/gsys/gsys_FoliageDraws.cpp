@@ -66,10 +66,11 @@ constexpr s32 kFrostTriangles = 1;
 constexpr s32 kStoneTriangles = 2;
 constexpr s32 kForestTriangles = 3;
 
-bool IsStageSwitchSet(const FoliageDrawer& drawer, u8 FoliageStageParam::*pValue, u8 FoliageStageParam::*pOwn) {
+template <u8 FoliageStageParam::*Value>
+bool IsStageSwitchSet(const FoliageDrawer& drawer) {
     const FoliageStage* pStage = drawer.pCullContext->pStage;
     if (pStage == nullptr || pStage->pParam == nullptr) return false;
-    return (agl::utl::GetInheritedValue(pStage->pParam, pValue, pOwn, FoliageStageParamTypeId) & 1u) != 0;
+    return (pStage->pParam->Inherited<Value>() & 1u) != 0;
 }
 
 bool IsGridLoaded(const FoliageScene& scene, s32 grid) { return scene.grids[grid].loaded == 1; }
@@ -80,7 +81,7 @@ bool HasAnythingToDraw(const FoliageDrawer& drawer) {
     const FoliageScene& scene = *drawer.pCullContext->pScene;
     switch (drawer.kind) {
         case FoliageDrawerKind::Blade:
-            return !IsStageSwitchSet(drawer, &FoliageStageParam::disableBlade, &FoliageStageParam::ownDisableBlade);
+            return !IsStageSwitchSet<&FoliageStageParam::disableBlade>(drawer);
         case FoliageDrawerKind::Moss:
             return (system.flags30 & FoliageSystem::Flag30_MossDraw) != 0 && (system.flags & FoliageSystemFlag::MossOff) == 0 &&
                    IsGridLoaded(scene, kFrostGrid);
@@ -98,7 +99,7 @@ bool HasAnythingToDraw(const FoliageDrawer& drawer) {
             if ((system.flags31 & FoliageSystemFlag31::StoneDraw) == 0 || (system.flags & FoliageSystemFlag::StoneOff) != 0) return false;
             if (!IsGridLoaded(scene, kStoneGrid)) return false;
             if ((system.flags & FoliageSystemFlag_LodSetting) != 0 || s_pFoliageLodSwitch->useLodSetting != 0) return true;
-            return !IsStageSwitchSet(drawer, &FoliageStageParam::disableStone, &FoliageStageParam::ownDisableStone);
+            return !IsStageSwitchSet<&FoliageStageParam::disableStone>(drawer);
         default:
             return true;
     }

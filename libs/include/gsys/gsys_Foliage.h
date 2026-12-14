@@ -1074,7 +1074,7 @@ static_assert(sizeof(FoliageCullView) == 0x498);
 extern const agl::utl::ParameterTypeId FoliageLodSettingTypeId;
 
 // The LOD distances of a stage (game::foliage::ResLodSetting, a parameter object)
-struct FoliageLodSetting : agl::utl::ParameterObjHeader {
+struct FoliageLodSetting : agl::utl::InheritedParameterObj<FoliageLodSetting> {
     FoliageLodSetting() {
         distLowTree = 135.0f;
         distLowTreeShadow = 40.0f;
@@ -1113,10 +1113,31 @@ static_assert(NN_OFFSETOF(FoliageLodSetting, turf1PolyLen) == 0x58);
 static_assert(NN_OFFSETOF(FoliageLodSetting, ownDistUndergrowth0) == 0x5c);
 static_assert(NN_OFFSETOF(FoliageLodSetting, ownTurf1PolyLen) == 0x64);
 static_assert(sizeof(FoliageLodSetting) == 0x68);
+/// FoliageLodSetting's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&FoliageLodSettingTypeId,
+                                 agl::utl::Inherit<&FoliageLodSetting::distUndergrowth0,
+                                                   &FoliageLodSetting::ownDistUndergrowth0>,
+                                 agl::utl::Inherit<&FoliageLodSetting::distUndergrowth1,
+                                                   &FoliageLodSetting::ownDistUndergrowth1>,
+                                 agl::utl::Inherit<&FoliageLodSetting::distOrnament,
+                                                   &FoliageLodSetting::ownDistOrnament>,
+                                 agl::utl::Inherit<&FoliageLodSetting::distLowTreeShootLeaf,
+                                                   &FoliageLodSetting::ownDistLowTreeShootLeaf>,
+                                 agl::utl::Inherit<&FoliageLodSetting::distLowTreeShadow,
+                                                   &FoliageLodSetting::ownDistLowTreeShadow>,
+                                 agl::utl::Inherit<&FoliageLodSetting::distLowTree, &FoliageLodSetting::ownDistLowTree>,
+                                 agl::utl::Inherit<&FoliageLodSetting::rangeLowTree01,
+                                                   &FoliageLodSetting::ownRangeLowTree01>,
+                                 agl::utl::Inherit<&FoliageLodSetting::rangeLowTree12,
+                                                   &FoliageLodSetting::ownRangeLowTree12>,
+                                 agl::utl::Inherit<&FoliageLodSetting::turf1PolyLen,
+                                                   &FoliageLodSetting::ownTurf1PolyLen>>
+InheritedValues(const FoliageLodSetting*) { return {}; }
 
 // The stage's foliage parameters (game::foliage::ResSceneParam, a parameter object; its type object is the game's
 // static engine::pFoliageStageType). It is not the stage's GameBancParam (that one has pBakeName at +0x90).
-struct FoliageStageParam : agl::utl::ParameterObjHeader {
+struct FoliageStageParam : agl::utl::InheritedParameterObj<FoliageStageParam> {
     /// The flags' getters: the flag's byte in the object of the `$parent` chain that holds it
     GUEST_REPLACE(foliage_stage_grid0_flag) const u8* GetGridFlag0() const;
     GUEST_REPLACE(foliage_stage_grid1_flag) const u8* GetGridFlag1() const;
@@ -1203,6 +1224,50 @@ static_assert(NN_OFFSETOF(FoliageStageParam, ownFlag8b) == 0x9a);
 static_assert(NN_OFFSETOF(FoliageStageParam, ownTurfDensity) == 0x9c);
 static_assert(NN_OFFSETOF(FoliageStageParam, ownDisableVfocImpostor) == 0xaa);
 static_assert(NN_OFFSETOF(FoliageStageParam, ownLodSettingHandheld) == 0xb3);
+/// FoliageStageParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&FoliageStageParamTypeId,
+                                 agl::utl::Inherit<&FoliageStageParam::gridFlag0, &FoliageStageParam::ownGridFlag0>,
+                                 agl::utl::Inherit<&FoliageStageParam::gridFlag1, &FoliageStageParam::ownGridFlag1>,
+                                 agl::utl::Inherit<&FoliageStageParam::gridFlag2, &FoliageStageParam::ownGridFlag2>,
+                                 agl::utl::Inherit<&FoliageStageParam::gridFlag3, &FoliageStageParam::ownGridFlag3>,
+                                 agl::utl::Inherit<&FoliageStageParam::gridFlag4, &FoliageStageParam::ownGridFlag4>,
+                                 agl::utl::Inherit<&FoliageStageParam::gridFlag5, &FoliageStageParam::ownGridFlag5>,
+                                 agl::utl::Inherit<&FoliageStageParam::flag8b, &FoliageStageParam::ownFlag8b>,
+                                 agl::utl::Inherit<&FoliageStageParam::turfDensity, &FoliageStageParam::ownTurfDensity>,
+                                 agl::utl::Inherit<&FoliageStageParam::turfMinBlades,
+                                                   &FoliageStageParam::ownTurfMinBlades>,
+                                 agl::utl::Inherit<&FoliageStageParam::turfRoughness,
+                                                   &FoliageStageParam::ownTurfRoughness>,
+                                 agl::utl::Inherit<&FoliageStageParam::turfShadowAlpha,
+                                                   &FoliageStageParam::ownTurfShadowAlpha>,
+                                 agl::utl::Inherit<&FoliageStageParam::frostEmissionRate,
+                                                   &FoliageStageParam::ownFrostEmissionRate>,
+                                 agl::utl::Inherit<&FoliageStageParam::impostorTransRate,
+                                                   &FoliageStageParam::ownImpostorTransRate>,
+                                 agl::utl::Inherit<&FoliageStageParam::impostorTransRateNoShdw,
+                                                   &FoliageStageParam::ownImpostorTransRateNoShdw>,
+                                 agl::utl::Inherit<&FoliageStageParam::gridSize, &FoliageStageParam::ownGridSize>,
+                                 agl::utl::Inherit<&FoliageStageParam::disableBlade,
+                                                   &FoliageStageParam::ownDisableBlade>,
+                                 agl::utl::Inherit<&FoliageStageParam::disableStone,
+                                                   &FoliageStageParam::ownDisableStone>,
+                                 agl::utl::Inherit<&FoliageStageParam::disableVfocImpostor,
+                                                   &FoliageStageParam::ownDisableVfocImpostor>,
+                                 agl::utl::Inherit<&FoliageStageParam::mossBoost, &FoliageStageParam::ownMossBoost>,
+                                 agl::utl::Inherit<&FoliageStageParam::stoneBoost, &FoliageStageParam::ownStoneBoost>,
+                                 agl::utl::Inherit<&FoliageStageParam::undergrowth8DistCoef,
+                                                   &FoliageStageParam::ownUndergrowth8DistCoef>,
+                                 agl::utl::Inherit<&FoliageStageParam::leafShadowMargin,
+                                                   &FoliageStageParam::ownLeafShadowMargin>,
+                                 agl::utl::Inherit<&FoliageStageParam::leafShadowMarginEx,
+                                                   &FoliageStageParam::ownLeafShadowMarginEx>,
+                                 agl::utl::Inherit<&FoliageStageParam::turfStart, &FoliageStageParam::ownTurfStart>,
+                                 agl::utl::Inherit<&FoliageStageParam::turfFarPow, &FoliageStageParam::ownTurfFarPow>,
+                                 agl::utl::Inherit<&FoliageStageParam::pLodSetting, &FoliageStageParam::ownLodSetting>,
+                                 agl::utl::Inherit<&FoliageStageParam::pLodSettingHandheld,
+                                                   &FoliageStageParam::ownLodSettingHandheld>>
+InheritedValues(const FoliageStageParam*) { return {}; }
 
 // The stage object the culling context holds while a stage is loaded: the engine's referenced parameter resource
 // (laid out as GameBancParamResource, released the same way), whose object is the stage's foliage parameters

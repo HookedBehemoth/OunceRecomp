@@ -12,7 +12,7 @@ namespace gsys {
 extern const agl::utl::ParameterTypeId SceneShadingAnalyzerParamTypeId;   // (g_84ca9a48)
 
 /// game__gfx__SceneShadingAnalyzerParam: how many frames the averages take
-struct SceneShadingAnalyzerParam : agl::utl::ParameterObjHeader {
+struct SceneShadingAnalyzerParam : agl::utl::InheritedParameterObj<SceneShadingAnalyzerParam> {
     u8 reserved28[0x10] = {};
     agl::utl::ParameterCurve charaLightAutoExposureCurve;   // +0x38
     u8 reserved58[4] = {};
@@ -37,6 +37,18 @@ static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, frameCountB) == 0x7c);
 static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, frameCountA) == 0x98);
 static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, ownFrameCountA) == 0xb4);
 static_assert(NN_OFFSETOF(SceneShadingAnalyzerParam, ownFrameCountC) == 0xbe);
+/// SceneShadingAnalyzerParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&SceneShadingAnalyzerParamTypeId,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::frameCountA,
+                                                   &SceneShadingAnalyzerParam::ownFrameCountA>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::frameCountB,
+                                                   &SceneShadingAnalyzerParam::ownFrameCountB>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::frameCountC,
+                                                   &SceneShadingAnalyzerParam::ownFrameCountC>,
+                                 agl::utl::Inherit<&SceneShadingAnalyzerParam::charaLightAutoExposureCurve,
+                                                   &SceneShadingAnalyzerParam::ownCharaLightAutoExposureCurve>>
+InheritedValues(const SceneShadingAnalyzerParam*) { return {}; }
 
 /// The mean of a value over the last frames
 struct MovingAverage {

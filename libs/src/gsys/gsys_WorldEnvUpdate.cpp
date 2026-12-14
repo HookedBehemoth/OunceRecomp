@@ -86,16 +86,14 @@ void WorldEnv::UpdateSettings(const WorldEnvOverride& override) {
 void WorldEnv::UpdateLightning(const WorldEnvLightning& strike) {
     const WmGlobalParam& global = WmParamSet::GetGlobalParam();
     const agl::utl::ParameterCurve& shadowCurve =
-        agl::utl::GetInheritedValue(&global, &WmGlobalParam::lightningShadowCurve,
-                                    &WmGlobalParam::ownLightningShadowCurve, WmGlobalParamTypeId);
+        global.Inherited<&WmGlobalParam::lightningShadowCurve>();
     if (strike.strikes & 1) {
         lightningDirection = strike.direction;
         lightningColor = strike.color;
         lightningTime = shadowCurve.range;
     }
     if (lightningTime > 0.0f) {
-        const agl::utl::ParameterCurve& curve = agl::utl::GetInheritedValue(
-            &global, &WmGlobalParam::lightningCurve, &WmGlobalParam::ownLightningCurve, WmGlobalParamTypeId);
+        const agl::utl::ParameterCurve& curve = global.Inherited<&WmGlobalParam::lightningCurve>();
         const f32 time = shadowCurve.range - lightningTime;
         shadowFade = CalcParameterCurve(shadowCurve, time);
         lightning = CalcParameterCurve(curve, time);
@@ -129,7 +127,7 @@ void WorldEnv::UpdateClouds(const WorldEnvInput& input, const WorldEnvOverride& 
 
 void WorldEnv::UpdateSunAndMoonFlags(const WorldEnvOverride& override) {
     unkB6c = 1.0f;
-    const bool hasShadow = GetParam(&WorldParam::hasCloudShadow, &WorldParam::ownHasCloudShadow) != 0;
+    const bool hasShadow = pParamResource->pParam->Inherited<&WorldParam::hasCloudShadow>() != 0;
     const f32 shadow = values.Get(0x48, 0);
     const bool isOff =
         (flagsCf8 & Flag_NoCloudShadow) != 0 || (override.flags & WorldEnvOverride::Flag_NoCloudShadow) != 0;

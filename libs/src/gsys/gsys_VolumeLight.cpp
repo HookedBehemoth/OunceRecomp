@@ -2,7 +2,7 @@
 
 namespace gsys {
 
-const agl::utl::ParameterTypeId VolumeLightParamTypeId{};
+const agl::utl::ParameterTypeId DirectivityParamTypeId{};
 
 namespace {
 
@@ -12,40 +12,35 @@ u32 ToAngle(f32 degrees) {
     return static_cast<u32>(static_cast<s64>(degrees * AnglePerDegree));
 }
 
-template <typename T>
-T GetValue(const VolumeLightParam& param, T VolumeLightParam::*pValue, u8 VolumeLightParam::*pOwn) {
-    return agl::utl::GetInheritedValue(&param, pValue, pOwn, VolumeLightParamTypeId);
-}
-
 }  // namespace
 
-void VolumeLight::ReadBase(const VolumeLightParam& param) {
-    using Param = VolumeLightParam;
-    useB = GetValue(param, &Param::useB, &Param::ownUseB);
+void Directivity::ReadBase(const DirectivityParam& param) {
+    using Param = DirectivityParam;
+    isUsingDecibelMode = param.Inherited<&Param::isUsingDecibelMode>();
 
-    const u32 inner = ToAngle(GetValue(param, &Param::innerAngle, &Param::ownInnerAngle));
-    const u32 outer = ToAngle(GetValue(param, &Param::outerAngle, &Param::ownOuterAngle));
+    const u32 inner = ToAngle(param.Inherited<&Param::innerConeAngle>());
+    const u32 outer = ToAngle(param.Inherited<&Param::outerConeAngle>());
     if (inner <= outer) {
-        innerAngle = inner;
-        outerAngle = outer;
+        innerConeAngle = inner;
+        outerConeAngle = outer;
     }
 
-    if ((GetValue(param, &Param::useB, &Param::ownUseB) & 1) == 0) {
-        unk08 = GetValue(param, &Param::unk44, &Param::ownUnk44);
-        unk0c = GetValue(param, &Param::unk54, &Param::ownUnk54);
-        unk10 = GetValue(param, &Param::unk5c, &Param::ownUnk5c);
+    if ((param.Inherited<&Param::isUsingDecibelMode>() & 1) == 0) {
+        outerDirect = param.Inherited<&Param::outerDirect>();
+        outerRoom0 = param.Inherited<&Param::outerRoom0>();
+        outerRoom1 = param.Inherited<&Param::outerRoom1>();
     } else {
-        unk08 = GetValue(param, &Param::unk44b, &Param::ownUnk44b);
-        unk0c = GetValue(param, &Param::unk54b, &Param::ownUnk54b);
-        unk10 = GetValue(param, &Param::unk5cb, &Param::ownUnk5cb);
+        outerDirect = param.Inherited<&Param::outerDirectDb>();
+        outerRoom0 = param.Inherited<&Param::outerRoom0Db>();
+        outerRoom1 = param.Inherited<&Param::outerRoom1Db>();
     }
-    unk14 = GetValue(param, &Param::unk4c, &Param::ownUnk4c);
-    unk18 = GetValue(param, &Param::unk50, &Param::ownUnk50);
+    outerFilter0 = param.Inherited<&Param::outerFilter0>();
+    outerFilter1 = param.Inherited<&Param::outerFilter1>();
 
-    const f32 newRatio = GetValue(param, &Param::ratio, &Param::ownRatio);
-    if (newRatio >= 0.0f && newRatio <= 1.0f) {
-        ratio = newRatio;
-        hasRatio = 1;
+    const f32 compression = param.Inherited<&Param::coneCompression>();
+    if (compression >= 0.0f && compression <= 1.0f) {
+        coneCompression = compression;
+        hasConeCompression = 1;
     }
 }
 

@@ -22,7 +22,7 @@ extern const agl::utl::ParameterTypeId BakeGridEntryTypeId;
 extern const agl::utl::ParameterTypeId BakeNamedEntryTypeId;
 
 /// A fine cell that has a file
-struct BakeGridEntry : agl::utl::ParameterObjHeader {
+struct BakeGridEntry : agl::utl::InheritedParameterObj<BakeGridEntry> {
     u8 reserved28[0x10] = {};
     f32 loadDistance = 0.0f;   // +0x38: 0: while the cell is in the window
     s32 x = 0;                 // +0x3c
@@ -32,15 +32,19 @@ struct BakeGridEntry : agl::utl::ParameterObjHeader {
     u8 ownLoadDistance = 0;    // +0x46
     u8 pad47 = 0;
 
-    s32 GetX() const;
-    s32 GetZ() const;
-    f32 GetLoadDistance() const;
 };
 static_assert(NN_OFFSETOF(BakeGridEntry, loadDistance) == 0x38);
 static_assert(NN_OFFSETOF(BakeGridEntry, ownX) == 0x44);
+/// BakeGridEntry's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&BakeGridEntryTypeId,
+                                 agl::utl::Inherit<&BakeGridEntry::x, &BakeGridEntry::ownX>,
+                                 agl::utl::Inherit<&BakeGridEntry::z, &BakeGridEntry::ownZ>,
+                                 agl::utl::Inherit<&BakeGridEntry::loadDistance, &BakeGridEntry::ownLoadDistance>>
+InheritedValues(const BakeGridEntry*) { return {}; }
 
 /// A fine cell with a file of its own name
-struct BakeNamedEntry : agl::utl::ParameterObjHeader {
+struct BakeNamedEntry : agl::utl::InheritedParameterObj<BakeNamedEntry> {
     u8 reserved28[0x10] = {};
     const char* pName = nullptr;   // +0x38
     f32 loadDistance = 0.0f;       // +0x40
@@ -51,16 +55,20 @@ struct BakeNamedEntry : agl::utl::ParameterObjHeader {
     u8 ownName = 0;                // +0x4e
     u8 ownLoadDistance = 0;        // +0x4f
 
-    s32 GetX() const;
-    s32 GetZ() const;
-    f32 GetLoadDistance() const;
-    const char* GetName() const;
 };
 static_assert(NN_OFFSETOF(BakeNamedEntry, pName) == 0x38);
 static_assert(NN_OFFSETOF(BakeNamedEntry, ownX) == 0x4c);
+/// BakeNamedEntry's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&BakeNamedEntryTypeId,
+                                 agl::utl::Inherit<&BakeNamedEntry::x, &BakeNamedEntry::ownX>,
+                                 agl::utl::Inherit<&BakeNamedEntry::z, &BakeNamedEntry::ownZ>,
+                                 agl::utl::Inherit<&BakeNamedEntry::pName, &BakeNamedEntry::ownName>,
+                                 agl::utl::Inherit<&BakeNamedEntry::loadDistance, &BakeNamedEntry::ownLoadDistance>>
+InheritedValues(const BakeNamedEntry*) { return {}; }
 
 /// Game/BakeSceneLayerConfig
-struct BakeSceneLayerConfig : agl::utl::ParameterObjHeader {
+struct BakeSceneLayerConfig : agl::utl::InheritedParameterObj<BakeSceneLayerConfig> {
     u8 reserved28[0x10] = {};
     ParamObjGroup<BakeNamedEntry> named;   // +0x38
     u8 reserved58[8] = {};
@@ -69,12 +77,16 @@ struct BakeSceneLayerConfig : agl::utl::ParameterObjHeader {
     u8 ownGrid = 0;                        // +0x88
     u8 ownNamed = 0;                       // +0x89
 
-    const ParamObjGroup<BakeGridEntry>& GetGrid() const;
-    const ParamObjGroup<BakeNamedEntry>& GetNamed() const;
 };
 static_assert(NN_OFFSETOF(BakeSceneLayerConfig, named) == 0x38);
 static_assert(NN_OFFSETOF(BakeSceneLayerConfig, grid) == 0x60);
 static_assert(NN_OFFSETOF(BakeSceneLayerConfig, ownGrid) == 0x88);
+/// BakeSceneLayerConfig's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&BakeSceneLayerConfigTypeId,
+                                 agl::utl::Inherit<&BakeSceneLayerConfig::grid, &BakeSceneLayerConfig::ownGrid>,
+                                 agl::utl::Inherit<&BakeSceneLayerConfig::named, &BakeSceneLayerConfig::ownNamed>>
+InheritedValues(const BakeSceneLayerConfig*) { return {}; }
 
 /// The file of a cell
 struct BakeFileKey {

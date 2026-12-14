@@ -26,7 +26,7 @@ Marks are explained in the [index](README.md#marks-and-addresses). "env 0x..." i
 - `UpdateVolumeFog`, `PackVolumeFogRecord` ([gsys_VolumeFog.h](../include/gsys/gsys_VolumeFog.h)) and `VolumeFogArea`:
   the fog's blocks.
 - `EnvUniformBlock`: the environment block of a pipeline. `GraphicsVolume`
-  ([gsys_VolumeFlags.h](../include/gsys/gsys_VolumeFlags.h)): a volume's eight flags and its light.
+  ([gsys_VolumeFlags.h](../include/gsys/gsys_VolumeFlags.h)): a volume's eight flags and its lead sound directivity.
 - `CalcHeightMapWords` ([gsys_HeightMap.h](../include/gsys/gsys_HeightMap.h)): the height map's two words per layer.
 - `EnvClusterViewBlocks` ([gsys_EnvViewBlocks.h](../include/gsys/gsys_EnvViewBlocks.h)): cameras of small views (mirrors
   and others). `WorldMgr::SelectStageWorld`: the world that the stage names.

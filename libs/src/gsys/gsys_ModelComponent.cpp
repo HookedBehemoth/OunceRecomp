@@ -66,8 +66,7 @@ void SetupEnvRecord(ModelComponent& component, const ModelEnvBlock& block, const
 
 void SetupEnvBlock(ModelComponent& component, const ModelEnvBlock& block, const ModelComponentEnv& env) {
     SetupEnvRecord(component, block, env);
-    const s32 lodMode = agl::utl::GetInheritedValue(block.pParam, &EnvBlockParam::lodMode, &EnvBlockParam::ownLodMode,
-                                                    env.envParamType);
+    const s32 lodMode = block.pParam->Inherited<&EnvBlockParam::lodMode>(env.envParamType);
     const bool reset = IsEnvBlockMaterialReset(block, env.envParamType);
     ForEachList(*component.pActor, [&](ModelList& list, bool) {
         for (s32 i = 0; i < list.count; ++i) {
@@ -185,8 +184,7 @@ void WindVector::Add(const WindVector& wind) {
 
 void UpdateModelWind(const ModelWindInput& input, const WindVector& wind, ModelWindState& state) {
     if (input.pList == nullptr) return;
-    f32 ratio = agl::utl::GetInheritedValue(input.pParam, &ChemicalParam::globalWindAffectRatio,
-                                            &ChemicalParam::ownGlobalWindAffectRatio, input.paramType) *
+    f32 ratio = input.pParam->Inherited<&ChemicalParam::globalWindAffectRatio>(input.paramType) *
                 input.ratioScale;
     f32 strength = wind.CalcLength();
     if (input.noWind) ratio = strength = 0.0f;
@@ -232,9 +230,9 @@ void ApplyLightTimeTable(ModelComponent& component, const u32* pKeyHash, ModelLi
 }
 
 bool IsEnvBlockMaterialReset(const ModelEnvBlock& env, const agl::utl::ParameterTypeId& type) {
-    const u8 never = agl::utl::GetInheritedValue(env.pParam, &EnvBlockParam::noMaterialReset, &EnvBlockParam::ownNoMaterialReset, type);
+    const u8 never = env.pParam->Inherited<&EnvBlockParam::noMaterialReset>(type);
     if (never & 1u) return false;
-    return agl::utl::GetInheritedValue(env.pParam, &EnvBlockParam::materialReset, &EnvBlockParam::ownMaterialReset, type) & 1u;
+    return env.pParam->Inherited<&EnvBlockParam::materialReset>(type) & 1u;
 }
 
 bool IsProbePointFromModel() {

@@ -81,16 +81,13 @@ bool BakeStream::ReleaseFiles() {
 /// The mode and the files' name
 void BakeStream::SetUpMode(sead::BufferedSafeString& name) {
     const GameBancParam& stage = *pStage->pParam;
-    const s32 modeOverride = agl::utl::GetInheritedValue(&stage, &GameBancParam::bakeModeOverride,
-                                                         &GameBancParam::ownBakeModeOverride, GameBancParamTypeId);
+    const s32 modeOverride = stage.Inherited<&GameBancParam::bakeModeOverride>();
     if (modeOverride == Mode_SceneFile || modeOverride == Mode_Grid) {
         mode = modeOverride;
-        name.copy(agl::utl::GetInheritedValue(&stage, &GameBancParam::pBakeName, &GameBancParam::ownBakeName,
-                                              GameBancParamTypeId));
+        name.copy(stage.Inherited<&GameBancParam::pBakeName>());
         return;
     }
-    mode = agl::utl::GetInheritedValue(&stage, &GameBancParam::bakeMode, &GameBancParam::ownBakeMode,
-                                       GameBancParamTypeId);
+    mode = stage.Inherited<&GameBancParam::bakeMode>();
     if (mode == Mode_SceneFile || mode == Mode_Grid) {
         pStage->pName[pStage->nameBufferSize - 1] = '\0';
         CopyBaseName(name, pStage->pName);
@@ -136,8 +133,7 @@ void BakeStream::SetUpProbes(sead::BufferedSafeString& folder) {
 void BakeStream::SetUpBakeLights(const char* pName) {
     if (pStage == nullptr || pStage->pParam == nullptr) return;
     const GameBancParam& stage = *pStage->pParam;
-    if (agl::utl::GetInheritedValue(&stage, &GameBancParam::hasBakeLight, &GameBancParam::ownHasBakeLight,
-                                    GameBancParamTypeId) != 1) {
+    if (stage.Inherited<&GameBancParam::hasBakeLight>() != 1) {
         return;
     }
     sead::FixedSafeString<256> file;

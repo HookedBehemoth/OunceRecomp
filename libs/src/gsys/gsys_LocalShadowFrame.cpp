@@ -65,9 +65,9 @@ void LocalShadowManager::RemakeMemory(LocalShadowMap& map, LocalShadowMemory& me
 void LocalShadowManager::ChooseBias() {
     const bool isDungeon = mode == LocalManagerMode::kDungeon || mode == LocalManagerMode::kSkipDepth;
     const LocalShadowSceneBiasParam& bias =
-        pSceneEnv->pLightShadow->GetBiases().Get(isDungeon ? kBiasDungeon : kBiasOutside);
-    sceneBiasX = bias.GetBiasX();
-    sceneBiasY = bias.GetBiasY();
+        pSceneEnv->pLightShadow->Inherited<&LightShadowConfig::biases>().Get(isDungeon ? kBiasDungeon : kBiasOutside);
+    sceneBiasX = bias.Inherited<&LocalShadowSceneBiasParam::biasX>();
+    sceneBiasY = bias.Inherited<&LocalShadowSceneBiasParam::biasY>();
     if ((flags & LocalManagerFlag::kUnkB7c) != 0) sceneBiasY = unkB7c;
 }
 

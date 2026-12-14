@@ -285,42 +285,42 @@ void ApplySceneBancShadowSetting(RmScene* pScene) {
     pScene->unk15f1 = 0;
     const GameBancParam* pStage = pResource ? pResource->pParam : nullptr;
     if (pStage) {
-        const SceneShadowSetting& setting = *pStage->GetSceneShadowSetting();
+        const SceneShadowSetting& setting = *pStage->Inherited<&GameBancParam::pSceneShadowSetting>();
 
         pScene->pScreenSpaceShadow->flags =
-            static_cast<u8>((pScene->pScreenSpaceShadow->flags & ~1u) | setting.GetIsEnableScreenSpaceShadow());
-        pScene->pQuality->unk8a = setting.GetIsIncludeFarActorToShadow();
-        pScene->cloudShadowFadeInStart = setting.GetCloudShadowFadeInStart();
-        pScene->cloudShadowFadeInRange = setting.GetCloudShadowFadeInRange();
-        if (setting.GetIsEnableStaticDepthShadow() == 1) {
+            static_cast<u8>((pScene->pScreenSpaceShadow->flags & ~1u) | setting.Inherited<&SceneShadowSetting::isEnableScreenSpaceShadow>());
+        pScene->pQuality->unk8a = setting.Inherited<&SceneShadowSetting::isIncludeFarActorToShadow>();
+        pScene->cloudShadowFadeInStart = setting.Inherited<&SceneShadowSetting::cloudShadowFadeInStart>();
+        pScene->cloudShadowFadeInRange = setting.Inherited<&SceneShadowSetting::cloudShadowFadeInRange>();
+        if (setting.Inherited<&SceneShadowSetting::isEnableStaticDepthShadow>() == 1) {
             pScene->lodFlags |= 1u;
         } else {
             pScene->lodFlags &= ~1u;
         }
-        if (setting.GetIsEnableStaticLocalDepthShadow() == 1) {
+        if (setting.Inherited<&SceneShadowSetting::isEnableStaticLocalDepthShadow>() == 1) {
             pScene->lodFlags |= 4u;
         } else {
             pScene->lodFlags &= ~4u;
         }
-        pScene->isEnableAutoCalcSdShadowAabb = setting.GetIsEnableAutoCalcSdShadowAabb();
-        pScene->manualStaticDepthShadowAabbMin = setting.GetManualStaticDepthShadowAabbMin();
-        pScene->manualStaticDepthShadowAabbMax = setting.GetManualStaticDepthShadowAabbMax();
-        pScene->staticDepthShadowOn = setting.GetIsEnableFadeStaticDepthShadow();
+        pScene->isEnableAutoCalcSdShadowAabb = setting.Inherited<&SceneShadowSetting::isEnableAutoCalcSdShadowAabb>();
+        pScene->manualStaticDepthShadowAabbMin = setting.Inherited<&SceneShadowSetting::manualStaticDepthShadowAabbMin>();
+        pScene->manualStaticDepthShadowAabbMax = setting.Inherited<&SceneShadowSetting::manualStaticDepthShadowAabbMax>();
+        pScene->staticDepthShadowOn = setting.Inherited<&SceneShadowSetting::isEnableFadeStaticDepthShadow>();
         LocalShadowManager* pLocal = pScene->pLocalShadow;
         SetLocalShadowFlag(pLocal, LocalManagerFlag::kOverwriteTerrainPolygonOffset,
-                           setting.GetIsOverwriteTerrainPolygonOffset());
-        pLocal->overwritePolygonOffset.w = setting.GetTerrainPolygonOffsetOffset();
-        pLocal->overwritePolygonOffset.z = setting.GetTerrainPolygonOffsetScale();
-        SetLocalShadowFlag(pLocal, LocalManagerFlag::kOverwritePolygonOffset, setting.GetIsOverwritePolygonOffset());
-        pLocal->overwritePolygonOffset.y = setting.GetPolygonOffsetOffset();
-        pLocal->overwritePolygonOffset.x = setting.GetPolygonOffsetScale();
-        pLocal->shadowSoftnessRatio = setting.GetShadowSoftnessRatio();
+                           setting.Inherited<&SceneShadowSetting::isOverwriteTerrainPolygonOffset>());
+        pLocal->overwritePolygonOffset.w = setting.Inherited<&SceneShadowSetting::terrainPolygonOffsetOffset>();
+        pLocal->overwritePolygonOffset.z = setting.Inherited<&SceneShadowSetting::terrainPolygonOffsetScale>();
+        SetLocalShadowFlag(pLocal, LocalManagerFlag::kOverwritePolygonOffset, setting.Inherited<&SceneShadowSetting::isOverwritePolygonOffset>());
+        pLocal->overwritePolygonOffset.y = setting.Inherited<&SceneShadowSetting::polygonOffsetOffset>();
+        pLocal->overwritePolygonOffset.x = setting.Inherited<&SceneShadowSetting::polygonOffsetScale>();
+        pLocal->shadowSoftnessRatio = setting.Inherited<&SceneShadowSetting::shadowSoftnessRatio>();
         SetLocalShadowFlag(pLocal, LocalManagerFlag::kDgnLocalDepthAoWithIntensity,
-                           setting.GetIsDgnLocalDepthAoWithIntensity());
-        SetLocalShadowFlag(pLocal, LocalManagerFlag::kJitter, setting.GetUseJitteringAndBlurAtLds());
+                           setting.Inherited<&SceneShadowSetting::isDgnLocalDepthAoWithIntensity>());
+        SetLocalShadowFlag(pLocal, LocalManagerFlag::kJitter, setting.Inherited<&SceneShadowSetting::useJitteringAndBlurAtLds>());
 
         // The shadow boxes: the groups last to first, each group's items in order.
-        const ShadowBoxParamGroup* pGroups = pStage->GetShadowBoxGroups();
+        const ShadowBoxParamGroup* pGroups = &pStage->Inherited<&GameBancParam::shadowBoxGroups>();
         s32 groupCount = 0;
         for (const ShadowBoxParamGroup* pGroup = pGroups; pGroup; pGroup = pGroup->pNext) ++groupCount;
         for (s32 k = groupCount - 1; k >= 0; --k) {
@@ -331,11 +331,11 @@ void ApplySceneBancShadowSetting(RmScene* pScene) {
             do {
                 const ShadowBoxParam& item = *pGroup->ppItems[i];
                 RmShadowBox box;
-                box.value14 = item.GetValue14();
-                box.value20 = item.GetValue20();
-                const nn::util::Float3& translation = item.GetTranslation();
-                const nn::util::Float3& angles = item.GetRotation();
-                const nn::util::Float3& halfExtent = item.GetHalfExtent();
+                box.value14 = item.Inherited<&ShadowBoxParam::value14>();
+                box.value20 = item.Inherited<&ShadowBoxParam::value20>();
+                const nn::util::Float3& translation = item.Inherited<&ShadowBoxParam::translation>();
+                const nn::util::Float3& angles = item.Inherited<&ShadowBoxParam::rotation>();
+                const nn::util::Float3& halfExtent = item.Inherited<&ShadowBoxParam::halfExtent>();
                 nn::util::MatrixRowMajor4x3f rotation;
                 CalcEulerRotation(rotation, angles);
                 const f32 sizeX = halfExtent.x + halfExtent.x;
@@ -363,12 +363,12 @@ void ApplySceneBancShadowSetting(RmScene* pScene) {
             } while (i < pGroup->count);
         }
 
-        pScene->pShadowBoxes->fadeTime = pStage->GetUnkE8();
-        pScene->unk15f1 = pStage->GetUnk15f1();
-        pScene->pB00->value = pStage->GetB00();
-        pScene->causticsOverride = pStage->GetCausticsOverride();
-        pScene->causticsFrameCycleOverride = pStage->GetCausticsFrameCycle();
-        pScene->causticsDirOverride = pStage->GetCausticsDir();
+        pScene->pShadowBoxes->fadeTime = pStage->Inherited<&GameBancParam::wetAreaFadeTime>();
+        pScene->unk15f1 = pStage->Inherited<&GameBancParam::indirectResolutionFull>();
+        pScene->pB00->value = pStage->Inherited<&GameBancParam::b00>();
+        pScene->causticsOverride = pStage->Inherited<&GameBancParam::causticsOverride>();
+        pScene->causticsFrameCycleOverride = pStage->Inherited<&GameBancParam::causticsFrameCycle>();
+        pScene->causticsDirOverride = pStage->Inherited<&GameBancParam::causticsDir>();
     }
     ReleaseGameBancParam(pResource);
 }
@@ -535,212 +535,15 @@ const agl::utl::ParameterTypeId GameBancParamTypeId{&engine::pStageParamType, en
 const agl::utl::ParameterTypeId SceneShadowParamTypeId{};
 const agl::utl::ParameterTypeId ShadowCasterTypeId{};
 
-const s32& WaterFogParam::GetType() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::type, &WaterFogParam::ownType, EnvParamTypeId);
-}
-const nn::util::Float4& WaterFogParam::GetColor() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::color, &WaterFogParam::ownColor, EnvParamTypeId);
-}
-const nn::util::Float4& WaterFogParam::GetMulColor() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::mulColor, &WaterFogParam::ownMulColor, EnvParamTypeId);
-}
-const nn::util::Float4& WaterFogParam::GetEmissionColor() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::emissionColor, &WaterFogParam::ownEmissionColor,
-                                       EnvParamTypeId);
-}
-const f32& WaterFogParam::GetAmbientLightAttenuationStrength() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::ambientLightAttenuationStrength,
-                                       &WaterFogParam::ownAmbientLightAttenuationStrength, EnvParamTypeId);
-}
-const f32& WaterFogParam::GetFarDensity() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::farDensity, &WaterFogParam::ownFarDensity, EnvParamTypeId);
-}
-const f32& WaterFogParam::GetFarFadeEnd() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::farFadeEnd, &WaterFogParam::ownFarFadeEnd, EnvParamTypeId);
-}
-const f32& WaterFogParam::GetFarFadeStart() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::farFadeStart, &WaterFogParam::ownFarFadeStart,
-                                       EnvParamTypeId);
-}
-const f32& WaterFogParam::GetMainLightAttenuationStrength() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::mainLightAttenuationStrength,
-                                       &WaterFogParam::ownMainLightAttenuationStrength, EnvParamTypeId);
-}
-const f32& WaterFogParam::GetMieAnisotropy() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::mieAnisotropy, &WaterFogParam::ownMieAnisotropy,
-                                       EnvParamTypeId);
-}
-const f32& WaterFogParam::GetNearDensity() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::nearDensity, &WaterFogParam::ownNearDensity,
-                                       EnvParamTypeId);
-}
-const f32& WaterFogParam::GetNearFadeEnd() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::nearFadeEnd, &WaterFogParam::ownNearFadeEnd,
-                                       EnvParamTypeId);
-}
-const f32& WaterFogParam::GetNearFadeStart() const {
-    return agl::utl::GetInheritedValue(this, &WaterFogParam::nearFadeStart, &WaterFogParam::ownNearFadeStart,
-                                       EnvParamTypeId);
-}
 
-#define GSYS_ENV_PARAM_GETTER(Type, Getter, field, own)                                                         \
-    const Type& ModelSceneEnvParam::Getter() const {                                                            \
-        return agl::utl::GetInheritedValue(this, &ModelSceneEnvParam::field, &ModelSceneEnvParam::own,          \
-                                           EnvParamTypeId);                                                     \
-    }
 
-const ParamObjGroup<WaterFogParam>& ModelSceneEnvParam::GetWaterFogs() const {
-    return agl::utl::GetInheritedValue(this, &ModelSceneEnvParam::waterFogs, &ModelSceneEnvParam::ownWaterFogs,
-                                       EnvParamTypeId);
-}
-const WaterFogParam* ModelSceneEnvParam::GetWaterFog() const {
-    return agl::utl::GetInheritedValue(this, &ModelSceneEnvParam::pWaterFog, &ModelSceneEnvParam::ownWaterFog,
-                                       EnvParamTypeId);
-}
-GSYS_ENV_PARAM_GETTER(f32, GetMainCharaLightDampWidth, mainCharaLightDampWidth, ownMainCharaLightDampWidth)
-GSYS_ENV_PARAM_GETTER(nn::util::Float4, GetCausticsColor, causticsColor, ownCausticsColor)
-GSYS_ENV_PARAM_GETTER(f32, GetCausticsUvScale, causticsUvScale, ownCausticsUvScale)
-GSYS_ENV_PARAM_GETTER(f32, GetCausticsReflectionUvScale, causticsReflectionUvScale, ownCausticsReflectionUvScale)
-GSYS_ENV_PARAM_GETTER(f32, GetCausticsFrameCycle, causticsFrameCycle, ownCausticsFrameCycle)
-GSYS_ENV_PARAM_GETTER(nn::util::Float3, GetCausticsDir, causticsDir, ownCausticsDir)
-GSYS_ENV_PARAM_GETTER(f32, GetCausticsReflectionFrameCycle, causticsReflectionFrameCycle,
-                      ownCausticsReflectionFrameCycle)
-GSYS_ENV_PARAM_GETTER(nn::util::Float3, GetCausticsReflectionDir, causticsReflectionDir, ownCausticsReflectionDir)
-GSYS_ENV_PARAM_GETTER(f32, GetSsaoDistDampWidth, ssaoDistDampWidth, ownSsaoDistDampWidth)
-GSYS_ENV_PARAM_GETTER(f32, GetStaticShadowEndDist, staticShadowEndDist, ownStaticShadowEndDist)
-GSYS_ENV_PARAM_GETTER(f32, GetBakeShadowStartDist, bakeShadowStartDist, ownBakeShadowStartDist)
-GSYS_ENV_PARAM_GETTER(f32, GetShadowOffsetLightV, shadowOffsetLightV, ownShadowOffsetLightV)
-GSYS_ENV_PARAM_GETTER(f32, GetShadowOffsetLight, shadowOffsetLight, ownShadowOffsetLight)
-GSYS_ENV_PARAM_GETTER(f32, GetShadowOffsetPowNL, shadowOffsetPowNL, ownShadowOffsetPowNL)
-GSYS_ENV_PARAM_GETTER(f32, GetShadowOffsetDepthNrmWeight, shadowOffsetDepthNrmWeight, ownShadowOffsetDepthNrmWeight)
-GSYS_ENV_PARAM_GETTER(f32, GetShadowOffsetViewzScale, shadowOffsetViewzScale, ownShadowOffsetViewzScale)
-GSYS_ENV_PARAM_GETTER(f32, GetShadowOffsetSkinScale, shadowOffsetSkinScale, ownShadowOffsetSkinScale)
-GSYS_ENV_PARAM_GETTER(f32, GetLocalShadowOffsetLightV, localShadowOffsetLightV, ownLocalShadowOffsetLightV)
-GSYS_ENV_PARAM_GETTER(f32, GetLocalShadowOffsetLight, localShadowOffsetLight, ownLocalShadowOffsetLight)
-GSYS_ENV_PARAM_GETTER(f32, GetLocalShadowOffsetPowNL, localShadowOffsetPowNL, ownLocalShadowOffsetPowNL)
-GSYS_ENV_PARAM_GETTER(f32, GetLocalShadowOffsetDepthNrmWeight, localShadowOffsetDepthNrmWeight,
-                      ownLocalShadowOffsetDepthNrmWeight)
-GSYS_ENV_PARAM_GETTER(f32, GetDynamicDepthShadowFadeOutDist, dynamicDepthShadowFadeOutDist,
-                      ownDynamicDepthShadowFadeOutDist)
-GSYS_ENV_PARAM_GETTER(f32, GetRainFallIntensity, rainFallIntensity, ownRainFallIntensity)
 
-#undef GSYS_ENV_PARAM_GETTER
 
-const ParamObjGroup<WaterFogParam>& GameBancParam::GetWaterFogs() const {
-    return agl::utl::GetInheritedValue(this, &GameBancParam::waterFogs, &GameBancParam::ownWaterFogs,
-                                       GameBancParamTypeId);
-}
-const u8& GameBancParam::GetUnk346() const {
-    return agl::utl::GetInheritedValue(this, &GameBancParam::unk346, &GameBancParam::ownUnk346, GameBancParamTypeId);
-}
-const void* GameBancParam::GetHeightMapParam() const {
-    return agl::utl::GetInheritedValue(this, &GameBancParam::pHeightMapParam, &GameBancParam::ownHeightMapParam,
-                                       GameBancParamTypeId);
-}
-const StageMode& GameBancParam::GetMode() const {
-    return agl::utl::GetInheritedValue(this, &GameBancParam::mode, &GameBancParam::ownMode, GameBancParamTypeId);
-}
 
-const SceneShadowSetting* GameBancParam::GetSceneShadowSetting() const {
-    return agl::utl::GetInheritedValue(this, &GameBancParam::pSceneShadowSetting,
-                                       &GameBancParam::ownSceneShadowSetting, GameBancParamTypeId);
-}
-const ShadowBoxParamGroup* GameBancParam::GetShadowBoxGroups() const {
-    return &agl::utl::GetInheritedValue(this, &GameBancParam::shadowBoxGroups, &GameBancParam::ownShadowBoxGroups,
-                                        GameBancParamTypeId);
-}
-const f32& GameBancParam::GetUnkE8() const {
-    return agl::utl::GetInheritedValue(this, &GameBancParam::unkE8, &GameBancParam::ownUnkE8, GameBancParamTypeId);
-}
-const u8& GameBancParam::GetUnk15f1() const {
-    return agl::utl::GetInheritedValue(this, &GameBancParam::unk15f1, &GameBancParam::ownUnk15f1, GameBancParamTypeId);
-}
-const u32& GameBancParam::GetBakeVariant() const {
-    return agl::utl::GetInheritedValue(this, &GameBancParam::bakeVariant, &GameBancParam::ownBakeVariant,
-                                       GameBancParamTypeId);
-}
-const u32& GameBancParam::GetColourVariant() const {
-    return agl::utl::GetInheritedValue(this, &GameBancParam::colourVariant, &GameBancParam::ownColourVariant,
-                                       GameBancParamTypeId);
-}
-const u8& GameBancParam::GetUnk34d() const {
-    return agl::utl::GetInheritedValue(this, &GameBancParam::unk34d, &GameBancParam::ownUnk34d, GameBancParamTypeId);
-}
-const u8& GameBancParam::GetUnk34e() const {
-    return agl::utl::GetInheritedValue(this, &GameBancParam::unk34e, &GameBancParam::ownUnk34e, GameBancParamTypeId);
-}
-const u8& GameBancParam::GetB00() const {
-    return agl::utl::GetInheritedValue(this, &GameBancParam::b00, &GameBancParam::ownB00, GameBancParamTypeId);
-}
-const u8& GameBancParam::GetCausticsOverride() const {
-    return agl::utl::GetInheritedValue(this, &GameBancParam::causticsOverride, &GameBancParam::ownCausticsOverride,
-                                       GameBancParamTypeId);
-}
-const u32& GameBancParam::GetCausticsFrameCycle() const {
-    return agl::utl::GetInheritedValue(this, &GameBancParam::causticsFrameCycle,
-                                       &GameBancParam::ownCausticsFrameCycle, GameBancParamTypeId);
-}
-const nn::util::Float3& GameBancParam::GetCausticsDir() const {
-    return agl::utl::GetInheritedValue(this, &GameBancParam::causticsDir, &GameBancParam::ownCausticsDir,
-                                       GameBancParamTypeId);
-}
 
-#define GSYS_SHADOW_SETTING_GETTER(Type, Getter, field, own)                                                    \
-    const Type& SceneShadowSetting::Getter() const {                                                            \
-        return agl::utl::GetInheritedValue(this, &SceneShadowSetting::field, &SceneShadowSetting::own,          \
-                                           SceneShadowParamTypeId);                                             \
-    }
 
-GSYS_SHADOW_SETTING_GETTER(u8, GetIsEnableScreenSpaceShadow, isEnableScreenSpaceShadow, ownIsEnableScreenSpaceShadow)
-GSYS_SHADOW_SETTING_GETTER(u8, GetIsIncludeFarActorToShadow, isIncludeFarActorToShadow, ownIsIncludeFarActorToShadow)
-GSYS_SHADOW_SETTING_GETTER(f32, GetCloudShadowFadeInStart, cloudShadowFadeInStart, ownCloudShadowFadeInStart)
-GSYS_SHADOW_SETTING_GETTER(f32, GetCloudShadowFadeInRange, cloudShadowFadeInRange, ownCloudShadowFadeInRange)
-GSYS_SHADOW_SETTING_GETTER(u8, GetIsEnableStaticDepthShadow, isEnableStaticDepthShadow, ownIsEnableStaticDepthShadow)
-GSYS_SHADOW_SETTING_GETTER(u8, GetIsEnableStaticLocalDepthShadow, isEnableStaticLocalDepthShadow,
-                           ownIsEnableStaticLocalDepthShadow)
-GSYS_SHADOW_SETTING_GETTER(u8, GetIsEnableAutoCalcSdShadowAabb, isEnableAutoCalcSdShadowAabb,
-                           ownIsEnableAutoCalcSdShadowAabb)
-GSYS_SHADOW_SETTING_GETTER(RmUint3, GetManualStaticDepthShadowAabbMin, manualStaticDepthShadowAabbMin,
-                           ownManualStaticDepthShadowAabbMin)
-GSYS_SHADOW_SETTING_GETTER(RmUint3, GetManualStaticDepthShadowAabbMax, manualStaticDepthShadowAabbMax,
-                           ownManualStaticDepthShadowAabbMax)
-GSYS_SHADOW_SETTING_GETTER(u8, GetIsEnableFadeStaticDepthShadow, isEnableFadeStaticDepthShadow,
-                           ownIsEnableFadeStaticDepthShadow)
-GSYS_SHADOW_SETTING_GETTER(u8, GetIsOverwriteTerrainPolygonOffset, isOverwriteTerrainPolygonOffset,
-                           ownIsOverwriteTerrainPolygonOffset)
-GSYS_SHADOW_SETTING_GETTER(f32, GetTerrainPolygonOffsetOffset, terrainPolygonOffsetOffset,
-                           ownTerrainPolygonOffsetOffset)
-GSYS_SHADOW_SETTING_GETTER(f32, GetTerrainPolygonOffsetScale, terrainPolygonOffsetScale, ownTerrainPolygonOffsetScale)
-GSYS_SHADOW_SETTING_GETTER(u8, GetIsOverwritePolygonOffset, isOverwritePolygonOffset, ownIsOverwritePolygonOffset)
-GSYS_SHADOW_SETTING_GETTER(f32, GetPolygonOffsetOffset, polygonOffsetOffset, ownPolygonOffsetOffset)
-GSYS_SHADOW_SETTING_GETTER(f32, GetPolygonOffsetScale, polygonOffsetScale, ownPolygonOffsetScale)
-GSYS_SHADOW_SETTING_GETTER(u32, GetShadowSoftnessRatio, shadowSoftnessRatio, ownShadowSoftnessRatio)
-GSYS_SHADOW_SETTING_GETTER(u8, GetIsDgnLocalDepthAoWithIntensity, isDgnLocalDepthAoWithIntensity,
-                           ownIsDgnLocalDepthAoWithIntensity)
-GSYS_SHADOW_SETTING_GETTER(u8, GetUseJitteringAndBlurAtLds, useJitteringAndBlurAtLds, ownUseJitteringAndBlurAtLds)
 
-#undef GSYS_SHADOW_SETTING_GETTER
 
-const RmUint3& ShadowBoxParam::GetValue14() const {
-    return agl::utl::GetInheritedValue(this, &ShadowBoxParam::value14, &ShadowBoxParam::ownValue14,
-                                       SceneShadowParamTypeId);
-}
-const f32& ShadowBoxParam::GetValue20() const {
-    return agl::utl::GetInheritedValue(this, &ShadowBoxParam::value20, &ShadowBoxParam::ownValue20,
-                                       SceneShadowParamTypeId);
-}
-const nn::util::Float3& ShadowBoxParam::GetTranslation() const {
-    return agl::utl::GetInheritedValue(this, &ShadowBoxParam::translation, &ShadowBoxParam::ownTranslation,
-                                       SceneShadowParamTypeId);
-}
-const nn::util::Float3& ShadowBoxParam::GetRotation() const {
-    return agl::utl::GetInheritedValue(this, &ShadowBoxParam::rotation, &ShadowBoxParam::ownRotation,
-                                       SceneShadowParamTypeId);
-}
-const nn::util::Float3& ShadowBoxParam::GetHalfExtent() const {
-    return agl::utl::GetInheritedValue(this, &ShadowBoxParam::halfExtent, &ShadowBoxParam::ownHalfExtent,
-                                       SceneShadowParamTypeId);
-}
 
 // ---- The environment update -----------------------------------------------------------------------------------------
 
@@ -787,10 +590,10 @@ void ForEachWaterFog(const ParamObjGroup<WaterFogParam>& groups, F&& fn) {
 /// ambient light attenuation strengths
 void SetLightSlots(RmItem* pItem, const ParamObjGroup<WaterFogParam>& waterFogs) {
     ForEachWaterFog(waterFogs, [&](const WaterFogParam& fog) {
-        const s32 type = fog.GetType();
-        const nn::util::Float4& color = fog.GetColor();
+        const s32 type = fog.Inherited<&WaterFogParam::type>();
+        const nn::util::Float4& color = fog.Inherited<&WaterFogParam::color>();
         const f32 colorScale = ColorScale(color.w);
-        const nn::util::Float4& mulColor = fog.GetMulColor();
+        const nn::util::Float4& mulColor = fog.Inherited<&WaterFogParam::mulColor>();
         const f32 mulColorScale = ColorScale(mulColor.w);
         // (the type from the file is not range checked)
         nn::util::Float4& slot = pItem->lightSlots[2 * type];
@@ -801,8 +604,8 @@ void SetLightSlots(RmItem* pItem, const ParamObjGroup<WaterFogParam>& waterFogs)
         nn::util::Float4& slot2 = pItem->lightSlots[2 * type + 1];
         slot2.z = 0.0f;
         slot2.w = 0.0f;
-        slot2.x = fog.GetMainLightAttenuationStrength();
-        slot2.y = fog.GetAmbientLightAttenuationStrength();
+        slot2.x = fog.Inherited<&WaterFogParam::mainLightAttenuationStrength>();
+        slot2.y = fog.Inherited<&WaterFogParam::ambientLightAttenuationStrength>();
     });
 }
 
@@ -810,21 +613,21 @@ void SetLightSlots(RmItem* pItem, const ParamObjGroup<WaterFogParam>& waterFogs)
 /// its scalars
 void SetFogRecords(EnvFogRecord records[5], const ParamObjGroup<WaterFogParam>& waterFogs) {
     ForEachWaterFog(waterFogs, [&](const WaterFogParam& fog) {
-        const u32 type = static_cast<u32>(fog.GetType());
+        const u32 type = static_cast<u32>(fog.Inherited<&WaterFogParam::type>());
         EnvFogRecord& record = records[type < 5 ? type : 0];
-        record.mulColor = fog.GetMulColor();
+        record.mulColor = fog.Inherited<&WaterFogParam::mulColor>();
         record.mulColorDensity = 7.0f - record.mulColor.w * 8.0f;
-        record.color = fog.GetColor();
+        record.color = fog.Inherited<&WaterFogParam::color>();
         record.colorDensity = 7.0f - record.color.w * 8.0f;
-        record.mieAnisotropy = fog.GetMieAnisotropy();
-        record.emissionColor = fog.GetEmissionColor();
+        record.mieAnisotropy = fog.Inherited<&WaterFogParam::mieAnisotropy>();
+        record.emissionColor = fog.Inherited<&WaterFogParam::emissionColor>();
         record.emissionDensity = 7.0f - record.emissionColor.w * 8.0f;
-        record.nearDensity = fog.GetNearDensity();
-        record.nearFadeStart = fog.GetNearFadeStart();
-        record.nearFadeEnd = fog.GetNearFadeEnd();
-        record.farDensity = fog.GetFarDensity();
-        record.farFadeStart = fog.GetFarFadeStart();
-        record.farFadeEnd = fog.GetFarFadeEnd();
+        record.nearDensity = fog.Inherited<&WaterFogParam::nearDensity>();
+        record.nearFadeStart = fog.Inherited<&WaterFogParam::nearFadeStart>();
+        record.nearFadeEnd = fog.Inherited<&WaterFogParam::nearFadeEnd>();
+        record.farDensity = fog.Inherited<&WaterFogParam::farDensity>();
+        record.farFadeStart = fog.Inherited<&WaterFogParam::farFadeStart>();
+        record.farFadeEnd = fog.Inherited<&WaterFogParam::farFadeEnd>();
     });
 }
 
@@ -1059,7 +862,7 @@ const ModelSceneEnvParam& GetEnvParam(const RmScene* pScene) {
 void SetScalarInputs(RmScene* pScene, RmItem* pItem) {
     const ModelSceneEnvParam& param = GetEnvParam(pScene);
     pItem->unk3d0 = pScene->unkD94;
-    const f32 unk3d4 = pScene->unk1544 == 1 ? pScene->unk1540 : param.GetMainCharaLightDampWidth();
+    const f32 unk3d4 = pScene->unk1544 == 1 ? pScene->unk1540 : param.Inherited<&ModelSceneEnvParam::mainCharaLightDampWidth>();
     pItem->unk3d4 = unk3d4;
     pItem->unk3d8 = 1.0f / nn::util::math::pow(unk3d4, 4.0f);
     pItem->unk3dc = pScene->unkEf0;
@@ -1079,7 +882,7 @@ void SetScalarInputs(RmScene* pScene, RmItem* pItem) {
     pItem->rainExposureRate = pScene->rainExposureRate;
     pItem->humidityWetRatio = pScene->humidityWetRatio;
     pItem->unk18c = 0.0f;
-    pItem->rainFallIntensity = param.GetRainFallIntensity() * rainScale;
+    pItem->rainFallIntensity = param.Inherited<&ModelSceneEnvParam::rainFallIntensity>() * rainScale;
 }
 
 /// The stage section: the light slots of the stage's water fogs, its unk346 flag (returned), the height map words at
@@ -1089,9 +892,9 @@ f32 UpdateStage(RmScene* pScene, RmItem* pItem) {
     GameBancParamResource* pResource = AcquireStageResource(*s_pStageOwner);
     if (!pResource) return stageFlag;
     if (const GameBancParam* pStage = pResource->pParam) {
-        SetLightSlots(pItem, pStage->GetWaterFogs());
-        stageFlag = pStage->GetUnk346() != 0 ? 1.0f : 0.0f;
-        const void* pHeightMapParam = pStage->GetHeightMapParam();
+        SetLightSlots(pItem, pStage->Inherited<&GameBancParam::waterFogs>());
+        stageFlag = pStage->Inherited<&GameBancParam::enableWaterFogOffset>() != 0 ? 1.0f : 0.0f;
+        const void* pHeightMapParam = pStage->Inherited<&GameBancParam::pHeightMapParam>();
         u16 layer = 0;
         if (pScene->pFluid) nn::util::CopyMemory(&layer, pScene->pFluid->heightMapLayer, sizeof(layer));
         const f32 playerY = s_pEnvPlayer->position.y;
@@ -1102,7 +905,7 @@ f32 UpdateStage(RmScene* pScene, RmItem* pItem) {
         pScene->pVolumeFog->pContext->heightMapParam1 = fogParam1;
 
         const u32 tableFlag = LookUpNamedFlag(*s_pNamedFlags, StageModeFlagKey);
-        const StageMode& stageMode = pStage->GetMode();
+        const StageMode& stageMode = pStage->Inherited<&GameBancParam::mode>();
         StageMode mode = pScene->stageMode;
         if (mode == StageMode::FromParam) {
             const u32 mode3 = tableFlag | static_cast<u8>(s_pEnvE898->flags >> EnvE898::StageMode3Bit);
@@ -1124,10 +927,10 @@ f32 UpdateStage(RmScene* pScene, RmItem* pItem) {
 
 /// The water fog words move toward the env parameter's water fog by the blend weight; the last two toward 0
 void BlendWaterFog(RmScene* pScene, RmItem* pItem) {
-    const WaterFogParam& fog = *GetEnvParam(pScene).GetWaterFog();
-    const nn::util::Float4& color = fog.GetColor();
+    const WaterFogParam& fog = *GetEnvParam(pScene).Inherited<&ModelSceneEnvParam::pWaterFog>();
+    const nn::util::Float4& color = fog.Inherited<&WaterFogParam::color>();
     const f32 colorScale = ColorScale(color.w);
-    const nn::util::Float4& mulColor = fog.GetMulColor();
+    const nn::util::Float4& mulColor = fog.Inherited<&WaterFogParam::mulColor>();
     const f32 mulColorScale = ColorScale(mulColor.w);
     const f32 weight = pScene->blendWeight;
     nn::util::Float4& waterFogColor = pItem->waterFogColor;
@@ -1137,8 +940,8 @@ void BlendWaterFog(RmScene* pScene, RmItem* pItem) {
     waterFogColor.y = Lerp(waterFogColor.y, (1.0f - mulColor.y) * mulColorScale + color.y * colorScale, weight);
     waterFogColor.z = Lerp(waterFogColor.z, (1.0f - mulColor.z) * mulColorScale + color.z * colorScale, weight);
     waterFogColor.w = waterFogColor.w - waterFogColor.w * weight;
-    const f32 mainLight = fog.GetMainLightAttenuationStrength();
-    const f32 ambientLight = fog.GetAmbientLightAttenuationStrength();
+    const f32 mainLight = fog.Inherited<&WaterFogParam::mainLightAttenuationStrength>();
+    const f32 ambientLight = fog.Inherited<&WaterFogParam::ambientLightAttenuationStrength>();
     pItem->unk178 = pItem->unk178 - pItem->unk178 * pScene->blendWeight;
     pItem->unk17c = pItem->unk17c - pItem->unk17c * pScene->blendWeight;
     pItem->waterFogMainLightAttenuation = Lerp(pItem->waterFogMainLightAttenuation, mainLight, pScene->blendWeight);
@@ -1149,17 +952,17 @@ void BlendWaterFog(RmScene* pScene, RmItem* pItem) {
 /// Record 4 moves toward the env parameter's water fog: the colours by the weight clamped to [0, 1], the densities
 /// in the 10^x domain, the scalars by the weight
 void BlendFogRecord(RmScene* pScene, EnvFogRecord& record) {
-    const WaterFogParam& fog = *GetEnvParam(pScene).GetWaterFog();
-    const nn::util::Float4& mulColor = fog.GetMulColor();
-    const nn::util::Float4& color = fog.GetColor();
-    const f32 mieAnisotropy = fog.GetMieAnisotropy();
-    const nn::util::Float4& emissionColor = fog.GetEmissionColor();
-    const f32 nearDensity = fog.GetNearDensity();
-    const f32 nearFadeStart = fog.GetNearFadeStart();
-    const f32 nearFadeEnd = fog.GetNearFadeEnd();
-    const f32 farDensity = fog.GetFarDensity();
-    const f32 farFadeStart = fog.GetFarFadeStart();
-    const f32 farFadeEnd = fog.GetFarFadeEnd();
+    const WaterFogParam& fog = *GetEnvParam(pScene).Inherited<&ModelSceneEnvParam::pWaterFog>();
+    const nn::util::Float4& mulColor = fog.Inherited<&WaterFogParam::mulColor>();
+    const nn::util::Float4& color = fog.Inherited<&WaterFogParam::color>();
+    const f32 mieAnisotropy = fog.Inherited<&WaterFogParam::mieAnisotropy>();
+    const nn::util::Float4& emissionColor = fog.Inherited<&WaterFogParam::emissionColor>();
+    const f32 nearDensity = fog.Inherited<&WaterFogParam::nearDensity>();
+    const f32 nearFadeStart = fog.Inherited<&WaterFogParam::nearFadeStart>();
+    const f32 nearFadeEnd = fog.Inherited<&WaterFogParam::nearFadeEnd>();
+    const f32 farDensity = fog.Inherited<&WaterFogParam::farDensity>();
+    const f32 farFadeStart = fog.Inherited<&WaterFogParam::farFadeStart>();
+    const f32 farFadeEnd = fog.Inherited<&WaterFogParam::farFadeEnd>();
     const f32 weight = pScene->blendWeight;
     record.mulColor = BlendColor(record.mulColor, mulColor, Clamp01(weight));
     record.mulColorDensity = BlendDensity(record.mulColorDensity, mulColor.w, weight);
@@ -1206,16 +1009,16 @@ void SetVolumeFogAndCaustics(RmScene* pScene, RmItem* pItem, f32 stageFlag) {
     pItem->unk250.w = 0.0f;
     pItem->unk250.z = pScene->unk14f8;
 
-    nn::util::Float3 causticsDir = param.GetCausticsDir();
+    nn::util::Float3 causticsDir = param.Inherited<&ModelSceneEnvParam::causticsDir>();
     f32 frameCycle;
-    const f32& paramFrameCycle = param.GetCausticsFrameCycle();
+    const f32& paramFrameCycle = param.Inherited<&ModelSceneEnvParam::causticsFrameCycle>();
     if (pScene->causticsOverride == 1) {
         causticsDir = pScene->causticsDirOverride;
         frameCycle = static_cast<f32>(pScene->causticsFrameCycleOverride);
     } else {
         frameCycle = paramFrameCycle;
     }
-    const nn::util::Float4& causticsColor = param.GetCausticsColor();
+    const nn::util::Float4& causticsColor = param.Inherited<&ModelSceneEnvParam::causticsColor>();
     pItem->causticsColor.x = causticsColor.x * pScene->causticsIntensity;
     pItem->causticsColor.y = causticsColor.y * pScene->causticsIntensity;
     pItem->causticsColor.z = causticsColor.z * pScene->causticsIntensity;
@@ -1228,13 +1031,13 @@ void SetVolumeFogAndCaustics(RmScene* pScene, RmItem* pItem, f32 stageFlag) {
     pItem->causticsDir.x = phase * causticsDir.x;
     pItem->causticsDir.y = phase * causticsDir.y;
     pItem->causticsDir.z = phase * causticsDir.z;
-    pItem->causticsDir.w = param.GetCausticsUvScale();
-    const f32 reflectionPhase = pScene->causticsClock / param.GetCausticsReflectionFrameCycle();
-    const nn::util::Float3& reflectionDir = param.GetCausticsReflectionDir();
+    pItem->causticsDir.w = param.Inherited<&ModelSceneEnvParam::causticsUvScale>();
+    const f32 reflectionPhase = pScene->causticsClock / param.Inherited<&ModelSceneEnvParam::causticsReflectionFrameCycle>();
+    const nn::util::Float3& reflectionDir = param.Inherited<&ModelSceneEnvParam::causticsReflectionDir>();
     pItem->causticsReflectionDir.x = reflectionDir.x * reflectionPhase;
     pItem->causticsReflectionDir.y = reflectionDir.y * reflectionPhase;
     pItem->causticsReflectionDir.z = reflectionDir.z * reflectionPhase;
-    pItem->causticsReflectionDir.w = param.GetCausticsReflectionUvScale();
+    pItem->causticsReflectionDir.w = param.Inherited<&ModelSceneEnvParam::causticsReflectionUvScale>();
 }
 
 /// The wind, the time and the player: the wind clock advances by speed / 120 per frame step, wrapped at 10000
@@ -1264,23 +1067,23 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->staticDepthShadowClampMin = pScene->staticDepthShadowClampMin;
     pItem->staticDepthShadowClampMax = pScene->staticDepthShadowClampMax;
     if (const EnvCf8* pCf8 = pModelScene->pCf8) {
-        const f32 unk1d8 = pCf8->unk528 - param.GetSsaoDistDampWidth();
+        const f32 unk1d8 = pCf8->unk528 - param.Inherited<&ModelSceneEnvParam::ssaoDistDampWidth>();
         pItem->unk1d8 = unk1d8 < 0.0f ? 0.0f : unk1d8;
         pItem->unk1dc = pCf8->unk528 < 0.01f ? 0.01f : pCf8->unk528;
     }
     pItem->unk218 = (pScene->renderFlags & EnvRenderFlag::Item218) == 0 ? 0.0f : 1.0f;
     pItem->unk21c = (pScene->renderFlags & EnvRenderFlag::Item21c) == 0 ? 0.0f : 1.0f;
-    pItem->shadowOffsetViewz = pScene->unkE68 * param.GetShadowOffsetViewzScale();
-    pItem->shadowOffsetSkinScale = param.GetShadowOffsetSkinScale();
-    pItem->localShadowOffset.x = param.GetLocalShadowOffsetLightV();
-    pItem->localShadowOffset.y = param.GetLocalShadowOffsetLight();
-    pItem->localShadowOffset.z = param.GetLocalShadowOffsetPowNL();
-    pItem->localShadowOffset.w = param.GetLocalShadowOffsetDepthNrmWeight();
+    pItem->shadowOffsetViewz = pScene->unkE68 * param.Inherited<&ModelSceneEnvParam::shadowOffsetViewzScale>();
+    pItem->shadowOffsetSkinScale = param.Inherited<&ModelSceneEnvParam::shadowOffsetSkinScale>();
+    pItem->localShadowOffset.x = param.Inherited<&ModelSceneEnvParam::localShadowOffsetLightV>();
+    pItem->localShadowOffset.y = param.Inherited<&ModelSceneEnvParam::localShadowOffsetLight>();
+    pItem->localShadowOffset.z = param.Inherited<&ModelSceneEnvParam::localShadowOffsetPowNL>();
+    pItem->localShadowOffset.w = param.Inherited<&ModelSceneEnvParam::localShadowOffsetDepthNrmWeight>();
     const f32* pMargins = ViewRecord(pModelScene->pD60Records, pModelScene->d60RecordCount, viewIndex).pMargins;
     pItem->unk220 = {pMargins[0], pMargins[1], pMargins[2]};
 
-    const f32 endDist = param.GetStaticShadowEndDist();
-    const f32& startDist = param.GetBakeShadowStartDist();
+    const f32 endDist = param.Inherited<&ModelSceneEnvParam::staticShadowEndDist>();
+    const f32& startDist = param.Inherited<&ModelSceneEnvParam::bakeShadowStartDist>();
     f32 start, end;
     if (pScene->staticDepthShadowOn == 1 && (pScene->envFlags & EnvFlag::NoStaticShadow) == 0) {
         start = nn::util::math::fmax(startDist, 0.0f);
@@ -1324,7 +1127,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->cameraPosition = {world.m[0][3], world.m[1][3], world.m[2][3], 1.0f};
 
     RmShadowQuality* pSun = pScene->pQuality;
-    const f32 fadeOutDist = param.GetDynamicDepthShadowFadeOutDist();
+    const f32 fadeOutDist = param.Inherited<&ModelSceneEnvParam::dynamicDepthShadowFadeOutDist>();
     const f32 fadeRange =
         nn::util::math::fmax(fadeOutDist + (pSun->depthShadowFadeOutEnd - pSun->depthShadowFadeOutStart), 1.0f);
     pItem->depthShadowFadeScale = 1.0f / fadeRange;
@@ -1351,10 +1154,10 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->skyFogCopy[15] = pItem->unk63c;
     pItem->skyFogCopy[16] = pItem->unk640.x;
     pItem->skyFogCopy[17] = pItem->unk640.y;
-    pItem->shadowOffset.x = param.GetShadowOffsetLightV();
-    pItem->shadowOffset.y = param.GetShadowOffsetLight();
-    pItem->shadowOffset.z = param.GetShadowOffsetPowNL();
-    pItem->shadowOffset.w = param.GetShadowOffsetDepthNrmWeight();
+    pItem->shadowOffset.x = param.Inherited<&ModelSceneEnvParam::shadowOffsetLightV>();
+    pItem->shadowOffset.y = param.Inherited<&ModelSceneEnvParam::shadowOffsetLight>();
+    pItem->shadowOffset.z = param.Inherited<&ModelSceneEnvParam::shadowOffsetPowNL>();
+    pItem->shadowOffset.w = param.Inherited<&ModelSceneEnvParam::shadowOffsetDepthNrmWeight>();
     const EnvVolumeFog* pFog = pScene->pVolumeFog;
     if (pFog->clearUnk49c == 1) pItem->unk49c = 0.0f;
     if (pFog->clearSkyFogCopy10 == 1) pItem->skyFogCopy[10] = 0.0f;
@@ -1455,15 +1258,15 @@ void UpdateItem(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, u32 
     const f32 playerUnk2ac = pPlayer->unk2ac;
     SetScalarInputs(pScene, pItem);
 
-    SetLightSlots(pItem, GetEnvParam(pScene).GetWaterFogs());
+    SetLightSlots(pItem, GetEnvParam(pScene).Inherited<&ModelSceneEnvParam::waterFogs>());
     const f32 stageFlag = UpdateStage(pScene, pItem);
 
     BlendWaterFog(pScene, pItem);
     EnvFogRecord records[5];
     for (EnvFogRecord& record : records) record.SetDefaults();
-    SetFogRecords(records, GetEnvParam(pScene).GetWaterFogs());
+    SetFogRecords(records, GetEnvParam(pScene).Inherited<&ModelSceneEnvParam::waterFogs>());
     if (GameBancParamResource* pResource = AcquireStageResource(*s_pStageOwner)) {
-        if (const GameBancParam* pStage = pResource->pParam) SetFogRecords(records, pStage->GetWaterFogs());
+        if (const GameBancParam* pStage = pResource->pParam) SetFogRecords(records, pStage->Inherited<&GameBancParam::waterFogs>());
         ReleaseStageResource(pResource, s_pReleaseQueue);
     }
     BlendFogRecord(pScene, records[4]);
@@ -1563,8 +1366,7 @@ void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView*
     record.splitDistances[5] = pParams->splits[5].distance;
     record.splitDistances[4] = pParams->splits[4].distance;
 
-    const f32 staticOffset = agl::utl::GetInheritedValue(pScene->pLodParamResource->pParam, &LodParam::staticOffset,
-                                                         &LodParam::ownStaticOffset, EnvParamTypeId);
+    const f32 staticOffset = pScene->pLodParamResource->pParam->Inherited<&LodParam::staticOffset>();
     pScene->lodDistanceLimit = -(staticOffset + pScene->lodDistanceOffset) - pScene->lodFovy * splitLevel;
     if (pModelScene->viewSetupFlags & 3) {
         pView->unk4e8 = 6.0f;

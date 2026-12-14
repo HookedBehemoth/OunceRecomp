@@ -14,7 +14,7 @@ Marks are explained in the [index](README.md#marks-and-addresses).
 - Also there: `WaterSurfaceParam`, `WaterSurfaceRecord`, `UpdateWaterSurface`, and `WriteViewSystemSlotsEnv` (which
   picture a view's texture slots get).
 - [gsys_HeightMap.h](../include/gsys/gsys_HeightMap.h): the height map the simulation and the plants read.
-- [gsys_VolumeFlags.h](../include/gsys/gsys_VolumeFlags.h): volumes with light values.
+- [gsys_VolumeFlags.h](../include/gsys/gsys_VolumeFlags.h): volumes with their flags and sound values (gate volume, lead sound directivity).
 
 ## What runs in a frame
 

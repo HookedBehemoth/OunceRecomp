@@ -232,23 +232,20 @@ void WorldEnv::ApplySkyFog() {
 }
 
 void WorldEnv::SetVolumeFogNoise(VolumeFogRecord& record) const {
-    record.usesNoise[0] = GetParam(&WorldParam::volumeFogEnableNoise, &WorldParam::ownVolumeFogEnableNoise);
+    record.usesNoise[0] = pParamResource->pParam->Inherited<&WorldParam::volumeFogEnableNoise>();
     if (record.usesNoise[0] != 1) return;
 
     using Param = VolumeFogNoiseParam;
-    const Param* pParam = GetParam(&WorldParam::pVolumeFogNoise, &WorldParam::ownVolumeFogNoise);
-    const auto get = [pParam](auto pValue, u8 Param::*pOwn) {
-        return agl::utl::GetInheritedValue(pParam, pValue, pOwn, VolumeFogNoiseParamTypeId);
-    };
-    record.noises[0] = {get(&Param::noise1Scale, &Param::ownNoise1Scale),
-                        get(&Param::noise1Velocity, &Param::ownNoise1Velocity),
-                        get(&Param::noise1Strength, &Param::ownNoise1Strength),
-                        get(&Param::noise1Cutoff, &Param::ownNoise1Cutoff)};
-    record.noises[1] = {get(&Param::noise2Scale, &Param::ownNoise2Scale),
-                        get(&Param::noise2Velocity, &Param::ownNoise2Velocity),
-                        get(&Param::noise2Strength, &Param::ownNoise2Strength),
-                        get(&Param::noise2Cutoff, &Param::ownNoise2Cutoff)};
-    record.windScale = get(&Param::windScale, &Param::ownWindScale);
+    const Param* pParam = pParamResource->pParam->Inherited<&WorldParam::pVolumeFogNoise>();
+    record.noises[0] = {pParam->Inherited<&Param::noise1Scale>(),
+                        pParam->Inherited<&Param::noise1Velocity>(),
+                        pParam->Inherited<&Param::noise1Strength>(),
+                        pParam->Inherited<&Param::noise1Cutoff>()};
+    record.noises[1] = {pParam->Inherited<&Param::noise2Scale>(),
+                        pParam->Inherited<&Param::noise2Velocity>(),
+                        pParam->Inherited<&Param::noise2Strength>(),
+                        pParam->Inherited<&Param::noise2Cutoff>()};
+    record.windScale = pParam->Inherited<&Param::windScale>();
 }
 
 void WorldEnv::SetVolumeFogSets(VolumeFogRecord& record) {
@@ -284,11 +281,11 @@ void WorldEnv::ApplyVolumeFog() {
     if (isOn) {
         fog.flags &= ~EnvVolumeFog::Flag_Off;
         fog.clearSkyFogCopy10 = values.GetFlag(0x11, 0);
-        fog.startDistance = GetParam(&WorldParam::volumeFogStartDistance, &WorldParam::ownVolumeFogStartDistance);
-        fog.endDistance = GetParam(&WorldParam::volumeFogEndDistance, &WorldParam::ownVolumeFogEndDistance);
+        fog.startDistance = pParamResource->pParam->Inherited<&WorldParam::volumeFogStartDistance>();
+        fog.endDistance = pParamResource->pParam->Inherited<&WorldParam::volumeFogEndDistance>();
         fog.usesFixedZPower =
-            GetParam(&WorldParam::volumeFogEnableConstantZPow, &WorldParam::ownVolumeFogEnableConstantZPow);
-        fog.fixedZPower = GetParam(&WorldParam::volumeFogConstantZPow, &WorldParam::ownVolumeFogConstantZPow);
+            pParamResource->pParam->Inherited<&WorldParam::volumeFogEnableConstantZPow>();
+        fog.fixedZPower = pParamResource->pParam->Inherited<&WorldParam::volumeFogConstantZPow>();
 
         // the lights' scales: the main light, the probes' baked, sky and bounced light, the dynamic lights
         const bool isOverridden = values448.HasFlag(0xd);
@@ -320,8 +317,8 @@ void WorldEnv::ApplyVolumeFog() {
     fog.nearDistance = 15.0f;
     fog.ownLightColor = {1.0f, 1.0f, 1.0f};
     fog.unk1284 = 1.0f;
-    fog.resScaleMode1 = GetParam(&WorldParam::volumeFogResScaleConsole, &WorldParam::ownVolumeFogResScaleConsole);
-    fog.resScaleDefault = GetParam(&WorldParam::volumeFogResScaleHandheld, &WorldParam::ownVolumeFogResScaleHandheld);
+    fog.resScaleMode1 = pParamResource->pParam->Inherited<&WorldParam::volumeFogResScaleConsole>();
+    fog.resScaleDefault = pParamResource->pParam->Inherited<&WorldParam::volumeFogResScaleHandheld>();
 }
 
 void WorldEnv::ApplySkyColors(RmSkyGround& sky) {
@@ -331,9 +328,9 @@ void WorldEnv::ApplySkyColors(RmSkyGround& sky) {
     sky.sunColorScale = sun.w * exposureScale;
     for (s32 i = 0; i < 7; i++) sky.colorKeys[i].color = values.GetColor(0x6b + i, 0);
 
-    sky.worldAltitude = GetParam(&WorldParam::altitudeOffset, &WorldParam::ownAltitudeOffset);
-    sky.viewDirYOffset = GetParam(&WorldParam::postfxViewDirYOffset, &WorldParam::ownPostfxViewDirYOffset);
-    sky.zenithAngleScale = GetParam(&WorldParam::postfxZenithAngleScale, &WorldParam::ownPostfxZenithAngleScale);
+    sky.worldAltitude = pParamResource->pParam->Inherited<&WorldParam::altitudeOffset>();
+    sky.viewDirYOffset = pParamResource->pParam->Inherited<&WorldParam::postfxViewDirYOffset>();
+    sky.zenithAngleScale = pParamResource->pParam->Inherited<&WorldParam::postfxZenithAngleScale>();
     sky.colorKeys[6].unk10 = skyB5c;
 }
 
@@ -375,7 +372,7 @@ void WorldEnv::ApplySky(const WorldEnvOverride& override) {
     pScene->unkDe8 = values.Get(0x81, 0);
     if (pScene->pSunOcclusion != nullptr) {
         pScene->pSunOcclusion->altitude =
-            GetParam(&WorldParam::postfxViewDirYOffset, &WorldParam::ownPostfxViewDirYOffset);
+            pParamResource->pParam->Inherited<&WorldParam::postfxViewDirYOffset>();
     }
 }
 
@@ -443,7 +440,7 @@ f32 DayWindow::GetProgress(s32 seconds) const {
 }
 
 void WorldEnv::PlaceSkyObject(SkyObject& object, const NamedCamera& camera) const {
-    const f32 altitude = GetParam(&WorldParam::postfxViewDirYOffset, &WorldParam::ownPostfxViewDirYOffset);
+    const f32 altitude = pParamResource->pParam->Inherited<&WorldParam::postfxViewDirYOffset>();
     const nn::util::Float3 direction =
         CalcDirection({skyObjectTarget.x, skyObjectTarget.y - altitude, skyObjectTarget.z});
     const f32 distance = camera.pProjection->GetFar() * 0.9f;
@@ -460,13 +457,8 @@ f32 WorldEnv::CalcSkyObjectIntensity(const RmScene* pScene) {
     intensity *= (1.0f - values.Get(0x60, 0)) * (1.0f - values.Get(0x61, 0));
 
     const WmGlobalParam& param = WmParamSet::GetGlobalParam();
-    const auto getSeconds = [&param](s32 WmGlobalParam::*pValue, u8 WmGlobalParam::*pOwn) {
-        return 60 * agl::utl::GetInheritedValue(&param, pValue, pOwn, WmGlobalParamTypeId);
-    };
-    const s32 end = sunTime.begin + sunTime.length +
-                    getSeconds(&WmGlobalParam::skyObjectFadeEndMinutes, &WmGlobalParam::ownSkyObjectFadeEndMinutes);
-    const s32 begin =
-        end - getSeconds(&WmGlobalParam::skyObjectFadeMinutes, &WmGlobalParam::ownSkyObjectFadeMinutes);
+    const s32 end = sunTime.begin + sunTime.length + 60 * param.Inherited<&WmGlobalParam::skyObjectFadeEndMinutes>();
+    const s32 begin = end - 60 * param.Inherited<&WmGlobalParam::skyObjectFadeMinutes>();
     const DayWindow fade = DayWindow::Between(begin, end);
     if (fade.Contains(state.timeOfDay)) intensity *= 1.0f - fade.GetProgress(state.timeOfDay);
     return intensity;
@@ -519,11 +511,9 @@ void WorldEnv::ApplyDepthShadow(RmScene& scene, const WorldEnvOverride& override
     f32 value = unkB78;
     if (shadowFade > 0.0f) {
         const WmGlobalParam* pParam = &WmParamSet::GetGlobalParam();
-        const f32 limit = agl::utl::GetInheritedValue(pParam, &WmGlobalParam::lightningShadowCurve,
-                                                      &WmGlobalParam::ownLightningShadowCurve, WmGlobalParamTypeId)
+        const f32 limit = pParam->Inherited<&WmGlobalParam::lightningShadowCurve>()
                               .range;
-        const f32 least = agl::utl::GetInheritedValue(pParam, &WmGlobalParam::unk88c, &WmGlobalParam::ownUnk88c,
-                                                      WmGlobalParamTypeId);
+        const f32 least = pParam->Inherited<&WmGlobalParam::lightningFlashImTransRemainTime>();
         if (!(limit - lightningTime >= least) || !(lightningTime > 0.0f)) {
             scale -= shadowFade * scale;
             value = 0.0f;
@@ -626,11 +616,11 @@ void WorldEnv::ApplyShadows(const WorldEnvOverride& override) {
     ApplyA18(*pScene);
 
     pScene->staticDepthShadowGaussianNum =
-        GetParam(&WorldParam::staticDepthShadowGaussianNum, &WorldParam::ownStaticDepthShadowGaussianNum);
+        pParamResource->pParam->Inherited<&WorldParam::staticDepthShadowGaussianNum>();
     pScene->staticDepthShadowClampMin =
-        GetParam(&WorldParam::staticDepthShadowClampMin, &WorldParam::ownStaticDepthShadowClampMin);
+        pParamResource->pParam->Inherited<&WorldParam::staticDepthShadowClampMin>();
     pScene->staticDepthShadowClampMax =
-        GetParam(&WorldParam::staticDepthShadowClampMax, &WorldParam::ownStaticDepthShadowClampMax);
+        pParamResource->pParam->Inherited<&WorldParam::staticDepthShadowClampMax>();
 }
 
 void WorldEnv::ApplyViews(const WorldEnvOverride& override) {
@@ -648,14 +638,12 @@ void WorldEnv::ApplyViews(const WorldEnvOverride& override) {
 
 f32 WorldEnv::CalcStarBrightness() const {
     if (state.skyMode != 1 && state.skyMode != 3) return 0.0f;
-    const auto getSeconds = [](f32 WmGlobalParam::*pHours, u8 WmGlobalParam::*pOwn) {
-        const WmGlobalParam* pParam = &WmParamSet::GetGlobalParam();
-        return static_cast<s32>(agl::utl::GetInheritedValue(pParam, pHours, pOwn, WmGlobalParamTypeId) * 3600.0f);
-    };
-    const s32 comeOut = getSeconds(&WmGlobalParam::starFadeInBegin, &WmGlobalParam::ownStarFadeInBegin);
-    const s32 areOut = comeOut + getSeconds(&WmGlobalParam::starFadeInHours, &WmGlobalParam::ownStarFadeInHours);
-    const s32 fade = getSeconds(&WmGlobalParam::starFadeOutBegin, &WmGlobalParam::ownStarFadeOutBegin);
-    const s32 areGone = fade + getSeconds(&WmGlobalParam::starFadeOutHours, &WmGlobalParam::ownStarFadeOutHours);
+    const auto toSeconds = [](f32 hours) { return static_cast<s32>(hours * 3600.0f); };
+    const WmGlobalParam& global = WmParamSet::GetGlobalParam();
+    const s32 comeOut = toSeconds(global.Inherited<&WmGlobalParam::starFadeInBegin>());
+    const s32 areOut = comeOut + toSeconds(global.Inherited<&WmGlobalParam::starFadeInHours>());
+    const s32 fade = toSeconds(global.Inherited<&WmGlobalParam::starFadeOutBegin>());
+    const s32 areGone = fade + toSeconds(global.Inherited<&WmGlobalParam::starFadeOutHours>());
 
     if (DayWindow::Between(areOut, fade).Contains(state.timeOfDay)) return 1.0f;
     const DayWindow fadeOut = DayWindow::Between(fade, areGone);

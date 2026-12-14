@@ -237,18 +237,16 @@ nn::util::Float3 Normalize(nn::util::Float3 v) {
 
 /// The height map parameters of the stage
 const HeightMapParam* GetHeightMapParam(const GameBancParam& param) {
-    return static_cast<const HeightMapParam*>(agl::utl::GetInheritedValue(
-        &param, &GameBancParam::pHeightMapParam, &GameBancParam::ownHeightMapParam, GameBancParamTypeId));
+    return static_cast<const HeightMapParam*>(param.Inherited<&GameBancParam::pHeightMapParam>());
 }
 
 /// The water's scale in a stage
 f32 CalcStageScale(const GameBancParam& param) {
     const HeightMapParam* pHeightMap = GetHeightMapParam(param);
-    const char* pHeightMapName = agl::utl::GetInheritedValue(pHeightMap, &HeightMapParam::pName, &HeightMapParam::ownName,
-                                                             HeightMapParamTypeId);
+    const char* pHeightMapName = pHeightMap->Inherited<&HeightMapParam::pName>();
     f32 scale = 4.0f;
     if (pHeightMapName[0] != '\0') {
-        scale = static_cast<f32>(pHeightMap->GetLayers().GetTotalCount());
+        scale = static_cast<f32>(pHeightMap->Inherited<&HeightMapParam::layers>().GetTotalCount());
     }
     return CalcStageScale(param, scale);
 }
@@ -293,8 +291,8 @@ void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene
 
     using Param = WaterSurfaceParam;
     const Param& param = *surface.pParamHolder->pParam;
-    const f32 speed = param.Get(&Param::simulationSpeed, &Param::ownSimulationSpeed);
-    const f32 subSteps = static_cast<f32>(param.Get(&Param::subStep, &Param::ownSubStep));
+    const f32 speed = param.Inherited<&Param::simulationSpeed>();
+    const f32 subSteps = static_cast<f32>(param.Inherited<&Param::subStep>());
 
     const s32 oldOriginX = record.originX;
     const s32 oldOriginZ = record.originZ;
@@ -316,25 +314,24 @@ void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene
     block.delta.y = static_cast<f32>(record.originZ - oldOriginZ) * kCellsPerUnit;
     block.origin.x = static_cast<f32>(record.originX) * kCellsPerUnit;
     block.origin.y = static_cast<f32>(record.originZ) * kCellsPerUnit;
-    block.velocityDamping = (param.Get(&Param::velocityDamping, &Param::ownVelocityDamping) - 1.0f) * step + 1.0f;
-    block.heightDamping = (param.Get(&Param::heightDamping, &Param::ownHeightDamping) - 1.0f) * step + 1.0f;
+    block.velocityDamping = (param.Inherited<&Param::velocityDamping>() - 1.0f) * step + 1.0f;
+    block.heightDamping = (param.Inherited<&Param::heightDamping>() - 1.0f) * step + 1.0f;
     block.step = step;
-    block.normalOffset = param.Get(&Param::normalOffset, &Param::ownNormalOffset);
+    block.normalOffset = param.Inherited<&Param::normalOffset>();
     block.time = surface.time;
-    block.velocityDiff = param.Get(&Param::velocityDiff, &Param::ownVelocityDiff);
-    block.heightDiff = param.Get(&Param::heightDiff, &Param::ownHeightDiff);
+    block.velocityDiff = param.Inherited<&Param::velocityDiff>();
+    block.heightDiff = param.Inherited<&Param::heightDiff>();
     block.unk2c = 1.0f;
-    block.normalHeight = param.Get(&Param::normalHeight, &Param::ownNormalHeight) * 8.0f;
-    block.waterDepth = param.Get(&Param::waterDepth, &Param::ownWaterDepth);
+    block.normalHeight = param.Inherited<&Param::normalHeight>() * 8.0f;
+    block.waterDepth = param.Inherited<&Param::waterDepth>();
     block.centre = record.centre;
 
     if (GameBancParamResource* pResource = AcquireStageResource(*s_pStageOwner)) {
         const GameBancParam& stage = *pResource->pParam;
         CalcHeightMapWords(height, block.heightMap[0], block.heightMap[1], *GetHeightMapParam(stage), 0);
-        const u32 unk2c4 = agl::utl::GetInheritedValue(&stage, &GameBancParam::unk2c4, &GameBancParam::ownUnk2c4,
-                                                       GameBancParamTypeId);
+        const u32 envEffectType = stage.Inherited<&GameBancParam::envEffectType>();
         surface.flags &= ~EnvWaterSurface::Flag_Variation3;
-        if (unk2c4 == 15) surface.flags |= EnvWaterSurface::Flag_Variation3;
+        if (envEffectType == 15) surface.flags |= EnvWaterSurface::Flag_Variation3;
         ReleaseStageResource(pResource, s_pReleaseQueue);
     }
 

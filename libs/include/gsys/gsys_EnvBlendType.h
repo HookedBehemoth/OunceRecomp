@@ -37,7 +37,7 @@ static_assert(NN_OFFSETOF(EnvSettingsBlendTypeArray, pParent) == 0x350);
 extern const agl::utl::ParameterTypeId WmGlobalParamTypeId;
 
 /// game::wm::WmGlobalParam
-struct WmGlobalParam : agl::utl::ParameterObjHeader {
+struct WmGlobalParam : agl::utl::InheritedParameterObj<WmGlobalParam> {
     u8 reserved028[0x60] = {};
     EnvSettingsBlendTypeArray settingsBlendTypes;    // +0x088
     u8 reserved3e0[0x10] = {};
@@ -49,7 +49,7 @@ struct WmGlobalParam : agl::utl::ParameterObjHeader {
     s32 skyObjectFadeEndMinutes = 0;     // +0x880: after its start
     s32 skyObjectFadeMinutes = 0;        // +0x884: how long the fade is
     s32 skyObjectStartMinutes = 0;       // +0x888: after sunset begins
-    f32 unk88c = 0.0f;                   // +0x88c
+    f32 lightningFlashImTransRemainTime = 0.0f;                   // +0x88c
     u8 reserved890[0xc] = {};
     s32 moonRiseMinutes = 0;             // +0x89c: after the sunset
     s32 moonSetMinutes = 0;              // +0x8a0: after the sunrise
@@ -72,7 +72,7 @@ struct WmGlobalParam : agl::utl::ParameterObjHeader {
     u8 reserved8e0[4] = {};
     u8 ownLightningShadowCurve = 0;      // +0x8e4
     u8 ownLightningCurve = 0;            // +0x8e5
-    u8 ownUnk88c = 0;                    // +0x8e6
+    u8 ownLightningFlashImTransRemainTime = 0;                    // +0x8e6
     u8 ownFoliageValue = 0;              // +0x8e7
     u8 ownStarFadeInBegin = 0;           // +0x8e8
     u8 ownStarFadeInHours = 0;           // +0x8e9
@@ -88,6 +88,33 @@ static_assert(NN_OFFSETOF(WmGlobalParam, twilightMinutes) == 0x8c8);
 static_assert(NN_OFFSETOF(WmGlobalParam, ownLightningCurve) == 0x8e5);
 static_assert(NN_OFFSETOF(WmGlobalParam, ownSkyObjectFadeEndMinutes) == 0x8d1);
 static_assert(NN_OFFSETOF(WmGlobalParam, ownBlendTypes) == 0x8de);
+/// WmGlobalParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&WmGlobalParamTypeId,
+                                 agl::utl::Inherit<&WmGlobalParam::moonRiseMinutes, &WmGlobalParam::ownMoonRiseMinutes>,
+                                 agl::utl::Inherit<&WmGlobalParam::moonSetMinutes, &WmGlobalParam::ownMoonSetMinutes>,
+                                 agl::utl::Inherit<&WmGlobalParam::skyObjectStartMinutes,
+                                                   &WmGlobalParam::ownSkyObjectStartMinutes>,
+                                 agl::utl::Inherit<&WmGlobalParam::skyObjectFadeEndMinutes,
+                                                   &WmGlobalParam::ownSkyObjectFadeEndMinutes>,
+                                 agl::utl::Inherit<&WmGlobalParam::skyObjectFadeMinutes,
+                                                   &WmGlobalParam::ownSkyObjectFadeMinutes>,
+                                 agl::utl::Inherit<&WmGlobalParam::twilightMinutes, &WmGlobalParam::ownTwilightMinutes>,
+                                 agl::utl::Inherit<&WmGlobalParam::blendTypes, &WmGlobalParam::ownBlendTypes>,
+                                 agl::utl::Inherit<&WmGlobalParam::settingsBlendTypes,
+                                                   &WmGlobalParam::ownSettingsBlendTypes>,
+                                 agl::utl::Inherit<&WmGlobalParam::lightningShadowCurve,
+                                                   &WmGlobalParam::ownLightningShadowCurve>,
+                                 agl::utl::Inherit<&WmGlobalParam::lightningCurve, &WmGlobalParam::ownLightningCurve>,
+                                 agl::utl::Inherit<&WmGlobalParam::lightningFlashImTransRemainTime, &WmGlobalParam::ownLightningFlashImTransRemainTime>,
+                                 agl::utl::Inherit<&WmGlobalParam::foliageValue, &WmGlobalParam::ownFoliageValue>,
+                                 agl::utl::Inherit<&WmGlobalParam::starFadeInBegin, &WmGlobalParam::ownStarFadeInBegin>,
+                                 agl::utl::Inherit<&WmGlobalParam::starFadeInHours, &WmGlobalParam::ownStarFadeInHours>,
+                                 agl::utl::Inherit<&WmGlobalParam::starFadeOutBegin,
+                                                   &WmGlobalParam::ownStarFadeOutBegin>,
+                                 agl::utl::Inherit<&WmGlobalParam::starFadeOutHours,
+                                                   &WmGlobalParam::ownStarFadeOutHours>>
+InheritedValues(const WmGlobalParam*) { return {}; }
 
 struct WmParamResource {
     u8 reserved000[0x150] = {};

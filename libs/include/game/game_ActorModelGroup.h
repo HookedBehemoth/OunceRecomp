@@ -23,9 +23,11 @@ struct SetupAllocContext;
 
 namespace game {
 
+extern const agl::utl::ParameterTypeId ActorModelGroupParamTypeId;
+
 /// The group's parameter object (its class not known; each value inherited from the `$parent` unless its own byte
 /// is set): times in seconds and switches
-struct ActorModelGroupParam : agl::utl::ParameterObjHeader {
+struct ActorModelGroupParam : agl::utl::InheritedParameterObj<ActorModelGroupParam> {
     u8 reserved28[0x50 - 0x28];
     f32 seconds50;        // +0x50
     f32 seconds54;        // +0x54
@@ -63,6 +65,23 @@ static_assert(NN_OFFSETOF(ActorModelGroupParam, switch96) == 0x96);
 static_assert(NN_OFFSETOF(ActorModelGroupParam, ownSwitch92) == 0x98);
 static_assert(NN_OFFSETOF(ActorModelGroupParam, ownSeconds5c) == 0xa9);
 static_assert(NN_OFFSETOF(ActorModelGroupParam, ownSeconds78) == 0xae);
+/// ActorModelGroupParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&ActorModelGroupParamTypeId,
+                                 agl::utl::Inherit<&ActorModelGroupParam::switch92, &ActorModelGroupParam::ownSwitch92>,
+                                 agl::utl::Inherit<&ActorModelGroupParam::seconds50,
+                                                   &ActorModelGroupParam::ownSeconds50>,
+                                 agl::utl::Inherit<&ActorModelGroupParam::switch96, &ActorModelGroupParam::ownSwitch96>,
+                                 agl::utl::Inherit<&ActorModelGroupParam::seconds54,
+                                                   &ActorModelGroupParam::ownSeconds54>,
+                                 agl::utl::Inherit<&ActorModelGroupParam::seconds5c,
+                                                   &ActorModelGroupParam::ownSeconds5c>,
+                                 agl::utl::Inherit<&ActorModelGroupParam::switch8c, &ActorModelGroupParam::ownSwitch8c>,
+                                 agl::utl::Inherit<&ActorModelGroupParam::switch8d, &ActorModelGroupParam::ownSwitch8d>,
+                                 agl::utl::Inherit<&ActorModelGroupParam::switch8e, &ActorModelGroupParam::ownSwitch8e>,
+                                 agl::utl::Inherit<&ActorModelGroupParam::seconds78,
+                                                   &ActorModelGroupParam::ownSeconds78>>
+InheritedValues(const ActorModelGroupParam*) { return {}; }
 
 /// A counted resource of the engine's (as GameBancParamResource): its parameter object at +0x150
 template <typename T>

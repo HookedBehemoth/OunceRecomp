@@ -837,16 +837,16 @@ struct ActorInfoValues {
     agl::utl::BymlIter unk20;        // +0x20
     agl::utl::BymlIter unk30;        // +0x30
     agl::utl::BymlIter unk40;        // +0x40
-    const char* pUnk50 = "";         // +0x50: names (their use unknown)
-    const char* pUnk58 = "";         // +0x58
+    const char* pClassName = "";     // +0x50: ClassName
+    const char* pUnk58 = "";         // +0x58: names (their use unknown)
     const char* pUnk60 = "";         // +0x60
     const char* pUnk68 = "";         // +0x68
     u8 reserved70[8] = {};           // +0x70
     const char* pUnk78 = "";         // +0x78
     u8 reserved80[4] = {};           // +0x80
-    u32 unk84 = 0;                   // +0x84
+    u32 calcPriority = 0;            // +0x84: CalcPriority
     u8 reserved88[8] = {};           // +0x88
-    s32 unk90 = 0;                   // +0x90
+    s32 coreUsedLevel = 0;           // +0x90: CoreUsedLevel
     u8 reserved94[4] = {};           // +0x94
     f32 unk98[3] = {1.0f, 1.0f, 1.0f};   // +0x98
     u8 reserveda4[4] = {};           // +0xa4
@@ -906,9 +906,9 @@ struct ActorInfoRecord {
     s32 index = 0;                                  // +0x10
     char name[0x40] = {};                           // +0x14
     char fileName[0x40] = {};                       // +0x54: ActorInfoValues::pPath's, or the name
-    u32 unk94 = 0;                                  // +0x94: crc32 of ActorInfoValues::pUnk50
-    u32 unk98 = 0;                                  // +0x98
-    u8 unk9c = 0;                                   // +0x9c: 0 or 1
+    u32 classNameHash = 0;                          // +0x94: crc32 of the class name (ActorBase: none)
+    u32 calcPriority = 0;                           // +0x98: 3: none
+    u8 coreUsedLevel = 0;                           // +0x9c: the row's: 1 or 0 (its level is 1)
     u8 reserved9d[3] = {};                          // +0x9d
     const char* pUnkA0 = "";                        // +0xa0: a name (its use unknown)
     const char* pUnkA8 = "";                        // +0xa8

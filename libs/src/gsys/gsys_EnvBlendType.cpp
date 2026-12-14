@@ -42,8 +42,7 @@ EnvBlendType GetEnvBlendType(s32 index) {
         pParam = static_cast<const WmGlobalParam*>(FindDefaultParam("game__wm__WmGlobalParam"));
         if (pParam == nullptr) return EnvBlendType::Linear;
     }
-    const EnvBlendTypeArray& types = agl::utl::GetInheritedValue(pParam, &WmGlobalParam::blendTypes,
-                                                                 &WmGlobalParam::ownBlendTypes, WmGlobalParamTypeId);
+    const EnvBlendTypeArray& types = pParam->Inherited<&WmGlobalParam::blendTypes>();
     return types.Get(static_cast<u32>(index));
 }
 

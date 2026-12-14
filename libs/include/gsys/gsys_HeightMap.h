@@ -39,24 +39,19 @@ struct HeightMapLayer {
 };
 
 /// The stage's height map parameters (GameBancParam::pHeightMapParam)
-struct HeightMapParam : agl::utl::ParameterObjHeader {
+struct HeightMapParam : agl::utl::InheritedParameterObj<HeightMapParam> {
     u8 reserved28[0x10] = {};
     const char* pName = nullptr;       // +0x38: empty: no height map
     ParamArray layers;                 // +0x40: HeightMapLayer
     nn::util::Float3 max{};            // +0x68: the height map's box
     nn::util::Float3 min{};            // +0x74
-    f32 unk80 = 0.0f;                  // +0x80
+    f32 sizePerTexel = 0.0f;                  // +0x80
     u8 ownMin = 0;                     // +0x84
     u8 ownMax = 0;                     // +0x85
     u8 ownLayers = 0;                  // +0x86
-    u8 ownUnk80 = 0;                   // +0x87
+    u8 ownSizePerTexel = 0;                   // +0x87
     u8 ownName = 0;                    // +0x88
 
-    const char* GetName() const;                // scene_env_param_string_38
-    const ParamArray& GetLayers() const;        // f_811fc010
-    const nn::util::Float3& GetMin() const;     // f_8048f330
-    const nn::util::Float3& GetMax() const;     // f_8048f390
-    const f32& GetUnk80() const;                // f_8048ea00
 };
 static_assert(NN_OFFSETOF(HeightMapParam, pName) == 0x38);
 static_assert(NN_OFFSETOF(HeightMapParam, layers) == 0x40);
@@ -65,6 +60,16 @@ static_assert(NN_OFFSETOF(HeightMapParam, min) == 0x74);
 static_assert(NN_OFFSETOF(HeightMapParam, ownMin) == 0x84);
 static_assert(NN_OFFSETOF(HeightMapParam, ownLayers) == 0x86);
 static_assert(NN_OFFSETOF(HeightMapParam, ownName) == 0x88);
+/// HeightMapParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&HeightMapParamTypeId,
+                                 agl::utl::Inherit<&HeightMapParam::min, &HeightMapParam::ownMin>,   // f_8048f330
+                                 agl::utl::Inherit<&HeightMapParam::max, &HeightMapParam::ownMax>,   // f_8048f390
+                                 agl::utl::Inherit<&HeightMapParam::layers, &HeightMapParam::ownLayers>,   // f_811fc010
+                                 agl::utl::Inherit<&HeightMapParam::sizePerTexel, &HeightMapParam::ownSizePerTexel>,   // f_8048ea00
+                                 // scene_env_param_string_38:
+                                 agl::utl::Inherit<&HeightMapParam::pName, &HeightMapParam::ownName>>
+InheritedValues(const HeightMapParam*) { return {}; }
 
 /// [g_84c9e878]: the object whose flag takes the layer above the array's
 struct WaterObject878 {

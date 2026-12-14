@@ -87,10 +87,6 @@ Float3 MoveTowards(const Float3& from, const Float3& to, f32 step) {
     return {from.x + scale * way.x * step, from.y + scale * way.y * step, from.z + scale * way.z * step};
 }
 
-s32 GetGlobalMinutes(s32 WmGlobalParam::*pValue, u8 WmGlobalParam::*pOwn) {
-    return agl::utl::GetInheritedValue(&WmParamSet::GetGlobalParam(), pValue, pOwn, WmGlobalParamTypeId);
-}
-
 struct TwilightPart {
     DayWindow window;
     bool falls;
@@ -187,14 +183,14 @@ void MainLightState::Update(const Target& target, f32 frames, f32 turnFrames, bo
 /// When the sun and the moon are up
 void WorldEnv::UpdateDay() {
     if (pParamResource == nullptr || pParamResource->pParam == nullptr) return;
-    s32 sunrise = GetParam(&WorldParam::sunriseHour, &WorldParam::ownSunriseHour) * 3600 +
-                  GetParam(&WorldParam::sunriseMinute, &WorldParam::ownSunriseMinute) * 60;
-    const s32 sunset = GetParam(&WorldParam::sunsetHour, &WorldParam::ownSunsetHour) * 3600 +
-                       GetParam(&WorldParam::sunsetMinute, &WorldParam::ownSunsetMinute) * 60;
+    s32 sunrise = pParamResource->pParam->Inherited<&WorldParam::sunriseHour>() * 3600 +
+                  pParamResource->pParam->Inherited<&WorldParam::sunriseMinute>() * 60;
+    const s32 sunset = pParamResource->pParam->Inherited<&WorldParam::sunsetHour>() * 3600 +
+                       pParamResource->pParam->Inherited<&WorldParam::sunsetMinute>() * 60;
     if (sunrise == sunset) sunrise -= 1;
     sunTime = DayWindow::Between(sunrise, sunset);
-    const s32 moonrise = sunset + GetGlobalMinutes(&WmGlobalParam::moonRiseMinutes, &WmGlobalParam::ownMoonRiseMinutes) * 60;
-    const s32 moonset = sunrise + GetGlobalMinutes(&WmGlobalParam::moonSetMinutes, &WmGlobalParam::ownMoonSetMinutes) * 60;
+    const s32 moonrise = sunset + WmParamSet::GetGlobalParam().Inherited<&WmGlobalParam::moonRiseMinutes>() * 60;
+    const s32 moonset = sunrise + WmParamSet::GetGlobalParam().Inherited<&WmGlobalParam::moonSetMinutes>() * 60;
     moonTime = DayWindow::Between(moonrise, moonset);
 }
 
@@ -252,7 +248,7 @@ WorldEnv::LightMotion WorldEnv::UpdateFixedDirection() {
 /// Around the sunrise and the sunset
 void WorldEnv::UpdateTwilight() {
     const s32 time = state.timeOfDay;
-    const s32 length = GetGlobalMinutes(&WmGlobalParam::twilightMinutes, &WmGlobalParam::ownTwilightMinutes);
+    const s32 length = WmParamSet::GetGlobalParam().Inherited<&WmGlobalParam::twilightMinutes>();
     const s32 half = length / 2 * 60;
     const s32 sunset = sunTime.begin + sunTime.length;
     const s32 moonset = moonTime.begin + moonTime.length;
@@ -351,11 +347,9 @@ void WorldEnv::UpdateMainLight(LightMotion motion) {
         motion.isFixed = true;
         motion.jumps = true;
     } else {
-        const f32 limit = agl::utl::GetInheritedValue(&global, &WmGlobalParam::lightningShadowCurve,
-                                                      &WmGlobalParam::ownLightningShadowCurve, WmGlobalParamTypeId)
+        const f32 limit = global.Inherited<&WmGlobalParam::lightningShadowCurve>()
                               .range;
-        const f32 least = agl::utl::GetInheritedValue(&global, &WmGlobalParam::unk88c, &WmGlobalParam::ownUnk88c,
-                                                      WmGlobalParamTypeId);
+        const f32 least = global.Inherited<&WmGlobalParam::lightningFlashImTransRemainTime>();
         if (shadowFade >= 1.0f && limit - lightningTime >= least) motion.jumps = true;
     }
 
@@ -388,11 +382,9 @@ void WorldEnv::UpdateMainLight(LightMotion motion) {
 }
 
 void WorldEnv::UpdateSkyObject(const WorldEnvOverride& override) {
-    const s32 begin = sunTime.begin + GetGlobalMinutes(&WmGlobalParam::skyObjectStartMinutes,
-                                                       &WmGlobalParam::ownSkyObjectStartMinutes) * 60;
+    const s32 begin = sunTime.begin + WmParamSet::GetGlobalParam().Inherited<&WmGlobalParam::skyObjectStartMinutes>() * 60;
     const s32 end = sunTime.begin + sunTime.length +
-                    GetGlobalMinutes(&WmGlobalParam::skyObjectFadeEndMinutes,
-                                     &WmGlobalParam::ownSkyObjectFadeEndMinutes) * 60;
+                    WmParamSet::GetGlobalParam().Inherited<&WmGlobalParam::skyObjectFadeEndMinutes>() * 60;
     flags &= ~Flag_ShowsSkyObject;
     if ((override.flags & WorldEnvOverride::Flag_HidesSkyObject) == 0 &&
         DayWindow::Between(begin, end).Contains(state.timeOfDay))

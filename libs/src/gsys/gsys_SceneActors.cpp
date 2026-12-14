@@ -68,7 +68,7 @@ const ModelUnit* SceneModelManager::GetReadyModel(const ActorInfoRecord& info) c
 
 bool ActorAttachmentRule::IsFor(const SceneActor& actor, const ModelUnit& model) const {
     using Param = ActorAttachmentParam;
-    switch (pParam->Get(&Param::target, &Param::ownTarget)) {
+    switch (pParam->Inherited<&Param::target>()) {
     case Param::Target_ModelName: {
         const char* pName = GetModelName(model);
         pKey[keySize - 1] = '\0';
@@ -78,7 +78,7 @@ bool ActorAttachmentRule::IsFor(const SceneActor& actor, const ModelUnit& model)
         pKey[keySize - 1] = '\0';
         return IsSame(actor.pInfo->fileName, pKey);
     case Param::Target_ActorId:
-        return actor.id == pParam->Get(&Param::actorId, &Param::ownActorId);
+        return actor.id == pParam->Inherited<&Param::actorId>();
     default:
         return true;
     }
@@ -86,8 +86,8 @@ bool ActorAttachmentRule::IsFor(const SceneActor& actor, const ModelUnit& model)
 
 bool ActorAttachmentRule::IsForBone(const char* pName) const {
     using Param = ActorAttachmentParam;
-    const char* pWanted = pParam->Get(&Param::pBoneName, &Param::ownBoneName);
-    if (pParam->Get(&Param::isWholeName, &Param::ownIsWholeName) == 1) return IsSame(pName, pWanted);
+    const char* pWanted = pParam->Inherited<&Param::pBoneName>();
+    if (pParam->Inherited<&Param::isWholeName>() == 1) return IsSame(pName, pWanted);
     return std::strncmp(pName, pWanted, std::strlen(pWanted)) == 0;
 }
 
@@ -151,10 +151,10 @@ void EnvBa0::UpdateActor(SceneActor& actor, const ModelUnit& model, u32 frame) {
         for (s32 i = 0; i < ruleCount; ++i) {
             using Param = ActorAttachmentParam;
             const ActorAttachmentRule& rule = rules[i < MaxRules ? i : 0];
-            if (rule.pParam->Get(&Param::pBoneName, &Param::ownBoneName)[0] == '\0') continue;
+            if (rule.pParam->Inherited<&Param::pBoneName>()[0] == '\0') continue;
             if (!rule.IsFor(actor, model) || !rule.IsForBone(pBoneName)) continue;
             if (rule.pSource->AddPart(*pAttachment, model, bone, pBoneName)) hasRule = true;
-            if ((rule.pParam->Get(&Param::isLast, &Param::ownIsLast) & 1) != 0) break;
+            if ((rule.pParam->Inherited<&Param::isLast>() & 1) != 0) break;
         }
     }
     nn::os::UnlockMutex(&pAttachment->mutex);

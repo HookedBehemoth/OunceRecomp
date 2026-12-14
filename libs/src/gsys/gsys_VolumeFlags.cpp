@@ -3,7 +3,7 @@
 namespace gsys {
 
 const agl::utl::ParameterTypeId VolumeParamTypeId{};
-const agl::utl::ParameterTypeId VolumeRangeParamTypeId{};
+const agl::utl::ParameterTypeId SphereDirectivityParamTypeId{};
 
 namespace {
 
@@ -32,39 +32,35 @@ u8 VolumeFlagMap::Find(u32 nameHash) const {
     return NoFlag;
 }
 
-void VolumeLight::ReadWithRange(const VolumeRangeParam& param) {
+void Directivity::ReadWithSpheres(const SphereDirectivityParam& param) {
     ReadBase(param);
-    const f32 start = GetInheritedValue(&param, &VolumeRangeParam::rangeStart, &VolumeRangeParam::ownRangeStart,
-                                        VolumeRangeParamTypeId);
-    const f32 end = GetInheritedValue(&param, &VolumeRangeParam::rangeEnd, &VolumeRangeParam::ownRangeEnd,
-                                      VolumeRangeParamTypeId);
-    if (start >= 0.0f && start <= end) {
-        rangeStart = start;
-        rangeEnd = end;
+    const f32 inner = param.Inherited<&SphereDirectivityParam::innerSphereRadius>();
+    const f32 outer = param.Inherited<&SphereDirectivityParam::outerSphereRadius>();
+    if (inner >= 0.0f && inner <= outer) {
+        innerSphereRadius = inner;
+        outerSphereRadius = outer;
     }
 }
 
-void VolumeLight::ReadWithoutRange(const VolumeLightParam& param) {
+void Directivity::ReadWithoutSpheres(const DirectivityParam& param) {
     ReadBase(param);
-    rangeStart = 0.0f;
-    rangeEnd = 0.0f;
+    innerSphereRadius = 0.0f;
+    outerSphereRadius = 0.0f;
 }
 
-void GraphicsVolume::ReadLight() {
+void GraphicsVolume::ReadDirectivity() {
     const VolumeParam& param = GetParam(*pResource);
-    if (useSecondLight != 1) {
-        lightKind = 1;
-        light.ReadWithRange(*GetInheritedValue(&param, &VolumeParam::pFirstLight, &VolumeParam::ownFirstLight,
-                                               VolumeParamTypeId));
+    if (useListenerDirectivity != 1) {
+        directivityKind = 1;
+        directivity.ReadWithSpheres(*param.Inherited<&VolumeParam::pLeadSoundSourceDirectivity>());
         return;
     }
-    lightKind = 2;
-    const void* pLight =
-        GetInheritedValue(&param, &VolumeParam::pSecondLight, &VolumeParam::ownSecondLight, VolumeParamTypeId);
-    if (const void* pRange = agl::utl::CastParameterObject(pLight, VolumeRangeParamTypeId)) {
-        light.ReadWithRange(*static_cast<const VolumeRangeParam*>(pRange));
+    directivityKind = 2;
+    const DirectivityParam* pListener = param.Inherited<&VolumeParam::pLeadSoundListenerDirectivity>();
+    if (const void* pSpheres = agl::utl::CastParameterObject(pListener, SphereDirectivityParamTypeId)) {
+        directivity.ReadWithSpheres(*static_cast<const SphereDirectivityParam*>(pSpheres));
     } else {
-        light.ReadWithoutRange(*static_cast<const VolumeLightParam*>(pLight));
+        directivity.ReadWithoutSpheres(*pListener);
     }
 }
 
@@ -82,10 +78,10 @@ void GraphicsVolume::ReadParams(ResourceReleaseQueue* pReleaseQueue) {
     for (s32 i = 0; i < FlagCount; ++i) {
         flags[i] = pFlagMap != nullptr ? pFlagMap->Find(FlagNameHashes[i]) : NoFlag;
     }
-    ReadLight();
+    ReadDirectivity();
     const VolumeParam& param = GetParam(*pResource);
-    unk1a8 = GetInheritedValue(&param, &VolumeParam::unk18c, &VolumeParam::ownUnk18c, VolumeParamTypeId);
-    unk1ac = GetInheritedValue(&param, &VolumeParam::unk190, &VolumeParam::ownUnk190, VolumeParamTypeId);
+    gateVolumeDirect = param.Inherited<&VolumeParam::gateVolumeDirect>();
+    gateVolumeFilter1 = param.Inherited<&VolumeParam::gateVolumeFilter1>();
 }
 
 }  // namespace gsys

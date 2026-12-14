@@ -11,7 +11,7 @@ extern const agl::utl::ParameterTypeId VolumeFogAreaParamTypeId;
 
 /// A fog area's parameters. A colour's w is its density exponent a. The names are the field visitor's
 /// (volume_fog_common_param_visit).
-struct VolumeFogAreaParam : agl::utl::ParameterObjHeader {
+struct VolumeFogAreaParam : agl::utl::InheritedParameterObj<VolumeFogAreaParam> {
     u8 reserved28[0x10] = {};
     nn::util::Float4 absorptionRate{};        // +0x38
     nn::util::Float4 emissionRate{};          // +0x48
@@ -49,6 +49,40 @@ struct VolumeFogAreaParam : agl::utl::ParameterObjHeader {
 static_assert(NN_OFFSETOF(VolumeFogAreaParam, mieScatterRate) == 0x70);
 static_assert(NN_OFFSETOF(VolumeFogAreaParam, enableHeightDecreasingDensity) == 0x94);
 static_assert(NN_OFFSETOF(VolumeFogAreaParam, ownEmissionRate) == 0xa5);
+/// VolumeFogAreaParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&VolumeFogAreaParamTypeId,
+                                 agl::utl::Inherit<&VolumeFogAreaParam::enableHeightDecreasingDensity,
+                                                   &VolumeFogAreaParam::ownEnableHeightDecreasingDensity>,
+                                 agl::utl::Inherit<&VolumeFogAreaParam::heightFalloff,
+                                                   &VolumeFogAreaParam::ownHeightFalloff>,
+                                 agl::utl::Inherit<&VolumeFogAreaParam::heightYOffset,
+                                                   &VolumeFogAreaParam::ownHeightYOffset>,
+                                 agl::utl::Inherit<&VolumeFogAreaParam::useHeightMap,
+                                                   &VolumeFogAreaParam::ownUseHeightMap>,
+                                 agl::utl::Inherit<&VolumeFogAreaParam::noiseStrength,
+                                                   &VolumeFogAreaParam::ownNoiseStrength>,
+                                 agl::utl::Inherit<&VolumeFogAreaParam::nearDensity,
+                                                   &VolumeFogAreaParam::ownNearDensity>,
+                                 agl::utl::Inherit<&VolumeFogAreaParam::nearFadeStart,
+                                                   &VolumeFogAreaParam::ownNearFadeStart>,
+                                 agl::utl::Inherit<&VolumeFogAreaParam::nearFadeEnd,
+                                                   &VolumeFogAreaParam::ownNearFadeEnd>,
+                                 agl::utl::Inherit<&VolumeFogAreaParam::farDensity, &VolumeFogAreaParam::ownFarDensity>,
+                                 agl::utl::Inherit<&VolumeFogAreaParam::farFadeStart,
+                                                   &VolumeFogAreaParam::ownFarFadeStart>,
+                                 agl::utl::Inherit<&VolumeFogAreaParam::farFadeEnd, &VolumeFogAreaParam::ownFarFadeEnd>,
+                                 agl::utl::Inherit<&VolumeFogAreaParam::mieScatterRate,
+                                                   &VolumeFogAreaParam::ownMieScatterRate>,
+                                 agl::utl::Inherit<&VolumeFogAreaParam::mieScatterAnisotropy,
+                                                   &VolumeFogAreaParam::ownMieScatterAnisotropy>,
+                                 agl::utl::Inherit<&VolumeFogAreaParam::rayleighScatterRate,
+                                                   &VolumeFogAreaParam::ownRayleighScatterRate>,
+                                 agl::utl::Inherit<&VolumeFogAreaParam::absorptionRate,
+                                                   &VolumeFogAreaParam::ownAbsorptionRate>,
+                                 agl::utl::Inherit<&VolumeFogAreaParam::emissionRate,
+                                                   &VolumeFogAreaParam::ownEmissionRate>>
+InheritedValues(const VolumeFogAreaParam*) { return {}; }
 
 /// The component of an actor that has a fog area
 struct VolumeFogArea {

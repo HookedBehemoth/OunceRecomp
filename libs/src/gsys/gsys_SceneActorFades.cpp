@@ -90,10 +90,10 @@ void LightTimeTable::Update(s32 time) {
         const f32 t = Clamp01(static_cast<f32>(elapsed) / static_cast<f32>(entry.length));
         const LightTimeParam& start = *entry.pParam;
         const LightTimeParam& end = *entry.pNext->pParam;
-        color = Lerp(start.Get(&LightTimeParam::color, &LightTimeParam::ownColor),
-                     end.Get(&LightTimeParam::color, &LightTimeParam::ownColor), t);
-        strength = Lerp(start.Get(&LightTimeParam::strength, &LightTimeParam::ownStrength),
-                        end.Get(&LightTimeParam::strength, &LightTimeParam::ownStrength), t);
+        color = Lerp(start.Inherited<&LightTimeParam::color>(),
+                     end.Inherited<&LightTimeParam::color>(), t);
+        strength = Lerp(start.Inherited<&LightTimeParam::strength>(),
+                        end.Inherited<&LightTimeParam::strength>(), t);
         return;
     }
     color = {0.0f, 0.0f, 0.0f, 1.0f};

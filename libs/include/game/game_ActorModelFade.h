@@ -11,9 +11,11 @@ namespace game {
 
 struct ActorTransformBlock;
 
+extern const agl::utl::ParameterTypeId ActorModelParamTypeId;
+
 /// An actor model's parameter object (its class not known): the fade's mode and target, each inherited from the
 /// `$parent` unless its own byte is set
-struct ActorModelParam : agl::utl::ParameterObjHeader {
+struct ActorModelParam : agl::utl::InheritedParameterObj<ActorModelParam> {
     enum class FadeMode : s32 { Visibility = 0, Delegated = 1, Target = 2 };
 
     u8 reserved28[0x88 - 0x28];
@@ -27,6 +29,12 @@ static_assert(NN_OFFSETOF(ActorModelParam, fadeTarget) == 0x88);
 static_assert(NN_OFFSETOF(ActorModelParam, fadeMode) == 0x8c);
 static_assert(NN_OFFSETOF(ActorModelParam, ownFadeMode) == 0x98);
 static_assert(NN_OFFSETOF(ActorModelParam, ownFadeTarget) == 0x99);
+/// ActorModelParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&ActorModelParamTypeId,
+                                 agl::utl::Inherit<&ActorModelParam::fadeMode, &ActorModelParam::ownFadeMode>,
+                                 agl::utl::Inherit<&ActorModelParam::fadeTarget, &ActorModelParam::ownFadeTarget>>
+InheritedValues(const ActorModelParam*) { return {}; }
 
 /// The counted resource of the parameter object (the engine's: as GameBancParamResource)
 struct ActorModelParamResource {

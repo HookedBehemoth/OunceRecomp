@@ -6,11 +6,6 @@ const agl::utl::ParameterTypeId VolumeFogAreaParamTypeId{};
 
 namespace {
 
-template <typename T>
-T GetValue(const VolumeFogAreaParam& param, T VolumeFogAreaParam::*pValue, u8 VolumeFogAreaParam::*pOwn) {
-    return agl::utl::GetInheritedValue(&param, pValue, pOwn, VolumeFogAreaParamTypeId);
-}
-
 f32 ToDensity(f32 exponent) {
     return exponent * -8.0f + 7.0f;
 }
@@ -20,29 +15,29 @@ f32 ToDensity(f32 exponent) {
 void VolumeFogArea::FillRecord(EnvFogRecord& record, const VolumeFogAreaParam& param) const {
     using Param = VolumeFogAreaParam;
     record.enableHeightDecreasingDensity =
-        GetValue(param, &Param::enableHeightDecreasingDensity, &Param::ownEnableHeightDecreasingDensity);
+        param.Inherited<&Param::enableHeightDecreasingDensity>();
     if (record.enableHeightDecreasingDensity == 1) {
-        record.useHeightMap = GetValue(param, &Param::useHeightMap, &Param::ownUseHeightMap);
-        record.heightAndNoise.x = GetValue(param, &Param::heightFalloff, &Param::ownHeightFalloff);
-        const f32 paramHeight = GetValue(param, &Param::heightYOffset, &Param::ownHeightYOffset);
+        record.useHeightMap = param.Inherited<&Param::useHeightMap>();
+        record.heightAndNoise.x = param.Inherited<&Param::heightFalloff>();
+        const f32 paramHeight = param.Inherited<&Param::heightYOffset>();
         record.heightAndNoise.y = (record.useHeightMap & 1) == 0 ? height + paramHeight : paramHeight;
     }
-    record.heightAndNoise.z = GetValue(param, &Param::noiseStrength, &Param::ownNoiseStrength);
+    record.heightAndNoise.z = param.Inherited<&Param::noiseStrength>();
 
-    record.nearDensity = GetValue(param, &Param::nearDensity, &Param::ownNearDensity);
-    record.nearFadeStart = GetValue(param, &Param::nearFadeStart, &Param::ownNearFadeStart);
-    record.nearFadeEnd = GetValue(param, &Param::nearFadeEnd, &Param::ownNearFadeEnd);
-    record.farDensity = GetValue(param, &Param::farDensity, &Param::ownFarDensity);
-    record.farFadeStart = GetValue(param, &Param::farFadeStart, &Param::ownFarFadeStart);
-    record.farFadeEnd = GetValue(param, &Param::farFadeEnd, &Param::ownFarFadeEnd);
+    record.nearDensity = param.Inherited<&Param::nearDensity>();
+    record.nearFadeStart = param.Inherited<&Param::nearFadeStart>();
+    record.nearFadeEnd = param.Inherited<&Param::nearFadeEnd>();
+    record.farDensity = param.Inherited<&Param::farDensity>();
+    record.farFadeStart = param.Inherited<&Param::farFadeStart>();
+    record.farFadeEnd = param.Inherited<&Param::farFadeEnd>();
 
-    record.color = GetValue(param, &Param::mieScatterRate, &Param::ownMieScatterRate);
+    record.color = param.Inherited<&Param::mieScatterRate>();
     record.colorDensity = ToDensity(record.color.w);
-    record.mieAnisotropy = GetValue(param, &Param::mieScatterAnisotropy, &Param::ownMieScatterAnisotropy);
-    record.rayleighDensity = ToDensity(GetValue(param, &Param::rayleighScatterRate, &Param::ownRayleighScatterRate));
-    record.mulColor = GetValue(param, &Param::absorptionRate, &Param::ownAbsorptionRate);
+    record.mieAnisotropy = param.Inherited<&Param::mieScatterAnisotropy>();
+    record.rayleighDensity = ToDensity(param.Inherited<&Param::rayleighScatterRate>());
+    record.mulColor = param.Inherited<&Param::absorptionRate>();
     record.mulColorDensity = ToDensity(record.mulColor.w);
-    record.emissionColor = GetValue(param, &Param::emissionRate, &Param::ownEmissionRate);
+    record.emissionColor = param.Inherited<&Param::emissionRate>();
     record.emissionDensity = ToDensity(record.emissionColor.w);
 }
 

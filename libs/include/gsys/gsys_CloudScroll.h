@@ -13,19 +13,20 @@ namespace gsys {
 extern const agl::utl::ParameterTypeId CloudLayerParamTypeId;
 
 /// A cloud layer's parameters (engine layout over the fields read)
-struct CloudLayerParam : agl::utl::ParameterObjHeader {
+struct CloudLayerParam : agl::utl::InheritedParameterObj<CloudLayerParam> {
     u8 reserved28[0x1c] = {};
     f32 phaseSpeed = 0.0f;                  // +0x44
     u8 reserved48[0x4b] = {};
     u8 ownPhaseSpeed = 0;                   // +0x93
 
-    const f32& GetPhaseSpeed() const {
-        return agl::utl::GetInheritedValue(this, &CloudLayerParam::phaseSpeed, &CloudLayerParam::ownPhaseSpeed,
-                                           CloudLayerParamTypeId);
-    }
 };
 static_assert(NN_OFFSETOF(CloudLayerParam, phaseSpeed) == 0x44);
 static_assert(NN_OFFSETOF(CloudLayerParam, ownPhaseSpeed) == 0x93);
+/// CloudLayerParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&CloudLayerParamTypeId,
+                                 agl::utl::Inherit<&CloudLayerParam::phaseSpeed, &CloudLayerParam::ownPhaseSpeed>>
+InheritedValues(const CloudLayerParam*) { return {}; }
 
 /// What owns a layer's parameters (engine layout over the field read)
 struct CloudLayerOwner {

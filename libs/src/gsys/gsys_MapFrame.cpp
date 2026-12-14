@@ -36,7 +36,7 @@ T* GetObject(void* pVariable) {
 
 u8 GetFlag(u32 key) { return static_cast<u8>(LookUpNamedFlag(*s_pNamedFlags, key)); }
 
-const HeightMapParam& GetHeightMapParam(const GameBancParam& stage) { return *static_cast<const HeightMapParam*>(stage.GetHeightMapParam()); }
+const HeightMapParam& GetHeightMapParam(const GameBancParam& stage) { return *static_cast<const HeightMapParam*>(stage.Inherited<&GameBancParam::pHeightMapParam>()); }
 
 /// The words of the stage's lowest layers, with the first layer's number in the array given
 void CalcWords(MapFrame::Values::Layer& layer, const GameBancParam& stage) {
@@ -79,7 +79,7 @@ void MapFrame::Fill(agl::DrawHolder& holder, u32 variation, const Values& values
 }
 
 bool MapFrame::FillLayers(agl::DrawHolder& holder, const HeightMapParam& param, s32 layerCount, u32 variation) {
-    const ParamArray& layers = param.GetLayers();
+    const ParamArray& layers = param.Inherited<&HeightMapParam::layers>();
     if (layers.count < layerCount) return false;
     // (the shader's first layer is the array's last one)
     Values values;
@@ -124,8 +124,8 @@ void MapFrame::Update(agl::DrawHolder& holder) {
     GameBancParamResource* pResource = AcquireStageResource(*static_cast<const StageParamOwner*>(hr_pStageOwner));
     if (pResource == nullptr) return;
     if (const GameBancParam* pStage = pResource->pParam) {
-        const char* pName = agl::utl::GetInheritedValue(pStage, &GameBancParam::pStageName, &GameBancParam::ownStageName, GameBancParamTypeId);
-        const u32 stage = agl::utl::GetInheritedValue(pStage, &GameBancParam::unk2c4, &GameBancParam::ownUnk2c4, GameBancParamTypeId);
+        const char* pName = pStage->Inherited<&GameBancParam::pStageName>();
+        const u32 stage = pStage->Inherited<&GameBancParam::envEffectType>();
         if (std::strcmp(pName, "HyruleField_Adult") == 0) UpdateAdultField(holder, *pStage, isFresh);
         bool isDone = false;
         if (isFresh && (stage == kStage7 || stage == kStage4)) {

@@ -285,12 +285,12 @@ void UpdateLod(RmScene& scene, u32 consoleMode) {
     }
     scene.lodReferenceHeight = 1080.0f;
     if (consoleMode == ConsoleMode::Mode_Handheld) {
-        scene.unkD90 = engine::FindOwner(param, &LodParam::ownHandheldUnk, type).handheldUnk;
+        scene.unkD90 = engine::FindOwner(param, &LodParam::ownLodStartDistCoefForHandheld, type).lodStartDistCoefForHandheld;
         scene.lodReferenceHeight = 720.0f;
         scene.unkE68 = 4.0f / 3.0f;
         scene.unkEf4 = 2.0f / 3.0f;
     } else if (consoleMode == ConsoleMode::Mode_Docked) {
-        scene.unkD90 = engine::FindOwner(param, &LodParam::ownDockedUnk, type).dockedUnk;
+        scene.unkD90 = engine::FindOwner(param, &LodParam::ownLodStartDistCoefForConsole, type).lodStartDistCoefForConsole;
         scene.unkE68 = 1.0f;
         scene.unkEf4 = 1.0f;
     }

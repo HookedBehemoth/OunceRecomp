@@ -104,11 +104,11 @@ void WaterPushes::PushWeapon(const nn::util::Float3& start, const nn::util::Floa
     if (isOn != 1) return;
     using Param = WaterSurfaceParam;
     const Param& param = *pParamHolder->pParam;
-    const f32 intensity = param.Get(&Param::weaponIntensity, &Param::ownWeaponIntensity);
-    const f32 radiusScale = param.Get(&Param::weaponRadius, &Param::ownWeaponRadius);
-    const f32 radiusMin = param.Get(&Param::weaponRadiusMin, &Param::ownWeaponRadiusMin);
+    const f32 intensity = param.Inherited<&Param::weaponIntensity>();
+    const f32 radiusScale = param.Inherited<&Param::weaponRadius>();
+    const f32 radiusMin = param.Inherited<&Param::weaponRadiusMin>();
     const f32 clampedRadius = radius > radiusMin ? radius : radiusMin;
-    const s32 frames = param.Get(&Param::weaponFrame, &Param::ownWeaponFrame);
+    const s32 frames = param.Inherited<&Param::weaponFrame>();
     if (isOn != 1) return;
 
     WaterPushQueue& queue = queues[0];

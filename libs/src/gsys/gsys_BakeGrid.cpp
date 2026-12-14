@@ -80,10 +80,8 @@ struct StageBox {
     s32 maxZ;
 
     explicit StageBox(const GameBancParam& stage) {
-        const auto& min = agl::utl::GetInheritedValue(&stage, &GameBancParam::worldAabbMin,
-                                                      &GameBancParam::ownWorldAabbMin, GameBancParamTypeId);
-        const auto& max = agl::utl::GetInheritedValue(&stage, &GameBancParam::worldAabbMax,
-                                                      &GameBancParam::ownWorldAabbMax, GameBancParamTypeId);
+        const auto& min = stage.Inherited<&GameBancParam::worldAabbMin>();
+        const auto& max = stage.Inherited<&GameBancParam::worldAabbMax>();
         minX = min[0];
         minZ = min[2];
         maxX = max[0];
@@ -156,11 +154,11 @@ struct FineWindow {
 template <typename T>
 Candidate* AddFine(CandidateList& list, const T& entry, u8 flags, const StageBox& box, const FineWindow& window,
                    const Ground& position, bool isAlways) {
-    const s32 x = entry.GetX();
-    const s32 z = entry.GetZ();
+    const s32 x = entry.template Inherited<&T::x>();
+    const s32 z = entry.template Inherited<&T::z>();
     const Ground centre = box.GetCentre(x, z, FineGrid);
     if (!box.Contains(centre)) return nullptr;
-    const f32 loadDistance = entry.GetLoadDistance();
+    const f32 loadDistance = entry.template Inherited<&T::loadDistance>();
     if (loadDistance > 0.0f) {
         const f32 dx = position.x - centre.x;
         const f32 dz = position.z - centre.z;
@@ -257,52 +255,20 @@ const BakeSceneLayerConfig* GetConfig(const GameBancParamResource& resource) {
 
 // The parameters
 
-s32 BakeGridEntry::GetX() const {
-    return agl::utl::GetInheritedValue(this, &BakeGridEntry::x, &BakeGridEntry::ownX, BakeGridEntryTypeId);
-}
 
-s32 BakeGridEntry::GetZ() const {
-    return agl::utl::GetInheritedValue(this, &BakeGridEntry::z, &BakeGridEntry::ownZ, BakeGridEntryTypeId);
-}
 
-f32 BakeGridEntry::GetLoadDistance() const {
-    return agl::utl::GetInheritedValue(this, &BakeGridEntry::loadDistance, &BakeGridEntry::ownLoadDistance,
-                                       BakeGridEntryTypeId);
-}
 
-s32 BakeNamedEntry::GetX() const {
-    return agl::utl::GetInheritedValue(this, &BakeNamedEntry::x, &BakeNamedEntry::ownX, BakeNamedEntryTypeId);
-}
 
-s32 BakeNamedEntry::GetZ() const {
-    return agl::utl::GetInheritedValue(this, &BakeNamedEntry::z, &BakeNamedEntry::ownZ, BakeNamedEntryTypeId);
-}
 
-f32 BakeNamedEntry::GetLoadDistance() const {
-    return agl::utl::GetInheritedValue(this, &BakeNamedEntry::loadDistance, &BakeNamedEntry::ownLoadDistance,
-                                       BakeNamedEntryTypeId);
-}
 
-const char* BakeNamedEntry::GetName() const {
-    return agl::utl::GetInheritedValue(this, &BakeNamedEntry::pName, &BakeNamedEntry::ownName, BakeNamedEntryTypeId);
-}
 
-const ParamObjGroup<BakeGridEntry>& BakeSceneLayerConfig::GetGrid() const {
-    return agl::utl::GetInheritedValue(this, &BakeSceneLayerConfig::grid, &BakeSceneLayerConfig::ownGrid,
-                                       BakeSceneLayerConfigTypeId);
-}
 
-const ParamObjGroup<BakeNamedEntry>& BakeSceneLayerConfig::GetNamed() const {
-    return agl::utl::GetInheritedValue(this, &BakeSceneLayerConfig::named, &BakeSceneLayerConfig::ownNamed,
-                                       BakeSceneLayerConfigTypeId);
-}
 
 // The step
 
 void BakeStream::UpdateGrid(const nn::util::Float3& position) {
     const GameBancParam& stage = *pStage->pParam;
-    const u8 hasCoarse = agl::utl::GetInheritedValue(&stage, &GameBancParam::isEnableBakeTextureLOD,
-                                                     &GameBancParam::ownIsEnableBakeTextureLOD, GameBancParamTypeId);
+    const u8 hasCoarse = stage.Inherited<&GameBancParam::isEnableBakeTextureLOD>();
     const s32 count = hasCoarse != 0 ? 3 : 4;
     const StageBox box(stage);
     const Ground snapped{Snap(position.x), Snap(position.z)};
@@ -320,16 +286,16 @@ void BakeStream::UpdateGrid(const nn::util::Float3& position) {
     const BakeSceneLayerConfig* pLayers = pConfig != nullptr ? GetConfig(*pConfig) : nullptr;
     CandidateList list;
     if (pLayers != nullptr) {
-        ForEachEntry(pLayers->GetGrid(), [&](const BakeGridEntry& entry) {
+        ForEachEntry(pLayers->Inherited<&BakeSceneLayerConfig::grid>(), [&](const BakeGridEntry& entry) {
             AddFine(list, entry, 0, box, window, snapped, false);
             return true;
         });
     }
     if ((hasCoarse & 1) != 0) AddCoarse(list, box, coarseX, coarseZ, count, snapped);
     if (pLayers != nullptr) {
-        ForEachEntry(pLayers->GetNamed(), [&](const BakeNamedEntry& entry) {
+        ForEachEntry(pLayers->Inherited<&BakeSceneLayerConfig::named>(), [&](const BakeNamedEntry& entry) {
             if (Candidate* pAdded = AddFine(list, entry, BakeFileKey::Flag_Named, box, window, snapped, true)) {
-                pAdded->name.copy(entry.GetName());
+                pAdded->name.copy(entry.Inherited<&BakeNamedEntry::pName>());
             }
             return true;
         });

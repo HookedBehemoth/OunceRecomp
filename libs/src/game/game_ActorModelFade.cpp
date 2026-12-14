@@ -10,13 +10,13 @@
 
 namespace game {
 
+const agl::utl::ParameterTypeId ActorModelParamTypeId{&engine::pActorModelParamType, engine::pActorModelParamTypeVtable};
+
 namespace {
 
 using nn::util::Float3;
 using nn::util::MatrixRowMajor4x3f;
 using nn::util::math::fma;
-
-const agl::utl::ParameterTypeId ActorModelParamTypeId{&engine::pActorModelParamType, engine::pActorModelParamTypeVtable};
 
 constexpr s32 ShapeKind_Scaled = 3;
 constexpr f32 DefaultRate = 1.0f / 6.0f;
@@ -35,12 +35,10 @@ const ActorModelParam* TakeParam(const ActorModelFade& fade) {
 }
 
 ActorModelParam::FadeMode GetFadeMode(const ActorModelParam* pParam) {
-    return agl::utl::GetInheritedValue(pParam, &ActorModelParam::fadeMode, &ActorModelParam::ownFadeMode,
-                                       ActorModelParamTypeId);
+    return pParam->Inherited<&ActorModelParam::fadeMode>();
 }
 f32 GetFadeTarget(const ActorModelParam* pParam) {
-    return agl::utl::GetInheritedValue(pParam, &ActorModelParam::fadeTarget, &ActorModelParam::ownFadeTarget,
-                                       ActorModelParamTypeId);
+    return pParam->Inherited<&ActorModelParam::fadeTarget>();
 }
 
 /// The rate toward a lower target: one over the parameter's frames

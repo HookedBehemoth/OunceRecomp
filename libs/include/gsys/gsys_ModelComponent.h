@@ -96,7 +96,7 @@ struct ChildModelList {
 };
 
 /// A node of the environment block's parameters
-struct EnvBlockParam : agl::utl::ParameterObjHeader {
+struct EnvBlockParam : agl::utl::InheritedParameterObj<EnvBlockParam> {
     u8 reserved28[0x50] = {};   // +0x28
     s32 lodMode = 0;            // +0x78: the LOD offset's mode
     u8 reserved7c[0x10] = {};   // +0x7c
@@ -109,6 +109,13 @@ struct EnvBlockParam : agl::utl::ParameterObjHeader {
 };
 static_assert(NN_OFFSETOF(EnvBlockParam, lodMode) == 0x78);
 static_assert(NN_OFFSETOF(EnvBlockParam, ownLodMode) == 0x94);
+/// EnvBlockParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<nullptr,
+                                 agl::utl::Inherit<&EnvBlockParam::lodMode, &EnvBlockParam::ownLodMode>,
+                                 agl::utl::Inherit<&EnvBlockParam::noMaterialReset, &EnvBlockParam::ownNoMaterialReset>,
+                                 agl::utl::Inherit<&EnvBlockParam::materialReset, &EnvBlockParam::ownMaterialReset>>
+InheritedValues(const EnvBlockParam*) { return {}; }
 
 /// The actor's environment block
 struct ModelEnvBlock {
@@ -251,7 +258,7 @@ void UpdateModelComponent(ModelComponent& component, const ModelComponentEnv& en
 // ---- The wind -------------------------------------------------------------------------------------------------------
 
 /// The component's parameters (game::component::ChemicalParam)
-struct ChemicalParam : agl::utl::ParameterObjHeader {
+struct ChemicalParam : agl::utl::InheritedParameterObj<ChemicalParam> {
     u8 reserved28[0x3c] = {};          // +0x28
     f32 globalWindAffectRatio = 1.0f;  // +0x64
     u8 reserved68 = 0;                 // +0x68
@@ -259,6 +266,12 @@ struct ChemicalParam : agl::utl::ParameterObjHeader {
 };
 static_assert(NN_OFFSETOF(ChemicalParam, globalWindAffectRatio) == 0x64);
 static_assert(NN_OFFSETOF(ChemicalParam, ownGlobalWindAffectRatio) == 0x69);
+/// ChemicalParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<nullptr,
+                                 agl::utl::Inherit<&ChemicalParam::globalWindAffectRatio,
+                                                   &ChemicalParam::ownGlobalWindAffectRatio>>
+InheritedValues(const ChemicalParam*) { return {}; }
 
 /// A wind vector; x is NaN without one
 struct WindVector {

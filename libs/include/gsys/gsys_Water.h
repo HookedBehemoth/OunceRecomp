@@ -427,7 +427,7 @@ void WriteViewSystemSlotsEnv(const SlotSource& source, const RmScene& scene, con
 extern const agl::utl::ParameterTypeId WaterSurfaceParamTypeId;
 
 /// game::gfx::WaterSurfaceSimulationParam
-struct WaterSurfaceParam : agl::utl::ParameterObjHeader {
+struct WaterSurfaceParam : agl::utl::InheritedParameterObj<WaterSurfaceParam> {
     u8 reserved28[0x10] = {};
     f32 heightDamping = 0.0f;     // +0x38
     f32 heightDiff = 0.0f;        // +0x3c
@@ -456,11 +456,6 @@ struct WaterSurfaceParam : agl::utl::ParameterObjHeader {
     u8 ownWeaponRadiusMin = 0;    // +0x77
     u8 ownWeaponFrame = 0;        // +0x78
     u8 reserved79[3] = {};
-
-    template <typename V>
-    const V& Get(V WaterSurfaceParam::*pValue, u8 WaterSurfaceParam::*pOwn) const {
-        return agl::utl::GetInheritedValue(this, pValue, pOwn, WaterSurfaceParamTypeId);
-    }
 };
 static_assert(NN_OFFSETOF(WaterSurfaceParam, heightDamping) == 0x38);
 static_assert(NN_OFFSETOF(WaterSurfaceParam, waterDepth) == 0x58);
@@ -469,6 +464,32 @@ static_assert(NN_OFFSETOF(WaterSurfaceParam, weaponRadiusMin) == 0x68);
 static_assert(NN_OFFSETOF(WaterSurfaceParam, ownVelocityDamping) == 0x6c);
 static_assert(NN_OFFSETOF(WaterSurfaceParam, ownNormalOffset) == 0x74);
 static_assert(NN_OFFSETOF(WaterSurfaceParam, ownWeaponFrame) == 0x78);
+/// WaterSurfaceParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&WaterSurfaceParamTypeId,
+                                 agl::utl::Inherit<&WaterSurfaceParam::velocityDamping,
+                                                   &WaterSurfaceParam::ownVelocityDamping>,
+                                 agl::utl::Inherit<&WaterSurfaceParam::heightDamping,
+                                                   &WaterSurfaceParam::ownHeightDamping>,
+                                 agl::utl::Inherit<&WaterSurfaceParam::subStep, &WaterSurfaceParam::ownSubStep>,
+                                 agl::utl::Inherit<&WaterSurfaceParam::simulationSpeed,
+                                                   &WaterSurfaceParam::ownSimulationSpeed>,
+                                 agl::utl::Inherit<&WaterSurfaceParam::velocityDiff,
+                                                   &WaterSurfaceParam::ownVelocityDiff>,
+                                 agl::utl::Inherit<&WaterSurfaceParam::heightDiff, &WaterSurfaceParam::ownHeightDiff>,
+                                 agl::utl::Inherit<&WaterSurfaceParam::waterDepth, &WaterSurfaceParam::ownWaterDepth>,
+                                 agl::utl::Inherit<&WaterSurfaceParam::normalHeight,
+                                                   &WaterSurfaceParam::ownNormalHeight>,
+                                 agl::utl::Inherit<&WaterSurfaceParam::normalOffset,
+                                                   &WaterSurfaceParam::ownNormalOffset>,
+                                 agl::utl::Inherit<&WaterSurfaceParam::weaponIntensity,
+                                                   &WaterSurfaceParam::ownWeaponIntensity>,
+                                 agl::utl::Inherit<&WaterSurfaceParam::weaponRadius,
+                                                   &WaterSurfaceParam::ownWeaponRadius>,
+                                 agl::utl::Inherit<&WaterSurfaceParam::weaponRadiusMin,
+                                                   &WaterSurfaceParam::ownWeaponRadiusMin>,
+                                 agl::utl::Inherit<&WaterSurfaceParam::weaponFrame, &WaterSurfaceParam::ownWeaponFrame>>
+InheritedValues(const WaterSurfaceParam*) { return {}; }
 
 struct WaterSurfaceParamHolder {
     u8 reserved00[0x150] = {};

@@ -15,10 +15,6 @@ using nn::util::Float4;
 
 constexpr f32 SumScale = 1.0f / 256.0f;
 
-s32 GetFrameCount(const SceneShadingAnalyzer& analyzer, s32 SceneShadingAnalyzerParam::*pValue,
-                  u8 SceneShadingAnalyzerParam::*pOwn) {
-    return agl::utl::GetInheritedValue(analyzer.pParamResource->pParam, pValue, pOwn, SceneShadingAnalyzerParamTypeId);
-}
 
 /// The block's current copy, ready for the CPU to read
 template <typename T>
@@ -76,8 +72,7 @@ void SceneShadingAnalyzer::UpdateA(bool restarts) {
     }
     if (restarts && !isFixed) return;
 
-    averageA.Add(value, GetFrameCount(*this, &SceneShadingAnalyzerParam::frameCountA,
-                                      &SceneShadingAnalyzerParam::ownFrameCountA));
+    averageA.Add(value, pParamResource->pParam->Inherited<&SceneShadingAnalyzerParam::frameCountA>());
     fixedFlags &= static_cast<u8>(~Fixed_A);
 }
 
@@ -93,8 +88,7 @@ void SceneShadingAnalyzer::UpdateB(bool skips) {
         }
     }
     if (isFixed || !skips) {
-        averageB.Add(1.0f - value, GetFrameCount(*this, &SceneShadingAnalyzerParam::frameCountB,
-                                                 &SceneShadingAnalyzerParam::ownFrameCountB));
+        averageB.Add(1.0f - value, pParamResource->pParam->Inherited<&SceneShadingAnalyzerParam::frameCountB>());
         fixedFlags &= static_cast<u8>(~Fixed_B);
     }
     sums.sum = 0.0f;
@@ -120,8 +114,7 @@ void SceneShadingAnalyzer::UpdateC() {
     fixedFlags &= static_cast<u8>(~Fixed_C);
     sums.sum = 0.0f;
     sumsC.FlushCurrentCopy();
-    averageC.Add(value, GetFrameCount(*this, &SceneShadingAnalyzerParam::frameCountC,
-                                      &SceneShadingAnalyzerParam::ownFrameCountC));
+    averageC.Add(value, pParamResource->pParam->Inherited<&SceneShadingAnalyzerParam::frameCountC>());
 }
 
 void SceneShadingAnalyzer::UpdateLight(const RmScene& scene) {

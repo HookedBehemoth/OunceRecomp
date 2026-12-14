@@ -42,7 +42,7 @@ struct FoliagePointArray : FoliageParamArray {
 };
 
 // A modulation colour (game::foliage::ResModColor)
-struct FoliageResModColor : agl::utl::ParameterObjHeader {
+struct FoliageResModColor : agl::utl::InheritedParameterObj<FoliageResModColor> {
     static const agl::utl::ParameterTypeId TypeId;
 
     u8 unk28[0x38 - 0x28] = {};
@@ -61,9 +61,20 @@ static_assert(NN_OFFSETOF(FoliageResModColor, ageGrad) == 0x38);
 static_assert(NN_OFFSETOF(FoliageResModColor, albExtractBias) == 0x40);
 static_assert(NN_OFFSETOF(FoliageResModColor, ownAgeRange) == 0x58);
 static_assert(NN_OFFSETOF(FoliageResModColor, ownAgeGrad) == 0x59);
+/// FoliageResModColor's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&FoliageResModColor::TypeId,
+                                 agl::utl::Inherit<&FoliageResModColor::color, &FoliageResModColor::ownColor>,
+                                 agl::utl::Inherit<&FoliageResModColor::albExtractBias,
+                                                   &FoliageResModColor::ownAlbExtractBias>,
+                                 agl::utl::Inherit<&FoliageResModColor::albExtractReverse,
+                                                   &FoliageResModColor::ownAlbExtractReverse>,
+                                 agl::utl::Inherit<&FoliageResModColor::ageRange, &FoliageResModColor::ownAgeRange>,
+                                 agl::utl::Inherit<&FoliageResModColor::ageGrad, &FoliageResModColor::ownAgeGrad>>
+InheritedValues(const FoliageResModColor*) { return {}; }
 
 // The bounding sphere of a shape (a ShapeParamEx)
-struct FoliageResShapeParamEx : agl::utl::ParameterObjHeader {
+struct FoliageResShapeParamEx : agl::utl::InheritedParameterObj<FoliageResShapeParamEx> {
     static const agl::utl::ParameterTypeId TypeId;
 
     u8 unk28[0x38 - 0x28] = {};
@@ -75,9 +86,17 @@ struct FoliageResShapeParamEx : agl::utl::ParameterObjHeader {
 static_assert(NN_OFFSETOF(FoliageResShapeParamEx, boundingSphereCenter) == 0x38);
 static_assert(NN_OFFSETOF(FoliageResShapeParamEx, ownBoundingSphereRadius) == 0x48);
 static_assert(NN_OFFSETOF(FoliageResShapeParamEx, ownBoundingSphereCenter) == 0x49);
+/// FoliageResShapeParamEx's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&FoliageResShapeParamEx::TypeId,
+                                 agl::utl::Inherit<&FoliageResShapeParamEx::boundingSphereRadius,
+                                                   &FoliageResShapeParamEx::ownBoundingSphereRadius>,
+                                 agl::utl::Inherit<&FoliageResShapeParamEx::boundingSphereCenter,
+                                                   &FoliageResShapeParamEx::ownBoundingSphereCenter>>
+InheritedValues(const FoliageResShapeParamEx*) { return {}; }
 
 // A low tree's branches (game::foliage::ResShootBranch)
-struct FoliageResShootBranch : agl::utl::ParameterObjHeader {
+struct FoliageResShootBranch : agl::utl::InheritedParameterObj<FoliageResShootBranch> {
     static const agl::utl::ParameterTypeId TypeId;
 
     u8 unk28[0x38 - 0x28] = {};
@@ -141,9 +160,58 @@ static_assert(NN_OFFSETOF(FoliageResShootBranch, boneThinningLen) == 0x80);
 static_assert(NN_OFFSETOF(FoliageResShootBranch, boneThinningRate) == 0x88);
 static_assert(NN_OFFSETOF(FoliageResShootBranch, boneWidthLeafClamp) == 0x90);
 static_assert(NN_OFFSETOF(FoliageResShootBranch, ownEnableImpostor) == 0xce);
+/// FoliageResShootBranch's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&FoliageResShootBranch::TypeId,
+                                 agl::utl::Inherit<&FoliageResShootBranch::enableGrassCut,
+                                                   &FoliageResShootBranch::ownEnableGrassCut>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::disableDepthShadow,
+                                                   &FoliageResShootBranch::ownDisableDepthShadow>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::disableTrunkExtend,
+                                                   &FoliageResShootBranch::ownDisableTrunkExtend>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::isNotGrounded,
+                                                   &FoliageResShootBranch::ownIsNotGrounded>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::isDekuTree2,
+                                                   &FoliageResShootBranch::ownIsDekuTree2>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::frost, &FoliageResShootBranch::ownFrost>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::extendBounding,
+                                                   &FoliageResShootBranch::ownExtendBounding>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::resNodeTree,
+                                                   &FoliageResShootBranch::ownResNodeTree>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::rootSizeScale,
+                                                   &FoliageResShootBranch::ownRootSizeScale>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::boneTexName,
+                                                   &FoliageResShootBranch::ownBoneTexName>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::boneTransRate,
+                                                   &FoliageResShootBranch::ownBoneTransRate>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::sizeScale,
+                                                   &FoliageResShootBranch::ownSizeScale>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::boneLengthScale,
+                                                   &FoliageResShootBranch::ownBoneLengthScale>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::boneWidthScale,
+                                                   &FoliageResShootBranch::ownBoneWidthScale>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::boneThinningRate,
+                                                   &FoliageResShootBranch::ownBoneThinningRate>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::boneThinningLen,
+                                                   &FoliageResShootBranch::ownBoneThinningLen>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::boneThinningRange,
+                                                   &FoliageResShootBranch::ownBoneThinningRange>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::boneWidthLeafClamp,
+                                                   &FoliageResShootBranch::ownBoneWidthLeafClamp>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::boneBendScale,
+                                                   &FoliageResShootBranch::ownBoneBendScale>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::boneWindScale,
+                                                   &FoliageResShootBranch::ownBoneWindScale>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::shootLeafList,
+                                                   &FoliageResShootBranch::ownShootLeafList>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::shootLeafCorrectOrient,
+                                                   &FoliageResShootBranch::ownShootLeafCorrectOrient>,
+                                 agl::utl::Inherit<&FoliageResShootBranch::enableImpostor,
+                                                   &FoliageResShootBranch::ownEnableImpostor>>
+InheritedValues(const FoliageResShootBranch*) { return {}; }
 
 // Leaves and grass blades (game::foliage::ResShootLeaf)
-struct FoliageResShootLeaf : agl::utl::ParameterObjHeader {
+struct FoliageResShootLeaf : agl::utl::InheritedParameterObj<FoliageResShootLeaf> {
     static const agl::utl::ParameterTypeId TypeId;
 
     u8 unk28[0x38 - 0x28] = {};
@@ -288,30 +356,160 @@ static_assert(NN_OFFSETOF(FoliageResShootLeaf, leafModColor) == 0x58);
 static_assert(NN_OFFSETOF(FoliageResShootLeaf, leafTexName) == 0x60);
 static_assert(NN_OFFSETOF(FoliageResShootLeaf, leafWitherColor) == 0x68);
 static_assert(NN_OFFSETOF(FoliageResShootLeaf, ownJabuJabu) == 0x16a);
+/// FoliageResShootLeaf's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&FoliageResShootLeaf::TypeId,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::enableGrassCut,
+                                                   &FoliageResShootLeaf::ownEnableGrassCut>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::grassCutEffectEmitRate,
+                                                   &FoliageResShootLeaf::ownGrassCutEffectEmitRate>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::grassCutBoost,
+                                                   &FoliageResShootLeaf::ownGrassCutBoost>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::onWall, &FoliageResShootLeaf::ownOnWall>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::isNotGrounded,
+                                                   &FoliageResShootLeaf::ownIsNotGrounded>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::isDekuTree,
+                                                   &FoliageResShootLeaf::ownIsDekuTree>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::isDekuTree2,
+                                                   &FoliageResShootLeaf::ownIsDekuTree2>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::isWheatField,
+                                                   &FoliageResShootLeaf::ownIsWheatField>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::maybeUnderwater,
+                                                   &FoliageResShootLeaf::ownMaybeUnderwater>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::frost, &FoliageResShootLeaf::ownFrost>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::ignoreCamera,
+                                                   &FoliageResShootLeaf::ownIgnoreCamera>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::disableDepthShadow,
+                                                   &FoliageResShootLeaf::ownDisableDepthShadow>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::disableStalk,
+                                                   &FoliageResShootLeaf::ownDisableStalk>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::resNodeTree,
+                                                   &FoliageResShootLeaf::ownResNodeTree>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::windType, &FoliageResShootLeaf::ownWindType>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::rootSizeScale,
+                                                   &FoliageResShootLeaf::ownRootSizeScale>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::boneTexName,
+                                                   &FoliageResShootLeaf::ownBoneTexName>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::boneTransRate,
+                                                   &FoliageResShootLeaf::ownBoneTransRate>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::boneLengthScale,
+                                                   &FoliageResShootLeaf::ownBoneLengthScale>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::boneWidthScale,
+                                                   &FoliageResShootLeaf::ownBoneWidthScale>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::boneThinningRate,
+                                                   &FoliageResShootLeaf::ownBoneThinningRate>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::boneThinningLen,
+                                                   &FoliageResShootLeaf::ownBoneThinningLen>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::boneThinningRange,
+                                                   &FoliageResShootLeaf::ownBoneThinningRange>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::boneWidthLeafClamp,
+                                                   &FoliageResShootLeaf::ownBoneWidthLeafClamp>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::boneBendScale,
+                                                   &FoliageResShootLeaf::ownBoneBendScale>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::boneWindScale,
+                                                   &FoliageResShootLeaf::ownBoneWindScale>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::boneLieScale,
+                                                   &FoliageResShootLeaf::ownBoneLieScale>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::leafTexName,
+                                                   &FoliageResShootLeaf::ownLeafTexName>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::isLeafBlade,
+                                                   &FoliageResShootLeaf::ownIsLeafBlade>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::leafSizeScale,
+                                                   &FoliageResShootLeaf::ownLeafSizeScale>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::leafAspect,
+                                                   &FoliageResShootLeaf::ownLeafAspect>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::leafRootOfsV3,
+                                                   &FoliageResShootLeaf::ownLeafRootOfsV3>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::leafFeature,
+                                                   &FoliageResShootLeaf::ownLeafFeature>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::leafDangleScale,
+                                                   &FoliageResShootLeaf::ownLeafDangleScale>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::leafWindScale,
+                                                   &FoliageResShootLeaf::ownLeafWindScale>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::leafDangleNormalize,
+                                                   &FoliageResShootLeaf::ownLeafDangleNormalize>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::leafWaterPlane,
+                                                   &FoliageResShootLeaf::ownLeafWaterPlane>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::flower, &FoliageResShootLeaf::ownFlower>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::flowerScale,
+                                                   &FoliageResShootLeaf::ownFlowerScale>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::flowerWind,
+                                                   &FoliageResShootLeaf::ownFlowerWind>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::minGrowth, &FoliageResShootLeaf::ownMinGrowth>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::maxWither, &FoliageResShootLeaf::ownMaxWither>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::boneModColorEnable,
+                                                   &FoliageResShootLeaf::ownBoneModColorEnable>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::boneModColor,
+                                                   &FoliageResShootLeaf::ownBoneModColor>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::boneWitherColorEnable,
+                                                   &FoliageResShootLeaf::ownBoneWitherColorEnable>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::boneWitherColor,
+                                                   &FoliageResShootLeaf::ownBoneWitherColor>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::leafAgeRandRange,
+                                                   &FoliageResShootLeaf::ownLeafAgeRandRange>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::leafModColorEnable,
+                                                   &FoliageResShootLeaf::ownLeafModColorEnable>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::leafModColor,
+                                                   &FoliageResShootLeaf::ownLeafModColor>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::leafWitherColorEnable,
+                                                   &FoliageResShootLeaf::ownLeafWitherColorEnable>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::leafWitherColor,
+                                                   &FoliageResShootLeaf::ownLeafWitherColor>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::enableImpostor,
+                                                   &FoliageResShootLeaf::ownEnableImpostor>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::flipUpsideDown,
+                                                   &FoliageResShootLeaf::ownFlipUpsideDown>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::impostorShadowOfs,
+                                                   &FoliageResShootLeaf::ownImpostorShadowOfs>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::impostorBend,
+                                                   &FoliageResShootLeaf::ownImpostorBend>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::impostorWindDetail,
+                                                   &FoliageResShootLeaf::ownImpostorWindDetail>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::extendDrawDist,
+                                                   &FoliageResShootLeaf::ownExtendDrawDist>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::extendShadow,
+                                                   &FoliageResShootLeaf::ownExtendShadow>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::ignoreVfocForShadow,
+                                                   &FoliageResShootLeaf::ownIgnoreVfocForShadow>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::extendBounding,
+                                                   &FoliageResShootLeaf::ownExtendBounding>,
+                                 agl::utl::Inherit<&FoliageResShootLeaf::jabuJabu, &FoliageResShootLeaf::ownJabuJabu>>
+InheritedValues(const FoliageResShootLeaf*) { return {}; }
 
 // A grown leaf of a default kind (game::foliage::ResDefault4Leaf and ResDefault8Leaf)
-struct FoliageResDefaultLeaf : agl::utl::ParameterObjHeader {
+struct FoliageResDefaultLeaf : agl::utl::InheritedParameterObj<FoliageResDefaultLeaf> {
     static const agl::utl::ParameterTypeId TypeId;
 
     u8 unk28[0x38 - 0x28] = {};
     const char* shootLeafName = nullptr;   // +0x38
-    s32 unk40 = 0;                         // +0x40: to 4, as the next two
-    s32 unk44 = 0;
-    s32 unk48 = 0;
-    f32 unk4c = 0.0f;                      // +0x4c: of 2
-    f32 unk50 = 0.0f;                      // +0x50: of 2
+    s32 numBone = 0;                         // +0x40: to 4, as the next two
+    s32 numFlower = 0;
+    s32 numLeaf = 0;
+    f32 scaleMax = 0.0f;                      // +0x4c: of 2
+    f32 scaleMin = 0.0f;                      // +0x50: of 2
     u8 ownShootLeafName = 0;               // +0x54
-    u8 ownUnk50 = 0;
-    u8 ownUnk4c = 0;
-    u8 ownUnk40 = 0;                       // +0x57
-    u8 ownUnk48 = 0;
-    u8 ownUnk44 = 0;
+    u8 ownScaleMin = 0;
+    u8 ownScaleMax = 0;
+    u8 ownNumBone = 0;                       // +0x57
+    u8 ownNumLeaf = 0;
+    u8 ownNumFlower = 0;
 };
-static_assert(NN_OFFSETOF(FoliageResDefaultLeaf, unk50) == 0x50);
-static_assert(NN_OFFSETOF(FoliageResDefaultLeaf, ownUnk44) == 0x59);
+static_assert(NN_OFFSETOF(FoliageResDefaultLeaf, scaleMin) == 0x50);
+static_assert(NN_OFFSETOF(FoliageResDefaultLeaf, ownNumFlower) == 0x59);
+/// FoliageResDefaultLeaf's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&FoliageResDefaultLeaf::TypeId,
+                                 agl::utl::Inherit<&FoliageResDefaultLeaf::shootLeafName,
+                                                   &FoliageResDefaultLeaf::ownShootLeafName>,
+                                 agl::utl::Inherit<&FoliageResDefaultLeaf::scaleMin, &FoliageResDefaultLeaf::ownScaleMin>,
+                                 agl::utl::Inherit<&FoliageResDefaultLeaf::scaleMax, &FoliageResDefaultLeaf::ownScaleMax>,
+                                 agl::utl::Inherit<&FoliageResDefaultLeaf::numBone, &FoliageResDefaultLeaf::ownNumBone>,
+                                 agl::utl::Inherit<&FoliageResDefaultLeaf::numLeaf, &FoliageResDefaultLeaf::ownNumLeaf>,
+                                 agl::utl::Inherit<&FoliageResDefaultLeaf::numFlower, &FoliageResDefaultLeaf::ownNumFlower>>
+InheritedValues(const FoliageResDefaultLeaf*) { return {}; }
 
 // A flower
-struct FoliageResFlower : agl::utl::ParameterObjHeader {
+struct FoliageResFlower : agl::utl::InheritedParameterObj<FoliageResFlower> {
     static const agl::utl::ParameterTypeId TypeId;
 
     u8 unk28[0x38 - 0x28] = {};
@@ -336,9 +534,21 @@ static_assert(NN_OFFSETOF(FoliageResFlower, rootOfsX) == 0x48);
 static_assert(NN_OFFSETOF(FoliageResFlower, shapeType) == 0x50);
 static_assert(NN_OFFSETOF(FoliageResFlower, ownFlowerHeight) == 0x58);
 static_assert(NN_OFFSETOF(FoliageResFlower, ownIsWheatField) == 0x5b);
+/// FoliageResFlower's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&FoliageResFlower::TypeId,
+                                 agl::utl::Inherit<&FoliageResFlower::flowerTexName,
+                                                   &FoliageResFlower::ownFlowerTexName>,
+                                 agl::utl::Inherit<&FoliageResFlower::shapeType, &FoliageResFlower::ownShapeType>,
+                                 agl::utl::Inherit<&FoliageResFlower::flowerWidth, &FoliageResFlower::ownFlowerWidth>,
+                                 agl::utl::Inherit<&FoliageResFlower::flowerHeight, &FoliageResFlower::ownFlowerHeight>,
+                                 agl::utl::Inherit<&FoliageResFlower::rootOfsY, &FoliageResFlower::ownRootOfsY>,
+                                 agl::utl::Inherit<&FoliageResFlower::rootOfsX, &FoliageResFlower::ownRootOfsX>,
+                                 agl::utl::Inherit<&FoliageResFlower::isWheatField, &FoliageResFlower::ownIsWheatField>>
+InheritedValues(const FoliageResFlower*) { return {}; }
 
 // A texture of a texture set
-struct FoliageResTexture : agl::utl::ParameterObjHeader {
+struct FoliageResTexture : agl::utl::InheritedParameterObj<FoliageResTexture> {
     static const agl::utl::ParameterTypeId TypeId;
 
     u8 unk28[0x38 - 0x28] = {};
@@ -353,6 +563,13 @@ static_assert(NN_OFFSETOF(FoliageResTexture, tex) == 0x38);
 static_assert(NN_OFFSETOF(FoliageResTexture, colorScale) == 0x40);
 static_assert(NN_OFFSETOF(FoliageResTexture, weight) == 0x50);
 static_assert(NN_OFFSETOF(FoliageResTexture, ownWeight) == 0x56);
+/// FoliageResTexture's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&FoliageResTexture::TypeId,
+                                 agl::utl::Inherit<&FoliageResTexture::tex, &FoliageResTexture::ownTex>,
+                                 agl::utl::Inherit<&FoliageResTexture::colorScale, &FoliageResTexture::ownColorScale>,
+                                 agl::utl::Inherit<&FoliageResTexture::weight, &FoliageResTexture::ownWeight>>
+InheritedValues(const FoliageResTexture*) { return {}; }
 
 // A texture set's textures: its own after the `$parent` list's
 struct FoliageTexSetList {
@@ -369,7 +586,7 @@ static_assert(NN_OFFSETOF(FoliageTexSetList, ppTextures) == 0x10);
 static_assert(sizeof(FoliageTexSetList) == 0x28);
 
 // A texture set
-struct FoliageResTexSet : agl::utl::ParameterObjHeader {
+struct FoliageResTexSet : agl::utl::InheritedParameterObj<FoliageResTexSet> {
     static const agl::utl::ParameterTypeId TypeId;
 
     u8 unk28[0x38 - 0x28] = {};
@@ -378,26 +595,49 @@ struct FoliageResTexSet : agl::utl::ParameterObjHeader {
 };
 static_assert(NN_OFFSETOF(FoliageResTexSet, texList) == 0x38);
 static_assert(NN_OFFSETOF(FoliageResTexSet, ownTexList) == 0x60);
+/// FoliageResTexSet's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&FoliageResTexSet::TypeId,
+                                 agl::utl::Inherit<&FoliageResTexSet::texList, &FoliageResTexSet::ownTexList>>
+InheritedValues(const FoliageResTexSet*) { return {}; }
 
 // A foliage texture (game::foliage::ResTexArray)
-struct FoliageResTexArray : agl::utl::ParameterObjHeader {
+struct FoliageResTexArray : agl::utl::InheritedParameterObj<FoliageResTexArray> {
     static const agl::utl::ParameterTypeId TypeId;
 
     u8 unk28[0x38 - 0x28] = {};
-    FoliagePointArray unk38;                      // +0x38
-    FoliagePointArray unk60;                      // +0x60
-    nn::util::Float3 unk88;                       // +0x88
-    u8 unk94[0xa4 - 0x94] = {};
-    u8 ownUnk88 = 0;                              // +0xa4
-    u8 unka5[0xa8 - 0xa5] = {};
-    u8 ownUnk38 = 0;                              // +0xa8
-    u8 ownUnk60 = 0;                              // +0xa9
+    FoliagePointArray poly1;                      // +0x38: Poly1 (three points)
+    FoliagePointArray poly2;                      // +0x60: Poly2 (four points)
+    nn::util::Float3 averageColor;                // +0x88: AverageColor
+    u8 reserved94[4] = {};
+    f32 maskRate1 = 0.0f;                         // +0x98: MaskRate1
+    f32 maskRate2 = 0.0f;                         // +0x9c: MaskRate2
+    f32 maskRateQuad = 0.0f;                      // +0xa0: MaskRateQuad
+    u8 ownAverageColor = 0;                       // +0xa4
+    u8 ownMaskRateQuad = 0;                       // +0xa5
+    u8 ownMaskRate1 = 0;                          // +0xa6
+    u8 ownMaskRate2 = 0;                          // +0xa7
+    u8 ownPoly1 = 0;                              // +0xa8
+    u8 ownPoly2 = 0;                              // +0xa9
 };
-static_assert(NN_OFFSETOF(FoliageResTexArray, unk38) == 0x38);
-static_assert(NN_OFFSETOF(FoliageResTexArray, unk60) == 0x60);
-static_assert(NN_OFFSETOF(FoliageResTexArray, unk88) == 0x88);
-static_assert(NN_OFFSETOF(FoliageResTexArray, ownUnk38) == 0xa8);
-static_assert(NN_OFFSETOF(FoliageResTexArray, ownUnk60) == 0xa9);
+static_assert(NN_OFFSETOF(FoliageResTexArray, poly1) == 0x38);
+static_assert(NN_OFFSETOF(FoliageResTexArray, poly2) == 0x60);
+static_assert(NN_OFFSETOF(FoliageResTexArray, averageColor) == 0x88);
+static_assert(NN_OFFSETOF(FoliageResTexArray, maskRate1) == 0x98);
+static_assert(NN_OFFSETOF(FoliageResTexArray, maskRateQuad) == 0xa0);
+static_assert(NN_OFFSETOF(FoliageResTexArray, ownAverageColor) == 0xa4);
+static_assert(NN_OFFSETOF(FoliageResTexArray, ownPoly1) == 0xa8);
+static_assert(NN_OFFSETOF(FoliageResTexArray, ownPoly2) == 0xa9);
+/// FoliageResTexArray's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&FoliageResTexArray::TypeId,
+                                 agl::utl::Inherit<&FoliageResTexArray::averageColor, &FoliageResTexArray::ownAverageColor>,
+                                 agl::utl::Inherit<&FoliageResTexArray::maskRateQuad, &FoliageResTexArray::ownMaskRateQuad>,
+                                 agl::utl::Inherit<&FoliageResTexArray::maskRate1, &FoliageResTexArray::ownMaskRate1>,
+                                 agl::utl::Inherit<&FoliageResTexArray::maskRate2, &FoliageResTexArray::ownMaskRate2>,
+                                 agl::utl::Inherit<&FoliageResTexArray::poly1, &FoliageResTexArray::ownPoly1>,
+                                 agl::utl::Inherit<&FoliageResTexArray::poly2, &FoliageResTexArray::ownPoly2>>
+InheritedValues(const FoliageResTexArray*) { return {}; }
 
 // ---- The GPU records. A u8 not said to be flags or an index is a 0..1 value times 255. ----
 
@@ -500,13 +740,13 @@ static_assert(sizeof(FoliageShootLeafDrawRecord) == 0x90);
 
 // A texture's record: the points' x from 0..1 to -1..1
 struct FoliageTexRecord {
-    nn::util::Float3 unk00;           // +0x00
-    f32 unk0c = 0.0f;                 // +0x0c
-    FoliagePoint unk10[4];            // +0x10
-    FoliagePoint unk30[3];            // +0x30
-    u8 unk48[0x80 - 0x48] = {};
+    nn::util::Float3 averageColor;    // +0x00: the texture's AverageColor ({1, 1, 1}: none)
+    f32 reserved0c = 0.0f;            // +0x0c
+    FoliagePoint poly2[4];            // +0x10: its Poly2, x from 0..1 to -1..1
+    FoliagePoint poly1[3];            // +0x30: its Poly1, the same
+    u8 reserved48[0x80 - 0x48] = {};
 };
-static_assert(NN_OFFSETOF(FoliageTexRecord, unk30) == 0x30);
+static_assert(NN_OFFSETOF(FoliageTexRecord, poly1) == 0x30);
 static_assert(sizeof(FoliageTexRecord) == 0x80);
 
 struct FoliageFlowerRecord {

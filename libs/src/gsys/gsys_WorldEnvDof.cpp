@@ -76,19 +76,16 @@ bool WorldEnv::UpdateDofFocus(const WorldManager& manager, const WorldEnvOverrid
     }
     if (manager.pLensParam == nullptr || manager.pLensParam->pParam == nullptr) return false;
     const DofLensParam* pParam = manager.pLensParam->pParam;
-    const auto get = [pParam](auto DofLensParam::*pValue, u8 DofLensParam::*pOwn) {
-        return agl::utl::GetInheritedValue(pParam, pValue, pOwn, DofLensParamTypeId);
-    };
     const f32 blend = dofLensBlend;
     DofFocus::Lens& lens = dofFocus;
-    lens.fNumber = Lerp(dofKeptLens.fNumber, get(&DofLensParam::fNumber, &DofLensParam::ownFNumber), blend);
-    lens.distance = Lerp(dofKeptLens.distance, get(&DofLensParam::distance, &DofLensParam::ownDistance), blend);
-    lens.level = Lerp(dofKeptLens.level, get(&DofLensParam::level, &DofLensParam::ownLevel), blend);
+    lens.fNumber = Lerp(dofKeptLens.fNumber, pParam->Inherited<&DofLensParam::fNumber>(), blend);
+    lens.distance = Lerp(dofKeptLens.distance, pParam->Inherited<&DofLensParam::distance>(), blend);
+    lens.level = Lerp(dofKeptLens.level, pParam->Inherited<&DofLensParam::level>(), blend);
     lens.minDistance = dofKeptLens.minDistance - blend * dofKeptLens.minDistance;
     lens.useNearest = 0;
     lens.nearOn = 0;
     lens.reserved17 = 0;
-    lens.useFarMax = get(&DofLensParam::useFarMax, &DofLensParam::ownUseFarMax);
+    lens.useFarMax = pParam->Inherited<&DofLensParam::useFarMax>();
     dofSlot = LensSlot;
     SetDofIndirect(false);
     return true;

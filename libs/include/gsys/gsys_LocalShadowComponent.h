@@ -12,29 +12,27 @@ extern const agl::utl::ParameterTypeId LocalDepthShadowParamTypeId;
 extern const agl::utl::ParameterTypeId LocalShadowBiasParamTypeId;
 
 /// A light's own bias pair
-struct LocalShadowBiasParam : agl::utl::ParameterObjHeader {
+struct LocalShadowBiasParam : agl::utl::InheritedParameterObj<LocalShadowBiasParam> {
     u8 reserved28[0x10] = {};
     f32 biasX = 0.0f;                            // +0x38
     f32 biasY = 0.0f;                            // +0x3c
     u8 ownBiasX = 0;                             // +0x40
     u8 ownBiasY = 0;                             // +0x41
 
-    f32 GetBiasX() const {
-        return agl::utl::GetInheritedValue(this, &LocalShadowBiasParam::biasX, &LocalShadowBiasParam::ownBiasX,
-                                           LocalShadowBiasParamTypeId);
-    }
-    f32 GetBiasY() const {
-        return agl::utl::GetInheritedValue(this, &LocalShadowBiasParam::biasY, &LocalShadowBiasParam::ownBiasY,
-                                           LocalShadowBiasParamTypeId);
-    }
 };
 static_assert(NN_OFFSETOF(LocalShadowBiasParam, biasX) == 0x38);
 static_assert(NN_OFFSETOF(LocalShadowBiasParam, ownBiasY) == 0x41);
+/// LocalShadowBiasParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&LocalShadowBiasParamTypeId,
+                                 agl::utl::Inherit<&LocalShadowBiasParam::biasX, &LocalShadowBiasParam::ownBiasX>,
+                                 agl::utl::Inherit<&LocalShadowBiasParam::biasY, &LocalShadowBiasParam::ownBiasY>>
+InheritedValues(const LocalShadowBiasParam*) { return {}; }
 
 /// The component's parameters. A value's own byte is the same name's; a value without it is the $parent's. The names
 /// are the field visitor's (f_82d7ca10; boxPad is AabbSizeOffset, isOwnBias IsOverwritePolygonOffset). Its
 /// LocalHeightDampStart is the word after LocalHeightDampEnd.
-struct LocalDepthShadowParam : agl::utl::ParameterObjHeader {
+struct LocalDepthShadowParam : agl::utl::InheritedParameterObj<LocalDepthShadowParam> {
     u8 reserved28[0x10] = {};
     const LocalShadowBiasParam* pOwnBias = nullptr; // +0x38
     nn::util::Float3 boxPad = {};                // +0x40
@@ -100,41 +98,6 @@ struct LocalDepthShadowParam : agl::utl::ParameterObjHeader {
     u8 ownIsForceDistanceFade = 0;               // +0xb1
     u8 ownDistanceFadeStart = 0;                 // +0xb2
     u8 ownDistanceFadeEnd = 0;                   // +0xb3
-
-    const LocalShadowBiasParam* const& GetOwnBias() const { return Get(&LocalDepthShadowParam::pOwnBias, &LocalDepthShadowParam::ownOwnBias); }
-    const nn::util::Float3& GetBoxPad() const { return Get(&LocalDepthShadowParam::boxPad, &LocalDepthShadowParam::ownBoxPad); }
-    const f32& GetAlphaScale() const { return Get(&LocalDepthShadowParam::alphaScale, &LocalDepthShadowParam::ownAlphaScale); }
-    const f32& GetAoAlphaScale() const { return Get(&LocalDepthShadowParam::aoAlphaScale, &LocalDepthShadowParam::ownAoAlphaScale); }
-    const f32& GetDistanceFadeEnd() const { return Get(&LocalDepthShadowParam::distanceFadeEnd, &LocalDepthShadowParam::ownDistanceFadeEnd); }
-    const f32& GetDistanceFadeStart() const { return Get(&LocalDepthShadowParam::distanceFadeStart, &LocalDepthShadowParam::ownDistanceFadeStart); }
-    const f32& GetLength() const { return Get(&LocalDepthShadowParam::length, &LocalDepthShadowParam::ownLength); }
-    const f32& GetLengthInDungeon() const { return Get(&LocalDepthShadowParam::lengthInDungeon, &LocalDepthShadowParam::ownLengthInDungeon); }
-    const f32& GetLocalHeightDampEnd() const { return Get(&LocalDepthShadowParam::localHeightDampEnd, &LocalDepthShadowParam::ownLocalHeightDampEnd); }
-    const f32& GetLocalHeightDampStart() const { return Get(&LocalDepthShadowParam::localHeightDampStart, &LocalDepthShadowParam::ownLocalHeightDampStart); }
-    const f32& GetMaxDistResScale() const { return Get(&LocalDepthShadowParam::maxDistResScale, &LocalDepthShadowParam::ownMaxDistResScale); }
-    const f32& GetMinDistResScale() const { return Get(&LocalDepthShadowParam::minDistResScale, &LocalDepthShadowParam::ownMinDistResScale); }
-    const f32& GetResolutionMagInDungeon() const { return Get(&LocalDepthShadowParam::resolutionMagInDungeon, &LocalDepthShadowParam::ownResolutionMagInDungeon); }
-    const s32& GetType() const { return Get(&LocalDepthShadowParam::type, &LocalDepthShadowParam::ownType); }
-    const f32& GetUpperDampParamEnd() const { return Get(&LocalDepthShadowParam::upperDampParamEnd, &LocalDepthShadowParam::ownUpperDampParamEnd); }
-    const f32& GetUpperDampParamStart() const { return Get(&LocalDepthShadowParam::upperDampParamStart, &LocalDepthShadowParam::ownUpperDampParamStart); }
-    const u8& GetIsAoFadeAboveCamera() const { return Get(&LocalDepthShadowParam::isAoFadeAboveCamera, &LocalDepthShadowParam::ownIsAoFadeAboveCamera); }
-    const u8& GetEnableOverwriteUpperDampParam() const { return Get(&LocalDepthShadowParam::enableOverwriteUpperDampParam, &LocalDepthShadowParam::ownEnableOverwriteUpperDampParam); }
-    const u8& GetEnableUpperDmap() const { return Get(&LocalDepthShadowParam::enableUpperDmap, &LocalDepthShadowParam::ownEnableUpperDmap); }
-    const u8& GetEnableUpperDmapForce() const { return Get(&LocalDepthShadowParam::enableUpperDmapForce, &LocalDepthShadowParam::ownEnableUpperDmapForce); }
-    const u8& GetIsDirBelow() const { return Get(&LocalDepthShadowParam::isDirBelow, &LocalDepthShadowParam::ownIsDirBelow); }
-    const u8& GetIsDirLocalYInDungeon() const { return Get(&LocalDepthShadowParam::isDirLocalYInDungeon, &LocalDepthShadowParam::ownIsDirLocalYInDungeon); }
-    const u8& GetIsEnabled() const { return Get(&LocalDepthShadowParam::isEnabled, &LocalDepthShadowParam::ownIsEnabled); }
-    const u8& GetIsForceDistanceFade() const { return Get(&LocalDepthShadowParam::isForceDistanceFade, &LocalDepthShadowParam::ownIsForceDistanceFade); }
-    const u8& GetIsOwnBias() const { return Get(&LocalDepthShadowParam::isOwnBias, &LocalDepthShadowParam::ownIsOwnBias); }
-    const u8& GetIsSetAoAlphaScale() const { return Get(&LocalDepthShadowParam::isSetAoAlphaScale, &LocalDepthShadowParam::ownIsSetAoAlphaScale); }
-    const u8& GetIsSetLengthInDungeon() const { return Get(&LocalDepthShadowParam::isSetLengthInDungeon, &LocalDepthShadowParam::ownIsSetLengthInDungeon); }
-    const u8& GetIsSharpInDungeon() const { return Get(&LocalDepthShadowParam::isSharpInDungeon, &LocalDepthShadowParam::ownIsSharpInDungeon); }
-
-private:
-    template <typename T>
-    const T& Get(T LocalDepthShadowParam::*pValue, u8 LocalDepthShadowParam::*pOwn) const {
-        return agl::utl::GetInheritedValue(this, pValue, pOwn, LocalDepthShadowParamTypeId);
-    }
 };
 static_assert(NN_OFFSETOF(LocalDepthShadowParam, pOwnBias) == 0x38);
 static_assert(NN_OFFSETOF(LocalDepthShadowParam, boxPad) == 0x40);
@@ -192,6 +155,71 @@ static_assert(NN_OFFSETOF(LocalDepthShadowParam, ownIsOwnBias) == 0xa0);
 static_assert(NN_OFFSETOF(LocalDepthShadowParam, ownIsSetAoAlphaScale) == 0x9c);
 static_assert(NN_OFFSETOF(LocalDepthShadowParam, ownIsSetLengthInDungeon) == 0x98);
 static_assert(NN_OFFSETOF(LocalDepthShadowParam, ownIsSharpInDungeon) == 0xa4);
+/// LocalDepthShadowParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&LocalDepthShadowParamTypeId,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::type, &LocalDepthShadowParam::ownType>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::isEnabled,
+                                                   &LocalDepthShadowParam::ownIsEnabled>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::isDisableDynamicDepthShadow,
+                                                   &LocalDepthShadowParam::ownIsDisableDynamicDepthShadow>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::length, &LocalDepthShadowParam::ownLength>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::isSetLengthInDungeon,
+                                                   &LocalDepthShadowParam::ownIsSetLengthInDungeon>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::lengthInDungeon,
+                                                   &LocalDepthShadowParam::ownLengthInDungeon>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::boxPad, &LocalDepthShadowParam::ownBoxPad>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::alphaScale,
+                                                   &LocalDepthShadowParam::ownAlphaScale>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::isSetAoAlphaScale,
+                                                   &LocalDepthShadowParam::ownIsSetAoAlphaScale>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::aoAlphaScale,
+                                                   &LocalDepthShadowParam::ownAoAlphaScale>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::minDistResScale,
+                                                   &LocalDepthShadowParam::ownMinDistResScale>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::maxDistResScale,
+                                                   &LocalDepthShadowParam::ownMaxDistResScale>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::isOwnBias,
+                                                   &LocalDepthShadowParam::ownIsOwnBias>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::pOwnBias,
+                                                   &LocalDepthShadowParam::ownOwnBias>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::isDirBelow,
+                                                   &LocalDepthShadowParam::ownIsDirBelow>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::isCalcBelowLengthWithRayCast,
+                                                   &LocalDepthShadowParam::ownIsCalcBelowLengthWithRayCast>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::isSharpInDungeon,
+                                                   &LocalDepthShadowParam::ownIsSharpInDungeon>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::isHideShadowOnCalcSkip,
+                                                   &LocalDepthShadowParam::ownIsHideShadowOnCalcSkip>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::isDirLocalYInDungeon,
+                                                   &LocalDepthShadowParam::ownIsDirLocalYInDungeon>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::isCalcRayCastInDungeon,
+                                                   &LocalDepthShadowParam::ownIsCalcRayCastInDungeon>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::resolutionMagInDungeon,
+                                                   &LocalDepthShadowParam::ownResolutionMagInDungeon>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::localHeightDampStart,
+                                                   &LocalDepthShadowParam::ownLocalHeightDampStart>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::localHeightDampEnd,
+                                                   &LocalDepthShadowParam::ownLocalHeightDampEnd>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::enableUpperDmap,
+                                                   &LocalDepthShadowParam::ownEnableUpperDmap>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::enableUpperDmapForce,
+                                                   &LocalDepthShadowParam::ownEnableUpperDmapForce>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::enableOverwriteUpperDampParam,
+                                                   &LocalDepthShadowParam::ownEnableOverwriteUpperDampParam>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::upperDampParamStart,
+                                                   &LocalDepthShadowParam::ownUpperDampParamStart>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::upperDampParamEnd,
+                                                   &LocalDepthShadowParam::ownUpperDampParamEnd>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::isAoFadeAboveCamera,
+                                                   &LocalDepthShadowParam::ownIsAoFadeAboveCamera>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::isForceDistanceFade,
+                                                   &LocalDepthShadowParam::ownIsForceDistanceFade>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::distanceFadeStart,
+                                                   &LocalDepthShadowParam::ownDistanceFadeStart>,
+                                 agl::utl::Inherit<&LocalDepthShadowParam::distanceFadeEnd,
+                                                   &LocalDepthShadowParam::ownDistanceFadeEnd>>
+InheritedValues(const LocalDepthShadowParam*) { return {}; }
 
 /// A loaded parameter resource (engine layout over the fields used): reference counted
 struct LocalShadowParamResource {

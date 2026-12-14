@@ -43,7 +43,7 @@ void CloudScroll::Update(const CloudWind& frameWind) {
         layer.direction = frameWind.direction;
         layer.scrollSpeed = scrollSpeed;
         layer.phaseSpeed = phaseSpeed;
-        const f32 phase = layer.phase + layer.pOwner->pParam->GetPhaseSpeed() * (frameWind.frames * phaseSpeed);
+        const f32 phase = layer.phase + layer.pOwner->pParam->Inherited<&CloudLayerParam::phaseSpeed>() * (frameWind.frames * phaseSpeed);
         layer.phase = phase - kTwoPi * nn::util::math::floor(phase * kInverseTwoPi);
     }
 }

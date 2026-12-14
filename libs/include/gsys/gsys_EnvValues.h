@@ -87,7 +87,7 @@ extern const agl::utl::ParameterTypeId EnvSettingsParamTypeId;
 
 /// The parameter resource of the second value object's settings. The number in a name is the index the game asks with.
 /// setsXX: whether the settings have the group of values with the flag index XX.
-struct EnvSettingsParam : agl::utl::ParameterObjHeader {
+struct EnvSettingsParam : agl::utl::InheritedParameterObj<EnvSettingsParam> {
     u8 reserved028[0x10] = {};
     nn::util::Float4 color3a{};       // +0x038
     nn::util::Float3 vector38{};      // +0x048
@@ -305,6 +305,107 @@ static_assert(NN_OFFSETOF(EnvSettingsParam, sets4f) == 0x1c0);
 static_assert(NN_OFFSETOF(EnvSettingsParam, sets0d) == 0x1e5);
 static_assert(NN_OFFSETOF(EnvSettingsParam, ownSets00) == 0x1e6);
 static_assert(NN_OFFSETOF(EnvSettingsParam, ownSets67) == 0x252);
+/// EnvSettingsParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&EnvSettingsParamTypeId,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets00, &EnvSettingsParam::ownSets00>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value01, &EnvSettingsParam::ownValue01>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets02, &EnvSettingsParam::ownSets02>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value03, &EnvSettingsParam::ownValue03>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets04, &EnvSettingsParam::ownSets04>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value05, &EnvSettingsParam::ownValue05>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets06, &EnvSettingsParam::ownSets06>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value07, &EnvSettingsParam::ownValue07>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets08, &EnvSettingsParam::ownSets08>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value09, &EnvSettingsParam::ownValue09>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets0a, &EnvSettingsParam::ownSets0a>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value0b, &EnvSettingsParam::ownValue0b>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets0c, &EnvSettingsParam::ownSets0c>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets0d, &EnvSettingsParam::ownSets0d>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value0e, &EnvSettingsParam::ownValue0e>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value0f, &EnvSettingsParam::ownValue0f>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value10, &EnvSettingsParam::ownValue10>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value11, &EnvSettingsParam::ownValue11>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value12, &EnvSettingsParam::ownValue12>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value13, &EnvSettingsParam::ownValue13>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets14, &EnvSettingsParam::ownSets14>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value15, &EnvSettingsParam::ownValue15>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value16, &EnvSettingsParam::ownValue16>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value17, &EnvSettingsParam::ownValue17>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value18, &EnvSettingsParam::ownValue18>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value19, &EnvSettingsParam::ownValue19>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value1a, &EnvSettingsParam::ownValue1a>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value1b, &EnvSettingsParam::ownValue1b>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets1c, &EnvSettingsParam::ownSets1c>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value1d, &EnvSettingsParam::ownValue1d>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value1e, &EnvSettingsParam::ownValue1e>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value1f, &EnvSettingsParam::ownValue1f>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value20, &EnvSettingsParam::ownValue20>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value21, &EnvSettingsParam::ownValue21>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value22, &EnvSettingsParam::ownValue22>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value23, &EnvSettingsParam::ownValue23>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets24, &EnvSettingsParam::ownSets24>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets25, &EnvSettingsParam::ownSets25>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets26, &EnvSettingsParam::ownSets26>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value27, &EnvSettingsParam::ownValue27>,
+                                 agl::utl::Inherit<&EnvSettingsParam::color28, &EnvSettingsParam::ownColor28>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value29, &EnvSettingsParam::ownValue29>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value2a, &EnvSettingsParam::ownValue2a>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value2b, &EnvSettingsParam::ownValue2b>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets2c, &EnvSettingsParam::ownSets2c>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets2d, &EnvSettingsParam::ownSets2d>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets2e, &EnvSettingsParam::ownSets2e>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value2f, &EnvSettingsParam::ownValue2f>,
+                                 agl::utl::Inherit<&EnvSettingsParam::color30, &EnvSettingsParam::ownColor30>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value31, &EnvSettingsParam::ownValue31>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value32, &EnvSettingsParam::ownValue32>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets33, &EnvSettingsParam::ownSets33>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets34, &EnvSettingsParam::ownSets34>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets35, &EnvSettingsParam::ownSets35>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value36, &EnvSettingsParam::ownValue36>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets37, &EnvSettingsParam::ownSets37>,
+                                 agl::utl::Inherit<&EnvSettingsParam::vector38, &EnvSettingsParam::ownVector38>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets39, &EnvSettingsParam::ownSets39>,
+                                 agl::utl::Inherit<&EnvSettingsParam::color3a, &EnvSettingsParam::ownColor3a>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets3b, &EnvSettingsParam::ownSets3b>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value3c, &EnvSettingsParam::ownValue3c>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value3d, &EnvSettingsParam::ownValue3d>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value3e, &EnvSettingsParam::ownValue3e>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets3f, &EnvSettingsParam::ownSets3f>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value41, &EnvSettingsParam::ownValue41>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value42, &EnvSettingsParam::ownValue42>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets43, &EnvSettingsParam::ownSets43>,
+                                 agl::utl::Inherit<&EnvSettingsParam::vector44, &EnvSettingsParam::ownVector44>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets45, &EnvSettingsParam::ownSets45>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value46, &EnvSettingsParam::ownValue46>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets47, &EnvSettingsParam::ownSets47>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value48, &EnvSettingsParam::ownValue48>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value49, &EnvSettingsParam::ownValue49>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets4a, &EnvSettingsParam::ownSets4a>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value4b, &EnvSettingsParam::ownValue4b>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value4c, &EnvSettingsParam::ownValue4c>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value4d, &EnvSettingsParam::ownValue4d>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value4e, &EnvSettingsParam::ownValue4e>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets4f, &EnvSettingsParam::ownSets4f>,
+                                 agl::utl::Inherit<&EnvSettingsParam::vector50, &EnvSettingsParam::ownVector50>,
+                                 agl::utl::Inherit<&EnvSettingsParam::vector51, &EnvSettingsParam::ownVector51>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets52, &EnvSettingsParam::ownSets52>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets53, &EnvSettingsParam::ownSets53>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets54, &EnvSettingsParam::ownSets54>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value56, &EnvSettingsParam::ownValue56>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value57, &EnvSettingsParam::ownValue57>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value5a, &EnvSettingsParam::ownValue5a>,
+                                 agl::utl::Inherit<&EnvSettingsParam::color5b, &EnvSettingsParam::ownColor5b>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets5d, &EnvSettingsParam::ownSets5d>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value5e, &EnvSettingsParam::ownValue5e>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets5f, &EnvSettingsParam::ownSets5f>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value60, &EnvSettingsParam::ownValue60>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value61, &EnvSettingsParam::ownValue61>,
+                                 agl::utl::Inherit<&EnvSettingsParam::value62, &EnvSettingsParam::ownValue62>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets63, &EnvSettingsParam::ownSets63>,
+                                 agl::utl::Inherit<&EnvSettingsParam::color66, &EnvSettingsParam::ownColor66>,
+                                 agl::utl::Inherit<&EnvSettingsParam::sets67, &EnvSettingsParam::ownSets67>>
+InheritedValues(const EnvSettingsParam*) { return {}; }
 
 /// The settings already worked out, with the groups of values they set
 struct EnvSettingsResult {
@@ -438,8 +539,20 @@ struct EnvSettings {
     void Clear();
 
 private:
-    f32 GetValueOf(f32 EnvSettingsResult::*pOfResult, f32 EnvSettingsParam::*pOfParam, u8 EnvSettingsParam::*pOwn) const;
-    bool HasGroup(u64 flag, u8 EnvSettingsParam::*pSets, u8 EnvSettingsParam::*pOwn) const;
+    /// A value of the result when there is one, else the parameters' (0 without them)
+    template <f32 EnvSettingsParam::*OfParam>
+    f32 GetValueOf(f32 EnvSettingsResult::*pOfResult) const;
+    template <nn::util::Float4 EnvSettingsParam::*OfParam>
+    nn::util::Float4 GetColorOf(nn::util::Float4 EnvSettingsResult::*pOfResult) const;
+    template <nn::util::Float3 EnvSettingsParam::*OfParam>
+    nn::util::Float3 GetVectorOf(nn::util::Float3 EnvSettingsResult::*pOfResult) const;
+    /// Whether the result has the group's flag, else whether the parameters set the group
+    template <u8 EnvSettingsParam::*Sets>
+    bool HasGroup(u64 flag) const {
+        if (pResult != nullptr) return (pResult->flags & flag) != 0;
+        if (pResource == nullptr || pResource->pParam == nullptr) return false;
+        return (pResource->pParam->Inherited<Sets>() & 1) != 0;
+    }
     const EnvSettingsParam* GetParam() const { return pResource != nullptr ? pResource->pParam : nullptr; }
 };
 static_assert(sizeof(EnvSettings) == 0x130);

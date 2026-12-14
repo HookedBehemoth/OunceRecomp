@@ -41,10 +41,9 @@ const char* FindComponent(const ActorParam& param, const char* pName) {
 }
 
 void FillFromSystemSetting(ActorInfoRecord& record, const ActorSystemSetting& setting) {
-    const auto& type = ActorSystemSettingTypeId;
-    record.unk98 = static_cast<u32>(agl::utl::GetInheritedValue(&setting, &ActorSystemSetting::unk40, &ActorSystemSetting::ownUnk40, type));
-    record.unk94 = agl::CalcTextureNameHash(agl::utl::GetInheritedValue(&setting, &ActorSystemSetting::pUnk38, &ActorSystemSetting::ownUnk38, type));
-    record.unk9c = static_cast<u8>(agl::utl::GetInheritedValue(&setting, &ActorSystemSetting::unk44, &ActorSystemSetting::ownUnk44, type));
+    record.calcPriority = static_cast<u32>(setting.Inherited<&ActorSystemSetting::calcPriority>());
+    record.classNameHash = agl::CalcTextureNameHash(setting.Inherited<&ActorSystemSetting::pClassName>());
+    record.coreUsedLevel = static_cast<u8>(setting.Inherited<&ActorSystemSetting::coreUsedLevel>());
 }
 
 void FillFromParam(ActorInfoRecord& record, const ActorParam& param) {
@@ -54,9 +53,9 @@ void FillFromParam(ActorInfoRecord& record, const ActorParam& param) {
     if (record.fileName[0] == '\0') CopyActorName(record.fileName, record.name);
 
     const char* pSettingRef = FindComponent(param, "SystemSetting");
-    record.unk9c = 0;
-    record.unk94 = agl::CalcTextureNameHash("ActorBase");
-    record.unk98 = 3;
+    record.coreUsedLevel = 0;
+    record.classNameHash = agl::CalcTextureNameHash("ActorBase");
+    record.calcPriority = 3;
     if (pSettingRef[0] != '\0') {
         sead::FixedSafeString<0x100> path;
         ParamPathResolver& resolver = GetParamPathResolver();
@@ -174,9 +173,9 @@ void FillFromValues(ActorInfoRecord& record, const ActorInfoValues& values) {
         CopyActorName(record.fileName, record.name);
     }
 
-    record.unk94 = agl::CalcTextureNameHash(values.pUnk50);
-    record.unk98 = values.unk84;
-    record.unk9c = values.unk90 == 1;
+    record.classNameHash = agl::CalcTextureNameHash(values.pClassName);
+    record.calcPriority = values.calcPriority;
+    record.coreUsedLevel = values.coreUsedLevel == 1;
     SetFlag(record.unkBc, ValueRecordFlag::Unke6, values.unke6);
     SetFlag(record.unkBc, ValueRecordFlag::Unke1, values.unke1);
     SetFlag(record.unkBc, ValueRecordFlag::Unke4, values.unke4);

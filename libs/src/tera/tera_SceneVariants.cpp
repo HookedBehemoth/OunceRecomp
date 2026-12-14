@@ -24,9 +24,11 @@ bool TerrainComponent::FindVariants() {
 
     bool flag = true;
     if (const gsys::GameBancParam* stage = resource->pParam) {
-        if ((stage->GetUnk34d() & 1) == 0) flag = (stage->GetUnk34e() & 1) != 0;
-        colour_variant = GetVariant(stage->GetColourVariant());
-        bake_variant = GetVariant(stage->GetBakeVariant());
+        if ((stage->Inherited<&gsys::GameBancParam::isEnableBakeAO>() & 1) == 0) {
+            flag = (stage->Inherited<&gsys::GameBancParam::isEnableBakeLight>() & 1) != 0;
+        }
+        colour_variant = GetVariant(stage->Inherited<&gsys::GameBancParam::colourVariant>());
+        bake_variant = GetVariant(stage->Inherited<&gsys::GameBancParam::bakeVariant>());
     }
     gsys::ReleaseStageResource(resource, s_pReleaseQueue);
     return flag;

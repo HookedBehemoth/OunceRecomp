@@ -32,7 +32,7 @@ extern const agl::utl::ParameterTypeId VolumeFogNoiseParamTypeId;
 extern const agl::utl::ParameterTypeId WorldParamTypeId;
 
 /// The parameter object game__world__VolumeFogNoiseParam
-struct VolumeFogNoiseParam : agl::utl::ParameterObjHeader {
+struct VolumeFogNoiseParam : agl::utl::InheritedParameterObj<VolumeFogNoiseParam> {
     u8 reserved028[0x10] = {};
     f32 noise1Cutoff = 0.0f;                 // +0x38
     nn::util::Float3 noise1Scale{};          // +0x3c
@@ -55,10 +55,31 @@ struct VolumeFogNoiseParam : agl::utl::ParameterObjHeader {
 };
 static_assert(NN_OFFSETOF(VolumeFogNoiseParam, noise2Velocity) == 0x6c);
 static_assert(NN_OFFSETOF(VolumeFogNoiseParam, ownWindScale) == 0x7c);
+/// VolumeFogNoiseParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&VolumeFogNoiseParamTypeId,
+                                 agl::utl::Inherit<&VolumeFogNoiseParam::windScale, &VolumeFogNoiseParam::ownWindScale>,
+                                 agl::utl::Inherit<&VolumeFogNoiseParam::noise1Scale,
+                                                   &VolumeFogNoiseParam::ownNoise1Scale>,
+                                 agl::utl::Inherit<&VolumeFogNoiseParam::noise1Velocity,
+                                                   &VolumeFogNoiseParam::ownNoise1Velocity>,
+                                 agl::utl::Inherit<&VolumeFogNoiseParam::noise1Strength,
+                                                   &VolumeFogNoiseParam::ownNoise1Strength>,
+                                 agl::utl::Inherit<&VolumeFogNoiseParam::noise1Cutoff,
+                                                   &VolumeFogNoiseParam::ownNoise1Cutoff>,
+                                 agl::utl::Inherit<&VolumeFogNoiseParam::noise2Scale,
+                                                   &VolumeFogNoiseParam::ownNoise2Scale>,
+                                 agl::utl::Inherit<&VolumeFogNoiseParam::noise2Velocity,
+                                                   &VolumeFogNoiseParam::ownNoise2Velocity>,
+                                 agl::utl::Inherit<&VolumeFogNoiseParam::noise2Strength,
+                                                   &VolumeFogNoiseParam::ownNoise2Strength>,
+                                 agl::utl::Inherit<&VolumeFogNoiseParam::noise2Cutoff,
+                                                   &VolumeFogNoiseParam::ownNoise2Cutoff>>
+InheritedValues(const VolumeFogNoiseParam*) { return {}; }
 
 /// The parameter object of a world (game__world__WorldParam); the names are its field visitor's
 /// (volume_fog_world_param_visit)
-struct WorldParam : agl::utl::ParameterObjHeader {
+struct WorldParam : agl::utl::InheritedParameterObj<WorldParam> {
     u8 reserved028[0x70] = {};
     const VolumeFogNoiseParam* pVolumeFogNoise = nullptr;   // +0x98
     u8 reserved0a0[0x30] = {};
@@ -115,6 +136,41 @@ static_assert(NN_OFFSETOF(WorldParam, volumeFogStartDistance) == 0x158);
 static_assert(NN_OFFSETOF(WorldParam, volumeFogEnableConstantZPow) == 0x170);
 static_assert(NN_OFFSETOF(WorldParam, ownVolumeFogStartDistance) == 0x198);
 static_assert(NN_OFFSETOF(WorldParam, ownVolumeFogConstantZPow) == 0x1a5);
+/// WorldParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&WorldParamTypeId,
+                                 agl::utl::Inherit<&WorldParam::sunriseHour, &WorldParam::ownSunriseHour>,
+                                 agl::utl::Inherit<&WorldParam::sunriseMinute, &WorldParam::ownSunriseMinute>,
+                                 agl::utl::Inherit<&WorldParam::sunsetHour, &WorldParam::ownSunsetHour>,
+                                 agl::utl::Inherit<&WorldParam::sunsetMinute, &WorldParam::ownSunsetMinute>,
+                                 agl::utl::Inherit<&WorldParam::hasCloudShadow, &WorldParam::ownHasCloudShadow>,
+                                 agl::utl::Inherit<&WorldParam::volumeFogStartDistance,
+                                                   &WorldParam::ownVolumeFogStartDistance>,
+                                 agl::utl::Inherit<&WorldParam::volumeFogEndDistance,
+                                                   &WorldParam::ownVolumeFogEndDistance>,
+                                 agl::utl::Inherit<&WorldParam::volumeFogEnableNoise,
+                                                   &WorldParam::ownVolumeFogEnableNoise>,
+                                 agl::utl::Inherit<&WorldParam::pVolumeFogNoise, &WorldParam::ownVolumeFogNoise>,
+                                 agl::utl::Inherit<&WorldParam::staticDepthShadowGaussianNum,
+                                                   &WorldParam::ownStaticDepthShadowGaussianNum>,
+                                 agl::utl::Inherit<&WorldParam::staticDepthShadowClampMin,
+                                                   &WorldParam::ownStaticDepthShadowClampMin>,
+                                 agl::utl::Inherit<&WorldParam::staticDepthShadowClampMax,
+                                                   &WorldParam::ownStaticDepthShadowClampMax>,
+                                 agl::utl::Inherit<&WorldParam::altitudeOffset, &WorldParam::ownAltitudeOffset>,
+                                 agl::utl::Inherit<&WorldParam::postfxViewDirYOffset,
+                                                   &WorldParam::ownPostfxViewDirYOffset>,
+                                 agl::utl::Inherit<&WorldParam::postfxZenithAngleScale,
+                                                   &WorldParam::ownPostfxZenithAngleScale>,
+                                 agl::utl::Inherit<&WorldParam::volumeFogResScaleConsole,
+                                                   &WorldParam::ownVolumeFogResScaleConsole>,
+                                 agl::utl::Inherit<&WorldParam::volumeFogResScaleHandheld,
+                                                   &WorldParam::ownVolumeFogResScaleHandheld>,
+                                 agl::utl::Inherit<&WorldParam::volumeFogEnableConstantZPow,
+                                                   &WorldParam::ownVolumeFogEnableConstantZPow>,
+                                 agl::utl::Inherit<&WorldParam::volumeFogConstantZPow,
+                                                   &WorldParam::ownVolumeFogConstantZPow>>
+InheritedValues(const WorldParam*) { return {}; }
 
 /// The model scene's post effect at +0x1a48
 struct EnvPost1a48 {
@@ -305,8 +361,10 @@ void* GetActorModel(void* pActor);
 void FindModelParts(void* pModel, const void* pKey, ModelPartHandle parts[2], s32 kind);
 void SetModelPartTransform(const ModelPartHandle parts[2], const void* pTransform);
 
+extern const agl::utl::ParameterTypeId DofLensParamTypeId;
+
 /// What the lens focuses on when nothing asks for a focus
-struct DofLensParam : agl::utl::ParameterObjHeader {
+struct DofLensParam : agl::utl::InheritedParameterObj<DofLensParam> {
     u8 reserved028[0x10] = {};
     f32 level = 0.0f;                   // +0x38
     f32 distance = 0.0f;                // +0x3c
@@ -318,7 +376,14 @@ struct DofLensParam : agl::utl::ParameterObjHeader {
     u8 ownUseFarMax = 0;                // +0x48
 };
 static_assert(NN_OFFSETOF(DofLensParam, fNumber) == 0x40);
-extern const agl::utl::ParameterTypeId DofLensParamTypeId;
+/// DofLensParam's inherited values with their own bytes (in the order of its field visitor, the own bytes' order; a
+/// comment: the engine's getter of the value)
+constexpr agl::utl::InheritTable<&DofLensParamTypeId,
+                                 agl::utl::Inherit<&DofLensParam::distance, &DofLensParam::ownDistance>,
+                                 agl::utl::Inherit<&DofLensParam::fNumber, &DofLensParam::ownFNumber>,
+                                 agl::utl::Inherit<&DofLensParam::level, &DofLensParam::ownLevel>,
+                                 agl::utl::Inherit<&DofLensParam::useFarMax, &DofLensParam::ownUseFarMax>>
+InheritedValues(const DofLensParam*) { return {}; }
 
 /// The weather manager's part that is used here
 struct WorldManager {
@@ -786,10 +851,6 @@ private:
     void SetDofIndirect(bool isStill);
     void SetOwnDofFocus();
 
-    template <typename V>
-    const V& GetParam(V WorldParam::*pValue, u8 WorldParam::*pOwn) const {
-        return agl::utl::GetInheritedValue(pParamResource->pParam, pValue, pOwn, WorldParamTypeId);
-    }
     bool HasOverrides() const;
     void ApplyMainLight(EnvLightState& light, WorldManager& manager);
     void ApplyCharaLights(const EnvPlayer& player);

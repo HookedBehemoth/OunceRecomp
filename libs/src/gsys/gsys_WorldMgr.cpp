@@ -31,8 +31,7 @@ void WorldMgr::SetStageWorldName(const char* pName) {
 void WorldMgr::SelectStageWorld(const GameBancParamResource* const& stage) {
     nn::os::LockMutex(&mutex);
     pStageWorldName[0] = '\0';
-    const char* pName = agl::utl::GetInheritedValue(stage->pParam, &GameBancParam::pWorldMgrName,
-                                                    &GameBancParam::ownWorldMgrName, GameBancParamTypeId);
+    const char* pName = stage->pParam->Inherited<&GameBancParam::pWorldMgrName>();
     if (pName[0] != '\0') {
         SetStageWorldName(pName);
         SelectWorldParam(pName);
