@@ -226,11 +226,12 @@ struct VegetationManager {
     // The defaults' shoot leaf parameters, after the slots above (four leaves, then eight)
     GUEST_REPLACE(vegetation_default4leaf_params) void UpdateDefault4LeafParams(u32 flags);
     GUEST_REPLACE(vegetation_default8leaf_params) void UpdateDefault8LeafParams(u32 flags);
-    // One shoot leaf's two records packed from its handle and its shape's (the engine's; flags bit 0 as above)
-    GUEST_CALL(vegetation_shoot_param_register) void RegisterShootLeaf(u32 flags, FoliageShootLeafRecord* pRecord,
-                                                                      FoliageShootLeafDrawRecord* pDraw,
-                                                                      FoliageResHandle<FoliageResShootLeaf>* const* ppLeaf,
-                                                                      FoliageResHandle<FoliageResShapeParamEx>* const* ppShape);
+    // One shoot leaf's two records packed from its handle and its shape's (flags bit 0 as above): a null or empty handle
+    // clears record +0, +0xb, +4 and the draw record's textures
+    GUEST_REPLACE(vegetation_shoot_param_register) void RegisterShootLeaf(u32 flags, FoliageShootLeafRecord* pRecord,
+                                                                         FoliageShootLeafDrawRecord* pDraw,
+                                                                         FoliageResHandle<FoliageResShootLeaf>* const* ppLeaf,
+                                                                         FoliageResHandle<FoliageResShapeParamEx>* const* ppShape);
     // The flowers' records and their textures' records (flowerParam), the texture sets' and their textures'
     // (texSetParam); flags bit 0 as above
     GUEST_REPLACE(vegetation_flower_params) void UpdateFlowerParams(u32 flags);

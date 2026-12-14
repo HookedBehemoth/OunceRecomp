@@ -190,6 +190,29 @@ void PackTexSet(const FoliageTexTable& table, FoliageResHandle<FoliageResTexSet>
     }
 }
 
+// A flag byte's bit set to a parameter's byte, as the game does (the byte shifted in unmasked)
+void SetFlagBit(u8& flags, u32 bit, u8 value) {
+    flags = static_cast<u8>((flags & ~(1u << bit)) | static_cast<u32>(value) << bit);
+}
+
+// A modulation colour's record when its enable is 1: the colour squared, its alpha, the bias and range, the inverse of
+// twice the gradient (at least 0.001), the AlbExtractReverse in the draw record's flags at bit; else only the alpha 0
+void PackModColor(u8 enable, const FoliageResModColor* pColor, FoliageModColorRecord* pOut, u8* pFlags, u32 bit) {
+    using Mod = FoliageResModColor;
+    if (enable != 1) {
+        pOut->alpha = 0.0f;
+        return;
+    }
+    const nn::util::Float4& color = pColor->Inherited<&Mod::color>();
+    pOut->color = {color.x * color.x, color.y * color.y, color.z * color.z};
+    pOut->alpha = color.w;
+    pOut->albExtractBias = pColor->Inherited<&Mod::albExtractBias>();
+    SetFlagBit(*pFlags, bit, pColor->Inherited<&Mod::albExtractReverse>());
+    pOut->ageRange = pColor->Inherited<&Mod::ageRange>();
+    const f32 grad = pColor->Inherited<&Mod::ageGrad>() + pColor->Inherited<&Mod::ageGrad>();
+    pOut->ageGradInverse = 1.0f / (0.001f <= grad ? grad : 0.001f);
+}
+
 // The bytes of a leaf's records the game clears before each register: its locals keep the rest from the leaf before
 // (the register leaves them)
 constexpr usize RecordClearA = 0x2, RecordClearACount = 0x9;     // +0x2..+0xa
@@ -354,6 +377,119 @@ void VegetationManager::UpdateShootBranchParams(u32 flags) {
         WriteElementWord(behaviourLowTree, i, behaviour);
     }
     FlushCurrentCopy(behaviourLowTree);
+}
+
+void VegetationManager::RegisterShootLeaf(u32 flags, FoliageShootLeafRecord* pRecord, FoliageShootLeafDrawRecord* pDraw,
+                                          FoliageResHandle<FoliageResShootLeaf>* const* ppLeaf,
+                                          FoliageResHandle<FoliageResShapeParamEx>* const* ppShape) {
+    using Leaf = FoliageResShootLeaf;
+    FoliageResHandle<Leaf>* const pHandle = *ppLeaf;
+    if (pHandle == nullptr || pHandle->pResource == nullptr) {
+        if (pHandle != nullptr) ReadResourceName(pHandle);
+        pRecord->nodeTree = 0;
+        pDraw->boneTexture = 0;
+        pDraw->leafTexture = 0;
+        pRecord->flower = 0;
+        pRecord->rootSizeScale = 0;
+        return;
+    }
+    const Leaf& leaf = *pHandle->pResource;
+    // Flag 0: the name of a leaf that misses its node tree or a texture is read (and not used)
+    const bool readsNames = (flags & 1) != 0;
+
+    u16 nodeTree = 0;
+    const char* pNodeTree = leaf.Inherited<&Leaf::resNodeTree>();
+    if (pNodeTree[0] == '\0') {
+        if (readsNames) ReadResourceName(pHandle);
+    } else {
+        nodeTree = static_cast<u16>(nn::util::Max(leafNodeTrees.ids.LookupByPath(pNodeTree), 0));
+    }
+    u8 flower = 0xff;
+    const char* pFlower = leaf.Inherited<&Leaf::flower>();
+    if (pFlower[0] != '\0') {
+        const s32 id = flowers.ids.LookupByPath(pFlower);
+        flower = id < 0 ? 0xff : static_cast<u8>(id);
+    }
+    const u8 leafTexture =
+        static_cast<u8>(FindTextureId(shootTextures, pHandle, leaf.Inherited<&Leaf::leafTexName>(), readsNames));
+    const u8 boneTexture =
+        static_cast<u8>(FindTextureId(shootTextures, pHandle, leaf.Inherited<&Leaf::boneTexName>(), readsNames));
+    pRecord->nodeTree = nodeTree;
+    pDraw->boneTexture = boneTexture;
+    pDraw->leafTexture = leafTexture;
+    pRecord->flags02 = 0;
+    pRecord->flower = flower;
+    pRecord->flowerScale = PackUnit(leaf.Inherited<&Leaf::flowerScale>() * 0.25f);
+    pRecord->flowerWind = leaf.Inherited<&Leaf::flowerWind>();
+
+    pRecord->flags02 = static_cast<u8>((pRecord->flags02 & ~1u) + (leaf.Inherited<&Leaf::windType>() > 0 ? 1u : 0u));
+    SetFlagBit(pRecord->flags02, 6, leaf.Inherited<&Leaf::enableImpostor>());
+    SetFlagBit(pRecord->flags02, 1, leaf.Inherited<&Leaf::isNotGrounded>());
+    SetFlagBit(pRecord->flags02, 7, leaf.Inherited<&Leaf::isLeafBlade>());
+    SetFlagBit(pRecord->flags02, 5, leaf.Inherited<&Leaf::frost>());
+    SetFlagBit(pRecord->flags02, 3, leaf.Inherited<&Leaf::ignoreVfocForShadow>());
+    SetFlagBit(pRecord->flags02, 4, leaf.Inherited<&Leaf::extendBounding>());
+    SetFlagBit(pRecord->flags03, 0, leaf.Inherited<&Leaf::isDekuTree>());
+    SetFlagBit(pRecord->flags02, 2, leaf.Inherited<&Leaf::isDekuTree2>());
+    SetFlagBit(pRecord->flags03, 1, leaf.Inherited<&Leaf::isWheatField>());
+    SetFlagBit(pRecord->flags03, 2, leaf.Inherited<&Leaf::leafDangleNormalize>());
+    SetFlagBit(pRecord->flags03, 3, leaf.Inherited<&Leaf::disableStalk>());
+    SetFlagBit(pRecord->flags03, 4, leaf.Inherited<&Leaf::onWall>());
+    SetFlagBit(pRecord->flags03, 5, leaf.Inherited<&Leaf::extendDrawDist>());
+    SetFlagBit(pRecord->flags03, 6, leaf.Inherited<&Leaf::maybeUnderwater>());
+    SetFlagBit(pRecord->flags03, 7, leaf.Inherited<&Leaf::extendShadow>());
+    SetFlagBit(pRecord->flags09, 0, leaf.Inherited<&Leaf::jabuJabu>());
+    SetFlagBit(pRecord->flags09, 1, leaf.Inherited<&Leaf::flipUpsideDown>());
+    SetFlagBit(pRecord->flags09, 2, leaf.Inherited<&Leaf::leafWaterPlane>());
+    SetFlagBit(pRecord->flags09, 3, leaf.Inherited<&Leaf::impostorBend>());
+    SetFlagBit(pRecord->flags09, 4, leaf.Inherited<&Leaf::ignoreCamera>());
+    SetFlagBit(pRecord->flags09, 5, leaf.Inherited<&Leaf::grassCutBoost>());
+    SetFlagBit(pDraw->flags, 4, leaf.Inherited<&Leaf::isDekuTree>());
+    SetFlagBit(pDraw->flags, 5, leaf.Inherited<&Leaf::isDekuTree2>());
+
+    pRecord->rootSizeScale = PackUnit(leaf.Inherited<&Leaf::rootSizeScale>() * 0.25f);
+    pRecord->minGrowth = PackUnit(leaf.Inherited<&Leaf::minGrowth>());
+    pRecord->maxWither = PackUnit(leaf.Inherited<&Leaf::maxWither>());
+    pRecord->boneLengthScale = PackUnit(leaf.Inherited<&Leaf::boneLengthScale>());
+    pRecord->boneWidthScale = PackUnit(leaf.Inherited<&Leaf::boneWidthScale>() * 10.0f);
+    pRecord->boneWidthLeafClamp =
+        PackUnit(leaf.Inherited<&Leaf::boneWidthLeafClamp>() / leaf.Inherited<&Leaf::boneWidthScale>());
+    pRecord->boneBendScale = PackSigned(leaf.Inherited<&Leaf::boneBendScale>());
+    pRecord->boneWindScale = PackUnit(leaf.Inherited<&Leaf::boneWindScale>() * 0.25f);
+    pRecord->boneLieScale = PackUnit(leaf.Inherited<&Leaf::boneLieScale>() * 0.5f);
+    const nn::util::Float3& rootOffset = leaf.Inherited<&Leaf::leafRootOfsV3>();
+    pRecord->leafRootOffset = rootOffset;
+    pDraw->leafRootOffset = rootOffset;
+    pRecord->leafSizeScale = PackUnit(leaf.Inherited<&Leaf::leafSizeScale>() * 0.5f);
+    pRecord->leafWidth = PackUnit(leaf.Inherited<&Leaf::leafSizeScale>() * 0.5f * leaf.Inherited<&Leaf::leafAspect>());
+    pDraw->leafFeature = PackUnit(leaf.Inherited<&Leaf::leafFeature>());
+    pRecord->leafDangleScale = PackSigned(leaf.Inherited<&Leaf::leafDangleScale>());
+    pDraw->leafDangleScale = PackSigned(leaf.Inherited<&Leaf::leafDangleScale>());
+    pRecord->leafWindScale = PackUnit(leaf.Inherited<&Leaf::leafWindScale>() * 0.25f);
+    pRecord->boneThinningLen = PackUnit(leaf.Inherited<&Leaf::boneThinningLen>() * 0.25f);
+    pRecord->boneThinningRange = PackUnit(leaf.Inherited<&Leaf::boneThinningRange>() * 0.25f);
+    pRecord->boneThinningRate = PackUnit(leaf.Inherited<&Leaf::boneThinningRate>());
+    pDraw->boneTransRate = PackTransRate(leaf.Inherited<&Leaf::boneTransRate>());
+
+    const u8 boneModColorEnable = leaf.Inherited<&Leaf::boneModColorEnable>();
+    PackModColor(boneModColorEnable, boneModColorEnable == 1 ? leaf.Inherited<&Leaf::boneModColor>() : nullptr,
+                 &pDraw->boneModColor, &pDraw->flags, 0);
+    const u8 boneWitherColorEnable = leaf.Inherited<&Leaf::boneWitherColorEnable>();
+    PackModColor(boneWitherColorEnable, boneWitherColorEnable == 1 ? leaf.Inherited<&Leaf::boneWitherColor>() : nullptr,
+                 &pDraw->boneWitherColor, &pDraw->flags, 1);
+    pRecord->leafAgeRandRange = PackUnit(leaf.Inherited<&Leaf::leafAgeRandRange>());
+    const u8 leafModColorEnable = leaf.Inherited<&Leaf::leafModColorEnable>();
+    PackModColor(leafModColorEnable, leafModColorEnable == 1 ? leaf.Inherited<&Leaf::leafModColor>() : nullptr,
+                 &pDraw->leafModColor, &pDraw->flags, 2);
+    const u8 leafWitherColorEnable = leaf.Inherited<&Leaf::leafWitherColorEnable>();
+    PackModColor(leafWitherColorEnable, leafWitherColorEnable == 1 ? leaf.Inherited<&Leaf::leafWitherColor>() : nullptr,
+                 &pDraw->leafWitherColor, &pDraw->flags, 3);
+
+    FoliageResHandle<FoliageResShapeParamEx>* const pShape = *ppShape;
+    PackShapeParam(pShape != nullptr ? pShape->pResource : nullptr, pRecord);
+    pRecord->impostorShadowOfs = PackUnit(leaf.Inherited<&Leaf::impostorShadowOfs>());
+    pRecord->impostorWindDetail = PackUnit(leaf.Inherited<&Leaf::impostorWindDetail>());
+    pRecord->grassCutEffectEmitRate = PackUnit(leaf.Inherited<&Leaf::grassCutEffectEmitRate>());
 }
 
 void VegetationManager::UpdateShootLeafParams(u32 flags) {
