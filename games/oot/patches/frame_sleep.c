@@ -33,9 +33,9 @@ PATCH_AT(0x8009a474, word(0x94ef225b), instead, none, hos_oot_calc_sleep, as(x0,
 PATCH_AT_SITE(0x8009afec, word(0x94ef1f7d), instead, none, hos_oot_calc_sleep, x0, k(0x8009aff0));
 PATCH_AT_SITE(0x8009b230, word(0x94ef1eec), instead, none, hos_oot_calc_sleep, x0, k(0x8009b234));
 
-/* (an At row in place of f_8348c680 frame_body's GetSystemTick call at 0x8348c76c, its frame-end clock read: x19 the
-   graphics module, for nn_vi.c's real-time step) the tick, as GetSystemTick */
-PATCH_AT(0x8348c76c, word(0x941f5619), instead, x0, hos_oot_frame_end_tick, as(x19, module)) {
+/* (frame_body's frame-end clock read, its GetSystemTick call at 0x8348c76c: libs' agl::DisplayFrame::RunFrameBody, which
+   replaces it, asks through frame_spine.c; the graphics module, for nn_vi.c's real-time step) the tick, as GetSystemTick */
+uint64_t oot_frame_end_tick(uint64_t module) {
     hos_gfx_module = module;
     return hos_tick_read(0x8348c770);
 }

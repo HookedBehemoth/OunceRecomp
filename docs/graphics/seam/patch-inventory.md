@@ -58,7 +58,7 @@ not a drawing pass.
 
 | File | What it does | Verdict and reason |
 |---|---|---|
-| `diag_trace.c` | Logs entries of chosen game functions (`debug.trace`, `modelwalk`, `cullplanes`) | **Drop**: its large parts fed mirror questions. Off by default |
+| `diag_trace.c` | Logs entries of chosen game functions (`debug.trace`, `modelwalk`) | **Drop**: its large parts fed mirror questions. Off by default |
 | `state_snap.c` | Copies memory at a function, to test ports offline (`debug.snap`) | **Drop** when no more ports need it. Off by default |
 | `determinism.c` | Fixed random numbers and two start aids (`debug.seed`, `start_tunic`, `start_noheat`) | **Keep**: a frozen-scene comparison needs a fixed start |
 | `diag_env.c` | Read-back check (`debug.capture`) | **Drop**: for a finished question |

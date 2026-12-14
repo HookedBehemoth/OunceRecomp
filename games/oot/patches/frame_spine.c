@@ -139,10 +139,10 @@ uint32_t hr_host_display_refresh_wanted(void *settings) { return oot_display_ref
 uint64_t hr_host_window_frame_size(void) { return oot_window_frame_size(); }
 void oot_rt_pool_config(uint64_t config);   /* oot_probes.c */
 void hr_host_scale_rt_pool(void *task) { oot_rt_pool_config(ARG(task)); }
-float hos_oot_frame_step(float base, float quotient);   /* (oot_probes.c: the patch at frame_global_step's divide) */
-float hr_host_global_step(float base, float quotient) { return hos_oot_frame_step(base, quotient); }
-uint64_t hos_oot_frame_end_tick(uint64_t module);       /* (frame_sleep.c: the patch at frame_body's frame-end tick) */
-uint64_t hr_host_frame_end_tick(void *module) { return hos_oot_frame_end_tick(ARG(module)); }
+float oot_frame_step(float base, float quotient);   /* oot_probes.c */
+float hr_host_global_step(float base, float quotient) { return oot_frame_step(base, quotient); }
+uint64_t oot_frame_end_tick(uint64_t module);   /* frame_sleep.c */
+uint64_t hr_host_frame_end_tick(void *module) { return oot_frame_end_tick(ARG(module)); }
 float hr_host_sun_shadow_scale(void) { return oot_sun_shadow_scale(); }
 /* (while libs' version is compared, the game's has updated the object already) */
 /* (while libs' version is compared, the game's has told the listener already) */

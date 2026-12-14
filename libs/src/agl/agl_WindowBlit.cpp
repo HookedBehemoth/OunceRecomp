@@ -431,7 +431,9 @@ WindowFrameBuffer* CreateWindowFrameBuffer(void* pHeap, const f32* pVirtualSize,
     gfx.MemoryPoolBuilderSetDevice(&poolBuilder.object, pNvnDevice);
     gfx.MemoryPoolBuilderSetFlags(&poolBuilder.object, kPoolFlags);
     gfx.MemoryPoolBuilderSetStorage(&poolBuilder.object, storage.pMemory, storage.size);
+    engine::BeginPoolRole(engine::PoolRole::Images, "window_frame_buffer_create");
     gfx.MemoryPoolInitialize(pPool, &poolBuilder.object);
+    engine::EndPoolRole();
 
     auto registerTexture = [&](const NvnTextureObject* pTexture) {
         GraphicsDevice& device = GetGraphicsDevice();

@@ -170,8 +170,9 @@ static float frame_step(float base, float quotient) {
     return s ? base * secs : quotient;
 }
 
-/* after fdiv: the global step */
-PATCH_AT(0x83b6eaf8, word(0x1e201820), after, s0, hos_oot_frame_step, as(s1, base), as(s0, quotient)) {   /* fdiv s0, s1, s0 */
+/* the global step (libs' agl::DisplayFrame::RunFrame, which replaces frame_global_step, asks through frame_spine.c where
+   the game's code had a patch after its divide, fdiv s0, s1, s0 at 0x83b6eaf8) */
+float oot_frame_step(float base, float quotient) {
     frame_start();
     return frame_step(base, quotient);
 }
@@ -262,10 +263,9 @@ PATCH_AT(0x803ce170, word(0xa94026a8), before, none, hos_oot_freeze_wm_reset, as
      each frozen frame is the one the game drew after the freeze. Taken in its caller (the virtual f_805879d0, x0 the
      context), which libs' port and the game's body (debug.orig) both pass through;
    - the game's stack images it uploads whole with bytes it never writes (no value of theirs is the game's; libs'
-     ports write 0 there): ubo_shadow_cascade_write's camera-block m25 (0x4b0 bytes at sp+0x88, the local lights' 14
-     entries of 0x40 at +0x170 written only for the lights there), the SSAO search block blocks_ssao_view builds at sp
-     (0x290: +0x34..+0x40 and the depth view's +0x218..+0x220, +0x224..+0x240), and ubo_view_small_block_write's
-     light-type counters at sp (16 words, those past the counted types left); zeroed at their prologue's end */
+     ports write 0 there, as libs' blocks_ssao_view and ubo_view_small_block_write do): ubo_shadow_cascade_write's
+     camera-block m25 (0x4b0 bytes at sp+0x88, the local lights' 14 entries of 0x40 at +0x170 written only for the
+     lights there); zeroed at its prologue's end */
 PATCH_AT(0x805879d4, word(0xaa0203e1), before, none, hos_oot_freeze_foliage, as(x0, ctx)) {   /* mov x1, x2 */
     static int held_valid;
     static uint32_t held;
@@ -276,12 +276,6 @@ PATCH_AT(0x805879d4, word(0xaa0203e1), before, none, hos_oot_freeze_foliage, as(
 }
 PATCH_AT(0x80425980, word(0xb0024428), before, none, hos_oot_freeze_m25, sp) {   /* adrp x8, ... (after sub sp, sp, #0x540) */
     if (frozen) memset(GP(sp + 0x88), 0, 0x4b0);
-}
-PATCH_AT(0x803559c0, word(0xb941c008), before, none, hos_oot_freeze_ssao, sp) {   /* ldr w8, [x0, #0x1c0] (after sub sp, sp, #0x290) */
-    if (frozen) memset(GP(sp), 0, 0x290);
-}
-PATCH_AT(0x80075d78, word(0x910103fd), before, none, hos_oot_freeze_light_counts, sp) {   /* add x29, sp, #0x40 */
-    if (frozen) memset(GP(sp), 0, 0x40);
 }
 /* While frozen, the pre-actor display set's timer (actor_preactor_traverse_update, G+0xd0: one less each frame, then at
    0 the display set again from G+0xd4, 300: docs/graphics/pre-actor.md "When the display set updates"), held: each

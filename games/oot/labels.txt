@@ -2611,7 +2611,7 @@
 8348c570 nv_devtools_allocate             # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): the developer tools' allocate: the SDK allocator's Allocate; sead_framework_graphics_init and gfx_device_construct store it
 8348c590 nv_devtools_free                 # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): their free; sead_framework_graphics_init and gfx_device_construct store it
 8348c5a0 nv_devtools_reallocate           # games/oot/patches/image_symbols.h (IMAGE_FN, engine::addresses): their reallocate; sead_framework_graphics_init and gfx_device_construct store it
-8348c680 frame_body                       # docs/direct/frame-loop.md: the frame body, tail-called each frame from f_83b6ea90; its frame-end GetSystemTick call (bl at 0x8348c76c) replaced by an At row that also notes x19, the graphics module (runtime/hos_thread.c hos_oot_frame_end_tick)
+8348c680 frame_body                       # docs/direct/frame-loop.md: the frame body, tail-called each frame from f_83b6ea90; libs' agl::DisplayFrame::RunFrameBody; its frame-end tick the host's (engine::FrameEndTick: frame_sleep.c oot_frame_end_tick, which also notes the graphics module)
 8348c920 frame_wait_vsync                 # the vsync event, more vsyncs below the target rate
 8348c9b0 frame_present_b                   # replaced by libs' agl::DisplayFrame::Present (GUEST_REPLACE)
 8348cb20 frame_timestamps_a                # replaced by libs' agl::DisplayFrame::ReadGpuTimestamps (GUEST_REPLACE)

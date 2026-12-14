@@ -202,9 +202,6 @@ game rebuild.
 - each model on the render job lists and in the population groups, with each shape's runtime cull sphere;
 - the projection-shadow items.
 
-`debug.cullplanes=1` logs the cascades' cull planes from `cull_cpu_shapes`, at the dump's present and at the present
-before it.
-
 An expression may start with `$name`, a root a patch sets with `texwatch_root_set`. For example, `$player` is the player
 object, which diag_trace.c's 0x832c4e7c site sets, so `debug.watch=$player+31c:12` works.
 

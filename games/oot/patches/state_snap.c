@@ -55,15 +55,11 @@ typedef void (*a64_fn_t)(void);
 extern const uint32_t a64_code_fn_count, a64_code_fn_addr[];   /* (gen/a64_table.ll: every function a code pointer can name) */
 extern const a64_fn_t a64_code_fn_ptr[];
 
-enum { kSsCullCpuShapes, kSsModelInstanceSetup, kSsTeraViewMaskBuild, kSsCullGridOccluder, kSsCullInstancesE79,
-       kSsCullInstancesE111, kSsCullModelViews3, kSsCullModelViews19, kSsCullModelViews27, kSsCullModelViews59, kSsTargets };
+enum { kSsModelInstanceSetup, kSsTeraViewMaskBuild, kSsCullGridOccluder, kSsCullModelViews3, kSsCullModelViews19, kSsCullModelViews27, kSsCullModelViews59, kSsTargets };
 static const struct { const char *name; uint32_t pc; uint32_t count; } kSs[kSsTargets] = {
-    {"cull_cpu_shapes", 0x8009bb80, 1},
     {"model_instance_setup", 0x805134c0, 5},
     {"tera_view_mask_build", 0x8043d720, 1},
     {"cull_grid_occluder", 0x80822260, 1},
-    {"cull_instances_e79", 0x812342c0, 1},    /* (cull_instances_view_call's engine entry 79, cull_cpu_occlusion_reader) */
-    {"cull_instances_e111", 0x83647b20, 1},   /* (entry 111, cull_instances_view_e111) */
     {"cull_model_views_3", 0x83650800, 1},    /* (cull_model_views_call's entries, table 0x84c30038) */
     {"cull_model_views_19", 0x836571f0, 1},
     {"cull_model_views_27", 0x8365b460, 1},
@@ -483,10 +479,6 @@ static void ss_take(int t) {
     s_ss_regs.q[26] = q26, s_ss_regs.q[27] = q27, s_ss_regs.q[28] = q28, s_ss_regs.q[29] = q29, s_ss_regs.q[30] = q30, \
     s_ss_regs.q[31] = q31; ss_done_part(t, 8);
 
-PATCH_AT(0x8009bb80, word(0xd503237f), before, none, ss_ccs_x0, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) { SS_X0(kSsCullCpuShapes) }
-PATCH_AT(0x8009bb80, word(0xd503237f), before, none, ss_ccs_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsCullCpuShapes) }
-PATCH_AT(0x8009bb80, word(0xd503237f), before, none, ss_ccs_q0, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15) { SS_Q0(kSsCullCpuShapes) }
-PATCH_AT(0x8009bb80, word(0xd503237f), before, none, ss_ccs_q16, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31) { SS_Q16(kSsCullCpuShapes) }
 
 PATCH_AT(0x805134c0, word(0xd503237f), before, none, ss_mis_x0, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) { SS_X0(kSsModelInstanceSetup) }
 PATCH_AT(0x805134c0, word(0xd503237f), before, none, ss_mis_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsModelInstanceSetup) }
@@ -504,15 +496,7 @@ PATCH_AT(0x80822260, word(0xd503237f), before, none, ss_cgo_x16, x16, x17, x18, 
 PATCH_AT(0x80822260, word(0xd503237f), before, none, ss_cgo_q0, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15) { SS_Q0(kSsCullGridOccluder) }
 PATCH_AT(0x80822260, word(0xd503237f), before, none, ss_cgo_q16, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31) { SS_Q16(kSsCullGridOccluder) }
 
-PATCH_AT(0x812342c0, word(0xd503237f), before, none, ss_ci79_x0, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) { SS_X0(kSsCullInstancesE79) }
-PATCH_AT(0x812342c0, word(0xd503237f), before, none, ss_ci79_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsCullInstancesE79) }
-PATCH_AT(0x812342c0, word(0xd503237f), before, none, ss_ci79_q0, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15) { SS_Q0(kSsCullInstancesE79) }
-PATCH_AT(0x812342c0, word(0xd503237f), before, none, ss_ci79_q16, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31) { SS_Q16(kSsCullInstancesE79) }
 
-PATCH_AT(0x83647b20, word(0xd503237f), before, none, ss_ci111_x0, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) { SS_X0(kSsCullInstancesE111) }
-PATCH_AT(0x83647b20, word(0xd503237f), before, none, ss_ci111_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsCullInstancesE111) }
-PATCH_AT(0x83647b20, word(0xd503237f), before, none, ss_ci111_q0, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15) { SS_Q0(kSsCullInstancesE111) }
-PATCH_AT(0x83647b20, word(0xd503237f), before, none, ss_ci111_q16, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31) { SS_Q16(kSsCullInstancesE111) }
 
 PATCH_AT(0x83650800, word(0xd503237f), before, none, ss_cmv3_x0, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) { SS_X0(kSsCullModelViews3) }
 PATCH_AT(0x83650800, word(0xd503237f), before, none, ss_cmv3_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsCullModelViews3) }

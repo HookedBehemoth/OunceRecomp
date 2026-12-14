@@ -31,8 +31,6 @@
    fills them while the game runs (its first write came 1.5 s into the boot): mapped, as the heap's CPU-written pools */
 PATCH_AT(0x80f6a894, word(0x97e0a167), before, none, pools_agl_alloc_heap) { nvn_pool_role_begin(NVN_POOL_ROLE_DYNAMIC, "memory_pool_allocator_heap_init"); }
 PATCH_AT(0x80f6a894, word(0x97e0a167), after, none, pools_agl_alloc_heap_end) { nvn_pool_role_end(); }
-PATCH_AT(0x80f6aa08, word(0x97e0a10a), before, none, pools_agl_alloc_b) { nvn_pool_role_begin(NVN_POOL_ROLE_DYNAMIC, "f_80f6a950 allocator pool"); }
-PATCH_AT(0x80f6aa08, word(0x97e0a10a), after, none, pools_agl_alloc_b_end) { nvn_pool_role_end(); }
 /* agl_memory_pool_create, agl's pool wrapper, is libs' (agl::GPUMemBlockBase::CreateOwnPool): its default, Shared, is
    declared there; its callers but f_83bada70 declare their own */
 
@@ -44,9 +42,8 @@ PATCH_FUNC(0x80c49380, word(0xd503237f), body(0x3b0566baade1f62c), aapcs, x0, po
 /* dta_virtual_pool_create's virtual pool is libs' (agl::GPUMemBlockBase::CreateVirtualPool): it declares its role, Images */
 /* the display's buffers at boot (0x21, 95.6 MB: window textures) are libs' (agl::BlitWindow::InitBuffers): it declares
    their role, Images */
-/* sead_framework_graphics_init's texture pool (f_8348fcc0, 0xa1, 0x8348fef0) */
-PATCH_AT(0x8348fef8, word(0xd63f0100), before, none, pools_sead_textures) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "f_8348fcc0 textures"); }
-PATCH_AT(0x8348fef8, word(0xd63f0100), after, none, pools_sead_textures_end) { nvn_pool_role_end(); }
+/* sead_framework_graphics_init's window frame buffer (window_frame_buffer_create, 0xa1) is libs'
+   (agl::CreateWindowFrameBuffer): it declares its role, Images */
 /* texture files through gfx_memory_pool_init (gfx_res_texture_file's): f_8156cfb0's and f_83ad8450's */
 PATCH_AT(0x8156d060, word(0x97c89774), before, none, pools_texfile_a) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "f_8156cfb0 texture file"); }
 PATCH_AT(0x8156d060, word(0x97c89774), after, none, pools_texfile_a_end) { nvn_pool_role_end(); }

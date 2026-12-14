@@ -179,8 +179,9 @@ fn dlss_math() {
     run(&mut clean(&exe));
 }
 
-/// A frame-rate cap above 60 steps the game by the frames' own time: the two At probes after the engine's step divides
-/// (oot_probes.c hos_oot_frame_step, as the lifter scans them) take the time nn_vi.c realtime_step publishes while the
+/// A frame-rate cap above 60 steps the game by the frames' own time: the engine's two step divides (oot_probes.c: the
+/// At probe hos_oot_frame_step_probe, as the lifter scans it, and oot_frame_step, which libs' agl::DisplayFrame::RunFrame
+/// asks for in place of frame_global_step's) take the time nn_vi.c realtime_step publishes while the
 /// cap is above 60; at 60 the bits stay 0 (the lifted code as shipped, a long unpaced stretch repaying bounded debt); at 30
 /// the engine's rate follows the frames down to 30. Above 60 the rate the game asks of its limiter and the layer
 /// (frame_rate.c oot_vrr_rate) is the cap, whatever its controller's; at 60 and 30 the controller's own.
@@ -189,13 +190,10 @@ fn frame_rate_cap_step() {
     let sites: Vec<_> = scan().at.iter().filter(|r| r.fname.starts_with("hos_oot_frame_step")).collect();
     let mut pcs: Vec<u64> = sites.iter().map(|r| r.pc).collect();
     pcs.sort();
-    assert_eq!(pcs, [0x80706cc4, 0x83b6eaf8], "the two step divides, one probe each");
-    let at = |pc: u64| sites.iter().find(|r| r.pc == pc).unwrap();
-    let (a, b) = (at(0x80706cc4), at(0x83b6eaf8));
+    assert_eq!(pcs, [0x80706cc4], "the frame's step divide, one probe (the global step's is libs')");
+    let a = sites[0];
     assert_eq!((a.word, a.fname.as_str(), a.args.clone(), a.result.as_deref()), (0x1e201828, "hos_oot_frame_step_probe", vec!["s1".to_string(), "s8".into(), "x19".into()], Some("s8")),
                "the frame's step: s8 := hos_oot_frame_step_probe(s1, s8, x19) after fdiv s8, s1, s0");
-    assert_eq!((b.word, b.fname.as_str(), b.args.clone(), b.result.as_deref()), (0x1e201820, "hos_oot_frame_step", vec!["s1".to_string(), "s0".into()], Some("s0")),
-               "the global step: s0 := hos_oot_frame_step(s1, s0) after fdiv s0, s1, s0");
     let oot = read("games/oot/patches/oot_probes.c");
     let definition = |m: &str| {
         let s = find(&oot, m);
@@ -211,7 +209,7 @@ fn frame_rate_cap_step() {
                   "static void frame_start(void) { frozen = hos_oot_freeze_asked; }".to_string(),
                   block_top(&oot, "static float frame_step(").to_string()]
         .join("\n");
-    let hooks = shared + "\n" + &["PATCH_AT(0x83b6eaf8, word(0x1e201820), after, s0, hos_oot_frame_step,",
+    let hooks = shared + "\n" + &["float oot_frame_step(float base, float quotient) {",
                                   "PATCH_AT(0x80706cc4, word(0x1e201828), after, s8, hos_oot_frame_step_probe,"]
         .map(definition)
         .join("\n");

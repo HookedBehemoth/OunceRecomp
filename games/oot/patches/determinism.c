@@ -128,9 +128,6 @@ uint64_t determinism_fluid_slot(uint64_t slot, uint64_t fluid) {
     os_mutex_unlock(&fluid_lock);
     return fluid_slot;
 }
-PATCH_AT(0x8048c7cc, word(0xf947854a), after, x10, determinism_fluid, as(x10, slot), as(x19, fluid)) {
-    return determinism_fluid_slot(slot, fluid);
-}
 
 /* the fluids' update counts at a present (debug.blockdump's present: n at the dumped frame) */
 void determinism_present(long long present) {

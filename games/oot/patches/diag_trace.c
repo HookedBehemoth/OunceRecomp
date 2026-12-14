@@ -119,7 +119,7 @@ void diag_trace_frame(void) {
     if (checked) return;
     checked = 1;
     if (ntraces < 0) trace_parse();
-    static const uint64_t sites[] = {0x83ad7c10, 0x83b0e050, 0x80623ba0, 0x806234f8, 0x80d465e0, 0x832c4e7c, 0x82e7b430, 0x83b0dcd0, 0x83ad7b60, 0x8029fef0, 0x80265760,
+    static const uint64_t sites[] = {0x83ad7c10, 0x83b0e050, 0x80623ba0, 0x806234f8, 0x80d465e0, 0x832c4e7c, 0x82e7b430, 0x83ad7b60, 0x8029fef0, 0x80265760,
                                     0x8027abf8, 0x8027ac9c, 0x8027aed4, 0x8006ec60};
     for (int i = 0; i < ntraces; i++) {
         int ok = 0;
@@ -170,16 +170,11 @@ PATCH_AT(0x832c4e7c, word(0xf9400268), after, none, diag_trace_832c4e7c, x21, x8
     const uint64_t x[4] = {x21, x8, x19, 0};
     trace_hit(0x832c4e7c, x, x29, x30);
 }
-/* (bake_unit_words_update, f_83b0dcd0: pacibsp; bake_data_record_ref: ldr x8, [x0, #0x58]) */
+/* (bake_unit_words_update: pacibsp) */
 PATCH_AT(0x82e7b430, word(0xd503237f), before, none, diag_trace_82e7b430, x0, x1, x2, x3, x29, x30) {
     if (!*setting_str(SET_DBG_TRACE)) return;
     const uint64_t x[4] = {x0, x1, x2, x3};
     trace_hit(0x82e7b430, x, x29, x30);
-}
-PATCH_AT(0x83b0dcd0, word(0xd503237f), before, none, diag_trace_83b0dcd0, x0, x1, x2, x3, x29, x30) {
-    if (!*setting_str(SET_DBG_TRACE)) return;
-    const uint64_t x[4] = {x0, x1, x2, x3};
-    trace_hit(0x83b0dcd0, x, x29, x30);
 }
 static void bake_ref_log(const char *what, uint64_t base_obj, uint64_t base, uint64_t me, uint64_t x29, uint64_t x30);
 static int modelwalk_on(void);
@@ -356,8 +351,6 @@ static void cw_dump(const char *name, uint64_t a, uint64_t n) {
     fclose(f);
     hos_log("cullwalk: file %s = %#llx bytes at %#llx, %llu unreadable", path, (unsigned long long)n, (unsigned long long)a, (unsigned long long)bad);
 }
-/* (the view count: w3 of cull_cpu_shapes's calls at debug.dump's present, the largest seen) */
-static uint32_t cw_views;
 /* (per instanced model X once: w[X+0x30] the view count; per view i the record [X+0x38] + 0x10 i (16 bytes, raw) and its
    count w +0; per instance I: w I+0x6c and per view i the record [I+8] + 0x40 i: w +8, f +0xc, f +0x10, b +0x14, b +0x15.
    Lines go to cullwalk/instances.tsv) */
@@ -471,17 +464,17 @@ static void cw_occluder(const char *tag, uint64_t O) {
     cw_dump(name, rd(O + 0x6c8, 8), 6 * nl);
 }
 /* (per list L, from diag_walk_frame (patches_frame, at the present; not ordered with job_calc_runner): the views
-   [L+0x3280] + 0x830 v, v < cw_views: the header words, the view's 0x830 bytes, each distinct camera record ([view+0x18],
+   [L+0x3280] + 0x830 v, v < w L+0x3278 (their count): the header words, the view's 0x830 bytes, each distinct camera record ([view+0x18],
    [view+0x20]) 0x270 bytes, the view's DBX ([[L+0x1b70]+0x10] + 0x53d8 v + 0x1c0, cw_dbx) and its occluder O =
    [view+0x818] when non-null (cw_occluder); w L+0x3b14) */
 static void cw_views_dump(uint64_t l, uint64_t L) {
-    const uint64_t va = rd(L + 0x3280, 8);
-    hos_log("cullwalk: list %llu L %#llx [L+0x3270] %#llx [L+0x3280] %#llx views %u (cull_cpu_shapes w3); w L+0x3b14 %#llx at present %lld",
-            (unsigned long long)l, (unsigned long long)L, (unsigned long long)rd(L + 0x3270, 8), (unsigned long long)va, cw_views,
+    const uint64_t va = rd(L + 0x3280, 8), views = rd(L + 0x3278, 4) & 0xffffffff;
+    hos_log("cullwalk: list %llu L %#llx [L+0x3270] %#llx [L+0x3280] %#llx views %llu; w L+0x3b14 %#llx at present %lld",
+            (unsigned long long)l, (unsigned long long)L, (unsigned long long)rd(L + 0x3270, 8), (unsigned long long)va, (unsigned long long)views,
             (unsigned long long)(rd(L + 0x3b14, 4) & 0xffffffff), (long long)hos_present_count);
     static uint64_t cams[64];
     static int ncam;
-    for (uint64_t v = 0; v < cw_views && v < 64 && va != ~0ull && va; v++) {
+    for (uint64_t v = 0; v < views && v < 64 && va != ~0ull && va; v++) {
         const uint64_t w = va + 0x830 * v;
         uint8_t b[4] = {0xff, 0xff, 0xff, 0xff};
         sread(w, b, 4);
@@ -718,56 +711,13 @@ void diag_walk_frame(void) {
     hos_log("modelwalk: done");
 }
 
-/* debug.cullplanes (diagnosis only): in cull_cpu_shapes, at its per-cascade test (after 0x800a0468, x25 = the culling
-   view V), the first time at each of the presents debug.dump - 1 and debug.dump: per shadow c < [V+0xd58], F = [V+0xd60]
-   + c x 0x15d0: F+0x159c, the cascade count F+0x250, F+0x388, and per cascade k < F+0x250 the record R = [F+0x390] +
-   k' x 0x628: its slice R+0x144 / R+0x154, R+0x178..0x180, the skip float [V+0xd88 + 8k], and the planes (R+0x490 the
-   count, R+0x494 the planes) (shadows.md "Recipe: the per-cascade CPU cull") */
+/* (a guest float; 0 when unreadable) */
 static float rf(uint64_t a) {
     const uint64_t v = rd(a, 4);
     float f = 0;
     const uint32_t w = (uint32_t)v;
     if (v != ~0ull) memcpy(&f, &w, 4);
     return f;
-}
-PATCH_AT(0x800a0468, word(0x121c06b5), after, none, diag_cullplanes, x25) {
-    static int on = -1;
-    static long long at;
-    if (on < 0) {
-        const char *p = setting_str(SET_DBG_DUMP);
-        at = p && *p ? atoll(p) : -1;
-        on = setting_bool(SET_DBG_CULLPLANES) && at > 0;
-    }
-    if (!on) return;
-    static long long done[2] = {-1, -1};
-    const long long pc = hos_present_count;
-    const int slot = pc == at - 1 ? 0 : pc == at ? 1 : -1;
-    if (slot < 0 || done[slot] == pc) return;
-    done[slot] = pc;
-    const uint64_t V = x25, nsh = rd(V + 0xd58, 4), fb = rd(V + 0xd60, 8);
-    uint8_t v39 = 0xff;
-    sread(V + 0x3b39, &v39, 1);
-    hos_log("cullplanes: present %lld V %#llx shadows %llu at %#llx; V+0x3b2c %#llx V+0x3b39 %u", pc, (unsigned long long)V, (unsigned long long)nsh,
-            (unsigned long long)fb, (unsigned long long)rd(V + 0x3b2c, 4), v39);
-    for (uint64_t c = 0; c < nsh && c < 4 && fb != ~0ull; c++) {
-        const uint64_t F = fb + c * 0x15d0;
-        uint8_t b159c = 0xff;
-        sread(F + 0x159c, &b159c, 1);
-        const uint64_t n = rd(F + 0x250, 4), nrec = rd(F + 0x388, 4), rb = rd(F + 0x390, 8);
-        hos_log("cullplanes:  shadow %llu F %#llx F+0x159c %u cascades %llu F+0x388 %llu records %#llx F+0x2b0 %#llx", (unsigned long long)c,
-                (unsigned long long)F, b159c, (unsigned long long)n, (unsigned long long)nrec, (unsigned long long)rb,
-                (unsigned long long)rd(F + 0x2b0, 4));
-        for (uint64_t k = 0; k < n && k < 8 && rb != ~0ull; k++) {
-            const uint64_t R = rb + (k < nrec ? k : 0) * 0x628, np = rd(R + 0x490, 4);
-            hos_log("cullplanes:   cascade %llu R %#llx slice %g %g L-row %g %g %g skip %g planes %llu", (unsigned long long)k,
-                    (unsigned long long)R, rf(R + 0x144), rf(R + 0x154), rf(R + 0x178), rf(R + 0x17c), rf(R + 0x180),
-                    rf(V + 0xd88 + 8 * k), (unsigned long long)np);
-            for (uint64_t i = 0; i < np && i < 24; i++) {
-                const uint64_t p = R + 0x494 + 16 * i;
-                hos_log("cullplanes:    plane %llu n %g %g %g d %g", (unsigned long long)i, rf(p), rf(p + 4), rf(p + 8), rf(p + 12));
-            }
-        }
-    }
 }
 
 /* ---- debug.modelwalk's load and draw sites (shadows.md "Recipe: instanced models", "The per-instance draw test") ---- */
@@ -1046,67 +996,7 @@ PATCH_AT(0x80431a60, word(0x360001a0), before, none, diag_bake_match, x0, x21) {
     hos_log("bakeresolve: match w0 %#x x21 %#llx w[x21+8] %#llx at present %lld", (unsigned)x0, (unsigned long long)x21,
             (unsigned long long)rd(x21 + 8, 4), (long long)hos_present_count);
 }
-/* (f_83b0dcd0's store 0x83b0dda8 (stp s0, s1, [x9, #4]; s0, s1 = [x1] at the entry), at the next instruction: x0 (w0 =
-   0x100 here, set at 0x83b0dd90), x8, x9, x17, x18 and the 16 bytes at x9 after the store) */
-PATCH_AT(0x83b0ddac, word(0xb9000d3f), before, none, diag_bake_ubo, x0, x8, x9, x17, x18) {
-    static int n;
-    if (!modelwalk_on() || !bake_cap(&n)) return;
-    hos_log("bakeubo: x0 %#llx x8 %#llx x9 %#llx w17 %#x w18 %#x [x9] %#llx %g %g at present %lld", (unsigned long long)x0, (unsigned long long)x8,
-            (unsigned long long)x9, (unsigned)x17, (unsigned)x18, (unsigned long long)rd(x9, 4), rf(x9 + 4), rf(x9 + 8), (long long)hos_present_count);
-}
 
-/* (shape_block_lod_seed_write 0x800a9540, at entry (ldrsw x8, [x0]): the units [x0+8] + 32i, i < w[x0]; per unit the
-   item model m = [unit+8], x19 = [m+0x18], the seed word [x19+8]. At debug.dump's present, once per model: its name,
-   x19 (and whether in the image), [x19+8], [x19], [x19+0x58], x19's strings. The first Land_HrlField_CastleGate_A_01
-   seen (any present) sets the debug.watch root $seed = its x19) */
-PATCH_AT(0x800a9540, word(0xb9800008), before, none, diag_seed_unit, x0, x29, x30) {
-    if (!modelwalk_on()) return;
-    const int dump = diag_dump_present() >= 0 && hos_present_count == diag_dump_present();
-    static int rooted, early;
-    const uint64_t n = rd(x0, 4), units = rd(x0 + 8, 8);
-    if (early < 50) {
-        early++;
-        char nm[96];
-        model_name(units == ~0ull ? ~0ull : rd(units + 8, 8), nm, sizeof nm);
-        hos_log("seedunit: early call at present %lld: units %llu at %#llx, the first's model %s", (long long)hos_present_count,
-                (unsigned long long)(n & 0xffffffff), (unsigned long long)units, nm);
-    }
-    if (n == ~0ull || units == ~0ull) return;
-    for (uint64_t i = 0; i < (n & 0xffffffff) && i < 4096; i++) {
-        const uint64_t unit = units + 32 * i, m = rd(unit + 8, 8), x19 = m == ~0ull ? ~0ull : rd(m + 0x18, 8);
-        if (m == ~0ull || !m || x19 == ~0ull) continue;
-        if (rooted && !dump) continue;
-        char name[96];
-        model_name(m, name, sizeof name);
-        if (!rooted && (float)(uint32_t)rd(x19 + 8, 4) * 0x1p-32f == 0.4390580654144287f) {   /* (CastleGate_A_01's c4 +0x34 in verify_hf_seed) */
-            rooted = 1;
-            char chain[256], names[400];
-            lr_chain(chain, sizeof chain, x29, x30, 4);
-            object_strings(x19, names, sizeof names);
-            hos_log("seedunit: u 0x70661c00 at unit %llu %#llx m %#llx x19 %#llx [x19] %#llx%s; m's strings follow; %s", (unsigned long long)i,
-                    (unsigned long long)unit, (unsigned long long)m, (unsigned long long)x19, (unsigned long long)guest_of(rd(x19, 8)), names, chain);
-            object_strings(m, names, sizeof names);
-            hos_log("seedunit: m %#llx [m] %#llx%s", (unsigned long long)m, (unsigned long long)guest_of(rd(m, 8)), names);
-            texwatch_root_set("seed", x19);
-            seed_calls_log(x19);
-            hos_log("seedunit: $seed = %#llx (%s model %#llx) at present %lld, [x19+8] %#llx", (unsigned long long)x19, name,
-                    (unsigned long long)m, (long long)hos_present_count, (unsigned long long)rd(x19 + 8, 4));
-        }
-        if (!dump) continue;
-        static uint64_t seen[4096];
-        static int nseen;
-        int known = 0;
-        for (int k = 0; k < nseen; k++) known |= seen[k] == m;
-        if (known || nseen >= 4096) continue;
-        seen[nseen++] = m;
-        char chain[256], names[400];
-        lr_chain(chain, sizeof chain, x29, x30, 3);
-        object_strings(x19, names, sizeof names);
-        hos_log("seedunit: model %#llx %s unit %#llx x19 %#llx (guest %#llx) [x19+8] %#llx [x19] %#llx [x19+0x58] %#llx%s; %s",
-                (unsigned long long)m, name, (unsigned long long)unit, (unsigned long long)x19, (unsigned long long)guest_of(x19),
-                (unsigned long long)rd(x19 + 8, 4), (unsigned long long)guest_of(rd(x19, 8)), (unsigned long long)rd(x19 + 0x58, 8), names, chain);
-    }
-}
 
 /* (model_component_calc at 0x82dfc17c (ldr s9, [x20, #0x64]), after the node chain: x27 the component a0, x20 the last
    node n, x21 the model holder. At debug.dump's present, per component: the actor's strings, n's vtable and f[n+0x64],
@@ -1273,23 +1163,6 @@ PATCH_AT(0x832c53d4, word(0xb000cec8), before, none, diag_player_g2ac, x8) {
             (unsigned long long)rd(x8 + 0x188c, 4));
 }
 
-/* (cull_cpu_shapes 0x8009bb80 (pacibsp): x0, w1 the cull flags, w2, w3 the view count. Once per distinct (w1, w3) at any
-   present, with x0, w2 and the lr chain; at debug.dump's present the largest w3 is kept for cw_views_dump) */
-PATCH_AT(0x8009bb80, word(0xd503237f), before, none, diag_cull_flags, x0, x1, x2, x3, x29, x30) {
-    if (!modelwalk_on()) return;
-    if (at_dump() && (uint32_t)x3 > cw_views) cw_views = (uint32_t)x3;
-    static uint64_t pairs[256];
-    static int npairs;
-    const uint64_t key = (uint64_t)(uint32_t)x1 << 32 | (uint32_t)x3;
-    for (int i = 0; i < npairs; i++)
-        if (pairs[i] == key) return;
-    if (npairs >= 256) return;
-    pairs[npairs++] = key;
-    char chain[256];
-    lr_chain(chain, sizeof chain, x29, x30, 4);
-    hos_log("cullflags: w1 %#x w3 %u (x0 %#llx w2 %#x) first at present %lld; %s", (unsigned)x1, (unsigned)x3, (unsigned long long)x0, (unsigned)x2,
-            (long long)hos_present_count, chain);
-}
 
 /* (the bake record base B a ModelElement's sub-entry gets: per distinct (base object, ME), at most 4000 lines, any present:
    the object, w at the base (W+0x28 or DE+0x14), [obj+8], ME, w ME+0x20, w ME+0x24, ME+0x28 (q and its string), ME+0x30's
