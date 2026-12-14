@@ -129,7 +129,7 @@ void PreActorBakes::UpdateOwn(u32 list, ActorSlot* pSlot, gsys::ModelInstance* p
     nn::os::LockMutex(&mutex);
     const u32 index = AcquireIndex(*pSlot);
     if (index != ActorSlot::NoBakeIndex) {
-        if (pSlot->flags98 & ActorSlot::Flag98_Baked) UpdateBake(index, list, *pInstance, *pModel);
+        if (pSlot->stateFlags & ActorSlot::State_Baked) UpdateBake(index, list, *pInstance, *pModel);
         if (s_pBakeSystem->hasProbePoints == 1) UpdateProbePoint(index, list, *pModel, *s_pBakeSystem);
     }
     nn::os::UnlockMutex(&mutex);

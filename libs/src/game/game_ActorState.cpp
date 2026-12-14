@@ -55,19 +55,19 @@ void NotifyMaps(const ActorSlot& slot, bool isPresent) {
 }
 
 bool IsHidden(const ActorSlot& slot) {
-    return (slot.flags98 & (ActorSlot::Flag98_HiddenMask | ActorSlot::Flag98_Unk31)) != 0;
+    return (slot.stateFlags & (ActorSlot::State_HiddenMask | ActorSlot::State_Unk31)) != 0;
 }
 
 ActorStateResult TryResetActorState(ActorSlot& slot, u32 mode, u32* pOld, u32* pNew) {
-    const u32 kept = mode == 0 ? ~ActorSlot::Flag98_StateMask : ~ActorSlot::Flag98_StateMask | ActorSlot::Flag98_Unk7;
-    nn::os::AtomicRef<u32> flags(slot.flags98);
+    const u32 kept = mode == 0 ? ~ActorSlot::State_ResetMask : ~ActorSlot::State_ResetMask | ActorSlot::State_Unk7;
+    nn::os::AtomicRef<u32> flags(slot.stateFlags);
     u32 old = flags.load();
     do {
-        if ((old & ActorSlot::Flag98_KeepsStateMask) != 0) return ActorStateResult::kKept;
-        if (mode == 2 && (old & ActorSlot::Flag98_Unk7) != 0) return ActorStateResult::kKept;
-        if ((old & ActorSlot::Flag98_Unk18) != 0) return ActorStateResult::kBusy;
+        if ((old & ActorSlot::State_KeepsStateMask) != 0) return ActorStateResult::kKept;
+        if (mode == 2 && (old & ActorSlot::State_Unk7) != 0) return ActorStateResult::kKept;
+        if ((old & ActorSlot::State_Unk18) != 0) return ActorStateResult::kBusy;
         if (slot.actor != 0) {
-            return (old & ActorSlot::Flag98_Unk19) != 0 ? ActorStateResult::kBusy : ActorStateResult::kHasActor;
+            return (old & ActorSlot::State_Unk19) != 0 ? ActorStateResult::kBusy : ActorStateResult::kHasActor;
         }
     } while (!flags.compare_exchange_weak(old, old & kept));
     *pOld = old;
@@ -119,7 +119,7 @@ void MapPlacements::SetPresent(u64 hash, bool isPresent) {
 
 void NotifyActorShown(ActorSlot& slot) {
     const bool hasActor = slot.actor != 0 && (slot.actor & 1) == 0;
-    if (!hasActor && (slot.flags98 & ActorSlot::Flag98_NotToldMask) != 0) return;
+    if (!hasActor && (slot.stateFlags & ActorSlot::State_NotToldMask) != 0) return;
     NotifyMaps(slot, true);
     if (!IsHidden(slot)) SetGroupPresence(slot.hash, true);
     if (slot.pListener != nullptr) slot.pListener->OnPresenceChanged(true);
@@ -136,8 +136,8 @@ ActorStateResult ResetActorState(ActorSlot& slot, u32 mode) {
     u32 newFlags = 0;
     const ActorStateResult result = TryResetActorState(slot, mode, &oldFlags, &newFlags);
     if (result != ActorStateResult::kReset) return result;
-    nn::os::AtomicRef<u32>(slot.flags98).fetch_or(ActorSlot::Flag98_Placed);
-    if ((oldFlags & ActorSlot::Flag98_HiddenMask) != 0 && (newFlags & ActorSlot::Flag98_HiddenMask) == 0) {
+    nn::os::AtomicRef<u32>(slot.stateFlags).fetch_or(ActorSlot::State_Placed);
+    if ((oldFlags & ActorSlot::State_HiddenMask) != 0 && (newFlags & ActorSlot::State_HiddenMask) == 0) {
         NotifyActorShown(slot);
     }
     return result;

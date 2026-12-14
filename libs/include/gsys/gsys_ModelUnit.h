@@ -1739,7 +1739,7 @@ static_assert(NN_OFFSETOF(ResourceSlot, status) == 0x3c);
 
 /// The instance's model resource ([instance+0x18]).
 struct LodInstanceResource {
-    static constexpr u32 Flag_LodSeedWritten = 1u << 20;   // WriteShapeBlockLodSeed's (game::ActorSlot::flags14)
+    static constexpr u32 Flag_LodSeedWritten = 1u << 20;   // WriteShapeBlockLodSeed's (game::ActorSlot::flags)
 
     u8 reserved00[8] = {};              // +0x00
     u32 placementHash = 0;              // +0x08

@@ -87,7 +87,7 @@ const ActorSlot* GetReferringSlot(const ActorSlot& slot) {
 }
 
 bool IsDisplayed(const ActorSlot& slot) {
-    return (slot.flags98 & ActorSlot::Flag98_DisplayMask) == ActorSlot::Flag98_DisplayValue;
+    return (slot.stateFlags & ActorSlot::State_DisplayMask) == ActorSlot::State_DisplayValue;
 }
 
 /// The types sort by it, the lowest first (a NaN distance stays NaN).
@@ -152,11 +152,11 @@ void PreActorRenderer::CollectSlots(const sead::Buffer<ActorSlot*>& frameSlots, 
 
     for (s32 i = 0; i < frameSlots.size(); ++i) {
         ActorSlot& slot = *frameSlots[i];
-        if ((slot.flags98 & ActorSlot::Flag98_PreActor) == 0 || slot.pRenderInfo == nullptr) continue;
+        if ((slot.stateFlags & ActorSlot::State_PreActor) == 0 || slot.pRenderInfo == nullptr) continue;
         if ((slot.pRenderInfo->flags & PreActorRenderInfo::Flag_Drawable) == 0) continue;
         if ((slot.pRenderInfo->flags & PreActorRenderInfo::Flag_Loaded) == 0) JudgeTypeLoad(slot, judge);
 
-        if ((slot.flags98 & ActorSlot::Flag98_CollectMask) != ActorSlot::Flag98_CollectValue) continue;
+        if ((slot.stateFlags & ActorSlot::State_CollectMask) != ActorSlot::State_CollectValue) continue;
         if (slotCount >= slotCapacity || !MarkUsed(*slot.pRenderInfo)) continue;
         if (slotCount < slotCapacity) ppSlots[slotCount++] = &slot;
 

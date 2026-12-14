@@ -288,7 +288,7 @@ private:
     void FillGroup(PreActorGroup& group, u32 listIndex, PreActorParentList* pParents, PreActorBakes& bakes);
     void FillRecord(PreActorRecord& record, gsys::ModelInstance& instance, ActorSlot& slot, bool hasModel,
                     u32 listIndex) const;
-    /// The instance's draw flag, and the placement's Flag98_Unk14 when the placement that refers to it hides it
+    /// The instance's draw flag, and the placement's State_Unk14 when the placement that refers to it hides it
     void SetDrawn(gsys::ModelInstance& instance, ActorSlot& slot) const;
     /// The callback told, and the filled list's models into its group
     void FinishList(u32 listIndex, s32 recordCount);

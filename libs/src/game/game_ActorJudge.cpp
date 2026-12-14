@@ -73,17 +73,17 @@ f32 GetPlacementRadiusOffset(const ActorSlot& slot) {
         default:
             break;
     }
-    if ((slot.flags9c & ActorSlot::Flag9c_NearOffset) == 0) return 0.0f;
+    if ((slot.radiusFlags & ActorSlot::Radius_NearOffset) == 0) return 0.0f;
     return slot.hash == 0x37ecab662853c6c8 ? 70.0f : 50.0f;
 }
 
 /// The slots the stack links do not hide
 bool IgnoresStackLinks(const ActorSlot& slot) {
-    if ((slot.flags14 & ActorSlot::Flag14_NoStackLink) != 0) return true;
+    if ((slot.flags & ActorSlot::Flag_NoStackLink) != 0) return true;
     if ((slot.pInfo->flags & (ActorInfo::Flag_StackedOnReference | ActorInfo::Flag_Unk20)) != 0) return true;
-    if ((slot.flags98 & ActorSlot::Flag98_CollectMask) == ActorSlot::Flag98_CollectValue) return true;
-    if ((slot.flags98 & ActorSlot::Flag98_Unk19) != 0 && (slot.flags98 & ActorSlot::Flag98_Placed) == 0) return true;
-    return (slot.flags98 & ActorSlot::Flag98_Unk22) != 0;
+    if ((slot.stateFlags & ActorSlot::State_CollectMask) == ActorSlot::State_CollectValue) return true;
+    if ((slot.stateFlags & ActorSlot::State_Unk19) != 0 && (slot.stateFlags & ActorSlot::State_Placed) == 0) return true;
+    return (slot.stateFlags & ActorSlot::State_Unk22) != 0;
 }
 
 /// True when every placement it is stacked on is present; remembers when it has no stack link.
@@ -98,8 +98,8 @@ bool AreStackTargetsPresent(ActorSlot& slot) {
             hasStackLink = true;
             const ActorSlot* pTarget = link.pTarget;
             if (pTarget != nullptr &&
-                ((pTarget->flags98 & (ActorSlot::Flag98_HiddenMask | ActorSlot::Flag98_Unk21)) != 0 ||
-                 (pTarget->flags14 & ActorSlot::Flag14_Unk8) != 0)) {
+                ((pTarget->stateFlags & (ActorSlot::State_HiddenMask | ActorSlot::State_Unk21)) != 0 ||
+                 (pTarget->flags & ActorSlot::Flag_Unk8) != 0)) {
                 isPresent = false;
             }
         }
@@ -108,9 +108,9 @@ bool AreStackTargetsPresent(ActorSlot& slot) {
         if (table.pLinks[index < table.count ? index : 0].pSource != link.pSource) break;
     }
     if (hasStackLink) {
-        ClearFlags(slot.flags14, ActorSlot::Flag14_NoStackLink);
+        ClearFlags(slot.flags, ActorSlot::Flag_NoStackLink);
     } else {
-        SetFlags(slot.flags14, ActorSlot::Flag14_NoStackLink);
+        SetFlags(slot.flags, ActorSlot::Flag_NoStackLink);
     }
     return isPresent;
 }
@@ -155,7 +155,7 @@ bool TestActorPointDistance(f32 radius, const nn::util::Float3& point, const nn:
 f32 ScaleActorRadius(f32 radius, const nn::util::Float3& scale, const ActorSlot& slot) {
     const ActorInfo& info = *slot.pInfo;
     if ((info.flags & ActorInfo::Flag_PlacementScaleType) != 0) {
-        const u32 type = slot.flags9c >> ActorSlot::Flag9c_ScaleTypeShift & 7u;
+        const u32 type = slot.radiusFlags >> ActorSlot::ScaleTypeShift & 7u;
         if (type == 0) return radius + MaxComponent(scale);
         if (type == 1) return radius + Length(scale);
     }
@@ -186,20 +186,20 @@ f32 ScaleActorRadius(f32 radius, const nn::util::Float3& scale, const ActorSlot&
 void UpdateActorCondition(ActorSlot& slot) {
     const GameData& gameData = GetGameData();
     bool value;
-    const bool isFound = (slot.flags14 & ActorSlot::Flag14_ConditionIsExpression) != 0
+    const bool isFound = (slot.flags & ActorSlot::Flag_ConditionIsExpression) != 0
                              ? gameData.EvaluateExpression(&value, slot.conditionHash)
                              : gameData.GetBool(&value, slot.conditionHash);
     if (!isFound) return;
 
-    const bool isInverted = (slot.flags14 & ActorSlot::Flag14_ConditionInverted) != 0;
+    const bool isInverted = (slot.flags & ActorSlot::Flag_ConditionInverted) != 0;
     if (value != isInverted) {
-        const u32 old = ClearFlags(slot.flags98, ActorSlot::Flag98_ConditionHidden);
-        if ((old & ActorSlot::Flag98_ConditionHidden) == 0) return;
-        if ((old & ActorSlot::Flag98_HiddenMask) == ActorSlot::Flag98_ConditionHidden) NotifyActorShown(slot);
+        const u32 old = ClearFlags(slot.stateFlags, ActorSlot::State_ConditionHidden);
+        if ((old & ActorSlot::State_ConditionHidden) == 0) return;
+        if ((old & ActorSlot::State_HiddenMask) == ActorSlot::State_ConditionHidden) NotifyActorShown(slot);
         ResetActorState(slot, 0);
     } else {
-        const u32 old = SetFlags(slot.flags98, ActorSlot::Flag98_ConditionHidden);
-        if ((old & ActorSlot::Flag98_HiddenMask) == 0) NotifyActorHidden(slot);
+        const u32 old = SetFlags(slot.stateFlags, ActorSlot::State_ConditionHidden);
+        if ((old & ActorSlot::State_HiddenMask) == 0) NotifyActorHidden(slot);
     }
 }
 
@@ -222,16 +222,16 @@ void BindPreActor(ActorSlot& slot, const ActorInfo* pInfo, PreActorRenderInfo* p
                      (pRenderInfo->flags & PreActorRenderInfo::Flag_Drawable) != 0;
     }
     if (isPreActor) {
-        SetFlags(slot.flags98, ActorSlot::Flag98_PreActor);
+        SetFlags(slot.stateFlags, ActorSlot::State_PreActor);
     } else {
-        ClearFlags(slot.flags98, ActorSlot::Flag98_PreActor);
+        ClearFlags(slot.stateFlags, ActorSlot::State_PreActor);
     }
     if ((pInfo->flags & ActorInfo::Flag_Unk20) != 0) {
-        SetFlags(slot.flags98, ActorSlot::Flag98_Unk21);
+        SetFlags(slot.stateFlags, ActorSlot::State_Unk21);
     } else {
-        ClearFlags(slot.flags98, ActorSlot::Flag98_Unk21);
+        ClearFlags(slot.stateFlags, ActorSlot::State_Unk21);
     }
-    if ((slot.flags98 & ActorSlot::Flag98_PreActor) != 0) SetFlags(slot.flags98, ActorSlot::Flag98_Placed);
+    if ((slot.stateFlags & ActorSlot::State_PreActor) != 0) SetFlags(slot.stateFlags, ActorSlot::State_Placed);
 }
 
 void ActorJudgePoints::Set(const nn::util::Float3& position, s32 index) {
@@ -294,7 +294,7 @@ const ActorSaveEntry* GameData::FindSaveEntry(u64 hash) const {
 bool ActorJudge::JudgePresenceDistance(const ActorSlot& slot, const nn::util::Float3& position, bool testArea,
                                        f32 radiusMargin) const {
     const ActorInfo& info = *slot.pInfo;
-    if (testArea && (slot.flags98 & ActorSlot::Flag98_Unk22) == 0 && (info.flags & ActorInfo::Flag_NoAreaTest) == 0 &&
+    if (testArea && (slot.stateFlags & ActorSlot::State_Unk22) == 0 && (info.flags & ActorInfo::Flag_NoAreaTest) == 0 &&
         IsActorAreaExcluded(position, slot.hash)) {
         return false;
     }
@@ -304,7 +304,7 @@ bool ActorJudge::JudgePresenceDistance(const ActorSlot& slot, const nn::util::Fl
     if (const ActorInfoRow* pRow = info.pRow) {
         radius = pRow->displayRadius;
         type = pRow->displayRadiusDistanceType;
-        if ((slot.flags9c & ActorSlot::Flag9c_DisplayRadiusOnly) == 0) {
+        if ((slot.radiusFlags & ActorSlot::Radius_DisplayOnly) == 0) {
             const bool hasCreateRadius = pRow->createRadiusOffset >= 0.0f && pRow->calcRadius >= 0.0f;
             const f32 createRadius = hasCreateRadius ? pRow->createRadiusOffset + pRow->calcRadius : -1.0f;
             if ((info.flags & ActorInfo::Flag_UsePreActorRenderer) != 0) {
@@ -331,7 +331,7 @@ bool ActorJudge::JudgePresenceDistance(const ActorSlot& slot, const nn::util::Fl
 
     if (radius < 0.0f) return true;
     radius = ScaleActorRadius(radius, slot.scale, slot);
-    const bool isFar = (slot.flags9c & ActorSlot::Flag9c_FarOffset) != 0 && (flags & Flag_FarOffset) != 0;
+    const bool isFar = (slot.radiusFlags & ActorSlot::Radius_FarOffset) != 0 && (flags & Flag_FarOffset) != 0;
     radius += radiusMargin + (isFar ? -250.0f : GetPlacementRadiusOffset(slot));
     if (HasValue(slot.radiusOffset)) radius += slot.radiusOffset;
     radius = Max(radius, 0.0f);
@@ -351,15 +351,15 @@ bool ActorJudge::JudgePresenceDistance(const ActorSlot& slot, const nn::util::Fl
 
 bool ActorJudge::JudgePresence(ActorSlot& slot) {
     if (IsHiddenInWorldMode(slot.pInfo)) return false;
-    if ((slot.flags14 & ActorSlot::Flag14_HasCondition) != 0) {
+    if ((slot.flags & ActorSlot::Flag_HasCondition) != 0) {
         if (slot.conditionHash != 0) UpdateActorCondition(slot);
-        if ((slot.flags98 & ActorSlot::Flag98_ConditionHidden) != 0) return false;
+        if ((slot.stateFlags & ActorSlot::State_ConditionHidden) != 0) return false;
     }
-    if ((slot.flags14 & ActorSlot::Flag14_InSaveTable) != 0 && slot.hash != 0) {
+    if ((slot.flags & ActorSlot::Flag_InSaveTable) != 0 && slot.hash != 0) {
         const ActorSaveEntry* pEntry = GetGameData().FindSaveEntry(slot.hash);
         if (pEntry != nullptr && pEntry->isHidden == 1) {
-            const u32 old = SetFlags(slot.flags98, ActorSlot::Flag98_SaveHidden);
-            if ((old & ActorSlot::Flag98_HiddenMask) == 0) NotifyActorHidden(slot);
+            const u32 old = SetFlags(slot.stateFlags, ActorSlot::State_SaveHidden);
+            if ((old & ActorSlot::State_HiddenMask) == 0) NotifyActorHidden(slot);
             return false;
         }
     }
@@ -368,14 +368,14 @@ bool ActorJudge::JudgePresence(ActorSlot& slot) {
         if ((infoFlags & ActorInfo::Flag_StackedOnReference) != 0) return false;
         return (infoFlags & (ActorInfo::Flag_Unk20 | ActorInfo::Flag_UsePreActorRenderer)) != ActorInfo::Flag_Unk20;
     }
-    if ((slot.flags98 & (ActorSlot::Flag98_Unk23 | ActorSlot::Flag98_Unk2)) != 0) return true;
+    if ((slot.stateFlags & (ActorSlot::State_Unk23 | ActorSlot::State_Unk2)) != 0) return true;
     return JudgePresenceDistance(slot, slot.position, false, 0.0f);
 }
 
 bool ActorJudge::JudgeLoadOwn(ActorSlot& slot) {
-    if ((slot.flags14 & ActorSlot::Flag14_HasCondition) != 0) {
+    if ((slot.flags & ActorSlot::Flag_HasCondition) != 0) {
         if (slot.conditionHash != 0) UpdateActorCondition(slot);
-        if ((slot.flags98 & ActorSlot::Flag98_ConditionHidden) != 0) return false;
+        if ((slot.stateFlags & ActorSlot::State_ConditionHidden) != 0) return false;
     }
     const ActorInfoRow* pRow = slot.pInfo->pRow;
     if (pRow == nullptr || pRow->loadRadius < 0.0f) return true;
@@ -393,7 +393,7 @@ bool ActorJudge::JudgeLoadOwn(ActorSlot& slot) {
 }
 
 f32 ActorJudge::GetLoadDistanceOwn(const ActorSlot& slot) const {
-    if ((slot.flags9c & ActorSlot::Flag9c_LoadDistanceZero) != 0) return 0.0f;
+    if ((slot.radiusFlags & ActorSlot::Radius_LoadDistanceZero) != 0) return 0.0f;
     f32 nearest = std::numeric_limits<f32>::max();
     for (s32 i = 0; i < ActorJudgePoints::Count; ++i) {
         if (i == kSkippedPoint) continue;
@@ -406,20 +406,20 @@ f32 ActorJudge::GetLoadDistanceOwn(const ActorSlot& slot) const {
 }
 
 bool ActorJudge::JudgeDisplay(ActorSlot& slot) {
-    if ((slot.flags9c & ActorSlot::Flag9c_DisplayRadiusOnly) != 0) return false;
+    if ((slot.radiusFlags & ActorSlot::Radius_DisplayOnly) != 0) return false;
     if (IsHiddenInWorldMode(slot.pInfo)) return false;
     if (slot.conditionHash != 0) UpdateActorCondition(slot);
-    if ((slot.flags14 & ActorSlot::Flag14_HasCondition) != 0 &&
-        (slot.flags98 & ActorSlot::Flag98_ConditionHidden) != 0) {
+    if ((slot.flags & ActorSlot::Flag_HasCondition) != 0 &&
+        (slot.stateFlags & ActorSlot::State_ConditionHidden) != 0) {
         return false;
     }
     PrecomputedCulling& culling = *GetPrecomputedCulling();
     if (culling.IsHidden(slot.hash)) return false;
 
-    if ((slot.flags98 & ActorSlot::Flag98_Unk15) != 0) {
+    if ((slot.stateFlags & ActorSlot::State_Unk15) != 0) {
         return IgnoresStackLinks(slot) || AreStackTargetsPresent(slot);
     }
-    if ((slot.flags98 & ActorSlot::Flag98_Unk14) != 0 &&
+    if ((slot.stateFlags & ActorSlot::State_Unk14) != 0 &&
         (slot.pInfo->flags & ActorInfo::Flag_StackedOnReference) != 0) {
         UpdateReferringCondition(slot);
     }

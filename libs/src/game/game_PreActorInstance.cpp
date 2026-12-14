@@ -19,7 +19,7 @@ void PreActorRenderInfo::UpdateInstanceFade(gsys::ModelInstance& instance) const
     ActorSlot* pSlot = GetInstanceSlot(instance);
     if (pSlot == nullptr) return;
     if (pSlot->pInfo == nullptr ||
-        (pSlot->flags98 & ActorSlot::Flag98_DisplayMask) != ActorSlot::Flag98_DisplayValue) {
+        (pSlot->stateFlags & ActorSlot::State_DisplayMask) != ActorSlot::State_DisplayValue) {
         instance.SetOpacity(1.0f);
         instance.flags &= static_cast<u16>(~Fades);
         pSlot->fade = WholeFade;
