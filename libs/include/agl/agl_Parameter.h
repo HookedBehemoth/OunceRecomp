@@ -131,6 +131,84 @@ const V& GetInheritedValue(const T* pObj, V T::*pValue, u8 T::*pOwn, const Param
     return FindParameterOwner(pObj, pOwn, type)->*pValue;
 }
 
+template <typename>
+struct MemberPointerTraits;
+template <typename C, typename V>
+struct MemberPointerTraits<V C::*> {
+    using Class = C;
+    using Value = V;
+};
+
+/// A value of a parameter class (a pointer to the member) and its own byte
+template <auto Value, auto Own>
+struct Inherit {
+    static_assert(__is_same(typename MemberPointerTraits<decltype(Own)>::Value, u8), "an own byte is a u8");
+    static_assert(__is_same(typename MemberPointerTraits<decltype(Value)>::Class,
+                            typename MemberPointerTraits<decltype(Own)>::Class),
+                  "a value and its own byte are of one class");
+};
+
+template <auto A, auto B>
+constexpr bool IsSameMember() {
+    if constexpr (__is_same(decltype(A), decltype(B))) return A == B;
+    else return false;
+}
+
+/// A parameter class's schema: the type id of its `$parent` cast (null: the class's objects carry it) and each value
+/// the `$parent` chain can hold, with its own byte. Declared next to the class as
+/// `agl::utl::InheritTable<...> InheritedValues(const Class*);` (found by argument-dependent lookup; only its type is
+/// used), in the order of the game's field visitor for the class (the order of the own bytes). Each value and each own
+/// byte is in it once.
+template <const ParameterTypeId* Type, typename... Entries>
+struct InheritTable;
+template <const ParameterTypeId* Type, auto... Values, auto... Owns>
+struct InheritTable<Type, Inherit<Values, Owns>...> {
+    static constexpr const ParameterTypeId* kType = Type;
+
+    template <auto Value>
+    static constexpr int CountOfValue() { return (0 + ... + (IsSameMember<Value, Values>() ? 1 : 0)); }
+    template <auto Own>
+    static constexpr int CountOfOwn() { return (0 + ... + (IsSameMember<Own, Owns>() ? 1 : 0)); }
+    static_assert(((CountOfValue<Values>() == 1) && ...), "a value is in the table twice");
+    static_assert(((CountOfOwn<Owns>() == 1) && ...), "an own byte is paired with two values");
+
+    /// The own byte of a value of the table
+    template <auto Value>
+    static constexpr auto OwnOf() {
+        static_assert(CountOfValue<Value>() == 1, "the value is not in its class's InheritedValues");
+        u8 MemberPointerTraits<decltype(Value)>::Class::*own = nullptr;
+        ((IsSameMember<Value, Values>() ? (void)(own = Owns) : (void)0), ...);
+        return own;
+    }
+};
+
+/// A parameter object whose class has a schema (InheritedValues, see InheritTable). Base: the class it extends (a
+/// class with a schema of its own, or the header).
+template <typename Derived, typename Base = ParameterObjHeader>
+struct InheritedParameterObj : Base {
+    /// A value of the class or of a class it extends (Value: a pointer to the member) as the `$parent` chain holds it:
+    /// the value of the first object of the chain whose own byte for it is set, else the last's. The own byte and the
+    /// parent cast's type id are those of the value's class's InheritedValues.
+    template <auto Value>
+    const auto& Inherited() const {
+        using Class = typename MemberPointerTraits<decltype(Value)>::Class;
+        static_assert(__is_base_of(Class, Derived), "the value is not one of the object's class");
+        using Table = decltype(InheritedValues(static_cast<const Class*>(nullptr)));
+        static_assert(Table::kType != nullptr, "the class's objects carry its type id: Inherited<Value>(type)");
+        const Class* pObj = static_cast<const Derived*>(this);
+        return GetInheritedValue(pObj, Value, Table::template OwnOf<Value>(), *Table::kType);
+    }
+    /// The same with the parent cast's type id of a class whose objects carry it
+    template <auto Value>
+    const auto& Inherited(const ParameterTypeId& type) const {
+        using Class = typename MemberPointerTraits<decltype(Value)>::Class;
+        static_assert(__is_base_of(Class, Derived), "the value is not one of the object's class");
+        using Table = decltype(InheritedValues(static_cast<const Class*>(nullptr)));
+        const Class* pObj = static_cast<const Derived*>(this);
+        return GetInheritedValue(pObj, Value, Table::template OwnOf<Value>(), type);
+    }
+};
+
 struct BymlIter {
     const u8* pFile = nullptr;
     u32 nodeOffset = 0;
