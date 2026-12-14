@@ -83,8 +83,8 @@ static_assert(sizeof(VolumeMaskLayer) == 0x2c);
 struct VolumeMask {
     u8 reserved000[0x208] = {};
     u32 shadowLevel = 0;                            // +0x208: 0: the shadow is sampled as it is, else a copy this often halved
-    u8 reduceOption = 0;                            // +0x20c: VolumeMaskReducedepth's first option
-    u8 reserved20d = 0;
+    u8 depthReduceOption = 0;                       // +0x20c: VolumeMaskReducedepth's first option, for the depth's levels
+    u8 shadowReduceOption = 0;                      // +0x20d: the same, for the shadow's copy
     u8 raymarches = 0;                              // +0x20e: 1: a layer is raymarched, else drawn by the layer program
     u8 reserved20f = 0;
     s32 layerCount = 0;                             // +0x210
@@ -111,7 +111,9 @@ struct VolumeMask {
     /// The depth at each level that has one: drawn from the view's depth at the first level it fits in at least twice,
     /// then each from the one above (a temporary texture where a level has none)
     GUEST_REPLACE(volume_mask_depth_copy) void CopyDepth(agl::DrawHolder& holder, u32 viewSlot, const agl::TextureSamplerData& depth);
-    GUEST_CALL(volume_mask_depth_reduce) void ReduceDepth(agl::DrawHolder& holder, u32 viewSlot);
+    /// With a shadow level: the shadow halved into temporary textures while it is more than twice the copy's size each
+    /// way, then into the copy, each cascade a layer
+    GUEST_REPLACE(volume_mask_shadow_reduce) void ReduceShadow(agl::DrawHolder& holder, u32 viewSlot);
     GUEST_CALL(volume_mask_layer_raymarch) void RaymarchLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layer);
     GUEST_CALL(volume_mask_layer_draw) void DrawLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layer);
     /// The layer's texture blurred into its output, across and then down through a temporary texture

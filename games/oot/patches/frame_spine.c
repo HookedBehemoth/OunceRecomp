@@ -356,7 +356,8 @@ uint64_t dta_alloc_libs(uint64_t caller, uint64_t dta, uint64_t holder, uint64_t
     X(VolumeMaskDepth, 0x834c22c0, 0x83d1449b) \
     X(VolumeMaskShadow, 0x834c23a4, 0x83d53f12) \
     X(VolumeMaskTempDepth, 0x834c2b6c, 0x83def18c) \
-    X(VolumeMaskBlurTemp, 0x834c45a8, 0x83def18c)
+    X(VolumeMaskBlurTemp, 0x834c45a8, 0x83def18c) \
+    X(VolumeMaskTempShadow, 0x834c31ac, 0x83e31c5d)
 static const struct { uint64_t lr, name; } s_texture_places[] = {
 #define TEXTURE_PLACE(id, lr, name) {lr, name},
     SPINE_TEXTURE_PLACES(TEXTURE_PLACE)

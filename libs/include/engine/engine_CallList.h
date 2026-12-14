@@ -205,7 +205,8 @@
     ENGINE_PLACE(VolumeMaskDepth) \
     ENGINE_PLACE(VolumeMaskShadow) \
     ENGINE_PLACE(VolumeMaskTempDepth) \
-    ENGINE_PLACE(VolumeMaskBlurTemp)
+    ENGINE_PLACE(VolumeMaskBlurTemp) \
+    ENGINE_PLACE(VolumeMaskTempShadow)
 
 // The code addresses of the game's that libs compares with or calls (engine::Addresses), one a line. The C side
 // (games/oot/patches/frame_spine.c) declares its struct from the same list and fills each field by name, so the two
