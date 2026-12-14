@@ -337,7 +337,7 @@ struct ShaderBuilder {
         // (the lock, a function's static: its destructor registered once)
         const u8 guard = std::atomic_ref<u8>(*reinterpret_cast<u8*>(&s_ShaderCompileMutexGuard)).load(std::memory_order_acquire);
         if ((guard & 1) == 0 && engine::cxa_guard_acquire(&s_ShaderCompileMutexGuard) != 0) {
-            engine::cxa_atexit(s_ShaderCompileMutexFinalize, &s_ShaderCompileMutex, engine::pDsoHandle);
+            engine::cxa_atexit(engine::addresses.pShaderCompileMutexFinalize, &s_ShaderCompileMutex, engine::pDsoHandle);
             engine::cxa_guard_release(&s_ShaderCompileMutexGuard);
         }
         os::LockMutex(&s_ShaderCompileMutex);

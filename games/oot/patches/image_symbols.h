@@ -217,8 +217,8 @@ IMAGE_ALIAS(0x84b41d80, engine::pModelUnitTypeVtable);
 IMAGE_ALIAS(0x84e41c80, engine::pModelUnitBaseType);
 IMAGE_ALIAS(0x849946e0, engine::pModelUnitBaseTypeVtable);
 /* nn::g3d's play policies, an animation frame's curves (g3d_play_policy_onetime, g3d_play_policy_loop) */
-IMAGE_ALIAS(0x814fb980, nn::g3d::s_PlayPolicyOnetime);
-IMAGE_ALIAS(0x814fb9a0, nn::g3d::s_PlayPolicyLoop);
+IMAGE_FN(0x814fb980, f_g3d_play_policy_onetime);   /* engine::addresses.pPlayPolicyOnetime */
+IMAGE_FN(0x814fb9a0, f_g3d_play_policy_loop);   /* engine::addresses.pPlayPolicyLoop */
 IMAGE_ALIAS(0x84bfbe30, engine::pTeraDrawerUnitTypeVtable);
 IMAGE_ALIAS(0x849a5638, engine::pCubeQueryTypeVtable);
 IMAGE_ALIAS(0x84ea1d38, engine::pViewBlockOwnerType);         /* the type object shape_item_view_blocks_write casts its owner to (GOT slot 0x84cb5990) */
@@ -303,8 +303,8 @@ IMAGE_ALIAS(0x84baa3b0, engine::pEmptySmaaOutput);
 IMAGE_ALIAS(0x84babcf8, engine::pMemberCallbackVirtuals);
 IMAGE_ALIAS(0x84d611dc, gsys::s_FoliageLodBands);
 IMAGE_ALIAS(0x84ea1dd0, engine::pGpuTimes);
-IMAGE_ALIAS(0x836cf230, engine::pGpuTimesItemDraw);   /* perf_item_draw: the "Perf" layer item's method */
-IMAGE_ALIAS(0x836cfac0, engine::pEmptyItemMethod);
+IMAGE_FN(0x836cf230, f_perf_item_draw);   /* engine::addresses.pGpuTimesItemDraw */
+IMAGE_FN(0x836cfac0, f_layer_item_method_nothing);   /* engine::addresses.pEmptyItemMethod */
 IMAGE_ALIAS(0x84c85aa0, engine::pMovieRendererVtable);
 IMAGE_ALIAS(0x84baa028, engine::pGpuMemBlockVirtuals);  /* agl's GPU memory block's table ([GOT 0x84ca9c98] + 0x10: gpu_mem_block_new, f_80521e20, gpu_calc_block_create) */
 IMAGE_ALIAS(0x84baa038, engine::pGpuMemBlockVtable);    /* an empty layer item method, which the item's delegate skips */
@@ -363,7 +363,7 @@ IMAGE_ALIAS(0x84cf0008, engine::pGfxVariationProgramOffsets);
    mutex's destructor (the thunk of nn::os::FinalizeMutex it registers) and the executable's DSO handle */
 IMAGE_ALIAS(0x84cf0030, nn::gfx::detail::s_ShaderCompileMutex);
 IMAGE_ALIAS(0x84d68648, nn::gfx::detail::s_ShaderCompileMutexGuard);
-IMAGE_ALIAS(0x812c5670, nn::gfx::detail::s_ShaderCompileMutexFinalize);
+IMAGE_FN(0x812c5670, f_gfx_shader_compile_mutex_finalize);   /* engine::addresses.pShaderCompileMutexFinalize */
 IMAGE_ALIAS(0x848801b8, engine::pDsoHandle);
 /* agl::ShaderProgram's vtable (GOT slot 0x84cb56d8 + 0x10): sharcb_programs_build's programs, shader_program_dtor */
 IMAGE_ALIAS(0x84c20090, engine::pShaderProgramVirtuals);

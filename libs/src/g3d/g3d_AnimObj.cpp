@@ -41,7 +41,7 @@ void AnimFrameCtrl::Initialize(s32 frameCount, bool loop) {
     unk04 = 0.0f;
     unk08 = static_cast<f32>(frameCount);
     step = 1.0f;
-    pFunction = PlayPolicy(loop ? s_PlayPolicyLoop : s_PlayPolicyOnetime);
+    pFunction = loop ? PlayPolicyLoop() : PlayPolicyOnetime();
     functionArg = 0;
 }
 

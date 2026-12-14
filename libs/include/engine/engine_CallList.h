@@ -218,6 +218,11 @@
     ENGINE_ADDRESS(pObserverNothing) /* function objects' functions that do nothing */ \
     ENGINE_ADDRESS(pVfxNothingA) \
     ENGINE_ADDRESS(pVfxNothingB) \
+    ENGINE_ADDRESS(pPlayPolicyOnetime) /* g3d's play policies, an animation frame's function (AnimFrameCtrl) */ \
+    ENGINE_ADDRESS(pPlayPolicyLoop) \
+    ENGINE_ADDRESS(pShaderCompileMutexFinalize) /* the shader compile lock's destructor (the exit's) */ \
+    ENGINE_ADDRESS(pGpuTimesItemDraw) /* perf_item_draw: the "Perf" layer item's method */ \
+    ENGINE_ADDRESS(pEmptyItemMethod) /* a layer item's method that does nothing */ \
     /* Code of the game that libs stores where the game's code calls it */ \
     ENGINE_ADDRESS(pGraphicsAllocate) /* the graphics library's allocator functions (nv::SetGraphicsAllocator's) */ \
     ENGINE_ADDRESS(pGraphicsFree) \

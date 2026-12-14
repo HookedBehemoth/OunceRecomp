@@ -467,6 +467,14 @@ impl Base {
                 errs.push((d.at.clone(), format!("IMAGE_DATA {} at {:#x}: outside the image [{:#x}, {:#x})", d.name, d.addr, self.img.base, self.img.end)));
                 continue;
             }
+            // (an untyped alias of a function's entry is its bytes, not its code: what the game calls through it, or
+            // compares with the code it holds, is the lifted function's host pointer; a typed IMAGE_DATA there is a
+            // table of data that only shares the address)
+            if d.ty.is_empty() && lifted(d.addr) {
+                let label = self.labels.get(&d.addr).map_or_else(|| format!("{:08x}", d.addr), |l| l.clone());
+                errs.push((d.at.clone(), format!("IMAGE_ALIAS {} at {:#x}: a lifted function's entry; its code is IMAGE_FN({:#x}, f_{label}), read as CODE_PTR(f_{label}) (engine::addresses)", d.name, d.addr, d.addr)));
+                continue;
+            }
             n.data.push((d.name.clone(), d.addr - self.img.base));
         }
         for f in &ps.image_fns {
@@ -769,6 +777,12 @@ mod tests {
         assert!(errs[1].contains("the label file names it t_get: f_t_get"), "{errs:?}");
         assert!(errs[2].contains("no lifted function's entry"), "{errs:?}");
         assert!(errs[3].contains("GUEST_FN other at 0x80001000: the label file names it t_get"), "{errs:?}");
+        // (an untyped alias of a function's entry is an error; of data inside the image, or typed at the entry, not)
+        let b = base(&[("g/i.h", "IMAGE_ALIAS(0x80001000, s_code);\nIMAGE_ALIAS(0x80001004, s_mid);\nIMAGE_DATA(0x80001000, const uint64_t, t_vtbl);")]);
+        let (n, errs) = b.image_names(&b.ps);
+        let errs: Vec<String> = errs.into_iter().map(|e| e.1).collect();
+        assert!(errs.len() == 1 && errs[0].contains("IMAGE_ALIAS s_code at 0x80001000: a lifted function's entry") && errs[0].contains("IMAGE_FN(0x80001000, f_t_get)"), "{errs:?}");
+        assert_eq!(n.data, vec![("s_mid".to_string(), 4), ("t_vtbl".to_string(), 0)]);
     }
 
     #[test]

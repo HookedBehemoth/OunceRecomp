@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_TexResMgr.h"
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_ShapeCull.h"
 #include "nn/g3d/g3d_MemoryBlock.h"
 #include "nn/g3d/g3d_ModelObj.h"
@@ -109,16 +110,19 @@ constexpr u32 Loop = 1u << 2;
 
 // ---- The animations -----------------------------------------------------------
 
-/// The play policies: the next frame from the stepped one (the game's, called through gsys::CallAnimCurve)
-__attribute__((weak)) extern const u32 s_PlayPolicyOnetime[];
-__attribute__((weak)) extern const u32 s_PlayPolicyLoop[];
-inline engine::GuestCode PlayPolicy(const u32* pCode) { return static_cast<engine::GuestCode>(reinterpret_cast<uintptr_t>(pCode)); }
+/// The play policies: the next frame from the stepped one (the game's code, called through gsys::CallAnimCurve)
+inline engine::GuestCode PlayPolicyOnetime() {
+    return static_cast<engine::GuestCode>(reinterpret_cast<uintptr_t>(engine::addresses.pPlayPolicyOnetime));
+}
+inline engine::GuestCode PlayPolicyLoop() {
+    return static_cast<engine::GuestCode>(reinterpret_cast<uintptr_t>(engine::addresses.pPlayPolicyLoop));
+}
 
 /// The frame an animation is at
 struct AnimFrameCtrl : gsys::AnimParam {
     AnimFrameCtrl() {
         step = 1.0f;
-        pFunction = PlayPolicy(s_PlayPolicyOnetime);
+        pFunction = PlayPolicyOnetime();
     }
     /// From the first of the frames on
     void Initialize(s32 frameCount, bool loop);

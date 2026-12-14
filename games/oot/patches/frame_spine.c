@@ -453,6 +453,9 @@ void frame_spine_init(void) {
     a.pObserverNothing = (void *)CODE_PTR(f_observer_nothing);
     a.pVfxNothingA = (void *)CODE_PTR(f_vfx_nothing_a);
     a.pVfxNothingB = (void *)CODE_PTR(f_vfx_nothing_b);
+    a.pPlayPolicyOnetime = (void *)CODE_PTR(f_g3d_play_policy_onetime), a.pPlayPolicyLoop = (void *)CODE_PTR(f_g3d_play_policy_loop);
+    a.pShaderCompileMutexFinalize = (void *)CODE_PTR(f_gfx_shader_compile_mutex_finalize);
+    a.pGpuTimesItemDraw = (void *)CODE_PTR(f_perf_item_draw), a.pEmptyItemMethod = (void *)CODE_PTR(f_layer_item_method_nothing);
     a.pGraphicsAllocate = (void *)CODE_PTR(f_nv_graphics_allocate), a.pGraphicsFree = (void *)CODE_PTR(f_nv_graphics_free), a.pGraphicsReallocate = (void *)CODE_PTR(f_nv_graphics_reallocate);
     a.pDevtoolsAllocate = (void *)CODE_PTR(f_nv_devtools_allocate), a.pDevtoolsFree = (void *)CODE_PTR(f_nv_devtools_free), a.pDevtoolsReallocate = (void *)CODE_PTR(f_nv_devtools_reallocate);
     a.pPresentThreadMethod = (void *)CODE_PTR(f_frame_present_thread_proc), a.pNvnDebugCallback = (void *)CODE_PTR(f_nvn_debug_callback);

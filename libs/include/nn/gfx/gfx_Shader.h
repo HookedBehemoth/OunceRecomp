@@ -326,11 +326,10 @@ GUEST_CODE() GlslcVersion CallGlslcGetVersion(engine::GuestCode code);
 GUEST_CODE() GlslcOptions CallGlslcGetDefaultOptions(engine::GuestCode code);
 GUEST_CALL(std_string_assign) GameString* AssignString(GameString* pString, const char* pText, u64 length);
 
-/// The compile's lock (a static nn::os::Mutex of gfx_shader_initialize's), its guard, and its destructor's code
-/// (nn::os::FinalizeMutex's), which the first lock registers with std_cxa_atexit
+/// The compile's lock (a static nn::os::Mutex of gfx_shader_initialize's) and its guard; the first lock registers its
+/// destructor (engine::addresses.pShaderCompileMutexFinalize, nn::os::FinalizeMutex's) with std_cxa_atexit
 __attribute__((weak)) extern os::MutexType s_ShaderCompileMutex;
 __attribute__((weak)) extern u64 s_ShaderCompileMutexGuard;
-__attribute__((weak)) extern const unsigned char s_ShaderCompileMutexFinalize[];
 
 }  // namespace detail
 
