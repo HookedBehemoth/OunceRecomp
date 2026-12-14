@@ -106,7 +106,7 @@ enum class UnitFlag : u32 {
     Unk6 = 1u << 6,           // the request's settings' unk1c
     NoAllocator = 1u << 7,    // (why it failed) no source gave its file's memory: HandleStatus::NoMemory
     NotFound = 1u << 8,       // (why it failed) its file's size or its file not found: HandleStatus::NotFound
-    UnkReason9 = 1u << 9,     // (why it failed: set where libs does not reach; HandleStatus::UnkReason9 and on)
+    UnkReason9 = 1u << 9,     // (why it failed: no writer known yet; HandleStatus::UnkReason9 and on)
     UnkReason10 = 1u << 10,
     UnkReason11 = 1u << 11,
     UnkReason12 = 1u << 12,
