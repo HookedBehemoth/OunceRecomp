@@ -2942,6 +2942,8 @@
 835b3870 pass_gbuffer_begin  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: dta_alloc of the targets, draw_viewport_scissor; w0 bit 0: the view has a G-buffer # ? the name
 835b4280 gbuffer_material_id_depth_draw   # libs/include/gsys/gsys_RenderPipeline.h RenderTargetFormat::DrawMaterialIdDepth (GUEST_REPLACE): (format, holder, set, kind) the G-buffer's material ID drawn as the set's depth into "MaterialId(...)" (+0x1540, target +0x1438)
 835b4890 gbuffer_bind  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: draw_viewport_scissor, then the targets of the set
+835b49c0 gbuffer_shading_targets_begin    # libs/src/gsys/gsys_GBufferDraw.cpp BeginDeferredShading (inlined there): (format, holder, kind) the drawn buffer with the scene color target alone, the material ID depth with channel 2, viewport and targets
+835b4a60 gbuffer_shading_targets_end      # libs/src/gsys/gsys_GBufferDraw.cpp EndDeferredShading (inlined there): (format, holder) draw_target_end of the drawn buffer, the material ID depth texture freed
 835b4c50 draw_run_list_bound             # hr/port/rjr_run_intersect.h: (a > 1 ? b : (b + 1) / 2) + 1, the run scratch bound
 835b4dc0 model_unit_calculator_set        # docs/graphics/injection.md "Where a pose crosses the seam": (mu, bone): [SK+0x50] = mu+0xc0 and h[SK+0x4a] = bone when bone != -1 and [mu+0x170] vfunc +0x10 is true (mu h+0x2fc |= 8, h[mu+0x12] |= 0x100); else clears
 835b4e60 model_unit_calculator_calc       # docs/graphics/injection.md "Where a pose crosses the seam": the ModelUnit's secondary vtable (primary 0x84c28cc8 + 0x340) +0x10, called by the skeleton world pass variants 3..5 at bone h[SK+0x4a]: edits the bone's record flags and calls the mu+0x170 delegate
@@ -3074,6 +3076,10 @@
 836c3640 shading_material_id_target_show    # libs/src/gsys/gsys_GBufferDraw.cpp BindPreDeferred (inlined there): (shading set, view slot, texture) the record's +0x180 depth target shows the texture at its level and layer
 836c3670 shading_set_bind  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: draw_viewport_scissor and the shading set's targets
 836c36f0 shading_set_bind_cleared  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: names Diffuse, Misc, Shading, Shadow; then shading_set_bind # ? the name
+836c3800 shading_set_texture_free         # libs/src/gsys/gsys_GBufferDraw.cpp ShadingSet::FreeTexture: (set, view slot, index, atEnd) the record's texture freed (0: the light pre-pass view ended), its queue word nibble and flags0 bit cleared
+836c38f0 shading_set_textures_free_at_end # libs/src/gsys/gsys_GBufferDraw.cpp EndDeferredShading (inlined there): shading_set_texture_free of the six, atEnd
+836c3a30 shading_set_textures_show        # libs/src/gsys/gsys_GBufferDraw.cpp ShadingSet::ShowTextures: the view's slots 4, 0x17, 6, 0xe, 0x12 show the record's textures 3, 4, 0, 5, 2
+836c3b50 shading_set_textures_restore     # libs/src/gsys/gsys_GBufferDraw.cpp ShadingSet::RestoreTextures: those slots given back
 836c4ab0 reduced_target_end  # named by its place in libs (gsys_Layer3DEffects.cpp)
 836cc8d0 pipeline_object3b68_ctor         # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): the 0x3868-byte object +0x3b68's constructor
 836cc9f0 pipeline_object3b68_create       # libs/src/gsys/gsys_RenderPipelineBuild.cpp (RenderPipeline::Build, GUEST_CALL): (object, view count, heap)

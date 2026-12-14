@@ -21,8 +21,6 @@ GUEST_CALL(render_job_record) void RecordRenderJobInGame(void* pQueue, agl::Draw
 GUEST_CALL(render_job_report) void ReportRenderJob(void* pObject, void* pArg);
 GUEST_CALL(pass_view_items) void DrawViewItems(void* pItemRenderer, agl::DrawHolder& holder, void* pView, void* pConfig, void* pShadow);
 GUEST_CALL(pass_view_items_light) void DrawViewItemsLight(void* pItemRenderer, agl::DrawHolder& holder, s32 view, void* pConfig, void* pReceiver, void* pLight);
-GUEST_CALL(pass_deferred_shading_begin) bool BeginDeferredShading(void* pDeferred, agl::DrawHolder& holder, void* pView);
-GUEST_CALL(pass_deferred_shading_end) void EndDeferredShading(void* pDeferred, agl::DrawHolder& holder, void* pView);
 GUEST_CALL(vfx_compute_after) void DispatchVfxAfter(void* pVfx, agl::DrawHolder& holder, void* pView, void* pConfig, u32 point);
 GUEST_CALL(pass_pre_deferred_begin) bool BeginPreDeferred(void* pDeferred, agl::DrawHolder& holder, void* pView, void* pProbeCapture);
 GUEST_CALL(shading_set_bind) void BindShadingSet(void* pShading, agl::DrawHolder& holder, s32 view);

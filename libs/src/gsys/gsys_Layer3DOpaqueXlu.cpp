@@ -498,7 +498,7 @@ void OpaqueXluStep::DrawPreDeferredXlu() {
     if ((drawsModels || drawsPass) && (record.flags0 & ShadingRecord::Flag0_XluTarget) != 0) {
         agl::record::LocalColorTarget color;
         agl::record::LocalDepthTarget depth;
-        color.SetTexture(record.xluTexture);
+        color.SetTexture(&record.textures[2].sampler);
         depth.SetTexture(agl::DepthBufferDraw::Get(GetEntry().depthBuffer).levels[1].GetDepthTarget().GetTexture());
         agl::record::LocalBuffer local;
         local.SetSize(agl::record::GetSize(color.Get()));
@@ -550,7 +550,7 @@ void OpaqueXluStep::DrawShadowsAndAo() {
     DrawShadowPrepass(shadow, holder, view, config);
     DrawViewItems();
     TellListener(kPoint_AfterAo);
-    if (BeginDeferredShading(GetDeferred(), holder, &view)) DrawDeferredShading();
+    if (BeginDeferredShading(*GetDeferred(), holder, view)) DrawDeferredShading();
 }
 
 /// False: the view's shading has the volume mask and the ambient occlusion off
@@ -588,7 +588,7 @@ void OpaqueXluStep::DrawDeferredShading() {
     WriteTextures(kTextures_DeferredShading);
     CallJobs(kPass_DeferredShading);
     TellListener(kPoint_DeferredShadingEnd);
-    EndDeferredShading(GetDeferred(), holder, &view);
+    EndDeferredShading(*GetDeferred(), holder, view);
 }
 
 /// The outlined models' depth, then their outlines, which read it (pass_silhouette)

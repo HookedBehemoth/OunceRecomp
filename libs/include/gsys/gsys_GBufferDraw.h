@@ -14,6 +14,14 @@ void BindGBuffer(RenderTargetFormat& format, agl::DrawHolder& holder);
 void SetGBufferTextures(const RenderTargetFormat& format, RmViewRecord& view);
 /// The view's material IDs are drawn into the depth before the opaque models (kMergedSet's), and the shading's material
 /// ID target shows that texture (the probe capture is not read)
+/// The deferred shading's targets are set (the drawn set's buffer with the scene color's target; the material ID
+/// depth first when the set writes channel 2), and the shading set's textures shown, when the pass is on
+GUEST_REPLACE(pass_deferred_shading_begin) bool BeginDeferredShading(RenderPipelineDeferred& deferred, agl::DrawHolder& holder,
+                                                                     RmViewRecord& view);
+/// The deferred shading's target ends and the material ID depth is given back; the shading set's textures are put back
+/// and those kept to its end given back
+GUEST_REPLACE(pass_deferred_shading_end) void EndDeferredShading(RenderPipelineDeferred& deferred, agl::DrawHolder& holder,
+                                                                 RmViewRecord& view);
 GUEST_REPLACE(pass_pre_deferred_bind) void BindPreDeferred(RenderPipelineDeferred& deferred, agl::DrawHolder& holder,
                                                            RmViewRecord& view, const u8* pProbeCapture);
 

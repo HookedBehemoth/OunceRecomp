@@ -697,6 +697,15 @@ struct ToneMappingGate {
 };
 static_assert(NN_OFFSETOF(ToneMappingGate, viewMask) == 0x4);
 
+/// A texture of a view's shading record
+struct ShadingTexture {
+    void* pTexture = nullptr;                     // +0x000: a dynamic texture (null: none)
+    agl::TextureSamplerData sampler;              // +0x008
+    u8 reserved100[0x208 - 0x100] = {};
+};
+static_assert(sizeof(ShadingTexture) == 0x208);
+constexpr s32 ShadingTextureCount = 6;
+
 /// A view's record of the shading set (0xec8 bytes)
 struct ShadingRecord {
     static constexpr u8 Flag_NoVolumeMask = 1u << 0;   // the volume mask and the ambient occlusion are not drawn
@@ -707,15 +716,19 @@ struct ShadingRecord {
     u8 channels[10] = {};                         // +0x002: the pre-deferred keys' channel bytes
     u8 reserved00c[0x180 - 0xc] = {};
     agl::RenderTargetDepth materialIdTarget;      // +0x180: shows the material ID depth (BindPreDeferred)
-    u8 reserved288[0x294 - 0x288] = {};
-    u32 queueWord = 0;                            // +0x294: the pre-deferred keys' queueIndex (with bit 32)
-    u8 reserved298[0x6b0 - 0x298] = {};
-    u8 xluTexture[0xec8 - 0x6b0] = {};            // +0x6b0: the target's texture
+    LightPrePass* pLightPrePass = nullptr;        // +0x288: its view ended with texture 0 (null: none)
+    u8 lightPrePassSlot = 0;                      // +0x290: the view slot of it
+    u8 reserved291[3] = {};
+    u32 queueWord = 0;                            // +0x294: the pre-deferred keys' queueIndex (with bit 32); a nibble
+                                                  // a texture's (its set's keySlot)
+    ShadingTexture textures[ShadingTextureCount];   // +0x298: flags0 bit k: texture k is held (2: the blended
+                                                    // models' target)
 };
 static_assert(NN_OFFSETOF(ShadingRecord, channels) == 0x2);
 static_assert(NN_OFFSETOF(ShadingRecord, materialIdTarget) == 0x180);
 static_assert(NN_OFFSETOF(ShadingRecord, queueWord) == 0x294);
-static_assert(NN_OFFSETOF(ShadingRecord, xluTexture) == 0x6b0);
+static_assert(NN_OFFSETOF(ShadingRecord, pLightPrePass) == 0x288);
+static_assert(NN_OFFSETOF(ShadingRecord, textures) == 0x298);
 static_assert(sizeof(ShadingRecord) == 0xec8);
 
 /// The shading set
@@ -725,12 +738,32 @@ struct ShadingSet {
     u8 reserved00[8] = {};
     u8 flags = 0;                                 // +0x08
     u8 reserved09[7] = {};
+    /// How a record's texture of the same index is kept (where these entries start is a guess: only +0x14 and +0x15
+    /// are read)
+    struct TextureOptions {
+        u8 reserved00[0x14] = {};
+        u8 keySlot = 0;                           // +0x14: low three bits: the record's queueWord nibble it holds
+        u8 flags = 0;                             // +0x15: bit 1: given back at the view's shading end
+        u8 reserved16[2] = {};
+    };
+    static_assert(sizeof(TextureOptions) == 0x18);
+
     u32 recordCount = 0;                          // +0x10: a view slot at or past it uses record 0
     u8 reserved14[4] = {};
     ShadingRecord* pRecords = nullptr;            // +0x18
+    TextureOptions textureOptions[ShadingTextureCount];   // +0x20
 
     ShadingRecord& GetRecord(u32 viewSlot) const { return pRecords[viewSlot < recordCount ? viewSlot : 0]; }
+    bool IsPreDeferred() const { return (flags & Flag_PreDeferred) != 0; }   // (pass_shading_set_flag)
+    /// The record's texture is given back (texture 0: the light pre-pass's view ended too), its nibble of the queue
+    /// word cleared (atEnd: only a texture given back at the shading end)
+    void FreeTexture(u32 viewSlot, u32 index, bool atEnd);
+    /// The view's table shows the record's textures while the shading is drawn (put back first)
+    void ShowTextures(RmViewRecord& view) const;
+    /// The view's table is given back what it showed before ShowTextures
+    void RestoreTextures(RmViewRecord& view) const;
 };
+static_assert(NN_OFFSETOF(ShadingSet, textureOptions) == 0x20);
 static_assert(NN_OFFSETOF(ShadingSet, flags) == 0x08);
 static_assert(NN_OFFSETOF(ShadingSet, recordCount) == 0x10);
 static_assert(NN_OFFSETOF(ShadingSet, pRecords) == 0x18);
