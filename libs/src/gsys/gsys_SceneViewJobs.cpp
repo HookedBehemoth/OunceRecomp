@@ -17,19 +17,19 @@ void EnvC20::WriteValues(RmItemC20Values* pValues) const {
     constexpr f32 kOff = 0.001f;
     constexpr f32 kFar = 1000.0f;
     RmItemC20Values values;
-    if ((flags & Flag_On) != 0) {
+    if (NN_UTIL_HAS_ANY(flags, EnvC20Flag::On)) {
         values.unk00 = unk28;
-        if ((flags & Flag_Unk5) != 0) values.unk04 = (flags & Flag_Unk7) != 0 ? 2.0f : 1.0f;
+        if (NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk5)) values.unk04 = NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk7) ? 2.0f : 1.0f;
         values.unk08 = unk2c;
         values.unk0c = unk30;
-        values.unk10 = (flags & (Flag_Unk10 | Flag_Unk12)) != 0 ? 0.0f : 1.0f;
-        values.unk14 = (flags & (Flag_Unk9 | Flag_Unk12)) != 0 ? 0.0f : 1.0f;
-        values.unk18 = (flags & (Flag_Unk12 | Flag_Unk14)) != 0 ? kOff : unk38;
-        values.unk20 = (flags & (Flag_Unk11 | Flag_Unk12 | Flag_Unk13)) != 0 ? kFar : unk34;
+        values.unk10 = NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk10 | EnvC20Flag::Unk12) ? 0.0f : 1.0f;
+        values.unk14 = NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk9 | EnvC20Flag::Unk12) ? 0.0f : 1.0f;
+        values.unk18 = NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk12 | EnvC20Flag::Unk14) ? kOff : unk38;
+        values.unk20 = NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk11 | EnvC20Flag::Unk12 | EnvC20Flag::Unk13) ? kFar : unk34;
         values.invUnk20 = 1.0f / values.unk20;
-        values.unk2c = (flags & Flag_Unk1) != 0 && (flags & Flag_Unk4) != 0 ? unk40 : 0.0f;
-        const bool hasUnk2 = (flags & Flag_Unk2) != 0;
-        const bool hasUnk3 = (flags & Flag_Unk3) != 0;
+        values.unk2c = NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk1) && NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk4) ? unk40 : 0.0f;
+        const bool hasUnk2 = NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk2);
+        const bool hasUnk3 = NN_UTIL_HAS_ANY(flags, EnvC20Flag::Unk3);
         values.unk38 = hasUnk2 && !hasUnk3 ? unk3c : kOff;
         values.unk3c = hasUnk2 && hasUnk3 ? unk3c : kOff;
     }
@@ -41,12 +41,12 @@ namespace {
 constexpr s32 kLocalShadowLightJobs = 5;
 
 // The second scene's
-enum SecondViewJob : u32 {
-    SecondViewJob_LightBlocks = 0,
-    SecondViewJob_LocalShadowLights = 1,
+enum class SecondViewJob : u32 {
+    LightBlocks = 0,
+    LocalShadowLights = 1,
 };
 
-constexpr u64 kRenderFlagNoUnk2e8 = 1ull << 17;
+constexpr u64 kRenderFlagNoOccluderThreshold = 1ull << 17;
 
 RmItem& GetItem(RmScene& scene, u32 viewIndex) { return scene.pItems[viewIndex < scene.itemCount ? viewIndex : 0]; }
 
@@ -110,22 +110,22 @@ void SetLightBlocks(RmViewRecord& view, EnvBa0& lights) {
     view.smallBlock.pBoundingData = &lights.boundsBlock;
 }
 
-void RunMainViewJob(RmScene& scene, RenderPipeline& pipeline, RmViewRecord& view, u32 job) {
+void RunMainViewJob(RmScene& scene, RenderPipeline& pipeline, RmViewRecord& view, ViewJob job) {
     const u32 viewIndex = view.viewSlot;
     RenderViewCamera& camera = view.pCameras[0];
     switch (job) {
-    case ViewJob_Requests:
+    case ViewJob::Requests:
         for (ViewRequestSet* pSet : scene.pC40->pSets) pSet->UpdateView(camera.viewMatrix, camera.frustum.projection, viewIndex);
         break;
-    case ViewJob_Af8:
+    case ViewJob::Af8:
         scene.pAf8->UpdateView(viewIndex, camera.frustum);
         break;
-    case ViewJob_CameraUnk2e8: {
-        const u32 value = (scene.renderFlags & kRenderFlagNoUnk2e8) != 0 ? 0 : static_cast<u32>(scene.cameraUnk2e8 * 3);
-        for (u32 i = 0; i < 3; ++i) view.GetCamera(i).unk2e8 = value;
+    case ViewJob::OccluderThreshold: {
+        const s32 threshold = (scene.renderFlags & kRenderFlagNoOccluderThreshold) != 0 ? 0 : scene.occluderThreshold * 3;
+        for (u32 i = 0; i < 3; ++i) view.GetCamera(i).occluderIndexThreshold = threshold;
         break;
     }
-    case ViewJob_PostScales:
+    case ViewJob::PostScales:
         if (EnvPost1a48* pPost = pipeline.viewHelper.pPost60) {
             EnvPost1a48::View& postView = pPost->pViews[viewIndex < pPost->viewCount ? viewIndex : 0];
             const f32 scale = CalcViewScale(pipeline, viewIndex);
@@ -133,10 +133,10 @@ void RunMainViewJob(RmScene& scene, RenderPipeline& pipeline, RmViewRecord& view
             postView.scaleY = scale;
         }
         break;
-    case ViewJob_SunOcclusion:
+    case ViewJob::SunOcclusion:
         scene.pSunOcclusion->UpdateView(viewIndex, camera.frustum, scene.pSkySource->sunDirection);
         break;
-    case ViewJob_DepthOfField:
+    case ViewJob::DepthOfField:
         if (EnvA58* pPost = pipeline.viewHelper.pPost70) {
             const f32 scale = CalcViewScale(pipeline, viewIndex);
             pPost->viewScaleX = scale;
@@ -144,60 +144,61 @@ void RunMainViewJob(RmScene& scene, RenderPipeline& pipeline, RmViewRecord& view
         }
         scene.pDofSettings->UpdateView(viewIndex, UpdateDofFovy(scene, pipeline, camera.frustum.fovy));
         break;
-    case ViewJob_SystemTextures:
+    case ViewJob::SystemTextures:
         WriteViewSystemSlotsEnv(*scene.pSlotSource, scene, pipeline.pProbes, view, *scene.pWaterSurface, *agl::s_pPrimitiveTextures);
         break;
-    case ViewJob_Cascades: {
+    case ViewJob::Cascades: {
         RmCascadeOwner& cascades = *scene.pCascades;
         WriteCascadeRecord(cascades.pRecords[viewIndex < cascades.count ? viewIndex : 0]);
         break;
     }
-    case ViewJob_WaterVolumes:
+    case ViewJob::WaterVolumes:
         BuildWaterVolumeViewList(*scene.pWaterVolumes, viewIndex, camera.frustum);
         break;
-    case ViewJob_ItemCamera:
+    case ViewJob::ItemCamera:
         GetItem(scene, viewIndex).pCamera->Update(pipeline.pObject3308->frame & 3, camera.viewMatrix, camera.frustum.projection);
         break;
-    case ViewJob_LightBlocks:
+    case ViewJob::LightBlocks:
         SetLightBlocks(view, *scene.pBa0);
         break;
-    case ViewJob_ScreenSpaceShadow:
+    case ViewJob::ScreenSpaceShadow:
         scene.pScreenSpaceShadow->UpdateView(scene.lights.pMain->direction, camera.frustum);
         break;
-    case ViewJob_GpuCullCamera:
+    case ViewJob::GpuCullCamera:
         scene.pGpuCullCamera->Update(camera.frustum, agl::GetGraphicsDepthMode());
         break;
-    case ViewJob_ShadowBoxes:
+    case ViewJob::ShadowBoxes:
         CopyShadowBoxes(*scene.pShadowBoxes, viewIndex);
         break;
-    case ViewJob_Ssao:
+    case ViewJob::Ssao:
         if (scene.pSsao != nullptr) scene.pSsao->UpdateView(camera.frustum, viewIndex);
         break;
-    case ViewJob_LocalShadowCasters:
+    case ViewJob::LocalShadowCasters:
         scene.pLocalShadow->UpdateCasterView(view, viewIndex == 0, scene.lights.pUnk38->direction);
         break;
-    case ViewJob_C20:
+    case ViewJob::C20:
         if (scene.pC20 != nullptr) scene.pC20->WriteValues(&GetItem(scene, viewIndex).c20Values);
         break;
     default:
-        if (job >= ViewJob_LocalShadowLightsFirst && job <= ViewJob_LocalShadowLightsLast) {
-            scene.pLocalShadow->UpdateLightViews(static_cast<s32>(job - ViewJob_LocalShadowLightsFirst), kLocalShadowLightJobs);
+        if (job >= ViewJob::LocalShadowLightsFirst && job <= ViewJob::LocalShadowLightsLast) {
+            const u32 first = nn::util::ToUnderlying(ViewJob::LocalShadowLightsFirst);
+            scene.pLocalShadow->UpdateLightViews(static_cast<s32>(nn::util::ToUnderlying(job) - first), kLocalShadowLightJobs);
         }
         break;
     }
 }
 
-void RunSecondViewJob(RmScene& scene, RmViewRecord& view, u32 job) {
-    if (job == SecondViewJob_LightBlocks) SetLightBlocks(view, *scene.pSecondBa0);
-    if (job == SecondViewJob_LocalShadowLights) scene.pSecondLocalShadow->UpdateLightViews(0, 1);
+void RunSecondViewJob(RmScene& scene, RmViewRecord& view, SecondViewJob job) {
+    if (job == SecondViewJob::LightBlocks) SetLightBlocks(view, *scene.pSecondBa0);
+    if (job == SecondViewJob::LocalShadowLights) scene.pSecondLocalShadow->UpdateLightViews(0, 1);
 }
 
 }  // namespace
 
 bool RunSceneViewJob(RmScene& scene, const ViewJobEvent& event) {
     if (event.stage != 0) return true;
-    if (event.listenerId == kMainSceneListener) RunMainViewJob(scene, *event.pPipeline, *event.pView, event.index);
-    if (event.listenerId == kSecondSceneListener) RunSecondViewJob(scene, *event.pView, event.index);
+    if (event.listenerId == kMainSceneListener) RunMainViewJob(scene, *event.pPipeline, *event.pView, static_cast<ViewJob>(event.index));
+    if (event.listenerId == kSecondSceneListener) RunSecondViewJob(scene, *event.pView, static_cast<SecondViewJob>(event.index));
     return true;
 }
 

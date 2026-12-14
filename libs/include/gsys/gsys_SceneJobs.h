@@ -6,29 +6,35 @@
 #include "gsys/gsys_RenderJobEvent.h"
 #include "gsys/gsys_ViewRequests.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 // What the scene does in the render pipeline's jobs
 
 namespace gsys {
 
+/// EnvC20::flags
+enum class EnvC20Flag : u32 {
+    None = 0,
+    On = 1u << 0,
+    Unk1 = 1u << 1,
+    Unk2 = 1u << 2,
+    Unk3 = 1u << 3,
+    Unk4 = 1u << 4,
+    Unk5 = 1u << 5,
+    Unk7 = 1u << 7,
+    Unk9 = 1u << 9,
+    Unk10 = 1u << 10,
+    Unk11 = 1u << 11,
+    Unk12 = 1u << 12,
+    Unk13 = 1u << 13,
+    Unk14 = 1u << 14,
+};
+NN_UTIL_ENUM_FLAGS(EnvC20Flag)
+
 /// The scene's +0xc20 object (its meaning is U): some values of a view's item
 struct EnvC20 {
-    static constexpr u32 Flag_On = 1u << 0;
-    static constexpr u32 Flag_Unk1 = 1u << 1;
-    static constexpr u32 Flag_Unk2 = 1u << 2;
-    static constexpr u32 Flag_Unk3 = 1u << 3;
-    static constexpr u32 Flag_Unk4 = 1u << 4;
-    static constexpr u32 Flag_Unk5 = 1u << 5;
-    static constexpr u32 Flag_Unk7 = 1u << 7;
-    static constexpr u32 Flag_Unk9 = 1u << 9;
-    static constexpr u32 Flag_Unk10 = 1u << 10;
-    static constexpr u32 Flag_Unk11 = 1u << 11;
-    static constexpr u32 Flag_Unk12 = 1u << 12;
-    static constexpr u32 Flag_Unk13 = 1u << 13;
-    static constexpr u32 Flag_Unk14 = 1u << 14;
-
     u8 reserved00[0x10] = {};
-    u32 flags = 0;        // +0x10
+    EnvC20Flag flags = EnvC20Flag::None;   // +0x10
     u8 reserved14[0x14] = {};
     f32 unk28 = 0.0f;
     f32 unk2c = 0.0f;
@@ -106,26 +112,26 @@ constexpr u32 kSecondSceneListener = 1;
 bool RunSceneFrameJob(RmScene& scene, const FrameJobEvent& event);
 
 /// A view's jobs of the main scene
-enum ViewJob : u32 {
-    ViewJob_Requests = 0,
-    ViewJob_Af8 = 1,
-    ViewJob_CameraUnk2e8 = 2,
-    ViewJob_PostScales = 3,
-    ViewJob_SunOcclusion = 5,
-    ViewJob_DepthOfField = 6,
-    ViewJob_SystemTextures = 7,
-    ViewJob_Cascades = 8,
-    ViewJob_WaterVolumes = 9,
-    ViewJob_ItemCamera = 11,
-    ViewJob_LightBlocks = 12,
-    ViewJob_ScreenSpaceShadow = 13,
-    ViewJob_GpuCullCamera = 14,
-    ViewJob_ShadowBoxes = 15,
-    ViewJob_Ssao = 16,
-    ViewJob_LocalShadowCasters = 17,
-    ViewJob_LocalShadowLightsFirst = 18,   // five jobs share the lights
-    ViewJob_LocalShadowLightsLast = 22,
-    ViewJob_C20 = 23,
+enum class ViewJob : u32 {
+    Requests = 0,
+    Af8 = 1,
+    OccluderThreshold = 2,   // the cameras' occluderIndexThreshold
+    PostScales = 3,
+    SunOcclusion = 5,
+    DepthOfField = 6,
+    SystemTextures = 7,
+    Cascades = 8,
+    WaterVolumes = 9,
+    ItemCamera = 11,
+    LightBlocks = 12,
+    ScreenSpaceShadow = 13,
+    GpuCullCamera = 14,
+    ShadowBoxes = 15,
+    Ssao = 16,
+    LocalShadowCasters = 17,
+    LocalShadowLightsFirst = 18,   // five jobs share the lights
+    LocalShadowLightsLast = 22,
+    C20 = 23,
 };
 
 /// A view's job of the scene (env_blocks_view_bind)

@@ -115,7 +115,7 @@ void ConstructCamera(agl::ViewCamera& camera) {
     camera.pOccluder = nullptr;
     camera.pCluster = nullptr;
     camera.pDepthGrid = nullptr;
-    camera.unk2e8 = 0;
+    camera.occluderIndexThreshold = 0;
     camera.viewParam = kCameraViewParam;
     camera.viewBlock.ConstructOfGame();
     camera.flags468 = 0;

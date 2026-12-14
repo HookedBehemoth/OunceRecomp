@@ -33,10 +33,7 @@ struct ViewCamera {
     /// enable the clusters); WriteViewPool copies its header into the view block's cluster member
     ViewFrustumCluster* pCluster = nullptr;
     const gsys::DepthGridStaging* pDepthGrid = nullptr;   // +0x2e0: copied into the view block
-    union {
-        u32 unk2e8 = 0;
-        s32 occluderIndexThreshold;
-    };
+    s32 occluderIndexThreshold = 0;                     // +0x2e8: three times the scene's occluderThreshold (0: none)
     f32 viewParam = 2.0f;                               // +0x2ec: the view flags member's second word
     union {
         sead::CameraVolume volume;                      // +0x2f0: a new camera leaves it as it was

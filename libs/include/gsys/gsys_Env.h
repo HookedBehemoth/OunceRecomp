@@ -2576,7 +2576,7 @@ struct RmScene {
     f32 rainExposureRate = 0.0f;             // +0xdcc
     f32 humidityWetRatio = 0.0f;             // +0xdd0
     f32 blendWeight = 0.0f;                  // +0xdd4: the fog blend weight
-    s32 cameraUnk2e8 = 0;                    // +0xdd8: a third of the cameras' unk2e8
+    s32 occluderThreshold = 0;               // +0xdd8: a third of the cameras' occluderIndexThreshold
     f32 unkDdc = 0.0f;                       // +0xddc
     f32 unkDe0 = 0.0f;                       // +0xde0
     f32 unkDe4 = 0.0f;                       // +0xde4
